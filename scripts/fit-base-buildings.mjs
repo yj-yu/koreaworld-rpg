@@ -47,7 +47,7 @@ for (const id of ALL.filter(i => !ids.length || ids.includes(i))) {
   const todo = [], rows = [], H = await models();
   for (const kind of KINDS) for (const [n, x, z, grade] of src[kind]) {
     const key = `${kind}:${n}`, h = hand.rows[`${key}@${x},${z}`] || hand.rows[key]; if (h) used.add(hand.rows[key] ? key : `${key}@${x},${z}`);
-    const q = h && createHash('sha1').update(JSON.stringify(h)).digest('hex').slice(0, 6), w = was.get(`${kind}:${n}:${x}:${z}`), row = { k: kind, n, x, z };
+    const q = h && createHash('sha1').update(JSON.stringify(h) + (h.floors ? 2 : '')).digest('hex').slice(0, 6), w = was.get(`${kind}:${n}:${x}:${z}`), row = { k: kind, n, x, z };
     rows.push(row);
     if (w && !AGAIN && w.q === q) Object.assign(row, w); else todo.push([row, h, q, grade]);
   }
@@ -55,7 +55,7 @@ for (const id of ALL.filter(i => !ids.length || ids.includes(i))) {
   if (id !== 'seoul' && todo.length) await fetchTiles(todo.flatMap(([r, h]) => [[r.x, r.z], ...(h?.at ? [xz(h.at[1], h.at[0])] : [])]));
   const taken = rows.filter(r => r.p).map(r => `${r.x + r.p[0]},${r.z + r.p[1]}`);
   for (const [row, h = {}, q, grade] of todo) {
-    const form = formOf(row.k, row.n), F = FORMS[form], at = h.at ? xz(h.at[1], h.at[0]) : [row.x, row.z], b = { x: at[0], z: at[1] };
+    const form = formOf(row.k, row.n, h.form), F = FORMS[form], at = h.at ? xz(h.at[1], h.at[0]) : [row.x, row.z], b = { x: at[0], z: at[1] };
     if (q) row.q = q;
     const near = H.filter(l => hypot(l.x - b.x, l.z - b.z) < 420), hero = h.model ? H.find(l => l.id === h.model) : near.find(l => FITS[row.k].test(l.id + l.name) && (sameName(l.name, row.n) || (l.poly ? distTo(b.x, b.z, l.poly) < 12 : hypot(l.x - b.x, l.z - b.z) < l.r + 15)));
     if (h.model && !hero) { console.error(`${row.n}: no landmark ${h.model}`); process.exitCode = 1; }
@@ -70,7 +70,7 @@ for (const id of ALL.filter(i => !ids.length || ids.includes(i))) {
       if (ok) { P = c.b.P; ({ k, est, h: height, s: cell } = c.b); d = c.d; }
       else {
         const inside = ctx.B.filter(o => !o.hero && distTo(b.x, b.z, o.P) < (ctx.seoul ? 45 : 2)).sort((a, c) => distTo(b.x, b.z, a.P) - distTo(b.x, b.z, c.P))[0], big = inside && inside.A > F.size[1] && inside.k !== 1;
-        const fresh = !ctx.seoul && (!big || h.build) && (place(b, form, ctx, Array.isArray(h.build) ? h.build : null) || !h.lot && place(b, form, block(ctx = around(b.x, b.z, 220), near), null, 200));
+        const fresh = (h.build || !ctx.seoul && !big) && (place(b, form, ctx, Array.isArray(h.build) ? h.build : null) || !h.lot && place(b, form, block(ctx = around(b.x, b.z, 220), near), null, 200));
         if (fresh) { P = fresh.P; m = 1; d = fresh.d; } else if (inside) { P = inside.P; ({ k, est, h: height } = inside); m = 3; } else { row.m = 4; console.log(`${id} ${row.n}: no building and no free ground`); continue; }
       }
       if (!m && abs2(P) > F.size[1] && form !== 'er' && form !== 'hq') m = 3;
@@ -78,10 +78,10 @@ for (const id of ALL.filter(i => !ids.length || ids.includes(i))) {
     if (m !== 1) P = tidy(P);
     const f = frontOf(P, ctx, form, h.front ?? null); if (!f) { row.m = 4; console.log(`${id} ${row.n}: no wall`); continue; }
     // 층: 손으로 적은 값 > 자료의 실제 높이 > 갈래의 보통 층수. 추정 높이는 갈래의 보통 범위 안으로
-    const n0 = m === 1 ? (form === 'er' ? [0, 11, 8, 6, 4][grade] || 5 : F.build[2]) : round(height / F.fh), fl = h.floors || m === 3 ? max(1, n0) : clamp(n0, est && !ctx.seoul ? form === 'box' ? [1, abs2(P) < 90 ? 3 : 2] : F.floors : [F.floors[0], 40]); // 지구대와 파출소는 거의 2층이고 좁은 터만 3층이다(추정)
+    const n0 = m === 1 ? (form === 'er' ? [0, 11, 8, 6, 4][grade] || 5 : F.build[2]) : round(height / F.fh), most = ctx.seoul ? [F.floors[0], 40] : form === 'box' ? [1, est && abs2(P) >= 90 ? 2 : 3] : form === 'post' ? [1, 3] : est ? F.floors : [F.floors[0], 40], fl = h.floors || (m === 3 ? max(1, n0) : clamp(n0, most)); // 지구대와 파출소는 거의 2층이고 좁은 터만 3층이다(추정)
     row.m = m; row.f = fl; row.h = round((h.height || (h.floors || m === 1 || m !== 3 && fl !== n0 ? fl * F.fh + .9 : height)) * 10) / 10; row.e = f.i;
-    row.p = tidy(P).map((v, i) => round((v - (i % 2 ? row.z : row.x)) * 10) / 10); row.r = f.d; if (d > 0) row.d = round(d); if (cell && m === 0) row.s = cell; if (est || m === 1 || fl !== n0) row.est = 1;
-    for (const s of ['wall', 'band', 'style', 'bays', 'sign', 'door', 'tower', 'text']) if (h[s] !== undefined) row[s] = h[s];
+    row.p = tidy(P).map((v, i) => round((v - (i % 2 ? row.z : row.x)) * 10) / 10); row.r = f.d; if (d > 0) row.d = round(d); if (cell && m === 0) row.s = cell; if (ctx.seoul && m === 1) { const X = P.filter((_, i) => !(i & 1)), Z = P.filter((_, i) => i & 1); row.s = [Math.floor((min(...X) + max(...X)) / 1000), Math.floor((min(...Z) + max(...Z)) / 1000)]; } if (est || m === 1 || fl !== n0) row.est = 1;
+    for (const s of ['wall', 'band', 'style', 'bays', 'sign', 'door', 'tower', 'text', 'form']) if (h[s] !== undefined) row[s] = h[s];
     taken.push(`${row.x + row.p[0]},${row.z + row.p[1]}`);
   }
   const out = `{"note":"scripts/fit-base-buildings.mjs","license":${JSON.stringify(src.license)},"rows":[\n${rows.map(r => JSON.stringify(r)).join(',\n')}\n]}\n`;
