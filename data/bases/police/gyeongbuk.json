@@ -3,7 +3,9 @@
     {"name": "Overture Maps 2026-11-18 (places, buildings, addresses, transportation)", "license": "CDLA-Permissive-2.0, ODbL-1.0", "url": "https://overturemaps.org", "date": "2026-11-18", "for": "위치"},
     {"name": "OpenStreetMap contributors", "license": "ODbL-1.0", "url": "https://www.openstreetmap.org/copyright", "date": "2026-12-24", "for": "건물과 표지 점의 이름과 위치"},
     {"name": "위키백과 경찰서별 문서", "license": "이름과 주소만 참고(사실 정보), CC-BY-SA-4.0", "url": "https://ko.wikipedia.org/wiki/경상북도경찰청", "date": "2026-12-24", "for": "이름 대조(사실 정보만)"},
-    {"name": "주소로 계산한 추정 위치", "license": "ODbL-1.0", "url": "https://www.openstreetmap.org/copyright", "date": "2026-12-24", "for": "지도에 이름이 없어 도로명주소의 건물 번호나 동네로 잡은 추정치: 안동경찰서"}
+    {"name": "주소로 계산한 추정 위치", "license": "ODbL-1.0", "url": "https://www.openstreetmap.org/copyright", "date": "2026-12-24", "for": "지도에 이름이 없어 도로명주소의 건물 번호나 동네로 잡은 추정치: 안동경찰서"},
+    {"name": "소상공인시장진흥공단 상가(상권)정보 2026-09-30", "license": "이용허락범위 제한 없음", "url": "https://www.data.go.kr/data/15083033/fileData.do", "date": "2026-09-30", "for": "공식 주소의 좌표(같은 주소, 또는 같은 길의 앞뒤 번지 사이를 나눈 추정)"},
+    {"name": "승강기 설치 건물 좌표", "license": "이용허락범위 제한 없음", "url": "https://www.data.go.kr/data/15156424/fileData.do", "date": "2025-12-12", "for": "경찰서와 소방서 건물의 주소와 좌표"}
   ],
   "rows": [
     ["울릉경찰서", 37.484255, 130.905945],
@@ -13,7 +15,7 @@
     ["영양경찰서", 36.66205, 129.128273],
     ["예천경찰서", 36.65723, 128.451645],
     ["문경경찰서", 36.588223, 128.180283],
-    ["안동경찰서", 36.550325, 128.712192],
+    ["안동경찰서", 36.55063, 128.7103],
     ["청송경찰서", 36.437847, 129.053078],
     ["상주경찰서", 36.415558, 128.163843],
     ["영덕경찰서", 36.400707, 129.370018],
