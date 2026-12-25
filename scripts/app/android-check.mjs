@@ -32,7 +32,7 @@ async function page(line) {
   const [view] = await (await fetch('http://127.0.0.1:9333/json')).json(), ws = new WebSocket(view.webSocketDebuggerUrl);
   try {
     await new Promise((done, no) => { ws.onopen = done; ws.onerror = no; });
-    const answer = new Promise(done => { ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id === 1) done(m.result); }; });
+    const answer = new Promise(done => { ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id === 1) done(m.result || { exceptionDetails: { text: m.error?.message || 'no result' } }); }; });
     ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: line, returnByValue: true, awaitPromise: true } }));
     const r = await Promise.race([answer, wait(20e3).then(() => { throw new Error('no answer'); })]);
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
@@ -55,7 +55,7 @@ try {
   let t = Date.now(); await wait(8000); picture('2-loading'); console.log(await page(`document.getElementById('line').textContent`));
   await until('base pack', `document.getElementById('play').hidden`, 900);
   console.log(`base pack in ${((Date.now() - t) / 1000).toFixed(0)} s, ${asked.length} requests`); picture('3-ready');
-  asked = []; await page(`document.getElementById('get').click()`);
+  asked = []; await page(`void setTimeout(() => document.getElementById('get').click(), 300)`); // it leaves this page
   await until('game', `!!window.__game && window.__koopApp`, 180); await wait(15e3); picture('4-game');
   assert.equal(await page('window.__koopApp'), 'android');
   const files = await page(`performance.getEntriesByType('resource').length`), net = asked.filter(f => !/\.id$/.test(f));
