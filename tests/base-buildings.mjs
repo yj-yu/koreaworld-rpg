@@ -64,6 +64,7 @@ if (!only.length) { // 3
   const sq = [-8, -6, 8, -6, 8, 6, -8, 6], R = [{ k: 'box', n: 'a', x: 100, z: 100, m: 0, f: 2, h: 7.5, e: 2, p: sq }, { k: 'box', n: 'b', x: 200, z: 200, m: 1, f: 2, h: 7.7, e: 2, p: sq }], I = indexRows(R), L = I.get('0,0'), P = sq.map((v, i) => v + 100.2), blds = [{ k: 3, h: 4, pts: P }, { k: 3, h: 4, pts: P.map(v => v + 60) }]; let paint = 0;
   assert.equal(L.length, 2); const N = freshIn(L, 0, 0); assert.equal(N.length, 1); assert.equal(N[0].cx, 200); assert.equal(freshIn(L, 1, 0).length, 0);
   fitBases(L, blds, () => paint++); assert.deepEqual([blds[0].k, blds[0].h, blds[1].k, paint], [4, 7.5, 3, 1]);
+  const Q = indexRows([{ ...R[1], lot: [-60, -300, 60, 40] }]), yard = { k: 4, h: 17, pts: [140, -100, 260, -100, 260, 240, 140, 240] }, L2 = [yard, { k: 3, h: 4, pts: P }]; assert.ok(Q.get('0,-1') && Q.get('0,0'), 'both tiles of the yard know'); fitBases(Q.get('0,-1'), L2, () => {}); assert.equal(L2.length, 1, 'the yard outline goes');
 }
 { // 5. 서울 칸: 저장된 형식과 배포 형식(SEO3, scripts/pack-chunks-v2.mjs) 모두 그 건물만 바뀐다
   const T = json('public/data/base-buildings/seoul.json').rows.filter(r => r.s), by = new Map(); for (const r of T) { const k = r.s.join('_'); (by.get(k) || by.set(k, []).get(k)).push(r); }

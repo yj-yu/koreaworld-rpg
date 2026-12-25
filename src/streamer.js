@@ -2061,8 +2061,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // streamer.korea = krPublic(krMod) (서울 밖 '서울' 상호 없는 buildChunk, BLDG-D 92), krMod가 바뀌면 다시 만듦
   let krPub = null, krPubOf = null;
   let archD = false, archM = null, krMod = null, krProm = null, lGFill = 0, lodCfg = UI.lods.high;
-  const baseP = import(/* @vite-ignore */ new URL('traffic-ext/base-rows.js', document.baseURI).href).then(m => m.seoulFit(assetUrl('data/base-buildings/seoul.json'))).catch(() => null);
   const archP = ARCH_ON && import('./arch-instancing.js').then(m => m.loadArchPool().then(() => m)).then(m => (archM = m.createArchPool({ root, mats, assetUrl, heightAt, shadows: () => shEn }))).catch(() => null);
+  const baseP = import(/* @vite-ignore */ new URL('traffic-ext/base-rows.js', document.baseURI).href).then(m => m.seoulFit(assetUrl('data/base-buildings/seoul.json'))).catch(() => null);
   // After the phone's browser closed the page (index.html, koop.lean) the city is held in a smaller circle, whatever the preset.
   // UI.lods.low is changed in place, since other code compares with it. The far city (HLOD) covers the rest.
   // Fast flight (rushT: since when) is where a phone's memory is highest, so there it goes one step lighter, before a first closing.

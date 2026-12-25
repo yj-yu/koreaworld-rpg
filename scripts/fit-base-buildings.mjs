@@ -61,13 +61,16 @@ for (const id of ALL.filter(i => !ids.length || ids.includes(i))) {
     if (h.model && !hero) { console.error(`${row.n}: no landmark ${h.model}`); process.exitCode = 1; }
     if (hero && !h.build && h.model !== null) { row.m = 2; row.id = hero.id; row.c = [round(hero.x - b.x), round(hero.z - b.z)]; continue; }
     let ctx = around(b.x, b.z, 95); block(ctx, near); let P, k = 0, est = true, height = 0, m = 0, d = 0, cell;
+    if (h.lot && !ctx.seoul && (h.outline || h.build)) { // 지도의 "건물"이 터 전체의 윤곽이다: 빼고 그 안에 새로 짓는다
+      const L = ctx.B.filter(o => !o.hero && distTo(b.x, b.z, o.P) < 25).sort((a, c) => c.A - a.A)[0]; if (!L) { console.error(`${row.n}: no lot here`); process.exitCode = 1; } else { const X = L.P.filter((_, i) => !(i & 1)), Z = L.P.filter((_, i) => i & 1); row.lot = [min(...X) - row.x, min(...Z) - row.z, max(...X) - row.x, max(...Z) - row.z].map(v => round(v * 10) / 10); ctx.B = ctx.B.filter(o => o !== L); }
+    } else if (h.lot) { console.error(`${row.n}: lot needs outline or build, and does not work in Seoul`); process.exitCode = 1; }
     if (h.outline) { P = h.outline.flatMap(([la, lo]) => xz(lo, la)); m = 1; }
     else {
       const c = h.build ? null : choose(b, form, ctx, taken), ok = c && (h.at ? c.d < 30 : c.c < (c.d < 12 ? 24 : 34));
       if (ok) { P = c.b.P; ({ k, est, h: height, s: cell } = c.b); d = c.d; }
       else {
         const inside = ctx.B.filter(o => !o.hero && distTo(b.x, b.z, o.P) < (ctx.seoul ? 45 : 2)).sort((a, c) => distTo(b.x, b.z, a.P) - distTo(b.x, b.z, c.P))[0], big = inside && inside.A > F.size[1] && inside.k !== 1;
-        const fresh = !ctx.seoul && (!big || h.build) && (place(b, form, ctx, Array.isArray(h.build) ? h.build : null) || place(b, form, block(ctx = around(b.x, b.z, 220), near), null, 200));
+        const fresh = !ctx.seoul && (!big || h.build) && (place(b, form, ctx, Array.isArray(h.build) ? h.build : null) || !h.lot && place(b, form, block(ctx = around(b.x, b.z, 220), near), null, 200));
         if (fresh) { P = fresh.P; m = 1; d = fresh.d; } else if (inside) { P = inside.P; ({ k, est, h: height } = inside); m = 3; } else { row.m = 4; console.log(`${id} ${row.n}: no building and no free ground`); continue; }
       }
       if (!m && abs2(P) > F.size[1] && form !== 'er' && form !== 'hq') m = 3;
@@ -75,7 +78,7 @@ for (const id of ALL.filter(i => !ids.length || ids.includes(i))) {
     if (m !== 1) P = tidy(P);
     const f = frontOf(P, ctx, form, h.front ?? null); if (!f) { row.m = 4; console.log(`${id} ${row.n}: no wall`); continue; }
     // 층: 손으로 적은 값 > 자료의 실제 높이 > 갈래의 보통 층수. 추정 높이는 갈래의 보통 범위 안으로
-    const n0 = m === 1 ? (form === 'er' ? [0, 11, 8, 6, 4][grade] || 5 : F.build[2]) : round(height / F.fh), fl = h.floors || m === 3 ? max(1, n0) : clamp(n0, est && !ctx.seoul ? F.floors : [F.floors[0], 40]);
+    const n0 = m === 1 ? (form === 'er' ? [0, 11, 8, 6, 4][grade] || 5 : F.build[2]) : round(height / F.fh), fl = h.floors || m === 3 ? max(1, n0) : clamp(n0, est && !ctx.seoul ? form === 'box' ? [1, abs2(P) < 90 ? 3 : 2] : F.floors : [F.floors[0], 40]); // 지구대와 파출소는 거의 2층이고 좁은 터만 3층이다(추정)
     row.m = m; row.f = fl; row.h = round((h.height || (h.floors || m === 1 || m !== 3 && fl !== n0 ? fl * F.fh + .9 : height)) * 10) / 10; row.e = f.i;
     row.p = tidy(P).map((v, i) => round((v - (i % 2 ? row.z : row.x)) * 10) / 10); row.r = f.d; if (d > 0) row.d = round(d); if (cell && m === 0) row.s = cell; if (est || m === 1 || fl !== n0) row.est = 1;
     for (const s of ['wall', 'band', 'style', 'bays', 'sign', 'door', 'tower', 'text']) if (h[s] !== undefined) row[s] = h[s];
