@@ -33,7 +33,7 @@ Decides which building each police station, police box, fire station and hospita
 | `at` | `[위도, 경도]` 실제 건물 자리. 거점 자리가 조금 어긋났을 때. 250 m 넘게 틀리면 `data/bases/`를 고칩니다 |
 | `outline` | `[[위도, 경도], ...]` 새 건물의 바닥 윤곽. 지도에 없는 건물에 씁니다. 다른 건물이나 길과 겹치면 안 됩니다 |
 | `build` | `true` 또는 `[너비, 깊이]`(m). 가까운 건물을 쓰지 않고 빈 땅에 새로 놓습니다 |
-| `lot` | `true`면 지도의 건물(25 m 안에서 가장 큰 것)이 사실 터 전체의 윤곽이라 빼고, `outline`이나 `build`의 새 건물만 둡니다. 서울에서는 쓰지 못합니다 |
+| `lot` | `true`면 지도의 건물(25 m 안에서 가장 큰 것)이 사실 터 전체의 윤곽이라 빼고, `outline`이나 `build`의 새 건물이나 `at`으로 고른 건물만 둡니다. 서울에서는 쓰지 못합니다 |
 | `front` | 정면이 보는 방위(도, 북 0, 동 90) |
 | `floors`, `height` | 층수, 처마 높이(m) |
 | `form` | 갈래: `fire` 소방서, `centre` 119안전센터, `post` 지역대, `hq` 경찰서, `box` 지구대, `er` 병원. 안전센터 줄이 사실 소방서 건물이면 `fire`와 `text`를 함께 적습니다 |

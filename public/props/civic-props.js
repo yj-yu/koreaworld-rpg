@@ -43,7 +43,8 @@ export function make({ createStreetProps, pip, run, ring, edge, roadIndex, rnd, 
     let nb = 0;
     for (const b of list) { // k 없는 항목(부속,물탱크,탑 충돌체)은 아래 178 >> undefined & 1 = 0으로 빠짐 → 전 B 필터와 같음(nb는 그 뒤에서 셈)
       const k = b?.k;
-      if (!(182 >> k & 1) || b.porch || b.open) continue; /* open: real shops at street level (data/real-shops.json) need no fence, school gate or flat porch */ // k = 1(아파트, [B23]),2([BLDG-A26] 단독주택 담만),4,5,7
+      if (!(182 >> k & 1) || b.porch || b.open || globalThis.__koopGates?.on?.(b)) continue; // police, fire and hospital buildings bring their own door (traffic-ext/base-buildings.js)
+      /* open: real shops at street level (data/real-shops.json) need no fence, school gate or flat porch */ // k = 1(아파트, [B23]),2([BLDG-A26] 단독주택 담만),4,5,7
       if (++nb % 4 === 0) yield;
       const P = b.pts;
       if (!P || P.length < 6 || !Number.isFinite(b.top)) continue;
@@ -164,6 +165,7 @@ export function make({ createStreetProps, pip, run, ring, edge, roadIndex, rnd, 
     return createStreetProps({
       ...o, geometry: buildGeometry(true), maxCount: 4800, /* [BLDG-A5ak,A5al] 주차 구획선 몫, 전 청크 최악 장면 추정 1,776(반경 안 청크 중심 합)~3,432(청크 반대각 여유 포함), 캐노피 등 기존만으로도 보수 추정 1,610이라 옛 1600은 잘릴 수 있음 */ radius: [850, 520], move: 80, /* [BLDG-A22] 담장 표시 200m + 청크 반대각 354m */ target: 'coll', // 아파트 캐노피(판+기둥 = 3개) 수용, 개포 최악 ~880, 인스턴스당 76B(1600 → 122KB)
       compute: c => placeCivicSteps({ ...c, pg: o.manifest?.playgrounds?.[c.tx + ',' + c.tz] }), // 운동장 표(빌드 단계)
+      stamp: () => globalThis.__koopGates?.tables || 0, // lay out again when a list of police, fire and hospital buildings arrives
       onRebuild: sync,
       onDispose: () => sync([]), // 래퍼 대신 옵션(메시 해제 뒤 충돌 목록 정리, 순서 무관)
     });
