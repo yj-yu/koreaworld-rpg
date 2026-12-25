@@ -5,12 +5,12 @@ name: Store apps (Android, Mac, Windows)
 on:
   push:
     branches: [main]
-    paths: ['apps/android/**', 'apps/desktop/**', '.github/workflows/apps.yml']
+    paths: ['apps/android/**', 'apps/desktop/**', 'scripts/app/android-check.mjs', '.github/workflows/apps.yml']
     tags: ['app-v*']
   # Compares with main, so a branch that only merges main does not build the apps again.
   pull_request:
     branches: [main]
-    paths: ['apps/android/**', 'apps/desktop/**', '.github/workflows/apps.yml']
+    paths: ['apps/android/**', 'apps/desktop/**', 'scripts/app/android-check.mjs', '.github/workflows/apps.yml']
   workflow_dispatch:
 
 permissions:
@@ -58,6 +58,45 @@ jobs:
             apps/android/app/build/outputs/bundle/release/*.aab
             apps/android/app/build/outputs/apk/debug/*.apk
             apps/android/app/build/outputs/apk/release/*.apk
+
+  # The real app on an emulator with the game of this commit: download, play from the phone, start without the site.
+  android-check:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/design-principle/changes/
+            !/data/npc-4m/
+            !/audit/regional-landmarks/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund && npm run build
+      - uses: actions/download-artifact@v4
+        with: { name: koop-android, path: out/apk }
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: node scripts/app/android-check.mjs "$(find out/apk -name '*debug.apk' | head -1)" out/android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-check, path: out/android }
 
   desktop:
     strategy:
