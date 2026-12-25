@@ -213,10 +213,23 @@ if(paving>.001){
   lotGroove=paving*clamp(-paver*1.2,0.,1.);
   tB*=1.+paving*(.42*paver-.025);
 }
+// Nobody lays paving on a bank steeper than some 20 degrees: thin grass, ivy and bare soil hold it instead. An estimate, no survey.
+// The normals at the grid points round off the foot of a bank, so the face itself counts for more.
+float bluff=0.;
+vec3 bluffN=cross(dFdx(vec3(vTrL.x,vTrW.y,vTrL.z)),dFdy(vec3(vTrL.x,vTrW.y,vTrL.z)));
+if(tU>.01&&tN.y<.995){
+  float level=mix(tN.y,abs(bluffN.y)/max(length(bluffN),1e-9),.75);
+  bluff=tU*(1.-S(.925,.955,level+.02*(tMs-.5)+.014*(tMi-.5)))*(1.-tAs)*(1.-ballast)*(1.-max(court,earth));
+}
+if(bluff>.001){
+  float clump=trN(r03(vTrL.xz,.53,1024.)+3.7)*.6+tMi*.4,blade=(trN(r03(vTrL.xz,15.,1024.))-.5)*(1.-S(.03,.12,uFw));
+  vec3 soil=vec3(.15,.118,.08)*(.75+.5*tMi),green=mix(vec3(.046,.066,.026),vec3(.092,.1,.046),tMs)*(.75+.5*tMi);
+  tB=mix(tB,mix(soil,green,S(.36,.56,clump))*(1.+.7*blade),bluff);
+}
 // Illustrative 750 x 375 mm stone courses on hard forecourts.
 // Keep the road ribbon, parking lines and tactile guidance independent.
 float lotStone=tU*(1.-tAs)*S(.82,.96,tN.y)*(1.-S(.24,1.35,uFw));
-lotStone*=(1.-S(0.,.4,max(bare,max(court,earth))))*(1.-ballast);
+lotStone*=(1.-S(0.,.4,max(bare,max(court,earth))))*(1.-ballast)*(1.-bluff);
 if(lotStone>.001){
   float mortar;
   vec3 stone;

@@ -33,4 +33,11 @@ assert.ok(steep < 16000, `${steep} places in Seoul where the ground climbs right
   const h = (x, z) => t.heights[(z - t.z0) / 10 * t.n + (x - t.x0) / 10];
   assert.ok(h(2950, -1320) < h(2940, -1320) + 2.5, `Changsin-dong: ${h(2950, -1320)} m beside a street at ${h(2940, -1320)} m`);
 }
+{ // Hapjeong: alleys and yards lie level where houses had left mounds in the elevation data (scripts/settle-lots.mjs)
+  const b = fs.readFileSync(new URL('../public/chunks/height_-6_2.bin', import.meta.url)), t = decodeTerrainTile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), true);
+  const h = (x, z) => t.heights[(z - t.z0) / 10 * t.n + (x - t.x0) / 10];
+  for (const [x, z] of [[-5450, 2050], [-5450, 2060], [-5450, 2070], [-5450, 2100], [-5430, 2100], [-5440, 2110]]) assert.ok(h(x, z) < 20.9, `Hapjeong ${x},${z}: ${h(x, z)} m`);
+  const lots = spawnSync(process.execPath, [new URL('../scripts/settle-lots.mjs', import.meta.url).pathname, '--check'], { encoding: 'utf8', maxBuffer: 1e8 }), mounds = +/ (\d+) mounds/.exec(lots.stdout)?.[1];
+  assert.ok(mounds < 300, `${mounds} mounds between the buildings of Seoul, run scripts/settle-lots.mjs: ${lots.stdout}${lots.stderr}`);
+}
 console.log(`[PASS] ground at the walls: Daebang-dong level, ${banks} banks and ${yards} humps left in Seoul`);

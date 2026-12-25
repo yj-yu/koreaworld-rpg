@@ -424,7 +424,7 @@ const owners = [
   [/^(?:scripts\/paint-yards-seoul\.mjs|data\/overture-yards\.json|public\/chunks\/height_7_[56]\.bin)$/, ['station-gbc']],
   [/^src\/wall-map\.js$/, ['wall-map', 'local-anchor-textures']],
   [/^public\/(?:nature\/sea\.js|korea\/lc_-?\d+_-?\d+\.bin)$/, ['sea-map']],
-  [/^(?:scripts\/settle-fronts\.mjs|public\/chunks\/height_-5_6\.bin)$/, ['settle-fronts', 'han-levee', 'road-terrain', 'restore-hills', 'landmark-anchors', 'street-props-ground', 'station-underpasses']],
+  [/^(?:scripts\/(?:settle-fronts|settle-lots|lib\/street-pins)\.mjs|public\/chunks\/height_-(?:5_6|6_2)\.bin)$/, ['settle-fronts', 'han-levee', 'road-terrain', 'restore-hills', 'landmark-anchors', 'street-props-ground', 'station-underpasses']],
   [/^(?:scripts\/close-road-gaps\.mjs|data\/roads\/road-end-links\.json|public\/chunks\/c_[-\d]+_[-\d]+\.bin)$/, ['road-ends']],
   [/^(?:scripts\/(?:build-station-exits|lib\/(?:station-entrances|drawn-asphalt))\.mjs|public\/data\/subway-(?:stations|meta)\.json|public\/chunks\/c_[-\d]+_[-\d]+\.bin)$/, ['metro-exits-pavement']],
   [/^scripts\/(?:level-rail-yards|lib\/track-points)\.mjs$/, ['rail-yards', 'han-levee', 'road-terrain', 'seoul-railways', 'seoul-station', 'seoul-station-apron', 'station-frontages', 'station-underpasses']],

@@ -26,10 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { decodeChunk, quadFlip } from '../src/chunk-decode.js';
-import { cityWall, tunnelPortals } from './lib/ground-pins.mjs';
-import { settledGround } from './lib/settled-decks.mjs';
-import { sites } from './lib/approach-grade.mjs';
-import { banpoGrade } from './lib/banpo-grade.mjs';
+import { shavedHills, streetPins } from './lib/street-pins.mjs';
 import { propTerrainVertices } from './lib/prop-terrain-protect.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks'), CHECK = process.argv.includes('--check'), LIST = process.argv.includes('--list');
@@ -94,24 +91,8 @@ const keep = new Uint8Array(N);
     const x = (lon - O.lon) * O.kx, z = (O.lat - lat) * O.kz; mark(keep, x, z, x, z, min(m.r || 60, 160) + CELL);
   }
 }
-// Ground under a street moves for its verges only, and not where it was fitted by hand (same list as smooth-road-ground.mjs).
-const pinned = keep.slice(), PORTAL = 60;
-for (const { x, z } of await tunnelPortals(ROOT)) mark(pinned, x, z, x, z, PORTAL);
-for (const [x, z, r] of cityWall(ROOT)) mark(pinned, x, z, x, z, r + 2 * CELL);
-for (let g = 2 * nx + 2; g < N - 2 * nx - 2; g++) if (C[g] === 3) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) pinned[g + j * nx + i] = 1; // banks of streams
-// Real bridges over a gully: lower ground beside one would turn its road into a dip (fix-stream-crossings.mjs).
-for (const { br, pts } of JSON.parse(fs.readFileSync(path.join(ROOT, 'data/roads/osm-stream-crossings.json'), 'utf8')).segments) {
-  const P = pts.map(([lon, lat]) => [(lon - O.lon) * O.kx, (O.lat - lat) * O.kz]), run = [0];
-  for (let k = 1; k < P.length; k++) run.push(run[k - 1] + hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]));
-  for (const [a, b] of br || []) for (let k = 1; k < P.length; k++) if (run[k] / run.at(-1) >= a && run[k - 1] / run.at(-1) <= b) mark(pinned, ...P[k - 1], ...P[k], 50);
-}
-const pin = (x0, z0, x1, z1) => { for (let z = ceil((z0 - gz0) / CELL); z <= (z1 - gz0) / CELL; z++) for (let x = ceil((x0 - gx0) / CELL); x <= (x1 - gx0) / CELL; x++) if (x >= 0 && z >= 0 && x < nx && z < nz) pinned[z * nx + x] = 1; };
-{ // the relief of the SNU campus model
-  const [w, h, x, z] = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/zones/snu.json'), 'utf8')).relief.slice(1, 5); pin(x - 20, z - 20, x + w * 10 + 20, z + h * 10 + 20);
-}
-for (const box of settledGround) pin(...box);
-for (const { tile } of sites) { const [x, z] = tile.split(/[_,]/).map(v => v * 1000); pin(x - 40, z - 40, x + 1040, z + 1040); }
-for (const [x, z, ...row] of banpoGrade) pin(x - 30, z - 30, x + (row.length + 2) * CELL, z + 30);
+// Ground under a street moves for its verges only, and not where it was fitted by hand.
+const pinned = await streetPins({ ROOT, O, gx0, gz0, nx, nz, C, keep, mark });
 for (let g = 0; g < N; g++) if (street[g] || C[g] === 3 || C[g] === 255) keep[g] = 1;
 
 
@@ -128,11 +109,7 @@ const facet = (x, z) => {
 // A point that carries streets may come down to the highest of them, no further. Under tunnels and bridges (flag) it stays.
 const low = new Float32Array(N);
 // restore-hills.mjs lifts every point that still has the height of the shaved hill, so no point may land on exactly that height.
-const shaved = new Map();
-for (const f of fs.readdirSync(path.join(ROOT, 'data/hills'))) {
-  const { box: [x0, z0, x1], was } = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/hills', f), 'utf8')), w = (x1 - x0) / CELL + 1;
-  was.forEach((v, k) => shaved.set(at(x0 + k % w * CELL, z0 + floor(k / w) * CELL), v));
-}
+const shaved = shavedHills(ROOT, at);
 let verges = 0, steep = 0;
 // After the first pass only what lies near a moved point is looked at again: 100 m blocks, and nothing reaches further than one block.
 const BLOCK = 10, mx = ceil(nx / BLOCK), mz = ceil(nz / BLOCK), left = new Int32Array(lanes.length);

@@ -7,7 +7,7 @@
  * A mound is what a 70 m disc does not fit under (grey opening, which leaves even slopes, wide hills and terraces alone). It counts when it
  *   - rises PEAK m or more, holds at most BIG vertices and has a building within NEAR m,
  *   - stands on nearly level paved ground (less than SLOPE from end to end): a hill top, where the ground keeps falling further out, stays,
- *   - is not carried by a street, a river, a levee, a modelled building or the checked ground of placed props.
+ *   - is not carried by a main street, a river, a levee, a modelled building or the checked ground of placed props.
  * Its ground becomes the smooth surface between what surrounds it and never rises. This is an ESTIMATE, no survey of the yards.
  * Writes: int16 heights in every tile that holds the vertex (halo copies) and the same vertices of terrain_overview.bin.
  * Afterwards: resnap-baked-ground --from=<rev before>, resnap-street-props, build-playgrounds, grade-road-terrain --check in tests/road-terrain.
@@ -17,10 +17,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { decodeChunk } from '../src/chunk-decode.js';
+import { shavedHills, streetPins } from './lib/street-pins.mjs';
 import { propTerrainVertices } from './lib/prop-terrain-protect.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks'), CHECK = process.argv.includes('--check'), LIST = process.argv.includes('--list');
-const CELL = 10, PEAK = 10, FOOT = 2, BIG = 45, NEAR = 25, DISC = 3.6, FALL = 12, SLOPE = 30, TALL = 45; // heights in decimetres
+const CELL = 10, PEAK = 10, FEET = [2, 5, 8], BIG = 45, NEAR = 25, DISC = 3.6, FALL = 12, SLOPE = 30, TALL = 45; // heights in decimetres
 const { floor, ceil, round, min, max, hypot, abs } = Math;
 const man = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8')), O = man.origin;
 
@@ -46,7 +47,7 @@ function mark(M, ax, az, bx, bz, r) {
 }
 for (const f of fs.readdirSync(DIR).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f))) {
   const ch = decodeChunk(fs.readFileSync(path.join(DIR, f)));
-  for (const { pts: p, w, c } of ch.roads) if (c < 6) for (let k = 0; k + 3 < p.length; k += 2) mark(street, p[k], p[k + 1], p[k + 2], p[k + 3], w / 2 + 1);
+  for (const { pts: p, w, c, flags } of ch.roads) if (c < 4 || c < 6 && flags & 1) for (let k = 0; k + 3 < p.length; k += 2) mark(street, p[k], p[k + 1], p[k + 2], p[k + 3], w / 2 + 1);
   for (const { pts: p } of ch.buildings) for (let k = 0, m = p.length; k < m; k += 2) mark(built, p[k], p[k + 1], p[(k + 2) % m], p[(k + 3) % m], NEAR);
 }
 const keep = new Uint8Array(N);
@@ -56,15 +57,17 @@ const keep = new Uint8Array(N);
   if (r.status) throw new Error('raise-han-levee --protect-out failed: ' + r.stderr);
   for (const P of [JSON.parse(fs.readFileSync(tmp, 'utf8')), propTerrainVertices(ROOT)]) for (let i = 0; i < P.length; i += 2) { const g = at(P[i], P[i + 1]); if (g >= 0) keep[g] = 1; }
 }
-// Modelled buildings stand at a height of their own (landmarkDemY), so the ground around them stays. Street models are set down again afterwards.
+// Modelled buildings stand at a height of their own (landmarkDemY), so the ground around them stays. Street models are set down again afterwards, only their origin stays.
 {
   const read = f => JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data', f), 'utf8')), W = read('world-static.json'), site = new Map(W.heroLandmarks.map(l => [l.id, l]));
   for (const m of read('landmarks-meta.json').meta) {
-    const { lat, lon } = m.lat ? m : site.get(m.id) || {}; if (!lat || /-street$/.test(m.id)) continue;
-    const x = (lon - O.lon) * O.kx, z = (O.lat - lat) * O.kz; mark(keep, x, z, x, z, min(m.r || 60, 160) + CELL);
+    const { lat, lon } = m.lat ? m : site.get(m.id) || {}; if (!lat) continue;
+    const x = (lon - O.lon) * O.kx, z = (O.lat - lat) * O.kz; mark(keep, x, z, x, z, /-street$/.test(m.id) ? 1.5 * CELL : min(m.r || 60, 160) + CELL);
   }
 }
-for (let g = 0; g < N; g++) if (street[g] || C[g] === 3 || C[g] === 255) keep[g] = 1;
+// Side streets and alleys follow the ground, so a mound may carry them. What was fitted by hand stays.
+const pinned = await streetPins({ ROOT, O, gx0, gz0, nx, nz, C, keep, mark });
+for (let g = 0; g < N; g++) if (pinned[g] || street[g] || C[g] === 3 || C[g] === 255) keep[g] = 1;
 
 const disc = [], ring = [];
 for (let j = -9; j <= 9; j++) for (let i = -9; i <= 9; i++) { const d = hypot(i, j); if (d <= DISC) disc.push(j * nx + i); else if (d >= 7 && d <= 9) ring.push(j * nx + i); }
@@ -75,22 +78,27 @@ function open(H) {
   for (let g = 0; g < N; g++) if (inside(g)) { let m = -32768; for (const o of disc) m = max(m, E[g + o]); D[g] = m; } else D[g] = H[g];
   return D;
 }
-const H0 = H.slice(), out = new Map(), four = [1, -1, nx, -nx], mounds = [];
+const shaved = shavedHills(ROOT, at), H0 = H.slice(), out = new Map(), four = [1, -1, nx, -nx], mounds = [];
 let skipped;
 // Taking one mound away can uncover the next, so the pass is repeated until nothing is left.
 for (let pass = 0, last = -1; pass < 12 && mounds.length !== last; pass++) { last = mounds.length; settle(); }
 function settle() {
-  const base = open(H), seen = new Uint8Array(N);
+  const base = open(H); let from = null;
   skipped = { big: 0, street: 0, hill: 0, steep: 0, soft: 0 };
+  // Mounds that touch at their feet look like one wide rise. What is too big is cut higher up, where the mounds stand apart.
+  for (const foot of FEET) from = level(base, foot, from);
+}
+function level(base, FOOT, from) {
+  const seen = new Uint8Array(N), wide = new Uint8Array(N); if (from) skipped.big = 0;
   for (let s = 0; s < N; s++) {
-    if (seen[s] || !inside(s) || C[s] === 255 || H[s] - base[s] < PEAK) continue;
+    if (seen[s] || from && !from[s] || !inside(s) || C[s] === 255 || H[s] - base[s] < PEAK + FOOT - FEET[0]) continue;
     const part = [s]; seen[s] = 1; let fixed = 0, near = 0, paved = 0, top = 0;
     for (let k = 0; k < part.length; k++) {
       const g = part[k]; if (keep[g]) fixed++; if (built[g]) near++; if (C[g] === 0) paved++; top = max(top, H[g] - base[g]);
       for (const o of four) { const q = g + o; if (!seen[q] && inside(q) && C[q] !== 255 && H[q] - base[q] > FOOT) { seen[q] = 1; part.push(q); } }
     }
     if (!near || paved < part.length / 2) { skipped.soft++; continue; }
-    if (part.length > BIG) { skipped.big++; continue; }
+    if (part.length > BIG) { skipped.big++; for (const g of part) wide[g] = 1; continue; }
     if (fixed > part.length * .25) { skipped.street++; continue; }
     // a hill top: further out the ground lies well below the foot of the mound
     let foot = 0, far = 0, m = 0; for (const g of part) { foot += base[g]; for (const o of ring) if (C[g + o] !== 255) { far += H[g + o]; m++; } }
@@ -101,9 +109,10 @@ function settle() {
     const move = part.filter(g => !keep[g]), Y = new Map(move.map(g => [g, base[g]]));
     if (!move.length) continue;
     for (let it = 0; it < 200; it++) { let d = 0; for (const g of move) { let a = 0; for (const o of four) a += Y.get(g + o) ?? H[g + o]; a /= 4; d = max(d, abs(a - Y.get(g))); Y.set(g, a); } if (d < .05) break; }
-    let n = 0, drop = 0; for (const g of move) { const y = round(min(H[g], Y.get(g))); if (y < H[g]) { drop = max(drop, H[g] - y); H[g] = y; out.set(g, y); n++; } }
+    let n = 0, drop = 0; for (const g of move) { let y = round(min(H[g], Y.get(g))); if (shaved.get(g) === y) y++; if (y < H[g]) { drop = max(drop, H[g] - y); H[g] = y; out.set(g, y); n++; } }
     if (n) mounds.push([drop / 10, n, (O.lat - (gz0 + floor(s / nx) * CELL) / O.kz).toFixed(5) + ',' + (O.lon + (gx0 + s % nx * CELL) / O.kx).toFixed(5)]);
   }
+  return wide;
 }
 mounds.sort((a, b) => b[0] - a[0]);
 console.log(`[settle-lots] ${mounds.length} mounds, ${out.size} vertices, up to ${mounds[0]?.[0] ?? 0} m lower; left alone: ${JSON.stringify(skipped)}`);
