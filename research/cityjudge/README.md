@@ -38,6 +38,36 @@ Needs Python 3.11 or newer and NumPy. Downloaded files stay on your machine; not
 | `data/events.json` | 76 events with sources, the official and announced head counts |
 | `data/live/` | locked forecasts: numbers and words in `.lock.json`, the programs in `.patches.py` and what they said in `.patches.lock.json` |
 
+## Asking a language model and the residents
+
+`asking/` puts the same events to an open language model (Gemma 4, 26B, Apache 2.0) and grades its answers with the same judge.
+The model reads the plan of an event, alone or with what the city did before, and gives the size, the hour and the change in the
+streets around. It also plays the 125 residents of KO-OP's city simulation, who read the notices of a day in Korean and say
+whether they keep a plan for the afternoon. A notice about Busan, made up as a control, shows whether they react to the city or to
+any notice at all.
+
+```bash
+python3 asking/grade.py                                # the tables, from the answers in asking/data: no model, no download
+python3 asking/ask.py 26b answers.npz                  # ask again: about 100 GB is read from Google's bucket, none is kept
+python3 asking/grade.py keep answers.npz
+```
+
+| File | What it does |
+|---|---|
+| `openlm.py`, `openlm.c` | runs Gemma 4 on a processor without a graphics card, layer by layer, in 11 GB of memory |
+| `sheet.py` | reads each answer as a whole distribution, so nothing depends on a random draw |
+| `words.py`, `residents.py` | the questions |
+| `grade.py` | the comparison with the measured city |
+| `data/facts.json`, `data/answers.json` | what was known and measured for 43 events, and what was answered |
+
+`openlm.py` needs a processor with AVX512-BF16, gcc, and the packages `tensorstore`, `sentencepiece`, `requests` and `mkl`. Its
+answers were compared with Google's own implementation: the log probabilities differ by at most 0.0002 for the 26B
+model in exact mode. The faster mode that `ask.py` uses moves a probability of the two small models by at most 0.013.
+
+The training data of Gemma 4 end in January 2025, so only the 26 events after that count as a test. The answers are a model's
+estimates. They are given at once, without long reasoning, and the residents were tested on two Saturdays only. What came out: about nine in
+ten residents give up a visit on both days, in the center and far from it, while the city lost people on one day only and in the center only.
+
 ## City patches
 
 `patches.py` lets a forecast be a small program. A coding agent reads the plan and writes one function per place; the function
@@ -96,6 +126,25 @@ python3 -m unittest discover -s tests                  # 지어낸 도시로 확
 ```
 
 Python 3.11 이상과 NumPy가 필요합니다. 받은 파일은 내 컴퓨터에만 두고 저장소에 넣지 않습니다.
+
+### 언어 모델과 시민에게 묻기
+
+`asking/`은 같은 행사를 공개 언어 모델(Gemma 4, 26B, Apache 2.0)에게 묻고 같은 심판으로 채점합니다. 모델은 행사 계획만 읽거나 지난
+행사 기록까지 읽고 규모, 시각, 주변 거리의 변화를 답합니다. 같은 모델이 KO-OP 도시 시뮬레이션의 시민 125명도 맡습니다. 시민은 그날의
+공지를 한국어로 읽고 오후 계획을 지킬지 답합니다. 대조용으로 지어낸 부산 공연 공지는 시민이 도시에 반응하는지, 아니면 아무 공지에나
+반응하는지를 보여 줍니다.
+
+```bash
+python3 asking/grade.py                                # asking/data의 답으로 표를 출력. 모델도 내려받기도 없음
+python3 asking/ask.py 26b answers.npz                  # 다시 묻기: 구글 저장소에서 약 100 GB를 읽고 하나도 남기지 않음
+python3 asking/grade.py keep answers.npz
+```
+
+`openlm.py`는 그래픽 카드 없이 메모리 11 GB로 모델을 층마다 읽어 돌립니다. AVX512-BF16을 지원하는 프로세서, gcc,
+`tensorstore`, `sentencepiece`, `requests`, `mkl`이 필요합니다. 구글의 공식 구현과 비교한 로그 확률 차이는 26B 정밀 모드에서 0.0002
+이하입니다. `ask.py`가 쓰는 빠른 모드는 작은 두 모델의 확률을 최대 0.013 움직입니다. 학습 자료가 2025년 1월에 끝나므로 그 뒤의 26건만 시험으로 칩니다. 답은 모델의 추정이고, 긴 추론 없이 바로 답한 것이며,
+시민은 토요일 두 번으로만 시험했습니다. 결과는 이렇습니다. 시민은 두 날 모두, 도심이든 먼 동네든 열에 아홉이 외출을 접었습니다. 실제
+서울은 그중 하루에만, 도심에서만 사람이 줄었습니다.
 
 ### 도시 패치
 
