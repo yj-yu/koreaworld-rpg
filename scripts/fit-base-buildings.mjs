@@ -65,9 +65,9 @@ for (const id of ALL.filter(i => !ids.length || ids.includes(i))) {
     if (h.model && !hero) { console.error(`${row.n}: no landmark ${h.model}`); process.exitCode = 1; }
     if (hero && !h.build && h.model !== null) { row.m = 2; row.id = hero.id; row.c = [round(hero.x - b.x), round(hero.z - b.z)]; continue; }
     let ctx = around(b.x, b.z, 95); block(ctx, near); let P, k = 0, est = true, height = 0, m = 0, d = 0, cell;
-    if (h.lot && !ctx.seoul && (h.outline || h.build)) { // 지도의 "건물"이 터 전체의 윤곽이다: 빼고 그 안에 새로 짓는다
+    if (h.lot && !ctx.seoul && (h.outline || h.build || h.at)) { // 지도의 "건물"이 터 전체의 윤곽이다: 빼고 그 안에 새로 짓는다
       const L = ctx.B.filter(o => !o.hero && distTo(b.x, b.z, o.P) < 25).sort((a, c) => c.A - a.A)[0]; if (!L) { console.error(`${row.n}: no lot here`); process.exitCode = 1; } else { const X = L.P.filter((_, i) => !(i & 1)), Z = L.P.filter((_, i) => i & 1); row.lot = [min(...X) - row.x, min(...Z) - row.z, max(...X) - row.x, max(...Z) - row.z].map(v => round(v * 10) / 10); ctx.B = ctx.B.filter(o => o !== L); }
-    } else if (h.lot) { console.error(`${row.n}: lot needs outline or build, and does not work in Seoul`); process.exitCode = 1; }
+    } else if (h.lot) { console.error(`${row.n}: lot needs outline, build or at, and does not work in Seoul`); process.exitCode = 1; }
     if (h.outline) { P = h.outline.flatMap(([la, lo]) => xz(lo, la)); m = 1; }
     else {
       const c = h.build ? null : choose(b, form, ctx, taken), ok = c && (h.at ? c.d < 30 : c.c < (c.d < 12 ? 24 : 34));
