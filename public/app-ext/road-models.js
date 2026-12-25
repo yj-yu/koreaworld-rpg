@@ -168,7 +168,48 @@ export const DIGITS = [125, 80, 55, 87, 90, 79, 111, 81, 127, 95];
 // Four lamps in a row: the case is 1420 x 355 mm with 300 mm lamps, one unit every 355 mm (Road Traffic Act rules, table 3,
 // www.law.go.kr flSeq=144234863). [x of the middle, y, spacing, lamp radius]. The back plate round it is an estimate.
 const HEAD = [3.92, 5.79, .355, .15];
-// Traffic light: tapered pole, mast arm to 5.2 m, one four-lamp head facing -Z and the pedestrian head. The lamps are a mesh of
+// How a head is seen. A 300 mm lamp 60 m away is 4 pixels on a 720p screen, while an eye at the wheel reads it with ease. So the
+// heads are drawn SIZE times the real size and grow a little with distance, never past MOST. The arm reaches over the lanes it
+// serves: its instance matrix is longer along x by S, and the shader turns that back into (S - 1) * PER more metres of arm, so that
+// post, plate and heads keep their shape. Arms on wide Seoul roads run to about 12 m. All these numbers are estimates.
+const SIZE = 1.4, MOST = 3, PER = 5, LONGEST = 10.5;
+// S for a post at x, z facing yaw at the junction L: the head hangs over the middle of the lanes between the kerb and the centre line.
+export const armScale = (L, x, z, yaw) => {
+  const off = Math.abs((z - L[1]) * Math.sin(yaw) - (x - L[0]) * Math.cos(yaw));
+  return 1 + (Math.min(LONGEST, Math.max(HEAD[0], off * .55)) - HEAD[0]) / PER;
+};
+const MATRIX = `
+#if defined(USE_BATCHING)
+mat4 armM = batchingMatrix;
+#elif defined(USE_INSTANCING)
+mat4 armM = instanceMatrix;
+#else
+mat4 armM = mat4(1.);
+#endif
+float armS = length(armM[0].xyz);`;
+// near: the eye is known (not in a shadow pass, whose camera is the sun)
+const armShape = near => `{${MATRIX}
+  float armD = (armS - 1.) * ${PER.toFixed(1)};
+  vec3 armC = position.y > 2.5 && position.y < 3.6 ? vec3(0., 3.05, 0.) : vec3(${HEAD[0]}, ${HEAD[1]}, 0.);
+  bool walk = armC.x < 1., lampHead = position.x > 2.95 && position.x < 5.;
+  float armK = ${SIZE.toFixed(2)};
+  ${near ? `float armE = distance((modelMatrix * armM * vec4(walk ? 0. : (armC.x + armD) / armS, armC.y, 0., 1.)).xyz, cameraPosition);
+  armK *= clamp(pow(armE / (walk ? 14. : 22.), .65), 1., ${(MOST / SIZE).toFixed(2)});` : ''}
+  if (walk || lampHead) transformed = armC + (transformed - armC) * armK;
+  if (position.x > 2.95) transformed.x += armD + (lampHead ? 0. : .3);
+  transformed.x /= armS;
+}`;
+const armed = (m, near, key) => {
+  const first = m.onBeforeCompile;
+  m.onBeforeCompile = function (s, r) {
+    first?.call(this, s, r);
+    s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n{${MATRIX}\n  objectNormal.x *= armS;\n}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + armShape(near));
+  };
+  if (key) m.customProgramCacheKey = () => key;
+  return m;
+};
+// Traffic light: tapered pole, mast arm to 5.2 m, one four-lamp head facing -Z and two pedestrian heads. The lamps are a mesh of
 // their own (countdown below): hoods and housings are built around those.
 function signal(s, pick) {
   const P = [.319, .342, .366], D = [.133, .147, .171], B = [.01, .012, .014], VISOR = [.005, .006, .007], BACK = [.03, .033, .036], EDGE = [.871, .888, .913], Y = [.708, .418, .018], n = pick(12, 8, 5);
@@ -212,7 +253,8 @@ function signal(s, pick) {
   }
   // Pedestrian head on the pole, and beside its green lamp the box that counts down the seconds left to cross (size estimated).
   // The digits are dark here; the lit ones and the figures belong to the lens mesh (countdown below), which knows the phase.
-  s.at(0, 3.05, 0, Math.PI, () => {
+  // One faces the walkers coming along the road, the other those who cross the road itself: a post in Korea carries both.
+  for (const yaw of [Math.PI, Math.PI / 2]) s.at(0, 3.05, 0, yaw, () => {
     s.box(0, -.37, .27, .38, .74, .018, B);
     if (s.level < 2) { s.box(0, -.02, .06, .08, .1, .22, D); s.box(0, .2, .06, .08, .05, .22, D); s.at(0, 0, .2805, 0, () => { for (const [x, y, w, h] of [[0, .359, .38, .02], [0, -.359, .38, .02], [.18, 0, .02, .7], [-.18, 0, .02, .7]]) s.plate(x, y, 0, w, h, EDGE); }); }
     s.box(0, -.33, .28, .32, .66, .1, B, { bevel: pick(.025, .02, 0), skip: 'k' });
@@ -755,11 +797,16 @@ function lightLens(m) {
 }
 export const roadLevels = (THREE, scene, mesh, name, split) => {
   if (name === 'pole') lightLens(mesh.material);
+  if (name === 'signal') {
+    armed(mesh.material, true, 'signal-pole-arm');
+    mesh.customDepthMaterial = armed(new THREE.MeshDepthMaterial(), false, 'signal-pole-shadow');
+  }
   if (WEAR[name]) wearProp(mesh.material, WEAR[name]); else streetLit(mesh.material);
   return attachLevels({ scene, mesh, split, hi: () => shared(THREE, name, 0), far: () => shared(THREE, name, 2) });
 };
 // Seconds left to cross. Seoul's signals show them for the whole walk light (mediahub.seoul.go.kr/archives/2013423). The lit bars join
-// the lens mesh (no draw call of their own); src/traffic/index.js adds 2 x seconds to the pedestrian value in instanceColor.g.
+// the lens mesh (no draw call of their own); src/traffic/index.js adds 2 x seconds to the pedestrian value in instanceColor.g,
+// and 128 x (2 x value + 4 x seconds) for the crossing of the other axis.
 // The four round lamps of the file were ten-sided, 268 mm across, and brighter at the rim than in the middle. Here each is a plate a
 // little larger than its lamp, and the shader draws the 300 mm circle, its dark gasket and the points of the LED module (their 20 mm
 // spacing is an estimate). A lamp that is off is dark smoked glass; the left arrow shows as an arrow whether it is lit or not.
@@ -773,10 +820,11 @@ if (sl < 3.5) {
   }
   float isOn = (sl < .5 ? gOn : sl < 1.5 ? arOn : sl < 2.5 ? yOn : rOn) * (1. - step(1.5, r));
   vec2 dotAt = fract(lampAt * 7.5) - .5;
-  float grain = mix(1.25 - 2.6 * dot(dotAt, dotAt), .82, smoothstep(.12, .45, lampPx * 7.5));
-  vec3 off = vec3(.011, .012, .013) + lc * .012 * grain * (.35 + .65 * mark), lit = lc * (1.5 - .35 * lampR * lampR) * grain * boost;
+  float grain = mix(1.25 - 2.6 * dot(dotAt, dotAt), 1., smoothstep(.12, .45, lampPx * 7.5));
+  vec3 off = vec3(.011, .012, .013) + lc * .012 * grain * (.35 + .65 * mark), lit = (lc * (2.2 - .5 * lampR * lampR) + .06 * (1. - lampR * lampR)) * grain * boost;
   diffuseColor.rgb = mix(vec3(.006), mix(off, mix(off, lit, mark), isOn), glass);
-}`;
+} else diffuseColor.rgb *= 1.6; // the figures and seconds, bright enough to read across a wide road in the sun
+`;
 // The round pedestrian lenses of the file become the figures of the real lamps: a standing person in red, a walking one in green.
 // The figure flashes at the end, the number stays on. Colour as the green figure (estimate); red while the light is red, at the crossings that count that too.
 function countdown(THREE, mesh) {
@@ -803,6 +851,13 @@ function countdown(THREE, mesh) {
     shape(Array.from({ length: 10 }, (_, i) => [head[0] + Math.cos(i * Math.PI / 5) * .021, y + head[1] + Math.sin(i * Math.PI / 5) * .021]), slot, c ? green : red);
     for (const [ax, ay, bx, by, w] of limbs) { const l = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / l * w / 2, ny = (bx - ax) / l * w / 2; shape([[ax - nx, y + ay - ny], [bx - nx, y + by - ny], [bx + nx, y + by + ny], [ax + nx, y + ay + ny]], slot, c ? green : red); }
   }
+  // The same lamps on the head that faces the road (+X), as slots 24 to 39: they show the phase of the other crossing.
+  const walkers = V.position.length / 3, tris = I.length;
+  for (let i = 0; i < tris; i += 3) if (V.position[I[i] * 3 + 1] < 4) I.push(I[i] + walkers, I[i + 1] + walkers, I[i + 2] + walkers);
+  for (let i = 0; i < walkers; i++) {
+    const [x, y, z] = V.position.slice(i * 3, i * 3 + 3);
+    V.position.push(-z, y, x); V.normal.push(1, 0, 0); V.color.push(...V.color.slice(i * 3, i * 3 + 3)); V.uv.push(V.uv[i * 2] + 20 / 6, V.uv[i * 2 + 1]);
+  }
   const g = new THREE.BufferGeometry();
   for (const n of A) g.setAttribute(n, new THREE.Float32BufferAttribute(V[n], n === 'uv' ? 2 : 3));
   g.setIndex(I); mesh.geometry = g; old.dispose();
@@ -814,8 +869,11 @@ function countdown(THREE, mesh) {
       s.fragmentShader = 'varying vec2 vLampAt;\n' + s.fragmentShader.replace('#include <alphamap_fragment>', LAMP_FACE + '\n#include <alphamap_fragment>');
     }
     s.vertexShader = s.vertexShader.replace('vSC=instanceColor;', `vSC=instanceColor;
+float slot = floor(uv.x * 6.), other = floor(vSC.g / 128.);
+vSC.g -= other * 128.;
+if (slot > 19.5) { slot -= 20.; vSU.x -= 20. / 6.; vSC.g = mod(other, 4.) * .5 + 2. * floor(other * .25); }
 float left = floor(vSC.g * .5 + .01); vSC.g -= left * 2.;
-int bar = int(floor(uv.x * 6.)) - 6;
+int bar = int(slot) - 6;
 if (bar >= 0) {
   int n = int(left), d = bar < 7 ? n / 10 : n % 10, lit[10] = int[10](${DIGITS});
   if (n == 0 || bar < 7 && d == 0 || (lit[d] >> (bar % 7) & 1) == 0) transformed = vec3(0., 3., 0.);
@@ -823,7 +881,7 @@ if (bar >= 0) {
   vSC.rg = vec2(0., 1.);
 }`);
   };
-  m.customProgramCacheKey = () => 'signal-lens-count'; m.needsUpdate = true;
+  armed(m, true, 'signal-lens-count'); m.needsUpdate = true;
 }
 // The same for a mesh of the bundle that was built with a stand-in shape (src/props/streetlights.js dressRoad).
 export function dress(THREE, scene, mesh, name, split) {
@@ -832,7 +890,8 @@ export function dress(THREE, scene, mesh, name, split) {
   if (name === 'pole') mesh.morphTargetInfluences = [0, 0]; // two weights: the transformer, the bank
   if (mesh.count) mesh.computeBoundingSphere();
   const levels = roadLevels(THREE, scene, mesh, name, split);
+  if (name === 'signal') mesh.userData.arm?.(armScale); // the shapes that can take a longer arm are in
   let lanes, gone; // lights for the lanes without such a pole
   if (name === 'pole') import('../props-ext/lane-lamps.js').then(m => { if (!gone) lanes = m.createLaneLamps({ THREE }, scene); }, () => {});
-  mesh.addEventListener('dispose', () => { gone = true; lanes?.dispose(); levels.dispose(); mesh.geometry.dispose(); });
+  mesh.addEventListener('dispose', () => { gone = true; mesh.customDepthMaterial?.dispose(); lanes?.dispose(); levels.dispose(); mesh.geometry.dispose(); });
 }

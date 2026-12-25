@@ -258,7 +258,9 @@ try {
         }
         // 교차로 안(노드 20m 이내)은 모서리가 도로선 사이 빈칸에 걸릴 수 있어 세지 않는다.
         const nearNode = m[0] < 20 || a.edge.L - m[0] < 20;
-        if (bad && !nearNode) { onWalk++; if (process.env.TD_DEBUG && (dbg[name] = (dbg[name] || 0) + 1) < +(process.env.TD_N || 6)) { const e = a.edge, row = []; for (let o = -14; o <= 14; o += 1) row.push(classify(m[4] - fz * (o - a.lo), m[6] + fx * (o - a.lo))); console.log(name, e.crA && Array.from(e.crA).map(v => v.toFixed(1)).join(','), e.clA && Array.from(e.clA).map(v => v.toFixed(1)).join(','), a.kind, e.id, Math.round(m[4]), Math.round(m[6]), Math.round(m[0]), Math.round(e.L), e.w, e.sep | 0, e.cr, e.cl, +a.lo.toFixed(2), row.join('')); } }
+        // 신호를 기다리며 한자리에 서 있는 차는 한 번만 센다(초마다 세면 적색 하나가 차 십여 대로 불어난다).
+        const still = m[1] < 0.05 && a.offAt === a.edge && Math.abs(a.offS - m[0]) < 0.5;
+        if (bad && !nearNode) { a.offAt = a.edge; a.offS = m[0]; if (!still) onWalk++; if (process.env.TD_DEBUG && (dbg[name] = (dbg[name] || 0) + 1) < +(process.env.TD_N || 6)) { const e = a.edge, row = []; for (let o = -14; o <= 14; o += 1) row.push(classify(m[4] - fz * (o - a.lo), m[6] + fx * (o - a.lo))); console.log(name, e.crA && Array.from(e.crA).map(v => v.toFixed(1)).join(','), e.clA && Array.from(e.clA).map(v => v.toFixed(1)).join(','), a.kind, e.id, Math.round(m[4]), Math.round(m[6]), Math.round(m[0]), Math.round(e.L), e.w, e.sep | 0, e.cr, e.cl, +a.lo.toFixed(2), row.join('')); } }
         // Slot numbers are local to a model. Distinct cars may share a
         // slot and a model-name length, so pair them by array index here.
         for (let j = ai + 1; j < A.length; j++) {

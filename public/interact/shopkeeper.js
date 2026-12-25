@@ -8,6 +8,7 @@ import { createBubble } from '../npc/speech-bubble.js';
 import { SHOP } from './knock.js';
 import { createShopDoor } from './shop-door.js';
 import { drivingBody, touch, strikePerson } from '../traffic-ext/street-contact.js';
+import { casualties as CA, harmOf, STREET } from '../life/casualties.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, PI, exp, sqrt, floor, imul } = Math;
 export const FAR = 45, REST = 25, HEARD = .8, WAIT = [3, 8];          // m from the player, s between two times, share of falls that somebody in the shop notices, s until they come
@@ -48,7 +49,7 @@ export function createShopkeeper({ THREE, st, knock, coll, shopAt, G = () => glo
     c = { shop, door: at, front: { x: shop.x + shop.nx * 1.3, z: shop.z + shop.nz * 1.3 }, in: in_, todo: [o], by: o.by, at: clock + WAIT[0] + (WAIT[1] - WAIT[0]) * rand(), n: null, x: in_.x, z: in_.z, y: ground(at.x, at.z, o.y), yaw: atan2(shop.nx, shop.nz), speed: 0, push: 0, slow: 0, left: 0, goal: null, q: null, all: 0, say: '', sayT: 0, act: null, arg: null }; return true;
   }
   function done() {
-    if (c?.n) { keepDoing(c.n, null); releaseCitizen(c.n); } if (c) bubble(c, null); if (c?.out) next = clock + REST; c = null;
+    if (c?.down?.ca) CA.drop(c.down.ca.key); if (c?.n) { keepDoing(c.n, null); releaseCitizen(c.n); } if (c) bubble(c, null); if (c?.out) next = clock + REST; c = null;
   }
   const turn = (yaw, dt) => { c.yaw += wrap(yaw - c.yaw) * (1 - exp(-dt * 8)); return abs(wrap(yaw - c.yaw)) < .15; };
   function go(x, z, v, dt, free) {
@@ -117,14 +118,15 @@ export function createShopkeeper({ THREE, st, knock, coll, shopAt, G = () => glo
     let t = 0; while (!go(door.x, door.z, WALK, c.dt, true) && (t += c.dt) < 15) yield; yield* enter();
   }
   // Run into by the player's car, like anybody else in the street
+  let struckN = 0;
   function struck(dt) {
     const car = st.car, sp = G().fleet?.specs?.[G().fleet.currentId]; if (c.down) {
-      const d = c.down; d.t += dt; c.speed = 0; c.act = d.t < d.lie ? 'knocked_down' : null; c.arg = null; if (d.vy || c.y > ground(c.x, c.z, c.y) + .02) { c.x += d.vx * dt; c.z += d.vz * dt; d.vy -= 9.8 * dt; c.y += d.vy * dt; const g = ground(c.x, c.z, c.y); if (c.y <= g) { c.y = g; d.vy = 0; } } else { d.vx *= .9; d.vz *= .9; c.x += d.vx * dt; c.z += d.vz * dt; }
+      const d = c.down, bed = d.ca?.bed; d.t = d.ca ? min(d.t + dt, d.lie - .1) : d.t + dt; c.speed = 0; c.act = bed ? 'on_stretcher' : d.t < d.lie ? 'knocked_down' : null; c.arg = null; if (d.away) { done(); return true; } if (bed) { c.x = bed.x; c.y = bed.y; c.z = bed.z; c.yaw = bed.yaw; d.vx = d.vy = d.vz = 0; return true; } if (d.vy || c.y > ground(c.x, c.z, c.y) + .02) { c.x += d.vx * dt; c.z += d.vz * dt; d.vy -= 9.8 * dt; c.y += d.vy * dt; const g = ground(c.x, c.z, c.y); if (c.y <= g) { c.y = g; d.vy = 0; } } else { d.vx *= .9; d.vz *= .9; c.x += d.vx * dt; c.z += d.vz * dt; }
       probe.x = c.x; probe.z = c.z; probe.y = c.y; coll?.push?.(probe, .3, c.y + .5); c.x = probe.x; c.z = probe.z; if (d.t > d.lie + 1.6) { c.down = null; c.todo.length = 0; c.q = home(); } return true;
     }
     if (st.mode !== 'drive' || !car?.pos || abs(car.speed || 0) < 1.2 || hypot(car.pos.x - c.x, car.pos.z - c.z) > 12 || !/car|bus|moto/.test(sp?.kind || 'car')) return false;
     const B = drivingBody(car, { length: +sp?.length || 4.6, width: +sp?.width || 1.85, mass: +sp?.mass || 1.5, kind: sp?.kind || 'car' }), t = touch(B, c, .32, dt); if (!(t?.speed > 2.2)) return false;
-    const k = strikePerson(car, B, t); c.down = { vx: k.vx, vy: k.vy, vz: k.vz, t: 0, lie: t.speed > 14 ? 11 : 3.6 }; G().traffic?.wanted?.add?.(t.speed > 9 ? 2 : 1, globalThis.__koopLib?.lifeText?.('rPed')); return true;
+    const k = strikePerson(car, B, t); c.down = { vx: k.vx, vy: k.vy, vz: k.vz, t: 0, lie: 3.6 }; if (harmOf(t.speed, 40, STREET) >= 100) { const d = c.down; d.ca = CA.collapse({ who: 'walker', key: 'shop-' + ++struckN, pos: c, onUp: () => { d.ca = null; }, onAway: () => { d.ca = null; d.away = true; } }); } G().traffic?.wanted?.add?.(t.speed > 9 ? 2 : 1, globalThis.__koopLib?.lifeText?.('rPed')); return true;
   }
   function* home() { let t = 0; while (!go(c.door.x, c.door.z, WALK, c.dt, true) && (t += c.dt) < 15) yield; yield* enter(); }
 
@@ -139,8 +141,8 @@ export function createShopkeeper({ THREE, st, knock, coll, shopAt, G = () => glo
       if (!(dt > 0)) return; dt = min(dt, .1); clock += dt; swing(dt); if (!c) return; if (hidden || hypot(P.x - c.x, P.z - c.z) > FAR + 25) { door.shut(); return done(); }
       if (!c.n) { if (clock < c.at - 2) return; const o = new THREE.Group(); o.name = 'shopkeeper'; o.visible = false; G().scene?.add(o); c.n = { o }; c.body = { x: c.x, y: c.y, z: c.z, npc: { uuid: 'shop-' + c.shop.name, age: 40 }, wt: 0 }; void load(c.n, wear(c.shop.name), G()); }
       if (c.n.failed) return done(); if (!c.n.d) { if (clock > c.at + 20) done(); return; } if (clock < c.at) return;
-      c.dt = dt; c.all += dt; if (c.sayT > 0) c.sayT -= dt; c.q ||= script(); if (c.all > 120) return done();
-      if (!struck(dt)) { if (c.q.next().done) return done(); }
+      c.dt = dt; if (!c.down) c.all += dt; if (c.sayT > 0) c.sayT -= dt; c.q ||= script(); if (c.all > 120) return done();
+      if (struck(dt)) { if (!c) return; } else { if (c.q.next().done) return done(); }
       const h = ground(c.x, c.z, c.y); if (!c.down) c.y += max(-3 * dt, min(3 * dt, h - c.y));
       const { n } = c; n.o.visible = true; n.o.position.set(c.x, c.y, c.z); n.o.rotation.set(0, c.yaw, 0); n.d.obj.position.y = n.foot; keepDoing(n, c.act, c.arg ? { arg: c.arg } : undefined);
       n.d.step(dt, c.speed, undefined, { gesture: 'none', yaw: c.yaw, knock: 0 }, c.sayT > 0 ? c.say : ''); bubble(c, c.sayT > 0 && hypot(P.x - c.x, P.z - c.z) < 30 ? { x: c.x, y: c.y + (n.height || 1.7) + .25, z: c.z } : null);

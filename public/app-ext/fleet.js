@@ -31,6 +31,7 @@ export const GRIP_MSG = { snow: '❄️ 눈길이에요. 미끄러우니 천천�
 //   남은 양은 차마다 localStorage(FUEL.keyBy)에 5초마다(연료통 크기는 TANK)
 export const FUEL = { tank: 50, kmL: 12, warn: .1, key: 'seoulworld-rpg.fuel.v1', keyBy: 'seoulworld-rpg.fuel-by.v1' };
 export const FUEL_MSG = { low: '⛽ 연료 경고등이 켜졌어요. 남은 연료로 약 {km} km, 가까운 주유소에 들르세요(폰 지도에서 보여요)', empty: '⛽ 연료가 떨어졌어요. 걸어서 주유소에 가 기름을 사면 차에 채워져요(단순화)' };
+const OUT = 17; // 이만큼(m/s) 한 번에 잃으면 타고 있던 내가 튕겨 나온다: 시속 61 km, 추정
 // 추위: 영하 6.7도(20 F)에서 시내 연비가 25도(77 F)보다 약 15 % 낮다(미국 에너지부 fueleconomy.gov 추운 날씨 연비). 그 사이는 곧게, 더 추우면 그대로(추정)
 export const FUEL_COLD = { t: [25, -6.7], drop: .15 };
 export const coldK = T => { if (!Number.isFinite(T)) return 1; const [a, b] = FUEL_COLD.t, c = Math.max(0, Math.min(1, (a - T) / (a - b))); return 1 / (1 - FUEL_COLD.drop * c); };
@@ -211,6 +212,8 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       if (percent == null && left < Math.round(hp) && left >= 35) onToast?.((globalThis.__i18n?.tr?.(AIR_HIT) ?? AIR_HIT).replace('{n}', left));
       return;
     }
+    // 안전띠와 에어백이 버티는 한계를 넘으면(다치는 정도 100, carjack.js stepHealth) 차 밖으로 튕겨 나온다
+    if (imp > OUT && /car|bus|truck/.test(FleetSpecs[currentId].kind) && st.mode === 'drive' && !st.car.raceMode && !st.car.raceLock) st.car.eject = { imp, nx, nz, out: true };
     if (imp > FALL && FleetSpecs[currentId].kind === 'moto' && st.mode === 'drive' && !st.car.raceMode) {
       const c = st.car, sy = sin(c.yaw), cy = cos(c.yaw); c.eject = { imp, nx, nz };
       if (levels && addFall(c.dents ||= [], Math.sign(nz * sy - nx * cy) || 1, imp, -nx * sy - nz * cy > .5)) press(); // 넘어질 쪽(carjack.js ejectRider)이 긁힌다

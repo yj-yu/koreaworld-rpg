@@ -31,6 +31,10 @@ globalThis.__game = { traffic: { agents: [agent, bus], wanted }, fleet, scene, a
 const st = { mode: 'walk', pos: new THREE.Vector3(), vy: 0, yaw: 0, onGround: true, camYaw: 0, camPitch: 0.3, car: { pos: new THREE.Vector3(60, 0, 60), yaw: 0, speed: 0 } };
 const person = new THREE.Group();
 person.userData = { la: new THREE.Group(), ra: new THREE.Group(), ll: new THREE.Group(), rl: new THREE.Group() };
+// 운전자가 서는지는 주사위로 정한다. dice에 값을 두면 그 값이 나온다
+let dice = null;
+const chance = Math.random;
+Math.random = () => dice ?? chance();
 const { createCarjack } = await import('../public/carjack/carjack.js');
 const camera = new THREE.PerspectiveCamera(65, 16 / 9, .3, 24000);
 const velVec = new THREE.Vector3();
@@ -40,31 +44,59 @@ const dt = 1 / 60;
 // walking.js updateWalk: 앉은 자리(st.seat)가 있으면 걷기를 건너뛴다
 const walk = () => { if (!st.seat?.(dt)) st.onWalk(person, false); };
 
-// 1. 못 보고 오는 차: 60 m 안에 처음 들어올 때 한 번 정하고(약 12 %), 멀어지면 잊는다. 버스는 늘 선다
-agent.motion.set([0, 12, 0, 0, 0, 0, -50, 0, 1, 0], 0);
-let reck = 0, flips = 0;
-for (let i = 0; i < 2000; i++) {
-  agent.motion[6] = -50; walk(); const r = agent.reck; walk();
-  if (agent.reck !== r) flips++;
-  reck += r ? 1 : 0;
-  agent.motion[6] = -90; walk();
-  assert.equal(agent.reck, false, 'forgotten once far away');
-}
-console.log(`reckless share ${(reck / 20).toFixed(1)} %`);
-assert.ok(reck > 2000 * 0.07 && reck < 2000 * 0.18, 'about one car in eight does not see the player');
-assert.equal(flips, 0, 'decided once per approach');
-assert.equal(bus.reck, false, 'buses always stop');
-console.log('[PASS] reckless driver roll (once per approach, not buses)');
+// 교통처럼 ag.ease(m/s)까지 속도 차의 12배로 줄인다. m[2] 동안은 서 있다
+const roll = () => { const m = agent.motion; if (m[2] > 0) { m[2] = Math.max(0, m[2] - dt); return; } if (agent.ease < m[1]) m[1] += (agent.ease - m[1]) * 12 * dt; m[6] += m[1] * dt; };
 
-// 2. 시속 43 km 차에 치인 플레이어: 날아가 구르고 쓰러졌다가 일어난다. 보통 운전자는 선다
+// 1. 차도에 그냥 서 있으면 열에 하나만 선다(버스도). 60 m 안에 처음 들어올 때 한 번 정하고 멀어지면 잊는다
+agent.motion.set([0, 12, 0, 0, 0, 0, -50, 0, 1, 0], 0);
+const share = (tries = 2000) => {
+  let n = 0;
+  for (let i = 0; i < tries; i++) {
+    agent.motion[6] = -90; walk();
+    assert.ok(!agent.reck, 'forgotten once far away');
+    agent.motion[6] = -50; walk(); const r = agent.reck; walk();
+    assert.equal(agent.reck, r, 'decided once per approach');
+    n += r ? 1 : 0;
+  }
+  return n / tries;
+};
+const settle = () => { for (let i = 0; i < 20; i++) walk(); };
+{
+  const off = share(); console.log(`drive on: ${(off * 100).toFixed(1)} % off a crossing`);
+  assert.ok(off > .87 && off < .93, 'nine in ten do not stop');
+  let buses = 0;
+  for (let i = 0; i < 1000; i++) { bus.motion[4] = 90; walk(); bus.motion[4] = 40; walk(); buses += bus.reck ? 1 : 0; }
+  assert.ok(buses > 850 && buses < 950, 'buses follow the same rule');
+  for (const k of ['sr', 'pursuit', 'em']) { agent[k] = {}; assert.equal(share(50), 0, `${k} always stops`); agent[k] = null; }
+
+  // 횡단보도: 신호가 없거나 보행 신호가 켜져 있으면 주의를 놓친 운전(약 12 %)만 지나간다
+  const T = __game.traffic, bar = { x: 0, z: 0, ux: 1, uz: 0, w: 6, depth: 2 };
+  let light = null, green = false;
+  __game.npc = { walkNets: [{ bars: [bar] }] }; T.pedLight = () => light; T.pedGo = () => !light || green;
+  const lawful = why => { settle(); const s = share(); console.log(`drive on: ${(s * 100).toFixed(1)} % ${why}`); assert.ok(s > .08 && s < .17, why); };
+  const jay = why => { settle(); const s = share(500); assert.ok(s > .84 && s < .96, why); };
+  lawful('on a crossing without lights');
+  light = []; st.pos.set(50, 0, 0); settle(); st.pos.set(0, 0, 0); jay('against the light');
+  green = true; lawful('on the walk light');
+  green = false; for (let i = 0; i < 60 * 5; i++) walk(); dice = .5; agent.motion[6] = -90; walk(); agent.motion[6] = -50; walk(); assert.equal(agent.reck, false, 'time to finish a crossing begun on green');
+  for (let i = 0; i < 60 * 9; i++) walk(); assert.equal(agent.reck, true, 'but not to stay there'); dice = null;
+  green = true; st.pos.set(0, 0, 6); jay('beside the crossing');
+  st.bike = true; lawful('riding a bicycle on the road'); st.bike = false;
+  delete __game.npc; st.pos.set(0, 0, 0); settle();
+}
+console.log('[PASS] nine drivers in ten do not stop for somebody in the road, unless they cross by the rules');
+
+// 2. 시속 43 km 차에 치인 플레이어: 날아가 구르고 쓰러졌다가 일어난다. 보통 운전자는 치고 나서 브레이크를 밟아 선다
 st.pos.set(0, 0, 0);
 const CA = globalThis.__koopCasualties;
 agent.motion.set([0, 7, 0, 0, 0, 0, -4, 0, 1, 0], 0); // 7 m/s: 다치지만 체력이 남아 스스로 일어난다
-walk(); agent.reck = false; // 다가올 때 한 번 정한 값을 이 시험에서는 '본 운전자'로 둔다
+dice = .5; agent.motion[6] = -90; walk(); agent.motion[6] = -4; walk(); dice = null;
+assert.equal(agent.reck, true, 'does not stop for the player');
+let stopZ = 0;
 let lying = 0, peak = 0, maxD = 0, upAt = 0;
 for (let i = 0; i < 60 * 12; i++) {
-  const m = agent.motion; if (!(m[2] > 0)) m[6] += m[1] * dt;
-  cj.update(dt); walk();
+  const m = agent.motion; roll();
+  cj.update(dt); walk(); if (m[2] > 0) stopZ ||= m[6];
   peak = Math.max(peak, st.pos.y); maxD = Math.max(maxD, st.pos.z);
   if (person.rotation.x < -1.3) lying++;
   if (lying && !st.seat && !upAt) upAt = i * dt;
@@ -75,11 +107,12 @@ assert.ok(maxD > 2.5 && peak > 0.4, 'thrown by the bumper');
 assert.ok(CA.hp('player') > 20 && CA.hp('player') < 60 && !CA.list.length, 'hurt, but on their feet');
 assert.ok(lying * dt > 1.5, 'lies on the ground');
 assert.ok(upAt > 0 && Math.abs(person.rotation.x) < 1e-6 && !st.seat, 'gets up and walks again');
-assert.ok(agent.motion[2] > 0, 'a driver who saw the player stops');
+console.log(`the driver stops ${(stopZ + 2.35).toFixed(1)} m past the spot`);
+assert.ok(stopZ + 2.35 > 2 && stopZ + 2.35 < 8 && agent.ease === 999 && !agent.reck, 'the driver brakes to a stop after the hit, not at once');
 // 12 m/s: 체력이 바닥나 쓰러진 채 구급대원을 기다린다. 들것에 실리면 몸이 따라가고, 치료가 끝나면 일어난다
-st.pos.set(0, 0, 0); CA.setHp('player', 100); agent.reck = false;
+st.pos.set(0, 0, 0); CA.setHp('player', 100);
 agent.motion.set([0, 12, 0, 0, 0, 0, -4, 0, 1, 0], 0);
-const run = sec => { for (let i = 0; i < 60 * sec; i++) { const m = agent.motion; if (!(m[2] > 0)) m[6] += m[1] * dt; cj.update(dt); walk(); } };
+const run = sec => { for (let i = 0; i < 60 * sec; i++) { roll(); cj.update(dt); walk(); } };
 run(20);
 let me = CA.of('player');
 assert.ok(me && me.state === 'down' && st.seat && person.rotation.x < -1.3, 'still down after 20 s');
@@ -97,7 +130,7 @@ CA.setHp('player', 100); run(3); assert.ok(!st.seat);
 console.log('[PASS] player collapses, is carried and treated, and never gets stuck');
 // 못 본 운전자는 치고 그대로 지나간다
 st.pos.set(0, 0, 0);
-agent.motion.set([0, 12, 0, 0, 0, 0, -4, 0, 1, 0], 0); walk(); agent.reck = true;
+dice = .05; agent.motion.set([0, 12, 0, 0, 0, 0, -90, 0, 1, 0], 0); walk(); agent.motion[6] = -4; walk(); dice = null;
 let hitRun = 0;
 for (let i = 0; i < 60 * 8; i++) { agent.motion[6] += 12 * dt; cj.update(dt); walk(); if (st.seat) hitRun = 1; if (i === 200) { assert.ok(cj.down); CA.setHp('player', 100); CA.claim(cj.down.id, 1); CA.finish(CA.list[0].id, 1); } }
 assert.ok(hitRun && agent.motion[2] === 0 && !st.seat, 'hit and run, player back on foot');
@@ -248,7 +281,7 @@ pf.dispose();
 assert.ok(doubles.every(d => d.gone), 'avatars released');
 console.log('[PASS] officers on foot wear the citizen avatar');
 
-// 5. 과속: 제한속도보다 20 km/h 넘게 달리는 것을 70 m 안의 순찰차가 보면 수배 +1 (30초에 한 번)
+// 5. 과속: 순찰차 앞에서 제한속도를 넘겨 달려도 과속만으로는 수배가 오르지 않는다
 {
   const sig = (2166136261).toString(36) + ':0';
   globalThis.innerWidth = 1280;
@@ -267,30 +300,21 @@ console.log('[PASS] officers on foot wear the citizen avatar');
   const ST = createStreetTraffic();
   const run = async s => { for (let i = 0; i < 10 * s; i++) { ST.update(0.1); if (i % 10 === 0) await tick(); } };
   pc.motion[4] = 40;
-  car.speed = 65 / 3.6; await run(2);
-  assert.equal(got.length, 0, '65 in a 50 zone is under the threshold');
-  car.speed = 80 / 3.6; await run(2);
-  assert.equal(got.length, 1, '80 in a 50 zone seen by police: +1');
-  await run(10);
-  assert.equal(got.length, 1, 'once per 30 s');
-  pc.motion[4] = 120; await run(30);
-  assert.equal(got.length, 1, 'no police within 70 m, no star');
-  pc.motion[4] = 40; await run(2);
-  assert.equal(got.length, 2);
-  // 비행기, 헬기, 배는 길 위를 지나가도 제한속도 표지와 과속이 없다. 차로 돌아오면 다시 뜬다
+  car.speed = 80 / 3.6; await run(35);
+  assert.equal(got.length, 0, '80 in a 50 zone seen by police: no star');
+  // 비행기, 헬기, 배는 길 위를 지나가도 제한속도 표지가 없다. 차로 돌아오면 다시 뜬다
   assert.equal(sign.style.display, '', 'the limit sign shows in a car');
   for (const kind of ['plane', 'heli', 'boat']) {
     __game.fleet.currentSpec = { kind };
     await run(35);
     assert.equal(sign.style.display, 'none', 'no road speed limit in a ' + kind);
-    assert.equal(got.length, 2, 'no speeding in a ' + kind);
   }
   __game.fleet.currentSpec = { kind: 'moto' };
   car.speed = 0; await run(1);
   assert.equal(sign.style.display, '', 'the sign is back on a road vehicle');
   document.createElement = make;
   globalThis.__game = g0;
-  console.log('[PASS] speeding seen by police raises the wanted level');
+  console.log('[PASS] speeding alone does not raise the wanted level');
 }
 
 // 6. 순찰차는 1 km 안에서 건물에 가리지 않으면 플레이어를 본다(수배가 식지 않음). 가리면 못 본다

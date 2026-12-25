@@ -10,7 +10,7 @@ const LS = 'seoulworld.ui.v1', LP = 'seoulworld.lastpos.v1', D = document, $ = i
 const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch {} };
 const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-const DEF = { q: '', bat: 0, sens: 1, inv: 0, zoom: 100, mini: 1, mup: 0, dock: 1, tips: 1, guide: 0, snd: 0, fx: 1, oss: 'all', places: [] };
+const DEF = { q: '', bat: 0, sens: 1, inv: 0, zoom: 100, mini: 1, mup: 0, dock: 1, tips: 1, guide: 0, snd: 0, fx: 1, bus: 0, oss: 'all', places: [] };
 const MAXP = 12, MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad, toLL, toXZ, anyOpen, P, snap, getPerson }) {
@@ -24,7 +24,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   function apply() {
     st.sens = s.sens; st.invY = !!s.inv; st.fpsCap = s.bat ? 30 : 0;
     D.body.classList.toggle('ui-z', s.zoom !== 100); D.body.style.setProperty('--uiz', s.zoom / 100);
-    st.miniUp = s.mup;
+    st.miniUp = s.mup; st.busReal = !!s.bus;
     $('mini')?.classList.toggle('map-off', !s.mini);
     if ($('keys')) $('keys').style.display = s.dock ? '' : 'none';
     // 도시 거리 소리(journey/city-sounds.js, 합성음): 켤 때만 불러옴, 기본 꺼짐

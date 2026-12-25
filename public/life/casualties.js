@@ -3,7 +3,7 @@
 //   여기에는 체력과 "누가 어디에 쓰러져 있고 누가 돌보는가"만 있다. 구급대원은 이 목록만 보면 된다.
 //
 //   down()                    아무도 맡지 않은 쓰러진 사람들. 한 사람: { id, who, key, x, y, z, yaw, state, t, by }
-//                             who: 'player' | 'citizen' | 'officer' | 'driver'. x, z는 누운 몸의 허리, y는 바닥, 머리는 yaw의
+//                             who: 'player' | 'citizen' | 'walker'(이름 없는 행인) | 'officer' | 'driver'(운전자, 자전거와 오토바이를 탄 사람). x, z는 누운 몸의 허리, y는 바닥, 머리는 yaw의
 //                             반대쪽(-sin yaw, -cos yaw) 0.7 m쯤. 매번 지금 자리를 읽는다
 //   claim(id, by)             구급차가 맡는다 (state 'claimed'). 이미 남이 맡았으면 false
 //   release(id, by)           못 가게 됐다: 다시 'down'으로
@@ -24,11 +24,14 @@ export const feetOf = p => ({ x: p.x + sin(p.yaw) * HIPS, y: p.y, z: p.z + cos(p
 // 치인 속도(m/s)와 다치는 정도: 체력 100이 시속 32 km(9 m/s)에서 바닥나고 속도의 제곱으로 준다(운동 에너지). 시속 30 km 안팎부터
 //   중상이 늘고 50 km를 넘으면 대부분 크게 다친다는 보행자 사고 자료의 모양만 따른 추정이다. 아이와 65세부터는 1.3배(추정).
 export const FLOOR = 9, BUMP = 2.2;
-export const harmOf = (speed, age = 40) => (speed > BUMP ? 100 * (speed / FLOOR) ** 2 * (age >= 65 || age < 13 ? 1.3 : 1) : 0);
+// 거리의 사람들(시민, 경찰관, 운전자, 자전거 탄 사람)은 STREET(시속 22 km)부터 스스로 일어나지 못한다. 크게 다치지 않아도 차에 치여 나가떨어진
+//   사람은 그 자리에 누워 구급차를 기다린다(추정). 플레이어만 놀이를 위해 FLOOR를 쓴다.
+export const STREET = 6;
+export const harmOf = (speed, age = 40, floor = FLOOR) => (speed > BUMP ? 100 * (speed / floor) ** 2 * (age >= 65 || age < 13 ? 1.3 : 1) : 0);
 // 치료 뒤 체력, 치료 없이 일어난 체력, 다치지 않고 REST초가 지나면 1초에 HEAL씩 낫는다 (놀이를 위해 빠르게 둔 값)
 export const TREATED = 80, ALONE = 30, REST = 10, HEAL = 1.5;
 // 맡은 구급차가 없을 때, 맡았지만 오지 못할 때, 치료가 끝나지 않을 때 기다리는 최대 시간(초)
-export const LIMIT = { player: { down: 45, claimed: 120, treating: 120 /* 들것에 실려 구급차에 탈 때까지 */ }, other: { down: 240, claimed: 240, treating: 90 } };
+export const LIMIT = { player: { down: 45, claimed: 120, treating: 120 /* 들것에 실려 구급차에 탈 때까지 */ }, other: { down: 600, claimed: 240, treating: 90 } };
 
 export function createCasualties() {
   const list = [], health = new Map(), hear = new Set();

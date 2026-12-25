@@ -11,6 +11,7 @@ import { street } from '../npc/street-events.js';
 import { createBubble } from '../npc/speech-bubble.js';
 import { loadCitizen, loadPerson, releaseCitizen, keepDoing } from '../npc/citizen-double.js';
 import { drivingBody, touch, strikePerson } from './street-contact.js';
+import { casualties as CA, harmOf, STREET } from '../life/casualties.js';
 
 const { min, max, abs, sin, cos, atan2, hypot, sqrt, floor, PI, exp, imul } = Math;
 export const TAP = 2.3, HARD = 6.5;       // m/s of closing speed: below TAP a knock, above HARD nobody moves the car first
@@ -107,7 +108,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
   // traffic-ext/impacts.js: closing in m/s, mine: the player's car did it, (x, z) where the other one stood
   function hit(ag, closing, mine, x, z) {
     const tr = G().traffic, m = ag.motion;
-    if (!m || ag.parked || !ag.edge || ag.police || ag.emg || ag.pursuit || ag.fr || ag.sr || ag.em || ag.towed || held.has(ag) || ag === tr?.riding?.agent || !(closing > 1)) return;
+    if (!m || ag.parked || ag.flung /* thrown out: road-effects.js */ || !ag.edge || ag.police || ag.emg || ag.pursuit || ag.fr || ag.sr || ag.em || ag.towed || held.has(ag) || ag === tr?.riding?.agent || !(closing > 1)) return;
     let c = cases.get(ag);
     if (c && c.n !== ag.spawnN) { end(c); c = null; }
     const dx = x - m[4], dz = z - m[6], a = dx * m[7] + dz * m[8], s = dx * m[8] - dz * m[7], hl = ag.len / 2, hw = ag.wid / 2;
@@ -155,6 +156,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     const { ag } = c, m = ag.motion;
     if (!ag.active || ag.spawnN !== c.n || ag.respawn === 3 || !ag.edge) return end(c);
     if (c.ph === 'taken') return;
+    if (ag.flung && !c.b?.o.visible) return end(c);
     if (c.lid || c.lidUp) lid(c, dt);
     if (!c.b) dents()?.gone?.(ag, false);
     if (c.door && !c.b) setDoor(c, c.doorSide, max(0, c.door - dt * 2)); // nobody is coming back to it
@@ -270,7 +272,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
   }
   function drop(b) {
     const i = bodies.indexOf(b); if (i < 0) return;
-    bodies.splice(i, 1); if (b.box) { if (b.box.parent) left.push(b.box); else clearBox(b.box); b.box = null; } keepDoing(b.n, null); releaseCitizen(b.n); b.o.removeFromParent(); bubble(b, null);
+    bodies.splice(i, 1); if (b.down?.ca) CA.drop(b.down.ca.key); if (b.box) { if (b.box.parent) left.push(b.box); else clearBox(b.box); b.box = null; } keepDoing(b.n, null); releaseCitizen(b.n); b.o.removeFromParent(); bubble(b, null);
     if (b.c) saddle(b.c, true);
     if (b.c?.b === b) b.c.b = null;
   }
@@ -283,7 +285,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
   }
   function talk(o, line, s = 2.8) { o.say = line; o.sayT = s; }
   const local = (ag, a, s) => { const m = ag.motion; return [m[4] + m[7] * a + m[8] * s, m[6] + m[8] * a - m[7] * s]; };
-  const probe = { x: 0, z: 0 };
+  const probe = { x: 0, z: 0 }; let struckN = 0;
   const dents = () => globalThis.__koopStreetDents;
   const hinge = ag => dents()?.hinge?.(ag, 0) || null; // [left, along] of the driver's door
   const round = ag => { const h = hinge(ag); return ring(ag.len / 2, ag.wid / 2, h ? h[1] - 1.2 : undefined); };
@@ -381,15 +383,16 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     if (!b.down && b.seat < .5 && st?.mode === 'drive' && hypot(st.car.speed || 0, st.car.kickX || 0, st.car.kickZ || 0) > 1.2 && dP < 14) {
       const S = spec();
       if (/car|bus|moto/.test(S.kind)) { const B = drivingBody(st.car, S), t = touch(B, b, .32, dt);
-        if (t?.speed > 2.2) { const k = strikePerson(st.car, B, t); b.down = { vx: k.vx, vy: k.vy, vz: k.vz, t: 0, hurt: t.speed > 14 }; b.act = null; G().traffic?.wanted?.add?.(t.speed > 9 ? 2 : 1, globalThis.__koopLib?.lifeText?.('rPed')); } }
+        if (t?.speed > 2.2) { const k = strikePerson(st.car, B, t); b.down = { vx: k.vx, vy: k.vy, vz: k.vz, t: 0 }; b.act = null; if (harmOf(t.speed, 40, STREET) >= 100) { const d = b.down; d.ca = CA.collapse({ who: 'walker', key: 'out-' + ++struckN, pos: b, onUp: () => { d.ca = null; }, onAway: () => { d.ca = null; d.away = true; } }); } G().traffic?.wanted?.add?.(t.speed > 9 ? 2 : 1, globalThis.__koopLib?.lifeText?.('rPed')); } }
     }
     let real = true;
     if (b.down) {
-      const d = b.down; d.t += dt; b.speed = 0;
-      if (d.vy || b.y > ground(b.x, b.z, b.y) + .02) { b.x += d.vx * dt; b.z += d.vz * dt; d.vy -= 9.8 * dt; b.y += d.vy * dt; const g = ground(b.x, b.z, b.y); if (b.y <= g) { b.y = g; d.vy = 0; d.vx *= .4; d.vz *= .4; } }
+      const d = b.down, bed = d.ca?.bed, lie = 3.6; d.t = d.ca ? min(d.t + dt, lie - .1) : d.t + dt; b.speed = 0; if (d.away) return drop(b);
+      if (bed) { b.x = bed.x; b.y = bed.y; b.z = bed.z; b.yaw = bed.yaw; d.vx = d.vy = d.vz = 0; }
+      else if (d.vy || b.y > ground(b.x, b.z, b.y) + .02) { b.x += d.vx * dt; b.z += d.vz * dt; d.vy -= 9.8 * dt; b.y += d.vy * dt; const g = ground(b.x, b.z, b.y); if (b.y <= g) { b.y = g; d.vy = 0; d.vx *= .4; d.vz *= .4; } }
       else { d.vx *= .9; d.vz *= .9; b.x += d.vx * dt; b.z += d.vz * dt; }
-      probe.x = b.x; probe.z = b.z; if (G().streamer?.collider?.push?.(probe, .3, b.y + .5)) { b.x = probe.x; b.z = probe.z; }
-      const lie = d.hurt ? 11 : 3.6; b.act = d.t < lie ? 'knocked_down' : null; real = keepDoing(n, b.act);
+      if (!bed) { probe.x = b.x; probe.z = b.z; if (G().streamer?.collider?.push?.(probe, .3, b.y + .5)) { b.x = probe.x; b.z = probe.z; } }
+      b.act = bed ? 'on_stretcher' : d.t < lie ? 'knocked_down' : null; real = keepDoing(n, b.act);
       o.rotation.set(real ? 0 : -min(1.5, d.t * 4 + .6) * (d.t < lie ? 1 : 0), b.yaw, 0, 'YXZ');
       if (d.t > lie + 1.6) { b.down = null; b.act = null; if (!b.lost) { b.home = 0; b.path = null; goHome(b); } }
     } else {

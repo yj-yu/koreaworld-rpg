@@ -23,4 +23,16 @@ for (const b of BEDS) { const s = [b.x - b.head * .3, b.z + .86]; assert.ok(!wal
 for (let i = 0; i < BEDS.length; i++) for (let k = i + 1; k < BEDS.length; k++) if (BEDS[i].head === BEDS[k].head) assert.ok(Math.abs(BEDS[i].z - BEDS[k].z) - .84 > 1.5, '병상 사이 1.5 m');
 for (const k in WEAR) for (const id of ['a', 'b', 'c', 'd']) { const { profile, opts } = WEAR[k](look, id); assert.ok(profile.top && opts.gear.chest.includes('name')); }
 R.dispose();
-console.log('emergency room ok: bill, way out, size');
+
+// 카드의 둘째 버튼: E는 내고 나가기, Q는 그냥 나가기. 둘째가 없는 카드에서는 Q가 아무 일도 하지 않는다
+{
+  const node = () => { const n = { dataset: {}, style: {}, on: {}, addEventListener: (t, f) => { n.on[t] = f; } }; return n; }, keys = [];
+  const spans = [node(), node()], buttons = spans.map(t => Object.assign(node(), { querySelector: () => t })), a = node(), b = node();
+  const box = Object.assign(node(), { setAttribute() {}, querySelector: q => ({ button: buttons[0], '.alt': buttons[1], strong: a, p: b })[q] });
+  globalThis.document = { body: { append() {} }, head: { append() {} }, activeElement: null, createElement: t => t === 'div' ? box : node() }; globalThis.addEventListener = (t, f) => { if (t === 'keydown') keys.push(f); };
+  const { card } = await import('../public/life/carried.js'), hit = code => { for (const f of keys) f({ code, preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {} }); }; let L = '';
+  card.show({ title: 'a', button: 'pay', onPress: () => { L += 'E'; }, alt: { button: 'run', run: () => { L += 'Q'; } } }); hit('KeyE'); hit('KeyQ'); hit('KeyW'); assert.equal(L, 'EQ'); assert.equal(buttons[1].hidden, false); assert.equal(spans[1].textContent, 'run');
+  card.show({ title: 'b', button: 'pay', onPress: () => { L += 'E'; } }); hit('KeyQ'); assert.equal(L, 'EQ'); assert.equal(buttons[1].hidden, true); card.hide(); hit('KeyE'); hit('KeyQ'); assert.equal(L, 'EQ');
+  delete globalThis.document; delete globalThis.addEventListener;
+}
+console.log('emergency room ok: bill, way out, size, second button');

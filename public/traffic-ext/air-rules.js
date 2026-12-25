@@ -19,8 +19,8 @@ export function grounded(w) {
 }
 /** 밤에도 뜨는 헬기인가. 119 헬기는 밤에 내릴 자리가 있을 때만 */
 export const flies = (row, night) => !night || row.kind === '119' || !!row.all;
-/** 신고부터 병원까지 걸리는 시간(초). d: 병원까지 곧은 거리(m). 구급차는 길로 1.35배, 신호를 지키며 평균 시속 27 km */
-export const byRoad = d => 70 + 45 + d * 1.35 / 7.5;
+/** 신고부터 병원까지 걸리는 시간(초). d: 병원까지 곧은 거리(m). 구급차는 길로 1.35배, 신호를 지나쳐 달려 평균 시속 45 km (게임 안 교통에서 잰 값) */
+export const byRoad = d => 70 + 45 + d * 1.35 / 12.5;
 export const byAir = (d, hoist = false) => min(AWAY, max(0, d - SHOW) / SPEED) + 28 + 45 + (hoist ? 15 : 12) + d / 62 + 22;
 export const sooner = (air, hoist, road) => byAir(air, hoist) + MARGIN < road;
 

@@ -43,7 +43,7 @@ export const KINDS = {
   ambulance: { len: 5.5, siren: true, still: 45, base: ['fire', 'hospital'] }, // 119 구급차는 실제로 119안전센터에 있다. 응급실 병원이 더 가까우면 병원 구급차
   firetruck: { len: 8.5, siren: true, still: 45, base: 'fire' },
   police: { len: 5, siren: true, still: 45, base: ['police', 'box'] }, // 순찰차는 대부분 지구대와 파출소에 있다
-  tow: { len: 8, siren: false, still: 130, base: null },
+  tow: { len: 8, siren: true, still: 130, base: null },
   taxi: { len: 4.95, siren: false, still: 130, base: null, calm: true }, // calm: 신호나 밀린 줄에 서 있는 것을 도착으로 치지 않는다
 };
 const LIMIT = 6;                  // 한꺼번에 나와 있는 출동 차
@@ -53,7 +53,7 @@ const LOST = 700;                 // 플레이어가 현장에서 이만큼 멀�
 const LONG = 16000;               // 거점이나 병원까지 찾아보는 길이(m)
 const UTURN = 150;                // 긴 길에서 유턴 한 번을 몇 m로 치나
 const SLICE = 1.6;                // 긴 길 찾기에 한 프레임에 쓰는 시간(ms)
-const AWAY = 22, CRUISE = 12;     // 플레이어에게서 먼 구간을 줄이는 한도(초), 그 구간의 속도(m/s)
+const AWAY = 22, CRUISE = 18;     // 플레이어에게서 먼 구간을 줄이는 한도(초), 그 구간의 속도(m/s)
 const SIGHT = 800;                // 거점이 플레이어에게서 이 안이면(m) 실제로 거점에서 나온다
 const TURN = 13;                  // 차고 앞에서 길로 꺾어 나오고 들어가는 데 길 따라 쓰는 길이(m)
 const YARD = 48;                  // 거점 건물이 길에서 이 안이면(m) 건물 앞에서 나오고 들어간다
@@ -62,6 +62,7 @@ const INLAND = 1500;              // 받아 둔 길의 끝이 아니라 안쪽 �
 const RIDE = 100;                 // 사람을 태우고 멀리 가는 차가 길이 막힌 것으로 보는 시간(초)
 const KERB = 1.2;                 // 손님을 태우고 내리는 차가 길가에서 이보다(m) 떨어져 있으면 아직 도착이 아니다
 const CIRCLE = 480;               // 태우고 가는 차가 이만큼(초) 목적지에 100 m도 가까워지지 못하면 그만 달린다
+export const HAUL = 22;          // 사고 차를 싣고 가는 견인차의 빠르기 끝 (m/s, 추정)
 const NEARLY = [[5, 28], [14, 75]]; // 막힌 지 이만큼(초) 됐고 이만큼(m) 가까우면 거기서 내린다
 const BESIDE = [8, 24];           // 설 자리로 가는 길을 바로 그 사고 차가 막았다: 이만큼(초) 섰고 신고 자리가 이만큼(m) 안에 보이면 거기서 내린다
 const JAM = 18;                   // 안 보이는 데서 이만큼(초) 막히면 막힌 줄 앞에서 이어 온다
@@ -274,8 +275,13 @@ export function createDispatch(c) {
       place(side, ahead) { const m = ag.motion; return [m[4] + m[7] * ahead + m[8] * side, m[6] + m[8] * ahead - m[7] * side]; },
       aim(x, z) { if (hypot(x - o.x, z - o.z) > 4 && run.state === 'drive') run.look = 1; run.x = o.x = x; run.z = o.z = z; },
       goTo(place, q) { return goTo(run, place, q); },
+      /** 선 자리에서 길을 벗어나 line을 따라 경내로 들어간다(drive-in.js). 서면 onPark. 떠날 때는 섰던 길로 되돌아간다 */
+      enter(line, onPark) {
+        if (run.state !== 'there' || ag.yard || line.length < 2) return false; const cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+        ag.yard = { line, cum, dir: -1, s: 0, L: cum.at(-1), v: 0, wait: 0, stay: () => { stand(run); onPark?.(run); } }; run.state = 'enter'; ag.hl = null; ag.motion[2] = 0; return true;
+      },
       release({ siren = false, home = true } = {}) { if (run.state !== 'end') { end(run, 'done', siren, home); } },
-      haul() { if (run.state !== 'there') return; run.state = 'haul'; ag.way = ag.hl = null; ag.nf = ag.n2e = null; ag.sig = 0; ag.motion[2] = .6; },
+      haul() { if (run.state !== 'there') return; run.state = 'haul'; ag.quiet = run.quiet = false; ag.way = ag.hl = null; ag.nf = ag.n2e = null; ag.sig = 0; ag.motion[2] = .6; },
       cancel() { end(run, 'cancel'); },
       ...extra,
     };
@@ -502,7 +508,7 @@ export function createDispatch(c) {
     if (d < 0) { if (h.plan) h.found(h.plan); return; }
     if (ag.edge === h.plan.e && !ag.hl && d < 90) ag.hl = { a: h, s: h.plan.s, t: 0 };
     if (abs(d - h.was) > 2) { h.was = d; h.still = 0; } else h.still += dt;
-    if (d < 1.5 && m[1] < .5) { const f = h.stops.find(f => f[0] === h.plan.e); stats.home = (stats.home || 0) + 1; force.back(h.unit, m); h.unit = null; drop(ag); if (f && f[2] < YARD) yard(ag, base, -1); return; }
+    if (d < 1.5 && m[1] < .5) { const f = h.stops.find(f => f[0] === h.plan.e); stats.home = (stats.home || 0) + 1; force.back(h.unit, m); h.unit = null; ag.sr = false; drop(ag); if (f && f[2] < YARD) yard(ag, base, -1); return; }
     if (h.still > 90) drop(ag); // 길이 막혔다: 그냥 다니다가 안 보일 때 사라진다
   }
 
@@ -532,8 +538,8 @@ export function createDispatch(c) {
   }
   /** 앞마당을 드나드는 길의 코앞에 다른 차나 사람(플레이어)이 있나 */
   function crossing(ag, Y) {
-    const [x, z] = onPath(Y, min(Y.L, Y.s + ag.len / 2 + 3)), R = 3.2, p = st?.mode === 'drive' && st.car?.pos || st?.pos;
-    if (p && hypot(p.x - x, p.z - z) < R) return true;
+    if (Y.stay && Y.L - Y.s < ag.len / 2 + 3) return false; const [x, z] = onPath(Y, min(Y.L, Y.s + ag.len / 2 + 3)), R = 3.2, p = st?.mode === 'drive' && st.car?.pos || st?.pos;
+    if (p && !(Y.stay && hypot(p.x - ag.motion[4], p.z - ag.motion[6]) < 3) && /* 타고 있는 플레이어 */ hypot(p.x - x, p.z - z) < R) return true;
     for (const a of agents) if (a !== ag && a.active && hypot(a.motion[4] - x, a.motion[6] - z) < R + a.len * .3) return true;
     return false;
   }
@@ -542,11 +548,12 @@ export function createDispatch(c) {
     const Y = ag.yard, rest = Y.L - Y.s, G = Y.gate; let hold = false;
     if (G) { G.want = clock + 1.5; hold = G.open < .92 && (Y.dir > 0 ? Y.s < .5 : rest < ag.len + 5); } // 셔터가 다 올라갈 때까지 기다린다
     Y.shut = !hold && Y.wait < 40 && crossing(ag, Y); if (Y.shut) { Y.wait += dt; hold = true; }
-    Y.v = hold ? 0 : min(Y.dir > 0 ? 6 : max(1, min(3.5, rest * .8)), Y.v + dt * 2.2); Y.s = min(Y.L, Y.s + Y.v * dt);
+    Y.v = hold ? 0 : min(Y.stay ? max(.8, min(8.3, rest * .55)) : Y.dir > 0 ? 6 : max(1, min(3.5, rest * .8)), Y.v + dt * 2.2); Y.s = min(Y.L, Y.s + Y.v * dt);
     // 차체 앞뒤 축 두 점을 잇는 쪽을 보게 해서 꺾을 때 차가 미끄러지지 않는다
     const p = onPath(Y, Y.s), q = onPath(Y, min(Y.L, Y.s + 1.5)), r = onPath(Y, max(0, Y.s - 1.5)), dx = q[0] - r[0] || p[2], dz = q[1] - r[1] || p[3], L = hypot(dx, dz) || 1;
-    m[4] = p[0]; m[6] = p[1]; m[5] = c.surf(p[0], p[1], m[5]); m[7] = dx / L; m[8] = dz / L; m[9] = Math.atan2(dx, dz); m[1] = Y.v; ag.sig = Y.dir > 0 && rest > 3 ? 2 : 0;
+    m[4] = p[0]; m[6] = p[1]; m[5] = c.surf(p[0], p[1], m[5]); if (Y.stay) { const h = k => c.surf(p[0] + dx / L * k, p[1] + dz / L * k, m[5]), up = h(1.5) - h(-1.5); if (abs(up) < 1.5) m[10] = -Math.atan2(up, 3); } m[7] = dx / L; m[8] = dz / L; m[9] = Math.atan2(dx, dz); m[1] = Y.v; ag.sig = Y.dir > 0 && rest > 3 ? 2 : 0;
     if (Y.s < Y.L) { c.draw?.(ag); return; }
+    if (Y.stay) { const f = Y.stay; Y.stay = 1; c.draw?.(ag); f(); return; }
     ag.yard = null; ag.kb = clock + 1.5;
     if (Y.dir < 0) c.hide(ag); else c.draw?.(ag);
   }
@@ -559,7 +566,7 @@ export function createDispatch(c) {
   }
   function end(run, w, siren, home) {
     if (run.state === 'end') return;
-    const { ag } = run, m = ag.motion, mine = ag.em === run;
+    const { ag } = run, m = ag.motion, mine = ag.em === run; if (ag.yard?.stay && mine) ag.yard = null;
     run.state = 'end'; run.why = w; run.job = null; runs.splice(runs.indexOf(run), 1);
     stats.ended[w] = (stats.ended[w] || 0) + 1; if (w === 'done') stats.done++;
     if (mine) {
@@ -619,7 +626,7 @@ export function createDispatch(c) {
   /** 교통이 매 걸음 묻는 속도 한도: 설 자리 앞에서 고르게 줄인다 */
   function speed(ag, e, s, sp) {
     const run = ag.em || ag.home, p = run?.plan;
-    if (!run || run.state && run.state !== 'drive') return run?.state === 'there' ? 0 : run?.state === 'haul' ? min(sp, 11) : sp; // 끌고 가는 차는 시속 40 km까지
+    if (!run || run.state && run.state !== 'drive') return run?.state === 'there' ? 0 : run?.state === 'haul' ? min(sp, HAUL) : sp
     if (!p || run.state && run.job) return run.state ? 0 : sp;
     if (e !== p.e) return sp;
     const d = p.s - s;

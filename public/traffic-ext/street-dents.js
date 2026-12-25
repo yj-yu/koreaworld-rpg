@@ -146,8 +146,8 @@ export function createStreetDents(THREE, specs) {
     return true;
   }
   const rest = r => { if (!r.out && !r.fell && !r.list.length && [...r.doors.values()].every(o => !o.f)) drop(r.ag); }; // 자국도 열린 문도 없으면 묶음으로
-  /** 운전자가 내렸으면(on) 창 안의 운전자를 그리지 않는다. 문을 연 차에만 쓴다 */
-  function gone(ag, on) { const r = cars.get(ag); if (!r || !!r.out === !!on) return; r.out = !!on; rest(r); }
+  /** 운전자가 내렸으면(on, 2면 모두 나갔다) 창 안의 운전자를 그리지 않는다. 문을 연 차에만 쓴다 */
+  function gone(ag, on) { const r = cars.get(ag); if (!r || (r.out | 0) === (on | 0)) return; r.out = on | 0; rest(r); }
   function build(r, fine) {
     r.fresh = false; fine ||= r.doors.size > 0;
     if (r.fell) { addFall(r.list, -(r.ag.skid?.tip || r.fell.side), r.fell.v, r.fell.front); r.fell = null; } // 넘어지는 쪽은 부딪힌 뒤에 정해진다(impacts.js). skid.tip 은 오른쪽으로 누울 때 +1
@@ -196,7 +196,7 @@ export function createStreetDents(THREE, specs) {
       const m = r.mesh, T = m.instanceMatrix.array, K = m.instanceColor.array;
       for (let k = 0; k < 16; k++) T[k] = M[slot * 16 + k];
       if (C) for (let k = 0; k < 3; k++) K[k] = C[slot * 3 + k];
-      m.sigA[0] = sig; for (const d of r.doors.values()) if (d.shown !== d.f) swing(m.geometry, d);
+      m.sigA[0] = r.out > 1 ? sig + 32 * 2048 : sig; /* 칸 2048부터는 빈 좌석 */ for (const d of r.doors.values()) if (d.shown !== d.f) swing(m.geometry, d);
       publish(m, 1);
       const S = m.geometry.attributes.aStreet, e = r.out ? 255 : 0; // 셋째 칸: 내린 운전자(scripts/patches/car-cabin.mjs)
       if (S && S.array[2] !== e) { S.array[2] = e; S.needsUpdate = true; }

@@ -50,10 +50,14 @@ export let phaseLeft = 0;
 // The last 6 seconds stay dark so that nobody starts early.
 export function redLeft(L, t, ax) {
   if (!(L[6] & SIGNAL_FLAG.MAJOR_4WAY) || Mhypot(L[0], L[1]) > 18e3 || Mabs(L[0] * 7 + L[1] * 13) % 10 > 3 || nightFlash && L.fl) return 0;
-  const diag = L[6] & SIGNAL_FLAG.DIAGONAL, cyc = diag ? CYCLE_DIAG : CYCLE_STD, u = (((t + L[4]) % cyc) + cyc) % cyc, own = ax * 21;
+  const diag = L[6] & SIGNAL_FLAG.DIAGONAL, cyc = diag ? CYCLE_DIAG : CYCLE_STD, u = (((t + L[4]) % cyc) + cyc) % cyc, own = ax * (L.s1 || 21);
   const left = (u < own ? own : diag && u < 42 ? 42 : own + cyc) - u;
   return left > 6 ? left : 0;
 }
+// Protected left arrow on this axis. L.na: axes whose lefts go on the plain green (traffic-ext/signal-plan.js).
+export const leftArrow = (L, ax) => (L[6] ?? 1) & 1 && !((L.na || 0) >> ax & 1) ? 1 : 0;
+// End of the through green, in seconds after the axis starts.
+export const throughEnd = (L, ax) => { const w = L.s1 ? ax ? CYCLE_STD - L.s1 : L.s1 : 21; return leftArrow(L, ax) ? L.s1 ? w - 10.5 : 14.5 : w - 4; };
 // 야간 점멸(traffic-ext/regional.js flashOn, flashLights): 켜진 동안 L.fl 교차로는 주도로 축 진행(황색 점멸), 부도로 축 정지(적색 점멸), 보행등 꺼짐
 export let nightFlash = 0;
 export function setNightFlash(active) { nightFlash = active ? 1 : 0; }
@@ -62,7 +66,7 @@ export function signalPhaseState(L, t, ax, out = _phaseScratch) {
   phaseFlash = phaseLeft = 0;
   if (nightFlash && L.fl) { out.veh = L.fl - 1 === ax ? SIGNAL_VEH.GREEN : SIGNAL_VEH.RED; out.ped = SIGNAL_PED.BLINK_OFF; return out; }
   const flags = L[6] ?? (SIGNAL_FLAG.LEFT_ARROW | SIGNAL_FLAG.MAJOR_4WAY | SIGNAL_FLAG.PED_LIGHT);
-  const hasArrow = (flags & SIGNAL_FLAG.LEFT_ARROW) !== 0;
+  const hasArrow = (flags & SIGNAL_FLAG.LEFT_ARROW) !== 0 && !((L.na || 0) >> ax & 1);
   const isDiag = (flags & SIGNAL_FLAG.DIAGONAL) !== 0;
   const cyc = isDiag ? CYCLE_DIAG : CYCLE_STD;
   const u = (((t + L[4]) % cyc) + cyc) % cyc;
@@ -77,14 +81,25 @@ export function signalPhaseState(L, t, ax, out = _phaseScratch) {
     return out;
   }
 
-  const activeAx = u < 21 ? 0 : 1;
+  const s1 = L.s1 || 21, activeAx = u < s1 ? 0 : 1;
   if (ax !== activeAx) {
     out.veh = SIGNAL_VEH.RED;
     out.ped = SIGNAL_PED.RED;
     return out;
   }
 
-  const v = activeAx === 0 ? u : u - 21;
+  const v = activeAx === 0 ? u : u - s1;
+  if (L.s1) {
+    // A planned light: through green with the walk light, yellow, then the left arrow of both sides on red. Opposing
+    // through and left traffic never hold a green together. The last 4 s are yellow (2.5) and all red (1.5).
+    const w = activeAx ? 42 - s1 : s1, go = w - (hasArrow ? 10.5 : 4);
+    phaseLeft = Mmax(0, go - v);
+    phaseFlash = v < go && v >= go - 3.5 ? 1 : 0;
+    out.veh = v < go ? (L.stem || 0) >> ax & 1 ? SIGNAL_VEH.GREEN_LEFT : SIGNAL_VEH.GREEN
+      : v < go + 2.5 ? SIGNAL_VEH.YELLOW : v < w - 4 ? SIGNAL_VEH.RED_LEFT : v < w - 1.5 ? SIGNAL_VEH.YELLOW : SIGNAL_VEH.RED;
+    out.ped = v >= go ? SIGNAL_PED.RED : phaseFlash && !blinkOn ? SIGNAL_PED.BLINK_OFF : SIGNAL_PED.GREEN;
+    return out;
+  }
   phaseLeft = Mmax(0, (hasArrow ? 10.5 : 17) - v);
   if (v < 10.5) {
     out.veh = SIGNAL_VEH.GREEN;

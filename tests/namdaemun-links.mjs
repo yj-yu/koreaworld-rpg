@@ -149,7 +149,8 @@ function drive(hd) {
     assert.ok(bus.len>=10 && bus.wid>=2.4);
     let pos=0, served=false;
     const m=bus.motion;
-    for (let i=0; i<90*30; i++) {
+    // The longest route has eight links, two stops and three lights: allow one more 42 s cycle than a free run needs.
+    for (let i=0; i<130*30; i++) {
       const step=tick(bus);
       if (bus.edge.ri!==route[pos]) pos++;
       assert.equal(bus.edge.ri,route[pos],'Bus exit from '+route[pos-1]);

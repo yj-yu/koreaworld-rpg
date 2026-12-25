@@ -20,7 +20,7 @@
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js), it follows the player and the game clock by itself.
 import { restCanvas } from '../lib/canvas-rest.js';
 import { sendInStrips } from '../lib/strip-upload.js';
-import { dressScooter, scooterStub, sharedPaint } from '../props/parked-scooter.js';
+import { bikeKey, dressScooter, scooterStub, sharedPaint, takenBikes } from '../props/parked-scooter.js';
 import { wearProp } from '../app-ext/prop-wear.js';
 import { streetLit } from '../app-ext/prop-wear.js';
 import { keepClear } from '../app-ext/keep-clear.js';
@@ -618,7 +618,7 @@ export function createStreetClutter({ THREE }, scene) {
   const onGuide = (coll, x, z, ux, uz) => [-.65, 0, .65].some(k => keep(coll).tactile(x + ux * k, z + uz * k, .3));
   // the model looks along z, half of them face the shop
   const park = (x, y, z, yaw, tint) => {
-    if (bikes >= MOTO.max) return;
+    if (bikes >= MOTO.max || takenBikes(scene).has(bikeKey(x, z))) return;
     o3.position.set(x, y, z); o3.rotation.order = 'YXZ'; o3.rotation.set(0, yaw + (hash(Math.round(x * 10), Math.round(z * 10)) < .5 ? Math.PI / 2 : -Math.PI / 2), 0);
     o3.updateMatrix(); const m = fallen(PART.moto, bikes); if (m) o3.matrix.fromArray(m); moto.setMatrixAt(bikes, o3.matrix); moto.setColorAt(bikes++, col.setRGB(...MOTO.paint[tint & 3]));
   };

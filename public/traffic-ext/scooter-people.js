@@ -29,7 +29,7 @@ export function createScooterPeople({ THREE, scene }) {
     m.decompose(n.o.position, n.o.quaternion, n.o.scale); n.o.scale.setScalar(1); n.o.visible = true; return true;
   }
   // The rider is knocked off (road-effects.js moves them) and comes back to the saddle afterwards.
-  function take(key) { const n = all.get(key); if (!n?.pose || !n.o.visible) return null; n.thrown = true; return { o: n.o, back() { n.thrown = n.o.visible = false; n.o.rotation.set(0, 0, 0); if (!n.closed) scene.add(n.o); } }; }
+  function take(key) { const n = all.get(key); if (!n?.pose || !n.o.visible) return null; n.thrown = true; return { n, o: n.o, back() { n.thrown = n.o.visible = false; n.o.rotation.set(0, 0, 0); if (!n.closed) scene.add(n.o); } }; }
   return {
     // once a frame: takes the saddles of a new traffic, and hides whoever was not on the road since
     step() {

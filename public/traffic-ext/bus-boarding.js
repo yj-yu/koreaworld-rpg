@@ -329,12 +329,12 @@ export function createBusBoarding(c) {
   let spot = [0, 0];
 
   // ---- 안내 막대 ----
-  let bar, text, btn, jump, shown = '';
+  let bar, text, row, btn, jump, shown = '';
   function build() {
     const D = document, css = D.createElement('style');
-    css.textContent = `#bus-bar{position:fixed;left:50%;bottom:max(52px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:34;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:6px 8px 6px 16px;border:1px solid #b2def64d;border-radius:14px;font:600 14px/1.4 system-ui,sans-serif;color:#f5fbff;background:#0b1d30ed;box-shadow:0 4px 16px #0003}
-#bus-bar[hidden]{display:none}#bus-bar small{display:block;font-weight:500;font-size:12px;opacity:.8}#bus-bar span{overflow-wrap:anywhere}
-#bus-bar button{flex:none;min-height:42px;padding:0 12px;border:0;color:#fff;background:#1b715d;border-radius:9px;font:inherit;cursor:pointer}#bus-bar button.on{background:#324963}#bus-bar button:active{filter:brightness(1.25)}
+    css.textContent = `#bus-bar{position:fixed;left:50%;bottom:max(52px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:34;display:grid;gap:8px;width:max-content;min-width:min(260px,calc(100vw - 24px));max-width:min(420px,calc(100vw - 24px));box-sizing:border-box;padding:9px 10px 10px;border:1px solid #b2def64d;border-radius:14px;font:600 14px/1.4 system-ui,sans-serif;color:#f5fbff;background:#0b1d30ed;box-shadow:0 4px 16px #0003}
+#bus-bar[hidden]{display:none}#bus-bar small{display:block;font-weight:500;font-size:12px;opacity:.8}#bus-bar span{overflow-wrap:anywhere;padding:0 4px}#bus-bar div{display:flex;gap:8px}#bus-bar div:not(:has(:not([hidden]))){display:none}
+#bus-bar button{flex:1 1 0;min-height:42px;padding:4px 10px;border:0;color:#fff;background:#1b715d;border-radius:9px;font:inherit;cursor:pointer}#bus-bar button.on{background:#324963}#bus-bar button:active{filter:brightness(1.25)}
 #bus-bar kbd{font:600 11px system-ui;margin-left:6px;padding:2px 5px;border-radius:4px;background:#fff3}body.mb-touch #bus-bar kbd{display:none}
 body.mb-touch #bus-bar{bottom:auto;top:max(76px,calc(env(safe-area-inset-top) + 52px));font-size:12px}body.mb-port #bus-bar{top:auto;bottom:calc(172px + env(safe-area-inset-bottom))}
 body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
@@ -344,7 +344,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     btn.addEventListener('click', e => { e.stopPropagation(); btn.blur(); press(); });
     jump = D.createElement('button'); jump.type = 'button'; jump.className = 'on'; jump.hidden = true;
     jump.addEventListener('click', e => { e.stopPropagation(); jump.blur(); skip(); });
-    bar.append(text, jump, btn); D.body.append(bar);
+    row = D.createElement('div'); row.append(jump, btn); bar.append(text, row); D.body.append(bar);
   }
   const placed = s => s ? globalThis.__i18n?.name?.(s) ?? s : tr(T.stop);
   function view() {
@@ -362,7 +362,8 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
         line = call && !call.came ? say(s < 45 ? 'soon' : 'eta', call.bus, ceil(s / 60)) : tr(T[none ? 'off' : 'look']);
         if (c.service?.()) {
           soon = c.service().due(stop, cityBuses);
-          const later = soon.filter(d => d.bus !== call?.bus || !call).slice(0, call && !call.came ? 2 : 3);
+          const later = soon.filter(d => !call || d.bus !== call.bus && (call.came || d.min * 60 > s)) // 불러 둔 버스보다 먼저 온다는 말은 하지 않는다
+           .slice(0, call && !call.came ? 2 : 3);
           far = !call && soon[0]?.min >= 2; none = !soon.length && !call;
           line = [call && !call.came ? line : '', ...later.map(coming)].filter(Boolean).join(', ') || tr(T[none ? 'off' : 'look']);
         }
@@ -371,7 +372,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     }
     // 버스 안에서는 실내 막대(bus-cabin.js #bus-walk)에 단추만 보탠다. 막대가 둘이면 겹친다
     const host = bus && document.getElementById('bus-walk');
-    if (bar && host && btn.parentNode !== host) { host.append(btn); shown = ''; } else if (bar && !host && btn.parentNode !== bar) { bar.append(btn); shown = ''; }
+    if (bar && host && btn.parentNode !== host) { host.append(btn); shown = ''; } else if (bar && !host && btn.parentNode !== row) { row.append(btn); shown = ''; }
     const key = head + '|' + line + '|' + act + far;
     if (key === shown) return;
     if (!bar) build();

@@ -9,7 +9,7 @@ const { abs, min, max, hypot, atan2, sin, cos } = Math;
 export const ACT = { NONE: 0, FLEE: 1, DUCK: 2, WATCH: 3, FILM: 4, CALL: 5, GLANCE: 6 };
 const { NONE, FLEE, DUCK, WATCH, FILM, CALL, GLANCE } = ACT, CODE = { flee: FLEE, duck: DUCK, watch: WATCH, film: FILM, call: CALL, help: WATCH, glance: GLANCE };
 // poses of the renderer besides 1 walk, 0 stand, -1 phone, -3 arm up
-export const GAIT = { RUN: 2, FILM: -4, CALL: -5, DUCK: -6 };
+export const GAIT = { RUN: 2, FILM: -4, CALL: -5, DUCK: -6, LIE: -7 };
 export const MOST = 25;      // onlookers of the far crowd at once
 const STALE = 5;             // seconds after which somebody who comes along is no longer startled by it
 const WAVE = .018;           // seconds per metre on top of respond(): further off people also need to see others run

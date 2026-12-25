@@ -353,9 +353,15 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     arch[i] = look ? look(i, seed[i], old) : 0;
     live++; stats.spawned++; react.reset(i);
   }
-  const falls = new Map();
+  // from where they came down: the nearest place on their own line, as far to the side as the pavement goes
+  function goOn(i) {
+    const c = ch[i]; sg[i] = at(c, s[i], sg[i]); s[i] = max(0, min(c.l, s[i] + (x[i] - P.x) * P.tx + (z[i] - P.z) * P.tz)); sg[i] = at(c, s[i], sg[i]);
+    lat[i] = clampLat(c, (z[i] - P.z) * P.tx - (x[i] - P.x) * P.tz); hold[i] = wayT[i] = stk[i] = 0;
+  }
+  const falls = new Map(), LIE = 4.5, RISE = 1; // seconds on the ground after a light knock, and to get up again (estimated)
+  function part(i) { const m = mate[i]; if (m >= 0 && mate[m] === i) mate[m] = -1; mate[i] = g3[i] = -1; hl[i] = 0; for (let j = 0; j < N; j++) if (g3[j] === i) g3[j] = -1; if (st[i] === STOP) st[i] = WALK; }
   function free(i) {
-    falls.delete(i);
+    const f = falls.get(i); if (f) { falls.delete(i); f.lost?.(); }
     if (!ch[i] && st[i] === FREE) return;
     ch[i] = pv[i] = path[i] = nx[i] = plan[i] = null; st[i] = FREE; fade[i] = 0; fdir[i] = 0; hl[i] = dr[i] = 0; react.reset(i);
     if (mate[i] >= 0 && mate[mate[i]] === i) mate[mate[i]] = -1;
@@ -1088,14 +1094,19 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       if (!fall && E.car && dist2 < 15 * 15 && fade[i] > .5) {
         const kick = E.pedestrianHit?.({ x:x[i], y:y[i], z:z[i] },dt);
         if (kick) {
-          fall = { ...kick, t:0, angle:0 };
+          fall = { ...kick, t:0, k:0, down:null, lost:null };
           falls.set(i,fall);
           yaw[i] = atan2(kick.vx,kick.vz);
-          gait[i] = 0;
+          part(i); fade[i] = fdir[i] = 1; react.reset(i); // whoever was with them goes on alone
+          E.injure?.(i, fall, self);
         }
       }
       if (fall) {
-        fall.t += dt;
+        // fall.down: the entry of life/casualties.js of somebody who cannot get up. They lie until it is over, on the stretcher where it is.
+        fall.t = fall.down ? min(fall.t + dt, LIE - .1) : fall.t + dt;
+        const bed = fall.down?.bed; fall.bed = !!bed;
+        fall.k = fall.t < LIE ? min(1, fall.t / .6) : 0; gait[i] = fall.k > .5 ? GAIT.LIE : 0; hd[i] = v[i] = 0;
+        if (bed) { x[i] = bed.x; y[i] = bed.y; z[i] = bed.z; yaw[i] = bed.yaw; fall.vx = fall.vy = fall.vz = 0; continue; }
         x[i] += fall.vx*dt; z[i] += fall.vz*dt;
         const ground = gAt(E, ch[i], x[i], z[i]);
         if (Number.isFinite(ground)) yG[i] = ground;
@@ -1105,8 +1116,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
           const drag = Math.exp(-7*dt);
           fall.vx *= drag; fall.vz *= drag;
         }
-        fall.angle = min(1.48,fall.t*fall.spin)*min(1,max(0,3-fall.t));
-        if (fall.t >= 3) falls.delete(i);
+        if (fall.t >= LIE + RISE) { falls.delete(i); v[i] = 0; if (st[i] !== CROSS) goOn(i); }
         continue;
       }
       // Update every other frame past 50 m and every fourth past 110 m.
@@ -1253,7 +1263,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     }
   }
 
-  return {
+  const self = {
     N, frame, stats, ob, falls, react, shareUmb, hl, tp, dr,
     // the traffic's taxi called this hailer to its door (x, z), or let them go (null); board: they got in
     door(i, X, Z) { if (!hl[i] || st[i] !== STOP) return; if (X == null) { dr[i] = 0; return; } dr[i] = 1; drX[i] = X; drZ[i] = Z; },
@@ -1263,6 +1273,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     clear() { ob.length = 0; for (let i = 0; i < N; i++) if (ch[i]) free(i); for (let b = 0; b < TN; b++) tFree(b); stats.spawned = 0; sinceCand = 1e9; },
     STATES: { FREE, WALK, WAIT, CROSS, STOP },
   };
+  return self;
 }
 
 // Drawing: people/walkers.js gives every walker a body, clothes and a recorded walk. Nobody is drawn, and nobody walks, before its
@@ -1356,7 +1367,7 @@ export function createAmbientCrowd(o) {
   // The telephone of somebody who films, upright in the hand at H, turned as the palm is (props.js: phone).
   const CASES = ['#17181b', '#2b2f3a', '#d9d6cf'];
   function phoneUp(H, YW, sd) { pm.makeRotationY(YW + 2.4).setPosition(H[0], H[1] + .045, H[2]); W.thing('phone', pm, CASES[(sd >>> 9) % 3]); }
-  const HOW = { plain: false, waiting: false, held: false, tipsy: false, turn: 0, seen: true, fall: 0 };
+  const HOW = { plain: false, waiting: false, held: false, tipsy: false, turn: 0, seen: true, fall: 0, bed: false };
   function drawPeople(dt, E, camera) {
     const { x, y, z, yaw, ph, gait, fade, ch, hd, seed, mate, st, tp } = sim, T = sim.tail, tk = T.clk;
     const solid = E.show ?? 1, wet = U ? E.umb || 0 : 0; if (U) U.n = 0;
@@ -1369,12 +1380,12 @@ export function createAmbientCrowd(o) {
       if (styT[i] <= styClock && pers[i]) { styT[i] = styClock + 1 + (i & 7) * .06; tctx.umbrella = held; tctx.wait = st[i] === 2; styN[i] = pickStyle(pers[i], tctx); }
       if (styN[i] !== sty[i] && (fresh || switchOk(ph[i], gait[i] === 1))) sty[i] = styN[i]; // in the middle of a step, where most walks look alike
       sp.center.set(x[i], y[i] + .9, z[i]); const f = sim.falls.size && sim.falls.get(i);
-      HOW.waiting = st[i] === 2; HOW.held = held && gait[i] > -3; HOW.tipsy = !!tp[i]; HOW.turn = abs(hd[i]) > .01 ? hd[i] : 0; HOW.seen = fr.intersectsSphere(sp); HOW.fall = f ? f.angle : 0; if (HOW.plain && !HOW.seen) continue;
+      HOW.waiting = st[i] === 2; HOW.held = held && gait[i] > -3; HOW.tipsy = !!tp[i]; HOW.turn = abs(hd[i]) > .01 ? hd[i] : 0; HOW.seen = fr.intersectsSphere(sp); HOW.fall = f ? f.k : 0; HOW.bed = !!f?.bed; if (HOW.plain && !HOW.seen) continue;
       const H = W.add(L, x[i], y[i], z[i], yaw[i], ph[i], gait[i], sty[i], fade[i] * solid, HOW);
       if (H && HOW.seen && gait[i] === GAIT.FILM) { phoneUp(H, yaw[i], sd); continue; }
       if (H && HOW.seen) { const sh = pair && !fol && sim.shareUmb(i); canopy(H, x[i], z[i], yaw[i], sd, sh, sh ? (sin(yaw[i]) * (z[m2] - z[i]) - cos(yaw[i]) * (x[m2] - x[i]) > 0 ? -1 : 1) : -1); }
     }
-    HOW.waiting = HOW.tipsy = false; HOW.turn = HOW.fall = 0;
+    HOW.waiting = HOW.tipsy = false; HOW.turn = HOW.fall = 0; HOW.bed = false;
     for (let b = 0; b < TN; b++) {
       const L = tlooks[b]; if (T.tfade[b] <= .02 || !T.tc[b] || !L) continue; const te = min(tk, T.tEnd[b]) - T.tt0[b], X = T.tAx[b] + T.tVx[b] * te, Y = T.tAy[b] + T.tVy[b] * te, Z = T.tAz[b] + T.tVz[b] * te, v = hypot(T.tVx[b], T.tVz[b]), sd = T.tseed[b];
       sp.center.set(X, Y + .9, Z); HOW.seen = fr.intersectsSphere(sp); if (HOW.plain && !HOW.seen) continue; HOW.held = !!U && T.tfade[b] * solid > .5 && open(sd);
@@ -1435,7 +1446,7 @@ export function createAmbientCrowd(o) {
     }
     hp.clear();
   }
-  function dispose() { closed = true; hide(); W?.dispose(); if (U) { scene.remove(U.m); U.m.geometry.dispose(); U.m.material.dispose(); U.m.dispose?.(); } sim.clear(); }
+  function dispose() { closed = true; hide(); for (const f of [...sim.falls.values()]) f.lost?.(); W?.dispose(); if (U) { scene.remove(U.m); U.m.geometry.dispose(); U.m.material.dispose(); U.m.dispose?.(); } sim.clear(); }
   // objects for the traffic obstacle grid (people on the carriageway)
   // Traffic stores the previous position on the object. A list index can
   // switch to a different pedestrian hundreds of metres away in one tick.

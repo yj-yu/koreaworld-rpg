@@ -12,7 +12,7 @@
 //   아바타를 못 받을 때만 저폴리 기본형(몸통, 머리, 모자, 팔다리, 한 사람에 5번 그림)으로 대신한다. 근무복 색은 추정.
 import { drivingBody, touch, strikePerson } from './street-contact.js';
 import { createSubdue } from './subdue.js';
-import { casualties as CA, harmOf, feetOf } from '../life/casualties.js';
+import { casualties as CA, harmOf, feetOf, STREET } from '../life/casualties.js';
 import { loadCitizen, releaseCitizen, keepDoing, POLICE_TOP, SWAT_TOP } from '../npc/citizen-double.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, random, floor } = Math;
@@ -194,7 +194,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
         if (hit && hit.speed > 2.2) {
           const k = strikePerson(car, PC, hit);
           o.down = { vx: k.vx, vy: k.vy, vz: k.vz, spin: k.spin, t: 0, hurt: false };
-          if (CA.hurt(o.key ??= 'foot' + ++fell, harmOf(hit.speed)) <= 0) collapse(o);
+          if (CA.hurt(o.key ??= 'foot' + ++fell, harmOf(hit.speed, 40, STREET)) <= 0) collapse(o);
           W?.add?.(hit.speed > 9 ? 2 : 1, lifeText('rCop'));
         }
       }

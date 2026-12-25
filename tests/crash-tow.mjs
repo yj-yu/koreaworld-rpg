@@ -97,7 +97,7 @@ const cornersOf = (x, z, yaw, h, w) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(
 for (const [name, lanes, car] of [['two lanes', 2, { x: 60, z: 4.8 }], ['one lane', 1, { x: 60, z: 1.6 }], ['turned across', 2, { x: 60, z: 4.4, yaw: Math.PI / 2 + .7 }], ['facing back', 2, { x: 60, z: 4.8, yaw: -Math.PI / 2 }]]) {
   const T = await scene({ lanes, cars: [car], ambient: 3 }), { S } = T, w = T.broken[0], asked = [], call = T.D.call; T.D.call = o => (asked.push(o), call(o)); await T.tick(20); assert.equal(S.stats.scenes, 0, 'not in the first second');
   await T.until(() => S.scene?.police?.state === 'there'); const p = S.scene.police.ag; assert.ok(p.motion[4] < w.motion[4] - 6 && p.motion[4] > w.motion[4] - 25, name + ': stops behind it'); assert.ok(Math.abs(p.motion[6] - laneOffset(null, lanes - 1)) < .6, 'in the same lane'); assert.equal(T.kept.get(w), true);
-  assert.ok(!S.scene.tow, 'no tow truck before the lane is closed'); await T.until(() => S.scene.shutAt); assert.ok(S.stats.cones >= 6); assert.equal(alive, 2); assert.ok(T.said[0].includes('경찰'));
+  assert.ok(S.scene.tow, 'the tow truck is called at once'); await T.until(() => S.scene.shutAt, 200, () => assert.ok(S.scene.shutAt || !S.scene.hold, 'it waits for the closed lane')); assert.ok(S.stats.cones >= 6); assert.equal(alive, 2); assert.ok(T.said.some(t => t.includes('경찰')));
   for (const q of S.props.cones.filter(c => c.on)) assert.ok(q.z > -.5 && q.z < lanes * 3.2 + 1.5, 'cones on the road ' + q.z.toFixed(1)); assert.ok(T.obs().some(o => o[0] < p.motion[4]), 'traffic behind is told');
   let hit = 0, near = Infinity, seized = false, job; const box = (x, z, yaw) => cornersOf(x, z, yaw, 2.35, .92);
   await T.until(() => S.scene.tow?.run.state === 'there', 120); job = S.scene.tow; const tow = job.run.ag;
@@ -109,10 +109,10 @@ for (const [name, lanes, car] of [['two lanes', 2, { x: 60, z: 4.8 }], ['one lan
   await T.until(() => S.hauls.length, 5); await T.until(() => S.hauls.length === 0, 120); assert.equal(S.stats.towed, 1); assert.ok(!tow.active && !T.veiled.size); assert.ok(!w.active && !w.towed && !T.W.recs.has(w), 'gone with the truck'); assert.ok(T.said.at(-1).includes('끌고 떠납니다'));
   await T.until(() => !S.scene, 100); assert.ok(p.motion[2] < 1 && !p.em, 'the patrol car drives on'); assert.equal(S.stats.failed, 0); assert.equal(alive, 0); T.end(); console.log('  ok', name, Math.round(T.now()) + ' s');
 }
-{ // 불타는 차: 순찰차는 소방차를 먼저 보내고, 불이 꺼지고 소방차가 떠난 뒤에야 견인차를 부른다
+{ // 불타는 차: 순찰차는 소방차를 먼저 보내고, 불이 꺼지고 소방차가 떠난 뒤에야 견인차가 일을 시작한다
   const T = await scene({ cars: [{ x: 60, z: 4.8 }], fire: { x: 60, z: 4.8 } }), { S } = T; await T.tick(20 * 12); assert.ok(S.scene && !S.scene.police, 'the fire engine first');
   const run = T.D.call({ kind: 'firetruck', x: 60, z: 4.8, along: 15, min: 9 }); assert.ok(run, T.D.why); await T.until(() => S.scene.shutAt, 200); assert.equal(run.state, 'there'); const e = run.ag.motion, p = S.scene.police.ag.motion; assert.ok(p[4] < e[4] - 5, 'behind the engine');
-  await T.tick(20 * 60); assert.ok(!S.scene.tow, 'no towing while it burns'); T.douse(); await T.tick(20 * 8); assert.ok(!S.scene.tow, 'nor while the crew is still there'); run.release(); await T.until(() => S.scene.tow, 30); await T.until(() => S.stats.towed === 1, 300); await T.until(() => !S.scene && !S.hauls.length, 200); T.end(); console.log('  ok burning');
+  const idle = () => S.scene.tow && !S.scene.tow.held && !S.scene.tow.loaded && !S.scene.tow.end; await T.tick(20 * 60); assert.ok(idle(), 'the tow truck waits while it burns'); T.douse(); await T.tick(20 * 8); assert.ok(idle(), 'and while the crew is still there'); run.release(); await T.until(() => S.scene.tow?.held, 90); await T.until(() => S.stats.towed === 1, 300); await T.until(() => !S.scene && !S.hauls.length, 200); T.end(); console.log('  ok burning');
 }
 { // 내 차: 끌려가 없어지고, 다시 부르면 놓아준다
   let T = await scene({ mine: { x: 60, z: 4.8, yaw: Math.PI / 2 } }); await T.until(() => T.S.hauls.length, 400); assert.ok(T.said.at(-1).includes('내 차')); assert.equal(T.kept.get('me'), true); await T.until(() => !T.S.hauls.length, 120); assert.ok(T.st.car.pos.y < -1000); assert.equal(T.D.stats.calls, 2, 'one patrol car and one tow truck'); assert.equal(T.kept.get('me'), false); await T.until(() => !T.S.scene, 100); T.end();

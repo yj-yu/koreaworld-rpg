@@ -1,12 +1,14 @@
 // 응급실 (번들 밖 모듈): 구급차에 실려 온 플레이어가 치료받고 병원비를 내고 걸어 나온다. 응급의료기관 앞에서는 걸어서도 들어간다.
 // 부르는 곳: traffic-ext/ambulance.js. 방의 모양은 er-build.js, 걷기와 카메라와 사람들은 stay-room.js가 맡는다.
-//   arrive({ base, at, by })   base { name, x, z, grade }. at: 내린 자리 [x, z], 없으면 병원 앞으로 옮긴다. by: 'ambulance' | 'heli' | 'walk'
+//   arrive({ base, at, by })   base { name, x, z, grade }. at: 내린 자리 [x, z], 없으면 병원 앞으로 옮긴다. by: 'ambulance' | 'heli' | 'walk'.   covered(): 화면이 가려진 때 한 번
 //   admit(entry, base)         구급차가 데려간 시민. 그 병원 응급실 침대에 한동안 누워 있다
 // 병원비: 국민건강보험을 적용한 뒤 본인이 내는 평균(보건복지부 2024년 발표를 바탕으로 한 어림값). 권역응급의료센터 13만 원, 지역응급의료센터 6만 원.
 //   지역응급의료기관 4만 원은 추정. 119 구급차는 실제처럼 돈을 받지 않는다. 지갑이 모자라면 응급의료비 대지급 제도처럼 나라가 먼저 내고 다음에 갚는다.
+// 내지 않고 그냥 나갈 수도 있다: 범죄라 수배 ★ 하나가 붙고, 안 낸 돈은 밀린 병원비로 남는다. 돈이 모자란 사람은 해당하지 않는다(위처럼 창구에서 처리하고 나간다).
 // 치료 시간과 회복은 놀이를 위해 몇십 초로 줄였다(실제 응급실에는 보통 몇 시간 머문다).
 import { buildEr, BEDS, BED_Y, DOOR, DESK, TRIAGE, HUB, SEATS } from './er-build.js';
 import { openStay } from './stay-room.js';
+import { doorway } from './building-door.js';
 import { citizenAvatar } from '../npc/citizen-avatar.js';
 import { logSpend } from '../lib/spend-log.js';
 
@@ -21,6 +23,7 @@ export const feeOf = grade => FEE[rankOf(grade)];
 /** 지갑 b원에서 f원과 밀린 돈 d원을 낸다: { pay 지금 내는 돈, owe 나라가 먼저 내고 남는 빚 } */
 export const settle = (b, f, d = 0) => { const pay = max(0, min(f + d, Math.floor(b) || 0)); return { pay, owe: f + d - pay }; };
 const debt = v => { try { if (v === undefined) return max(0, +localStorage.getItem(DEBT) || 0); v > 0 ? localStorage.setItem(DEBT, String(v)) : localStorage.removeItem(DEBT); } catch {} return 0; };
+const UNPAID = '병원비를 내지 않고 나감';
 const PAY = [DESK.x, DESK.z - .75];
 const won = n => n.toLocaleString('ko-KR') + '원';
 
@@ -49,7 +52,8 @@ export function createEr({ dispatch = null, toast = null } = {}) {
     ward.push({ id: String(e.key), npc, name: e.who === 'citizen' ? e.name : '', base: base.name, at: Date.now() }); if (ward.length > 12) ward.shift();
   }
 
-  // 병원 앞 길가: 지도에 찍힌 자리는 건물 한가운데일 때가 많다
+  // 병원 문 앞. 건물을 못 찾으면 길가: 지도에 찍힌 자리는 건물 한가운데일 때가 많다
+  const gate = base => { const d = doorway(base); return d ? [d.x, d.z] : kerb(...front(base)); };
   function front(base) {
     const g = G(), r = g.streamer?.nearestRoad?.(base.x, base.z, 120); if (!r) return [base.x, base.z];
     const dx = base.x - r.x, dz = base.z - r.z, d = hypot(dx, dz) || 1, k = min(d, 5); return [r.x + dx / d * k, r.z + dz / d * k];
@@ -66,7 +70,7 @@ export function createEr({ dispatch = null, toast = null } = {}) {
     return [x, z];
   }
 
-  async function arrive({ base, at = null, by = 'ambulance' }) {
+  async function arrive({ base, at = null, by = 'ambulance', covered = null }) {
     const g = G(), st = g?.st; if (busy || S || !st || !base) return false;
     busy = true;
     try {
@@ -75,20 +79,27 @@ export function createEr({ dispatch = null, toast = null } = {}) {
       [x, z] = kerb(x, z);
       { st.pos.x = x; st.pos.z = z; st.pos.y = g.surfaceAt?.(st.pos.x, st.pos.z, st.pos.y + 1) ?? st.pos.y; }
       if (st.mode !== 'walk') return false;
-      return await room(base, by);
+      return await room(base, by, covered);
     } catch (e) { console.warn('[er]', e); return false; } finally { busy = false; }
   }
 
-  async function room(base, by) {
+  async function room(base, by, covered) {
     const g = G(), patients = here(base).slice(-3), mine = 1, taken = [4, 6, 2]; // 내 침대는 언제나 비어 있다
     const seedOf = s => { let h = 7; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; }, seed = seedOf(base.name);
     while (patients.length < 2) patients.push({ id: `er-${seed}-${patients.length}`, name: '' });
     const R = buildEr(g.THREE, { full: taken.slice(0, patients.length), mine, name: base.name, rank: rankOf(base.grade) });
     const bed = BEDS[mine], sick = by !== 'walk', lie = lying(bed);
     let J = null;
-    const s = await openStay({ kind: 'er', name: base.name, room: R, hemi: 3.1, sun: .9, start: sick ? { x: lie.x, z: lie.z, yaw: lie.yaw } : { x: DOOR[0], z: DOOR[1] - .3, yaw: PI }, lights: [], onGone: () => done(), ready: setup });
+    const s = await openStay({ kind: 'er', name: base.name, room: R, hemi: 3.1, sun: .9, start: sick ? { x: lie.x, z: lie.z, yaw: lie.yaw } : { x: DOOR[0], z: DOOR[1] - .3, yaw: PI }, lights: [], covered, onGone: () => done(), ready: setup });
     if (!s) R.dispose();
     return !!s;
+    // 나가면 병원 건물의 문 앞이다: 구급차가 내려 준 길가가 아니라
+    function exit() { const d = doorway(base, true); s.close(d && hypot(d.x - g.st.pos.x, d.z - g.st.pos.z) < 400 ? d : undefined); }
+    /** 병원비를 내지 않고 나간다 */
+    function skipBill() {
+      if (J.busy || J.paid || s.over) return; J.paid = true; debt(debt() + J.due); exit();
+      g.traffic?.wanted?.add?.(1, globalThis.__i18n?.tr?.(UNPAID) ?? UNPAID);
+    }
     async function setup(s) {
     S = s;
 
@@ -120,7 +131,7 @@ export function createEr({ dispatch = null, toast = null } = {}) {
         debt(owe); J.paid = true;
         toast?.(owe > 0 ? `🏥 지갑이 모자라 나라가 먼저 냈어요(응급의료비 대지급). 남은 ${won(owe)}은 다음에 갚아요` : by === 'heli' ? `🏥 병원비 ${won(n)}을 냈어요. 응급헬기는 무료예요` : `🏥 병원비 ${won(n)}을 냈어요. 구급차는 무료예요`);
       } finally { J.busy = false; }
-      if (out && J.paid) s.close();
+      if (out && J.paid) exit();
     }
     const staff = (m, on) => { m.act('prep', on ? { arg: { height: .74 } } : undefined); };
 
@@ -152,11 +163,11 @@ export function createEr({ dispatch = null, toast = null } = {}) {
     };
     function free() {
       const hp = CA()?.hp('player') ?? 100, total = J.due + debt();
-      if (s.near(DOOR[0], DOOR[1], 1.5)) return J.paid ? s.offer({ title: base.name, button: '밖으로 나가기', run: () => s.close() }) : s.offer({ title: '아직 병원비를 내지 않았어요', line: `본인 부담 ${won(total)}`, button: '내고 나가기', run: () => pay(true) });
+      if (s.near(DOOR[0], DOOR[1], 1.5)) return J.paid ? s.offer({ title: base.name, button: '밖으로 나가기', run: exit }) : s.offer({ title: '아직 병원비를 내지 않았어요', line: `본인 부담 ${won(total)}`, button: '내고 나가기', run: () => pay(true), alt: { button: '그냥 나가기 ★', run: skipBill } });
       if (s.near(...PAY, 1.2)) {
         if (!J.paid) return s.offer({ title: '접수 수납', line: `본인 부담 ${won(total)}`, button: '병원비 내기', run: () => pay(false) });
         if (hp < 95) return s.offer({ title: '접수 수납', line: `다친 곳을 치료받을 수 있어요. 본인 부담 ${won(feeOf(base.grade))}`, button: '진료받기', run: again });
-        if (debt() > 0) return s.offer({ title: '접수 수납', line: `나라가 먼저 낸 응급의료비 ${won(debt())}`, button: '갚기', run: () => { J.due = 0; pay(false); } });
+        if (debt() > 0) return s.offer({ title: '접수 수납', line: `밀린 병원비 ${won(debt())}`, button: '갚기', run: () => { J.due = 0; pay(false); } });
       }
       const q = inBed.find(q => q.p.name && s.near(q.b.x - q.b.head * 1.3, q.b.z, 1.5)); if (q) return s.offer({ title: `${q.p.name} 님이 치료받고 있어요`, line: '119 구급차로 왔어요' });
       s.offer(J.paid ? null : { title: '병원비를 내고 나가세요', line: '접수 수납 창구는 들어오는 문 옆에 있어요' });
@@ -174,7 +185,7 @@ export function createEr({ dispatch = null, toast = null } = {}) {
   // ---- 걸어서 들어가기: 응급의료기관 앞 ----
   function near(x, z, out) {
     if (!free()) return; const now = performance.now();
-    if (now > spotT) { spotT = now + 4000; const L = dispatch?.bases?.('hospital') || []; spots = L.filter(b => hypot(b.x - x, b.z - z) < 400).map(b => { const [px, pz] = kerb(...front(b)); return { b, x: px, z: pz }; }); }
+    if (now > spotT) { spotT = now + 4000; const L = dispatch?.bases?.('hospital') || []; spots = L.filter(b => hypot(b.x - x, b.z - z) < 200).map(b => { const [px, pz] = gate(b); return { b, x: px, z: pz }; }); }
     for (const q of spots) { const d = hypot(q.x - x, q.z - z); if (d < 9) out.push({ kind: 'er', x: q.x, z: q.z, d, r: 9, low: 1, icon: '🏥', name: q.b.name, label: '응급실 들어가기', run: () => { const p = G().st.pos; void arrive({ base: q.b, at: [p.x, p.z], by: 'walk' }); } }); }
   }
   return { arrive, admit, near, ward, get stay() { return S; }, frame() { if (S) { if (!S.over) S.check(); else S = null; } if (!asked) { const I = G()?.interact; if (I?.register) { asked = true; I.register({ near }); } } } };

@@ -1,4 +1,4 @@
-import { dressScooter, scooterPaint, scooterStub } from './parked-scooter.js';
+import { bikeKey, dressScooter, scooterPaint, scooterStub, takenBikes } from './parked-scooter.js';
 import { toGeometry } from './shop-alley-kit.js';
 import { levels, patch, tint } from './prop-dress.js';
 import * as S from './shop-alley-shapes.js';
@@ -324,7 +324,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
         }
         if (stairs && !(it.door && it.stair[4])) continue;
         if (it.bay && !stairs && shuttered(...it.bay, 0, dark, rate)) continue;
-        if (kept.get(it)?.hit) continue;
+        if (kept.get(it)?.hit || it.t === 3 && takenBikes(o.scene).has(bikeKey(it.x, it.z))) continue;
         const bare = it.door && !stairs && frameless(it.bay), k = bare ? DOOR : it.t === 1 && it.ph === 2 ? goodsOf(it, signs) : it.t;
         if (k < 0 || n[k] >= MAX[k] || blocked(it)) continue;
         const m = all[k], i = n[k]++;

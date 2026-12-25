@@ -1,6 +1,7 @@
 // 왕십리 급각 분기. traffic-drive와 같은 실제 청크, 정오 군중에 렌더 차종 제원을 적용한다.
 // 1초 간격 검사는 정지 SUV를 관통한 18프레임을 놓칠 수 있어 30Hz로 양쪽 차체를 비교한다.
 import assert from 'node:assert/strict';
+import { corridorOffset } from '../src/traffic/road-graph.js';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { setFleetSpecs } from '../src/fleet/specs.js';
@@ -80,6 +81,9 @@ try {
   const st = { pos: new THREE.Vector3(), mode: 'walk', yaw: 0, vy: 0, onGround: true };
   const traffic = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll, st, busLines: worldStatic.busLines });
   await traffic.readySignals;
+  // The cases below replay recorded moments (absolute times) to check bodies and kerbs. They were recorded before the
+  // signal plan (traffic-ext/signal-plan.js), so give every light its unplanned timetable back.
+  for (const L of traffic.graph.lights) { L.s1 = L.na = L.stem = 0; L[4] = corridorOffset(L[0], L[1], L[6]); }
   // 고속터미널 지상 차로는 고가와 시점만 공유한다. 두 청크의
   // 지상 진행 방향과 실제 폭을 지키고 역방향 복제 간선을 만들지 않는다.
   const start = (x,z) => manifest.mapRoads.findIndex(p =>

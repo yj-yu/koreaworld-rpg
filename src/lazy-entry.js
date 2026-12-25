@@ -161,7 +161,7 @@ export function createLazy(A) {
     quests: async () => {
       const { loadQuestMeta, setPhotoSpots, createQuestManager } = await extMod('quests');
       await loadQuestMeta(); setPhotoSpots(worldStatic.photoSpots, worldStatic.questStatic);
-      return (R.quests = createQuestManager({ scene, manifest, st, fleet, traffic, zones, online: getOnline(), env, heightAt, assetUrl, teleport, onToast: toast, getRoofProgress, renderNow: () => renderer.render(scene, camera), renderer }));
+      return (R.quests = createQuestManager({ scene, manifest, st, fleet, traffic, zones, online: getOnline(), env, heightAt, assetUrl, teleport: (x, z) => safeTeleport(x, z), onToast: toast, getRoofProgress, renderNow: () => renderer.render(scene, camera), renderer }));
     },
     mobile: async () => (R.mobile = (await extMod('mobile')).createMobileTouch({
       renderer, sun, env, st, keys, vehicles: fleet, subway, map,
@@ -176,7 +176,7 @@ export function createLazy(A) {
       await Promise.all([R.rooftops.readyPromise, R.mountainDecks.readyPromise]); await work.turn();
       R.rooftops.update(1, st.pos, env.tod); R.mountainDecks.update(1, st.pos, env.tod); return R.rooftops;
     },
-    racing: async () => { const { loadRacingMeta, createRacingManager } = await extMod('racing'); await loadRacingMeta(); return (R.racing = createRacingManager({ scene, st, env, streamer, heightAt, surfaceAt, ensureFleet, setMode, teleport, assetUrl, onToast: toast })); },
+    racing: async () => { const { loadRacingMeta, createRacingManager } = await extMod('racing'); await loadRacingMeta(); return (R.racing = createRacingManager({ scene, st, env, streamer, heightAt, surfaceAt, ensureFleet, setMode, teleport: (x, z) => safeTeleport(x, z), assetUrl, onToast: toast })); },
     zones: async () => {
       const { createZoneManager } = await appExt('zones');
       R.zones = createZoneManager(scene, manifest.zones, (c, n, t) => { const b = document.body.classList; b.toggle('zl', n < t); clearTimeout(R.zlT); R.zlT = setTimeout(() => b.remove('zl'), 2e4); } /* 캠퍼스 불러오기는 알림 대신 위치판의 작은 돌림표 (6차) */, { origin: O, coll, isCutaway: () => !!env?.cutaway, addTrees: streamer.addTrees });

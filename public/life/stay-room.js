@@ -10,15 +10,16 @@
 //     at      { x, z } where the building stands in the world (default: where the player is now)
 //     lights  [{ x, y, z, color, power, reach }] a few point lights. hemi, sun: strength of the light from above
 //     ready(S)   async, before the loading screen fades: add people and set S.pose here
+//     covered()  the loading screen hides the street: let go of whatever still held the player outside
 //     onGone(why)   the room is over without S.close(): 'left' (the player flew off, teleported or drove)
 //   S.crew.add({ id, dress, x, z, yaw })   people of the room, as in traffic-ext/emergency-crew.js, but every x, z is world:
 //   S.at(x, z) -> [x, z] world.   S.y: the floor
 //   S.pose = (dt) => ({ x, y, z, yaw, doing })   the player lies or sits there (room metres, y above the floor); null: free to walk
 //   S.walk(x, z, { speed, yaw }) -> true once there: the player is led there (call it every frame); any key does nothing meanwhile
 //   S.lx, S.lz    where the player is in the room.   S.near(x, z, r)
-//   S.offer({ title, line, button, run } | null)   the card at the bottom with its button (E). Show it every frame or once
+//   S.offer({ title, line, button, run, alt } | null)   the card at the bottom with its button (E). alt { button, run }: a second one (Q). Show it every frame or once
 //   S.tick = dt => {}   called every frame before the people move
-//   S.close({ x, z, yaw })   out of the room, standing there in the street. Without a place: where they came in
+//   S.close({ x, z, yaw, cam })   out of the room, standing there in the street. Without a place: where they came in
 import { createCrew } from '../traffic-ext/emergency-crew.js';
 import { card, lock } from './carried.js';
 import { loadRoom } from '../ui/room-transition.js';
@@ -45,7 +46,7 @@ export const staying = () => open;
 
 export async function openStay(o) {
   const g = G(), st = g?.st; if (!st || st.mode !== 'walk' || open || st.metro) return null;
-  let S = null; await loadRoom(o.kind || 'custody', o.name, async () => { S = await enter(g, st, o); if (S) await o.ready?.(S); });
+  let S = null; await loadRoom(o.kind || 'custody', o.name, async () => { o.covered?.(); S = await enter(g, st, o); if (S) await o.ready?.(S); });
   return S;
 }
 
@@ -112,7 +113,7 @@ async function enter(g, st, { room, start, lights = [], at = null, hemi = 2.6, s
     R.render = old.render; if (stage) { stage.guest = null; stage.room(g.scene); }
     D?.body?.classList.remove('ci-inside', 'stay-inside'); if (st.seat === seat) st.seat = null; if (st.stay === S) st.stay = null;
     Object.assign(st, { camDist: old.dist, camPitch: old.pitch });
-    if (out) { P.set(out.x, g.surfaceAt?.(out.x, out.z, out.y ?? g.heightAt(out.x, out.z) + .5) ?? g.heightAt(out.x, out.z), out.z); g.streamer?.collider?.push?.(P, .35, P.y + .5); if (out.yaw != null) { st.yaw = out.yaw; st.camYaw = out.yaw + PI; } }
+    if (out) { P.set(out.x, g.surfaceAt?.(out.x, out.z, out.y ?? g.heightAt(out.x, out.z) + .5) ?? g.heightAt(out.x, out.z), out.z); g.streamer?.collider?.push?.(P, .35, P.y + .5); if (out.yaw != null) { st.yaw = out.yaw; st.camYaw = out.cam ?? out.yaw + PI; } }
     st.vy = 0; const p = person(); if (p && st.mode === 'walk') { p.position.copy(P); p.rotation.set(0, st.yaw, 0); }
     room.group.removeFromParent(); room.dispose?.(); D?.getElementById('mini')?.setAttribute('aria-label', globalThis.__i18n?.tr?.('전국 지도') ?? '전국 지도');
   }
@@ -123,7 +124,7 @@ async function enter(g, st, { room, start, lights = [], at = null, hemi = 2.6, s
     group: { position: { x: ox, y, z: oz } }, W: room.W, D: room.D, solid: room.solid, door: room.door, counter: room.counter,   // 미니맵(ui/indoor-map.js)이 읽는다
     at: (x, z) => [ox + x, oz + z], near: (x, z, r = 1.1) => hypot(lx - x, lz - z) < r,
     walk(x, z, { speed = 1.3, yaw = null } = {}) { lead = { x, z, speed, yaw }; return hypot(lx - x, lz - z) < .1 && (yaw == null || abs(wrap(yaw - st.yaw)) < .15); },
-    offer(q) { const k = q ? q.title + '|' + (q.button || '') : ''; if (q && k === shown) return card.text(q.title, q.line || ''); shown = k; q ? card.show({ title: q.title, line: q.line, button: q.button, onPress: q.run || null }) : card.hide(); },
+    offer(q) { const k = q ? q.title + '|' + (q.button || '') : ''; if (q && k === shown) return card.text(q.title, q.line || ''); shown = k; q ? card.show({ title: q.title, line: q.line, button: q.button, onPress: q.run || null, alt: q.alt || null }) : card.hide(); },
     focus(h) { seat.focusY = h; },
     /** 매 프레임: 다른 것이 몸을 가져갔으면(비행, 순간이동, 차) 방을 닫는다 */
     check() { if (!over && (st.mode !== 'walk' || st.seat !== seat)) gone('left'); return !over; },

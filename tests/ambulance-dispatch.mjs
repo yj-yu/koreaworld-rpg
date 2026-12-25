@@ -73,10 +73,10 @@ const van = M.parkedGeometry('suv_mid', 'amb');
 }
 
 // ---- 현장: 가짜 차와 몸으로 도착부터 떠날 때까지 ----
-async function visit({ who, at, blocked = () => false, stop, base }) {
+async function visit({ who, at, blocked = () => false, stop, base, reach = false }) {
   const C = globalThis.__koopCasualties = createCasualties(), log = [], toasts = [], acts = new Set();
   const body = () => ({ size: 1, obj: new THREE.Object3D(), dispose() {}, step() {}, acts: { start(name) { acts.add(name); return { g: { name } }; } } });
-  globalThis.__game = { avatar: { makeDouble: async () => body() } };
+  const me = new THREE.Object3D(); globalThis.__game = { avatar: { makeDouble: async () => body() }, getPerson: () => me, get shown() { return me.visible; } };
   const g = van.clone(); g.setAttribute('aSig', new THREE.InstancedBufferAttribute(new Float32Array(4), 1));
   const inst = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(), 4); inst.rIM = inst; inst.sigA = new Float32Array(4);
   const ag = { im: inst, slot: 1, active: true, motion: new Float64Array(16), len: 5.3, wid: 1.85 }; ag.motion[8] = 1; // 북쪽(+z)을 보고 (0, 0)에 선다
@@ -85,7 +85,7 @@ async function visit({ who, at, blocked = () => false, stop, base }) {
   const run = { ag, state: 'drive', quiet: false, place: (s, a) => [s, a], release(o) { over = { ...o }; run.state = 'end'; call.onEnd(run, 'done'); }, cancel() { run.state = 'end'; call.onEnd(run, 'cancel'); }, aim() {}, left: 900 };
   if (base) { run.base = base; run.goTo = (p, o) => { drive = { p, o }; run.state = 'drive'; }; }
   const push = (p, r) => { let hit = false; if (blocked(p.x, p.z)) hit = true; return hit; };
-  const S = createService({ THREE, scene, st: { pos: { x: 0, y: 0, z: 0 } }, dispatch, toast: x => toasts.push(x), agents: [ag], coll: { push }, surf: () => 0, veil: (a, on) => hidden.push(on) });
+  const S = createService({ THREE, scene, st: { pos: { x: 0, y: 0, z: 0 } }, dispatch, toast: x => toasts.push(x), agents: [ag], coll: { push }, surf: () => 0, ground: () => 0, veil: (a, on) => hidden.push(on) });
   C.on(ev => log.push(ev));
   const e = C.collapse({ who, key: who === 'player' ? 'player' : 'x1', pos: at }); let t = 0, top = 0, draws = 0;
   const P = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }; if (base) globalThis.__game.st = { mode: 'walk', pos: P, camYaw: 0, camDist: 5, seat: null };
@@ -93,8 +93,13 @@ async function visit({ who, at, blocked = () => false, stop, base }) {
   witness.calls.clear(); await go(3); assert.equal(call, null, '아직 아무도 신고하지 않았다'); await go(20, () => call); assert.equal(call?.kind, 'ambulance'); assert.equal(e.state, 'claimed');
   run.state = 'there'; call.onStop(run); await go(1); if (stop) { await go(stop); run.state = 'end'; call.onEnd(run, 'gone'); await go(2); } else await go(140, () => over || drive);
   const seat = globalThis.__game.st?.seat; if (drive) { seat?.(1 / 30); await go(2); }
+  const out = { far: 0, line: null, seen: false }; if (reach) acts.delete('push_bed'); // 병원 앞: 경내로 들어가 들것으로 내린다
+  if (drive && reach) {
+    run.state = 'there'; run.enter = (line, parked) => { out.line = line; parked(); return true; }; drive.o.onStop();
+    await go(80, () => { const s = globalThis.__game.st; s.seat?.(1 / 30); if (s.seat && globalThis.__game.shown) { out.seen = true; out.far = Math.max(out.far, Math.hypot(P.x, P.z)); } return over; });
+  }
   const left = scene.children.length, ended = over; S.dispose?.();
-  return { drive, seat, P, C, e, ended, log, toasts, acts, over, t, top, hidden, left, draws };
+  return { out, drive, seat, P, C, e, ended, log, toasts, acts, over, t, top, hidden, left, draws };
 }
 { // 시민: 치료하고, 들것에 싣고, 병원으로
   const r = await visit({ who: 'citizen', at: { x: 2.5, y: 0, z: -9, yaw: .7 } });
@@ -111,6 +116,11 @@ async function visit({ who, at, blocked = () => false, stop, base }) {
   assert.deepEqual(r.log, ['down', 'claimed', 'treating', 'gone']); assert.equal(r.drive.p, base); assert.ok(r.drive.o.siren, '사이렌을 켜고 간다'); assert.ok(!r.ended, '병원에 닿기 전에는 끝나지 않는다');
   assert.equal(typeof r.seat, 'function', '차에 실려 있다'); assert.ok(Math.abs(r.P.x) < 1 && r.P.z < 0, '환자실에 누워 있다'); assert.equal(r.C.hp('player'), 40);
 }
+{ // 병원에 닿으면: 문 가까이까지 들어가고, 들것을 꺼내 밀고 간다. 끝나면 아무것도 남지 않는다
+  const base = { kind: 'hospital', name: '시험병원', grade: '지역응급의료센터', x: 40, z: -60 }, r = await visit({ who: 'player', at: { x: 2.5, y: 0, z: -9, yaw: 2 }, base, reach: true });
+  const e = r.out.line?.at(-1); assert.ok(e && Math.abs(Math.hypot(e[0] - 40, e[1] + 60) - 9) < 1.5, '문 앞 9 m에 선다'); assert.ok(r.out.seen, '들것에 누운 몸이 보인다'); assert.ok(r.out.far > 8, `들것이 ${r.out.far.toFixed(0)} m 간다`);
+  for (const a of ['open_door', 'push_bed']) assert.ok(r.acts.has(a), a); assert.ok(r.over, '차가 풀려난다'); assert.equal(r.left, 0);
+}
 { // 담 너머: 닿지 못하면 돌아가고, 맡은 사람을 놓아준다
   const r = await visit({ who: 'citizen', at: { x: 20, y: 0, z: -9, yaw: 0 }, blocked: x => x > 9 && x < 11 });
   assert.ok(r.over, '떠난다'); assert.ok(!r.log.includes('treating')); assert.equal(r.left, 0); assert.notEqual(r.e.by && r.e.state, 'claimed');
@@ -123,4 +133,4 @@ if (doc === undefined) delete globalThis.document;
 {
   const t0 = performance.now(); cutRear(van); assert.ok(performance.now() - t0 < 400, '한 번 자르는 데 걸리는 시간');
 }
-console.log('ambulance dispatch ok: stops, routes, one call, paths, rear doors, five kinds of visit');
+console.log('ambulance dispatch ok: stops, routes, one call, paths, rear doors, six kinds of visit');

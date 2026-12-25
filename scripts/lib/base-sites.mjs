@@ -16,7 +16,7 @@ const mid = P => { let x = 0, z = 0; for (let i = 0; i < P.length; i += 2) { x +
 /** 거점의 갈래: hq 경찰서, box 지구대와 파출소, fire 소방서, centre 119안전센터, post 119지역대, er 병원 */
 export const formOf = (kind, name, form) => form ? form : kind === 'police' ? 'hq' : kind === 'box' ? 'box' : kind === 'hospital' ? 'er' : /소방서$/.test(name) ? 'fire' : /지역대$/.test(name) ? 'post' : 'centre';
 export const FORMS = {
-  hq: { size: [250, 5000], build: [42, 17, 5], floors: [3, 9], fh: 3.7 },
+  hq: { size: [250, 5000], build: [42, 17, 5], floors: [3, 6], fh: 3.7 },
   box: { size: [45, 450], build: [15, 9.5, 2], floors: [1, 4], fh: 3.4 },
   fire: { size: [250, 3500], build: [36, 16, 3], floors: [2, 6], fh: 4 },
   centre: { size: [90, 1400], build: [22, 13, 2], floors: [2, 5], fh: 4 },

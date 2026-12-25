@@ -1,6 +1,9 @@
 // 가게 앞에 세운 배달 오토바이(추정: 일반형, 실제 차종 아님). 미터, +Z 앞, y 0 바닥
 //   거리를 달리는 배달 스쿠터와 같은 그림을 옮긴 GLB 세 버전(scripts/gen-parked-scooter.mjs). 상가 앞 층(shop-fronts.js)과 배달 기사(npc/npc-places.js)가 함께 쓴다.
 import { glbPart, levels, noModel, patch, tint } from './prop-dress.js';
+import { keyOf } from '../interact/knock.js';
+/** 플레이어가 타고 간 자리(carjack/street-bikes.js): 세워 둔 층마다 이 자리를 비워 둔다. 자리 이름은 넘어진 물건(knock.js)과 같다 */
+export const bikeKey = (x, z) => keyOf(5, x, z), takenBikes = scene => scene.userData.takenBikes ||= new Set();
 const REAR = -.66, FRONT = .655;                                        // 앞뒤 바퀴 축
 
 /** 모델을 받기 전 자리만 잡는 빈 모양 */

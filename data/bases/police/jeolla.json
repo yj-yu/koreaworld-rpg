@@ -1,5 +1,6 @@
 {
   "sources": [
+    {"name": "정읍경찰서 이전 기사(이데일리), 건축 기록(건축세계)", "license": "사실만 사용", "url": "https://www.archiworldjournal.com/news/articleView.html?idxno=493", "date": "2026-12-25", "for": "정읍경찰서가 2024년에 옮긴 충정로 459의 새 자리"},
     {"name": "OpenStreetMap contributors", "license": "ODbL-1.0", "url": "https://www.openstreetmap.org/copyright", "date": "2026-12-24", "for": "이름과 좌표"},
     {"name": "Overture Maps 2026-11-18 places, buildings, land_use, transportation", "license": "CDLA-Permissive-2.0, OpenStreetMap 부분 ODbL 1.0", "url": "https://overturemaps.org", "date": "2026-12-24", "for": "해남경찰서처럼 겹쳐 확인한 이름과 좌표"}
   ],
@@ -40,7 +41,7 @@
     ["장흥경찰서", 34.678911, 126.897842],
     ["전주덕진경찰서", 35.843124, 127.093113],
     ["전주완산경찰서", 35.815422, 127.146454],
-    ["정읍경찰서", 35.567549, 126.857601],
+    ["정읍경찰서", 35.580696, 126.836076],
     ["진도경찰서", 34.475725, 126.261902],
     ["진안경찰서", 35.791491, 127.425949],
     ["함평경찰서", 35.065374, 126.515461],

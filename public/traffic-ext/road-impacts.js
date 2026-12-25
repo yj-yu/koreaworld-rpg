@@ -72,7 +72,7 @@ export function createRoadImpacts(ctx, surface, blocked) {
     // These are root layers and the traffic and streamed tree groups only.
     for (const obj of scene.children || []) {
       register(obj);
-      if (obj.name === 'chunk-streamer' || obj === poleMesh.parent)
+      if (obj.name === 'chunk-streamer' || obj === poleMesh?.parent)
         for (const mesh of obj.children) register(mesh);
     }
     for (const [key,p] of fallen) if (hypot(p.x-x,p.z-z) > 400) {
@@ -176,7 +176,7 @@ export function createRoadImpacts(ctx, surface, blocked) {
         const hit = touch(b,p,.52,dt,vx,vz);
         if (!hit || hit.speed < 2.2) continue;
         const driving = b.vx*hit.nx + b.vz*hit.nz > .7;
-        effects.bicycle(p,strikePerson(car,b,hit,.09,vx,vz),{vx,vz});
+        effects.bicycle(p,strikePerson(car,b,hit,.09,vx,vz),{vx,vz},hit.speed);
         if (driving && car === st.car) ctx.onCyclist(hit.speed);
       }
     }
@@ -216,5 +216,5 @@ export function createRoadImpacts(ctx, surface, blocked) {
     if (coll) { coll.impactCar = null; coll.hydrantsDown = null; }
     effects.dispose(); layers.clear(); cycles.clear(); fallen.clear();
   }
-  return { update, skid, dispose, scooter: effects.scooter, fallen };
+  return { update, skid, dispose, scooter: effects.scooter, ready: effects.ready, people: effects.people, fallen };
 }

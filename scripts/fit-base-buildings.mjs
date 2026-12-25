@@ -27,6 +27,10 @@ if (NEAR) { // 둘레의 건물들: 손으로 적을 at, front를 고를 때
   process.exit();
 }
 // 이미 따로 만든 모델이 선 자리(랜드마크)
+// 차고 문(4.1 m)과 그 위 간판이 들어가는 소방 건물의 가장 낮은 높이
+const LOW = 5.3;
+// 규칙이 바뀌기 전에 맞춘 줄: 층이 너무 많은 파출소, 지역대, 추정 경찰서와 문보다 낮은 소방 건물은 다시 맞춘다
+function stale(r) { const f = formOf(r.k, r.n, r.form); return r.m === 0 && ((f === 'box' || f === 'post') && r.f > 3 || f === 'hq' && r.est && r.f > FORMS.hq.floors[1] || r.k === 'fire' && r.h < LOW); }
 let heroes = null;
 const FITS = { fire: /fire-station|소방서|119/, police: /police|경찰서/, box: /지구대|파출소/, hospital: /hospital|medical|snuh|cancer|병원|의료원/ }, bare = s => s.replace(/\s|서울특별시|본관|의과대학|\(.*?\)/g, ''), sameName = (a, b) => (a = bare(a || ''), b = bare(b), a.length > 3 && (a.includes(b) || b.includes(a)));
 async function models() {
@@ -49,7 +53,7 @@ for (const id of ALL.filter(i => !ids.length || ids.includes(i))) {
     const key = `${kind}:${n}`, h = hand.rows[`${key}@${x},${z}`] || hand.rows[key]; if (h) used.add(hand.rows[key] ? key : `${key}@${x},${z}`);
     const q = h && createHash('sha1').update(JSON.stringify(h) + (h.floors ? 2 : '')).digest('hex').slice(0, 6), w = was.get(`${kind}:${n}:${x}:${z}`), row = { k: kind, n, x, z };
     rows.push(row);
-    if (w && !AGAIN && w.q === q) Object.assign(row, w); else todo.push([row, h, q, grade]);
+    if (w && !AGAIN && w.q === q && (id === 'seoul' || q || !stale(w))) Object.assign(row, w); else todo.push([row, h, q, grade]);
   }
   for (const k of Object.keys(hand.rows)) if (!used.has(k)) { console.error(`data/base-buildings/${id}.json: ${k} is not in the list of bases`); process.exitCode = 1; }
   if (id !== 'seoul' && todo.length) await fetchTiles(todo.flatMap(([r, h]) => [[r.x, r.z], ...(h?.at ? [xz(h.at[1], h.at[0])] : [])]));
@@ -79,7 +83,7 @@ for (const id of ALL.filter(i => !ids.length || ids.includes(i))) {
     const f = frontOf(P, ctx, form, h.front ?? null); if (!f) { row.m = 4; console.log(`${id} ${row.n}: no wall`); continue; }
     // 층: 손으로 적은 값 > 자료의 실제 높이 > 갈래의 보통 층수. 추정 높이는 갈래의 보통 범위 안으로
     const n0 = m === 1 ? (form === 'er' ? [0, 11, 8, 6, 4][grade] || 5 : F.build[2]) : round(height / F.fh), most = ctx.seoul ? [F.floors[0], 40] : form === 'box' ? [1, est && abs2(P) >= 90 ? 2 : 3] : form === 'post' ? [1, 3] : est ? F.floors : [F.floors[0], 40], fl = h.floors || (m === 3 ? max(1, n0) : clamp(n0, most)); // 지구대와 파출소는 거의 2층이고 좁은 터만 3층이다(추정)
-    row.m = m; row.f = fl; row.h = round((h.height || (h.floors || m === 1 || m !== 3 && fl !== n0 ? fl * F.fh + .9 : height)) * 10) / 10; row.e = f.i;
+    row.m = m; row.f = fl; row.h = round((h.height || (h.floors || m === 1 || m !== 3 && fl !== n0 ? fl * F.fh + .9 : height)) * 10) / 10; if (!h.height && row.k === 'fire' && m === 0) row.h = max(LOW, row.h); row.e = f.i;
     row.p = tidy(P).map((v, i) => round((v - (i % 2 ? row.z : row.x)) * 10) / 10); row.r = f.d; if (d > 0) row.d = round(d); if (cell && m === 0) row.s = cell; if (ctx.seoul && m === 1) { const X = P.filter((_, i) => !(i & 1)), Z = P.filter((_, i) => i & 1); row.s = [Math.floor((min(...X) + max(...X)) / 1000), Math.floor((min(...Z) + max(...Z)) / 1000)]; } if (est || m === 1 || fl !== n0) row.est = 1;
     for (const s of ['wall', 'band', 'style', 'bays', 'sign', 'door', 'tower', 'text', 'form']) if (h[s] !== undefined) row[s] = h[s];
     taken.push(`${row.x + row.p[0]},${row.z + row.p[1]}`);

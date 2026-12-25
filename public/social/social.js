@@ -251,7 +251,7 @@ export async function createSocial(G = window.__game) {
   function show(t = tab) { if (t) tab = t; open = true; districtContext(win, G); win.classList.add('on'); D.exitPointerLock?.(); render(); }
   function hide() { open = false; win.classList.remove('on'); }
 
-  function goXZ(x, z) { if (!G?.teleport) return; hide(); G.teleport(x, z); }
+  function goXZ(x, z) { if (!G?.teleport) return; hide(); (G.safeTeleport || G.teleport)(x, z); }
   win.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.x !== undefined) return hide();

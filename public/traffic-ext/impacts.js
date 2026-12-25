@@ -2,6 +2,7 @@ export { createBreakables } from './breakables.js';
 import { createRoadImpacts } from './road-impacts.js';
 import { wear } from './vehicle-wear.js';
 import { createStreetDents } from './street-dents.js';
+import { THROWN } from './road-effects.js';
 
 // Planar rigid bodies, metres, seconds and tonnes. Restitution and damage curve
 // follow the gameplay estimates in yj-yu/kaist-rpg vehicles.js @ 21031d1.
@@ -99,11 +100,14 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
   // Smoke, fire, the explosion and the label of a damaged vehicle (vehicle-wear.js).
   function worn(ag, mine) {
     if (ag.condition < 100) wear().traffic(ag, specs[ag.im?.vehicleModel ?? ag.model], mine, burst);
+    if (ag.condition < 15 && ag.condition > 0) road?.ready(ag);
   }
   // The blast jolts the body while it slides on, like the player's own car.
   function burst(ag) {
-    strike(ag, trafficBody(ag, specs), 0, 0, 1);
+    const b = trafficBody(ag, specs);
+    strike(ag, b, 0, 0, 1);
     ag.skid.vy = Math.max(ag.skid.vy, 2);
+    if (twoWheels(ag)) road?.scooter(ag, b, 12); else road?.people(ag, b, 0, 0, 0, true); // everybody inside is thrown out (road-effects.js)
   }
 
   // Dent where the bodies met: arm along the contact line from this car's centre, side 1 when the normal points out of it.
@@ -111,11 +115,13 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
     dents?.hit(ag, dv, nz * arm, -nx * arm, side * nx, side * nz, half);
   }
 
+  const twoWheels = ag => specs[ag.im?.vehicleModel ?? ag.model]?.kind === 'moto';
   function strike(ag, b, dv, nx, nz) {
     const m = ag.motion;
     const p = ag.skid ??= { x: m[4], z: m[6], tx: m[7], tz: m[8], height: 0, vy: 0 };
     ag.condition = Math.max(0, (ag.condition ?? 100) - damage(dv));
-    if (dv > 6 && specs[ag.im?.vehicleModel ?? ag.model]?.kind === 'moto') {
+    if (dv > THROWN && !twoWheels(ag)) road?.people(ag, b, dv, nx, nz);
+    if (dv > 6 && twoWheels(ag)) {
       road?.scooter(ag,b,dv);
       p.tip = p.tip || Math.sign(nx*b.fz - nz*b.fx) || 1;
     }
@@ -174,8 +180,10 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
         if (blocked(x, z, m[5], ag.wid)) {
           ag.condition = Math.max(0, ag.condition - damage(speed));
           dents?.hit(ag, speed, p.vx / speed, p.vz / speed, p.vx / speed, p.vz / speed);
-          worn(ag);
+          const vx = p.vx, vz = p.vz;
           p.vx = p.vz = p.spin = 0;
+          if (speed > THROWN && !twoWheels(ag)) road?.people(ag, trafficBody(ag, specs), speed, -vx / speed, -vz / speed);
+          worn(ag);
           break;
         }
         m[4] = x; m[6] = z; m[9] += p.spin * dt / steps;

@@ -394,6 +394,9 @@
     html.i18n-wait #loading .ld-wrap, html.i18n-wait #loading #ld-src { visibility: hidden; }
     /* 준비가 끝나면 진행 표시 자리에서 상태만 다시 펼칠 수 있다. */
     #loading.ld-ready :is(#bar, #ld-pct, #ld-tip) { display: none; }
+    /* 시작을 누른 뒤: 거리, 차, 사람이 다 놓일 때까지 같은 진행 바를 다시 보인다 (src/main.js enterCity). */
+    #loading.ld-go #bar { display: block; height: 4px; }
+    #loading.ld-go #ld-pct { display: block; }
     #loading.ld-ready #ld-status { min-height: 0; padding-right: 0; font-size: 12px; color: var(--ld-mute); }
     #loading[inert] #ld-lang { display: none; }
     #loading[inert] #start { cursor: progress; }
@@ -761,6 +764,9 @@
         <div class="ui-row"><div><b id="pref-5">시점 상하 반전</b></div><button type="button" class="ui-tog" aria-labelledby="pref-5" data-g="inv"><i></i></button></div>
         <div class="ui-row ui-kb-only"><div><b id="pref-9">추천 단축키</b><small>화면 왼쪽 아래에 지금 쓸 만한 키와 기능을 표시합니다.</small></div><button type="button" class="ui-tog" aria-labelledby="pref-9" data-g="tips"><i></i></button></div>
         <div class="ui-row ui-kb-only"><div><b id="pref-12">단축키 안내 막대</b><small>왼쪽 아래, H 키로도 켜고 끔</small></div><button type="button" class="ui-tog" aria-labelledby="pref-12" data-g="dock"><i></i></button></div>
+      </section>
+      <section><h3>대중교통</h3>
+        <div class="ui-row"><div><b id="pref-bus">실제 버스 시간표</b><small>끄면 모든 노선이 1분에 한 대꼴로 촘촘히 다닙니다</small></div><button type="button" class="ui-tog" aria-labelledby="pref-bus" data-g="bus"><i></i></button></div>
       </section>
       <section><h3>지도</h3>
         <div class="ui-row"><div><b id="pref-8">미니맵</b></div><button type="button" class="ui-tog" aria-labelledby="pref-8" data-g="mini"><i></i></button></div>

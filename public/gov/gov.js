@@ -84,7 +84,7 @@ export async function createGov(G = window.__game) {
     if (b.dataset.g !== undefined) return show('gu', +b.dataset.g);
     if (b.dataset.u !== undefined) return show('gu', undefined, +b.dataset.u);
     if (b.dataset.sd !== undefined) { sdOpen = sdOpen === b.dataset.sd ? '' : b.dataset.sd; return render(); }
-    if (b.dataset.gou !== undefined) { const u = K.units[+b.dataset.gou], O = G.manifest?.origin; if (O && G.teleport) { hide(); G.teleport((u.lon - O.lon) * O.kx, -(u.lat - O.lat) * O.kz); } return; }
+    if (b.dataset.gou !== undefined) { const u = K.units[+b.dataset.gou], O = G.manifest?.origin; if (O && G.teleport) { hide(); (G.safeTeleport || G.teleport)((u.lon - O.lon) * O.kx, -(u.lat - O.lat) * O.kz); } return; }
     if (b.dataset.sort) { sortBy = b.dataset.sort; return render(); }
     if (b.dataset.go !== undefined) return goTo(+b.dataset.go);
     if (b.dataset.act === 'enact') return enact();
@@ -103,7 +103,7 @@ export async function createGov(G = window.__game) {
 
   function goTo(gi) {
     const g = data.gus[gi], O = G.manifest?.origin; if (!O || !G.teleport) return;
-    hide(); G.teleport((g.lon - O.lon) * O.kx, -(g.lat - O.lat) * O.kz);
+    hide(); (G.safeTeleport || G.teleport)((g.lon - O.lon) * O.kx, -(g.lat - O.lat) * O.kz);
   }
   const bar = (v, max, col) => `<i class=gv-bar><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%;background:${col}"></i></i>`;
   const gauge = s => `<div class=gv-gauge style="--c:${satCol(s)};--p:${s}"><b>${s.toFixed(0)}</b><small>만족도</small></div>`;

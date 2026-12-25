@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { personDouble } from './helpers/person-double.mjs';
 import { CABIN, cabinOf, guestSeat, sitIn, carve, plates, createPanes } from '../public/carjack/occupants.js';
+import { openPatrol } from '../public/traffic-ext/patrol-cabin.js';
 import { createCrew } from '../public/online/crew.js';
 
 const read = p => fs.readFileSync(new URL('../public/' + p, import.meta.url));
@@ -64,6 +65,23 @@ for (const id of ids.filter(id => !/plane|heli|boat/.test(specs[id].kind))) {
   const after = state(model); assert.equal(after.length, before.length, id);
   before.forEach(([o, g, v], i) => { assert.equal(after[i][0], o); assert.equal(after[i][1], g, `${id} ${o.name}: 형상`); assert.equal(after[i][2], v, `${id} ${o.name}: 보임`); });
   model.removeFromParent();
+}
+
+// 3-1. 태우러 온 순찰차와 택시(public/traffic-ext/patrol-cabin.js): 문을 열면 그 문의 유리만 모두 돌고, 앞뒤 유리와 다른 문의 유리는 그대로다
+for (const id of ['police_ev', 'sedan_mid']) {
+  const fresh = Models.create(id), g = { fleet: { model: () => Models.create(id), specs } }, car = await openPatrol({ THREE, scene, g, ag: { active: true, motion: Array(12).fill(0) }, veil() {}, id }), isPane = a => Math.abs(a - .42) < 1e-3;
+  const trim = () => car.model.getObjectByName('patrol-trim')?.geometry.attributes, glassy = () => { const c = trim()?.color; return !!c && Array.from({ length: c.count }, (_, i) => c.getW(i)).some(isPane); };
+  for (let n = 0; !glassy(); n++) { assert.ok(n < 5000, `${id}: 유리`); car.step(.01); }
+  const { position: A, color: C } = trim(), rest = A.array.slice(), spot = (R, i) => [0, 1, 2].map(k => Math.round(R[i * 3 + k] * 500)).join(), glassOf = [];
+  for (const i of [0, 1, 2, 3]) { // 문짝만 따로 놓고 찾은 유리가 정답이다
+    const alone = new THREE.Group(), panes = createPanes(THREE); alone.add(fresh.getObjectByName('door-' + i).clone()); while (!panes.show(alone, id)); glassOf[i] = panes.mesh.geometry.attributes.position.array.slice(); panes.hide();
+    car.swing(i, 1); const moved = [];
+    for (let q = 0; q < A.count; q++) if (isPane(C.getW(q)) && Math.hypot(A.array[q * 3] - rest[q * 3], A.array[q * 3 + 2] - rest[q * 3 + 2]) > 1e-4) moved.push(spot(rest, q));
+    const want = Array.from({ length: glassOf[i].length / 3 }, (_, q) => spot(glassOf[i], q));
+    assert.ok(want.length > 30, `${id} 문 ${i}: 문 유리`); assert.deepEqual(moved.sort(), want.sort(), `${id} 문 ${i}: 제 유리만 모두 돈다`);
+    car.swing(i, 0); assert.ok(A.array.every((v, q) => Math.abs(v - rest[q]) < 1e-5), `${id} 문 ${i}: 닫으면 제자리`);
+  }
+  car.dispose();
 }
 
 // 4. 벽 오리기: 유리 크기만큼만 뚫린다

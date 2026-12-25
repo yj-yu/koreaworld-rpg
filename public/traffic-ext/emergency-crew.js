@@ -22,7 +22,7 @@
 //   crew.dispose()
 // createWalker(env, o) is the walking alone (a stretcher uses it): { x, y, z, yaw, v, go, step }.
 import { drivingBody, touch, strikePerson } from './street-contact.js';
-import { casualties as CA, harmOf, feetOf } from '../life/casualties.js';
+import { casualties as CA, harmOf, feetOf, STREET } from '../life/casualties.js';
 import { loadPerson, releaseCitizen, keepDoing } from '../npc/citizen-double.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, round, ceil } = Math;
@@ -187,7 +187,7 @@ export function createCrew(c) {
     if (!(hit?.speed > 2.2)) return;
     const k = strikePerson(car, PC, hit);
     m.down = { vx: k.vx, vy: k.vy, vz: k.vz, spin: k.spin, t: 0 };
-    if (m.mortal && CA.hurt(m.key ??= 'crew-' + m.id, harmOf(hit.speed)) <= 0) m.ca = CA.collapse({ who: m.mortal, key: m.key, pos: m, feet: () => !m.n.d?.acts, // 실제 시민 몸은 허리를 축으로 눕는다
+    if (m.mortal && CA.hurt(m.key ??= 'crew-' + m.id, harmOf(hit.speed, 40, STREET)) <= 0) m.ca = CA.collapse({ who: m.mortal, key: m.key, pos: m, feet: () => !m.n.d?.acts, // 실제 시민 몸은 허리를 축으로 눕는다
       onUp: () => { m.ca = null; }, onAway: () => { m.ca = null; m.away = true; } });
     globalThis.__game?.traffic?.wanted?.add?.(hit.speed > 9 ? 2 : 1, c.said?.('hitCrew') || '출동 대원을 차로 침');
   }

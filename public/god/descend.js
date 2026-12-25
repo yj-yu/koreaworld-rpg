@@ -116,7 +116,7 @@ export function play(G, name, active = () => true) {
     orb.position.set(P.x, base + 1.3 + (still ? 40 : 260), P.z);
     const begin = now => {
       if (!active()) return finish();
-      if (D.hidden || loading?.isConnected && loading.style.display !== 'none') return requestAnimationFrame(begin);
+      if (D.hidden || loading?.isConnected && loading.style.display !== 'none' || D.getElementById('room-transition')) return requestAnimationFrame(begin);
       D.addEventListener?.('visibilitychange', pause);
       last = now; ov.classList.add('on'); snd = sound(); step(now);
     };

@@ -65,7 +65,7 @@ export function createService(c) {
   // ---- 충돌 ----
   function crash(d) {
     const { ag, car, closing } = d;
-    if (!(closing > TOUCH) || !ag || ag.parked || ag.police || ag.emg || ag.em || ag.pursuit || !ag.active || car?.raceMode || car?.raceLock) return null;
+    if (!(closing > TOUCH) || !ag || ag.parked || ag.police || ag.emg || ag.em || ag.pursuit || ag.flung /* 튕겨 나와 쓰러졌다(road-effects.js) */ || !ag.active || car?.raceMode || car?.raceLock) return null;
     if (!roadVehicle()) return null; // 배와 비행기는 빼고
     let job = jobs.find(j => j.ag === ag && j.spawn === ag.spawnN && !j.over);
     if (job) { job.closing = max(job.closing, closing); job.them += d.lossThem || 0; job.me += d.lossMe || 0; job.fault = max(job.fault, faultOf(d.mine, d.theirs)); return job; }

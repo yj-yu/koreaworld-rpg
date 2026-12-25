@@ -1106,7 +1106,7 @@ export function createAutopilot(X) {
       if (i > AP.k) rr -= OFF(i);
       const t = turnAt(i), chk = (Lt, ea, d) => {
         if (!Lt || d < -0.5) return;
-        const s = X.sig(Lt, ea), arrow = ((Lt[6] ?? 1) & 1) === 1;
+        const s = X.sig(Lt, ea), arrow = X.arrow ? !!X.arrow(Lt, ea) : ((Lt[6] ?? 1) & 1) === 1;
         let go = s === 0 || s === 0.25;
         if (arrow && t === 1) go = s === 0.25 || s === 0.75;
         else if (s === 0.25 && throughClosing(X, Lt, ea, d, spd, AP.hold === Lt)) go = false;
