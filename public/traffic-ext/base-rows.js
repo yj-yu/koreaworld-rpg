@@ -1,5 +1,5 @@
 // 경찰서, 지구대, 소방서, 응급실 병원의 건물 표(data/base-buildings/<지역>.json) 읽기. 번들 밖 모듈.
-// 표는 scripts/fit-base-buildings.mjs가 만든다. 한 줄: { k 종류, n 이름, x, z 거점 자리, m 방식(MODE), f 층, h 처마 높이(m), e 정면 벽 번호, p 바닥 윤곽(x, z에서 잰 m), r 정면에서 길까지 m, est 추정, lot 빼야 할 터 윤곽의 상자 }
+// 표는 scripts/fit-base-buildings.mjs가 만든다. 한 줄: { k 종류, n 이름, x, z 거점 자리, m 방식(MODE), f 층, h 처마 높이(m), e 정면 벽 번호, p 바닥 윤곽(x, z에서 잰 m), r 정면에서 길까지 m, est 추정, lot 빼야 할 윤곽의 상자(넷씩 여러 개) }
 // 쓰는 곳 둘: app-ext/korea-stream.js가 서울 밖 칸을 지을 때 fitBases로 그 건물의 종류와 높이를 맞추고 지도에 없던 건물을 더한다(그래서 충돌, 멀리서 보이는 모습, 나무와 주차 칸이 저절로 맞는다).
 //   traffic-ext/base-buildings.js가 가까운 건물에 외벽, 간판, 차고, 현관을 입힌다.
 import { regionsNear } from './bases.js';
@@ -13,7 +13,7 @@ export function indexRows(rows) {
     if (!r.p || r.m === MODE.part) continue;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = 0; i < r.p.length; i += 2) { x0 = Math.min(x0, r.p[i]); x1 = Math.max(x1, r.p[i]); z0 = Math.min(z0, r.p[i + 1]); z1 = Math.max(z1, r.p[i + 1]); }
     const q = { r, x0: x0 + r.x, z0: z0 + r.z, x1: x1 + r.x, z1: z1 + r.z };
-    if (r.lot) q.lot = r.lot.map((v, i) => v + (i % 2 ? r.z : r.x)); const [l, t, R, B] = q.lot || [q.x0, q.z0, q.x1, q.z1];
+    if (r.lot) q.lot = r.lot.map((v, i) => v + (i % 2 ? r.z : r.x)); const L = q.lot || [q.x0, q.z0, q.x1, q.z1], l = Math.min(...L.filter((_, i) => i % 4 === 0)), t = Math.min(...L.filter((_, i) => i % 4 === 1)), R = Math.max(...L.filter((_, i) => i % 4 === 2)), B = Math.max(...L.filter((_, i) => i % 4 === 3));
     for (let a = Math.floor(Math.min(l, q.x0) / 500); a <= Math.floor(Math.max(R, q.x1) / 500); a++) for (let b = Math.floor(Math.min(t, q.z0) / 500); b <= Math.floor(Math.max(B, q.z1) / 500); b++) { const k = a + ',' + b; (M.get(k) || M.set(k, []).get(k)).push(q); }
   }
   return M;
@@ -24,8 +24,8 @@ export const freshIn = (list, tx, tz) => (list || []).filter(q => q.r.m === MODE
   .map(q => ({ h: q.r.h, k: 4, hEst: 1, base: q.r, pts: q.r.p.map((v, i) => v + (i % 2 ? q.r.z : q.r.x)), x0: q.x0, z0: q.z0, x1: q.x1, z1: q.z1, cx: (q.x0 + q.x1) / 2, cz: (q.z0 + q.z1) / 2, score: 1e9 }));
 /** 고른 건물의 종류를 공공(4)으로, 높이를 표의 높이로. paint(b): 지붕 색과 유리 표시를 지운다. 가게 간판과 유리 외벽이 사라지고 상한에 걸려 빠지지 않는다 */
 export function fitBases(list, blds, paint) {
-  // lot: 지도의 "건물"이 사실 터 전체의 윤곽인 곳. 그 덩어리를 빼고 새 건물만 남긴다
-  for (const q of list || []) if (q.lot) { const i = blds.findIndex(b => !b.base && boxOf(b.pts).every((v, k) => Math.abs(v - q.lot[k]) < .6)); if (i >= 0) blds.splice(i, 1); }
+  // lot: 지도의 "건물"이 사실 터 전체의 윤곽이거나, 고른 건물 위에 겹친 다른 윤곽인 곳. 그 덩어리를 뺀다
+  for (const q of list || []) for (let j = 0; j < (q.lot?.length || 0); j += 4) { const i = blds.findIndex(b => !b.base && boxOf(b.pts).every((v, k) => Math.abs(v - q.lot[j + k]) < .6)); if (i >= 0) blds.splice(i, 1); }
   if (list?.length) for (const b of blds) {
     if (b.base) continue; const [x0, z0, x1, z1] = boxOf(b.pts);
     const q = list.find(q => Math.abs(q.x0 - x0) < .6 && Math.abs(q.z0 - z0) < .6 && Math.abs(q.x1 - x1) < .6 && Math.abs(q.z1 - z1) < .6);

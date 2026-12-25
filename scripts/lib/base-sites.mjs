@@ -103,10 +103,12 @@ export function frontOf(P, ctx, form, facing = null) {
 }
 
 // ---- 건물 고르기 ----
+/** 윤곽 상자의 가운데: 같은 건물인지 견줄 때 쓴다 */
+export const boxMid = P => [0, 1].map(k => { const L = P.filter((_, i) => i % 2 === k); return (Math.min(...L) + Math.max(...L)) / 2; });
 export function choose(base, form, ctx, taken = []) {
   const { size: [lo, hi] } = FORMS[form], hosp = form === 'er', R = hosp ? 70 : 45; let best = null;
   for (const b of ctx.B) {
-    const d = distTo(base.x, base.z, b.P); if (b.hero || d > R || b.A < lo * .45 || taken.includes(b.P[0] + ',' + b.P[1])) continue;
+    const d = distTo(base.x, base.z, b.P); if (b.hero || d > R || b.A < lo * .45 || taken.some(t => Math.hypot(...boxMid(b.P).map((v, i) => v - t[i])) < 1.5)) continue;
     if (crossed(b.P, ctx.roads)) continue;
     let c = d + (b.A < lo ? 8 + 25 * (1 - b.A / lo) : 0) + (b.A > hi ? 10 + 12 * min(2, log2(b.A / hi)) : 0);
     c += b.k === 1 ? 26 : b.k === 2 ? (form === 'hq' || hosp ? 10 : 3) : b.k === 4 || b.k === 7 ? -4 : 0;
