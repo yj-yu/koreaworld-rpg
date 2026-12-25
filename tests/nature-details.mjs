@@ -120,7 +120,7 @@ const H = (x, z) => 20 + x * .03 + Math.sin(z / 30);
   gate.low = -9; gate.top = -8; wall(); assert.ok(closed >= n * .8 && closed < n, 'the way in is open'); { const p = { x: .1, z: 6 }; let y = 9.96; for (let i = 0; i < 100; i++) { p.z = Math.max(2.1, p.z - .04); reg.push(p, .35, y + .5, y + .5, out); y = Math.max(9.96, reg.top(p.x, p.z, y + 1.6)); } assert.ok(p.z < 2.2 && Math.abs(y - 10 - FLOOR) < .01, 'a walker steps aboard'); } console.log(`[PASS] hwaseong-balloon.js: ${g.n / 3} triangles, floor, rail and gate`);
 }
 globalThis.location ??= { search: '' };
-for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|silver-field|bird-motion|rock-domes|hongje-falls|sea|hwaseong-balloon|jeju|jeju-(?:ground|rocks|falls|palms|places|fields)|canola-field)\.js$/.test(f) && (!only || f === only + '.js'))) {
+for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|silver-field|bird-motion|rock-domes|hongje-falls|sea|hwaseong-balloon|jeju|jeju-(?:ground|rocks|falls|palms|places|fields)|canola-field|energy(?:-tiles|-index)?)\.js$/.test(f) && (!only || f === only + '.js'))) {
   const m = await import(new URL(f, dir)), env = { THREE: NS, H, cover: () => 1, free: () => true, road: () => null, bare: true, winter: true, low: false, xz: (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], json: async p => J(p) };
   assert.equal(m.id + '.js', f); assert.ok(m.R > 0 && m.R <= 900, f + ' R');
   const data = await m.load?.(env), seen = new Map();

@@ -232,8 +232,8 @@ for (const f of walk('public/app-ext')) {
     assert.ok(fs.existsSync(new URL('../public/app-ext/' + imps[0], import.meta.url)));
   } else if (f === 'public/app-ext/korea-stream.js') {
     // Lakes with islands: the only user of the polygon cutter, which stays out of the bundle with it.
-    // the painted village, the mapped ground of a campus, the beaches and the ground of Jeju: they import nothing but the kit of public/nature
-    assert.deepEqual(imps, ['./earcut.js', '../structs/hill-paint.js', './campus-ground.js', './beach-ground.js', '../traffic-ext/base-rows.js', '../nature/jeju-ground.js']);
+    // the painted village, the mapped ground of a campus, the beaches, the solar farms and the ground of Jeju: they import nothing but the kit of public/nature
+    assert.deepEqual(imps, ['./earcut.js', '../structs/hill-paint.js', './campus-ground.js', './beach-ground.js', '../traffic-ext/base-rows.js', '../nature/energy-tiles.js', '../nature/jeju-ground.js']);
     assert.equal(typeof (await import('../public/app-ext/earcut.js')).default, 'function');
   } else if (f === 'public/app-ext/road-models.js') {
     // Road and pavement props: the modelling kit, the switch between their three versions and their weathering.

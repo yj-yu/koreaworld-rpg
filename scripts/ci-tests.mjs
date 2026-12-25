@@ -378,6 +378,7 @@ const owners = [
   [/^(?:public\/app-ext\/campus-draw\.js|src\/landmarks\/night\.js|scripts\/gen-(?:kaist-campus|daejeon-districts)\.mjs|public\/data\/(?:landmarks-meta|world-static)\.json)$|daejeon-district/, ['daejeon-districts']],
   [/campus-ground|^src\/(?:lot-grid|landmarks\/groves)\.js$|^public\/app-ext\/lot-lay\.js$|^public\/data\/korea-atlas\.json$/, ['campus-ground', 'lot-grid']],
   [/^public\/app-ext\/(?:beach-ground|korea-stream)\.js$/, ['beach-ground']],
+  [/^public\/(?:nature\/energy[^/]*\.js|data\/energy\/)|^scripts\/bake-energy\.mjs$/, ['regional-energy']],
   [/^src\/landmarks\/(?:groves|index)\.js$/, ['grove-ground']],
   [/^public\/campus\/|gen-kaist-(?:rooms|campus)|^src\/(?:walking|hall)\.js$|kaist-(?:rooms|campus)/, ['kaist-rooms']],
   [/^public\/campus\/yard|gen-kaist-yard|kaist-yard|^src\/walking\.js$|campus-draw/, ['kaist-yard']],

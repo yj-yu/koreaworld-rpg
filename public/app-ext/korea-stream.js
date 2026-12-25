@@ -1230,6 +1230,8 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
       return data;
     }
     const getLc = (gx, gz) => layer(lcSet, coverFiles, gx, gz);
+    // Solar farms are asked for beside the other layers, so clearGround() at the end finds them already here
+    const farms = land ? import('../nature/energy-tiles.js').then(m => (m.warm(x0, z0, x1, z1), m), () => null) : null;
     const LM = 16e3, LCM = BEACH_M + 80, lcs = [];
     for (let gz = Mf((z0 - LCM) / LM); gz <= Mf((z1 + LCM) / LM); gz++) for (let gx = Mf((x0 - LCM) / LM); gx <= Mf((x1 + LCM) / LM); gx++) lcs.push(getLc(gx, gz));
     const sgs = []; if (land) for (let gz = Mf(z0 / LM); gz <= Mf(z1 / LM); gz++) for (let gx = Mf(x0 / LM); gx <= Mf(x1 / LM); gx++) sgs.push(layer(sgSet, schoolFiles, gx, gz));
@@ -1737,6 +1739,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     terracePads(tx, tz, heights, cover, noDem, atlas?.cfg?.pads || []);
     { const campus = await groundOf(tx, tz); if (campus) coverGround(campus, cover); }
     if (tz > 430) { const g = await import('../nature/jeju-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // rocks of Jeju the 30 m elevation model smooths away
+    if (land) await (await farms)?.clearGround(x0, z0, n, cell, heights, cover); // solar farms: no forest or crops between the panels, land where they stand
     if (miss || noGrid || noAtlas || layers) demMiss.set(key, {
       t: Date.now(), n: miss ? missedBefore + 1 : 0, overview: noGrid, catalogue: noAtlas, layers,
     });

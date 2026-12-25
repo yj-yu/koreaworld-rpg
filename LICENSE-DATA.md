@@ -74,6 +74,9 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   MOLIT V-World, Architecture HUB, SBIZ, Seoul Open Data Plaza (KOGL Type 1 / 공공누리 제1유형)
 - Land cover (`public/korea/lc_*.bin`, Seoul terrain cover): ESA WorldCover 2021 v200
   (CC BY 4.0, (c) ESA WorldCover project / Contains modified Copernicus Sentinel data)
+- Solar farms and wind turbines (`public/data/energy/`, `public/nature/energy-index.js`): Global Renewables Watch 2024 Q2
+  (MIT, Copyright (c) Microsoft Corporation; Microsoft, The Nature Conservancy, Planet), some outlines OpenStreetMap (ODbL-1.0).
+  The MIT permission notice is the one printed above.
 - Places and facilities: Overture Maps Foundation places/base themes (CDLA-Permissive-2.0,
   OpenStreetMap-derived parts ODbL-1.0)
 - Subway stations and lines (`data/transit/`): Wikidata (CC0-1.0)
