@@ -24,7 +24,7 @@ export const LOOKS = { // 갈래마다 벽 색들, 창 모양들
   post: { walls: ['#dfdcd4', '#d8d2c4'], styles: ['window', 'window', 'brick'], band: RED },
   er: { walls: ['#efece4', '#e4e2dc', '#e9dfcd', '#d8dcdd'], styles: ['ribbon', 'ribbon', 'window'], band: null },
 };
-export const formOf = r => r.k === 'police' ? 'hq' : r.k === 'box' ? 'box' : r.k === 'hospital' ? 'er' : /소방서$/.test(r.n) ? 'fire' : /지역대$/.test(r.n) ? 'post' : 'centre';
+export const formOf = r => r.form ? r.form : r.k === 'police' ? 'hq' : r.k === 'box' ? 'box' : r.k === 'hospital' ? 'er' : /소방서$/.test(r.n) ? 'fire' : /지역대$/.test(r.n) ? 'post' : 'centre';
 export const seedOf = r => { let h = 2166136261; for (const c of r.n + r.x) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; };
 const rnd = (s, i) => { let h = Math.imul(s ^ Math.imul(i + 1, 0x9e3779b1), 0x85ebca6b) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const area = P => { let a = 0; for (let i = 0, n = P.length; i < n; i += 2) a += P[i] * P[(i + 3) % n] - P[(i + 2) % n] * P[i + 1]; return a / 2; };

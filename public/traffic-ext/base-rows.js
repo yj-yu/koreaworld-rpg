@@ -48,8 +48,25 @@ export function fitChunk(buf, list) {
   }
   return hit;
 }
+/** 새 건물(m 1)을 서울 칸의 건물 목록 끝에 더한 사본. 두 형식 모두. SEO3에서는 다음 항목(첫 길)의 첫 점이 앞 항목과의 차이라 그것도 고친다 */
+export function addToChunk(buf, list) {
+  const v = new DataView(buf), u = new Uint8Array(buf), kind = v.getUint8(3), packed = kind === 51, n = v.getUint16(10, true), all = n + v.getUint16(12, true), ox = v.getInt16(6, true) * 500 + 250, oz = v.getInt16(8, true) * 500 + 250;
+  if (!list.length || kind === 50) return buf;
+  const zz = d => { let z = d < 0 ? -2 * d - 1 : 2 * d; const b = []; while (z >= 128) { b.push(z & 127 | 128); z = Math.floor(z / 128); } b.push(z); return b; }, heads = [], tail = [];
+  let o = packed ? 20 + 6 * all : 20, fx = 0, fz = 0, nx = 0, nz = 0;
+  const vary = () => { let z = 0, s = 1, c; do { c = u[o++]; z += (c & 127) * s; s *= 128; } while (c & 128); return z >> 1 ^ -(z & 1); };
+  for (let i = 0; i < n; i++) if (packed) { const m = u[20 + 4 * all + i] | u[20 + 5 * all + i] << 8; for (let j = 0; j < m; j++) { const a = vary(), b = vary(); if (!j) { fx += a; fz += b; } } } else o += 6 + v.getUint16(o + 4, true) * 4;
+  const cut = o; if (packed && all > n) { nx = fx + vary(); nz = fz + vary(); }
+  for (const r of list) {
+    const P = r.p.map((a, i) => Math.round((a + (i % 2 ? r.z - oz : r.x - ox)) * 10)), h = Math.round(r.h * 10), m = P.length / 2, H = [h & 255, h >> 8, 4 | 128, 4 << 2, m & 255, m >> 8]; if (packed) heads.push(H); else tail.push(...H);
+    let px = fx, pz = fz; for (let j = 0; j < m; j++) { const x = P[j * 2], z = P[j * 2 + 1]; if (packed) tail.push(...zz(x - px), ...zz(z - pz)); else tail.push(x & 255, x >> 8 & 255, z & 255, z >> 8 & 255); px = x; pz = z; } fx = P[0]; fz = P[1];
+  }
+  if (packed && all > n) tail.push(...zz(nx - fx), ...zz(nz - fz));
+  const out = [u.subarray(0, 20)]; if (packed) { for (let q = 0; q < 6; q++) out.push(u.subarray(20 + q * all, 20 + q * all + n), Uint8Array.from(heads, H => H[q]), u.subarray(20 + q * all + n, 20 + (q + 1) * all)); out.push(u.subarray(20 + 6 * all, cut)); } else out.push(u.subarray(20, cut));
+  out.push(Uint8Array.from(tail), u.subarray(o)); const W = new Uint8Array(out.reduce((a, b) => a + b.length, 0)); let w = 0; for (const b of out) { W.set(b, w); w += b.length; } new DataView(W.buffer).setUint16(10, n + list.length, true); return W.buffer;
+}
 /** src/streamer.js가 서울 칸을 짓기 전에 부른다: (tx, tz, 사본) -> 사본 */
 export async function seoulFit(url) {
   const M = new Map(); for (const r of (await (await fetch(url)).json()).rows) if (r.s) { const k = r.s[0] + ',' + r.s[1]; (M.get(k) || M.set(k, []).get(k)).push(r); }
-  return (tx, tz, buf) => (fitChunk(buf, M.get(tx + ',' + tz)), buf);
+  return (tx, tz, buf) => { const L = M.get(tx + ',' + tz); if (!L) return buf; fitChunk(buf, L.filter(r => r.m !== MODE.fresh)); return addToChunk(buf, L.filter(r => r.m === MODE.fresh)); };
 }
