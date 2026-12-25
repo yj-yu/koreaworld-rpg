@@ -11,7 +11,7 @@
     "police:성북경찰서": {"at": [37.58977, 127.01624], "floors": 9, "height": 37, "wall": "#c9ccce", "style": "window", "note": "지도 높이 42 m는 옥상 탑까지. 층수는 사진에서 셈"},
     "police:동대문경찰서": {"at": [37.58511, 127.04578], "floors": 8, "wall": "#b7aca0", "style": "ribbon"},
     "police:마포경찰서": {"at": [37.55083, 126.954], "note": "지도 높이 4 m는 공사 중에 잰 값"},
-    "police:성동경찰서": {"at": [37.56177, 127.03639], "wall": "#e6e7e6", "style": "window"},
+    "police:성동경찰서": {"at": [37.56177, 127.03639], "front": 185, "wall": "#e6e7e6", "style": "window"},
     "police:은평경찰서": {"at": [37.62837, 126.92857]},
     "police:강북경찰서": {"wall": "#d8d2c0", "style": "ribbon"},
     "police:종암경찰서": {"floors": 5, "note": "2025년 6월에 연 새 청사, 지상 5층"},
