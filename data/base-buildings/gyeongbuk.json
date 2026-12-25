@@ -66,6 +66,11 @@
     "fire:구미소방서": {"floors": 3, "wall": "#a9b4bb", "style": "ribbon", "tower": true},
     "fire:해도119안전센터": {"floors": 4, "wall": "#b3b1ab", "band": "#c23a2c", "style": "window", "bays": 2, "tower": true},
     "box:동부지구대@146232,81779": {"floors": 2, "wall": "#cfcabd", "style": "window"},
-    "box:남산지구대": {"floors": 4, "wall": "#a79a94", "style": "window"}
+    "box:남산지구대": {"floors": 4, "wall": "#a79a94", "style": "window"},
+    "fire:대구중부소방서": {"floors": 3, "wall": "#c5cacc", "style": "window", "tower": true},
+    "fire:대구수성소방서": {"wall": "#bdbcb8", "style": "window", "bays": 5},
+    "fire:대구서부소방서": {"floors": 3, "front": 0, "wall": "#bdb7a8", "style": "window", "tower": true},
+    "fire:대구달성소방서": {"floors": 3, "wall": "#b9aca8", "style": "ribbon", "bays": 4, "tower": true},
+    "fire:대구강서소방서": {"lot": true, "outline": [[35.855555, 128.467147], [35.855149, 128.467741], [35.855025, 128.467613], [35.855431, 128.467019]], "front": 40, "floors": 2, "wall": "#b7b4ae", "band": "#b5402c", "style": "window", "bays": 4, "note": "지도에는 터 전체 윤곽만 있다. 자리와 크기는 사진과 터로 본 추정"}
   }
 }
