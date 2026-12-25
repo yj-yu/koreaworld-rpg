@@ -142,7 +142,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     fc.fillText(s,x,y);
   };
   fc.textBaseline = 'middle'; fc.lineWidth = 2.4;
-  const namePlate = (s, i, c) => {
+  const plate = (s, i, c) => {
     fc.setTransform(FS, 0, 0, FS, (c % FC) * 512 * FS, Math.floor(c / FC) * 80 * FS);
     if (!s) { fc.fillStyle = '#20272d'; fc.fillRect(0, 0, 512, 80); return; }
     const x = 0, y = 0, ls = s.lines, n = ls.length, r = n > 1 ? 17 : 20, sp = n > 2 ? 36 : 39;
@@ -160,7 +160,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     fTx('출구', x + 483, y + 36, 15, '#fff'); fTx('EXIT', x + 483, y + 56, 10, '#fd0');
     fc.setTransform(1, 0, 0, 1, 0, 0);
   };
-  namePlate(null, 0, BL);
+  plate(null, 0, BL);
   // 출구 번호 아틀라스(OSM ref, 8x8 칸 64 px): 캐노피 판의 번호 칸만 이 칸으로 바꿔 그린다. 63은 번호 없음(판 그대로)
   const RF = [...new Set(stations.flatMap(s => (s.exits || []).map(e => e[3]).filter(Boolean)))].slice(0, 63), [nCv, nc] = mkCv(512, 512);
   RF.forEach((r, k) => { const x = (k % 8) * 64, y = Mf(k / 8) * 64; nc.fillStyle = '#ffca32'; nc.fillRect(x, y, 64, 64); nc.fillStyle = '#181e21'; nc.font = '900 ' + (r.length > 2 ? 30 : 46) + ff; nc.textAlign = 'center'; nc.textBaseline = 'middle'; nc.fillText(r, x + 32, y + 34, 60); });
@@ -169,7 +169,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   const cellFor = (s, keep) => {
     let c = cell.get(s); if (c != null) return c;
     if (cell.size < BL) c = cell.size; else { const k = lru.findIndex(o => !keep.has(o)); if (k < 0) return BL; const o = lru.splice(k, 1)[0]; c = cell.get(o); cell.delete(o); }
-    cell.set(s, c); lru.push(s); namePlate(s, s._i, c); names.changed(); return c;
+    cell.set(s, c); lru.push(s); plate(s, s._i, c); names.changed(); return c;
   };
   // Until the names are on the card (lib/fresh-sheet.js) every board shows the empty plate.
   const [eCv, ec] = mkCv(4, 4), named = []; ec.fillStyle = '#20272d'; ec.fillRect(0, 0, 4, 4);
