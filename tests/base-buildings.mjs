@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { REGIONS, KINDS } from '../public/traffic-ext/bases.js';
 import { baseShape, entranceOf, frontOf, layout, garageWidth, SIGNS } from '../public/traffic-ext/base-shapes.js';
-import { MODE, indexRows, freshIn, fitBases, fitChunk } from '../public/traffic-ext/base-rows.js';
+import { MODE, indexRows, freshIn, fitBases, fitChunk, addToChunk } from '../public/traffic-ext/base-rows.js';
 import { createBaseBuildings } from '../public/traffic-ext/base-buildings.js';
 import { decodeChunk } from '../src/chunk-decode.js';
 import earcut from '../public/app-ext/earcut.js';
@@ -67,13 +67,17 @@ if (!only.length) { // 3
   const Q = indexRows([{ ...R[1], lot: [-60, -300, 60, 40] }]), yard = { k: 4, h: 17, pts: [140, -100, 260, -100, 260, 240, 140, 240] }, L2 = [yard, { k: 3, h: 4, pts: P }]; assert.ok(Q.get('0,-1') && Q.get('0,0'), 'both tiles of the yard know'); fitBases(Q.get('0,-1'), L2, () => {}); assert.equal(L2.length, 1, 'the yard outline goes');
 }
 { // 5. 서울 칸: 저장된 형식과 배포 형식(SEO3, scripts/pack-chunks-v2.mjs) 모두 그 건물만 바뀐다
-  const T = json('public/data/base-buildings/seoul.json').rows.filter(r => r.s), by = new Map(); for (const r of T) { const k = r.s.join('_'); (by.get(k) || by.set(k, []).get(k)).push(r); }
+  const T = json('public/data/base-buildings/seoul.json').rows.filter(r => r.s && r.m === MODE.wall), by = new Map(); for (const r of T) { const k = r.s.join('_'); (by.get(k) || by.set(k, []).get(k)).push(r); }
   const pack = raw => { const dv = new DataView(raw.buffer, raw.byteOffset), n = dv.getUint16(10, true) + dv.getUint16(12, true), H = new Uint8Array(6 * n), P = [], zz = d => { let z = d < 0 ? -2 * d - 1 : 2 * d; while (z >= 128) { P.push(z & 127 | 128); z = Math.floor(z / 128); } P.push(z); }; let o = 20, fx = 0, fz = 0;
     for (let k = 0; k < n; k++) { for (let q = 0; q < 6; q++) H[q * n + k] = raw[o + q]; const m = dv.getUint16(o + 4, true); o += 6; let px = fx, pz = fz; for (let j = 0; j < m; j++, o += 4) { const x = dv.getInt16(o, true), z = dv.getInt16(o + 2, true); zz(x - px); zz(z - pz); if (!j) { fx = x; fz = z; } px = x; pz = z; } } const out = Uint8Array.from([...raw.subarray(0, 20), ...H, ...P]); out[3] = 51; return out.buffer; };
   let found = 0, tried = 0; const lost = [];
   for (const [k, list] of by) {
     const raw = fs.readFileSync(`public/chunks/c_${k}.bin`), copy = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), was = decodeChunk(copy.slice(0)).buildings, hit = fitChunk(copy, list), now = decodeChunk(copy).buildings; found += hit; if (hit < list.length) lost.push(...list.map(r => r.n));
     let changed = 0; now.forEach((b, i) => { if (b.k !== was[i].k || b.h !== was[i].h || b.flags !== was[i].flags) { changed++; assert.equal(b.k, 4); assert.ok(list.some(r => abs(r.h - b.h) < .06), k); } }); assert.ok(changed <= hit, k);
+    if (tried < 12) { // 새 건물 둘을 더한다
+      const cp = () => raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), r = { ...list[0], m: 1, h: 12.3, x: list[0].x + 40 }, two = [r, { ...r, z: r.z + 30 }], a = decodeChunk(addToChunk(cp(), two)), c = decodeChunk(cp()), q = a.buildings.at(-2);
+      assert.deepEqual(decodeChunk(addToChunk(pack(raw), two)), { ...a, version: a.version }, k + ' both forms'); assert.deepEqual(a.roads, c.roads); assert.deepEqual(a.buildings.slice(0, -2), c.buildings); assert.ok(q.k === 4 && abs(q.h - 12.3) < .01 && abs(q.pts[0] - r.x - r.p[0]) < .06 && abs(q.pts[1] - r.z - r.p[1]) < .06);
+    }
     if (tried++ < 12) { const p = pack(raw); assert.equal(fitChunk(p, list), hit, k + ' packed'); assert.deepEqual(decodeChunk(p).buildings, now, k + ' packed'); }
   }
   assert.ok(found > T.length * .95, `${lost.join(', ')}: the city data changed, run node scripts/fit-base-buildings.mjs seoul --again`);

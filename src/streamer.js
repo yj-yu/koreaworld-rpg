@@ -2804,7 +2804,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     at('patch');
     // police, fire and hospital buildings are public ones, without shop fronts
-    const cp = (!m.kr && await baseP || ((x, z, b) => b))(m.tx, m.tz, !m.kr && krMod ? await krMod.patchChunk(m.tx, m.tz, raw, partial) : raw.slice(0)), dc = dr ? dr.slice(0) : null, ex = tiles.filter(Boolean).map(x => x.slice(0)), xf = dc ? [cp, dc, ...ex] : [cp, ...ex];
+    const own = !m.kr && krMod ? await krMod.patchChunk(m.tx, m.tz, raw, partial) : raw.slice(0), cp = (!m.kr && await baseP || null)?.(m.tx, m.tz, own) || own, dc = dr ? dr.slice(0) : null, ex = tiles.filter(Boolean).map(x => x.slice(0)), xf = dc ? [cp, dc, ...ex] : [cp, ...ex];
     if (am) xf.push(am.mask.buffer);
     at('neighbours');
     const neighbours = nbP ? (await nbP).filter(Boolean) : [];
@@ -2815,7 +2815,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (!xa) (readers ||= []).push(seoulAt);
     if (!regionalXw) (readers ||= []).push(krMod.crossings);
     if (krMod) {
-      const missing = partial.get(m.kr ? raw : cp);
+      const missing = partial.get(m.kr ? raw : own);
       if (missing) (readers ||= []).push(krMod.recovered.bind(null, missing));
       // Neighbour roads clip the pavement at the border. The worker
       // needs another pass when a missing road at that edge returns.

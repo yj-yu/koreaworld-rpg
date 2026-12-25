@@ -6,7 +6,7 @@ Decides which building each police station, police box, fire station and hospita
 
 ## 돌아가는 방식 / How it works
 
-1. `scripts/fit-base-buildings.mjs`가 모든 거점마다 실제 건물 윤곽과 정면 벽을 고릅니다(크기, 이름난 자리에서의 거리, 앞에 길이 있는지). 건물이 없으면 가까운 빈 땅에 보통 크기로 새로 놓습니다(서울 제외). 서울 건물은 줄의 `s`(칸)와 윤곽으로 찾아 `src/streamer.js`가 종류와 높이를 맞춥니다. 결과는 `public/data/base-buildings/<region>.json`입니다.
+1. `scripts/fit-base-buildings.mjs`가 모든 거점마다 실제 건물 윤곽과 정면 벽을 고릅니다(크기, 이름난 자리에서의 거리, 앞에 길이 있는지). 건물이 없으면 가까운 빈 땅에 보통 크기로 새로 놓습니다(서울은 `outline`이나 `build`를 적은 곳만). 서울 건물은 줄의 `s`(칸)와 윤곽으로 찾아 `src/streamer.js`가 종류와 높이를 맞춥니다. 결과는 `public/data/base-buildings/<region>.json`입니다.
 2. `public/app-ext/korea-stream.js`가 서울 밖 칸을 지을 때 그 건물을 공공건물로 바꾸고 높이를 맞추고 새 건물을 넣습니다.
 3. `public/traffic-ext/base-buildings.js`가 가까운 여섯 곳에 외벽, 이름 간판, 차고, 현관을 입힙니다(`base-shapes.js`). 모두 그리기 1회입니다.
 
@@ -31,11 +31,12 @@ Decides which building each police station, police box, fire station and hospita
 | 값 | 뜻 |
 |---|---|
 | `at` | `[위도, 경도]` 실제 건물 자리. 거점 자리가 조금 어긋났을 때. 250 m 넘게 틀리면 `data/bases/`를 고칩니다 |
-| `outline` | `[[위도, 경도], ...]` 새 건물의 바닥 윤곽. 지도에 없는 건물에 씁니다. 다른 건물이나 길과 겹치면 안 됩니다. 서울에서는 쓰지 못합니다 |
-| `build` | `true` 또는 `[너비, 깊이]`(m). 가까운 건물을 쓰지 않고 빈 땅에 새로 놓습니다. 서울에서는 쓰지 못합니다 |
+| `outline` | `[[위도, 경도], ...]` 새 건물의 바닥 윤곽. 지도에 없는 건물에 씁니다. 다른 건물이나 길과 겹치면 안 됩니다 |
+| `build` | `true` 또는 `[너비, 깊이]`(m). 가까운 건물을 쓰지 않고 빈 땅에 새로 놓습니다 |
 | `lot` | `true`면 지도의 건물(25 m 안에서 가장 큰 것)이 사실 터 전체의 윤곽이라 빼고, `outline`이나 `build`의 새 건물만 둡니다. 서울에서는 쓰지 못합니다 |
 | `front` | 정면이 보는 방위(도, 북 0, 동 90) |
 | `floors`, `height` | 층수, 처마 높이(m) |
+| `form` | 갈래: `fire` 소방서, `centre` 119안전센터, `post` 지역대, `hq` 경찰서, `box` 지구대, `er` 병원. 안전센터 줄이 사실 소방서 건물이면 `fire`와 `text`를 함께 적습니다 |
 | `model` | 이미 만든 랜드마크 모델의 id. `null`이면 가까운 모델을 쓰지 않습니다 |
 | `wall`, `band` | 외벽 색, 띠와 간판 색 `#rrggbb`. 햇빛에 바랜 색을 고릅니다 |
 | `style` | 창 모양: `window`(낱창), `ribbon`(가로로 긴 창), `brick`(벽돌 벽과 낱창), `glass`(유리벽) |

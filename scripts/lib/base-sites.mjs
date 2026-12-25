@@ -14,7 +14,7 @@ const mid = P => { let x = 0, z = 0; for (let i = 0; i < P.length; i += 2) { x +
 
 // ---- 종류마다 알맞은 크기(m2), 새로 지을 때의 [너비, 깊이, 층], 층 높이 ----
 /** 거점의 갈래: hq 경찰서, box 지구대와 파출소, fire 소방서, centre 119안전센터, post 119지역대, er 병원 */
-export const formOf = (kind, name) => kind === 'police' ? 'hq' : kind === 'box' ? 'box' : kind === 'hospital' ? 'er' : /소방서$/.test(name) ? 'fire' : /지역대$/.test(name) ? 'post' : 'centre';
+export const formOf = (kind, name, form) => form ? form : kind === 'police' ? 'hq' : kind === 'box' ? 'box' : kind === 'hospital' ? 'er' : /소방서$/.test(name) ? 'fire' : /지역대$/.test(name) ? 'post' : 'centre';
 export const FORMS = {
   hq: { size: [250, 5000], build: [42, 17, 5], floors: [3, 9], fh: 3.7 },
   box: { size: [45, 450], build: [15, 9.5, 2], floors: [1, 4], fh: 3.4 },
