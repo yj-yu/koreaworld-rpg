@@ -41,7 +41,7 @@ async function page(line) {
 }
 async function until(what, line, seconds) {
   let last;
-  for (const end = Date.now() + seconds * 1e3; Date.now() < end; await wait(2000)) try { last = await page(line); if (last) return last; } catch (e) { last = String(e.message || e); }
+  for (const end = Date.now() + seconds * 1e3; Date.now() < end; await wait(2000)) try { last = await page(line); if (last) return last; } catch (e) { last = String(e.message || e); if (/device '.*' not found/.test(last)) throw new Error(what + ': the emulator itself stopped, ' + last); }
   picture('failed'); throw new Error(what + ': not after ' + seconds + ' s, last ' + last);
 }
 const picture = name => { try { fs.writeFileSync(path.join(OUT, name + '.png'), adb('exec-out', 'screencap', '-p')); } catch (e) { console.log('no picture', String(e).slice(0, 200)); } };

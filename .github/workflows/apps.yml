@@ -92,8 +92,11 @@ jobs:
           cores: 4
           ram-size: 4096M
           disk-size: 8G
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
           script: node scripts/app/android-check.mjs "$(find out/apk -name '*debug.apk' | head -1)" out/android
+      - name: Why the emulator stopped, if it did
+        if: failure()
+        run: free -m; sudo dmesg | grep -iE 'oom|killed|segfault|trap' | tail -20 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-check, path: out/android }
