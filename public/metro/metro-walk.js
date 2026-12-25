@@ -29,6 +29,8 @@ const hint = key => document.body.classList.contains('mb-touch') ? '' : key+'  '
 const title = s => tr(s.labelName+'역');
 const primary = s => ({s,pin:s.exits?.[0],width:exitProfile(s,s.exits?.[0]).width,number:s.exits?.[0]?.[3] || 1,y:s.y,x:s.exitX,z:s.exitZ,yaw:s.exitYaw,scale:s.exits?.[0]?.[4] || 1});
 const islandAisle=x=>abs(abs(x)-4.8)<1.55;
+const cue = (name,gain) => globalThis.__koopSfx?.cue?.(name,gain,undefined,undefined,{late:true});
+const hold = (name,gain,rate) => globalThis.__koopSfx?.hold?.(name,gain,undefined,undefined,{rate});
 const tone = () => globalThis.__koopSfx?.cue?.('subway_arrive',.55);
 
 // Every street stair feeds the same unpaid room and paid concourse.
@@ -807,6 +809,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
   function rideBelt(t,dt) {
     const {path}=t, belt=onBelt(t);
     if(!belt) return;
+    hold('escalator',.28);
     t.lane ||= 1;
     const d=t.z-path.lip, next=d+carry(belt,d,t.lane,dt);
     // Step off just past the comb. At the street that is out on the pavement.
@@ -964,6 +967,12 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     else message=tr('승강장')+'   '+t.line.name+'   '+title(t.platform.next);
     const offset=z-path.gate;
     const open=(paid && (!t.settle || t.settle.ticket) || t.exited && offset<0 && t.gateDirection<0) && abs(offset)<1.25;
+    if(open && !t.gateWas) { cue('gate_tap',.35); cue('gate_flap',.3); }
+    t.gateWas=open;
+    // Train doors, heard on the platform and from inside the car.
+    const doorsMove=!train.closed && (onPlatform || ride) && train.doors>0 && train.doors<1;
+    if(doorsMove && !t.doorsMoved) cue('metro_door',.4);
+    t.doorsMoved=doorsMove;
     t.gateOpen=clamp(t.gateOpen+(open?1:-1)*dt*7,0,1);
     t.view.readers.update(t.gateLane??0,t.gateOpen,offset,t.gateDirection??1);
     panel.hidden=modal();
@@ -1171,7 +1180,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       if(t.z<path.lip-.42) { leave(t); return; }
     }
     if (t.lift) {
-      if(t.lift.step(dt)) t.lift=null;
+      hold('lift_run',.25);
+      if(t.lift.step(dt)) { t.lift=null; cue('lift_ding',.4); }
       return updateView(t,dt,now,train);
     }
     if (t.alighting) {

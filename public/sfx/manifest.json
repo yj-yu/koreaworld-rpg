@@ -397,5 +397,62 @@
  ],
  "yard_engine": [
   "engine_diesel.mp3"
+ ],
+ "bed_roll": [
+  "own/bed_roll.mp3"
+ ],
+ "latch": [
+  "own/latch.mp3"
+ ],
+ "monitor": [
+  "own/monitor.mp3"
+ ],
+ "cuffs": [
+  "own/cuffs.mp3"
+ ],
+ "cell_open": [
+  "own/cell_open.mp3"
+ ],
+ "cell_shut": [
+  "own/cell_shut.mp3"
+ ],
+ "taser": [
+  "own/taser.mp3"
+ ],
+ "winch": [
+  "own/winch.mp3"
+ ],
+ "chain": [
+  "own/chain.mp3"
+ ],
+ "reverse_beep": [
+  "own/reverse_beep.mp3"
+ ],
+ "escalator": [
+  "own/escalator.mp3"
+ ],
+ "lift_run": [
+  "own/lift_run.mp3"
+ ],
+ "bus_tap": [
+  "own/bus_tap.mp3"
+ ],
+ "gate_tap": [
+  "own/gate_tap.mp3"
+ ],
+ "gate_flap": [
+  "own/gate_flap.mp3"
+ ],
+ "bus_bell": [
+  "own/bus_bell.mp3"
+ ],
+ "metro_door": [
+  "own/metro_door.mp3"
+ ],
+ "heart": [
+  "own/heart.mp3"
+ ],
+ "shutter_roll": [
+  "own/shutter_roll.mp3"
  ]
 }

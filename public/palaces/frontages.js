@@ -1,4 +1,4 @@
-import {createWall} from './wall.js';
+import {createWall,createBed} from './wall.js';
 
 // OSM-derived entrance traces and counters, in metres relative to each start.
 // Dimensions and stone courses are estimates. The free site has an information board.
@@ -135,7 +135,10 @@ export function createFrontages(T,scene,ground,routes,entries,loadFence){
     items.forEach(([m,color],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(color));});
     mesh.castShadow=mesh.receiveShadow=true;
     group.add(mesh);group.name='palace-entry-'+id;scene.add(group);
-    if(id==='deoksugung')group.userData.wall=createWall(T,group,walls,ox,oz,ground,loadFence);
+    if(id==='deoksugung'){
+      group.userData.wall=createWall(T,group,walls,ox,oz,ground,loadFence);
+      createBed(T,group,walls.slice(4),ox,oz,ground); // the garden along Sejong-daero
+    }
     return group;
   }
   // A long wall is seen from its far end too.

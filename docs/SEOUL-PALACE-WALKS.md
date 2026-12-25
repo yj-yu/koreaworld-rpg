@@ -74,6 +74,7 @@ https://www.kogl.or.kr/info/licenseType1.do
 - deoksu-bridge.glb [덕수궁 금천교](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13999891581027005252&order=1&type=1)
 - fence.glb [덕수궁 담장](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13999891586452009134&order=1&type=1)
 - public/palaces/deoksu-wall.jpg: 위 덕수궁 담장 모델의 색을 정면과 위에서 찍은 그림 / the colours of the wall model above, taken square on (`scripts/bake-palace-wall.mjs`)
+- public/models/heroes/palace-gate-daehanmun.glb: 아래 대한문 실측 모델에서 만든 가벼운 사본 / a light copy made from the survey of Daehanmun below (`scripts/bake-palace-gate.mjs`)
 - daehanmun.glb [덕수궁 대한문](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13999891580557004973&order=1&type=1)
 - seokjojeon.glb [덕수궁 석조전](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13999891579367004088&order=1&type=1)
 

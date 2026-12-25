@@ -269,7 +269,7 @@ export function createFerries({ THREE, scene, assetUrl }) {
             p.rise = flat ? [z0, RAMP.y, z1, yt] : undefined; p.low = flat ? min(RAMP.y, yt) - 0.7 : 1.2; p.pts = [[-4.85, min(z0, z1)], [1.15, min(z0, z1)], [1.15, max(z0, z1)], [-4.85, max(z0, z1)]]; });
           const c = body.cars; c.parts.length = 0; c.reach = 0; c.x = fx; c.y = bob; c.z = fz; c.fx = body.fx; c.fz = body.fz;
         }
-        const d = hypot(fx - P.x, fz - P.z); dNear = min(dNear, d);
+        const d = hypot(fx - P.x, fz - P.z); dNear = min(dNear, d); if (down > 0 && down < 1) globalThis.__koopSfx?.hold?.('winch', .28, fx, fz, { rate: .7, ref: 25, far: 160 }); // 램프를 올리고 내린다
         [1, -1].forEach((k, i) => {
           const A = ang[i], y = yaw + (k > 0 ? 0 : PI), hx = fx + cos(yaw) * RAMP.x + sin(yaw) * k * RAMP.z, hz = fz - sin(yaw) * RAMP.x + cos(yaw) * k * RAMP.z;
           RM.setMatrixAt(nr++, M.compose(V.set(hx, bob + RAMP.y, hz), Q.setFromAxisAngle(Yax, y).multiply(Q1.setFromAxisAngle(Xax, A)), S1));

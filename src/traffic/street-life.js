@@ -91,5 +91,5 @@ export function honk(dist = 20, x, z, style) {
     o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.45);
   } catch { /* 오디오 불가 */ }
 }
-// 사이렌 소리는 public/sfx 가 출동 중인 차(sr)와 쫓는 순찰차(pursuit) 가운데 가장 가까운 것으로 낸다(지금은 꺼 둠: sfx.js 의 SIRENS). 이 호출은 아무것도 하지 않는다.
+// 사이렌 소리는 public/sfx 가 출동 중인 차(sr)와 쫓는 순찰차(pursuit) 가운데 가장 가까운 것으로 낸다(sfx.js 의 sirenOf). 이 호출은 아무것도 하지 않는다.
 export function siren() {}

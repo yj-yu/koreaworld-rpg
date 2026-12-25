@@ -38,7 +38,7 @@ export function collector() {
 // 0 shutter, 1 half raised shutter, 2 steel window, 3 steel door, 4 cafe front, 5 bricked up
 export function bayKind(wall, k, last) {
   if (wall > .86) return k < .7 || last ? 4 : 2; // the whole front was opened up
-  if (wall < .22) return k < .52 ? 0 : k < .92 ? 1 : 3; // a store with shutters only; by day about two in five are up (at night two thirds of those come down)
+  if (wall < .22) return k < .52 ? 0 : k < .92 ? 1 : 3; // a store with shutters only; by day about two in five are up (after dark four fifths of those come down, the rest have the lamp on)
   return k < .20 ? 0 : k < .46 ? 1 : k < .76 ? 2 : k < .91 ? 3 : 5;
 }
 
@@ -121,7 +121,7 @@ float room=0.,glass=0.;
 if(jam<0.){
 c=r.y>head?w*.30:r.y<lo?cem*1.15:cem*.62;
 }else if(shut){
-float up=kd<.5?0.:mix(1.35,2.35,fract(sd*7.))*(1.-step(.6,uNight)*step(.35,fract(sd*13.)));
+float up=kd<.5?0.:mix(1.35,2.35,fract(sd*7.))*(1.-step(.6,uNight)*step(.22,fract(sd*13.)));
 if(r.y>head-.34){
 c=paint*(.72+.2*n1)*(.75+.35*smoothstep(head-.34,head,r.y));
 c*=1.-.6*(1.-smoothstep(0.,.02+px,abs(r.y-head+.33)));
@@ -241,7 +241,7 @@ float w0=sign(d.x)+sd*37.,oil=trN(h.zy*vec2(3.1,1.7)+w0),near=1.-smoothstep(.02,
 m*=(1.-.55*smoothstep(.42,.75,oil))*(.62+.38*smoothstep(0.,.8,h.y+.4*oil-.2));
 float bz=h.z-.10*h.y,bi=floor(bz/.085),bk=trH(vec2(bi,floor(w0))),bt=1.5+1.25*bk,bf=abs(fract(bz/.085)-.5);
 float in_=step(.5,bz)*step(bz,2.3)*step(bk,.8)*jIn(bt-h.y,wide);
-vec3 bar=(bk<.3?vec3(.17,.085,.045):bk<.55?vec3(.22,.225,.225):vec3(.12,.10,.085))*mix(.8,1.15-1.9*bf*bf*2.,near);
+vec3 bar=(bk<.3?vec3(.105,.062,.042):bk<.55?vec3(.22,.225,.225):vec3(.12,.10,.085))*mix(.8,1.15-1.9*bf*bf*2.,near);
 m=mix(m*(1.-.35*step(.4,bz)*step(bz,2.45)*step(h.y,2.2)),bar,in_*mix(.7,smoothstep(.46,.40,bf),near));
 float sy=(h.y-1.35)/.5,tin=trH(vec2(floor(h.z/.17),floor(sy)+floor(w0)));
 if(h.z>2.7&&h.z<5.2&&sy>0.&&sy<2.){
@@ -269,8 +269,8 @@ else if(i==3){
 // Round bars in rows, each row in the dips of the one below. Sawn ends are grey, older ones brown with rust.
 vec2 g=vec2(b.x,b.y+.2)/vec2(.066,.057);g.x+=.5*mod(floor(g.y),2.);
 float q=trH(floor(g)+floor(sd*83.)),f=length((fract(g)-.5)*vec2(1.,.9)),n=1.-smoothstep(.2,.7,wide/.066);
-vec3 end=q<.55?vec3(.155,.15,.145)*(.75+q):vec3(.105,.066,.045)*(.5+q);
-m=nn.z<-.5?mix(vec3(.105,.085,.07),mix(vec3(.018),end,1.-smoothstep(.40,.50,f)),n):mix(vec3(.10,.07,.05),vec3(.14,.085,.055)*(1.25-1.8*abs(fract(g.x)-.5)),n*step(.5,nn.y));
+vec3 end=q<.8?vec3(.150,.155,.158)*(.7+.6*q):vec3(.095,.060,.045);
+m=nn.z<-.5?mix(vec3(.105,.102,.098),mix(vec3(.018),end,1.-smoothstep(.40,.50,f)),n):mix(vec3(.10,.07,.05),vec3(.14,.085,.055)*(1.25-1.8*abs(fract(g.x)-.5)),n*step(.5,nn.y));
 }
 else{
 // Cast machines: enamel with oil run down it, a bright slide on the lathe, a dial plate on its head.
@@ -286,7 +286,7 @@ m*=.75+.4*trN(h.xy*5.);
 float zz=h.z+.7,sky=.13+.87*(nn.z<-.5?1.1/(1.+.32*zz*zz):nn.y>.5?1.05/(1.+.30*zz*zz):.75/(1.+.40*zz*zz));
 sky*=.6+.4*smoothstep(0.,.5,min(h.y,4.));
 vec3 lamp=cafe?vec3(1.,.72,.42):vec3(.92,1.,.98);
-float on=cafe?1.:step(uNight*.35,fract(sd*37.)),fall=(nn.y>.5?1.:nn.y<-.5?.35:.8)*(.75+.35*trN(h.xz*.8+3.));
+float on=1.,fall=(nn.y>.5?1.:nn.y<-.5?.35:.8)*(.75+.35*trN(h.xz*.8+3.));
 lit=lamp*m*fall*on*mix(cafe?.62:.30,.95,uNight)+lamp*em*on*mix(.55,1.2,uNight);
 if(cafe){
 // pendants in a row over the counter

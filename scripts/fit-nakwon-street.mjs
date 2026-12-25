@@ -75,8 +75,9 @@ if (import.meta.main ?? process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const [f, v] of [[path, out], [file('chunks/manifest.json'), JSON.stringify(manifest)], [inst, bytes], [index, table.replace(from, to)]]) writeFileSync(f, v);
   }
   // No street tree grows under the building.
-  const trees = JSON.parse(readFileSync(file('data/landmark-tree-clear.json'), 'utf8')), label = '낙원악기상가 아래', had = JSON.stringify(trees);
+  const trees = JSON.parse(readFileSync(file('data/landmark-tree-clear.json'), 'utf8')), label = '낙원악기상가 아래', set = t => JSON.stringify(t.circles.map(String).sort()), had = set(trees);
   trees.circles = [...[[858, -632, 23], [866, -676, 26], [882, -702, 24], [906, -692, 24], [864, -748, 25], [868, -724, 20]].map(([x, z, r]) => [+(37.5665 - z / 110950).toFixed(7), +(126.978 + x / 88237.38064104556).toFixed(7), r, label]), ...trees.circles.filter(c => c[3] !== label)];
-  if (JSON.stringify(trees) !== had) { assert.ok(WRITE, 'clear the trees with --write'); writeFileSync(file('data/landmark-tree-clear.json'), JSON.stringify(trees, null, 2) + '\n'); }
+  // Other scripts add their own circles in front, so the order does not count
+  if (set(trees) !== had) { assert.ok(WRITE, 'clear the trees with --write'); writeFileSync(file('data/landmark-tree-clear.json'), JSON.stringify(trees, null, 2) + '\n'); }
   console.log('Nakwon Arcade streets', out.equals(src) ? 'current' : 'joined', roads.length, 'roads', out.length, 'bytes');
 }

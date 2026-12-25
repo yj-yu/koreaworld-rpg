@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3135,
-  "layer2Assets": 3030,
+  "totalAssets": 3141,
+  "layer2Assets": 3036,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -17805,6 +17805,35 @@
       ]
     },
     {
+      "path": "models/heroes/daegu-history.glb",
+      "watermarkId": "models/heroes/daegu-history.glb",
+      "sha256": "4446c315e7b095b1621bae563224e90ef759e2abfafc66b007c376af8c23cfee",
+      "bytes": 498284,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1197,
+      "matchedBits": 1053,
+      "matchRate": 0.879699,
+      "zScore": 26.2734,
+      "tris": 10102,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0058823529411764705,
+            0.0058823529411764705,
+            0.0058823529411764705
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/daegu-jincheondong-menhir.glb",
       "watermarkId": "models/heroes/daegu-jincheondong-menhir.glb",
       "sha256": "b87a6f2fc4f98182439d65981e770922d3e34fa1c24bf644b66a65fc011c6fd0",
@@ -26568,6 +26597,64 @@
       ]
     },
     {
+      "path": "models/heroes/gunsan-18bank.glb",
+      "watermarkId": "models/heroes/gunsan-18bank.glb",
+      "sha256": "a4628bdd48773baf234ba6f0b20604fc7601b0dedbffaa6f858f3b7051e73063",
+      "bytes": 419852,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1082,
+      "matchedBits": 766,
+      "matchRate": 0.707948,
+      "zScore": 13.6804,
+      "tris": 9028,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0058823529411764705,
+            0.0058823529411764705,
+            0.0058823529411764705
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/gunsan-chosen-bank.glb",
+      "watermarkId": "models/heroes/gunsan-chosen-bank.glb",
+      "sha256": "271b82e10aae10948521ed322ebe5d57ce5cf8566dfacae2bdb60e93cfd343a7",
+      "bytes": 434136,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1097,
+      "matchedBits": 757,
+      "matchRate": 0.690064,
+      "zScore": 12.5902,
+      "tris": 8598,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0058823529411764705,
+            0.0058823529411764705,
+            0.0058823529411764705
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/gunsan-dongguksa.glb",
       "watermarkId": "models/heroes/gunsan-dongguksa.glb",
       "sha256": "89213e8b20005a038682a785a8d6569de44453e05b7a46ae1ba5d6d8fb8f40ba",
@@ -33213,6 +33300,35 @@
       ]
     },
     {
+      "path": "models/heroes/incheon-art-platform.glb",
+      "watermarkId": "models/heroes/incheon-art-platform.glb",
+      "sha256": "955b1fc92b5d9da80200ac6e81755b1cf79870e1a1700e614d2fca48ebf33691",
+      "bytes": 710868,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1469,
+      "matchedBits": 1348,
+      "matchRate": 0.917631,
+      "zScore": 32.0135,
+      "tris": 14991,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0025,
+            0.0025,
+            0.0025
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/incheon-asiad-stadium.glb",
       "watermarkId": "models/heroes/incheon-asiad-stadium.glb",
       "sha256": "3db73980ab30276c8358d34c475afd0423710aea0eaea8e4b02d3de3cc885640",
@@ -35883,6 +35999,35 @@
             0.11999893188476562,
             68.41353857517242,
             -0.0064754486083984375
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/juklim-cathedral.glb",
+      "watermarkId": "models/heroes/juklim-cathedral.glb",
+      "sha256": "6d993cc6c7f2c2def0dab1cecf1eb784447da4104470d7b18f3f70197610c6fe",
+      "bytes": 491844,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1016,
+      "matchedBits": 988,
+      "matchRate": 0.972441,
+      "zScore": 30.1179,
+      "tris": 9989,
+      "quantTransforms": [
+        {
+          "s": [
+            0.002,
+            0.002,
+            0.002
+          ],
+          "t": [
+            0,
+            0,
+            0
           ]
         }
       ]
@@ -42599,6 +42744,35 @@
             0,
             17.133780479431152,
             0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/palace-gate-daehanmun.glb",
+      "watermarkId": "models/heroes/palace-gate-daehanmun.glb",
+      "sha256": "84fa5a26f0cfe659497e6aa2d0f3d12166f1b5f2ad3269ed16902fbdd2eaf058",
+      "bytes": 235316,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 465,
+      "matchedBits": 464,
+      "matchRate": 0.997849,
+      "zScore": 21.4711,
+      "tris": 5649,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0003975960690788846,
+            0.0003975960690788846,
+            0.0003975960690788846
+          ],
+          "t": [
+            -0.10995340347290039,
+            5.882943421602249,
+            -0.11878776550292969
           ]
         }
       ]

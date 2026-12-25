@@ -265,7 +265,7 @@ export function createBusBoarding(c) {
       if (far < .25) { s.kind = 'in'; s.y0 = P.y; }
     } else if (s.kind === 'in') {
       const lat = onBus(bus, P.x, P.z)[0], tap = lat < IN + .3;
-      if (tap && !s.paid) { s.paid = 1; s.at = s.t; pay(bus, () => step === s && s.paid === 1).then(ok => { if (step === s && s.paid === 1) s.paid = ok ? 2 : 3; }, () => { s.paid = 3; }); }
+      if (tap && !s.paid) { s.paid = 1; s.at = s.t; pay(bus, () => step === s && s.paid === 1).then(ok => { if (step === s && s.paid === 1) { s.paid = ok ? 2 : 3; if (ok) globalThis.__koopSfx?.cue?.('bus_tap', .4, P.x, P.z, { late: true }); } }, () => { s.paid = 3; }); }
       if (s.paid === 1 && s.t - s.at > 8) s.paid = 3; // the reader does not answer: step back out instead of standing in the door for good
       if (s.paid === 3) { s.kind = 'out'; s.gate = 0; s.back = true; }
       else {
@@ -302,7 +302,7 @@ export function createBusBoarding(c) {
     const t = c.trip();
     if (!t || t.bell) return;
     t.bell = { stops: t.stops };
-    globalThis.__koopSfx?.cue?.('lift_ding', .5, P.x, P.z, { rate: 1.25 });
+    globalThis.__koopSfx?.cue?.('bus_bell', .45, P.x, P.z, { late: true });
     c.toast?.(tr(T.rang));
   }
   /** B 키와 버튼. 타 있으면 내리기 또는 하차벨, 아니면 열린 문으로 타기 또는 기다렸다 타기. 돌려줌: 버스에 타 있나 */

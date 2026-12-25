@@ -12,7 +12,7 @@ export const secondsFor = length => min(90, max(9, 12 + 1.9 * length));
 
 export function createService(ctx) {
   const { toast, dispatch, G } = ctx, given = new Map(), held = new Map();          // given: 갈 수 없는 불 → 다시 물어볼 시각
-  let run = null, F = null, crew = null, crewP = null, wait = 0, seen = new Map(), told = false, named = false, seenBy = false, gush = 0, closed = false;
+  let run = null, F = null, crew = null, crewP = null, wait = 0, seen = new Map(), told = false, named = false, seenBy = false, heard = 0, closed = false;
   const stats = { called: 0, out: 0, failed: 0, water: 0 };
   const say = s => toast?.(s);
 
@@ -56,6 +56,7 @@ export function createService(ctx) {
       const d = hypot(f.x - P.x, f.z - P.z); f.near = fx?.blaze && f.strength > 0 ? min(1, max(0, (320 - d) / 60)) : 0; f.wet = !!(F?.id === f.id && crew?.spraying);
       if (f.near > 0) fx.blaze(f, dt);
     }
+    if ((heard -= dt) <= 0) { heard = .15; for (const f of list()) if (f.id !== 'me') globalThis.__koopSfx?.hold?.('fire', .35 * f.strength, f.x, f.z, { ref: 8, far: 180 }); } // 타는 소리. 내 차의 불은 sfx.js가 낸다
     if (!run && (wait -= dt) > 0) { if (crew?.busy) crew.update(dt); return; }
     if (!run) wait = .5;
     const L = list();
@@ -82,7 +83,7 @@ export function createService(ctx) {
     for (const x of L) if (x.id !== F.id && hypot(x.x - F.x, x.z - F.z) < NEXT && !held.has(x.id)) { held.set(x.id, x); x.tend(true); }          // 곧 끌 옆의 불은 저절로 꺼지지 않는다
     if (crew.spraying && f) {
       f.tend(true); stats.water += dt;
-      if ((gush -= dt) <= 0) { gush = 3; globalThis.__koopSfx?.cue?.('hydrant', .5, f.x, f.z, { dur: 3.3 }); }
+      globalThis.__koopSfx?.hold?.('water_jet', .4, f.x, f.z, { ref: 10, far: 150 }); // 물줄기가 닿는 자리
       if (f.douse(dt / secondsFor(f.length)) <= 0) { stats.out++; next(L.filter(x => x.id !== F.id)); }
     } else if (!f && /advance|aim|spray|move/.test(crew.phase)) next(L);
     if (crew?.phase === 'aboard') run.release();

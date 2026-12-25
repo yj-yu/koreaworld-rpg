@@ -18,7 +18,7 @@
 //   Service drops (drop-fittings.js): a depth of 27.3 mm is a coil of spare telephone cable tied up on the wall.
 //   Pillar guards (bay-guards.js): a depth of 100.7 mm is a foam corner guard with yellow and black stripes that wind round it.
 //   Civic entrances (civic-fronts.js): a depth of 61.3 mm is a glazed double door with side lights and a transom, 61.8 mm the same with
-//   the hall lit after dark; 15.7 mm is the national flag, 16.2 mm a flag of one colour, 66.5 mm the triangular board of a gable.
+//   the hall lit after dark; 15.7 mm is the national flag (also street-flags.js), 16.2 mm a flag of one colour, 66.5 mm the triangular board of a gable.
 //   Smooth paint (school-blocks.js, church-blocks.js): a box hung upside down (turned half round in the plane of the wall) is a painted part of
 //   a building, without the chips and rust of street furniture. Its depth in centimetres ends in .27 on window glass (the sky or the street
 //   mirrored in a dark pane), and is 7.27 on leaded coloured glass.

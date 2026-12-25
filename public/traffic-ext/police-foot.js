@@ -24,7 +24,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
   const G = () => globalThis.__game || {};
   const surf = (x, z, y) => { const s = G().surfaceAt; return s ? s(x, z, y + 0.6, 1.2) : heightAt(x, z); };
   const officers = [], tX = new Float64Array(TRAIL), tY = new Float64Array(TRAIL), tZ = new Float64Array(TRAIL), probe = { x: 0, z: 0 };
-  let fell = 0, blastN = CA.blasts.at(-1)?.n || 0, tn = 0, lx = NaN, lz = NaN, said = 0, swSaid = 0, hold = null, near = false, tazT = 0, stunT = 0, wire = null, wireO = null, wireT = 0, tilt = 0, taser = false;
+  let fell = 0, blastN = CA.blasts.at(-1)?.n || 0, tn = 0, lx = NaN, lz = NaN, said = 0, swSaid = 0, hold = null, guard = null, near = false, tazT = 0, stunT = 0, wire = null, wireO = null, wireT = 0, tilt = 0, taser = false;
   let warnT = -1;
   const SU = createSubdue({ T, lifeText, onToast, coll });
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
@@ -102,7 +102,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
   function dismount(ag, px, pz, n = null) {
     const m = ag.motion, fx = m[7], fz = m[8], w = (ag.wid || 1.9) / 2 + 0.55;
     ag.ofc = []; ag.pk = [m[4], m[6]]; m[1] = 0; m[2] = 1e6;
-    const swat = ag.kind === 'swat';
+    const swat = ag.kind === 'swat'; globalThis.__koopSfx?.cue?.('door_open', .45, m[4], m[6]); globalThis.__koopSfx?.cue?.('door_close', .45, m[4], m[6], { delay: 1.1 });
     for (let i = 0; i < (swat && !lowSpec ? 4 : 2); i++) {
       const s = i % 2 ? -1 : 1, back = 0.4 + (i >> 1) * 1.3; // 특공대 뒷사람은 발판을 따라 뒤쪽에 내린다
       const o = !i && n ? { g: n.o, lim: [], n, path: new Float32Array(TRAIL * 2), head: 0, tail: 0, returnMode: '' } : makeOfficer((swat ? 'swat-foot-' : 'police-foot-') + ag.slot + (s > 0 ? 'r' : 'l') + (i > 1 ? '2' : ''), swat);
@@ -181,7 +181,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
     }
     // 차에 치임: 플레이어가 모는 승용차, 버스, 이륜차
     const sp = car && g.fleet?.currentSpec, PC = sp && /car|bus|moto/.test(sp.kind || 'car') && hypot(car.speed || 0, car.kickX || 0, car.kickZ || 0) > 1.2 ? drivingBody(car, { length: +sp.length || 4.6, width: +sp.width || 1.85, mass: +sp.mass || 1.5 }) : null;
-    const kept = hold; let helpers = 0; hold = null; near = false;
+    const kept = hold, stood = guard; let helpers = 0; hold = guard = null; near = false;
     const now = T(), lies = onFoot && !!CA.of('player'); taser = (lvl >= (WS.taser ?? 3) || SU.broke > 0) && !lies && !SU.phase; // 쓰러진 사람은 붙잡지 않고 곁을 지킨다
     const top = CA.blasts.at(-1)?.n || 0, blown = top > blastN && CA.blasts.filter(b => b.n > blastN); blastN = top;
     if (stunT > 0) stunT -= dt;
@@ -246,7 +246,9 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
         }
         if (o.see || dP < 30) near = true;
         if (dP < 60) globalThis.__koopStreetEvents?.post('chase', px, pz, { y: py, who: 'police-foot' }); // public/npc/street-events.js
-        if (lies) spd = min(RUN, max(0, dP - 2) * 2);
+        if (lies) { // 곁에 서면 그 자리에서 체포된 것으로 친다(custody-ambulance.js). 특공대는 순찰차 경찰관에게 넘긴다
+          spd = min(RUN, max(0, dP - 2) * 2); if (dP < 3.4 && abs(py - o.y) < 1.5 && (ag.kind === 'police' || !cops.some(a => a.ofc?.length && a.kind === 'police')) && (!guard || o === stood)) guard = o;
+        }
         else if (o.shove) { // 밀려나 비틀거린다
           const v = o.shove; v.t += dt; spd = 0; o.v = 0;
           if (v.t < .45) { probe.x = o.x + v.x * dt * 2.4; probe.z = o.z + v.z * dt * 2.4; coll?.push?.(probe, 0.32, o.y + 0.5); o.x = probe.x; o.z = probe.z; }
@@ -262,7 +264,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
           globalThis.__koopStreetEvents?.post('shock', px, pz, { y: py });
           if (random() < 0.7) { stunT = 5; W?.pin?.(5); wires(o, px, py, pz, 5); onToast?.(lifeText('tased')); globalThis.__koopSfx?.impact?.('person', 3, px, pz); }
           else wires(o, px + (random() - 0.5) * 3, py - 0.9, pz + (random() - 0.5) * 3, 0.6);
-          o.v = 0;
+          globalThis.__koopSfx?.cue?.('taser', .55, o.x, o.z, { late: true }); o.v = 0;
         }
         if (o.stand > now && o.n.d?.acts) spd = 0; // 쏜 사람은 잠깐 선 채로 겨눈다
       } else if (carOk) {
@@ -342,7 +344,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
     frame,
     /** 붙잡은 경찰관. secured: 따르거나 제압되어 체포 시간이 가도 되는 때만(street-life.js wanted.tick) */
     get hold() { return hold; },
-    get secured() { return SU.secured ? hold : null; },
+    get secured() { return guard || (SU.secured ? hold : null); },
     get subdue() { return SU; },
     /** 차에서 내리게 한 사람을 그 자리의 경찰관 n(몸째, 없어도 됨)이 이어서 붙잡는다. 자리가 없으면 false */
     receive(ag, n, px, pz) { if (!this.room(ag)) return false; dismount(ag, px, pz, n); return true; },

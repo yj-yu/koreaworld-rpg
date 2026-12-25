@@ -12,9 +12,11 @@
 //   place(id, by, pose|null)  들것에 실은 동안 허리가 놓일 자리 { x, y(들것 윗면), z, yaw }. null이면 그 자리 땅에 내려놓는다
 //   finish(id, by, opts)      치료 끝: 일어난다 (state 'recovered'). { away: true }면 병원으로 실려 간다 (state 'gone', 몸이 사라진다)
 //   blast(x, y, z)            차가 터졌다고 알린다: 가까운 사람들이 다친다
-//   on(fn)                    fn(event, entry): 'down' | 'claimed' | 'released' | 'treating' | 'recovered' | 'gone'. 끄는 함수를 돌려준다
+//   on(fn)                    fn(event, entry): 'down' | 'claimed' | 'released' | 'treating' | 'recovered' | 'gone' | 'unrescued'. 끄는 함수를 돌려준다
 //
-// 구급차가 못 와도 아무도 갇히지 않는다: LIMIT 초가 지나면 스스로(지나가던 사람의 부축으로) 일어난다. 놀이를 위한 시간이다.
+// 체력이 바닥난 사람은 혼자 일어나지 않는다. 맡은 쪽이 LIMIT 초 안에 못 오면 놓아주어 다음 사람들이 맡는다(구급차, 헬기, 걸어오는 구조대: traffic-ext/ambulance.js).
+// 플레이어에게 그래도 아무도 못 오면 'unrescued'를 알린다: 정신을 잃은 사이 병원으로 옮겨져 깨어난다(life/blackout.js). 그래서 아무도 갇히지 않는다.
+// 다른 사람은 플레이어가 멀리 있을 때 병원으로 실려 간 것으로 친다.
 const { max, min, sin, cos } = Math;
 export const HIPS = .9; // 발에서 허리까지(m)
 // 통째로 눕힌 몸: 발이 놓일 자리와 허리가 놓일 자리를 서로 바꾼다
@@ -28,10 +30,12 @@ export const FLOOR = 9, BUMP = 2.2;
 //   사람은 그 자리에 누워 구급차를 기다린다(추정). 플레이어만 놀이를 위해 FLOOR를 쓴다.
 export const STREET = 6;
 export const harmOf = (speed, age = 40, floor = FLOOR) => (speed > BUMP ? 100 * (speed / floor) ** 2 * (age >= 65 || age < 13 ? 1.3 : 1) : 0);
-// 치료 뒤 체력, 치료 없이 일어난 체력, 다치지 않고 REST초가 지나면 1초에 HEAL씩 낫는다 (놀이를 위해 빠르게 둔 값)
+// 치료 뒤 체력, 치료 없이 권능으로 빠져나온 체력, 다치지 않고 REST초가 지나면 1초에 HEAL씩 낫는다 (놀이를 위해 빠르게 둔 값)
 export const TREATED = 80, ALONE = 30, REST = 10, HEAL = 1.5;
 // 맡은 구급차가 없을 때, 맡았지만 오지 못할 때, 치료가 끝나지 않을 때 기다리는 최대 시간(초)
-export const LIMIT = { player: { down: 45, claimed: 120, treating: 120 /* 들것에 실려 구급차에 탈 때까지 */ }, other: { down: 600, claimed: 240, treating: 90 } };
+export const LIMIT = { player: { down: 300, claimed: 240, treating: 150 /* 들것에 실려 구급차에 탈 때까지 */ }, other: { down: 600, claimed: 240, treating: 90 } };
+
+const SEEN = 80; // 이보다 가까이서 플레이어가 보고 있을 수 있으면(m) 쓰러진 사람을 치우지 않는다
 
 export function createCasualties() {
   const list = [], health = new Map(), hear = new Set();
@@ -97,8 +101,10 @@ export function createCasualties() {
     step(dt) {
       now += dt;
       for (const e of [...list]) if (now - e.at > (LIMIT[e.who] || LIMIT.other)[e.state]) {
-        if (e.who !== 'player' && e.state === 'claimed') { e.by = null; e.bed = null; set(e, 'down'); tell('released', e); }
-        else end(e, 'recovered', e.state === 'treating' ? TREATED : ALONE);
+        if (e.state === 'claimed' || e.state === 'treating' && e.who === 'player') { e.by = null; e.bed = null; set(e, 'down'); tell('released', e); }
+        else if (e.state === 'treating') end(e, 'recovered', TREATED);
+        else if (e.who === 'player') { e.at = now; tell('unrescued', e); }
+        else { const P = globalThis.__game?.st?.pos; if (!P || Math.hypot(P.x - e.x, P.z - e.z) > SEEN) end(e, 'gone', 100); }
       }
       if (health.size > 400) for (const k of [...health.keys()]) if (!list.some(e => e.key === k)) hp(k);
     },

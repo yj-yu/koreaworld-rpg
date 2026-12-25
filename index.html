@@ -1308,6 +1308,10 @@
     // 속도 표시와 비교 (public/app-ext/speed-card.js): 새 그래픽 시험 페이지, ?meter=1, 비교가 이어질 때만 받는다
     try { if (window.__koopClassic || /[?&]meter=1\b/.test(location.search) || sessionStorage.getItem('seoulworld-rpg.speed.v1')) import(new URL('app-ext/speed-card.js', document.baseURI).href).then(m => { window.__koopSpeed = m.speedCard(); }).catch(() => {}); } catch {}
   </script>
+  <script>
+    // 시작 단계마다 걸린 시간 (public/app-ext/start-times.js): ?times=1일 때만 받는다. 멈춰도 어디서 멈췄는지 화면에 남는다
+    if (/[?&]times=1\b/.test(location.search)) import(new URL('app-ext/start-times.js', document.baseURI).href).catch(() => {});
+  </script>
   <script type="module" src="/src/main.js"></script>
   <script>
     // 배포 도중에 열려 있던 탭: 메모리의 옛 코드가 새 형식 청크, 지형 타일을 받으면 땅과 도로가 빠진다.

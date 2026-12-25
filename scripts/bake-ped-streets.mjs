@@ -14,13 +14,15 @@ import { xz, segD, cellOf, inPoly } from './lib/korea-cells.mjs';
 
 // [BLDG-B] --set more: raw/osm/ped-streets-more-korea.json -> public/props/ped-streets-more-data.js (PED_STREETS_MORE), street numbers
 //   from MORE0 on (after the four of ped-streets-data.js, which this run leaves alone). Cheongju Seongan-gil (gpu-a shots-1215-d)
+// --set incheon: the lane of Incheon Art Platform (OSM way 936373157, pedestrian), a paved lane without the furniture of a shopping street.
 // --set chuncheon needs no raw download. Reuse the same OSM pedestrian lines as the traffic graph.
 const set = process.argv.includes('--set') ? process.argv[process.argv.indexOf('--set') + 1] : '';
-if (!['', 'more', 'chuncheon'].includes(set)) throw new Error('Expected --set more or --set chuncheon');
-const suffix = set ? '-' + set : '', first = set === 'chuncheon' ? 5 : set === 'more' ? 4 : 0;
+if (!['', 'more', 'chuncheon', 'incheon'].includes(set)) throw new Error('Expected --set more, chuncheon or incheon');
+const suffix = set ? '-' + set : '', first = set === 'incheon' ? 6 : set === 'chuncheon' ? 5 : set === 'more' ? 4 : 0;
 const ROOT = path.resolve(import.meta.dirname, '..'), OUT = path.join(ROOT, 'public/props/ped-streets' + suffix + '-data.js'), CHECK = process.argv.includes('--check');
 const KEEP = new Set(['pedestrian', 'living_street', 'footway', 'path', 'secondary', 'tertiary']);
 function streets() {
+  if (set === 'incheon') return [['incheon', [[xz(126.6206352, 37.4725880), xz(126.6193712, 37.4732464)]]]];
   if (set !== 'chuncheon') {
     const raw = path.join(ROOT, 'raw/osm/ped-streets' + suffix + '-korea.json');
     if (!fs.existsSync(raw)) { console.log('[ped-streets] ' + path.relative(ROOT, raw) + ' 없음 (건너뜀)'); process.exit(0); }
@@ -51,7 +53,11 @@ for (const [si0, [id, ways]] of streets().entries()) {
   for (let tx = Math.floor((x0 - 60) / 500); tx <= Math.floor((x1 + 60) / 500); tx++) for (let tz = Math.floor((z0 - 60) / 500); tz <= Math.floor((z1 + 60) / 500); tz++) {
     const c = cellOf(tx, tz);
     for (const b of c.b) B.push(b);
-    for (const [hw, Q, rc, br] of c.r) if (!br && rc <= 6) for (let i = 0; i + 3 < Q.length; i += 2) R.push([Q[i], Q[i + 1], Q[i + 2], Q[i + 3], hw, rc]);
+    for (const [hw, Q, rc, br] of c.r) if (!br && rc <= 6) for (let i = 0; i + 3 < Q.length; i += 2) {
+      // Incheon: one straight piece of 326 m runs through the lane, only its middle third is the pedestrian way.
+      const n = set === 'incheon' ? Math.ceil(Math.hypot(Q[i + 2] - Q[i], Q[i + 3] - Q[i + 1]) / 4) : 1, at = (t, k) => t === n ? Q[i + 2 + k] : Q[i + k] + (Q[i + 2 + k] - Q[i + k]) * t / n;
+      for (let t = 0; t < n; t++) R.push([at(t, 0), at(t, 1), at(t + 1, 0), at(t + 1, 1), hw, rc]);
+    }
   }
   const inB = (x, z) => B.some(b => inPoly(x, z, b));
   const osmD = (x, z, ux, uz) => { let best = Infinity; for (const W of ways) for (let i = 1; i < W.length; i++) { const [ax, az] = W[i - 1], [bx, bz] = W[i], l = Math.hypot(bx - ax, bz - az) || 1; if (Math.abs(ux * (bx - ax) / l + uz * (bz - az) / l) < Math.cos(25 * Math.PI / 180)) continue; best = Math.min(best, segD(x, z, ax, az, bx, bz)); } return best; };
@@ -114,6 +120,8 @@ for (const [si0, [id, ways]] of streets().entries()) {
     if (ends.some(e => Math.hypot(e[0] - ex, e[1] - ez) < 6)) continue;
     ends.push([r1(ex), r1(ez), r3(Math.atan2(q.ux * sd, q.uz * sd)), r1(q.hw), q.c, si]);
   }
+  // Pieces numbered 2, 5, 8, ... carry no planter, bench or lamp (slots in ped-streets.js), and every second one a band.
+  if (set === 'incheon') { ends.length = 0; placed.sort((a, b) => a.x - b.x).forEach((q, i) => { q.k = i; }); for (const q of placed) q.k = 3 * q.k + 2; }
   for (const q of placed) P.push([r1(q.x), r1(q.z), r3(Math.atan2(q.ux, q.uz)), r1(q.len), r1(q.hw), q.c, si, q.k]);
   E.push(...ends);
   st[id] = { pieces: placed.length, m: Math.round(placed.reduce((a, q) => a + q.len, 0)), ends: ends.length, ground: placed.filter(q => q.c === 7).length };

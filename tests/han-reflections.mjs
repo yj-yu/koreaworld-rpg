@@ -86,6 +86,17 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
   assert.equal(pass.uniforms.riverClock,u.uF);
   assert.equal(pass.uniforms.riverLevel.value,han.waterY);
   const {position:p,normal:n,uv}=concrete.geometry.attributes;
+  // The roadway is painted in metres by the shader. A picture stretched over 30 m of deck blurs every line.
+  assert.equal(concrete.material.map,null);
+  assert.match(pass.fragmentShader,/vCast\.z<-\.5/);
+  assert.ok(!/\bhalf\b/.test(pass.fragmentShader),'a reserved word of GLSL ES');
+  const c=concrete.geometry.attributes.color, kinds=new Set();
+  for(let i=0;i<p.count;i++) if(uv.getX(i)>128) {
+    const w=Math.round(c.getY(i)*255)*2.56+Math.round(c.getZ(i)*255)/100, k=Math.round(c.getX(i)*255);
+    assert.ok(k<=4 && w>=7 && w<=60 && Math.abs(Math.abs(uv.getX(i)-256)-w/2)<.006,'deck edge '+[k,w,uv.getX(i)]);
+    kinds.add(k);
+  }
+  assert.equal(kinds.size,5);
   let cap=0;
   for(let i=0;i<p.count;i++){
     if(Math.hypot(p.getX(i)+3661,p.getZ(i)-3649)>32 || n.getY(i)<.99) continue;

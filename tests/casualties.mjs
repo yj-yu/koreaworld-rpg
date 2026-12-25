@@ -1,6 +1,6 @@
-// 체력과 쓰러진 사람 목록(public/life/casualties.js): 다치는 정도, 저절로 낫기, 구급차가 맡고 치료하는 순서, 아무도 갇히지 않는지
+// 체력과 쓰러진 사람 목록(public/life/casualties.js): 다치는 정도, 저절로 낫기, 구급차가 맡고 치료하는 순서, 아무도 혼자 일어나지 않는지
 import assert from 'node:assert/strict';
-import { createCasualties, harmOf, TREATED, ALONE, LIMIT, REST } from '../public/life/casualties.js';
+import { createCasualties, harmOf, TREATED, LIMIT, REST } from '../public/life/casualties.js';
 
 // 다치는 정도: 살짝 닿으면 0, 시속 32 km에서 100, 속도의 제곱, 노인과 아이는 더 크게
 assert.equal(harmOf(2), 0); assert.equal(Math.round(harmOf(9)), 100); assert.equal(Math.round(harmOf(4.5)), 25);
@@ -26,12 +26,18 @@ assert.ok(C.finish(e.id, 'amb2')); assert.equal(up, 1); assert.equal(C.hp('a'), 
 const f = C.collapse({ who: 'citizen', key: 'b', pos: body, onAway: () => away++ }); C.claim(f.id, 1); assert.ok(C.finish(f.id, 1, { away: true })); assert.equal(away, 1); assert.equal(f.state, 'gone');
 assert.deepEqual(log, ['down:a', 'claimed:a', 'released:a', 'claimed:a', 'treating:a', 'recovered:a', 'down:b', 'claimed:b', 'gone:b']);
 
-// 구급차가 오지 않거나, 맡고도 못 오거나, 치료를 끝내지 않아도 플레이어는 일어난다
-for (const stage of ['down', 'claimed', 'treating']) {
-  let n = 0; const p = C.collapse({ who: 'player', key: 'player', pos: body, onUp: () => n++ });
-  if (stage !== 'down') C.claim(p.id, 7); if (stage === 'treating') C.treat(p.id, 7);
-  C.step(LIMIT.player[stage] - 1); assert.equal(n, 0); C.step(2); assert.equal(n, 1, stage);
-  assert.equal(C.hp('player'), stage === 'treating' ? TREATED : ALONE); C.setHp('player', 100);
+// 플레이어는 아무도 못 와도 혼자 일어나지 않는다: 맡은 쪽이 못 오면 놓아주고, 끝내 아무도 없으면 'unrescued'를 되풀이해 알린다
+{
+  let n = 0; const p = C.collapse({ who: 'player', key: 'player', pos: body, onUp: () => n++ }); log.length = 0;
+  C.claim(p.id, 7); C.step(LIMIT.player.claimed + 1); assert.equal(p.state, 'down'); C.claim(p.id, 8); C.treat(p.id, 8); C.step(LIMIT.player.treating + 1); assert.equal(p.state, 'down'); assert.equal(p.by, null);
+  assert.deepEqual(log, ['claimed:player', 'released:player', 'claimed:player', 'treating:player', 'released:player']); log.length = 0;
+  for (let i = 0; i < 3; i++) C.step(LIMIT.player.down + 1); assert.deepEqual(log, Array(3).fill('unrescued:player')); assert.equal(n, 0); assert.equal(C.hp('player'), 0); assert.deepEqual(C.down(), [p]);
+  C.claim(p.id, 9); C.finish(p.id, 9); assert.equal(n, 1); assert.equal(C.hp('player'), TREATED); C.setHp('player', 100);
+}
+// 시민도 혼자 일어나지 않는다: 플레이어가 곁에 있으면 그대로 누워 있고, 멀어지면 병원으로 실려 간 것으로 친다
+{
+  const P = { x: 0, z: 0 }; globalThis.__game = { st: { pos: P } }; let n = 0, gone = 0; const q = C.collapse({ who: 'citizen', key: 'q', pos: body, onUp: () => n++, onAway: () => gone++ });
+  C.step(LIMIT.other.down + 1); assert.deepEqual(C.down(), [q]); P.x = 500; C.step(1); assert.equal(gone, 1); assert.equal(n, 0); delete globalThis.__game;
 }
 // 시민: 맡은 구급차가 못 오면 다시 부를 수 있게 돌려놓는다. 몸이 사라지면 구급차도 안다
 const g = C.collapse({ who: 'citizen', key: 'c', pos: body }); C.claim(g.id, 1); C.step(LIMIT.other.claimed + 1); assert.deepEqual(C.down(), [g]);

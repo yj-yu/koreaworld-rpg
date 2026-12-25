@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PED_STREETS } from '../public/props/ped-streets-data.js';
+import { PED_STREETS_INCHEON } from '../public/props/ped-streets-incheon-data.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), OUT = path.join(ROOT, 'public/traffic-ext/car-free-more.json'), CHECK = process.argv.includes('--check');
 // [id, street number in ped-streets-data.js (ped-streets.js IDS order)]
@@ -19,6 +20,8 @@ export const STREETS = [['chungjang', 2]];
 // 2026-12-13), whose pedestrian ways are mostly in car-free.json already; only its pieces more than AWAY m from car-free.json's lines go
 // here (the lane at the street's east end, 36.3304,127.4317 to 36.3309,127.4320, a class 4 tile road cars drove), so no line is doubled
 export const STREETS_MORE = [['eunhaeng', 3]];
+// wSites: lanes of single sites, paved but no shopping street (no crowd of its own). Only car-free.js reads them.
+export const SITES = [['incheon', 6]];
 export const AWAY = 4;
 const JOIN = 1.5, r1 = v => Math.round(v * 10) / 10;
 const CF = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/traffic-ext/car-free.json'), 'utf8')).w, CS = [];
@@ -27,7 +30,7 @@ const segD = (x, z, [ax, az, bx, bz]) => { const vx = bx - ax, vz = bz - az, l2 
 const chain = (list, keep) => {
 const rows = [];
 for (const [, si] of list) {
-  const P = PED_STREETS.p.filter(q => q[6] === si).sort((a, b) => a[7] - b[7]);
+  const P = [...PED_STREETS.p, ...PED_STREETS_INCHEON.p].filter(q => q[6] === si).sort((a, b) => a[7] - b[7]);
   let cur = null, end = null;
   const flush = () => { if (cur && cur.length >= 5) rows.push(cur); cur = null; };
   for (const [x, z, yaw, len] of P) {
@@ -41,7 +44,7 @@ for (const [, si] of list) {
 return rows;
 };
 const rows = chain(STREETS, () => true), rowsMore = chain(STREETS_MORE, (x, z) => !CS.some(c => segD(x, z, c) <= AWAY));
-const out = JSON.stringify({ src: 'public/props/ped-streets-data.js (OpenStreetMap contributors, ODbL)', note: 'estimated car-free pedestrian shopping streets', streets: STREETS.map(s => s[0]), w: rows, streetsMore: STREETS_MORE.map(s => s[0]), wMore: rowsMore }) + '\n';
+const out = JSON.stringify({ src: 'public/props/ped-streets-data.js (OpenStreetMap contributors, ODbL)', note: 'estimated car-free pedestrian shopping streets', streets: STREETS.map(s => s[0]), w: rows, streetsMore: STREETS_MORE.map(s => s[0]), wMore: rowsMore, wSites: chain(SITES, () => true) }) + '\n';
 if (CHECK) {
   const ok = fs.existsSync(OUT) && fs.readFileSync(OUT, 'utf8') === out;
   console.log(ok ? `[car-free-more] check ok (${rows.length} rows)` : '[car-free-more] check: public/traffic-ext/car-free-more.json is stale'); process.exit(ok ? 0 : 1);

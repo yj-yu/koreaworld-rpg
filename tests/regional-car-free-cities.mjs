@@ -94,7 +94,7 @@ async function run(la, lo, secs, hour, wd) {
   return S;
 }
 const res = [];
-for (const [name, la, lo] of [['cheongju-seongan 36.63439,127.48913', 36.63439, 127.48913], ['chuncheon-myeongdong 37.87837,127.72602', 37.87837, 127.72602]]) {
+for (const [name, la, lo] of [['cheongju-seongan 36.63439,127.48913', 36.63439, 127.48913], ['chuncheon-myeongdong 37.87837,127.72602', 37.87837, 127.72602], ['incheon-art-platform 37.47292,126.62000', 37.47292, 126.62]]) {
   const S = await run(la, lo, 40, 21, 5);
   console.log(`[info] ${name} Fri 21:00: ${S.live} live regional edges, ${S.flagged} flagged car-free near the shot (${S.along} along a line unflagged), car samples on flagged edges ${S.carOnCf} (buses ${S.busOnCf}), ${S.seen} vehicle samples in 250 m; vehicles on car-free streets ${S.onCf} ${JSON.stringify(S.samples)}, at the eye ${S.eye} ${JSON.stringify(S.eyeS || [])}`);
   res.push([name, S]);

@@ -83,7 +83,7 @@ export function createService(c) {
   // ---- 이야기: yield마다 한 프레임 ----
   const wait = function* (j, sec) { for (let t = 0; t < sec; t += j.dt) yield; };
   const until = function* (j, f, sec = Infinity) { for (let t = 0; t < sec; t += j.dt) { if (f()) return true; yield; } return false; };
-  const swing = function* (j, to) { const from = j.car.door(SEAT); for (let t = 0; t < .7; t += j.dt) { j.car.swing(SEAT, from + (to - from) * t / .7); yield; } j.car.swing(SEAT, to); };
+  const swing = function* (j, to) { const from = j.car.door(SEAT), [x, z] = j.car.at(...j.car.handle(SEAT)); globalThis.__koopSfx?.cue?.(to ? 'door_open' : 'door_close', .5, x, z, { delay: to ? 0 : .5 }); for (let t = 0; t < .7; t += j.dt) { j.car.swing(SEAT, from + (to - from) * t / .7); yield; } j.car.swing(SEAT, to); };
   const door = function* (j, to) { j.act = { do: 'open_door', side: 'R', over: true }; yield* wait(j, .35); yield* swing(j, to); j.act = null; };
   const walk = (j, spot, face, near = .2, sec = 9) => { const [x, z] = j.car.at(...spot); return until(j, () => j.me.go(x, z, { speed: 1.5, near, face }), sec); };
 

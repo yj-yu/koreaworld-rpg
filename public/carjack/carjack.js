@@ -31,14 +31,17 @@ export function createCarjack(g) {
   import(new URL('./occupants.js', import.meta.url).href).then(m => { panes = m.createPanes(THREE); oc = m; }).catch(() => {});
   // 체력과 쓰러진 사람 목록(life/casualties.js), 내 체력 표시(life/health-hud.js). 못 받으면 예전처럼 넘어졌다 일어난다
   let CA = null, harmOf = () => 0, feetOf = null, STREET = 6, healthHud = null;
-  import(new URL('../life/casualties.js', import.meta.url).href).then(m => { ({ harmOf, feetOf, STREET } = m); CA = m.casualties; }).catch(() => {});
+  import(new URL('../life/casualties.js', import.meta.url).href).then(m => { ({ harmOf, feetOf, STREET } = m); CA = m.casualties;
+    // 아무도 구하러 오지 못했다: 정신을 잃은 사이 병원으로 옮겨진다. 교통이 켜져 있으면 ambulance.js가 먼저 맡는다
+    CA.on((k, e) => { if (k === 'unrescued') setTimeout(() => { if (e.state === 'down') import(new URL('../life/blackout.js', import.meta.url).href).then(b => b.faint(e, { toast })).catch(() => {}); }, 0); });
+  }).catch(() => {});
   import(new URL('../life/health-hud.js', import.meta.url).href).then(m => { healthHud = m.createHealthHud(D); }).catch(() => {});
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
   // ---- 문구 ----
   const T = {
     take: '빼앗기', takeCop: '순찰차 빼앗기', takeParked: '세워 둔 차 훔치기', takeBike: '세워 둔 오토바이 훔치기', alarm: '🚨 도난 경보가 울립니다', parkedTheft: '주차 차량 도난', jacked: '🚗 차량 탈취! ({n}대째)', bail: '🤸 달리는 차에서 뛰어내렸습니다',
-    fpOn: '👁 1인칭 시점 (C 키로 되돌리기)', fpOff: '🎥 3인칭 시점', hit: '😵 차에 치였습니다!', healed: '🚑 치료를 받고 일어났어요', helped: '🤝 지나가던 사람의 부축으로 일어났어요', cash: '💰 글러브박스에서 {w}원을 찾았습니다',
+    fpOn: '👁 1인칭 시점 (C 키로 되돌리기)', fpOff: '🎥 3인칭 시점', hit: '😵 차에 치였습니다!', healed: '🚑 치료를 받고 일어났어요', cash: '💰 글러브박스에서 {w}원을 찾았습니다',
     radioOff: '📻 라디오 끔', theft: '차량 탈취', copTheft: '순찰차 탈취', witness: '목격자 신고', punch: '👊 퍽! 운전자가 반격했습니다', bang: '✊ 쾅쾅! 운전자가 창문을 두드립니다',
     helpT: '차량 탈취, 시점',
     help: [['가까운 차 빼앗기 (세워 둔 차 포함), 내리기 (달리는 중이면 뛰어내리기)', 'F'], ['1인칭, 3인칭 시점 바꾸기 (걷기, 운전)', 'C'], ['운전 중 라디오 채널 바꾸기', 'R'], ['운전 중 높이 뛰어 0.7초 넘게 날면 스턴트 보너스', ''], ['운전 중 도색 (3,000원, 경찰 없으면 수배 해제)', 'P'], ['택시를 몰면 손님이 노란 기둥에서 기다림', ''], ['차고(V)에서 구급차, 소방차를 고르면 119 출동 임무', ''], ['운전 중 네온 언더글로우 (2,000원, 색 바꾸기)', 'Shift+P'], ['차 지붕에 뛰어올라 타고 가기', 'Space']],
@@ -129,7 +132,7 @@ export function createCarjack(g) {
     knock = { vx: dx / d * 4.2, vz: dz / d * 4.2, vy: 2.6, spin: 3, roll: random() < .5 ? -1 : 1, t: 0, land: 0, ang: 0, yaw: st.yaw, hurt: false };
     P.y += .15; st.vy = 0; st.onGround = false; velVec.set(0, 0, 0); shake = .4; st.seat = knockCtl; CA?.hurt('player', 100); // 터진 차 안에 있던 사람은 크게 다친다
   }
-  // ---- 1a-2. 내 체력: 바닥나면 쓰러진 채 구급대원을 기다린다 (life/casualties.js). 치료가 끝나거나 기다리는 시간이 지나면 일어난다.
+  // ---- 1a-2. 내 체력: 바닥나면 쓰러진 채 구급대원을 기다린다 (life/casualties.js). 혼자 일어나지는 않는다.
   //   세게 부딪힌 차 안에서는 다치기만 하고, 내려야 쓰러진다(에어백과 안전띠, 단순화). 시속 61 km 넘게 한 번에 잃으면 튕겨 나와 쓰러진다(throwMe). 권능으로 날거나 순간이동하면 겨우 추스른 것으로 친다.
   let me = null, meX = 0, meZ = 0, carHp = 100, carId = null, blastN = 0;
   const ME = 'player';
@@ -149,7 +152,7 @@ export function createCarjack(g) {
       if (!knock) knock = { vx: 0, vz: 0, vy: 0, spin: 2, roll: 1, t: 0, land: 0, ang: 0, yaw: st.yaw, hurt: true };
       st.seat = knockCtl;
       me = CA.collapse({ who: 'player', key: ME, feet: true, pos: () => ({ x: P.x, y: P.y, z: P.z, yaw: knock?.yaw ?? st.yaw }),
-        onUp: () => { me = null; toast(CA.hp(ME) > CA.ALONE ? T.healed : T.helped); if (knock) { knock.hurt = false; knock.land = knock.t - 2.2; } }, onAway: () => { me = knock = null; if (st.seat === knockCtl) st.seat = null; g.getPerson()?.rotation.set(0, st.yaw, 0); } }); // 구급차가 태우고 떠난다: 이어서 life/carried.js가 몸을 맡는다
+        onUp: () => { me = null; toast(T.healed); if (knock) { knock.hurt = false; knock.land = knock.t - 2.2; } }, onAway: () => { me = knock = null; if (st.seat === knockCtl) st.seat = null; g.getPerson()?.rotation.set(0, st.yaw, 0); } }); // 구급차가 태우고 떠난다: 이어서 life/carried.js가 몸을 맡는다
     }
   }
   function knockCtl(dt) {

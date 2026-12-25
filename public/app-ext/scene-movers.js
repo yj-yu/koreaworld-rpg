@@ -20,7 +20,7 @@ export function jetThrust({ speed = 0, acc = 0, air = false, climb = 0 } = {}) {
 export const STAGE_THRUST = { release: .04, push: .04, taxi: .14, roll: 1, climb: .95, cruise: .5, approach: .38, land: .55, arrive: .12, dock: .04 };
 
 export function createMovers(G = () => globalThis.__game) {
-  const out = { craft: null, trains: [], crossings: [], boats: [], work: [], jets: [] };
+  const out = { craft: null, trains: [], crossings: [], boats: [], ships: [], work: [], jets: [] };
   let last = NaN, found = new Map(), lookAt = -1e9, prev = null, touch = 0;
   const seen = new Map(); // 묶음 이름 → 지난 자리들
 
@@ -73,6 +73,14 @@ export function createMovers(G = () => globalThis.__game) {
     old.length = to;
   }
 
+  // 항구의 정기선과 큰 유람선(harbours/runtime.js가 움직인다). 물보라는 제 모듈이 그리므로 boats와 따로 둔다
+  const sailed = new Map();
+  function ships(g, dt, L) {
+    const list = g.portBoats?.sailing?.().map(o => ({ ...o, kind: 'coastal' })) || [], C = g.cruise; if (C?.shown) list.push({ id: 'cruise', kind: 'cruise', x: C.at.x, y: 0, z: C.at.z });
+    out.ships = list.filter(o => hypot(o.x - L.x, o.z - L.z) < 1500); for (const o of out.ships) { const p = sailed.get(o.id), l = p ? hypot(o.x - p.x, o.z - p.z) : 0; o.v = p && dt > 0 && l < JUMP ? p.v + (l / dt - p.v) * min(1, dt * 2) : 0; }
+    sailed.clear(); for (const o of out.ships) sailed.set(o.id, o);
+  }
+
   // now 밀리초. 같은 화면에서 두 번 부르면 처음 값을 그대로 돌려준다
   function update(now, L) {
     const g = G(); if (!g?.st) return out;
@@ -89,7 +97,7 @@ export function createMovers(G = () => globalThis.__game) {
     const api = g.scene?.userData?.trainsApi?.();
     out.trains = (api?.all || api?.trains || []).map(t => trainAt(t, L));
     out.crossings = (api?.crossings?.list || []).filter(c => c.on);
-    out.boats = []; out.work = [];
+    out.boats = []; out.work = []; ships(g, dt, L);
     if ((g.st.mode === 'drive' || g.fleet?.sea?.crew) && g.fleet?.isBoat && !g.st.car.wrecked) { // 내가 몰거나 선원이 모는 어선(fleet-boat.js)
       const c = g.st.car; out.boats.push({ id: 'mine', kind: 'fishing', len: 11.4, wid: 3.56, x: c.pos.x, y: c.pos.y, z: c.pos.z, v: Math.abs(c.speed || 0), fx: -sin(c.yaw), fz: -cos(c.yaw), moved: true });
     }

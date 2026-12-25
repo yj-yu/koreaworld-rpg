@@ -122,8 +122,8 @@ assert.ok(Math.hypot(me.x - 3, me.z - 5) < 1e-6 && Math.hypot(st.pos.x - 3 - .9 
 CA.place(me.id, 'amb', null); run(.2); assert.ok(Math.abs(st.pos.y) < 1e-6);
 CA.finish(me.id, 'amb'); run(1.5);
 assert.ok(!st.seat && !cj.down && Math.abs(person.rotation.x) < 1e-6 && CA.hp('player') === 80, 'treated and walking again');
-// 구급차가 오지 않아도 갇히지 않고, 누워 있는 동안 순간이동하거나 날아오르면 그 자리에서 끝난다
-CA.hurt('player', 200); run(1); assert.ok(cj.down); run(46); assert.ok(!cj.down && !st.seat && CA.hp('player') >= 30, 'up alone when no ambulance comes');
+// 구급차가 오지 않아도 혼자 일어나지 않는다. 누워 있는 동안 순간이동하거나 날아오르면 그 자리에서 끝난다
+CA.hurt('player', 200); run(1); assert.ok(cj.down); run(60); me = cj.down; assert.ok(me && st.seat && CA.hp('player') === 0, 'never up alone'); CA.claim(me.id, 'amb'); CA.finish(me.id, 'amb'); run(1.5); assert.ok(!cj.down && !st.seat);
 CA.hurt('player', 200); run(1); me = cj.down; CA.claim(me.id, 'amb'); st.pos.x += 500; run(.2); assert.ok(!cj.down && me.state === 'gone' && CA.hp('player') === 30);
 run(2); CA.hurt('player', 200); run(1); st.mode = 'fly'; run(.2); assert.ok(!cj.down && !CA.list.length && !st.seat); st.mode = 'walk';
 CA.setHp('player', 100); run(3); assert.ok(!st.seat);

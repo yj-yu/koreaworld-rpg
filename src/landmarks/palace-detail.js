@@ -46,7 +46,7 @@ const finishes={
   'changdeok-bridge':[1.34], 'deoksu-bridge':[1.96], okcheongyo:[1.92],
   fence:[1.19,1,1,.84], seokjojeon:[1.41]
 };
-function finish(name,m){
+export function finish(name,m){
   const [stone,red,paint,tile]=finishes[name],id=m.name;
   const tint=(v,r,g,b)=>m.color.setRGB(v*r,v*g,v*b);
   if(name==='seokjojeon'){

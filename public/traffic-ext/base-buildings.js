@@ -120,6 +120,7 @@ export function createBaseBuildings({ THREE, scene, coll, ground, night, asset, 
       for (const s of shown.values()) {
         const g = s.gate; if (!g) continue;
         g.open = min(1, max(0, g.open + (g.want > now ? dt / 1.8 : -dt / 2.6))); if (g.open === s.was || !mesh) continue; s.was = g.open;
+        if (g.open > 0 && g.open < 1) globalThis.__koopSfx?.hold?.('shutter_roll', .3, g.x, g.z, { ref: 9, far: 90 });
         const A = mesh.geometry.attributes.position; let lo = Infinity, hi = 0;
         for (const [i, y] of s.G.doors) { const k = (s.at + i) * 3 + 1; A.array[k] = min(s.floor + GARAGE.HIGH, y + g.open * (GARAGE.HIGH + .4)); lo = min(lo, k - 1); hi = max(hi, k + 2); }
         if (hi) { A.clearUpdateRanges?.(); A.needsUpdate = true; }

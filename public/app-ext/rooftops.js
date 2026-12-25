@@ -1,7 +1,8 @@
 // 번들 밖 모듈(public/app-ext): src 의 같은 이름 파일(번들 안, 작음)이 자료(JSON) 받기 J 와 의존성을 넘겨 make 를 부르고 같은 이름으로 내보냄(게임은 URL, node 는 파일 경로로 불러옴)
 // Push 7..12: 서울 옥상,입면,도로,보도,따릉이,공원,문주,빌라현관 통합 인스턴서
 // Does (x, z) stand on a wall that the city itself gave a shop front? list: colliders of the tile. Such a wall has its own boards, awnings
-//   and doors, so the loose awning set (board, striped awning, two planters) would cover the neighbour's sign (Gasan, 2026-12).
+//   and doors, so the loose awning set (board, striped awning, two planters) would cover the neighbour's sign (Gasan, 2026-12),
+//   and so would a glass canopy on posts (Noryangjin, 2026-12).
 export function onShopWall(list, x, z) {
   return (list || []).some(({ pts: P, tops }) => tops && Object.keys(tops).some(k => {
     const i = +k * 2, j = (i + 2) % P.length, dx = P[j] - P[i], dz = P[j + 1] - P[i + 1], L = Math.hypot(dx, dz), u = x - P[i], v = z - P[i + 1];
@@ -998,7 +999,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
       if (share && Mabs(Msin(x * 12.9898 + z * 78.233) * 43758.5453) % 1 > share) continue;
       // a pair of street bins inside a recycling shed stood in its bins
       if (meta.files[i] === LITTER && S.some(b => meta.files[b[0]] === 'recycling-bins' && d2(b[1], b[3], x, z) < 9)) continue;
-      if (meta.files[i] === 'commercial-awning' && onShopWall(coll.byChunk?.get(`${Math.floor(x / 500)},${Math.floor(z / 500)}`), x, z)) continue;
+      if ((meta.files[i] === 'commercial-awning' || meta.files[i] === 'building-glass-canopy') && onShopWall(coll.byChunk?.get(`${Math.floor(x / 500)},${Math.floor(z / 500)}`), x, z)) continue;
       const own = stands.has(i);
       if (own && inExit(x, z)) continue;
       if (KERBSIDE.has(meta.files[i])) {

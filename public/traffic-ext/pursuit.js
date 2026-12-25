@@ -367,8 +367,9 @@ export function createPursuit(ctx) {
     room: ag => !!FT?.room(ag),
     receive: (ag, n) => !!FT?.receive(ag, n, plX, plZ),
     get near() { return !!FT?.near; },
+    // 쓰러져 있거나 병원에 실려 간 동안에는 따돌린 것이 아니다(custody.tended)
     // 순찰차나 걸어서 쫓는 경찰관이 플레이어를 보는가(src/traffic/index.js wanted.tick)
-    get sees() { return sees || !!FT?.near; },
+    get sees() { return sees || !!FT?.near || !!DP()?.custody?.tended; },
     /** 경찰서에서 나온 차들: Map(차 -> { base }) */
     away,
     get officers() { return FT?.officers || []; },

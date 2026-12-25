@@ -35,7 +35,7 @@ const lineIndex = rows => {
   return { S, segsAt: (x, z) => G.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)) || [] };
 };
 export function createCarFree(data, yards = null, village = null, more = null, parks = null) {
-  const { S, segsAt } = lineIndex(data?.w), Y = lineIndex(yards?.w), VL = lineIndex([...(village?.walks || []).flatMap(w => w.paths.map(p => [2, ...p])), ...(more?.w || []), ...(more?.wMore || [])]);
+  const { S, segsAt } = lineIndex(data?.w), Y = lineIndex(yards?.w), VL = lineIndex([...(village?.walks || []).flatMap(w => w.paths.map(p => [2, ...p])), ...(more?.w || []), ...(more?.wMore || []), ...(more?.wSites || [])]);
   const segD = (x, z, s) => { const dx = s[2] - s[0], dz = s[3] - s[1], L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L)); return Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t); };
   // within m of any car-free line
   const near = (x, z, m) => segsAt(x, z).some(i => segD(x, z, S[i]) < m) || VL.segsAt(x, z).some(i => segD(x, z, VL.S[i]) < m);

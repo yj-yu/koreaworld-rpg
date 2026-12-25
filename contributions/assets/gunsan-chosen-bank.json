@@ -1,0 +1,19 @@
+{
+  "id": "gunsan-chosen-bank",
+  "kind": "landmark",
+  "name": "Former Bank of Chosen Gunsan Branch (구 조선은행 군산지점)",
+  "files": [
+    "models/heroes/gunsan-chosen-bank.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7141965,
+    35.9892656
+  ],
+  "notes": "Former Bank of Chosen of 1922, today the Gunsan Modern Architecture Museum. Plan from OpenStreetMap way 842713151, heights counted on open photographs to about 0.3 m. The sides, the back and the depth of the portal are estimates. All textures are drawn in code."
+}

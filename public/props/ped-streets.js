@@ -24,16 +24,34 @@ import { PED_STREETS } from './ped-streets-data.js';
 //   sa4: the car-free pedestrian street read as a plain road), banner colours deep green and cream
 import { PED_STREETS_MORE } from './ped-streets-more-data.js';
 import { PED_STREETS_CHUNCHEON } from './ped-streets-chuncheon-data.js';
+import { PED_STREETS_INCHEON } from './ped-streets-incheon-data.js'; // paving only
 // Keep the paving and the shop-front exclusion slots on the same set of streets.
-const streets = [PED_STREETS, PED_STREETS_MORE, PED_STREETS_CHUNCHEON];
+const streets = [PED_STREETS, PED_STREETS_MORE, PED_STREETS_CHUNCHEON, PED_STREETS_INCHEON];
 const pieces = streets.flatMap(s => s.p), ends = streets.flatMap(s => s.e);
+// Granite setts on the paving, no texture: 0.6 x 0.3 m stones in running bond on the slabs (0.3 m thick), 0.3 m squares on the bands and
+// edge strips. Size and tone are estimates. Far away it fades to the plain colour. The map place is measured once per piece (see hanok-lanes.js).
+export const setts = sh => {
+  sh.vertexShader = 'varying vec3 vPave;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  { vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+    vPave = vec3(position.x * sc.x + 64., mod(dot(instanceMatrix[3].xyz, instanceMatrix[2].xyz / sc.z), 512.) + position.z * sc.z,
+      normal.y < .5 ? 0. : abs(sc.y - .3) < .004 && sc.x > 1.9 ? 1. : abs(sc.y - .02) < .002 ? 2. : 0.); }`);
+  sh.fragmentShader = 'varying vec3 vPave;\nfloat pave1(vec2 p) { p = fract(p * vec2(.1031, .1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  if (vPave.z > .5) {
+    float fw = max(length(fwidth(vPave.xy)), .0015), near = 1. - smoothstep(.04, .14, fw), row = floor(vPave.y / .3), w = vPave.z > 1.5 ? .3 : .6;
+    float x = vPave.x / w + .5 * mod(row, 2.) * step(vPave.z, 1.5); vec2 c = vec2(floor(x), row), e = (.5 - abs(vec2(fract(x), fract(vPave.y / .3)) - .5)) * vec2(w, .3);
+    float joint = (1. - smoothstep(.004, .004 + fw, min(e.x, e.y))) * min(1., .008 / fw), stone = pave1(c), grain = pave1(floor(vPave.xy * 160.));
+    vec2 g = vPave.xy / 2.7, gi = floor(g), gf = g - gi; gf *= gf * (3. - 2. * gf);
+    float worn = mix(mix(pave1(gi), pave1(gi + vec2(1., 0.)), gf.x), mix(pave1(gi + vec2(0., 1.)), pave1(gi + 1.), gf.x), gf.y);
+    diffuseColor.rgb *= (.86 + .16 * worn) * mix(.95, (.84 + .22 * stone + .1 * (grain - .5) * (1. - smoothstep(.004, .012, fw))) * (1. - .5 * joint), near);
+  }`);
+};
 // A row of clipped evergreens 1.8 m long along z, on soil at height 0
 export function planting(k) {
   const lv = k.lv;
   for (let i = 0; i < 5; i++) shrubby(k, (i & 1 ? .02 : -.02), -.03, -.72 + i * .36, .36, .44 + (i * 7 % 5) * .022, .235, [0, 80, 190][lv], [0, .1, .068][lv], shade([.062, .088, .026], lv ? 1.25 : 2.4), 31 + i * 17, { n: [5, 6, 8][lv], m: [2, 3, 4][lv] });
 }
 const rows = [], row = (T, lv) => rows[lv] ||= toGeometry(T, shape(planting, lv));
-export const IDS = ['dongseong', 'gwangbok', 'chungjang', 'eunhaeng', 'seongan', 'chuncheon'];
+export const IDS = ['dongseong', 'gwangbok', 'chungjang', 'eunhaeng', 'seongan', 'chuncheon', 'incheon'];
 // [BLDG-B] the prop slots of pieces P (placeSteps' rule, before its free checks): [x, z, r] circles of the planter (r 1.05), the bench
 //   2.3 m along from it (0.85), the banner lamp pole (0.8: its banner arm) and the end bollards (E, 0.75: room to pass a 1.8 m delivery bike, a 0.45 m circle in shop-fronts.js); public/props/shop-fronts.js keeps its floor
 //   props off them
@@ -186,6 +204,7 @@ export function make(L) {
     });
     // 메시 이름(gpu-a 촬영,__game 장면 검색용)
     api.mesh.name = 'ped-streets';
+    api.mesh.material.onBeforeCompile = setts; api.mesh.material.customProgramCacheKey = () => 'ped-streets-setts';
     // Match roadDepth in src/surface-highlights.js so the asphalt stays below the paving at a distance.
     Object.assign(api.mesh.material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     // 밤 빛 웅덩이 ped-street-light-pools: 길 가로등 웅덩이 메시(streetlight-pools) 재질을 같이 씀(같은 셰이더, uGlow 해질녘 0.6,밤 1), 밤에만(DC +1), 새 재질 없음

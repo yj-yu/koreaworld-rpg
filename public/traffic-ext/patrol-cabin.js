@@ -12,6 +12,7 @@
 //     car.alight(i, height) -> { n, k } whoever sits there gets out to car.stand(i), the way back of board(); k 0: out, n is yours again. null: empty seat
 //     car.sit(i, k, from) -> { x, y, z, yaw, seated }     the same way for the player's own body: k 0 standing ~ 1 seated
 //     car.free()           it starts to drive: the drawn car glides from where it was parked onto the lane
+//     car.roll(path)       drives the drawn car along [[x, z], ...] to where the street car now stands, then free(). car.rolling until it is there
 //     car.step(dt)         call it once a frame, before the bodies are drawn
 import { cabinOf, sitIn, createPanes } from '../carjack/occupants.js';
 import { wheelRig } from '../app-ext/fleet-wheels.js';
@@ -118,7 +119,7 @@ export async function openPatrol({ THREE, scene, g, ag, veil, id = 'police_ev', 
   const spin = wheelRig(model), rest = { position: whole.geo.attributes.position.array, normal: whole.geo.attributes.normal.array }, skin = body.geometry === whole.geo ? (rest.position = rest.position.slice(), rest.normal = rest.normal.slice(), whole.geo) : body.geometry, panes = createPanes(THREE), riders = [], open = [0, 0, 0, 0], v = new THREE.Vector3();
   model.name = 'patrol-ride'; model.traverse(o => { if (o === body) o.castShadow = o.receiveShadow = true; });
   const m = ag.motion, now = () => ({ x: m[4], y: m[5], z: m[6], p: (m[10] || 0) + (ag.bp || 0), yaw: m[9], r: ag.br || 0 });
-  let park = now(), glide = -1, last = null, t = 0;
+  let park = now(), glide = -1, last = null, t = 0, way = null, pace = 0, bend = 0;
   const place = o => { model.position.set(o.x, o.y, o.z); model.rotation.set(o.p, o.yaw, o.r, 'YXZ'); model.updateMatrixWorld(true); };
   place(park); scene.add(model); veil(ag, true);
   const side = i => i % 2 ? -1 : 1, seat = i => model.localToWorld(v.set(cabin.seats[i][0], cabin.seats[i][1] + LIFT - SIT, cabin.seats[i][2]));
@@ -139,9 +140,18 @@ export async function openPatrol({ THREE, scene, g, ag, veil, id = 'police_ev', 
       seat(i); const e = ease((k - .1) / .9), down = ease((k - .25) / .6), yaw = from.yaw + turn(from.yaw, model.rotation.y) * ease(k / .8);
       return { x: mix(from.x, v.x, e), y: mix(from.y, v.y, down), z: mix(from.z, v.z, e), yaw, seated: k > .32 };
     },
-    free() { if (glide < 0) { glide = 0; park = { x: model.position.x, y: model.position.y, z: model.position.z, p: model.rotation.x, yaw: model.rotation.y, r: model.rotation.z }; } },
+    get rolling() { return !!way || glide >= 0 && glide < 1; },
+    roll(path) { way = [car.at(0, 0), ...path]; pace = 0; bend = 0; },
+    free() { way = null; if (glide < 0) { glide = 0; park = { x: model.position.x, y: model.position.y, z: model.position.z, p: model.rotation.x, yaw: model.rotation.y, r: model.rotation.z }; } },
     step(dt) {
       t += dt;
+      if (way) { // 길을 따라 천천히 몬다: 4 m 앞을 보고 꺾고, 다 와서는 차로에 맞춰 들어간다. 맴돌면 그만둔다
+        const p = model.position, to = now(), left = hypot(to.x - p.x, to.z - p.z); while (way.length > 1 && hypot(way[0][0] - p.x, way[0][1] - p.z) < 4) way.shift();
+        const yaw = model.rotation.y, err = turn(yaw, atan2(way[0][0] - p.x, way[0][1] - p.z)), want = left < 9 ? 2.5 : Math.abs(err) > .7 ? 2.4 : 5; bend += dt;
+        pace += max(-5 * dt, min(2.5 * dt, want - pace)); const y2 = yaw + max(-1, min(1, err * 2)) * pace / 5.5 * dt, y = to.y + (p.y - to.y) * max(0, 1 - dt * 2);
+        place({ x: p.x + sin(y2) * pace * dt, y, z: p.z + cos(y2) * pace * dt, p: to.p, yaw: y2, r: 0 }); spin?.(pace * dt, max(-.5, min(.5, err)));
+        if (left < 5.5 || bend > 12) car.free();
+      }
       if (glide >= 0) { // 서 있던 자리에서 차로로 미끄러지지 않고 굴러 들어간다: 방향도 같이 맞춘다
         const to = now(); glide = min(1, glide + dt / GLIDE); const k = ease(glide);
         place(k >= 1 ? to : { x: mix(park.x, to.x, k), y: mix(park.y, to.y, k), z: mix(park.z, to.z, k), p: mix(park.p, to.p, k), yaw: park.yaw + turn(park.yaw, to.yaw) * k, r: mix(park.r, to.r, k) });

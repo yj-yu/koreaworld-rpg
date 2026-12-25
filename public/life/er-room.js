@@ -127,7 +127,7 @@ export function createEr({ dispatch = null, toast = null } = {}) {
       try {
         const q = await g.ensureQuests?.(), has = q?.addWon ? q.stats?.().won ?? q.state?.won ?? 0 : Infinity, { pay: n, owe } = q?.addWon ? settle(has, J.due, debt()) : { pay: 0, owe: 0 };
         if (n > 0 && q.addWon(-n) === false) return;
-        if (n > 0) { logSpend('🏥', base.name, n); globalThis.__koopSfx?.cue?.('kiosk_tap', .35); }
+        if (n > 0) { logSpend('🏥', base.name, n); globalThis.__koopSfx?.cue?.('card_pay', .4); }
         debt(owe); J.paid = true;
         toast?.(owe > 0 ? `🏥 지갑이 모자라 나라가 먼저 냈어요(응급의료비 대지급). 남은 ${won(owe)}은 다음에 갚아요` : by === 'heli' ? `🏥 병원비 ${won(n)}을 냈어요. 응급헬기는 무료예요` : `🏥 병원비 ${won(n)}을 냈어요. 구급차는 무료예요`);
       } finally { J.busy = false; }
@@ -151,6 +151,7 @@ export function createEr({ dispatch = null, toast = null } = {}) {
         if (go(doctor, HUB.x - 1.72, HUB.z + .4, { speed: 1.3, near: .15, face: PI / 2 })) doctor.act('counter', { arg: { height: 1.06 } }); else doctor.act(null);
         if (go(nurse, HUB.x + 1.72, HUB.z - .6, { speed: 1.3, near: .15, face: -PI / 2 })) nurse.act('counter', { arg: { height: 1.06 } }); else nurse.act(null);
       }
+      { const [mx, mz] = s.at(bed.x, bed.z), [ox, oz] = s.at(BEDS[4].x, BEDS[4].z); globalThis.__koopSfx?.hold?.('monitor', near ? .16 : .06, mx, mz, { ref: 3, far: 26 }); globalThis.__koopSfx?.hold?.('monitor', .07, ox, oz, { ref: 3, far: 26 }); } // 병상의 심전도 감시기
       staff(nurse2, 1); triage.act('type', { arg: { height: .74 } }); s.near(...PAY, 1.6) ? clerk.act('talk_hand') : clerk.act('type', { arg: { height: 1.0 } });
       for (const q of inBed) q.m.act('on_stretcher'); waiting[0].act('phone'); waiting[1].act('hands_lap');
       s.focus(J.phase === 'free' ? 1.6 : J.phase === 'edge' ? 1.2 : .35); s.dist = near ? 3.4 : 3.2;

@@ -128,7 +128,10 @@ export function swap(T,e){
     const {base}=o.khsIndex;
     if(!active.length){g.setIndex(base);g.setDrawRange(0,Infinity);continue;}
     if(['gwanghwamun','daehanmun','changdeokgung-donhwamun'].includes(e.id)){
-      g.setDrawRange(0,0);continue;
+      g.setDrawRange(0,0);
+      // The survey stands now: the picture of its light copy leaves the graphics card and comes back by itself when drawn again
+      if(e.id==='daehanmun')o.material?.map?.dispose();
+      continue;
     }
     o.updateMatrix();
     const v=new T.Vector3(),count=base?base.count:p.count;

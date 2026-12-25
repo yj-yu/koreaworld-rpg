@@ -56,7 +56,7 @@ export function bandsOf(rows, floor) {
 }
 
 // Storeys and bays of a glass front (the painted grid of tower-fins.js) on this wall: { y, h, u, bay } of every full storey above the
-// lobby, from the lowest up. y: foot of the storey, u: first upright along the wall, n: bays, bay: their width.
+// lobby, from the lowest up. y: foot of the storey, u: first upright along the wall, n: bays, bay: their width, odd: see below.
 export function glassRows(F, wall) {
   const out = [];
   for (let o = 0; o < F.length; o += FACE) {
@@ -66,27 +66,36 @@ export function glassRows(F, wall) {
     const bay = L / Math.abs(du), h = (F[o + 5] - F[o + 4]) / (F[o + 9] - F[o + 8]), first = (du > 0 ? Math.ceil(F[o + 6] - 1e-4) - F[o + 6] : F[o + 6] - Math.floor(F[o + 6] + 1e-4)) * bay;
     if (h < 2.6 || h > 6) continue;
     const n = Math.floor((L - first) / bay + 1e-3), u = b > a ? a + first : a - first - n * bay;
-    for (let v = Math.max(Math.ceil(F[o + 8] - 1e-3), Math.floor(F[o + 9] / 512) * 512 + 17); v + 1 <= F[o + 9] + 1e-3; v++) out.push({ y: F[o + 4] + (v - F[o + 8]) * h, h, u, n, bay });
+    // the uprights stand on even bays: 1 where the first field starts one bay later
+    const odd = Math.abs(Math.round(F[o + 6] + du * Math.abs(u - a) / L)) % 2;
+    for (let v = Math.max(Math.ceil(F[o + 8] - 1e-3), Math.floor(F[o + 9] / 512) * 512 + 17); v + 1 <= F[o + 9] + 1e-3; v++) out.push({ y: F[o + 4] + (v - F[o + 8]) * h, h, u, n, bay, odd });
   }
   return out.sort((p, q) => p.y - q.y);
 }
 
-// Clinics and schools in a glass tower: the real name in large letters on the glass of a floor of their own, never a made-up word.
-//   The floor is an estimate, one name a floor from the third up. A letter fills one or two bays, or the name stands together where it is too long.
+// Clinics and schools in a glass tower: the real name on the glass of a floor of their own, never a made-up word.
+//   The floor is an estimate, one name a floor from the third up. A name stands inside one field of two bays, between two uprights
+//   (tower-fins.js), on two lines where it is long: whose it is, then what it is. All names of a wall share one column of fields.
 const LONG = 11; // the list cuts names off at eleven letters: those only count with a whole kind at the end
+const TAIL = /(소아청소년과|정신건강의학과|재활의학과|가정의학과|피부과|성형외과|정형외과|이비인후과|산부인과|소아과|치과|한의원|안과|내과|필라테스|태권도|헤어|어학원|학원|스튜디오)?(의원|병원|센터)?$/;
+export function nameLines(name) {
+  const at = name.length > 5 ? name.search(TAIL) : 0;
+  return at > 1 && at < name.length - 1 ? [name.slice(0, at), name.slice(at)] : [name];
+}
 export function glassNames(rows, names, seed, taken = []) {
   const out = [], own = names.map(n => n.replace(/\s+/g, '')).filter(n => n.length > 2 && (n.length < LONG || /(의원|병원|학원|센터)$/.test(n)));
-  let i = 0, last = -Infinity;
+  let i = 0, last = -Infinity, column = -1;
   for (const r of rows.slice(1, 12)) {
     if (i >= own.length || i >= 6) break;
     if (r.y - last < r.h * .9 || i && sample(seed, i + Math.round(r.y), 97) < .3) continue; // an empty floor here and there
-    const word = own[i], ink = ['#f6f3ea', '#f6f3ea', '#f6f3ea', '#1f4e98', '#c4302b'][Math.floor(sample(seed, i, 43) * 5)], c = [...word], per = r.bay < 1.25 ? 2 : 1, wide = c.length * per <= r.n, size = wide ? Math.min(1.3, r.bay * per * .82, r.h * .38) : Math.min(.85, r.h * .24);
-    const span = wide ? c.length * per * r.bay : c.length * size, room = r.n * r.bay - span;
-    if (room < 0) { i++; continue; }
-    const start = r.u + (wide ? Math.floor(sample(seed, i, 61) * (r.n - c.length * per + 1)) * r.bay : room * sample(seed, i, 61)), y = r.y + r.h * .52;
-    if (taken.some(o => start < o[1] && start + span > o[0] && y - size / 2 < o[3] && y + size / 2 > o[2])) continue;
-    if (wide) c.forEach((t, k) => out.push({ t: start + (k + .5) * per * r.bay, y, w: size, h: size, text: t, ink }));
-    else out.push({ t: start + span / 2, y, w: span, h: size, text: word, ink });
+    const fields = Math.floor((r.n - r.odd) / 2), field = r.bay * 2;
+    if (fields < 1) continue;
+    if (column < 0 || column >= fields) column = Math.floor(sample(seed, 7, 61) * fields);
+    const ink = ['#f6f3ea', '#f6f3ea', '#f6f3ea', '#1f4e98', '#c4302b'][Math.floor(sample(seed, i, 43) * 5)], rowsOf = nameLines(own[i]);
+    const size = Math.min(.62, r.h * .17, field * .84 / Math.max(...rowsOf.map(w => w.length)));
+    const y = r.y + r.h * .56, high = size * (rowsOf.length > 1 ? 1.2 : .5), t = r.u + (r.odd + column * 2 + 1) * r.bay;
+    if (taken.some(o => t - field / 2 < o[1] && t + field / 2 > o[0] && y - high < o[3] && y + high > o[2])) continue;
+    rowsOf.forEach((text, k) => out.push({ t, y: y + (rowsOf.length > 1 ? (.5 - k) * size * 1.3 : 0), w: text.length * size, h: size, text, ink }));
     last = r.y; i++;
   }
   return out;

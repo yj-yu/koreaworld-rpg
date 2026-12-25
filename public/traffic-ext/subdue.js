@@ -101,7 +101,8 @@ export function createSubdue({ T, lifeText = k => k, onToast, coll }) {
     else if (phase === 'pull') { panel({ title: '몸싸움 중', line: o.helpers ? '경찰관이 더 붙었습니다. 빠르게 눌러 뿌리치세요' : '빠르게 눌러 뿌리치세요', k: pull, onKey: key }); pose({ do: 'struggle', still: true, arg: { k: min(1, .35 + pull) } }); }
     else if (phase === 'calm') { panel({ title: '순순히 체포에 응했습니다', line: '경찰관이 수갑을 채웁니다' }); drop(); }
     else if (phase === 'down') {
-      k = min(1, k + dt / FEEL.fall); if (k >= 1 && t > .9) c = min(1, c + dt / 1.1);
+      const k0 = k, c0 = c; k = min(1, k + dt / FEEL.fall); if (k >= 1 && t > .9) c = min(1, c + dt / 1.1);
+      if (k0 < 1 && k >= 1) globalThis.__koopSfx?.cue?.('hit_person', .3, o.px, o.pz, { late: true }); if (!c0 && c > 0) globalThis.__koopSfx?.cue?.('cuffs', .6, o.px, o.pz, { late: true, delay: .3 });
       panel({ title: '바닥에 제압되었습니다', line: '경찰관이 뒤로 수갑을 채웁니다' });
       if (st) st.yaw = yaw0 + turn * min(1, t / .6);
       pose({ do: 'pinned', still: true, lie: true, arg: { k, c } });

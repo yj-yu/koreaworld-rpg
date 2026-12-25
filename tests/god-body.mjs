@@ -209,8 +209,8 @@ assert.ok(walletOf(C, day(10, 26)) > walletOf(C, day(10, 23)), '월급 직후 �
   assert.ok(mo.hb > 0);
   const cs = settleWallet(civil, 1e6, 0.25, jan);
   assert.equal(cs.pay, 1);
-  assert.equal(cs.ye, round(mo.hi + mo.hb));
-  assert.equal(cs.inc, round(mo.net + mo.hi + mo.hb));
+  assert.equal(cs.ye, round(mo.hi + mo.hb + mo.ct));
+  assert.equal(cs.inc, round(mo.net + mo.hi + mo.hb + mo.ct));
 }
 console.log('god-body family and wallet: ok');
 

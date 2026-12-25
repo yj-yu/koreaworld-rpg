@@ -186,7 +186,7 @@ export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd
     let free = true; const due = at => now >= at && (slow || free && !(free = false));
     if (due(rankAt)) {
       rankAt = now + 250;
-      const list = pickVehicles(A, ears, MAX, { playing: voices, skip: g.traffic?.riding ? A?.reduce((b, a) => (a.active && a.isBus && (!b || dist(a) < dist(b)) ? a : b), null) : null });
+      const list = pickVehicles(A, ears, MAX, { playing: voices, skip: g.st?.stay?.ag || (g.traffic?.riding ? A?.reduce((b, a) => (a.active && a.isBus && (!b || dist(a) < dist(b)) ? a : b), null) : null) });
       const keep = new Set(list.map(x => x[1]));
       for (const [a, V] of [...voices]) if (!keep.has(a) || !a.active || abs(hypot(a.motion[4] - ears.x, a.motion[6] - ears.z) - V.d) > 60) release(a, V); // 자리가 확 바뀐 차(다시 쓰인 칸)는 새로 시작
       for (const [, a] of list) if (!voices.has(a)) addVoice(a, wet);

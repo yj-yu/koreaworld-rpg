@@ -1,0 +1,19 @@
+{
+  "id": "gunsan-18bank",
+  "kind": "landmark",
+  "name": "Former Eighteenth Bank Gunsan Branch (구 일본 제18은행 군산지점)",
+  "files": [
+    "models/heroes/gunsan-18bank.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7127637,
+    35.9899478
+  ],
+  "notes": "Former Eighteenth Bank of 1907, today the Gunsan Modern Art Museum. Plan from OpenStreetMap way 649561093, heights counted on open photographs to about 0.3 m. The sides, the back and the two small rear houses are estimates. All textures are drawn in code."
+}

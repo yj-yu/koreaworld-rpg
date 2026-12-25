@@ -67,6 +67,7 @@ export function make({ createStreetProps, pip, run, ring, edge, roadIndex, rnd, 
       }
       if (k == 2 ? h >= 6.5 : h < 6 || top - (gmin - 1.2) <= 6) continue; // 워커 detailFacade, k=2는 h < 6.5만(civic h ≥ 워커 h라 워커 shopOK(h ≥ 6.5) 상가 띠 동,필로티(h 9~20) 동은 빠짐, 워커 임계 바뀌면 같이)
       const floor = k < 2 ? 2.9 : glass ? 3.8 : 3.6, fh = top - 0.9 - gc, fA = fh > floor * 0.6 ? fh / Mmax(1, Mround(fh / floor)) : floor;
+      const block = k == 4 && h > 20; // 학원 건물: 서울 학교는 5층까지라 20m를 넘는 "학교"는 학원이 든 사무 건물로 봄(추정). 벽시계와 담장 없음
       let D; // 학교,업무 현관 캐노피를 놓았음(전 break 대신, 뒤 변도 담은 돎)
       const shop = list.frontages?.get(P);
       for (let i = 0; i < n; i++) {
@@ -100,11 +101,11 @@ export function make({ createStreetProps, pip, run, ring, edge, roadIndex, rnd, 
           // 학교(k=4) 현관 벽시계(B21 8위 '현관 시계 없음', 절차적 추정, 실제 시계 유무,위치 데이터 없음): 캐노피 변 중앙 외벽, 중심 = 옥상 − 3m
           //   어두운 테 1.6m, 흰 판 1.3m, 시침(위로 0.45m),분침(오른쪽 0.6m), 벽 앞 5~20cm(두께 0.1m), 같은 civic 메시,DC 0,충돌체 없음
           //   시계 밑면(옥상 − 3.8m)이 캐노피 윗면(Y + 0.3)보다 1m 넘게 높을 때만(낮은 동,캐노피와 겹침 생략)
-          if (k == 4 && top > Y + 5.1) for (const [w, h, e, o = 0, c = CK] of [[1.6, 1.6, .05], [1.3, 1.3, .1, 0, AC], [.08, .45, .15], [.6, .08, .15, .3]]) add((xi + xj) / 2 + nx * e + ux * o, top - 3 - (h > 1) * h / 2, (zi + zj) / 2 + nz * e + uz * o, w, h, .1, c, ux, uz);
+          if (k == 4 && !block && top > Y + 5.1) for (const [w, h, e, o = 0, c = CK] of [[1.6, 1.6, .05], [1.3, 1.3, .1, 0, AC], [.08, .45, .15], [.6, .08, .15, .3]]) add((xi + xj) / 2 + nx * e + ux * o, top - 3 - (h > 1) * h / 2, (zi + zj) / 2 + nz * e + uz * o, w, h, .1, c, ux, uz);
           if (k > 4) for (let f = 3; f < 6; f++) { const px = qx + ux * f * 1.1 + nx * 1.5, pz = qz + uz * f * 1.1 + nz * 1.5, R = rect4(px, pz, 0.075, 0.075, 1, 0); if (free(R)) add(px, Mmax(...R.slice(0, 4).map(p => heightAt(...p))), pz, 0.15, 9, 0.15, AC); }
         }
         // 담은 캐노피 판정 뒤로: 캐노피(T) 반폭 + 양쪽 0.5m 안에 걸치는 조각은 생략(A5at important, 담이 현관 캐노피 밑을 지나 입구를 막던 8.7%)
-        if (k < 5 && f) {
+        if (k < 5 && !block && f) {
           const W = L - 3.4, a = Mabs(heightAt(xj, zj) - heightAt(xi, zi)), g = t => heightAt(xi + ux * t + nx * 1.5, zi + uz * t + nz * 1.5), Q = [];
           // 위 조각 수에서 시작해, 어느 조각이든 양끝 지반이 중심 지반과 0.3m 넘게 다르면 조각을 하나씩 늘림(조각 ≥ 1m), 변 양끝 차만 보던 C47은 변 가운데 둔덕,골에서 담이 0.6m 넘게 묻히거나(B93 감사 2,055) 밑이 뜸(58)
           // 조각 수를 변 양끝 지면 차에 비례(조각당 차 ≤ 약 0.6m → 끝마다 ≤ 0.3m, 매립 0.6 안, 급경사 뜸 81 → 0, bldg-c 실측)

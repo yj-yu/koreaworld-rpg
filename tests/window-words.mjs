@@ -1,7 +1,7 @@
 // Vinyl words on upper windows (public/props-ext/window-words.js): on real windows, clear of boards, never a shop name, the same on every visit.
 import assert from 'node:assert/strict';
 import { FACE } from '../public/props-ext/facade-relief.js';
-import { bandsOf, kindOf, windowRows, windowWords, glassRows, glassNames } from '../public/props-ext/window-words.js';
+import { bandsOf, kindOf, windowRows, windowWords, glassRows, glassNames, nameLines } from '../public/props-ext/window-words.js';
 
 // A wall of 24 m and five storeys that faces +z, eight bays of 3 m, one storey 3.6 m, brick.
 const F = new Float32Array(FACE);
@@ -50,10 +50,14 @@ assert.equal(kindOf('가나다상사'), undefined);
   assert.equal(glassRows(f, { ...wall, nz: -1 }).length, 0);
   assert.equal(glassNames(rows, [], 5).length, 0, 'no tenant, no name');
   const names = ['가나치과의원', '다라학원'];
+  assert.equal(rows[0].odd, 0);
+  assert.deepEqual(nameLines('가나다정형외과의원'), ['가나다', '정형외과의원']);
+  assert.deepEqual(nameLines('다라학원'), ['다라학원']);
   for (let seed = 0; seed < 60; seed++) {
-    const out = glassNames(rows, names, seed), read = [...new Map(out.map(s => [s.y, out.filter(o => o.y === s.y).sort((a, b) => a.t - b.t).map(o => o.text).join('')])).values()];
-    assert.ok(read.length && read.every(w => names.includes(w)), 'only real names: ' + read);
-    for (const s of out) assert.ok(s.y > 8 && s.y < 40 && s.t - s.w / 2 >= -1e-6 && s.t + s.w / 2 <= 24 + 1e-6 && (s.text.length > 1 || Math.abs((s.t / 1.5) % 1 - .5) < 1e-6), 'a letter stands in the middle of its bay, from the third floor up');
+    const out = glassNames(rows, names, seed), read = out.map(s => s.text).join('');
+    assert.ok(out.length && names.join('').startsWith(read), 'only real names: ' + read);
+    assert.equal(new Set(out.map(s => s.t)).size, 1, 'names of one wall stand in one column');
+    for (const s of out) assert.ok(s.y > 8 && s.y < 40 && Math.abs(s.t / 1.5 % 2 - 1) < 1e-6 && s.w < 3 && s.h > .25, 'a name stands inside one field, between two uprights, from the third floor up');
     assert.deepEqual(out, glassNames(rows, names, seed));
   }
 }

@@ -124,9 +124,11 @@ export function carry({ id = '', ag, pose, title = '', to = null, dist = 8, focu
       }
       return true;
     },
+    /** 건너뛰기 단추를 보이거나 감춘다 */
+    free(on) { card.show({ title, line: text, button: skip, onPress: on ? () => end('skip') : null }); t = 0; },
     title(s) { title = s; t = 0; }, line(s) { text = s || ''; t = 0; }, left(m) { road = m; }, end,
   };
   if (locked) lock('carried'); now = st.stay = api; st.seat = seat; st.camDist = dist; g.velVec?.set(0, 0, 0);
-  card.show({ title, button: skip, onPress: () => end('skip') });
+  api.free(true);
   return api;
 }

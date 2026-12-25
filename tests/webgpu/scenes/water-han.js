@@ -1,5 +1,6 @@
 // The Han river, its lamps and the Banpo fountain, built by public/app-ext/han-river.js (through src/han-river-build.js).
 import { W, H, json } from '../kit.js';
+import { converted, steadySlopes } from './facade-kit.js';
 
 const ORIGIN = { lat: 37.5665, lon: 126.978, kx: 88210, kz: 110990 };
 async function system() {
@@ -52,4 +53,16 @@ async function riverLights(T, gl) {
   const show = (l, f) => () => { a.visible = l; b.visible = f; };
   return { scene, views: [['lamps near', near, show(true, false)], ['lamps far', far, show(true, false)], ['fountain', side, show(false, true)]] };
 }
-export default { river, riverLights };
+
+// The painted roadway of the decks, whose lines come from metres in uv and a kind and width in the vertex colour.
+async function riverDecks(T, gl) {
+  const { made } = await system(), from = made.group.getObjectByName('han-bridge-decks'), scene = new T.Scene(); scene.background = new T.Color(.5, .6, .7);
+  made.update(5.5, null, 'noon');
+  const g = new T.BufferGeometry(); for (const [k, a] of Object.entries(from.geometry.attributes)) g.setAttribute(k, new T.BufferAttribute(a.array, a.itemSize)); g.setIndex(new T.BufferAttribute(from.geometry.index.array, 1));
+  const m = Object.assign(new T.MeshStandardMaterial({ vertexColors: true, roughness: .94, metalness: .02 }), { onBeforeCompile: s => { from.material.onBeforeCompile(s); steadySlopes(s); }, customProgramCacheKey: from.material.customProgramCacheKey });
+  const mesh = new T.Mesh(g, converted(T, m)), sun = new T.DirectionalLight(0xffffff, 2.5); mesh.frustumCulled = false; sun.position.set(.4, 1, .3); scene.add(mesh, sun, new T.HemisphereLight(0xbfd4ff, 0x807868, 1.2));
+  // Hangang Bridge at station 600, 6 m right of the axis, and Hannam Bridge at station 500
+  const hangang = camera(T, -1633, 20.3, 5326, .464, -.12, -.886), hannam = camera(T, 3125, 19.8, 4405.7, -.594, -.12, -.804);
+  return { scene, views: [['Hangang', hangang, () => {}], ['Hannam', hannam, () => {}]] };
+}
+export default { river, riverLights, riverDecks };

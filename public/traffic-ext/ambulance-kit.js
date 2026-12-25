@@ -161,6 +161,12 @@ function writer(geo, rest, restN) {
 // 올린 구간 표시는 올린 뒤에 지운다. 안 지우면 쌓인다
 const once = q => { q.onUpload(function () { this.clearUpdateRanges(); }); return q; };
 
+/** 차 없이 들것만 쓰는 곳(헬기, 걸어온 구조대)에서 openVan 자리에 놓는 빈 껍데기 */
+export function noVan(THREE, x, y, z, { swing, dispose } = {}) {
+  const inside = new THREE.Mesh(new THREE.BufferGeometry(), null); for (const k of ['position', 'normal', 'color']) inside.geometry.setAttribute(k, new THREE.BufferAttribute(new Float32Array(0), 3)); inside.visible = false;
+  const root = new THREE.Group(); root.matrix.makeTranslation(x, y, z);
+  const van = { root, inside, open: 0, swing(k) { van.open = k; swing?.(k); }, step() {}, dispose() { inside.geometry.dispose(); dispose?.(); } }; return van;
+}
 /** 문을 열 수 있는 구급차 한 대. veil(ag, on): 길거리 배치에서 그 차를 숨긴다 */
 export function openVan(THREE, scene, ag, mat, veil) {
   const im = ag.im, src = im.rIM, slot = ag.slot, Inst = src.geometry.attributes.aSig.constructor; // 게임의 THREE 묶음에는 InstancedBufferAttribute가 없다

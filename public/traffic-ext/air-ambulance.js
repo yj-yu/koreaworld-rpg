@@ -1,11 +1,13 @@
 // 응급헬기 (번들 밖 모듈, ambulance.js가 쓰러진 플레이어를 위해 부른다): 헬기장이 있는 큰 병원에서 와서 플레이어를 태우고 그 병원으로 난다.
 // 1) propose(환자): 날씨, 밤, 거리, 내릴 자리를 보고 구급차보다 빠르면 갈 계획을, 아니면 null을 준다(air-rules.js).
+//    must: 병원이 없는 섬이거나 구급차가 올 수 없다. 이때는 아무리 멀어도, 밤에 줄로 끌어올려야 해도 간다. 날씨만 막는다.
 // 2) call(계획): 병원 쪽 하늘에서 날아와 가까운 빈터에 내리거나(대원 둘이 들것을 밀고 온다: ambulance.js의 순서 그대로), 내릴 데가 없으면 위에 떠서 줄로 끌어올린다(여기 hoist).
 // 3) goTo(병원): 떠올라 병원 헬기장에 내린다. 그다음은 응급실(life/er-room.js).
 // 병원 목록과 출처: data/bases/heli/korea.json. 기체: scripts/lib/craft/aircraft-models.mjs 의 medic(병원의 닥터헬기), 119(119 헬기). 도색은 독자 디자인이다.
-// 단순화: 먼 구간은 최대 20초로 줄이고, 줄을 감는 속도는 실제(초속 1 m 안팎)보다 빠르다.
+// 단순화: 먼 구간은 최대 20초로 줄이고, 병원까지 오래 날아야 하면 나머지 하늘길을 건너뛰고(FLIGHT), 줄을 감는 속도는 실제(초속 1 m 안팎)보다 빠르다.
 import { grounded, flies, sooner, byRoad, landing, hoistSpot, RANGE, SPEED, SHOW, AWAY } from './air-rules.js';
 import { pathSteps, clear } from './emergency-crew.js';
+import { noVan } from './ambulance-kit.js';
 import { SHAPES, solidsOf } from './moving-solids.js';
 import { heliLamps } from './police-heli.js';
 import { loadHeli } from './air-craft.js';
@@ -17,7 +19,7 @@ const ease = k => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k), mix = (a, b, k)
 // 들것 순서(ambulance.js)는 차 뒷문 기준이다. 헬기에서는 왼쪽 문이 "뒷문"인 가상의 차로 바꿔 준다: 앞은 기체 오른쪽, 왼쪽은 기체 앞
 const ORIGIN = -1.36, DOOR = 1.16, HOOK = [1.3, 2.28, .1], CREW = [[.45, -3.0], [-.45, -3.0]];
 const BODY = { floor: .735, inn: -1.53, turn: 1, slip: -.45, seats: CREW, pull: [0, -4.17] };
-const CRUISE = 85, HOLD = 24, LOST = 700, SEARCH = 8, SEEN = 70, PAD = 7.5; // 지붕 위로 띄우는 높이, 내리기 전에 멈추는 높이, 플레이어가 떠난 것으로 보는 거리(m), 자리 찾기에 쓰는 시간(초), 조종사가 보이는 거리, 착륙판 반지름(m)
+const CRUISE = 85, HOLD = 24, LOST = 700, SEARCH = 8, SEEN = 70, PAD = 7.5, FLIGHT = [90, 5000]; // 지붕 위로 띄우는 높이, 내리기 전에 멈추는 높이, 플레이어가 떠난 것으로 보는 거리(m), 자리 찾기에 쓰는 시간(초), 조종사가 보이는 거리, 착륙판 반지름(m), 이만큼(초) 날고도 이만큼(m) 넘게 남았으면 나머지를 건너뛴다
 
 export function createAir(c) {
   const { THREE, scene, st, dispatch, coll, toast } = c, P = st.pos, G = () => globalThis.__game;
@@ -47,23 +49,23 @@ export function createAir(c) {
   }
 
   // ---- 보낼까 ----
-  /** 이 환자에게 헬기를 보낼 계획 { base, mode, ... }, 아직 찾는 중이면 'wait', 보내지 않으면 null. road: 구급차가 올 길이 없다 */
-  function propose(e, { noRoad = false } = {}) {
+  /** 이 환자에게 헬기를 보낼 계획 { base, mode, ... }, 아직 찾는 중이면 'wait', 보내지 않으면 null. must: 구급차로는 병원에 갈 수 없다 */
+  function propose(e, { must = false } = {}) {
     load(); const now = clk; let q = tries.get(e.id);
-    if (!q || q.done && now > q.again) { if (tries.size > 40) tries.clear(); tries.set(e.id, q = { t: now, job: decide(e, noRoad), done: false, plan: null, again: 0, why: '' }); }
+    if (!q || q.must !== must || q.done && now > q.again) { if (tries.size > 40) tries.clear(); tries.set(e.id, q = { t: now, must, job: decide(e, must), done: false, plan: null, again: 0, why: '' }); }
     if (!q.done && now - q.t > SEARCH) settle(q, null, 'slow');
     return q.done ? q.plan : 'wait';
   }
   function settle(q, plan, why) { q.done = true; q.job = null; q.plan = plan; q.why = why; q.again = clk + 12; api.why = why; }
-  function* decide(e, noRoad) {
+  function* decide(e, must) {
     while (!rows) { if (lost) return 'list'; yield; }
     if (run) return 'busy';
     const dark = night(), sky = grounded(G()?.weather); if (sky) return sky;
-    const base = rows.filter(r => flies(r, dark)).map(r => ({ r, d: hypot(r.x - e.x, r.z - e.z) })).filter(q => q.d < RANGE).sort((a, b) => a.d - b.d)[0]; if (!base) return dark ? 'night' : 'far';
-    const hosp = dispatch.nearest?.('hospital', e.x, e.z, 60000), byCar = noRoad || !hosp ? Infinity : byRoad(hosp.d);
+    const base = rows.filter(r => flies(r, dark)).map(r => ({ r, d: hypot(r.x - e.x, r.z - e.z) })).filter(q => must || q.d < RANGE).sort((a, b) => a.d - b.d)[0]; if (!base) return dark ? 'night' : 'far';
+    const hosp = dispatch.nearest?.('hospital', e.x, e.z, 60000), byCar = must || !hosp ? Infinity : byRoad(hosp.d);
     if (!sooner(base.d, false, byCar)) return 'road';
     const spot = yield* landing(e, env); if (spot) return { base: base.r, d: base.d, mode: 'land', ...spot };
-    if (dark || !sooner(base.d, true, byCar)) return dark ? 'night' : 'road';
+    if (dark && !must) return 'night'; if (!sooner(base.d, true, byCar)) return 'road';
     const up = hoistSpot(e, env); return up ? { base: base.r, d: base.d, mode: 'hoist', ...up } : 'space';
   }
 
@@ -173,7 +175,7 @@ export function createAir(c) {
       case 'up': case 'leave': {
         const go = H.phase === 'up' ? [H.gx, H.gz] : [H.home.x, H.home.z];
         if (H.y < H.top - 4 && H.t < 14) { still(dt); climb(dt, H.top + 6); aim(dt, H.y > H.top - HOLD + 5 ? atan2(go[0] - H.x, go[1] - H.z) : H.yaw); break; }
-        const d = steer(dt, ...go, top(...go) + HOLD, null); if (H.phase === 'up') { run.left = d; if (d < 500) pad(H.gx, H.gz); if (d < 2.5 && hypot(H.vx, H.vz) < 2.5) { H.gy = pad(H.gx, H.gz); phase('pad'); } } else if (far > 1100 || d < 4) { hide(); return; } break;
+        const d = steer(dt, ...go, top(...go) + HOLD, null); if (H.phase === 'up') { run.left = d; if (H.t > FLIGHT[0] && d > FLIGHT[1] && run.fail) { const f = run.fail; run.fail = null; f(run, 'long'); break; } if (d < 500) pad(H.gx, H.gz); if (d < 2.5 && hypot(H.vx, H.vz) < 2.5) { H.gy = pad(H.gx, H.gz); phase('pad'); } } else if (far > 1100 || d < 4) { hide(); return; } break;
       }
       case 'pad': if (sink(dt, H.gx, H.gz, H.gy, null)) { phase('parked'); arrive(); } break;
       case 'parked': if (!run && (far > 600 || H.t > 240)) { hide(); return; } break;
@@ -192,9 +194,7 @@ export function createAir(c) {
   // ---- 문과 들것 ----
   /** ambulance.js의 openVan 자리: 문을 미는 일만 한다. 안은 기체 모형에 있다 */
   function open() {
-    const inside = new THREE.Mesh(new THREE.BufferGeometry(), null); for (const k of ['position', 'normal', 'color']) inside.geometry.setAttribute(k, new THREE.BufferAttribute(new Float32Array(0), 3)); inside.visible = false;
-    const base = new THREE.Group(); base.matrix.makeTranslation(H.x, H.y, H.z);
-    const van = { root: base, inside, open: 0, swing(k) { van.open = H.door = k; }, step() {}, dispose() { H.door = 0; inside.geometry.dispose(); rope?.removeFromParent(); } }; return van;
+    return noVan(THREE, H.x, H.y, H.z, { swing(k) { if (k > 0 && k < 1 && (H.door === 0 || H.door === 1)) globalThis.__koopSfx?.cue?.('metro_door', .35, H.x, H.z, { late: true, rate: 1.2 }); H.door = k; }, dispose() { H.door = 0; rope?.removeFromParent(); } });
   }
   let lift = null; // 줄에 매달린 플레이어 { x, y, z, yaw } (허리)
   function pose() {
@@ -215,7 +215,7 @@ export function createAir(c) {
     Object.assign(b, { x: lx, z: lz, yaw: q0.head, h: .30, tuck: 1, v: 0 });
     const R = () => { const q = A.body(e); return [lx + q0.hz * .62 * side, lz - q0.hx * .62 * side, atan2(-q0.hz * side, q0.hx * side), q]; }, [rx, rz, ry] = R(), topY = () => H.y - .55;
     // 구조대원은 들것 곁에 매달려 줄을 잡는다
-    const ride = y => { b.y = y; hang(b, y); m.hold = { x: rx, z: rz, y: y + .02, yaw: ry, v: 0 }; m.act('hold_at', { arg: { p: m.local(lx, y + 1.45, lz), how: 'pole' } }); };
+    const ride = y => { globalThis.__koopSfx?.hold?.('winch', .3, lx, lz, { rate: 1.25, ref: 14, far: 120 }); b.y = y; hang(b, y); m.hold = { x: rx, z: rz, y: y + .02, yaw: ry, v: 0 }; m.act('hold_at', { arg: { p: m.local(lx, y + 1.45, lz), how: 'pole' } }); };
     m.x = rx; m.z = rz; m.y = topY(); m.hold = { x: rx, z: rz, y: m.y, yaw: ry, v: 0 }; b.y = m.y; yield* A.ready(m);
     for (let t = 0; t < 1.1; t += job.dt) { van.swing(t / 1.1); m.hold.y = b.y = topY(); yield; } van.swing(1); bed.visible = true; job.bag.o.visible = true; job.carry = true;
     const sec = max(8, min(15, r.plan.hover / 3.4)); for (let t = 0; t < sec; t += job.dt) { ride(mix(topY(), y0, ease(t / sec))); yield; } ride(y0); m.y = y0; m.hold = null; m.act(null); hang(b, y0);

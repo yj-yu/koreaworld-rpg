@@ -107,3 +107,34 @@ export function createWall(T,parent,walls,ox,oz,ground,loadFence){
     },
   };
 }
+
+// Earth bed behind a wall. The ground knows its kind only every 10 m, so the street's paving in front reaches through under the wall
+// into the garden. This strip lies over it on the left side of the line, `wide` metres, and thins out at its far edge.
+export function createBed(T,parent,walls,ox,oz,ground,wide=13){
+  const P=[],C=[],U=[],I=[],across=[.2,2,4,6,wide-2.5,wide],row=across.length;let gone=0;
+  walls.forEach(([ax,az,bx,bz],w)=>{
+    const l=Math.hypot(bx-ax,bz-az),n=Math.ceil(l/2),nx=(bz-az)/l,nz=-(bx-ax)/l;
+    for(let i=w?1:0;i<=n;i++){
+      const x=ax+(bx-ax)*i/n,z=az+(bz-az)*i/n,at=gone+(l*i/n);
+      across.forEach((v,k)=>{
+        // the edge wavers, and the first and last metres fade as well
+        const u=k===row-1?v+Math.sin(at*.41)*.8+Math.sin(at*.17+2)*.9:v,X=x+nx*u,Z=z+nz*u;
+        P.push(X,ground(ox+X,oz+Z)+.05,Z);U.push(at/3,u/3);
+        const end=!w&&i===0||w===walls.length-1&&i===n;C.push(1,1,1,k===row-1||end?0:1);
+      });
+    }
+    gone+=l;
+  });
+  for(let a=0;a+row<P.length/3;a+=row)for(let k=0;k<row-1;k++){const i=a+k,j=i+row;I.push(i,j,i+1,i+1,j,j+1);}
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setAttribute('color',new T.Float32BufferAttribute(C,4));
+  g.setIndex(I);g.computeVertexNormals();
+  // sand of weathered granite: grains and pebbles, the same every time
+  const c=document.createElement('canvas'),pen=c.getContext('2d');c.width=c.height=256;let s=7;const rnd=()=>(s=s*16807%2147483647)/2147483647;
+  pen.fillStyle='#b8a386';pen.fillRect(0,0,256,256);
+  for(let i=0;i<5200;i++){const v=rnd(),d=v>.985?3:v>.8?2:1;pen.fillStyle=['#a89276','#c6b294','#9c876c','#b19b7d','#cdbda2'][rnd()*5|0];pen.fillRect(rnd()*256|0,rnd()*256|0,d,d);}
+  const map=new T.CanvasTexture(c);map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+  const mesh=new T.Mesh(g,new T.MeshStandardMaterial({map,color:0xc9c4bb,vertexColors:true,transparent:true,depthWrite:false,roughness:1,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+  mesh.name='palace-wall-bed';mesh.receiveShadow=true;parent.add(mesh);
+  return mesh;
+}

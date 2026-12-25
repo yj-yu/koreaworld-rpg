@@ -125,7 +125,7 @@ export function layout(wall, height, tenants, taken, open = () => true, step = 0
     let used = 0;
     for (const f of [.3, .7, .5]) {
       if (!list.length) break;
-      const name = list[0], w = Math.min(7, [...name].length * (isChannel(name) ? .5 : .62) + .5);
+      const name = list[0], w = Math.min(7, Math.ceil(([...name].length * (isChannel(name) ? .5 : .62) + .5) / 1.2) * 1.2); // few widths, so that boards over each other line up
       if (used + w > wall.len / 3 + 2 || !open(wall.len * f) || !add(wall.len * f, y, w, BOARD_H, name, false)) continue;
       used += w; list.shift();
     }

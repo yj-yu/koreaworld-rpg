@@ -34,7 +34,7 @@ export function createWorldSounds(h, G, src = movers()) {
       }
       // 한 번 나는 소리는 울리기 전에 받아 둔다(처음부터 표본으로)
       if (c && c.kind !== 'heli') { h.ready('touchdown'); if (c.kind === 'jet') h.ready('gear'); }
-      if (m.boats.length) h.ready('boat_horn');
+      if (m.boats.length || m.ships?.length) h.ready('boat_horn');
       if (m.trains.some(o => o.diesel)) h.ready('train_horn');
       if (c && c.kind !== 'heli') {
         if (c.landed && touch !== c.touch) h.shot('touchdown', c.kind === 'jet' ? min(.9, .45 + abs(c.speed) / 200) : .32, h.thud, c.kind === 'jet' ? 1 : 1.3);
@@ -49,12 +49,13 @@ export function createWorldSounds(h, G, src = movers()) {
         horns.set(o.ref, 1); h.shot('train_horn', .55 * distGain(o.d, 40, 700) * env, h.thud);
       }
       const [bell] = loudest(m.crossings, HEAR.bell, P, () => .5); play('crossing_bell', bell * env, h.bell, 0, .08);
+      const B = m.ships?.length ? [...m.boats, ...m.ships.map(o => ({ ...o, d: max(0, hypot(o.x - P.x, o.z - P.z) - (o.kind === 'cruise' ? 90 : 10)) }))] : m.boats; // 큰 배는 뱃전까지
       // 배: 정박해 있으면 공회전, 물살은 속도만큼. 떠나는 순간 기적 한 번
-      const [bg, b] = loudest(m.boats, HEAR.boat, P, o => .28 + .3 * min(1, o.v / 8)); play('boat_engine', bg * env, h.engine(26), b ? .8 + .35 * min(1, b.v / 8.5) : 1, .6);
-      const [wg] = loudest(m.boats, HEAR.wash, P, o => .6 * min(1, o.v / 8.5)); play('boat_wash', wg * env, h.hiss, 0, .6);
-      for (const o of m.boats) {
+      const [bg, b] = loudest(B, HEAR.boat, P, o => (o.kind === 'cruise' ? .4 : .28) + .3 * min(1, o.v / 8)); play('boat_engine', bg * env, h.engine(26), b ? (b.kind === 'cruise' ? .55 : .8) + .35 * min(1, b.v / 8.5) : 1, .6);
+      const [wg] = loudest(B, HEAR.wash, P, o => .6 * min(1, o.v / 8.5)); play('boat_wash', wg * env, h.hiss, 0, .6);
+      for (const o of B) {
         const was = moving.get(o.id), go = o.v > .8 ? true : o.v < .15 ? false : was; moving.set(o.id, go);
-        if (was === false && go) h.shot('boat_horn', .5 * distGain(hypot(o.x - P.x, o.z - P.z), 40, 600) * env, h.thud, o.kind === 'riverBus' ? 1.25 : 1);
+        if (was === false && go) h.shot('boat_horn', .5 * distGain(hypot(o.x - P.x, o.z - P.z), 40, 600) * env, h.thud, o.kind === 'riverBus' ? 1.25 : o.kind === 'cruise' ? .7 : 1);
       }
       // 일하는 차: 밭의 트랙터, 부두의 큰 장비
       const run = m.work.filter(o => o.v > .2), of = k => run.filter(o => o.kind === k);

@@ -697,7 +697,7 @@ const builder = id => {
   const load = globalThis.process?.versions?.node ? () => import(/* @vite-ignore */ import.meta.url.replace(/\/src\/.*$/, '/public/' + file)) : modelModule(file);
   return modelTask(() => load().then(m => ({ [id]: m.make(heroLib()) })));
 };
-const BUILDERS = Object.fromEntries('bosingak botanic-greenhouse cgp-gate cheongwadae daehanmun dmc-mbc dokripmun dream-forest-tower eunpyeong-hanok national-museum nodeul-island peace-gate seokjojeon seoul-forest war-memorial'
+const BUILDERS = Object.fromEntries('bosingak botanic-greenhouse cgp-gate cheongwadae dmc-mbc dokripmun dream-forest-tower eunpyeong-hanok national-museum nodeul-island peace-gate seokjojeon seoul-forest war-memorial'
   .split(' ').map(id => [id, builder(id)]));
 
 // The atlas and the game must use the same set of procedural models.
@@ -1066,11 +1066,15 @@ function buildLandmarkFootprints(lm, gy) {
     ];
   }
   if (id === 'daehanmun') {
-    // 3칸 판문 통로를 열어 두고 원기둥 12본만 충돌 처리 (기단,계단은 보행)
+    // 실측 모델처럼 가운데 칸만 열려 있다. 원기둥 12본, 닫힌 양옆 판문, 양옆 벽이 막는다 (기단,계단은 보행)
     const o = DAEHANMUN_SPEC, out = [], { R } = localFrame(null, o.ry);
     lm.plat = [[6.9, -3.75, 3.75, .1], [6, 3.74, 5.76, .08]].map(([w, a, b, h]) =>
       ({ pts: R([[-w, a], [w, a], [w, b], [-w, b]]), h }));
     for (const lx of o.colX) for (const lz of o.colZ) out.push(rotPolyFootprint(x, z, lx - 0.38, lx + 0.38, lz - 0.38, lz + 0.38, o.ry, gy + o.D + o.colH));
+    for (const s of [-1, 1]) {
+      out.push(rotPolyFootprint(x, z, Math.min(s * 1.7, s * 6.6), Math.max(s * 1.7, s * 6.6), -.15, .15, o.ry, gy + o.D + o.colH));
+      out.push(rotPolyFootprint(x, z, s * 6.65 - .15, s * 6.65 + .15, -3.3, 3.3, o.ry, gy + o.D + o.colH));
+    }
     return out;
   }
   if (id === 'myeongdong-cathedral') {

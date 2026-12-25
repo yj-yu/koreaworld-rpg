@@ -9,9 +9,10 @@ import { checkManifest } from '../scripts/validate-assets.mjs';
 
 const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const world = read('public/data/world-static.json'), marks = read('public/data/landmarks-meta.json'), en = read('public/i18n/en.json');
+const atlas = read('public/data/korea-atlas.json');
 const { circles } = read('public/data/landmark-tree-clear.json');
 const sites = bespokeSites(), seen = new Set();
-for (const { file, hero, demY, meta, farShapes, treeClear, i18n } of sites) {
+for (const { file, hero, demY, meta, farShapes, treeClear, moreTrees = [], pads = [], i18n } of sites) {
   const id = hero.id;
   assert.equal(file, id + '.json');
   assert.ok(!/[\u2014\u2013\u00b7]/.test(fs.readFileSync(path.join(BESPOKE_DIR, file), 'utf8')), id + ': punctuation');
@@ -27,6 +28,8 @@ for (const { file, hero, demY, meta, farShapes, treeClear, i18n } of sites) {
   assert.deepEqual(marks.meta.filter(m => m.id === id), [meta], id + ': run register-bespoke.mjs');
   assert.deepEqual(marks.farShapes[id], farShapes, id + ': far shape');
   assert.equal(!!meta.far, !!farShapes, id + ': far shape');
+  for (const c of moreTrees) assert.ok(circles.some(o => o.every((v, i) => v === c[i])), id + ': trees');
+  for (const { level } of pads) assert.ok(atlas.cfg.pads.some(p => p[7] === level), id + ': level ground');
   if (treeClear) assert.ok(circles.some(c => c.every((v, i) => v === treeClear[i])), id + ': trees');
   for (const ko of [hero.name, hero.gu]) assert.ok(en[ko] && i18n[ko] && !/[가-힣]/.test(en[ko]), id + ': English for ' + ko);
 

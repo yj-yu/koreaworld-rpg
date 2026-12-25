@@ -19,10 +19,11 @@ import { createKoreaStreamer } from '../src/korea-stream.js';
 import { PED_STREETS as original } from '../public/props/ped-streets-data.js';
 import { PED_STREETS_MORE } from '../public/props/ped-streets-more-data.js';
 import { PED_STREETS_CHUNCHEON } from '../public/props/ped-streets-chuncheon-data.js';
+import { PED_STREETS_INCHEON } from '../public/props/ped-streets-incheon-data.js';
 import { IDS, slotsOf } from '../public/props/ped-streets.js';
 import * as RC from '../public/npc/regional-crowd.js';
 
-const data = [original, PED_STREETS_MORE, PED_STREETS_CHUNCHEON];
+const data = [original, PED_STREETS_MORE, PED_STREETS_CHUNCHEON, PED_STREETS_INCHEON];
 const PED_STREETS = { p: data.flatMap(d => d.p), e: data.flatMap(d => d.e) };
 
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
@@ -32,9 +33,17 @@ const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 execFileSync(process.execPath, ['scripts/bake-ped-streets.mjs', '--check'], { stdio: 'pipe' });
 { const t = fs.readFileSync('public/props/ped-streets-data.js', 'utf8'); assert.ok(!/[가-힣]/.test(t.slice(t.indexOf('export const'))), 'no text in the data'); }
 execFileSync(process.execPath, ['scripts/bake-ped-streets.mjs', '--set', 'chuncheon', '--check'], { stdio: 'pipe' });
-assert.deepEqual(IDS, ['dongseong', 'gwangbok', 'chungjang', 'eunhaeng', 'seongan', 'chuncheon']);
+assert.deepEqual(IDS, ['dongseong', 'gwangbok', 'chungjang', 'eunhaeng', 'seongan', 'chuncheon', 'incheon']);
 assert.deepEqual(slotsOf(), slotsOf(PED_STREETS.p, PED_STREETS.e), 'shops reserve all street furniture slots');
-for (let s = 0; s < IDS.length; s++) {
+{ // The lane of Incheon Art Platform: paved, without street furniture, and closed to cars.
+  execFileSync(process.execPath, ['scripts/bake-ped-streets.mjs', '--set', 'incheon', '--check'], { stdio: 'pipe' });
+  execFileSync(process.execPath, ['scripts/bake-car-free-more.mjs', '--check'], { stdio: 'pipe' });
+  const { p, e } = PED_STREETS_INCHEON, m = p.reduce((a, q) => a + q[3], 0);
+  assert.ok(m > 90 && m < 140 && !e.length && p.every(q => q[6] === 6), 'art platform lane ' + m);
+  assert.deepEqual(slotsOf(p, e), []);
+  assert.ok(JSON.parse(fs.readFileSync('public/traffic-ext/car-free-more.json', 'utf8')).wSites.length);
+}
+for (let s = 0; s < 6; s++) {
   const m = PED_STREETS.p.filter(q => q[6] === s).reduce((a, q) => a + q[3], 0), e = PED_STREETS.e.filter(q => q[5] === s).length;
   assert.ok(m >= 250 && e >= 4, `${IDS[s]}: ${m.toFixed(0)} m paving, ${e} ends`);
 }
@@ -127,7 +136,7 @@ for (const c of built) {
   }
 }
 assert.ok(inBPieces <= nPieces * 0.02, `paving pieces with the centre inside a building ${inBPieces} of ${nPieces}`);
-per.forEach((n, s) => assert.ok(n.planter >= 6 && n.bench >= 4 && n.lamp >= 6 && n.bollard >= 8, `${IDS[s]}: ${JSON.stringify(n)}`));
+per.slice(0, 6).forEach((n, s) => assert.ok(n.planter >= 6 && n.bench >= 4 && n.lamp >= 6 && n.bollard >= 8, `${IDS[s]}: ${JSON.stringify(n)}`));
 // 3
 globalThis.document = { baseURI: pathToFileURL(path.resolve('public') + '/').href, createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ data: new Uint8ClampedArray(4), width: 1 }) }), width: 0, height: 0, style: {} }) };
 const cc = new ChunkCollider();

@@ -2,6 +2,7 @@
 import { camera, converted, daylight, n, picture, steadySlopes } from './facade-kit.js';
 import { wearProp } from '/public/app-ext/prop-wear.js';
 import { thinLine } from '/public/lib/thin-line.js';
+import { setts } from '/public/props/ped-streets.js';
 import { patch, tint } from '/public/props/prop-dress.js';
 
 const wave = (x, f) => .5 + .5 * Math.sin(6.2832 * x * f);
@@ -49,4 +50,15 @@ async function wires(T) {
   line.material = converted(T, line.material); line.frustumCulled = false; scene.add(line);
   return { scene, views: [['front', camera(T, [0, 0, 0], [0, 0, -10], 50)]] };
 }
-export default { worn, painted, wires };
+// Stone setts of the pedestrian streets: slabs in running bond, a band and an edge strip of squares.
+async function paving(T) {
+  const scene = new T.Scene(); daylight(T, scene);
+  const m = new T.MeshLambertMaterial({ vertexColors: true }), g = new T.BoxGeometry(1, 1, 1).toNonIndexed(), M = new T.Matrix4();
+  g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(108).fill(1), 3));
+  m.onBeforeCompile = s => { setts(s); steadySlopes(s); };
+  const copies = new T.InstancedMesh(g, converted(T, m), 4), tone = [[.35, .3, .26], [.35, .3, .26], [.22, .1, .07], [.15, .15, .15]].map(c => new T.Color(...c));
+  [[6, .3, 4.3, 0, -.15, 0], [6, .3, 4.3, 0, -.15, -4], [5, .02, .6, 0, .006, 0], [.35, .02, 4.3, 2.8, .004, 0]].forEach(([a, b, c, x, y, z], i) => { copies.setMatrixAt(i, M.makeScale(a, b, c).setPosition(x, y, z)); copies.setColorAt(i, tone[i]); });
+  copies.frustumCulled = false; scene.add(copies);
+  return { scene, views: [['near', camera(T, [1, 2, 3], [0, 0, -1], 50)], ['far', camera(T, [0, 9, 14], [0, 0, 0], 40)]] };
+}
+export default { worn, painted, wires, paving };

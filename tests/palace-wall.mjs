@@ -8,7 +8,7 @@ import { decodeChunk } from '../src/chunk-format.js';
 
 globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {} }) }) };
 globalThis.Image = class {};
-const { createWall, pieces, plainGeometry, NEAR, FAR } = await import('../public/palaces/wall.js');
+const { createWall, createBed, pieces, plainGeometry, NEAR, FAR } = await import('../public/palaces/wall.js');
 const { palaceSites } = await import('../public/palaces/sites.js');
 const entrances = (await import('../public/palaces/entrances.js')).default;
 
@@ -25,6 +25,14 @@ for (let i = 0; i < g.index.count; i += 3) {
   const n = b.clone().sub(a).cross(c.clone().sub(a)), mid = a.clone().add(b).add(c).divideScalar(3).sub(new T.Vector3(0, 3, 0));
   if (Math.abs(n.x) < 1e-9 && Math.abs(n.z) > Math.abs(n.y)) assert.ok(n.z * mid.z > 0, 'a face looks inward');
   if (Math.abs(n.x) > 1e-9) assert.ok(n.x * mid.x > 0, 'an end looks inward');
+}
+
+// The earth bed lies on the garden's side, faces up and ends without an edge.
+{
+  const bed = createBed(T, new T.Group(), walls.slice(4), ox, oz, () => 40), p = bed.geometry.attributes.position, n = bed.geometry.attributes.normal, c = bed.geometry.attributes.color, tris = bed.geometry.index.count / 3;
+  assert.ok(tris < 800, `${tris} triangles`);
+  for (let i = 0; i < p.count; i++) { assert.ok(n.getY(i) > .99); assert.ok(p.getX(i) < 3 + (p.getZ(i) + 57.2) * .07 + 1, 'the bed lies on the street'); }
+  assert.ok(Array.from({ length: p.count }, (_, i) => c.getW(i)).filter(a => !a).length >= p.count / 6);
 }
 
 const parent = new T.Group(), model = new T.Group(), extra = [];

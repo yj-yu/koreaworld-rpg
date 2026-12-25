@@ -159,6 +159,7 @@ export function createService(c) {
     const visit = function* (i, on) {
       const q = s.cones[i], now = props.cones[i], [x, z] = on ? [q.x, q.z] : [now.x, now.z], a = atan2(m.x - x, m.z - z);
       yield* walk(m, x + sin(a) * .5, z + cos(a) * .5, { speed: 2.6, near: .3, face: [x, z] }, 14); m.face([x, z]); m.act('pick_up'); yield* pause(.6);
+      globalThis.__koopSfx?.cue?.('hit_prop', .12, x, z, { late: true, rate: 1.2 });
       if (on) { props.put(i, q.x, q.y, q.z); q.on = true; stats.cones++; } else { props.take(i); q.on = false; } m.act(null); yield* pause(.1);
     };
     for (let i = 0; i < s.cones.length; i++) yield* visit(i, true);
@@ -263,7 +264,7 @@ export function createService(c) {
       if (hypot(m[4] - job.at[0], m[6] - job.at[1]) > 1.2) return false; // 들이받혀 밀려났다
       const wait = busy(job, dir); if ((stuck = wait ? stuck + job.dt : max(0, stuck - job.dt)) > 45) return false;
       const want = wait ? 0 : min(top, Math.sqrt(1.6 * abs(to - job.q)) + .05); v += max(-3 * job.dt, min(1.1 * job.dt, want - v));
-      const d = min(abs(to - job.q), v * job.dt) * dir, q = job.q + d, lo = lat(q); put(job, q, lo, (lat(q + .3) - lat(q - .3)) / .6, d); yield;
+      const d = min(abs(to - job.q), v * job.dt) * dir; if (dir < 0) globalThis.__koopSfx?.hold?.('reverse_beep', .3, m[4], m[6], { ref: 10, far: 110 }); const q = job.q + d, lo = lat(q); put(job, q, lo, (lat(q + .3) - lat(q - .3)) / .6, d); yield;
     }
     return true;
   }
@@ -300,20 +301,20 @@ export function createService(c) {
     // 기사가 내려 팔을 내린다
     const cab = () => run.place(1.75, 2.25), panel = () => run.place(1.72, -2.5), y = m[5], man = job.man = crew.add({ id: 'tow-' + job.id * 61 % 997, dress: towWear, x: cab()[0], z: cab()[1], y, yaw: m[9], color: 0xd2560f });
     yield* ready(man); yield* pause(.5);
-    const lever = function* (sec, fn) { const [x, z] = panel(); yield* walk(man, x, z, { speed: 1.8, near: .3, face: [m[4], m[6]] }, 20); man.face(m[9] - PI / 2); man.act('valve'); for (let t = 0; t < sec; t += job.dt) { fn(t / sec); yield; } fn(1); man.act(null); };
+    const lever = function* (sec, fn, rate = 1) { const [x, z] = panel(); yield* walk(man, x, z, { speed: 1.8, near: .3, face: [m[4], m[6]] }, 20); man.face(m[9] - PI / 2); man.act('valve'); for (let t = 0; t < sec; t += job.dt) { fn(t / sec); globalThis.__koopSfx?.hold?.('winch', .3, m[4], m[6], { rate, ref: 9, far: 110 }); yield; } fn(1); man.act(null); };
     yield* lever(2.4, k => truck.set(ease(k), out * ease(k)));
     if (!fresh()) return fail(job);
     // 쇠줄을 끌고 가 건다
     { const [bx, bz] = bumper(job), a = atan2(m[4] - bx, m[6] - bz), k = [1, -1].map(q => [bx + cos(a) * q * .8 + sin(a) * .35, bz - sin(a) * q * .8 + cos(a) * .35]).sort((u, v) => hypot(u[0] - man.x, u[1] - man.z) - hypot(v[0] - man.x, v[1] - man.z))[0];
       job.wire = () => [man.x + sin(man.yaw) * .35, man.y + .85, man.z + cos(man.yaw) * .35]; yield* walk(man, k[0], k[1], { speed: 1.4, near: .35, face: [bx, bz] }, 18);
-      if (!fresh()) return fail(job); man.face(bumper(job)); man.act('pick_up'); yield* pause(1.0); job.wire = () => { const q = bumper(job); return [q[0], job.w.y + .42 + (job.lift || 0), q[1]]; }; yield* pause(1.1); man.act(null); }
+      if (!fresh()) return fail(job); man.face(bumper(job)); man.act('pick_up'); yield* pause(1.0); globalThis.__koopSfx?.cue?.('chain', .5, man.x, man.z, { late: true }); job.wire = () => { const q = bumper(job); return [q[0], job.w.y + .42 + (job.lift || 0), q[1]]; }; yield* pause(1.1); man.act(null); }
     // 여기서부터 사고 차는 이 일이 움직인다
     { const [x, z] = panel(); yield* walk(man, x, z, { speed: 1.6, near: .3 }, 18); }
     if (!fresh() || job.w.ag?.skid) return fail(job); seize(job);
     const H = () => run.place(0, BAR - out), N = job.N, from = [N.x, N.z], far = hypot(H()[0] - N.x, H()[1] - N.z);
     yield* lever(max(2.5, far / .42), k => { const h = H(); hang2(job, mix(from[0], h[0], k), mix(from[1], h[1], k), 0); });
-    job.wire = null; yield* lever(2.6, k => { truck.set(1 - ease(k), out); job.lift = (TOP - .04) * ease(k); hang2(job, ...H(), job.lift); });
-    { const [bx, bz] = bumper(job, 1.35 * (cos(job.w.yaw - m[9]) > 0 ? 1 : -1)); yield* walk(man, bx, bz, { speed: 1.6, near: .4, face: [job.N.x, job.N.z] }, 12); man.act('pick_up'); yield* pause(1.9); man.act(null); } // 바퀴 끈
+    job.wire = null; yield* lever(2.6, k => { truck.set(1 - ease(k), out); job.lift = (TOP - .04) * ease(k); hang2(job, ...H(), job.lift); }, .8);
+    { const [bx, bz] = bumper(job, 1.35 * (cos(job.w.yaw - m[9]) > 0 ? 1 : -1)); yield* walk(man, bx, bz, { speed: 1.6, near: .4, face: [job.N.x, job.N.z] }, 12); man.act('pick_up'); globalThis.__koopSfx?.cue?.('chain', .35, man.x, man.z, { late: true, rate: 1.15, delay: .6 }); yield* pause(1.9); man.act(null); } // 바퀴 끈
     { const [x, z] = cab(); yield* walk(man, x, z, { speed: 1.8, near: .5 }, 20); } man.remove(); job.man = null; yield* pause(1);
     // 떠난다
     s.hold = true; job.loaded = true; stats.towed++; ag.sig = 1; yield* pause(1.4); hauls.push(job); run.haul(); if (s.tow === job) s.tow = null; s.next = dispatch.now + 5; s.free = dispatch.now + 6;
