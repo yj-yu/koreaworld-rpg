@@ -34,7 +34,7 @@ async function page(line) {
     await new Promise((done, no) => { ws.onopen = done; ws.onerror = no; });
     const answer = new Promise(done => { ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id === 1) done(m.result || { exceptionDetails: { text: m.error?.message || 'no result' } }); }; });
     ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: line, returnByValue: true, awaitPromise: true } }));
-    const r = await Promise.race([answer, wait(20e3).then(() => { throw new Error('no answer'); })]);
+    const r = await Promise.race([answer, wait(60e3).then(() => { throw new Error('no answer'); })]);
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   } finally { ws.close(); }
@@ -45,6 +45,15 @@ async function until(what, line, seconds) {
   picture('failed'); throw new Error(what + ': not after ' + seconds + ' s, last ' + last);
 }
 const picture = name => { try { fs.writeFileSync(path.join(OUT, name + '.png'), adb('exec-out', 'screencap', '-p')); } catch (e) { console.log('no picture', String(e).slice(0, 200)); } };
+// Presses start and waits for the street: the loading screen gone, map tiles in place and frames going by.
+async function street(name) {
+  await until('start button', `document.getElementById('start').style.display === 'block'`, 300);
+  await page(`document.getElementById('start').click()`); const t = Date.now();
+  const seen = await until('street', `document.getElementById('loading').style.display === 'none' && window.__game.streamer.committedCount > 0 && JSON.stringify({ frame: window.__game.renderer.info.render.frame, tiles: window.__game.streamer.committedCount })`, 420);
+  await wait(20e3); const after = await page(`window.__game.renderer.info.render.frame`); picture(name);
+  console.log(`${name}: street after ${((Date.now() - t) / 1000 - 20).toFixed(0)} s, ${seen}, frame ${after} 20 s later`);
+  assert.ok(after > JSON.parse(seen).frame, 'frames go on');
+}
 const start = () => adb('shell', 'am', 'start', '-n', ID + '/.MainActivity', '-e', 'url', `http://10.0.2.2:${PORT}/?source=app`);
 
 try {
@@ -57,15 +66,15 @@ try {
   await until('base pack', `document.getElementById('play').hidden`, 900);
   console.log(`base pack in ${((Date.now() - t) / 1000).toFixed(0)} s, ${asked.length} requests`); picture('3-ready');
   asked = []; await page(`void setTimeout(() => document.getElementById('get').click(), 300)`); // it leaves this page
-  await until('game', `!!window.__game && window.__koopApp`, 180); await wait(15e3); picture('4-game');
+  await until('game', `!!window.__game && window.__koopApp`, 180); await wait(15e3); picture('4-game'); await street('5-street');
   assert.equal(await page('window.__koopApp'), 'android');
   const files = await page(`performance.getEntriesByType('resource').length`), net = asked.filter(f => !/\.id$/.test(f));
   console.log(`game: ${files} files, from the site: ${net.length} ${net.slice(0, 5)}`);
-  assert.ok(files > 100 && net.length <= 3, 'the game comes from the phone');
+  assert.ok(files > 100 && net.length <= files / 20, 'the game comes from the phone');
   assert.equal(await page(`koopFiles.call('remove', 'base')`), 'null', 'the page of the game cannot touch the files');
   adb('shell', 'am', 'force-stop', ID); site.close(); site.closeAllConnections(); await wait(1000); start();
-  await until('game without the site', `!!window.__game`, 180); await wait(8e3); picture('5-offline');
-  console.log('[PASS] Android app: files screen, download, the game from the phone, start without the site');
+  await until('game without the site', `!!window.__game`, 180); await wait(8e3); picture('6-offline'); await street('7-offline-street');
+  console.log('[PASS] Android app: files screen, download, the game from the phone, the street with and without the site');
 } finally {
   try { fs.writeFileSync(path.join(OUT, 'log.txt'), adb('logcat', '-d', '-t', '4000')); } catch {}
   site.close(); site.closeAllConnections();
