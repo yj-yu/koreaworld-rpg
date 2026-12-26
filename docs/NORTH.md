@@ -513,6 +513,10 @@ Search for **Chongjin Youth Park Lake** to face the footbridge to the pavilion. 
 
 [Maps and photographs](NORTH_PHOTOS.md#chongjin-lake) place the water, islands, crossings and pavilion. A 1985 photograph informed the architecture and railing. Their present appearance is uncertain. The island seating area, water depth, levels, slopes and planting are estimates.
 
+북서쪽 진입로가 모래색 길을 비스듬히 가로지른다. 안장을 걸어 둔 가로대 옆에 낮은 발판이 있다. 흰 난간이 끊긴 자리로 들어가 동쪽으로 한 바퀴 돌면 서쪽에서 극장 담장과 섬 사이로 길이 좁아진다. 이 길은 청진청년공원 호수 둘레에 낸 **승마 주로**다. 도로의 경계석부터 길 양쪽의 잔디, 물가의 난간까지 그렸다. [주로를 담은 사진 두 장](NORTH_PHOTOS.md#chongjin-track)을 바탕으로 폭 8m, 둘레 약 1.27km로 잡았다. 굽이와 통로의 정확한 위치, 흙의 질감과 난간, 입구의 승마용품은 추정이다.
+
+The northwest entrance crosses a sandy path at an angle. Look for the mounting steps beside a saddle on a rail. Enter through the break in the white rail. Eastwards around the lake the path curves back to run between the theatre grounds and the western islands. This is the **riding track** around Chongjin Youth Park Lake. [Two overhead photographs](NORTH_PHOTOS.md#chongjin-track) place the course at about 8 m wide and 1.27 km around. The precise curves and openings, grass verges, sand, bankside rail and tack are estimates.
+
 ### 청진해수욕장 / Chongjin Beach
 
 **청진해수욕장**에서는 청년공원 호수와 바다 사이의 길로 나온다. 지붕을 얹은 쉼터의 긴 의자 너머로 해안 산책로가 보인다. 네 갈래 진입로를 따라 모래사장으로 내려가면 6월부터 8월까지 그늘막 사이로 튜브, 돗자리와 얼음상자가 놓인다. 바다 쪽으로 난 길과 모래밭을 가로지르는 길은 계속 열려 있다.

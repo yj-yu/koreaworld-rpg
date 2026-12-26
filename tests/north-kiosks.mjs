@@ -99,7 +99,7 @@ try{
     const {x,z,angle}=chongjinBeach,a=angle*Math.PI/180;
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
-  points.push([249320,-467668],[249450,-467440]);
+  points.push([249320,-467668],[249450,-467440],[249515,-467497]);
   points.push([migok.x,migok.z],[migok.x-176,migok.z]);
   points.push([chimchon.x,chimchon.z+120]);
   const {collider,surfaceAt,heightAt,coverAt,trees,roadsOfChunk}=await streetSampler(world,manifest,points);
@@ -1098,6 +1098,79 @@ try{
     assert.equal(collider.extra.length,base);
     console.log('[PASS] Chongjin lake',tris,'triangles',winter,'winter',bytes,'bytes',steps,'footfalls');
   }
+  {
+    const {sampleTri}=await import('../src/streamer.js');
+    const {createScenery,stations}=await import('../public/app-ext/north-chongjin-track.js');
+    const visit=(terrain=world.north.terrain)=>createScenery({T,scene,collider,terrain,sampleTri,sites:[chongjinLake]});
+    const track=visit();
+    await track.ready;
+    assert.equal(scene.children.length,1);
+    const {tris,bytes,getReleased}=measure(scene);
+    const {geometry}=scene.children[0];
+    assert.ok(tris<20000 && bytes<2e6);
+    const line=stations(chongjinLake);
+    let length=0,steps=0;
+    const plant=(p,v)=>[249000+p.x-v*p.s,p.z-468000+v*p.c];
+    for(let i=0;i<line.length;i++){
+      const p=line[i],q=line[(i+1)%line.length];
+      const segment=Math.hypot(q.x-p.x,q.z-p.z);
+      assert.ok(segment>3.8 && segment<=4.15);
+      length+=segment;
+      for(const d of [-3.45,0,3.45]){
+        const [x,z]=plant(p,d),[u,v]=plant(q,d);
+        let last=surfaceAt(x,z);
+        for(let j=0;j<=8;j++){
+          const a=x+(u-x)*j/8,b=z+(v-z)*j/8,h=surfaceAt(a,b);
+          assert.ok(h>2 && coverAt(a,b)!==3,'Lake over the track at '+p.m);
+          assert.ok(Math.abs(h-last)<.16,'Step off the market road at '+p.m);
+          assert.ok(!collider.push({x:a,z:b},.387,h+.673),'Blocked track at '+p.m);
+          if(j%4===0)assert.ok(!trees.some(([x,z])=>(x-a)**2+(z-b)**2<1.44),'Trunk at '+p.m);
+          last=h;steps++;
+        }
+      }
+    }
+    assert.ok(length>1200&&length<1300);
+    // The west bank has a rail. Leave an opening at the northern street.
+    const at=m=>{
+      const [x,z]=plant(line.find(p=>p.m>=m),4.428);
+      return !!collider.push({x,z},.248,heightAt(x,z)+.681);
+    };
+    assert.ok(at(847)&&!at(1151));
+    // Each sand triangle lies in a single terrain plane or on a flat.
+    // Without the cuts, the ground pokes up at the south and east bends.
+    const {index,attributes:{position,uv}}=geometry;
+    let checked=0;
+    for(let i=0;i<index.count;i+=3){
+      if(uv.getX(index.getX(i))>=.62)continue;
+      let x=0,y=0,z=0;
+      for(let j=0;j<3;j++){
+        const k=index.getX(i+j);
+        x+=position.getX(k);y+=position.getY(k);z+=position.getZ(k);
+      }
+      const gap=y/3-heightAt(249000+x/3,-468000+z/3);
+      assert.ok(Math.abs(gap-.059)<.001,'Sand height '+[x/3,z/3,gap]);
+      checked++;
+    }
+    assert.ok(checked>600);
+    const [px,pz,yaw]=chongjinLake.tack,theta=yaw*Math.PI/180;
+    // The steps beside the stand end before the verge. The rider can
+    // approach the saddle from the lane without clipping the footboard.
+    const rail=(u,v)=>{
+      const x=249000+px+u*Math.cos(theta)-v*Math.sin(theta);
+      const z=-468000+pz+u*Math.sin(theta)+v*Math.cos(theta);
+      return !!collider.push({x,z},.232,heightAt(x,z)+.37);
+    };
+    assert.ok(rail(-.845,.183)&&rail(.87,.765));
+    assert.ok(!rail(-.845,.961)&&!rail(.7,1.633));
+    releaseOwned(track,geometry);
+    assert.equal(getReleased(),3);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const late=visit(()=>Promise.resolve(null));
+    late.dispose();await late.ready;
+    assert.equal(scene.children.length,0);
+    console.log('[PASS] Chongjin riding track',tris,'triangles',bytes,'bytes',Math.round(length),'m',steps,'footfalls');
+  }
   // Leave while building the case or painting a sheet. A later frame
   // resuming the job must not attach the previous district's displays.
   const work=globalThis.__koopWork;
@@ -1108,6 +1181,15 @@ try{
     await sandTask.ready;
     for(let i=0;i<5;i++)assert.ok(!task.next().done);
     sandTask.dispose();
+    assert.ok(task.next().done);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const {createScenery:course}=await import('../public/app-ext/north-chongjin-track.js');
+    const {sampleTri}=await import('../src/streamer.js');
+    const sand=course({T,scene,collider,sampleTri,terrain:world.north.terrain,sites:[chongjinLake]});
+    await sand.ready;
+    for(let i=0;i<6;i++)assert.ok(!task.next().done);
+    sand.dispose();
     assert.ok(task.next().done);
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);

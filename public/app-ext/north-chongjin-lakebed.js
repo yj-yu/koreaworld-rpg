@@ -44,7 +44,25 @@ function edge(line,x,z){
   return inside?-sqrt(best):sqrt(best);
 }
 
-export function lakebed(n,h,cover,wet,spans){
+// Round the bends rather than taking horses round hard corners. Work
+// once on this tile. The sand, both rails and the grade share this loop.
+export function circuit(park){
+  if(park.ring)return park.ring;
+  let points=park.course;
+  for(let k=0;k<3;k++){
+    const fine=[];
+    for(let i=0;i<points.length;i+=2){
+      const j=(i+2)%points.length,x=points[i],z=points[i+1],a=points[j],b=points[j+1];
+      fine.push(.75*x+.25*a,.75*z+.25*b,.25*x+.75*a,.25*z+.75*b);
+    }
+    points=fine;
+  }
+  park.ring=points;
+  return points;
+}
+
+export function lakebed(n,h,cover,wet,park){
+  const {spans}=park;
   // The inlet is separate from the sea. Keep the old grade along
   // the beach road. On the park side remove the old raised water cells.
   const datum=1.5;
@@ -67,6 +85,21 @@ export function lakebed(n,h,cover,wet,spans){
         h[k]=bank;
       }else h[k]=bank+(max(2.1,h[k])-bank)*a*a*(3-2*a);
       wet[k]=0;
+    }
+  }
+  // Retain the water cells. On dry land the loop rises a little over
+  // a metre from the sea wall to the older, higher northern entrance.
+  const loop=circuit(park);
+  for(let z=210;z<=680;z+=10){
+    for(let x=130;x<=610;x+=10){
+      const k=(z/10+2)*n+x/10+2;
+      if(cover[k]===3)continue;
+      const v=Math.abs(edge(loop,x,z));
+      if(v>22)continue;
+      const b=max(0,min(1,(v-11)/11)),a=max(0,min(1,(412-z)/116));
+      const target=2.8+a*a*(3-2*a)*1.2;
+      h[k]=target+(h[k]-target)*b*b*(3-2*b);
+      if(v<10)cover[k]=2;
     }
   }
   // Level the dry corners beside each landing. A single low
