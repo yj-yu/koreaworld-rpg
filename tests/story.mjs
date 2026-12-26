@@ -107,7 +107,11 @@ assert.equal(fill('{f}랑 {n}를', { f: '김하늘', n: '이두리' }), '김하�
 { const C = await import('../public/god/story-card.js');
   for (const [a, b] of [['서울특별시 강남구 논현2동', '논현2동'], ['경기도 성남시 분당구 정자동', '정자동'], ['서울 강남구', '강남구'], ['세종특별자치시 한솔동', '한솔동'], ['여의도 한강공원', '여의도 한강공원'], ['서울숲', '서울숲'], ['집 앞 골목', '집 앞 골목'], ['', '']]) assert.equal(C.near(a), b, a);
   assert.equal(C.dist(3), '10 m'); assert.equal(C.dist(424), '420 m'); assert.equal(C.dist(996), '1.0 km'); assert.equal(C.dist(2340), '2.3 km');
-  const h = C.head({ i: '👟', name: '<b>', at: 3, of: 3, g: [1, 0] }); assert.ok(h.includes('&lt;b&gt;') && h.includes('3/3'));
+  const h = C.head({ i: 'walk', name: '<b>', at: 3, of: 3, g: [1, 0] }); assert.ok(h.includes('&lt;b&gt;') && h.includes('3/3'));
   assert.deepEqual([...h.matchAll(/<i class="(\w*)">/g)].map(m => m[1]), ['y', 'n', 'now']);
-  assert.ok(!C.head({ i: '🌅', name: '김하나' }).includes('sc-d')); }
+  // 이야기마다 제 선 그림이 있고 카드에 그림 글자가 섞이지 않는다
+  for (const k of Object.keys(J.k)) assert.ok(C.ICON[k], 'icon ' + k); assert.equal(new Set(Object.values(C.ICON)).size, Object.keys(C.ICON).length);
+  assert.equal(C.bare('🌅 어젯밤 김하나 씨'), '어젯밤 김하나 씨'); assert.equal(C.bare('3명'), '3명');
+  assert.doesNotMatch(C.line('🌅 어젯밤', 'sleep') + C.soft('푹 잤대요', 'sleep') + C.meta('420 m', '+60 XP', 'done'), /\p{Extended_Pictographic}/u);
+  assert.ok(!C.head({ i: 'sleep', name: '김하나' }).includes('sc-d')); }
 console.log('[PASS] stories, news while away, streaks, en keys');
