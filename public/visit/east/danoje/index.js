@@ -10,14 +10,14 @@ import { createShow, program, nextOf, clock } from '../when.js';
 import { sound, heard } from '../sound.js';
 
 const STILL = 0, SWING = 1, BELL = 2, MASKS = 3, PAIR = MASKS + CAST.length * PLAYER, CROWD = PAIR + 2 * PLAYER, { sin, cos, PI, hypot } = Math, TOP = 6.9;
-const SPOT = { masks: [-58, 0, 7.4], sand: [-24, 12, 6], swing: [14, 4, 6.4], wash: [-4, -22, 3], cake: [-34, -24, 3], board: [32, -10, 1.6] };          // metres from the middle, free radius
+const SPOT = { masks: [-62, -50, 7.4], sand: [-36, -60, 6], swing: [-10, -67, 6.4], wash: [8, -72, 3], cake: [18, -78, 3], board: [-22, -52, 1.6] };          // metres from the middle, free radius: on the terrace of the river
 export function create(K) {
   const { G } = K, at = K.xz(R.LAT, R.LON), show = createShow(), cast = createCast(), pair = createPair(), spot = {}, feel = { cheer: 0, hop: 0, clap: 0, film: 0 };
   let y0 = 0, season = false, act = null, told = '', beat = -1, joy = 0, swing = null, idle = 0, round = -1, fallen = false, ring = 0;
   const S = createSite(K, {
     at, r: 90, seen: 320, phase: S => R.inSeason(S.day),
     *build(S, T) {
-      season = R.inSeason(S.day); y0 = S.ground(...at); for (const k in SPOT) { const [x, z, r] = SPOT[k], q = S.clear(at[0] + x, at[1] + z, r, 40); spot[k] = { x: q[0] - at[0], z: q[1] - at[1], y: S.ground(...q) - y0 }; yield; } const { board: b, masks: m, sand: s, swing: w, wash: h, cake: c } = spot;
+      season = R.inSeason(S.day); y0 = S.ground(...at); for (const k in SPOT) { const [x, z, r] = SPOT[k], q = S.clear(at[0] + x, at[1] + z, r, 25); spot[k] = { x: q[0] - at[0], z: q[1] - at[1], y: S.ground(...q) - y0 }; yield; } const { board: b, masks: m, sand: s, swing: w, wash: h, cake: c } = spot;
       T.box(STILL, 0x6d5238, b.x, b.y + .7, b.z, .1, 1.4, .1).box(STILL, 0x2f6f4a, b.x, b.y + 1.5, b.z, 1.4, .8, .06).box(STILL, 0xf3e6c8, b.x, b.y + 1.5, b.z + .04, 1.2, .6, .01); if (!season) { S.crowd = createCrowd(T, CROWD, [], [0, 0, 0]); S.mesh(CROWD, at[0], y0, at[1], { reach: 60 }); S.R.put(STILL, 0, 0, 0); return; }
       disc(T, m, 6.4, 0xb9a27c); disc(T, s, 4.6, 0xdcc89a); for (let i = 0; i < 20; i++) { const a = i / 20 * 2 * PI; T.box(STILL, i & 1 ? 0xb8343a : 0x2458a8, s.x + sin(a) * 4.7, s.y + .14, s.z + cos(a) * 4.7, 1.5, .28, .22, { ry: a }); } yield;
       // the frame of the swing: two leaning pairs of logs and a beam; the bell hangs ahead at the height of a good swing
