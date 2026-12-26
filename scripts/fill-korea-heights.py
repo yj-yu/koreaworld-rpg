@@ -12,6 +12,8 @@ V-World and Overture have neither a height nor a floor count. This script:
      group and size bin, 3x3 cells of 80 m, at least 5 buildings), and sets hdr bit 12 (KB_HEST)
      on them so the data says which heights are estimates (bits 12 to 15 were unused;
      korea-stream ignores them).
+Apartment blocks that still hold a made-up height after this are estimated from the measured blocks of a wider
+neighbourhood by scripts/apartment-heights.mjs: run it after this script.
 
 Usage: python3 scripts/fill-korea-heights.py raw/juso/juso-busan.jsonl.gz [more.jsonl.gz ...]
        python3 scripts/fill-korea-heights.py --stats   (only count made-up heights)
