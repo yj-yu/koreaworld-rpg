@@ -13,7 +13,7 @@ export function create(K) {
   const W = (u, side) => { const [x, z] = R.along(u, side); return [at[0] + x, at[1] + z]; }, wet = (x, z) => G().coverAt(x, z) === 3, piers = [];
   const free = (x, z) => wet(x, z) && !piers.some(([a, b, r]) => hypot(x - a, z - b) < r) && (hypot(x - at[0], z - at[1]) < 260);
   const S = createSite(K, {
-    at, r: 200, seen: 520,
+    at, r: 90, seen: 520,
     *build(S, T) {
       y0 = S.water(...at); const deck = G().heightAt(...at) + R.DECK - y0; piers.length = 0; for (const u of [34, 58, 82, 128, 150, 173, 195.7, 218, 240, 263, 310]) piers.push([...W(u, 0), 4.2]);
       // the landing: from open water beside the eastern end towards the shore of the folk village

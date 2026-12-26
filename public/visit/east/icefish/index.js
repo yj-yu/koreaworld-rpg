@@ -12,7 +12,7 @@ export function create(K) {
   const { G } = K, F = { ...R.FIELD }, at = [F.x, F.z], g = { x: 0, z: 0 }, X = u => F.x + u, Z = v => F.z + v, feel = { cheer: 0, hop: 0, clap: 0, film: 0 };
   let y0 = 0, ice = null, hole = null, seat = null, flop = 0, season = false, near = 0;
   const S = createSite(K, {
-    at, r: 180, seen: 420, phase: S => R.inSeason(S.day),
+    at, r: 90, seen: 420, phase: S => R.inSeason(S.day),
     *build(S, T) {
       const lay = R.layField((x, z) => G().coverAt(x, z) === 3); season = !!lay && R.inSeason(S.day); yield; if (lay) Object.assign(F, lay);
       // the ticket booth stands on the bank, a tongue of ice leads from there to the field
