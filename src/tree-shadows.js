@@ -112,14 +112,26 @@ function visible(frustum, b) {
 
 // Keep a dense prefix. Evicting a tree costs at most one move from the end.
 // Do not clear upload ranges between the simulation and the actual draw.
-function packStands(p, frustum, eye) {
+function packStands(p, frustum, eye, same) {
   const active = p.active ||= new Set(), order = p.order ||= [];
   const frame = p.frame = (p.frame || 0) + 1;
   let count = 0, arrived = false;
   for (const h of p.hs) {
     if (h.vis) p.scan = true;
+    if (h.vis?.visible === false) { h.on = false; continue; }
+    // A reveal can add stands between the tick and the draw. Revisit the
+    // proxy above, but reuse unchanged patches from the immediately preceding
+    // pass. A hidden patch doesn't advance and must be tested on its return.
+    const again = same && h.checked === frame - 1 && (!h.lod || h.lod.at === eye);
+    h.checked = frame;
+    if (again) {
+      if (h.on) for (const c of h.lod?.cells || h.cells) if (c.frame === frame - 1) {
+        c.frame = frame;
+        count += c.rows.length;
+      }
+      continue;
+    }
     h.on = false;
-    if (h.vis?.visible === false) continue;
     for (const c of h.lod ? lodStands(h, eye) : h.cells ||= stands(h.a, p.im.treeSlot === 'farC')) {
       if (c.full || c.off) continue;
       if (!visible(frustum, c.bounds)) continue;
@@ -190,7 +202,8 @@ export function treePacker(pools, reach = () => 1, phone = () => false) {
       if (p.im.treeSlot?.startsWith('far')) {
         if (!same || moved || p.d || p.scan || !p.active) {
           p.scan = false;
-          packStands(p, frustum ||= planes(cam, world), eye);
+          packStands(p, frustum ||= planes(cam, world), eye, same && !p.d && p.eye === eye);
+          p.eye = eye;
         }
         continue;
       }
