@@ -3,13 +3,14 @@
 //   stage.still(build)          shapes in the world: build(S), S from public/visit/kit.js with S.board() and S.lamp()
 //   stage.piece(name, build)    shapes round the origin of the piece; put(name, x, y, z, yaw, tip, roll, size) places them, hide(name) takes them away
 import { solids } from '../../market-table.js';
+import { rockOf } from './rock.js';
 
 const LAMP = [3, 1, 3, 1];          // a uv no picture has: this face gives light at night
 
 export function createStage(K, name, sheet = null) {
   const { THREE } = K, S = K.shapes(), pieces = new Map(), uNight = { value: 0 }, walls = []; let mesh = null, bones = null, skeleton = null, dirty = false, free = null;
   S.board = (key, x, y, z, w, h, turn = {}) => S.add(new THREE.PlaneGeometry(w, h), 0xffffff, x, y, z, { ...turn, uv: sheet.uv(key) });
-  S.Box = THREE.BoxGeometry; S.Rock = THREE.IcosahedronGeometry; S.Rod = THREE.CylinderGeometry; S.Ball = THREE.SphereGeometry; S.Sheet = THREE.PlaneGeometry; S.Disc = THREE.CircleGeometry; S.Hoop = THREE.TorusGeometry;
+  S.Box = THREE.BoxGeometry; S.Rock = rockOf(THREE); S.Rod = THREE.CylinderGeometry; S.Ball = THREE.SphereGeometry; S.Sheet = THREE.PlaneGeometry; S.Disc = THREE.CircleGeometry; S.Hoop = THREE.TorusGeometry;
   S.lamp = (geometry, x, y, z, hex = 0xffd9a0) => S.add(geometry, hex, x, y, z, { uv: LAMP });
 
   const pos = new THREE.Vector3(), size = new THREE.Vector3(), turn = new THREE.Quaternion(), euler = new THREE.Euler(), M = new THREE.Matrix4();

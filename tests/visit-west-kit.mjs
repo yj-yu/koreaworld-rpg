@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import * as THREE from 'three';
+import * as THREE from '../src/three-ns.js';   // the shapes the game hands to its visits, not all of three
 
 const PUBLIC = path.join(import.meta.dirname, '../public');
 const context = new Proxy({}, { get: (t, k) => t[k] ?? (() => ({ addColorStop() {} })), set: (t, k, v) => { t[k] = v; return true; } });
