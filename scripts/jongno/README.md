@@ -9,7 +9,7 @@ The buildings of Jongno round 낙원악기상가, made recognisable from the str
 | `donhwamun` | Ikseon-dong and Donhwamun-ro: east of the buildings on Samil-daero and of Supyo-ro | `donhwamun.json`, `jongno-donhwamun.json` |
 | `avenue` | Jong-ro 2-ga and Gwancheol-dong: everything south of z -487, both sides of Jong-ro, down to Cheonggyecheon, without Tapgol Park | `avenue.json`, `jongno-avenue.json` |
 
-`areaOf(x, z)` in `areas.mjs` is the exact border, in world metres (x east, z south). A building goes by the mean of its corners, a shop wall by its middle, and `tests/jongno.mjs` refuses anything over the border.
+`areaOf(x, z)` in `areas.mjs` is the exact border, in world metres (x east, z south). A building goes by the mean of its corners, a shop wall by its middle, and `tests/jongno.mjs` refuses anything over the border. North of Yulgok-ro belongs to nobody here.
 
 ## Three layers, cheapest first
 

@@ -19,7 +19,7 @@ const toLine = (L, x, z) => { let b = 1e9; for (let i = 1; i < L.length; i++) { 
 export function areaOf(x, z) {
   const d = DISTRICTS.findIndex(({ box: b }) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3]);
   if (d < 0) return null;
-  if (d === 2) return 'jongno-' + jongnoArea(x, z); // round Nakwon Arcade: scripts/jongno/README.md
+  if (d === 2) { const a = jongnoArea(x, z); return a && 'jongno-' + a; } // round Nakwon Arcade: scripts/jongno/README.md
   if (d === 1) { // Hongdae: the Red Road with its plaza, then the alleys within 140 m, north and south of the middle of the street
     const r = toLine(RED_ROAD, x, z);
     return r < 27 ? 'hongdae-red-road' : r > 140 ? null : z < 1400 ? 'hongdae-station' : 'hongdae-club';

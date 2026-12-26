@@ -6,7 +6,7 @@ import { registry } from '../scripts/jongno/build.mjs';
 import { buildingsOf, centre } from '../scripts/snu-station/build.mjs';
 assert.equal(areaOf(874, -688), 'nakwon'); assert.equal(areaOf(922, -527), 'nakwon'); assert.equal(areaOf(814, -1032), 'nakwon'); // the arcade, Tapgol Park, Unhyeongung
 assert.equal(areaOf(690, -770), 'insadong'); assert.equal(areaOf(600, -700), 'insadong'); assert.equal(areaOf(1048, -766), 'donhwamun');
-assert.equal(areaOf(1100, -600), 'donhwamun'); assert.equal(areaOf(496, -473), 'avenue'); assert.equal(areaOf(700, -300), 'avenue'); assert.equal(areaOf(0, 0), null);
+assert.equal(areaOf(1100, -600), 'donhwamun'); assert.equal(areaOf(496, -473), 'avenue'); assert.equal(areaOf(700, -300), 'avenue'); assert.equal(areaOf(0, 0), null); assert.equal(areaOf(700, -1200), null); assert.equal(areaOf(1053, -1260), null);
 assert.equal(registry().text, fs.readFileSync(new URL('../public/data/building-colors.json', import.meta.url), 'utf8'), 'run node scripts/jongno/build.mjs');
 const FIELDS = ['roof', 'accent', 'wall', 'style', 'floors', 'bayWidth', 'detail', 'windows', 'frontage'], seen = new Set();
 for (const a of AREAS) for (const e of JSON.parse(fs.readFileSync(new URL(`../data/jongno/${a}.json`, import.meta.url))).buildings) {
