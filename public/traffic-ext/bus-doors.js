@@ -3,6 +3,8 @@
 // Doors of a city bus: where they are, how far open, and what shows behind them. Shared by riders, player and drawing.
 const { min, max, hypot } = Math;
 export const GATES = [[3.894, 4.667], [-.685, .382]], LEN = 11, FLANK = 1.245, FLOOR = .46;
+// 바퀴 축 자리, 바퀴 집의 앞뒤 반폭, 안쪽 벽, 천장 (scripts/lib/fleet-bake/buses.js CITY, wheelWell. tests/bus-boarding.mjs가 모델과 대조)
+export const WHEELS = [-2.2625, 3.1375], WELL = .59, WELL_X = .65, WELL_TOP = 1.08;
 const MOVE = .7; // 여닫는 시간(초, 추정)
 // 고속버스 차량은 앞바퀴 앞에 문이 하나다(scripts/lib/fleet-bake/buses.js coach)
 export const COACH_GATE = [4.68, 5.42], COACH_LEN = 11.88, COACH_FLOOR = .95;
@@ -50,7 +52,7 @@ export function climbIn(a, ag) {
 // 문 안쪽은 바닥, 기둥, 좌석만 있는 간단한 실내를 인스턴스 한 메시로 그린다(추정 배치). 더 먼 버스는 regional.js busDoors의 어두운 판을 쓴다.
 export const SLOTS = 4, SEE = 55;
 
-function inside(T) {
+export function inside(T) {
   const pos = [], col = [], c = new T.Color();
   const box = (hex, x, y, z, w, h, d) => {
     const g = new T.BoxGeometry(w, h, d).toNonIndexed(), P = g.attributes.position;
@@ -58,15 +60,28 @@ function inside(T) {
     for (let i = 0; i < P.count; i++) { pos.push(P.getX(i) + x, P.getY(i) + y, P.getZ(i) + z); col.push(c.r, c.g, c.b); }
     g.dispose();
   };
-  box(0x50565c, 0, FLOOR - .03, 0, 2.4, .06, 10.6);                 // 바닥
+  // 바닥과 벽은 바퀴 집을 비켜 간다. 그대로 지나가면 바깥에서 바퀴 위가 하얗게 막혀 보인다
+  const wells = WHEELS.map(z => [z - WELL, z + WELL]), ends = [-5.3, ...wells.flat(), 5.3];
+  for (let i = 0; i < ends.length; i += 2) box(0x50565c, 0, FLOOR - .03, (ends[i] + ends[i + 1]) / 2, 2.4, .06, ends[i + 1] - ends[i]);
+  for (const [a, b] of wells) {
+    box(0x50565c, 0, FLOOR - .03, (a + b) / 2, 2 * WELL_X, .06, b - a);
+    for (const s of [-1, 1]) {                                      // 바퀴 집 덮개: 윗면, 통로 쪽, 앞뒤
+      const x = s * (WELL_X + 1.2) / 2, w = 1.2 - WELL_X, h = WELL_TOP - FLOOR;
+      box(0xb9bfc0, x, WELL_TOP + .01, (a + b) / 2, w, .02, b - a);
+      box(0xb9bfc0, s * WELL_X, FLOOR + h / 2, (a + b) / 2, .02, h, b - a);
+      for (const z of [a, b]) box(0x24292e, x + s * .005, FLOOR + h / 2 - .035, z, w + .01, h + .07, .024); // 바깥에서 바퀴 뒤로 보이는 면이라 어둡게
+    }
+  }
   box(0xd9dcda, 0, 2.74, 0, 2.3, .03, 10.4);                        // 천장
   for (const z of [-3.6, -1.2, 1.2, 3.4]) box(0xffffff, .55, 2.71, z, .16, .03, 1.5); // 등
-  box(0xb9bfc0, 1.19, .92, 0, .03, .92, 10.4);                      // 운전석 쪽 벽
+  for (let i = 0; i < ends.length; i += 2) box(0xb9bfc0, 1.19, .92, (ends[i] + ends[i + 1]) / 2, .03, .92, ends[i + 1] - ends[i]); // 운전석 쪽 벽
+  for (const [a, b] of wells) box(0xb9bfc0, 1.19, (WELL_TOP + 1.38) / 2, (a + b) / 2, .03, 1.38 - WELL_TOP, b - a);
   box(0x33434d, 1.19, 1.95, 0, .02, 1.05, 10.2);                    // 그 위 창
   box(0xb9bfc0, 0, 1.6, -5.25, 2.3, 2.3, .03);
   box(0x24292e, 0, .98, 5.1, 2.34, 1.1, .05); box(0x33434d, 0, 2.02, 5.16, 2.34, .98, .02); box(0x24292e, 0, 2.62, 5.1, 2.34, .24, .05); // 계기판, 앞유리, 행선지판 뒷면
   for (const z of [-3.9, -3.1, -2.3, -1.5, -.4, .5, 1.4, 2.3]) {    // 좌석
-    box(0x3c6a94, .87, .92, z, .46, .09, .42); box(0x3c6a94, .87, 1.27, z - .21, .46, .66, .07); box(0x70777c, .87, .68, z, .08, .44, .08);
+    const up = wells.some(([a, b]) => z > a && z < b) ? .25 : 0;    // 바퀴 집 위 좌석은 그만큼 높다
+    box(0x3c6a94, .87, .92 + up, z, .46, .09, .42); box(0x3c6a94, .87, 1.27 + up, z - .21, .46, .66, .07); if (!up) box(0x70777c, .87, .68, z, .08, .44, .08);
   }
   for (const [z, w] of GATES.map(([a, b]) => [(a + b) / 2, b - a])) {
     box(0xe0b63a, -1.13, FLOOR + .012, z, .08, .02, w - .04);       // 발판 끝
