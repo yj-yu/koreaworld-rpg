@@ -94,4 +94,36 @@ assert.deepEqual([...Object.values(pack.a)[0]], [1, -2, 300, 4]);
   if (original === undefined) delete globalThis.document; else globalThis.document = original;
 }
 
+// On the display side a full WebGL texture belongs to its worker
+// reply. A smaller view can share a file, and a WebGPU upload can
+// continue after the caller returns.
+{
+  const THREE = await import('three');
+  const { createPictures } = await import('../public/people/pictures.js');
+  const renderer = { getContext: () => ({ getExtension() { return null; } }) };
+  const base = 'https://test.invalid/';
+  const full = new Uint8Array(256), shared = new Uint8Array(64);
+  const levels = [{ width: 8, height: 8, data: full }, { width: 2, height: 2, data: shared.subarray(8, 24) }];
+  const worker = () => ({
+    postMessage({ id }) { this.onmessage({ data: { id, out: levels } }); },
+    terminate() {},
+  });
+  const gpu = createPictures({ THREE, renderer: { writeLayer() {} }, base, worker });
+  gpu.releaseLevels(levels);
+  assert.equal(full.byteLength, 256);
+  gpu.dispose();
+
+  const pictures = createPictures({ THREE, renderer, base, worker });
+  const skin = await pictures.get('skin-f').ready;
+  assert.equal(skin.image.data.byteLength, 256);
+  assert.equal(pictures.bytes(), 272);
+  skin.onUpdate();
+  assert.equal(full.byteLength, 0);
+  assert.equal(shared.byteLength, 64);
+  assert.equal(skin.image.data, null);
+  assert.equal(pictures.bytes(), 272, 'the picture still occupies graphics memory');
+  skin.onUpdate();
+  pictures.dispose();
+}
+
 console.log('[PASS] picture worker frees finished steps, delivers whole results and retires between sessions');

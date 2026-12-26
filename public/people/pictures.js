@@ -54,12 +54,22 @@ export function createPictures({ THREE, renderer, base, shelf, later = Promise.r
 
   const open = pack => ask({ pack }); // unpacks a file of pack.js there too
 
+  // Each picture worker reply transfers its own mip levels. WebGL
+  // consumes them synchronously. A WebGPU layer may still need them.
+  function releaseLevels(list) {
+    if (renderer.writeLayer) return;
+    for (const { data } of list) {
+      const b = data?.buffer;
+      if (b instanceof ArrayBuffer && b.byteLength && data.byteLength === b.byteLength) b.transfer?.(0);
+    }
+  }
+
   function fill(e, list) {
     const { t, use } = e, packed = use !== 'mask' && kind; if (e.size) t.dispose(); bytes -= e.size; e.size = list.reduce((a, l) => a + l.data.byteLength, 0); bytes += e.size;
     Object.assign(t, { mipmaps: list, image: { data: list[0].data, width: list[0].width, height: list[0].height }, isCompressedTexture: !!packed, isDataTexture: !packed, format: packed ? FORMAT[kind][use] : THREE.RGBAFormat });
     t.source.dataReady = true;
     // the chip has its own copy now
-    t.onUpdate = () => { for (const l of list) l.data = null; t.image.data = null; }; t.needsUpdate = true;
+    t.onUpdate = () => { releaseLevels(list); for (const l of list) l.data = null; t.image.data = null; }; t.needsUpdate = true;
   }
   // One picture as a texture. It may start small and turn sharp by itself. Give it back with drop().
   function get(name, { colour = false, repeat = false } = {}) {
@@ -81,5 +91,5 @@ export function createPictures({ THREE, renderer, base, shelf, later = Promise.r
   }
   // a lost graphics context comes back empty. Until a picture is here again three makes room for it but has nothing to send.
   const again = () => { for (const [n, e] of kept) { e.t.source.dataReady = false; sized(n).then(l => { if (!e.gone) fill(e, l); }, () => {}); } }; renderer.domElement?.addEventListener?.('webglcontextrestored', again);
-  return { kind, levels, open, get, drop, bytes: () => bytes, get waiting() { return asked.size; }, dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', again); page?.removeEventListener?.('visibilitychange', rest); release(); for (const { t } of kept.values()) t.dispose(); kept.clear(); } };
+  return { kind, levels, releaseLevels, open, get, drop, bytes: () => bytes, get waiting() { return asked.size; }, dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', again); page?.removeEventListener?.('visibilitychange', rest); release(); for (const { t } of kept.values()) t.dispose(); kept.clear(); } };
 }
