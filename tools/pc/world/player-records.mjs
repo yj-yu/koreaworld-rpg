@@ -10,7 +10,7 @@ import { NDEFAULT as nation } from '../../../public/gov/gov-nation.js';
 export const GOVERNMENT='seoulworld-rpg.gov.v1',ECONOMY='seoulworld-rpg.econ.v1';
 export const POWERS='seoulworld-rpg.god.v1';
 export const CHECKUP='seoulworld-rpg.checkup.v1', WORKDAY='seoulworld-rpg.workday.v1';
-export const RX='seoulworld-rpg.rx.v1', SCALING='seoulworld-rpg.scaling.v1', CHUNA='seoulworld-rpg.chuna.v1', MAIL='seoulworld-rpg.mail.v1';
+export const RX='seoulworld-rpg.rx.v1', SCALING='seoulworld-rpg.scaling.v1', CHUNA='seoulworld-rpg.chuna.v1', MAIL='seoulworld-rpg.mail.v1', LIBRARY='seoulworld-rpg.library.v1';
 export const TRAINING='seoulworld-rpg.safety-edu.v1', PARTTIME='seoulworld-rpg.parttime.v1';
 export const VEHICLE='seoulworld-rpg.carjack.v1', NEEDS='seoulworld-rpg.needs.v1', MIND='seoulworld-rpg.mind.v1';
 // src/walking.js uses the first six slots from the boot manifest. Read
@@ -70,6 +70,7 @@ const whole={
   [SCALING]:o=>all(o,year),
   [CHUNA]:o=>all(o,v=>list(v,count)&&v.length===2&&year(v[0])),
   [MAIL]:o=>all(o,a=>list(a,r=>list(r,()=>true)&&r.length===3&&key(r[0])&&day(r[1])&&flag(r[2]))),
+  [LIBRARY]:o=>all(o,v=>fields(v,{loans:a=>list(a,r=>list(r,()=>true)&&r.length===5&&key(r[0])&&count(r[1])&&day(r[2])&&flag(r[3])&&count(r[4])&&r[4]<3),stop:s=>s===''||day(s)})&&Array.isArray(v.loans)),
   [RX]:o=>all(o,day),
   [WORKDAY]:o=>fields(o,{day:count,ids:v=>list(v,key)})&&count(o.day)&&Array.isArray(o.ids),
   [TRAINING]:v=>v===1,
