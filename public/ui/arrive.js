@@ -34,6 +34,8 @@ export function remaining(G, props = [], need = []) {
 export async function settle(G, { props = () => [], need = [], ms = 15000, stall = 5000, shaders = 90000, calm = 3, rest = 0, on, live = () => true } = {}) {
   const t0 = performance.now();
   let most = 1, last = -1, moved = t0, quiet = 0, still = 0, frame = G.worldFrames;
+  const drawn = () => G.renderer?.info?.render.frame ?? G.worldFrames; // hidden frames are not all drawn: what came last has to be in a picture once
+  let before = drawn();
   let built = -Infinity; // when a shader was last being built. What it was needed for still has to be drawn after that
   const waits = () => {
     const now = performance.now(), busy = (G.renderer?.unfinished || 0) > 0;
@@ -47,10 +49,10 @@ export async function settle(G, { props = () => [], need = [], ms = 15000, stall
     if (n !== last || !n) { last = n; moved = performance.now(); } // a late module brings new work: more left is not a stall
     on?.(1 - n / most);
     if (n || !still) still = performance.now();
-    if (n) quiet = 0;
-    else if (G.worldFrames !== frame) quiet = G.zeroHitch.info.skips ? 0 : quiet + 1;
+    if (n) { quiet = 0; before = drawn(); }
+    else if (G.worldFrames !== frame) { quiet = G.zeroHitch.info.skips ? 0 : quiet + 1; if (!quiet) before = drawn(); }
     frame = G.worldFrames;
-    if (quiet >= calm && performance.now() - still >= rest) return true;
+    if (quiet >= calm && drawn() > before && performance.now() - still >= rest) return true;
     await wait(40);
   }
   return false;

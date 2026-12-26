@@ -1214,6 +1214,7 @@ function drawWorld() {
 // 고른 프레임 간격 (번들 밖 lib/frame-pacer.js). 실기기에서 더 빠르고 고르다고 확인될 때까지 ?pace=1일 때만 켠다.
 let pacer = null;
 if (qP.get('pace') === '1') import(/* @vite-ignore */ new URL('lib/frame-pacer.js', D.baseURI).href).then(m => { pacer = G.pacer = m.framePacer({ phone: isCL }); }, () => {});
+let hidAt = 0, hidN = 0, hidMs = 0; // the last picture behind the loading screen: when, which frame, what it cost
 let drawnW = 0, drawnH = 0; // a new canvas size empties it: the next frame must draw, or a blank one flashes by
 function resumeLoop() { loop(performance.now()); }
 function loop(now) {
@@ -1233,7 +1234,11 @@ function loop(now) {
   lead.beforeDraw();
   zeroHitch.beginFrame();
   piece('world', stepWorld, dt, fdt, 1); keepBody(); piece('hud', updateHud, dt); piece('minimap', stepMini);
-  if (!unseen || worldFrames % 3 === 0 || ldEl.style.display === 'none') try { drawWorld(); } catch (e) { fault('picture', e); plainPicture(); }
+  // Behind the loading screen a picture only shows what is still missing. It gets a quarter of the time on a slow graphics card, but one a second while tiles wait to go up with it.
+  if (worldFrames === hidN + 1) hidMs = t0 - hidAt;
+  const show = !unseen || ldEl.style.display === 'none' || worldFrames > hidN + 2 && t0 - hidAt > Mn(hidMs * 4, streamer.pendingUploads ? 1200 : 4000);
+  if (show) hidAt = t0, hidN = worldFrames;
+  if (show) try { drawWorld(); } catch (e) { fault('picture', e); plainPicture(); }
   if (G.phonePreview) piece('phone', G.phonePreview, renderer.domElement);
   if (exploration) piece('exploration', stepExploration, dt);
   if (paced) lead.submitted();

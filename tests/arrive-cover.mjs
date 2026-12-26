@@ -29,6 +29,15 @@ const city = left => {
   assert.ok(performance.now() - t0 >= 370, 'lifted in the gap between two files');
   G.end();
 }
+{ // Hidden frames may go by without a picture. The last objects have to be in one before the screen goes.
+  const G = city(1), info = { render: { frame: 7 } };
+  G.renderer = { info };
+  setTimeout(() => { info.render.frame++; }, 300);
+  const t0 = performance.now();
+  assert.equal(await settle(G), true);
+  assert.ok(performance.now() - t0 >= 290, 'lifted before anything was drawn');
+  G.end();
+}
 { // From the press on, files of the game that are still coming hold the screen. Sounds and other servers do not.
   const open = [], plain = globalThis.fetch;
   globalThis.document = { baseURI: 'https://koop.test/?a=1', querySelector: () => null };
