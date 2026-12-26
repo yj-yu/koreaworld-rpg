@@ -41,7 +41,7 @@ function floorOf(e, p, x, z) {
 export async function open(id, create) {
   const { WEST } = await import('../public/visit/west/list.js'), row = WEST.find(w => w[0] === id), scene = new THREE.Scene(), warn = console.warn, faults = []; console.warn = (...a) => faults.push(a.map(String).join(' '));
   const place = { id, x: (row[2] - 126.978) * 88237.38, z: (37.5665 - row[1]) * 110950 }, it = create(makeKit({ THREE, scene, place }));
-  for (let i = 0; i < 200 && !it.mesh && !faults.length; i++) await new Promise(r => setTimeout(r, 5)); console.warn = warn; assert.deepEqual(faults, [], id); assert.ok(it.mesh, `${id}: built`);
+  for (let i = 0; i < 200 && !it.mesh && !faults.length; i++) { it.step(.5); await new Promise(r => setTimeout(r, 5)); } console.warn = warn; assert.deepEqual(faults, [], id); assert.ok(it.mesh, `${id}: built`);
   const run = (seconds, dt = 1 / 30) => { for (let t = 0; t < seconds; t += dt) it.step(dt); };
   const offers = () => { const out = [], p = globalThis.__game.st.pos; it.near(p.x, p.z, out); return out.sort((a, b) => a.d - b.d); };
   const press = async words => { const o = offers().find(q => !words || q.label.includes(words)); assert.ok(o, `${id}: no offer "${words}" among ${offers().map(q => q.label)}`); await o.run(); return o; };
