@@ -16,6 +16,8 @@ function readTest(name) {
 }
 const plan = (files, tests, read = readTest, manifests) => buildPlan(files, tests, read, manifests);
 
+assert.ok(plan(['public/coast/sihwa.js'], ['coast-live.mjs'], () => '').selected.has('coast-live.mjs'));
+
 for (const path of ['src/environment.js', 'src/tree-distance.js', 'src/camera.js', 'src/renderer.js', 'scripts/vite-glsl-minify.mjs', 'src/shaders/fog.frag', 'public/app-ext/street-ao.js', 'public/app-ext/skyline-light.js']) {
   assert.deepEqual(browserChecks([path]), { render: true, flight: false }, path);
 }

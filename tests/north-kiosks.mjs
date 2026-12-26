@@ -100,6 +100,7 @@ try{
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
+  points.push([232738,-443418],[232750,-443520]);
   points.push([234292.11, -442374.66],[48218.16, -247048.16]);
   points.push([migok.x,migok.z],[migok.x-176,migok.z]);
   points.push([chimchon.x,chimchon.z+120]);
@@ -111,6 +112,35 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // Check the four pairs from the deployed page. A road
+  // reaches the steps on only some houses. Keep both aprons passable.
+  {
+    const pin=world.north.places.find(p=>p.name==='중평 농장마을');
+    assert.equal(pin?.en,'Jungphyong Farm Village');
+    assert.ok(Math.hypot(pin.x-232759.48,pin.z+443531.02)<.02);
+    const [px,pz,yaw]=world.north.view(pin.name,pin.x,pin.z);
+    assert.ok(Math.abs(Math.atan2(-Math.sin(yaw),Math.cos(yaw))-Math.atan2(pin.x-px,pz-pin.z))<.01);
+    const clear=(x,z)=>{
+      assert.notEqual(coverAt(x,z),3);
+      assert.ok(!collider.push({x,z},.376,surfaceAt(x,z)+.75));
+    };
+    clear(px,pz);
+    const local=[...collider.byChunk.values()].flat();
+    const find=(x,z)=>local.find(h=>Math.hypot((h.x0+h.x1)/2-x,(h.z0+h.z1)/2-z)<.56);
+    for(const [x,z] of [[232734,-443520],[232760,-443523],[232775,-443388],[232744.34,-443426.4],
+                         [232764,-443482],[232738,-443479],[232748.5,-443385],[232770,-443428.5]]){
+      const h=find(x,z);
+      assert.equal(h?.win,14);
+      assert.equal(h.ridge[4],1.83);
+      const cx=(h.x0+h.x1)/2,cz=(h.z0+h.z1)/2;
+      for(const u of [.542,1.262,1.982])for(let v=7.99;v<19;v+=.1)
+        clear(cx+.9983*u-.0583*v,cz-.0583*u-.9983*v);
+    }
+    const round=find(232698.31,-443489.75);
+    assert.equal(round?.pts.length,28);
+    assert.ok(Math.abs(round.top-heightAt(232698.31,-443489.75)-8.5)<.02);
+    for(const s of [-1,1])for(let v=13.706;v<26;v+=.1)clear(232698.31,-443489.75+s*v);
+  }
   // Start between the farm service road and a workroom. Check the
   // uploaded page and all the adjoining roof spans.
   for(const [name,en,x,z,bearing] of [

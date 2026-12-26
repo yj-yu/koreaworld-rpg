@@ -82,6 +82,15 @@ JANGCHON_HOMES = {
                               1248926373, 1248926374)},
     **{f'w{i}': 11.5 for i in range(627536933, 627536936)},
 }
+# Eight attached-front houses and the circular building at the west
+# end of Jungphyong. Ridge estimates from the winter street view.
+# The inner pairs have red roofs and the outer pairs green in both
+# the farm photograph and 2025 Sentinel-2 colours. See NORTH_PHOTOS.md.
+JUNGPHYONG_LANE = {
+    'w813712713': (8.5, 1, 0),
+    **{f'w{i}': (9.0, 6 if 813712717 <= i <= 813712720 else 1, 1)
+       for i in range(813712715, 813712723)},
+}
 # The ridge above Sungyang has no tall silhouette in the gate views.
 # The winter Sentinel-2 scenes do not resolve floors. Keep both footprints
 # and use low-rise estimates only in place of the high raster matches.
@@ -169,6 +178,8 @@ def height_of(t, area, estimated, prior, fid=None):
         return SONGDOWON_HEIGHT[fid], 'photoEstimate'
     if fid in POHANG_ROWS:
         return POHANG_ROWS[fid], 'photoEstimate'
+    if fid in JUNGPHYONG_LANE and t.get('building') == 'yes':
+        return JUNGPHYONG_LANE[fid][0], 'photoEstimate'
     if fid in JANGCHON_HOMES and t.get('building') == 'yes':
         return JANGCHON_HOMES[fid], 'photoEstimate'
     # The 235 m strip west of the seafront has a 135 m global match.
@@ -359,6 +370,9 @@ def build(tile):
         color = ROOFS.get(t.get('roof:colour'))
         if method == 'photoEstimate' and fid in RYONGTONG_EAST and not t.get('roof:colour'):
             color = 8
+        jungphyong = JUNGPHYONG_LANE.get(fid) if method == 'photoEstimate' else None
+        if jungphyong and not t.get('roof:colour'):
+            color = jungphyong[1]
         lane = method == 'photoEstimate' and fid in JANGCHON_HOMES
         if lane and not t.get('roof:colour'):
             color = 6 if height >= 8.5 else 11
@@ -419,6 +433,8 @@ def build(tile):
                         village = density[0][v,u] >= .12 or density[1][v,u] < .50
                     shape = roof_form(t, size[i], elev, kind, roof, village)
                     estimated = not t.get('roof:shape')
+                    if jungphyong and estimated:
+                        shape = jungphyong[2]
                     if lane and estimated:
                         shape = 1
                     stats[('flatOrOther','gabled','hipped','barrel')[shape]] += 1

@@ -13,11 +13,11 @@ await self.onmessage({data:{ type:'init', grid:{x0:0,z0:0,nx:2,nz:2,cell:500},
 const walls = new URL('../public/app-ext/north-homes.js', import.meta.url).href;
 const rectangle = [19,24,35,24,35,32,19,32];
 const ell = [19,24,35,24,35,32,29,32,29,28,19,28];
-async function build(local, shape=0, idx=8, pts=rectangle, k=2, h=5, lod='near') {
+async function build(local, shape=0, idx=8, pts=rectangle, k=2, h=5, lod='near', homes=walls) {
   const flags = packRoofFlags(0,idx+16*shape);
   const buffer=encodeChunk(Math.floor(pts[0]/500),Math.floor(pts[1]/500),[{pts,k,h,flags,hEst:1}],[]);
   result=null;
-  await self.onmessage({data:{type:'build',lod,buffer,walls:local ? walls : undefined}});
+  await self.onmessage({data:{type:'build',lod,buffer,walls:local ? homes : undefined}});
   assert.equal(result?.type,'built',result?.message);
   for (const mesh of [result.wall,result.det].filter(Boolean)) {
     for (const a of [mesh.pos,mesh.norm,mesh.uv,mesh.col,mesh.detail]) assert(a.every(Number.isFinite));
@@ -267,6 +267,26 @@ for(const resource of [m.geometry,m.material])resource.addEventListener('dispose
 film.dispose();
 assert.equal(releases,2);
 assert.equal(field.children.length,0);
+// Both render distances use the same main shell. Test a packed
+// footprint and its neighbour in the same worker to catch leakage.
+{
+  const lane=new URL('../public/app-ext/north-jungphyong.js',import.meta.url).href;
+  const p=[232724,-443524.40625,232724.796875,-443512.421875,
+    232744.328125,-443513.5625,232743.515625,-443525.8125,
+    232736.75,-443525.40625,232736.625,-443527.421875,
+    232730.515625,-443527.0625,232730.671875,-443524.78125];
+  const {wall,det,coll}=await build(true,1,1,p,2,9,'near',lane);
+  assert.equal(coll.length,1);
+  assert.equal(coll[0].win,14);
+  const mid=await build(true,1,1,p,2,9,'mid',lane);
+  assert.deepEqual(mid.wall,wall);
+  assert(!mid.det && !mid.coll);
+  const neighbor=p.map((v,j)=>j%2?v:v+105);
+  for(const pts of [neighbor,rectangle]){
+    assert.deepEqual(await build(true,1,1,pts,2,9,'near',lane),await build(true,1,1,pts,2,9));
+  }
+  assert.ok(det.idx.length+wall.idx.length<3*1710);
+}
 assert.deepEqual(await build(false),before,'regional worker must not alter the Seoul build');
 delete globalThis.self;
 console.log('[PASS] Regional homes, roof profiles, courtyard, slabs, LOD continuity and KR round trip');

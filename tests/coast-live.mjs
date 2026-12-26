@@ -137,8 +137,17 @@ if (parentPort) {
     along(red,museum,649); await expect('museum','oasis');
     go(37.312811,126.609269);
     await expect('sihwa');
+    // The two seats and the hedge behind them share one ground-level
+    // outline. Identify it separately from the original 40 tower walls.
+    const row=owner.extra.filter(w=>w.x0<pos.x-7.82&&w.x1>pos.x-7.82
+      &&w.z0<pos.z+31.13&&w.z1>pos.z+31.13);
+    assert.equal(row.length,1,'one bench row by the tactile path');
+    const {pts,top,low}=row[0];
+    const sides=[0,2].map(i=>Math.hypot(pts[i]-pts[i+2],pts[i+1]-pts[i+3])).sort((a,b)=>a-b);
+    assert.ok(Math.abs(sides[0]-1.96)<.01&&Math.abs(sides[1]-3.9)<.01,'bench and hedge footprint');
+    assert.ok(low<level&&Math.abs(top-level-.89)<.01,'seats on the surveyed ground');
+    assert.equal(owner.extra.length-row.length,40);
     // The upper glass wall follows the three roof sections over the plaza.
-    assert.equal(owner.extra.length,40);
     assert.equal(owner.solids.list.length,1);
     assert.equal(owner.solids.list[0].parts.length,43);
     g.st.metro={}; tick(); gone();
@@ -168,6 +177,47 @@ if (parentPort) {
     pos.x+=2; tick(); gone();
     go(...inlet); await expect('sorae');
     g.st.metro={}; tick(); gone();
+    g.st.metro=null;
+    const pier=[37.3938862015903,126.733752629943];
+    // Enter from a tile showing sea. Catch just the quay when it arrives.
+    go(...pier);
+    pos.y=0;
+    g.streamer.terrainHeightAt=()=>level+4;
+    g.heightAt=()=>0;
+    await expect('shrimp');
+    assert.equal(pos.y,scene.children[0].position.y);
+    assert.equal(owner.solids.list[0].parts.length,50);
+    delete g.streamer.terrainHeightAt;
+    g.heightAt=()=>level;
+    along(pier,inlet,210); await expect('sorae','shrimp');
+    go(...inlet); await expect('sorae');
+    along(inlet,pier,235); await expect('sorae','shrimp');
+    go(...pier); await expect('sorae','shrimp');
+    g.st.metro={}; tick(); gone();
+    g.st.metro=null;
+    const skin={position:pos.clone(), visible:false};
+    const building={nearLoaded:true, nearGroup:skin};
+    let queried=0;
+    g.ensureLandmarks=async()=>({get: name=>{
+      assert.equal(name,'songdo-tri-bowl');
+      queried++; return building;
+    }});
+    go(37.39429,126.63484); skin.position.copy(pos); skin.position.y=2;
+    pos.x-=9.4; pos.z+=30; pos.y=-1; level=.4;
+    await until(()=>queried>0); gone();
+    const requests=sent;
+    skin.visible=true; tick();
+    assert.equal(pos.y,2.42);
+    assert.equal(owner.solids.list[0].parts.length,2);
+    assert.equal(owner.extra.length,0);
+    skin.position.y=3; tick(); assert.equal(pos.y,3.42);
+    skin.visible=false; tick(); gone();
+    g.st.onGround=false; pos.y=1.8;
+    skin.visible=true; tick();
+    assert.equal(pos.y,1.8);
+    g.st.onGround=true;
+    g.st.metro={}; tick(); gone();
+    assert.equal(sent,requests,'the old landmark needs no other mesh');
     g.st.metro=null;
     go(...stage); await expect('wolmi',...island);
     assert.equal(g.streamer.collider.solids.list.length,1);
