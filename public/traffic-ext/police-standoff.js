@@ -3,10 +3,13 @@
 //   달아나거나 덤비면 경찰봉으로 팔과 다리를 친다. 그만두고 다시 가만히 서면 때리지 않고 붙잡는다.
 // 경찰특공대는 경고도 대화도 없이 곧바로 때려눕혀 제압한다(게임 규칙으로 정한 것). 시간, 거리, 힘은 추정이다.
 //
+//   say(글)  경찰관이 한 말: 곁의 말풍선(police-foot.js). 없으면 알림 줄
 //   mode  '' | 'warn' (멈추라고 한다) | 'yield' (3초 가만히 있었다: 붙잡으러 간다) | 'resist' (삼단봉)
-export const RULE = { stand: 3, pace: .45, grace: 1.5, hear: 10, forget: 5, far: 30, reach: 1.5, land: 1.85, gap: .5, beat: [1.15, 1.75], harm: 14, swat: 20, armour: .8, plate: .5 };
+import { REACH } from '../life/blow.js';
 
-export function createStandoff({ lifeText = k => k, onToast, panel = () => {} }) {
+export const RULE = { stand: 3, pace: .45, grace: 1.5, hear: 10, forget: 5, far: 30, reach: 1.2, land: REACH.baton, gap: .5, beat: [1.15, 1.75], harm: 14, swat: 20, armour: .8, plate: .5 };
+
+export function createStandoff({ lifeText = k => k, onToast, panel = () => {}, say = m => onToast?.(m) }) {
   let mode = '', still = 0, moved = 0, t = 0, away = 0, own = false, hard = false, told = false;
   const show = o => { if (o) { own = true; panel(o); } else if (own) { own = false; panel(null); } };
   const enter = m => { mode = m; t = 0; still = moved = 0; };
@@ -20,10 +23,10 @@ export function createStandoff({ lifeText = k => k, onToast, panel = () => {} })
     t += dt; const quiet = pace < RULE.pace && struck > .6; still = quiet ? still + dt : 0;
     if (swat && !hard) { hard = true; if (!held && mode !== 'resist') enter('resist'); onToast?.(lifeText('swatHit')); }
     if (freed && mode !== 'resist') enter('resist');
-    if (!mode) { if (near < RULE.hear) { enter('warn'); onToast?.(lifeText('copStop')); } }
+    if (!mode) { if (near < RULE.hear) { enter('warn'); say(lifeText('copStop')); } }
     else if (mode === 'warn') {
       if (!quiet && t > RULE.grace) moved += dt;                                     // 듣고 멈출 틈을 준다
-      if (struck < t && struck < .5 || moved > .7) { enter('resist'); if (!told) { told = true; onToast?.(lifeText('baton')); } } else if (still >= RULE.stand) enter('yield');
+      if (struck < t && struck < .5 || moved > .7) { enter('resist'); if (!told) { told = true; say(lifeText('baton')); } } else if (still >= RULE.stand) enter('yield');
     } else if (mode === 'yield') { if (!held && (!quiet && able && t > .3)) enter('resist'); }
     else if (!hard && !held && still >= RULE.stand) enter('yield');
     if (held || !able && mode !== 'warn') show(null);

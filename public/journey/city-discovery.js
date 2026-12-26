@@ -30,6 +30,7 @@ import { createFire, fireSites, showAt as fwShowAt, nextIn as fwNextIn, showFor 
 import { createSnow, manParts, heightCm, PARTS_PER_MAN, SNOW_COL, SNOW_XP, R_MIN as SN_R_MIN, HEAD_R as SN_HEAD_R, MELT_H } from './snow-core.js';
 import { createPicnic, siteOf as pcSiteOf, slipsFor, heat as pcHeat, daytime as pcDaytime, N as PC_N, SHOW_R as PC_SHOW_R, PICNIC_XP, SLIP_PARTS, SLIP_COL } from './picnic-core.js';
 import { createBusking, buskerOn, evening as bkEvening, songFor, notesBetween, midiHz, hash as bkHash, SHOW_R as BK_SHOW_R, LISTEN_R as BK_LISTEN_R, LEAVE_R as BK_LEAVE_R, BUSK_XP, BUSK_PARTS, BUSK_COL } from './busk-core.js';
+import { createClamDig } from './clam-dig.js';
 import { createFishing, waterKind, FISH, FISH_KEY, FISH_XP, BITE_S as FISH_BITE_S, WATER_NAME, FLOAT_PARTS, FLOAT_COL } from './fish-core.js';
 import { SITES as VISIT_SITES } from './visit/sites.js';
 import { createKite, kiteSites, KITE_R, KITE_PARTS, KITE_COL, HOLD_S as KITE_HOLD_S, DAY_H as KITE_DAY_H, KITE_XP } from './kite-core.js';
@@ -930,6 +931,8 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const fscss = D.createElement('style');
   fscss.textContent = '#journey-fish{position:fixed;left:16px;bottom:430px;z-index:39;max-width:min(250px,72vw);padding:8px 12px;border-radius:10px;background:rgba(14,32,44,.86);color:#fff;font-size:13px;line-height:1.5;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s;pointer-events:none}#journey-fish.on{opacity:1;transform:none;pointer-events:auto}#journey-fish button{margin:4px 4px 0 0;padding:3px 10px;border:0;border-radius:8px;background:#1d8a7a;color:#fff;font:inherit;cursor:pointer}#journey-fish .bite{color:#fde68a;font-weight:600}';
   D.head?.appendChild?.(fscss); D.body?.appendChild?.(fsBox);
+  // On a bared tidal flat the same card and key dig for clams
+  const clams = createClamDig({ saved: core.saved, game: () => G, key: FISH_KEY, toast, reward, save, redraw: () => fsBoxDraw(Date.now()) });
   let fsHere = null, fsSig = '', fsMsg = null, fsMsgT = 0, fsOn = false, fsMesh = null, fsRaf = 0, fsAt = null;
   const fsRafF = f => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(f) : setTimeout(() => f(Date.now()), 16));
   const fsWater = (a, b) => G.coverAt(a, b) === 3;
@@ -940,6 +943,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   function fsPlace(x, z) {
     const st = G?.st; let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
     if (!st || (st.mode !== 'walk' && st.mode !== 'run') || rd || !G?.coverAt || toastLevel === 'off') return null;
+    if (!fishing.line && clams.here) return null; // no water in front of the feet
     const c = core.cityAt(x, z); if (!c) return null;
     try { if (!nearWater(fsWater, x, z)) return null; } catch { return null; }
     let kind = 'fresh'; try { kind = waterKind(fsWater, x, z); } catch {}
@@ -1004,11 +1008,12 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       html = `<b>🎣 낚시</b> <small>${WATER_NAME[l.kind]}</small>`
         + (bite ? `<div class="bite">🐟 입질! ${FISH_KEY.label} 로 챔질</div>` : '<div><small>찌를 지켜보는 중</small></div>')
         + `<button type="button" data-fish="hook">🪝 챔질</button><button type="button" data-fish="reel">🎣 걷기</button>`;
-    } else if (fsMsg && now < fsMsgT) html = fsMsg + (fsHere ? `<button type="button" data-fish="cast">🎣 다시 던지기</button>` : '');
+    } else if (clams.here || clams.busy) html = clams.html(now);
+    else if (fsMsg && now < fsMsgT) html = fsMsg + (fsHere ? `<button type="button" data-fish="cast">🎣 다시 던지기</button>` : '');
     else if (fsHere) html = `<b>🎣 낚시</b> <small>${WATER_NAME[fsHere.kind]}</small><div><small>${FISH_KEY.label} 로 찌 던지기</small></div><button type="button" data-fish="cast">🎣 던지기</button>`;
     if (html !== fsSig) { fsSig = html; fsBox.innerHTML = html; }
     fsBox.classList[html ? 'add' : 'remove']('on');
-    const want = !!(l || fsHere);
+    const want = !!(l || fsHere || clams.here);
     if (want !== fsOn) {
       fsOn = want; globalThis[want ? 'addEventListener' : 'removeEventListener']?.('keydown', fsKd);
       const KC = (globalThis.__keyClaims ||= new Set()); if (want) KC.add(fsClaim); else KC.delete(fsClaim);
@@ -1019,6 +1024,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     fsDrop(); fsMsg = null; fsBoxDraw(now);
   }
   function checkFish(x, z, now = Date.now()) {
+    clams.check(x, z, now, toastLevel === 'off');
     fsHere = fsPlace(x, z);
     if (fishing.line) {
       // 물가를 벗어나거나 탈것에 타면 줄을 거둠(물가를 따라 몇 걸음은 괜찮음)
@@ -1032,6 +1038,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   function fishNow(now = Date.now()) {
     if (fishing.line) { const ev = fishing.hook(now); fsEvent(ev, now); return ev; }
     const p = G?.st?.pos; if (!p) return null;
+    if (clams.press(now)) return null;
     const here = fsPlace(p.x, p.z); if (!here) return null;
     fsHere = here; fsAt = fsSpot(p.x, p.z); if (!fsAt) return null;
     fsMsg = null;
@@ -3539,7 +3546,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     const meta = [`<span>가장 많이 간 날 ${s.best}곳</span>`, s.badge ? `<span>🏅 배지 (해낸 날 ${s.days}일)</span>` : ''].filter(Boolean).join(SEP);
     return {
       got: !!s.badge, title: `${s.badge ? '🏅' : '🚄'} 광역시 기차 순례 (오늘 ${s.got}/${s.goal})`,
-      desc: `${cities}<br>${legs}<br>${meta}<br><small>하루(한국 시간 날짜) 안에 KTX,SRT 로 광역시 ${HOP_GOAL}곳을 오가면 배지예요. 기차역 800 m 안으로 순간이동하면 기차 여행이에요</small>`,
+      desc: `${cities}<br>${legs}<br>${meta}<br><small>하루(한국 시간 날짜) 안에 KTX,SRT 로 광역시 ${HOP_GOAL}곳을 오가면 배지예요. 기차역 800 m 안으로 바로 가면 기차 여행이에요</small>`,
       btns: nx ? [[`🚄 다음 기차: ${nx.st.name}`, () => teleport?.(nx.st.x, nx.st.z, nx.st.name)]] : [],
       next: nx,
     };
@@ -4690,7 +4697,7 @@ body.photo-mode #view-hint{display:none}`;
     };
   }
   const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
-  const api = { get visit() { return visit; }, checkPuddle, puddleCard, get puddles() { return puddles; }, checkTop, topAct, topCard, get tops() { return tops; }, checkPinwheel, pinwheelAct, pinwheelCard, get pinwheels() { return pinwheels; }, checkTuho, tuhoAct, tuhoCard, get tuho() { return tuho; }, checkMeteor, meteorAct, meteorCard, get meteors() { return meteors; }, checkBell, bellAct, bellCard, get bells() { return bells; }, checkStone, stoneAct, stoneCard, get stones() { return stones; }, checkBubble, bubbleAct, bubbleCard, get bubbles() { return bubbles; }, checkPlane, planeAct, planeCard, get planes() { return planes; }, checkEcho, echoAct, echoCard, get echo() { return echo; }, checkFire, fireCard, get fire() { return fire; }, checkSnow, snowAct, snowCard, get snow() { return snow; }, checkPicnic, picnicCard, get picnic() { return picnic; }, checkBusk, buskClap, buskCard, get busk() { return busk; }, checkFish, fishNow, fishReel, fishCard, get fishing() { return fishing; }, checkKite, kiteNow, kiteLand, kiteCard, get kite() { return kite; }, checkPigeons, pigeonCard, get pigeons() { return pigeons; }, checkJegi, jegiNow, jegiCard, get jegi() { return jegi; }, checkYut, yutAct, yutCard, get yut() { return yut; }, get yutGame() { return ytGame; }, checkBoat, boatAct, boatCard, get boats() { return boats; }, checkErrand, errandNow, errandCard, get errands() { return errands; }, checkCats, catsCard, get cats() { return cats; }, checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { get visit() { return visit; }, clamCard: clams.page, clams, checkPuddle, puddleCard, get puddles() { return puddles; }, checkTop, topAct, topCard, get tops() { return tops; }, checkPinwheel, pinwheelAct, pinwheelCard, get pinwheels() { return pinwheels; }, checkTuho, tuhoAct, tuhoCard, get tuho() { return tuho; }, checkMeteor, meteorAct, meteorCard, get meteors() { return meteors; }, checkBell, bellAct, bellCard, get bells() { return bells; }, checkStone, stoneAct, stoneCard, get stones() { return stones; }, checkBubble, bubbleAct, bubbleCard, get bubbles() { return bubbles; }, checkPlane, planeAct, planeCard, get planes() { return planes; }, checkEcho, echoAct, echoCard, get echo() { return echo; }, checkFire, fireCard, get fire() { return fire; }, checkSnow, snowAct, snowCard, get snow() { return snow; }, checkPicnic, picnicCard, get picnic() { return picnic; }, checkBusk, buskClap, buskCard, get busk() { return busk; }, checkFish, fishNow, fishReel, fishCard, get fishing() { return fishing; }, checkKite, kiteNow, kiteLand, kiteCard, get kite() { return kite; }, checkPigeons, pigeonCard, get pigeons() { return pigeons; }, checkJegi, jegiNow, jegiCard, get jegi() { return jegi; }, checkYut, yutAct, yutCard, get yut() { return yut; }, get yutGame() { return ytGame; }, checkBoat, boatAct, boatCard, get boats() { return boats; }, checkErrand, errandNow, errandCard, get errands() { return errands; }, checkCats, catsCard, get cats() { return cats; }, checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   // 친구 엽서(friend-mail.js): 게임 주마다 한 번, 게임을 90초 한 뒤 다른 광역시의 지어낸 친구가 명소 하나를 권하는 짧은 알림.
   // 0.5 s 폴에서 확인(저절로 뜨는 알림이라 알림 설정을 따름: '조용히','끔'이면 숨고 J 카드에만). 명소로 가기는 J 카드 버튼(순간이동)
   function checkMail(x, z, now = Date.now()) {

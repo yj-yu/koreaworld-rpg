@@ -28,10 +28,10 @@ assert.equal(won('서울대학교병원', y26, { age: 70 }), 21400, '65세 정�
 assert.equal(won('서울대학교병원', y26, { age: NaN }), 21400);
 assert.deepEqual([won('서울대학교병원', y26, { age: 5 }), won('은평성모병원', y26, { age: 5 }), won('은평성모병원', y26, { age: 6 })], [15000, 6800, 9700]);
 assert.deepEqual([won('서울대학교병원', y26, { aid: true }), won('은평성모병원', y26, { aid: true })], [2000, 1500]);
-assert.equal(hospitalWon('응급실 진료 (경증, 본인부담 90 %, 추정)', '서울대학교병원', { age: 40 }), null);
+assert.equal(hospitalWon('응급실 진료 (가벼운 증상, 본인부담 추정)', '서울대학교병원', { age: 40 }), null);
 // 메뉴: 외래 이름과 기본값(종합병원)이 맞고, 외래 시간 밖에는 응급실만 남는다
 assert.equal(J.menu.er.find(r => r[0] === VISIT)[1], won('은평성모병원', y26));
-assert.deepEqual(J.menu.er.map(r => r[0]).filter(n => !J.erInfo.day.includes(n)), ['응급실 진료 (경증, 본인부담 90 %, 추정)']);
+assert.deepEqual(J.menu.er.map(r => r[0]).filter(n => !J.erInfo.day.includes(n)), ['응급실 진료 (가벼운 증상, 본인부담 추정)']);
 for (const n of J.erInfo.day) assert.ok(J.menu.er.some(r => r[0] === n), n);
 assert.deepEqual([[9, 'wd'], [16.9, 'wd'], [17, 'wd'], [8.9, 'wd'], [11, 'sat'], [11, 'rest']].map(a => outpatientOpen(...a)), [true, true, false, false, false, false]);
 assert.equal(TERTIARY.length, 2);

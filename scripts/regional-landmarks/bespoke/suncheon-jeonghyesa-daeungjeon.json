@@ -1,0 +1,72 @@
+{
+ "hero": {
+  "id": "suncheon-jeonghyesa-daeungjeon",
+  "name": "순천 정혜사 대웅전",
+  "gu": "순천",
+  "lat": 35.062003,
+  "lon": 127.514294,
+  "h": 10.44,
+  "exclusionRadius": 18,
+  "exclusionOutline": [
+   [
+    -3.64,
+    -11.07
+   ],
+   [
+    11.64,
+    0.56
+   ],
+   [
+    -1.2,
+    17.43
+   ],
+   [
+    -16.48,
+    5.81
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 292.76,
+ "meta": {
+  "id": "suncheon-jeonghyesa-daeungjeon",
+  "r": 18,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.8,
+  "glb": "models/heroes/suncheon-jeonghyesa-daeungjeon.glb",
+  "ry": -0.6504,
+  "coll": [
+   [
+    -8,
+    8,
+    -5,
+    5.6,
+    1.5
+   ],
+   [
+    -4.28,
+    4.28,
+    -3.25,
+    3.25,
+    7.5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.062003,
+  127.514294,
+  21,
+  "실제 건물 순천 정혜사 대웅전"
+ ],
+ "i18n": {
+  "순천 정혜사 대웅전": "Daeungjeon Hall of Jeonghyesa Temple, Suncheon",
+  "순천": "Suncheon"
+ }
+}

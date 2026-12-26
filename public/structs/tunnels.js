@@ -24,9 +24,9 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
   // Which 256 m squares hold a ramp. The map wraps every 65 km, so a mark may stand for another place, but no ramp is ever missed.
   const coarse = new Uint8Array(65536), at256 = (x, z) => (floor(x / 256) & 255) << 8 | floor(z / 256) & 255;
   // 진입로 선분을 32 m 격자에 [ax, az, bx, bz, ya, yb, 반폭]
-  const toGrid = (G, P, Y, hw) => {
+  const toGrid = (G, P, Y, hw, own) => {
     for (let i = 1; i < P.length; i++) {
-      const s = [P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], Y[i - 1], Y[i], hw];
+      const s = [P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], Y[i - 1], Y[i], hw, own];
       for (let a = floor((min(s[0], s[2]) - hw) / CELL); a <= floor((max(s[0], s[2]) + hw) / CELL); a++)
         for (let b = floor((min(s[1], s[3]) - hw) / CELL); b <= floor((max(s[1], s[3]) + hw) / CELL); b++) {
           if (G === grid) coarse[at256(a * CELL, b * CELL)] = 1;
@@ -35,8 +35,8 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     }
     return G;
   };
-  const addRamp = (P, Y, w, holeOnly) => {
-    if (!holeOnly) toGrid(grid, P, Y, w * .5 + .25);
+  const addRamp = (P, Y, w, holeOnly, own) => {
+    if (!holeOnly) toGrid(grid, P, Y, w * .5 + .25, own);
     // 지형 구멍 조각: 24 m 이하로 잘라 회전 상자 [중심x, 중심z, ux, uz], [반길이, 반폭]
     let acc = [P[0]], l = 0;
     const flush = () => {
@@ -312,7 +312,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     // slots move with the view and must not receive persistent prop edits.
     if (full) {
       ims = []; scene.traverse(o => {
-        if (!o.isInstancedMesh || o.name === 'seoul-skyline') return;
+        if (!o.isInstancedMesh || o.name === 'seoul-skyline' || /^(railway|regional-trains)/.test(o.name)) return; // track and trains belong in a cutting
         let r = seen.get(o); if (!r) seen.set(o, r = { o, v: -9, b: 0 });
         ims.push(r);
       });
@@ -412,6 +412,38 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     }
     if (changed) { cn = -1; const all = [...region.values()]; detail?.add(all.flatMap(e => e.ends), all.map(e => e.tu)); }
   }
+  // Railway tunnels outside Seoul (rail-bores/openings.js), entered on foot like an underpass. The ground in front of the
+  // hill is taken away down to the floor. The list is given whole each time, the one the player is in stays as it is.
+  const rails = new Map();
+  function setRailBores(list) {
+    const want = new Map(list.map(b => [b.id, b]));
+    for (const [id, e] of rails) {
+      if (e.tu === inT || want.get(id)?.sig === e.sig) { want.delete(id); continue; }
+      rails.delete(id); closeMouths(e);
+      for (const [k, segs] of grid) { const left = segs.filter(s => s[7] !== e.tu); if (left.length < segs.length) left.length ? grid.set(k, left) : grid.delete(k); }
+      tunnels.splice(tunnels.indexOf(e.tu), 1); for (const a of e.ends) L.splice(L.indexOf(a), 1);
+      cn = -1;
+    }
+    for (const b of want.values()) {
+      const tu = { P: b.P, Y: b.Y, w: b.w, nm: b.nm, t: 8, rail: 1, bare: true }, n = b.P.length - 1;
+      const ends = [[0, 1], [n, n - 1]].map(([i, j]) => Object.assign(mkP(b.P[i], b.P[j], b.w, b.Y[i], 8), { tu, nm: b.nm, plain: true }));
+      ends[0].o = ends[1]; ends[1].o = ends[0];
+      const from = pieces.length;
+      for (const [P, Y, w] of b.cuts) if (P.length > 1) addRamp(P, Y, w, 0, tu);
+      rails.set(b.id, { tu, ends, sig: b.sig, holes: pieces.slice(from) });
+      tunnels.push(tu); L.push(...ends); recut = true; cn = -1;
+    }
+  }
+  // The lining is drawn, not solid: on foot the player is kept between the walls.
+  function keepInside(P) {
+    let best = Infinity, q = null;
+    for (let i = 1; i < inT.P.length; i++) {
+      const a = inT.P[i - 1], b = inT.P[i], dx = b[0] - a[0], dz = b[1] - a[1], u = max(0, min(1, ((P.x - a[0]) * dx + (P.z - a[1]) * dz) / (dx * dx + dz * dz || 1))), d = hypot(P.x - a[0] - dx * u, P.z - a[1] - dz * u);
+      if (d < best) { best = d; q = [a[0] + dx * u, a[1] + dz * u]; }
+    }
+    const room = inT.w / 2 - .4;
+    if (best > room && best < room + 2) { P.x = q[0] + (P.x - q[0]) * room / best; P.z = q[1] + (P.z - q[1]) * room / best; }
+  }
   let cd = 0, tHole = 0, trip, firstMask = true, pend = [];
   const holes = streamer.holes, near = [];
   // 추적 카메라가 낮은 갱문을 관통하지 않도록 타깃부터 눈까지 검사한다.
@@ -463,7 +495,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     if (to && to !== cameBy) { const from = cameBy; import('../traffic-ext/congestion-toll.js').then(m => m.passTunnel(tu.nm, from, to)).catch(() => {}); }
   }
   const api = {
-    fitCamera,
+    fitCamera, setRailBores,
     portals: L, ramps, tunnels, tolls, gantries: gants, get junctions() { return GJ; }, rampY, hook, hideProps, get inside() { return inT; }, detail,
     update(dt, P) {
       // 지형은 자료 도착과 순간이동 직후에도 갱신한다. 소품과 표지판은 기존 주기 유지.
@@ -510,6 +542,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       if (st.mode === 'fly' || traffic?.riding) return void (inT = null);
       const Q = st.mode === 'drive' ? st.car.pos : P;
       if (inT) {
+        if (inT.rail && st.mode !== 'drive') keepInside(Q);
         // 끝이나 옆으로 벗어나면 (두 번 잇달아) 터널 밖
         if (segY(inT.G, Q.x, Q.z) == null && ++outN > 1) { passed(inT, Q); inT = null; }
         else if (segY(inT.G, Q.x, Q.z) != null) outN = 0;
@@ -532,7 +565,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
         tu.G ||= toGrid(new Map(), tu.P, tu.Y, tu.w * .5 + 2.5);
         if (progress < .2) { approaching = a; cd = 0; return; }
         inT = tu; outN = 0; cameBy = st.mode === 'drive' ? endNear(tu.P, Q) : null;
-        if (!cd) toast?.(a.nm || (a.t == 8 ? '지하보도' : a.t == 4 ? '지하차도' : '터널'), 'tip');
+        if (!cd) toast?.(a.nm || (a.tu.rail ? '철도 터널' : a.t == 8 ? '지하보도' : a.t == 4 ? '지하차도' : '터널'), 'tip');
         cd = 1;
         return;
       }

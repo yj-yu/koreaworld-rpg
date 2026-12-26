@@ -20,6 +20,7 @@ export const STRAW = {
   grass: [1.7, .76, 1.4], // 광화문광장: 돌 재질 안에 정점색으로 칠한 잔디
   turf: [1.55, 1.16, 1.75], // DDP 지붕 정원: 구조 텍스처의 잔디 띠
   bank: [1.08, .83, 1.96], // 수원 화성 성벽 안쪽 흙둑: 옆의 겨울 잔디밭과 같은 톤
+  hill: [2.7, 1.42, 2.2], // 이화여대 ECC 지붕 정원: 위성사진의 겨울 잔디에 맞춘 눈대중 값
   mound: [1.8, 1.12, 1.4], // 왕릉 봉분과 사초지: 둘레 겨울 풀밭 색에 맞춘 눈대중 값
 };
 /** 광화문광장 정점색(선형 0~1) 가운데 위를 보는 잔디와 화단 바닥. 솔잎과 관목의 짙은 초록(g .13 아래)은 늘푸른나무라 뺀다 */
@@ -29,10 +30,13 @@ export const inTurf = (v, r = 1, g = 1, b = 1) => v > 744 / 1024 && v < 992 / 10
 const turf = (a, i) => inTurf(a.uv.getY(i), a.color.getX(i), a.color.getY(i), a.color.getZ(i));
 /** 왕릉 봉분은 옆이 가파르므로 면의 방향을 보지 않는다. 단청의 녹색은 푸른 기가 많아 걸리지 않는다 */
 export const isMound = (r, g, b) => g > .13 && g < .4 && g > r * 1.12 && g > b * 2.2;
+/** ECC 지붕 잔디. 울타리와 관목은 붉은 기가 더 적어 늘푸른 채로 남는다 (scripts/blender/gen_a74_ewha_ecc.py LAWN, HEDGE, SHRUB) */
+export const isHill = (r, g, b) => g > .1 && g < .24 && r > g * .615 && r < g * .9 && g > b * 2.2;
 const MOUND = { tone: STRAW.mound, pick: a => i => isMound(a.color.getX(i), a.color.getY(i), a.color.getZ(i)) };
 const BANK = { ...MOUND, tone: STRAW.bank };
-export const isTomb = name => /^lm-near-(tomb-|yeoju-yeongneung|gyeongju-daereungwon)/.test(name);
+export const isTomb = name => /^lm-near-(tomb-|yeoju-yeongneung|gyeongju-daereungwon|.*-tumuli$)/.test(name);
 const FIELDS = {
+  'lm-near-ewha-ecc': { tone: STRAW.hill, plain: 1, pick: a => i => isHill(a.color.getX(i), a.color.getY(i), a.color.getZ(i)) }, // 텍스처 좌표가 없는 모델
   'lm-near-gwanghwamun-square': { tone: STRAW.grass, pick: a => i => isGrass(a.color.getX(i), a.color.getY(i), a.color.getZ(i), a.normal.getY(i)) },
   // 합친 메쉬라 lmI가 재질 번호(0 유리, 1 구조)다. 합치기 전이면 재질 이름으로 고른다
   'lm-near-ddp': { tone: STRAW.turf, pick: (a, m) => a.lmI ? i => a.lmI.getX(i) > .5 && turf(a, i) : /Structure/.test(m.material?.name || '') ? i => turf(a, i) : null },
@@ -124,11 +128,29 @@ function leafy(THREE, m, parts) {
   m.material.needsUpdate = true;
 }
 
+/** 넓은 잔디를 정점색으로 칠한 다른 명소: 모델의 색을 훑어 고른 목록 (녹차밭, 인조 잔디, 녹색 방수 옥상은 뺌) */
+export const LAWNS = new Set((
+  'arboretum-jade-garden arboretum-sejong asan-medical astro-yanggu-center busan-maritime-museum campus-city-hongik civic-busan-city-hall civic-busan-district-court ' +
+  'civic-chungnam-office civic-daejeon-city-hall civic-gyeonggi-office civic-sejong-city-hall civic-suwon-convention civic-suwon-district-court civic-ulsan-city-hall ' +
+  'culture-gangneung-arts culture-gyeongju-arts daegu-art-museum daejeon-korail-towers daejeon-national-science-museum dam-soyanggang eco-seocheon-ecorium ' +
+  'eco-taebaek-paleozoic fort-ulsan-eonyang-eupseong ganghwa-bugeunri-dolmen gwacheon-mmca gwanggyo-department-store gwangju-acc gwangyang-jeonnam-art-museum ' +
+  'gyeongju-yangdong-village hanam-union-tower hospital-inha-incheon hospital-snubh-bundang hospital-ulsan-univ lib-national-sejong lit-wonju-parkkyongni ' +
+  'memorial-geoje-pow-park pangyo-it-center pangyo1-avenue-hill pangyo1-avenue-north pangyo1-avenue-south pangyo1-campus pangyo1-innovalley pangyo1-seven ' +
+  'pangyo1-southwest pangyo1-square pangyo1-uspace pangyo1-west pangyo2-east-c1 pangyo2-east-hub pangyo2-loop pangyo2-west pangyo2-west-park pangyo3-a2 pangyo3-a3 ' +
+  'pangyo3-a4 pangyo3-school ranch-pyeongchang-daegwallyeong rest-daegwallyeong ruin-gyeongju-janghangri-saji ruin-hapcheon-yeongamsaji ruin-wonju-geodonsaji ' +
+  'samsung-seocho sejong-government-complex sejong-government-complex-northeast sejong-government-complex-northwest sejong-government-complex-south sejong-ieung-bridge ' +
+  'seocho-superville-a seoul-forest-sharp-101 seoul-forest-sharp-102 seoul-forest-sharp-103 songdo-world-writing-museum tech-daejeon-daedeok tech-suwon-gwanggyo'
+).split(' '));
+/** 위를 보는 잔디. 울타리와 나무는 붉은 기가 적고, 녹색 방수 페인트는 푸른 기가 많아 걸리지 않는다 */
+export const isLawn = (r, g, b, up) => up > .9 && g > .095 && g < .4 && r > g * .6 && r < g * .95 && b < g * .5 && b > g * .18;
+/** 마른 잔디색: 여름 모델마다 다른 밝기를 가운데로 모으고 볏짚색을 입힌다 (위성사진의 겨울 잔디에 맞춘 눈대중 값) */
+export const strawOf = (g, k = .1 + .5 * g) => [1.22 * k, k, .42 * k];
+
 export function createPlazaSeason({ THREE }, scene) {
   const done = new WeakMap(), fields = new WeakMap();
   // 정점색 잔디: 처음 한 번 잔디 정점과 여름 색을 적어 두고, 마른 정도가 바뀔 때만 다시 쓴다
   const dryField = (m, F, dry) => {
-    const a = m.geometry?.attributes, K = a?.color; if (!m.isMesh || !K || !a.normal || F !== MOUND && !a.uv) return; // the tomb models carry no uv
+    const a = m.geometry?.attributes, K = a?.color; if (!m.isMesh || !K || !a.normal || F !== MOUND && !F.plain && !a.uv) return; // the tomb models carry no uv
     let s = fields.get(m.geometry);
     if (!s) {
       const pick = F.pick(a, m), at = [], was = [];
@@ -141,6 +163,18 @@ export function createPlazaSeason({ THREE }, scene) {
     s.at.forEach((i, j) => K.setXYZ(i, ...F.tone.map((k, c) => Math.min(top, s.was[j * 3 + c] * (1 + (k - 1) * dry)))));
     if (K.data) K.data.needsUpdate = true; else K.needsUpdate = true;
   };
+  const lawns = new WeakMap(), dryLawn = (m, dry) => {
+    const a = m.geometry?.attributes, K = a?.color; if (!m.isMesh || !K || !a.normal) return;
+    let s = lawns.get(m.geometry);
+    if (!s) {
+      lawns.set(m.geometry, s = { at: [], was: [], dry: 0 });
+      for (let i = 0; i < K.count; i++) { const g = K.getY(i); if (g > .095 && g < .4 && isLawn(K.getX(i), g, K.getZ(i), a.normal.getY(i))) { s.at.push(i); s.was.push([K.getX(i), g, K.getZ(i)]); } }
+    }
+    if (s.dry === dry || !s.at.length) return;
+    s.dry = dry;
+    s.at.forEach((i, j) => { const c = s.was[j], d = strawOf(c[1]); K.setXYZ(i, ...c.map((v, k) => v + (d[k] - v) * dry)); });
+    if (K.data) K.data.needsUpdate = true; else K.needsUpdate = true;
+  };
   let dead = 0, root = null;
   const apply = () => {
     if (dead) return;
@@ -150,6 +184,7 @@ export function createPlazaSeason({ THREE }, scene) {
     for (const g of root.children) {
       const F = FIELDS[g.name] || (isTomb(g.name) ? MOUND : g.name.startsWith('lm-near-kr-hwaseong-wall-') ? BANK : null);
       if (F) for (const m of g.children) dryField(m, F, dry);
+      if (LAWNS.has(g.name.slice(8))) for (const m of g.children) dryLawn(m, dry);
       if (!NAMES.includes(g.name)) continue;
       for (const m of g.children) {
         if (m.isMesh && /Lawn/.test(m.material?.name || '')) { const c = m.material.color, u = m.material.userData, k = STRAW.lawn; u.turf ||= c.clone(); c.setRGB(u.turf.r * (1 + (k[0] - 1) * dry), u.turf.g * (1 + (k[1] - 1) * dry), u.turf.b * (1 + (k[2] - 1) * dry)); }

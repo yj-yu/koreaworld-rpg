@@ -36,6 +36,7 @@ export const groveNear = (x, z, phone) => Math.min(...(phone ? [...GROVES, ...WO
 // On a phone the branches there show within 14 m and every twig within 7 m, else its groves go past the budget. Both grow to those of a park over the
 // first 8 m outside the walls.
 export const groveLeast = (phone, grove) => phone && grove < 8 ? [14 + grove, 7 + grove * .375] : [RIVER, CLOSE];
+export const woodLeast = d => { const t = Math.max(0, d - 6) / 8; return [11 + t * (RIVER - 11), 4.5 + t * (10 - 4.5)]; };
 const STEP = 3; // metres the viewer moves before the trees are sorted again
 const base = new URL('../', import.meta.url).href;
 
@@ -335,8 +336,11 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
   function sort(camera) {
     const { x, z } = camera.position, rows = [], reach = lowSpec() ? FAR_LOW : FAR, phone = !!G()?.mobile?.enabled;
     // Riverside parks: branches in full only within RIVER metres. The radius shrinks step by step on the way there.
-    const grove = groveNear(x, z, phone), [least, twig] = groveLeast(phone, grove);
-    let radius = Math.min(reach, Math.max(least, Math.min(scene.userData.riverTree?.(x, z) ?? Infinity, grove)));
+    // Inside the planted woods of public/nature (lake-woods.js, park-woods.js) the trunks in front hide the rest: branches in full within 11 m, every
+    // twig within 4.5 m, and both grow to those of a park between 6 and 14 m from
+    // the nearest of their trees.
+    const grove = groveNear(x, z, phone), wood = scene.userData.lakeTree?.(x, z) ?? Infinity, [least, twig] = wood < 14 ? woodLeast(wood) : groveLeast(phone, grove);
+    let radius = Math.min(reach, Math.max(least, Math.min(scene.userData.riverTree?.(x, z) ?? Infinity, wood < 14 ? 0 : wood, grove)));
     const park = Math.min(twig, parkClose(radius));
     for (const species of SPECIES) {
       if (!kit[species]?.meshes) continue;

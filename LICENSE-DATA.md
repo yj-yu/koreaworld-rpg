@@ -18,6 +18,11 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 
 - North Korea / 북한 (`public/north/`) uses OSM and Overture (ODbL-1.0), Copernicus DEM, Sentinel, ESA WorldCover and 3D-GloBFP. See [source credits and terms / 자료 출처와 이용 조건](docs/NORTH.md).
 - Ground of the first Pangyo Techno Valley / 판교테크노밸리 지형 (`scripts/pangyo-towers/north.json`): levels after the Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+- Rock peaks of Maisan and Sanbangsan / 마이산과 산방산 (`public/nature/maisan-ground.js`, `sanbang-ground.js`, `public/data/nature/`): heights after the Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Outlines and summits from OpenStreetMap (ODbL-1.0)
+- Crags of Wolchulsan, Seoraksan, Palyeongsan, Gayasan, Juwangsan and Woraksan / 월출산, 설악산, 팔영산, 가야산, 주왕산, 월악산 바위 (`public/data/nature/crags-*.json`): contains modified Copernicus Sentinel data 2023 to 2025 (class of bare rock only, no imagery), mapped paths and buildings from OpenStreetMap (ODbL-1.0)
+- Summit of Hallasan / 한라산 정상 (`public/nature/halla-ground.js`, `public/data/nature/halla-ground.json`, `hallasan-rock.json`): contains modified Copernicus Sentinel data 2022 to 2025 (class of wood, scrub and open ground only, no imagery); lake, grass and rock outlines and the summit from OpenStreetMap (ODbL-1.0); heights from the Terrarium elevation tiles the game reads. The rock of the walls is sculpted with Blender and is an estimate
+- Ulsanbawi of Seoraksan / 설악산 울산바위 (`public/nature/ulsan-ground.js`, `public/data/nature/ulsan-ground.json`, `ulsanbawi-rock.json`): outline of the rock, paths, viewpoints and heights of the three peaks from OpenStreetMap (ODbL-1.0); foot and crest from the Terrarium elevation tiles the game reads. The walls, the clefts between the domes and the joints are sculpted with Blender and are an estimate
+- Stone columns of Seoseokdae and Ipseokdae on Mudeungsan / 무등산 서석대와 입석대 (`public/nature/mudeung-ground.js`): cliff lines and bare rock from OpenStreetMap (ODbL-1.0), heights compared with the Copernicus DEM GLO-30 named above
 - Map and Vector Footprint Data (`public/chunks/`, `public/data/`, OpenFreeMap MVT):
   (c) OpenStreetMap contributors (ODbL-1.0) and Overture Maps Foundation (ODbL-1.0)
 - Elevation / DEM (`public/chunks/terrain_*.bin`, `public/data/korea-overview.bin`):
@@ -27,16 +32,32 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   (https://github.com/microsoft/global-renewables-watch/blob/main/LICENSE; the permission notice printed below for Rocketbox applies in the same words).
   Solar outlines marked 1 in `data/energy/solar-parks.json` come from OpenStreetMap contributors (ODbL-1.0).
   풍력발전기와 태양광 단지 위치: 한국에너지공단 풍력기 위치정보(이용허락범위 제한 없음), Global Renewables Watch(MIT, 일부 외곽선은 OpenStreetMap ODbL).
-- Regional passenger train times (`data/transit/regional-trains.json`, `public/data/regional-trains.json`, `public/korea/tt_*.json`): Korail timetable via Mikołaj Kuranowski's GTFS feed
+- Heritage sites and protected old trees outside Seoul (`data/heritage/`, `public/data/heritage-kr/`): register of the Korea Heritage Service (open API of www.khs.go.kr: names, classes and positions only)
+  and protected trees of the Korea Forest Service (end of 2025) with the positions of the national protected tree data set (data.go.kr, no restriction on use), joined by github.com/cirmax82-beep/boho-finder.
+  국가유산 위치: 국가유산청 국가유산 목록 Open API. 보호수: 산림청 보호수 지정현황, 공공데이터포털 전국보호수표준데이터(이용허락범위 제한 없음). 설명글과 사진은 쓰지 않았습니다.
+- Regional passenger train times and station list (`data/transit/regional-trains.json`, `public/data/regional-trains.json`, `public/data/small-stations.json`, `public/korea/tt_*.json`): Korail timetable via Mikołaj Kuranowski's GTFS feed
   (https://github.com/MKuranowski/KorailGTFS) and korean-train-stats (https://github.com/Bttlbmb/korean-train-stats), CC BY 4.0, reduced and re-cut into tiles. The routes follow
   OpenStreetMap tracks (`data/transit/korea-rail-tracks.json`, (c) OpenStreetMap contributors, ODbL-1.0).
 - Provincial urban rail times (`public/data/metro-times/*.json`: Busan, Daegu, Daejeon and Gwangju lines, first and last train, trains a day, link running times):
   national urban rail standard data (도시철도 표준데이터, 운행정보; Ministry of Land, Infrastructure and Transport, Korea National Railway), KOGL Type 1, release 2026-06-30,
   as reduced by iseohyun/transit (https://github.com/iseohyun/transit, commit 7e18f77, `countries/kr/subway/schedules.json`, source id `kr-subway-standard`).
   지방 도시철도 첫차, 막차, 운행 횟수, 역간 소요시간: 국토교통부, 국가철도공단 도시철도 표준데이터(공공누리 제1유형), iseohyun/transit 가공본.
+- Bus terminal list (`data/bus/terminals/upstream.tsv`, `public/data/bus-terminals/`): places and names (c) OpenStreetMap contributors (ODbL-1.0), taken from
+  [iseohyun/transit](https://github.com/iseohyun/transit) `countries/kr/bus/terminals.json` at commit `7e18f771f700eee5c8331ecd2150be90a9c7b597` (OSM extract of 2026-12-17).
+  Express and intercity terminal ids in that file come from the Ministry of Land, Infrastructure and Transport TAGO bus information (KOGL Type 1).
+  KO-OP reduced the rows, matched them to its coach terminals and attached province, town and nearby routes by distance (estimates). Share adapted versions of this list under ODbL-1.0.
+  버스터미널 목록의 자리와 이름은 OpenStreetMap(ODbL-1.0), 고속, 시외 터미널 번호는 국토교통부 TAGO(공공누리 제1유형)입니다. 고친 목록도 ODbL-1.0으로 공유합니다.
+- Domestic flight timetable (`data/transit/domestic-flights.json`, `public/data/airports/domestic-flights.json`): Ministry of Land, Infrastructure and Transport, TAGO domestic flight
+  information (https://www.data.go.kr/data/15098526/openapi.do, no restriction on use), as collected by iseohyun/transit (https://github.com/iseohyun/transit, commit 7e18f77),
+  which lists it as KOGL Type 1. Reduced to routes, times and flight digits; airline names are left out.
+  국내선 항공 시각표: 국토교통부 TAGO 국내항공운항정보(공공누리 제1유형, 이용허락범위 제한 없음), iseohyun/transit 수집본.
 - Overhead power lines and towers (`data/energy/power-metro.json`, `public/data/power/`, `public/data/power-grid.json`): (c) OpenStreetMap contributors (ODbL-1.0),
   through Overture Maps (Seoul area) and the extract in PyPSA-KR (https://github.com/RogerKwak/PyPSA-KR, rest of the country).
   송전탑과 송전선: OpenStreetMap 기여자 (ODbL-1.0), Overture Maps(수도권)와 PyPSA-KR 추출본(그 밖의 전국).
+- Power plants (`data/energy/power-plants-wri.csv`, `public/data/energy/power-plants.json`): Global Energy Observatory, Google, KTH Royal Institute of Technology in Stockholm,
+  Enipedia, World Resources Institute. 2019. Global Power Plant Database. Published on Resource Watch and Google Earth Engine. Version 1.3.0 (June 2021), CC BY 4.0
+  (https://github.com/wri/global-power-plant-database, commit 7a91cfb). Changed: only the South Korean lines are kept, solar and wind entries are left out, and a province is added by estimate.
+  발전소 (원자력, 석탄, 가스, 석유, 수력, 조력 등): Global Power Plant Database 1.3.0 (2021년 6월, CC BY 4.0). 2021년 자료 그대로이며 그 뒤의 폐지와 신설은 반영하지 않은 추정치입니다.
 - PBR Textures and Modular Citizen / Avatar Meshes (`public/textures/`, `public/avatar-assets/`):
   Poly Haven and Quaternius (CC0-1.0 Public Domain)
 - Realistic people (`scripts/people/`, packs `*.kpl`, in preparation, not shown to visitors yet):
@@ -101,6 +122,10 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   (c) OpenStreetMap contributors (ODbL-1.0). Stop places: Ministry of Land, Infrastructure and Transport file 15067528 (no restriction on use).
   한국어 위키백과를 고쳐 쓴 버스 노선(강원 14개 시군, 고속, 시외, 공항버스)은 CC BY-SA 4.0입니다. 고친 자료도 같은 조건으로 공유합니다.
 - Road names: Ministry of the Interior and Safety road name address map (KOGL Type 1)
+- Parking lots outside Seoul (`public/data/parking-std/`): Ministry of the Interior and Safety national parking lot standard data
+  (전국주차장정보표준데이터, data.go.kr 15012896, data of 2026-11-20), KOGL Type 1 (공공누리 제1유형), read from the per-province files of
+  `iseohyun/transit` at commit `7e18f771` (`scripts/fetch-parking-standard.mjs`). Place, name, bay count, hours and tariff are the
+  source values. Stall positions inside a lot and how full it is are estimated.
 - Citizen persona attributes (`public/data/npc/`): NVIDIA Nemotron-Personas-Korea (CC-BY-4.0)
 - Original procedural 3D models made for KO-OP (`public/models/`, `public/models/heroes/`,
   `public/models/arch/`, `public/zones/*.glb`, excluding third-party CC0 items such as

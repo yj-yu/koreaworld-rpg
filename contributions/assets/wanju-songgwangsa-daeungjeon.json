@@ -1,0 +1,19 @@
+{
+  "id": "wanju-songgwangsa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Songgwangsa Temple, Wanju (완주 송광사 대웅전)",
+  "files": [
+    "models/heroes/wanju-songgwangsa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.24175,
+    35.88577
+  ],
+  "notes": "Documented: five by three bays, hip and gable roof, bracket sets on and between the posts, middle bay narrower than the others, paintings on the wall above the doors, name board 大雄殿 written by Prince Uichang, rebuilt in 1636 and 1857. One low course (two here, to follow the slope) of long stones, natural base stones, two leaves in every front bay and thin props under the hips (https://encykorea.aks.ac.kr/Article/E0039006). Two stone lanterns in front as in the photographs. Estimated: bay widths and heights, scaled from the frontal photograph against the doors, because no outline is mapped; heading, taken from the line of the gates (official points of Geumgangmun and Iljumun); colours, subjects of the paintings, strokes of the letters. Source of the documented facts: Korea Heritage Service open API (https://www.khs.go.kr), record 12|0012430000000|35, compared by eye with its photographs."
+}

@@ -79,6 +79,43 @@ async function sample(doc, version) {
   return { lm, batch, LandmarkAssembler, scene };
 }
 
+// The 15 wall slots keep their eaves. Five of them now have visible
+// undersides. Count the new unlit pieces too, including their caps.
+function checkYongsan(parts, { position, normal }) {
+  const ry = data.farShapes['yongsan-station'][0][7], c = Math.cos(ry), s = Math.sin(ry);
+  const faces = [[s, 0, c], [-s, 0, -c], [-c, 0, s], [c, 0, -s], [0, 1, 0], [0, -1, 0]];
+  const bases = [9.25, null, 9.25, 9.25, 9.25, 23.5, 9, 9, 8, 9.25, null, null, null, 8.2, 8.2];
+  for (const [base, top, cap = base > 0] of [
+    [8.2, 9.25], [8.2, 9.25], [9.25, 33, false], [15, 21.8], [10, 19.6],
+    [10, 18.7], [21, 22], [8.15, 9.25], [-4, 9], [-4, 8],
+  ]) {
+    const from = parts.at(-1).to;
+    parts.push({ from, to: from + (cap ? 36 : 30), t: 0, top });
+    bases.push(base);
+  }
+  for (let i = 0; i < 22; i++) {
+    const from = parts.at(-1).to;
+    parts.push({ from, to: from + 24, t: 0, top: 8.2 });
+    bases.push(-6);
+  }
+  for (const [slot, base] of bases.entries()) {
+    if (base === null) continue; // frustum
+    const { from, to, top } = parts[slot], label = 'station box ' + slot;
+    for (let j = from; j < to; j += 6) {
+      const [nx, ny, nz] = faces[(j - from) / 6];
+      const heights = [];
+      for (let i = j; i < j + 6; i++) {
+        assert.ok(Math.hypot(normal.getX(i) - nx, normal.getY(i) - ny, normal.getZ(i) - nz) < 1e-6, label + ' winding');
+        heights.push(position.getY(i));
+      }
+      assert.equal(Math.min(...heights), Math.fround(ny > 0 ? top : base), label + ' bottom');
+      assert.equal(Math.max(...heights), Math.fround(ny < 0 ? base : top), label + ' top');
+    }
+  }
+  const from = parts.at(-1).to;
+  parts.push({ from, to: from + 36, t: 0 }); // stair ramp, including sides
+}
+
 // The skyline uses the same assembler as the close models. At a material seam
 // the two copies of each edge have to match and run in opposite directions.
 function checkShells(Assembler) {
@@ -166,6 +203,7 @@ try {
       assert.equal(walls[id].length, data.farShapes[id].length, id);
       for (const [i, t] of walls[id].entries()) {
         const [op, ...args] = data.farShapes[id][i];
+        if (id === 'yongsan-station' && [6, 7, 9, 13, 14].includes(i)) args[10] = true;
         const a = new now.LandmarkAssembler();
         a[{ b: 'box', f: 'frustum', r: 'ringShell' }[op]]('glass', ...args);
         const from = parts.at(-1)?.to ?? offset;
@@ -181,6 +219,7 @@ try {
           assert.equal(t.length, 4, id + ' face count');
         }
       }
+      if (id === 'yongsan-station') checkYongsan(parts, b);
       assert.equal(parts.at(-1).to, end, id + ' shape allocation');
       assert.ok(tags.every(t => Number.isInteger(t) && (Math.abs(t) <= 14 || Math.abs(t) === extra[id])));
     }

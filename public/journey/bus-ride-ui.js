@@ -1,4 +1,5 @@
 import { nextStops, aheadStop, rideCard, busTitle, dropState, nextCallState } from './bus-ride-core.js';
+import { sayAt, facing } from '../npc/speech-bubble.js';
 import { keyIs } from './guide-core.js';
 import { readLevel } from './toast-level.js';
 
@@ -142,7 +143,7 @@ export function ridePanel(G, toast) {
       if (!traffic.busTrip && away) toast?.(`${name}에 도착했어요.`);
       else if (!traffic.busTrip) {
         seat.guided();
-        toast?.(local ? `${seat.name} “내릴 때예요! 조심히 가세요.”` : `${seat.name} “${name} 다 왔어요! 잘 가요.”`);
+        sayAt(local ? `${seat.name} “내릴 때예요! 조심히 가세요.”` : `${seat.name} “${name} 다 왔어요! 잘 가요.”`, facing, toast, 'info', seat);
       }
       return checkBus(x,z,now);
     }

@@ -4,6 +4,7 @@ import { mountNearby } from './nearby.js';
 
 import { instruments } from './instruments.js';
 import { screens } from './screens.js';
+import { mapPlace } from './map-place.js';
 
 const draw = {
 net:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20Z',
@@ -46,6 +47,8 @@ star:'M12 2.5l3 6.2 6.8 1-4.9 4.8 1.1 6.8-6-3.2-6 3.2 1.1-6.8-4.9-4.8 6.8-1Z',
 camera:'M4 6.5h3l2-3h6l2 3h3a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
 more:'M4 12h.2M12 12h.2M20 12h.2',
 fly:'M14 22.5C8 22.2 6.5 20 5.8 17.6L9.8 18.6C5.9 17 3.8 15.4 3 12.2L8.6 14C4.7 12.2 2.4 10.1 1.8 6.6L10.6 9.4Q14 10.5 14 14.1Z',
+// The sky suit: somebody in the air with the wings of the suit spread.
+suit:'M14.3 4.6a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 1 1 4.6 0M9.5 9h5l7.5 4.5-6.5 1 1.5 7-5-4.5-5 4.5 1.5-7-6.5-1Z',
 auto:'M21 3 3 11l8 2 2 8Z',
 menu:'M4 6h16M4 12h16M4 18h16',
 pin:'M19 10q0 5-7 12-7-7-7-12a7 7 0 1 1 14 0ZM14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
@@ -187,6 +190,7 @@ export function mount(game, ensureLife) {
   }
   const gauge = instruments(game, ic);
   game.screens = screens(game, ic);
+  game.screens.place = mapPlace(game, ic);
   for (const key of Object.keys(draw)) {
     let svg = ic(key, 24).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
     if (key === 'star' || key === 'route') svg = svg.replace('fill="none"', 'fill="currentColor"');

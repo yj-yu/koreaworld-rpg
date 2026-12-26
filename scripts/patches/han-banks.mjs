@@ -50,7 +50,9 @@ export function bankLighting(spine,origin,mapRoads) {
     const bank=banks[+(side>0)], key=Math.floor((s+along)/70);
     const score=Math.abs(gap-75)+kind*62+turn*165;
     if(bank.has(key) && bank.get(key).score<=score)return;
-    const y=terrain(x,z);
+    // A road carried over the edge of the river runs level with the bank beside it.
+    let y=terrain(x,z);
+    if(y<=4)for(const r of [20,40,60])for(let k=0;y<=4 && k<8;k++)y=terrain(x+r*Math.cos(k*Math.PI/4),z+r*Math.sin(k*Math.PI/4));
     if(y>4 && y<30)bank.set(key,{score,p:[Math.round(x),Math.round(y+8),Math.round(z)]});
   }
   for(const [kind,,...p] of mapRoads) {

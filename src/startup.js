@@ -82,7 +82,7 @@ export function firstFrames(gl) {
 // frames. When two submissions are still outstanding, give the older one
 // a chance to complete. Never wait inside GL or discard a requested frame.
 export function gpuLead(gl) {
-  let older, latest, deadline = 0, photo;
+  let older, latest, deadline = 0, photo, readback;
   const supported = gl?.fenceSync && gl.clientWaitSync;
   function reset(lost = false) {
     if (!lost) {
@@ -98,8 +98,10 @@ export function gpuLead(gl) {
   function later(resume) {
     if (!supported || !older) return false;
     const now = performance.now();
-    if (!deadline) deadline = now + 16;
-    if (now < deadline && busy(older)) {
+    // A signalled copy can still block behind newer draws in the browser.
+    // While a still is pending, let the queue shrink over several frames.
+    if (!deadline) deadline = now + (readback ? 25 : 16);
+    if (now < deadline && busy(readback ? latest : older)) {
       setTimeout(resume, 2);
       return true;
     }
@@ -128,5 +130,23 @@ export function gpuLead(gl) {
       photo = run;
     });
   }
-  return { later, submitted, reset, portrait, beforeDraw() { photo?.(); } };
+  // Black and white exposures can arrive together. Share one deadline,
+  // including when the tab stops drawing. Each poll owns its own GL fence.
+  function deferReadback(poll) {
+    if (!latest) return false;
+    if (!readback) readback = { timer: setTimeout(drain, 300), polls: [] };
+    readback.polls.push(poll);
+    return true;
+  }
+  function drain() {
+    const batch = readback;
+    clearTimeout(batch.timer);
+    readback = null;
+    for (const poll of batch.polls) poll();
+  }
+  function beforeDraw() {
+    if (readback && (!latest || !busy(latest))) drain();
+    photo?.();
+  }
+  return { later, submitted, reset, portrait, deferReadback, beforeDraw };
 }

@@ -12,9 +12,10 @@ const mul = (c, k) => c.map(v => Math.min(1, v * k));
 /** Growing vertex lists. put(frame) sets where the next shapes go: { x, y, z, rx, rz, nx, nz, ky } */
 export function writer() {
   const P = [], N = [], C = [], U = [], F = [], I = [];
-  let f = null, shade = 1, seed = 0, foot = null;
+  let f = null, closed = false, shade = 1, seed = 0, foot = null;
   const vert = (a, y, d, na, ny, nd, c, u, v, s) => {
     const { x, z, rx, rz, nx, nz } = f;
+    if (closed && (s === S.lamp || s === S.glass)) s = S.paint;
     P.push(x + rx * a + nx * d, foot === null ? f.y + y * f.ky : foot + y, z + rz * a + nz * d); N.push(rx * na + nx * nd, ny, rz * na + nz * nd); C.push(c[0], c[1], c[2]); U.push(u, v); F.push(s, seed, shade);
     return P.length / 3 - 1;
   };
@@ -65,7 +66,7 @@ export function writer() {
   };
   return { P, N, C, U, F, I, quad, box, block, slope, cyl, bulb, bush, put(frame, s = 0) { f = frame; seed = s; shade = 1; foot = null; },
     // things on the pavement stand on the ground there, not at the foot of the wall
-    stand(a, d) { foot = a === null ? null : f.ground ? f.ground(f.x + f.rx * a + f.nx * d, f.z + f.rz * a + f.nz * d) : f.y; }, set shade(v) { shade = v; }, get triangles() { return I.length / 3; } };
+    stand(a, d) { foot = a === null ? null : f.ground ? f.ground(f.x + f.rx * a + f.nx * d, f.z + f.rz * a + f.nz * d) : f.y; }, set closed(v) { closed = v; }, set shade(v) { shade = v; }, get triangles() { return I.length / 3; } };
 }
 
 // The glass door of the bay stands at [from, to] (public/props/shop-fronts.js): never cover it.
@@ -94,7 +95,7 @@ export const KINDS = {
   clean: { wall: 'stone', c: '#b7b2a8', trim: '#2c2e31', win: 'big', sill: .2, top: null, hood: null, out: ['step'], lamp: null },
   dark: { wall: 'steel', c: '#2a2c2f', trim: '#1b1c1e', win: 'dark', sill: .1, top: 'steel', hood: 'flat', hc: '#1b1c1e', deep: .7, out: ['planter'], lamp: 'strip' },
 };
-export const WINDOWS = ['grid', 'big', 'fold', 'dark', 'counter', 'solid', 'none'], HOODS = ['shingle', 'metal', 'cloth', 'stripes', 'flat'], OUT = ['bench', 'pots', 'planter', 'board', 'banner', 'crates', 'step', 'deck', 'menu', 'tub'], LAMPS = ['goose', 'bulbs', 'lanterns', 'globes', 'strip'];
+export const WINDOWS = ['grid', 'big', 'fold', 'dark', 'counter', 'solid', 'none', 'lowfold', 'slats', 'showcase'], HOODS = ['shingle', 'metal', 'cloth', 'stripes', 'flat'], OUT = ['bench', 'pots', 'planter', 'board', 'banner', 'crates', 'step', 'deck', 'menu', 'tub'], LAMPS = ['goose', 'bulbs', 'lanterns', 'globes', 'strip'];
 
 // Many of the game's signs are bare white letters. On a pale front the band behind them is a darker shade of the wall, or the colour of the posts.
 const light = c => c[0] * .3 + c[1] * .59 + c[2] * .11;
@@ -103,7 +104,9 @@ export const behindSign = (c, trim) => light(c) < .3 ? c : Math.min(...c) < Math
 /** One bay. w its width, bay its number (which side the door is on), lv 2 near, 1 middle, 0 far.
  *  can(a, d): may something stand there (not on the carriageway). open: false while the shutter is down. */
 export function front(W, o, w, bay, lv = 2, can = () => true, open = true) {
+  W.closed = !open;
   const k = { ...KINDS[o.k], ...o }, wall = S[k.wall] ?? 0, c = rgb(k.c), trim = rgb(k.trim), [da, db] = doorOf(w, bay), left = da < w / 2, e = .19;
+  if (k.win === 'lowfold') return lowFoldingFront(W, k, w, da, db, lv, can, open);
   const near = lv > 1, x0 = left ? db + .05 : e, x1 = left ? w - e : da - .05, seed = o.s || 0, H = 3.06, hood = k.hood && k.hood !== 'none' ? k.hood : null, dep = .11;
   let deep = hood ? k.deep || .9 : 0;
   while (deep > .4 && !can(w / 2, deep)) deep -= .2;
@@ -112,7 +115,9 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true) {
   W.box(0, e, FOOT, H, 0, dep, c, wall, 'b'); W.box(w - e, w, FOOT, H, 0, dep, c, wall, 'b');
   if (left) W.box(e, da - .03, FOOT, H, 0, dep - .02, c, wall, 'btlr'); else W.box(db + .03, w - e, FOOT, H, 0, dep - .02, c, wall, 'btlr');
   W.box(e, w - e, 2.42, H, 0, dep - .01, c, wall, 'lrt');
-  if (k.top) { W.shade = 1; W.box(0, w, H, 4.12, 0, .13, k.tc ? rgb(k.tc) : behindSign(c, trim), S[k.top] ?? 0, near ? '' : 'b'); if (hood) W.shade = .72; }
+  // The sign may continue over a neighbouring bay with a different finish.
+  // Recess this band behind both 7.5 cm trays and 10 cm halo boxes (src/signs.js).
+  if (k.top) { W.shade = 1; W.box(0, w, H, 4.12, 0, .06, k.tc ? rgb(k.tc) : behindSign(c, trim), S[k.top] ?? 0, near ? '' : 'b'); if (hood) W.shade = .72; }
   else W.box(0, w, H, 3.2, 0, .12, trim, 0);
   // The window beside the door.
   const win = k.win, sill = Math.min(1.3, k.sill ?? .4), span = x1 - x0;
@@ -130,6 +135,8 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true) {
         if (near && win === 'grid') for (const y of [sill + (2.38 - sill) * .36, sill + (2.38 - sill) * .7]) W.box(x0, x1, y - .016, y + .016, 0, .06, trim, 0, 'btlr');
         if (near && win === 'fold') W.box(x0, x1, .82, .86, 0, .07, trim, 0, 'btlr');
         if (near && win === 'dark') for (let i = 0; i < n; i++) { const m = x0 + span * (i + .5) / n + (i & 1 ? -1 : 1) * span / n * .36; W.box(m - .015, m + .015, .9, 1.5, .09, .115, rgb('#a58a55'), 0, 'bt'); }
+        if (win === 'slats') screen(W, x0, x1, sill, da, db, c, trim, near, open);
+        if (win === 'showcase') servingCase(W, x0, x1, sill, trim, near, open, can);
         if (win === 'counter') { W.box(x0 - .02, x1 + .02, sill + .02, sill + .08, 0, .38, rgb('#b8a37c'), S.wood); }
       }
     }
@@ -142,16 +149,23 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true) {
     else W.slope(a0, a1, y0, .1, y1, deep, hood === 'cloth' || hood === 'stripes' ? .02 : .06, hc, hood === 'metal' ? S.corrugated : hood === 'shingle' ? S.shingle : hood === 'cloth' ? S.cloth : S.stripes, hood === 'shingle' ? rgb('#5a3d26') : hc);
     if (hood === 'cloth' || hood === 'stripes') W.quad([[a0, y1 - .22, deep], [a1, y1 - .22, deep], [a1, y1, deep], [a0, y1, deep]], [0, 0, 1], hc, hood === 'cloth' ? S.cloth : S.stripes, [[a0, 9], [a1, 9], [a1, 8.8], [a0, 8.8]], near);
     else if (near && hood !== 'flat') for (const a of [a0 + .25, a1 - .25]) W.box(a - .025, a + .025, y1 - .16, y1 - .06, .1, deep - .08, rgb('#2f2620'), S.wood, 't');
-    if (near && hood === 'flat') for (const a of [a0 + .3, a1 - .3]) W.slope(a - .012, a + .012, y0 + .55, .13, y0, deep - .1, .024, hc, 0);
+    // Keep the diagonal supports below the board, even on narrow shop fronts.
+    if (near && hood === 'flat' && deep > .2) for (const a of [a0 + .3, a1 - .3]) W.slope(a - .012, a + .012, y0 - .49, .10, y0 - .096, deep - .075, .024, hc, 0);
   }
   if (lv < 1) return;
   // Lamps.
   const lampD = hood ? Math.min(deep - .1, .75) : .3, ly = hood ? 2.62 : 2.9, L = k.lamp;
   W.shade = 1;
-  if (L === 'goose' && near) for (const a of [w * .25, w * .75]) { W.box(a - .012, a + .012, 4.16, 4.19, .1, .42, BLACK, 0); W.cyl(a, .42, 4.02, 4.17, .1, .03, 6, BLACK, 0, false); W.bulb(a, 4.02, .42, .045, WARM); }
+  if (L === 'goose' && near) for (const a of [w * .25, w * .75]) {
+    const h = hood ? 2.82 : 3.01;
+    W.slope(a - .014, a + .014, h - .082, .075, h, .32, .028, BLACK, S.steel);
+    W.box(a - .014, a + .014, h - .028, h, .32, .434, BLACK, S.steel, 'l');
+    W.cyl(a, .42, h - .17, h - .022, .1, .03, 8, BLACK, 0, false);
+    W.bulb(a, h - .17, .42, .045, WARM);
+  }
   if (L === 'bulbs') { const n = Math.round(w / .55); for (let i = 0; i < n; i++) { const a = w * (i + .5) / n; if (near) W.box(a - .004, a + .004, ly, ly + .28, lampD, lampD + .008, BLACK, 0, 'btlr'); W.bulb(a, ly - .03, lampD, .05, WARM); } }
   if (L === 'lanterns') { const col = rgb(k.lc || '#e8512f'), n = Math.max(2, Math.round(w / 1.3)); for (let i = 0; i < n; i++) { const a = w * (i + .5) / n; W.cyl(a, lampD, ly - .27, ly, .1, .1, 6, col, S.lamp, false); if (near) { W.cyl(a, lampD, ly, ly + .035, .07, .07, 6, BLACK); W.cyl(a, lampD, ly - .3, ly - .27, .07, .07, 6, BLACK); } } }
-  if (L === 'globes') for (const a of [e / 2, w - e / 2]) { W.box(a - .02, a + .02, 2.16, 2.2, .1, .26, BLACK, 0); W.bulb(a, 2.3, .24, .11, WARM); }
+  if (L === 'globes') for (const a of [.123, w - .123]) { W.box(a - .02, a + .02, 2.16, 2.2, .1, .26, BLACK, 0); W.bulb(a, 2.3, .24, .11, WARM); }
   if (L === 'strip') W.box(x0, x1, 2.44, 2.48, .1, .14, WARM, S.lamp, 'lrt');
   // Things on the pavement, from the end post towards the door. They never stand before the door.
   const far = left ? w - .12 : .12, sgn = left ? -1 : 1, room = (left ? w - .1 : da - .1) - (left ? db + .15 : .1);
@@ -161,6 +175,7 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true) {
   if (list.includes('deck') && can(w / 2, 1.1)) W.box(Math.min(x0, x1) - .1, Math.max(x0, x1) + .1, -.3, .1, 0, 1.05, rgb('#7c5a3a'), S.planks);
   if (list.includes('step')) W.box(0, w, -.3, .06, 0, .34, k.wall === 'paint' ? mul(c, .9) : rgb('#8f8c86'), k.wall === 'paint' ? 0 : S.stone);
   for (const [i, t] of list.entries()) {
+    if (!open && (t === 'board' || t === 'menu' || t === 'banner' || t === 'crates')) continue;
     const h = q => rnd(seed + i * 17.7, q);
     if (t === 'bench') { const a = place(1.25, .5); if (a === null) continue; const b = rgb(h(1) < .5 ? '#9a6b3c' : '#5a3c24'); W.block(a - .6, a + .6, .38, .43, .16, .48, b, S.wood); for (const q of [-.5, .5]) W.block(a + q - .03, a + q + .03, 0, .38, .2, .44, mul(b, .7), S.wood); }
     if (t === 'pots') for (let j = 0, m = 1 + (h(2) < .7) + (h(3) < .35); j < m; j++) {
@@ -173,5 +188,129 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true) {
     if (t === 'banner') { const a = place(.7, .8); if (a === null) continue; const col = rgb(k.bc || ['#c22f4f', '#2f7a55', '#e4b23a', '#f2efe8'][Math.floor(h(1) * 4)]); W.quad([[a - .3, .12, .45], [a + .3, .12, .45], [a + .3, 1.85, .4], [a - .3, 1.85, .4]], [0, 0, 1], col, S.print, [[0, 0], [1, 0], [1, 2.6], [0, 2.6]], true); W.block(a - .3, a + .3, 0, .07, .3, .6, BLACK); W.box(a - .012, a + .012, .07, 1.9, .38, .4, rgb('#8b8d8f'), 15, 'bt'); }
     if (t === 'crates') { const a = place(.5, .5); if (a === null) continue; const m = 1 + Math.floor(h(1) * 3); for (let j = 0; j < m; j++) W.block(a - .21, a + .21, j * .27, j * .27 + .255, .14, .46, rgb(['#1f6b45', '#b3392c', '#d4a127', '#2f5f9a'][Math.floor(h(2 + (j >> 1)) * 4)]), S.corrugated); }
     if (t === 'menu') { W.stand(null); const a = left ? w - e / 2 - .28 : e / 2 + .28; W.box(a - .3, a + .3, 1.15, 1.95, dep, dep + .03, BLACK); W.box(a - .26, a + .26, 1.19, 1.91, dep, dep + .034, rgb('#f1ead9'), S.print, 'btlr'); }
+  }
+}
+
+// A low, single-storey front at 69 Gwanak-ro 14-gil. The worker scales
+// the 4.2 m profile to 2.737 m here. A normal 2.42 m head would come
+// down to 1.58 m. Keep both doors, the open shop windows and the original
+// lit sign. The narrow metal cap sits above the sign, the lip below it.
+function lowFoldingFront(W, k, w, da, db, lv, can, open) {
+  const jamb = rgb(k.trim), metal = rgb(k.c), wood = rgb(k.c2), board = rgb(k.tc);
+  const light = rgb('#e3d8c6'), left = da < w / 2;
+  const l = left ? db + .08 : .158, r = left ? w - .158 : da - .08;
+  const frame = (a, b, y, top, d, c, skip = 'bt') => W.box(a, b, y, top, 0, d, c, S.steel, skip);
+  // Recessed backing for the existing game sign. Even the halo casing
+  // stands 10 cm proud. The new face stops at 6 cm.
+  W.box(.002, w - .002, 2.848, 4.072, 0, .06, board, S.paint, 'bt');
+  frame(.002, w - .002, 2.788, 2.841, .108, light, '');
+  frame(.002, w - .002, 4.082, 4.174, .121, light, '');
+  for (const [a, b] of [[.004, .15], [w - .15, w - .004]]) frame(a, b, FOOT, 2.78, .124, metal);
+  frame(da - .076, da - .008, FOOT, 2.78, .107, jamb);
+  frame(db + .008, db + .076, FOOT, 2.78, .107, jamb);
+  frame(left ? .154 : db + .08, left ? da - .08 : w - .154, FOOT, 2.78, .092, jamb);
+  frame(l, r, 2.665, 2.78, .098, jamb);
+  frame(l, r, .167, .27, .09, jamb);
+  if (!lv) return;
+
+  // The window is divided into sliding leaves, with the steel track
+  // and hinges fitted on the outside. No new glass covers the lit room.
+  const n = Math.max(2, Math.round((r - l) / .66));
+  for (let j = 1; j < n; j++) {
+    const x = l + (r - l) * j / n;
+    frame(x - .033, x + .033, .275, 2.66, .082, jamb);
+    if (lv === 2) {
+      W.box(x - .025, x - .011, .28, 2.65, .082, .09, metal, S.steel, 'bt');
+      for (const y of [.49, 2.19]) W.box(x + .002, x + .029, y, y + .11, .082, .108, metal, S.steel);
+    }
+  }
+  W.box(l, r, 2.717, 2.747, .098, .126, WARM, S.lamp, 'lr');
+  const fits = (a, b, d) => can(a, d) && can((a + b) / 2, d) && can(b, d);
+  if (k.out.includes('step') && fits(.01, w - .01, .29)) {
+    W.box(.006, w - .006, -.34, .153, 0, .27, wood, S.planks, 'b');
+    if (lv === 2) W.box(.015, w - .015, .126, .155, .27, .286, mul(wood, .77), S.wood, 'b');
+    if (fits(da, db, .515)) W.box(da, db, -.22, .081, .29, .51, wood, S.planks, 'b');
+  }
+  if (!open || lv < 2 || r - l < 1.14) return;
+  // Two different poster sizes on the outer leaves. Keep the path from
+  // both doors to the road clear. The print shader uses no actual copy.
+  const a = left ? l + .134 : .14, b = left ? r - .11 : a + .62;
+  if (k.out.includes('banner') && fits(a, b, .48)) {
+    W.stand((a + b) / 2, .4);
+    const bottom = left ? .29 : .13, top = left ? 1.52 : 1.719;
+    W.quad([[a, bottom, .411], [b, bottom, .411], [b, top, .39], [a, top, .39]],
+      [0, .016, 1], rgb(k.bc), S.print, [[0, 0], [1, 0], [1, 1], [0, 1]], true);
+    for (const x of [a, b]) {
+      W.block(x - .014, x + .014, .027, top + .014, .35, .378, jamb, S.steel);
+      W.block(x - .065, x + .065, -.01, .026, .308, .477, metal, S.steel);
+    }
+    W.stand(null);
+  }
+  const stand = left ? db + .375 : da - .375;
+  if (k.out.includes('menu') && fits(stand - .19, stand + .19, .61)) {
+    W.stand(stand, .483);
+    W.cyl(stand, .483, -.011, .036, .142, .137, 8, metal, S.steel);
+    W.cyl(stand, .483, .036, .926, .016, .016, 6, metal, S.steel, false);
+    W.block(stand - .181, stand + .181, .926, 1.347, .45, .512, jamb, S.steel);
+    W.box(stand - .159, stand + .159, .95, 1.323, .512, .522, light, S.print, 'btlr');
+    W.stand(null);
+  }
+}
+
+// Upright cedar battens on the outside of the existing lit glazing.
+// Use the same spacing at both close distances so the screen does not
+// change phase on approach. The split fabric stops above the door.
+function screen(W, l, r, sill, da, db, wood, trim, near, open) {
+  const count = Math.min(24, Math.max(3, Math.round((r - l) / .158)));
+  const pitch = (r - l) / count, pw = Math.min(pitch * .22, .033);
+  const pale = mul(wood, 1.27);
+  for (let i = 0; i < count; i++) {
+    const a = l + pitch * (i + .5);
+    W.box(a - pw, a + pw, sill + .06, 2.415, .061, .126, i % 3 ? wood : pale, S.wood, near ? 'bt' : 'btlr');
+  }
+  W.box(l, r, 2.398, 2.492, .098, .14, trim, S.planks, 'lr');
+  if (near) {
+    W.box(l, r, .812, .872, .059, .104, trim, S.planks, 'lr');
+    W.box(l, r, 2.492, 2.77, .1, .112, trim, S.wood, 'btlr');
+    for (let i = 0; i < count; i++) {
+      const a = l + pitch * (i + .5);
+      W.box(a - pw, a + pw, 2.492, 2.77, .11, .135, wood, S.wood, 'bt');
+    }
+  }
+  if (!open) return;
+  const fabric = rgb('#efe2c7');
+  W.box(da - .08, db + .08, 2.621, 2.663, .1, .183, trim, S.wood, 'lr');
+  for (let i = 0; i < 3; i++) {
+    const a = da + (db - da) * i / 3, b = a + (db - da) / 3, y = 2.22 + (i === 1 ? .054 : 0);
+    W.quad([[a + .018, y, .208], [b - .018, y, .204], [b, 2.64, .185], [a, 2.64, .185]], [0, .052, .999],
+      fabric, S.cloth, [[a, 1], [b, 1], [b, 0], [a, 0]], true);
+  }
+}
+
+// A takeout window. No pane is overpainted. The open counter projects
+// only where all three sample points have room on the pavement.
+function servingCase(W, l, r, sill, trim, near, open, can) {
+  const steel = rgb('#b7bec0'), y = sill + .078, span = r - l;
+  W.box(l, r, 1.99, 2.049, .014, .119, trim, S.steel, 'lr');
+  if (!open || span < 1 || ![l, l + span * .5, r].every(a => can(a, .366))) return;
+  const end = y + .465;
+  W.box(l - .012, r + .012, sill, y, 0, .364, steel, S.steel);
+  W.box(l, r, end - .056, end, 0, .356, trim, S.steel);
+  const n = Math.max(1, Math.min(4, Math.round(span / 1.04)));
+  for (let i = 0; i <= n; i++) {
+    const a = l + .02 + i * (span - .04) / n;
+    W.box(a - .018, a + .018, y, end - .056, .301, .342, steel, S.steel, near ? 'bt' : 'btlr');
+  }
+  if (!near) return;
+  W.box(l + .044, r - .044, end - .084, end - .056, .218, .267, WARM, S.lamp, 'tlr');
+  for (let i = 0; i < n; i++) {
+    const a = l + span * i / n + .056, b = l + span * (i + 1) / n - .056;
+    W.box(a, b, y, y + .043, .074, .289, steel, S.steel, 'b');
+    for (let j = 0; j < 4; j++) {
+      const x = a + j * (b - a) * .25;
+      W.box(x + .009, x + (b - a) * .25 - .009, y + .043, y + .116 + .024 * ((j + i) % 3), .09, .25,
+        (i + j) % 3 ? rgb('#b6692c') : rgb('#e4b36d'), S.paint, 'b');
+    }
+    W.box(a + .02, a + .145, y - .016, y + .068, .293, .306, rgb('#eee5d1'), S.print, 'btlr');
   }
 }

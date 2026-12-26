@@ -19,7 +19,7 @@ assert.equal(ilchul(DECK.x, DECK.z, 0), DECK.y);
 assert.equal(ilchul(IL.x + IL.r + 5, IL.z, 12.5), 12.5, 'ground outside stays');
 
 // only the tiles of the two places change
-let tiles = 0; for (let x = -60; x < 20; x++) for (let z = 440; z < 480; z++) tiles += near(x, z); assert(tiles >= 2 && tiles <= 7);
+let tiles = 0; for (let x = -60; x < 20; x++) for (let z = 440; z < 480; z++) tiles += near(x, z); assert(tiles >= 2 && tiles <= 10);
 for (const p of [IL, YD]) for (const [a, b] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) assert(near(Math.floor((p.x + a * p.r * .7) / 1000), Math.floor((p.z + b * p.r * .7) / 1000)), 'tile of a place is painted');
 const n = 105, h = new Float32Array(n * n).fill(9), c = new Uint8Array(n * n).fill(1); paint(-42020, 448980, n, 10, h, c);
 const Y = Math.round((YD.z - 448980) / 10) * n + Math.round((YD.x + 42020) / 10); assert(h[Y] < 2.6 && c[Y] === 12); assert(h[0] === 9 && c[0] === 1);

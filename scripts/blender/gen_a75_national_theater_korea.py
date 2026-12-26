@@ -34,6 +34,9 @@ https://www.openstreetmap.org/way/420186101
 OpenStreetMap contributors, ODbL. Measured plan axes about 46.88 degrees
 and sizes 75 x 60 m, attached 136 x 56 m including west service wings.
 Fit the east edge around existing c_3_3 building 21. Keep its low shell.
+Roofs follow an aerial view (Esri World Imagery, looked at only, 2026-12-26):
+pale membranes, the brown deck over the auditorium, eleven rows of solar
+panels at the front, green coating on the west service wing.
 Heights, profiles, planting, distant returns, equipment, glazing, entrances
 and nighttime light levels are estimates (approxDims and approxFacade).
 The plaza follows the game slope with a shallow descent off the lower edge.
@@ -383,20 +386,29 @@ def atlas():
                  line='4f5559',sill='849399',joint='454d50',brass='aa8e61',
                  marble='d6d4cc',white='efefe8',wall='a69e90',mist='899b9b',
                  black='101921',lamp='ffe3a7',cool='eff8f6',lightOff='525758',
-                 bark='5c5144',bark2='796450',pine='384d37',green='576443',
-                 leaf='687443',olive='859450',grass='69804c',teal='51756b',
-                 moss='9c9b59',rock='8a8174',ochre='c8a679',wine='8d4334',
+                 bark='5c5144',bark2='796450',pine='384d37',green='4d5a3c',
+                 leaf='525a3a',olive='5c623f',grass='6d6f4a',teal='51756b',
+                 moss='77754e',rock='8a8174',ochre='c8a679',wine='8d4334',
                  slate='4d5253',strip='575d5e',copper='806554',shadow='565650',
                  indigo='5065a4',oak='99704f',russet='9e5a3c',cedar='846037',
-                 gold='bf9f49',lawn='667c46',sage='859d62',spruce='426244')
+                 gold='bf9f49',lawn='6f6d48',sage='646b4c',spruce='426244',membrane='bfc5c6',seam='a7aeb0',deck='85775f',
+                 deckLine='a89c84',coating='5f7f55',coatingLine='7c9672',panel='33474f',
+                 cell='4c646c')
     for i,(key,value) in enumerate(palette.items()):
-        x,y=(i%28)*73,1924+(i//28)*61
-        fill(x,y,73,61,value)
-        tile(key,x+36,y+30,0,0)
+        x,y=(i%32)*64,1924+(i//32)*61
+        fill(x,y,64,61,value)
+        tile(key,x+32,y+30,0,0)
     # Supersample the eaves and letters without keeping four times as many
     # texels resident on the phone.
     img = img.resize((1024,1024),Image.Resampling.LANCZOS)
-    return img.convert('P',palette=Image.Palette.ADAPTIVE,colors=228,dither=Image.Dither.NONE)
+    # Small flat swatches (planting, roof coating) lose their hue in a shared
+    # palette. Reserve one entry for each, then share the rest.
+    rows=img.crop((0,962,1024,1023))
+    flat=[rows.getpixel((16+32*(i%32),15+30*(i//32))) for i in range(len(palette))]
+    shared=img.convert('P',palette=Image.Palette.ADAPTIVE,colors=256-len(flat),dither=Image.Dither.NONE)
+    table=Image.new('P',(1,1))
+    table.putpalette([v for c in flat for v in c]+shared.getpalette()[:3*(256-len(flat))])
+    return img.quantize(palette=table,dither=Image.Dither.NONE)
 
 
 def quad(u=0,v=1,b=0,t=1):
@@ -669,10 +681,23 @@ def raised_letters(w,centre,y,width,height,d,depth):
                                 (w.nz*v*height,-u*pitch,-w.nx*v*height),'joint')
 
 
+def membrane(x0,x1,z0,z1,y):
+    """Low kerb and welded seams of a pale sheet roof."""
+    for a,b,c,d in ((x0,x1,z0,z0+.3),(x0,x1,z1-.3,z1),
+                    (x0,x0+.3,z0+.3,z1-.3),(x1-.3,x1,z0+.3,z1-.3)):
+        block(a,b,c,d,y-.02,y+.3,'light',cap='light')
+    n=round((x1-x0)/4)
+    for i in range(1,n):
+        x=x0+(x1-x0)*i/n
+        rect(x-.05,x+.05,z0+.3,z1-.3,y+.03,'seam')
+
+
 def main_stage():
     # The stepped rear spans the covered work yard and both public halls.
-    block(-78.72,-51.4,-51.55,4.28,-3.9,9.48,'ashlar',cap='roof')
-    block(-51.5,9.28,-46.55,4.31,-9.2,10.56,'ashlar',cap='roof')
+    block(-78.72,-51.4,-51.55,4.28,-3.9,9.48,'ashlar',cap='coating')
+    for z in (-41,-31,-21.7,-12,-3):
+        rect(-78.4,-51.7,z-.12,z+.12,9.5,'coatingLine')
+    block(-51.5,9.28,-46.55,4.31,-9.2,10.56,'ashlar',cap='membrane')
     hit(-78.72,-51.4,-51.55,4.28,9.48)
     hit(-51.5,9.28,-46.55,4.31,10.56)
     far(-78.72,-51.4,-51.55,4.28,-3.9,9.48,'91897c')
@@ -690,8 +715,9 @@ def main_stage():
     # Fly tower. Tall narrow joints and two short window banks visible over
     # Daloreum. Set the equipment back from the silhouette.
     left,right,rear,face=-43.7,7.3,-20.25,5.8
-    block(left,right,rear,face,10.55,35.68,'ashlar',cap='roof')
-    block(left-.18,right+.18,rear-.18,face+.18,35.67,36,'ash',cap='concrete')
+    block(left,right,rear,face,10.55,35.68,'ashlar')
+    block(left-.18,right+.18,rear-.18,face+.18,35.67,36,'ash',cap='membrane')
+    membrane(left,right,rear,face,36)
     hit(left,right,rear,face,36)
     far(left,right,rear,face,10.56,36,'918a7f')
     for w,width in zip(walls(left,right,rear,face),(51,26.05,51,26.05)):
@@ -718,7 +744,11 @@ def roof_hae(half,rear):
     # Detached tall scalloped roof with a rectangular clerestory and ledges.
     for j,w in enumerate(walls(X-half,X+half,rear,FRONT)):
         cornice(w,13 if j%2==0 else 11,PITCH,SOFFIT,ROOF,2.01,.32,.63)
-    rect(X-half,X+half,rear,FRONT,ROOF,'roof')
+    rect(X-half,X+half,rear,FRONT,ROOF,'membrane')
+    for side in (-1,1):
+        for z in range(10,40,6):
+            a,b=sorted((X+side*21.2,X+side*half))
+            rect(a,b,z-.06,z+.06,ROOF+.03,'seam')
     rect(X-half,X+half,rear,FRONT,SOFFIT,'soffit',stone,-1)
     # Anchor the grid of recessed square soffit coffers at the column heads.
     front=Wall(X,FRONT,0,1)
@@ -731,15 +761,33 @@ def roof_hae(half,rear):
             w.horizontal(u-1.69,u+1.69,SOFFIT-.021-offset,-2.4,1.16,-1,'soffit')
             w.horizontal(u-1.33,u+1.33,SOFFIT-.05-offset,-2.16,.92,-1,'ash')
             w.horizontal(u-.16,u+.16,SOFFIT-.066-offset,-1.24,-.93,-1,'lamp',lamps)
-    # Trapezoidal equipment housing over the auditorium.
-    b=rectangle(X-21.1,X+21.1,18.3,44.82)
-    c=rectangle(X-20.48,X+20.48,19.02,44.13)
-    skin(b,c,ROOF-.05,ROOF+3.68,'ashlar')
-    rect(X-20.48,X+20.48,19.02,44.13,ROOF+3.68,'roof')
-    hit(X-20.48,X+20.48,19.02,44.13,ROOF+3.68)
-    far(X-21,X+21,18.3,44.82,ROOF,ROOF+3.68,'968d80')
-    for x in (-17,-13,13,17):
-        block(X+x-.81,X+x+.81,44.54,44.75,ROOF+1.8,ROOF+2.53,'air',metal,'sill')
+    # Raised roof of the auditorium, from the fly tower to the solar panels.
+    x0,x1,z0,z1,top=X-20.1,X+20.7,5.98,39.8,ROOF+4.6
+    block(x0,x1,z0,z1,ROOF-.05,top,'ashlar',cap='deck')
+    for a,b,c,d in ((x0,x1,z1-.35,z1),(x0,x0+.35,z0,z1-.35),(x1-.35,x1,z0,z1-.35)):
+        block(a,b,c,d,top-.02,top+.35,'ash',cap='concrete')
+    rect(x0+.4,x1-.4,22.4,22.6,top+.03,'deckLine')
+    rect(X-.1,X+.1,z0,22.4,top+.03,'deckLine')
+    rect(X+2.9,X+3.1,22.6,z1-.4,top+.03,'deckLine')
+    hit(x0,x1,z0,z1,top)
+    far(x0,x1,z0,z1,ROOF,top,'857a68')
+    # Eleven rows of panels, 6.25 m apart, tilted towards the south west.
+    for i in range(11):
+        x=X+6.25*(i-5)
+        a,b,l,h,f,g=x-2.05,x+2.05,ROOF+.35,ROOF+1.85,41.9,59.3
+        metal.panel([(a,l,g),(b,h,g),(b,h,f),(a,l,f)],(-(h-l),b-a,0),'panel')
+        metal.panel([(b,ROOF,f),(b,ROOF,g),(b,h,g),(b,h,f)],(1,0,0),'metal')
+        for z,s in ((f,-1),(g,1)):
+            metal.panel([(a,l,z),(b,h,z),(b,ROOF,z)],(0,0,s),'metal')
+        for k in range(1,9):
+            z=f+(g-f)*k/9
+            metal.panel([(a,l+.02,z+.05),(b,h+.02,z+.05),(b,h+.02,z-.05),(a,l+.02,z-.05)],
+                        (-(h-l),b-a,0),'cell')
+        c,m=(a+b)/2,(l+h)/2
+        metal.panel([(c-.06,m,g),(c+.06,m+.05,g),(c+.06,m+.05,f),(c-.06,m,f)],(-(h-l),b-a,0),'cell')
+    # Cooling units beside the auditorium.
+    for x,z,u,v in ((X-25.4,26,3.2,3.6),(X-26.2,33.6,3.7,4.2)):
+        block(x-u,x+u,z-v,z+v,ROOF,ROOF+1.9,'air',metal,'sill')
     for x in (X-half-1.8,X,X+half+1.8):
         post(x,FRONT+1.66,ROOF-.05,ROOF+2.74,.049,.024,'metal',6,metal)
     # Dimensional name band across the right-hand folds. Omit the logo.
@@ -961,10 +1009,11 @@ def daloreum():
                 u=pitch*(k-(count-1)/2)
                 wall.horizontal(u-.15,u+.15,beam-.06,-.14,.16,-1,'lamp',lamps)
     rect(x0,x1,z0,z1,beam,'soffit',stone,-1)
-    rect(x0,x1,z0,z1,top,'roof')
-    block(12.13,43.34,-24.89,-13.48,top-.06,top+2.31,'concrete',cap='roof')
-    for xx in (14.9,22.44,35.36):
-        block(xx,xx+2.77,-12.5,-11.01,top,top+1.43,'air',metal,'metal')
+    rect(x0,x1,z0,z1,top,'membrane')
+    block(10.9,35.6,-19.6,-5.4,top-.06,top+4.6,'sand',cap='membrane')
+    membrane(10.9,35.6,-19.6,-5.4,top+4.6)
+    hit(10.9,35.6,-19.6,-5.4,top+4.6)
+    far(10.9,35.6,-19.6,-5.4,top,top+4.6,'b7a993')
     w.front(-3.77,3.77,beam+.18,top-.04,50.01,'dalText',lamps,light='dalTextN')
     w=Wall(cx,4.45,0,1)
     w.front(-2.52,2.52,beam+.19,top-.18,0,'dalText',lamps,light='dalTextN')

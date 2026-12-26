@@ -1,0 +1,19 @@
+{
+  "id": "buan-financial-cooperative",
+  "kind": "landmark",
+  "name": "Former Buan Financial Cooperative (구 부안금융조합)",
+  "files": [
+    "models/heroes/buan-financial-cooperative.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.733463,
+    35.731108
+  ],
+  "notes": "Cooperative office of the colonial period, one storey, 155.93 m2 without the additions, plan open to the rear like the letter U, entrance in the middle of the front, today the Buan history and culture hall. Broken roof line, windows in threes, base course, portal and teal canopy follow the photographs, the grey sheet roof the latest of them. Outline (17.6 x 8.9 m with two rear wings) and heading from the regional map; the front faces Dangsan-ro. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001770000000-35; official photographs were compared by eye only. Estimated: heights, the inner sides and rear of the wings, basement openings, yard wall."
+}

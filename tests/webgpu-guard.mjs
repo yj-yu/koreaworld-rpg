@@ -188,6 +188,15 @@ try {
     await page.evaluate(() => { window.__game = { worldFrames: 9, st: { pos: { x: 3, z: 4 }, yaw: 1, camYaw: 1, camPitch: 0 } }; r.onDeviceLost({ api: 'WebGPU', message: 'test' }); });
     await page.waitForURL('**/classic?gl=1');
     assert.equal(await page.evaluate(k => JSON.parse(sessionStorage.getItem(k)).z, BACK), 4);
+    // In the game itself (index.html) nothing leaves in play by itself: a card waits for a press.
+    page = await open(real);
+    await page.waitForFunction('window.started');
+    await page.evaluate(() => { window.asked = []; window.__koopOffer = go => asked.push(go); window.__game = { worldFrames: 9, st: { pos: { x: 3, z: 4 }, yaw: 1, camYaw: 1, camPitch: 0 } }; r.onDeviceLost({ api: 'WebGPU', message: 'test' }); });
+    await page.waitForTimeout(500);
+    assert.deepEqual(await page.evaluate(k => [location.pathname, asked.length, localStorage.getItem(k)], FAILED), ['/play', 1, null], 'the page stays until the player presses');
+    await page.evaluate(() => { asked[0](); }).catch(() => {});
+    await page.waitForURL('**/classic?gl=1');
+    assert.equal(await page.evaluate(k => JSON.parse(sessionStorage.getItem(k)).z, BACK), 4);
     // Short of memory in play: one step down in place, and only a second shortage leaves.
     page = await open(real);
     await page.waitForFunction('window.started');

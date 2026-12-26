@@ -673,6 +673,24 @@ def chunk_buildings(pid, reg):
     return cb
 
 
+SURVEYED = {k: v['halls'] for k, v in json.load(open(os.path.join(ROOT, 'data/palaces/surveyed-halls.json'))).items() if k[0] != '_'}
+
+
+def surveyed(pid, cx, cz, samples):
+    """Halls of a site listed by hand in data/palaces/surveyed-halls.json, in the form build() gives the others."""
+    out = []
+    for i, h in enumerate(SURVEYED[pid]):
+        a = math.radians(h['a'])
+        pts = rect_world_pts((h['x'] + cx, h['z'] + cz, h['w'], h['d'], a))
+        out.append({'name': h.get('name', ''), 'kind': h['kind'], 'osm': f'survey:{i}', 'area': round(h['w'] * h['d'], 1), 'ratio': 1.0,
+                    'double': False, 'noRidge': False, 'plain': False, 'blue': False, 'woldae': 0, 'raise': 0, 'hex': 0, 'ujingak': False,
+                    **{k: h[k] for k in ('slate', 'storeys', 'roof', 'head', 'arcade', 'wall') if k in h},
+                    'rects': [{'x': h['x'], 'z': h['z'], 'w': h['w'], 'd': h['d'], 'a': round(a, 5), 'f': h['f']}],
+                    'poly': [[round(x - cx, 2), round(z - cz, 2)] for x, z in pts]})
+        samples += [(i, *p) for p in pts + [(h['x'] + cx, h['z'] + cz)]]
+    return out
+
+
 def build(pid, heroes, report):
     reg = Polygon([(toX(lo), toZ(la)) for la, lo in REG[pid]])
     cx, cz = reg.centroid.x, reg.centroid.y
@@ -757,6 +775,9 @@ def build(pid, heroes, report):
             for px, pz in rect_world_pts((gx, gz, w + 9, d + 3.4, a)):
                 samples.append((len(out), px, pz))
         out.append(rec)
+    if pid in SURVEYED:
+        samples = []
+        out = surveyed(pid, cx, cz, samples)
     # 청크 건물 대조: 궁역에 걸리는 청크 건물 중 OSM 전각과 안 겹치는 것
     #  - 대부분 궁역 안: 부속 건물로 다시 만든다 (높이 9 m 이하 한옥 부속채, 그보다 높으면 현대식 상자)
     #  - 대부분 궁역 밖(담장 걸침): 배제 다각형에서 빼서 청크 건물 그대로 둔다
@@ -771,6 +792,7 @@ def build(pid, heroes, report):
         if P.is_empty or not P.intersects(reg): continue
         if any(hp.contains(P.centroid) for _, hp in heroes): continue
         if P.intersection(mine).area > 0.3 * P.area: continue
+        if pid in SURVEYED and P.intersection(reg).area > 0.5 * P.area and P.area < 30: continue
         if 'chunk:' + c['c'] + ':' + str(c['i']) in SITES.get(pid, {}).get('skipChunk', []): continue  # 제단처럼 시설로 따로 만드는 것
         inside = P.intersection(reg).area / P.area
         # 담장 걸침, 현대 건물(박물관, 관리소 등 OSM 이름 또는 9.5 m 넘는 높이)은 청크 건물 그대로

@@ -1,6 +1,6 @@
 // The loading screens lift once the place stands still, never earlier, and never keep the player out for good.
 import assert from 'node:assert/strict';
-import { settle, meter, remaining, travel } from '../public/ui/arrive.js';
+import { settle, meter, remaining, travel, countFiles } from '../public/ui/arrive.js';
 
 const city = left => {
   const G = { left, worldFrames: 0, skips: 0, zeroHitch: { info: { get skips() { return G.skips; } } },
@@ -20,6 +20,40 @@ const city = left => {
   assert.equal(G.left, 0);
   assert.ok(seen[0] < 1 && seen.at(-1) === 1);
   G.end();
+}
+{ // One file asks for the next: a short gap between two is not the end.
+  const G = city(1);
+  setTimeout(() => { G.left = 3; }, 120);
+  const t0 = performance.now();
+  assert.equal(await settle(G, { rest: 250 }), true);
+  assert.ok(performance.now() - t0 >= 370, 'lifted in the gap between two files');
+  G.end();
+}
+{ // Hidden frames may go by without a picture. The last objects have to be in one before the screen goes.
+  const G = city(1), info = { render: { frame: 7 } };
+  G.renderer = { info };
+  setTimeout(() => { info.render.frame++; }, 300);
+  const t0 = performance.now();
+  assert.equal(await settle(G), true);
+  assert.ok(performance.now() - t0 >= 290, 'lifted before anything was drawn');
+  G.end();
+}
+{ // From the press on, files of the game that are still coming hold the screen. Sounds and other servers do not.
+  const open = [], plain = globalThis.fetch;
+  globalThis.document = { baseURI: 'https://koop.test/?a=1', querySelector: () => null };
+  globalThis.fetch = () => new Promise((ok, no) => open.push([ok, no]));
+  let play; globalThis.__koopPlay = new Promise(ok => { play = ok; });
+  const own = globalThis.fetch, G = city(0);
+  countFiles();
+  void fetch('sfx/horn.mp3'); void fetch('https://weather.test/now');
+  assert.equal(remaining(G), 0);
+  void fetch('data/a.json'); fetch(new URL('data/b.json', document.baseURI)).catch(() => {});
+  assert.equal(remaining(G), 2);
+  open[2][0](); open[3][1](Error('gone')); await 0; await 0;
+  assert.equal(remaining(G), 0, 'a failed file holds nobody');
+  play(); await 0; await 0;
+  assert.equal(globalThis.fetch, own, 'nothing stays in the way while playing');
+  globalThis.fetch = plain; delete globalThis.__koopPlay; G.end();
 }
 { // A file that never answers: the city opens after the stall, long before the limit.
   const G = city(3); G.drain = false;

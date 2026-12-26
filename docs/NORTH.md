@@ -180,6 +180,16 @@ Approach a pale stone bench by a path outside the station to sit. Move to stand 
 
 Two green taxis and a white checker cab flank the station entrance. The detailed station file includes all three cars. They are parked scenery with no hail or ride service. The path to the central steps stays open.
 
+### 계남리 물가놀이터 / Gyenam-ri Riverside Playground
+
+**계남리 물가놀이터**를 검색하면 황해남도 신원군 계남축산농장 입구 다리에서 개울을 따라 남쪽을 바라본다. 동쪽 둑으로 내려가 흰 난간을 따라가면 빨간 차양, 그네와 버드나무 사이로 바위 위의 문어 조형물이 보인다. [사진과 배치 근거](NORTH_PHOTOS.md#gyenam)
+
+Search for **Gyenam-ri Riverside Playground** to face south from the bridge by the stock farm in Sinwon County, South Hwanghae. Take the east bank and follow the white railing past the red shelter and swings. Look between the willows for a concrete octopus on a mound of rocks. [Views and placement](NORTH_PHOTOS.md#gyenam)
+
+놀이터 동쪽 약 65m에 [지붕이 긴 축사](https://www.openstreetmap.org/way/588002201)가 있다. 꽃길과 마름모 무늬 담장 사이를 지나면 벽 아래의 작은 통로가 보인다. 맑거나 흐린 날 오전 7시부터 오후 6시 30분 전까지 새끼돼지들이 우리 안에서 바닥 냄새를 맡고 귀를 움직인다. 겨울과 이른 봄에는 꽃이 없다. [농장 사진](NORTH_PHOTOS.md#gyenam)을 보고 재구성한 장면이다. 우리를 붙인 동과 칸 수, 동물의 수와 시간대는 추정했다.
+
+About 65 m east of the playground, a path between the flowers and a pierced concrete fence leads to the [long gable roof](https://www.openstreetmap.org/way/588002201). Small hatches open onto the runs. In dry weather from 7 am until 6.30 pm the piglets sniff the floor and flick their ears. The flowers die back in winter and early spring. This scene follows [farm photographs](NORTH_PHOTOS.md#gyenam). The choice of shed, pen layout, number of animals and hours outside are estimates.
+
 ### 침촌리 철길건널목 / Chimchon-ri Railway Crossing
 
 **침촌리 철길건널목**을 검색하면 황주군 침촌청년역에서 남서쪽으로 약 400 m 떨어진 건널목 앞 보도에 도착합니다. 길 건너 흰 건널목 초소 옆에서 붉은 경보등이 켜지고 줄무늬 차단봉이 내려오면 보도에서 기다리세요. 열차가 어느 쪽에서 오든 마지막 객차가 건널목을 지나면 차단봉이 올라갑니다. 초소 옆 계단 네 단을 올라 문 앞까지 가 볼 수 있습니다. 밤에는 창 안으로 전등이 보입니다. 실제 운행 시각과는 관계가 없습니다. [위치와 복원 근거](NORTH_PHOTOS.md#chimchon-crossing)
@@ -449,6 +459,30 @@ Search for `Electronics Hall` and look to the right of the steps. A pale blue sc
 
 [Photos of the 2014 autumn fair](NORTH_PHOTOS.md#exhibition-stall) informed this scene. It appears in the game from 09:00 to 17:30 outside rain, snow and storms. The position, hours, two fictional adult figures and goods are illustrative. This scene has no sales, operating schedule or connection to a current business.
 
+### 청진극장 / Chongjin Theatre
+
+지도에서 청진극장을 찾으면 바닷가 광장에서 푸른 곡면 유리와 지붕 위 차양을 볼 수 있다. 두 잔디띠 사이로 올라가거나 왼쪽 계단을 올라 둥근 유리벽을 돌아가면 같은 현관으로 이어진다. 광장에서는 행인이 오간다. 실내는 구현하지 않았다.
+
+[건물 윤곽](https://www.openstreetmap.org/way/1150527799)에 [정면 사진](https://m.news.nate.com/view/20211002n02393)과 [위성사진](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html)의 지붕 위치를 맞췄다. 앞마당을 가리던 추정 건물 20동과 기존 일반 건물 한 동을 지도 타일에서 걷어냈다. 24.92m 높이와 계단 치수, 반대편 둥근 벽, 무대 뒤 출입구와 조경 배치는 추정이다. 가까이 다가가면 유리문, 창살, 판재 이음매와 난간을 더 그린다.
+
+Search for Chongjin Theatre to start on the forecourt near the shore. Walk between the two strips of grass or take the stairs on the left and follow the drum around to the same entrance. Pedestrians cross the plaza. The model stops at the doors.
+
+The [mapped outline](https://www.openstreetmap.org/way/1150527799), [front elevation](https://m.news.nate.com/view/20211002n02393) and [overhead view](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html) guide the shape and roof placement. The tile loses one ordinary building and twenty estimated infills across the forecourt. The 24.92 m height, step dimensions, second drum, stage doors and planting layout are estimates. Door hardware, glazing bars, cladding joints and rails load on approach.
+
+### 청진 포항광장 바다 쪽 살림집 / Seaward apartments at Pohang Plaza
+
+청진에서 포항광장의 정원을 지나 바다 쪽을 바라보면 양쪽에 둥근 건물과 주황색 날개동이 서 있다. 광장에 가까운 두 옥상에는 경사 받침이 있는 흰 격자 두 단을 얹었다. 창 아래의 띠, 현관 차양과 옥상 구조는 [공사 중과 완공 뒤 사진](NORTH_PHOTOS.md)을 참고했다.
+
+양쪽 15동과 서쪽 뒤편 1동은 지도에 높이나 층수 기록이 없을 때만 28~40.5m로 추정한다. 건물 평면과 낮은 굴곡 건물은 그대로 뒀다. 옆면과 뒤쪽 높이, 각 창의 간격, 옥상과 출입문은 추정한 외관이다.
+
+Walk past the gardens at Pohang Plaza towards the sea. Rounded apartment ends frame the view. Two stepped lattices on angled arms mark the leading roofs. The ribbons around the windows, entrances and crowns follow [construction and street photographs](NORTH_PHOTOS.md).
+
+The fifteen apartment volumes and a block behind the west row have estimated heights of 28 to 40.5 m, subject to mapped height and floor counts. They retain their street outlines. The winding low podium remains separate. Side and rear heights, window intervals, roof fittings and door locations are estimates.
+
+서쪽 해안의 [긴 건물](https://www.openstreetmap.org/way/104016147)은 135m 추정치에 해당하는 긴 그림자가 위성영상에서 보이지 않는다. 인접한 큰 건물들과 같은 10m 기본값을 썼다. 실제 높이와 용도는 확인되지 않았다.
+
+The [long strip](https://www.openstreetmap.org/way/104016147) on the western shore has no shadow consistent with the 135 m match in the overhead views. It uses the same 10 m fallback as its large neighbours. Its height and use remain unverified.
+
 ### 자전거로 오가는 사람들 / Everyday cyclists
 
 평양과 덕천 일대에서는 자전거를 타고 가는 익명의 행인을 볼 수 있다. 예를 들어 평양의 39.05331° N, 125.74451° E 부근이다. [공개 사진](NORTH_PHOTOS.md)에서 본 바구니와 짐받이, 옷차림을 참고해 직접 모델링했다. 앞뒤 바퀴가 놓인 노면의 높이를 따로 읽고 이동 거리에 맞춰 페달과 발, 바퀴를 움직인다.
@@ -480,6 +514,10 @@ Search for `Wonsan sea walk` and cross the first bridge. A seated angler in a pa
 부두의 네 돌출부는 [지도와 해안 사진](NORTH_PHOTOS.md#wonsan-fishing)을 참고했다. 등대로 이어지는 두 다리와 그 사이의 콘크리트 길을 걸을 수 있다. 두 사람의 위치와 장비, 옷, 동작과 등장 시각은 연출했다. 낚시 게임이나 어획량 통계는 없다. 두 사람은 파일 하나를 공유한다. 95m 이내에 접근할 때 처음 받고, 각 사람과 126m를 넘게 떨어지면 그 사람의 모델과 충돌 영역을 없앤다. 산책로 중심에서 500m를 벗어나면 공통 데이터도 비운다.
 
 The two bridges and the concrete walk between them are traversable. The four projecting bays follow the [map and coastal photographs](NORTH_PHOTOS.md#wonsan-fishing). Both figures, their spots, clothes, equipment, movements and schedules are illustrative. The scene has no playable fishing or catch statistics. Both figures share a single file fetched within 95 m of either spot. Each model and its collision areas are released beyond 126 m. The shared bytes are dropped beyond 500 m from the centre of the walk.
+
+원산 해상산책로의 첫 다리를 건너 약 150m를 걸으면 오른쪽으로 넓어지는 부두에 [해산물 매대](NORTH_PHOTOS.md#wonsan-seafood)가 있다. 대야 두 줄 뒤에서 판매원이 조개를 들어 보이고 옆에서는 손님이 화로 앞에 앉는다. 맑거나 흐린 날 오전 8시부터 오후 8시 30분 전까지 만날 수 있다. 이 시간과 두 사람은 연출이며 물건을 사고파는 기능은 없다.
+
+About 150 m past the first bridge on the Wonsan sea walk, look right for a [seafood table](NORTH_PHOTOS.md#wonsan-seafood) on the wide part of the quay. A vendor lifts a clam behind two rows of bowls and a customer sits by a small grill. The illustrative scene appears from 08:00 until just before 20:30 outside rain, snow and storms. It does not handle purchases.
 
 ### 비무장지대 둘러보기 / The demilitarized zone
 
@@ -639,6 +677,10 @@ At 39 open archaeological sites, ground cover is independent of terrain grading.
 지붕 형태 태그가 있는 입체는 7,732개다. 나머지는 건물 용도와 높이, 면적, 지붕색, 주변 약 200 m의 농지와 시가지 비율로 추정했다. 북한 건물 레코드의 13번과 14번 비트는 평지붕 및 기타, 맞배, 우진각, 둥근 지붕을 구분하고 15번 비트는 추정을 표시한다. 12번 비트는 높이 추정 여부다. 주택의 회벽, 문 색과 방향, 굴뚝, 공동주택 발코니, 전통 지붕의 세부는 외관 추정이다.
 
 A roof shape is tagged for 7,732 volumes. Other profiles use building type, height, area, colour and the share of cropland and built land in a roughly 200 m neighbourhood. In KP building records bits 13 and 14 distinguish flat or other, gable, hip and barrel. Bit 15 marks inferred shapes. Bit 12 records estimated height separately. Plaster, door colour and orientation, flues, balconies and tile details are estimates.
+
+계남리의 [축사](https://www.openstreetmap.org/way/588002173) 21동은 지도에 그려진 맞배지붕과 건물 윤곽을 따른다. 북한 전역에서 축사와 농업 부속동으로 확인한 211동은 높이나 층수 기록이 없으면 90㎡ 미만은 3.5m, 나머지는 4.5m로 추정했다. 농가 주택은 따로 둔다. 폭에 비해 긴 4.5m 맞배 작업동에는 높은 환기창과 양 끝 출입문을 그린다. 계남리의 분홍 띠와 파란 문은 [농장 사진](https://qsl.net/ah6hy/haeju.html)을 참고했다. 개별 창의 수와 위치는 추정이다. 이와 별도로 놀이터 뒤와 입구 건너편의 좁은 두 동은 각각 4.5m로 추정했다.
+
+All 21 [livestock buildings](https://www.openstreetmap.org/way/588002173) at Gyenam retain their mapped outlines and gable tags. Across the North, 211 matches for `stable`, `cowshed` and `farm_auxiliary` use an estimated 3.5 m below 90 square metres and 4.5 m otherwise, subject to mapped height or storey count. Farmhouses are separate. Long 4.5 m service buildings with a gable have high vents and doors at the ends. The pink trim and blue doors at Gyenam follow [farm photographs](https://qsl.net/ah6hy/haeju.html). Window counts and spacing are estimates. The two narrow buildings behind the playground and across the gate have separate 4.5 m height estimates.
 
 [장천](https://www.openstreetmap.org/way/1012099183)과 [청산리](https://www.openstreetmap.org/way/1075612285)에 보이는 둥근 온실은 2026년 12월 17일 OpenStreetMap 자료를 따른다. 북한 지도에 온실로 기록된 건물 7,142개 중 맞배지붕으로 명시된 3개는 그 모양을 유지했다. 나머지 7,139개의 외곽선은 게임의 높이를 3.5 m로 추정한 둥근 지붕의 작업용 건물과 하나씩 대응한다. 이 가운데 736개는 둥근 지붕 표시가 있고 6,403개는 용도로 모양을 추정했다. 장천 농장의 남새온실 구역 안에 중심이 있는 것은 294개다. [청산리 사진](https://commons.wikimedia.org/?curid=31661141)에서 반투명한 피복, 가로로 묶은 줄과 아랫단을 참고했다. 높이와 출입문, 골조 간격, 비닐 상태는 추정이다. 재배 작물이나 생산량은 알 수 없다.
 

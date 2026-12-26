@@ -1,0 +1,19 @@
+{
+  "id": "everland-loop-coaster",
+  "kind": "landmark",
+  "name": "Everland Rolling X-Train (에버랜드 롤링 엑스 트레인)",
+  "files": [
+    "models/heroes/everland-loop-coaster.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.20135,
+    37.29318
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/loop-coaster.mjs, the train by movers.mjs in the same folder. Plan of the lift, helix, low turns and station: OpenStreetMap contributors (ODbL), ways 614535258, 614535259 and 1215935700 to 1215935702, moved about 5 m to the satellite picture (Esri World Imagery, viewed only). Height 30 m, length 700 m, two loops and a double corkscrew as listed at https://coaster.cloud/en/attractions/21bbdb6b-rolling-x-train-lolling-egseu-teulein and https://coasterpedia.net/wiki/Rolling_X-Train. Estimates: the vertical profile, place and size of the four inversions along the straight run, banking, supports, station hall, lights. No logos or lettering."
+}

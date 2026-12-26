@@ -35,7 +35,7 @@ export function readTarget(renderer, target, width, height, out) {
       gl.deleteBuffer(buf);
       resolve(out);
     };
-    later(poll);
+    if (!renderer.deferReadback?.(poll)) later(poll);
   });
 }
 // Calls done with the pictures: at once with WebGL, a moment later with WebGPU. The caller puts the renderer back

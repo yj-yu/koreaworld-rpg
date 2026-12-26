@@ -1,0 +1,80 @@
+{
+ "hero": {
+  "id": "jecheon-tobacco-cooperative",
+  "name": "제천 엽연초생산조합 구 사옥",
+  "gu": "제천",
+  "lat": 37.136377,
+  "lon": 128.206938,
+  "h": 6.2,
+  "exclusionRadius": 11,
+  "exclusionOutline": [
+   [
+    -9.24,
+    4.2
+   ],
+   [
+    1.83,
+    -9.99
+   ],
+   [
+    9.79,
+    -3.77
+   ],
+   [
+    6.86,
+    3.07
+   ],
+   [
+    4.65,
+    5.91
+   ],
+   [
+    -1.28,
+    10.42
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 253.84,
+ "meta": {
+  "id": "jecheon-tobacco-cooperative",
+  "r": 11,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/jecheon-tobacco-cooperative.glb",
+  "ry": 0.9081,
+  "coll": [
+   [
+    -7.85,
+    7.85,
+    -3.6,
+    3.6,
+    5.6
+   ],
+   [
+    -1.85,
+    1.85,
+    3.6,
+    4.55,
+    6.1
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  37.136377,
+  128.206938,
+  14,
+  "실제 건물 제천 엽연초생산조합 구 사옥"
+ ],
+ "i18n": {
+  "제천 엽연초생산조합 구 사옥": "Former Tobacco Growers Cooperative Office, Jecheon",
+  "제천": "Jecheon"
+ }
+}

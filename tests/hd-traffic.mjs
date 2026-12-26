@@ -77,6 +77,11 @@ for (const [x,z,regional] of [[0,0,false],[175000,267000,true]]) {
   close(speed(reverse,52),15);
   close(speed(forward,91),30/3.6);
   close(speed(transverse,90),15);
+  // A siren or a chase: no speed limit, no slowing for an empty crosswalk. Only a bump holds it back.
+  for (const who of ['sr','pursuit']) {
+    const hurry = s => hd.speed({motion:[s],len:4,[who]:true},forward,33);
+    assert.ok(hurry(20) > 15, 'brakes for the bump only'); close(hurry(91),33); close(hurry(48),40/3.6);
+  }
   // A short preceding edge must begin braking before the join.
   const prev = {L:30};
   assert.ok(hd.speed({motion:[25],len:4,nf:prev,nx:forward},prev,15) < 15);

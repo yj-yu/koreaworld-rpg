@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-donggungwon",
+  "kind": "landmark",
+  "name": "Gyeongju Donggungwon Botanical Garden (경주 동궁원 식물원)",
+  "files": [
+    "models/heroes/gyeongju-donggungwon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.2642729,
+    35.8505046
+  ],
+  "notes": "Outlines and ridges from an aerial view and OpenStreetMap (ODbL); the front of the main house from a photograph on https://korean.visitkorea.or.kr/. Heights, back walls, the second house walls and the ground steps between the houses are estimated."
+}

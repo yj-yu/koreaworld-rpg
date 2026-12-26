@@ -4,6 +4,8 @@
 import REAL_SHOPS from '../data/real-shops.json' with { type: 'json' };
 import ANNEXES from '../data/annexes.json' with { type: 'json' };
 import BUKCHON from './bukchon-mask.js';
+import { crossingFronts } from '../scripts/snu-station/upper-fronts.mjs';
+import { sharosuFronts } from '../scripts/snu-station/sharosu-fronts.mjs';
 const lin = c => c.map(v => v ** 2.2);
 export const GLASS = [[0.62, 0.74, 0.86], [0.55, 0.70, 0.74], [0.50, 0.54, 0.60], [0.78, 0.82, 0.86], [0.42, 0.56, 0.72]];
 export const SIGN = [[0.85, 0.18, 0.16], [0.16, 0.38, 0.78], [0.12, 0.58, 0.32], [0.95, 0.72, 0.10], [0.95, 0.93, 0.86], [0.92, 0.92, 0.92], [0.32, 0.33, 0.36]]; // 주황 → 아이보리,보라 → 짙은 회색(상수만, 절차적 추정): 서울 간판,창 시트는 흰,아이보리,짙은 바탕이 많음, 중성색 1/7 → 3/7, 붉은 계열 2/7 → 1/7(띠,창 시트,돌출 간판이 같은 색을 써 건물 하나가 한 원색으로 덮이던 인상 완화)
@@ -57,7 +59,9 @@ const PROFILE = [
   [.5, .02, .98],
   [33025, 100003, 1.0001, 6.283185, 3e-5, 3.5e-4],
   [[.7, .3, .7, PALETTE[12]], [.45, .45, .45, PALETTE[13]], [1.8, .45, 1.2, PALETTE[14]]],
-  [[2, 3, 0, 1], [0, 1, 1, 0], [0, 2, 4, 6], [.38, .74], [.1, .25], [.99, .01], [-.01, -.15], [-.35, .35], [-.4, .4], [.5, .3], [.15, .85], [[0, -.02], [.04, .13], [.24, .135]]],
+  [[2, 3, 0, 1], [0, 1, 1, 0], [0, 2, 4, 6], [.38, .74], [.1, .25], [.99, .01], [-.01, -.15], [-.35, .35], [-.4, .4], [.5, .3], [.15, .85], [[0, -.02], [.04, .13], [.24, .135]],
+    // Folded metal strip above a shop: height, fraction of depth, light.
+    [[-.12, 0, .36], [-.06, 1, 1], [.09, 0, 1.22]], [2.7, 5.5]],
   // Estimated profiles. Single keys repeat the deck-ends.json
   // 4 m caps for adjoining spans when the optional structures module is absent.
   // Directed start/end keys (1 m) give evenly spaced heights in metres along
@@ -274,4 +278,6 @@ export const WORKER_TABLES = [GLASS, SIGN, WALL, ROOF, ROAD_COL, ROAD_Y, SIDE, C
   1: dansungEntry(),
   2: { 0: jewelFront(9.02, 4), 1: jewelFront(14.076, 6), 2: jewelFront(8.405, 0) },
   3: severanceEntry(),
+  ...crossingFronts,
+  ...sharosuFronts,
 }, REAL_SHOPS, ANNEXES]; // scripts/bake-real-shops.mjs, scripts/bake-annexes.mjs

@@ -10,6 +10,7 @@
 //   pavilions (most are mapped with one symbol), everything at the springs, board pictures, the direction of benches.
 //   A deck stands on the highest ground under it: the slope of the real ones is kept by winding, the game's 10 m heights leave some stretches steeper.
 import { hash, tint, mix } from './kit.js';
+import { courseFile } from './mountain-courses.js';
 const TREADS = globalThis.__koopTreads ||= []; // each step built, for the feet of the player (people/treads.js takes them when it is there)
 export const id = 'hill-walks', R = 42, FINE = 3;
 const { hypot, abs, max, min, floor, ceil, sin, cos, PI, atan2, round, sign } = Math, T2 = PI * 2, G = () => globalThis.__game;
@@ -28,7 +29,9 @@ export async function load(env) {
   for (let i = 0; i < d.bench.length; i += 3) put('c', i / 3, d.bench[i], d.bench[i + 1], 36, { back: d.bench[i + 2], seed: i });
   const guide = []; for (let i = 0; i < d.guide.length; i += 2) guide.push([d.guide[i], d.guide[i + 1]]);
   // decks: line in metres, box; cut into runs when the player first comes near. SEG: every piece by 40 m cells, for whoever has to keep clear of them
-  const decks = d.decks.map(([st, x, z, ...r], i) => { const p = [[x / 10, z / 10]]; for (let k = 0; k < r.length; k += 2) p.push([(x += r[k]) / 10, (z += r[k + 1]) / 10]); const X = p.map(q => q[0]), Z = p.map(q => q[1]); return { i, st, pts: p, box: [min(...X), max(...X), min(...Z), max(...Z)], runs: null }; });
+  // the mapped stairs of the national park courses (mountain-courses.json) stand as stairs too
+  const far = await courseFile(env).catch(() => null);
+  const decks = d.decks.concat((far?.stairs || []).map(([st, ...l]) => [st + 2, ...l])).map(([st, x, z, ...r], i) => { const p = [[x / 10, z / 10]]; for (let k = 0; k < r.length; k += 2) p.push([(x += r[k]) / 10, (z += r[k + 1]) / 10]); const X = p.map(q => q[0]), Z = p.map(q => q[1]); return { i, st, pts: p, box: [min(...X), max(...X), min(...Z), max(...Z)], runs: null }; });
   SEG.clear(); known.clear(); decks.forEach(addSegs); return { P, guide, decks, demo: G() ? null : demo() };
 }
 // outside the game (tests, preview): a winding deck, a flight of stairs
@@ -53,7 +56,7 @@ function runs(w) {
   const out = [], S = stations(w.pts); if (S.length < 3) return out;
   for (let i = 0, k = 0; i < S.length - 1; k++) {
     const j = S.length - 1 - i < RUN * 1.5 ? S.length - 1 : i + RUN, m = S[(i + j) >> 1], half = (S[j].s - S[i].s) / 2, o = { x: m.x, z: m.z, w, S, i, j, own: {}, seed: round(w.pts[0][0] * 4) ^ round(w.pts[0][1] * 4) }; i = j;
-    out.push({ k: `d${w.i}_${k}`, t: 'd', r: FAR(62) + half, ...o }, { k: `e${w.i}_${k}`, t: 'e', r: NEAR(30) + half, ...o }, { k: `f${w.i}_${k}`, t: 'f', r: NEAR(11) + half, ...o });
+    out.push({ k: `d${w.i}_${k}`, t: 'd', r: FAR(w.st > 1 ? 120 : 62) + half, ...o }, { k: `e${w.i}_${k}`, t: 'e', r: NEAR(30) + half, ...o }, { k: `f${w.i}_${k}`, t: 'f', r: NEAR(11) + half, ...o });
   }
   return out;
 }
@@ -98,7 +101,7 @@ const up = (p, h) => [p[0], p[1] + h, p[2]], mid = (a, b, t) => [a[0] + (b[0] - 
 
 function* deck(s, env, out) {
   const { H } = env, { S, i: i0, j: i1 } = s, N = S.length - 1, others = yield* around(s), o = s.t === 'd' ? out.far : out.near, F = kit(o), by = H(s.x, s.z), cd = (x, z) => [x - s.x, z - s.z];
-  o.at(s.x, by, s.z); const h = (i, k) => hash(s.seed + i, k, 21), old = .25 + .65 * hash(s.seed, 1, 22), plank = mix(DECK, AGED, old), rail = mix(RAIL, AGED, old * .35);
+  o.at(s.x, by, s.z); const h = (i, k) => hash(s.seed + i, k, 21), old = .25 + .65 * hash(s.seed, 1, 22), steel = s.w.st === 3, plank = steel ? tint(STEEL, .78 + .08 * old) : mix(DECK, AGED, old), rail = steel ? tint(STEEL, .86) : mix(RAIL, AGED, old * .35); // st 3: stairs of steel grating on bare rock
   // highest ground under the deck at a station and half way to the next ones (the drawn soil band lies 6 cm above the ground)
   const base = i => { if (i < 0 || i > N) return base(max(0, min(N, i))); const p = S[i]; if (p.g !== undefined) return p.g; let m = -1e9; for (const q of [S[max(0, i - 1)], S[min(N, i + 1)], p]) for (const e of [-1.05, 0, 1.05]) m = max(m, H((p.x + q.x) / 2 + p.nx * e, (p.z + q.z) / 2 + p.nz * e)); return p.g = m + .065; };
   // the soil band under the deck is a way too: only a way that leads off the line of the deck counts

@@ -4,9 +4,11 @@ import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import * as T from '../src/three-ns.js';
 import { restoreFigure } from '../public/app-ext/north-world.js';
-import { seaWalk, pierRim, pierSpots, shoreDeck } from '../public/app-ext/north-land.js';
+import { seaWalk, pierRim, pierSpots, shoreDeck, seafoodBay } from '../public/app-ext/north-land.js';
 import { angler, fishing } from '../public/app-ext/north-anglers.js';
 import { bakeAnglers } from '../scripts/north/shore-fishing.mjs';
+import { seafood, serveCatch } from '../public/app-ext/north-seafood.js';
+import { bakeSeafood } from '../scripts/north/wonsan-seafood.mjs';
 
 const site={key:'walkway',x:40160.32613,y:3.2,z:-178561.17699};
 const deck=shoreDeck([site,{key:'wonsan',x:site.x+95,z:site.z+416,y:3.2,angle:-52.43}]);
@@ -106,3 +108,78 @@ try{
   else globalThis.__game=saved;
 }
 console.log('[PASS] Wonsan pier,',steps,'footing samples, two poses, flexible tips, float, reduced motion, weather and release');
+
+const pack=readFileSync(new URL('../public/north/wonsan-seafood.bin',import.meta.url));
+const encoded=inflateRawSync(pack);
+assert.deepEqual(inflateRawSync(bakeSeafood()),encoded);
+assert(pack.length<34000);
+const spot=seafoodBay(),x=site.x+spot.x,z=site.z+spot.z;
+const c=Math.cos(spot.angle),s=Math.sin(spot.angle);
+const scene=new T.Scene(),active=new Set();
+const collider={addExtra:b=>{assert(!active.has(b));active.add(b);},removeExtra:b=>assert(active.delete(b))};
+const stall=seafood({T,scene,collider,bytes:Uint8Array.from(encoded).buffer,site,x,z,spot});
+const pos={x,z:z-4};
+try{
+  const game=globalThis.__game={weather:{mode:'clear'},mobile:{}};
+  stall.update(pos,7.99);
+  stall.update({x,z},8);
+  assert(!scene.children.length&&!active.size);
+  stall.update(pos,8);
+  const [mesh]=scene.children,g=mesh.geometry;
+  assert.equal(active.size,1);
+  assert(g.index.count<60000 && g.index.count>42000);
+  assert.equal(g.drawRange.count,Infinity);
+  const p=new T.Vector3();
+  for(const [i,j] of [[0,0],[1,0],[0,1],[1,1]]){
+    mesh.morphTargetInfluences.splice(0,2,i,j);
+    let floor=Infinity,tip=0;
+    for(let k=0;k<g.attributes.position.count;k++){
+      mesh.getVertexPosition(k,p);
+      assert(g.boundingSphere.containsPoint(p));
+      floor=Math.min(floor,p.y);tip=Math.max(tip,p.y);
+      p.multiplyScalar(.001);
+      assert.equal(on(spot.x+c*p.x-s*p.z,spot.z+s*p.x+c*p.z),site.y,'Keep all equipment over concrete');
+    }
+    assert(floor>=-12 && floor<=0 && tip>=2600);
+  }
+  for(const hit of [...active][0]){
+    for(let i=0;i<hit.pts.length;i+=2){
+      const dx=hit.pts[i]-site.x,dz=hit.pts[i+1]-site.z;
+      assert.equal(on(dx,dz),site.y);
+      const [u,v]=seaWalk[3],[w,h]=seaWalk[4];
+      const d=Math.abs((w-u)*(dz-v)-(h-v)*(dx-u))/Math.hypot(w-u,h-v);
+      assert(d>3,'Keep the centre of the walk unobstructed');
+    }
+  }
+  serveCatch(mesh,0,true);
+  const still=[...mesh.morphTargetInfluences];
+  serveCatch(mesh,4,true);
+  assert.deepEqual(mesh.morphTargetInfluences,still);
+  serveCatch(mesh,4,false);
+  assert.notDeepEqual(mesh.morphTargetInfluences,still);
+  stall.update({x:x+40,z},14);
+  assert.equal(g.drawRange.count,mesh.userData.shell);
+  assert(g.drawRange.count<g.index.count*.7);
+  game.mobile.lowSpecActive=true;
+  stall.update({x:x+51,z},14);
+  assert(!active.size&&!mesh.visible);
+  stall.update(pos,20.49);
+  assert(mesh.visible&&active.size);
+  stall.update(pos,20.5);
+  assert(!mesh.visible&&!active.size);
+  for(const mode of ['rain','storm','snow']){
+    game.weather.mode=mode;stall.update(pos,12);
+    assert(!mesh.visible&&!active.size);
+    game.weather.mode='clear';stall.update(pos,12);
+    assert(mesh.visible&&active.size);
+  }
+  let retired=0;
+  for(const part of [g,mesh.material])part.addEventListener('dispose',()=>retired++);
+  stall.dispose();stall.dispose();
+  assert(!active.size&&!scene.children.length);
+  assert.equal(retired,2);
+  console.log('[PASS] Wonsan seafood, two independent gestures, pier clearance, closing, weather and release');
+}finally{
+  if(saved===undefined)delete globalThis.__game;
+  else globalThis.__game=saved;
+}

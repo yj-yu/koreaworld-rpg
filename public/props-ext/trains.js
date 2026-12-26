@@ -20,6 +20,7 @@ import { carData, carMaterial } from './train-models.js';
 import { toGeometry, fineGraphics } from './rail-kit.js';
 import { createService } from './timetable/service.js';
 import { createBoards } from './timetable/departure-board.js';
+import { createPlatformPeople } from './platform-people/index.js';
 import { itxCars, itxName } from './timetable/stock.js';
 
 const iba = (T, a, n) => { if (T.InstancedBufferAttribute) return new T.InstancedBufferAttribute(a, n); const b = new T.BufferAttribute(a, n); b.isInstancedBufferAttribute = true; b.meshPerAttribute = 1; return b; };
@@ -381,7 +382,7 @@ export function createTrains({ THREE, scene, service = null }) {
       if(local?.runs.length){allRuns=runs.concat(local.runs);kick();}
     });
   }
-  const TT = service || createService({ sitesOf: (r, st) => sitesOf(plats)(r, st) }), BD = createBoards({ THREE, scene, service: TT }); // 승강장 출발 안내판
+  const TT = service || createService({ sitesOf: (r, st) => sitesOf(plats)(r, st), platforms: () => plats }), BD = createBoards({ THREE, scene, service: TT }), PP = createPlatformPeople({ service: TT }); // 승강장 출발 안내판과 사람들
   const CX = createCrossings({ THREE, scene }); // 건널목 차단기, 경보등(level-crossings.js)
   const stats = { arrivals: 0, stops: 0, runs: 0, ktxRuns: 0, hsRuns: 0, spawned: { ktx: 0, mugunghwa: 0, freight: 0, emu: 0, itx: 0 }, timetable: 0, active: 0, cars: 0 };
   // run 위 거리 s의 점 [x, y(레일 윗면), z]
@@ -424,7 +425,7 @@ export function createTrains({ THREE, scene, service = null }) {
       trains = trains.filter(t => { const h = at(t.r, t.dir > 0 ? t.u : t.r.L - t.u); return t.u - t.len < t.r.L && hypot(h[0] - px, h[2] - pz) < 3000; });
       const g = globalThis.__game, o = TT.step(dt, { px, pz, h: g?.clockH?.() ?? g?.hour, top: hsWx(), rnd: H(nSp, 5), free: p => trains.length < 3 && !trains.some(t => t.r === p.r) });
       if (o) { nSp++; launch(o.r, o.dir, o.kind, o); }
-      BD.update(dt, px, pz, plats);
+      BD.update(dt, px, pz, plats); PP.update(dt, px, pz, plats, runs, trains);
       if (trains.length < 3 && now >= nextT && runs.length) { const dn = dayNow(), R = runs.reduce((t, r) => t + (r.L >= 600 ? rateNow(r, dn) : 0), 0) || 1e-3; nextT = now + (spawn() !== false ? (0.5 + H(nSp, 3)) / R : 5); }
     }
     uNight.value = Math.max({ night: 1, sunset: .5 }[globalThis.__game?.env?.tod] || 0, globalThis.__game?.env?.dark || 0);
@@ -468,7 +469,7 @@ export function createTrains({ THREE, scene, service = null }) {
   const loop = ts => { raf = 0; if (dead) return; const dt = last ? min(.1, (ts - last) / 1000) : 0; last = ts; tick(dt); if (runs.length || trains.length || local?.runs.length) raf = requestAnimationFrame(loop); else last = 0; };
   const kick = () => { if (!raf && !dead && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(loop); };
   const api = {
-    stats, mesh, tick, timetable: TT, get trains() { return trains; }, get all() { return local?.trains?.length ? trains.concat(local.trains) : trains; } /* 소리와 매연(app-ext/scene-movers.js) */, get runs() { return runs; }, get arrivals() { return arrivals; }, onArrive: null,
+    stats, mesh, tick, timetable: TT, platform: PP, get trains() { return trains; }, get all() { return local?.trains?.length ? trains.concat(local.trains) : trains; } /* 소리와 매연(app-ext/scene-movers.js) */, get runs() { return runs; }, get arrivals() { return arrivals; }, onArrive: null,
     // 서 있는 열차: [{ kind, x, z, k, left 남은 초 }]
     get dwelling() { return trains.filter(t => t.dwell > 0).map(t => { const q = t.plan[t.pi].q; return { kind: t.kind, x: q.x, z: q.z, k: q.k, left: t.dwell }; }); },
     // railways.js가 지방 선로를 다시 만들 때: 각 조각 [[x, z, 노반 높이], ...]
@@ -478,7 +479,7 @@ export function createTrains({ THREE, scene, service = null }) {
     setCrossings(cs) { CX.set(cs || []); kick(); }, shut: () => CX.shut(), open: () => CX.open(), crossings: CX,
     // 열차와 시계를 처음으로(시험: 실제 시간으로 돈 rAF 몫을 지움)
     reset() { TT.reset(); local?.reset(); trains = []; arrivals = []; stats.arrivals = 0; now = 0; nSp = 0; nextT = 0; last = 0; mesh.count = 0; for (const m of near.values()) if (m) m.count = 0; },
-    dispose() { dead = true; attach(); if (raf) cancelAnimationFrame(raf); CX.dispose(); BD.dispose(); mesh.removeFromParent(); geo.dispose(); mat.dispose(); maker?.terminate(); for (const m of near.values()) m?.geometry.dispose(); near.clear(); nearMat.dispose(); },
+    dispose() { dead = true; attach(); if (raf) cancelAnimationFrame(raf); CX.dispose(); BD.dispose(); PP.dispose(); mesh.removeFromParent(); geo.dispose(); mat.dispose(); maker?.terminate(); for (const m of near.values()) m?.geometry.dispose(); near.clear(); nearMat.dispose(); },
   };
   return api;
 }

@@ -1,0 +1,19 @@
+{
+  "id": "okcheon-jukhyang-school",
+  "kind": "landmark",
+  "name": "Old School Building of Jukhyang Elementary School, Okcheon (옥천 죽향초등학교 구 교사)",
+  "files": [
+    "models/heroes/okcheon-jukhyang-school.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.578077,
+    36.313128
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-57, Okcheon, and its photographs, used for comparison only): school building of 1936, one storey, 264.46 m2 (the mapped outline is 30 x 9.5 m), kept much as built. Red weatherboards, white windows, metal gable roof, lean-to at the gable end, kerbed beds and pines follow the photograph. Estimated: heights, the number and spacing of windows and doors, the rear and the far gable. The photograph shows only one corner; the front is taken to face the school yard."
+}

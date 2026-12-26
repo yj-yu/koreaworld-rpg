@@ -66,7 +66,7 @@ now.forEach((b, i) => {
 });
 assert.ok(inside >= 30 && changed >= 20 && straw >= 150, `inside ${inside}, changed ${changed}, thatched ${straw}`);
 // 4. 벽 판
-const W = make({ THREE, ...sp }), zones = W.zonesOf({ streamer: { korea: { atlas: ATLAS } }, manifest });
+const W = make({ THREE, ...sp }), all = W.zonesOf({ streamer: { korea: { atlas: ATLAS } }, manifest }), zones = all.filter(z => !z.hall);
 assert.equal(zones.length, P.length);
 const box = (x, z, w, d, top, more) => ({ pts: [x, z, x + w, z, x + w, z + d, x, z + d], x0: x, z0: z, x1: x + w, z1: z + d, top, k: 2, ...more });
 for (const q of [zones.find(z => !z.plain), zones.find(z => z.plain && !z.thatch), zones.find(z => z.thatch === 1), zones.find(z => z.thatch === 2)]) {

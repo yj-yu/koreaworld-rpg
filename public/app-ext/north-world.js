@@ -35,6 +35,7 @@ const td = new TextDecoder();
 
 const walls=new URL('north-homes.js',import.meta.url).href;
 const shops=new URL('north-fronts.js',import.meta.url).href;
+const pohangHomes=new URL('./north-pohang.js',import.meta.url).href;
 // OSM shop=kiosk points facing the nearest walk or street. East and south
 // are game metres, angle is clockwise from the x axis. Finishes are estimates.
 export const kioskSites=[
@@ -55,6 +56,10 @@ export const postBoxes=[
   {x:-109325.923,z:-162508.29,y:8.5,angle:226.7358},
   {x:-109513.78,z:-159882.536,y:11.928,angle:-83.4,museum:true},
 ];
+// Long axis of the mapped stable w588002201. Keep its yard on the
+// slope of the existing terrain.
+export const stockyard={x:-119237.53275,z:-66577.46425,angle:76.422459};
+
 // OSM n3766185774, at w269143540 and w210350333. The rail page
 // rounds the intersection to decimetres. All heights are estimated
 // from the two kerbs and both approaches in the game, in metres.
@@ -90,6 +95,45 @@ export function fitChimchon(samples,crossings,px,pz){
   // The train controller handles the warning, both traffic queues and
   // the six second movement. The local display owns the two arms.
   crossings.push({x,z,p,posts:[],chimchon:true,resumeApproach:true});
+}
+
+// At Gyenam-ri the 10 m cover samples miss the channel between the
+// playground (588002019) and the opposite bank. The two sides of
+// 588001979 diverge above the bend. Cut the bed only between them,
+// using the same water mesh and ice surface as the rest of this tile.
+export const gyenam={
+  x:-119306.289,z:-66557.535,angle:74.78,clear:[[0,1,61,16]],
+};
+function farmReach(x0,z0,n,h,cover,wet){
+  const {x,z,angle}=gyenam,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+  for(let j=0;j<n;j++){
+    const dz=z0+j*10-z;
+    if(dz< -120||dz>98)continue;
+    for(let i=0;i<n;i++){
+      const dx=x0+i*10-x;
+      const u=dx*c+dz*s,v=dz*c-dx*s;
+      if(u< -114||u>84)continue;
+      const bend=Math.max(0,-74.6-u);
+      const east=6.81+.0223*Math.min(144.4,u+74.57)+.0942*bend;
+      const west=18.68-.0014*(u+74.65)+.076*bend+.0475*Math.max(0,u-52);
+      // The sloping outer bank is narrower than two grid cells. Set the
+      // heights on both sides of the waterline from one cross section,
+      // so long, alternating triangles do not make a sawtooth shore.
+      const level=179.66+.004*u;
+      const d=v-west,apron=u> -30&&u<33;
+      if(v<(apron?4:east-.68)||d>8.5)continue;
+      const k=j*n+i;
+      if(v>13.32){
+        const amount=Math.min(1,(8.5-d)/3.7);
+        const slope=.28+.135*Math.max(0,1-Math.abs(u+36)/28);
+        h[k]+=(level+Math.max(-1.56,d*slope)-h[k])*amount;
+      }else h[k]=level-(apron?1.56:1.1);
+      if(h[k]<level){
+        cover[k]=3;
+        wet[k]=level;
+      }
+    }
+  }
 }
 
 // The entrance map faces the path to the first gate at the Koryo Museum.
@@ -585,6 +629,10 @@ function terrainReader(tile, bank, grade) {
     if (quay) for (let j=0,k=0;j<n;j++) for(let i=0;i<n;i++,k++)
       bank.grade(x0+10*i,z0+10*j,heights,cover,wet,k);
     grade(tx,tz,x0,z0,n,heights,cover,wet);
+    if(tx===-120&&tz===-67){
+      farmReach(x0,z0,n,heights,cover,wet);
+      anyWet=true;
+    }
     // The 10 m grass mask leaves four square corners beyond the kerb
     // of way 411125629. The station model supplies the exact lawn edge.
     if(tx===-110 && tz===-160){
@@ -831,7 +879,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   const seomunBank={x:47861.4,z:-260048,angle:-28.58,pads:[[0,0,48,32,10.37,15,0,.044]]};
   const eastBend={x:48800,z:-260620,angle:-48,pads:[[0,0,10,16,11.56,15]]};
   const kiosks=kioskSites.map(p=>({...p,clear:[[0,.19,4.28,3.28]]}));
-  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,...kiosks,...cycleLots]);
+  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,...kiosks,...cycleLots]);
   // Index only explicitly authored platforms and treads. The same four
   // points drive both floor contact and collision, even after rotation.
   const treads = new Map();
@@ -928,6 +976,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     yanggakdo: [38.99716148,125.75111878,13.726,-0.311], theatre: [39.00974116,125.75042362,187.203,-0.127],
     tv: [39.04802,125.757786,20.9,-.34],
     science: [38.98868918, 125.71424885, 267.103, -0.246], atom: [38.988822, 125.71101623, 5.272, -0.284],
+    gyenam: [38.166645141,125.625618024,143.23,-.048],
     chimchon: [38.608068713,125.723330355,134.22,-0.062],
     unha: [38.991605757,125.726913222,46.5,-0.334], island:[38.99195279,125.74522766,257.682,-0.137],
     ryomyong: [39.05913456,125.76137367,311.766,-0.3284], park: [39.04405713,125.75575394,92.467,-0.189],
@@ -957,6 +1006,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       : name === '대동강' || p?.key === 'ship' ? 'river'
       : name === '려명거리' || p?.key.startsWith('ryomyong') ? 'ryomyong'
       : name === '미래과학자거리' ? 'unha'
+      : name === '계남리 물가놀이터' ? 'gyenam'
       : name === '침촌리 철길건널목' ? 'chimchon' : p?.key;
     const entry = p?.view || approaches[k] || sites.find(s=>s.key===k)?.view;
     if (!entry) return;
@@ -1159,8 +1209,10 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     }
     return {refresh,release,get current(){return view;}};
   }
+  const farmBank=streetDisplays([gyenam],'north-gyenam.js',268);
   const fields=streetDisplays([chimchon],'north-furrows.js',306);
   const gates=streetDisplays([chimchon],'north-chimchon.js',355);
+  const pens=streetDisplays([stockyard],'north-yard.js',186);
   const guide=streetDisplays(museumPlan,'north-koryo-map.js',194);
   const mail=streetDisplays(postBoxes,'north-postboxes.js',172);
   const stalls=streetDisplays(kiosks,'north-kiosks.js');
@@ -1301,6 +1353,10 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   // The two fits share the same vertex stream. Keep just the decoded
   // bytes between the two bays. Each mesh and collider still leaves at 126 m.
   const walkway=sites.find(p=>p.key==='walkway'),tackle={};
+  const fishMarket=streetFigure('walkway',p=>{
+    const spot=land.seafoodBay();
+    return [p.x+spot.x,p.z+spot.z,spot];
+  },'north-seafood.js','wonsan-seafood','seafood',8,20.5,true,null,109,136);
   const anglers=land.pierSpots.map(spot=>streetFigure('walkway',
     p=>[p.x+spot.x,p.z+spot.z,spot],'north-anglers.js','shore-fishing','fishing',6.5,18.5,true,tackle));
 
@@ -1374,6 +1430,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     plaza?.frame?.(now,pos,light);
     gliders?.frame?.(now,pos);
     rollers?.frame?.(now,pos);
+    pens.current?.frame(now,pos,light);
   }};
   // A trip can put several independently loaded districts in sight. Wait for
   // all of them at spawn, reuse neighbouring paints and release old geometry,
@@ -1384,10 +1441,14 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     const work=[],details=landing?[]:null;
     const gardens=stationGardens(x,z,collider);
     if(gardens)work.push(gardens);
+    const farm=farmBank.refresh(x,z,collider);
+    if(farm)work.push(farm);
     const plots=fields.refresh(x,z,collider);
     if(plots)work.push(plots);
     const level=gates.refresh(x,z,collider);
     if(level)work.push(level);
+    const animals=pens.refresh(x,z,collider);
+    if(animals)work.push(animals);
     const plan=guide.refresh(x,z,collider);
     if(plan)work.push(plan);
     const letters=mail.refresh(x,z,collider);
@@ -1511,6 +1572,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       passengers?.clear();
       garden?.clear();
       corner?.clear();
+      fishMarket?.clear();
       for(const person of anglers)person?.clear();
       tackle.bytes=null;
       cycleJob?.controller.abort();
@@ -1520,8 +1582,10 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       stopJob?.controller.abort();
       releaseSquare();
       shelters?.dispose();
+      farmBank.release();
       fields.release();
       gates.release();
+      pens.release();
       guide.release();
       mail.release();
       stalls.release();posters.release();parking.release();
@@ -1545,7 +1609,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     },
     tramGrade,
     tramTracks,
-    get vehicles() { return bus||cycles||plaza?.frame||gliders?.frame||rollers?.frame?fleet:vehicles; },
+    get vehicles() { return bus||cycles||plaza?.frame||gliders?.frame||rollers?.frame||pens.current?fleet:vehicles; },
     ...(!scene && {registerTread,releaseTreads}),
     ...surf, regions, places, sites, routes: meta.roads, relief, detect, view, water,
     async warm(x,z) {
@@ -1567,7 +1631,10 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       return bridge(tx,tz);
     },
     walls(tx, tz) {
-      if(this.owns(tx,tz))return shopCells.has(tx*65536+tz)?shops:walls;
+      if(!this.owns(tx,tz))return;
+      if(shopCells.has(tx*65536+tz))return shops;
+      if((tx===497 && (tz===-937 || tz===-936)) || (tx===498 && tz===-936))return pohangHomes;
+      return walls;
     },
     has: (x, z) => !!surf.codeAt(x, z),
     capitalAt,
@@ -1600,6 +1667,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       else shelters?.rebuild(pos.x,pos.z);
       const light=lightHour();
       gates.current?.watch(light);
+      pens.current?.watch(treeSeason);
+      farmBank.current?.watch(treeSeason);
       fields.current?.watch(treeSeason);
       shelters?.watch(pos,light);
       if(seating && !seating.bound)seating.bind(globalThis.__game?.interact);
@@ -1618,6 +1687,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       covers(pos,collider);
       garden?.watch(pos,light,collider);
       corner?.watch(pos,light,collider);
+      fishMarket?.watch(pos,light,collider);
       for(const person of anglers)person?.watch(pos,light,collider);
       if(tackle.bytes && (pos.x-walkway.x)**2+(pos.z-walkway.z)**2>500**2)tackle.bytes=null;
       for (const d of districts.values()) d.city?.update(pos, loaded, treeSeason, seasonTint, light);

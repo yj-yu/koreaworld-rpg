@@ -1,0 +1,19 @@
+{
+  "id": "jincheon-anglican-church",
+  "kind": "landmark",
+  "name": "Jincheon Anglican Church (대한성공회 진천성당)",
+  "files": [
+    "models/heroes/jincheon-anglican-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.442848,
+    36.843213
+  ],
+  "notes": "Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000080000000: 1923, hanok church with a basilica plan, four bays at the front and eight along the sides, 205 m2, entrances in the gable front. Plan and heading from the mapped outline of 9.5 x 19.5 m. Terrace, steps, colours and the figure of Christ follow the official photograph of the present place, not the older one with yellow plaster. Estimated: which end is the front today (from the hill behind it), heights, the back wall."
+}

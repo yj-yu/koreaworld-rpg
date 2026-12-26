@@ -1,0 +1,19 @@
+{
+  "id": "gyeongsan-samseonghyeon-museum",
+  "kind": "landmark",
+  "name": "Samseonghyeon History and Culture Museum (삼성현역사문화관)",
+  "files": [
+    "models/heroes/gyeongsan-samseonghyeon-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.796713,
+    35.8017
+  ],
+  "notes": "East front from the photo at https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=a0ece7c0-1527-4f41-a209-c9798c12222b; outline, ridges, gables and roof lights from an aerial view and OpenStreetMap (ODbL); for reference only and not stored. Estimated: heights (from the photo with the plan), the other three sides, service doors, vents and pipes. The pond, park gate and garden pavilion are not included."
+}

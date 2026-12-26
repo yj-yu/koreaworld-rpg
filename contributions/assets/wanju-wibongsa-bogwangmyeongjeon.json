@@ -1,0 +1,19 @@
+{
+  "id": "wanju-wibongsa-bogwangmyeongjeon",
+  "kind": "landmark",
+  "name": "Bogwangmyeongjeon Hall of Wibongsa Temple, Wanju (완주 위봉사 보광명전)",
+  "files": [
+    "models/heroes/wanju-wibongsa-bogwangmyeongjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.256788,
+    35.910494
+  ],
+  "notes": "Documented: three by three bays, hip and gable roof, bracket sets on and between the posts, about the 17th century, name board of 1828. Place, heading and the 18.5 x 15 m roof follow the mapped outline. From the photographs: green lattice doors with square mesh, yellow panels between the bracket sets, thin props under the hips, field stone terraces with planting. Estimated: bay widths, heights, number of sets between posts, height of the terrace on the slope, strokes of the letters. Source of the documented facts: Korea Heritage Service open API (https://www.khs.go.kr), record 12|0006080000000|35, compared by eye with its photographs."
+}

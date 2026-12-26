@@ -201,7 +201,9 @@ export function createCrowdEvents(S) {
     const e = s.ev ||= { id: 0, kind: 'siren', get x() { return s.x; }, get z() { return s.z; }, y: 0, vx: 0, vz: 0, K: { life: 60 } };
     for (let i = 0; i < N; i++) if (ch[i] && heard[i] !== s.n && (x[i] - s.x) ** 2 + (z[i] - s.z) ** 2 < 900) { heard[i] = s.n; if (!act[i] && rand() < .65) start(i, e, GLANCE, .2 * rand(), 1.6 + 2.2 * rand(), 0, 0); }
   }
+  // the player has hit them (ambient-fight.js): they run from e, whatever they were doing
+  function scare(i, e, len, sp) { eid[i] = max(eid[i], e.id); start(i, e, FLEE, 0, len, e.K.run + 26, sp); }
   // from the outer ring, running already
   function adopt(i, e, len, sp) { eid[i] = e.id; start(i, e, FLEE, 0, len, e.K.run + 16, sp); go[i] = 1; tA[i] = .5; }
-  return { act, ev, frame, tick, reset, turned, gazes, want, flees, way, corner, closed, into, adopt, greet, siren, age, get on() { return on; }, get busy() { return busy; }, get lookers() { return lookers; }, get list() { return list; } };
+  return { act, ev, frame, tick, reset, turned, gazes, want, flees, way, corner, closed, into, adopt, scare, greet, siren, age, get on() { return on; }, get busy() { return busy; }, get lookers() { return lookers; }, get list() { return list; } };
 }

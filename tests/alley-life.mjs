@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import * as THREE from 'three';
 import { ChunkCollider } from '../src/streamer.js';
-import { AC_BOXES, placeUnits, createAlleyLife, parkedIn, riser, wallKit, sideKit, mirrorSpot, cctvSpot, binSpots, keepSpots, segGrid, pip } from '../public/props-ext/alley-life.js';
+import { AC_BOXES, placeUnits, createAlleyLife, parkedIn, riser, wallKit, sideKit, mirrorSpot, cctvSpot, binSpots, keepSpots, saltSpots, GRIT_GAP, segGrid, pip } from '../public/props-ext/alley-life.js';
 import { wallSigns } from '../public/props-ext/wall-signs.js';
 
 // Keep the coarse rejection in pkTile in sync with the actual alley
@@ -62,6 +62,21 @@ for (let seed = 0; seed < 400; seed++) {
 }
 assert.equal(fails, 0, 'no box inside the footprint');
 assert.ok(made > 220 && made < 340, 'about 70 % of houses ' + made);
+// de-icing boxes: only on a street that climbs, back to a wall, 3 m of the street clear, GRIT_GAP apart, never where something stands
+{
+  const way = [[0, 0], [150, 0], [300, 0]], wall = (x, z) => z > 3.2, at = (g, free = () => true, w = 5) => saltSpots(way, w, () => g, wall, free, 7);
+  const hill = at(.1);
+  assert.ok(hill.length >= 3 && hill.length <= 4, 'boxes on a 300 m hill ' + hill.length);
+  for (const [x, z, yaw] of hill) {
+    assert.ok(x >= 8 && x <= 292 && z - .35 + 2.5 >= 3 && z + .31 < 3.2 && z + .45 > 3.15, 'against the wall ' + z);
+    assert.ok(Math.cos(yaw) < -.99, 'front to the street');
+  }
+  for (let i = 1; i < hill.length; i++) assert.ok(hill[i][0] - hill[i - 1][0] >= GRIT_GAP - 1e-6, 'far apart');
+  assert.deepEqual(at(.1), hill, 'same answer twice');
+  assert.deepEqual(at(-.1).length, hill.length, 'downhill too');
+  assert.equal(at(.03).length, 0, 'none on the flat'); assert.equal(at(.1, () => false).length, 0, 'none where something stands');
+  assert.equal(saltSpots(way, 2, () => .1, (x, z) => z > 1.2, () => true, 7).length, 0, 'none where the street would be too narrow');
+}
 // main road frontage, tower, big block, neighbour against the wall
 const main = segGrid(() => [{ c: 2, w: 20, pts: [[-40, 22], [60, 22]] }, { c: 2, w: 20, pts: [[-12, -40], [-12, 60]] }], 0, 0);
 for (let seed = 0; seed < 50; seed++) {

@@ -27,7 +27,7 @@ const packs = {}, inPack = /models\/([\w-]+?)(-far)?\.glb$/;
 let line = Promise.resolve(), t0 = 0;
 async function loadGlbGeometries(url, options) {
   const m = import.meta.env?.PROD && inPack.exec(url), k = m?.[2] ? 'far' : 'near';
-  const take = m && await (packs[k] ||= loadGlbPack(assetUrl(`models/props-${k}.pack`)).catch(() => null)), buf = take?.(m[1]);
+  const take = m && await (packs[k] ||= loadGlbPack(assetUrl(`models/props-${k}.pack`)).catch(() => null)), buf = take && take(m[1]); // take is false in the dev server, which has no packs
   if (!buf) return loadOne(url, options);
   // They all arrive at once, so they are read one after another, a few ms per frame.
   return line = line.catch(() => {}).then(async () => {

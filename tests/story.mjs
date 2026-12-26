@@ -103,4 +103,15 @@ const o = { day: day(3), sit: () => 'lonely', need: new Set(['lonely']) }; asser
 const kinds = new Set(); for (let i = 0; i < 60; i++) { const h = A.helped(['p' + i], o); assert.deepEqual(h, A.helped(['p' + i], o)); kinds.add(h.k); } assert.ok(kinds.has('thanks') && kinds.has('bad'));
 for (let i = 0; i < 20; i++) assert.notEqual(A.helped(['p' + i], { ...o, told: () => true }).k, 'thanks'); // 같은 도움에 두 번 고맙다고(돈을) 보내지 않는다
 assert.equal(fill('{f}랑 {n}를', { f: '김하늘', n: '이두리' }), '김하늘이랑 이두리를');
+// 카드 (story-card.js): 단추에는 동네 이름만, 행정구역이 아닌 이름은 그대로. 머리에는 며칠째인지와 빠진 날이 보인다
+{ const C = await import('../public/god/story-card.js');
+  for (const [a, b] of [['서울특별시 강남구 논현2동', '논현2동'], ['경기도 성남시 분당구 정자동', '정자동'], ['서울 강남구', '강남구'], ['세종특별자치시 한솔동', '한솔동'], ['여의도 한강공원', '여의도 한강공원'], ['서울숲', '서울숲'], ['집 앞 골목', '집 앞 골목'], ['', '']]) assert.equal(C.near(a), b, a);
+  assert.equal(C.dist(3), '10 m'); assert.equal(C.dist(424), '420 m'); assert.equal(C.dist(996), '1.0 km'); assert.equal(C.dist(2340), '2.3 km');
+  const h = C.head({ i: 'walk', name: '<b>', at: 3, of: 3, g: [1, 0] }); assert.ok(h.includes('&lt;b&gt;') && h.includes('3/3'));
+  assert.deepEqual([...h.matchAll(/<i class="(\w*)">/g)].map(m => m[1]), ['y', 'n', 'now']);
+  // 이야기마다 제 선 그림이 있고 카드에 그림 글자가 섞이지 않는다
+  for (const k of Object.keys(J.k)) assert.ok(C.ICON[k], 'icon ' + k); assert.equal(new Set(Object.values(C.ICON)).size, Object.keys(C.ICON).length);
+  assert.equal(C.bare('🌅 어젯밤 김하나 씨'), '어젯밤 김하나 씨'); assert.equal(C.bare('3명'), '3명');
+  assert.doesNotMatch(C.line('🌅 어젯밤', 'sleep') + C.soft('푹 잤대요', 'sleep') + C.meta('420 m', '+60 XP', 'done'), /\p{Extended_Pictographic}/u);
+  assert.ok(!C.head({ i: 'sleep', name: '김하나' }).includes('sc-d')); }
 console.log('[PASS] stories, news while away, streaks, en keys');

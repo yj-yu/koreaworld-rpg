@@ -59,7 +59,10 @@ assert.ok(seen.out > 20 && seen.in > 20 && seen.boarded > 60, JSON.stringify(see
 // platforms can be stepped on, the deck is a roof and not a floor for somebody below
 { const S = collider.solids, at = (u, v, lim) => S.top(...P.toWorld(u, v), lim); assert.ok(abs(at(94, 5, 16.4) - 16.01) < .01); assert.ok(abs(at(-122, 5, 19.1) - 18.76) < .01); assert.ok(at(197, 10, 15.5) < 14.4); assert.ok(at(197, 10, 30) > 20); }
 { const [x, z] = P.toWorld(94, 10); pos.x = x; pos.z = z; } hour = 3; for (let i = 0; i < 9000; i++) place.tick(.1); assert.ok(place.yards.every(Y => Y.moving.every(q => !q.on)), 'coaches leave at night');
+let glowReleased = 0;
+place.pic.glow.addEventListener('dispose', () => glowReleased++);
 place.dispose(); assert.equal(collider.solids.list.length, 0);
+assert.equal(glowReleased, 1);
 
 // ---- halls: every door leads to free floor, people have room, times are on the board
 const H = await import('../public/places/express-terminal-hall.js');

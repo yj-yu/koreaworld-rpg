@@ -1,0 +1,118 @@
+{
+ "hero": {
+  "id": "caribbean-bay-tower-slides",
+  "name": "캐리비안 베이 타워 래프트와 타워 부메랑고",
+  "gu": "경기 용인시",
+  "lat": 37.29845,
+  "lon": 127.19925,
+  "h": 23.13,
+  "exclusionRadius": 50,
+  "exclusionOutline": [
+   [
+    -38,
+    -22
+   ],
+   [
+    -6,
+    -30
+   ],
+   [
+    18,
+    -31
+   ],
+   [
+    25,
+    -24
+   ],
+   [
+    24,
+    -8
+   ],
+   [
+    42,
+    -2
+   ],
+   [
+    47,
+    14
+   ],
+   [
+    32,
+    24
+   ],
+   [
+    20,
+    32
+   ],
+   [
+    -4,
+    35
+   ],
+   [
+    -14,
+    22
+   ],
+   [
+    -36,
+    16
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 182.79,
+ "meta": {
+  "id": "caribbean-bay-tower-slides",
+  "r": 51,
+  "far": false,
+  "near": 1300,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/caribbean-bay-tower-slides.glb",
+  "ry": 0,
+  "coll": [
+   {
+    "pts": [
+     [
+      -14,
+      -3.6
+     ],
+     [
+      -4,
+      -3.6
+     ],
+     [
+      -4,
+      3.6
+     ],
+     [
+      -14,
+      3.6
+     ]
+    ],
+    "h": 20.13
+   },
+   [
+    -34,
+    -10,
+    -20.7,
+    -10.1,
+    11.49
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  37.29845,
+  127.19925,
+  51,
+  "실제 건물 캐리비안 베이 타워 래프트와 타워 부메랑고"
+ ],
+ "i18n": {
+  "캐리비안 베이 타워 래프트와 타워 부메랑고": "Caribbean Bay Tower Raft and Tower Boomerang-go",
+  "경기 용인시": "Yongin, Gyeonggi"
+ }
+}

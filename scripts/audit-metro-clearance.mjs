@@ -112,6 +112,8 @@ function clear(x,z,segs,r) {
   }
   return true;
 }
+// The main exit has the round pole sign 3.8 m in front of it (public/app-ext/subway.js setEx). It must not stand in a road.
+const signClear=(e,roads)=>{ const p=shift(e,0,-3.8); return !!e.index || clear(p.x,p.z,roads,1.55); };
 function fit(e,all,route,roads) {
   const low=route.points.filter(p=>p.y-ground(p.x,p.z)<5.2);
   const safe=low.every(p=>clear(p.x,p.z,roads,2.15));
@@ -130,6 +132,7 @@ function fit(e,all,route,roads) {
         const a=shift({...e,x:e.x+dx,z:e.z+dz,yaw:e.yaw+turn},0,-2.6*e.scale);
         const start=shift(a,0,-2.4),end=shift(a,0,len);
         if(!clear(start.x,start.z,near,1.15) || !clear(end.x,end.z,near,2.1))continue;
+        if(!signClear({...e,x:e.x+dx,z:e.z+dz,yaw:e.yaw+turn},near))continue;
         let ok=true;
         for(let d=-.6;d<len;d+=.7){
           const p=shift(a,0,d);
@@ -404,7 +407,7 @@ function avoidDecks(s,deck,exits,roads){
     let changed=false;
     for(const m of room.mouths){
       const e=m.exit;
-      if(!entranceRoute(path,room,m).points.some(blocked))continue;
+      if(!entranceRoute(path,room,m).points.some(blocked) && signClear(e,roads))continue;
       const prev=site.pins?.[e.index]||[0,0,0];
       const [x,z,yaw]=[e.x-prev[0],e.z-prev[1],e.yaw-prev[2]];
       const straight=site.straight??=[];
@@ -422,6 +425,7 @@ function avoidDecks(s,deck,exits,roads){
             const turn=angle*PI/180;
             const lip=shift({x:x+dx,z:z+dz,y,yaw:yaw+turn},0,-2.6*e.scale);
             if(blocked(lip) || blocked(shift(lip,0,-1.8)))continue;
+            if(!signClear({...e,x:x+dx,z:z+dz,yaw:yaw+turn},roads))continue;
             const route=entranceRoute(path,room,{...m,lip});
             if(route.points.some(blocked))continue;
             best=[dx,dz,turn];cost=score;

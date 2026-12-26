@@ -25,6 +25,7 @@ export function graphicsChoice(W = window) {
       if (p && Number.isFinite(p.x + p.z)) write(tab, BACK, { x: p.x, z: p.z, yaw: G.st.yaw, camYaw: G.st.camYaw, camPitch: G.st.camPitch, at: Date.now(), why: next ? 'new' : 'old' });
       const q = new URLSearchParams(W.location.search);
       for (const k of ['gl', 'gpu', 'tier', 'time']) q.delete(k);
+      W.__koopGo?.(); // the player chose this in the settings (index.html)
       W.location.assign((next ? page() : W.__koopClassic || './') + (q.size ? '?' + q : '') + W.location.hash);
       return true;
     },

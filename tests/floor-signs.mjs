@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { ChunkCollider } from '../src/streamer.js';
 import { cellsOf, createRays } from '../public/props-ext/ray-cells.js';
-import { tenantAt, wallBlocked, BOARD_H, LETTER, SIDE, clearOf, faded, inside, isChannel, isTenant, layout, lines, streetWall, upstairs, allBoards } from '../public/props-ext/floor-signs.js';
+import { tenantAt, wallBlocked, BOARD_H, LETTER, SIDE, clearOf, faded, inside, isChannel, isTenant, layout, lines, streetWall, upstairs, allBoards, facesMain, otherFronts, tradeShare, trades } from '../public/props-ext/floor-signs.js';
 
 // A shop belongs to the first matching footprint. A projecting board must
 // still see the wall across the tile boundary, even in another owner's list.
@@ -169,6 +169,28 @@ assert.match(readFileSync(new URL('../src/signs.js', import.meta.url), 'utf8'), 
     assert.ok(Math.abs(from - Math.round(from)) < 1e-6 && Math.abs(fields - Math.round(fields)) < 1e-6 && fields > .9, 'board off the uprights');
     assert.ok(grid.some(r => Math.abs(s.y + s.h / 2 - r.y - r.h * .135) < 1e-6), 'board off the floor band');
   }
+}
+
+// Trade words where the source lists no tenant: main roads and busy lanes only, plain trades, at most one a floor, the same on every visit.
+{
+  const quiet = tradeShare(20, false), lane = tradeShare(48, false), main = tradeShare(13, true);
+  assert.equal(quiet, 0, 'a residential lane with a few shops stays as it is');
+  assert.ok(lane > .4 && lane < .7 && main > .5 && main <= .75);
+  const w = streetWall({ pts: box, tops: { 0: 4, 2: 4 } }, [], [{ w: 20, ax: -50, az: 24, bx: 50, bz: 24 }]);
+  assert.ok(w.nz > .999, 'an unsigned building turns to the main road');
+  assert.ok(facesMain(w, [{ w: 20, ax: -50, az: 24, bx: 50, bz: 24 }]) && !facesMain(w, [{ w: 6, ax: -50, az: 14, bx: 50, bz: 14 }]) && !facesMain(w, [{ w: 20, ax: -50, az: -14, bx: 50, bz: -14 }]));
+  assert.deepEqual(otherFronts({ pts: box, tops: { 0: 4, 1: 4, 2: 4 } }, w).map(o => o.len), [20, 10], 'the other fronts, longest first');
+  let total = 0;
+  for (let seed = 1; seed <= 400; seed++) {
+    const words = trades(seed, 4, main, 4);
+    total += words.length;
+    assert.ok(words.length <= 4 && new Set(words).size === words.length && trades(seed, 4, main, 1).length <= 1);
+    assert.ok(words.every(n => !/의원|병원|치과|약국/.test(n)), 'clinics come from the data only');
+    assert.deepEqual(words, trades(seed, 4, main, 4));
+  }
+  assert.ok(Math.abs(total / 1600 - main) < .06, `share ${total / 1600}`);
+  assert.equal(trades(5, 4, 0, 4).length, 0);
+  assert.ok(new Set(Array.from({ length: 40 }, (_, i) => layout({ len: 12 }, 16, ['당구장'], [], () => true, 0, 0, [], [], n => n + i)[0].id)).size === 40, 'one word, many paints');
 }
 
 console.log(`[PASS] floor signs: ${out.length} for ${names.length} tenants, none overlapping`);

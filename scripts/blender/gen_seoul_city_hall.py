@@ -2,8 +2,9 @@
 
 blender -b -t 1 --factory-startup --python-exit-code 1 -P scripts/blender/gen_seoul_city_hall.py
 
-The game keeps its combined 76 by 68 metre collision envelope. Dimensions,
-surface appearance and night lighting are estimates. See seoul_city_hall.md.
+Plans follow OpenStreetMap (OpenStreetMap contributors, ODbL, through Overture):
+a hall 106 m wide behind the U shaped library. Heights, facade rhythm, surface
+appearance and night lighting are estimates. See seoul_city_hall.md.
 All textures are generated here. No photographs, videos or fonts are embedded.
 """
 from math import pi, sin, cos, hypot
@@ -14,6 +15,7 @@ import subprocess
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.geometry import tessellate_polygon
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'public/models/heroes/seoul-city-hall.glb'
@@ -55,7 +57,7 @@ def maps(path):
 
     def tile(key, albedo, lamp=0):
         i = len(TILES)
-        assert i < 64 and key not in TILES
+        assert i < 64 and key not in TILES, (i, key)
         a, b = fine*(i % 8), fine*(i // 8)
         TILES[key] = (64*(i % 8) + 3.5, 64*(i // 8) + 3.5)
         for dest, color in [(surfaces, albedo), (emission, lamp)]:
@@ -114,6 +116,10 @@ def maps(path):
     ]:
         tile(key, c, e)
     tile('vents', rgb(70, 86, 92, .68 + .32 * np.sin(y/2)**4))
+    # Dark blue cells in an aluminium grid, and a winter roof garden.
+    cell = (u*6 % 1 < .07) | (v*4 % 1 < .06)
+    tile('solar', np.where(cell[..., None], (128, 143, 150), rgb(47, 68, 88, .9+.2*v+grain)))
+    tile('garden', rgb(118, 104, 74, .92+4*grain+.12*np.sin(9*u+4*np.sin(7*v))))
     tile('roof', rgb(146, 161, 165, np.where((x % 12) < 1, .69, .98 + grain)))
 
     # Cross sections through rooms in the existing window atlas. All
@@ -228,10 +234,10 @@ def maps(path):
         glow = np.where(bars,.14,room(i))
         tile('office'+str(i),rgb(76,94,100,np.where(bars,1.45,.74+.26*v+.03*i)) +
              rgb(39,31,21,glow),rgb(*room_light,glow))
-    for i in range(4):
+    for i in range(2):
         bar = np.where((edge<.014) | ((u*4)%1<.026),1.22,1)
-        tile('rim'+str(i),rgb(126,142,148,bar*(.74+.08*i)),
-             rgb(128,152,164,bar*(.42+.08*i)*(.78+.22*v)))
+        tile('rim'+str(i),rgb(126,142,148,bar*(.76+.14*i)),
+             rgb(128,152,164,bar*(.46+.12*i)*(.78+.22*v)))
 
     def save(name, data):
         img = bpy.data.images.new(name, width=data.shape[1], height=data.shape[0], alpha=False)
@@ -243,6 +249,19 @@ def maps(path):
     return save('CivicStoneAndGlass', surfaces), save('Evening', emission)
 
 
+# Both buildings are drawn in the frame of their facades. These put them on the map.
+def place_library(x, y, z):
+    return x+1.8, y, z+3.6
+
+
+def place_hall(x, y, z):
+    # Full width, the foot of the wave 6 m north of the anchor, its brow over the yard.
+    return 45+1.436*x, y, z-7.5 if z > 1.5 else -6+(z-1.5)*1.204
+
+
+PLACE = place_library
+
+
 class Batch:
     """One indexed primitive per material. Author all positions in glTF space."""
     def __init__(self, label, rough, metal, lit):
@@ -250,6 +269,7 @@ class Batch:
         self.points, self.polygons, self.uv = {}, [], []
 
     def face(self, pts, tile, normal, uv=UV):
+        pts = [PLACE(*p) for p in pts]
         a, b, c = map(Vector, pts[:3])
         if (b-a).cross(c-a).dot(Vector(normal)) < 0:
             pts, uv = pts[::-1], uv[:len(pts)][::-1]
@@ -397,8 +417,21 @@ def library_bay(a, b, seed):
         if k in [0,1,4]:
             stone.face([at(0, low, -.11), at(1, low, -.11), at(1, low, depth), at(0, low, depth)], 'joint', (0,-1,0))
             stone.face([at(0, high, -.11), at(1, high, -.11), at(1, high, depth), at(0, high, depth)], key, UP)
-    # Keep the silhouette vertices shared at each change of bearing.
-    shell.face([at(0,17.55,0), at(1,17.55,0), (LIB,17.55,20)], 'coping', UP)
+
+
+def yard_bay(a, b, seed):
+    x, z = a
+    dx, dz = b[0]-x, b[1]-z
+    length = hypot(dx, dz)
+    out = (-dz/length, 0, dx/length)
+
+    def layer(batch, l, r, low, high, depth, key):
+        batch.face([(x+dx*t+out[0]*depth, y, z+dz*t+out[2]*depth)
+                    for t, y in [(l,low),(r,low),(r,high),(l,high)]], key, out)
+
+    layer(stone, 0, 1, -6, 17.65, 0, 'dressed')
+    for k, y in enumerate([.9, 4.3, 8.4, 12.5]):
+        layer(glass, .27, .73, y, y+2.3, .04, 'sash'+str((k*7+seed*11) % 6))
 
 
 def library():
@@ -408,20 +441,28 @@ def library():
         if i < 7 or i >= 14:
             x = LIB + (i-10.5)*2.39
             library_bay((x, z), (x+2.39,z), i)
-    for side in [-1,1]:
-        x = LIB+side*25.095
-        points = [(x + side*4.45*sin(i*pi/6), z-4.45+4.45*cos(i*pi/6)) for i in range(4)]
-        points.extend((x + side*4.45, 26.2-i*2.43) for i in range(1,8))
-        if side < 0:
-            points.reverse()
-        for i,(a,b) in enumerate(zip(points,points[1:])):
-            library_bay(a, b, i+22)
-    for i in range(22):
-        x = LIB+29.545-i*59.09/22
-        library_bay((x,9.19),(x-59.09/22,9.19),i+32)
-    # Opaque backing casts a shadow even where the outer stone is floodlit.
-    shell.block(LIB,-6,19.88,50.2,23.52,21.18,'joint')
-    shell.block(LIB,-6,17.69,58.84,23.52,16.73,'joint')
+    # The rounded west corner and wing, and the wing that runs off to the north east.
+    street = [(-43.6,-9.4),(-43.6,18.4),(-42.6,22.4),(-40.1,26),(-36.8,28.7),(-33.4,30.2),(-29.895,z)]
+    square = [(20.295,z),(22.7,z),(36,16.6),(24.4,6.6)]
+    # Plain walls round the yard behind.
+    yard = [(24.4,6.6),(17.5,14.6),(9,14.6),(9,9),(-15.8,9),(-15.8,15.4),(-23.5,14.6),(-28,10.6),(-28,-9.4),(-43.6,-9.4)]
+    seed = 22
+    for path, detailed in [(street, True), (square, True), (yard, False)]:
+        for a, b in zip(path, path[1:]):
+            n = max(1, round(hypot(b[0]-a[0], b[1]-a[1])/(2.39 if detailed else 3.4)))
+            for k in range(n):
+                p, q = [tuple(u+(v-u)*t/n for u,v in zip(a,b)) for t in (k, k+1)]
+                (library_bay if detailed else yard_bay)(p, q, seed)
+                seed += 1
+    outline = street[:-1] + [(-29.895,z)] + square[:-1] + yard[:-1]
+    for tri in tessellate_polygon([[Vector((x,-z_,0)) for x,z_ in outline]]):
+        shell.face([(outline[i][0],17.55,outline[i][1]) for i in tri], 'coping', UP)
+    # Gardens and glazed stair heads on the flat roofs, seen from the towers around.
+    for x, z_, w, d in [(-35.8,3.5,11,21),(-23.5,22.4,15.5,11),(12.7,22.4,12.5,11)]:
+        shell.block(x,17.55,z_,w,.16,d,'garden')
+    shell.face([(23.4,17.6,24.6),(32.2,17.6,16.4),(24.9,17.6,10),(18.7,17.6,17)],'garden',UP)
+    for x, z_ in [(-20.5,18.2),(11.5,18.2)]:
+        shell.block(x,17.6,z_,6.5,2.7,4.2,'solar')
     shell.block(LIB,-6,30.48,16.94,23.39,2.2,'lintel')
     # The projecting central bay retains its original window rhythm, no seasonal banner.
     for i in range(-3,4):
@@ -508,7 +549,7 @@ PROFILE = [(0, 1.5, .82), (3.8, 1.5, .84), (7.6, 1.65, .98), (11.4, 1.82, 1.03),
            (49.4, 13.79, 2.76), (52.8, 15.61, 2.61), (55.78, 16.75, 2.29),
            (57.2,17.09,2.14), (58.38,17.14,2.05), (59.47,16.87,1.93),
            (60.5,16.23,1.75), (61.36,15.26,1.53), (62.03,13.84,1.41), (62.38,12.31,1.28)]
-COLS, DEPTH = 30, 13
+COLS, DEPTH = 34, 13
 REAR = -30.89
 
 
@@ -568,7 +609,7 @@ def curtain():
                     nxt = (k+1)%4
                     glass.face([corners[k],corners[nxt],middle], code, n, [UV[k],UV[nxt],(.5,.5)])
             else:
-                glass.face(corners,'rim'+str(min(3,(j-15)//2)),n)
+                glass.face(corners,'rim'+str(min(1,(j-15)//4)),n)
             # Raised mullions cross the fold continuously. Night cove follows the brow.
             # Vertical fins stand 20 cm proud, the transoms sit just off the glass.
             side = (b-a).normalized()
@@ -609,15 +650,18 @@ def curtain():
     for i in range(COLS):
         a,b = crest(i,top),crest(i+1,top)
         metal.face([a,b,(b.x,b.y,REAR),(a.x,a.y,REAR)], 'roof', UP)
-    for i, x in enumerate([-22, 0, 22]):
-        for k,depth in enumerate([-19.7,-5.6]):
-            metal.block(x,62,depth,18.1,3.04,8,'steel')
-            shell.block(x,63.85,depth+4.07,17.58,1.27,.28,'vents')
-            metal.block(x,65,depth,18.77,.27,8.75,'aluminium')
-            for off in range(-8,9,2):
-                metal.block(x+off,63.81,depth+4.26,.113,1.26,.13,'trim')
-    metal.block(.1,64.92,-19.7,3.26,1.09,4.01,'steel')
-    metal.block(.1,66,-19.7,.18,1.95,.18,'trim')
+    # Blue cells cover the front half. Three long plant decks with raised rims stand
+    # behind them, each open in the middle over fans and more cells.
+    for i, x in enumerate([-23.6, .7, 25]):
+        metal.block(x,62,3.2,22.6,1.66,16.6,'solar')
+        for off in (-10.2, 10.2):
+            metal.block(x+off,62,-15.6,1.7,3.3,24.5,'aluminium')
+        metal.block(x,62,-27.2,20,3.3,1.6,'aluminium')
+        metal.block(x,62,-3.9,20,2.4,1.4,'aluminium')
+        metal.block(x+4.4,62,-15.4,9.4,1.7,20.6,'solar')
+        for k in range(3):
+            shell.block(x-5.1,62,-22.6+k*7,7.6,2+.35*(k%2),5.2,'vents')
+    metal.block(.7,65.2,-27.2,.18,2.75,.18,'trim')
     # Exposed east lobby, facing the plaza.
     shell.block(30.14,-.13,.38,12.58,5.98,2.39,'recess')
     for i in range(6):
@@ -632,7 +676,9 @@ def export():
     with TemporaryDirectory(dir=OUT.parent) as temp:
         path = Path(temp)
         textures = maps(path)
+        global PLACE
         library()
+        PLACE = place_hall
         curtain()
         for group in [shell, metal, stone, glass, lamps]:
             group.finish(textures)

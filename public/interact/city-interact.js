@@ -13,8 +13,11 @@ import { cinemaWon } from '../lib/cinema-fare.js';
 import { clinicWon } from '../lib/clinic-copay.js';
 import { chunaPaid, chunaShown, chunaWon } from '../lib/chuna.js';
 import { hospitalWon, outpatientOpen } from '../lib/hospital-tier.js';
+import { VISIT_ER, erWon, gradeAt } from '../lib/er-copay.js';
 import { dentalShown, dentalWon, scalePaid } from '../lib/dental-copay.js';
 import { rxHas, rxPaid, rxWon } from '../lib/prescription.js';
+import { postWon } from '../lib/post-rates.js';
+import { createPostOffice } from './post-office.js';
 import { logSpend } from '../lib/spend-log.js';
 import { LOTTO, lottoDrawOf, lottoNet, lottoOnSale, lottoPrize, lottoRank } from '../lib/lotto.js';
 import { restEv, restFront } from '../lib/ev-charge.js';
@@ -25,6 +28,7 @@ import { createDoorway, doorOf, shadersReady, warmView, ZOOM } from './doorway.j
 import { createStreetView, lightAt, openGlass } from './street-view.js';
 import { createStreetLive, SILL } from './street-live.js';
 import { createLoose } from './loose.js';
+import { sayAt, facing } from '../npc/speech-bubble.js';
 import { createKnock, SHOP } from './knock.js';
 import { createHands, THINGS, GYM, spotOf } from './hands.js';
 import { createContact } from './contact.js';
@@ -684,14 +688,17 @@ export async function createCityInteract(g) {
   };
   // 의원, 한의원 본인부담금(lib/clinic-copay.js): 해마다 바뀌는 진찰료, 토요일, 휴일, 밤 가산, 65세 이상 정액제 구간. 생계급여로 지내는 시민은 의료급여 값
   let onAid = null; import('../god/body.js').then(m => { onAid = m.onLivelihood; }, () => {});
-  const agePrice = (name, n, id) => { const p = g.npc?.()?.life?.n, who = { age: +p?.age, aid: !!p && !!onAid?.(p), h: hourNow() }, w = clinicWon(name, who) ?? rxWon(name, who) ?? cinemaWon(name, who) ?? hospitalWon(name, id, who) ?? dentalWon(name, id, who) ?? chunaWon(name, who); if (w != null) return w; const c = ageCat(), v = c && J.agePrice?.[name]?.[c]; return typeof v === 'number' ? v : n; };
+  const agePrice = (name, n, id) => { const p = g.npc?.()?.life?.n, who = { age: +p?.age, aid: !!p && !!onAid?.(p), h: hourNow() }, w = clinicWon(name, who) ?? rxWon(name, who) ?? cinemaWon(name, who) ?? hospitalWon(name, id, who) ?? (name === VISIT_ER ? erWon(gradeAt(id, st.pos.x, st.pos.z, g.traffic?.()?.dispatch?.bases?.('hospital')), { ...who, name: id, mild: true }) : null) ?? dentalWon(name, id, who) ?? chunaWon(name, who) ?? postWon(name, regionSido(st.pos)); if (w != null) return w; const c = ageCat(), v = c && J.agePrice?.[name]?.[c]; return typeof v === 'number' ? v : n; };
   // 국가건강검진(J.checkup, 국민건강보험공단 일반건강검진): 만 20세 이상, 2년마다 출생 연도 짝홀이 그해와 같은 사람(사무직 기준), 본인부담 없음.
   //   깃든 시민의 나이로 출생 연도를 어림(생일 모름, 단순화). 그해 받았으면 다시 안 보임
   const CK_KEY = 'seoulworld-rpg.checkup.v1', yNow = () => new Date(Date.now() + 9 * 36e5).getUTCFullYear();
   const checkOk = name => { const C = J.checkup; if (!C || name !== C.name) return true; const a = +g.npc?.()?.life?.n?.age; if (!(a >= C.minAge)) return false; let d = null; try { d = JSON.parse(localStorage.getItem(CK_KEY)); } catch {} return (yNow() - a) % 2 === yNow() % 2 && d?.[g.npc?.()?.life?.n?.uuid] !== yNow(); };
   // 의원 진료를 받으면 처방전, 약국에서 한 번 쓴다(lib/prescription.js). 누른 일의 답이라 알림 예산에 걸리지 않게 true
   const rxId = () => g.npc?.()?.life?.n?.uuid || 'me';
-  const checkDone = name => { if (rxPaid(name, rxId())) g.toast(T.rxGot, true); if (scalePaid(name, rxId())) g.toast(T.scaleUsed, true); const left = chunaPaid(name, rxId()); if (left != null) g.toast(left ? fmt(globalThis.__i18n?.tr?.(T.chunaLeft) ?? T.chunaLeft, { n: left }) : T.chunaOut, true); if (name !== J.checkup?.name) return; try { const d = JSON.parse(localStorage.getItem(CK_KEY)) || {}; d[g.npc?.()?.life?.n?.uuid || 'me'] = yNow(); localStorage.setItem(CK_KEY, JSON.stringify(d)); } catch {} };
+  // 우체국 창구, 우체통(post-office.js): 부친 우편은 근무일로 세어 닿고, 등기는 배달되면 알린다
+  const post = createPostOffice({ who: rxId, sido: () => regionSido(st.pos), hour: () => hourNow() % 24, say: s => g.toast(s, true), pay: (n, s) => pay(n, s, null, null, null, null, true), T });
+  setInterval(post.tick, 5000)?.unref?.();
+  const checkDone = name => { if (post.sent(name)) return; if (rxPaid(name, rxId())) g.toast(T.rxGot, true); if (scalePaid(name, rxId())) g.toast(T.scaleUsed, true); const left = chunaPaid(name, rxId()); if (left != null) g.toast(left ? fmt(globalThis.__i18n?.tr?.(T.chunaLeft) ?? T.chunaLeft, { n: left }) : T.chunaOut, true); if (name !== J.checkup?.name) return; try { const d = JSON.parse(localStorage.getItem(CK_KEY)) || {}; d[g.npc?.()?.life?.n?.uuid || 'me'] = yNow(); localStorage.setItem(CK_KEY, JSON.stringify(d)); } catch {} };
   // 지방 개인서비스 값(J.svcRegion.kinds: 미용, 목욕, 세탁, 노래방 등): 서울 값 x 그 시도 외식 물가 비(MEAL_BY, 추정). 공공 요금, 진료비, 물건 값은 그대로
   //   시도 표(J.svcRegion.by: 참가격 개인서비스요금 2026-07 [세탁, 숙박, 이용, 미용, 목욕])가 있으면 그 비(svcRatio), 없으면 외식 물가 비
   // 종량제 봉투: 시도 값(J.bagRegion, 참가격 공공요금 2026-07) x 묶음 장수. 서울 모드와 표에 없는 곳은 서울 값
@@ -1168,7 +1175,7 @@ export async function createCityInteract(g) {
       if (talk) rows.splice(1,0,talk);
       { const k0 = c.inRoom && live() && inside.people.crew.keeper; if (k0?.c) rows.push([T.talkStaff, null, () => { k0.talkT = 6; g.npc?.()?.openDrawer?.(k0.c.uuid); return true; }]); }
       const heading = usual >= 0 ? fmt(T.usualDish,{s:drink}) : J.cat[c.cat] || '';
-      return show(c.icon + ' ' + c.name, heading + (ec ? ', ' + ec : ''), rows, link);
+      return show(c.icon + ' ' + c.name, [heading + (ec ? ', ' + ec : ''), ...(mk2 === 'post' ? post.lines() : [])], rows, link);
     },
     conv: c => show(c.icon + ' ' + fmt(T.conv, { s: g.guAt(c.x, c.z) || '' }), '', [...buy('conv', c.icon), atm()]),
     ramen: c => show(c.icon + ' ' + c.label, '', buy('ramen', c.icon)),
@@ -1215,7 +1222,7 @@ export async function createCityInteract(g) {
       }
       return show(c.icon + ' ' + c.label, sub, rows);
     },
-    bell: () => g.toast(pick(T.bell)),
+    bell: () => sayAt(pick(T.bell), facing, g.toast, true, 'bell'),
     // 실내 소품: ATM, 번호표, 러닝머신, 역기
     spot(c) {
       if (c.sk === 'atm') return show('🏧 ATM', '', [atm()]);
@@ -1310,6 +1317,7 @@ export async function createCityInteract(g) {
       if (ph) return ph.then(p => p.go('bike'));
       g.toast(T.bikeNo);
     },
+    post: () => post.drop(),
     cross(c) { crossL = c.L; g.toast(T.crossWait); },
     phone: c => show('☎️ ' + c.label, '', J.phone.map(([name, k]) => [name, null, () => {
       const msg = k === 'time' ? fmt(T.time, { h: hourNow() % 24, m: String(new Date().getMinutes()).padStart(2, '0') }) : k === 'wx' ? fmt(globalThis.__i18n?.tr?.(T.wx) ?? T.wx, { w: (w => globalThis.__i18n?.tr?.(w) ?? w)(T.wxN[g.weather()?.mode] || T.wxN.clear), s: hereSido() }) /* 틀과 날씨 낱말을 먼저 번역하고 채운다 */ : T[k];
@@ -1321,7 +1329,7 @@ export async function createCityInteract(g) {
     slurp: () => { const i = ramen; ramen = null; effect('eat', i); },
     game: () => g.toast(fmt(T.game, { r: T.gameR[Math.floor(Math.random() * 3)] })),
   };
-  for (const k of ['drink', 'post', 'locker', 'gym', 'shade', 'guard']) act[k] ??= () => g.toast(T[k]);
+  for (const k of ['drink', 'locker', 'gym', 'shade', 'guard']) act[k] ??= () => g.toast(T[k]);
 
   // 택시: 화면을 어둡게 했다가 목적지 길가로 이동
   const fade = el('div', 'ci-fade', null, D.body), flash = el('div', 'ci-fade ci-flash', null, D.body);
@@ -1824,7 +1832,7 @@ export async function createCityInteract(g) {
     use, close, beforeBody, run: c => (c.run || act[c.kind])?.(c), exitRoom: () => { stand(); exit(); }, get inside() { return !!inside; }, get floor() { return inside?.room; }, room: () => inside && { name: inside.c.name, sk: inside.c.sk, counter: inside.cw }, people: () => inside?.people?.info(), peopleNear: (x, z) => { const o = []; inside?.people?.near(x, z, o); return o; },
     critic: async () => (await indoor()).critic(['.ci-prompt', '#ci-prompt', '#life-pill']), // run: 다른 모듈,테스트가 상호작용 하나를 바로 실행
     update(dt) {
-      sites?.step(dt);
+      sites?.step(dt); window.__game?.places?.step?.(dt);
       if (!inside) door.tick(dt); hands.step(dt); contact.step(dt); vault.step(); loose.step(dt, !!inside || !!st.home?.active || !!st.stay); knock.step(dt, !!inside || !!st.home?.active || !!st.stay || !!st.metro); keeper?.step(dt, !!inside || !!st.home?.active || !!st.stay || !!st.metro); talking();
       if (st.metro || st.stay) { cur = waitBus = null; prompt.style.display = 'none'; lastPh = null; return; }
       if (inside && st.mode !== 'walk') exit();

@@ -72,7 +72,11 @@ BRASS = 0xbba381
 FRAME = 0x393637
 RECESS = 0x282931
 GLASS = 0x39454d
-ROOF = 0x49504f
+# Roof tones by eye from a satellite picture: olive sheet over the hall, a sandy
+# terrace behind the cornice, pale membrane on the stage tower and the low wing.
+ROOF = 0x8c8b6b
+TERRACE = 0xa39f88
+MEMBRANE = 0xc0c0b8
 UP = (0, 1, 0)
 DOWN = (0, -1, 0)
 EAST = (1, 0, 0)
@@ -975,7 +979,7 @@ def cornice(low, high, levels, bottom=0x776e63):
                 glow.face(band, col, n, shade, uv=wash)
             else:
                 trim.face(band, col, n, shade)
-    rim(high, levels[-1][0], ROOF)
+    rim(high, levels[-1][0], TERRACE)
 
 
 def plan(a, b, r):
@@ -1106,7 +1110,7 @@ def walls():
     # new entrances beyond the original collision volumes.
     stone.box(-58.64, -20.66, -35.82, 11.98, .76, 26.26, STONE, omit='b')
     stone.box(-50.97, -20.66, 11.96, 25.26, .76, 16.13, STONE, omit='bnet')
-    trim.box(-51., -20.66, 11.9, 25.48, 16.12, 16.47, ROOF, omit='b')
+    trim.box(-51., -20.66, 11.9, 25.48, 16.12, 16.47, MEMBRANE, omit='b')
     for side, d, x0, x1 in ((rear, 58.64, -35.6, 11.2), (north, 35.82 + AXIS, -58.6, -21.3)):
         side.panel(trim, d + .034, x0, x1, 23.2, 24.7, RECESS)
         for i in range(6):
@@ -1149,15 +1153,21 @@ def rooftop():
             x = -19.16 + i * 2.8
             trim.face([(x, ridge_y + .03, AXIS), (x + .072, ridge_y + .03, AXIS),
                        (x + .072, cornice_y + .03, AXIS+s*radius),
-                       (x, cornice_y + .03, AXIS+s*radius)], 0x666e6d, UP)
+                       (x, cornice_y + .03, AXIS+s*radius)], 0x74745a, UP)
+        # An upstand across the slope parts the rear third of the roof from the front.
+        for x, n in ((1.2, WEST), (1.75, EAST)):
+            trim.face([(x, ridge_y, AXIS), (x, ridge_y+.62, AXIS), (x, cornice_y+.62, AXIS+s*radius),
+                       (x, cornice_y, AXIS+s*radius)], TERRACE, n)
+        trim.face([(1.2, ridge_y+.62, AXIS), (1.75, ridge_y+.62, AXIS), (1.75, cornice_y+.62, AXIS+s*radius),
+                   (1.2, cornice_y+.62, AXIS+s*radius)], 0xcfcbbb, UP)
         side.block(trim, radius-.06, radius+.16, a, b, cornice_y-.22, cornice_y+.075, PEWTER)
         for u, w in ((-13., 3.48), (-8., 2.7), (20., 3.9), (29.1, 6.03), (39., 3.8)):
             side.panel(glow, radius+.135, u-w/2, u+w/2, 28.36, 30.79, 0xffffff, light=.011,
                        day_uv=tile(238, 253, 222, 253))
         side.block(stone, 27.1, radius-.01, b, 54.15, 28.31, 30.55, PALE, omit='bwt')
         side.block(stone, 13.65, 27.1, b, 47.31, 28.31, 30.55, PALE, omit='bwt')
-        side.block(trim, 27., radius, b, 54.22, 30.54, 30.69, ROOF, omit='bw')
-        side.block(trim, 13.55, 27., b, 47.4, 30.54, 30.69, ROOF, omit='bw')
+        side.block(trim, 27., radius, b, 54.22, 30.54, 30.69, TERRACE, omit='bw')
+        side.block(trim, 13.55, 27., b, 47.4, 30.54, 30.69, TERRACE, omit='bw')
         for i in range(4):
             z = s*(16.3 + i * 2.82)
             front.panel(glass, 47.33, z-.79, z+.79, 29.17, 30.12, GLASS)
@@ -1167,23 +1177,23 @@ def rooftop():
             front.panel(trim, b+.822, z-.47, z+.47, 28.53, 29.15, FRAME)
             for j in range(4):
                 front.panel(trim, b+.84, z-.45, z+.45, 28.56 + j*.15, 28.6 + j*.15, PEWTER)
-    trim.box(a, b, AXIS-.14, AXIS+.14, ridge_y-.026, ridge_y+.12, 0x676966)
+    trim.box(a, b, AXIS-.14, AXIS+.14, ridge_y-.026, ridge_y+.12, 0xa3a187)
     # The taller stage volume has a flush parapet in the more recent high view.
     # Its south face is inset from the public passage beside the low wing.
     stone.box(-49.58, -18.42, -25.3, 13.36, 16.46, 43.31, 0xd4cec1, omit='bt')
     trim.box(-49.62, -18.37, -25.34, 13.41, 43.3, 43.41, PEWTER, omit='bt')
-    trim.box(-49.57, -18.42, -25.29, 13.36, 43.37, 43.43, ROOF, omit='b')
+    trim.box(-49.57, -18.42, -25.29, 13.36, 43.37, 43.43, MEMBRANE, omit='b')
     for z in (-25.24, 13.25):
         stone.box(-49.58, -18.42, z-.112, z+.112, 43.41, 43.66, STONE, omit='b')
     for x in (-49.48, -18.52):
         stone.box(x-.109, x+.109, -25.13, 13.14, 43.42, 43.66, STONE, omit='b')
     trim.box(-45.74, -44.57, -24.2, 12.5, 43.4, 43.81, 0x666862, omit='b')
     for z in (-18.36, 6.87):
-        trim.box(-46.02, -43.74, z-1.18, z+1.18, 43.42, 44.39, ROOF, omit='b')
+        trim.box(-46.02, -43.74, z-1.18, z+1.18, 43.42, 44.39, PEWTER, omit='b')
         trim.box(-46.09, -43.67, z-1.26, z+1.26, 44.35, 44.48, PEWTER, omit='b')
     trim.box(-18.45, -18.21, AXIS - .15, AXIS+.15, ridge_y, 41.49, 0xb2aea5, omit='b')
     stone.box(-19.35, -15.55, 27.1, 30.77, 31.93, 37.55, PALE, omit='b')
-    trim.box(-19.45, -15.48, 27., 30.84, 37.51, 37.73, ROOF, omit='b')
+    trim.box(-19.45, -15.48, 27., 30.84, 37.51, 37.73, MEMBRANE, omit='b')
 
 
 def build():

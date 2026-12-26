@@ -13,15 +13,51 @@ export const make = lib => {
     const vDisc = verticalDisc(A, V);
     const phw = o.plinthW / 2, base = 2 * o.pillarR + 0.5, lip = o.corniceH / 2;
     A.archPortalWall(0, -1, 0, W, cY + 1, D, ry, [{ x0: -halfPass, x1: halfPass, h: h + 1 }], granite, 0x393633);
-    const shieldY = h + 0.18, shieldZ = hd + 0.19, stone = A.b.stone;
-    const edge = o.shield.map(([x, y]) => V(x, shieldY + y, shieldZ - 0.005));
-    for (let i = 0; i < edge.length; i++) stone.pushTri(...V(0, shieldY, shieldZ + 0.045), ...edge[i], ...edge[(i + 1) % edge.length], ...A.rgb(0xbfb8aa));
-    const petal = i => {
-      const a = (i + 3) * pi / 10, r = o.petals[i % 4];
-      return V(Math.cos(a) * r, shieldY + Math.sin(a) * r, shieldZ + 0.04 - r * 0.15);
-    };
-    for (let i = 0; i < 20; i++) stone.pushTri(...V(0, shieldY, shieldZ + 0.08), ...petal(i), ...petal(i + 1), ...A.rgb(0xe9e2d4));
-    box(0, h - 0.4, 0, 1, 0.06, D + 0.4);
+    // 한국학중앙연구원 독립문 정면과 정측면 사진. 홍예석 분할과 돌출 깊이는 추정이다.
+    // 가로 줄눈이 홍예석과 문장을 가르지 않게 통로와 같은 재질에 넣는다.
+    const arch = A.b.dark, spring = h - halfPass, key = 0.5, shieldY = h + 0.18, shieldZ = hd + 0.2;
+    // 공용 아치의 여섯 평면이 보이지 않도록 홍예석 안쪽 면은 내접원보다 1cm 안에 둔다.
+    const inner = halfPass * Math.cos(pi / 12) - 0.01;
+    const quad = (p, q, r, t, shade) => arch.pushQuad(...p, ...q, ...r, ...t, ...A.rgb(granite, shade));
+    box(0, h - 0.4, 0, key * 2, 1.21, shieldZ * 2, 0xddd6ca, 'dark');
+    for (const s of sides) {
+      const face = (x, y, z) => V(s * x, y, s * z);
+      const edge = o.shield.map(([x, y]) => face(x, shieldY + y, shieldZ));
+      const petal = i => {
+        const a = (i + 3) * pi / 10, r = o.petals[i % 4];
+        return face(Math.cos(a) * r, shieldY + Math.sin(a) * r, shieldZ + 0.035 - r * 0.13);
+      };
+      for (let i = 0; i < edge.length; i++) arch.pushTri(...face(0, shieldY, shieldZ + 0.04), ...edge[i], ...edge[(i + 1) % edge.length], ...A.rgb(0xafa697));
+      for (let i = 0; i < 20; i++) arch.pushTri(...face(0, shieldY, shieldZ + 0.07), ...petal(i), ...petal(i + 1), ...A.rgb(0xefe8da));
+
+      for (const side of sides) {
+        // 양쪽 기둥에서 이맛돌까지 잇고, 안쪽 면은 통로 한가운데에서 맞닿는다.
+        const section = i => {
+          const point = r => {
+            const x = i === 6 ? key : r * Math.cos(i * pi / 14);
+            return [side * x, spring + Math.sqrt(r * r - x * x)];
+          };
+          return [point(i ? inner : halfPass), point(halfPass + 0.7)];
+        };
+        let last = section(0);
+        for (let i = 1; i <= 6; i++) {
+          const next = section(i), [a, b] = side > 0 ? [last, next] : [next, last];
+          const rim = [a[0], a[1], b[1], b[0]], back = rim.map(p => face(...p, hd + 0.115));
+          const front = rim.map(([x, y], j) => {
+            const [u, v] = rim[(j + 2) % 4];
+            return face(x + (u - x) * 0.02, y + (v - y) * 0.02, hd + 0.13);
+          });
+          quad(...front, 0.96 + (i % 3) * 0.03);
+          for (let j = 0; j < 4; j++) {
+            const k = (j + 1) % 4;
+            quad(back[j], back[k], front[k], front[j], 0.68);
+          }
+          quad(face(...a[0], 0), back[0], back[3], face(...b[0], 0), 0.61);
+          quad(back[1], face(...a[1], hd), face(...b[1], hd), back[2], 0.86);
+          last = next;
+        }
+      }
+    }
     box(0, h - 0.45, 0, 0.2, 0.06, D - 1, 0xffdcaa, 'glow');
 
     box(0, cY, 0, W + 0.5, lip, D + 0.5, granite);

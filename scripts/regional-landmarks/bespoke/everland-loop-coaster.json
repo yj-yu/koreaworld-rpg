@@ -1,0 +1,123 @@
+{
+ "hero": {
+  "id": "everland-loop-coaster",
+  "name": "에버랜드 롤링 엑스 트레인",
+  "gu": "경기 용인시",
+  "lat": 37.29318,
+  "lon": 127.20135,
+  "h": 28.17,
+  "exclusionRadius": 73,
+  "exclusionOutline": [
+   [
+    -70,
+    2
+   ],
+   [
+    -62,
+    -8
+   ],
+   [
+    -42,
+    -20
+   ],
+   [
+    -20,
+    -26
+   ],
+   [
+    -6,
+    -44
+   ],
+   [
+    12,
+    -50
+   ],
+   [
+    34,
+    -50
+   ],
+   [
+    46,
+    -40
+   ],
+   [
+    60,
+    -20
+   ],
+   [
+    56,
+    -6
+   ],
+   [
+    30,
+    12
+   ],
+   [
+    -14,
+    38
+   ],
+   [
+    -44,
+    42
+   ],
+   [
+    -60,
+    30
+   ],
+   [
+    -70,
+    20
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 154.01,
+ "meta": {
+  "id": "everland-loop-coaster",
+  "r": 74,
+  "far": false,
+  "near": 1300,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/everland-loop-coaster.glb",
+  "ry": 0,
+  "coll": [
+   {
+    "pts": [
+     [
+      -19,
+      24.6
+     ],
+     [
+      25,
+      2.5
+     ],
+     [
+      29,
+      10
+     ],
+     [
+      -14.5,
+      32
+     ]
+    ],
+    "h": 6.4
+   }
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  37.29318,
+  127.20135,
+  74,
+  "실제 건물 에버랜드 롤링 엑스 트레인"
+ ],
+ "i18n": {
+  "에버랜드 롤링 엑스 트레인": "Everland Rolling X-Train",
+  "경기 용인시": "Yongin, Gyeonggi"
+ }
+}

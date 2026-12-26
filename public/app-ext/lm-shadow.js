@@ -11,7 +11,8 @@
 // Differences from drawing each part, both toward the real scene: a loaded
 // model now casts while the camera looks away from it (its shadow can still
 // fall into view), and the batch is culled as one run: parts lie in it from near
-// to far and each pass stops after the last one its box can see. A wide part,
+// to far, and each pass draws the runs of parts whose boxes meet the box of its map (one multi-draw; a device
+// without that extension draws from the start to the last such part). A wide part,
 // such as a whole quarter of hanok in one mesh, goes in as cells of CELL m, so
 // only the cells near the sun's box are drawn. Walking MOVE m on sorts them again.
 //
@@ -117,6 +118,8 @@ export function createLmShadow({ THREE, scene, renderer }) {
       max.x = Math.max(max.x, x); max.y = Math.max(max.y, y); max.z = Math.max(max.z, z);
     }
   }
+  // Middle and half size
+  const halves = ({ min: a, max: b }) => [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, (b.x - a.x) / 2, (b.y - a.y) / 2, (b.z - a.z) / 2];
   // Cells of a wide part: its triangles in the batch's index (from a to b), put in order by cell. Each has a ball around its points.
   function* cells(pos, idx, a, b, scratch) {
     // Stable counting sort. Remember one cell number per triangle, rather
@@ -142,7 +145,7 @@ export function createLmShadow({ THREE, scene, renderer }) {
     let at = a;
     for (const group of groups) {
       group.next = at;
-      out.push({ from: at, to: at += group.size, ball: group.box.getBoundingSphere(new THREE.Sphere()) });
+      out.push({ from: at, to: at += group.size, box: halves(group.box), ball: group.box.getBoundingSphere(new THREE.Sphere()) });
     }
     // Reuse the final index buffer until all parts are sorted by reach.
     for (let i = a, n = 0; i < b; i += 3) {
@@ -154,7 +157,29 @@ export function createLmShadow({ THREE, scene, renderer }) {
     idx.set(scratch.subarray(a, b), a);
     return out;
   }
+  // Parts that meet the map's box, as runs of the index. The shader for multi-draws asks for a matrix by number: all of them read
+  // the one identity matrix. Near and far of the map are left alone.
+  const one = Object.assign(new THREE.DataTexture(new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), 2, 2, 1023, 1015), { needsUpdate: true });
+  let zeros = null;
+  function several(mesh) {
+    const n = mesh.userData.spans.length, s = Math.ceil(Math.sqrt(n));
+    if (!(zeros?.image.width >= s)) { zeros?.dispose(); zeros = Object.assign(new THREE.DataTexture(new Uint32Array(s * s), s, s, 1029, 1014), { needsUpdate: true }); for (const m of meshes) if (m.isBatchedMesh) m._indirectTexture = zeros; }
+    Object.assign(mesh, { isBatchedMesh: true, _matricesTexture: one, _indirectTexture: zeros, _colorsTexture: null, _multiDrawStarts: new Int32Array(n), _multiDrawCounts: new Int32Array(n), _multiDrawCount: 0 });
+  }
+  function runs(mesh, light) {
+    const e = clip.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse).multiply(mesh.matrixWorld).elements, { spans } = mesh.userData;
+    let n = 0, from = 0, on = false;
+    for (const { end, box: b } of spans) {
+      let meets = true;
+      for (let r = 0; r < 2 && meets; r++) meets = Math.abs(e[r] * b[0] + e[r + 4] * b[1] + e[r + 8] * b[2] + e[r + 12]) <= 1.001 + Math.abs(e[r]) * b[3] + Math.abs(e[r + 4]) * b[4] + Math.abs(e[r + 8]) * b[5];
+      if (meets && !on) mesh._multiDrawStarts[n++] = from * 4;
+      if (meets) mesh._multiDrawCounts[n - 1] = end - mesh._multiDrawStarts[n - 1] / 4;
+      on = meets; from = end;
+    }
+    mesh._multiDrawCount = n;
+  }
   function range(mesh, light) {
+    if (mesh.isBatchedMesh) return runs(mesh, light);
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse), light.coordinateSystem, light.reversedDepth);
     const { spans } = mesh.userData;
     let i = spans.length;
@@ -196,19 +221,20 @@ export function createLmShadow({ THREE, scene, renderer }) {
         const g = o.geometry, p = g.attributes.position, n = points(o), ic = indices(o), from = io;
         m4.multiplyMatrices(inv, o.matrixWorld);
         mats.push([o, o.matrixWorld.clone()]);
-        for (let i = 0; i < n; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m4); pos[3 * (vo + i)] = v.x; pos[3 * (vo + i) + 1] = v.y; pos[3 * (vo + i) + 2] = v.z; if (!(i + 1 & 4095) && performance.now() - t > SLICE_MS) { yield; t = performance.now(); } }
+        const lies = new THREE.Box3();
+        for (let i = 0; i < n; i++) { lies.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(m4)); pos[3 * (vo + i)] = v.x; pos[3 * (vo + i) + 1] = v.y; pos[3 * (vo + i) + 2] = v.z; if (!(i + 1 & 4095) && performance.now() - t > SLICE_MS) { yield; t = performance.now(); } }
         if (g.index) { const a = corners(o); for (let i = 0; i < ic; i++) idx[io + i] = a[i] + vo; io += ic; }
         else { for (let i = 0; i < n; i++) idx[io + i] = vo + i; io += n; }
         vo += n;
         if (!g.boundingSphere) g.computeBoundingSphere();
-        const whole = { from, to: io, ball: g.boundingSphere.clone().applyMatrix4(m4) };
+        const whole = { from, to: io, box: halves(lies), ball: g.boundingSphere.clone().applyMatrix4(m4) };
         if (whole.ball.radius > WIDE) { wide = true; pieces.push(...yield* cells(pos, idx, from, io, sorted)); t = performance.now(); } else pieces.push(whole);
         if (performance.now() - t > SLICE_MS) { yield; t = performance.now(); }
       }
       // Nearest edge first: each pass draws the batch from the start to the last piece it needs.
       const spans = [];
       let end = 0;
-      for (const q of pieces.map(q => [reach(q), q]).sort((a, b) => a[0] - b[0])) { const { from, to, ball } = q[1]; sorted.set(idx.subarray(from, to), end); spans.push({ end: end += to - from, ball }); }
+      for (const q of pieces.map(q => [reach(q), q]).sort((a, b) => a[0] - b[0])) { const { from, to, ball, box } = q[1]; sorted.set(idx.subarray(from, to), end); spans.push({ end: end += to - from, ball, box }); }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       geo.setIndex(new THREE.BufferAttribute(sorted, 1));
@@ -229,6 +255,7 @@ export function createLmShadow({ THREE, scene, renderer }) {
       mesh.raycast = () => {};
       mesh.userData.parts = mats;
       mesh.userData.spans = spans;
+      if (renderer.isWebGLRenderer && renderer.extensions?.has('WEBGL_multi_draw')) several(mesh);
       mesh.onBeforeShadow = (r, o, camera, light) => range(mesh, light);
       made.push(mesh);
       yield; t = performance.now();
@@ -293,6 +320,6 @@ export function createLmShadow({ THREE, scene, renderer }) {
       const s = list.length + ':' + list.reduce((h, o) => (h * 31 + o.id + 1009 * (o.geometry.attributes.position.version || 0)) % 2147483647, 7);
       if (s !== sig || moved || wide && frame - builtAt > REST && sunAt(now).distanceTo(eyeAt) > MOVE) { sig = s; builtAt = frame; sunAt(eyeAt); job = build(list); }
     },
-    dispose() { job?.return(); job = null; if (root) swap([]); },
+    dispose() { job?.return(); job = null; if (root) swap([]); one.dispose(); zeros?.dispose(); },
   };
 }

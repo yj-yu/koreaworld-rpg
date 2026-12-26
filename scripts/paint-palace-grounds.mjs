@@ -50,6 +50,12 @@ const box = (x, z, [x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1;
 const CARPARK = [60, 200, -1168, -1040]; // coaches and cars of visitors, entered from Samcheong-ro
 export const within = (x, z) => walls.some(p => inside(p, x, z)) && !box(x, z, CARPARK);
 
+// Sajikdan: the court of the altars is a level rectangle of sandy earth with stone paving inside the inner wall (corners from a satellite picture). The coarse
+// terrain fell 8 m across it. Level there and SAJIK_RIM metres beyond the wall, then at most SAJIK_BANK steep down or up to the land around. Height: estimate.
+const SAJIK = [[-919.8, -1072.7], [-859.8, -1037], [-899.8, -968.4], [-960.2, -1001]], SAJIK_Y = 50.6, SAJIK_RIM = 5, SAJIK_BANK = .45;
+const SAJIK_STONE = [[-918.6, -1030.7], [-893.2, -1018], [-905.6, -994.7], [-930.8, -1007.6]];
+export const sajikAway = (x, z) => x < -990 || x > -830 || z < -1105 || z > -938 ? Infinity : inside(SAJIK, x, z) ? 0 : away(SAJIK, x, z);
+
 // Ponds lie level and their banks a little higher. The survey has slopes under the water of Namsangol Hanok Village.
 // Box, height of the water, height of the banks. Heights are estimates.
 const PONDS = [
@@ -198,7 +204,7 @@ for (const key of man.terrain.tiles) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = tx * 1000 + (i - halo) * step, z = tz * 1000 + (j - halo) * step;
     high.set(at(x, z), b.readInt16LE(16 + (j * n + i) * 2));
-    if (within(x, z) || RINGED.has(x + ',' + z) || yardLift(x, z) || PONDS.some(p => box(x, z, p.box)) || donLift(x, z) || donCap(x, z) < Infinity || square(x, z) || FRONTS.some(p => inside(p, x, z))) own.push([j * n + i, x, z]); // the outline of Deoksugung cuts its pond
+    if (within(x, z) || RINGED.has(x + ',' + z) || yardLift(x, z) || PONDS.some(p => box(x, z, p.box)) || donLift(x, z) || donCap(x, z) < Infinity || square(x, z) || sajikAway(x, z) < 20 || FRONTS.some(p => inside(p, x, z))) own.push([j * n + i, x, z]); // the outline of Deoksugung cuts its pond
   }
   tiles.push({ file, b, own, n, step, changed: 0 });
 }
@@ -209,6 +215,10 @@ for (const t of tiles) for (const [q, x, z] of t.own) {
   if (donLift(x, z) === 37.95) { if (was !== 6) { t.b[o] = 6; t.changed++; } continue; }
   if (square(x, z)) { const now = squareCover(x, z, was); if (was !== now) { t.b[o] = now; t.changed++; } continue; }
   if (inside(LESSER, x, z)) { if (was !== 34) { t.b[o] = 34; t.changed++; } continue; }
+  if (sajikAway(x, z) < 20) {
+    const now = inside(SAJIK_STONE, x, z) ? 6 : sajikAway(x, z) < 8 ? 34 : was; // the points lie 10 m apart, so earth reaches a little beyond the wall
+    if (was !== now) { t.b[o] = now; t.changed++; } continue;
+  }
   if (yardLift(x, z) && !within(x, z)) continue; // the square before Daehanmun keeps its paving
   if (valeAway(x, z) < 45 && (was === 3 || was === 15 || was === 34 && x < VALLEY.x || byHall(x, z))) { // where its water ran down the slope, and grass between the pavilions with trodden earth round each
     const now = HALLS.some(p => Math.hypot(p[0][0] - x, p[0][1] - z) < 40 && away(p, x, z) < 4) ? 34 : byHall(x, z) ? 2 : was === 3 ? 1 : 15;
@@ -248,6 +258,10 @@ for (const t of tiles) for (const [q, x, z] of t.own) for (const p of PONDS) if 
   high.set(k, Math.round((wet ? p.water : Math.min(p.shore[1], Math.max(p.shore[0], h))) * UNIT));
 }
 for (const t of tiles) for (const [, x, z] of t.own) { const k = at(x, z), h = Math.round(Math.max(donLift(x, z), squareLift(x, z), galleryLift(x, z), yardLift(x, z)) * UNIT); high.set(k, Math.min(Math.max(h, high.get(k)), Math.round(Math.min(donCap(x, z), OPEN.some(b => box(x, z, b)) ? 31.5 : Infinity) * UNIT))); }
+for (const t of tiles) for (const [, x, z] of t.own) {
+  const d = sajikAway(x, z), k = at(x, z), room = SAJIK_BANK * Math.max(0, d - SAJIK_RIM);
+  if (d < 20) high.set(k, Math.min(Math.max(high.get(k), Math.round((SAJIK_Y - room) * UNIT)), Math.round((SAJIK_Y + room) * UNIT)));
+}
 // The points one step further out must not lie lower than the bank: the old water had pulled some of them down.
 // The square before Jongmyo lies outside its wall, 1.5 m lower than the pond behind it.
 for (const [k, [cover, h, bent]] of RINGED) {
@@ -303,7 +317,7 @@ for (const [key, meta] of Object.entries(man.chunks)) {
     for (let i = 2; i < r.pts.length; i += 2) {
       const [ax, az, bx, bz] = r.pts.slice(i - 2, i + 2), k = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 2));
       for (let s = 0; s < k; s++) {
-        const p = t => [ax + (bx - ax) * t / k, az + (bz - az) * t / k], own = within(...p(s + .5)) || !!donLift(...p(s + .5));
+        const p = t => [ax + (bx - ax) * t / k, az + (bz - az) * t / k], own = within(...p(s + .5)) || !sajikAway(...p(s + .5)) || !!donLift(...p(s + .5));
         if (cur?.own !== own) { cur?.pts.push(...p(s)); parts.push(cur = { own, pts: [...p(s)] }); }
         else if (!s) cur.pts.push(ax, az);
       }
@@ -332,6 +346,7 @@ for (const [key, meta] of Object.entries(man.chunks)) {
   meta.r = roads.length;
   meta.bytes = out.length;
 }
+if (man.stats) for (const [k, f] of [['roads', 'r'], ['totalChunkBytes', 'bytes']]) man.stats[k] = Object.values(man.chunks).reduce((n, c) => n + c[f], 0);
 
 const LOT = path.join(PUB, 'data/parking');
 for (const f of fs.readdirSync(LOT)) {

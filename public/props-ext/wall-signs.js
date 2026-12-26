@@ -1,12 +1,12 @@
 // Shop boards and projecting signs that hang on the walls now, for whatever is hung there next to them: outdoor units of air conditioners
 //   (alley-life.js, shop-ac.js, props/wall-units.js) and ducts. Nobody hangs a unit over a name board.
 //   Boards: userData.rects of the street sign meshes (src/signs.js), seven numbers each [x, z, y0, y1, half width, nx, nz], and the same list
-//   of floor-signs.js and of the church fronts (props/church-blocks.js). Blades: userData.blades, four numbers [x, z, y0, y1]; they stand out from the wall at that point.
+//   of floor-signs.js and of the church fronts (props/church-blocks.js) and nurseries (nurseries.js). Blades: userData.blades, four numbers [x, z, y0, y1]; they stand out from the wall at that point.
 const OUT = 1.2, BLADE = .15, C = 8, key = (i, j) => i * 65536 + j;
 let last = null;
 // What wallSigns() would find now. Changes when a sign mesh comes or a street tile is replaced.
 const part = v => v == null ? '' : '' + v; // same as Array.prototype.join, without the array
-export const signsRev = st => part(st?.signRev) + ',' + part(st?.committedCount) + ',' + part(globalThis.__floorSigns?.rev) + ',' + part(globalThis.__churchFronts?.rev);
+export const signsRev = st => part(st?.signRev) + ',' + part(st?.committedCount) + ',' + part(globalThis.__floorSigns?.rev) + ',' + part(globalThis.__churchFronts?.rev) + ',' + part(globalThis.__nurseries?.rev);
 // The grid keeps no small array per sign: source lists in src (board flag in sB), every sign an index into sI (list) and sO (offset),
 //   sorted by cell (cell c holds cS[c] to cS[c + 1]); cells maps the cell key to c.
 export function wallSigns(st) {
@@ -18,6 +18,7 @@ export function wallSigns(st) {
   for (const g of root?.children || []) for (const { userData: { rects, blades } } of g.children) { take(rects, true); take(blades, false); }
   take(globalThis.__floorSigns?.rects, true);
   take(globalThis.__churchFronts?.rects, true);
+  take(globalThis.__nurseries?.rects, true);
   const cells = new Map(), cellOf = new Int32Array(N), cnt = [], sI = new Int32Array(N), sO = new Int32Array(N);
   for (let s = 0, t = 0; s < src.length; s++) {
     const r = src[s], board = sB[s], w = board ? 7 : 4;

@@ -1,0 +1,83 @@
+{
+ "hero": {
+  "id": "jangsu-subun-mission-station",
+  "name": "장수성당 수분공소",
+  "gu": "장수",
+  "lat": 35.59058,
+  "lon": 127.49974,
+  "h": 8.29,
+  "exclusionRadius": 17,
+  "exclusionOutline": [
+   [
+    -11.53,
+    -7.05
+   ],
+   [
+    4.64,
+    -10.33
+   ],
+   [
+    10.15,
+    12.84
+   ],
+   [
+    -3.18,
+    15.54
+   ],
+   [
+    -8.07,
+    10
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 565.5,
+ "meta": {
+  "id": "jangsu-subun-mission-station",
+  "r": 17,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.9,
+  "glb": "models/heroes/jangsu-subun-mission-station.glb",
+  "ry": 0.2,
+  "coll": [
+   [
+    -4.65,
+    4.65,
+    -7.4,
+    7.4,
+    7.2
+   ],
+   [
+    -5.9,
+    5.95,
+    -8.5,
+    8.9,
+    1.35
+   ],
+   [
+    -9.8,
+    -6.95,
+    -8.4,
+    7.9,
+    2.75
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.59058,
+  127.49974,
+  20,
+  "실제 건물 장수성당 수분공소"
+ ],
+ "i18n": {
+  "장수성당 수분공소": "Subun Mission Station, Jangsu Catholic Church",
+  "장수": "Jangsu"
+ }
+}

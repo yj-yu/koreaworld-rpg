@@ -1,0 +1,19 @@
+{
+  "id": "goesan-magistrate-residence",
+  "kind": "landmark",
+  "name": "Official Residence of the Goesan County Head (괴산군수 관사)",
+  "files": [
+    "models/heroes/goesan-magistrate-residence.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.7943,
+    36.81071
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-144, Goesan, and its photographs, used for comparison only): built about 1914 to 1919, given to the county in 1950; L shaped main house (85 m2), straight men's hall (39 m2), gate range with a raised gate (49 m2 with annexes). Red brown timber, white panels, post boards, glazed lattice front and lawn follow the photographs. Estimated: the main house follows the mapped L outline and the men's hall the mapped outline beside it, but the gate range is not on the map and its place on the southern street is a guess, as are the boundary walls, the planting and all heights. The store at the left wall fills a small mapped outline and is plain. Writing on the boards is only suggested."
+}

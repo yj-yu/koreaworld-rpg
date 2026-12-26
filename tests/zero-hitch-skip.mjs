@@ -136,8 +136,9 @@ for (const on of [true, false]) await test(`landmark warmup polls the shadow pro
 });
 
 await test('car and prop batch checks share the frame budget without polling a busy GPU', () => {
-  let busy = true, polls = 0, reads = 0;
-  const gl = { UNSIGNALED: 1, fenceSync: () => ({}), getSyncParameter: () => Number(busy), deleteSync() {} };
+  let busy = true, polls = 0, reads = 0, links = 0;
+  const gl = { UNSIGNALED: 1, fenceSync: () => ({}), getSyncParameter: () => Number(busy), deleteSync() {},
+    getProgramParameter() { links++; return true; } };
   const { renderer, zh } = rig({ gl });
   zh.renderFrame();
   const p = { program: {}, isReady() { polls++; return true; }, getUniforms() { reads++; } };
@@ -152,6 +153,9 @@ await test('car and prop batch checks share the frame budget without polling a b
   assert.equal(zh.programReady(p), true);
   assert.equal(polls, 1);
   assert.equal(reads, 1);
+  assert.equal(zh.linkStatus(p.program), true);
+  assert.equal(zh.linkStatus({}), undefined, 'a replacement program needs its own check');
+  assert.equal(links, 1);
   const retired = { program: {}, isReady() { assert.fail('retired batch'); }, getUniforms() {} };
   assert.equal(zh.programReady(retired), false);
   retired.program = null;

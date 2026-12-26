@@ -1,0 +1,19 @@
+{
+  "id": "pohang-samhwa-blast-furnace",
+  "kind": "landmark",
+  "name": "Former Samhwa Ironworks Blast Furnace, Pohang (포항 구 삼화제철소 고로)",
+  "files": [
+    "models/heroes/pohang-samhwa-blast-furnace.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.388844,
+    35.996665
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-217, Pohang, and its photographs, used for comparison only): one of eight small furnaces set up about 1943 by an ironworks at Samcheok, restored and shown here since 2003, 25 m high, 3 m in diameter. Riveted stack, ring main, downcomer, skip hoist truss, trestle and winch follow the photographs. Estimated: the map has no outline, so the model stands on the official point with the hoist running north, where the ground is level and free of buildings. Levels of the platforms, shell radii outside the lining, bracing pattern, tuyere count and fence line are read by eye."
+}

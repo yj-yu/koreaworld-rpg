@@ -1,0 +1,30 @@
+{
+ "_source": "Halls that the open footprints lack or show wrongly. Places, sizes and roof kinds read by eye from a satellite picture (reference only, nothing of it is stored), heights and fronts are estimates. halls: x, z = metres east and south of the site origin, w = along the ridge, d = across it, a = degrees from east towards south, f = 1 front on the south or west side, -1 the other. A site listed here takes its halls from this list alone. ground: outlines in the same metres with the cover code of the terrain tiles (scripts/paint-temple-yards.mjs), the last one that holds a point wins, * = anywhere inside the site.",
+ "temple-mitasa": {
+  "halls": [
+   {"kind": "hall", "x": 22.4, "z": -63.2, "w": 16.6, "d": 12.6, "a": -20, "f": 1},
+   {"kind": "hall", "x": 34.4, "z": -32.6, "w": 14, "d": 11, "a": 68, "f": 1},
+   {"kind": "hall", "x": -11.2, "z": -5.2, "w": 21.5, "d": 8.2, "a": 45, "f": 1},
+   {"kind": "annex", "x": -25.5, "z": -4.8, "w": 9, "d": 7, "a": 45, "f": 1},
+   {"kind": "annex", "x": -15.8, "z": 2.8, "w": 11.6, "d": 7.6, "a": 45, "f": 1},
+   {"kind": "annex", "x": -8.2, "z": 11, "w": 8, "d": 6.4, "a": 45, "f": 1},
+   {"kind": "hall", "x": -38.2, "z": 34.4, "w": 23.4, "d": 17.4, "a": 95, "f": -1, "slate": true},
+   {"kind": "annex", "x": -36.9, "z": 69.4, "w": 12.5, "d": 7.6, "a": 85, "f": -1},
+   {"kind": "annex", "x": 5.3, "z": 59.3, "w": 15.5, "d": 9, "a": -15, "f": 1},
+   {"kind": "flat", "x": 21.3, "z": -45.4, "w": 25, "d": 9, "a": -17, "f": 1, "storeys": 2, "roof": "pale", "head": [2, 0]},
+   {"kind": "flat", "x": -9.9, "z": -60, "w": 17, "d": 11, "a": -10, "f": 1, "storeys": 3, "roof": "sand", "wall": 12429720, "head": [2, -2]},
+   {"kind": "flat", "x": -6.6, "z": -48.6, "w": 24, "d": 10.6, "a": -10, "f": 1, "storeys": 2, "roof": "green"},
+   {"kind": "flat", "x": 1.4, "z": -15.4, "w": 16.4, "d": 16.4, "a": 25.6, "f": 1, "storeys": 2, "roof": "grey", "arcade": true},
+   {"kind": "flat", "x": 17.1, "z": 2.4, "w": 10, "d": 7.4, "a": -35, "f": 1, "storeys": 1, "roof": "green"},
+   {"kind": "flat", "x": -45.4, "z": -2.3, "w": 9, "d": 8.4, "a": 20, "f": 1, "storeys": 1, "roof": "grey", "wall": 11514031}
+  ],
+  "ground": [
+   {"cover": 32, "in": "*"},
+   {"cover": 32, "in": [[40, -52], [60, -42], [60, 4], [40, 4]]},
+   {"cover": 15, "in": [[10, 20], [34, 20], [30, 40], [20, 62], [10, 64]]},
+   {"cover": 15, "in": [[-40, 8], [-22, 2], [-22, 20], [-40, 22]]},
+   {"cover": 34, "in": [[-24, 6], [0, 14], [4, 24], [-8, 52], [-24, 50], [-26, 24]]},
+   {"cover": 34, "in": [[-2, -40], [44, -52], [30, -22], [10, -24]]}
+  ]
+ }
+}

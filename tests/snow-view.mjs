@@ -86,11 +86,18 @@ for (const det of [2,3,4,5]) {
 for (const det of [-2,-1,0,1,6]) assert.equal(paintFill(det,0,0), 0);
 assert.equal(paintFill(16,1,0), 1);
 const loc = stmt(road, 'float rdCx=', ';float sz=');
-const lv = (d, det = 0, mac = .5) => run(loc, { vRdUv: { x: d * .2 }, mac, rdDet: det, rdSn: 0 }, ['rdSn']).rdSn;
+const lv = (d, det = 0, mac = .5) => run(loc, { vRdUv: { x: d * .2 }, mac, rdDet: det, rdSn: 0, rdFy: 0, rdFz: 0, rdGrime: 0 }, ['rdSn']).rdSn;
 assert.ok(lv(.85) < .15, 'local road tyre track ' + lv(.85));
 assert.ok(lv(0) > .35 && lv(0) < .6, 'trodden centre between the tracks ' + lv(0));
 assert.ok(lv(3) > .74, 'white towards the edge ' + lv(3));
 assert.ok(lv(.85, .02) >= .75, 'paths (det above 0.005) keep full cover');
+// the rims of those tracks wander (rdFy) and grey slush lies beside them, on such lanes and in snow only
+const gr = (d, det = 0, fy = 0) => run(loc, { vRdUv: { x: d * .2 }, mac: .5, rdDet: det, rdSn: 0, rdFy: fy, rdFz: 0, rdGrime: 0 }, ['rdGrime']).rdGrime;
+assert.ok(gr(.85) > .75 && gr(1.3) > .3 && gr(1.3) < .7 && gr(1.9) === 0 && gr(.85, .02) === 0, 'slush beside a track ' + gr(1.3));
+const wide = (d, fy, fz = 0) => run(loc, { vRdUv: { x: d * .2 }, mac: .5, rdDet: 0, rdSn: 0, rdFy: fy, rdFz: fz, rdGrime: 0 }, ['rdSn']).rdSn;
+assert.ok(wide(.85, .15) === lv(.85) && wide(.85, -.15, -.13) === lv(.85) && wide(1.05, -.15, -.13) > lv(1.05) + .1, 'the middle of a track stays bare, its rims close in where it is narrow');
+assert.ok(wide(1.2, .15) < lv(1.2) - .1 && wide(.5, .15) < lv(.5) - .1, 'a track swells to both sides, its middle stays where the wheels run');
+assert.ok(road.includes('float rdFy=0.,rdFz=0.;\nif(uSnow>.001&&rdDet<=.005){rdFy='), 'nothing is looked up without snow or on marked roads');
 const pav = stmt(road, 'rdSn=(.75+.25*mac)*(1.-.6*isEdge)', ';');
 const pv = (isEdge, isTac) => run(pav, { mac: 1, isEdge, isTac, rdSn: 0 }, ['rdSn']).rdSn;
 assert.ok(pv(1, 0) <= .4 + 1e-9 && pv(0, 1) <= .55 + 1e-9 && pv(0, 0) === 1, 'pavement: kerb stones and tactile strip swept, rest white');

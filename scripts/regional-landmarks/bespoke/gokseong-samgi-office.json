@@ -1,0 +1,79 @@
+{
+ "hero": {
+  "id": "gokseong-samgi-office",
+  "name": "곡성 구 삼기면사무소",
+  "gu": "곡성",
+  "lat": 35.234431,
+  "lon": 127.210554,
+  "h": 7.4,
+  "exclusionRadius": 12,
+  "exclusionOutline": [
+   [
+    -10.04,
+    3
+   ],
+   [
+    2.51,
+    -10.18
+   ],
+   [
+    10.91,
+    -2.18
+   ],
+   [
+    -1.64,
+    11
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 126.31,
+ "meta": {
+  "id": "gokseong-samgi-office",
+  "r": 13,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/gokseong-samgi-office.glb",
+  "ry": 0.8099,
+  "coll": [
+   [
+    -8.45,
+    8.45,
+    -4.05,
+    4.05,
+    5.4
+   ],
+   [
+    -2.95,
+    0.95,
+    4.05,
+    4.65,
+    6
+   ],
+   [
+    2.3,
+    4.3,
+    7.05,
+    7.75,
+    0.5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.234431,
+  127.210554,
+  15,
+  "실제 건물 곡성 구 삼기면사무소"
+ ],
+ "i18n": {
+  "곡성 구 삼기면사무소": "Former Samgi Township Office, Gokseong",
+  "곡성": "Gokseong"
+ }
+}

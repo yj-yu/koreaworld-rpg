@@ -21,9 +21,12 @@ globalThis.window = { __game: { traffic: { agents: [agent] }, fleet, scene, mani
 const st = { mode: 'walk', pos: new THREE.Vector3(0.5, 0, 0), vy: 0, yaw: 0, onGround: true, camYaw: 0, camPitch: 0.3, car: { pos: new THREE.Vector3(0.3, 0, 0.2), yaw: 0, speed: 0 } };
 const person = new THREE.Group();
 const src = fs.readFileSync('public/carjack/carjack.js', 'utf8');
-assert.ok(!/^import (?!.* from '\.\/[\w-]+\.js';)/m.test(src), 'carjack.js must not import bundled modules'); // files beside it are fine
+assert.ok(!/^import (?!.* from '\.(?:\.\/npc\/speech-bubble|\/[\w-]+)\.js';)/m.test(src), 'carjack.js must not import bundled modules'); // files beside it and the speech bubble (outside the bundle too) are fine
 const { createCarjack } = await import('../public/carjack/carjack.js');
 const camera = new THREE.PerspectiveCamera(65, 16 / 9, .3, 24000);
+// 운전석 계기판의 캔버스. 쓴 글자만 적어 둔다
+const written = [], pen = new Proxy({ fillText: t => written.push(t) }, { get: (o, k) => o[k] || (() => {}), set: () => true });
+document.createElement = tag => tag === 'canvas' ? { ...el(), getContext: () => pen } : el();
 const cj = createCarjack({ THREE, st, keys: new Set(), camera, velVec: new THREE.Vector3(), toast() {}, getPerson: () => person, setMode: m => { st.mode = m; }, surfaceAt: () => 0, coll: { push: () => null } });
 for (let i = 0; i < 120; i++) { cj.update(1 / 60); st.pos.x += 0.05; st.onWalk(person, true); }
 assert.ok([st.pos.x, st.pos.y, st.pos.z, st.car.pos.x, st.car.pos.z].every(Number.isFinite), 'player/car position must stay finite');
@@ -98,6 +101,8 @@ st.mode = 'drive'; st.camYaw = 1.8; st.camPitch = 1.1;
 root.position.set(123, 12, 345);
 const step = () => { cj.update(dt); root.updateMatrixWorld(true); camera.updateMatrixWorld(true); };
 const localDirection = () => camera.getWorldDirection(v).applyQuaternion(root.quaternion.clone().invert());
+const { CABINS } = await import('../public/carjack/driver-cabins.js'); // 실내는 처음 차를 몰 때 받는다
+step(); await new Promise(r => setTimeout(r, 20));
 cj.setFp(true); step();
 assert.ok(camera.position.toArray().every(Number.isFinite), 'no spec or model yet');
 { // seen from outside while the car's model is still on its way: its stand-in has no seat table
@@ -106,7 +111,7 @@ assert.ok(camera.position.toArray().every(Number.isFinite), 'no spec or model ye
   const body = new THREE.Group(); body.userData.sits = true; person.add(body);
   fleet.currentSpec = { kind: 'car', length: 5.1, width: 1.74, height: 2 }; fleet.currentId = 'truck_1t'; camera.position.copy(st.car.pos);
   assert.doesNotThrow(step); root.remove(box); person.remove(body); fleet.currentSpec = { kind: 'car' }; fleet.currentId = 'avante'; cj.setFp(true); step(); }
-let old = null, count = 0;
+let old = null, count = 0; const looks = new Set();
 for (const [id, , length, width, height, , , kind] of fleetSpecs) {
   if (kind !== 'car' && kind !== 'bus') continue;
   const model = new THREE.Group();
@@ -123,13 +128,17 @@ for (const [id, , length, width, height, , , kind] of fleetSpecs) {
   assert.ok(cabin.visible && !model.visible);
   assert.equal(root.children.filter(c => c.name === 'driver-cabin').length, 1);
   const seat = model.userData.seats[0], eye = root.worldToLocal(camera.position.clone());
-  assert.ok(eye.x < 0 && Math.abs(eye.x + Math.abs(seat[0])) < 1e-6 && Math.abs(eye.z + seat[2]) < 1e-6);
+  assert.ok(eye.x < 0 && Math.abs(eye.x + Math.abs(seat[0])) < 1e-6 && eye.z + seat[2] >= 0 && eye.z + seat[2] < .2, id + ' eyes just behind the hips');
+  assert.ok(CABINS[id], id + ' has its own cabin');
+  const dash = cabin.getObjectByName('dashboard').geometry.attributes, tris = cabin.userData.triangles;
+  assert.ok(tris > 1500 && tris < 8000 && cabin.children.length <= 4, id + ' cabin cost ' + tris);
+  assert.ok(dash.position.array.every(Number.isFinite)); looks.add([...dash.color.array.slice(0, 3), dash.position.count].join());
   assert.ok(eye.y > seat[1] && eye.y < height);
   assert.ok(localDirection().z < -.995, 'looks down the road on a sloping turn');
   const ray = new Raycaster();
   for (const x of [-.28, 0, .28]) {
     ray.setFromCamera({ x, y: 0 }, camera);
-    assert.equal(ray.intersectObject(cabin, true).length, 0, id + ' clear view');
+    { const q = ray.intersectObject(cabin, true)[0]; assert.ok(!q, id + ' clear view ' + x + q?.object.name + JSON.stringify(q?.point && cabin.worldToLocal(q.point))); }
   }
   const panel = cabin.getObjectByName('instrument-panel');
   // 중앙점만 검사하면 림이 숫자 상단이나 기어 표시를 가려도 통과한다.
@@ -147,6 +156,7 @@ for (const [id, , length, width, height, , , kind] of fleetSpecs) {
   st.car.steer = 0;
   count++;
 }
+assert.equal(looks.size, count, 'no two vehicles share a cabin');
 st.lastMouse = performance.now(); st.camYaw += .6; step();
 assert.ok(localDirection().x < -.5, 'manual shoulder check');
 st.lastMouse = -2000;
@@ -155,6 +165,11 @@ assert.ok(Math.abs(localDirection().x) < .005, 'returns to road as vehicle turns
 fleet.currentSpec = { kind: 'moto' }; step();
 assert.ok(old.visible && !root.getObjectByName('driver-cabin').visible);
 fleet.currentSpec = { kind: 'car' }; step();
+{ // 계기판: 속도가 바뀌면 숫자를 다시 그리고, 그 그림을 화면의 텍스처로 다시 올린다. 같은 속도에서는 올리지 않는다
+  const map = root.getObjectByName('instrument-panel').material.map, seen = [];
+  for (const kmh of [12, 12, 50, -8, 0]) { st.car.speed = kmh / 3.6; written.length = 0; const v0 = map.version; step(); seen.push([written[0], map.version - v0]); }
+  assert.deepEqual(seen, [[12, 1], [undefined, 0], [50, 1], [8, 1], [0, 1]], 'the panel follows the speed of the car');
+}
 cj.setFp(false);
 assert.ok(old.visible && !root.getObjectByName('driver-cabin').visible);
 // 항공기는 날개폭이 아니라 모형 안의 왼쪽 조종석에서 기체와 함께 기운다

@@ -40,6 +40,8 @@
   {"lat":37.57333,"lon":127.18574,"class":"swimming_pool","name":"물놀이장","cover":0,"runs":[[-76,1833,1]]},
   {"lat":37.50071,"lon":127.13951,"class":"swimming_pool","cover":0,"runs":[[730,1425,1]]},
   {"lat":37.55542,"lon":127.00464,"class":"swimming_pool","cover":0,"runs":[[123,235,1]]},
-  {"lat":37.55587,"lon":127.11147,"class":"swimming_pool","cover":0,"runs":[[118,1178,1]]}
+  {"lat":37.55587,"lon":127.11147,"class":"swimming_pool","cover":0,"runs":[[118,1178,1]]},
+  {"lat":37.56141,"lon":126.981,"class":"fountain","name":"한국은행 앞 분수대 (2026년 9월 철거, 임시광장)","cover":0,"runs":[[56,26,2],[57,26,2]]},
+  {"lat":37.51820,"lon":127.11500,"class":"basin","cover":0,"runs":[[534,1207,4],[535,1208,3],[536,1208,3],[537,1209,3],[538,1209,2]]}
  ]
 }

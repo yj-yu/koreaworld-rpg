@@ -1,0 +1,19 @@
+{
+  "id": "gochang-joyang-inn",
+  "kind": "landmark",
+  "name": "Joyang Restaurant, Gochang (고창 조양식당)",
+  "files": [
+    "models/heroes/gochang-joyang-inn.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.701394,
+    35.433756
+  ],
+  "notes": "Built as an inn in 1935, two storeys, 188.5 m2 on the ground and 254.6 m2 in all, lapped boards in a timber frame, corridors at the front and rear of the upper floor, narrow verandas. Boards, plaster band, hooded windows, red pent roof and rail fence follow the photographs after the repair, the name board and the side canopy those of 2007. Outline and heading from the regional map; the front faces the river street. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0003250000000-35; official photographs were compared by eye only. Estimated: heights, the yard side, the split between two storeys (63 m2, close to the difference of the areas) and one storey, planting."
+}

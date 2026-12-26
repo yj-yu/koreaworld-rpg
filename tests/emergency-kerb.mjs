@@ -1,0 +1,37 @@
+// 긴급차는 길가에 붙어 선다 (public/traffic-ext/kerb.js). node tests/emergency-kerb.mjs
+//  1. 길 찾기: 앞이 비면 앞으로, 앞이 막히고 뒤가 비면 뒤로 붙고, 자리가 없으면 그대로 두고, 지나는 길에 차나 사람을 스치지 않는다
+//  2. 실제 서울 길과 교통에서 구급차, 순찰차, 소방차를 부르면 대부분 길가에 붙어 서고 길 가운데 남지 않는다
+import assert from 'node:assert/strict';
+import { tuckPath } from '../public/traffic-ext/kerb.js';
+import { gap } from '../public/traffic-ext/bypass.js';
+import { realTraffic } from './helpers/real-traffic.mjs';
+
+{ // 1. 곧은 3차로, 길가에 붙은 자리는 lo 4, 지금은 가운데 차로(lo 1)
+  const way = (cars = [], dots = [], o = {}) => tuckPath({ s: 60, lo: 1, len: 5.3, wid: 1.9, from: 5, to: 150, kerb: () => 4, inner: () => -3, at: s => [s, 0, 1, 0], cost: () => 0, cars, dots, ...o });
+  const car = (s, lo = 4) => [s, lo, 1, 0, 4.7, 1.85], free = (P, cars) => P.every(p => cars.every(q => gap(p.x, p.z, p.tx, p.tz, 5.3, 1.9, ...q) > 0)), ends = P => P.at(-1);
+  let P = way(); assert.ok(P && ends(P).d > 0 && ends(P).s > 60, 'an empty kerb: forward to it'); assert.ok(Math.abs(ends(P).z - 4) < .05 && Math.abs(ends(P).tz) < .02, 'and it stands straight along it');
+  const front = [62, 68, 74, 80, 86, 92, 98, 104, 110].map(s => car(s)); P = way(front); assert.ok(P && ends(P).d < 0 && ends(P).s < 58 && free(P, front), 'a full kerb ahead: backs into the free one behind');
+  const hole = [50, 56, 62, 82, 88, 94, 100, 106].map(s => car(s)).concat([car(38), car(44)]); P = way(hole); assert.ok(P && ends(P).s > 66 && ends(P).s < 78 && free(P, hole), 'into the one free place in the row');
+  const row = []; for (let s = 30; s < 115; s += 6) row.push(car(s)); assert.equal(way(row), null, 'no free place: it stays');
+  P = way([], [[70, 4, .3]]); assert.ok(!P || P.every(p => Math.hypot(p.x - 70, p.z - 4) > 1), 'never over somebody on the road');
+  assert.equal(way([], [], { cost: () => Infinity }), null);
+  console.log('[PASS] 1. finding a way to the kerb');
+}
+
+let clock = 0; performance.now = () => clock += .01; let q = 7932; Math.random = () => (q = (q * 16807) % 2147483647) / 2147483647;
+const SPOTS = [[1195, -782], [3970, -1722]], { traffic: T, st, run, tick } = await realTraffic(SPOTS, 3, true), { laneRight } = await import('../src/traffic/lanes.js');
+const off = a => Math.min(...[-.5, -.25, 0, .25, .5].map(k => laneRight(a.edge, Math.max(0, Math.min(a.edge.L, a.motion[0] + a.len * k))))) - a.wid / 2 - .3 - a.lo;
+let came = 0, near = 0, mid = 0; const line = [];
+for (const [X, Z] of SPOTS) {
+  st.pos.set(X, 0, Z); T.onTeleport(st.pos); run(340); for (let k = 0; k < 300 && !T.dispatch?.bases('fire').length; k++) { await tick(20); run(1); } for (let i = 0; i < 40; i++) { await tick(3); run(5); }
+  const D = T.dispatch, R = [];
+  for (const kind of ['ambulance', 'police', 'firetruck']) { let r = null; for (let k = 0; k < 40 && !r; k++) { r = D.call({ kind, x: X, z: Z, y: 0, along: kind === 'firetruck' ? 16 : kind === 'ambulance' ? -7 : 6, min: 4, reach: 170, early: kind !== 'firetruck' }); await tick(2); run(10); } if (r) R.push(r); }
+  for (let t = 0; t < 140; t++) { run(30); await tick(1); if (R.every(r => r.state === 'there' && !r.tuck)) break; }
+  for (const r of R) if (r.state === 'there') { // 외길 골목에서는 먼저 온 차들 뒤에 설 수밖에 없을 때가 있어 가운데 남는 차로 세지 않는다
+    const d = off(r.ag); came++; if (d < .75) near++; if (d > 2 && !r.ag.edge.ly) mid++; line.push(`${r.ag.kind} ${d.toFixed(2)} m`); if (process.env.SHOW) console.log(r.ag.kind, d.toFixed(2), 's', r.ag.motion[0].toFixed(0), 'of', r.ag.edge.L.toFixed(0), 'lo', r.ag.lo.toFixed(1), 'w', r.ag.edge.w, 'alley', r.ag.edge.ly?.k, 'mouth', r.ag.edge.dead); }
+  for (const r of R) D.release?.(r);
+}
+console.log('from the kerb: ' + line.join(', '));
+assert.ok(came >= 4, 'they come: ' + came); assert.ok(near >= came - 1, `${near} of ${came} stand at the kerb`); assert.equal(mid, 0, 'none stays in the middle of the road');
+assert.ok(T.dispatch.kerb.stats.tried > 0, 'and at least one had to move over');
+console.log(`[PASS] 2. ${near} of ${came} at the kerb`, JSON.stringify(T.dispatch.kerb.stats)); process.exit(0);

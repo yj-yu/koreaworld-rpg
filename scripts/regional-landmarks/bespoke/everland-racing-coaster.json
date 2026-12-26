@@ -1,0 +1,81 @@
+{
+ "hero": {
+  "id": "everland-racing-coaster",
+  "name": "에버랜드 레이싱 코스터",
+  "gu": "경기 용인시",
+  "lat": 37.293856,
+  "lon": 127.200783,
+  "h": 9.78,
+  "exclusionRadius": 36,
+  "exclusionOutline": [
+   [
+    -26,
+    24
+   ],
+   [
+    -26,
+    -10
+   ],
+   [
+    -16,
+    -14.6
+   ],
+   [
+    8,
+    -8.4
+   ],
+   [
+    24.4,
+    -2
+   ],
+   [
+    24.6,
+    8.4
+   ],
+   [
+    10,
+    19
+   ],
+   [
+    -14,
+    28
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 150.03,
+ "meta": {
+  "id": "everland-racing-coaster",
+  "r": 36,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/everland-racing-coaster.glb",
+  "ry": 0,
+  "coll": [
+   [
+    -24.2,
+    -15.8,
+    -2,
+    14,
+    5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  37.293856,
+  127.200783,
+  37,
+  "실제 건물 에버랜드 레이싱 코스터"
+ ],
+ "i18n": {
+  "에버랜드 레이싱 코스터": "Everland Racing Coaster",
+  "경기 용인시": "Yongin, Gyeonggi"
+ }
+}

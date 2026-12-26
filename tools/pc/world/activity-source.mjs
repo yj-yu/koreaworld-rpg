@@ -10,7 +10,7 @@ export function installActivities(settings) {
   const groups=new Set(['KP ice skaters','KP inline skaters']);
   const people=new Set(['KP standing angler','KP seated angler','KP Hamhung travellers',
     'KP Okryu signal','KP park photograph','KP waiting passenger','KP seated reader',
-    'KP platform passenger','KP exhibition kiosk','KP Seomun florist']);
+    'KP platform passenger','KP exhibition kiosk','KP Seomun florist','KP Wonsan seafood']);
   const primitives=new WeakMap(),shapes=new Map();
   let next=1;
   // Riders by look: null while they are being made. KAM1 has room for 64 joints: a toe goes with the foot, the root moves nothing.

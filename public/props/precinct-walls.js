@@ -1,11 +1,13 @@
 // 절, 서원, 고택 경내 기와집 벽: 전국 건물 자료의 전각은 벽 자료가 없어 워커가 단독주택 벽(벽돌, 미색 타일, 유리창)을 그린다. 그 벽 바로 앞에
 //   기둥, 살문, 회벽 한 칸짜리 판을 둘러 한옥 벽으로 보이게 한다. 절차적 추정(칸 수, 문 자리, 단청 무늬는 실측이 아님)
 // 구역 = korea-atlas.json cfg.hanok 원 [위도, 경도, 반지름, 넷째 값]: 1 절(붉은 기둥, 녹색 단청 띠), 2 서원과 고택(나무색, 단청 없음),
+//   서울 청크는 temple-houses.js가 고른 절 전각 하나하나가 구역이다(1과 같은 벽)
 //   3 초가 마을(낙안읍성은 황토벽, 제주 성읍민속마을은 현무암 돌벽; 넓은 관아 건물은 2와 같음). 넷째 값이 없는 한옥 마을은 대상 아님
 // 대상 = 구역 안 낮은 집(k 2, 옥상까지 8.5 m 아래; public/app-ext/korea-stream.js PRECINCT_A가 단층으로 낮춘 집)
 // 칸: 변마다 폭 BAY m 안팎으로 나눔. 가장 긴 변의 0.7배보다 긴 변 = 살문 칸(0), 짧은 변 = 회벽 칸(1), 서원과 고택 = 나무 칸(2), 초가 = 세 칸에 하나 문(4, 제주 6)이고 나머지 벽(5, 제주 7)
 //   벽 높이 = 처마 - 꼭짓점 지반 평균, 2.6 ~ 4.6 m로 자름. 그 아래(비탈에 드러난 밑동) = 돌 기단 칸(3). 다른 건물에 붙은 칸은 없음
 // 메시 1개(DC +1, 칸마다 삼각형 2개, 판 셰이더가 768 x 384 px 그림 한 장에서 칸을 고름). 구역 원에서 ON m 안일 때만 만들고 OFF m 밖이면 놓아 줌(public/props/hanok-roofs.js)
+import { hallCircles, inTile } from './temple-houses.js';
 import { restCanvas } from '../lib/canvas-rest.js';
 export const BAY = 2.7, ON = 700, OFF = 900, GAP = 0.09, MAX = 8000;
 export function make(L) {
@@ -14,14 +16,15 @@ export function make(L) {
   // [{ x, z, r, plain, thatch }]: thatch 1 황토벽, 2 제주 돌벽
   const zonesOf = o => {
     const C = o.streamer?.korea?.atlas?.cfg?.hanok, O = o.manifest?.origin;
-    return C && O ? C.filter(c => c[3]).map(([la, lo, r, k]) => ({ x: (lo - O.lon) * O.kx, z: -(la - O.lat) * O.kz, r, plain: k > 1, thatch: k === 3 ? (la < 34 ? 2 : 1) : 0 })) : [];
+    const halls = O ? hallCircles(O).map(([x, z]) => ({ x, z, r: 1.5, plain: false, thatch: 0, hall: true })) : [];
+    return C && O ? C.filter(c => c[3]).map(([la, lo, r, k]) => ({ x: (lo - O.lon) * O.kx, z: -(la - O.lat) * O.kz, r, plain: k > 1, thatch: k === 3 ? (la < 34 ? 2 : 1) : 0 })).concat(halls) : halls;
   };
   // 반환 [{ x, y, z(판 가운데), yaw, s: [폭, 높이, 1], c: 칸 }]
-  function* placeSteps({ coll: list, H, zones }) {
+  function* placeSteps({ coll: list, H, zones, hall }) {
     const out = [], B = list.filter(b => isBldg(b));
     let k = 0;
     for (const b of B) {
-      if (b.k !== 2) continue;
+      if (b.k !== (hall ? 0 : 2)) continue;
       const P = b.pts, n = P.length >> 1, [cx, cz, sg] = ring(P, H), q = zones.find(q => (cx - q.x) ** 2 + (cz - q.z) ** 2 <= q.r * q.r);
       if (!q) continue;
       let sum = 0, lo = Infinity, far = 0;
@@ -110,9 +113,11 @@ export function make(L) {
     const mat = new THREE.MeshLambertMaterial({ map: tex });
     if (tex) { mat.onBeforeCompile = patch; mat.customProgramCacheKey = () => 'precinct-walls-2'; }
     const zones = zonesOf(o), isKr = ({ tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
+    const near = ctx => { const keep = new Set(inTile(zones.filter(q => q.hall).map(q => [q.x, q.z, q]), ctx).map(c => c[2])); return zones.filter(q => keep.has(q)); };
     const api = createStreetProps({
       ...o, geometry: new THREE.PlaneGeometry(1, 1), material: mat, maxCount: MAX, radius: [520, 320], move: 60, target: 'coll', col: true,
-      compute: function* (ctx) { return isKr(ctx) ? (yield* placeSteps({ ...ctx, zones })).map(it => ({ ...it, col: [(it.c + 0.5) / 8, 1, 1] })) : []; },
+      compute: function* (ctx) { const hall = !isKr(ctx), Z = hall ? near(ctx) : zones.filter(q => !q.hall);
+        return Z.length ? (yield* placeSteps({ ...ctx, zones: Z, hall })).map(it => ({ ...it, col: [(it.c + 0.5) / 8, 1, 1] })) : []; },
     });
     api.mesh.name = 'precinct-walls';
     return api;

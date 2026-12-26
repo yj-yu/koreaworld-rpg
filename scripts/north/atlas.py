@@ -121,7 +121,8 @@ def main():
                  ['려명거리', 'Ryomyong Street', 39.0610036, 125.7587428, 'l'],
                  ['옥류교', 'Okryu Bridge', 39.0250917, 125.7613291, 'l'],
                  ['대동강', 'Taedong River', 39.01959, 125.75614, 'p'],
-                 ['침촌리 철길건널목', 'Chimchon-ri Railway Crossing', 38.6079637, 125.7235521, 'l']]))
+                 ['침촌리 철길건널목', 'Chimchon-ri Railway Crossing', 38.6079637, 125.7235521, 'l'],
+                 ['계남리 물가놀이터', 'Gyenam-ri Riverside Playground', 38.166387652, 125.625894032, 'l']]))
     start_map()
     distant()
     summary = dict(buildings=json.loads(Path('buildings.json').read_text()), streets=net['totals'],

@@ -139,6 +139,33 @@ assert.equal(opens, 4, 'late response cannot start a second game loop');
     lead.submitted(); lead.reset(true); assert.equal(resume(), false);
     assert.equal(deleted.length, 4, 'lost context invalidates the old marker');
     assert.equal(gpuLead(null).portrait(() => 7), 7);
+    const reads = [];
+    assert.equal(lead.deferReadback(() => reads.push(0)), false, 'unpaced reads use RAF');
+    lead.submitted(); lead.submitted();
+    busy = true;
+    assert.ok(lead.deferReadback(() => reads.push(1)));
+    assert.ok(lead.deferReadback(() => reads.push(2)));
+    assert.equal(timers.size, 1, 'two exposures share one fallback');
+    assert.ok(resume());
+    timers.delete(resume); clock += 18;
+    assert.ok(resume(), 'pending copy gets a little longer to drain');
+    timers.delete(resume); clock += 8;
+    assert.equal(resume(), false, 'never hold the loop indefinitely');
+    lead.beforeDraw();
+    assert.deepEqual(reads, []);
+    busy = false;
+    lead.beforeDraw(); lead.beforeDraw();
+    assert.deepEqual(reads, [1, 2]);
+    assert.equal(timers.size, 0);
+    lead.deferReadback(() => reads.push(3));
+    const [timeout] = timers.keys();
+    assert.equal(timers.get(timeout), 300);
+    timeout(); lead.beforeDraw();
+    assert.deepEqual(reads, [1, 2, 3], 'stopped loop still completes once');
+    lead.deferReadback(() => reads.push(4));
+    lead.reset(true); lead.beforeDraw();
+    assert.deepEqual(reads, [1, 2, 3, 4], 'poll can resolve a lost context');
+    assert.equal(timers.size, 0);
   } finally { Object.assign(globalThis, { setTimeout, clearTimeout, performance }); }
 }
 

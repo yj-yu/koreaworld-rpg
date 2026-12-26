@@ -56,11 +56,11 @@ export const make = lib => {
       if (Math.abs(lx) < 25 && lz < 15)
         box('stone', lx, .4, lz, 1.24, 2.6, 1.24, 0xd6cfc2);
       box('stone', lx, 3.25, lz, 1.15, 0.36, 1.15, 0xdcd5c8);
-      A.frustum('stone', x, 3.6, z, 0.54, 0.54, 0.46, 0.46, 0.2, 12, 0, 0xe6e0d4, 0, 0, false);
+      A.frustum('stone', x, 3.6, z, 0.54, 0.54, 0.46, 0.46, 0.2, 8, 0, 0xe6e0d4, 0, 0, false);
       A.frustum('stone', x, 3.8, z, 0.46, 0.46, 0.4, 0.4, 8.35, 12, 0, 0xf0ebe0, 0, 0, false);
       const cap = [lx - 0.525, lx + 0.525, lz - 0.525, lz + 0.525];
       rbox('stone', cap, 12.15, 12.75, 0xe6e0d4);
-      for (const s of [-1, 1]) A.frustum('stone', ...V(lx + s * 0.42, 12.3, lz), 0.2, 0.2, 0.2, 0.2, 0.45, 7, 0, 0xd6cfc2, 0, 0, false, true);
+      for (const s of [-1, 1]) A.frustum('stone', ...V(lx + s * 0.42, 12.3, lz), 0.2, 0.2, 0.2, 0.2, 0.45, 5, 0, 0xd6cfc2, 0, 0, false, true);
       rbox('stone', cap, 12.75, 13, 0xf2ece1, 0.1);
     }
     for (const p of [[o.ver[0], o.ver[1], o.wall[3], o.ver[3]], [o.ver[0], o.wall[0], o.ver[2], o.wall[3]], [o.wall[1], o.ver[1], o.ver[2], o.wall[3]], south, o.porW, east])
@@ -77,7 +77,7 @@ export const make = lib => {
     }
     {
       const [x0, x1, , z1] = o.porS, cx = (x0 + x1) / 2, hwp = (x1 - x0) / 2 + 0.35, zf = z1 + 0.35, zb = o.wall[3] - 0.5, H = 2.5, y0 = 15;
-      const gS = A.b.stone, gM = A.b.metal, [sr, sg, sb] = A.rgb(0xe9e3d7, 1), [mr, mg, mb] = A.rgb(0xa7acb4, 1);
+      const gS = A.b.stone, gM = A.b.metal, [sr, sg, sb] = A.rgb(0xe9e3d7, 1), [mr, mg, mb] = A.rgb(0x5a7064, 1);
       gS.pushTri(...V(cx - hwp, y0, zf), ...V(cx + hwp, y0, zf), ...V(cx, y0 + H, zf), sr, sg, sb);
       gS.pushTri(...V(cx + hwp, y0, zb), ...V(cx - hwp, y0, zb), ...V(cx, y0 + H, zb), sr, sg, sb);
       const petal = i => {
@@ -91,12 +91,36 @@ export const make = lib => {
         A.beam('stone', ...V(cx + s * hwp, y0 + 0.1, zf + 0.05), ...V(cx, y0 + H + 0.1, zf + 0.05), 0.2, 0xf2ece1);
       }
     }
+    // 지붕 (위성사진): 회색 평지붕, 가운데를 앞뒤로 지나는 청록 지붕 두 채, 그 양옆의 굴뚝, 가장자리 난간. 높이는 추정.
     {
-      const [x0, x1, z0, z1] = o.roofH, g = A.b.metal, [r, gr, bl] = A.rgb(0xa7acb4, 1);
-      const cx = (x0 + x1) / 2, hz = ((z1 - z0) - (x1 - x0)) / 2, zm = (z0 + z1) / 2;
-      const c00 = V(x0, 15, z0), c10 = V(x1, 15, z0), c11 = V(x1, 15, z1), c01 = V(x0, 15, z1), rA = V(cx, 17.5, zm - hz), rB = V(cx, 17.5, zm + hz);
-      orientedQuad(g, c01, c11, rB, rB, [0, 1, 0], r, gr, bl); orientedQuad(g, c10, c00, rA, rA, [0, 1, 0], r, gr, bl);
-      orientedQuad(g, c00, c01, rB, rA, [0, 1, 0], r * 0.92, gr * 0.92, bl * 0.92, 1, 1); orientedQuad(g, c11, c10, rA, rB, [0, 1, 0], r * 0.92, gr * 0.92, bl * 0.92, 1, 1);
+      const g = A.b.metal, up = [0, 1, 0];
+      const plane = (a, b, c, d, hex, k = 1) => orientedQuad(g, a, b, c, d, up, ...A.rgb(hex, k), 1, 1);
+      const flat = ([x0, x1, z0, z1], y, hex) => plane(V(x0, y, z0), V(x1, y, z0), V(x1, y, z1), V(x0, y, z1), hex);
+      const [vx0, vx1, vz0, vz1] = o.ver;
+      flat([vx0 + .5, vx1 - .5, vz0 + .4, vz1 - .5], 15.03, 0xa3a29a);
+      const hip = (x0, x1, z0, z1, y0, y1) => {
+        const cx = (x0 + x1) / 2, zm = (z0 + z1) / 2, hz = Math.max(0, z1 - z0 - (x1 - x0)) / 2;
+        const c00 = V(x0, y0, z0), c10 = V(x1, y0, z0), c11 = V(x1, y0, z1), c01 = V(x0, y0, z1), rA = V(cx, y1, zm - hz), rB = V(cx, y1, zm + hz);
+        plane(c01, c11, rB, rB, 0x5a7064); plane(c10, c00, rA, rA, 0x5a7064);
+        plane(c00, c01, rB, rA, 0x5a7064, .92); plane(c11, c10, rA, rB, 0x5a7064, .92);
+        rbox('stone', [x0, x1, z0, z1], 15, y0 + .02, 0xd6cfc2, .25);
+      };
+      const [x0, x1, z0, z1] = o.roofH;
+      hip(x0, x1, z0, z1, 15.7, 18);
+      hip(x0, x1, z1 + .7, 11.6, 15.5, 17.2);
+      for (const x of [x0 - 1.3, x1 + 1.3]) for (const z of [-9.4, -4.4, .4, 5]) {
+        box('stone', x, 15, z, .95, 2.1, 1.7, 0xe4ded2);
+        box('stone', x, 17.1, z, 1.2, .22, 1.95, 0xf0eadf);
+      }
+      // The parapet: a rail on short piers, open between them, broken by the pediment.
+      const rail = (ax, az, bx, bz) => {
+        const n = Math.round(Math.hypot(bx - ax, bz - az) / 3.6);
+        for (let k = 0; k <= n; k++) box('stone', ax + (bx - ax) * k / n, 15, az + (bz - az) * k / n, .42, .95, .42, 0xe8e2d6);
+        for (const y of [15.12, 15.88]) A.beam('stone', ...V(ax, y, az), ...V(bx, y, bz), .13, 0xefe9de);
+      };
+      const n = vz0 + .2, f = vz1 - .1;
+      for (const [x, s] of [[vx0 + .2, o.porS[0]], [vx1 - .2, o.porS[1]]]) { rail(x, n, x, f); rail(x, f, s, f); }
+      rail(vx0 + .2, n, vx1 - .2, n);
     }
     const sx0 = o.porS[0] + 0.2, sx1 = o.porS[1] - 0.2, sz = o.porS[3], yb = ground(0, 25);
     const run = stairs(sx0 + 0.7, sx1 - 0.7, sz, 1, 3.25, yb, 0.62, 0xddd7cb);
@@ -113,7 +137,7 @@ export const make = lib => {
     };
     flatOnGround('stone', -3.6, 1.6, run + sz, 46, 0.06, 0xd3cdbf, 1, 4);
     for (const [x0, x1, z0, z1] of o.beds) {
-      flatOnGround('dark', x0, x1, z0, z1, 0.1, 0x4f7a3a);
+      flatOnGround('accent', x0, x1, z0, z1, 0.1, 0x8f8455);
       for (const [ax, az, w, d] of [[(x0 + x1) / 2, z0, x1 - x0, 0.3], [(x0 + x1) / 2, z1, x1 - x0, 0.3], [x0, (z0 + z1) / 2, 0.3, z1 - z0], [x1, (z0 + z1) / 2, 0.3, z1 - z0]])
         box('stone', ax, ground(ax, az) - 0.3, az, w, 0.48, d, 0xc8c1b3);
     }

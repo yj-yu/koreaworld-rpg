@@ -1,0 +1,79 @@
+{
+ "hero": {
+  "id": "mokpo-dongbonwonsa",
+  "name": "구 동본원사 목포별원",
+  "gu": "목포",
+  "lat": 34.789694,
+  "lon": 126.38421,
+  "h": 12.7,
+  "exclusionRadius": 14,
+  "exclusionOutline": [
+   [
+    -8.86,
+    10.35
+   ],
+   [
+    -11.69,
+    -7.12
+   ],
+   [
+    8.75,
+    -10.43
+   ],
+   [
+    11.57,
+    7.04
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 10.92,
+ "meta": {
+  "id": "mokpo-dongbonwonsa",
+  "r": 16,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/mokpo-dongbonwonsa.glb",
+  "ry": 1.7313,
+  "coll": [
+   [
+    -7.3,
+    7.3,
+    -7.7,
+    5.4,
+    5.1
+   ],
+   [
+    -4.5,
+    4.5,
+    5.4,
+    9.6,
+    4
+   ],
+   [
+    -5.4,
+    5.4,
+    -10.1,
+    -7.7,
+    3.4
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  34.789694,
+  126.38421,
+  17,
+  "실제 건물 구 동본원사 목포별원"
+ ],
+ "i18n": {
+  "구 동본원사 목포별원": "Former Higashi Honganji Mokpo Branch Temple",
+  "목포": "Mokpo"
+ }
+}

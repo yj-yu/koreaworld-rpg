@@ -1,0 +1,72 @@
+{
+ "hero": {
+  "id": "cheongdo-daebisa-daeungjeon",
+  "name": "청도 대비사 대웅전",
+  "gu": "청도",
+  "lat": 35.656318,
+  "lon": 128.93608,
+  "h": 9.56,
+  "exclusionRadius": 16,
+  "exclusionOutline": [
+   [
+    -4.94,
+    10.58
+   ],
+   [
+    -8.43,
+    -8.09
+   ],
+   [
+    10.65,
+    -11.65
+   ],
+   [
+    14.13,
+    7.03
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 191.51,
+ "meta": {
+  "id": "cheongdo-daebisa-daeungjeon",
+  "r": 16,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.7,
+  "glb": "models/heroes/cheongdo-daebisa-daeungjeon.glb",
+  "ry": 1.755,
+  "coll": [
+   [
+    -7.2,
+    7.2,
+    -6,
+    5.6,
+    0.4
+   ],
+   [
+    -4.95,
+    4.95,
+    -3.95,
+    3.95,
+    8.4
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.656318,
+  128.93608,
+  19,
+  "실제 건물 청도 대비사 대웅전"
+ ],
+ "i18n": {
+  "청도 대비사 대웅전": "Daeungjeon Hall of Daebisa Temple, Cheongdo",
+  "청도": "Cheongdo"
+ }
+}

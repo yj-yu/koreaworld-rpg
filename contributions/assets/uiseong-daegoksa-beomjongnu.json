@@ -1,0 +1,19 @@
+{
+  "id": "uiseong-daegoksa-beomjongnu",
+  "kind": "landmark",
+  "name": "Beomjongnu Bell Pavilion of Daegoksa Temple, Uiseong (의성 대곡사 범종루)",
+  "files": [
+    "models/heroes/uiseong-daegoksa-beomjongnu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.377664,
+    36.490202
+  ],
+  "notes": "Bell pavilion of Daegoksa in Uiseong. Documented by the Korea Heritage Service open API (https://www.khs.go.kr, record 1123721210000): rebuilt between 1644 and 1683, 3 by 3 bays, two storeys, crooked natural posts below and round tapered columns above, two main beams laid one on the other, and carved boards instead of bracket sets in the middle bay of each side, larger at the front and rear. A hip and gable roof is given by the Encyclopedia of Korean Culture (E0014020). The official photographs show bare timber, the railing round the deck, the coffered ceiling and broad stone steps. Place and heading follow the mapped outline (8.5 by 7.5 m, about the size of the deck); the front looks east along the documented axis of the temple. Estimated: bay widths, heights, the bend of each post, the bell and its frame, a small lamp and the ground levels."
+}

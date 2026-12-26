@@ -1,0 +1,19 @@
+{
+  "id": "iksan-sungnimsa-bogwangjeon",
+  "kind": "landmark",
+  "name": "Bogwangjeon Hall of Sungnimsa Temple, Iksan (익산 숭림사 보광전)",
+  "files": [
+    "models/heroes/iksan-sungnimsa-bogwangjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.91561,
+    36.08179
+  ],
+  "notes": "Documented: three by three bays, gable roof, bracket sets on and between the posts of the long sides and none at the ends, before the 17th century, brackets carved as lotus and dragons. From the photographs: name board in gold on black, dark verse boards on the posts, four-leaf lattice doors, boarded gables, stone terrace with planting, a wide flight of rough steps, two lanterns, a slender stone pagoda in the yard. Estimated: bay widths and heights, scaled from the frontal photograph, because no outline is mapped; heading, parallel to the nearest mapped temple building and down the slope; height of the terrace; exact place and storeys of the pagoda; strokes of the letters. Source of the documented facts: Korea Heritage Service open API (https://www.khs.go.kr), record 12|0008250000000|35, compared by eye with its photographs."
+}

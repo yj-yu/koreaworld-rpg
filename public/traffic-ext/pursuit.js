@@ -11,12 +11,14 @@ import { createChase } from './chase.js';
 import { panel } from './subdue.js';
 import { roadVehicle } from '../lib/road-vehicle.js';
 
+const spent = a => !!a.flung || a.condition === 0; // 터졌거나 경찰관이 튕겨 나온 차(road-effects.js): 보지도 쫓지도 못한다
 const { min: Mmin, max: Mmax, abs: Mabs, floor: Mfloor, sin: Msin, cos: Mcos, atan2: Matan2, sqrt: Msqrt, hypot: Mhypot } = Math;
 
 // ctx는 번들 크기를 줄이려 이름 대신 순서로 받는다(src/traffic/index.js와 같은 순서)
 export function createPursuit(ctx) {
   const [THREE, scene, heightAt, coll, lowSpec, WS, edges, nodes, edgeBuckets, eachNear, segProj, sampleEdgeAt, laneOffset, laneCount, pickLane,
-    spawnAgent, freeAt, unseen, inShot, canRetire, writeInstanceMatrix, updateAgentPose, cops, PURSUIT_R, lifeText, onToast, T, R, obs, surf] = ctx;
+    spawnAgent, freeAt, unseen, inShot, canRetire, writeInstanceMatrix, updateAgentPose, cops, PURSUIT_R, lifeText, onToast, T, R, obs, surf,
+    nearRoads = (x, z, fn, r) => eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => fn(edges[id]), r), LY = () => null] = ctx;
   const NEAR_R = [70, 170], FREE_IN = WS.freeIn ?? 70, FREE_OUT = WS.freeOut ?? 130, SEE_R = WS.seeR ?? 1000, probe = { x: 0, z: 0 }, SQ = (lowSpec ? WS.swatLow : WS.swat) || [];
   // 순찰차가 플레이어를 보는가(수배가 식지 않음): SEE_R m 안에서 건물에 가리지 않으면(10 m 간격 탐침, 최대 60개) 본다. 0.5초마다,
   //   가까운 차부터 하나라도 보면 그만. 터널, 고가 아래(hid)에서는 보지 못한다. 거리는 사용자 요청 1 km(추정, 실제 시야와 무전 공조를 합친 값)
@@ -32,7 +34,7 @@ export function createPursuit(ctx) {
     sees = false;
     if (!lvl || hid) return;
     seeList.length = 0;
-    for (const a of cops) { const m = a.motion; if (!a.active || !a.pursuit || Mabs(m[5] - py) > 40) continue; const d = Mhypot(m[4] - px, m[6] - pz); if (d < SEE_R) seeList.push([d, m]); }
+    for (const a of cops) { const m = a.motion; if (!a.active || !a.pursuit || spent(a) || Mabs(m[5] - py) > 40) continue; const d = Mhypot(m[4] - px, m[6] - pz); if (d < SEE_R) seeList.push([d, m]); }
     seeList.sort((a, b) => a[0] - b[0]);
     for (const [d, m] of seeList) if (d < 30 || clearLine(m[4], m[6], px, pz, Mmax(m[5], py) + 1.5)) { sees = true; return; }
   }
@@ -44,8 +46,8 @@ export function createPursuit(ctx) {
   // 플레이어 자리의 간선: 진행 방향이 맞는 가장 가까운 간선(차도 반폭 + 5 m 안)
   function matchEdge(x, z, hx, hz) {
     let be = null, bs = 0, bd = Infinity;
-    eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => {
-      const e = edges[id], P = e.pts; if (e.dead || !P) return;
+    nearRoads(x, z, e => {
+      const P = e.pts; if (e.dead || !P || e.ly?.k) return;
       for (let j = 0; j + 3 < P.length; j += 2) {
         const p = segProj(x, z, P[j], P[j + 1], P[j + 2], P[j + 3]), L = Msqrt(p[4]) || 1, d = p[3] - (e === tE ? 4 : 0);
         if ((hx * (P[j + 2] - P[j]) + hz * (P[j + 3] - P[j + 1])) / L > 0.5 && d < bd && p[3] < (e.w / 2 + 5) ** 2) { bd = d; be = e; bs = e.cumLen[j >> 1] + p[0] * L; }
@@ -54,6 +56,39 @@ export function createPursuit(ctx) {
     if (be) { tE = be; tS = bs; }
     return be;
   }
+  // 길 a에서 길 b로 간 갈림길: [a나 그 들머리, b나 그 날머리, a를 떠난 자리, b에 들어선 자리]. 골목 어귀는 큰길 가운데에 있다(alleys.js)
+  function joint(a, b) {
+    if (a.v === b.u) return [a, b, a.L, 0];
+    const q = b.ly && LY()?.stems(a)?.find(q => q.v === b.u); if (q) return [q, b, q.L, 0];
+    const o = a.ly && LY()?.out(a.v).find(o => o.ly?.k === 2 && o.ly.of === b); return o ? [a, o, a.L, o.ly.s0] : null;
+  }
+  // 플레이어가 골목에 있으면(또는 순찰차가 골목에 있으면) 둘레의 모든 길에서 플레이어가 있는 길까지 가는 길을 거꾸로 찾아 둔다. 골목은 플레이어 쪽
+  //   방향만 보고 고르면 막다른 길과 옆 골목으로 샌다. way: 길 -> 다음 길, hop: 큰길 간선 -> 옮겨 탈 들머리
+  let way = new Map(), hop = new Map(), wayAt = '', wayT = 0, lane = false;
+  function seekWay(px, pz, dt) {
+    if ((wayT -= dt) > 0) return; wayT = .5;
+    const A = LY(); if (!A) return;
+    let g = null, bd = Infinity; const near = [];
+    nearRoads(px, pz, e => {
+      const P = e.pts; if (e.dead || !P || e.ys) return; near.push(e); if (e.ly?.k) return;
+      for (let j = 0; j + 3 < P.length; j += 2) { const d = segProj(px, pz, P[j], P[j + 1], P[j + 2], P[j + 3])[3]; if (d < bd && d < (e.w / 2 + 6) ** 2) { bd = d; g = e; } }
+    }, 2);
+    lane = !!g?.ly; A.chase = lane ? chaser : null;
+    if (!lane && !cops.some(a => a.active && a.pursuit && a.edge?.ly)) { way.clear(); hop.clear(); wayAt = ''; return; }
+    const k = g && g.id + ':' + A.ver; if (!g || k === wayAt) return; wayAt = k;
+    const into = new Map(), D = new Map(), Q = [], add = (e, d) => { D.set(e, d); let i = Q.length; Q.push([d, e]); while (i && Q[i - 1][0] < d) { Q[i] = Q[i - 1]; i--; } Q[i] = [d, e]; };
+    for (const e of new Set(near)) { const a = into.get(e.v); if (a) a.push(e); else into.set(e.v, [e]); }
+    way = new Map(); hop = new Map(); add(g, 0); if (g.ly?.rev) add(g.ly.rev, 0);
+    while (Q.length) {
+      const [d, t] = Q.pop(); if (d > D.get(t) || d > 1200) continue;
+      for (const a of into.get(t.u) || []) {
+        if (a === t || a.v === t.u && a.u === t.v && a.ly?.rev !== t || (a.ly || t.ly ? !A.joins(a, t) : a.dx1 * t.dx0 + a.dz1 * t.dz0 < -.6)) continue;
+        const w = d + (D.get(t) ? t.L : 0) + (a.ly?.rev === t ? 60 : 0); if (w < (D.get(a) ?? Infinity)) { add(a, w); way.set(a, t); }
+      }
+    }
+    for (const [q, d] of D) if (q.ly?.k === 1) { const e = q.ly.of, o = hop.get(e); if (d + q.L < Mmin(D.has(e) ? D.get(e) + e.L : Infinity, o ? D.get(o) + o.L : Infinity)) hop.set(e, q); }
+  }
+  const chaser = e => { const q = hop.get(e); return { get: a => a === e ? !q : a === q }; };
   function trackPlayer(px, pz, dt) {
     if ((tT -= dt) > 0) return;
     tT = 0.2;
@@ -63,19 +98,19 @@ export function createPursuit(ctx) {
     tHx = dx / d; tHz = dz / d; tX = px; tZ = pz;
     const prev = tE, e = matchEdge(px, pz, tHx, tHz);
     if (!e || e === prev) return;
-    if (prev && e.u === prev.v) trailNx.set(prev.id, e);
+    const j = prev && joint(prev, e); if (j) trailNx.set(j[0].id, j[1]);
     trail.push(e); if (trail.length > 24) trail.shift();
   }
   // 거꾸로 가는 짝 간선(양방향 길): 지나친 플레이어 쪽으로 돌아설 때 쓴다
   const reverseOf = e => { for (const id of nodes[e.v]?.[3] || []) { const r = edges[id]; if (r.v === e.u && !r.dead && Mabs(r.L - e.L) < 2) return r; } return null; };
   // 지나온 길 위, 플레이어 뒤 back m 자리 [간선, s] (끊긴 데서 멈춤)
   function trailBehind(back) {
-    let acc = 0;
+    let acc = 0, top = tS;
     for (let i = trail.length - 1; i >= 0; i--) {
-      const e = trail[i], top = i === trail.length - 1 ? tS : e.L;
-      if (i < trail.length - 1 && e.v !== trail[i + 1].u) return null;
-      if (acc + top >= back) return [e, top - (back - acc)];
-      acc += top;
+      const e = trail[i], j = i && joint(trail[i - 1], e), from = j ? j[3] : 0;
+      if (acc + top - from >= back) return e.dead ? null : [e, top - (back - acc)];
+      if (!j) return null;
+      acc += top - from; top = j[2];
     }
     return null;
   }
@@ -111,8 +146,8 @@ export function createPursuit(ctx) {
     for (const a of cops) if (lvl && a.pursuit && a.active && !units.has(a) && !crewFor(a, px, pz, true)) { a.ci += ASIDE; a.pursuit = false; aside.add(a); } // 거점의 차보다 많은 차는 쫓지 않는다
     for (const a of aside) if (none.get(a) <= T() && crewFor(a, px, pz, true)) rejoin(a);
     for (const [a, q] of units) {
-      if (q.over) { if (!a.pursuit || !a.active && a.condition !== 0) units.delete(a); continue; }
-      if (a.active && a.condition === 0) { S.lose(q.u); q.over = true; }
+      if (q.over) { if (!a.pursuit || !a.active && !spent(a)) units.delete(a); continue; }
+      if (a.active && spent(a)) { S.lose(q.u); q.over = true; }
       else if (!a.pursuit) { S.back(q.u, whereabouts(a, q, px, pz), q.eta > T() ? 0 : undefined); units.delete(a); }
     }
   }
@@ -153,8 +188,8 @@ export function createPursuit(ctx) {
   //   그래도 없으면 둘레 70 ~ 170 m(예전 150 ~ 360 m는 다시 합류하는 거리 wanted.rejoin보다 멀어 6초마다 다시 멀리 놓였다)
   function nearSpawn(ag, px, pz, salt) {
     const seen = new Set(), C = [];
-    eachNear(edgeBuckets, Mfloor(px / 250), Mfloor(pz / 250), id => {
-      const e = edges[id]; if (seen.has(id) || e.dead || !e.pts || e.ys || e.L < 20) return; seen.add(id);
+    nearRoads(px, pz, e => {
+      if (seen.has(e) || e.dead || !e.pts || e.ys || e.L < 20 || e.ly && (e.ly.k || e.ly.free < 2.9)) return; seen.add(e);
       for (let s = 8; s < e.L - 8; s += 25) {
         _lp[0] = s; sampleEdgeAt(e, _lp, _lp);
         const dx = px - _lp[0], dz = pz - _lp[1], d = Mhypot(dx, dz);
@@ -171,12 +206,14 @@ export function createPursuit(ctx) {
   }
   // 차단선은 플레이어가 30 m 넘게 지나쳤거나 40초가 지났을 때, 앞질러 간 순찰차는 플레이어가 25 m 넘게 뒤에 있을 때 보이지 않으면
   //   제자리에서 돌아선다(양방향 길만, 일방통행은 다음 갈림길에서 돈다)
+  // 골목에서는 건물 너머에 있는 플레이어 쪽으로 곧장 몰지 않고 길을 따라간다
+  const walled = m => !clearLine(m[4], m[6], plX, plZ, Mmax(m[5], plY) + 1);
   function policeTurn(ag, m, px, pz, d2) {
     if (ag.rb) {
       if ((!ag.pursuit || T() > ag.rb || (px - m[4]) * ag.edge.dx1 + (pz - m[6]) * ag.edge.dz1 > 30) && unseen(m[4], m[6], px, pz) && !inShot(ag)) { ag.rb = 0; m[2] = 0; }
       return;
     }
-    if (!ag.fr && freeOk && ag.pursuit && m[2] <= 0 && !ag.skid && ag !== R() && d2 < FREE_IN * FREE_IN && Mabs(m[5] - plY) < 2 && ag.edge?.tun?.(m[4], m[6]) == null) {
+    if (!ag.fr && freeOk && ag.pursuit && m[2] <= 0 && !ag.skid && ag !== R() && d2 < FREE_IN * FREE_IN && Mabs(m[5] - plY) < 2 && ag.edge?.tun?.(m[4], m[6]) == null && !(lane && walled(m))) {
       ag.fr = 1; ag.frA = 0; ag.frT = 0; return;
     }
     if (ag.fr || m[2] > 0 || ag.uT > T() || d2 > 250000 || ag.cv || ag === R() || (px - m[4]) * m[7] + (pz - m[6]) * m[8] > -25 || !unseen(m[4], m[6], px, pz) || inShot(ag)) return;
@@ -233,8 +270,8 @@ export function createPursuit(ctx) {
   // 가까운 길에 다시 올린다: 진행 방향이 맞고 차도 안(반폭 + 1 m)이며, 보이는 데서는 2.5 m 넘게 튀지 않을 때만
   function reattach(ag, m) {
     let be = null, bs = 0, bd = Infinity;
-    eachNear(edgeBuckets, Mfloor(m[4] / 250), Mfloor(m[6] / 250), id => {
-      const e = edges[id], P = e.pts; if (e.dead || !P || e.ys) return;
+    nearRoads(m[4], m[6], e => {
+      const P = e.pts; if (e.dead || !P || e.ys || e.ly?.k) return;
       for (let j = 0; j + 3 < P.length; j += 2) {
         const p = segProj(m[4], m[6], P[j], P[j + 1], P[j + 2], P[j + 3]), L = Msqrt(p[4]) || 1;
         if ((m[7] * (P[j + 2] - P[j]) + m[8] * (P[j + 3] - P[j + 1])) / L > 0.8 && p[3] < bd && p[3] < (e.w / 2 + 1) ** 2) { bd = p[3]; be = e; bs = e.cumLen[j >> 1] + p[0] * L; }
@@ -253,7 +290,7 @@ export function createPursuit(ctx) {
   function drive(ag, m, dt) {
     if (!dt) return;
     const x = m[4], z = m[6], dx = plX - x, dz = plZ - z, d = Mhypot(dx, dz), go = ag.pursuit && freeOk;
-    if ((!go || d > FREE_OUT || Mabs(m[5] - plY) > 4) && (ag.frT -= dt) <= 0) {
+    if ((!go || d > FREE_OUT || Mabs(m[5] - plY) > 4 || lane && d > 16) && (ag.frT -= dt) <= 0 && (!lane || !go || d > FREE_OUT || walled(m))) {
       ag.frT = 0.5;
       if (reattach(ag, m)) return;
       if (!go || d > FREE_OUT * 1.5) ag.respawn = 1;
@@ -350,7 +387,7 @@ export function createPursuit(ctx) {
     if (lvl) crews(px, pz, lvl); else if (units.size) { crews(px, pz, 0); shortSaid = 0; }
     if (!lvl && none.size) { none.clear(); for (const a of aside) rejoin(a); }
     pSpeed = WS.speed?.[lvl] || 23; lvlNow = lvl; carNow = car;
-    if (lvl) trackPlayer(px, pz, dt); else if (trail.length || tE) trailReset();
+    if (lvl) { trackPlayer(px, pz, dt); seekWay(px, pz, dt); } else { if (trail.length || tE) trailReset(); if (lane) { lane = false; LY().chase = null; } }
     // 플레이어 속도와 앞 방향(차는 차 머리, 걸을 때는 움직이는 쪽)
     if (plX === plX && dt) { const k = Mmin(1, dt * 4); pvx += ((px - plX) / dt - pvx) * k; pvz += ((pz - plZ) / dt - pvz) * k; if (Mhypot(pvx, pvz) > 40 / dt) pvx = pvz = 0; }
     plX = px; plY = py; plZ = pz;
@@ -385,7 +422,7 @@ export function createPursuit(ctx) {
   return {
     frame, turn: policeTurn, drive,
     // 쫓는 순찰차: 플레이어가 그 갈림길에서 간 길
-    next(cur) { const t = trailNx.get(cur.id); return t && !t.dead && t.u === cur.v ? t : null; },
+    next(cur) { const t = trailNx.get(cur.id); const w = lane || cur.ly ? way.get(cur) : null; return w && !w.dead ? w : t && !t.dead && t.u === cur.v ? t : null; },
     spawn: pursuitSpawn,
     get heli() { return HE; },
     // 걸어서 달아나는 동안 체포는 손이 닿은 경찰관만 한다(순찰차가 곁에 서는 것으로는 아니다)

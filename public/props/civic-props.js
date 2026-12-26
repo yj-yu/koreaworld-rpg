@@ -11,6 +11,7 @@
 // 근사: 채움,유리 플래그(BFLAG)는 충돌체에 없음 → 채움 아님, 유리는 높이,해시 규칙만(플래그 유리 빠짐). h는 옥상 − min(꼭짓점 지반 평균, 중심 지반)으로 복원(A5h와 같음)
 // 메시: 단위 상자(rooftop-props와 같은 지오메트리, 밑면 포함) InstancedMesh 1개(DC +1) + instanceColor, 반경 850m(저사양 520m, Near 반경)
 // Outside the bundle: src/street-props-bundle.js fetches this file once and calls make(L).create(o). Node tests and scripts use src/civic-props.js, which passes the same helpers.
+import { nurseryOf } from '../props-ext/nursery-places.js';
 const { max: Mmax, min: Mmin, round: Mround, abs: Mabs, atan2: Matan2 } = Math;
 
 export function make({ createStreetProps, pip, run, ring, edge, roadIndex, rnd, lin, insideWithMargin, buildGeometry }) {
@@ -43,7 +44,7 @@ export function make({ createStreetProps, pip, run, ring, edge, roadIndex, rnd, 
     let nb = 0;
     for (const b of list) { // k 없는 항목(부속,물탱크,탑 충돌체)은 아래 178 >> undefined & 1 = 0으로 빠짐 → 전 B 필터와 같음(nb는 그 뒤에서 셈)
       const k = b?.k;
-      if (!(182 >> k & 1) || b.porch || b.open || globalThis.__koopGates?.on?.(b)) continue; // police, fire and hospital buildings bring their own door (traffic-ext/base-buildings.js)
+      if (!(182 >> k & 1) || b.porch || b.open || globalThis.__koopGates?.on?.(b) || nurseryOf(b)) continue; // police, fire and hospital buildings bring their own door (traffic-ext/base-buildings.js), nurseries theirs (props-ext/nurseries.js)
       /* open: real shops at street level (data/real-shops.json) need no fence, school gate or flat porch */ // k = 1(아파트, [B23]),2([BLDG-A26] 단독주택 담만),4,5,7
       if (++nb % 4 === 0) yield;
       const P = b.pts;

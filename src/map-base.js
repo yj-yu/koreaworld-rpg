@@ -15,7 +15,7 @@ function cells(x0, z0, x1, z1, step, fn) {
 // let the painter reject off-map geometry before building a path.
 // Sizes first: a growing list left 16 MB of garbage a second while driving.
 function pack(list, kind) {
-  const skip = b => (kind === -2 ? !b._landmark || b.low != null : kind === -1 && b.k == null) || !b.pts?.length;
+  const skip = b => (kind === -2 ? !b._landmark || b.low != null : kind === -1 && b.k == null && !b.vat) || !b.pts?.length;
   let n = 0;
   for (const b of list) if (!skip(b)) n += 7 + b.pts.length * (kind ? 1 : 2);
   const data = new Float32Array(n);

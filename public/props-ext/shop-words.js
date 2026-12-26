@@ -3,6 +3,7 @@
 //   Real shops come first: a bay already covered by a real sign gets nothing. Lobbies have no board (see the shop shader).
 //   The letters join the floor signs mesh, so they cost no draw call.
 import { sample } from './facade-relief.js';
+import { bayKey, PLATE } from './cafe-fronts.js';
 import { shopFronts, HEIGHT, boardDepth } from './shop-frames.js';
 
 export const REACH = 150;
@@ -84,6 +85,14 @@ export function* shopWords(geometry, rects, px, pz, write, porches = []) {
       const word = words.map((_, j) => words[(pick + j) % words.length]).find(w => !last.includes(w));
       if (!word) continue;
       last.push(word); if (last.length > 5) last.shift();
+      const look = geometry.userData?.cafe?.get(bayKey(f, i));
+      if (look) { // converted house: small letters on the wall, or on both sides of a plate
+        const n = [...word].length, out = .044 + PLATE.gap + PLATE.w / 2, at = i * width + PLATE.at(width, bay), px2 = x + rx * at + nx * out, pz2 = z + rz * at + nz * out;
+        if (look.name !== 1) write(x + rx * t, z + rz * t, nx, nz, .085, word, Math.min(free, n * .4), y + 3.5 * k, .32 * k, !look.dark);
+        if (look.name) for (const s of [-1, 1]) write(px2, pz2, rx * s, rz * s, .03, word, PLATE.w - .08, y + (PLATE.y + PLATE.h / 2 - .015) * k, .19 * k, !look.pale);
+        count++;
+        continue;
+      }
       write(x + rx * t, z + rz * t, nx, nz, boardDepth(seed, bay) + .02, word, Math.min(free, [...word].length * .62), y + MIDDLE * k, LETTER * k, sample(seed, bay, 19) < .88);
       count++;
     }

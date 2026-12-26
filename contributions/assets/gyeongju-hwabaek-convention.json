@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-hwabaek-convention",
+  "kind": "landmark",
+  "name": "Gyeongju Hwabaek International Convention Center (경주화백컨벤션센터)",
+  "files": [
+    "models/heroes/gyeongju-hwabaek-convention.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.2879,
+    35.83842
+  ],
+  "notes": "Outline from OpenStreetMap (ODbL) and an aerial view; front, materials and colours from a photograph on https://korean.visitkorea.or.kr/. Heights, the south walls and the exact drawing on the curved wall are estimated."
+}

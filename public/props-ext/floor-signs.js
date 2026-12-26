@@ -6,13 +6,19 @@
 //   wide names lie on the bands between floors, either as light boxes or as raised channel letters on a thin panel.
 //   Sizes keep to Seoul's sign rules (easylaw.go.kr, projecting and wall signs): a projecting box ends 1 m from the wall at most,
 //   all outer ends in one line, no longer than 3.5 m, 30 cm thick at most. Boards 80 cm high at most, single letters 45 cm.
+//   Trades (estimate): the source lists hardly any tenant above the street, so shop buildings of three to seven storeys on main roads and in
+//   busy shopping lanes (tradeShare) also carry plain trade words such as billiards or study room, one a floor at most, with the floor on the box.
+//   Never a shop name, never a clinic (those are in the data), none in quiet lanes, none over a motel or inn (motels.js). The windows of the building repeat the same trades.
 //   Share of channel letters, fading and pipes are estimates. Same material and glyphs as the shop signs, one draw call for all of them.
 import { createRays } from './ray-cells.js';
+import { sample } from './facade-relief.js';
+import { cullToView } from './view-cull.js';
 import { shopRow, shopWords, storeFronts } from './shop-words.js';
 import { glassWords } from './glass-words.js';
-import { bandsOf, glassNames, glassRows, kindOf, windowRows, windowWords } from './window-words.js';
+import { lodges } from './motels.js';
+import { bandsOf, glassNames, glassRows, kindOf, tradeAt, windowRows, windowWords } from './window-words.js';
 
-const RANGE = 300, WINDOWS = 180, FLOOR = 3.6, GROUND = 4.2, TOP = 8, GAP = .3;
+const RANGE = 300, WINDOWS = 180, TRADES = 130, BUSY = 45, FLOOR = 3.6, GROUND = 4.2, TOP = 8, GAP = .3;
 const TENANT = /(의원|병원|한의원|치과|외과|내과|안과|피부과|산부인과|이비인후과|비뇨기과|소아과|소아청소년과|정신건강의학과|정형외과|신경외과|통증의학과|재활의학과|가정의학과|학원|교습소|어학원|스터디카페|헤어|미용실|에스테틱|네일|필라테스|요가|피트니스|헬스|센터|법무사|세무사|노무사|공인중개사|사무소|노래방|노래연습장|당구장|만화카페|PC방|피씨방)/;
 // Endings that Korean signs put on a line of their own.
 const KIND = /(소아청소년과의원|이비인후과의원|정신건강의학과의원|성형외과의원|정형외과의원|신경외과의원|산부인과의원|피부과의원|비뇨기과의원|통증의학과의원|재활의학과의원|가정의학과의원|치과의원|한의원|내과의원|외과의원|안과의원|소아청소년과|이비인후과|정신건강의학과|성형외과|정형외과|신경외과|산부인과|피부과|비뇨기과|통증의학과|재활의학과|가정의학과|치과|내과|안과|외과|의원|병원|어학원|학원|헤어|미용실|에스테틱|필라테스|센터|노래방|당구장|PC방|피씨방)$/;
@@ -86,8 +92,42 @@ function edge(p, i) {
 // Top of the shop front on wall i, or NaN.
 const frontOf = (b, i) => b.tops?.[i] > -1e8 ? b.tops[i] : NaN;
 
-// The wall with the most street signs, or the longest one with a shop front (b.tops) where no sign hangs yet.
-export function streetWall(b, signs) {
+// A shop building (use 3), or a house, school or office block (2, 4, 6) whose street floor is let to several real shops.
+const shopHouse = (b, names, signs) => b.k === 3 || (b.k === 2 || b.k === 4 || b.k === 6) && names.size + signs.filter(s => s[0] > b.x0 - 1 && s[0] < b.x1 + 1 && s[1] > b.z0 - 1 && s[1] < b.z1 + 1).length > 2;
+// Up to two other walls with a shop front that turn away from this one, the longest first.
+export function otherFronts(b, wall) {
+  const out = [];
+  for (let i = 0; i < b.pts.length / 2; i++) {
+    const w = frontOf(b, i) > -1e8 ? edge(b.pts, i) : null;
+    if (w && w.nx * wall.nx + w.nz * wall.nz < .7) out.push(w);
+  }
+  return out.sort((a, c) => c.len - a.len).slice(0, 2);
+}
+
+// Share of the upper floors with a trade sign. shops: real shops within BUSY m of the wall, main: the wall faces a main road.
+export const tradeShare = (shops, main) => main ? Math.min(.75, .55 + shops / 100) : Math.max(0, Math.min(.55, (shops - 26) / 35));
+// Does this wall face a road at least 10 m wide close by? roads: { w, ax, az, bx, bz }.
+export function facesMain(w, roads) {
+  const x = w.ax + w.rx * w.len / 2, z = w.az + w.rz * w.len / 2;
+  return roads.some(r => {
+    const dx = r.bx - r.ax, dz = r.bz - r.az, t = Math.max(0, Math.min(1, ((x - r.ax) * dx + (z - r.az) * dz) / (dx * dx + dz * dz || 1)));
+    const vx = r.ax + dx * t - x, vz = r.az + dz * t - z, d = Math.hypot(vx, vz);
+    return r.w >= 10 && d < r.w / 2 + 11 && vx * w.nx + vz * w.nz > d * .7;
+  });
+}
+// Trade words of one building from the second floor up. free: how many floors have no sign yet.
+export function trades(seed, floors, share, free) {
+  const out = [];
+  for (let f = 0; f < floors && out.length < free; f++) if (sample(seed, f, 733) < share) {
+    let k = 0, word;
+    do word = tradeAt(sample(seed, f * 9 + k, 739)); while (out.includes(word) && ++k < 9);
+    if (!out.includes(word)) out.push(word);
+  }
+  return out;
+}
+
+// The wall with the most street signs, or the longest one with a shop front (b.tops) where no sign hangs yet, on the main road if there is one.
+export function streetWall(b, signs, roads = []) {
   let best = null, most = 0;
   for (let i = 0; i < b.pts.length / 2; i++) {
     const w = edge(b.pts, i);
@@ -97,8 +137,10 @@ export function streetWall(b, signs) {
       const u = (s[0] - w.ax) * w.rx + (s[1] - w.az) * w.rz, d = (s[0] - w.ax) * w.nx + (s[1] - w.az) * w.nz;
       if (s[5] * w.nx + s[6] * w.nz > .95 && u > -.5 && u < w.len + .5 && Math.abs(d) < 1.2) k++;
     }
-    if (k * 100 + w.len <= most || !k && !(frontOf(b, i) > -1e8)) continue;
-    most = k * 100 + w.len;
+    if (!k && !(frontOf(b, i) > -1e8)) continue;
+    const score = k * 100 + w.len + (!k && facesMain(w, roads) ? 60 : 0);
+    if (score <= most) continue;
+    most = score;
     best = w;
   }
   return best;
@@ -110,34 +152,35 @@ export function streetWall(b, signs) {
 //   open(t): false where a neighbour stands in front of the wall there.
 //   bands: middle heights of the solid wall between the windows from the second floor up, where they are known. Else
 //   step, sill: storey height and ground level of the drawn facade, so that wide names centre on its floor lines and not on the windows.
+//   id(name): what paint and style follow, so that one trade word looks different on every building.
 //   grid: storeys of a glass front (glassRows, y from base). There a wide name fills whole fields between two uprights, on the panel at the floor.
-export function layout(wall, height, tenants, taken, open = () => true, step = 0, sill = 0, bands = [], grid = []) {
+export function layout(wall, height, tenants, taken, open = () => true, step = 0, sill = 0, bands = [], grid = [], id = n => n) {
   const top = Math.min(TOP, Math.floor((height - 1.2 - GROUND) / FLOOR) + 1), out = [];
   if (top < 2) return out;
   const free = (t0, t1, y0, y1) => !taken.some(o => t0 < o[1] + GAP && t1 > o[0] - GAP && y0 < o[3] + GAP && y1 > o[2] - GAP);
-  const add = (t, y, w, h, name, side) => {
+  const add = (t, y, w, h, name, side, floor) => {
     const half = side ? .15 : w / 2;
     if (t - half < .3 || t + half > wall.len - .3 || y + h > height - .8 || !free(t - half, t + half, y, y + h)) return false;
     taken.push([t - half, t + half, y, y + h]);
-    out.push({ t, y, w, h, name, side });
+    out.push({ t, y, w, h, name, side, floor, id: id(name) });
     return out.at(-1);
   };
   let list = [...tenants];
-  const first = hash(list[0] || '') & 1 ? wall.len - .6 : .6, ends = [first, wall.len - first].filter(open);
+  const first = hash(id(list[0] || '')) & 1 ? wall.len - .6 : .6, ends = [first, wall.len - first].filter(open);
   // Long walls carry a second stack at the other end.
   for (const t of ends.slice(0, wall.len > 18 ? 2 : 1)) {
     let below = null;
     for (let floor = 2; floor <= top && list.length > (floor > 2 ? 1 : 0); floor++) {
       // Names are written downwards on the narrow box, unless they are too long for it.
-      const name = list[0], own = [...lines(name)[0]].length, tall = own <= 7 && (own > 3 || hash(name) % 3 < 2);
-      const s = add(t, GROUND + (floor - 2) * FLOOR + .4, SIDE.w, tall ? 2.9 : 1.3, name, true);
+      const name = list[0], own = [...lines(name)[0]].length, tall = own <= 7 && (own > 3 || hash(id(name)) % 3 < 2);
+      const s = add(t, GROUND + (floor - 2) * FLOOR + .4, SIDE.w, tall ? 2.9 : 1.3, name, true, floor);
       if (s) { if (below) s.link = below.y + below.h; list.shift(); }
       below = s;
     }
   }
   // Names on the bands between floors, no more than about a third of the wall on each. Tenants without a box go first,
   // then some of the others: a box and a wide name together are common.
-  list = [...list, ...out.map(s => s.name).filter(n => hash(n) % 4)];
+  list = [...list, ...out.map(s => s.name).filter(n => hash(id(n)) % (id(n) === n ? 4 : 2))];
   for (let floor = 2; floor <= top && list.length; floor++) {
     const row = grid.length ? grid.filter(r => r.y > GROUND - .5)[floor - 2] : null;
     if (grid.length ? !row : bands.length && !bands[floor - 2]) break;
@@ -146,14 +189,14 @@ export function layout(wall, height, tenants, taken, open = () => true, step = 0
     for (const f of [.3, .7, .5]) {
       if (!list.length) break;
       const name = list[0];
-      let t = wall.len * f, w = Math.min(7, Math.ceil(([...name].length * (isChannel(name) ? .5 : .62) + .5) / 1.2) * 1.2); // few widths, so that boards over each other line up
+      let t = wall.len * f, w = Math.min(7, Math.ceil(([...name].length * (isChannel(id(name)) ? .5 : .62) + .5) / 1.2) * 1.2); // few widths, so that boards over each other line up
       if (row) {
         const field = row.bay * 2, all = Math.floor((row.n - row.odd) / 2), k = Math.max(1, Math.round((w - .4) / field));
         if (k > all) continue;
         t = row.u + row.odd * row.bay + (Math.min(all - k, Math.max(0, Math.round((t - row.u) / field - k / 2))) + k / 2) * field;
         w = k * field - .16;
       }
-      if (used + w > wall.len / 3 + 2 || !open(t) || !add(t, y, w, BOARD_H, name, false)) continue;
+      if (used + w > wall.len / 3 + 2 || !open(t) || !add(t, y, w, BOARD_H, name, false, floor)) continue;
       used += w; list.shift();
     }
   }
@@ -164,8 +207,8 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   const game = () => globalThis.__game;
   // rects: every board and word as in the street signs' userData.rects, so that outdoor units keep off them. rev: grows with each build.
   // budget: milliseconds of work per frame. longest and total: what the last build took.
-  const stats = globalThis.__floorSigns = { signs: 0, buildings: 0, words: 0, glass: 0, films: 0, budget: 2, longest: 0, total: 0, busy: false, rects: [], shops: [], rev: 0 };
-  let mesh = null, key = '', job = null, raf = 0, dead = false;
+  const stats = globalThis.__floorSigns = { signs: 0, trades: 0, buildings: 0, words: 0, glass: 0, films: 0, budget: 2, longest: 0, total: 0, busy: false, rects: [], shops: [], rev: 0 };
+  let mesh = null, cull = null, key = '', job = null, raf = 0, dead = false;
   const color = new THREE.Color(), parsed = new Map(); // a dozen paints, asked for by every sign
   const rgb = (hex, k = 1) => {
     let c = parsed.get(hex);
@@ -220,7 +263,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     }
   }
   function sign(B, wall, base, off, s) {
-    const [bg, ink] = COLORS[hash(s.name) % COLORS.length], age = (hash(s.name) >>> 9) % 100 / 100, board = faded(rgb(bg), age), edge = rgb('#8b9094', .8), arm = rgb('#4c5054'), face = faded(rgb(ink), age * .6), [own, kind] = lines(s.name);
+    const [bg, ink] = COLORS[hash(s.id) % COLORS.length], age = (hash(s.id) >>> 9) % 100 / 100, board = faded(rgb(bg), age), edge = rgb('#8b9094', .8), arm = rgb('#4c5054'), face = faded(rgb(ink), age * .6), [own, part] = lines(s.name), kind = part || (s.id !== s.name ? s.floor + '층' : '');
     const y0 = base + s.y, y1 = y0 + s.h, x = wall.ax + wall.rx * s.t + wall.nx * off, z = wall.az + wall.rz * s.t + wall.nz * off;
     B.rects.push(x, z, y0, y1, s.side ? .15 : s.w / 2, wall.nx, wall.nz);
     const write = (cx, cz, nx, nz, d, w) => {
@@ -235,7 +278,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     };
     if (!s.side) {
       const hw = s.w / 2;
-      if (isChannel(s.name)) {
+      if (isChannel(s.id)) {
         // A thin unlit panel and lit letters that stand 7 cm off it. A pale panel keeps coloured letters, a dark one bright letters.
         const pale = Math.min(...board) > .4, c = pale || Math.max(...face) > .6 ? face : board, tray = rgb(pale ? '#cfccc4' : age < .5 ? '#2b2e33' : '#3b332d'), side = tray.map(v => v * .6), y = (y0 + y1) / 2, h = LETTER * .75;
         quad(B, x, z, wall.nx, wall.nz, .06, -hw, hw, y - h, y + h, white, tray, 0);
@@ -262,9 +305,9 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     }
     if (foot) quad(B, x, z, wall.nx, wall.nz, .08, -.03, .03, foot, y1 - .1, white, arm, 0);
     // Plates bolted to the wall behind the arms of a single box.
-    else for (const y of [y0 + .1, y1 - .32]) quad(B, x, z, wall.nx, wall.nz, .02, -.1, .1, y, y + .22, white, arm, 0);
+    else if (s.id === s.name) for (const y of [y0 + .1, y1 - .32]) quad(B, x, z, wall.nx, wall.nz, .02, -.1, .1, y, y + .22, white, arm, 0);
     quad(B, cx, cz, wall.nx, wall.nz, s.w / 2, -T, T, y0, y1, white, edge, 0);
-    quad(B, cx, cz, -wall.nx, -wall.nz, s.w / 2, -T, T, y0, y1, white, edge, 0);
+    if (s.id === s.name) quad(B, cx, cz, -wall.nx, -wall.nz, s.w / 2, -T, T, y0, y1, white, edge, 0); // 16 cm from the wall
     cap(B, cx, cz, wall.nx, wall.nz, T, -s.w / 2, s.w / 2, y1, true, edge); cap(B, cx, cz, wall.nx, wall.nz, T, -s.w / 2, s.w / 2, y0, false, edge);
   }
 
@@ -317,20 +360,22 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   const empty = () => ({ pos: new Grow(Float32Array), nor: new Grow(Int8Array), uv: new Grow(Uint16Array), col: new Grow(Float32Array), em: new Grow(Float32Array), idx: new Grow(Uint32Array), rects: [] });
   const around = (models, wall) => wall ? models.filter(m => Math.hypot(m.x - wall.ax, m.z - wall.az) < m.r) : [];
   const idsOf = list => list.map(m => m.id).join();
-  function* house(b, wall, close, names, data, tiles, faces, glass) {
-    const B = empty();
+  function* house(B, b, wall, close, names, data, tiles, faces, glass, share, seed) {
     let count = 0;
     yield;
-    if (!wall) return [B, 0];
+    if (!wall) return [0, []];
     const base = game().streamer.terrainHeightAt(wall.ax + wall.rx * wall.len / 2, wall.az + wall.rz * wall.len / 2);
     const height = b.top - (b.ridge ? b.ridge[4] : 0) - base;
-    if (!(height > 9)) return [B, 0];
+    if (!(height > 9)) return [0, []];
     // The glass of an office tower stays clear: its tenants have their names low on the lobby front (officeGlass in src/signs.js).
-    if (b.fl === false && !b.glassLobby && !b.tops && height > 20) return [B, 0];
+    if (b.fl === false && !b.glassLobby && !b.tops && height > 20) return [0, []];
     const along = (x, z) => Math.abs((x - wall.ax) * wall.nx + (z - wall.az) * wall.nz) < 2 ? (x - wall.ax) * wall.rx + (z - wall.az) * wall.rz : NaN, taken = [];
     const r = data.rects || [], v = data.blades || [];
     for (let i = 0; i < r.length; i += 7) { const t = along(r[i], r[i + 1]); if (t === t) taken.push([t - r[i + 4], t + r[i + 4], r[i + 2] - base, r[i + 3] - base]); }
     for (let i = 0; i < v.length; i += 4) { const t = along(v[i], v[i + 1]); if (t === t) taken.push([t - .4, t + .4, v[i + 2] - base, v[i + 3] - base]); }
+    // Trades for floors that show no real name yet, on the wall of an ordinary building
+    const floors = Math.min(6, Math.round(height / 3.5)) - 1;
+    const guess = share && height < 27 ? trades(seed, floors, share, floors - names.size - (taken.filter(o => o[2] > GROUND + .5 && o[1] > 0 && o[0] < wall.len).length >> 1)) : [], id = n => guess.includes(n) ? n + seed : n;
     yield;
     const collider = game().streamer.collider;
     const open = t => ![[-1, .3], [1, .3], [0, 1.4]].some(([side, depth]) => {
@@ -345,7 +390,9 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     const bands = faces && !close.length ? bandsOf(windowRows(faces, wall), base + 3.5).map(y => y - base) : [];
     const grid = glass && !close.length ? glassRows(glass, wall).map(r => ({ ...r, y: r.y - base })) : [];
     yield;
-    for (const s of layout(wall, height, [...names].sort((a, b) => hash(a) - hash(b)), taken, open, step, ground - base, bands, grid)) {
+    for (const s of layout(wall, height, [...[...names].sort((a, b) => hash(a) - hash(b)), ...guess.filter(n => !names.has(n))], taken, open, step, ground - base, bands, grid, id)) {
+      // The floor bands of a modelled building are not known, so its trades hang on boxes only.
+      if (close.length && !s.side && s.id !== s.name) continue;
       // A stack shares one probe per three floors. Wide names are probed one by one.
       const at = s.side ? s.t.toFixed(1) + '|' + Math.floor(s.y / 10.8) : s;
       if (!probed.has(at)) probed.set(at, yield* wallOffset(near, wall, s.t, base + s.y + s.h / 2));
@@ -356,14 +403,14 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       sign(B, wall, base, off, lift ? { ...s, y: s.y + lift } : s); count++;
       yield;
     }
-    return [B, count];
+    return [count, guess];
   }
 
   // Hanging blades as boards of half a metre, so that no word or film lies behind one. They stand out from the wall, whose side is not given.
   const bladeRects = v => { const out = []; for (let i = 0; i < v.length; i += 4) out.push(v[i], v[i + 1], v[i + 2], v[i + 3], .5, 0, 0); return out; };
   // Words on the upper windows of every wall with a shop front.
-  function* lettered(b, F, names, boards, tower) {
-    const B = empty(), clinics = tower ? [...names].filter(n => isTenant([0, 0, 0, 0, n])).sort((p, q) => hash(p) - hash(q)) : [], kinds = [...names].map(kindOf).filter(Boolean);
+  function* lettered(b, F, names, boards, tower, guess) {
+    const B = empty(), clinics = tower ? [...names].filter(n => isTenant([0, 0, 0, 0, n])).sort((p, q) => hash(p) - hash(q)) : [], kinds = [...[...names].map(kindOf).filter(Boolean), ...guess];
     let count = 0;
     for (let i = 0; i < b.pts.length / 2; i++) {
       const top = frontOf(b, i), wall = top > -1e8 && edge(b.pts, i);
@@ -397,7 +444,8 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   const late = () => { const st = game().streamer, night = st.relief?.night?.value ?? 0; return { night, rate: night > .85 ? Math.round((st.windowRates?.[3] ?? 1) * 5) / 5 : 1 }; };
   function* build(px, pz, tiles, models) {
     const street = empty(), parts = [street], kept = new Map();
-    let count = 0, houses = 0, words = 0, glass = 0, films = 0;
+    const roads = game().streamer.roadSegsAround?.(px, pz, RANGE, 5).filter(r => r.w >= 10) || [];
+    let count = 0, houses = 0, trade = 0, words = 0, glass = 0, films = 0;
     atlas.solidUv(white);
     // Spread over a board, the white cell makes the sign shader draw an aluminium edge (lettering.1.glsl).
     [17, 17, 47, 47].forEach((px, i) => { frame[i] = white[i & 1] * px / 32; });
@@ -405,7 +453,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     for (const { blds } of tiles) for (const b of blds) if (b.porch) porches.push(b.porch);
     const stores = storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz);
     const open = []; // boards with a trade word are shops one can enter (city-interact.js)
-    for (const { front, data } of tiles) words += yield* shopWords(front, [...data.rects || [], ...stores], px, pz, (x, z, nx, nz, d, word, w, y, h, dark) => {
+    for (const { front, data } of tiles) words += yield* shopWords(front, [...data.rects || [], ...stores, ...globalThis.__motels?.rects || []], px, pz, (x, z, nx, nz, d, word, w, y, h, dark) => {
       text(street, x, z, nx, nz, d, word, w, y, h, dark ? LIGHT : DARK);
       street.rects.push(x, z, y - h * .8, y + h * .8, w / 2, nx, nz);
       const row = shopRow(x, z, nx, nz, word, y - h * .8); if (row) open.push(row);
@@ -425,20 +473,35 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       for (const [b, names] of of) {
         // The range can cut a building in two, so its tenant count is part of the key.
         const tower = b.fl === false && b.tops && b.top - Math.min(...Object.values(b.tops)) > 16;
-        const lit = (tower ? towers : faces) && b.tops && Math.hypot((b.x0 + b.x1) / 2 - px, (b.z0 + b.z1) / 2 - pz) < WINDOWS, k = id + '|' + names.size + (faces ? 'f' : '') + (tower && towers ? 't' : '') + (lit ? 'w' : '');
+        const far = Math.hypot((b.x0 + b.x1) / 2 - px, (b.z0 + b.z1) / 2 - pz), rooms = lodges(b, data.signInfo || []), guessed = !rooms && shopHouse(b, names, data.signInfo || []) && b.fl > 2 && b.tops && far < TRADES;
+        const lit = !rooms && (tower ? towers : faces) && b.tops && far < WINDOWS, k = id + '|' + names.size + (faces ? 'f' : '') + (tower && towers ? 't' : '') + (lit ? 'w' : '') + (guessed ? 'g' : '');
         let e = made.get(b);
         if (e?.k !== k || e.close !== idsOf(around(models, e.wall))) {
-          const wall = streetWall(b, data.signInfo || []), close = around(models, wall), [part, signs] = yield* house(b, wall, close, names, data, tiles, faces, tower && towers);
-          e = { k, wall, close: idsOf(close), part, signs, panes: null, films: 0 };
+          const wall = streetWall(b, data.signInfo || [], roads), close = around(models, wall);
+          const part = empty(), seed = hash(Math.round(b.x0) + ',' + Math.round(b.z0));
+          const share = w => {
+            if (!guessed || !w) return 0;
+            const x = w.ax + w.rx * w.len / 2, z = w.az + w.rz * w.len / 2;
+            let near = 0;
+            for (const t of tiles) for (const s of t.shops) if (Math.hypot(s[0] - x, s[1] - z) < BUSY) near++;
+            return tradeShare(near, facesMain(w, roads));
+          };
+          let [signs, guess] = yield* house(part, b, wall, close, names, data, tiles, faces, tower && towers, share(wall), seed);
+          // A corner building shows the same trades on its other fronts too.
+          if (guessed && wall) for (const side of otherFronts(b, wall)) {
+            const more = yield* house(part, b, side, around(models, side), new Set(), data, tiles, faces, null, share(side), seed);
+            signs += more[0]; guess = [...new Set([...guess, ...more[1]])];
+          }
+          e = { k, wall, close: idsOf(close), part, signs, guess, panes: null, films: 0 };
           // A modelled building has windows of its own.
-          if (lit && !close.length) [e.panes, e.films] = yield* lettered(b, tower ? towers : faces, names, [data.rects || [], part.rects, bladeRects(data.blades || [])], tower);
+          if (lit && !close.length) [e.panes, e.films] = yield* lettered(b, tower ? towers : faces, names, [data.rects || [], part.rects, bladeRects(data.blades || [])], tower, guess);
         }
         if (!e.slim) { e.slim = true; for (const p of [e.part, e.panes]) for (const g of Object.values(p || {})) g.trim?.(); }
         kept.set(b, e);
         if (e.films) { parts.push(e.panes); films += e.films; }
         if (!e.signs) { yield; continue; }
         parts.push(e.part);
-        count += e.signs; houses++;
+        count += e.signs; houses++; trade += e.guess.length;
         yield;
       }
     }
@@ -453,11 +516,12 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       yield;
     }
     made = kept;
-    stats.signs = count; stats.buildings = houses; stats.words = words; stats.glass = glass; stats.films = films; stats.rects = B.rects; stats.shops = open; stats.rev++;
+    stats.signs = count; stats.trades = trade; stats.buildings = houses; stats.words = words; stats.glass = glass; stats.films = films; stats.rects = B.rects; stats.shops = open; stats.rev++;
     return B;
   }
 
   function show(B, material) {
+    cull?.dispose(); cull = null;
     mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
     if (!B.idx.length) return;
     atlas.flush();
@@ -467,6 +531,11 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     mesh = new THREE.Mesh(g, material);
     mesh.name = 'floor-signs';
     scene.add(mesh);
+    // One part is one triangle. Those near the view keep their order.
+    const { pos, idx } = B;
+    cull = cullToView(scene, mesh, { plain: true, count: () => idx.length / 3, boxOf(i, b) {
+      for (let q = 0; q < 3; q++) { const u = pos[idx[i * 3] * 3 + q], v = pos[idx[i * 3 + 1] * 3 + q], w = pos[idx[i * 3 + 2] * 3 + q]; b[q] = Math.min(u, v, w); b[q + 3] = Math.max(u, v, w); }
+    } });
   }
 
   async function tick() {
@@ -479,7 +548,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       if (e?.signMesh) near.push([tx, tz, e]);
     }
     const heroes = (scene.getObjectByName('seoul-hero-landmarks')?.children || []).filter(o => o.visible && /^lm-near-/.test(o.name) && !/street$/.test(o.name));
-    const { night, rate } = late(), next = [px, pz, night > .85 ? rate : 'day', ...near.map(n => n[2].signMesh.id + (globalThis.__reliefStats?.of?.(n[0] + ',' + n[1]) ? 'w' : '') + (globalThis.__towerFins?.of?.(n[0] + ',' + n[1]) ? 't' : '') + (shownFront(n[2]) ? 's' : '')), ...heroes.map(o => o.id), storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz).length].join();
+    const { night, rate } = late(), next = [px, pz, night > .85 ? rate : 'day', globalThis.__motels?.rects.length || 0, ...near.map(n => n[2].signMesh.id + (globalThis.__reliefStats?.of?.(n[0] + ',' + n[1]) ? 'w' : '') + (globalThis.__towerFins?.of?.(n[0] + ',' + n[1]) ? 't' : '') + (shownFront(n[2]) ? 's' : '')), ...heroes.map(o => o.id), storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz).length, ...near.map(n => n[2].group?.userData.shopGeo?.userData.cafe?.size || 0), ...near.map(n => n[2].group?.userData.shopGeo?.userData.garage?.size || 0)].join();
     if (next === key) return;
     job = {}; stats.busy = true; stats.longest = stats.total = 0;
     try {
@@ -514,5 +583,5 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     } finally { job = null; stats.busy = false; rays.endBatch(1024 * 1024); }
   }
   const timer = setInterval(() => tick().catch(e => { clearInterval(timer); console.warn('floor signs', e); }), 1000);
-  return { dispose() { dead = true; clearInterval(timer); cancelAnimationFrame(raf); mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; } };
+  return { dispose() { dead = true; clearInterval(timer); cancelAnimationFrame(raf); cull?.dispose(); mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; } };
 }

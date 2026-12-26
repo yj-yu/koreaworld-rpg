@@ -18,8 +18,9 @@ import { hash as hash3 } from '../nature/kit.js';
 // not neighbourhood parks: an open lawn with its own plaza model, or the front garden of a museum (no pergola or exercise yard on it)
 export const OPEN_LAWN = new Set(['서울광장', '서울시립 남서울미술관']);
 // Grounds of palaces and shrines, which the map also calls small parks: no exercise machines, pergolas or rows of trees. Middle of the outline (x, z).
-// In order: pond of Changgyeonggung, forecourt of Changdeokgung, Unhyeongung, Munmyo, the altar Hwangudan, the shrine of Dongmyo, the plaza of Sungnyemun (sand and lawn: public/sites/namdaemun-alleys-plaza.js).
-const HERITAGE = [[1474, -1712], [1220, -1282], [804, -1079], [1505, -2100], [140, 166], [3555, -722], [-253, 763.5]];
+// In order: pond of Changgyeonggung, forecourt of Changdeokgung, Unhyeongung, Munmyo, the altar Hwangudan, the shrine of Dongmyo, the plaza of Sungnyemun (sand and lawn: public/sites/namdaemun-alleys-plaza.js),
+// the level plaza before the Shinsegae main store (public/sites/shinsegae-square.js).
+const HERITAGE = [[1474, -1712], [1220, -1282], [804, -1079], [1505, -2100], [140, 166], [3555, -722], [-253, 763.5], [246.5, 566.5]];
 export const isSmallPark = p => !OPEN_LAWN.has(p.nm) && !HERITAGE.some(([x, z]) => Math.hypot((p.x0 + p.x1) / 2 - x, (p.z0 + p.z1) / 2 - z) < 5);
 const R = 380, MAXB = 9000;
 export const area = P => { let a = 0; for (let i = 0, n = P.length / 2, j = n - 1; i < n; j = i++) a += P[j * 2] * P[i * 2 + 1] - P[i * 2] * P[j * 2 + 1]; return Math.abs(a) / 2; };

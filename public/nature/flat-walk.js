@@ -20,7 +20,7 @@ export function clock(ms) {
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
-export function createFlatWalk(sea, prints) {
+export function createFlatWalk(sea, prints, pits) {
   const game = () => globalThis.__game;
   const st = game().st;
   const told = {};
@@ -35,7 +35,7 @@ export function createFlatWalk(sea, prints) {
     if (ground.firm < .5) return null;
     const { share, range } = sea.stats.tide;
     const foot = footing(ground, share, range);
-    return foot.depth < WADE ? foot : null;
+    return foot.depth < WADE ? { ...foot, mud: ground.mud, up: ground.up, creek: ground.creek } : null;
   }
   const shoal = (x, z) => !!at(x, z);
 
@@ -67,18 +67,24 @@ export function createFlatWalk(sea, prints) {
 
   st.mire = mire;
   game().shoal = shoal;
+  const mudflat = { at, pit: (x, z) => pits?.add(x, z) }; // for who digs there (public/journey/clam-dig.js)
+  game().mudflat = mudflat;
   return {
     stats,
     at,
     tick() {
       warn();
-      prints.tick((x, z) => !(at(x, z)?.dry > 0));
+      const wet = (x, z) => !(at(x, z)?.dry > 0);
+      prints.tick(wet);
+      pits?.tick(wet);
     },
     dispose() {
       prints.dispose();
+      pits?.dispose();
       if (st.mire === mire) st.mire = null;
       st.mud = 0;
       if (game()?.shoal === shoal) game().shoal = null;
+      if (game()?.mudflat === mudflat) game().mudflat = null;
     },
   };
 }

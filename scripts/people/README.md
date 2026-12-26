@@ -104,7 +104,7 @@ Saved avatars and citizen profiles become looks in `public/people/wardrobe.js`. 
 - `node scripts/people/campus-jackets.mjs` paints one colour picture of `jacket-varsity` for every school and sex (half a minute, 100 pictures, 1.7 MB). The shape and the folds are those of the one jacket. Run it after changing a row, and again after `ship.mjs` made the whole set, which takes away what is not in its library. `node tests/campus-students.mjs` fails when a picture is missing.
 - `{ name: 'jacket-varsity', tint: [1, 1, 1], print: '<id>' }` in a look puts it on somebody.
 - Far crowd: `walkers.js` keeps 12 places (6 on phones) behind its cast for students of up to three campuses nearby and gives them to young walkers nobody is looking at. Citizens close by get theirs in `street.js`. `npc.js` makes more of the walkers round a campus students.
-- Colours are estimates from the colour a university is known by, except where a row has `seen`. Shares, hours and the weather for jackets are estimates too. No emblem and no real design is copied.
+- Colours follow a real jacket of the school where one is described, else the official school colour. [campus-colours.md](campus-colours.md) names the source of each: add a line there with every row. Shades, shares, hours and the weather for jackets are estimates too. No emblem and no real design is copied.
 - To add a school elsewhere in Korea, add a row and paint. The positions are latitude, longitude and radius in metres.
 
 ## Many people at once

@@ -12,7 +12,9 @@
 //   용마루 반길이 ρ = 1 − B/A: 기본 꼴 ρ = 1에 morph 0(ρ = 0 사각뿔, 상대값) 영향 = B/A. 색 = 먹기와(팔레트 8, 처마 쪽 어둡게) × 집마다 ±6% × 기왓골 줄무늬
 //   용마루: 길이 2(A − B) + 0.5, 0.3 × 0.34m 먹색 기와 단(가운데 = 지붕 꼭대기 + 0.05). 전엔 회백 0.22 × 0.3m라 멀리서 흰 줄로 보였음(shots-1211-m 2)
 // 메시 2개(DC +2): 0 지붕(양면 Lambert, morph), 1 용마루 상자. 초가 마을(원의 넷째 값 3)에서만 초가 지붕 메시가 하나 더(DC +1, 용마루 없음). 이 모듈 지붕 대상 중 워커 물탱크가 있는 집은 평지붕 그대로. 충돌체 없음(옥상 착지는 평지붕 그대로)
+// 서울 청크는 temple-houses.js가 고른 절 전각만(hall): 용도와 높이를 가리지 않고, 처마가 길고(1.2 m) 지붕이 높다(폭의 0.36배, 6 m까지). 추정
 // 절, 서원, 고택 경내 기와집 벽(public/props/precinct-walls.js)도 이 층이 같이 만듦(번들 그대로): 구역 원에서 PW_ON m 안일 때만, PW_OFF m 밖이면 해제
+import { hallCircles, inTile } from './temple-houses.js';
 import { make as makePrecinctWalls, ON as PW_ON, OFF as PW_OFF } from './precinct-walls.js';
 export function make(L) {
   const { THREE, createStreetProps, pip, ring, run, isBldg } = L;
@@ -36,8 +38,14 @@ export function make(L) {
     const h = b.top - Mmin(gs / n, H(cx, cz));
     return h >= 2.5 && h <= 8.5 ? { cx, cz, s, n, h } : null;
   };
+  // 서울 절 전각: 목록의 자리로만 고름
+  const isHall = (b, hk, H) => {
+    if (!hk.length || b.bx !== undefined || b.tank || b.ledge || b.ridge || b.gw || !(b.pts?.length >= 8)) return null;
+    const [cx, cz, s, n] = ring(b.pts, H);
+    return inHanok(hk, cx, cz) ? { cx, cz, s, n } : null;
+  };
   // 날개 직사각형 [{ a0, a1, w0, w1 }](축 좌표)
-  function wings(P, n, ux, uz, area) {
+  function wings(P, n, ux, uz, area, hall) {
     const A = [], W = [];
     for (let i = 0; i < n; i++) { A.push(P[i * 2] * ux + P[i * 2 + 1] * uz); W.push(P[i * 2 + 1] * ux - P[i * 2] * uz); }
     let ortho = true;
@@ -48,10 +56,11 @@ export function make(L) {
       if (Mmin(t, PI / 2 - t) > 12 * PI / 180) ortho = false;
     }
     const a0 = Mmin(...A), a1 = Mmax(...A), w0 = Mmin(...W), w1 = Mmax(...W);
-    if (!ortho) return area >= 0.8 * (a1 - a0) * (w1 - w0) ? [{ a0, a1, w0, w1 }] : [];
-    const uniq = v => { const s = [...v].sort((p, q) => p - q), o = [s[0]]; for (const x of s) if (x - o[o.length - 1] > 0.3) o.push(x); return o; };
+    // 절 전각은 기단, 계단까지 그린 들쭉날쭉한 외곽선이 많다: 1.5 m 안의 꼭짓점은 한 선으로 보고 큰 직사각형을 찾는다
+    if (!ortho && !(hall && n > 4)) return area >= 0.8 * (a1 - a0) * (w1 - w0) ? [{ a0, a1, w0, w1 }] : [];
+    const uniq = v => { const s = [...v].sort((p, q) => p - q), o = [s[0]]; for (const x of s) if (x - o[o.length - 1] > (ortho ? 0.3 : 1.5)) o.push(x); return o; };
     const ga = uniq(A), gw = uniq(W), NA = ga.length - 1, NW = gw.length - 1;
-    if (NA < 1 || NW < 1 || NA * NW > 144) return [];
+    if (NA < 1 || NW < 1 || NA * NW > (hall ? 400 : 144)) return [];
     const xz = (a, w) => [a * ux - w * uz, a * uz + w * ux];
     const inside = [], cov = [];
     for (let i = 0; i < NA; i++) for (let j = 0; j < NW; j++) { inside.push(pip(...xz((ga[i] + ga[i + 1]) / 2, (gw[j] + gw[j + 1]) / 2), P)); cov.push(false); }
@@ -72,27 +81,30 @@ export function make(L) {
     return out;
   }
   // 반환 [{ t: 0 지붕 / 1 용마루, x, y, z, yaw, s, m(모프 영향, 지붕만), col }]
-  function* placeSteps({ coll: list, H, hk }) {
+  function* placeSteps({ coll: list, H, hk, hall }) {
     const out = [], B = list.filter(b => isBldg(b) && b.pts?.length >= 6);
     const inOther = (x, z, me) => B.some(o => o !== me && x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && pip(x, z, o.pts));
     // 워커가 평지붕에 그린 물탱크(충돌체 tank, bx,bz = 건물 x0,z0; 높이 0.8~1.2m)는 지울 수 없어 곡선 지붕을 뚫고 흰 상자로 보임(shots-1211-m 2): 그 집은 평지붕 그대로
     const tanks = new Set(list.filter(o => o.tank).map(o => o.bx + ',' + o.bz));
+    // 워커가 9 m 이상 건물에 세운 옥상 난간(충돌체 in, 옥상 + 1 m): 절 전각은 지붕을 그 위에 얹어 난간이 처마 밑 벽이 된다
+    const rims = hall && new Set(list.filter(o => o.in).map(o => o.bx + ',' + o.bz));
     let k = 0;
     for (const b of list) {
-      const hh = isHanokHouse(b, hk, H);
+      const hh = (hall ? isHall : isHanokHouse)(b, hk, H);
       if (!hh || tanks.has(b.x0 + ',' + b.z0)) continue;
       if (++k % 8 === 0) yield;
       const P = b.pts, n = P.length >> 1;
       let bl = 0, ux = 1, uz = 0;
       for (let i = 0; i < n; i++) { const j = (i + 1) % n, dx = P[j * 2] - P[i * 2], dz = P[j * 2 + 1] - P[i * 2 + 1], l = Mhypot(dx, dz); if (l > bl) { bl = l; ux = dx / l; uz = dz / l; } }
       const tone = 0.94 + 0.12 * ((Mabs(Mround(hh.cx * 1.3 + hh.cz * 0.7)) % 7) / 6), thatch = Mabs(hh.s) / 2 < THATCH_A && hk.some(([hx, hz, r2, kind]) => kind === 3 && (hh.cx - hx) ** 2 + (hh.cz - hz) ** 2 <= r2), col = lin((thatch ? STRAW : GIWA).map(v => v * tone));
-      for (const r of wings(P, n, ux, uz, Mabs(hh.s) / 2)) {
+      for (const r of wings(P, n, ux, uz, Mabs(hh.s) / 2, hall)) {
         const am = (r.a0 + r.a1) / 2, wm = (r.w0 + r.w1) / 2, la = (r.a1 - r.a0) / 2, lw = (r.w1 - r.w0) / 2, alongA = la >= lw;
         const Ap = alongA ? la : lw, Bp = alongA ? lw : la, ex = alongA ? ux : -uz, ez = alongA ? uz : ux, fx = -ez, fz = ex;
         const cx = am * ux - wm * uz, cz = am * uz + wm * ux;
-        let ov = thatch ? 0.75 : 0.6;
-        for (const [sa, sb] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (inOther(cx + ex * (Ap + 0.6) * sa + fx * (Bp + 0.6) * sb, cz + ez * (Ap + 0.6) * sa + fz * (Bp + 0.6) * sb, b)) { ov = 0.15; break; }
-        const A = Ap + ov, Bw = Bp + ov, Hr = thatch ? Mmin(2.7, Mmax(1.3, 0.7 * Bp)) : Mmin(3.2, Mmax(1.2, 0.62 * Bp)), y = b.top + 0.02, yaw = Matan2(-ez, ex);
+        let ov = hall ? 1.2 : thatch ? 0.75 : 0.6;
+        const cl = hall ? ov : 0.6;
+        for (const [sa, sb] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (inOther(cx + ex * (Ap + cl) * sa + fx * (Bp + cl) * sb, cz + ez * (Ap + cl) * sa + fz * (Bp + cl) * sb, b)) { ov = 0.15; break; }
+        const A = Ap + ov, Bw = Bp + ov, Hr = thatch ? Mmin(2.7, Mmax(1.3, 0.7 * Bp)) : hall ? Mmin(6, Mmax(1.4, 0.72 * Bp)) : Mmin(3.2, Mmax(1.2, 0.62 * Bp)), y = b.top + (hall && rims.has(b.x0 + ',' + b.z0) ? 1.04 : 0.02), yaw = Matan2(-ez, ex);
         out.push({ t: thatch ? 2 : 0, x: cx, y, z: cz, yaw, s: [A, Hr, Bw], m: Bw / A, col });
         if (!thatch) out.push({ t: 1, x: cx, y: y + Hr + 0.05, z: cz, yaw, s: [2 * (A - Bw) + 0.5, 0.3, 0.34], col: RIDGE });
       }
@@ -178,7 +190,9 @@ diffuseColor.rgb *= vUp < -0.5 ? 1.0 : vColor.r > 0.08 ? straw : tile;`);
     let all;
     const api = createStreetProps({
       ...o, geometry: buildRoofGeometry(), material: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), maxCount: MAX[0], radius: [520, 320], move: 60, target: 'coll', col: true,
-      compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, hk: circlesOf(o) }) : []; }, write: () => {},
+      compute: function* (ctx) { if (isKr(o, ctx)) return yield* placeSteps({ ...ctx, hk: circlesOf(o) });
+        const hk = o.manifest?.origin ? inTile(hallCircles(o.manifest.origin), ctx) : [];
+        return hk.length ? yield* placeSteps({ ...ctx, hk, hall: true }) : []; }, write: () => {},
       onRebuild: placed => {
         const n = [0, 0];
         if (!all[1] && placed.some(it => it.t === 2)) all.push(straw());

@@ -12,6 +12,8 @@ const TRADES = [[3, '당구장', '3쿠션', '포켓볼'], [4, '입시학원', '�
   [3, '미용실', '커트', '펌', '염색'], [.5, '탁구장', '레슨'], [2, '태권도', '줄넘기', '체육관'], [.4, '검도', '체육관'], [1, '공방', '도예', '가죽'], [2, '세무회계', '기장', '세무상담'],
   [1, '법무사', '등기', '상속'], [1, '여행사', '항공권'], [1, '마사지', '발마사지'], [1, '직업소개소', '간병', '파출']];
 const ALL = TRADES.reduce((n, t) => n + t[0], 0);
+// The trade at this share (0 to 1) of all, for the boards of floor-signs.js
+export const tradeAt = share => { let i = 0; for (let left = share * ALL; i < TRADES.length - 1 && (left -= TRADES[i][0]) >= 0;) i++; return TRADES[i][1]; };
 // Kind at the end of a real tenant's name: the word on its glass.
 const KINDS = ['피부과', '성형외과', '정형외과', '이비인후과', '산부인과', '소아과', '치과', '한의원', '안과', '내과', '필라테스', '요가', '태권도', '당구', '네일', '헤어', '미용실', '학원', '스튜디오'];
 export const kindOf = name => KINDS.find(k => name.includes(k));
@@ -115,9 +117,9 @@ export function windowWords(rows, seed, { floor = 0, taken = [], kinds = [] } = 
     if (!real && pick(0) > SHARE[n]) continue;
     const h = row.y1 - row.y0, list = row.list.filter(([t, w]) => clear(t, w, row.y0, row.y1));
     if (!list.length) continue;
-    let terms = real && [real], i = 0;
+    let terms = real && (TRADES.find(t => t[1] === real)?.slice(1) || [real]), i = 0;
     if (!terms) {
-      for (let left = pick(1) * ALL; i < TRADES.length - 1 && (left -= TRADES[i][0]) >= 0;) i++;
+      const first = tradeAt(pick(1)); i = TRADES.findIndex(t => t[1] === first);
       for (let k = 0; k < TRADES.length && used.has(i); k++) i = (i + 1) % TRADES.length;
       used.add(i); terms = TRADES[i].slice(1);
     }

@@ -1,0 +1,19 @@
+{
+  "id": "everland-hurricane",
+  "kind": "landmark",
+  "name": "Everland Hurricane (에버랜드 허리케인)",
+  "files": [
+    "models/heroes/everland-hurricane.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.204121,
+    37.291359
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/flat-rides.mjs, moving parts by movers.mjs in the same folder. Frisbee of 1996 for 40 riders as listed at https://coasterpedia.net/wiki/Hurricane_(Everland), 19 m high at https://www.ivisitkorea.com/everland-popular-rides-how-to-use-smart-queue/. Place: OpenStreetMap (ODbL) ways 614543484 and 1216937085, whose round pit under pale gantries in the satellite picture (Esri World Imagery, viewed only) fits this ride; the map gives no name. Estimates: pendulum length, supports, direction of the swing, colours, gantries and lights. No logos or lettering."
+}

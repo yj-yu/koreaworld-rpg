@@ -1,0 +1,19 @@
+{
+  "id": "dalseong-hamokjeong",
+  "kind": "landmark",
+  "name": "Hamokjeong House, Dalseong (달성 하목정)",
+  "files": [
+    "models/heroes/dalseong-hamokjeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.397441,
+    35.881461
+  ],
+  "notes": "House modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 2053, 1122220530000: about 1604, hall of 3 by 2 bays joined to rooms 1 bay wide and 4 bays deep in a T plan. The round cut eave corners and the second row of rafters follow the heritage wiki of the Academy of Korean Studies (dh.aks.ac.kr). Higher gable roof of the rooms, open white shutters, plaster colours, base stones and flagstones are read from the official photograph. Heading and centre follow the mapped outline of 23.5 by 19 m, 19 m south of the official point, which is taken to be house and yard. Estimated: that the rooms reach one bay beyond the hall on both sides, bay widths, heights, back and east walls, garden wall, planting and the strokes on the signboard."
+}

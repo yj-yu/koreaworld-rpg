@@ -37,6 +37,15 @@ for (const sign of [-1, 1]) {
     const d = ray(point(x, 3.5, face * 3), 0, -face);
     assert.ok(d > 1.2 && d < 1.4, 'paired piers');
     near(6 - ray(point(sign * 11.99, 6, face * 6), 0, -face), 5.545);
+    // The screen between columns is behind the rail. The patterned fascia
+    // and the pale stone panels must sit in front of the supporting beams.
+    const reach = (u, y) => 7 - ray(point(sign * u, y, face * 7), 0, -face);
+    near(reach(8.925, 6.51), 5.145);
+    near(reach(7.45, 5.14), 5.722);
+    near(reach(7.75, 5.14), 5.745);
+    near(reach(o.footX + .55, 3.5), 1.785);
+    const end = new Raycaster(point(sign * 14, 5.14, face * .89), local(-sign, 0, 0));
+    near(14 - end.intersectObjects(g.children, false)[0].distance, 12.612);
   }
   for (const [x, z] of [[o.footX, 0], [o.kiosk.x, o.kiosk.z], [14.5, 0]]) {
     const p = point(sign * x, 0, z);

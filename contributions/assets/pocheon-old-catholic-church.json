@@ -1,0 +1,19 @@
+{
+  "id": "pocheon-old-catholic-church",
+  "kind": "landmark",
+  "name": "Former Pocheon Catholic Church (구 포천성당)",
+  "files": [
+    "models/heroes/pocheon-old-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.197739,
+    37.898843
+  ],
+  "notes": "Registered heritage no. 271 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0002710000000/31): stone church built by an army corps soon after the war, about 1955, one hall of 190 m2 with a bell tower and pointed openings, wooden floor and roof lost in the fire of 1990. Plan 10 x 23 m from the regional map. Modelled as a ruin without a roof, as the official photographs show it: tower, pointed door, stub buttresses, five round headed windows a side, plaster remains and the bell frame. Heights are read off the photographs. The rear wall, the altar step and the direction of the front (east, down the slope towards the town) are estimated."
+}

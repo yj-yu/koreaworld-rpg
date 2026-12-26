@@ -23,8 +23,9 @@
 //   One that would cross a shop board or a projecting sign is left out (wall-signs.js).
 //   Shares, sizes, colours and which wall are estimates (추정): no public data lists them. No gas cylinders: whether a street has a gas main is not known.
 //   Drawing: the shared street box pool, +0 draw calls, at most BACKS boxes (12 triangles each), nearest first. Nothing here is solid.
-import { hash, isBldg, pip, riser, segGrid, swapExtra, wallKit } from './alley-life.js';
+import { hash, isBldg, pip, riser, segGridSteps, swapExtra, wallKit } from './alley-life.js';
 import { boxPool } from './box-pool.js';
+import { garages } from './garages.js';
 import { FRAME, wallClass } from './facade-relief.js';
 import { wallReader } from './house-gates.js';
 import { shopFronts } from './shop-frames.js';
@@ -238,7 +239,7 @@ export function trackShopFurniture({ radius, max, place, draw, onTick, dispose }
       if (tile?.rows) nearby.push([k, tile]);
     }
     const dark = +(sr.mats?.shop?.emissiveIntensity > .8);
-    const k = [Math.round(P.x / 50), Math.round(P.z / 50), x0, x1, z0, z1, dark].join(',');
+    const k = [Math.round(P.x / 50), Math.round(P.z / 50), x0, x1, z0, z1, dark, garages.rev].join(',');
     const now = g.boards?.life?.items;
     // a dressed street came or went (street-clear.js): everything finds its place anew
     const v = g.scene?.userData?.streetGoods?.v || 0;
@@ -260,7 +261,7 @@ export function trackShopFurniture({ radius, max, place, draw, onTick, dispose }
       for (const item of tile.items) {
         if (visible.length >= max) break;
         const far2 = (item[0] - P.x) ** 2 + (item[2] - P.z) ** 2;
-        if (far2 > radius * radius || item.out) continue;
+        if (far2 > radius * radius || item.out || garages.at(item[0], item[2])) continue; // none in the way into an open work bay or a hardware shop
         if (item.fit && !item.done) {
           stuff ||= shopStuff(g, P);
           if (far2 > stuff.far ** 2) { open = true; if (far2 < 1e4) wait = 1; if (item.seen) { visible.push(item); boxes.push(item[item.length - 1]); } continue; }
@@ -485,7 +486,7 @@ export function createShopBacks({ THREE }, scene, relief) {
   function* compute(tx, tz, F, own, rows) {
     const st = G().streamer, H = G().heightAt, out = [], { faceAt, free } = yield* wallReader(F, st.collider, tx, tz);
     yield;
-    const cls = segGrid((a, b) => st.roadsOfChunk(a, b), tx, tz), road = (x, z) => cls(x, z, 0), shops = new Map();
+    const cls = yield* segGridSteps((a, b) => st.roadsOfChunk(a, b), tx, tz), road = (x, z) => cls(x, z, 0), shops = new Map();
     for (const q of rows) { const k = Math.floor(q[0] / 20) * 4099 + Math.floor(q[1] / 20); (shops.get(k) || shops.set(k, []).get(k)).push(q); }
     yield;
     for (const b of own) {

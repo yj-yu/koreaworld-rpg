@@ -5,7 +5,7 @@ if(b.x>0.&&abs(dot(d,a.zw))<b.x&&abs(dot(d,vec2(-a.w,a.z)))<b.y)discard;\
 }\
 // tFld: farmland (cover 11) is the only ground with red and green both nearly twice its blue. Its yellow patches are soil, never paving.
 vec3 tN=normalize(vTrN);\
-float wB=vColor.b-max(vColor.r,vColor.g),w0=S(.004,.078,wB),tW=w0*mix(S(.94,.99,tN.y),1.,S(.068,.085,wB)),tG=clamp((vColor.g-max(vColor.r,vColor.b))*9.,0.,1.),tGs=1.-S(.04,.25,length(fwidth(vTrL.xz))),tGq=tG+(trN(r03(vTrL.xz,.6,1024.))*.7+trN(r03(vTrL.xz,2.3,1024.)+5.1)*.3-.5)*mix(.006,.04,S(.1,.15,vColor.r-vColor.b))-.5,tGw=max(fwidth(tGq),1e-4),tGx=(tG=mix(tG,clamp(tGq/tGw+.5,0.,1.),tGs*step(.02,tG)*step(tG,.98))),tFld=S(1.82,1.9,vColor.g/max(vColor.b,.001))*S(1.8,1.87,vColor.r/max(vColor.b,.001)),tFd=max(clamp((vColor.r-vColor.b-.12)*7.,0.,1.),tFld)*(1.-tG)*(1.-w0),tU=(1.-tG)*(1.-w0)*(1.-tFd)*(1.-tFld),tMc=trFL(vTrL.xz,.032,vec2(0.)),tMs=trFL(vTrL.xz,.18,vec2(31.7)),tMi=trN(r03(vTrL.xz,1.45,1024.))*.62+trN(r03(vTrL.xz,4.2,1024.)+13.1)*.38,tLw=S(.37,.54,vColor.g);\
+float wB=vColor.b-max(vColor.r,vColor.g),w0=S(.004,.078,wB),tW=w0*mix(S(.94,.99,tN.y),1.,S(.068,.085,wB)),tG=clamp((vColor.g-max(vColor.r,vColor.b))*9.,0.,1.),tGs=1.-S(.04,.25,length(fwidth(vTrL.xz))),tGq=tG+(trN(r03(vTrL.xz,.6,1024.))*.7+trN(r03(vTrL.xz,2.3,1024.)+5.1)*.3-.5)*mix(.006,.04,S(.1,.15,vColor.r-vColor.b))-.5,tGw=max(fwidth(tGq),1e-4),tGx=(tG=mix(tG,clamp(tGq/tGw+.5,0.,1.),tGs*step(.02,tG)*step(tG,.98))),tFld=S(1.82,1.9,vColor.g/max(vColor.b,.001))*S(1.8,1.87,vColor.r/max(vColor.b,.001)),tFd=max(clamp((vColor.r-vColor.b-.12)*7.,0.,1.),tFld)*(1.-tG)*(1.-w0),tU=(1.-tG)*(1.-w0)*(1.-tFd)*(1.-tFld),tMc=mix(trFL(vTrL.xz,.032,vec2(0.)),.5,S(.6,2.,.032*length(fwidth(vTrL.xz)))),tMs=trFL(vTrL.xz,.18,vec2(31.7)),tMi=trN(r03(vTrL.xz,1.45,1024.))*.62+trN(r03(vTrL.xz,4.2,1024.)+13.1)*.38,tLw=S(.37,.54,vColor.g);\
 // Soil of school yards (cover 4) fades into the paving over a whole 10 m cell. Near the viewer it gets an edge and the sand of the palace courts
 // below. How far a point is on the way from paving (0) to soil (1) shows in red minus blue; its green has to fit, so farmland, sand and tartan stay out.
 float yardMix=(vColor.r-vColor.b-.02)/.24,yardSoil=0.,yardPx=length(fwidth(vTrL.xz));
@@ -135,7 +135,7 @@ vec2 turfSlope=vec2(0.);
 }
 vec3 tB=mix(mix(diffuseColor.rgb,nG,tG),vec3(diffuseColor.r,min(diffuseColor.g,max(diffuseColor.r,diffuseColor.b)*1.02),diffuseColor.b)*(.85+.15*tMc)*(.9+.2*tMi),tU);\
 tB=mix(tB,diffuseColor.rgb*(.92+.14*tMc)*(.94+.12*tMi),tFd);\
-float lotAsphalt=0.,lotGroove=0.;
+float lotAsphalt=0.,lotGroove=0.,lotWalk=0.;
 {\
 float tAs=(1.-S(.152,.166,max(vColor.r,max(vColor.g,vColor.b))+uRoadAge*(.014*(tMi-.5)+.012*(tMs-.5))))*step(vColor.r,vColor.b),uF=tU*(1.-S(.03,.12,length(fwidth(vTrL.xz))));\
 vec2 uQ=r03(vTrL.xz,1./vec2(3.,1.5),1024.);
@@ -219,6 +219,8 @@ if(ballast>.001){
   tB=mix(tB,bed*(1.+grit*(.7*chip+.9*lump)+.5*bank),ballast);
 }
 float paving=uStreetGrain*uF*(1.-tAs)*(1.-ballast)*(1.-aged)*(1.-earth)*(1.-yardSoil);
+// The same ground at any distance, for the snow that feet pack on it.
+lotWalk=tU*(1.-tAs)*(1.-ballast)*(1.-earth)*(1.-yardSoil);
 if(paving>.001){
   float paver=textureGrad(tStreetGrain,stUv,stDx,stDy).g-.502;
   lotGroove=paving*clamp(-paver*1.2,0.,1.);
@@ -348,7 +350,9 @@ if(tRk>0.){
   tSt=.5+.5*sin(vTrW.y*1.15+trFL(vTrL.xz,.09,vec2(0.))*5.2);
   tCk=S(.04,.18,abs(trN(r03(vTrL.xz,.28,1024.)+vec2(vTrW.y*.14,-vTrW.y*.11))-.5));
 }
-if(max(gM,tRk)>0.){
+// Kilometres away one pixel spans metres of rock. Its grain would only sparkle there, so it settles on its mean and costs nothing.
+float gFar=S(2.,6.,length(fwidth(vTrL.xz)));
+if(max(gM,tRk)>0.&&gFar<1.){
   gEx=trFL(vTrL.xz,.055,vec2(vec2(vTrW.y*.025,-vTrW.y*.02)));
   gBn=.5+.5*sin(vTrW.y*.65+gEx*6.8+trN(r03(vTrL.xz,.16,1024.))*2.4);
   gGr=trN(r03(vTrL.xz,1.35,1024.)+vec2(vTrW.y*.9,-vTrW.y*.7))*.58+trN(r03(vTrL.xz,4.6,1024.)+vec2(-vTrW.y*2.4,vTrW.y*1.9))*.42;
@@ -359,6 +363,8 @@ if(max(gM,tRk)>0.){
   gCr2=1.-S(.02,.1,abs(trN(r03(vTrL.xz,.92,1024.)+vec2(-vTrW.y*.65,vTrW.y*.52))-.5));
   gRn=S(.46,.78,trFL(vTrL.xz,.32,vec2(vec2(vTrW.y*.018,-vTrW.y*.015)))*.65+trN(r03(vTrL.xz,.95,1024.)+vec2(vTrW.y*.035,vTrW.y*.025))*.35)*(1.-S(.84,.915,tN.y));
 }
+vec4 gLines=mix(vec4(gJn,gFr,gCr2,gRn),vec4(.05,.1,.1,.2),gFar);
+gEx=mix(gEx,.5,gFar);gBn=mix(gBn,.5,gFar);gGr=mix(gGr,.5,gFar);gJn=gLines.x;gFr=gLines.y;gCr2=gLines.z;gRn=gLines.w;
 float gMs=S(.02,.24,gM)*(1.-S(.32,.68,gM))*(.45+.55*tG)*(.5+.5*tMs),gLdg=gM*S(.56,.88,tN.y)*S(.04,.16,gJf)*(1.-S(.2,.38,gJf)),trSn=uSnow*(1.-w0)*clamp(S(.45,.88,tN.y+(tMc-.5)*.14)*(1.-max(tRk,gM)*.88)*(.75+.25*tMs)+gLdg*.72,0.,1.);\
 /* wood */
 // Trees hold and shade the snow of the cold heights: patches on the floor, whole cover only while it snows.
@@ -406,7 +412,11 @@ vec3 tL=mix(tB,mix(vec3(.14,.135,.128),vec3(.3,.29,.27),tSt*.64+tMi*.36)*(.66+.3
 tL=mix(tL,gMsC,gMs*.84);\
 tL=mix(tL,gCol,gM);\
 tL=mix(tL,mix(vec3(.038,.048,.034),vec3(.062,.072,.052),tMc)*(.82+.34*tMi),S(0.,.65,w0));\
-tL=mix(tL*mix(1.,mix(.78,.62,gM),wetHere*(1.-w0)*(1.-.35*uNight)),WSN*(.94+.12*tMi),trSn);\
+// Feet pack the snow on the paved ground of the city as they do on a pavement (road.1.1): wide trodden stretches turn grey and
+// flat while it still lies white where few walk. No count of footfall is at hand here: where the stretches lie is noise and
+// their tone is that of the pavement's trodden snow, an estimate (추정) by eye from winter photographs. Lawns, soil and yards stay white.
+float trTread=trSn*lotWalk*(1.-tG)*(1.-max(gM,tRk))*S(.3,1.,uSnow)*S(.4,.54,trN(r03(vTrL.xz,.23,1024.)+2.3)*.7+trN(r03(vTrL.xz,1.3,1024.)+6.1)*.3)*(.7+.3*tMi);
+tL=mix(tL*mix(1.,mix(.78,.62,gM),wetHere*(1.-w0)*(1.-.35*uNight)),mix(WSN,vec3(.385,.385,.38)*mix(vec3(1.),vec3(.78,.78,.8),uNight),mix(.62,.44,uNight)*trTread)*(.94+.12*tMi)*(1.-.16*trTread),trSn);\
 /* wood */
 float canopyK=0.;
 vec3 crownN=vec3(0.);
@@ -478,6 +488,35 @@ float fN=trN(r03(vTrL.xz,.32,1024.)+vec2(uTime*.04,-uTime*.03)),fB=S(.02,.3,wM)*
 tL=mix(tL,vec3(.62,.64,.62),fo*.8);\
 wFo=uNight*(vec3(.05,.055,.06)*fo+wM*(1.-fo)*min(wF,.85)*(uSkyTint*1.2+vec3(.018,.012,.006)));\
 }\
+/* ice */
+// Ice on inland water (public/nature/lake-ice.js). The map of the sea is free there: uSea[0] holds the corner and 1 / width of the ice map, below 0 for on.
+if(uSea[0].w<0.&&wM>.001){
+  vec2 iq=(vTrW.xz-uSea[0].xy)*uSea[0].z+.5/192.,ie=abs(iq-.5);
+  float inMap=1.-S(.44,.49,max(ie.x,ie.y));
+  if(inMap>0.){
+    vec2 l=vTrL.xz;
+    float ip=length(fwidth(l)),fineI=1.-S(.5,2.,ip),cm=textureGrad(tSea,iq,vec2(0.),vec2(0.)).r*50.*inMap;
+    // Springs, currents and wind leave it uneven: the edge of the ice is ragged and holes stay open a little longer
+    float big=trN(r03(l,.021,1024.)),mid=trN(r03(l,.11,1024.)+4.7),grit=trN(r03(l,1.9,1024.));
+    float ice=S(.5,2.2,cm+(big*.65+mid*.35-.5)*min(cm,5.)*1.5)*S(.02,.2,wM);
+    if(ice>0.){
+      // Thin ice is clear and dark, thick ice grey with bubbles, and old snow lies on it in drifts
+      float thick=S(2.,16.,cm),snowI=S(.48,.78,big*.55+mid*.33+.12*grit+.30*thick-.10)*S(4.,11.,cm);
+      vec3 clear=mix(vec3(.045,.066,.072),vec3(.30,.36,.38),thick*(.65+.35*mid));
+      // Cracks: long white seams where two sheets work against each other, finer ones between them
+      vec2 bend=vec2(mid,trN(r03(l,.11,1024.)+19.3));
+      float seam=abs(2.*trN(r03(l+bend*9.,.017,1024.)+7.1)-1.),hair=abs(2.*trN(r03(l+bend*3.,.09,1024.)+2.3)-1.);
+      float wide=.0035+ip*.012,crack=max(1.-S(wide*.4,wide*1.6,seam),fineI*.7*(1.-S(.006,.022,hair)))*S(3.,8.,cm);
+      vec3 iceC=mix(clear,vec3(.56,.62,.64),crack*.75);
+      iceC=mix(iceC,vec3(.66,.69,.72)*(.93+.12*grit),snowI);
+      float iF=.04+.96*pow(1.-clamp(normalize(cameraPosition-vTrW).y,0.,1.),4.);
+      iceC=mix(iceC,mix(uSkyTint,vec3(dot(uSkyTint,vec3(.3,.59,.11))),.5)*mix(1.,.4,uNight),min(iF,.6)*(1.-.85*snowI));
+      tL=mix(tL,iceC,ice);wFo*=1.-ice;wX*=1.-ice;wZ*=1.-ice;
+      wM*=1.-ice*mix(.45,1.,snowI);
+    }
+  }
+}
+/* /ice */
 /* sea */
 if(seaK>.001&&(wM>.001||seaS.x>-14.)){
   vec2 l=vTrL.xz;

@@ -63,5 +63,19 @@ assert.ok(harmOf(8, 40, RIDER) < 50 && harmOf(RIDER, 40, RIDER) >= 100 && harmOf
   const w = world(), a = w.add(4.7, { parked: true }), b = w.add(400, { ofc: [], police: true }); w.run(DT, me(30)); w.run(1); assert.ok(a.condition < 100 && !a.flung); assert.equal(w.loaded.length, 0);
   b.motion[6] = 4.7; a.motion[6] = 900; w.run(DT, me(30)); w.run(1); assert.ok(b.condition < 100 && !b.flung); w.end();
 }
+for (const [kind, n, top] of [['police', 2, '#283e60'], ['swat', 4, '#17181b']]) { // a police car in a chase off the lanes (pursuit.js drive): the officers come out of it, hurt
+  const w = world(), ag = w.add(4.7, { kind, police: true, pursuit: true, fr: 1, condition: 14 }); w.run(DT, me(6)); assert.equal(w.loaded.length, n, 'dressed before it burns'); assert.ok(w.loaded.every(l => l.uniform === top));
+  w.run(5); assert.equal(ag.condition, 0); assert.ok(ag.flung); assert.equal(CA.list.length, n); assert.ok(CA.list.every(e => e.who === 'officer')); w.end();
+}
+{ // whoever flees is far ahead by the time it blows up behind them, and it still is not an empty car. A driver in a rage off the lanes stays put
+  globalThis.__game = { st: { pos: { x: 0, z: -140 } } };
+  const w = world(), ag = w.add(4.7, { kind: 'police', police: true, pursuit: true, fr: 1, condition: 14 }); w.run(DT, me(6)); w.run(5); assert.equal(CA.list.length, 2); w.end(); delete globalThis.__game;
+  const v = world(), rage = v.add(4.7, { fr: 1 }); v.run(DT, me(36)); assert.ok(!rage.flung); v.end();
+}
+{ // a hard crash in a chase costs the officers health by its force; thrown out with some left they are handed on, in uniform
+  const w = world(), ag = w.add(4.7, { kind: 'police', police: true, pursuit: true, fr: 1 }), up = []; globalThis.__koopAfterCrash = { cases: new Map(), hit() {}, adopt(n, b) { up.push(b); return true; } };
+  w.run(DT, me(20)); w.run(4); assert.ok(ag.flung && ag.condition > 0); assert.equal(CA.list.length, 0); assert.equal(up.length, 2); for (const b of up) { assert.ok(b.cop && CA.hp(b.key) > 0 && CA.hp(b.key) < 70); b.n.closed = true; }
+  const z = ag.motion[6]; w.run(20); assert.equal(ag.motion[6], z, 'nobody drives it on'); delete globalThis.__koopAfterCrash; w.end();
+}
 assert.ok(THROWN > 6);
 console.log('thrown from cars ok');

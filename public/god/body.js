@@ -12,6 +12,7 @@ import { PAY_DOM, isPayDay, daysSincePay, isBenefitDay, daysSinceBenefit } from 
 import { detectRegion, seasonalUtility, housingShareOf } from '../lib/kr-life-economy.js';
 import { tenureOf, publicRent } from '../lib/tenure.js';
 import { carTax } from '../lib/car-tax.js';
+import { holdTax } from '../lib/holding-tax.js';
 import { netPay, takeHome, yearEnd, YEAR_END, hiSettle, holBonus, eitc, EITC, npOn, NP_AVG_MAN, workPension, oldPension, OLD_PEN_IDLE, OLD_PEN_NONE, propTax, resTax, childAllow, wageK, oldIncK, dispK } from '../lib/kr-paycheck.js';
 import { CTC, childCredit, creditAsset } from '../lib/kr-paycheck.js';
 export const STORE = 'seoulworld-rpg.body.v1';
@@ -170,7 +171,7 @@ export const IND_PAY = { 기반산업: 411, 제조: 488, 건설: 324, 도소매:
 export const IND_ALL = 375;
 // 농림어업 직업(ko-personas '기반산업 농림어업', 지방 시민 '농림어업 숙련 종사자')은 묶음 값 대신 같은 자료의 농림어업 평균 244
 export const IND_AGRI = 244;
-export const indPayK = n => { const o = String(n?.occupation || '').split(' '), k = o[0]; return k === '기반산업' && o[1] === '농림어업' || k === '농림어업' ? IND_AGRI / IND_ALL : IND_PAY[k] ? IND_PAY[k] / IND_ALL : 1; };
+export const indPayK = n => { const o = String(n?.occupation || '').split(' '), k = o[0]; return k === '기반산업' && o[1] === '농림어업' || k === '농림어업' || FARM.test(o) ? IND_AGRI / IND_ALL : IND_PAY[k] ? IND_PAY[k] / IND_ALL : 1; };
 // 직업의 비(lib/kr-wage.js occPayK). 업종을 아는 사람은 업종 비가 그 일을 이미 나타내고, 가게 사장은 임금이 아니라서 곱하지 않는다. 163회차
 export const jobPayK = n => { const o = String(n?.occupation || ''); return SELF.test(o) || IND_PAY[o.split(' ')[0]] ? 1 : occPayK(o, +n.age || 35, femOf(n)); };
 export const placeOf = n => n.district || n.districtShort || n.sido || n.anchors?.home?.label || '';
@@ -185,8 +186,8 @@ export const CIVIL = /^공공행정 |공무원|경찰|소방/;
 //   자영업자는 5월 종합소득세 신고로 정산하지만 그 분포 자료가 없어 넣지 않음(단순화). 4대 보험 몫은 임금 근로자 식 그대로(추정)
 // 농림어업 직업(ko-personas '기반산업 농림어업')도 대부분 자기 농사를 짓는 비임금 근로자라 같이 본다: 2025 상반기 지역별고용조사
 //   농림어업 취업자 약 1,420천 명 중 임금근로자 90천 명(6 %). 6 % 임금 근로자는 넣지 않음(단순화)
-export const FARM = /농림어업/;
-export const SELF = /사장|자영업|개인사업|농림어업/;
+export const FARM = /농림어업|재배원|사육자/;
+export const SELF = /사장|자영업|개인사업|농림어업|재배원|사육자/;
 // 급여 계산 대상: 어르신 일자리(공익활동) 수당은 근로소득이 아니라 활동 수당이다. 노후 소득과 수당 모두 보험료, 세금, 연말정산, 명절 상여, 근로장려금을 거치지 않는다 (단순화)
 const payroll = n => earns(n) && n?.occupation !== SENIOR_JOB;
 const wageJob = n => payroll(n) && !SELF.test(n?.occupation || '');
@@ -346,7 +347,7 @@ export function monthOf(n, now = null) {
   const { ei, cc } = creditsOf(n, gross, sp, job && month === EITC.m, childAgeOf(n, fam), tn);
   // 설날, 추석 앞 월급날이면 회사에 따라 명절 상여(kr-paycheck holBonus, 추정)
   const hb = wj && month ? holBonus(gross, n.uuid || n.name || '', kd(now).y, month, CIVIL.test(n.occupation || '')) : { won: 0, kind: '' }; /* 공무원은 명절휴가비 */
-  return { net, pen, C, save: net + pen - C, stock: kept ? 0 : stockOf(n, inc + (sp?.net || 0)), sp, region: reg.label, costIdx: reg.costIdx, housingShare, util, gross: pc ? gross : 0, ins: pc?.ins || 0, tax: pc?.tax || 0, ye, hi, hb: hb.won, hbKind: hb.kind, ei, cc, np: !job && npOn(n.age, t), pt: month && share >= .5 ? propTax(tn, reg.rentIdx, n.uuid || n.name || '', month) : 0, rt: month ? resTax(reg.id, month, share >= .5) : 0, ct: month && share >= .5 && !kept ? carTax(reg.id, n.uuid || n.name || '', kd(now).y, month) : 0 /* 자동차세: 부모와 살거나 용돈, 생계급여로 지내는 몸은 차가 없다고 봄 */, rentIdx: reg.rentIdx, regId: reg.id, head: share >= .5, ca: now != null ? caOf(n, fam, reg.id, now) : 0, tenure: tn, pub: publicRent(n, reg.id, tn) }; /* 재산세는 가구 살림을 맡은 사람(head)만 */
+  return { net, pen, C, save: net + pen - C, stock: kept ? 0 : stockOf(n, inc + (sp?.net || 0)), sp, region: reg.label, costIdx: reg.costIdx, housingShare, util, gross: pc ? gross : 0, ins: pc?.ins || 0, tax: pc?.tax || 0, ye, hi, hb: hb.won, hbKind: hb.kind, ei, cc, np: !job && npOn(n.age, t), pt: month && share >= .5 ? propTax(tn, reg.rentIdx, n.uuid || n.name || '', month) : 0, rt: month ? resTax(reg.id, month, share >= .5) : 0, ct: month && share >= .5 && !kept ? carTax(reg.id, n.uuid || n.name || '', kd(now).y, month) : 0 /* 자동차세: 부모와 살거나 용돈, 생계급여로 지내는 몸은 차가 없다고 봄 */, jt: month && share >= .5 && !kept ? holdTax(tn, reg.id, n.uuid || n.name || '', month) : 0 /* 종합부동산세: 생활비가 아니라 저축에서 */, rentIdx: reg.rentIdx, regId: reg.id, head: share >= .5, ca: now != null ? caOf(n, fam, reg.id, now) : 0, tenure: tn, pub: publicRent(n, reg.id, tn) }; /* 재산세는 가구 살림을 맡은 사람(head)만 */
 }
 /** 가구의 한 달 소득(만원, 세전 어림): 마음 모형(npc/psyche.js)이 지갑과 같은 소득을 보게 한다. 부모와 살거나 용돈으로 지내면 부모 소득을 모르므로 0.
  *  마음의 바탕값은 날마다 바뀌지 않고 시작 화면 카드(public/who)에도 구워 두므로, 요율은 정해 둔 날(MIND_T)의 것을 쓴다. 161회차 */
@@ -413,7 +414,7 @@ export function settleWallet(n, won, h, now = Date.now(), adv = 0) {
       adv -= advance;
       w += net - save + extra - advance;
       inc += net + extra - advance;
-      sav += save;
+      sav += save + mo.jt; // 종합부동산세는 모아 둔 돈에서 낸다
       if (w < 0) { sav += w; w = 0; } // 추가 납부가 잔액보다 크면 저축에서
       pay++;
       ye += extra;

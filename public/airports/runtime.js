@@ -1,4 +1,4 @@
-import {clock} from './service.js';
+import {clock,followTimetable} from './service.js';
 import { grade, lineup, nearby, pavementLevel } from './layout.js';
 
 export function airfields(THREE,scene,collider) {
@@ -27,7 +27,11 @@ export function airfields(THREE,scene,collider) {
     if (!current || aircraft || pending || performance.now()<retry) return;
     // A failed aircraft download keeps the terminal walkable. Retry only
     // the missing model and keep the gate closed until its door exists.
-    const load=active?populate(active):import('./render.js').then(m=>{
+    // The real timetable comes with the first airfield, before its gates
+    // exist, so every player at a gate reads the same flight.
+    const timetable=import('./timetable.js').then(m=>m.loadTimetable().then(()=>followTimetable(m.realFlight)))
+      .catch(e=>console.warn('Airport timetable',e));
+    const load=active?populate(active):Promise.all([import('./render.js'),timetable]).then(([m])=>{
       if(!current)return;
       active=m.buildAirport(THREE,scene,collider,current);
       return populate(active);

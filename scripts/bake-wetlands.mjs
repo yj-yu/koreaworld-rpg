@@ -2,9 +2,8 @@
 // Reads raw/osm/wetlands.json (--fetch: one OSM API v0.6 map call per site, User-Agent seoulworld-rpg-bake; Overpass not used) and writes
 // public/props/wetlands-data.js. Shapes are OSM (ODbL); everything drawn on them is generic and estimated:
 //   marsh: natural=wetland rings (reedbed or untyped); tidal flats: wetland=tidalflat rings; water: natural=water rings touching them;
-//     ways: mapped highway lines within PATH_NEAR m of them. public/props/wetlands.js places reeds and mud from these at runtime with
-//     wetGrid (reeds on a REED_STEP m hashed grid in marsh, mud on a MUD_STEP m grid on the flats); the counts printed are its
-//   channels: waterway=tidal_channel lines (width estimated CH_W m)
+//     ways: mapped highway lines within PATH_NEAR m of them. public/props/reed-beds.js stands the reeds in the marsh
+//   channels: waterway=tidal_channel lines (not drawn: the creeks are those of public/nature/tidal-flats.js)
 //   boardwalks: highway path, footway or cycleway ways with surface=wood or bridge=yes that touch a wetland or tidal flat (within
 //     BOARD_NEAR m)
 //   entrance (estimated): the point of the largest amenity=parking ring closest to the site's leisure=park ring, BOOTH_IN m out of the
@@ -14,7 +13,6 @@
 // Run: node scripts/bake-wetlands.mjs [--fetch] [--check]
 import fs from 'node:fs';
 import path from 'node:path';
-import { wetGrid } from '../public/props/wetlands.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), RAW = path.join(ROOT, 'raw/osm/wetlands.json'), OUT = path.join(ROOT, 'public/props/wetlands-data.js');
 const CHECK = process.argv.includes('--check'), FETCH = process.argv.includes('--fetch');
@@ -91,9 +89,8 @@ for (const [id, , parkWay] of SITES) {
   const wtr = water.filter(P => near(P, 0)), wl = paths.filter(p => near(p, PATH_NEAR)).map(p => p.f.map(r1));
   const row = [id, marsh.map(P => P.f.map(r1)), flats.map(P => P.f.map(r1)), wtr.map(P => P.f.map(r1)), wl, chans, boards, [r1(bx), r1(bz), yaw], pave.flat(), parks.map(P => P.f.map(r1))];
   rows.push(row);
-  let reeds = 0, mud = 0; for (const g of wetGrid(row, -Infinity, -Infinity, Infinity, Infinity)) g[3] ? mud++ : reeds++;
   const len = L => { let s = 0; for (let i = 2; i < L.length; i += 2) s += Math.hypot(L[i] - L[i - 2], L[i + 1] - L[i - 1]); return s; };
-  stats.push(`${id}: marsh ${Math.round(marsh.reduce((s, P) => s + area(P.f), 0))} m2 -> ${reeds} reed clumps, tidal flat ${Math.round(flats.reduce((s, P) => s + area(P.f), 0))} m2 -> ${mud} mud tiles, ${chans.length} channels, ${boards.length} boardwalks ${Math.round(boards.reduce((s, L) => s + len(L), 0))} m, booth ${Math.hypot(bx - best.x, bz - best.z).toFixed(0)} m out of the car park (park ${best.d.toFixed(0)} m away), ${pave.length} plaza tiles, ${parks.length} car parks`);
+  stats.push(`${id}: marsh ${Math.round(marsh.reduce((s, P) => s + area(P.f), 0))} m2, tidal flat ${Math.round(flats.reduce((s, P) => s + area(P.f), 0))} m2, ${chans.length} channels, ${boards.length} boardwalks ${Math.round(boards.reduce((s, L) => s + len(L), 0))} m, booth ${Math.hypot(bx - best.x, bz - best.z).toFixed(0)} m out of the car park (park ${best.d.toFixed(0)} m away), ${pave.length} plaza tiles, ${parks.length} car parks`);
 }
 const body = `// scripts/bake-wetlands.mjs output (do not edit by hand). OSM (ODbL) wetland, tidal flat, water, way, channel, path, park and car park\n`
   + `// shapes; reeds, mud, the ticket booth place and the plaza are generic and estimated. WETLANDS [id, marsh rings, tidal flat rings,\n`

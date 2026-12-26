@@ -19,6 +19,10 @@
 // 서울 낮은 집 색 강판 지붕(t 13): 위성 사진(창신, 삼선, 해방촌, 북정)에서 산비탈 낮은 집은 지붕마다 색이 다르다. 옥상을 통째로 덮은 파랑, 초록, 붉은 강판이 많고,
 //   한 집 지붕도 때운 토막마다 색이 다르다. 3 ~ 8.8 m k=2 집(워커 부속, 파라펫, 옥상 화분 자리 없음)에서 비탈(둘레 14 m 안 지반 차 3 m 이상)은 넷 중 셋, 평지는 일곱 중 하나.
 //   긴 쪽을 따라 6.5 m 이하 토막으로 덮고 ㄱ자 집은 토막마다 폭이 다르다. 이 집엔 다른 옥상 살림이 없다. 비율, 색, 크기는 모두 추정. 충돌체 없음
+// 거리에서 보이는 지붕선: 계단실은 원래 옥상 안쪽(중심과 꼭짓점 사이)에만 섰다. 폭 20 m 거리에서는 벽 끝이 그 앞을 가려 하늘에 아무것도 남지 않았다.
+//   실제 다세대와 상가는 계단이 바깥벽에 붙어 있어 계단실도 그 벽을 따라 옥상 위로 이어진다. 그래서 대부분을 앞이 트인 변의 벽에 붙이고(PF), 자리가 없을 때만 안쪽에 둔다
+//   계단실 지붕 위에는 물탱크(다세대 32%, 상가 24%) 또는 텔레비전 안테나(t 15, 다세대 34%)가 선다. 3층 넘는 상가와 업무 건물 여덟에 하나는 옥상 가장자리 두세 곳에
+//   이동통신 중계 안테나(t 14)가 있다. 비율, 높이, 자리는 모두 추정이다. 안테나에는 충돌체가 없다
 // 메시: 소품 종류마다 InstancedMesh 1개, 그리기는 prop-levels가 한 묶음으로, 절차 지오메트리(CC0 자산,문자,로고 없음), MeshLambertMaterial(vertexColors, 안테나만 양면)
 //   충돌체 추가 없음(옥상 보행,착지 판정 불변: 계단실은 통과됨)
 // 지방 저층 주택 색 강판 박공지붕(별도 층 public/props/metal-roofs.js가 이 make를 써서 그림, 서울 청크 밖 kr만): 서울 manifest에 없는 청크(korea-stream 전국 건물)의 k=2 주택 3~7.5m(단층 80%, 2층 50%),
@@ -28,16 +32,17 @@
 //   색 = 시골,지방 도시 칼라 강판(파랑 30%, 청록 10%, 빨강 20%, 고동 10%, 초록 30%), 추정(지붕 재질,색 데이터 없음). 이 집엔 다른 옥상 살림을 두지 않음
 // 번들 밖 모듈(public/props, totalJS 밖): 런타임은 src/street-props-bundle.js가 처음 쓸 때 URL로 한 번 받아 make(L)에 공용부를 넘김, 노드 검사는 src/roof-life.js가 같은 L로 묶음
 // L = { THREE(쓰는 클래스만), createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, lin }
+import { hallCircles, inTile } from './temple-houses.js';
 import { bareAt } from '../lib/tree-season.js';
 import { hypot as Mhypot } from '../lib/hyp.js';
 import { attachLevels } from '../app-ext/prop-levels.js';
 import { hillHome, GABLE as HILL_GABLE } from '../structs/hill-paint.js';
-import { tank, stair, condenser, dish, rail, bed, panelTank, unit, coping, room, lid, yard, parapetRail, sheetRoof } from './roof-models.js';
+import { tank, stair, condenser, dish, rail, bed, panelTank, unit, coping, room, lid, yard, parapetRail, sheetRoof, mast, aerial } from './roof-models.js';
 export function make({ THREE, createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, lin }) {
   const { atan2: Matan2, floor: Mfloor, abs: Mabs, min: Mmin, max: Mmax, round: Mround } = Math;
 
   // 종류 번호 t = 메시 순서(코드에선 숫자 그대로, 아래 표는 도구,검사용)
-  const T = { TANK: 0, STAIR: 1, AC: 2, DISH: 3, RAIL: 4, BED: 5, PANEL: 6, UNIT: 7, COPING: 8, ROOM: 9, LID: 10, YARD: 11, PRAIL: 12, SHEET: 13 }; // 6, 7 = 워커가 그린 네모 물탱크, 작은 실외기 상자를 감싸는 모양, 8 = 워커 파라펫 두겁
+  const T = { TANK: 0, STAIR: 1, AC: 2, DISH: 3, RAIL: 4, BED: 5, PANEL: 6, UNIT: 7, COPING: 8, ROOM: 9, LID: 10, YARD: 11, PRAIL: 12, SHEET: 13, MAST: 14, AERIAL: 15 }; // 6, 7 = 워커가 그린 네모 물탱크, 작은 실외기 상자를 감싸는 모양, 8 = 워커 파라펫 두겁
   const TANK_COL = [[0.78, 0.79, 0.8], [0.3, 0.48, 0.72], [0.86, 0.83, 0.72], [0.36, 0.56, 0.42]].map(lin); // 스테인리스, 파랑,아이보리,초록 FRP
   const WALL_COL = [[0.83, 0.81, 0.76], [0.7, 0.69, 0.67], [0.8, 0.74, 0.64], [0.67, 0.65, 0.61]].map(lin); // 계단실: 때 탄 흰 페인트, 시멘트 회색, 베이지, 짙은 미장(추정)
   const RAIL_COL = [[0.66, 0.69, 0.71], [0.6, 0.62, 0.63], [0.82, 0.8, 0.74], [0.36, 0.47, 0.4], [0.4, 0.31, 0.27]].map(lin); // 난간 칠: 스테인리스 둘, 아이보리, 짙은 초록, 고동(건물마다 하나, 추정)
@@ -74,6 +79,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
 
   // Same answer as insideWithMargin of src/rooftop-props.js (inside the outline and m or more from every wall), which makes lists for each
   // of the thousands of points asked. The cheap half first: most points that fail are outside.
+  const PF = 0.8, R0 = (w, d) => Mhypot(w, d) / 2; // PF = 계단실을 바깥벽에 붙이는 비율(추정)
   const insideBy = (P, n, x, z, m) => {
     if (!pip(x, z, P)) return false;
     for (let i = 0, j = n - 1; i < n; j = i++) {
@@ -150,7 +156,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       if (++nb % 4 === 0) yield;
       const P = b.pts, [cx, cz, s, n, gs] = ring(P, heightAt), D = s < 0 ? -1 : 1, A = Mabs(s) / 2;
       const top = b.top, h = top - Mmin(gs / n, heightAt(cx, cz)), bw = b.x1 - b.x0, bd = b.z1 - b.z0, bM = Mmin(bw, bd);
-      if (hanokSkip(hk, b, cx, cz, h)) continue;
+      if (hanokSkip(hk, b, cx, cz, h) || !kr && !k && hk?.some(([x, z, r2]) => (cx - x) ** 2 + (cz - z) ** 2 <= r2)) continue; // 서울 절 전각(temple-houses.js)도 기와지붕
       const villa = k === 2, com = k === 3 || k === 0, pub = k === 4 || k === 7, apt = k === 1;
       const hr = (a, c) => rnd(Mround(cx * a), Mround(cz * c));
       const own = parts.get(b.x0, b.z0) || [];
@@ -233,6 +239,39 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
         }
         return false;
       };
+      // 벽에 붙은 계단실: 앞이 트인 변(바깥 2, 4, 6 m에 건물이 없는 변)부터. 등 또는 옆(창 있는 쪽)이 벽을 따라가고 문은 옥상 안을 본다.
+      //   지붕판이 벽보다 0.13 m 나오므로 몸통은 벽에서 0.17 m 안에 둔다. 아무것도 벽 밖으로 나가지 않는다
+      let head = null;
+      const wallStair = (w, d, sh) => {
+        const E = [];
+        for (let i = 0; i < n; i++) {
+          const [ax, az, dx, dz, L] = edge(P, i, n), ux = dx / L, uz = dz / L, ix = -uz * D, iz = ux * D;
+          if (L < 3.6) continue;
+          const mx = ax + dx / 2, mz = az + dz / 2, open = [2, 4, 6].reduce((s, q) => s + !inR(mx - ix * q, mz - iz * q, 0), 0);
+          if (open) E.push([open * 100 + Mmin(L, 20) + hr(641 + i, 643) * 8, ax, az, ux, uz, ix, iz, L]);
+        }
+        E.sort((a, c) => c[0] - a[0]);
+        const back = hr(647, 653) < 0.45, way = hr(659, 661);
+        for (const [, ax, az, ux, uz, ix, iz, L] of E.slice(0, 3)) for (const b of [back, !back]) {
+          const run = b ? w : d, dep = b ? d : w, off = 0.17 + dep / 2, lo = 0.35 + run / 2, hi = L - lo;
+          if (hi < lo) continue;
+          for (const t of way < 0.35 ? [lo, hi, L / 2] : way < 0.7 ? [hi, lo, L / 2] : [L / 2, lo, hi]) {
+            const at = (u, v) => [ax + ux * (t + u) + ix * (off + v), az + uz * (t + u) + iz * (off + v)], [x, z] = at(0, 0);
+            const ok = [-1, 0, 1].every(a => [-1, 0, 1].every(c => { const [px, pz] = at(a * run / 2, c * dep / 2); return inside(px, pz, 0.15) && !inR(px, pz, 0.02); }));
+            if (!ok || !O.every(([a, c, q]) => Mhypot(Mmax(Mabs((a - x) * ux + (c - z) * uz) - run / 2, 0), Mmax(Mabs((a - x) * ix + (c - z) * iz) - dep / 2, 0)) > q)) continue;
+            // 문(+Z): 등이 벽이면 안쪽, 옆이 벽이면 변을 따라 넓은 쪽
+            const s = (cx - x) * ux + (cz - z) * uz >= 0 ? 1 : -1, fx = b ? ix : ux * s, fz = b ? iz : uz * s;
+            if (!inside(x + fx * (d / 2 + 0.7), z + fz * (d / 2 + 0.7), 0.2)) continue;
+            const yaw = Matan2(fx, fz), col = WALL_COL[Mfloor(hr(79, 83) * 4)];
+            O.push([x, z, R0(w, d)], [x + fx * (d / 2 + 0.6), z + fz * (d / 2 + 0.6), 0.6]);
+            out.push({ t: 1, x, y: top, z, yaw, s: [w, sh, d], col });
+            head = [x, z, w, d, yaw, sh];
+            return true;
+          }
+        }
+        return false;
+      };
+      const onHead = (x, z, m) => { if (!head) return false; const [a, c, w, d, yaw] = head, si = Math.sin(yaw), co = Math.cos(yaw), X = x - a, Z = z - c; return Mabs(X * co - Z * si) < w / 2 + m && Mabs(X * si + Z * co) < d / 2 + m; };
       // 강판 지붕: 앞 처마 0.45 m, 뒤 0.1 m, 옆 0.2 m
       const lidOn = (x, y, z, yaw, len, dep) => ({ t: 10, x: x + Math.sin(yaw) * 0.17, y, z: z + Math.cos(yaw) * 0.17, yaw, s: [len + 0.4, 1, dep + 0.55], col: LID_COL[Mfloor(hr(397, 401) * 10)] });
       // 1) 계단실: 2.4×3.0m(다세대) 또는 2.6×3.4m, 높이 2.5~2.8m, 긴 변과 나란히, 문(+Z)은 옥상 중심 쪽
@@ -240,7 +279,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       const roomed = !pent && !core && h >= 5 && h <= 25 && hr(53, 59) < pS && hr(337, 347) < (villa ? 0.5 : com ? 0.4 : 0) && roofRoom();
       if (!roomed && !pent && !core && h >= 6 && h <= 25 && hr(53, 59) < pS) {
         const w = villa ? 2.4 : 2.6, d = villa ? 3 : 3.4, sh = 2.5 + hr(61, 67) * 0.3, R = Mhypot(w, d) / 2, v0 = Mfloor(hr(71, 73) * n);
-        for (let i = 0; i < n * 2; i++) {
+        if (!(hr(619, 631) < PF && wallStair(w, d, sh))) for (let i = 0; i < n * 2; i++) {
           const [x, z] = tv((v0 + i) % n, i < n ? 0.55 : 0.3);
           const c = Math.cos(lyaw), si = Math.sin(lyaw), C = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, e]) => [x + c * a * w / 2 + si * e * d / 2, z - si * a * w / 2 + c * e * d / 2]);
           if (inside(x, z, R * 0.5) && C.every(([qx, qz]) => inside(qx, qz, 0.3)) && !inR(x, z, R) && fr(x, z, R)) {
@@ -250,13 +289,21 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
           }
         }
       }
+      // 가운데에 승강기 기계실이 있는 큰 건물(4층쯤부터)은 바깥벽 쪽 계단이 따로 있다: 그 계단실도 벽에 붙인다(상가 55%, 추정)
+      if (core && com && h <= 40 && hr(53, 59) < 0.55) wallStair(2.6, 3.4, 2.5 + hr(61, 67) * 0.3);
+      // 1-1) 벽에 붙은 계단실의 지붕 위: 물탱크 또는 텔레비전 안테나. 지붕 바닥은 턱보다 0.14 / 2.65만큼 낮다
+      if (head) {
+        const [x, z, w, d, yaw, sh] = head, y = top + sh * (1 - 0.14 / 2.65), si = Math.sin(yaw), co = Math.cos(yaw), v = hr(673, 677), wet = villa ? 0.32 : 0.24;
+        if (v < wet && !own.some(p => p.tank)) { const dd = 1.15 + hr(683, 691) * 0.3, q = -d / 2 + 0.95; out.push({ t: 0, x: x + si * q, y, z: z + co * q, yaw: 0, s: [dd, 1.1 + dd * 0.45, dd], col: TANK_COL[Mfloor(hr(89, 97) * 4)], hd: 1 }); }
+        else if (villa && v > 0.66) { const a = (hr(701, 709) < 0.5 ? -1 : 1) * (w / 2 - 0.3), q = -d / 2 + 0.35; out.push({ t: 15, x: x + co * a + si * q, y, z: z - si * a + co * q, yaw: DISH_YAW + 0.9 + hr(719, 727) * 0.5, s: [1, 0.85 + hr(733, 739) * 0.4, 1], r: 150 }); }
+      }
       // 2) 물탱크: 옥탑방 지붕 위(다세대) 또는 옥상 원통 1~2개, 지름 1.1~1.7m, 높이 1.5~2.3m(받침 포함)
       const tc = TANK_COL[Mfloor(hr(89, 97) * 4)];
       if (pent && villa && hr(101, 103) < 0.5) {
         const q = pent.pts, x = (q[0] + q[2] + q[4] + q[6]) / 4, z = (q[1] + q[3] + q[5] + q[7]) / 4, dd = 1 + hr(107, 109) * 0.3;
         out.push({ t: 0, x, y: pent.top, z, yaw: 0, s: [dd, 1.4 + dd * 0.4, dd], col: tc });
       }
-      if ((com && hr(113, 127) < 0.5 || pub && hr(113, 127) < 0.3 || villa && h < 6 && hr(113, 127) < 0.45) && A >= 40) {
+      if (!out.slice(o0).some(i => i.hd) && (com && hr(113, 127) < 0.5 || pub && hr(113, 127) < 0.3 || villa && h < 6 && hr(113, 127) < 0.45) && A >= 40) {
         const m = 1 + (!villa && A > 200 && hr(131, 137) < 0.5), dd = 1.1 + hr(139, 149) * 0.6, r = dd / 2 + 0.2, v0 = Mfloor(hr(151, 157) * n);
         for (let i = 0, c = 0; i < n && c < m; i++) {
           const [x, z] = tv((v0 + i) % n, 0.6);
@@ -316,6 +363,19 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
           const [x, z] = at(0); out.push({ t: 11, x, y: top, z, yaw: Matan2(ix, iz), r: 110 }); break;
         }
       }
+      // 5-3) 이동통신 중계 안테나: 변 안쪽 0.55 m, 서로 다른 변(앞이 트인 쪽 먼저) 두세 곳. 판은 바깥을 본다
+      if (com && h >= 11 && A >= 110 && hr(743, 751) < 0.13) {
+        const tall = 0.85 + hr(757, 761) * 0.45, E = [];
+        for (let i = 0; i < n; i++) { const e = edge(P, i, n); if (e[4] >= 4) E.push([!inR(e[0] + e[2] / 2 + e[3] / e[4] * D * 4, e[1] + e[3] / 2 - e[2] / e[4] * D * 4, 0) * 100 + e[4], i, e]); }
+        E.sort((a, c) => c[0] - a[0]);
+        for (const [, i, [ax, az, dx, dz, L]] of E.slice(0, 3)) {
+          const ux = dx / L, uz = dz / L, ix = -uz * D, iz = ux * D, q = hr(769 + i, 773) < 0.5 ? 0.9 : L - 0.9;
+          for (const t of [q, L - q, L / 2]) {
+            const x = ax + ux * t + ix * 0.55, z = az + uz * t + iz * 0.55;
+            if (inside(x, z, 0.5) && !inR(x, z, 0.45) && fr(x, z, 0.45)) { put(14, x, z, 0.45, { yaw: Matan2(-ix, -iz), s: [1, tall, 1], r: 280 }); break; }
+          }
+        }
+      }
       // 6) 난간: 변마다 안쪽 0.2m, 2m 이하 마디(마디마다 기둥 1개 + 위,중간 가로대), 높이 1.07m. 파라펫 충돌체 있으면 없음,
       //   변 바깥 1m가 다른 건물 안(맞벽)이거나 마디 가운데가 다른 건물 안이면 그 변 생략
       const pR = villa ? (h < 6 ? 0.35 : h < 9 ? 0.5 : 0) : com ? (h <= 25 ? 0.4 : 0) : pub ? 0.3 : 0;
@@ -328,7 +388,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
         const c = Math.ceil((L - 0.4) / 2), sl = (L - 0.4) / c, yaw = Matan2(ix, iz);
         for (let j = 0; j < c; j++) {
           const t = 0.2 + sl * (j + 0.5), x = ax + ux * t + ix * 0.2, z = az + uz * t + iz * 0.2;
-          if (inside(x, z, 0.1) && !inR(x, z, 0)) out.push({ t: 4, x, y: top, z, yaw, s: [sl, 1, 1], col: rc, r: 160 });
+          if (inside(x, z, 0.1) && !inR(x, z, 0) && !onHead(x, z, 0.2)) out.push({ t: 4, x, y: top, z, yaw, s: [sl, 1, 1], col: rc, r: 160 });
         }
       }
       // 6-1) 파라펫 위 관 난간: 두겁 가운데 선(바깥 두 점에서 0.07 m 안)을 따라 4 m 이하 토막으로 잇는다
@@ -341,7 +401,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
           const X = ax + dx / 2 + nx, Z = az + dz / 2 + nz;
           if (bAt(X, Z).some(o => o !== b && o.pts !== P && o.top > top && pip(X, Z, o.pts))) continue; // 낮은 이웃 위로는 난간이 보인다
           const m = Math.ceil(run / 4), sl = run / m, yaw = Matan2(nx, nz);
-          for (let j = 0; j < m; j++) { const t = 0.05 + sl * (j + 0.5); out.push({ t: 12, x: ax + ux * t - nx * 0.07, y: p.top + 0.04, z: az + uz * t - nz * 0.07, yaw, s: [sl, tall, 1], col, r: 100 }); }
+          for (let j = 0; j < m; j++) { const t = 0.05 + sl * (j + 0.5); if (head && [-0.5, -0.25, 0, 0.25, 0.5].some(q => onHead(ax + ux * (t + q * sl) - nx * 0.07, az + uz * (t + q * sl) - nz * 0.07, 0.2))) continue; out.push({ t: 12, x: ax + ux * t - nx * 0.07, y: p.top + 0.04, z: az + uz * t - nz * 0.07, yaw, s: [sl, tall, 1], col, r: 100 }); }
         }
       }
       // 걷기 충돌체(계단실,물탱크): 워커 옥탑방,물탱크 부속과 같은 모양 { pts, 상자, top, bx/bz = 소속 건물 x0/z0 } → push(벽)와 roofAt(위에 착지)이 그대로 씀.
@@ -376,7 +436,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
 
   // 로컬 지오메트리(y = 0 바닥, +Z 앞): 모양은 public/props/roof-models.js. 인스턴스 크기 s로 늘림. L: 2 디테일, 1 일반, 0 멀리
   // 텃밭은 겨울(가로수 잎 없는 철, public/lib/tree-season.js bareAt)에 마른 줄기만 남는다(추정)
-  const SHAPES = [tank, stair, condenser, dish, rail, bed, panelTank, unit, coping, room, lid, yard, parapetRail, sheetRoof];
+  const SHAPES = [tank, stair, condenser, dish, rail, bed, panelTank, unit, coping, room, lid, yard, parapetRail, sheetRoof, mast, aerial];
   function buildRoofGeometry(t, L = 1) {
     const d = SHAPES[t](L, bareAt()), g = new THREE.PlaneGeometry(1, 1), A = g.attributes.position.constructor;
     g.deleteAttribute('uv');
@@ -386,7 +446,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
     return g;
   }
   const buildRoofGeometries = (L = 1) => SHAPES.map((_, t) => buildRoofGeometry(t, L));
-  const MAX = [1500, 900, 3000, 1500, 6000, 600, 1500, 1500, 3000, 700, 900, 500, 900, 1200, 300];
+  const MAX = [1500, 900, 3000, 1500, 6000, 600, 1500, 1500, 3000, 700, 900, 500, 900, 1200, 300, 400];
 
   // kr = 서울 manifest에 없는 청크(전국 스트리밍 건물): 강판 박공지붕 대상
   const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
@@ -487,7 +547,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
     let all, levels, on = new Map();
     const api = createStreetProps({
       ...o, geometry: G[0], maxCount: 16500, radius: [320, 200], move: 60, target: 'coll', col: true,
-      compute: ctx => placeRoofLifeSteps({ ...ctx, kr: isKr(o, ctx), hk: isKr(o, ctx) ? hanokCircles(o) : [] }),
+      compute: ctx => placeRoofLifeSteps({ ...ctx, kr: isKr(o, ctx), hk: isKr(o, ctx) ? hanokCircles(o) : o.manifest?.origin ? inTile(hallCircles(o.manifest.origin), ctx) : [] }),
       write: () => {},
       onRebuild: placed => {
         // 충돌체 등록 집합을 반경 안 실제 항목에 맞춤(빠진 것은 그 목록에서 1개 제거, 새것은 추가)

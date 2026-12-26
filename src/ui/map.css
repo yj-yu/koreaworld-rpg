@@ -15,30 +15,45 @@
   #mini { width: 158px; height: 158px; right: 10px; bottom: 10px; }
 }
 
-/* The two map modes float over the canvas. Only destination picking needs a caption. */
 #bigmap::backdrop { background: transparent; }
 body:has(#ui-place[open]) #bigmap .map-action { visibility: hidden; }
 #bigmap .map-action { margin: auto; width: max-content; max-width: calc(100% - 24px); }
-#bigmap .map-mode { display: flex; gap: 8px; }
-#bigmap .map-mode label { position: relative; cursor: pointer; }
-#bigmap .map-mode input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-#bigmap .map-mode span {
-  display: flex; align-items: center; justify-content: center; gap: 7px;
-  box-sizing: border-box; min-height: var(--primary-size,max(40px,var(--tap))); padding-inline: 16px;
-  border: 1px solid #d1e6ff42; border-radius: 24px; background: #091525f0;
-  box-shadow: 0 3px 13px #02091545; color: var(--task-text,#f6f9fd);
-  font-size: var(--control-type,14px); font-weight: 700; line-height: 1.2;
+/* Hint, then the card of the chosen place (public/ui/map-place.js). */
+#bigmap .map-tip {
+  margin: 0; padding: 11px 16px; border: 1px solid #d1e6ff42; border-radius: 24px; background: #091525f0;
+  box-shadow: 0 3px 13px #02091545; color: var(--task-text,#f6f9fd); font-size: var(--control-type,14px); font-weight: 650; line-height: 1.3; text-align: center;
 }
-#bigmap .world .map-mode span::before {
-  content: ''; width: 18px; height: 18px; flex: none; background: currentColor;
-  mask: var(--icon-route) center / contain no-repeat;
+#bigmap .chosen .map-tip, #bigmap.picking :is(.map-tip,#map-place) { display: none; }
+#bigmap .chosen.map-action { width: min(400px,100% - 24px); }
+#map-place { box-sizing: border-box; padding: 12px; border: 1px solid #c4d8f447; border-radius: 18px; background: #091525f5; box-shadow: 0 6px 22px #03132870; color: #f6f9fd; }
+#map-place [hidden], #map-place[hidden] { display: none !important; }
+.mp-top { display: flex; align-items: center; gap: 6px; padding-left: 4px; }
+.mp-top > div { flex: 1; min-width: 0; }
+#mp-name { display: block; font-size: 17px; line-height: 1.3; font-weight: 760; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#mp-way { display: block; margin-top: 2px; color: var(--task-soft,#d2deed); font-size: 12.5px; }
+#mp-way:empty { display: none; }
+html body #bigmap #map-place button {
+  display: flex; align-items: center; justify-content: center; gap: 5px; box-sizing: border-box; min-height: 44px; margin: 0; padding: 4px 10px;
+  border: 1px solid #ffffff1f; border-radius: 13px; background: #1b2b41; color: inherit; font: 700 13px/1.25 var(--task-font,system-ui); cursor: pointer;
 }
-#bigmap .world #map-details + span::before { mask-image: var(--icon-directions); }
-#bigmap .map-mode label:hover span { background: #18334e; }
-#bigmap .map-mode :checked + span { color: #091525; background: var(--gold,#ffdb7d); border-color: transparent; font-weight: 800; }
-#bigmap .map-mode :focus-visible + span { outline: 2px solid var(--task-sky,#8fdafa); outline-offset: 2px; }
-#bigmap .map-mode label:active span { filter: brightness(.84); }
-#bigmap:not(.picking) .hint, #bigmap.picking .map-mode { display: none; }
+html body #bigmap #map-place button:hover:enabled { background: #28405e; }
+html body #bigmap #map-place button:disabled { opacity: .5; cursor: default; }
+html body #bigmap #map-place :is(#mp-save,#mp-clear) { background: transparent; }
+#mp-save:disabled svg path { fill: var(--gold,#ffdb7d); stroke: var(--gold,#ffdb7d); }
+html body #bigmap #map-place #mp-save:disabled { opacity: 1; }
+html body #bigmap #map-place #mp-set { width: 100%; margin-top: 10px; background: #f5f9ff; color: #0a1b30; }
+.mp-go { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 10px; }
+html body #bigmap #map-place .mp-go button { flex-direction: column; gap: 2px; min-height: 74px; padding: 8px 4px; text-align: center; }
+html body #bigmap #map-place .mp-go #mp-self { background: #2563eb; border-color: transparent; }
+html body #bigmap #map-place .mp-go #mp-self:hover { background: #3b76f2; }
+.mp-go small { min-height: 1.25em; font-size: 12px; font-weight: 600; opacity: .86; }
+@media (max-height: 540px) {
+  #map-place { padding: 8px 10px; }
+  html body #bigmap #map-place .mp-go button { min-height: 58px; padding: 4px; }
+  .mp-go { margin-top: 6px; }
+  #bigmap .chosen.map-action { width: min(400px,100% - 150px); }
+}
+#bigmap:not(.picking) .hint { display: none; }
 #bigmap.picking .map-action {
   width: min(324px,100% - 24px); text-align: center; box-sizing: border-box;
   background: var(--task-bg,#091525f5); padding: 10px; border: var(--task-rule,1px solid #c4d8f447);

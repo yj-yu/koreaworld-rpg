@@ -1,0 +1,19 @@
+{
+  "id": "jeju-old-provincial-office",
+  "kind": "landmark",
+  "name": "Former Jeju Provincial Office (구 제주도청사)",
+  "files": [
+    "models/heroes/jeju-old-provincial-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.531189,
+    33.499571
+  ],
+  "notes": "Built in 1952 during the Korean War, two storeys with a porch part of three, 807.8 m2 on the ground, white walls, blue tiles, tower over the porch, window bays that stand forward at both sides. Outline and heading from the regional map; the porch is on it and faces the main street. The listed block is taken as 45 m long, which gives the documented area. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001550000000-50; official photographs were compared by eye only. Estimated: all heights, the rear, the ground floor of the porch, the position of the forward bays, and the plain later wings that fill the rest of the mapped outline. Banners and slogans on the photographs are left out."
+}

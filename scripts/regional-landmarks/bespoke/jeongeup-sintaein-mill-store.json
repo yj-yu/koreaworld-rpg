@@ -1,0 +1,65 @@
+{
+ "hero": {
+  "id": "jeongeup-sintaein-mill-store",
+  "name": "정읍 신태인 구 도정공장 창고",
+  "gu": "정읍",
+  "lat": 35.688757,
+  "lon": 126.886319,
+  "h": 9.14,
+  "exclusionRadius": 35,
+  "exclusionOutline": [
+   [
+    33.76,
+    -8.95
+   ],
+   [
+    -26.23,
+    23.06
+   ],
+   [
+    -33.72,
+    9.04
+   ],
+   [
+    26.28,
+    -22.98
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 10.24,
+ "meta": {
+  "id": "jeongeup-sintaein-mill-store",
+  "r": 35,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/jeongeup-sintaein-mill-store.glb",
+  "ry": -2.6515,
+  "coll": [
+   [
+    -33.6,
+    33.6,
+    -7.65,
+    7.55,
+    5.6
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.688757,
+  126.886319,
+  38,
+  "실제 건물 정읍 신태인 구 도정공장 창고"
+ ],
+ "i18n": {
+  "정읍 신태인 구 도정공장 창고": "Former Rice Mill Store at Sintaein, Jeongeup",
+  "정읍": "Jeongeup"
+ }
+}

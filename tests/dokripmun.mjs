@@ -22,6 +22,24 @@ const near = (a, b) => assert.ok(Math.abs(a - b) < .003, a + ' / ' + b);
 
 for (const face of [-1, 1]) {
   const depth = (x, y) => 5 - ray(point(face * x, y, face * 5), 0, -face);
+  // 앞뒤 이맛돌의 오얏꽃, 양쪽 기둥에서 이어지는 홍예석과 줄눈.
+  const flower = depth(.01, 7.38);
+  near(flower, 3.316);
+  assert.ok(flower > depth(.26, 7.38) + .04);
+  const spring = o.passH - o.passW / 2;
+  for (const side of [-1, 1]) {
+    const ring = (r, a) => depth(side * r * Math.cos(a), spring + r * Math.sin(a));
+    for (const deg of [6, 19, 32, 45, 58, 70]) {
+      const a = deg * Math.PI / 180;
+      near(ring(2.1, a), o.D / 2 + .13);
+      near(ring(2.7, a), o.D / 2);
+      assert.equal(ring(1.4, a), -Infinity);
+    }
+    near(ring(2.1, Math.PI / 14), o.D / 2 + .115);
+    // 홍예석 아랫면이 벽 앞에서 통로 안쪽까지 끊김 없이 이어진다.
+    const vault = z => ray(point(side * .95, 1, face * z), 1, 0);
+    near(vault(o.D / 2 + .06), vault(.1));
+  }
   // Seen from outside, the plaques read right to left on both sides.
   // Sample a stroke and its negative space on each of the three characters.
   for (const [x, y] of [[-1.65, 12.6], [.4, 12.54], [1.25, 12.45]])
@@ -45,7 +63,6 @@ for (const face of [-1, 1]) {
     assert.ok(ray(p, 0, -face) > 16);
   }
 }
-near(5 - ray(point(.01, 7.38, 5), 0, -1), 3.316);
 near(ray(point(0, 1, 0), 1, 0), 5.75);
 near(ray(point(.35, 1, 0), 1, 0), 5.8);
 for (const { lx, lz } of o.pillars) {

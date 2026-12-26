@@ -28,6 +28,7 @@ import {
 } from '../research/seoulsim/paper-protocol.mjs';
 import { MacroEngine, serveMacro } from '../research/seoulsim/macro-service.mjs';
 import { toCsv, exportPaperArtifacts } from '../scripts/export-paper-artifacts.mjs';
+import { decodeCompactCorpus, SCHEMA_V1 } from '../research/seoulsim/society/persona-modules/codec-compact.mjs';
 
 const BANNED_PUNCT_RE = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0x00b7) + ']');
 
@@ -466,7 +467,12 @@ function parseCsvStrict(text) {
   // 5a. Item 1: Counterfactual sensitivity on Distortion #4 (socialDesirabilityBias) & Distortion #1/#2 (flat clones)
   const tmpPert = fs.mkdtempSync(path.join(os.tmpdir(), 'koop-ta-pert-'));
   try {
-    const rawCorpus = JSON.parse(fs.readFileSync('research/seoulsim/data/kr-deep-personas.json', 'utf8'));
+    const rawDisk = JSON.parse(fs.readFileSync('research/seoulsim/data/kr-deep-personas.json', 'utf8'));
+    const rawCorpus = {
+      ...decodeCompactCorpus(rawDisk, { includeInterview: false }),
+      schema: SCHEMA_V1,
+      version: 1,
+    };
     const baseAudit = runTwinDistortionAudit(null, { seed: 2026 });
     assert.equal(baseAudit.ok, true);
     assert.equal(baseAudit.status, 'ok');

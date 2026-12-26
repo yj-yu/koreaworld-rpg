@@ -1,0 +1,86 @@
+{
+ "hero": {
+  "id": "dalseong-hamokjeong",
+  "name": "달성 하목정",
+  "gu": "달성",
+  "lat": 35.881461,
+  "lon": 128.397441,
+  "h": 7.65,
+  "exclusionRadius": 15,
+  "exclusionOutline": [
+   [
+    -12.04,
+    -8.72
+   ],
+   [
+    9.33,
+    -9.77
+   ],
+   [
+    10.25,
+    8.91
+   ],
+   [
+    -11.12,
+    9.96
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 28.14,
+ "meta": {
+  "id": "dalseong-hamokjeong",
+  "r": 15,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.9,
+  "glb": "models/heroes/dalseong-hamokjeong.glb",
+  "ry": 0.0491,
+  "coll": [
+   [
+    -6.65,
+    2.6,
+    -3.6,
+    3.85,
+    3.7
+   ],
+   [
+    1.7,
+    6.5,
+    -5.6,
+    5.3,
+    4.2
+   ],
+   [
+    8.9,
+    9.5,
+    -8.9,
+    5.5,
+    2
+   ],
+   [
+    -11,
+    9.5,
+    -8.9,
+    -8.3,
+    2.4
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.881461,
+  128.397441,
+  18,
+  "실제 건물 달성 하목정"
+ ],
+ "i18n": {
+  "달성 하목정": "Hamokjeong House, Dalseong",
+  "달성": "Dalseong"
+ }
+}

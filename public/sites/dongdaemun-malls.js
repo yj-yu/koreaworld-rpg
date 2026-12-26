@@ -133,7 +133,7 @@ export async function create(kit) {
   }
   function itemMenu(m, name, kind, q, id) {
     const price = asked.get(id) ?? q.won, title = tr(q.colour) + ' ' + tr(q.name), rows = [['사서 입고 가기', price, () => buy(m, q, price)]];
-    if (m.deal && !asked.has(id)) rows.push(['조금만 깎아 주세요', null, () => { const n = haggle(q.won, id, kit.hour()); asked.set(id, n); kit.toast(n === q.won ? '사장님: 이건 정말 남는 게 없어요.' : n < q.won * .72 ? '사장님: 마지막 손님이니까 특별히 {won}에 가져가요!' : '사장님: 그럼 {won}만 주세요.', { won: won(n) }); itemMenu(m, name, kind, q, id); }]);
+    if (m.deal && !asked.has(id)) rows.push(['조금만 깎아 주세요', null, () => { const n = haggle(q.won, id, kit.hour()); asked.set(id, n); kit.says(n === q.won ? '사장님: 이건 정말 남는 게 없어요.' : n < q.won * .72 ? '사장님: 마지막 손님이니까 특별히 {won}에 가져가요!' : '사장님: 그럼 {won}만 주세요.', { won: won(n) }); itemMenu(m, name, kind, q, id); }]);
     rows.push(['거울에 대 보기', null, () => { const p = me(); if (!p) return false; const a = judge(look(), themeOf(today().day)).score, l = dressed(p, q), b = judge(lookOf(l), themeOf(today().day)).score; kit.toast(b > a + 3 ? '오늘 주제에 더 잘 어울려요!' : b < a - 3 ? '예쁘지만 오늘 주제와는 멀어져요.' : '지금 옷과 비슷하게 어울려요.'); return false; }], ['다시 걸어 두기', null, () => floorMenu(m, name, kind)]);
     kit.menu(title, price < q.won ? kit.fill('{old}에서 {now}으로 깎았어요.', { old: won(q.won), now: won(price) }) : '옷걸이에서 꺼내 봤어요.', rows);
   }

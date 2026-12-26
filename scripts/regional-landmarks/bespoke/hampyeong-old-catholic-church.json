@@ -1,0 +1,102 @@
+{
+ "hero": {
+  "id": "hampyeong-old-catholic-church",
+  "name": "구 함평성당",
+  "gu": "함평",
+  "lat": 35.062292,
+  "lon": 126.516478,
+  "h": 18.85,
+  "exclusionRadius": 20,
+  "exclusionOutline": [
+   [
+    7.81,
+    6.08
+   ],
+   [
+    7.6,
+    4.39
+   ],
+   [
+    -14.23,
+    7.12
+   ],
+   [
+    -15.54,
+    -3.4
+   ],
+   [
+    13.23,
+    -7
+   ],
+   [
+    13.15,
+    -7.69
+   ],
+   [
+    17.02,
+    -8.17
+   ],
+   [
+    18.63,
+    4.72
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 22.66,
+ "meta": {
+  "id": "hampyeong-old-catholic-church",
+  "r": 20,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.1,
+  "glb": "models/heroes/hampyeong-old-catholic-church.glb",
+  "ry": 1.6952,
+  "coll": [
+   [
+    -4.75,
+    4.75,
+    -14.4,
+    14.85,
+    11
+   ],
+   [
+    -6.9,
+    -4.75,
+    7.4,
+    13.6,
+    4.5
+   ],
+   [
+    -7,
+    -6.6,
+    13.6,
+    17.7,
+    5
+   ],
+   [
+    5.5,
+    5.9,
+    17.3,
+    17.7,
+    5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.062292,
+  126.516478,
+  23,
+  "실제 건물 구 함평성당"
+ ],
+ "i18n": {
+  "구 함평성당": "Former Hampyeong Catholic Church",
+  "함평": "Hampyeong"
+ }
+}

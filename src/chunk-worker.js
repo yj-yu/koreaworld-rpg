@@ -297,11 +297,9 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     bIdx++;
     const { h, k, flags, pts: P } = b, isFill = !!(flags & BFLAG_FILL), n = P.length >> 1;
     if (n < 3) continue;
-    if (SM?.pr(key,P,wallB,roadB,isNear && coll) || hanok[bIdx] == 1) { veto.push(bIdx); continue; }
+    if (SM?.pr(key,P,wallB,roadB,isNear && coll,b) || hanok[bIdx] == 1) { veto.push(bIdx); continue; }
     let gmin = INF, gmax = -INF, gsum = 0, cx = 0, cz = 0, s = 0, bl = 0, ax = 0, az = 0, EL = [];
     const [x0, z0, x1, z1] = polyBB(P);
-    // hideBuildings preserves ids by collapsing every corner to one point. Do not emit an invisible bollard.
-    if (x0 === x1 && z0 === z1) continue;
     for (let i = 0; i < n; i++) {
       const x = P[i * 2], z = P[i * 2 + 1], g = ht(x, z);
       gmin = min(gmin, g); gmax = max(gmax, g); gsum += g; cx += x; cz += z;
@@ -312,6 +310,8 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       for (let t = 1; t < 8; t++) gmin = min(gmin, ht(mix(x, xj, t / 8), mix(z, zj, t / 8)));
       if (L > bl) { bl = L; ax = ex; az = ez; }
     }
+    // hideBuildings preserves ids by collapsing every corner to one point. Do not emit an invisible bollard.
+    if (!bl) continue;
     const [a0, w0, a1, w1] = polyBB(P, ax, az);
     cx /= n; cz /= n;
     const bA = (x1 - x0) * (z1 - z0), bM = min(x1 - x0, z1 - z0);
@@ -327,12 +327,13 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     // The lobby GLB already supplies the window sills and fins.
     const cladLobby = isNear && fitted?.fitted && fitted.deck != null && fitted.glassLobby;
     const gc = ht(cx, cz), base = gmin - 1.2, datum = min(gsum / n, gc);
-    const top = max(datum + (fitted?.deck ?? h), gmax + 2.6);
+    const top = max(datum + (fitted?.deck ?? h), gmax + min(h, 2.6));
     if (walls?.(b, wallB, isNear && detB, coll, base, top, ht, box, quad, earcut, ax, az, a0, w0, a1, w1, I.roofPalette || [])) continue;
     const r = hr(3, 3), r2 = rR(qz * 5, qx * 2), norm = !palaceGate && !isFill, jt = x => .93 + x * .14;
     const ov = norm && hitC(I.bldgColors, qx, qz), os = i => ov.slice(i, i + 3);
     // Registered new apartment towers (window patterns 9 and up) have flush walls and a roof of their own.
-    const est = ov?.[12] % 1 > .08;
+    // Halfway between codes 8 and 9. Even 2.08 % 1 can exceed .08 on a shop with piers.
+    const est = ov?.[12] % 1 > .085;
     const era = ERA[b.q ?? bIdx] || 0;
     const glass = ov ? ov[12] == 4 : norm && procGlass(flags, k, eraNoCurtain(era) ? 0 : h, r2); // 높이 0: 절차적 유리 규칙(h ≥ 20, 40)만 끄고 데이터 유리 플래그는 그대로
     const pal = glass ? TB[0] : norm && eraPalette(TB[18], era, k) || (walls || TB[2])[k] || TB[2][0];
@@ -383,7 +384,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       const dx = xj - xi, dz = zj - zi, L = hypot(dx, dz);
       if (L < .05) continue;
       const ux = dx / L, uz = dz / L, ep = (t, o) => [xi + dx * t + nx * o, zi + dz * t + nz * o];
-      let nx = uz, nz = -ux; if (s < 0) nx = -nx, nz = -nz;
+      const nx = s < 0 ? -uz : uz, nz = s < 0 ? ux : -ux;
       if (isNear && PROFILE[13].every(t => inB(...ep(t, -.2), P, h))) xi -= nx * .05, zi -= nz * .05, xj -= nx * .05, zj -= nz * .05;
       const shade = .9 + .1 * abs(nx);
       // 절차적 추정: 다세대/단독(k 2)의 창 한 칸도 안 되는 짧은 변(곡선,모따기 모서리를 쪼갠 1~1.5m 변, 1/4 표본 k 2 변 81만 중 약 12만)은 창 1칸이 변 폭에 눌려 실 같은 틈 창이 됨(survey 이화동 컷, A5az nit 1).
@@ -435,13 +436,12 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
                 const far = max(abs(cx), abs(cz)) > 13e4, depth = far ? .06 : .015;
                 const clear = max(st, ...[a, .5, 1 - a].map(t => ht(...ep(t, depth)) + 2.6));
                 const metal = wc.map(v => (.14 + .34 * v) * shade);
-                const section = [[-.12, 0, mul(metal, .36)], [-.06, depth, metal], [.09, 0, mul(metal, 1.22)]];
+                const section = AR[12].map(([y, d, k]) => [y, ...ep(a, d * depth), ...ep(1 - a, d * depth), mul(metal, k)]);
                 for (let f = 2; f < 5 && f < rows; f++) {
                   const y = gc + f * floorA;
-                  if (y - .12 <= clear || far && (abs(y - st - 2.7) < .55 || abs(y - st - 5.5) < .55)) continue;
+                  if (y - .12 <= clear || far && AR[13].some(d => abs(y - st - d) < .55)) continue;
                   const start = detB.p.length / 3;
-                  for (const [dy, d, c] of section) {
-                    const [x, z] = ep(a, d), [u, v] = ep(1 - a, d);
+                  for (const [dy, x, z, u, v, c] of section) {
                     const j = detB.v(x, y + dy, z, nx, 0, nz, c);
                     detB.v(u, y + dy, v, nx, 0, nz, c);
                     if (j > start) detB.q(j - 2, j - 1, j + 1, j);
@@ -458,7 +458,11 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       const c0 = mul(wc, shade * (sideWall ? .94 : 1));
       const uLo = nw ? sideWall && c0[0] - c0[2] > (c0[0] + c0[1] + c0[2]) / 8 ? -.06 : .06 : u0, uHi = nw ? .06 : u1;
       const gi = W == wallB ? ht(xi, zi) : 0, gj = W == wallB ? ht(xj, zj) : 0, gL = min(gi, gj) || gc;
+      // A tall storefront can swallow an entire registered upper row.
+      // Keep the recorded count when every remaining floor has room for
+      // a window, including the short strip below a low parapet.
       const up = lo > base, row = round((lo - gc) / floorA);
+      const fit = up && row > 1 && (dm >> 4 & 255) > 1 && facadeTop - lo >= (rows - 1) * 1.2;
       const aoY = gc + 3.2, ao = detailFacade && !up && aoY < facadeTop - .5;
       const pil = ao && piloti, lb = ao && glass && h >= 20;
       // geo.v copies RGB immediately. Reuse the two shades across the wall.
@@ -466,10 +470,10 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
       // The lobby shade boundary is not a storey. Keep the vertical
       // texture scale continuous even through the buried skirt.
       // A shop front ends anywhere in a storey: the row above it starts there, a little lower or taller, with whole windows.
-      const wv = (j, y, color = c0) => W.v(j ? xj : xi, y, j ? zj : zi, nx, 0, nz, color, ovDet || (y - (j ? gj : gi)), cladLobby ? .06 : j ? uHi : uLo, (up && y == lo ? row : (y - gc) / floorA) + lightV);
+      const wv = (j, y, color = c0) => W.v(j ? xj : xi, y, j ? zj : zi, nx, 0, nz, color, ovDet || (y - (j ? gj : gi)), cladLobby ? .06 : j ? uHi : uLo, (up && y == lo ? fit ? 1 : row : (y - gc) / floorA) + lightV);
       const A = pil || wv(0, lo, foot), Bv = pil || wv(1, lo, foot);
       let A2 = A, B2 = Bv;
-      if (ao || up) {
+      if (ao || up && !fit) {
         const y = min(up ? gc + (row + 1) * floorA : pil ? gL + 2.6 : lb ? gc + 1.8 * floorA : aoY, facadeTop); // uphill piloti edge: never above the top band (an upside-down facade quad lay on it, 0 cm)
         // On a slope the opening ends anywhere in a storey. Plain wall reaches up past the lintel of a window it would cut.
         const y2 = pil ? max(y, gc + floorA * (ceil((y - gc) / floorA - 1.2) + .92)) : y;

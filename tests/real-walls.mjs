@@ -26,7 +26,19 @@ for (const [style, code] of Object.entries(styles)) {
   }
 }
 const wall = read('data/shaders/streamer-shaders/wall.1.1.glsl');
-assert.ok(wall.includes('int(mod(vR01D,1000.)*.1+.5)') && wall.includes('wA=wPt>8?8:wPt>0?wPt-1:'));
+assert.ok(wall.includes('int(vR01D*.1+.5)%100') && wall.includes('wA=wPt>8?8:wPt>0?wPt-1:'));
+// Perspective interpolation can undershoot even a constant integer attribute.
+// Test either side of each cladding boundary and all named patterns, including estates.
+for (const code of Object.values(styles)) for (const pattern of [0, ...Object.values(patterns)]) {
+  const exact = code + pattern * 10;
+  const expected = wallClass(.5, .5, .5, exact, 1, 0, 0, 0)[0];
+  for (const delta of [-.004, -.0005, 0, .0005, .004]) {
+    const sample = Math.fround(exact + delta);
+    const gpu = Math.trunc(Math.fround(Math.fround(sample * Math.fround(.1)) + .5)) % 100;
+    assert.equal(gpu, pattern, 'fragment at ' + sample);
+    assert.equal(wallClass(.5, .5, .5, sample, 1, 0, 0, 0)[0], expected, 'relief at ' + sample);
+  }
+}
 console.log(buildings.length + ' real walls, ' + Object.keys(patterns).length + ' window patterns agree');
 
 // Names on pale walls get dark letters, on dark or glass walls white ones.

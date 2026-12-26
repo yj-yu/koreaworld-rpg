@@ -1,0 +1,19 @@
+{
+  "id": "okcheon-catholic-church",
+  "kind": "landmark",
+  "name": "Okcheon Catholic Church (옥천성당)",
+  "files": [
+    "models/heroes/okcheon-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.571108,
+    36.304941
+  ],
+  "notes": "Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000070000000: rebuilt in 1955, transept and altar end added in 1991, cement brick with sprayed cement, gabled arched porches, tower in the middle, 749.3 m2. Plan and heading from the mapped outline. Forms and colours after the official photographs. Estimated: all heights, the number of window pairs, the back wall, the shrubs."
+}

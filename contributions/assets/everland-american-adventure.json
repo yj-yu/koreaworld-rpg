@@ -1,0 +1,19 @@
+{
+  "id": "everland-american-adventure",
+  "kind": "landmark",
+  "name": "Everland American Adventure Halls (에버랜드 아메리칸 어드벤처 건물)",
+  "files": [
+    "models/heroes/everland-american-adventure.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.20305,
+    37.291107
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/park-buildings.mjs. Footprints and names: OpenStreetMap (ODbL), ways 614543475, 614543476, 614543479, 614543480, 614543481, 614628660, 614628661, 614628662. It takes the place of the ordinary buildings that the city generator would put here. Estimates: heights, walls, shop fronts, awnings, colours and roofs; what the satellite picture shows between the trees (Esri World Imagery, viewed only) is white flat roofs with domes at Global Fair. No signs or brands."
+}

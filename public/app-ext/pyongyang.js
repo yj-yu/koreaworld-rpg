@@ -636,7 +636,7 @@ function buildingClock(T,group,site) {
 // Neighbouring heritage packs share one pair of atlases. Evicting the last
 // one releases both textures and any reflective finish.
 export function highlightedFinish(palette,key) {
-  return key==='tv'?palette.gallery():palette.cast(key==='chollima'||key==='samjiShore');
+  return (key==='tv'||key==='chongjinTheatre')?palette.gallery():palette.cast(key==='chollima'||key==='samjiShore');
 }
 export const windowLight=hour=>Math.max(.09,Math.min(1,Math.abs(hour-12)-5.65))*.95;
 export const reflectedLight=hour=>.035+.31*Math.max(0,cos((hour-12)*PI/13));

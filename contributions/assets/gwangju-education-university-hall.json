@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-education-university-hall",
+  "kind": "landmark",
+  "name": "Gwangju National University of Education Main Hall (광주교육대학교 본관)",
+  "files": [
+    "models/heroes/gwangju-education-university-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.925185,
+    35.165445
+  ],
+  "notes": "Built in 1939 as classrooms of the Gwangju normal school, two storeys of red brick, 2,356.47 m2, projecting porch, gable over the middle of the front, above the porch a round-arched window carried by a half-round corbel. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000970000000-24; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, number of windows, rear side, door behind the porch (hidden by trees in the photographs), planting. The porch stands off the exact middle as the mapped outline has it."
+}

@@ -1,0 +1,72 @@
+{
+ "hero": {
+  "id": "gurye-cheoneunsa-geungnakbojeon",
+  "name": "구례 천은사 극락보전",
+  "gu": "구례",
+  "lat": 35.273908,
+  "lon": 127.476326,
+  "h": 10.44,
+  "exclusionRadius": 13,
+  "exclusionOutline": [
+   [
+    -8.34,
+    -7.52
+   ],
+   [
+    9.04,
+    -6.66
+   ],
+   [
+    8.22,
+    10.02
+   ],
+   [
+    -9.16,
+    9.16
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 219.48,
+ "meta": {
+  "id": "gurye-cheoneunsa-geungnakbojeon",
+  "r": 15,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.8,
+  "glb": "models/heroes/gurye-cheoneunsa-geungnakbojeon.glb",
+  "ry": -0.0491,
+  "coll": [
+   [
+    -8.4,
+    8.4,
+    -6.7,
+    7.1,
+    0.95
+   ],
+   [
+    -5.1,
+    5.1,
+    -4.2,
+    4.2,
+    7.95
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.273908,
+  127.476326,
+  16,
+  "실제 건물 구례 천은사 극락보전"
+ ],
+ "i18n": {
+  "구례 천은사 극락보전": "Geungnakbojeon Hall of Cheoneunsa Temple, Gurye",
+  "구례": "Gurye"
+ }
+}

@@ -2,10 +2,14 @@
 // the boats of the water ride and the monorail.
 // One mesh with a bone for each moving part (magic-island.bin, written by scripts/blender/gen_a79_magic_island.py), so all of it is one draw.
 // Anyone can get on (E) with a day ticket while a ride stands still. C changes between the rider's eyes and the view from outside.
+import { createPass, atSeat, releaseSeat } from './visit.js';
 import { createVisitors, crowd } from './visitors.js';
 import { createRideSound } from './ride-sound.js';
+import { nightMap } from './night-map.js';
 import { LENGTH, raised, stage, drop, swing, bungee, chairs, pipe, boat, spray, wave, rail, CARS, BURSTS, fare, opened } from './ride-motion.js';
 const { hypot, sin, cos, atan2, PI, min, max, floor, ceil, abs } = Math;
+const PASS = 'seoulworld-rpg:rides-pass';
+const storage = { read: () => localStorage.getItem(PASS), write: day => localStorage.setItem(PASS, day) };
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 const UP_BY = .62, SIT = .46, EYE = .8, LIFT = { drop: 3, swing: 3, bungee: 2, chairs: 2, spin: 2 };
 export const RIDES = {
@@ -25,16 +29,16 @@ const part = (kind, car) => (TOURS[kind].cars > 1 ? kind + '-' + car : kind);
 // Way in from the street through the hall, and the head of the long bridge behind it. Metres from the island.
 export const DOORS = [[-137.4, -123.9], [-217.7, -118.7]], HEAD = [-70.6, -125.6];
 
-const FLOOD = .12; // share of the floodlights in the glow of a bulb (estimate)
 // How bright the bulbs are; the light of a lamp post, 3.5 m high, against a street lamp, and how far it reaches (estimates)
 const GLOW = 3, POST = [1.5, 1.6];
 // Floodlights: colour and strength for each material of the castle, and the faint light of thousands of small bulbs on the island (estimates)
 const LIT = { Park_Atlas: [0xffdfb4, .08], Castle_Stone_Masonry: [0xffdfb4, .34], Royal_Blue_Spire_Roofs: [0xcfdcff, .5], Gold_Trim_Ironwork: [0xffc873, .16] };
 
-export async function createIsland({ THREE, scene, assetUrl }) {
+export async function createIsland({ THREE, scene, assetUrl, signal, data }) {
   const g = () => globalThis.__game, tr = (s, o = {}) => globalThis.__i18n?.tr?.(s.replace(/\{(\w+)\}/g, (m, k) => o[k] ?? m)) ?? s.replace(/\{(\w+)\}/g, (m, k) => o[k] ?? m);
   const say = (s, o) => g()?.toast?.(tr(s, o));
-  const buf = await fetch(assetUrl('rides/magic-island.bin')).then(r => { if (!r.ok) throw new Error('rides ' + r.status); return r.arrayBuffer(); });
+  const buf = data ?? await fetch(assetUrl('rides/magic-island.bin'), { signal }).then(r => { if (!r.ok) throw new Error('rides ' + r.status); return r.arrayBuffer(); });
+  if (signal?.aborted) return;
   const bytes = new Uint8Array(buf), cut = bytes.indexOf(10) + 1, head = JSON.parse(new TextDecoder().decode(bytes.subarray(0, cut))), { n, parts } = head;
   const o = g().manifest.origin, X = (head.origin.lon - o.lon) * o.kx, Z = (o.lat - head.origin.lat) * o.kz, Y = head.level;
   const by = Object.fromEntries(parts.map((p, i) => [p.name, { ...p, i }]));
@@ -50,18 +54,7 @@ export async function createIsland({ THREE, scene, assetUrl }) {
   geo.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(buf, cut + n * 12, n * 4), 4, true));
   geo.setAttribute('skinIndex', new THREE.BufferAttribute(bone, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4, true));
   geo.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, cut + n * 16, head.i), 1));
-  // After dark the bulbs (alpha 0 in the file) glow and floodlights show the rides in their own colours: a small map holds the colours of each
-  // connected piece side by side, so that a face between two shades never runs over the colours of another piece.
-  const color = geo.attributes.color.array, uv = new Float32Array(n * 2), of = i => (color[4 * i] << 16 | color[4 * i + 1] << 8 | color[4 * i + 2]) * 2 + (color[4 * i + 3] ? 0 : 1);
-  const up = Uint16Array.from({ length: n }, (_, i) => i), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, index = geo.index.array;
-  for (let i = 0; i < index.length; i += 3) { up[root(index[i + 1])] = root(index[i]); up[root(index[i + 2])] = root(index[i]); }
-  const pieces = new Map(), strips = new Map(), row = [];
-  for (let i = 0; i < n; i++) { const r = root(i), own = pieces.get(r) || pieces.set(r, []).get(r); if (!own.includes(of(i))) own.push(of(i)); }
-  for (const own of pieces.values()) { const key = own.sort((a, b) => a - b).join(); if (!strips.has(key)) { strips.set(key, row.length); row.push(...own); } own.start = strips.get(key); }
-  const glow = new Uint8Array(row.length * 4); row.forEach((c, i) => glow.set(c % 2 ? [255, 170, 72, 255] : [c >> 17, c >> 9 & 255, c >> 1 & 255].map(v => Math.round(v * FLOOD)).concat(255), i * 4));
-  for (let i = 0; i < n; i++) { const own = pieces.get(root(i)); uv[2 * i] = (own.start + own.indexOf(of(i)) + .5) / row.length; uv[2 * i + 1] = .5; }
-  for (let i = 0; i < n; i++) color[4 * i + 3] = 255;
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); const night = new THREE.DataTexture(glow, row.length, 1); night.needsUpdate = true;
+  const night = nightMap(THREE, geo, n);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: .05, emissive: 0xffffff, emissiveMap: night, emissiveIntensity: 0 }), mesh = new THREE.SkinnedMesh(geo, mat);
   const bones = parts.map(() => { const b = new THREE.Object3D(); b.isBone = true; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; });
   bones[by.gates.i].matrixWorld.identity(); // the only part that stands still
@@ -147,41 +140,39 @@ export async function createIsland({ THREE, scene, assetUrl }) {
   function hear(dt) { const G = g(), c = G?.camera; if (!c) return; const e = c.matrixWorld.elements; ear.setFromMatrixPosition(c.matrixWorld); sound.update(dt, ear, [e[0], e[2]], ride?.inside); }
 
   // ---- the ticket ----
-  const day = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), KEY = 'seoulworld-rpg:rides-pass';
-  let pass = null; try { pass = localStorage.getItem(KEY); } catch {}
-  const has = () => pass === day(), price = () => { const N = g()?.npc, l = (typeof N === 'function' ? N() : N)?.life?.n; return fare(+(l?.age ?? 30), hour()); };
-  const keep = () => { pass = day(); try { localStorage.setItem(KEY, pass); } catch {} };
-  async function buy() {
-    if (has()) return; const n = price(), q = await g()?.ensureQuests?.().catch(() => null);
-    if (q?.addWon && ((q.stats?.().won ?? 0) < n || q.addWon(-n) === false)) say('지갑에 {n}원이 없어서, 오늘은 신의 권능으로 그냥 들어왔어요.', { n: n.toLocaleString() });
-    else say('종합이용권을 {n}원에 샀어요. 오늘 하루 모든 놀이기구를 탈 수 있어요.', { n: n.toLocaleString() });
-    keep();
-  }
+  const { has, price, buy } = createPass({ g, say, hour, people, signal, fare, storage });
 
   // ---- riding ----
   let ride = null, told = 0;
   const look = new THREE.Vector3(), eye = new THREE.Vector3(), face = new THREE.Vector3();
   function leave(note) {
-    const r = ride; if (!r) return; ride = null; const G = g(), st = G.st, who = G.getPerson?.();
-    if (st.seat === r.ctl) st.seat = null; if (st.airView === r.view) st.airView = null; if (who) who.visible = st.mode !== 'drive'; st.camPitch = max(-.6, min(.5, st.camPitch)); if (r.dist) st.camDist = r.dist;
-    if (st.mode === 'walk') { st.pos.set(...r.from); st.vy = 0; st.onGround = true; st.yaw = r.back; }
+    const r = ride; if (!r) return; ride = null;
+    releaseSeat(g(), r);
     if (note) say(note);
   }
-  async function board(kind) {
-    const G = g(), st = G.st; if (ride || st.seat || st.mode !== 'walk') return; if (!has()) await buy(); if (ride || st.seat || st.mode !== 'walk') return;
-    let s = now(kind); if (s.shut) { own[kind] = clock() + 5; TOURS[kind]?.runs.forEach(k => { if (k !== kind) delete own[k]; }); s = now(kind); } if (s.on) return say('운행 중이에요. {n}초 뒤에 탈 수 있어요.', { n: ceil(s.left) });
+  async function board(kind, allowed = () => true) {
+    const G = g(), st = G.st, from = st.tpFrom;
+    const free = () => !signal?.aborted && !ride && !st.seat && st.mode === 'walk' && st.tpFrom === from && allowed();
+    if (!free()) return;
+    const busy = state => say('운행 중이에요. {n}초 뒤에 탈 수 있어요.', { n: ceil(state.left) });
+    const first = now(kind);
+    if (first.on) return busy(first);
+    if (!has() && !await buy(() => free() && !now(kind).on)) return;
+    if (!free()) return;
+    let s = now(kind); if (s.shut) { own[kind] = clock() + 5; TOURS[kind]?.runs.forEach(k => { if (k !== kind) delete own[k]; }); s = now(kind); } if (s.on) return busy(s);
     const p = by[RIDES[kind]?.part], c = p?.seats[2] ?? 0, [ax, az] = (RIDES[kind] || TOURS[kind]).at; pose();
     // the nearest seat that nobody waits for
     let i = 0, best = 1e9; for (let k = 0; k < c; k++) { if (crew?.shown && crew.taken(kind, k, clock())) continue; seatAt(kind, k); const d = hypot(V.x - st.pos.x, V.z - st.pos.z); if (d < best) { best = d; i = k; } }
-    const r = ride = { kind, i, inside: true, went: false, from: [st.pos.x, st.pos.y, st.pos.z], back: atan2(st.pos.x - X - ax, st.pos.z - Z - az), yaw: null, dist: st.camDist };
-    r.view = { model: null, inside: true, act: () => true, step() {}, next() { r.inside = !r.inside; r.view.inside = r.inside || !!r.close; st.camDist = r.inside ? r.dist : max(r.dist, 7); }, dispose: () => leave(), apply(cam, tgt) {
+    const r = ride = { kind, i, inside: true, went: false, tpFrom: from, from: [st.pos.x, st.pos.y, st.pos.z], back: atan2(st.pos.x - X - ax, st.pos.z - Z - az), yaw: null, dist: st.camDist };
+    r.view = { model: null, inside: true, act: () => true, step() {}, next() { if (ride !== r) return; r.inside = !r.inside; r.view.inside = r.inside || !!r.close; st.camDist = r.inside ? r.dist : max(r.dist, 7); }, dispose: () => { if (ride === r) leave(); }, apply(cam, tgt) {
       if (ride !== r || !r.view.inside) return; const a = st.camYaw - r.yaw, cp = cos(st.camPitch);
       eye.set(0, EYE, .12).applyQuaternion(r.q).add(r.p); look.set(-sin(a) * cp, -sin(st.camPitch), -cos(a) * cp).applyQuaternion(r.q);
       cam.position.copy(eye); tgt.copy(eye).addScaledVector(look, 10); cam.up.set(0, 1, 0).applyQuaternion(r.q);
     } };
     r.q = new THREE.Quaternion(); r.p = new THREE.Vector3(); st.camPitch = .12;
     r.ctl = () => {
-      if (ride !== r) return false; if (st.mode !== 'walk') { leave(); return false; }
+      if (ride !== r) return false;
+      if (signal?.aborted || !atSeat(st, r)) { leave(); return false; }
       const s = now(kind); if (s.on) r.went = true;
       if (!s.on && (r.went || MOVE.some(k => G.keys.has(k)))) { leave(r.went ? '도착했어요. 한 번 더 탈까요?' : null); if (r.went) dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'fun', icon: '🎢' } })); return false; }
       step(st); return true;
@@ -205,26 +196,37 @@ export async function createIsland({ THREE, scene, assetUrl }) {
     const ticket = l => (has() ? tr(l) : tr(l) + ' (' + tr('종합이용권 {n}원', { n: price().toLocaleString() }) + ')');
     for (const [kind, R] of Object.entries(RIDES)) {
       const d = hypot(a - R.at[0], b - R.at[1]); if (d > R.r || y > LIFT[kind] + 1 || y < -1) continue; const s = now(kind);
-      out.push({ kind: 'ride', x: X + R.at[0], z: Z + R.at[1], d: d / 4, r: R.r, icon: '🎢', name: tr(R.name), label: s.shut ? tr('{r} 권능으로 한 번 돌리기', { r: tr(R.name) }) : s.on ? tr('{r} {n}초 뒤 탑승', { r: tr(R.name), n: ceil(s.left / 5) * 5 }) : ticket(tr('{r} 타기', { r: tr(R.name) })), run: () => board(kind) });
+      out.push({ kind: 'ride', x: X + R.at[0], z: Z + R.at[1], d: d / 4, r: R.r, icon: '🎢', name: tr(R.name), label: s.shut ? tr('{r} 권능으로 한 번 돌리기', { r: tr(R.name) }) : s.on ? tr('{r} {n}초 뒤 탑승', { r: tr(R.name), n: ceil(s.left / 5) * 5 }) : ticket(tr('{r} 타기', { r: tr(R.name) })), run: () => board(kind, () => hypot(st.pos.x - X - R.at[0], st.pos.z - Z - R.at[1]) <= R.r && st.pos.y - Y <= LIFT[kind] + 1 && st.pos.y >= Y - 1) });
     }
     for (const T of [FLUME, MONO]) {
       const d = hypot(a - T.at[0], b - T.at[1]); if (d > T.r || abs(y - T.at[2]) > 2) continue;
       // the boat or train that people are getting into, or the next one
       const [kind, s] = T.runs.map(k => [k, now(k)]).sort((p, q) => p[1].on - q[1].on || p[1].left - q[1].left)[0], r = tr(T.name);
-      out.push({ kind: 'ride', x: X + T.at[0], z: Z + T.at[1], d: d / 2, r: T.r, icon: T === MONO ? '🚝' : '🎢', name: r, label: s.shut ? tr('{r} 권능으로 한 번 돌리기', { r }) : s.on ? tr('{r} {n}초 뒤 탑승', { r, n: ceil(s.left / 5) * 5 }) : ticket(tr('{r} 타기', { r })), run: () => board(kind) });
+      out.push({ kind: 'ride', x: X + T.at[0], z: Z + T.at[1], d: d / 2, r: T.r, icon: T === MONO ? '🚝' : '🎢', name: r, label: s.shut ? tr('{r} 권능으로 한 번 돌리기', { r }) : s.on ? tr('{r} {n}초 뒤 탑승', { r, n: ceil(s.left / 5) * 5 }) : ticket(tr('{r} 타기', { r })), run: () => board(kind, () => hypot(st.pos.x - X - T.at[0], st.pos.z - Z - T.at[1]) <= T.r && abs(st.pos.y - Y - T.at[2]) <= 2) });
     }
-    for (const p of DOORS) { const d = hypot(a - p[0], b - p[1]); if (d < 7 && y < 7) out.push({ kind: 'gate', x: X + p[0], z: Z + p[1], d, r: 7, icon: '🎡', name: tr('롯데월드 어드벤처'), label: ticket('매직아일랜드로 들어가기'), run: async () => { await buy(); go([...HEAD, Y + 9.6], '실내를 지나 매직아일랜드로 가는 다리에 나왔어요.'); st.yaw = .42; st.camYaw = .42 + PI; } }); }
-    { const d = hypot(a - HEAD[0], b - HEAD[1]); if (d < 4 && y > 7) out.push({ kind: 'gate', x: X + HEAD[0], z: Z + HEAD[1], d, r: 4, icon: '🚪', name: tr('롯데월드 어드벤처'), label: tr('거리로 나가기'), run: () => { go([DOORS[0][0] + 1, DOORS[0][1] + 3, Y + 4.4]); st.yaw = .3; st.camYaw = .3 + PI; } }); }
+    const free = () => !signal?.aborted && !st.seat && st.mode === 'walk';
+    for (const p of DOORS) {
+      const d = hypot(a - p[0], b - p[1]);
+      if (d < 7 && y < 7) out.push({ kind: 'gate', x: X + p[0], z: Z + p[1], d, r: 7, icon: '🎡', name: tr('롯데월드 어드벤처'), label: ticket('매직아일랜드로 들어가기'), run: async () => {
+        const from = st.tpFrom;
+        const here = () => free() && st.tpFrom === from && st.pos.y - Y < 7 && hypot(st.pos.x - X - p[0], st.pos.z - Z - p[1]) < 7;
+        if (!await buy(here) || !here()) return;
+        go([...HEAD, Y + 9.6], '실내를 지나 매직아일랜드로 가는 다리에 나왔어요.'); st.yaw = .42; st.camYaw = .42 + PI;
+      } });
+    }
+    const d = hypot(a - HEAD[0], b - HEAD[1]);
+    if (d < 4 && y > 7) out.push({ kind: 'gate', x: X + HEAD[0], z: Z + HEAD[1], d, r: 4, icon: '🚪', name: tr('롯데월드 어드벤처'), label: tr('거리로 나가기'), run: () => {
+      if (!free() || st.pos.y - Y <= 7 || hypot(st.pos.x - X - HEAD[0], st.pos.z - Z - HEAD[1]) >= 4) return;
+      go([DOORS[0][0] + 1, DOORS[0][1] + 3, Y + 4.4]); st.yaw = .3; st.camYaw = .3 + PI;
+    } });
   }
-  let wired = false;
   const api = {
     people: true, get crew() { return crew; }, mesh, sound, now, board, leave, seatAt, pose, buy, near, get ride() { return ride; }, X, Y, Z,
     update(dt, P, tod, close) {
-      if (!wired && g()?.interact?.register) { wired = true; g().interact.register({ near }); }
       mesh.visible = !!close; light(close, dt); if (close && !ride) pose(); if (close && P) visitors(dt, P); hear(dt);
       if (ride && g().st.seat !== ride.ctl) leave();
     },
-    dispose() { leave(); sound.dispose(); const N = people(); if (N && N.guests === crew?.list) N.guests = []; scene.remove(mesh); geo.dispose(); mat.dispose(); night.dispose(); cave = 0; light(false, 0); mesh.skeleton.dispose(); },
+    dispose() { mesh.visible = false; leave(); sound.dispose(); const N = people(); if (N && N.guests === crew?.list) N.guests = []; scene.remove(mesh); geo.dispose(); mat.dispose(); night.dispose(); cave = 0; light(false, 0); mesh.skeleton.dispose(); },
   };
   return api;
 }

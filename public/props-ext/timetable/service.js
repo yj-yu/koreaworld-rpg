@@ -7,6 +7,7 @@ import { serviceTime, runsOn } from './calendar.js';
 import { listPasses } from './passes.js';
 import { createQueue } from './queue.js';
 import { callsOf, planOf, stationAt } from './stops.js';
+import { berthsOf, besidePlatform } from './platform-track.js';
 import { delayOf } from './delay.js';
 import { stockOf, TYPES } from './stock.js';
 import { departuresAt } from './departures.js';
@@ -15,21 +16,22 @@ import { gameNow } from '../../lib/game-day.js';
 export const MOVE = 250, CHECK = .25, SLICE = 1, PATIENCE = 12;
 const dayNumber = () => Math.floor((gameNow() + 9 * 36e5) / 864e5);
 
-export function createService({ store = createStore(), sitesOf, day = dayNumber } = {}) {
+export function createService({ store = createStore(), sitesOf, platforms = () => [], day = dayNumber } = {}) {
   const clock = createClock(), queue = createQueue();
   let runs = [], tiles = null, list = [], matched = new Set(), calls = new Map(), at = [NaN, NaN], wd = -1, today = 0, t = 0, min = NaN, dirty = true, random = false, job = null, waited = 0;
   const row = i => store.index.trains[i], pos = i => store.index.stations[i].slice(1);
   // 표를 다시 만드는 일은 한 번에 SLICE ms씩 나눠 한다. 그동안은 전 자리의 표를 쓴다
   function* rebuild(px, pz, got, now) {
     at = [px, pz]; sites(px, pz); yield;
-    const m = yield* listPasses(runs, got, px, pz, pos);
+    const stops = callsOf(got); yield;
+    const m = yield* listPasses(runs, got, px, pz, pos, (c, train) => besidePlatform(c, stops.get(train)));
     tiles = got; wd = now.wd; today = day() - (now.min >= 1440 ? 1 : 0); dirty = false;
-    random = tiles.some(q => q.gap) || !tiles.length; matched = m.matched; calls = callsOf(tiles);
+    random = tiles.some(q => q.gap) || !tiles.length; matched = m.matched; calls = stops;
     list = m.passes.filter(p => runsOn(row(p.train)[2], wd)).map(p => ({ ...p, late: delayOf(row(p.train), today) }));
   }
   function sites(px, pz) {
     const st = store.index.stations.filter(s => Math.hypot(s[1] - px, s[2] - pz) < 5000).map(s => [s[1], s[2], 2]);
-    for (const [r, stops] of sitesOf?.(runs, st) || []) r.calls = stops.map(q => ({ ...q, station: stationAt(store.index.stations, q.x, q.z) }));
+    for (const [r, stops] of sitesOf?.(runs, st) || []) r.calls = berthsOf(r, stops.map(q => ({ ...q, station: stationAt(store.index.stations, q.x, q.z) })), platforms());
   }
   /** 선로 끝에서 이 자리까지 걸리는 실제 초. 앞에 설 역이 있으면 줄이고 서고 다시 떠나는 시간을 더한다 */
   function lead(p, top) {

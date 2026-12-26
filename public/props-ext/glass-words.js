@@ -3,10 +3,12 @@
 //   prices or anything else that would be a claim about that shop. About three open shops in five have them.
 //   The letters join the floor signs mesh, so they cost no draw call. Closed shutters and convenience stores (deal posters) get none.
 import { sample } from './facade-relief.js';
-import { shopFronts, shuttered, HEIGHT } from './shop-frames.js';
+import { shopFronts, shopShut, HEIGHT } from './shop-frames.js';
+import { bayKey } from './cafe-fronts.js';
+import { garages, headOf } from './garages.js';
 
 export const REACH = 80, SHARE = .62, PULL = '당기세요';
-const MIDDLE = 2.04, LETTER = .27, OUT = .012; // metres: height above the pavement (awnings end above it), letter height, distance from the wall
+const FRONT = .06, MIDDLE = 2.04, LETTER = .27, OUT = .012; // metres: height above the pavement (awnings end above it), letter height, distance from the wall
 // Colour of the film by trade: dark on the pale rooms, cream on the dim ones (grills, pubs, cafes).
 const CREAM = '#f3ead6', RED = '#8f1c1b', GREEN = '#0d5637', NAVY = '#1b3f86', WINE = '#7a1f3a';
 const TRADES = [
@@ -19,6 +21,7 @@ const TRADES = [
   [/부동산|공인중개/, [['매매', '전세', '월세'], ['상가', '사무실']], RED],
   [/폰|모바일|텔레콤|통신/, [['신규', '기기변경'], ['휴대폰', '개통']], RED],
   [/안경/, [['안경', '렌즈']], NAVY],
+  [/빨래|코인워시|셀프.?세탁|런드리|^워시|워시(큐|팡팡|엔조이|피플|쿱|앤)/, [['세탁', '건조'], ['빨래', '건조'], ['세탁', '건조', '이불']], NAVY],
   [/세탁|크리닝/, [['세탁', '수선']], NAVY],
   [/꽃|플라워|화원/, [['꽃다발', '화분']], GREEN],
   [/치과|의원|병원|내과|외과|안과|피부과|클리닉/, [['진료', '상담']], NAVY],
@@ -28,6 +31,8 @@ const TRADES = [
   [/치킨|통닭/, [['치킨', '생맥주']], CREAM],
   [/의류|옷|패션|빈티지|부티크/, [['의류', '잡화'], ['NEW', 'IN']], WINE],
 ];
+// On the shutter housing of an open work bay (garages.js), repair, tyre and hardware shops: general work and wares of the trade (추정)
+export const WORKSHOP = [[['엔진오일', '밧데리', '타이어'], ['경정비', '브레이크', '오일'], ['오일교환', '하체', '밧데리']], [['타이어', '휠', '펑크'], ['타이어교환', '밧데리'], ['펑크수리', '휠', '타이어']], [['공구', '전기', '수도'], ['철물', '건재', '공구'], ['페인트', '배관', '공구']]];
 const FOOD = [['식사', '안주'], ['점심', '저녁'], ['식사', '포장'], ['한끼', '식사']];
 // Words and film colour for one shop. No words when the trade is not clear from the data.
 export function wordsOf(cat, name, h) {
@@ -49,12 +54,19 @@ export function* glassWords(geometry, shops, px, pz, write, { night = 0, rate = 
   let count = 0;
   yield;
   for (const f of near.length ? shopFronts(position.array, normal.array, uv.array, px, pz, REACH) : []) {
-    const [x, z, rx, rz, nx, nz, y, height, width, first, dir, bays, seed, row, quad] = f, k = height / HEIGHT, done = new Set();
+    const [x, z, rx, rz, nx, nz, y, height, width, first, dir, bays, seed] = f, k = height / HEIGHT, done = new Set();
     for (const s of near) {
       const dx = s[0] - x, dz = s[1] - z, t = dx * rx + dz * rz, i = Math.floor(t / width), bay = first + i * dir;
       if (i < 0 || i >= bays || done.has(i) || Math.abs(dx * nx + dz * nz) > 1.2 || s[5] * nx + s[6] * nz < .9) continue;
       done.add(i);
-      if (sample(seed, bay, 67) > SHARE || shuttered(seed, bay, row, night, rate, open?.has(quad * 4 + (dir > 0 ? i : bays - 1 - i)))) continue;
+      const g = garages.on && geometry.userData?.garage?.get(bayKey(f, i));
+      if (g) {
+        const list = WORKSHOP[g.tyres], words = list[Math.floor(sample(seed, bay, 71) * list.length)], step = (width - .6) / words.length, at = g.floor + headOf(g) - .17;
+        words.forEach((word, j) => { const m = .3 + step * (j + .5); write(g.x + rx * m, g.z + rz * m, nx, nz, FRONT + .02, word, Math.min(step * .8, [...word].length * .27), at, .22, g.paint >= .5 ? CREAM : g.q * 5 % 1 < .5 ? RED : NAVY); });
+        count++;
+        continue;
+      }
+      if (sample(seed, bay, 67) > SHARE || shopShut(f, i, night, rate, open)) continue;
       const [words, ink] = wordsOf(s[4], s[3], sample(seed, bay, 71));
       if (!words.length) continue;
       const [door, ...rest] = panes(width, ((bay % 2) + 2) % 2 === 1);

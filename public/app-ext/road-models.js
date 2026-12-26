@@ -378,7 +378,7 @@ function alley(s, pick) {
     glow(1, () => s.turn(0, .125, far ? [[.045, 1.66], [.035, 1.74]] : [[.045, 1.66], [.042, 1.7], [.02, 1.745]], pick(10, 6, 4), [.9, .2, .15]));
     s.box(0, 2.32, .085, .58, .66, .02, [.5, .52, .54], { skip: far ? 'tb' : '' });
     if (!far) for (const y of [2.4, 2.86]) s.box(0, y, .03, .19, .04, .1, S);
-    decal(s, 0, 2.65, .1, .56, .64, WHITE, [0, .1, 1 / 3, 1]);
+    decal(s, 0, 2.65, .1, .56, .64, WHITE, [0, .1, 1 / 4, 1]);
     s.box(0, 3.25, -.145, .28, .4, .16, [.72, .74, .74], { bevel: pick(.012, 0, 0) });
     if (!far) { s.at(0, 3.45, -.2255, Math.PI, () => { s.plate(0, 0, 0, .23, .34, S); s.plate(.09, 0, .002, .02, .06, K); }); s.tube([[.05, 3.25, -.14], [.05, 3.1, -.07]], .014, 5, K, { caps: false }); }
     s.box(0, 5.12, .34, .06, .06, .75, [.6, .62, .64], { skip: far ? 'kb' : '' });
@@ -402,7 +402,7 @@ function alley(s, pick) {
     for (const x of [-1, 1]) for (const z of [-1, 1]) if (!far || z > 0) s.box(x * .42, 0, z * .34, .06, .1, .06, [.2, .2, .2], { skip: 'tb' });
     s.box(0, 1.2, .42, .62, .32, .035, [.18, .19, .2], { skip: 'k', bevel: pick(.01, 0, 0) });
     if (!far) { s.box(0, 1.22, .45, .22, .022, .045, [.7, .7, .7]); s.box(0, 1.53, .43, .66, .025, .05, [.3, .31, .32]); if (!s.level) for (const x of [-.25, .25]) s.box(x, 1.51, .445, .05, .06, .02, [.5, .5, .5]); }
-    decal(s, 0, .72, .4115, .56, .62, WHITE, [1 / 3, .1, 2 / 3, 1]);
+    decal(s, 0, .72, .4115, .56, .62, WHITE, [1 / 4, .1, 2 / 4, 1]);
   });
   part(3, () => { // traffic cone, 72 cm: one straight slender taper, open at the top, on a low rubber base
     const O = [.9, .15, .02], L = [.92, .92, .9], n = pick(20, 14, 8), r = y => .138 - (y - .05) * .168, on = (y, c, d = 0) => [r(y) + d, y, c, 1];
@@ -419,13 +419,27 @@ function alley(s, pick) {
     s.turn(0, 0, [[.02, .08], [.02, .72]], pick(8, 6, 4), [.75, .75, .76], { capTop: false });
     s.box(0, .705, .006, .37, .43, .02, [.8, .8, .8]);
     if (!far) { s.box(0, .74, -.012, .06, .03, .03, [.5, .5, .5]); s.box(0, 1.06, -.008, .06, .03, .02, [.5, .5, .5]); }
-    decal(s, 0, .92, .022, .36, .42, WHITE, [2 / 3, .1, 1, 1]);
+    decal(s, 0, .92, .022, .36, .42, WHITE, [2 / 4, .1, 3 / 4, 1]);
   });
   part(5, () => { // old tyre on its side
     const R = [.07, .07, .075], n = pick(20, 14, 8);
     s.turn(0, 0, far ? [[.34, 0, R], [.37, .1, R], [.34, .2, R], [.215, .16]] : pick([[.2, .012, R], [.31, 0, R], [.355, .03, R, 1], [.37, .06, R, 1], [.37, .14, R, 1], [.355, .17, R, 1], [.31, .2, R], [.24, .195, R], [.195, .175, R, 1], [.2, .16]], [[.33, 0, R], [.37, .05, R, 1], [.37, .15, R, 1], [.32, .2, R], [.2, .18, R, 1], [.21, .15]]), n, R, { capTop: false });
     s.turn(0, 0, [[.215, .16], [.215, .04]], n, [.03, .03, .032], { capTop: false });
     s.at(0, .03, 0, 0, () => s.disc(0, 0, 0, .215, n, [.05, .05, .05]), -Math.PI / 2);
+  });
+  part(6, () => { // de-icing box, back to the wall (-Z): a tub on two runners, a lid that falls to the front. The body takes the instance colour
+    // Level on a street that climbs, so the runners go 15 cm into the ground.
+    for (const x of [-.3, .3]) s.box(x, -.15, 0, .14, .23, .5, [.13, .13, .14], { skip: 'tb' });
+    glow(3, () => {
+      s.beam([[-.27, .07], [.27, .07], [.31, .6], [-.31, .74]], -.46, .46, WHITE);
+      s.beam(far ? [[.345, .585], [.345, .625], [-.33, .8], [-.33, .73]] : [[.345, .575], [.345, .62], [.31, .645], [-.29, .8], [-.33, .8], [-.33, .73]], -.5, .5, WHITE);
+      if (!far) for (const x of [-.36, 0, .36]) s.at(x, .722, -.005, 0, () => s.box(0, 0, 0, .05, .016, .5, WHITE, { skip: 'b' }), .238); // ribs of the lid
+    });
+    if (!far) {
+      s.box(0, .5, .315, .1, .1, .02, [.45, .46, .47], { skip: 'k' }); // hasp
+      for (const x of [-.32, .32]) s.box(x, .7, -.335, .09, .07, .02, [.4, .41, .42]);
+    }
+    s.at(0, .33, .292, 0, () => decal(s, 0, 0, 0, .52, .32, WHITE, [3 / 4, .1, 1, 1]), .0753);
   });
 }
 
@@ -783,7 +797,7 @@ const shared = (THREE, name, level) => made.get(name + level) || made.set(name +
 // Use and weather (prop-wear.js). The cabinet has its own (props-ext/cabinet-wear.js). Glass and screens of the shelter stay clean.
 // Its frame is coated and looked after by the city: dust and rain marks, no rust (rust spots sat on the roof edge and on the bench glass).
 const WEAR = { lamp: {}, lampTee: {}, pole: { amount: 1.1 }, signal: {}, shelter: { where: 'step(vKind, .5) + step(6.5, vKind) * step(vKind, 7.5)', amount: .7, rust: false },
-  alley: { where: 'step(-.5, vGlow)' }, kiosks: { amount: .7, rust: false }, speed: { amount: .6 }, fence: {}, school: { amount: .6 }, stall: { amount: .6 }, stallPocha: { amount: .6, rust: false }, tower: {} };
+  alley: { where: 'step(-.5, vGlow) + .3 * step(vGlow, -1.5)' }, kiosks: { amount: .7, rust: false }, speed: { amount: .6 }, fence: {}, school: { amount: .6 }, stall: { amount: .6 }, stallPocha: { amount: .6, rust: false }, tower: {} };
 // The lens of the alley light shines while the street lights do. Its place in the model tells it apart: far out, facing down.
 function lightLens(m) {
   const glow = { value: 0 }, first = m.onBeforeCompile;

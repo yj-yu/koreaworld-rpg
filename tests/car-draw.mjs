@@ -49,13 +49,15 @@ a.count = 1; b.count = 2; bus.count = 1;
   let release = false, checks = 0;
   globalThis.__game = { renderer, zeroHitch: { programReady(p) { assert.equal(p, program); checks++; return release; } } };
   program.isReady = () => assert.fail('bypassed the frame budget');
+  globalThis.__game.zeroHitch.linkStatus = key => { assert.equal(key, program.program); return true; };
+  linked = false; // a second GL query would reject the batch
   try {
     const c = start();
     assert.ok(checks && !c.page && a.layers.test(camera.layers));
     release = true; pump();
     assert.ok(c.page && !a.layers.test(camera.layers));
     c.dispose();
-  } finally { globalThis.__game = before; program.isReady = original; }
+  } finally { linked = true; globalThis.__game = before; program.isReady = original; }
 }
 const cars = start(), { mesh, meshes, data } = cars.page;
 assert.deepEqual(meshes, [a, b], 'the buses have a shader of their own and stay');

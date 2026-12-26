@@ -61,7 +61,8 @@ export function sculpt() {
     },
     // grass blade or leaf: one triangle, drawn from both sides by turning it twice (2 triangles)
     blade(x, y, z, h, wd, yaw, lean, col) { const u = [cos(yaw) * wd / 2, -sin(yaw) * wd / 2], t = [x + sin(yaw) * lean, y + h, z + cos(yaw) * lean], a = [x - u[0], y, z - u[1]], b = [x + u[0], y, z + u[1]], n = [0, 1, 0]; S.tri(a, b, t, col, [n, n, n]); return S.tri(b, a, t, col, [n, n, n]); },
-    done() { const n = P.length / 3, o = { n, p: new Float32Array(P), v: new Int8Array(n * 4), c: new Uint8Array(n * 4), k: new Uint8Array(n * 4) }; for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) { o.v[i * 4 + j] = Math.round(N[i * 3 + j] * 127); o.c[i * 4 + j] = Math.round(max(0, min(1, C[i * 3 + j])) * 255); } o.k[i * 4] = K[i * 3] * 255; o.k[i * 4 + 1] = K[i * 3 + 1] * 255; o.k[i * 4 + 3] = K[i * 3 + 2] * 255; o.c[i * 4 + 3] = 255; } P = N = C = K = null; return o; },
+    // ax, az: a point near the shape that its places are counted from. At the south coast a 32 bit number of world metres moves in steps of 3 cm
+    done(ax = 0, az = 0) { for (let i = 0; i < P.length; i += 3) { P[i] -= ax; P[i + 2] -= az; } const n = P.length / 3, o = { n, ax, az, p: new Float32Array(P), v: new Int8Array(n * 4), c: new Uint8Array(n * 4), k: new Uint8Array(n * 4) }; for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) { o.v[i * 4 + j] = Math.round(N[i * 3 + j] * 127); o.c[i * 4 + j] = Math.round(max(0, min(1, C[i * 3 + j])) * 255); } o.k[i * 4] = K[i * 3] * 255; o.k[i * 4 + 1] = K[i * 3 + 1] * 255; o.k[i * 4 + 3] = K[i * 3 + 2] * 255; o.c[i * 4 + 3] = 255; } P = N = C = K = null; return o; },
   };
   return S;
 }
@@ -73,7 +74,7 @@ if (vInk.z > .5) { diffuseColor.a = smoothstep(.085, .865, ink); if (diffuseColo
 if (ink < .42) discard;
 #endif`;
 export const CAP = 30000, LOW = 15000; // corners: 10,000 triangles at most (20,000 with their shadow), 5,000 on low settings, nearest sites first
-export function naturePool(THREE, scene, wear = m => m, atlas = null) {
+export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'nature-details') {
   const BA = THREE.BufferAttribute, geo = new THREE.BufferGeometry(), U = { uNatFill: { value: new THREE.Color(0) }, uNatGlow: { value: 0 }, uNatInk: { value: atlas?.texture || null }, uNatV: { value: 1 }, uNatT: { value: 0 } };
   if (atlas) U.uNatV.value = atlas.vScale;
   const at = { position: new BA(new Float32Array(CAP * 3), 3), normal: new BA(new Int8Array(CAP * 4), 4, true), color: new BA(new Uint8Array(CAP * 4), 4, true), aNat: new BA(new Uint8Array(CAP * 4), 4, true), aNatUv: new BA(new Uint16Array(CAP * 2), 2, true) };
@@ -82,12 +83,12 @@ export function naturePool(THREE, scene, wear = m => m, atlas = null) {
   const mat = wear(new THREE.MeshLambertMaterial({ vertexColors: true })), prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, r) => {
     prev?.call(mat, s, r); Object.assign(s.uniforms, U);
-    s.vertexShader = 'attribute vec4 aNat;\nattribute vec2 aNatUv;\nuniform float uNatV;\nuniform float uNatT;\nvarying vec2 vNat;\nvarying vec3 vInk;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNat = aNat.xy;\nvInk = vec3(aNatUv.x, aNatUv.y * uNatV, aNat.z);\nif (aNat.w > 0.) { float natA = uNatT * 1.3 + position.x * .22 + position.z * .13; transformed.xz += aNat.w * vec2(.17, .08) * (sin(natA) + .45 * sin(natA * 2.7) + .6); }');
+    s.vertexShader = 'attribute vec4 aNat;\nattribute vec2 aNatUv;\nuniform float uNatV;\nuniform float uNatT;\nvarying vec2 vNat;\nvarying vec3 vInk;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNat = aNat.xy;\nvInk = vec3(aNatUv.x, aNatUv.y * uNatV, aNat.z);\nif (aNat.w > 0.) { float natA = uNatT * 1.3 + (modelMatrix * vec4(position, 1.)).x * .22 + (modelMatrix * vec4(position, 1.)).z * .13; transformed.xz += aNat.w * vec2(.17, .08) * (sin(natA) + .45 * sin(natA * 2.7) + .6); }');
     s.fragmentShader = 'varying vec2 vNat;\nvarying vec3 vInk;\nuniform sampler2D uNatInk;\nuniform vec3 uNatFill;\nuniform float uNatGlow;\n' + s.fragmentShader
       .replace('#include <alphatest_fragment>', INK).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vNat.x * min(uNatFill / .17, vec3(1.)) + vNat.y * uNatGlow * 2.2);');
   };
   const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + '|nature-3';
-  const mesh = new THREE.Mesh(geo, mat); mesh.name = 'nature-details'; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false;
+  const mesh = new THREE.Mesh(geo, mat); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false;
   // letters are quads of the same mesh with the glyph sheet of the signs; their edges are smoothed by the multisampled screen where there is one
   let first = true; mesh.onBeforeRender = r => { U.uNatT.value = performance.now() / 1000 % 1e4; if (first) { first = false; if (atlas && r.getContextAttributes?.()?.antialias) { mat.alphaToCoverage = true; mat.needsUpdate = true; } } if (atlas) { atlas.upload?.(r); U.uNatV.value = atlas.vScale; U.uNatInk.value = atlas.texture; } };
   let sig = '';
@@ -97,10 +98,11 @@ export function naturePool(THREE, scene, wear = m => m, atlas = null) {
     show(parts, cap = CAP) {
       const use = []; let n = 0; for (const p of parts) if (p.g.n && n + p.g.n <= cap) { use.push(p); n += p.g.n; }
       const s = use.map(p => p.id).sort().join(); if (s === sig) return n; sig = s;
-      let o = 0, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-      for (const { g } of use) { at.position.array.set(g.p, o * 3); at.normal.array.set(g.v, o * 4); at.color.array.set(g.c, o * 4); at.aNat.array.set(g.k, o * 4); if (g.u) at.aNatUv.array.set(g.u, o * 2); o += g.n; for (let i = 0; i < g.p.length; i++) { const v = g.p[i], j = i % 3; if (v < lo[j]) lo[j] = v; if (v > hi[j]) hi[j] = v; } }
+      let o = 0, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; const mx = use[0]?.g.ax || 0, mz = use[0]?.g.az || 0, A = at.position.array;
+      for (const { g } of use) { const dx = (g.ax || 0) - mx, dz = (g.az || 0) - mz; for (let i = 0; i < g.p.length; i += 3) { A[o * 3 + i] = g.p[i] + dx; A[o * 3 + i + 1] = g.p[i + 1]; A[o * 3 + i + 2] = g.p[i + 2] + dz; } at.normal.array.set(g.v, o * 4); at.color.array.set(g.c, o * 4); at.aNat.array.set(g.k, o * 4); if (g.u) at.aNatUv.array.set(g.u, o * 2); o += g.n; for (let i = 0; i < g.p.length; i++) { const j = i % 3, v = g.p[i] + (j === 0 ? dx : j === 2 ? dz : 0); if (v < lo[j]) lo[j] = v; if (v > hi[j]) hi[j] = v; } }
       for (const k in at) { at[k].clearUpdateRanges(); at[k].addUpdateRange(0, o * at[k].itemSize); at[k].needsUpdate = true; }
       geo.setDrawRange(0, o); mesh.visible = o > 0;
+      mesh.position.set(mx, 0, mz); mesh.updateMatrixWorld();
       if (o) { geo.boundingSphere.center.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2); geo.boundingSphere.radius = hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2; if (!mesh.parent) scene.add(mesh); }
       return o;
     },

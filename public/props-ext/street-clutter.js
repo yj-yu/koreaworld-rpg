@@ -590,6 +590,8 @@ export function createStreetClutter({ THREE }, scene) {
   // push() moves the point it is given; nobody here wants the answer, so one point serves all of the thousands of questions.
   const spot = { x: 0, z: 0 }, blocked = (coll, x, z, r, y) => { spot.x = x; spot.z = z; return coll.push?.(spot, r, y); };
   const isPave = (coll, x, z) => { const y = coll.sidewalkAt(x, z); return y > -1e8 && coll.kindAt?.(x, z) === 2 && !blocked(coll, x, z, .4, y) ? y : null; };
+  // open ground before a door: paved or not, no carriageway, level with the pavement next to it
+  const isYard = (coll, x, z, level) => { const w = coll.sidewalkAt(x, z), y = w > -1e8 ? w : G().heightAt(x, z); return coll.kindAt?.(x, z) !== 1 && Math.abs(y - level) < .3 && !blocked(coll, x, z, .4, y) ? y : null; };
   // pavement spot for a shop: [x, y, z, ux, uz] with (ux, uz) the unit step from the shop toward the road, cached per shop
   const spotOf = (coll, x, z, seed) => {
     if (spots.has(seed)) return spots.get(seed);
@@ -604,7 +606,10 @@ export function createStreetClutter({ THREE }, scene) {
       for (let d = 0; d <= l; d += .1) { const wx = x + ux * d, wz = z + uz * d; if (coll.sidewalkAt(wx, wz) > -1e8 && !blocked(coll, wx, wz, .05, y)) { wall = [wx, wz]; break; } }
       // Paved shopping streets have no carriageway behind the edge: things of the kerb stand by the wall there, not in the middle of the walkers.
       if (kerb != null && wall && ![.3, .6, 1].some(e => coll.kindAt(px + ux * (kerb + e), pz + uz * (kerb + e)) === 1)) kerb = -1;
-      at = [px, y, pz, ux, uz, kerb, wall]; break search;
+      // The paving of a lane often starts metres before the wall. The shop keeps its board by its door there, not in the middle of the lane.
+      let door = null;
+      for (let d = 0; wall && d <= l; d += .1) { const wx = x + ux * d, wz = z + uz * d; if (blocked(coll, wx, wz, .05, y)) continue; if (Math.hypot(wall[0] - wx, wall[1] - wz) > .8) door = [wx, wz]; break; }
+      at = [px, y, pz, ux, uz, kerb, wall, door]; break search;
     }
     spots.set(seed, at);
     return at;
@@ -681,7 +686,7 @@ export function createStreetClutter({ THREE }, scene) {
         }
         const at = spotOf(coll, x, z, seed);
         if (!at) continue;
-        const [ax, ay, az, ux, uz, kerb, wall] = at, vx = -uz, vz = ux, base = Math.atan2(ux, uz);
+        const [ax, ay, az, ux, uz, kerb, wall, yard] = at, vx = -uz, vz = ux, base = Math.atan2(ux, uz);
         for (const [part, dx, dz0, yaw, tint, design, tipped, from] of items) {
           if (n >= MAX) break;
           if ((from === 1 && kerb == null) || (from === 2 && !wall)) continue;
@@ -689,13 +694,14 @@ export function createStreetClutter({ THREE }, scene) {
           //   nothing stands farther than OUT from the wall unless it belongs to the kerb
           const face = wall ? (wall[0] - ax) * ux + (wall[1] - az) * uz : 0;
           const dz = from === 1 ? (kerb < 0 ? face + (part === PART.moto ? 1.2 : .55) : Math.max(0, kerb - dz0)) : from === 2 || !wall ? dz0 : Math.min(dz0, face + OUT);
-          let wx = (from === 2 ? wall[0] : ax) + vx * dx + ux * dz, wz = (from === 2 ? wall[1] : az) + vz * dx + uz * dz;
+          const door = yard && (!from || from === 1 && kerb < 0), off = from ? part === PART.moto ? 1.2 : .55 : Math.min(Math.max(.5, dz0), OUT);
+          let wx = door ? yard[0] + vx * dx + ux * off : (from === 2 ? wall[0] : ax) + vx * dx + ux * dz, wz = door ? yard[1] + vz * dx + uz * off : (from === 2 ? wall[1] : az) + vz * dx + uz * dz;
           if (LOOSE[part]) { const d = keep(coll).back(wx, wz, ux, uz, LOOSE[part], from ? 0 : .75); if (d === null) continue; wx -= ux * d; wz -= uz * d; }
           if (atDoor(wx, wz, part, tipped)) continue;
-          const y = from === 2 ? coll.sidewalkAt(wx, wz) : isPave(coll, wx, wz);
+          const y = from === 2 ? coll.sidewalkAt(wx, wz) : door ? isYard(coll, wx, wz, ay) : isPave(coll, wx, wz);
           if (from === 2 && (y <= -1e8 || Math.abs(ay - y) > .4)) continue;
           // boards keep 1 m of pavement toward the road (they stand by the door, not on the kerb)
-          if (part === PART.board && isPave(coll, wx + ux, wz + uz) == null) continue;
+          if (part === PART.board && (door ? isYard(coll, wx + ux, wz + uz, ay) : isPave(coll, wx + ux, wz + uz)) == null) continue;
           if (y == null || !exitClear(wx, wz, y, part, tipped) || (from !== 2 && crowded(used, wx, wz, part))) continue;
           if (!LOOSE[part] && keep(coll).stairs(wx, wz, .4)) continue; // vehicles, and fire inlets on the glass of an exit
           if (part === PART.moto && (!fits(coll, wx, wz, y, ux, uz) || onGuide(coll, wx, wz, ux, uz))) continue;

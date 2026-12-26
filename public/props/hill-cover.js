@@ -473,8 +473,10 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
         const age = twigs || tint && tint.r > tint.g ? 1 : .62;
         const strew = (x, z, yaw, big) => {
           if (leaves >= LITTER || (x - px) ** 2 + (z - pz) ** 2 > LITTER_R ** 2) return;
+          const gx = (H(x + 1, z) - H(x - 1, z)) / 2, gz = (H(x, z + 1) - H(x, z - 1)) / 2;
+          if (Mhypot(gx, gz) > 1.5) return; // the wall of a cutting, not a slope leaves stay on
           leaves++;
-          const gx = (H(x + 1, z) - H(x - 1, z)) / 2, gz = (H(x, z + 1) - H(x, z - 1)) / 2, u = Math.cos(yaw) * big, v = Math.sin(yaw) * big, up = big / Mhypot(gx, 1, gz), k = age * (.72 + .4 * hash(x * 1.9, z * .8));
+          const u = Math.cos(yaw) * big, v = Math.sin(yaw) * big, up = big / Mhypot(gx, 1, gz), k = age * (.72 + .4 * hash(x * 1.9, z * .8));
           view.push(6, M4.set(u, -gx * up, v, x, gx * u - gz * v, up, gx * v + gz * u, H(x, z) + .025, -v, -gz * up, u, z, 0, 0, 0, 1), C.setRGB(k, k * (.95 + .08 * hash(z, x * .6)), k * .97), 1.1 * big * (1 + Math.abs(gx) + Math.abs(gz)));
         };
         const n = [0, 0, 0, 0, 0], dense = !o.isLowSpec(), reach = dense ? 1e9 : 120;

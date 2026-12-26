@@ -1,8 +1,9 @@
 // Jangchung Arena, as rebuilt from 2012 to 2015.
 // Sources: operator facts (circular plan, steel dome, 26.53 m high, three floors
 // above ground), Seoul city notes on the rebuild (curves after the fan dance,
-// round window band, a screen on the front), the OpenStreetMap outline and
-// one photograph of the entrance corner.
+// round window band, a screen on the front), the OpenStreetMap outline, one
+// photograph of the entrance corner and an aerial view of January 2026 (the
+// dome is white and runs to the edge of the roof).
 // Estimates: which way the corner looks (north, between Dongguk University
 // station and Dongho-ro), how far the skin runs round the building, the heights
 // of the parts, the back, the front gate and the lit rooms. Posters are left out.
@@ -115,7 +116,10 @@ export async function build(site) {
   };
   cell('zinc',328,220,92,70,seams([122,128,132],6,88,66,1));
   cell('eaves',0,316,92,96,seams([132,137,140],6,88,92,1));
-  cell('dome',96,316,92,96,seams([84,89,95],5,88,92,2));
+  cell('dome',96,316,92,96,(u,v,i,j)=>{ // White sheet, a thin dark joint every 1.8 m and pale streaks of rain.
+    const s=i%30, c=floor(i/30);
+    return pair([212,213,211].map(q=>q*(s<1?.8:.97+.03*hash(c,floor(v*2)+5)+.015*hash(i>>1,j>>4))*(j<1?.9:1)),[5,5,6]);
+  });
   // Openings with slats, granite of the foot, plain dark panels.
   cell('louvre',192,316,92,60,(u,v,i,j)=>i<2||i>85||j<2||j>53?pair([150,155,157],[5,5,5]):pair(j%8<3?[150,155,157]:j%8<4?[96,101,104]:[34,38,42],[4,4,5]));
   cell('stone',288,316,124,60,(u,v,i,j)=>pair([164,160,154].map(c=>c*(i%30===0||j%14===0?.84:.95+.07*hash(floor(i/30)+floor(j/14)*9,3)+.03*hash(i,j))),[4,4,4]));
@@ -172,11 +176,10 @@ export async function build(site) {
         for(const [e,o] of [[-58.5,a],[-45,A]])if(e===o){const f=[P(e,34.4,6.6),P(e,34.4,11),P(e,35.7,11),P(e,35.75,6.6)];face(e===-58.5?f:f.reverse(),uv('coping'));}
       }
     }else sweep(a,A,tube[7],tube[8],'zinc',0,1,.9,1);
-    // Gutter, outer roof and the raised rim of the dome.
-    const roof=[[33.6,13.6],[33.25,13.5],[33,13.95],[30.2,15.25],[27.3,16.4]];
+    // Gutter, then the outer part of the dome.
+    const roof=[[33.6,13.6],[33.25,13.5],[33,13.95],[30.2,15.85],[27.2,17.5]];
     sweep(a,A,roof[0],roof[1],'coping'); sweep(a,A,roof[1],roof[2],'coping');
-    sweep(a,A,roof[2],roof[3],'eaves',0,1,0,.5); sweep(a,A,roof[3],roof[4],'eaves',0,1,.5,1);
-    sweep(a,A,[27.3,16.4],[27.3,17],'slot'); sweep(a,A,[27.3,17],[27.75,17],'soffit'); sweep(a,A,[27.75,17],[27.75,17.3],'edge'); sweep(a,A,[27.75,17.3],[27.2,17.5],'edge');
+    sweep(a,A,roof[2],roof[3],'dome',0,1,0,.5); sweep(a,A,roof[3],roof[4],'dome',0,1,.5,1);
     // Dome: a flat arc with two low steps near its edge.
     const D=[[27.2,17.5],[25,18.6],[24.8,18.85],[21.8,20.15],[21.6,20.4],[17.5,21.95],[13,23.35],[8.5,24.4],[4,25.05]];
     D.slice(1).forEach((p,q)=>sweep(a,A,D[q],p,q===1||q===3?'edge':'dome',0,q>5?.6:1,q%2*.5,q%2*.5+.5));
@@ -315,6 +318,6 @@ export async function build(site) {
     {pts:arcs(60,110,7,a=>base(a)+.5),low:-4.8,h:9.6},{pts:arcs(110,150,6,a=>base(a)+.2),low:-4.8,h:5},
   ];
   const square=(c,turn)=>[-45,45,135,225].map(b=>polar(b+turn,c));
-  const far=[farBlock(square(35.5,0),13.6,0x7f868b),farBlock(square(35.5,45),13.5,0x7f868b),farBlock(square(27,20),20.5,0x5f656c),farBlock(square(13,20),24.5,0x5f656c,18)];
+  const far=[farBlock(square(35.5,0),13.6,0x7f868b),farBlock(square(35.5,45),13.5,0x7f868b),farBlock(square(27,20),20.5,0xc8cac9),farBlock(square(13,20),24.5,0xd0d2d0,18)];
   return {asset,coll,far};
 }

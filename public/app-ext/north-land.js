@@ -340,6 +340,14 @@ function fishingSpot(i,t,seated){
 }
 export const pierSpots=[fishingSpot(30,.81,true),fishingSpot(21,.615,false)];
 
+// Centre the table on the widest seaward bay. The rim follows the
+// mapped quay. Its use as a seafood stall and the setback are estimates.
+export function seafoodBay(){
+  const [a,b]=pierRim[23],[u,v]=pierRim[24];
+  const angle=Math.atan2(v-b,u-a);
+  return {x:(a+u)/2-1.75*Math.sin(angle),z:(b+v)/2+1.75*Math.cos(angle),angle};
+}
+
 export function shoreDeck(sites) {
   const line = sites.find(p => p.key === 'walkway'), pier = sites.find(p => p.key === 'wonsan');
   if (!line || !pier) return () => undefined;

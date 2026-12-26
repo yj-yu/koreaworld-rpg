@@ -1,0 +1,86 @@
+{
+ "hero": {
+  "id": "yeongcheon-baekheungam-geungnakjeon",
+  "name": "영천 은해사 백흥암 극락전",
+  "gu": "영천",
+  "lat": 35.99662,
+  "lon": 128.76773,
+  "h": 9.63,
+  "exclusionRadius": 17,
+  "exclusionOutline": [
+   [
+    -8.37,
+    -8.02
+   ],
+   [
+    10.84,
+    -4.13
+   ],
+   [
+    6.9,
+    15.28
+   ],
+   [
+    -12.31,
+    11.38
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 358.1,
+ "meta": {
+  "id": "yeongcheon-baekheungam-geungnakjeon",
+  "r": 17,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.7,
+  "glb": "models/heroes/yeongcheon-baekheungam-geungnakjeon.glb",
+  "ry": -0.2,
+  "coll": [
+   [
+    -7,
+    7,
+    -5.8,
+    5.7,
+    0.25
+   ],
+   [
+    -5.1,
+    5.1,
+    -4.2,
+    4.2,
+    8.65
+   ],
+   [
+    -9.4,
+    -6,
+    6.6,
+    13.2,
+    3.3
+   ],
+   [
+    6,
+    9.4,
+    6.6,
+    13.2,
+    3.3
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.99662,
+  128.76773,
+  20,
+  "실제 건물 영천 은해사 백흥암 극락전"
+ ],
+ "i18n": {
+  "영천 은해사 백흥암 극락전": "Geungnakjeon Hall of Baekheungam Hermitage, Eunhaesa Temple, Yeongcheon",
+  "영천": "Yeongcheon"
+ }
+}

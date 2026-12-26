@@ -27,7 +27,7 @@
 | 한국 접촉 조사 일평균 접촉 수 | `research/seoulsim/data/kr-panel-benchmark-cells.json` | 2023-12~2024-02, Son et al. (2025) | `true` | 일평균 `4.81명/일` (`n=1,987`) |
 | 한국미디어패널 2024 대비 2025 이용률 | `research/seoulsim/data/kr-panel-benchmark-cells.json` | 2024 vs 2025, KISDI (Kim and Cho 2026) | `true` | 생성형 AI `13.7% -> 31.6%`, 숏폼 `69.6% -> 86.5%` |
 | 거시경제 및 주택 점유형태, 지하철 승하차 | `kr-calibration-anchors.json`, `public/lib/tenure.js`, `seoul-metro-hours.json` | 2025~2026-11, 한은/통계청/서울시 (`OA-12252`) | `true` | CPI `2.7%`, 기준금리 `3.25%`, 305역 `11,356,836건/일` |
-| 360명 한국 심층 페르소나 코퍼스 | `research/seoulsim/data/kr-deep-personas.json` | 합성 (`CC-BY-4.0`, 무 PII) | `false` (`estimated: true`) | 17개 시도, 서울 25구 층화 합성 시민 |
+| 360명 모듈형 한국 심층 페르소나 코퍼스 (compact v2) | `research/seoulsim/data/kr-deep-personas.json`, `research/seoulsim/society/persona-modules/` | 합성 (`koop-kr-deep-personas/2`, `342,584 B`, `CC-BY-4.0`, 무 PII) | `false` (`estimated: true`) | 17개 시도, 서울 25구 층화 Nemotron-Korea PGM, 3종 한국어 줄글, 온디맨드 인터뷰 |
 | 5계층 접촉 분할, 부산항/철도 위상 프록시, 감사 임계값 | `port-freight.json`, `regional_rail.json`, `twin-distortion-audit.mjs` | OSM / 노선도 / 문헌 기준 | `false` (`estimated: true`) | 물류 용량 프록시 및 문헌 기반 진단 임계값 |
 
 ### 3. 실험 프로토콜 및 검증된 원문 결과 (`npm run paper:artifacts`)
@@ -35,17 +35,17 @@
 재현 명령: `npm run paper:artifacts -- --out .cache/paper-artifacts --seeds 2026,2027,2028 --weeks 24 --ablation-minds 48 --ablation-weeks 12 --json`
 
 - 통합 아티팩트 해시: `configHash = 5ae3bb6a81839509` (도시/국가 프로토콜 해시 `a8102609f8220a1f`, EASE 제거 해시 `62f6091209ad3dcf`, SWM 벤치마크 해시 `82886cdf09a4a234`)
-- 소요 시간 및 클라이언트 영향: `22,131 ms`, `liveMutated = false`, `matchedRng = true`, `bootJsDeltaBytes = 0`, `totalJsDeltaBytes = 0`, `drawCallsDelta = 0`
+- 소요 시간 및 클라이언트 영향: `22,903 ms`, `liveMutated = false`, `matchedRng = true`, `bootJsDeltaBytes = 0`, `totalJsDeltaBytes = 0`, `drawCallsDelta = 0`
 - 전체 게이트: `swmAllGatesPassed = true`, `easeNegativeControlsPassed = true` (`5/5`), `walkForwardZeroLeakage = true`, `cityNationalDirectionalPassed = true` (`40/40`)
 
 #### 3.1 Table 1: 4단계 페르소나 접지 상승 (`table1_persona_grounding_4tier.csv`, `estimated: true`)
 
 | 단계 | MAE (평균 +/- SD) | 종합 왜곡 | SD 비율 | 셀 내 SD 비율 | PDP 평탄도 | 바람직성 격차 | 제한적 합리성 | 평균 Cronbach alpha |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `empty` | `0.7303 +/- 0.0053` | `0.8666` | `0.2451` | `0.2878` | `0.9626` | `0.7414` | `0 / 3` | `0.0044` |
-| `demographic_only` | `0.6068 +/- 0.0032` | `0.5620` | `0.4013` | `0.3593` | `0.4652` | `0.4545` | `0 / 3` | `0.7376` |
-| `interview_only` | `0.4071 +/- 0.0014` | `0.2220` | `0.7253` | `0.6475` | `0.1293` | `0.1624` | `2 / 3` | `0.9419` |
-| `kr_deep_personas_behavioral_history_bounded_rationality` | `0.2598 +/- 0.0019` | `0.0569` | `0.9511` | `0.8391` | `0.0426` | `0.0736` | `3 / 3` | `0.9741` |
+| `empty` | `0.7150 +/- 0.0059` | `0.8603` | `0.2501` | `0.2987` | `0.9535` | `0.7362` | `0 / 3` | `0.0044` |
+| `demographic_only` | `0.5990 +/- 0.0033` | `0.5509` | `0.4051` | `0.3696` | `0.4027` | `0.4481` | `0 / 3` | `0.7283` |
+| `interview_only` | `0.4106 +/- 0.0012` | `0.2192` | `0.7116` | `0.6570` | `0.0907` | `0.1610` | `2 / 3` | `0.9349` |
+| `kr_deep_personas_behavioral_history_bounded_rationality` | `0.2610 +/- 0.0015` | `0.0543` | `0.9439` | `0.8606` | `0.0350` | `0.0737` | `3 / 3` | `0.9726` |
 
 #### 3.2 Table 2: PPI++ 통계적 대체 가능성, 실측 기준선 경합 및 시계열 드리프트 (`table2_ppi_horserace_drift.csv`)
 
@@ -117,7 +117,7 @@ Text-only LLM survey simulators lack 3D spatial bottlenecks, real municipal infr
 | Korean Interpersonal Contact Mean | `research/seoulsim/data/kr-panel-benchmark-cells.json` | 2023-12 to 2024-02, Son et al. (2025) | `true` | `4.81` daily contacts (`n=1,987`) |
 | Korea Media Panel 2024 vs 2025 Waves | `research/seoulsim/data/kr-panel-benchmark-cells.json` | 2024 vs 2025, KISDI (Kim and Cho 2026) | `true` | GenAI `13.7% -> 31.6%`, short-form video `69.6% -> 86.5%` |
 | Macro Anchors, 2025 Tenure, Seoul Metro Taps | `kr-calibration-anchors.json`, `public/lib/tenure.js`, `seoul-metro-hours.json` | 2025 to 2026-11, BOK/KOSTAT/Seoul (`OA-12252`) | `true` | CPI `2.7%`, BOK `3.25%`, 305 stations `11,356,836` taps/day |
-| 360-Citizen Deep Korean Persona Corpus | `research/seoulsim/data/kr-deep-personas.json` | Synthetic (`CC-BY-4.0`, PII-free) | `false` (`estimated: true`) | Stratified 17-sido / 25-gu synthetic citizens |
+| 360-Citizen Modular Deep Korean Persona Corpus (Compact v2) | `research/seoulsim/data/kr-deep-personas.json`, `research/seoulsim/society/persona-modules/` | Synthetic (`koop-kr-deep-personas/2`, `342,584 B`, `CC-BY-4.0`, PII-free) | `false` (`estimated: true`) | Stratified 17-sido / 25-gu Nemotron-Korea PGM, 3-facet Korean prose, on-demand interviews |
 | 5-Layer Contact Split, Port/Rail Proxies, Audit Thresholds | `port-freight.json`, `regional_rail.json`, `twin-distortion-audit.mjs` | OSM / line maps / literature thresholds | `false` (`estimated: true`) | Structural proxies and diagnostic tolerances |
 
 ### 3. Experimental Protocol and Verbatim Verified Artifacts (`npm run paper:artifacts`)
@@ -125,17 +125,17 @@ Text-only LLM survey simulators lack 3D spatial bottlenecks, real municipal infr
 Command: `npm run paper:artifacts -- --out .cache/paper-artifacts --seeds 2026,2027,2028 --weeks 24 --ablation-minds 48 --ablation-weeks 12 --json`
 
 - Bundle hashes: `configHash = 5ae3bb6a81839509` (protocol hash `a8102609f8220a1f`, EASE hash `62f6091209ad3dcf`, SWM hash `82886cdf09a4a234`)
-- Runtime and client impact: `22,131 ms`, `liveMutated = false`, `matchedRng = true`, `bootJsDeltaBytes = 0`, `totalJsDeltaBytes = 0`, `drawCallsDelta = 0`
+- Runtime and client impact: `22,903 ms`, `liveMutated = false`, `matchedRng = true`, `bootJsDeltaBytes = 0`, `totalJsDeltaBytes = 0`, `drawCallsDelta = 0`
 - All verification gates: `swmAllGatesPassed = true`, `easeNegativeControlsPassed = true` (`5/5`), `walkForwardZeroLeakage = true`, `cityNationalDirectionalPassed = true` (`40/40`)
 
 #### 3.1 Table 1: 4-Tier Persona Grounding Lift (`table1_persona_grounding_4tier.csv`, `estimated: true`)
 
 | Tier | MAE (Mean +/- SD) | Distortion Score | SD Ratio | Within-Cell SD Ratio | PDP Flatness | Desirability Gap | BR Verified | Mean Cronbach Alpha |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `empty` | `0.7303 +/- 0.0053` | `0.8666` | `0.2451` | `0.2878` | `0.9626` | `0.7414` | `0 / 3` | `0.0044` |
-| `demographic_only` | `0.6068 +/- 0.0032` | `0.5620` | `0.4013` | `0.3593` | `0.4652` | `0.4545` | `0 / 3` | `0.7376` |
-| `interview_only` | `0.4071 +/- 0.0014` | `0.2220` | `0.7253` | `0.6475` | `0.1293` | `0.1624` | `2 / 3` | `0.9419` |
-| `kr_deep_personas_behavioral_history_bounded_rationality` | `0.2598 +/- 0.0019` | `0.0569` | `0.9511` | `0.8391` | `0.0426` | `0.0736` | `3 / 3` | `0.9741` |
+| `empty` | `0.7150 +/- 0.0059` | `0.8603` | `0.2501` | `0.2987` | `0.9535` | `0.7362` | `0 / 3` | `0.0044` |
+| `demographic_only` | `0.5990 +/- 0.0033` | `0.5509` | `0.4051` | `0.3696` | `0.4027` | `0.4481` | `0 / 3` | `0.7283` |
+| `interview_only` | `0.4106 +/- 0.0012` | `0.2192` | `0.7116` | `0.6570` | `0.0907` | `0.1610` | `2 / 3` | `0.9349` |
+| `kr_deep_personas_behavioral_history_bounded_rationality` | `0.2610 +/- 0.0015` | `0.0543` | `0.9439` | `0.8606` | `0.0350` | `0.0737` | `3 / 3` | `0.9726` |
 
 #### 3.2 Table 2: PPI++ Calibration, Real-Data Horse-Race, and Drift Flags (`table2_ppi_horserace_drift.csv`)
 

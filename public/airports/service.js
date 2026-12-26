@@ -2,8 +2,10 @@ import {seatPlan} from './seats.js';
 import {serviceClock} from '../metro/metro-clock.js';
 import {airports,point,local} from './layout.js';
 
-// Compressed game timetable, not live airline data. Every regional airport
-// has a return connection via Jeju. The clock is shared with rail service.
+// The 120 s gate cycle is a game compression. Once runtime.js has fetched the
+// real domestic timetable, each cycle boards a real flight (timetable.js).
+// `links` is the invented fallback before that and for fields without a real
+// departure in the table. The clock is shared with rail service.
 const hub=airports.find(a=>a.code==='CJU');
 const links={
   ICN:['PUS','CJU'], GMP:['CJU','PUS','USN','KWJ','RSU','KPO','HIN','CJU'],
@@ -12,18 +14,29 @@ const links={
 };
 export const clock=serviceClock();
 export const period=120, opens=6, closes=62, departure=102;
+let real;
+export const followTimetable=pick=>{real=pick;};
 export function schedule(field,t,ms) {
   const i=airports.indexOf(field), terminal=field.terminals.indexOf(t);
   const offset=(i*13+terminal*60)%period;
   const slot=Math.floor((ms/1000-offset)/period);
   const start=slot*period+offset, elapsed=ms/1000-start;
   const routes=links[field.code]||['CJU'];
-  const dest=airports.find(a=>a.code===routes[(slot%routes.length+routes.length)%routes.length]);
-  const number='KO'+(100+i*50+terminal*20+slot%20);
+  const flight=real?.(field.code,slot,start,period,terminal,field.terminals.length);
+  const dest=airports.find(a=>a.code===(flight?.to||routes[(slot%routes.length+routes.length)%routes.length]));
+  const number='KO'+(flight?.no||100+i*50+terminal*20+slot%20);
   const at=start+departure;
-  const time=new Date((at+9*3600)*1000).toISOString().slice(11,19);
-  return {slot,start,dest,number,elapsed,at,time,open:elapsed>=opens&&elapsed<closes,
+  // A real flight shows its scheduled KST time, the fallback its game departure.
+  const time=flight?.time||new Date((at+9*3600)*1000).toISOString().slice(11,19);
+  return {slot,start,dest,number,elapsed,at,time,real:!!flight,open:elapsed>=opens&&elapsed<closes,
     left:Math.ceil(at-ms/1000),next:Math.ceil((elapsed<opens?opens:period+opens)-elapsed)};
+}
+// Row i of the departure board under the gate's own flight: the real
+// departures that follow it, or the next game cycles of the fallback.
+export function boardRow(field,t,run,i) {
+  const next=run.real && real(field.code,run.slot,run.start,period,field.terminals.indexOf(t),field.terminals.length)?.after[i-1];
+  return next ? {time:next.time,number:'KO'+next.no,dest:airports.find(a=>a.code===next.to)}
+    : schedule(field,t,(run.start+i*period)*1000);
 }
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>x*x*(3-2*x);
