@@ -40,6 +40,13 @@ const pick = (...names) => new Map(names.map(n => [n + '.mjs', 1]));
 assert.deepEqual(splitChecks({ render: true, flight: true, selected: pick('phone') }), ['render', 'flight']);
 assert.deepEqual(splitChecks({ selected: pick('phone', 'autopilot-drive') }), ['tests-1']);
 assert.deepEqual(splitChecks({ selected: pick('regional-beach-nights') }), ['tests-1'], 'a frame budget never shares a runner with the build');
+// A heavy test splits the train into independent checkouts. Both temple tests need the generated table.
+{
+  const checks = { selected: pick('temple-bell', 'autopilot-drive', 'bake-temple-bell') };
+  assert.deepEqual(splitChecks(checks), ['tests-1']);
+  assert.deepEqual(testsFor('build', checks).sort(), ['bake-temple-bell.mjs', 'temple-bell.mjs']);
+  assert.deepEqual(testsFor('tests-1', checks), ['autopilot-drive.mjs']);
+}
 // Every selected test runs in exactly one job, frame budgets stay on one runner, and only build has a dist.
 const everything = readdirSync('tests').filter(f => f.endsWith('.mjs') && !['asset-audit.mjs', 'perf-budget.mjs'].includes(f));
 for (const selected of [new Map(), pick('phone'), pick('public-loading', 'phone'), main.selected, new Map(everything.map(n => [n, 1]))]) {

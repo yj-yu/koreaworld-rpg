@@ -3909,7 +3909,7 @@ export function createNpcManager(
         wallL = m.wallLines ? m.wallLines(wwj) : null;
         promM = m; sidewalks.clear(); lastKey = '';
       });
-      regRide = m.createBusRiders(); regMet = m.createMetroFlow(); regRide.env = regMet.env = rcEnv; regKtx = m.createStationFlow(); regTerm = m.createTerminalFlow?.() || null; regShel = m.createShelterWait?.(regRide) || null;
+      regRide = m.createBusRiders(); regMet = m.createMetroFlow(); regRide.env = regMet.env = rcEnv; import('../journey/metro-times.js').then(t => { regMet.times = t.entranceFlow; }, () => {}); /* real hours and headways of provincial stations */ regKtx = m.createStationFlow(); regTerm = m.createTerminalFlow?.() || null; regShel = m.createShelterWait?.(regRide) || null;
       regRide.onBoard = seatBook(m).board; regRide.onAlight = busSeats.alight;
       if (regShel) regShel.onBoard = busSeats.board;
       regCap = m.createRegionalCap(p => fetch(assetUrl(p)).then(r => (r.ok ? r.arrayBuffer().then(inflate) : null)), cells => { if (dens?.addCells?.(cells)) lastKey = ''; }, getJ('data/npc/korea-capacity.json'));

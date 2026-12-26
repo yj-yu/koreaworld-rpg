@@ -105,7 +105,7 @@ export function createMetroEntrances({ THREE }, scene, heightAt) {
       sel.forEach(([si, x, z, yd, ref, est], i) => {
         const y = yd * Math.PI / 180, sy = Math.sin(y), cy = Math.cos(y), h = Math.min(heightAt(x, z), heightAt(x - sy * MOUTH, z - cy * MOUTH));
         M.makeRotationY(y).setPosition(x, h, z); can.setMatrixAt(i, M); gl.setMatrixAt(i, M);
-        mx.push({ x, z, yaw: y, mx: x - sy * MOUTH, mz: z - cy * MOUTH, y: h, name: D.s[si]?.[0] || '', ref: ref || '', est: !!est });
+        mx.push({ x, z, yaw: y, mx: x - sy * MOUTH, mz: z - cy * MOUTH, y: h, name: D.s[si]?.[0] || '', city: D.s[si]?.[4], ref: ref || '', est: !!est });
       });
       for (const m of [can, gl]) { m.count = sel.length; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); m.visible = sel.length > 0; }
       signs(mx);

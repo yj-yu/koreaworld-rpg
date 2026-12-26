@@ -226,13 +226,20 @@ export async function createCityInteract(g) {
     ticket.paidExtra += n;
     return true;
   }
+  // 지방 역 개찰구에 처음 설 때 모듈과 그 도시 표를 받는다 (서울에서는 받지 않음). metroRun: 탄 역에서 내린 역까지 시각표 분
+  let krMetro = null, krMetroP = null;
+  const krTimes = station => { if (station?.regional) krMetroP ||= import('../journey/metro-times.js').then(m => { krMetro = m; }, () => {}); return station?.regional ? krMetro : null; };
+  const krGate = (station, h, late) => krTimes(station)?.gateAt(station, h, late) || null;
+  const metroRun = (from, to) => krTimes(from)?.rideMinutes(from, to) ?? null;
   function metroQuote(station) {
     // The lowest rail fare is paid here, the rest at the exit (railExit). No K-Pass
     // credit or urban transfer discount on an intercity ticket.
     if (station.intercity) return {s:station.name,sf:railGate(rider().age)};
     const s = station.labelName ?? station.name, h = hourNow(), [h0, h1x] = regionSido(st.pos) && J.subwayHKr ? J.subwayHKr.h : dayType() === 'wd' ? J.subwayH : J.subwayHWe || J.subwayH, nye = !Number.isInteger(globalThis.__game?.weekday) && J.subwayNye && new Date(Date.now() + 3 * 36e5).toISOString().slice(5, 10) === '12-31', h1 = Math.max(h1x, nye ? J.subwayNye.h1 : 0, !regionSido(st.pos) && lunarLate() ? J.subwayLunar?.h1 || 0 : 0), hm = v => String(v % 24 | 0).padStart(2, '0') + ':' + String(Math.round(v % 1 * 60)).padStart(2, '0');
     // 서울 도시철도는 대략 05:30 첫차, 평일 01:00 막차(2022-06 연장 운행), 토, 일, 공휴일은 자정 막차 (노선,역마다 다름). 그 사이에는 개찰구가 닫혀 탈 수 없다
-    if (h >= h1 - 24 && h < h0) return { closed: fmt(T.subwayOff, { a: hm(h0), b: hm(h1) }) };
+    // 지방 도시철도(부산, 대구, 대전, 광주)는 그 역의 실제 첫차와 막차(journey/metro-times.js, 도시철도 표준데이터). 표가 오기 전이나 없는 역은 위 어림
+    const kr = krGate(station, h, nye ? J.subwayNye.h1 : 0);
+    if (kr ? kr.shut : h >= h1 - 24 && h < h0) return { closed: fmt(T.subwayOff, { a: hm(kr ? kr.first / 60 : h0), b: hm(kr ? kr.last / 60 : h1) }) };
     // 조조할인: 오전 6시 30분 전 승차는 기본운임 20 % 할인 (지하철 1,550원 -> 1,240원, 2025-06-28). 첫 승차 여부는 따지지 않는 단순화
     // 지방 도시철도는 그 시도 요금 (조조할인은 수도권 제도라 뺌), 구간 요금이 있는 곳(J.fare.distRegion)은 내릴 때 2구간 차액
     const rf = transitFare('subway', st.pos), af = ageFare('subway'), ez = !af && rf == null && h < J.earlyH, xs = xferOf(af ? af.n : ez ? J.fare.early.subway : rf ?? J.fare.subway,true), sf = xs.n;
@@ -1814,7 +1821,7 @@ export async function createCityInteract(g) {
   let sites = null;
   import('../sites/index.js').then(m => { sites = m.createSites(g, { register: p => providers.push(p), pay, show, sfx, hour: hourNow }); if (window.__game) window.__game.sites = sites; }).catch(e => console.warn('[sites]', e));
   return {
-    metroQuote, metroEnter, metroExit, railTell, busQuote, busEnter, metroHour:hourNow,
+    metroQuote, metroRun, metroEnter, metroExit, railTell, busQuote, busEnter, metroHour:hourNow,
     register: p => providers.push(p), show,
     mealStops(x,z) {
       const out = [];
