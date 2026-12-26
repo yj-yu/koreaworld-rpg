@@ -250,7 +250,7 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/korea-stream.js') {
     // Lakes with islands: the only user of the polygon cutter, which stays out of the bundle with it.
     // the painted village, the mapped ground of a campus, the beaches and the ground of Jeju: they import nothing but the kit of public/nature
-    assert.deepEqual(imps, ['./earcut.js', '../structs/hill-paint.js', './campus-ground.js', './beach-ground.js', '../traffic-ext/base-rows.js', '../structs/deck-survey/page.js', '../structs/trackside/page.js', '../structs/roundabouts/index.js', '../structs/footways/page.js', '../structs/korea-tunnels.js', '../nature/jeju-ground.js', '../nature/halla-ground.js', '../nature/maisan-ground.js', './crags.js', '../nature/ulsan-ground.js', '../mountains/ground.js', '../nature/mudeung-ground.js']);
+    assert.deepEqual(imps, ['./earcut.js', '../structs/hill-paint.js', './campus-ground.js', './beach-ground.js', '../traffic-ext/base-rows.js', '../structs/deck-survey/page.js', './plaza-ground.js', '../structs/trackside/page.js', '../structs/roundabouts/index.js', '../structs/footways/page.js', '../structs/korea-tunnels.js', '../nature/jeju-ground.js', '../nature/halla-ground.js', '../nature/maisan-ground.js', './crags.js', '../nature/ulsan-ground.js', '../mountains/ground.js', '../nature/mudeung-ground.js']);
     assert.equal(typeof (await import('../public/app-ext/earcut.js')).default, 'function');
   } else if (f === 'public/app-ext/crags.js' || f === 'public/app-ext/hyeongje-ground.js') {
     // Rock of the mountains: the one noise all of public/nature shares.
@@ -294,6 +294,9 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/kerb-line.js') {
     // Fences stop at the same crossings that the walkers use.
     assert.deepEqual(imps, ['../npc/crosswalk.js']);
+  } else if (f === 'public/app-ext/plaza-ground.js') {
+    // The packs of the surveyed toll plazas and rest areas have one reader each, beside what draws them.
+    assert.deepEqual(imps, ['../traffic-ext/toll-gates/load.js', '../traffic-ext/toll-gates/surface.js', '../traffic-ext/toll-gates/codec.js', '../props/rest-survey/store.js']);
   } else if (f === 'public/app-ext/prop-wear.js') {
     // Only the promise of the page's THREE.
     assert.deepEqual(imps, ['./prop-levels.js', './street-glow.js']);

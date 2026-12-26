@@ -29,7 +29,8 @@ for (const s of data.sites) {
   assert.ok(s.d <= 220 && Math.abs(Math.hypot(...s.u) - 1) < 1e-3 && Math.abs(s.u[0] * s.n[0] + s.u[1] * s.n[1]) < 1e-3);
   const [x, z] = s.o; assert.ok(!manifest.chunks[`${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`], 'not in Seoul chunks');
 }
-// 2
+// 2. The estimated layout, for the places the survey does not have (the others: tests/rest-survey.mjs)
+data.sites = data.sites.filter(s => !s.survey);
 const sp = await import('../src/street-props.js');
 const RA = (await import('../public/props/rest-areas.js')).make({ THREE, createStreetProps: sp.createStreetProps, pip: sp.pip, run: sp.run, mergeParts: sp.mergeParts, warm: sp.warm, isBldg: sp.isBldg });
 const sites = RA.sitesOf(data), chunks = RA.byChunk(sites);
