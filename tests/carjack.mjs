@@ -25,7 +25,7 @@ assert.ok(!/^import (?!.* from '\.\/[\w-]+\.js';)/m.test(src), 'carjack.js must 
 const { createCarjack } = await import('../public/carjack/carjack.js');
 const camera = new THREE.PerspectiveCamera(65, 16 / 9, .3, 24000);
 // 운전석 계기판의 캔버스. 쓴 글자만 적어 둔다
-const written = [], pen = { fillRect() {}, fillText: t => written.push(t) };
+const written = [], pen = new Proxy({ fillText: t => written.push(t) }, { get: (o, k) => o[k] || (() => {}), set: () => true });
 document.createElement = tag => tag === 'canvas' ? { ...el(), getContext: () => pen } : el();
 const cj = createCarjack({ THREE, st, keys: new Set(), camera, velVec: new THREE.Vector3(), toast() {}, getPerson: () => person, setMode: m => { st.mode = m; }, surfaceAt: () => 0, coll: { push: () => null } });
 for (let i = 0; i < 120; i++) { cj.update(1 / 60); st.pos.x += 0.05; st.onWalk(person, true); }
@@ -101,6 +101,8 @@ st.mode = 'drive'; st.camYaw = 1.8; st.camPitch = 1.1;
 root.position.set(123, 12, 345);
 const step = () => { cj.update(dt); root.updateMatrixWorld(true); camera.updateMatrixWorld(true); };
 const localDirection = () => camera.getWorldDirection(v).applyQuaternion(root.quaternion.clone().invert());
+const { CABINS } = await import('../public/carjack/driver-cabins.js'); // 실내는 처음 차를 몰 때 받는다
+step(); await new Promise(r => setTimeout(r, 20));
 cj.setFp(true); step();
 assert.ok(camera.position.toArray().every(Number.isFinite), 'no spec or model yet');
 { // seen from outside while the car's model is still on its way: its stand-in has no seat table
@@ -109,7 +111,7 @@ assert.ok(camera.position.toArray().every(Number.isFinite), 'no spec or model ye
   const body = new THREE.Group(); body.userData.sits = true; person.add(body);
   fleet.currentSpec = { kind: 'car', length: 5.1, width: 1.74, height: 2 }; fleet.currentId = 'truck_1t'; camera.position.copy(st.car.pos);
   assert.doesNotThrow(step); root.remove(box); person.remove(body); fleet.currentSpec = { kind: 'car' }; fleet.currentId = 'avante'; cj.setFp(true); step(); }
-let old = null, count = 0;
+let old = null, count = 0; const looks = new Set();
 for (const [id, , length, width, height, , , kind] of fleetSpecs) {
   if (kind !== 'car' && kind !== 'bus') continue;
   const model = new THREE.Group();
@@ -126,13 +128,17 @@ for (const [id, , length, width, height, , , kind] of fleetSpecs) {
   assert.ok(cabin.visible && !model.visible);
   assert.equal(root.children.filter(c => c.name === 'driver-cabin').length, 1);
   const seat = model.userData.seats[0], eye = root.worldToLocal(camera.position.clone());
-  assert.ok(eye.x < 0 && Math.abs(eye.x + Math.abs(seat[0])) < 1e-6 && Math.abs(eye.z + seat[2]) < 1e-6);
+  assert.ok(eye.x < 0 && Math.abs(eye.x + Math.abs(seat[0])) < 1e-6 && eye.z + seat[2] >= 0 && eye.z + seat[2] < .2, id + ' eyes just behind the hips');
+  assert.ok(CABINS[id], id + ' has its own cabin');
+  const dash = cabin.getObjectByName('dashboard').geometry.attributes, tris = cabin.userData.triangles;
+  assert.ok(tris > 1500 && tris < 8000 && cabin.children.length <= 4, id + ' cabin cost ' + tris);
+  assert.ok(dash.position.array.every(Number.isFinite)); looks.add([...dash.color.array.slice(0, 3), dash.position.count].join());
   assert.ok(eye.y > seat[1] && eye.y < height);
   assert.ok(localDirection().z < -.995, 'looks down the road on a sloping turn');
   const ray = new Raycaster();
   for (const x of [-.28, 0, .28]) {
     ray.setFromCamera({ x, y: 0 }, camera);
-    assert.equal(ray.intersectObject(cabin, true).length, 0, id + ' clear view');
+    { const q = ray.intersectObject(cabin, true)[0]; assert.ok(!q, id + ' clear view ' + x + q?.object.name + JSON.stringify(q?.point && cabin.worldToLocal(q.point))); }
   }
   const panel = cabin.getObjectByName('instrument-panel');
   // 중앙점만 검사하면 림이 숫자 상단이나 기어 표시를 가려도 통과한다.
@@ -150,6 +156,7 @@ for (const [id, , length, width, height, , , kind] of fleetSpecs) {
   st.car.steer = 0;
   count++;
 }
+assert.equal(looks.size, count, 'no two vehicles share a cabin');
 st.lastMouse = performance.now(); st.camYaw += .6; step();
 assert.ok(localDirection().x < -.5, 'manual shoulder check');
 st.lastMouse = -2000;

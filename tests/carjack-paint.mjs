@@ -121,6 +121,7 @@ assert.deepEqual(color(leaf),original,'door keeps the car colour');
 assert.ok(leaf.geometry.index.count>=60 && leaf.geometry.index.count+car.geometry.index.count===idx0,'door triangles move from the body to the door');
 assert.ok(leaf.matrix.elements[0]<.999,'driver door swings out');
 drive();
+await import('../public/carjack/driver-cabins.js'); step(); await new Promise(r => setTimeout(r, 20)); // 실내는 차를 몰 때 받는다
 cj.setFp(true); step();
 assert.ok(!car.visible && !model().visible);
 fleet.selectVehicle(sedan.model,true); step();
