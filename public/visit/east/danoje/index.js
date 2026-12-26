@@ -10,7 +10,7 @@ import { createShow, program, nextOf, clock } from '../when.js';
 import { sound, heard } from '../sound.js';
 
 const STILL = 0, SWING = 1, BELL = 2, MASKS = 3, PAIR = MASKS + CAST.length * PLAYER, CROWD = PAIR + 2 * PLAYER, { sin, cos, PI, hypot } = Math, TOP = 6.9;
-const SPOT = { masks: [-62, -50, 7.4], sand: [-36, -60, 6], swing: [-10, -67, 6.4], wash: [8, -72, 3], cake: [18, -78, 3], board: [-22, -52, 1.6] };          // metres from the middle, free radius: on the terrace of the river
+const SPOT = { masks: [-62, -40.5, 6], sand: [-34, -49.5, 5], swing: [-10, -56, 5.5], wash: [8, -63, 2.6], cake: [17, -67, 2.6], board: [-22, -47, 1.6] };          // metres from the middle, free radius: on the terrace of the river, between its path and the road
 export function create(K) {
   const { G } = K, at = K.xz(R.LAT, R.LON), show = createShow(), cast = createCast(), pair = createPair(), spot = {}, feel = { cheer: 0, hop: 0, clap: 0, film: 0 };
   let y0 = 0, season = false, act = null, told = '', beat = -1, joy = 0, swing = null, idle = 0, round = -1, fallen = false, ring = 0;
