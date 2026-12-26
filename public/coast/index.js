@@ -15,6 +15,7 @@ const sites = [
   ['museum', 37.33553, 126.69096, 515],
   ['sihwa', 37.312811, 126.609269, 900],
   ['lookout', 37.4696027, 126.6053179, 95],
+  ['silo', 37.4764053, 126.6079051, 575, 'silo'],
   ['wolmi', 37.471793, 126.595781, 465],
   ['line', 37.4769392, 126.6114356, 880, 0],
   ['line', 37.4766217, 126.6018494, 865, 1],
@@ -22,7 +23,9 @@ const sites = [
   ['line', 37.4718970, 126.6047035, 980, 3],
 ];
 function inRange(p, pos) {
-  return (p.x - pos.x) ** 2 + (p.z - pos.z) ** 2 <= (p.r + (p.entered ? 125 : 0)) ** 2;
+  const margin = p.entered ? 125 : 0;
+  if ((p.x - pos.x) ** 2 + (p.z - pos.z) ** 2 <= (p.r + margin) ** 2) return true;
+  return !!p.view && (p.view.x - pos.x) ** 2 + (p.view.z - pos.z) ** 2 <= (220 + margin) ** 2;
 }
 
 export function createCoast(deps, scene) {
@@ -58,6 +61,9 @@ export function createCoast(deps, scene) {
         id, section, x: (b - lon) * kx, z: (lat - a) * kz, r,
         origin: { lon, lat, kx, kz },
       }));
+      // The book spines can also be seen from the mountain terrace 789 m
+      // away. Both circles stop short of the western stage even on return.
+      places.find(p => p.id === 'silo').view = places.find(p => p.id === 'lookout');
     }
     let active = false;
     for (const p of places) {
@@ -71,10 +77,10 @@ export function createCoast(deps, scene) {
       const turn = p.entered = {};
       import('./attach.js').then(async m => {
         if (p.entered !== turn) return;
-        const current = () => g === globalThis.__game && g.manifest.origin === now &&
+        const current = () => p.entered === turn && g === globalThis.__game && g.manifest.origin === now &&
           !g.st?.metro && g.st?.pos && inRange(p, g.st.pos);
         if (!current()) return close(p);
-        const visit = await m.visit(deps, scene, p, g);
+        const visit = await m.visit(deps, scene, p, g, current);
         if (p.entered !== turn) return visit.dispose();
         if (!current()) { visit.dispose(); return close(p); }
         p.visit = visit;

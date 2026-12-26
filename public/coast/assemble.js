@@ -3,6 +3,7 @@
 import { give } from '../lib/aside.js';
 
 function model(id) {
+  if (id === 'silo') return import('./silo.js');
   if (id === 'line') return import('./wolmi-line.js');
   if (id === 'wolmi') return import('./wolmi.js');
   if (id === 'shrimp') return import('./shrimp.js');

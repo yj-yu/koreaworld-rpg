@@ -1,8 +1,8 @@
-// Only the active island stretches use this view. They share one material and
-// one indexed draw, but terrain, loading and walls belong to each stretch.
+// The island stretches share one draw. The Incheon approach and nearby
+// port share a second. Terrain, loading and walls stay independent.
 import { retire } from './assemble.js';
 
-const lines = new WeakMap();
+const island = new WeakMap(), port = new WeakMap();
 
 function packet(THREE, parts, view) {
   const { x, z, data: ref } = view ?? parts[0];
@@ -38,7 +38,7 @@ function packet(THREE, parts, view) {
     roughness: ref.roughness, center: bounds.center.toArray(), radius: bounds.radius } };
 }
 
-function line(THREE, scene, draw) {
+function line(THREE, scene, draw, lines) {
   const parts = new Map();
   let view;
   function redraw() {
@@ -66,7 +66,8 @@ function line(THREE, scene, draw) {
 }
 
 export function joinLine(THREE, scene, {section, x, z}, data, draw) {
-  const track = lines.get(scene) ?? line(THREE, scene, draw);
+  const lines = section === 0 || section === 'silo' ? port : island;
+  const track = lines.get(scene) ?? line(THREE, scene, draw, lines);
   const current = { x, z, data, y:data.y, center:data.center, radius:data.radius,
     at:0, start:0, length:data.pos.length, count:data.indices.length };
   const last = track.parts.get(section);

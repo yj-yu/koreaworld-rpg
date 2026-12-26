@@ -56,6 +56,9 @@ export function build({ THREE, x, z, height }) {
 function templates(S, THREE) {
   // 같은 단면을 재사용한다. 열린 관은 연결부에 묻히는 끝면을 생략한다.
   const pipes = new Map(), box = new THREE.BoxGeometry(), sheet = new THREE.PlaneGeometry();
+  // 문과 손잡이는 벽 속으로 들어가는 +u 면을 빼고, 맞은편은 반 바퀴 돌려 쓴다.
+  const inset = new THREE.BoxGeometry();
+  inset.setIndex(Array.from(inset.index.array).filter(i => inset.attributes.normal.getX(i) !== 1));
   const panel = new THREE.BufferGeometry(), points = new THREE.Float32BufferAttribute(12, 3);
   panel.setAttribute('position', points);
   panel.setIndex([0, 1, 2, 0, 2, 3]);
@@ -70,9 +73,10 @@ function templates(S, THREE) {
     panel.computeVertexNormals();
     S.geo(panel, color);
   };
-  S.box = (u, h, v, w, t, b, color, yaw = 0, hidden = null) => {
+  S.box = (u, h, v, w, t, b, color, yaw = 0, hidden = null, back = 0) => {
     S.unseen = hidden;
-    S.geo(box, color, m.makeRotationY(yaw).scale(scale.set(w, t, b)).setPosition(u, h + t / 2, v));
+    S.geo(back ? inset : box, color, m.makeRotationY(back < 0 ? Math.PI : yaw)
+      .scale(scale.set(w, t, b)).setPosition(u, h + t / 2, v));
     S.unseen = null;
   };
   S.face = (u, h, v, w, t, yaw, uv, color) =>
@@ -87,7 +91,7 @@ function templates(S, THREE) {
     S.geo(pipes.get(sides), color, m.compose(p, q.setFromUnitVectors(axis, d.normalize()), scale));
   };
   return () => {
-    box.dispose(); sheet.dispose(); panel.dispose();
+    box.dispose(); inset.dispose(); sheet.dispose(); panel.dispose();
     for (const pipe of pipes.values()) pipe.dispose();
   };
 }
@@ -107,38 +111,47 @@ function quay(S, solid, edge) {
   // 산책로 단면을 그대로 보행면에 쓴다. 가운데 평평한 부분은 한 다각형이다.
   const center = edge.filter(p => Math.abs(p.u) <= 10);
   solid([...center.map(p => [p.u, p.west]), [10, front(10)], [-8, front(-8)], [-10, front(-10)]], 0, -3.6, true);
+  // 북쪽 직선 호안의 경사도 일정할 때만 수평재를 잇는다.
+  const straight = i => i > 0 && i + 1 < edge.length &&
+    edge[i - 1].west === edge[i].west && edge[i].west === edge[i + 1].west &&
+    Math.abs(edge[i - 1].h + edge[i + 1].h - 2 * edge[i].h) < 1e-9;
   for (let i = 0; i + 1 < edge.length; ++i) {
     const p = edge[i], q = edge[i + 1];
     if (p.u < -10 || q.u > 10) floor(p, q);
     const line = (t, h, d = 0) => [
       p.u + (q.u - p.u) * t, p.h + (q.h - p.h) * t + h, p.west + (q.west - p.west) * t + d,
     ];
-    S.quad(line(0, -3.6), line(0, -.32), line(1, -.32), line(1, -3.6), '#72777a');
-    S.quad(line(0, -.32), line(0, 0), line(1, 0), line(1, -.32), '#aaa99f');
-    S.quad(line(0, 0), line(0, 0, .62), line(1, 0, .62), line(1, 0), '#d0ccc1');
+    if (!straight(i)) {
+      let n = 1;
+      while (straight(i + n)) ++n;
+      S.quad(line(0, -3.6), line(0, -.32), line(n, -.32), line(n, -3.6), '#72777a');
+      S.quad(line(0, -.32), line(0, 0), line(n, 0), line(n, -.32), '#aaa99f');
+      S.quad(line(0, 0), line(0, 0, .62), line(n, 0, .62), line(n, 0), '#d0ccc1');
+      for (const h of [.19, .88, 1.09]) {
+        const t = h === 1.09 ? .073 : .044;
+        S.quad(line(0, h, .35), line(n, h, .35), line(n, h + t, .35), line(0, h + t, .35), steel);
+        S.quad(line(0, h, .29), line(0, h + t, .29), line(n, h + t, .29), line(n, h, .29), steel);
+        S.quad(line(0, h + t, .29), line(0, h + t, .35), line(n, h + t, .35), line(n, h + t, .29), white);
+      }
+    }
     S.quad(line(0, 0, .62), [p.u, p.h, -13], [q.u, q.h, -13], line(1, 0, .62), i % 2 ? '#b4afa2' : '#bab4a9');
     const tile = (s, j) => [s.u, s.h, -13 + j * (s.east + 13) / 16];
-    // 가운데 직선 구간의 두 띠와 동쪽 측면을 한 번만 잇는다.
+    // 가운데 평지는 1, 12, 14열이 같은 색으로 이어진다. 12열은 타일 색 공식의 i항이 5의 배수다.
+    const middle = p.u >= -8 && q.u <= 10;
     const end = p.u < -8 || q.u > 10 ? q : p.u === -8 ? center.at(-1) : null;
     const color = j => i === 1 || i === edge.length - 3 || j === 1 || j === 14 ?
       '#918779' : tiles[(j * 7 + i * 3 + i * j) % tiles.length];
     // 같은 색이 이어지는 타일은 합치고 단상 안쪽에 가린 바닥을 건너뛴다.
     for (let j = 0; j < 16;) {
       const tint = color(j), start = j++;
-      while (j < 16 && color(j) === tint) ++j;
-      if (p.u >= -7 && q.u <= 7 && start >= 2 && j <= 8) continue;
-      const stop = start === 1 || start === 14 ? end : q;
+      while (j < 16 && color(j) === tint && !(middle && (j === 12 || j === 13))) ++j;
+      const width = Math.max(Math.abs(p.u), Math.abs(q.u));
+      if (start >= 2 && (width <= 6 && j <= 9 || width <= 4 && j <= 10)) continue;
+      const stop = start === 1 || start === 12 || start === 14 ? end : q;
       if (stop) S.quad(tile(p, start), tile(p, j), tile(stop, j), tile(stop, start), tint);
     }
     if (end) S.quad([end.u, end.h - 1, end.east], [end.u, end.h, end.east],
       [p.u, p.h, p.east], [p.u, p.h - 1, p.east], '#afa99f');
-    // 경사진 구간도 난간과 포장이 똑같이 기울어진다.
-    for (const h of [.19, .88, 1.09]) {
-      const t = h === 1.09 ? .073 : .044;
-      S.quad(line(0, h, .35), line(1, h, .35), line(1, h + t, .35), line(0, h + t, .35), steel);
-      S.quad(line(0, h, .29), line(0, h + t, .29), line(1, h + t, .29), line(1, h, .29), steel);
-      S.quad(line(0, h + t, .29), line(0, h + t, .35), line(1, h + t, .35), line(1, h + t, .29), white);
-    }
     for (const t of i === 0 ? [0, .5, 1] : [.5, 1]) {
       const [u, h, v] = line(t, 0, .32);
       S.box(u, h - .01, v, .075, 1.14, .075, steel, 0, caps);
@@ -194,13 +207,13 @@ function stage(S, solid, block, THREE) {
   }
   S.box(0, 6.26, -8.32, 15.9, .42, 3.4, '#505967', 0, bottom);
   for (const s of [-1, 1]) {
-    S.box(s * 7.05, .01, -9.07, .04, deck - .01, 5.86, '#84543d');
-    S.box(s * 7.19, .03, -10.12, .38, 5.48, 3.8, white, 0, top);
+    S.box(s * 7.05, .01, -9.07, .04, deck - .01, 5.86, '#84543d', 0, (y, z, ny, nz) => nz < 0);
+    S.box(s * 7.19, .03, -10.12, .38, 5.48, 3.8, white, 0, (y, z, ny, nz) => ny > 0 || nz < 0);
     block(s * 7.19, -10.12, .38, 3.8, 5.5);
-    S.box(s * 6.988, deck, -10.36, .038, 2.08, 1.48, '#b3b0a6', 0, bottom);
+    S.box(s * 6.988, deck, -10.36, .038, 2.08, 1.48, '#b3b0a6', 0, bottom, s);
     for (const d of [-1, 1]) {
-      S.box(s * 6.959, deck, -10.36 + d * .36, .025, 2.052, .701, paint, 0, bottom);
-      S.box(s * 6.9, 1.72, -10.36 + d * .12, .11, .05, .16, trim);
+      S.box(s * 6.959, deck, -10.36 + d * .36, .025, 2.052, .701, paint, 0, bottom, s);
+      S.box(s * 6.9, 1.72, -10.36 + d * .12, .11, .05, .16, trim, 0, null, s);
     }
     // 양쪽 전면의 타공판과 환기 그릴
     const u = s * 8.25, grille = (y, z, ny, nz) => !ny && nz <= 0;
@@ -213,7 +226,7 @@ function stage(S, solid, block, THREE) {
     for (let a = -2; a <= 2; ++a) for (let b = 0; b < 7; ++b)
       S.face(u + a * .34, 3.88 + .3 * b, -5.284, .078, .078, 0, null, trim);
   }
-  S.box(-6.962, 3.41, -10.36, .09, .47, 1.3, trim);
+  S.box(-6.962, 3.41, -10.36, .09, .47, 1.3, trim, 0, null, -1);
   for (const v of [-10.67, -10.05]) S.face(-6.88, 3.46, v, .55, .37, Math.PI / 2, null, '#41494c');
   const light = new THREE.CircleGeometry(.112, 8);
   // 팔각형 지름과 방향을 보존하고 첫 꼭짓점에서 여섯 면만 잇는다.
@@ -232,8 +245,9 @@ function screen(S, THREE) {
   const shade = new THREE.Color();
   for (let i = 0; i < dusk.length; ++i) {
     const next = new THREE.Color(dusk[i === 5 ? 5 : Math.min(i + 1, dusk.length - 1)]);
-    for (let j = 0; j < 4; ++j)
-      face(0, 2.14 + .26 * i + .065 * j, 5.62, .065, shade.set(dusk[i]).lerp(next, j / 4));
+    const count = shade.set(dusk[i]).equals(next) ? 1 : 4;
+    for (let j = 0; j < count; ++j)
+      face(0, 2.14 + .26 * i + .065 * j, 5.62, .26 / count, shade.set(dusk[i]).lerp(next, j / 4));
   }
   for (let i = 0; i < 17; ++i) {
     const t = (i - 8) / 8.5;
