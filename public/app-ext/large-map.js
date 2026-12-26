@@ -91,6 +91,32 @@ export default function largeMap(lib, world) {
     pen.fill();
     pen.restore();
   }
+  // The chosen place: a pin whose tip stands on the spot.
+  function pinAt(x, y, r) {
+    markers.push({ x, y:y-1.7*r, r:1.3*r, tx:x, ty:y });
+    pen.save();
+    pen.translate(x,y);
+    pen.lineJoin = 'round';
+    pen.beginPath();
+    pen.moveTo(0,0);
+    pen.bezierCurveTo(-.35*r,-.6*r,-r,-1.05*r,-r,-1.75*r);
+    pen.arc(0,-1.75*r,r,PI,0);
+    pen.bezierCurveTo(r,-1.05*r,.35*r,-.6*r,0,0);
+    pen.closePath();
+    pen.shadowColor = '#17284090';
+    pen.shadowBlur = .7*r;
+    pen.lineWidth = .5*r;
+    pen.strokeStyle = '#fff';
+    pen.stroke();
+    pen.shadowBlur = 0;
+    pen.fillStyle = '#2563eb';
+    pen.fill();
+    pen.beginPath();
+    pen.arc(0,-1.75*r,.38*r,0,7);
+    pen.fillStyle = '#fff';
+    pen.fill();
+    pen.restore();
+  }
   function drawMarks(base, st, list = goals()) {
     markers.length = 0;
     if (base.cv !== big) uncover();
@@ -98,6 +124,16 @@ export default function largeMap(lib, world) {
     if (base.cv === big) cover(base);
     const X = x => (x - base.b.x0) * base.s, Z = z => (z - base.b.z0) * base.s;
     for (const f of window.__mapLayers || []) try { f(pen, X, Z, world.scope); } catch {} // 번들 밖 층 (public/god/ripple.js 마음의 빛)
+    for (const [g] of list) {
+      const way = api.street(g);
+      if (!way) continue;
+      pen.save();
+      pen.lineJoin = pen.lineCap = 'round';
+      pen.beginPath();
+      way.pts.forEach((p,i) => i ? pen.lineTo(X(p[0]),Z(p[1])) : pen.moveTo(X(p[0]),Z(p[1])));
+      for (const [width,color] of [[8,'#fff'],[5,'#2563eb']]) { pen.lineWidth = width*base.scale; pen.strokeStyle = color; pen.stroke(); }
+      pen.restore();
+    }
     for (const [col, r, p] of [[C[21], 6, st.car?.pos], ['#519dff', 8, st.pos]]) {
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
       marker(X(p.x), Z(p.z), r * base.scale, col, p === st.pos);
@@ -106,6 +142,7 @@ export default function largeMap(lib, world) {
     const dots = [], size = world.scope === S[23] ? 8 : 13;
     for (const [g,color] of list) {
       const x = X(g.x), y = Z(g.z);
+      if (g === api.phoneGoal) continue;
       const close = dots.find(p=>Mh(x-p.x,y-p.y)<size*1.65);
       if (close) close.colors.push(color);
       else dots.push({ x,y,colors:[color] });
@@ -113,6 +150,7 @@ export default function largeMap(lib, world) {
     for (const {x,y,colors} of dots) {
       for (let i=colors.length-1;i>=0;i--) marker(x,y,size*(1+i*.72),colors[i]);
     }
+    if (list.some(([g]) => g === api.phoneGoal)) pinAt(X(api.phoneGoal.x),Z(api.phoneGoal.z),11*base.scale);
   }
   let terrain, transit, seoulStops, annotations, loading, disposed;
   function loadAtlas() {
@@ -266,7 +304,7 @@ export default function largeMap(lib, world) {
   function draw(st = world.st, force = false) {
     const list = goals();
     let pins = '';
-    for (const [g, c] of list) pins += c + Mr(g.x) + ',' + Mr(g.z);
+    for (const [g, c] of list) pins += c + Mr(g.x) + ',' + Mr(g.z) + '/' + (api.street(g)?.rev || 0);
     if (st) {
       if (!st.pos || !Number.isFinite(st.pos.x) || !Number.isFinite(st.pos.z)) return;
       world.st = st; const { x, z } = st.pos, { x: cx, z: cz } = st.car?.pos || st.pos;
@@ -368,6 +406,15 @@ export default function largeMap(lib, world) {
     mapPoint(x,z) {
       const {b,s,w,h} = regional?.active ? regional.view() : dimsOf(SCOPES[world.scope]);
       return [(x-b.x0)*s/w,(z-b.z0)*s/h];
+    },
+    // The nearest name painted on the map, for a bare spot outside Seoul.
+    nameNear(x,z,most) {
+      let best = '', bd = most;
+      for (const p of displayed?.placed || []) {
+        const d = p.label ? Mh((p.tx ?? p.x)/displayed.s + displayed.b.x0 - x, (p.ty ?? p.y)/displayed.s + displayed.b.z0 - z) : bd;
+        if (d < bd) { bd = d; best = p.label; }
+      }
+      return best;
     },
     // Paint these areas again the next time they are asked for.
     stale(...scopes) {

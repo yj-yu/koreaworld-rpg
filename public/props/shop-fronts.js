@@ -7,6 +7,7 @@ import { sample } from '../props-ext/facade-relief.js';
 import { shuttered, stairOf, taken } from '../props-ext/shop-frames.js';
 import { roomOf, WORDS } from '../props-ext/shop-words.js';
 import { bared } from '../props-ext/cafe-fronts.js';
+import { garages } from '../props-ext/garages.js';
 import { keepClear } from '../app-ext/keep-clear.js';
 import { hypot as Mhypot } from '../lib/hyp.js';
 import { underRoof } from '../props-ext/market-lanes.js';
@@ -309,11 +310,12 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     };
     const draw = placed => {
       const n = MAX.map(() => 0), signs = floorSigns();
-      night = isNight(); last = placed; bare = bared.rev; hb = hbNow(); sb = shadeKey(); own = globalThis.__storefronts?.rev || 0;
+      night = isNight(); last = placed; bare = bared.rev + garages.rev; hb = hbNow(); sb = shadeKey(); own = globalThis.__storefronts?.rev || 0;
       const dark = dusk(), rate = late();
       all.forEach((m, t) => m.material.emissive?.setRGB(...SPILL_TINT.map(c => c * SPILL[t] * night)));
       const h = clockHour();
       for (const it of placed) {
+        if (garages.at(it.x, it.z)) continue; // an open work bay with its own shutter and goods
         const open = h === null || !it.ph || isOpen(h, closesAt(shopKey(it), true));
         if (h !== null && it.t === 1 && it.ph === 1 ? open : it.ph && (it.ph !== 2 - night || !open)) continue;
         const stairs = wayUp(it, signs);
@@ -345,7 +347,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     const up = api.update;
     api.update = (dt, p) => {
       up(dt, p);
-      const read = (look += dt) > 2 && (bare !== bared.rev || signCount() !== signs); // signs of a street arrive some time after its shops
+      const read = (look += dt) > 2 && (bare !== bared.rev + garages.rev || signCount() !== signs); // signs of a street arrive some time after its shops
       if (look > 2) look = 0;
       const freed = clear && (step += dt) > .25 && (step = 0, survey());
       if (night >= 0 && (freed || read || isNight() !== night || hbNow() !== hb || shadeKey() !== sb || (globalThis.__storefronts?.rev || 0) !== own)) draw(last);

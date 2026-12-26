@@ -173,6 +173,7 @@ const createWallUnits = o => {
   };
   const runs = [], flush = () => runs.forEach(m => { m.visible = m.count > 0 || !m.frustumCulled; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; if (m.count) m.computeBoundingSphere(); });
   let L = [];
+  const onWall = m => { m.userData.onWall = true; return m; }; // all sit at least .8 m from a corner for the .35 m they stand out, the pipes .15 m for .06 m
   const api = dress(createStreetProps({ // o = { scene, heightAt, streamer, coll, isLowSpec } 그대로 공용부에
     ...o, geometry: stub(), maxCount: 4800, // 방범창 몫(장면 최대 약 600개 관측)까지 2배
     radius: [170, 110], move: 50, target: 'coll', shadow: false, // 원본과 같음(receiveShadow), 실외기는 작아 원거리 이득이 적음 → Near 디테일보다 좁게
@@ -181,7 +182,7 @@ const createWallUnits = o => {
     onRebuild: placed => { if (!placed.length) runs.forEach(m => { m.count = 0; }); flush(); },
     onDispose: () => { L.forEach(l => l.dispose()); for (const m of runs) { o.scene.remove(m); m.dispose(); m.geometry.dispose(); } },
   }), 'units', o), up = api.update;
-  let rev = 0, stairVersion = 0, w = api.mesh;
+  let rev = 0, stairVersion = 0, w = onWall(api.mesh);
   // Unit and window bars share the geometry, one half in front of the wall (z > 0) and one behind it for mirrored instances.
   // Windows are recessed, so the hidden half showed through the glass above each unit: fold it to a point.
   w.material.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#ifdef USE_BATCHING
@@ -198,7 +199,7 @@ if (position.z * determinant(mat3(instanceMatrix)) < 0.) transformed = vec3(0.);
   L = [pipeRun, hoseRun].map((fn, j) => {
     const g = lv => toGeometry(THREE, shape(fn, lv)), m = runs[j] = new THREE.InstancedMesh(g(1), w.material, 2400);
     m.name = ['wall-unit-pipes', 'wall-unit-hoses'][j]; m.count = 0; m.castShadow = w.castShadow; m.receiveShadow = w.receiveShadow; m.renderOrder = w.renderOrder;
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, C0.setRGB(1, 1, 1)); o.scene.add(m);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, C0.setRGB(1, 1, 1)); o.scene.add(onWall(m));
     return levels(o.scene, m, () => g(2), g(0));
   });
   // 간판 메시가 새로 붙으면(배치는 그대로) 이미 놓인 실외기만 다시 검사

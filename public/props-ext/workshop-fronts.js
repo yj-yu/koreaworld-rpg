@@ -8,7 +8,90 @@
 //   Drawing: one instance per bay in the instanced meshes of facade-relief.js, +0 draw calls, +0 textures. The sheet lies 6 cm in
 //   front of the flat wall. The openings are drawn into it with the view ray, as in the parking bays of the villas.
 //   Beyond the reach of that module the wall shader's plain shutters remain.
-export const WORK = 13, FRONT = .06;
+//   Kind 6 is the open bay of a real car repair or tyre shop (garages.js): two post lift, car, tool chest, tyre racks, workbench. Which has a
+//   car on the lift, on the floor or none, and all sizes and colours in it are estimates (추정). No car is a real make.
+export const WORK = 13, FRONT = .06, FACE_CODE = 64; // code of a bay: FACE_CODE + kind + a number of its own below 1
+// Helpers of the garage bay. car: 1 raised on the lift, 0 on the floor, -1 none
+export const GARAGE = `
+float garCar(float sd){float k=fract(sd*47.);return k<.56?1.:k<.80?0.:-1.;}
+// tyres side by side on racks, their treads to the viewer
+vec3 garTyres(vec2 p,float on,float wide,vec3 m){
+vec2 g=vec2(p.x/.235,(p.y-.16)/.74),f=(fract(g)-.5)*vec2(.235,.74)+vec2(0.,.05);
+float in_=on*step(0.,g.y)*step(g.y,3.),e=length(max(abs(f)-vec2(.052,.262),0.))-.05,near=1.-smoothstep(.03,.09,wide);
+vec3 c=vec3(.021,.0215,.023)*mix(1.,(.6+1.5*smoothstep(.1,0.,abs(f.x)))*(1.-.5*step(.7,abs(sin(f.x*105.)))*(1.-smoothstep(.004,.02,wide))),near);
+float h=trH(floor(g)+3.);
+c=mix(c,vec3(.42,.42,.39),step(h,.4)*step(abs(f.y-.02),.05)*step(abs(f.x),.07)*near);
+vec3 r=mix(m*.32,c,jIn(-e,wide));
+r=mix(r,vec3(.05,.10,.20),jIn(.02-abs(f.y+.335),wide));
+return mix(m,r,in_);
+}
+vec3 garWall(vec2 h,float sd,float wide,float rn){
+vec3 m=mix(vec3(.09,.15,.22),vec3(.47,.465,.44),smoothstep(1.25-wide,1.25+wide,h.y))*(.65+.45*rn);
+float s=sd<.5?1.:-1.,x=h.x*s;
+m=garTyres(vec2(x+2.6,h.y),step(x,-.35),wide,m);
+// a board with hanging tools over the bench: outlines of spanners, each its own length
+vec2 k=vec2(x-1.25,h.y-1.85);
+float bd=jIn(min(.95-abs(k.x),.42-abs(k.y)),wide),n=floor(k.x/.11),l=.07+.24*trH(vec2(n,sd*9.));
+m=mix(m,vec3(.20,.17,.12),bd);
+m=mix(m,vec3(.34,.35,.35),bd*step(abs(fract(k.x/.11)-.5)*.11,.017)*step(abs(k.y-.33+l),l)*(1.-smoothstep(.02,.08,wide)));
+return m;
+}
+bool garBox(int i,float s,float sd,float hi,out vec3 c,out vec3 h){
+float car=garCar(sd),y=car>.5?1.22+.2*fract(sd*61.):0.;
+c=vec3(0.);h=vec3(1.);
+if(i<6&&car<-.5)return false;
+if(i==0){c=vec3(0.,y+.60,3.25);h=vec3(.88,.31,2.05);}
+else if(i==1){c=vec3(0.,y+1.16,3.2);h=vec3(.70,.27,1.35);}
+else if(i<6){c=vec3(i==2||i==4?-.76:.76,y+.315,i<4?1.95:4.55);h=vec3(.11,.316,.316);}
+else if(i<8){c=vec3(i==6?-1.46:1.46,1.5,3.1);h=vec3(.12,1.5,.16);}
+else if(i==8){c=vec3(0.,car<0.?.10:y+.25,3.1);h=vec3(1.4,.05,.07);}
+else if(i==9){c=vec3(s*1.78,.47,1.35);h=vec3(.33,.45,.23);}
+else if(i==10){c=vec3(0.,min(3.05,hi-.12),3.1);h=vec3(1.56,.06,.09);}
+else{c=vec3(s*1.25,.44,5.95);h=vec3(1.0,.44,.34);}
+return true;
+}
+vec3 garSkin(int i,vec3 b,vec3 bs,vec3 nn,float sd,float ws,float wide,float s){
+float k=fract(sd*83.),near=1.-smoothstep(.01,.04,wide);
+vec3 car=k<.34?vec3(.46,.465,.46):k<.56?vec3(.055,.058,.063):k<.76?vec3(.24,.245,.25):k<.88?vec3(.045,.08,.15):vec3(.26,.03,.025),m=vec3(.05);
+if(i==0){
+if(nn.y<-.5){m=vec3(.045,.043,.04)*(.7+.6*trN(b.xz*3.));m=mix(m,vec3(.17,.155,.14),jIn(.045-abs(b.x-.25),wide));m=mix(m,vec3(.13,.12,.11),jIn(min(.30-abs(b.x+.3),.20-abs(b.z+1.35)),wide));}
+else if(nn.z<-.5){
+m=car*mix(.62,1.,smoothstep(-.31,.05,b.y));
+m=mix(m,vec3(.035),jIn(-.17-b.y,wide));
+m*=1.-.6*jIn(.008-abs(b.y+.07),wide);
+m=mix(m,vec3(.30,.018,.012),jIn(min(abs(b.x)-.56,min(.84-abs(b.x),.085-abs(b.y-.15))),wide));
+m=mix(m,vec3(.60,.60,.57),jIn(min(.25-abs(b.x),.055-abs(b.y-.05)),wide));
+m*=mix(.5,1.,smoothstep(0.,.05,.88-abs(b.x)));
+}else{
+m=car*mix(.7,1.,smoothstep(-.31,.1,b.y));
+float w=length(vec2(b.y+.285,abs(b.z)-1.3));
+m=mix(m,vec3(.02),jIn(.37-w,wide));m*=1.-.5*jIn(.007-min(abs(b.z+.55),abs(b.z-.4)),wide);
+}
+}else if(i==1){
+m=car;
+vec2 g=nn.z<-.5?vec2(.60-.27*(b.y+.27)-abs(b.x),.19-abs(b.y+.01)):abs(nn.x)>.5?vec2(1.22-.75*(b.y+.27)-abs(b.z),.18-abs(b.y+.01)):vec2(-1.);
+m=mix(m,vec3(.032,.04,.045)*(.8+1.6*smoothstep(-.2,.25,b.y)),jIn(min(g.x,g.y),wide));
+if(abs(nn.x)>.5)m=mix(m,car*.4,jIn(.03-abs(b.z-.1),wide));
+}else if(i<6){
+float r=length(b.yz);
+m=abs(nn.x)>.5?mix(vec3(.025),vec3(.30,.305,.31)*(.45+.55*step(.35,fract(atan(b.y,b.z)*.796))),jIn(.205-r,wide)):vec3(.02)*(.7+.6*step(.3,fract(b.x*24.)));
+}else if(i<8||i==8||i==10){
+m=ws<.35?vec3(.028,.085,.27):ws<.6?vec3(.36,.028,.02):ws<.8?vec3(.46,.29,.02):vec3(.16,.17,.17);
+m*=.75+.4*trN(b.xy*vec2(6.,2.));
+if(i<8&&nn.z<-.5){m*=1.-.75*jIn(.025-abs(b.x),wide);if(b.y>-1.45&&b.y<-1.05)m=mix(m,mix(vec3(.02),vec3(.5,.34,.03),step(.5,fract((b.y+b.x)*4.5))),near);m=mix(m,vec3(.42,.42,.40),jIn(min(.08-abs(b.x),.11-abs(b.y-.1)),wide));}
+if(i==8)m=mix(m,vec3(.05),.5);
+}else if(i==9){
+// roller cabinet with seven drawers and a mat of tools on top
+m=ws<.6?vec3(.33,.026,.018):vec3(.035,.075,.21);
+if(nn.z<-.5){float dy=fract((b.y+.40)/.118),in2=step(-.40,b.y)*step(b.y,.42);m*=1.-.75*in2*jIn(.007-min(dy,1.-dy)*.118,wide);m=mix(m,vec3(.42),in2*jIn(min(.24-abs(b.x),.011-abs(dy-.78)*.118),wide));}
+if(nn.y>.5)m=mix(vec3(.03),vec3(.36),step(.72,trN(b.xz*vec2(26.,9.))));
+m=mix(m,vec3(.02),jIn(-.41-b.y,wide));
+}else{
+m=nn.y>.5?mix(vec3(.17,.15,.12),vec3(.03),step(.66,trN(b.xz*vec2(7.,9.)))):b.y>.38?vec3(.21,.17,.11):mix(vec3(.028,.03,.032),vec3(.12,.15,.18),step(.55,trH(floor(vec2(b.x*3.3,b.y*2.4)+sd*50.))));
+}
+return m;
+}
+`;
 const RENDER = [.42, .40, .37], GRANITE = [.335, .33, .32], BRICK = [[.40, .133, .076], [.30, .09, .055], [.279, .071, .043]], rnd = (a, b, c = 0) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
 
 // the flat colour of a workshop's bays (PALETTE[7] of src/worker-tables.js)
@@ -73,10 +156,11 @@ export const WORKS = `
 if(vJoin.w>63.5){
 float code=vJoin.w-64.,hood=step(8.,code),kd=floor(mod(code,8.)),sd=fract(code),ws=-vJoin.z-1.;
 vec2 p=vPane.xy,q=vPane.zw,a=max(fwidth(p),vec2(.0008));
-float px=max(a.x,a.y),gr=mix(-vJoin.x,-vJoin.y,p.x/q.x),fl=max(-vJoin.x,-vJoin.y)+.05,H=q.y-fl,head=min(3.05,H-.55);
+float px=max(a.x,a.y),gr=mix(-vJoin.x,-vJoin.y,p.x/q.x),fl=max(-vJoin.x,-vJoin.y)+.05,H=q.y-fl,head=floor(mod(code,8.))>5.5?H-.14:min(3.05,H-.55);
 vec2 u=vec2(p.x-q.x*.5,p.y-fl),at=vec2(dot(vR01L,wT),vR01W.y);
-bool shut=kd<1.5,brick=wQb>.5;
+bool gar=kd>5.5,shut=kd<1.5||gar,brick=wQb>.5;
 float hw=min(q.x*.5-.28,kd==3.?1.55:kd==4.?9.:kd==2.?1.85:2.3),lo=kd==2.||kd==5.?.95:0.;
+if(gar)hw=q.x*.5-.17;
 if(kd==5.){hw=min(hw,1.2);head=min(head,2.5);}
 float n1=trN(at*vec2(1.3,.9)+sd*31.),n2=trN(at*vec2(7.,2.1)+5.),n3=trN(at*vec2(23.,17.)),fine=1.-smoothstep(.004,.03,px);
 vec3 w=diffuseColor.rgb,cem=vec3(.33,.325,.305)*(.72+.34*n1+.18*n3);
@@ -102,7 +186,7 @@ w=mix(w,cem*(1.-.35*smoothstep(.5,.8,n2)*beam),conc);
 w*=1.-.45*(1.-smoothstep(0.,.09+px,abs(u.y-lo+.13)))*step(.5,lo)*step(abs(u.x),hw+.08);
 flat_=max(flat_,conc);
 // Worn yellow and black guard on the edge of a loading door.
-if((shut||kd==3.)&&fract(sd*23.)<.22){
+if((shut||kd==3.)&&fract(sd*23.)<(gar?.5:.22)){
 float g=jIn(.055-abs(abs(u.x)-hw-.05),px)*jIn(1.1-u.y,px)*jIn(u.y-.03,px);
 w=mix(w,mix(vec3(.03),vec3(.50,.33,.03),smoothstep(.5-px*4.,.5+px*4.,abs(fract((u.y+abs(u.x))*3.2)-.5)*2.))*(.6+.5*n2),g*(.45+.55*step(.35,n3)));
 flat_=max(flat_,g);
@@ -122,7 +206,7 @@ float room=0.,glass=0.;
 if(jam<0.){
 c=r.y>head?w*.30:r.y<lo?cem*1.15:cem*.62;
 }else if(shut){
-float up=kd<.5?0.:mix(1.35,2.35,fract(sd*7.))*(1.-step(.6,uNight)*step(.22,fract(sd*13.)));
+float up=gar?(1.-step(.6,uNight)*step(.14,fract(sd*13.)))*9.:kd<.5?0.:mix(1.35,2.35,fract(sd*7.))*(1.-step(.6,uNight)*step(.22,fract(sd*13.)));
 if(r.y>head-.34){
 c=paint*(.72+.2*n1)*(.75+.35*smoothstep(head-.34,head,r.y));
 c*=1.-.6*(1.-smoothstep(0.,.02+px,abs(r.y-head+.33)));
@@ -204,7 +288,7 @@ glass=1.-fr;mt=.1*fr;ro=.45;
 if(room>0.){
 // Look into the room: floor, ceiling, back and side walls, then a few solid blocks.
 bool cafe=kd==4.;
-float hi=max(head+.25,3.1),Z=cafe?5.2:6.4,rw=max(hw+.5,2.);
+float hi=max(head+.25,gar?3.4:3.1),Z=cafe?5.2:6.4,rw=max(hw+.5,2.);
 vec3 o=vec3(r.x,max(r.y,.01),0.),d=vec3(-sl.x,-sl.y,1.);
 float tx=((d.x>0.?rw:-rw)-o.x)/(abs(d.x)<1e-4?1e-4:d.x),ty=d.y<0.?-o.y/min(d.y,-1e-4):(hi-o.y)/max(d.y,1e-4),t=min(Z,min(tx,ty)),em=0.;
 vec3 h=o+d*t,nn=vec3(0.,0.,-1.),m;
@@ -218,32 +302,43 @@ float sh=abs(fract((h.y-1.45)/.42)-.5)*.42;
 if(h.y>1.4&&h.y<2.3&&abs(h.x)<1.3){float k=trH(vec2(floor(h.x*9.),floor((h.y-1.45)/.42)));m=mix(m,k<.6?vec3(.5,.46,.4)*(.4+k):m*.7,step(fract((h.y-1.45)/.42),.35+.3*k));m=mix(m,vec3(.17,.10,.055),jIn(.02-(.21-sh),wide));}
 }else{
 // painted dado, racks of bar stock and tins
+if(gar)m=garWall(h.xy,sd,wide,rn);
+else{
 m=mix(vec3(.17,.23,.20),vec3(.40,.395,.36),smoothstep(1.2-wide,1.2+wide,h.y))*(.65+.45*rn);
 vec2 g=vec2(h.x*3.1+sd*5.,h.y/.46);
 float k=trH(floor(g)+floor(sd*61.));
 if(h.y<2.4&&h.x*(sd<.5?1.:-1.)>-.5){m=mix(m,k<.25?vec3(.03):k<.5?vec3(.24,.13,.07):k<.7?vec3(.10,.15,.22):k<.85?vec3(.34,.33,.30):vec3(.36,.25,.05),step(fract(g.y),.3+.55*fract(k*9.)));m=mix(m,vec3(.09,.10,.10),jIn(.022-min(fract(g.y),1.-fract(g.y))*.46,wide));}
+}
 }
 }else if(t==ty){
 nn=vec3(0.,d.y<0.?1.:-1.,0.);
 if(d.y<0.){
 float gn=trN(h.xz*1.4+sd*19.);
 m=cafe?vec3(.30,.29,.27)*(.85+.2*gn):vec3(.21,.205,.19)*(.65+.5*gn)*(1.-.55*smoothstep(.55,.8,trN(h.xz*vec2(1.9,1.2)+sd*7.)));
+if(gar){
+// painted floor worn to the concrete, wheel tracks, oil under the lift
+m=mix(vec3(.19,.19,.175),fract(ws*7.)<.45?vec3(.115,.155,.13):vec3(.15,.155,.155),smoothstep(.30,.75,gn))*(.78+.34*gn);
+m*=1.-.45*(1.-smoothstep(.10,.17,abs(abs(h.x)-.76)))*(.5+.6*trN(h.xz*vec2(9.,1.1)));
+m*=1.-.62*smoothstep(.52,.86,trN(h.xz*1.9+sd*23.)+.25*(1.-smoothstep(.3,1.3,length(h.xz-vec2(.1,2.6)))));
+m=mix(m,vec3(.46,.31,.03),jIn(.045-abs(abs(h.x)-1.72),wide)*step(.35,trN(h.xz*6.))*.7);
+}
 }else{
-m=cafe?vec3(.10):vec3(.20,.195,.18);
+m=cafe?vec3(.10):gar?vec3(.30,.30,.29):vec3(.20,.195,.18);
 m*=1.-.4*step(abs(fract(h.z*.8)-.5),.06);
 em=jIn(.045-abs(abs(h.x)-rw*.45),wide)*step(abs(fract(h.z*.42)-.5),.34);
 }
 }else{
 nn=vec3(-sign(d.x),0.,0.);
-m=(cafe?vec3(.40,.38,.34):mix(vec3(.135,.175,.155),vec3(.29,.28,.25),smoothstep(1.2-wide,1.2+wide,h.y)))*(.7+.4*trN(h.zy*vec2(1.6,1.1)));
-if(!cafe){
+m=(cafe?vec3(.40,.38,.34):mix(vec3(.135,.175,.155),gar?vec3(.40,.395,.37):vec3(.29,.28,.25),smoothstep(1.2-wide,1.2+wide,h.y)))*(.7+.4*trN(h.zy*vec2(1.6,1.1)));
+if(gar&&d.x*(sd-.5)>0.)m=garTyres(vec2(h.z-.9,h.y),step(.9,h.z)*step(h.z,3.7),wide,m);
+else if(!cafe){
 // Seen from the pavement at a slant this wall is most of the room: soot and oil, bar stock leaning on it, a shelf of tins, a cable.
 float w0=sign(d.x)+sd*37.,oil=trN(h.zy*vec2(3.1,1.7)+w0),near=1.-smoothstep(.02,.07,wide);
-m*=(1.-.55*smoothstep(.42,.75,oil))*(.62+.38*smoothstep(0.,.8,h.y+.4*oil-.2));
+m*=(1.-(gar?.22:.55)*smoothstep(.42,.75,oil))*(.62+.38*smoothstep(0.,.8,h.y+.4*oil-.2));
 float bz=h.z-.10*h.y,bi=floor(bz/.085),bk=trH(vec2(bi,floor(w0))),bt=1.5+1.25*bk,bf=abs(fract(bz/.085)-.5);
 float in_=step(.5,bz)*step(bz,2.3)*step(bk,.8)*jIn(bt-h.y,wide);
 vec3 bar=(bk<.3?vec3(.105,.062,.042):bk<.55?vec3(.22,.225,.225):vec3(.12,.10,.085))*mix(.8,1.15-1.9*bf*bf*2.,near);
-m=mix(m*(1.-.35*step(.4,bz)*step(bz,2.45)*step(h.y,2.2)),bar,in_*mix(.7,smoothstep(.46,.40,bf),near));
+if(!gar)m=mix(m*(1.-.35*step(.4,bz)*step(bz,2.45)*step(h.y,2.2)),bar,in_*mix(.7,smoothstep(.46,.40,bf),near));
 float sy=(h.y-1.35)/.5,tin=trH(vec2(floor(h.z/.17),floor(sy)+floor(w0)));
 if(h.z>2.7&&h.z<5.2&&sy>0.&&sy<2.){
 m=mix(m*.5,(tin<.3?vec3(.21,.055,.035):tin<.55?vec3(.07,.11,.17):tin<.8?vec3(.23,.21,.17):vec3(.06))*(.7+.5*fract(tin*13.)),step(fract(sy),.35+.4*fract(tin*7.)));
@@ -252,20 +347,35 @@ m=mix(m,vec3(.10,.10,.095),jIn(.025-fract(sy)*.5,wide));
 m=mix(m,vec3(.03),jIn(.012-abs(h.y-2.62+.05*sin(h.z*2.3)),wide)*min(1.,.024/wide));
 }
 }
-if(em<.5)for(int i=0;i<6;i++){
-if(i>3&&!cafe)break;
+if(em<.5)for(int i=0;i<12;i++){
+if(!gar&&(i>5||i>3&&!cafe))break;
 // centre and half size of each block: lathe bed, its head, a drill press, a stack of steel; or counter, machine, two tables on a post
 float s=sd<.5?1.:-1.;
 vec3 bc,bs;
-if(cafe){bc=i==0?vec3(s*.5,.54,3.7):i==1?vec3(s*.9,1.28,3.7):vec3(i==2||i==4?-s*.95:s*.8,i<4?.73:.36,i==2||i==4?1.5:1.9);bs=i==0?vec3(1.3,.54,.32):i==1?vec3(.32,.2,.24):i<4?vec3(.32,.02,.32):vec3(.03,.355,.03);}
+if(gar){if(!garBox(i,s,sd,hi,bc,bs))continue;}
+else if(cafe){bc=i==0?vec3(s*.5,.54,3.7):i==1?vec3(s*.9,1.28,3.7):vec3(i==2||i==4?-s*.95:s*.8,i<4?.73:.36,i==2||i==4?1.5:1.9);bs=i==0?vec3(1.3,.54,.32):i==1?vec3(.32,.2,.24):i<4?vec3(.32,.02,.32):vec3(.03,.355,.03);}
 else{bc=i==0?vec3(-s*.35,.62,1.9):i==1?vec3(-s*.95,1.0,1.9):i==2?vec3(s*.95,.9,2.9):vec3(s*1.1,.22,1.2);bs=i==0?vec3(.95,.24,.26):i==1?vec3(.32,.98,.32):i==2?vec3(.22,.9,.28):vec3(.42,.20,.85);}
 vec3 iv=1./(abs(d)+1e-4)*sign(d+1e-6),x0=(bc-bs*sign(iv)-o)*iv,x1=(bc+bs*sign(iv)-o)*iv;
 float t0=max(x0.x,max(x0.y,x0.z)),t1=min(x1.x,min(x1.y,x1.z));
+vec3 sn=vec3(0.);
+if(gar&&i==1)for(int j=0;j<4;j++){
+// the sides, the rear window and the windscreen lean in
+vec4 pl=j<2?vec4(j==0?1.:-1.,.30,0.,.619):j==2?vec4(0.,.85,-1.,1.12):vec4(0.,1.3,1.,.999);
+float pd=dot(pl.xyz,d),pt=(pl.w-dot(pl.xyz,o-bc))/(abs(pd)<1e-5?1e-5:pd);
+if(pd<0.){if(pt>t0){t0=pt;sn=normalize(pl.xyz);}}else t1=min(t1,pt);
+}
 if(t0>0.&&t0<t1&&t0<t){
+if(gar&&i>1&&i<6&&length((o+d*t0-bc).yz)>.32){
+// a wheel is round: past its rim the ray goes on
+vec2 w0=(o+d*t0-bc).yz,w1=(o+d*t1-bc).yz,wd=w1-w0;float wa=dot(wd,wd),wb=dot(w0,wd),wc=dot(w0,w0)-.1,wq=wb*wb-wa*wc;
+if(wa<1e-6||wq<0.||(-wb-sqrt(max(wq,0.)))<0.)continue;
+t0+=(t1-t0)*(-wb-sqrt(wq))/wa;
+}
 t=t0;h=o+d*t;em=0.;
-nn=t0==x0.z?vec3(0.,0.,-1.):t0==x0.y?vec3(0.,-sign(d.y),0.):vec3(-sign(d.x),0.,0.);
+nn=sn.y>0.?sn:t0==x0.z?vec3(0.,0.,-1.):t0==x0.y?vec3(0.,-sign(d.y),0.):vec3(-sign(d.x),0.,0.);
 vec3 b=h-bc;
-if(cafe)m=i==0?mix(vec3(.23,.13,.075)*(.85+.3*step(.5,fract(b.x*5.))),vec3(.42,.41,.38),step(.5,b.y)):i==1?vec3(.40,.41,.41):i<4?vec3(.30,.185,.105):vec3(.04);
+if(gar)m=garSkin(i,b,bs,nn,sd,ws,wide,sd<.5?1.:-1.);
+else if(cafe)m=i==0?mix(vec3(.23,.13,.075)*(.85+.3*step(.5,fract(b.x*5.))),vec3(.42,.41,.38),step(.5,b.y)):i==1?vec3(.40,.41,.41):i<4?vec3(.30,.185,.105):vec3(.04);
 else if(i==3){
 // Round bars in rows, each row in the dips of the one below. Sawn ends are grey, older ones brown with rust.
 vec2 g=vec2(b.x,b.y+.2)/vec2(.066,.057);g.x+=.5*mod(floor(g.y),2.);
@@ -288,13 +398,13 @@ float zz=h.z+.7,sky=.13+.87*(nn.z<-.5?1.1/(1.+.32*zz*zz):nn.y>.5?1.05/(1.+.30*zz
 sky*=.6+.4*smoothstep(0.,.5,min(h.y,4.));
 vec3 lamp=cafe?vec3(1.,.72,.42):vec3(.92,1.,.98);
 float on=1.,fall=(nn.y>.5?1.:nn.y<-.5?.35:.8)*(.75+.35*trN(h.xz*.8+3.));
-lit=lamp*m*fall*on*mix(cafe?.62:.30,.95,uNight)+lamp*em*on*mix(.55,1.2,uNight);
+lit=lamp*m*fall*on*mix(cafe?.62:gar?.50:.30,.95,uNight)+lamp*em*on*mix(.55,1.2,uNight);
 if(cafe){
 // pendants in a row over the counter
 float tl=(3.35-o.z)/d.z;vec3 l=o+d*tl;
 if(tl<t+.2){vec2 k=vec2(abs(fract(l.x/.8)-.5)*.8,l.y-2.05);float b=jIn(.085-length(k),px*1.6)*step(abs(l.x),1.7);lit+=vec3(1.,.80,.52)*b*mix(.55,1.1,uNight);m*=1.-b*.5;m=mix(m,vec3(.02),jIn(.008-k.x,px)*step(.08,k.y)*step(abs(l.x),1.7)*min(1.,.016/px));}
 }
-else{
+else if(!gar){
 // one enamel lamp on its cable over the machine
 float tl=(1.9-o.z)/d.z;vec3 l=o+d*tl;
 if(tl<t+.1){vec2 k=vec2(abs(l.x),l.y-2.02);float sh=jIn(.05+.55*(.2-k.y)-k.x,px*1.6)*step(0.,k.y)*step(k.y,.2),b=jIn(.055-length(k),px*1.6);m=mix(m,vec3(.045,.07,.06),max(sh,jIn(.008-k.x,px)*step(.2,k.y)*min(1.,.016/px)));lit=lit*(1.-sh)+vec3(1.,.86,.62)*b*on*mix(.6,1.1,uNight);}

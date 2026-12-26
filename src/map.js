@@ -237,7 +237,7 @@ export function makeMap(manifest, streamer = null, cfg) {
     inp.onfocus = loadKorea;
   }
 
-  // 목적지 선택 공용 모드(자동 비행, 자동 주행): pickDest(제목) 동안 큰 지도 클릭, 검색 칩, Enter가 순간이동 대신 목적지를 돌려준다.
+  // 목적지 선택 공용 모드(자동 비행, 자동 주행): pickDest(제목) 동안 큰 지도 클릭, 검색 칩, Enter가 목적지를 돌려주고 지도를 닫는다. 그 밖에는 누른 곳이 목적지로 찍힌다(public/ui/map-place.js).
   let pickRes = null;
   const emit = (x, z, label = '', row) => {
     if (!api.bigOpen || !Number.isFinite(x + z)) return;
@@ -248,7 +248,7 @@ export function makeMap(manifest, streamer = null, cfg) {
   };
   const goals = () => [[api.mission?.(),'#f59e0b'],[api.phoneGoal,'#2563eb'],[api.dest===api.phoneGoal?null:api.dest,'#e73545']]
     .filter(([g])=>g && Number.isFinite(g.x+g.z));
-  let lastP = 0, lastX = NaN, lastZ = NaN, lastY = NaN, lastCY = NaN, lastM = '', fanG = null, lastUp;
+  let net, linkSets = [], lastP = 0, lastX = NaN, lastZ = NaN, lastY = NaN, lastCY = NaN, lastM = '', fanG = null, lastUp;
   const api = {
     // Same projection as a click on the large map, in both directions. Nothing until that map has arrived, then `ready` is called.
     atlas(x,z,ready) { if (large) return large.atlas(x,z); openLarge().then(map => map && ready?.()).catch(e => console.warn('Large map', e)); },
@@ -260,7 +260,15 @@ export function makeMap(manifest, streamer = null, cfg) {
       setScope(p && !inBox(SCOPES[scope], p.x, p.z) ? scopeAt(p.x, p.z) : scope, st, focus);
     },
     mapPoint(x,z) { return large?.mapPoint(x,z) || [.5,.5]; },
+    nameNear: (x,z,most) => large?.nameNear(x,z,most) || '',
     phoneGoal: null,
+    // The way over the streets to the phone's destination (public/nav/street-route.js), and the roads it is looked up in.
+    street() {}, streetChanged() { if (api.bigOpen) api.drawBig(curSt, true); lastP = 0; },
+    network() {
+      if (net?.roads !== roads || net.kr !== krRoads) net = { roads, kr: krRoads, key: {}, atlas: catalogue, url: assetUrl,
+        sets: [{ roads: manifest.mapRoads || [], ow: manifest.mapOW }, ...linkSets, { roads: krRoads, reach: 600 }] };
+      return net;
+    },
     dest: null, clearDest() { api.dest = null; },
     searchPlaces(q) {
       // 지도를 닫기 전에 목적지 선택을 검색창으로 넘긴다.
@@ -284,11 +292,12 @@ export function makeMap(manifest, streamer = null, cfg) {
       merged.push(p); addPlace(p);
       large?.stale(S[21]);
     },
-    addRoadLinks(links, streets = []) {
+    addRoadLinks(links, streets = [], ow = '') {
       if ((!links.length && !streets.length) || roads !== manifest.mapRoads) return;
       // Traffic loads after the minimap. Share its tunnel and ramp geometry
       // without appending it a second time to the original manifest.
       roads = roads.concat(links);
+      linkSets = [{ roads: links.concat(streets), ow }];
       atlasRoads = roads.concat(streets);
       base.index(links,2);
       large?.stale(S[21],S[22]);
@@ -377,18 +386,20 @@ export function makeMap(manifest, streamer = null, cfg) {
       if (!fanG) { fanG = mg.createRadialGradient(0, 0, 0, 0, 0, 120); fanG.addColorStop(0, S[10]); fanG.addColorStop(1, S[11]); }
       mg.save(); mg.translate(hR, hR + oy); mg.rotate(ang - camYaw);
       mg.fillStyle = fanG; mg.beginPath(); mg.moveTo(0, 0); mg.arc(0, 0, 120, -PI / 2 - .5, -PI / 2 + .5); mg.closePath(); mg.fill(); mg.restore();
-      // Draw the actual walking route as a solid line. A dashed line is
+      // Draw the actual walking route or the way over the streets as a solid line. A dashed line is
       // just a bearing. Keep both under names, exit numbers and symbols.
       for (let i=pins.length-1; i>=0; i--) {
         const {x,y,pin,color} = pins[i];
         mg.save();
         if (!following || !i) {
-          const walking = following && route?.pts?.length;
+          const way = following && route?.pts?.length ? route : api.street(pins[i].g), walking = !!way;
           if (!walking) mg.setLineDash([11,12]);
           mg.beginPath(); mg.moveTo(hR,hR+oy);
           if (walking) {
-            protect(route.pts, route.i);
-            for (let j=route.i;j<route.pts.length;j++) mg.lineTo(...pt(...route.pts[j]));
+            // A long way leaves the small map soon: later points are not worth a line.
+            const upTo = way.pts.slice(0,way.i+260);
+            protect(upTo, way.i);
+            for (let j=way.i;j<upTo.length;j++) mg.lineTo(...pt(...upTo[j]));
           } else if (pin.off) mg.lineTo(hR+pin.tipX,hR+pin.tipY);
           else mg.lineTo(x,y);
           mg.strokeStyle = walking ? '#f1f6ff' : '#132238';
@@ -456,7 +467,6 @@ export function makeMap(manifest, streamer = null, cfg) {
       window.__game?.screens?.mapScreen();
       if (D.pointerLockElement) D.exitPointerLock();
       wrap.classList.toggle('picking', !!pickRes);
-      $('map-fast').checked = true;
       syncCommunity();
       if (inp) inp.value = '';
       api.locate(st,!!st?.pos && !inB(st.pos.x,st.pos.z));

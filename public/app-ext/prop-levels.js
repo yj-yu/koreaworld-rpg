@@ -4,6 +4,7 @@
 // The instanced meshes keep their matrices, order, colours and names: gameplay, signs and collision go on reading those.
 // A geometry can hold a pair of props, one in front of the wall and one folded behind it that only mirrored instances show
 // (userData.pair, set by props/shop-alley-kit.js). Each instance then draws its own half, not the one inside the wall.
+// Things on the outer wall of a building (userData.onWall) are left out while the whole building stands between them and the eye.
 // Used by app-ext/rooftops.js for model files (data/prop-levels.json, written by scripts/prop-levels.mjs) and, through
 // attachLevels, by props made in code.
 
@@ -13,6 +14,9 @@ export const reach = size => {
   const s = Math.sqrt(size);
   return { hi: Math.max(5, 10 * s), far: Math.max(12, 26 * s), end: Math.max(60, 450 * size) };
 };
+
+import { sidePlanes } from '../props-ext/view-cull.js';
+const culls = () => { const v = globalThis.__koopViewCull; return v.enabled && v.more; };
 
 // The game hands its Three.js namespace over once (src/props/rooftop-props.js), so callers of attachLevels need not carry it.
 let handOver;
@@ -30,6 +34,9 @@ export function touch(list, i) {
   if (m && m.to === v && m.at.size < 12) m.at.add(i); else list.moved = { from: v, to: 0, at: new Set([i]) };
   list.needsUpdate = true; list.moved.to = list.version;
 }
+// Metres the eye has to be behind such a wall, so that it is outside the building again. Up to 50 degrees off the straight line the
+// view then ends at that wall or before it.
+const BEHIND = 30;
 const HI = 0, STD = 1, FAR = 2, WAIT = 10000;
 
 function copy(dst, at, a) {
@@ -50,6 +57,8 @@ function readSources(sources, ready, pending) {
 // sources: [{ mesh, far, hi, room: [vertices, indices], load }]
 //   far, hi   geometries with the attributes of mesh.geometry (either may be missing)
 //   room      space kept for a detailed version that `load()` (a promise of its geometry) brings later
+// mesh.userData.onWall: the props hang on the outside of a building, no further from the wall than their distance to its corners and
+//   its top, with +z out of the wall (-z for mirrored ones). See BEHIND.
 // share: let the source geometries read the page's copy of their attributes. own: every source draws through this page, colours too.
 export function createLevelPage({ THREE, scene, parent = scene, material, sources, cap, name, share, own }) {
   const names = Object.keys(sources[0].mesh.geometry.attributes), size = Object.fromEntries(names.map(k => [k, sources[0].mesh.geometry.attributes[k].itemSize]));
@@ -64,7 +73,7 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
   // 1023/1015 RGBA float, 1029/1014 one unsigned integer
   const transforms = square(cap, 4, Float32Array, 1023, 1015), indirect = square(cap, 1, Uint32Array, 1029, 1014);
   const colors = own && sources.some(e => e.mesh.instanceColor) ? square(cap, 1, Float32Array, 1023, 1015) : null;
-  const bounds = new Float32Array(cap * 4), steps = new Float32Array(cap * 3), mirrored = new Uint8Array(cap);
+  const bounds = new Float32Array(cap * 4), steps = new Float32Array(cap * 3), mirrored = new Uint8Array(cap), out = sources.some(e => e.mesh.userData.onWall) ? new Float32Array(cap * 2) : null;
   const local = new THREE.Matrix4(), sphere = new THREE.Sphere(), frustum = new THREE.Frustum(), P = new Float64Array(24);
   let page, wide = 2, alive = true;
 
@@ -147,6 +156,10 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
       mirrored[k] = local.determinant() < 0;
       sphere.center.toArray(bounds, k * 4);
       bounds[k * 4 + 3] = sphere.radius ? sphere.radius + .01 : -1;
+      if (out) { // the way out of the wall: +z of the prop, -z of a mirrored one
+        const x = M[k * 16 + 8], z = M[k * 16 + 10], l = (Math.hypot(x, z) || 1) * (mirrored[k] ? -1 : 1);
+        out[k * 2] = x / l; out[k * 2 + 1] = z / l;
+      }
       const r = reach(sphere.radius * 2);
       steps[k * 3] = r.hi ** 2; steps[k * 3 + 1] = r.far ** 2; steps[k * 3 + 2] = r.end ** 2;
       if (colors && m.instanceColor) for (let c = 0; c < 3; c++) colors.image.data[k * 4 + c] = m.instanceColor.array[j * 3 + c];
@@ -184,15 +197,20 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     const flat = eye.isOrthographicCamera, zoom = flat ? 1 : Math.min(1, 1.7320508 / eye.projectionMatrix.elements[5]) ** 2;
     const at = sphere.center.setFromMatrixPosition(eye.matrixWorld).applyMatrix4(local.copy(batch.matrixWorld).invert());
     const X = at.x, Y = at.y, Z = at.z, rich = detailed(scene), ids = indirect.image.data, starts = batch._multiDrawStarts, counts = batch._multiDrawCounts;
+    const walls = out && !flat && camera === eye && culls();
     let n = 0, changed = false;
     for (const e of active) if (!own || e.mesh.visible && e.mesh.parent) {
-      const [hi, std, far] = e.range;
+      const [hi, std, far] = e.range, onWall = walls && e.mesh.userData.onWall;
       for (let i = e.offset, end = i + e.count; i < end; i++) {
         const x = bounds[i * 4], y = bounds[i * 4 + 1], z = bounds[i * 4 + 2], r = bounds[i * 4 + 3];
         if (r < 0) continue;
         let k = 0;
         while (k < 24 && P[k] * x + P[k + 1] * y + P[k + 2] * z + P[k + 3] >= -r) k += 4;
         if (k < 24) continue;
+        if (onWall) {
+          const u = x - X, w = z - Z, p = u * out[i * 2] + w * out[i * 2 + 1];
+          if (p > BEHIND && p * p > .4 * (u * u + w * w) && Y - y < 2 * p) continue;
+        }
         let use = std;
         if (!flat) {
           const d = ((x - X) ** 2 + (y - Y) ** 2 + (z - Z) ** 2) * zoom;
@@ -402,10 +420,51 @@ function splitLevels({ THREE: given, scene, mesh, hi, far, get }) {
   Promise.resolve(given || three).then(THREE => { if (!gone) dispose = splitMesh({ THREE, scene, mesh, hi, far, get }); });
   return { dispose() { gone = true; dispose?.(); } };
 }
+const MANY = 12; // fewer are not worth the test
 function splitMesh({ THREE, scene, mesh, hi, far, get }) {
   const mask = mesh.layers.mask, cap = mesh.instanceMatrix.count, tiers = [], from = new THREE.Vector3(1e9, 0, 0), eye = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), c = new THREE.Color(), s = new THREE.Sphere(), morphs = !!mesh.morphTexture, weights = { morphTargetInfluences: [...mesh.morphTargetInfluences || [0]] };
-  let gone = false, seen = [], asked = false;
+  let gone = false, seen = [], asked = false, fresh = false;
+  // Few props but many triangles, all round the camera: each picture draws those in view, which stand first in the tables. Some round
+  // the edge of the view count as well, and whoever is about to come in is looked for before every picture. Shadows, reflections
+  // and other renderers draw the whole table.
+  const planes = new Float64Array(16), told = new Float64Array(20), here = new Float64Array(20);
+  const sign = (camera, to) => { to.set(camera.matrixWorldInverse.elements); const e = camera.projectionMatrix.elements; to[16] = e[0]; to[17] = e[5]; to[18] = e[8]; to[19] = e[9]; return to; };
+  const swap = (a, w, i, j) => { for (let k = 0, x = i * w, y = j * w; k < w; k++, x++, y++) { const v = a[x]; a[x] = a[y]; a[y] = v; } };
+  const shows = (at, i, edge, turn) => {
+    const x = at[i], y = at[i + 1], z = at[i + 2], r = at[i + 3] * 1.2 + edge + (turn && turn * Math.hypot(x - eye.x, y - eye.y, z - eye.z));
+    for (let p = 0; p < 16; p += 4) if (planes[p] * x + planes[p + 1] * y + planes[p + 2] * z + planes[p + 3] < -r) return false;
+    return true;
+  };
+  function crop(camera) {
+    const all = fresh; fresh = false;
+    sidePlanes(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements, tiers[STD].matrixWorld.elements, planes); sign(camera, told);
+    for (const m of tiers) if (m?.count) {
+      let miss = all;
+      for (let i = m.cut; i < m.count && !miss; i++) miss = shows(m.balls, i * 4, .5, 0);
+      if (!miss && ++m.age > 40) { // many have left the view: again
+        let n = 0; m.age = 0;
+        for (let i = 0; i < m.cut; i++) if (shows(m.balls, i * 4, 1, .3)) n++;
+        miss = n < m.cut * .7;
+      }
+      if (!miss) continue;
+      let n = 0, moved = false;
+      for (let i = 0; i < m.count; i++) if (shows(m.balls, i * 4, 1, .3)) {
+        if (i !== n) {
+          swap(m.balls, 4, i, n); swap(m.instanceMatrix.array, 16, i, n);
+          if (m.instanceColor) swap(m.instanceColor.array, 3, i, n);
+          if (morphs) swap(m.morphTexture.image.data, m.morphTexture.image.width, i, n);
+          moved = true;
+        }
+        n++;
+      }
+      m.cut = n; m.age = 0;
+      if (!moved) continue;
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      if (morphs) m.morphTexture.needsUpdate = true;
+    }
+  }
   // Of a pair every instance draws its own half here too (tier, tier + BACK): the other one, pushed back behind the wall, would
   // come out of the far side of a sharp street corner.
   const BACK = 3, half = (g, from, n) => { const h = new THREE.BufferGeometry(); h.attributes = g.attributes; h.index = g.index; h.setDrawRange(from, n); return h; };
@@ -424,6 +483,15 @@ function splitMesh({ THREE, scene, mesh, hi, far, get }) {
     m.name = (mesh.name || 'prop') + ['-hi', '-std', '-far'][level] + (slot === level ? '' : '-back'); m.count = 0; m.boundingSphere = new THREE.Sphere(); m.raycast = () => {};
     m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow;
     m.renderOrder = mesh.renderOrder;
+    m.balls = new Float32Array(cap * 4); m.cut = m.age = 0;
+    let whole = -1;
+    m.onBeforeRender = (r, world, camera) => {
+      if (!r?.isWebGLRenderer || !m.cropped || camera !== globalThis.__game?.camera) return;
+      sign(camera, here);
+      for (let i = 0; i < 20; i++) if (here[i] !== told[i]) return;
+      whole = m.count; m.count = m.cut;
+    };
+    m.onAfterRender = () => { if (whole >= 0) { m.count = whole; whole = -1; } };
     (mesh.parent || scene).add(m); seen = []; ask(m, scene);
     if (level === STD) mesh.layers.mask = 0;
   };
@@ -433,6 +501,12 @@ function splitMesh({ THREE, scene, mesh, hi, far, get }) {
   const hook = scene.onBeforeRender = function (r, world, camera, ...a) {
     before.call(this, r, world, camera, ...a);
     if (gone || !tiers[STD]) return;
+    choose(camera);
+    const on = r?.isWebGLRenderer && camera === globalThis.__game?.camera && mesh.parent && mesh.visible && mesh.count >= MANY && culls();
+    for (const m of tiers) if (m) m.cropped = on;
+    if (on) crop(camera);
+  };
+  function choose(camera) {
     for (const m of tiers) if (m) m.visible = !!mesh.parent && mesh.visible && m.count > 0;
     // Reflection captures (skyline-light.js) see the main view's levels. Binning
     // for their camera, then again for the main one, redid every module twice a frame.
@@ -441,7 +515,7 @@ function splitMesh({ THREE, scene, mesh, hi, far, get }) {
     const near = Math.round(zoom * 10), made = mesh.instanceMatrix.version, tint = mesh.instanceColor?.version, morph = mesh.morphTexture?.version;
     eye.setFromMatrixPosition(camera.matrixWorld);
     if (seen[0] === mesh.count && seen[1] === made && seen[2] === tint && seen[3] === morph && seen[4] === rich && seen[5] === near && eye.distanceToSquared(from) < 2) return;
-    seen = [mesh.count, made, tint, morph, rich, near]; from.copy(eye);
+    seen = [mesh.count, made, tint, morph, rich, near]; from.copy(eye); fresh = true;
     for (const m of tiers) if (m) { m.count = 0; m.boundingSphere.makeEmpty(); }
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, m4);
@@ -452,6 +526,7 @@ function splitMesh({ THREE, scene, mesh, hi, far, get }) {
       const k = d > R.far ** 2 && tiers[FAR] ? FAR : rich && d < R.hi ** 2 && tiers[HI] ? HI : STD;
       const m = tiers[k + BACK] && m4.determinant() < 0 ? tiers[k + BACK] : tiers[k], n = m.count++;
       m.setMatrixAt(n, m4); m.boundingSphere.union(s);
+      s.center.toArray(m.balls, n * 4); m.balls[n * 4 + 3] = s.radius;
       if (mesh.instanceColor) { mesh.getColorAt(i, c); m.setColorAt(n, c); }
       if (morphs) { mesh.getMorphAt(i, weights); m.setMorphAt(n, weights); }
     }
@@ -460,7 +535,7 @@ function splitMesh({ THREE, scene, mesh, hi, far, get }) {
       if (morphs) m.morphTexture.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
-  };
+  }
   return () => {
     gone = true; mesh.layers.mask = mask;
     if (scene.onBeforeRender === hook) scene.onBeforeRender = before;

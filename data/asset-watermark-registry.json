@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3279,
-  "layer2Assets": 3174,
+  "totalAssets": 3280,
+  "layer2Assets": 3175,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -59397,6 +59397,35 @@
             -9.249998092651367,
             4.050000190734863,
             15.704050064086914
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/ssamzigil.glb",
+      "watermarkId": "models/heroes/ssamzigil.glb",
+      "sha256": "36aa9a35606eb8fd8c300062a8acb6eabc3f4badadaaa93807a0c053cfa60dd5",
+      "bytes": 982500,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 2393,
+      "matchedBits": 2166,
+      "matchRate": 0.90514,
+      "zScore": 39.6375,
+      "tris": 19236,
+      "quantTransforms": [
+        {
+          "s": [
+            0.00125,
+            0.00125,
+            0.00125
+          ],
+          "t": [
+            0,
+            0,
+            0
           ]
         }
       ]

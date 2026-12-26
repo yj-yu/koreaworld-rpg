@@ -657,9 +657,10 @@ async function land(x, z, label, options, onP) {
 map.suggest = q => ensureSearch().then(s => s.suggest(q)).catch(() => []);
 map.preview = (...args) => ensureUi().then(ui => ui.preview(...args));
 map.onPick = async (x, z, label, row) => {
+  // Players choose a destination. Jumping there stays for development: set __koopTeleport in the console.
+  if (!globalThis.__koopTeleport) return void hud?.then(() => window.__game.screens?.place.choose(x, z, label));
   // Suggestion rows come from the already loaded search manager.
   const visit = row && (() => R.search.visit(row));
-  if ($('map-details').checked) return map.preview({ x, z, label, detail: row?.[1] }, () => map.toggleBig(), visit);
   map.toggleBig();
   try {
     if (visit) return await visit();
@@ -852,7 +853,7 @@ function updateCamera(dt) {
   sky.position.set(camera.position.x, 0, camera.position.z); upSun(P.x, P.y, P.z); upFog(camera.position.y - heightAt(camera.position.x, camera.position.z));
 }
 
-let hudT = 0, exploration;
+let hudT = 0, exploration, hud;
 const dongGu = new Map((SEOUL_DONGS || []).map(d => [d.name, d.gu]));
 const dong = [
   ...(SEOUL_DONGS || []).map(d => { const [x, z] = toXZ(d.lat, d.lon); return { name: d.name, gu: d.gu, x, z }; }),
@@ -1053,7 +1054,7 @@ function enterCity(pk, bs, named, loading) {
     }
   });
   if (isCL && qP.get('npc') !== '0' && !R.npc) setTimeout(then(() => void ensureNpc()), 1500);
-  import(/* @vite-ignore */ new URL('ui/exploration.js', D.baseURI).href)
+  hud = import(/* @vite-ignore */ new URL('ui/exploration.js', D.baseURI).href)
     .then(m => { exploration = m.mount(G, ensureLife); }).catch(e => console.warn('[HUD]', e));
   if (!pk && !bs) { let o = 0; try { o = localStorage.getItem('seoulworld-rpg:hi25'); localStorage.setItem('seoulworld-rpg:hi25', 1); } catch {} if (!o) toast(tch() ? UI.tc[4] : T[8]); } // 환영 알림은 처음 한 번만
 }

@@ -6,7 +6,16 @@ import { hash } from './kit.js';
 const { floor, hypot, max, min, round } = Math, SEEN = 1100, SEEN_LOW = 500, NEAR = 30, CELL = 125;
 /** x moved by at most 6 cm so that the shared crown shader takes the tree for a cherry, or not (markCherry of src/tree-wind.js) */
 export const mark = (x, cherry) => (round(x * 8 + .03 - (cherry ? .08 : .6)) + (cherry ? .08 : .6) - .03) / 8;
-/** Trees of one wood in squares of 125 m: [{ kind, m: matrices, ball }]. low: fewer trees */
+/** A list of trees [x, y, z, height] as { m: matrices, ball } for streamer.addTrees */
+export function stand(L) {
+  const m = new Float32Array(L.length * 16), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  L.forEach(([x, y, z, h], i) => {
+    const r = hash(round(x * 10), round(z * 10)) * 20, c = Math.cos(r) * h, s = Math.sin(r) * h; m.set([c, 0, -s, 0, 0, h, 0, 0, s, 0, c, 0, x, y, z, 1], i * 16);
+    [x, y, z].forEach((v, j) => { lo[j] = min(lo[j], v); hi[j] = max(hi[j], j === 1 ? v + h : v); });
+  });
+  return { m, ball: [...lo.map((v, j) => (v + hi[j]) / 2), hypot(...lo.map((v, j) => hi[j] - v)) / 2 + 5] };
+}
+/** Trees of one wood in squares of 125 m: [{ kind, m, ball }]. low: fewer trees */
 export function stands(w, low) {
   const by = new Map();
   for (let i = 0; i < w.t.length; i += 5) {
@@ -14,14 +23,7 @@ export function stands(w, low) {
     const x = mark(w.x + a / 100, kind === 0), z = w.z + b / 100, k = (kind === 1) + ',' + floor(x / CELL) + ',' + floor(z / CELL);
     by.has(k) ? by.get(k).push([x, y / 100, z, h / 10]) : by.set(k, [[x, y / 100, z, h / 10]]);
   }
-  return [...by].map(([k, L]) => {
-    const m = new Float32Array(L.length * 16), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-    L.forEach(([x, y, z, h], i) => {
-      const r = hash(round(x * 10), round(z * 10)) * 20, c = Math.cos(r) * h, s = Math.sin(r) * h; m.set([c, 0, -s, 0, 0, h, 0, 0, s, 0, c, 0, x, y, z, 1], i * 16);
-      [x, y, z].forEach((v, j) => { lo[j] = min(lo[j], v); hi[j] = max(hi[j], j === 1 ? v + h : v); });
-    });
-    return { kind: k.startsWith('true') ? 'pine' : 'zelk', m, ball: [...lo.map((v, j) => (v + hi[j]) / 2), hypot(...lo.map((v, j) => hi[j] - v)) / 2 + 5] };
-  });
+  return [...by].map(([k, L]) => ({ kind: k.startsWith('true') ? 'pine' : 'zelk', ...stand(L) }));
 }
 export function createLakeWoods(env, scene) {
   let D = null, state = 0, dead = 0; const up = new Map();

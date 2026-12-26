@@ -171,7 +171,7 @@ export const IND_PAY = { 기반산업: 411, 제조: 488, 건설: 324, 도소매:
 export const IND_ALL = 375;
 // 농림어업 직업(ko-personas '기반산업 농림어업', 지방 시민 '농림어업 숙련 종사자')은 묶음 값 대신 같은 자료의 농림어업 평균 244
 export const IND_AGRI = 244;
-export const indPayK = n => { const o = String(n?.occupation || '').split(' '), k = o[0]; return k === '기반산업' && o[1] === '농림어업' || k === '농림어업' ? IND_AGRI / IND_ALL : IND_PAY[k] ? IND_PAY[k] / IND_ALL : 1; };
+export const indPayK = n => { const o = String(n?.occupation || '').split(' '), k = o[0]; return k === '기반산업' && o[1] === '농림어업' || k === '농림어업' || FARM.test(o) ? IND_AGRI / IND_ALL : IND_PAY[k] ? IND_PAY[k] / IND_ALL : 1; };
 // 직업의 비(lib/kr-wage.js occPayK). 업종을 아는 사람은 업종 비가 그 일을 이미 나타내고, 가게 사장은 임금이 아니라서 곱하지 않는다. 163회차
 export const jobPayK = n => { const o = String(n?.occupation || ''); return SELF.test(o) || IND_PAY[o.split(' ')[0]] ? 1 : occPayK(o, +n.age || 35, femOf(n)); };
 export const placeOf = n => n.district || n.districtShort || n.sido || n.anchors?.home?.label || '';
@@ -186,8 +186,8 @@ export const CIVIL = /^공공행정 |공무원|경찰|소방/;
 //   자영업자는 5월 종합소득세 신고로 정산하지만 그 분포 자료가 없어 넣지 않음(단순화). 4대 보험 몫은 임금 근로자 식 그대로(추정)
 // 농림어업 직업(ko-personas '기반산업 농림어업')도 대부분 자기 농사를 짓는 비임금 근로자라 같이 본다: 2025 상반기 지역별고용조사
 //   농림어업 취업자 약 1,420천 명 중 임금근로자 90천 명(6 %). 6 % 임금 근로자는 넣지 않음(단순화)
-export const FARM = /농림어업/;
-export const SELF = /사장|자영업|개인사업|농림어업/;
+export const FARM = /농림어업|재배원|사육자/;
+export const SELF = /사장|자영업|개인사업|농림어업|재배원|사육자/;
 // 급여 계산 대상: 어르신 일자리(공익활동) 수당은 근로소득이 아니라 활동 수당이다. 노후 소득과 수당 모두 보험료, 세금, 연말정산, 명절 상여, 근로장려금을 거치지 않는다 (단순화)
 const payroll = n => earns(n) && n?.occupation !== SENIOR_JOB;
 const wageJob = n => payroll(n) && !SELF.test(n?.occupation || '');

@@ -13,7 +13,9 @@ import { occOf } from '../public/lib/kr-wage.js';
 const BY_NAME = [[/영업원|모집인|설계사|텔레마케터|온라인 쇼핑/, .06], [/경비원|보안|경호|구조대원|소방관|경찰관|교도관/, .5], [/간호|간병|보호사|돌봄|구급/, .35], [/버스 운전원|택시|기관사|철도운송|승무원|배달|택배|주차/, .4],
   [/주방 보조|패스트푸드|매장 정리|제빵사|검표|안내원|캐디|미용|이용사/, .5], [/보육|상담|산후조리/, .08], [/의사$|약사|수의사/, .3], [/집배원/, .15]];
 const BY_GROUP = { 관리자: .06, 전문가: .04, 사무: .03, 서비스: .55, 판매: .55, 농림어업: .5, 기능원: .15, 장치조작: .14, 단순노무: .16 };
-export const weekendShare = job => BY_NAME.find(([re]) => re.test(job))?.[1] ?? BY_GROUP[occOf(job)] ?? .1;
+// 농부와 가게, 음식점 사람이 제 수만큼 늘어난 뒤에도(192, 193회차) 토요일에 일하는 사람이 18 %로 남게 모두 같은 비로 줄인다
+const WEEKEND_FIT = .87;
+export const weekendShare = job => WEEKEND_FIT * (BY_NAME.find(([re]) => re.test(job))?.[1] ?? BY_GROUP[occOf(job)] ?? .1);
 // 평일 밤 10시~아침 6시에 일하는 취업자 14.2 % (통계청 생활시간조사 2024, 한국노동연구원 2026년 6월 분석): 장치조작 29.0 %, 서비스 24 %, 운수창고 36.2 %, 도소매와 음식숙박 21.7 %.
 // [이름, 밤 10시 뒤에도 일할 확률, 그 가운데 밤새는 몫]. 직업 대분류의 두 값과 전체만 조사이고 나머지와 밤새는 몫은 추정이다.
 const SHIFT_NAME = [[/경비원|보안|소방관|구조대원|경찰관|교도관/, .38, .7], [/^(?!.*사무).*(?:간호|간병|구급)/, .4, .55], [/화물차|지게차|택시|택배|하역|물품 이동/, .37, .5], [/버스 운전원|기관사|철도운송/, .36, .3], [/영업원|모집인|설계사|텔레마케터/, .04, 0],
@@ -29,7 +31,7 @@ const unit = n => { let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); h = Math.imul
 export function weekendCodes(meta, codes, load) {
   const N = meta.count, out = new Uint8Array(3 * N), seen = new Uint8Array(N), n = { work: 0, sat: 0, sun: 0, late: 0, night: 0, walk: 0, by: {} }, crews = new Map();
   for (const key of meta.tiles) {
-    const t = decodeTile(load(key), meta.job);
+    const t = decodeTile(load(key), meta);
     for (let i = 0; i < t.id.length; i++) {
       const j = t.index[i], job = meta.job[t.job[i]];
       if (seen[j]) continue;

@@ -2,7 +2,7 @@
 // order stays, and shadows, other cameras and WebGPU get the whole mesh.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { CELL, COARSE, cullToView, inView, pick, sidePlanes, texel, toCells } from '../public/props-ext/view-cull.js';
+import { CELL, COARSE, cullToView, inView, pick, sidePlanes, texel, thinShadow, toCells } from '../public/props-ext/view-cull.js';
 
 let seed = 7;
 const R = () => (seed = (seed * 48271) % 2147483647) / 2147483647, range = (a, b) => a + (b - a) * R();
@@ -109,6 +109,40 @@ held = mesh.count = 100; cull.changed(); assert.ok(!picture(camera).copy, 'a han
   const P = sidePlanes(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements, plain.matrixWorld.elements, new Float64Array(16)), on = new Uint8Array(c.cells.size.length), seen = inView(c.cells, P, on);
   assert.ok(seen <= n && c.cells.of.every((k, i) => !on[k] || ids.includes(i)));
   c.dispose();
+}
+
+// The sun's shadow of the boxes: every box over the map that is not tiny, in the first frame after a small move of the map too.
+{
+  held = mesh.count = N; cull.changed();
+  const shade = thinShadow(scene, mesh), point = 280 / 2048, inv = new THREE.Vector3(), dirs = new THREE.Vector3(.5, .6, .4).normalize();
+  const move = (x, z) => { sun.position.set(at.x + x, 20, at.z + z).addScaledVector(dirs, 740); sun.up.set(0, 1, 0); sun.lookAt(at.x + x, 20, at.z + z); sun.updateMatrixWorld(true); };
+  for (let i = 0; i < 300; i++) { const o = i * 16 + 3 * 16 * 500; for (let k = 0; k < 11; k++) if (k % 4 !== 3) A[o + k] *= .02; } // tiny ones
+  base.needsUpdate = true;
+  const casts = () => { mesh.onBeforeShadow(gl, mesh, camera, sun); const M = mesh.instanceMatrix, n = mesh.count; mesh.onAfterShadow(gl, mesh, camera, sun); assert.ok(mesh.count === N && mesh.instanceMatrix === base); return { n, M }; };
+  const next = () => { scene.onBeforeRender(gl, scene, camera, null); const a = mesh.geometry.attributes._sun; if (a) upload(a); return casts(); };
+  const whole = ({ n, M }, what) => { // what the map shows is there
+    const has = new Set(); for (let i = 0; i < n; i++) has.add(M.array.slice(i * 16, i * 16 + 16).join());
+    let left = 0;
+    for (let i = 0; i < N; i++) {
+      const o = i * 16, edge = Math.max(...[0, 4, 8].map(k => Math.hypot(A[o + k], A[o + k + 1], A[o + k + 2])));
+      if (has.has(A.slice(o, o + 16).join())) continue;
+      left++;
+      if (edge < point / 2) continue;
+      m4.fromArray(A, o);
+      for (let c = 0; c < 8; c++) { inv.set(c & 1 ? .5 : -.5, c & 2 ? .5 : -.5, c & 4 ? .5 : -.5).applyMatrix4(m4).applyMatrix4(sun.matrixWorldInverse); assert.ok(Math.abs(inv.x) > 140 || Math.abs(inv.y) > 140, `${what}: box ${i} casts nothing`); }
+    }
+    return left;
+  };
+  move(60, 0); assert.equal(casts().M, base, 'the first map gets the whole mesh');
+  let c = next(); assert.ok(c.M !== base); assert.ok(whole(c, 'at rest') >= 240, 'tiny boxes and those far from the map are left out');
+  move(70, 8); c = casts(); assert.ok(c.M !== base); whole(c, 'a small move');
+  move(-60, 20); assert.equal(casts().M, base, 'a large move gets the whole mesh once'); c = next(); assert.ok(c.M !== base); whole(c, 'then a new copy');
+  shade.changed(); assert.equal(casts().M, base, 'changed boxes'); assert.ok(next().M !== base);
+  live.more = false; assert.equal(next().M, base); live.more = true; shade.changed(); assert.ok(next().M !== base);
+  scene.onBeforeRender({ isWebGLRenderer: false }, scene, camera, null); mesh.onBeforeShadow({ isWebGLRenderer: false }, mesh, camera, sun); assert.equal(mesh.instanceMatrix, base, 'WebGPU'); mesh.onAfterShadow();
+  const t0 = performance.now(); for (let i = 0; i < 200; i++) { shade.changed(); scene.onBeforeRender(gl, scene, camera, null); }
+  console.log(`a new shadow copy of ${N} boxes takes ${((performance.now() - t0) / 200).toFixed(3)} ms, with the test of the view`);
+  shade.dispose();
 }
 cull.dispose(); assert.equal(scene.onBeforeRender, THREE.Object3D.prototype.onBeforeRender);
 if (old) globalThis.__game = old; else delete globalThis.__game;

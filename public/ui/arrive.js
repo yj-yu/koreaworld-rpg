@@ -80,7 +80,7 @@ export async function travel(G, name, go, { props, off } = {}) {
   if (document.querySelector('#room-transition, #crossing')) return go();
   const work = globalThis.__koopWork;
   try {
-    return await loadRoom('travel', name || '순간이동', async (live, show) => {
+    return await loadRoom('travel', name || '이동 중', async (live, show) => {
       const bar = meter(show);
       try {
         bar.to(0, .55);

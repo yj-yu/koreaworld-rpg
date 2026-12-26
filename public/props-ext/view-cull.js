@@ -6,11 +6,12 @@
 //   itself is made in every frame before drawing, so nothing can come in late at the edge of the screen.
 //   Everything else keeps the whole mesh: shadows, reflection captures, thumbnails and maps (any camera but the game's own, or the
 //   game's own with other matrices than those tested), code that reads the mesh, and the WebGPU renderer, where nothing is touched.
-//   A/B: __koopViewCull.enabled = false.
+//   thinShadow() below does the like for the sun's shadow of the street boxes, app-ext/prop-levels.js for props with levels of their own.
+//   A/B: __koopViewCull.enabled = false for all of it, .more = false for the sun's shadow and the props only.
 export const CELL = 16;
 const EDGE = 5, TURN = .3, FEW = 256, MOST = .85, LOOK = 30;
 const NONE = -2, WHOLE = -1; // instead of the number of parts in the copy
-const live = globalThis.__koopViewCull ||= { enabled: true, packs: 0, ms: 0 };
+const live = globalThis.__koopViewCull ||= { enabled: true, more: true, packs: 0, ms: 0 };
 
 // n parts to cells. boxOf(i, b) writes the bounds of part i: b = [x0, y0, z0, x1, y1, z1]. A part belongs to the cell of its middle,
 // and a cell is as large as its parts, so long ones that reach into the next cell are never lost.
@@ -86,6 +87,56 @@ export const texel = (renderer, camera) => {
   return map ? (camera.right - camera.left) / map.width : 0;
 };
 export const COARSE = .13; // the sun's usual map: 280 m on 2048 points
+
+// The sun's shadow of an InstancedMesh of unit boxes: only those over the box of the sun's map, without those smaller than half a
+// point of that map (7 cm), which hardly ever meet one. The copy takes in ROUND metres more, and is made before the
+// frame is drawn. A map that has moved on further than that gets the whole mesh once, and the next frame a new copy.
+const ROUND = 40;
+export function thinShadow(scene, mesh) {
+  const base = mesh.instanceMatrix, g = mesh.geometry, P = new Float64Array(16), Q = new Float64Array(16);
+  let list = null, room = 0, n = 0, state = 0, size = 0, stale = false, kept = null; // state 0: no copy, 1: a copy round P
+  const planes = (camera, to) => sidePlanes(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements, mesh.matrixWorld.elements, to);
+  const covers = () => { for (let p = 0; p < 16; p += 4) { if (Math.hypot(P[p] - Q[p], P[p + 1] - Q[p + 1], P[p + 2] - Q[p + 2]) > .002 || Q[p + 3] - P[p + 3] > ROUND - 1) return false; } return true; };
+  const leave = join(scene, () => {
+    if (!live.enabled || !live.more || !mesh.parent) { state = 0; return; }
+    if (!stale) return;
+    stale = false; P.set(Q); n = 0;
+    const A = base.array;
+    if (room < mesh.count) {
+      room = Math.min(A.length / 16, Math.ceil(mesh.count * 1.25 / 256) * 256);
+      list = new base.constructor(new Float32Array(room * 16), 16);
+      list.usage = 35048; list.keepsArray = true; list.sent = -1; list.onUpload(() => { list.sent = list.version; });
+      g.setAttribute('_sun', list);
+    }
+    const B = list.array;
+    for (let i = 0, o = 0, end = mesh.count * 16; o < end; i++, o += 16) {
+      const a = A[o], b = A[o + 1], c = A[o + 2], d = A[o + 4], e = A[o + 5], f = A[o + 6], u = A[o + 8], v = A[o + 9], w = A[o + 10];
+      if (a * a + b * b + c * c < size && d * d + e * e + f * f < size && u * u + v * v + w * w < size) continue;
+      const x = A[o + 12], y = A[o + 13], z = A[o + 14], hx = (Math.abs(a) + Math.abs(d) + Math.abs(u)) / 2, hy = (Math.abs(b) + Math.abs(e) + Math.abs(v)) / 2, hz = (Math.abs(c) + Math.abs(f) + Math.abs(w)) / 2;
+      let p = 0;
+      while (p < 16 && P[p] * x + P[p + 1] * y + P[p + 2] * z + P[p + 3] + Math.abs(P[p]) * hx + Math.abs(P[p + 1]) * hy + Math.abs(P[p + 2]) * hz >= -ROUND) p += 4;
+      if (p < 16) continue;
+      const to = n++ * 16;
+      for (let k = 0; k < 16; k++) B[to + k] = A[o + k];
+    }
+    list.clearUpdateRanges(); list.addUpdateRange(0, n * 16); list.needsUpdate = true; state = 1;
+  });
+  const { onBeforeShadow, onAfterShadow } = mesh;
+  mesh.onBeforeShadow = function (renderer, object, camera, light, ...rest) {
+    onBeforeShadow.call(this, renderer, object, camera, light, ...rest);
+    const t = kept ? 0 : texel(renderer, light);
+    if (!t || t > .5) return; // maps seen from high up show no such boxes
+    planes(light, Q);
+    if (state !== 1 || size !== t * t / 4 || !covers()) { size = t * t / 4; stale = true; state = 0; return; }
+    if (n && list.sent !== list.version) return;
+    kept = [mesh.count]; mesh.instanceMatrix = list; mesh.count = n;
+  };
+  mesh.onAfterShadow = function (...a) {
+    if (kept) { mesh.instanceMatrix = base; mesh.count = kept[0]; kept = null; }
+    onAfterShadow.apply(this, a);
+  };
+  return { changed() { stale = size > 0; state = 0; }, dispose: leave, get drawn() { return state ? n : -1; } };
+}
 
 const hooks = new WeakMap();
 function join(scene, one) {
