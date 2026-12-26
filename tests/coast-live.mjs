@@ -147,10 +147,20 @@ if (parentPort) {
     assert.ok(Math.abs(sides[0]-1.96)<.01&&Math.abs(sides[1]-3.9)<.01,'bench and hedge footprint');
     assert.ok(low<level&&Math.abs(top-level-.89)<.01,'seats on the surveyed ground');
     assert.equal(owner.extra.length-row.length,40);
+    const yaw=Math.atan2(34,76.6), c=Math.cos(yaw), s=Math.sin(yaw);
+    const benchPush=depth=>{
+      const u=-20.35+.6*1.04+.8*depth, v=24.85-.8*1.04+.6*depth;
+      const x=pos.x+c*u+s*v, z=pos.z-s*u+c*v, p=new THREE.Vector3(x,level,z);
+      owner.push(p,.35,level+.5);
+      return Math.hypot(p.x-x,p.z-z);
+    };
+    assert.ok(benchPush(-.48)>.1);
+    assert.equal(benchPush(-.78),0);
     // The upper glass wall follows the three roof sections over the plaza.
     assert.equal(owner.solids.list.length,1);
     assert.equal(owner.solids.list[0].parts.length,43);
     g.st.metro={}; tick(); gone();
+    assert.equal(benchPush(-.48),0);
     g.st.metro=null;
     const inlet=[37.39644615,126.7390031];
     go(...inlet);
