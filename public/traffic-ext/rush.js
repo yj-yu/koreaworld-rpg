@@ -171,7 +171,15 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
   function mind(ag, sp, sirs) {
     const m = ag.motion, v = m[1];
     for (const w of sirs) {
-      const q = w.motion, dx = q[4] - m[4], dz = q[6] - m[6]; if (!w.ru && !w.pursuit || w === ag || dx * dx + dz * dz > 900 || abs(q[5] - m[5]) > LEVEL || dx * m[7] + dz * m[8] < -ag.len / 2) continue;
+      const q = w.motion, dx = q[4] - m[4], dz = q[6] - m[6];
+      if (w.em?.tuck && w !== ag) { // 길가로 붙으려는 차(kerb.js)의 뒤쪽 길가 줄은 앞이 비어도 나아가지 않고 자리를 내준다
+        const a = -(dx * q[7] + dz * q[8]), r = dx * q[8] - dz * q[7]; // 그 차에서 앞으로, 오른쪽으로
+        if (r > .8 && r < 16 && w.edge === ag.edge && abs(q[5] - m[5]) < LEVEL) {
+          const { slot, cut } = w.em.tuck, far = slot != null ? slot - w.len / 2 - .8 - m[0] - ag.len / 2 : m[0] < cut ? max(0, -a - (w.len + ag.len) / 2) : 99; // slot: 정한 자리(길 위 m). 그 뒤의 차는 자리를 메우지 않는다
+          const cap = far < -1.5 || far > 25 ? 99 : sqrt(2 * YIELD * max(0, far)); if (cap < sp) { sp = cap; ag._who = 0; ag._whoV = 0; ag._wr = w; } continue;
+        }
+      }
+      if (!w.ru && !w.pursuit || w === ag || dx * dx + dz * dz > 900 || abs(q[5] - m[5]) > LEVEL || dx * m[7] + dz * m[8] < -ag.len / 2) continue;
       if (w._wr === ag && w.rhT > 1 && q[1] < .3 && dx * m[7] + dz * m[8] < 0 && q[7] * m[7] + q[8] * m[8] > .7) continue; // 뒤에 선 급한 차가 나를 기다린다: 앞선 내가 먼저 빠진다
       const near = clear(m[4], m[6], m[7], m[8], ag.len, ag.wid, q[4], q[6], q[7], q[8], w.len, w.wid), pace = max(3, v);
       for (const p of way(ag, ag.edge, 6 + ag.len / 2 + v * v / 6)) {

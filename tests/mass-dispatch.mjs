@@ -14,6 +14,7 @@ import { createCasualties } from '../public/life/casualties.js';
 import { witness } from '../public/life/witness.js';
 import { LIMIT } from '../public/traffic-ext/dispatch.js';
 import { FLEET, APART } from '../public/traffic-ext/air-rules.js';
+import { gap } from '../public/traffic-ext/bypass.js';
 
 const json = p => JSON.parse(fs.readFileSync(p, 'utf8')), file = p => { const b = fs.readFileSync(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 globalThis.fetch = async u => {
@@ -44,7 +45,7 @@ const over = () => { for (const kind of ['fire', 'hospital']) for (const b of D.
   const see = () => {
     const R = D.runs, A = R.filter(r => r.kind === 'ambulance'), t = R.filter(r => r.state === 'there'); amb = Math.max(amb, A.length); eng = Math.max(eng, R.filter(r => r.kind === 'firetruck').length); there = Math.max(there, t.length);
     for (const r of R) if (r.base && !r.job) from.add(r.base.name); for (const e of down) if (/treating|gone/.test(e.state)) helped.add(e.id);
-    for (let i = 0; i < t.length; i++) for (let j = 0; j < i; j++) { const p = t[i].ag.motion, q = t[j].ag.motion; const dx = p[4] - q[4], dz = p[6] - q[6]; if (Math.abs(dx * p[7] + dz * p[8]) < 4.5 && Math.abs(dz * p[7] - dx * p[8]) < 2.1) clash++; /* 옆 차로에 나란히 서는 것은 겹친 것이 아니다 */ }
+    for (let i = 0; i < t.length; i++) for (let j = 0; j < i; j++) { const a = t[i].ag, b = t[j].ag, p = a.motion, q = b.motion; if (gap(p[4], p[6], p[7], p[8], a.len, a.wid, q[4], q[6], q[7], q[8], b.len, b.wid) < -.12) clash++; /* 두 차체가 실제로 겹친 것만 센다. 길가로 붙는 차는 비스듬히 지나가기도 한다 */ }
   };
   await run(75, () => amb >= 25, see); console.log(`out: ${amb} ambulances, ${eng} engines from ${from.size} stations`); over();
   assert.ok(amb >= 20, `구급차 ${amb}`); assert.ok(eng >= 3, `소방차 ${eng}`);
