@@ -27,7 +27,7 @@ function classic(width, storey, floors) {
 }
 // Seoul YMCA: pale frame of deep piers, green-blue tiles (as blue as the wall shader takes, a bluer one turns into its grey glass) under every window from the third to the seventh floor, a row of low windows on top.
 function ymca(width, bays, storey, blank = false) {
-  const { parts, piece, band } = wall(width), frame = rgb('e2ded2'), tile = rgb('7fa68a'), joint = rgb('62805f'), H = storey * 8, step = width / bays;
+  const { parts, piece, band } = wall(width), frame = rgb('e2ded2'), tile = rgb('8fa898'), joint = rgb('6f8777'), H = storey * 8, step = width / bays;
   band(storey + .55, 2 * storey + .3, frame, .1, -.01); band(H - storey - .55, H - storey + .75, frame, .2, -.01); band(H - .95, H, frame, .22, -.01);
   if (blank) { band(2 * storey + .3, H - storey - .55, frame, .08, -.01); return parts; }
   for (let i = 0; i <= bays; i++) { const w = i % bays ? .85 : .6, x = Math.max(w / 2, Math.min(width - w / 2, i * step)); piece(x, w, SHOP, H - .95, frame, .34, -.01); }
