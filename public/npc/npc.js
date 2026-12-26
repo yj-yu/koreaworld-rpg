@@ -2680,11 +2680,11 @@ export function createNpcManager(
   // (4 to 7 pixels). Faster than `fast` m/s a street is out of the picture before its crowd has come in, so nobody is drawn.
   const AIR = { soft: 40, near: 55, full: 130, top: 170, fast: 70, lead: 90 };
   let airK = 1, airX = 0, airZ = 0, wNow;
-  const craft = () => st?.mode === 'drive' && !!globalThis.__game?.fleet?.isAircraft;
+  const craft = () => st?.mode === 'drive' ? !!globalThis.__game?.fleet?.isAircraft : !!st?.seat?.air; // seat.air: carried in a helicopter (life/carried.js)
   const height = p => st?.mode === 'fly' || craft() ? (p.y || 0) - heightAt(p.x, p.z) : 0;
   const aloft = p => height(p) > AIR.near;
   function crowdBelow(dt, p, up, low) {
-    const v = craft() ? abs(st.car?.speed || 0) : hy(st.flyVel?.x || 0, st.flyVel?.z || 0);
+    const v = st?.seat?.air ? hy(st.seat.vel.x, st.seat.vel.z) : craft() ? abs(st.car?.speed || 0) : hy(st.flyVel?.x || 0, st.flyVel?.z || 0);
     airK = cl(airK + (up < AIR.top && v < AIR.fast * (airK > 0 ? 1.15 : 1) ? dt / .8 : -dt / .5), 0, 1);
     const show = airK * cl((AIR.top - up) / (AIR.top - AIR.full), 0, 1);
     if (!(show > .02)) { amb?.hide(); ambGh.length = 0; return; }

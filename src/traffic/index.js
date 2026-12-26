@@ -2790,7 +2790,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         }
         // 정차 완료는 이 간선을 떠날 때까지 유지한다. 출발 직후 속도가 올라도 다시 1.5초씩 멈추지 않는다.
         // 적색 우회전은 교차 방향 차량과 양쪽 횡단보도(점멸 포함)에 양보하고 약 15km/h로 서행한다(추정).
-        const nd = nodes[e.v], n = ag.nx;
+        const nd = nodes[e.v] || nodes[e.ly?.of?.v], n = ag.nx; // 골목 들머리(alleys.js)는 어귀에서 끝나 교차로 자리가 없다: 본디 큰길의 끝을 쓴다
         const ownS = !base ? signalPhaseState(lights[x.el], simTime, x.ea, _sigOut).veh : -1;
         if (!base && ownS !== SIGNAL_VEH.RED) ag.rtW = 0;
         // At estimated intersections the simultaneous signal switches straight
@@ -3649,11 +3649,11 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     triedCurbs.clear(); // Retry missing chunks or cold collision grids on the next update.
     curbBudget = 40;
     uNight.value = todN(); uVSnow.value = vSnowOf();
-    if (playerPos) setFarLod(st?.mode === 'fly' && playerPos.y - heightAt(playerPos.x, playerPos.z) > 60, playerPos.x, playerPos.z);
+    if (playerPos) setFarLod((st?.mode === 'fly' || st?.seat?.air) && playerPos.y - heightAt(playerPos.x, playerPos.z) > 60, playerPos.x, playerPos.z);
     // Flying past does not stop the city: at any speed the cars drive on. Only what is laid out around the player (signal heads,
     //   parked cars) waits above 216 km/h, where it would be built again several times a second. The road graph outside Seoul moves in long steps.
-    const air2 = st?.mode === 'fly' && st.flyVel?.lengthSq?.() || 0, hold = air2 > 3600;
-    if (!edges.length || !playerPos || air2 > 784) wanted.interrupt();
+    const fly = st?.mode === 'fly', air2 = (fly ? st.flyVel : st?.seat?.air && st.seat.vel)?.lengthSq?.() || 0, hold = air2 > 3600;
+    if (!edges.length || !playerPos || fly && air2 > 784) wanted.interrupt();
     if (!edges.length || !playerPos) return playerPos && syncHi(playerPos.x, playerPos.z);
     simTime += dt; ramCd -= dt; if (npc) npc.pedGo = pedGo; if (tpFresh) tpFresh--;
     detail?.frame(npc,dt,sampleEdgeAt,ownOff);

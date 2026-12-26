@@ -116,7 +116,7 @@ export function narrow(checks, message) {
 // Every job starts at once and makes its own build when it needs one. Waiting
 // for a shared build cost more than building again. A few quick tests are not
 // worth a runner of their own, so the build job takes them.
-const quickSeconds = 30;
+const quickSeconds = 35;
 export function splitChecks({ render, flight, ui, selected }) {
   const jobs = [];
   if (render) jobs.push('render');
@@ -312,6 +312,10 @@ const owners = [
   [/^public\/(?:chunks\/(?:c_[-\d_]+\.bin|manifest\.json)$|data\/(?:road-links|side-roads|turn-links|tunnel-roads)\.json$)/, ['traffic-smooth', 'traffic-glide']],
   // Alleys as roads for cars, ambulances and patrol cars.
   [/^public\/traffic-ext\/(?:alleys|dispatch|pursuit)\.js$|^tests\/helpers\/real-traffic\.mjs$/, ['alleys']],
+  // 어귀에서 적색에 우회전하는 차의 오류 하나가 교통 전체를 멈추지 않는다
+  [/^(?:public\/traffic-ext\/alleys|src\/traffic\/index)\.js$|^tests\/helpers\/real-traffic\.mjs$/, ['alley-red-turn']],
+  // 실려 가는 동안 몸과 카메라가 헬기보다 한 프레임 늦지 않다
+  [/^public\/life\/carried\.js$/, ['carried-smooth']],
   [/^public\/traffic-ext\/alleys\.js$/, ['autopilot-drive']],
   // The baked station paint keeps a signature of the roads in each chunk.
   [/^public\/(?:chunks\/c_[-\d_]+\.bin|structs\/station-paint\.js)$/, ['road-paint']],

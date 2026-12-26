@@ -11,6 +11,7 @@
 //     dist    camera distance in metres (default 8).   focus: height of the point the camera looks at (default 1.2)
 //     locked  true: no flying off, no calling a car on the way (an arrest)
 //     skip    text of the button, default '건너뛰기'
+//     air     true in an aircraft: the crowd and the streets below are then treated as under any other flight
 //     onEnd(why)   called once: 'there' (from c.end('there')), 'skip' (button or E), 'lost' (the vehicle is gone or was replaced, the player
 //             flew off, teleported or something else took the body). The player stands free again when it is called: put them where they belong
 //   c.step(dt)     call it every frame. false once it is over
@@ -85,11 +86,11 @@ const wrap = a => atan2(sin(a), cos(a)), JUMP = 30;
 let now = null;
 export const carried = () => now;
 
-export function carry({ id = '', ag, pose, title = '', to = null, dist = 8, focus = 1.2, skip = '건너뛰기', locked = false, onEnd }) {
+export function carry({ id = '', ag, pose, title = '', to = null, dist = 8, focus = 1.2, skip = '건너뛰기', locked = false, air = false, onEnd }) {
   const g = globalThis.__game, st = g?.st; if (!st || st.mode !== 'walk') return null;
   now?.end('lost');
   const P = st.pos, spawn = ag.spawnN, camDist = st.camDist, person = () => g.getPerson?.();
-  let over = false, last = null, yaw = null, text = '', road = null, doing = null, t = 0;
+  const vel = { x: 0, y: 0, z: 0, lengthSq() { return this.x ** 2 + this.y ** 2 + this.z ** 2; } }, at = { x: P.x, y: P.y, z: P.z }; let over = false, last = null, yaw = null, text = '', road = null, doing = null, t = 0;
   function seat(dt) {
     if (over) return false;
     if (last && hypot(P.x - last.x, P.z - last.z) > JUMP) { end('lost'); return false; } // 순간이동
@@ -105,6 +106,14 @@ export function carry({ id = '', ag, pose, title = '', to = null, dist = 8, focu
     return true;
   }
   Object.defineProperty(seat, 'doing', { get: () => doing });
+  // walking.js는 차와 헬기가 움직이기 전에 부른다. 그대로 두면 몸과 카메라가 한 프레임 늦어, 프레임 길이가 조금만 달라도 시속 259 km 헬기가 화면에서 1 m 넘게 튄다.
+  // 그래서 main.js가 교통이 움직인 뒤 한 번 더 부른다. vel: 실려 가는 속도. 지도 조각을 앞질러 받고, 아래 거리를 날 때처럼 다루는 데 쓴다
+  seat.late = dt => {
+    if (!seat(0) || !(dt > 0)) return;
+    for (const k of ['x', 'y', 'z']) { vel[k] = (P[k] - at[k]) / dt; at[k] = P[k]; }
+    if (vel.lengthSq() > 2e4) vel.x = vel.y = vel.z = 0; // 처음 올라탄 프레임
+  };
+  seat.vel = vel; seat.air = air;
   seat.focusY = focus;
   function end(why) {
     if (over) return;

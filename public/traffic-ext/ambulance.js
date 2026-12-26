@@ -371,7 +371,7 @@ export function createService(c) {
   function board(job) {
     const { run, e } = job, C = list(); job.base = hospital(job); /* 보낸 곳은 길을 찾은 뒤에 정해진다 */ C.finish(e.id, job.id, { away: true }); C.setHp('player', WOUNDED); if (job.held) job.far = false;
     job.trip = ride?.({
-      id: job.id, ag: run.ag, title: job.held?.title || job.kit?.title || (job.far ? '섬 밖 병원으로 옮기고 있어요' : '구급차로 응급실에 가고 있어요'), locked: !!job.held, to: job.base, dist: job.kit?.dist || 9,
+      id: job.id, ag: run.ag, title: job.held?.title || job.kit?.title || (job.far ? '섬 밖 병원으로 옮기고 있어요' : '구급차로 응급실에 가고 있어요'), locked: !!job.held, to: job.base, dist: job.kit?.dist || 9, air: job.kit?.by === 'heli',
       pose: function () { if (job.unload) return { ...onBed(job), cam: job.kit ? facing(job) + .7 : job.b.yaw, visible: true, doing: { do: 'on_stretcher', still: true, lie: true, off: true } }; if (job.kit?.foot) return { ...onBed(job), visible: true, doing: { do: 'on_stretcher', still: true, lie: true, off: true } }; if (job.kit) return job.kit.pose(); const [x, z] = run.place(0, IN), m = run.ag.motion; return { x, y: m[5] + FLOOR + ABOARD, z, yaw: m[9], visible: false, doing: { do: 'on_stretcher', still: true, lie: true, off: true } }; },
       onEnd: why => arriveAt(job, why),
     }) || null;
