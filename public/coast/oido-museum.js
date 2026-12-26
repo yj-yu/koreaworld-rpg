@@ -2,6 +2,7 @@
 // is in the parking approach. Estimated roof centre and dimensions from the coast, Haenglim's
 // exterior photos and the service road. +u follows the drive, +v faces the parking entrance.
 import { shapes } from '../places/shapes.js';
+import { lettering as hangul } from './steel.js';
 
 const yaw = Math.atan2(13.3,45.4), bend = Math.atan2(19.8,69);
 const { sin,cos,max,min,PI } = Math;
@@ -85,6 +86,27 @@ function lettering(S) {
   }
 }
 
+// 현관 유리문 위에 붙인 작은 금속 글자. 현관이 기울어지는 만큼 획도 앞으로 내민다.
+function entranceName(S,center,door,base,front) {
+  const oval=(u,v,w,h,n=8)=>Array.from({length:n+1},(_,i)=>{
+    const a=(i+(n===8 ? .5 : 0))*2*PI/n;
+    return [u+w*cos(a),v+h*sin(a)];
+  }).flat();
+  hangul('시흥오이도박물관',{
+    시:[[3.25,.74,2.88,4.08,.02,7.96],[2.88,4.08,6.19,7.85],[9.1,0,9.1,10]],
+    흥:[[3.1,0,6.9,0],[.95,1.5,9.05,1.5],oval(5,3.05,3.47,1.21),[0,5.72,10,5.72],oval(5,8.54,3.62,1.44)],
+    오:[oval(5,3.01,3.55,2.94,10),[5,5.77,5,9.4],[0,9.4,10,9.4]],
+    이:[oval(2.88,4.76,2.88,3.88,10),[9.05,.06,9.05,9.96]],
+    도:[[8.99,.54,1,.54,1,5.72,9.08,5.72],[5,5.72,5,9.4],[0,9.4,10,9.4]],
+    박:[[0,.2,0,5.3,4.72,5.3,4.72,.2],[0,2.69,4.72,2.69],[7.8,0,7.8,5.7],[7.8,2.65,10,2.65],[.92,7.2,7.8,7.2,7.8,10]],
+    물:[[1,0,9,0,9,2.8,1,2.8,1,0],[0,4.4,10,4.4],[5,4.4,5,6.44],[1,6.45,8.7,6.45,8.7,8.15,1,8.15,1,9.9,8.9,9.9]],
+    관:[[0,.4,5.3,.4,5.3,4.32],[2.32,2.88,2.32,5.74],[0,5.74,5.89,5.74],[7.95,0,7.95,7.54],[7.95,3.22,10,3.22],[1.4,7.25,1.4,9.8,8.4,9.8]]
+  },(x,y)=>{
+    const h=base+.34-.022*y;
+    return [center+.0192*x,h,door+(front-door)*(h-base)/(8.7-base)+.025];
+  },S.quad,0x49352e);
+}
+
 function museum(S,prism,foot,[NW,SW,NE,SE]) {
   // Rounded shell, inclined glazing and a continuous inset across the seaward face.
   const P=[[-13,11.1],[-15.5,10.7],[-17.8,9.48],[-19.3,7.4],[-26.1,-11.7],[-26.3,-13.75],
@@ -115,8 +137,8 @@ function museum(S,prism,foot,[NW,SW,NE,SE]) {
   S.quad([L,foot,f],[L,foot,door],[L,8.7,door],[L,8.7,front],shade);
   S.quad([R,foot,door],[R,foot,f],[R,8.7,front],[R,8.7,door],shade);
   S.quad([L,8.7,front],[L,2.91,door],[R,2.91,door],[R,8.7,front],0xcac0af);
-  S.unseen=(_y,_z,ny,nz)=>ny<-.99 || nz<-.99 || (!ny && !nz);
-  S.box((L+R)/2,0,door-.1,R-L,3.01,.2,shade);
+  entranceName(S,(L+R)/2,door,2.91,front);
+  S.face((L+R)/2,0,door,R-L,3.01,0,null,shade);
   S.unseen=(_y,_z,ny,nz)=>ny<-.99 || nz<-.99;
   S.box((L+R)/2,.03,door+.04,6,2.65,.16,0x465357);
   S.unseen=null;
@@ -130,7 +152,9 @@ function museum(S,prism,foot,[NW,SW,NE,SE]) {
   }
   S.face(-5.385,.03,door+.15,5.92,.12,0,null,metal);
   for (const u of [-5.54,-5.23]) {
+    S.unseen=(_y,_z,_ny,nz)=>nz<-.99;
     S.box(u,.24,door+.17,.047,2.02,.08,0x868e90);
+    S.unseen=null;
     S.face(u-.01,.24,door+.217,.018,2.02,0,null,edge);
   }
   S.face(-3.86,1.13,door+.16,.19,.19,0,null,metal);
@@ -167,13 +191,13 @@ function museum(S,prism,foot,[NW,SW,NE,SE]) {
   for(let j=1;j<P.length-2;j+=2) S.quad(to3(P[0],16.5),to3(P[j+2],16.5),to3(P[j+1],16.5),to3(P[j],16.5),0xc7bda9);
 
   function windowStrip(A,B,h,C,D,k,count) {
-    const point=([x,z],[u,v],q,y)=>[x+(u-x)*q-.055,y,z+(v-z)*q+.02];
-    for(let i=0;i<count;i++){
-      for (const [a,b,color] of [[0,.94,i%3 ? glass : 0x34546d],[.94,1,metal]]) {
-        S.quad(point(A,B,(i+b)/count,h),point(A,B,(i+a)/count,h),
-          point(C,D,(i+a)/count,k),point(C,D,(i+b)/count,k),color);
-      }
+    // 유리 사이로 같은 금속 바탕이 보인다. 창틀은 층마다 한 장으로 잇는다.
+    function panel(a,b,d,color) {
+      const point=([x,z],[u,v],q,y)=>[x+(u-x)*q-d,y,z+(v-z)*q+.02];
+      S.quad(point(A,B,b,h),point(A,B,a,h),point(C,D,a,k),point(C,D,b,k),color);
     }
+    for(let i=0;i<count;i++) panel(i/count,(i+.94)/count,.055,i%3 ? glass : 0x34546d);
+    panel(0,1,.037,metal);
   }
   const mix=(a,b,t)=>a.map((n,i)=>n+(b[i]-n)*t);
   windowStrip(mix(low[3],low[4],.31),low[4],.13,
@@ -345,8 +369,9 @@ function approach(S,prism,floor,foot,[north,south,west,mid]) {
     }
   }
   const near=[q[0],q[1],j,i], far=[i,j,q[2],q[3]];
-  paving(near,stone(near,a,b,0xb1b3b2,[i,q[0],q[1],j]));
-  paving(far,stone(far,b,d,0xb4b5b2,[j,q[2],q[3],i]));
+  // 화단의 안쪽 세로면은 전 구간 본관 기단에 묻힌다.
+  paving(near,stone(near,a,b,0xb1b3b2,[i,q[0],q[1]]));
+  paving(far,stone(far,b,d,0xb4b5b2,[q[2],q[3],i]));
 }
 
 // Covered pedestrian link to the stair enclosure on the far side of the highway.
@@ -355,12 +380,16 @@ function bridge(THREE,S,prism,deck,ground) {
   const put=(a,b,l,r,lo,hi,walk)=>prism(rect(a,b,l,r).map(p=>pier(...p)),lo,hi,walk);
   const frame=0xc3c7ca, rib=0x909b9d, east=min(...ground)-.22;
   const roof=deck+3.12;
-  // 육교 바닥과 난간 끝이 지붕보다 낮아 건물 속에 들어갈 때만 생략한다.
-  const ends=(y,_z,ny,nz)=>y<16.5 && !ny && !nz;
-  S.unseen=ends;
-  S.box(33.7,deck-.42,0,67.4,.42,4.7,metal);
-  S.unseen=null;
-  S.box(33.7,roof-.56,0,67.4,.56,4.82,frame);
+  // 긴 부재 양 끝에서 본관이나 계단실에 완전히 묻히는 면만 뺀다.
+  function beam(y,z,h,d,color,hide) {
+    S.unseen=(_y,_z,ny,nz)=>(!ny && !nz) || hide?.(ny);
+    S.box(33.7,y,z,67.4,h,d,color);
+    S.unseen=null;
+    if (y+h>16.5) S.face(0,y,z,d,h,-PI/2,null,color);
+    if (y<east) S.face(67.4,y,z,d,h,PI/2,null,color);
+  }
+  beam(deck-.42,0,.42,4.7,metal);
+  beam(roof-.56,0,.56,4.82,frame);
   put(0,67.4,-2.4,2.4,deck-.42,roof,true);
   // 아치 아래쪽 주부재는 원래 단면을 지키고 가는 연결재만 삼각 단면으로 줄인다.
   const section=new THREE.CylinderGeometry(1,1,1,3,1,true);
@@ -373,20 +402,16 @@ function bridge(THREE,S,prism,deck,ground) {
     scale.set(r,d.length(),r);
     S.geo(shape,color,M.compose(p,q.setFromUnitVectors(up,d.normalize()),scale));
   }
-  S.unseen=(_y,_z,ny)=>ny>.99;
-  S.box(33.7,roof-.6,0,67.4,.05,4.58,0x94745c);
+  beam(roof-.6,0,.05,4.58,0x94745c,ny=>ny>.99);
   for(const side of [-1,1]){
     const z=side*2.23;
-    S.unseen=(_y,_z,ny)=>!!ny;
-    S.box(33.7,deck,z,67.4,1.16,.19,0xb3babe);
-    S.unseen=null;
+    beam(deck,z,1.16,.19,0xb3babe,ny=>!!ny);
     for(const h of [.1,.36,.61,2.66,2.94])
       S.face(33.7,deck+h,side*(h<1?2.339:2.426),67.4,.044,side<0?PI:0,null,0x78858c);
-    S.unseen=ends;
-    S.box(33.7,deck+1.13,z,67.4,.078,.25,rib);
-    S.unseen=null;
+    beam(deck+1.13,z,.078,.25,rib);
     S.face(33.7,deck+.86,side*2.348,67.4,.048,side<0?PI:0,null,rib);
-    for(let j=0;j<25;j++) {
+    // 본관 상층 벽 안에 있는 첫 세 기둥은 지붕보다 높아질 때만 드러난다.
+    for(let j=deck+2.6>16.5 ? 0 : 3;j<25;j++) {
       const x=.24+2.78*j;
       for(const face of [-1,1]) S.face(x,deck-.2,z+face*.123,.127,2.8,face<0?PI:0,null,edge);
     }
@@ -396,12 +421,16 @@ function bridge(THREE,S,prism,deck,ground) {
     const left=max(0,1-(a-4)/35),right=max(0,1-(67.4-a)/19);
     return deck-1.61-(deck-1.19)*left**2.8-(deck-1.65-east)*right**4;
   }
+  // 아치 중앙 15m는 하부보의 상하 편차를 절반씩 나눠 한 구간으로 잇는다.
+  const level=(deck-1.61+min(under(37),under(52)))/2;
   for(let i=1;i<span.length;i++){
     const a=span[i-1], b=span[i], f=under(a), g=under(b);
     for(const side of [-1,1]){
       const z=side*2.07;
-      strut([a,f,z],[b,g,z],.163,frame,chord);
-      strut([a,f,z],[a,deck-.38,z],.077,rib);
+      if (a===37) strut([37,level,z],[52,level,z],.163,frame,chord);
+      if (a<37 || a>=52) strut([a,a===52?level:f,z],[b,b===37?level:g,z],.163,frame,chord);
+      // 7m의 수직재는 첫 교각에 완전히 가려진다. 사재와 판정은 원래 절점에 둔다.
+      if (a!==7) strut([a,f,z],[a,deck-.38,z],.077,rib);
       strut([a,i%2?f:deck-.38,z],[b,i%2?deck-.38:g,z],.103,frame);
     }
     if(i%2) strut([a,f,-2.1],[a,f,2.1],.097,metal);
