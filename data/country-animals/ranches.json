@@ -1,0 +1,40 @@
+{
+  "sources": {
+    "gangwon": "Gangwon State, list of grazing farms (방목생태축산농장 현황), 14 May 2026, state.gwd.go.kr/portal/partinfo/livestock/livestockIndustry/pasture",
+    "horses": "Travel guide 여기유, place 11764 (제주마방목지), 516-ro 2480: some 130 Jeju horses from April to the middle of November",
+    "cattle": "Kukinews, 29 May 2025: some 200 Hanwoo cows of the Hanwoo research centre in Pyeongchang put out on 180 ha in 14 parts",
+    "seosan": "Travel guide 여기유, place 14184 (서산한우목장): some 3,000 head; public/data/world-static.json for the place of the lookout",
+    "stud": "Sports Kyunghyang, 10 April 2026: tours past the stallion and yearling pastures of the Jeju stud farm, 10 April to 29 November. That the stop 제주목장 is the one of the stud farm, and the number, are ESTIMATED",
+    "name": "only the name of the bus stop: a farm (목장) is there, its animals and their number are ESTIMATED"
+  },
+  "ranches": [
+    { "ko": "해피초원목장", "name": "Happy Chowon ranch, Chuncheon", "stop": ["gangwon", "해피초원목장"], "km": 1.2, "herds": [["hanwoo", 37], ["sheep", 50], ["goat", 20]], "source": "gangwon" },
+    { "ko": "대관령양떼목장", "name": "Daegwallyeong sheep farm, Pyeongchang", "stop": ["gangwon", "대관령양떼목장"], "km": 1.3, "herds": [["sheep", 270]], "source": "gangwon", "clear": [156577, -13536, 350] },
+    { "ko": "하늘목장", "name": "Sky ranch, Pyeongchang", "stop": ["gangwon", "하늘목장"], "km": 1.2, "herds": [["sheep", 100], ["dairy", 60]], "source": "name" },
+    { "ko": "한우연구소", "name": "Hanwoo research centre, Pyeongchang", "stop": ["gangwon", "국립축산과학원"], "km": 1.5, "herds": [["hanwoo", 200]], "source": "cattle" },
+    { "ko": "제주마방목지", "name": "Jeju horse pasture, Yonggang-dong", "stop": ["jeju", "제주마 방목지"], "km": 0.8, "herds": [["horse", 130]], "source": "horses", "home": false },
+    { "ko": "제주목장", "name": "Jeju stud farm, Gyorae-ri", "stop": ["jeju", "제주목장"], "km": 1.5, "herds": [["racer", 60]], "source": "stud", "home": false },
+    { "ko": "대성목장", "name": "Daeseong ranch, Jeju", "stop": ["jeju", "대성목장"], "km": 0.8, "herds": [["horse", 25], ["heugu", 20]], "source": "name", "home": false },
+    { "ko": "성연목장", "name": "Seongyeon ranch, Jeju", "stop": ["jeju", "성연목장"], "km": 1.2, "herds": [["heugu", 40]], "source": "name" },
+    { "ko": "송당목장", "name": "Songdang ranch, Jeju", "stop": ["jeju", "구 송당목장정문"], "km": 1.6, "herds": [["horse", 30], ["hanwoo", 30]], "source": "name", "home": false },
+    { "ko": "태흥목장", "name": "Taeheung ranch, Namwon, Seogwipo", "stop": ["jeju", "태흥목장"], "km": 1, "herds": [["heugu", 35], ["horse", 12]], "source": "name" },
+    { "ko": "서산한우목장", "name": "Seosan Hanwoo ranch", "at": [36.792, 126.582], "km": 0.9, "herds": [["hanwoo", 3000]], "source": "seosan" },
+    { "ko": "태신목장", "name": "Taesin ranch, Yesan", "stop": ["chungcheong", "태신목장"], "km": 0.8, "herds": [["dairy", 60], ["sheep", 20]], "source": "name" },
+    { "ko": "태안목장", "name": "Taean ranch", "stop": ["chungcheong", "양산2리.태안목장"], "km": 0.6, "herds": [["hanwoo", 30]], "source": "name" },
+    { "ko": "근흥목장", "name": "Geunheung ranch, Taean", "stop": ["chungcheong", "안기1리.근흥목장"], "km": 0.6, "herds": [["hanwoo", 25]], "source": "name" },
+    { "ko": "까망염소", "name": "Black goat farm by the stop Kkamang Yeomso", "stop": ["chungcheong", "까망염소앞"], "km": 0.6, "herds": [["goat", 40]], "source": "name" },
+    { "ko": "백아산관광목장", "name": "Baegasan ranch, Hwasun", "stop": ["jeolla", "백아산관광목장"], "km": 0.8, "herds": [["goat", 60]], "source": "name" },
+    { "ko": "우성목장", "name": "Useong ranch, Naju", "stop": ["jeolla", "우성목장"], "km": 0.6, "herds": [["hanwoo", 30]], "source": "name" },
+    { "ko": "성일목장", "name": "Seongil ranch, Jinju", "stop": ["gyeongnam", "성일목장"], "km": 0.6, "herds": [["hanwoo", 25]], "source": "name" },
+    { "ko": "낙동한우농장", "name": "Nakdong Hanwoo farm, Uiseong and Sangju", "stop": ["gyeongbuk", "낙동한우농장"], "km": 0.6, "herds": [["hanwoo", 40]], "source": "name" },
+    { "ko": "삼두목장", "name": "Samdu ranch, Hongcheon", "stop": ["gangwon", "삼두목장"], "km": 0.6, "herds": [["hanwoo", 25]], "source": "name" },
+    { "ko": "경진목장", "name": "Gyeongjin ranch, Hongcheon", "stop": ["gangwon", "경진목장"], "km": 0.6, "herds": [["dairy", 30]], "source": "name" },
+    { "ko": "신정목장", "name": "Sinjeong ranch, Anseong", "stop": ["gyeonggi-south", "신정목장"], "km": 0.6, "herds": [["dairy", 35]], "source": "name" },
+    { "ko": "안골목장", "name": "Angol ranch, Hwaseong", "stop": ["gyeonggi-south", "안골목장"], "km": 0.6, "herds": [["dairy", 30]], "source": "name" },
+    { "ko": "현동목장", "name": "Hyeondong ranch, Hwaseong", "stop": ["gyeonggi-south", "현동목장앞"], "km": 0.6, "herds": [["dairy", 30]], "source": "name" },
+    { "ko": "황금목장", "name": "Hwanggeum ranch, Daebudo", "stop": ["gyeonggi-south", "황금목장"], "km": 0.6, "herds": [["dairy", 25]], "source": "name" },
+    { "ko": "화전리광초목장", "name": "Gwangcho ranch, Yangpyeong", "stop": ["gyeonggi-south", "화전리광초목장"], "km": 0.6, "herds": [["hanwoo", 25]], "source": "name" },
+    { "ko": "영사목장", "name": "Yeongsa ranch, Ganghwa", "stop": ["gyeonggi-north", "영사목장 앞"], "km": 0.6, "herds": [["dairy", 25]], "source": "name" },
+    { "ko": "은하목장", "name": "Eunha ranch, Ganghwa strait", "stop": ["gyeonggi-north", "은하목장앞"], "km": 0.6, "herds": [["dairy", 25]], "source": "name" }
+  ]
+}

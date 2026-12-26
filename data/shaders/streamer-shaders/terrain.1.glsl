@@ -6,6 +6,37 @@ if(b.x>0.&&abs(dot(d,a.zw))<b.x&&abs(dot(d,vec2(-a.w,a.z)))<b.y)discard;\
 // tFld: farmland (cover 11) is the only ground with red and green both nearly twice its blue. Its yellow patches are soil, never paving.
 vec3 tN=normalize(vTrN);\
 float wB=vColor.b-max(vColor.r,vColor.g),w0=S(.004,.078,wB),tW=w0*mix(S(.94,.99,tN.y),1.,S(.068,.085,wB)),tG=clamp((vColor.g-max(vColor.r,vColor.b))*9.,0.,1.),tGs=1.-S(.04,.25,length(fwidth(vTrL.xz))),tGq=tG+(trN(r03(vTrL.xz,.6,1024.))*.7+trN(r03(vTrL.xz,2.3,1024.)+5.1)*.3-.5)*mix(.006,.04,S(.1,.15,vColor.r-vColor.b))-.5,tGw=max(fwidth(tGq),1e-4),tGx=(tG=mix(tG,clamp(tGq/tGw+.5,0.,1.),tGs*step(.02,tG)*step(tG,.98))),tFld=S(1.82,1.9,vColor.g/max(vColor.b,.001))*S(1.8,1.87,vColor.r/max(vColor.b,.001)),tFd=max(clamp((vColor.r-vColor.b-.12)*7.,0.,1.),tFld)*(1.-tG)*(1.-w0),tU=(1.-tG)*(1.-w0)*(1.-tFd)*(1.-tFld),tMc=mix(trFL(vTrL.xz,.032,vec2(0.)),.5,S(.6,2.,.032*length(fwidth(vTrL.xz)))),tMs=trFL(vTrL.xz,.18,vec2(31.7)),tMi=trN(r03(vTrL.xz,1.45,1024.))*.62+trN(r03(vTrL.xz,4.2,1024.)+13.1)*.38,tLw=S(.37,.54,vColor.g);\
+/* paddy */
+// Rice paddies through the year. All of it is skipped in Seoul, on Jeju and on every ground but level farmland, and while uPad is zero.
+float padK=0.,padW=0.,padTall=0.;
+if(uPad[0].z>.5&&tFld>.01&&w0<.5&&vTrW.z<430000.&&length(vTrL.xz+uR01O.xz)>13000.){
+  vec2 padUv;
+  float padEdge,padPx=length(fwidth(vTrL.xz));
+  int look=padAt(vTrL.xz,padPx,padUv,padEdge);
+  if(look>=0){
+    highp uvec4 pair=uPadLook[look>>1];
+    highp uvec2 bits=(look&1)==0?pair.xy:pair.zw;
+    vec4 a=padBytes(bits.x),b=padBytes(bits.y);
+    // Dikes and tracks keep the grass and soil of the farmland around them. From afar they only thin the colour of the plain.
+    float inside=mix(clamp((padEdge-.55+.3*(tMi-.5))/max(padPx,.06)+.5,0.,1.),.93,S(6.,24.,padPx));
+    padK=tFld*(1.-w0)*S(.985,.997,tN.y)*inside;
+    vec3 field=a.rgb*a.rgb;
+    // Rows 30 cm apart, and the straw that a combine drops every 1.8 m, both along the paddy.
+    field*=1.+.4*b.x*tMi*sin(padUv.y*20.943951)*(1.-S(.03,.13,padPx));
+    field*=1.+b.y*(.12-.36*S(.12,.3,abs(fract(padUv.y/1.8)-.5)+.16*(tMi-.5)))*(1.-S(.35,1.3,padPx));
+    field*=1.+b.w*1.1*(tMi-.5)*(1.-S(.3,1.5,padPx));
+    // Little light reaches the ground between tall plants, which stand there up to 60 m from the player (rows.js).
+    field*=1.-.4*S(.3,.8,b.z)*(1.-S(25.,55.,distance(vTrW,cameraPosition)));
+    diffuseColor.rgb=mix(diffuseColor.rgb,field,padK);
+    padW=a.a*padK;
+    padTall=b.z;
+    tG*=1.-padK;
+    tGq-=2.*padK;
+    tFd=max(tFd,padK);
+    tU*=1.-padK;
+  }
+}
+/* /paddy */
 // Soil of school yards (cover 4) fades into the paving over a whole 10 m cell. Near the viewer it gets an edge and the sand of the palace courts
 // below. How far a point is on the way from paving (0) to soil (1) shows in red minus blue; its green has to fit, so farmland, sand and tartan stay out.
 float yardMix=(vColor.r-vColor.b-.02)/.24,yardSoil=0.,yardPx=length(fwidth(vTrL.xz));
@@ -653,6 +684,25 @@ if(seaK>.001&&(wM>.001||seaS.x>-14.)){
   seaRough=mix(.13+.24*lost,.85,foam);
 }
 /* /sea */
+/* paddy */
+if(padK>0.){
+  // No sheen and no winter tint of the lawns on the crops: they have the colour of their day.
+  canopyK=max(canopyK,S(0.,.2,padK));
+  float film=padW*(1.-trSn);
+  if(film>.002){
+    // Still water over mud mirrors the sky. The lower one looks, the more the seedlings hide it.
+    float up=clamp(normalize(cameraPosition-vTrW).y,0.,1.);
+    film=pow(film,1.+.7*padTall*(1./max(up,.06)-1.));
+    float air=.94+.12*trN(r03(vTrL.xz,.06,1024.)+vec2(uTime*.05,uTime*.03)),mirror=.03+.97*pow(1.-up,4.);
+    vec3 pale=mix(uSkyTint,vec3(dot(uSkyTint,vec3(.3,.59,.11))),.5)*1.12;
+    vec3 skyP=mix(pale,uSkyTint*vec3(.72,.8,.92),S(.02,.55,up))*air;
+    tL=mix(tL,skyP*mix(1.,.45,uNight),film*min(mirror,.8));
+    wFo+=uNight*uNight*uNight*film*min(mirror,.6)*(uSkyTint*.95+vec3(.01,.008,.006));
+    wM=max(wM,film*mirror);
+    canopyK*=1.-film;
+  }
+}
+/* /paddy */
 diffuseColor.rgb=tL;
 if(uNight>.3){
   vec2 st=(vTrL.xz+uR01O.xz+vec2(20992.,19968.))/40960.;

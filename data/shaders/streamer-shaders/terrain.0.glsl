@@ -205,6 +205,45 @@ vec3 seaCrest(vec2 l,vec2 f,vec2 go){
 // One long swell. k holds whole waves per 8192 m, so it meets itself when the local origin moves.
 vec2 seaSwell(vec2 l,vec2 k,float speed){vec2 q=k*7.6699039e-4;float a=dot(l,q)+uTime*speed;return q*cos(a);}
 /* /sea */
+/* paddy */
+// The year of the rice paddies outside Seoul. The rules and the meaning of the uniforms are in public/countryside/paddy (blocks.js, uniforms.js).
+uniform highp vec4 uPad[2];uniform highp uvec4 uPadMap[18];uniform highp uvec4 uPadLook[14];
+// hash() of public/nature/kit.js, its first three bits or the whole of it
+highp uint padHash(highp ivec3 p){
+  highp uvec3 q=uvec3(p)*uvec3(73856093u,19349663u,83492791u);
+  highp uint h=q.x^q.y^q.z;
+  h=(h^(h>>15u))*0x2c1b3c6du;
+  h=(h^(h>>12u))*0x297a2d39u;
+  return h^(h>>15u);
+}
+vec4 padBytes(highp uint w){return vec4(uvec4(w,w>>8u,w>>16u,w>>24u)&255u)/255.;}
+// Look of the paddy at l (metres from uR01O), -1 without one. uv: along and across its rows, edge: metres to the nearest dike or track.
+int padAt(vec2 l,float px,out vec2 uv,out float edge){
+  highp ivec2 b=ivec2(floor((l+uR01O.xz)/240.)),c=b-ivec2(uPad[0].xy);
+  highp uint code=0u;
+  if(min(c.x,c.y)>=0&&max(c.x,c.y)<12){int n=c.y*12+c.x;code=(uPadMap[n>>3][(n>>1)&3]>>uint(16*(n&1)))&65535u;}
+  int crop=int(code>>14u),draw=int((code>>11u)&7u);
+  float turn=float(code&2047u)*.0030679616;
+  uv=vec2(0.);edge=0.;
+  if(code==0u){
+    if(uPad[0].w<.5||float(padHash(ivec3(b,61)))*2.3283064e-10>uPad[1].x)return -1;
+    float q=float(padHash(ivec3(b.x>>1,b.y>>1,62)))*2.3283064e-10;
+    crop=q<uPad[1].y?2:q<uPad[1].y+uPad[1].z?3:1;
+    draw=int(padHash(ivec3(b,63))>>29u);
+    turn=mod(float(b.x>>2)*73.+float(b.y>>2)*151.,180.)*.0174532925;
+  }
+  if(crop==0)return -1;
+  vec2 d=l+(uR01O.xz-(vec2(b)+.5)*240.);
+  float k=cos(turn),s=sin(turn);
+  uv=vec2(k*d.x-s*d.y,s*d.x+k*d.y);
+  vec2 at=(uv+vec2(200.,162.))/vec2(100.,30.),id=floor(at),m=(at-id)*vec2(100.,30.);
+  m=min(m,vec2(100.,30.)-m);
+  edge=min(min(m.x,m.y),115.5-max(abs(d.x),abs(d.y)));
+  // Where a pixel holds a whole paddy only the mean of the crop is left.
+  if(px>24.)return crop*9-1;
+  return crop*9-9+((draw*9+int(padHash(ivec3(b,72+int(id.y)*8+int(id.x)))>>29u)*7)>>4);
+}
+/* /paddy */
 /* wood */
 #define KR_CANOPY
 // The paved squares share this text without the season of the ground.

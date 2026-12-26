@@ -140,6 +140,8 @@ export function createFarmland(env, scene) {
     return angle;
   }
 
+  scene.userData.farms = { blocks, direction }; // read by public/countryside/paddy
+
   /** Whether a block is worth a farm: most of it farmland, and how steep it is. null: no farm */
   function slopeOf(cx, cz) {
     let farm = 0;
