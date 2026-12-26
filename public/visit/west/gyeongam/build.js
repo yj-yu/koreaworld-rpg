@@ -27,7 +27,7 @@ export function build({ K, stage }, wall) {
     spots.story = on(S, STORY.s, STORY.off); for (const k of [-1, 1]) S.box(0x44484c, k * .62, 0, 0, .06, 1.9, .06); S.box(0x44484c, 0, 1.0, 0, 1.3, .82, .03); S.board('story', 0, 1.41, .02, 1.26, .78);
     const sign = on(S, 3, -1.3, PI / 2); S.post(0xe8e4da, 0, 0, 0, .03, .03, 2.1, 6); S.board('slow', 0, 2.1, .035, .56, .56).board('slow', 0, 2.1, -.035, .56, .56, { ry: PI }); spots.sign = sign;
     // the stand: a low table with a briquette stove, ladles, a board
-    spots.stand = on(S, STAND.s, STAND.off); S.box(0x9a7a52, 0, .5, 0, 1.9, .04, .5); for (const k of [-1, 1]) S.box(0x6b5038, k * .85, 0, 0, .06, .5, .44); S.post(0x5d5f62, -.55, .54, 0, .15, .16, .2, 14); S.lamp(new S.Disc(.12, 12), -.55, .745, 0, 0xff5a1c, 0).post(0x2a2623, -.55, .66, 0, .12, .12, .08, 12);
+    spots.stand = on(S, STAND.s, STAND.off); S.box(0x9a7a52, 0, .5, 0, 1.9, .04, .5); for (const k of [-1, 1]) S.box(0x6b5038, k * .85, 0, 0, .06, .5, .44); S.post(0x5d5f62, -.55, .54, 0, .15, .16, .2, 14); S.lamp(new S.Disc(.12, 12), -.55, .745, 0, 0xff5a1c).post(0x2a2623, -.55, .66, 0, .12, .12, .08, 12);
     S.box(0xb9bdc0, .32, .54, 0, .62, .012, .36); S.post(0xf3f1ea, -.12, .54, -.12, .06, .07, .09, 10).post(0xf3f1ea, -.12, .54, .1, .05, .06, .07, 10); S.board('c', 0, 2.05, -.2, 1.7, .425).box(0x3b332c, 0, 1.82, -.24, 1.76, .46, .04).board('price', .72, .78, -.14, .4, .2); for (const k of [-1, 1]) S.box(0x6b5038, k * .82, .5, -.24, .05, 1.6, .05); for (const x of [-.6, .1, .8]) S.post(0x3d6a9a, x, 0, .62, .13, .13, .28, 10);
   });
   // what is made at the stand: the ladle, sugar in four states, foam, the flat sweet, the press, the star
