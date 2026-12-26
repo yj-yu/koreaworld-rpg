@@ -997,6 +997,18 @@ The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
 
+<a id="glasshouses"></a>
+
+### 중평남새온실농장과 련포온실농장 / Jungphyong and Ryonpho
+
+- [중평 2019년 준공 사진](https://juche007-anglo-peopleskoreafriendship.blogspot.com/2019/12/jungphyong-vegetable-greenhouse-farm.html)과 [금수강산 2020년 2월호 8~11쪽](https://kkfonline.com/wp-content/uploads/2020/11/Kumsugangsan-Juche-109-2.pdf#page=7)에서 좁은 온실 사이의 흰 통로와 큰 온실 위에 반복되는 골을 확인했다. [준공 자료](https://www.codil.or.kr/filebank/original/RK/OTKCRK200193/OTKCRK200193.pdf#page=87)에는 좁은 온실 300동을 포함해 총 320동이 나온다. 게임은 [중평의 지도](https://www.openstreetmap.org/way/1137323075)에 있는 좁은 온실 300동과 큰 온실 19동을 사용한다. 나머지 한 동의 위치는 추정하지 않았다.
+- [련포 사진](https://exploredprk.com/articles/modern-intensive-and-industrialized-vegetable-farming-ryonpho-greenhouse-farm/)의 큰 온실은 피복이 푸른빛이고 짧은 면 가운데에 밝은색 부속 건물이 보인다. [련포 지도](https://www.openstreetmap.org/way/1230557664)에서 좁은 온실 834동과 큰 온실 18동, 큰 온실 앞의 작은 사각형 건물 18채를 확인했다. 두 농장에서 큰 온실 한 동마다 그 옆의 건물 한 채를 단층 작업실로 해석했다.
+- 10m 간격의 코페르니쿠스 센티넬 2 영상으로 단지 방향과 도로의 위치를 대조했다. 중평은 2025년 9월 27일과 2026년 6월 2일, 련포는 2025년 8월 14일 영상이다. 사진 속 골 간격을 바탕으로 약 200m 길이에 25칸을 잡았다. 창틀 색과 손잡이, 가새, 차양과 지붕 골조의 세부 치수는 추정이다.
+
+[The 2019 opening photographs](https://juche007-anglo-peopleskoreafriendship.blogspot.com/2019/12/jungphyong-vegetable-greenhouse-farm.html) and [the February 2020 pictorial](https://kkfonline.com/wp-content/uploads/2020/11/Kumsugangsan-Juche-109-2.pdf#page=7) distinguish the long individual tunnels from the linked roofs at Jungphyong. The game uses 319 mapped outlines. The opening report lists 320. The blue cast of the film and the pale workrooms refer to [the aerial view at Ryonpho](https://exploredprk.com/articles/modern-intensive-and-industrialized-vegetable-farming-ryonpho-greenhouse-farm/). Mapped footprints from © OpenStreetMap contributors determine the position of the 37 halls and their 37 separate front buildings.
+
+Modified Copernicus Sentinel-2 imagery from 2025 and 2026 was used to check the orientation of the ranges and roads. The scenes are `S2A_52TEM_20250927_0_L2A`, `S2C_52TEM_20260602_0_L2A` and `S2B_52TCK_20250814_0_L2A`. The 10 m pixels cannot resolve individual gutters. The 25 bays across each long elevation, the use of the small buildings, the door and frame colours and the rain hoods are interpretations. No photographic textures are included.
+
 <a id="chongjin-track"></a>
 
 ### 청진청년공원 승마 주로 / Chongjin Youth Park riding track

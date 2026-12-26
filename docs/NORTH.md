@@ -853,6 +853,16 @@ At **Inpung Health Complex, Kanggye**, step through the break in the white raili
 
 The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors can walk as far as the entrance doors. The backs of the wings, their connections, the heights and the dimensions of the stairs are estimates.
 
+### 중평과 련포의 온실 / The greenhouses at Jungphyong and Ryonpho
+
+**중평남새온실농장**을 검색하면 함경북도 경성군의 흰 작업실 앞에 선다. 녹색 미닫이문 옆으로 돌아가면 낮은 아치들이 줄지어 있다. 옆길을 따라 걸으면 기둥 사이로 피복을 말아 올린 선과 빗물받이가 이어진다. **련포온실농장**에서는 푸른색 문과 창틀을 단 함경남도 함주군의 작업실을 찾을 수 있다.
+
+[온실 사진과 지도](NORTH_PHOTOS.md#glasshouses)를 대조해 중평 19동과 련포 18동의 큰 지붕을 각각 25칸으로 나눴다. 작업실의 용도, 높이와 마감, 칸 수는 추정이다. 외관만 구현했다.
+
+Search **Jungphyong Vegetable Greenhouse Farm** and walk past the green doors to see a row of arches. Follow the long side to the last pair of braces under the gutter. **Ryonpho Greenhouse Farm** opens on a blue entrance across the lane from the next range.
+
+The [photographs and maps](NORTH_PHOTOS.md#glasshouses) show broad production halls with rows of shallow arches. Each of the 19 large halls at Jungphyong and 18 at Ryonpho has 25 spans in the game. The span count, use of the attached buildings as workrooms, heights and finishes are estimates. Only the exteriors are modelled.
+
 ### 사리원 미곡농장 / Migok Farm in Sariwon
 
 **미곡농장**을 찾으면 사리원 평야를 향해 난 흙길이 나온다. 길 양옆의 화분 사이로 들어가면 논둑에 자전거가 서 있다. 서쪽으로 두 갈래 논둑길을 지나면 길 왼쪽으로 좁은 물길이 나란히 달린다. 수문 옆에서 논 쪽으로 건너갈 수 있다.
