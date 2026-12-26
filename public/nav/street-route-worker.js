@@ -1,10 +1,20 @@
 // Finds the way over the streets away from the frame. See street-graph.js.
 import { streetGraph, findWay } from './street-graph.js';
+import { decodeRounds } from '../structs/roundabouts/codec.js';
+import { routeRounds } from './street-roundabouts.js';
 
 const TILE = 16000;
 let base = [];
 
-const unpack = ({ flat, ends }) => { let i = 0; return Array.from(ends, e => { const r = flat.subarray(i, e); i = e; return r; }); };
+const unpack = ({ flat, ends, flags }) => {
+  let i = 0;
+  return Array.from(ends, (e, k) => {
+    const r = flat.subarray(i, e);
+    if (flags?.[k]) r.flags = flags[k];
+    i = e;
+    return r;
+  });
+};
 // The country's streets come in the packs the world itself is built from: 32 x 32 squares of 500 m (src/region-pack.js, SKRR).
 async function pack([X, Z, url]) {
   try {
@@ -18,6 +28,8 @@ async function pack([X, Z, url]) {
       const x = X * TILE + slot % 32 * 500 + 250, z = Z * TILE + (slot >> 5) * 500 + 250;
       for (let k = dv.getUint16(o, true), p = o + 2; k--;) {
         const n = dv.getUint16(p + 4, true), road = [dv.getUint8(p), 8];
+        const flags = dv.getUint8(p + 1);
+        if (flags) road.flags = flags;
         for (p += 6; road.length < 2 + n * 2; p += 4) road.push(x + dv.getInt16(p, true) * .1, z + dv.getInt16(p + 2, true) * .1);
         roads.push(road);
       }
@@ -26,12 +38,20 @@ async function pack([X, Z, url]) {
   } catch { return []; }
 }
 
+async function circles(url) {
+  if (url) try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(2500) });
+    if (r.ok) return decodeRounds(await r.arrayBuffer());
+  } catch { /* Keep the original routes if the optional survey is unavailable. */ }
+  return [];
+}
+
 self.onmessage = async ({ data }) => {
   if (data.base) { base = data.base.map(s => ({ ...s, roads: unpack(s) })); return; }
   const { id, from, to, options, local, tiles } = data;
   let way = null;
   try {
-    const regional = (await Promise.all(tiles.map(pack))).flat();
+    const [packs, list] = await Promise.all([Promise.all(tiles.map(pack)), circles(data.rounds)]);
     const roads = unpack(local);
     // The regional road pack omits the old Sorae rail crossing.
     // Join Aam-daero to Wolgot Haean-ro on foot only. The endpoints
@@ -46,7 +66,9 @@ self.onmessage = async ({ data }) => {
           -21032.518,18998.790, -21025.327,19010.373]);
       }
     }
-    way = findWay(streetGraph([...base, { roads: regional, reach: 25 }, { roads }]), from, to, options);
+    const sets = [...base, { roads: packs.flat(), reach: 25, regional: true },
+      { roads, regional: true }];
+    way = findWay(streetGraph(routeRounds(sets, list)), from, to, options);
   } catch (e) { console.warn('[route]', e.message); }
   self.postMessage({ id, way });
 };

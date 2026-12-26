@@ -109,6 +109,19 @@ export function fitChimchon(samples,crossings,px,pz){
 // in the same frame on both sides of x=250000, including the halo.
 // The road and the lake in Youth Park lie beyond the inland blend.
 export const chongjinBeach={x:249826.332,z:-467366.674,angle:-24.35,clear:[[-27,-34,658,47]]};
+// Bridges at Chongjin Youth Park. The four spans start on the bank
+// (tile-local metres), followed by bearing, deck bounds and half width.
+// Keep generic roadside trees clear of the same four approaches.
+export const chongjinLake={x:249368,z:-467536,angle:0,lat:41.78173,y:3,spans:[
+  [317.6,331.94,139.481,-14.18,32.79,1.77],
+  [458.02,496.44,95.395,-14.73,65.96,1.536],
+  [232.12,324.76,70.875,-10.7,28.2,1.432],
+  [259.38,430.63,57.464,-13.1,49.5,1.436]
+],clear:[]};
+for(const [x,z,angle,a,b,w] of chongjinLake.spans){
+  const t=(a+b)/2,r=angle*Math.PI/180;
+  chongjinLake.clear.push([x-368+t*Math.cos(r),z-464+t*Math.sin(r),b-a+7,2*w+2,null,0,angle]);
+}
 function shoreDistance(u,v){
   return v-.018*Math.max(0,-245-u)-.078*Math.max(0,u-215);
 }
@@ -151,7 +164,9 @@ function beachReach(x0,z0,n,h,cover,wet){
       const d=shoreDistance(u,v);
       const k=j*n+i;
       if(d>=0){
-        h[k]=0;
+        // Continue the slope below zero. A level shelf at zero
+        // snapped the wet edge to the first submerged 10 m vertex.
+        h[k]=-Math.min(.06*d,1.25,Math.max(0,(40-v)*.094));
         cover[k]=3;
         wet[k]=0;
         continue;
@@ -701,6 +716,11 @@ function terrainReader(tile, bank, grade) {
       bank.grade(x0+10*i,z0+10*j,heights,cover,wet,k);
     grade(tx,tz,x0,z0,n,heights,cover,wet);
     if((tx===249||tx===250)&&tz===-468)beachReach(x0,z0,n,heights,cover,wet);
+    if(tx===249 && tz===-468){
+      const {lakebed}=await import('./north-chongjin-lakebed.js');
+      lakebed(n,heights,cover,wet,chongjinLake.spans);
+      anyWet=true;
+    }
     if(tx===-120&&tz===-67){
       farmReach(x0,z0,n,heights,cover,wet);
       anyWet=true;
@@ -954,7 +974,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   const seomunBank={x:47861.4,z:-260048,angle:-28.58,pads:[[0,0,48,32,10.37,15,0,.044]]};
   const eastBend={x:48800,z:-260620,angle:-48,pads:[[0,0,10,16,11.56,15]]};
   const kiosks=kioskSites.map(p=>({...p,clear:[[0,.19,4.28,3.28]]}));
-  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,migok,...kiosks,...cycleLots]);
+  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,chongjinLake,migok,...kiosks,...cycleLots]);
   // Index only explicitly authored platforms and treads. The same four
   // points drive both floor contact and collision, even after rotation.
   const treads = new Map();
@@ -1052,6 +1072,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     tv: [39.04802,125.757786,20.9,-.34],
     science: [38.98868918, 125.71424885, 267.103, -0.246], atom: [38.988822, 125.71101623, 5.272, -0.284],
     jangchon: [38.98696237,125.843229234,311.113,-0.109],
+    chongjinLake: [41.781728235,129.803685313,229.481,-.013],
     chongjinBeach: [41.778657303,129.807562452,103.56,-0.112],
     migok: [38.487188303,125.737943464,270.218,-0.052],
     kosan: [38.867371766,127.456157078,63.158,-0.092],
@@ -1087,6 +1108,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       : name === '미래과학자거리' ? 'unha'
       : name === '계남리 물가놀이터' ? 'gyenam'
       : name === '장천리 농장마을' ? 'jangchon'
+      : name === '청진청년공원 호수' ? 'chongjinLake'
       : name === '청진해수욕장' ? 'chongjinBeach'
       : name === '미곡농장' ? 'migok'
       : name === '고산과수종합농장' ? 'kosan'
@@ -1298,6 +1320,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   const farmBank=streetDisplays([gyenam],'north-gyenam.js',268);
   const vegetables=streetDisplays([kitchenGardens],'north-kitchen-gardens.js',192);
   const beach=streetDisplays([chongjinBeach],'north-beach.js',503);
+  const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
   const harvest=streetDisplays([migok],'north-migok.js',382);
   const orchard=streetDisplays([kosan],'north-kosan.js',232);
   const fields=streetDisplays([chimchon],'north-furrows.js',306);
@@ -1537,6 +1560,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     if(beds)work.push(beds);
     const coast=beach.refresh(x,z,collider);
     if(coast)work.push(coast);
+    const lakeside=lakeGarden.refresh(x,z,collider);
+    if(lakeside)work.push(lakeside);
     const rice=harvest.refresh(x,z,collider);
     if(rice)work.push(rice);
     const apples=orchard.refresh(x,z,collider);
@@ -1683,6 +1708,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       farmBank.release();
       vegetables.release();
       beach.release();
+      lakeGarden.release();
       harvest.release();
       orchard.release();
       fields.release();
@@ -1701,6 +1727,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     },
     firstPasser,
     addPromenades(nets,x,z) {
+      const garden=lakeGarden.current;
+      if(garden?.walks)nets.push(garden.net ||= plazaNet({...chongjinLake,key:'chongjinLake',walks:garden.walks}));
       const shore=beach.current;
       if(shore?.walks)nets.push(shore.net ||= plazaNet({...chongjinBeach,key:'chongjinBeach',walks:shore.walks}));
       for(const court of courts) {
@@ -1776,6 +1804,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       farmBank.current?.watch(treeSeason);
       vegetables.current?.watch(treeSeason);
       beach.current?.watch();
+      lakeGarden.current?.watch(treeSeason);
       harvest.current?.watch();
       orchard.current?.watch(treeSeason);
       fields.current?.watch(treeSeason);

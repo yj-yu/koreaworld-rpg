@@ -24,7 +24,7 @@ export function roadAsset(url) {
 // used by runCJ. Only the owner receives any extra buildings. Keep HD
 // survey rows local to near meshes. Mid regional bridges use paint only.
 export async function roadInputs(tx,tz,lod,isRegional,rawAt) {
-  const meta={tx,tz};
+  const meta={tx,tz,kr:isRegional};
   if (lod!=='near') {
     if (!isRegional) return {};
     const paint=await paintChunk(meta);

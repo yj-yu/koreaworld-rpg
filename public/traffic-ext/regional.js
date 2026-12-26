@@ -3,6 +3,11 @@ import { lunarPhase, suneungNow, summerPeak, holidayOf } from '../lib/kr-holiday
 import { createTaxiDemand } from './taxi-demand.js';
 import { connectRamps, trafficDeck } from './ramp-traffic.js';
 import { formOf, gateZ, oneDoor } from './bus-doors.js';
+export { ringTurn, ringTime } from './roundabout-drive.js';
+import { ringRadius } from '../structs/roundabouts/ring.js';
+import { lanesAt } from '../structs/roundabouts/index.js';
+import { fitSignals } from './signal-survey/fit.js';
+import { createSignalPacks } from './signal-survey/packs.js';
 // Regional (non-Seoul) street graph helpers for src/traffic/index.js, outside the main bundle (totalJS budget): the traffic manager loads this
 // module next to seoul-signals.bin (readySignals waits for both) and regional graphs wait for it. Self-contained (no imports from src).
 // [BLDG-B] 2026-12-11: noderizeWays (regional ways joined at crossings and T junctions), planRegionalBuses (estimated routes through stops).
@@ -19,7 +24,7 @@ const segProj = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L 
 // connected pieces (largest 63 nodes), so cars and buses circled tiny pockets. Drop duplicate ways, put a shared vertex where two ways cross
 // at grade (not with class 0 expressways), and snap a way end that stops within 4 m of another way onto it (T junction).
 export function noderizeWays(R, OW, locked) {
-  const seen = new Map(), A = [], O = [];
+  const seen = new Map(), A = [], O = [], rings = [];
   // Two arms around a block can share both endpoints and the vertex count.
   // Compare the interiors only on key collisions, before any T snaps. A shift
   // along the same polyline is still a duplicate, not a new carriageway.
@@ -42,15 +47,46 @@ export function noderizeWays(R, OW, locked) {
       k+='+';
     }
     seen.set(k,r);
-    A.push(r.slice()); O.push(OW[i]);
+    const line = r.slice();
+    if (line[0] && OW[i] === '1') {
+      const radius = ringRadius(line, 2);
+      if (radius) {
+        // Recover the centre before the approach vertices bias the mean.
+        let x = 0, z = 0;
+        for (let i = 2; i < n-2; i += 2) { x += line[i]; z += line[i+1]; }
+        const count = n/2 - 2;
+        line.circle = { x: x/count, z: z/count, inner: radius-line[1]*.5 };
+        line.ring = radius; rings.push(A.length);
+      }
+    }
+    A.push(line); O.push(OW[i]);
   });
   const G = new Map(), ins = A.map(() => []);
   let bd2 = null, rj = 0, xr = 0;
   A.forEach((r, a) => { for (let j = 2; j + 3 < r.length; j += 2) for (let gx = Mfloor(Mmin(r[j], r[j + 2]) / 50); gx <= Mfloor(Mmax(r[j], r[j + 2]) / 50); gx++) for (let gz = Mfloor(Mmin(r[j + 1], r[j + 3]) / 50); gz <= Mfloor(Mmax(r[j + 1], r[j + 3]) / 50); gz++) { const k = cellKey(gx, gz); (G.get(k) || G.set(k, []).get(k)).push(a, j); } });
   // T junctions first (moves an end), then crossings
-  A.forEach((r, a) => { for (const e of [2, r.length - 2]) {
+  // The start of a roundabout is no loose end.
+  A.forEach((r, a) => { if (!ringRadius(r, 2)) for (const e of [2, r.length - 2]) {
     const x = r[e], z = r[e + 1]; let best = null, bd = 16;
     if(locked?.(x,z))continue;
+    // The 3 m margins for a normal T do not fit on short ring chords. Project
+    // ends within the same 1.5 m the graph already snaps to a ring node.
+    if (r[0] && rings.length) {
+      let near = 1.5 ** 2;
+      for (const b of rings) {
+        const q = A[b];
+        if (Mhypot(x - q[2], z - q[3]) > 2 * q.ring + 1.8) continue;
+        for (let j = 2; j + 3 < q.length; j += 2) {
+          const p = segProj(x, z, q[j], q[j + 1], q[j + 2], q[j + 3]);
+          if (p[3] < near) { near = p[3]; best = [b, j, p[0], p[1], p[2]]; }
+        }
+      }
+      if (best) {
+        r[e] = best[3]; r[e + 1] = best[4];
+        ins[best[0]].push(best.slice(1));
+        continue;
+      }
+    }
     const cx = Mfloor(x / 50), cz = Mfloor(z / 50);
     // The 4 m search disk can straddle up to four cells. Keep existing joins
     // first and leave endpoints on the 500 m tile seam for their continuation.
@@ -118,11 +154,52 @@ export function noderizeWays(R, OW, locked) {
       if (t <= 0 || t >= 1 || u <= 0 || u >= 1) continue;
       const x = px + rx * t, z = pz + rz * t;
       if (cellKey(Mfloor(x / 50), Mfloor(z / 50)) !== ck) continue;
+      // A projected arm may differ by one rounding bit from the same
+      // intersection. The ring already has that stop. A second copy
+      // leaves the arm's first or last tangent at (0, 0) in Float32.
+      const arm = P.ring ? Q : Q.ring ? P : null;
+      if (arm && (Mhypot(arm[2] - x, arm[3] - z) < .2 ||
+          Mhypot(arm.at(-2) - x, arm.at(-1) - z) < .2)) continue;
       ins[a].push([j, t, x, z]); ins[b].push([m, u, x, z]);
     }
   }
   noderizeWays.rampJoins = rj; noderizeWays.crossSkips = xr;
-  return [A.map((r, a) => { if (!ins[a].length) return r; ins[a].sort((p, q) => p[0] - q[0] || p[1] - q[1]); const o = [r[0], r[1], r[2], r[3]]; let n = 0; for (let j = 2; j + 3 < r.length; j += 2) { for (; n < ins[a].length && ins[a][n][0] === j; n++) o.push(ins[a][n][2], ins[a][n][3]); o.push(r[j + 2], r[j + 3]); } return o; }), O];
+  return [A.map((r, a) => {
+    const hits = ins[a];
+    if (!hits.length) return r;
+    hits.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const o = r.slice(0, 4);
+    if (r.ring) { o.ring = r.ring; o.ringStops = new Set(); }
+    let n = 0;
+    for (let j = 2; j + 3 < r.length; j += 2) {
+      for (; n < hits.length && hits[n][0] === j; n++) {
+        const x = hits[n][2], z = hits[n][3];
+        if (r.ring) {
+          // Join at existing vertices too, without a zero-length direction.
+          if (Mhypot(x - o.at(-2), z - o.at(-1)) < .2) { o.ringStops.add(o.length - 2); continue; }
+          o.ringStops.add(o.length);
+          if (Mhypot(x - r[j + 2], z - r[j + 3]) < .2) continue;
+        }
+        o.push(x,z);
+      }
+      o.push(r[j + 2], r[j + 3]);
+    }
+    if (!o.ring || !o.ringStops.size) return o;
+    // Cut a circle at an actual arm. Keep every point of the loop,
+    // including pieces between two arms that share one graph node.
+    const end = o.length - 2;
+    const first = o.ringStops.has(end) ? 2 : o.ringStops.values().next().value;
+    const loop = first === 2 ? o : [o[0], o[1], ...o.slice(first, -2), ...o.slice(2, first + 2)];
+    loop.ring = o.ring; loop.circle = r.circle;
+    const stops = new Set([2]);
+    let last = first;
+    for (const i of o.ringStops) {
+      if (Mhypot(o[i]-o[first],o[i+1]-o[first+1]) < 1.5 || Mhypot(o[i]-o[last],o[i+1]-o[last+1]) < 1.5) continue;
+      stops.add(i-first+2); last = i;
+    }
+    loop.ringStops = stops;
+    return loop;
+  }), O];
 }
 function* pairs(L) { if (L) for (let i = 0; i < L.length; i += 2) yield [L[i], L[i + 1]]; }
 
@@ -873,6 +950,7 @@ export function flashLights(edges, lights) {
   let n = 0;
   for (const L of lights) {
     const a = A.get(L), m = M.get(L);
+    if (L.fx) { n++; continue; } // 실측 점멸등: 밤낮으로 점멸 (signal-survey/fit.js가 축을 정함)
     L.fl = (L[6] ?? 0) & 2 ? 0 : a ? (a[4] > FLASH_W ? 0 : a[0] < a[1] || (a[0] === a[1] && a[2] >= a[3]) ? 1 : 2) : m && m[1] <= FLASH_W ? m[0] + 1 : 0;
     n += L.fl ? 1 : 0;
   }
@@ -1340,13 +1418,21 @@ export function regionalWays(ways) {
 
 // A city's queues are built with its street graph. Reuse the manager's driver,
 // lane and signal rules and keep a private scratch object for phase readings.
-export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, agents, laneCount, laneOffset, stopRem, turnOf, usesKerbLane, laneFits, chooseNextEdge, signalPhaseState, throughEnd, unseen }) {
-  const { nodes, edges, lights, edgeBuckets } = graph, _sigOut = {};
+export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, agents, laneCount, laneOffset, stopRem, turnOf, usesKerbLane, laneFits, chooseNextEdge, signalPhaseState, throughEnd, unseen, corridorOffset, getData }) {
+  const { nodes, edges, lights, edgeBuckets } = graph, _sigOut = {}, survey = getData ? createSignalPacks(f => getData('data/regional-signals/' + f)) : null;
+  let signals = null; // what the last street graph took from the survey
   function attach(W, origin, CF, KB, krJC, krJA, krJR, krJB) {
     const [WR, WO] = regionalWays(W), g = buildRoadGraph(WR, null, null, WO, undefined, { arms: 1 }), E1 = edges.length, N1 = nodes.length, by = g.lights.map(() => []), map = [];
+    // 실측 신호(signal-survey)가 있는 교차로는 그대로 세우고, 측량했는데 등이 없는 곳은 비운다. 측량하지 않은 곳은 추정:
     // 서울 규칙(간선이 닿는 3갈래 이상)은 실제 신호와 합쳐 군더더기를 지우지만 여기는 자료가 없어, 간선(c 1, 2)과 집산로(c 3 이하)가 엇갈리는 곳만 둔다
     for (const e of g.edges) if (e.el >= 0) by[e.el].push(e);
-    g.lights.forEach((L, i) => { if (by[i].some(a => a.c <= 2 && by[i].some(b => b.c <= 3 && Mabs(a.dx1 * b.dx1 + a.dz1 * b.dz1) < 0.72))) map[i] = lights.push(Object.assign(L, { est: 1 })) - 1; });
+    const usual = i => by[i].some(a => a.c <= 2 && by[i].some(b => b.c <= 3 && Mabs(a.dx1 * b.dx1 + a.dz1 * b.dz1) < 0.72));
+    if (survey) {
+      const fit = fitSignals(g, survey, usual, corridorOffset, e => !!WR[e.ri]?.ys), L1 = lights.length;
+      for (const L of fit.lights) lights.push(L);
+      for (const e of g.edges) if (e.ms) for (const q of e.ms) q[1] += L1;
+      fit.lights.forEach((_, i) => { map[i] = L1 + i; }); signals = fit.stats;
+    } else g.lights.forEach((L, i) => { if (usual(i)) map[i] = lights.push(Object.assign(L, { est: 1 })) - 1; });
     for (const d of g.nodes) { d[3] = d[3].map(i => i + E1); d[4] = map[d[4]] ?? -1; d[5] += N1; nodes.push(d); }
     for (const e of g.edges) {
       const profile=WR[e.ri];
@@ -1357,7 +1443,11 @@ export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, a
         e.bridge=true;
         e.cl=e.cr=e.w/2;
       }
-      if(e.ow && e.c===1 && e.w<=6)e.nl=1;
+      if (e.ring && profile?.circle) {
+        e.circle = profile.circle;
+        e.nl = e.circle.lanes ||= lanesAt(e.circle.x, e.circle.z) || 1;
+      }
+      else if(e.ow && e.c===1 && e.w<=6)e.nl=1;
       // Preserve the local key for driver choices before appending this region
       // to Seoul. Global edge IDs are for lookups, never a regional RNG seed.
       e.krSeed = (hashSeed(Mround(e.pts[0]), Mround(e.pts[1])) * 4294967296 ^
@@ -1578,7 +1668,8 @@ export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, a
     return follower && follower.nx === n && !follower.turn &&
       front - lights[e.el][7] >= ag.len + follower.len + 1.6 - jamK*JAM_GAP;
   }
-  return { attach, approaches, join, opposite, speed, note, fitsPair };
+  // ready: the surveyed signals around a place are in (or not to be had). The street graph is built after that.
+  return { attach, approaches, join, opposite, speed, note, fitsPair, ready: (x, z, t) => !survey || survey.ready(x, z, t), late: () => !!survey?.late(), get signals() { return signals; } };
 }
 
 // [번들 밖] 서울 실제 신호(data/seoul-signals.bin)와 버스정류장(seoul-transit-points.bin)을 도로 그래프에 합치는 일. src/traffic/index.js

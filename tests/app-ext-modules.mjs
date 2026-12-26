@@ -116,7 +116,7 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/vehicle-fx.js') {
     // Effects and sounds read the positions of moving things from one public sibling.
     assert.deepEqual(imps, ['./scene-movers.js']);
-  } else if (/^public\/app-ext\/north-(kiosks|posters|cycle-parking|postboxes|koryo-map|chimchon|furrows|gyenam|yard|kitchen-gardens|kosan|beach|migok)\.js$/.test(f)) {
+  } else if (/^public\/app-ext\/north-(kiosks|posters|cycle-parking|postboxes|koryo-map|chimchon|furrows|gyenam|yard|kitchen-gardens|kosan|beach|migok|chongjin-lake)\.js$/.test(f)) {
     // Share the compact geometry and rotated footprint builders.
     assert.deepEqual(imps, ['./north-display-kit.js']);
     const kit = await import('../public/app-ext/north-display-kit.js');
@@ -138,8 +138,10 @@ for (const f of walk('public/app-ext')) {
     for (const p of imps) assert.ok(fs.existsSync(new URL('../public/app-ext/' + p, import.meta.url)));
   } else if (f === 'public/app-ext/north-world.js' || f === 'public/app-ext/north-homes.js') {
     // Both the optional map and its road worker share the bridge grades.
-    assert.deepEqual(imps, ['./north-spans.js']);
-    assert.ok(fs.existsSync(new URL('../public/app-ext/' + imps[0], import.meta.url)));
+    // Only the map reads the lakebed, on entry to a single tile.
+    assert.deepEqual(imps, f.endsWith('north-world.js')
+      ? ['./north-spans.js', './north-chongjin-lakebed.js'] : ['./north-spans.js']);
+    for (const p of imps) assert.ok(fs.existsSync(new URL('../public/app-ext/' + p, import.meta.url)));
   } else if (f === 'public/app-ext/north-places.js' || f === 'public/app-ext/north-songdowon-aquarium.js') {
     // The aquarium and Kaeson share moving ranges, with separate paint.
     assert.deepEqual(imps, ['./north-orbit.js']);
@@ -243,7 +245,7 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/korea-stream.js') {
     // Lakes with islands: the only user of the polygon cutter, which stays out of the bundle with it.
     // the painted village, the mapped ground of a campus, the beaches and the ground of Jeju: they import nothing but the kit of public/nature
-    assert.deepEqual(imps, ['./earcut.js', '../structs/hill-paint.js', './campus-ground.js', './beach-ground.js', '../traffic-ext/base-rows.js', '../structs/deck-survey/page.js', '../structs/trackside/page.js', '../structs/korea-tunnels.js', '../nature/jeju-ground.js', '../nature/halla-ground.js', '../nature/maisan-ground.js', './crags.js', '../nature/ulsan-ground.js', '../mountains/ground.js', '../nature/mudeung-ground.js']);
+    assert.deepEqual(imps, ['./earcut.js', '../structs/hill-paint.js', './campus-ground.js', './beach-ground.js', '../traffic-ext/base-rows.js', '../structs/deck-survey/page.js', '../structs/trackside/page.js', '../structs/roundabouts/index.js', '../structs/footways/page.js', '../structs/korea-tunnels.js', '../nature/jeju-ground.js', '../nature/halla-ground.js', '../nature/maisan-ground.js', './crags.js', '../nature/ulsan-ground.js', '../mountains/ground.js', '../nature/mudeung-ground.js']);
     assert.equal(typeof (await import('../public/app-ext/earcut.js')).default, 'function');
   } else if (f === 'public/app-ext/crags.js' || f === 'public/app-ext/hyeongje-ground.js') {
     // Rock of the mountains: the one noise all of public/nature shares.

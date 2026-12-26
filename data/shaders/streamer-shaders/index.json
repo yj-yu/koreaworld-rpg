@@ -386,7 +386,7 @@
    {"glsl":"misc.gl.1.glsl"},
    {"glsl":"misc.gl.2.glsl"},
    "vGdW=(mat3(modelMatrix)*transformed).xz+(modelMatrix[3].xz-uR01O.xz);",
-   "varying vec2 vRdUv;varying vec4 vHdPaint;varying vec4 vRdDash;varying vec4 vRdLine;varying vec3 vRdControl;",
+   "varying vec2 vRdUv;varying vec4 vHdPaint;varying vec4 vRdDash;varying vec4 vRdLine;varying vec4 vRdControl;",
    {"glsl":"misc.gl.5.glsl"},
    "project_vertex",
    "color_fragment",

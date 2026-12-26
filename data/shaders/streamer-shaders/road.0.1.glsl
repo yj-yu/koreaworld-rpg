@@ -88,7 +88,7 @@ m=max(max(st,hd),max(rk,rh));\
 }\
 return m;\
 }
-varying vec4 vHdPaint;varying vec4 vRdDash;varying vec4 vRdLine;varying vec3 vRdControl;
+varying vec4 vHdPaint;varying vec4 vRdDash;varying vec4 vRdLine;varying vec4 vRdControl;
 
 uniform sampler2D tStreetWear;uniform float uStreetWear;
 

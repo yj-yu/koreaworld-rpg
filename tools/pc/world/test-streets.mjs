@@ -41,12 +41,14 @@ try {
     assert.ok(station);
   }
   for (const [tx,tz] of cells) {
-    const meta={tx,tz};
+    const meta={tx,tz,kr:!manifest.chunks[tx+','+tz]};
     expected.push({near:await source.hdChunk(meta),mid:await source.paintChunk(meta)});
   }
 } finally { globalThis.fetch=original; }
 assert.ok(expected[0].near?.lanes?.length>0 && expected[0].near?.survey);
 assert.ok(expected[4].mid?.size>0);
+assert.ok(expected[4].near?.arrows?.some(a=>a[5]===1),'surveyed arrows at Seomyeon');
+assert.ok(expected[4].near?.zones?.some(z=>z.own),'local safety zone at Seomyeon');
 const map=await openMap();
 const total={stops:0,crossings:0,lanes:0,city:0,neighbours:0,links:0};
 try {

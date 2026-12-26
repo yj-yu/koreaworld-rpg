@@ -13,6 +13,7 @@ import { createScenery as guide } from '../public/app-ext/north-koryo-map.js';
 import { createScenery as mail } from '../public/app-ext/north-postboxes.js';
 import { createScenery as furrows } from '../public/app-ext/north-furrows.js';
 import { N, seaMap } from '../public/nature/sea.js';
+import { createScenery as waterfront } from '../public/app-ext/north-chongjin-lake.js';
 import { createScenery as beach } from '../public/app-ext/north-beach.js';
 import { roadDepth } from '../src/surface-highlights.js';
 import { createScenery as rice } from '../public/app-ext/north-migok.js';
@@ -21,7 +22,7 @@ import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-ga
 import { createScenery as yard } from '../public/app-ext/north-yard.js';
 import { createScenery as hut } from '../public/app-ext/north-chimchon.js';
 import { createCrossings } from '../public/props-ext/level-crossings.js';
-import { chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -98,6 +99,7 @@ try{
     const {x,z,angle}=chongjinBeach,a=angle*Math.PI/180;
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
+  points.push([249320,-467668],[249450,-467440]);
   points.push([migok.x,migok.z],[migok.x-176,migok.z]);
   points.push([chimchon.x,chimchon.z+120]);
   const {collider,surfaceAt,heightAt,coverAt,trees,roadsOfChunk}=await streetSampler(world,manifest,points);
@@ -852,6 +854,12 @@ try{
           last=h;
         }
       }
+      // Shore-normal transects cross the straight section in the
+      // same place even where a triangle straddles the tile boundary.
+      for(let u=-218;u<=211;u+=3.41){
+        assert.ok(Math.abs(heightAt(...at(u,0)))<.061,'Shoreline tooth at '+u);
+        assert.ok(heightAt(...at(u,-4))>.153&&heightAt(...at(u,4))<-.153,'Level foreshore '+u);
+      }
       // Trace the public paths in both lanes and the middle. The water,
       // shelter posts and summer displays must all remain outside them.
       let samples=0;
@@ -1006,6 +1014,90 @@ try{
       console.log('[PASS] Migok farm lane',tris,'triangles',winter,'winter',bytes,'bytes',steps,'footfalls');
     }finally{ Date.now=real; }
   }
+  {
+    const {x,z,spans}=chongjinLake;
+    const at=(i,u,v=0)=>{
+      const [a,b,angle]=spans[i],t=angle*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
+      return [249000+a+u*c-v*s,-468000+b+u*s+v*c];
+    };
+    const label='청진청년공원 호수',pin=world.north.places.find(p=>p.name===label);
+    const [px,pz,yaw]=world.north.view(label,x,z),[ax,az]=at(0,-17.72);
+    assert.equal(pin?.en,'Chongjin Youth Park Lake');
+    assert.ok(Math.hypot(px-ax,pz-az)<.01 && Math.abs(yaw+229.481*Math.PI/180)<.001);
+    assert.ok(Math.hypot(pin.x-ax,pin.z-az)<.01);
+    assert.notEqual(coverAt(px,pz),3);
+    const create=(terrain=world.north.terrain)=>waterfront({T,scene,sites:[chongjinLake],terrain,collider});
+    const view=create();
+    await view.ready;
+    assert.equal(scene.children.length,1);
+    const {tris,bytes,getReleased}=measure(scene);
+    const {geometry,material:{map}}=scene.children[0];
+    assert.ok(tris<20000 && bytes<2e6);
+    assert.equal(geometry.drawRange.count/3,tris);
+    assert.equal(view.walks.length,4);
+    // All three islands were wet. Test their high ground and the
+    // two channels separately so that they cannot become one peninsula.
+    const samples=[[235,386],[309,498],[455,564]];
+    for(const [a,b] of samples){
+      assert.equal(coverAt(249000+a,-468000+b),2);
+      assert.ok(heightAt(249000+a,-468000+b)>2.35);
+    }
+    for(const [a,b]of [[264,450],[383,527],[314,396]]){
+      assert.equal(coverAt(249000+a,-468000+b),3);
+      assert.ok(heightAt(249000+a,-468000+b)<1.4);
+    }
+    const count=collider.extra.length;
+    let steps=0;
+    for(let i=0;i<spans.length;i++){
+      const [,,,a,b,w]=spans[i];
+      for(const d of [-.67,0,.67]){
+        let last;
+        for(let u=a-3;u<(i?b+3:39.46);u+=.217){
+          const [p,q]=at(i,u,d);
+          const h=view.surface.floor(p,q)??surfaceAt(p,q);
+          assert.ok(h>2.32,'Low approach '+[i,u,d,h]);
+          assert.ok(heightAt(p,q)<h+.035,'Buried deck '+[i,u,d,h]);
+          assert.ok(last==null||Math.abs(h-last)<.158,'Deck step '+[i,u,d,h,last]);
+          assert.ok(!collider.push({x:p,z:q},.364,h+.65),'Blocked bridge '+[i,u,d]);
+          assert.ok(!trees.some(([x,z])=>Math.abs(x-p)<1.1&&Math.abs(z-q)<1.1),'Trunk at '+[i,u,d]);
+          steps++;last=h;
+        }
+      }
+      for(const f of [-1,1]){
+        const [p,q]=at(i,(a+b)/2,f*(w-.131));
+        assert.ok(collider.push({x:p,z:q},.27,3.4),'Missing rail '+[i,f]);
+      }
+    }
+    const home=at(0,38.94);
+    assert.equal(view.surface.floor(...home),2.89);
+    assert.equal(view.surface.floor(...at(0,14.1,4.6)),undefined);
+    const {treeSeason}=await import('../src/season.js');
+    const season=(t,lat,y)=>{
+      assert.equal(lat,41.78173);
+      assert.equal(y,3);
+      return treeSeason(t,lat,y);
+    };
+    view.watch(season,Date.UTC(2027,0,18));
+    const winter=geometry.drawRange.count/3;
+    assert.ok(winter>8800&&winter<tris-2300);
+    assert.equal(collider.extra.length,count);
+    const foliage=map.image.data.slice();
+    view.watch(season,Date.UTC(2027,9,18));
+    assert.notDeepEqual(foliage,map.image.data);
+    assert.equal(geometry.drawRange.count/3,tris);
+    view.watch(season,Date.UTC(2027,6,18));
+    assert.deepEqual(foliage,map.image.data);
+    releaseOwned(view,geometry);
+    assert.equal(getReleased(),3);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    assert.ok(!view.walks&&view.surface.floor(...home)==null);
+    const late=create(()=>Promise.resolve(null));
+    late.dispose();await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Chongjin lake',tris,'triangles',winter,'winter',bytes,'bytes',steps,'footfalls');
+  }
   // Leave while building the case or painting a sheet. A later frame
   // resuming the job must not attach the previous district's displays.
   const work=globalThis.__koopWork;
@@ -1016,6 +1108,13 @@ try{
     await sandTask.ready;
     for(let i=0;i<5;i++)assert.ok(!task.next().done);
     sandTask.dispose();
+    assert.ok(task.next().done);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const crossing=waterfront({T,scene,collider,terrain:world.north.terrain,sites:[chongjinLake]});
+    await crossing.ready;
+    for(let i=0;i<7;i++)assert.ok(!task.next().done);
+    crossing.dispose();
     assert.ok(task.next().done);
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);

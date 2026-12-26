@@ -17,7 +17,7 @@ import { CHUNK_SIZE, decodeChunk } from '../src/chunk-format.js';
 import { createKoreaStreamer } from '../src/korea-stream.js';
 import { setTrafficMeta } from '../src/props/streetlights.js';
 import { loadTrafficPack } from '../src/fleet/models.js';
-import { createTrafficManager } from '../src/traffic/index.js';
+import { createTrafficManager, setFleetSpecs } from '../src/traffic/index.js';
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
@@ -26,6 +26,7 @@ const ROOT = process.cwd();
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')), O = manifest.origin;
 globalThis.fetch = async url => {
   const s = String(url).replace(/^\.?\//, ''), fp = path.join(ROOT, 'public', s);
+  if (s.includes('regional-signals')) return { ok: false, status: 404 }; // 줄이 앞 블록까지 번지는 규칙을 추정 신호로 본다. 실측 신호의 서면은 tests/regional-signals-drive.mjs
   if (s.startsWith('bus/')) return { ok: false, status: 404 }; // 차의 줄을 본다: 버스는 추정 노선으로 늘 같게 둔다 (실제 노선은 tests/bus-service.mjs)
   if (!s.includes('://') && fs.existsSync(fp)) { const b = fs.readFileSync(fp); return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }
   return { ok: false, status: 404 };
@@ -55,6 +56,7 @@ const streamer = {
 const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinity, kindAt: () => 1, push: () => null };
 const trafficMeta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/traffic-meta.json'), 'utf8')), ws = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static.json'), 'utf8'));
 setTrafficMeta(trafficMeta);
+setFleetSpecs(ws.fleetSpecs);
 await loadTrafficPack('models/traffic-pack.fmb');
 globalThis.__game = { env: { tod: 'noon' }, weekday: 3 }; // a Wednesday: the weekday rush curve (weekends, holidays: tests/korea-weekend-traffic.mjs)
 const st = { pos: new THREE.Vector3(0, 0, 0), mode: 'walk', yaw: 0, vy: 0, onGround: true };

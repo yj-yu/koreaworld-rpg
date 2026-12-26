@@ -503,6 +503,16 @@ Search for **Gardens south of Chongjin Youth Park**. Follow either of the two pa
 
 [Overhead views and maps](NORTH_PHOTOS.md#chongjin-walk) show the axes of the paths, five long plots and a round garden. The search entry is a description. The colours of the flowers and paving, the furniture and the lights are estimates.
 
+### 청진청년공원 호수 / Chongjin Youth Park Lake
+
+**청진청년공원 호수**를 찾으면 호수 안쪽 정자 앞으로 이어지는 다리에 닿는다. 흰 난간을 따라 들어가면 기둥 사이에 긴 의자가 놓여 있다. 고개를 들면 처마의 서까래와 천장에 그린 꽃무늬가 보인다. 동쪽으로는 긴 지붕 아래 붉은 벤치를 둔 섬이 있고 서쪽으로는 다리 두 개로 이어진 섬 두 곳이 있다.
+
+[사진과 지도](NORTH_PHOTOS.md#chongjin-lake)에서 호수와 섬의 윤곽, 다리와 지붕의 위치를 잡았다. 정자와 난간은 1985년 화보에 보이는 형태를 바탕으로 그렸다. 지금도 같은 모습인지는 알 수 없다. 섬의 쉼터, 수심, 높이, 경사와 식재는 추정이다.
+
+Search for **Chongjin Youth Park Lake** to face the footbridge to the pavilion. Follow the white rail to the benches between its posts. Look up for the painted rafters and ceiling flowers. A second bridge leads to red benches under a long roof on the eastern island. Two more connect the western islands to the bank and to each other.
+
+[Maps and photographs](NORTH_PHOTOS.md#chongjin-lake) place the water, islands, crossings and pavilion. A 1985 photograph informed the architecture and railing. Their present appearance is uncertain. The island seating area, water depth, levels, slopes and planting are estimates.
+
 ### 청진해수욕장 / Chongjin Beach
 
 **청진해수욕장**에서는 청년공원 호수와 바다 사이의 길로 나온다. 지붕을 얹은 쉼터의 긴 의자 너머로 해안 산책로가 보인다. 네 갈래 진입로를 따라 모래사장으로 내려가면 6월부터 8월까지 그늘막 사이로 튜브, 돗자리와 얼음상자가 놓인다. 바다 쪽으로 난 길과 모래밭을 가로지르는 길은 계속 열려 있다.

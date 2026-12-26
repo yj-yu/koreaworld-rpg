@@ -41,6 +41,11 @@ function files(dir, extensions) {
 // is world.js: its monolithic source is generated into data/, outside public/.
 // 빌드 단계 소비자: 이 데이터는 런타임이 받지 않고 빌드 스크립트가 읽어 chunks/bake.json 행으로 구움(따릉이 대여소,공원,한강공원)
 const buildConsumers = {
+  // Survey layers outside Seoul (data/ngii/README.md). Each index is found from the module that reads the packs.
+  'safety-zones/index.json': ['public/structs/safety-zones/page.js'],
+  'road-marks/index.json': ['public/traffic-ext/road-marks/source.js'],
+  'regional-footways/index.json': ['public/structs/footways/page.js'],
+  'regional-signals/index.json': ['scripts/build-regional-signals.mjs'],
   'credits.json': ['scripts/credits.mjs'], // written there, read by public/ui/menu.js and public/project/index.html
   'ddareungi-parks.json': ['scripts/bake-bike-parks.mjs'],
   'energy/power-plants.json': ['public/energy/plants.js', 'scripts/bake-power-plants.mjs'], // fetched when the place search first opens

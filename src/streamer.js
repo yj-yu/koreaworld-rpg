@@ -31,6 +31,7 @@ import { roomLayer, useRooms } from './window-interior.js';
 import { lotGrid, lots } from './lot-grid.js';
 import { wallMap, layWalls } from './wall-map.js';
 import { work } from './frame-work.js';
+import { onTrack } from './track-index.js';
 import { STRIPS, softenHighlights, roadDepth, wetFrontage, streetLight, tracePass, windowRates, eveningFill } from './surface-highlights.js';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
@@ -150,8 +151,8 @@ export function chunkTask(manifest, region, tx, tz, job, source=job.buffer) {
   job.walls = region?.north?.walls(tx,tz);
   // One field for the structures handed over with a chunk: a rail truss in the north, else the tunnels under this
   // chunk (public/structs/korea-tunnels.js). The two never share one.
-  const bores = region?.boresOf?.(tx,tz), decks = region?.decksOf?.(tx,tz); // public/structs/deck-survey
-  job.crossing = region?.north?.crossing?.(tx,tz) ?? (bores?.length || decks ? {bores, decks} : undefined);
+  const bores = region?.boresOf?.(tx,tz), decks = region?.decksOf?.(tx,tz), walks = region?.walksOf?.(tx,tz); // public/structs/deck-survey, footways
+  job.crossing = region?.north?.crossing?.(tx,tz) ?? (bores?.length || decks || walks ? {bores, decks, walks} : undefined);
   return job;
 }
 
@@ -1210,6 +1211,12 @@ export class ChunkCollider {
     const tx = Mf(x / CHUNK_SIZE), tz = Mf(z / CHUNK_SIZE), out = [];
     for (let i = 0; i < 9; i++) { const w = this._p.get(cKey(tx + i % 3 - 1, tz + Mf(i / 3) - 1))?.words; if (w) out.push(w); }
     return out;
+  }
+  // A cycle track drawn in the pavement here, by up to 1 m of pad. The road it belongs to may start in a neighbouring chunk.
+  onTrack(x, z, pad) {
+    const tx = Mf(x / CHUNK_SIZE), tz = Mf(z / CHUNK_SIZE);
+    for (let i = 0; i < 9; i++) { const rows = this._p.get(cKey(tx + i % 3 - 1, tz + Mf(i / 3) - 1))?.tracks; if (rows && onTrack(rows, x, z, pad)) return true; }
+    return false;
   }
   // 도로 충돌 격자는 처음 물을 때 청크 하나를 통째로 만들어 수십 ms 걸렸다. 붙은 청크부터 프레임마다 조금씩(warm) 미리 만들고,
   // 다 안 된 청크를 물으면 이어서 끝까지 만든다(결과 같음)

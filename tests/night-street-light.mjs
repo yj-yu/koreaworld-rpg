@@ -197,7 +197,7 @@ check(heads[0][4] === 1 && heads[1][4] === 0 && heads[2][4] === 0 && heads[0][3]
     check(lane / wide > 1.3 && lane / wide < 1.65, `a two lane street ${(lane / wide).toFixed(2)} times the boulevard, as measured inside the map (its poles carry alley lamps too)`);
     check(fs.readFileSync('scripts/patches/wet-pavement.mjs', 'utf8').includes(block.slice(0, block.lastIndexOf('}') + 1).trim()), 'the generator copy holds the same estimate');
   }
-  check(fs.readFileSync('src/seoul-boot.js', 'utf8').includes("streamer-shaders.json') + '?paint=26'") && fs.readFileSync('tests/regress-seoul-data.mjs', 'utf8').includes('streamer-shaders.json?paint=26'), 'the shader table has a new cache key');
+  check(fs.readFileSync('src/seoul-boot.js', 'utf8').includes("streamer-shaders.json') + '?paint=27'") && fs.readFileSync('tests/regress-seoul-data.mjs', 'utf8').includes('streamer-shaders.json?paint=27'), 'the shader table has a new cache key');
 }
 
 console.log(failed ? `night street light: ${failed} failed` : 'night street light: ok');

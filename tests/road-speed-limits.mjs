@@ -10,7 +10,7 @@ import { CHUNK_SIZE, decodeChunk } from '../src/chunk-format.js';
 import { createKoreaStreamer } from '../src/korea-stream.js';
 import { setTrafficMeta } from '../src/props/streetlights.js';
 import { loadTrafficPack } from '../src/fleet/models.js';
-import { createTrafficManager } from '../src/traffic/index.js';
+import { createTrafficManager, setFleetSpecs } from '../src/traffic/index.js';
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
@@ -23,6 +23,7 @@ const streamer = { get committedCount() { return cc; }, *roadWaysAround(x, z, r)
 const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinity, kindAt: () => 1, push: () => null };
 setTrafficMeta(JSON.parse(fs.readFileSync('public/data/traffic-meta.json', 'utf8'))); await loadTrafficPack('models/traffic-pack.fmb');
 const ws = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8'));
+setFleetSpecs(ws.fleetSpecs);
 globalThis.__game = { env: { tod: 'noon' }, hour: 12, weekday: 3 };
 const st = { pos: new THREE.Vector3(), mode: 'walk', yaw: 0, vy: 0, onGround: true };
 const T = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll, st, streamer, busLines: ws.busLines });
@@ -53,7 +54,15 @@ for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) { const d = de
 cc++; st.pos.set(X, 0, Z); T.onTeleport(st.pos);
 const S = {}, HV = new Set(['truck', 'container', 'mixer', 'dump', 'tow']); let hv = 0, hw = 0, tw = 0; const KC = {}, LN = { n: 0, z: 0 }; const TW = new Set(['delivery', 'meal', 'moto']);
 for (let k = 0; k < 30 * 90; k++) { T.update(1 / 30, st.pos, null, null); ST.update(1 / 30); if (k % 60 === 0) await new Promise(r => setTimeout(r, 5));
-  if (k > 30 * 30 && k % 15 === 0) for (const a of T.agents) if (a.active && !a.off && a.edge?.kr) { if (!a.edge.c && HV.has(a.kind)) hv = Math.max(hv, a.motion[1]); if (!a.edge.c && a.hw) hw = Math.max(hw, a.motion[1]); if (!a.edge.c && TW.has(a.kind)) tw++; if (!a.edge.c && !a.isBus && !a.hw && !a.fz && !a.police && !a.emg) { LN.n++; if (a.lane === 0) LN.z++; } if (!a.edge.c) KC[a.kind] = (KC[a.kind] || 0) + 1; const c = a.edge.c, s = (S[c] ||= { n: 0, v: 0, mx: 0 }); s.n++; s.v += a.motion[1]; s.mx = Math.max(s.mx, a.motion[1]); } }
+  if (k > 30 * 30 && k % 15 === 0) for (const a of T.agents) if (a.active && !a.off && a.edge?.kr) { if (!a.edge.c && HV.has(a.kind)) hv = Math.max(hv, a.motion[1]); if (!a.edge.c && a.hw) hw = Math.max(hw, a.motion[1]); if (!a.edge.c && TW.has(a.kind)) tw++; if (!a.edge.c && !a.isBus && !a.hw && !a.fz && !a.police && !a.emg) { LN.n++; if (a.lane === 0) LN.z++; } if (!a.edge.c) KC[a.kind] = (KC[a.kind] || 0) + 1; const c = a.edge.c, s = (S[c] ||= { n: 0, v: 0, mx: 0 }); s.n++; s.v += a.motion[1];
+    // Road Traffic Act Article 30 applies to emergency response. Check every
+    // active response against its own cap, including the long fire engine.
+    if (!c && a.emg && a.sr && a.ru && !a.pursuit && !a.wild) {
+      assert.ok(a.kind === 'ambulance' || a.kind === 'firetruck');
+      assert.ok(a.motion[1] <= 36 * (a.len > 6.5 ? .82 : 1) + 1e-7, 'emergency speed cap from traffic-ext/rush.js');
+    } else s.mx = Math.max(s.mx, a.motion[1]);
+  }
+}
 const km = {}; for (const e of T.graph.edges) if (e && e.kr && !e.dead) km[e.c] = (km[e.c] || 0) + e.L / 1000;
 { const L = {}, K = {}; for (const e of T.graph.edges) if (e && e.kr && !e.dead) L[e.c] = (L[e.c] || 0) + e.L / 1000; for (const a of T.agents) if (a.active && !a.off && a.edge?.kr) K[a.edge.c] = (K[a.edge.c] || 0) + 1;
   const d = c => (K[c] || 0) / L[c], all = Object.values(KC).reduce((a, b) => a + b, 0), co = (KC.coach || 0) / all;
