@@ -2,7 +2,7 @@
 // src/traffic/index.js pedLight, pedGo). Real regional scene (worker-built chunks, real ChunkCollider), real traffic and citizen managers,
 // no browser (harness of tests/korea-bus-shelters.mjs).
 //   node tests/korea-regional-ped-crossings.mjs [lat lon]   (default Seomyeon, Busan; 35.8690 128.5960 for Daegu Dongseong-ro)
-//  1. walk graph: crossing links over the wide roads at estimated signal junctions within 350 m; every link longer than 18.5 m runs
+//  1. walk graph: crossing links over the wide roads at pedestrian signals within 350 m; every link longer than 18.5 m runs
 //     only over crosswalk pad and pavement (mostly pad), outside the Seoul manifest
 //  2. Wednesday 18:00, 4 min: citizens cross at the signal junctions; a crossing under a light starts only while that light shows walk
 //     for its direction, and on red people stand at the kerb (none moves 0.6 m toward the far side) and some wait
@@ -19,6 +19,7 @@ import { ROOF_PALETTE, CHUNK_SIZE, decodeChunk } from '../src/chunk-format.js';
 import { createKoreaStreamer } from '../src/korea-stream.js';
 import { setTrafficMeta } from '../src/props/streetlights.js';
 import { loadTrafficPack, createTrafficManager } from '../src/traffic/index.js';
+import { SIGNAL_PED } from '../src/traffic/signals.js';
 import { loadGlbGeometries } from '../src/glb-lite.js';
 import { wanted, lifeText } from '../src/traffic/street-life.js';
 import { FleetSpecs } from '../src/fleet/specs.js';
@@ -83,7 +84,7 @@ const scene = new THREE.Scene(), env = { tod: 'day' };
 setTrafficMeta(JSON.parse(fs.readFileSync(path.join(PUB, 'data/traffic-meta.json'), 'utf8')));
 await loadTrafficPack('models/traffic-pack.fmb');
 const ws = JSON.parse(fs.readFileSync(path.join(PUB, 'data/world-static.json'), 'utf8'));
-const tcoll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => 0, kindAt: () => 1, push: () => null };
+const tcoll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => 0, kindAt: coll.kindAt.bind(coll), push: () => null };
 const T = createTrafficManager({ scene, manifest, heightAt: () => 0, coverAt: () => 0, coll: tcoll, st, streamer, busLines: ws.busLines });
 await T.readySignals;
 T.onTeleport(st.pos);
@@ -166,10 +167,46 @@ for (const c of chs) for (const e of [0, 1]) for (const q of e ? c.n1 : c.n0) {
   for (let k = 1; k < n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; if (pad(x, z)) p++; else assert.ok(pave(x, z), `long crossing over pad or pavement only (${x.toFixed(1)}, ${z.toFixed(1)})`); }
   assert.ok(p >= 0.6 * (n - 1), `long crossing mostly on the pad (${p} of ${n - 1})`);
 }
-console.log(`[info] ${PLACE}: ${Ls.length} estimated signal junctions within 350 m, ${lit} with a crossing link; ${longN / 2} wide crossings (18.5 to 36 m)`);
+console.log(`[info] ${PLACE}: ${Ls.length} walk signals within 350 m, ${lit} with a crossing link; ${longN / 2} wide crossings (18.5 to 36 m)`);
 assert.ok(Ls.length >= 8, `signal junctions found (${Ls.length})`);
 assert.ok(longN >= 4 && lit >= Math.max(4, Ls.length * 0.25), `crossing links at the signal junctions (${lit} of ${Ls.length}, wide ${longN / 2})`);
 assert.ok(Ls.every(L => L[6] & SIGNAL_FLAG.PED_LIGHT), 'regional signals carry a pedestrian light');
+// Give the neighbour a reach that overlaps this junction. Switching off
+// only the local walk lamp must not hand the crossing to that neighbour.
+// Leave the vehicle phases and the original surveyed flags intact.
+{
+  const heads = T.getSignalState().heads;
+  const local = Ls.find(L => heads.some(h => h.cx === L[0] && h.cz === L[1]));
+  assert.ok(local, 'walk lamp on a visible signal head');
+  const other = Ls.find(L => L !== local);
+  const [x, z] = local, f = local[6], ox = other[0], oz = other[1];
+  const fx = local.fx, fl = local.fl;
+  try {
+    other[0] = x + 3;
+    other[1] = z;
+    assert.equal(T.pedLight(x, z), local);
+    local[6] = f & ~SIGNAL_FLAG.PED_LIGHT;
+    const current = T.getSignalState().heads.filter(h => h.cx === x && h.cz === z);
+    assert.ok(current.length && current.every(h => h.ped === SIGNAL_PED.BLINK_OFF), 'walk heads are dark');
+    assert.deepEqual(current.map(h => h.veh), heads.filter(h => h.cx === x && h.cz === z).map(h => h.veh));
+    assert.equal(T.pedLight(x, z), null, 'a vehicle-only signal cannot inherit a walk lamp');
+    assert.equal(T.pedLight(x + 3, z), other, 'the next junction still controls its own crossing');
+    for (const [dx, dz] of [[1, 0], [0, 1]]) {
+      assert.ok(T.pedGo(x, z, dx, dz, 0, 1), 'no wait for a nonexistent light');
+      assert.equal(T.pedLamp(x, z, dx, dz), 0, 'no phantom light in the pavement');
+    }
+    local[6] = f;
+    local.fx = local.fl = 1;
+    assert.equal(T.pedLamp(x, z, 0, 1), 0, 'a daytime flashing beacon has no walk phase');
+    assert.ok(T.pedGo(x, z, 0, 1, 0, 1));
+  } finally {
+    local[6] = f;
+    other[0] = ox;
+    other[1] = oz;
+    if (fx == null) delete local.fx; else local.fx = fx;
+    if (fl == null) delete local.fl; else local.fl = fl;
+  }
+}
 console.log('[PASS] 1. crossing links at the signal junctions');
 const lx = X2.filter(q => q.L), waited = lx.filter(q => q.w > 1);
 console.log(`[info] 4 min at 18:00: ${X2.length} crossings, ${lx.length} under a light (${lx.filter(q => q.len > 18.5).length} wide), ${waited.length} waited for walk (${waited.map(q => q.w.toFixed(1)).join(', ')} s); red standing samples ${redStand}, stepped out ${redMove}`);
