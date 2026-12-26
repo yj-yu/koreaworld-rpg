@@ -46,6 +46,19 @@ for(const u of [-3.395,-1.96,1.96]) for(let i=0;i<15;i++){
   assert.ok((ray.intersectObject(mesh)[0]?.distance??Infinity)>1.9);
 }
 
+// Keep the rear landing reachable under the roof, and catch a landing from above.
+for (const u of [-3.395,-1.96,1.96]) {
+  const [X,Z]=at(u,-2.62);
+  const lower=base+2.85, roof=base+5.7;
+  assert.ok(Math.abs(surface(X,Z,lower,.2)-lower)<.001);
+  ray.ray.origin.set(X,roof+.2,Z);
+  ray.ray.direction.set(0,-1,0);
+  const hit=ray.intersectObject(mesh)[0].point.y;
+  assert.ok(Math.abs(hit-roof)<.001);
+  const top=decks.top(X,Z,Infinity);
+  assert.ok(Math.abs(top-hit)<.001,`roof ${hit-base}, standing height ${top-base}`);
+}
+
 const person=new THREE.Group(), p=new THREE.Vector3(), st={pos:p,onGround:true,walkPhase:0,vy:0};
 for(const k of ['la','ra','ll','rl']) person.userData[k]=new THREE.Group();
 const {updateWalk}=createWalking([coll,st,{}, {},new Set(),new THREE.Vector3()],
