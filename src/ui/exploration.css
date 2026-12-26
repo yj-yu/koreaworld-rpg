@@ -400,7 +400,7 @@ body.explore.mb-port:not(.nearby-mode):has(.ci-prompt[style*="block"]) #god-wish
 #mb-btn-jump { --symbol: var(--icon-jump); }
 #mb-btn-boost { --symbol: var(--icon-run); }
 #mb-btn-car { --symbol: var(--icon-car); }
-#mb-btn-fly { --symbol: var(--icon-fly); }
+#mb-btn-fly { --symbol: var(--icon-suit); }
 #mb-btn-view { --symbol: var(--icon-view); }
 #mb-btn-auto { --symbol: var(--icon-auto); }
 #mb-btn-subway { --symbol: var(--icon-train); }
@@ -428,7 +428,7 @@ body.explore.mb-port:not(.nearby-mode):has(.ci-prompt[style*="block"]) #god-wish
   content: ''; width: 23px; height: 23px; background: white; mask: var(--symbol) center/contain no-repeat;
 }
 .explore:not(.road-drive) #mb-root:is([data-mode=fly],[data-mode=drive]) :is(.mb-act-btn,.mb-cap) > :is(b,small) { display: none; }
-.explore:not(.road-drive) #mb-root:is([data-mode=fly],[data-mode=drive]) :is(#mb-btn-jump,#mb-btn-fly)::before { width: 32px; height: 32px; }
+.explore:not(.road-drive) #mb-root:is([data-mode=fly],[data-mode=drive]) #mb-btn-jump::before { width: 32px; height: 32px; }
 .explore #mb-root[data-mode=fly] #mb-btn-fly { --symbol: var(--icon-land); }
 /* 30차 비평: 비행 중 '착지'와 '하강'이 둘 다 아래 화살표뿐이었다. 두 단추만 아이콘 아래 짧은 이름을 보인다 (Land, Descend) */
 .explore #mb-root[data-mode=fly] :is(#mb-btn-fly,#mb-btn-descend)::before { width: 22px !important; height: 22px !important; }
@@ -588,7 +588,7 @@ body.nearby-mode #mb-root[data-mode=walk] :is(#mb-btn-auto,#mb-btn-subway),
 body:is(.ui-modal,.ui-quiet,.photo-mode,.map-open,.hm-in,.ci-inside) #explore-use,
 body:has(#koop-me,#hud.xp,#ui-menu.open,#god-wish:not(.min)) #explore-use,
 #explore-use [hidden], #explore-use[hidden] { display: none !important; }
-html body.explore #mb-root[data-mode=walk] #mb-btn-fly::before { width: 32px; height: 32px; }
+html body.explore #mb-root[data-mode=walk] #mb-btn-fly::before { width: 26px; height: 26px; }
 body.nearby-mode.mb-port #mb-btn-fly { right: 79px; bottom: 103px; }
 body.nearby-mode.mb-port #mb-btn-boost { right: 109px; bottom: 28px; }
 /* 24차 비평: 걷는 동안 차 버튼이 숨겨져 내 차를 부르는 길이 두 단계 넘었다. 세로에서는 날기 왼쪽 빈자리에, 가로는 기본 자리(날기 오른쪽 위) */

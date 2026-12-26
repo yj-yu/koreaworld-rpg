@@ -969,21 +969,7 @@ async function checkMapTravel(p, touch) {
   });
   await activate('#mini');
   await p.locator('#bigmap[open] #bigc').waitFor({state: 'visible'});
-  if (!await p.locator('#map-fast').isChecked()) throw Error('Minimap should open in teleport mode');
-  if (quality) {
-    await activate('label:has(#map-details)');
-    await activate('#bigmap .map-shortcuts');
-    await activate('#map-chips button:first-child');
-    await p.locator('#ui-place[open] #up-route').waitFor();
-    const modes = p.locator('#bigmap .map-action');
-    if (await modes.isVisible()) throw Error('Map instructions under the place card');
-    await activate('#up-close');
-    if (!await modes.isVisible() || !await p.locator('#map-details').isChecked())
-      throw Error('Lost the directions and save mode');
-    await activate('#bigmap .map-x');
-    await activate('#mini');
-    if (!await p.locator('#map-fast').isChecked()) throw Error('Reopening should reset to teleport');
-  }
+  if (!await p.locator('#bigmap .map-tip').isVisible()) throw Error('No hint how to choose a destination');
   // The new map centres on the player. Pick an unobscured spot away from that marker.
   const pt = await p.locator('#bigc').evaluate(canvas => {
     for (const a of [.64, .36, .55]) {
@@ -992,6 +978,20 @@ async function checkMapTravel(p, touch) {
     }
   });
   if (!pt) throw Error('No reachable destination on the map');
+  // One press sets the destination: the map stays open, nobody is moved, and the ways to get there are offered.
+  const press = () => touch ? p.touchscreen.tap(pt.x, pt.y) : p.mouse.click(pt.x, pt.y);
+  await press();
+  await p.locator('#map-place #mp-taxi').waitFor({ state: 'visible' });
+  await p.waitForFunction(() => window.__game.map.phoneGoal, null, { timeout: 60000 });
+  const stayed = await p.evaluate(({x, z}) => {
+    const { st, map } = window.__game;
+    return map.bigOpen && Math.hypot(st.pos.x - x, st.pos.z - z) < 1 && !/순간이동|Teleport/i.test(document.getElementById('bigmap').innerText);
+  }, from);
+  if (!stayed) throw Error('Choosing a destination moved the player or offered a jump');
+  await activate('#mp-clear');
+  await p.waitForFunction(() => !window.__game.map.phoneGoal && document.getElementById('map-place').hidden);
+  // The jump is for development only (src/main.js map.onPick).
+  await p.evaluate(() => { window.__koopTeleport = true; });
   // Hold only the first destination's terrain. A real click on a second
   // location must not wait for it or jump back when its tiles finally arrive.
   const previous = quality && await p.evaluateHandle(() => {
@@ -1007,8 +1007,7 @@ async function checkMapTravel(p, touch) {
       streamer.ensureInitial = load;
     }
   });
-  if (touch) await p.touchscreen.tap(pt.x, pt.y);
-  else await p.mouse.click(pt.x, pt.y);
+  await press();
   await p.waitForFunction(({x, z}) => {
     const {st, map} = window.__game;
     return !map.bigOpen && !document.pointerLockElement && !document.getElementById('ui-place').open &&
@@ -1022,6 +1021,7 @@ async function checkMapTravel(p, touch) {
     await previous.dispose();
     if (!kept) throw Error('Late terrain replaced the last map choice');
   }
+  await p.evaluate(() => { delete window.__koopTeleport; });
 }
 
 // 28차 비평: 큰 창 여섯(My life, Friends, Quests, Search, 메뉴, 큰 지도)을 차례로 열고, 서울 밖처럼 긴 지금 장소 글을 넣어 머리 줄을 잰다 (__uo.heads)

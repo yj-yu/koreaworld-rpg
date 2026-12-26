@@ -1,0 +1,177 @@
+// The streets as one network, for the line from the player to the place chosen on the map. Pure functions, run by
+// street-route-worker.js and tests/street-route.mjs. The self driving car plans its own lanes (traffic-ext/autopilot.js).
+// A road is [class, width, x0, z0, x1, z1, ...] like manifest.mapRoads: class 0 motorway, 1 to 3 main roads, 4 and 5 small
+// streets, 6 and 7 footways. `ow` holds one letter for each road: '1' one way along the line, '2' against it.
+const { min, max, hypot, floor, sqrt, abs } = Math;
+const key = (a, b) => (a + 1048576) * 2097152 + b + 1048576;
+const SNAP = 4;
+
+function grid(size) {
+  const cells = new Map();
+  return {
+    add(x, z, v) { const k = key(floor(x / size), floor(z / size)), a = cells.get(k); if (a) a.push(v); else cells.set(k, [v]); },
+    line(ax, az, bx, bz, v) {
+      const i1 = floor(max(ax, bx) / size), j0 = floor(min(az, bz) / size), j1 = floor(max(az, bz) / size), l2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
+      for (let i = floor(min(ax, bx) / size); i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        // A motorway of the country atlas has pieces of several kilometres: leave out squares that its box covers and the line misses.
+        if (i1 - i + j1 - j0 > 2) {
+          const x = (i + .5) * size, z = (j + .5) * size, t = max(0, min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l2));
+          if (hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) > size) continue;
+        }
+        const k = key(i, j), a = cells.get(k); if (a) a.push(v); else cells.set(k, [v]);
+      }
+    },
+    near(x, z, r, f) {
+      const i1 = floor((x + r) / size), j0 = floor((z - r) / size), j1 = floor((z + r) / size);
+      for (let i = floor((x - r) / size); i <= i1; i++) for (let j = j0; j <= j1; j++) { const a = cells.get(key(i, j)); if (a) for (const v of a) f(v); }
+    },
+  };
+}
+
+/** `sets` are { roads, ow, reach }: an end that touches nothing is joined to a street within `reach` metres of its kerb. */
+export function streetGraph(sets) {
+  const X = [], Z = [], degree = [], at = grid(SNAP), segs = [];
+  const node = (x, z) => {
+    let best = -1, bd = SNAP;
+    at.near(x, z, SNAP, i => { const d = hypot(X[i] - x, Z[i] - z); if (d < bd) { bd = d; best = i; } });
+    if (best >= 0) return best;
+    at.add(x, z, X.length); X.push(x); Z.push(z); degree.push(0);
+    return X.length - 1;
+  };
+  for (const { roads, ow = '', reach = 4 } of sets) roads.forEach((r, k) => {
+    const way = ow[k] === '1' ? 1 : ow[k] === '2' ? -1 : 0;
+    for (let i = 4, a = node(r[2], r[3]); i + 1 < r.length; i += 2) {
+      const b = node(r[i], r[i + 1]);
+      if (a === b) continue;
+      segs.push({ a, b, c: r[0], w: r[1], way, reach, cut: null });
+      degree[a]++; degree[b]++; a = b;
+    }
+  });
+  const lines = grid(200);
+  segs.forEach((s, i) => lines.line(X[s.a], Z[s.a], X[s.b], Z[s.b], i));
+  const project = (s, x, z) => {
+    const dx = X[s.b] - X[s.a], dz = Z[s.b] - Z[s.a], t = max(0, min(1, ((x - X[s.a]) * dx + (z - Z[s.a]) * dz) / (dx * dx + dz * dz || 1)));
+    return [t, X[s.a] + t * dx, Z[s.a] + t * dz];
+  };
+  // Many side streets end at the kerb of the larger road, without a point of that road there.
+  for (const own of segs) for (const n of [own.a, own.b]) if (degree[n] === 1) {
+    const x = X[n], z = Z[n];
+    let best = null, bd = Infinity, bt = 0;
+    lines.near(x, z, own.reach + 20, i => {
+      const s = segs[i];
+      if (s.a === n || s.b === n) return;
+      const [t, u, v] = project(s, x, z), d = hypot(u - x, v - z);
+      if (d < bd && d < own.reach + s.w / 2) { bd = d; best = s; bt = t; }
+    });
+    if (best) { (best.cut ??= []).push([bt, n]); degree[n]++; }
+  }
+  const out = Array.from({ length: X.length }, () => []);
+  const join = (a, b, s) => {
+    if (a === b) return;
+    const L = hypot(X[a] - X[b], Z[a] - Z[b]);
+    out[a].push(b, L, s.c, s.way >= 0 ? 1 : 0); out[b].push(a, L, s.c, s.way <= 0 ? 1 : 0);
+  };
+  for (const s of segs) {
+    let a = s.a;
+    for (const [, n] of (s.cut || []).sort((p, q) => p[0] - q[0])) { join(a, n, s); a = n; }
+    join(a, s.b, s);
+  }
+  return { X, Z, out, segs, lines, project };
+}
+
+// Metres count for less on a large road in a car. On foot a motorway is closed.
+const COST = { drive: [.75, .75, .88, 1, 1.25, 1.4], walk: [0, 1, 1, 1, 1, 1, .95, .95] };
+
+/** The way as { pts: [[x, z], ...], len, end } or null. `end` is how far the last street stays from the place. */
+export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } = {}) {
+  const { X, Z, out, segs, lines, project } = G, cost = COST[mode] || COST.drive;
+  const nearest = ([x, z], heading) => {
+    let best = null, bd = Infinity;
+    for (let r = 200; r <= far && !best; r *= 3.5) lines.near(x, z, r, i => {
+      const s = segs[i];
+      if (!cost[s.c]) return;
+      const [t, u, v] = project(s, x, z);
+      let d = hypot(u - x, v - z);
+      if (d > r) return;
+      if (heading != null && s.way) { // the carriageway that runs our way, not the one across the median
+        const L = hypot(X[s.b] - X[s.a], Z[s.b] - Z[s.a]) || 1;
+        d += 12 * (1 - s.way * ((X[s.b] - X[s.a]) * -Math.sin(heading) + (Z[s.b] - Z[s.a]) * -Math.cos(heading)) / L);
+      }
+      if (d < bd) { bd = d; best = { s, t, x: u, z: v, d: hypot(u - x, v - z) }; }
+    });
+    return best;
+  };
+  const A = nearest(from, yaw), B = nearest(to);
+  if (!A || !B) return null;
+  const walk = mode === 'walk', N = X.length, g = new Float64Array(N).fill(Infinity), via = new Int32Array(N).fill(-1), heap = [];
+  const h = n => hypot(X[n] - B.x, Z[n] - B.z) * .75;
+  const push = (f, n) => { let i = heap.push([f, n]) - 1; while (i) { const p = i - 1 >> 1; if (heap[p][0] <= f) break; [heap[i], heap[p]] = [heap[p], heap[i]]; i = p; } };
+  const pop = () => {
+    const top = heap[0], last = heap.pop();
+    if (heap.length) { heap[0] = last; for (let i = 0; ;) { let m = i; for (const c of [2 * i + 1, 2 * i + 2]) if (c < heap.length && heap[c][0] < heap[m][0]) m = c; if (m === i) break; [heap[i], heap[m]] = [heap[m], heap[i]]; i = m; } }
+    return top;
+  };
+  // A street that was cut at side streets is entered at the piece the player or the place is on.
+  const ends = p => {
+    const cuts = [[0, p.s.a], ...(p.s.cut || []), [1, p.s.b]].sort((a, b) => a[0] - b[0]);
+    let i = 1; while (i < cuts.length - 1 && cuts[i][0] < p.t) i++;
+    return [cuts[i - 1][1], cuts[i][1]];
+  };
+  const [a0, a1] = ends(A), [b0, b1] = ends(B), same = a0 === b0 && a1 === b1;
+  if (same && (walk || !A.s.way || (B.t - A.t) * A.s.way >= 0)) return finish([[A.x, A.z], [B.x, B.z]]);
+  const start = (n, open) => { if (open) { g[n] = hypot(X[n] - A.x, Z[n] - A.z) * cost[A.s.c]; push(g[n] + h(n), n); } };
+  start(a1, walk || A.s.way >= 0); start(a0, walk || A.s.way <= 0);
+  const last = new Map();
+  if (walk || B.s.way >= 0) last.set(b0, hypot(X[b0] - B.x, Z[b0] - B.z) * cost[B.s.c]);
+  if (walk || B.s.way <= 0) last.set(b1, hypot(X[b1] - B.x, Z[b1] - B.z) * cost[B.s.c]);
+  let found = -1, total = Infinity, close = -1, cd = Infinity;
+  while (heap.length) {
+    const [f, n] = pop();
+    if (f >= total) break;
+    if (f > g[n] + h(n) + 1e-6) continue;
+    const left = h(n) / .75;
+    if (left < cd) { cd = left; close = n; }
+    if (last.has(n) && g[n] + last.get(n) < total) { total = g[n] + last.get(n); found = n; }
+    const o = out[n];
+    for (let i = 0; i < o.length; i += 4) {
+      const k = cost[o[i + 2]];
+      if (!k || !walk && !o[i + 3]) continue;
+      const v = o[i], c = g[n] + o[i + 1] * k + (walk ? 0 : 1);
+      if (c < g[v]) { g[v] = c; via[v] = n; push(c + h(v), v); }
+    }
+  }
+  const whole = found >= 0;
+  // An island or a gap in the data: lead to the closest street that can be reached, if that is any help.
+  if (!whole && (close < 0 || cd > .4 * hypot(A.x - B.x, A.z - B.z))) return null;
+  const pts = whole ? [[B.x, B.z]] : [];
+  for (let n = whole ? found : close; n >= 0; n = via[n]) pts.push([X[n], Z[n]]);
+  pts.push([A.x, A.z]);
+  return finish(pts.reverse());
+
+  function finish(list) {
+    const pts = [];
+    let len = 0;
+    for (const p of list) {
+      const q = pts.at(-1), d = q && hypot(p[0] - q[0], p[1] - q[1]);
+      if (q && d < .5) continue;
+      len += d || 0; pts.push(p);
+    }
+    const e = pts.at(-1);
+    return { pts, len, end: hypot(e[0] - to[0], e[1] - to[1]) };
+  }
+}
+
+/** Where on the line the player is: { i: the next point, off: metres beside the line, left: metres still to go }. */
+export function along(way, x, z, from = 0) {
+  const P = way.pts;
+  let best = 0, off = Infinity, left = 0, rest = 0;
+  for (let i = P.length - 1; i > 0; i--) {
+    const [ax, az] = P[i - 1], dx = P[i][0] - ax, dz = P[i][1] - az, L2 = dx * dx + dz * dz || 1, L = sqrt(L2);
+    const t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / L2)), d = hypot(ax + t * dx - x, az + t * dz - z);
+    // Where the line meets itself again, stay on the part that was being followed.
+    const w = d + (abs(i - from) > 12 ? 15 : 0);
+    if (w < off) { off = w; best = i; left = rest + L * (1 - t); }
+    rest += L;
+  }
+  return { i: best, off: P.length > 1 ? off : hypot(P[0][0] - x, P[0][1] - z), left };
+}

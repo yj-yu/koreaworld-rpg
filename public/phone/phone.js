@@ -265,6 +265,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       nav.label = p.name; nav.daily = !!p.daily;
       if (G.map) G.map.dest = nav;
     }
+    import(/* @vite-ignore */ U('nav/street-route.js')).then(m => m.follow(G)).catch(() => {}); // the way over the streets for the maps
     navEl.style.display = nav ? 'grid' : 'none';
     if (!nav) return;
     navEl.children[1].textContent = nav.name;
@@ -369,7 +370,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (given?.q) data.q ||= given.q;
     if (!data.q) { toast(T.noWallet); quests(); return; }
     const info = taxiInfo(p), qv = quoted.get(p.name + '|' + R(p.x) + '|' + R(p.z)), fare = given?.fare ?? (qv && performance.now() - qv[3] < 18e4 && H(qv[1] - P.x, qv[2] - P.z) < 50 ? qv[0] : info.fare);
-    if (data.q.state.won < fare) return void toast(f('poor', { w: T.taxi, f: won(fare), b: won(data.q.state.won) }));
+    if (data.q.state.won < fare) return void toast(f('poor', { w: T.taxi, f: won(fare), b: won(data.q.state.won) }), true);
     const plate = f('plate', { r: info.platePrefix, a: 10 + hash(p.name) % 80, b: 1000 + hash(p.name + 'n') % 9000 });
     // 걸리는 분: 잡는 데 4분 + 도로 거리(직선 x 1.3) / 그 시각 도로 속도(city-interact.json taxiSpeed, 서울시 2024 통행속도). 개찰구 쪽 택시와 같은 셈
     const S = CIJ?.taxiSpeed, h = gameHour() ?? 12, kmh = !S ? 22 : SH?.roadKmh ? SH.roadKmh(S, h, Date.now(), !!SH.inCore && (SH.inCore(S, O.lat - p.z / O.kz, O.lon + p.x / O.kx) || SH.inCore(S, ...llNow().map(Number)))) : S.peak.find(([a, b]) => a <= h && h < b)?.[2] ?? S.wd;

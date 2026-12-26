@@ -267,7 +267,8 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
       const a = p.coords.latitude, o = p.coords.longitude;
       if (!inKorea(a, o)) return say(1, 1);
       if (streamer?.enableKorea && !streamer.korea) { map.extendKorea?.(await streamer.enableKorea()); syncPool(); }
-      go(['내 위치', '', 'e', ...xz(a, o)], 'gps', 1);
+      const [x, z] = xz(a, o), jump = () => go(['내 위치', '', 'e', x, z], 'gps', 1);
+      if (pick || !map.preview) jump(); else map.preview({ label: '내 위치', x, z }, () => set(0), jump);
     }, e => say(e?.code === 1 ? 2 : e?.code === 3 ? 4 : 3, 1), { enableHighAccuracy: false, timeout: 1e4, maximumAge: 6e4 });
   };
   const selectTab = b => {

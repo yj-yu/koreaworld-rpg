@@ -380,8 +380,21 @@ export function screens(game, ic) {
     $('ui-place').addEventListener('close', () => marker.remove(), {once:true});
   }
 
+  // Bring a place picked from a list, or one that its own card would cover, into the open part of the map.
+  function reveal(x,z,card) {
+    if (!game.map.bigOpen) return;
+    const canvas = $('bigc'), view = canvas.parentElement, box = view.getBoundingClientRect(), r = canvas.getBoundingClientRect();
+    const [px,pz] = game.map.mapPoint(x,z), left = r.left + px*r.width, top = r.top + pz*r.height;
+    const head = $('map-scopes').getBoundingClientRect().bottom + 44, foot = card.getBoundingClientRect().top - 14;
+    if (left > box.left+30 && left < box.right-30 && top > head && top < foot) return;
+    if (game.map.regional) return game.map.centerRegion(x,z);
+    view.scrollLeft += left - (box.left + box.width/2);
+    view.scrollTop += top - (head + foot)/2;
+  }
+
   function mapScreen() {
     const shell = $('bigmap').querySelector('.map-panel');
+    game.screens.place?.open();
     const here = () => queueMicrotask(fillHere); // 지금 장소는 창 머리 장소판 하나로 (28차: #map-here와 두 번 보이던 것)
     if (shell.classList.contains('world')) {
       here();
@@ -486,5 +499,5 @@ export function screens(game, ic) {
       };
     }
   }
-  return { header, life, friends, jobs, settings, mapScreen, centerMap, markPlace, search };
+  return { header, life, friends, jobs, settings, mapScreen, centerMap, markPlace, reveal, search };
 }
