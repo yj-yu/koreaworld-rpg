@@ -295,8 +295,13 @@ export function createBlockDraw({ THREE, scene, renderer }) {
       for (const e of items) { yield* numbers([e.mesh]); yield* join(index, e.first, e.mesh.geometry.index.array, e.count, e.base); }
       g.setIndex(new THREE.BufferAttribute(index, 1));
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3000); // each part is tested by itself
-      // Free the copies in main memory once they are on the graphics chip. aSoil stays: it is measured later, block by block.
-      for (const [k, a] of [...Object.entries(g.attributes), ['', g.index]]) if (k !== 'aSoil') a.onUpload(function () { this.array = new this.array.constructor(0); });
+      // These joined arrays own their buffers. After upload, give the bytes
+      // back immediately. The original blocks and the writable soil stay.
+      for (const [k, a] of [...Object.entries(g.attributes), ['', g.index]]) if (k !== 'aSoil') a.onUpload(function () {
+        const copy = this.array;
+        this.array = new copy.constructor(0);
+        if (copy.byteLength) copy.buffer.transfer?.(0);
+      });
       const n = Math.ceil(items.length / 16) * 16, blank = new THREE.DataTexture(new Uint8Array(4), 1, 1), blank1 = new THREE.DataTexture(new Uint8Array(4), 1, 1);
       blank1.channel = 1;
       const page = { kind, items, table, blank, blank1, parts: new Float32Array(n * 4), suns: new Float32Array(n), uvs: new Float32Array(n * 4), uvs1: new Float32Array(n * 4),

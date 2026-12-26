@@ -56,6 +56,32 @@ while (frames.length) { frames.shift()(); await 0; assert.ok(blocks.every(shown)
 assert.equal(pages(), 'frames6,stone3');
 assert.deepEqual(copied.map(c => c[2]), [0, 1, 2]); assert.ok(copied.every(c => c[1] === array));
 
+// A flight may replace several joined pages before the next collection.
+const inputs = blocks.flatMap(b => b.children.map(m => m.geometry.attributes.position.array));
+const originals = inputs.map(a => a.slice());
+let soil = 0;
+for (const { mesh: { geometry: g } } of draw.pages) {
+  for (const [key, a] of [...Object.entries(g.attributes), ['', g.index]]) {
+    const source = a.array, count = a.count;
+    assert.ok(source.byteLength > 0);
+    a.onUploadCallback();
+    if (key === 'aSoil') {
+      assert.equal(a.array, source);
+      a.setX(0, .25);
+      assert.equal(a.getX(0), .25);
+      soil++;
+    } else {
+      assert.equal(a.count, count);
+      assert.equal(a.array.constructor, source.constructor);
+      assert.equal(a.array.length, 0);
+      if (ArrayBuffer.prototype.transfer) assert.equal(source.buffer.byteLength, 0, 'joined ' + (key || 'index'));
+      a.onUploadCallback(); // no second transfer of a detached buffer
+    }
+  }
+}
+assert.equal(soil, 1);
+assert.deepEqual(inputs, originals);
+
 // One that has left gives its layer to the next at once.
 const [gone] = blocks.splice(0, 1); gone.removeFromParent(); gone.clear();
 blocks.push(block('d', 30)); await build();
