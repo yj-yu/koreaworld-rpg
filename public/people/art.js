@@ -25,7 +25,13 @@ export function createArt({ THREE, renderer, base, sizes, pictures }) {
   };
   let coming = 0; const steps = (file, s) => { coming++; return pictures.levels(file, { w: s.w, h: s.h, small: s.small }).finally(() => { coming--; }); };
   // while a stack grows, what changes goes into both
-  function upload(s, layer, list, name) { if (name) s.filled.set(layer, name); write(s, s.texture.value, layer, list); if (s.next) write(s, s.next, layer, list); }
+  function upload(s, layer, list, name) {
+    if (name) s.filled.set(layer, name);
+    write(s, s.texture.value, layer, list);
+    if (s.next) write(s, s.next, layer, list);
+    // During growth both stacks must see the same bytes before release.
+    pictures.releaseLevels?.(list);
+  }
   function write(s, t, layer, list) {
     if (renderer.writeLayer) { renderer.writeLayer(t, layer, list); return; } // the WebGPU renderer, src/webgpu/people
     const target = gl.TEXTURE_2D_ARRAY, { state } = renderer; renderer.initTexture(t);
@@ -33,7 +39,7 @@ export function createArt({ THREE, renderer, base, sizes, pictures }) {
     list.forEach((l, k) => { if (s.packed) gl.compressedTexSubImage3D(target, k, 0, 0, layer, l.width, l.height, 1, s.gl, l.data); else gl.texSubImage3D(target, k, 0, 0, layer, l.width, l.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, l.data); }); state.unbindTexture();
   }
   // a lost graphics context comes back empty: fill every layer again
-  const again = () => { for (const s of stacks) for (const [layer, name] of s.filled) steps(name, s).then(l => jobs.push(() => { if (s.filled.get(layer) === name) upload(s, layer, l); }), () => {}); }; renderer.domElement?.addEventListener?.('webglcontextrestored', again);
+  const again = () => { for (const s of stacks) for (const [layer, name] of s.filled) steps(name, s).then(l => jobs.push(() => { if (s.filled.get(layer) === name) upload(s, layer, l); else pictures.releaseLevels?.(l); }), () => {}); }; renderer.domElement?.addEventListener?.('webglcontextrestored', again);
 
   const GROWS = !renderer.writeLayer; // the WebGPU renderer keeps the first texture it was given
   const skin = stack('uSkins', 'at_skin', sizes.skin, sizes.skin, 2), old = stack('uOlds', 'at_old', 736, 760, 2), weave = stack('uWeaves', 'at_weave', 256, 256, WEAVES, { use: 'mask', repeat: true });
@@ -44,7 +50,7 @@ export function createArt({ THREE, renderer, base, sizes, pictures }) {
   async function larger(p) {
     while (p.room > p.c.depth) {
       const depth = p.room, both = [p.c, p.n]; for (const s of both) s.next = picture(s.w, s.h, depth, s.use, false);
-      try { await Promise.all(both.flatMap(s => [...s.filled].map(([layer, name]) => steps(name, s).then(l => new Promise(ok => jobs.push(() => { if (s.next && s.filled.get(layer) === name) write(s, s.next, layer, l); ok(); })))))); }
+      try { await Promise.all(both.flatMap(s => [...s.filled].map(([layer, name]) => steps(name, s).then(l => new Promise(ok => jobs.push(() => { if (s.next && s.filled.get(layer) === name) write(s, s.next, layer, l); pictures.releaseLevels?.(l); ok(); })))))); }
       catch (e) { for (const s of both) { all.delete(s.next); s.next.dispose(); s.next = null; } throw e; }
       for (const s of both) { const old = s.texture.value; s.texture.value = s.next; s.next = null; s.depth = depth; all.delete(old); old.dispose(); }
     }
