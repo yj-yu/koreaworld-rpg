@@ -400,7 +400,6 @@ body.explore.mb-port:not(.nearby-mode):has(.ci-prompt[style*="block"]) #god-wish
 #mb-btn-jump { --symbol: var(--icon-jump); }
 #mb-btn-boost { --symbol: var(--icon-run); }
 #mb-btn-car { --symbol: var(--icon-car); }
-#mb-btn-fly { --symbol: var(--icon-suit); }
 #mb-btn-view { --symbol: var(--icon-view); }
 #mb-btn-auto { --symbol: var(--icon-auto); }
 #mb-btn-subway { --symbol: var(--icon-train); }
@@ -588,15 +587,13 @@ body.nearby-mode #mb-root[data-mode=walk] :is(#mb-btn-auto,#mb-btn-subway),
 body:is(.ui-modal,.ui-quiet,.photo-mode,.map-open,.hm-in,.ci-inside) #explore-use,
 body:has(#koop-me,#hud.xp,#ui-menu.open,#god-wish:not(.min)) #explore-use,
 #explore-use [hidden], #explore-use[hidden] { display: none !important; }
-html body.explore #mb-root[data-mode=walk] #mb-btn-fly::before { width: 26px; height: 26px; }
 body.nearby-mode.mb-port #mb-btn-fly { right: 79px; bottom: 103px; }
 body.nearby-mode.mb-port #mb-btn-boost { right: 109px; bottom: 28px; }
-/* 24차 비평: 걷는 동안 차 버튼이 숨겨져 내 차를 부르는 길이 두 단계 넘었다. 세로에서는 날기 왼쪽 빈자리에, 가로는 기본 자리(날기 오른쪽 위) */
-body.nearby-mode.mb-port #mb-root[data-mode=walk] #mb-btn-car { right: 142px; bottom: 103px; }
+/* 24차 비평: 걷는 동안 차 버튼이 숨겨져 내 차를 부르는 길이 두 단계 넘었다. 세로에서는 점프 위, 가로는 기본 자리 */
+body.nearby-mode.mb-port #mb-root[data-mode=walk] #mb-btn-car { right: 79px; bottom: 103px; }
 /* Keep both rows to the right of the floating joystick's 46vw touch zone. */
 @media (max-width: 382px) {
-  body.nearby-mode.mb-port #mb-root[data-mode=walk] #mb-btn-car { right: 109px; bottom: 111px; }
-  body.nearby-mode.mb-port #mb-root[data-mode=walk] #mb-btn-fly { right: 31px; bottom: 111px; }
+  body.nearby-mode.mb-port #mb-root[data-mode=walk] #mb-btn-car { right: 31px; bottom: 111px; }
 }
 #explore-use {
   position: fixed; z-index: 7; top: 55%; left: max(8px, min(60%, 100vw - 322px));

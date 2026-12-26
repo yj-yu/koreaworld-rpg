@@ -79,7 +79,7 @@ export function screens(game, ic) {
     if (index === 4) {
       head.querySelector('strong').textContent = '메뉴';
       const symbols = {
-        KeyJ:'quests', vehicle:'car', KeyV:'drive', KeyU:'train', 'race-btn':'route', KeyZ:'auto', KeyC:'view',
+        KeyJ:'quests', vehicle:'car', KeyG:'suit', KeyV:'drive', KeyU:'train', 'race-btn':'route', KeyZ:'auto', KeyC:'view',
         'life-pill':'life', 'npc-pill':'people', gov:'work', social:'pulse', whatif:'spark', pop:'people',
         econ:'grid', news:'book', twin:'box', 'sim-btn':'monitor', photo:'camera', KeyT:'moon',
         KeyN:'umbrella', KeyK:'shirt', 'net-btn':'talk', save:'star', link:'share', unstuck:'route',
