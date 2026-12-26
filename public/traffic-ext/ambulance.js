@@ -154,10 +154,10 @@ export function createService(c) {
   }
   // 차를 연다: 뒷문, 들것, 가방
   function unpack(job) {
-    const { run, kit } = job, m = run.ag.motion;
+    const { run, kit } = job, m = run.ag.motion; job.seats = null;
     job.van = kit ? kit.open() : openVan(THREE, scene, run.ag, mat, c.veil); job.bed = createStretcher(THREE, mat); job.bag = createBag(THREE, mat); job.gear = createGear(THREE, scene, mat, job.van, [job.bed.o, job.bag.o]);
     // 들것은 차 안에 접혀 있다. 좌표: b.x, b.z 가운데, b.y 바닥, b.yaw 머리 쪽, h 받침 높이, tuck 다리를 접은 정도
-    job.b = Object.assign(createWalker(crew.env, { r: .42, turnRate: 2.6 }), { h: ABOARD, tuck: 1, inside: true });
+    job.b = Object.assign(createWalker(crew.env, { r: .42, wide: .8, turnRate: 2.6, turnMax: 2.4, sweep: d => around(job, d) }), { h: ABOARD, tuck: 1, inside: true });
     if (kit?.foot) { Object.assign(job.b, { x: m[4], z: m[6], y: m[5], yaw: m[9], h: HIGH, tuck: 0, inside: false }); job.bedOut = true; } else aboard(job, kit?.inn ?? IN);
     job.bag.o.visible = false; job.bed.o.visible = !!kit?.foot;
   }
@@ -180,7 +180,8 @@ export function createService(c) {
   const wearOf = job => job.kit?.wear === 'doctor' ? flightWear : medicWear;
 
   // ---- 자리 ----
-  const SEATS = job => job.kit?.seats || [[1.45, .75], [-1.45, .75]]; // 대원이 내리고 타는 자리
+  // 대원이 내리고 타는 자리. 길가 쪽 문 앞이 울타리나 벽이면 차에 더 붙고, 그것도 안 되면 길 쪽으로 내린다
+  const SEATS = job => job.kit?.seats || (job.seats ||= [[1.45, .75], [[-1.45, .75], [-1.24, .75], [-1.24, -.4], [1.45, -.5]].find(q => { const { run } = job, y = run.ag.motion[5], p = run.place(...q); return !crew.env.test(y, .28, [])(...p) && crew.env.open(run.place(Math.sign(q[0]) * .95, q[1]), p, y); }) || [1.45, -.5]]);
   const facing = job => job.run.ag.motion[9];
   // 차 축 위의 들것 자리(ahead: 차 가운데에서 앞으로 m)
   function aboard(job, ahead) {
@@ -191,10 +192,45 @@ export function createService(c) {
   }
   // 환자 몸의 축: 발에서 머리 쪽 방향과 가슴 자리. e.x, e.z는 허리께다
   const body = e => { const hx = -sin(e.yaw), hz = -cos(e.yaw); return { hx, hz, x: e.x, y: e.y, z: e.z, cx: e.x + hx * .38, cz: e.z + hz * .38, head: atan2(hx, hz) }; };
-  // 환자의 왼쪽이나 오른쪽 가운데 벽이 없고 차에서 가까운 쪽
+  // 구급대원이 앉을 자리 { s, off, along }: 벽이나 울타리가 없고, 환자와 같은 쪽이며, 차에서 가까운 데. 양옆이 막혔으면 다리 쪽이나 머리맡
+  const KNEEL = [[.56, .38], [.56, 0], [.6, -.4], [0, 1.15]];
   function sides(job, from) {
-    const q = body(job.e), ok = crew.env.test(q.y, .3, crew.env.cars(q.x, q.z, 12)), score = s => { const x = q.cx + q.hz * .8 * s, z = q.cz - q.hx * .8 * s; return hypot(x - from.x, z - from.z) + (ok(x, z) ? 20 : 0); };
-    return score(1) <= score(-1) ? 1 : -1;
+    const q = body(job.e), shut = crew.env.test(q.y, .3, crew.env.cars(q.x, q.z, 12)); let best = null, low = Infinity;
+    for (const s of [1, -1]) KNEEL.forEach(([off, along], k) => {
+      const p = beside(q, s, off, along), v = hypot(p[0] - from.x, p[1] - from.z) + k * 3 + (shut(...p) ? 30 : 0) + (crew.env.open([q.x, q.z], p, q.y) ? 0 : 60);
+      if (v < low) { low = v; best = { s, off, along }; }
+    });
+    return best;
+  }
+  // 들것을 댈 자리 { x, z, yaw, s }: 들것과 미는 사람까지 울타리에 걸치지 않게 환자 곁, 안 되면 조금 돌려서, 그래도 안 되면 머리나 발 앞에
+  function dock(job) {
+    const q = body(job.e), side = job.side ?? sides(job, job.a).s, shut = crew.env.test(q.y, .3, crew.env.cars(q.x, q.z, 12)), L = []; let best = null, low = Infinity;
+    for (const turn of [0, .35, -.35, .7, -.7, 1.1, -1.1]) for (const s of [-side, side]) L.push([turn, s, .82 + Math.abs(sin(turn)) * .75, .05, s === side ? 3 : 0]);
+    for (const turn of [0, .5, -.5]) for (const along of [2, -2]) L.push([turn, -side, 0, along, 2]);
+    for (const [turn, s, off, along, extra] of L) {
+      const [x, z] = beside(q, s, off, along), yaw = q.head + turn, hx = sin(yaw), hz = cos(yaw); let v = Math.abs(turn) + extra;
+      for (const k of [.9, .45, 0, -.45, -.9, -1.55]) if (shut(x + hx * k, z + hz * k)) v += 10;
+      if (v < low && !crew.env.open([q.x, q.z], [x, z], q.y)) v += 40;
+      if (v < low) { low = v; best = { x, z, yaw, s }; }
+    }
+    return best;
+  }
+  // 들것을 돌릴 방향: 짧은 쪽으로 돌면 미는 사람이 울타리나 벽을 뚫고 지나가면 반대로 크게 돈다
+  function around(job, d) {
+    if (Math.abs(d) < .3) return d;
+    const { b } = job, wall = crew.env.test(b.y, .1, []), hits = a => { for (let k = .15; k < Math.abs(a); k += .15) { const y = b.yaw + Math.sign(a) * k; if ([1.55, .95].some(r => wall(b.x - sin(y) * r, b.z - cos(y) * r)) || wall(b.x + sin(y) * .95, b.z + cos(y) * .95)) return true; } return false; }, other = d - Math.sign(d) * 2 * PI;
+    if (!hits(d)) { job.shift = 0; return d; }
+    if (!hits(other)) return other;
+    // 어느 쪽으로도 못 돈다: 2초까지는 막은 것에서 물러나며 자리를 만든다. 그래도 좁으면 그냥 돌린다
+    const p = { x: b.x, z: b.z }; crew.env.push(p, 1.7, b.y); const w = hypot(p.x - b.x, p.z - b.z), k = min(1, .9 * job.dt / (w || 1));
+    if (w < .04 || (job.shift = (job.shift || 0) + job.dt) > 2) return d;
+    b.x += (p.x - b.x) * k; b.z += (p.z - b.z) * k; crew.env.push(b, b.r * .9, b.y); b.stuck = 0; return 0;
+  }
+  // 밀고 가는 들것 곁에서 걸을 자리: 옆이 막혔으면 반대쪽, 둘 다 막혔으면 미는 사람 뒤
+  function flank(b, s, ahead) {
+    const h = sin(b.yaw), k = cos(b.yaw), shut = crew.env.test(b.y, .28, []);
+    for (const q of [s, -s]) { const p = [b.x + k * .73 * q + h * ahead, b.z - h * .73 * q + k * ahead]; if (!shut(...p) && crew.env.open([b.x, b.z], p, b.y)) return p; }
+    return [b.x - h * 2.3, b.z - k * 2.3];
   }
   const beside = (q, s, off, along = .38) => [q.x + q.hx * along + q.hz * off * s, q.z + q.hz * along - q.hx * off * s];
 
@@ -207,9 +243,9 @@ export function createService(c) {
   function* medic(job) {
     const { m, e } = job; yield* ready(m); yield* wait(job, .5);
     job.bag.o.visible = true; job.carry = true;
-    const s = job.side = sides(job, m); let q = body(e);
+    const spot = sides(job, m); job.side = spot.s; let q = body(e);
     while (alive(job)) { // 환자가 밀려나면 따라간다
-      q = body(e); const [x, z] = beside(q, s, .56);
+      q = body(e); const [x, z] = beside(q, spot.s, spot.off, spot.along);
       if (m.go(x, z, { speed: HURRY, near: .1, face: [q.cx, q.cz] }) && !m.down) break;
       yield;
     }
@@ -233,8 +269,7 @@ export function createService(c) {
     job.carry = true; job.left = true;
     // 들것 곁을 따라 돌아와 뒷문을 닫는 것을 돕고 옆문으로 탄다
     while (job.b && !job.b.inside && !job.stowed && !job.end) {
-      const b = job.b, sd = job.side, tx = b.x + cos(b.yaw) * .72 * -sd, tz = b.z - sin(b.yaw) * .72 * -sd;
-      if (job.bedOut) m.go(tx + sin(b.yaw) * .5, tz + cos(b.yaw) * .5, { speed: ROLL + .5, near: .5 }); else break;
+      if (job.bedOut) m.go(...flank(job.b, -job.side, .5), { speed: ROLL + .5, near: .5 }); else break;
       yield;
     }
     const [x, z] = job.run.place(...SEATS(job)[1]);
@@ -246,9 +281,9 @@ export function createService(c) {
   function* lift(job) {
     const { a, m, b, e } = job, from = { x: e.x, y: e.y, z: e.z, yaw: e.yaw }, C = list(), m0 = [m.x, m.z]; job.lifting = true;
     for (let t = 0; t < 1.5 && alive(job); t += job.dt) {
-      const k = ease(t / 1.5), up = sin(PI * min(1, t / 1.5)) * .10, to = onBed(job);
-      C.place(e.id, job.id, { x: mix(from.x, to.x, k), y: mix(from.y, to.y, k) + up, z: mix(from.z, to.z, k), yaw: from.yaw });
-      { const q = body({ ...to, yaw: from.yaw }), [x, z] = beside(q, job.side, .74, .2); m.hold = { x: mix(m0[0], x, k), z: mix(m0[1], z, k), yaw: atan2(q.cx - x, q.cz - z), v: 0 }; } // 받치고 함께 다가간다
+      const k = ease(t / 1.5), up = sin(PI * min(1, t / 1.5)) * .10, to = onBed(job), yaw = from.yaw + atan2(sin(to.yaw - from.yaw), cos(to.yaw - from.yaw)) * k; // 들것이 돌아서 있으면 몸도 함께 돌린다
+      C.place(e.id, job.id, { x: mix(from.x, to.x, k), y: mix(from.y, to.y, k) + up, z: mix(from.z, to.z, k), yaw });
+      { const q = body({ ...to, yaw }), p = beside(q, job.side, .74, .2), [x, z] = crew.env.open([to.x, to.z], p, e.y) ? p : m0; m.hold = { x: mix(m0[0], x, k), z: mix(m0[1], z, k), yaw: atan2(q.cx - x, q.cz - z), v: 0 }; } // 받치고 함께 다가간다
       for (const p of [a, m]) p.act('push_bed', { arg: { p: p.local(mix(from.x, to.x, k), mix(from.y, to.y, k) + up + .12, mix(from.z, to.z, k)), wide: .26 } });
       yield;
     }
@@ -261,7 +296,7 @@ export function createService(c) {
   function* take(job, q, s) {
     const { a, b, e } = job; if (hypot(b.x - q.x, b.z - q.z) >= 2.4) { job.go = true; job.away = true; return; } // 바로 곁까지 못 왔다: 들어서 옮긴다
     for (let t = 0; t < 1.1; t += job.dt) { b.h = mix(HIGH, LOW, ease(t / 1.1)); push(job); yield; }
-    a.hold = null; const [x, z] = beside(body(e), s, 1.42, .25); yield* walk(job, a, x, z, { speed: WALK, near: .3, face: [q.cx, q.cz] }, 8);
+    a.hold = null; const w = beside(body(e), s, 1.42, .25), [x, z] = crew.env.open([b.x, b.z], w, b.y) ? w : foot(b); yield* walk(job, a, x, z, { speed: WALK, near: .3, face: [q.cx, q.cz] }, 8);
     const t0 = job.kneel || 0; while (alive(job) && !((job.kneel || 0) > t0 + CARE)) yield;
     for (let t = 0; t < 40 && alive(job) && e.who === 'player' && !job.held && dispatch.custody?.coming; t += job.dt) yield; // 다 온 경찰을 기다린다
     job.go = true; while (alive(job) && !job.loaded) yield;
@@ -276,7 +311,7 @@ export function createService(c) {
   function* onFoot(job) {
     const { a, b, e, run } = job; yield* ready(a);
     for (let t = 0; job.side == null && t < 5; t += job.dt) yield;
-    const q = body(e), s = -(job.side ?? sides(job, a)), [tx, tz] = beside(q, s, .82, .05); yield* roll(job, tx, tz, q.head, () => alive(job) && !job.away);
+    const q = body(e), { x: tx, z: tz, yaw: ty, s } = dock(job); yield* roll(job, tx, tz, ty, () => alive(job) && !job.away);
     if (alive(job) && !job.away) {
       if (hypot(b.x - q.x, b.z - q.z) < 2.4) yield* take(job, q, s);
       else { while (alive(job) && !job.away && !((job.kneel || 0) > CARE)) yield; if (alive(job) && !job.away) { yield* aided(job); b.h = HIGH; } } // 들것이 못 간 데까지는 안아 옮긴다
@@ -297,9 +332,9 @@ export function createService(c) {
     if (room && !job.away) {
       yield* slide(job, job.kit?.inn ?? IN, OUT, 1.9);
       job.bedOut = true;
-      const q = body(e), s = -(job.side ?? sides(job, a));
+      const q = body(e);
       if (alive(job)) {
-        const [tx, tz] = beside(q, s, .82, .05); yield* roll(job, tx, tz, q.head, () => alive(job) && !job.away);
+        const { x: tx, z: tz, yaw: ty, s } = dock(job); yield* roll(job, tx, tz, ty, () => alive(job) && !job.away);
         if (alive(job) && !onSpot(job) && !job.away) {
           yield* take(job, q, s);
         } else if (onSpot(job)) while (alive(job) && !job.done && !job.away) { push(job); yield; }
@@ -381,7 +416,7 @@ export function createService(c) {
     const { m, b, run } = job; yield* until(job, () => m.ready && !m.down, 6);
     { const [x, z] = run.place(-1.25, -3.6); yield* walk(job, m, x, z, { speed: WALK, near: .3, face: [b.x, b.z] }, 12); }
     while (!job.bedOut) { m.face([b.x, b.z]); yield; }
-    while (!job.end) { const s = sin(b.yaw), k = cos(b.yaw), x = b.x + k * .74 + s * .35, z = b.z - s * .74 + k * .35; m.go(x, z, { speed: ROLL + .5, near: .3, face: job.unload.done ? [b.x, b.z] : b.yaw }); yield; }
+    while (!job.end) { m.go(...flank(b, 1, .35), { speed: ROLL + .5, near: .3, face: job.unload.done ? [b.x, b.z] : b.yaw }); yield; }
   }
   const until = function* (job, f, sec) { for (let t = 0; t < sec; t += job.dt) { if (f()) return true; yield; } return false; };
   // 문 앞이다. 화면이 가려질 때까지 들것에 누워 있다가 응급실에서 이어진다

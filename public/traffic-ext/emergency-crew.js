@@ -20,7 +20,8 @@
 //   crew.give(m) -> { o, d, pose }            leaves the crew but keeps the body, for whoever moves it from now on
 //   crew.frame(dt, addOb)                     once a frame: moves everybody and makes traffic wait for them
 //   crew.dispose()
-// createWalker(env, o) is the walking alone (a stretcher uses it): { x, y, z, yaw, v, go, step }.
+// createWalker(env, o) is the walking alone (a stretcher uses it): { x, y, z, yaw, v, go, step }. o.wide: room it likes to have on its way (m).
+//   o.sweep = turn => turn: which way round it turns. o.turnMax: rad/s
 import { drivingBody, touch, strikePerson } from './street-contact.js';
 import { casualties as CA, harmOf, feetOf, STREET } from '../life/casualties.js';
 import { loadPerson, releaseCitizen, keepDoing } from '../npc/citizen-double.js';
@@ -28,6 +29,7 @@ import { loadPerson, releaseCitizen, keepDoing } from '../npc/citizen-double.js'
 const { sin, cos, atan2, hypot, min, max, abs, round, ceil } = Math;
 const LATE = 6; // 몸을 기다리는 시간(초)
 const CELL = .6, MARGIN = 14, NODES = 9000, SLICE = 260;
+const FAR = 40, MANY = 20000; // 가까이에 길이 없으면(긴 울타리) 이만큼(m, 칸)까지 넓혀 다시 찾는다
 const turn = (a, b) => atan2(sin(b - a), cos(b - a));
 
 /** 두 점 사이 직선에 막힌 데가 없나 */
@@ -60,13 +62,14 @@ export function* pathSteps(from, to, blocked, { cell = CELL, margin = MARGIN, li
       if (!a && !b || cx + a < 0 || cz + b < 0 || cx + a >= W || cz + b >= H) continue;
       const j = (cz + b) * W + cx + a;
       if (done.has(j) || wall(j) || a && b && (wall(cz * W + cx + a) || wall((cz + b) * W + cx))) continue;
+      if (i === start && !clear(from, at(j), blocked, .15)) continue; // 반올림한 첫 칸이 얇은 울타리 속이어도 건너편으로 나가지 않게
       const c = g.get(i) + (a && b ? 1.414 : 1) * cell;
       if (c < (g.get(j) ?? Infinity)) { g.set(j, c); prev.set(j, i); push(c + h(j), j); }
     }
   }
   if (bh > hypot(from[0] - to[0], from[1] - to[1]) - cell) return null;
   const raw = [at(best)]; for (let i = best; prev.has(i);) { i = prev.get(i); raw.push(at(i)); }
-  raw.reverse(); raw[0] = from; if (bh < cell * 1.5 && !blocked(to[0], to[1])) raw.push(to);
+  raw.reverse(); raw[0] = from; if (bh < cell * 1.5 && !blocked(to[0], to[1]) && clear(raw.at(-1), to, blocked, .15)) raw.push(to); // 울타리 바로 건너편에서 멈췄으면 뚫고 잇지 않는다
   // 곧게 갈 수 있는 데까지 잇는다
   const out = [raw[0]];
   for (let i = 0; i < raw.length - 1;) { let k = raw.length - 1; while (k > i + 1 && !clear(raw[i], raw[k], blocked)) k--; out.push(raw[k]); i = k; }
@@ -93,38 +96,62 @@ export function groundFor(c) {
       };
     },
     push(p, r, y) { return !!c.coll?.push?.(p, r, y + .6); },
+    /** 두 점 사이에 벽이나 울타리가 없나. 벽에 바짝 붙은 자리도 된다 */
+    open(a, b, y) { return clear(a, b, (x, z) => { probe.x = x; probe.z = z; return !!c.coll?.push?.(probe, .04, y + .6); }, .08); },
     height: (x, z, y) => c.surf(x, z, y + .5),
   };
+}
+
+/** 걸어갈 길을 여러 프레임에 나눠 찾는다. 몸이 넓은 것(w.wide)은 넉넉한 길을 먼저 찾고, 돌아갈 길이 가까이 없으면 더 멀리까지 본다. 끝나면 [[x, z], ...] 또는 null */
+function* wayFor(env, w, from, goal) {
+  const cars = env.cars((from[0] + goal[0]) / 2, (from[1] + goal[1]) / 2, 24 + hypot(goal[0] - from[0], goal[1] - from[1]) / 2), y = w.y;
+  let best = null, left = Infinity;
+  for (const [r, margin, limit] of [...(w.wide > w.r ? [[w.wide, MARGIN, NODES]] : []), [w.r, MARGIN, NODES], [w.r, FAR, MANY]]) {
+    const wall = env.test(y, r, cars), solid = env.test(y, r, []);
+    // 벽이나 울타리에 바짝 붙은 자리는 그쪽 면으로 조금 물러난 자리에서 잰다. 선 자리 둘레라고 울타리를 없는 것으로 치면 뚫고 가려다 낀다
+    const off = p => { if (!solid(...p)) return p; const q = { x: p[0], z: p[1] }; env.push(q, r, y); return hypot(q.x - p[0], q.z - p[1]) < r + .5 && !solid(q.x, q.z) ? [q.x, q.z] : p; };
+    const a = off(from), b = off(goal), jammed = solid(...a);
+    const shut = (x, z) => w.avoid?.(x, z) || (hypot(x - a[0], z - a[1]) > .7 ? wall(x, z) : !jammed && solid(x, z)); // 선 차에 걸친 자리와 빠져나올 데 없는 자리에서는 나갈 수 있게
+    const L = clear(a, b, shut) ? [b] : yield* pathSteps(a, b, shut, { margin, limit });
+    if (!L) continue;
+    const e = L.at(-1), d = hypot(e[0] - b[0], e[1] - b[1]), there = d < .01;
+    if (there && b !== goal && r > w.r && !env.test(y, w.r, cars)(...goal) && clear(b, goal, env.test(y, w.r, cars), .15)) L.push(goal);
+    if (d < left - .3) { best = L; left = d; }
+    if (there || r === w.r && d < 2.5 && wall(...b)) break; // 닿았다. 목표가 차 같은 것 속이면 그 곁까지면 된다
+  }
+  return best;
 }
 
 /** 걷는 일만: 목표까지 곧게, 막히면 돌아서 */
 export function createWalker(env, o = {}) {
   const w = {
-    x: 0, y: 0, z: 0, yaw: 0, v: 0, r: .3, at: true, lost: false, goal: null, look: null, path: null, job: null, turnRate: 9, ...o,
+    x: 0, y: 0, z: 0, yaw: 0, v: 0, r: .3, at: true, lost: false, goal: null, look: null, path: null, job: null, turnRate: 9, turnMax: 1e6, ...o,
     go(x, z, { speed = 1.5, near = .35, face = null } = {}) {
       const g = w.goal;
-      if (!g || hypot(g.x - x, g.z - z) > .25) { w.goal = { x, z, speed, near }; w.at = false; w.path = null; w.job = null; w.lost = false; w.plan = 0; w.t = 0; } else { g.speed = speed; g.near = near; }
+      const d = g ? hypot(g.x - x, g.z - z) : Infinity;
+      if (d > .25) {
+        w.goal = { x, z, speed, near }; w.at = false; w.lost = false; w.plan = 0; w.t = 0;
+        // 조금씩 움직이는 목표(밀고 가는 들것 곁)는 가던 길을 가면서 새 길을 찾는다. 매번 처음부터 찾으면 끝나지 않아 서 버린다
+        if (d < 2 && (w.path || w.job)) w.again = true; else { w.path = w.job = null; w.again = false; }
+      } else { g.speed = speed; g.near = near; }
       w.look = face;
       return w.at;
     },
     stop() { w.goal = null; w.path = w.job = null; w.at = true; },
     face(f) { w.look = f; },
-    route() {
-      const g = w.goal, cars = env.cars((w.x + g.x) / 2, (w.z + g.z) / 2, 24 + hypot(g.x - w.x, g.z - w.z) / 2), wall = env.test(w.y, w.r, cars), a = [w.x, w.z], b = [g.x, g.z];
-      const free = (x, z) => w.avoid?.(x, z) || hypot(x - a[0], z - a[1]) > .7 && wall(x, z); // 지금 선 자리가 벽에 살짝 걸려도 나갈 수 있게
-      if (clear(a, b, free)) { w.path = [b]; w.job = null; } else w.job = pathSteps(a, b, free);
-    },
+    route() { const g = w.goal; w.again = false; w.job = wayFor(env, w, [w.x, w.z], [g.x, g.z]); },
     step(dt) {
       const g = w.goal; let want = 0, yaw = w.look == null ? w.yaw : Array.isArray(w.look) ? atan2(w.look[0] - w.x, w.look[1] - w.z) : w.look;
       if (g && !w.at) {
         w.t += dt;
-        if (!w.path && !w.job) w.route();
+        if ((!w.path || w.again) && !w.job) w.route();
         if (w.job) { const r = w.job.next(); if (r.done) { w.job = null; w.path = r.value || [[g.x, g.z]]; w.lost = !r.value; } }
         const p = w.path;
         if (p) {
           while (p.length > 1 && hypot(p[0][0] - w.x, p[0][1] - w.z) < .3) p.shift();
           const dx = p[0][0] - w.x, dz = p[0][1] - w.z, d = hypot(dx, dz), full = hypot(g.x - w.x, g.z - w.z);
-          if (full < g.near || p.length < 2 && d < .3) { w.at = true; w.lost = full > g.near + 1.2; w.path = null; }
+          if (full >= g.near && p.length < 2 && d < .3 && (w.job || w.again)) yaw = w.yaw; // 새 길을 기다린다
+          else if (full < g.near || p.length < 2 && d < .3) { w.at = true; w.lost = full > g.near + 1.2; w.path = null; }
           else {
             yaw = atan2(dx, dz);
             const off = abs(turn(w.yaw, yaw)); want = off > 1.4 ? 0 : min(g.speed, (p.length < 2 ? .35 + d * 1.6 : g.speed)) * (1 - off * .5);
@@ -135,10 +162,10 @@ export function createWalker(env, o = {}) {
         }
       }
       w.px = w.x; w.pz = w.z;
-      w.yaw += turn(w.yaw, yaw) * min(1, dt * w.turnRate);
+      { let d = turn(w.yaw, yaw); if (w.sweep) d = w.sweep(d); d *= min(1, dt * w.turnRate); w.yaw += max(-w.turnMax * dt, min(w.turnMax * dt, d)); }
       w.v += max(-6 * dt, min(4 * dt, want - w.v)); if (w.at || !g) w.v = max(0, w.v - 5 * dt);
-      const n = { x: w.x + sin(w.yaw) * w.v * dt, z: w.z + cos(w.yaw) * w.v * dt };
-      if (w.v > .02) env.push(n, w.r * .9, w.y);
+      const n = { x: w.x, z: w.z }, k = max(1, ceil(w.v * dt / .15)); // 느린 화면에서 한 번에 얇은 울타리를 넘지 않게 나눠 걷는다
+      for (let i = 0; i < k; i++) { n.x += sin(w.yaw) * w.v * dt / k; n.z += cos(w.yaw) * w.v * dt / k; if (w.v > .02) env.push(n, w.r * .9, w.y); }
       w.x = n.x; w.z = n.z; w.settle(dt);
       return w.at;
     },
