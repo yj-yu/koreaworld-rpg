@@ -21,7 +21,10 @@ const records=(value,test)=>map(value)&&Object.entries(value).every(([key,x])=>t
 
 function validQuest(k,value) {
   if (k==='xp') return count(value);
-  if (['visited','jobsDone','gates'].includes(k)) return records(value,count);
+  // quests.js initializes jumps even on a new game. Both it and the job
+  // streak belong to the player, while the wallet stays with the citizen.
+  if (['visited','jobsDone','jumps','gates'].includes(k)) return records(value,count);
+  if (k==='shift') return fields(value,['n','at']) && count(value.n) && value.n>0 && count(value.at);
   if (k==='photos') return records(value,x=>fields(x,['name','takenAt'])&&text(x.name)&&count(x.takenAt));
   if (k==='lastMeal') return text(value);
   if (k==='returnTrip') return fields(value,['shop','file','x','z','atX','atZ']) &&

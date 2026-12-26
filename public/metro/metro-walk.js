@@ -793,7 +793,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     ticket.metres=(ticket.metres || 0)+r.metres[i]-r.metres[t.dock]+(laps ? laps*r.metres[(r.order.length-1)/2] : 0);
     if (dest.intercity && i!==t.dock)
       (ticket.rides ||= []).push([t.line.id,stopOf(t.line.id,r.order[t.dock]),stopOf(t.line.id,dest)]);
-    if (t.station!==dest) onJourney?.(t.station,dest,t.line.brand,r.times[i]-r.times[t.dock]-DWELL);
+    if (t.station!==dest) onJourney?.(t.station,dest,t.line.brand,r.times[i]-r.times[t.dock]-DWELL,interact()?.metroRun?.(t.station,dest));
     cancel();
     if(dest.intercity) portals.update(dest);
     enter(primary(dest),null,ticket,incoming);

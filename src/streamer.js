@@ -1111,6 +1111,11 @@ export function* roadCells(tx,tz,roads,sliced) {
   return cells;
 }
 
+// Lists lent to ChunkCollider._rb while it builds the road grid of a tile, and taken back: a few stay for the next tile.
+const rbFree = [];
+const rbLend = n => { for (let i = rbFree.length - 1; i >= 0; i--) if (rbFree[i].length >= n) return rbFree.splice(i, 1)[0]; return new Uint32Array(Mx(1024, n)); };
+const rbGrow = (T, used) => { const N = new Uint32Array(T.length * 2); N.set(T.subarray(0, used)); T.buffer.transfer?.(0); return N; };
+const rbBack = T => { if (!T.length) return; if (rbFree.length < 4) rbFree.push(T); else { let k = 0; for (let i = 1; i < 4; i++) if (rbFree[i].length < rbFree[k].length) k = i; if (rbFree[k].length < T.length) { rbFree[k].buffer.transfer?.(0); rbFree[k] = T; } else T.buffer.transfer?.(0); } };
 export class ChunkCollider {
   constructor() {
     this.quads = quadsOf; this.byChunk = new Map(); this._n = new Map();
@@ -1142,8 +1147,10 @@ export class ChunkCollider {
   }
   setRoad(key, pk, roads, prepared) {
     this._lastRoad.ck = NaN;
-    const nk = this._nk(key); this._g.delete(nk); this._pg.delete(nk);
+    const nk = this._nk(key), was = this._p.get(nk), half = this._pg.get(nk); this._g.delete(nk); this._pg.delete(nk);
+    if (half) rbBack(half.t);
     if (pk?.idx?.length) { this._p.set(nk, pk); this._wq.push(nk); } else this._p.delete(nk);
+    this._was = was === pk ? null : was; // the pack this tile had: evictChunk empties it
     // 일부 진입로는 원본 청크에서 수백 m 튀어나온다. 먼 차로의 20 m 칸만
     // 도로를 소유한 청크에 연결한다. 교체나 퇴출 때 같은 칸에서 이전 참조를 뺀다.
     const old = this._cells.get(nk);
@@ -1197,11 +1204,14 @@ export class ChunkCollider {
   _rg(nk) { const g = this._g.get(nk); return g !== undefined ? g : this._p.has(nk) ? (this._rb(nk, Infinity), this._g.get(nk)) : null; }
   _rb(nk, end) {
     const pk = this._p.get(nk); let st = this._pg.get(nk);
-    if (!st) this._pg.set(nk, st = { g: new Map(), i: 0 });
+    // The corners of a cell's surface triangles were pushed onto a list per cell, which grew by copying: 0.6 MB of short-lived lists a
+    // tile, 160 MB behind 40 s of flight. They are noted in one borrowed list (cell number, three corners) and laid out once at the end.
+    if (!st) this._pg.set(nk, st = { g: new Map(), i: 0, t: rbLend(pk.idx.length * 2), n: 0, c: 0 });
     const g = st.g, P = pk.pos, N = pk.norm, I = pk.idx, D = pk.detail;
+    let T = st.t, tn = st.n;
     const h2 = (u, v) => (P[u] - P[v]) ** 2 + (P[u + 2] - P[v + 2]) ** 2, vE = (u, v) => h2(u, v) < .04 && Ma(P[u + 1] - P[v + 1]) > .44;
     for (let i = st.i; i < I.length; i += 3) {
-      if (!(i % 192) && i > st.i && performance.now() > end) { st.i = i; return false; }
+      if (!(i % 192) && i > st.i && performance.now() > end) { st.i = i; st.n = tn; st.t = T; return false; }
       const i0 = I[i], a = i0 * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, det = D ? D[i0] : 0;
       if (det >= 3 && det <= 5) continue; // paint only, keep the underlying road height
       const ny = (N[a + 1] + N[b + 1] + N[c + 1]) / 3, y0 = Mn(P[a + 1], P[b + 1], P[c + 1]), y1 = Mx(P[a + 1], P[b + 1], P[c + 1]);
@@ -1209,19 +1219,24 @@ export class ChunkCollider {
       const surf = ny > .45 && (det >= 0 || Mn(d0, d1, d2) > .15 && y1 < heightAt((P[a] + P[b] + P[c]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3) + .95);
       const wall = !surf && det < 0 && Ma(ny) <= .45 && (vE(a, b) || vE(b, c) || vE(c, a));
       if (!surf && !wall) continue;
-      let nh, e;
-      if (wall) { nh = Mh(N[a], N[a + 2]); if (nh < .5) continue; e = d0 >= d1 && d0 >= d2 ? [a, b] : d1 >= d2 ? [b, c] : [c, a]; }
+      let nh, e0 = 0, e1 = 0;
+      if (wall) { nh = Mh(N[a], N[a + 2]); if (nh < .5) continue; if (d0 >= d1 && d0 >= d2) { e0 = a; e1 = b; } else if (d1 >= d2) { e0 = b; e1 = c; } else { e0 = c; e1 = a; } }
       const pad = wall ? 2.8 : .05;
       for (let ix = Mf((Mn(P[a], P[b], P[c]) - pad) / RCELL), x1 = Mf((Mx(P[a], P[b], P[c]) + pad) / RCELL); ix <= x1; ix++)
         for (let iz = Mf((Mn(P[a + 2], P[b + 2], P[c + 2]) - pad) / RCELL), z1 = Mf((Mx(P[a + 2], P[b + 2], P[c + 2]) + pad) / RCELL); iz <= z1; iz++) {
-          const ck = rcKey(ix, iz), cl = g.get(ck) || g.set(ck, { p: P, d: D, uv: pk.uv, s: [], w: [] }).get(ck);
-          if (surf) cl.s.push(a, b, c); else cl.w.push(P[e[0]], P[e[0] + 2], P[e[1]], P[e[1] + 2], y0, y1, N[a] / nh, N[a + 2] / nh);
+          const ck = rcKey(ix, iz), cl = g.get(ck) || g.set(ck, { p: P, d: D, uv: pk.uv, s: st.c++, w: [] }).get(ck); // s: the cell's number until the end
+          if (surf) { if (tn + 4 > T.length) T = rbGrow(T, tn); T[tn] = cl.s; T[tn + 1] = a; T[tn + 2] = b; T[tn + 3] = c; tn += 4; }
+          else cl.w.push(P[e0], P[e0 + 2], P[e1], P[e1 + 2], y0, y1, N[a] / nh, N[a + 2] / nh);
         }
     }
-    // The finished cells of a chunk share one packed list of corners. As plain arrays they took two to four times the room.
-    let n = 0; for (const cl of g.values()) n += cl.s.length;
-    const S = new Uint32Array(n); n = 0;
-    for (const cl of g.values()) { S.set(cl.s, n); cl.s = S.subarray(n, n += cl.s.length); cl.w = cl.w.slice(); }
+    // The finished cells of a chunk share one packed list of corners, in the order the triangles came.
+    const at = rbLend(st.c + 1).fill(0, 0, st.c + 1);
+    for (let k = 0; k < tn; k += 4) at[T[k] + 1] += 3;
+    for (let k = 0; k < st.c; k++) at[k + 1] += at[k];
+    const S = new Uint32Array(at[st.c]);
+    let o = 0; for (const cl of g.values()) { cl.s = S.subarray(at[o], at[o + 1]); cl.w = cl.w.slice(); o++; }
+    for (let k = 0; k < tn; k += 4) { const q = at[T[k]]; S[q] = T[k + 1]; S[q + 1] = T[k + 2]; S[q + 2] = T[k + 3]; at[T[k]] = q + 3; }
+    rbBack(T); rbBack(at);
     this._pg.delete(nk); this._g.set(nk, g); return true;
   }
   hasRoad(tx, tz) { return this._p.get(cKey(tx, tz)) || null; }
@@ -2969,6 +2984,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     cancelSign(e.key); if (e.pd) { if (!e.walls) drop(e.pd); e.pd = null; pDets = Mx(0, pDets - 1); }
     visual.evict(e); loaded.delete(e.key); if (e.lod === 'near') layWalls(e.tx, e.tz);
     collider.setChunk(e.key, null); collider.setRoad(e.key, null); if (ARCH_ON) archSet(e.key, null); inFl.delete(e.key);
+    // The road arrays stayed in memory for the collider and the walkers. With the tile gone nobody reads them, and left to the browser's
+    // next big clean up they pile up behind a flight: 47 MB in 40 s at 1,000 km/h on a phone's settings.
+    drop(collider._was, [...TILE, 'packed']); collider._was = null;
   }
 
   // Border tiles can be cached before the player crosses. Invalidate both
@@ -3003,7 +3021,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (archM) try { if (archD) { archD = false; archM.flush(archC); } archM.sync(); } catch (e) { archM = null; console.warn(e); }
     let fwd = fwdCam; if (fwdCam?.isCamera) lCam = fwdCam;
     fields?.update(pos);
-    collider.warm(2, pos.x, pos.z);
+    // From the air nothing treads the roads. A fast flight built the collision grid of every tile it passed, 160 MB of short-lived
+    // lists in 40 s on a phone's settings. Whoever asks for a road still gets its grid at once (roadAt), and the queue goes on, the
+    // nearest tile first, as soon as the flight slows or comes down.
+    if (!(vel && vel.x * vel.x + vel.z * vel.z > 3600 && pos.y - heightAt(pos.x, pos.z) > 40)) collider.warm(2, pos.x, pos.z);
     // 창 불 점등률: 게임 시계(__game.clockH)가 있으면 시각 곡선(windowRatesForHour: 업무 층은 21시 넘어 꺼지고 주거는 23시부터 잠듦)을 2초마다,
     //   없으면 하늘 시간대 프리셋(setTod) 그대로
     if (--winT <= 0) { winT = 120; windSync(globalThis.__game?.weather); snowLineSync(); { const la = SEOUL_ORIGIN.lat - (pos?.z || 0) / SEOUL_ORIGIN.kz, gy = heightAt(pos?.x || 0, pos?.z || 0), ts = treeSeason(Date.now(), la, gy); SWAY_U.uBloom.value = cherryBloom(Date.now(), la, gy, SEOUL_ORIGIN.lon + (pos?.x || 0) / SEOUL_ORIGIN.kx); SWAY_U.uAut.value = ts.k === 'autumn' ? ts.a : 0; sgSync(ts); const tt = seasonTint(ts); mats.tree1.color.setRGB(tt[0], tt[1], tt[2]); } const h = globalThis.__game?.clockH?.(); if (h >= 0) { const su = sunSetAt(SEOUL_ORIGIN.lat - (pos?.z || 0) / SEOUL_ORIGIN.kz, SEOUL_ORIGIN.lon + (pos?.x || 0) / SEOUL_ORIGIN.kx); _px.uWindowRates.value = windowRatesForHour(h, restDayNow(), su?.set, su?.rise, occK(globalThis.__game?.streamer?.korea?.detectRegion?.(SEOUL_ORIGIN.lat - (pos?.z || 0) / SEOUL_ORIGIN.kz, SEOUL_ORIGIN.lon + (pos?.x || 0) / SEOUL_ORIGIN.kx)?.sido)); } }

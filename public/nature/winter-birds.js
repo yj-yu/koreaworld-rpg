@@ -1,0 +1,83 @@
+// Winter flocks of the provinces: finds the site near the player, reads the season and the clock, and tells the two drawings what to show.
+// At most two draws and 20,000 triangles at any hour: feeding birds and lines are never up together.
+import { SITES, feeding, lines, season, sunHours, teal } from './winter-birds-plan.js';
+import { LINES, SEEN, createBirdFlocks, drawn } from './bird-flocks.js';
+import { createFieldBirds } from './field-birds.js';
+import { today } from './farmland.js';
+import { moment } from './tidal-flats.js';
+
+const { hypot, max, min, ceil } = Math;
+
+export function createWinterBirds(env, scene) {
+  const flocks = createBirdFlocks(env, scene);
+  const fields = createFieldBirds(env, scene);
+  const stats = { site: '', teal: 0, lines: 0, fly: 0, fields: fields.stats };
+  const day = today();
+  const share = season(day);
+  let places = null;
+  let fly = 0;
+  let last = 0;
+  let shown = false;
+
+  function hide() {
+    if (!shown) return;
+    shown = false;
+    stats.site = '';
+    stats.teal = stats.lines = 0;
+    flocks.teal(0);
+    flocks.lines(0);
+    fields.tick(0, 0, null);
+  }
+  /** Metres of every site, once the origin of the world is known */
+  function locate() {
+    return SITES.map(site => {
+      const [fx, fz] = env.xz(site.field[0], site.field[1]);
+      const [x, z] = site.lake ? env.xz(site.lake[0], site.lake[1]) : [fx, fz - 3500]; // those of Cheorwon sleep further north
+      return { site, lake: { x, z, r: site.lake?.[2] || 0 }, field: { x: fx, z: fz }, centre: [fx, fz] };
+    });
+  }
+  const level = (p, up) => ({ x: p.x, y: (env.H(p.x, p.z) || 0) + up, z: p.z, r: p.r });
+
+  return {
+    stats,
+    tick(px, pz, light, glow) {
+      const game = globalThis.__game;
+      if (share < .03 || !game) return hide();
+      places ||= locate();
+      const near = places.map(p => ({ p, d: min(hypot(p.lake.x - px, p.lake.z - pz), hypot(p.field.x - px, p.field.z - pz)) })).sort((a, b) => a.d - b.d)[0];
+      if (near.d > SEEN) return hide();
+      shown = true;
+      const { p } = near;
+      const { site } = p;
+      const hour = game.hour ?? 12;
+      const sun = sunHours(site.field, moment(game));
+      const storm = game.weather?.mode === 'storm';
+      const dim = max(.2, 1 - .8 * (glow || 0));
+      stats.site = site.name;
+
+      // teal. A boat among them sends them up at any hour
+      const plan = teal(hour, sun);
+      const boat = site.teal && hypot(p.lake.x - px, p.lake.z - pz) < p.lake.r + 90;
+      const goal = boat ? 1 : plan.fly;
+      const now = performance.now();
+      const dt = min(1, (now - last) / 1000);
+      last = now;
+      fly += max(-dt / 14, min(dt / 9, goal - fly));
+      stats.fly = fly;
+      stats.teal = site.teal && plan.here && !storm ? drawn(site.teal, share, env.low) : 0;
+      flocks.teal(stats.teal, level(p.lake, 0), p.field, { fly, gone: plan.gone }, dim);
+
+      // lines at dusk and dawn, birds on the paddies in between
+      const way = storm ? 0 : lines(hour, sun);
+      stats.lines = way ? ceil(LINES * share) : 0;
+      const [a, b] = [level(p.field, 0), level(p.lake, 0)];
+      const cranes = site.cranes[0] + site.cranes[1] + site.cranes[2];
+      flocks.lines(stats.lines, way > 0 ? a : b, way > 0 ? b : a, cranes > .4 ? 1.9 : 1.6, dim);
+      fields.tick(px, pz, !way && feeding(hour, sun) ? { site, centre: p.centre, day, share } : null, light);
+    },
+    dispose() {
+      flocks.dispose();
+      fields.dispose();
+    },
+  };
+}

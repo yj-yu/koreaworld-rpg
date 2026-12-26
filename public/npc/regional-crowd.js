@@ -1054,15 +1054,16 @@ export const metroUpRate = (h, wkEnd) => (!wkEnd && h >= 17.5 && h < METRO_EVE ?
 // 5:15(첫차 기다림)부터 막차 출발 0:00까지, 올라오는 사람은 첫 열차가 닿는 5:35부터 막차가 닿는 0:45까지. 도시, 노선마다 몇십 분
 // 다름(일반적인 운행 시간을 어림한 추정). 그 밖에는 출입구가 닫혀(셔터) 아무도 드나들지 않음
 export const METRO_HOURS = { down: [5.25, 24], up: [5.6, 24.75] };
-export const metroOpen = (h, way, late = 0) => { if (!Number.isFinite(h)) return 1; const [a, b] = METRO_HOURS[way], x = h < 3 ? h + 24 : h; return x >= a && x < Math.max(b, late) ? 1 : 0; };
+export const metroOpen = (h, way, late = 0, H = METRO_HOURS) => { if (!Number.isFinite(h)) return 1; const [a, b] = H[way], x = h < 3 ? h + 24 : h; return x >= a && x < Math.max(b, late) ? 1 : 0; };
+const openIn = metroOpen; // createMetroFlow binds a station's own hours under the same name
 // Seoul exits come up in waves: a train empties at the platform and its passengers reach the street some 35 s later (stairs and
 // gates), most within the first minute. Headways follow app-ext/subway.js metroSchedule (3 min at the weekday peaks, 5.5 off
 // peak, 7 weekends, 8 to 9 late). Two trains (one each way) per station, phases hashed from a 400 m cell so the exits of one
 // station mostly share them; a quarter of the people coming up is steady (transfers, slow walkers). Shape and delay estimated.
 export const PULSE = { delay: 35, span: 60, steady: .25 };
 export const seoulHeadway = (h, wkEnd) => { const x = ((h % 24) + 24) % 24; if (!wkEnd && ((x >= 7.5 && x < 9) || (x >= 18 && x < 20))) return 3; if (x < 7 || x >= 22.5) return wkEnd ? 9 : 8; return wkEnd ? 7 : 5.5; };
-export function metroPulse(m, now, h, wkEnd) {
-  const H = seoulHeadway(h, wkEnd) * 60, hk = (Math.imul(Math.floor(m.mx / 400), 0x9e3779b1) ^ Math.imul(Math.floor(m.mz / 400), 0x85ebca6b)) >>> 0, pk = 2 * H / PULSE.span;
+export function metroPulse(m, now, h, wkEnd, hw) { // hw: this station's own minutes between trains (provincial lines)
+  const H = (hw || seoulHeadway(h, wkEnd)) * 60, hk = (Math.imul(Math.floor(m.mx / 400), 0x9e3779b1) ^ Math.imul(Math.floor(m.mz / 400), 0x85ebca6b)) >>> 0, pk = 2 * H / PULSE.span;
   let f = 0;
   for (let s = 0; s < 2; s++) { const ph = ((hk >>> (s * 11)) & 2047) / 2048 * H, age = ((now + ph) % H + H) % H - PULSE.delay; if (age >= 0 && age < PULSE.span) f += pk * (1 - age / PULSE.span); }
   return PULSE.steady + (1 - PULSE.steady) * f / 2;
@@ -1100,8 +1101,11 @@ export function createMetroFlow(opt = {}) {
     const ctx = withEnv(ctx0, api.env), live = roster(crowd, api.env);
     hw.cap = Math.max(2, Math.round((crowd?.length || 0) * HOME_CAP));
     for (const L of [pool, walkers, downs, hw.L]) for (let i = L.length - 1; i >= 0; i--) if (!live.has(L[i].a)) { restoreRb(L[i].a); L.splice(i, 1); }
-    const wx = metroWx(ctx.wkEnd, ctx.h), lt = w => Math.max(nyeMetro(), opt.late && !ctx.wkEnd ? opt.late[w] : 0), r0 = metroRate(ctx.h, ctx.wkEnd) * wx * metroOpen(ctx.h, 'down', lt('down')) / 60, rU = metroUpRate(ctx.h, ctx.wkEnd) * wx * metroOpen(ctx.h, 'up', lt('up')) / 60;
     const near = (mx || []).map(m => [Math.hypot(m.mx - ctx.px, m.mz - ctx.pz), m]).filter(q => q[0] <= METRO_NEAR).sort((a, b) => a[0] - b[0]).slice(0, METRO_MAX);
+    // api.times (provincial lines, journey/metro-times.js entranceFlow): the real hours and mean headway of the nearest station
+    // (urban rail standard data) instead of METRO_HOURS and a steady stream; null until its table is in, or for an unknown station
+    const real = api.times && near.length && api.times((near.find(q => q[1].city) || near[0])[1], ctx.h) || null, HR = real?.hours, wave = opt.pulse || real?.headway, metroOpen = HR ? (h, w, late) => openIn(h, w, late, HR) : openIn;
+    const wx = metroWx(ctx.wkEnd, ctx.h), lt = w => Math.max(nyeMetro(), opt.late && !ctx.wkEnd ? opt.late[w] : 0), r0 = metroRate(ctx.h, ctx.wkEnd) * wx * metroOpen(ctx.h, 'down', lt('down')) / 60, rU = metroUpRate(ctx.h, ctx.wkEnd) * wx * metroOpen(ctx.h, 'up', lt('up')) / 60;
     let n = 0;
     for (const [, m] of near) {
       n++;
@@ -1109,14 +1113,14 @@ export function createMetroFlow(opt = {}) {
       const hk = (Math.imul(Math.round(m.x * 10), 0x9e3779b1) ^ Math.imul(Math.round(m.z * 10), 0x85ebca6b)) >>> 0;
       // start phases hashed from the place (reproducible), each way in [0, 1)
       const t = (acc.get(k) || [(hk & 1023) / 1024, ((hk >>> 10) & 1023) / 1024])
-        .map((v, i) => v + (opt.rate ? opt.rate(m, ctx)[i] / 60 : (i ? r0 : rU * (opt.pulse ? metroPulse(m, now, ctx.h, ctx.wkEnd) : 1)) * metroEvent(m) * (opt.k || 1) * (opt.real ? stationHourF(m.s, ctx.h, ctx.wkEnd, i) : 1)) * dt);
+        .map((v, i) => v + (opt.rate ? opt.rate(m, ctx)[i] / 60 : (i ? r0 : rU * (wave ? metroPulse(m, now, ctx.h, ctx.wkEnd, real?.headway) : 1)) * metroEvent(m) * (opt.k || 1) * (opt.real ? stationHourF(m.s, ctx.h, ctx.wkEnd, i) : 1)) * dt);
       // up: from 1.2 m inside the canopy (top of the stairs) out of the mouth, then 12 to 18 m along the pavement
       if (t[0] >= 1) {
         t[0] -= 1;
         let a = pool.shift()?.a;
         if (!a) a = backgroundWalker(crowd, ctx);
         // a train wave can outrun the people free to borrow: keep up to 4 waiting for the next free one (Seoul pulse only)
-        if (!a && opt.pulse) t[0] = Math.min(t[0] + 1, 4);
+        if (!a && wave) t[0] = Math.min(t[0] + 1, 4);
         if (a) {
           saveRb(a);
           const h = (stats.up * 2654435761) >>> 0, L = 12 + (h % 7), x0 = m.mx + fx * -1.2, z0 = m.mz + fz * -1.2, x1 = m.mx + fx * 3, z1 = m.mz + fz * 3;
@@ -1150,7 +1154,7 @@ export function createMetroFlow(opt = {}) {
     for (let i = walkers.length - 1; i >= 0; i--) { const w = walkers[i], a = w.a; if (Math.hypot(a.x - w.end[0], a.z - w.end[1]) < 0.8 || now - w.t > 40) { a.ab = 1; walkers.splice(i, 1); pool.push({ a, t: now }); } }
     for (let i = pool.length - 1; i >= 0; i--) { const p = pool[i], b = p.a._rb; if (now - p.t > 30 && (!b || ctx.unseen(b.x, b.z))) { restoreRb(p.a); pool.splice(i, 1); } }
   }
-  const api = { frame, stats, env: null, get pool() { return pool.length; }, get walking() { return walkers.length + downs.length; }, get homing() { return hw.L.length + hw.Q.length; }, get homers() { return hw.L; } };
+  const api = { frame, stats, env: null, times: null, get pool() { return pool.length; }, get walking() { return walkers.length + downs.length; }, get homing() { return hw.L.length + hw.Q.length; }, get homers() { return hw.L; } };
   return api;
 }
 

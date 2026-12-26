@@ -1,4 +1,8 @@
 {
+  "운수사": "Unsusa",
+  "귀신사": "Gwisinsa",
+  "천은사": "Cheoneunsa",
+  "정혜사": "Jeonghyesa",
   "동본원사": "Dongbonwonsa",
   "청룡사": "Cheongnyongsa",
   "칠장사": "Chiljangsa",
@@ -25723,4 +25727,6 @@
   "졸음쉼터": "Rest stop",
   "휴게소": "Service area",
   " 방향": " bound"
+  "도시철도 표준데이터 운행정보 (부산, 대구, 대전, 광주)": "National urban rail standard data, service tables (Busan, Daegu, Daejeon, Gwangju)",
+  "국토교통부, 국가철도공단 (iseohyun/transit 가공본)": "Ministry of Land, Infrastructure and Transport, Korea National Railway (as reduced by iseohyun/transit)"
 }

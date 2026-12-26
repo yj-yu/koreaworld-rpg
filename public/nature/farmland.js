@@ -12,6 +12,7 @@ import {
   SECTIONS, strip, cross, PIECE_HEAD, PIECE_NORMAL, PIECE_PLACE, PIECE_PAINT, TREE_HEAD, TREE_PLACE, TREE_PAINT,
 } from './farmland-shapes.js';
 import { PAN, STORE, making, saltBlocks } from './salt-pans.js';
+import { openFields } from './winter-birds-plan.js';
 import { hung, placeYards, standing, yardAt } from './drying-racks.js';
 
 const { hypot, floor, ceil, round, max, min, abs, atan2, cos, sin, PI } = Math;
@@ -54,6 +55,7 @@ export function createFarmland(env, scene) {
   const solids = new Map();
   let data = null;
   let salt = new Set(); // blocks of salt pans
+  const wintering = openFields(env.xz); // where cranes and geese feed
   const yards = standing(day) ? placeYards(env.xz) : []; // fish dried in the wind
   let asked = false;
   let dead = false;
@@ -194,7 +196,7 @@ export function createFarmland(env, scene) {
     const region = regionAt(data, x, z);
     const yard = yardAt(yards, i, j, x, z);
     if (yard && region) region.fish = yard.fish;
-    const farm = yard && slope < .24 ? 'racks' : salt.has(i + ',' + j) && slope < .05 ? 'salt' : farmOf(i, j, region, slope);
+    const farm = yard && slope < .24 ? 'racks' : salt.has(i + ',' + j) && slope < .05 ? 'salt' : wintering(x, z) ? 'rice' : farmOf(i, j, region, slope);
     if (farm === 'plain') return none;
     yield;
     const angle = direction(x, z, i, j);

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { QUEST, PHONE, ACTIVE } from '../life-state.mjs';
 import { openSlot,openTransfer } from './slots.mjs';
 import { openPlaySlot } from './exchange.mjs';
-import { JOURNEY,PENDING } from './progress.mjs';
+import { JOURNEY,PENDING,slotKeys } from './progress.mjs';
 import { policyAt } from '../../../public/economy/econ-core.js';
 import { recall } from '../../../public/economy/job-shift.js';
 import { normPolicy } from '../../../public/gov/gov-model.js';
@@ -24,6 +24,44 @@ const wallet=won=>({[QUEST]:JSON.stringify({won,xp:22}),[PHONE]:'{"ct":[],"wall"
 const balance=slot=>JSON.parse(slot.rows[QUEST]).won;
 
 try {
+  // 놀이공원 입장 날짜는 플레이어에게 속하며 저장소에는 JSON 따옴표가 없다.
+  {
+    const keys=['rides','everland','seoulland','gyeongju'].map(p=>'seoulworld-rpg:'+p+'-pass');
+    const from=await profile('park'),to=await profile('park','b'),handoff=file('park');
+    const day='2024-02-29';
+    assert.ok(keys.every(k=>slotKeys.includes(k)));
+    await from.save({[QUEST]:'{"won":20000}',...Object.fromEntries(keys.map(k=>[k,day]))});
+    from.exportTo(handoff);
+    const ticket=await openTransfer(handoff);
+    await to.importFrom(handoff);
+    const reopened=await profile('park','b');
+    for (const k of keys) {
+      assert.equal(ticket.player.records[k],day);
+      assert.ok(!Object.hasOwn(ticket.life.rows,k));
+      assert.equal(reopened.rows[k],day);
+    }
+    assert.equal(await reopened.save(reopened.rows),false);
+    for (const bad of ['2025-02-29','2026-02-30',JSON.stringify(day)])
+      await assert.rejects(()=>reopened.save({...reopened.rows,[keys[0]]:bad}),/Unexpected local gameplay record/);
+    assert.equal(reopened.stamp,ticket.stamp);
+  }
+
+  // A new character has an empty jumps map. Completed jobs also carry
+  // the real-time streak used by public/quests/shift.js.
+  {
+    const slot=await profile('work');
+    const save=q=>slot.save({[QUEST]:JSON.stringify({won:1250,...q})});
+    await save({jumps:{}});
+    const work={jobsDone:{taxi:4},jumps:{taxi:1},shift:{n:3,at:1798300000000}};
+    await save(work);
+    const reopened=await profile('work'), stamp=reopened.stamp;
+    assert.deepEqual(JSON.parse(reopened.rows[QUEST]),{won:1250,...work});
+    for (const bad of [{jumps:{taxi:-1}},{jumps:['fare']},{shift:{n:0,at:1}},
+      {shift:{n:1,at:'1'}},{shift:{...work.shift,private:true}},{unknown:true}])
+      await assert.rejects(()=>save(bad),/Unexpected quest state/);
+    assert.equal((await profile('work')).stamp,stamp);
+  }
+
   // A real v1 export made before the monthly ledger belonged to each body.
   const legacy=file('before-monthly');
   const stamp='6d8dcb362210f213b0d5ec7c588dd422cb4b957ac0be9915adb8b9aec4ca8a80';

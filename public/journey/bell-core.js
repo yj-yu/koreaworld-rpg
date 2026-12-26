@@ -11,7 +11,8 @@ export const BELL_R = 60, MIN_BEATS = 2, WIN = 0.12, TAU = 22, BELL_XP = 15;
 export const MODES = [64.06, 64.38], BEAT_HZ = MODES[1] - MODES[0];
 // [이름, 시작 시, 끝 시, 타종 수]
 export const SERVICES = [['새벽 예불', 3.5, 5, 28], ['저녁 예불', 17.5, 19.5, 33]];
-const SKIP = /묘|사당|향교|서원/;
+// 충렬사는 사당이다. 세종 산일제사는 방직 공장이고 목포의 옛 별원은 현재 전시관이다.
+const SKIP = /묘|사당|향교|서원|충렬사|공장|구 동본원사 목포별원/;
 
 // 절 이름: 'OO사'(두 글자 넘게; 청사, 역사(역 건물), 객사, 당사, 기숙사 아님) 낱말. 'OO사지'(절터)는 낱말 끝이 '지'라 안 걸림
 export function templeName(name) {
@@ -83,26 +84,27 @@ export const TEMPLES = [
   ["gokseong-taeansa-gwangja-stupa","태안사",35.13116,127.38694],["hwasun-ssangbongsa-cheolgam-stupa","쌍봉사",34.88829,127.05922],
   ["chuncheon-cheongpyeongsa-hoejeonmun","청평사",37.98616,127.80896],["inje-baekdamsa","백담사",38.16510,128.37453],
   ["hongcheon-sutasa","수타사",37.69854,127.95923],["ganghwa-bomunsa","보문사",37.68855,126.32145],["namyangju-sujongsa","수종사",37.57105,127.30255],
-  ["yangpyeong-yongmunsa","용문사",37.55030,127.57125],["busan-chungnyeolsa","충렬사",35.20155,129.09598],
-  ["busan-haedong-yonggungsa","해동용궁사",35.18842,129.22310],["cheongdo-unmunsa","운문사",35.66128,128.96029],["gimcheon-jikjisa","직지사",36.11702,128.00447],
-  ["gyeongju-girimsa","기림사",35.83813,129.40347],["hadong-ssanggyesa-daeungjeon","쌍계사",35.23318,127.64964],
-  ["miryang-pyochungsa","표충사",35.53253,128.96101],["sancheong-daewonsa-pagoda","대원사",35.35608,127.80684],
-  ["tongyeong-chungnyeolsa","충렬사",34.84683,128.41745],["busan-samgwangsa","삼광사",35.17502,129.04341],["changnyeong-gwallyongsa","관룡사",35.53195,128.55346],
-  ["chilgok-songnimsa","송림사",35.98217,128.57765],["gyeongju-golgulsa","골굴사",35.80337,129.40539],["sokcho-sinheungsa","신흥사",38.17598,128.48439],
-  ["jeju-yakcheonsa","약천사",33.24621,126.44946],["jangseong-baegyangsa-ssanggyeru","백양사",35.44003,126.88414],
-  ["gunsan-dongguksa","동국사",35.98277,126.70751],["gochang-seonunsa-daeungbojeon","선운사",35.49724,126.57822],
-  ["anseong-cheongnyongsa-daeungjeon","청룡사",36.91353,127.28907],["anseong-chiljangsa-daeungjeon","칠장사",37.02658,127.39754],
-  ["anseong-seoknamsa-yeongsanjeon","석남사",36.93989,127.30675],["buan-gaeamsa-daeungjeon","개암사",35.66286,126.64981],
-  ["cheongdo-daebisa-daeungjeon","대비사",35.65632,128.93608],["cheongdo-daejeoksa-geungnakjeon","대적사",35.71599,128.71973],
-  ["cheongyang-janggoksa-lower-daeungjeon","장곡사",36.41741,126.85971],["gochang-chamdangam-daeungjeon","선운사",35.49305,126.56379],
-  ["goheung-neunggasa-daeungjeon","능가사",34.63881,127.41408],["haenam-mihwangsa-daeungjeon","미황사",34.38296,126.57787],
-  ["iksan-sungnimsa-bogwangjeon","숭림사",36.08179,126.91561],["mokpo-dongbonwonsa","동본원사",34.78969,126.38421],
+  ["yangpyeong-yongmunsa","용문사",37.55030,127.57125],["busan-haedong-yonggungsa","해동용궁사",35.18842,129.22310],
+  ["cheongdo-unmunsa","운문사",35.66128,128.96029],["gimcheon-jikjisa","직지사",36.11702,128.00447],["gyeongju-girimsa","기림사",35.83813,129.40347],
+  ["hadong-ssanggyesa-daeungjeon","쌍계사",35.23318,127.64964],["miryang-pyochungsa","표충사",35.53253,128.96101],
+  ["sancheong-daewonsa-pagoda","대원사",35.35608,127.80684],["busan-samgwangsa","삼광사",35.17502,129.04341],
+  ["changnyeong-gwallyongsa","관룡사",35.53195,128.55346],["chilgok-songnimsa","송림사",35.98217,128.57765],["gyeongju-golgulsa","골굴사",35.80337,129.40539],
+  ["sokcho-sinheungsa","신흥사",38.17598,128.48439],["jeju-yakcheonsa","약천사",33.24621,126.44946],
+  ["jangseong-baegyangsa-ssanggyeru","백양사",35.44003,126.88414],["gunsan-dongguksa","동국사",35.98277,126.70751],
+  ["gochang-seonunsa-daeungbojeon","선운사",35.49724,126.57822],["anseong-cheongnyongsa-daeungjeon","청룡사",36.91353,127.28907],
+  ["anseong-chiljangsa-daeungjeon","칠장사",37.02658,127.39754],["anseong-seoknamsa-yeongsanjeon","석남사",36.93989,127.30675],
+  ["buan-gaeamsa-daeungjeon","개암사",35.66286,126.64981],["cheongdo-daebisa-daeungjeon","대비사",35.65632,128.93608],
+  ["cheongdo-daejeoksa-geungnakjeon","대적사",35.71599,128.71973],["cheongyang-janggoksa-lower-daeungjeon","장곡사",36.41741,126.85971],
+  ["gochang-chamdangam-daeungjeon","선운사",35.49305,126.56379],["goheung-neunggasa-daeungjeon","능가사",34.63881,127.41408],
+  ["haenam-mihwangsa-daeungjeon","미황사",34.38296,126.57787],["iksan-sungnimsa-bogwangjeon","숭림사",36.08179,126.91561],
   ["nonsan-ssanggyesa-daeungjeon","쌍계사",36.10551,127.20585],["sancheong-yulgoksa-daeungjeon","율곡사",35.41641,127.96661],
   ["seosan-gaesimsa-daeungjeon","개심사",36.74705,126.59042],["uiseong-daegoksa-beomjongnu","대곡사",36.49020,128.37766],
   ["wanju-hwaamsa-geungnakjeon","화암사",36.06642,127.28716],["wanju-songgwangsa-daeungjeon","송광사",35.88577,127.24175],
   ["wanju-wibongsa-bogwangmyeongjeon","위봉사",35.91049,127.25679],["yangsan-sinheungsa-daegwangjeon","신흥사",35.42648,128.95084],
   ["yeongcheon-baekheungam-geungnakjeon","은해사",35.99662,128.76773],["yeongju-seonghyeolsa-nahanjeon","성혈사",36.95073,128.54295],
-  ["uljin-bulyeongsa","불영사",36.94102,129.27389],
+  ["uljin-bulyeongsa","불영사",36.94102,129.27389],["busan-unsusa-daeungjeon","운수사",35.18358,129.01270],
+  ["gimje-gwisinsa-daejeokgwangjeon","귀신사",35.74532,127.04696],["gurye-cheoneunsa-geungnakbojeon","천은사",35.27391,127.47633],
+  ["namhae-yongmunsa-daeungjeon","용문사",34.78813,127.92316],["suncheon-jeonghyesa-daeungjeon","정혜사",35.06200,127.51429],
 ];
 export const templeTable = toXZ => TEMPLES.map(([id, name, la, lo]) => { const [x, z] = toXZ(la, lo); return { id, name, x, z }; });
 export function templeAt(sites, x, z) {

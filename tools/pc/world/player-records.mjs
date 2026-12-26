@@ -55,7 +55,16 @@ const parts={
     ckN:r=>all(r,year),bike:count,lastTap:tap},
   [POWERS]:{gift:flag,a:r=>all(r,count)}
 };
+// 놀이공원은 한국 날짜를 JSON 따옴표 없이 저장한다. 만료 판정은 게임이 맡는다.
+const passDay=s=>day(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10)===s;
+const parkPasses={
+  'seoulworld-rpg:rides-pass':passDay,
+  'seoulworld-rpg:everland-pass':passDay,
+  'seoulworld-rpg:seoulland-pass':passDay,
+  'seoulworld-rpg:gyeongju-pass':passDay
+};
 const whole={
+  ...parkPasses,
   [ROOFS]:o=>all(o,count),
   [BEST]:count,
   [TANKS]:a=>locations(a) && a.length<=500,
@@ -89,7 +98,7 @@ export function takeRecords(rows) {
   const values={};
   for(const k of [PHONE,...playerKeys]) {
     if (rows[k]===undefined) continue;
-    const raw=parseGameRecord(rows[k]);
+    const raw=Object.hasOwn(parkPasses,k) ? rows[k] : parseGameRecord(rows[k]);
     if (parts[k]) {
       if (!table(raw)) throw Error('Invalid player record');
       const keep=Object.fromEntries(Object.keys(parts[k]).filter(f=>Object.hasOwn(raw,f)).map(f=>[f,raw[f]]));
@@ -105,5 +114,5 @@ export function takeRecords(rows) {
 export function restoreRecords(rows,values) {
   checkRecords(values);
   for (const [k,v] of Object.entries(values))
-    rows[k]=JSON.stringify(k===PHONE ? {...v,...parseGameRecord(rows[k]??'{}')} : v);
+    rows[k]=Object.hasOwn(parkPasses,k) ? v : JSON.stringify(k===PHONE ? {...v,...parseGameRecord(rows[k]??'{}')} : v);
 }

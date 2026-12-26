@@ -35,6 +35,7 @@ const storage=values=>({
   removeItem:k=>{delete values[k];}
 });
 const now=Date.now();
+const parkKey='seoulworld-rpg:rides-pass', parkDay=new Date(now+9*36e5).toISOString().slice(0,10);
 const host=residents(regions.find(r=>r.sido==='부산').key,now)
   .find(n=>n.age>25 && n.age<50 && n.anchors?.home && n.plan?.length);
 // The same destination separates rewards for the journey from actor identity.
@@ -101,6 +102,7 @@ async function visit(slot,byTab) {
     const label=await page.locator('#start').innerText();
     assert.match(label,/이어서 살기/);
     assert.ok(label.includes(resident.displayName));
+    assert.equal(await page.evaluate(k=>localStorage.getItem(k),parkKey),parkDay);
     const boot=await page.evaluate(({lat,lon})=>{
       const {st,manifest:{origin:o}}=window.__game;
       return Math.hypot(st.pos.x-(lon-o.lon)*o.kx,st.pos.z-(o.lat-lat)*o.kz);
@@ -110,6 +112,20 @@ async function visit(slot,byTab) {
     await page.evaluate(()=>{
       window.__game.env.setQuality('low');
       window.__game.renderer.setPixelRatio(.25);
+    });
+    // Observe the first airborne frame. By the time the identity and
+    // portrait checks finish, the simulation has already moved on.
+    if (hover) await page.evaluate(()=>{
+      const g=window.__game, {st,manifest:{origin:o}}=g;
+      const fix=()=>({lat:o.lat-st.pos.z/o.kz,lon:o.lon+st.pos.x/o.kx,alt:st.pos.y});
+      const first=()=>{
+        if (st.mode!=='fly') return requestAnimationFrame(first);
+        window.firstFlightFix={mode:st.mode,...fix(),speed:st.flyVel.length(),yaw:st.yaw};
+      };
+      requestAnimationFrame(first);
+      addEventListener('koop:body-save',()=>{
+        sessionStorage.setItem('test-flight-fix',JSON.stringify(fix()));
+      },{capture:true});
     });
     await page.click('#start');
     await page.waitForFunction(()=>window.__game.worldFrames>1 &&
@@ -129,15 +145,13 @@ async function visit(slot,byTab) {
       console.log('Walking body',portrait);
     }
     if (hover) {
-      await page.waitForFunction(()=>window.__game.st.mode==='fly',null,{timeout:10000});
-      const pose=await page.evaluate(()=>{
-        const {mode,pos,flyVel,yaw}=window.__game.st;
-        return {mode,alt:pos.y,speed:flyVel.length(),yaw};
-      });
+      await page.waitForFunction(()=>window.firstFlightFix,null,{timeout:10000});
+      const pose=await page.evaluate(()=>window.firstFlightFix);
       assert.equal(pose.mode,'fly');
+      assert.ok(Math.hypot((pose.lat-native.lat)*111000,(pose.lon-native.lon)*91000)<.1);
       assert.ok(Math.abs(pose.alt-hover.alt)<.01 && pose.speed<.01);
       assert.ok(Math.abs(pose.yaw-hover.yaw)<.001);
-      console.log('Resumed above Busan',pose);
+      console.log('Resumed above Busan',pose.alt,'m, speed',pose.speed);
     }
     await page.waitForFunction(key=>window.__game.quests?.state?.xp>=key,expectedXp);
     await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)||'{}').cities?.['부산'],JOURNEY);
@@ -210,6 +224,7 @@ async function visit(slot,byTab) {
     assert.deepEqual(errors,[]);
     const rows=slot.rows;
     assert.equal(rows[ACTIVE],resident.uuid);
+    assert.equal(rows[parkKey],parkDay);
     assert.equal(JSON.parse(rows[RESUME]).u,resident.uuid);
     assert.equal(JSON.parse(rows[RESUME]).cell,cell);
     assert.equal(JSON.parse(rows[QUEST]).won,expectedWon);
@@ -233,11 +248,12 @@ async function visit(slot,byTab) {
     else assert.deepEqual(stamps,firstStamp);
     const delta=JSON.parse(rows[RESUME]);
     if (native) {
-      const error=Math.hypot((delta.lat-native.lat)*111000,(delta.lon-native.lon)*91000);
-      console.log('Distance from last native fix',error,'m');
+      const saved=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('test-flight-fix')));
+      const error=Math.hypot((delta.lat-saved.lat)*111000,(delta.lon-saved.lon)*91000);
+      console.log('Flight movement',Math.hypot((saved.lat-native.lat)*111000,(saved.lon-native.lon)*91000),'m, save error',error,'m');
       assert.ok(error<.1);
       const airborne=JSON.parse(rows[FLIGHT]);
-      assert.ok(Math.abs(airborne.alt-hover.alt)<.01);
+      assert.ok(Math.abs(airborne.alt-saved.alt)<.01);
     } else {
       assert.ok(Math.hypot((delta.lat-origin.lat)*111000,(delta.lon-origin.lon)*91000)<.1);
       assert.equal(rows[FLIGHT],undefined);
@@ -281,7 +297,7 @@ try {
   const left=across?await open('web'):await openSlot('web',root);
   const vehicles={[FUEL.keyBy]:JSON.stringify({sedan_c:17.456789}),
     [BATT.keyBy]:JSON.stringify({suv_ev:42.2026})};
-  await left.save({...sampleStorage(initial),...vehicles});
+  await left.save({...sampleStorage(initial),...vehicles,[parkKey]:parkDay});
   await visit(left,true);
   if (across) {
     assert.equal(await left.finishExchange(),'published');
@@ -301,7 +317,9 @@ try {
     assert.equal(await home.finishExchange(),'published');
     const pc=await open('pc');
     assert.equal(home.revision,pc.revision);
-    assert.equal(JSON.parse(pc.rows[FLIGHT]).alt,hover.alt);
+    assert.equal(pc.rows[parkKey],parkDay);
+    // The PC must receive exactly the pose that the browser just saved.
+    assert.equal(pc.rows[FLIGHT],home.rows[FLIGHT]);
     await refusePartialSnapshot(home);
     console.log('[PASS] Web to PC to web to PC through one private folder');
   } else {
