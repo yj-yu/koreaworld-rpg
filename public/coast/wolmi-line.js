@@ -2,7 +2,7 @@
 // Alignment and pier provenance in wolmi-way.js. Heights are estimates above the local game terrain.
 // Visual references: Incheon Transit Corporation /main/wst/facility.jsp, Incheon report 10773493,
 // iTour 160_spot_82_01.jpg and OhmyNews IE002555861. Station lettering uses hand-drawn strokes.
-import { model, at, lettering } from './steel.js';
+import { model, at, lettering, hidden } from './steel.js';
 import { way, piers } from './wolmi-way.js';
 
 const ranges = [[[0, 42], [226, 281]], [[42, 109]], [[109, 162]], [[162, 226]]];
@@ -391,6 +391,8 @@ function station(m, stop, height, y) {
   const { face, block } = m;
   const { i, base: f, start: a, end: b, legs } = stop;
   const box = (...args) => block(f, ...args);
+  const panel = (u, v, left, right, low, high, color, omit, open = false) =>
+    block(f, u, v, left, right, low, high, color, false, left, right, open, omit);
   const end = (s, w, h) => [f.x + s * f.u - w * f.v, y + h, f.z + s * f.v + w * f.u];
   if (i === 42) return parkHall(m, f, end, y, height(...stop.door) + .27 - y);
   const l = stop.left - .54, r = stop.right + .54;
@@ -407,31 +409,44 @@ function station(m, stop, height, y) {
   box(a, b, l, r, y - 1.9, y - .18, trim, true);
   box(a - .28, b + .28, l - .22, r + .22, top, top + .38, trim, true);
   for (const w of [l + .25, r - .25]) {
-    box(a, b, w - .22, w + .22, y - .18, y + .84, rail);
-    box(a, b, w - .31, w + .31, y - 1.76, y - 1.54, rim);
-    box(a, b, w - .25, w + .25, top - .65, top, rim);
+    // Sill and lintel meet the slabs and end columns. The fascia's inner side
+    // is buried in the deck. The sea terminal's glazed link encloses two posts.
+    const inside = w < 0 ? hidden.right : hidden.left;
+    const link = i === 1 && w > 0;
+    const ends = hidden.start | hidden.end;
+    panel(a, b, w - .22, w + .22, y - .18, y + .84, rail, ends | hidden.bottom);
+    panel(a, b, w - .31, w + .31, y - 1.76, y - 1.54, rim,
+      inside | (link ? hidden.start : enclosed(b, w) ? hidden.end : 0));
+    panel(a, b, w - .25, w + .25, top - .65, top, rim, ends | hidden.top);
+    let prev = a;
     for (let j = 0; j <= 10; ++j) {
       const u = lerp(a, b, j / 10);
-      if (!enclosed(u - .12, w + .3))
-        box(u - .12, u + .12, w - .3, w + .3, y - .17, top + .08, j % 5 ? trim : rim, false, w - .3, w + .3, true);
-      const prev = lerp(a, b, (j - 1) / 10);
-      if (j && !enclosed(prev, w)) face(end(prev, w, .8), end(u, w, .8),
+      if (!(link && j < 2) && !enclosed(u - .12, w + .3))
+        panel(u - .12, u + .12, w - .3, w + .3, y - .17, top + .08, j % 5 ? trim : rim,
+          j === 0 || j === 10 ? inside : 0, true);
+      // Equal panes meet inside a post. Draw their continuous plane in one piece.
+      if (!j || (j % 3 === 1 && j < 10)) continue;
+      if (!enclosed(prev, w)) face(end(prev, w, .8), end(u, w, .8),
         end(u, w, top - y - .5), end(prev, w, top - y - .5), j % 3 ? glass : 0x52788c);
+      prev = u;
     }
   }
   for (const u of [a, b]) {
     box(u - .3, u + .3, l, r, top - .8, top + .3, zinc);
     for (const w of [l + .45, r - .45]) if (!enclosed(u - .39, w + .42))
       box(u - .39, u + .39, w - .42, w + .42, y - 1.27, top + 1.34, rim);
-    if (i === 1 && u === a) box(u - .25, u + .25, l + .45, r - .45, y - .17, top - .75, glass);
+    if (i === 1 && u === a)
+      panel(u - .25, u + .25, l + .45, r - .45, y - .17, top - .75, glass,
+        hidden.left | hidden.right | hidden.top);
     else {
       const edge = i === 1 ? -6.7 : -2.4;
-      box(u - .2, u + .2, l + .48, edge, y - .18, y + .52, zinc);
+      panel(u - .2, u + .2, l + .48, edge, y - .18, y + .52, zinc, hidden.left);
       // The sill and lintel close the ends. Internal bars lie entirely inside opaque panels.
-      box(u - .17, u + .17, l + .48, edge, y + .52, top - .79, glass, false, l + .48, edge, true);
+      panel(u - .17, u + .17, l + .48, edge, y + .52, top - .79, glass, hidden.left, true);
       for (const t of [.3, .6, .9]) {
         const w = lerp(l + .5, edge, t);
-        if (!enclosed(u - .27, w + .08)) box(u - .27, u + .27, w - .08, w + .08, y + .45, top - .78, trim);
+        if (!enclosed(u - .27, w + .08))
+          panel(u - .27, u + .27, w - .08, w + .08, y + .45, top - .78, trim, hidden.top);
       }
     }
   }

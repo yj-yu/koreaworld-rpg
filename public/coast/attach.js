@@ -120,15 +120,13 @@ async function landmark(game, id, name, module) {
   };
 }
 
-export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin, r }, game) {
+export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin }, game, current) {
   if (id === 'lookout') return landmark(game, id, 'incheon-wolmi-observatory', import('./wolmi-lookout.js'));
   if (id === 'tribowl') return landmark(game, id, 'songdo-tri-bowl', import('./tribowl.js'));
   const site = { id, section, x, z, origin };
   let points, ready, joinLine, previous, remove, collider, disposed = false, busy = false, retry = 0;
   function valid(g, owner) {
-    const pos = g.st?.pos;
-    return !disposed && g === globalThis.__game && pos && !g.st.metro && g.streamer?.collider === owner &&
-      (pos.x-x) ** 2 + (pos.z-z) ** 2 <= (r+125) ** 2;
+    return !disposed && g.streamer?.collider === owner && current();
   }
   function changed(read, old) {
     if (!old) return true;
@@ -157,7 +155,7 @@ export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin,
     collider = owner;
   }
   async function start(g, owner) {
-    if (id === 'line' && section > 0) ({joinLine} = await import('./line-view.js'));
+    if (id === 'silo' || id === 'line') ({joinLine} = await import('./line-view.js'));
     ({points, ready} = await survey(site));
     return refresh(g, owner);
   }

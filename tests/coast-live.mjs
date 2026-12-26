@@ -52,7 +52,7 @@ if (parentPort) {
     for(let i=0; i<2000&&!fn(); i++) {tick(); await wait(6);}
     assert.ok(fn(),'coast did not settle');
   };
-  const names=()=>scene.children.flatMap(m=>m.userData.sections?.map(k=>'line'+k) ?? [m.name.slice(6)]).sort();
+  const names=()=>scene.children.flatMap(m=>m.userData.sections?.map(k=>k==='silo'?k:'line'+k) ?? [m.name.slice(6)]).sort();
   let peak=0, bytes=0;
   async function expect(...ids) {
     const want=ids.sort().join();
@@ -222,17 +222,35 @@ if (parentPort) {
     go(...stage); await expect('wolmi',...island);
     assert.equal(g.streamer.collider.solids.list.length,1);
     along(stage,east,589); await expect('wolmi',...island);
-    along(stage,east,616); await expect('line0',...island);
-    assert.equal(owner.extra.length,757);
-    go(...east); await expect('line0','line1','line3');
-    along(east,stage,1004); await expect('line0',...island);
+    const harbour=['line0','silo'];
+    along(stage,east,616); await expect(...harbour,...island);
+    assert.equal(owner.solids.list.length,1);
+    assert.equal(owner.solids.list[0].parts.length,20);
+    assert.equal(owner.extra.length,757+17);
+    go(...east); await expect(...harbour,'line1','line3');
+    along(east,stage,1004); await expect(...harbour,...island);
     along(east,stage,1031); await expect('wolmi',...island);
-    go(37.4766217,126.6018494); await expect('line0',...island);
+    go(37.4766217,126.6018494); await expect(...harbour,...island);
     go(37.4722243,126.5989266); await expect('wolmi',...island);
-    go(37.471897,126.6047035); await expect('line0',...island);
+    go(37.471897,126.6047035); await expect(...harbour,...island);
+    // The port remains in sight from the lookout even outside its own
+    // radius. Dropping the eastern stretch must leave the port intact.
+    g.ensureLandmarks=async()=>({get: () => null});
+    go(37.4696027,126.6053179); await expect(...harbour,...island);
+    g.st.metro={}; tick(); gone();
+    g.st.metro=null; tick(); await expect('silo',...island);
+    assert.equal(owner.solids.list[0].parts.length,20);
+    const port=[37.4764053,126.6079051];
+    go(...port); await expect(...harbour,...island);
+    assert.equal(owner.solids.list[0].parts.length,20);
+    along(port,stage,698); await expect('silo',...island);
+    along(port,stage,702); await expect(...island);
+    assert.equal(owner.solids.list.length,0);
+    along(port,stage,580); await expect(...island);
+    along(port,stage,562); await expect(...harbour,...island);
     const before=scans;
     go(35.1577,129.0592); gone();
-    assert.equal(scans,before+1,'one pass removes all four stretches');
+    assert.equal(scans,before+1,'one pass removes all four stretches and the port');
     lighthouse();
     await until(()=>scene.children.length===1);
     kit.dispose(); kit.dispose();

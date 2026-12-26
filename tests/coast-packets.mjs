@@ -9,7 +9,7 @@ import { install } from '../public/coast/attach.js';
 import { joinLine } from '../public/coast/line-view.js';
 
 const origin = JSON.parse(readFileSync(new URL('../public/chunks/manifest.json',import.meta.url))).origin;
-const scene = new THREE.Scene(), collider = new ChunkCollider(), game = {streamer:{collider}};
+const scene = new THREE.Scene(), collider = new ChunkCollider(), game = {st:{mode:'fly'},streamer:{collider}};
 let created = 0, disposed = 0;
 const packets = [], freed = new Set();
 globalThis.__koopRest = { discard(g) {
@@ -24,15 +24,18 @@ scene.addEventListener('childadded', ({child}) => {
   for (const v of [child.geometry, child.material]) v.addEventListener('dispose', () => ++disposed);
 });
 const builder = new URL('../src/props/scenery-kit.js',import.meta.url).href;
-const pos = [null,[37.4766217,126.6018494],[37.4722243,126.5989266],[37.471897,126.6047035]];
+const pos = [[37.4769392,126.6114356],[37.4766217,126.6018494],[37.4722243,126.5989266],[37.471897,126.6047035]];
 const live = new Map();
 async function add(section, level) {
-  const [lat,lon] = pos[section];
-  const site = {id:'line',section,x:(lon-origin.lon)*origin.kx,z:(origin.lat-lat)*origin.kz,origin};
+  const silo = section === 'silo';
+  const [lat,lon] = silo ? [37.4764053,126.6079051] : pos[section];
+  const site = {id:silo?'silo':'line',section,x:(lon-origin.lon)*origin.kx,z:(origin.lat-lat)*origin.kz,origin};
   const {points} = await survey(site);
   const {value: data} = await assemble(builder, site, points.map(([x,z])=>level+Math.sin(x/200)+Math.cos(z/300)));
   // The display takes the worker arrays. Compare against independent
   // numbers but the same wall identities after the transfer.
+  assert.equal(data.side,THREE.DoubleSide);
+  assert.equal(data.roughness,.76);
   const reference = { ...data, pos:data.pos.slice(), indices:data.indices.slice(),
     normals:data.normals.slice(), colors:data.colors.slice() };
   const remove = install(THREE, scene, game, site, data, joinLine);
@@ -111,6 +114,21 @@ for (let i=0;i<8;i++) {
   assert.deepEqual(scene.children[0].geometry.attributes.position.array,steady);
 }
 replacement(); replacement();
+live.delete(1);
+// The silo uses a raised local origin, the tracks absolute heights.
+// Verify both arrival orders. Either can outlive the original anchor.
+for (const order of [[0,'silo'],['silo',0]]) {
+  const a=await add(order[0],8);
+  verify();
+  const b=await add(order[1],2);
+  verify();
+  assert.equal(collider.solids.list.length,1);
+  a(); live.delete(order[0]);
+  verify();
+  assert.equal(collider.solids.list.length,Number(order[1]==='silo'));
+  b(); live.delete(order[1]);
+  assert.equal(collider.solids.list.length,0);
+}
 assert.equal(scene.children.length,0);
 assert.equal(collider.extra.length,0);
 assert.equal(disposed,2*created);
