@@ -9,6 +9,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { cellOf, seoulChunk } from './lib/korea-cells.mjs';
+import { decodeRests } from '../public/props/rest-survey/codec.js';
+import { localOf, middleOf, worldOf } from '../public/props/rest-survey/frame.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), KR = path.join(ROOT, 'public/korea'), OUT = path.join(ROOT, 'public/props/rest-areas.json'), CHECK = process.argv.includes('--check');
 const RE = /휴게소/;
@@ -67,7 +69,12 @@ for (const g of cl) {
   sites.push({ o: [r1(best.px), r1(best.pz)], u: [r4(ux), r4(uz)], n: [r4(nx), r4(nz)], hw: r1(best.hw), d: r1(Math.max(0, best.d)) });
 }
 sites.sort((a, b) => a.o[0] - b.o[0] || a.o[1] - b.o[1]);
-const out = JSON.stringify({ estimated: true, source: 'OSM via Overture place and bus stop names containing 휴게소 (ODbL) near motorway|trunk roads, rule in scripts/bake-regional-rest-areas.mjs; names not stored', sites: sites.map((s, id) => ({ id, ...s })) }) + '\n';
+// 정밀도로지도에만 있는 휴게소(public/props/rest-survey/tiles, scripts/build-rest-survey.mjs)를 뒤에 붙인다. 앞의 id는 그대로다.
+//   보통은 rest-survey가 실측대로 그리고, 이 줄은 가로등과 마당 층이 비켜 서는 자리, 충전 안내, 자료를 못 받았을 때의 추정 배치에 쓴다
+const TILES = path.join(ROOT, 'public/props/rest-survey/tiles'), v = (n, k) => Math.round(n * k) / k;
+const added = (fs.existsSync(TILES) ? fs.readdirSync(TILES) : []).filter(f => f.endsWith('.bin')).flatMap(f => decodeRests(fs.readFileSync(path.join(TILES, f)))).filter(s => s.kind === 1 && s.id < 0).sort((a, b) => a.x - b.x || a.z - b.z);
+for (const s of added) { const [x, z] = middleOf(s), [u, n] = localOf(s, x, z), o = worldOf(s, u, 0); sites.push({ o: o.map(q => v(q, 10)), u: [v(s.ux, 1e4), v(s.uz, 1e4)], n: [v(-s.uz, 1e4), v(s.ux, 1e4)], hw: v(s.hw, 10), d: v(Math.min(220, Math.max(0, n)), 10), survey: true }); }
+const out = JSON.stringify({ estimated: true, source: 'OSM via Overture place and bus stop names containing 휴게소 (ODbL) near motorway|trunk roads; survey: NGII HD road map (KOGL Type 1); rule in scripts/bake-regional-rest-areas.mjs; names not stored', sites: sites.map((s, id) => ({ id, ...s })) }) + '\n';
 if (CHECK) {
   if ((fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '') !== out) { console.error('rest-areas.json is stale: run node scripts/bake-regional-rest-areas.mjs'); process.exit(1); }
   console.log(`bake-regional-rest-areas --check OK (${sites.length} sites)`);
