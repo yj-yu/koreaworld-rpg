@@ -1,6 +1,6 @@
 // Naganeupseong: season, hours, the houses of the map with room before them, the roof that is worked on, the weaving.
 import assert from 'node:assert/strict';
-import { game, open, sound } from './visit-west-kit.mjs';
+import { game, landmark, open, sound } from './visit-west-kit.mjs';
 import * as R from '../public/visit/west/nagan/rules.js';
 import { yard } from '../public/visit/west/nagan/build.js';
 import { create } from '../public/visit/west/nagan/index.js';
@@ -10,6 +10,9 @@ assert.equal(R.rowsAt(8), 0); assert.equal(R.rowsAt(17), R.ROWS); let last = 0; 
 // roofs: eaves at the edge, the ridge on top, and every place of work lies outside all houses
 const inside = (P, x, z) => P.every((p, i) => { const q = P[(i + 1) % 4]; return (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]) > 0; }) || P.every((p, i) => { const q = P[(i + 1) % 4]; return (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]) < 0; });
 for (const P of R.HOUSES) { const r = R.roofOf(P); assert.ok(r.long >= r.deep && r.rise >= 1.3 && r.rise <= 2.7); assert.ok(inside(P, ...R.over(r, 0, 0)) && inside(P, ...R.over(r, r.long - .3, r.deep - .3)) && !inside(P, ...R.over(r, r.long + .3, 0))); assert.equal(R.roofHeight(r, 0, r.B), 0); assert.equal(R.roofHeight(r, 0, 0), r.rise); assert.ok([1, -1].some(s => Object.values(yard(r, s)).every(([x, z]) => R.HOUSES.every(Q => !inside(Q, x, z)))), 'room on one side'); }
+{ // the stairs and the top of the south gate can be walked: every floor lies over a wall of the model, turned as the model is
+  const e = landmark('suncheon-naganeupseong-gate'), c = Math.cos(e.ry), s = Math.sin(e.ry); let over = 0; for (const f of e.plat) { const x = f.pts.reduce((a, p) => a + p[0], 0) / f.pts.length, z = f.pts.reduce((a, p) => a + p[1], 0) / f.pts.length, u = x * c - z * s, v = x * s + z * c; over += e.coll.some(([a, b, d, g]) => u > a - .1 && u < b + .1 && v > d - .1 && v < g + .1); } assert.ok(over >= 5, `${over} of ${e.plat.length} floors over a wall`);
+}
 // weaving: even hands, tight mat
 const weave = gaps => { const m = R.createMat(); let t = 0, got; for (let i = 0; i < R.HANDFULS; i++) got = m.add(t += gaps(i)); assert.equal(got, 'done'); return R.grade(m.tight); };
 assert.equal(weave(() => .8), 2); assert.ok(weave(i => (i % 2 ? .4 : 2)) < 2); { const m = R.createMat(); m.add(1); assert.equal(m.add(1.1), 'soon'); assert.equal(m.n, 1); }

@@ -22,7 +22,7 @@ export function create(K) {
   const kept = () => K.kept;
 
   async function start() {
-    const data = await fetch('data/sights/gochang-wall.json').then(r => r.json());
+    const data = await fetch('visit/west/gochang/wall.json').then(r => r.json());
     while (!dead && !(gate = G().landmarks?.entries?.find(e => e.id === FORT && Number.isFinite(e.y)))) await acts.wait(1); if (dead) return;
     path = createPath(data, gate.ry, gate.x, gate.z, gate.y); lap = R.createLap(path.length, kept().lap);
     const sheet = signSheet(THREE, BOARDS); stage = createStage(K, 'gochang', sheet).centre(gate.x, gate.y, gate.z); spots = build(stage, gate, G().heightAt);

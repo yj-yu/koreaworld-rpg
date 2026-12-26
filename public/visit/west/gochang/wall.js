@@ -1,4 +1,4 @@
-// The top of the wall as a path and as sloping floors. Pure: tests/visit-west-gochang.mjs. Data: public/data/sights/gochang-wall.json, corners in the frame
+// The top of the wall as a path and as sloping floors. Pure: tests/visit-west-gochang.mjs. Data: public/visit/west/gochang/wall.json, corners in the frame
 // of the landmark (metres, turned by its ry), heights over its ground.
 const { cos, sin, hypot, min, max } = Math;
 export const turned = (x, z, ry) => [x * cos(ry) + z * sin(ry), -x * sin(ry) + z * cos(ry)];

@@ -2,7 +2,7 @@
 //   The roof below them is the one public/props/hanok-roofs.js draws. Heaps, ladder, spot and board are an estimate after press photographs of the work.
 import { ROWS, over, roofHeight } from './rules.js';
 
-const FRESH = [0xd9b85c, 0xcfab4e, 0xe2c46e], ROPE = 0xb58f45, WOOD = 0x7b5a38, { sin, cos, PI, hypot, atan2 } = Math;
+const FRESH = [0xc7ab68, 0xb99c5a, 0xd2ba7c], ROPE = 0xb58f45, WOOD = 0x7b5a38, { sin, cos, PI, hypot, atan2 } = Math;
 export const BOARDS = { work: { w: 512, h: 300, title: '이엉 잇기', head: '#5a4420', lines: ['해마다 추수가 끝나면 새 볏짚으로', '이엉을 엮어 지붕을 새로 입니다', '처마에서 용마루 쪽으로 한 줄씩', '마지막에 용마름을 덮습니다'] }, open: { w: 448, h: 260, title: '낙안읍성', head: '#5a4420', lines: ['11월~1월 09:00 ~ 17:30', '5월~9월 08:30 ~ 18:30', '그 밖의 달 09:00 ~ 18:00', '어른 4,000원'] } };
 
 /** where the weavers sit: before the worked side, clear of the eaves */
@@ -12,7 +12,7 @@ export function build({ K, stage }, r, side, top) {
   const spots = yard(r, side), at = (S, [x, z], yaw = 0) => { const y = K.ground(x, z); S.at(x, y, z, r.yaw + yaw); return y; }, turn = side > 0 ? 0 : PI;
   stage.still(S => {
     // the mat of old sacks to sit on, bundles of straw round it
-    at(S, spots.mat); S.box(0x8d7a55, 0, .005, 0, 3.2, .025, 1.9); for (let i = 0; i < 7; i++) S.add(new S.Rod(.12, .15, .95, 7), FRESH[i % 3], -1.9 - i % 2 * .32, .14 + (i > 4 ? .26 : 0), -.7 + (i % 5) * .34, { rz: PI / 2, ry: .1 * i });
+    at(S, spots.mat); S.box(0x8d7a55, 0, -.02, 0, 3.2, .075, 1.9); for (let i = 0; i < 7; i++) S.add(new S.Rod(.12, .15, .95, 7), FRESH[i % 3], -1.9 - i % 2 * .32, .14 + (i > 4 ? .26 : 0), -.7 + (i % 5) * .34, { rz: PI / 2, ry: .1 * i });
     at(S, spots.heap); for (let i = 0; i < 16; i++) { const k = i < 7 ? 0 : i < 12 ? 1 : i < 15 ? 2 : 3; S.add(new S.Rod(.17, .2, 1.15, 7), FRESH[i % 3], 0, .18 + k * .3, (i - [0, 7, 12, 15][k] - (3 - k * .9)) * .36, { rz: PI / 2, ry: .06 * sin(i * 3) }).add(new S.Rod(.186, .186, .05, 7, 1, true), ROPE, .1, .18 + k * .3, (i - [0, 7, 12, 15][k] - (3 - k * .9)) * .36, { rz: PI / 2 }); }
     // the ladder leans on the eaves
     const [lx, lz] = spots.ladder, ly = K.ground(lx, lz), H = top - ly + .5, lean = .22; S.at(lx, ly, lz, r.yaw + turn); for (const s of [-1, 1]) S.add(new S.Box(.06, H / cos(lean), .06), WOOD, s * .24, H / 2, .32 - H * Math.tan(lean) / 2 + .1, { rx: -lean }); for (let i = 1; i < H / .32; i++) S.box(WOOD, 0, i * .32, .42 - i * .32 * Math.tan(lean), .46, .04, .04);

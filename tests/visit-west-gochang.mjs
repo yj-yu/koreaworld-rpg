@@ -24,7 +24,7 @@ const walk = (lap, from, to, step = 8) => { const got = []; for (let s = from; f
 { const L = R.createLap(1400), M = (walk(L, 0, 600), R.createLap(1400, L.state())); assert.equal(walk(M, 592, 1398).includes('lap'), true, 'the way done is kept'); }
 
 // the wall itself: floors meet without a step, they lie on the boxes of the landmark, and the ring is long enough
-const data = JSON.parse(fs.readFileSync('public/data/sights/gochang-wall.json', 'utf8')), fort = landmark('fort-gochang-eupseong', 60), path = createPath(data, fort.ry, fort.x, fort.z, fort.y);
+const data = JSON.parse(fs.readFileSync('public/visit/west/gochang/wall.json', 'utf8')), fort = landmark('fort-gochang-eupseong', 60), path = createPath(data, fort.ry, fort.x, fort.z, fort.y);
 assert.ok(path.length > 1400 && path.length < R.REAL_M, `${path.length} m`); data.pieces.forEach((p, i) => { assert.deepEqual(fort.coll[18 + i].pts.flat(), p.slice(0, 8)); assert.equal(fort.coll[18 + i].h, Math.min(p[8], p[9])); });
 fort.plat = floors(data, fort.ry); const g = game({ ground: () => 0, landmarks: [fort] }); let worst = 0, last = null;
 for (let s = 1; s < path.length - 1; s += .25) { const a = path.at(s), y = g.surfaceAt(a.x, a.z, last ?? a.y); if (last != null) worst = Math.max(worst, Math.abs(y - last)); last = y; assert.ok(Math.abs(y - a.y) < .75, `${s} m: floor ${y.toFixed(2)}, path ${a.y.toFixed(2)}`); }

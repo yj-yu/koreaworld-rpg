@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The top of the wall of Gochang Eupseong as a walk. The collision boxes of the model were flat pieces up to 2 m apart in height, so nobody could walk
 // along the drawn, sloping top. This reads the height of the drawn top at both ends of every piece from the GLB and writes
-//   public/data/sights/gochang-wall.json   the pieces with their two end heights (public/visit/west/gochang/wall.js makes sloping floors of them)
+//   public/visit/west/gochang/wall.json   the pieces with their two end heights (public/visit/west/gochang/wall.js makes sloping floors of them)
 //   landmarks-meta.json and honam-overrides.json   each box now ends at the lower end of its piece, and `plat: []` so that floors may be added
 //   node scripts/patches/gochang-wall-walk.mjs          (repeatable: heights come from the GLB, not from the file it changes)
 import fs from 'node:fs';
@@ -11,7 +11,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 const ROOT = path.join(import.meta.dirname, '../..'), ID = 'fort-gochang-eupseong', FIRST = 18, LAST = 131;
-const META = path.join(ROOT, 'public/data/landmarks-meta.json'), PATCH = path.join(import.meta.dirname, 'honam-overrides.json'), OUT = path.join(ROOT, 'public/data/sights/gochang-wall.json');
+const META = path.join(ROOT, 'public/data/landmarks-meta.json'), PATCH = path.join(import.meta.dirname, 'honam-overrides.json'), OUT = path.join(ROOT, 'public/visit/west/gochang/wall.json');
 // floors of the two gate pavilions, which join the wall on both sides of the passage (local x, z, half width along the wall, half depth, turn, height): read off the GLB
 const DECKS = [[-119.4, -281.8, 6, 2.7, 4.976, 28.75], [260.2, -100.6, 6.8, 2, .788, 21.15]];
 const EAVES = 13, UNDER = 1.6;          // within 13 m of a gate the roof hangs over the wall: only what lies less than this above the floor of the pavilion counts

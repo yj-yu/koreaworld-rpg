@@ -1263,6 +1263,22 @@ The separate Opera House uses the [Seoul Arts Center building guide](https://www
 
 오페라하우스는 예술의전당 안내 자료와 오픈스트리트맵 건물 외곽, 공개 광장 사진을 바탕으로 음악당과 따로 만들었습니다. 메세나폴리스 광장은 JERDE와 GS건설 공개 자료를 참고했습니다. 자료에 없는 외벽 세부, 옥상 조명과 광장 높이는 추정입니다.
 
+### Visits in Jeolla and Chungcheong / 전라, 충청의 볼거리
+
+`public/visit/west` has six places with something to do. Hours, fees and customs come from the pages below (read in December 2026). Each `rules.js` says which numbers are estimates. No photograph, logo or shop name is used.
+`public/visit/west`의 여섯 곳입니다. 시간, 요금, 풍습의 근거는 아래와 같고(2026년 12월 확인), 어느 숫자가 추정인지는 각 `rules.js` 머리에 적었습니다. 사진, 로고, 상호는 쓰지 않았습니다.
+
+| Place / 장소 | Facts / 사실 | Source / 출처 |
+|---|---|---|
+| Gochang Eupseong / 고창읍성 | wall walk with a stone, leap month, 1,684 m, 05:00 to 22:00, 3,000 won | jjan.kr 20081008284939, telltrip.com winter guide, encykorea E0029280 |
+| Naganeupseong / 낙안읍성 | thatch from October to December, 301 houses, hours, 4,000 won | biz.heraldcorp.com 10904202, view.asiae.co.kr 2025090416590339296, mcst.go.kr festival page |
+| Maisan Tapsa / 마이산 탑사 | upward ice in the bowls, up to 35 cm, -10 degrees on 1 January 2022 | imaeil.com 2022010302511476507, Libbrecht and Lui, Journal of Glaciology 50 (2004) |
+| Gwanghalluwon / 광한루원 | hours, free evenings until the end of 2026, swing and bell | Newsis NISX20261221_0003918195, ktriptips.com 126397, encykorea E0007319 |
+| Gyeongam-dong / 경암동 철길마을 | line of 1944, 2.5 km, 10 km/h, last trains in 2008, dalgona 3,000 won | jjan.kr 20160903590825, mom-mom.net, sgsg.hankyung.com 2022052092851 |
+| Gongsanseong / 공산성 | guard ceremony at 11, 13 and 15 on weekends in spring and autumn | wikitree.co.kr 1045946, event page of the city for 2024 |
+
+Positions are footprints and roads of the map (OpenStreetMap contributors, Overture Maps, ODbL). The floors on the wall of Gochang are read from our own GLB by `scripts/patches/gochang-wall-walk.mjs`.
+
 ### Mesh simplifier / 메시 단순화 도구
 
 `public/lib/meshopt_simplifier.js` is the simplifier of [meshoptimizer](https://github.com/zeux/meshoptimizer) 1.2 by Arseny Kapoulkine (MIT), copied unchanged. It makes the lighter shapes of the realistic people in the browser.

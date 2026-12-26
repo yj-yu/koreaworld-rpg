@@ -10,7 +10,8 @@ export function create(K) {
   let spots = null, sweet = null, clock = 0, mark = 0, eaten = null; const G = K.G, rail = R.createRailWalk(), open = () => R.shopsOpen(K.hour());
   /** metres from the middle of the track to the first wall of the streamed map */
   function wall(s, side) {
-    const p = R.at(s), c = G().streamer?.collider, list = c?.byChunk?.get(`${Math.floor(p.x / 500)},${Math.floor(p.z / 500)}`) || []; for (let d = .6; d < 3.4; d += .05) { const q = R.at(s, side * d); for (const b of list) if (b.pts && q.x >= b.x0 && q.x <= b.x1 && q.z >= b.z0 && q.z <= b.z1 && inside(b.pts, q.x, q.z)) return d; } return Infinity;
+    const p = R.at(s), chunks = G().streamer?.collider?.byChunk, near = new Set([-18, 18].map(d => `${Math.floor((p.x + d) / 500)},${Math.floor(p.z / 500)}`)), list = [...near].flatMap(k => chunks?.get(k) || []).filter(b => b.pts && p.x > b.x0 - 4 && p.x < b.x1 + 4);
+    for (let d = .6; d < 3.4; d += .05) { const q = R.at(s, side * d); if (list.some(b => q.x >= b.x0 && q.x <= b.x1 && q.z >= b.z0 && q.z <= b.z1 && inside(b.pts, q.x, q.z))) return d; } return Infinity;
   }
   const inside = (P, x, z) => { let c = false; for (let i = 0, n = P.length / 2, j = n - 1; i < n; j = i++) if (P[i * 2 + 1] > z !== P[j * 2 + 1] > z && x < (P[j * 2] - P[i * 2]) * (z - P[i * 2 + 1]) / (P[j * 2 + 1] - P[i * 2 + 1]) + P[i * 2]) c = !c; return c; };
 
@@ -48,7 +49,7 @@ export function create(K) {
   }
   let best = 0;
   return createPlace(K, 'gyeongam', {
-    boards: BOARDS, shadow: false, centre: [K.place.x, K.place.z], ready: () => wall(100, -1) < 3 && wall(200, -1) < 3,
+    boards: BOARDS, shadow: false, centre: [K.place.x, K.place.z], ready: () => wall(80, -1) < 3 && wall(200, -1) < 3,
     build(c) { spots = c.spots = build(c, wall); }, slow(c) { strollers(c); if (sweet && sweet.part !== 'done' && c.acts.away(spots.guest, 3)) sweet = null; },
     step(c, dt) { clock += dt; cook(c, dt); const m = balance(dt); if (m) best = m; for (const q of c.people.list) if (q.wait > 0 && (q.wait -= dt) <= 0) stroll(c, q); },
     near(c, x, z, out) {
