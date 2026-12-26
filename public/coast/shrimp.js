@@ -76,7 +76,7 @@ export function build({ THREE, x, z, height }) {
   quay(S,solid,min(-base-.8,min(...ground)-base-.65));
   stairs(S,solid);
   lookout(S,solid);
-  shell(S);
+  shell(S,solid);
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
@@ -189,7 +189,11 @@ function stairs(S,solid) {
       const A=[lower?b:a,p], B=[lower?a:b,p];
       side(S,A,B,top-step,top-.031,0x746760);
       side(S,A,B,top-.031,top,pale);
-      solid(P,top-.36,top,true);
+      // The upper flights have the same last tread on either side of the closed lift.
+      // Share one collision plate through the shaft. All lower steps stay separate.
+      if(!lower && i===14) {
+        if(a>0) solid(rect(mid,hi,p,q),top-.36,top,true);
+      } else solid(P,top-.36,top,true);
     }
     const ends=(u,h)=>[[u,y+h,start],[u,y+landing+h,end]];
     const [A,B]=ends(a,-.17), [C,D]=ends(b,-.17);
@@ -265,7 +269,7 @@ function lookout(S,solid) {
 
 // Two turns of the shell around the stairwell and a pair of pointed cheeks.
 // Insets follow the triangular panel seams without a texture or a decal.
-function shell(S) {
+function shell(S,solid) {
   const brass=[0xb68049,0xd5a66e,0xd9ac74,0xc69261,0xbc8650,0xd29a60];
   let index=0;
   function facet(a,b,d,inside=false){
@@ -291,6 +295,7 @@ function shell(S) {
   belt(waist,middle,true);
   belt(middle,crown,true);
   const cap=[...crown.slice(1),crown[0]].map(([u,,v])=>[u,v]);
+  solid(cap,view-.12,view,true);
   for(let i=1;i<cap.length-1;i++){
     S.face([at(cap[0],view),at(cap[i+1],view),at(cap[i],view)],sand);
     S.face([at(cap[0],view-.12),at(cap[i],view-.12),at(cap[i+1],view-.12)],zinc);

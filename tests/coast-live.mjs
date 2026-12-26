@@ -187,6 +187,12 @@ if (parentPort) {
     await expect('shrimp');
     assert.equal(pos.y,scene.children[0].position.y);
     assert.equal(owner.solids.list[0].parts.length,50);
+    {
+      const a=Math.atan2(326.7,287.8), c=Math.cos(a), s=Math.sin(a);
+      const x=pos.x-3.395*c-2.62*s, z=pos.z+3.395*s-2.62*c;
+      assert.ok(Math.abs(owner.solids.top(x,z,pos.y+3)-pos.y-2.85)<.001);
+      assert.ok(Math.abs(owner.solids.top(x,z,Infinity)-pos.y-5.7)<.001);
+    }
     delete g.streamer.terrainHeightAt;
     g.heightAt=()=>level;
     along(pier,inlet,210); await expect('sorae','shrimp');
