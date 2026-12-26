@@ -72,8 +72,13 @@ assert.ok(Number.isFinite(onRamp(.8)), 'keep the dry end of the ramp');
 // for the current request. A drive must never inherit the walking link.
 await import('../public/nav/street-route-worker.js');
 const a = [-21126.8,18769.8], b = [-21035.8,18991.9];
-async function route(mode,from,to) {
-  const local = { flat:new Float32Array(), ends:new Uint32Array() };
+async function route(mode,from,to,paths=[]) {
+  const flat = [], ends = [];
+  for (const r of paths) {
+    flat.push(r.c,r.w,...r.pts);
+    ends.push(flat.length);
+  }
+  const local = { flat:Float32Array.from(flat), ends:Uint32Array.from(ends), flags:Uint8Array.from(paths,r=>r.flags) };
   await self.onmessage({data:{id:1,options:{mode},from,to,tiles:[],local}});
   return reply.way;
 }
@@ -84,3 +89,21 @@ for (const [from,to] of [[a,b],[b,a]]) {
 }
 assert.equal(await route('walk',[0,0],[1,0]),null);
 console.log('Sorae walking directions with the built-in map passed');
+
+// In the detailed tiles the crossing is already present. Both approaches
+// end at the kerb. A trip between streets still needs the short end links.
+const aam = [-21162.112,18681.828], wolgot = [-21025.327,19010.373];
+const later = { ...bridge, pts:[...south,...north] };
+const bend = [-21134,18750.6];
+for (const paths of [[...ramps,bridge], [
+  later,ramps[1],path([...bend,...north]),path([...ramps[0].pts.slice(2),...bend])
+]]) {
+  for (const [from,to] of [[aam,wolgot],[wolgot,aam]]) {
+    const way = await route('walk',from,to,paths);
+    assert.ok(way && way.len > 355 && way.len < 357 && way.end < .1,'connect both kerbs');
+    for (const [x,z] of [north,south,...(paths.includes(later)?[bend]:[])])
+      assert.ok(way.pts.some(([u,v])=>Math.hypot(x-u,z-v)<.01),'retain the measured path');
+    assert.equal(await route('drive',from,to,paths),null);
+  }
+}
+console.log('Sorae street connections with clipped and reversed paths passed');
