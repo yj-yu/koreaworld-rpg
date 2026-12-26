@@ -625,7 +625,13 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
       (k===1 && !front && len<run*2.2 && half>1.55*run);
     const bays=max(1,round(len/(industrial ? 4.25 : home ? 2.92+.65*g : 3.07)));
     const tone=tint(wc,plain && k===1 ? .79 : shadow);
-    if (plain) face(wall,0,len,base,eave,0,tone,plaster?7000:undefined);
+    if(room){
+      // Short wall panels keep the close view under the rain hood clear.
+      // On the east coast a single long triangle across the entire front
+      // can clip over the doors when viewed almost edge-on.
+      const panels=Math.ceil(len/2.2);
+      for(let j=0;j<panels;j++)face(wall,len*j/panels,len*(j+1)/panels,base,eave,0,tone,7000);
+    }else if(plain)face(wall,0,len,base,eave,0,tone,plaster?7000:undefined);
     else {
       const vertex=(end,y)=>{
         const pos=side(end*len,y);
