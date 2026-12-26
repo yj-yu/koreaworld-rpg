@@ -15,6 +15,7 @@
 //   m.down                                    hit by the player's car. It gets up by itself; wait for it
 //   m.mortal = 'driver'                       how casualties.js names this person: hit hard enough, they stay down until paramedics come
 //   m.away                                    taken to hospital: the body is gone, call remove()
+//   m.carry(on)                               a bag hangs from the right hand. m.grip(out) -> where its handle is now, [x, y, z]; null while there is no body to be seen
 //   m.remove()                                aboard again, or gone
 //   crew.adopt({ o, d, pose }, { id, x, y, z, yaw })   somebody who already stands there joins with the body they have
 //   crew.give(m) -> { o, d, pose }            leaves the crew but keeps the body, for whoever moves it from now on
@@ -190,6 +191,16 @@ export function createCrew(c) {
       id, n, o, ready: false, down: null, hold: null, gone: false,
       act(name, options) { return keepDoing(n, name, options); },
       local(px, py, pz) { const dx = px - m.x, dz = pz - m.z, s = sin(m.yaw), k = cos(m.yaw), b = 1 / (n.d?.body?.size || 1); return [(dx * k - dz * s) * b, (py - m.y) * b, (dx * s + dz * k) * b]; },
+      carry(on) { const acts = n.d?.acts; if (on) acts?.start('carry_bag', { side: 'R' }); else acts?.stop?.('carry_bag'); },
+      grip(out = []) {
+        const d = n.d, size = d?.body?.size || 1; if (!d || d.body?.level < 0) return null; // 몸은 받았어도 가까운 모습이 준비될 때까지 안 그려진다(people/levels.js)
+        // 가까운 몸은 굽힌 손가락 한가운데. 먼 몸은 관절이 멈춰 있어 팔을 내린 자리로 친다
+        if (!d.body || d.body.row >= 0) {
+          if (m.fingersOf !== d) { m.fingersOf = d; m.fingers = ['Middle2R', 'Middle4R'].map(k => d.obj.getObjectByName(k)); }
+          const [a, b] = m.fingers; if (a && b) { a.updateWorldMatrix(true, false); b.updateWorldMatrix(true, false); const p = a.matrixWorld.elements, q = b.matrixWorld.elements; for (let i = 0; i < 3; i++) out[i] = (p[12 + i] + q[12 + i]) / 2; return out; }
+        }
+        out[0] = m.x - cos(m.yaw) * .27 * size; out[1] = m.y + .72 * size; out[2] = m.z + sin(m.yaw) * .27 * size; return out;
+      },
       remove() { if (m.gone) return; m.gone = true; const i = list.indexOf(m); if (i >= 0) list.splice(i, 1); if (m.ca) { m.ca = null; CA.drop(m.key); } o.removeFromParent(); releaseCitizen(n); },
     });
     list.push(m);

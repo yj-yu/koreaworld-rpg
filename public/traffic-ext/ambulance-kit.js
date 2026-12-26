@@ -137,9 +137,10 @@ function frame(THREE) {
   for (const z of [-.78, .78]) b.tube(tube, [-.23, .13, z], [.23, .13, z], .013);
   return b.done();
 }
+export const GRIP = .41; // 가방 바닥에서 손잡이까지(m)
 let bagRest = null;
 function bag(THREE) {
-  const b = builder(THREE); b.box(0xc93a1c, 0, .17, 0, .44, .32, .24); b.box(0xa82e15, 0, .17, .13, .34, .22, .05); b.box(0xe9ebe6, 0, .17, .157, .05, .13, .006); b.box(0xe9ebe6, 0, .17, .157, .13, .05, .006); b.box(0xd9dcd6, 0, .29, 0, .445, .025, .245); b.tube(0x202427, [-.10, .345, 0], [.10, .345, 0], .012);
+  const b = builder(THREE); b.box(0xc93a1c, 0, .17, 0, .44, .32, .24); b.box(0xa82e15, 0, .17, .13, .34, .22, .05); b.box(0xe9ebe6, 0, .17, .157, .05, .13, .006); b.box(0xe9ebe6, 0, .17, .157, .13, .05, .006); b.box(0xd9dcd6, 0, .29, 0, .445, .025, .245); b.tube(0x202427, [-.09, GRIP, 0], [.09, GRIP, 0], .012); for (const s of [1, -1]) b.tube(0x202427, [s * .13, .325, 0], [s * .09, GRIP, 0], .009, 0, 5);
   return b.done();
 }
 export function createBag(THREE, mat) {
