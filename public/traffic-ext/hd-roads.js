@@ -1,6 +1,8 @@
 // Shared by the near renderer and traffic. Keep a bounded cache of compact
 // binary tiles, not the decoded national lane graph. Missing regions and
 // failed requests must leave the game's normal road generation in place.
+import { createZones } from '../structs/safety-zones/page.js';
+import {markSource} from './road-marks/source.js';
 const dir = new URL('../data/hd/', import.meta.url);
 const names = ['stops','signals','bumps','crossings','links','lanes'];
 const widths = [4,3,5,5,6,6];
@@ -263,6 +265,8 @@ function arrowPack(id,rev) {
   if(arrowCache.size>6)arrowCache.delete(arrowCache.keys().next().value);
   return job;
 }
+// Outside Seoul the arrows come from the national survey, with the lines that the lane tiles above leave out.
+const regionalMarks=markSource({get,catalogue,missing});
 async function laneArrows({tx,tz},defer) {
   const x=tx*500+250,z=tz*500+250;
   if(Math.abs(x)>22300 || Math.abs(z)>18300)return;
@@ -446,21 +450,26 @@ async function surveyLines({tx,tz},defer) {
     return {paths,turns,bikes,medians,platforms,raised,outlines};
 }
 
+const safetyZones=createZones({get,missing,catalogue}); // painted areas outside Seoul
+
 // Begin I/O alongside chunk decoding. Use the same bounded request as traffic
 // so cold-cache chunks also receive their matching stop lines.
 export async function hdChunk(m,defer) {
   const border=[],guards=[];
-  const [{stops,crossings,bumps,lanes,links},paint,city,survey,arrows]=await Promise.all([
+  const [{stops,crossings,bumps,lanes,links},paint,city,survey,own,marks,zones]=await Promise.all([
     hdNear(500*m.tx+250,500*m.tz+250,250,null,border,guards,defer),paintChunk(m,defer).catch(()=>null),
     cityLines(m,defer).catch(()=>null),surveyLines(m,defer).catch(()=>null),
-    laneArrows(m,defer).catch(()=>null)
+    laneArrows(m,defer).catch(()=>null),regionalMarks(m,defer).catch(()=>null),
+    m.kr && safetyZones(m,defer).catch(()=>null)
   ]);
+  const arrows=marks?.arrows.length?marks.arrows.concat(own||[]):own;
   if(survey?.raised?.length && guards.length) {
     const near=guards.filter(([x,z,,,w,h])=>survey.raised.some(g=>g.some(([a,b,,,W,H])=>
       Math.abs(a-x)<=w+h+W+H+6 && Math.abs(b-z)<=w+h+W+H+6)));
     if(near.length)survey.guards=near;
   }
-  return survey || city || paint || arrows?.length || stops.length || crossings.length || bumps.length || lanes.length ?
+  return zones || survey || city || paint || marks || arrows?.length || stops.length || crossings.length || bumps.length || lanes.length ?
     {stops,crossings,bumps,lanes,paint,city,border,survey,movements:city?.some(r=>r[4]===14)?links:undefined,
-      ...(arrows?.length && {arrows})} : null;
+      ...(zones && {zones}),...(arrows?.length && {arrows}),
+      ...(marks?.solids.length && {solids:marks.solids}),...(marks?.kerbs.length && {kerbs:marks.kerbs})} : null;
 }

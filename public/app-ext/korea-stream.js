@@ -11,7 +11,10 @@ import { groundOf, coverGround, dressTile, lotOf } from './campus-ground.js';
 import { beachGround, MARGIN as BEACH_M } from './beach-ground.js';
 import { tablesFor, indexRows, freshIn, fitBases } from '../traffic-ext/base-rows.js';
 import { createDeckSurvey } from '../structs/deck-survey/page.js';
+import { createPlazaGround } from './plaza-ground.js';
 import { createTrackside } from '../structs/trackside/page.js';
+import { createRounds } from '../structs/roundabouts/index.js';
+import { createWalkSurvey } from '../structs/footways/page.js';
 import { decodeTunnels, tunnelIndex, cutBores, gradeMouths } from '../structs/korea-tunnels.js';
 export default function make(__lib) {
 const { MOUNTAIN_DROP, MOUNTAIN_LOWER, DataTexture, CHUNK_SIZE, TERRAIN_TILE_SIZE, chunkOrigin, chunkCoord, rnd, COVER_COL, encodeChunk, decodeChunk, encodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE, REGIONAL_ROUTED, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex, regionPack, crossedRoof, tileFiles, waitForMap, firstFile, crossingIndex, crossingSlot, nearDMZ, pip, segProj, sampleTri, heightAt, coverAt, getCachedT, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS, Dist, decodeDemPatches, patchHeight } = __lib;
@@ -998,7 +1001,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
       const key = `${tx >> 5}_${tz >> 5}`;
       if (!xwSet.has(key)) return lruS(xwSlotC, ck, [], 384);
       const index = await crossingPack(key);
-      return index ? lruS(xwSlotC, ck, crossingSlot(index, tx, tz), 384) : null;
+      return index ? lruS(xwSlotC, ck, await rounds.crossings(crossingSlot(index, tx, tz), tx, tz), 384) : null;
     });
   };
   // [BLDG-B] tile roads along OSM ways closed to motor vehicles become pedestrian ways (PED_WAYS above)
@@ -1026,8 +1029,10 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
       out[k] = { c, w, flags, pts };
     }
     const all = out.flatMap(pedR), B = kp ? null : await tunnels('all');
-    return B ? cutBores(all, B.at(tx, tz)) : all;
+    const open = B ? cutBores(all, B.at(tx, tz)) : all;
+    return kp ? open : rounds.roads(open, tx, tz);
   };
+  const rounds = createRounds({ assetUrl, tileFiles }); // surveyed roundabouts, one small table
   // Road tunnels outside Seoul (public/structs/korea-tunnels.js). One small table for the country. While it is missing the
   // roads stay on the ground as before, and a later chunk asks again.
   const tunnels = tileFiles(1, async (_, signal) => {
@@ -1036,7 +1041,9 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     return tunnelIndex(decodeTunnels(await r.arrayBuffer()));
   });
   const deckSurvey = createDeckSurvey({ assetUrl, tileFiles }); // surveyed viaducts and bridges
+  const plazas = createPlazaGround(); // surveyed toll plazas and rest areas, kept clear of trees
   const trackside = createTrackside({ assetUrl, tileFiles }); // no trees on the railways
+  const walkSurvey = createWalkSurvey({ assetUrl, tileFiles, roadPack: k => roadFiles(k) }); // measured pavements and cycle tracks
   // Ground at both mouths, from the same DEM tiles as the terrain. A sample taken from the 2 km overview is not kept.
   const mouthGround = async ([x, z], sig) => {
     const [la, lo] = toLL(x, z), mx = Mf(l2x(lo, 14)), my = Mf(l2y(la, 14)), h16 = await getH16(14, mx, my, sig);
@@ -2071,7 +2078,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     if (owner !== north && north?.owns(tx, tz)) throw new DOMException('Region changed', 'AbortError');
     // Never retain a temporary MVT or overview substitute as the final
     // source for a listed cell. A successfully decoded empty slot is final.
-    await Promise.all([levelTunnels(tx, tz), deckSurvey.ready(tx, tz), trackside.ready(tx, tz)]);
+    await Promise.all([levelTunnels(tx, tz), deckSurvey.ready(tx, tz), trackside.ready(tx, tz), plazas.ready(tx, tz), walkSurvey.ready(tx, tz)]);
     const result = { raw: encodeRegion(tx, tz, bCands, paths), signs, reach: roadReach(tx,tz,paths) };
     const noBuildings = sk === undefined && mSet.has(key), noRoads = !rSlot && rSet.has(key);
     if (needsAtlas || noBuildings || noRoads || gaps)
@@ -2138,7 +2145,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     setGroundFill: hex => { gHex = hex; horizon?.mat?.emissive.setHex(hex); hills?.light(hex); north?.relief?.light(hex); },
     buildTerrain, dressTile, lotOf, buildChunk, roofCaps, recovered, crossings: getCrossings, krSigns, krPublic, patchChunk, detectRegion,
     getLakeData: (tx, tz) => lruG(lakeC, `${tx},${tz}`) || null,
-    roadNamesAt, boresOf, decksOf: deckSurvey.of, clearTrack: trackside.clear, tunnelsNear, get nameRev() { return vectorMap.nameRev; },
+    roadNamesAt, boresOf, decksOf: deckSurvey.of, clearTrack: trackside.clear, clearPlazas: plazas.clearTrees, onPlazas: plazas.at, walksOf: walkSurvey.of, tunnelsNear, get nameRev() { return vectorMap.nameRev; },
     hasLakeEntry: (tx, tz) => lakeC.has(`${tx},${tz}`),
     demMissed: (tx, tz) => demMiss.has(`${tx},${tz}`), demWait,
   };

@@ -273,6 +273,8 @@ export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
   };
   // 회전부는 7 m보다 짧은 호가 있어 일반 노드 병합 전에 등록한다.
   for (const [p, radius] of ringOf) nodeAt(p[2], p[3], p[0], radius);
+  // A regional roundabout is one closed line (r.ring, traffic-ext/regional.js). Its entries come first, for the same reason.
+  for (const r of roads) if (r.ring) for (let i = 2; i < r.length; i += 2) if ((cellTouch.get(k4(r[i], r[i + 1])) || 0) >= 2) nodeAt(r[i], r[i + 1], r[0], r.ring);
   const addLink = (P, i, ow = true) => {
     const c = P[0], ring = ringOf.get(P);
     pushPair(nodeAt(P[2], P[3], c, ring), nodeAt(P.at(-2), P.at(-1), c, ring),
@@ -282,17 +284,17 @@ export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
     if (!(ri & 255)) yield;
     const P = roads[ri], i = rI[ri];
     if (ringOf.has(P) || i === -2) { addLink(P, i); continue; }
-    let run = [P[2], P[3]], u = nodeAt(P[2], P[3], P[0],0,P.routed);
+    let run = [P[2], P[3]], u = nodeAt(P[2], P[3], P[0],P.ring,P.routed);
     for (let i = 4; i + 1 < P.length; i += 2) {
       const x = P[i], z = P[i + 1];
       run.push(x, z);
       if (i + 2 >= P.length || !P.level && (cellTouch.get(k4(x, z)) || 0) >= 2) {
-        const v = nodeAt(x, z, P[0],0,P.routed);
+        const v = nodeAt(x, z, P[0],P.ring,P.routed);
         // At Seoul Arts Center the 5.4 m connector (12014) folds into the
         // next northbound node. Include the last bend on both incoming paths.
         if (x === 3088 && z === 9469 && (rI[ri] === 12017 || rI[ri] === 12020) &&
             nodes[v][0] === 3086 && nodes[v][1] === 9464) run.push(3086,9464);
-        pushPair(u, v, P[0], P[1], run, oneWay[ri], rI[ri]);
+        pushPair(u, v, P[0], P[1], run, oneWay[ri], rI[ri], P.ring);
         u = v; run = [x, z];
       }
     }

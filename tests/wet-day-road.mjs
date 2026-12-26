@@ -66,7 +66,7 @@ assert.ok(rutF(4) > .5, `sky band at a grazing view: ${rutF(4).toFixed(2)} at 4 
 assert.ok(rutF(6) > 2.5 * crownF(6), 'the rut is the pale band, the crown the dark one');
 
 // 6. Cache key and built table.
-assert.ok(read('src/seoul-boot.js').includes("streamer-shaders.json') + '?paint=26'") && read('tests/regress-seoul-data.mjs').includes('streamer-shaders.json?paint=26'), 'shader cache key 23');
+assert.ok(read('src/seoul-boot.js').includes("streamer-shaders.json') + '?paint=27'") && read('tests/regress-seoul-data.mjs').includes('streamer-shaders.json?paint=27'), 'shader cache key 23');
 const built = new URL('../public/data/streamer-shaders.json', import.meta.url);
 if (fs.existsSync(built)) assert.ok(JSON.stringify(JSON.parse(fs.readFileSync(built, 'utf8')).road).includes('rBand*=rBand'), 'run node scripts/shaders.mjs');
 for (const c of ['\u2014', '\u2013', '\u00b7']) for (const t of [color, rough]) assert.ok(!t.includes(c));

@@ -6,6 +6,8 @@ import { lunarPhase, isRestDay } from '../lib/kr-holidays.js';
 import { gameNow } from '../lib/game-day.js';
 import { logSpend } from '../lib/spend-log.js';
 import { TOLL_FLAT, FLAT_MSG, flatToll, flatPaid } from './toll-flat.js';
+import { keyOf, mergeTolls } from './toll-gates/merge.js';
+import { createGateModels } from './toll-gates/model.js';
 // 설, 추석 연휴(kr-holidays lunarPhase 1, 2: 연휴 사흘과 대체공휴일)에 나가면 통행료 면제(유료도로법 시행령, 해마다 명절 연휴 면제). 요일 고정 점검에선 아님
 export const tollFree = (t = Date.now()) => lunarPhase(t) > 0;
 export const TOLL = { base: 900, perKm: 44.3, detour: 1.2, minM: 500, ttl: 3 * 3600e3, msg: { in: '🛣️ {n} 요금소를 지났어요. 나갈 때 통행료를 내요', out: '🛣️ {n} 요금소: 약 {km} km, 통행료 {w}원', short: ' (지갑이 모자라 미납, 나중에 고지서)', free: '🛣️ {n} 요금소: 약 {km} km, 명절 연휴라 통행료 면제', exempt: '🛣️ {n} 요금소: 약 {km} km, 통행료 면제 차량', cw: ' (출퇴근 할인 {p} %)', we: ' (주말 할증 {p} %)' } };
@@ -38,16 +40,16 @@ export function tollCrossed(t, x0, z0, x1, z1) {
 // Plazas with their own landmark model (Dongseoul, Incheon, Seoseoul, Seoul, Jeonju, Busan, Ulsan, Gyeongju): fees and approach speeds stay, the estimated canopy is not drawn.
 export const TOLL_OWN = new Set(['21452.2,5466.4', '-20260.4,4709.6', '-10128.5,23364.8', '11074.6,22327.3', '7208.9,187349.1', '187801.5,253796.7', '200430.2,222842.4', '195216.6,194866.4']);
 // Estimated toll canopies and approach speeds from mapped OSM booth clusters.
+// Where the NGII survey has the plaza (gates, toll-gates/codec.js), its lanes, islands and position are measured instead.
 // One instanced draw per nearby plaza. Distant sites have no scene objects.
-export function createTollPlazas({ THREE, scene, heightAt, coll, lowSpec }, data) {
+export function createTollPlazas({ THREE, scene, heightAt, coll, lowSpec }, data, gates) {
   const grid = new Map(), rendered = new Map(), cells = v => Math.floor(v / 1200);
-  for (const row of data.tolls) {
-    const [name, x, z, angle, lo, hi, road, posts] = row;
-    if (![x,z,angle,lo,hi,road].every(Number.isFinite) || !(hi > lo) || !Array.isArray(posts)) continue;
-    const key = cells(x) + ',' + cells(z);
+  for (const t of mergeTolls(data.tolls, gates, TOLL_OWN)) {
+    const key = cells(t.x) + ',' + cells(t.z);
     if (!grid.has(key)) grid.set(key, []);
-    grid.get(key).push({ name, x, z, angle, lo, hi, posts, sin: Math.sin(angle), cos: Math.cos(angle) });
+    grid.get(key).push(t);
   }
+  const surveyed = gates?.length && scene?.add ? createGateModels({ THREE, scene, heightAt, coll, lowSpec }) : null;
   // Apply only the local deviation. Retain the newer day, holiday and night curves.
   const cities = data.cities.filter(c => c[3]?.length === 24 && c[3].every(Number.isFinite));
   const mean = Array.from({length:24}, (_, h) => cities.reduce((n, c) => n + c[3][h], 0) / cities.length);
@@ -92,6 +94,7 @@ export function createTollPlazas({ THREE, scene, heightAt, coll, lowSpec }, data
     return group;
   }
   function remove(t,group) {
+    if (t.gate) { surveyed.free(group); rendered.delete(t); return; }
     group.removeFromParent();
     const [mesh,sign]=group.children;
     mesh.geometry.dispose();mesh.material.dispose();mesh.dispose();
@@ -119,7 +122,8 @@ export function createTollPlazas({ THREE, scene, heightAt, coll, lowSpec }, data
   function payToll(t, x, z) {
     const G=globalThis.__game, now=Date.now(), day=gameNow(now), tr=m=>globalThis.__i18n?.tr?.(m)??m, nm=t.name||'';
     tollStats.crossed++;
-    const fr=TOLL_FLAT[t.x+','+t.z]; if (fr) return payFlat(fr,t,G,now,tr);
+    const fr=TOLL_FLAT[keyOf(t)]; if (fr) return payFlat(fr,t,G,now,tr);
+    if (t.free) return;
     if (TOLL_NO_V.has(G?.st?.car?.vid)) { entry=null; tollStats.bike=(tollStats.bike||0)+1; G?.toast?.(tr(TOLL_NO_MSG)); return; }
     if (!entry || now-entry.t>TOLL.ttl || Math.hypot(t.x-entry.x,t.z-entry.z)<TOLL.minM) { entry={x:t.x,z:t.z,t:now}; G?.toast?.(tr(TOLL.msg.in).replace('{n}',nm)); return; }
     const m=Math.hypot(t.x-entry.x,t.z-entry.z), km=m*TOLL.detour/1000, {h,rest}=clock(G,now);
@@ -156,12 +160,13 @@ export function createTollPlazas({ THREE, scene, heightAt, coll, lowSpec }, data
       }
     }
     near.sort((p,q)=>p.d-q.d);
-    const visible=near.filter(t=>t.d<(lowSpec?450:900)**2&&!TOLL_OWN.has(t.x+','+t.z)).slice(0,lowSpec?1:3);
+    const visible=near.filter(t=>t.d<(lowSpec?450:900)**2&&!t.gate?.own&&!TOLL_OWN.has(keyOf(t))).slice(0,lowSpec?1:3);
     for (const [t,g] of rendered) if (!visible.includes(t)) remove(t,g);
     if (!scene?.add) return;
     for (const t of visible) {
       const y=heightAt(t.x,t.z);
       if (!Number.isFinite(y) || y < -1e8) continue;
+      if (t.gate) { const g=surveyed.keep(t,rendered.get(t)); if (g) rendered.set(t,g); continue; }
       const surface=coll?.roadAt?.(t.x,t.z,y+1.5);
       if (!rendered.has(t)) rendered.set(t,model(t));
       rendered.get(t).position.y=Number.isFinite(surface)&&surface > -1e8 ? surface : y;

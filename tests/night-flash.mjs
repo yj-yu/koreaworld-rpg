@@ -122,7 +122,7 @@ console.log(`[PASS] 3. 12시 정상 주기 (cycling ${cyc}, fl tags left ${nl.le
 const src = fs.readFileSync('src/traffic/index.js', 'utf8'), ap = fs.readFileSync('public/traffic-ext/autopilot.js', 'utf8');
 assert.match(src, /simTime % 1 < 0\.5 \? ph\.veh \? 1 : 0\.5 : 2/, '점멸 등 색 0.5초 켜짐(황, 적), 꺼짐(2)');
 assert.match(TM.lensFrag[1], /\*\(1\.-step\(1\.5,r\)\)/, '렌즈 셰이더: r 2는 모두 꺼짐');
-assert.match(src, /return !L \|\| nightFlash && L\.fl \|\|/, '점멸 중 보행자는 신호 없는 건널목처럼');
+assert.match(src, /return !L \|\| flashing\(L\) \|\|/, '점멸 중 보행자는 신호 없는 건널목처럼');
 assert.match(ap, /const fl = s === 1 && X\.flash\?\.\(Lt\);/, '자율주행 적색 점멸 일시정지');
 console.log('[PASS] 4. 등 색, 보행자, 자율주행');
 console.log('[PASS] night-flash');

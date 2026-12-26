@@ -5,6 +5,8 @@
 export const restEv = (lots, x, z, r = 0) => {
   let b = null;
   for (const L of lots?.values?.() || []) {
+    // 실측 휴게소, 졸음쉼터(props/rest-survey)는 충전기가 있다고 조사된 곳만, 충전 칸 자리에서
+    if (L.survey) { if (!L.evAt) continue; const [cx, cz, n] = L.evAt, d = Math.hypot(cx - x, cz - z); if (d < Math.max(12, r) && (!b || d < b.d)) b = { x: cx, z: cz, d, bays: n > 2 ? 3 : 2, rest: true }; continue; }
     const u = (L.lu0 + L.lu1) / 2, n = L.nA + 15, cx = L.ox + L.ux * u + L.nx * n, cz = L.oz + L.uz * u + L.nz * n, d = Math.hypot(cx - x, cz - z);
     if (d < Math.max(25, (L.lu1 - L.lu0) / 2 + 10, r) && (!b || d < b.d)) b = { x: cx, z: cz, d, bays: 3, rest: true };
   }

@@ -7,12 +7,19 @@ float rdMedian=floor(rdCode/512.),rdBand=floor((rdMedian-1.)/9.),rdGap=3.+mod(rd
 rdGap+=max(0.,rdGap-7.)+max(0.,rdGap-8.)+step(11.,rdGap);\
 vec3 rdBits=rdCode/vec3(1.,2.,4.);\
 vRdLine=vec4(mod(floor(rdBits),2.)-mod(floor(rdBits*.125),2.),mod(floor(rdCode/256.),2.)-mix(rdMedian,11.+rdGap,rdBus));\
-vRdControl=vec3(mod(floor(rdCode/vec2(64.,128.)),2.),rdBus*.5*(rdBand-13.+max(0.,rdBand-20.)));\
-vRdControl.x=mix(vRdControl.x,2.,mod(floor(color.b+.5),2.))-rdBus*max(3.,-vRdLine.w-11.);\
+vRdControl=vec4(mod(floor(rdCode/vec2(64.,128.)),2.),rdBus*.5*(rdBand-13.+max(0.,rdBand-20.)),0.);\
+float rdBlue=color.b;\
+if(surfaceDetail>9.5){\
+rdBlue=abs(rdBlue);\
+float rdSolid=step(8388608.,rdBlue);\
+rdBlue-=rdSolid*8388608.;\
+vRdControl.w=color.b<0.?4.*rdSolid-1.:rdSolid;\
+}\
+vRdControl.x=mix(vRdControl.x,2.,mod(floor(rdBlue+.5),2.))-rdBus*max(3.,-vRdLine.w-11.);\
 if(vRdLine.w>.5)gl_Position+=projectionMatrix*viewMatrix*vec4(0.,-.025,0.,0.);\
-vRdDash=vec4(mod(floor((color.b+.5)*vec2(.015625,.0078125)),2.),mod(floor(color.b/256.),256.)-128.,floor(color.b/65536.)-64.);\
-vHdPaint=mod(floor((color.b+.5)*vec4(.03125,.25,.125,.0625)),2.);\
-vHdPaint.x+=.25*mod(floor((color.b+.5)*.5),2.);
+vRdDash=vec4(mod(floor((rdBlue+.5)*vec2(.015625,.0078125)),2.),mod(floor(rdBlue/256.),256.)-128.,floor(rdBlue/65536.)-64.);\
+vHdPaint=mod(floor((rdBlue+.5)*vec4(.03125,.25,.125,.0625)),2.);\
+vHdPaint.x+=.25*mod(floor((rdBlue+.5)*.5),2.);
 // From the air a painted lane line is thinner than a pixel and broke into specks that twinkled in flight. Its vertices carry the way
 // across the line and their metres off its middle in the normal (public/traffic-ext/guide-curves.js). Widen it to about a pixel and let the colour fade by as much.
 if(surfaceDetail>2.5&&surfaceDetail<4.5){

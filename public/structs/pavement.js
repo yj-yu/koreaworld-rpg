@@ -1,5 +1,6 @@
 import patches from './bank-heights.js';
 import {lowerPaths} from './bank-paths.js';
+import {bare,kerbOf,withKerb} from '../traffic-ext/road-marks/kerb-code.js';
 
 // Store the signed difference between the rendered and collision
 // surfaces. Interpolate before taking the higher of the two. A lift on
@@ -313,12 +314,17 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip,kerbBands=0,pathY)
     for(const v of tail) {
       const {id:i,t}=v,l=3*i,a=v.lo??v.a,b=v.hi??v.b;
       for(let j=0;j<2;j++)u[2*i+j]=u[2*a+j]*(1-t)+u[2*b+j]*t;
-      const anchor=3*(t<=.5?a:b),ca=c[3*a+2],cb=c[3*b+2];
+      const anchor=3*(t<=.5?a:b),kerb=road.detail[i]>=10?kerbOf(c[anchor+2]):0;
+      const [ca,cb]=[c[3*a+2],c[3*b+2]].map(v=>road.detail[i]>=10?bare(v):v);
       c[l]=c[anchor];
       c[l+1]=c[3*a+1]*(1-t)+c[3*b+1]*t;
-      c[l+2]=ca===cb || (ca<256 && cb<256) ? c[anchor+2] :
-        (c[anchor+2]&255) | Math.round((ca>>8&255)*(1-t)+(cb>>8&255)*t)<<8 |
+      // A pavement with a cycle track holds its place and width here (footways/worker.js), not paint bits.
+      if(road.detail[i]===1 && c[3*a+1]>4) {c[l+2]=ca*(1-t)+cb*t;continue;}
+      const blue=t<=.5?ca:cb;
+      c[l+2]=ca===cb || (ca<256 && cb<256) ? blue :
+        (blue&255) | Math.round((ca>>8&255)*(1-t)+(cb>>8&255)*t)<<8 |
         Math.round((ca>>16)*(1-t)+(cb>>16)*t)<<16;
+      if(kerb)c[l+2]=withKerb(c[l+2],kerb);
     }
   }
   refresh();

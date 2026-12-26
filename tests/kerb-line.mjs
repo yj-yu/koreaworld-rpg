@@ -1,5 +1,6 @@
 // The painted line along the kerb: yellow (no stopping or parking) on Seoul streets of four lanes or more,
-// white on expressways, bridges, roundabouts, narrow streets and outside the Seoul survey box.
+// white on expressways, bridges, roundabouts and narrow streets. Outside the Seoul survey box it is yellow, solid, dashed or
+// double, only where the national survey says so (public/traffic-ext/road-marks/kerb-lines.js).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { build } from '../scripts/shaders.mjs';
@@ -17,12 +18,13 @@ assert.doesNotMatch(body, /\b(texture\w*|for|while|discard)\b/, 'no texture read
 // The same GLSL, run as written.
 const S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const glsl = code => code.replace(/\bfloat /g, 'var ').replace(/\b(abs|max|min)\(/g, 'Math.$1(');
-const run = new Function('S', 'v', `with(v){var kMask=0.;if(${glsl(drawn)}){${glsl(body)}}return [kMask,wMask];}`);
+const run = new Function('S', 'rdDash', 'v', `with(v){var kMask=0.;if(${glsl(drawn)}){${glsl(body)}}return [kMask,wMask];}`);
+const dash = (at, period, duty) => (at % period) / period < duty ? 1 : 0;
 const road = (o = {}) => {
   const v = { hw: 14, ow: 0, isOne: 0, isRbt: 0, isExp: 0, sharedRoad: false, aa: .01, edgeF: 1, yF: 1, laneKeep: 1, wMask: 0, ac: 0,
-    vRdDash: { x: 0, y: 0 }, vR01W: { x: -2213, z: 9467 }, ...o };
+    vRdDash: { x: 0, y: 0 }, vRdControl: { w: 0 }, al: 0, rdAz: .01, vR01W: { x: -2213, z: 9467 }, ...o };
   if (o.side) v.ac = o.side * (v.hw - .52);
-  return run(S, v);
+  return run(S, dash, v);
 };
 const yellow = o => { const [k, w] = road(o); return k > .99 && w < .01; };
 const white = o => { const [k, w] = road(o); return k < .01 && w > .99; };
@@ -52,6 +54,14 @@ const [bx, bz] = [+box[1], +box[3]];
 assert.ok(body.includes(`abs(vR01W.x)<${bx}.&&abs(vR01W.z)<${bz}.`), 'same box as the city survey');
 assert.ok(yellow({ side: 1, vR01W: { x: bx - 1, z: -bz + 1 } }), 'inside the box');
 assert.ok(white({ side: 1, vR01W: { x: bx + 1, z: 0 } }) && white({ side: 1, vR01W: { x: 0, z: -bz - 1 } }), 'a national road outside Seoul keeps white');
+
+// The surveyed line outside Seoul, on any road that has a line along its kerb.
+const far = { vR01W: { x: 180000, z: 260000 } }, at = (w, o) => ({ ...far, vRdControl: { w }, ...o });
+assert.ok(yellow(at(1, { side: 1 })) && yellow(at(1, { side: -1, hw: 3.5 })) && yellow(at(.8, { side: 1 })), 'one solid yellow line');
+assert.ok(white(at(.3, { side: 1 })) && white(at(-.3, { side: 1 })), 'halfway to an unmarked cross-section it turns white again');
+assert.ok(yellow(at(-1, { side: 1, al: 1 })) && none(at(-1, { side: 1, al: 4 })), 'a dashed line has gaps, not white paint');
+assert.ok(none(at(3, { side: 1 })) && yellow(at(3, { ac: 14 - .52 + .14 })) && yellow(at(3, { ac: 14 - .52 - .14 })), 'two lines with a gap');
+assert.ok(none(at(3, { ac: 14 - .52 + .26 })), 'the outer line stays on the road');
 
 // Same pigment, wear and gloss as the yellow centre line, and it counts as paint for the asphalt below.
 assert.ok(frag.includes('col=mix(col,vec3(.70,.44,.03)*pChip,max(yMask,kMask)*pAlpha);'), 'centre line yellow, worn alike');
