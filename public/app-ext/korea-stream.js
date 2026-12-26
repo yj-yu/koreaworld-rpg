@@ -2078,7 +2078,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     if (owner !== north && north?.owns(tx, tz)) throw new DOMException('Region changed', 'AbortError');
     // Never retain a temporary MVT or overview substitute as the final
     // source for a listed cell. A successfully decoded empty slot is final.
-    await Promise.all([levelTunnels(tx, tz), deckSurvey.ready(tx, tz), trackside.ready(tx, tz), plazas.ready(tx, walkSurvey.ready(tx, tz)]);
+    await Promise.all([levelTunnels(tx, tz), deckSurvey.ready(tx, tz), trackside.ready(tx, tz), plazas.ready(tx, tz), walkSurvey.ready(tx, tz)]);
     const result = { raw: encodeRegion(tx, tz, bCands, paths), signs, reach: roadReach(tx,tz,paths) };
     const noBuildings = sk === undefined && mSet.has(key), noRoads = !rSlot && rSet.has(key);
     if (needsAtlas || noBuildings || noRoads || gaps)
