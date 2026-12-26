@@ -2,6 +2,7 @@
 // Only transfer plain XY pairs, never the meshes or the physics objects.
 import { CHUNK_SIZE as S, TERRAIN_TILE_SIZE as T } from './chunk-format.js';
 import { mkCv, getCachedT } from './streamer.js';
+import { spent } from './spent.js';
 import { paintStreets, streetInk } from './map-ink.js';
 
 const { min, max, round, ceil, floor, abs } = Math;
@@ -206,7 +207,13 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
     const next = pack(near, -2);
     let i = marks?.length === next.length ? 0 : -1;
     while (i >= 0 && i < next.length) i = marks[i] === next[i] ? i + 1 : -1;
-    if (i < 0) marks = next;
+    // The worker already copied the last picture in postMessage.
+    // Only the identity of ready.extra is compared after this point.
+    // Never empty the road and lot arrays held in the tile cache.
+    if (i < 0) {
+      spent(marks);
+      marks = next;
+    } else spent(next);
     return marks;
   }
 
@@ -322,6 +329,7 @@ export function makeMiniBase(streamer, cfg, mkCov, inSeoul, refresh) {
       country.length = 0;
       old.length = cur.length = 0;
       halls.length = spans.length = seen.length = 0;
+      spent(marks);
       ready = image = buffer = marks = extraList = extraLast = null;
     },
   };
