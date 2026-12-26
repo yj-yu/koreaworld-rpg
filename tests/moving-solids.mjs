@@ -10,6 +10,24 @@ import { DECK_Y } from '../public/traffic-ext/ferries.js';
 
 const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m}: ${a} vs ${b}`);
 const inside = (pts, x, z, pad) => pts.every(([x1, z1], i) => { const [x0, z0] = pts.at(i - 1), ex = x1 - x0, ez = z1 - z0; return ((x - x0) * ez - (z - z0) * ex) / Math.hypot(ex, ez) <= pad; });
+// A sloped walkway has a parallel soffit. A solid embankment still has a
+// level underside. Check the camera from above and below in both directions.
+for (const uphill of [false,true]) for (const thin of [false,true]) {
+  const decks=createSolids(), a=uphill ? 2 : 6, b=8-a;
+  const surface={low:1.75, top:6, pts:[[-1,0],[1,0],[1,8],[-1,8]], rise:[0,a,8,b]};
+  if (thin) surface.thickness=.25;
+  const deck=decks.add([surface]);
+  decks.move(deck,0,0,0,0,1);
+  const p={x:0,y:1,z:4}, ceiling=thin ? 3.75 : 1.75;
+  near(decks.top(0,4,8),4,1e-6,'midpoint');
+  near(decks.ceil(0,4,1,9),ceiling,1e-6,'clearance below the ramp');
+  near(decks.sight(p,0,6,0),(ceiling-1)/6,1e-6,'up to the underside');
+  near(decks.sight({x:0,y:7,z:4},0,-6,0),.5,1e-6,'down to the deck');
+  near(decks.sight({x:-3,y:3,z:4},6,0,0),thin ? 1 : 1/3,1e-6,'underpass');
+  assert.equal(!!decks.push({...p},.3,3,3,{}),!thin);
+  assert.ok(decks.push({...p},.3,3.9,3.9,{}));
+  decks.remove(deck);
+}
 for (const name of ['fishingBoat', 'coastalFerry', 'carFerry', 'riverBus', 'riverCruiser']) {
   const G = M[name](name === 'fishingBoat' || name === 'carFerry' ? 0 : 1), P = [], add = p => { for (let i = 0; i < p.length; i += 3) P.push(p.slice(i, i + 3)); }; add(G.p); if (name === 'fishingBoat') add(fishingCabin().p);
   const parts = SHAPES[name], all = parts.flatMap(p => p.pts);

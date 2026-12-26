@@ -43,7 +43,10 @@ export function install(THREE, scene, g, site, data, joinLine) {
   };
 }
 
-function mount(g, { id, x, z }, { walls, floors }) {
+// A terrain refinement must not bring a visitor back up after a dive.
+const landed = new WeakSet();
+
+function mount(g, { id, x, z }, { walls, floors, axis }) {
   const coll = g.streamer.collider;
   const decks = floors.length && solidsOf(coll);
   let deck, removed = false;
@@ -61,14 +64,26 @@ function mount(g, { id, x, z }, { walls, floors }) {
     coll.addExtra(walls);
     if (decks) {
       deck = decks.add(floors);
-      decks.move(deck, x, 0, z, 0, 1);
+      decks.move(deck, x, 0, z, axis?.[0] ?? 0, axis?.[1] ?? 1);
       // A walk starting inside a just-loaded low stage would otherwise
       // be pushed off the edge one tick before surfaceAt can lift it.
       const st = g.st, p = st.pos;
-      if (st.mode === 'walk' && st.onGround && !st.seat && !st.metro && p) {
-        const step = id === 'wolmi' ? 4 : 1.2;
-        const from = Math.max(p.y, g.heightAt(p.x, p.z));
-        p.y = Math.max(p.y, decks.topOf(deck, p.x, p.z, from + step));
+      if (st.mode === 'walk' && !st.seat && !st.metro && p) {
+        // A walk-in may be passing below the bridge. Only a direct arrival
+        // still at the exact requested point gets the same height as a
+        // teleport with the bridge already in view.
+        const trip = st.tpFrom;
+        const arriving = id === 'sorae' && trip?.[4] === p.x && trip[5] === p.z && !landed.has(trip);
+        if (arriving) landed.add(trip);
+        if (st.onGround || arriving && st.vy <= 0) {
+          const step = id === 'wolmi' ? 4 : 1.2;
+          const from = Math.max(p.y, g.heightAt(p.x, p.z));
+          const top = decks.topOf(deck, p.x, p.z, arriving ? Infinity : from + step);
+          if (top > p.y) {
+            p.y = top;
+            if (arriving) { st.onGround = true; st.vy = 0; }
+          }
+        }
       }
     }
     return dispose;

@@ -238,6 +238,44 @@ export function mk(I, b, h) {
     const cycleWidth = P => cycle.size && cycle.get(P.find(p => cycle.has(p)));
     const walks = (P, dy, u) => u ? u === 2 ? [] : [Object.assign(P, { p: ROYAL })] : besideRoad(P, nearby, dist, dy, forks?.marks?.station?.corridor, estate.has(P[0]));
     f.fw = ways && nearby ? (P, dy, u) => !u && cycleWidth(P) ? [Object.assign(P, { p: [ASPHALT, .25 + cycleWidth(P) / 50] })] : walks(P, dy, u) : undefined;
+    // OSM 226702950. The old Sorae bridge carries the path above
+    // the sea. Keep its route and both dry approaches in roadSegs.
+    if (f.fw && ch.tx===-43 && ch.tz===37) {
+      const path=(r,x,z,u,v) => {
+        if (r.c!==7 || r.w!==2.6 || r.pts.length!==2) return false;
+        const [a,b]=r.pts[0][1]<r.pts[1][1] ? r.pts : [r.pts[1],r.pts[0]];
+        return abs(a[0]-x)<.05 && abs(a[1]-z)<.05 && abs(b[0]-u)<.05 && abs(b[1]-v)<.05;
+      };
+      const span=ways.find(r=>r.f===1 && path(r,-21113.8,18801,-21063.2,18933.9));
+      if (span) {
+        span.u=2;
+        // Two almost coincident paths from Sorae. The shorter one
+        // reaches 3.5 m inside the deck. Keep it even when coarse
+        // terrain makes it look like an unmarked walk across a plaza.
+        const foot=(...ends)=>ways.find(r=>!r.f && path(r,...ends));
+        const north=foot(-21154.2,18701.3,-21113.8,18801);
+        const shore=north && foot(-21154.3,18701.2,-21121.9,18781.2);
+        if (shore) north.u=2;
+        const ramp=foot(-21063.2,18933.9,-21032.4,18998.7);
+        const fw=f.fw, wet=p=>ht(p[0],p[1],1)%6===3;
+        const follows=(P,r)=>r && P[0]===r.pts[0] &&
+          abs(P.at(-1)[0]-r.pts[1][0])<.01 && abs(P.at(-1)[1]-r.pts[1][1])<.01;
+        f.fw=(P,dy,u)=>{
+          if (u) return fw(P,dy,u);
+          if (follows(P,shore)) return [P];
+          if (!follows(P,ramp)) return fw(P,dy,u);
+          // At Wolgot the ramp lands at z=18991. Keep the last 6 m
+          // under the approach and all of the path beyond it.
+          const forward=P[0][1]<P.at(-1)[1];
+          if (wet(forward ? P.at(-1) : P[0])) return fw(P,dy,u);
+          let a=0,b=P.length;
+          const under=p=>p[1]<18984 || wet(p);
+          if (forward) { while (a<b && under(P[a])) a++; }
+          else { while (b>a && under(P[b-1])) b--; }
+          return b-a<2 ? [] : [P.slice(a,b)];
+        };
+      }
+    }
     if(ch.tx===11 && ch.tz===-13)f.fw=wolyeongji(ch,ways,B,pavilion,box,f.fw);
     pavilion=null;
     if(ways && nearby && hd?.survey?.platforms?.length)hd=supportedPlatforms(hd,nearby,neighbours,dist);
