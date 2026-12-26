@@ -249,21 +249,31 @@ export function mk(I, b, h) {
       const span=ways.find(r=>r.f===1 && path(r,-21113.8,18801,-21063.2,18933.9));
       if (span) {
         span.u=2;
-        // The low resolution coast can also put the first metres
-        // of the Wolgot approach in water. End the strip at dry land.
-        const ramp=ways.find(r=>!r.f && path(r,-21063.2,18933.9,-21032.4,18998.7));
-        const wet=p=>ht(p[0],p[1],1)%6===3;
-        if (ramp && wet(ramp.pts[0])!==wet(ramp.pts[1])) {
-          const fw=f.fw;
-          f.fw=(P,dy,u)=>{
-            if (P[0]!==ramp.pts[0]) return fw(P,dy,u);
-            let a=0,b=P.length;
-            while (a<b && wet(P[a])) a++;
-            while (a<b && wet(P[b-1])) b--;
-            const walk=P.slice(a,b);
-            return walk.length<2 ? [] : fw(walk,dy,u) || [walk];
-          };
-        }
+        // Two almost coincident paths from Sorae. The shorter one
+        // reaches 3.5 m inside the deck. Keep it even when coarse
+        // terrain makes it look like an unmarked walk across a plaza.
+        const foot=(...ends)=>ways.find(r=>!r.f && path(r,...ends));
+        const north=foot(-21154.2,18701.3,-21113.8,18801);
+        const shore=north && foot(-21154.3,18701.2,-21121.9,18781.2);
+        if (shore) north.u=2;
+        const ramp=foot(-21063.2,18933.9,-21032.4,18998.7);
+        const fw=f.fw, wet=p=>ht(p[0],p[1],1)%6===3;
+        const follows=(P,r)=>r && P[0]===r.pts[0] &&
+          abs(P.at(-1)[0]-r.pts[1][0])<.01 && abs(P.at(-1)[1]-r.pts[1][1])<.01;
+        f.fw=(P,dy,u)=>{
+          if (u) return fw(P,dy,u);
+          if (follows(P,shore)) return [P];
+          if (!follows(P,ramp)) return fw(P,dy,u);
+          // At Wolgot the ramp lands at z=18991. Keep the last 6 m
+          // under the approach and all of the path beyond it.
+          const forward=P[0][1]<P.at(-1)[1];
+          if (wet(forward ? P.at(-1) : P[0])) return fw(P,dy,u);
+          let a=0,b=P.length;
+          const under=p=>p[1]<18984 || wet(p);
+          if (forward) { while (a<b && under(P[a])) a++; }
+          else { while (b>a && under(P[b-1])) b--; }
+          return b-a<2 ? [] : [P.slice(a,b)];
+        };
       }
     }
     if(ch.tx===11 && ch.tz===-13)f.fw=wolyeongji(ch,ways,B,pavilion,box,f.fw);

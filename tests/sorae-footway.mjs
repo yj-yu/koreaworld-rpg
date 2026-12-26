@@ -18,9 +18,9 @@ let reply;
 globalThis.self = { postMessage: m => { reply = m; } };
 globalThis.postMessage = self.postMessage;
 await import('../src/chunk-worker.js');
-async function build(way,terrain=demBuf) {
+async function build(way,terrain=demBuf, approaches=ramps) {
   const tx = -43;
-  const roads = way ? [...ramps, way] : ramps;
+  const roads = way ? [...approaches, way] : approaches;
   const buffer = encodeChunk(tx, 37, [], roads);
   await self.onmessage({ data: { type: 'build', lod: 'near', key: tx+',37', buffer, demBuf:terrain } });
   assert.equal(reply.type, 'built', reply.message);
@@ -67,6 +67,32 @@ world.setRoad('-43,37',change.road,change.roadSegs);
 const onRamp = t => world.roadAt(south[0]+30.8*t,south[1]+64.8*t);
 assert.equal(onRamp(.03),-Infinity);
 assert.ok(Number.isFinite(onRamp(.8)), 'keep the dry end of the ramp');
+
+// Both ways on the dry north bank occupy the same strip. Keep one
+// at every elevation quality, in either order. Keep the route graph.
+const duplicate = path([-21121.9,18781.2,-21154.3,18701.2]);
+for (const reverse of [true,false]) {
+  const local = [duplicate,...ramps].map(r => reverse ? path([...r.pts.slice(2), ...r.pts.slice(0,2)]) : r);
+  const dry = encodeTerrainTile({ tx:-22, tz:18, heights:new Float32Array(105*105), cover:new Uint8Array(105*105).fill(8) });
+  const { road,roadSegs } = await build(bridge,dry,local);
+  world.setRoad('-43,37',road,roadSegs);
+  assert.equal(roadSegs.length,4);
+  assert.equal(world.roadAt(-21117.84,18791.03),-Infinity,'A second path starts below the north deck');
+  assert.equal(world.roadAt(-21047.8,18966.3),-Infinity,'A second path starts under the south deck');
+  for (let i=1; i<100; i++) {
+    const t=i/100;
+    assert.ok(Number.isFinite(world.roadAt(-21121.9-32.4*t,18781.2-80*t)),'Missing Sorae approach');
+    assert.ok(Number.isFinite(onRamp(.8+.2*t)),'Missing Wolgot approach');
+  }
+  const one = await build(bridge,dry,[local[0],local[2]]);
+  assert.deepEqual(road,one.road,'There must be exactly one north approach');
+  const single = await build(bridge,dry,local.slice(1));
+  assert.ok(road.idx.length < single.road.idx.length, 'Overlapping dry footways were both rendered');
+}
+// One changed endpoint means it is no longer known to be a duplicate.
+const edited = await build(bridge,mixed,[path([-21122,18781.2,-21154.3,18701.2]),...ramps]);
+world.setRoad('-43,37',edited.road,edited.roadSegs);
+assert.ok(Number.isFinite(world.roadAt(-21117.84,18791.03)));
 
 // The built-in map lacks this footpath. A route worker is only alive
 // for the current request. A drive must never inherit the walking link.
