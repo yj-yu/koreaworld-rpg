@@ -1,4 +1,4 @@
-// Shop fronts of the streets round Seoul Nat'l Univ. station and of Hongdae: data/<snu-station or hongdae>/fronts/<area>.json -> public/data/storefronts/<area>.json
+// Shop fronts of the streets round Seoul Nat'l Univ. station of Hongdae and of Jongno: data/<snu-station, hongdae or jongno>/fronts/<area>.json -> public/data/storefronts/<area>.json
 //   node scripts/snu-station/fronts.mjs                         checks every area and writes the small files the game reads
 //   node scripts/snu-station/fronts.mjs --draft AREA WALLS.json  first draft of an area from the names of its shops (WALLS.json: walls.mjs).
 //                                                                Walls that are in the file already are kept.
@@ -8,9 +8,10 @@ import { pathToFileURL } from 'node:url';
 import { HOODS, KINDS, LAMPS, OUT, S, WINDOWS, rnd } from '../../public/props-ext/storefront-kit.js';
 import { DISTRICTS, FILES } from '../../public/props-ext/storefronts.js';
 import { LINE } from '../../public/props-ext/sharosu-gil.js';
+import { areaOf as jongnoArea } from '../jongno/areas.mjs';
 import { LINE as RED_ROAD } from '../../public/props-ext/red-road.js';
-const root = new URL('../../', import.meta.url), hongdae = a => a.startsWith('hongdae-');
-export const src = a => new URL(`data/${hongdae(a) ? 'hongdae' : 'snu-station'}/fronts/${a}.json`, root);
+const root = new URL('../../', import.meta.url), hongdae = a => a.startsWith('hongdae-'), jongno = a => a.startsWith('jongno-');
+export const src = a => new URL(`data/${hongdae(a) ? 'hongdae' : jongno(a) ? 'jongno' : 'snu-station'}/fronts/${a}.json`, root);
 const dst = a => new URL(`public/data/storefronts/${a}.json`, root);
 
 const toLine = (L, x, z) => { let b = 1e9; for (let i = 1; i < L.length; i++) { const [ax, az] = L[i - 1], dx = L[i][0] - ax, dz = L[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); b = Math.min(b, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return b; };
@@ -18,6 +19,7 @@ const toLine = (L, x, z) => { let b = 1e9; for (let i = 1; i < L.length; i++) { 
 export function areaOf(x, z) {
   const d = DISTRICTS.findIndex(({ box: b }) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3]);
   if (d < 0) return null;
+  if (d === 2) return 'jongno-' + jongnoArea(x, z); // round Nakwon Arcade: scripts/jongno/README.md
   if (d === 1) { // Hongdae: the Red Road with its plaza, then the alleys within 140 m, north and south of the middle of the street
     const r = toLine(RED_ROAD, x, z);
     return r < 27 ? 'hongdae-red-road' : r > 140 ? null : z < 1400 ? 'hongdae-station' : 'hongdae-club';
