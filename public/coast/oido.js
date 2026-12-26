@@ -25,7 +25,8 @@ export function build({ THREE, x, z, height }) {
     S.geo(section,k,M.compose(p,q.setFromUnitVectors(up,d.normalize()),scale));
   };
   // A single flat apron would bury the southern benches on the detailed terrain.
-  const edge = rows(x, z).map(row => Math.max(...row.map(p => height(...p))));
+  const survey = rows(x, z).map(row => row.map(p => height(...p)));
+  const edge = survey.map(row => Math.max(...row));
   const levels = edge.slice(1).map((h, i) => Math.max(h, edge[i]) + .061);
   const floor = levels[1], y = levels.map(h => h - floor);
   function solid(points, top, bottom, walkableRoof = false) {
@@ -36,7 +37,7 @@ export function build({ THREE, x, z, height }) {
   function rect(a, b, l, r, ...part) { solid([[a,l],[b,l],[b,r],[a,r]], ...part); }
   function frame(a = 0, radius = 0) { S.move(radius * sin(a + yaw), 0, radius * cos(a + yaw), a + yaw); }
   frame();
-  apron(S, y, floor, rect);
+  apron(S, y, floor, rect, survey[0]);
   seats(S, y[3], solid, rect);
   tower(THREE, S, frame, solid);
   section.dispose();
@@ -54,7 +55,7 @@ const top=(_y,_z,ny)=>ny>.99;
 const caps=(_y,_z,ny)=>Math.abs(ny)>.99;
 const back=(_y,_z,_ny,nz)=>nz<-.99;
 
-function apron(S, y, floor, rect) {
+function apron(S, y, floor, rect, north) {
   const steel = 0x48555a, trim = 0x87522d;
   for (let i = 0; i < y.length; i++) {
     const a = cuts[i], b = cuts[i+1], h = y[i], m = (a+b)/2;
@@ -97,11 +98,21 @@ function apron(S, y, floor, rect) {
     }
     rect(-11.88,-11.59,a,b,h+1.16,h-.09);
   }
-  // Rail return at the north end of the overhang. The inland entrance stays open.
-  S.box(-9.6,y[0]+1.06,-8.84,4.2,.095,.15,trim);
-  for(const t of [.24,.48,.72,.92]) S.box(-9.6,y[0]+t,-8.84,4.2,.025,.025,steel);
+  // 성긴 지형에서 북쪽 물가가 낮아지면 끝 난간과 하부 마감판을 연장한다.
+  // u=-6에서 한 걸음으로 닿는 지형은 종전 통로를 열고, 큰 단차에도 육지 쪽 12m를 비운다.
+  const cliff = floor+y[0]-north[1] > .4;
+  const end = cliff ? 2 : -7.5, length = end+11.7, center = (end-11.7)/2;
+  const low = cliff ? Math.min(north[0],north[1],north[2])-floor-.05 : y[0];
+  if (cliff) S.box(center,low,-8.84,length,y[0]-.32-low,.13,0x76513d);
+  S.box(center,y[0]+1.06,-8.84,length,.095,.15,trim);
+  for(const t of [.24,.48,.72,.92]) S.box(center,y[0]+t,-8.84,length,.025,.025,steel);
   for(const u of [-7.56,-9.6,-11.65]) S.box(u,y[0],-8.84,.072,1.08,.072,steel);
-  rect(-11.7,-7.5,-8.92,-8.76,y[0]+1.16,y[0]);
+  if (cliff) {
+    S.unseen=caps;
+    for(let i=1;i<=5;i++) S.box(-7.56+1.9*i,y[0],-8.84,.072,1.08,.072,steel);
+    S.unseen=null;
+  }
+  rect(-11.7,end,-8.92,-8.76,y[0]+1.16,low);
   // Paired globes and a sail-shaped finial on the seaward lamp post.
   const u=-11.03,v=18.2,h=y[4];
   S.unseen=bottom;
@@ -236,7 +247,8 @@ function tower(THREE, S, frame, solid) {
   ring(4.135,.13,.066,dark);
   ring(4.11,3.68,.045,ice);
   band([[3.04,3.7],[2.63,13.1]],red);
-  band([[2.65,12.93],[2.64,13.2],[2.8,13.38],[4.05,13.38]],trim);
+  // 12.93m 높이의 탑신 반경 2.6374m 안쪽에서 처마 받침을 시작해 밑에서 보이는 틈을 닫는다.
+  band([[2.637,12.93],[2.64,13.2],[2.8,13.38],[4.05,13.38]],trim);
   hull(4.1,3.72,-.1,true);
   hull(3,13.36,3.65);
   function gallery(y,r,inner,thickness,count) {
