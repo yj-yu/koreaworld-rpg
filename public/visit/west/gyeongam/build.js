@@ -3,10 +3,10 @@
 import { GAUGE, LENGTH, at } from './rules.js';
 
 const { PI, sin, cos } = Math, RUST = 0x6b4a36, HEAD = 0x8f8a84, TIMBER = [0x5b4838, 0x67523f, 0x4f4034], GRAVEL = [0x8c877d, 0x817c73, 0x969086], LEAF = [0x4d6b3a, 0x5f7d42, 0x3f5a34], TUB = [0x9a4a32, 0x2f5c7a, 0xc7b48a, 0x6f6f6b];
-const board = (title, back, head, w = 384, h = 96) => ({ w, h, title, back, head, frame: false });
+const board = (title, back, head, w = 224, h = 56) => ({ w, h, title, back, head, frame: false });
 export const BOARDS = {
-  story: { w: 512, h: 320, title: '경암동 철길마을', head: '#33475a', lines: ['1944년 신문용지 원료를 나르려고 놓은 길', '공장에서 옛 군산역까지 2.5 km', '집 사이를 시속 10 km로 지나던 기차는', '2008년에 멈추었습니다', '사는 분들이 계시니 조용히 걸어 주세요'] }, slow: { w: 256, h: 256, title: '멈춤', lines: ['기차가 오면', '비켜 서세요'], back: '#f2c230', head: '#1c1c1c' },
-  a: board('추억의 문방구', '#f1d36b', '#7a2320'), b: board('옛날 교복 빌려 드려요', '#22304a', '#f4ead0'), c: board('달고나 뽑기', '#c9502e', '#fff3d6'), d: board('쫀드기 구이', '#f4ead0', '#7a2320'), e: board('흑백 사진', '#1f1f1f', '#eeeeee'), f: board('철길 옆 찻집', '#4f6b52', '#f6f0dc'), g: board('딱지 구슬 팽이', '#3f7a8a', '#fff8e4'), price: { w: 256, h: 128, title: '달고나 1개', lines: ['3,000원'], head: '#7a2320' },
+  story: { w: 356, h: 224, title: '경암동 철길마을', head: '#33475a', lines: ['1944년 신문용지 원료를 나르려고 놓은 길', '공장에서 옛 군산역까지 2.5 km', '집 사이를 시속 10 km로 지나던 기차는', '2008년에 멈추었습니다', '사는 분들이 계시니 조용히 걸어 주세요'] },
+  a: board('추억의 문방구', '#f1d36b', '#7a2320'), b: board('옛날 교복 빌려 드려요', '#22304a', '#f4ead0'), c: board('달고나 뽑기', '#c9502e', '#fff3d6'), d: board('쫀드기 구이', '#f4ead0', '#7a2320'), e: board('흑백 사진', '#1f1f1f', '#eeeeee'), f: board('철길 옆 찻집', '#4f6b52', '#f6f0dc'), g: board('딱지 구슬 팽이', '#3f7a8a', '#fff8e4'), price: { w: 160, h: 56, title: '달고나 3,000원', head: '#7a2320', frame: false }, slow: { w: 96, h: 96, title: '멈춤', lines: ['기차가 오면', '비켜 서세요'], back: '#f2c230', head: '#1c1c1c' },
 };
 export const STAND = { s: 160.5, off: -1.72 }, STORY = { s: 249, off: -1.35 };
 
@@ -15,8 +15,8 @@ export function build({ K, stage }, wall) {
   const spots = {}, on = (S, s, off, yaw = 0) => { const p = at(s, off), y = K.ground(p.x, p.z); S.at(p.x, y, p.z, p.yaw + yaw); return { x: p.x, y, z: p.z, yaw: p.yaw + yaw }; };
   stage.still(S => {
     // gravel, sleepers every 65 cm (every other one sunk in it), two rails of five metre pieces
-    for (let s = 2.5; s < LENGTH; s += 5) { const w = 2 * Math.min(1.35, wall(s, -1) - .08, wall(s, 1) - .08); on(S, s, 0); S.box(GRAVEL[Math.round(s) % 3], 0, -.05, 0, 5.05, .075, w); for (const k of [-1, 1]) S.box(RUST, 0, .03, k * GAUGE / 2, 5.02, .1, .06).box(HEAD, 0, .13, k * GAUGE / 2, 5.02, .018, .066); }
-    for (let i = 0, s = .4; s < LENGTH; i++, s += .65) { on(S, s, 0); S.box(TIMBER[i % 3], 0, i % 2 ? -.02 : 0, 0, .2, .055, 2.05 + .1 * sin(i * 5)); }
+    for (let s = 2.5; s < LENGTH; s += 5) { const w = 2 * Math.min(1.35, wall(s, -1) - .08, wall(s, 1) - .08); on(S, s, 0); S.slab(GRAVEL[Math.round(s) % 3], 0, -.05, 0, 5.05, .075, w, true); for (const k of [-1, 1]) S.slab(RUST, 0, .03, k * GAUGE / 2, 5.02, .1, .06, true).slab(HEAD, 0, .13, k * GAUGE / 2, 5.02, .018, .066, true); }
+    for (let i = 0, s = .4; s < LENGTH; i++, s += .65) { on(S, s, 0); S.slab(TIMBER[i % 3], 0, i % 2 ? -.02 : 0, 0, .2, .055, 2.05 + .1 * sin(i * 5)); }
     // along the walls: a thing every few metres where there is room for it and for a walker
     let shop = 0; for (let i = 0, s = 6; s < LENGTH - 5; i++, s += 3.4) for (const side of [-1, 1]) {
       const room = wall(s, side), r = .5 + .5 * sin(i * 12.9 + side * 4.7); if (room > 3.2 || Math.abs(s - STAND.s) < 3 && side < 0 || Math.abs(s - STORY.s) < 2 && side < 0) continue; const face = side < 0 ? 0 : PI;
@@ -28,7 +28,7 @@ export function build({ K, stage }, wall) {
     const sign = on(S, 3, -1.3, PI / 2); S.post(0xe8e4da, 0, 0, 0, .03, .03, 2.1, 6); S.board('slow', 0, 2.1, .035, .56, .56).board('slow', 0, 2.1, -.035, .56, .56, { ry: PI }); spots.sign = sign;
     // the stand: a low table with a briquette stove, ladles, a board
     spots.stand = on(S, STAND.s, STAND.off); S.box(0x9a7a52, 0, .5, 0, 1.9, .04, .5); for (const k of [-1, 1]) S.box(0x6b5038, k * .85, 0, 0, .06, .5, .44); S.post(0x5d5f62, -.55, .54, 0, .15, .16, .2, 14); S.lamp(new S.Disc(.12, 12), -.55, .745, 0, 0xff5a1c).post(0x2a2623, -.55, .66, 0, .12, .12, .08, 12);
-    S.box(0xb9bdc0, .32, .54, 0, .62, .012, .36); S.post(0xf3f1ea, -.12, .54, -.12, .06, .07, .09, 10).post(0xf3f1ea, -.12, .54, .1, .05, .06, .07, 10); S.board('c', 0, 2.05, -.2, 1.7, .425).box(0x3b332c, 0, 1.82, -.24, 1.76, .46, .04).board('price', .72, .78, -.14, .4, .2); for (const k of [-1, 1]) S.box(0x6b5038, k * .82, .5, -.24, .05, 1.6, .05); for (const x of [-.6, .1, .8]) S.post(0x3d6a9a, x, 0, .62, .13, .13, .28, 10);
+    S.box(0xb9bdc0, .32, .54, 0, .62, .012, .36); S.post(0xf3f1ea, -.12, .54, -.12, .06, .07, .09, 10).post(0xf3f1ea, -.12, .54, .1, .05, .06, .07, 10); S.board('c', 0, 2.05, -.2, 1.7, .425).box(0x3b332c, 0, 1.82, -.24, 1.76, .46, .04).board('price', .72, .78, -.14, .5, .175); for (const k of [-1, 1]) S.box(0x6b5038, k * .82, .5, -.24, .05, 1.6, .05); for (const x of [-.6, .1, .8]) S.post(0x3d6a9a, x, 0, .62, .13, .13, .28, 10);
   });
   // what is made at the stand: the ladle, sugar in four states, foam, the flat sweet, the press, the star
   const ladle = S => S.add(new S.Ball(.075, 12, 6, 0, 2 * PI, PI / 2, PI / 2), 0xb87a4a, 0, .02, 0, { sy: .55 }).add(new S.Rod(.008, .008, .3, 5), 0x8a5a34, .2, .03, 0, { rz: PI / 2 });

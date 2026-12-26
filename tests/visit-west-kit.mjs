@@ -64,13 +64,14 @@ export async function open(id, create) {
   const offers = () => { const out = [], p = globalThis.__game.st.pos; it.near(p.x, p.z, out); return out.sort((a, b) => a.d - b.d); };
   const press = async words => { const o = offers().find(q => !words || q.label.includes(words)); assert.ok(o, `${id}: no offer "${words}" among ${offers().map(q => q.label)}`); await o.run(); return o; };
   const go = (x, z) => { const g = globalThis.__game; g.st.pos.set(x, g.heightAt(x, z), z); g.st.pos.y = g.surfaceAt(x, z); };
-  return { it, scene, run, offers, press, go, place, triangles: it.mesh.geometry.attributes.position.count / 3, wait: ms => new Promise(r => setTimeout(r, ms)) };
+  return { it, scene, run, offers, press, go, place, triangles: it.mesh.geometry.index.count / 3, wait: ms => new Promise(r => setTimeout(r, ms)) };
 }
 
 /** what every place has to keep: one mesh, few triangles, nothing left behind, all words in English */
 export function sound(v, folder, most = 20000) {
   const meshes = [], missing = []; v.scene.traverse(o => o.isMesh && meshes.push(o)); assert.equal(meshes.length, 1, 'one mesh'); assert.ok(v.triangles < most, `${v.triangles} triangles`);
-  const a = v.it.mesh.geometry.attributes.position.array; assert.ok(a.every(Number.isFinite), 'every corner is a number');
+  const geo = v.it.mesh.geometry, held = [geo.index, ...Object.values(geo.attributes)].reduce((n, a) => n + a.array.byteLength, 0), { width, height } = v.it.mesh.material.map.image, mb = (held + width * height * 4 * 4 / 3) / 1e6; if (process.env.HELD) console.log(folder, mb.toFixed(2), "MB", width, height); assert.ok(mb < 2, `${folder}: ${mb.toFixed(2)} MB on the graphics card`);
+  const a = geo.attributes.position.array; assert.ok(a.every(Number.isFinite), 'every corner is a number');
   const en = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'i18n/en.json'), 'utf8')), code = fs.readdirSync(path.join(PUBLIC, 'visit/west', folder)).map(f => fs.readFileSync(path.join(PUBLIC, 'visit/west', folder, f), 'utf8')).join('\n');
   for (const [, text] of code.matchAll(/K\.say\([^'\n]*?'([^']*[가-힣][^']*)'/g)) if (!en[text]) missing.push(text);
   if (process.env.WORDS) console.log(missing.join('\n')); else assert.deepEqual(missing, [], 'English for');

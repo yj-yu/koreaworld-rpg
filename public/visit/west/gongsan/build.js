@@ -4,7 +4,7 @@ import { GUARDS, MANY } from './rules.js';
 
 const RED = 0xa82a26, BLUE = 0x27468a, IRON = 0x34363a, GOLD = 0xc49a3a, WOOD = 0x6b4426, { PI, sin, cos } = Math;
 export const DRUM = [6.2, 6.4], BOARD = [6.4, 13.5], CART = [3, 20.5];
-export const BOARDS = { guard: { w: 512, h: 320, title: '웅진성 수문병 근무교대식', head: '#5a1f1c', lines: ['4월 말부터 11월 초까지 (6월~8월 쉼)', '토요일, 일요일, 공휴일', '11시  13시  15시', '비 오는 날은 쉽니다'] }, open: { w: 384, h: 220, title: '공산성', head: '#5a1f1c', lines: ['백제의 왕성', '세계유산 백제역사유적지구'] }, cart: { w: 448, h: 150, title: '공주 군밤', head: '#fff3d6', back: '#7a3a1c', frame: false }, price: { w: 256, h: 120, title: '한 봉지 5,000원', head: '#7a3a1c' } };
+export const BOARDS = { guard: { w: 512, h: 320, title: '웅진성 수문병 근무교대식', head: '#5a1f1c', lines: ['4월 말부터 11월 초까지 (6월~8월 쉼)', '토요일, 일요일, 공휴일', '11시  13시  15시', '비 오는 날은 쉽니다'] }, open: { w: 320, h: 184, title: '공산성', head: '#5a1f1c', lines: ['백제의 왕성', '세계유산 백제역사유적지구'] }, cart: { w: 320, h: 107, title: '공주 군밤', head: '#fff3d6', back: '#7a3a1c', frame: false }, price: { w: 192, h: 90, title: '한 봉지 5,000원', head: '#7a3a1c' } };
 export const world = (e, x, z) => [e.x + x * cos(e.ry) + z * sin(e.ry), e.z - x * sin(e.ry) + z * cos(e.ry)];
 
 export function build({ K, stage }, e, { winter }) {

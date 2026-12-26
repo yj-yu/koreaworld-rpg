@@ -1,11 +1,14 @@
 // One sheet of writing for a place: boards with a title and lines, all in Korean as on the real ones. Fonts, colours and frames are drawn by eye.
-const W = 1024, PAD = 4;
+const ROW = 1024, PAD = 4;
 
-/** boards: { key: { w, h, title, lines, back, ink, head } } in pixels, packed in rows. Gives { map, uv(key) } */
+/** boards: { key: { w, h, title, lines, back, ink, head } } in pixels, packed in rows, small ones under each other beside a tall one. Gives { map, uv(key) } */
 export function signSheet(THREE, boards) {
-  let x = 0, y = 0, row = 0; const at = {};
-  for (const [key, b] of Object.entries(boards)) { if (x + b.w > W) { x = 0; y += row; row = 0; } at[key] = [x, y, b.w, b.h]; x += b.w; row = Math.max(row, b.h); }
-  const H = 2 ** Math.ceil(Math.log2(y + row)), canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+  let x = 0, y = 0, row = 0, col = 0, down = 0, W = 0; const at = {};
+  for (const [key, b] of Object.entries(boards)) {
+    if (b.w > col || down + b.h > row) { x += col; col = b.w; down = 0; if (x + b.w > ROW) { x = 0; y += row; row = 0; } }   // else: under the one before
+    at[key] = [x, y + down, b.w, b.h]; down += b.h; row = Math.max(row, down); W = Math.max(W, x + b.w);
+  }
+  const H = y + row, canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
   const g = canvas.getContext('2d'); if (g) for (const key in boards) paint(g, boards[key], at[key]);
   const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   return { map, height: H, uv(key) { const [a, b, w, h] = at[key]; return [(a + PAD) / W, 1 - (b + h - PAD) / H, (a + w - PAD) / W, 1 - (b + PAD) / H]; } };
