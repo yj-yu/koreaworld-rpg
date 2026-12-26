@@ -2,11 +2,11 @@
 // themselves are an estimate after press photographs (white bowls in rows on flat stones below the towers).
 import { BOWLS, STONES, stoneSize } from './rules.js';
 
-// towers of the lower yard in the model: [x, z of the side that looks to the yard, width]
-const FEET = [[-.9, 16.95, 2.4], [9.7, 13.9, 2.25], [8.6, 19.75, 1.95], [1, 22.4, 2.0], [-3.4, 19.65, 1.8], [9.1, 25.9, 1.9], [-1.8, 26.8, 2.1], [8.2, 32.4, 1.65], [-2.6, 33.65, 1.8], [8, 39.4, 1.7]];
+// towers of the lower yard in the model that stand clear of the mapped path: [x, z of the side that looks to the yard, width]
+export const FEET = [[-.9, 16.95, 2.4], [1, 22.4, 2.0], [-3.4, 19.65, 1.8], [-1.8, 26.8, 2.1], [-2.6, 33.65, 1.8]];
 export const OWN = [3.2, 24.6], CAIRN = [4.6, 29.2], BOARD = [2.2, 19.2];
 export const BOARDS = { ice: { w: 512, h: 320, title: '역고드름', head: '#28465e', lines: ['추운 밤 그릇의 물은 가장자리부터 업니다', '얼음이 남은 물을 밀어 올려', '구멍으로 솟은 물이 대롱처럼 자랍니다', '영하 7도 안팎의 밤에 가장 잘 생깁니다'] }, open: { w: 384, h: 220, title: '마이산 탑사', head: '#28465e', lines: ['08:00 ~ 18:30', '어른 3,000원', '돌탑에 손대지 마세요'] } };
-const GREY = [0x8d8982, 0x7a766f, 0x9b968c, 0x6f6c68], RIM = 0xf1efe8;
+const GREY = [0x8d8982, 0x7a766f, 0x9b968c, 0x6f6c68], RIM = 0xf1efe8, ROW = 3;
 export const turned = (e, x, z) => [e.x + x * Math.cos(e.ry) + z * Math.sin(e.ry), e.z - x * Math.sin(e.ry) + z * Math.cos(e.ry)];
 
 export function build({ K, stage }, e) {
@@ -15,7 +15,7 @@ export function build({ K, stage }, e) {
   stage.still(S => {
     FEET.forEach(([x, z, w], i) => {
       const n = BOWLS / FEET.length, slab = spot(x, z + .28); S.at(slab.x, slab.y, slab.z, e.ry).box(GREY[i % 4], 0, -.12, 0, w * .62, .2, .42);
-      for (let k = 0; k < n; k++) { const q = spot(x + (k - (n - 1) / 2) * w * .19, z + .28); q.y = slab.y + .08; bowls.push(q); }
+      for (let k = 0; k < n; k++) { const q = spot(x + (k % ROW - (ROW - 1) / 2) * w * .19, z + (k < ROW ? .18 : .38)); q.y = slab.y + .08; bowls.push(q); }
     });
     const own = spot(...OWN); S.at(own.x, own.y, own.z, e.ry).box(GREY[0], 0, -.1, 0, .7, .36, .5); own.y += .26; bowls.own = own;
     const cairn = spot(...CAIRN); S.at(cairn.x, cairn.y, cairn.z, e.ry).box(GREY[2], 0, -.1, 0, .62, .42, .52); cairn.y += .32; bowls.cairn = cairn;

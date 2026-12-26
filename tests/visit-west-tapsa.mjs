@@ -1,9 +1,10 @@
 // Tapsa: when spikes of ice grow and melt, the bowl of the player from one day to the next, the small tower.
 import assert from 'node:assert/strict';
-import { game, landmark, open, sound } from './visit-west-kit.mjs';
+import { game, landmark, mapped, open, sound } from './visit-west-kit.mjs';
 import * as R from '../public/visit/west/tapsa/rules.js';
 import { lot } from '../public/visit/west/kit/calendar.js';
 import { create } from '../public/visit/west/tapsa/index.js';
+import { CAIRN, FEET, OWN, turned } from '../public/visit/west/tapsa/build.js';
 
 // the night: 5 degrees colder at three in the morning than at nine, the same night from any hour
 assert.ok(Math.abs(R.nightLow(-10, 3) - -10) < 1e-9 && R.nightLow(0, 15) === -10);
@@ -24,3 +25,6 @@ v.go(B.own.x + .6, B.own.z); await v.press('맑은 물'); const bowl = globalThi
 v.go(B.cairn.x + .6, B.cairn.z); await v.press('돌탑'); let n = 0; for (let k = 0; k < 4000 && !G.said.at(-1).includes('일곱 층') && !G.said.at(-1).includes('와르르'); k++) { v.run(.01, .01); if (Math.abs(v.it.mesh.skeleton.boneMatrices[(v.it.c.stage.pieces.get('stone' + n)?.bone ?? 1) * 16 + 12] + v.it.mesh.position.x - B.cairn.x) < .008) { await v.press('내려놓기'); n++; } }
 assert.ok(G.said.at(-1).includes('일곱 층'), G.said.at(-1)); assert.ok(G.purse.xp > 0); assert.equal(v.it.people.list.length, 4); G.hour = 20; v.run(1); assert.equal(v.it.people.list.length, 0);
 sound(v, 'tapsa'); console.log(`visit-west-tapsa ok: ${v.triangles} triangles`);
+
+// the slabs with the bowls keep off the mapped path and the paving beside it
+{ const e = landmark('jinan-maisan-tapsa', 400); for (const [x, z] of [...FEET, OWN, CAIRN]) { const at = turned(e, x, z), { road } = await mapped(...at, 10); assert.ok(road > 4, `a slab ${road.toFixed(1)} m from the path`); } }
