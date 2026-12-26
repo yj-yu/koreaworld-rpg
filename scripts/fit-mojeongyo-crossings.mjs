@@ -14,7 +14,9 @@ import { medianSignature } from '../public/structs/road-paint.js';
 
 const round=x=>Math.round(x*1e6)/1e6;
 export function fitMojeongyo(ch,hd) {
-  assert.equal(medianSignature(ch,hd),3106347879,'review the Mojeongyo survey and roads');
+  // The 0,-1 tile includes the refitted service bend behind Gwangtonggwan.
+  // The six road keys and the crossing and stop fits below did not change.
+  assert.equal(medianSignature(ch,hd),237301236,'review the Mojeongyo survey and roads');
   const roads=new Map(ch.roads.map(r=>[paintKey(r.c,r.w,r.flags,r.pts),r]));
   const crossings={},stops={};
   // South bank west, east. North bank east, west. Outgoing north, incoming south.

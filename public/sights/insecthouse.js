@@ -8,10 +8,11 @@
 // ESTIMATE and play: the wrestling match and its rhythm, that visitors may hand the tortoise a leaf and lift a beetle (a keeper stands by), speed of the animals
 //   (the tortoise walks a little faster than in life), kinds and number of butterflies, number of visitors. Holidays that fall on a Monday are not known: closed.
 // Drawing: while inside the city is not drawn. The room is a scene with two meshes and one 256 px picture drawn here, its light is painted into the corners.
+import { visitor } from '../lib/visitor.js';
 import { model, step, open, SOLIDS, CELL, SIGNS, signCell, X0, X1, D, PART, UP, DECK, DOOR, POND, BRIDGE, PEN, LOG, CHAIRS, STAIR } from './insecthouse-room.js';
 import { HOUSE, GARDEN, GATE, DOOR as PORCH, BEDS, world, butterflies } from '../nature/insecthouse.js';
 const { hypot, sin, cos, atan2, PI, min, max, abs, floor, round, exp, sqrt } = Math;
-const wrap = a => atan2(sin(a), cos(a)), wait = ms => new Promise(r => setTimeout(r, ms)), clamp = (v, a, b) => max(a, min(b, v));
+const wrap = a => atan2(sin(a), cos(a)), clamp = (v, a, b) => max(a, min(b, v));
 
 // ---- rules, plain arithmetic
 /** hours of a month and weekday (0 Sunday), or null when shut */
@@ -73,13 +74,38 @@ export const KINDS = [['배추흰나비', [.95, .95, .90], [.40, .40, .38], .028
 export async function create(ctx) {
   const { G, tr, say } = ctx, P0 = world(HOUSE, PORCH[0], PORCH[1] + 3.2), P1 = world(GARDEN, GATE[0] - 1, GATE[1]), out = atan2(P0[0] - HOUSE.x - (world(HOUSE, PORCH[0], 0)[0] - HOUSE.x), P0[1] - world(HOUSE, PORCH[0], 0)[1]);
   const ui = await import('../interact/indoor-ui.js');
-  let cur = null, busy = false, panel = null; const door = { x: P0[0], z: P0[1] }, gate = { x: P1[0], z: P1[1] };
+  if (ctx.signal?.aborted) return { dispose() {} };
+  let cur = null, busy = null, panel = null, css = null, dead = false, closeTimer;
+  const waits = new Map();
+  // 생성기가 대기 중이면 타이머와 함께 풀어 다음 단계에서 방문을 다시 확인한다.
+  function wait(ms) {
+    return new Promise(done => {
+      const id = setTimeout(() => { waits.delete(id); done(); }, ms);
+      waits.set(id, done);
+    });
+  }
+  function cancel() {
+    busy = null;
+    for (const [id, done] of waits) { clearTimeout(id); done(); }
+    waits.clear(); clearTimeout(closeTimer); fade.style.opacity = 0;
+  }
+  const live = c => c && cur === c && !dead && c.valid() && c.s.home === c.home && c.s.seat === control &&
+    c.s.mode === 'walk' && hypot(c.s.pos.x - c.px, c.s.pos.y - c.py, c.s.pos.z - c.pz) <= 3;
+  function nearby(d, r, run) {
+    const valid = visitor(ctx);
+    return () => {
+      if (dead || cur || busy || !valid() || !ctx.foot) return;
+      const p = ctx.st.pos;
+      if (hypot(p.x - d.x, p.z - d.z) < r) return run();
+    };
+  }
+  const door = { x: P0[0], z: P0[1] }, gate = { x: P1[0], z: P1[1] };
   const wd = () => { const g = G()?.weekday; return Number.isInteger(g) ? g : new Date(Date.now() + 324e5).getUTCDay(); }, st0 = () => state(ctx.hour, ctx.month, wd());
   const npc = () => { const g = G(); return typeof g.npc === 'function' ? g.npc() : g.npc; }, rec = () => ctx.save('insecthouse'), once = (k, n, why) => { const r = rec(); if (r[k]) return false; r[k] = 1; ctx.keep(); ctx.xp(n, why); return true; };
 
   // ---- meshes
-  async function build() {
-    const T = ctx.THREE, it = model({ low: ctx.low }); let r, t0 = performance.now(); do { r = it.next(); if (performance.now() - t0 > 10) { await wait(0); t0 = performance.now(); } } while (!r.done);
+  async function build(valid) {
+    const T = ctx.THREE, it = model({ low: ctx.low }); let r, t0 = performance.now(); do { r = it.next(); if (performance.now() - t0 > 10) { await wait(0); if (!valid()) return null; t0 = performance.now(); } } while (!r.done);
     const m = r.value, S = m.S, g = new T.BufferGeometry(), n = S.pos.length / 3, pos = new T.BufferAttribute(new Float32Array(S.pos), 3), colour = new T.BufferAttribute(new Uint8Array(n * 4), 4, true);
     g.setAttribute('position', pos); g.setAttribute('color', colour); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(m.uv), 2)); g.setIndex(new T.BufferAttribute(new Uint32Array(S.idx), 1));
     const solid = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, map: picture(T), alphaTest: .4 })); solid.name = 'insecthouse-room'; solid.frustumCulled = false;
@@ -120,13 +146,15 @@ export async function create(ctx) {
     if (!N?.citizens?.length || !N.pool) return; const pool = (N.pool(c.O.x, c.O.z) || N.citizens || []).filter(p => p?.uuid), used = new Set([N.life?.n?.uuid]), outL = [], num = ctx.low ? 3 : 7, pick = old => { for (let k = 0; k < 40; k++) { const p = pool[floor(Math.random() * pool.length)]; if (p && !used.has(p.uuid) && (+p.age || 30) > (old || 8)) { used.add(p.uuid); return p; } } return null; };
     for (let i = 0; i < num; i++) { const p = pick(); if (!p) break; const q = { npc: p, guestScene: c.scene, inside: true, guestLow: ctx.low, id: p.uuid, x: 0, y: c.O.y, z: 0, yaw: 0, mode: 'stand', p: Math.random() }, R = i % 4 === 3 ? LOBBY : ROUND, w = { q, P: i % 2 ? [...R].reverse() : R, k: floor(Math.random() * R.length), v: .55 + .35 * Math.random(), hold: 2 + Math.random() * 8, yaw: Math.random() * 6 }; [w.x, w.z] = w.P[w.k]; c.crew.push(w); outL.push(q); }
     const s = pick(20); if (s) outL.push({ npc: s, guestScene: c.scene, inside: true, guestLow: ctx.low, duty: 'clerk', col: 0x4d7a4e, id: s.uuid, x: c.O.x + LOG.x - 1.5, y: c.O.y, z: c.O.z + LOG.z - .5, yaw: .8, mode: 'stand', p: 0 }); // the keeper beside the log
-    c.guests = outL; N.guests = outL; N.guestOnly = true;
+    c.npc = N; c.guests = outL; N.guests = outL; N.guestOnly = true;
   }
   function stepPeople(c, dt) { for (const w of c.crew) { const q = w.q; if (q.held) continue; if (w.hold > 0) { w.hold -= dt; q.mode = 'stand'; } else { const p = w.P[w.k], dx = p[0] - w.x, dz = p[1] - w.z, d = hypot(dx, dz), me = c.y < 1 ? hypot(c.x - w.x - dx / (d || 1) * .5, c.z - w.z - dz / (d || 1) * .5) : 9; if (d < .25) { w.k = (w.k + 1) % w.P.length; if (Math.random() < .4) w.hold = 3 + Math.random() * 9; } else if (me < .55) q.mode = 'stand'; else { w.x += dx / d * w.v * dt; w.z += dz / d * w.v * dt; w.yaw += wrap(atan2(dx, dz) - w.yaw) * min(1, dt * 5); q.mode = 'walk'; } } q.x = c.O.x + w.x; q.z = c.O.z + w.z; q.yaw = w.yaw; } }
 
   // ---- walking: walking.js calls this every frame and leaves the walker alone while it answers true
   function control(dt) {
-    const c = cur, g = G(), s = ctx.st; if (!c) { if (s.seat === control) s.seat = null; return false; } if (s.mode !== 'walk' || hypot(s.pos.x - c.px, s.pos.z - c.pz) > 3) { leave(true); return false; } // taken elsewhere by the phone, a taxi, a teleport
+    const c = cur;
+    if (!live(c)) { if (c) leave(true); return false; }
+    const { g, s } = c;
     dt = min(dt || 1 / 60, .1); c.t += dt; const k = g.keys, mv = g.mobile?.axes?.(); let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0), e = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0); if (mv && (abs(mv[0]) > .15 || abs(mv[1]) > .15)) { e = mv[0]; f = -mv[1]; }
     const go = !!(f || e), fresh = go && !c.went; c.went = go; let vx = 0, vz = 0;
     if (c.photo) { if ((c.photo.t += dt) > c.photo.end || fresh && c.photo.t > .5) endPhoto(c); }
@@ -144,7 +172,7 @@ export async function create(ctx) {
   const HAND = { do: 'use_at', side: 'R', still: true, arg: { k: 1, palm: [0, 1, .15], fingers: [0, .05, 1], hand: 'cup' }, at: null }, POSE = { do: 'wave', side: 'R', sit: .5 }, GRIP = { do: 'use_at', side: 'R', still: true, arg: { k: 1, palm: [-.7, -.5, 0], hand: 'pinch' }, at: null };
   control.walks = () => !!cur && !cur.photo && !cur.bug && !cur.leaf; // npc/room-reacts.js
   Object.defineProperties(control, { indoors: { get: () => !!cur }, focusY: { get: () => 1.5 }, doing: { get() { const c = cur; if (!c) return null; if (c.photo) return POSE; if (c.leaf || c.bug?.kind === 'hand') { const d = c.leaf ? GRIP : HAND; d.at = c.at; d.arg.k = min(1, (c.reach || 0) / .5); return d; } return null; } } });
-  function place(c) { const s = ctx.st; s.pos.set(c.O.x + c.x, c.O.y + c.y, c.O.z + c.z); c.px = s.pos.x; c.pz = s.pos.z; s.yaw = c.yaw; s.vy = 0; s.onGround = true; }
+  function place(c) { const s = ctx.st; s.pos.set(c.O.x + c.x, c.O.y + c.y, c.O.z + c.z); c.px = s.pos.x; c.py = s.pos.y; c.pz = s.pos.z; s.yaw = c.yaw; s.vy = 0; s.onGround = true; }
 
   // ---- beetles
   const swing = (c, x, z, yaw) => { c.x = x; c.z = z; c.yaw = yaw; c.y = 0; place(c); };
@@ -170,8 +198,8 @@ export async function create(ctx) {
 
   // ---- picture on the chair, second storey
   const flash = document.createElement('div'); flash.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:30;transition:opacity .35s'; const fade = document.createElement('div'); fade.style.cssText = 'position:fixed;inset:0;background:#0b0d10;opacity:0;pointer-events:none;z-index:60;transition:opacity .3s';
-  function photo(c, i) { const q = CHAIRS[i], s = ctx.st; c.photo = { t: 0, end: 5.4, i, x: c.x, z: c.z, cam: look(c) }; c.x = q.x - .08; c.z = q.z; c.y = UP; c.yaw = -PI / 2; place(c); setTimeout(() => { if (cur !== c || !c.photo) return; ctx.cue('shutter', .6); flash.style.opacity = .9; setTimeout(() => { flash.style.opacity = 0; }, 90); const v = rec(); v.photos = (v.photos || 0) + 1; ctx.keep(); if (v.photos === 1) ctx.xp(15, '온실 2층 의자에서 기념사진'); say('사진 {n}장째를 찍었어요', { n: v.photos }); }, 2400); }
-  function endPhoto(c) { const p = c.photo; ctx.st.camYaw = p.cam.yaw; ctx.st.camPitch = p.cam.pitch; c.x = p.x; c.z = p.z; c.photo = null; c.cr = undefined; flash.style.opacity = 0; }
+  function photo(c, i) { if (c.photo) return; const q = CHAIRS[i], s = ctx.st; c.photo = { t: 0, end: 5.4, i, x: c.x, z: c.z, cam: look(c) }; c.x = q.x - .08; c.z = q.z; c.y = UP; c.yaw = -PI / 2; place(c); c.shutter = setTimeout(() => { if (!live(c) || !c.photo) return; ctx.cue('shutter', .6); flash.style.opacity = .9; c.flashing = setTimeout(() => { flash.style.opacity = 0; }, 90); const v = rec(); v.photos = (v.photos || 0) + 1; ctx.keep(); if (v.photos === 1) ctx.xp(15, '온실 2층 의자에서 기념사진'); say('사진 {n}장째를 찍었어요', { n: v.photos }); }, 2400); }
+  function endPhoto(c) { clearTimeout(c.shutter); clearTimeout(c.flashing); const p = c.photo; ctx.st.camYaw = p.cam.yaw; ctx.st.camPitch = p.cam.pitch; c.x = p.x; c.z = p.z; c.photo = null; c.cr = undefined; flash.style.opacity = 0; }
   function clock(c, dt) { if ((c.ht = (c.ht || 0) - dt) > 0) return; c.ht = 2; const t = hours(ctx.month, wd()), h = ctx.hour; if (!t || h >= t[1] || h < t[0]) { say('관람 시간이 끝나서 밖으로 나왔어요'); leave(); return; } if (h > t[1] - 1 / 6 && !c.told) { c.told = 1; say('곧 문을 닫아요. 천천히 나가 주세요'); } const tod = G().env?.tod || 'noon'; if (c.B.tod !== tod) dress(c, tod); }
   function dress(c, tod) { paint(c.B, tod); c.scene.background.set(SKY[tod] ?? SKY.noon); c.scene.fog?.color.set(tod === 'night' ? 0x10181a : tod === 'sunset' ? 0xc79a78 : 0xc4d6c8); const day = tod === 'night' ? .25 : tod === 'sunset' ? .7 : 1; c.hemi.intensity = 1.1 + 1.1 * day; c.sun.intensity = .3 + 1.1 * day; }
 
@@ -190,7 +218,7 @@ export async function create(ctx) {
   }
   /** E key inside: called through st.home by the interaction module */
   function inner(o) {
-    const c = cur; if (!c) return; const at = (x, z) => hypot(c.x - x, c.z - z), add = (d, r, icon, label, run) => o.push({ kind: 'sight', d, r, icon, label: tr(label), run }); if (c.photo) return;
+    const c = cur; if (!live(c)) return; const at = (x, z) => hypot(c.x - x, c.z - z), add = (d, r, icon, label, run) => o.push({ kind: 'sight', d, r, icon, label: tr(label), run: () => live(c) && run() }); if (c.photo) return;
     if (c.bug) { if (c.bug.kind === 'bout' && !c.bug.bout.over) add(0, 1, '🪲', '지금 밀기', () => push(c)); else if (c.bug.kind === 'hand') add(0, 1, '🪵', '통나무에 내려 주기', () => { if (c.bug.t > 3) once('lift', 15, '장수풍뎅이를 손에 올려 봄'); done(c); }); return; }
     if (c.leaf) { add(0, 1, '🌿', '잎 거두기', () => { c.leaf = null; c.reach = 0; c.tor.rest = 3; }); return; }
     if (c.y > UP - .1) { CHAIRS.forEach((q, i) => { const d = at(q.x - .8, q.z); if (d < 1.3) add(d, 1.3, '📸', '의자에 앉아 사진 찍기', () => photo(c, i)); }); return; } if (c.y > .3) return;
@@ -201,37 +229,77 @@ export async function create(ctx) {
   // floor plan of the minimap (public/ui/indoor-map.js)
   function plans(O) { const box = s => [s.x - s.a, s.z - s.b, s.x + s.a, s.z + s.b], mk = up => ({ O, act: null, built: { ext: up ? [DECK - 7, DECK, -D, D] : [X0, X1, -D, D], walls: [[X0, -D, X1, -D + .2], [X0, D - .2, X1, D], [X0, -D, X0 + .2, D], [X1 - .2, -D, X1, D]], solid: [...SOLIDS.filter(s => (s.y0 > 2) === up).map(box), ...(up ? [] : [[STAIR.x0, STAIR.z0, STAIR.x1, STAIR.z1]])], spots: up ? [{ id: 'door', x: STAIR.x0 - .6, z: STAIR.z0 + .9 }] : [{ id: 'door', x: DOOR[0], z: DOOR[1] - 1 }] } }); return [mk(false), mk(true)]; }
   function draw() { panel ||= make(); panel.draw(['🌿', tr('서울숲 곤충식물원')], [['x', tr('밖으로 나가기'), () => leave()]]); }
-  function make() { const css = document.createElement('style'); css.textContent = 'body.ih-in #ih-ui{display:flex}body.ih-in #hm-ui{display:none!important}'; document.head.append(css); return ui.indoorUi({ cls: 'hm-in', id: 'ih-ui', active: () => !!cur, isBusy: () => false, toast: m => G().toast?.(m), noOut: tr('밖으로 나가면 쓸 수 있어요') }); }
+  function make() { css = document.createElement('style'); css.textContent = 'body.ih-in #ih-ui{display:flex}body.ih-in #hm-ui{display:none!important}'; document.head.append(css); return ui.indoorUi({ cls: 'hm-in', id: 'ih-ui', active: () => !!live(cur), isBusy: () => false, toast: m => G().toast?.(m), noOut: tr('밖으로 나가면 쓸 수 있어요') }); }
 
   async function enter() {
-    if (cur || busy) return; const s = ctx.st, g = G(), R = g.renderer; if (st0() !== 'open' || !R || !ctx.foot) return; busy = true; const from = { x: s.pos.x, y: s.pos.y, z: s.pos.z }, T = ctx.THREE; document.body.append(fade, flash); fade.style.opacity = 1; ctx.cue('door_open', .4);
+    if (dead || cur || busy || ctx.signal?.aborted) return;
+    const s = ctx.st, g = G(), R = g.renderer;
+    if (st0() !== 'open' || !R || !ctx.foot) return;
+    cancel();
+    const request = busy = {}, valid = visitor(ctx);
+    const from = { x: s.pos.x, y: s.pos.y, z: s.pos.z }, T = ctx.THREE;
+    let prepared;
     try {
-      const [B] = await Promise.all([build(), wait(320)]); if (s.mode !== 'walk' || s.seat || s.home || hypot(s.pos.x - from.x, s.pos.z - from.z) > 5) { drop(B); return; }
+      document.body.append(fade, flash); fade.style.opacity = 1; ctx.cue('door_open', .4);
+      const here = () => busy === request && valid() && ctx.foot && !s.home && st0() === 'open' &&
+        hypot(s.pos.x - from.x, s.pos.y - from.y, s.pos.z - from.z) <= 5;
+      const [B] = await Promise.all([build(here), wait(320)]);
+      prepared = B;
+      if (!B || !here()) return;
       const O = new T.Vector3(HOUSE.x, g.heightAt(HOUSE.x, HOUSE.z), HOUSE.z), scene = new T.Scene(); scene.background = new T.Color(SKY.noon); const Fog = g.scene.fog?.constructor; scene.fog = Fog ? new Fog(0xc4d6c8, 5, 90) : null; // damp air
       const hemi = new T.HemisphereLight(0xeff7ee, 0xa9b08c, 2.2), sun = new T.DirectionalLight(0xfff4e0, 1.4); sun.position.set(O.x + 8, O.y + 40, O.z + 14); sun.target.position.copy(O); B.solid.position.copy(O); B.glass.position.copy(O); scene.add(hemi, sun, sun.target, B.solid, B.glass);
-      const c = cur = { B, O, scene, hemi, sun, from, x: DOOR[0], y: 0, z: D - 1.5, yaw: PI, t: 0, snd: 3, still: 0, tor: newTortoise(), fish: newCarp(B.m.FISH), hand: new T.Vector3(), at: null, bug: null, leaf: null, photo: null, call: null, crew: [], guests: null, meshes: [], px: 0, pz: 0, back: { camPitch: s.camPitch, camDist: s.camDist, near: g.camera.near }, rooms: plans(O) };
-      dress(c, g.env?.tod || 'noon'); put(B, 'green', 0, -5, 0, 0); place(c); s.camYaw = .25; s.camPitch = .12; s.camDist = 3.8; c.home = { active: true, room: c.rooms[0], near: inner, exit: leave }; s.home = c.home; s.seat = control; g.velVec?.set(0, 0, 0);
-      const load = npc() || (!/[?&]npc=0(?:&|$)/.test(location.search) && g.ensureNpc?.().catch?.(() => null)); Promise.resolve(load).then(async v => { await v?.readyPromise; for (let i = 0; i < 40 && cur === c && !c.guests; i++) { people(c, npc()); if (!c.guests) await wait(500); } }).catch(e => console.warn('[insecthouse]', e));
+      const c = cur = { g, s, R, valid, camera: g.camera, B, O, scene, hemi, sun, from, x: DOOR[0], y: 0, z: D - 1.5, yaw: PI, t: 0, snd: 3, still: 0, tor: newTortoise(), fish: newCarp(B.m.FISH), hand: new T.Vector3(), at: null, bug: null, leaf: null, photo: null, call: null, crew: [], guests: null, meshes: [], px: 0, pz: 0, back: { camPitch: s.camPitch, camDist: s.camDist, near: g.camera.near }, rooms: plans(O) };
+      prepared = null;
+      dress(c, g.env?.tod || 'noon'); put(B, 'green', 0, -5, 0, 0); place(c); s.camYaw = .25; s.camPitch = .12; s.camDist = 3.8; c.home = { active: true, room: c.rooms[0], near: o => { if (cur === c) inner(o); }, exit: stay => { if (cur === c) leave(stay); } }; s.home = c.home; s.seat = control; g.velVec?.set(0, 0, 0);
+      const load = npc() || (!/[?&]npc=0(?:&|$)/.test(location.search) && g.ensureNpc?.().catch?.(() => null));
+      // 방문이 끝나면 주민 준비나 다음 점검을 기다리지 않고 실내 참조를 놓는다.
+      const stopped = new Promise(done => { c.stopGuests = done; });
+      Promise.race([Promise.resolve(load).then(v => v?.readyPromise), stopped]).then(async () => { for (let i = 0; i < 40 && live(c) && !c.guests; i++) { people(c, npc()); if (!c.guests) await wait(500); } }).catch(e => console.warn('[insecthouse]', e));
       const draw0 = R.render; c.render = R.render = function (sc, cam) {
-        if (cur !== c || sc !== g.scene) return draw0.call(R, sc, cam); const person = g.getPerson?.() || null, par = person?.parent, t = performance.now(), dt = min(.1, (t - (c.last || t)) / 1000); c.last = t; animate(c, dt); frame(c, cam, person);
-        if (person) scene.add(person); const e = R.toneMappingExposure; R.toneMappingExposure = .72; try { draw0.call(R, scene, cam); } finally { R.toneMappingExposure = e; if (person && par) par.add(person); }
+        if (cur !== c || sc !== g.scene) return draw0.call(R, sc, cam);
+        if (!live(c)) { leave(true); return draw0.call(R, sc, cam); } const person = g.getPerson?.() || null, par = person?.parent, visible = person?.visible, t = performance.now(), dt = min(.1, (t - (c.last || t)) / 1000); c.last = t; animate(c, dt); frame(c, cam, person); if (cam === c.camera) c.near = cam.near;
+        if (person) scene.add(person); const e = R.toneMappingExposure; R.toneMappingExposure = .72; try { draw0.call(R, scene, cam); } finally { R.toneMappingExposure = e; if (person) { if (par) par.add(person); else person.removeFromParent(); person.visible = visible; } }
       }; c.draw0 = draw0; document.body.classList.add('hm-in', 'ih-in'); draw(); say('곤충식물원에 들어왔어요. 유리문을 지나면 따뜻하고 촉촉한 온실이에요'); once('in', 10, '서울숲 곤충식물원 첫 관람');
-    } catch (e) { console.warn('[insecthouse]', e); if (cur) leave(); } finally { busy = false; fade.style.opacity = 0; }
+    } catch (e) { console.warn('[insecthouse]', e); if (cur) leave(); } finally {
+      if (prepared) drop(prepared);
+      if (busy === request) cancel();
+    }
   }
   function drop(B) { for (const m of [B.solid, B.glass]) { m.removeFromParent(); m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); } }
   /** out of the door, back to where the visitor came in. stay: the visitor is already somewhere else */
   function leave(stay = false) {
-    const c = cur; if (!c) return; cur = null; const s = ctx.st, g = G(), R = g.renderer, N = npc(); if (R.render === c.render) R.render = c.draw0; if (N && c.guests && N.guests === c.guests) { N.guests = []; N.guestOnly = false; }
-    if (s.home === c.home) s.home = null; if (s.seat === control) s.seat = null; document.body.classList.remove('hm-in', 'ih-in'); flash.style.opacity = 0; s.camDist = c.back.camDist; g.camera.near = c.back.near; g.camera.updateProjectionMatrix();
-    if (stay !== true) { s.pos.set(c.from.x, c.from.y, c.from.z); s.yaw = out; s.camYaw = s.yaw + PI; s.camPitch = c.back.camPitch; s.vy = 0; fade.style.opacity = 1; setTimeout(() => { fade.style.opacity = 0; }, 260); ctx.cue('door_close', .35); }
-    g.velVec?.set(0, 0, 0); const p = g.getPerson?.(); if (p) { p.visible = true; p.position.copy(s.pos); p.rotation.set(0, s.yaw, 0); } drop(c.B);
+    cancel();
+    const c = cur; if (!c) return;
+    const back = stay !== true && live(c), { g, s, R, npc: N } = c;
+    cur = null; c.stopGuests?.(); clearTimeout(c.shutter); clearTimeout(c.flashing);
+    if (c.render && R.render === c.render) R.render = c.draw0;
+    if (N && N.guests === c.guests) { N.guests = []; N.guestOnly = false; }
+    const own = s.home === c.home && s.seat === control && G() === g && g.st === s;
+    if (s.home === c.home) s.home = null;
+    if (s.seat === control) s.seat = null;
+    if (panel?.dispose) panel.dispose(); else panel?.el?.remove();
+    panel = null; css?.remove(); css = null;
+    if (!document.getElementById('ih-ui')) document.body.classList.remove('ih-in');
+    if (!G()?.st?.home?.active) document.body.classList.remove('hm-in');
+    flash.style.opacity = 0;
+    if (own && (back || s.camDist === 3.8)) s.camDist = c.back.camDist;
+    if (own && g.camera === c.camera && (back || g.camera.near === c.near)) {
+      g.camera.near = c.back.near; g.camera.updateProjectionMatrix();
+    }
+    if (back) {
+      s.pos.set(c.from.x, c.from.y, c.from.z); s.yaw = out; s.camYaw = s.yaw + PI; s.camPitch = c.back.camPitch; s.vy = 0;
+      fade.style.opacity = 1; closeTimer = setTimeout(() => { fade.style.opacity = 0; }, 260); ctx.cue('door_close', .35);
+      g.velVec?.set(0, 0, 0);
+      const p = g.getPerson?.(); if (p) { p.visible = true; p.position.copy(s.pos); p.rotation.set(0, s.yaw, 0); }
+    }
+    drop(c.B);
   }
   function knock() { const w = st0(); if (w === 'open') return enter(); const t = hours(ctx.month, wd()); say(w === 'closed' ? '월요일은 쉬는 날이에요. 화요일부터 일요일까지 열어요' : w === 'early' ? '아직 문을 열지 않았어요. 오전 10시에 열어요' : '오늘 관람이 끝났어요. {t}까지 열어요', { t: t?.[1] === 17 ? '17:00' : '16:00' }); }
 
   // ---- butterflies of the garden: one small mesh, only in season, by day and with somebody near
   const F = { mesh: null, on: false, list: [], hold: false, still: 0, land: null, pos: null, flowers: [], tick: 0, said: 0 }, WING = [[.0, .0, .25, .1, .95, 1.0, 1.0, .35], [.0, .0, .9, .3, .65, -.75, .12, -.85]]; // two wings a side: x and z of the corners, as a share of the half span
   function flies(on) {
-    if (on === F.on) return; F.on = on; if (!on) { F.mesh?.removeFromParent(); return; }
+    if (!on && F.hold) release(); if (on === F.on) return; F.on = on; if (!on) { F.mesh?.removeFromParent(); return; }
     if (!F.mesh) { const S = ctx.sculpt(), H = (x, z) => G().heightAt(x, z), n = ctx.low ? 9 : 16; for (const [x, z, a, b] of BEDS) for (let i = 0; i < 7; i++) { const [X, Z] = world(GARDEN, x + a * .8 * sin(i * 2.3 + x), z + b * .8 * cos(i * 2.9 + z)); F.flowers.push([X, H(X, Z) + .95, Z]); } const q = [0, 0]; F.flowers.push([...world(GARDEN, ...q)].flatMap((v, i, A) => i ? [] : [A[0], H(A[0], A[1]) + 1.06, A[1]]));
       for (let i = 0; i < n; i++) { const k = i % 5 === 0 ? 1 : i % 7 === 3 ? 3 : i % 3 === 1 ? 2 : 0, [, c, e] = KINDS[k]; for (const sd of [1, -1]) for (const up of [1, -1]) for (const w of [0, 1]) { const T = (a, b, d, col) => up * sd > 0 ? S.tri([a, 0, 0], [b, 0, 0], [d, 0, 1], col, [[0, up, 0], [0, up, 0], [0, up, 0]]) : S.tri([a, 0, 0], [d, 0, 1], [b, 0, 0], col, [[0, up, 0], [0, up, 0], [0, up, 0]]); T(0, .1, .2, c); T(0, .1, .2, w ? c : e); } const f = F.flowers[(i * 5) % F.flowers.length]; F.list.push({ k, r: KINDS[k][3] * 1.25, x: f[0], y: f[1], z: f[2], yaw: i, t: i, rest: 1 + (i % 4), to: null, u: 0, from: [...f], ph: i }); }
       F.mesh = ctx.mesh(S, 'butterflies'); const g = F.mesh.geometry, T = ctx.THREE; F.pos = g.attributes.position; F.pos.setUsage(T.DynamicDrawUsage); g.boundingSphere = new T.Sphere(new T.Vector3(GARDEN.x, H(GARDEN.x, GARDEN.z) + 2, GARDEN.z), 20); F.mesh.castShadow = false; F.mesh.userData.shade = false; F.tris = 16; }
@@ -247,18 +315,37 @@ export async function create(ctx) {
     if (F.hold) { F.wait += dt; if (!F.land && F.wait > 2.2) { let best = null, bd = 1e9; for (const b of F.list) { const d = hypot(b.x - P.x, b.z - P.z); if (d < bd) { bd = d; best = b; } } F.land = best; best.from[0] = best.x; best.from[1] = best.y; best.from[2] = best.z; best.rest = 0; best.u = 0; best.T = max(2.6, bd / 1.1); best.to = F.point; } if (F.done && (F.done -= dt) <= 0) release(); }
   }
   function settled(b) { ctx.cue('note', .3); say('{name} 한 마리가 손끝에 내려앉았어요. 숨을 죽여요', { name: tr(KINDS[b.k][0]) }); const r = rec(), a = r.kinds ||= {}; if (!a[b.k]) { a[b.k] = 1; ctx.keep(); ctx.xp(15, '손에 앉은 나비'); } F.done = 6; }
-  function release() { F.hold = false; F.done = 0; G().hands?.stop?.(); }
-  function invite() { const h = G().hands, s = ctx.st; if (!h || F.hold) return; const x = s.pos.x + sin(s.yaw) * .5, z = s.pos.z + cos(s.yaw) * .5, y = s.pos.y + 1.22; F.point = [x, y + .02, z]; F.hold = true; F.wait = 0; F.done = 0; F.land = null; say('손을 내밀고 가만히 기다려요. 움직이면 나비가 날아가요'); h.do('use_at', { x, y, z }, { away: .5, hold: 1, hand: 'point', palm: [0, -1, 0], reach: .7, back: .4, until: () => !F.hold }).then(() => { F.hold = false; }); }
+  function release() {
+    const job = F.job; F.job = F.land = null; F.hold = false; F.done = 0;
+    if (job && job.hands.busy !== false) job.hands.stop?.();
+  }
+  function invite() { const h = G().hands, s = ctx.st; if (!h || h.busy || F.hold || !F.on || !inGarden(s.pos.x, s.pos.z)) return; const x = s.pos.x + sin(s.yaw) * .5, z = s.pos.z + cos(s.yaw) * .5, y = s.pos.y + 1.22; F.point = [x, y + .02, z]; F.hold = true; F.wait = 0; F.done = 0; F.land = null; say('손을 내밀고 가만히 기다려요. 움직이면 나비가 날아가요'); const job = F.job = { hands: h, valid: visitor(ctx) };
+    h.do('use_at', { x, y, z }, { away: .5, hold: 1, hand: 'point', palm: [0, -1, 0], reach: .7, back: .4, until: () => F.job !== job }).then(() => {
+      if (F.job === job) { F.hold = false; F.job = F.land = null; }
+    });
+  }
   const inGarden = (x, z) => { const dx = x - GARDEN.x, dz = z - GARDEN.z, a = world({ x: 0, z: 0 }, 1, 0), u = dx * a[0] + dz * a[1], v = dx * a[1] - dz * a[0]; return max(abs(u), abs(v)) < GARDEN.h - .3; };
 
   return {
     near(x, z, o) {
-      if (cur || busy || !ctx.foot && !F.hold) return; const r = hypot(x - door.x, z - door.z); if (r < 3.4) o.push({ kind: 'sight', s: door, x: door.x, z: door.z, d: r, r: 3.4, icon: '🪲', name: tr('곤충식물원'), label: tr(st0() === 'open' ? '곤충식물원에 들어가기 (무료)' : '곤충식물원 관람 시간 보기'), run: knock });
-      const q = hypot(x - gate.x, z - gate.z); if (q < 2.4 && !gardenOpen(ctx.hour, ctx.month, wd())) o.push({ kind: 'sight', s: gate, x: gate.x, z: gate.z, d: q, r: 2.4, icon: '🦋', name: tr('나비정원'), label: tr('나비정원 안내 보기'), run: () => say(butterflies(ctx.month) ? '나비들이 쉬는 시간이에요. 화요일부터 일요일, 10시부터 17시까지 만날 수 있어요' : '나비정원은 5월부터 10월까지 열어요. 겨울에는 볏짚을 덮고 쉬어요') });
-      if (F.on && inGarden(x, z)) o.push(F.hold ? { kind: 'sight', s: F, x, z, d: 0, r: 1, icon: '🦋', label: tr('손 거두기'), run: release } : { kind: 'sight', s: F, x, z, d: 1, r: 2, icon: '🦋', label: tr('손 내밀고 나비 기다리기'), run: invite });
+      if (dead || ctx.signal?.aborted || cur || busy || !ctx.foot && !F.hold) return; const r = hypot(x - door.x, z - door.z); if (r < 3.4) o.push({ kind: 'sight', s: door, x: door.x, z: door.z, d: r, r: 3.4, icon: '🪲', name: tr('곤충식물원'), label: tr(st0() === 'open' ? '곤충식물원에 들어가기 (무료)' : '곤충식물원 관람 시간 보기'), run: nearby(door, 3.4, knock) });
+      const q = hypot(x - gate.x, z - gate.z); if (q < 2.4 && !gardenOpen(ctx.hour, ctx.month, wd())) o.push({ kind: 'sight', s: gate, x: gate.x, z: gate.z, d: q, r: 2.4, icon: '🦋', name: tr('나비정원'), label: tr('나비정원 안내 보기'), run: nearby(gate, 2.4, () => say(butterflies(ctx.month) ? '나비들이 쉬는 시간이에요. 화요일부터 일요일, 10시부터 17시까지 만날 수 있어요' : '나비정원은 5월부터 10월까지 열어요. 겨울에는 볏짚을 덮고 쉬어요')) });
+      if (F.on && inGarden(x, z)) {
+        const job = F.job;
+        o.push(F.hold ? { kind: 'sight', s: F, x, z, d: 0, r: 1, icon: '🦋', label: tr('손 거두기'), run: () => { if (F.job === job) release(); } } : { kind: 'sight', s: F, x, z, d: 1, r: 2, icon: '🦋', label: tr('손 내밀고 나비 기다리기'), run: nearby({ x, z }, 2, invite) });
+      }
     },
-    tick(dt, P) { if (cur) { if (F.on) flies(false); return; } if ((F.tick -= dt) <= 0) { F.tick = .7; flies(hypot(P.x - GARDEN.x, P.z - GARDEN.z) < 60 && gardenOpen(ctx.hour, ctx.month, wd())); } if (F.on) { F.t = (F.t || 0) + dt; fly(dt, P); } },
-    leave() { if (cur) leave(true); if (F.hold) release(); flies(false); }, dispose() { if (cur) leave(true); flies(false); F.mesh?.geometry.dispose(); fade.remove(); flash.remove(); },
+    tick(dt, P) {
+      if (dead || ctx.signal?.aborted) return;
+      if (cur) { if (!live(cur)) leave(true); if (F.on) flies(false); return; }
+      if (F.job && (!F.job.valid() || !inGarden(P.x, P.z))) release();
+      if ((F.tick -= dt) <= 0) { F.tick = .7; flies(hypot(P.x - GARDEN.x, P.z - GARDEN.z) < 60 && gardenOpen(ctx.hour, ctx.month, wd())); } if (F.on) { F.t = (F.t || 0) + dt; fly(dt, P); } },
+    leave() { leave(true); flies(false); },
+    dispose() {
+      if (dead) return;
+      dead = true; leave(true); flies(false); F.mesh?.geometry.dispose(); F.mesh = F.pos = null;
+      fade.remove(); flash.remove();
+    },
     /** for tests */
     get visit() { return cur; }, enter, door, gate, control, F, act: { inner, match: () => match(cur), lift: () => lift(cur), push: () => push(cur), offer: () => offer(cur), photo: i => photo(cur, i), invite, to(x, z, y = 0, yaw = 0) { const c = cur; c.x = x; c.z = z; c.y = y; c.yaw = yaw; c.cr = undefined; c.still = 0; place(c); } },
   };

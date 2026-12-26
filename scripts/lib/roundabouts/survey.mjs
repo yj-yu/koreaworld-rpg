@@ -19,12 +19,29 @@ export function circleLinks(reader) {
     for (const { p, shape } of rows(reader, id, 'A1')) if (p[type] === NODE) { nodes.add(shape[0] / 100, shape[1] / 100, [shape[0] / 100, shape[1] / 100]); tiles.add(id); }
   }
   const [near] = [[...tiles].map(id => reader.index.tiles[id].bounds)];
+  // On Route 29 a regular node divides the inner lane in two. Rejoin
+  // only a unique pair through the same position on the same lane.
+  // Both outer ends still have to be roundabout nodes. findCircles
+  // then applies its normal curvature, direction and coverage tests.
+  const into = new Map(), from = new Map(), number = A2.fields.indexOf('laneno');
+  function half(map, point, path, lane) {
+    const key = point.join();
+    map.set(key, map.has(key) ? null : { path, lane });
+  }
   const is = ([x, z]) => { for (const n of nodes.near(x, z, SNAP)) if (Math.hypot(n[0] - x, n[1] - z) <= SNAP) return true; return false; };
   for (const [id, meta] of Object.entries(reader.index.tiles)) {
     const b = meta.bounds; if (!meta.counts.A2 || !near.some(q => b[0] <= q[2] && b[2] >= q[0] && b[1] <= q[3] && b[3] >= q[1])) continue;
     for (const { p, shape } of rows(reader, id, 'A2')) if (Number(p[road]) === ORDINARY) for (const part of shape) {
-      const P = flat(part); if (P.length > 2 && is(P[0]) && is(P.at(-1))) out.push(P);
+      const P = flat(part);
+      if (P.length < 2) continue;
+      const u = is(P[0]), v = is(P.at(-1));
+      if (u && v && P.length > 2) out.push(P);
+      if (u !== v) half(u ? into : from, u ? P.at(-1) : P[0], P, Number(p[number]));
     }
+  }
+  for (const [point, a] of into) {
+    const b = from.get(point);
+    if (a && b && a.lane > 0 && b.lane === a.lane) out.push(a.path.concat(b.path.slice(1)));
   }
   return out;
 }

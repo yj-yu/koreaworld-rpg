@@ -255,7 +255,7 @@ const autoFly = createAutoFly(coll, heightAt);
 // 번들 밖 모듈(public/app-ext): 비행 효과. 시작할 때 바로 받고, 받기 전에는 효과만 없다
 let flightFx;
 modelModule('app-ext/flight-fx.js')().then(m => { flightFx = m.createFlightFx(THREE, scene); flightFx.parts.forEach(warmHidden); }).catch(e => console.warn('Flight effects', e));
-modelModule('app-ext/block-draw.js')().then(m => m.createBlockDraw({ THREE, scene, renderer })).catch(e => console.warn('Gangnam blocks', e));
+modelModule('app-ext/block-watch.js')().then(m => m.watchBlocks({ THREE, scene, renderer })).catch(e => console.warn('Gangnam blocks', e));
 modelModule('app-ext/car-draw.js')().then(m => m.createCarDraw({ THREE, scene, renderer })).catch(e => console.warn('Far cars', e));
 let skimY = null, skimT = 0;
 const tmp = V3(), velVec = V3(), _camFwd = V3(0, 0, -1), shelV = V3();
@@ -575,7 +575,9 @@ async function teleport(x, z, prepared = false, options) {
   trip.stop();
   if (autoFly.on) stopAF();
   st.flyVel.set(0, 0, 0);
-  st.tpFrom = [P.x, P.z, performance.now(), options?.search ? 'search' : options?.spawn ? 'spawn' : 'travel'];
+  // A walking surface may stream in after snapY. Keep the exact requested
+  // point on this trip so a late deck can tell an arrival from a swimmer.
+  st.tpFrom = [P.x, P.z, performance.now(), options?.search ? 'search' : options?.spawn ? 'spawn' : 'travel', x, z];
   if (st.mode === 'drive') setMode('walk');
   fleet.stowParachute(true);
   if (Mh(x - P.x, z - P.z) > 1800) { warmFrames.rearm(6); streamer.preempt(x, z); }
@@ -657,7 +659,7 @@ async function land(x, z, label, options, onP) {
 map.suggest = q => ensureSearch().then(s => s.suggest(q)).catch(() => []);
 map.preview = (...args) => ensureUi().then(ui => ui.preview(...args));
 map.onPick = async (x, z, label, row) => {
-  // Players choose a destination. Jumping there stays for development: set __koopTeleport in the console.
+  // Players choose a destination and jump from its card (public/ui/map-place.js mp-warp). One press that jumps at once stays for development: set __koopTeleport in the console.
   if (!globalThis.__koopTeleport) return void hud?.then(() => window.__game.screens?.place.choose(x, z, label));
   // Suggestion rows come from the already loaded search manager.
   const visit = row && (() => R.search.visit(row));
@@ -1080,6 +1082,12 @@ function stepWorld(dt, fdt, live) {
     // underground layer needs drawing until they reach a street exit.
     const metro=st.metro;
     metro.streamIn=(metro.streamIn || 0)-dt;
+    // 지상 갱신을 쉬는 동안 떠난 곳을 정리한다. 지나가는 역의 지상 시설은 열지 않는다.
+    if (metro.streamIn<=0) {
+      if (R.rooftops?.below) piece('nearby', R.rooftops.below, P);
+      if (R.hw?.below) piece('rides', R.hw.below, P);
+      if (G.places?.below) piece('places', G.places.below, P);
+    }
     if (!metro.ride && (metro.streamIn<=0 || metro.z<metro.path.hall)) {
       streamer.update(P, velVec, false, camera);
       zones.update(P);

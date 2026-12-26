@@ -749,6 +749,7 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
       }
       col[k] = r / c; col[k + 1] = g / c; col[k + 2] = b / c;
     }
+    spent(c0);
   }
   const idx = new Uint16Array(stp * stp * 6); fillGridIdx(idx, stp, stp, (i, j) => quadFlip(H, CV, (j + halo) * n + i + halo, n));
   const cb = isSeoul && cgcBBox();
@@ -897,7 +898,9 @@ for (const key of ['tScanTint', 'tScanRelief', 'uScans'])
 windowRates.value = WINDOW_LIGHT_RATES.noon;
 // The map of the open sea, filled by public/nature/sea.js near a coast. Off (uSea[3] is 0) the water is drawn as before.
 const sea = globalThis.__koopSea ||= { tSea: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uSea: { value: new Float32Array(20) } };
-const _px = { ...street, ...sea, tLots: { value: lotGrid }, tWall: { value: wallMap }, tSeoulNight, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: eveningFill, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: windowRates, uWet: carWet, uSnow: SNOW_U, uSnowAge: { value: 0 }, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
+// The year of the rice paddies outside Seoul, filled by public/countryside/paddy. All zero: farmland is drawn as before.
+const paddy = globalThis.__koopPaddy ||= { uPad: { value: new Float32Array(8) }, uPadMap: { value: new Uint32Array(72) }, uPadLook: { value: new Uint32Array(56) } };
+const _px = { ...street, ...sea, ...paddy, tLots: { value: lotGrid }, tWall: { value: wallMap }, tSeoulNight, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: eveningFill, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: windowRates, uWet: carWet, uSnow: SNOW_U, uSnowAge: { value: 0 }, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
 // uR01O: 8192 m grid anchor near the camera. Fine world-space detail (wall, roof, road, terrain, ground, shop) reads world position minus this
 // (vR01L, v*L in wvV, vGdW) with an exact anchor phase (r03 in data/streamer-shaders.json), so float precision holds 300 km from the Seoul origin.
 const cl01 = v => (v > 0 ? (v < 1 ? v : 1) : 0);
@@ -1010,18 +1013,45 @@ const bcKeep = (G, list, from = 0) => {
   for (let i = from; i < list.length; i++) { G.s[i] = list[i]; bcAt(list[i], G.c, i * 4); }
   G.s.length = list.length;
 };
+// Compact a private copy or a cell in order. Owners can still hold the previous extra list.
+const bcDrop = (a, gone) => {
+  let n = 0;
+  for (let i = 0; i < a.length; i++) if (i in a && !gone.has(a[i])) {
+    if (n !== i) a[n] = a[i];
+    n++;
+  }
+  a.length = n;
+  return a;
+};
 const bcSync = (G, list) => {
-  const { s, c, m } = G, n = s.length, gone = [];
+  const { s, c, m } = G, n = s.length, gone = [], limit = Mx(600, n >> 5);
   let j = 0;
   for (let i = 0; i < n; i++) {
-    if (s[i] !== list[j]) { if (gone.push(i) > 600) return false; continue; }
+    if (s[i] !== list[j]) { if (gone.push(i) > limit) return false; continue; }
     bcAt(s[i], _c4, 0); const o = i * 4;
     if (_c4[0] !== c[o] || _c4[1] !== c[o + 1] || _c4[2] !== c[o + 2] || _c4[3] !== c[o + 3]) return false;
     j++;
   }
+  // An entire elevated line can lose over 750 boxes at once, a small fraction of a city grid.
+  // Sweep each affected bucket once. A direct splice may retain one occurrence
+  // of a repeated box, in which case an identity set cannot select the right one.
+  const bulk = gone.length > 600 ? new Set(gone.map(i => s[i])) : null, seen = bulk && new Set();
+  if (bulk) for (let q = 0; q < j; q++) if (bulk.has(list[q])) return false;
   for (const i of gone) for (let x = c[i * 4]; x <= c[i * 4 + 1]; x++) for (let z = c[i * 4 + 2]; z <= c[i * 4 + 3]; z++) {
-    const a = m.get(bcK(x, z)), k = a ? a.indexOf(s[i]) : -1;
-    if (k >= 0) a.splice(k, 1);
+    const key = bcK(x, z), a = m.get(key);
+    if (!a) continue;
+    if (bulk) {
+      if (seen.has(a)) continue;
+      if (bcDrop(a, bulk).length) seen.add(a); else m.delete(key);
+    } else {
+      const k = a.indexOf(s[i]);
+      // A later duplicate may have disappeared while the earlier occurrence stayed.
+      if (k >= 0 && a.indexOf(s[i], k + 1) >= 0 && list.includes(s[i])) return false;
+      if (k >= 0) {
+        a.splice(k, 1);
+        if (!a.length) m.delete(key);
+      }
+    }
   }
   for (let q = j; q < list.length; q++) bcPut(m, list[q]);
   bcKeep(G, list, gone[0] ?? n);
@@ -1474,8 +1504,14 @@ export class ChunkCollider {
   removeExtra(list) {
     const gone = new Set(list);
     const old = this.extra, grid = this._bg.get(old);
-    this.extra = old.filter(b => !gone.has(b));
-    if (grid) this._bg.set(this.extra, grid);
+    this.extra = bcDrop(old.slice(), gone);
+    // Short lists bypass the grid and would otherwise retain all of its previous boxes.
+    if (grid && this.extra.length >= 48) {
+      // Transfer ownership. An async replacement can restore the old length and both end references.
+      this._bg.delete(old);
+      if (this.extra.length !== old.length) grid.f = null;
+      this._bg.set(this.extra, grid);
+    }
     if (gone.has(this.lastRoof)) this.lastRoof = null;
   }
   // 건물 목록(청크별, extra)이 크면 32m 칸 격자(상자 + 8m)로 나눠 p가 든 칸의 건물만 본다(목록 순서 유지, 길이나 처음,끝 항목이 바뀌면 다시 만든다, 반경 3m 넘으면 전체)
@@ -2693,7 +2729,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const dropCommit = it => {
     if (it.ready) { const v = it.ready.value; if (it.t) v && shell.free(v); else { shellFree(v); defDisp(v, false); } it.ready = null; }
     else it.prep?.return();
-    if (!it.t) dropBuilt(it.b);
+    if (it.t) drop(it.b); else dropBuilt(it.b);
   };
 
   function cmtChunk(e, deadline = Infinity) {
@@ -2881,10 +2917,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     stages.dem(k, tk, 'mesh');
     const b = await buildTerrainTileMesh(dr, i, tSet.has(k), seoulLakeY, tDataC.get(k));
     if (!tSet.has(k)) await krMod?.dressTile?.(b, COVER_COL);
-    if (!i && (!tCur(k, tk) || (hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500)))) return tClr(k, tk);
+    if (!i && (!tCur(k, tk) || (hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500)))) return drop(b), tClr(k, tk);
     const p = { t: 1, k, tx, tz, b, i, tk, ground: pendingGround.get(dr), s: it.s ?? it.d ?? 0, y: upBytes(b) };
     stages.dem(k, tk, 'commit');
-    i ? cmtTerr(p) : cmtQ.push(p);
+    if (!i) cmtQ.push(p); else if (!cmtTerr(p)) drop(b);
   });
   const runCJ = (it, i = false, tk = it.tk) => runJob(it.k, tk, i, cClr, async function build(retry = i) {
     const { k, m, lod } = it, at = s => stage(k, tk, s);

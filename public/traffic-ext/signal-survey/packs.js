@@ -7,13 +7,20 @@ const PATIENCE = 1;   // a slow line does not hold the cars back longer (s of th
 
 // get(file): ArrayBuffer or JSON of public/data/regional-signals, null when it cannot be had
 export function createSignalPacks(get) {
-  const tiles = new Map(); // id: { t, data, settled }
-  let index = null, asked = null, owed = null;
-  const list = () => asked ||= Promise.resolve(get('index.json')).then(j => { index = new Set(j?.tiles || []); }, () => { index = new Set(); asked = null; });
-  const load = (id, t) => {
-    const e = { t, data: null, settled: false };
+  const RETRY = 15; // traffic seconds before another regional query may retry a failed request
+  const tiles = new Map();
+  let asked = null, owed = null;
+  const list = () => asked ||= Promise.resolve().then(() => get('index.json')).then(j => {
+    if (!Array.isArray(j?.tiles)) throw Error('Missing signal index');
+    return new Set(j.tiles);
+  }).catch(error => { asked = null; throw error; });
+  const load = (id, t, retry) => {
+    const e = { t, data: null, settled: false, retry };
     tiles.set(id, e);
-    list().then(() => index.has(id) ? get(id + '.bin') : null).then(b => { if (b) e.data = decodeSignals(id, b); }).catch(() => {}).then(() => { e.settled = true; });
+    list().then(async index => {
+      // An unlisted tile is a valid result. A failed request for a listed tile is temporary.
+      if (index.has(id)) e.data = decodeSignals(id, await get(id + '.bin'));
+    }).catch(() => { e.failed = true; }).then(() => { e.settled = true; });
     return e;
   };
   const around = (x, z, r) => {
@@ -27,10 +34,12 @@ export function createSignalPacks(get) {
       let ok = true;
       owed = null;
       for (const id of around(x, z, REACH)) {
-        const e = tiles.get(id) || load(id, now);
+        const old = tiles.get(id), retry = old?.failed && now - old.t >= RETRY;
+        const e = retry || !old ? load(id, now, retry) : old;
         tiles.delete(id); tiles.set(id, e); // last used
         if (e.settled) continue;
-        if (now - e.t < PATIENCE) ok = false; else (owed ||= []).push(e);
+        // Leave the estimated graph running. A successful retry invalidates it through late().
+        if (!e.retry && now - e.t < PATIENCE) ok = false; else (owed ||= []).push(e);
       }
       while (tiles.size > KEEP) tiles.delete(tiles.keys().next().value);
       return ok;

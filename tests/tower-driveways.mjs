@@ -30,7 +30,7 @@ for (const [key, parts] of Object.entries(roofParts)) {
   }
 }
 
-for (const id of ['-1,1/298', '-1,1/272', '-19,8/27', '-19,9/346', '20,12/26', '8,15/96']) {
+for (const id of ['-1,1/298', '-1,1/272', '-19,8/27', '-19,9/346', '20,12/26', '8,15/96', '0,-1/237']) {
   assert.ok(sites.has(id), 'Missing fitted footprint '+id);
 }
 
@@ -156,13 +156,21 @@ for (const [point, next] of [[1,62],[1,63],[-1,23],[-1,31]]) {
   joint(footway,point,mullae[next]);
 }
 
+// Keep the shared approach, turnoff and court access fixed. Leave room at
+// the south-east corner even for the slight chord cuts between tangents.
+const court = read('0,-1').roads[143];
+assert.equal(court.w, 5.2);
+const xy = Array.from(court.pts, n => Math.round(n * 10) / 10);
+assert.deepEqual([...xy.slice(0,6), ...xy.slice(-2)], [508,-89.9,488,-121.3,482.6,-118.5,484.9,-136]);
+segments(court,(a,b) => assert.ok(!intersects(a,b,sites.get('0,-1/237'),court.w/2+.65)));
+
 // Check the actual near mesh as well. At the bends the shoulder can
 // disappear even if consecutive nodes are connected in the source.
 const world = new ChunkCollider();
 const build = await roadWorker({ observePavement() {} });
 let probes = 0;
 const stationMesh = await build(-5,4,true);
-for (const [tx,tz,index] of [[-1,1,111],[8,15,111],[-19,8,5],[-19,9,42],[20,12,54],
+for (const [tx,tz,index] of [[-1,1,111],[8,15,111],[0,-1,143],[-19,8,5],[-19,9,42],[20,12,54],
   ...parking.map(i => [-5,4,i])]) {
   const { roads, road, roadSegs } = tx === -5 && tz === 4 ? stationMesh : await build(tx,tz,true);
   world.setRoad(tx+','+tz,road,roadSegs);

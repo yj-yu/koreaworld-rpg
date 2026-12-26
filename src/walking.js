@@ -99,7 +99,24 @@ export function createWalking(
     if(mv)avoidPalaceProps(P);
     const floor=coll.airport?.walk(P,oldX,oldZ,st,toast,dt)??hallStep(P,oldX,oldZ,dt,st,heightAt)??coll.lobbies?.walk(P,oldX,oldZ,dt,st,heightAt,toast)??coll.yard?.walk(P,oldX,oldZ);
     if(floor!=null)P.y=floor;
-    else coll.push(P, .35, P.y + .5);
+    else {
+      // A bicycle sprint can cover 52.5 cm in a web frame, past the
+      // centre of a thin rail. Keep each push within the rider radius.
+      const radius = .35;
+      if (st.bike && mv && sp * dt > radius) {
+        const dx = P.x - oldX, dz = P.z - oldZ, distance = Mh(dx, dz);
+        // Only split riding, not a relocation by an entrance or a prop.
+        if (distance > radius && distance <= sp * dt + 1e-6) {
+          const n = Math.ceil((distance - 1e-6) / radius);
+          P.x = oldX + dx / n; P.z = oldZ + dz / n;
+          for (let i = 1; i < n; i++) {
+            coll.push(P, radius, P.y + .5);
+            P.x += dx / n; P.z += dz / n;
+          }
+        }
+      }
+      coll.push(P, radius, P.y + .5);
+    }
     const terrain = heightAt(P.x, P.z), road = coll.roadAt(P.x, P.z, P.y + .85, P.y);
     const deck = Mx(road, surfaceAt(P.x, P.z, P.y, 1.2)), roof = P.y > terrain + 1 ? coll.roofAt(P.x, P.z, P.y) : -Infinity;
     const rawG = floor ?? Mx(roof, deck), g = Number.isFinite(rawG) ? rawG : P.y, wasAir = !st.onGround;

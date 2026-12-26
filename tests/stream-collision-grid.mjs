@@ -153,3 +153,88 @@ console.log('[PASS] Full and narrowed street fixture checks on both sides of a c
   const moved = c.extra[300]; moved.x0 += 200; moved.x1 += 200; c.extra.splice(10, 1); same('a box that moved');
   c.removeExtra(c.extra.slice(0, 900)); same('most of the list gone');
 }
+
+// A batched shoreline exit can replace hundreds of boxes before the next contact.
+{
+  const c = new ChunkCollider(), p = { x: 12, z: 12 };
+  const at = () => c._bc(c.extra, p, .4), grid = () => c._bg.get(c.extra).m;
+  const roof = h => box(10, h, { walkableRoof: true });
+  const left = roof(5), right = roof(5), repeated = roof(18);
+  const old = Array.from({ length: 620 }, () => box(10, 7));
+  c.addExtra([left, repeated, ...old.slice(0, 310), right, ...old.slice(310), repeated]);
+  c.addExtra(Array.from({ length: 20000 }, (_, i) => box(200 + (i % 300), 4)));
+  assert.equal(c.roofAt(p.x, p.z, Infinity), 18);
+  const before = c.extra, copy = before.slice(), first = grid();
+  const replacement = Promise.resolve().then(() => c.addExtra([right, left]));
+  c.removeExtra([...old, repeated, repeated]);
+  assert.equal(c.lastRoof, null);
+  await replacement;
+  assert.notEqual(c.extra, before);
+  assert.ok(before.length === copy.length && before.every((b, i) => b === copy[i]));
+  const expected = [left, right, right, left], cell = at();
+  assert.ok(cell.length === expected.length && expected.every((b, i) => cell[i] === b));
+  assert.equal(grid(), first);
+  assert.equal(c.roofAt(p.x, p.z, Infinity), 5);
+  assert.equal(c.lastRoof, left);
+
+  // Replacement before retirement, with unchanged length and both endpoints.
+  c.addExtra([...old, right]);
+  at();
+  const snapshot = c.extra;
+  await Promise.resolve().then(() => c.addExtra([...old.slice(1).map(() => box(600, 7)), right]));
+  c.removeExtra(old);
+  assert.equal(c._bc(snapshot, p, .4).length, old.length + 6);
+  assert.equal(at().length, 6);
+  assert.equal(grid(), first);
+
+  // A direct edit can remove only the second occurrence of the same object.
+  c.addExtra([repeated, right, repeated, ...old]);
+  at();
+  c.extra.splice(-621, 621);
+  const tail = at().slice(-2);
+  assert.equal(tail[0], repeated);
+  assert.equal(tail[1], right);
+
+  // A small owner can also reuse its boxes before the next query.
+  const small = new ChunkCollider(), group = [left, right, left, repeated];
+  small.addExtra([...copy.slice(-64), ...group]);
+  small._bc(small.extra, p, .4);
+  small.removeExtra(group);
+  small.addExtra([left, right, repeated]);
+  assert.equal(small._bc(small.extra, p, .4)[0], left);
+
+  // Moving a survivor invalidates its old cells, even on a large removal.
+  c.addExtra(old);
+  at();
+  left.x0 += 128; left.x1 += 128;
+  c.removeExtra(old);
+  assert.equal(at().includes(left), false);
+  assert.ok(c._bc(c.extra, { x: 140, z: 12 }, .4).includes(left));
+
+  const previous = c.extra;
+  c.removeExtra(previous);
+  assert.equal(c.extra.length, 0);
+  assert.equal(c._bg.has(c.extra), false, 'retired boxes must not be held by an empty owner');
+  assert.ok(c._bc(previous, p, .4).includes(right));
+}
+console.log('[PASS] Bulk extra replacement, previous owners, duplicates and cell changes');
+
+// A long trip should not leave an empty bucket at every previous stop.
+{
+  const c = new ChunkCollider(), p = { x: 12, z: 12 };
+  const read = () => c._bc(c.extra, p, .42);
+  c.addExtra(Array.from({ length: 64 }, () => box(10, 5)));
+  assert.equal(read().length, 64);
+  const base = c._bg.get(c.extra).m, size = base.size;
+  for (let j = 1; j <= 96; j++) {
+    p.x = j * 64 + 12;
+    const walls = [box(p.x-2, 4), box(p.x-1, 6)];
+    c.addExtra(walls);
+    assert.deepEqual(read(), walls);
+    c.removeExtra(walls);
+    assert.equal(read().length, 0);
+  }
+  assert.equal(c._bg.get(c.extra).m, base);
+  assert.equal(base.size, size, 'empty cells retained across visits');
+}
+console.log('[PASS] Released cells on repeated short visits');

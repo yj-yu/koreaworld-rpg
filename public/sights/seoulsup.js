@@ -40,7 +40,13 @@ const DIR = ['북쪽', '북동쪽', '동쪽', '남동쪽', '남쪽', '남서쪽'
 export const heading = (dx, dz) => DIR[round(((atan2(dx, -dz) + 2 * PI) % (2 * PI)) / (PI / 4)) % 8];
 
 export function create(ctx) {
-  const { G, tr, say, cue } = ctx, near2 = (x, z, a, b, r) => (x - a) ** 2 + (z - b) ** 2 < r * r, push = (out, x, z, r, icon, label, run, s, low) => out.push({ kind: 'sight', x, z, d: hypot(x - ctx.P.x, z - ctx.P.z), r, icon, label, run, s, low });
+  let visit = 0, hint = null;
+  const { G, tr, say, cue } = ctx, near2 = (x, z, a, b, r) => (x - a) ** 2 + (z - b) ** 2 < r * r;
+  function push(out, x, z, r, icon, label, action, s, low) {
+    const id = visit;
+    out.push({ kind: 'sight', x, z, d: hypot(x - ctx.P.x, z - ctx.P.z), r, icon, label, s, low,
+      run() { if (id === visit) return action(); } });
+  }
   const rec = () => ctx.save('seoulsup'), day = () => floor((Date.now() + 324e5) / 864e5), H = (x, z) => G().heightAt(x, z), once = (k, n, why) => { const r = rec(); if (r[k]) return false; r[k] = 1; ctx.keep(); ctx.xp(n, why); return true; };
   let speed = 0, lx = NaN, lz = 0;
 
@@ -80,11 +86,17 @@ export function create(ctx) {
   // ---- the giant: up the stairs behind him, through his chest, down his leg
   const c = cos(GIANT.yaw), s = sin(GIANT.yaw), out3 = (u, v) => [GIANT.x + c * u + s * v, GIANT.z - s * u + c * v]; let ride = null, best = 0;
   const [FX, FZ] = out3(0, -6.9), [EX, EZ] = out3(1, 9.9);
-  function leaveGiant(x, z) { const st = ctx.st, r = ride; if (!r) return; ride = null; if (st.seat === r.ctl) st.seat = null; if (st.mode !== 'walk') return; const g = G(), y = g.surfaceAt?.(x, z, H(x, z) + .5, 1) ?? H(x, z); st.pos.set(x, Number.isFinite(y) ? y : H(x, z), z); g.velVec?.set(0, 0, 0); st.vy = 0; st.onGround = true; g.getPerson?.()?.position.copy(st.pos); }
+  // A map jump may reach leave() before walking.js next calls the seat.
+  const onGiant = (st, r) => st.seat === r.ctl && st.mode === 'walk' && st.tpFrom === r.from && hypot(st.pos.x - GIANT.x, st.pos.z - GIANT.z) <= 16;
+  function leaveGiant(x, z) {
+    const st = ctx.st, r = ride; if (!r) return;
+    const local = onGiant(st, r); ride = null; if (st.seat === r.ctl) st.seat = null;
+    if (!local) return;
+    const g = G(), y = g.surfaceAt?.(x, z, H(x, z) + .5, 1) ?? H(x, z); st.pos.set(x, Number.isFinite(y) ? y : H(x, z), z); g.velVec?.set(0, 0, 0); st.vy = 0; st.onGround = true; g.getPerson?.()?.position.copy(st.pos); }
   function climb() {
-    const g = G(), st = ctx.st; if (ride || st.seat || st.mode !== 'walk') return; const form = giantForm(H), r = ride = { part: 'up', z: form.stairs[0][0], y0: form.y, t: 0, slide: null, held: 1 }; say('거인의 등 뒤로 올라가요.');
+    const g = G(), st = ctx.st; if (ride || st.seat || st.mode !== 'walk' || !near2(st.pos.x, st.pos.z, FX, FZ, 2.6)) return; const form = giantForm(H), r = ride = { from: st.tpFrom, part: 'up', z: form.stairs[0][0], y0: form.y, t: 0, slide: null, held: 1 }; say('거인의 등 뒤로 올라가요.');
     r.ctl = dt => {
-      if (ride !== r) return false; if (st.mode !== 'walk' || hypot(st.pos.x - GIANT.x, st.pos.z - GIANT.z) > 16) { ride = null; if (st.seat === r.ctl) st.seat = null; return false; }
+      if (ride !== r) return false; if (!onGiant(st, r)) { ride = null; if (st.seat === r.ctl) st.seat = null; return false; }
       const k = g.keys, fwd = AHEAD.some(q => k.has(q)), back = BACK.some(q => k.has(q)); r.t += dt; let u = 0, y = 0, yaw = GIANT.yaw, moves = false; const [[z0, h0], [z1, h1]] = form.stairs;
       if (r.part === 'up') { r.z += (back ? -1.2 : 1.05) * dt; moves = true; if (r.z < z0 - .1) { leaveGiant(FX, FZ); return false; } if (r.z >= z1 + 1.1) { r.part = 'top'; r.t = 0; say('거인의 가슴속이에요. 앞으로 밀거나 E를 누르면 미끄러져요.'); } y = h0 + max(0, min(1, (r.z - z0) / (z1 - z0))) * (h1 - h0); if (back) yaw += PI; }
       else if (r.part === 'top') { r.z = min(.55, r.z + (r.go || fwd && r.t > .5 ? 1.2 * dt : 0)); y = h1; if (r.z >= .5) { r.part = 'down'; r.slide = slideState(form.slide); r.t = 0; r.top = 0; st.camYaw = GIANT.yaw + PI; cue('descend', .25); } else if (back && r.t > .5) { r.part = 'up'; r.z = z1 + .5; } moves = !!(r.go || fwd); }
@@ -118,11 +130,15 @@ export function create(ctx) {
 
   // ---- quiz walk
   let read = -1; const plate = POSTS.map(([x, z, a]) => [-1, 1].map(e => [x + cos(a) * e * 1.3 + sin(a) * 1.1, z - sin(a) * e * 1.3 + cos(a) * 1.1])), quiz = () => { const r = rec(), d = day(); if (r.quiz?.d !== d) r.quiz = { d, a: {} }; return r.quiz.a; };
-  const ask = i => { read = i; cue('kiosk_tap', .3); say('{n}번 문제. {q} O나 X 발판에 올라서 답하세요.', { n: i + 1, q: tr(QUIZ[i].q) }); };
+  const ask = i => { clearTimeout(hint); read = i; cue('kiosk_tap', .3); say('{n}번 문제. {q} O나 X 발판에 올라서 답하세요.', { n: i + 1, q: tr(QUIZ[i].q) }); };
   function answer(i, yes) {
-    const A = quiz(), ok = QUIZ[i].a === yes; A[i] = ok ? 1 : 2; ctx.keep(); cue(ok ? 'race_cp' : 'race_beep', .4); say(ok ? '맞아요! {why}' : '아쉬워요. {why}', { why: tr(QUIZ[i].why) }); if (ok) ctx.xp(8, '서울숲 탐험 문제');
-    const left = QUIZ.map((_, j) => j).filter(j => !A[j]); setTimeout(() => {
-      if (!left.length) { const n = Object.values(A).filter(v => v === 1).length; say('다섯 문제를 모두 풀었어요. 정답 {n}개, 오늘의 서울숲 탐험가예요!', { n }); cue('reward', .5); once('explorer', 60, '서울숲 탐험가'); return; }
+    const A = quiz(); if (A[i] || read !== i) return;
+    const ok = QUIZ[i].a === yes; A[i] = ok ? 1 : 2; ctx.keep(); cue(ok ? 'race_cp' : 'race_beep', .4); say(ok ? '맞아요! {why}' : '아쉬워요. {why}', { why: tr(QUIZ[i].why) }); if (ok) ctx.xp(8, '서울숲 탐험 문제');
+    const id = visit, left = QUIZ.map((_, j) => j).filter(j => !A[j]);
+    if (!left.length) once('explorer', 60, '서울숲 탐험가'); // the reward is earned even if the visitor leaves before the toast
+    clearTimeout(hint); hint = setTimeout(() => {
+      if (id !== visit) return;
+      if (!left.length) { const n = Object.values(A).filter(v => v === 1).length; say('다섯 문제를 모두 풀었어요. 정답 {n}개, 오늘의 서울숲 탐험가예요!', { n }); cue('reward', .5); return; }
       const j = left.sort((a, b) => hypot(POSTS[a][0] - ctx.P.x, POSTS[a][1] - ctx.P.z) - hypot(POSTS[b][0] - ctx.P.x, POSTS[b][1] - ctx.P.z))[0], dx = POSTS[j][0] - ctx.P.x, dz = POSTS[j][1] - ctx.P.z; say('다음 문제: {place}, {dir}으로 {m}m', { place: tr(QUIZ[j].at), dir: tr(heading(dx, dz)), m: round(hypot(dx, dz) / 10) * 10 });
     }, 4200);
   }
@@ -133,7 +149,7 @@ export function create(ctx) {
       plate[i].forEach(([a, b], k) => { if (near2(x, z, a, b, .95)) push(out, a, b, 1, k ? '❌' : '⭕', k ? 'X, 아니에요' : 'O, 맞아요', () => answer(i, !k), 'quiz' + k, -1); }); push(out, px, pz, 2.4, '🧭', '문제 다시 읽기', () => ask(i), 'quiz'); return; }
   }
 
-  function reset() { stopHoldQuiet(); if (ride) leaveGiant(FX, FZ); if (herd) showDeer(false); if (wasOn) { jets.removeFromParent(); wasOn = false; } dry = null; lx = NaN; }
+  function reset() { visit++; clearTimeout(hint); hint = null; read = -1; stopHoldQuiet(); if (ride) leaveGiant(FX, FZ); if (herd) showDeer(false); if (wasOn) { jets.removeFromParent(); wasOn = false; } dry = null; lx = NaN; }
   const stopHoldQuiet = () => { if (holding) stopHold(); };
   return {
     near(x, z, out) { nearDeer(x, z, out); nearGiant(x, z, out); nearQuiz(x, z, out); },

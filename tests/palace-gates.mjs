@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { heightAt } from '../scripts/bake-props.mjs';
 import { ChunkCollider } from '../src/streamer.js';
 import { copies } from '../src/landmarks/palace-detail.js';
+import { releaseAfterUpload } from '../public/lib/picture-release.js';
 import { swap } from '../public/palaces/delivery.js';
 import { loadLandmarks } from './helpers/landmark-block.mjs';
 
@@ -48,6 +49,44 @@ for (const [name, [most, [low, high], open, door, way]] of Object.entries(GATES)
   for (const x of [-10.5, -5.6, 5.6, 10.5]) assert.ok(hits(x, 0), 'closed at ' + x);
   for (const x of o.c1x) for (const z of o.c1z) assert.ok(hits(x + .2, z), 'solid column');
   lm.dispose();
+}
+// In the landmark manager the copy and survey share a parent. A pending
+// picture on a mesh whose draw range is empty must never hide the survey.
+for (const id of ['daehanmun', 'changdeokgung-donhwamun', 'gwanghwamun']) {
+  const nearGroup = new THREE.Group(), map = new THREE.Texture({ width: 4, height: 4, close() {} });
+  const base = new Mesh(new THREE.BoxGeometry(), new MeshBasicMaterial({ map }));
+  nearGroup.add(base);
+  const timers = [];
+  let decodes = 0;
+  const pics = releaseAfterUpload(map.source, null, {
+    later: f => timers.push(f), textures: [map],
+    decode: async () => { decodes++; return { width: 4, height: 4, close() {} }; },
+  });
+  const slot = { spec: [id, 0, 0, 0, 0, 14, 11] }, e = { id, khs: [slot], nearGroup, pics };
+  const shown = () => !e.pics || e.pics(16);
+  for (let pass = 0; pass < 2; pass++) {
+    assert.ok(shown());
+    assert.equal(map.image.width, 4);
+    timers.shift()?.(); // the CPU copy has gone after upload
+    assert.ok(shown());
+    slot.obj = new THREE.Group();
+    nearGroup.add(slot.obj);
+    swap(THREE, e);
+    assert.equal(base.geometry.drawRange.count, 0);
+    assert.ok(shown(), id + ' survey hidden by the discarded picture of its copy');
+    assert.equal(decodes, id === 'gwanghwamun' ? 0 : pass);
+    const waiting = !slot.copyPics(190 ** 2);
+    assert.equal(waiting, id !== 'gwanghwamun');
+    assert.ok(shown(), id + ' survey still visible while its replacement loads');
+    await Promise.resolve();
+    assert.ok(slot.copyPics(190 ** 2));
+    slot.obj.removeFromParent();
+    slot.obj = null;
+    swap(THREE, e);
+    assert.equal(e.pics, pics);
+    assert.ok(shown() && base.geometry.drawRange.count > 0);
+  }
+  assert.equal(decodes, id === 'gwanghwamun' ? 0 : 2);
 }
 // The plain gate of the palace model gives way to the copy as well as to the survey, and comes back without them
 {

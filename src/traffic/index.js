@@ -2961,6 +2961,11 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   // 길가에 붙어 설 때의 연석선: 차체 앞, 가운데, 뒤와 앞뒤 15 m(연석 측정 간격)에서 가장 좁은 값.
   // 골목 어귀에서는 연석선이 골목 안으로 물러나 있어, 그 값만 쓰면 버스가 골목 입구로 들어가 모퉁이 보도에 걸쳐 섰다(노원).
   const kerbSide = (e, s, len) => Mmin(laneRight(e, s - len * 0.5), laneRight(e, s), laneRight(e, s + len * 0.5), laneRight(e, Mmax(0, s - 15)), laneRight(e, Mmin(e.L, s + 15)));
+  function recordTurn(ag, e, n, start = ag.cv[6]) {
+    const c = ag.cv, k = cvBend(c);
+    c[12] = k > 0 ? Mmax(4, Msqrt(3.5 / k)) : 99;
+    (e.cvc ||= new Map()).set(n.id * 8 + ag.lane, [c[12], start]);
+  }
   // 곡선 ag.cv(2차, c[8]이면 3차 보정)의 최대 곡률: 9점 꺾임각 / 구간 길이.
   function cvBend(c) {
     let px = 0, pz = 0, qx = 0, qz = 0, k = 0;
@@ -3074,7 +3079,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     let x = cx - tz * lo, z = cz + tx * lo;
     // 교차로 회전: 진입 차로 R m 앞에서 나갈 차로 R m 뒤까지 2차 베지어 곡선으로 돈다(모서리에서 꺾이지 않음).
     const n = ag.nx;
-    if (!ag.cv && dt && n && ag.nf === e) {
+    if (!ag.cv && dt && n && ag.nf === e && e.kr && (e.circle || n.circle) && RX && !e.ys && !n.ys) {
+      if (e.L - m[0] < 17 && (ag.cv = RX.ringTurn(ag, e, n, laneP, _lp, pickLane, laneCount, dt)))
+        recordTurn(ag, e, n);
+    } else if (!ag.cv && dt && n && ag.nf === e) {
       const deck = e.ys || n.ys, bend = deck || n.ring;
       const dot = e.dx1 * n.dx0 + e.dz1 * n.dz0;
       // 급각 우회전에서 두 바깥 차로의 교점은 도로 중심선의 교점보다 앞에 있다.
@@ -3165,15 +3173,16 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         // 곡선의 가장 굽은 곳에서 횡가속 3.5 m/s²를 넘지 않는 속도(추정, 도심 교차로 회전에서 운전자가 받아들이는 횡가속 3~4 m/s², 아무리 급해도 시속 14 km까지는 낸다)를 재어 간선에 남긴다.
         // 다음 차부터는 곡선 앞에서 미리 줄인다(위 rem < 60). 예전에는 각도만 보아 반경 10 m 남짓한 연결로를 시속 50 km로 돌았다.
         if (exit > R) ag.cv[13] = exit; // otherwise both sides use cv[6]
-        if (!deck) { const c = ag.cv, k = cvBend(c); ag.cv[12] = k > 0 ? Mmax(4, Msqrt(3.5 / k)) : 99; (e.cvc ||= new Map()).set(n.id * 8 + ag.lane, [ag.cv[12], R]); }
+        if (!deck) recordTurn(ag, e, n, R);
       }
     }
     const cv = ag.cv;
     if (cv) {
-      const exit = cv[13] || cv[6], span = cv[6] + exit;
-      const t = (cv[7] ? cv[6] + m[0] : m[0] - e.L + cv[6]) / span;
-      if (t < 0 || t >= 1 || cv[7] && m[0] > exit) ag.cv = null;
+      const exit = cv[13] || cv[6], span = cv[6] + exit + (cv[14] || 0);
+      let t = (cv[7] ? cv[6] + m[0] : m[0] - e.L + cv[6]) / span;
+      if (t < 0 || t >= 1) ag.cv = null;
       else {
+        if (cv.distances) t = RX.ringTime(cv.distances, span, t);
         const k = 1 - t;
         let gx = k * (cv[2] - cv[0]) + t * (cv[4] - cv[2]), gz = k * (cv[3] - cv[1]) + t * (cv[5] - cv[3]);
         x = k * k * cv[0] + 2 * t * k * cv[2] + t * t * cv[4]; z = k * k * cv[1] + 2 * t * k * cv[3] + t * t * cv[5];
@@ -3191,7 +3200,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         ag.lo = cv[7] && e.fitted ? laneOffset(e, ag.lane, ag.wid, exit) : lt; ag.lv = 0;
         // 급회전 도중 출구 청크가 로드되면 처음 잡은 차로 끝과 실제 연석이
         // 달라질 수 있다. 출구 쪽 절반에서 위치와 접선을 함께 보간한다.
-        if (cv[7]) { /* 짧은 곡선도 맞춘다: 출구 차로 폭이 변하는 곳에서 곡선 끝에 0.4 m 옆으로 튀었다(홍대입구) */
+        if (cv[7] && !cv[14]) { /* 짧은 곡선도 맞춘다: 출구 차로 폭이 변하는 곳에서 곡선 끝에 0.4 m 옆으로 튀었다(홍대입구) */
           laneP(ag, e, exit, ag.lane);
           const dx = _lp[6] - cv[4], dz = _lp[7] - cv[5], u = m[0] / exit;
           const f = u * u * (3 - 2 * u), df = 3 * u * (1 - u) * span / exit;
@@ -3206,7 +3215,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     m[7] = tx; m[8] = tz;
     // 차로를 옮길 때는 옆으로 미끄러지지 않고 옮기는 쪽으로 차체를 튼다.
     const lv = dt && !cv && lo0 === lo0 ? Mmax(-2, Mmin(2, (ag.lo - lo0) / dt)) : 0, yw = Matan2(tx, tz) - Matan2(lv, Mmax(3, m[1])), dy = Matan2(Msin(yw - m[9]), Mcos(yw - m[9]));
-    m[9] = dt && Mabs(dy) < 2 ? m[9] + dy * Mmin(1, dt * (2.5 + m[1] * 0.5)) : yw;
+    // The circular spline already limits angular speed. A second long
+    // delay swings the rear axle over the island even on a clean line.
+    const response = (cv?.distances || e.circle ? 6 : 2.5) + m[1] * .5;
+    m[9] = dt && Mabs(dy) < 2 ? m[9] + dy * Mmin(1, dt * response) : yw;
     let rise, y;
     if (e.ys) {
       // The worker emits the same profile for this deck and its mesh.
@@ -3558,7 +3570,14 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (ag.hl?.a) ag.hl.s -= e.L;
     if (ag.isBus) ag.servedStop = false;
     ag.rampExit = e.ys && next;
-    m[0] = Mmax(0, m[0] - e.L); ag.edge = next; const pl = ag.lane; ag.lane = pickLane(ag, next, 1, e); if (next.rw) RW.spawn(ag, next, m[0], pl); ag.pt = ag.turn; ag.rtW = ag.turn = 0; ag.rtH = null; if (ag.cv) ag.cv[7] = 1;
+    m[0] = Mmax(0, m[0] - e.L); ag.edge = next; const pl = ag.lane; ag.lane = pickLane(ag, next, 1, e); if (next.rw) RW.spawn(ag, next, m[0], pl); ag.pt = ag.turn; ag.rtW = ag.turn = 0; ag.rtH = null;
+    const c = ag.cv;
+    if (c) {
+      // A single steering curve can span a short intermediate arc. Fold it
+      // into distance already travelled only on reaching the actual exit.
+      if (c[7] && c[14]) { c[6] += c[14]; c[14] = 0; }
+      c[7] = 1;
+    }
   }
   function carTurn(ag, i, dt, px, py, pz, dnT, sBus) {
     const m = ag.motion, d2 = (m[4] - px) ** 2 + (m[6] - pz) ** 2;

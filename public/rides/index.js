@@ -5,6 +5,10 @@ const PARKS = [
     load: () => import('./magic-island.js').then(m => m.createIsland) },
   { at: EVERLAND, see: 1100, name: 'everland', file: 'rides/everland/everland.bin',
     load: () => import('./everland/index.js').then(m => m.createEverland) },
+  { at: [37.4344, 127.0196], see: 620, name: 'seoulland',
+    load: () => import('./regional/seoulland.js').then(m => m.createSeoulLand) },
+  { at: [35.8371, 129.2818], see: 620, name: 'gyeongjuWorld',
+    load: () => import('./regional/gyeongju.js').then(m => m.createGyeongju) },
 ];
 
 // The interaction service appends providers and has no unregister. Share one
@@ -96,6 +100,8 @@ export function createRides(ctx) {
         p.live.update(dt, P, tod, true);
       }
     },
+    // 매표가 끝나지 않은 탑승과 재생 중인 소리도 함께 멈춘다. 당일 이용권은 방문 밖에 남는다.
+    below() { for (const p of parks) if (p.visit) detach(p); },
     dispose() { gone = true; for (const p of parks) detach(p); },
   };
 }

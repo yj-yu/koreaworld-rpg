@@ -2,6 +2,7 @@
 // island rules. A web shader edit must also revisit the native edge cuts.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { DASHED, DOUBLE, SOLID, withKerb, kerbOf, bare } from '../public/traffic-ext/road-marks/kerb-code.js';
 import { cutPaint,streetChannels } from '../tools/pc/world/road-surface.mjs';
 
 const web=JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json',import.meta.url)));
@@ -81,6 +82,28 @@ for (const [i,[code,bits]] of sample.entries()) {
   assert.equal(tags[i*2+1],road.col[i*3+1]);
   assert.equal(color[4*i],.125);
 }
+// Actual signed web payloads include -10.25 at Busan 367,534 and
+// -4325122 at Jeju -81,899. The zero dash must keep its sign as well.
+for (const mask of [0,10,4194303,4325122,8388607]) {
+  for (const [i,style] of [0,SOLID,DASHED,DOUBLE].entries()) road.col[3*i+2]=withKerb(mask,style);
+  const before=structuredClone(road);
+  const dst=streetChannels(road);
+  for (const [i,[code]] of sample.entries()) {
+    const packed=(dst.color[4*i+1]-.125)*2**22;
+    const payload=dst.color[4*i+3]*2**24;
+    assert.equal(Math.round(packed),code);
+    assert.equal(payload%8388608,bare(road.col[3*i+2]));
+    assert.equal((packed%1===.25?2:0)+(payload>=8388608?1:0),kerbOf(road.col[3*i+2]));
+    assert.equal(dst.tags[2*i+1],road.col[3*i+1]);
+  }
+  assert.deepEqual(road,before);
+  assert.deepEqual(streetChannels(road,false).tags,tags);
+}
+for (const bad of [-1,-.5,NaN,Infinity,2**24,-(2**24)]) {
+  road.col[2]=bad;
+  assert.throws(()=>streetChannels(road),/Unexpected web lane flags/);
+}
+road.col[2]=0;
 road.col[0]=-65536;
 assert.throws(()=>streetChannels(road));
 // Check both sides of bit 8 with and without a median or a bus lane.

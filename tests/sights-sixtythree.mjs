@@ -1,5 +1,6 @@
 // The 63 Building: the ground round it (public/nature/sixtythree.js) and the visit to floors 60 and 63 (public/sights/sixtythree.js). Run: node tests/sights-sixtythree.mjs
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { sculpt } from '../public/nature/kit.js';
@@ -67,6 +68,81 @@ const world = (m, y = 13.14) => { const [x, z] = xz(m[1], m[2]); return { x, y: 
   V.put(...[22.8, .4]); await press(/랜드마크/); for (let i = 0; i < 6; i++) { const g = V.state.game, m = S.MARKS[g.list[g.i]], p = world(m); for (const [u, w] of [[23, 1], [-9, -10], [2, 10], [-23, -7]]) { V.put(u, w); const dx = p.x - st.pos.x, dz = p.z - st.pos.z, c = cos(S.YAW), s = sin(S.YAW); if (S.seesOut(u, w, dx * c - dz * s, dx * s + dz * c)) break; } st.camYaw = atan2(-(p.x - st.pos.x), -(p.z - st.pos.z)); st.camPitch = -atan2(p.y - st.pos.y - 1.6, hypot(p.x - st.pos.x, p.z - st.pos.z)); run(30); }
   assert.ok(!V.state.game && S0.found && S0.best >= 0, 'all six found'); V.put(-3.8, -5.2); await press(/승강기/); assert.equal(V.state.phase, 'down'); run(720); await sleep(2000);
   assert.equal(V.state.phase, ''); assert.equal(V.tick, undefined); assert.ok(!st.seat && !st.airView && !st.home?.active && shell.depthFunc === THREE.LessEqualDepth && person.visible && !extra.length && !npc.guests.length && !body.set.size); assert.equal(st.pos.y, 13.2); assert.equal(G.scene.children.length, 0); assert.equal(st.camDist, 5);
-  delete S0.stamp; S0.stamp = Date.now(); won = 0; await V.enter(); assert.equal(V.state.phase, 'up'); assert.ok(!S0.stamp, 'a stamped ticket works once'); run(300); st.pos.x += 900; run(1); assert.equal(V.state.phase, ''); assert.ok(!st.seat && shell.depthFunc === THREE.LessEqualDepth, 'taken elsewhere: the visit ends there'); console.log('[PASS] a whole visit, up, roof, game, down, restored');
+  delete S0.stamp; S0.stamp = Date.now(); won = 0; await V.enter(); assert.equal(V.state.phase, 'up'); assert.ok(!S0.stamp, 'a stamped ticket works once'); run(300); st.pos.x += 900; run(1); assert.equal(V.state.phase, ''); assert.ok(!st.seat && shell.depthFunc === THREE.LessEqualDepth, 'taken elsewhere: the visit ends there'); globalThis.setTimeout = slow; console.log('[PASS] a whole visit, up, roof, game, down, restored');
 }
-process.exit(0);
+{ // Drive each wait explicitly. Use the real indoor controls with a small DOM stand-in.
+  await import('../public/interact/indoor-ui.js');
+  const attached = new Set(), timers = new Map(), win = new EventTarget(), observed = new Set();
+  const schedule = globalThis.setTimeout, clear = globalThis.clearTimeout;
+  const el = () => Object.assign(new EventTarget(), {
+    ownerDocument: doc, style: { setProperty() {} }, dataset: {}, setAttribute() {}, prepend() {},
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } }, querySelector: el,
+    append: (...a) => a.forEach(x => attached.add(x)), appendChild: x => attached.add(x), remove() { attached.delete(this); },
+  });
+  const doc = globalThis.document = { createElement: el, getElementById: id => [...attached].find(e => e.id === id),
+    defaultView: win };
+  doc.body = el(); doc.head = el();
+  let seq = 0, won = 100000, pause = null, stopped = 0;
+  Object.assign(globalThis, {
+    ResizeObserver: class { observe() { observed.add(this); } disconnect() { observed.delete(this); } },
+    addEventListener: win.addEventListener.bind(win),
+    setTimeout(fn, ms) { timers.set(++seq, { fn, ms }); return seq; }, clearTimeout: id => timers.delete(id),
+  });
+  function dock(active) {
+    const node = doc.getElementById('sky63-ui');
+    assert.equal(!!node, active);
+    for (const key of ['keydown', 'resize']) assert.equal(getEventListeners(win, key).length, +active);
+    assert.equal(observed.size, +active); return node;
+  }
+  const advance = async ms => {
+    assert.equal(timers.size, 1); const [id, t] = timers.entries().next().value;
+    assert.equal(t.ms, ms); timers.delete(id); t.fn(); await new Promise(setImmediate);
+  };
+  try {
+    const [x, z] = xz(37.519811, 126.940283), p = new THREE.Vector3(), door = () => p.set(x - 40, 13, z);
+    const st = { pos: p, mode: 'walk', camDist: 5, camPitch: .2, seat: null, yaw: 0, walkPhase: 0 };
+    const scene = new THREE.Scene(), cues = [], save = {}, extra = [], g = {
+      scene, st, keys: new Set(), renderer: {}, heightAt: () => 13, npc: { life: { n: { uuid: 'a' } } }, streamer: { collider: { extra } },
+    };
+    const make = () => S.create({ st, G: () => g, scene, THREE, sculpt, xz, tr: s => s, mesh: () => new THREE.Mesh(),
+      get foot() { return !st.seat && st.mode === 'walk'; }, hour: 18, save: () => save, say() {}, keep() {}, xp() {},
+      cue(s) { cues.push(s); return { stop() { stopped++; } }; },
+      async pay(n, _, __, valid) { if (pause) await pause; if (valid && !valid()) return false; won -= n; return true; },
+    });
+    const v = make(); door(); const list = []; v.near(p.x, p.z, list);
+    const first = list[0].run(); p.set(6000, 5, 6000); v.leave(); await first;
+    assert.equal(timers.size, 0); assert(!v.room && !st.seat); assert.equal(won, 100000);
+    door(); await list[0].run(); assert(!v.state.busy, 'an old prompt cannot start a new visit');
+    save.stamp = Date.now(); const stamp = v.enter(); p.x += 900; await advance(430); await stamp;
+    assert(save.stamp); assert.equal(scene.children.length, 0); assert(!st.seat && !cues.length);
+    delete save.stamp; door(); let resume; pause = new Promise(done => { resume = done; });
+    const pay = v.enter(); await advance(430); g.npc.life.n.uuid = 'b'; resume(); await pay; pause = null;
+    assert.equal(won, 100000); assert(!v.state.phase);
+    const enter = v.enter(); await advance(430);
+    assert.equal(won, 100000 - S.FARE); assert.equal(v.state.phase, 'up');
+    const firstBar = dock(true); assert(getEventListeners(firstBar, 'pointerdown').length);
+    const disposed = []; for (const r of [v.room.geometry, v.room.material, v.roof.geometry]) r.addEventListener('dispose', () => disposed.push(r));
+    const seat = st.seat = () => true; st.camDist = 11; p.set(6000, 5, 6000); v.leave(); await enter;
+    assert.equal(timers.size, 0); assert.deepEqual(cues, ['door_close']); assert.equal(st.seat, seat); assert.equal(st.camDist, 11);
+    assert.deepEqual(p.toArray(), [6000, 5, 6000]); assert.equal(disposed.length, 3); assert(!v.room && !v.roof);
+    dock(false); assert.equal(scene.children.length, 0);
+    for (const k of ['pointerdown', 'click']) assert.equal(getEventListeners(firstBar, k).length, 0);
+    st.seat = null; door(); save.stamp = Date.now();
+    const back = v.enter(); await advance(430); await advance(250); await back;
+    assert.equal(won, 100000 - S.FARE); assert(!save.stamp); assert.notEqual(dock(true), firstBar);
+    for (let i = 0; i < 1200; i++) { st.seat(.05); v.tick(.05); }
+    assert.equal(v.state.phase, 'hall'); const host = g.npc; assert(host.guests.length && extra.length);
+    v.put(-14.4, 2.6); const actions = []; st.home.near(actions); const climb = actions.find(c => /옥상으로/.test(c.label));
+    climb.run(); await advance(430); assert.equal(timers.size, 1);
+    g.npc = { guests: ['other'] }; g.streamer.collider = { extra: ['other'] }; v.leave(); await new Promise(setImmediate);
+    assert.equal(timers.size, 0); assert.equal(host.guests.length, 0); assert.equal(extra.length, 0);
+    assert.deepEqual(g.npc.guests, ['other']); assert.deepEqual(g.streamer.collider.extra, ['other']);
+    dock(false); v.dispose(); door(); const other = make(), again = other.enter(); await advance(430); await advance(250); await again;
+    climb.run(); assert.equal(other.state.phase, 'up'); dock(true);
+    other.dispose(); other.dispose(); assert.equal(stopped, 2); assert.equal(scene.children.length, 0);
+    assert(!st.seat && !st.airView && !st.home); dock(false);
+  } finally {
+    globalThis.setTimeout = schedule; globalThis.clearTimeout = clear; delete globalThis.ResizeObserver; delete globalThis.addEventListener;
+  }
+}
+console.log('[PASS] sixtythree visit cancellation and return');

@@ -4,6 +4,7 @@
 // The painted beasts of the flags, the stand of the drum and the board are drawn by eye (estimates).
 // Everything here is one skinned mesh (one draw): each figure has eight stiff parts, a part is a bone. At most three guards near the
 // player are real bodies (black trousers stand for the high boots); their hat, belt and weapon stay parts of the same mesh and follow the joints.
+import { defer, pause } from './pause.js';
 import * as R from './guards-core.js';
 import { room } from '../street/encounter-rules.js';
 import { GESTURES } from '../people/gestures.js';
@@ -115,8 +116,8 @@ export function create(K) {
   function floorAt(x, z) { const a = max(0, min(GX - 1.01, x - GX0)), b = max(0, min(GZ - 1.01, z - GZ0)), i = floor(a), j = floor(b), u = a - i, w = b - j; return (corner(i, j) * (1 - u) + corner(i + 1, j) * u) * (1 - w) + (corner(i, j + 1) * (1 - u) + corner(i + 1, j + 1) * u) * w; }
 
   async function build() {
-    building = true; const T = shapes(THREE); T.floor = floorAt; const pause = () => new Promise(r => setTimeout(r)); for (let i = 0; i < N; i++) { figure(T, THREE, i); if (i % 3 === 2) { await pause(); if (dead) return; } } drum(T, THREE); await pause(); if (dead) return;
-    const map = new THREE.CanvasTexture(paint(L)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; await pause(); if (dead) return map.dispose();
+    building = true; const T = shapes(THREE); T.floor = floorAt; for (let i = 0; i < N; i++) { figure(T, THREE, i); if (i % 3 === 2) { await pause(K.signal); if (dead) return; } } drum(T, THREE); await pause(K.signal); if (dead) return;
+    const map = new THREE.CanvasTexture(paint(L)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; await pause(K.signal); if (dead) return map.dispose();
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, metalness: 0, envMapIntensity: .6, map, alphaTest: .5, side: THREE.DoubleSide });
     mat.onBeforeCompile = s => { s.uniforms.uFlag = uT; s.vertexShader = 'attribute float aWave;uniform float uFlag;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n{float ph=float(skinIndex.x)*.7;transformed.z+=aWave*(.17*sin(uFlag*3.4-position.x*5.+ph)+.05*sin(uFlag*7.1-position.x*9.+position.y*4.+ph));transformed.y-=aWave*aWave*(.16+.05*sin(uFlag*1.7+ph));}'); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'if(vMapUv.x>=-.5){vec4 tx=texture2D(map,vMapUv);diffuseColor*=tx;}'); }; mat.customProgramCacheKey = () => 'visit-guards';
     const list = Array.from({ length: BONES }, () => new THREE.Object3D()); skel = new THREE.Skeleton(list, list.map(() => new THREE.Matrix4())); skel.boneMatrices.fill(0); skel.computeBoneTexture(); skel.update = () => {}; bones = skel.boneMatrices;
@@ -205,7 +206,7 @@ export function create(K) {
 
   // ---- the drum in the hands of the player: the signal is beaten once, then it is the player's turn
   let game = null;
-  const wait = s => new Promise(r => setTimeout(r, s * 1000)), alive = g => game === g && !dead && !g.over;
+  const wait = s => pause(K.signal, s * 1000), alive = g => game === g && !dead && !g.over;
   async function play() {
     if (game || !K.onFoot()) return; const g = game = { over: false, live: false, turn: null, arg: null, hand: 0, L: -9e9, R: -9e9, own: true }, [x, z] = R.DRUM, y = gate.y + floorAt(x, z) + DRUM_Y;
     const held = G().hands.do('guard_drum', { x: X(x, z + SKIN_Z), y, z: Z(x, z + SKIN_Z) }, { stand: { x: X(x, AT_DRUM), z: Z(x, AT_DRUM) }, facing: gate.yaw + PI, reach: .5, back: .4, hold: .1, until: () => g.over || dead, arg: { L: 0, R: 0 }, touch: d => { g.live = true; g.arg = d.arg; } }).catch(() => false).then(ok => { g.over = true; return ok; });
@@ -216,7 +217,7 @@ export function create(K) {
         for (let i = 0; i < k; i++) { while (performance.now() < a + beat[i] * 1000 && alive(g)) await wait(.012); if (!alive(g)) break; thump(.8); mark(i, 'a'); } g.demo = null; await wait(.9); if (!alive(g)) break;
         speak(x, 2.35, z, L('이제 같은 박자로 치세요. E 키나 화면 누르기'), 30, k); const turn = g.turn = { beat, hits: [] }, from = performance.now();
         while (alive(g) && turn.hits.length < k) { const last = turn.hits.length ? turn.hits.at(-1) : from; if (performance.now() - last > (turn.hits.length ? 3500 : 12000)) break; await wait(.03); } g.turn = null; if (!alive(g)) break;
-        const j = R.judge(name, turn.hits.map(h => (h - turn.hits[0]) / 1000)); sum += j.grade; await wait(.35); speak(x, 2.35, z, L(j.grade > 1 ? '박자가 딱 맞습니다!' : j.grade ? '좋습니다. 조금만 더 고르게' : j.n < k ? '{n}번 쳐야 하는 신호입니다' : '박자가 흐트러졌습니다', { n: k }), 2.2); globalThis.__koopSfx?.cue?.(j.grade > 1 ? 'ripple_chime' : 'note', .25); await wait(1.7);
+        const j = R.judge(name, turn.hits.map(h => (h - turn.hits[0]) / 1000)); sum += j.grade; await wait(.35); if (!alive(g)) break; speak(x, 2.35, z, L(j.grade > 1 ? '박자가 딱 맞습니다!' : j.grade ? '좋습니다. 조금만 더 고르게' : j.n < k ? '{n}번 쳐야 하는 신호입니다' : '박자가 흐트러졌습니다', { n: k }), 2.2); globalThis.__koopSfx?.cue?.(j.grade > 1 ? 'ripple_chime' : 'note', .25); await wait(1.7);
       }
       if (alive(g)) { const s = K.kept, best = s.drum || 0, day = K.kst().toISOString().slice(0, 10); s.drum = max(best, sum); K.say(sum > 4 ? '세 신호를 모두 울렸습니다. 수문장이 고개를 끄덕입니다' : sum > 2 ? '북소리가 광화문에 울렸습니다. {n}점, 만점은 6점' : '북소리가 광화문에 울렸습니다. 다시 하면 더 잘 맞을 거예요', { n: sum }); if (sum > 2 && s.day !== day) { s.day = day; K.reward(sum > 4 ? 40 : 20); } K.save(); }
     } finally { g.over = true; listen(false); await held; if (game === g) game = null; if (say && words.t > 3) words.t = 1.5; }
@@ -240,13 +241,19 @@ export function create(K) {
   async function photo(i) {
     const f = F[i]; if (shot || game || !K.onFoot() || !f.on || f.go) return; shot = true; const p = P(), x = lx(p.x, p.z), s = x >= f.x ? 1 : -1, sx = f.x + s * .82, sz = f.z + .06, st = G().st, cam = [st.camYaw, st.camPitch]; let on = false, done = false; const cj = G().cj; if (cj?.fp && cj.setFp) cj.setFp(false, true);
     const go = G().hands.do('v_sign', { x: X(sx, sz + .5), y: gate.y + f.y + 1.3, z: Z(sx, sz + .5) }, { stand: { x: X(sx, sz), z: Z(sx, sz) }, facing: gate.yaw + f.yaw, side: s > 0 ? 'L' : 'R', reach: .45, hold: .2, until: () => done || dead, touch: () => { on = true; } }).catch(() => false).then(ok => { done = true; return ok; });
-    while (!on && !done) await wait(.05); if (on && !dead) {
+    while (!on && !done && !dead) await wait(.05); if (on && !dead) {
       st.camYaw = gate.yaw + f.yaw - s * .12; st.camPitch = .10; st.lastMouse = performance.now(); await wait(1.6);
-      if (!done && !dead) { globalThis.__koopSfx?.cue?.('shutter', .6); const fl = D.createElement('div'); fl.className = 'gd-fl'; D.body.append(fl); setTimeout(() => fl.remove(), 320); await print(); const k = K.kept, first = !k.photo; k.photo = (k.photo || 0) + 1; K.save(); K.say(first ? '찰칵. 수문군은 눈 한 번 깜빡이지 않았습니다' : '찰칵. 광화문 수문군과 한 장 더'); if (first) K.reward(20); await wait(1.2); }
+      if (!done && !dead) { globalThis.__koopSfx?.cue?.('shutter', .6); const fl = D.createElement('div'); fl.className = 'gd-fl'; D.body.append(fl); defer(K.signal, 320, () => fl.remove());
+        await print();
+        if (!dead && !done) { const k = K.kept, first = !k.photo; k.photo = (k.photo || 0) + 1; K.save(); K.say(first ? '찰칵. 수문군은 눈 한 번 깜빡이지 않았습니다' : '찰칵. 광화문 수문군과 한 장 더'); if (first) K.reward(20); await wait(1.2); }
+      }
       if (!dead && !done) { st.camYaw = cam[0]; st.camPitch = cam[1]; }
     } done = true; await go; shot = false;
   }
-  const print = () => new Promise(ok => setTimeout(() => requestAnimationFrame(() => { try { const src = G().renderer.domElement, c = D.createElement('canvas'), h = src.height * .8, wide = min(src.width, h * 4 / 3); c.width = 400; c.height = 400 * h / wide | 0; const x = c.getContext('2d'); x.drawImage(src, (src.width - wide) / 2, src.height * .12, wide, h, 0, 0, c.width, c.height); const px = x.getImageData(0, 0, c.width, c.height).data; let lit = 0; for (let i = 0; i < px.length; i += 4004) lit = max(lit, px[i]); if (lit > 8) { c.className = 'gd-pic'; c.setAttribute('aria-hidden', 'true'); D.body.append(c); setTimeout(() => c.remove(), 4500); } } catch { /* the picture is lost, the moment is not */ } ok(); })));
+  async function print() {
+    if (!await pause(K.signal) || !await pause(K.signal, 'frame') || dead) return;
+    try { const src = G().renderer.domElement, c = D.createElement('canvas'), h = src.height * .8, wide = min(src.width, h * 4 / 3); c.width = 400; c.height = 400 * h / wide | 0; const x = c.getContext('2d'); x.drawImage(src, (src.width - wide) / 2, src.height * .12, wide, h, 0, 0, c.width, c.height); const px = x.getImageData(0, 0, c.width, c.height).data; let lit = 0; for (let i = 0; i < px.length; i += 4004) lit = max(lit, px[i]); if (lit > 8) { c.className = 'gd-pic'; c.setAttribute('aria-hidden', 'true'); D.body.append(c); defer(K.signal, 4500, () => c.remove()); } } catch { /* the picture is lost, the moment is not */ }
+  }
 
   // ---- the ceremony: signals, and the slow beat under the march
   const show = { demo: null, done: {}, beat: 0 }, CALL = { first: '초엄. 교대할 수문군이 문 안에서 나옵니다', second: '중엄. 두 수문장이 신분을 확인합니다', third: '삼엄. 임무를 마친 수문군이 들어갑니다' };

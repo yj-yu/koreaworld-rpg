@@ -123,6 +123,13 @@ def main():
                  ['대동강', 'Taedong River', 39.01959, 125.75614, 'p'],
                  ['침촌리 철길건널목', 'Chimchon-ri Railway Crossing', 38.6079637, 125.7235521, 'l'],
                  ['계남리 물가놀이터', 'Gyenam-ri Riverside Playground', 38.166387652, 125.625894032, 'l'],
+                 ['청진청년공원 호수', 'Chongjin Youth Park Lake', 41.781728235, 129.803685313, 'l'],
+                 ['청진해수욕장', 'Chongjin Beach', 41.779218773, 129.809121327, 'l'],
+                 ['중평 농장마을', 'Jungphyong Farm Village', 41.564075654, 129.615878443, 'l'],
+                 ['중평남새온실농장', 'Jungphyong Vegetable Greenhouse Farm', 41.553653312, 129.633247791, 'l'],
+                 ['련포온실농장', 'Ryonpho Greenhouse Farm', 39.7931621, 127.524459558, 'l'],
+                 ['미곡농장', 'Migok Farm', 38.48718283, 125.737726748, 'l'],
+                 ['고산과수종합농장', 'Kosan Combined Fruit Farm', 38.867504804, 127.456078199, 'l'],
                  ['장천리 농장마을', 'Jangchon-ri Farm Village', 38.987054484, 125.843096524, 'l']]))
     start_map()
     distant()

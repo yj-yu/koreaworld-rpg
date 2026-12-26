@@ -4,28 +4,28 @@
 
 [English](#contributors) | [한국어](#기여자)
 
-Who built KO-OP and how much, as of 2026-12-26. Thank you all. Points come only from the git history on `main` (work that passed the quality gate), computed by `scripts/credits.mjs`; nobody, human or AI, writes a number by hand.
+Who built KO-OP and how much, as of 2026-12-27. Thank you all. Points come only from the git history on `main` (work that passed the quality gate), computed by `scripts/credits.mjs`; nobody, human or AI, writes a number by hand.
 
 | # | Who | Points | Share | With AI | Commits | Recognition |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 3814.2 | 70.4% | 32.4% | 6499 | Pillar |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 786.0 | 14.5% | 0.0% | 795 | Pillar |
-| 3 | [eetaekim](https://github.com/eetaekim) | 611.7 | 11.3% | 19.5% | 1049 | Pillar |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 139.8 | 2.6% | 0.0% | 27 | Core contributor |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 3989.5 | 67.9% | 33.4% | 6853 | Pillar |
+| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 845.7 | 14.4% | 0.0% | 861 | Pillar |
+| 3 | [eetaekim](https://github.com/eetaekim) | 830.1 | 14.1% | 22.1% | 1167 | Pillar |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 148.7 | 2.5% | 0.0% | 29 | Core contributor |
 | 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.4% | 0.0% | 6 | Thanks list |
 | 6 | [usingcolor](https://github.com/usingcolor) | 17.7 | 0.3% | 100.0% | 4 | Thanks list |
 | 7 | [acensia](https://github.com/acensia) | 15.6 | 0.3% | 0.0% | 10 | Thanks list |
-| 8 | yj-yu | 8.3 | 0.2% | 0.0% | 1 |  |
+| 8 | yj-yu | 8.3 | 0.1% | 0.0% | 1 |  |
 
-### This week (2026-12-20 to 2026-12-26)
+### This week (2026-12-21 to 2026-12-27)
 
 | # | Who | Points | Share of the week |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1461.1 | 55.0% |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 609.6 | 23.0% |
-| 3 | [eetaekim](https://github.com/eetaekim) | 446.3 | 16.8% |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 97.0 | 3.7% |
-| 5 | [usingcolor](https://github.com/usingcolor) | 17.7 | 0.7% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1478.6 | 53.1% |
+| 2 | [eetaekim](https://github.com/eetaekim) | 587.6 | 21.1% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 582.7 | 20.9% |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 94.6 | 3.4% |
+| 5 | [usingcolor](https://github.com/usingcolor) | 17.7 | 0.6% |
 | 6 | [acensia](https://github.com/acensia) | 15.6 | 0.6% |
 | 7 | yj-yu | 8.3 | 0.3% |
 
@@ -104,8 +104,8 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
   - 2026-12-24 [f3b179c](https://github.com/yj-yu/koreaworld-rpg/commit/f3b179cb5dc97cd9fc69407ac8e8ae92a8b5f12d) Put official bus stops nationwide and a per-region kit for real bus routes
   - 2026-12-24 [3abe39c](https://github.com/yj-yu/koreaworld-rpg/commit/3abe39cee2e65b3cb086403e7289026b55779e74) Stand bus shelters only where a known route calls, test the estimated service on the old OSM stops
   - 2026-12-21 [f8ebab0](https://github.com/yj-yu/koreaworld-rpg/commit/f8ebab04f50f0f5ce0493bddc58f79bb3eae8b85) Build walkable subway stations, timed trains, fare gates and transfers
+  - 2026-12-25 [cd12ffd](https://github.com/yj-yu/koreaworld-rpg/commit/cd12ffd0943520f02d89c04827c9c761b143fe9f) River banks of Seoul: level water, ground on the terraces, real cycle paths and walks
   - 2026-12-19 [965984a](https://github.com/yj-yu/koreaworld-rpg/commit/965984a1a7112d589e62ce724a2714dca7f20110) Unify pause menu navigation and improve touch layouts across HUD, maps, quests and phone
-  - 2026-12-19 [2fe07f8](https://github.com/yj-yu/koreaworld-rpg/commit/2fe07f87367cd584904b89e027ca893e83d713b2) Redesign secondary game menus, race previews and space flight controls
 
 ### [eetaekim](https://github.com/eetaekim)
 
@@ -138,14 +138,15 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-22: Thank you for stopping the Sky Suit at thin walls and bridge rails at speed. Pilots can still glide along a wall and land on a roof from above.
 - 2026-12-23: Thank you for bringing the 125 named buildings of the KAIST main campus over from the campus game and setting them on the real ground.
 - 2026-12-23: Thank you for place name labels, fixes to the asset upload page, a recovery comparison for all 17 regions, and racing ghosts with replays.
+- 2026-12-27: Thank you for bringing the national road survey to streets outside Seoul, including lane markings, traffic signals, pavements and 161 roundabouts.
 
-- Main areas: `tests`, `public/data`, `src`, `scripts`
+- Main areas: `scripts/regional-landmarks`, `public/data`, `tests`, `public/countryside`
 - Biggest pieces of work:
+  - 2026-12-26 [e28e22d](https://github.com/yj-yu/koreaworld-rpg/commit/e28e22de6188699db4ea831ce8b81156684ea475) Real parking lots outside Seoul from the national parking standard data
+  - 2026-12-26 [9b64c0f](https://github.com/yj-yu/koreaworld-rpg/commit/9b64c0f6eb1d9e4225d089298e87594ddc809cac) Add 5,874 heritage sites and 8,248 protected trees across the country
+  - 2026-12-26 [a10b19d](https://github.com/yj-yu/koreaworld-rpg/commit/a10b19d048d364033837eceba5a91f66573c2763) Build 72 registered heritage places outside Seoul in counties that had almost none
   - 2026-12-25 [bb85e2e](https://github.com/yj-yu/koreaworld-rpg/commit/bb85e2e50bd8770bee4bdc3510c6f429415605c4) Solar parks of the islands and the country on their real outlines
-  - 2026-12-25 [bdce9cb](https://github.com/yj-yu/koreaworld-rpg/commit/bdce9cb3836a54c44f64a2087439fd90dd18bc6a) Carry the power lines across the country: 41,889 towers instead of 2,434
-  - 2026-12-22 [727eb2e](https://github.com/yj-yu/koreaworld-rpg/commit/727eb2e0898d1b9e35b3e43207182512b7a36541) Add Seoul palace tours, walkable halls and 15 KHS models
-  - 2026-12-23 [fb2339c](https://github.com/yj-yu/koreaworld-rpg/commit/fb2339c90eef38578ee12ff8f2657874103f1b5a) 카이스트 본원 이름 있는 건물 125개를 kaist-rpg 건물로 교체
-  - 2026-12-23 [a61fb1f](https://github.com/yj-yu/koreaworld-rpg/commit/a61fb1f2d80f23feaceeec864cb5d4d93eb70333) Draw the KAIST campus in one draw from one compressed file
+  - 2026-12-26 [9a1f48a](https://github.com/yj-yu/koreaworld-rpg/commit/9a1f48ac732df08199d0ced1c1a8eead7baf54f0) Villages outside Seoul: 51,403 groups of houses with entrance and yards
 
 ### [Parkprogrammer](https://github.com/Parkprogrammer)
 
@@ -219,28 +220,28 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 # 기여자
 
-2026-12-26 기준으로 KO-OP를 누가 얼마나 만들었는지 적습니다. 모두 고맙습니다. 점수는 `main`에 들어간(품질 검사를 통과한) git 기록에서만 `scripts/credits.mjs`가 계산하고, 사람이든 AI든 숫자를 손으로 쓰지 않습니다.
+2026-12-27 기준으로 KO-OP를 누가 얼마나 만들었는지 적습니다. 모두 고맙습니다. 점수는 `main`에 들어간(품질 검사를 통과한) git 기록에서만 `scripts/credits.mjs`가 계산하고, 사람이든 AI든 숫자를 손으로 쓰지 않습니다.
 
 | # | 누구 | 점수 | 비율 | AI와 함께 | 커밋 | 인정 |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 3814.2 | 70.4% | 32.4% | 6499 | 기둥 |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 786.0 | 14.5% | 0.0% | 795 | 기둥 |
-| 3 | [eetaekim](https://github.com/eetaekim) | 611.7 | 11.3% | 19.5% | 1049 | 기둥 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 139.8 | 2.6% | 0.0% | 27 | 핵심 기여자 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 3989.5 | 67.9% | 33.4% | 6853 | 기둥 |
+| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 845.7 | 14.4% | 0.0% | 861 | 기둥 |
+| 3 | [eetaekim](https://github.com/eetaekim) | 830.1 | 14.1% | 22.1% | 1167 | 기둥 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 148.7 | 2.5% | 0.0% | 29 | 핵심 기여자 |
 | 5 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.4% | 0.0% | 6 | 감사 명단 |
 | 6 | [usingcolor](https://github.com/usingcolor) | 17.7 | 0.3% | 100.0% | 4 | 감사 명단 |
 | 7 | [acensia](https://github.com/acensia) | 15.6 | 0.3% | 0.0% | 10 | 감사 명단 |
-| 8 | yj-yu | 8.3 | 0.2% | 0.0% | 1 |  |
+| 8 | yj-yu | 8.3 | 0.1% | 0.0% | 1 |  |
 
-### 이번 주 (2026-12-20 ~ 2026-12-26)
+### 이번 주 (2026-12-21 ~ 2026-12-27)
 
 | # | 누구 | 점수 | 이번 주 비율 |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1461.1 | 55.0% |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 609.6 | 23.0% |
-| 3 | [eetaekim](https://github.com/eetaekim) | 446.3 | 16.8% |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 97.0 | 3.7% |
-| 5 | [usingcolor](https://github.com/usingcolor) | 17.7 | 0.7% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1478.6 | 53.1% |
+| 2 | [eetaekim](https://github.com/eetaekim) | 587.6 | 21.1% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 582.7 | 20.9% |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 94.6 | 3.4% |
+| 5 | [usingcolor](https://github.com/usingcolor) | 17.7 | 0.6% |
 | 6 | [acensia](https://github.com/acensia) | 15.6 | 0.6% |
 | 7 | yj-yu | 8.3 | 0.3% |
 
@@ -319,8 +320,8 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
   - 2026-12-24 [f3b179c](https://github.com/yj-yu/koreaworld-rpg/commit/f3b179cb5dc97cd9fc69407ac8e8ae92a8b5f12d) Put official bus stops nationwide and a per-region kit for real bus routes
   - 2026-12-24 [3abe39c](https://github.com/yj-yu/koreaworld-rpg/commit/3abe39cee2e65b3cb086403e7289026b55779e74) Stand bus shelters only where a known route calls, test the estimated service on the old OSM stops
   - 2026-12-21 [f8ebab0](https://github.com/yj-yu/koreaworld-rpg/commit/f8ebab04f50f0f5ce0493bddc58f79bb3eae8b85) Build walkable subway stations, timed trains, fare gates and transfers
+  - 2026-12-25 [cd12ffd](https://github.com/yj-yu/koreaworld-rpg/commit/cd12ffd0943520f02d89c04827c9c761b143fe9f) River banks of Seoul: level water, ground on the terraces, real cycle paths and walks
   - 2026-12-19 [965984a](https://github.com/yj-yu/koreaworld-rpg/commit/965984a1a7112d589e62ce724a2714dca7f20110) Unify pause menu navigation and improve touch layouts across HUD, maps, quests and phone
-  - 2026-12-19 [2fe07f8](https://github.com/yj-yu/koreaworld-rpg/commit/2fe07f87367cd584904b89e027ca893e83d713b2) Redesign secondary game menus, race previews and space flight controls
 
 ### [eetaekim](https://github.com/eetaekim)
 
@@ -353,14 +354,15 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-22: 스카이 슈트로 빠르게 날 때 얇은 벽과 다리 난간을 뚫는 문제를 고쳐 주셨습니다. 비스듬히 다가가면 벽을 따라 날 수 있고 위에서 내려오면 옥상에 착지할 수 있습니다. 고맙습니다.
 - 2026-12-23: 카이스트 본원의 이름 있는 건물 125개를 캠퍼스 게임에서 옮겨 와 실제 배치와 땅 높이에 맞춰 세워 주셔서 고맙습니다.
 - 2026-12-23: 주요 장소 이름표, 에셋 제출 화면 수정, 전국 17개 시도의 경기 회복 비교, 레이싱 고스트와 리플레이를 더해 주셔서 고맙습니다.
+- 2026-12-27: 국토지리정보원 정밀도로지도를 활용해 서울 밖 도로에 노면표시와 신호등, 보도와 회전교차로 161곳을 담아 주셔서 고맙습니다.
 
-- 주로 한 곳: `tests`, `public/data`, `src`, `scripts`
+- 주로 한 곳: `scripts/regional-landmarks`, `public/data`, `tests`, `public/countryside`
 - 가장 큰 작업:
+  - 2026-12-26 [e28e22d](https://github.com/yj-yu/koreaworld-rpg/commit/e28e22de6188699db4ea831ce8b81156684ea475) Real parking lots outside Seoul from the national parking standard data
+  - 2026-12-26 [9b64c0f](https://github.com/yj-yu/koreaworld-rpg/commit/9b64c0f6eb1d9e4225d089298e87594ddc809cac) Add 5,874 heritage sites and 8,248 protected trees across the country
+  - 2026-12-26 [a10b19d](https://github.com/yj-yu/koreaworld-rpg/commit/a10b19d048d364033837eceba5a91f66573c2763) Build 72 registered heritage places outside Seoul in counties that had almost none
   - 2026-12-25 [bb85e2e](https://github.com/yj-yu/koreaworld-rpg/commit/bb85e2e50bd8770bee4bdc3510c6f429415605c4) Solar parks of the islands and the country on their real outlines
-  - 2026-12-25 [bdce9cb](https://github.com/yj-yu/koreaworld-rpg/commit/bdce9cb3836a54c44f64a2087439fd90dd18bc6a) Carry the power lines across the country: 41,889 towers instead of 2,434
-  - 2026-12-22 [727eb2e](https://github.com/yj-yu/koreaworld-rpg/commit/727eb2e0898d1b9e35b3e43207182512b7a36541) Add Seoul palace tours, walkable halls and 15 KHS models
-  - 2026-12-23 [fb2339c](https://github.com/yj-yu/koreaworld-rpg/commit/fb2339c90eef38578ee12ff8f2657874103f1b5a) 카이스트 본원 이름 있는 건물 125개를 kaist-rpg 건물로 교체
-  - 2026-12-23 [a61fb1f](https://github.com/yj-yu/koreaworld-rpg/commit/a61fb1f2d80f23feaceeec864cb5d4d93eb70333) Draw the KAIST campus in one draw from one compressed file
+  - 2026-12-26 [9a1f48a](https://github.com/yj-yu/koreaworld-rpg/commit/9a1f48ac732df08199d0ced1c1a8eead7baf54f0) Villages outside Seoul: 51,403 groups of houses with entrance and yards
 
 ### [Parkprogrammer](https://github.com/Parkprogrammer)
 

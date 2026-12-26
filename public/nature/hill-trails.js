@@ -30,7 +30,7 @@ export function pointNumber(lat, lon) {
 
 // ---- one way as a line you can ask for places on the drawn surface ---------------------------------------------------------------------------
 const lengthOf = p => { let L = 0; for (let i = 1; i < p.length; i++) L += hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return L; };
-function lineOf(pts, H) {
+export function lineOf(pts, H) {
   const S = [0], P = [pts[0]];
   for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = hypot(bx - ax, bz - az), m = max(1, ceil(l / 3)); if (l > .01) for (let k = 1; k <= m; k++) { P.push([ax + (bx - ax) * k / m, az + (bz - az) * k / m]); S.push(S.at(-1) + l / m); } }
   const E = [], edge = i => E[i] ||= (() => { const a = P[max(0, i - 1)], b = P[min(P.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l * HALF, nz = (b[0] - a[0]) / l * HALF; return [H(P[i][0] + nx, P[i][1] + nz) + LIFT, H(P[i][0] - nx, P[i][1] - nz) + LIFT]; })();

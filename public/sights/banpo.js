@@ -7,6 +7,8 @@
 //   of the winter Hangang festival); show times as in src/hanriver.js fountainOn; Jamsu bridge closed to cars, open to walkers and cyclists (mediahub.seoul.go.kr/archives/2019683).
 // ESTIMATES: hours and prices of the tour outside those days are taken over from the festival, the boat and its dress, handling and speed (a real tour has a
 //   captain at the wheel), the gates and the course, length of the run, and the tune, which is not one of the 164 songs of the real shows.
+import { onFoot, takeSeat } from './outdoor.js';
+import { visitor } from '../lib/visitor.js';
 import { boat } from '../nature/marina-boats.js';
 import { TRIS, DISC, STANDS, STAGE, BOARD, DOCKS } from '../nature/banpo.js';
 const { hypot, sin, cos, atan2, PI, min, max, abs, round, floor } = Math;
@@ -111,21 +113,27 @@ export async function create(ctx) {
   }
 
   // ---- sailing
-  async function board() {
-    if (ride || !ctx.foot || board.busy) return; const t = tour(now(), hour()); if (!t.open) return say('요트 투어는 14시부터 22시까지 해요. 지금은 배가 쉬고 있어요.'); if (/storm|typhoon/.test(G().weather?.mode)) return say('바람이 세서 오늘은 배가 나가지 않아요.');
-    board.busy = true; try { if (!await ctx.pay(t.price)) return; } finally { board.busy = false; }
-    if (dead || !ctx.foot || !on) { (await G().ensureQuests().catch(() => null))?.addWon?.(t.price); return; } stopRun(); draw();
-    const st = ctx.st, b = { ...BERTH, v: 0, gas: .5, rud: 0, roll: 0 }; ride = { b, t: 0, i: 0, clean: 0, back: [st.pos.x, st.pos.y, st.pos.z], dist: st.camDist, floor: st.camFloor, thud: 0, home: false, self: {} };
-    const ctl = dt => steer(ctl, dt); ctl.focusY = 1.5; ctl.doing = { sit: .4 }; ride.ctl = ctl; st.seat = ctl; st.camDist = 13; st.camPitch = .2; st.camYaw = b.yaw + PI; st.lastMouse = -1e9; mesh.frustumCulled = false; mesh.geometry.setDrawRange(0, meta.end); cue('boat_horn', .3);
-    if (t.fest) JINGLE.forEach(([n, d]) => cue('note', .3, undefined, undefined, { own: true, delay: 1.2 + d * 1.15, rate: 2 ** ((n + 5) / 12) })); say(t.fest ? '🦌 루돌프 요트가 떠납니다! 왼쪽, 오른쪽으로 키를 돌리고 초록과 빨강 부표 사이를 지나세요.' : '⛵ 요트가 떠납니다! 왼쪽, 오른쪽으로 키를 돌리고 초록과 빨강 부표 사이를 지나세요.');
+  async function board(allowed = visitor(ctx)) {
+    if (dead || !on || ride || !ctx.foot || board.busy) return; const t = tour(now(), hour()); if (!t.open) return say('요트 투어는 14시부터 22시까지 해요. 지금은 배가 쉬고 있어요.'); if (/storm|typhoon/.test(G().weather?.mode)) return say('바람이 세서 오늘은 배가 나가지 않아요.');
+    const valid = () => {
+      const offer = tour(now(), hour());
+      return !dead && on && !ride && allowed() && ctx.foot && berth(ctx.P.x, ctx.P.z) < 5 && ctx.P.y < 9 && offer.open && offer.price === t.price && !/storm|typhoon/.test(G().weather?.mode);
+    };
+    board.busy = true; try { if (!valid() || !await ctx.pay(t.price, null, null, valid) || !valid()) return; } finally { board.busy = false; }
+    stopRun(); draw();
+    const st = ctx.st, b = { ...BERTH, v: 0, gas: .5, rud: 0, roll: 0 }; ride = { b, t: 0, i: 0, clean: 0, back: [st.pos.x, st.pos.y, st.pos.z], px: st.pos.x, pz: st.pos.z, floor: st.camFloor, thud: 0, home: false, self: {} };
+    const ctl = dt => steer(ctl, dt); ctl.focusY = 1.5; ctl.doing = { sit: .4 }; ride.ctl = ctl; ride.view = takeSeat(ctx, ctl, 13, .2); st.camYaw = b.yaw + PI; st.lastMouse = -1e9; mesh.frustumCulled = false; mesh.geometry.setDrawRange(0, meta.end); cue('boat_horn', .3);
+    if (t.fest) ride.notes = JINGLE.map(([n, d]) => cue('note', .3, undefined, undefined, { own: true, delay: 1.2 + d * 1.15, rate: 2 ** ((n + 5) / 12) })); say(t.fest ? '🦌 루돌프 요트가 떠납니다! 왼쪽, 오른쪽으로 키를 돌리고 초록과 빨강 부표 사이를 지나세요.' : '⛵ 요트가 떠납니다! 왼쪽, 오른쪽으로 키를 돌리고 초록과 빨강 부표 사이를 지나세요.');
   }
   function ashore(arrived) {
-    const r = ride; if (!r) return; ride = null; const st = ctx.st; if (st.seat === r.ctl) st.seat = null; st.camDist = r.dist; st.camFloor = r.floor; tell(''); if (st.mode === 'walk' && hypot(st.pos.x - r.b.x, st.pos.z - r.b.z) < 20) { st.pos.set(...r.back); st.vy = 0; st.onGround = true; }
+    const r = ride; if (!r) return; ride = null; const st = ctx.st; if (st.seat === r.ctl && st.camFloor === WY + .8) st.camFloor = r.floor;
+    for (const src of r.notes || []) src?.stop?.();
+    tell(''); if (r.view.release() && hypot(st.pos.x - r.px, st.pos.z - r.pz) < 8) { st.pos.set(...r.back); st.vy = 0; st.onGround = true; }
     if (mesh) { mesh.frustumCulled = true; mesh.geometry.setDrawRange(0, meta.hull); moor(0); } if (!arrived) return; const s = save(), first = !s.sailed, t = round(r.t), better = r.clean === GATES.length && (!s.yacht || t < s.yacht); s.sailed = (s.sailed || 0) + 1; if (better) s.yacht = t; ctx.keep(); cue(better ? 'race_fanfare' : 'ripple_chime', .4); if (first) ctx.xp(60, '세빛섬 요트 한 바퀴'); else if (better) ctx.xp(20, '세빛섬 요트 새 기록');
     say(better ? '⛵ 부표 {n}곳을 모두 지나 {t}에 돌아왔어요. 가장 빠른 기록이에요!' : '⛵ 돌아왔어요. 부표 {n}곳 통과, {t} 걸렸어요.', { n: r.clean, t: clock(t) });
   }
   function steer(ctl, dt) {
-    const r = ride, st = ctx.st, g = G(); if (!r || r.ctl !== ctl) { if (st.seat === ctl) st.seat = null; return false; } const b = r.b; if (dead || st.mode !== 'walk' || r.px !== undefined && hypot(st.pos.x - r.px, st.pos.z - r.pz) > 8) { ashore(false); return false; }
+    const r = ride, st = ctx.st, g = G(); if (!r || r.ctl !== ctl) { if (st.seat === ctl) st.seat = null; return false; } const b = r.b; if (dead || !r.view.active() || hypot(st.pos.x - r.px, st.pos.z - r.pz) > 8) { ashore(false); return false; }
     dt = min(.1, max(0, dt || 0)); r.t += dt; const go = +has('KeyW', 'ArrowUp') - +has('KeyS', 'ArrowDown'), turn = +has('KeyA', 'ArrowLeft') - +has('KeyD', 'ArrowRight'), x = b.x, z = b.z, lee = r.t < 6 || r.home && hypot(x - BERTH.x, z - BERTH.z) < 45; sail(b, dt, go, turn); r.thud -= dt;
     if (!lee && barred(b.x, b.z) && !barred(x, z) || g.coverAt(b.x, b.z) !== 3) { b.x = x; b.z = z; b.v *= -.25; b.gas = min(b.gas, .25); if (r.thud < 0) { r.thud = 3; cue('hit_prop', .25, x, z, { rate: .7 }); say('⚠️ 더 가면 위험해요. 배를 돌리세요.'); } }
     if (!r.home) { const q = through(GATES[r.i], x, z, b.x, b.z); if (q) { if (q > 0) { r.clean++; cue('race_cp', .4); } else say('부표를 비껴갔어요. 다음 부표로 가세요.'); if (++r.i === GATES.length) { r.home = true; r.i = 0; mesh.geometry.setDrawRange(0, meta.hull); say('모두 돌았어요. 가빛섬 서쪽 선착장으로 돌아가세요.'); } else if (q > 0 && r.i === 3) say('🌉 왼쪽은 반포대교예요. 다리 불빛이 물에 비쳐요.'); } }
@@ -137,11 +145,11 @@ export async function create(ctx) {
 
   // ---- sitting down
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
-  function rise() { const c = seat; if (!c) return; seat = null; const st = ctx.st; st.camDist = c.dist; if (st.seat === c) { st.seat = null; if (hypot(st.pos.x - c.x, st.pos.z - c.z) < 3) { st.pos.set(...c.back); st.vy = 0; } } }
+  function rise() { const c = seat; if (!c) return; seat = null; const st = ctx.st; if (c.view.release() && hypot(st.pos.x - c.x, st.pos.z - c.z) < 3) { st.pos.set(...c.back); st.vy = 0; } }
   function sit(q) {
-    const g = G(), st = ctx.st; if (!ctx.foot || run) return; const row = q.kind === 'row', y = row ? H(q.x, q.z) + STANDS.h - q.h : g.surfaceAt?.(q.x, q.z, st.pos.y + .8, 1.2) ?? st.pos.y; let age = 0;
-    const ctl = dt => { age += dt || .016; if (seat !== ctl || st.mode !== 'walk' || age > .3 && MOVE.some(k => g.keys.has(k)) || hypot(st.pos.x - q.x, st.pos.z - q.z) > 4) { if (seat === ctl) rise(); else if (st.seat === ctl) st.seat = null; return false; } g.velVec?.set(0, 0, 0); st.pos.set(q.x, y, q.z); st.yaw = q.yaw; st.vy = 0; st.onGround = true; const who = g.getPerson?.(), av = typeof g.avatar === 'function' ? g.avatar() : g.avatar; if (who) { who.position.copy(st.pos); who.rotation.set(0, q.yaw, 0); } if (row) av?.sit?.(q.h); return true; };
-    Object.assign(ctl, { x: q.x, z: q.z, focusY: row ? 1 : .78, doing: row ? { sit: q.h } : { do: 'banpo_sit', side: 'R', arg: {}, still: true, upright: true, fresh: true }, dist: st.camDist, back: [st.pos.x, st.pos.y, st.pos.z], seen: 0 }); seat = ctl; st.seat = ctl; st.camYaw = q.yaw + PI; st.camPitch = .1; st.camDist = min(st.camDist, 4.2); news(q.kind === 'row');
+    const g = G(), st = ctx.st; if (dead || !ctx.foot || run) return; const row = q.kind === 'row', y = row ? H(q.x, q.z) + STANDS.h - q.h : g.surfaceAt?.(q.x, q.z, st.pos.y + .8, 1.2) ?? st.pos.y; let age = 0;
+    const ctl = dt => { age += dt || .016; if (seat !== ctl || !ctl.view.active() || age > .3 && MOVE.some(k => g.keys.has(k)) || hypot(st.pos.x - q.x, st.pos.z - q.z) > 4) { if (seat === ctl) rise(); else if (st.seat === ctl) st.seat = null; return false; } g.velVec?.set(0, 0, 0); st.pos.set(q.x, y, q.z); st.yaw = q.yaw; st.vy = 0; st.onGround = true; const who = g.getPerson?.(), av = typeof g.avatar === 'function' ? g.avatar() : g.avatar; if (who) { who.position.copy(st.pos); who.rotation.set(0, q.yaw, 0); } if (row) av?.sit?.(q.h); return true; };
+    Object.assign(ctl, { x: q.x, z: q.z, focusY: row ? 1 : .78, doing: row ? { sit: q.h } : { do: 'banpo_sit', side: 'R', arg: {}, still: true, upright: true, fresh: true }, back: [st.pos.x, st.pos.y, st.pos.z], seen: 0 }); seat = ctl; ctl.view = takeSeat(ctx, ctl, min(st.camDist, 4.2), .1); st.camYaw = q.yaw + PI; news(q.kind === 'row');
   }
   function news(row) {
     const s = show(now(), hour(), wet()); if (row && !s.on) return say('예빛섬 무대와 큰 화면이 앞에 보여요. 움직이면 일어나요.');
@@ -149,23 +157,24 @@ export async function create(ctx) {
   }
 
   // ---- the run on Jamsu bridge
-  function startRun() { if (run || !ctx.foot || ctx.st.bike) return; run = { leg: 0, t: 0, left: 0, self: {} }; cue('race_go', .4); say('🏃 출발! 잠수교 가운데까지 달려갔다가 이 자리로 돌아오세요. 모두 840 m예요.'); }
+  function startRun() { if (dead || run || !ctx.foot || ctx.st.bike) return; run = { current: visitor(ctx), leg: 0, t: 0, left: 0, self: {} }; cue('race_go', .4); say('🏃 출발! 잠수교 가운데까지 달려갔다가 이 자리로 돌아오세요. 모두 840 m예요.'); }
   function stopRun(word) { if (!run) return; run = null; tell(''); if (word) say(word); }
   function runStep(dt, P) {
-    const [s, l] = along(P.x, P.z), ev = !ctx.foot || ctx.st.bike ? 'out' : pace(run, dt, s, l, P.y < 13); if (ev === 'out') return stopRun('달리기를 멈췄어요.'); if (ev === 'turn') { cue('race_cp', .45); say('🔁 반환점! 이제 남쪽으로 돌아가세요.'); }
+    const [s, l] = along(P.x, P.z), ev = !run.current() || !ctx.foot || ctx.st.bike ? 'out' : pace(run, dt, s, l, P.y < 13); if (ev === 'out') return stopRun('달리기를 멈췄어요.'); if (ev === 'turn') { cue('race_cp', .45); say('🔁 반환점! 이제 남쪽으로 돌아가세요.'); }
     if (ev === 'done') { const t = round(run.t), v = save(), first = !v.run, best = first || t < v.run; if (best) v.run = t; ctx.keep(); cue(best ? 'race_fanfare' : 'race_cp', .45); if (best) ctx.xp(first ? 50 : 20, '잠수교 달리기'); say(best ? '🏁 잠수교 840 m를 {t}에 달렸어요. 새 기록이에요!' : '🏁 잠수교 840 m를 {t}에 달렸어요. 가장 빠른 기록은 {b}예요.', { t: clock(t), b: clock(v.run) }); return stopRun(); }
     if ((run.chip = (run.chip || 0) - dt) <= 0) { run.chip = .25; tell(tr(run.leg ? '출발점까지 {d} m, {t}' : '반환점까지 {d} m, {t}', { d: round(run.leg ? run.left : max(0, run.left - RUN.turn + RUN.from)), t: clock(run.t) })); }
   }
 
   const E = {}, cand = (out, key, x, z, d, r, icon, label, go, more) => { const c = E[key] ||= { kind: 'sight' }; Object.assign(c, { x, z, d, r, icon, label, run: go }, more); out.push(c); }, start = onLine(RUN.from), [dx0, dz0] = DOCKS[0], end = DOCKS[0].slice(2);
+  const berth = (x, z) => min(hypot(x - dx0, z - dz0), hypot(x - end[0], z - end[1]));
   function near(x, z, out) {
     if (ride) { cand(out, 'home', x, z, 0, 2, '⚓', tr('선착장으로 바로 돌아가기'), () => ashore(false), { s: ride.self, low: -2 }); return; } if (run) { cand(out, 'stop', x, z, 1, 2, '🏃', tr('달리기 그만하기'), () => stopRun('달리기를 멈췄어요.'), { s: run.self, low: 1 }); return; } if (!ctx.foot) return; const y = ctx.P.y;
-    const d = min(hypot(x - dx0, z - dz0), hypot(x - end[0], z - end[1])); if (d < 5 && y < 9) { const t = tour(now(), hour()); cand(out, 'board', x, z, d, 5, t.fest ? '🦌' : '⛵', !t.open ? tr('요트 투어 시간 보기') : tr(t.fest ? '루돌프 요트 타기 ({n}원)' : '한강 요트 타기 ({n}원)', { n: t.price.toLocaleString('en-US') }), board); }
-    const b = hypot(x - BOARD.x, z - BOARD.z); if (b < 2.6) cand(out, 'news', BOARD.x, BOARD.z, b, 2.6, '⛲', tr('분수 공연 시간 보기'), () => news()); const s = hypot(x - start[0], z - start[1]); if (s < 7 && y < 12 && !ctx.st.bike) cand(out, 'run', x, z, s / 3, 7, '🏃', tr('잠수교 달리기 (840 m)'), startRun);
-    if (b >= 2.6 && x > 1450 && x < 1740 && z > 6050 && z < 6260) { const q = seatNear(x, z); if (q && abs(y - H(q.x, q.z)) < 1.6) { const e = hypot(q.x - x, q.z - z); if (e < 4) cand(out, 'sit', q.x, q.z, 1 + e * .2, 4, '🪑', tr(q.kind === 'row' ? '돌계단에 앉기' : '앉아서 강 보기'), () => sit(q), { low: 1 }); } }
+    const d = berth(x, z); if (d < 5 && y < 9) { const t = tour(now(), hour()), current = visitor(ctx); cand(out, 'board', x, z, d, 5, t.fest ? '🦌' : '⛵', !t.open ? tr('요트 투어 시간 보기') : tr(t.fest ? '루돌프 요트 타기 ({n}원)' : '한강 요트 타기 ({n}원)', { n: t.price.toLocaleString('en-US') }), () => board(current)); }
+    const b = hypot(x - BOARD.x, z - BOARD.z); if (b < 2.6) cand(out, 'news', BOARD.x, BOARD.z, b, 2.6, '⛲', tr('분수 공연 시간 보기'), () => news()); const s = hypot(x - start[0], z - start[1]); if (s < 7 && y < 12 && !ctx.st.bike) cand(out, 'run', x, z, s / 3, 7, '🏃', tr('잠수교 달리기 (840 m)'), onFoot(ctx, ...start, 7, startRun));
+    if (b >= 2.6 && x > 1450 && x < 1740 && z > 6050 && z < 6260) { const q = seatNear(x, z); if (q && abs(y - H(q.x, q.z)) < 1.6) { const e = hypot(q.x - x, q.z - z); if (e < 4) cand(out, 'sit', q.x, q.z, 1 + e * .2, 4, '🪑', tr(q.kind === 'row' ? '돌계단에 앉기' : '앉아서 강 보기'), onFoot(ctx, q.x, q.z, 4, () => sit(q)), { low: 1 }); } }
   }
   function tick(dt, P) {
-    on = true; if (run) runStep(dt, P); slowT -= dt; if (slowT <= 0) {
+    on = true; if (ride && !ride.view.active()) ashore(false); if (seat && !seat.view.active()) rise(); if (run) runStep(dt, P); slowT -= dt; if (slowT <= 0) {
       slowT = .5; glow ||= ctx.scene.getObjectByName('streetlight-pools')?.material?.uniforms?.uGlow || null; U.uNight.value = glow ? min(1, glow.value) : 0; const d = hypot(P.x - BERTH.x, P.z - BERTH.z); if (!ride) { if (d < 320) draw(); else if (d > 350) undraw(); }
       tick.show = hypot(P.x - 1665, P.z - 6060) < 190 && !!show(now(), hour(), wet()).on; if (tick.show && seat) { seat.seen += .5; if (seat.seen === 40) { const s = save(); if (!s.show) { s.show = 1; ctx.keep(); ctx.xp(60, '달빛무지개분수 공연 보기'); say('🌈 물줄기가 음악에 맞춰 오르내려요. 첫 분수 공연을 보았어요.'); } } }
     }

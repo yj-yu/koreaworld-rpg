@@ -8,6 +8,7 @@
 //   see: true              the walking camera looks past it (bulwarks, rails, seats)
 //   guard: m              stops a walker this much above its top too: nobody steps from it over the side, a jump clears it
 //   room: true            ceiling of a room: the camera of whoever is under it stays in, also at an open door
+//   thickness: optional vertical depth of a slab. Its underside follows the top. Leave unset for a level bottom.
 //   rise: [z0, y0, z1, y1] sloping top for ramps and stairs, y0 at z0 to y1 at z1; top is the higher of the two
 // b.spots = [{ at: [side, up, ahead], r, icon, name, label, run }] offers an E key action at that place (public/interact/city-interact.js).
 import { CLOSED } from './cruise-plan.js';
@@ -150,7 +151,7 @@ export function createSolids() {
       for (const b of list) {
         const dx = x - b.x, dz = z - b.z; if (!b.on || abs(dx) > b.reach || abs(dz) > b.reach) continue;
         const a = dx * b.fx + dz * b.fz, s = dx * b.fz - dz * b.fx, up = b.y + a * b.ahead + s * b.side;
-        for (const q of b.parts) { const y = up + q.low; if (y > y0 && y < y1 && y < best && inside(q.pts, s, a)) best = y; }
+        for (const q of b.parts) { const y = up + (q.thickness ? topAt(q, a) - q.thickness : q.low); if (y > y0 && y < y1 && y < best && inside(q.pts, s, a)) best = y; }
       }
       return best;
     },
@@ -171,7 +172,11 @@ export function createSolids() {
           // cut the line by one face: v is how far outside it starts, dv how fast that grows
           const cut = (v, dv) => { if (abs(dv) < 1e-9) return v <= 0; const t = -v / dv; if (dv < 0) t0 = max(t0, t); else t1 = min(t1, t); return t0 < t1; };
           const k = q.rise ? (q.rise[3] - q.rise[1]) / (q.rise[2] - q.rise[0]) : 0;
-          if (!cut(q.low - y, -dyl) || !cut(y - q.top, dyl) || k && !cut(y - q.rise[1] - (a - q.rise[0]) * k, dyl - da * k)) continue;
+          if (!cut(q.low - y, -dyl) || !cut(y - q.top, dyl)) continue;
+          if (k || q.thickness) {
+            const above = k ? y - q.rise[1] - (a - q.rise[0]) * k : y - q.top, dy = dyl - da * k;
+            if (!cut(above, dy) || q.thickness && !cut(-above - q.thickness, -dy)) continue;
+          }
           for (let i = 0, j = q.pts.length - 1; i < q.pts.length; j = i++) {
             const [x0, z0] = q.pts[j], ex = q.pts[i][0] - x0, ez = q.pts[i][1] - z0;
             if (!cut((s - x0) * ez - (a - z0) * ex, ds * ez - da * ex)) continue part;
@@ -196,7 +201,7 @@ export function createSolids() {
           const ox = p.x - b.x, oz = p.z - b.z, a = ox * b.fx + oz * b.fz, s = ox * b.fz - oz * b.fx, e = 4 * i;
           if (s < N[e] - r || s > N[e + 1] + r || a < N[e + 2] - r || a > N[e + 3] + r) continue;
           const q = L[i], up = b.y + a * b.ahead + s * b.side, top = up + topAt(q, a);
-          if (y > top + (q.guard || 0) || y < up + q.low || !q.air && fromY > y && fromY >= top) continue;
+          if (y > top + (q.guard || 0) || y < (q.thickness ? top - q.thickness : up + q.low) || !q.air && fromY > y && fromY >= top) continue;
           if (!exit(q.pts, s, a, q.in ? min(r, SLIM) : r)) continue;
           const nx = hit.nx * b.fz + hit.nz * b.fx, nz = -hit.nx * b.fx + hit.nz * b.fz, d = hit.depth + 0.01;
           p.x += nx * d; p.z += nz * d; out.nx = nx; out.nz = nz; out.b = b; any = out;

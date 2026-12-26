@@ -76,3 +76,15 @@ export function footprint({x,z,y,angle},halfWidth,back,front,top) {
   }
   return {x0,z0,x1,z1,pts,low:y-.22,top:y+top};
 }
+
+// Height on a dry plot in one inland relief tile. Match the same
+// decimetre vertices and triangles used under the player's feet.
+export function plotHeight(tx,tz,{heights}){
+  const read=i=>Math.round(heights[i]*10)*.1;
+  return (x,z)=>{
+    const a=(x-tx*1000+20)/10,b=(z-tz*1000+20)/10;
+    const i=Math.floor(a),j=Math.floor(b),p=i+j*105,u=a-i,v=b-j;
+    return u+v<1?read(p)*(1-u-v)+read(p+1)*u+read(p+105)*v
+      :read(p+106)*(u+v-1)+read(p+105)*(1-u)+read(p+1)*(1-v);
+  };
+}

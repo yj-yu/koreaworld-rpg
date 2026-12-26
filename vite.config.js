@@ -52,6 +52,7 @@ function sharedChunkWorkerPlugin() {
     ['/src/streamer.js', 'chunk-worker'],
     ['/src/chunk-worker.js', 'station-spans'],
     ['/src/map-base.js', 'map-worker'],
+    ['/src/props/guide-signs.js', 'scenery-kit'],
   ];
   return {
     name: 'seoul-shared-chunk-worker',

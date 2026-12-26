@@ -204,6 +204,8 @@ export function heritageStream(T,loader,free,ground,source,surface,garden,root,r
       if(r<COPY_NEAR&&copies[name]!==undefined&&!s.copy&&!s.copying&&!(performance.now()<s.copyRetry))loadCopy(e,s,slots);
       if(r>radius+47)s.job?.abort();
       if(r>radius+47&&s.obj){
+        // Keep the survey on screen until the light gate can be drawn again.
+        if(s.copyPics&&r<e.nearRadius&&!s.copyPics(r*r))continue;
         release(s.obj);s.obj=null;showCopy(s);swap(T,e);
       }
       if(r>radius||s.obj||s.busy||performance.now()<s.retry)continue;

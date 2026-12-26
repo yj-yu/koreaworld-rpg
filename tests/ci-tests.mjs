@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkoutPaths } from '../tools/review/fresh.mjs';
-import { shards, testsFor, splitChecks, browserChecks, executionPlan, leftToTrain, rides, overnight, plan as buildPlan, phaseFor, regressionGroups, webgpuScenes } from '../scripts/ci-tests.mjs';
+import { shards, testsFor, splitChecks, browserChecks, executionPlan, leftToTrain, rides, overnight, plan as buildPlan, phaseFor, regressionGroups, flightGroups, webgpuScenes } from '../scripts/ci-tests.mjs';
 import { representativeStations, sampled, spread } from './helpers/coverage.mjs';
 
 // The suite on disk stays the same across all these change sets. Read it
@@ -15,6 +15,8 @@ function readTest(name) {
   return suiteText.get(name);
 }
 const plan = (files, tests, read = readTest, manifests) => buildPlan(files, tests, read, manifests);
+
+assert.ok(plan(['public/coast/sihwa.js'], ['coast-live.mjs'], () => '').selected.has('coast-live.mjs'));
 
 for (const path of ['src/environment.js', 'src/tree-distance.js', 'src/camera.js', 'src/renderer.js', 'scripts/vite-glsl-minify.mjs', 'src/shaders/fog.frag', 'public/app-ext/street-ao.js', 'public/app-ext/skyline-light.js']) {
   assert.deepEqual(browserChecks([path]), { render: true, flight: false }, path);
@@ -87,6 +89,16 @@ assert.deepEqual(spread([0, 1, 2, 3, 4], 3), sampled ? [0, 2, 4] : [0, 1, 2, 3, 
 const probes = executionPlan(['autopilot-drive.mjs', 'regional-beach-nights.mjs', 'new-test.mjs']);
 assert.deepEqual(regressionGroups(probes, true), [probes.slice(0, 1), probes.slice(1)]);
 assert.deepEqual(regressionGroups(probes, false), [[], probes]);
+// An ordinary build overlaps other tests, even on a runner with two cores.
+// The flight keeps its exact place in a serial run and its own slot otherwise.
+{
+  const cost = { name: 'scene-cost.mjs', args: [] }, flight = { name: 'flight-waste.mjs', args: [] };
+  const memory = { name: 'memory-growth.mjs', args: [] }, mixed = [cost, flight, memory];
+  assert.deepEqual(flightGroups(mixed, 1), [[], [cost, flight, memory]]);
+  assert.deepEqual(flightGroups(mixed, 2), [[flight], [cost, memory]]);
+  assert.deepEqual(flightGroups([flight], 2), [[flight], []]);
+  assert.deepEqual(flightGroups([cost, memory], 2), [[], [cost, memory]]);
+}
 // No omissions, duplicates or new concurrent tests across the two nightly runners.
 const entries = executionPlan(readdirSync('tests').filter(f => f.endsWith('.mjs') &&
   !['asset-audit.mjs', 'perf-budget.mjs'].includes(f)), true);
@@ -312,10 +324,10 @@ assert(plan(['public/north/dmz-pines.bin']).selected.has('north-map.mjs'));
 for(const path of ['public/dmz/heron.js','public/dmz/border.js'])assert(plan([path]).selected.has('dmz-heron.mjs'));
 const northRuns = (...files) => executionPlan(names(files)).map(entry => entry.name);
 assert.deepEqual(northRuns('public/npc/north-wardrobe.js', 'tests/north-wardrobe.mjs'), ['north-wardrobe.mjs']);
-assert.deepEqual(northRuns('public/north/fair-stall.bin', 'scripts/north/fair-stall.mjs', 'public/app-ext/north-fair.js'), ['north-fair.mjs', 'app-ext-modules.mjs']);
+assert.deepEqual(northRuns('public/north/fair-stall.bin', 'scripts/north/fair-stall.mjs', 'public/app-ext/north-fair.js'), ['north-fair.mjs', 'app-ext-modules.mjs', 'flight-waste.mjs']);
 assert.deepEqual(northRuns('public/north/cycles.bin', 'tests/north-cycles.mjs'), ['north-cycles.mjs']);
 assert.deepEqual(northRuns('tests/dmz-goral.mjs'), ['dmz-goral.mjs']);
-assert.deepEqual(northRuns('public/app-ext/north-study.js').sort(), ['app-ext-modules.mjs', 'north-studies.mjs']);
+assert.deepEqual(northRuns('public/app-ext/north-study.js').sort(), ['app-ext-modules.mjs', 'flight-waste.mjs', 'north-studies.mjs']);
 // A module nobody has listed yet still runs the test that lists every import (0.2 s).
 assert.ok(names(['public/app-ext/brand-new.js']).includes('app-ext-modules.mjs'));
 const atlas = northRuns('public/north/atlas.bin', 'tests/north-wardrobe.mjs');
@@ -338,10 +350,11 @@ const sources = {
   'unrelated.mjs': "import '../src/other.js'",
   'scene-cost.mjs': '', // any game source can change what the street costs to draw
   'memory-growth.mjs': '', // and what stays in memory after a trip
+  'flight-waste.mjs': '', // and what a flight leaves for the browser's clean up
 };
 const selected = plan(['src/old.js', 'src/new.js', 'public/data/place.json', 'tests/asset.mjs'],
   Object.keys(sources), name => sources[name]).selected;
-assert.deepEqual([...selected.keys()].sort(), ['asset.mjs', 'direct.mjs', 'dynamic.mjs', 'memory-growth.mjs', 'scene-cost.mjs']);
+assert.deepEqual([...selected.keys()].sort(), ['asset.mjs', 'direct.mjs', 'dynamic.mjs', 'flight-waste.mjs', 'memory-growth.mjs', 'scene-cost.mjs']);
 assert.throws(() => plan(['src/startup.js'], []), /Unknown test/);
 // The scene cost reads the build, so it stays in the build job and calls for no runner of its own.
 assert.ok(plan(['public/app-ext/block-draw.js']).selected.has('scene-cost.mjs'));
@@ -352,8 +365,8 @@ assert.ok(testsFor('build', plan(['public/app-ext/block-draw.js'])).includes('sc
 // Nothing lands without the slow checks: the train's combined check runs them, and what the train does not carry keeps them.
 for (const [files, left] of [[['public/nav/nav.js'], ['memory-growth.mjs']], [['public/nav/nav.js', '.github/workflows/ci.yml'], []],
   [['public/nav/nav.js', 'tests/memory-growth.mjs'], []], [['public/i18n/en.json'], ['ui']],
-  [['src/main.js'], ['memory-growth.mjs', 'render', 'flight', 'ui']], [['src/main.js', 'tests/perf-budget.mjs'], ['memory-growth.mjs', 'ui']],
-  [['src/streamer.js'], ['memory-growth.mjs', 'flight']], [['public/phone/phone.js', 'scripts/ui-overlap-check.mjs'], []]])
+  [['src/main.js'], ['memory-growth.mjs', 'flight-waste.mjs', 'render', 'flight', 'ui']], [['src/main.js', 'tests/perf-budget.mjs'], ['memory-growth.mjs', 'flight-waste.mjs', 'ui']],
+  [['src/streamer.js'], ['memory-growth.mjs', 'flight-waste.mjs', 'flight']], [['public/app-ext/pyongyang.js'], ['flight-waste.mjs']], [['public/phone/phone.js', 'scripts/ui-overlap-check.mjs'], []]])
   assert.deepEqual(leftToTrain(files, plan(files)), left, files.join());
 const labels = (...names) => ({ pull_request: { labels: names.map(name => ({ name })) } });
 assert.ok(rides(labels()) && rides(labels('ready to merge')));

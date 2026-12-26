@@ -4,6 +4,7 @@
 //   Where: beside real rental shops of the shop data, on the pavement against a real wall. Exact spots, fittings and shop
 //   fronts are estimates, and no shop's own name or design is shown. Each shop is one mesh (one draw), hidden beyond 230 m, and its
 //   goods are taken in at closing time. One assistant stands there while the player is within 24 m.
+import { defer, pause } from './pause.js';
 import * as R from './hanbok-core.js';
 import { current } from '../god/body.js';
 
@@ -26,7 +27,7 @@ export function create(K) {
   const glow = { value: 0 }, wearing = () => R.worn(K.kept, current());
   import('../street/encounters.js').then(m => { talk = m; }).catch(() => {});
   const me = () => G().getPerson?.()?.children.find(o => o.userData.look)?.userData.look, sex = () => me()?.sex || G().avatar?.profile?.body || 'm';
-  const cue = (n, g = .4) => globalThis.__koopSfx?.cue?.(n, g), won = n => n.toLocaleString('ko-KR');
+  const cue = (n, g = .4) => !dead && globalThis.__koopSfx?.cue?.(n, g), won = n => n.toLocaleString('ko-KR');
   // from the shop's own metres (x to the right hand of somebody who looks at it, z out of the wall) to the map
   const W = (s, x, z) => [s.x + cos(s.yaw) * x + sin(s.yaw) * z, s.z - sin(s.yaw) * x + cos(s.yaw) * z];
   const own = (s, x, z) => { const a = x - s.x, b = z - s.z; return [cos(s.yaw) * a - sin(s.yaw) * b, sin(s.yaw) * a + cos(s.yaw) * b]; };
@@ -57,7 +58,6 @@ export function create(K) {
     const z = d * (coat ? 1.3 : 1.16) + .004; S.add(strip([.07, .01], [-.03, -.17], .036, z), WHITE); S.add(strip([-.07, .01], [.03, -.17], .036, z - .003), WHITE); S.add(strip([-.03, -.16], [-.055, f && !coat ? -.62 : -.55], .042, z + .02), ribbon); S.add(strip([0, -.16], [.03, f && !coat ? -.56 : -.48], .042, z + .022), ribbon); S.add(strip([-.01, -.165], [.13, -.185], .05, z + .018), ribbon);
     if (!figure) S.add(new THREE.CylinderGeometry(.004, .004, .13, 4), STEEL, 0, .075, 0);
   }
-  const pause = () => new Promise(r => setTimeout(r, 8));
 
   async function build(s) {
     s.wait = true; const S = K.shapes(), at = (x, z, turn = 0) => { const [X, Z] = W(s, x, z); return S.at(X, K.ground(X, Z), Z, s.yaw + turn); };
@@ -68,15 +68,16 @@ export function create(K) {
     S.box(PLUM, 0, 2.60, .17, WIDE + .12, .66, .30).add(new THREE.PlaneGeometry(WIDE, .645), 0xffffff, 0, 2.93, .324, { uv: uv(0, 0, CW, 132) }); for (const x of [-1.7, 0, 1.7]) S.box(0x2a2426, x, 3.27, .34, .30, .05, .14);
     S.box(WOOD, 2.02, .92, .08, .66, 1.52, .03).add(new THREE.PlaneGeometry(.60, .56), 0xffffff, 2.02, 2.08, .1, { uv: uv(0, 140, 400, 372) }).add(new THREE.PlaneGeometry(.60, .82), 0xaebbc2, 2.02, 1.36, .1);
     S.box(WOOD, 1.0, .14, .09, .60, 2.02, .04).box(0xb9c7cd, 1.0, .19, .105, .52, 1.92, .02);
-    s.fixed = S.triangles * 3; await pause();
+    s.fixed = S.triangles * 3; if (!await pause(K.signal, 8)) return;
     // what is carried in at night: the rail with the sets, shoes below it, two figures, the counter
     const mid = FIRST + PITCH * 3.5, long = PITCH * 7 + .5; at(mid, OUT); for (const x of [-long / 2, long / 2]) { S.box(STEEL, x, 0, 0, .035, RAIL + .14, .035); S.box(STEEL, x, 0, 0, .05, .04, .56); } S.add(new THREE.CylinderGeometry(.016, .016, long, 8), STEEL, 0, RAIL + .14, 0, { rz: PI / 2 }); S.box(WOOD, 0, .10, 0, long - .1, .03, .34);
     for (let i = 0; i < 9; i++) for (const q of [-.045, .045]) S.add(new THREE.SphereGeometry(.5, 7, 4), [0xf1ecea, 0xf1ecea, 0x2a2a2e, 0xe7b7c0][i % 4], -long / 2 + .24 + i * .30 + q, .158, 0, { sx: .075, sy: .065, sz: .23 });
-    s.range = []; for (let i = 0; i < R.SETS.length; i++) { const [X, Z] = W(s, FIRST + PITCH * i, OUT); S.at(X, K.ground(...W(s, mid, OUT)) + RAIL, Z, s.yaw + .72); const a = S.triangles * 3; clothes(S, R.SETS[i]); s.range.push([a, S.triangles * 3]); if (i % 3 === 2) await pause(); }
+    s.range = []; for (let i = 0; i < R.SETS.length; i++) { const [X, Z] = W(s, FIRST + PITCH * i, OUT); S.at(X, K.ground(...W(s, mid, OUT)) + RAIL, Z, s.yaw + .72); const a = S.triangles * 3; clothes(S, R.SETS[i]); s.range.push([a, S.triangles * 3]); if (i % 3 === 2 && !await pause(K.signal, 8)) return; }
     for (const [x, z, set, turn] of [[-2.85, .72, s.i % 2 ? 1 : 3, .25], [2.72, .72, s.i % 2 ? 6 : 5, -.25]]) {          // figures beside the front
       at(x, z, turn); S.post(0x35302f, 0, 0, 0, .16, .15, .025, 12).post(STEEL, 0, .02, 0, .014, .014, 1.0, 6); const [X, Z] = W(s, x, z); S.at(X, K.ground(X, Z) + 1.40, Z, s.yaw + turn); clothes(S, R.SETS[set], { figure: true }); S.add(new THREE.CylinderGeometry(.045, .055, .10, 10), 0xe4d6c2, 0, .055, 0).add(new THREE.SphereGeometry(.05, 8, 6), WOOD, 0, .12, 0);
     }
-    await pause(); at(COUNTER, .66); S.box(WOOD, 0, 0, 0, .98, .90, .40).box(0xd9c3a0, 0, .90, 0, 1.04, .035, .46); s.cy = K.ground(...W(s, COUNTER, .66)) + 1.04;
+    if (!await pause(K.signal, 8)) return;
+    at(COUNTER, .66); S.box(WOOD, 0, 0, 0, .98, .90, .40).box(0xd9c3a0, 0, .90, 0, 1.04, .035, .46); s.cy = K.ground(...W(s, COUNTER, .66)) + 1.04;
     CARDS.forEach((x, i) => S.box(WHITE, x, .935, .02, .205, .25, .012, { rx: -.2 }).add(new THREE.PlaneGeometry(.196, .24), 0xffffff, x, 1.06, .0275, { rx: -.2, uv: uv(410 + i * 204, 140, 196, 240) })); S.box(0x2b2d33, .43, .935, .06, .085, .035, .16);
     if (dead) return; tex ||= writing(); const m = S.mesh('visit-hanbok', { map: tex, side: THREE.DoubleSide, roughness: .8 }), first = m.material.onBeforeCompile;
     // the lamps over the sign light it, and a little of the front below
@@ -103,7 +104,7 @@ export function create(K) {
 
   const take = (s, i) => one(async () => {
     const set = R.SETS[i]; if (held) putBack(); let got = false;
-    const ok = await reach(s, FIRST + PITCH * i, s.y + RAIL - .12, OUT + .06, { touch: () => { got = true; hang(s, i, false); cue('switch', .12); } }); if (!ok && !got || dead) return;
+    const ok = await reach(s, FIRST + PITCH * i, s.y + RAIL - .12, OUT + .06, { touch: () => { if (dead) return; got = true; hang(s, i, false); cue('switch', .12); } }); if (!ok && !got || dead) return;
     const size = me()?.height || 1.68; held = { shop: s, i, set, mesh: bundle(set), high: size * .60 }; carryStep(); G().hands?.carry('carry_thing', { arg: { two: true, wide: .165 } });
     K.say('{name}. 옆 계산대에서 시간을 고르세요', { name: L(set.name) }); greet('색이 참 고와요. 시간은 여기서 고르시면 돼요.', 'nod');
   });
@@ -111,12 +112,12 @@ export function create(K) {
   const rent = (s, n) => one(async () => {
     const hours = R.HOURS[n], { set } = held, cost = R.price(hours, set); let got = false; const ok = await reach(s, COUNTER + CARDS[n], s.cy, .69, { hand: 'point', hold: .3, touch: () => { got = true; } }); if (!ok && !got || dead || !held) return;
     if (!await K.pay(cost)) { cue('switch', .2); K.say('돈이 모자라요. {n}원이 필요해요', { n: won(cost) }); return; }
-    cue('card_pay', .5); const i = held.i; held.mesh.visible = false; G().hands?.carry(null); K.drop(held.mesh); hang(held.shop, i, false); const shop = held.shop; held = null; setTimeout(() => !dead && hang(shop, i, true), 60000);          // the next one is hung up after a while
+    cue('card_pay', .5); const i = held.i; held.mesh.visible = false; G().hands?.carry(null); K.drop(held.mesh); hang(held.shop, i, false); const shop = held.shop; held = null; defer(K.signal, 60000, active => active && hang(shop, i, true));          // the next one is hung up after a while
     R.rent(K.kept, { set: set.id, hours, h: K.hour(), sex: sex(), body: current(), now: Date.now() }); K.save(); was = set.id; told = false; K.say('{n}원을 냈어요. 옷을 갈아입는 중이에요', { n: won(cost) });
     changed(set);          // not waited for: the counter answers again at once
   });
   async function changed(set) {
-    const end0 = K.kept.on; for (let t = 0; t < 400 && !dead && K.kept.on === end0 && !dressed(); t++) await new Promise(r => setTimeout(r, 100)); if (dead || K.kept.on !== end0 || !dressed()) return;
+    const end0 = K.kept.on; for (let t = 0; t < 400 && !dead && K.kept.on === end0 && !dressed(); t++) await pause(K.signal, 100); if (dead || K.kept.on !== end0 || !dressed()) return;
     cue('shop_chime', .35); const end = new Date(K.kept.on + 9 * 36e5).toISOString().slice(11, 16); K.say('{name}, 다 입었어요. {t}까지 돌려주세요. 고궁은 무료입장이에요', { name: L(set.name), t: end });
     greet(set.sex === 'f' ? '어머, 정말 잘 어울리세요! 궁에서 사진 많이 찍으세요.' : '맵시가 좋으시네요! 궁에서 사진 많이 찍으세요.', 'clap'); K.reward(20); G().hands?.react('sleeve', { seconds: 2.4 });
   }

@@ -2,9 +2,28 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { N, openness, readLand, seaMap, seaTone, shoreline } from '../public/nature/sea.js';
+import { M, N, openness, readLand, seaMap, seaTone, shoreline } from '../public/nature/sea.js';
 
 const run = it => { let s; do s = it.next(); while (!s.done); return s.value; };
+// Inland maps need no picture. The caller may also supply a view that the map must not detach.
+{
+  const U8 = Uint8Array, inland = () => -1;
+  let bytes = 0;
+  try {
+    globalThis.Uint8Array = class extends U8 { constructor(...args) { super(...args); bytes += this.byteLength; } };
+    assert.equal(run(seaMap(0, 0, inland, inland)), null);
+  } finally { globalThis.Uint8Array = U8; }
+  assert.ok(bytes < N * N * 4, 'no near picture for a map without sea');
+  const n = N * (N + M) * 4, owner = new U8(n + 2).fill(23), image = owner.subarray(1, n + 1);
+  const shore = (x, z) => z > 0 ? 1 : -1;
+  const first = seaMap(0, 0, inland, shore, image), second = seaMap(0, 0, inland, () => 1);
+  for (let i = 0; i < 28; i++) { first.next(); second.next(); }
+  const open = run(second), bank = run(first);
+  assert.equal(bank.data, image);
+  assert.equal(owner[0], 23); assert.equal(owner[n + 1], 23);
+  assert.equal(bank.data[3], 0); assert.equal(open.data[3], 255);
+  assert.equal(bank.data[((N - 1) * N + 1) * 4 + 3], 255);
+}
 // A straight shore through x = 3.5: distances are exact and water is positive.
 { const n = 8, wet = new Float32Array(64).map((_, q) => q % 8 > 3 ? 1 : 0), { dist } = run(shoreline(wet, n)); for (let q = 0; q < 64; q++) assert.ok(Math.abs(dist[q] - (q % 8 - 3.5)) < 1e-6, 'distance to a straight shore'); }
 // Open to one half of the horizon is a beach, a closed basin 400 m wide is a harbour.

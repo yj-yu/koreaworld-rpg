@@ -1,5 +1,5 @@
 // 집과 가게의 실내 조작판. 위치는 남은 화면의 비율로 기억해 회전 뒤에도 같은 모서리에 둔다.
-export function indoorDock(bar) {
+export function indoorDock(bar, signal) {
   const doc = bar.ownerDocument, win = doc.defaultView;
   if (!doc.getElementById('indoor-dock-css')) {
     const style = doc.createElement('style');
@@ -74,7 +74,8 @@ body.hm-in #hm-ui.mini,body.ci-inside #ci-ui.mini{display:flex;padding:3px;borde
       doc.body.style.setProperty('--hm-bottom', activity.style.bottom);
     }
   }
-  bar.addEventListener('pointerdown', e => {
+  const listen = (event, fn, opts) => bar.addEventListener(event, fn, { ...opts, signal });
+  listen('pointerdown', e => {
     e.stopPropagation();
     if (e.button || drag) { blocked = true; return; }
     blocked = false;
@@ -82,7 +83,7 @@ body.hm-in #hm-ui.mini,body.ci-inside #ci-ui.mini{display:flex;padding:3px;borde
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: r.left, top: r.top, b: bounds() };
     e.target.setPointerCapture(e.pointerId);
   });
-  bar.addEventListener('pointermove', e => {
+  listen('pointermove', e => {
     e.stopPropagation();
     if (drag?.id !== e.pointerId) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -92,7 +93,7 @@ body.hm-in #hm-ui.mini,body.ci-inside #ci-ui.mini{display:flex;padding:3px;borde
     const b = drag.b, [x, y] = move(drag.left + dx, drag.top + dy, b);
     pos = [(x - b.left) / (b.dx || 1), (y - b.top) / (b.dy || 1)];
   });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) bar.addEventListener(ev, e => {
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) listen(ev, e => {
     e.stopPropagation();
     if (drag?.id !== e.pointerId) return;
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) >= 6) blocked = true;
@@ -101,18 +102,20 @@ body.hm-in #hm-ui.mini,body.ci-inside #ci-ui.mini{display:flex;padding:3px;borde
     fit();
     if (!blocked && ev === 'pointerup' && e.pointerType === 'touch') e.target.closest('button')?.click();
   });
-  bar.addEventListener('click', e => {
+  listen('click', e => {
     if (blocked && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (e.target.dataset.tool) e.stopPropagation();
     if (e.target === fold) toggle(!bar.classList.contains('mini'));
     if (e.target === reset) { pos = null; fit(); }
-  }, true);
+  }, { capture: true });
   // 터치는 pointerup에서 한 번만 실행한다. 브라우저가 접힌 조작판 아래로 지연 클릭을 보내지 않도록 한다.
-  bar.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); }, { passive: false });
-  for (const ev of ['mousedown', 'mousemove', 'touchmove', 'touchend']) bar.addEventListener(ev, e => e.stopPropagation());
-  const resize = () => { if (!drag) fit(); };
-  win.addEventListener('resize', resize);
-  new ResizeObserver(resize).observe(bar);
+  listen('touchstart', e => { e.preventDefault(); e.stopPropagation(); }, { passive: false });
+  for (const ev of ['mousedown', 'mousemove', 'touchmove', 'touchend']) listen(ev, e => e.stopPropagation());
+  const resize = () => { if (!drag && !signal?.aborted) fit(); };
+  win.addEventListener('resize', resize, { signal });
+  const observer = new ResizeObserver(resize);
+  observer.observe(bar);
+  signal?.addEventListener('abort', () => { observer.disconnect(); drag = null; }, { once: true });
   return () => {
     const grip = doc.createElement('span');
     grip.className = 'grip';

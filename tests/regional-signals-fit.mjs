@@ -78,5 +78,30 @@ const planned = g => { createRegionPlan()(g, () => false, 0); return g; };
   assert.equal(slow.ready(8000, 8000, now), true, 'a slow line does not keep the streets empty'); assert.equal(slow.late(), false);
   answer(); await wait(); assert.equal(slow.late(), true, 'come in after the graph was built'); assert.equal(slow.ready(8000, 8000, now), true); assert.equal(slow.late(), false, 'once');
   const none = createSignalPacks(async () => { throw Error('offline'); }); none.ready(0, 0, now); await wait(); assert.equal(none.ready(0, 0, now), true);
+  for (const fail of ['index.json', '0_0.bin', 'broken']) {
+    let failed = false, calls = 0;
+    const retry = createSignalPacks(async f => {
+      calls++;
+      if (!failed && (f === fail || fail === 'broken' && f === '0_0.bin')) {
+        failed = true;
+        return fail === 'broken' ? new Uint8Array(2) : null;
+      }
+      return f === 'index.json' ? { tiles: ['0_0'] } : tile('0_0', 8000);
+    });
+    retry.ready(8000, 8000, 0); await wait();
+    const first = calls;
+    assert.equal(retry.ready(8000, 8000, 1), true); await wait();
+    assert.equal(calls, first, 'no hot retry');
+    assert.equal(retry.junctions(8000, 8000, 100).length, 0);
+    assert.equal(retry.ready(8000, 8000, 30), true, 'keep the estimate during a retry');
+    await wait();
+    assert.equal(retry.late(), true, fail);
+    assert.equal(retry.ready(8000, 8000, 31), true);
+    assert.equal(retry.late(), false, 'invalidate once');
+    assert.equal(retry.junctions(8000, 8000, 100).length, 1);
+    retry.ready(24000, 8000, 60); await wait();
+    retry.ready(24000, 8000, 120); await wait();
+    assert.equal(calls, first + (fail === 'index.json' ? 2 : 1), 'no fetch for an unlisted tile');
+  }
 }
 console.log('[PASS] regional-signals-fit');

@@ -1,0 +1,19 @@
+{
+  "id": "ilmin-museum",
+  "kind": "landmark",
+  "name": "Ilmin Museum of Art (일민미술관)",
+  "files": [
+    "models/heroes/ilmin-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.97766643012,
+    37.56982131591
+  ],
+  "notes": "Original exterior from scripts/gen-ilmin-museum.mjs on game parcel -1_-1 #14 at the Sejong-daero corner in Jongno-gu, Seoul. The six plan vertices and 24.6 m main roof are from the game. The 2005 west elevation, 2012 entrance and oriel views and 2013 north return informed the reliefs, frames and recessed entrance. Finishes, depths, rear openings, service bay size and night lighting are estimates. Temporary exhibitions and interiors are omitted. No reference imagery, artwork or logos are embedded. 서울 종로구 일민미술관의 원본 외곽 여섯 점과 본체 높이 24.6m를 유지했다. 2005년 서쪽 입면, 2012년 현관과 돌출창, 2013년 북쪽 입면 사진을 참고했다. 마감재와 부조 깊이, 뒤편 창, 옥상 부속실의 크기와 야간 점등은 추정이다. 실내와 임시 전시물은 포함하지 않았다. Reference views / 참고 사진 https://commons.wikimedia.org/wiki/File:Ilmin_Museum_of_Art.jpg https://commons.wikimedia.org/wiki/File:Ilmin_Museum_of_Art_entrance.JPG https://commons.wikimedia.org/wiki/File:Ilmin_Museum_of_Art_building.JPG https://commons.wikimedia.org/wiki/File:Seoul_centre_081.JPG"
+}

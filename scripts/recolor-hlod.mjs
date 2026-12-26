@@ -34,6 +34,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
+import { channels, hlodByte } from './lib/hlod-colour.mjs';
 import { decodeChunk, decodeHLOD, encodeHLOD, BFLAG_FILL, CHUNK_SIZE, rnd, procGlass } from '../src/chunk-format.js';
 import { GLASS, WALL, ERA_WALL } from '../src/worker-tables.js'; // 워커 팔레트 단일 출처(워커는 init 메시지로 받음)
 import { decodeEraTable, eraRows, eraPalette, eraNoCurtain } from '../src/building-era.js';
@@ -47,17 +48,16 @@ const MATCH_DH = 0.6, MATCH_R = 25;
 // Mid 외벽은 창(어두운 유리),면 음영이 섞여 평균이 외벽색보다 어둡다 → 창 없는 단색 HLOD 박스가 Mid→HLOD 전환(약 1.9km)에서 밝게 튐.
 //   GPU 같은 화면 high(Mid)/med(HLOD) 쌍(남산,북악,롯데타워 전망)에서 블록 정면 중앙 화소 Mid/HLOD 비 중앙값 ≈ 0.87(.agent-shots/c29) →
 //   일치한 블록 색(sRGB 바이트)에 HLOD_DIM을 곱한다. 일치 못 한 블록은 원래 색 유지(다시 실행해도 누적되지 않게).
-const HLOD_DIM = Number(process.env.HLOD_DIM || 0.86);
+const HLOD_DIM = process.env.HLOD_DIM ? Number(process.env.HLOD_DIM) : undefined;
 
 if (!Array.isArray(GLASS) || !WALL[0]) throw new Error('워커 팔레트 형식이 예상과 다름');
 
 const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-const toByte = v => Math.max(0, Math.min(255, Math.round(v * HLOD_DIM * 255)));
+const toByte = v => hlodByte(v, HLOD_DIM);
 
 // 실측 건물색 레지스트리(public/data/building-colors.json) 반영, 원거리 HLOD에서도 에그옐로우,교보타워 등 실제 외벽색 유지
 const bcPath = path.join(ROOT, 'public/data/building-colors.json');
 const BC = fs.existsSync(bcPath) ? JSON.parse(fs.readFileSync(bcPath, 'utf8')) : {};
-const channels = hex => [1, 3, 5].map(o => parseInt(hex.slice(o, o + 2), 16) / 255);
 const BLDG_COL = [
   ...(BC.buildings || []).map(b => {
     const rad = b.r || 18;

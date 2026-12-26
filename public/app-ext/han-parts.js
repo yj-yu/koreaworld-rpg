@@ -16,6 +16,9 @@ export const SPANS = {
   9: [-26, 62, ...seq(168, 100.3, 11), 1324], // Wonhyo, 100 m spans
   11: [80, 144, 208, 272, 336, 400, 568, 640, 712, 784, 856, 928],
   12: seq(117, 80, 12), // Dongjak, twelve 80 m arches
+  // Hannam: ten pier feet on a photograph of October 2022, solved against the surveyed deck height, stand 53 to 54 m apart.
+  // commons.wikimedia.org/wiki/File:Hannam_Bridge1.jpg (Glabb, CC BY-SA 3.0, used for measuring only). Offset along the bridge to about 15 m.
+  14: [267, 321, 375, 428, 482, 536, 590, 643, 697, 751, 804, 858],
   15: seq(147, 80, 11), // Dongho, six 80 m trusses from 387
   17: seq(74.5, 50, 14), // Yeongdong, 50 m spans
   18: [84, 126, 176, 225, ...seq(285, 90, 7), 884, 922, 959], // Cheongdam, 90 m spans over the river
@@ -38,8 +41,8 @@ const PIER = 0, DECK = 1, STEEL = 2;
 
 // Superstructure: I plate girders, B steel boxes, P prestressed concrete box. All others are boxes.
 const TYPE = { 5: 'I', 9: 'P', 11: 'I', 12: 'I', 14: 'I', 16: 'I', 17: 'I', 19: 'I', 21: 'P', 22: 'I', 23: 'I', 25: 'P', 26: 'P' };
-// Vertex colours are linear. Pale, slightly faded paint on most of them, red on Seongsu (photographs of 2022).
-const PAINT = { 8: 0x6a7d82, 12: 0x4c6c80, 13: 0x788684, 14: 0x647d74, 16: 0x7c0a08, 17: 0x5c7690, 19: 0x7a867c, 22: 0x6c7f88 };
+// Vertex colours are linear. Pale, slightly faded paint on most of them, red on Seongsu and light green on Hannam (photographs of 2022).
+const PAINT = { 8: 0x6a7d82, 12: 0x4c6c80, 13: 0x788684, 14: 0x5a7d20, 16: 0x7c0a08, 17: 0x5c7690, 19: 0x7a867c, 22: 0x6c7f88 };
 const mul = (c, k) => ((c >> 16 & 255) * k << 16) | ((c >> 8 & 255) * k << 8) | (c & 255) * k;
 
 // Oblong ring: two straight sides and two half circles. Unit normals only, the radius comes later.

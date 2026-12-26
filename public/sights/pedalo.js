@@ -7,6 +7,7 @@
 import { solidsOf } from '../traffic-ext/moving-solids.js';
 import { movers } from '../app-ext/scene-movers.js';
 import { GESTURES } from '../people/gestures.js';
+import { visitor } from '../lib/visitor.js';
 import * as R from './pedalo-core.js';
 import { duck, kayak, tug, scene as still, LOOKS, CRANK, LEVER } from './pedalo-shapes.js';
 const { sin, cos, min, max, abs, hypot, PI, exp } = Math, WY = R.WATER, SHOW = 230, HIDE = 260;
@@ -28,9 +29,10 @@ GESTURES.pedalo ||= { name: 'pedalo', seconds: 0, run: duckPose, ease: .35, need
 GESTURES.pedalo_kayak ||= { name: 'pedalo_kayak', seconds: 0, run: kayakPose, ease: .35, need: null };
 
 export async function create(ctx) {
-  const { G, tr, say, cue, scene } = ctx, D = await fetch(new URL('data/sights/pedalo.json', globalThis.document.baseURI)).then(r => r.json());
+  const { G, tr, say, cue, scene } = ctx, D = await fetch(new URL('data/sights/pedalo.json', globalThis.document.baseURI), { signal: ctx.signal }).then(r => r.json());
+  ctx.signal?.throwIfAborted();
   const places = D.places.map(p => ({ ...p, F: R.frame(p) })), V = { x: 0, z: 0 };
-  let here = null, land = null, marks = null, body = null, hull = null, craft = '', parts = null, base = null, look = 0, ride = null, chip = null, forced = null, dead = false, light = 0;
+  let reg = null, here = null, land = null, marks = null, body = null, hull = null, craft = '', parts = null, base = null, look = 0, ride = null, chip = null, forced = null, dead = false, light = 0;
   const month = () => forced?.month ?? ctx.month, hour = () => forced?.hour ?? ctx.hour, st = () => ctx.st;
   const own = () => { const g = G(); return g.keys; }, has = (...k) => k.some(c => own().has(c));
 
@@ -39,10 +41,10 @@ export async function create(ctx) {
   function show(p) {
     hide(); here = p; const f = p.F, bank = max(R.DECK.top, G().heightAt(p.root[0], p.root[1]) - WY + .04), S = ctx.sculpt(), shut = !!p.rest.includes(month()); p.bank = bank; p.shut = shut;
     marks = still(S, p, bank, { cover: shut }); land = ctx.mesh(S, 'pedalo-jetty'); land.position.set(f.x, WY, f.z); land.rotation.y = f.yaw; scene.add(land);
-    const reg = solidsOf(); if (reg) { body = reg.add(R.solids(p, bank, shut ? [...R.MOORED, R.BERTH.duck[0]] : R.MOORED)); reg.move(body, f.x, WY, f.z, f.fx, f.fz); }
+    reg = solidsOf(); if (reg) { body = reg.add(R.solids(p, bank, shut ? [...R.MOORED, R.BERTH.duck[0]] : R.MOORED)); reg.move(body, f.x, WY, f.z, f.fx, f.fz); }
     if (!shut) boat('duck'); range(); park();
   }
-  function hide() { if (ride) end(true); land = drop(land); hull = drop(hull); craft = ''; if (body) solidsOf()?.remove(body); body = null; here = null; }
+  function hide() { if (ride) end(true); land = drop(land); hull = drop(hull); craft = ''; if (body) reg.remove(body); reg = body = here = marks = parts = base = null; }
   function range() { if (!land || !marks) return; const k = craft === 'kayak'; land.geometry.setDrawRange(k || here.shut ? 0 : marks.berth, k ? marks.kayak : marks.end - (here.shut ? 0 : marks.berth)); }
   /** the boat of the player, the safety boat at the end of its corners */
   function boat(kind) {
@@ -65,12 +67,18 @@ export async function create(ctx) {
 
   // ---- the ride. phase: in (stepping over), push (the attendant turns the bow out), free, tow, dock, out
   const seatAt = (b, kind, o) => { const [s, h, a] = R.SEAT[kind], fx = sin(b.yaw), fz = cos(b.yaw); o.x = b.x + a * fx + s * fz; o.z = b.z + a * fz - s * fx; o.y = WY + b.y + h - s * b.roll - a * b.pitch; return o; };
-  async function board(kind) {
-    const p = here; if (!p || ride || !ctx.foot) return true; const s = R.state(p, kind, month(), hour()); if (!s.open) { closed(p, kind, s); return true; }
-    if (board.busy) return true; board.busy = true; try { if (!await ctx.pay(R.PRICE[kind])) return true; } finally { board.busy = false; }
-    if (here !== p || ride || !ctx.foot) { (await G().ensureQuests().catch(() => null))?.addWon?.(R.PRICE[kind]); return true; } // walked off while paying: the money comes back
+  function at(p, x, z, r) {
+    const P = st().pos;
+    return !dead && here === p && !ride && ctx.foot && abs(P.y - WY - R.DECK.top) <= 1.4 && hypot(x - P.x, z - P.z) <= r;
+  }
+  async function board(p, kind, current) {
+    const { x, z } = p.F.out(...R.STEP[kind], {}), valid = () => current() && at(p, x, z, 2.2);
+    if (!valid()) return true; const s = R.state(p, kind, month(), hour()); if (!s.open) { closed(p, kind, s); return true; }
+    if (board.busy) return true; board.busy = true;
+    const allowed = () => valid() && R.state(p, kind, month(), hour()).open;
+    try { if (!await ctx.pay(R.PRICE[kind], null, null, allowed) || !allowed()) return true; } finally { board.busy = false; }
     boat(kind); const o = p.F.out(...R.BERTH[kind], {}), b = R.fresh(o.x, o.z, p.F.yaw), g = G(), S = st(), P = S.pos;
-    ride = { p, kind, b, phase: 'in', t: 0, left: RENTAL(), from: { x: P.x, y: P.y, z: P.z }, at: { x: P.x, y: P.y, z: P.z }, trial: R.trial(), sea: 0, seaT: 0, thud: 0, warned: false, creak: 0 };
+    ride = { p, kind, b, current, floor: S.camFloor, phase: 'in', t: 0, left: RENTAL(), from: { x: P.x, y: P.y, z: P.z }, at: { x: P.x, y: P.y, z: P.z }, trial: R.trial(), sea: 0, seaT: 0, thud: 0, warned: false, creak: 0 };
     ride.doing = { sit: 0, do: '', side: 'R', upright: true, arg: { ph: 0, lever: 0, push: 0 }, fresh: true };
     const ctl = dt => control(ctl, dt); ctl.focusY = 1.05; ride.ctl = ctl; S.seat = ctl; S.lastMouse = -1e9; S.camPitch = .22; cue('step_run', .4); wake.on(ride);
     return true;
@@ -83,7 +91,12 @@ export async function create(ctx) {
   }
   /** ends the ride at once: the walker stands on the jetty again (stay: false) or wherever something else has taken them */
   function end(stay = false) {
-    const r = ride; if (!r) return; ride = null; wake.off(); const S = st(); if (S.seat === r.ctl) S.seat = null; if (hull) hull.geometry.setDrawRange(0, parts.end);
+    const r = ride; if (!r) return; ride = null; wake.off(); const S = st();
+    if (S.seat === r.ctl) {
+      S.seat = null;
+      if (S.camFloor === WY + .7) S.camFloor = r.floor;
+    }
+    if (hull) hull.geometry.setDrawRange(0, parts.end);
     if (!stay) { const o = r.p.F.out(...R.STEP[r.kind], {}); S.pos.set(o.x, WY + R.DECK.top, o.z); S.vy = 0; S.onGround = true; }
     chip?.remove(); chip = null; if (hull && here) { move(0, 0); if (craft !== 'duck' && !here.shut) boat('duck'); park(); }
   }
@@ -95,7 +108,7 @@ export async function create(ctx) {
   // walking.js calls this instead of the walk while the player is in the boat
   function control(ctl, dt) {
     const r = ride, S = st(), g = G(); if (!r || r.ctl !== ctl) { if (S.seat === ctl) S.seat = null; return false; }
-    if (S.mode !== 'walk' || dead || hypot(S.pos.x - r.at.x, S.pos.z - r.at.z) > 6) { end(true); return false; } // flown off or carried away
+    if (!r.current() || S.seat !== ctl || S.mode !== 'walk' || dead || hypot(S.pos.x - r.at.x, S.pos.z - r.at.z) > 6) { end(true); return false; } // flown off or carried away
     dt = min(.1, max(0, dt || 0)); const b = r.b, f = r.p.F, area = r.p.area, A = r.doing.arg; r.t += dt; let go = 0, turn = 0, run = false;
     sea(r, dt);
     if (r.phase === 'free') {
@@ -153,30 +166,46 @@ export async function create(ctx) {
   }
 
   // ---- the wake all boats share. One more boat in the list; d far away keeps it out of the engine sounds (../sfx/world-sounds.js)
-  const wake = (() => { let M = null, was = null, mine = null; return {
-    on(r) { M = movers(); was = M.update; mine = { id: 'pedalo', kind: 'pedalo', len: 2.8, wid: 1.4, x: r.b.x, y: WY, z: r.b.z, v: 0, fx: 0, fz: 1, moved: true, d: 1e9 }; const f = was; M.update = (n, L) => { const o = f(n, L), b = r.b; mine.x = b.x; mine.z = b.z; mine.v = r.phase === 'tow' ? 1.95 : min(1.95, .4 + abs(b.v)); mine.fx = sin(b.yaw); mine.fz = cos(b.yaw); if (!o.boats.includes(mine)) o.boats.push(mine); return o; }; M.update.of = r; },
-    off() { if (M && M.update.of) { M.update = was; M.out.boats = M.out.boats.filter(b => b !== mine); } M = null; } }; })();
+  const wake = {
+    on(r) {
+      const M = movers(), was = M.update, mine = { id: 'pedalo', kind: 'pedalo', len: 2.8, wid: 1.4, x: r.b.x, y: WY, z: r.b.z, v: 0, fx: 0, fz: 1, moved: true, d: 1e9 };
+      const update = (n, L) => {
+        const o = was(n, L); if (!r) return o;
+        const b = r.b; mine.x = b.x; mine.z = b.z; mine.v = r.phase === 'tow' ? 1.95 : min(1.95, .4 + abs(b.v)); mine.fx = sin(b.yaw); mine.fz = cos(b.yaw);
+        if (!o.boats.includes(mine)) o.boats.push(mine); return o;
+      };
+      M.update = update;
+      this.off = () => {
+        if (M.update === update) M.update = was;
+        M.out.boats = M.out.boats.filter(b => b !== mine); r = null; this.off = null;
+      };
+    },
+  };
 
   const once = {}; // stable objects for the E key
   return {
     near(x, z, out) {
-      if (!here || !land) return; const p = here, f = p.F;
-      if (ride) { if (ride.phase !== 'free') return; const b = ride.b, home = near(ride); if (home) out.push({ kind: 'sight', x, z, d: 0, r: 2, low: -2, icon: '🛟', name: tr('선착장'), label: tr('배를 대고 내리기'), s: once, run: () => Promise.resolve(dock()) }); else out.push({ kind: 'sight', x, z, d: 0, r: 2, low: -2, icon: '🛟', name: tr('구조정'), label: tr('구조정을 불러 돌아가기'), s: once, run: () => Promise.resolve(call(false)) }); return; }
+      if (dead || !here || !land) return; const p = here, f = p.F, berth = land, same = visitor(ctx), current = () => berth === land && same();
+      if (ride) { if (ride.phase !== 'free') return; const r = ride, home = near(r), valid = () => ride === r && current() && st().seat === r.ctl && near(r) === home; if (home) out.push({ kind: 'sight', x, z, d: 0, r: 2, low: -2, icon: '🛟', name: tr('선착장'), label: tr('배를 대고 내리기'), s: once, run: () => Promise.resolve(!valid() || dock()) }); else out.push({ kind: 'sight', x, z, d: 0, r: 2, low: -2, icon: '🛟', name: tr('구조정'), label: tr('구조정을 불러 돌아가기'), s: once, run: () => Promise.resolve(!valid() || call(false)) }); return; }
       if (abs(st().pos.y - WY - R.DECK.top) > 1.4) return;
       for (const kind of p.kayak ? ['duck', 'kayak'] : ['duck']) {
         const o = f.out(...R.STEP[kind], V), d = hypot(o.x - x, o.z - z); if (d > 2.4) continue; const s = R.state(p, kind, month(), hour());
         const label = s.open ? tr(kind === 'duck' ? '오리배 타기, 30분 {n}원' : '카약 타기, 30분 {n}원', { n: R.PRICE[kind].toLocaleString('en-US') }) : tr(s.why === 'rest' ? '겨울 휴장, {m}월에 열어요' : s.why === 'season' ? '카약은 6월부터 8월까지' : '영업 {a}시부터 {b}시까지', { m: s.month, a: s.from, b: s.to });
-        out.push({ kind: 'sight', x: o.x, z: o.z, d, r: 2.2, low: -1, icon: kind === 'duck' ? '🦆' : '🛶', name: tr(kind === 'duck' ? '오리배' : '카약'), label, run: () => board(kind) });
+        out.push({ kind: 'sight', x: o.x, z: o.z, d, r: 2.2, low: -1, icon: kind === 'duck' ? '🦆' : '🛶', name: tr(kind === 'duck' ? '오리배' : '카약'), label, run: () => board(p, kind, current) });
       }
       // at the ticket window: the hours of today
-      const o = f.out(4.3, 2.5, V), d = hypot(o.x - x, o.z - z); if (d < 1.6) { const s = R.state(p, 'duck', month(), hour()); out.push({ kind: 'sight', x: o.x, z: o.z, d, r: 1.6, low: -1, icon: '🎫', name: tr('오리배 매표소'), label: tr('시간과 요금 보기'), run: () => { if (s.open) say('오리배 30분에 {n}원, 구명조끼는 무료입니다. 매표소 옆 끝에 있는 노란 배에 타세요. 오늘은 {b}시에 닫습니다.', { n: R.PRICE.duck.toLocaleString('en-US'), b: s.to }); else closed(p, 'duck', s); return Promise.resolve(true); } }); }
+      const o = f.out(4.3, 2.5, V), d = hypot(o.x - x, o.z - z); if (d < 1.6) { const { x, z } = o, s = R.state(p, 'duck', month(), hour()); out.push({ kind: 'sight', x: o.x, z: o.z, d, r: 1.6, low: -1, icon: '🎫', name: tr('오리배 매표소'), label: tr('시간과 요금 보기'), run: () => { if (!current() || !at(p, x, z, 1.6)) return Promise.resolve(true); if (s.open) say('오리배 30분에 {n}원, 구명조끼는 무료입니다. 매표소 옆 끝에 있는 노란 배에 타세요. 오늘은 {b}시에 닫습니다.', { n: R.PRICE.duck.toLocaleString('en-US'), b: s.to }); else closed(p, 'duck', s); return Promise.resolve(true); } }); }
     },
+    // The shared half-second check finds a jetty or a boat entering the 60 m bobbing range.
+    get animate() { const P = st().pos; return !!ride || !!hull && hypot(hull.position.x - P.x, hull.position.z - P.z) < 60; },
+    poll(P) { if (!this.animate) this.tick(.5, P); },
     tick(dt, P) {
+      if (dead) return;
       if ((look -= dt) <= 0) {
         look = .5; let best = null, d = 1e9; for (const p of places) { const e = hypot(p.F.x - P.x, p.F.z - P.z); if (e < d) { d = e; best = p; } }
         if (here && (here !== best || d > HIDE || here.shut !== here.rest.includes(month())) && !ride) hide(); if (!here && best && d < SHOW && Number.isFinite(G().heightAt(best.root[0], best.root[1]))) show(best);
       }
-      if (ride && st().seat !== ride.ctl) end(true); else if (!ride && hull && (light -= dt) <= 0) { const d = hypot(hull.position.x - P.x, hull.position.z - P.z); light = d < 60 ? 0 : .5; if (d < 60) park(); }
+      if (ride && (!ride.current() || st().seat !== ride.ctl)) end(true); else if (!ride && hull && (light -= dt) <= 0) { const d = hypot(hull.position.x - P.x, hull.position.z - P.z); light = d < 60 ? 0 : .5; if (d < 60) park(); }
     },
     leave() { hide(); }, dispose() { dead = true; hide(); },
     // for tests and pictures: another month or hour, a shorter rental, rough water

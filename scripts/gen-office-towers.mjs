@@ -1,6 +1,8 @@
 // Office towers of Seoul that stood as low-poly boxes. LS Yongsan Tower was one block of 122 m over its whole lot, without its steps.
 // Hana Bank head office wore the mirror image of the hotel opposite as a band of upright fins.
 // node scripts/gen-office-towers.mjs --write | --check
+import { readFileSync } from 'node:fs';
+import { channels, hlodByte } from './lib/hlod-colour.mjs';
 import { gzipSync } from 'node:zlib';
 import { heightAt } from './bake-props.mjs';
 import { hideParcels, installSlab, pruneSigns, setUse } from './lib/slab-site.mjs';
@@ -87,13 +89,17 @@ const report=(name,{buffer,tris,low})=>console.log(name,{tris,low,bytes:buffer.l
   // Metres above sea of the pavement along Gwanak-ro. The lots keep one storey of street shops.
   const x=-2187,z=9297,dem=heightAt(x,z),ground=+(40.3-dem).toFixed(2);
   setUse('-5_18',[367],3);
+  // The two podiums are also in the station survey. Reinstalling the
+  // towers must not undo recolor-hlod --area snu-station.
+  const {buildings}=JSON.parse(readFileSync(new URL('../data/snu-station/north.json',import.meta.url),'utf8'));
+  const tint=index=>channels(buildings.find(b=>b.id==='-5_18/'+index).wall).map(v=>hlodByte(v));
   const site={
     id:'gwanak-weverpolis',name:'관악위버폴리스',english:'Gwanak Weverpolis',gu:'관악구',x,z,dem,h:+(ground+PEAK+5.6).toFixed(2),r:52,ground,
     cores:[[-2202.5,9318],[-2171,9275]],
     tile:'-5_18',pins:[{x:-2192,z:9308,h:73,name:'관악위버폴리스',english:'Gwanak Weverpolis'}],
     parcels:[
-      {index:367,was:72.8,h:6.2,tint:[172,166,152],at:[-2192.41,9308.39],key:'369ee0f06e41c862d0d38e5f61592584b88a8341b6d32aecce1c46ad6df2362b',pts:FRONT},
-      {index:368,was:57.8,h:6.2,tint:[160,158,150],at:[-2175.8,9283.35],key:'59ac3e0a254105b02b7d34506d4d47f539774cea1f57b51cbe665dbb0c052abb',pts:REAR},
+      {index:367,was:72.8,h:6.2,tint:tint(367),at:[-2192.41,9308.39],key:'369ee0f06e41c862d0d38e5f61592584b88a8341b6d32aecce1c46ad6df2362b',pts:FRONT},
+      {index:368,was:57.8,h:6.2,tint:tint(368),at:[-2175.8,9283.35],key:'59ac3e0a254105b02b7d34506d4d47f539774cea1f57b51cbe665dbb0c052abb',pts:REAR},
     ],
   };
   const {asset,coll}=await weverpolis(site);

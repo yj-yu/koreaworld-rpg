@@ -5,6 +5,7 @@
 // Estimates: which window sells what, where the desks stand, the desk itself, the drawings on the stamps (made here), the Jongmyo booth.
 // Cost: one mesh for the nearest desk (508 triangles), one for its stamp within 14 m (284), the Jongmyo booth (1,106), one attendant within 32 m.
 import * as C from './tickets-core.js';
+import { visitor as checkVisitor } from '../lib/visitor.js';
 import { drawStamp, drawPage, drawTicket, drawSign } from './tickets-art.js';
 import { palaceSites } from '../palaces/sites.js';
 import entrances from '../palaces/entrances.js';
@@ -116,9 +117,22 @@ export function create(K) {
     const id = w.p.id, s = state(id), f = fare(s), k = K.kept, day = today();
     if (!w.combi && !s.canEnter) { if (await reach(w, { sound: 'kiosk_tap', gain: .2 })) clerk(w, shutWords(s), 7); return; }
     if (s.phase === 'after' || s.phase === 'before') { clerk(w, nextWords(s)); return; }
-    let ok = false, paid = null; if (!await reach(w, { touch: () => { paid = K.pay(w.combi ? C.COMBINED.won : f.won).then(v => { ok = v; if (v) cue(f.won || w.combi ? 'card_pay' : 'note', .4); }); } })) return; await paid; if (dead) return;
+    // The hand can be interrupted between touching the reader and withdrawing.
+    // Confirm a paid admission even when there is no longer a window to show it at.
+    const current = checkVisitor(K), valid = () => current() && today() === day;
+    let paid;
+    const reached = await reach(w, { touch() {
+      paid = K.pay(w.combi ? C.COMBINED.won : f.won, valid).then(ok => {
+        if (!ok) return false;
+        if (w.combi) C.buyCombi(k, day); else C.buyDay(k, id, day);
+        K.save();
+        if (valid()) cue(f.won || w.combi ? 'card_pay' : 'note', .4);
+        return true;
+      });
+    } });
+    const ok = await paid;
+    if (!reached || dead || !valid()) return;
     if (!ok) { clerk(w, K.L('돈이 조금 모자라요.') + ' ' + K.L('한복을 입으면 무료예요.')); return; }
-    if (w.combi) C.buyCombi(k, day); else C.buyDay(k, id, day); K.save();
     clerk(w, w.combi ? K.L('네 궁궐과 종묘를 여섯 달 안에 한 번씩 볼 수 있어요.') : f.why ? K.L(WHY[f.why]) : K.L('문에서 표를 보여 주세요. {t}까지 볼 수 있어요.', { t: C.clock(s.close) }), 7); showTicket(id, { s: 3.2, how: w.combi ? 'combi' : f.won ? 'day' : '' });
   });
   function windowLabel(w) {

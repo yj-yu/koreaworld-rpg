@@ -18,6 +18,7 @@ function dropHeight(time) {
 }
 
 export function updateParkRide(carriage, ride, seconds) {
+  if (carriage.parkStep) return carriage.parkStep(dropHeight); // nearby park synchronises the existing mesh and its occupied seats
   if (ride === 'carousel') carriage.rotation.y = (seconds % 22) * (Math.PI / 11);
   if (ride === 'shot-drop') carriage.position.y = dropHeight(seconds);
 }

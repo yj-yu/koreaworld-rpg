@@ -8,23 +8,15 @@
 // The models stay in the scene on layer HIDDEN: signs, snow, shadows and rays go on reading them. A model that has just arrived draws
 // itself until the next batch is ready, and one that turns transparent takes its parts back.
 // globalThis.__koopBlocks.enabled = false gives every part back, to compare pictures.
+import { probe } from './block-watch.js';
+export { probe };
+
 export const HIDDEN = 27;
 const KIND = { 'Window frames': 'frames', 'Recessed lights': 'frames', Masonry: 'stone', 'Sky glazing': 'glass', 'Station screens': 'screens' };
 const NAME = /^lm-near-gangnam-(?!.*street$)/, WAIT = 1500, SLICE = 1.5, AT_LEAST = 3, REACH = 600, AHEAD = 200, SPARE = 4;
 // Attributes only one kind has, with their size. Where a block lacks one it reads 0.
 const EXTRA = { glass: { aPane: 4 }, stone: { aSoil: 1 } };
 
-const HOOKS = { v: ['common', 'uv_vertex', 'beginnormal_vertex', 'begin_vertex', 'project_vertex', 'worldpos_vertex', 'fog_vertex'],
-  f: ['common', 'map_fragment', 'color_fragment', 'roughnessmap_fragment', 'metalnessmap_fragment', 'normal_fragment_begin', 'normal_fragment_maps', 'emissivemap_fragment',
-    'lights_physical_fragment', 'lights_fragment_begin', 'lights_fragment_maps', 'lights_fragment_end', 'aomap_fragment', 'opaque_fragment', 'tonemapping_fragment', 'colorspace_fragment', 'fog_fragment'] };
-const stub = list => list.map(k => `#include <${k}>`).join('\n');
-
-// What a material's shader change adds, and the values it brings.
-export function probe(m, renderer) {
-  const s = { uniforms: {}, vertexShader: stub(HOOKS.v), fragmentShader: stub(HOOKS.f), defines: {} };
-  m.onBeforeCompile(s, renderer);
-  return { text: s.vertexShader + '\n//\n' + s.fragmentShader, uniforms: s.uniforms };
-}
 const flat = v => typeof v === 'number' || typeof v === 'boolean' ? [+v] : ArrayBuffer.isView(v) || Array.isArray(v) ? [...v] : v?.isVector2 || v?.isVector3 || v?.isVector4 || v?.isColor ? v.toArray() : null;
 const same = (a, b) => a === b || a.value === b.value || (x => x && x.every((v, i) => v === flat(b.value)[i]))(flat(a.value));
 
@@ -114,13 +106,21 @@ export function* join(dst, at, src, count, base) {
   for (let i = 0; i < count; i += 16384) { shift(dst, at, src, i, Math.min(i + 16384, count), base); yield; }
 }
 
+// Each of these arrays is allocated for a page, never a model's own
+// attribute. Dropping only the reference leaves megabytes waiting for GC.
+function uploaded() {
+  const a = this.array;
+  this.array = new a.constructor(0);
+  a.buffer.transfer?.(0);
+}
+
 export function createBlockDraw({ THREE, scene, renderer }) {
   const props = renderer.properties;
   // Only the WebGL renderer with real multi-draw gains from this. Everywhere else the models keep drawing themselves.
   if (!props?.get || !renderer.copyTextureToTexture || !renderer.extensions?.has?.('WEBGL_multi_draw')) return null;
   const C = THREE.ShaderChunk, probes = new WeakMap(), origin = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), back = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), eye = new THREE.Vector3();
-  let pages = [], sheets = null, job = null, seen = '', since = 0, dead = false, enabled = true;
+  let pages = [], sheets = null, pending = null, job = null, seen = '', since = 0, dead = false, enabled = true;
 
   const read = m => {
     let p = probes.get(m);
@@ -183,6 +183,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
       for (const k of ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'colorSpace', 'format', 'type']) tex[k] = first[k];
       tex.image = { data: null, width: wide, height: wide, depth }; tex.source.dataReady = false;
       const pack = first.wrapS === 1000 && first.wrapT === 1000 && first.minFilter === 1008 && Number.isInteger(Math.log2(wide)) && renderer.texPack?.array?.(wide, depth, first.colorSpace === 'srgb');
+      pending.texture = tex;
       if (pack) adopt(tex, pack.tex, first); else tex.needsUpdate = true;
       table = { tex, pack, bad: new Set(), size: wide, at: new Map(), depth, used: new Set(), free: () => [...Array(depth).keys()].filter(i => !table.used.has(i)) };
       yield;
@@ -260,7 +261,11 @@ export function createBlockDraw({ THREE, scene, renderer }) {
   }
 
   function* build(list) {
-    const table = yield* layers(list), made = [];
+    const made = [];
+    // A context restore or a departure can interrupt any yield below,
+    // including copying an attribute or waiting for a shader.
+    pending = { made };
+    const table = yield* layers(list);
     const home = new THREE.Vector3().setFromMatrixPosition(list[0].matrixWorld);
     for (const kind of new Set(list.map(o => KIND[o.material.name]))) {
       let own = list.filter(o => KIND[o.material.name] === kind);
@@ -271,15 +276,22 @@ export function createBlockDraw({ THREE, scene, renderer }) {
       let nv = 0, ni = 0;
       const items = own.map(mesh => { const g = mesh.geometry, e = { mesh, base: nv, first: ni, count: g.index.count, on: false, soil: null, soilVersion: -1 }; nv += g.attributes.position.count; ni += e.count; return e; });
       const g = new THREE.BufferGeometry(), index = new (nv > 65535 ? Uint32Array : Uint16Array)(ni);
+      const page = { kind, items, table, geometry: g };
+      made.push(page);
+      g.setIndex(new THREE.BufferAttribute(index, 1));
       yield* numbers(own);
       for (const k of names) {
         yield* numbers([own[0]]);
         const a = own[0].geometry.attributes[k], wide = a.itemSize === 3 && typed(a).BYTES_PER_ELEMENT < 4 ? 4 : a.itemSize, array = new (typed(a).constructor)(nv * wide);
-        for (const e of items) { yield* numbers([e.mesh]); yield* fill(array, e.base, wide, e.mesh.geometry.attributes[k]); }
         g.setAttribute(k, new THREE.BufferAttribute(array, wide, a.normalized));
+        for (const e of items) { yield* numbers([e.mesh]); yield* fill(array, e.base, wide, e.mesh.geometry.attributes[k]); }
       }
       for (const [k, wide] of Object.entries(extra)) {
         const array = new Float32Array(nv * wide);
+        const attr = new THREE.BufferAttribute(array, wide);
+        // Keep the page writable. Otherwise a late block can wake the whole buffer from the GPU.
+        if (k === 'aSoil') attr.setUsage(THREE.DynamicDrawUsage);
+        g.setAttribute(k, attr);
         for (const e of items) if (e.mesh.geometry.attributes[k]) {
           yield* numbers([e.mesh]);
           const src = e.mesh.geometry.attributes[k];
@@ -287,20 +299,15 @@ export function createBlockDraw({ THREE, scene, renderer }) {
           if (k === 'aSoil') { e.soil = src; e.soilVersion = src.version; }
           yield* fill(array, e.base, wide, src);
         }
-        const attr = new THREE.BufferAttribute(array, wide);
-        // Keep the page writable. Otherwise a late block can wake the whole buffer from the GPU.
-        if (k === 'aSoil') attr.setUsage(THREE.DynamicDrawUsage);
-        g.setAttribute(k, attr);
       }
       for (const e of items) { yield* numbers([e.mesh]); yield* join(index, e.first, e.mesh.geometry.index.array, e.count, e.base); }
-      g.setIndex(new THREE.BufferAttribute(index, 1));
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3000); // each part is tested by itself
       // Free the copies in main memory once they are on the graphics chip. aSoil stays: it is measured later, block by block.
-      for (const [k, a] of [...Object.entries(g.attributes), ['', g.index]]) if (k !== 'aSoil') a.onUpload(function () { this.array = new this.array.constructor(0); });
+      for (const [k, a] of [...Object.entries(g.attributes), ['', g.index]]) if (k !== 'aSoil') a.onUpload(uploaded);
       const n = Math.ceil(items.length / 16) * 16, blank = new THREE.DataTexture(new Uint8Array(4), 1, 1), blank1 = new THREE.DataTexture(new Uint8Array(4), 1, 1);
       blank1.channel = 1;
-      const page = { kind, items, table, blank, blank1, parts: new Float32Array(n * 4), suns: new Float32Array(n), uvs: new Float32Array(n * 4), uvs1: new Float32Array(n * 4),
-        places: new THREE.DataTexture(new Float32Array(4 * n * 4 * 4), 16, n, 1023, 1015), order: new THREE.DataTexture(new Uint32Array(n), n, 1, 1029, 1014), live: false, wide: index.BYTES_PER_ELEMENT };
+      Object.assign(page, { blank, blank1, parts: new Float32Array(n * 4), suns: new Float32Array(n), uvs: new Float32Array(n * 4), uvs1: new Float32Array(n * 4),
+        places: new THREE.DataTexture(new Float32Array(4 * n * 4 * 4), 16, n, 1023, 1015), order: new THREE.DataTexture(new Uint32Array(n), n, 1, 1029, 1014), live: false, wide: index.BYTES_PER_ELEMENT });
       page.order.needsUpdate = true; // a first picture with only part 0 in view changes nothing in it, and it would never have been sent
       // 16 texels wide: four parts in a row, more rows than needed
       // Both go up at once: with only part 0 in view the order never changes, and an unsent table draws nothing.
@@ -313,7 +320,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
       });
       yield; // the shader text is work of its own, and so is handing it to the driver below
       const look = paint(page);
-      if (!look) { g.dispose(); continue; }
+      if (!look) { drop(made.pop()); continue; }
       page.text = look.text; page.ready = look.ready; page.queue = [...items];
       const mesh = page.mesh = Object.assign(new THREE.Mesh(g, look.m), {
         name: 'gangnam-blocks-' + kind, isBatchedMesh: true, frustumCulled: false, receiveShadow: true, castShadow: false,
@@ -324,7 +331,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
       mesh.position.copy(home); mesh.updateMatrixWorld();
       yield true;
       yield* ready(mesh);
-      scene.add(mesh); made.push(page); // still draws nothing, but its data goes up
+      scene.add(mesh); // still draws nothing, but its data goes up
       yield true; yield true;
     }
     return { table, made };
@@ -372,9 +379,13 @@ export function createBlockDraw({ THREE, scene, renderer }) {
   };
   function drop(page) {
     for (const e of page.items) if (e.mesh.parent) give(e, false);
-    page.mesh?.removeFromParent(); page.mesh?.geometry.dispose(); page.mesh?.material.dispose(); page.places.dispose(); page.order.dispose(); page.blank.dispose(); page.blank1.dispose();
+    page.mesh?.removeFromParent();
+    globalThis.__koopRest?.discard?.(page.geometry);
+    page.geometry.dispose(); page.mesh?.material.dispose();
+    page.places?.dispose(); page.order?.dispose(); page.blank?.dispose(); page.blank1?.dispose();
   }
   function finish({ table, made }) {
+    pending = null;
     const old = pages;
     if (sheets && sheets !== table) sheets.tex.dispose();
     sheets = table; pages = made;
@@ -398,7 +409,9 @@ export function createBlockDraw({ THREE, scene, renderer }) {
     const look = paint(page);
     if (!look) return;
     const stand = Object.assign(new THREE.Mesh(page.mesh.geometry, look.m), { isBatchedMesh: true, receiveShadow: true, _matricesTexture: page.places, _indirectTexture: page.order, _colorsTexture: null });
+    pending = { made: [], material: look.m };
     yield* ready(stand);
+    pending = null;
     if (!pages.includes(page)) return look.m.dispose();
     const old = page.mesh.material; page.mesh.material = look.m; page.text = look.text; page.ready = look.ready; old.dispose();
     for (const e of page.items) if (!page.ready.includes(e)) give(e, false);
@@ -406,20 +419,34 @@ export function createBlockDraw({ THREE, scene, renderer }) {
 
   function run(steps, done) {
     let hold = false;
-    job = () => {
+    const step = () => {
       const t0 = performance.now();
       try {
         do { const r = steps.next(); if (r.done) { job = null; done?.(r.value); return; } hold = !!r.value; } while (!hold && performance.now() - t0 < SLICE);
       } catch (e) { job = null; enabled = false; reset(); console.warn('Gangnam blocks', e); return; }
-      requestAnimationFrame(() => job?.());
+      requestAnimationFrame(resume);
     };
-    requestAnimationFrame(() => job?.());
+    const resume = () => { if (job === step) step(); };
+    job = step;
+    requestAnimationFrame(resume);
   }
-  function reset() { job = null; for (const p of pages) drop(p); pages = []; sheets?.tex.dispose(); sheets = null; seen = ''; for (const o of [...scene.children]) if (/^gangnam-blocks-/.test(o.name)) o.removeFromParent(); }
+  function reset() {
+    job = null;
+    if (pending) {
+      for (const p of pending.made) drop(p);
+      pending.texture?.dispose();
+      pending.material?.dispose();
+      pending = null;
+    }
+    for (const p of pages) drop(p);
+    pages = []; sheets?.tex.dispose(); sheets = null; seen = '';
+  }
 
   function tick(now = performance.now()) {
     if (dead) return;
-    const list = find(), key = list.map(o => o.uuid).join();
+    const list = find();
+    if (enabled && !list.length && (job || pages.length || sheets)) return reset();
+    const key = list.map(o => o.uuid).join();
     for (const p of pages) for (const e of p.items) if (e.mesh.parent) {
       give(e, enabled && p.ready.includes(e) && fits(e.mesh));
       const s = e.mesh.geometry.attributes.aSoil, to = p.mesh.geometry.attributes.aSoil; // measured one block a second (hero-signs.js)
@@ -433,7 +460,6 @@ export function createBlockDraw({ THREE, scene, renderer }) {
     if (job || !enabled) return;
     const has = new Set(pages.flatMap(p => p.items.map(e => e.mesh)));
     if (list.length && now - since > WAIT && (pages.tried !== key) && list.some(o => !has.has(o))) { pages.tried = key; const tried = key; return run(build(list), r => { finish(r); if (!r.table.retry) pages.tried = tried; }); }
-    if (!list.length && pages.length) return reset();
     const stale = pages.find(p => {
       const text = e => read(e.mesh.material).text, shown = p.items.filter(inView);
       return shown.length && text(shown[0]) !== p.text && shown.every(e => text(e) === text(shown[0])) || p.items.some(e => !p.ready.includes(e) && text(e) === p.text);
@@ -442,10 +468,16 @@ export function createBlockDraw({ THREE, scene, renderer }) {
   }
   const lost = () => reset();
   renderer.domElement.addEventListener?.('webglcontextrestored', lost);
-  const timer = setInterval(tick, 500);
-  return globalThis.__koopBlocks = {
+  const api = globalThis.__koopBlocks = {
     tick, get pages() { return pages; }, get busy() { return !!job; },
     get enabled() { return enabled; }, set enabled(on) { enabled = !!on; if (!on) for (const p of pages) { p.live = false; for (const e of p.items) give(e, false); } else for (const p of pages) { p.live = true; for (const e of p.items) give(e, p.ready.includes(e) && fits(e.mesh)); } },
-    dispose() { dead = true; clearInterval(timer); renderer.domElement.removeEventListener?.('webglcontextrestored', lost); reset(); },
+    dispose() {
+      if (dead) return;
+      dead = true;
+      renderer.domElement.removeEventListener?.('webglcontextrestored', lost);
+      reset();
+      if (globalThis.__koopBlocks === api) delete globalThis.__koopBlocks;
+    },
   };
+  return api;
 }

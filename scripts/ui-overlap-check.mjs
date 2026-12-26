@@ -981,17 +981,15 @@ async function checkMapTravel(p, touch) {
   // One press sets the destination: the map stays open, nobody is moved, and the ways to get there are offered.
   const press = () => touch ? p.touchscreen.tap(pt.x, pt.y) : p.mouse.click(pt.x, pt.y);
   await press();
-  await p.locator('#map-place #mp-taxi').waitFor({ state: 'visible' });
+  for (const id of ['mp-taxi', 'mp-warp']) await p.locator('#map-place #' + id).waitFor({ state: 'visible' });
   await p.waitForFunction(() => window.__game.map.phoneGoal, null, { timeout: 60000 });
   const stayed = await p.evaluate(({x, z}) => {
     const { st, map } = window.__game;
-    return map.bigOpen && Math.hypot(st.pos.x - x, st.pos.z - z) < 1 && !/순간이동|Teleport/i.test(document.getElementById('bigmap').innerText);
+    return map.bigOpen && Math.hypot(st.pos.x - x, st.pos.z - z) < 1;
   }, from);
-  if (!stayed) throw Error('Choosing a destination moved the player or offered a jump');
+  if (!stayed) throw Error('Choosing a destination moved the player');
   await activate('#mp-clear');
   await p.waitForFunction(() => !window.__game.map.phoneGoal && document.getElementById('map-place').hidden);
-  // The jump is for development only (src/main.js map.onPick).
-  await p.evaluate(() => { window.__koopTeleport = true; });
   // Hold only the first destination's terrain. A real click on a second
   // location must not wait for it or jump back when its tiles finally arrive.
   const previous = quality && await p.evaluateHandle(() => {
@@ -1008,6 +1006,7 @@ async function checkMapTravel(p, touch) {
     }
   });
   await press();
+  await activate('#mp-warp');
   await p.waitForFunction(({x, z}) => {
     const {st, map} = window.__game;
     return !map.bigOpen && !document.pointerLockElement && !document.getElementById('ui-place').open &&
@@ -1021,7 +1020,6 @@ async function checkMapTravel(p, touch) {
     await previous.dispose();
     if (!kept) throw Error('Late terrain replaced the last map choice');
   }
-  await p.evaluate(() => { delete window.__koopTeleport; });
 }
 
 // 28차 비평: 큰 창 여섯(My life, Friends, Quests, Search, 메뉴, 큰 지도)을 차례로 열고, 서울 밖처럼 긴 지금 장소 글을 넣어 머리 줄을 잰다 (__uo.heads)

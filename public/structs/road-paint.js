@@ -158,7 +158,7 @@ function samseong(hd,{stops,crossings,bars}) {
 // tests/road-paint.mjs reprojects all six rows on the source paths.
 function workZone(ch,hd) {
   // Mojeongyo. See scripts/fit-mojeongyo-crossings.mjs. Preserve the HD traffic layer.
-  if(hd && ch?.tx===0 && ch.tz===-1 && medianSignature(ch,hd)===3106347879)return {
+  if(hd && ch?.tx===0 && ch.tz===-1 && medianSignature(ch,hd)===237301236)return {
     ...hd,crossings:Object.assign(hd.crossings.slice(),{
       3:[100.912705,-275.680409,0.99578,0.091769,8.1,2.354324],
       4:null,

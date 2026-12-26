@@ -1,0 +1,14 @@
+{
+  "id": "gwangtonggwan",
+  "kind": "landmark",
+  "name": "Gwangtonggwan on Namdaemun-ro (광통관)",
+  "files": ["models/heroes/gwangtonggwan.glb"],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.98317328673, 37.56772315539],
+  "notes": "Original procedural model and painted day and night atlas from scripts/gen-gwangtonggwan.mjs. The 22-point parcel 0_-1 #237 and its 7 m source height stay in the map. The historical description at https://ko.wikipedia.org/wiki/광통관 identifies two storeys of red brick and stone with applied pilasters and paired domes. Visual references only, from Wikimedia Commons. The northwest view and eaves detail from June 2007 are https://commons.wikimedia.org/wiki/File:Gwangtonggwan.jpg and https://commons.wikimedia.org/wiki/File:Gwangtonggwan2.jpg . The southwest view from 6 December 2025 is https://commons.wikimedia.org/wiki/File:Seoul_CBD_along_Namdaemunro.jpg . The seven openings on the recessed upper front include three round arches below the central fanlight. The end pavilions have circular windows. The dimensions, 17.05 m tip height, roof pitches, door positions, stonework, tones and night lighting are estimates. The returns are partly visible. The rear wing and its flat roof are inferred from the parcel. No sign artwork, logo or photo is embedded."
+}

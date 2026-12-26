@@ -651,15 +651,10 @@ export function museumPlatforms({ x0, x1, z0, z1, dir }) {
   return slabs;
 }
 
-export function peaceGateBlockPts(s, inset = 0) {
-  const o = PEACE_GATE_SPEC, hd = o.halfD - inset, x0 = o.passHW + inset;
-  const pts = [[s * x0, -hd]];
-  for (let k = 0; k <= 8; k++) {
-    const lz = -hd + (2 * hd * k) / 8;
-    pts.push([s * (o.tipIn + (o.halfL - o.tipIn) * (lz / o.halfD) ** 2 - inset), lz]);
-  }
-  pts.push([s * x0, hd]);
-  return pts;
+// 세계평화의문 양쪽 주탑만 지상까지 닿는다. 폭은 공식 정면 사진에서 추정.
+export function peaceGateBlockPts(s) {
+  const { wing, halfD: d } = PEACE_GATE_SPEC, a = s * wing.xIn, b = a + s * 4.9;
+  return [[a, d], [b, d], [b, -d], [a, -d]];
 }
 
 export function pointInLocalPoly(x, z, P) {
@@ -999,7 +994,7 @@ function buildLandmarkFootprints(lm, gy) {
     return out;
   }
   if (id === 'peace-gate') {
-    // 중앙 통로(|lx| < passHW − 0.35)와 양면 진입 홈을 비우고 오목 끝단 본체 2동 + 성화대 기단만 충돌 처리
+    // 올림픽공원 9경 사진 1~3. 두 주탑, 성화대 외의 광장은 보행 개방.
     const o = PEACE_GATE_SPEC, f = o.flame;
     // Meet the two stone surfaces, leaving the air over the flame clear.
     const a = f.lz - 3.1, b = f.lz + 3.1, h = f.y0 + .35;
@@ -1010,9 +1005,19 @@ function buildLandmarkFootprints(lm, gy) {
     });
     const q = o.basin, pan = s => [[s * q.x0, q.z0], [s * q.x1, q.z0], [s * q.x1, q.z1], [s * q.x0, q.z1]];
     lm.plat = [{ pts: localFrame(null, o.ry).R(deck), h }, ...[-1, 1].map(s => ({ pts: localFrame(null, o.ry).R(pan(s)), h: q.y }))];
+    // 포물선 지붕을 따라 주탑의 높이 판정을 나눈다.
+    const piers = [], dz = o.halfD / 4, w = o.wing;
+    const rise = (24 - w.yIn) * (dz / w.hd) ** 2;
+    for (const s of [-1, 1]) {
+      const [[l], [r]] = peaceGateBlockPts(s);
+      for (const f of [-1, 1]) for (let i = 1; i <= 4; i++) {
+        const wall = rotPolyFootprint(x, z, l, r, f * i * dz, f * (i - 1) * dz, o.ry, gy + w.yIn + rise * i * i);
+        wall.ridge = [...wall.pts.subarray(0, 4), rise * (2 * i - 1), dz, 0];
+        piers.push(wall);
+      }
+    }
     return [
-      localPolyFootprint(x, z, peaceGateBlockPts(-1, -0.35), o.ry, gy + o.bodyTop + 0.65),
-      localPolyFootprint(x, z, peaceGateBlockPts(1, -0.35), o.ry, gy + o.bodyTop + 0.65),
+      ...piers,
       localPolyFootprint(x, z, deck, o.ry, gy + h),
       localPolyFootprint(x, z, curb, o.ry, gy + h + .75),
     ];
@@ -1892,10 +1897,8 @@ export function* landmarkSteps({
     for (const m of allMats) m.dispose();
     if (coll?.extra) {
       if (coll.viewWalls === viewWalls) delete coll.viewWalls;
-      for (const fp of footprints) {
-        const index = coll.extra.indexOf(fp);
-        if (index !== -1) coll.extra.splice(index, 1);
-      }
+      // Retire inline and streamed walls together, including the cached landing surface.
+      if (footprints.length) coll.removeExtra(footprints);
     }
   }
 

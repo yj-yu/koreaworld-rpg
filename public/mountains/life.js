@@ -1,0 +1,57 @@
+// What happens on the summits while a player is there: noting the climb, the prompts of the E key (name stone, a hiker's greeting, the board at a park gate),
+//   the hiker who rests there, the sea of clouds. Made by index.js when a summit or a gate is near and thrown away afterwards. No panel: toasts only.
+import { makeKit } from '../visit/kit.js';
+import { PEAKS, metres, xz } from './peaks.js';
+import { gentle } from '../nature/hill-tops.js';
+import { summit, loaded } from './tops.js';
+import { GATES, reading } from './gates.js';
+import { climb, onTop, next, LISTED } from './record.js';
+import { told } from './facts.js';
+import { resting, cloudSea, cloudMorning, cloudTop } from './season.js';
+import { today, hour, wind, tempAt } from './state.js';
+import { createHiker } from './hiker.js';
+import { createClouds } from './clouds.js';
+const { hypot, min } = Math, FAMOUS = new Set(['seorak', 'jiri', 'deogyu', 'taebaek', 'sobaek', 'mudeung', 'wolchul', 'chiak', 'hwangmae', 'sinbul']);
+const gates = GATES.map(g => { const [x, z] = xz(g.lat, g.lon); return { ...g, x, z }; }), HELLO = ['수고하셨어요. 정상이에요!', '안녕하세요. 여기 앉아 쉬다 가세요.', '반갑습니다. 조심히 내려가세요.'];
+
+export function createLife({ THREE, env, scene }) {
+  const K = makeKit({ THREE, scene, place: { id: 'peaks' } }), G = K.G, clouds = createClouds(THREE, scene); let here = null, hiker = null, valley = 0, fog = 0, stood = 0;
+  /** the summit within r of the player, on its ground of now */
+  const top = (P, r) => { let b = null, bd = r; for (const p of PEAKS) { const d = hypot(p.x - P.x, p.z - P.z); if (d < bd + 260 && loaded(p.x, p.z, 60)) { const t = summit(p, env.H), e = hypot(t.x - P.x, t.z - P.z); if (e < bd) { bd = e; b = { p, id: p.id, i: p.i, x: t.x, y: t.y, z: t.z }; } } } return b; };
+  const leave = () => { hiker?.dispose(); hiker = here = null; };
+  const name = p => p.mountain === p.top ? p.top : `${p.mountain} ${p.top}`;
+  async function reach(p) {
+    const r = climb(K.kept, p.id, today().no); if (!r) return; K.save(); if (!r.first) { K.say('{name}에 다시 올랐어요. {n}번째예요.', { name: name(p), n: r.times }); return; }
+    K.say(p.listed ? '{name} {m} 정상! 100대 명산 가운데 {k}곳째예요. ({k}/{all})' : '{name} {m} 정상!', { name: name(p), m: metres(p), k: r.got, all: LISTED }); K.reward(p.ele > 1000 ? 60 : 40);
+    if (r.all) { K.say('섬과 서울 밖의 100대 명산을 모두 올랐어요!'); K.reward(500); }
+  }
+  function read(p) {
+    const f = told(p), q = next(K.kept, p.x, p.z), first = `${name(p)} ${metres(p)}`; K.say(first);
+    if (f) K.say(f); else if (q) K.say('가장 가까운 다음 산은 {name}이에요. 직선으로 {d}km예요.', { name: name(q), d: (hypot(q.x - p.x, q.z - p.z) / 1000).toFixed(1) });
+  }
+  return {
+    get here() { return here; }, clouds, get hiker() { return hiker; }, get fog() { return fog; },
+    /** twice a second */
+    tick(P) {
+      const t = top(P, 420); if (t?.id !== here?.id) { leave(); here = t; if (t) { valley = min(...[0, 1, 2, 3, 4, 5, 6, 7].map(i => env.H(t.x + 1800 * Math.sin(i * .785), t.z + 1800 * Math.cos(i * .785)))); if (!t.p.parts.bare) hiker = createHiker(K, t, gentle(env.H, t.x, t.z), env.free); } }
+      else if (t) here = t; if (!here) { fog = 0; return; }
+      const d = today(), h = hour(), W = G().weather, far = hypot(here.x - P.x, here.z - P.z), rest = resting({ hour: h, month: d.m, weekend: d.week % 6 === 0, mode: W?.mode, temp: tempAt(here.y), fame: FAMOUS.has(here.id) ? 1.2 : .7 });
+      hiker?.want(rest && !env.low, d.no, far); // on low settings one person is half a millisecond a frame: the top stays empty
+      stood = K.onFoot() && onTop(P, here) ? stood + 1 : 0; if (stood === 4) reach(here.p); // two seconds on the top
+      fog = P.y > here.y - 150 && cloudMorning(d.no, here.i, d.m) ? cloudSea({ hour: h, month: d.m, clear: (W?.mode || 'clear') === 'clear', wind: wind().ms, wet: W?.wet || 0, top: here.y }) : 0;
+    },
+    /** every frame while something here moves */
+    step(dt) { const P = G().st.pos; hiker?.step(dt, P); if (here) clouds.step(dt, fog, P.x, cloudTop(here.y, valley), P.z, wind().to, scene.fog?.color, G().sunDir || G().env?.sunDir); else if (clouds.on) clouds.step(dt, 0, P.x, P.y - 200, P.z, [1, 0]); },
+    get moving() { return !!hiker?.who || fog > 0 || clouds.on; },
+    /** what the E key offers at (x, z) */
+    near(x, z, out) {
+      if (!K.onFoot()) return; const put = (at, d, r, icon, label, run) => out.push({ kind: 'visit', s: at, x: at.x, z: at.z, d, r, low: -1, icon, label: K.L(label), run });
+      const A = hiker?.who, away = A ? hypot(A.x - x, A.z - z) : 9; if (away < 3) return put(A, away, 3, '👋', '인사하기', () => { A.meet = .01; K.say(HELLO[(A.home.age + here.i) % HELLO.length]); });
+      if (here) { const d = hypot(here.x - x, here.z - z); if (d < 9) put(here, d, 9, '⛰️', '정상석 읽기', () => read(here.p)); return; }
+      for (const g of gates) { const d = hypot(g.x - x, g.z - z), r = g.off + 9; if (d < r && d > g.off * .5) { put(g, d, r, '📋', '입산 안내판 보기', () => K.say(...reading(today(), hour()))); return; } }
+    },
+    dispose() { leave(); clouds.dispose(); K.clear(); },
+  };
+}
+/** Is there a summit within r or a gate within 90 m? */
+export const worth = (x, z, r) => PEAKS.some(p => Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) || gates.some(g => hypot(g.x - x, g.z - z) < g.off + 90);

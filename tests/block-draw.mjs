@@ -92,6 +92,27 @@ blocks[0].children[3].material.emissiveIntensity = 1.2; show(); assert.ok(Math.a
 assert.deepEqual([...draw.pages.find(p => p.kind === 'frames').suns.subarray(0, 4)], [1, 0, 1, 0], 'lights take no shadow, frames do');
 blocks[0].visible = false; assert.equal(show().mesh._multiDrawCount, 1); blocks[0].visible = true;
 
+// Uploading the batch must release only its private copies, even before
+// the next collection. The original geometry is still used for picking.
+const owned = new Set();
+const isReleased = a => !a.byteLength;
+const source = parts.map(o=>o.geometry.attributes.position.array);
+for (const p of draw.pages) {
+  const g = p.mesh.geometry;
+  owned.add(g);
+  for (const [k, a] of [...Object.entries(g.attributes),['index', g.index]]) {
+    const bytes = a.array, n = a.count;
+    assert.ok(bytes.length);
+    a.onUploadCallback();
+    assert.equal(a.count,n);
+    if (k === 'aSoil') assert.ok(bytes.byteLength && a.array === bytes);
+    else {
+      assert.equal(a.array.byteLength,0);
+      if (ArrayBuffer.prototype.transfer) assert.ok(isReleased(bytes),'the old upload should not wait for GC');
+    }
+  }
+}
+assert.ok(source.every(a=>a.byteLength));
 // Street dirt is measured later. A see-through part goes back to its own mesh.
 const stone = blocks[1].children[2], soil = new THREE.BufferAttribute(new Float32Array(stone.geometry.attributes.position.count).fill(99), 1); soil.needsUpdate = true;
 stone.geometry.setAttribute('aSoil', soil); stone.material.transparent = true; tick();
@@ -125,6 +146,13 @@ snow(glass[2], 3); blocks[2].visible = true; tick(); run(50); tick(); assert.not
 // Models that left are skipped, and switching off gives everything back.
 blocks[2].removeFromParent(); for (const o of [...blocks[2].children]) o.removeFromParent(); show();
 draw.enabled = false; assert.ok(blocks.slice(0, 2).flatMap(b => b.children).every(o => o.layers.mask === 1)); assert.equal(show().mesh._multiDrawCount, 0);
-draw.dispose(); assert.ok(!scene.children.some(o => /^gangnam-blocks/.test(o.name)));
+const gone = [];
+globalThis.__koopRest = { discard(g) { gone.push(g); } };
+draw.dispose(); draw.dispose();
+assert.equal(gone.length,owned.size);
+assert.deepEqual(new Set(gone),owned);
+assert.ok(source.every(a=>a.byteLength));
+delete globalThis.__koopRest;
+assert.ok(!scene.children.some(o => /^gangnam-blocks/.test(o.name)));
 console.log('[PASS] Gangnam blocks in one draw for each kind of part');
 process.exit(0);

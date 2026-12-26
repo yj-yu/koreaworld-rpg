@@ -17,7 +17,7 @@ import { CHUNK_SIZE, decodeChunk } from '../src/chunk-format.js';
 import { createKoreaStreamer } from '../src/korea-stream.js';
 import { setTrafficMeta } from '../src/props/streetlights.js';
 import { loadTrafficPack } from '../src/fleet/models.js';
-import { createTrafficManager } from '../src/traffic/index.js';
+import { createTrafficManager, setFleetSpecs } from '../src/traffic/index.js';
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
@@ -56,6 +56,7 @@ const streamer = {
 const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinity, kindAt: () => 1, push: () => null };
 const trafficMeta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/traffic-meta.json'), 'utf8')), ws = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static.json'), 'utf8'));
 setTrafficMeta(trafficMeta);
+setFleetSpecs(ws.fleetSpecs);
 await loadTrafficPack('models/traffic-pack.fmb');
 globalThis.__game = { env: { tod: 'noon' }, weekday: 3 }; // a Wednesday: the weekday rush curve (weekends, holidays: tests/korea-weekend-traffic.mjs)
 const st = { pos: new THREE.Vector3(0, 0, 0), mode: 'walk', yaw: 0, vy: 0, onGround: true };
@@ -119,8 +120,6 @@ function checkTurn(a) {
 // Count only connected edge changes with the same car and spawn generation.
 const flow = new Map();
 let passed = 0, busyPassed = 0, frozen = 0, boxWait = 0, entries = 0;
-// Cars make way for a siren and hold the queue behind them. How long is tested with the sirens, so the two waits pause around one.
-const siren = a => T.agents.some(q => q.active && q.sr && Math.hypot(q.motion[4] - a.motion[4], q.motion[6] - a.motion[6]) < 250);
 function passage() {
   for (const a of T.agents) {
     checkTurn(a);
@@ -158,10 +157,10 @@ function passage() {
     }
     v.previous = m[0];
     if (m[1] >= 0.5 || Math.abs(m[0] - v.at) > 0.5) { v.held = 0; v.at = m[0]; }
-    else if ((e.jc || e.ju) && !siren(a)) frozen = Math.max(frozen, ++v.held);
+    else if (e.jc || e.ju) frozen = Math.max(frozen, ++v.held);
     const L = T.graph.lights[a.bx];
     // Inside the crossing, excluding the stop line and a vehicle waiting on the exit side.
-    if (L && m[1] < 0.3 && Math.hypot(m[4] - L[0], m[6] - L[1]) < L[7] - 6 && !siren(a)) boxWait = Math.max(boxWait, ++v.blocked);
+    if (L && m[1] < 0.3 && Math.hypot(m[4] - L[0], m[6] - L[1]) < L[7] - 6) boxWait = Math.max(boxWait, ++v.blocked);
     else v.blocked = 0;
   }
 }

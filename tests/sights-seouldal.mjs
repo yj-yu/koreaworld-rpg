@@ -1,5 +1,6 @@
 // Seouldal of Yeouido Park: sites and budget, opening hours, winch, gondola walls, ticket rules
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { sculpt } from '../public/nature/kit.js';
 import { createSolids } from '../public/traffic-ext/moving-solids.js';
 import * as N from '../public/nature/seouldal.js';
@@ -36,13 +37,43 @@ import * as S from '../public/sights/seouldal.js';
   for (let y = 8; y < 138; y += .05) reg.move(b, 0, y, 0, 0, 1, .01, .01); assert.ok(Math.abs(st.pos.y - reg.topOf(b, st.pos.x, st.pos.z, 1e9)) < .1, `${st.pos.y}`); assert.equal(reg.under(st.pos), b); delete globalThis.__game;
 }
 { // ticket: refused without money, kept until it is used, given back in bad weather
-  let purse = 1000, said = []; const store = {}, W = { mode: 'clear' }, ctx = { G: () => ({ weather: W, npc: null, hands: null }), xz: () => [0, 0], P: { x: 0, y: 8, z: 0 }, st: { mode: 'walk' }, scene: { userData: {} }, hour: 15, month: 12, foot: true, tr: s => s, say: s => said.push(s), cue() {}, save: k => store[k] ||= {}, keep() {}, xp() {}, sculpt, get THREE() { throw Error('no renderer here'); }, async pay(n) { if (purse < n) return false; purse -= n; return true; } };
+  let purse = 1000, said = []; const store = {}, W = { mode: 'clear' }, ctx = { G: () => ({ weather: W, npc: null, hands: null }), xz: () => [0, 0], P: { x: 0, y: 8, z: 0 }, st: { mode: 'walk' }, scene: new THREE.Scene(), hour: 15, month: 12, foot: true, tr: s => s, say: s => said.push(s), cue() {}, save: k => store[k] ||= {}, keep() {}, xp() {}, sculpt, THREE, async pay(n) { if (purse < n) return false; purse -= n; return true; } };
   const m = S.create(ctx), [x, z, yaw] = N.AT, u = N.BOOTH[0], v = N.BOOTH[1] + 1.95, B = [x + Math.cos(yaw) * u + Math.sin(yaw) * v, z - Math.sin(yaw) * u + Math.cos(yaw) * v], one = () => { const o = []; m.near(...B, o); assert.equal(o.length, 1); return o[0]; };
-  m.build = null; process.on('unhandledRejection', () => {}); await one().run(); assert.ok(!store.seouldal.ticket && purse === 1000, 'no money, no ticket'); purse = 60000; ctx.hour = 9; await one().run(); assert.equal(purse, 60000, 'closed'); assert.ok(said.at(-1).includes('시부터')); ctx.hour = 15; await one().run(); assert.equal(purse, 35000); assert.equal(store.seouldal.ticket, 25000); await one().run(); assert.equal(purse, 35000, 'one ticket at a time'); W.mode = 'rain'; await one().run(); assert.equal(purse, 60000, 'fare back'); assert.equal(store.seouldal.ticket, 0);
+  [ctx.P.x, ctx.P.z] = B; await one().run(); assert.ok(!store.seouldal.ticket && purse === 1000, 'no money, no ticket'); purse = 60000; ctx.hour = 9; await one().run(); assert.equal(purse, 60000, 'closed'); assert.ok(said.at(-1).includes('시부터')); ctx.hour = 15; await one().run(); assert.equal(purse, 35000); assert.equal(store.seouldal.ticket, 25000); await one().run(); assert.equal(purse, 35000, 'one ticket at a time'); W.mode = 'rain'; await one().run(); assert.equal(purse, 60000, 'fare back'); assert.equal(store.seouldal.ticket, 0);
   { const o = []; m.near(B[0] + 9, B[1], o); assert.equal(o.length, 0); } m.leave();
 }
 { // looking for places from above
   const A = [[0, -1000], [1000, 0]]; assert.equal(S.lookedAt(0, 0, 0, -1, A), 0); assert.equal(S.lookedAt(0, 0, 1, .05, A), 1); assert.equal(S.lookedAt(0, 0, 0, 1, A), -1); assert.equal(S.lookedAt(0, 0, 1, -1, A), -1);
 }
 console.log('[PASS] sights-seouldal: hours, winch, gondola, ticket, views');
-process.exit(0);
+{ // A departure between two slices of the envelope cancels the remaining work. The same module may return.
+  const timers = new Map(), schedule = globalThis.setTimeout, clear = globalThis.clearTimeout;
+  let seq = 0, compiled = 0, disposals = 0;
+  globalThis.setTimeout = fn => (timers.set(++seq, fn), seq); globalThis.clearTimeout = id => timers.delete(id);
+  const next = async () => { const [id, cb] = timers.entries().next().value; timers.delete(id); cb(); await Promise.resolve(); };
+  const finish = async () => { while (timers.size) await next(); await Promise.resolve(); };
+  try {
+    const [x, z] = N.AT, p = new THREE.Vector3(x, 8 + N.CAR.floor, z + 2.5), st = { pos: p, mode: 'walk', camDist: 5 };
+    const scene = new THREE.Scene(), g = globalThis.__game = {
+      scene, st, weather: { mode: 'clear' }, heightAt: () => 8, renderer: { compileAsync: async () => { compiled++; } },
+      streamer: { collider: {}, hasTerrainAt: () => true }, npc: { guests: [] },
+    };
+    const saved = { ticket: 20000 }, m = S.create({ THREE, sculpt, G: () => g, scene, st, P: p, foot: true, xz: () => [0, 0],
+      month: 12, hour: 15, save: () => saved, keep() {}, cue() {}, say() {} });
+    m.tick(.05, p); assert.equal(timers.size, 1); await next();
+    const old = g.streamer.collider.solids, host = g.npc; assert.equal(old.list.length, 1); assert(host.guests.length > 0);
+    g.streamer.collider = {}; g.npc = { guests: [] }; m.leave();
+    assert.equal(timers.size, 0); assert.equal(old.list.length, 0); assert.equal(host.guests.length, 0);
+    m.tick(.05, p); await finish(); assert.equal(compiled, 1); assert.equal(scene.children.length, 1);
+    assert.equal(g.streamer.collider.solids.list.length, 1); assert.equal(saved.ticket, 20000);
+    const mesh = m.mesh; for (const a of [mesh.geometry, mesh.material]) a.addEventListener('dispose', () => disposals++);
+    for (let i = 0; i < 20; i++) m.tick(.05, p);
+    assert.equal(m.state.phase, 'wait'); assert.equal(saved.ticket, 0);
+    m.leave(); assert.equal(saved.ticket, 20000, 'stepping off before departure keeps the original ticket');
+    assert.equal(m.mesh, null); assert.equal(scene.children.length, 0); assert.equal(disposals, 2);
+    assert.equal(scene.userData.seouldalUp, false); assert.equal(g.npc.guests.length, 0); assert.equal(g.streamer.collider.solids.list.length, 0);
+    m.tick(.05, p); await next(); m.dispose(); await finish(); m.tick(.05, p); await m.build();
+    assert.equal(compiled, 1); assert.equal(scene.children.length, 0); assert.equal(timers.size, 0);
+  } finally { globalThis.setTimeout = schedule; globalThis.clearTimeout = clear; delete globalThis.__game; }
+}
+console.log('[PASS] seouldal visit cancellation and return');

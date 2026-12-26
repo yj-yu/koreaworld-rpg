@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Runs every node test in tests/*.mjs that does not need a browser, a few at a time, and compares the failures with a saved list.
-//   Browser tests (they import playwright, puppeteer or chromium) are skipped by reading their source, so a new one is skipped too.
+//   Browser tests (they import a browser package or the shared launch helper) are skipped by reading their source, so a new one is skipped too.
 //   Each test runs as `node tests/<name>.mjs` from the repo root in its own process group, with a time limit; its output goes to a log file.
 //   A test that fails (or times out) runs once more on its own after the others, as a test with a timing budget can miss it only because
 //   other tests load the machine: if it then passes it is FLAKY, counted apart and not as a failure (its first log is kept as
@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const KNOWN = path.join(ROOT, 'scripts/test-node-known.txt');
-const BROWSER = /\b(playwright|puppeteer|chromium)\b/;
+const BROWSER = /\b(playwright|puppeteer|chromium)\b|['"]\.\/helpers\/webgpu-browser\.mjs['"]/;
 // a timing budget failure: the error line names a time in ms ('longest 9.2 ms', 'route planning 41 ms', '12ms')
 const TIMING = /\d(?:\.\d+)?\s*ms\b/, TIMING_TRIES = 3;
 const loadAvg = () => os.loadavg().map(v => +v.toFixed(1));

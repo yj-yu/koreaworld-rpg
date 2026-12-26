@@ -47,15 +47,48 @@ for (const s of [-1, 1]) {
       const y = level(ray('heritage', s * x, 11.4, f * 18.42));
       ray('glow', s * x, y + .035, f * 20.3, 0, 0, -f);
     }
-    // At the uphill corner, look across just under the paint for a supporting pier.
-    for (const [x, z] of [[6.29, 16.16], [10.4, 5], [10.4, 13.5], [15.9, 5], [15.9, 13.5], [20.9, 5], [20.9, 13.5]]) {
-      const y = level(ray('heritage', s * x, 11.4, f * z));
-      const side = ray('stone', s * (x + .6), y - .025, f * z, -s, 0, 0);
-      assert.ok(Math.abs(side.distance - .6) < .03, 'pier meets wing');
+    // The park's views 01 and 02 show two deep piers and open cantilevers.
+    // https://www.ksponco.or.kr/olympicpark/menu.es?mid=a20107010000
+    // The 2005 view from the other side confirms the open plaza.
+    // https://commons.wikimedia.org/wiki/File:Olympic_Park_Seoul_2005.jpg
+    for (const z of [.1, 2.3, 5, 8.2, 11, 13.5, 15, 16.16]) {
+      const roof = level(ray('accent', s * 6, 28, f * z, 0, -1));
+      const painted = level(ray('heritage', s * 10.4, 11.4, f * z));
+      const outside = ray('stone', s * 10.4, painted - .025, f * z, -s, 0, 0);
+      const inside = ray('stone', s * 3.6, painted - .025, f * z, s, 0, 0);
+      assert.ok(Math.abs(outside.distance - 1.2) < .04, 'outer pier reaches wing');
+      assert.ok(Math.abs(inside.distance - .7) < .04, 'inner pier reaches wing');
+      const p = world(s * 6, 0, f * z);
+      const blocked = h => !!coll.push(p.clone(), .02, p.y + h);
+      assert.ok(coll.hits(p, .4) && blocked(heightAt(p.x, p.z) - p.y + 1.65), 'pier meets terrain');
+      assert.ok(blocked(roof - .1) && !blocked(roof + .19), 'collision follows the curved roof');
+    }
+    // These positions held the former rows of free-standing columns.
+    for (const x of [10, 10.4, 15.5, 15.9, 20.5, 20.9]) for (const z of [5, 13.5]) {
+      const p = world(s * x, 0, f * z), ground = heightAt(p.x, p.z);
+      const paint = ray('heritage', s * x, ground - p.y + .02, f * z);
+      assert.ok(paint.point.y - ground > 10, 'clear to underside of wing');
+      assert.ok(!coll.hits(p, .4) && !coll.push(p, .4, ground + 1.65), 'former column is walkable');
     }
   }
 }
 assert.equal(inks.size, 4, 'four colour fields');
+
+// Test four continuous routes below the wings. The two crossways run between
+// the ends of the piers and the basin lips. Check the meshes and the collider.
+function walk(x, z, dx, dz, distance) {
+  for (let t = 0; t < distance; t += .5) {
+    const p = world(x + t * dx, 0, z + t * dz);
+    p.y = heightAt(p.x, p.z) + 1.65;
+    assert.ok(!coll.hits(p, .4) && !coll.push(p, .4, p.y), 'open side route');
+    const cast = new Raycaster(p, local(dx, 0, dz), 0, .51);
+    assert.equal(cast.intersectObjects(group.children, false).length, 0, 'clear at eye height');
+  }
+}
+for (const s of [-1, 1]) {
+  walk(s * 10.2, -17, 0, 1, 34);
+  walk(-31, s * 17, 1, 0, 62);
+}
 
 const { lz, y0 } = spec.flame, rim = y0 + 1.1;
 assert.ok(coll.hits(world(0, 0, lz), .4));

@@ -10,7 +10,8 @@
 import { hash, tint, mix } from './kit.js';
 export const id = 'hill-tops', R = 260, FINE = 55;
 const { sin, cos, PI, hypot, max, min, abs, floor, atan2 } = Math, T2 = PI * 2;
-const GRAN = [.69, .655, .59], GREY = [.585, .57, .535], DARK = [.36, .35, .33], LICH = [.55, .575, .47], LICH2 = [.42, .45, .37], STEEL = [.6, .62, .63], CONC = [.62, .61, .58], SAND = [.6, .53, .41], INK = [.1, .1, .1], WOOD = [.33, .23, .16], STONE = [.6, .585, .55];
+const GRANITE = [[.69, .655, .59], [.585, .57, .535]], DARK = [.36, .35, .33], LICH = [.55, .575, .47], LICH2 = [.42, .45, .37], STEEL = [.6, .62, .63], CONC = [.62, .61, .58], SAND = [.6, .53, .41], INK = [.1, .1, .1], WOOD = [.33, .23, .16], STONE = [.6, .585, .55];
+let [GRAN, GREY] = GRANITE; // light and dark tone of the bare rock of the top that is being built (one at a time)
 // parts of each top. tor: height of the rock pile (m), sheet: size of the bare rock patch (m), stone: lines cut in the name stone, shape: n natural, c cut,
 //   post: lines of a park sign, flag, tri: survey point, rail: posts of the cable rail, cairn, beacon: mounds, heli, booth, pav, stele, hat: one big block on small ones
 const S = {
@@ -32,17 +33,17 @@ const S = {
 export async function load(env) { return (await env.json('nature/hill-tops.json')).rows.map(([k, , x, z], i) => ({ k, x, z, r: 14, i })); }
 export const sites = (d, x, z, r) => d.filter(s => abs(s.x - x) < r + 14 && abs(s.z - z) < r + 14);
 
-const nrm = v => { const l = hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
-const crs = (a, b, c) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; };
+export const nrm = v => { const l = hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+export const crs = (a, b, c) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; };
 // skin over rows of points (row by row, each row closed when ring): smooth shading from the shape itself; order so that outside is seen
-function skin(o, P, ring, col) {
+export function skin(o, P, ring, col) {
   const n = P.length, m = P[0].length, N = P.map(r => r.map(() => [0, 0, 0])), E = ring ? m : m - 1, F = [];
   for (let i = 0; i + 1 < n; i++) for (let j = 0; j < E; j++) { const k = (j + 1) % m; for (const t of [[i, j, i + 1, j, i + 1, k], [i, j, i + 1, k, i, k]]) { const c = crs(P[t[0]][t[1]], P[t[2]][t[3]], P[t[4]][t[5]]); if (hypot(...c) < 1e-7) continue; F.push([t, i, j]); for (let q = 0; q < 6; q += 2) for (let e = 0; e < 3; e++) N[t[q]][t[q + 1]][e] += c[e]; } }
   if (ring) for (const e of [0, n - 1]) if (hypot(P[e][0][0] - P[e][1][0], P[e][0][2] - P[e][1][2]) < 1e-6) { const s = [0, 1, 2].map(q => N[e].reduce((a, v) => a + v[q], 0)); N[e] = N[e].map(() => s); }
   for (const [t, i, j] of F) o.tri(P[t[0]][t[1]], P[t[2]][t[3]], P[t[4]][t[5]], col(i, j), [nrm(N[t[0]][t[1]]), nrm(N[t[2]][t[3]]), nrm(N[t[4]][t[5]])]);
 }
 // a weathered granite block: the round hull of a few cutting planes. Returns its surface: on(yaw, pitch) -> [point, normal] in its own frame
-function block(o, x, y, z, rx, ry, rz, yaw, seed, base, { rows = 6, sides = 11, p = 15, lean = .2 } = {}) {
+export function block(o, x, y, z, rx, ry, rz, yaw, seed, base, { rows = 6, sides = 11, p = 15, lean = .2 } = {}) {
   const h = k => hash(seed, k, 71), L = [];
   [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].forEach((v, i) => L.push([nrm(v.map((q, e) => q + (q ? 0 : (h(i * 5 + e) - .5) * 2 * lean))), .86 + .14 * h(i + 40)]));
   for (let i = 0; i < 5; i++) L.push([nrm([h(i + 50) - .5, (h(i + 60) - .3) * .9, h(i + 70) - .5]), .9 + .2 * h(i + 80)]);
@@ -67,7 +68,7 @@ function strip(o, B, S, col, off = .016) {
   for (let i = 0; i + 1 < P.length; i++) { const [a, b] = P[i], [d, c] = P[i + 1], T = (u, v, w) => { const f = crs(u[0], v[0], w[0]); if (hypot(...f) < 1e-7) return; f[0] * u[1][0] + f[1] * u[1][1] + f[2] * u[1][2] < 0 ? o.tri(u[0], w[0], v[0], col, [u[1], w[1], v[1]]) : o.tri(u[0], v[0], w[0], col, [u[1], v[1], w[1]]); }; T(a, b, c); T(a, c, d); }
 }
 function weather(o, B, seed) {
-  const h = k => hash(seed, k, 83), s = (B.rx + B.rz) / 2;
+  const h = k => hash(seed, k, 83), s = (B.rx + B.rz) / 2; o.at(B.x, B.y, B.z, B.yaw);
   for (let i = 0; B.ry > .5 && i < 2 + s * 2.2; i++) { const a = h(i) * T2, b = 1.05 - h(i + 9) * .45, l = .5 + h(i + 19) * .8, w = .02 + .05 * h(i + 29) * s; strip(o, B, [0, 1, 2, 3, 4, 5].map(k => [a + (h(i * 6 + k + 300) - .5) * .07, b - l * k / 5, w * [.5, 1, .8, .9, .5, .05][k] * (.6 + .7 * h(i * 6 + k + 400))]), mix(mix(B.col || GREY, GREY, .4), DARK, .3 + .3 * h(i + 39))); }
   for (let i = 0; i < 2 + s * 2.6; i++) { // lichen: ragged spots
     const a = h(i + 50) * T2, b = h(i + 60) * 1.3 - .1, r = .04 + .11 * h(i + 70) ** 2 * (1 + s * .5), c = mix(h(i + 80) > .4 ? LICH : LICH2, GREY, .35), P = k => { const t = k % 7 / 7 * T2, e = r * (.55 + .7 * hash(i, k % 7, seed)), [q, n] = B.hit(a - sin(t) * e / (s * max(.3, cos(b))), b + cos(t) * e / s); return [q.map((v, z) => v + n[z] * .014), n]; }, [q0, n0] = B.hit(a, b), Q = [q0.map((v, z) => v + n0[z] * .02), n0];
@@ -77,7 +78,7 @@ function weather(o, B, seed) {
   const a = h(99) * T2; strip(o, B, [0, 1, 2, 3, 4, 5].map(i => [a + (h(i + 110) - .5) * .12, 1.2 - i * .36, i % 5 ? .012 : .004]), [.27, .26, .24], .017);
 }
 // taegukgi on a cloth that hangs from (0, top) along +x: w long, 2/3 w high
-function flag(far, near, x, y, z, yaw, w, seed) {
+export function flag(far, near, x, y, z, yaw, w, seed) {
   const hh = w * 2 / 3, ph = hash(seed, 3) * 6, q = (u, v, e = 0) => { const s = u / w, a = .09 * w * s ** .7, k = s * 7.2 + v / hh * 1.1 + ph; return [u * .9, v - hh / 2 - .16 * w * s * s, a * sin(k) + e]; }, W = [.93, .93, .91], RED = [.76, .12, .18], BLU = [.07, .22, .5], BLK = [.07, .07, .08];
   const at = (o, e) => (a, b, c, col) => { const f = [a, b, c].map(p => q(p[0] + w / 2, p[1], e)); const n = nrm(crs(...f)), m = n.map(v => -v); o.tri(f[0], f[1], f[2], col, [n, n, n]); o.tri(f[0], f[2], f[1], col, [m, m, m]); };
   for (const o of [far, near]) o.at(x, y, z, yaw);
@@ -96,15 +97,19 @@ function flag(far, near, x, y, z, yaw, w, seed) {
   for (const e of [.007, -.007]) { const B = at(near, e); for (const [sx, sy, L] of sets) { const ux = sx * 3 / dl, uy = sy * 2 / dl; L.forEach((full, i) => { const c = r + D / 4 + D / 24 + i * D / 8, bar = (a, b) => { const c0 = c - D / 24, c1 = c + D / 24, P = (g, t) => [ux * g - uy * t, uy * g + ux * t]; B(P(c0, a), P(c1, a), P(c1, b), BLK); B(P(c0, a), P(c1, b), P(c0, b), BLK); }; if (full) { bar(-D / 4, 0); bar(0, D / 4); } else { bar(-D / 4, -D / 48); bar(D / 48, D / 4); } }); } }
 }
 // upright stone from an outline [[x, y], ...] (counter clockwise from the front), flat front at +d/2, broken edges
-function plate(o, L, d, col, b = .04) {
+export function plate(o, L, d, col, b = .04) {
   const m = L.reduce((a, p) => [a[0] + p[0] / L.length, a[1] + p[1] / L.length], [0, 0]), inn = L.map(p => [p[0] + (m[0] - p[0]) * b * 2 / hypot(p[0] - m[0], p[1] - m[1]), p[1] < .02 ? p[1] : p[1] + (m[1] - p[1]) * b * 2 / hypot(p[0] - m[0], p[1] - m[1])]), n = L.length;
   for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = L[i], c = L[j], e = inn[i], g = inn[j], k = tint(col, .86 + .14 * hash(i, n, 7)); o.quad([a[0], a[1], d / 2 - b], [c[0], c[1], d / 2 - b], [g[0], g[1], d / 2], [e[0], e[1], d / 2], tint(col, 1.04)); o.quad([a[0], a[1], -d / 2], [c[0], c[1], -d / 2], [c[0], c[1], d / 2 - b], [a[0], a[1], d / 2 - b], k); if (i && i < n - 1) { o.tri([...inn[0], d / 2], [...inn[i], d / 2], [...inn[i + 1], d / 2], col); o.tri([...L[0], -d / 2], [...L[i + 1], -d / 2], [...L[i], -d / 2], k); } }
 }
 
+/** The way the ground falls most gently from a top: people come up there, stones and signs look that way */
+export function gentle(H, x, z) { let fy = 0, best = 1e9; for (let i = 0; i < 12; i++) { const a = i / 12 * T2, v = abs(H(x, z) - H(x + sin(a) * 14, z + cos(a) * 14)); if (v < best) { best = v; fy = a; } } return fy; }
+/** s.c: the parts of a top outside Seoul (public/mountains), s.c.rock: its two rock tones */
 export function* build(s, env, out) {
-  const c = S[s.k], near = out.near, far = out.far, H = env.H, h = k => hash(s.i * 131 + 7, k, 3);
-  // the way the ground falls most gently: people come up there, stones and signs look that way
-  let fy = 0, best = 1e9; for (let i = 0; i < 12; i++) { const a = i / 12 * T2, v = abs(H(s.x, s.z) - H(s.x + sin(a) * 14, s.z + cos(a) * 14)); if (v < best) { best = v; fy = a; } } yield;
+  const c = s.c || S[s.k];
+  [GRAN, GREY] = c.rock || GRANITE;
+  const near = out.near, far = out.far, H = env.H, h = k => hash(s.i * 131 + 7, k, 3);
+  const fy = gentle(H, s.x, s.z); yield;
   // middle of the rocks: beside the paths, on free ground
   let X = s.x, Z = s.z; const big = c.tor || c.hat, need = big > 2 ? 3 : big ? 2.2 : c.beacon ? 2.6 : c.cairn > 2 ? 2 : 1.2;
   for (let i = 0; i < 26; i++) { const a = i * 2.4, r = i * .45; if (env.free(s.x + sin(a) * r, s.z + cos(a) * r, need)) { X = s.x + sin(a) * r; Z = s.z + cos(a) * r; break; } if (i % 3 === 2) yield; }

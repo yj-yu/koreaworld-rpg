@@ -29,7 +29,12 @@ gate.matrixAutoUpdate = false; gate.matrix.fromArray(node.getWorldMatrix()); gat
 const c = Math.cos(o.ry), s = Math.sin(o.ry);
 const local = (x, y, z) => new Vector3(c * x + s * z, y, c * z - s * x);
 const ray = (p, dy, dz) => new Raycaster(p, local(0, dy, dz)).intersectObject(gate)[0]?.distance ?? Infinity;
+// Both the light copy and the streamed model must sit on the same level
+// as the 10 m terrain tile. No half-metre jump as the tile comes in.
+const seat = e.y;
+assert.ok(Math.abs(seat - heightAt(e.x, e.z)) < .003, 'stale gate height');
 lm.update(e);
+assert.ok(Math.abs(seat - e.y) < .003, 'gate moves when approaching');
 for (const x of [-1, -.5, 0, .5, 1]) {
   for (const h of [.5, 1.6]) assert.ok(ray(local(x, h, 7), 0, -1) > 14, 'the middle is open at ' + x);
   for (let i = -80; i <= 80; i++) {

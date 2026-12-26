@@ -8,6 +8,7 @@
 //   month: they are not known here, so those Mondays are open. Number of shoppers by eye. Escalator .5 m/s, lift faster than the real one (12 s to 5F).
 // Drawing: the world is not drawn while inside. The room is a scene of its own with two meshes (stone and leaves, glass and water) and one 256 px picture drawn here (leaves, stone, signs), its
 //   light is painted into the corners. The people are those of the street (public/npc/npc.js guests).
+import { visitor } from '../lib/visitor.js';
 import { model, solids, free, open, hits, inVoid, wallD, escY, xmasAt, Y, W, D, DOOR, LIFT, ESC, CAFE, PHOTO, SEATS, TREE, BEDS, EAVE, POOL } from './hyundai-seoul-room.js';
 const { hypot, sin, cos, atan2, PI, min, max, abs, round, floor, exp } = Math;
 
@@ -36,21 +37,45 @@ export function picture(T) {
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 const SKY = { noon: 0x8fb6dc, morning: 0xa9c4dc, sunset: 0xd99a72, night: 0x0b1020 };
-const GO = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], wrap = a => atan2(sin(a), cos(a)), wait = ms => new Promise(r => setTimeout(r, ms));
+const GO = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], wrap = a => atan2(sin(a), cos(a));
 const floorName = l => ['1층', '2층', '3층', '4층', '5층'][l];
 
 export async function create(ctx) {
   const G = () => ctx.G(), o0 = ctx.xz(37.5259, 126.9284), doors = DOORS.map(([x, z]) => ({ x: o0[0] + x, z: o0[1] + z }));
   const [hol, ui] = await Promise.all([import('../lib/kr-holidays.js'), import('../interact/indoor-ui.js')]);
-  let cur = null, busy = false, panel = null;
+  if (ctx.signal?.aborted) return { dispose() {} };
+  let cur = null, busy = null, panel = null, css = null, dead = false, closeTimer;
+  const waits = new Map();
+  // 생성기가 대기 중이면 타이머와 함께 풀어 다음 단계에서 방문을 다시 확인한다.
+  function wait(ms) {
+    return new Promise(done => {
+      const id = setTimeout(() => { waits.delete(id); done(); }, ms);
+      waits.set(id, done);
+    });
+  }
+  function cancel() {
+    busy = null;
+    for (const [id, done] of waits) { clearTimeout(id); done(); }
+    waits.clear(); clearTimeout(closeTimer); fade.style.opacity = 0;
+  }
+  const live = c => c && cur === c && !dead && c.valid() && c.s.home === c.home && c.s.seat === control &&
+    c.s.mode === 'walk' && hypot(c.s.pos.x - c.px, c.s.pos.y - c.py, c.s.pos.z - c.pz) <= 3;
+  function nearby(d, r, run) {
+    const valid = visitor(ctx);
+    return () => {
+      if (dead || cur || busy || !valid() || !ctx.foot) return;
+      const p = ctx.st.pos;
+      if (hypot(p.x - d.x, p.z - d.z) < r) return run();
+    };
+  }
   const now = () => { const g = G()?.weekday, k = new Date(Date.now() + 324e5); return { wd: Number.isInteger(g) ? g : k.getUTCDay(), fest: hol.lunarPhase?.() === 2, month: k.getUTCMonth() + 1, day: k.getUTCDate() }; };
   const st0 = () => { const n = now(); return state(ctx.hour, n.wd, n.fest); };
   const npc = () => { const g = G(); return typeof g.npc === 'function' ? g.npc() : g.npc; };
 
   // ---- meshes
-  async function build(xmas, month) {
+  async function build(xmas, month, valid) {
     const T = ctx.THREE, it = model({ xmas, month, low: ctx.low }); let r, t0 = performance.now();
-    do { r = it.next(); if (performance.now() - t0 > 10) { await wait(0); t0 = performance.now(); } } while (!r.done);
+    do { r = it.next(); if (performance.now() - t0 > 10) { await wait(0); if (!valid()) return null; t0 = performance.now(); } } while (!r.done);
     const m = r.value, S = m.S, g = new T.BufferGeometry(), n = S.pos.length / 3, col = new Uint8Array(n * 4);
     const pos = new T.BufferAttribute(new Float32Array(S.pos), 3), colour = new T.BufferAttribute(col, 4, true);
     g.setAttribute('position', pos); g.setAttribute('color', colour); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(m.uv), 2)); g.setIndex(new T.BufferAttribute(new Uint32Array(m.order), 1)); g.boundingSphere = new T.Sphere(new T.Vector3(0, 20, 0), 90);
@@ -83,7 +108,7 @@ export async function create(ctx) {
     if (B.cabY !== c.cabY) { B.cabY = c.cabY; const [v0, v1] = m.cabin, p = B.pos.array; for (let i = 1, k = v0 * 3 + 1; k < v1 * 3; i += 3, k += 3) p[k] = B.cab[i] + c.cabY; touch(B.pos, v0 * 3, (v1 - v0) * 3); }
     if (m.bulbs.length && c.level === 4 && (c.bt = (c.bt || 0) + dt) > .3) { c.bt = 0; B.colour.clearUpdateRanges?.(); const q = B.colour.array, k0 = m.bulbs[0], from = c.bk = ((c.bk || 0) + 1) % 7; for (let i = from; i < m.bulbs.length; i += 7) { const dim = sin(t * 3 + i) > 0 ? 1 : .45; for (let v = m.bulbs[i]; v < m.bulbs[i] + 6; v++) for (let k = 0; k < 3; k++) q[v * 4 + k] = min(255, B.base[v * 3 + k] * 255 * dim); } touch(B.colour, k0 * 4, (m.bulbs.at(-1) + 6 - k0) * 4); }
     // the waterfall is heard on every floor, loudest beside the pool
-    if (t > c.snd) { c.snd = t + 3.7; const d = hypot(c.x - POOL.x, c.z - POOL.z, (c.y - 3) * 1.2); const v = .42 * min(1, 9 / max(4, d)); c.src = globalThis.__koopSfx?.cue?.('waterfall', v, undefined, undefined, { dur: 4, own: true }) || null; }
+    if (t > c.snd) { c.snd = t + 3.7; const d = hypot(c.x - POOL.x, c.z - POOL.z, (c.y - 3) * 1.2); const v = .42 * min(1, 9 / max(4, d)); c.prev = c.src; c.src = globalThis.__koopSfx?.cue?.('waterfall', v, undefined, undefined, { dur: 4, own: true }) || null; }
   }
 
   // ---- shoppers: people of the neighbourhood on short rounds, some on the benches
@@ -100,7 +125,7 @@ export async function create(ctx) {
     }
     // the clerk of the cafe
     const s = pick(0); if (s) { const q = { npc: s, guestScene: c.scene, inside: true, guestLow: ctx.low, duty: 'clerk', col: 0x34404a, id: s.uuid, x: c.O.x + CAFE.x - CAFE.w / 2 - .5, y: c.O.y + Y[4], z: c.O.z + CAFE.z, yaw: PI / 2, mode: 'stand', p: 0 }; out.push(q); }
-    c.guests = out; N.guests = out; N.guestOnly = true;
+    c.npc = N; c.guests = out; N.guests = out; N.guestOnly = true;
   }
   function stepPeople(c, dt) {
     for (const w of c.crew) {
@@ -115,9 +140,9 @@ export async function create(ctx) {
 
   // ---- walking: walking.js calls this every frame and leaves the walker alone while it answers true
   function control(dt) {
-    const c = cur, g = G(), s = ctx.st; if (!c) { if (s.seat === control) s.seat = null; return false; }
-    if (s.mode !== 'walk') { leave(true); return false; }
-    if (hypot(s.pos.x - c.px, s.pos.z - c.pz) > 3) { leave(true); return false; } // taken elsewhere by the phone, a taxi, a teleport
+    const c = cur;
+    if (!live(c)) { if (c) leave(true); return false; }
+    const { g, s } = c;
     dt = min(dt || 1 / 60, .1); c.t += dt; const k = g.keys, mv = g.mobile?.axes?.();
     let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0), e = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
     if (mv && (abs(mv[0]) > .15 || abs(mv[1]) > .15)) { e = mv[0]; f = -mv[1]; } const go = !!(f || e); let vx = 0, vz = 0;
@@ -137,7 +162,7 @@ export async function create(ctx) {
   Object.defineProperties(control, { indoors: { get: () => !!cur }, focusY: { get: () => 1.5 },
     doing: { get() { const c = cur; if (!c) return null; if (c.photo) return POSE; if (c.cup > 0) return c.seat ? (c.sip < 4.2 ? SIPS : CUPS) : c.sip < 4.2 ? SIP : CUP; return c.seat ? SIT : null; } } });
   const POSE = { do: 'wave', side: 'R' }, CUP = { do: 'cup', side: 'R', over: true }, SIP = { do: 'sip', side: 'R', over: true }, SIT = { sit: .46 }, CUPS = { do: 'cup', side: 'R', sit: .46 }, SIPS = { do: 'sip', side: 'R', sit: .46 };
-  function place(c) { const s = ctx.st; s.pos.set(c.O.x + c.x, c.O.y + c.y, c.O.z + c.z); c.px = s.pos.x; c.pz = s.pos.z; s.yaw = c.yaw; s.vy = 0; s.onGround = true; }
+  function place(c) { const s = ctx.st; s.pos.set(c.O.x + c.x, c.O.y + c.y, c.O.z + c.z); c.px = s.pos.x; c.py = s.pos.y; c.pz = s.pos.z; s.yaw = c.yaw; s.vy = 0; s.onGround = true; }
   // stepping on an escalator is enough: it carries the visitor, walking on makes it quicker
   function board(c, dx) { for (const i of [0, 1]) { const z = ESC.z[i], up = i === 0; if (abs(c.z - z) > ESC.hw + .15) continue; if (up ? c.level === 0 && c.x > ESC.x0 - 1.15 && c.x < ESC.x0 && dx > .3 : c.level === 1 && c.x < ESC.x1 + 1.5 && c.x > ESC.x1 && dx < -.3) step(c, i); } }
   function step(c, i) { c.ride = { esc: i, x: i ? ESC.x1 + .9 : ESC.x0 - .9 }; c.x = c.ride.x; c.z = ESC.z[i]; c.yaw = i ? -PI / 2 : PI / 2; }
@@ -152,9 +177,17 @@ export async function create(ctx) {
   function call(c) { c.cabY = c.y; const to = liftTo(c.level); c.ride = { t: 0, x: c.x, z: c.z, from: c.level, to }; part(c.B, 'all'); c.yaw = PI / 2; ctx.st.camYaw = -PI / 2; ctx.st.camPitch = .02; ctx.cue('lift_ding', .35); }
   function sit(c, i) { const s = SEATS[i]; c.seat = { i, x: c.x, z: c.z }; c.x = s.x; c.z = s.z; c.yaw = s.yaw; SIT.sit = CUPS.sit = SIPS.sit = s.h; ctx.st.camYaw = s.yaw + PI + .5; place(c); }
   function stand(c) { const s = c.seat; if (!s) return; c.seat = null; c.x = s.x; c.z = s.z; }
-  async function coffee(c) { if (c.paying) return; c.paying = true; try { if (await ctx.pay(COFFEE, '따뜻한 커피를 받았어요. 벤치에 앉아 천천히 드세요') && cur === c) { c.cup = 180; c.sip = 6; const v = ctx.save('hyundai-seoul'); if (!v.coffee) { v.coffee = 1; ctx.keep(); ctx.xp(10, '숲 옆에서 커피 한 잔'); } } } finally { c.paying = false; } }
-  function photo(c) { const s = ctx.st; c.photo = { t: 0, end: 5.2, yaw: s.camYaw, pitch: s.camPitch }; c.x = PHOTO.x; c.z = PHOTO.z; c.yaw = -PI / 2; place(c); setTimeout(() => { if (cur !== c || !c.photo) return; ctx.cue('shutter', .6); flash.style.opacity = .9; setTimeout(() => { flash.style.opacity = 0; }, 90); const v = ctx.save('hyundai-seoul'); v.photos = (v.photos || 0) + 1; ctx.keep(); if (v.photos === 1) ctx.xp(20, '더현대 서울에서 기념사진'); ctx.say('사진 {n}장째를 찍었어요', { n: v.photos }); }, 2200); }
-  function endPhoto(c) { const s = ctx.st; s.camYaw = c.photo.yaw; s.camPitch = c.photo.pitch; c.photo = null; flash.style.opacity = 0; }
+  const cafeDistance = c => max(abs(c.z - CAFE.z) - CAFE.d / 2, 0) + max(abs(c.x - CAFE.x) - CAFE.w / 2, 0);
+  async function coffee(c) {
+    const valid = () => live(c) && c.level === 4 && !c.ride && !c.photo && cafeDistance(c) < 1.1 && st0() === 'open';
+    if (c.paying || !valid()) return;
+    c.paying = true;
+    try {
+      if (await ctx.pay(COFFEE, '따뜻한 커피를 받았어요. 벤치에 앉아 천천히 드세요', undefined, valid) && valid()) { c.cup = 180; c.sip = 6; const v = ctx.save('hyundai-seoul'); if (!v.coffee) { v.coffee = 1; ctx.keep(); ctx.xp(10, '숲 옆에서 커피 한 잔'); } }
+    } finally { c.paying = false; }
+  }
+  function photo(c) { if (c.photo) return; const s = ctx.st; c.photo = { t: 0, end: 5.2, yaw: s.camYaw, pitch: s.camPitch }; c.x = PHOTO.x; c.z = PHOTO.z; c.yaw = -PI / 2; place(c); c.shutter = setTimeout(() => { if (!live(c) || !c.photo) return; ctx.cue('shutter', .6); flash.style.opacity = .9; c.flashing = setTimeout(() => { flash.style.opacity = 0; }, 90); const v = ctx.save('hyundai-seoul'); v.photos = (v.photos || 0) + 1; ctx.keep(); if (v.photos === 1) ctx.xp(20, '더현대 서울에서 기념사진'); ctx.say('사진 {n}장째를 찍었어요', { n: v.photos }); }, 2200); }
+  function endPhoto(c) { clearTimeout(c.shutter); clearTimeout(c.flashing); const s = ctx.st; s.camYaw = c.photo.yaw; s.camPitch = c.photo.pitch; c.photo = null; flash.style.opacity = 0; }
   const flash = document.createElement('div'); flash.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:30;transition:opacity .35s'; const fade = document.createElement('div'); fade.style.cssText = 'position:fixed;inset:0;background:#0b0d10;opacity:0;pointer-events:none;z-index:60;transition:opacity .3s';
   // closing time: a word ten minutes before, and at the hour the doors
   function hour(c, dt) { if ((c.ht = (c.ht || 0) - dt) > 0) return; c.ht = 2; const n = now(), t = hours(n.wd, n.fest), h = ctx.hour; if (!t) return; if (h >= t[1] || h < t[0]) { ctx.say('영업이 끝나서 밖으로 나왔어요'); leave(); } else if (h > t[1] - 1 / 6 && !c.told) { c.told = 1; ctx.say('곧 문을 닫습니다. 오늘도 찾아 주셔서 고맙습니다'); } const tod = G().env?.tod || 'noon'; if (cur === c && c.B.tod !== tod) dress(c, tod); }
@@ -174,14 +207,14 @@ export async function create(ctx) {
   function near5(c) { return c.level; }
   /** E key inside: called through st.home by the interaction module */
   function inner(out) {
-    const c = cur; if (!c) return; const L = near5(c), at = (x, z) => hypot(c.x - x, c.z - z), add = (d, r, icon, label, run) => out.push({ kind: 'sight', d, r, icon, label: ctx.tr(label), run });
+    const c = cur; if (!live(c)) return; const L = near5(c), at = (x, z) => hypot(c.x - x, c.z - z), add = (d, r, icon, label, run) => out.push({ kind: 'sight', d, r, icon, label: ctx.tr(label), run: () => live(c) && run() });
     if (c.photo || c.ride) return;
     if (c.seat) { add(0, 1, '🪑', '일어나기', () => stand(c)); return; }
     if (L === 0 && at(...DOOR) < 3.2) add(at(...DOOR), 3.2, '🚪', '밖으로 나가기', () => leave());
     const lift = at(LIFT.x - 2.3, LIFT.z); if (lift < 2) add(lift, 2, '🛗', L === 4 ? '유리 승강기로 1층 내려가기' : '유리 승강기로 5층 숲에 올라가기', () => call(c));
     if (L === 0 && at(ESC.x0 - 1.4, ESC.z[0]) < 1.8) add(at(ESC.x0 - 1.4, ESC.z[0]), 1.8, '⤴️', '에스컬레이터로 2층 올라가기', () => step(c, 0));
     if (L === 1 && at(ESC.x1 + 1.5, ESC.z[1]) < 1.8) add(at(ESC.x1 + 1.5, ESC.z[1]), 1.8, '⤵️', '에스컬레이터로 1층 내려가기', () => step(c, 1));
-    if (L === 4) { const d = max(abs(c.z - CAFE.z) - CAFE.d / 2, 0) + max(abs(c.x - CAFE.x) - CAFE.w / 2, 0); if (d < 1.1) add(d, 1.1, '☕', ctx.tr('커피 한 잔 사기 ({n}원)', { n: COFFEE.toLocaleString('en-US') }), () => coffee(c)); if (at(PHOTO.x, PHOTO.z) < 1.7) add(at(PHOTO.x, PHOTO.z), 1.7, '📸', c.xmas ? '크리스마스 마을 앞에서 사진 찍기' : '실내 숲에서 사진 찍기', () => photo(c)); }
+    if (L === 4) { const d = cafeDistance(c); if (d < 1.1) add(d, 1.1, '☕', ctx.tr('커피 한 잔 사기 ({n}원)', { n: COFFEE.toLocaleString('en-US') }), () => coffee(c)); if (at(PHOTO.x, PHOTO.z) < 1.7) add(at(PHOTO.x, PHOTO.z), 1.7, '📸', c.xmas ? '크리스마스 마을 앞에서 사진 찍기' : '실내 숲에서 사진 찍기', () => photo(c)); }
     let b = -1, bd = 1.15; SEATS.forEach((s, i) => { if (s.l === L && !c.taken.has(i)) { const d = at(s.x, s.z); if (d < bd) { bd = d; b = i; } } }); if (b >= 0) add(bd, 1.15, '🪑', '벤치에 앉기', () => sit(c, b));
   }
   // floor plan of the minimap (public/ui/indoor-map.js reads built.ext, walls and solid): the void and round things as strips
@@ -190,44 +223,83 @@ export async function create(ctx) {
       o[l] = { O, act: null, built: { ext: [-W, W, -D, D], walls: wall.length ? wall : [[-W, -D, W, -D + .2]], solid, spots: l ? [{ id: 'door', x: LIFT.x - 1.4, z: 0 }] : [{ id: 'door', x: DOOR[0], z: DOOR[1] - 1 }] } }; } return o;
   }
   function draw(c) { panel ||= make(); panel.draw(['🏬', ctx.tr('더현대 서울 {f}', { f: ctx.tr(floorName(c.level)) })], [['x', ctx.tr('밖으로 나가기'), () => leave()]]); }
-  function make() { const css = document.createElement('style'); css.textContent = 'body.hs-in #hs-ui{display:flex}body.hs-in #hm-ui{display:none!important}'; document.head.append(css); return ui.indoorUi({ cls: 'hm-in', id: 'hs-ui', active: () => !!cur, isBusy: () => false, toast: m => G().toast?.(m), noOut: ctx.tr('밖으로 나가면 쓸 수 있어요') }); }
+  function make() { css = document.createElement('style'); css.textContent = 'body.hs-in #hs-ui{display:flex}body.hs-in #hm-ui{display:none!important}'; document.head.append(css); return ui.indoorUi({ cls: 'hm-in', id: 'hs-ui', active: () => !!live(cur), isBusy: () => false, toast: m => G().toast?.(m), noOut: ctx.tr('밖으로 나가면 쓸 수 있어요') }); }
 
   async function enter(door) {
-    if (cur || busy) return; const s = ctx.st, g = G(), R = g.renderer; if (st0() !== 'open' || !R || !ctx.foot) return; busy = true; const from = { x: s.pos.x, y: s.pos.y, z: s.pos.z }, n = now(), xmas = xmasAt(n.month, n.day), T = ctx.THREE;
-    document.body.append(fade, flash); fade.style.opacity = 1; ctx.cue('door_open', .4);
+    if (dead || cur || busy || ctx.signal?.aborted) return;
+    const s = ctx.st, g = G(), R = g.renderer;
+    if (st0() !== 'open' || !R || !ctx.foot) return;
+    cancel();
+    const request = busy = {}, valid = visitor(ctx);
+    const from = { x: s.pos.x, y: s.pos.y, z: s.pos.z }, n = now(), xmas = xmasAt(n.month, n.day), T = ctx.THREE;
+    let prepared;
     try {
-      const [B] = await Promise.all([build(xmas, n.month), wait(320)]);
-      if (s.mode !== 'walk' || s.seat || s.home || hypot(s.pos.x - from.x, s.pos.z - from.z) > 5) { drop(B); return; }
+      document.body.append(fade, flash); fade.style.opacity = 1; ctx.cue('door_open', .4);
+      const here = () => busy === request && valid() && ctx.foot && !s.home && st0() === 'open' &&
+        hypot(s.pos.x - from.x, s.pos.y - from.y, s.pos.z - from.z) <= 5;
+      const [B] = await Promise.all([build(xmas, n.month, here), wait(320)]);
+      prepared = B;
+      if (!B || !here()) return;
       const O = new T.Vector3(o0[0] - 4, g.heightAt(o0[0] - 4, o0[1]), o0[1]), scene = new T.Scene(), list = solids(xmas); scene.background = new T.Color(SKY.noon);
       const hemi = new T.HemisphereLight(0xf4f7ff, 0xcfc4b4, 2.4), sun = new T.DirectionalLight(0xfff4e2, 1.6); sun.position.set(O.x + 12, O.y + 40, O.z + 16); sun.target.position.copy(O); B.solid.position.copy(O); B.glass.position.copy(O); scene.add(hemi, sun, sun.target, B.solid, B.glass);
-      const c = cur = { B, O, scene, list, xmas, hemi, sun, door, from, level: 0, x: 0, z: D - 2.6, y: 0, yaw: PI, t: 0, snd: 0, cabY: 0, cup: 0, sip: 0, ride: null, seat: null, photo: null, taken: new Set(), crew: [], guests: null, meshes: [], px: 0, pz: 0, back: { camYaw: s.camYaw, camPitch: s.camPitch, camDist: s.camDist, near: g.camera.near }, bg: R.render, rooms: plans(list, O) };
+      const c = cur = { g, s, R, valid, camera: g.camera, B, O, scene, list, xmas, hemi, sun, door, from, level: 0, x: 0, z: D - 2.6, y: 0, yaw: PI, t: 0, snd: 0, cabY: 0, cup: 0, sip: 0, ride: null, seat: null, photo: null, taken: new Set(), crew: [], guests: null, meshes: [], px: 0, pz: 0, back: { camYaw: s.camYaw, camPitch: s.camPitch, camDist: s.camDist, near: g.camera.near }, bg: R.render, rooms: plans(list, O) };
+      prepared = null;
       dress(c, g.env?.tod || 'noon'); part(B, 0); place(c); s.camYaw = 0; s.camPitch = .1; s.camDist = 4.2;
-      c.home = { active: true, room: c.rooms[0], near: inner, exit: leave }; s.home = c.home; s.seat = control; g.velVec?.set(0, 0, 0);
-      const load = npc() || (!/[?&]npc=0(?:&|$)/.test(location.search) && g.ensureNpc?.().catch?.(() => null)); Promise.resolve(load).then(async v => { await v?.readyPromise; if (cur === c) people(c, npc()); }).catch(e => console.warn('[hyundai-seoul]', e));
+      c.home = { active: true, room: c.rooms[0], near: o => { if (cur === c) inner(o); }, exit: stay => { if (cur === c) leave(stay); } }; s.home = c.home; s.seat = control; g.velVec?.set(0, 0, 0);
+      const load = npc() || (!/[?&]npc=0(?:&|$)/.test(location.search) && g.ensureNpc?.().catch?.(() => null));
+      // 방문이 끝나면 주민 준비나 다음 점검을 기다리지 않고 실내 참조를 놓는다.
+      const stopped = new Promise(done => { c.stopGuests = done; });
+      Promise.race([Promise.resolve(load).then(v => v?.readyPromise), stopped]).then(() => { if (live(c)) people(c, npc()); }).catch(e => console.warn('[hyundai-seoul]', e));
       const draw0 = R.render; c.render = R.render = function (sc, cam) {
         if (cur !== c || sc !== g.scene) return draw0.call(R, sc, cam);
-        const person = g.getPerson?.() || null, par = person?.parent, t = performance.now(), dt = min(.1, (t - (c.last || t)) / 1000); c.last = t; animate(c, dt); frame(c, cam, person);
+        if (!live(c)) { leave(true); return draw0.call(R, sc, cam); }
+        const person = g.getPerson?.() || null, par = person?.parent, visible = person?.visible, t = performance.now(), dt = min(.1, (t - (c.last || t)) / 1000); c.last = t; animate(c, dt); frame(c, cam, person); if (cam === c.camera) c.near = cam.near;
         if (person) scene.add(person); const e = R.toneMappingExposure; R.toneMappingExposure = .72;
-        try { draw0.call(R, scene, cam); } finally { R.toneMappingExposure = e; if (person && par) par.add(person); }
+        try { draw0.call(R, scene, cam); } finally { R.toneMappingExposure = e; if (person) { if (par) par.add(person); else person.removeFromParent(); person.visible = visible; } }
       }; c.draw0 = draw0;
       document.body.classList.add('hm-in', 'hs-in'); draw(c); ctx.say(xmas ? '더현대 서울에 들어왔어요. 5층 숲에 크리스마스 마을이 있어요' : '더현대 서울에 들어왔어요. 폭포 정원을 지나 5층 숲까지 올라가 보세요');
-    } catch (e) { console.warn('[hyundai-seoul]', e); if (cur) leave(); } finally { busy = false; fade.style.opacity = 0; }
+    } catch (e) { console.warn('[hyundai-seoul]', e); if (cur) leave(); } finally {
+      if (prepared) drop(prepared);
+      if (busy === request) cancel();
+    }
   }
   function drop(B) { for (const m of [B.solid, B.glass]) { m.removeFromParent(); m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); } }
   /** out of the door, back to where the visitor came in. stay: the visitor is already somewhere else */
   function leave(stay = false) {
-    const c = cur; if (!c) return; cur = null; const s = ctx.st, g = G(), R = g.renderer, N = npc();
-    if (R.render === c.render) R.render = c.draw0; if (N && c.guests && N.guests === c.guests) { N.guests = []; N.guestOnly = false; }
-    try { c.src?.stop?.(); } catch { /* already silent */ }
-    if (s.home === c.home) s.home = null; if (s.seat === control) s.seat = null; document.body.classList.remove('hm-in', 'hs-in'); flash.style.opacity = 0; s.camDist = c.back.camDist; g.camera.near = c.back.near; g.camera.updateProjectionMatrix();
-    if (stay !== true) { s.pos.set(c.from.x, c.from.y, c.from.z); s.yaw = atan2(OUT[0], OUT[1]); s.camYaw = s.yaw + PI; s.camPitch = c.back.camPitch; s.vy = 0; fade.style.opacity = 1; setTimeout(() => { fade.style.opacity = 0; }, 260); ctx.cue('door_close', .35); }
-    g.velVec?.set(0, 0, 0); const p = g.getPerson?.(); if (p) { p.visible = true; p.position.copy(s.pos); p.rotation.set(0, s.yaw, 0); } drop(c.B);
+    cancel();
+    const c = cur; if (!c) return;
+    const back = stay !== true && live(c), { g, s, R, npc: N } = c;
+    cur = null; c.stopGuests?.(); clearTimeout(c.shutter); clearTimeout(c.flashing);
+    if (c.render && R.render === c.render) R.render = c.draw0;
+    if (N && N.guests === c.guests) { N.guests = []; N.guestOnly = false; }
+    for (const src of [c.src, c.prev]) try { src?.stop?.(); } catch { /* already silent */ }
+    const own = s.home === c.home && s.seat === control && G() === g && g.st === s;
+    if (s.home === c.home) s.home = null;
+    if (s.seat === control) s.seat = null;
+    if (panel?.dispose) panel.dispose(); else panel?.el?.remove();
+    panel = null; css?.remove(); css = null;
+    if (!document.getElementById('hs-ui')) document.body.classList.remove('hs-in');
+    if (!G()?.st?.home?.active) document.body.classList.remove('hm-in');
+    flash.style.opacity = 0;
+    if (own && (back || s.camDist === 4.2)) s.camDist = c.back.camDist;
+    if (own && g.camera === c.camera && (back || g.camera.near === c.near)) {
+      g.camera.near = c.back.near; g.camera.updateProjectionMatrix();
+    }
+    if (back) {
+      s.pos.set(c.from.x, c.from.y, c.from.z); s.yaw = atan2(OUT[0], OUT[1]); s.camYaw = s.yaw + PI; s.camPitch = c.back.camPitch; s.vy = 0;
+      fade.style.opacity = 1; closeTimer = setTimeout(() => { fade.style.opacity = 0; }, 260); ctx.cue('door_close', .35);
+      g.velVec?.set(0, 0, 0);
+      const p = g.getPerson?.(); if (p) { p.visible = true; p.position.copy(s.pos); p.rotation.set(0, s.yaw, 0); }
+    }
+    drop(c.B);
   }
   const WHY = { early: '아직 문을 열지 않았어요. 10시 30분에 열어요', closed: '오늘은 명절이라 쉬어요' };
   function knock(door) { const w = st0(), n = now(); if (w === 'open') return enter(door); if (w === 'late') ctx.say('오늘 영업이 끝났어요. {t}까지 열어요', { t: hours(n.wd)[1] === 20 ? '20:00' : '20:30' }); else ctx.say(WHY[w]); }
   return {
-    near(x, z, out) { if (cur || busy || !ctx.foot) return; for (const d of doors) { const r = hypot(x - d.x, z - d.z); if (r < 4.2) out.push({ kind: 'sight', s: d, x: d.x, z: d.z, d: r, r: 4.2, icon: '🏬', name: ctx.tr('더현대 서울'), label: ctx.tr(st0() === 'open' ? '더현대 서울에 들어가기' : '더현대 서울 영업시간 보기'), run: () => knock(d) }); } },
-    leave: () => { if (cur) leave(true); }, dispose: () => { if (cur) leave(true); fade.remove(); flash.remove(); },
+    near(x, z, out) { if (dead || ctx.signal?.aborted || cur || busy || !ctx.foot) return; for (const d of doors) { const r = hypot(x - d.x, z - d.z); if (r < 4.2) out.push({ kind: 'sight', s: d, x: d.x, z: d.z, d: r, r: 4.2, icon: '🏬', name: ctx.tr('더현대 서울'), label: ctx.tr(st0() === 'open' ? '더현대 서울에 들어가기' : '더현대 서울 영업시간 보기'), run: nearby(d, 4.2, () => knock(d)) }); } },
+    poll() { if (cur && !live(cur)) leave(true); },
+    leave: () => leave(true),
+    dispose() { if (!dead) { dead = true; leave(true); fade.remove(); flash.remove(); } },
     /** for tests: the visit now going on, and doors */
     get visit() { return cur; }, enter, doors, control, act: { call: () => cur && call(cur), photo: () => cur && photo(cur), coffee: () => cur && coffee(cur), sit: i => cur && sit(cur, i), inner, to(l, x, z, yaw = 0) { const c = cur; if (!c) return; c.level = l; c.x = x; c.z = z; c.y = Y[l]; c.yaw = yaw; c.cr = undefined; arrive(c); place(c); } },
   };

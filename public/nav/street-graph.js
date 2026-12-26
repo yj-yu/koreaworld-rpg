@@ -4,7 +4,7 @@
 // streets, 6 and 7 footways. `ow` holds one letter for each road: '1' one way along the line, '2' against it.
 const { min, max, hypot, floor, sqrt, abs } = Math;
 const key = (a, b) => (a + 1048576) * 2097152 + b + 1048576;
-const SNAP = 4;
+const SNAP = 4, PIN = .2; // 20 cm is the routed endpoint tolerance in the traffic graph.
 
 function grid(size) {
   const cells = new Map();
@@ -30,21 +30,65 @@ function grid(size) {
 
 /** `sets` are { roads, ow, reach }: an end that touches nothing is joined to a street within `reach` metres of its kerb. */
 export function streetGraph(sets) {
-  const X = [], Z = [], degree = [], at = grid(SNAP), segs = [];
+  const X = [], Z = [], only = [], at = grid(SNAP), segs = [];
   const node = (x, z) => {
     let best = -1, bd = SNAP;
     at.near(x, z, SNAP, i => { const d = hypot(X[i] - x, Z[i] - z); if (d < bd) { bd = d; best = i; } });
     if (best >= 0) return best;
-    at.add(x, z, X.length); X.push(x); Z.push(z); degree.push(0);
+    at.add(x, z, X.length); X.push(x); Z.push(z); only.push(0);
     return X.length - 1;
   };
-  for (const { roads, ow = '', reach = 4 } of sets) roads.forEach((r, k) => {
-    const way = ow[k] === '1' ? 1 : ow[k] === '2' ? -1 : 0;
+
+  // A dangling arm can be present in the SKRR pack and in the streamed
+  // tile. A positive entry keeps the sole eligible segment number plus one.
+  // Other single ends use their existing reach. At a pair, try one tight T.
+  const OTHER = -1, PAIR = -2, JOINED = -3, surface = [];
+  function touch(n, index, r, eligible) {
+    const prev = only[n];
+    if (prev === JOINED) return;
+    if (eligible && (index === 2 || index === r.length - 2) &&
+        Math.fround(X[n]) === Math.fround(r[index]) && Math.fround(Z[n]) === Math.fround(r[index + 1])) {
+      if (!prev) { only[n] = segs.length; return; }
+      if (prev > 0 && sameArm(n, segs[prev - 1], segs[segs.length - 1])) { only[n] = PAIR; return; }
+    }
+    only[n] = prev ? JOINED : OTHER;
+  }
+  function sameArm(n, p, s) {
+    if (p.c !== s.c || p.reach === s.reach || (p.a === n) !== (s.a === n)) return false;
+    const a = p.a === n ? p.b : p.a, b = s.a === n ? s.b : s.a;
+    if (a === b) return true;
+    // The streamed road can have an extra vertex before the next junction.
+    const x = X[a] - X[n], z = Z[a] - Z[n], u = X[b] - X[n], v = Z[b] - Z[n];
+    return x * u + z * v > 0 && abs(x * v - z * u) < .5 * max(hypot(x, z), hypot(u, v));
+  }
+  // routeRounds inserts the one-way loops first. Keep their snapped node owners.
+  const loop = [], links = [];
+  for (const { roads, ow = '', reach = 4, circulating, regional } of sets) roads.forEach((r, k) => {
+    // The streamed roads and the regional SKRR packs carry RFLAG_ONEWAY.
+    // An explicit map direction (including '0' or '2') takes precedence.
+    const dir = ow[k] ?? (regional && (r.flags & 2) ? '1' : '0');
+    const way = dir === '1' ? 1 : dir === '2' ? -1 : 0;
+    // street-route-worker passes a 25 m reach for packs and 4 m for live streets.
+    const eligible = regional && !circulating && !r.flags && !way && r[0] >= 1 && r[0] <= 4 && (reach === 4 || reach === 25);
     for (let i = 4, a = node(r[2], r[3]); i + 1 < r.length; i += 2) {
       const b = node(r[i], r[i + 1]);
       if (a === b) continue;
-      segs.push({ a, b, c: r[0], w: r[1], way, reach, cut: null });
-      degree[a]++; degree[b]++; a = b;
+      if (circulating) loop[a] = loop[b] = r;
+      // Two consecutive approach vertices can snap to different points on one loop.
+      // A second edge between them would also let a driver go the wrong way.
+      else if (loop[a] && loop[a] === loop[b]) { a = b; continue; }
+      // Keep one bit per segment during assembly, outside the long-lived graph.
+      if (!(segs.length & 31)) surface.push(0);
+      if (eligible) surface[segs.length >> 5] |= 1 << segs.length;
+      const s = { a, b, c: r[0], w: r[1], way, reach, cut: null };
+      // Keep the measured end chord of a regional ground ramp when a
+      // nearby junction displaced a pin. 50 = REGIONAL_ROUTED | RFLAG_ONEWAY.
+      if (regional && way === 1 && r[0] === 1 && r.flags === 50 &&
+          (i === 4 && hypot(X[a] - r[2], Z[a] - r[3]) > PIN ||
+           i + 2 === r.length && hypot(X[b] - r[i], Z[b] - r[i+1]) > PIN))
+        s.ramp = r.slice(i - 2, i + 2);
+      segs.push(s);
+      touch(a, i - 2, r, eligible); touch(b, i, r, eligible); a = b;
     }
   });
   const lines = grid(200);
@@ -53,8 +97,26 @@ export function streetGraph(sets) {
     const dx = X[s.b] - X[s.a], dz = Z[s.b] - Z[s.a], t = max(0, min(1, ((x - X[s.a]) * dx + (z - Z[s.a]) * dz) / (dx * dx + dz * dz || 1)));
     return [t, X[s.a] + t * dx, Z[s.a] + t * dz];
   };
+  function joinCopy(n, own) {
+    const x = X[n], z = Z[n];
+    let best = null, bd = 1, bt = 0, blocked = false;
+    lines.near(x, z, 1, i => {
+      const s = segs[i];
+      if (s.a === n || s.b === n) return;
+      const [t, u, v] = project(s, x, z), d = hypot(u - x, v - z);
+      if (d < 1 && !(surface[i >> 5] & 1 << i)) blocked = true;
+      if (d < bd) { bd = d; best = s; bt = t; }
+    });
+    // Only extend a repeated tip across a plain street. Avoid parallel traces,
+    // ambiguous levels and one-way ramps, even when a second line is nearby.
+    if (!best || blocked || bt <= 0 || bt >= 1) return;
+    const u = X[own.a] - X[own.b], v = Z[own.a] - Z[own.b], dx = X[best.a] - X[best.b], dz = Z[best.a] - Z[best.b];
+    if (abs(u * dx + v * dz) > .985 * hypot(u, v) * hypot(dx, dz)) return;
+    (best.cut ??= []).push([bt, n]);
+  }
   // Many side streets end at the kerb of the larger road, without a point of that road there.
-  for (const own of segs) for (const n of [own.a, own.b]) if (degree[n] === 1) {
+  for (const own of segs) for (const n of [own.a, own.b]) if (only[n] !== JOINED) {
+    if (only[n] === PAIR) { only[n] = JOINED; joinCopy(n, own); continue; }
     const x = X[n], z = Z[n];
     let best = null, bd = Infinity, bt = 0;
     lines.near(x, z, own.reach + 20, i => {
@@ -63,7 +125,13 @@ export function streetGraph(sets) {
       const [t, u, v] = project(s, x, z), d = hypot(u - x, v - z);
       if (d < bd && d < own.reach + s.w / 2) { bd = d; best = s; bt = t; }
     });
-    if (best) { (best.cut ??= []).push([bt, n]); degree[n]++; }
+    if (best) {
+      if (loop[best.a] && loop[best.a] === loop[best.b]) {
+        // Join a loose end as a branch. Never pull the circulating lane out to it.
+        const v = bt < .5 ? best.a : best.b;
+        links.push(own.a === n ? [v, n, own] : [n, v, own]);
+      } else (best.cut ??= []).push([bt, n]);
+    }
   }
   const out = Array.from({ length: X.length }, () => []);
   const join = (a, b, s) => {
@@ -76,6 +144,7 @@ export function streetGraph(sets) {
     for (const [, n] of (s.cut || []).sort((p, q) => p[0] - q[0])) { join(a, n, s); a = n; }
     join(a, s.b, s);
   }
+  for (const [a, b, s] of links) join(a, b, s);
   return { X, Z, out, segs, lines, project };
 }
 
@@ -90,7 +159,16 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
     for (let r = 200; r <= far && !best; r *= 3.5) lines.near(x, z, r, i => {
       const s = segs[i];
       if (!cost[s.c]) return;
-      const [t, u, v] = project(s, x, z);
+      let [t, u, v] = project(s, x, z);
+      // A pin on that chord should stay on the ramp even if a motorway
+      // crosses above. Do not change the joins, direction or cut ordering.
+      if (mode === 'drive' && s.ramp && !s.cut) {
+        const [ax, az, bx, bz] = s.ramp, dx = bx - ax, dz = bz - az;
+        const k = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
+        if (k >= 0 && k <= 1 && hypot(ax + k * dx - x, az + k * dz - z) < PIN) {
+          t = k; u = ax + k * dx; v = az + k * dz;
+        }
+      }
       let d = hypot(u - x, v - z);
       if (d > r) return;
       if (heading != null && s.way) { // the carriageway that runs our way, not the one across the median

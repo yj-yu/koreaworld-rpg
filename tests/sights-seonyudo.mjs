@@ -6,7 +6,9 @@ import { sculpt } from '../public/nature/kit.js';
 import { strip } from '../public/nature/index.js';
 import { createSolids } from '../public/traffic-ext/moving-solids.js';
 import * as N from '../public/nature/seonyudo.js';
-import { openAt, fresh, turned, crossed, clock, STORY } from '../public/sights/seonyudo.js';
+import * as THREE from 'three';
+import { createHands } from '../public/interact/hands.js';
+import { create, openAt, fresh, turned, crossed, clock, STORY } from '../public/sights/seonyudo.js';
 import { decodeTerrainTile } from '../src/chunk-format.js';
 
 { // hours, walk, crossing
@@ -33,3 +35,33 @@ const B = (s, x = 0, y = N.DECK) => { const [X, Z] = N.bp(s, x); return [X, y, Z
 for (const s of [20, 70, 120, 180, 230]) for (const e of [-1, 1]) { const [x, , z] = B(s, e * 2.1), y = N.deckY(s), p = { x, y, z }; reg.push(p, .35, y + .5, y + .5, {}); assert.ok(Math.abs(N.alongBridge(p.x, p.z)[1]) < 2.05, `rail at ${s}`); }
 for (const s of [40, 70, 100]) assert.ok(reg.ceil(...B(s).filter((_, i) => i !== 1), 3.2, 30) > 13, 'boats pass under the arch');
 for (const [x, z] of N.WHEELS) assert.ok(cover(x, z) !== 3); console.log(`[PASS] seonyudo: ${L.length} sites, at most ${most}, ${sum} in all; bridge ${big} triangles; both banks, stairs and ramp walk through`);
+{ // The old hand and completion notice must not affect another visit, even at the same wheel.
+  const timers = new Map(), schedule = globalThis.setTimeout, clear = globalThis.clearTimeout;
+  let seq = 0; globalThis.setTimeout = fn => (timers.set(++seq, fn), seq); globalThis.clearTimeout = id => timers.delete(id);
+  try {
+    const P = new THREE.Vector3(), scene = new THREE.Scene(), calls = [], messages = [], xp = [], cues = [], saved = {};
+    const st = { pos: P, mode: 'walk', seat: null, onGround: true };
+    const g = { heightAt: H, hands: { do: (_, p, o) => new Promise(done => calls.push({ touch: o.touch, done })) } };
+    const v = create({ THREE, scene, st, P, sculpt, G: () => g, hour: 12, foot: true, tr: s => s, save: () => saved, keep() {},
+      say: s => messages.push(s), xp: n => xp.push(n), cue: n => cues.push(n) });
+    const at = i => { const q = N.wheelSpot(N.WHEELS[i]); P.set(q.x, H(q.x, q.z), q.z); v.tick(.05, P); };
+    const begin = i => { at(i); const job = v.turn(i); return { job, ...calls.shift() }; };
+    const complete = async i => { const b = begin(i); b.touch(); b.done(true); await b.job; };
+    const a = begin(0); a.touch();
+    const buf = v.mesh.geometry.attributes.position, start = buf.updateRanges[0].start;
+    assert(buf.array.subarray(start).some(x => x !== 0)); v.leave();
+    P.set(0, 0, 0); v.tick(.05, P); assert(buf.array.subarray(start).every(x => !x), 'no previous wheel when re-entering from the bridge');
+    const b = begin(0), before = cues.length; a.touch(); a.done(true); await a.job;
+    assert.equal(cues.length, before); assert.equal(messages.length, 0); assert.deepEqual(v.walk.done, []);
+    b.touch(); b.done(true); await b.job; assert.equal(messages.length, 1);
+    for (let i = 1; i < N.WHEELS.length; i++) await complete(i);
+    assert(v.walk.end); assert.deepEqual(xp, [80]); assert.equal(timers.size, 1);
+    const old = [...timers.values()][0]; v.leave(); assert.equal(timers.size, 0);
+    await complete(1); const count = messages.length; old();
+    assert.deepEqual(v.walk.done, [1]); assert.equal(messages.length, count);
+    g.hands = createHands({ st, keys: new Set(), velVec: new THREE.Vector3() });
+    at(2); const touch = v.turn(2); assert(g.hands.busy); v.leave(); await touch;
+    assert(!g.hands.busy && !st.seat); assert.equal(scene.children.length, 0); v.dispose();
+  } finally { globalThis.setTimeout = schedule; globalThis.clearTimeout = clear; }
+}
+console.log('[PASS] seonyudo interrupted hand and delayed completion');

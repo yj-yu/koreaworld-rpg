@@ -50,6 +50,7 @@ bool deckP = vWalk.z > .4 && vWalk.z < .6; if (vWalk.z > .4) { vec2 w = vWalk.xy
   diffuseColor.rgb *= mix(1., .82 + .34 * n, clamp(1.4 - f * 1.5, 0., 1.)) * (1. - .62 * gap); }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ vec3 q = clamp(abs(fract(vLit.z * .0062 + uTime + vec3(0., .667, .333)) * 6. - 3.) - 1., 0., 1.); totalEmissiveRadiance += uNight * diffuseColor.rgb * (vLit.x * (q * 1.15 + .06) + vLit.y * vec3(2.4, 1.75, 1.0) + step(.2, vWalk.z) * exp(-1.1 * max(0., (deckP ? ' + PLANKS[1][2].toFixed(2) + ' : ' + PLANKS[0][2].toFixed(2) + ') - abs(vWalk.y))) * vec3(.62, .43, .23)); }'); };
   mat.customProgramCacheKey = () => 'seonyugyo-2'; const mesh = new T.Mesh(geo, mat); mesh.name = 'sight-seonyugyo'; mesh.position.set(ORG[0], 0, ORG[1]); mesh.castShadow = mesh.receiveShadow = true; mesh.updateMatrixWorld();
 
+  let visit = 0, hand = null, notice = null;
   let shown = -1, spin = 0, fill = 0, level = 0, act = -1, beat = 0, walk = fresh(), at = 0, seat = null, glow = null, told = 0, dead = false, clockS = 0;
   const save = () => ctx.save('seonyudo'), H = (x, z) => G().heightAt(x, z);
   function draw() { // the wheel and its water into the tail of the buffer
@@ -61,45 +62,66 @@ bool deckP = vWalk.z > .4 && vWalk.z < .6; if (vWalk.z > .4) { vec2 w = vWalk.xy
   }
   async function turn(i) {
     if (!openAt(ctx.hour)) return ctx.say('선유도공원은 06시부터 24시까지 열어요. 지금은 물길 바퀴가 잠겨 있어요.'); if (act >= 0) return;
-    const [x, z, yaw] = WHEELS[i], q = wheelSpot(WHEELS[i]), y = H(x, z); shown = i; act = i; level = walk.done.includes(i) ? 1 : 0; fill = level; let touched = false; const go = () => { touched = true; if (act === i) { fill = 1; beat = 2.4; ctx.cue('switch', .4, x, z); ctx.cue('shower', .22, x, z); } };
-    const ok = await (G().hands?.do('valve', { x: q.x, y: y + q.y, z: q.z }, { stand: { x: q.x + sin(yaw) * .5, z: q.z + cos(yaw) * .5 }, facing: yaw + PI, hold: 2.1, touch: go }) ?? Promise.resolve(false)); if (dead) return;
-    if (!ok || !touched) { act = -1; if (!walk.done.includes(i)) fill = level = 0; draw(); return; } if (act === i) act = -1; finish(i);
+    const [x, z, yaw] = WHEELS[i], q = wheelSpot(WHEELS[i]), y = H(x, z);
+    const id = visit, from = ctx.st.tpFrom, h = G().hands;
+    const nearby = () => from === ctx.st.tpFrom && hypot(ctx.P.x - q.x, ctx.P.z - q.z) < 1.9;
+    if (dead || !nearby() || h?.busy) return;
+    shown = i; act = i; level = walk.done.includes(i) ? 1 : 0; fill = level;
+    let touched = false;
+    const go = () => {
+      if (id !== visit || act !== i || !nearby() || touched) return;
+      touched = true; fill = 1; beat = 2.4; ctx.cue('switch', .4, x, z); ctx.cue('shower', .22, x, z);
+    };
+    const job = h?.do('valve', { x: q.x, y: y + q.y, z: q.z }, { stand: { x: q.x + sin(yaw) * .5, z: q.z + cos(yaw) * .5 }, facing: yaw + PI, hold: 2.1, touch: go });
+    if (h?.busy && ctx.st.seat) hand = { h, ctl: ctx.st.seat };
+    const ok = await job;
+    if (id !== visit || act !== i) return; // even the same wheel can belong to a later visit
+    hand = null; act = -1;
+    if (!ok || !touched || !nearby()) { if (!walk.done.includes(i)) fill = level = 0; draw(); return; }
+    finish(i);
   }
   function finish(i) {
     walk = turned(walk, i, clockS); ctx.say(STORY[i]); if (walk.again) return; if (!walk.end) { ctx.cue('puddle', .3); return; }
     const sv = save(), t = round(walk.time), best = walk.straight && (!sv.best || t < sv.best); if (!sv.walk) { sv.walk = 1; ctx.xp(80, '선유도 물길 따라 걷기'); } if (best) { if (sv.best) ctx.xp(20, '선유도 물길 새 기록'); sv.best = t; } ctx.keep(); ctx.cue('ripple_chime', .5);
-    setTimeout(() => { if (dead) return; ctx.say(walk.straight ? best ? '💧 물이 흐르던 순서대로 다섯 곳을 모두 돌았어요. {t}, 가장 빠른 기록이에요.' : '💧 물이 흐르던 순서대로 다섯 곳을 모두 돌았어요. {t} 걸렸어요.' : '💧 옛 정수장의 다섯 곳을 모두 찾았어요. 다음에는 ①부터 물이 흐르던 순서대로 걸어 보세요.', { t: clock(t) }); walk = fresh(); }, 4200);
+    const id = visit; notice = setTimeout(() => { if (id !== visit) return; ctx.say(walk.straight ? best ? '💧 물이 흐르던 순서대로 다섯 곳을 모두 돌았어요. {t}, 가장 빠른 기록이에요.' : '💧 물이 흐르던 순서대로 다섯 곳을 모두 돌았어요. {t} 걸렸어요.' : '💧 옛 정수장의 다섯 곳을 모두 찾았어요. 다음에는 ①부터 물이 흐르던 순서대로 걸어 보세요.', { t: clock(t) }); walk = fresh(); }, 4200);
   }
   // ---- sitting: walking.js calls st.seat each frame and leaves the walker alone while it answers true
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
-  function stand() { const c = seat; if (!c) return; seat = null; const st = ctx.st; st.camDist = c.dist; if (st.seat === c) { st.seat = null; if (hypot(st.pos.x - c.x, st.pos.z - c.z) < 3) { st.pos.set(c.back[0], c.back[1], c.back[2]); st.vy = 0; } } }
+  function stand() { const c = seat; if (!c) return; seat = null; const st = ctx.st; if (st.seat === c) { st.camDist = c.dist; st.seat = null; if (hypot(st.pos.x - c.x, st.pos.z - c.z) < 3) { st.pos.set(c.back[0], c.back[1], c.back[2]); st.vy = 0; } } }
   function sit(x, y, z, yaw, h, word) {
     const g = G(), st = ctx.st; if (st.seat || !ctx.foot) return; if (!openAt(ctx.hour)) return ctx.say('선유도공원은 06시부터 24시까지 열어요. 문 닫을 시간이라 앉아 쉴 수 없어요.');
     let age = 0; const ctl = dt => { age += dt || .016; if (seat !== ctl || st.mode !== 'walk' || age > .3 && MOVE.some(k => g.keys.has(k)) || hypot(st.pos.x - x, st.pos.z - z) > 4) { if (seat === ctl) stand(); else if (st.seat === ctl) st.seat = null; return false; }
       g.velVec?.set(0, 0, 0); st.pos.set(x, y, z); st.yaw = yaw; st.vy = 0; st.onGround = true; const who = g.getPerson?.(), av = typeof g.avatar === 'function' ? g.avatar() : g.avatar; if (who) { who.position.copy(st.pos); who.rotation.set(0, yaw, 0); } av?.sit?.(h); return true; };
     Object.assign(ctl, { x, z, focusY: 1.15, doing: { sit: h }, dist: st.camDist, back: [st.pos.x, st.pos.y, st.pos.z] }); seat = ctl; st.seat = ctl; st.camYaw = yaw + PI; st.camPitch = .1; st.camDist = min(st.camDist, 3.4); ctx.say(word); const sv = save(); if (!sv.sat) { sv.sat = 1; ctx.xp(15, '선유정에서 쉬기'); ctx.keep(); }
   }
-  const E = []; const cand = (out, key, x, z, d, r, icon, label, run) => { const c = E[key] ||= { kind: 'sight' }; c.x = x; c.z = z; c.d = d; c.r = r; c.icon = icon; c.label = label; c.run = run; out.push(c); };
+  const E = []; const cand = (out, key, x, z, d, r, icon, label, run) => { const c = E[key] ||= { kind: 'sight' }; c.x = x; c.z = z; c.d = d; c.r = r; c.icon = icon; c.label = label; const id = visit; c.run = () => { if (id === visit) return run(); }; out.push(c); };
   const seats = [-2.4, -.8, .8, 2.4].map(u => pavSeat(u, -PAV.b + .5)), benches = DECKSEATS.map(([t, x]) => [dp(t, x + .75), dp(t, x + .5)]), river = PAV.yaw + PI, out1 = Math.atan2(...dp(0, 1).map((v, i) => v - dp(0, 0)[i]));
   function near(x, z, out) {
-    if (!ctx.foot || act >= 0) return; const y = ctx.P.y;
+    if (dead || !ctx.foot || act >= 0) return; const y = ctx.P.y;
     WHEELS.forEach((w, i) => { const q = wheelSpot(w), d = hypot(q.x - x, q.z - z); if (d < 1.9 && abs(y - H(w[0], w[1])) < 1.5) cand(out, i, q.x, q.z, d, 1.9, '💧', walk.done.includes(i) ? tr('옛 정수장 이야기 다시 듣기') : tr('물길 바퀴 돌리기 ({n}/5)', { n: walk.done.length }), () => turn(i)); });
     if (hypot(x - PAV.x, z - PAV.z) < 6) { const f = pavFloor(H); if (abs(y - f) < .9) { let b = seats[0], bd = 9; for (const s of seats) { const d = hypot(s[0] - x, s[1] - z); if (d < bd) { bd = d; b = s; } } if (bd < 3) cand(out, 6, b[0], b[1], bd, 3, '🪑', tr('선유정에 앉아 강 보기'), () => sit(b[0], f, b[1], river, .42, '한강이 내다보이는 선유정이에요. 움직이면 일어나요.')); } }
     if (abs(y - DECK) < .8) for (let i = 0; i < benches.length; i++) { const [p, q] = benches[i], d = hypot(p[0] - x, p[1] - z); if (d < 1.9) { cand(out, 7, p[0], p[1], d, 1.9, '🪑', tr('전망데크 의자에 앉기'), () => sit(q[0], DECK, q[1], out1, .45, '선유교 끝 전망데크예요. 움직이면 일어나요.')); break; } }
   }
   function tick(dt, P) {
+    if (dead) return;
     if (!mesh.parent) { ctx.scene.add(mesh); shown = -1; } clockS += dt; U.uNight.value > .02 && (U.uTime.value = (clockS / 26) % 1);
     beatT -= dt; if (beatT <= 0) { beatT = .4; slow(P); }
     if (beat > 0 || abs(fill - level) > .002) { beat = max(0, beat - dt); if (beat > .3) spin -= dt * 2.6; level += max(-dt * 1.5, min(dt * .5, fill - level)); draw(); }
   }
   let beatT = 0;
+  function clearWheel() { pos.fill(0, n0 * 3); aP.clearUpdateRanges(); aP.addUpdateRange(n0 * 3, (N - n0) * 3); aP.needsUpdate = true; }
   function slow(P) {
     glow ||= ctx.scene.getObjectByName('streetlight-pools')?.material?.uniforms?.uGlow || null; U.uNight.value = glow ? min(1, glow.value) : 0;
-    let b = -1, bd = 60; for (let i = 0; i < WHEELS.length; i++) { const d = hypot(WHEELS[i][0] - P.x, WHEELS[i][1] - P.z); if (d < bd) { bd = d; b = i; } } if (b !== shown && act < 0) { shown = b; if (b < 0) { pos.fill(0, n0 * 3); aP.clearUpdateRanges(); aP.addUpdateRange(n0 * 3, (N - n0) * 3); aP.needsUpdate = true; } else { fill = level = walk.done.includes(b) ? 1 : 0; draw(); } }
+    let b = -1, bd = 60; for (let i = 0; i < WHEELS.length; i++) { const d = hypot(WHEELS[i][0] - P.x, WHEELS[i][1] - P.z); if (d < bd) { bd = d; b = i; } } if (b !== shown && act < 0) { shown = b; if (b < 0) clearWheel(); else { fill = level = walk.done.includes(b) ? 1 : 0; draw(); } }
     const [s, v] = alongBridge(P.x, P.z), on = s > -8 && s < 252 && abs(v) < 4 && ctx.st.mode === 'walk' && abs(P.y - deckY(s)) < 1.2; const [a, yes] = crossed(at, s, on); at = a;
     if (on && !openAt(ctx.hour) && clockS > told) { told = clockS + 90; ctx.say('선유교와 선유도공원은 06시부터 24시까지 열어요. 지금은 문을 닫은 시간이에요.'); }
     if (yes && openAt(ctx.hour)) { const sv = save(); if (U.uNight.value > .5) { if (!sv.night) { sv.night = 1; ctx.xp(50, '불 켜진 선유교 건너기'); ctx.keep(); ctx.say('🌈 불 켜진 선유교를 걸어서 건넜어요. 빛깔이 아치를 따라 천천히 바뀌어요.'); } } else if (!sv.day) { sv.day = 1; ctx.xp(25, '선유교 건너기'); ctx.keep(); ctx.say('선유교를 걸어서 건넜어요. 해가 지면 아치에 색색의 불이 들어와요.'); } }
   }
-  const leave = () => { stand(); act = -1; at = 0; walk = fresh(); mesh.removeFromParent(); };
+  function leave() {
+    visit++; clearTimeout(notice); notice = null; E.length = 0;
+    if (hand?.h.busy && ctx.st.seat === hand.ctl) hand.h.stop?.();
+    hand = null; stand(); if (shown >= 0) clearWheel();
+    act = shown = -1; spin = fill = level = beat = beatT = at = 0; walk = fresh(); mesh.removeFromParent();
+  }
   return { near, tick, leave, dispose() { dead = true; leave(); geo.dispose(); mat.dispose(); }, mesh, turn, get walk() { return walk; }, get seated() { return !!seat; }, act: { sitPav: () => { const f = pavFloor(H), b = seats[1]; sit(b[0], f, b[1], river, .42, '한강이 내다보이는 선유정이에요. 움직이면 일어나요.'); } }, tris: N / 3 };
 }

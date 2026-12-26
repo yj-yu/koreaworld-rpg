@@ -82,6 +82,15 @@ JANGCHON_HOMES = {
                               1248926373, 1248926374)},
     **{f'w{i}': 11.5 for i in range(627536933, 627536936)},
 }
+# Eight attached-front houses and the circular building at the west
+# end of Jungphyong. Ridge estimates from the winter street view.
+# The inner pairs have red roofs and the outer pairs green in both
+# the farm photograph and 2025 Sentinel-2 colours. See NORTH_PHOTOS.md.
+JUNGPHYONG_LANE = {
+    'w813712713': (8.5, 1, 0),
+    **{f'w{i}': (9.0, 6 if 813712717 <= i <= 813712720 else 1, 1)
+       for i in range(813712715, 813712723)},
+}
 # The ridge above Sungyang has no tall silhouette in the gate views.
 # The winter Sentinel-2 scenes do not resolve floors. Keep both footprints
 # and use low-rise estimates only in place of the high raster matches.
@@ -107,6 +116,28 @@ INDUSTRY = re.compile('industrial|warehouse|factory|manufactur|barn|greenhouse|s
 CIVIC = re.compile('school|university|college|hospital|civic|government|public|religious|church|temple|cultural|학교|병원|대학|학원|도서관|극장|문화회관')
 BUSINESS = re.compile('commercial|retail|office|hotel|supermarket|kiosk|service|train_station|호텔|백화점|상점|시장')
 ROOFS = {'red': 6, 'brown': 15, 'blue': 11, 'green': 1, 'grey': 3, 'gray': 3, 'black': 8, 'white': 14}
+
+
+# The small square-ended buildings at the ends of large linked greenhouses
+# are estimated as single-storey workrooms from the two farm photographs.
+# Keep a new building type, height or floor count if one is mapped later.
+GLASSHOUSE_ROOMS = {
+    'w813713096', 'w813713097', 'w813713098', 'w813713099', 'w813713100',
+    'w813713103', 'w813713104', 'w813713105', 'w813713106', 'w813713107',
+    'w813713136', 'w813713137', 'w813713138', 'w813713140', 'w813713143',
+    'w813713144', 'w813713145', 'w813713146', 'w813713157',
+    'w1230593865', 'w1230593866', 'w1230593867', 'w1230593868', 'w1230593869',
+    'w1230593870', 'w1230593871', 'w1230593872', 'w1230593873', 'w1230593874',
+    'w1230593875', 'w1230593876', 'w1230593877', 'w1230593878', 'w1230593879',
+    'w1230593880', 'w1230593882', 'w1230593883',
+}
+
+
+def glasshouse_tags(t, fid):
+    if (fid in GLASSHOUSE_ROOMS and t.get('building') == 'yes'
+            and not t.get('height') and not t.get('building:levels')):
+        return dict(t, building='shed')
+    return t
 
 
 def init():
@@ -147,6 +178,8 @@ def height_of(t, area, estimated, prior, fid=None):
         return SONGDOWON_HEIGHT[fid], 'photoEstimate'
     if fid in POHANG_ROWS:
         return POHANG_ROWS[fid], 'photoEstimate'
+    if fid in JUNGPHYONG_LANE and t.get('building') == 'yes':
+        return JUNGPHYONG_LANE[fid][0], 'photoEstimate'
     if fid in JANGCHON_HOMES and t.get('building') == 'yes':
         return JANGCHON_HOMES[fid], 'photoEstimate'
     # The 235 m strip west of the seafront has a 135 m global match.
@@ -332,10 +365,14 @@ def build(tile):
         if size[i] < 9 or t.get('building') in ('roof', 'collapsed', 'demolished', 'ruins', 'ship') or t.get('location') == 'underground':
             stats['smallOrOpen'] += 1
             continue
+        t = glasshouse_tags(t, fid)
         height, method = height_of(t, size[i], local.get(fid), matched[i], fid)
         color = ROOFS.get(t.get('roof:colour'))
         if method == 'photoEstimate' and fid in RYONGTONG_EAST and not t.get('roof:colour'):
             color = 8
+        jungphyong = JUNGPHYONG_LANE.get(fid) if method == 'photoEstimate' else None
+        if jungphyong and not t.get('roof:colour'):
+            color = jungphyong[1]
         lane = method == 'photoEstimate' and fid in JANGCHON_HOMES
         if lane and not t.get('roof:colour'):
             color = 6 if height >= 8.5 else 11
@@ -396,6 +433,8 @@ def build(tile):
                         village = density[0][v,u] >= .12 or density[1][v,u] < .50
                     shape = roof_form(t, size[i], elev, kind, roof, village)
                     estimated = not t.get('roof:shape')
+                    if jungphyong and estimated:
+                        shape = jungphyong[2]
                     if lane and estimated:
                         shape = 1
                     stats[('flatOrOther','gabled','hipped','barrel')[shape]] += 1

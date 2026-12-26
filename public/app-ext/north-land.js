@@ -57,11 +57,16 @@ export function createRelief({ scene, horizon, field, surf, build, segment, hook
   function swap(p) {
     const h = horizon();
     if (active) {
+      // Both shapes were made for this patch alone: their numbers leave memory now, and nothing is read back from disk
+      // for a shape that will not be drawn again (a flight swaps patches every few seconds).
+      const gone = globalThis.__koopRest?.discard;
       scene.remove(active.mesh);
+      gone?.(active.mesh.geometry);
       active.mesh.geometry.dispose();
       active.mat.dispose();
       if (active.water) {
         scene.remove(active.water.mesh);
+        gone?.(active.water.mesh.geometry);
         active.water.mesh.geometry.dispose();
       }
       for (const q of active.replaced) if (!p?.replaced.has(q)) apply(h, q, h.qC[q] >= 4);

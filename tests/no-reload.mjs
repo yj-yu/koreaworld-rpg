@@ -100,11 +100,42 @@ try {
   await page.reload();
   const back = await page.evaluate(() => window.__koopResume);
   assert.deepEqual(back.fly, [412.3, 1.5, 2, -.2, 120, -3, 40.1]); assert.equal(back.go, true);
+  // 닫힌 기록에는 어떻게 닫혔는지가 남는다: 빠르기 (좌표는 남기지 않는다)
+  const end = await page.evaluate(() => JSON.parse(localStorage.getItem('koop.ends')).at(-1));
+  assert.deepEqual([end.why, end.mode, end.v, end.lat], ['closed-by-browser', 'fly', 127, undefined]);
   await page.evaluate(() => {
     window.__game = { worldFrames: 9, st: { pos: { x: 0, y: 30, z: 0 }, mode: 'walk', yaw: 0, camYaw: 0, camPitch: 0, flyVel: { set(x, y, z) { this.v = [x, y, z]; } } }, setMode(m) { this.st.mode = m; } };
     document.getElementById('loading').style.display = 'none';
   });
   await page.waitForFunction(() => __game.st.mode === 'fly');
   assert.deepEqual(await page.evaluate(() => [__game.st.pos.y, __game.st.yaw, __game.st.camYaw, __game.st.camPitch, __game.st.flyVel.v]), [412.3, 1.5, 2, -.2, [120, -3, 40.1]]);
+  // 아이폰의 Chrome처럼 닫힌 페이지가 새 창으로 열려 sessionStorage가 비어도, 휴대폰은 기기에 남긴 기록으로 잇는다
+  {
+    const phone = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }), tab = await phone.newPage();
+    await tab.goto(at);
+    await tab.evaluate(() => {
+      document.getElementById('loading').style.display = 'none';
+      window.__game = { st: { pos: { x: 10, y: 300, z: 20 }, mode: 'fly', yaw: 1, camYaw: 1, camPitch: 0, flyVel: { x: 50, y: 0, z: 0 } }, manifest: { origin: { lat: 39, lon: 125.7, kz: 111000, kx: 88000 } } };
+      const run = __koopRun(); delete run.end; window.kept = JSON.stringify(run);
+    });
+    const kept = await tab.evaluate(() => window.kept);
+    const again = async (record, clear = true) => {
+      const next = await phone.newPage();
+      await next.addInitScript(([r, c]) => { if (sessionStorage.getItem('done')) return; sessionStorage.setItem('done', 1); if (c) sessionStorage.removeItem('koop.run'); localStorage.setItem('koop.run.last', r); }, [record, clear]);
+      await next.goto(at);
+      const got = await next.evaluate(() => window.__koopResume); await next.close(); return got;
+    };
+    await tab.close();
+    const got = await again(kept);
+    assert.equal(Math.round(got?.lat), 39); assert.equal(got.fly[0], 300);
+    const twice = await again(JSON.stringify({ ...JSON.parse(kept), t: Date.now(), crashes: [Date.now() - 60e3] }));
+    assert.deepEqual([Math.round(twice.lat), twice.go, twice.fly], [39, true, undefined], 'closed twice within ten minutes: back at the place, on foot');
+    assert.equal(await again(JSON.stringify({ ...JSON.parse(kept), hid: true })), null, 'a tab in the background is left alone');
+    assert.equal(await again(JSON.stringify({ ...JSON.parse(kept), end: 1 })), null, 'a page that was left properly is not resumed');
+    assert.equal(await again(JSON.stringify({ ...JSON.parse(kept), t: Date.now() - 6 * 60e3 })), null, 'too long ago');
+    await phone.close();
+    const desk = await browser.newPage(); await desk.addInitScript(r => localStorage.setItem('koop.run.last', r), kept); await desk.goto(at);
+    assert.equal(await desk.evaluate(() => window.__koopResume), null, 'only phones: on a PC two windows can be seen at once'); await desk.close();
+  }
   console.log('[PASS] no reload in play: 6 page loads blocked, presses and the browser button go through');
 } finally { await browser.close(); server.close(); }

@@ -14,6 +14,9 @@ for (const [key, rows] of Object.entries(table)) {
 }
 // Building index of each entry: the running sum of the steps, less one.
 const holds = (key, index) => { let i = -1; return table[key].some(v => v > 0 && (i += v) === index); };
+// Gwangtonggwan at index 237 keeps the worker shops. Its 31 m display
+// radius overlaps the next shop building across the rear access lane.
+assert.ok(holds('0,-1', 249), 'Retain the shop building south of Gwangtonggwan');
 // The Jamsil offices retain their street-facing shops below the GLBs.
 // Both need the class 7 footpath search even after a full rebuild.
 assert.ok(holds('21,11', 6) && holds('21,11', 24), 'SDS West and Tower 730 footpath shops');

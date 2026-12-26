@@ -8,7 +8,14 @@ import { loadWorkerData } from '../src/worker-init-data.js';
 import { nearBuilder } from '../scripts/lib/near-builder.mjs';
 import { crossingFronts } from '../scripts/snu-station/upper-fronts.mjs';
 import { sharosuFronts } from '../scripts/snu-station/sharosu-fronts.mjs';
-const profiles = { ...crossingFronts, ...sharosuFronts };
+import { gwanakRoadFronts } from '../scripts/snu-station/gwanak-ro-fronts.mjs';
+import { bongcheonRoadFronts } from '../scripts/snu-station/bongcheon-ro-fronts.mjs';
+import { westFronts } from '../scripts/snu-station/west-fronts.mjs';
+import { windowBuildingSeed, windowUvOffset } from '../src/night-windows.js';
+// Existing curtain walls have a different room seed and collision record.
+// Changing a tower to opaque stone also silently changes how many people fit.
+const curtainWindows = { '-5_18/583': 544, '-5_18/586': 336, '-6_18/39': 560 };
+const profiles = { ...crossingFronts, ...sharosuFronts, ...gwanakRoadFronts, ...bongcheonRoadFronts, ...westFronts };
 import { AREAS, buildingsOf, centre } from '../scripts/snu-station/build.mjs';
 
 const read = p => fs.readFileSync(new URL('../' + p, import.meta.url));
@@ -48,9 +55,18 @@ for (const [chunk, entries] of Object.entries(byChunk)) {
     const gc = sampleTri(ground.heights, ground.n, ground.n, ground.x0, ground.z0, ground.cell, cx, cz, ground.cover);
     assert.ok(Math.hypot(cx - row[0], cz - row[1]) < .05, e.id);
     assert.ok(e.estimated.includes('frontage') && e.source && e.windows);
-    assert.ok(row[12] % 1 > 0, e.id + ' missing window pattern');
+    const curtain = e.style === 'glass';
+    if (curtain) {
+      assert.equal(e.windows, 'curtain');
+      assert.equal(row[12], 4);
+    } else assert.ok(row[12] % 1 > 0, e.id + ' missing window pattern');
     const wall = loaded.coll.find(c => c.k === b.k && Math.hypot(centre(c.pts)[0] - cx, centre(c.pts)[1] - cz) < .1);
     assert.ok(wall && !wall.est && wall.win > 0, e.id + ' keep normal windows and roof');
+    if (e.id in curtainWindows) {
+      assert.ok(curtain && !wall.fl, e.id + ' original glazed hull');
+      assert.equal(wall.win, curtainWindows[e.id], e.id + ' original window count');
+      assert.ok(!loaded.coll.some(c => c.in && c.bx === wall.x0 && c.bz === wall.z0), e.id + ' no extra parapet');
+    }
     for (const [index, parts] of Object.entries(faces)) {
       const j = Number(index) * 2, k = (j + 2) % p.length;
       const L = Math.hypot(p[j] - p[k], p[j + 1] - p[k + 1]);
@@ -58,7 +74,22 @@ for (const [chunk, entries] of Object.entries(byChunk)) {
       // Tall shops once lost the first row of windows, including every
       // upper window of the two-storey corner house at 관악로14길 42.
       const sill = wall.tops?.[index], roof = wall.top - .9;
-      if (e.floors > 1 && (sill - gc) * e.floors >= 1.5 * (roof - gc) && roof - sill >= 1.2 * (e.floors - 1)) {
+      if (curtain) {
+        const { pos, uv } = loaded.glass;
+        const topV = windowUvOffset(windowBuildingSeed(cx, cz), b.k !== 1 && b.k !== 2) + e.floors;
+        let span;
+        for (let n = 0; n < pos.length - 5; n += 3) {
+          if (Math.hypot(pos[n] - p[k], pos[n + 1] - roof, pos[n + 2] - p[k + 1]) > .055 ||
+              Math.hypot(pos[n + 3] - p[j], pos[n + 4] - roof, pos[n + 5] - p[j + 1]) > .055) continue;
+          const v = n / 3 * 2;
+          assert.equal(uv[v + 1], topV, e.id + ' night lighting seed and storeys');
+          assert.equal(uv[v + 3], topV);
+          span = uv[v] - uv[v + 2];
+          break;
+        }
+        assert.equal(span, Math.round(L / 1.6), e.id + ' full curtain glass bays');
+      }
+      if (!curtain && e.floors > 1 && (sill - gc) * e.floors >= 1.5 * (roof - gc) && roof - sill >= 1.2 * (e.floors - 1)) {
         const { pos, uv } = loaded.wall;
         const at = (i, j, y) => Math.hypot(pos[i] - p[j], pos[i + 1] - y, pos[i + 2] - p[j + 1]) < .055;
         let found = false;

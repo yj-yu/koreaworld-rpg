@@ -106,7 +106,10 @@ const donCap = (x, z) => {
 // the gate, a little lower in the west like the stone wall street there (estimate).
 const yardLift = (x, z) => {
   if (z < 104 || z > 182) return 0;
-  if (box(x, z, [-125, -104, 135, 182])) return 40.6; // Daehanmun stood 3 m under the avenue
+  // Carry the plaza level across the entire gate. At the 10 m grid
+  // spacing the corners under its two outer rows of columns are shared
+  // with the court. Starting the ramp here buried the east threshold.
+  if (box(x, z, [-125, -104, 135, 182]) || box(x, z, [-145, -120, 145, 185])) return 40.6;
   return [walls[4], walls.at(-2), GARDEN_EAST].some(p => inside(p, x, z)) ? 39 + Math.max(0, Math.min(1, (x + 220) / 80)) : 0;
 };
 // North of the court of Myeongjeongjeon (Changgyeonggung) the coarse terrain has a pit up to 10 m deep that also reaches into the court. Raised to the

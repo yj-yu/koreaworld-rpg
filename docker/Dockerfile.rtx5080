@@ -91,6 +91,8 @@ COPY public/lib/tenure.js public/lib/tenure.js
 COPY public/lib/car-tax.js public/lib/car-tax.js
 COPY public/lib/holding-tax.js public/lib/holding-tax.js
 COPY public/lib/household-debt.js public/lib/household-debt.js
+COPY public/lib/savings-interest.js public/lib/savings-interest.js
+COPY public/lib/tutoring.js public/lib/tutoring.js
 COPY public/lib/kr-paycheck.js public/lib/kr-paycheck.js
 COPY scripts/run-rtx5080-server.sh scripts/run-rtx5080-server.sh
 COPY scripts/refresh-kr-stats-anchors.mjs scripts/refresh-kr-stats-anchors.mjs

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { decodeChunk } from '../../src/chunk-decode.js';
 const ROOT = new URL('../../', import.meta.url), at = p => new URL(p, ROOT), json = p => JSON.parse(fs.readFileSync(at(p)));
 const { origin } = json('public/chunks/manifest.json'), FILE = 'public/data/building-colors.json', DIR = 'data/snu-station/';
-export const AREAS = ['sharosu', 'station', 'west', 'north'];
+export const AREAS = ['sharosu', 'station', 'west', 'north', 'gwanak-ro', 'bongcheon-ro'];
 const memo = new Map();
 export function buildingsOf(chunk) {
   if (!memo.has(chunk)) { const b = fs.readFileSync(at(`public/chunks/c_${chunk}.bin`)); memo.set(chunk, decodeChunk(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)).buildings); }

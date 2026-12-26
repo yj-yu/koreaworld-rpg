@@ -17,7 +17,7 @@ const read = path => readFileSync(new URL(path, root));
 const json = path => JSON.parse(read(path + '.json'));
 export const tile = name => new Uint8Array(read('chunks/' + name + '.bin')).buffer;
 
-export async function landmarkBlock(tx, tz) {
+export async function landmarkBlock(tx, tz, bldgColors) {
   const key = tx + ',' + tz, suffix = tx + '_' + tz;
   const file = 'c_' + suffix, bytes = tile(file);
   const { buildings, roads } = decodeChunk(bytes);
@@ -35,7 +35,7 @@ export async function landmarkBlock(tx, tz) {
     globalThis.self = scope;
     await import(worker.href);
     const send = data => scope.onmessage({ data });
-    send({ type: 'init', tables: WORKER_TABLES, overview: decodeTerrainOverview(tile('terrain_overview')) });
+    send({ type: 'init', bldgColors, tables: WORKER_TABLES, overview: decodeTerrainOverview(tile('terrain_overview')) });
     assert.equal(msg.type, 'ready');
     send({ type: 'build', key, buffer: bytes, lod: 'near', demBuf, extraDemBufs });
     assert.equal(msg.type, 'built', msg.message);
@@ -46,7 +46,7 @@ export async function landmarkBlock(tx, tz) {
   const coll = new ChunkCollider();
   coll.setChunk(key, msg.coll);
   coll.setRoad(key, msg.road);
-  return { buildings, roads, manifest, coll, walls: msg.coll, world: json('data/world-static') };
+  return { buildings, roads, manifest, coll, wall: msg.wall, det: msg.det, walls: msg.coll, world: json('data/world-static') };
 }
 
 export async function loadLandmarks(coll, match, heightAt) {

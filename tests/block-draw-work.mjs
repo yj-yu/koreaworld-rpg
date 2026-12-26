@@ -86,5 +86,48 @@ assert.equal(puts[3][0], puts[0][0]);
 assert.deepEqual(puts.map(p => p[1]).sort(), [0, 0, 1, 2]);
 assert.ok(retry.pages.some(p => p.kind === 'stone' && p.items.length === 3));
 retry.dispose();
+// The renderer can reset between two frames while a replacement page
+// is warming up. A retired job must release even the still invisible page.
+const retired = [], removed = [], deleted = [];
+globalThis.__koopRest.discard = g => retired.push(g);
+renderer.getContext = () => ({ texParameteri() {}, deleteTexture(t) { deleted.push(t); } });
+const warm = createBlockDraw({ THREE, scene, renderer });
+const start = () => { for (let i = 0; i < 3; i++) warm.tick(now += 1000); };
+const next = async () => { assert.ok(frames.length); frames.shift()(); await 0; };
+const page = () => scene.children.find(m => m.name === 'gangnam-blocks-frames');
+start();
+for (let i=0;i<500 && !page();i++) await next();
+assert.ok(page() && warm.busy && !warm.pages.length);
+const first = page();
+for (const a of [first.geometry, first.material, first._matricesTexture, first._indirectTexture]) {
+  a.addEventListener('dispose', () => removed.push(a));
+}
+renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+assert.ok(!page() && !warm.busy);
+assert.deepEqual(retired,[first.geometry]);
+assert.equal(removed.length,4);
+assert.equal(deleted.length,1);
+await settle();
+assert.ok(!page());
+start(); await settle();
+assert.equal(warm.pages.length,2);
+const active = warm.pages.map(p=>p.mesh.geometry);
+for (const b of blocks) b.removeFromParent();
+warm.tick(now += 1000);
+assert.ok(!page() && !warm.pages.length,'the last building left');
+assert.deepEqual(retired,[first.geometry,...active]);
+assert.equal(deleted.length,2);
+for (const b of blocks) root.add(b);
+start();
+for (let i=0;i<500 && !page();i++) await next();
+const last = page().geometry;
+for (const b of blocks) b.removeFromParent();
+warm.tick(now += 1000);
+assert.ok(!page() && !warm.busy,'last building left while the shader was warming up');
+await settle();
+warm.dispose(); warm.dispose();
+assert.deepEqual(retired,[first.geometry,...active,last]);
+assert.equal(deleted.length,3);
+assert.ok(blocks.every(b=>b.children.every(o=>o.layers.mask===1&&o.geometry.attributes.position.array.byteLength)));
 console.log('[PASS] Gangnam blocks: same numbers, no reads from the card, no sheet packed twice');
 process.exit(0);

@@ -32,6 +32,7 @@ export function follow(G) {
     const list = [];
     for (const s of G.streamer?.roadWaysAround?.(x, z, r) || []) {
       const row = [s.c, s.w];
+      row.flags = (s.f || 0) | +!!s.bridge;
       for (const p of s.pts) row.push(p[0], p[1]);
       list.push(row);
     }
@@ -69,13 +70,16 @@ export function follow(G) {
     const net = map.network();
     if (roads !== net.key) {
       roads = net.key;
-      worker.postMessage({ base: net.sets.map(({ roads, ow, reach }) => ({ ...flatten(roads), ow, reach })) });
+      worker.postMessage({ base: net.sets.map(({ roads, ow, reach }) => ({ ...flatten(roads), ow, reach, regional: roads === net.kr })) });
     }
     const near = hypot(goal.x - p.x, goal.z - p.z) < 1400;
     const local = ways(p.x, p.z, 700).concat(near ? [] : ways(goal.x, goal.z, 500));
+    const packs = tiles(p, goal);
     busy = true; sent = now;
     last = { x: p.x, z: p.z, gx: goal.x, gz: goal.z, drive, near, key: roads };
-    worker.postMessage({ id: rev, from: [p.x, p.z], to: [goal.x, goal.z], local: flatten(local), tiles: tiles(p, goal),
+    worker.postMessage({ id: rev, from: [p.x, p.z], to: [goal.x, goal.z],
+      local: { ...flatten(local), flags: Uint8Array.from(local, r => r.flags) }, tiles: packs,
+      rounds: packs.length ? new URL(net.url('data/regional-roundabouts.bin'), document.baseURI).href : null,
       options: { mode: drive ? 'drive' : 'walk', yaw: st.mode === 'drive' ? (st.car.yaw ?? st.yaw) : null } });
   }
   function step(quiet) {

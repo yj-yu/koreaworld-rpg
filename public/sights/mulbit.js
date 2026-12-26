@@ -3,6 +3,8 @@
 //   and 20 o'clock, every hour from 12 to 21 in July and August, Mondays closed for cleaning, Fridays from 18:00; hangang.seoul.go.kr mid=622).
 // ESTIMATES made for play: where the jets stand and how high they are, behaviour of the ball, how many listeners come and what they give, street music from 10 to 22
 //   o'clock, all of the swing. The tunes are the game's own (../journey/busk-core.js). Water, drops, ball and the lights of the tune are one mesh, one draw call.
+import { onFoot, takeSeat } from './outdoor.js';
+import { visitor } from '../lib/visitor.js';
 import { O, YAW, DIR, SKEW, FL, WATER, RIM, UP, LOW, FALL, BLOCKS, BUSK, BOARDS, SWING, STAGE, at, local, level, korea, filled, running, onStage, swingY, swingFits } from '../nature/mulbit.js';
 import { songFor, midiHz } from '../journey/busk-core.js';
 const { sin, cos, PI, hypot, min, max, atan2, abs, sqrt, exp, round, floor, sign } = Math, clamp = (v, a, b) => min(b, max(a, v));
@@ -87,7 +89,7 @@ if (kI < 2) { vec2 q = vQ.xz; vec2 w = q + vec2(sin(q.y * .83 + uT * .3) + .6 * 
 const pressed = (k, a, b) => k.has(a) || k.has(b);
 export async function create(ctx) {
   const S = () => ctx.save('mulbit'), P = () => ctx.P, npc = () => { const g = ctx.G(); return typeof g.npc === 'function' ? g.npc() : g.npc; };
-  let fx = null, U = null, bench = null, clock = 0, slow = 0, wetNow = 'winter', built = null, foot = 0, lastS = null, lastV = 0, si = 0, waded = false, air = false, dead = false, game = null, home = 0, act = null, seat = null, crew = null, crewKey = '', sy = 0, live = null;
+  let fx = null, U = null, bench = null, clock = 0, slow = 0, wetNow = 'winter', built = null, foot = 0, lastS = null, lastV = 0, si = 0, waded = false, air = false, dead = false, game = null, home = 0, act = null, seat = null, crew = null, host = null, crewKey = '', sy = 0, live = null;
   const b = ball(), me = { s: 0, v: 0, vs: 0, vv: 0 }, today = () => { const k = korea(); return k.getUTCFullYear() * 1e4 + (k.getUTCMonth() + 1) * 100 + k.getUTCDate(); }, day = () => korea().getUTCDay(), sec = t => t.toFixed(1);
   const state = () => waterState(ctx.month, day(), ctx.hour), wet = () => wetNow === 'run' || wetNow === 'pool', uv = (s, v) => [s + SKEW * v, v];
   const inPool = (s, v) => (s > UP.s0 && s < UP.s1 && v > UP.v0 && v < UP.v1) || (s > LOW.s0 && s < LOW.s1 && v > LOW.v0 && v < LOW.v1);
@@ -108,7 +110,7 @@ export async function create(ctx) {
     else if (w === 'run') ctx.say('지금 분수가 나오고 있어요. 매번 30분씩 나와요.'); else ctx.say(ctx.month === 7 || ctx.month === 8 ? '분수는 낮 12시부터 밤 9시까지 매시 정각에 30분씩 나와요.' : '분수는 12시, 17시, 18시, 19시, 20시 정각에 30분씩 나와요.');
   }
   // ---- wading and the ball
-  function kickOff() { if (game || !wet()) return; Object.assign(b, ball()); game = { t: 0, on: false, px: 0 }; ctx.cue('race_beep', .4); ctx.say('물공을 강 쪽 끝까지 몰고 가요. 몸으로 밀고, 가까이서 차면 멀리 가요.'); }
+  function kickOff() { if (game || !wet()) return; Object.assign(b, ball()); game = { current: visitor(ctx), t: 0, on: false, px: 0 }; ctx.cue('race_beep', .4); ctx.say('물공을 강 쪽 끝까지 몰고 가요. 몸으로 밀고, 가까이서 차면 멀리 가요.'); }
   function kick() { const y = ctx.st.yaw, u = sin(y) * DIR[0] + cos(y) * DIR[1], w = -sin(y) * DIR[1] + cos(y) * DIR[0]; b.vv += w * 5; b.vs += (u - SKEW * w) * 5; b.vy = 2; if (game) game.on = true; splash(b.s, b.v, 1.5, 'pond_splash'); }
   function goal() { const t = game.t, o = S(), old = o.ball || 0; game = null; home = 4; splash(b.s - .4, b.v, 2, 'pond_splash'); if (!old || t < old) { o.ball = +t.toFixed(2); ctx.keep(); } if (!old) { ctx.cue('reward', .5); ctx.say('도착! {t}초 만에 물공을 강 쪽 끝까지 몰았어요.', { t: sec(t) }); ctx.xp(20, '물빛광장 물공 몰기'); } else if (t < old) { ctx.cue('race_fanfare', .5); ctx.say('새 기록! {t}초예요. 지난 기록은 {b}초였어요.', { t: sec(t), b: sec(old) }); ctx.xp(5, '물빛광장 물공 몰기'); } else { ctx.cue('laugh_f', .4); ctx.say('도착! {t}초예요. 내 최고 기록은 {b}초예요.', { t: sec(t), b: sec(old) }); } }
   function pool(dt) {
@@ -123,22 +125,25 @@ export async function create(ctx) {
   // ---- people: a few who cool their feet, the listeners, the band on the stage. How many is an estimate
   const guest = (id, x, z, y, yaw, o) => ({ id: 'mulbit/' + id, x, z, y, yaw, mode: 'stand', ...o }), GOES = [[0, 1.8], [1, -2.2], [2, 2.6], [3, -1.7], [4, 3.3], [5, -3.4], [6, 2], [7, -2.8], [8, 4], [9, -4.1], [10, 1.5], [11, -1.5]];
   function people(kind) {
-    const N = npc(); if (!N) return; if (!kind || N.guestOnly || ctx.G().home?.room) { if (crew && N.guests === crew) N.guests = []; crew = null; crewKey = ''; return; } if (N.guests?.length && N.guests !== crew) return; if (crewKey === kind) return; const old = crew; crewKey = kind;
+    const N = npc(); if (!kind || !N || N !== host || N.guestOnly || ctx.G().home?.room) {
+      if (host && host.guests === crew) host.guests = []; crew = host = null; crewKey = '';
+      if (!kind || !N || N.guestOnly || ctx.G().home?.room) return;
+    } if (N.guests?.length && N.guests !== crew) return; if (crewKey === kind) return; const old = crew; crewKey = kind;
     if (kind === 'stage') { const n = STAGE.n, t = [n[1], -n[0]], yaw = atan2(n[0], n[1]), on = (id, a, f, y, o) => guest(id, STAGE.x + t[0] * a + n[0] * f, STAGE.z + t[1] * a + n[1] * f, y, o?.mode === 'sit' || o?.look ? yaw + PI : yaw, o); crew = [on('b0', 0, 6.4, STAGE.y + .8, { duty: true }), on('b1', -2.4, 5.6, STAGE.y + .8, { duty: true }), on('b2', 2.4, 5.6, STAGE.y + .8, { duty: true })]; for (let i = 0; i < 9; i++) { const a = -9 + i * 2.2, f = 30 + (i * 5) % 7, q = on('v' + i, a, f, 0, { look: true }); if (hypot(q.x - SWING.x, q.z - SWING.z) < 5.6) continue; q.y = ctx.G().surfaceAt?.(q.x, q.z, 9, 3) ?? ctx.G().heightAt(q.x, q.z); crew.push(q); } }
     else { crew = []; if (wet() && ctx.month > 4 && ctx.month < 10 && ctx.hour > 11 && ctx.hour < 21) for (const [i, [bi, e, sit]] of [[0, .8, 1], [2, .85, 1], [4, .75, 1], [3, 0, 0], [5, 0, 0], [7, 0, 0], [8, 0, 0]].entries()) { const [s, v, L, , turn, lo, hi] = BLOCKS[bi], [x, z] = at(s, v), k = (e - .5) * L, a = YAW + turn, px = x + cos(a) * k * (sit ? 1 : 0), pz = z - sin(a) * k * (sit ? 1 : 0), [ox, oz] = sit ? [sin(a) * .3, cos(a) * .3] : [sin(i * 2.4) * 2.4, cos(i * 2.4) * 2.4]; crew.push(guest('w' + i, px + ox, pz + oz, FL, sit ? a : i * 2.4 + PI, sit ? { mode: 'sit', seatHeight: lo + (hi - lo) * e } : i === 5 ? { kid: true, age: 9 } : {})); } if (kind === 'busk') for (const [i, d] of GOES) { const [x, z] = at(BUSK.s + sign(d) * 15, -25 + (i % 4)); crew.push(guest('l' + i, x, z, -1e4, 0, { goal: [BUSK.s + d, -24.4 + (i % 3) * 1.25], from: [BUSK.s + sign(d) * 15, -24.4 + (i % 3) * 1.25], k: 0, came: 0 })); } }
-    if (!crew.length && !old) { crew = null; return; } N.guests = crew;
+    if (!crew.length && !old) { crew = null; return; } host = N; N.guests = crew;
   }
   function listen(dt, want) { if (!crew) return 0; let i = 0, n = 0; for (const q of crew) { if (!q.goal) continue; const come = i++ < want; if (come) n++; const L = abs(q.goal[0] - q.from[0]), was = q.k; q.k = clamp(q.k + (come ? 1 : -1) * dt * 1.35 / L, 0, 1); q.y = q.k > 0 ? RIM : -1e4; const s = q.from[0] + (q.goal[0] - q.from[0]) * q.k, [x, z] = at(s, q.goal[1]); q.x = x; q.z = z; const moving = q.k !== was; q.mode = moving ? 'walk' : 'stand'; const [bx, bz] = at(BUSK.s, BUSK.v), fl = sign(q.goal[0] - q.from[0]) * (come ? 1 : -1); q.yaw = moving ? atan2(DIR[0] * fl, DIR[1] * fl) : atan2(bx - x, bz - z); q.smile = .7; } return n; }
 
   // ---- playing the guitar on the deck
   const [BX, BZ] = at(BUSK.s, BUSK.v);
   function busk() {
-    const s = ctx.st; if (act || s.seat) return; if (!buskHours(ctx.hour)) return ctx.say('거리 공연은 아침 10시부터 밤 10시까지만 할 수 있어요.'); draw(); const o = S(), song = songFor('mulbit|' + today() + '|' + (o.day === today() ? o.songs || 0 : 0)), p = player(song);
-    act = { p, t: -LEAD * 60 / song.bpm, n: 0, lane: 9, dist: s.camDist, pitch: s.camPitch, end: 0, crowd: 0, count: 0, auto: true }; P().set(BX, RIM, BZ); s.camYaw = YAW + PI; s.camPitch = .42; s.camDist = 4.6; s.seat = play; ctx.G().velVec?.set(0, 0, 0); people('busk'); ctx.say('불빛이 발 앞 고리에 닿을 때 왼쪽, 앞, 오른쪽을 눌러요. 곡 이름은 {name}.', { name: ctx.tr(song.title) });
+    const s = ctx.st; if (dead || act || s.seat) return; if (!buskHours(ctx.hour)) return ctx.say('거리 공연은 아침 10시부터 밤 10시까지만 할 수 있어요.'); draw(); const o = S(), song = songFor('mulbit|' + today() + '|' + (o.day === today() ? o.songs || 0 : 0)), p = player(song);
+    act = { p, t: -LEAD * 60 / song.bpm, n: 0, lane: 9, view: takeSeat(ctx, play, 4.6, .42), end: 0, crowd: 0, count: 0, auto: true }; P().set(BX, RIM, BZ); s.camYaw = YAW + PI; ctx.G().velVec?.set(0, 0, 0); people('busk'); ctx.say('불빛이 발 앞 고리에 닿을 때 왼쪽, 앞, 오른쪽을 눌러요. 곡 이름은 {name}.', { name: ctx.tr(song.title) });
   }
   const note = (midi, gain, x, z) => ctx.cue('note', gain, x, z, { own: true, rate: midiHz(midi) / 262.4 });
   function play(dt) {
-    const s = ctx.st, a = act, p = P(); if (!a || s.mode !== 'walk' || hypot(p.x - BX, p.z - BZ) > 4) { hush(false); return false; } dt = min(.1, dt || 0); const k = ctx.G().keys, q = 60 / a.p.song.bpm, N = a.p.notes, all = a.p.song.notes, bu = BUSK.s + SKEW * BUSK.v; a.t += dt;
+    const s = ctx.st, a = act, p = P(); if (!a || !a.view.active() || hypot(p.x - BX, p.z - BZ) > 4) { hush(false); return false; } dt = min(.1, dt || 0); const k = ctx.G().keys, q = 60 / a.p.song.bpm, N = a.p.notes, all = a.p.song.notes, bu = BUSK.s + SKEW * BUSK.v; a.t += dt;
     const c = floor(a.t / q) + LEAD; if (c >= a.count && a.count < LEAD) { a.count = c + 1; ctx.cue('switch', .4); }
     const lane = pressed(k, 'KeyA', 'ArrowLeft') ? -1 : pressed(k, 'KeyD', 'ArrowRight') ? 1 : pressed(k, 'KeyW', 'ArrowUp') ? 0 : 9; if (lane !== a.lane) { a.lane = lane; if (lane !== 9 && a.t > -GOOD && !a.end) { const i = strike(a.p, a.t, lane); if (i >= 0) { note(N[i][1], .5); a.auto = true; U.uN.value[NOTES + (i % 2)].set(bu - lane * .62, BUSK.v + .95, lane, 1.95); } else { ctx.cue('step_land', .16); a.auto = false; } } }
     while (a.n < all.length && all[a.n][0] * q <= a.t) { const n = all[a.n++]; if (n[4] === 'b') note(n[1] + 12, .2); else if (n[0] % 1 && a.auto) note(n[1], .26); } if (pass(a.p, a.t)) a.auto = false;
@@ -151,34 +156,36 @@ export async function create(ctx) {
   }
   play.focusY = 1.2; play.doing = { do: 'guitar', side: 'R', still: true };
   async function finish() {
-    const a = act, o = S(), d = today(); if (o.day !== d) { o.day = d; o.songs = 0; } const won = tips(a.p, a.crowd, o.songs), pc = round(share(a.p) * 100), old = o.busk || 0; o.songs++; if (pc > old) o.busk = pc; ctx.keep(); if (a.crowd) { ctx.cue('laugh_f', .4); ctx.cue('reward', .4); }
-    if (won) { const q = await ctx.G().ensureQuests().catch(() => null); q?.addWon?.(won); ctx.say('연주 끝! {p}% 맞췄어요. {n}명이 듣고 기타 가방에 {w}원을 놓고 갔어요.', { p: pc, n: a.crowd, w: won.toLocaleString('en-US') }); } else ctx.say(a.crowd ? '연주 끝! {p}% 맞췄어요. {n}명이 끝까지 들어 줬어요.' : '연주 끝! {p}% 맞췄어요. 다음에는 들어 줄 사람이 올 거예요.', { p: pc, n: a.crowd }); if (!old && pc >= 50) ctx.xp(30, '물빛광장 거리 공연');
+    const a = act, o = S(), d = today(), current = visitor(ctx); if (o.day !== d) { o.day = d; o.songs = 0; } const won = tips(a.p, a.crowd, o.songs), pc = round(share(a.p) * 100), old = o.busk || 0; o.songs++; if (pc > old) o.busk = pc; ctx.keep(); if (a.crowd) { ctx.cue('laugh_f', .4); ctx.cue('reward', .4); }
+    if (won) { const q = await ctx.G().ensureQuests().catch(() => null); if (!current()) return; q?.addWon?.(won); ctx.say('연주 끝! {p}% 맞췄어요. {n}명이 듣고 기타 가방에 {w}원을 놓고 갔어요.', { p: pc, n: a.crowd, w: won.toLocaleString('en-US') }); } else ctx.say(a.crowd ? '연주 끝! {p}% 맞췄어요. {n}명이 끝까지 들어 줬어요.' : '연주 끝! {p}% 맞췄어요. 다음에는 들어 줄 사람이 올 거예요.', { p: pc, n: a.crowd }); if (!old && pc >= 50) ctx.xp(30, '물빛광장 거리 공연');
   }
-  function hush() { const a = act, s = ctx.st; if (!a) return; act = null; if (s.seat === play) s.seat = null; s.camDist = a.dist; s.camPitch = a.pitch; if (U) for (const u of U.uN.value) u.w = 0; }
+  function hush() { const a = act; if (!a) return; act = null; a.view.release(); if (U) for (const u of U.uN.value) u.w = 0; }
 
   // ---- the ball swing
   const fwd = [sin(SWING.yaw), cos(SWING.yaw)];
   function hang() { if (bench || dead) return; sy = swingY(ctx.G().heightAt); const a = ctx.sculpt().at(0, 0, 0), wood = [.62, .3, .14], y = -LS - .02; a.box(0, y - .06, 0, 1.5, .06, .44, wood, { bottom: true }); for (let i = 0; i < 4; i++) a.box(0, y + .1 + i * .13, -.24 - i * .012, 1.5, .1, .03, wood, { bottom: true }); for (const e of [-.78, .78]) { a.box(e, y - .08, -.02, .05, .62, .5, [.12, .12, .13], { bottom: true }); a.bar([e, y + .5, -.2], [e, 0, 0], .012, .012, 4, [.5, .5, .5]).bar([e, y + .5, .2], [e, 0, 0], .012, .012, 4, [.5, .5, .5]); } for (let i = 0; i < 5; i++) a.box(-.5 + i * .25, -.42 - .05 * (i & 1), .02, .05, .08, .05, [.7, .55, .2], { bottom: true }); bench = ctx.mesh(a, 'mulbit-swing'); bench.position.set(SWING.x, sy + .5 + LS, SWING.z); bench.rotation.order = 'YXZ'; bench.rotation.y = SWING.yaw; ctx.scene.add(bench); }
   function unhang() { if (bench) { bench.removeFromParent(); bench.geometry.dispose(); bench = null; } }
   const idle = { a: 0, w: 0 };
-  function sit() { const s = ctx.st; if (seat || s.seat || !bench) return; seat = { q: idle, dist: s.camDist, pitch: s.camPitch, px: SWING.x, pz: SWING.z }; idle.bells = 0; idle.w += .25; P().set(SWING.x, sy, SWING.z); s.camYaw = SWING.yaw + PI + .5; s.camPitch = .12; s.camDist = 5.4; s.seat = ride; ctx.G().velVec?.set(0, 0, 0); ctx.say('앞으로 갈 때 앞, 뒤로 갈 때 뒤를 눌러 굴러요. 높이 올라가면 종이 울려요.'); }
+  function sit() { const s = ctx.st; if (seat || s.seat || !bench) return; seat = { q: idle, view: takeSeat(ctx, ride, 5.4, .12), px: SWING.x, pz: SWING.z }; idle.bells = 0; idle.w += .25; P().set(SWING.x, sy, SWING.z); s.camYaw = SWING.yaw + PI + .5; ctx.G().velVec?.set(0, 0, 0); ctx.say('앞으로 갈 때 앞, 뒤로 갈 때 뒤를 눌러 굴러요. 높이 올라가면 종이 울려요.'); }
   function ride(dt) {
-    const s = ctx.st, p = P(), r = seat; if (!r || s.mode !== 'walk' || hypot(p.x - r.px, p.z - r.pz) > 4) { off(false); return false; } const k = ctx.G().keys, q = r.q; dt = min(.05, dt || 0); if (pressed(k, 'KeyA', 'ArrowLeft')) s.camYaw += dt; if (pressed(k, 'KeyD', 'ArrowRight')) s.camYaw -= dt;
+    const s = ctx.st, p = P(), r = seat; if (!r || !r.view.active() || hypot(p.x - r.px, p.z - r.pz) > 4) { off(false); return false; } const k = ctx.G().keys, q = r.q; dt = min(.05, dt || 0); if (pressed(k, 'KeyA', 'ArrowLeft')) s.camYaw += dt; if (pressed(k, 'KeyD', 'ArrowRight')) s.camYaw -= dt;
     if (swing(q, dt, pressed(k, 'KeyW', 'ArrowUp'), pressed(k, 'KeyS', 'ArrowDown'))) { const t = [84, 88, 91, 96, 91, 88]; note(t[q.bells % 6], .3); if (q.bells === 10) { const o = S(); ctx.cue('laugh_f', .3); ctx.say('종이 열 번 울렸어요. 강바람이 시원해요.'); if (!o.swing) { o.swing = 1; ctx.keep(); ctx.xp(15, '강바람 그네'); } } }
     const d = LS * sin(q.a); r.px = SWING.x + fwd[0] * (d + .02); r.pz = SWING.z + fwd[1] * (d + .02); p.set(r.px, sy + LS * (1 - cos(q.a)) + .02, r.pz); s.yaw = SWING.yaw; s.vy = 0; s.onGround = true; ctx.G().velVec?.set(0, 0, 0); const g = ctx.G(), who = g.getPerson?.(), av = typeof g.avatar === 'function' ? g.avatar() : g.avatar; if (who) { who.position.copy(p); who.rotation.set(0, SWING.yaw, 0); } av?.sit?.(.46); return true;
   }
   ride.focusY = 1; ride.doing = { sit: .46, off: true };
-  function off() { const r = seat, s = ctx.st, p = P(); if (!r) return; seat = null; if (s.seat === ride) s.seat = null; s.camDist = r.dist; s.camPitch = r.pitch; if (s.mode === 'walk' && hypot(p.x - r.px, p.z - r.pz) < 4) { p.set(SWING.x + fwd[0] * 2.5, sy + .02, SWING.z + fwd[1] * 2.5); s.vy = 0; s.onGround = true; } }
+  function off() { const r = seat, s = ctx.st, p = P(); if (!r) return; seat = null; if (r.view.release() && hypot(p.x - r.px, p.z - r.pz) < 4) { p.set(SWING.x + fwd[0] * 2.5, sy + .02, SWING.z + fwd[1] * 2.5); s.vy = 0; s.onGround = true; } }
 
   return {
     near(x, z, out) {
-      const add = (px, pz, r, icon, label, run, low) => { const d = hypot(px - x, pz - z); if (d <= r) out.push({ kind: 'sight', x: px, z: pz, d, r, icon, label, run, ...(low ? { low } : null) }); };
+      const add = (px, pz, r, icon, label, run, low) => { const d = hypot(px - x, pz - z); if (d <= r) out.push({ kind: 'sight', x: px, z: pz, d, r, icon, label, run: low ? run : onFoot(ctx, px, pz, r, run), ...(low ? { low } : null) }); };
       if (act) return add(x, z, 2, '🎸', ctx.tr('연주 그만하기'), () => hush(), -1); if (seat) return add(x, z, 2, '🔔', ctx.tr('그네에서 내리기'), () => off(), -1); if (!ctx.foot) return;
       if (bench) add(SWING.x, SWING.z, 2.6, '🔔', ctx.tr('강바람 그네 타기'), sit); if (!built) return;
       add(BX, BZ, 2.4, '🎸', ctx.tr('기타 치며 거리 공연 하기'), busk); for (const [s, v] of BOARDS) { const [px, pz] = at(s, v); add(px, pz, 2.2, '⛲', ctx.tr('분수 시간 보기'), hours); }
       if (wet() && fx) { const [px, pz] = at(b.s, b.v); if (hypot(px - x, pz - z) < 1.5) add(px, pz, 1.5, '🏐', game ? ctx.tr('물공 힘껏 차기') : ctx.tr('물공 몰기 시작'), game ? kick : kickOff); }
     },
     tick(dt, p) {
+      if (act && !act.view.active()) hush(); if (seat && !seat.view.active()) off();
+      if (game && (!game.current() || !ctx.foot || !fx || !wet())) { game = null; Object.assign(b, ball()); }
       clock += dt; slow -= dt; const [s, v] = local(p.x, p.z), dPool = hypot(max(0, -s, s - 190), max(0, abs(v) - 28)), dBall = hypot(p.x - SWING.x, p.z - SWING.z);
       if (slow <= 0) {
         slow = .5; const g = ctx.G(); if (g.heightAt && !built) built = level(g.heightAt); wetNow = state(); const want = built && dPool < 110 && (wet() || !!act); if (want) draw(); else if (fx && !act) undraw(); if (!wet()) waded = false;

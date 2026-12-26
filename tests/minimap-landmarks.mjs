@@ -76,5 +76,19 @@ collider.extra.push(away);
 assert.equal(paint(), false, 'a landmark far away');
 assert.ok(paint(X + 9000, Z));
 assert.deepEqual(drawn(), [[...away.pts].join()]);
+// The worker has the snapshot, so moving back releases only the
+// previous packed copy. It must not empty the physics outlines.
+const packed = job.data.tiles.at(-1);
+const initial = [...away.pts];
+assert.ok(packed.byteLength);
+assert.ok(paint());
+check('back home');
+assert.equal(packed.byteLength, 0);
+assert.deepEqual([...away.pts], initial);
+assert.ok(paint(X + 9000, Z));
+const final = job.data.tiles.at(-1);
+assert.deepEqual(drawn(), [initial.join()]);
 base.dispose();
+assert.equal(final.byteLength, 0);
+assert.deepEqual([...away.pts], initial);
 console.log('[PASS] Small map landmarks: 400 list edits, same-length swaps, reordering, heights and far towns');

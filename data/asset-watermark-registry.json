@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3403,
-  "layer2Assets": 3298,
+  "totalAssets": 3405,
+  "layer2Assets": 3300,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -7536,17 +7536,17 @@
     {
       "path": "models/heroes/blue-square.glb",
       "watermarkId": "models/heroes/blue-square.glb",
-      "sha256": "61935a64904f455204c25bbd0c75a5f546e590478e17db6540ff8a01639295c8",
-      "bytes": 243744,
+      "sha256": "df12f3731404c9b207340b02b4d4393339d50f5490cc46f8ca5dcce969e2fc59",
+      "bytes": 233808,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 534,
-      "matchedBits": 473,
-      "matchRate": 0.885768,
-      "zScore": 17.829,
-      "tris": 5002,
+      "geomBits": 573,
+      "matchedBits": 509,
+      "matchRate": 0.888307,
+      "zScore": 18.5901,
+      "tris": 4786,
       "quantTransforms": [
         {
           "s": [
@@ -31617,6 +31617,35 @@
       ]
     },
     {
+      "path": "models/heroes/gwangtonggwan.glb",
+      "watermarkId": "models/heroes/gwangtonggwan.glb",
+      "sha256": "d69baafa0b1c35c95c3095b73fe61423a12a5a5419f66ab8b26cda26aa464b0c",
+      "bytes": 434324,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1141,
+      "matchedBits": 1136,
+      "matchRate": 0.995618,
+      "zScore": 33.4826,
+      "tris": 9652,
+      "quantTransforms": [
+        {
+          "s": [
+            0.00125,
+            0.00125,
+            0.00125
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/gwangyang-jeong-byeonguk-house.glb",
       "watermarkId": "models/heroes/gwangyang-jeong-byeonguk-house.glb",
       "sha256": "8bec0e4f44c49e7a4297f53dc044a3ca6e22ff2d7b9ca4a0bb9fa32f32a3896c",
@@ -37369,6 +37398,35 @@
             58.7497262735,
             5.283838565250001,
             -218.15312288325
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/ilmin-museum.glb",
+      "watermarkId": "models/heroes/ilmin-museum.glb",
+      "sha256": "3695939fcf725db1d77878a1e8bc2d17bcb24df17bb00057df56a3ff84613a77",
+      "bytes": 518752,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1032,
+      "matchedBits": 943,
+      "matchRate": 0.91376,
+      "zScore": 26.5839,
+      "tris": 9586,
+      "quantTransforms": [
+        {
+          "s": [
+            0.001953125,
+            0.001953125,
+            0.001953125
+          ],
+          "t": [
+            0,
+            0,
+            0
           ]
         }
       ]

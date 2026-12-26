@@ -4,6 +4,7 @@
 //   Fact: bridge and eco forest are open 05:30 to 21:30 (thetravelnews.co.kr, balpumnews.com, 2026). Everything else about the visit is play.
 // Others walk over the bridge too, alone and in pairs one behind the other, for it is 2 m wide; some stop at the railing over the deer.
 //   ESTIMATES: how many come by hour, month and weather, their pace and how long they stop. They are guests of ../npc/npc.js.
+import { onFoot, takeSeat } from './outdoor.js';
 import { along, levelAt, onBridge, SEAT, HALF, LENGTH } from '../nature/windhill.js';
 import { HERD } from './seoulsup-deer.js';
 const { hypot, atan2, abs, min, round, PI } = Math;
@@ -34,15 +35,15 @@ export function create(ctx) {
   const { G, say, cue } = ctx, S = () => ctx.save('windhill'); let act = null;
   const herd = () => ctx.scene.userData?.sights?.all.find(s => s.id === 'seoulsup')?.made?.herd?.D, once = (k, n, why) => { const r = S(); if (r[k]) return false; r[k] = 1; ctx.keep(); ctx.xp(n, why); return true; };
   function stop() {
-    const a = act, s = ctx.st; if (!a) return; act = null; if (s.seat === ctl) s.seat = null; s.camDist = a.dist; s.camPitch = a.pitch; try { a.wind?.stop?.(); } catch { /* it had ended */ } if (a.kind === 'rail') G().hands?.stop?.();
-    if (s.mode === 'walk' && hypot(s.pos.x - a.x, s.pos.z - a.z) < 3) { s.vy = 0; s.onGround = true; }
+    const a = act, s = ctx.st; if (!a) return; act = null; const here = a.view.release(); try { a.wind?.stop?.(); } catch { /* it had ended */ }
+    if (here && hypot(s.pos.x - a.x, s.pos.z - a.z) < 3) { s.vy = 0; s.onGround = true; }
   }
   function start(kind, x, y, z, yaw, view) {
-    const s = ctx.st; if (act || s.seat || s.mode !== 'walk') return false; act = { kind, x, y, z, yaw, t: 0, seen: 0, told: 0, dist: s.camDist, pitch: s.camPitch, wind: null }; s.pos.set(x, y, z); G().velVec?.set(0, 0, 0);
-    s.camYaw = yaw + PI + (view[2] || 0); s.camPitch = view[0]; s.camDist = view[1]; ctl.focusY = kind === 'rail' ? 1.6 : .95; ctl.doing = kind === 'rail' ? null : { sit: .02 }; s.seat = ctl; return true;
+    const s = ctx.st; if (act || s.seat || s.mode !== 'walk') return false; act = { kind, x, y, z, yaw, t: 0, seen: 0, told: 0, view: takeSeat(ctx, ctl, view[1], view[0]), wind: null }; s.pos.set(x, y, z); G().velVec?.set(0, 0, 0);
+    s.camYaw = yaw + PI + (view[2] || 0); ctl.focusY = kind === 'rail' ? 1.6 : .95; ctl.doing = kind === 'rail' ? null : { sit: .02 }; return true;
   }
   function ctl(dt) {
-    const a = act, s = ctx.st, g = G(); if (!a || s.mode !== 'walk' || hypot(s.pos.x - a.x, s.pos.z - a.z) > 3) { stop(); return false; } a.t += dt = min(.1, dt || 0);
+    const a = act, s = ctx.st, g = G(); if (!a || !a.view.active() || hypot(s.pos.x - a.x, s.pos.z - a.z) > 3) { stop(); return false; } a.t += dt = min(.1, dt || 0);
     if (a.t > .4 && MOVE.some(k => g.keys?.has(k))) { stop(); return false; }
     s.pos.set(a.x, a.y, a.z); s.yaw += (a.yaw - s.yaw - 2 * PI * round((a.yaw - s.yaw) / (2 * PI))) * min(1, dt * 8); s.vy = 0; s.onGround = true; g.velVec?.set(0, 0, 0); s.walkPhase *= .8; const who = g.getPerson?.(), av = typeof g.avatar === 'function' ? g.avatar() : g.avatar; if (who) { who.position.copy(s.pos); who.rotation.set(0, s.yaw, 0); }
     if (a.kind === 'rail') { s.onWalk?.(who, false); rail(a); } else { av?.sit?.(.02); wind(a); } return true;
@@ -74,9 +75,9 @@ export function create(ctx) {
     out.length = k; if (k) { if (n.guests !== out) n.guests = out; } else if (n.guests === out) n.guests = [];
   }
   return {
-    tick: people,
+    tick(dt, p) { if (act && !act.view.active()) stop(); people(dt, p); },
     near(x, z, out) {
-      const add = (px, pz, r, icon, label, run, low) => { const d = hypot(px - x, pz - z); if (d <= r) out.push({ kind: 'sight', x: px, z: pz, d, r, icon, label, run, s: 'windhill', ...(low ? { low } : null) }); };
+      const add = (px, pz, r, icon, label, run, low) => { const d = hypot(px - x, pz - z); if (d <= r) out.push({ kind: 'sight', x: px, z: pz, d, r, icon, label, run: low ? run : onFoot(ctx, px, pz, r, run), s: 'windhill', ...(low ? { low } : null) }); };
       if (act) return add(x, z, 2, '↩️', act.kind === 'rail' ? '난간에서 물러나기' : '일어나기', stop, -1); if (!ctx.foot) return;
       const y = ctx.P.y, q = onBridge(x, z); if (q && q[0] > DEER[0] && q[0] < DEER[1] && abs(y - levelAt(q[0])) < 1) { if (bridgeOpen(ctx.hour)) add(x, z, 2, '🦌', '난간에 기대어 사슴 내려다보기', () => lean(q)); else add(x, z, 2, '🌙', '보행가교는 5시 30분부터 21시 30분까지', () => say('사슴도 쉬는 시간이에요. 아침에 다시 오세요.')); }
       add(SEAT[0], SEAT[1], 2.2, '🌾', '바람의 언덕에 앉아 바람 듣기', () => start('wind', SEAT[0], G().surfaceAt?.(SEAT[0], SEAT[1], y, 1.2) ?? G().heightAt(SEAT[0], SEAT[1]), SEAT[1], SEAT[2], [.3, 4.2, .45]));

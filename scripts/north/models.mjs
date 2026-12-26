@@ -164,6 +164,8 @@ import * as habiro from './habiro.mjs';
 import * as chongjinGallery from './chongjin-gallery.mjs';
 import {chongjinTheatre} from './chongjin-theatre.mjs';
 import {jangchonwon} from './jangchonwon.mjs';
+import {chongjinWalk} from './chongjin-walk.mjs';
+import {inpungwon} from './inpungwon.mjs';
 import * as mokchong from './mokchong.mjs';
 import * as frontier from './dmz-scenery.mjs';
 import * as chongsan from './chongsan.mjs';
@@ -230,7 +232,7 @@ const heritage = {
   ...sunan,
   ...kwangbok,
   ...frontier,
-  ...habiro, ...chongjinGallery, chongjinTheatre, jangchonwon, ...mokchong,
+  ...habiro, ...chongjinGallery, chongjinTheatre, chongjinWalk, jangchonwon, inpungwon, ...mokchong,
   ...seopohang, ...amnokTheatre, ...electronicsHall,
   ...riverBridges,
   ...ansimStupas,

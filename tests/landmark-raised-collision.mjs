@@ -19,7 +19,7 @@ const boxes = [
 ];
 pack.meta = [
   {...base, id:'rail-inline', coll:boxes, kr:1},
-  {...base, id:'rail-lazy', lon:180, collF:1},
+  {...base, id:'rail-lazy', lon:180, collF:1, walkableRoof:1},
 ];
 const {document,fetch} = globalThis;
 let release, lm;
@@ -33,7 +33,7 @@ try {
     await pending;
     return Response.json(boxes);
   };
-  globalThis.document = { createElement:()=>({getContext:()=>({
+  globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, createElement:()=>({getContext:()=>({
     fillRect(){},createLinearGradient:()=>({addColorStop(){}}),
   })}) };
   const {createLandmarkManager} = await import('../src/landmarks/index.js');
@@ -101,6 +101,18 @@ try {
   assert.equal(hit(14,9,44),undefined);
   assert.equal(hit(14,9,45),prop);
   assert.ok(!coll.hits({x:14,z:9},.35));
+  // The latest roof may belong to a landmark whose collision arrived later.
+  const roof = lazy.footprints[3];
+  assert.equal(coll.roofAt(lazy.x-5,10,Infinity),roof.top);
+  assert.equal(coll.lastRoof,roof);
+  const before = coll.extra, expected = before.slice();
+  lm.dispose();
+  assert.equal(coll.lastRoof,null,'retired landmark is still the last roof');
+  assert.deepEqual(coll.extra,far);
+  assert.deepEqual(before,expected,'a reader can still hold the pre-disposal snapshot');
+  assert.equal(coll.roofAt(lazy.x-5,10,Infinity),-Infinity);
+  assert.equal(hit(0,-3,direct.y+8.5),undefined);
+  assert.equal(hit(180,-3,lazy.y+8.5),undefined);
   lm.dispose();
   assert.deepEqual(coll.extra,far);
   console.log('[PASS] Elevated landmark collision: deck, ground, lazy loading, two terrain changes and roof props');

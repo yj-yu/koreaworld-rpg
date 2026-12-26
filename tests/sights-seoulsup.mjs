@@ -47,6 +47,34 @@ const M = S.create(ctx), list = () => { const o = []; M.near(st.pos.x, st.pos.z,
 go(...spot(0, -7.2)); list().find(c => /거인/.test(c.label)).run(); assert.equal(M.riding, 'up'); for (let i = 0; i < 60 * 9 && M.riding === 'up'; i++) st.seat(1 / 60); assert.equal(M.riding, 'top'); assert.ok(st.pos.y > 13); list().find(c => c.label === '미끄럼틀 타기').run(); for (let i = 0; i < 600 && st.seat; i++) st.seat(1 / 60); assert.ok(!st.seat && st.pos.y === 10 && mem.slides === 1, 'down again and on foot');
 go(...spot(0, -7.2)); list()[0].run(); for (let i = 0; i < 120; i++) st.seat(1 / 60); M.leave(); assert.ok(!st.seat && st.pos.y === 10, 'leaving puts the player back on the ground');
 go(N.POSTS[0][0], N.POSTS[0][1] + 1.5); list().find(c => /읽기/.test(c.label)).run(); { const [x, z, a] = N.POSTS[0]; go(x - Math.cos(a) * 1.3 + Math.sin(a) * 1.1, z + Math.sin(a) * 1.3 + Math.cos(a) * 1.1); } list().find(c => /^O/.test(c.label)).run(); assert.equal(mem.quiz.a[0], 1); assert.ok(said.at(-1).startsWith('맞아요')); hour = 18; go(N.POSTS[1][0], N.POSTS[1][1] + 1.5); assert.ok(/10시부터/.test(list()[0].label));
+{ // The location check can run before the next seat step following a jump.
+  M.leave(); hour = 12; go(...spot(0, -7.2)); const climb = list()[0];
+  climb.run(); st.seat(.05); const previous = st.seat;
+  st.pos.set(20, 9, 30); M.leave(); assert.deepEqual([st.pos.x, st.pos.y, st.pos.z], [20, 9, 30]);
+  assert(!st.seat); go(...spot(0, -7.2)); climb.run(); assert(!st.seat, 'a previous E prompt is inert');
+  list()[0].run(); assert(st.seat && st.seat !== previous); assert(!previous(.05));
+  const other = st.seat = () => true; M.leave(); assert.equal(st.seat, other); st.seat = null;
+}
+{ // A double tap must not pay twice. Leaving cancels hints, including a queued next-post message.
+  const timers = new Map(), schedule = globalThis.setTimeout, clear = globalThis.clearTimeout;
+  let seq = 0; globalThis.setTimeout = fn => (timers.set(++seq, fn), seq); globalThis.clearTimeout = id => timers.delete(id);
+  try {
+    const data = {}, xp = [], v = S.create({ ...ctx, save: () => data, xp: n => xp.push(n) });
+    const current = () => { const out = []; v.near(st.pos.x, st.pos.z, out); return out; };
+    function answer(i) {
+      const [x, z, a] = N.POSTS[i]; go(x, z + 1.5); current().find(c => /읽기/.test(c.label)).run();
+      const e = S.QUIZ[i].a ? -1 : 1;
+      go(x + Math.cos(a) * e * 1.3 + Math.sin(a) * 1.1, z - Math.sin(a) * e * 1.3 + Math.cos(a) * 1.1);
+      const press = current().find(c => /^[OX]/.test(c.label)); press.run(); press.run();
+    }
+    answer(0); assert.deepEqual(xp, [8]); assert.equal(timers.size, 1);
+    const old = [...timers.values()][0], n = said.length; v.leave(); old();
+    assert.equal(timers.size, 0); assert.equal(said.length, n);
+    for (let i = 1; i < N.POSTS.length; i++) answer(i);
+    v.leave(); assert.equal(timers.size, 0); assert.deepEqual(xp, [8, 8, 8, 8, 8, 60]);
+    assert(data.explorer, 'finishing still earns the badge even when leaving before the toast');
+  } finally { globalThis.setTimeout = schedule; globalThis.clearTimeout = clear; }
+}
 // every Korean text has its English, once the lead has merged it (skipped where the list is not here)
 const extra = '/tmp/i18n/seoulsup.json', src = fs.readFileSync(new URL('../public/sights/seoulsup.js', import.meta.url), 'utf8').split('\n').filter(l => !l.startsWith('//')).join('\n'), en = { ...JSON.parse(fs.readFileSync(new URL('../public/i18n/en.json', import.meta.url))), ...(fs.existsSync(extra) ? JSON.parse(fs.readFileSync(extra)) : {}) };
 const texts = [...src.matchAll(/'([^'\n]*[가-힣][^'\n]*)'/g)].map(m => m[1]).concat(D.HERD.map(h => h.name)), miss = [...new Set(texts)].filter(t => !(t in en)); if (process.env.I18N) console.log(JSON.stringify(miss, null, 1)); else if (miss.length) console.log(`[note] ${miss.length} texts wait for English`);

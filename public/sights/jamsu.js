@@ -17,12 +17,17 @@ export function walker(i, t) {
 }
 export function create(ctx) {
   const [bx, bz] = at(SOUTH - .75, SIGNS[0].l), yawN = atan2(AXIS.ux, AXIS.uz), list = [], out = [], board = { kind: 'sight', x: bx, z: bz, r: 4.5, icon: '🚧', run: () => ctx.say('🚧 잠수교는 2026년 10월 26일부터 차가 다니지 않아요. 걷는 사람과 자전거는 서쪽 절반으로 지나가요. 2027년 하반기에 사람만 다니는 다리로 다시 열려요.') };
-  let t = 0, ask = 0, want = 0, rows = null;
+  let t = 0, ask = 0, want = 0, rows = null, lights = null;
   // the light tubes shine on the deck through the lamp map every material reads already: no lamp of its own, no draw
-  const lit = () => { const l = ctx.G().streetlights; if (l && !l.areaFronts?.has('jamsu')) (l.areaFronts ||= new Map()).set('jamsu', rows ||= lightRows()); };
+  const unlit = () => { if (lights?.get('jamsu') === rows) lights.delete('jamsu'); lights = null; };
+  const lit = () => {
+    const l = ctx.G().streetlights;
+    if (lights && lights !== l?.areaFronts) unlit();
+    if (l && !l.areaFronts?.has('jamsu')) { lights = l.areaFronts ||= new Map(); lights.set('jamsu', rows ||= lightRows()); }
+  };
   const N = () => { const n = ctx.G().npc; return n?.guests ? n : null; };
   const free = n => !n.guestOnly && !ctx.G().home?.room && (!n.guests.length || n.guests === out);
-  function stop() { ctx.G().streetlights?.areaFronts?.delete('jamsu'); const n = N(); out.length = 0; if (n && n.guests === out) n.guests = []; }
+  function stop() { unlit(); const n = N(); out.length = 0; if (n && n.guests === out) n.guests = []; }
   function tick(dt, P) {
     t += dt; ask -= dt; lit(); const n = N(); if (!n || !free(n)) return;
     if (ask <= 0) { ask = 1; const w = ctx.G().weather; want = ctx.low ? min(20, crowd(ctx.hour, ctx.month, w?.mode === 'rain' || w?.mode === 'snow')) : crowd(ctx.hour, ctx.month, w?.mode === 'rain' || w?.mode === 'snow'); }

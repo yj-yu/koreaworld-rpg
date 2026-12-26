@@ -15,12 +15,12 @@ export function createPass({ g, say, hour, people, signal, storage, fare }) {
     const valid = () => !signal?.aborted && g() === game && game.st.tpFrom === from && people()?.life?.n?.uuid === body && allowed();
     if (!valid()) return false;
     if (has()) return true;
-    const n = price(), q = await game.ensureQuests?.().catch(() => null);
-    if (!valid()) return false;
+    // Do not charge yesterday's request or issue a pass for a different KST day.
+    const pass = day(), n = price(), q = await game.ensureQuests?.().catch(() => null);
+    if (!valid() || pass !== day()) return false;
     if (has()) return true;
     if (q?.addWon && ((q.stats?.().won ?? 0) < n || q.addWon(-n) === false)) say('지갑에 {n}원이 없어서, 오늘은 신의 권능으로 그냥 들어왔어요.', { n: n.toLocaleString() });
     else say('종합이용권을 {n}원에 샀어요. 오늘 하루 모든 놀이기구를 탈 수 있어요.', { n: n.toLocaleString() });
-    const pass = day();
     saved.set(storage, pass);
     try { storage.write(pass); } catch {}
     return true;
@@ -30,21 +30,39 @@ export function createPass({ g, say, hour, people, signal, storage, fare }) {
 
 // The walk loop invokes the seat before the next park distance check.
 export function atSeat(st, ride) {
-  return st.mode === 'walk' && st.tpFrom === ride.tpFrom && st.pos.distanceToSquared(ride.p) < 4;
+  return st.seat === ride.ctl && st.airView === ride.view && st.mode === 'walk' &&
+    st.tpFrom === ride.tpFrom && st.pos.distanceToSquared(ride.p) < 4;
+}
+
+const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+// A hidden tab may skip the whole run or reopen during a later one. Only the
+// trip actually boarded owns the seat. Never award a run we did not see start.
+export function finishRide(ride, state, keys, leave) {
+  if (!state.shut && Date.now() < ride.ends) {
+    if (state.on) { ride.went = true; return false; }
+    if (!ride.went && !MOVE.some(k => keys.has(k))) return false;
+  }
+  leave(ride.went ? '도착했어요. 한 번 더 탈까요?' : null);
+  if (ride.went) dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'fun', icon: '🎢' } }));
+  return true;
 }
 
 // Another seat or a teleport may have taken over during the last frame.
-export function releaseSeat(game, ride) {
+export function releaseSeat(game, ride, landing) {
   const st = game.st, seated = st.seat === ride.ctl, looking = st.airView === ride.view;
   if (!seated && !looking) return;
+  const returning = atSeat(st, ride);
   if (seated) st.seat = null;
   if (looking) st.airView = null;
   if (st.seat || st.airView) return;
   const who = game.getPerson?.();
   if (who) who.visible = st.mode !== 'drive';
+  if (st.mode !== 'walk') return; // flight or driving already set its own camera
   st.camPitch = Math.max(-.6, Math.min(.5, st.camPitch));
   if (ride.dist) st.camDist = ride.dist;
-  if (atSeat(st, ride)) {
-    st.pos.set(...ride.from); st.vy = 0; st.onGround = true; st.yaw = ride.back;
+  if (returning) {
+    // The local terrain can have changed since the last park update.
+    const [x,y,z] = ride.from, height = landing?.(x,z);
+    st.pos.set(x, Number.isFinite(height) ? height : y, z); st.vy = 0; st.onGround = true; st.yaw = ride.back;
   }
 }

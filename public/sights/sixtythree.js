@@ -154,12 +154,20 @@ export function create(ctx) {
   const { tr } = ctx, G = ctx.G, st = ctx.st, T3 = ctx.THREE, D = globalThis.document, cY = cos(YAW), sY = sin(YAW);
   const [X, Z] = ctx.xz(37.519811, 126.940283), out3 = (u, v) => [X + u * cY + v * sY, Z - u * sY + v * cY], gate = out3(-28.2, -26);
   let phase = '', busy = false, room = null, roof = null, U = null, ui = null, bar = null, homeWas = null, cover = null, shell = [], crew = null, guests = null, t = 0, pu = 0, pv = 0, py = 0, ear = null, game = null, rest = null, showT = -1, lastHit = -1, keep = null, slow = 0, stepT = 0, capT = '', stop = 0, gy = 13.14, hum = null, told = 0;
+  let visit = 0, dead = false, cancel = null, host = null, floors = null;
   const fly = { model: null, inside: false, roof: true, act: () => false, step() {}, next() {}, dispose() {}, apply(cam, tgt) {
     const e = eyeAt(), cp = cos(st.camPitch); cam.position.set(e.x, e.y, e.z); tgt.set(e.x - sin(st.camYaw) * cp, e.y - sin(st.camPitch), e.z - cos(st.camYaw) * cp); const f = game ? 40 : 65; if (abs(cam.fov - f) > .3) { cam.fov = f; cam.updateProjectionMatrix(); }
   } };
   const eye = { x: 0, y: 0, z: 0 }, eyeAt = () => { eye.x = st.pos.x; eye.z = st.pos.z; eye.y = py + (rest?.eye ?? 1.6); return eye; };
   const inside = () => phase && phase !== 'roof', here = () => { const [x, z] = out3(pu, pv); st.pos.set(x, py, z); };
-  const wait = ms => new Promise(r => setTimeout(r, ms)), say = (s, k) => { if (!ui) return; const q = s + '|' + (k ?? ''); if (q === capT) return; capT = q; ui.cap.classList.toggle('on', !!s); if (s) { ui.text.innerHTML = s; ui.meter.style.display = k == null ? 'none' : ''; if (k != null) ui.cap.style.setProperty('--k', k + '%'); } };
+  // Only one fade, stair step or lift start is pending. Resolve the cancelled wait as well.
+  function wait(ms) {
+    return new Promise(resolve => {
+      const id = setTimeout(() => { cancel = null; resolve(true); }, ms);
+      cancel = () => { clearTimeout(id); resolve(false); };
+    });
+  }
+  const say = (s, k) => { if (!ui) return; const q = s + '|' + (k ?? ''); if (q === capT) return; capT = q; ui.cap.classList.toggle('on', !!s); if (s) { ui.text.innerHTML = s; ui.meter.style.display = k == null ? 'none' : ''; if (k != null) ui.cap.style.setProperty('--k', k + '%'); } };
   const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 
   function build() {
@@ -170,6 +178,8 @@ export function create(ctx) {
       room = new T3.Mesh(g, new T3.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, vertexColors: true })); room.name = 'sight-sixtythree'; room.frustumCulled = false; room.rotation.y = YAW; room.position.set(X, gy, Z);
     }
     if (!roof) { roof = ctx.mesh(roofPlan(ctx.sculpt()), 'sixtythree-roof'); roof.rotation.y = YAW; roof.position.set(X, gy + H63, Z); }
+  }
+  function panel() {
     if (!ui) {
       if (!D.getElementById('sky63-css')) { const s = D.createElement('style'); s.id = 'sky63-css'; s.textContent = CSS; D.head.append(s); }
       const el = D.createElement('div'); el.id = 'sky63'; el.innerHTML = '<div class="ring"></div><div class="cap"><span></span><i></i></div><div class="fade"></div>'; D.body.append(el); ui = { el, cap: el.querySelector('.cap'), text: el.querySelector('.cap span'), meter: el.querySelector('.cap i'), ring: el.querySelector('.ring') };
@@ -186,54 +196,107 @@ export function create(ctx) {
   }
   const home = { active: true, room: null, near: list => spots(list) };
   function people(list, y) {
-    const g = G(), N = typeof g.npc === 'function' ? g.npc() : g.npc; if (!N || N.guestOnly) return; if (!list) { if (guests && N.guests === guests) N.guests = []; guests = null; return; } if (N.guests?.length && N.guests !== guests) return;
+    if (guests && host?.guests === guests) host.guests = [];
+    host = guests = null; if (!list) return;
+    const g = G(), N = typeof g.npc === 'function' ? g.npc() : g.npc;
+    if (!N || N.guestOnly || N.guests?.length) return;
+    host = N;
     const n = crowdAt(ctx.hour); guests = list.slice(0, list === UP ? min(list.length, n) : n).map(([u, v, w], i) => { const [x, z] = out3(u, v); return { id: 'sky63/' + (list === UP ? 'r' : 'h') + i, mode: 'stand', x, z, y, yaw: w + YAW }; }); N.guests = guests;
   }
-  async function dock() {
-    if (!bar) { const m = await import('../interact/indoor-ui.js'); bar ||= m.indoorUi({ D, cls: 'ci-inside', id: 'sky63-ui', active: () => !!phase, toast: s => ctx.say(s), noOut: '전망대 안에서는 쓸 수 없어요. 먼저 내려가 주세요.' }); }
-    if (phase) bar.draw(['', tr('63스카이피크닉')], [['x', tr('1층으로 내려가기'), () => leaveBy()]]);
+  async function dock(id) {
+    const m = await import('../interact/indoor-ui.js');
+    if (id !== visit || !phase || dead) return;
+    const active = () => id === visit && !!phase;
+    bar = m.indoorUi({ D, cls: 'ci-inside', id: 'sky63-ui', active, toast: s => ctx.say(s), noOut: '전망대 안에서는 쓸 수 없어요. 먼저 내려가 주세요.' });
+    bar.draw(['', tr('63스카이피크닉')], [['x', tr('1층으로 내려가기'), () => { if (active()) leaveBy(); }]]);
   }
   // ---- in and out
   async function enter() {
-    if (busy || phase || !ctx.foot) return; const o = openAt(ctx.hour), S = ctx.save('sixtythree');
+    if (dead || busy || phase || !ctx.foot) return;
+    const id = visit, g = G(), from = st.tpFrom;
+    const who = () => (typeof g.npc === 'function' ? g.npc() : g.npc)?.life?.n?.uuid, person = who();
+    const atGate = () => id === visit && !ctx.signal?.aborted && G() === g && ctx.st === st && st.tpFrom === from && person === who() && ctx.foot &&
+      hypot(st.pos.x - gate[0], st.pos.z - gate[1]) <= 5 && abs(st.pos.y - gy) <= 8;
+    if (!atGate()) return;
+    const o = openAt(ctx.hour), S = ctx.save('sixtythree');
     if (o !== 'open') return ctx.say(o === 'late' ? '오늘 표는 다 팔았어요. 마지막 입장은 21시 30분이에요.' : '지금은 닫혀 있어요. 63스카이피크닉은 10시부터 22시까지 열어요.');
     busy = true;
     try {
-      const again = stampGood(S.stamp, Date.now()); if (again) { delete S.stamp; ctx.keep(); ctx.say('비 도장이 찍힌 표로 다시 들어가요.'); } else if (!await ctx.pay(FARE, '전망대 표를 샀어요. {n}원', { n: FARE.toLocaleString('en-US') })) return;
-      build(); ui.el.classList.add('dark'); await wait(430); if (st.seat || st.mode !== 'walk') { ui.el.classList.remove('dark'); return; }
+      // A cancelled fade must not use a rain stamp or charge a visitor who left the door.
+      panel(); ui.el.classList.add('dark');
+      if (!await wait(430) || !atGate() || openAt(ctx.hour) !== 'open') return;
+      if (stampGood(S.stamp, Date.now())) { delete S.stamp; ctx.keep(); ctx.say('비 도장이 찍힌 표로 다시 들어가요.'); }
+      else if (!await ctx.pay(FARE, '전망대 표를 샀어요. {n}원', { n: FARE.toLocaleString('en-US') }, atGate) || !atGate()) return;
+      build();
       keep = { camDist: st.camDist, camPitch: st.camPitch }; homeWas = st.home ?? null; phase = 'up'; t = 0; pu = -3.8; pv = -3.1; py = gy + .5; ear = ears(); rest = game = null; showT = -1; lastHit = -1; stop = 0;
       U.uDoor.value = 0; U.uBlind.value = 1; U.uShow.value = 0; U.uRun.value = 0; light(); room.position.y = py; st.seat = control; st.home = home; st.airView = fly; st.camYaw = YAW; st.camPitch = .02; st.vy = 0; here(); skin(true);
       ctx.scene.add(room); room.updateMatrixWorld(true); D.body.classList.add('ci-inside', 'sky63'); const [x, z] = out3(0, 0), r = 30, y = gy + 252; cover = { pts: new Float32Array([x - r, z - r, x + r, z - r, x + r, z + r, x - r, z + r]), x0: x - r, z0: z - r, x1: x + r, z1: z + r, top: y, low: y - .1, walkableRoof: true };
-      try { G().renderer.compile?.(room, G().camera, G().scene); } catch {} dock().catch(() => {}); ctx.cue('door_close', .5); await wait(250); ui.el.classList.remove('dark'); ctx.cue('lift_ding', .4); hum = ctx.cue('road', .13, undefined, undefined, { rate: .55, lp: 260, dur: 34 });
-    } finally { busy = false; }
+      try { G().renderer.compile?.(room, G().camera, G().scene); } catch {} dock(id).catch(() => {}); ctx.cue('door_close', .5);
+      if (!await wait(250) || !insideNow(id)) return;
+      ctx.cue('lift_ding', .4); hum = ctx.cue('road', .13, undefined, undefined, { rate: .55, lp: 260, dur: 34 });
+    } finally { if (id === visit) { ui?.el.classList.remove('dark'); busy = false; } }
   }
-  const under = on => { const ex = G().streamer?.collider?.extra; if (!ex || !cover) return; const i = ex.indexOf(cover); if (on && i < 0) ex.push(cover); else if (!on && i >= 0) ex.splice(i, 1); };
+  function insideNow(id) {
+    if (id !== visit || !phase) return false;
+    const [x, z] = out3(pu, pv);
+    if (st.seat === control && st.mode === 'walk' && hypot(st.pos.x - x, st.pos.z - z) <= 3) return true;
+    end(false); return false;
+  }
+  function under(on) {
+    if (on) floors ||= G().streamer?.collider?.extra;
+    if (!floors || !cover) return;
+    const i = floors.indexOf(cover);
+    if (on && i < 0) floors.push(cover);
+    if (!on) { if (i >= 0) floors.splice(i, 1); floors = null; }
+  }
   /** Everything back as it was. at: put the player at the entrance (not when they were taken somewhere else) */
   function end(at = true) {
+    visit++; cancel?.(); cancel = null; busy = false; ui?.el.classList.remove('dark');
+    if (bar) { if (bar.dispose) bar.dispose(); else bar.el.remove(); bar = null; }
     if (!phase) return; phase = ''; hum?.stop?.(); hum = null; under(false); cover = null; people(null); skin(false); room.removeFromParent(); roof.removeFromParent(); say(''); ui.el.classList.remove('game', 'dark'); D.body.classList.remove('ci-inside', 'sky63');
     if (st.airView === fly) st.airView = null; if (st.home === home) st.home = homeWas; if (st.seat === control) st.seat = null; game = rest = null;
-    if (keep) { st.camDist = keep.camDist; st.camPitch = max(-.3, min(.5, keep.camPitch)); } const who = G().getPerson?.(); if (who) who.visible = st.mode !== 'drive';
+    const who = G().getPerson?.();
+    if (!st.seat && !st.airView) {
+      if (keep) { st.camDist = keep.camDist; st.camPitch = max(-.3, min(.5, keep.camPitch)); }
+      if (who) who.visible = st.mode !== 'drive';
+    }
     if (at) { const g = G(), [x, z] = out3(-25, -26); st.pos.set(x, 0, z); const y = g.surfaceAt?.(x, z, gy + 4, 1.2); st.pos.y = Number.isFinite(y) ? y : g.heightAt(x, z); st.vy = 0; st.onGround = true; st.yaw = YAW + PI; st.camYaw = YAW; who?.position.copy(st.pos); }
   }
-  async function dark(f) { if (busy) return; busy = true; try { ui.el.classList.add('dark'); await wait(430); if (phase) await f(); await wait(120); } finally { ui?.el.classList.remove('dark'); busy = false; } }
+  function leave() {
+    end(false); room?.geometry.dispose(); room?.material.dispose(); roof?.geometry.dispose(); ui?.el.remove();
+    room = roof = U = ui = homeWas = keep = ear = null;
+  }
+  async function dark(f) {
+    if (busy || !phase) return;
+    const id = visit; busy = true;
+    try {
+      ui.el.classList.add('dark');
+      if (!await wait(430) || !insideNow(id)) return;
+      await f(id); if (id === visit) await wait(120);
+    } finally { if (id === visit) { ui?.el.classList.remove('dark'); busy = false; } }
+  }
   const leaveBy = () => { if (phase === 'hall' || phase === 'roof') dark(async () => { if (phase === 'roof') toHall(); down(); }); else if (phase === 'up') dark(async () => { end(); }); };
   function arrive() { phase = 'hall'; t = 0; py = gy + H60; room.position.y = py; U.uRun.value = 0; hum?.stop?.(); hum = null; ctx.cue('lift_ding', .5); ctx.cue('door_open', .4); showT = 0; people(PLACES, py); under(true); const S = ctx.save('sixtythree'); if (!S.been) { S.been = Date.now(); ctx.keep(); ctx.xp(60, '63빌딩 60층에 올랐어요'); } }
   function down() { game = rest = null; ui.el.classList.remove('game'); phase = 'down'; t = 0; pu = -3.8; pv = -3.1; st.camYaw = YAW; ear = ears(); showT = -1; U.uShow.value = 0; U.uDoor.value = 0; people(null); ctx.cue('door_close', .5); hum = ctx.cue('road', .13, undefined, undefined, { rate: .5, lp: 260, dur: 34 }); }
   function toRoof() {
     const w = G().weather, mode = (typeof w === 'function' ? w() : w)?.mode; if (roofShut(mode)) { const S = ctx.save('sixtythree'); S.stamp = Date.now(); ctx.keep(); ctx.cue('kiosk_tap', .5); return ctx.say('비나 눈이 와서 옥상은 닫았어요. 표에 도장을 받았어요. 석 달 안에 한 번 더 올 수 있어요.'); }
-    dark(async () => { game = rest = null; ui.el.classList.remove('game'); for (let i = 1; i <= 7; i++) { say(esc(tr('63계단을 오르는 중 {n}', { n: i * 9 }))); ctx.cue('step_indoor_' + (1 + i % 4), .5); await wait(230); if (!phase) return; } say(''); phase = 'roof'; [pu, pv] = [-15.8, 3.4]; py = gy + H63; under(false); skin(false); room.removeFromParent(); ctx.scene.add(roof); roof.updateMatrixWorld(true); st.airView = null; st.camDist = max(4, min(6, keep.camDist)); st.camYaw = YAW; st.camPitch = .1; st.yaw = YAW + PI; const who = G().getPerson?.(); if (who) who.visible = true; here(); people(UP, py); ctx.cue('door_open', .4); const S = ctx.save('sixtythree'); if (!S.roof) { S.roof = 1; ctx.keep(); ctx.xp(40, '63층 옥상 헬기장에 섰어요'); } ctx.say('63층 옥상이에요. 유리 없이 바람과 서울이 그대로예요.'); });
+    dark(async id => { game = rest = null; ui.el.classList.remove('game'); for (let i = 1; i <= 7; i++) { say(esc(tr('63계단을 오르는 중 {n}', { n: i * 9 }))); ctx.cue('step_indoor_' + (1 + i % 4), .5); if (!await wait(230) || !insideNow(id)) return; } say(''); phase = 'roof'; [pu, pv] = [-15.8, 3.4]; py = gy + H63; under(false); skin(false); room.removeFromParent(); ctx.scene.add(roof); roof.updateMatrixWorld(true); st.airView = null; st.camDist = max(4, min(6, keep.camDist)); st.camYaw = YAW; st.camPitch = .1; st.yaw = YAW + PI; const who = G().getPerson?.(); if (who) who.visible = true; here(); people(UP, py); ctx.cue('door_open', .4); const S = ctx.save('sixtythree'); if (!S.roof) { S.roof = 1; ctx.keep(); ctx.xp(40, '63층 옥상 헬기장에 섰어요'); } ctx.say('63층 옥상이에요. 유리 없이 바람과 서울이 그대로예요.'); });
   }
   function toHall() { phase = 'hall'; [pu, pv] = [-14.2, 2.6]; py = gy + H60; roof.removeFromParent(); ctx.scene.add(room); room.position.y = py; room.updateMatrixWorld(true); st.airView = fly; st.camPitch = .02; st.camYaw = YAW + PI / 2; skin(true); under(true); U.uDoor.value = 1; U.uBlind.value = 0; U.uShow.value = 0; showT = -1; here(); people(PLACES, py); }
 
   // ---- what the E key offers up there
-  const put = (list, d, r, icon, label, run, low = 0) => list.push({ kind: 'sight', x: st.pos.x, z: st.pos.z, d, r, icon, label: tr(label), run, low });
+  function put(list, d, r, icon, label, action, low = 0) {
+    const id = visit, floor = phase;
+    list.push({ kind: 'sight', x: st.pos.x, z: st.pos.z, d, r, icon, label: tr(label), low,
+      run() { if (!busy && phase === floor && insideNow(id)) return action(); } });
+  }
   function spots(list) {
     if (busy) return; const L = (u, v) => hypot(pu - u, pv - v);
     if (phase === 'up' || phase === 'down') { if (ear?.tight) put(list, 0, 1, '👂', '침을 꿀꺽 삼키기', () => { if (ear.swallow()) { ctx.cue('switch', .5, undefined, undefined, { rate: .55 }); ctx.say('뽁! 귀가 뚫렸어요.'); } }); else if (t > 3.5) put(list, .5, 1, '⏩', phase === 'up' ? '눈 감고 도착까지' : '눈 감고 1층까지', () => { stop = 1; }); return; }
     if (game) return put(list, 0, 1, '✖️', '찾기 그만하기', () => finish(false));
     if (rest) return put(list, 0, 1, '🧍', '일어나기', () => up());
     if (phase === 'roof') {
-      put(list, L(-17, 4.2), 2, '🚪', '60층으로 내려가기', () => dark(async () => { for (let i = 0; i < 4; i++) { ctx.cue('step_indoor_' + (1 + i % 4), .5); await wait(200); } if (phase) toHall(); }));
+      put(list, L(-17, 4.2), 2, '🚪', '60층으로 내려가기', () => dark(async id => { for (let i = 0; i < 4; i++) { ctx.cue('step_indoor_' + (1 + i % 4), .5); if (!await wait(200) || !insideNow(id)) return; } toHall(); }));
       put(list, L(7.6, 3.9), 2, '🌇', '해먹에 눕기', () => lie(7.6, 3.9, .95, -.12)); put(list, L(3.2, ROOF[1] + .15) + .2, 2.2, '🔭', '랜드마크 찾기', start); return;
     }
     if (showT >= 0 && showT < SHOW - 4) { if (showT > 2) put(list, .1, 1, '🌅', '블라인드 바로 올리기', () => { showT = SHOW - 4; }); return; }
@@ -291,11 +354,11 @@ export function create(ctx) {
   }
   return {
     near(x, z, list) {
-      if (phase || busy || !ctx.foot) return; const d = hypot(x - gate[0], z - gate[1]); if (d > 7 || abs(st.pos.y - gy) > 8) return;
-      list.push({ kind: 'sight', x: gate[0], z: gate[1], d, r: 5, icon: '🏙️', label: openAt(ctx.hour) === 'open' ? tr(stampGood(ctx.save('sixtythree').stamp, Date.now()) ? '63빌딩 60층 전망대, 도장 찍힌 표로 다시 입장' : '63빌딩 60층 전망대 {n}원', { n: FARE.toLocaleString('en-US') }) : tr('63빌딩 60층 전망대 (10시~22시)'), run: enter });
+      if (dead || phase || busy || !ctx.foot) return; const id = visit, d = hypot(x - gate[0], z - gate[1]); if (d > 7 || abs(st.pos.y - gy) > 8) return;
+      list.push({ kind: 'sight', x: gate[0], z: gate[1], d, r: 5, icon: '🏙️', label: openAt(ctx.hour) === 'open' ? tr(stampGood(ctx.save('sixtythree').stamp, Date.now()) ? '63빌딩 60층 전망대, 도장 찍힌 표로 다시 입장' : '63빌딩 60층 전망대 {n}원', { n: FARE.toLocaleString('en-US') }) : tr('63빌딩 60층 전망대 (10시~22시)'), run: () => id === visit && enter() });
     },
     get tick() { return phase ? tick : undefined; }, set tick(v) { if (!v) end(); },
-    leave() { end(false); }, dispose() { end(false); room?.geometry.dispose(); room?.material.dispose(); roof?.geometry.dispose(); ui?.el.remove(); bar?.el.remove(); },
+    leave, dispose() { if (dead) return; dead = true; leave(); },
     get state() { return { phase, u: pu, v: pv, y: py - gy, show: showT, game, rest, busy, t }; }, get room() { return room; }, get roof() { return roof; }, enter, put(u, v) { pu = u; pv = v; here(); },
   };
 }

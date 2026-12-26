@@ -39,7 +39,9 @@ const run = (x, steer, o = {}) => { const r = S.rider(x), ev = []; let v = 0, ai
   let paid = 0, money = false; const said = [], save = {}, st = { mode: 'walk', camYaw: 0, camPitch: .2, camDist: 7 }, pos = { x: 0, y: 11, z: 0, set(x, y, z) { Object.assign(this, { x, y, z }); }, copy() {} }, G = { heightAt: () => 11, surfaceAt: () => 11, keys: new Set(), streamer: {}, npc: null }; globalThis.document = { baseURI: 'http://x/' }; globalThis.fetch = async () => ({ json: async () => D });
   const ctx = { G: () => G, P: pos, st, hour: 10, foot: true, tr: (s, o) => s.replace(/\{(\w+)\}/g, (m, k) => o?.[k] ?? m), say: s => said.push(s), cue() {}, save: () => save, keep() {}, xp() {}, async pay() { paid++; return money; }, scene: {} };
   const real = Date.now; Date.now = () => Date.parse('2027-01-05T03:00:00Z'); const m = await S.create(ctx), at = (s, b) => { const [x, z] = N.HILL.at(s, b); pos.x = x; pos.z = z; const out = []; m.near(x, z, out); return out; };
-  let c = at(39, 19.2).find(q => /입장권/.test(q.label)); assert.ok(c && /6,000/.test(c.label)); await c.run(); assert.equal(paid, 1); assert.ok(!save.ticket); at(43, 13.9)[0].run(); assert.ok(!m.towing); money = true; await c.run(); assert.ok(save.ticket); assert.ok(!at(39, 19.2).some(q => /입장권/.test(q.label)));
+  let c = at(39, 19.2).find(q => /입장권/.test(q.label)); assert.ok(c && /6,000/.test(c.label)); await c.run(); assert.equal(paid, 1); assert.ok(!save.ticket); at(43, 13.9)[0].run(); assert.ok(!m.towing); money = true;
+  await c.run(); assert.equal(paid, 1, 'an old booth action at the rack cannot charge'); assert.ok(!save.ticket);
+  await at(39, 19.2).find(q => /입장권/.test(q.label)).run(); assert.equal(paid, 2); assert.ok(save.ticket); assert.ok(!at(39, 19.2).some(q => /입장권/.test(q.label)));
   Date.now = () => Date.parse('2026-12-24T03:00:00Z'); c = at(39, 19.2).find(q => /안내/.test(q.label)); const n = paid; await c.run(); assert.equal(paid, n); assert.ok(/월/.test(said.at(-1))); Date.now = () => Date.parse('2027-07-05T03:00:00Z'); assert.equal(at(39, 19.2).length, 0); Date.now = real;
 }
 console.log('[PASS] sights-ttukseom');

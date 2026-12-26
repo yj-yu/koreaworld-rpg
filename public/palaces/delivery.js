@@ -122,6 +122,15 @@ const laid={'palace-deoksugung':[['wall',8.1,93.4,0,.1244,42.3,1.1],['wall',76.5
 // Rebuild the index only on a detail transition, never on ordinary frames.
 export function swap(T,e){
   const group=e.nearGroup,active=[...(e.khs||[]).filter(s=>s.obj||s.copy),...(e.surveyCuts||[]),...(e.stoneWall?laid[e.id].map(([name,x,z,y,yaw,w,d])=>({spec:[name,x,z,y,yaw,w,d]})):[])];
+  // A stand-alone gate replaces its entire GLB, unlike a hall cut out of
+  // a palace. The disposed picture belongs only to that hidden GLB. If
+  // the parent still asks for it, it hides the survey until it decodes.
+  const gate=['gwanghwamun','daehanmun','changdeokgung-donhwamun'].includes(e.id);
+  const slot=gate&&e.khs?.[0];
+  if(slot){
+    if(slot.obj&&e.pics){slot.copyPics=e.pics;e.pics=null;}
+    if(!slot.obj&&slot.copyPics){e.pics=slot.copyPics;slot.copyPics=null;}
+  }
   const cuts=active.map(({spec:[name,x,z,,yaw,w,d]})=>({name,x,z,w,d,cs:Math.cos(yaw),sn:Math.sin(yaw)}));
   for(const o of group.children){
     if(!o.isMesh)continue;
@@ -129,7 +138,7 @@ export function swap(T,e){
     if(!o.khsIndex)o.khsIndex={base:g.index};
     const {base}=o.khsIndex;
     if(!active.length){g.setIndex(base);g.setDrawRange(0,Infinity);continue;}
-    if(['gwanghwamun','daehanmun','changdeokgung-donhwamun'].includes(e.id)){
+    if(gate){
       g.setDrawRange(0,0);
       // The survey stands now: the picture of its light copy leaves the graphics card and comes back by itself when drawn again
       if(e.id!=='gwanghwamun')o.material?.map?.dispose();

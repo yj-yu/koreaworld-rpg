@@ -19,6 +19,13 @@ try {
   const sum = () => JSON.parse(fs.readFileSync(path.join(logs, 'summary.json'), 'utf8'));
   const st = (S, n) => S.results.find(r => r.name === n)?.status;
 
+  // A test that uses the shared browser launcher still needs a browser.
+  fs.writeFileSync(path.join(dir, 'probe-flight.mjs'), "import { launch } from './helpers/webgpu-browser.mjs';\n");
+  const list = runner('--list');
+  assert.equal(list.status, 0, list.stderr);
+  assert.match(list.stdout, /^3 node tests:/);
+  assert.match(list.stdout, /skipped \(browser\): probe-flight\.mjs/);
+
   // 1) all three: the always-failing one is new (exit 1), the flaky one is FLAKY with its first log kept
   let r = runner(), S = sum();
   assert.equal(r.status, 1, r.stdout + r.stderr);

@@ -1,0 +1,50 @@
+// A stale offer must not charge and pull the player back into a seat after walking away.
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { makeKit } from '../public/visit/kit.js';
+import { create } from '../public/visit/ikseon.js';
+import { PRICE } from '../public/visit/ikseon-core.js';
+const keys = new Set();
+const old = [globalThis.__game,globalThis.__god,globalThis.document];
+const scene = new THREE.Scene(), pos = new THREE.Vector3(1050,0,-768), st = { pos, mode:'walk',yaw:0,camYaw:1,camPitch:.5,camDist:9 };
+const ctx = new Proxy({ measureText:s=>({width:s.length*20}),createLinearGradient:()=>ctx,createRadialGradient:()=>ctx },
+  { get:(o,k) => o[k] ?? (() => {}) });
+const collider = {extra:[],hits:()=>false,hasRoad:()=>true,roadAt:()=>0};
+let debit = 0, pending;
+const wallet = { stats:()=>({won:100000}),addWon:n=>{debit-=n;return true;} };
+try {
+  globalThis.document = {createElement:()=>({getContext:()=>ctx})};
+  globalThis.__god = {s:{},sv(){}};
+  globalThis.__game = {st,scene,keys,clockH:()=>15,heightAt:()=>0,surfaceAt:()=>0,velVec:new THREE.Vector3(),getPerson:()=>null,
+    streamer:{collider,isChunkLoaded:()=>true},ensureQuests:()=>pending?.promise ?? Promise.resolve(wallet)};
+  const K = makeKit({THREE,scene,place:{id:'ikseon'}}), m = create(K);
+  for(let i=0; i<300 && !m.mesh; i++) m.step(.1);
+  assert.ok(m.mesh);
+  const foreign = () => true;
+  const { TABLES, TEA, ARCADE, arcadeX } = m.spots;
+  for (const [kind,[x,z],price] of [['meat',TABLES[0],PRICE.meat],['tea',TEA,PRICE.cafe],['claw',[arcadeX-.9,ARCADE.z[0]],PRICE.claw]]) {
+    const start=debit;
+    pos.set(x,0,z);
+    const out=[]; m.near(x,z,out); assert.equal(out.length,1);
+    const offer = out[0];
+    pending = Promise.withResolvers();
+    const gone = offer.run(); pos.x = offer.x + offer.r + .1;
+    pending.resolve(wallet); await gone;
+    assert.equal(debit,start); assert.equal(m.session,null); assert.ok(!st.seat);
+    pos.set(x,0,z);
+    pending = Promise.withResolvers();
+    const waiting = offer.run(); st.seat = foreign;
+    pending.resolve(wallet); await waiting;
+    assert.equal(st.seat,foreign); assert.equal(debit,start); st.seat = null;
+    assert.deepEqual([st.camYaw,st.camPitch,st.camDist],[1,.5,9]);
+    pending = null; await offer.run();
+    assert.equal(m.session.kind,kind); assert.equal(debit-start,price);
+    if (kind !== 'claw') {
+      st.seat(1); keys.add('KeyW'); st.seat(1); keys.clear();
+      assert.equal(st.seat,null); assert.equal(m.session,null);
+    }
+  }
+  m.dispose(); assert.equal(st.seat,null); assert.equal(collider.extra.length,0); assert.equal(scene.children.length,0);
+} finally {
+  [globalThis.__game,globalThis.__god,globalThis.document] = old;
+}

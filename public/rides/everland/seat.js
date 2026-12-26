@@ -1,16 +1,16 @@
 // Getting on, the ride itself and getting off. The player holds a seat of the ride (st.seat) and sees through the rider's eyes (st.airView).
-import { atSeat, releaseSeat } from '../visit.js';
-import { SIT } from '../visitors.js';
+import { atSeat, finishRide, releaseSeat } from '../visit.js';
+import { SIT } from '../passengers.js';
 const { hypot, sin, cos, atan2, PI, min, max, ceil, abs } = Math;
-const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'], EYE = .72; // the rider's eyes above the seat (estimate)
+const EYE = .72; // the rider's eyes above the seat (estimate)
 
 /** @param host { THREE, g, say, park, gateOf, ticket, riders, now(kind), start(kind): a run by the player's own power, pose(kind), seat(kind, i) -> { p, q } } */
-export function createSeat({ THREE, g, say, park, gateOf, ticket, riders, now, start, pose, seat, signal }) {
+export function createSeat({ THREE, g, say, park, gateOf, ticket, riders, now, start, pose, seat, signal, landing }) {
   let ride = null, told = 0;
   const look = new THREE.Vector3(), eye = new THREE.Vector3(), face = new THREE.Vector3(), U = new THREE.Vector3();
   function leave(note) {
     const r = ride; if (!r) return; ride = null;
-    releaseSeat(g(), r);
+    releaseSeat(g(), r, landing);
     if (note) say(note);
   }
   async function board(kind, allowed = () => true) {
@@ -23,9 +23,10 @@ export function createSeat({ THREE, g, say, park, gateOf, ticket, riders, now, s
     if (!ticket.has() && !await ticket.buy(() => free() && !now(kind).on)) return;
     if (!free()) return;
     let s = now(kind); if (s.shut) { start(kind); s = now(kind); } if (s.on) return busy(s);
+    const ends = Date.now() + (s.left + park.LENGTH[kind]) * 1000;
     pose(kind); let i = 0, best = 1e9; // in a train the first free row, for the view; elsewhere the nearest seat
      park.seats[kind].forEach((_, k) => { if (riders.taken(kind, k)) return; const { p } = seat(kind, k), d = park.isWay(kind) ? k : hypot(p.x - st.pos.x, p.z - st.pos.z); if (d < best) { best = d; i = k; } });
-    const at = gateOf[kind], r = ride = { kind, i, inside: true, went: false, tpFrom: from, from: [st.pos.x, st.pos.y, st.pos.z], back: atan2(st.pos.x - at.x, st.pos.z - at.z), yaw: null, dist: st.camDist, q: new THREE.Quaternion(), p: new THREE.Vector3() };
+    const at = gateOf[kind], r = ride = { kind, i, ends, inside: true, went: false, tpFrom: from, from: [st.pos.x, st.pos.y, st.pos.z], back: atan2(st.pos.x - at.x, st.pos.z - at.z), yaw: null, dist: st.camDist, q: new THREE.Quaternion(), p: new THREE.Vector3() };
     r.view = { model: null, inside: true, act: () => true, step() {}, next() { if (ride !== r) return; r.inside = r.view.inside = !r.inside; st.camDist = r.inside ? r.dist : max(r.dist, 9); }, dispose: () => { if (ride === r) leave(); }, apply(cam, tgt) {
       if (ride !== r || !r.inside) return; const a = st.camYaw - r.yaw, cp = cos(st.camPitch);
       eye.set(0, EYE, .12).applyQuaternion(r.q).add(r.p); look.set(-sin(a) * cp, -sin(st.camPitch), -cos(a) * cp).applyQuaternion(r.q); cam.position.copy(eye); tgt.copy(eye).addScaledVector(look, 10); cam.up.set(0, 1, 0).applyQuaternion(r.q);
@@ -34,8 +35,7 @@ export function createSeat({ THREE, g, say, park, gateOf, ticket, riders, now, s
     r.ctl = () => {
       if (ride !== r) return false;
       if (signal?.aborted || !atSeat(st, r)) { leave(); return false; }
-      const s = now(kind); if (s.on) r.went = true;
-      if (!s.on && (r.went || MOVE.some(k => G.keys.has(k)))) { leave(r.went ? '도착했어요. 한 번 더 탈까요?' : null); if (r.went) dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'fun', icon: '🎢' } })); return false; }
+      if (finishRide(r, now(kind), G.keys, leave)) return false;
       step(st); return true;
     };
     r.ctl.focusY = 1.15; r.ctl.doing = { sit: SIT }; st.seat = r.ctl; st.airView = r.view; step(st); st.camYaw = r.yaw + PI;

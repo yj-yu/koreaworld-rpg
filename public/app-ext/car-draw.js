@@ -9,7 +9,7 @@
 // Cars outside the picture, and for the player's own camera those behind the houses (src/horizon.js), keep their place in the list
 // with nothing to draw. A/B: __koopViewCull.more = false.
 // A/B: __koopCars.enabled = false.
-import { probe } from './block-draw.js';
+import { probe } from './block-watch.js';
 import { sidePlanes } from '../props-ext/view-cull.js';
 const FAR = /^traffic-.+-far$/;
 const SPAN = 8, WIDE = 64; // texels a car (matrix 4, colour and signal, lamp light, street sides, kind), cars in a line

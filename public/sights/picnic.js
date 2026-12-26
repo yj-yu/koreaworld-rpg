@@ -6,6 +6,7 @@
 // Drawn: one mesh for everything of the picnic (rig, below 7,000 triangles, rebuilt when something changes), one for a kite in the air. Nothing is
 // drawn and nothing runs per frame while there is no picnic, no order and no kite; a look once a second finds the nearest shop.
 import { hash, tint, mix } from '../nature/kit.js';
+import { visitor } from '../lib/visitor.js';
 import * as R from './picnic-core.js';
 const { sin, cos, PI, max, min, abs, hypot, round, ceil, atan2, floor, sqrt } = Math;
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'], W = 2.2, D = 2, ROWS = 20, COLS = 22, LIFT = .045;
@@ -141,7 +142,8 @@ async function poses() {
 
 // ---- the game ---------------------------------------------------------------------------------------------------------------------------------------------
 export async function create(ctx) {
-  const G = ctx.G, tr = ctx.tr, json = f => fetch(new URL('data/' + f, document.baseURI)).then(r => r.json()), [P0, H0] = await Promise.all([json('sights/picnic.json'), json('han-parks.json'), poses().catch(e => console.warn('[picnic]', e))]);
+  const G = ctx.G, tr = ctx.tr, json = f => fetch(new URL('data/' + f, document.baseURI), { signal: ctx.signal }).then(r => r.json()), [P0, H0] = await Promise.all([json('sights/picnic.json'), json('han-parks.json'), poses().catch(e => console.warn('[picnic]', e))]);
+  ctx.signal?.throwIfAborted();
   const place = o => { if (o.x == null) [o.x, o.z] = ctx.xz(o.lat, o.lon); return o; }, SHOPS = P0.shops.map(place), ZONES = P0.zones.map(place), LAWN = R.lawns(H0.parks, ctx.xz);
   const H = (x, z) => G().heightAt(x, z), hands = () => G().hands, npc = () => { const n = G().npc; return typeof n === 'function' ? n() : n; }, cue = ctx.cue, year = () => new Date(Date.now() + 324e5).getUTCFullYear();
   const clear = (x, z, r) => { const c = G().streamer.collider; if (G().coverAt(x, z) === 3 || c.kindAt(x, z) || c.hits({ x, z }, r)) return false; for (const w of G().streamer.roadWaysAround(x, z, r + 6)) for (let i = 0; i + 1 < w.pts.length; i++) { const [ax, az] = w.pts[i], dx = w.pts[i + 1][0] - ax, dz = w.pts[i + 1][1] - az, t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (hypot(ax + dx * t - x, az + dz * t - z) < w.w / 2 + r) return false; } return true; };
@@ -175,7 +177,7 @@ export async function create(ctx) {
 
   function lay() { // everything that stands on the mat
     const A = set.at, flatY = (x, z) => yOn(x, z);
-    rig.drop('load'); if (!rig.parts.has('mat')) rig.set('mat', S => matShape(S, flatY), A);
+    rig.drop('load'); if (!rig.parts.has('mat')) { rig.set('mat', S => matShape(S, flatY), A); addEventListener('koop:act', onAct); }
     const top = max(yOn(-.3, TABLE[1]), yOn(.3, TABLE[1]), yOn(0, .34), yOn(0, .74)) + LIFT; set.top = top;
     if (roll < 1) return rig.commit();
     rig.set('gear', S => { table(S, TABLE[0], TABLE[1], top); if (set.kind === 'tent' && !set.shut) tent(S, (x, z) => yOn(x, z)); if (set.kind === 'warm') quilt(S, yOn(...SEAT), !!seat && pose !== 'lie'); }, A);
@@ -189,14 +191,39 @@ export async function create(ctx) {
   const L = { x: 0, y: 0, z: 0, yaw: 0 }; function spotOfLoad() { const st = ctx.st, w = G().getPerson?.()?.position || st.pos, a = LOAD[hold], d = .15 + a.deep / 2; L.x = w.x + sin(st.yaw) * d; L.y = w.y + 1.0 + a.up + .012 * sin(st.walkPhase * 2 || 0); L.z = w.z + cos(st.yaw) * d; L.yaw = st.yaw; return L; }
 
   // ---- questions: the small card of the game, up to three answers (keys 1 to 3, or a tap)
-  let cards = null; async function ask(icon, title, text, choices) {
-    cards ||= import('../god/visit.js'); const { sideCard } = await cards, esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'); busy = performance.now() + 1500;
-    return new Promise(done => { sideCard(`<div class="k" translate="no">${icon} ${esc(title)}</div><p class="t" translate="no">${esc(text)}</p>`, choices, done, '그만두기').then(el => { el?.querySelector('[data-i="-1"]')?.addEventListener('click', () => done(-1), { once: true }); setTimeout(() => done(-1), 20500); }).catch(() => done(-1)); });
+  let pending = null, reaching = null;
+  // hands.do owns st.seat until the touch completes. Do not cancel our own reach as an unrelated seat.
+  async function reach(...args) {
+    const h = hands(); if (!h?.do) return; if (h.busy) return false;
+    const job = h.do(...args); if (!h.busy || !ctx.st.seat) return job;
+    const r = reaching = { h, ctl: ctx.st.seat };
+    try { return await job; } finally { r.done = true; if (reaching === r) reaching = null; }
+  }
+  function cancel() {
+    pending?.abort(); pending = null;
+    // 좌석이 먼저 바뀌어도 손은 아직 바쁠 수 있다. 직전에 끝난 동작의 다음 작업은 건드리지 않는다.
+    const r = reaching; reaching = null;
+    if (r?.h.busy) queueMicrotask(() => { if (!r.done && r.h.busy) r.h.stop?.(); });
+  }
+  async function ask(icon, title, text, choices) {
+    const op = pending, { sideCard } = await import('../god/visit.js');
+    if (!op.valid()) return -1;
+    const esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+    busy = performance.now() + 1500;
+    return new Promise(resolve => {
+      const done = i => { clearTimeout(timer); resolve(i); }, skip = () => done(-1), timer = setTimeout(skip, 20500);
+      op.signal.addEventListener('abort', skip, { once: true });
+      sideCard(`<div class="k" translate="no">${icon} ${esc(title)}</div><p class="t" translate="no">${esc(text)}</p>`, choices, done, '그만두기', '', op.signal).then(el => {
+        if (op.signal.aborted) return el?.remove();
+        op.signal.addEventListener('abort', () => el?.remove(), { once: true });
+        el?.querySelector('[data-i="-1"]')?.addEventListener('click', skip, { once: true });
+      }).catch(skip);
+    });
   }
   const won = n => n.toLocaleString('en-US');
 
   // ---- the shop
-  async function rent() {
+  async function rent(valid) {
     const h = ctx.hour, m = ctx.month; cue('kiosk_tap', .4);
     if (!R.rentOpen(h) && !store().kite) return ctx.say('대여소는 {a}시부터 {b}시까지 빌려줘요.', { a: R.RENT_H[0], b: R.RENT_H[1] - 1 });
     const other = R.second(m), no = other === 'tent' && R.tentNow(m, year(), h), th = R.tentHours(m, year()), choices = [], what = [], shut = !R.rentOpen(h);
@@ -204,13 +231,17 @@ export async function create(ctx) {
     offer('table', tr('돗자리와 작은 테이블 {n}원', { n: won(R.SETS.table.won) }), shut || !!set);
     if (other === 'tent') offer('tent', no ? tr('텐트 세트 (텐트는 {a}시~{b}시)', { a: th[0], b: th[1] }) : tr('텐트까지 한 세트 {n}원', { n: won(R.SETS.tent.won) }), shut || !!set || !!no); else offer('warm', tr('담요까지 한 세트 {n}원', { n: won(R.SETS.warm.won) }), shut || !!set);
     offer('kite', store().kite ? tr('방패연은 이미 있어요') : tr('방패연 {n}원', { n: won(R.KITE_WON) }), !!store().kite);
-    const i = await ask('🧺', tr('한강공원 피크닉 대여'), other === 'tent' ? tr('보증금 {n}원은 반납할 때 돌려줘요.', { n: won(R.DEPOSIT) }) : tr('겨울에는 텐트를 못 쳐요. 돗자리는 언제나 돼요. 보증금 {n}원은 반납할 때 돌려줘요.', { n: won(R.DEPOSIT) }), choices), k = what[i]; if (!k || dead) return;
-    if (k === 'kite') { if (await ctx.pay(R.KITE_WON)) { store().kite = 1; ctx.keep(); ctx.say('🪁 방패연을 샀어요. 넓은 잔디밭에서 바람을 등지고 띄워 보세요.'); } return; }
-    if (set || !free() || !await ctx.pay(R.SETS[k].won + R.DEPOSIT)) return; set = { kind: k, at: null, food: null, waste: false }; warned = false; carry('set'); hands()?.react('take', { seconds: 1.2 }); ctx.say('🧺 잔디밭에서 마음에 드는 자리를 골라 펴세요.');
+    const i = await ask('🧺', tr('한강공원 피크닉 대여'), other === 'tent' ? tr('보증금 {n}원은 반납할 때 돌려줘요.', { n: won(R.DEPOSIT) }) : tr('겨울에는 텐트를 못 쳐요. 돗자리는 언제나 돼요. 보증금 {n}원은 반납할 때 돌려줘요.', { n: won(R.DEPOSIT) }), choices), k = what[i]; if (!k || !valid()) return;
+    if (k === 'kite') { if (!store().kite && await ctx.pay(R.KITE_WON, null, null, valid) && valid()) { store().kite = 1; ctx.keep(); ctx.say('🪁 방패연을 샀어요. 넓은 잔디밭에서 바람을 등지고 띄워 보세요.'); } return; }
+    const allowed = () => valid() && !set && free() && R.rentOpen(ctx.hour) && (k !== 'tent' || !R.tentNow(ctx.month, year(), ctx.hour));
+    if (!allowed() || !await ctx.pay(R.SETS[k].won + R.DEPOSIT, null, null, allowed) || !allowed()) return;
+    set = { kind: k, at: null, food: null, waste: false }; warned = false; carry('set'); hands()?.react('take', { seconds: 1.2 }); ctx.say('🧺 잔디밭에서 마음에 드는 자리를 골라 펴세요.');
   }
-  async function giveBack() {
-    const s = set; if (!s || hold !== 'set') return; hands()?.carry(null); await hands()?.do('use_at', { x: shop.rx, y: H(shop.rx, shop.rz) + .9, z: shop.rz }, { away: .7, hand: 'palm', hold: .2 }); if (set !== s) return;
-    set = null; carry(''); rig.commit(); keep(); const q = await G().ensureQuests().catch(() => null); q?.addWon?.(R.DEPOSIT); cue('pay'); ctx.say(s.waste ? '♻️ 쓰레기를 나눠 버리고 다 반납했어요. 보증금 {n}원을 돌려받았어요.' : '다 반납했어요. 보증금 {n}원을 돌려받았어요.', { n: won(R.DEPOSIT) });
+  async function giveBack(valid) {
+    const s = set; if (!s || hold !== 'set') return; hands()?.carry(null); const ok = await reach('use_at', { x: shop.rx, y: H(shop.rx, shop.rz) + .9, z: shop.rz }, { away: .7, hand: 'palm', hold: .2 }); if (set !== s) return;
+    const q = ok !== false && valid() && await G().ensureQuests().catch(() => null);
+    if (!valid() || !q?.addWon || q.addWon(R.DEPOSIT) === false) { if (set === s && hold === 'set') carry('set'); return; }
+    set = null; carry(''); rig.commit(); keep(); cue('pay'); ctx.say(s.waste ? '♻️ 쓰레기를 나눠 버리고 다 반납했어요. 보증금 {n}원을 돌려받았어요.' : '다 반납했어요. 보증금 {n}원을 돌려받았어요.', { n: won(R.DEPOSIT) });
     const d = today(); if (store().back !== d) { store().back = d; ctx.keep(); ctx.xp(20, '한강 피크닉 뒷정리'); }
   }
   const today = () => new Date(Date.now() + 324e5).toISOString().slice(0, 10);
@@ -224,15 +255,15 @@ export async function create(ctx) {
   }
   async function spread() {
     const m = spotAhead(); if (!m || hold !== 'set') return; set.at = m; set.waste = false; roll = 0; carry(''); lay(); unroll(0); cue('step_land', .25); // the edge is held down, the roll runs away
-    const e = at(0, -1); hands()?.do('pick_up', { x: e.x, y: H(e.x, e.z) + .03, z: e.z }, { away: .42, arg: { two: true, wide: .18 }, reach: .4, back: .5, hold: 1.5 }); keep();
+    const e = at(0, -1); reach('pick_up', { x: e.x, y: H(e.x, e.z) + .03, z: e.z }, { away: .42, arg: { two: true, wide: .18 }, reach: .4, back: .5, hold: 1.5 }); keep();
     ctx.say(set.kind === 'tent' ? '⛺ 두 면을 연 채로 텐트를 세웠어요. 앉아서 배달을 시켜 보세요.' : '🧺 자리를 폈어요. 앉아서 배달을 시켜 보세요.');
   }
   function pack() {
     if (!free()) return; if (order && !order.got) return ctx.say('배달이 오는 중이에요. 받고 나서 정리하세요.'); hands()?.react('pick_up', { arg: { k: .8 }, seconds: .8 });
-    set.waste = !!set.waste || !!set.food; set.food = null; set.at = null; rig.drop('mat', 'gear', 'food'); carry('set'); rig.commit(); keep(); ctx.say(set.waste ? '쓰레기까지 챙겼어요. 매점 옆 대여소에 반납하세요.' : '자리를 걷었어요. 매점 옆 대여소에 반납하세요.'); if (shopNear()) guide(tr('피크닉 대여소'), shopNear().q);
+    set.waste = !!set.waste || !!set.food; set.food = null; set.at = null; removeEventListener('koop:act', onAct); rig.drop('mat', 'gear', 'food'); carry('set'); rig.commit(); keep(); ctx.say(set.waste ? '쓰레기까지 챙겼어요. 매점 옆 대여소에 반납하세요.' : '자리를 걷었어요. 매점 옆 대여소에 반납하세요.'); if (shopNear()) guide(tr('피크닉 대여소'), shopNear().q);
   }
-  function lose(why) { set = null; roll = 0; if (hold === 'set') carry(''); rig.drop('mat', 'gear', 'food', 'load'); rig.commit(); keep(); if (why) ctx.say(why, { n: won(R.DEPOSIT) }); }
-  const shopNear = () => R.nearest(SHOPS, ctx.P.x, ctx.P.z), guide = (name, q) => { try { G().phone?.()?.then?.(p => p.setNav?.({ name, x: q.x, z: q.z })); } catch { /* the phone is not there yet */ } };
+  function lose(why) { cancel(); removeEventListener('koop:act', onAct); set = null; roll = 0; if (hold === 'set') carry(''); rig.drop('mat', 'gear', 'food', 'load'); rig.commit(); keep(); if (why) ctx.say(why, { n: won(R.DEPOSIT) }); }
+  const shopNear = () => R.nearest(SHOPS, ctx.P.x, ctx.P.z), guide = (name, q) => { const current = visitor(ctx); try { G().phone?.()?.then?.(p => { if (!dead && current() && (order === q && !q.got || set?.at === q && bagHeld)) p.setNav?.({ name, x: q.x, z: q.z }); }); } catch { /* the phone is not there yet */ } };
 
   // ---- sitting and lying. walking.js calls st.seat each frame and leaves the walker alone while it answers true
   const DO = { sit: 'mat_sit', phone: 'mat_phone', lie: 'mat_lie', snack: 'mat_snack', eat: 'mat_eat' };
@@ -240,25 +271,31 @@ export async function create(ctx) {
   let quat = null; function sit(p = 'sit') {
     const g = G(), st = ctx.st, T = ctx.THREE; if (seat) { const was = pose; show(p); if ((was === 'lie') !== (p === 'lie')) { seat.t = 0; seat.from = { x: st.pos.x, z: st.pos.z }; if (set.kind === 'warm') lay(); } return; } if (st.seat || st.mode !== 'walk') return;
     quat ||= { e: new T.Euler(0, 0, 0, 'YXZ') }; show(p); const dist = st.camDist;
+    const current = visitor(ctx);
     const ctl = dt => {
-      if (seat !== ctl || !set?.at || st.mode !== 'walk' || hypot(st.pos.x - ctl.x, st.pos.z - ctl.z) > 3 || MOVE.some(k => g.keys.has(k)) && ctl.age > .35) { stand(); return false; }
+      if (seat !== ctl) return false;
+      if (!current() || st.seat !== ctl || !set?.at || st.mode !== 'walk' || hypot(st.pos.x - ctl.x, st.pos.z - ctl.z) > 3 || MOVE.some(k => g.keys.has(k)) && ctl.age > .35) { stand(); return false; }
       ctl.age += dt || .016; ctl.t = min(1, ctl.t + (dt || .016) / .55); const lie = pose === 'lie', q = lie ? at(.86, -.42) : at(...SEAT), e = ctl.t * ctl.t * (3 - 2 * ctl.t), yaw = set.at.yaw + (lie ? PI / 2 : 0);
       st.pos.x = ctl.from.x + (q.x - ctl.from.x) * e; st.pos.z = ctl.from.z + (q.z - ctl.from.z) * e; st.pos.y = H(st.pos.x, st.pos.z) + LIFT; st.yaw = yaw; st.vy = 0; st.onGround = true; ctl.x = st.pos.x; ctl.z = st.pos.z; g.velVec?.set(0, 0, 0);
       const who = g.getPerson?.(); if (who) { who.position.copy(st.pos); if (lie) { quat.e.set(-PI / 2 * e, yaw, 0); who.position.y += .13 * e; who.quaternion.setFromEuler(quat.e); } else who.rotation.set(0, yaw, 0); } return true;
     };
-    Object.assign(ctl, { t: 0, age: 0, x: st.pos.x, z: st.pos.z, from: { x: st.pos.x, z: st.pos.z }, focusY: .78, dist }); Object.defineProperty(ctl, 'doing', { get: () => mood.doing }); seat = ctl; st.seat = ctl; watch = 0;
-    st.camYaw = set.at.yaw + PI - .55; st.camPitch = .16; st.camDist = min(dist, set.kind === 'tent' ? 4.6 : 4); if (set.kind === 'warm') lay();
+    Object.assign(ctl, { current, st, t: 0, age: 0, x: st.pos.x, z: st.pos.z, from: { x: st.pos.x, z: st.pos.z }, focusY: .78, dist }); Object.defineProperty(ctl, 'doing', { get: () => mood.doing }); seat = ctl; st.seat = ctl; watch = 0;
+    st.camYaw = set.at.yaw + PI - .55; st.camPitch = .16; st.camDist = ctl.distance = min(dist, set.kind === 'tent' ? 4.6 : 4); if (set.kind === 'warm') lay();
   }
-  function stand() { if (!seat) return; const st = ctx.st, d = seat.dist, was = pose; if (st.seat === seat) st.seat = null; seat = null; pose = null; eatT = 0; asked = false; if (d) st.camDist = d; const who = G().getPerson?.(); if (who && was === 'lie') who.rotation.set(0, st.yaw, 0); if (set?.kind === 'warm' && set.at) lay(); }
+  function stand() { if (!seat) return; cancel(); const { st, dist: d } = seat, was = pose, owned = st.seat === seat, ours = owned && seat.current();
+    if (owned) { st.seat = null; if (d && (ours || st.camDist === seat.distance)) st.camDist = d; }
+    seat = null; pose = null; eatT = 0; asked = false; const who = G().getPerson?.(); if (ours && who && was === 'lie') who.rotation.set(0, st.yaw, 0); if (set?.kind === 'warm' && set.at) lay(); }
 
   // ---- food
   const riderFar = () => R.nearest(ZONES, set.at.x, set.at.z);
-  async function phone() {
+  async function phone(valid) {
     if (!set?.at || order) return; const z = riderFar(), h = ctx.hour, mode = G().weather?.mode || ''; asked = true; if (!z || z.d > R.ZONE_MAX) return ctx.say('이 근처에는 배달존이 없어요. 매점 라면은 어때요?');
     show('phone'); const kinds = ['chicken', 'jjajang', 'pizza'], why = kinds.map(k => R.orderStop(k, h, mode)), drink = R.drinkFor(+npc()?.life?.n?.age), name = { chicken: drink === 'beer' ? '반반 치킨과 맥주 {n}원' : '반반 치킨과 콜라 {n}원', jjajang: '짜장면 두 그릇과 군만두 {n}원', pizza: '피자 한 판과 음료 {n}원' };
     if (why.every(w => w)) { show('sit'); return ctx.say(why.includes('storm') ? '날씨가 나빠 배달이 멈췄어요.' : '지금은 배달하는 가게가 없어요.'); }
-    const i = await ask('📱', tr('배달 시키기'), tr('받는 곳: {s} ({m}m). 오토바이는 배달존까지만 들어와요.', { s: tr(z.q.n), m: round(z.d / 10) * 10 }), kinds.map((k, j) => ({ t: tr(name[k], { n: won(R.FOOD[k].won) }), off: !!why[j] }))), k = kinds[i]; if (pose === 'phone') show('sit');
-    if (!k || dead || order || !set?.at || !await ctx.pay(R.FOOD[k].won)) return; cue('kiosk_tap', .4); const s = R.eta(z.d, Math.random()); order = { kind: k, drink, zone: z.q, t: s, phase: 'cook', left: 0 }; prepare(); ctx.say('{s}초쯤 뒤 배달존에 도착해요. 그동안 쉬세요.', { s });
+    const i = await ask('📱', tr('배달 시키기'), tr('받는 곳: {s} ({m}m). 오토바이는 배달존까지만 들어와요.', { s: tr(z.q.n), m: round(z.d / 10) * 10 }), kinds.map((k, j) => ({ t: tr(name[k], { n: won(R.FOOD[k].won) }), off: !!why[j] }))), k = kinds[i]; if (valid() && pose === 'phone') show('sit');
+    const allowed = () => valid() && !order && set?.at && !R.orderStop(k, ctx.hour, G().weather?.mode || '');
+    if (!k || !allowed() || !await ctx.pay(R.FOOD[k].won, null, null, allowed) || !allowed()) return;
+    dress(); cue('kiosk_tap', .4); const s = R.eta(z.d, Math.random()); order = { kind: k, drink, zone: z.q, t: s, phase: 'cook', left: 0 }; prepare(); ctx.say('{s}초쯤 뒤 배달존에 도착해요. 그동안 쉬세요.', { s });
   }
   const wall = (x, z, r) => G().coverAt(x, z) === 3 || G().streamer.collider.hits({ x, z }, r);
   function prepare() { // where the scooter stops and which way it comes in: along the way beside the zone, else over open ground
@@ -272,8 +309,9 @@ export async function create(ctx) {
     Object.assign(order, { p, a: best, run: max(6, bl), yaw, x: side.x, z: side.z, bx: side.x + sin(yaw) * .55, bz: side.z + cos(yaw) * .55 });
   }
   const who = { uuid: 'picnic-rider', age: 31, sex: '남자' }, guest = { id: 'picnic/rider', npc: who, col: 0x2b333d, mode: 'stand', an: 0, x: 0, y: -1e4, z: 0, yaw: 0 }, crowd = [guest];
-  import('../npc/citizen-avatar.js').then(m => { const a = m.citizenAvatar(who, 'kr-office-m'); who.profile = { ...a, acc: { hat: ['ride', '#e6e6e1'] } }; who.local = true; }).catch(() => {}); // a dark jacket and a riding helmet, as on the scooter
-  function person(on) { const N = npc(); if (!N) return false; if (!on) { if (N.guests === crowd) N.guests = []; return false; } if (N.guestOnly || N.guests?.length && N.guests !== crowd) return false; if (N.guests !== crowd) N.guests = crowd; return true; }
+  function dress() { if (!who.profile) import('../npc/citizen-avatar.js').then(m => { if (dead) return; const a = m.citizenAvatar(who, 'kr-office-m'); who.profile = { ...a, acc: { hat: ['ride', '#e6e6e1'] } }; who.local = true; }).catch(() => {}); } // a dark jacket and a riding helmet, as on the scooter
+  let host = null;
+  function person(on) { if (!on) { if (host?.guests === crowd) host.guests = []; host = null; return false; } const N = npc(); if (!N) return false; if (N.guestOnly || N.guests?.length && N.guests !== crowd) return false; host = N; if (N.guests !== crowd) N.guests = crowd; return true; }
   function ride(dt) {
     const o = order; o.t -= dt; const P = ctx.P, near = hypot(P.x - o.p.x, P.z - o.p.z) < 260;
     if (o.phase === 'cook' && o.t < 7) { o.phase = 'ride'; o.u = near ? 0 : 1; if (!o.zone.board) rig.set('board', board, { x: o.zone.x, y: H(o.zone.x, o.zone.z), z: o.zone.z, yaw: o.yaw }); rig.set('moto', S => scooter(S, true), { ...o.p, y: H(o.p.x, o.p.z), yaw: o.yaw }); rig.commit(); if (near) cue('engine_moto', .35, o.p.x, o.p.z); }
@@ -285,7 +323,7 @@ export async function create(ctx) {
       if (o.t < 0) { person(false); o.phase = 'off'; o.u = 0; rig.set('moto', S => scooter(S, true), { ...o.p, y: H(o.p.x, o.p.z), yaw: o.yaw }); rig.commit(); if (near) cue('engine_moto', .3, o.p.x, o.p.z); if (!o.got) ctx.say('기사님이 음식을 배달존에 두고 갔어요.'); }
     } else if (o.phase === 'left' && o.t < -420) { rig.drop('box'); rig.commit(); order = null; ctx.say('찾아가지 않은 음식은 치웠어요.'); }
   }
-  async function fetchFood() { const o = order; if (!o || o.got || hold || !ctx.foot) return; const ok = await hands()?.do('pick_up', { x: o.bx, y: H(o.bx, o.bz) + .1, z: o.bz }, { away: .45, arg: { two: true, wide: .15 }, reach: .4, back: .5, hold: .1, touch: d => { d.arg.got = true; } }); if (ok === false || order !== o || o.got) return; o.got = 1; rig.drop('box'); bagHeld = { kind: o.kind, drink: o.drink, from: o.p }; carry('bag'); rig.commit(); if (o.phase === 'wait') { o.t = 4; hands()?.look({ x: o.x, z: o.z }); ctx.say('“맛있게 드세요!”'); } else if (o.phase === 'left') order = null; if (set?.at) guide(tr('내 돗자리'), set.at); }
+  async function fetchFood(valid) { const o = order; if (!o || o.got || hold || !ctx.foot) return; const ok = await reach('pick_up', { x: o.bx, y: H(o.bx, o.bz) + .1, z: o.bz }, { away: .45, arg: { two: true, wide: .15 }, reach: .4, back: .5, hold: .1, touch: d => { d.arg.got = true; } }); if (ok === false || !valid() || order !== o || o.got) return; o.got = 1; rig.drop('box'); bagHeld = { kind: o.kind, drink: o.drink, from: o.p }; carry('bag'); rig.commit(); if (o.phase === 'wait') { o.t = 4; hands()?.look({ x: o.x, z: o.z }); ctx.say('“맛있게 드세요!”'); } else if (o.phase === 'left') order = null; if (set?.at) guide(tr('내 돗자리'), set.at); }
   function serve() { if (!bagHeld || !set?.at) return; set.food = { meal: R.createMeal(bagHeld.kind), drink: bagHeld.drink }; set.waste = true; bagHeld = null; carry(''); hands()?.react('give', { seconds: 1.4 }); lay(); keep(); cue('step_land', .15); ctx.say('차렸어요. 앉아서 드세요.'); }
   function bite() { const m = set?.food?.meal; if (!m?.left || eatT > 0 || !seat) return; show(m.how); eatT = 4.4; }
   function swallowed() {
@@ -294,7 +332,6 @@ export async function create(ctx) {
   }
   // the machine of the shop cooks the ramen (interact/city-interact.js, act.ramen): with a mat out, the bowl comes along
   const onAct = e => { const d = e.detail || {}; if (d.fx !== 'eat' || d.icon !== '🍜' || d.slot || seat || !set?.at || !shop || hold || set.food?.meal.left || hypot(shop.x - ctx.P.x, shop.z - ctx.P.z) > 6) return; bagHeld = { kind: 'ramen', drink: '' }; carry('pot'); rig.commit(); ctx.say('🍜 라면이 익었어요. 돗자리로 들고 가서 드세요.'); };
-  addEventListener('koop:act', onAct);
 
   // ---- the kite
   const wind = () => { const W = G().weather?.liveData || {}, v = +W.windSpeedMs, a = (+W.windDirDeg || 0) * PI / 180; return { v: Number.isFinite(v) ? v : 3.6, x: -sin(a), z: cos(a) }; }, wx = () => { const w = G().weather || {}; return { mode: w.mode, wet: w.mode === 'rain' }; };
@@ -302,12 +339,12 @@ export async function create(ctx) {
   function fly() {
     const w = wind(), why = R.kiteStop(ctx.hour, w.v, wx()); if (why) return ctx.say({ night: '연은 해가 있는 낮(7시~18시)에 날려요.', rain: '비나 눈이 오면 연을 못 날려요.', storm: '바람이 너무 세서 위험해요.' }[why]);
     flight.f ||= R.createFlight(store()); if (!flight.f.launch(performance.now())) return; let n = 0; const S = ctx.sculpt(); kiteShape(S); n = S.tris * 3; line(S); flight.n = n; flight.mesh = ctx.mesh(S, 'picnic-kite'); const g = flight.mesh.geometry.attributes; flight.base = g.position.array.slice(); flight.nor = g.normal.array.slice(); flight.mesh.frustumCulled = false; ctx.scene.add(flight.mesh);
-    const st = ctx.st; flight.t = 0; flight.pull = 0; flight.yaw = atan2(w.x, w.z); flight.prev = null; hands()?.carry('kite_line', { arg: { pull: 0 } }); st.camYaw = flight.yaw + PI; st.camPitch = -.1; st.yaw = flight.yaw; cue('suit_air', .15);
+    const st = ctx.st; flight.current = visitor(ctx); flight.t = 0; flight.pull = 0; flight.yaw = atan2(w.x, w.z); flight.prev = null; hands()?.carry('kite_line', { arg: { pull: 0 } }); st.camYaw = flight.yaw + PI; st.camPitch = -.1; st.yaw = flight.yaw; cue('suit_air', .15);
     ctx.say(w.v < 1.6 ? '바람이 약해요. 뛰어서 연을 띄우세요! 좌우로 움직이면 연이 따라와요.' : '🪁 연이 떠올라요. 좌우로 움직여 바람길을 따라가고, 줄이 늘어지면 당기세요.');
   }
-  function kiteDown(why) { const f = why === 'fall' ? flight.last : flight.f?.land(); if (flight.mesh) { flight.mesh.removeFromParent(); flight.mesh.geometry.dispose(); flight.mesh = null; } if (!hold) hands()?.carry(null); if (!f) return; const s = store(), m = round(f.best), t = round(f.t), first = !(s.kiteT > 0), rec = m > (s.kiteM || 0) || t > (s.kiteT || 0); s.kiteM = max(s.kiteM || 0, m); s.kiteT = max(s.kiteT || 0, t); ctx.keep(); if (why) { ctx.say(why === 'fall' ? '연이 내려앉았어요. 줄 {m}m, {t}초 (최고 {a}m, {b}초)' : '🪁 연을 거뒀어요. 줄 {m}m, {t}초 (최고 {a}m, {b}초)', { m, t, a: s.kiteM, b: s.kiteT }); if (t >= 20) act('leisure', { icon: '🪁' }); if (rec && t >= 20) { cue('reward', .5); ctx.xp(first ? 40 : 15, '한강 연날리기'); } } }
+  function kiteDown(why) { if (!flight.mesh) return; const f = why === 'fall' ? flight.last : flight.f?.land(); flight.mesh.removeFromParent(); flight.mesh.geometry.dispose(); flight.mesh = flight.base = flight.current = null; if (!hold) hands()?.carry(null); if (!f) return; const s = store(), m = round(f.best), t = round(f.t), first = !(s.kiteT > 0), rec = m > (s.kiteM || 0) || t > (s.kiteT || 0); s.kiteM = max(s.kiteM || 0, m); s.kiteT = max(s.kiteT || 0, t); ctx.keep(); if (why) { ctx.say(why === 'fall' ? '연이 내려앉았어요. 줄 {m}m, {t}초 (최고 {a}m, {b}초)' : '🪁 연을 거뒀어요. 줄 {m}m, {t}초 (최고 {a}m, {b}초)', { m, t, a: s.kiteM, b: s.kiteT }); if (t >= 20) act('leisure', { icon: '🪁' }); if (rec && t >= 20) { cue('reward', .5); ctx.xp(first ? 40 : 15, '한강 연날리기'); } } }
   const V = [0, 0, 0]; function kite(dt) {
-    const st = ctx.st, k = G().keys, F = flight, w = wind(), now = performance.now(); if (!ctx.foot) return kiteDown('land');
+    const st = ctx.st, k = G().keys, F = flight, w = wind(), now = performance.now(); if (!F.current()) return kiteDown(''); if (!ctx.foot) return kiteDown('land');
     const side = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0), v = G().velVec, run = v ? max(0, -(v.x * sin(F.yaw) + v.z * cos(F.yaw))) + .35 * hypot(v.x, v.z) : 0; F.last = F.f.f; F.t += dt; const e = F.f.step(dt, now, w.v, run, side);
     if (e === 'fall') return kiteDown('fall'); if (e === 'dip') { ctx.say('줄이 늘어져요! 지금 당기세요.'); cue('suit_air', .2, undefined, undefined, { rate: .7 }); } if (e === 'held') ctx.say('👏 1분을 버텼어요!');
     const to = atan2(w.x, w.z), f = F.f.f, el = F.f.angle(), az = to - f.az, r = f.line; F.pull = max(0, F.pull - dt * 2.2); const load = st.doing?.do === 'kite_line' ? st.doing : null; if (load) load.arg.pull = F.pull;
@@ -326,7 +363,7 @@ export async function create(ctx) {
 
   // ---- every second: the cart of the nearest shop, how far the player went, the hours of the tent
   function look() {
-    if (dead || !G().st) return; const P = ctx.P, n = R.nearest(SHOPS, P.x, P.z), on = n && n.d < 95 && !G().interact?.inside && ctx.st.mode !== 'fly';
+    if (dead || !G()?.st) return; const P = ctx.P, n = R.nearest(SHOPS, P.x, P.z), on = n && n.d < 95 && !G().interact?.inside && ctx.st.mode !== 'fly';
     if (shop && (!on || shop !== n.q)) { shop = null; rig.drop('rack'); } if (on && !shop) { const q = n.q; if (q.rx == null) { const f = q.osm ? [[0, 5], [5, 0], [-5, 0], [0, 9]] : [[4.2, .2], [-4.6, .2], [4.2, -2], [-4.6, 2.5]], c = f.map(([u, v]) => ({ x: q.x + cos(q.yaw) * u + sin(q.yaw) * v, z: q.z - sin(q.yaw) * u + cos(q.yaw) * v })).find(c => clear(c.x, c.z, 1.15)) || freeNear(q.x, q.z, 1.2, 22); if (c) { q.rx = c.x; q.rz = c.z; } } if (q.rx != null) { shop = q; const y0 = H(q.rx, q.rz), warm = R.second(ctx.month) === 'warm'; rig.set('rack', S => rack(S, (u, v) => H(q.rx + cos(q.yaw) * u + sin(q.yaw) * v, q.rz - sin(q.yaw) * u + cos(q.yaw) * v) - y0, warm), { x: q.rx, y: y0, z: q.rz, yaw: q.yaw }); } }
     rig.commit(); if (!set?.at) { if (hold === 'set' && !shopIn(P)) lose('대여한 물건을 두고 공원을 떠났어요. 보증금 {n}원은 못 돌려받아요.'); return; }
     if (R.leftBehind(P, set.at, order?.p || bagHeld?.from)) { if (order) { person(false); rig.drop('moto', 'board', 'box'); order = null; } if (hold) { bagHeld = null; carry(''); } stand(); return lose('자리를 두고 멀리 떠나서 대여소가 정리했어요. 보증금 {n}원은 못 돌려받아요.'); }
@@ -335,24 +372,60 @@ export async function create(ctx) {
     if (seat) { const sun = G().env?.tod === 'sunset' || R.atSunset(ctx.hour, R.dayOfYear()); if (++watch === 20) { act('leisure', { icon: '🧺' }); ctx.say(sun ? '🌇 강 위로 해가 져요. 오늘 하루가 붉게 물들어요.' : '강바람이 좋아요. 마음이 한결 가벼워졌어요.'); } if (sun && watch >= 20 && store().sun !== today()) { store().sun = today(); ctx.keep(); cue('reward', .5); act('leisure', { icon: '🌇' }); ctx.xp(50, '한강 노을'); } }
   }
   const shopIn = P => { const n = R.nearest(SHOPS, P.x, P.z); return n && n.d < 1200; };
-  const timer = setInterval(() => { try { look(); } catch (e) { console.warn('[picnic]', e); } }, 1000);
+  let odd = false, suspended = false;
+  function retain(P, below = false) {
+    // Outside the prefetch area the existing rules still own the deposit, pickup route and active kite.
+    if (set && (set.at ? !R.leftBehind(P, set.at, order?.p || bagHeld?.from) : shopIn(P))) {
+      if (below && !suspended) {
+        suspended = true;
+        cancel(); stand(); person(false); kiteDown('');
+        removeEventListener('koop:act', onAct);
+        rig.off(); rig.dirty = true;
+      }
+      return true;
+    }
+    if (set) look(); // settle a real loss (once), including its notice and the session record
+    return !!flight.mesh && flight.current() && ctx.foot;
+  }
 
   function restore() { // a reload in the same session: the mat is still there
     let s = null; try { s = JSON.parse(sessionStorage.getItem('koop.picnic')); } catch { /* none */ } if (!s?.at || !R.SETS[s.kind] || hypot(s.at.x - ctx.P.x, s.at.z - ctx.P.z) > R.FAR) return; set = { kind: s.kind, at: s.at, waste: !!s.waste, shut: !!s.shut, food: null }; if (s.food && R.FOOD[s.food.kind]) { const m = R.createMeal(s.food.kind); m.left = s.food.left; set.food = { meal: m, drink: s.food.drink }; } roll = 1; set.at.y = H(set.at.x, set.at.z); lay();
   }
-  restore();
+  try { restore(); } catch (e) { removeEventListener('koop:act', onAct); rig.off(); throw e; }
 
   const active = () => (hold || roll > 0 && roll < 1 || set?.at && roll < 1 || order || seat && eatT > 0 || flight.mesh) && !dead;
   function tick(dt) {
+    if (dead) return;
     if (hold) { spotOfLoad(); if (rig.dirty) rig.commit(); rig.move('load', L.x, ctx.foot ? L.y : L.y - 400, L.z, L.yaw); } // out of sight in a car, a train or a room
     if (set?.at && roll < 1) { roll = min(1, roll + dt / 1.7); const e = roll * roll * (3 - 2 * roll); unroll(e); if (roll >= 1) lay(); }
     if (order) ride(dt); if (eatT > 0 && (eatT -= dt) <= 0) { eatT = 0; swallowed(); } if (flight.mesh) kite(dt);
   }
-  const cand = (out, x, z, r, icon, label, run, low = -1) => out.push({ kind: 'sight', x, z, d: hypot(x - ctx.P.x, z - ctx.P.z), r, icon, label, run, low, s: api });
+  function cand(out, x, z, r, icon, label, run, low = -1) {
+    const current = visitor(ctx), chair = seat, mat = set, load = hold, kite = flight.mesh, meal = order;
+    const valid = () => !dead && current() && seat === chair && set === mat && hold === load && flight.mesh === kite && order === meal &&
+      (chair ? chair.current() && ctx.st.seat === chair : ctx.foot || reaching && ctx.st.seat === reaching.ctl) && hypot(x - ctx.P.x, z - ctx.P.z) <= r;
+    out.push({ kind: 'sight', x, z, d: hypot(x - ctx.P.x, z - ctx.P.z), r, icon, label, low, s: api, run: () => {
+      if (pending || !valid()) return;
+      if (run !== rent && run !== phone && run !== giveBack && run !== fetchFood) return run();
+      const op = pending = new AbortController(); op.valid = () => !op.signal.aborted && valid();
+      return run(op.valid).finally(() => { if (pending === op) cancel(); });
+    } });
+  }
   const api = {
+    retain,
+    poll() {
+      if (suspended) {
+        suspended = false; rig.commit();
+        if (set?.at) addEventListener('koop:act', onAct);
+        if (order?.phase === 'wait') person(true);
+      }
+      if (pending && !pending.valid()) { cancel(); if (seat && pose === 'phone') show('sit'); }
+      if (seat && (!seat.current() || ctx.st.seat !== seat)) stand();
+      if ((odd = !odd)) look();
+    },
     get tick() { return active() ? tick : undefined; }, set tick(v) { /* index.js clears it after an error */ kiteDown(''); order = null; if (hold) carry(''); },
     near(x, z, out) {
-      if (performance.now() < busy && !seat) return; const P = ctx.P, st = ctx.st;
+      if (dead || pending || performance.now() < busy && !seat) return; const P = ctx.P, st = ctx.st;
       if (seat) {
         if (eatT > 0 || pose === 'phone') return; const m = set.food?.meal; if (m?.left && pose !== 'lie') return cand(out, P.x, P.z, 3, R.FOOD[m.kind].icon, tr('한 입 먹기 ({n}번 남음)', { n: m.left }), bite);
         if (pose === 'lie') return cand(out, P.x, P.z, 3, '🧺', tr('일어나 앉기'), () => { asked = false; sit('sit'); }); if (!order && !asked) return cand(out, P.x, P.z, 3, '📱', tr('배달 시키기'), phone);
@@ -369,8 +442,8 @@ export async function create(ctx) {
       }
       if (!hold && store().kite && !out.length && R.lawnAt(LAWN, x, z)) cand(out, P.x, P.z, 3, '🪁', tr('연날리기'), fly, 1);
     },
-    leave() { kiteDown(''); stand(); person(false); order = null; bagHeld = null; if (set) lose(''); if (hold) carry(''); rig.parts.clear(); rig.dirty = true; rig.commit(); shop = null; },
-    dispose() { dead = true; clearInterval(timer); removeEventListener('koop:act', onAct); api.leave(); },
+    leave() { cancel(); kiteDown(''); stand(); person(false); order = null; bagHeld = null; if (set) lose(''); if (hold) carry(''); rig.parts.clear(); rig.dirty = true; rig.commit(); shop = null; },
+    dispose() { if (dead) return; dead = true; api.leave(); },
     debug: { get set() { return set; }, get order() { return order; }, get hold() { return hold; }, get pose() { return pose; }, get shop() { return shop; }, flight, rig, look, SHOPS, ZONES },
   };
   return api;

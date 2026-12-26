@@ -40,6 +40,14 @@ configs:
 
 # KO-OP research dataset
 
+> **Updated National Persona Dataset (51.2M, v1.0.0):** The synthetic persona dataset has been upgraded and separated into dedicated modular repositories covering all **51,217,221** residents of South Korea with 3 Korean narrative prose facets, bounded-rationality traits, and zero-copy domain extensions (`9.89 GiB`, tag `v1.0.0`).
+> - Full 51.2M dataset: [yj2218/ko-personas-51m](https://huggingface.co/datasets/yj2218/ko-personas-51m) (`v1.0.0`)
+> - Lightweight 10k / 100k sample: [yj2218/ko-personas-51m-sample](https://huggingface.co/datasets/yj2218/ko-personas-51m-sample) (`v1.0.0`)
+>
+> **전국 5,121만 명 최신 페르소나 데이터셋 안내 (`v1.0.0`):** 전국 17개 시도 **51,217,221명** 전체의 모듈형 페르소나와 한국어 줄글 3종 데이터셋은 별도 리포지토리로 분리 및 업그레이드되었습니다. 이 리포지토리(`koop-research`)는 시뮬레이션 출력, 벤치마크 트랙, 공공 통계 목표치, 연구 리포트 스냅샷 용도로 계속 유지됩니다.
+> - 전체 5,121만 명 풀 데이터셋: [yj2218/ko-personas-51m](https://huggingface.co/datasets/yj2218/ko-personas-51m) (`v1.0.0`)
+> - 초경량 1만 / 10만 명 샘플: [yj2218/ko-personas-51m-sample](https://huggingface.co/datasets/yj2218/ko-personas-51m-sample) (`v1.0.0`)
+
 Synthetic citizens, simulation outputs and an agent benchmark from **KO-OP**, an ongoing open project that builds a
 playable open-data digital twin of Korea ([code](https://github.com/yj-yu/koreaworld-rpg),
 [project page](https://yj-yu.github.io/koreaworld-rpg/project/), [play on Hugging Face](https://huggingface.co/spaces/yj2218/ko-op),

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import * as T from 'three';
+import { loadStations } from '../../../public/props-ext/small-stations/data.js';
 import { createTrains } from '../../../public/props-ext/trains.js';
 import { trolleyRoute,trolleybus } from '../../../public/app-ext/north-trolley.js';
 import { decoder } from '../../../public/app-ext/pyongyang.js';
@@ -62,12 +63,16 @@ const ack=Buffer.alloc(12);
 ack.write('KXA1');ack.writeUInt32LE(987,4);ack.writeUInt32LE(capabilities.transport,8);
 try {
   globalThis.__game=game;
-  globalThis.document={createElement:()=>({getContext:()=>new Proxy({},{get:(o,k)=>o[k]??(()=>{})})})};
+  globalThis.document={baseURI:new URL('../../../public/',import.meta.url).href,createElement:()=>({getContext:()=>new Proxy({},{get:(o,k)=>o[k]??(()=>{})})})};
   assert.equal(installTransport('shared'),false);
   assert.equal(worldFrame(game).rides,undefined);
   const bus=trolleybus({T,scene,data,cars:load(service+'-cars'),decode:decoder});
   bus.rebuild(x,z);
   bus.frame(0,game.st.pos,12);
+  // The departure board shares its station list with the platforms. Node
+  // does not serve file URLs, so read the same catalogue from the checkout.
+  const stations=await loadStations(async url=>JSON.parse(readFileSync(url,'utf8')));
+  assert.ok(stations.length,'regional stations');
   const trains=createTrains({THREE:T,scene});
   const rail=trains.mesh;
   const {iKind,aPart}=rail.geometry.attributes;

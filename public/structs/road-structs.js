@@ -238,6 +238,44 @@ export function mk(I, b, h) {
     const cycleWidth = P => cycle.size && cycle.get(P.find(p => cycle.has(p)));
     const walks = (P, dy, u) => u ? u === 2 ? [] : [Object.assign(P, { p: ROYAL })] : besideRoad(P, nearby, dist, dy, forks?.marks?.station?.corridor, estate.has(P[0]));
     f.fw = ways && nearby ? (P, dy, u) => !u && cycleWidth(P) ? [Object.assign(P, { p: [ASPHALT, .25 + cycleWidth(P) / 50] })] : walks(P, dy, u) : undefined;
+    // OSM 226702950. The old Sorae bridge carries the path above
+    // the sea. Keep its route and both dry approaches in roadSegs.
+    if (f.fw && ch.tx===-43 && ch.tz===37) {
+      const path=(r,x,z,u,v) => {
+        if (r.c!==7 || r.w!==2.6 || r.pts.length!==2) return false;
+        const [a,b]=r.pts[0][1]<r.pts[1][1] ? r.pts : [r.pts[1],r.pts[0]];
+        return abs(a[0]-x)<.05 && abs(a[1]-z)<.05 && abs(b[0]-u)<.05 && abs(b[1]-v)<.05;
+      };
+      const span=ways.find(r=>r.f===1 && path(r,-21113.8,18801,-21063.2,18933.9));
+      if (span) {
+        span.u=2;
+        // Two almost coincident paths from Sorae. The shorter one
+        // reaches 3.5 m inside the deck. Keep it even when coarse
+        // terrain makes it look like an unmarked walk across a plaza.
+        const foot=(...ends)=>ways.find(r=>!r.f && path(r,...ends));
+        const north=foot(-21154.2,18701.3,-21113.8,18801);
+        const shore=north && foot(-21154.3,18701.2,-21121.9,18781.2);
+        if (shore) north.u=2;
+        const ramp=foot(-21063.2,18933.9,-21032.4,18998.7);
+        const fw=f.fw, wet=p=>ht(p[0],p[1],1)%6===3;
+        const follows=(P,r)=>r && P[0]===r.pts[0] &&
+          abs(P.at(-1)[0]-r.pts[1][0])<.01 && abs(P.at(-1)[1]-r.pts[1][1])<.01;
+        f.fw=(P,dy,u)=>{
+          if (u) return fw(P,dy,u);
+          if (follows(P,shore)) return [P];
+          if (!follows(P,ramp)) return fw(P,dy,u);
+          // At Wolgot the ramp lands at z=18991. Keep the last 6 m
+          // under the approach and all of the path beyond it.
+          const forward=P[0][1]<P.at(-1)[1];
+          if (wet(forward ? P.at(-1) : P[0])) return fw(P,dy,u);
+          let a=0,b=P.length;
+          const under=p=>p[1]<18984 || wet(p);
+          if (forward) { while (a<b && under(P[a])) a++; }
+          else { while (b>a && under(P[b-1])) b--; }
+          return b-a<2 ? [] : [P.slice(a,b)];
+        };
+      }
+    }
     if(ch.tx===11 && ch.tz===-13)f.fw=wolyeongji(ch,ways,B,pavilion,box,f.fw);
     pavilion=null;
     if(ways && nearby && hd?.survey?.platforms?.length)hd=supportedPlatforms(hd,nearby,neighbours,dist);
@@ -600,6 +638,7 @@ export function mk(I, b, h) {
     localOverpass(P,Y,r,crossing);
     if (r.f & 128) {
       if (seongsuRamp(P,r)) r.g=SEONGSU_RED;
+      else if (hannamRamp(P,r)) r.g=HANNAM_GREEN;
       if (r.c===0 && P[0][0]<-1990 && P[0][0]>-2582) noryangWest(P,Y);
       if (before && before.some((h,i)=>h!==Y[i])) I.deckPins.add(deckKey(P,r));
       if (r.pts?.joins) joinHeights(P,Y,r.w,r.pts.joins,(x,z)=>ht(x,z)+.2,(x,z)=>ht(x,z,1)===3);
@@ -1120,8 +1159,15 @@ function banpoGrade(P, Y, b) {
 // commons.wikimedia.org/wiki/File:Seongsu_Bridge1.jpg to Seongsu_Bridge5.jpg (Glabb, CC BY-SA 4.0, used for
 // measuring only). Approximate linear RGB.
 const SEONGSU_RED=[136,28,28].map(v=>(v/255)**2.2);
+// Hannam Bridge: light green girders on the slips and approaches (photograph named in public/app-ext/han-parts.js).
+const HANNAM_GREEN=[117,150,67].map(v=>(v/255)**2.2);
+const steelRamp=r=>r.c===1 && r.w>10 || r.c===0 && r.w<8;
+function hannamRamp(P,r) {
+  const inside=([x,z])=>x>2790 && x<3520 && z>3960 && z<4670;
+  return steelRamp(r) && (inside(P[0]) || inside(P.at(-1)));
+}
 function seongsuRamp(P,r) {
-  if (!(r.c===1 && r.w>10 || r.c===0 && r.w<8)) return false;
+  if (!steelRamp(r)) return false;
   const inside=([x,z])=>x>4770 && x<5440 && z>2700 && z<3830;
   return inside(P[0]) || inside(P.at(-1));
 }

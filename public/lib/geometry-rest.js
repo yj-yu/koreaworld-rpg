@@ -49,28 +49,38 @@ function now(blob, Type) {
 }
 
 let sure = 0; // whether this browser lets a page read a file without waiting: 1 yes, -1 no
-function trust(blob, a) {
-  if (!sure) try { sure = sum(now(blob.slice(0, a.byteLength), a.constructor)) === sum(a) ? 1 : -1; } catch { sure = -1; }
+function trust(blob, proof) {
+  if (!sure) try { sure = sum(now(blob.slice(0, proof.bytes), proof.Type)) === proof.sum ? 1 : -1; } catch { sure = -1; }
   if (sure < 0) throw new Error('no direct reading here');
 }
 
 // Several arrays become one file. Resolves with one reader per array, once the file is safe.
 async function store(arrays) {
   let blob = new Blob(arrays); const url = '/koop-rest/' + ++seq, file = { users: 0, remove: null };
+  // A retiring road tile can transfer its buffers while Cache Storage
+  // writes the file. Record the layout and first read check with the Blob.
+  const direct = !main()?.isWebGLRenderer, a = arrays[0];
+  const proof = direct && !sure && { Type: a.constructor, bytes: a.byteLength, sum: sum(a) };
+  const sizes = arrays.map(x => x.byteLength);
   let from = () => blob.arrayBuffer(), last = null;
   try {
     const box = await (disk ||= open());
     await box.put(url, new Response(blob));
     from = async () => { const r = await box.match(url); if (!r) throw new Error('koop-rest file is gone'); return r.arrayBuffer(); };
-    if (!main()?.isWebGLRenderer) blob = await (await box.match(url)).blob(); // the browser's handle of the file
+    if (direct) blob = await (await box.match(url)).blob(); // the browser's handle of the file
     file.remove = () => box.delete(url).catch(() => {});
   } catch { /* no Cache Storage or no room there: the Blob stays */ }
-  if (!main()?.isWebGLRenderer) try { trust(blob, arrays[0]); } catch (e) { file.remove?.(); throw e; }
+  if (direct) try { trust(blob, proof); } catch (e) { file.remove?.(); throw e; }
   // The whole file is read once for the arrays asked within 2 s. Each reader copies its part at once, so after that nobody holds the
   // file's buffer: it is emptied here, or it waits for the browser's next big clean up (27 MB of them behind a 40 s flight on a phone).
   const read = () => last ||= from().finally(() => later(() => { const was = last; last = null; was?.then(b => { if (b instanceof ArrayBuffer && b.byteLength) b.transfer?.(0); }, () => {}); }, 2000));
   let at = 0;
-  return { file, reads: arrays.map(a => { const start = at, end = at += a.byteLength, Type = a.constructor; return Object.assign(() => read().then(b => new Type(b.slice(start, end))), main()?.isWebGLRenderer ? null : { now: () => now(blob.slice(start, end), Type) }); }) };
+  return { file, reads: arrays.map((x, i) => {
+    const start = at, end = at += sizes[i], Type = x.constructor;
+    const get = () => read().then(b => new Type(b.slice(start, end)));
+    if (direct) get.now = () => now(blob.slice(start, end), Type);
+    return get;
+  }) };
 }
 
 function sum(a) {
@@ -86,7 +96,8 @@ const record = (a, buffer, gl) => ({ buffer, gl, life, version: a.version, at: 0
 // A new shape that its maker gave up (src/spent.js giveUp): its array is kept here, out of sight. If nobody asks for it until it is on
 // disk, it is emptied on the spot instead of waiting for the browser's clean up.
 const take = (a, r) => { if (a._own && a._own === a._a && a._a.buffer instanceof ArrayBuffer) { r.mine = a._a; r.kind = empty(a._a.constructor); a._a = null; } a._own = null; };
-const numbers = (a, r) => r.mine || a._a;
+// A transferred array is no longer usable even if the object is still reachable.
+const numbers = (a, r) => { const x = r.mine || a._a; return wide(x) ? x : null; };
 const still = a => a.usage === STATIC && !a.isInstancedBufferAttribute && !Object.hasOwn(a, 'onUploadCallback');
 
 // three calls this right after a buffer went to the card. `form` reads it back when the card holds tighter numbers than the page
@@ -124,7 +135,7 @@ async function tick() {
   if (gl && !gl.isContextLost()) for (const a of queue) {
     const r = a._r;
     const x = r && numbers(a, r);
-    if (!r || r.keep || !x) { queue.delete(a); continue; }
+    if (!r || r.keep || r.dead || !x) { queue.delete(a); continue; }
     if (now - r.at < WAIT || r.loading || r.writing) continue;
     // Another renderer (portraits) made this buffer, it is gone, or a newer version waits for its upload: up() puts it back in the queue.
     if (r.gl !== gl || !onCard(r) && !r.laid || r.version !== a.version) { queue.delete(a); continue; }
@@ -139,9 +150,10 @@ async function tick() {
       for (const [, r, array] of list) { r.writing = true; r.sum = sum(array); }
       const { file, reads } = await store(list.map(e => e[2]));
       list.forEach(([a, r, array, version], i) => {
-        if (a._r !== r || numbers(a, r) !== array || a.version !== version || r.version !== version || r.keep || !onCard(r) && !r.laid) return;
+        if (a._r !== r || r.dead || numbers(a, r) !== array || a.version !== version || r.version !== version || r.keep || !onCard(r) && !r.laid) return;
         r.read = reads[i]; stats.stored += array.byteLength; file.users++; gone?.register(a, { r, file }); sleep(a);
       });
+      if (!file.users) file.remove?.();
     } catch (e) { for (const [a, r] of list) { hold(r); queue.delete(a); } console.warn('Shapes stay in memory', e); }
     for (const [, r] of list) r.writing = false;
     writing--;
@@ -156,7 +168,8 @@ function wake(a) {
   if (!r?.asleep) return null;
   let x = r.weak?.deref();
   awake(r); r.weak = null;
-  if (!x) {
+  if (!wide(x)) {
+    x = null; // a transferred array can still be reachable
     try { x = r.read?.now?.(); } catch (e) { console.warn('Shape read later', e); }
     if (x) stats.wakes++; else if (x = new r.Type(r.length), r.gl.getBufferSubData && onCard(r) && !r.gl.isContextLost()) {
       const gl = r.gl;
@@ -198,6 +211,7 @@ function load(a) {
 function remove(a, buffer) {
   const r = a._r;
   if (!r || r.buffer !== buffer) return false;
+  if (r.dead) { r.buffer = null; return false; } // thrown away for good (discard): nothing to bring back, three deletes the buffer now
   if (!r.asleep) { r.buffer = null; return false; }
   const { gl, ref } = r;
   later(async () => {
@@ -207,6 +221,21 @@ function remove(a, buffer) {
     if (!gl.isContextLost()) gl.deleteBuffer(buffer);
   }, 2000);
   return true;
+}
+
+// A shape that its only owner throws away for good, called just before `geometry.dispose()`. Its numbers leave memory now. Without
+// this a disposed shape keeps them until the browser's next big clean up, and one that rests is even read back from disk first, in
+// case it is drawn again: over Pyongyang, where models change their level of detail all through a flight, that was 210 MB waiting
+// (2026-12-26, phone settings). Only for shapes whose attributes no other shape uses.
+function discard(g) {
+  for (let a of [...Object.values(g?.attributes || {}), g?.index]) {
+    if (a?.isInterleavedBufferAttribute) a = a.data;
+    if (!a || !('_a' in a)) continue;
+    const r = a._r, x = r?.mine || a._a || r?.weak?.deref();
+    if (r) { r.dead = true; r.mine = null; r.weak = null; queue.delete(a); }
+    a._own = null;
+    if (x?.buffer instanceof ArrayBuffer && x.byteLength && x.byteLength === x.buffer.byteLength) x.buffer.transfer?.(0);
+  }
 }
 
 // After a lost context the drawn shapes come back on demand. The rest follow file by file, because code may read them at any time.
@@ -227,7 +256,7 @@ function whole(g, pending) {
     if (a?.isInterleavedBufferAttribute) a = a.data;
     const r = a?._r;
     if (!r || !pending && onCard(r) && !r.hole) return;
-    if (pending && r.asleep && r.weak?.deref()) { wake(a); return; } // keep a live, possibly edited array
+    if (pending && r.asleep && wide(r.weak?.deref())) { wake(a); return; } // keep a live, possibly edited array
     r.at = performance.now(); r.laid = false;
     if (r.hole || r.asleep) { const ready = load(a); pending?.push(ready); all = false; }
   };
@@ -283,7 +312,7 @@ function hasData(a) {
   return (r?.asleep ? r.length : (r?.mine || a.array).length) > 0;
 }
 
-globalThis.__koopRest = { up, wake, remove, whole, lay, type, hasData, stats, queue };
+globalThis.__koopRest = { up, wake, remove, discard, whole, lay, type, hasData, stats, queue };
 
 // Only once three has sent the latest bytes. Asks again every second until then.
 function putPixels(t) {

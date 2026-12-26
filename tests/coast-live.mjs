@@ -1,0 +1,264 @@
+// Exercise the real worker's messages, a stale arrival, DEM refinement,
+// a new collider, a metro journey and a second visit to the west coast.
+import assert from 'node:assert/strict';
+import { Worker as Thread, parentPort, workerData } from 'node:worker_threads';
+import { readFileSync } from 'node:fs';
+import { setTimeout as wait } from 'node:timers/promises';
+import * as THREE from '../src/three-ns.js';
+import { ChunkCollider } from '../src/streamer.js';
+import { createCoast } from '../public/coast/index.js';
+
+if (parentPort) {
+  globalThis.self = globalThis;
+  globalThis.postMessage = (out, move) => parentPort.postMessage(out, move);
+  await import(workerData);
+  parentPort.on('message', data => self.onmessage({data}));
+} else {
+  let built = 0, sent = 0, hold = true, tidied = 0, kit, job;
+  const pending = [];
+  globalThis.Worker = class {
+    constructor(url) {
+      assert.match(String(url), /aside-worker\.js$/);
+      job = new Thread(new URL(import.meta.url), { workerData: String(url) });
+      job.on('message', data => {
+        assert.equal(data.error, undefined);
+        const wake = () => { built++; this.onmessage({data}); };
+        if (hold) pending.push(wake); else wake();
+      });
+    }
+    postMessage(m, move) { sent++; job.postMessage(m, move); }
+    terminate() { job.terminate(); }
+  };
+  const scene = new THREE.Scene(), watched = new Set();
+  scene.addEventListener('childadded', ({child: m}) => {
+    watched.add(m);
+    for (const obj of [m.geometry,m.material]) obj.addEventListener('dispose', () => tidied++);
+    assert.ok(m.name.startsWith('coast-') && m.material.vertexColors && !m.material.map);
+    const g=m.geometry, {position,normal,color}=g.attributes;
+    assert.ok(!g.attributes.uv && g.index.count/3 < 13000);
+    assert.ok(position.array.every(Number.isFinite) && Number.isFinite(g.boundingSphere.radius));
+    assert.ok(normal.array instanceof Int8Array && color.array instanceof Uint8Array);
+    assert.ok(normal.normalized && color.normalized && normal.count===position.count && color.count===position.count);
+  });
+  const origin=JSON.parse(readFileSync(new URL('../public/chunks/manifest.json',import.meta.url))).origin;
+  const pos=new THREE.Vector3();
+  let level=2.6, ready=false;
+  const g=globalThis.__game={ st:{pos,mode:'walk',onGround:true}, scene, heightAt:()=>level,
+    streamer:{collider:new ChunkCollider(),groundReady:()=>ready},manifest:{origin} };
+  const sceneryKit=new URL('../src/props/scenery-kit.js',import.meta.url);
+  const tick=()=>scene.userData.nearby.step(.8,pos);
+  const go=(a,b)=>{pos.set((b-origin.lon)*origin.kx,level,(origin.lat-a)*origin.kz);tick();};
+  const until=async fn=>{
+    for(let i=0; i<2000&&!fn(); i++) {tick(); await wait(6);}
+    assert.ok(fn(),'coast did not settle');
+  };
+  const names=()=>scene.children.flatMap(m=>m.userData.sections?.map(k=>'line'+k) ?? [m.name.slice(6)]).sort();
+  let peak=0, bytes=0;
+  async function expect(...ids) {
+    const want=ids.sort().join();
+    await until(()=>built===sent && names().join()===want);
+    const meshes=scene.children;
+    assert.ok(meshes.length<=2, 'the island shares one draw');
+    assert.equal(tidied+meshes.length*2,watched.size*2);
+    let count=0, size=0;
+    for (const {geometry:g} of meshes) {
+      count+=g.index.count/3;
+      for (const a of [...Object.values(g.attributes),g.index]) size+=a.array.byteLength;
+    }
+    peak=Math.max(peak,count); bytes=Math.max(bytes,size);
+    assert.ok(count<=20000 && size<=850000, want+' exceeds the local rendering budget');
+  }
+  // Take both routes to the overlap. A place already on screen can stay
+  // 125 m longer, but must retire before the other end appears.
+  function along([a,b],[c,d],metres) {
+    const f=metres/Math.hypot((c-a)*origin.kz,(d-b)*origin.kx);
+    go(a+(c-a)*f,b+(d-b)*f);
+  }
+  const red=[37.34563,126.68747], museum=[37.33553,126.69096];
+  const stage=[37.471793,126.595781], east=[37.4769392,126.6114356];
+  const island=['line1','line2','line3'];
+  const empty=(c=g.streamer.collider)=>{
+    assert.equal(c.extra.length,0);
+    assert.equal(c.solids?.list.length || 0,0);
+  };
+  function gone() {
+    empty();
+    assert.equal(scene.children.length,0);
+    assert.equal(tidied,watched.size*2);
+  }
+  try {
+    kit=createCoast({THREE,sceneryKit},scene);
+    for (let i=0;i<120;i++) tick();
+    assert.equal(job,undefined);
+    const lighthouse=()=>go(...red);
+    lighthouse();
+    await wait(15);
+    assert.equal(sent,0);
+    ready=true;
+    await until(()=>pending.length===1);
+    go(37.5665,126.978);
+    hold=false;
+    pending.pop()();
+    await wait(2);
+    gone();
+    assert.equal(watched.size,0,'a departed visit must never install geometry');
+    lighthouse();
+    await until(()=>scene.children.length===1);
+    const first=scene.children[0], old=g.streamer.collider;
+    assert.equal(first.name,'coast-oido');
+    const fires=sent;
+    for(let i=0;i<90;i++) tick();
+    // Hysteresis keeps one copy through a reversal at the visibility edge.
+    pos.x+=625; tick(); pos.x-=40; tick(); lighthouse();
+    assert.equal(scene.children[0],first);
+    assert.equal(sent,fires);
+    level=4.5;
+    await until(()=>scene.children[0]!==first);
+    assert.ok(Math.abs(scene.children[0].position.y-first.position.y-1.9)<.001);
+    assert.equal(tidied,2);
+    g.streamer.collider=new ChunkCollider();
+    await until(()=>g.streamer.collider.solids?.list.length===1);
+    empty(old);
+    go(37.3405024,126.6880488);
+    await expect('oido','oasis');
+    assert.equal(g.streamer.collider.solids.list.length,2);
+    const owner=g.streamer.collider, remove=owner.removeExtra;
+    let scans=0;
+    owner.removeExtra=function(walls){ scans++; remove.call(this,walls); };
+    g.st.metro={}; tick(); gone();
+    assert.equal(scans,1,'one removal pass for all shore walls on this collider');
+    go(...museum); gone();
+    g.st.metro=null; tick();
+    await expect('museum');
+    along(museum,red,639); await expect('museum','oasis');
+    along(museum,red,659); await expect('oido','oasis');
+    lighthouse(); await expect('oido','oasis');
+    along(red,museum,629); await expect('oido','oasis');
+    along(red,museum,649); await expect('museum','oasis');
+    go(37.312811,126.609269);
+    await expect('sihwa');
+    // The two seats and the hedge behind them share one ground-level
+    // outline. Identify it separately from the original 40 tower walls.
+    const row=owner.extra.filter(w=>w.x0<pos.x-7.82&&w.x1>pos.x-7.82
+      &&w.z0<pos.z+31.13&&w.z1>pos.z+31.13);
+    assert.equal(row.length,1,'one bench row by the tactile path');
+    const {pts,top,low}=row[0];
+    const sides=[0,2].map(i=>Math.hypot(pts[i]-pts[i+2],pts[i+1]-pts[i+3])).sort((a,b)=>a-b);
+    assert.ok(Math.abs(sides[0]-1.96)<.01&&Math.abs(sides[1]-3.9)<.01,'bench and hedge footprint');
+    assert.ok(low<level&&Math.abs(top-level-.89)<.01,'seats on the surveyed ground');
+    assert.equal(owner.extra.length-row.length,40);
+    const yaw=Math.atan2(34,76.6), c=Math.cos(yaw), s=Math.sin(yaw);
+    const benchPush=depth=>{
+      const u=-20.35+.6*1.04+.8*depth, v=24.85-.8*1.04+.6*depth;
+      const x=pos.x+c*u+s*v, z=pos.z-s*u+c*v, p=new THREE.Vector3(x,level,z);
+      owner.push(p,.35,level+.5);
+      return Math.hypot(p.x-x,p.z-z);
+    };
+    assert.ok(benchPush(-.48)>.1);
+    assert.equal(benchPush(-.78),0);
+    // The upper glass wall follows the three roof sections over the plaza.
+    assert.equal(owner.solids.list.length,1);
+    assert.equal(owner.solids.list[0].parts.length,43);
+    g.st.metro={}; tick(); gone();
+    assert.equal(benchPush(-.48),0);
+    g.st.metro=null;
+    const inlet=[37.39644615,126.7390031];
+    go(...inlet);
+    const arrival=()=>[0,0,performance.now(),'search',pos.x,pos.z];
+    pos.y=0; g.st.tpFrom=arrival();
+    await expect('sorae');
+    const onDeck=()=>owner.solids.top(pos.x,pos.z,Infinity);
+    assert.ok(pos.y>6 && pos.y===onDeck(),'a late deck matches a direct arrival');
+    // A change in DEM must neither repeat the arrival nor catch a swimmer.
+    pos.y=0; level+=.1; tick(); await expect('sorae');
+    assert.equal(pos.y,0);
+    pos.y=0; g.st.tpFrom=arrival(); pos.x+=.1; level+=.1; tick(); await expect('sorae');
+    assert.equal(pos.y,0);
+    g.st.onGround=false; g.st.vy=3; g.st.tpFrom=arrival(); level+=.1; tick(); await expect('sorae');
+    assert.equal(pos.y,0);
+    g.st.vy=-1; g.st.tpFrom=arrival(); level-=.3; tick(); await expect('sorae');
+    assert.equal(pos.y,onDeck());
+    assert.ok(g.st.onGround); assert.equal(g.st.vy,0);
+    g.st.tpFrom=null;
+    go(...inlet); await expect('sorae');
+    assert.equal(owner.solids.list[0].parts.length,7);
+    const bridge=scene.children[0];
+    pos.x+=664; tick(); assert.equal(scene.children[0],bridge);
+    pos.x+=2; tick(); gone();
+    go(...inlet); await expect('sorae');
+    g.st.metro={}; tick(); gone();
+    g.st.metro=null;
+    const pier=[37.3938862015903,126.733752629943];
+    // Enter from a tile showing sea. Catch just the quay when it arrives.
+    go(...pier);
+    pos.y=0;
+    g.streamer.terrainHeightAt=()=>level+4;
+    g.heightAt=()=>0;
+    await expect('shrimp');
+    assert.equal(pos.y,scene.children[0].position.y);
+    assert.equal(owner.solids.list[0].parts.length,50);
+    {
+      const a=Math.atan2(326.7,287.8), c=Math.cos(a), s=Math.sin(a);
+      const x=pos.x-3.395*c-2.62*s, z=pos.z+3.395*s-2.62*c;
+      assert.ok(Math.abs(owner.solids.top(x,z,pos.y+3)-pos.y-2.85)<.001);
+      assert.ok(Math.abs(owner.solids.top(x,z,Infinity)-pos.y-5.7)<.001);
+    }
+    delete g.streamer.terrainHeightAt;
+    g.heightAt=()=>level;
+    along(pier,inlet,210); await expect('sorae','shrimp');
+    go(...inlet); await expect('sorae');
+    along(inlet,pier,235); await expect('sorae','shrimp');
+    go(...pier); await expect('sorae','shrimp');
+    g.st.metro={}; tick(); gone();
+    g.st.metro=null;
+    const skin={position:pos.clone(), visible:false};
+    const building={nearLoaded:true, nearGroup:skin};
+    let queried=0;
+    g.ensureLandmarks=async()=>({get: name=>{
+      assert.equal(name,'songdo-tri-bowl');
+      queried++; return building;
+    }});
+    go(37.39429,126.63484); skin.position.copy(pos); skin.position.y=2;
+    pos.x-=9.4; pos.z+=30; pos.y=-1; level=.4;
+    await until(()=>queried>0); gone();
+    const requests=sent;
+    skin.visible=true; tick();
+    assert.equal(pos.y,2.42);
+    assert.equal(owner.solids.list[0].parts.length,2);
+    assert.equal(owner.extra.length,0);
+    skin.position.y=3; tick(); assert.equal(pos.y,3.42);
+    skin.visible=false; tick(); gone();
+    g.st.onGround=false; pos.y=1.8;
+    skin.visible=true; tick();
+    assert.equal(pos.y,1.8);
+    g.st.onGround=true;
+    g.st.metro={}; tick(); gone();
+    assert.equal(sent,requests,'the old landmark needs no other mesh');
+    g.st.metro=null;
+    go(...stage); await expect('wolmi',...island);
+    assert.equal(g.streamer.collider.solids.list.length,1);
+    along(stage,east,589); await expect('wolmi',...island);
+    along(stage,east,616); await expect('line0',...island);
+    assert.equal(owner.extra.length,757);
+    go(...east); await expect('line0','line1','line3');
+    along(east,stage,1004); await expect('line0',...island);
+    along(east,stage,1031); await expect('wolmi',...island);
+    go(37.4766217,126.6018494); await expect('line0',...island);
+    go(37.4722243,126.5989266); await expect('wolmi',...island);
+    go(37.471897,126.6047035); await expect('line0',...island);
+    const before=scans;
+    go(35.1577,129.0592); gone();
+    assert.equal(scans,before+1,'one pass removes all four stretches');
+    lighthouse();
+    await until(()=>scene.children.length===1);
+    kit.dispose(); kit.dispose();
+    gone();
+    assert.ok(!scene.userData.nearby);
+    console.log('Coast worker passed', { built, visits:watched.size, tidied, peak, bytes });
+  } finally {
+    kit?.dispose();
+    await job?.terminate();
+    delete globalThis.__game;
+    delete globalThis.Worker;
+  }
+}

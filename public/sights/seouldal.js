@@ -59,7 +59,8 @@ const WHY = { rain: '비나 눈이 와서 서울달이 쉬고 있어요. 날이 
 export function create(ctx) {
   const G = ctx.G, [cx, cz, yaw] = AT, FX = sin(yaw), FZ = cos(yaw), at = (u, v) => [cx + cos(yaw) * u + sin(yaw) * v, cz - sin(yaw) * u + cos(yaw) * v], booth = at(BOOTH[0], BOOTH[1] + 1.95), gate = at(0, CAR.r1 + 1), views = VIEWS.map(v => ctx.xz(v[1], v[2]));
   const parts = gondolaParts(), open = parts.slice(0, -1), S = { phase: 'idle', h: 0, v: 0, t: 0 }, lean = [0, 0], buyAt = {}, gateAt = {}, dropAt = {}, rec = () => ctx.save('seouldal');
-  let body = null, mesh = null, making = false, mat = null, base = NaN, clock = 0, wait = 0, aboard = false, off = 0, hold = 0, look = -1, dist = 0, busy = false, crew = null, crewKey = '', snd = null, hide = 0, asked = false, half = false, checkT = 0, eyeOn = false, hinted = false;
+  let body = null, mesh = null, making = false, mat = null, base = NaN, clock = 0, wait = 0, aboard = false, off = 0, hold = 0, look = -1, busy = false, crew = null, crewKey = '', snd = null, hide = 0, asked = false, half = false, checkT = 0, hinted = false;
+  let dead = false, visit = 0, held = 0, hand = null, cancelBuild = null, registry = null, host = null;
   const uGlow = { value: 0 }; let lamp = null;
   const dow = () => new Date(Date.now() + 324e5).getUTCDay(), why = () => closed({ hour: ctx.hour, month: ctx.month, dow: dow(), weather: G().weather });
   const age = () => { const n = G().npc, N = typeof n === 'function' ? n() : n; return +N?.life?.n?.age; }, price = () => fare(age()), won = n => n.toLocaleString('en-US');
@@ -67,14 +68,35 @@ export function create(ctx) {
   function tellClosed(w) { const h = hours(ctx.month, dow()); if (WHY[w]) ctx.say(WHY[w]); else ctx.say('서울달은 {a}시부터 {b}시까지 떠요. 마지막 탑승은 {c}이에요.', { a: h.from, b: h.to, c: `${h.last | 0}:30` }); }
 
   // ---- the moving balloon: one mesh, built in small steps when a ticket is bought or the player comes near
+  // A new visit can start before the old renderer's compile promise settles.
+  function pause() {
+    return new Promise(resolve => {
+      const id = setTimeout(() => { cancelBuild = null; resolve(); });
+      cancelBuild = () => { clearTimeout(id); resolve(); };
+    });
+  }
   async function build() {
-    if (mesh || making) return; making = true; const T = ctx.THREE, pause = () => new Promise(r => setTimeout(r)), s = ctx.sculpt();
-    for (const _ of envelope(s, .75, true)) await pause(); for (const _ of rig(s, s, true)) await pause(); gateLeaf(s); cable(s, -RIDE.top - 4, BALL.ring - 1.2); await pause();
-    const d = s.done(), g = new T.BufferGeometry(); for (let i = 0; i < d.n; i++) d.c[i * 4 + 3] = d.k[i * 4 + 1]; // alpha of the colour: how much a corner glows after dark
-    g.setAttribute('position', new T.BufferAttribute(d.p, 3)); g.setAttribute('normal', new T.BufferAttribute(d.v, 4, true)); g.setAttribute('color', new T.BufferAttribute(d.c, 4, true)); g.computeBoundingSphere();
-    mat = new T.MeshLambertMaterial({ vertexColors: true }); mat.onBeforeCompile = p => { p.uniforms.uMoon = uGlow; p.fragmentShader = 'uniform float uMoon;\n' + p.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vColor.a * uMoon * 2.2;'); }; mat.customProgramCacheKey = () => 'seouldal';
-    mesh = new T.Mesh(g, mat); mesh.name = 'sight-seouldal'; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false; ctx.scene.add(mesh);
-    try { await G().renderer?.compileAsync?.(mesh, G().camera, ctx.scene); } catch { /* compiled at first sight then */ } making = false;
+    if (dead || mesh || making) return;
+    const here = visit; making = true;
+    try {
+      const T = ctx.THREE, s = ctx.sculpt();
+      for (const _ of envelope(s, .75, true)) { await pause(); if (visit !== here) return; }
+      for (const _ of rig(s, s, true)) { await pause(); if (visit !== here) return; }
+      gateLeaf(s); cable(s, -RIDE.top - 4, BALL.ring - 1.2); await pause(); if (visit !== here) return;
+      const d = s.done(), g = new T.BufferGeometry(); for (let i = 0; i < d.n; i++) d.c[i * 4 + 3] = d.k[i * 4 + 1]; // alpha of the colour: how much a corner glows after dark
+      g.setAttribute('position', new T.BufferAttribute(d.p, 3)); g.setAttribute('normal', new T.BufferAttribute(d.v, 4, true)); g.setAttribute('color', new T.BufferAttribute(d.c, 4, true)); g.computeBoundingSphere();
+      mat = new T.MeshLambertMaterial({ vertexColors: true }); mat.onBeforeCompile = p => { p.uniforms.uMoon = uGlow; p.fragmentShader = 'uniform float uMoon;\n' + p.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vColor.a * uMoon * 2.2;'); }; mat.customProgramCacheKey = () => 'seouldal';
+      mesh = new T.Mesh(g, mat); mesh.name = 'sight-seouldal'; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false; ctx.scene.add(mesh);
+      try { await G().renderer?.compileAsync?.(mesh, G().camera, ctx.scene); } catch { /* compiled at first sight then */ }
+    } finally { if (here === visit) making = false; }
+  }
+  function release() {
+    visit++;
+    if (hand?.h.busy && ctx.st.seat === hand.ctl) hand.h.stop?.();
+    hand = null; cancelBuild?.(); cancelBuild = null; making = busy = false;
+    if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mat.dispose(); mesh = mat = null; }
+    if (body) registry.remove(body);
+    body = registry = lamp = null; base = NaN; checkT = off = hide = 0; hinted = false;
   }
   function glow() { lamp ||= ctx.scene.getObjectByName('streetlight-pools')?.material?.uniforms?.uGlow || null; uGlow.value = lamp ? lamp.value : 0; }
   // the still balloon of the park gives way and comes back
@@ -83,20 +105,26 @@ export function create(ctx) {
   function pose(dt) {
     const L = G().weather?.liveData; clock += dt; sway(clock, S.h, L?.windSpeedMs ?? 3, L?.windDirDeg ?? 285, lean); const l = hypot(lean[0], 1, lean[1]); up.x = lean[0] / l; up.y = 1 / l; up.z = lean[1] / l;
     const x = cx + up.x * S.h, y = base + up.y * S.h, z = cz + up.z * S.h, ahead = -(up.x * FX + up.z * FZ) / up.y, side = -(up.x * FZ - up.z * FX) / up.y;
-    if (body) solidsOf()?.move(body, x, y, z, FX, FZ, ahead, side);
+    if (body) registry.move(body, x, y, z, FX, FZ, ahead, side);
     if (mesh?.visible) { const T = ctx.THREE; vU ||= new T.Vector3(); vY ||= new T.Vector3(0, 1, 0); qT ||= new T.Quaternion(); qY ||= new T.Quaternion().setFromAxisAngle(vY, yaw); mesh.quaternion.setFromUnitVectors(vY, vU.set(up.x, up.y, up.z)).multiply(qY); mesh.position.set(x, y, z); }
   }
   function ground() { // stand the gondola on the ground of the finest tile there is
-    const g = G(); if (!g.streamer?.hasTerrainAt || !g.streamer.hasTerrainAt(cx, cz)) return; const y = g.heightAt(cx, cz), reg = solidsOf(); if (!reg) return; if (!body) { body = reg.add(parts); body.parts = open; } if (y !== base) { base = y; pose(0); }
+    const g = G(); if (!g.streamer?.hasTerrainAt || !g.streamer.hasTerrainAt(cx, cz)) return; const y = g.heightAt(cx, cz), reg = solidsOf(); if (!reg) return; if (reg !== registry) {
+      if (body) registry.remove(body);
+      registry = reg; body = reg.add(parts); body.parts = open; base = NaN;
+    } if (y !== base) { base = y; pose(0); }
   }
 
   // ---- other riders and the pilot, kept in their places on the ring
   const YAW = a => yaw + a, place = {};
   function people(near) {
-    const g = G(), n = g.npc, N = typeof n === 'function' ? n() : n; if (!N) return; if (!near || !body || N.guestOnly || g.home?.room) { if (crew && N.guests === crew) N.guests = []; crew = null; crewKey = ''; return; }
+    const g = G(), n = g.npc, N = typeof n === 'function' ? n() : n; if (host && (host !== N || !near || !body || N?.guestOnly || g.home?.room)) {
+      if (host.guests === crew) host.guests = []; host = crew = null; crewKey = '';
+    }
+    if (!N || !near || !body || N.guestOnly || g.home?.room) return;
     if (N.guests?.length && N.guests !== crew) return; const h = ctx.hour, w = why(), key = w ? 'x' : (h | 0) + '/' + (rec().rides | 0);
     if (key !== crewKey && !flying()) { crewKey = key; crew = []; if (!w) { const k = h < 15 ? 2 : h < 18 ? 3 : 4; for (let i = 0; i <= k; i++) { const a = i ? PI * (.42 + 1.16 * (i - 1) / max(1, k - 1)) : .55; crew.push({ id: `seouldal/${i ? key + '/' + i : 'pilot'}`, seatHeight: .46, mode: 'stand', duty: !i, a, y: -1e4 }); } } }
-    if (!crew) return; for (const q of crew) { solidsOf().place(body, [sin(q.a) * 2.62, CAR.floor, cos(q.a) * 2.62], place); q.x = place.x; q.y = place.y; q.z = place.z; q.yaw = YAW(q.duty && !flying() ? q.a - 1.2 : q.a); } N.guests = crew;
+    if (!crew) return; for (const q of crew) { registry.place(body, [sin(q.a) * 2.62, CAR.floor, cos(q.a) * 2.62], place); q.x = place.x; q.y = place.y; q.z = place.z; q.yaw = YAW(q.duty && !flying() ? q.a - 1.2 : q.a); } N.guests = crew; host = N;
   }
 
   // ---- sound: wind in the net and the winch, both made here and only while the ride is on
@@ -110,29 +138,76 @@ export function create(ctx) {
   }
 
   // ---- the eye at the rail: while the camera is pulled in close the view is the rider's own (wheel, pinch or C changes it)
+  let hidden = null, view = null;
+  function reveal() {
+    if (hidden) hidden.person.visible = hidden.visible;
+    hidden = null;
+  }
   const eye = { model: null, step() {}, dispose() {}, // fleet.js drives the views of aircraft by these
     apply(camera, tgt) {
-      const st = ctx.st, who = G().getPerson?.(), on = st.camDist <= 3.2 && st.mode === 'walk'; if (who && eyeOn !== on) { who.visible = !on; eyeOn = on; } if (!on) return; if (who) who.visible = false;
+      const st = ctx.st;
+      if (st.airView !== eye || dead) return;
+      const who = G().getPerson?.(), on = st.camDist <= 3.2 && st.mode === 'walk';
+      if (!on || hidden?.person !== who) reveal();
+      if (!on) return;
+      if (who) { hidden ||= { person: who, visible: who.visible }; who.visible = false; }
       const c = cos(st.camPitch), fx = -sin(st.camYaw) * c, fz = -cos(st.camYaw) * c, fy = -sin(st.camPitch); camera.position.set(st.pos.x + fx * .22, st.pos.y + 1.62, st.pos.z + fz * .22); tgt.set(camera.position.x + fx, camera.position.y + fy, camera.position.z + fz);
     },
-    next() { ctx.st.camDist = ctx.st.camDist <= 3.2 ? 7 : 2.6; }, act: () => false,
+    next() { if (view && ctx.st.airView === eye) view.zoom = ctx.st.camDist = ctx.st.camDist <= 3.2 ? 7 : 2.6; }, act: () => false,
   };
   function camera(on) {
-    const st = ctx.st; if (on) { if (!st.airView) { dist ||= st.camDist; st.airView = eye; if (!eyeOn) { st.camDist = 2.6; st.camPitch = .12; } } } else if (st.airView === eye) { st.airView = null; if (dist) st.camDist = max(st.camDist, dist); dist = 0; const who = G().getPerson?.(); if (who && eyeOn) who.visible = true; eyeOn = false; }
+    const st = ctx.st;
+    if (on) {
+      if (st.airView) return;
+      view = { st, dist: st.camDist, pitch: st.camPitch, zoom: 2.6 };
+      st.airView = eye; st.camDist = view.zoom; st.camPitch = .12;
+    } else {
+      if (view?.st.airView === eye) {
+        const prev = view.st;
+        prev.airView = null;
+        if (prev.camDist === view.zoom) prev.camDist = view.dist;
+        if (prev.camPitch === .12) prev.camPitch = view.pitch;
+      }
+      reveal(); view = null;
+    }
   }
 
   // ---- the ride
   async function buy(p) {
-    if (busy) return true; const w = why(), r = rec();
-    if (r.ticket) { if (w) { const back = r.ticket; r.ticket = 0; ctx.keep(); await ctx.pay(-back); ctx.say('오늘은 못 떠서 표값 {n}원을 돌려받았어요.', { n: won(back) }); } else ctx.say('표가 있어요. 문으로 들어가 곤돌라에 타면 떠나요.'); return true; }
+    if (busy || dead) return true;
+    const g = G(), here = visit, from = ctx.st.tpFrom, who = () => (typeof g.npc === 'function' ? g.npc() : g.npc)?.life?.n?.uuid, person = who();
+    const valid = () => here === visit && !ctx.signal?.aborted && from === ctx.st.tpFrom && person === who() && ctx.foot &&
+      hypot(ctx.P.x - p[0], ctx.P.z - p[1]) < (p === booth ? 2.4 : 1.7);
+    if (!valid()) return true;
+    const w = why(), r = rec();
+    if (r.ticket) {
+      if (!w) { ctx.say('표가 있어요. 문으로 들어가 곤돌라에 타면 떠나요.'); return true; }
+      // Keep the ticket when leaving cancels the refund or the wallet is unavailable.
+      const back = r.ticket;
+      busy = true;
+      try {
+        if (await ctx.pay(-back, null, null, () => valid() && r.ticket === back && !!why())) {
+          r.ticket = 0; ctx.keep();
+          if (valid()) ctx.say('오늘은 못 떠서 표값 {n}원을 돌려받았어요.', { n: won(back) });
+        }
+      } finally { if (here === visit) busy = false; }
+      return true;
+    }
     if (w) { tellClosed(w); return true; }
     busy = true; try {
-      const h = G().hands, n = price(); if (p === booth && h?.do && !(await h.do('use_at', { x: booth[0] - sin(yaw) * .55, y: ctx.P.y + 1.05, z: booth[1] - cos(yaw) * .55 }, { facing: yaw + PI, hold: .4, away: .5 }))) return true;
-      if (n && !(await ctx.pay(n))) return true; r.ticket = n || 1; ctx.keep(); build(); ctx.say('서울달 표를 샀어요. 노란 문으로 곤돌라에 타면 떠나요.');
-    } finally { busy = false; } return true;
+      const h = g.hands, n = price();
+      if (p === booth && h?.do) {
+        const job = h.do('use_at', { x: booth[0] - sin(yaw) * .55, y: ctx.P.y + 1.05, z: booth[1] - cos(yaw) * .55 }, { facing: yaw + PI, hold: .4, away: .5 });
+        if (h.busy && ctx.st.seat) hand = { h, ctl: ctx.st.seat };
+        if (!await job) return true;
+      }
+      if (!valid() || n && !await ctx.pay(n, null, null, valid)) return true;
+      r.ticket = n || 1; ctx.keep(); if (!valid()) return true;
+      build(); ctx.say('서울달 표를 샀어요. 노란 문으로 곤돌라에 타면 떠나요.');
+    } finally { if (here === visit) { hand = null; busy = false; } } return true;
   }
-  function begin() { const r = rec(); r.ticket = 0; ctx.keep(); S.phase = 'wait'; S.h = S.v = S.t = 0; wait = 3.2; asked = half = false; look = -1; hold = 0; body.parts = parts; mesh.visible = true; pose(0); still(false); ctx.cue('switch', .5); ctx.say('문을 닫아요. 천천히 올라가니 난간을 잡으세요.'); }
-  function end() { S.phase = 'idle'; S.h = S.v = 0; body.parts = open; pose(0); still(true); hide = .7; camera(false); sound(false); }
+  function begin() { if (dead || !mesh || !body || S.phase !== 'idle') return; const r = rec(); held = r.ticket; r.ticket = 0; ctx.keep(); S.phase = 'wait'; S.h = S.v = S.t = 0; wait = 3.2; asked = half = false; look = -1; hold = 0; body.parts = parts; mesh.visible = true; pose(0); still(false); ctx.cue('switch', .5); ctx.say('문을 닫아요. 천천히 올라가니 난간을 잡으세요.'); }
+  function end() { if (S.phase === 'wait' && held) { rec().ticket = held; ctx.keep(); } held = 0; S.phase = 'idle'; S.h = S.v = 0; body.parts = open; pose(0); still(true); hide = .7; camera(false); sound(false); }
   function landed() {
     body.parts = open; S.phase = 'land'; sound(false); camera(false); const r = rec(), first = !r.rides; r.rides = (r.rides | 0) + 1; ctx.keep(); ctx.cue('lift_ding', .5); if (!aboard) return;
     ctx.say('땅에 닿았어요. 열린 문으로 내리세요.'); if (first) ctx.xp(120, '서울달을 처음 탔어요');
@@ -143,18 +218,20 @@ export function create(ctx) {
     const r = rec(), seen = r.seen ||= {}, k = VIEWS[i][0], km = (hypot(views[i][0] - P.x, views[i][1] - P.z) / 1000).toFixed(1), name = ctx.tr(k), had = seen[k]; if (!had) { seen[k] = 1; ctx.keep(); ctx.cue('shutter', .35); } const n = VIEWS.filter(v => seen[v[0]]).length;
     if (had) return void ctx.say('{a}, {b}km', { a: name, b: km }); ctx.say('찾았어요! {a}, {b}km ({n}/{m})', { a: name, b: km, n, m: VIEWS.length }); if (n === VIEWS.length && !r.all) { r.all = 1; ctx.keep(); ctx.xp(150, '하늘에서 서울의 명소를 모두 찾았어요'); }
   }
-  const same = (o, d) => { o.d = d; return o; }, runBooth = () => buy(booth), runGate = () => buy(gate), runDown = () => Promise.resolve(down('조종사가 알겠다고 해요. 이제 내려가요.')), stand = {};
+  const runBooth = () => buy(booth), runGate = () => buy(gate), runDown = () => Promise.resolve(down('조종사가 알겠다고 해요. 이제 내려가요.')), stand = {};
   const label = () => { const w = why(), r = rec(); return r.ticket ? (w ? '표값 돌려받기' : '표 확인하기') : w ? '운항 안내 보기' : '표 사기 ({n}원)'; };
-  function offer(o, x, z, d, r, text, run, s) { o.kind = 'sight'; o.x = x; o.z = z; o.d = d; o.r = r; o.icon = '🌕'; o.name = ctx.tr('서울달'); o.label = ctx.tr(text, { n: won(price()) }); o.run = run; if (s) { o.s = s; o.low = -1; } return o; }
+  function offer(o, x, z, d, r, text, run, s) { o.kind = 'sight'; o.x = x; o.z = z; o.d = d; o.r = r; o.icon = '🌕'; o.name = ctx.tr('서울달'); o.label = ctx.tr(text, { n: won(price()) }); const id = visit; o.run = () => id === visit ? run() : Promise.resolve(true); if (s) { o.s = s; o.low = -1; } return o; }
 
   return {
     get state() { return S; }, get body() { return body; }, get mesh() { return mesh; }, get aboard() { return aboard; }, begin, down, build,
     near(x, z, out) {
+      if (dead) return;
       if (S.phase === 'rise' || S.phase === 'top') { if (aboard && S.h > 4) out.push(offer(dropAt, x, z, .2, 2, '내려 달라고 하기', runDown, stand)); return; } if (S.phase !== 'idle' || aboard && rec().ticket) return;
       let d = hypot(x - booth[0], z - booth[1]); if (d < 2.4) out.push(offer(buyAt, booth[0], booth[1], d, 2.4, label(), runBooth));
       else if (!rec().ticket && (d = hypot(x - gate[0], z - gate[1])) < 1.7) out.push(offer(gateAt, gate[0], gate[1], d, 1.7, label(), runGate));
     },
     tick(dt, P) {
+      if (dead) return;
       if ((checkT -= dt) <= 0) { checkT = .5; if (S.phase === 'idle') ground(); if (!body) return; const d = hypot(P.x - cx, P.z - cz); if (d < 60 && !mesh && !making && (rec().ticket || d < 25)) build(); if (mesh) glow(); if (S.phase === 'idle' || S.phase === 'land') people(d < 45); if (flying() && !asked) { const w = skies(G().weather); if (w) down(w === 'rain' ? '비가 와서 일찍 내려가요.' : w === 'wind' ? '바람이 세져서 일찍 내려가요.' : '안개가 짙어져서 일찍 내려가요.'); } }
       if (!body) return;
       if (hide > 0) { if (ctx.scene.userData.nature?.built?.has('seouldal:ball') || hypot(P.x - cx, P.z - cz) > 280 || !ctx.scene.userData.nature) hide -= dt; if (hide <= 0 && mesh) mesh.visible = false; }
@@ -162,8 +239,8 @@ export function create(ctx) {
         const d = hypot(P.x - cx, P.z - cz); aboard = d < CAR.r1 && d > CAR.r0 - .1 && ctx.foot && abs(P.y - base - CAR.floor) < .3; if (!aboard || !mesh || !rec().ticket) { off = 0; hinted &&= aboard; if (aboard && !rec().ticket && !hinted) { hinted = true; const w = why(); if (w) tellClosed(w); else ctx.say('표를 사면 곤돌라가 떠나요.'); } return; }
         if ((off += dt) > .9) { const w = why(); off = 0; if (w) { if (!hinted) { hinted = true; tellClosed(w); } } else begin(); } return;
       }
-      aboard = ctx.st.mode === 'walk' && solidsOf().under(P, 1.6) === body;
-      if (S.phase === 'wait') { if (!aboard) { rec().ticket = price() || 1; ctx.keep(); return end(); } if ((wait -= dt) <= 0) { S.phase = 'rise'; camera(true); ctx.cue('lift_ding', .4); } }
+      aboard = ctx.st.mode === 'walk' && registry.under(P, 1.6) === body;
+      if (S.phase === 'wait') { if (!aboard) return end(); if ((wait -= dt) <= 0) { S.phase = 'rise'; camera(true); ctx.cue('lift_ding', .4); } }
       else if (S.phase === 'land') { if (!aboard) end(); return; }
       else {
         const was = S.phase; winch(S, dt); if (aboard) { off = 0; camera(true); } else if ((off += dt) > 2) { camera(false); if (S.phase !== 'done') { S.phase = 'down'; if (hypot(P.x - cx, P.z - cz) > 60) { S.h = max(0, S.h - 6 * dt); } } } // whoever flew off leaves the winch to bring it down
@@ -173,7 +250,10 @@ export function create(ctx) {
       }
       pose(dt); people(true); sound(flying() && aboard); if (S.phase === 'land' && !aboard) end();
     },
-    leave() { if (S.phase !== 'idle' && body) { end(); hide = 0; if (mesh) mesh.visible = false; } camera(false); people(false); sound(false); aboard = false; if (body) { solidsOf()?.remove(body); body = null; base = NaN; } },
-    dispose() { this.leave(); ctx.scene.userData.seouldalUp = false; if (mesh) { ctx.scene.remove(mesh); mesh.geometry.dispose(); mat.dispose(); mesh = null; } },
+    leave() {
+      if (S.phase !== 'idle' && body) end();
+      camera(false); people(false); sound(false); aboard = false; release();
+    },
+    dispose() { if (dead) return; dead = true; this.leave(); },
   };
 }

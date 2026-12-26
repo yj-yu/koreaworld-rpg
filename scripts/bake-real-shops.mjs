@@ -79,6 +79,9 @@ for (const model of meta) {
   if (!model.glb || !places.has(model.id)) continue;
   const { lon, lat } = places.get(model.id);
   const x = (lon - origin.lon) * origin.kx, z = (origin.lat - lat) * origin.kz;
+  // An inline exterior that retains the shop fronts owns no surrounding
+  // lots. Its streaming radius can reach across the street.
+  if (model.inline && model.keepShopFronts === true) continue;
   if (lobbies.covers(model, x, z)) continue;
   const r = Math.min(model.r || 20, 60);
   landmarks.add([x, z, x, z], r, [x, z, r]);

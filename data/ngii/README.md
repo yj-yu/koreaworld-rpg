@@ -93,7 +93,7 @@ Rebuild from `survey-3d` with `node scripts/build-toll-gates.mjs`, `node scripts
   plazas or rest areas without a road of the game.
 ### Roundabouts and safety zones outside Seoul
 
-`public/data/regional-roundabouts.bin` (2.6 KB) holds 161 roundabouts, `public/data/safety-zones/*.bin` (99 KB) 2,088 painted
+`public/data/regional-roundabouts.bin` (2.6 KB) holds 161 roundabouts, `public/data/safety-zones/*.bin` (98 KB) 2,088 painted
 safety zones (103,000 m2). Rebuild after a change of `public/korea/r_*.bin`, in this order, or add `--check`:
 `node scripts/build-regional-roundabouts.mjs`, then `node --max-old-space-size=6000 scripts/build-safety-zones.mjs`.
 The rules are in `scripts/lib/roundabouts/` and `scripts/lib/safety-zones/`, the parts the game runs in
@@ -103,8 +103,10 @@ The rules are in `scripts/lib/roundabouts/` and `scripts/lib/safety-zones/`, the
   (156 inner and 155 outer edges; the rest is half a lane beside the lane centre). Outline and colour of a zone, from B2 531.
 - Estimated: the height and grass of the central island, and the strokes in a zone (direction, width, spacing). Whether a zone
   has a raised kerb is not in the data, so every zone is paint and never blocks a car.
-- The roads of the game are cut at the circulating lane when a tile is read. The road tiles themselves stay as they are.
-- Left out: 60 roundabouts (20 in Seoul, 26 with an underpass or ramp the game draws on the ground, 14 without roads), and
+- The game cuts roads at the circulating lane when it reads a tile. The phone route worker uses the same cuts.
+  Before that step, `scripts/fit-regional-surfaces.mjs` aligns seven junctions with A2 links, including roads 13, 26, 31, 40 and 712.
+  The shared centre lines, short connections and new width are estimates. Rebuild footway packs if the road bytes change.
+- Left out: 80 candidate sites (20 in Seoul, 26 on multiple levels, 14 without roads, 15 tangencies and 5 with one arm), and
   zones away from the roads of the game (2,845), where its cars drive on estimated lanes (907), or on another level (197).
 - A3 has no interior rings to use: 2 of 16,113 sections have one, both slivers under 1 m2.
 ### Arrows and lines outside Seoul
@@ -141,7 +143,7 @@ part the game runs in `public/traffic-ext/signal-survey/`. `node scripts/audit-r
 - Not used: lane control signs (9), bicycle lamps (12, 13), beacons in a row along a bend or a bridge, 3,290 lamps with no usable lane.
 ### Footways and cycle tracks outside Seoul
 
-`public/data/regional-footways/*.bin` (675 KB) holds the pavement widths of 2,233 km of road, 3,554 km counted by side, with
+`public/data/regional-footways/*.bin` (674 KB) holds the pavement widths of about 2,233 km of road, 3,555 km counted by side, with
 1,170 km of cycle track, from the A4 areas of subtype 3 and 4. Rebuild with `node scripts/build-regional-footways.mjs` after a
 change of `public/korea/r_*.bin`, or add `--check`. A pack names a road by its place in its 500 m cell and carries a key over the
 bytes of that cell. Where the roads have changed, the game drops the old widths and lays the default band. The rules are in
@@ -340,7 +342,11 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 `public/data/regional-roundabouts.bin`에 회전교차로 161곳, `public/data/safety-zones/*.bin`에 노면 안전지대 2,088곳을 담았습니다.
 `public/korea/r_*.bin`을 바꾼 뒤 `node scripts/build-regional-roundabouts.mjs`,
 `node --max-old-space-size=6000 scripts/build-safety-zones.mjs` 순서로 다시 만들고, `--check`로 맞는지 봅니다.
-회전교차로의 중심, 차로 수, 안팎 반지름은 A1(유형 10), A2, B2 실측이고, 안전지대의 외곽과 색은 B2 531 실측입니다.
+A1(유형 10)과 A2로 중심과 차로 수를 구했습니다. 내측 156곳, 외측 155곳은 B2 경계선을 따르고 나머지는 차로 폭으로 반지름을 추정했습니다.
+241곳 중 서울 20곳, 높이가 다른 도로 26곳, 도로가 없는 14곳, 원에 스치는 15곳, 한 갈래만 연결된 5곳은 제외했습니다.
+국도 13호선과 31호선 등 7곳은 `scripts/fit-regional-surfaces.mjs`에서 A2를 바탕으로 진입로를 맞춥니다. 공용 중심선과 짧은 연결부, 신규 도로 폭은
+추정값입니다. 도로가 달라지면 보도 자료도 다시 만듭니다. 게임과 휴대폰 길안내는 같은 회전 차로에서 도로를 자릅니다.
+안전지대의 외곽과 색은 B2 531 실측입니다.
 중앙섬의 높이와 잔디, 안전지대 안쪽 빗금의 방향과 간격은 추정입니다. 연석이 있는지는 자료에 없어 모두 도색으로만 그리고
 차를 막지 않습니다. 게임 도로에서 떨어진 곳, 추정 차로가 지나는 곳, 높이가 다른 곳은 뺐습니다.
 A3 내곽선은 16,113건 중 2건뿐이고 모두 1 m2 미만이라 쓰지 않았습니다.
@@ -365,7 +371,7 @@ A3 내곽선은 16,113건 중 2건뿐이고 모두 1 m2 미만이라 쓰지 않�
 `node scripts/audit-regional-signals.mjs`가 열 개 도시에서 맞는 신호와 틀린 신호를 셉니다.
 ### 서울 밖 보도와 자전거도로
 
-`public/data/regional-footways/*.bin`(675 KB)에 도로 2,233 km의 보도 폭을 담았습니다. 좌우를 따로 세면 3,554 km이고 자전거도로는
+`public/data/regional-footways/*.bin`(674 KB)에 도로 약 2,233 km의 보도 폭을 담았습니다. 좌우를 따로 세면 3,555 km이고 자전거도로는
 1,170 km입니다. 자료는 `survey-3d`의 A4 가운데 보도(3)와 자전거도로(4)입니다. `public/korea/r_*.bin`을 바꾼 뒤
 `node scripts/build-regional-footways.mjs`로 다시 만들고 `--check`로 맞는지 봅니다. 묶음에는 500 m 칸의 도로 바이트로 만든 열쇠가 있어,
 도로가 바뀐 칸은 예전 폭을 쓰지 않고 기본 보도를 깝니다.

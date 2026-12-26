@@ -105,7 +105,7 @@ away();
 game.clockH = 2; // a closed ride can be started by the player
 for (const p of [magic, ever]) {
   const paid = bills.length;
-  for (const change of [() => { pos.x += 60; }, () => { st.tpFrom = []; }, () => { game.npc.life = { n: { uuid: Symbol() } }; }, away]) {
+  for (const change of [() => { pos.x += 60; }, () => { st.tpFrom = []; }, () => { game.npc.life = { n: { uuid: Symbol() } }; }, away, () => manager.below()]) {
     await arrive(p);
     const pending = hold(); game.ensureQuests = () => pending.done;
     const prompt = near().find(c => c.kind === 'ride');
@@ -133,7 +133,10 @@ for (const p of [magic, ever]) {
       assert.ok(pos.equals(destination), 'a seat cannot undo travel');
     }
     assert.ok(!st.seat && !st.airView && person.visible); assert.equal(st.camDist, 5);
-    away(); check(); assert.equal(game[p.name], undefined); assert.equal(scene.children.length, 0);
+    if (i === 0) {
+      manager.below(); manager.below(); assert.equal(near().length, 0);
+    } else away();
+    check(); assert.equal(game[p.name], undefined); assert.equal(scene.children.length, 0);
   }
 }
 // A normal reload reads the original raw day strings, including the KST rollover.
@@ -157,6 +160,8 @@ assert.equal(items.get('seoulworld-rpg:rides-pass'), '2026-01-02');
 assert.equal(items.get('seoulworld-rpg:everland-pass'), '2026-01-01');
 Date.now = real; globalThis.__game = game;
 
+wait = hold(); move(magic); manager.below(); assert.ok(requests.at(-1).signal.aborted);
+wait.resume(); await tick(); await tick(); assert.equal(scene.children.length, 0);
 wait = hold(); move(magic); manager.dispose(); manager.dispose();
 assert.ok(requests.at(-1).signal.aborted);
 wait.resume(); await tick(); await tick(); move(ever); await tick();

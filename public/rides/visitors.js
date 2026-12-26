@@ -1,13 +1,13 @@
 // The visitors of Magic Island: couples, friends and families who stroll over the promenade, stop to watch, wait for a ride, get on and off.
 // They are street guests of npc.js (N.guests), so the realistic people draw them and they cost no draw call of their own.
 // Where they can walk comes with the shapes (visitors_map() in scripts/blender/gen_a79_magic_island.py). How many there are is an ESTIMATE by hour.
-import { stage, LENGTH, STAY, OPEN, CLOSE } from './ride-motion.js';
+import { stage, LENGTH, STAY } from './ride-motion.js';
+import { SIT, REACH, crowd, BARS, LAP, sit } from './passengers.js';
+export { SIT, REACH, crowd, BARS, LAP, sit };
 const { hypot, sin, cos, atan2, PI, min, max, floor, round, abs, sqrt } = Math;
-export const SIT = .46, PACE = 1.15, REACH = 75, THIN = .35; // metres a second towards a seat; how far away visitors are still worked out; share of the far street crowd that stays while they are here, so that the total does not grow
+export const PACE = 1.15, THIN = .35; // walking speed in m/s and share of the distant street crowd
 const rnd = n => { const v = sin(n * 127.1 + 11.7) * 43758.5453; return v - floor(v); };
 const wrap = a => atan2(sin(a), cos(a)), ease = k => (k = max(0, min(1, k)), k * k * (3 - 2 * k));
-/** share of the usual crowd at an hour (estimate: fullest in the afternoon, thin before closing) */
-export const crowd = h => (h < OPEN || h >= CLOSE ? 0 : h < 11 ? .5 : h < 13 ? .8 : h < 18 ? 1 : h < 20 ? .85 : h < 21.5 ? .55 : .25);
 
 /** Groups of visitors: [[{ age, sex }, ...], ...], the first one leads. Shares are an estimate. */
 export function groups(n, seed = 7) {
@@ -46,14 +46,6 @@ export function boarding(mine, u, far, late) {
   const T = far / PACE, t = mine ? u - 10 - late : u - .8 - late;
   if (u >= STAY) return { k: mine ? 1 : 0, move: false };
   const k = max(0, min(1, t / T)); return { k: mine ? k : 1 - k, move: t > 0 && t < T };
-}
-export const BARS = { name: 'hold_bars', hold: true, two: true }, LAP = { name: 'hands_lap', hold: true, two: true };
-/** in a seat, tilted with it, and with the back against the rest */
-export function sit(q, seat, b, act) {
-  const f = seat.q, u = SIT, yaw = atan2(2 * (f.x * f.z + f.w * f.y), 1 - 2 * (f.x * f.x + f.y * f.y));
-  q.x = seat.p.x - u * 2 * (f.x * f.y - f.w * f.z) - b * 2 * (f.x * f.z + f.w * f.y); q.y = seat.p.y - u * (1 - 2 * (f.x * f.x + f.z * f.z)) - b * 2 * (f.y * f.z - f.w * f.x); q.z = seat.p.z - u * 2 * (f.y * f.z + f.w * f.x) - b * (1 - 2 * (f.x * f.x + f.y * f.y));
-  q.mode = 'sit'; q.an = 0; q.tableYaw = yaw; q.act = act; q.yaw = yaw; const c = cos(yaw / 2), n = -sin(yaw / 2); // what is left of the turn beside the yaw
-  q.tip = [c * f.x + n * f.z, c * f.y + n * f.w, c * f.z - n * f.x, c * f.w - n * f.y];
 }
 export const LATE = 3; // seconds over which a company sets off
 

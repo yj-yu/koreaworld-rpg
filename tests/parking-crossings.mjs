@@ -1,6 +1,6 @@
 // 길가 주차 금지 구역 검사(scripts/lib/parking-clear.mjs, bake-alley-parking.mjs, bake-regional-parking.mjs):
 // 서울 골목 주차가 교차로 횡단보도,정지선 판(앞뒤 1 m), 횡단보도 앞뒤 10 m, 모퉁이 5 m, 가게 점 옆(10 m)에 없고,
-// 서울 밖 갓길 주차 표본도 가게 점 옆에 없는지. 금지 구역은 차체 직사각형(4.6 x 1.8 m)과 겹침으로, 가게 점은 0.2 m 여유를 두고 본다.
+// 서울 밖 갓길 주차 표본도 가게 점 옆에 없는지. 금지 구역은 차체 직사각형(4.7 x 1.9 m)과 겹침으로, 가게 점은 0.2 m 여유를 두고 본다.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { decodeChunk } from '../src/chunk-decode.js';
@@ -16,6 +16,31 @@ for (const f of fs.readdirSync(CH)) {
 }
 const clear = parkingClearZones(roads, fs.readFileSync('public/data/seoul-crossings.bin'));
 assert.ok(clear.pads > 50000 && clear.corners > 50000, `clear zones: ${clear.pads} pads, ${clear.corners} corners`);
+// A path can parallel a service lane, cross the middle of a car or end
+// just across a grid boundary. Elevated paths do not occupy the road.
+{
+  const band = (c, flags = 0) => parkingClearZones([[{ c, w: 2.6, flags, pts: [49, 0, 49, 0, 49, 120] }]]);
+  for (const c of [6, 7]) {
+    const zone = band(c);
+    assert.equal(zone.walks, 1);
+    assert.ok(zone.hit(51.54, 60, 0, 1, 2.35, .95), 'parallel, including clearance');
+    assert.ok(!zone.hit(51.56, 60, 0, 1, 2.35, .95), 'alongside, outside the band');
+    assert.ok(zone.hit(52.8, 60, 1, 0, 2.35, .95), 'front end across path');
+    assert.ok(zone.hit(49, -2.69, 0, 1, 2.35, .95), 'approach to end');
+    assert.ok(!zone.hit(49, -2.71, 0, 1, 2.35, .95), 'beyond end');
+    assert.ok(!band(c, 1).hit(49, 60, 0, 1, 2.35, .95), 'under bridge');
+  }
+  assert.ok(!band(5).hit(49, 60, 0, 1, 2.35, .95), 'service lane alone');
+}
+// The old SUV and sedan blocked the path by Bongcheon-ro 467.
+// Reinsert both between valid rows to check byte order during compaction.
+{
+  const tile = fs.readFileSync('public/data/parking/p_-2_4.bin');
+  const extra = Buffer.from('49865768b900d78544683902', 'hex');
+  const old = Buffer.concat([tile.subarray(0, 14), extra, tile.subarray(14)]);
+  old.writeUInt32LE(tile.readUInt32LE(4) + 2, 4);
+  assert.deepEqual(clearParkedTile(old, -2, 4, clear), tile, 'Bongcheon-ro footpath');
+}
 // Hangang-daero by Yongsan Station. The marked side arm used to have a
 // procedurally placed car 4.21 m from its crossing centre. Restore it in
 // memory only. Recompilation must keep every other row byte for byte.
@@ -44,13 +69,13 @@ for (const f of fs.readdirSync('public/data/parking').filter(f => /^p_/.test(f))
   const [, X, Z] = f.match(/^p_(-?\d+)_(-?\d+)\.bin$/).map(Number), b = fs.readFileSync(`public/data/parking/${f}`);
   for (let i = 0, c = b.readUInt32LE(4); i < c; i++) {
     const o = 8 + i * 6, x = X * 2000 + b.readUInt16LE(o) * 0.05, z = Z * 2000 + b.readUInt16LE(o + 2) * 0.05, y = b[o + 4] * Math.PI / 128, fx = Math.sin(y), fz = Math.cos(y); n++;
-        if (clear.hit(x, z, fx, fz, 2.3, 0.9)) zone++;
+    if (clear.hit(x, z, fx, fz, 2.35, 0.95)) zone++;
     const near = []; for (let a = -1; a <= 1; a++) for (let bb = -1; bb <= 1; bb++) near.push(...(shops.get((Math.floor(x / 50) + a) + ',' + (Math.floor(z / 50) + bb)) || []));
     if (beside(near, x, z, fx, fz)) shop++;
   }
 }
 assert.ok(n > 120000, `Seoul alley cars: ${n}`);
-assert.equal(zone, 0, `${zone} of ${n} Seoul alley cars on a crosswalk, stop line, within 10 m of a crosswalk or 5 m of a corner`);
+assert.equal(zone, 0, `${zone} of ${n} Seoul alley cars on a ground path, crosswalk, stop line, within 10 m of a crosswalk or 5 m of a corner`);
 assert.equal(shop, 0, `${shop} of ${n} Seoul alley cars beside a shop`);
 let m2 = 0, shop2 = 0;
 for (const f of fs.readdirSync('public/data/parking-kr').sort().filter((_, i) => i % 5 === 0)) {
@@ -64,4 +89,4 @@ for (const f of fs.readdirSync('public/data/parking-kr').sort().filter((_, i) =>
 }
 assert.ok(m2 > 10000, `regional sample: ${m2}`);
 assert.equal(shop2, 0, `${shop2} of ${m2} sampled regional cars beside a shop`);
-console.log(`[PASS] parking clear zones: ${n} Seoul alley cars (${clear.pads} crossing zones, ${clear.corners} corners): 0 in zones, 0 beside shops; ${m2} regional samples: 0 beside shops`);
+console.log(`[PASS] parking clear zones: ${n} Seoul alley cars (${clear.pads} crossing zones, ${clear.corners} corners, ${clear.walks} path segments): 0 in zones, 0 beside shops; ${m2} regional samples: 0 beside shops`);

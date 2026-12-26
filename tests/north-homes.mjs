@@ -13,11 +13,11 @@ await self.onmessage({data:{ type:'init', grid:{x0:0,z0:0,nx:2,nz:2,cell:500},
 const walls = new URL('../public/app-ext/north-homes.js', import.meta.url).href;
 const rectangle = [19,24,35,24,35,32,19,32];
 const ell = [19,24,35,24,35,32,29,32,29,28,19,28];
-async function build(local, shape=0, idx=8, pts=rectangle, k=2, h=5, lod='near') {
+async function build(local, shape=0, idx=8, pts=rectangle, k=2, h=5, lod='near', homes=walls) {
   const flags = packRoofFlags(0,idx+16*shape);
-  const buffer=encodeChunk(0,0,[{pts,k,h,flags,hEst:1}],[]);
+  const buffer=encodeChunk(Math.floor(pts[0]/500),Math.floor(pts[1]/500),[{pts,k,h,flags,hEst:1}],[]);
   result=null;
-  await self.onmessage({data:{type:'build',lod,buffer,walls:local ? walls : undefined}});
+  await self.onmessage({data:{type:'build',lod,buffer,walls:local ? homes : undefined}});
   assert.equal(result?.type,'built',result?.message);
   for (const mesh of [result.wall,result.det].filter(Boolean)) {
     for (const a of [mesh.pos,mesh.norm,mesh.uv,mesh.col,mesh.detail]) assert(a.every(Number.isFinite));
@@ -180,12 +180,113 @@ for (const pts of cases) {
   assert.equal(field.children[0],mesh);
   assert.equal(mesh.material.uniforms.uRadius.value,66);
 }
+// The broad production houses on the two east coast farms have
+// their short arches joined at the gutters. The corners are skew.
+const barns=[
+  [233631.7,-442698.9,233795.8,-442573.1,233829.4,-442611.9,233665.3,-442737.7],
+  [47819.2,-246712.8,47867.1,-246692.4,47949.9,-246874.1,47902,-246894.5],
+];
+for(const pts of barns){
+  const {wall,det,coll}=await build(true,3,8,pts,6,3.5);
+  const mid=await build(true,3,8,pts,6,3.5,'mid');
+  assert.deepEqual(mid.wall,wall);
+  assert(!mid.coll && !mid.det);
+  assert.equal(coll.length,25);
+  assert.equal(coll.covers.length,25);
+  assert(det.idx.length>0 && det.idx.length+wall.idx.length<=3*1250);
+  const xyz=(points,i)=>points.slice(i,i+3).join(',');
+  const shell=new Set();
+  for(let j=0;j<wall.pos.length;j+=3){
+    shell.add(xyz(wall.pos,j));
+    assert(wall.norm[j+1]>.45);
+  }
+  let triangles=0;
+  const rows=coll.covers.map((cover,i)=>{
+    const row=coll[i],{pts,ridge}=row;
+    assert.equal(cover.index,i);
+    assert.equal(ridge[7],true);
+    assert(ridge[5]>3.8 && ridge[5]<4.4);
+    assert.equal(row.top,3.5);
+    if(i){
+      const prev=coll[i-1].pts;
+      assert.deepEqual(pts.slice(0,2),prev.slice(2,4));
+      assert.deepEqual(pts.slice(6),prev.slice(4,6));
+    }
+    assert.equal(cover.panels.reduce((n,k)=>n+Math.abs(k)*3,0),cover.points.length);
+    for(let j=0;j<cover.points.length;j+=3)assert(shell.has(xyz(cover.points,j)));
+    triangles+=cover.panels.reduce((n,k)=>n+Math.abs(k)-2,0);
+    return {row,cover};
+  });
+  assert.equal(3*triangles,wall.idx.length);
+  film.show({rows,radius:116});
+  const g=field.children[0].geometry;
+  assert.equal(g.index.count,wall.idx.length);
+  assert(g.attributes.cloth.array.every(Number.isFinite));
+}
+// A narrow tunnel inside the farm and a large shed elsewhere keep
+// their original, single outline.
+for(const pts of [
+  [47819,-246713,47829,-246709,47912,-246891,47902,-246894],
+  [1,1,206,1,206,53,1,53],
+]){
+  const {coll}=await build(true,3,8,pts,6,3.5);
+  assert.equal(coll.length,1);
+  assert.equal(coll.covers.length,1);
+}
+// The room at the road end is an independent mapped footprint. A
+// narrow utility shed in another county keeps its old finish.
+for (const pts of [
+  [234287.844,-442369.938,234293.406,-442365.5,234301.938,-442374.953,234296.375,-442379.391],
+  [233635.05,-442717.95,233640.98,-442713.28,233648.91,-442722.17,233642.97,-442726.86],
+  [47979.02,-246863.89,47990.55,-246859.23,47993.09,-246865.14,47981.56,-246869.8],
+]){
+  const {wall,det,coll}=await build(true,1,14,pts,6,3.5);
+  assert.equal(coll.length,1);
+  assert.equal(coll[0].win,0);
+  assert.equal(coll[0].top,3.5);
+  assert(!coll.covers);
+  assert(det.idx.length>600 && det.idx.length<750);
+  // At street height the long front used to clip across the workroom
+  // entrance. Limit the horizontal span of the wall faces, below the eaves.
+  for(let i=0;i<wall.idx.length;i+=3){
+    const tri=wall.idx.slice(i,i+3);
+    if(!tri.some(j=>wall.pos[3*j+1]<.1))continue;
+    for(let k=0;k<3;k++){
+      const j=3*tri[k],q=3*tri[(k+1)%3];
+      assert.ok(Math.hypot(wall.pos[j]-wall.pos[q],wall.pos[j+2]-wall.pos[q+2])<2.26);
+    }
+  }
+  const mid=await build(true,1,14,pts,6,3.5,'mid');
+  assert.deepEqual(mid.wall,wall);
+  assert(!mid.det && !mid.coll);
+}
+assert((await build(true,1,14,rectangle,6,3.5)).coll[0].win>0);
 const m=field.children[0];
 let releases=0;
 for(const resource of [m.geometry,m.material])resource.addEventListener('dispose',()=>releases++);
 film.dispose();
 assert.equal(releases,2);
 assert.equal(field.children.length,0);
+// Both render distances use the same main shell. Test a packed
+// footprint and its neighbour in the same worker to catch leakage.
+{
+  const lane=new URL('../public/app-ext/north-jungphyong.js',import.meta.url).href;
+  const p=[232724,-443524.40625,232724.796875,-443512.421875,
+    232744.328125,-443513.5625,232743.515625,-443525.8125,
+    232736.75,-443525.40625,232736.625,-443527.421875,
+    232730.515625,-443527.0625,232730.671875,-443524.78125];
+  const {wall,det,coll}=await build(true,1,1,p,2,9,'near',lane);
+  assert.equal(coll.length,1);
+  assert.equal(coll[0].win,14);
+  const mid=await build(true,1,1,p,2,9,'mid',lane);
+  assert.deepEqual(mid.wall,wall);
+  assert(!mid.det && !mid.coll);
+  const neighbor=p.map((v,j)=>j%2?v:v+105);
+  for(const pts of [neighbor,rectangle]){
+    assert.deepEqual(await build(true,1,1,pts,2,9,'near',lane),await build(true,1,1,pts,2,9));
+  }
+  assert.ok(det.idx.length+wall.idx.length<3*1710);
+}
 assert.deepEqual(await build(false),before,'regional worker must not alter the Seoul build');
 delete globalThis.self;
 console.log('[PASS] Regional homes, roof profiles, courtyard, slabs, LOD continuity and KR round trip');

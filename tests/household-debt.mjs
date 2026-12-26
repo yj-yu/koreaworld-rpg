@@ -40,7 +40,7 @@ assert.ok(homes.every(m => m.debt || Object.is(m.li, 0)));
 const n = [...Array(50)].map((_, i) => ({ uuid: 'debt' + i, age: 45, occupation: '회사원', housing_type: '자가', district: '서울 노원구' })).find(x => monthOf(x, at(11, 10)).debt);
 const mo = monthOf(n, at(11, 25)), s = settleWallet(n, 3e6, 48, at(11, 26));
 assert.equal(s.pay, 1);
-assert.equal(s.save, Math.round((mo.save + mo.jt + mo.li) / 100) * 100);
+assert.equal(s.save, Math.round((mo.save + mo.jt + mo.li + mo.si) / 100) * 100);
 assert.equal(monthOf(n, at(3, 10)).debt, monthOf(n, at(11, 10)).debt, '달이 바뀌어도 같은 빚');
 assert.equal(monthOf({ ...n, age: 21, occupation: '학생', family_type: '부모와 함께' }, at(11, 10)).debt, 0, '용돈 받는 학생');
 
