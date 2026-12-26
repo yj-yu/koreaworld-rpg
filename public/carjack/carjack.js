@@ -525,6 +525,9 @@ export function createCarjack(g) {
   //   끌어내는 순간 빈 좌석에서 아무도 나오지 않았다(순찰차 탈취). 받는 동안은 손잡이를 당기며 잠깐 기다린다(stepJack reach).
   const driverId = ag => 'driver-' + ag.model + '-' + ag.slot + '-' + ag.edge?.id;
   const uniformOf = ag => ag.kind === 'swat' ? '#17181b' : ag.police ? '#283e60' : ag.isBus ? '#597996' : null;
+  // 구급차, 소방차, 견인차, 청소차, 단속차, 배달 오토바이에서는 그 일을 하는 사람이 나온다(driver-wear.js). null: 사복이나 uniformOf
+  const WORKS = /^(ambulance|firetruck|garbage|sweeper|tow|enforce)$/, works = ag => WORKS.test(ag.kind) || !!ag.im?.riderSlots;
+  let wearing = null, lines = null; const wardrobe = () => wearing ||= import('./driver-wear.js').then(m => { lines = m.linesOf; return m; }).catch(e => { wearing = null; throw e; });
   let pre = null;
   function warmDriver(ag) {
     if (pre && pre.ag === ag && pre.id === driverId(ag)) return;
@@ -533,7 +536,7 @@ export function createCarjack(g) {
     if (!ag || ag.parked || !ag.edge) return;
     const n = { o: new THREE.Group() };
     pre = { ag, id: driverId(ag), n };
-    loadCitizen(n, pre.id, uniformOf(ag));
+    loadCitizen(n, pre.id, uniformOf(ag), ag);
   }
   function prepareDriver(j) {
     // Snapshot identity before the traffic slot is reused. No extra model on boot.
@@ -542,16 +545,20 @@ export function createCarjack(g) {
     pre = null;
     const o = hot?.o || new THREE.Group();
     o.name = 'carjack-driver';
-    const n = npc = Object.assign(hot || { o }, { ph: 'approach', t: 0, cop: j.cop, kind: j.cop || random() < .3 ? 'chase' : 'flee',
+    const n = npc = Object.assign(hot || { o }, { ph: 'approach', t: 0, j, job: j.ag.kind, cop: j.cop, kind: j.cop || random() < .3 ? 'chase' : 'flee',
       say: '', sayT: 0, seat: 1, speed: 0, pose: { gesture: 'none', yaw: j.yaw } });
-    if (!hot) loadCitizen(n, uuid, uniformOf(j.ag));
+    if (!hot) loadCitizen(n, uuid, uniformOf(j.ag), j.ag);
   }
   let keep = () => {}; // keepDoing 은 모듈을 받은 뒤에 쓴다
   // 얼굴과 옷은 뛰어 쫓는 경찰관과 같은 모듈이 정한다(npc/citizen-double.js).
-  function loadCitizen(n, uuid, uniform) {
+  function loadCitizen(n, uuid, uniform, ag = null) {
     if (!G().avatar?.makeDouble && !G().ensureAvatar) { n.failed = true; return; } // 아바타 관리자가 없는 판: 기다리지 않는다
     // A failed module fetch must neither lock the controls nor leave an invisible pursuer.
-    import('../npc/citizen-double.js').then(m => { keep = m.keepDoing; if (!n.closed) return m.loadCitizen(n, uuid, uniform, G()); }).catch(() => { n.failed = true; });
+    import('../npc/citizen-double.js').then(async m => {
+      keep = m.keepDoing;
+      const dress = ag && works(ag) && await wardrobe().then(w => w.wearOf(ag), () => null);
+      if (!n.closed) return dress ? m.loadPerson(n, look => dress(look, uuid), G()) : m.loadCitizen(n, uuid, uniform, G());
+    }).catch(() => { n.failed = true; });
   }
   function releaseCitizen(n) {
     if (!n || n.closed) return;
@@ -727,8 +734,9 @@ export function createCarjack(g) {
     j.path = pts; j.L = L; j.pace = j.own ? clamp(1.8 + L * .25, 2, 3.6) : 4.6; j.dur = clamp(L / j.pace * (j.own ? 1.1 : 1), 0.12, j.own ? 4 : 2.2); j.yaw0 = st.yaw;
     j.inside = atan2(j.cx - j.stance.x, j.cz - j.stance.z);
     // 세워 둔 차: 끌어낼 운전자가 없다. 문 앞에서 잠금을 따고(open을 길게) 바로 탄다.
-    j.parked = !!ag.parked; j.out = empty || !!ag.vacant; // out: its driver got out after a crash (after-crash.js, traffic-ext/accident.js)
-    jack = j; prompt.style.display = 'none'; dropNpc(); j.empty = j.parked || j.own || j.out; if (j.empty) j.retreat = j.stance; else prepareDriver(j); coast = null;
+    const crew = globalThis.__koopStranded; // 함께 탄 대원과 밖에서 일하는 대원(traffic-ext/stranded.js)
+    j.parked = !!ag.parked; j.out = empty || !!ag.vacant || !ag.parked && !j.own && crew?.inside(ag) === 0; // out: its driver got out after a crash (after-crash.js, traffic-ext/accident.js)
+    jack = j; prompt.style.display = 'none'; dropNpc(); j.empty = j.parked || j.own || j.out; if (j.empty) j.retreat = j.stance; else { prepareDriver(j); crew?.board(j); } coast = null;
     control.reach = 0; st.seat = control; velVec.set(0, 0, 0);
     if (C.ai && !j.own) C.ai = null;
   }
@@ -742,6 +750,7 @@ export function createCarjack(g) {
     // 교통 인스턴스 차를 지우고(다음 프레임에 먼 곳에 다시 생김) 같은 자리에 플레이어 차를 같은 모델로 놓는다
     if (j.own) { j.swapped = true; j.spec = curSpec(); return; }
     const F = fl(), k = j.ag.kind, id = (k === 'ambulance' || k === 'firetruck') && specOf(k) ? k : specOf(j.ag.model) ? j.ag.model : 'sedan_c';
+    if (!j.parked) globalThis.__koopStranded?.steal(j);
     C.pos.set(j.cx, j.cy, j.cz); C.yaw = j.yaw + PI; C.speed = 0; C.pitch = C.roll = 0;
     undress();
     F.selectVehicle(id, true); dressAs(j.ag);
@@ -890,7 +899,7 @@ export function createCarjack(g) {
         poseAt(person, j.stance, ground(j.stance), j.inside, 0.12 * e); limbs(person, -1.2 * e + jig, -0.5 * e - jig, 0, 0);
         if (f >= 1) {
           if (j.empty) next('enter', j.moto ? 0.45 : 0.75);
-          else { say(pick(j.cop ? COP : FLEE.slice(0, 3)), 1.6); next('reach', 0.3); }
+          else { say(pick(j.cop ? COP : lines?.(j.ag.kind) || FLEE.slice(0, 3)), 1.6); next('reach', 0.3); }
         }
         break;
       }
@@ -945,7 +954,7 @@ export function createCarjack(g) {
     hideDoor(); limbs(person, 0, 0, 0, 0); person.rotation.set(0, j.yaw, 0); jack = null; st.seat = null;
     g.setMode('drive'); if (j.own) return;
     save.n = (save.n || 0) + 1; store();
-    toast(fmt(T.jacked, { n: save.n })); dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'jack', u: j.parked || uniformOf(j.ag) ? null : j.u } })); // 플레이 기록(public/god/playlog.js), 다시 만나 따지는 운전자(public/street/encounters.js)
+    toast(fmt(T.jacked, { n: save.n })); dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'jack', u: j.parked || uniformOf(j.ag) ? null : j.ag.im?.riderSlots ? j.ag.im.name + '-' + j.ag.slot : works(j.ag) ? null : j.u } })); // 플레이 기록(public/god/playlog.js), 다시 만나 따지는 운전자(public/street/encounters.js)
     // 신고: 순찰차는 바로 ★★, 일반 차는 근처 경찰이 보거나 목격자가 신고하면 ★
     const w = tr()?.wanted;
     if (w) {
@@ -1159,13 +1168,14 @@ export function createCarjack(g) {
       const gy = ground(o.position); o.position.y = gy + .105 * abs(sin(o.rotation.x));
       if (n.t > 1.1) {
         const f = clamp((n.t - 1.1) / 0.9, 0, 1); o.rotation.x = -1.5 * (1 - ease(f));
-        if (f >= 1) { n.ph = n.kind; n.t = 0; say(pick(n.cop ? COP : n.kind === 'chase' ? ANGRY : FLEE), 2.4); }
+        if (f >= 1) { n.ph = n.kind; n.t = 0; say(pick(n.cop ? COP : lines?.(n.job) || (n.kind === 'chase' ? ANGRY : FLEE)), 2.4); }
       }
     } else {
       // 도망: 플레이어 반대쪽으로 달리다 사라짐. 추격: 플레이어나 차를 쫓아가 주먹질, 창문 두드리기
       if (!n.d && (n.failed || n.t > 2)) { dropNpc(); return; }
       const driving = st.mode === 'drive', tgt = driving ? C.pos : P;
       const dx = tgt.x - o.position.x, dz = tgt.z - o.position.z, d = hypot(dx, dz) || 1;
+      if (n.ph === 'flee' && n.t > 1.2 && n.d && !n.fl && !n.ca && globalThis.__koopStranded?.join(n, n.j)) { npc = null; bubble.style.display = 'none'; return; } // 긴급차 대원은 달아나 사라지지 않고 동료 곁에 남는다
       const away = n.ph === 'flee', yaw = away ? atan2(-dx, -dz) : atan2(dx, dz);
       // Stop outside the actual body even when approaching a bumper or the end of a bus.
       let gap = d - 1.1;

@@ -174,6 +174,7 @@ export function createService(c) {
       job.m.avoid = (x, z) => { const u = (x - ox) * sy + (z - oz) * cy, v = (x - ox) * cy - (z - oz) * sy; return u < -2.2 && u > -6.2 && Math.abs(v) < .7; }; }
     if (kit?.foot) job.m.avoid = null;
     job.people = [job.a, job.m];
+    if (!kit) { run.out = () => job.people.filter(p => !p.gone); run.give = m => crew.give(m); } // 차를 빼앗기면 내려 있던 대원은 남는다(stranded.js)
     job.scripts = [kit?.foot ? onFoot(job) : helper(job), medic(job)];
   }
 

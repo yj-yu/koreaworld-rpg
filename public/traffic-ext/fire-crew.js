@@ -226,7 +226,7 @@ export function createFireCrew(ctx) {
 
   function dismiss() { for (const m of crew) m.remove(); crew = []; S = null; hose.visible = false; }
   return {
-    recruit, deploy, update, dismiss,
+    recruit, deploy, update, dismiss, give: people.give,
     get phase() { return S?.phase || null; }, get spraying() { return !!S?.on; }, get crew() { return crew; }, get busy() { return !!S || drops.length + pools.length > 0; }, hose, water,
     /** 다음 불로 옮긴다. 자리가 없으면 false */
     move(f) { S.f = f; const to = post(f, S.wind); if (!to) return false; S.post = to; crew[0].way = [to]; crew[1].doing = null; S.phase = 'move'; S.t0 = 0; S.on = false; return true; },

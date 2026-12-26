@@ -25327,5 +25327,13 @@
   "분 지연": " min late",
   "출발 안내": "Departures",
   "정시 출발": "On time",
-  "오늘 남은 열차가 없습니다": "No more trains today"
+  "오늘 남은 열차가 없습니다": "No more trains today",
+  "회사 차예요!": "It's a company vehicle!",
+  "일하는 차를 왜 가져가요!": "Why take a vehicle that's working?!",
+  "구급차예요! 내리세요!": "This is an ambulance! Get out!",
+  "환자한테 가야 하는 차예요!": "A patient is waiting for it!",
+  "상황실, 구급차를 빼앗겼습니다!": "Dispatch, our ambulance is stolen!",
+  "소방차예요! 내리세요!": "This is a fire engine! Get out!",
+  "불 끄러 가야 하는 차예요!": "We need it to fight fires!",
+  "상황실, 소방차를 빼앗겼습니다!": "Dispatch, fire engine stolen!"
 }

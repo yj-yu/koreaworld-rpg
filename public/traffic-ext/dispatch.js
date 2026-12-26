@@ -775,6 +775,7 @@ export function createDispatch(c) {
   join(import('./wrecks.js'));
   join(import('./past-scene.js')); // 막힌 현장 옆을 번갈아 지나가는 차들
   join(import('./custody.js'));   // 체포된 플레이어를 경찰서로 (api.custody)
+  join(import('./stranded.js'));  // 긴급차를 빼앗긴 대원들
   join(import('./called-taxi.js')); // 부른 택시 (api.taxi)
   return api;
 }
