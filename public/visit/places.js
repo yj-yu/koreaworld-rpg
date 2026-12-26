@@ -1,5 +1,6 @@
 // The sights with things to do: where a module wakes (metres from the point). Positions are map coordinates (OpenStreetMap contributors, ODbL).
 import { EAST } from './east/list.js';
+import { WEST } from './west/list.js';
 export const xz = (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950];
 const at = (id, lat, lon, r, load) => { const [x, z] = xz(lat, lon); return { id, lat, lon, x, z, r, load }; };
 export const PLACES = [
@@ -13,5 +14,6 @@ export const PLACES = [
   at('ikseon', 37.5741, 126.9896, 300, () => import('./ikseon.js')),        // Ikseon-dong lanes
   at('gwangjang', 37.5701, 126.9995, 300, () => import('./gwangjang.js')),     // Gwangjang Market
   at('seochon', 37.5806, 126.9702, 320, () => import('./seochon.js')),       // Tongin Market and Seochon
+  ...WEST.map(place => at(...place)),          // Jeolla and Chungcheong
   ...EAST.map(p => at(...p)),          // Gyeongsang and Gangwon
 ];
