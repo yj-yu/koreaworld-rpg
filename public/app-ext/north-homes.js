@@ -77,6 +77,236 @@ function slopes(shape, half, run, inset, tunnel) {
   return planes;
 }
 
+// Each street serves opposite rows of workrooms. Project onto the
+// direction of travel through a hall. Ryonpho also has a close pair of
+// rows across a narrower street. Leave the opposite ends unobstructed.
+const jung={x:234200,z:-442458,dx:-.793,dz:-.609};
+const ryon={x:48073,z:-246978,dx:-.415,dz:.91};
+function coastFarm(x,z){
+  if(abs(x-jung.x)<565 && abs(z-jung.z)<505)return jung;
+  if(abs(x-ryon.x)<355 && abs(z-ryon.z)<580)return ryon;
+}
+function loadingSide(farm,x,z){
+  const d=(x-farm.x)*farm.dx+(z-farm.z)*farm.dz;
+  if(farm===jung)return abs(d-591)<24 || abs(d+131)<19 ? 1 :
+    abs(d+575)<22 || abs(d-148)<18 ? -1 : 0;
+  return abs(d-568)<17 || abs(d+130)<14 || abs(d-103)<11 ? 1 :
+    abs(d+554)<14 || abs(d-140)<15 ? -1 : 0;
+}
+
+// Twenty-five short arches share one footprint. The mapped corners are slightly skew. Divide the long
+// sides at the same fractions so every gutter meets its neighbour.
+const hoops=Array.from({length:7},(_,i)=>{
+  const a=(i-3)*PI/6;
+  return [(1+sin(a))*.5,cos(a)];
+});
+function bays(pts,wall,detail,coll,base,top,high,height,quad,counter,farm){
+  const jungphyong=farm===jung;
+  const corner=i=>[pts[i*2],pts[i*2+1]];
+  const dist=(a,b)=>hypot(a[0]-b[0],a[1]-b[1]);
+  const along=(a,b,t)=>[fround(a[0]+(b[0]-a[0])*t),fround(a[1]+(b[1]-a[1])*t)];
+  const vector=(a,b)=>{
+    const n=dist(a,b);
+    return [(b[0]-a[0])/n,(b[1]-a[1])/n];
+  };
+  let [a,b,c,d]=[0,1,2,3].map(corner);
+  if(dist(a,b)<dist(a,d))[a,b,c,d]=[b,c,d,a];
+  // Clockwise in x,z, looking down at the roofs.
+  if((b[0]-a[0])*(d[1]-a[1])>(d[0]-a[0])*(b[1]-a[1]))[a,b,c,d]=[d,c,b,a];
+  const ex=vector(a,b),ez=vector(d,c);
+  const rise=min(1.17,max(.48,top-high-2.16)),sill=top-rise;
+  const n=25;
+  // An open gutter above each pair of uprights. Keep the rolled
+  // curtain and legs on the street side of the thin film.
+  const trellis=(p,q)=>{
+    const [tx,tz]=vector(p,q),nx=-tz,nz=tx;
+    const point=(t,y,s)=>[p[0]+tx*t+nx*s,y,p[1]+tz*t+nz*s];
+    const rail=(l,r,y,h,s,col,dy=0)=>{
+      quad(detail,[point(l,y,s),point(r,y+dy,s),point(r,h+dy,s),point(l,h,s)],nx,0,nz,col,7000);
+    };
+    const len=dist(p,q);
+    rail(0,len,sill-.41,sill-.252,.063,strap);
+    rail(0,len,sill-.302,sill-.194,.137,sheet);
+    for(let j=1;j<n;j++){
+      const t=len*j/n;
+      rail(t-.094,t+.094,base,sill+.024,.196,frame);
+      if(j===1 || j===n-1 || abs(j-n*.5)<1)rail(t-.184,t+.184,sill-.164,sill+.042,.227,hoop);
+    }
+    for(const l of [.19,len-len/n+.19]){
+      const r=l+len/n-.38;
+      rail(l,r,sill-1.92,sill-1.802,.095,frame,1.395);
+      rail(l,r,sill-.526,sill-.408,.124,frame,-1.395);
+    }
+  };
+  const north=linear([.67,.737,.742]),south=linear([.592,.71,.78]);
+  const green=linear([.33,.443,.383]);
+  const foot=(p,y)=>[p[0],y,p[1]];
+  for(let i=0;i<n;i++){
+    const u=along(a,b,(i+.5)/n),v=along(d,c,(i+.5)/n),[dx,dz]=vector(u,v);
+    const run=-((b[0]-a[0])*dz-(b[1]-a[1])*dx)/(2*n);
+    const film=tint(jungphyong?north:south,.953+.013*((i*13)%9));
+    const knot=(p,q)=>hoops.map(([s,y])=>foot(along(p,q,(i+s)/n),sill+y*rise));
+    const front=knot(a,b),back=knot(d,c);
+    const panels=Array(hoops.length-1).fill(4),offset=wall.p.length;
+    const last=hoops.length-1;
+    const glass=(p,j)=>{
+      const [s,y]=hoops[j],k=(s*2-1)*rise,inv=1/hypot(k,y*run);
+      const f=max(-.81,min(.81,k*inv)),color=tint(film,1-.38*abs(f));
+      wall.v(...p,-dz*f,Math.sqrt(1-f*f),dx*f,color,7000);
+    };
+    // Adjacent roof chords share their two vertices, including normals.
+    for(let j=0;j<=last;j++){
+      const o=wall.p.length/3;
+      glass(front[j],j);glass(back[j],j);
+      if(j)wall.q(o-2,o,o+1,o-1);
+    }
+    const eaves=wall.p.length;
+    const end=(row,nx,nz)=>{
+      const low=([x,,z])=>[x,base,z];
+      const o=wall.v(...low(row[0]),nx*.86,.51,nz*.86,green,7000);
+      wall.v(...low(row[last]),nx*.86,.51,nz*.86,green,7000);
+      for(let j=last;j>=0;j--){
+        const k=wall.v(...row[j],nx*.86,.51,nz*.86,film,7000);
+        wall.t(o,k-1,k);
+      }
+      panels.push(-last-3);
+    };
+    end(front,-ex[1],ex[0]);
+    end(back.slice().reverse(),ez[1],-ez[0]);
+    const edge=(p,q)=>{
+      const [x,z]=vector([p[0],p[2]],[q[0],q[2]]);
+      const low=([a,,b])=>[a,base,b];
+      quad(wall,[low(p),low(q),q,p],-z*.86,.51,x*.86,green,7000);
+      panels.push(4);
+    };
+    if(i===0)edge(back[0],front[0]);
+    if(i===n-1)edge(front[last],back[last]);
+    if(!detail)continue;
+    const outline=[front[0],front[last],back[last],back[0]];
+    const xs=outline.map(p=>p[0]),zs=outline.map(p=>p[2]);
+    // Use the existing rounded roof height and film overlay per span.
+    // The nearby film overlay takes independent four-corner panels.
+    const points=new Float32Array(last*12+wall.p.length-eaves);
+    for(let j=0;j<last;j++){
+      const a=12*j,b=offset+6*j;
+      for(let k=0;k<3;k++){
+        points[a+k]=wall.p[b+k];points[a+3+k]=wall.p[b+6+k];
+        points[a+6+k]=wall.p[b+9+k];points[a+9+k]=wall.p[b+3+k];
+      }
+    }
+    for(let j=eaves;j<wall.p.length;j++)points[last*12+j-eaves]=wall.p[j];
+    (coll.covers ||= []).push({index:coll.length,panels,points});
+    coll.push({pts:new Float32Array(outline.flatMap(([x,,z])=>[x,z])),top,k:6,
+      x0:min(...xs),x1:max(...xs),z0:min(...zs),z1:max(...zs),
+      ridge:[...u,...v,rise,run,0,true],gw:false,win:0,proceduralFacade:0});
+  }
+  if(detail){
+    trellis(a,b);
+    trellis(c,d);
+    headwall(d,a,detail,quad,height,base,sill,farm);
+    headwall(b,c,detail,quad,height,base,sill,farm);
+  }
+  if(counter){counter.ceiling=sill-.16;counter.storey=top;}
+  return true;
+}
+
+// A light masonry plinth, steel mullions, green or blue doors and
+// a short rain hood. Read the ground at the door, not at the ridge.
+function headwall(a,b,detail,quad,height,base,sill,farm){
+  const jungphyong=farm===jung;
+  const len=hypot(b[0]-a[0],b[1]-a[1]);
+  const tx=(b[0]-a[0])/len,tz=(b[1]-a[1])/len,nx=-tz,nz=tx;
+  const cx=(a[0]+b[0])/2,cz=(a[1]+b[1])/2;
+  const edge=(u,v,d)=>[cx+tx*u+nx*d,v,cz+tz*u+nz*d];
+  const panel=(l,r,y,t,d,col,light=0)=>{
+    quad(detail,[edge(l,y,d),edge(r,y,d),edge(r,t,d),edge(l,t,d)],light?nx*.86:nx,light,light?nz*.86:nz,col,7000);
+  };
+  const glass=linear([.38,.507,.53]),ink=linear([.173,.277,.295]);
+  const paint=jungphyong?linear([.218,.521,.282]):linear([.284,.534,.619]);
+  const half=len*.5,ground=height(cx,cz);
+  const head=min(sill-.035,ground+2.42),bottom=ground+.031;
+  panel(-half,half,base,sill-.018,.059,glass,.51);
+  panel(-half,half,base,min(sill-.45,ground+.256),.108,frame);
+  panel(-half,half,sill-.122,sill+.035,.109,trim);
+  panel(-half,half,sill-.53,sill-.464,.106,hoop);
+  for(let j=-7;j<=7;j++){
+    const x=j*(len-.12)/14;
+    panel(x-.045,x+.045,base,sill-.017,.141,frame);
+  }
+  if(head-bottom<1.65 || loadingSide(farm,cx,cz))return;
+  panel(-3.54,3.54,base,head,.168,trim);
+  panel(-2.91,2.91,bottom,head-.098,.216,ink);
+  for(const side of [-1,1]){
+    const u=side*1.374;
+    panel(u-1.333,u+1.333,bottom+.03,head-.192,.254,paint);
+    panel(u-1.21,u+1.21,head-.873,head-.322,.283,trim);
+    for(const f of [-1,1]){
+      const p=u+f*.591;
+      panel(p-.555,p+.555,head-.818,head-.373,.311,glass);
+    }
+    panel(u*.113-.053,u*.113+.053,bottom+.822,bottom+1.09,.318,coal);
+    for(const f of [-1,1])panel(u*1.962-.091,u*1.962+.091,bottom+.81+.472*f,bottom+.87+.472*f,.334,hoop);
+  }
+  const lip=jungphyong?paint:linear([.826,.707,.623]);
+  const e=head+.094,w=4.87;
+  quad(detail,[edge(-w,e,.944),edge(w,e,.944),edge(w,e+.142,.09),edge(-w,e+.142,.09)],
+    nx*.164,.986,nz*.164,lip,7000);
+  panel(-w,w,e-.121,e,.944,lip);
+  panel(-w,w,e-.16,e-.121,.951,trim);
+}
+
+// The workroom faces the farm lane. A projecting rain hood and a
+// divided sash on each side frame the pair of sliding panels.
+const sprout=linear([.229,.482,.323]);
+function packingDoor(detail,face,side,quad,height,len,base,eave,tx,tz,nx,nz,paint,farm){
+  const s=len*.5,[x,,z]=side(s,0);
+  const y=height(x,z),head=min(eave-.27,y+2.37);
+  const panel=(l,r,a,b,d,c)=>face(detail,s+l,s+r,a,b,d,c,7000);
+  const glass=farm===jung ? linear([.253,.357,.339]) : linear([.28,.375,.424]);
+  panel(-s,s,base,max(base+.1,min(y+.42,eave-1.41)),.078,slate);
+  panel(-s,s,eave-.22,eave,.071,paint);
+  if(head-y<1.66)return;
+  panel(-1.846,1.846,base,head+.063,.116,frame);
+  panel(-1.74,1.74,y+.032,head,.173,recess);
+  for(const sign of [-1,1]){
+    const u=sign*.849;
+    panel(u-.819,u+.819,y+.046,head-.036,.214,paint);
+    for(const v of [-.355,.355]){
+      const b=u+v;
+      panel(b-.337,b+.337,head-.822,head-.172,.272,trim);
+      panel(b-.276,b+.276,head-.764,head-.228,.317,glass);
+      panel(b-.309,b+.309,y+.23,y+.63,.281,tint(paint,.68));
+      panel(b-.251,b+.251,y+.291,y+.612,.332,paint);
+    }
+    panel(u*.19-.055,u*.19+.055,y+.818,y+1.128,.317,coal);
+    const a=(s-2)*.5+1.92,b=sign*a,w=min(1.6,a-2.226),h=head-1.157;
+    panel(b-w-.123,b+w+.123,h-.124,head,.092,tint(wash,.63));
+    panel(b-w,b+w,h,head-.098,.157,trim);
+    panel(b-w+.081,b+w-.081,h+.08,head-.183,.207,glass);
+    for(const j of [-1,1])panel(b+w*j/3-.041,b+w*j/3+.041,h+.066,head-.155,.267,trim);
+    panel(b-w,b+w,head-.487,head-.428,.265,trim);
+    panel(b-w-.166,b+w+.166,h-.14,h-.031,.302,paint);
+    const post=sign*(s-.245);
+    panel(post-.092,post+.092,base,eave-.03,.168,frame);
+    // Inclined stays under the projecting edge.
+    const brace=sign*2.03;
+    quad(detail,[side(s+brace-.08,head-.452,.044),side(s+brace+.08,head-.452,.044),
+      side(s+brace+.08,head-.136,1.105),side(s+brace-.08,head-.136,1.105)],nx*.299,-.954,nz*.299,slate,7000);
+  }
+  const P=(u,h,d)=>side(s+u,head+h,d);
+  for(const sign of [-1,1]){
+    const t=2.36*sign;
+    quad(detail,[P(t,.178,.018),P(t,.032,1.19),P(t,-.128,1.19),P(t,.047,.018)],
+      tx*sign,0,tz*sign,trim,7000);
+  }
+  quad(detail,[P(-2.36,.178,.018),P(2.36,.178,.018),P(2.36,.032,1.19),P(-2.36,.032,1.19)],
+    nx*.124,.992,nz*.124,sheet,7000);
+  panel(-2.36,2.36,head-.129,head+.033,1.19,trim);
+  panel(-2.36,2.36,head-.164,head-.122,1.199,paint);
+  quad(detail,[P(-2.36,.047,.018),P(2.36,.047,.018),P(2.36,-.128,1.19),P(-2.36,-.128,1.19)],
+    -nx*.148,-.989,-nz*.148,tint(sheet,.48),7000);
+}
+
 // Low gabled service sheds. The vents sit level with the eaves, but
 // the door threshold follows the ground at the end of the building.
 // Faces share the worker's detail batch and disappear at the middle LOD.
@@ -185,16 +415,23 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
   // In the KP map, the 3.5 m utility buildings with round roofs
   // correspond to greenhouse outlines. Other arches keep their finish.
   const tunnel=barrel && industrial && h===3.5;
+  // Linked plastic tunnels and the single-storey workrooms at one end.
+  const lowShed=industrial && h===3.5 && shape===1;
+  const farm=n===4 && (tunnel || lowShed) ? coastFarm(cx,cz) : null;
+  if(farm && tunnel && half>95 && half<110 && run>24 && run<28)
+    return bays(pts,wall,detail,coll,base,top,high,height,quad,counter,farm);
+  const room=farm && lowShed && half>5 && half<9.5 && run>2.8 && run<6.5 &&
+    loadingSide(farm,cx,cz);
   // buildings.py uses a 4.5 m ridge for the larger farm service
   // buildings. Similar existing low utility sheds can share this finish.
-  const shed=industrial && shape===1 && h===4.5 && run>=1.55 && half>1.35*run;
+  const shed=room || industrial && shape===1 && h===4.5 && run>=1.55 && half>1.35*run;
   const gate=home && h===4.5 && abs(cx+119298.4)<1 && abs(cz+66577.1)<1;
   const gyenam=shed && cx>-119300 && cx<-119090 && cz>-66693 && cz<-66534;
   const seed=(Math.imul(round(cx*10),73856093) ^ Math.imul(round(cz*10),19349663))>>>0;
   const f=(seed%997)/997, g=((seed>>>9)%991)/991;
   const paint=finishes[seed%finishes.length], band=bands[(seed>>>8)%bands.length];
   const choices=surfaces[k] || surfaces[0];
-  const joinery=gyenam ? peacock : paint;
+  const joinery=room ? (farm===jung ? sprout : peacock) : gyenam ? peacock : paint;
   const wc=gate ? linear([.941,.81,.78]) : shed ? tint(wash,.93+.09*g) : barrel ? tint(sheet,.86) : tiled ? tint(trim,.93+.08*f) :
     tint(choices[floor(choices.length*f)],.92+.12*g);
   const rc=tunnel ? tint(veil,.86+.11*f) : barrel ? sheet : tint(linear(palette[idx] || palette[5]),.91+.17*g);
@@ -388,7 +625,13 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
       (k===1 && !front && len<run*2.2 && half>1.55*run);
     const bays=max(1,round(len/(industrial ? 4.25 : home ? 2.92+.65*g : 3.07)));
     const tone=tint(wc,plain && k===1 ? .79 : shadow);
-    if (plain) face(wall,0,len,base,eave,0,tone,plaster?7000:undefined);
+    if(room){
+      // Short wall panels keep the close view under the rain hood clear.
+      // On the east coast a single long triangle across the entire front
+      // can clip over the doors when viewed almost edge-on.
+      const panels=Math.ceil(len/2.2);
+      for(let j=0;j<panels;j++)face(wall,len*j/panels,len*(j+1)/panels,base,eave,0,tone,7000);
+    }else if(plain)face(wall,0,len,base,eave,0,tone,plaster?7000:undefined);
     else {
       const vertex=(end,y)=>{
         const pos=side(end*len,y);
@@ -421,6 +664,10 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
         return orient*(tx*dz-tz*dx)/max(.001,hypot(dx,dz)+tx*dx+tz*dz);
       };
       const join=(a,b)=>max(-2,min(2,corner(a,b)));
+      if(room && front && room*(nx*farm.dx+nz*farm.dz)>.9){
+        packingDoor(detail,face,side,quad,height,len,base,eave,tx,tz,nx,nz,joinery,farm);
+        continue;
+      }
       shedWall(detail,face,side,quad,height,front,len,base,eave,tx,tz,nx,nz,
         gyenam?blush:band,joinery,join((i+n-1)%n,i),join(j,(j+1)%n));
       continue;

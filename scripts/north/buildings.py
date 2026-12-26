@@ -109,6 +109,28 @@ BUSINESS = re.compile('commercial|retail|office|hotel|supermarket|kiosk|service|
 ROOFS = {'red': 6, 'brown': 15, 'blue': 11, 'green': 1, 'grey': 3, 'gray': 3, 'black': 8, 'white': 14}
 
 
+# The small square-ended buildings at the ends of large linked greenhouses
+# are estimated as single-storey workrooms from the two farm photographs.
+# Keep a new building type, height or floor count if one is mapped later.
+GLASSHOUSE_ROOMS = {
+    'w813713096', 'w813713097', 'w813713098', 'w813713099', 'w813713100',
+    'w813713103', 'w813713104', 'w813713105', 'w813713106', 'w813713107',
+    'w813713136', 'w813713137', 'w813713138', 'w813713140', 'w813713143',
+    'w813713144', 'w813713145', 'w813713146', 'w813713157',
+    'w1230593865', 'w1230593866', 'w1230593867', 'w1230593868', 'w1230593869',
+    'w1230593870', 'w1230593871', 'w1230593872', 'w1230593873', 'w1230593874',
+    'w1230593875', 'w1230593876', 'w1230593877', 'w1230593878', 'w1230593879',
+    'w1230593880', 'w1230593882', 'w1230593883',
+}
+
+
+def glasshouse_tags(t, fid):
+    if (fid in GLASSHOUSE_ROOMS and t.get('building') == 'yes'
+            and not t.get('height') and not t.get('building:levels')):
+        return dict(t, building='shed')
+    return t
+
+
 def init():
     global db, model, local
     db = sqlite3.connect('north.sqlite')
@@ -332,6 +354,7 @@ def build(tile):
         if size[i] < 9 or t.get('building') in ('roof', 'collapsed', 'demolished', 'ruins', 'ship') or t.get('location') == 'underground':
             stats['smallOrOpen'] += 1
             continue
+        t = glasshouse_tags(t, fid)
         height, method = height_of(t, size[i], local.get(fid), matched[i], fid)
         color = ROOFS.get(t.get('roof:colour'))
         if method == 'photoEstimate' and fid in RYONGTONG_EAST and not t.get('roof:colour'):

@@ -10,11 +10,13 @@ using U=std::uint32_t;
 void RoundTrip(const KoopGeometry::Vertex& V)
 {
     const KoopRoad::Survey S(V);
-    assert(S.LineX>=0 && S.LineX<=2047 && S.LineY>=512 && S.LineY<=1023);
+    const bool Signed=(V.Colour[1]-.125f)*4194304.f!=std::floor((V.Colour[1]-.125f)*4194304.f);
+    assert(S.LineX>=0 && S.LineX<=2047 && S.LineY>=512 && S.LineY<=(Signed ? 1535 : 1023));
+    assert((S.LineY>=1024)==Signed);
     assert(S.MarkX>=0 && S.MarkX<=2047 && S.MarkY>=0 && S.MarkY<=2047);
-    const U Code=(U(S.LineX)&511u)+((U(S.LineY)-512u)<<9u);
+    const U Code=(U(S.LineX)&511u)+((U(S.LineY)&511u)<<9u);
     const U Dash=U(S.MarkX)+(U(S.MarkY)<<11u)+((U(S.LineX)>>9u)<<22u);
-    assert((V.Colour[1]-.125f)*4194304.f==float(Code));
+    assert((V.Colour[1]-.125f)*4194304.f==float(Code)+(Signed ? .25f : 0.f));
     assert(V.Colour[3]*16777216.f==float(Dash));
     assert(std::abs(S.G-(S.R+S.B)*.5f)<1e-6f);
 }
@@ -31,7 +33,12 @@ int main(int argc,char** argv)
         V.Colour[1]=.125f+float(N%262144u)/4194304.f;
         V.Colour[3]=float(N)/16777216.f;
         RoundTrip(V);
+        V.Colour[1]+=.25f/4194304.f;
+        RoundTrip(V);
     }
+    V.Colour[1]=.125f+.5f/4194304.f;
+    assert(!KoopRoad::Survey(V).LineY);
+    V.Colour[1]=.125f;
     V.Colour[3]=1;
     assert(!KoopRoad::Survey(V).LineY);
     V.Colour[3]=0;

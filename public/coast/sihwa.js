@@ -8,10 +8,11 @@ const { atan2, cos, sin, PI, min, max } = Math;
 const yaw = atan2(34,76.6), c = cos(yaw), s = sin(yaw);
 const site = (x,z,u,v) => [x+c*u+s*v,z-s*u+c*v];
 // Survey the paving joints as well as the tower, wing and pier footings.
+const pierSite=[-18,37];
 const guide = [[-39.45,17.82],[-23.5,17.82],[-12.4,17.82],[5.7,17.82],
   [-26.9,24.77],[-31.2,33.37],[-33.85,38.67]];
 const survey = (x,z) => [[-3,17],[0,17],[0,0],[1,-27],[15,-23],
-  [-18,37],[7,31],[39,12],[29,32],...guide].map(p=>site(x,z,...p));
+  pierSite,[7,31],[39,12],[29,32],...guide].map(p=>site(x,z,...p));
 export function samples({xz}) { return survey(...xz(37.312811,126.609269)); }
 
 const rect = (a,b,r,t) => [[a,r],[b,r],[b,t],[a,t]];
@@ -58,6 +59,7 @@ export function build({THREE,x,z,height}) {
   crossing(S,solid,foot);
   hall(S,solid,foot);
   plaza(S,ground.slice(-guide.length),base);
+  benches(S,solid,ground[5]-base,ground[9]-base,ground[12]-base);
   block.dispose(); pane.dispose(); section.dispose(); panel.dispose();
   const mesh=S.mesh(undefined,'sihwa');
   mesh.position.set(x,base,z);
@@ -99,7 +101,9 @@ function tower(S,solid,foot) {
     if(!(j%2)) S.bar(polar(j,8.4,62.28),polar(j,8.4,64.1),.062,zinc);
     if(!(j%4)) S.bar(polar(j,3.2,62.32),polar(j,8.42,62.32),.14,steel);
   }
+  S.unseen=(_,z,ny)=>ny>0; // The cap is entirely inside the wider roof above.
   S.tube(0,65.54,0,7.1,7.1,4.69,slate,n);
+  S.unseen=null;
   S.tube(0,70.2,0,11.86,11.8,.26,zinc,n);
 
   // Both web frames rise outwards at the sea-facing corner of the core.
@@ -360,4 +364,53 @@ function plaza(S,levels,base) {
   run([b[0],b[1],b[2]+.15],e);
   run(e,f);
   run(f,g);
+}
+
+// Two timber benches at the edge of the planting in the architect's plaza
+// photo (a-news.kr 1634, image 1830). Their sizes and angle are estimates.
+function benches(S,solid,pier,west,door) {
+  const point=(t,d)=>[-20.35+.6*t+.8*d,24.85-.8*t+.6*d];
+  // The pier and both ends of the tactile strip enclose this patch of lawn.
+  const [x,z]=guide[0], du=(door-west)/(guide[3][0]-x);
+  const dv=(pier-west-du*(pierSite[0]-x))/(pierSite[1]-z);
+  const level=([u,v])=>west+(u-x)*du+(v-z)*dv;
+  const angle=atan2(.8,.6), wood=0x955331;
+  for(const t of [-1.04,1.04]){
+    const y=level(point(t,0));
+    const box=(a,d,h,w,r,b,k)=>{
+      const [u,v]=point(t+a,d);
+      S.box(u,y+h,v,w,r,b,k,angle);
+    };
+    for(const a of [-.86,.86]){
+      S.unseen=caps;
+      box(a,-.18,-.14,.066,.52,.068,frame);
+      S.unseen=(_,z,ny)=>ny<0;
+      box(a,.22,-.14,.066,1,.073,frame);
+      S.unseen=null;
+    }
+    box(0,-.036,.37,1.81,.079,.44,wood);
+    for(const d of [-.105,.035])
+      S.quad(...rect(t-.9,t+.9,d,d+.009).reverse().map(p=>at(point(...p),y+.452)),frame);
+    // The rear posts hide the ends of the three slats.
+    S.unseen=(_,z,ny,nz)=>Math.abs(nz)>.7;
+    for(const h of [.54,.67,.8])
+      box(0,.22,h-.055,1.72,.11,.051,wood);
+    S.unseen=null;
+  }
+  // A continuous hedge backs the seats. Keep one outline away from the paths.
+  const row=rect(-1.95,1.95,-.26,1.7).map(p=>point(...p));
+  solid(row,min(...row.map(level))-.2,max(...row.map(level))+.89);
+  const bed=[point(-2.1,.27),point(2.1,.27),[-10.1,25.55],[-18.75,35.8]];
+  const turf=bed.map(p=>at(p,level(p)+.019));
+  S.quad(...turf.slice().reverse(),0x70854b);
+  bed.forEach((p,j)=>{
+    const k=(j+1)%4;
+    S.quad(turf[j],turf[k],at(bed[k],level(bed[k])-.16),at(p,level(p)-.16),0x4f603a);
+  });
+  for(const t of [-1.25,0,1.25]){
+    const p=point(t,1.08), y=level(p);
+    S.unseen=h=>h<y-.05;
+    S.ball(p[0],y+.27,p[1],t ? .7 : .77,t ? 0x61783b : 0x485e32,7,t ? .8 : .88);
+    S.unseen=null;
+  }
 }

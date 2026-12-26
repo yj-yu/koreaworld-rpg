@@ -9,7 +9,7 @@ const shore = (x,z,u,v) => [x+c*u+s*v, z-s*u+c*v];
 const edges = [-22,-17,-11,-5,0,5,11,17,22];
 const white = '#f5f3ea', enamel = '#e6eaeb', shadow = '#9eacb4', rail = '#c1cacf';
 const ink = '#233545', glass = '#426480', steel = '#64727e', plank = '#94634b';
-const deck = 3.93, sill = 1.29, landing = -10.84;
+const deck = 3.93, sill = 1.29, landing = -10.84, bowPost = -23.25;
 
 const caps=(_y,_z,ny)=>Math.abs(ny)>.99;
 const bottom=(_y,_z,ny)=>ny<-.99;
@@ -105,8 +105,11 @@ function promenade(S, y, bed, rect, fence) {
       rect(a,b,v,v+dz,t-.32,t,true);
     }
     rect(a,b,landing,-4.06,sill-.48,sill,true);
-    // Show real support under the projections where the tides expose the bed.
-    for (const v of [-13.45,-6]) S.box(u,bed,v,.43,(v===-6 ? sill-.36 : h+.35)-bed,.44,steel);
+    // 지형에 따라 각 열의 단높이가 달라진다. 받침 중심과 상단을 넷째 디딤판에 맞춘다.
+    S.unseen=top;
+    S.box(u,bed,-15.5+3.5*dz,.43,h+4*dy-.32+.02-bed,.44,steel);
+    S.box(u,bed,-6,.43,sill-.36-bed,.44,steel);
+    S.unseen=null;
   }
   // 같은 높이, 같은 색으로 이어지는 상부 통로는 하나로 잇고 판정은 구간별로 둔다.
   S.box(0,sill-.48,(landing-4.06)/2,edges.at(-1)-edges[0],.48,-4.06-landing,plank);
@@ -169,6 +172,8 @@ function hull(S, solid, fence, bed) {
       if (opening(a,k)) continue;
       const joined=i+1<frames.length && !opening(b,k);
       fence(a,b,k*l,k*r,deck,Math.ceil((b-a)/2.25),{joined});
+      // 선수 깃대에서 두 번째 구간의 가운데 난간 기둥으로 잇는다.
+      if (a===-22.3) S.bar([bowPost,deck+1.98,0],[(a+b)/2,deck+1.02,k*(l+r)/2],.02,rail,4);
     }
   }
   for (const frame of [frames[0], frames.at(-1)]) {
@@ -205,7 +210,13 @@ function gallery(S, rect, fence) {
     S.unseen=front;
     S.box(x-w/2,sill,-7.894,.059,2.53,.12,steel);
     S.unseen=null;
-    if (i===9 || i===10) S.box(t+(i===9?-.16:.16),sill+.69,-7.97,.035,.74,.059,white);
+    if (i===9 || i===10) {
+      const pull=t+(i===9?-.16:.16);
+      S.box(pull,sill+.69,-7.97,.035,.74,.059,white);
+      S.unseen=sides;
+      for (const h of [.72,1.36]) S.box(pull,sill+h,-7.88,.032,.04,.15,steel);
+      S.unseen=null;
+    }
   }
   for (const u of [a,b]) {
     S.box(u,sill,-7.9,.22,deck-sill,.21,white);
@@ -258,15 +269,19 @@ function wheelhouse(THREE, S, rect) {
     S.box(1.84,wall,k*1.67,2.52,1.14,1.54,white);
     S.unseen=null;
     S.bar([-.2,wall+.64,k*2.26],[-2.61,wall+.64,k*2.26],.37,enamel,8);
-    S.box(-6.3,6.22,2.93*k,1.43,.12,.87,steel);
-    S.bar([-6.55,6.08,2.53*k],[-6.3,6.16,3.31*k],.09,rail);
+    // 양쪽 원통 받침은 갑판실 지붕에, 바깥 발판과 버팀대는 경사진 조타실 벽에 물린다.
+    S.unseen=caps;
+    for (const u of [-2.2,-.61]) S.box(u,wall+.04,k*2.26,.18,.37,.42,steel);
+    S.unseen=null;
+    S.box(-6.3,6.22,2.85*k,1.43,.12,1.03,steel);
+    S.bar([-6.55,6.08,2.31*k],[-6.3,6.16,3.31*k],.09,rail);
   }
   for (const u of [-8.411,4.265]) {
     const side = Math.sign(u);
     S.box(u,deck+.13,0,.07,1.56,.86,shadow);
     S.box(u+side*.041,deck+.19,0,.046,1.46,.72,enamel);
     S.box(u+side*.073,deck+1.08,0,.035,.36,.46,ink);
-    S.box(u+side*.099,deck+.79,-.22,.046,.045,.23,steel);
+    S.box(u+side*.09,deck+.79,-.22,.064,.045,.23,steel);
     for (const k of [-1,1]) {
       S.box(u,deck+.79,k*1.45,.1,.57,.76,rail);
       for (let j=0;j<6;j++) S.box(u+.062*side,deck+.86+j*.08,k*1.45,.046,.047,.69,steel);
@@ -286,9 +301,10 @@ function wheelhouse(THREE, S, rect) {
     side(7.19,7.39,0,.008,enamel);
     side(7.39,8.05,.008,.023,i===13 ? white : i===0 || i===12 ? enamel : i%2 ? '#2c465a' : '#35566c');
     side(8.05,8.31,.023,.042,white);
+    side(8.31,8.31,.042,.057,shadow);
     side(8.31,8.41,.057,.057,shadow);
     S.bar(at(i,7.31,.018),at(i,8.11,.036),.059,white,5);
-    if (i<13 && i%2===0) S.rod(at(i,8.42),at(i,9.11),.024,steel);
+    if (i<13 && i%2===0) S.rod(at(i,8.406),at(i,9.11),.024,steel);
     S.rod(at(i,9.1),at(j,9.1),.021,rail);
   }
   for(let i=0;i<6;i++) S.quad(at(i,8.41,.057),at(i+1,8.41,.057),at(12-i,8.41,.057),at(13-i,8.41,.057),enamel);
@@ -311,14 +327,16 @@ function rig(S, rect) {
   for(const [y,l] of [[7.61,3.06],[9.27,3.64],[11.84,2.79],[12.72,2.06]]) {
     S.box(.46,y,0,l,.091,1.42,enamel);
     S.box(.46,y+.091,-.67,l,.042,.062,steel);
-    S.tube(.46+l*.46,y+.1,0,.126,.126,.33,steel,6);
+    S.unseen=bottom;
+    S.tube(.46+l*.46,y+.089,0,.126,.126,.341,steel,6);
+    S.unseen=null;
   }
   S.tube(.46,10.27,0,.14,.048,4.18,white,8);
   S.tube(.46,14.44,0,.053,.036,.49,steel,6);
   S.box(.41,13.58,0,2.05,.18,.29,shadow);
   S.box(.41,13.73,0,1.86,.07,.22,white);
-  S.bar([.14,9.66,0],[-1.16,12.81,0],.035,white,5);
-  S.box(-.91,11.01,-.19,1.88,.109,.32,ink);
+  S.bar([.28,9.32,0],[-1.16,12.81,0],.035,white,5);
+  S.box(-.91,11.01,-.165,1.88,.109,.37,ink);
   for(const v of [-1.1,1.1]) {
     S.bar([5.18,deck,v],[5.18,9.85,v],.03,rail);
     S.unseen=caps;
@@ -343,8 +361,6 @@ function rig(S, rect) {
   }
   rect(6.73,8.35,-1.12,1.12,deck,7.57);
   for (const k of [-1,1]) {
-    // Taut forward stays and fairleads.
-    S.bar([-23.13,deck+1.98,.04],[-20,deck+1.02,k*1.86],.02,rail,4);
     for (const u of [-10.12,-12.24,20.23]) {
       S.unseen=caps;
       S.tube(u,deck,k*2.1,.19,.14,.35,ink,7);
@@ -352,5 +368,5 @@ function rig(S, rect) {
       S.tube(u,deck+.35,k*2.1,.21,.21,.09,steel,7);
     }
   }
-  for (const u of [-23.25,22.8]) S.tube(u,deck,0,.053,.035,2.7,white,6);
+  for (const u of [bowPost,22.8]) S.tube(u,deck,0,.053,.035,2.7,white,6);
 }

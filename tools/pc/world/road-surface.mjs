@@ -1,3 +1,4 @@
+import {kerbOf,withKerb} from '../../../public/traffic-ext/road-marks/kerb-code.js';
 import {wordShapes} from '../../../public/structs/bus-words.js';
 
 // The web renderer's road colours also carry style, alignment and lane
@@ -20,8 +21,12 @@ export function streetChannels(part,regional=true,local) {
     let red=r,green=g,blue=b,alpha=1,tag=d,aux=g;
     if (d>=10) {
       const code=Math.floor(Math.max(0,-4*r));
-      const bits=Math.floor(b+.5);
-      if (!(code<2**18 && bits>=0 && bits<dashScale)) throw Error('Unexpected web lane flags');
+      // kerb-code.js uses the sign for dashed and double yellow lines.
+      // Below bit 23 a quarter keeps a dashed zero distinct from +0. At
+      // large magnitudes Float32 has already rounded that quarter away.
+      const bits=Math.floor(Math.abs(b)+.5);
+      if (!(code<2**18 && bits>=0 && bits<dashScale) ||
+          (b<0 && Math.fround(withKerb(b,kerbOf(b)))!==b)) throw Error('Unexpected web lane flags');
       // streamer-shaders.json moves projected vertices when vRdLine.w
       // exceeds .5. Bit 8 only does this on a road with no bus or median.
       // Move the display copy. Collision, the DEM and the route stay put.
@@ -30,7 +35,9 @@ export function streetChannels(part,regional=true,local) {
       blue=red+.012;
       green=red+.006;
       if (regional) {
-        green=.125+code/codeScale;
+        // All 24 alpha bits are in use. The style channel has four
+        // spare low bits. A quarter is exact and rounds to the old code.
+        green=.125+(code+(b<0 ? .25 : 0))/codeScale;
         alpha=bits/dashScale;
       }
     } else if ((d===2 || d===3) && b<-.39) {
