@@ -2,7 +2,7 @@
 // 신호와 차선을 따르지 않고 차도 안에서 가장 빨리 지나갈 수 있는 자리로 옮겨 가며 달린다. 부딪히지는 않는다: 앞길을 차체 크기로 훑어 닿기 전에 줄인다.
 // 근거: 도로교통법 제29조, 제30조 (긴급자동차는 중앙선 왼쪽으로도 다니고, 서야 할 때도 서지 않으며, 속도 제한과 앞지르기 금지를 받지 않는다. 주의하면서).
 // 견인차는 법으로는 긴급자동차가 아니지만 여기서는 똑같이 사이렌을 켜고 달린다(게임적 허용, 사용자가 고른 것).
-// 플레이어가 탄 택시(ag.wild)도 이렇게 달린다: 사이렌 없이 더 빠르게. 총알택시는 게임적 허용이다(사용자가 고른 것).
+// 플레이어가 탄 택시(ag.wild)도 이렇게 달린다: 사이렌 없이. 총알택시는 게임적 허용이다(사용자가 고른 것).
 // 속도, 감속도, 옆 여유는 추정이다.
 //
 // Driving in a hurry. ag.ru is true for a vehicle that drives this way.
@@ -15,29 +15,30 @@
 //   give(ag, dt): an ordinary car nose to nose with a hurrying one on a narrow road rolls back out of its way
 //   mind(ag, sp, sirs): an ordinary car does not turn or cross into a hurrying one that is in its way
 //   hold(ag, lt, sirs): an ordinary car does not move sideways into a hurrying one beside it
-//       ag.wild: the taxi the player rides. No siren (nobody makes way for it), faster, and it hardly slows at a red light with nobody crossing
+//       ag.wild: the taxi the player rides. No siren (nobody makes way for it), a little faster on expressways
 //   red(ag, L, d) -> the speed over the line of a junction whose light is not green, d metres ahead
 const { min, max, abs, hypot, sqrt, sign, floor } = Math;
-const LOOK = 58;                  // 앞을 보는 거리 (m)
-const BRAKE = 4.5;                // 미리 줄이는 감속도 (m/s^2)
+const LOOK = [58, 100];           // 앞을 보는 거리 (m): 느릴 때, 가장 멀리. 빠르면 설 수 있는 거리만큼 더 멀리 본다
+const BRAKE = 7;                  // 미리 줄이는 감속도 (m/s^2): 마른 길에서 세게 밟는 제동
+const YIELD = 4.5;                // 급한 차에게 비키는 보통 차의 감속도 (m/s^2)
 const GAP = 1.1;                  // 앞을 막은 것 앞에 남기는 거리 (m)
 const ROOM = 4.5;                 // 서 있는 차 뒤에 설 때 남기는 거리: 옆으로 빠져나갈 자리 (m)
 const TIGHT = .12;                // 차체 옆에 이만큼은 남아야 지나간다 (m)
 const SQUEEZE = .12;               // 6초 넘게 막히면 몇 초 동안 옆 여유를 이만큼까지 줄여 비집고 나간다 (m). 차체가 겹칠 만큼은 아니다
-const WILD = { look: 100, brake: 7 };  // 총알택시: 더 빠른 만큼 더 멀리 보고 더 세게 밟는다 (m, m/s^2)
+const SPARE = .8;                 // 빨간불을 지날 때 가로지르는 차와 앞뒤로 남기는 시간 (s)
 const LEVEL = 3.5;                // 높이가 이보다 다르면 다른 층의 길이다 (m)
 
-/** 급한 차가 달리는 빠르기 (m/s): 큰길 시속 90 km, 보통 길 68, 좁은 길 47. 긴 소방차와 견인차는 조금 느리다 */
-export const topSpeed = (w, c, len) => (w >= 13 || c <= 2 ? 25 : w >= 7 ? 19 : 13) * (len > 6.5 ? .9 : 1);
-/** 총알택시 (m/s): 고속도로 시속 140 km, 큰길 119, 보통 길 83, 좁은 길 50 */
-export const wildSpeed = (w, c) => c === 0 ? 39 : w >= 13 || c <= 2 ? 33 : w >= 7 ? 23 : 14;
-const lookOf = ag => ag.wild ? WILD.look : LOOK, brakeOf = ag => ag.wild ? WILD.brake : BRAKE;
+/** 급한 차가 달리는 빠르기 (m/s): 고속도로 시속 130 km, 큰길 119, 보통 길 83, 좁은 길 47. 긴 소방차와 견인차는 그 82 % (큰길 97) */
+export const topSpeed = (w, c, len) => (c === 0 ? 36 : w >= 13 || c <= 2 ? 33 : w >= 7 ? 23 : 13) * (len > 6.5 ? .82 : 1);
+/** 총알택시 (m/s): 같고, 고속도로에서만 시속 140 km */
+export const wildSpeed = (w, c) => c === 0 ? 39 : topSpeed(w, c, 0);
+const lookOf = v => max(LOOK[0], min(LOOK[1], v * v / (2 * BRAKE) + v * .6 + 12));
 /** 앞으로 1 m 갈 때 옆으로 옮기는 거리 (m): 차가 실제로 옮길 수 있는 만큼 (src/traffic/index.js가 쓰는 swing보다 조금 작게). 아주 느리면 핸들을 끝까지 꺾는다 */
 export const slope = v => min(.34 + max(0, min(.24, (4 - v) * .1)), 2.8 / max(1, v));
 /** 옆으로 옮기는 가장 큰 빠르기 (m/s) */
 const swing = v => min(3, v * (slope(v) + .02));
 /** 옆 여유 c(m)로 지나갈 때의 빠르기 */
-export const passing = c => c < TIGHT ? 0 : min(30, 2.5 + (c - TIGHT) * 24);
+export const passing = c => c < TIGHT ? 0 : min(40, 2.5 + (c - TIGHT) * 24);
 
 export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, now }) {
   const o4 = [0, 0, 0, 0], q4 = [0, 0, 0, 0], F = [], path = [];
@@ -45,7 +46,7 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
 
   /** 둘레의 것들: { x, z, tx, tz, len, wid, v, ref, kind } */
   function around(ag) {
-    F.length = 0; const m = ag.motion, h = lookOf(ag) / 2, r = h + 8, X = m[4] + m[7] * (h - 6), Z = m[6] + m[8] * (h - 6);
+    F.length = 0; const m = ag.motion, h = lookOf(m[1]) / 2, r = h + 8, X = m[4] + m[7] * (h - 6), Z = m[6] + m[8] * (h - 6);
     for (let i = floor((X - r) / OB); i <= floor((X + r) / OB); i++) for (let j = floor((Z - r) / OB); j <= floor((Z + r) / OB); j++) for (const o of obAt(i, j) || []) {
       if (o.ref === ag || o.kind > 3 || abs(o.y - m[5]) > LEVEL || o.kind === 0 && (!o.ref || o.ref.towed)) continue;
       if (o.kind === 0) { const q = o.ref.motion; F.push({ x: q[4], z: q[6], tx: q[7], tz: q[8], len: o.ref.len, wid: o.ref.wid, v: q[2] > 0 ? 0 : q[1], ref: o.ref, kind: 0 }); }
@@ -65,7 +66,7 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
       const x = past ? n : e, p = past ? min(n.L, s - e.L) : s, a = laneMin(x, ag.wid, p), b = laneRight(x, p) - hw - .3; if (b > a && a < hi && b > lo) { lo = max(lo, a); hi = min(hi, b); }
     }
     if (!(hi > lo)) return h.lo = pref;
-    const here = ag.lo === ag.lo ? ag.lo : pref, far = lookOf(ag) + 6, br = brakeOf(ag), two = !e.sep && !e.ow && !e.ys, vMax = strict && ag.wild && ag.em ? min(top(ag, e), sqrt(7 * ag.em.left) + 1) : top(ag, e), /* 곧 설 차에게 뻥 뚫린 안쪽 차로는 이득이 아니다: 길가로 붙는다 */ obs = [], SLOPE = slope(m[1]);
+    const here = ag.lo === ag.lo ? ag.lo : pref, far = lookOf(m[1]) + 6, br = BRAKE, two = !e.sep && !e.ow && !e.ys, vMax = strict && ag.em ? min(top(ag, e), sqrt(7 * ag.em.left) + 1) : top(ag, e), /* 곧 설 차에게 뻥 뚫린 안쪽 차로는 이득이 아니다: 길가로 붙는다 */ obs = [], SLOPE = slope(m[1]);
     for (const o of around(ag)) {
       let a = (o.x - m[4]) * m[7] + (o.z - m[6]) * m[8]; if (a < -14 || a > far) continue;
       let q = null;
@@ -118,7 +119,7 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
     }
     for (; d < look;) {
       s += STEP;
-      if (s > edge.L) { const f = edge === e ? n : ag.wild && edge === n && ag.n2e === n ? ag.n2 : null; if (!f || f === e) break; s -= edge.L; if (edge.dx1 * f.dx0 + edge.dz1 * f.dz0 < .94) { corner = 1; if (f.v === edge.u) break; } edge = f; }
+      if (s > edge.L) { const f = edge === e ? n : edge === n && ag.n2e === n ? ag.n2 : null; if (!f || f === e) break; s -= edge.L; if (edge.dx1 * f.dx0 + edge.dz1 * f.dz0 < .94) { corner = 1; if (f.v === edge.u) break; } edge = f; }
       if (corner && s < 6) continue;
       if (edge === e || !corner) lat += sign(goal - lat) * min(abs(goal - lat), STEP * SLOPE);
       if (!corner && ag.ru) { const a = laneMin(edge, ag.wid, s), b = laneRight(edge, s) - ag.wid / 2 - .3; if (b > a) lat = max(a, min(b, lat)); } // 차도 가장자리가 밀어 넣는 자리까지 셈한다
@@ -134,7 +135,7 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
   }
   const dot0 = (o, m) => o.tx * m[7] + o.tz * m[8];
   function ahead(ag, sp) {
-    const m = ag.motion, e = ag.edge, v = m[1], br = brakeOf(ag), look = min(lookOf(ag), 8 + ag.len / 2 + v * v / (2 * br) + v * .5), P = way(ag, e, look); let who = -1, whoV = 0;
+    const m = ag.motion, e = ag.edge, v = m[1], br = BRAKE, look = min(lookOf(v), 8 + ag.len / 2 + v * v / (2 * br) + v * .5), P = way(ag, e, look); let who = -1, whoV = 0;
     const pace = max(3, v), wid = ag.wid - (ag.rhX > 0 ? SQUEEZE * 2 : 0);
     for (const o of around(ag)) {
       const dx = o.x - m[4], dz = o.z - m[6]; if (dx * dx + dz * dz > (look + 12) ** 2) continue;
@@ -176,7 +177,7 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
       for (const p of way(ag, ag.edge, 6 + ag.len / 2 + v * v / 6)) {
         const t = min(1.5, p[4] / pace), c = clear(p[0], p[1], p[2], p[3], ag.len, ag.wid, q[4] + q[7] * q[1] * t, q[6] + q[8] * q[1] * t, q[7], q[8], w.len, w.wid);
         if (c > (abs(q[7] * m[7] + q[8] * m[8]) < .8 ? .4 : .1) || near < .1 && c > near - .03) continue;
-        const cap = sqrt(2 * BRAKE * max(0, p[4] - 1.2)); if (cap < sp) { sp = cap; ag._who = 0; ag._whoV = q[1]; ag._wr = w; } break;
+        const cap = sqrt(2 * YIELD * max(0, p[4] - 1.2)); if (cap < sp) { sp = cap; ag._who = 0; ag._whoV = q[1]; ag._wr = w; } break;
       }
     }
     return sp;
@@ -215,14 +216,15 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
     m[1] = 0; if (gap < 9 && behind(ag)) m[0] -= min(m[0] - 1, 1.6 * dt);
   }
   const top = (ag, e) => ag.wild ? wildSpeed(e.w || 6, e.c ?? 4) : topSpeed(e.w || 6, e.c ?? 4, ag.len);
-  /** 녹색이 아닌 교차로: 가로지르는 차나 건너는 사람이 가까우면 시속 30 km로 살피며, 비어 있으면 거의 그대로 지나간다 */
+  /** 녹색이 아닌 교차로: 내가 지나갈 때 상자 안에 있을 가로지르는 차가 있으면 시속 40 km로 살피며 들어가고, 없으면 줄이지 않는다 */
   function red(ag, L, d) {
-    const m = ag.motion, R = (L[7] || 12) + 16, br = brakeOf(ag);
+    const m = ag.motion, r = L[7] || 12, R = r + 16, v = max(8, m[1]), t0 = max(0, d) / v, t1 = (max(0, d) + r * 2 + ag.len) / v;
     for (const a of agents) {
-      const q = a.motion; if (a === ag || !a.active || q[1] < 1.5 || abs(q[4] - L[0]) > R + 20 || abs(q[6] - L[1]) > R + 20 || abs(q[7] * m[7] + q[8] * m[8]) > .7) continue;
-      const to = (L[0] - q[4]) * q[7] + (L[1] - q[6]) * q[8]; if (to > -R && to < R + q[1] * 1.5) return sqrt((ag.wild ? 121 : 64) + 2 * br * max(0, d));
+      const q = a.motion; if (a === ag || !a.active || q[1] < 1.5 || abs(q[4] - L[0]) > R + 40 || abs(q[6] - L[1]) > R + 40 || abs(q[7] * m[7] + q[8] * m[8]) > .7) continue;
+      const to = (L[0] - q[4]) * q[7] + (L[1] - q[6]) * q[8], half = r + a.len / 2; if (to < -half || (to - half) / q[1] > t1 + SPARE || (to + half) / q[1] < t0 - SPARE) continue;
+      return sqrt(121 + 2 * BRAKE * max(0, d));
     }
-    return ag.wild ? 99 : sqrt(225 + 2 * br * max(0, d));
+    return 99;
   }
   return { steer, ahead, top, red, back, give, mind, hold, swing };
 }

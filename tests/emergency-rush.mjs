@@ -33,9 +33,13 @@ import '../scripts/lib/han-river.mjs';
     assert.ok(Q.mind(cross, 14, [w]) < 9, 'a crossing car brakes for it'); w.motion[4] = 70; assert.equal(Q.mind(cross, 14, [w]), 14, 'but not when it is out of the way');
     const near = car(50, 2.6, 5); w.motion[4] = 50; assert.ok(R.hold(near, -.5, [w]) > 2.0, 'nor does the car beside it move over into it'); assert.equal(R.hold(near, 5, [w]), 5);
   }
-  const wall = [-5.5, -2.8, 0, 2.8, 5.5].map(z => car(75, z)); set(...wall); a = van(); R.steer(a, e, .03, 0, false); const v = R.ahead(a, 25); assert.ok(v < 14, 'brakes for a full road: ' + v);
+  { // 빨간불: 지나갈 때 상자에 있을 차가 없으면 줄이지 않는다
+    const side = car(150, -30, 10), Q = createRush({ sample() {}, laneMin: () => 0, laneRight: () => 7, obAt: () => null, OB, st: {}, agents: [side] }), L = [150, 0, 0, 0, 0, 0, 0, 12]; side.motion[7] = 0; side.motion[8] = 1;
+    a = van(0, 30); assert.ok(Q.red(a, L, 88) < 40, 'slows for a car that would meet it in the box'); side.motion[6] = 40; assert.ok(Q.red(a, L, 88) > 40, 'not for one that has left it'); side.motion[6] = -30; side.motion[1] = 0; assert.ok(Q.red(a, L, 88) > 40, 'nor for one that waits');
+  }
+  const wall = [-5.5, -2.8, 0, 2.8, 5.5].map(z => car(75, z)); set(...wall); a = van(); R.steer(a, e, .03, 0, false); const v = R.ahead(a, 25); assert.ok(v < 18, 'brakes for a full road: ' + v);
   a = van(0, 0); a.motion[0] = a.motion[4] = 66; R.steer(a, e, .03, 0, false); assert.ok(R.ahead(a, 25) < .3, 'and stands before it'); assert.equal(a._who, 0);
-  assert.ok(topSpeed(18, 2, 5) > topSpeed(10, 3, 5) && topSpeed(10, 3, 5) > topSpeed(5, 5, 5)); assert.equal(passing(0), 0); assert.ok(passing(1) > passing(.3));
+  assert.ok(topSpeed(18, 2, 5) > topSpeed(10, 3, 5) && topSpeed(10, 3, 5) > topSpeed(5, 5, 5)); assert.ok(topSpeed(18, 2, 5) * 3.6 > 115 && topSpeed(18, 2, 8.6) * 3.6 > 90, 'full speed on a big road'); assert.equal(passing(0), 0); assert.ok(passing(1) > passing(.3));
   for (const k of ['ambulance', 'firetruck', 'police', 'tow']) assert.ok(KINDS[k].siren, k + ' answers a call with its siren on'); assert.ok(!KINDS.taxi.siren);
   { // 좁은 길에서 코를 맞댄 보통 차는 뒤로 비켜 준다. 뒤가 막혀 있으면 서 있는다
     const L = [], Q = createRush({ sample: () => {}, laneMin: () => 0, laneRight: () => 6, obAt: () => null, OB, st: {}, agents: L }), him = car(56, 0), me = van(0, 0); me.ru = true; me.rhT = 3; me.motion[7] = -1; me.motion[4] = 63; me.motion[0] = 1; me._wr = him; him._wr = me; him.motion[0] = 30; L.push(him, me);
@@ -105,7 +109,7 @@ try {
     best[kind] = Math.max(best[kind] || 0, kmh); assert.ok(kmh > 12, `${kind}: ${kmh.toFixed(0)} km/h on the way`); assert.ok(top > 14); assert.ok(hit < 15, `${kind}: overlaps another car for ${hit} frames`);
     if (kind === 'tow') { r.haul(); run(60); assert.ok(a.sr && !a.quiet, 'and with a wreck behind it'); } r.cancel(); run(5);
   }
-  for (const k in best) assert.ok(best[k] > 32, `${k}: ${best[k].toFixed(0)} km/h at best`);
+  for (const k in best) assert.ok(best[k] > 40, `${k}: ${best[k].toFixed(0)} km/h at best`);
   console.log('red lights passed', reds);
 } catch (e) { console.error(e); process.exit(1); }
 process.exit(0);

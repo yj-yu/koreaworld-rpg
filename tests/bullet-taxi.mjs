@@ -6,7 +6,7 @@ import { topSpeed, wildSpeed } from '../public/traffic-ext/rush.js';
 import { sirenOf } from '../public/sfx/sfx.js';
 import { realTraffic } from './helpers/real-traffic.mjs';
 
-for (const [w, c] of [[24, 0], [18, 2], [9, 3], [5, 5]]) assert.ok(wildSpeed(w, c) > topSpeed(w, c, 5), `faster than an ambulance on a ${w} m road`);
+for (const [w, c] of [[24, 0], [18, 2], [9, 3], [5, 5]]) assert.ok(wildSpeed(w, c) >= topSpeed(w, c, 5), `no slower than an ambulance on a ${w} m road`);
 
 const [X, Z] = [-2185, 9373], TO = [[1100, -300], [-1200, -600], [600, 900]];
 const { traffic: T, st, run, tick, overlap } = await realTraffic([[X, Z]]);

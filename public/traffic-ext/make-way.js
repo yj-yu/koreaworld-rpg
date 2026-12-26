@@ -15,7 +15,8 @@
 //   mine(st, sirs, dt): adds the player's own vehicle while its siren is on
 //   sig(ag, dt) -> the indicator while it returns to its lane after the siren has passed (0: none)
 const { min, max, abs, sqrt, sign } = Math;
-const HEAR = 90;       // 사이렌을 듣고 비키기 시작하는 거리 (m)
+const HEAR = 90;       // 사이렌을 듣고 비키기 시작하는 거리 (m). 빨리 오는 차는 AWARE초 앞에서부터
+const AWARE = 5;       // (s)
 const NEAR = 45;       // 이 안에 들어오면 속도를 줄인다 (m)
 const SLIP = 25;       // 급한 차가 이보다 멀면 아직 옆 차로로 옮길 수 있다 (m)
 const PITCH = 2.35;    // 한쪽으로 몰려 선 차들의 중심 간격 (m)
@@ -33,17 +34,17 @@ export function createMakeWay({ laneMin, laneRight, obs, light }) {
   let facing = 1;
   /** 급한 차 o가 ag까지 오려면 남은 거리 (m). 지나갔거나 상관없는 길, 현장에 선 차면 Infinity. facing: 같은 쪽으로 가면 1, 마주 오면 -1 */
   function reach(ag, e, o) {
-    const m = ag.motion, q = o.motion, oe = o.edge; facing = 1;
+    const m = ag.motion, q = o.motion, oe = o.edge, hear = max(HEAR, q[1] * AWARE); facing = 1;
     if (o === ag || !oe && !o.me || o.quiet || o.wild || o.yard && !o.yard.path || o.pursuit && !o.me && (o.motion[1] < 1 || o.rb) || abs(q[5] - m[5]) > LEVEL) return Infinity;
     const behind = -(ag.len + o.len) / 2 - .5; let d;
     if (oe && oe === e && !o.cv && !o.fr) d = m[0] - q[0];
-    else if (oe && !o.fr && o.nf === oe && o.nx === e && (o.cv || oe.L - q[0] < HEAR)) d = max(0, oe.L - q[0]) + m[0]; // 다음에 들어설 길
+    else if (oe && !o.fr && o.nf === oe && o.nx === e && (o.cv || oe.L - q[0] < hear)) d = max(0, oe.L - q[0]) + m[0]; // 다음에 들어설 길
     else {
       const c = m[7] * q[7] + m[8] * q[8]; if (abs(c) < .6 || c < 0 && (e.sep || e.ow || e.ys)) return Infinity; // 나뉘지 않은 길에서는 마주 오는 차도 비킨다
       const dx = m[4] - q[4], dz = m[6] - q[6]; d = dx * q[7] + dz * q[8]; if (abs(dx * q[8] - dz * q[7]) > 9 + max(0, d - 40) * .1) return Infinity;
       facing = sign(c);
     }
-    return d < behind || d > HEAR ? Infinity : d;
+    return d < behind || d > hear ? Infinity : d;
   }
   const fresh = () => ({ by: null, t: 0, side: 0, back: 0, from: 0, roll: 0, to: 0, held: 0, over: false });
   function of(ag, e, n, sirs, v, dt) {

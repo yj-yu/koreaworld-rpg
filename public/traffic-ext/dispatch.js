@@ -672,7 +672,7 @@ export function createDispatch(c) {
     const run = ag.em || ag.home, p = run?.plan; if (run?.cap != null) sp = min(sp, run.cap);
     if (!run || run.state && run.state !== 'drive') return run?.state === 'there' ? 0 : run?.state === 'haul' ? min(sp, HAUL) : sp
     if (!p || run.state && run.job) return run.state ? ag.wild ? min(sp, ag.motion[1]) : 0 : sp; // 총알택시는 달리면서 다시 찾는다
-    if (ag.wild && !run.stage) { const d = left(ag, p); return d < .4 ? d < 0 ? sp : 0 : min(sp, Math.sqrt(7 * max(0, d - .3))); } // 빨리 달리므로 앞 길에서부터 줄인다
+    if (ag.ru && run.state && !run.stage) { const d = left(ag, p); return d < .4 ? d < 0 ? sp : 0 : min(sp, Math.sqrt(7 * max(0, d - .3))); } // 급한 차는 빨리 달리므로 앞 길에서부터 줄인다
     if (e !== p.e) return sp;
     const d = p.s - s;
     return d < .4 ? 0 : min(sp, Math.sqrt(4.4 * max(0, d - .3)));
