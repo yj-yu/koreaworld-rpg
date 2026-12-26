@@ -25,7 +25,7 @@ import { createSirens } from './sirens.js';
 import { createDread } from './dread.js';
 import { createGreetBack, MOST } from './greet-back.js';
 import { createRoomHost } from './room-reacts.js';
-import { createBubble } from './speech-bubble.js';
+import { createBubble, sayAt, aboard } from './speech-bubble.js';
 import { createStreetScenes } from './street-scenes.js';
 import { createShopDoor } from '../interact/shop-door.js';
 import { openings } from '../interact/bins.js';
@@ -357,7 +357,8 @@ export function createNpcManager(
       if (!roadDriver()) { onToast?.('같이 차를 타고 출발해요.'); return ride; }
       ride.boarded = ag.ab = true;
     }
-    onToast?.(fmtTpl(m ? ui.rd.sGo : ui.rd.board[n.age >= 65 ? 2 : hashString(n.uuid) & 1], m ? [n.displayName, d.l] : [d.l]));
+    if (m) onToast?.(fmtTpl(ui.rd.sGo, [n.displayName, d.l]));
+    else sayAt(fmtTpl(ui.rd.board[n.age >= 65 ? 2 : hashString(n.uuid) & 1], [d.l]), aboard, onToast, 'info', n);
     return ride;
   };
 
@@ -2771,17 +2772,17 @@ export function createNpcManager(
     }
     if (ride) {
       const d = d2(ride.x, ride.z, px, pz), { m, ag: ra, n, l } = ride;
-      if (ride.boarded) { ra.x = px; ra.y = playerPos.y; ra.z = pz; if (kmh > 98 && (ride.cd -= dt) <= 0) { ride.cd = 18; onToast?.(RD.fast[+(n.age < 55)]); } }
+      if (ride.boarded) { ra.x = px; ra.y = playerPos.y; ra.z = pz; if (kmh > 98 && (ride.cd -= dt) <= 0) { ride.cd = 18; sayAt(RD.fast[+(n.age < 55)], aboard, onToast, 'info', n); } }
       // Street destinations have no floor. Use the local ground at the car,
       // not the pin 32 m up a slope, with the same 2.8 m step as surfaceAt.
       const near = ride.boarded && d <= 32, street = near && abs(playerPos.y - py) <= 2.8;
       if (near && !street && !ride.levelHint) {
         ride.levelHint = true;
-        onToast?.('이 근처 지상 도로에서 내려 주세요.');
+        sayAt('이 근처 지상 도로에서 내려 주세요.', aboard, onToast, 'info', n);
       }
       if (street && !parked() && !ride.brake) {
         ride.brake = true;
-        onToast?.('여기서 잠깐 세워 주세요.');
+        sayAt('여기서 잠깐 세워 주세요.', aboard, onToast, 'info', n);
       }
       const arrived = m && atWalkingStop(d,playerPos,py,ride.gate,ride);
       if (arrived && ride.via && nextCorner(ride,ride.corner+1)) {

@@ -43,6 +43,7 @@ export const LINES = {
   end: ['범퍼 다 나갔네, 이거', '범퍼 갈아야겠는데요'],
   side: ['문짝 찌그러진 거 보이시죠?', '이거 판금 해야겠는데요'],
   insurer: ['보험 부를게요', '보험사에 접수할게요', '보험 처리 하시죠'],
+  cop: ['경찰관이 다쳤습니다, 지원 바랍니다!', '순찰차가 파손됐습니다, 구급차 보내 주세요!'],
   bye: ['연락 갈 거예요. 조심히 가세요', '다음부턴 조심하세요'],
   gone: ['어디 가세요! 번호판 찍었어요!', '저기요! 그냥 가시면 뺑소니예요!'],
   scared: ['저는 그냥 차 안에 있을게요...', '문 잠갔어요, 오지 마세요!'],
@@ -284,7 +285,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     b.look = { x: b.x + sin(b.yaw) * 4, z: b.z + cos(b.yaw) * 4 };
   }
   // Somebody thrown out of a car who has health left (road-effects.js): lies for a moment, gets up, walks to the pavement and rings somebody
-  function adopt(n, { x, z, floor, yaw, key }) {
+  function adopt(n, { x, z, floor, yaw, key, cop }) {
     const h = rnd(Math.floor(x * 10), Math.floor(z * 10), 3), b = { n, c: null, o: n.o, x, y: floor, z, yaw, speed: 0, t: 0, seat: 0, node: 0, say: '', sayT: 0, h, heat: 1, pose: { gesture: 'none', yaw: 0, knock: 0 }, act: null, all: 0, dumb: 0,
       key, lost: 1, down: { vx: 0, vy: 0, vz: 0, t: 0 }, look: { x: x + sin(yaw) * 4, z: z + cos(yaw) * 4 } };
     const coll = G().streamer?.collider; let best = null;
@@ -292,7 +293,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
       const u = i / 8 * PI;
       for (let d = 1; d < 16 && !(best?.d <= d); d++) { probe.x = x + sin(u) * d; probe.z = z + cos(u) * d; const px = probe.x, pz = probe.z; if (coll.push?.(probe, .3, floor + .9)) break; if (coll.sidewalkAt(px, pz) > -1e8) { best = { x: px + sin(u) * .8, z: pz + cos(u) * .8, d }; break; } }
     }
-    b.q = [...(best ? [{ k: 'run', x: best.x, z: best.z, v: 1.1 }] : []), { k: 'do', t: 16, act: 'call', face: 'car', line: pick(LINES.insurer, h * 97 | 0) }, { k: 'do', t: 1e9, act: null }];
+    b.q = [...(best ? [{ k: 'run', x: best.x, z: best.z, v: 1.1 }] : []), { k: 'do', t: 16, act: 'call', face: 'car', line: pick(cop ? LINES.cop : LINES.insurer, h * 97 | 0) }, { k: 'do', t: 1e9, act: null }];
     bodies.push(b); return true;
   }
   function talk(o, line, s = 2.8) { o.say = line; o.sayT = s; }

@@ -26,6 +26,7 @@ import { createDoorway, doorOf, shadersReady, warmView, ZOOM } from './doorway.j
 import { createStreetView, lightAt, openGlass } from './street-view.js';
 import { createStreetLive, SILL } from './street-live.js';
 import { createLoose } from './loose.js';
+import { sayAt, facing } from '../npc/speech-bubble.js';
 import { createKnock, SHOP } from './knock.js';
 import { createHands, THINGS, GYM, spotOf } from './hands.js';
 import { createContact } from './contact.js';
@@ -1209,7 +1210,7 @@ export async function createCityInteract(g) {
       }
       return show(c.icon + ' ' + c.label, sub, rows);
     },
-    bell: () => g.toast(pick(T.bell)),
+    bell: () => sayAt(pick(T.bell), facing, g.toast, true, 'bell'),
     // 실내 소품: ATM, 번호표, 러닝머신, 역기
     spot(c) {
       if (c.sk === 'atm') return show('🏧 ATM', '', [atm()]);

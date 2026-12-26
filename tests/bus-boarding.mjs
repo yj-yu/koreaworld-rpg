@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { FLANK, FLOOR, GATES, climbIn, doorOpen, doorPoint, gateZ, onBus, stepUp } from '../public/traffic-ext/bus-doors.js';
+import { FLANK, FLOOR, GATES, WHEELS, climbIn, doorOpen, doorPoint, gateZ, inside, onBus, stepUp } from '../public/traffic-ext/bus-doors.js';
 import { createBusBoarding, upstream, upstreamRoute } from '../public/traffic-ext/bus-boarding.js';
 
 const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -32,6 +32,17 @@ for (const file of ['seoul-bus-fine', 'seoul-bus']) {
       assert(half === 0 || half === 3, `${file}: a triangle spans both leaves at ${a}`);
     }
     assert(whole > 60, `${file}: door leaves at ${a}`);
+  }
+}
+
+// 문이 열리면 보이는 실내는 바퀴 집 안을 지나지 않는다: 벽과 바닥이 지나가면 바깥에서 바퀴 위가 하얗게 막힌다
+{
+  const { CITY } = await import('../scripts/lib/fleet-bake/buses.js'), front = CITY.F - CITY.over;
+  near(WHEELS[1], front); near(WHEELS[0], front - CITY.base);
+  const P = inside(THREE).attributes.position.array, r = CITY.R + .07; // 차체 옆면을 도려낸 반지름
+  for (let t = 0; t < P.length; t += 9) for (let i = 0; i <= 40; i++) for (let k = 0; k <= 40 - i; k++) {
+    const u = i / 40, v = k / 40, [x, y, z] = [0, 1, 2].map(e => P[t + e] * (1 - u - v) + P[t + 3 + e] * u + P[t + 6 + e] * v);
+    for (const w of WHEELS) assert(Math.abs(x) < .665 || Math.hypot(z - w, y - CITY.R) > r, `the room of an open bus fills the wheel arch at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`);
   }
 }
 
