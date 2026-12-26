@@ -4,7 +4,7 @@
 //   Shop fronts, flag poles and name plates of the offices, market days and bus shelters belong to public/props/town-fronts.js, civic-sites.js, public/journey and
 //   public/props-ext/korea-stops.js.
 import * as boards from './boards.js';
-import { weekdayOf } from './calendar.js';
+import { dateOf } from './calendar.js';
 import * as clinic from './clinic.js';
 import * as goods from './goods.js';
 import { hand, survey } from './ground.js';
@@ -40,8 +40,8 @@ function sitesOf(place, state, before = []) {
 }
 
 export function sites(places, x, z, r, env) {
-  const now = { day: env.day, hour: Math.floor(env.hour), weekday: weekdayOf(env), wind: globalThis.__game?.weather?.mode === 'storm' };
-  const stamp = `${now.day},${now.hour},${now.weekday},${now.wind}`;
+  const now = { day: env.day, hour: Math.floor(env.hour), ...dateOf(env), wind: globalThis.__game?.weather?.mode === 'storm' };
+  const stamp = `${now.day},${now.hour},${now.weekday},${now.holiday},${now.wind}`;
   const out = [];
   for (const place of places.near(x, z, r)) {
     if (place.stamp !== stamp) { // looked up once an hour

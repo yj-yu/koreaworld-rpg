@@ -6,6 +6,7 @@
 //     September (kyeongin.com 1765462). Parasols are put away outside the hot months and in strong wind (guideline of the Ministry of the Interior and Safety, April 2021).
 //   Forest fire seasons: public/countryside/hill/seasons.js.
 // ESTIMATED: the week a town buys rice, the shares of towns that have a thing, all planting and trading dates, opening hours, the weekday of the health bus.
+import { holidayOf } from '../../lib/kr-holidays.js';
 import { hash } from '../../nature/kit.js';
 import { date, within } from '../roadside/calendar.js';
 import { fireSeason } from '../hill/seasons.js';
@@ -13,8 +14,11 @@ import { cabbages, rootsOf } from './regions.js';
 
 const KST = 324e5;
 
-/** Weekday in Korea. A test sets env.weekday */
-export const weekdayOf = env => env.weekday ?? new Date(Date.now() + KST).getUTCDay();
+/** Weekday in Korea and whether it is a public holiday: offices are shut on it, but the week goes on. A test sets env.weekday */
+export function dateOf(env, now = Date.now()) {
+  if (env.weekday != null) return { weekday: env.weekday, holiday: !!env.holiday };
+  return { weekday: new Date(now + KST).getUTCDay(), holiday: !!holidayOf(now) };
+}
 const working = weekday => weekday > 0 && weekday < 6;
 const between = (hour, from, to) => hour >= from && hour < to;
 

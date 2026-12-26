@@ -1,5 +1,5 @@
 import { createNightlife, NIGHT_TAXI, NIGHT_RANK, perDay, weekday } from './nightlife.js';
-import { lunarPhase, suneungNow, summerPeak, holidayOf } from '../lib/kr-holidays.js';
+import { lunarPhase, suneungNow, summerPeak, holidayOf, tableWeekday } from '../lib/kr-holidays.js';
 import { createTaxiDemand } from './taxi-demand.js';
 import { connectRamps, trafficDeck } from './ramp-traffic.js';
 import { formOf, gateZ, oneDoor } from './bus-doors.js';
@@ -818,6 +818,9 @@ const RUSH_MAX = Math.max(...RUSH_SHARE);
 export const RUSH_SHARE_WE = [2.4, 1.7, 1.2, 0.9, 0.9, 1.2, 1.9, 2.8, 3.6, 4.4, 5.1, 5.6, 5.8, 5.9, 6.1, 6.2, 6.1, 5.9, 5.6, 5.0, 4.2, 3.7, 3.2, 2.8];
 // the weekday to use: nightlife.js weekday() (real KST weekday with holidays, or __game.weekday for checks)
 export const weekdayNow = () => weekday();
+// 버스 시간표의 어제, 오늘, 내일 (0 일요일과 공휴일 .. 6 토요일). 자정 앞뒤의 버스는 이웃 날의 시간표를 따른다
+const tableDays = perDay(t => [-1, 0, 1].map(d => tableWeekday(t + d * 864e5)));
+export const busDays = () => { const w = globalThis.__game?.weekday; return Number.isInteger(w) ? [(w + 6) % 7, w, (w + 1) % 7] : tableDays(); };
 export const suneungDay = () => suneungCached();
 // [BLDG-B] Seollal and Chuseok (lib/kr-holidays.js lunarPhase: 2 the day itself, 1 the days around it): people leave the big cities for
 // their home towns, so city roads are much emptier, Seoul most of all (the capital region empties, the regions gain visitors and lose

@@ -28,6 +28,7 @@ const st = { pos: new THREE.Vector3(), mode: 'walk', yaw: 0, vy: 0, onGround: tr
 const T = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll, st, streamer, busLines: ws.busLines });
 await T.readySignals; T.update(1/30, st.pos, null, null);
 
+const { topSpeed } = await import('../public/traffic-ext/rush.js');
 const { legalKmh, edgeLimits, LEGAL_KMH, edgeRadius, curveKmh } = await import('../public/traffic-ext/regional.js');
 { const pts = []; for (let k = 0; k <= 30; k++) { const a = k * 5 / 50; pts.push(50 * Math.sin(a), 50 * (1 - Math.cos(a))); }
   assert.ok(Math.abs(edgeRadius(pts) - 50) < 2 && Math.abs(curveKmh(50) - 35.6) < 0.5, 'a 50 m ramp curve: 36 km/h (5.04 sqrt(R))');
@@ -51,9 +52,9 @@ const [la, lo] = [36.80, 127.17], X = (lo - O.lon) * O.kx, Z = (O.lat - la) * O.
 loaded.clear();
 for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) { const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw); loaded.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; })); }
 cc++; st.pos.set(X, 0, Z); T.onTeleport(st.pos);
-const S = {}, HV = new Set(['truck', 'container', 'mixer', 'dump', 'tow']); let hv = 0, hw = 0, tw = 0; const KC = {}, LN = { n: 0, z: 0 }; const TW = new Set(['delivery', 'meal', 'moto']);
+const S = {}, HV = new Set(['truck', 'container', 'mixer', 'dump', 'tow']); let hv = 0, hw = 0, tw = 0, siren = 0; const KC = {}, LN = { n: 0, z: 0 }; const TW = new Set(['delivery', 'meal', 'moto']);
 for (let k = 0; k < 30 * 90; k++) { T.update(1 / 30, st.pos, null, null); ST.update(1 / 30); if (k % 60 === 0) await new Promise(r => setTimeout(r, 5));
-  if (k > 30 * 30 && k % 15 === 0) for (const a of T.agents) if (a.active && !a.off && a.edge?.kr) { if (!a.edge.c && HV.has(a.kind)) hv = Math.max(hv, a.motion[1]); if (!a.edge.c && a.hw) hw = Math.max(hw, a.motion[1]); if (!a.edge.c && TW.has(a.kind)) tw++; if (!a.edge.c && !a.isBus && !a.hw && !a.fz && !a.police && !a.emg) { LN.n++; if (a.lane === 0) LN.z++; } if (!a.edge.c) KC[a.kind] = (KC[a.kind] || 0) + 1; const c = a.edge.c, s = (S[c] ||= { n: 0, v: 0, mx: 0 }); s.n++; s.v += a.motion[1]; s.mx = Math.max(s.mx, a.motion[1]); } }
+  if (k > 30 * 30 && k % 15 === 0) for (const a of T.agents) if (a.active && !a.off && a.edge?.kr) { if (!a.edge.c && HV.has(a.kind)) hv = Math.max(hv, a.motion[1]); if (!a.edge.c && a.hw) hw = Math.max(hw, a.motion[1]); if (!a.edge.c && TW.has(a.kind)) tw++; if (!a.edge.c && !a.isBus && !a.hw && !a.fz && !a.police && !a.emg) { LN.n++; if (a.lane === 0) LN.z++; } if (!a.edge.c) KC[a.kind] = (KC[a.kind] || 0) + 1; const c = a.edge.c, s = (S[c] ||= { n: 0, v: 0, mx: 0 }); if (a.sr) siren = Math.max(siren, a.motion[1]); else { s.n++; s.v += a.motion[1]; s.mx = Math.max(s.mx, a.motion[1]); } } }
 const km = {}; for (const e of T.graph.edges) if (e && e.kr && !e.dead) km[e.c] = (km[e.c] || 0) + e.L / 1000;
 { const L = {}, K = {}; for (const e of T.graph.edges) if (e && e.kr && !e.dead) L[e.c] = (L[e.c] || 0) + e.L / 1000; for (const a of T.agents) if (a.active && !a.off && a.edge?.kr) K[a.edge.c] = (K[a.edge.c] || 0) + 1;
   const d = c => (K[c] || 0) / L[c], all = Object.values(KC).reduce((a, b) => a + b, 0), co = (KC.coach || 0) / all;
@@ -65,6 +66,8 @@ const km = {}; for (const e of T.graph.edges) if (e && e.kr && !e.dead) km[e.c] 
 const c0 = S[0];
 assert.ok(c0 && c0.n > 300, 'cars on the expressway');
 const mean = c0.v / c0.n * 3.6, mx = c0.mx * 3.6;
+// 사이렌을 켠 긴급차는 속도 제한을 받지 않는다(도로교통법 제30조): 보통 차와 섞지 않고 rush.js의 상한으로 따로 본다
+assert.ok(siren <= topSpeed(20, 0, 0) + .1, `a siren run stays under its own top speed (${(siren * 3.6).toFixed(1)} km/h)`);
 console.log(`[info] Gyeongbu near Cheonan: expressway mean ${mean.toFixed(1)} km/h, max ${mx.toFixed(1)} `);
 assert.ok(mean > 70 && mx > 95 && mx <= LEGAL_KMH.hw * 1.15, 'expressway traffic up to the legal 100 km/h (was mean 58.8, max 84.8; the Seoul noon and rush slowdowns no longer apply on regional roads)');
 let town50 = 0, open = 0; for (const e of T.graph.edges) if (e && e.kr && !e.dead && e.vl) { const k = Math.round(e.vl * 3.6); if (k === 50) town50 += e.L; else if (k < 100) open += e.L; }
