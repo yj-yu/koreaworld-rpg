@@ -29,11 +29,11 @@ assert(dried(291) === 0 && dried(330) > .5 && dried(10) === 1);
 assert(fire(19, -5, WINTER) === 1 && fire(13, -5, WINTER) < .2 && fire(19, 15, 200) === 0 && fire(19, null, 200) === 0);
 assert(Math.abs(woodShare('나주시') - .043) < 1e-9);
 
-// ---- real tiles, round towns of every province but Seoul and Jeju ----
+// ---- real tiles, round towns of every province but Seoul, Daejeon, Gwangju and Jeju ----
 const counties = JSON.parse(readFileSync('public/data/nature/farmland.json', 'utf8'));
 const AT = {
   경기: [[37.28, 127.44], [37.0, 127.27], [38.03, 127.07]], 인천: [[37.7, 126.45]], 강원: [[37.49, 127.99], [38.1, 127.99], [37.38, 128.66]], 충북: [[36.17, 127.78], [36.49, 127.73]],
-  충남: [[36.45, 126.8], [36.68, 126.85]], 세종: [[36.6, 127.25]], 대전: [[36.27, 127.35]], 전북: [[35.65, 127.52], [35.8, 126.88]], 전남: [[35.0, 126.71], [34.64, 126.77], [35.28, 127.29]], 광주: [[35.1, 126.77]],
+  충남: [[36.45, 126.8], [36.68, 126.85]], 세종: [[36.6, 127.25]], 전북: [[35.65, 127.52], [35.8, 126.88]], 전남: [[35.0, 126.71], [34.64, 126.77], [35.28, 127.29]],
   경북: [[36.41, 128.16], [36.35, 128.7], [36.57, 129.1]], 대구: [[36.24, 128.57]], 경남: [[35.52, 127.73], [35.4, 128.26], [35.0, 128.32]], 울산: [[35.62, 129.13]], 부산: [[35.32, 129.18]],
 };
 const NEED = { stone: 1.14, hexagon: 2.89, square: 2.89, shade: 3.39, platform: 1.44, persimmon: .34, meju: .34, greens: .34, stove: .34 };
@@ -55,6 +55,12 @@ for (const [province, towns] of Object.entries(AT)) {
       if (!r.value.length) continue;
       n++;
       here++;
+      // counted anew on a square grid: fields near, houses thin, no town
+      let field = 0;
+      for (let a = -300; a <= 300; a += 60) for (let b = -300; b <= 300; b += 60) if (mapWorld.cover(v.x + a, v.z + b) === 11) field++;
+      const around = mapWorld.houses(v.x, v.z, 200);
+      assert(field >= 121 * .1, `${v.name}, ${province}: only ${field} of 121 points are farmland`);
+      assert(around.length <= 61 && around.every(h => h.tall < 14), `${v.name}, ${province}: a town, ${around.length} buildings`);
       let tris = 0;
       for (const o of r.value) {
         kinds[o.kind] = (kinds[o.kind] || 0) + 1;
@@ -87,6 +93,14 @@ for (const [province, towns] of Object.entries(AT)) {
 }
 for (const kind in NEED) assert(kinds[kind] > 0, `${kind} is never used`);
 assert(kinds.stone > villages * .5, `${kinds.stone} stones in ${villages} villages`);
+// lone stops in the middle of towns and at factories have none, whatever their name
+for (const [town, lat, lon] of [['상주', 36.411, 128.159], ['나주', 35.016, 126.711], ['남원', 35.416, 127.39], ['영주', 36.806, 128.624], ['마공리', 36.3141, 128.1308], ['춘천', 37.881, 127.73]]) {
+  const [x, z] = xz(lon, lat);
+  const g = planVillage(mapWorld, { x, z, tx: 1, tz: 0, name: '시험마을' }, { county: '상주시', shares: hanging(WINTER, '상주시', 36.4) });
+  let r;
+  do r = g.next(); while (!r.done);
+  assert.equal(r.value.length, 0, `${town} is a town`);
+}
 // the same place lays out the same way
 const [s0] = villagesOf(stopsOf(...xz(128.16, 36.41).map(v => Math.floor(v / 16000))));
 const again = () => { const g = planVillage(mapWorld, s0, { county: '상주시', shares: hanging(WINTER, '상주시', 36.4) }); let r; do r = g.next(); while (!r.done); return r.value; };

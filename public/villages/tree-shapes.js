@@ -43,9 +43,9 @@ export function cushions(far, near, tree, form, x, y, z) {
   near.at(x, y, z);
   form.tufts.forEach((t, i) => {
     const c = tint(leaf, .85 + .3 * hash(tree.no, i, 33));
-    far.rock(t.x, t.y, t.z, t.rx, t.ry, t.rz, tint(c, .8), { seed: tree.no + i, rough: .34, sunk: .5, sides: 9, rows: 3, top: tint(c, 1.25) });
+    far.rock(t.x, t.y, t.z, t.rx, t.ry, t.rz, tint(c, .85), { seed: tree.no + i, rough: .24, sunk: .5, sides: 9, rows: 3, top: tint(c, 1.25) });
     // sprays that break the outline
-    for (let k = 0; k < 14; k++) {
+    for (let k = 0; k < 17; k++) {
       const a = hash(tree.no + i, k, 34) * 2 * PI;
       const up = hash(tree.no + i, k, 35);
       const q = Math.sqrt(1 - up * up) * .88;

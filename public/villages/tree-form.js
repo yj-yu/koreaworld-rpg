@@ -32,21 +32,32 @@ export function formOf(tree) {
     const lean = leanFor(out, h, w);
     F.stems.push({ x: cos(a) * foot, y: 0, z: sin(a) * foot, h, w, lx: cos(a) * lean, lz: sin(a) * lean, turn: turn(i) });
   };
-  /** A limb from the fork outwards that carries a smaller crown at its end */
-  const branch = (i, a, from, out, y, h, w, sag = 0) => {
+  /** A limb from the fork outwards that tapers into the crown */
+  const branch = (i, a, from, out, y, sag = 0) => {
     const thick = max(.12, m.r * (.3 + .12 * roll(i, 2)));
     const mid = out * .5;
     F.limbs.push([
       [cos(a) * m.r * .3, from - m.r * .6, sin(a) * m.r * .3, thick * 1.35],
       [cos(a) * mid * .45, from + (y - from) * .55, sin(a) * mid * .45, thick],
-      [cos(a + .1) * mid, y + sag * .3, sin(a + .1) * mid, thick * .8],
-      // thick enough to hide the flared foot of the drawn tree
-      [cos(a) * out, y - h * .01, sin(a) * out, .058 * h * w],
-      [cos(a) * (out + .012 * h), y + h * .1, sin(a) * (out + .012 * h), .034 * h * w],
-      [cos(a) * (out + .024 * h), y + h * .2, sin(a) * (out + .024 * h), .022 * h * w],
+      [cos(a + .1) * mid, y + sag * .3, sin(a + .1) * mid, thick * .65],
+      [cos(a) * out, y, sin(a) * out, max(.05, thick * .25)],
     ]);
-    F.stems.push({ x: cos(a) * out, y: y + h * .01, z: sin(a) * out, h, w, lx: cos(a) * .12, lz: sin(a) * .12, turn: turn(i) });
-    if (out > 4 && y < 5) F.props.push({ x: cos(a + .06) * out * .72, y: y + sag * .12 - thick * .62, z: sin(a + .06) * out * .72 });
+    if (out > 4 && y < 6) {
+      // a stay under the outer half of the limb
+      const [q, e] = F.limbs.at(-1).slice(-2);
+      const [px, py, pz, pr] = q.map((v, k) => v + (e[k] - v) * .4);
+      F.props.push({ x: px, y: py - pr * .8, z: pz });
+    }
+  };
+  /** One closed umbrella of cushions, `drop` of the height lower at its rim than in the middle */
+  const dome = drop => {
+    const size = (m.x + m.z) / 2 * .29;
+    for (const [q, n] of [[.8, 14], [.5, 9], [.18, 4]]) {
+      ring(n, 40 + n, (i, a) => {
+        const at = q * (.94 + .1 * roll(i, 41 + n));
+        F.tufts.push({ x: cos(a) * reach(a) * at, y: m.h * (.86 - drop * at * at + .05 * roll(i, 42 + n)), z: sin(a) * reach(a) * at, rx: size, ry: min(size * .6, m.h * .13), rz: size });
+      });
+    }
   };
   const ring = (n, k, f) => {
     for (let i = 0; i < n; i++) f(i, (i + .5 * roll(i, k)) / n * 2 * PI + roll(0, k) * 6);
@@ -64,6 +75,7 @@ export function formOf(tree) {
       const n = min(MOST_STEMS, max(5, tree.stems || 6));
       stem(0, 0, m.h, .8, 0);
       ring(n - 1, 3, (i, a) => stem(i + 1, a, m.h * (.8 + .14 * roll(i, 4)), .85, reach(a), m.r * .8));
+      dome(.42);
       break;
     }
     case 'parasol':
@@ -72,17 +84,12 @@ export function formOf(tree) {
       const hang = tree.form === 'droop';
       const flat = tree.form === 'flat';
       F.bend = flat ? .5 : .16;
-      const y = m.h * (hang ? .42 : flat ? .62 : .5);
-      const own = m.h * (hang ? .5 : flat ? .6 : .52);
-      const n = min(MOST_STEMS - 2, max(5, Math.round(3.2 * (m.x + m.z) / 2 / own)));
-      const w = max(1.15, min(1.3, (m.x + m.z) / 2 / (own * 1.35))); // the gaps of a low wide crown are closed by cushions
-      F.top = min(fork + .3, y * .8);
-      stem(0, 0, m.h, flat ? 1.1 : .8, 0);
-      ring(n, 5, (i, a) => {
-        const out = max(m.r * 2, reach(a) - own * HALF * w * .85) * (i & 1 && n > 6 ? .6 : 1);
-        const at = y * (.86 + .22 * roll(i, 6));
-        branch(i, a, F.top, out, at, min(own * (.9 + .25 * roll(i, 7)), m.h * 1.02 - at), w, hang ? 1.2 : .35);
-      });
+      const drop = hang ? .5 : flat ? .2 : .34;
+      F.top = min(fork + .3, m.h * .4);
+      stem(0, 0, m.h * .96, 1, 0);
+      ring(6, 5, (i, a) => stem(i + 1, a, m.h * (.84 + .1 * roll(i, 6)), 1, reach(a) * .72));
+      ring(min(11, max(6, Math.round((m.x + m.z) / 3))), 7, (i, a) => branch(i, a, F.top, reach(a) * .78, m.h * (.84 - drop * .62), hang ? 1.2 : .3));
+      dome(drop);
       break;
     }
     case 'spire':
@@ -125,18 +132,14 @@ export function formOf(tree) {
       if (gone) F.limbs.push([[0, F.top * .8, 0, m.r * .5], [cos(gone / 2) * m.r * 1.4, F.top * 1.05, sin(gone / 2) * m.r * 1.4, m.r * .36], [cos(gone / 2) * m.r * 2, F.top * 1.25, sin(gone / 2) * m.r * 2, m.r * .3]]);
     }
   }
-  if (kind.pool === 'pine' && tree.form !== 'spire') {
+  if (kind.pool === 'pine' && tree.form !== 'spire' && !F.tufts.length) {
     // the drawn pine is airy: an old crown is dense inside
-    const fill = (m.x + m.z) / 2 / Math.sqrt(F.stems.length);
-    for (const [i, s] of F.stems.entries()) {
-      const size = max(.34 * s.h * s.w, min(fill * .8, .9 * s.h * s.w));
-      const at = { x: s.x + s.lx * s.h * MIDDLE, y: s.y + s.h * .66, z: s.z + s.lz * s.h * MIDDLE };
-      F.tufts.push({ ...at, rx: size, ry: min(size * .5, s.h * .2), rz: size });
-      const out = Math.hypot(at.x, at.z);
-      if (out > size * 1.6) F.tufts.push({ x: at.x * .5, y: at.y + s.h * .1 * roll(i, 30), z: at.z * .5, rx: size * .8, ry: min(size * .4, s.h * .17), rz: size * .8 });
+    for (const s of F.stems) {
+      const size = .42 * s.h * s.w;
+      F.tufts.push({ x: s.x + s.lx * s.h * MIDDLE, y: s.y + s.h * .68, z: s.z + s.lz * s.h * MIDDLE, rx: size, ry: min(size * .6, s.h * .2), rz: size });
     }
   }
-  if (tree.has.includes('props') && !F.props.length && tree.form !== 'umbrella') ring(4, 14, (i, a) => branch(i + 20, a, F.top, m.r + 3 + roll(i, 15) * 1.4, 3 + roll(i, 16), m.h * .3, 1.1));
+  if (tree.has.includes('props') && !F.props.length && tree.form !== 'umbrella') ring(4, 14, (i, a) => branch(i + 20, a, F.top, m.r + 3 + roll(i, 15) * 1.4, 3 + roll(i, 16)));
   return F;
 }
 

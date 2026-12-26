@@ -59,6 +59,11 @@ export const mapWorld = {
     for (const cell of cells(x, z, r + 120)) if (cell.b.some(P => wallD(x, z, P) < r)) return false;
     return true;
   },
+  shops(x, z, r) {
+    let n = 0;
+    for (const cell of cells(x, z, r)) n += cell.s.filter(([a, b]) => Math.hypot(a - x, b - z) < r).length;
+    return n;
+  },
   houses(x, z, r) {
     const out = [];
     for (const cell of cells(x, z, r)) {

@@ -1,6 +1,6 @@
-// Where the things of a village stand. Pure rules over a world { free(x, z, r), cover(x, z), H(x, z), road(x, z, r), houses(x, z, r) }, the streamer in the game
+// Where the things of a village stand. Pure rules over a world { free(x, z, r), cover(x, z), H(x, z), road(x, z, r), houses(x, z, r), shops(x, z, r) }, the streamer in the game
 // (hamlets.js) and the map files in the tests (scripts/lib/village-world.mjs), so both decide the same.
-// A village is a lone bus stop with a certain name (names.js) and at least FEW small houses round it. At the road stands its name stone, a little inside the
+// A village is a lone bus stop with a certain name (names.js) and FEW to CROWDED small houses round it, among fields (rural). At the road stands its name stone, a little inside the
 // village a pavilion or a shade tree, with a low wooden platform (pyeongsang) beside it. Nothing stands on a road, in a building, in a field or in water.
 // ESTIMATED: that a village has these things, which of them, and every spot. The name and the houses are those of the map.
 import { hash } from '../nature/kit.js';
@@ -9,11 +9,14 @@ import { hung, woodShare } from './season.js';
 
 const { atan2, cos, hypot, max, min, round, sin, PI } = Math;
 const REACH = 200; // metres round the stop in which houses count
-const FEW = 6;
+const FEW = 6; // and so many of them at least, at most CROWDED
+const CROWDED = 45;
+const FIELD = 11; // class of farmland in the land cover
 const SAME = 700; // stops of one name within this are one village
 const YARDS = 130; // houses up to here hang things and burn wood
 const BARRED = new Set([3, 9, 10, 11]); // water, tidal flat, marsh, farmland
 const TALL = 13; // a building of four storeys: no village
+const SHOPS = 3; // named shops within 160 m: more make a high street
 const HALL = 1400; // square metres: a factory or a large shop, no village
 
 /** Stops that stand for a village, one each: [{ x, z, tx, tz, name }]. stops: scene.userData.xs of the game, v marks the lone ones */
@@ -68,12 +71,27 @@ export function wallOf(world, house, sunny, off, half) {
   return best;
 }
 
+/** Whether the houses round a stop are a village in the fields and not a quarter of a town: fields or woods on most sides, few and small buildings */
+export function rural(world, x, z, all, homes) {
+  if (homes.length < FEW || homes.length > CROWDED || all.length - homes.length > homes.length * .35) return false;
+  if (all.some(h => h.tall > TALL || h.area > HALL) || world.shops(x, z, 160) > SHOPS) return false;
+  let field = 0;
+  let green = 0;
+  for (let i = 0; i < 36; i++) {
+    const q = [130, 220, 320][i % 3];
+    const c = world.cover(x + cos(i * PI / 6) * q, z + sin(i * PI / 6) * q);
+    if (c === FIELD) field++;
+    if (c === FIELD || c === 1 || c === 2) green++;
+  }
+  return field >= 9 && green >= 23;
+}
+
 /** Everything of one village: [{ kind, x, z, yaw, ... }], empty where there is none. A generator: it yields between small steps */
 export function* planVillage(world, stop, season) {
   const roll = k => hash(round(stop.x), round(stop.z), k);
   const all = world.houses(stop.x, stop.z, REACH);
   const homes = all.filter(h => h.area > 35 && h.area < 260 && h.tall < 9);
-  if (homes.length < FEW || all.some(h => h.tall > TALL || h.area > HALL)) return [];
+  if (!rural(world, stop.x, stop.z, all, homes)) return [];
   yield;
   const items = [];
   const taken = [];
@@ -106,12 +124,14 @@ export function* planVillage(world, stop, season) {
   const pz = stop.z + (mz - stop.z) * .45;
   const shade = roll(2) < .45; // a tree instead of a pavilion
   const room = shade ? 3.4 : 2.9;
-  rest: for (let q = 0; q <= 76; q += 4) {
+  // on grass or bare soil if there is any, or else in a yard of concrete
+  rest: for (const soft of [true, false]) for (let q = 0; q <= 76; q += 4) {
     const n = max(1, round(q * PI / 6));
     for (let i = 0; i < n; i++) {
       const a = i / n * 2 * PI + roll(3) * 6;
       const x = px + cos(a) * q;
       const z = pz + sin(a) * q;
+      if (soft && world.cover(x, z) !== 2 && world.cover(x, z) !== 12) continue;
       if (!open(x, z, room)) continue;
       const way = world.road(x, z, 16);
       if (!way) continue;

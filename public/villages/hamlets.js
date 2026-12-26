@@ -22,7 +22,15 @@ export const dayOfYear = t => {
 
 /** The streamer as the world of plan.js */
 function liveWorld(env) {
+  let shops = []; // round the village that is laid out now
   return {
+    /** The shops of the map tiles round a place are read once, before it is laid out */
+    async readShops(x, z) {
+      const tiles = [];
+      for (const a of [-200, 200]) for (const b of [-200, 200]) tiles.push(floor((x + a) / 500) + ',' + floor((z + b) / 500));
+      const lists = await Promise.all([...new Set(tiles)].map(k => game().streamer.shopsAt(...k.split(',').map(Number))));
+      shops = lists.flat().filter(Boolean);
+    },
     free: env.free,
     cover: env.cover,
     H: env.H,
@@ -40,6 +48,7 @@ function liveWorld(env) {
       }
       return best;
     },
+    shops: (x, z, r) => shops.filter(s => hypot(s[0] - x, s[1] - z) < r).length,
     houses(x, z, r) {
       const { byChunk } = game().streamer.collider;
       const out = [];
@@ -131,7 +140,14 @@ export function createHamlets(env, counties) {
           if (!county) continue;
           done.set(key, { x: v.x, z: v.z, items: [] });
           job = { key, steps: planVillage(world, v, { county, shares: hanging(day, county, o.lat - v.z / o.kz) }) };
-          raf ||= requestAnimationFrame(pump);
+          const mine = job;
+          world.readShops(v.x, v.z).then(() => {
+            if (job === mine) raf ||= requestAnimationFrame(pump);
+          }, () => {
+            if (job !== mine) return;
+            job = null; // the shops could not be read: later again
+            done.delete(key);
+          });
           break;
         }
       }

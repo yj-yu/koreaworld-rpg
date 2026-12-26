@@ -30,7 +30,7 @@ export const SPECIES = {
 };
 
 /** Green of the dense inner crown of an evergreen, behind the drawn needles */
-export const INNER = [.2, .28, .15];
+export const INNER = [.31, .4, .22];
 
 /** Width of the crown as a share of the height of the tree, by form. ESTIMATED from the trees whose crown was measured */
 const WIDE = { round: 1.15, tall: .7, twin: .85, broken: .9, droop: 1.25, umbrella: 1.05, parasol: 1.35, fan: .8, flat: 3.4, lean: 1.1, spire: .4 };
