@@ -853,6 +853,16 @@ At **Inpung Health Complex, Kanggye**, step through the break in the white raili
 
 The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors can walk as far as the entrance doors. The backs of the wings, their connections, the heights and the dimensions of the stairs are estimates.
 
+### 중평 농장마을 / Jungphyong Farm Village
+
+**중평 농장마을**을 검색하면 녹색 지붕이 두 채 이어지는 골목에 선다. 현관 위의 세 환기구와 양쪽에 한 층씩 포개진 발코니를 올려다볼 수 있다. 골목 안쪽에는 붉은 지붕 네 채가 있다. 서쪽 원형 건물은 하얀 아치가 끊어지는 자리에서 푸른 지붕의 이음새가 보인다.
+
+[화보와 위성 영상](NORTH_PHOTOS.md#jungphyong-village)을 바탕으로 외관을 그렸다. 집 안은 들어갈 수 없다. 원형 건물의 용도와 간판 글자는 확인하지 못했다.
+
+Search **Jungphyong Farm Village** to start by two green roofs near the north end of the lane. Look above the timber double doors for the vents in the gable. Stacked balconies flank each stairwell. Four red roofs stand farther south. Follow the lane west to the circular building with white arches.
+
+The [village photographs](NORTH_PHOTOS.md#jungphyong-village) show the exteriors. The interiors are closed. The purpose of the round building and the lettering over its windows remain unclear.
+
 ### 중평과 련포의 온실 / The greenhouses at Jungphyong and Ryonpho
 
 **중평남새온실농장**을 검색하면 함경북도 경성군의 흰 작업실 앞에 선다. 녹색 미닫이문 옆으로 돌아가면 낮은 아치들이 줄지어 있다. 옆길을 따라 걸으면 기둥 사이로 피복을 말아 올린 선과 빗물받이가 이어진다. **련포온실농장**에서는 푸른색 문과 창틀을 단 함경남도 함주군의 작업실을 찾을 수 있다.
