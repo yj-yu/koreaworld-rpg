@@ -1,5 +1,5 @@
 // The frame every place of the west shares: waits until the ground is there, builds its one mesh, wakes its people, answers the E key, cleans up.
-//   parts: { boards, centre: [x, z], ready(), build(c), near(c, x, z, out), slow(c) twice a second, step(c, dt), leave(c) }
+//   parts: { boards, shadow: false when it casts none, centre: [x, z], ready(), build(c), near(c, x, z, out), slow(c) twice a second, step(c, dt), leave(c) }
 //   c: { K, stage, people, acts, sounds, player() }, handed to every part and kept as `place.c` for tests and pictures
 import { createStage } from './stage.js';
 import { signSheet } from './signs.js';
@@ -17,7 +17,7 @@ export function createPlace(K, name, parts) {
     try {
       if (parts.load) await parts.load(c); if (dead) return;
       const [x, z] = typeof parts.centre === 'function' ? parts.centre(c) : parts.centre, stage = createStage(K, name, signSheet(K.THREE, parts.boards)).centre(x, K.ground(x, z), z);
-      c.stage = stage; parts.build(c); stage.finish(); parts.slow?.(c);
+      c.stage = stage; parts.build(c); stage.finish({ shadow: parts.shadow !== false }); parts.slow?.(c);
     } catch (e) { console.warn(`[${name}]`, e); }
   }
   const here = () => { const [x, z] = typeof parts.centre === 'function' ? [K.place.x, K.place.z] : parts.centre; return Number.isFinite(K.G().heightAt(x, z)) && K.G().streamer?.isChunkLoaded?.(Math.floor(x / 500), Math.floor(z / 500)) !== false && (parts.ready?.(c) ?? true); };
