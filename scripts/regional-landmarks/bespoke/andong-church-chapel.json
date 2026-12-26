@@ -1,0 +1,88 @@
+{
+ "hero": {
+  "id": "andong-church-chapel",
+  "name": "안동교회 예배당",
+  "gu": "안동",
+  "lat": 36.567407,
+  "lon": 128.725745,
+  "h": 11.94,
+  "exclusionRadius": 19,
+  "exclusionOutline": [
+   [
+    -12.66,
+    -9.86
+   ],
+   [
+    5.4,
+    -15.11
+   ],
+   [
+    11.71,
+    6.59
+   ],
+   [
+    13.63,
+    6.03
+   ],
+   [
+    14.91,
+    10.45
+   ],
+   [
+    -7.94,
+    17.1
+   ],
+   [
+    -9.23,
+    12.68
+   ],
+   [
+    -6.35,
+    11.84
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 103.7,
+ "meta": {
+  "id": "andong-church-chapel",
+  "r": 20,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.1,
+  "glb": "models/heroes/andong-church-chapel.glb",
+  "ry": 0.283,
+  "coll": [
+   [
+    -7.9,
+    7.9,
+    -11.75,
+    10.05,
+    6.75
+   ],
+   [
+    -10.95,
+    10.95,
+    9.75,
+    12.3,
+    1.6
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.567407,
+  128.725745,
+  22,
+  "실제 건물 안동교회 예배당"
+ ],
+ "i18n": {
+  "안동교회 예배당": "Andong Church Chapel",
+  "안동": "Andong"
+ }
+}

@@ -12,7 +12,7 @@ export function mapPlace(game, ic) {
   // An accepted meeting is a promise to somebody. A press on the map must not break it without a word.
   const promised = () => !!nav()?.near && !same(nav());
   const same = g => !!shown && !!g && hypot(g.x - shown.x, g.z - shown.z) < 1;
-  for (const [id, icon] of [['mp-self', 'directions'], ['mp-taxi', 'taxi'], ['mp-auto', 'auto'], ['mp-save', 'star'], ['mp-clear', 'dismiss']])
+  for (const [id, icon] of [['mp-self', 'directions'], ['mp-taxi', 'taxi'], ['mp-auto', 'auto'], ['mp-warp', 'pin'], ['mp-save', 'star'], ['mp-clear', 'dismiss']])
     $(id).insertAdjacentHTML('afterbegin', ic(icon, id === 'mp-save' || id === 'mp-clear' ? 18 : 22));
   const text = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 
@@ -80,6 +80,18 @@ export function mapPlace(game, ic) {
   $('mp-clear').onclick = () => { ticket++; phone?.setNav(null); shown = null; draw(); map.drawBig(undefined, true); };
   $('mp-self').onclick = () => map.toggleBig();
   $('mp-auto').onclick = () => { const goal = map.phoneGoal; map.toggleBig(); map.travel(goal); };
+  // Straight there (src/main.js safeTeleport). The destination has been reached, so the way to it is cleared.
+  $('mp-warp').onclick = async () => {
+    const p = shown;
+    if (!p) return;
+    ticket++;
+    map.toggleBig();
+    try {
+      if (await game.safeTeleport(p.x, p.z, p.name) === false) return;
+      if (nav() && hypot(nav().x - p.x, nav().z - p.z) < 1) phone.setNav(null);
+      game.ensureSearch?.().then(s => s.rememberPoint(p.x, p.z, p.name)).catch(() => {});
+    } catch { game.toast?.('순간이동에 실패했어요. 다시 시도해 주세요.', true); }
+  };
   $('mp-taxi').onclick = async () => {
     const p = shown, b = $('mp-taxi');
     b.disabled = true;

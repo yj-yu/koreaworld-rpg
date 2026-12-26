@@ -1,0 +1,19 @@
+{
+  "id": "hongseong-high-school-auditorium",
+  "kind": "landmark",
+  "name": "Hongseong High School Auditorium (홍성고등학교 강당)",
+  "files": [
+    "models/heroes/hongseong-high-school-auditorium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.668495,
+    36.607695
+  ],
+  "notes": "Built in 1943 as the auditorium of the Hongseong public middle school, one storey, 357.02 m2. (The rare niche above the stage that the record praises is indoors and not part of the model.) Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002720000000-34; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the north side and the west gable, both made like the photographed ones, length of the covered walk and the materials below the render. The photographs show the hall with its blue sheet roof; the sides are matched to the compass by the light and by the class rooms to the north."
+}

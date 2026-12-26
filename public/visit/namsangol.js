@@ -5,6 +5,7 @@
 //   Estimates: the spot of every game, sizes, the lamps' number and light, words on the boards. Rules and sources: namsangol-core.js.
 //   Drawing: one mesh; arrows, jegi and the seesaw are parts of it that are rewritten only while they move. A second one, light on the
 //   ground below the lamps, is drawn at night only.
+import { visitor } from '../lib/visitor.js';
 import * as R from './namsangol-core.js';
 import { createJegi } from '../journey/jegi-core.js';
 import { speak, bubble } from '../street/encounters.js';
@@ -178,11 +179,21 @@ export function create(K) {
   // ---- the seesaw: a partner on the other end. Push as the feet come down; walking off means the next landing is the last
   async function neol() {
     if (game) return; if (!open()) return shut(); K.G().hands?.stop?.(); const N = game = { k: 'neol', s: null, t: 0, wait: 1 }, st = K.G().st, own = { do: 'jump', still: true, off: true, arg: { v: 0 } }, land = { do: 'land', still: true, off: true, arg: { force: 1 } }; N.own = own; N.land = land;
-    const seat = dt => neolBody(N, dt); Object.defineProperty(seat, 'doing', { get: () => N.pose || null }); N.seat = seat;
-    N.end = () => { if (st.seat === seat) { st.seat = null; const p = P(); p.x = NEOL.x - .75; p.z = NEOL.z + 1.1; p.y = K.ground(p.x, p.z); st.vy = 0; st.onGround = true; } N.A?.el?.remove(); const A = N.A; if (A) { A.x = NEOL.x - .7; A.y = K.ground(A.x, A.z); K.keepDoing(A, 'bow'); A.step(0); leaving = { A, t: 2.4 }; } tilt(-1); };
+    const valid = visitor(K), current = () => valid() && hypot(P().x - NEOL.x, P().z - NEOL.z - R.NEOL.arm) <= 1.6;
+    const seat = dt => {
+      if (st.seat !== seat || game !== N) return false;
+      if (!current()) { stop(); return false; }
+      return neolBody(N, dt);
+    }; Object.defineProperty(seat, 'doing', { get: () => N.pose || null }); N.seat = seat;
+    N.end = () => {
+      if (st.seat === seat) {
+        st.seat = null;
+        if (current()) { const p = P(); p.x = NEOL.x - .75; p.z = NEOL.z + 1.1; p.y = K.ground(p.x, p.z); st.vy = 0; st.onGround = true; }
+      }
+      N.A?.el?.remove(); const A = N.A; if (A) { A.x = NEOL.x - .7; A.y = K.ground(A.x, A.z); K.keepDoing(A, 'bow'); A.step(0); leaving = { A, t: 2.4 }; } tilt(-1); };
     st.camYaw = PI * .5 + .35; st.camPitch = .12; st.seat = seat; K.say('맞은편 사람이 내려오면 몸이 떠오릅니다. 발이 닿는 순간 구르세요');
     if (leaving) { leaving.A.leave(); leaving = null; }
-    const A = await K.person({ id: 'namsangol-neol', age: 27, body: 'f', outfit: HANBOK, x: NEOL.x, z: NEOL.z - R.NEOL.arm, y: G.neol + R.endHeight(1), yaw: 0 }).catch(() => null); if (dead || game !== N) { A?.leave(); return; }
+    const A = await K.person({ id: 'namsangol-neol', age: 27, body: 'f', outfit: HANBOK, x: NEOL.x, z: NEOL.z - R.NEOL.arm, y: G.neol + R.endHeight(1), yaw: 0 }).catch(() => null); if (dead || game !== N || st.seat !== seat || !current()) { A?.leave(); if (game === N) stop(); return; }
     if (!A) { stop(); return; } N.A = A; A.height = 1.65; N.s = R.neol(); speak(A, K.L('하나, 둘! 발이 닿을 때 힘껏 굴러 주세요.'), 5);
   }
   const HANBOK = { wear: ['chima #8e2f45', 'jeogori #f3ead6'], shoes: 'gomusin #f1ecea' }; let leaving = null;

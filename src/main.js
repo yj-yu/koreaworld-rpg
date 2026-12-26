@@ -657,7 +657,7 @@ async function land(x, z, label, options, onP) {
 map.suggest = q => ensureSearch().then(s => s.suggest(q)).catch(() => []);
 map.preview = (...args) => ensureUi().then(ui => ui.preview(...args));
 map.onPick = async (x, z, label, row) => {
-  // Players choose a destination. Jumping there stays for development: set __koopTeleport in the console.
+  // Players choose a destination and jump from its card (public/ui/map-place.js mp-warp). One press that jumps at once stays for development: set __koopTeleport in the console.
   if (!globalThis.__koopTeleport) return void hud?.then(() => window.__game.screens?.place.choose(x, z, label));
   // Suggestion rows come from the already loaded search manager.
   const visit = row && (() => R.search.visit(row));
@@ -1080,6 +1080,12 @@ function stepWorld(dt, fdt, live) {
     // underground layer needs drawing until they reach a street exit.
     const metro=st.metro;
     metro.streamIn=(metro.streamIn || 0)-dt;
+    // 지상 갱신을 쉬는 동안 떠난 곳을 정리한다. 지나가는 역의 지상 시설은 열지 않는다.
+    if (metro.streamIn<=0) {
+      if (R.rooftops?.below) piece('nearby', R.rooftops.below, P);
+      if (R.hw?.below) piece('rides', R.hw.below, P);
+      if (G.places?.below) piece('places', G.places.below, P);
+    }
     if (!metro.ride && (metro.streamIn<=0 || metro.z<metro.path.hall)) {
       streamer.update(P, velVec, false, camera);
       zones.update(P);

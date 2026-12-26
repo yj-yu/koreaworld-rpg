@@ -1,0 +1,19 @@
+{
+  "id": "ganggyeong-catholic-church",
+  "kind": "landmark",
+  "name": "Ganggyeong Catholic Church (강경성당)",
+  "files": [
+    "models/heroes/ganggyeong-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.016695,
+    36.160841
+  ],
+  "notes": "Registered heritage no. 650 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0006500000000/34): church of 1961 designed and supervised by the priest Beaudevin, with pointed arch frames inside in place of the usual structure, 639 m2. Plan 36 x 19 m from the regional map. The wide gable, tower with slits, belfry with gablets, red spire and red roof follow the official photographs. Heights are read off the photographs. The number of bays, the right side, the chancel end, the side doors and the pots are estimated."
+}

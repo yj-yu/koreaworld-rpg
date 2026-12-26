@@ -5,6 +5,7 @@
 //   To do: grill your own galmaegisal and turn it in time, rice cake and omija tea in a courtyard under glass bars, a claw machine.
 //   Estimates: which front stands where, the words on the signs (no real shop is meant), the spots of the grill tables, the courtyard and
 //   the arcade corner, prices and opening hours (ikseon-core.js). Plants are those that stay green or keep berries in December.
+import { defer } from './pause.js';
 import * as C from './ikseon-core.js';
 
 const { sin, cos, atan2, hypot, min, max, PI, abs, round, floor } = Math, clamp = (v, a, b) => min(b, max(a, v)), ease = k => k * k * (3 - 2 * k);
@@ -72,7 +73,13 @@ export function create(K) {
   // ---------------------------------------------------------------- the dressing, in slices
   function* dress() {
     const G = K.G(), coll = G.streamer.collider, B = K.shapes(), own = G.landmarks?.entries?.find?.(e => e.id === MODEL);
-    if (own) { let ready = 0; Promise.race([G.landmarks.ensureNear?.({ x: AT[0], z: AT[1] }), new Promise(r => setTimeout(r, 12000))]).then(() => ready = 1, () => ready = 1); while (!ready) yield 1; }
+    if (own) {
+      let ready = false;
+      const loading = G.landmarks.ensureNear?.({ x: AT[0], z: AT[1] });
+      const finish = defer(K.signal, 12000, () => { ready = true; });
+      Promise.resolve(loading).then(finish, finish);
+      while (!ready) yield 1;
+    }
     const Pl = (w, h) => new THREE.PlaneGeometry(w, h), pic = (k, x, y, z, w, h, o) => B.add(Pl(w, h), o?.tint ?? 0xffffff, x, y + h / 2, z, { ...o, uv: uv(k) }), S = (hex, x, y, z, w, h, d) => B.box(hex, x, y, z, w, h, d, { uv: uv('white') });
     // a free face: four corners, counterclockwise as it is seen
     const face = (p, k) => { const g = new THREE.BufferGeometry(), i = [0, 1, 2, 0, 2, 3], T = [[0, 0], [1, 0], [1, 1], [0, 1]]; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(i.flatMap(j => p[j])), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(i.flatMap(j => T[j])), 2)); g.computeVertexNormals(); B.at(0, 0, 0).add(g, 0xffffff, 0, 0, 0, { uv: uv(k) }); };
@@ -220,9 +227,14 @@ export function create(K) {
 
   // ---- 1. meat on charcoal
   const RAW = [0xc4575a, 0xc08a78, 0xa9682f, 0x15100e].map(h => new THREE.Color(h)), tint = new THREE.Color(), tone = h => { const q = h < .45 ? [0, 1, h / .45] : h < 1 ? [1, 2, (h - .45) / .55] : [2, 3, clamp((h - 1) / .5, 0, 1)]; return tint.copy(RAW[q[0]]).lerp(RAW[q[1]], q[2]).getHex(); };
-  let paying = false; const once = f => async () => { if (paying || S || dead) return; paying = true; try { await f(); } finally { paying = false; } };
-  const grill = once(async () => {
-    const h = K.hour(); if (!C.open('meat', h)) return K.say('숯불은 오후 2시부터 피워요.'); if (!await K.pay(C.PRICE.meat)) return K.say('돈이 모자라요. 갈매기살 1인분은 {w}원이에요.', { w: C.PRICE.meat.toLocaleString() }); if (S || dead) return;
+  let paying = false;
+  const once = f => async (here = () => true) => {
+    const valid = () => !dead && !S && K.onFoot() && here();
+    if (paying || !valid()) return;
+    paying = true; try { await f(valid); } finally { paying = false; }
+  };
+  const grill = once(async valid => {
+    const h = K.hour(); if (!C.open('meat', h)) return K.say('숯불은 오후 2시부터 피워요.'); if (!await K.pay(C.PRICE.meat, valid)) return valid() && K.say('돈이 모자라요. 갈매기살 1인분은 {w}원이에요.', { w: C.PRICE.meat.toLocaleString() }); if (!valid()) return;
     const [x, z] = TABLES[0], y = top(x, z), px = x + R[0] * .8, pz = z + R[1] * .8; hold('meat', { x: px, y: top(px, pz), z: pz, yaw: atan2(-R[0], -R[1]), sit: .45, table: TOP, focus: 1.15 }); if (!S) return;
     // five pieces over the fire, seen from the seat: left to right, front to back
     const place = i => { const a = [-.075, .005, .08, -.04, .055][i], b = [.045, .055, .035, -.055, -.05][i]; return [x + U[0] * a + R[0] * b, y + TOP + .028, z + U[1] * a + R[1] * b]; };
@@ -251,8 +263,8 @@ export function create(K) {
   const meatLabel = () => { if (S.list.length < 5) return K.L('고기 올리기 ({n}/5)', { n: S.list.length }); const [w, i] = C.next(S.list); const v = i < 0 ? 0 : S.list[i].heat[S.list[i].side], q = v < C.BEST[0] ? 0 : v <= C.BEST[1] ? 1 : 2; if (w === 'eat') return K.L(['집어 먹기 (조금 덜 노릇함)', '집어 먹기 (딱 좋다!)', '집어 먹기 (탄다!)'][q]); return v < .3 ? K.L('지글지글 굽는 중') : K.L(['뒤집기 (아직 덜 익음)', '뒤집기 (노릇노릇!)', '뒤집기 (탄다!)'][q]); };
 
   // ---- 2. tea and rice cake in the courtyard
-  const tea = once(async () => {
-    if (!C.open('cafe', K.hour())) return K.say('찻집은 오전 11시부터 밤 10시 반까지 열어요.'); if (!await K.pay(C.PRICE.cafe)) return K.say('돈이 모자라요. 다과상은 {w}원이에요.', { w: C.PRICE.cafe.toLocaleString() }); if (S || dead) return;
+  const tea = once(async valid => {
+    if (!C.open('cafe', K.hour())) return K.say('찻집은 오전 11시부터 밤 10시 반까지 열어요.'); if (!await K.pay(C.PRICE.cafe, valid)) return valid() && K.say('돈이 모자라요. 다과상은 {w}원이에요.', { w: C.PRICE.cafe.toLocaleString() }); if (!valid()) return;
     const [x, z] = TEA, y = top(x, z) + .03, px = x + .78; hold('tea', { x: px, y: top(px, z), z, yaw: -PI / 2, sit: .43, table: TEATOP, focus: 1.12 });
     Object.assign(S, { cakes: [0, 1, 2, 3].map(() => 1), sips: 3, turnOf: 0, y: y + TEATOP, box: items(new THREE.BoxGeometry(1, 1, 1), 16), ball: items(new THREE.CylinderGeometry(.5, .42, 1, 14), 5), step: teaStep, use: teaUse }); cue('shop_chime', .25, TEA); K.say('따뜻한 오미자차와 인절미가 나왔어요.');
   });
@@ -273,8 +285,8 @@ export function create(K) {
   // ---- 3. claw machine: the movement keys steer, E drops
   const TOY = [0xf2c14e, 0xe8e2da, 0x8fc1e3, 0xf09bb5, 0x9fce8a, 0xb497d6, 0xd98a5a, 0x6f7f95], rnd = () => Math.random(), clawY = 1.52, floorY = .82;
   let shelf = null, prize = null;          // the toys stay as they were left while the player is about
-  const play = once(async () => {
-    if (!C.open('claw', K.hour())) return K.say('오락실은 오전 10시에 열어요.'); if (!await K.pay(C.PRICE.claw)) return K.say('돈이 모자라요. 한 판에 {w}원이에요.', { w: C.PRICE.claw.toLocaleString() }); if (S || dead) return; prize = null; dropPrize();
+  const play = once(async valid => {
+    if (!C.open('claw', K.hour())) return K.say('오락실은 오전 10시에 열어요.'); if (!await K.pay(C.PRICE.claw, valid)) return valid() && K.say('돈이 모자라요. 한 판에 {w}원이에요.', { w: C.PRICE.claw.toLocaleString() }); if (!valid()) return; prize = null; dropPrize();
     const z = ARCADE.z[0], px = arcadeX - 1.0, st = K.G().st; hold('claw', { x: px, y: top(px, z), z: z - .16, yaw: PI / 2, focus: 1.45 }); st.camYaw = PI / 2 + PI - .5; st.camPitch = .16; st.camDist = min(st.camDist, 3.2);
     if (!shelf || shelf.filter(t => !t.gone).length < 4) shelf = C.toys(rnd); Object.assign(S, { free: false, c: { u: -.2, v: -.2 }, left: C.TIME, phase: 'aim', k: 0, y: top(arcadeX - .3, z), z, box: items(new THREE.BoxGeometry(1, 1, 1), 14), ball: items(new THREE.SphereGeometry(.5, 10, 7), 40), step: clawStep, use: () => { if (S.ready && S.phase === 'aim') { S.phase = 'down'; S.k = 0; cue('kiosk_tap', .5, [arcadeX, z]); } } }); cue('race_go', .15, [arcadeX, z]); K.say('이동 키로 집게를 옮기고 E로 내려요.');
   });
@@ -308,29 +320,51 @@ export function create(K) {
     { k: 'tea', id: 'visit-ikseon-q2', age: 26, body: 'm', at: () => [[YARD.x0 - .75, TEA[1] + 2.15], PI], act: 'pocket', on: h => C.open('cafe', h) },
   ], cast = new Map(); let look = 0;
   const HOME = { meat: TABLES[1], tea: TEA };
+  function clearCast() {
+    for (const f of cast.values()) f.leave?.();
+    cast.clear(); look = 0;
+  }
   function people(dt) {
-    if ((look -= dt) < 0) { look = 1; const p = P(), h = K.hour(); for (const c of CAST) { const q = HOME[c.k], d = hypot(q[0] - p.x, q[1] - p.z), on = cast.has(c.id);
-      if (!on && d < 32 && c.on(h)) { cast.set(c.id, null); const [[x, z], yaw] = c.at(); K.person({ id: c.id, age: c.age, body: c.body, x, z, yaw }).then(A => { if (!A) return cast.delete(c.id); if (dead || !cast.has(c.id)) return A.leave(); if (c.sit) { A.pose.sit = true; A.pose.st = { seatHeight: c.sit, table: c.table }; } K.keepDoing(A, c.act, { arg: c.arg }); cast.set(c.id, A); }, () => cast.delete(c.id)); }
-      else if (on && cast.get(c.id) && (d > 40 || !c.on(h))) { cast.get(c.id).leave(); cast.delete(c.id); } } }
-    for (const A of cast.values()) A?.step(dt);
+    if ((look -= dt) < 0) {
+      look = 1; const p = P(), h = K.hour();
+      for (const c of CAST) {
+        const q = HOME[c.k], d = hypot(q[0] - p.x, q[1] - p.z), f = cast.get(c.id);
+        if (!f && d < 32 && c.on(h)) {
+          const e = {}, [[x, z], yaw] = c.at(); cast.set(c.id, e);
+          const forget = () => { if (cast.get(c.id) === e) cast.delete(c.id); };
+          K.person({ id: c.id, age: c.age, body: c.body, x, z, yaw }, e).then(A => {
+            if (!A) return forget();
+            if (dead || cast.get(c.id) !== e) return A.leave();
+            if (c.sit) { A.pose.sit = true; A.pose.st = { seatHeight: c.sit, table: c.table }; }
+            K.keepDoing(A, c.act, { arg: c.arg }); e.A = A;
+          }, forget);
+        } else if (f && (d > 40 || !c.on(h))) { f.leave?.(); cast.delete(c.id); }
+      }
+    }
+    for (const f of cast.values()) f.A?.step(dt);
   }
 
   // ---------------------------------------------------------------- frame and E key
   const me = { meat: {}, tea: {}, claw: {}, now: {} };
   function near(x, z, list) {
     if (!mesh) return; if (S) { if (S.fed || !S.use) return; const l = S.kind === 'meat' ? meatLabel() : S.kind === 'tea' ? K.L(S.turnOf === 0 || !S.sips ? '인절미 집어 먹기' : '오미자차 마시기') : S.phase === 'aim' ? K.L('집게 내리기 ({n}초)', { n: Math.ceil(S.left) }) : ''; if (l) list.push({ kind: 'visit', s: me.now, x, z, d: 0, r: 9, low: -2, icon: S.kind === 'meat' ? '🥩' : S.kind === 'tea' ? '🍵' : '🕹️', label: l, run: () => S?.use?.() }); return; }
-    if (!K.onFoot()) return; const offer = (s, px, pz, r, icon, label, run) => { const d = hypot(px - x, pz - z); if (d < r) list.push({ kind: 'visit', s, x: px, z: pz, d, r, low: -1, icon, label, run }); }, w = v => v.toLocaleString();
+    if (!K.onFoot()) return; const offer = (s, px, pz, r, icon, label, run) => { const d = hypot(px - x, pz - z); if (d < r) list.push({ kind: 'visit', s, x: px, z: pz, d, r, low: -1, icon, label, run: () => run(() => hypot(px - P().x, pz - P().z) < r) }); }, w = v => v.toLocaleString();
     offer(me.meat, TABLES[0][0] + R[0] * .5, TABLES[0][1] + R[1] * .5, 2.1, '🥩', K.L('숯불에 갈매기살 굽기 ({w}원)', { w: w(C.PRICE.meat) }), grill);
     offer(me.tea, TEA[0] + .3, TEA[1], 2.0, '🍵', K.L('마당에 앉아 다과상 받기 ({w}원)', { w: w(C.PRICE.cafe) }), tea);
     offer(me.claw, arcadeX - .9, ARCADE.z[0], 1.5, '🧸', K.L('인형 뽑기 ({w}원)', { w: w(C.PRICE.claw) }), play);
   }
   function step(dt) {
-    clock += dt; const p = P(), d = hypot(p.x - AT[0], p.z - AT[1]); if (!mesh) return pump(); const on = d < HIDE; if (mesh.visible !== on) mesh.visible = on; if (!on) return;
+    clock += dt; const p = P(), d = hypot(p.x - AT[0], p.z - AT[1]); if (!mesh) return pump(); const on = d < HIDE;
+    if (mesh.visible !== on) {
+      mesh.visible = on;
+      if (!on) { clearCast(); smoke.off(); }
+    }
+    if (!on) return;
     if ((stat.wait -= dt) < 0) { stat.wait = 1; lamps ||= K.scene.getObjectByName('streetlight-pools') || null; uGlow.value = lamps?.material?.uniforms?.uGlow?.value || 0; }
     people(dt); const t = hypot(p.x - TABLES[1][0], p.z - TABLES[1][1]);
     if (t < 45 && C.open('meat', K.hour())) { smoke.at ||= TABLES.map(([x, z]) => [x, top(x, z) + TOP + .05, z]); smoke.step(dt, smoke.at, S?.kind === 'meat' && S.list.some(q => q.state === 'grill' && q.heat[q.side] > 1.2) ? 2.2 : 1); } else smoke.off();
     if (S && K.G().st.seat !== S.control) stop(); if (S) { moveStep(dt); S?.step(dt); } if (prize && bag) prizeStep(dt);
   }
   return { near, step, stat, get session() { return S; }, get mesh() { return mesh; }, get shelf() { return shelf; }, spots: { TABLES, TEA, ARCADE, get arcadeX() { return arcadeX; } }, play: { grill, tea, claw: play },
-    dispose() { dead = true; stop(); dropPrize(); const ex = K.G().streamer?.collider?.extra; if (ex) for (const c of solids) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); } for (const A of cast.values()) A?.leave(); cast.clear(); mesh = null; K.clear(); } };
+    dispose() { dead = true; stop(); dropPrize(); const ex = K.G().streamer?.collider?.extra; if (ex) for (const c of solids) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); } clearCast(); mesh = null; K.clear(); } };
 }

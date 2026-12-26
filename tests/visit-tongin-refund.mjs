@@ -1,0 +1,59 @@
+// A Tongin coin refund is won only. Exercise the actual quest wallet (zero XP is rejected).
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { makeKit } from '../public/visit/kit.js';
+import { create } from '../public/visit/seochon.js';
+import { interruptVisitors } from '../public/lib/visitor.js';
+import * as R from '../public/visit/market-food-core.js';
+
+const old = ['__game','__god','__koopLib','window','document','addEventListener','dispatchEvent','fetch']
+  .map(k => [k,globalThis[k]]);
+const scene = new THREE.Scene(), st = { pos:new THREE.Vector3(), mode:'walk' };
+const canvas = new Proxy({ measureText:() => ({width:100}) }, { get:(o,k) => o[k] ?? (() => {}) });
+const el = () => ({ children:[{},{}],style:{},querySelector:el,querySelectorAll:()=>[],getContext:()=>canvas,remove(){} });
+try {
+  globalThis.window = globalThis;
+  globalThis.document = {head:{appendChild(){}},body:{classList:{contains:()=>false,remove(){}}},
+    createElement:el,getElementById:()=>null};
+  globalThis.addEventListener = globalThis.dispatchEvent = () => {};
+  globalThis.__koopLib = {THREE, mkEl:el, mergeGeometries:()=>new THREE.BufferGeometry(),colGeo:g=>g,
+    getSh:()=>({ui:{q:[]}}), ldJ:()=>({won:20000}), svJ(){},
+    Dist:{detectSeoulDistrictStrict:()=>null,SEOUL_DISTRICTS:[],SEOUL_HERO_LANDMARKS:[],TIME_MACHINE_RECONSTRUCTIONS:[]}};
+  globalThis.fetch = async path => {
+    assert.equal(path,'data/quests-catalog.json');
+    return Response.json(JSON.parse(readFileSync(new URL('../public/'+path,import.meta.url),'utf8')));
+  };
+  const { createQuestManager,loadQuestMeta } = await import('../public/quests/quests.js');
+  await loadQuestMeta();
+  const wallet = createQuestManager({scene,st,manifest:{origin:{},grid:{},chunks:{}},heightAt:()=>0});
+  const g = globalThis.__game = { scene,st,clockH:()=>12,heightAt:()=>0,surfaceAt:()=>0,ensureQuests:async()=>wallet };
+  const K = makeKit({THREE,scene,place:{id:'seochon'}}); globalThis.__god = {s:{},sv(){}};
+  const m = create(K);
+  g.ensureQuests = async () => { throw Error('wallet unavailable'); };
+  await m.change(); assert.equal(K.kept.box,undefined);
+  g.ensureQuests = async () => wallet;
+  await m.change(); const b = K.kept.box;
+  assert.equal(wallet.stats().won,10000); assert.equal(b.coins,20);
+  for (const id of ['mandu','tteok','chicken']) assert.equal(R.putIn(b,id),'');
+  assert.equal(R.refund(b),2000);
+  g.ensureQuests = async () => ({addWon:()=>false});
+  await m.back(); assert.equal(b.coins,4);
+  g.ensureQuests = async () => { throw Error('wallet unavailable'); };
+  await m.back(); assert.equal(b.coins,4);
+  const pending = Promise.withResolvers();
+  g.ensureQuests = () => pending.promise;
+  const previous = m.back();
+  await Promise.resolve(); st.metro = {}; interruptVisitors(st); m.dispose(); st.metro = null;
+  pending.resolve(wallet); await previous;
+  assert.equal(wallet.stats().won,10000); assert.equal(b.coins,4);
+  const next = create(makeKit({THREE,scene,place:{id:'seochon'}}));
+  g.ensureQuests = async () => wallet;
+  await Promise.all([next.back(),next.back()]);
+  assert.equal(wallet.stats().won,12000); assert.equal(b.coins,0);
+  assert.equal(wallet.stats().xp,0); assert.equal(b.food.length,3);
+  await next.back(); assert.equal(wallet.stats().won,12000);
+  next.dispose(); wallet.dispose(); assert.equal(scene.children.length,0);
+} finally {
+  for (const [k,v] of old) if (v === undefined) delete globalThis[k]; else globalThis[k] = v;
+}

@@ -12,7 +12,6 @@ import { solidsOf } from '../traffic-ext/moving-solids.js';
 const { sin, cos, PI, hypot, min, max, abs, floor, exp, atan2 } = Math;
 const smooth = t => { t = max(0, min(1, t)); return t * t * (3 - 2 * t); }, lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
 const COURTS = [['palace-gyeongbokgung', 'geunjeongjeon', 37, 81], ['palace-deoksugung', 'junghwajeon', 22, 54], ['changgyeonggung', 'myeongjeongjeon', 18, 59]];          // rows of stones as palaces/grounds.js sets them
-const RACKS = [{ id: 'changgyeonggung', x: 1603, z: -1361, yaw: PI / 2 }, { id: 'deoksugung', x: -139, z: 171, yaw: -PI / 2 }];
 const CATS = [['gyeongbokgung', 15, -1545, 'cheese'], ['changdeokgung', 1262, -1330, 'mackerel'], ['changgyeonggung', 1452, -1364, 'calico'], ['deoksugung', -244, 60, 'tuxedo'], ['jongmyo', 1484, -716, 'mackerel']];
 
 // ---- two movements of our own, in the way of people/gestures.js. arg: bend, down, arms 0..1, k: how far the hands are there at all
@@ -107,6 +106,7 @@ export function create(K) {
   }
 
   // ---- 3. the lantern
+  const RACKS = [{ id: 'changgyeonggung', x: 1603, z: -1361, yaw: PI / 2 }, { id: 'deoksugung', x: -139, z: 171, yaw: -PI / 2 }];
   const RED = 0xb8322a, BLUE = 0x2a4fa6, WOOD = 0x5a3a22, glow = { value: 0 }; let rack = null, held = null;
   // the body of a lantern as rows of [radius, height, colour, brightness], hung at y 0. Red silk above, blue below, as the palaces lend them now
   const ROWS = [[.030, -.02, WOOD, .0], [.092, -.035, WOOD, .0], [.092, -.055, WOOD, .0], [.100, -.058, RED, .75], [.112, -.13, RED, 1.25], [.114, -.235, RED, 1.15], [.114, -.236, BLUE, 1.5], [.110, -.33, BLUE, 1.3], [.098, -.395, BLUE, .8], [.092, -.397, WOOD, .0], [.092, -.42, WOOD, .0], [.02, -.42, WOOD, .0]], SIDES = 10;
@@ -134,10 +134,10 @@ export function create(K) {
   }
   const hook = r => { const c = cos(r.yaw), s = -sin(r.yaw), u = (P().x - r.x) * c + (P().z - r.z) * s, h = r.hooks.reduce((a, b) => abs(a - u) < abs(b - u) ? a : b); return { x: r.x + c * h, y: K.ground(r.x, r.z) + r.top, z: r.z + s * h }; };
   let busy = false;
-  async function take(r) { if (busy || held) return; busy = true; const q = hook(r); await G().hands.do('use_at', q, { away: .55, hand: 'shaft', palm: [-.6, 0, .8], fingers: [-.1, 1, .2], reach: .5, hold: .15, touch: () => { light(r); cue('suit_clink', .12); } }).catch(() => {}); busy = false; if (held) { carry(); K.say('초롱을 들었습니다. 어두운 길을 비춰 보세요'); } }
+  async function take(r) { if (busy || held) return; busy = true; const q = hook(r); await G().hands.do('use_at', q, { away: .55, hand: 'shaft', palm: [-.6, 0, .8], fingers: [-.1, 1, .2], reach: .5, hold: .15, touch: () => { if (closed) return; light(r); cue('suit_clink', .12); } }).catch(() => {}); busy = false; if (held) { carry(); K.say('초롱을 들었습니다. 어두운 길을 비춰 보세요'); } }
   const carry = () => G().hands.carry('hold_lantern');
   async function giveBack(away) {
-    const h = held; if (!h || busy) return; if (!away) { busy = true; const ok = await G().hands.do('use_at', hook(h.r), { away: .55, hand: 'shaft', palm: [-.6, 0, .8], fingers: [-.1, 1, .2], reach: .5, hold: .15 }).catch(() => false); busy = false; if (!ok) return carry(); cue('suit_clink', .12); }
+    const h = held; if (!h || busy) return; if (!away) { busy = true; const ok = await G().hands.do('use_at', hook(h.r), { away: .55, hand: 'shaft', palm: [-.6, 0, .8], fingers: [-.1, 1, .2], reach: .5, hold: .15 }).catch(() => false); busy = false; if (closed || held !== h) return; if (!ok) return carry(); cue('suit_clink', .12); }
     held = null; G().hands.carry(null); K.drop(h.mesh); const m = Math.round(h.walk), k = K.kept; if (away) { K.say('초롱을 궁 직원에게 맡겼습니다'); return; }
     K.say(m > 80 ? '초롱을 돌려주었습니다. 밤 궁궐을 {m} m 걸었습니다' : '초롱을 돌려주었습니다', { m }); if (m > 250 && k.lantern !== h.day) { k.lantern = h.day; K.reward(30); K.save(); }
   }

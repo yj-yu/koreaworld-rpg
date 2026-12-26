@@ -13,6 +13,8 @@ import { detectRegion, seasonalUtility, housingShareOf } from '../lib/kr-life-ec
 import { tenureOf, publicRent } from '../lib/tenure.js';
 import { carTax } from '../lib/car-tax.js';
 import { holdTax } from '../lib/holding-tax.js';
+import { debtOf, monthInterest } from '../lib/household-debt.js';
+import { savingsInterest } from '../lib/savings-interest.js';
 import { netPay, takeHome, yearEnd, YEAR_END, hiSettle, holBonus, eitc, EITC, npOn, NP_AVG_MAN, workPension, oldPension, OLD_PEN_IDLE, OLD_PEN_NONE, propTax, resTax, childAllow, wageK, oldIncK, dispK } from '../lib/kr-paycheck.js';
 import { CTC, childCredit, creditAsset } from '../lib/kr-paycheck.js';
 export const STORE = 'seoulworld-rpg.body.v1';
@@ -313,11 +315,14 @@ const spendLuck = (n, cycle) => { const s = 'sp' + (n.uuid || n.name || '') + ':
 //   같은 나이 안의 차이는 추정: 소득 탄력성 STOCK_EL, 로그 표준편차 STOCK_SD (조사의 순자산 평균 / 중앙값 2.05배에서 어림)
 export const STOCK = [3913, 7715, 12028, 14350, 10260], STOCK_INC = [4715, 7437, 9619, 9852, 5866], STOCK_EL = .7, STOCK_SD = 1.05;
 const STOCK_NET = .7; /* 모형의 실수령을 조사의 세전 가구소득에 맞추는 비율 (서울 거리 시민으로 재어 고른 추정. 모형에는 이자, 임대, 자녀가 주는 돈이 없다) */
+/** 같은 나이 가구 평균에 대한 소득의 비. income 은 가구의 한 달 실수령(원) */
+const incomeRel = (n, income) => income * 12 / 1e4 / (STOCK_INC[stockRow(n)] * STOCK_NET);
+const stockRow = n => Math.max(0, Math.min(4, Math.floor((+n.age || 35) / 10) - 2));
 /** 가구가 모아 둔 돈(원, 추정). income 은 가구의 한 달 실수령(원) */
 export function stockOf(n, income) {
-  const i = Math.max(0, Math.min(4, Math.floor((+n.age || 35) / 10) - 2)), s = 'st' + (n.uuid || n.name || '');
+  const i = stockRow(n), s = 'st' + (n.uuid || n.name || '');
   const z = Math.sqrt(-2 * Math.log(1 - unit(s))) * Math.cos(2 * Math.PI * unit(s + 'b'));
-  const r = Math.max(.05, income * 12 / 1e4 / (STOCK_INC[i] * STOCK_NET)) ** STOCK_EL;
+  const r = Math.max(.05, incomeRel(n, income)) ** STOCK_EL;
   return Math.round(STOCK[i] * r * Math.exp(STOCK_SD * Math.max(-2.5, Math.min(2.5, z)) - STOCK_SD * STOCK_SD / 2)) * 1e4;
 }
 export function monthOf(n, now = null) {
@@ -347,7 +352,11 @@ export function monthOf(n, now = null) {
   const { ei, cc } = creditsOf(n, gross, sp, job && month === EITC.m, childAgeOf(n, fam), tn);
   // 설날, 추석 앞 월급날이면 회사에 따라 명절 상여(kr-paycheck holBonus, 추정)
   const hb = wj && month ? holBonus(gross, n.uuid || n.name || '', kd(now).y, month, CIVIL.test(n.occupation || '')) : { won: 0, kind: '' }; /* 공무원은 명절휴가비 */
-  return { net, pen, C, save: net + pen - C, stock: kept ? 0 : stockOf(n, inc + (sp?.net || 0)), sp, region: reg.label, costIdx: reg.costIdx, housingShare, util, gross: pc ? gross : 0, ins: pc?.ins || 0, tax: pc?.tax || 0, ye, hi, hb: hb.won, hbKind: hb.kind, ei, cc, np: !job && npOn(n.age, t), pt: month && share >= .5 ? propTax(tn, reg.rentIdx, n.uuid || n.name || '', month) : 0, rt: month ? resTax(reg.id, month, share >= .5) : 0, ct: month && share >= .5 && !kept ? carTax(reg.id, n.uuid || n.name || '', kd(now).y, month) : 0 /* 자동차세: 부모와 살거나 용돈, 생계급여로 지내는 몸은 차가 없다고 봄 */, jt: month && share >= .5 && !kept ? holdTax(tn, reg.id, n.uuid || n.name || '', month) : 0 /* 종합부동산세: 생활비가 아니라 저축에서 */, rentIdx: reg.rentIdx, regId: reg.id, head: share >= .5, ca: now != null ? caOf(n, fam, reg.id, now) : 0, tenure: tn, pub: publicRent(n, reg.id, tn) }; /* 재산세는 가구 살림을 맡은 사람(head)만 */
+  // 빌린 돈의 이자(lib/household-debt.js): 가구 살림을 맡은 사람이 달마다 저축에서 낸다
+  const home = inc + (sp?.net || 0), debt = share >= .5 && !kept ? debtOf({ age: n.age, tenure: tn, regionId: reg.id, rel: incomeRel(n, home), seed: n.uuid || n.name || '' }) : 0;
+  // 모아 둔 돈의 이자(lib/savings-interest.js)도 같은 사람의 저축에 쌓인다
+  const stock = kept ? 0 : stockOf(n, home);
+  return { net, pen, C, save: net + pen - C, debt, li: -monthInterest(debt, home) || 0, si: share >= .5 ? savingsInterest(stock) : 0, stock, sp, region: reg.label, costIdx: reg.costIdx, housingShare, util, gross: pc ? gross : 0, ins: pc?.ins || 0, tax: pc?.tax || 0, ye, hi, hb: hb.won, hbKind: hb.kind, ei, cc, np: !job && npOn(n.age, t), pt: month && share >= .5 ? propTax(tn, reg.rentIdx, n.uuid || n.name || '', month) : 0, rt: month ? resTax(reg.id, month, share >= .5) : 0, ct: month && share >= .5 && !kept ? carTax(reg.id, n.uuid || n.name || '', kd(now).y, month) : 0 /* 자동차세: 부모와 살거나 용돈, 생계급여로 지내는 몸은 차가 없다고 봄 */, jt: month && share >= .5 && !kept ? holdTax(tn, reg.id, n.uuid || n.name || '', month) : 0 /* 종합부동산세: 생활비가 아니라 저축에서 */, rentIdx: reg.rentIdx, regId: reg.id, head: share >= .5, ca: now != null ? caOf(n, fam, reg.id, now) : 0, tenure: tn, pub: publicRent(n, reg.id, tn) }; /* 재산세는 가구 살림을 맡은 사람(head)만 */
 }
 /** 가구의 한 달 소득(만원, 세전 어림): 마음 모형(npc/psyche.js)이 지갑과 같은 소득을 보게 한다. 부모와 살거나 용돈으로 지내면 부모 소득을 모르므로 0.
  *  마음의 바탕값은 날마다 바뀌지 않고 시작 화면 카드(public/who)에도 구워 두므로, 요율은 정해 둔 날(MIND_T)의 것을 쓴다. 161회차 */
@@ -414,7 +423,7 @@ export function settleWallet(n, won, h, now = Date.now(), adv = 0) {
       adv -= advance;
       w += net - save + extra - advance;
       inc += net + extra - advance;
-      sav += save + mo.jt; // 종합부동산세는 모아 둔 돈에서 낸다
+      sav += save + mo.jt + mo.li + mo.si; // 종합부동산세와 대출 이자는 모아 둔 돈에서 내고, 예금 이자는 거기에 쌓인다
       if (w < 0) { sav += w; w = 0; } // 추가 납부가 잔액보다 크면 저축에서
       pay++;
       ye += extra;

@@ -153,7 +153,10 @@ export function createBusService({ origin, get }) {
     let base = nodes.length, top = 0;
     for (let i = lo; i < hi; i++) { base = min(base, edges[i].u, edges[i].v); top = max(top, edges[i].u, edges[i].v); }
     const size = max(1, top - base + 1), count = 4 * (hi - lo) + 8;
-    const heap = { seen: new Uint32Array(size), dist: new Float64Array(size), prev: new Int32Array(size), costs: new Float64Array(count), ids: new Int32Array(count), base, edges, nodes, e0: lo, stamp: 0, cap: 0 };
+    // The search marks what it has seen with a number that goes up at every search (regional.js busPath), so its lists never need to be new.
+    // The same lists serve as long as the roads are the same: a new set every 500 m of flight was 15 MB waiting for the collector.
+    const kept = web && web.edges === edges && web.nodes === nodes && web.base === base && web.e0 === lo && web.seen.length === size && web.costs.length === count;
+    const heap = kept ? web : { seen: new Uint32Array(size), dist: new Float64Array(size), prev: new Int32Array(size), costs: new Float64Array(count), ids: new Int32Array(count), base, edges, nodes, e0: lo, stamp: 0, cap: 0 };
     web = heap;
     const legs = new Map(), leg = (a, b, cap) => {
       const k = a.id + ',' + b.id; let w = legs.get(k);

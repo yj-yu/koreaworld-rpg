@@ -1,0 +1,19 @@
+{
+  "id": "goesan-middle-school-main-hall",
+  "kind": "landmark",
+  "name": "Old Main Hall of Goesan Middle School (괴산중학교 구 본관)",
+  "files": [
+    "models/heroes/goesan-middle-school-main-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.783651,
+    36.797271
+  ],
+  "notes": "Built in 1949 by Korean builders soon after the liberation for the middle school opened in 1946, the only stone school house of the province; 77 m long, one storey, 725.06 m2, faced with granite quarried nearby. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0003540000000-33; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: depth (the mapped outline is a little larger than the recorded area), heights, numbers of windows and doors on the long sides, the roof covering, which end the photographs show (taken as the eastern one from the light), and the other end, made alike."
+}

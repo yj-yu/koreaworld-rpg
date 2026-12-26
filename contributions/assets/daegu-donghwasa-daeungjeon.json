@@ -1,0 +1,19 @@
+{
+  "id": "daegu-donghwasa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Donghwasa Temple, Daegu (대구 동화사 대웅전)",
+  "files": [
+    "models/heroes/daegu-donghwasa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.704241,
+    35.993219
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0015630000000|22, compared by eye with its official photographs. Documented: rebuilt between 1727 and 1732, three bays by three, hip and gable roof, bracket sets on and between the columns, doors of carved flower lattice in several colours, columns of trunks left undressed. Also documented (https://encykorea.aks.ac.kr/Article/E0016912): tall terrace of dressed stones in courses, natural foundation stones, three bracket steps outside with tongues that turn up. Place, heading and the 20 by 18.6 m of the eaves follow the mapped outline. From the photographs by eye: half round stone stair, plain leaves at the sides and flower leaves in the middle of each bay, white line round the doors, the middle bay standing open, black board with gilt letters, broad verse boards, two table stones, pairs of banner stones, notice boards. Estimated: bay widths, heights (terrace drawn narrower than the eaves to keep clear of the building beside it), how each trunk bends, sets between the columns (left out at the rear to save geometry), side and rear walls, the height of the terrace on sloping ground."
+}

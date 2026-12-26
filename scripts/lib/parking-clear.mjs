@@ -4,8 +4,11 @@
 // scripts/bake-alley-parking.mjs가 자리를 고를 때, tests/parking-crossings.mjs가 검사할 때 쓴다.
 const XW = 3.6, XW_CLEAR = 10, PAD_CLEAR = 1, CORNER = 5;
 export function parkingClearZones(roadLists, crossingsBuf) {
-  const node = new Map(), ways = [], pads = [], corners = [];
-  for (const roads of roadLists) for (const r of roads) if (r.c <= 4 && !(r.flags & 1)) {
+  const node = new Map(), ways = [], pads = [], corners = [], walks = [];
+  for (const roads of roadLists) for (const r of roads) {
+    if (r.flags & 1) continue;
+    if (r.c === 6 || r.c === 7) addWalk(walks, r);
+    if (r.c > 4) continue;
     const P = []; for (let i = 0; i < r.pts.length; i += 2) P.push([r.pts[i], r.pts[i + 1]]);
     const wi = ways.push({ w: r.w, P }) - 1;
     P.forEach((p, i) => { const k = Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2); (node.get(k) || node.set(k, [p[0], p[1], []]).get(k))[2].push([wi, i]); });
@@ -31,8 +34,38 @@ export function parkingClearZones(roadLists, crossingsBuf) {
     pads.push([x - ux * 1.8, z - uz * 1.8, ux, uz, crossingsBuf[q + 12] / 10, -XW_CLEAR, XW + XW_CLEAR]);
   }
   // 판 = [시작 x, z, 방향 ux, uz, 반폭, 길이 방향 시작, 끝]: 그 길 차도 폭(반폭 + 0.3 m) 안, 시작~끝 사이면 걸림
-  const all = [...pads, ...corners], grid = new Map();
-  for (const p of all) { const ex = p[0] + p[2] * p[6], ez = p[1] + p[3] * p[6]; for (let gx = Math.floor((Math.min(p[0], ex) - 25) / 50); gx <= Math.floor((Math.max(p[0], ex) + 25) / 50); gx++) for (let gz = Math.floor((Math.min(p[1], ez) - 25) / 50); gz <= Math.floor((Math.max(p[1], ez) + 25) / 50); gz++) { const k = gx + ',' + gz; (grid.get(k) || grid.set(k, []).get(k)).push(p); } }
+  return { pads: pads.length, corners: corners.length, walks: walks.length,
+    hit: zoneHit([...pads, ...corners, ...walks]) };
+}
+
+// Include mapped pedestrian ways, paths and steps, even when they run
+// parallel to a service lane. These bands use the stored full width, the
+// existing 30 cm side allowance and a walker's radius at the ends.
+// Only at grade. A path on a bridge does not reserve the space beneath it.
+function addWalk(out, { pts, w }) {
+  for (let i = 2; i < pts.length; i += 2) {
+    const x = pts[i - 2], z = pts[i - 1], dx = pts[i] - x, dz = pts[i + 1] - z;
+    const d = Math.hypot(dx, dz);
+    if (d > 0 && w > 0) out.push([x, z, dx / d, dz / d, w / 2, -.35, d + .35]);
+  }
+}
+
+function zoneHit(all) {
+  const grid = new Map(), cell = x => Math.floor(x / 50);
+  for (const p of all) {
+    const [x,z,dx,dz,hw,a,b] = p;
+    // Index both ends, including a negative run-in at a crossing.
+    // Four metres cover a car half-diagonal plus the side allowance.
+    const x0 = x + dx * a, x1 = x + dx * b, z0 = z + dz * a, z1 = z + dz * b;
+    const reach = hw + 4;
+    for (let i = cell(Math.min(x0,x1) - reach); i <= cell(Math.max(x0,x1) + reach); i++) {
+      for (let j = cell(Math.min(z0,z1) - reach); j <= cell(Math.max(z0,z1) + reach); j++) {
+        const k = i + ',' + j;
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(p);
+      }
+    }
+  }
   // 차(가운데 x, z, 앞 방향 fx, fz, 반 길이 hl, 반 폭 hd) 직사각형과 구역 직사각형이 겹치는가(분리축 4개)
   const hitOne = (x, z, fx, fz, hl, hd, [px, pz, dx, dz, hw, u0, u1]) => {
     const ul = (u1 - u0) / 2, vw = hw + .3, cx = px + dx * (u0 + ul) - x, cz = pz + dz * (u0 + ul) - z;
@@ -40,9 +73,9 @@ export function parkingClearZones(roadLists, crossingsBuf) {
     for (const [ax, az, rb] of [[dx, dz, ul], [-dz, dx, vw]]) if (Math.abs(cx * ax + cz * az) >= rb + hl * Math.abs(fx * ax + fz * az) + hd * Math.abs(fz * ax - fx * az)) return false;
     return true;
   };
-  return {
-    pads: pads.length, corners: corners.length,
-    hit: (x, z, fx, fz, hl, hd) => { const a = grid.get(Math.floor(x / 50) + ',' + Math.floor(z / 50)); return !!a && a.some(p => hitOne(x, z, fx, fz, hl, hd, p)); },
+  return (x, z, fx, fz, hl, hd) => {
+    const list = grid.get(cell(x) + ',' + cell(z));
+    return !!list && list.some(p => hitOne(x, z, fx, fz, hl, hd, p));
   };
 }
 

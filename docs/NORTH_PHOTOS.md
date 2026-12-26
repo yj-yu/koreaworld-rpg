@@ -27,6 +27,7 @@ These links to Wikimedia Commons are grouped by place and visual detail. Years i
 | 원산 / Wonsan | 해상산책로의 주탑, 해안선과 건물 높이 / Suspension portals, shoreline and building heights | [1 (2019)](https://commons.wikimedia.org/?curid=141027870), [2 (2019)](https://commons.wikimedia.org/?curid=141027872), [3 (2019)](https://commons.wikimedia.org/?curid=141027874), [4 (2010)](https://commons.wikimedia.org/?curid=31724825), [5 (2010)](https://commons.wikimedia.org/?curid=31724904), [6 (2010)](https://commons.wikimedia.org/?curid=31724903), [7 (2010)](https://commons.wikimedia.org/?curid=31724900), [8 (2010)](https://commons.wikimedia.org/?curid=31724901), [9 (2010)](https://commons.wikimedia.org/?curid=31724902), [10 (2010)](https://commons.wikimedia.org/?curid=31724899), [11](https://commons.wikimedia.org/?curid=49518225) |
 | 신의주 / Sinuiju | 철교의 가새, 철도와 차도의 배치 / Bracing and shared road and rail deck | [1 (2016)](https://commons.wikimedia.org/?curid=115316784), [2 (2012)](https://commons.wikimedia.org/?curid=25793662), [3](https://commons.wikimedia.org/?curid=2095296), [4 (2017)](https://commons.wikimedia.org/?curid=60983423), [5 (2018)](https://commons.wikimedia.org/?curid=99576042) |
 | 함흥 / Hamhung | 넓은 중앙 녹지, 극장 지붕과 주거지 / Planted medians, theatre roof and housing | [1 (2015)](https://commons.wikimedia.org/?curid=47775541), [2 (2015)](https://commons.wikimedia.org/?curid=47775549), [3 (2015)](https://commons.wikimedia.org/?curid=47775567), [4 (2015)](https://commons.wikimedia.org/?curid=47775563), [5 (2015)](https://commons.wikimedia.org/?curid=47775582), [6 (2015)](https://commons.wikimedia.org/?curid=47775592), [7 (2015)](https://commons.wikimedia.org/?curid=75726647), [8 (2012)](https://commons.wikimedia.org/?curid=21910278), [9](https://commons.wikimedia.org/?curid=38335227), [10](https://commons.wikimedia.org/?curid=38587967), [11 (2015)](https://commons.wikimedia.org/?curid=48730873), [12 (2015)](https://commons.wikimedia.org/?curid=47775529), [13 (2014)](https://commons.wikimedia.org/?curid=36440317), [14 (2010)](https://commons.wikimedia.org/?curid=17907374), [15 (2014)](https://commons.wikimedia.org/?curid=33778633), [16 (2015)](https://commons.wikimedia.org/?curid=48730740), [17 (2013)](https://commons.wikimedia.org/?curid=29462795), [18 (2010)](https://commons.wikimedia.org/?curid=31724830) |
+| 장천리 농장마을 / Jangchon-ri Farm Village | 단층집 기단과 창호, 지붕 온수기, 공동주택 발코니와 층수 / Plinths, joinery, solar water heaters and balcony bays | [집 앞 / Yle](https://yle.fi/a/3-8860905), [지붕과 마을 전경 / Korea Today, November 2015, pp. 34 to 36](https://bannedthought.net/Korea-DPRK/KoreaToday/2015/KoreaToday-2015-11.pdf#page=36), [마당 / Washington Post](https://www.washingtonpost.com/world/asia_pacific/a-model-farm--with-few-farmers--in-north-korea/2016/05/04/1b6d542c-11fd-11e6-a9b5-bf703a5a7191_story.html), [방문 기록 / Farm visit](https://www.kancc.org/bbs/board.php?bo_table=news&page=9&wr_id=9584), [단층 / House](https://www.openstreetmap.org/way/1248926313), [공동주택 / Block](https://www.openstreetmap.org/way/627536922) |
 | 청진극장 / Chongjin Theatre | 유리벽 곡률과 현관, 계단, 초록 지붕 / Curved glazing, entrance, stairs and green roofs | [보도 사진 / News1, 2021](https://m.news.nate.com/view/20211002n02393), [청년공원과 극장 / RFA, 2023](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html), [평면 / Plan](https://www.openstreetmap.org/way/1150527799) |
 | 청진 해안 서쪽 / Western seafront in Chongjin | 긴 건물의 위치와 이웃 지붕, 그림자 비교 / Roof size, neighbours and shadow check | [지도 / Plan](https://www.openstreetmap.org/way/104016147), [Sentinel-2 L2A 2025-09-15](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2C_52TEM_20250915_0_L2A), [2025-09-27](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_52TEM_20250927_0_L2A), [2026-06-02](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2C_52TEM_20260602_0_L2A) |
 | 청진 포항광장 남쪽 / South of Pohang Plaza | 둥근 모서리를 감싼 창띠, 옥상 이중 격자, 뒤쪽으로 낮아지는 주황 날개동 / Continuous bands, open roof frames, stepped orange wings | [공사 중 / Construction](https://abandonedkansai.com/2014/01/28/north-korea-revisited-day-2-hoeryong-chongjin/), [광장 / View from the square](https://koryogroup.com/travel-guide/chongjin-central-square-north-korea-travel-guide), [교차로 / Crossing](https://www.koreakonsult.com/Attraction_Chongjin_eng.html), [서쪽 / West](https://www.openstreetmap.org/way/739667796), [동쪽 / East](https://www.openstreetmap.org/way/1083515283), [해안 방향 / Coast, Sentinel-2 L2A 2026-06-02](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2C_52TEM_20260602_0_L2A) |
@@ -906,3 +907,54 @@ Compare the [square and bank entrance](https://www.38north.org/2014/12/rfrank121
 2026년 9월 12일 [Copernicus Sentinel-2 L2A](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_52TFM_20260912_0_L2A)의 10m 자연색 영상은 큰 지붕과 광장의 상대 위치를 확인하는 데만 썼다. 사진이나 위성 영상은 게임에 넣지 않았다.
 
 The 10 m true-colour image from [Copernicus Sentinel-2 L2A, 12 September 2026](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_52TFM_20260912_0_L2A) supports only the broad positions of the square and large roofs. No photos or satellite pixels ship with these models.
+
+<a id="jangchon-yards"></a>
+
+### 장천리의 집 앞 / Garden gates at Jangchon
+
+- [Yle, 2016](https://yle.fi/a/3-8860905), 청록색 덮개, 네모난 문기둥, 지지대와 신발 / Turquoise coping, square gateposts, hoops over the greens and shoes at the steps.
+- [2015년 방문 사진 / 2015 farm visit](https://www.kancc.org/bbs/board.php?bo_table=news&page=9&wr_id=9584), 흰 격자 담장과 가는 기둥, 앞마당의 채소 / White pierced panels, slender piers and vegetable beds.
+- [마당과 대문 / Yard and gate](https://www.washingtonpost.com/world/asia_pacific/a-model-farm--with-few-farmers--in-north-korea/2016/05/04/1b6d542c-11fd-11e6-a9b5-bf703a5a7191_story.html), 낮은 철제 대문과 두둑 사이의 길 / Low metal gates and the path by the planting.
+- OpenStreetMap, [단층집 / House](https://www.openstreetmap.org/way/1248926337), [좁은 앞길 / Narrow frontage](https://www.openstreetmap.org/way/1248926372)
+
+<a id="jangchonwon"></a>
+
+### 장천원 / Jangchon Health Complex
+
+- [2015년 현장 사진 / 2015 visit](https://www.kancc.org/bbs/board.php?bo_table=news&page=9&wr_id=9584), 녹색 띠와 말린 끝, 안쪽 기둥과 색고리, 붉은 미끄럼틀 / Green ribbons with rolled ends, banded columns and rings around the courtyard, red slide.
+- [Korea Today, November 2015, pp. 35 to 36](https://bannedthought.net/Korea-DPRK/KoreaToday/2015/KoreaToday-2015-11.pdf#page=37), 암벽, 수영장 가장자리와 파라솔, 영문 이름 / Climbing wall, pool rim, parasols and English name.
+- OpenStreetMap, [외곽과 안뜰 / Walls and court](https://www.openstreetmap.org/way/627604243), [큰 수영장 / Main pool](https://www.openstreetmap.org/way/627604244), [작은 수영장 / Small pool](https://www.openstreetmap.org/way/627604245), [순환 보도 / Ring path](https://www.openstreetmap.org/way/1249294458)
+
+<a id="inpungwon"></a>
+
+### 강계 인풍원 / Inpung Health Complex, Kanggye
+
+- [2015년 강계 사진](https://kancc.org/bbs/board.php?bo_table=data&wr_id=1799). 밝은 벽과 기와지붕, 강변 난간과 화단은 비스듬히 찍힌 낮 사진을 보고 그렸다. 야경은 지붕과 현관을 밝히는 조명의 색과 범위를 정하는 데 썼다.
+- [조선화보 2015년 3월호, PDF 22쪽](https://bannedthought.net/Korea-DPRK/PictorialKorea/2015/PK2015-03-OCR.pdf#page=22). 현관 기둥의 간격과 두 층의 난간, 현판과 양옆의 창을 대조했다. [지도 건물 w263842669](https://www.openstreetmap.org/way/263842669)의 윤곽에 맞추어 남서쪽의 건물 뒤와 강을 향한 앞면을 구분했다.
+- Sentinel-2 L2A 가시광 영상에서 2025년 8월 12일과 2026년 5월 14일, 9월 11일, 9월 16일의 강줄기와 시가지 방향을 비교했다. 화소 하나가 10 m라서 개별 기둥이나 담의 위치를 읽을 수 없다. 외벽 뒤편, 지붕의 연결, 층고, 계단과 길의 폭, 화단과 가로등의 위치는 추정이다.
+
+The oblique daylight and night views from [Kanggye in 2015](https://kancc.org/bbs/board.php?bo_table=data&wr_id=1799) show the pale walls, tiled gables, low planting beds and the railing along the river. Compare the column rhythm, balcony rails, sign and flanking windows with [Korea, March 2015, PDF page 22](https://bannedthought.net/Korea-DPRK/PictorialKorea/2015/PK2015-03-OCR.pdf#page=22). The front faces the river on the northeast side of [the mapped footprint](https://www.openstreetmap.org/way/263842669).
+
+The visible bands in Sentinel-2 L2A scenes from 12 August 2025, 14 May and 11 and 16 September 2026 show the river bend and the orientation of the neighbourhood. At 10 m per pixel they cannot locate columns or a fence. The rear elevations, roof joins, floor heights, stair and footpath widths, planting and lamps are estimates. The model uses original geometry and painted details.
+
+<a id="kosan"></a>
+
+### 고산과수종합농장 / Kosan Combined Fruit Farm
+
+- [2013년 농장과 위성사진 / Field and satellite views in 2013](https://nkleadershipwatch.wordpress.com/2013/06/04/kim-jong-un-visits-kosan-fruit-farm/). 저수지와 농로, 흰 지주가 늘어선 간격 / Reservoir, farm road grid and lines of white posts.
+- [조선화보 2016년 11월, PDF 3쪽 / Korea, November 2016, PDF page 3](https://bannedthought.net/Korea-DPRK/PictorialKorea/2016/PK2016-11-OCR.pdf#page=3). 나무 높이, 열매와 상자의 비례 / Height of the trees and the proportions of the fruit and crates.
+- [2023년 농장 사진 / Farm photographs published in 2023](https://www.kancc.org/bbs/board.php?bo_table=news&page=605&wr_id=37716). 봄꽃과 붉은 사과, 흰 상자에 난 구멍과 손잡이, 경운기의 파란 몸체와 녹색 짐칸 / Blossoms, ripe fruit, open crate lattice, blue tiller and green trailer.
+- [2024년 10월 화보, PDF 29쪽 / October 2024, PDF page 29](https://assets.korearisk.com/uploads/sites/5/2024/10/DPR-Korea-2024-1001.pdf#page=29). 수확철 낮은 가지와 농장 전경 / Low branches at harvest and the view over the fields.
+- OpenStreetMap, [서쪽 / west](https://www.openstreetmap.org/way/254651415), [동쪽 / east](https://www.openstreetmap.org/way/806169398), [북쪽 / north](https://www.openstreetmap.org/way/806169399), [남쪽 / south](https://www.openstreetmap.org/way/254644744). Sentinel-2 L2A 52SCJ, 2025-06-22 and 2026-05-01. 10 m 영상에서 확인되는 것은 농로가 나눈 큰 구획이다. 나무와 기계의 실제 위치까지 알 수 없다. / The 10 m images show the broad field divisions along the lanes. The positions of individual trees and machinery are estimates.
+
+<a id="chongjin-walk"></a>
+
+### 청진청년공원 남쪽 정원길 / Gardens south of Chongjin Youth Park
+
+- [2023년 9월 20일 위성사진과 이전 모습, 자유아시아방송](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). 유원지 확장 전후를 비교해 정원길에 남은 옛 건물 12동을 지도에서 걷어 냈다. 긴 화단의 안쪽 무늬와 원형 화단의 위치를 읽었다.
+- OpenStreetMap [w1230298835](https://www.openstreetmap.org/way/1230298835)부터 [w1230298839](https://www.openstreetmap.org/way/1230298839)까지의 화단 다섯 곳과 [w1362702605](https://www.openstreetmap.org/way/1362702605)의 원을 따랐다. 가로지르는 보행로는 w1211674760, w1211674761, w1211674765, w1211674766을 참고했다.
+- Sentinel-2 L2A 52TEM 가시광 영상에서 2025년 9월 15일, 18일, 27일과 2026년 6월 2일의 녹지와 공터를 비교했다. 10 m 화소로는 벤치나 등을 구분할 수 없다. [청진 중앙광장 사진](https://koryogroup.com/travel-guide/chongjin-central-square-north-korea-travel-guide)에서 엇갈리게 깐 포장돌을 참고했다. 정원길의 색과 식재, 등과 벤치의 모양과 위치는 추정이다.
+
+The [before and after views published by RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html) show the expansion and the outline of the planted beds on 20 September 2023. Twelve old building volumes stood in the way. The axes use OpenStreetMap ways 1230298835 through 1230298839, 1362702605 and the four transverse paths listed above.
+
+Visible bands in Sentinel-2 L2A tile 52TEM from 15, 18 and 27 September 2025 and 2 June 2026 help distinguish vegetation and open ground. At 10 m per pixel they cannot resolve furniture. The staggered paving draws on [photographs of Chongjin's central square](https://koryogroup.com/travel-guide/chongjin-central-square-north-korea-travel-guide). Bed colours, planting, lamps and seating along this walk are estimates.

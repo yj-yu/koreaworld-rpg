@@ -1,0 +1,104 @@
+{
+ "hero": {
+  "id": "daegu-pagyesa-wontongjeon",
+  "name": "대구 파계사 원통전",
+  "gu": "대구 동구",
+  "lat": 36.001574,
+  "lon": 128.64111,
+  "h": 9,
+  "exclusionRadius": 12,
+  "exclusionOutline": [
+   [
+    -6.69,
+    2.78
+   ],
+   [
+    -7.08,
+    2.66
+   ],
+   [
+    -4.23,
+    -6.72
+   ],
+   [
+    7.25,
+    -3.23
+   ],
+   [
+    4.23,
+    6.72
+   ],
+   [
+    3.85,
+    6.6
+   ],
+   [
+    2.75,
+    10.24
+   ],
+   [
+    -1.08,
+    9.08
+   ],
+   [
+    -1.63,
+    10.9
+   ],
+   [
+    -4.69,
+    9.97
+   ],
+   [
+    -4.14,
+    8.15
+   ],
+   [
+    -7.97,
+    6.99
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 497.41,
+ "meta": {
+  "id": "daegu-pagyesa-wontongjeon",
+  "r": 12,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.8,
+  "glb": "models/heroes/daegu-pagyesa-wontongjeon.glb",
+  "ry": -0.2945,
+  "coll": [
+   [
+    -5.7,
+    5.7,
+    -4.2,
+    4.95,
+    1.05
+   ],
+   [
+    -3.95,
+    3.95,
+    -3.07,
+    3.08,
+    7.05
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.001574,
+  128.64111,
+  15,
+  "실제 건물 대구 파계사 원통전"
+ ],
+ "i18n": {
+  "대구 파계사 원통전": "Wontongjeon Hall of Pagyesa Temple, Daegu",
+  "대구 동구": "Dong-gu, Daegu"
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "cheorwon-jeil-church-ruins",
+  "kind": "landmark",
+  "name": "Old Cheorwon Jeil Church Ruins (구 철원 제일교회)",
+  "files": [
+    "models/heroes/cheorwon-jeil-church-ruins.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.203696,
+    38.250665
+  ],
+  "notes": "Registered heritage no. 23 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0000230000000/32): church of 1936 on a hillside by the road, mostly destroyed in the Korean War, what stands are thick walls of volcanic stone and cement, 292.8 m2. Granite piers and steps of the entrance, the arched doorway with plaster, dark rubble walls and two tall stumps follow the official photographs. The map has no outline: the plan of 13 x 22.5 m is laid out from the registered area, and its heading (front down the slope towards the road), the course and height of the side and rear walls, the place of the stumps and the fallen stones are estimated. The hillside is levelled under the walls."
+}

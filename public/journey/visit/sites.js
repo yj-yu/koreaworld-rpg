@@ -12,6 +12,10 @@ export const SITES = [
   { id: 'gamcheon', name: '감천문화마을', at: [35.0975, 129.0106], r: 700, do: { tour: 'gamcheon', climb: 'stars', photo: [35.09772, 129.00864, 134] } },
   { id: 'gyeongju', name: '경주', at: [35.8357, 129.2185], r: 1900, do: { hanbok: [35.83735, 129.21085], photo: [35.83514, 129.21912, 12], tour: 'silla' } },
   { id: 'bulguksa', name: '불국사', at: [35.7893, 129.3315], r: 420, do: { pig: [35.78988, 129.33158], stones: [35.79052, 129.33138], round: [[35.78996, 129.33197], [35.79000, 129.33222]], photo: [35.78945, 129.33175, 0] } },
+  // The capes of the east coast on the way to the first sunrise; what else there is to do at them: public/visit/east
+  { id: 'homigot', name: '호미곶', at: [36.0768, 129.5690], r: 420, do: { sunrise: [36.07669, 129.5693] } },
+  { id: 'ganjeolgot', name: '간절곶', at: [35.3590, 129.3605], r: 420, do: { sunrise: [35.35878, 129.36091] } },
+  { id: 'jeongdongjin', name: '정동진', at: [37.6866, 129.0378], r: 420, do: { sunrise: [37.68671, 129.03818] } },
   { id: 'jeonju', name: '전주 한옥마을', at: [35.8151, 127.1521], r: 750, do: { hanbok: [35.8146, 127.1507], photo: [35.8146, 127.14985, 0] } },
   { id: 'suwon', name: '수원 화성', at: [37.2843, 127.0168], r: 1500, do: { archery: [37.28855, 127.0238], tour: 'hwaseong', hanbok: [37.2817, 127.01555], photo: [37.2872, 127.0184, 333] } },
   // The peak itself is wooded in our land cover: its list points to the open beach across the bay, where people also wait

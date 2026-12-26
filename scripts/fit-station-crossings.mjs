@@ -150,11 +150,11 @@ export function syncCrossingParking(bytes,write,roads=roadLists()) {
     const file=new URL(f,dir), src=fs.readFileSync(file);
     const result=clearParkedTile(src,+m[1],+m[2],zone);
     if(src.equals(result)) continue;
-    assert.ok(write,'parking near a crossing or corner in '+f+'. Run fit-station-crossings.mjs --write');
+    assert.ok(write,'parking on a path or near a crossing or corner in '+f+'. Run fit-station-crossings.mjs --write');
     replaceFile(file,result);
     removed+=(src.length-result.length)/6;
   }
-  if(removed) console.log('Cleared simulated parking spaces at crossings',removed);
+  if(removed) console.log('Cleared simulated parking spaces along paths and at crossings',removed);
 }
 
 function replaceFile(file,result) {

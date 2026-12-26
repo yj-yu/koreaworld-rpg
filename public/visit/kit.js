@@ -1,7 +1,9 @@
 // What the modules of this folder share: map to world, one merged mesh from simple shapes, people, money, words, saved progress.
+import { samePlayer, visitor } from '../lib/visitor.js';
 import { loadPerson, releaseCitizen, keepDoing } from '../npc/citizen-double.js';
 
-export const xz = (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950];
+import { xz } from './places.js';
+export { xz };
 const lin = hex => [hex >> 16 & 255, hex >> 8 & 255, hex & 255].map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
 const G = () => globalThis.__game;
 
@@ -42,11 +44,11 @@ export function shapes(THREE) {
 }
 
 export function makeKit({ THREE, scene, place }) {
-  const made = [], people = new Set();
+  const made = [], people = new Set(), visit = new AbortController();
   const K = {
-    THREE, scene, place, G, xz, shapes: () => shapes(THREE), keepDoing,
+    THREE, scene, place, G, xz, signal: visit.signal, shapes: () => shapes(THREE), keepDoing,
     L: (s, slots) => { let t = globalThis.__i18n?.tr?.(s) ?? s; for (const k in slots || {}) t = t.replaceAll('{' + k + '}', slots[k]); return t; },
-    say: (s, slots) => G().toast?.(K.L(s, slots)),
+    say: (s, slots) => !visit.signal.aborted && G().toast?.(K.L(s, slots)),
     /** adds to the world and gives it back in clear() */
     show(o) { scene.add(o); made.push(o); return o; },
     drop(o) { o.removeFromParent(); o.traverse?.(q => { q.geometry?.dispose(); for (const m of [q.material].flat()) { m?.map?.dispose(); m?.dispose?.(); } }); const i = made.indexOf(o); if (i >= 0) made.splice(i, 1); },
@@ -54,24 +56,44 @@ export function makeKit({ THREE, scene, place }) {
     ground: (x, z, y) => G().surfaceAt(x, z, (y ?? G().heightAt(x, z)) + .6, 1.2),
     hour: () => G().clockH?.() ?? 12,
     kst: () => new Date(Date.now() + 9 * 36e5),
-    onFoot: () => { const { st, traffic, interact } = G(); return st.mode === 'walk' && !st.seat && !st.home?.active && !traffic?.riding && !interact?.inside; },
+    onFoot: () => { const { st, traffic, interact } = G(); return st.mode === 'walk' && !st.metro && !st.seat && !st.home?.active && !traffic?.riding && !interact?.inside; },
     /** takes won from the purse. false: not enough, nothing taken */
-    async pay(won) { const q = await G().ensureQuests?.().catch(() => null); if (!q?.addWon) return true; return (q.stats?.().won ?? 0) >= won && q.addWon(-won) !== false; },
-    async reward(xp, won = 0) { (await G().ensureQuests?.().catch(() => null))?.addXp?.(xp, won); globalThis.__koopSfx?.cue?.('reward', .4); },
+    async pay(won, valid) {
+      if (visit.signal.aborted) return false;
+      const current = visitor(K);
+      const q = await G().ensureQuests?.().catch(() => null);
+      if (!current() || valid && !valid()) return false;
+      if (!q?.addWon) return false;
+      return (q.stats?.().won ?? 0) >= won && q.addWon(-won) !== false;
+    },
+    async reward(xp, won = 0) {
+      const current = visitor(K);
+      if (!current()) return;
+      const owns = samePlayer(K), q = await G().ensureQuests?.().catch(() => null);
+      if (!owns() || !q?.addXp || q.addXp(xp, won) === false) return;
+      if (current()) globalThis.__koopSfx?.cue?.('reward', .4);
+    },
     /** progress of the current body, kept in the god save under `visit`. Change it, then call K.save() */
     get kept() { const s = (globalThis.__god ||= { s: {}, sv() {} }).s; s.visit ||= {}; return s.visit[place.id] ||= {}; },
     save: () => globalThis.__god?.sv?.(),
     /** A person who stands or walks here: outfit as gear.outfit of people/wardrobe.js, or plain clothes. Returns A: { o: Group, d, step(dt, speed), leave() } */
-    async person({ id, age = 30, body = 'f', outfit = null, x, z, yaw = 0, y }) {
+    async person({ id, age = 30, body = 'f', outfit = null, x, z, yaw = 0, y }, slot) {
+      if (visit.signal.aborted) return null;
       const A = { o: new THREE.Group(), pose: { gesture: 'none', yaw }, npc: { uuid: id, age }, x, z, y: y ?? K.ground(x, z), yaw };
       A.o.name = 'visit-person'; people.add(A);
+      // 인물 관리자를 기다리는 동안에도 취소할 수 있게 한다.
+      A.leave = () => { people.delete(A); releaseCitizen(A); };
+      if (slot) slot.leave = A.leave; // 지역이 열려 있어도 가게만 벗어나면 취소한다.
       await loadPerson(A, look => ({ profile: look.archAvatar({ uuid: id, age }, `kr-${age > 59 ? 'senior' : age > 29 ? 'office' : 'youth'}-${body}`, {}), opts: { id, age, ...(outfit && { gear: { outfit } }) } }), G());
-      if (!A.d || !people.has(A)) { releaseCitizen(A); people.delete(A); return null; }
+      if (!A.d || !people.has(A)) { A.leave(); return null; }
       A.step = (dt, speed = 0) => { A.o.position.set(A.x, A.y, A.z); A.o.rotation.y = A.yaw; A.pose.yaw = A.yaw; A.d.step(dt, speed, undefined, A.pose); };
-      A.leave = () => { people.delete(A); releaseCitizen(A); A.o.removeFromParent(); };
       scene.add(A.o); A.step(0); return A;
     },
-    clear() { for (const A of [...people]) A.leave ? A.leave() : people.delete(A); for (const o of [...made]) K.drop(o); },
+    clear() {
+      visit.abort();
+      for (const A of people) A.leave();
+      for (const o of [...made]) K.drop(o);
+    },
   };
   return K;
 }

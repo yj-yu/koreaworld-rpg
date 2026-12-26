@@ -1,0 +1,84 @@
+{
+ "hero": {
+  "id": "ganghwa-jeongsusa-main-hall",
+  "name": "강화 정수사 법당",
+  "gu": "강화",
+  "lat": 37.607823,
+  "lon": 126.445354,
+  "h": 10.12,
+  "exclusionRadius": 12,
+  "exclusionOutline": [
+   [
+    -7.36,
+    3.28
+   ],
+   [
+    -7.79,
+    -4.62
+   ],
+   [
+    5.1,
+    -7.49
+   ],
+   [
+    7.55,
+    3.55
+   ],
+   [
+    8.82,
+    3.26
+   ],
+   [
+    9.49,
+    6.29
+   ],
+   [
+    -5.93,
+    9.72
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 197.09,
+ "meta": {
+  "id": "ganghwa-jeongsusa-main-hall",
+  "r": 14,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.8,
+  "glb": "models/heroes/ganghwa-jeongsusa-main-hall.glb",
+  "ry": 0.2189,
+  "coll": [
+   [
+    -5.6,
+    5.6,
+    -4.7,
+    5.35,
+    1.75
+   ],
+   [
+    -4.3,
+    4.3,
+    -4,
+    2.3,
+    7.75
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  37.607823,
+  126.445354,
+  15,
+  "실제 건물 강화 정수사 법당"
+ ],
+ "i18n": {
+  "강화 정수사 법당": "Main Hall of Jeongsusa Temple, Ganghwa",
+  "강화": "Ganghwa"
+ }
+}

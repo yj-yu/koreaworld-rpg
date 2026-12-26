@@ -1,0 +1,80 @@
+{
+ "hero": {
+  "id": "daegu-donghwasa-daeungjeon",
+  "name": "대구 동화사 대웅전",
+  "gu": "대구 동구",
+  "lat": 35.993219,
+  "lon": 128.704241,
+  "h": 12.74,
+  "exclusionRadius": 16,
+  "exclusionOutline": [
+   [
+    -10.93,
+    5.35
+   ],
+   [
+    -12.45,
+    4.87
+   ],
+   [
+    -7.08,
+    -12.1
+   ],
+   [
+    12.75,
+    -5.82
+   ],
+   [
+    6.59,
+    13.63
+   ],
+   [
+    -11.71,
+    7.83
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 504.51,
+ "meta": {
+  "id": "daegu-donghwasa-daeungjeon",
+  "r": 16,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.8,
+  "glb": "models/heroes/daegu-donghwasa-daeungjeon.glb",
+  "ry": -0.3068,
+  "coll": [
+   [
+    -9.1,
+    9.1,
+    -8,
+    8.6,
+    1.2
+   ],
+   [
+    -6.65,
+    6.65,
+    -6.1,
+    6.1,
+    9.2
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.993219,
+  128.704241,
+  19,
+  "실제 건물 대구 동화사 대웅전"
+ ],
+ "i18n": {
+  "대구 동화사 대웅전": "Daeungjeon Hall of Donghwasa Temple, Daegu",
+  "대구 동구": "Dong-gu, Daegu"
+ }
+}

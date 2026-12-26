@@ -15,13 +15,51 @@ const server = createServer((q, r) => {
   const id = q.url === '/geometry-rest.js' ? 'public/lib/geometry-rest.js' : q.url === '/spent.js' ? 'src/spent.js' : 'node_modules/three' + q.url;
   if (!existsSync(id)) return r.writeHead(404).end();
   const code = readFileSync(id, 'utf8');
-  r.end(threeLeanPlugin().transform(code, id)?.code ?? code);
+  const hook = q.url === '/geometry-rest.js' ? '\nexport { tick };' : '';
+  r.end((threeLeanPlugin().transform(code, id)?.code ?? code) + hook);
 }).listen(0);
 const browser = await chromium.launch({ executablePath: chrome, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--js-flags=--expose-gc'] });
 try {
   const page = await browser.newPage(), errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  // The tile can leave before the queue runs or while the Blob is on
+  // its way to Cache Storage. Exercise both readers with the real drop().
+  for (const webgl of [true, false]) {
+    const probe = await browser.newPage();
+    try {
+      await probe.goto(page.url());
+      const result = await probe.evaluate(async webgl => {
+        const { tick } = await import('/geometry-rest.js'), { drop } = await import('/spent.js');
+        const T = await import('/src/Three.js'), gl = { isContextLost: () => false };
+        globalThis.__game = { renderer: { isWebGLRenderer: webgl, getContext: () => gl } };
+        const add = x => {
+          const a = new T.BufferAttribute(x, 1);
+          globalThis.__koopRest.up(a, {}, gl);
+          a._r.at -= 5000;
+          return a;
+        };
+        const old = add(new Uint32Array(1024)), road = add(new Float32Array(1024).fill(17));
+        const data = Uint16Array.from({ length: 3072 }, (_, i) => i + 31), next = add(data);
+        drop({ idx: old._a });
+        const first = tick();
+        const writing = road._r.writing;
+        drop({ pos: road._a });
+        await first;
+        const read = next._r.read;
+        const exact = x => x instanceof Uint16Array && x.length === 3072 && x.every((v, i) => v === i + 31);
+        const stored = next._r.asleep && !!read && exact(await read()) && (webgl || exact(read.now()));
+        // Even after a successful write the weak reference can be alive
+        // but have no bytes. Cloning must wait for the stored copy.
+        drop({ idx: data });
+        const pending = [];
+        globalThis.__koopRest.whole({ attributes: { color: next } }, pending);
+        await Promise.all(pending);
+        return { writing, retired: !old._r.read && !road._r.read, stored, restored: exact(next.array) };
+      }, webgl);
+      assert.deepEqual(result, { writing: true, retired: true, stored: true, restored: true }, webgl ? 'async restore' : 'direct restore');
+    } finally { await probe.close(); }
+  }
   const out = await page.evaluate(async () => {
     const T = await import('/src/Three.js'), { restPixels } = await import('/geometry-rest.js');
     const renderer = new T.WebGLRenderer({ preserveDrawingBuffer: true }), gl = renderer.getContext(); renderer.setSize(64, 64, false);

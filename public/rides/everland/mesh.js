@@ -1,15 +1,11 @@
 // All moving parts as one skinned mesh, one bone for each part, so that they cost one draw.
-import { nightMap } from '../night-map.js';
+import { geometry } from '../geometry.js';
 const { hypot, max } = Math;
 
 /** @param from { id of a model: its place from the middle of the mesh } */
-export function createMesh(THREE, { head: { n, parts }, pos: raw, normal, color, index }, from, [X, Y, Z]) {
-  const geo = new THREE.BufferGeometry(), pos = new Float32Array(n * 3), bone = new Uint8Array(n * 4), weight = new Uint8Array(n * 4);
-  for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) pos[3 * i + k] = raw[4 * i + k] / 100; weight[4 * i] = 255; }
-  parts.forEach(({ verts: [a, b] }, i) => { for (let v = a; v < b; v++) bone[4 * v] = i; });
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true)); geo.setAttribute('color', new THREE.BufferAttribute(color, 4, true));
-  geo.setAttribute('skinIndex', new THREE.BufferAttribute(bone, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4, true)); geo.setIndex(new THREE.BufferAttribute(index, 1));
-  const night = nightMap(THREE, geo, n), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: .05, emissive: 0xffffff, emissiveMap: night, emissiveIntensity: 0 }), mesh = new THREE.SkinnedMesh(geo, mat);
+export function createMesh(THREE, file, from, [X, Y, Z]) {
+  const { parts } = file.head, { geo, night } = geometry(THREE, file);
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: .05, emissive: 0xffffff, emissiveMap: night, emissiveIntensity: 0 }), mesh = new THREE.SkinnedMesh(geo, mat);
   const bones = parts.map(() => { const b = new THREE.Object3D(); b.isBone = true; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; });
   mesh.name = 'everland-rides'; mesh.position.set(X, Y, Z); mesh.updateMatrixWorld(true); mesh.matrixAutoUpdate = false; mesh.castShadow = mesh.receiveShadow = true;
   mesh.bindMode = 'detached'; mesh.bind(new THREE.Skeleton(bones, parts.map(() => new THREE.Matrix4())), new THREE.Matrix4());

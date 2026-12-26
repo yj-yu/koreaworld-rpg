@@ -42,7 +42,7 @@ html body #bigmap #map-place :is(#mp-save,#mp-clear) { background: transparent; 
 #mp-save:disabled svg path { fill: var(--gold,#ffdb7d); stroke: var(--gold,#ffdb7d); }
 html body #bigmap #map-place #mp-save:disabled { opacity: 1; }
 html body #bigmap #map-place #mp-set { width: 100%; margin-top: 10px; background: #f5f9ff; color: #0a1b30; }
-.mp-go { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 10px; }
+.mp-go { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; margin-top: 10px; }
 html body #bigmap #map-place .mp-go button { flex-direction: column; gap: 2px; min-height: 74px; padding: 8px 4px; text-align: center; }
 html body #bigmap #map-place .mp-go #mp-self { background: #2563eb; border-color: transparent; }
 html body #bigmap #map-place .mp-go #mp-self:hover { background: #3b76f2; }

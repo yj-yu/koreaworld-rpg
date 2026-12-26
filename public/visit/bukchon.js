@@ -7,6 +7,7 @@
 //   Estimates: size and colour of the stones, how far apart the bands are, the gentle slope (the terrain data is flatter than the real hill), every board, pot, plate number and lamp, the words on the boards, the spot of the foot marks
 //   and of the workshop, the pull and price of the knot lesson. People live here: nobody is named, no door leads inside.
 //   Drawing: one mesh (paving, things at the walls, foot marks), no shadow pass, hidden beyond SHOW metres of the nearest part.
+import { defer, pause } from './pause.js';
 import { lin, newPart, shaper, smooth, solid, vert } from '../props-ext/red-road.js';
 import { rows } from '../props-ext/sharosu-gil.js';
 import { speak, bubble } from '../street/encounters.js';
@@ -182,7 +183,7 @@ export function create(K) {
   }
   function pump() {
     if (dead || !job) return; const t = performance.now(); let r; try { do r = job.next(); while (!r.done && performance.now() - t < 4); } catch (e) { job = null; console.warn('[bukchon]', e); return; }
-    if (!r.done) { setTimeout(pump, 14); return; } job = null; B = r.value; make();
+    if (!r.done) { defer(K.signal, 14, active => active && pump()); return; } job = null; B = r.value; make();
   }
   function make() {
     const { o } = B, nv = o.P.length / 3, geo = new THREE.BufferGeometry(), c = [480, 60, -1820], put = (k, A, a, n, norm) => geo.setAttribute(k, new THREE.BufferAttribute(new A(a), n, norm));
@@ -225,14 +226,17 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>1.5&&sK<2.5?.22:.06);`).r
   function shut() { const c = cam; cam = null; if (!c) return; c.el?.remove(); const cj = K.G()?.cj; if (c.fp && cj?.fp) cj.setFp(false, true); }
   async function shoot() {
     const c = cam; if (!c || c.busy) return; const r = look(); if (!cam) return; if (r !== 'ok') { cue('switch', .15); K.say(SAY[r]); return; }
-    c.busy = true; cue('shutter', .5); const f = D.createElement('div'); f.className = 'bk-fl'; D.body.append(f); setTimeout(() => f.remove(), 320); await print(); if (dead) return;
+    c.busy = true; cue('shutter', .5); const f = D.createElement('div'); f.className = 'bk-fl'; D.body.append(f); defer(K.signal, 320, () => f.remove()); await print(); if (dead) return;
     const s = R.stamp(K.kept, c.v.n); K.save(); if (s.first) K.reward(20); K.say(s.first ? '북촌 {n}경을 담았어요. {see} ({k}/8)' : '{n}경을 다시 담았어요. {see}', { n: c.v.n, see: K.L(c.v.see), k: s.n });
-    dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'photo' } })); setTimeout(() => { if (cam === c) shut(); if (s.all && !dead) { K.reward(150); K.say('북촌 여덟 곳을 모두 담았어요. 조용히 걸어 주셔서 고맙습니다'); } }, 1600);
+    dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'photo' } })); defer(K.signal, 1600, active => { if (!active) return; if (cam === c) shut(); if (s.all && !dead) { K.reward(150); K.say('북촌 여덟 곳을 모두 담았어요. 조용히 걸어 주셔서 고맙습니다'); } });
   }
-  const print = () => new Promise(done => setTimeout(() => requestAnimationFrame(() => { try {          // the picture is only shown, never stored
-    const src = K.G().renderer.domElement, h = src.height * .78, w = min(src.width * .94, h * 4 / 3), k = 360 / max(w, h), c = D.createElement('canvas'); c.width = w * k | 0; c.height = h * k | 0; const x = c.getContext('2d'); x.drawImage(src, (src.width - w) / 2, (src.height - h) / 2, w, h, 0, 0, c.width, c.height);
-    const px = x.getImageData(0, 0, c.width, c.height).data; let lit = 0; for (let i = 0; i < px.length; i += 4004) lit = max(lit, px[i]); if (lit < 8) return; c.className = 'bk-pic'; c.setAttribute('aria-hidden', 'true'); D.body.append(c); setTimeout(() => c.remove(), 4200);
-  } catch {} finally { done(); } })));
+  async function print() {
+    if (!await pause(K.signal) || !await pause(K.signal, 'frame') || dead) return;
+    try {          // the picture is only shown, never stored
+      const src = K.G().renderer.domElement, h = src.height * .78, w = min(src.width * .94, h * 4 / 3), k = 360 / max(w, h), c = D.createElement('canvas'); c.width = w * k | 0; c.height = h * k | 0; const x = c.getContext('2d'); x.drawImage(src, (src.width - w) / 2, (src.height - h) / 2, w, h, 0, 0, c.width, c.height);
+      const px = x.getImageData(0, 0, c.width, c.height).data; let lit = 0; for (let i = 0; i < px.length; i += 4004) lit = max(lit, px[i]); if (lit < 8) return; c.className = 'bk-pic'; c.setAttribute('aria-hidden', 'true'); D.body.append(c); defer(K.signal, 4200, () => c.remove());
+    } catch {}
+  }
 
   // ---- quiet: a warden by day at the foot of the slope, and neighbours who come to their gate
   const quiet = R.createQuiet(), WARDEN = { x: 498.4, z: -1779.6 }; let warden = null, calling = 0, home = null, shouted = false, talkT = 0;
@@ -267,7 +271,9 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>1.5&&sK<2.5?.22:.06);`).r
     me.A = A; A.height = 1.65; me.to = [SHOP.x + 1.0, SHOP.bench[1] - 1.05]; A.d?.acts?.start?.('bow', { side: 'R' }); speak(A, K.L('어서 오세요. 매듭 하나 지어 보실래요?'), 6);
   }
   async function learn() {
-    const s = shop; if (!s?.A || s.knot || s.busy) return; s.busy = 1; const ok = await K.pay(R.KNOT.price); s.busy = 0; if (dead || shop !== s) return; if (!ok) { K.say('돈이 모자라요. 재료비는 {w}원이에요', { w: R.KNOT.price.toLocaleString() }); return; }
+    const s = shop; if (!s?.A || s.knot || s.busy) return;
+    const valid = () => !dead && shop === s && K.onFoot() && hypot(P().x - SHOP.bench[0], P().z - SHOP.bench[1]) < 1.9;
+    s.busy = 1; const ok = await K.pay(R.KNOT.price, valid); s.busy = 0; if (!valid()) return; if (!ok) { K.say('돈이 모자라요. 재료비는 {w}원이에요', { w: R.KNOT.price.toLocaleString() }); return; }
     cue('card_pay', .35); s.col = R.CORDS[Math.floor(K.kst().getTime() / 864e5) % R.CORDS.length]; s.knot = R.createKnot(); draw(); watch(s); K.say('시선을 왼쪽이나 오른쪽으로 돌려 당길 끈을 고르세요');
     speak(s.A, K.L('{c} 끈이에요. 왼쪽 끈으로 먼저 고리를 지으세요.', { c: K.L(s.col[0]) }), 9);
   }
@@ -292,7 +298,7 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>1.5&&sK<2.5?.22:.06);`).r
   const TIP = { loop: ['잘했어요. 이제 오른쪽 끈을 그 고리 사이로 넣으세요.', '두 고리가 걸렸어요. 양쪽 끈을 번갈아 조금씩 당기세요.'], wrong: '순서가 바뀌면 풀려요. 다른 쪽 끈이에요.', fast: '천천히요. 한 번에 세게 당기면 틀어져요.', skew: '한쪽만 당겼어요. 반대쪽 끈도 따라오게 해 주세요.' };
   async function pull(side) {
     const s = shop; if (!s?.knot || s.busy || s.knot.done) return; s.busy = 1; const [bx, bz] = SHOP.bench, off = side === 'L' ? .066 : -.066, ends = { x: bx + .18, y: SHOP.top + .02, z: bz + off };
-    let r = null; const touch = () => { r = s.knot.hand(side, performance.now() / 1e3); draw(); cue(r === 'wrong' || r === 'skew' ? 'switch' : 'note', .14); };
+    let r = null; const touch = () => { if (dead || shop !== s) return; r = s.knot.hand(side, performance.now() / 1e3); draw(); cue(r === 'wrong' || r === 'skew' ? 'switch' : 'note', .14); };
     const went = await K.G().hands?.do('use_at', ends, { stand: { x: P().x, z: P().z }, side, hand: 'pinch', via: 'index', palm: [-.3, -.9, .1], reach: .16, hold: .12, back: .12, touch }); if (dead || shop !== s) return; if (!went && !r) touch(); s.busy = 0; s.t = 0;
     const say = r === 'loop' ? TIP.loop[s.knot.step - 1] : TIP[r]; if (say) speak(s.A, K.L(say), 5); if (r === 'done') finish(s);
   }
@@ -334,6 +340,6 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>1.5&&sK<2.5?.22:.06);`).r
     },
     dispose() { dead = true; job = null; D.removeEventListener('click', onShout, true); shut(); away(); closeShop(); warden?.el?.remove(); warden?.leave?.(); if (listed.length) K.G()?.streamer?.collider?.removeExtra?.(listed); tex?.dispose(); K.clear(); }
   };
-  function hush() { const A = warden, t = A.height * .905; K.keepDoing(A, 'touch', { arg: { point: [-.01, t, .125], palm: [.6, 0, -.8], fingers: [0, 1, .1], hand: 'point', via: 'index' } }); setTimeout(() => { if (warden === A) K.keepDoing(A, 'polite'); }, 2600); speak(A, K.L('쉿. 주민분들이 계세요. 천천히 걸어 주세요.'), 5); }
+  function hush() { const A = warden, t = A.height * .905; K.keepDoing(A, 'touch', { arg: { point: [-.01, t, .125], palm: [.6, 0, -.8], fingers: [0, 1, .1], hand: 'point', via: 'index' } }); defer(K.signal, 2600, active => { if (active && warden === A) K.keepDoing(A, 'polite'); }); speak(A, K.L('쉿. 주민분들이 계세요. 천천히 걸어 주세요.'), 5); }
 }
 const VEST = { wear: ['chinos #3a3f47', 'jacket-work #55606b', 'work-vest'], shoes: 'sneakers #e9e9e6' };          // a yellow vest over a winter jacket

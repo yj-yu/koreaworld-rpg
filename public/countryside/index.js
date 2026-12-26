@@ -5,6 +5,7 @@
 //   env.villages.near(x, z, r)  villages of public/data/country, see village-format.js; env.villages.town(v) -> { sido, county, town }
 //   env.county(x, z)            the farm region of public/data/nature/farmland.json, or null in the north and far out at sea
 //   env.day, env.hour           day of the year (0 to 365) and hour (with fraction) in Korea
+// away(), if a theme has it, is called while the player is in Seoul.
 import { createVillages } from './villages.js';
 import { regionAt } from '../nature/farmland-plan.js';
 
@@ -19,6 +20,7 @@ export const THEMES = [
   () => import('./hill/index.js'),
   () => import('./harbour/index.js'),
   () => import('./roadside/index.js'),
+  () => import('./birds/theme.js'), // one more draw call near a wintering place, in season
 ];
 
 const KST = 324e5;
@@ -57,7 +59,7 @@ export async function loadCountry(env, add, failed) {
   for (const theme of THEMES) {
     try {
       const m = await theme();
-      add({ m: { ...m, sites: (d, x, z, r) => (outside(x, z) ? m.sites(d, x, z, r, own) : []), build: (s, _, out) => m.build(s, own, out) }, data: await m.load?.(own) });
+      add({ m: { ...m, sites: (d, x, z, r) => (outside(x, z) ? m.sites(d, x, z, r, own) : m.away?.() || []), build: (s, _, out) => m.build(s, own, out) }, data: await m.load?.(own) });
     } catch (e) {
       failed(e);
     }

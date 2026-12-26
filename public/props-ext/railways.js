@@ -543,11 +543,14 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
     // 서울 지상 선로 바깥쪽 울타리와 방음벽(추정: 목록이 없어 120 m 칸 위치로 종류를 정한다). 찻길, 건물, 승강장, 건널목 자리는 비운다.
     // 바깥으로 40 m 안에 다른 선로가 없는 쪽에만 서므로 구내에서는 맨 바깥 한 줄이다.
     const FO = 3.9, plats = [];
+    // Asked for every 2 m of fence: one point that is used again and plain index reads, so that a flight along a line leaves nothing for the collector.
+    const tp = { x: 0, z: 0 };
     const taken = (x, z) => {
       for (const f of plats) if (x > f[0] && x < f[1] && z > f[2] && z < f[3]) return true;
-      if (streamer?.collider?.hits?.({ x, z }, .5)) return true;
-      if (streamer?.roadWaysAround) for (const w of streamer.roadWaysAround(x, z, 14)) for (let i = 1; i < w.pts.length; i++) {
-        const [ax, az] = w.pts[i - 1], [bx, bz] = w.pts[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      tp.x = x; tp.z = z;
+      if (streamer?.collider?.hits?.(tp, .5)) return true;
+      if (streamer?.roadWaysAround) for (const w of streamer.roadWaysAround(x, z, 14)) for (let i = 1, P = w.pts; i < P.length; i++) {
+        const ax = P[i - 1][0], az = P[i - 1][1], dx = P[i][0] - ax, dz = P[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
         if (Math.hypot(ax + dx * t - x, az + dz * t - z) < w.w / 2 + .6) return true;
       }
       return false;

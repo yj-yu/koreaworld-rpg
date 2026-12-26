@@ -53,6 +53,29 @@ for (const [slot, p] of lazy.pools) {
   assert.deepEqual(q.im.instanceMatrix.array.subarray(0, p.im.count * 16), p.im.instanceMatrix.array.subarray(0, p.im.count * 16), slot);
 }
 assert.ok(drawn > 900, 'the camera must see the trees: ' + drawn);
+// Dense near cells split twice and the thin group gets separate slots.
+// Check ownership even for stems outside the frustum and the first matrix (index zero).
+{
+  const tile = { lod: { pine: true }, a: trees(256) };
+  for (let i = 0; i < 256; i++) {
+    tile.a[i * 16 + 12] = i & 4 ? 29 : 4;
+    tile.a[i * 16 + 14] = i & 8 ? 28 : 5;
+  }
+  prepareStands(tile);
+  const cells = tile.lod.cells;
+  assert.equal(cells.length, 8);
+  const rows = cells.flatMap(c => c.rows);
+  assert.ok(cells.every(c => c.dense && c.rows.length === (c.thin ? 48 : 16)));
+  assert.equal(new Set(rows).size, 256);
+  assert.deepEqual(rows.map(r => r.i).sort((a, b) => a - b), Array.from({ length: 256 }, (_, i) => i * 16));
+  assert.ok(rows.every(r => r.slot === -1));
+  for (const c of cells) assert.ok(c.rows.every(r => !!(r.i >> 4 & 3) === !!c.thin));
+  rows[0].slot = 13;
+  prepareStands(tile);
+  assert.equal(rows.filter(r => r.slot !== -1).length, 1);
+  assert.equal(tile.lod.cells, cells);
+}
+
 // Preparing twice, or after the packer, keeps the same partition.
 for (const h of ahead.hs) { const cells = h.lod ? h.lod.cells : h.cells; prepareStands(h); assert.equal(h.lod ? h.lod.cells : h.cells, cells); }
 for (const h of lazy.hs) assert.ok(h.lod ? h.lod.cells : h.cells, 'the packer still partitions an unprepared patch');

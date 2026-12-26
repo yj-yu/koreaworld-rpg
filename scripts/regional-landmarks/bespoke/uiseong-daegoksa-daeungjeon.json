@@ -1,0 +1,79 @@
+{
+ "hero": {
+  "id": "uiseong-daegoksa-daeungjeon",
+  "name": "의성 대곡사 대웅전",
+  "gu": "의성",
+  "lat": 36.490146,
+  "lon": 128.377172,
+  "h": 10.47,
+  "exclusionRadius": 13,
+  "exclusionOutline": [
+   [
+    -5.53,
+    9.56
+   ],
+   [
+    -7.94,
+    -7.67
+   ],
+   [
+    7.11,
+    -9.78
+   ],
+   [
+    9.52,
+    7.45
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 122.75,
+ "meta": {
+  "id": "uiseong-daegoksa-daeungjeon",
+  "r": 13,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.8,
+  "glb": "models/heroes/uiseong-daegoksa-daeungjeon.glb",
+  "ry": 1.7098,
+  "coll": [
+   [
+    -7.9,
+    7.9,
+    -5.7,
+    6.1,
+    0.85
+   ],
+   [
+    -5.7,
+    5.7,
+    -3.8,
+    3.8,
+    6.85
+   ],
+   [
+    -0.6,
+    0.6,
+    10,
+    11.2,
+    1.9
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.490146,
+  128.377172,
+  16,
+  "실제 건물 의성 대곡사 대웅전"
+ ],
+ "i18n": {
+  "의성 대곡사 대웅전": "Daeungjeon Hall of Daegoksa Temple, Uiseong",
+  "의성": "Uiseong"
+ }
+}

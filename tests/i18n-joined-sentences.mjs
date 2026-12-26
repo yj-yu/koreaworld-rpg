@@ -16,6 +16,9 @@ const parts = [fill(T.bodyMoney, { i: '3,470,000원', c: '2,090,000원', s: '1,3
 assert.equal(sq(tr(parts.join(' '))), sq(parts.map(tr).join(' ')));
 assert.doesNotMatch(tr(parts.join(' ')), /Moon|Gagura/);
 
+// 그림 글자로 시작하는 키 뒤에 다른 문장이 이어질 때: 첫 문장이 다음 문장의 자리에 빨려 들어가지 않는다
+for (const [x, y] of [['🌊 파도를 12번 이어서 넘었어요!', '150,000원 씨와는 친구 사이예요.']]) assert.equal(sq(tr(x + ' ' + y)), sq(tr(x) + ' ' + tr(y)));
+
 // 2. 사전의 문장을 둘씩 이은 것: 따로 옮긴 것과 같아야 한다 (고치기 전 6.0% 가 달랐고 지금 1.6%)
 const put = k => k.replace(/\{(\w+)\}(.?)/g, (_, n, x) => (x && '시분초세년월일명개회위곳층번주배원건천만억조'.includes(x) ? '12' : /^(r|p|place|g)$/.test(n) ? '서울' : /^(n|name|a)$/.test(n) ? '김하나' : '150,000원') + x);
 const K = Object.keys(dict).filter(k => HAN.test(k) && /[.!?]$/.test(k) && !/[.!?…]\s/.test(k) && k.length > 12 && k.length < 90);

@@ -1,0 +1,39 @@
+// Lanterns of silk over a frame, lit from inside, on floats; hanging wish lanterns; the pontoon bridge. All of them parts of the mesh of the sight.
+const { sin, cos, PI, abs, max } = Math, RIB = 0x7a2a1a, SILK = [0xff6a4a, 0xffb63a, 0xffe27a, 0x59c98a, 0x4fa4ff, 0xb77aff, 0xff8fc0, 0xfff1d0];
+/** every kind draws round its own middle on the water, looks along +z, k: size */
+const KIND = {
+  lotus(T, b, k) {
+    for (let r = 0; r < 3; r++) { const n = 9 - r * 2, out = (1.9 - r * .5) * k, c = [0xff7fb0, 0xff9cc4, 0xffc4dc][r]; for (let i = 0; i < n; i++) { const a = (i + r * .5) / n * 2 * PI, p = [sin(a), cos(a)]; T.skin(b, [[p[0] * .4 * k, .35 * k, p[1] * .4 * k, .16 * k, .16 * k, c], [p[0] * out * .8, (.55 + r * .22) * k, p[1] * out * .8, .42 * k, .2 * k, c], [p[0] * out, (1.1 + r * .3) * k, p[1] * out, .05, .05, 0xffe6ee]], 6, false); } }
+    T.skin(b, [[0, .5 * k, 0, .35 * k, .35 * k, 0xffe27a], [0, 1.15 * k, 0, .45 * k, .45 * k, 0xffd24a], [0, 1.2 * k, 0, .02, .02, 0xffd24a]], 10);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * 2 * PI + .3; T.skin(b, [[sin(a) * 2.2 * k, .1, cos(a) * 2.2 * k, .75 * k, .75 * k, 0x3fae62], [sin(a) * 2.2 * k, .16, cos(a) * 2.2 * k, .02, .02, 0x59c98a]], 7); }
+  },
+  carp(T, b, k) {
+    const ring = []; for (let i = 0; i <= 9; i++) { const u = i / 9, w = max(.06, sin(PI * u ** .75) * .95) * k; ring.push([.35 * sin(u * 5) * k, 1.35 * k + .25 * sin(u * 3) * k, (2.6 - 5 * u) * k, w * .62, w, i % 3 ? 0xff7a3a : 0xfff1d0]); } T.skin(b, ring, 10, false);
+    const tail = ring.at(-1); for (const s of [-1, 1]) { T.skin(b, [[tail[0], tail[1], tail[2], .1, .1, 0xffb63a], [tail[0], tail[1] + s * 1.0 * k, tail[2] - 1.2 * k, .34 * k, .06, 0xffe27a]], 5, false); T.skin(b, [[s * .5 * k, 1.1 * k, .6 * k, .12, .12, 0xffb63a], [s * 1.35 * k, .75 * k, -.1 * k, .3 * k, .06, 0xffe27a]], 5, false).skin(b, [[s * .36 * k, 1.6 * k, 2.0 * k, .16 * k, .16 * k, 0xffffff], [s * .46 * k, 1.62 * k, 2.02 * k, .08 * k, .08 * k, 0x101010]], 7, false); }
+    for (let i = 0; i < 6; i++) T.box(b, 0xffb63a, 0, (2.35 - abs(i - 2) * .1) * k, (1.2 - i * .5) * k, .06, .55 * k, .42 * k, { rx: -.3 }); waves(T, b, k);
+  },
+  dragon(T, b, k) {
+    const ring = []; for (let i = 0; i <= 26; i++) { const u = i / 26; ring.push([1.5 * sin(u * 9) * k, (1.1 + 1.0 * sin(u * 9 + 1.2) + (u < .12 ? (1 - u / .12) * 1.9 : 0)) * k, (6.4 - 13 * u) * k, .62 * k * (1 - .75 * u), .62 * k * (1 - .75 * u), i & 1 ? 0x3fbf7a : 0x59c98a]); } T.skin(b, ring, 9, false);
+    for (let i = 1; i < 25; i++) T.box(b, 0xffb63a, ring[i][0], ring[i][1] + ring[i][3] + .14 * k, ring[i][2], .06, .42 * k, .34 * k, { rx: -.4 });
+    const h = [ring[0][0], ring[0][1] + .15 * k, ring[0][2] + .5 * k]; T.skin(b, [[h[0], h[1], h[2] - .8 * k, .6 * k, .6 * k, 0x3fbf7a], [h[0], h[1] + .1 * k, h[2], .8 * k, .7 * k, 0x59c98a], [h[0], h[1], h[2] + .9 * k, .5 * k, .36 * k, 0x59c98a], [h[0], h[1] + .02, h[2] + 1.35 * k, .42 * k, .28 * k, 0xffe27a]], 9, false).box(b, 0xff4a3a, h[0], h[1] - .42 * k, h[2] + .75 * k, .6 * k, .14 * k, 1.1 * k, { rx: .25 });
+    for (const s of [-1, 1]) { T.skin(b, [[h[0] + s * .4 * k, h[1] + .55 * k, h[2] + .25 * k, .2 * k, .2 * k, 0xffffff], [h[0] + s * .5 * k, h[1] + .58 * k, h[2] + .4 * k, .09 * k, .09 * k, 0x101010]], 7, false).skin(b, [[h[0] + s * .35 * k, h[1] + .7 * k, h[2] - .2 * k, .1 * k, .1 * k, 0xffb63a], [h[0] + s * .7 * k, h[1] + 1.5 * k, h[2] - .9 * k, .03, .03, 0xffe27a]], 5, false).skin(b, [[h[0] + s * .45 * k, h[1] - .05 * k, h[2] + 1.2 * k, .05, .05, 0xffe27a], [h[0] + s * 1.2 * k, h[1] + .3 * k, h[2] + 1.7 * k, .04, .04, 0xffe27a], [h[0] + s * 1.5 * k, h[1] - .2 * k, h[2] + 1.2 * k, .015, .015, 0xffe27a]], 4, false); } waves(T, b, k * 1.7);
+  },
+  gate(T, b, k) { // a fortress gate with soldiers' banners
+    T.box(b, 0xfff1d0, 0, .95 * k, 0, 5.2 * k, 1.9 * k, 2.2 * k).box(b, 0x8a3a22, 0, .75 * k, 0, 1.3 * k, 1.5 * k, 2.24 * k); for (let i = 0; i < 6; i++) T.box(b, 0xe8c890, (i - 2.5) * .9 * k, 2.05 * k, 0, .55 * k, .34 * k, 2.24 * k); for (const x of [-1.5, -.5, .5, 1.5]) for (const z of [-.7, .7]) T.box(b, 0xff5a3a, x * k, 2.7 * k, z * k, .14 * k, 1.1 * k, .14 * k);
+    for (const [y, w] of [[3.3, 1], [4.5, .72]]) T.skin(b, [[0, y * k, 0, 3.1 * w * k, 1.9 * w * k, 0x3fae8a], [0, (y + .28) * k, 0, 2.2 * w * k, 1.2 * w * k, 0x3fae8a], [0, (y + .85) * k, 0, 1.6 * w * k, .12, 0x59c98a]], 4); T.box(b, 0xffe27a, 0, 3.95 * k, 0, 1.9 * k, .7 * k, 1.1 * k);
+    for (const s of [-1, 1]) for (let i = 0; i < 2; i++) T.box(b, RIB, s * (3.0 + i * .7) * k, 1.7 * k, 0, .05, 3.4 * k, .05).box(b, SILK[(i * 4 + s + 1) % 8], s * (3.0 + i * .7) * k + .32 * k, 2.8 * k, 0, .6 * k, .9 * k, .03);
+  },
+  drum(T, b, k) { T.skin(b, [[-1.0 * k, 2.1 * k, 0, 1.0 * k, 1.0 * k, 0xfff1d0], [-.95 * k, 2.1 * k, 0, 1.08 * k, 1.08 * k, 0xff5a3a], [0, 2.1 * k, 0, 1.25 * k, 1.25 * k, 0xff5a3a], [.95 * k, 2.1 * k, 0, 1.08 * k, 1.08 * k, 0xff5a3a], [1.0 * k, 2.1 * k, 0, 1.0 * k, 1.0 * k, 0xfff1d0]], 14, false); for (const s of [-1, 1]) T.skin(b, [[s * 1.0 * k, 2.1 * k, 0, 1.0 * k, 1.0 * k, 0xfff1d0], [s * 1.005 * k, 2.1 * k, 0, .02, .02, 0x4fa4ff]], 14, false).box(b, 0xb77aff, s * .7 * k, .55 * k, 0, .2 * k, 1.1 * k, 1.8 * k); T.box(b, 0xb77aff, 0, .3 * k, 0, 1.8 * k, .3 * k, 2.2 * k); },
+  moon(T, b, k) { T.skin(b, Array.from({ length: 9 }, (_, i) => { const a = i / 8 * PI; return [0, (2.7 - 1.9 * cos(a)) * k, 0, max(.03, 1.9 * sin(a)) * k, max(.03, 1.9 * sin(a)) * k, 0xffe9a0]; }), 16); for (const s of [-1, 1]) T.skin(b, [[s * .75 * k, .3 * k, 2.1 * k, .42 * k, .42 * k, 0xffffff], [s * .75 * k, .95 * k, 2.1 * k, .4 * k, .36 * k, 0xffffff], [s * .7 * k, 1.35 * k, 2.15 * k, .3 * k, .3 * k, 0xffffff], [s * .7 * k, 1.62 * k, 2.15 * k, .05, .05, 0xffffff]], 8).skin(b, [[s * .6 * k, 1.55 * k, 2.1 * k, .08 * k, .06 * k, 0xffd0dc], [s * .56 * k, 2.15 * k, 2.0 * k, .1 * k, .05 * k, 0xffffff]], 5, false).skin(b, [[s * .82 * k, 1.55 * k, 2.1 * k, .08 * k, .06 * k, 0xffd0dc], [s * .9 * k, 2.15 * k, 2.0 * k, .1 * k, .05 * k, 0xffffff]], 5, false); T.skin(b, [[0, .1, 2.1 * k, .3 * k, .3 * k, 0xc98a4a], [0, .7 * k, 2.1 * k, .2 * k, .2 * k, 0xc98a4a], [0, .95 * k, 2.1 * k, .36 * k, .36 * k, 0xc98a4a]], 8); },
+};
+function waves(T, b, k) { for (let i = 0; i < 7; i++) { const a = i / 7 * 2 * PI; T.skin(b, [[sin(a) * 1.4 * k, .05, cos(a) * 2.3 * k, .55 * k, .55 * k, 0x4fa4ff], [sin(a) * 1.4 * k, .45 * k, cos(a) * 2.3 * k, .05, .05, 0xd8f0ff]], 6); } }
+export const KINDS = Object.keys(KIND);
+export function lantern(T, b, kind, k) { T.box(b, 0x2f3236, 0, .02, 0, 3.4 * k, .12, 3.4 * k); T.lit = .85; KIND[kind](T, b, k); T.lit = 0; }
+/** a small lantern that one sets on the water oneself: lotus paper round a light */
+export function small(T, b, i) { T.box(b, 0x8a6a48, 0, .03, 0, .36, .05, .36); T.lit = 1; for (let j = 0; j < 7; j++) { const a = j / 7 * 2 * PI; T.skin(b, [[sin(a) * .08, .06, cos(a) * .08, .05, .05, SILK[i % 8]], [sin(a) * .2, .2, cos(a) * .2, .07, .03, SILK[i % 8]], [sin(a) * .23, .32, cos(a) * .23, .01, .01, 0xfff1d0]], 4, false); } T.box(b, 0xffd890, 0, .15, 0, .1, .18, .1); T.lit = 0; }
+/** wish lanterns in rows over the path: n of them from p to q, y up */
+export function hanging(T, b, p, q, n, y) {
+  const at = u => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u], dx = q[0] - p[0], dz = q[2] - p[2], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l;
+  for (let i = 0; i <= n / 6; i++) { const [x, g, z] = at(i * 6 / n); for (const s of [-1, 1]) T.box(b, 0x4a4d52, x + nx * s * 1.9, g + y / 2 + .15, z + nz * s * 1.9, .07, y + .3, .07); }
+  T.lit = 1; for (let i = 0; i < n; i++) for (const s of [-1, 0, 1]) { const [x, g, z] = at((i + .5) / n), c = SILK[(i + s + 1) % 3]; T.skin(b, [[x + nx * s * 1.2, g + y - .42, z + nz * s * 1.2, .08, .08, c], [x + nx * s * 1.2, g + y - .25, z + nz * s * 1.2, .17, .17, c], [x + nx * s * 1.2, g + y - .06, z + nz * s * 1.2, .08, .08, c]], 6); } T.lit = 0;
+}

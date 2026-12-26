@@ -12,6 +12,8 @@
 //   생략: 서울 청크(manifest에 있는 청크)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
 // 메시 2개(DC +2): 상자(톱날 판,유리, Lambert + instanceColor) 이름 industry, 원통(탱크,굴뚝) 이름 industry-round. 충돌체 없음
+// 실제 산업 단지(public/industry/places.js) 안에는 추정 굴뚝을 세우지 않음: 그 단지의 굴뚝은 public/industry가 자료 높이로 그림
+import { inPlace } from '../industry/places.js';
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, warm } = L;
   const { hypot: Mhypot, atan2: Matan2, min: Mmin, max: Mmax, abs: Mabs, round: Mround, PI } = Math;
@@ -90,7 +92,7 @@ export function make(L) {
         }
         stat.sheds++;
       }
-      if (a < 4000 || chim >= 2 || hs(cx, cz, 7) >= 0.4) continue;
+      if (a < 4000 || chim >= 2 || hs(cx, cz, 7) >= 0.4 || inPlace(cx, cz)) continue;
       // 가장 긴 변 가운데에서 바깥 7m
       let best = -1, bi = 0;
       for (let i = 0; i < P.length; i += 2) { const j = (i + 2) % P.length, l = Mhypot(P[j] - P[i], P[j + 1] - P[i + 1]); if (l > best) { best = l; bi = i; } }

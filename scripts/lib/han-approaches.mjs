@@ -2,7 +2,15 @@
 // shared nodes establish the order of the crossings. Absolute heights
 // depend on the current terrain and ramp lengths. Identify each road by
 // its directed ends, independently of chunk ordering.
+const sinsaBend = '3370.5,5513.8,3483.1,5278.3';
 const controls = new Map([
+  // Sinsa. Keep the two existing ties. Leave room below the overhead slip
+  // at 52 m and above the next crossing from 104 to 150 m. On the last 104 m,
+  // use the change in separation of NGII A2 A219BS850079 and A219BS850081
+  // from A219BS830050. Absolute heights depend on the in-game landing.
+  [sinsaBend,[32.88,31.72,[[10,32.89],[23,33.18],[34,33.35],[80,33.79],[132,33.92],[165,33.8],[190,33.49],[221,32.96],[244,32.38]]]],
+  ['3483.1,5278.3,3568.5,5123.1',[31.72,28.65,[[10,31.29],[22,30.51],[40,29.93],[59,29.62],[88,29.54],[107,29.46],[133,29.42],[153,29.39],[168,29.09]]]],
+  ['3568.5,5123.1,3546.4,5021.6',[28.65,null,[[10,28.31],[20,27.78],[30,27.04],[50,25.28],[70,23.53],[90,21.78],[100,21.07]]]],
   // North bank at Ichon, A2 388..398. Four lanes continue along
   // the high bank, one crosses the four lower westbound lanes.
   // Carry the shared approach level until the two diverge.
@@ -115,6 +123,13 @@ export function applyRiverGrades(rows) {
   const remaining = new Set(controls.keys());
   for (const r of rows) {
     const key = [...r.P[0],...r.P.at(-1)].map(v=>Math.round(v*10)/10).join(',');
+    // The adjoining arm is free for the solver. Its ungraded tile ends at
+    // 33.172 m, but the existing joint in the game is at 32.88 m. Apply
+    // that one tie on both sides before the solver joins the two tiles.
+    if (key === '3329.1,5644.7,3370.5,5513.8') {
+      r.Y = r.Y.slice();
+      r.Y[r.Y.length - 1] = controls.get(sinsaBend)[0];
+    }
     if (!controls.has(key)) continue;
     if (!remaining.delete(key)) throw Error('Duplicate ramp at '+key);
     const [a,b,knots] = controls.get(key), {d,Y} = r;

@@ -1,0 +1,19 @@
+{
+  "id": "tongyeong-old-county-office",
+  "kind": "landmark",
+  "name": "Former Tongyeong County Office (구 통영군청)",
+  "files": [
+    "models/heroes/tongyeong-old-county-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.416697,
+    34.840796
+  ],
+  "notes": "County office of 1943, two storeys, symmetrical: the entrance bay stands about 1 m forward, and the flagstaff holders above its upper floor are shaped as half round columns. In use as the city museum since 2013. Outline and heading from the regional map (hall 47 x 11.5 m). Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001490000000-38; official photographs were compared by eye only. Estimated: heights, the number of windows (counted on photographs, partly hidden by trees), the canopy, the rear front, the annex on the slope behind (its plan is mapped, its height and windows are not), planting. The model shows the red metal roof and the canopy of the official photographs."
+}

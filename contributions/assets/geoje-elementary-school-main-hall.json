@@ -1,0 +1,19 @@
+{
+  "id": "geoje-elementary-school-main-hall",
+  "kind": "landmark",
+  "name": "Geoje Elementary School Main Hall (거제초등학교 본관)",
+  "files": [
+    "models/heroes/geoje-elementary-school-main-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.591582,
+    34.851623
+  ],
+  "notes": "House of the oldest school of Geoje, built in 1956 on two floors (886.81 m2 of ground, 1,764.72 m2 of floors). Symmetrical front with class rooms on both sides of an entrance under a gable, walls of rectangular granite blocks quarried nearby; the people of the place helped to cut and carry stone and brick. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0003560000000-38; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, numbers of windows, the rear, the east end (made like the photographed west end), layout of the terrace and the stage. The two short stair wings at the rear are left out because the mapped lane touches them; the board on the porch carries the name of the school in place of the motto in the photograph."
+}

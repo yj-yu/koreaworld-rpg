@@ -7,6 +7,7 @@
 //   sells what, sizes, colours and signs are estimates after free photographs; no stall's own name is shown.
 //   Hours 9 to 23 every day. Rules and prices: market-food-core.js. One mesh, a second small one only while something moves in it.
 import * as R from './market-food-core.js';
+import { visitor } from '../lib/visitor.js';
 import { sheet, paint, builder, hand, takeSeat, chopsticks, crowd, solids, block, voices, route, chance, nightOf, smooth, cue, won, PIC, POINT, underRoof, cellUv } from './market-table.js';
 
 const { sin, cos, PI, hypot, min, max, abs, exp, atan2, floor } = Math;
@@ -114,13 +115,20 @@ export function create(K) {
     }); if (c) seat = { s, c };
   }
   async function order(s, i) {
-    const f = s.menu[i], F = R.FOODS[f]; if (busy) return; busy = true;
+    const f = s.menu[i], F = R.FOODS[f], chair = seat, current = visitor(K);
+    const valid = () => !dead && current() && seat === chair && chair?.s === s && chair.c.on && G().st.seat === chair.c;
+    if (busy || !valid()) return;
+    busy = true;
     try {
-      seat.pay = { t: 0, at: W(s, itemX(s, i), TOP + .16, .70) }; await new Promise(r => setTimeout(r, 450)); if (!seat || dead) return;
-      if (!await K.pay(F.won)) { cue('switch', .2); K.say('돈이 모자라요. {n}원이 필요해요', { n: won(F.won) }); return; } if (!seat || dead) return;
+      chair.pay = { t: 0, at: W(s, itemX(s, i), TOP + .16, .70) };
+      await new Promise(r => setTimeout(r, 450));
+      if (!valid()) return;
+      const paid = await K.pay(F.won, valid);
+      if (!valid()) return;
+      if (!paid) { cue('switch', .2); K.say('돈이 모자라요. {n}원이 필요해요', { n: won(F.won) }); return; }
       cue('card_pay', .45); K.say('{name} {unit} {n}원을 냈어요', { name: L(F.name), unit: L(F.unit), n: won(F.won) }); meal = { s, f, F, t: 0, stage: 'cook', left: F.bites, from: W(s, f === 'bindae' && s.kind === 'bindae' ? -.35 : itemX(s, i), f === 'bindae' && s.kind === 'bindae' ? .80 : TOP + .06, f === 'bindae' && s.kind === 'bindae' ? -.66 : .60) };
       if (F.hot) cue('sizzle', .4, undefined, undefined, { dur: F.cook }); talk.tell(s.cook, f === 'bindae' ? '바로 부쳐서 바삭할 때 드릴게요!' : f === 'noodle' ? '면 바로 썰어 넣을게요. 국물이 뜨거워요!' : '금방 담아 드릴게요!');
-    } finally { busy = false; if (seat) seat.pay = null; }
+    } finally { busy = false; chair.pay = null; }
   }
   function bite() {
     const m = meal; if (!m || m.stage !== 'eat' || chop.busy || !m.left) return; const T = table(m.s), n = m.F.bites, i = m.left - 1, a = (i + .5) * 2 * PI / n, o = m.f === 'bindae' ? [sin(a) * .05, .02, cos(a) * .05] : spotOf(m.f, m.f === 'gimbap' ? i * 2 : i, n), c = cos(m.s.yaw), q = sin(m.s.yaw), from = [T.plate[0] + c * o[0] + q * o[2], T.plate[1] + o[1] + .012, T.plate[2] - q * o[0] + c * o[2]];

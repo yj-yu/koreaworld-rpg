@@ -1,0 +1,95 @@
+{
+ "hero": {
+  "id": "gyeongsan-hwanseongsa-daeungjeon",
+  "name": "경산 환성사 대웅전",
+  "gu": "경산",
+  "lat": 35.936369,
+  "lon": 128.766131,
+  "h": 10.24,
+  "exclusionRadius": 19,
+  "exclusionOutline": [
+   [
+    -8.99,
+    -9.6
+   ],
+   [
+    11.22,
+    -6.85
+   ],
+   [
+    8.06,
+    16.43
+   ],
+   [
+    0.53,
+    15.41
+   ],
+   [
+    0.07,
+    18.78
+   ],
+   [
+    -5.08,
+    18.08
+   ],
+   [
+    -4.62,
+    14.71
+   ],
+   [
+    -12.15,
+    13.69
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 377.03,
+ "meta": {
+  "id": "gyeongsan-hwanseongsa-daeungjeon",
+  "r": 19,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.8,
+  "glb": "models/heroes/gyeongsan-hwanseongsa-daeungjeon.glb",
+  "ry": -0.135,
+  "coll": [
+   [
+    -9.7,
+    9.7,
+    -7.2,
+    8.1,
+    1.15
+   ],
+   [
+    -6,
+    6,
+    -4.8,
+    4.8,
+    8.15
+   ],
+   [
+    -1.15,
+    1.15,
+    11.15,
+    13.45,
+    4
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.936369,
+  128.766131,
+  22,
+  "실제 건물 경산 환성사 대웅전"
+ ],
+ "i18n": {
+  "경산 환성사 대웅전": "Daeungjeon Hall of Hwanseongsa Temple, Gyeongsan",
+  "경산": "Gyeongsan"
+ }
+}

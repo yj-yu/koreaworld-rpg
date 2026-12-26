@@ -23,6 +23,7 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 - Summit of Hallasan / 한라산 정상 (`public/nature/halla-ground.js`, `public/data/nature/halla-ground.json`, `hallasan-rock.json`): contains modified Copernicus Sentinel data 2022 to 2025 (class of wood, scrub and open ground only, no imagery); lake, grass and rock outlines and the summit from OpenStreetMap (ODbL-1.0); heights from the Terrarium elevation tiles the game reads. The rock of the walls is sculpted with Blender and is an estimate
 - Ulsanbawi of Seoraksan / 설악산 울산바위 (`public/nature/ulsan-ground.js`, `public/data/nature/ulsan-ground.json`, `ulsanbawi-rock.json`): outline of the rock, paths, viewpoints and heights of the three peaks from OpenStreetMap (ODbL-1.0); foot and crest from the Terrarium elevation tiles the game reads. The walls, the clefts between the domes and the joints are sculpted with Blender and are an estimate
 - Stone columns of Seoseokdae and Ipseokdae on Mudeungsan / 무등산 서석대와 입석대 (`public/nature/mudeung-ground.js`): cliff lines and bare rock from OpenStreetMap (ODbL-1.0), heights compared with the Copernicus DEM GLO-30 named above
+- Summits outside Seoul / 서울 밖 산 정상 (`public/mountains/`, `data/mountains/`): positions of the peak nodes from OpenStreetMap (ODbL-1.0); list, heights and districts from the Korea Forest Service (facts)
 - Map and Vector Footprint Data (`public/chunks/`, `public/data/`, OpenFreeMap MVT):
   (c) OpenStreetMap contributors (ODbL-1.0) and Overture Maps Foundation (ODbL-1.0)
 - Elevation / DEM (`public/chunks/terrain_*.bin`, `public/data/korea-overview.bin`):
@@ -43,6 +44,10 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   Express and intercity terminal ids in that file come from the Ministry of Land, Infrastructure and Transport TAGO bus information (KOGL Type 1).
   KO-OP reduced the rows, matched them to its coach terminals and attached province, town and nearby routes by distance (estimates). Share adapted versions of this list under ODbL-1.0.
   버스터미널 목록의 자리와 이름은 OpenStreetMap(ODbL-1.0), 고속, 시외 터미널 번호는 국토교통부 TAGO(공공누리 제1유형)입니다. 고친 목록도 ODbL-1.0으로 공유합니다.
+- Provincial urban rail times (`public/data/metro-times/*.json`: Busan, Daegu, Daejeon and Gwangju lines, first and last train, trains a day, link running times):
+  national urban rail standard data (도시철도 표준데이터, 운행정보; Ministry of Land, Infrastructure and Transport, Korea National Railway), KOGL Type 1, release 2026-06-30,
+  as reduced by iseohyun/transit (https://github.com/iseohyun/transit, commit 7e18f77, `countries/kr/subway/schedules.json`, source id `kr-subway-standard`).
+  지방 도시철도 첫차, 막차, 운행 횟수, 역간 소요시간: 국토교통부, 국가철도공단 도시철도 표준데이터(공공누리 제1유형), iseohyun/transit 가공본.
 - Domestic flight timetable (`data/transit/domestic-flights.json`, `public/data/airports/domestic-flights.json`): Ministry of Land, Infrastructure and Transport, TAGO domestic flight
   information (https://www.data.go.kr/data/15098526/openapi.do, no restriction on use), as collected by iseohyun/transit (https://github.com/iseohyun/transit, commit 7e18f77),
   which lists it as KOGL Type 1. Reduced to routes, times and flight digits; airline names are left out.
@@ -109,6 +114,9 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   (CC BY 4.0, (c) ESA WorldCover project / Contains modified Copernicus Sentinel data)
 - Places and facilities: Overture Maps Foundation places/base themes (CDLA-Permissive-2.0,
   OpenStreetMap-derived parts ODbL-1.0)
+- Public service points outside Seoul (`public/data/civic-kr/`, `data/gov/overture-korea-services.json`, `scripts/bake-civic-kr.mjs`):
+  Overture Maps Foundation places 2026-11-18.0 (CDLA-Permissive-2.0, OpenStreetMap-derived parts ODbL-1.0). Points only, no names.
+  서울 밖 공공시설 점(학교, 행정복지센터, 병원, 도서관, 보건소, 경찰, 소방): Overture Maps places. 이름과 학교급은 없습니다.
 - Subway stations and lines (`data/transit/`): Wikidata (CC0-1.0)
 - Bus routes adapted from [Korean Wikipedia](https://ko.wikipedia.org) by its contributors, under
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): 14 cities and counties in Gangwon (`data/bus/routes/gangwon/`,

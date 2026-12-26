@@ -1,6 +1,6 @@
 // The people in the seats and beside the rides. They are street guests of npc.js (N.guests), so the realistic people draw them.
 // The nearest rides are filled first. How many there are is an ESTIMATE by hour.
-import { sit, crowd, SIT, BARS, REACH } from '../visitors.js';
+import { sit, crowd, SIT, BARS, REACH } from '../passengers.js';
 import { KINDS } from './list.js';
 const { hypot, sin, cos, atan2, PI, min, floor } = Math;
 const rnd = n => { const v = sin(n * 127.1 + 11.7) * 43758.5453; return v - floor(v); };

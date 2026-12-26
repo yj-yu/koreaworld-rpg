@@ -208,6 +208,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     ['지도와 길 찾기', [
       ['장소 검색', '돋보기를 눌러 이름이나 초성을 입력하고 결과를 선택해요.'],
       ['목적지 정하기', '미니맵을 열고 갈 곳을 누르면 목적지가 정해지고 그곳까지 길이 나와요. 직접 가거나, 택시를 부르거나, 자동 이동을 고를 수 있어요.'],
+      ['순간이동', '미니맵을 열거나 장소를 검색해 갈 곳을 고른 뒤 바로 이동을 누르면 순간이동해요.'],
       ['길 안내', '목적지까지 가는 길이 미니맵과 큰 지도에 파란 선으로 보여요. 지도에서 지우기를 누르면 안내가 끝나요.'],
       ['내 장소', '장소를 선택한 뒤 별이나 저장을 눌러요. 메뉴의 내 장소에서 다시 찾을 수 있어요.'],
       ['자동 비행, 자동 운전', '지도에서 장소를 고르고 자동 이동을 눌러요. 가까우면 걷고, 운전 중에는 차로, 멀면 날아서 가요.'],
@@ -332,7 +333,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     if (!g) return;
     $(g.hidden ? 'ui-goal-shelf' : 'ui-goal-slot').append(card);
     const list = window.__koopDay?.html(g, s); if (list) { card.innerHTML = list; return; } // 오늘 할 일 한 장 (god/day.js). 아직 못 받았으면 목적지만
-    const line = g.done ? '다녀왔어요' : (window.__i18n?.tr?.('직접 가면 {a}원') ?? '직접 가면 {a}원').replace('{a}', GO.toLocaleString());
+    const line = g.done ? '다녀왔어요' : (window.__i18n?.tr?.('직접 가면 {a}원, 순간이동은 {b}원') ?? '직접 가면 {a}원, 순간이동은 {b}원').replace('{a}', GO.toLocaleString()).replace('{b}', WARP.toLocaleString());
     card.innerHTML = `<div><small>오늘의 목적지${alive(s.dd, s.ds, day()) > 1 ? ` <em>🔥 ${s.ds}일 연속</em>` : ''}</small>
       <b><span translate="no">${esc(window.__i18n?.place?.(g.label.replace(/,(?=\S)/g, ', ')) ?? g.label)}</span>${g.done ? '' : ` <span>${g.distance}</span>`}</b><small>${line}</small></div>
       <div class="ui-acts">${g.done ? '<button type="button" class="ui-b pri" data-k="KeyJ">다음 퀘스트</button>'
@@ -462,8 +463,6 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
       place.close(); leave();
       ride();
     };
-    // Jumping is hidden from players (__koopTeleport, src/main.js).
-    $('up-go').hidden = !globalThis.__koopTeleport;
     $('up-go').onclick = () => {
       place.close(); leave();
       if (travel) travel();
