@@ -11,6 +11,9 @@ assert.equal(K('GS25 역삼점', 2), 'conv');
 assert.equal(K('스타벅스 강남점', 0), 'cafe');
 assert.equal(K('할매밥상', 0), 'food');
 assert.equal(K('어느 사무소', 3), 'info');
+const librarySigns = ['정독도서관', '커피랑도서관', '삼겹도서관'].map((name, x) => ({ name, k: K(name, 0), x, z: 0 }));
+assert.equal(pickShop(librarySigns, 'lunch_local', 0, 0, 400)?.name, '삼겹도서관');
+assert.equal(pickShop(librarySigns, 'cafe_break', 0, 0, 400), null, '스터디카페 제외');
 const list = [
   { name: '집 앞 사무소', k: 'info', x: 1, z: 0, sign: 1 },
   { name: 'GS25', k: 'conv', x: 30, z: 0, sign: 1 },
