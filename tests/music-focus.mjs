@@ -28,6 +28,7 @@ try {
       return file.startsWith(root + path.sep) ? r.fulfill({ path:file }) : r.abort();
     });
     await page.goto('http://localhost/');
+    await page.addStyleTag({ path:'src/ui/ui.css' }); // the frame and place of the phone live with the page, not in phone.css
     if (lang === 'en') {
       await page.addScriptTag({ path:'public/i18n/i18n.js' });
       await page.evaluate(() => window.__i18n.enable());

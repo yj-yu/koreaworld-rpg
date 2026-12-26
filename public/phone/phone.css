@@ -427,6 +427,10 @@ body.mb-touch #ph:has(#ph-chat) .ph-hb::before { top: -16px; }
     #ph .mu-song .mu-art { width:30px; height:30px }
     #ph .mu-song b { font-size:12px }
     #ph .mu-main { position:sticky; top:0 }
+    /* The switch stays beside its explanation at the end of the list. */
+    #ph .mu-library .row .t small { grid-column:1 }
+    #ph .mu-library .row i { grid-area:1/2/span 2; align-self:center }
+    #ph .ph-mu .mu-library :is(.row .t small, .note) { margin-top:0; font-size:11px; line-height:1.3 }
   }
   @container (min-width:314px) and (max-width:400px) {
     #ph .mu-song time { display:none }
@@ -434,7 +438,7 @@ body.mb-touch #ph:has(#ph-chat) .ph-hb::before { top: -16px; }
     #ph .mu-song .mu-art { width:25px; height:25px }
     #ph .mu-library .row { padding:4px 0; gap:2px }
     #ph .mu-library .row .t b { font-size:11.5px; line-height:1.2 }
-    #ph .mu-library .row .t small, #ph .mu-library .note { font-size:10.5px; line-height:1.25 }
+    #ph .ph-mu .mu-library :is(.row .t small, .note) { font-size:10.5px; line-height:1.25 }
   }
 }
 
