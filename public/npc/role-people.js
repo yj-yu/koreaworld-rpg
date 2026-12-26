@@ -4,7 +4,11 @@
 //   얼굴, 눈, 머리, 안경, 체형은 시민과 같은 규칙으로 자리마다 고르고 옷과 도구만 맡은 일에 맞춘다. 옷차림은 추정.
 // 두 팔은 매 걸음 손목 목표로 다시 푼다(기타, 신호봉, 빗자루). 가까운 사람만 매 화면 움직이고, 먼 사람은 세 화면에 한 번 움직인다.
 import { plainView } from '../lib/plain-view.js';
-import { loadPerson, releaseCitizen, policeWear } from './citizen-double.js';
+import { loadPerson, releaseCitizen, policeWear, keepDoing } from './citizen-double.js';
+import { createBubble } from './speech-bubble.js';
+import { RUN } from './street-reacts.js';
+import { casualties as CA } from '../life/casualties.js';
+import { reachable, stagger } from '../life/blow.js';
 
 // 실사풍 인물(people/stage.js)은 거리마다 모양을 스스로 고르므로 단순한 모양이 보이는 거리까지 대신 서고, 손과 도구는 people/gestures.js가 맡는다.
 const FAR = 340, ACT = { busker: 'guitar', flagger: 'baton', police: 'baton', gardener: 'broom' };
@@ -196,7 +200,7 @@ let raf = 0, last = 0, frame = 0;
 const ready = () => typeof requestAnimationFrame === 'function' && !!(G().avatar?.makeDouble || G().ensureAvatar) && !!G().scene;
 function leave(s) {
   const n = s.n; if (!n) return;
-  s.n = null;
+  s.n = null; bubble(s, null); if (s.ca) { const { key } = s.ca; s.ca = null; CA.drop(key); }
   for (const o of n.props || []) o.traverse(m => { m.geometry?.dispose(); m.material?.dispose(); });
   releaseCitizen(n);
   if (s.shown) { s.shown = false; s.onShow?.(false); }
@@ -227,8 +231,30 @@ function enter(s) {
     G().scene.add(n.o); s.shown = true; s.onShow?.(true);
   });
 }
+// ---- 플레이어의 주먹(life/fight.js): 비틀거리며 소리치고, 체력이 바닥나면 쓰러져 구급차를 기다린다. 실려 가면 그 자리는 AWAY초 동안 빈다. 경찰관 자리는 도로 통제가 맡는다 ----
+const AWAY = 600, bubble = createBubble();
+function punched(s, harm, nx, nz) {
+  const n = s.n, key = 'role-' + s.key; if (!n?.d || s.ca) return false;
+  if (CA.hurt(key, harm) <= 0) {
+    s.sayT = 0; bubble(s, null); s.ca = CA.collapse({ who: 'citizen', key, pos: () => ({ x: s.x, y: n.o.position.y, z: s.z, yaw: n.o.rotation.y }), onUp: () => { s.ca = null; busy(s, true); }, onAway: () => { s.ca = null; s.gone = AWAY; s.shown = false; leave(s); /* 멀리서 보이는 단순한 모양도 다시 세우지 않는다 */ } });
+    busy(s, false); return 'down';
+  }
+  stagger(n.d.acts, n.o.rotation.y, harm, nx, nz); if (!(s.sayT > 0)) { s.say = RUN[(s.shouts = (s.shouts || 0) + 1) % RUN.length]; s.sayT = 2.2; } return 'hit';
+}
+/** 일하던 손을 놓고 눕거나, 다시 일어나 일한다 */
+function busy(s, on) {
+  const n = s.n, name = ACT[s.role]; if (!n?.d) return; for (const o of n.props || []) o.visible = on;
+  if (!n.d.acts) return; if (name) { if (on) n.d.acts.start(name, { side: name === 'baton' && s.side > 0 ? 'L' : 'R' }); else n.d.acts.stop(name); }
+}
+function lying(s, dt) {
+  const n = s.n, bed = s.ca.bed, o = n.o; if (bed) { o.position.set(bed.x, bed.y, bed.z); o.rotation.y = bed.yaw; }
+  const real = keepDoing(n, bed ? 'on_stretcher' : 'knocked_down'); if (!real) o.rotation.x = -PI / 2; n.d.step(dt, 0);
+}
+reachable((add, P) => { for (const s of spots.values()) if (s.role !== 'police' && s.n?.d && s.shown && !s.ca && hypot(s.x - P.x, s.z - P.z) < 4) add({ ref: s, kind: 'citizen', x: s.x, y: s.y, z: s.z, hit: (h, x, z) => punched(s, h, x, z) }); });
 function move(s, dt, d) {
   const n = s.n, p = G().st?.pos; n.t += dt;
+  if (s.ca) return lying(s, dt); if (n.doing) { keepDoing(n, null); n.o.position.set(s.x, s.y, s.z); n.o.rotation.set(0, s.yaw, 0); }
+  if (s.sayT > 0) { s.sayT -= dt; bubble(s, s.sayT > 0 ? { x: s.x, y: s.y + 1.95, z: s.z } : null); }
   if (n.d.acts && G().surfaceAt && !((n.ground = (n.ground ?? 0) - dt) > 0)) { n.ground = 1; const y = G().surfaceAt(s.x, s.z, s.y + .6, 1.2); if (Math.abs(y - s.y) < .6) n.o.position.y = y; } // on the paving that is drawn, not on the ground under it
   // 동네 영웅은 다가온 사람을 돌아보고 한 번 손을 흔든다
   if (s.greet && p) {
@@ -248,10 +274,11 @@ export function tick(dt) {
   const R = realistic() ? FAR : G().mobile?.lowSpecActive ? IN_LOW : IN; frame++;
   for (const s of spots.values()) {
     const d = hypot(s.x - p.x, s.z - p.z);
+    if (s.gone > 0) { s.gone -= dt; continue; }
     if (!s.n) { if (d < R && !s.failed) enter(s); continue; }
     if (d > R + HOLD) { leave(s); continue; }
     if (!s.n.d) continue;
-    if (s.n.lite && s.shown && d < DETAIL && !plainView()) refine(s);
+    if (s.n.lite && s.shown && !s.ca && d < DETAIL && !plainView()) refine(s);
     s.wait = (s.wait || 0) + dt;
     if (d < CLOSE || frame % 3 === 0) { move(s, min(.1, s.wait), d); s.wait = 0; }
   }

@@ -14,9 +14,9 @@ The heritage building faces the Bank of Korea intersection in Myeongdong. The mo
 
 ## 재현과 추정 / Representation and estimates
 
-낮에는 스크린 설치 전 사진에 보이는 전통 석재 입면을 보여 준다. 밤에는 별과 붉은 주름막, 금빛 무대를 그린 자체 제작 정지 그림을 윗벽에 켠다. 원본 사진과 광고 영상은 파일에 포함되지 않는다. 화면은 별도 평면 없이 같은 창과 벽의 두 번째 UV 좌표를 사용한다. 기존 시간대별 발광이 밝기를 조절하며 시계 바늘은 고정이다. 두 시대의 모습을 시간대에 따라 보여 주는 연출로, 현장의 실제 상영 일정과 다르다. 창 개수와 치수, 후면과 지붕, 조명과 진열물은 추정이다.
+낮에는 스크린 설치 전 사진에 보이는 전통 석재 입면을 보여 준다. 밤에는 별과 붉은 주름막, 금빛 무대를 그린 자체 제작 정지 그림을 윗벽에 켠다. 원본 사진과 광고 영상은 파일에 포함되지 않는다. 화면은 별도 평면 없이 같은 창과 벽의 두 번째 UV 좌표를 사용한다. 기존 시간대별 발광이 밝기를 조절하며 시계 바늘은 고정이다. 두 시대의 모습을 시간대에 따라 보여 주는 연출로, 현장의 실제 상영 일정과 다르다. 창 개수와 치수, 후면, 조명과 진열물은 추정이다. 지붕은 위성사진에서 보이는 동쪽 절반(단이 진 옥상층, 남쪽의 낮은 마당, 북쪽 화단 띠)을 따랐고 그늘진 서쪽 절반은 추정이다.
 
-The daytime view represents the stone facade seen before the screen installation. At night, an original still composition of hanging stars, velvet curtains and a gilded stage lights the upper walls. The asset contains no source photos or advertising footage. A second UV set on the windows and stone carries the projection, with the existing night cycle controlling brightness. The clock is static. This combines two periods of the building's appearance and follows an artistic day and night cycle. Actual programming varies. Window counts, dimensions, rear elevations, roof details, lighting and display objects are estimates.
+The daytime view represents the stone facade seen before the screen installation. At night, an original still composition of hanging stars, velvet curtains and a gilded stage lights the upper walls. The asset contains no source photos or advertising footage. A second UV set on the windows and stone carries the projection, with the existing night cycle controlling brightness. The clock is static. This combines two periods of the building's appearance and follows an artistic day and night cycle. Actual programming varies. Window counts, dimensions, rear elevations, lighting and display objects are estimates. The roof follows the east half seen from the air (stepped core, sunken south court, planted strips on the north). The shaded west half is an estimate.
 
 ## 재생성 / Rebuild
 

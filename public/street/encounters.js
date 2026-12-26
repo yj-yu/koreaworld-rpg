@@ -9,6 +9,9 @@ import { current } from '../god/body.js';
 import { T } from './encounter-text.js';
 import * as R from './encounter-rules.js';
 import { record } from '../god/moments.js';
+import { casualties as CA } from '../life/casualties.js';
+import { reachable, stagger, ADULT } from '../life/blow.js';
+import { RUN } from '../npc/street-reacts.js';
 
 const D = document, U = p => new URL(p, D.baseURI).href, { sin, cos, atan2, hypot, min, max, PI, random } = Math;
 const G = () => window.__game, god = () => window.__god || { s: {}, sv() {} }, en = () => god().s.en ||= {};
@@ -73,7 +76,19 @@ function follow(A, near, speed = 1.4) {
   if (!A.path || hypot(A.want[0] - P().x, A.want[1] - P().z) > 3 && now > (A.re || 0)) if (now > (A.re || 0)) { A.re = now + 1500; go(A, P().x, P().z, A.run); }
   return false;
 }
+// 플레이어의 주먹(life/fight.js): 하던 일은 그것으로 끝나고, 비틀거리다 달아난다. 체력이 바닥나면 쓰러져 구급차를 기다린다
+function punched(A, harm, nx, nz) {
+  const key = A.npc?.uuid || (A.key ||= 'meet-' + random()); if (A.ca || !A.d) return false; const left = CA.hurt(key, harm);
+  if (S?.people.includes(A)) { if (S.card) S.card.remove(); finish(); }
+  A.t = 0; A.gone = true; stop(A);
+  if (left <= 0) { A.v = 0; A.ca = CA.collapse({ who: 'citizen', key, name: A.npc?.name || '', pos: A, onUp: () => { A.ca = null; keepDoing(A, null); A.gone = false; }, onAway: () => { A.ca = null; A.taken = true; } }); return 'down'; }
+  stagger(A.d.acts, A.yaw, harm, nx, nz); A.v = 0; speak(A, L(RUN[random() * RUN.length | 0]), 2.4);
+  for (const [a, d] of [[0, 24], [.7, 22], [-.7, 22], [1.4, 18], [-1.4, 18]]) { const w = atan2(nx, nz) + a, x = A.x + sin(w) * d, z = A.z + cos(w) * d; if (clear(x, z) && road({ x, z }) !== 1) { go(A, x, z, 3.8); break; } }
+  return 'hit';
+}
+reachable((add, at) => { for (const A of [...(S?.people || []), ...going]) if (A.d && !A.in && !A.ca && !A.closed && !(+A.npc?.age < ADULT) && away(A, at) < 4) add({ ref: A, kind: 'citizen', x: A.x, y: A.y, z: A.z, hit: (h, x, z) => punched(A, h, x, z) }); });
 function stepPerson(A, dt) {
+  if (A.ca) { const bed = A.ca.bed; if (bed) Object.assign(A, { x: bed.x, y: bed.y, z: bed.z, yaw: bed.yaw }); keepDoing(A, bed ? 'on_stretcher' : 'knocked_down'); A.o.position.set(A.x, A.y, A.z); A.o.rotation.y = A.pose.yaw = A.yaw; A.d.step(dt, 0, undefined, A.pose); return; }
   let v = 0, yaw = A.yaw; const q = A.path?.[A.i];
   if (q) {
     const dx = q[0] - A.x, dz = q[1] - A.z, d = hypot(dx, dz);
@@ -420,7 +435,8 @@ function tick(dt) {
   }
   for (const A of going) {
     if (!A.path && !A.gone) leave(A); stepPerson(A, dt); bubble(A, dt);
-    A.t += dt; if (away(A) > 45 || A.t > 25 && hidden(A) || A.t > 60) { A.el?.remove(); releaseCitizen(A); going.delete(A); }
+    if (A.ca && away(A) < 200) continue;
+    A.t += dt; if (A.taken || away(A) > 45 || A.t > 25 && hidden(A) || A.t > 60) { A.el?.remove(); if (A.ca) CA.drop(A.ca.key); releaseCitizen(A); going.delete(A); }
   }
 }
 const hidden = A => { const y = G().st.camYaw; return -(sin(y) * (A.x - P().x) + cos(y) * (A.z - P().z)) < -2; };

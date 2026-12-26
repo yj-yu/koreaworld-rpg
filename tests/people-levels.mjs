@@ -138,16 +138,20 @@ if (packs) {
     for (let i = 0; i < cloth.slot.length; i++) if (cloth.slot[i] === s && cloth.position[i * 3] > 0 && cloth.position[i * 3 + 1] < a[1] && cloth.position[i * 3 + 2] > a[2] + .05) { let w = 0, sum = 0; for (let k = i * 4; k < i * 4 + 4; k++) { sum += cloth.weights[k]; if (cloth.joints[k] === foot) w += cloth.weights[k]; } assert.equal(sum, 255); front++; if (w > 200) most++; }
     assert(front > 1 && most > front * .8, `${name}-${sex}: ${most} of ${front} points of the hem follow the foot`);
   }
-  // a long coat stays outside the knee that swings ahead: how far trousers stand out of it, along the coat's normal
+  // a long coat stays outside the knee that swings ahead: how far trousers that show stand off it
   { const { createBody } = await import('../public/people/pose.js'), bank = openMotion(read('public/avatar-assets/motion.bin'));
     for (const sex of ['f', 'm']) { // the full pack: the light one has too few points for this measure
       const dressed = { ...look, sex, ...faceFor(5, { sex, age: 40 }), shape: { heavy: .24, tall: .05 }, wear: [{ name: 'slacks' }, { name: 'sweater' }, { name: 'coat-mac' }], shoes: { name: 'derby' } }, h = await P.harvest(dressed), info = await P.build(dressed, 3), body = createBody(THREE, bank, info), m = h.kinds.cloth, n = m.slot.length, M = new Float32Array(200 * 12), at = new Float32Array(n * 3), up = new Float32Array(n * 3);
-      const of = name => h.slots.findIndex(u => (u.uMap || u.map) === `${name}-${sex}-c`), coat = of('coat-mac'), legs = of('slacks'); assert(coat > 0 && legs > 0); let most = 0;
+      const of = name => h.slots.findIndex(u => (u.uMap || u.map) === `${name}-${sex}-c`), coat = of('coat-mac'), legs = of('slacks'); assert(coat > 0 && legs > 0); let most = 0; const outer = m.index.filter(v => m.slot[v] === coat);
       for (const phase of [.1, .2, .6, .65, .7, .75]) {
         body.play(bank.clips.get('callR'), phase); body.settle(); body.world(); body.write(M, 0);
         for (let i = 0; i < n; i++) for (let r = 0; r < 3; r++) { let p = 0, q = 0; for (let k = i * 4; k < i * 4 + 4; k++) { const w = m.weights[k] / 255, o = m.joints[k] * 12 + r * 4; if (w) { p += w * (M[o] * m.position[i * 3] + M[o + 1] * m.position[i * 3 + 1] + M[o + 2] * m.position[i * 3 + 2] + M[o + 3]); q += w * (M[o] * m.normal[i * 3] + M[o + 1] * m.normal[i * 3 + 1] + M[o + 2] * m.normal[i * 3 + 2]); } } at[i * 3 + r] = p; up[i * 3 + r] = q; }
+        // a point of the trousers is covered when somebody looking straight at it sees the coat first
+        const covered = i => { const l = Math.hypot(up[i * 3], up[i * 3 + 2]) || 1, dx = up[i * 3] / l, dz = up[i * 3 + 2] / l, px = at[i * 3], py = at[i * 3 + 1], pz = at[i * 3 + 2];
+          for (let k = 0; k < outer.length; k += 3) { const a = outer[k], b = outer[k + 1], c = outer[k + 2], ya = at[a * 3 + 1], yb = at[b * 3 + 1], yc = at[c * 3 + 1]; if (ya > py && yb > py && yc > py || ya < py && yb < py && yc < py) continue; const y = [a, b, c].map(v => at[v * 3 + 1] - py);
+            const s = [a, b, c].map(v => (at[v * 3] - px) * dz - (at[v * 3 + 2] - pz) * dx), f = [a, b, c].map(v => (at[v * 3] - px) * dx + (at[v * 3 + 2] - pz) * dz), w = [0, 1, 2].map(v => s[(v + 1) % 3] * y[(v + 2) % 3] - s[(v + 2) % 3] * y[(v + 1) % 3]), sum = w[0] + w[1] + w[2]; if (sum && w.every(v => v / sum >= 0) && (w[0] * f[0] + w[1] * f[1] + w[2] * f[2]) / sum > 0) return true; } return false; };
         let hem = 9; for (let i = 0; i < n; i++) if (m.slot[i] === coat) hem = Math.min(hem, at[i * 3 + 1]);
-        for (let i = 0; i < n; i++) { if (m.slot[i] !== legs || at[i * 3 + 1] < hem + .08 || at[i * 3 + 1] > hem + .3) continue; let near = .01, out = 0; for (let j = 0; j < n; j++) if (m.slot[j] === coat) { const x = at[i * 3] - at[j * 3], y = at[i * 3 + 1] - at[j * 3 + 1], z = at[i * 3 + 2] - at[j * 3 + 2], d = x * x + y * y + z * z; if (d < near) { near = d; out = (x * up[j * 3] + y * up[j * 3 + 1] + z * up[j * 3 + 2]) / (Math.hypot(up[j * 3], up[j * 3 + 1], up[j * 3 + 2]) || 1); } } most = Math.max(most, out); }
+        for (let i = 0; i < n; i++) { if (m.slot[i] !== legs || at[i * 3 + 1] < hem + .08 || at[i * 3 + 1] > hem + .3) continue; if (covered(i)) continue; let near = .01; for (let j = 0; j < n; j++) if (m.slot[j] === coat) near = Math.min(near, (at[i * 3] - at[j * 3]) ** 2 + (at[i * 3 + 1] - at[j * 3 + 1]) ** 2 + (at[i * 3 + 2] - at[j * 3 + 2]) ** 2); const out = Math.sqrt(near); most = Math.max(most, out); }
       }
       assert(most < .01, `${sex}: the knee is ${(most * 100).toFixed(1)} cm outside the coat`);
     }

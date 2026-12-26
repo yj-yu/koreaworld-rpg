@@ -13,6 +13,7 @@ import { loadTrafficPack } from '../src/fleet/models.js';
 import { createTrafficManager, setFleetSpecs } from '../src/traffic/index.js';
 import { EXC_AT, chainLoc } from '../public/traffic-ext/roadworks.js';
 import { RELIEF } from '../public/traffic-ext/road-crew.js';
+import { within } from '../public/life/blow.js';
 import { casualties as CA } from '../public/life/casualties.js';
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
@@ -59,6 +60,9 @@ assert.ok(!zone.empty && man().n.d.acts.playing('baton') && man().n.d.opts?.gear
 const before = T.stats().roadworks.checked || 0; await steps(30 * 90);
 assert.ok(T.stats().roadworks.checked > before && run.state === 'there' && away() < .5, `cars are still checked, and nobody runs into the closure (${T.stats().roadworks.checked - before})`);
 { let over = 0; for (const a of T.agents) if (a !== ag && a.active && a.edge && Math.hypot(a.motion[4] - m[4], a.motion[6] - m[6]) < 2.2) over++; assert.equal(over, 0, 'no car stands in the patrol car'); }
+
+// 주먹에도 맞는다: 공무집행방해로 수배가 오르고, 하던 일을 이어 간다
+{ const p = man(), hit = within({ x: p.x, z: p.z + 1 }).find(q => q.ref === p); assert.equal(hit?.kind, 'officer'); assert.equal(hit.hit(12, 0, -1), 'hit'); assert.equal(stars.length, 1); assert.ok(p.say); await steps(60); assert.ok(away() < .5 && !zone.empty); CA.setHp(p.key, 100); }
 
 // ---- 2. 차에 치인다 ----
 async function ram(kmh) { // 내 차가 길을 따라 경찰관에게

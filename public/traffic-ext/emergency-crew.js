@@ -26,6 +26,9 @@
 import { drivingBody, touch, strikePerson } from './street-contact.js';
 import { casualties as CA, harmOf, feetOf, STREET } from '../life/casualties.js';
 import { loadPerson, releaseCitizen, keepDoing } from '../npc/citizen-double.js';
+import { createBubble } from '../npc/speech-bubble.js';
+import { RUN } from '../npc/street-reacts.js';
+import { reachable, stagger } from '../life/blow.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, round, ceil } = Math;
 const LATE = 6; // 몸을 기다리는 시간(초)
@@ -175,8 +178,10 @@ export function createWalker(env, o = {}) {
   return w;
 }
 
-export function createCrew(c) {
-  const { THREE, scene } = c, env = groundFor(c), list = [];
+/** blows(m): whether the player's fists reach member m (life/blow.js): 'citizen', 'driver', 'officer' (obstruction of duty) or ''. A module whose scene has no answer to it leaves this out */
+export function createCrew(c, { blows = null } = {}) {
+  const { THREE, scene } = c, env = groundFor(c), list = [], bubble = createBubble(); let assaults = 0;
+  const unlist = blows ? reachable((add, P) => { for (const m of list) { const kind = m.ready && !m.down && m.n.d && m.o.visible && hypot(m.x - P.x, m.z - P.z) < 4 && blows(m); if (kind) add({ ref: m, kind, x: m.x, y: m.y, z: m.z, hit: (h, x, z) => punched(m, kind, h, x, z) }); } }) : null;
   function add({ id, dress, x, z, y = 0, yaw = 0, r = .28 }) {
     const o = new THREE.Group(), n = { o, keep: true, pose: { gesture: 'none', yaw } };
     o.name = 'emergency-crew'; o.position.set(x, y, z); o.rotation.y = yaw;
@@ -201,7 +206,7 @@ export function createCrew(c) {
         }
         out[0] = m.x - cos(m.yaw) * .27 * size; out[1] = m.y + .72 * size; out[2] = m.z + sin(m.yaw) * .27 * size; return out;
       },
-      remove() { if (m.gone) return; m.gone = true; const i = list.indexOf(m); if (i >= 0) list.splice(i, 1); if (m.ca) { m.ca = null; CA.drop(m.key); } o.removeFromParent(); releaseCitizen(n); },
+      remove() { if (m.gone) return; m.gone = true; hush(m); const i = list.indexOf(m); if (i >= 0) list.splice(i, 1); if (m.ca) { m.ca = null; CA.drop(m.key); } o.removeFromParent(); releaseCitizen(n); },
     });
     list.push(m);
     return m;
@@ -217,10 +222,21 @@ export function createCrew(c) {
     if (!(hit?.speed > 2.2)) return;
     const k = strikePerson(car, PC, hit);
     m.down = { vx: k.vx, vy: k.vy, vz: k.vz, spin: k.spin, t: 0 };
-    if (m.mortal && CA.hurt(m.key ??= 'crew-' + m.id, harmOf(hit.speed, 40, STREET)) <= 0) m.ca = CA.collapse({ who: m.mortal, key: m.key, pos: m, feet: () => !m.n.d?.acts, // 실제 시민 몸은 허리를 축으로 눕는다
-      onUp: () => { m.ca = null; }, onAway: () => { m.ca = null; m.away = true; } });
+    if (m.mortal && CA.hurt(m.key ??= 'crew-' + m.id, harmOf(hit.speed, 40, STREET)) <= 0) layDown(m);
     globalThis.__game?.traffic?.wanted?.add?.(hit.speed > 9 ? 2 : 1, c.said?.('hitCrew', m) || '출동 대원을 차로 침');
   }
+  // A fist: they reel and shout. Out of health they fall like somebody run over: who is mortal waits for the paramedics, the others get up again
+  function punched(m, kind, harm, nx, nz) {
+    const add = why => kind === 'officer' && globalThis.__game?.traffic?.wanted?.add?.(1, globalThis.__koopLib?.lifeText?.(why)); m.key ??= 'crew-' + m.id; if (!assaults++) add('rObstruct');
+    if (CA.hurt(m.key, harm) <= 0) {
+      m.down = { vx: nx * 1.6, vy: .8, vz: nz * 1.6, spin: .5, t: 0 }; if (m.mortal) layDown(m); else CA.setHp(m.key, 40); add('rCopFight'); hush(m); return 'down';
+    }
+    stagger(m.n.d.acts, m.yaw, harm, nx, nz); m.v = 0; const p = { x: m.x + nx * .12, z: m.z + nz * .12 }; env.push(p, m.r, m.y); m.x = p.x; m.z = p.z;
+    if (!(m.sayT > 0)) { m.say = RUN[(m.shouts = (m.shouts || 0) + 1) % RUN.length]; m.sayT = 2.2; } return 'hit';
+  }
+  function layDown(m) { m.ca = CA.collapse({ who: m.mortal, key: m.key, pos: m, feet: () => !m.n.d?.acts, // 실제 시민 몸은 허리를 축으로 눕는다
+    onUp: () => { m.ca = null; }, onAway: () => { m.ca = null; m.away = true; } }); }
+  const hush = m => { m.sayT = 0; bubble(m, null); };
   function fly(m, dt) {
     const d = m.down, bed = m.ca?.bed && (m.n.d?.acts ? m.ca.bed : feetOf(m.ca.bed)); d.t = m.ca ? min(3, d.t + dt) : d.t + dt;
     if (bed) { m.x = bed.x; m.y = bed.y; m.z = bed.z; m.yaw = bed.yaw; d.vx = d.vy = d.vz = d.spin = 0; }
@@ -240,6 +256,7 @@ export function createCrew(c) {
     for (const m of [...list]) {
       if (!m.ready) continue;
       if (PC && !m.down) struck(m, dt, car, PC);
+      if (m.sayT > 0) { m.sayT -= dt; if (m.sayT > 0) bubble(m, { x: m.x, y: m.y + 1.95, z: m.z }); else hush(m); }
       if (m.down) { fly(m, dt); addOb?.(m.x, m.y, m.z, .6, 1, m); continue; }
       const h = m.hold;
       if (h) { m.x = h.x; m.z = h.z; m.v = h.v || 0; m.yaw += turn(m.yaw, h.yaw) * min(1, dt * 10); if (h.y != null) m.y = h.y; else m.settle(dt); m.at = true; m.goal = null; }
@@ -252,5 +269,5 @@ export function createCrew(c) {
       addOb?.(m.x, m.y, m.z, .5, 1, m);
     }
   }
-  return { list, env, add, adopt, give, frame, dispose() { for (const m of [...list]) m.remove(); } };
+  return { list, env, add, adopt, give, frame, dispose() { unlist?.(); for (const m of [...list]) m.remove(); } };
 }

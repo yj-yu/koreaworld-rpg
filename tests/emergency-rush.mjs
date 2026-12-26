@@ -99,7 +99,7 @@ try {
     for (let k = 0; k < 60 && !r; k++) { r = D.call({ kind, x: X, z: Z, y: 0, along: 6, min: 4, onEnd: (_, w) => { why = w; } }); await tick(2); run(15); }
     assert.ok(r, `${kind}: ${D.why}`); const a = r.ag, m = a.motion; let t = 0, d0 = 0, hit = 0, top = 0, box = -1;
     for (let n = 0; r.state === 'drive' && n < 30 * 200; n++) {
-      run(1); if (r.state !== 'drive') break; if (r.away || a.yard) { if (n % 30 === 0) await tick(1); continue; }
+      run(1); if (r.state !== 'drive') break; if (r.away || a.yard || r.tuck) { if (n % 30 === 0) await tick(1); continue; } // 길가로 붙는 동안(kerb.js)은 사이렌을 끈다
       d0 ||= r.left; t += 1 / 30; top = Math.max(top, m[1]); assert.ok(a.sr && !a.quiet, 'its siren is on');
       if (a.bx >= 0 && a.bx !== box && a.bxE === a.edge && signalPhaseState(lights[a.bx], T.getSignalState().simTime, a.edge.ea, {}).veh > .9) reds++; box = a.bx;
       for (const b of T.agents) if (b !== a && b.active && b.edge && !b.edge.ys && Math.hypot(b.motion[4] - m[4], b.motion[6] - m[6]) < 14 && obb(a, b) > .15) hit++;

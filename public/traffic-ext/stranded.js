@@ -19,7 +19,7 @@ const GIVE_UP = 8, CHASE = 8, STAY = 150, MOST = 3; // 빼앗기를 그만둔 �
 const copOf = kind => kind === 'police' || kind === 'swat';
 
 export function createService(c) {
-  const crew = createCrew(c), groups = []; let serial = 0;
+  const crew = createCrew(c, { blows: m => m.mortal === 'officer' ? 'officer' : 'citizen' }), groups = []; let serial = 0;
   const outside = ag => ag.ofc?.length || ag.em?.out?.().length || 0;
   const inside = ag => (Object.hasOwn(ABOARD, ag.kind) ? Math.max(0, ABOARD[ag.kind] - outside(ag)) : null);
   const of = j => groups.find(q => q.j === j);

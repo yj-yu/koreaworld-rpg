@@ -52,12 +52,13 @@ export function createCarjack(g) {
         const S = N?.ambient?.sim; if (S) for (let i = 0; i < S.N; i++) if (S.ch[i] && abs(S.x[i] - P.x) < 7 && abs(S.z[i] - P.z) < 7) L.push({ x: S.x[i], y: S.y[i], z: S.z[i] }); return L; } }); // 이름 없는 행인도 답한다(npc/ambient-events.js)
     G().ensureUi?.()?.then?.(u => u?.addHelp?.('인사와 몸짓', m.HELP));
   }).catch(() => {});
+  let others = null; import(new URL('../life/blow.js', import.meta.url).href).then(m => { others = m.within; }).catch(() => {});
   function strikables() {
     const L = [], N = G().npc, PU = tr()?.dispatch?.custody?.pursuit; if (N?.room?.fists()) return N.room.strikables(); // 실내: 벽 너머 거리 사람은 닿지 않는다
     if (N?.strike) for (const list of [N.active, N.crowd]) for (const a of list || []) if (abs(a.x - P.x) < 4 && abs(a.z - P.z) < 4 && N.strikable(a)) L.push({ ref: a, kind: 'citizen', x: a.x, y: a.y, z: a.z, hit: (h, x, z) => N.strike(a, h, x, z) });
     for (const o of PU?.officers || []) if (!o.down && (o.n.d || o.lim.length) && abs(o.x - P.x) < 4 && abs(o.z - P.z) < 4) L.push({ ref: o, kind: 'officer', x: o.x, y: o.y, z: o.z, hit: (h, x, z) => PU.strike(o, h, x, z) });
     for (const n of [npc, officer]) if (n?.d && !n.fl && !n.ca && !/approach|pulled|down/.test(n.ph || '')) { const p = n.o.position; L.push({ ref: n, kind: n === officer || n.cop ? 'officer' : 'driver', x: p.x, y: p.y, z: p.z, hit: (h, x, z) => punched(n, h, x, z) }); }
-    return L;
+    if (others) L.push(...others(P)); return L; // 이름 없는 행인, 가게 앞 상인, 구급대원, 사고 운전자, 버스킹 연주자(life/blow.js)
   }
   // 차에서 내린 사람이 주먹에 맞았다: 비틀거리다 맞서거나 달아나고, 체력이 바닥나면 차에 치였을 때처럼 쓰러져 구급차를 기다린다
   function punched(n, harm, nx, nz) {

@@ -1816,6 +1816,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     { const campus = await groundOf(tx, tz); if (campus) coverGround(campus, cover); }
     if (tz > 430) { const g = await import('../nature/jeju-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // rocks of Jeju the 30 m elevation model smooths away
     if (tx === 37 || tx === 38) { const g = await import('../nature/maisan-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // the two rock peaks of Jinan, which it smears
+    if (tz === 271 && (tx === 1 || tx === 2)) { const g = await import('../nature/mudeung-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // the stone columns of Mudeungsan, a step it lays down to a slope
     if (miss || noGrid || noAtlas || layers) demMiss.set(key, {
       t: Date.now(), n: miss ? missedBefore + 1 : 0, overview: noGrid, catalogue: noAtlas, layers,
     });

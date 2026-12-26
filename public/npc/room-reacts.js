@@ -7,6 +7,7 @@
 import { createStreetEvents, respond } from './street-events.js';
 import { brave, BACK, RUN, ENOUGH, GUARD } from './street-reacts.js';
 import { LAND, LENGTH } from '../people/fight-moves.js';
+import { ADULT } from '../life/blow.js';
 const { min, max, abs, sin, cos, atan2, hypot, PI } = Math;
 const cl = (x, a, b) => x < a ? a : x > b ? b : x, wrap = r => atan2(sin(r), cos(r));
 
@@ -33,8 +34,9 @@ const one = (seed, k) => { let h = Math.imul(seed ^ Math.imul(k * 101 + 7, 26544
 
 /** me(): the player { x, y, z, free: stands on their own feet with both hands free, speed: how fast they walk inside the place }.
  *  hp(), hurt(harm, nx, nz): the player's health and a blow to it. quiet(): seconds since the player's last punch.
+ *  CA: life/casualties.js where an ambulance can come (the yard), else whoever is beaten down lies there.
  *  bubble(o, at): speech-bubble.js. deed(id, 'b' | 'x'): what this citizen will remember. thud(x, z): the sound of a bump */
-export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 99, bubble = () => {}, deed = () => {}, thud = () => {} }) {
+export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 99, bubble = () => {}, deed = () => {}, thud = () => {}, CA = null }) {
   const people = new Map(), voices = new Set(); let now = 0, kind = '', stamp = 0, rushed = 0, runSaid = -99, staffSaid = -99, fightSaid = -99, films = 0, bumped = [];
   const events = createStreetEvents(() => now);
 
@@ -65,17 +67,20 @@ export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 9
   }
   // ---- somebody runs through the place: heads turn, whoever is close draws back, one says something, and the staff ask the player to stop ----
   function ran(r, d, nx, nz) {
-    if (now - r.ranAt < 7) return; r.ranAt = now; look(r, 1.6 + one(r.a.hs0, 3)); if (standing(r) && !staff(r) && d < 1.4) push(r, nx, nz, .16, .7);
+    if (kind === 'yard' || now - r.ranAt < 7) return; // running is nothing special out of doors
+    r.ranAt = now; look(r, 1.6 + one(r.a.hs0, 3)); if (standing(r) && !staff(r) && d < 1.4) push(r, nx, nz, .16, .7);
     if (!staff(r) && now - runSaid > 5 && one(r.a.hs0, 4 + (now | 0)) < .5) { runSaid = now; say(r, pick(SAY.run[kind] || SAY.run.hall, r)); }
   }
 
   // ---- a fist lands: 'hit', 'down' or false. Nobody under 19 can be hit, and nobody at the wheel ----
-  const strikable = r => ageOf(r.a) >= 19 && r.ph !== 'down' && !r.q.driver;
+  const strikable = r => ageOf(r.a) >= ADULT && r.ph !== 'down' && !r.q.driver;
   function strike(q, harm, nx, nz) {
     const r = people.get(q); if (!r || !strikable(r)) return false; const a = r.a, P = me(); r.hp -= harm * (ageOf(a) >= 65 ? 1.3 : 1); r.hitAt = now; look(r, 6); if (r.call) r.call.on = false;
     const e = events.post('shock', a.x, a.z, { y: a._gy, who: 'fist-fight' });
     if (q.npc?.uuid) deed(q.npc.uuid, r.hp <= 0 ? 'x' : 'b');
-    if (r.hp <= 0) { clear(r); r.ph = 'down'; r.at = now; q.held = true; a.shv = undefined; hush(r); drop(r, -nx, -nz); crowd(r, e, true); return 'down'; }
+    if (r.hp <= 0) { clear(r); r.ph = 'down'; r.at = now; q.held = true; a.shv = undefined; hush(r); drop(r, -nx, -nz); crowd(r, e, true);
+      if (CA) { const key = 'yard-' + (q.npc?.uuid || q.uid || q.id || a.hs0); r.ca = CA.collapse({ who: 'citizen', key, name: q.npc?.name || '', pos: a, onUp: () => { r.ca = null; r.hp = CA.hp(key); r.ph = ''; r.pushed = 0; r.flat = 0; q.held = false; a.fell = null; }, onAway: () => { r.ca = null; a.fell = null; r.away = true; } }); }
+      return 'down'; }
     knock(r, nx, nz, min(1, .3 + harm / 36)); if (standing(r)) push(r, nx, nz, .18, .5);
     if (r.ph === 'fight') { r.stun = .38; if (r.blow != null && !r.landed) { r.blow = null; a.act = GUARD; } }
     else if (r.ph !== 'cower') {
@@ -111,11 +116,11 @@ export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 9
     if ((r.beat -= dt) <= 0 && d < 1.3) { const side = ++r.n % 2 ? 'L' : 'R'; a.act = { name: side === 'L' ? 'jab' : 'cross', two: true, side, fight: true }; r.blow = 0; r.landed = false; r.beat = .8 + .9 * one(a.hs0, r.n + 32); }
   }
   // They lie where they fell, as in the street nobody gets up alone (life/casualties.js). No crew comes into a room yet (simplified).
-  function lie(r) { const a = r.a; a.kdT = 9; a.sit = false; a.st = null; a.transfer = a.spoon = a.cup = a.task = a.goods = a.handAt = a.scanAt = null; a.gesture = 'none'; a.murmur = ''; a.lean = a.pq = a.nodWeight = 0; a.act = a.shv = undefined; }
+  function lie(r) { const a = r.a, bed = r.ca?.bed; a.kdT = 9; if (r.ca) a.fell = r.ca; if (bed) { a.x = bed.x; a.z = bed.z; a._gy = a.y = bed.y; a.yaw = bed.yaw; } a.sit = false; a.st = null; a.transfer = a.spoon = a.cup = a.task = a.goods = a.handAt = a.scanAt = null; a.gesture = 'none'; a.murmur = ''; a.lean = a.pq = a.nodWeight = 0; a.act = a.shv = undefined; }
 
   function one_(r, dt, P) {
     const { a, q } = r, s = sin(a.yaw), c = cos(a.yaw), shift = () => { a.x = r.x + r.ox * c + r.oz * s; a.z = r.z + r.oz * c - r.ox * s; };
-    r.x = a.x; r.z = a.z; r.yaw = a.yaw; shift(); const dx = a.x - P.x, dz = a.z - P.z, d = hypot(dx, dz) || .01, level = abs(a._gy - P.y) < 1.2 && !apart(r), closing = r.stamp === stamp - 1 && dt > 0 ? (r.d - d) / dt : 0; r.d = d; r.stamp = stamp;
+    if (r.away) a.ab = 1; r.x = a.x; r.z = a.z; r.yaw = a.yaw; shift(); const dx = a.x - P.x, dz = a.z - P.z, d = hypot(dx, dz) || .01, level = abs(a._gy - P.y) < 1.2 && !apart(r), closing = r.stamp === stamp - 1 && dt > 0 ? (r.d - d) / dt : 0; r.d = d; r.stamp = stamp;
     if (level && P.free && !busy(r) && closing < 9) {
       if (d < (a.sit ? FEEL.seat : FEEL.touch) && closing > max(FEEL.closing, P.speed * .5) && now - r.hitAt > 1.4) bump(r, dx / d, dz / d, closing, P.speed);
       else if (d < FEEL.near && closing > 1 && P.speed > FEEL.run) ran(r, d, dx / d, dz / d);
@@ -143,12 +148,12 @@ export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 9
     step(dt, place, pairs) {
       if (place !== kind) { api.end(); kind = place; } dt = min(dt, .1); now += dt; stamp++; const P = me();
       for (let i = 0; i < pairs.length; i += 2) { const q = pairs[i]; let r = people.get(q); if (!r) people.set(q, r = { q, a: pairs[i + 1], hp: 100, d: 0, stamp: -9, hitAt: -99, bumpAt: -99, bumps: 0, ranAt: -99, look: -1, until: -1, say: '', voice: {}, ph: '', at: 0, ox: 0, oz: 0, px: 0, pz: 0, pushed: -1, x: 0, z: 0, yaw: 0, turn: 0, head: 0, seen: -1 }); r.a = pairs[i + 1]; one_(r, dt, P); }
-      for (const [q, r] of people) if (r.stamp !== stamp) { if (r.say) hush(r); if (stamp - r.stamp > 600) { clear(r); people.delete(q); } }
+      for (const [q, r] of people) if (r.stamp !== stamp) { if (r.say) hush(r); if (stamp - r.stamp > 600) { clear(r); if (r.ca) CA.drop(r.ca.key); if (r.away) r.a.ab = 0; people.delete(q); } }
       // the staff speak up when the running goes on
       rushed = P.free && P.speed > FEEL.run ? rushed + dt : max(0, rushed - dt * .3);
       if (rushed > 1.6 && now - staffSaid > 14 && SAY.staffRun[kind]) for (const r of people.values()) if (staff(r) && r.stamp === stamp && !busy(r) && r.d < 12) { staffSaid = now; rushed = 0; look(r, 3); say(r, SAY.staffRun[kind], 3); break; }
     },
-    end() { for (const r of [...people.values()]) { if (r.say) hush(r); clear(r); } people.clear(); events.clear(); kind = ''; films = rushed = 0; bumped = []; },
+    end() { for (const r of [...people.values()]) { if (r.say) hush(r); clear(r); if (r.ca) CA.drop(r.ca.key); if (r.away) r.a.ab = 0; } people.clear(); events.clear(); kind = ''; films = rushed = 0; bumped = []; },
     get kind() { return kind; }, people,
     /** what life/fight.js can hit */
     strikables() { const L = [], P = me(); for (const r of people.values()) if (r.stamp === stamp && !apart(r) && strikable(r) && r.d < 4) L.push({ ref: r.q, kind: 'citizen', x: r.a.x, y: r.a._gy, z: r.a.z, hit: (h, x, z) => strike(r.q, h, x, z) }); return L; },
@@ -190,12 +195,24 @@ export function createRoomHost({ st, CA, G = () => globalThis.__game, bubble, de
     me: () => P, hp: () => CA.hp('player'), quiet: () => globalThis.__koopFight?.since ?? 99, hurt: (h, x, z) => globalThis.__koopFight?.hurt(h, x, z, { blunt: 0 }), bubble, deed,
     thud: (x, z, v) => globalThis.__koopSfx?.impact?.('person', min(3, v * .6), x, z),
   });
+  // People a street module keeps in place out of doors: sellers at their stalls, the queue of a shop, an audience (collider.outdoorVisitors)
+  const Y = { x: 0, y: 0, z: 0, free: false, speed: 0 }, yard = room.yard = createRoom({
+    me: () => Y, hp: () => CA.hp('player'), quiet: () => globalThis.__koopFight?.since ?? 99, hurt: (h, x, z) => globalThis.__koopFight?.hurt(h, x, z), bubble, deed, CA,
+    thud: (x, z, v) => globalThis.__koopSfx?.impact?.('person', min(3, v * .6), x, z),
+  });
+  yard.offer = add => { if (yard.fists()) for (const p of yard.strikables()) add(Object.assign(p, { reach: 1.8 })); }; // over the counter of their stall, leaning in (estimate)
+  function outside(dt, pairs) {
+    if (!pairs.length) { if (yard.kind) yard.end(); return; }
+    Y.x = st.pos.x; Y.y = st.pos.y; Y.z = st.pos.z; Y.speed = G()?.cj?.pace || 0;
+    Y.free = st.mode === 'walk' && !st.stay && !st.seat && !st.metro && !CA.of('player') && !globalThis.document?.body.classList.contains('ui-modal'); yard.step(dt, 'yard', pairs);
+  }
   const call = (p, see, c) => c.kind === 'assault' ? room.caller(st.pos, see, c) : bus ? find(p, see, c) : null;
   /** metro: the visitors of a station or a train. indoors: a room that is all there is to see (shop, hall). Neither: the street, or a bus on it */
-  room.frame = (dt, metro, indoors, pairs) => {
+  room.frame = (dt, metro, indoors, pairs, open = false) => {
     const g = G(), trip = g?.traffic?.busTrip, was = bus; bus = !metro && !indoors && trip?.cabinInside && trip.spot ? trip : null;
     const place = metro ? st.metro?.ride ? 'train' : 'station' : bus ? 'bus' : indoors && pairs.length && pairs[0].inside !== 'home' ? st.home ? 'hall' : 'shop' : '';
-    if (!place) { if (room.kind) room.end(); return; }
+    if (!place) { if (room.kind) room.end(); if (open) outside(dt, pairs); else if (yard.kind) yard.end(); return; }
+    if (yard.kind) yard.end();
     P.x = st.pos.x; P.y = st.pos.y; P.z = st.pos.z; P.free = onFeet();
     if (bus) { const { x, z } = bus.spot; P.speed = was === bus && dt > 0 ? P.speed + (hypot(x - bx, z - bz) / dt - P.speed) * min(1, dt * 12) : 0; bx = x; bz = z; } else P.speed = g?.cj?.pace || 0;
     room.step(dt, place, pairs); witness.watch(call);

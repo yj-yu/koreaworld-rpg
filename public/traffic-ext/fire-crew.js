@@ -61,7 +61,7 @@ const FRAG = `
   }`;
 
 export function createFireCrew(ctx) {
-  const { THREE, scene, coll } = ctx, people = createCrew(ctx), surf = (x, z, y) => ctx.surf(x, z, y + .8);
+  const { THREE, scene, coll } = ctx, people = createCrew(ctx, { blows: () => 'citizen' }), surf = (x, z, y) => ctx.surf(x, z, y + .8);
   const own = [], probe = { x: 0, z: 0 };
 
   // ---- 호스: 고리 RINGS 개짜리 관 하나. 끝의 몇 고리는 관창이다

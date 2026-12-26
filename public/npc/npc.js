@@ -22,6 +22,8 @@ import { witness } from '../life/witness.js';
 import { createCallers } from '../life/callers.js';
 import { createReacts } from './street-reacts.js';
 import { createSirens } from './sirens.js';
+import { createWalkerFights } from './ambient-fight.js';
+import { reachable } from '../life/blow.js';
 import { createDread } from './dread.js';
 import { createGreetBack, MOST } from './greet-back.js';
 import { createRoomHost } from './room-reacts.js';
@@ -2198,15 +2200,15 @@ export function createNpcManager(
     a.kdT = 9; a.shv = undefined; fallen.add(a);          // 부딪혀 넘어진 몸짓(interact/contact.js)이 아니라 쓰러진 자세다: 손을 내밀어 일으킬 수 없다
     a.fell = CA.collapse({ who: 'citizen', key, name: a.npc.name || '', pos: a, onUp: () => { a.fell = null; a.kdT = 1.4; fallen.delete(a); }, onAway: () => { a.fell = null; a.kdT = 0; a.ab = 1; fallen.delete(a); } });
   }
-  // The player's fists (life/fight.js): only grown people who stand or walk. 'hit', 'down' or false
-  const strikable = a => !!a.npc && !a.ab && !(a.kdT > 0) && !a.sit && !a.st?.h && a.y != null && ageOf(a) >= 19 && !a.ch?.sky && !a.rehearsal;
+  // The player's fists (life/fight.js): only grown people, seated ones too. 'hit', 'down' or false
+  const strikable = a => !!a.npc && !a.ab && !(a.kdT > 0) && a.y != null && ageOf(a) >= 19 && !a.ch?.sky && !a.rehearsal;
   const FOE = { get x() { return st.pos.x; }, get z() { return st.pos.z; }, on: () => st.mode === 'walk' && !st.stay && !CA.of('player'), hp: a => CA.hp(a.npc?.uuid), quiet: () => globalThis.__koopFight?.since ?? 99, hit: (harm, nx, nz) => globalThis.__koopFight?.hurt(harm, nx, nz) };
   function strike(a, harm, nx, nz) {
     if (!strikable(a)) return false; const s = sin(a.yaw || 0), c = Math.cos(a.yaw || 0), x = nx * c - nz * s, z = nx * s + nz * c;
     injure(a, harm * (ageOf(a) >= 65 ? 1.3 : 1)); deed(a.npc.uuid, 'f'); a.talkT = 0;
-    if (a.fell) { if (a.act?.fight) a.act = undefined; throwDown(a, nx * 1.3, nz * 1.3, .3, .5); a.kdT = 9; return 'down'; }
+    if (a.fell) { if (a.act?.fight || a.act?.cover) a.act = undefined; if (a.st) { pl?.free(a.st.k); a.st = 0; } a.sit = 0; throwDown(a, nx * 1.3, nz * 1.3, .3, .5); a.kdT = 9; return 'down'; }
     a.shv = { t: 0, x, z, hard: min(1, .3 + harm / 36), fall: false, front: z > .35, k: 0, rise: false, fresh: false };
-    a.x += nx * .12; a.z += nz * .12; coll.push?.(a, .3, a.y + .5); reacts.struck(a, FOE); return 'hit';
+    if (!a.sit) { a.x += nx * .12; a.z += nz * .12; coll.push?.(a, .3, a.y + .5); } reacts.struck(a, FOE); return 'hit';
   }
   reacts.foe = FOE;
   // Sirens (sirens.js), people who are afraid of the player (dread.js), and the answer to a greeting of the player (greet-back.js)
@@ -2227,13 +2229,22 @@ export function createNpcManager(
   }
   // The same for somebody of the far crowd (ambient-crowd.js), who has no name: the seed is the person, i their place in the crowd now
   function injureWalker(i, fall, S) {
-    const id = ambArs?.[S.arch[i]]?.id || '', key = 'walker-' + (S.seed[i] >>> 0);
-    if (CA.hurt(key, harmOf(fall.harm, AMB_KID.test(id) ? 10 : AMB_OLD.test(id) ? 70 : 40, STREET)) > 0) return;
+    const id = ambArs?.[S.arch[i]]?.id || '';
+    if (CA.hurt('walker-' + (S.seed[i] >>> 0), harmOf(fall.harm, AMB_KID.test(id) ? 10 : AMB_OLD.test(id) ? 70 : 40, STREET)) <= 0) layWalker(i, fall, S);
+  }
+  function layWalker(i, fall, S) {
+    const key = 'walker-' + (S.seed[i] >>> 0);
     fall.down = CA.collapse({ who: 'walker', key, pos: () => ({ x: S.x[i], y: S.y[i], z: S.z[i], yaw: S.yaw[i] }),
       onUp: () => { fall.down = fall.lost = null; }, onAway: () => { fall.down = fall.lost = null; S.board(i); } });
     fall.lost = () => { fall.down = null; CA.drop(key); };
   }
   const ageOf = a => +a.npc?.age || 40;
+  // The player's fists on somebody of the far crowd (ambient-fight.js). They stay off the carriageway, except where the street is all there is
+  const spotP = { x: 0, z: 0 }, fightsOf = S => createWalkerFights(S, { foe: FOE, hp: CA.hp, hurt: CA.hurt, fell: (i, f) => layWalker(i, f, S), bubble: createBubble(),
+    scare: (x, z, y) => street.post('shock', x, z, { y, who: 'fist-fight' }),
+    ok(x, z, y) { spotP.x = x; spotP.z = z; return !coll.inTrafficLane?.(x, z, y) && !coll.hits?.(spotP, .26); },
+    solid(i) { spotP.x = S.x[i]; spotP.z = S.z[i]; if (coll.push?.(spotP, .3, S.y[i] + .5)) { S.x[i] = spotP.x; S.z[i] = spotP.z; } } });
+  const unlist = reachable((add, P) => { if (guestOnly || room?.kind || st?.metro) return; amb?.sim.fights?.offer(add, P); room?.yard.offer(add); });
   // 터진 차 곁에 있던 사람들. 몸이 목록에서 빠진(순간이동, 멀어짐) 사람은 구급차에게도 알린다
   function casualtyFrame() {
     const top = CA.blasts.at(-1)?.n || 0;
@@ -2344,7 +2355,7 @@ export function createNpcManager(
             if (!pool.length && !oldP && !kd && !(sc && !adult)) pool = usable.filter(k => !kids.includes(k) && !old.includes(k));
             return (pool.length ? pool : usable)[(sd >>> 4) % (pool.length || usable.length)];
           } });
-        ambM = m;
+        amb.sim.fights = fightsOf(amb.sim); ambM = m;
       }).catch(e => {
         if (ambP !== loading || disposed) return;
         console.warn('[amb] off', e.message);
@@ -2575,7 +2586,7 @@ export function createNpcManager(
       const a = stepGuest(q, kinds, dt);
       if (a) { list.push(a); pairs.push(q, a); }
     }
-    room?.frame(dt, passengers, guestOnly, pairs); pairs.length = 0;
+    room?.frame(dt, passengers, guestOnly, pairs, !visitors[0]?.guestScene); pairs.length = 0;
     const av = nearAv;
     if (!pos) av?.hideAll();
     else if (av) try { av.step(dt, list, speaker); } catch (e) { giveUp('street', e); }
@@ -3788,7 +3799,7 @@ export function createNpcManager(
     endMetro();
     disposed = true; ready = false; removeEventListener('koop:act',rememberSupport); globalThis.__koopGreet?.delete(waved); sim?.dispose(); historyStore.dispose(); removeEventListener('koop:body',changeBody); nearAv?.dispose(); keepPeople(); pl?.dispose(); setNav(0); closeDrawer(); removeEventListener('keydown', onKey, true);
     kinds.clear(); guMap.clear(); guC.length = subPts.length = hubPts.length = 0; scene.remove(ringMesh);
-    amb?.dispose(); amb = null;
+    unlist(); amb?.dispose(); amb = null;
     ringGeo.dispose(); ringMat.dispose();
     [promptEl, tickerEl, drawerEl, bub, pillEl].forEach(x => x.remove());
     active.length = crowd.length = social.feed.length = 0;

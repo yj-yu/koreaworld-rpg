@@ -96,7 +96,7 @@ try {
     assert.ok(r, `${kind}: ${D.why}`); const a = r.ag, m = a.motion; let e = null, t = 0, hit = 0, near = 0, lit = 0, shifted = 0;
     for (let k = 0; r.state === 'drive' && k < 30 * 200 && (!e || a.edge === e); k++) {
       run(1); if (r.away || !a.edge) { if (k % 30 === 0) await tick(1); continue; }
-      if (!e && !a.yard && !a.cv && m[1] > 5 && a.edge.el >= 0 && a.edge.L - m[0] > 65 + m[1] ** 2 / 9 && m[0] > 5 && !a.edge.ys) { // 정지선 앞 45 m를 모든 차로에 꽉 채운다
+      if (!e && !a.yard && !a.cv && m[1] > 5 && a.edge.el >= 0 && a.edge.L - m[0] > 65 + m[1] ** 2 / 9 && m[0] > 5 && !a.edge.ys && r.plan?.e !== a.edge) { // 정지선 앞 45 m를 모든 차로에 꽉 채운다 (그 길에 서는 차는 지나갈 일이 없다)
         e = a.edge; const gone = b => { b.active = false; b.edge = null; }, far = b => Math.hypot(b.motion[4] - m[4], b.motion[6] - m[6]), sr = e.sr || 12;
         for (const b of T.agents) if (b !== a && b.active && !b.em && b.edge === e && b.motion[0] > m[0] - 2) gone(b);
         for (let l = 0; l < laneCount(e); l++) for (let s = e.L - sr - 3 - l * .7; s > e.L - sr - 45 && s > m[0] + 14 + m[1] ** 2 / 9;) {

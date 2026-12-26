@@ -9,6 +9,8 @@
 //  hl (kerb stop), skid.hold (stay where the crash left it) and hz (hazard lights). Shares, times and distances are estimates.
 import { street } from '../npc/street-events.js';
 import { createBubble } from '../npc/speech-bubble.js';
+import { reachable, stagger } from '../life/blow.js';
+import { RUN as CRY } from '../npc/street-reacts.js';
 import { loadCitizen, loadPerson, releaseCitizen, keepDoing } from '../npc/citizen-double.js';
 import { drivingBody, touch, strikePerson } from './street-contact.js';
 import { casualties as CA, harmOf, STREET } from '../life/casualties.js';
@@ -297,6 +299,13 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     bodies.push(b); return true;
   }
   function talk(o, line, s = 2.8) { o.say = line; o.sayT = s; }
+  // the player's fists (life/fight.js) on somebody who stands beside their car
+  function punched(b, harm, nx, nz) {
+    if (CA.hurt(b.key ||= 'out-' + ++struckN, harm) <= 0) { b.down = { vx: nx * 1.6, vy: .8, vz: nz * 1.6, t: 0 }; b.act = null; b.sayT = 0; layDown(b); return 'down'; }
+    stagger(b.n.d.acts, b.yaw, harm, nx, nz); b.speed = 0; if (!(b.sayT > 0)) talk(b, CRY[(b.shouts = (b.shouts || 0) + 1) % CRY.length], 2.2); return 'hit';
+  }
+  const unlist = reachable((add, P) => { for (const b of bodies) if (b.n.d && b.o.visible && !b.down && b.seat < .5 && hypot(b.x - P.x, b.z - P.z) < 4) add({ ref: b, kind: 'driver', x: b.x, y: b.y, z: b.z, hit: (h, x, z) => punched(b, h, x, z) }); });
+  function layDown(b) { const d = b.down; d.ca = CA.collapse({ who: 'walker', key: b.key, pos: b, onUp: () => { d.ca = null; }, onAway: () => { d.ca = null; d.away = true; } }); }
   const local = (ag, a, s) => { const m = ag.motion; return [m[4] + m[7] * a + m[8] * s, m[6] + m[8] * a - m[7] * s]; };
   const probe = { x: 0, z: 0 }; let struckN = 0;
   const dents = () => globalThis.__koopStreetDents;
@@ -396,7 +405,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     if (!b.down && b.seat < .5 && st?.mode === 'drive' && hypot(st.car.speed || 0, st.car.kickX || 0, st.car.kickZ || 0) > 1.2 && dP < 14) {
       const S = spec();
       if (/car|bus|moto/.test(S.kind)) { const B = drivingBody(st.car, S), t = touch(B, b, .32, dt);
-        if (t?.speed > 2.2) { const k = strikePerson(st.car, B, t); b.down = { vx: k.vx, vy: k.vy, vz: k.vz, t: 0 }; b.act = null; if (CA.hurt(b.key ||= 'out-' + ++struckN, harmOf(t.speed, 40, STREET)) <= 0) { const d = b.down; d.ca = CA.collapse({ who: 'walker', key: b.key, pos: b, onUp: () => { d.ca = null; }, onAway: () => { d.ca = null; d.away = true; } }); } G().traffic?.wanted?.add?.(t.speed > 9 ? 2 : 1, globalThis.__koopLib?.lifeText?.('rPed')); } }
+        if (t?.speed > 2.2) { const k = strikePerson(st.car, B, t); b.down = { vx: k.vx, vy: k.vy, vz: k.vz, t: 0 }; b.act = null; if (CA.hurt(b.key ||= 'out-' + ++struckN, harmOf(t.speed, 40, STREET)) <= 0) layDown(b); G().traffic?.wanted?.add?.(t.speed > 9 ? 2 : 1, globalThis.__koopLib?.lifeText?.('rPed')); } }
     }
     let real = true;
     if (b.down) {
@@ -594,7 +603,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
       // the traffic sees the drivers on the carriageway like any other person (src/traffic addWalkers)
       const N = G().npc; if (N && (bodies.length || outOb.length)) { outOb.length = 0; for (const b of bodies) if (b.o.visible && b.seat < .5) outOb.push(Object.assign(b.ob ||= {}, { x: b.x, y: b.y, z: b.z, kdT: b.down ? 1 : 0 })); N.outOb = outOb; }
     },
-    dispose() { for (const c of [...cases.values()]) end(c); for (const b of [...bodies]) drop(b); left.splice(0).forEach(clearBox); for (const ag of near.keys()) ag.hz = 0; near.clear(); if (globalThis.__koopAfterCrash === api) globalThis.__koopAfterCrash = null; },
+    dispose() { unlist(); for (const c of [...cases.values()]) end(c); for (const b of [...bodies]) drop(b); left.splice(0).forEach(clearBox); for (const ag of near.keys()) ag.hz = 0; near.clear(); if (globalThis.__koopAfterCrash === api) globalThis.__koopAfterCrash = null; },
   };
   return globalThis.__koopAfterCrash = api;
 }

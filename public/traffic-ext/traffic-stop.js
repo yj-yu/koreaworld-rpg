@@ -18,7 +18,7 @@ export const TEXTS = {
 
 export function createService(c) {
   const { THREE, scene, st, toast } = c, G = () => globalThis.__game, W = () => G()?.traffic?.wanted, CH = () => c.pursuit?.()?.chase;
-  const crew = createCrew(c), stats = { stops: 0, paid: 0, refused: 0, fled: 0 };
+  const crew = createCrew(c, { blows: () => 'officer' }), stats = { stops: 0, paid: 0, refused: 0, fled: 0 };
   const card = c.card || (async (...a) => (await import('../god/visit.js')).sideCard(...a));
   let job = null;
 

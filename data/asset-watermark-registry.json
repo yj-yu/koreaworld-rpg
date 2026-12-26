@@ -22898,17 +22898,17 @@
     {
       "path": "models/heroes/galleria-west.glb",
       "watermarkId": "models/heroes/galleria-west.glb",
-      "sha256": "f5eb7fea018e478af088744dac1df44c0506233874130e9a7fbc1faed4758ca9",
-      "bytes": 1433096,
+      "sha256": "20e75ce35a4c7af1688db846034fd5a8c1aecb5bf547790b534c8ffeae3d2079",
+      "bytes": 1457756,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 2506,
-      "matchedBits": 2362,
-      "matchRate": 0.942538,
-      "zScore": 44.3069,
-      "tris": 34796,
+      "geomBits": 2548,
+      "matchedBits": 2403,
+      "matchRate": 0.943093,
+      "zScore": 44.7326,
+      "tris": 35388,
       "quantTransforms": [
         {
           "s": [
@@ -55061,17 +55061,17 @@
     {
       "path": "models/heroes/shinsegae-main.glb",
       "watermarkId": "models/heroes/shinsegae-main.glb",
-      "sha256": "bba5170c70cf83e9488a22c4e649b05f8b3dfd3f6fea97fa5539f063b3e2e9ae",
-      "bytes": 634968,
+      "sha256": "82d7f87976b21a4e982a29ea496a72141b75f5db044b4997d94de3f25e0614d7",
+      "bytes": 670568,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 0.0001,
       "geomMask": 7,
-      "geomBits": 974,
-      "matchedBits": 974,
+      "geomBits": 979,
+      "matchedBits": 979,
       "matchRate": 1,
-      "zScore": 31.209,
-      "tris": 7241
+      "zScore": 31.289,
+      "tris": 7567
     },
     {
       "path": "models/heroes/siheung-city-hall.glb",

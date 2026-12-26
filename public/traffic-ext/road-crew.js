@@ -11,7 +11,7 @@ export const SEE = 340, HOLD = 15, RELIEF = 90; // 사람을 세우는 거리(m)
 
 export function createRoadCrew(c) {
   const { st, dispatch } = c, posts = new Map();
-  const crew = createCrew({ ...c, said: (_, m) => m.mortal === 'officer' ? '경찰관을 차로 침' : '도로 작업자를 차로 침' });
+  const crew = createCrew({ ...c, said: (_, m) => m.mortal === 'officer' ? '경찰관을 차로 침' : '도로 작업자를 차로 침' }, { blows: m => m.mortal === 'officer' ? 'officer' : 'citizen' });
   let serial = 0;
   const leave = p => { p.m?.remove(); p.m = null; };
 

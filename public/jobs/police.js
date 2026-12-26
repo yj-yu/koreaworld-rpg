@@ -82,7 +82,7 @@ export function create(c, D) {
   // ---- 함께 오는 순찰차 ----
   function backup(j) {
     if (j.run || j.cops.length || j.sent > 3 || clock < (j.next || 0)) return; j.next = clock + 7;
-    const run = dispatch.call({ kind: 'police', x: j.x, z: j.z, y: c.ground(j.x, j.z), along: 7, min: 5, reach: 140, onStop: r => land(j, r), onEnd: r => { if (j.run === r) { j.run = null; for (const m of j.cops) m.remove(); j.cops.length = 0; } } });
+    const run = dispatch.call({ kind: 'police', x: j.x, z: j.z, y: c.ground(j.x, j.z), along: 7, min: 5, reach: 140, early: true, onStop: r => land(j, r), onEnd: r => { if (j.run === r) { j.run = null; for (const m of j.cops) m.remove(); j.cops.length = 0; } } });
     if (run) { j.run = run; j.sent++; } else j.sent += .25;
   }
   function land(j, r) {

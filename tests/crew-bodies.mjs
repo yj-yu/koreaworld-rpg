@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { createCrew } from '../public/traffic-ext/emergency-crew.js';
+import { within } from '../public/life/blow.js';
 import { loadPerson, releaseCitizen } from '../public/npc/citizen-double.js';
 
 const wait = ms => new Promise(ok => setTimeout(ok, ms)), dress = () => ({ profile: { body: 'm' }, opts: {} });
@@ -19,6 +20,13 @@ const meshes = o => { let n = 0; o.traverse(m => { if (m.isMesh) n++; }); return
 { // somebody who has left is not asked for again, and those who do not have to be there still fail at once
   asked = 0; full = 99; const a = { o: new THREE.Group(), keep: true }, b = { o: new THREE.Group() }; await Promise.all([loadPerson(a, dress), loadPerson(b, dress)]);
   assert.equal(a.failed, false); assert.equal(b.failed, true); releaseCitizen(a); const n = asked; await wait(1700); assert.equal(asked, n);
+}
+{ // the player's fists (life/blow.js): a crew that says who may be hit is offered, one that does not is left out. Out of health they fall; an officer counts as obstruction of duty
+  asked = 0; full = 0; const stars = []; globalThis.__game.traffic = { wanted: { add: n => stars.push(n) } }; const started = [], make = globalThis.__game.avatar.makeDouble; globalThis.__game.avatar.makeDouble = async () => Object.assign(await make(), { acts: { start: n => started.push(n), stop() {}, active: () => [], playing: () => false } });
+  const c = { THREE, scene: new THREE.Scene(), surf: () => 0, ground: () => 0, agents: [], coll: null }, P = { x: 1, z: 1 }, quiet = createCrew(c), crew = createCrew(c, { blows: m => m.id === 'cop' ? 'officer' : 'citizen' });
+  quiet.add({ id: 'warder', dress, x: 1, z: 2 }); const cop = crew.add({ id: 'cop', dress, x: 1, z: 2 }); await wait(50); let L = within(P); assert.deepEqual(L.map(p => [p.ref.id, p.kind]), [['cop', 'officer']]);
+  assert.equal(L[0].hit(12, 0, 1), 'hit'); assert.deepEqual(started, ['bumped']); assert.deepEqual(stars, [1]); let r; for (let n = 0; n < 12 && (r = L[0].hit(12, 0, 1)) === 'hit'; n++); assert.equal(r, 'down'); assert.ok(cop.down); assert.deepEqual(stars, [1, 1]); assert.equal(within(P).length, 0);
+  crew.dispose(); quiet.dispose(); delete globalThis.__game.traffic;
 }
 assert.ok(!/(?:Cylinder|Sphere)Geometry/.test(fs.readFileSync('public/traffic-ext/emergency-crew.js', 'utf8')), 'no figure of cylinders and balls');
 console.log('crew bodies ok: no dummies, late bodies appear'); process.exit(0);

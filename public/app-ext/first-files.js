@@ -47,7 +47,8 @@ export const when = (k, max) => Promise.race([k === 'calm' ? quiet ||= calm() : 
 // The modules of the street ask for their tables one after the other, each a trip to the server. Here they come side by side,
 // a few dozen at a time so that the tiles of the city keep their place in the line.
 async function street() {
-  const { files } = await import(at('app-ext/street-files.js')), left = files.values();
+  const [{ files }, { wanted }] = await Promise.all([import(at('app-ext/street-files.js')), import(at('people/switch.js'))]);
+  const left = files.filter(f => wanted() || !f.startsWith('people/')).values(); // nothing that draws people while they are switched off
   await Promise.all(Array.from({ length: 32 }, async () => { for (const f of left) await all([f]); }));
 }
 
