@@ -762,6 +762,7 @@ export function districtPaint(){
     rungnaPark:{file:'north-rungna-park.js',plain:{},panel:{}},
     rungnaWater:{file:'north-rungna-water.js',plain:{},panel:{}},
     jangchonwon:{file:'north-jangchonwon.js',plain:{},panel:{}},
+    chongjinWalk:{file:'north-chongjin-walk.js',plain:{},panel:{}},
     inpungwon:{file:'north-inpungwon.js',plain:{},panel:{}},
     daesongStore:{file:'north-daesong-store.js',plain:{},panel:{}},
     yokjonStore:{file:'north-yokjon-store.js',plain:{},panel:{}},

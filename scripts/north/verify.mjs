@@ -448,6 +448,14 @@ for (const [key,wanted] of streams) {
         return [h-Math.max(0,delta),delta,...pts];
       }));
     }
+    if(entry.key==='chongjinWalk'){
+      assert.ok(extra && !entry.nearShine && !entry.farShine);
+      assert.ok(entry.far[1]<=2200*3 && entry.near[1]<=9800*3);
+      assert.equal(entry.treads.length,48,'five central beds, 32 side plots and eleven chords');
+      assert.equal(entry.colliders.filter(([h])=>h===4.96).length,12,'double lamps');
+      assert.equal(entry.colliders.filter(([h])=>h===.972).length,24,'benches');
+      assert.ok(entry.near[1]*44+699048<2e6,'buffers and both mipmapped 256 px sheets');
+    }
     if(entry.key==='inpungwon'){
       assert.ok(extra && !entry.nearShine && !entry.farShine);
       assert.ok(entry.far[1]<=2200*3 && entry.near[1]<=9800*3);
@@ -754,6 +762,7 @@ const local = await loadNorth({ toXZ:xy, scene, land,
     if(name==='north-film.js')return new Promise(resolve=>{pendingFilm=resolve;});
     if(name==='north-skaters.js')return import('../../public/app-ext/north-skaters.js');
     if(name==='north-plaza.js')return import('../../public/app-ext/north-plaza.js');
+    if(name==='north-chongjin-walk.js')return import('../../public/app-ext/north-chongjin-walk.js');
     if(name==='north-inpungwon.js')return import('../../public/app-ext/north-inpungwon.js');
     if(name==='north-jangchonwon.js')return import('../../public/app-ext/north-jangchonwon.js');
     if(name==='north-cycles.js')return import('../../public/app-ext/north-cycles.js');
@@ -1296,7 +1305,7 @@ async function checkPromenades(p,collider,px,pz,traffic,bridge) {
   assert.equal(net,lookup(),'walkers must retain the same network between frames');
   assert.equal(net.chs.length,p.walks.length);
   // Clear segments can still leave the indoor crowd cut off from the street.
-  if(['rajinNamsan','rajinSquare','triangleBank','jangchonwon','inpungwon'].includes(p.key)){
+  if(['rajinNamsan','rajinSquare','triangleBank','jangchonwon','inpungwon','chongjinWalk'].includes(p.key)){
     const reached=new Set([net.chs[0]]);
     for(const ch of reached)for(const [next] of ch.n0.concat(ch.n1))reached.add(next);
     assert.equal(reached.size,net.chs.length,'Disconnected promenade '+p.key);
@@ -1774,6 +1783,32 @@ for(const p of heritage) {
   }
   nearby.addExtra(boxes);
   assert(!nearby.push({x,z},.35,y+.5),'blocked view '+[p.key,x,z,y]);
+  if(p.key==='chongjinWalk'){
+    assert.ok(p.estimated && p.walks.length>=18);
+    for(const tex of [obj.material.map,obj.material.emissiveMap]){
+      assert.equal(tex.image.width,256);
+      assert.equal(tex.image.height,256);
+    }
+    // Walk into the patterned court between the paired hedges, then cross
+    // the gaps in the side beds. The clipped shrubs and seats remain solid.
+    await crossSite(p,nearby,[[-11.56,-46,0],[0,-46,.14],[11.56,-46,0],
+      [11.56,-36.1,0],[20.68,-36.1,0]]);
+    for(const f of [-1,1])for(const [u,v] of [[18.25,-46.1],[21.12,-49.06],[22.73,-46]]){
+      const [x,z]=world(p,f*u,v);
+      assert.ok(nearby.push({x,z},.35,p.y+.5),'hedge, seat or light '+[f*u,v]);
+    }
+    // The two old blocks in the last garden and the houses along the
+    // transverse walks no longer stand in the middle of the planted strip.
+    const chunks=new Map();
+    for(const [u,v] of [[-2.5,-226.7],[-1.7,-123.1],[3.1,-47.8],[-20.9,12.5],
+      [2.4,40.3],[-29.4,66.3],[-5.1,72.1],[-20.8,170.8],[4.4,172.9],
+      [-28.1,187.6],[-1.8,204.8],[-19,214.2]]){
+      const [x,z]=world(p,u,v);
+      const a=Math.floor(x/500),b=Math.floor(z/500),key=a+','+b;
+      if(!chunks.has(key))chunks.set(key,decodeChunk((await w.buildChunk(a,b)).raw));
+      assert.ok(!chunks.get(key).buildings.some(o=>pointInPoly(x,z,o.pts)),'Old block on seafront '+[u,v]);
+    }
+  }
   if(p.key==='inpungwon'){
     assert.ok(p.estimated && p.walks.length>=8);
     for(const tex of [obj.material.map,obj.material.emissiveMap]){

@@ -593,6 +593,7 @@ const owners = [
   [/^(?:public\/mountains\/[\w-]+\.js|public\/nature\/hill-(?:tops|trails)\.js|data\/mountains\/[\w-]+\.json|scripts\/lib\/mountain-map\.mjs)$/, ['mountain-peaks']],
   [/^public\/(?:journey\/clam-\w+|nature\/dig-pits)\.js$/, ['clam-digging']],  [/^public\/nature\/(?:winter-birds(?:-plan)?|bird-flocks?(?:-shader)?|field-birds?(?:-shape)?)\.js$/, ['nature-winter-birds']],
   [/^public\/nature\/(?:lake-ice|ice-map|ice-plan)\.js$|^data\/shaders\/streamer-shaders\/terrain\.1\.glsl$/, ['nature-lake-ice']],
+  [/^public\/nature\/(?:work-boats(?:-\w+)?|sea-farms(?:-plan)?)\.js$/, ['nature-work-boats']],
   [/^public\/nature\/(?:mud-life(?:-\w+)?|flat-ground)\.js$/, ['nature-mud-life']],
   [/^(?:public\/nature\/(?:flat-(?:ground|walk)|mud-prints|sea|tidal-flats)\.js|public\/swim\/swim\.js|src\/walking\.js|data\/shaders\/streamer-shaders\/terrain\.[01]\.glsl)$/, ['nature-flat-walk', 'nature-mud-prints']],
   [/^public\/nature\/(?:squid-(?:fleet|boats)|tidal-flats)\.js$/, ['nature-squid-boats']],

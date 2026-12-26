@@ -3347,5 +3347,11 @@
     "lat": 40.967518477, "lon": 126.588278549, "h": 18.62, "y": 285.5, "angle": -129.83, "city": "강계시", "pack": "inpungwon",
     "view": [40.967412838,126.588820849,301.18,-0.134], "near": 240, "horizon": 840, "finish": "inpungwon",
     "pads": [[0,6.5,122,61,285.5,13]]
+  },
+  {
+    "key": "chongjinWalk", "id": "w1230298837", "name": "청진청년공원 남쪽 정원길", "en": "Gardens south of Chongjin Youth Park",
+    "lat": 41.779168572, "lon": 129.801064516, "h": 5.04, "y": 3, "angle": -25.99095, "city": "청진시", "pack": "chongjin-walk",
+    "view": [41.779854479,129.800498283,134.35,-0.065], "near": 540, "horizon": 1200, "finish": "chongjinWalk",
+    "pads": [[0,-9,60,490,3,12]], "clear": [[0,-9,58,490]], "exclude": ["3487a753-98c1-40d6-954f-2d58ea2b643a","366470de-7d4b-46f7-b30c-ea815345e1a9","3a4672cb-fa4c-4f6c-bc0b-2dd4cc6f0fbe","775f0ae1-82f5-4db3-8915-8c3442cf9c74","9c68363b-6b41-4d83-8fe2-86e95b1aa588","b33f281d-3c52-42d7-ba5a-8a367afa80be","becf1370-cd91-4422-bade-5ea7d96522a4","ef41d0b9-a686-4547-81a5-3bc85d0ef138","fb237a8b-6235-4275-ac96-b53787edcf46"]
   }
 ]

@@ -171,6 +171,12 @@ export function createSeaFarms(env, scene, sea) {
 
   return {
     stats,
+    /** Farms that are laid out now: [i, j, kind, pieces] and the height of the water, for the boats that work there (work-boats.js) */
+    *farms() {
+      if (this.here) for (const [key, pieces] of blocks) if (pieces.farm) yield [...key.split(',').map(Number), pieces.farm, pieces];
+    },
+    get here() { return !!object?.parent; },
+    get level() { return object?.position.y || 0; },
     /** fill light of the hour, glow: 0 day to 1 night */
     tick(px, pz, light, glow) {
       if (dead || !sea.stats.on) {

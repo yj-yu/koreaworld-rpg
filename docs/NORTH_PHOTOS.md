@@ -946,3 +946,15 @@ The visible bands in Sentinel-2 L2A scenes from 12 August 2025, 14 May and 11 an
 - [2023년 농장 사진 / Farm photographs published in 2023](https://www.kancc.org/bbs/board.php?bo_table=news&page=605&wr_id=37716). 봄꽃과 붉은 사과, 흰 상자에 난 구멍과 손잡이, 경운기의 파란 몸체와 녹색 짐칸 / Blossoms, ripe fruit, open crate lattice, blue tiller and green trailer.
 - [2024년 10월 화보, PDF 29쪽 / October 2024, PDF page 29](https://assets.korearisk.com/uploads/sites/5/2024/10/DPR-Korea-2024-1001.pdf#page=29). 수확철 낮은 가지와 농장 전경 / Low branches at harvest and the view over the fields.
 - OpenStreetMap, [서쪽 / west](https://www.openstreetmap.org/way/254651415), [동쪽 / east](https://www.openstreetmap.org/way/806169398), [북쪽 / north](https://www.openstreetmap.org/way/806169399), [남쪽 / south](https://www.openstreetmap.org/way/254644744). Sentinel-2 L2A 52SCJ, 2025-06-22 and 2026-05-01. 10 m 영상에서 확인되는 것은 농로가 나눈 큰 구획이다. 나무와 기계의 실제 위치까지 알 수 없다. / The 10 m images show the broad field divisions along the lanes. The positions of individual trees and machinery are estimates.
+
+<a id="chongjin-walk"></a>
+
+### 청진청년공원 남쪽 정원길 / Gardens south of Chongjin Youth Park
+
+- [2023년 9월 20일 위성사진과 이전 모습, 자유아시아방송](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). 유원지 확장 전후를 비교해 정원길에 남은 옛 건물 12동을 지도에서 걷어 냈다. 긴 화단의 안쪽 무늬와 원형 화단의 위치를 읽었다.
+- OpenStreetMap [w1230298835](https://www.openstreetmap.org/way/1230298835)부터 [w1230298839](https://www.openstreetmap.org/way/1230298839)까지의 화단 다섯 곳과 [w1362702605](https://www.openstreetmap.org/way/1362702605)의 원을 따랐다. 가로지르는 보행로는 w1211674760, w1211674761, w1211674765, w1211674766을 참고했다.
+- Sentinel-2 L2A 52TEM 가시광 영상에서 2025년 9월 15일, 18일, 27일과 2026년 6월 2일의 녹지와 공터를 비교했다. 10 m 화소로는 벤치나 등을 구분할 수 없다. [청진 중앙광장 사진](https://koryogroup.com/travel-guide/chongjin-central-square-north-korea-travel-guide)에서 엇갈리게 깐 포장돌을 참고했다. 정원길의 색과 식재, 등과 벤치의 모양과 위치는 추정이다.
+
+The [before and after views published by RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html) show the expansion and the outline of the planted beds on 20 September 2023. Twelve old building volumes stood in the way. The axes use OpenStreetMap ways 1230298835 through 1230298839, 1362702605 and the four transverse paths listed above.
+
+Visible bands in Sentinel-2 L2A tile 52TEM from 15, 18 and 27 September 2025 and 2 June 2026 help distinguish vegetation and open ground. At 10 m per pixel they cannot resolve furniture. The staggered paving draws on [photographs of Chongjin's central square](https://koryogroup.com/travel-guide/chongjin-central-square-north-korea-travel-guide). Bed colours, planting, lamps and seating along this walk are estimates.
