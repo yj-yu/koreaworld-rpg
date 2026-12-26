@@ -3,6 +3,7 @@
 // A module exports: id, R (metres from which a site is drawn), FINE (small parts, metres), load(env) -> data (optional, once),
 //   sites(data, x, z, R, env) -> [{ k, x, z, r }] near (x, z), always the same for the same place (k: short stable text, r: radius of the site)
 //   follows (optional): sites whose k starts with this text stand on something that can change or go. One that is no longer listed is taken away.
+//   dispose (optional): gives back what a module keeps besides its sites
 //   build(site, env, out) generator: out.far and out.near are sculpt() of kit.js (near parts are drawn within FINE), out.solid(x, z, r, top) blocks walkers.
 //   out.text(str, x, z, nx, nz, half width, y foot, height, [r, g, b]) letters on a face that looks along (nx, nz), the shared Korean sign glyphs
 //   out.path(x, z, y, yaw, [[t, h], ...], half width, rail) a walkable strip along local +x (t metres on, top h above y), rail: height of side rails or 0
@@ -32,7 +33,7 @@ const LIST = [
   () => import('./han-park.js'), () => import('./han-bridge.js'), () => import('./stream-stones.js'), () => import('./stream-banks.js'), () => import('./water-birds.js'),
   () => import('./hill-trails.js'), () => import('./hill-tops.js'), () => import('./big-parks.js'), () => import('./play-parks.js'), () => import('./tree-details.js'), () => import('./river-floats.js'), () => import('./marina-boats.js'), () => import('./hwaseong-fort.js'), () => import('./jeju-sites.js'),
   () => import('./banpo.js'), () => import('./mulbit.js'), () => import('./sixtythree.js'), () => import('./hyundai-seoul.js'), () => import('./seonyudo.js'), () => import('./ttukseom.js'), () => import('./seoulsup.js'), () => import('./seouldal.js'),
-  () => import('./insecthouse.js'), () => import('./windhill.js'), () => import('./jamsu.js'),
+  () => import('./insecthouse.js'), () => import('./windhill.js'), () => import('./jamsu.js'), () => import('../villages/index.js'),
 ];
 const TEXT_R = 45; // metres: lettering is only drawn this near
 /** Built sites of this prefix that have been off the list for more than 5 looks (3 s): a tile that is read again is missing for a moment */
@@ -116,5 +117,5 @@ export function createNature({ THREE, atlas, line }, scene) {
     stats.tris = pool.show(parts.sort((a, b) => a.d - b.d), L ? LOW : CAP) / 3; stats.sites = built.size;
   }, 500);
   stats.sea = sea.stats; stats.farms = farms.stats; stats.beams = lights.stats; stats.solar = sun.stats; stats.farmland = farmland.stats; stats.seaFarms = seaFarms.stats; stats.squid = squid.stats; stats.flatWalk = flatWalk.stats; stats.mudLife = mudLife.stats;
-  return { stats, dispose() { dead = 1; clearInterval(tick); cancelAnimationFrame(raf); for (const k of [...built.keys()]) drop(k); pool.dispose(); silver.dispose(); domes.dispose(); falls.dispose(); sea.dispose(); balloon.dispose(); farms.dispose(); lights.dispose(); sun.dispose(); farmland.dispose(); seaFarms.dispose(); squid.dispose(); flatWalk.dispose(); mudLife.dispose(); jeju?.dispose?.(); } };
+  return { stats, dispose() { dead = 1; clearInterval(tick); cancelAnimationFrame(raf); for (const k of [...built.keys()]) drop(k); pool.dispose(); silver.dispose(); domes.dispose(); falls.dispose(); sea.dispose(); balloon.dispose(); farms.dispose(); lights.dispose(); sun.dispose(); farmland.dispose(); seaFarms.dispose(); squid.dispose(); flatWalk.dispose(); mudLife.dispose(); jeju?.dispose?.(); for (const { m } of mods) m.dispose?.(); } };
 }

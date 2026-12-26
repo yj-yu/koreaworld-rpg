@@ -74,7 +74,7 @@ export function sites(D, x, z, R) {
 }
 
 // smooth tube through [x, y, z, r] points
-function tube(S, P, sides, col, { lobes = 0, cap = false } = {}) {
+export function tube(S, P, sides, col, { lobes = 0, cap = false } = {}) {
   let px, pr;
   P.forEach((p, i) => {
     const a = P[max(0, i - 1)], b = P[min(P.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1, d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l];
@@ -133,7 +133,7 @@ function plate(S, out, t, seed) {
   for (const o of [.02, .13]) for (let i = 0; i < 10; i++) { const u = i / 10 * 2 * PI, v = u + .63, q = r + .012; S.bar([sin(u) * q, o + (i & 1) * .006, cos(u) * q], [sin(v) * q, o + (~i & 1) * .006, cos(v) * q], .0055, .0055, 3, [.62, .63, .64]); }
   const o = r + .042; out.text(NAME[t.sp] || NAME.zelk, t.x + nx * o, t.z + nz * o, nx, nz, .085, y + .05, .05, [.93, .92, .84]);
 }
-function roots(S, env, t, seed, col = BARK) {
+export function roots(S, env, t, seed, col = BARK) {
   const r = girth(t), n = 6 + floor(hash(seed, 31) * 3);
   S.at(0, 0, 0);
   for (let i = 0; i < n; i++) {
