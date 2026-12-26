@@ -45,12 +45,9 @@ function modelledHands(J, b, up) {
   return new Map([...local].map(([i, rest]) => [J.nodes[i].name, { name: J.nodes[i].name, rest, world: world(i).q }]));
 }
 
-export function loadSkeleton(file) {
-  const b = fs.readFileSync(file), J = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
-  const up = new Map(); J.nodes.forEach((n, i) => (n.children || []).forEach(c => up.set(c, i)));
-  const all = J.nodes.map((n, i) => ({ i, name: n.name })), at = n => all.find(a => a.name === n).i;
-  const hands = modelledHands(J, b, up), names = BONES, parent = names.map(n => names.indexOf(J.nodes[up.get(at(n))]?.name));
-  const skel = { names, parent, offset: names.map(n => vec(J.nodes[at(n)].translation || [0, 0, 0])), rest: names.map(n => hands.get(n)?.rest.clone() || new Quaternion(...(J.nodes[at(n)].rotation || [0, 0, 0, 1]))) };
+// What the feet touch the ground with, and how long the legs are.
+function standing(skel) {
+  const names = skel.names;
   const R = fk(skel, { root: skel.offset[0].clone(), q: skel.rest }), id = n => names.indexOf(n);
   const inFrame = (bone, x, y, z) => new Vector3(x, y, z).sub(R.P[id(bone)]).applyQuaternion(R.Q[id(bone)].clone().invert());
   const B = { leg: {}, sole: {} };
@@ -61,5 +58,19 @@ export function loadSkeleton(file) {
     B.sole[s] = [{ b: id(`Foot.${s}`), at: inFrame(`Foot.${s}`, f.x, 0, f.z - .045) }, { b: id(`Foot.${s}`), at: inFrame(`Foot.${s}`, t.x, 0, t.z) }, { b: id(`Toe.${s}`), at: inFrame(`Toe.${s}`, t.x, 0, t.z + .06) }];
   }
   const leg = R.P[B.leg.L[0]].distanceTo(R.P[B.leg.L[1]]) + R.P[B.leg.L[1]].distanceTo(R.P[B.leg.L[2]]);
-  return { skel, B, leg, restWorld: R, hands: [...hands.values()] };
+  return { skel, B, leg, restWorld: R };
+}
+// The joints of a body without its mesh, as tests/fixtures/motion-rigs.json has them. No fingers.
+export function plainSkeleton(rig) {
+  const v = p => new Vector3(p.x, p.y, p.z), q = o => new Quaternion(o.x, o.y, o.z, o.w).normalize();
+  return standing({ names: BONES, parent: BONES.map(n => BONES.indexOf(rig[n].parent)), offset: BONES.map(n => v(rig[n].position)), rest: BONES.map(n => q(rig[n].quaternion)) });
+}
+
+export function loadSkeleton(file) {
+  const b = fs.readFileSync(file), J = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
+  const up = new Map(); J.nodes.forEach((n, i) => (n.children || []).forEach(c => up.set(c, i)));
+  const all = J.nodes.map((n, i) => ({ i, name: n.name })), at = n => all.find(a => a.name === n).i;
+  const hands = modelledHands(J, b, up), names = BONES, parent = names.map(n => names.indexOf(J.nodes[up.get(at(n))]?.name));
+  const skel = { names, parent, offset: names.map(n => vec(J.nodes[at(n)].translation || [0, 0, 0])), rest: names.map(n => hands.get(n)?.rest.clone() || new Quaternion(...(J.nodes[at(n)].rotation || [0, 0, 0, 1]))) };
+  return { ...standing(skel), hands: [...hands.values()] };
 }

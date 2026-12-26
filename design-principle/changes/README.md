@@ -36,4 +36,6 @@ Start screen Continue, the collapsed place card after possessing, and the Busan 
 
 **[가게 앞, 벽, 골목 소품 22장면 / Shop front, wall and alley props, 22 views](shop-alley-props/README.md)**
 
+**[걷기와 뛰기 / Walking and running](walk-motion/README.md)**
+
 [디자인 원칙](../ui-ux/README.md)　[Design principles](../ui-ux/README.en.md)

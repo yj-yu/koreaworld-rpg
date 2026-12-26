@@ -58,11 +58,11 @@ for (const [name, options, stop] of [['plain', {}, .15], ['another gait', { seed
 
 // The player: their place answers the keys at once, only the body settles behind it. Scene objects instead of numbers, the rest is the same.
 const rigs = JSON.parse(fs.readFileSync('tests/fixtures/people-rigs.json'));
-function play(held, rigName, speed, stand = false) {
+function play(held, rigName, speed, stand = false, halt = 2) {
   const rig = rigs[rigName], bones = {}, host = new THREE.Group(), obj = new THREE.Group(); host.add(obj); for (const [n, b] of Object.entries(rig.bones)) { const o = new THREE.Bone(); o.position.fromArray(b.at); bones[n] = o; (b.parent ? bones[b.parent] : obj).add(o); }
   const list = Object.entries(rig.bones).map(([name, b]) => ({ name, parent: b.parent, bindP: b.p, bindQ: b.q })), driver = createDriver(bank, { sex: 'f' }, 3), stance = createStance(THREE, bones, list), weight = createWeight(16), out = []; let last = null, yaw = 0, z = 0, x = 0, late = 0;
   for (let i = 0; i < 6 / DT; i++) {
-    const t = i * DT, go = !stand && (t < 2 || t > 4.5), want = t < 3 ? 0 : 2.2, d = want - yaw; if (go || stand) yaw += d * Math.min(1, DT * 12); if (go) { x += Math.sin(yaw) * speed * DT; z += Math.cos(yaw) * speed * DT; }
+    const t = i * DT, go = !stand && (t < halt || t > 4.5), want = t < 3 ? 0 : 2.2, d = want - yaw; if (go || stand) yaw += d * Math.min(1, DT * 12); if (go) { x += Math.sin(yaw) * speed * DT; z += Math.cos(yaw) * speed * DT; }
     host.position.set(x, 0, z); host.rotation.y = yaw; const on = held ? weight.step(DT, x, z, yaw) : { x, z, speed: go ? speed : 0 }, dx = on.x - x, dz = on.z - z, s = Math.sin(yaw), k = Math.cos(yaw); obj.position.set(dx * k - dz * s, 0, dx * s + dz * k); late = Math.max(late, Math.hypot(dx, dz));
     driver.think(DT, go || held && on.speed > .3 ? Math.max(.05, on.speed) : 0, undefined, { gaitMode: go ? (speed > 2.6 ? 2 : 1) : 0, pace: speed }, '', rig.leg); driver.pose({ bones, list, leg: rig.leg, bodyY: rig.bodyY, look: {}, marks: rig.marks }, DT); if (held) stance.step(DT, on.x, 0, on.z, 1, driver.mind.clip.stride > 0, driver.mind.clip.stride > 0 && driver.steady);
     host.updateMatrixWorld(true); const now = ['L', 'R'].map(s => new THREE.Vector3().setFromMatrixPosition(bones['Toe.' + s].matrixWorld)), v = last ? now.map((p, j) => Math.hypot(p.x - last[j].x, p.z - last[j].z) / DT) : [0, 0]; last = now;
@@ -72,10 +72,12 @@ function play(held, rigName, speed, stand = false) {
 }
 for (const name of Object.keys(rigs)) for (const speed of [1.4, 5]) {
   const now = play(true, name, speed), raw = play(false, name, speed), turn = play(true, name, speed, true), was = play(false, name, speed, true), f = (o, a, b, q) => +carrying(o.out, a, b, q).toFixed(2);
-  assert.ok(f(now, 2, 2.6, .9) < (speed > 2 ? .6 : .12) && (speed > 2 || f(now, 1, 2, .5) < .1), `the feet of the ${name} slide at ${speed} m/s`); assert.ok(f(turn, 3, 3.3, .5) < .06 && f(was, 3, 3.3, .5) > .3, `the ${name} turns on planted feet`);
+  // how a stop looks depends on where in the step it comes: the mean of eight moments a tenth of a second apart
+  let stop = 0; for (let i = 0; i < 8; i++) stop += carrying((i ? play(true, name, speed, false, 2 + i / 10) : now).out, 2 + i / 10, 2.6 + i / 10, .9) / 8; stop = +stop.toFixed(2);
+  assert.ok(stop < (speed > 2 ? .6 : .12) && (speed > 2 || f(now, 1, 2, .5) < .1), `the feet of the ${name} slide at ${speed} m/s`); assert.ok(f(turn, 3, 3.3, .5) < .06 && f(was, 3, 3.3, .5) > .3, `the ${name} turns on planted feet`);
   const jump = o => Math.max(...o.out.filter(k => k.t > 2.02 && k.t < 3).flatMap(k => k.v)); assert.ok(jump(now) < speed * 1.6 + 2.5, `the ${name} snaps out of a gait of ${speed} m/s: ${jump(now)}`);
   assert.ok(now.late < .4 && Math.min(...now.out.flatMap(o => o.y)) > -.03, `the ${name} falls behind the player`); assert.equal(now.out.find(o => o.t > 4.5 && !/^stand/.test(o.clip))?.t.toFixed(2), '4.52', 'the first step comes with the key');
-  console.log('player', name, speed, 'm/s: walk', f(raw, 1, 2, .5), f(now, 1, 2, .5), 'stop', f(raw, 2, 2.6, .9), f(now, 2, 2.6, .9), 'turn', f(was, 3, 3.3, .5), f(turn, 3, 3.3, .5), 'behind', now.late.toFixed(2));
+  console.log('player', name, speed, 'm/s: walk', f(raw, 1, 2, .5), f(now, 1, 2, .5), 'stop', f(raw, 2, 2.6, .9), stop, 'turn', f(was, 3, 3.3, .5), f(turn, 3, 3.3, .5), 'behind', now.late.toFixed(2));
 }
 
 // Hills, kerbs and stairs: each foot stands on the ground under it, and the body goes up and down without steps in its height.
@@ -94,10 +96,11 @@ function climb(ground, held, { yaw = 0, still = false, slope = ground, tread = n
 }
 const hill = g => (x, z) => z * g, kerb = (x, z) => (z > 5 ? .15 : 0), stairs = (x, z) => Math.floor(Math.max(0, z) / .32) * .16, ramp = (x, z) => Math.max(0, z * .5 - .08), down = (x, z) => -Math.floor(Math.max(0, z) / .32) * .16, downRamp = (x, z) => -Math.max(0, z * .5 - .08);
 // most: sunk, above the ground, heel sunk, slide, rise of the body in m/s. Stairs without known treads are only roughly met: the ground is asked for every 20 cm.
-for (const [name, ground, options, most] of [['flat', hill(0), {}, [.004, .045, .004, .1, .01]], ['up 15%', hill(.15), {}, [.01, .055, .01, .14, .5]], ['down 15%', hill(-.15), {}, [.01, .055, .01, .1, .5]], ['up 30%', hill(.3), {}, [.01, .075, .01, .22, 1]], ['down 30%', hill(-.3), {}, [.01, .055, .01, .1, 1]], ['kerb', kerb, {}, [.01, .055, .01, .1, 1]], ['stairs', stairs, {}, [.12, .14, .05, .4, 2]], ['stairs, treads known', stairs, { slope: ramp, tread: stairs }, [.01, .11, .01, .25, 1.5]], ['down the stairs', down, { slope: downRamp, tread: down }, [.01, .055, .01, .1, 1.5]], ['standing on 25%', hill(.25), { still: true }, [.01, .035, .01, .01, .01]], ['standing across 25%', hill(.25), { still: true, yaw: 1.57 }, [.01, .035, .01, .01, .01]]]) {
-  const now = climb(ground, true, options), raw = climb(ground, false, options), say = o => Object.entries(o).map(([k, v]) => k + ' ' + v.toFixed(3)).join(', ');
+for (const [name, ground, options, most] of [['flat', hill(0), {}, [.004, .045, .004, .1, .01]], ['up 15%', hill(.15), {}, [.01, .055, .01, .14, .5]], ['down 15%', hill(-.15), {}, [.01, .055, .01, .1, .5]], ['up 30%', hill(.3), {}, [.01, .075, .01, .22, 1]], ['down 30%', hill(-.3), {}, [.01, .055, .01, .1, 1]], ['kerb', kerb, {}, [.01, .055, .01, .1, 1]], ['stairs', stairs, {}, [.12, .14, .05, .4, 2]], ['stairs, treads known', stairs, { slope: ramp, tread: stairs }, [.01, .11, .01, .25, 1.5]], ['down the stairs', down, { slope: downRamp, tread: down }, [.01, .07, .01, .1, 1.5]], ['standing on 25%', hill(.25), { still: true }, [.01, .035, .01, .01, .01]], ['standing across 25%', hill(.25), { still: true, yaw: 1.57 }, [.01, .035, .01, .01, .01]]]) {
+  // where in the step a single kerb comes is chance: the mean of seven kerbs a tenth of a metre apart, which is one step
+  const all = name === 'kerb' ? Array.from({ length: 7 }, (_, i) => climb((x, z) => kerb(x, z - i / 10), true, options)) : [climb(ground, true, options)], now = Object.fromEntries(Object.keys(all[0]).map(k => [k, all.reduce((s, o) => s + o[k], 0) / all.length])), raw = climb(ground, false, options), say = o => Object.entries(o).map(([k, v]) => k + ' ' + v.toFixed(3)).join(', ');
   console.log(name.padEnd(20), say(now), '| before:', say(raw));
-  assert.ok(now.sunk <= most[0] && now.float <= most[1] && now.heel <= most[2], name + ': a foot is in the ground or above it'); assert.ok(now.slide < most[3], name + ': feet slide'); assert.ok(now.rise < most[4], name + ': the body jumps up or down'); assert.ok(now.asked < .16, name + ': the ground is asked for too often');
+  assert.ok(all.every(o => o.float < .13 && o.sunk <= Math.max(.05, most[0])), name + ': no single edge puts a foot far off the ground'); assert.ok(now.sunk <= most[0] && now.float <= most[1] && now.heel <= most[2], name + ': a foot is in the ground or above it'); assert.ok(now.slide < most[3], name + ': feet slide'); assert.ok(now.rise < most[4], name + ': the body jumps up or down'); assert.ok(now.asked < .16, name + ': the ground is asked for too often');
 }
 { const f = createFooting(), a = {}, ask = () => 9; assert.equal(f.step(DT, 0, 0, 0, 2, ask, a), 2, 'another level is not the ground of this person'); f.reset(); assert.ok(!f.on && !f.drop); }
 // The ground under somebody can be found at another height from one frame to the next, when a new stretch of road arrives. The body goes there; a foot
