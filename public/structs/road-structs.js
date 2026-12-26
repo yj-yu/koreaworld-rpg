@@ -232,6 +232,34 @@ export function mk(I, b, h) {
     const cycleWidth = P => cycle.size && cycle.get(P.find(p => cycle.has(p)));
     const walks = (P, dy, u) => u ? u === 2 ? [] : [Object.assign(P, { p: ROYAL })] : besideRoad(P, nearby, dist, dy, forks?.marks?.station?.corridor, estate.has(P[0]));
     f.fw = ways && nearby ? (P, dy, u) => !u && cycleWidth(P) ? [Object.assign(P, { p: [ASPHALT, .25 + cycleWidth(P) / 50] })] : walks(P, dy, u) : undefined;
+    // OSM 226702950. The old Sorae bridge carries the path above
+    // the sea. Keep its route and both dry approaches in roadSegs.
+    if (f.fw && ch.tx===-43 && ch.tz===37) {
+      const path=(r,x,z,u,v) => {
+        if (r.c!==7 || r.w!==2.6 || r.pts.length!==2) return false;
+        const [a,b]=r.pts[0][1]<r.pts[1][1] ? r.pts : [r.pts[1],r.pts[0]];
+        return abs(a[0]-x)<.05 && abs(a[1]-z)<.05 && abs(b[0]-u)<.05 && abs(b[1]-v)<.05;
+      };
+      const span=ways.find(r=>r.f===1 && path(r,-21113.8,18801,-21063.2,18933.9));
+      if (span) {
+        span.u=2;
+        // The low resolution coast can also put the first metres
+        // of the Wolgot approach in water. End the strip at dry land.
+        const ramp=ways.find(r=>!r.f && path(r,-21063.2,18933.9,-21032.4,18998.7));
+        const wet=p=>ht(p[0],p[1],1)%6===3;
+        if (ramp && wet(ramp.pts[0])!==wet(ramp.pts[1])) {
+          const fw=f.fw;
+          f.fw=(P,dy,u)=>{
+            if (P[0]!==ramp.pts[0]) return fw(P,dy,u);
+            let a=0,b=P.length;
+            while (a<b && wet(P[a])) a++;
+            while (a<b && wet(P[b-1])) b--;
+            const walk=P.slice(a,b);
+            return walk.length<2 ? [] : fw(walk,dy,u) || [walk];
+          };
+        }
+      }
+    }
     if(ch.tx===11 && ch.tz===-13)f.fw=wolyeongji(ch,ways,B,pavilion,box,f.fw);
     pavilion=null;
     if(ways && nearby && hd?.survey?.platforms?.length)hd=supportedPlatforms(hd,nearby,neighbours,dist);

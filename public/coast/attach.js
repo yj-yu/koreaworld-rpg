@@ -43,7 +43,7 @@ export function install(THREE, scene, g, site, data, joinLine) {
   };
 }
 
-function mount(g, { id, x, z }, { walls, floors }) {
+function mount(g, { id, x, z }, { walls, floors, axis }) {
   const coll = g.streamer.collider;
   const decks = floors.length && solidsOf(coll);
   let deck, removed = false;
@@ -61,7 +61,7 @@ function mount(g, { id, x, z }, { walls, floors }) {
     coll.addExtra(walls);
     if (decks) {
       deck = decks.add(floors);
-      decks.move(deck, x, 0, z, 0, 1);
+      decks.move(deck, x, 0, z, axis?.[0] ?? 0, axis?.[1] ?? 1);
       // A walk starting inside a just-loaded low stage would otherwise
       // be pushed off the edge one tick before surfaceAt can lift it.
       const st = g.st, p = st.pos;

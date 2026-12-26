@@ -1,0 +1,67 @@
+// Build one indexed mesh in the local frame with flat face normals,
+// linear vertex colours and no atlas. u,v is the forward direction.
+export const at = ({ x, z, u, v }, s, w) => [x + s * u - w * v, z + s * v + w * u];
+
+export function model(THREE, x, z) {
+  const positions = [], normals = [], colors = [], indices = [], solids = [];
+  const palette = new Map();
+  function face(a, b, c, d, color, previous) {
+    const i = positions.length / 3;
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const r = 127 / Math.hypot(nx, ny, nz);
+    let rgb = palette.get(color);
+    if (!rgb) {
+      const tint = new THREE.Color(color);
+      palette.set(color, rgb = [tint.r, tint.g, tint.b].map(v => Math.round(v * 255)));
+    }
+    const X = Math.round(nx * r), Y = Math.round(ny * r), Z = Math.round(nz * r);
+    // Adjacent panels of one continuous strip already have the same end
+    // positions and colour. Share their two vertices only at equal normals.
+    const k = previous * 3;
+    const reuse = previous !== undefined && normals[k] === X && normals[k + 1] === Y && normals[k + 2] === Z;
+    for (const p of reuse ? [b, c] : [a, b, c, d]) {
+      positions.push(p[0] - x, p[1], p[2] - z);
+      normals.push(X, Y, Z);
+      colors.push(rgb[0], rgb[1], rgb[2]);
+    }
+    if (reuse) {
+      indices.push(previous, i, i + 1, previous, i + 1, previous + 1);
+      return i;
+    }
+    indices.push(i, i + 1, i + 2);
+    if (c !== d) indices.push(i, i + 2, i + 3);
+    return i + 1;
+  }
+  function finish() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(normals), 3, true));
+    g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(colors), 3, true));
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(indices), 1));
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+      color: 0xffffff, vertexColors: true, roughness: .76, side: THREE.DoubleSide
+    }));
+    mesh.position.set(x, 0, z);
+    return { mesh, solids };
+  }
+  function solid(pts, bottom, top) {
+    const X = pts.map(p => p[0]), Z = pts.map(p => p[1]);
+    const part = { x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z), bottom, top, pts };
+    solids.push(part);
+    return part;
+  }
+  // Two lateral intervals allow both straight piers and their flaring branches.
+  function block(f, s, t, l, r, low, high, color, collide = false, L = l, R = r, open = false) {
+    const p = (a, b, y) => [f.x + a * f.u - b * f.v, y, f.z + a * f.v + b * f.u];
+    const a = p(s, l, low), b = p(t, l, low), c = p(t, r, low), d = p(s, r, low);
+    const A = p(s, L, high), B = p(t, L, high), C = p(t, R, high), D = p(s, R, high);
+    face(a, A, B, b, color); face(d, c, C, D, color);
+    face(a, d, D, A, color); face(b, B, C, c, color);
+    if (!open) { face(a, b, c, d, color); face(A, D, C, B, color); }
+    if (collide) solid([at(f, s, l), at(f, t, l), at(f, t, r), at(f, s, r)], low, high);
+  }
+  return { face, block, solid, finish };
+}

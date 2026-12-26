@@ -32,7 +32,21 @@ self.onmessage = async ({ data }) => {
   let way = null;
   try {
     const regional = (await Promise.all(tiles.map(pack))).flat();
-    way = findWay(streetGraph([...base, { roads: regional, reach: 25 }, { roads: unpack(local) }]), from, to, options);
+    const roads = unpack(local);
+    // The regional road pack omits the old Sorae rail crossing.
+    // Join Aam-daero to Wolgot Haean-ro on foot only. The endpoints
+    // are network junctions, not destinations or crossing markings.
+    // OSM 361724779, 226702950, 361724790, © OpenStreetMap contributors
+    // (ODbL, https://www.openstreetmap.org/copyright).
+    if (options?.mode === 'walk' && [from,to].some(([x,z]) => Math.hypot(x+21088,z-18867) < 700)) {
+      const north = (x,z) => Math.hypot(x+21113.84,z-18801.02) < .5;
+      const south = (x,z) => Math.hypot(x+21063.08,z-18933.93) < .5;
+      if (!roads.some(([c,,x,z,u,v]) => c===7 && (north(x,z) && south(u,v) || south(x,z) && north(u,v)))) {
+        roads.push([7, 2.6, -21162.112,18681.828, -21113.838,18801.021, -21063.083,18933.928,
+          -21032.518,18998.790, -21025.327,19010.373]);
+      }
+    }
+    way = findWay(streetGraph([...base, { roads: regional, reach: 25 }, { roads }]), from, to, options);
   } catch (e) { console.warn('[route]', e.message); }
   self.postMessage({ id, way });
 };

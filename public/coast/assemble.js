@@ -5,6 +5,7 @@ import { give } from '../lib/aside.js';
 function model(id) {
   if (id === 'line') return import('./wolmi-line.js');
   if (id === 'wolmi') return import('./wolmi.js');
+  if (id === 'sorae') return import('./sorae.js');
   if (id === 'oido') return import('./oido.js');
   if (id === 'oasis') return import('./oasis.js');
   if (id === 'museum') return import('./oido-museum.js');
@@ -31,17 +32,23 @@ function bytes(attribute, signed) {
   return Type.from(attribute.array, value => Math.round(value * scale));
 }
 
-export function surfaces(site, solids) {
+export function surfaces(site, solids, axis) {
   const { x, z } = site, walls = [], floors = [];
+  // The moving-solids ramp runs along local +z. Keep the plates in
+  // their own frame so both ends of an oblique threshold meet at once.
+  const [fx, fz] = axis || [0, 1];
+  const local = ([u, v]) => [(u - x) * fz - (v - z) * fx, (u - x) * fx + (v - z) * fz];
   for (const part of solids) {
     const { pts, bottom, top } = part;
     if (part.walkableRoof) {
-      floors.push({ low: bottom, top, rise: part.rise, pts: pts.map(([u,v]) => [u-x, v-z]) });
+      const floor = { low: bottom, top, rise: part.rise, pts: pts.map(local) };
+      if (part.thickness) floor.thickness = part.thickness;
+      floors.push(floor);
     } else {
       walls.push({ ...part, low: bottom, pts: pts.flat() });
     }
   }
-  return { walls, floors };
+  return { walls, floors, axis };
 }
 
 // Only worker output which will never be installed or re-used. These four
@@ -60,12 +67,12 @@ export async function assemble(kit, site, heights) {
     if (!Number.isFinite(h)) throw new Error('missing shore height');
     return h;
   }
-  const { mesh, solids } = module.build({ ...context(site), THREE, height });
+  const { mesh, solids, axis } = module.build({ ...context(site), THREE, height });
   const { geometry, material, position } = mesh;
   const { attributes: a, index, boundingSphere } = geometry;
   const data = {
     y: position.y, roughness: material.roughness, side: material.side,
-    center: boundingSphere.center.toArray(), radius: boundingSphere.radius, ...surfaces(site, solids),
+    center: boundingSphere.center.toArray(), radius: boundingSphere.radius, ...surfaces(site, solids, axis),
     pos: a.position.array, normals: bytes(a.normal, true), colors: bytes(a.color, false), indices: index.array,
   };
   geometry.dispose();

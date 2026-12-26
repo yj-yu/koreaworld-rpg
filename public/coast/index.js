@@ -7,6 +7,7 @@ import { followNearby } from '../lib/nearby.js';
 // well as the stage and the eastern section 1,495 m apart. In each pair
 // both entry distances plus the one active exit margin fit between them.
 const sites = [
+  ['sorae', 37.39644615, 126.7390031, 540],
   ['oido', 37.34563, 126.68747, 505],
   ['oasis', 37.3405024, 126.6880488, 470],
   ['museum', 37.33553, 126.69096, 515],

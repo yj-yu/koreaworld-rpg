@@ -143,6 +143,15 @@ if (parentPort) {
     assert.equal(owner.solids.list[0].parts.length,43);
     g.st.metro={}; tick(); gone();
     g.st.metro=null;
+    const inlet=[37.39644615,126.7390031];
+    go(...inlet); await expect('sorae');
+    assert.equal(owner.solids.list[0].parts.length,7);
+    const bridge=scene.children[0];
+    pos.x+=664; tick(); assert.equal(scene.children[0],bridge);
+    pos.x+=2; tick(); gone();
+    go(...inlet); await expect('sorae');
+    g.st.metro={}; tick(); gone();
+    g.st.metro=null;
     go(...stage); await expect('wolmi',...island);
     assert.equal(g.streamer.collider.solids.list.length,1);
     along(stage,east,589); await expect('wolmi',...island);
