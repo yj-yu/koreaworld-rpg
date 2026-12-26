@@ -48674,35 +48674,23 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-4.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-4.glb",
-      "sha256": "6d635009dae97bd38820b33f8d43f2d1a0a2989f9e5abb547ad9d5b6b6dfd7a9",
-      "bytes": 1675084,
+      "sha256": "b9a2c163bd5d518629d1b2b096db43eb2563f59e687078b73935d924e6566644",
+      "bytes": 1803036,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 15289,
-      "matchedBits": 10575,
-      "matchRate": 0.691674,
-      "zScore": 47.4004,
-      "tris": 212597,
+      "geomBits": 16268,
+      "matchedBits": 11087,
+      "matchRate": 0.681522,
+      "zScore": 46.3048,
+      "tris": 229378,
       "quantTransforms": [
         {
           "s": [
-            0.014397236540220914,
-            0.014397236540220914,
-            0.014397236540220914
-          ],
-          "t": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "s": [
-            0.014396189053398286,
-            0.014396189053398286,
-            0.014396189053398286
+            0.015469736613708134,
+            0.015469736613708134,
+            0.015469736613708134
           ],
           "t": [
             0,
@@ -48715,23 +48703,23 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-5.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-5.glb",
-      "sha256": "1abfdf7973ba286727da15d46090cdd8762a6a413e85fd18316aa6ac22394f75",
-      "bytes": 811936,
+      "sha256": "fda935e4708c217164658676f7303cb283db8da22d30a88aa2520032595feda9",
+      "bytes": 1157888,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 6926,
-      "matchedBits": 5545,
-      "matchRate": 0.800606,
-      "zScore": 50.0345,
-      "tris": 92853,
+      "geomBits": 10447,
+      "matchedBits": 8050,
+      "matchRate": 0.770556,
+      "zScore": 55.3074,
+      "tris": 137774,
       "quantTransforms": [
         {
           "s": [
-            0.0026907198168238267,
-            0.0026907198168238267,
-            0.0026907198168238267
+            0.007146214073296215,
+            0.007146214073296215,
+            0.007146214073296215
           ],
           "t": [
             0,

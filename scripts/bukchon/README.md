@@ -39,6 +39,7 @@ The files are in `data/palaces/bukchon/`. They hold estimates, made from outline
 | `floor` | metres | Raises the floor, for a stone platform |
 | `storeys` | `2` | A second storey over the first, for houses the map gives 7.8 m or more |
 | `hw`, `pitch`, `eave` | metres, factor, metres | Wall height, roof slope, eaves beyond the outline |
+| `lanes` | `map` | Gives way to the lanes of the map in an area file that has `lanes` of its own (`ikseon.json`) |
 | `kind` | `hall` | A government hall from `shapes-west.mjs` instead of a home, with `size` `big` (7 x 5 bays) or `small` (5 x 3). `front` picks the long side with the doors. Other options do not apply |
 
 `walls`: `[{ "line": [[lat, lon], ...], "h": 1.9, "base": "sago", "top": "plaster" }]`, tiled walls that climb with the ground.
