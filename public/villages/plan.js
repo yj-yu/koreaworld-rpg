@@ -14,6 +14,7 @@ const SAME = 700; // stops of one name within this are one village
 const YARDS = 130; // houses up to here hang things and burn wood
 const BARRED = new Set([3, 9, 10, 11]); // water, tidal flat, marsh, farmland
 const TALL = 13; // a building of four storeys: no village
+const HALL = 1400; // square metres: a factory or a large shop, no village
 
 /** Stops that stand for a village, one each: [{ x, z, tx, tz, name }]. stops: scene.userData.xs of the game, v marks the lone ones */
 export function villagesOf(stops) {
@@ -72,7 +73,7 @@ export function* planVillage(world, stop, season) {
   const roll = k => hash(round(stop.x), round(stop.z), k);
   const all = world.houses(stop.x, stop.z, REACH);
   const homes = all.filter(h => h.area > 35 && h.area < 260 && h.tall < 9);
-  if (homes.length < FEW || all.some(h => h.tall > TALL)) return [];
+  if (homes.length < FEW || all.some(h => h.tall > TALL || h.area > HALL)) return [];
   yield;
   const items = [];
   const taken = [];

@@ -73,6 +73,16 @@ for (const tree of trees) {
   assert(Math.hypot(a - x, b - z) <= 12.1, `${tree.name} moved too far`);
   assert(mapWorld.free(a, b, Math.min(1.6, formOf(tree).r) - .01), `${tree.name} stands on a road or in a house`);
   assert(site.board && mapWorld.free(...site.board, .79), `${tree.name}: board`);
+  // every stay ends at the limb it carries (its foot is set on the ground when it is built)
+  for (const p of formOf(tree).props) {
+    const gap = Math.min(...formOf(tree).limbs.flatMap(l => l.slice(1).map((e, i) => {
+      const s = l[i];
+      const d = e.map((v, k) => v - s[k]);
+      const t = Math.max(0, Math.min(1, ((p.x - s[0]) * d[0] + (p.y - s[1]) * d[1] + (p.z - s[2]) * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2)));
+      return Math.hypot(p.x - s[0] - d[0] * t, p.y - s[1] - d[1] * t, p.z - s[2] - d[2] * t) - (s[3] + d[3] * t);
+    })));
+    assert(gap < .08, `${tree.name}: a stay ends ${gap.toFixed(2)} m short of its limb`);
+  }
   // the props under wide limbs may reach over a lane, stones of the fence never do
   for (const [u, v, r] of solids.filter(s => s[2] === .3)) {
     assert((mapWorld.road(u, v, 5)?.d ?? 5) >= .29);

@@ -77,7 +77,7 @@ export function createHamlets(env, counties) {
     let r;
     do r = job.steps.next(); while (!r.done && performance.now() - t0 < SLICE);
     if (r.done) {
-      done.get(job.key).items = r.value.map((o, i) => ({ o, x: o.x, z: o.z, r: o.r, k: `v${job.key}:${i}` }));
+      done.get(job.key).items = r.value.map((o, i) => ({ o, x: o.x, z: o.z, r: o.r, k: `now:${job.key}:${i}` }));
       job = null;
     } else {
       raf = requestAnimationFrame(pump);

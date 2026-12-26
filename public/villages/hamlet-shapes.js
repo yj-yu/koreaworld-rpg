@@ -131,8 +131,7 @@ export function rack(o, out, y, seed, dry) {
       const x = -1.38 + i * .145;
       for (const [h, z] of [[2.1, 0], [2.02, .22]]) {
         const n = 7 + round(hash(seed, i, 7) * 2);
-        far.quad([x - .013, h - .12 - n * .14, z], [x + .013, h - .12 - n * .14, z], [x + .013, h - .06, z], [x - .013, h - .06, z], tint(fruit, .8));
-        near.bar([x, h, z], [x, h - n * .14, z], .004, .004, 3, [.85, .84, .8]);
+        far.bar([x, h, z], [x, h - .1 - n * .14, z], .011, .011, 3, tint(fruit, .75)); // the string, all that is left of it from afar
         for (let k = 0; k < n; k++) near.rock(x + (k & 1 ? .012 : -.012), h - .13 - k * .14, z, size, size * 1.15, size, tint(fruit, .85 + .3 * hash(seed + i, k, 8)), { rough: .06, sides: 4, rows: 1, sunk: .5, smooth: true });
       }
     }

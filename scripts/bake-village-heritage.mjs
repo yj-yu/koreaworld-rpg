@@ -2,15 +2,19 @@
 // Writes public/data/villages/heritage.json from data/heritage/old-trees.tsv: the protected old trees outside Seoul and Jeju.
 // Every place is held against the map of the game first: inside its county, not in a building, not under water. A tree whose published point lies on a
 // lane or a wall by less than its own trunk is fine, the game moves it to the nearest free ground.
+// It also keeps the drawn woods and park trees out from under their crowns (public/data/landmark-tree-clear.json, entries that start with OURS).
 // Usage: node scripts/bake-village-heritage.mjs [--check]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { measures } from '../public/villages/species.js';
 import { inPoly, korea, near, segD, xz } from './lib/korea-cells.mjs';
 import { lcAt } from './lib/korea-landcover.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'public/data/villages/heritage.json');
+const CLEAR = path.join(ROOT, 'public/data/landmark-tree-clear.json');
+const OURS = '노거수 천연기념물: ';
 const COUNTY_REACH = 48000; // metres from the middle of a county to its furthest village
 const WATER = 13; // class of public/korea/lc_*.bin
 
@@ -68,6 +72,17 @@ export function bake() {
   return { src: 'Korea Heritage Service open data, kind 16, read 2026-12-26 (data/heritage/README.md)', trees };
 }
 
+/** The list of places without drawn trees with ours at its end */
+function cleared(trees) {
+  const list = JSON.parse(fs.readFileSync(CLEAR, 'utf8'));
+  list.circles = list.circles.filter(c => !String(c[3]).startsWith(OURS));
+  for (const t of trees) {
+    const m = measures(t);
+    list.circles.push([t.lat, t.lon, Math.ceil(Math.max(m.x, m.z) + 3), OURS + t.name]);
+  }
+  return JSON.stringify(list, null, 2) + '\n';
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const data = bake();
   const wrong = table('old-trees.tsv').map(r => [r.name, fault(r)]).filter(([, f]) => f);
@@ -77,12 +92,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   const text = JSON.stringify(data).replace(/(\{"no")/g, '\n$1') + '\n';
   if (process.argv.includes('--check')) {
-    if (fs.readFileSync(OUT, 'utf8') !== text) {
-      console.error('heritage.json is not what the tables give: run node scripts/bake-village-heritage.mjs');
+    if (fs.readFileSync(OUT, 'utf8') !== text || fs.readFileSync(CLEAR, 'utf8') !== cleared(data.trees)) {
+      console.error('heritage.json or landmark-tree-clear.json is not what the tables give: run node scripts/bake-village-heritage.mjs');
       process.exit(1);
     }
   } else {
     fs.writeFileSync(OUT, text);
+    fs.writeFileSync(CLEAR, cleared(data.trees));
   }
   console.log(`[OK] ${data.trees.length} old trees`);
 }

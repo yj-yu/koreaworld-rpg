@@ -3,7 +3,7 @@
 // Sizes of props, fence, board, rope and table are ESTIMATED.
 import { hash, mix, tint } from '../nature/kit.js';
 import { roots, tube } from '../nature/tree-details.js';
-import { SPECIES } from './species.js';
+import { INNER, SPECIES } from './species.js';
 
 const { cos, sin, min, max, round, hypot, atan2, PI } = Math;
 const STEEL = [.36, .4, .35];
@@ -38,12 +38,12 @@ export function wood(far, tree, form, x, y, z) {
 }
 
 export function cushions(far, near, tree, form, x, y, z) {
-  const leaf = SPECIES[tree.sp].leaf;
+  const leaf = SPECIES[tree.sp].leaf || INNER;
   far.at(x, y, z);
   near.at(x, y, z);
   form.tufts.forEach((t, i) => {
     const c = tint(leaf, .85 + .3 * hash(tree.no, i, 33));
-    far.rock(t.x, t.y, t.z, t.rx, t.ry, t.rz, tint(c, .8), { seed: tree.no + i, rough: .34, sunk: .5, sides: 9, rows: 4, top: tint(c, 1.25) });
+    far.rock(t.x, t.y, t.z, t.rx, t.ry, t.rz, tint(c, .8), { seed: tree.no + i, rough: .34, sunk: .5, sides: 9, rows: 3, top: tint(c, 1.25) });
     // sprays that break the outline
     for (let k = 0; k < 14; k++) {
       const a = hash(tree.no + i, k, 34) * 2 * PI;

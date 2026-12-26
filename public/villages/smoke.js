@@ -1,4 +1,4 @@
-// Smoke of the wood boilers on cold evenings: one instanced mesh of soft puffs, one draw call, only there while a flue smokes within SEEN metres.
+// Smoke of the wood boilers on cold evenings: one mesh of soft puffs, one draw call, only there while a flue smokes within SEEN metres.
 // The puffs rise, widen and lean with the wind of the game in the vertex shader, so a frame costs nothing but a clock. Rise, size and density are ESTIMATED.
 const SEEN = 260;
 const FLUES = 10;
@@ -10,10 +10,17 @@ export function createSmoke(THREE, scene) {
   const U = { uSmkT: { value: 0 }, uSmkK: { value: 0 }, uSmkWind: { value: new THREE.Vector2(.5, .2) }, uSmkLight: { value: new THREE.Color(1, 1, 1) } };
 
   function make() {
-    const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
-    g.setAttribute('aFlue', new THREE.InstancedBufferAttribute(new Float32Array(FLUES * PUFFS * 4), 4));
+    const n = FLUES * PUFFS;
+    const corner = new Float32Array(n * 12);
+    const index = new Uint16Array(n * 6);
+    for (let i = 0; i < n; i++) {
+      corner.set([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], i * 12);
+      index.set([0, 1, 2, 0, 2, 3].map(v => v + i * 4), i * 6);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(corner, 3));
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    g.setAttribute('aFlue', new THREE.BufferAttribute(new Float32Array(n * 16), 4));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: U,
@@ -56,10 +63,10 @@ void main() {
         key = now;
         const a = mesh.geometry.attributes.aFlue;
         near.forEach((f, i) => {
-          for (let n = 0; n < PUFFS; n++) a.array.set([...f, (n + (i * .37) % 1) / PUFFS], (i * PUFFS + n) * 4);
+          for (let n = 0; n < PUFFS; n++) for (let e = 0; e < 4; e++) a.array.set([...f, (n + (i * .37) % 1) / PUFFS], ((i * PUFFS + n) * 4 + e) * 4);
         });
         a.needsUpdate = true;
-        mesh.geometry.instanceCount = near.length * PUFFS;
+        mesh.geometry.setDrawRange(0, near.length * PUFFS * 6);
         mesh.geometry.boundingSphere.center.set(...near[0]);
         mesh.geometry.boundingSphere.radius = SEEN * 2;
       }

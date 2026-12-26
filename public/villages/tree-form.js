@@ -75,7 +75,7 @@ export function formOf(tree) {
       const y = m.h * (hang ? .42 : flat ? .62 : .5);
       const own = m.h * (hang ? .5 : flat ? .6 : .52);
       const n = min(MOST_STEMS - 2, max(5, Math.round(3.2 * (m.x + m.z) / 2 / own)));
-      const w = max(1.15, min(1.9, (m.x + m.z) / 2 / (own * 1.35))); // a low wide crown is closed by broad cushions
+      const w = max(1.15, min(1.3, (m.x + m.z) / 2 / (own * 1.35))); // the gaps of a low wide crown are closed by cushions
       F.top = min(fork + .3, y * .8);
       stem(0, 0, m.h, flat ? 1.1 : .8, 0);
       ring(n, 5, (i, a) => {
@@ -123,6 +123,17 @@ export function formOf(tree) {
       });
       // a stump of the lost limb
       if (gone) F.limbs.push([[0, F.top * .8, 0, m.r * .5], [cos(gone / 2) * m.r * 1.4, F.top * 1.05, sin(gone / 2) * m.r * 1.4, m.r * .36], [cos(gone / 2) * m.r * 2, F.top * 1.25, sin(gone / 2) * m.r * 2, m.r * .3]]);
+    }
+  }
+  if (kind.pool === 'pine' && tree.form !== 'spire') {
+    // the drawn pine is airy: an old crown is dense inside
+    const fill = (m.x + m.z) / 2 / Math.sqrt(F.stems.length);
+    for (const [i, s] of F.stems.entries()) {
+      const size = max(.34 * s.h * s.w, min(fill * .8, .9 * s.h * s.w));
+      const at = { x: s.x + s.lx * s.h * MIDDLE, y: s.y + s.h * .66, z: s.z + s.lz * s.h * MIDDLE };
+      F.tufts.push({ ...at, rx: size, ry: min(size * .5, s.h * .2), rz: size });
+      const out = Math.hypot(at.x, at.z);
+      if (out > size * 1.6) F.tufts.push({ x: at.x * .5, y: at.y + s.h * .1 * roll(i, 30), z: at.z * .5, rx: size * .8, ry: min(size * .4, s.h * .17), rz: size * .8 });
     }
   }
   if (tree.has.includes('props') && !F.props.length && tree.form !== 'umbrella') ring(4, 14, (i, a) => branch(i + 20, a, F.top, m.r + 3 + roll(i, 15) * 1.4, 3 + roll(i, 16), m.h * .3, 1.1));

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { sculpt } from '../public/nature/kit.js';
 import { regionAt } from '../public/nature/farmland-plan.js';
 import * as shapes from '../public/villages/hamlet-shapes.js';
-import { R, sites } from '../public/villages/index.js';
+import { R, follows, sites } from '../public/villages/index.js';
 import { villageName } from '../public/villages/names.js';
 import { planVillage, villagesOf } from '../public/villages/plan.js';
 import { dried, fire, hanging, hung, woodShare } from '../public/villages/season.js';
@@ -91,6 +91,8 @@ assert(kinds.stone > villages * .5, `${kinds.stone} stones in ${villages} villag
 const [s0] = villagesOf(stopsOf(...xz(128.16, 36.41).map(v => Math.floor(v / 16000))));
 const again = () => { const g = planVillage(mapWorld, s0, { county: '상주시', shares: hanging(WINTER, '상주시', 36.4) }); let r; do r = g.next(); while (!r.done); return r.value; };
 assert.deepEqual(again(), again());
+
+assert(follows, 'the list of public/nature only drops sites with a prefix');
 
 // ---- nothing in Seoul and on Jeju, not even a request ----
 const env = { json() { throw Error('asked'); } };

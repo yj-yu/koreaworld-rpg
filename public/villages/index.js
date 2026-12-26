@@ -3,7 +3,7 @@
 export const id = 'village';
 export const R = 380;
 export const FINE = 60;
-export const follows = ''; // a site that is no longer listed goes: its rope, its season or its village has changed
+export const follows = 'now:'; // a site that is no longer listed goes: its rope, its season or its village has changed
 
 const SEOUL = 13000; // metres round the City Hall without villages
 const JEJU = 43e4;

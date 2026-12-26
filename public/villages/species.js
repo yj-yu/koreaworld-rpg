@@ -21,13 +21,16 @@ export const SPECIES = {
   chinaberry: { ko: '멀구슬나무', pool: 'zelk', bark: [.36, .31, .27], tall: 18, stout: 4 },
   // the fringe tree stands white for two weeks in May
   fringe: { ko: '이팝나무', pool: 'zelk', bark: [.45, .42, .37], tall: 12, stout: 4, bloom: [125, 143] },
-  pine: { ko: '소나무', pool: 'pine', bark: [.47, .31, .22], tall: 14, stout: 4 },
+  pine: { ko: '소나무', pool: 'pine', bark: [.4, .32, .265], tall: 14, stout: 4 },
   whitepine: { ko: '백송', pool: 'pine', bark: [.68, .67, .61], tall: 12, stout: 2 },
   fir: { ko: '전나무', pool: 'pine', bark: [.38, .35, .32], tall: 30, stout: 6 },
   torreya: { ko: '비자나무', pool: 'pine', bark: [.42, .35, .28], tall: 12, stout: 5 },
   machilus: { ko: '후박나무', pool: 'pine', bark: [.48, .45, .4], tall: 11, stout: 4 },
   juniper: { ko: '향나무', pool: null, bark: [.43, .32, .24], leaf: [.17, .25, .13], tall: 10, stout: 3.5 },
 };
+
+/** Green of the dense inner crown of an evergreen, behind the drawn needles */
+export const INNER = [.2, .28, .15];
 
 /** Width of the crown as a share of the height of the tree, by form. ESTIMATED from the trees whose crown was measured */
 const WIDE = { round: 1.15, tall: .7, twin: .85, broken: .9, droop: 1.25, umbrella: 1.05, parasol: 1.35, fan: .8, flat: 3.4, lean: 1.1, spire: .4 };

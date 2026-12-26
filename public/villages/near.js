@@ -21,7 +21,7 @@ export async function open(env) {
       for (const s of standing) {
         if (hypot(s.x - x, s.z - z) - s.r > reach) continue;
         s.dress = trees.dressOf(s.tree, gameNow());
-        s.k = 'tree' + s.tree.no + s.dress;
+        s.k = 'now:tree' + s.tree.no + s.dress;
         list.push(s);
       }
       list.push(...hamlets.sites(x, z, reach));
