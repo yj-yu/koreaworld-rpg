@@ -59,7 +59,7 @@ export function createFight({ st, velVec, coll, casualties, people, free = () =>
 
   function land() {
     const p = blow.at && still(blow.at) || target(FEEL.reach); if (!p) return;
-    const dx = p.x - P.x, dz = p.z - P.z, d = hypot(dx, dz) || 1; if (d > FEEL.reach || abs(wrap(atan2(dx, dz) - st.yaw)) > 1.1) return;
+    const dx = p.x - P.x, dz = p.z - P.z, d = hypot(dx, dz) || 1; if (d > max(FEEL.reach, p.reach || 0) || abs(wrap(atan2(dx, dz) - st.yaw)) > 1.1) return; // reach: 판매대 너머로 몸을 숙여 닿는 거리
     const r = p.hit(blow.harm, dx / d, dz / d); if (!r) return;
     globalThis.__koopSfx?.impact?.('person', blow.harm > 20 ? 5 : 3, p.x, p.z); shake(blow.harm > 20 ? .16 : .08); globalThis.navigator?.vibrate?.(blow.harm > 20 ? 40 : 20);
     if (!indoors()) globalThis.__koopStreetEvents?.post('shock', p.x, p.z, { y: P.y, who: 'fist-fight' }); crime(p, r === 'down');

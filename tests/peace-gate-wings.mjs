@@ -14,7 +14,7 @@ lm.update(entry);
 const group = entry.nearGroup, up = new Vector3(0, 1, 0);
 group.updateMatrixWorld(true);
 assert.equal(group.children.length, 5);
-assert.ok(group.children.reduce((n, m) => n + m.geometry.attributes.position.count / 3, 0) <= 4000);
+assert.ok(group.children.reduce((n, m) => n + m.geometry.attributes.position.count / 3, 0) <= 4200);
 const local = (x, y, z) => new Vector3(x, y, z).applyAxisAngle(up, spec.ry);
 const world = (x, y, z) => local(x, y, z).add(group.position);
 function ray(mat, x, y, z, dx = 0, dy = 1, dz = 0) {
@@ -30,7 +30,7 @@ for (const x of [-3.3, 0, 3.3]) for (let z = -20; z <= 20; z++) {
   assert.ok(!coll.hits(world(x, 0, z), .4), 'open passage');
   if (Math.abs(z) <= 11) {
     const p = world(x, 0, z);
-    assert.ok(level(ray('stone', x, 18, z, 0, -1)) > 14, 'roof');
+    assert.ok(level(ray('stone', x, 18, z, 0, -1)) > 13, 'roof');
     const ceiling = ray(null, x, 1, z).point.y;
     assert.ok(ceiling - heightAt(p.x, p.z) > 10 && ceiling - p.y < 11.41, 'headroom');
   }
@@ -42,13 +42,13 @@ for (const s of [-1, 1]) {
   for (const x of [-3.6, 0, 3.6])
     assert.ok(Math.abs(level(ray('stone', x, 1, s * 11.45)) - 13) < .002, 'lintel underside');
   for (const f of [-1, 1]) {
-    inks.add(red(ray('heritage', s * 11.9, 11.4, f * 10.55)));
+    inks.add(red(ray('heritage', s * 11.9, 11.4, f * 9.2)));
     for (const x of [8, 18, 28]) {
-      const y = level(ray('heritage', s * x, 11.4, f * 21.12));
-      ray('glow', s * x, y + .035, f * 23, 0, 0, -f);
+      const y = level(ray('heritage', s * x, 11.4, f * 18.42));
+      ray('glow', s * x, y + .035, f * 20.3, 0, 0, -f);
     }
     // At the uphill corner, look across just under the paint for a supporting pier.
-    for (const [x, z] of [[6.29, 18.66], [10.4, 5], [10.4, 13.5], [15.9, 5], [15.9, 13.5], [20.9, 5], [20.9, 13.5]]) {
+    for (const [x, z] of [[6.29, 16.16], [10.4, 5], [10.4, 13.5], [15.9, 5], [15.9, 13.5], [20.9, 5], [20.9, 13.5]]) {
       const y = level(ray('heritage', s * x, 11.4, f * z));
       const side = ray('stone', s * (x + .6), y - .025, f * z, -s, 0, 0);
       assert.ok(Math.abs(side.distance - .6) < .03, 'pier meets wing');

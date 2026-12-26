@@ -66,7 +66,7 @@ function el(id, html = '', tag = 'div') {
   return e;
 }
 const rmEl = id => D.getElementById(id)?.remove();
-function toast(m) { const t = D.getElementById('toast'); if (!t) return; t.textContent = m; t.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => { t.style.opacity = 0; }, 2600); }
+function toast(m) { const t = D.getElementById('toast'); if (!t) return; const ms = globalThis.__koopMsg?.line?.(t, m); if (!ms) t.textContent = m; t.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => { t.style.opacity = 0; }, ms || 2600); }
 const naroXZ = () => { const O = G.manifest.origin; return [(NARO[1] - O.lon) * O.kx, -(NARO[0] - O.lat) * O.kz]; };
 // 발사대 자리: 나로우주센터 좌표에서 가장 가까운, 건물이 없고 평평한 땅 (청크가 들어온 뒤 한 번 정한다)
 let site = null;

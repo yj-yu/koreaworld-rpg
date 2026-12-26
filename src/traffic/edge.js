@@ -9,7 +9,7 @@ class Rare {
     this.ys = null; this.ring = 0; this.bridge = false; this.crA = null; this.crRaw = null; this.clA = null; this.cr = 0; this.cl = 0; this.ib = false; this.ibL = null; this.ibR = 0; this.icr = null;
     this.sr = this.cvc = this.hd = this.hdDivider = this.szV = this.sz = this.szR = this.sh = this.cf = undefined;
     this.fitted = this.fitLanes = this.laneRoutes = this.deckLanes = this.forkStart = this.forkEnd = this.forkFrom = this.forkExit = this.forkOuter = undefined;
-    this.taperEnd = this.slipRight = this.slipLimit = this.krSeed = this.afterFit = this.gk = this.tun = undefined;
+    this.ly = this.taperEnd = this.slipRight = this.slipLimit = this.krSeed = this.afterFit = this.gk = this.tun = undefined;
   }
 }
 
@@ -51,6 +51,7 @@ export class Edge {
   get forkFrom() { const r = this.rare; return r === null ? undefined : r.forkFrom; } set forkFrom(v) { if (this.rare !== null || v !== undefined) (this.rare ??= new Rare()).forkFrom = v; }
   get forkExit() { const r = this.rare; return r === null ? undefined : r.forkExit; } set forkExit(v) { if (this.rare !== null || v !== undefined) (this.rare ??= new Rare()).forkExit = v; }
   get forkOuter() { const r = this.rare; return r === null ? undefined : r.forkOuter; } set forkOuter(v) { if (this.rare !== null || v !== undefined) (this.rare ??= new Rare()).forkOuter = v; }
+  get ly() { const r = this.rare; return r === null ? undefined : r.ly; } set ly(v) { if (this.rare !== null || v !== undefined) (this.rare ??= new Rare()).ly = v; }
   get taperEnd() { const r = this.rare; return r === null ? undefined : r.taperEnd; } set taperEnd(v) { if (this.rare !== null || v !== undefined) (this.rare ??= new Rare()).taperEnd = v; }
   get slipRight() { const r = this.rare; return r === null ? undefined : r.slipRight; } set slipRight(v) { if (this.rare !== null || v !== undefined) (this.rare ??= new Rare()).slipRight = v; }
   get slipLimit() { const r = this.rare; return r === null ? undefined : r.slipLimit; } set slipLimit(v) { if (this.rare !== null || v !== undefined) (this.rare ??= new Rare()).slipLimit = v; }

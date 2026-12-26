@@ -99,11 +99,13 @@ export function* build(site, env, out) {
     site.board = [x + cos(gate) * (reach + .9), z + sin(gate) * (reach + .9)];
     shapes.board(out.near, out, env, ...site.board, gate, boardLines(tree));
   }
-  const hip = y + min(1.5, form.top * .75);
-  if (dress.includes('t')) shapes.tugRope(out.near, x, y + .4, z, form.r * 1.2, tree.no);
-  if (dress.includes('r')) shapes.goldenRope(out.near, x, hip, z, form.r * 1.08, tree.no);
+  const hip = min(1.3, form.top * .75);
+  // round all the stems that rise from the foot
+  const round = max(form.r * 1.08, ...form.stems.filter(s => !s.y).map(s => Math.hypot(s.x + s.lx * hip, s.z + s.lz * hip) + form.r * .36));
+  if (dress.includes('t')) shapes.tugRope(out.near, x, y + .4, z, round, tree.no);
+  if (dress.includes('r')) shapes.goldenRope(out.near, x, y + hip, z, round, tree.no);
   if (dress.includes('o')) {
-    const q = form.r * 1.4 + .9;
+    const q = round + 1;
     const u = x + cos(gate) * q;
     const v = z + sin(gate) * q;
     shapes.offerings(out.near, u, env.H(u, v), v, PI / 2 - gate);

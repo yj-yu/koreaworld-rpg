@@ -233,21 +233,21 @@ export function createAir(c) {
     Object.assign(b, { x: lx, z: lz, yaw: q0.head, h: .30, tuck: 1, v: 0 });
     const R = () => { const q = A.body(e); return [lx + q0.hz * .62 * side, lz - q0.hx * .62 * side, atan2(-q0.hz * side, q0.hx * side), q]; }, [rx, rz, ry] = R(), topY = () => H.y - .55;
     // 구조대원은 들것 곁에 매달려 줄을 잡는다
-    const ride = y => { globalThis.__koopSfx?.hold?.('winch', .3, lx, lz, { rate: 1.25, ref: 14, far: 120 }); b.y = y; hang(b, y); m.hold = { x: rx, z: rz, y: y + .02, yaw: ry, v: 0 }; m.act('hold_at', { arg: { p: m.local(lx, y + 1.45, lz), how: 'pole' } }); };
+    const ride = y => { globalThis.__koopSfx?.hold?.('winch', .3, lx, lz, { rate: 1.25, ref: 14, far: 120 }); b.y = y; hang(b, y); m.hold = { x: rx, z: rz, y: y + .02, yaw: ry, v: 0 }; m.act('hold_at', { arg: { p: m.local(lx, y + 1.45, lz), how: 'pole' }, side: 'L' }); };
     m.x = rx; m.z = rz; m.y = topY(); m.hold = { x: rx, z: rz, y: m.y, yaw: ry, v: 0 }; b.y = m.y; yield* A.ready(m);
-    for (let t = 0; t < 1.1; t += job.dt) { van.swing(t / 1.1); m.hold.y = b.y = topY(); yield; } van.swing(1); bed.visible = true; job.bag.o.visible = true; job.carry = true;
+    for (let t = 0; t < 1.1; t += job.dt) { van.swing(t / 1.1); m.hold.y = b.y = topY(); yield; } van.swing(1); bed.visible = true; job.carry = true;
     const sec = max(8, min(15, r.plan.hover / 3.4)); for (let t = 0; t < sec; t += job.dt) { ride(mix(topY(), y0, ease(t / sec))); yield; } ride(y0); m.y = y0; m.hold = null; m.act(null); hang(b, y0);
     if (A.alive(job)) { // 반대쪽으로 돌아가 살피고, 들것으로 옮긴다
       const s = -side, q = A.body(e), [x, z] = A.beside(q, s, .56); yield* A.walk(job, m, x, z, { speed: 3.3, near: .12, face: [q.cx, q.cz] }, 9);
       if (A.alive(job) && hypot(m.x - q.cx, m.z - q.cz) < 2.6) {
-        A.treat(job); const p = A.body(e); job.carry = false; job.bag.o.position.set(m.x + p.hx * .62, y0, m.z + p.hz * .62);
+        A.treat(job); const p = A.body(e); yield* A.bagDown(job, p);
         for (let t = 0; t < 8 && A.alive(job); t += job.dt) { m.face([p.cx, p.cz]); m.act('tend', { arg: { p: m.local(p.cx, p.y + .17, p.cz), press: t % 6 > 3.5 } }); hang(b, y0); yield; }
-        const from = { x: e.x, y: e.y, z: e.z, yaw: e.yaw }, m0 = [m.x, m.z]; job.carry = true;
+        const from = { x: e.x, y: e.y, z: e.z, yaw: e.yaw }, m0 = [m.x, m.z];
         for (let t = 0; t < 1.6 && A.alive(job); t += job.dt) {
           const k = ease(t / 1.6), to = A.onBed(job), up = sin(PI * min(1, t / 1.6)) * .12, at = [mix(from.x, to.x, k), mix(from.y, to.y, k) + up, mix(from.z, to.z, k)]; A.place(job, { x: at[0], y: at[1], z: at[2], yaw: from.yaw });
           m.hold = { x: m0[0] + (to.x - from.x) * k * .8, z: m0[1] + (to.z - from.z) * k * .8, yaw: atan2(at[0] - m0[0], at[2] - m0[1]), v: 0 }; m.act('push_bed', { arg: { p: m.local(at[0], at[1] + .12, at[2]), wide: .26 } }); hang(b, y0); yield;
         }
-        m.hold = null; m.act(null); if (A.alive(job)) job.loaded = true;
+        m.hold = null; m.act(null); if (A.alive(job)) job.loaded = true; yield* A.bagUp(job);
       }
     }
     yield* A.walk(job, m, rx, rz, { speed: 3.3, near: .3, face: ry }, 8);

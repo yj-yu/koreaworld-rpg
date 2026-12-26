@@ -3,11 +3,25 @@
 // Does (x, z) stand on a wall that the city itself gave a shop front? list: colliders of the tile. Such a wall has its own boards, awnings
 //   and doors, so the loose awning set (board, striped awning, two planters) would cover the neighbour's sign (Gasan, 2026-12),
 //   and so would a glass canopy on posts (Noryangjin, 2026-12).
+//   The shop walls of a tile are laid out once (start, direction and length of each wall): a tile's list is made whole by the worker and
+//   swapped whole, and every awning of the tile asks, so reading the keys of every building again for each of them held the frame.
+const shopWalls = new WeakMap();
 export function onShopWall(list, x, z) {
-  return (list || []).some(({ pts: P, tops }) => tops && Object.keys(tops).some(k => {
-    const i = +k * 2, j = (i + 2) % P.length, dx = P[j] - P[i], dz = P[j + 1] - P[i + 1], L = Math.hypot(dx, dz), u = x - P[i], v = z - P[i + 1];
-    return L > 0 && Math.abs(u * dz - v * dx) / L < .8 && u * dx + v * dz > 0 && u * dx + v * dz < L * L;
-  }));
+  if (!list) return false;
+  let w = shopWalls.get(list);
+  if (!w || w.n !== list.length) {
+    w = [];
+    for (const { pts: P, tops } of list) if (tops) for (const k of Object.keys(tops)) {
+      const i = +k * 2, j = (i + 2) % P.length, dx = P[j] - P[i], dz = P[j + 1] - P[i + 1], L = Math.hypot(dx, dz);
+      if (L > 0) w.push(P[i], P[i + 1], dx, dz, L);
+    }
+    w.n = list.length; shopWalls.set(list, w);
+  }
+  for (let i = 0; i < w.length; i += 5) {
+    const dx = w[i + 2], dz = w[i + 3], L = w[i + 4], u = x - w[i], v = z - w[i + 1];
+    if (Math.abs(u * dz - v * dx) / L < .8 && u * dx + v * dz > 0 && u * dx + v * dz < L * L) return true;
+  }
+  return false;
 }
 export default function make(__lib) {
 const { THREE, tex, createLevelPage, attachLevels, assetUrl, pointInPoly, loadGlbGeometries, createGuideSigns, createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, J } = __lib;
@@ -771,7 +785,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
   const settle = (x, y, z) => { const g = coll.surfaceAt?.(x, z, y); return Mabs(g - y) < .5 ? g : y; };
   // One signal cabinet in four stood on the asphalt beside the kerb, some bins on the yellow guiding blocks: these move to the nearest free
   // paving within 2.4 m. One that finds none and has its middle on the road is left out.
-  const SHARE = { 'parcel-locker': .02, 'seoul-postbox': .2 }, LITTER = 'park-litter-bin-illustrative-service-hinges', KERBSIDE = new Set(['seoul-signal-box', 'seoul-hydrant', 'seoul-postbox', 'parcel-locker', LITTER]);
+  const SHARE = { 'parcel-locker': .02, 'seoul-postbox': .2 }, LITTER = 'park-litter-bin-illustrative-service-hinges', TOTEM = 'seoul-subway-totem', KERBSIDE = new Set(['seoul-signal-box', 'seoul-hydrant', 'seoul-postbox', 'parcel-locker', 'seoul-crosswalk-shade', TOTEM, LITTER]);
   const guides = new WeakMap(), spots = new Map(), EDGE = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
   const guidesOf = (x, z) => {
     const rows = scene.userData.roadCoverRows?.(Math.floor(x / 500), Math.floor(z / 500));
@@ -784,6 +798,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     if (old !== undefined) return old; // the prop itself is in the collider from now on: decide once
     if (!coll.kindAt) return [x, z];
     const g = guidesOf(x, z), clear = (X, Z, ok) => EDGE.every(([a, b]) => ok(coll.kindAt(X + a * R, Z + b * R)))
+      && !(Mabs((coll.walkEdge?.(X, Z) ?? 9) - 2.35) < .15 + R * .75) // the yellow guide strip (keep-clear.js STRIP)
       && !g?.some(r => { const dx = X - r[0], dz = Z - r[2], c = Mcos(r[3]), s = Msin(r[3]); return Mabs(dx * c - dz * s) < r[5] / 2 + R && Mabs(dx * s + dz * c) < r[6] / 2 + R; });
     let at = clear(x, z, k => k !== 1) ? [x, z] : null;
     for (let d = .4; !at && d < 2.5; d += .4) for (let k = 0; k < 8 && !at; k++) {
@@ -1028,8 +1043,9 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
       if (own && inExit(x, z)) continue;
       if (KERBSIDE.has(meta.files[i])) {
         const at = offRoad(x, z, meta.files[i] === 'parcel-locker' ? .8 : .4);
-        if (!at) continue;
-        put(obS, biS, i, at[0], settle(at[0], y, at[1]), at[1], ...r);
+        if (!at && meta.files[i] !== TOTEM) continue; // the sign of a subway exit is never left out
+        if (at) [x, z] = at;
+        put(obS, biS, i, x, settle(x, y, z), z, ...r);
         continue;
       }
       if (keep && meta.files[i] === STORE && d2(x, z, px, pz) < 4e4) {
@@ -1073,7 +1089,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
   const rebuild = (px, pz, sync) => { gen = rebuildGen(px, pz); step(sync); };
   function step(sync) {
     sliceT = performance.now();
-    while (gen) { const r = gen.next(); if (r.done) { gen = null; break; } if (!sync) break; }
+    while (gen) { const r = gen.next(); if (r.done) { gen = null; break; } if (!sync && performance.now() - sliceT >= (globalThis.__koopWork?.extra || 0)) break; } // a step per frame, more behind the loading screen
   }
 
   return {

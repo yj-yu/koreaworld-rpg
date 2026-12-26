@@ -17,8 +17,12 @@ const light = h => { const [r, g, b] = [1, 3, 5].map(i => (parseInt(h.slice(i, i
 for (const s of SCHOOLS) {
   assert.match(s.id, /^[a-z]+$/); assert.match(s.back + s.under + s.chest, /^[A-Z' -]+$/, s.id); assert.ok(s.at.length, s.id);
   for (const [lat, lon, r] of s.at) assert.ok(lat > SEOUL[0] && lat < SEOUL[1] && lon > SEOUL[2] && lon < SEOUL[3] && r >= 80 && r <= 700, `${s.id} ${lat} ${lon}`);
-  assert.ok((light(s.ink) + .05) / (light(s.body) + .05) > 3, `${s.id}: the letters do not stand out`);
+  const [dark, bright] = [light(s.ink) + .05, light(s.body) + .05].sort((a, b) => a - b); assert.ok(bright / dark > 3, `${s.id}: the letters do not stand out`);
 }
+// every colour has a line that says where it comes from: a page to look at
+const lines = readFileSync(new URL('scripts/people/campus-colours.md', root), 'utf8').split('\n').filter(l => /^\| [a-z]+ \|.*`#/.test(l)).map(l => l.split('|').map(c => c.trim()));
+assert.deepEqual(lines.map(l => l[1]), SCHOOLS.map(s => s.id), 'campus-colours.md has one line for every school');
+for (const [i, l] of lines.entries()) { assert.equal(l[4], `\`${SCHOOLS[i].body}\``, `${l[1]}: the page and the jacket differ`); assert.match(l[6], /^<https?:/, `${l[1]}: no source`); }
 execFileSync(process.execPath, [new URL('scripts/people/campus-jackets.mjs', root).pathname, '--check'], { stdio: 'pipe' });
 
 // 2. where: all of a campus is its own, the pull ends, and far from all of them there is nobody's jacket

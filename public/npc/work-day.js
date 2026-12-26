@@ -158,13 +158,21 @@ export function startDay(residents, arrivals, rest, key, exam) {
   for (const c of residents) if (c.planW) c.plan = planForDay(c, rest, key, exam);
 }
 
+// 사무직 등의 출근 시각 [누적 몫, 시]. 전에는 8시 10분에서 9시 50분 사이 고른 값이라 절반 넘게(54%) 8시대에 집을 나섰다.
+//   통계청 통근 근로자 이동 특성 2024(보도 수치)의 출근 6시대 15.7%, 7시대 31.5%, 8시대 28.7%에 맞춘 추정이다 (185회차).
+const OFFICE_START = [[0, 7], [.2, 8], [.5, 8.8], [.8, 9.4], [1, 10.5]];
+// 출근 시각에 따라 근무 시간을 늘이고 줄이는 정도 (추정: 퇴근 시 분포에 맞춘 값. 주 근무는 평균 0.5시간 는다). STAY_MIN: 줄여도 주 36시간 밑으로 가지 않는 하루
+const STAY_MID = 9.2, STAY_TILT = .5, STAY_MAX = .75, STAY_MIN = 8.25;
+const LUNCH_TILT = .4, LUNCH_AFTER = 1.5;
 // 출근 시각(시) 고르기. 밤 근무는 -1 (아래에서 따로 만든다)
 export function startOf(n) {
   const id = String(n?.uuid || n?.displayName || ''), k = jobKind(n?.occupation), a = u01(id, 'a'), b = u01(id, 'b');
   if (k === 'farm') return r5(FARM_START[0] + b * (FARM_START[1] - FARM_START[0]));
   if (k === 'prod') return a < .12 ? -1 : r5(7.5 + b + (u01(id, 'c') - .5) / 3);
   if (k === 'serv') return r5(10 + b * 3);
-  return r5(8.5 + b + (a - .5) * 2 / 3);
+  let i = 1; while (b > OFFICE_START[i][0]) i++;
+  const [p, h] = OFFICE_START[i - 1], [q, g] = OFFICE_START[i];
+  return r5(h + (g - h) * (b - p) / (q - p) + (a - .5) / 3);
 }
 
 // 밤 근무 하루: 22시 출근, 6시 퇴근, 낮잠 7 ~ 15시 (daily-life sleepPeriod 가 첫 행이 work_focus 이면 낮잠으로 본다)
@@ -245,6 +253,18 @@ export function varyDay(plan, n) {
   // 늦게까지 일하는 사람(굽기의 LONG_TIME)은 출근이 늦어져도 퇴근길이 23시 45분 전에 끝나는 만큼만 민다 (하루 표는 0시에서 24시까지)
   const d = Math.min(s - w0, Math.max(0, 23.75 - plan[c1][1])), out = [];
   const mid = plan.slice(c0, c1 + 1).map(r => [r[0] + d, r[1] + d, ...r.slice(2)]);
+  // 하루 근무(8 ~ 10.5시간)는 출근이 이르면 조금 길고 늦으면 조금 짧다: 출근만 흩어 놓으면 퇴근도 똑같이 흩어져 18시대 퇴근이 16%뿐이었다 (통계 28.5%, 186회차).
+  if (w1 - w0 >= 8 && w1 - w0 <= 10.5 && !/^(?:serv|farm|prod)$/.test(jobKind(n?.occupation))) {
+    const e = r5(Math.max(-STAY_MAX, Math.min(0, STAY_MIN - w1 + w0), Math.min(STAY_MAX, (STAY_MID - s) * STAY_TILT))), k = jw - c0;
+    mid[k][1] += e; for (const r of mid.slice(k + 1)) { r[0] += e; r[1] += e; }
+  }
+  // 점심은 출근 시각을 따라 옮기지 않는다: 전에는 통째로 밀려 7시 반에 나온 사람이 10시 반에, 11시 반에 나온 사람이 14시 반에 점심을 먹었다 (185회차).
+  //   직장 점심은 정오 둘레에 모이고 출근이 이르면 조금 이르게, 늦으면 조금 늦게 먹는다 (LUNCH_TILT, 앞뒤 35분은 추정). 늦은 출근(점심 전에 LUNCH_AFTER시간을 못 채움)은 그대로 민다.
+  { const i = mid.findIndex(r => r[6] === 'work_lunch'), a = mid[i - 1], r = mid[i], b = mid[i + 1];
+    if (a?.[2] === 'work_focus' && b?.[2] === 'work_focus') {
+      const len = r[1] - r[0], t = r5(r[0] - d + Math.max(-7 / 12, Math.min(7 / 12, d * LUNCH_TILT)));
+      if (t - a[0] >= LUNCH_AFTER && b[1] - t - len >= .5) { a[1] = r[0] = t; r[1] = b[0] = t + len; }
+    } }
   const ms = mid[0][0], me = mid[mid.length - 1][1];
   // 아침: 출근길 앞의 행은 새 출근 시각 앞에 들어가는 것만, 마지막은 출근길 시작까지 늘이거나 줄인다
   for (const r of plan.slice(0, c0)) { if (r[0] >= ms - .25) continue; out.push([r[0], Math.min(r[1], ms), ...r.slice(2)]); }

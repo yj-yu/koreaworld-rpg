@@ -1,35 +1,64 @@
-// Offline validator (--check) and external dataset importer (--import <jsonl>)
-// for KO-OP deep Korean synthetic persona corpora (schema: koop-kr-deep-personas/1).
-// Supports Nemotron-Personas-Korea JSONL and consented Simile-style interview JSONL.
-// Enforces strict PII rejection, prototype-pollution guards, banned-punctuation scrubbing,
-// UTF-16 surrogate safety, open license/provenance tracking, and KOSIS stratification auditing.
+// Offline validator (--check), external dataset importer (--import <jsonl>),
+// and Nemotron-Personas-Korea exporter (--export-nemotron <jsonl>) for KO-OP deep
+// Korean synthetic persona corpora (compact v2: koop-kr-deep-personas/2 and legacy v1).
+// Supports real nvidia/Nemotron-Personas-Korea 26-column JSONL and consented Simile-style
+// interview JSONL. Enforces strict PII rejection, prototype-pollution guards,
+// banned-punctuation scrubbing, UTF-16 surrogate safety, public-figure blocklist
+// (NFC + Unicode format-char hardened), PGM realism invariants, 100% prose uniqueness,
+// <= 450 KB disk-size budget, open license/provenance tracking, and KOSIS stratification.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { hashStr, profile as psycheProfile } from '../public/npc/psyche.js';
 import { BEHAVIORAL_DOMAINS, DOMAIN_ACTIONS } from '../research/seoulsim/society/behavioral-history.mjs';
+import {
+  REFERENCE_YEAR,
+  AGE_BANDS_6,
+  KOSIS_AGE_BAND_WEIGHTS_6,
+  SEOUL_25_GU as SEOUL_25_GU_LIST,
+  INCOME_TIERS,
+  HOUSEHOLD_TYPES,
+  HOUSING_TENURES,
+  HOUSING_TYPES,
+  MARITAL_STATUSES,
+  EDUCATION_LEVELS,
+  BLOCKED_POLITICIAN_NAMES,
+  isBlockedPublicFigureName,
+  isBlockedPoliticianName,
+  checkPgmRealismInvariants,
+  ageBandForAge,
+} from '../research/seoulsim/society/persona-modules/pgm-korea.mjs';
+import {
+  INTERVIEW_QUESTIONS,
+  composeKoreanNarratives,
+} from '../research/seoulsim/society/persona-modules/narrative-ko.mjs';
+import {
+  SCHEMA_V1,
+  SCHEMA_V2,
+  COMPACT_MAX_BYTES,
+  FORBIDDEN_OBJECT_KEYS,
+  cleanZero,
+  hasForbiddenKeysInJsonText,
+  encodeCompactCorpus,
+  decodeCompactCorpus,
+  serializeCompactCorpus,
+} from '../research/seoulsim/society/persona-modules/codec-compact.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..');
 
-export const PERSONA_CORPUS_SCHEMA = 'koop-kr-deep-personas/1';
+export const PERSONA_CORPUS_SCHEMA = SCHEMA_V2;
+export const PERSONA_CORPUS_SCHEMA_V1 = SCHEMA_V1;
 export const DEFAULT_CORPUS_PATH = path.join(REPO_ROOT, 'research/seoulsim/data/kr-deep-personas.json');
 
-export const FORBIDDEN_OBJECT_KEYS = new Set([
-  '__proto__',
-  'constructor',
-  'prototype',
-  'toString',
-  'valueOf',
-  'hasOwnProperty',
-  'isPrototypeOf',
-  'propertyIsEnumerable',
-  'toLocaleString',
-  '__defineGetter__',
-  '__defineSetter__',
-  '__lookupGetter__',
-  '__lookupSetter__',
-]);
+export {
+  FORBIDDEN_OBJECT_KEYS,
+  AGE_BANDS_6,
+  KOSIS_AGE_BAND_WEIGHTS_6,
+  BLOCKED_POLITICIAN_NAMES,
+  isBlockedPublicFigureName,
+  isBlockedPoliticianName,
+};
 
 export const ALLOWED_LICENSES = new Set([
   'CC-BY-4.0',
@@ -40,21 +69,7 @@ export const ALLOWED_LICENSES = new Set([
   'CONSENTED-RESEARCH',
 ]);
 
-export const AGE_BANDS_6 = Object.freeze(['18-29', '30-39', '40-49', '50-59', '60-69', '70+']);
-export const KOSIS_AGE_BAND_WEIGHTS_6 = Object.freeze({
-  '18-29': 0.1549,
-  '30-39': 0.1493,
-  '40-49': 0.1740,
-  '50-59': 0.1962,
-  '60-69': 0.1762,
-  '70+': 0.1494,
-});
-
-const SEOUL_25_GU = new Set([
-  '종로구', '중구', '용산구', '성동구', '광진구', '동대문구', '중랑구', '성북구', '강북구', '도봉구',
-  '노원구', '은평구', '서대문구', '마포구', '양천구', '강서구', '구로구', '금천구', '영등포구', '동작구',
-  '관악구', '서초구', '강남구', '송파구', '강동구',
-]);
+const SEOUL_25_GU = new Set(SEOUL_25_GU_LIST);
 
 const VALID_SIDOS = new Set([
   '서울', '부산', '대구', '인천', '광주', '대전', '울산', '세종',
@@ -81,77 +96,27 @@ const SIDO_ALIAS = Object.freeze({
   '제주특별자치도': '제주', '제주도': '제주', 'jeju': '제주',
 });
 
-const VALID_INCOME_TIERS = new Set(['low', 'mid_low', 'mid', 'mid_high', 'high']);
-const VALID_HOUSEHOLD_TYPES = new Set([
-  'single_youth', 'dual_income', 'single_earner_family', 'single_senior', 'multi_gen', 'student_jobseeker',
-]);
-const VALID_HOUSING_TENURES = new Set(['owner', 'jeonse', 'wolse', 'family']);
+const VALID_INCOME_TIERS = new Set(INCOME_TIERS);
+const VALID_HOUSEHOLD_TYPES = new Set(HOUSEHOLD_TYPES);
+const VALID_HOUSING_TENURES = new Set(HOUSING_TENURES);
+const VALID_HOUSING_TYPES = new Set(HOUSING_TYPES);
+const VALID_MARITAL_STATUSES = new Set(MARITAL_STATUSES);
+const VALID_EDUCATION_LEVELS = new Set(EDUCATION_LEVELS);
 const VALID_REGISTERS = new Set(['해체', '해요체', '하십시오체', '서비스경어']);
-
-const INTERVIEW_QS = Object.freeze([
-  ['life', '삶의 이야기'],
-  ['housing', '주거와 주거비'],
-  ['household', '가구와 돌봄'],
-  ['commute', '출퇴근과 일과'],
-  ['work', '일과 소득'],
-  ['social', '관계와 외로움'],
-  ['values', '핵심 가치'],
-  ['trust', '이웃 신뢰'],
-  ['outlook', '물가와 전망'],
-  ['wish', '동네 바람'],
-]);
+const VALID_EMPLOYMENT_STATUSES = new Set(['employed', 'student', 'retired', 'homemaker', 'jobseeker']);
+const WHITE_COLLAR_KSCO = new Set(['관리자', '전문가', '사무']);
+const KSIC_ALLOWED_MACHINE = new Set(['UTIL', 'MFG', 'CON', 'TRANS', 'BIZ']);
+const KSIC_ALLOWED_CRAFT = new Set(['UTIL', 'MFG', 'CON', 'TRADE', 'FOOD', 'PERS']);
+const KSIC_FORBIDDEN_SALES = new Set(['CON', 'PRO', 'PUB', 'EDU', 'HEALTH']);
+const UNEMPLOYED_OCC_RE = /(?:^|[\s,/(-])무직(?:자)?(?:$|[\s,/)(-])|학생|대학원생|은퇴|주부|가사|구직|취업\s*준비|미취업|\b(?:unemployed|retired|student|homemaker|job\s*seeker|jobseeker)\b/i;
 
 const BANNED_PUNCT_RE = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0x00b7) + ']', 'g');
 const HAS_BANNED_PUNCT_RE = new RegExp('[' + String.fromCharCode(0x2013, 0x2014, 0x00b7) + ']');
 const CONTROL_CHAR_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ufeff]/;
+const INVISIBLE_FORMAT_RE = /[\p{Cf}\u034F\uFE00-\uFE0F]/gu;
 const LONE_SURROGATE_RE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
-// Blocklist of real Korean politicians and major political figures (presidents, PMs,
-// party leaders, cabinet ministers, governors, mayors, prominent sitting/former lawmakers).
-export const BLOCKED_POLITICIAN_NAMES = new Set([
-  '이승만', '윤보선', '박정희', '최규하', '전두환', '노태우', '김영삼', '김대중',
-  '노무현', '이명박', '박근혜', '문재인', '윤석열', '이재명',
-  '한덕수', '김부겸', '정세균', '이낙연', '황교안', '이완구', '정홍원', '김황식',
-  '정운찬', '한승수', '한명숙', '이해찬', '고건', '김석수', '이한동', '박태준',
-  '김종필', '최상목', '홍남기', '강만수', '유일호', '현오석', '박재완', '윤증현',
-  '김동연', '추경호', '원희룡', '한동훈', '박범계', '추미애', '조국', '이상민',
-  '박진', '조태열', '강경화', '정의용', '유은혜', '박영선', '김현미', '전해철',
-  '권영세', '김문수', '신원식', '김용현', '안덕근', '유인촌', '이주호', '조규홍',
-  '박상우', '김완섭', '박성재', '송미령', '유상임', '오영주', '강도형', '김영호',
-  '정진석', '이관섭', '김대기', '노영민', '임종석', '성태윤',
-  '안철수', '오세훈', '홍준표', '이준석', '유승민', '심상정', '나경원', '김기현',
-  '박형준', '유정복', '김진태', '박원순', '안희정', '김경수', '김종인', '송영길',
-  '손학규', '정동영', '이회창', '김무성', '최경환', '우원식', '박찬대', '권성동',
-  '김민석', '정청래', '박지원', '김영록', '이철우', '박완수', '김관영', '김태흠',
-  '김영환', '오영훈', '강기정', '이장우', '김두겸', '최민호', '노회찬', '권영길',
-  '김근태', '이인제', '서병수', '안상수', '송철호', '염태영',
-  '박용진', '주호영', '윤재옥', '천하람', '송언석', '윤상현', '조경태', '이인영',
-  '우상호', '정성호', '고민정', '서영교', '전현희', '강훈식', '이광재', '안규백',
-  '김병기', '진성준', '조정훈', '전혜숙', '김정훈', '최민희', '김태년', '김성환',
-  '한정애', '남인순', '박주민', '김영주', '윤호중', '박홍근', '김교흥', '박광온',
-  '홍익표', '김한규', '이탄희', '장철민', '김용민', '박성준', '이소영', '장경태',
-  '전용기', '안호영', '신정훈', '서삼석', '이개호', '문진석', '어기구', '임호선',
-  '송기헌', '허영', '민형배', '윤건영', '이해식', '최재형', '김태호', '윤한홍',
-  '정점식', '박대출', '김도읍', '장제원', '이철규', '김석기', '김정재', '임이자',
-  '이만희', '윤영석', '성일종', '박덕흠', '이종배', '배현진', '김은혜', '김재섭',
-  '박정훈', '신동욱', '진종오', '유용원', '조은희', '김용태', '용혜인', '한창민',
-  '김선민', '황운하', '신장식', '이해민', '김준형', '차규근', '박은정', '서왕진',
-  '김재연', '윤종오', '정혜경', '전종덕', '하태경', '유의동', '최형두', '배준영',
-  '김미애', '박정하', '김승수', '권영진', '주진우', '곽규택', '이헌승', '조승환',
-  '허은아', '김병민', '김웅', '이언주', '한준호', '김병주', '박정', '윤후덕',
-  '김주영', '박상혁', '권칠승', '이학영', '이재정', '강득구', '민병덕', '김영배',
-  '오기형', '김남국', '최강욱', '김의겸', '류호정', '장혜영', '이은주', '김종대',
-  '조승래', '박수현', '김종민', '황정아', '이성윤', '한병도', '김윤덕', '이춘석',
-  '백혜련', '김승원', '김영진', '소병훈', '송옥주', '박지현', '김상욱', '서범수',
-]);
-
-export function isBlockedPoliticianName(name) {
-  if (typeof name !== 'string') return false;
-  const compact = name.replace(/\s+/g, '').trim();
-  return compact.length > 0 && BLOCKED_POLITICIAN_NAMES.has(compact);
-}
-
-// Strict PII detection patterns (never echo matched values in error messages or logs)
+// Strict PII detection patterns (bounded quantifiers, linear-time, never echo matched values)
 const PII_RULES = Object.freeze([
   ['email', /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,128}\.[A-Za-z]{2,24}/],
   ['korean_rrn', /(?:(?<!\d)\d{6}\s{0,3}-\s{0,3}[1-8]\d{6}(?!\d)|(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[1-8]\d{6}(?!\d))/],
@@ -160,10 +125,6 @@ const PII_RULES = Object.freeze([
   ['url', /(?:https?:\/\/|www\.)\S+/i],
   ['street_address', /(?:\d{1,5}\s{0,3}번지|(?<![가-힣])[가-힣]{2,16}(?:대로|로|길)\s{0,3}\d{1,4}(?:-\d{1,4})?(?![\d년개월주일시간분초회명인원만억천%점배])|\d{2,4}동\s{0,3}\d{2,4}호)/],
 ]);
-
-function cleanZero(v) {
-  return Object.is(v, -0) || v === 0 ? 0 : v;
-}
 
 function roundN(v, digits = 4) {
   if (!Number.isFinite(v)) return 0;
@@ -188,14 +149,29 @@ function sliceUtf16Safe(str, maxLen) {
 export function scrubPersonaText(raw, maxLen = 220) {
   let out = String(raw ?? '');
   if (typeof out.toWellFormed === 'function') out = out.toWellFormed();
-  out = out.replace(BANNED_PUNCT_RE, ',').replace(/[\x00-\x1f\x7f-\x9f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+  out = out
+    .replace(BANNED_PUNCT_RE, ',')
+    .replace(INVISIBLE_FORMAT_RE, '')
+    .replace(/[\x00-\x1f\x7f-\x9f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   return sliceUtf16Safe(out, maxLen).trim();
 }
+
+const PII_CONTROL_STRIP_RE = /[\x00-\x1f\x7f-\x9f\p{Cf}\u034F\uFE00-\uFE0F]/gu;
+const HAS_PII_CONTROL_STRIP_RE = /[\x00-\x1f\x7f-\x9f\p{Cf}\u034F\uFE00-\uFE0F]/u;
 
 export function detectPii(text) {
   if (typeof text !== 'string' || !text) return null;
   for (const [kind, re] of PII_RULES) {
     if (re.test(text)) return kind;
+  }
+  if (HAS_PII_CONTROL_STRIP_RE.test(text)) {
+    const spaced = text.replace(PII_CONTROL_STRIP_RE, ' ').replace(/\s+/g, ' ').trim();
+    const joined = text.replace(PII_CONTROL_STRIP_RE, '').replace(/\s+/g, ' ').trim();
+    for (const [kind, re] of PII_RULES) {
+      if (re.test(spaced) || re.test(joined)) return kind;
+    }
   }
   return null;
 }
@@ -203,6 +179,11 @@ export function detectPii(text) {
 function scanObjectForIssues(val, pathStr, out, depth = 0) {
   if (depth > 12) {
     out.structuralErrors.push(`excessive nesting at ${pathStr}`);
+    return;
+  }
+  if (typeof val === 'number') {
+    if (Object.is(val, -0)) out.structuralErrors.push(`negative zero at ${pathStr}`);
+    else if (!Number.isFinite(val)) out.structuralErrors.push(`non-finite number at ${pathStr}`);
     return;
   }
   if (typeof val === 'string') {
@@ -236,17 +217,6 @@ function scanObjectForIssues(val, pathStr, out, depth = 0) {
   }
 }
 
-function hasForbiddenKeysInJsonText(rawJson) {
-  // Catch raw "__proto__" keys that JSON.parse may normalize away if not inspected
-  for (const k of FORBIDDEN_OBJECT_KEYS) {
-    if (rawJson.includes(`"${k}"`)) {
-      const re = new RegExp(`"${k}"\\s*:`);
-      if (re.test(rawJson)) return k;
-    }
-  }
-  return null;
-}
-
 function loadKosisReferenceShares() {
   const ktPath = path.join(REPO_ROOT, 'research/seoulsim/data/korea-targets.json');
   if (!fs.existsSync(ktPath)) return null;
@@ -267,26 +237,55 @@ function loadKosisReferenceShares() {
   return { provinces: kt.provinces, sidoShares };
 }
 
+function incSafeCount(map, key) {
+  if (typeof key !== 'string' || !key || FORBIDDEN_OBJECT_KEYS.has(key)) return;
+  map[key] = (Object.hasOwn(map, key) ? map[key] : 0) + 1;
+}
+
+function toPlainCountObj(nullProtoMap) {
+  const out = {};
+  for (const k of Object.keys(nullProtoMap)) {
+    if (FORBIDDEN_OBJECT_KEYS.has(k)) continue;
+    out[k] = nullProtoMap[k];
+  }
+  return out;
+}
+
 export function computeKosisStratificationReport(personas) {
   const n = Array.isArray(personas) ? personas.length : 0;
-  const sidoCounts = {};
-  const seoulGuCounts = {};
+  const sidoCountsMap = Object.create(null);
+  const seoulGuCountsMap = Object.create(null);
   const ageBandCounts = Object.fromEntries(AGE_BANDS_6.map(b => [b, 0]));
   const sexCounts = { '남성': 0, '여성': 0 };
-  const incomeTierCounts = {};
-  const housingTenureCounts = {};
-  const householdTypeCounts = {};
+  const incomeTierCountsMap = Object.create(null);
+  const housingTenureCountsMap = Object.create(null);
+  const housingTypeCountsMap = Object.create(null);
+  const maritalStatusCountsMap = Object.create(null);
+  const educationLevelCountsMap = Object.create(null);
+  const householdTypeCountsMap = Object.create(null);
 
   for (const p of (personas || [])) {
     if (!p || typeof p !== 'object') continue;
-    if (p.sido) sidoCounts[p.sido] = (sidoCounts[p.sido] || 0) + 1;
-    if (p.gu) seoulGuCounts[p.gu] = (seoulGuCounts[p.gu] || 0) + 1;
-    if (p.ageBand && Object.hasOwn(ageBandCounts, p.ageBand)) ageBandCounts[p.ageBand] += 1;
-    if (p.sex && Object.hasOwn(sexCounts, p.sex)) sexCounts[p.sex] += 1;
-    if (p.incomeTier) incomeTierCounts[p.incomeTier] = (incomeTierCounts[p.incomeTier] || 0) + 1;
-    if (p.housingTenure) housingTenureCounts[p.housingTenure] = (housingTenureCounts[p.housingTenure] || 0) + 1;
-    if (p.householdType) householdTypeCounts[p.householdType] = (householdTypeCounts[p.householdType] || 0) + 1;
+    incSafeCount(sidoCountsMap, p.sido);
+    incSafeCount(seoulGuCountsMap, p.gu);
+    if (typeof p.ageBand === 'string' && Object.hasOwn(ageBandCounts, p.ageBand)) ageBandCounts[p.ageBand] += 1;
+    if (typeof p.sex === 'string' && Object.hasOwn(sexCounts, p.sex)) sexCounts[p.sex] += 1;
+    incSafeCount(incomeTierCountsMap, p.incomeTier);
+    incSafeCount(housingTenureCountsMap, p.housingTenure);
+    incSafeCount(housingTypeCountsMap, p.housingType);
+    incSafeCount(maritalStatusCountsMap, p.maritalStatus);
+    incSafeCount(educationLevelCountsMap, p.educationLevel);
+    incSafeCount(householdTypeCountsMap, p.householdType);
   }
+
+  const sidoCounts = toPlainCountObj(sidoCountsMap);
+  const seoulGuCounts = toPlainCountObj(seoulGuCountsMap);
+  const incomeTierCounts = toPlainCountObj(incomeTierCountsMap);
+  const housingTenureCounts = toPlainCountObj(housingTenureCountsMap);
+  const housingTypeCounts = toPlainCountObj(housingTypeCountsMap);
+  const maritalStatusCounts = toPlainCountObj(maritalStatusCountsMap);
+  const educationLevelCounts = toPlainCountObj(educationLevelCountsMap);
+  const householdTypeCounts = toPlainCountObj(householdTypeCountsMap);
 
   let kosisAgeBandTvd = 0;
   if (n > 0) {
@@ -324,6 +323,9 @@ export function computeKosisStratificationReport(personas) {
     sexCounts,
     incomeTierCounts,
     housingTenureCounts,
+    housingTypeCounts,
+    maritalStatusCounts,
+    educationLevelCounts,
     householdTypeCounts,
     kosisAgeBandTvd,
     kosisSidoTvd,
@@ -341,7 +343,12 @@ export function validatePersonaCorpus(corpus, opts = {}) {
   if (!corpus || typeof corpus !== 'object' || Array.isArray(corpus)) {
     return { ok: false, errors: ['corpus must be a JSON object'] };
   }
-  if (corpus.schema !== PERSONA_CORPUS_SCHEMA) errors.push(`invalid schema: ${String(corpus.schema)}`);
+
+  const isV2 = corpus.schema === SCHEMA_V2;
+  const isV1 = corpus.schema === SCHEMA_V1;
+  if (!isV2 && !isV1) errors.push(`invalid schema: ${String(corpus.schema)}`);
+  const schemaVersion = isV2 ? 2 : (isV1 ? 1 : 0);
+
   if (corpus.synthetic !== true) errors.push('top-level synthetic must be true');
   if (corpus.estimated !== true) errors.push('top-level estimated must be true');
   if (corpus.piiFree !== true) errors.push('top-level piiFree must be true');
@@ -375,14 +382,89 @@ export function validatePersonaCorpus(corpus, opts = {}) {
   if (scan.forbiddenKeyPaths.length > 0) errors.push(`forbidden keys found (${scan.forbiddenKeyPaths[0]})`);
   if (scan.structuralErrors.length > 0) errors.push(...scan.structuralErrors.slice(0, 5));
 
+  let diskBytes = Number.isFinite(opts.diskBytes) ? Math.floor(opts.diskBytes) : null;
+  if (diskBytes === null) {
+    try {
+      diskBytes = Buffer.byteLength(`${JSON.stringify(corpus)}\n`, 'utf8');
+    } catch {
+      diskBytes = 0;
+    }
+  }
+
+  let hydratedPersonas = corpus.personas;
+  if (isV2) {
+    if (!corpus.dict || typeof corpus.dict !== 'object' || Array.isArray(corpus.dict)) {
+      errors.push('compact v2 corpus missing top-level dict object');
+    }
+    const maxBytes = opts.maxBytes !== undefined
+      ? opts.maxBytes
+      : (strictStratification ? COMPACT_MAX_BYTES : null);
+    if (maxBytes !== null && diskBytes > maxBytes) {
+      errors.push(`compact v2 corpus size ${diskBytes} B exceeds budget ${maxBytes} B`);
+    }
+    for (let i = 0; i < corpus.personas.length; i++) {
+      const r = corpus.personas[i];
+      if (!r || typeof r !== 'object' || Array.isArray(r)) {
+        errors.push(`compact personas[${i}] is not an object`);
+        continue;
+      }
+      if (Object.hasOwn(r, 'synthetic') || Object.hasOwn(r, 'estimated') || Object.hasOwn(r, 'piiFree')) {
+        errors.push(`compact personas[${i}] must not repeat hoisted synthetic/estimated/piiFree flags`);
+      }
+      if (Object.hasOwn(r, 'interview')) {
+        errors.push(`compact personas[${i}] must not embed interview on disk`);
+      }
+      if (!Array.isArray(r.d) || r.d.length !== 24) errors.push(`compact personas[${i}].d must be length 24`);
+      if (!Array.isArray(r.ps) || r.ps.length !== 10) errors.push(`compact personas[${i}].ps must be length 10`);
+      if (!Array.isArray(r.br) || r.br.length !== 7) errors.push(`compact personas[${i}].br must be length 7`);
+      if (!Array.isArray(r.pr) || r.pr.length !== 3) errors.push(`compact personas[${i}].pr must be length 3`);
+      if (!Array.isArray(r.bh) || r.bh.length !== 6) {
+        errors.push(`compact personas[${i}].bh must have 6 tuples`);
+      } else {
+        for (let eIdx = 0; eIdx < r.bh.length; eIdx++) {
+          const tup = r.bh[eIdx];
+          if (!Array.isArray(tup) || (tup.length !== 5 && tup.length !== 6)) {
+            errors.push(`compact personas[${i}].bh[${eIdx}] must be a 5-tuple or 6-tuple`);
+          }
+        }
+      }
+    }
+    if (errors.length === 0) {
+      try {
+        const decoded = decodeCompactCorpus(corpus, { includeInterview: true });
+        hydratedPersonas = decoded.personas;
+        const decodedScan = {
+          bannedPunctPaths: [],
+          surrogatePaths: [],
+          controlCharPaths: [],
+          piiHits: [],
+          forbiddenKeyPaths: [],
+          structuralErrors: [],
+        };
+        scanObjectForIssues(hydratedPersonas, 'decoded', decodedScan, 0);
+        if (decodedScan.bannedPunctPaths.length > 0) errors.push(`banned punctuation in decoded personas (${decodedScan.bannedPunctPaths[0]})`);
+        if (decodedScan.surrogatePaths.length > 0) errors.push(`lone UTF-16 surrogates in decoded personas`);
+        if (decodedScan.piiHits.length > 0) errors.push(`PII detected in decoded personas (${decodedScan.piiHits[0].kind})`);
+        if (decodedScan.structuralErrors.length > 0) errors.push(...decodedScan.structuralErrors.slice(0, 5));
+      } catch (err) {
+        errors.push(`compact v2 decode failed: ${err?.message || String(err)}`);
+        hydratedPersonas = [];
+      }
+    } else {
+      hydratedPersonas = [];
+    }
+  }
+
   const seenIds = new Set();
+  const seenProse = new Set();
   const lifeSats = [];
   const lambdas = [];
   let lonelyCount = 0;
   let stressCount = 0;
+  let pgmViolations = 0;
 
-  for (let i = 0; i < corpus.personas.length; i++) {
-    const p = corpus.personas[i];
+  for (let i = 0; i < hydratedPersonas.length; i++) {
+    const p = hydratedPersonas[i];
     const tag = `personas[${i}]`;
     if (!p || typeof p !== 'object') {
       errors.push(`${tag} is not an object`);
@@ -393,7 +475,7 @@ export function validatePersonaCorpus(corpus, opts = {}) {
     else seenIds.add(p.id);
 
     if (typeof p.name !== 'string' || !p.name.trim()) errors.push(`${tag}.name missing`);
-    else if (isBlockedPoliticianName(p.name)) errors.push(`${tag}.name matches blocked real politician name`);
+    else if (isBlockedPublicFigureName(p.name)) errors.push(`${tag}.name matches blocked real politician name`);
 
     if (!Number.isInteger(p.age) || p.age < 18 || p.age > 95) errors.push(`${tag}.age out of [18,95]`);
     if (!AGE_BANDS_6.includes(p.ageBand)) errors.push(`${tag}.ageBand invalid`);
@@ -407,6 +489,36 @@ export function validatePersonaCorpus(corpus, opts = {}) {
     if (!VALID_REGISTERS.has(p.speechRegister)) errors.push(`${tag}.speechRegister invalid`);
     if (!Array.isArray(p.hobbies) || p.hobbies.length === 0) errors.push(`${tag}.hobbies empty`);
     if (p.estimated !== true || p.synthetic !== true || p.piiFree !== true) errors.push(`${tag} missing synthetic/estimated/piiFree flags`);
+
+    // Prose narratives check (required on v2; counted whenever present)
+    if (p.narratives && typeof p.narratives === 'object') {
+      const pProse = typeof p.narratives.persona === 'string' ? p.narratives.persona.trim() : '';
+      const prProse = typeof p.narratives.professional === 'string' ? p.narratives.professional.trim() : '';
+      const dcProse = typeof p.narratives.dailyCivic === 'string' ? p.narratives.dailyCivic.trim() : '';
+      if (pProse) seenProse.add(pProse);
+      if (isV2 && (!pProse || !prProse || !dcProse)) {
+        errors.push(`${tag}.narratives missing persona/professional/dailyCivic`);
+      }
+    } else if (isV2) {
+      errors.push(`${tag}.narratives missing`);
+    }
+
+    // PGM realism invariants (mandatory on v2; also checked if v2 PGM fields present)
+    const hasPgmFields = isV2 || (
+      Number.isFinite(p.birthYear)
+      && typeof p.housingType === 'string'
+      && typeof p.maritalStatus === 'string'
+      && typeof p.educationLevel === 'string'
+    );
+    if (hasPgmFields) {
+      const vios = checkPgmRealismInvariants(p);
+      if (vios.length > 0) {
+        pgmViolations += vios.length;
+        if (isV2 || strictStratification) {
+          errors.push(`PGM invariant violation: ${vios[0]}`);
+        }
+      }
+    }
 
     // Psyche
     const psy = p.psyche;
@@ -470,7 +582,12 @@ export function validatePersonaCorpus(corpus, opts = {}) {
     }
   }
 
-  const strat = computeKosisStratificationReport(corpus.personas);
+  const uniqueProseCount = seenProse.size;
+  if (isV2 && hydratedPersonas.length > 0 && uniqueProseCount !== hydratedPersonas.length) {
+    errors.push(`narratives.persona uniqueness failed: ${uniqueProseCount}/${hydratedPersonas.length}`);
+  }
+
+  const strat = computeKosisStratificationReport(hydratedPersonas);
   const mean = arr => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
   const sd = arr => {
     if (arr.length < 2) return 0;
@@ -478,15 +595,19 @@ export function validatePersonaCorpus(corpus, opts = {}) {
     return Math.sqrt(arr.reduce((a, b) => a + (b - m) ** 2, 0) / (arr.length - 1));
   };
   const lifeSatMean = roundN(mean(lifeSats), 3);
-  const lonelyRate = roundN(corpus.personas.length ? lonelyCount / corpus.personas.length : 0, 3);
-  const stressRate = roundN(corpus.personas.length ? stressCount / corpus.personas.length : 0, 3);
+  const lonelyRate = roundN(hydratedPersonas.length ? lonelyCount / hydratedPersonas.length : 0, 3);
+  const stressRate = roundN(hydratedPersonas.length ? stressCount / hydratedPersonas.length : 0, 3);
   const lambdaSd = roundN(sd(lambdas), 3);
+  const bytesPerPersona = hydratedPersonas.length > 0
+    ? cleanZero(Math.round((diskBytes / hydratedPersonas.length) * 10) / 10)
+    : 0;
 
   if (strictStratification) {
+    const maxTvd = Number.isFinite(opts.maxTvd) ? opts.maxTvd : (expectedCount === 360 ? 0.01 : 0.03);
     if (strat.sidoCovered !== 17) errors.push(`expected all 17 sidos, got ${strat.sidoCovered}`);
     if (strat.seoulGuCovered !== 25) errors.push(`expected all 25 Seoul gus, got ${strat.seoulGuCovered}`);
-    if (strat.kosisAgeBandTvd > 0.03) errors.push(`kosisAgeBandTvd ${strat.kosisAgeBandTvd} > 0.03`);
-    if (strat.kosisSidoTvd > 0.03) errors.push(`kosisSidoTvd ${strat.kosisSidoTvd} > 0.03`);
+    if (strat.kosisAgeBandTvd > maxTvd) errors.push(`kosisAgeBandTvd ${strat.kosisAgeBandTvd} > ${maxTvd}`);
+    if (strat.kosisSidoTvd > maxTvd) errors.push(`kosisSidoTvd ${strat.kosisSidoTvd} > ${maxTvd}`);
     if (lifeSatMean < 5.6 || lifeSatMean > 7.2) errors.push(`lifeSatMean ${lifeSatMean} outside [5.6, 7.2]`);
     if (lonelyRate < 0.12 || lonelyRate > 0.32) errors.push(`lonelyRate ${lonelyRate} outside [0.12, 0.32]`);
     if (stressRate < 0.16 || stressRate > 0.38) errors.push(`stressRate ${stressRate} outside [0.16, 0.38]`);
@@ -498,7 +619,10 @@ export function validatePersonaCorpus(corpus, opts = {}) {
     errors: errors.slice(0, 30),
     errorCount: errors.length,
     metrics: {
-      count: corpus.personas.length,
+      schemaVersion,
+      diskBytes,
+      bytesPerPersona,
+      count: hydratedPersonas.length,
       sidoCovered: strat.sidoCovered,
       seoulGuCovered: strat.seoulGuCovered,
       kosisAgeBandTvd: strat.kosisAgeBandTvd,
@@ -507,6 +631,8 @@ export function validatePersonaCorpus(corpus, opts = {}) {
       lonelyRate,
       stressRate,
       lambdaSd,
+      uniqueProseCount,
+      pgmViolations,
     },
     stratification: strat,
   };
@@ -535,13 +661,104 @@ function normalizeSeoulGu(rawDistrict, sido) {
   return arr[hashStr(s || 'seoul') % arr.length];
 }
 
-function ageBandOfAge(age) {
-  if (age < 30) return '18-29';
-  if (age < 40) return '30-39';
-  if (age < 50) return '40-49';
-  if (age < 60) return '50-59';
-  if (age < 70) return '60-69';
-  return '70+';
+function normalizeMaritalStatus(raw, age) {
+  const s = scrubPersonaText(raw, 20);
+  if (age <= 22) return '미혼';
+  if (VALID_MARITAL_STATUSES.has(s)) {
+    if (age < 40 && s === '사별') return '이혼';
+    return s;
+  }
+  const low = s.toLowerCase();
+  if (s.includes('기혼') || s.includes('배우자') || low === 'married') return '기혼';
+  if (s.includes('이혼') || low === 'divorced') return '이혼';
+  if ((s.includes('사별') || low === 'widowed') && age >= 40) return '사별';
+  if (s.includes('미혼') || low === 'single' || low === 'unmarried') return '미혼';
+  return age >= 34 ? '기혼' : '미혼';
+}
+
+function normalizeEducationLevel(raw, age) {
+  const s = scrubPersonaText(raw, 24);
+  let level = '대졸';
+  if (VALID_EDUCATION_LEVELS.has(s)) {
+    level = s;
+  } else {
+    const low = s.toLowerCase();
+    if (s.includes('대학원') || s.includes('석사') || s.includes('박사') || low.includes('master') || low.includes('phd') || low.includes('grad')) {
+      level = '대학원';
+    } else if (s.includes('전문대') || low.includes('associate') || low.includes('college_2')) {
+      level = '전문대졸';
+    } else if (s.includes('대졸') || s.includes('학사') || s.includes('대학교') || low.includes('bachelor') || low.includes('univ')) {
+      level = '대졸';
+    } else if (s.includes('고졸') || s.includes('고등') || low.includes('high')) {
+      level = '고졸';
+    } else if (s.includes('중졸') || s.includes('초졸') || s.includes('무학') || low.includes('middle') || low.includes('elem')) {
+      level = '중졸이하';
+    } else {
+      level = age >= 67 ? '고졸' : '대졸';
+    }
+  }
+  if (age < 22 && (level === '대졸' || level === '대학원')) return '고졸';
+  if (age < 24 && level === '대학원') return '대졸';
+  return level;
+}
+
+function normalizeHousingType(raw, fz, age) {
+  const s = scrubPersonaText(raw, 24);
+  if (VALID_HOUSING_TYPES.has(s)) {
+    if (s === '원룸고시원' && fz > 1) return '연립다세대';
+    return s;
+  }
+  const low = s.toLowerCase();
+  if (s.includes('아파트') || low.includes('apart')) return '아파트';
+  if (s.includes('오피스텔') || low.includes('officetel')) return '오피스텔';
+  if ((s.includes('원룸') || s.includes('고시원') || low.includes('studio')) && fz === 1) return '원룸고시원';
+  if (s.includes('단독') || low.includes('detached') || low.includes('house')) return '단독주택';
+  if (s.includes('연립') || s.includes('다세대') || s.includes('빌라') || low.includes('villa')) return '연립다세대';
+  return fz === 1 && age < 35 ? '오피스텔' : '아파트';
+}
+
+function normalizeHousingTenure(rawTenure, rawType, housingType, age) {
+  const t = scrubPersonaText(rawTenure, 24);
+  const low = t.toLowerCase();
+  let tenure = null;
+  if (VALID_HOUSING_TENURES.has(low)) {
+    tenure = low;
+  } else {
+    const combined = `${t} ${scrubPersonaText(rawType, 24)}`;
+    if (combined.includes('자가') || low === 'owner' || low === 'owned') tenure = 'owner';
+    else if (combined.includes('전세') || low === 'jeonse') tenure = 'jeonse';
+    else if (combined.includes('가족') || combined.includes('무상') || combined.includes('부모') || low === 'family') tenure = 'family';
+    else if (combined.includes('월세') || low === 'wolse' || low === 'rent') tenure = 'wolse';
+    else tenure = age >= 55 ? 'owner' : 'wolse';
+  }
+  if (housingType === '원룸고시원' && (tenure === 'owner' || tenure === 'family')) {
+    tenure = 'wolse';
+  }
+  return tenure;
+}
+
+function normalizeSkills(row, employed) {
+  let list = [];
+  if (Array.isArray(row.skills)) {
+    list = row.skills.map(s => scrubPersonaText(s, 24)).filter(Boolean);
+  } else if (typeof row.skills_and_expertise === 'string' && row.skills_and_expertise.trim()) {
+    list = row.skills_and_expertise.split(/[,/]/).map(s => scrubPersonaText(s, 24)).filter(Boolean);
+  } else if (typeof row.skills === 'string' && row.skills.trim()) {
+    list = row.skills.split(/[,/]/).map(s => scrubPersonaText(s, 24)).filter(Boolean);
+  }
+  const unique = [];
+  for (const s of list) {
+    if (!unique.includes(s)) unique.push(s);
+    if (unique.length === 2) break;
+  }
+  const fallbacks = employed
+    ? ['실무 일정 관리', '협업 소통']
+    : ['생활 계획 관리', '지역 정보 소통'];
+  for (const fb of fallbacks) {
+    if (unique.length >= 2) break;
+    if (!unique.includes(fb)) unique.push(fb);
+  }
+  return unique.slice(0, 2);
 }
 
 function normalizeExternalRow(row, idx, psycheParams, tables, sourceName) {
@@ -551,45 +768,128 @@ function normalizeExternalRow(row, idx, psycheParams, tables, sourceName) {
 
   const rawAge = Number(row.age);
   const age = Number.isFinite(rawAge) ? Math.round(cl(rawAge, 18, 95)) : 35;
-  const ageBand = ageBandOfAge(age);
+  const rawBirthYear = Number(row.birthYear ?? row.birth_year);
+  const birthYear = Number.isFinite(rawBirthYear) && Math.abs((REFERENCE_YEAR - age) - rawBirthYear) <= 1
+    ? Math.round(rawBirthYear)
+    : (REFERENCE_YEAR - age);
+  const ageBand = ageBandForAge(age);
   const sexRaw = String(row.sex || row.gender || '').toLowerCase();
   const isFemale = sexRaw.includes('여') || sexRaw === 'f' || sexRaw === 'female';
   const sex = isFemale ? '여성' : '남성';
 
   const sido = normalizeSido(row.sido || row.province || row.region || '서울');
-  const gu = normalizeSeoulGu(row.gu || row.district || row.region || '', sido);
+  const gu = normalizeSeoulGu(row.gu || row.district || row.city || row.region || '', sido);
   const sigunguType = sido === '서울' ? 'seoul_gu' : (sido === '세종' ? 'special_city' : 'city_si');
 
-  const occ = scrubPersonaText(row.occupation || row.job || '', 48);
-  const employed = row.employed !== undefined
-    ? Boolean(row.employed)
-    : !(occ.includes('학생') || occ.includes('무직') || occ.includes('은퇴') || occ.includes('주부'));
-  const job = occ || (employed ? '직장인' : (age >= 65 ? '은퇴자' : '구직자'));
-  const ksco = employed ? (tables.ksco.includes(row.ksco) ? row.ksco : tables.ksco[hashStr(key + ':ksco') % tables.ksco.length]) : null;
-  const ksicIdx = hashStr(key + ':ksic') % tables.ksic.length;
-  const ksic = employed ? (tables.ksic.includes(row.ksic) ? row.ksic : tables.ksic[ksicIdx]) : null;
-  const ksicCode = employed ? (ksic ? tables.ksicCode[tables.ksic.indexOf(ksic)] || tables.ksicCode[ksicIdx] : tables.ksicCode[ksicIdx]) : null;
+  const maritalStatus = normalizeMaritalStatus(row.maritalStatus || row.marital_status || '', age);
+  const educationLevel = normalizeEducationLevel(row.educationLevel || row.education_level || '', age);
 
-  const famStr = String(row.family_type || row.householdType || '');
-  let householdType = VALID_HOUSEHOLD_TYPES.has(row.householdType) ? row.householdType : 'dual_income';
-  if (!VALID_HOUSEHOLD_TYPES.has(row.householdType)) {
+  const occ = scrubPersonaText(row.occupation || row.job || '', 48);
+  const rawEmpStatus = scrubPersonaText(row.employmentStatus || row.employment_status || '', 24).toLowerCase();
+  const hasExplicitEmpStatus = VALID_EMPLOYMENT_STATUSES.has(rawEmpStatus);
+  let employed;
+  if (typeof row.employed === 'boolean') {
+    employed = row.employed;
+  } else if (hasExplicitEmpStatus) {
+    employed = rawEmpStatus === 'employed';
+  } else {
+    employed = !UNEMPLOYED_OCC_RE.test(occ);
+  }
+  let employmentStatus = 'employed';
+  if (!employed) {
+    if (hasExplicitEmpStatus && rawEmpStatus !== 'employed') {
+      employmentStatus = rawEmpStatus;
+    } else if (/(?:학생|대학원생|\bstudent\b)/i.test(occ) && (age <= 26 || occ.includes('대학원생'))) {
+      employmentStatus = 'student';
+    } else if (/(?:은퇴|\bretired\b)/i.test(occ) || age >= 65) {
+      employmentStatus = 'retired';
+    } else if (/(?:주부|가사|\bhomemaker\b)/i.test(occ)) {
+      employmentStatus = maritalStatus === '기혼' ? 'homemaker' : 'jobseeker';
+    } else {
+      employmentStatus = 'jobseeker';
+    }
+  }
+  let job = occ || (employed ? '직장인' : (employmentStatus === 'retired' ? '은퇴자' : (employmentStatus === 'student' ? '대학생' : (employmentStatus === 'homemaker' ? '주부' : '구직자'))));
+
+  if (employmentStatus === 'student') {
+    if (educationLevel === '중졸이하' || educationLevel === '대학원') {
+      employmentStatus = 'jobseeker';
+      if (job === '대학생' || job === '대학원생') job = '구직자';
+    } else if (educationLevel === '대졸' && job === '대학생') {
+      if (age <= 26) {
+        job = '대학원생';
+      } else {
+        employmentStatus = 'jobseeker';
+        job = '구직자';
+      }
+    } else if (age > 26 && job === '대학생') {
+      employmentStatus = 'jobseeker';
+      job = '구직자';
+    }
+  }
+
+  let ksco = employed ? (tables.ksco.includes(row.ksco) ? row.ksco : tables.ksco[hashStr(key + ':ksco') % tables.ksco.length]) : null;
+  if (employed && ksco === '관리자' && age < 32) ksco = '사무';
+  if (employed && sido === '서울' && ksco === '농림어업') ksco = '서비스';
+  const ksicIdx = hashStr(key + ':ksic') % tables.ksic.length;
+  let ksic = null;
+  let ksicCode = null;
+  if (employed) {
+    if (typeof row.ksic === 'string' && tables.ksic.includes(row.ksic)) {
+      const idxHit = tables.ksic.indexOf(row.ksic);
+      ksic = tables.ksic[idxHit];
+      ksicCode = tables.ksicCode[idxHit];
+    } else if (typeof row.ksicCode === 'string' && tables.ksicCode.includes(row.ksicCode)) {
+      const idxHit = tables.ksicCode.indexOf(row.ksicCode);
+      ksic = tables.ksic[idxHit];
+      ksicCode = tables.ksicCode[idxHit];
+    } else {
+      ksic = tables.ksic[ksicIdx];
+      ksicCode = tables.ksicCode[ksicIdx];
+    }
+    const pickCompatibleKsic = predicate => {
+      const allowedIndices = [];
+      for (let ki = 0; ki < tables.ksicCode.length; ki++) {
+        if (predicate(tables.ksicCode[ki])) allowedIndices.push(ki);
+      }
+      if (allowedIndices.length > 0) {
+        const chosen = allowedIndices[hashStr(key + ':ksic_compat') % allowedIndices.length];
+        ksic = tables.ksic[chosen];
+        ksicCode = tables.ksicCode[chosen];
+      }
+    };
+    if (ksco === '농림어업' && ksicCode !== 'UTIL') {
+      pickCompatibleKsic(c => c === 'UTIL');
+    } else if (ksco === '장치조작' && !KSIC_ALLOWED_MACHINE.has(ksicCode)) {
+      pickCompatibleKsic(c => KSIC_ALLOWED_MACHINE.has(c));
+    } else if (ksco === '기능원' && !KSIC_ALLOWED_CRAFT.has(ksicCode)) {
+      pickCompatibleKsic(c => KSIC_ALLOWED_CRAFT.has(c));
+    } else if (ksco === '판매' && KSIC_FORBIDDEN_SALES.has(ksicCode)) {
+      pickCompatibleKsic(c => !KSIC_FORBIDDEN_SALES.has(c));
+    }
+  }
+
+  const famStr = String(row.family_type || row.household_type || row.householdType || '');
+  let householdType = VALID_HOUSEHOLD_TYPES.has(row.householdType || row.household_type)
+    ? (row.householdType || row.household_type)
+    : 'dual_income';
+  if (!VALID_HOUSEHOLD_TYPES.has(row.householdType || row.household_type)) {
     if (famStr.includes('1인') || famStr.includes('혼자')) householdType = age >= 60 ? 'single_senior' : 'single_youth';
     else if (!employed && age < 30) householdType = 'student_jobseeker';
     else if (famStr.includes('다세대') || famStr.includes('부모')) householdType = 'multi_gen';
     else householdType = 'single_earner_family';
   }
-  const fz = Number.isInteger(row.fz) && row.fz >= 1 && row.fz <= 8
-    ? row.fz
-    : (householdType === 'single_youth' || householdType === 'single_senior' ? 1 : 2);
-
-  const htRaw = String(row.housingTenure || row.housing_type || '');
-  let housingTenure = VALID_HOUSING_TENURES.has(row.housingTenure) ? row.housingTenure : 'wolse';
-  if (!VALID_HOUSING_TENURES.has(row.housingTenure)) {
-    if (htRaw.includes('자가') || age >= 55) housingTenure = 'owner';
-    else if (htRaw.includes('전세')) housingTenure = 'jeonse';
-    else if (htRaw.includes('가족') || htRaw.includes('무상')) housingTenure = 'family';
-    else housingTenure = 'wolse';
+  const isSingleHh = householdType === 'single_youth' || householdType === 'single_senior';
+  const rawFz = Number(row.fz ?? row.household_size);
+  const fz = isSingleHh
+    ? 1
+    : (Number.isInteger(rawFz) && rawFz >= 2 && rawFz <= 8 ? rawFz : 2);
+  if (employmentStatus === 'homemaker' && (maritalStatus !== '기혼' || fz === 1)) {
+    employmentStatus = 'jobseeker';
   }
+
+  const housingType = normalizeHousingType(row.housingType || row.housing_type || '', fz, age);
+  const housingTenure = normalizeHousingTenure(row.housingTenure || row.housing_tenure || '', row.housing_type || '', housingType, age);
 
   const incManKrw = Number.isFinite(Number(row.incManKrw)) && Number(row.incManKrw) > 0
     ? Math.round(cl(Number(row.incManKrw), 60, 2000))
@@ -597,16 +897,59 @@ function normalizeExternalRow(row, idx, psycheParams, tables, sourceName) {
   const incomeTier = VALID_INCOME_TIERS.has(row.incomeTier)
     ? row.incomeTier
     : (incManKrw < 210 ? 'low' : incManKrw < 360 ? 'mid_low' : incManKrw < 560 ? 'mid' : incManKrw < 800 ? 'mid_high' : 'high');
-  const dsrRatio = Number.isFinite(Number(row.dsrRatio)) ? roundN(cl(Number(row.dsrRatio), 0, 0.8), 3) : 0.24;
+
+  const lowDebt = householdType === 'student_jobseeker' || employmentStatus === 'student' || age <= 22 || (!employed && age <= 26) || (!employed && incomeTier === 'low');
+  let dsrRatio = Number.isFinite(Number(row.dsrRatio))
+    ? roundN(cl(Number(row.dsrRatio), 0, 0.7), 3)
+    : (lowDebt ? 0.04 : 0.24);
+  if (housingTenure === 'family' && !employed) dsrRatio = 0;
+  else if (lowDebt && dsrRatio > 0.12) dsrRatio = 0.08;
+
   const speechRegister = VALID_REGISTERS.has(row.speechRegister) ? row.speechRegister : (age >= 60 ? '하십시오체' : '해요체');
 
-  let hobbies = [];
+  let rawHobbies = [];
   if (Array.isArray(row.hobbies)) {
-    hobbies = row.hobbies.map(h => scrubPersonaText(h, 24)).filter(Boolean).slice(0, 4);
+    rawHobbies = row.hobbies.map(h => scrubPersonaText(h, 24)).filter(Boolean);
   } else if (typeof row.hobbies_and_interests === 'string' && row.hobbies_and_interests.trim()) {
-    hobbies = row.hobbies_and_interests.split(/[,/]/).map(h => scrubPersonaText(h, 24)).filter(Boolean).slice(0, 3);
+    rawHobbies = row.hobbies_and_interests.split(/[,/]/).map(h => scrubPersonaText(h, 24)).filter(Boolean);
   }
-  if (hobbies.length === 0) hobbies = ['독서', '산책'];
+  const isAllowedHobby = h => {
+    if (h === '골프' && (age < 28 || incomeTier === 'low' || householdType === 'student_jobseeker' || (!employed && age < 50))) {
+      return false;
+    }
+    if (h === '육아커뮤니티' && (age < 25 || age > 52 || maritalStatus === '미혼' || fz < 3)) {
+      return false;
+    }
+    if (h === '부동산관심' && (age < 25 || (incomeTier === 'low' && age < 30))) {
+      return false;
+    }
+    if (h === '주식투자' && (age < 21 || (employmentStatus === 'student' && incomeTier === 'low') || (age >= 75 && incomeTier === 'low'))) {
+      return false;
+    }
+    return true;
+  };
+  const uniqHobbies = [];
+  for (const h of rawHobbies) {
+    if (!isAllowedHobby(h)) continue;
+    if (!uniqHobbies.includes(h)) uniqHobbies.push(h);
+    if (uniqHobbies.length === 3) break;
+  }
+  for (const fb of ['독서', '산책', '음악감상']) {
+    if (uniqHobbies.length >= 2) break;
+    if (!uniqHobbies.includes(fb)) uniqHobbies.push(fb);
+  }
+  const hobbies = uniqHobbies;
+
+  const skills = normalizeSkills(row, employed);
+  const rawGoal = scrubPersonaText(row.careerGoal || row.career_goals_and_ambitions || '', 48);
+  let careerGoal = rawGoal || (employed ? '경력 성장과 생활 안정' : '안정된 일상과 새 기회 준비');
+  if (housingTenure === 'owner' && /전세 자금|내 집/.test(careerGoal)) {
+    careerGoal = employed ? '경력 성장과 주거 안정 유지' : '안정된 일상과 자산 관리';
+  }
+  if ((fz === 1 || maritalStatus === '미혼') && /자녀/.test(careerGoal)) {
+    careerGoal = employed ? '직무 전문성 강화와 생활 안정' : '안정된 일상과 자기 계발';
+  }
+  careerGoal = scrubPersonaText(careerGoal, 48) || '안정된 일상과 새 기회 준비';
 
   const workH = employed ? 40 : 0;
   const commH = employed ? (sido === '서울' || sido === '경기' ? 0.9 : 0.5) : 0;
@@ -650,6 +993,12 @@ function normalizeExternalRow(row, idx, psycheParams, tables, sourceName) {
     priceElasticity: roundN(cl(-1.4 + 0.9 * u('pe'), -2.2, -0.25), 3),
     socialDesirabilityBias: roundN(cl(0.20 + 0.40 * u('sd'), 0.05, 0.75), 3),
   };
+  const digitalAdoption = {
+    genAi2024: age < 40 && u('g24') < 0.25,
+    genAi2025: age < 40 && u('g25') < 0.50,
+    shortForm2024: u('s24') < 0.70,
+    shortForm2025: u('s25') < 0.86,
+  };
 
   // Interview Q&A: adapt either Simile transcript/interview array OR Nemotron persona columns
   const rawTr = Array.isArray(row.transcript)
@@ -661,13 +1010,13 @@ function normalizeExternalRow(row, idx, psycheParams, tables, sourceName) {
       byQ.set(item.q, scrubPersonaText(item.a, 140));
     }
   }
-  const npkLife = scrubPersonaText(row.persona || row.cultural_background || '', 120);
-  const npkWork = scrubPersonaText(row.professional_persona || row.career_goals_and_ambitions || '', 120);
-  const npkFam = scrubPersonaText(row.family_persona || '', 120);
+  const npkLife = scrubPersonaText(row.persona || row.cultural_background || '', 160);
+  const npkWork = scrubPersonaText(row.professional_persona || row.career_goals_and_ambitions || '', 130);
+  const npkDaily = scrubPersonaText(row.daily_civic_persona || row.family_persona || '', 130);
   const fallbackMap = {
     life: npkLife || `${sido} 거주 ${age}세 ${job}.`,
-    housing: `${gu ? `서울 ${gu}` : sido} ${housingTenure} 거주, DSR ${Math.round(dsrRatio * 100)}%.`,
-    household: npkFam || `${householdType} (${fz}인 가구).`,
+    housing: `${gu ? `서울 ${gu}` : sido} ${housingTenure} ${housingType} 거주, DSR ${Math.round(dsrRatio * 100)}%.`,
+    household: npkDaily || `${maritalStatus} ${householdType} (${fz}인 가구).`,
     commute: employed ? `하루 ${commH}시간 이동하며 일과를 보냅니다.` : '동네 중심으로 일과를 보냅니다.',
     work: npkWork || `${job}, 월 가구소득 ${incManKrw}만원 수준입니다.`,
     social: psycheObj.lonely ? '외로움을 가끔 느끼며 교류를 늘리려 합니다.' : '주변 지인과 꾸준히 교류합니다.',
@@ -676,7 +1025,7 @@ function normalizeExternalRow(row, idx, psycheParams, tables, sourceName) {
     outlook: '물가와 생활비 변화를 주의 깊게 살핍니다.',
     wish: `${gu ? `서울 ${gu}` : sido}의 생활 인프라와 교통 여건 개선을 바랍니다.`,
   };
-  const questions = INTERVIEW_QS.map(([q, text]) => ({
+  const questions = INTERVIEW_QUESTIONS.map(([q, text]) => ({
     q,
     text,
     a: scrubPersonaText(byQ.get(q) || fallbackMap[q], 140),
@@ -684,8 +1033,8 @@ function normalizeExternalRow(row, idx, psycheParams, tables, sourceName) {
 
   const reflections = {
     psychologist: scrubPersonaText(row.interview?.reflections?.psychologist || `만족도 ${psycheObj.lifeSat}/10, 정 ${psycheObj.jeong}, 눈치 ${psycheObj.nunchi}.`, 140),
-    economist: scrubPersonaText(row.interview?.reflections?.economist || `${incomeTier}(월 ${incManKrw}만원), ${housingTenure}, 손실회피 ${boundedRationality.lossAversionLambda}.`, 140),
-    sociologist: scrubPersonaText(row.interview?.reflections?.sociologist || `${sido} ${householdType}(${fz}인), ${speechRegister}.`, 140),
+    economist: scrubPersonaText(row.interview?.reflections?.economist || `${incomeTier}(월 ${incManKrw}만원), ${housingTenure} ${housingType}, 손실회피 ${boundedRationality.lossAversionLambda}.`, 140),
+    sociologist: scrubPersonaText(row.interview?.reflections?.sociologist || `${sido} ${maritalStatus} ${householdType}(${fz}인), ${educationLevel}, ${speechRegister}.`, 140),
   };
 
   // Pre-simulation 6-domain behavioral history
@@ -694,11 +1043,15 @@ function normalizeExternalRow(row, idx, psycheParams, tables, sourceName) {
   for (const ev of rawBh) {
     if (ev && typeof ev === 'object' && BEHAVIORAL_DOMAINS.includes(ev.domain)) {
       const allowed = DOMAIN_ACTIONS[ev.domain] || [];
-      if (allowed.includes(ev.action)) {
+      let action = ev.action;
+      if (ev.domain === 'commute' && action === 'remote_wfh' && (!employed || !WHITE_COLLAR_KSCO.has(ksco))) {
+        action = 'subway_bus';
+      }
+      if (allowed.includes(action)) {
         bhByDomain.set(ev.domain, {
           t: Number.isFinite(Number(ev.t)) ? Number(ev.t) : -60,
           domain: ev.domain,
-          action: ev.action,
+          action,
           outcome: roundN(cl(Number(ev.outcome) || 0, -1, 1), 3),
           magnitude: roundN(cl(Number(ev.magnitude) || 0.5, 0, 1), 3),
           context: scrubPersonaText(ev.context || 'imported_history', 40),
@@ -716,17 +1069,22 @@ function normalizeExternalRow(row, idx, psycheParams, tables, sourceName) {
   ];
   const behavioralHistory = defaultBh.map(def => bhByDomain.get(def.domain) || def);
 
-  return {
+  const cleanedName = scrubPersonaText(typeof row.name === 'string' ? row.name : '', 24);
+  const safeName = /[\p{L}\p{N}]/u.test(cleanedName) ? cleanedName : `시민${idx + 1}`;
+  const baseRecord = {
     id,
-    name: scrubPersonaText(row.name || `시민${idx + 1}`, 24),
+    name: safeName,
     age,
+    birthYear,
     ageBand,
     sex,
     sido,
     gu,
     sigunguType,
+    maritalStatus,
+    educationLevel,
     employed,
-    employmentStatus: employed ? 'employed' : (age >= 65 ? 'retired' : 'jobseeker'),
+    employmentStatus,
     job,
     ksco,
     ksic,
@@ -735,18 +1093,16 @@ function normalizeExternalRow(row, idx, psycheParams, tables, sourceName) {
     incManKrw,
     householdType,
     fz,
+    housingType,
     housingTenure,
     dsrRatio,
     workH,
     commH,
     speechRegister,
     hobbies,
-    digitalAdoption: {
-      genAi2024: age < 40 && u('g24') < 0.25,
-      genAi2025: age < 40 && u('g25') < 0.50,
-      shortForm2024: u('s24') < 0.70,
-      shortForm2025: u('s25') < 0.86,
-    },
+    skills,
+    careerGoal,
+    digitalAdoption,
     psyche: psycheObj,
     boundedRationality,
     interview: { questions, reflections },
@@ -756,6 +1112,14 @@ function normalizeExternalRow(row, idx, psycheParams, tables, sourceName) {
     estimated: true,
     piiFree: true,
   };
+
+  const composed = composeKoreanNarratives(baseRecord);
+  baseRecord.narratives = {
+    persona: npkLife || composed.persona,
+    professional: npkWork || composed.professional,
+    dailyCivic: npkDaily || composed.dailyCivic,
+  };
+  return baseRecord;
 }
 
 export function importPersonasFromJsonl(jsonlText, opts = {}) {
@@ -784,6 +1148,7 @@ export function importPersonasFromJsonl(jsonlText, opts = {}) {
   const lines = String(jsonlText || '').split(/\r?\n/);
   const personas = [];
   const seenIds = new Set();
+  const seenProse = new Set();
   let rejectedPii = 0;
   let rejectedMalformed = 0;
   let rejectedForbiddenKeys = 0;
@@ -856,14 +1221,34 @@ export function importPersonasFromJsonl(jsonlText, opts = {}) {
       continue;
     }
 
-    const candName = scrubPersonaText(parsed.name || '', 24);
-    if (candName && isBlockedPoliticianName(candName)) {
+    if (parsed.name !== undefined && parsed.name !== null && typeof parsed.name !== 'string') {
+      const coercedName = Array.isArray(parsed.name)
+        ? parsed.name.map(x => String(x ?? '')).join('')
+        : String(parsed.name);
+      if (isBlockedPublicFigureName(coercedName) || isBlockedPublicFigureName(scrubPersonaText(coercedName, 40))) {
+        rejectedPolitician += 1;
+        rejectionReasons.push({ line: lineNo + 1, reason: 'blocked_politician_name' });
+      } else {
+        rejectedMalformed += 1;
+        rejectionReasons.push({ line: lineNo + 1, reason: 'non_string_name' });
+      }
+      continue;
+    }
+
+    const rawName = typeof parsed.name === 'string' ? parsed.name : '';
+    const candName = scrubPersonaText(rawName, 24);
+    if ((rawName && isBlockedPublicFigureName(rawName)) || (candName && isBlockedPublicFigureName(candName))) {
       rejectedPolitician += 1;
       rejectionReasons.push({ line: lineNo + 1, reason: 'blocked_politician_name' });
       continue;
     }
 
     const normalized = normalizeExternalRow(parsed, personas.length, psycheParams, tables, sourceName);
+    if (isBlockedPublicFigureName(normalized.name)) {
+      rejectedPolitician += 1;
+      rejectionReasons.push({ line: lineNo + 1, reason: 'blocked_politician_name' });
+      continue;
+    }
     if (FORBIDDEN_OBJECT_KEYS.has(normalized.id)) {
       rejectedForbiddenKeys += 1;
       rejectionReasons.push({ line: lineNo + 1, reason: 'forbidden_id' });
@@ -874,13 +1259,47 @@ export function importPersonasFromJsonl(jsonlText, opts = {}) {
       rejectionReasons.push({ line: lineNo + 1, reason: 'duplicate_id' });
       continue;
     }
+
+    const baseProse = scrubPersonaText(normalized.narratives?.persona || '', 180)
+      || `${normalized.sido}에 거주하는 ${normalized.age}세 시민입니다.`;
+    let finalProse = baseProse;
+    if (seenProse.has(finalProse)) {
+      const locTag = normalized.gu ? `서울 ${normalized.gu}` : normalized.sido;
+      let suffixIdx = 1;
+      while (seenProse.has(finalProse)) {
+        const suffix = suffixIdx === 1
+          ? ` (${locTag}, ${normalized.age}세 ${normalized.name}, 식별 ${normalized.id})`
+          : ` (${locTag}, ${normalized.name}, 식별 ${normalized.id}, 순번 ${suffixIdx})`;
+        const maxBase = Math.max(16, 180 - suffix.length);
+        finalProse = scrubPersonaText(`${sliceUtf16Safe(baseProse, maxBase).trim()}${suffix}`, 180);
+        suffixIdx += 1;
+      }
+    }
+    normalized.narratives.persona = finalProse;
+
+    const postScan = {
+      bannedPunctPaths: [],
+      surrogatePaths: [],
+      controlCharPaths: [],
+      piiHits: [],
+      forbiddenKeyPaths: [],
+      structuralErrors: [],
+    };
+    scanObjectForIssues(normalized, `normalized[${lineNo + 1}]`, postScan, 0);
+    if (postScan.piiHits.length > 0) {
+      rejectedPii += 1;
+      rejectionReasons.push({ line: lineNo + 1, reason: `pii_${postScan.piiHits[0].kind}` });
+      continue;
+    }
+
     seenIds.add(normalized.id);
+    seenProse.add(finalProse);
     personas.push(normalized);
   }
 
   const strat = computeKosisStratificationReport(personas);
   const corpus = {
-    schema: PERSONA_CORPUS_SCHEMA,
+    schema: SCHEMA_V1,
     version: 1,
     generatedBy: 'scripts/import-kr-personas.mjs',
     source: sourceName,
@@ -901,6 +1320,9 @@ export function importPersonasFromJsonl(jsonlText, opts = {}) {
       sexCounts: strat.sexCounts,
       incomeTierCounts: strat.incomeTierCounts,
       housingTenureCounts: strat.housingTenureCounts,
+      housingTypeCounts: strat.housingTypeCounts,
+      maritalStatusCounts: strat.maritalStatusCounts,
+      educationLevelCounts: strat.educationLevelCounts,
       householdTypeCounts: strat.householdTypeCounts,
       kosisAgeBandTvd: strat.kosisAgeBandTvd,
       kosisSidoTvd: strat.kosisSidoTvd,
@@ -913,8 +1335,43 @@ export function importPersonasFromJsonl(jsonlText, opts = {}) {
     ? validatePersonaCorpus(corpus, { strictStratification: false })
     : { ok: false, errors: ['no valid personas imported'] };
 
+  let compactCorpus = null;
+  let compactEncodeError = null;
+  if (personas.length > 0 && validation.ok) {
+    try {
+      compactCorpus = encodeCompactCorpus({ ...corpus, schema: SCHEMA_V2, version: 2 });
+    } catch (err) {
+      compactEncodeError = `compact encode failed: ${scrubPersonaText(err?.message || String(err), 160)}`;
+    }
+  }
+
+  const compactValidation = compactCorpus
+    ? validatePersonaCorpus(compactCorpus, { strictStratification: false, maxBytes: null })
+    : {
+      ok: false,
+      errors: compactEncodeError
+        ? [compactEncodeError]
+        : (personas.length === 0 ? ['no valid personas imported'] : (validation.errors || ['corpus validation failed'])),
+      metrics: { pgmViolations: 0 },
+    };
+
+  const allErrors = [
+    ...(validation.errors || []),
+    ...((compactValidation.errors || []).filter(e => !(validation.errors || []).includes(e))),
+  ];
+  const combinedOk = personas.length > 0
+    && validation.ok
+    && compactValidation.ok
+    && (compactValidation.metrics?.pgmViolations ?? 0) === 0;
+  const mergedValidation = {
+    ...compactValidation,
+    ok: combinedOk,
+    errors: allErrors.slice(0, 30),
+    errorCount: allErrors.length,
+  };
+
   return {
-    ok: personas.length > 0 && validation.ok,
+    ok: combinedOk,
     importedCount: personas.length,
     rejectedPii,
     rejectedMalformed,
@@ -926,17 +1383,77 @@ export function importPersonasFromJsonl(jsonlText, opts = {}) {
     license,
     source: sourceName,
     stratification: strat,
-    validation,
+    validation: mergedValidation,
+    compactValidation,
     corpus,
+    compactCorpus,
   };
 }
 
-function serializeCompactCorpus(corpus) {
-  const { personas, ...meta } = corpus;
-  const headerJson = JSON.stringify(meta, null, 2);
-  const prefix = headerJson.slice(0, headerJson.lastIndexOf('}')).trimEnd();
-  const lines = personas.map(p => '  ' + JSON.stringify(p));
-  return `${prefix},\n  "personas": [\n${lines.join(',\n')}\n  ]\n}\n`;
+export function exportPersonasToNemotronJsonl(corpus) {
+  if (!corpus || typeof corpus !== 'object' || Array.isArray(corpus)) {
+    throw new TypeError('corpus must be a plain object');
+  }
+  const isCompactEncoded = (
+    corpus.schema === SCHEMA_V2
+    && Object.hasOwn(corpus, 'dict')
+    && corpus.dict
+    && typeof corpus.dict === 'object'
+    && !Array.isArray(corpus.dict)
+  );
+  const hydrated = isCompactEncoded
+    ? decodeCompactCorpus(corpus, { includeInterview: false })
+    : corpus;
+  const list = Array.isArray(hydrated.personas) ? hydrated.personas : [];
+  const lines = [];
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    if (!p || typeof p !== 'object') continue;
+    const narr = (p.narratives && p.narratives.persona && p.narratives.professional && p.narratives.dailyCivic)
+      ? p.narratives
+      : composeKoreanNarratives(p);
+    const isSingleHh = p.householdType === 'single_youth' || p.householdType === 'single_senior';
+    const householdSize = Number.isInteger(p.fz) && p.fz >= 1 ? p.fz : (isSingleHh ? 1 : 2);
+    const row = {
+      uuid: scrubPersonaText(p.id, 64),
+      name: scrubPersonaText(p.name, 40),
+      age: p.age,
+      birth_year: Number.isFinite(p.birthYear) ? p.birthYear : (REFERENCE_YEAR - p.age),
+      sex: p.sex,
+      province: p.sido,
+      city: p.gu || p.sido,
+      marital_status: p.maritalStatus || '미혼',
+      education_level: p.educationLevel || '대졸',
+      household_type: p.householdType,
+      household_size: householdSize,
+      housing_type: p.housingType || '아파트',
+      housing_tenure: p.housingTenure,
+      employed: Boolean(p.employed),
+      employment_status: p.employmentStatus || (p.employed ? 'employed' : 'jobseeker'),
+      occupation: p.job,
+      ksco: p.ksco ?? null,
+      ksic: p.ksic ?? null,
+      hobbies_and_interests: Array.isArray(p.hobbies) ? p.hobbies.join(', ') : '',
+      skills_and_expertise: Array.isArray(p.skills) ? p.skills.join(', ') : '',
+      career_goals_and_ambitions: scrubPersonaText(p.careerGoal || '', 64),
+      persona: scrubPersonaText(narr.persona, 200),
+      professional_persona: scrubPersonaText(narr.professional, 160),
+      daily_civic_persona: scrubPersonaText(narr.dailyCivic, 160),
+      synthetic: true,
+      estimated: true,
+      pii_free: true,
+    };
+    const line = JSON.stringify(row);
+    if (HAS_BANNED_PUNCT_RE.test(line)) {
+      throw new Error(`banned punctuation in exported Nemotron row ${row.uuid}`);
+    }
+    const piiKind = detectPii(line);
+    if (piiKind) {
+      throw new Error(`PII (${piiKind}) detected in exported Nemotron row ${row.uuid}`);
+    }
+    lines.push(line);
+  }
+  return lines.length > 0 ? `${lines.join('\n')}\n` : '';
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
@@ -948,8 +1465,39 @@ if (isMain) {
   };
   const doCheck = argv.includes('--check');
   const importPath = arg('--import', null);
+  const exportNemotronPath = arg('--export-nemotron', null);
   const outPath = arg('--out', null);
   const dryRun = argv.includes('--dry-run');
+
+  if (exportNemotronPath) {
+    const filePath = path.resolve(arg('--file', DEFAULT_CORPUS_PATH));
+    if (!fs.existsSync(filePath)) {
+      console.error(JSON.stringify({ ok: false, error: 'missing_corpus', path: filePath }));
+      process.exit(1);
+    }
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    const jsonl = exportPersonasToNemotronJsonl(parsed);
+    const bytes = Buffer.byteLength(jsonl, 'utf8');
+    const count = jsonl ? jsonl.trim().split('\n').length : 0;
+    let writtenPath = null;
+    if (!dryRun) {
+      const absOut = path.resolve(exportNemotronPath);
+      fs.mkdirSync(path.dirname(absOut), { recursive: true });
+      const tmp = `${absOut}.tmp.${process.pid}.${Date.now()}`;
+      fs.writeFileSync(tmp, jsonl, 'utf8');
+      fs.renameSync(tmp, absOut);
+      writtenPath = absOut;
+    }
+    console.log(JSON.stringify({
+      ok: true,
+      mode: 'export-nemotron',
+      dryRun: Boolean(dryRun),
+      count,
+      bytes,
+      writtenPath,
+    }));
+    process.exit(0);
+  }
 
   if (doCheck || (!importPath && argv.length === 0)) {
     const filePath = path.resolve(arg('--file', DEFAULT_CORPUS_PATH));
@@ -958,6 +1506,7 @@ if (isMain) {
       process.exit(1);
     }
     const rawText = fs.readFileSync(filePath, 'utf8');
+    const diskBytes = Buffer.byteLength(rawText, 'utf8');
     if (HAS_BANNED_PUNCT_RE.test(rawText)) {
       console.error(JSON.stringify({ ok: false, error: 'banned_punctuation_in_raw_file' }));
       process.exit(1);
@@ -978,11 +1527,16 @@ if (isMain) {
       console.error(JSON.stringify({ ok: false, error: 'invalid_json' }));
       process.exit(1);
     }
-    const res = validatePersonaCorpus(parsed, { strictStratification: true, expectedCount: 360 });
+    const res = validatePersonaCorpus(parsed, {
+      strictStratification: true,
+      expectedCount: 360,
+      diskBytes,
+      maxBytes: COMPACT_MAX_BYTES,
+    });
     const summary = {
       ok: res.ok,
       path: filePath,
-      bytes: Buffer.byteLength(rawText, 'utf8'),
+      bytes: diskBytes,
       metrics: res.metrics,
       errors: res.errors,
     };
@@ -1020,23 +1574,29 @@ if (isMain) {
       process.exit(1);
     }
     let writtenPath = null;
+    let writtenBytes = 0;
     if (!dryRun && outPath) {
       const absOut = path.resolve(outPath);
       fs.mkdirSync(path.dirname(absOut), { recursive: true });
       const tmp = `${absOut}.tmp.${process.pid}.${Date.now()}`;
-      fs.writeFileSync(tmp, serializeCompactCorpus(res.corpus), 'utf8');
+      const serialized = serializeCompactCorpus(res.compactCorpus, { maxBytes: null });
+      writtenBytes = Buffer.byteLength(serialized, 'utf8');
+      fs.writeFileSync(tmp, serialized, 'utf8');
       fs.renameSync(tmp, absOut);
       writtenPath = absOut;
     }
     console.log(JSON.stringify({
       ok: true,
       dryRun: Boolean(dryRun || !outPath),
+      schema: SCHEMA_V2,
       writtenPath,
+      writtenBytes,
       importedCount: res.importedCount,
       rejectedPii: res.rejectedPii,
       rejectedMalformed: res.rejectedMalformed,
       rejectedForbiddenKeys: res.rejectedForbiddenKeys,
       rejectedLicense: res.rejectedLicense,
+      rejectedPolitician: res.rejectedPolitician,
       license: res.license,
       source: res.source,
       kosisAgeBandTvd: res.stratification.kosisAgeBandTvd,

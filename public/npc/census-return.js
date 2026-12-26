@@ -20,7 +20,7 @@ export function readResident(id,fix,time,rest,parts) {
   const [index,codes,bytes]=parts;
   const meta=JSON.parse(new TextDecoder().decode(index));
   if (!meta.tiles.includes(fix.cell)) return;
-  const tile=decodeTile(bytes), i=tile.id.indexOf(Number(id.slice(7)));
+  const tile=decodeTile(bytes,meta.job), i=tile.id.indexOf(Number(id.slice(7)));
   if (i<0 || 'census:'+tile.id[i]!==id || tileKey(tile.x[i]/500,tile.z[i]/500)!==fix.cell) return;
   const sim=clock(codes instanceof Map ? Uint8Array.from(atob(meta.clock), c => c.charCodeAt(0)) : new Uint8Array(codes));
   if (sim.head) {

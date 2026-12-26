@@ -39,7 +39,7 @@ function readSlot(u8, dv, sl) {
       let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += (p[j] - p[i]) * (p[j + 1] + p[i + 1]);
       area = Math.abs(a) * 0.5;
     }
-    out.push([kd, h, area]);
+    if (!(hd >>> 13 & 1)) out.push([kd, h, area]); // bit 13 = plastic greenhouse: nobody lives there and hardly anyone is employed
   }
   const ns = o < o1 ? u8[o] : 0;
   return { b: out, shops: ns };

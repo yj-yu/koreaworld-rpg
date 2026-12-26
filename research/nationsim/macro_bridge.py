@@ -22,6 +22,13 @@ from .sim_audit import RealityAuditor
 
 
 _MAX_HTTP_JSON_BYTES = 4 * 1024 * 1024  # 4 MiB response cap
+_PERSONA_SAMPLE_FORMATS = ("prose", "nemotron", "full")
+_DANGEROUS_KEYS = frozenset(("__proto__", "constructor", "prototype", "toString", "valueOf", "hasOwnProperty"))
+_BANNED_PUNCT = ("\u2013", "\u2014", "\u00b7")
+
+
+def _has_lone_surrogate(text: str) -> bool:
+    return any(0xD800 <= ord(ch) <= 0xDFFF for ch in text)
 
 
 def _reject_json_constant(token: str) -> Any:
@@ -163,8 +170,11 @@ class _BaseJsonClient:
                 self.last_ok_mono = now
                 self.last_error = ""
             elif optional_404 and status == 404:
-                # Optional endpoint or missing entity on peer; preserve connection status
-                err_data = data if (return_error_on_404 and isinstance(data, dict)) else None
+                # Optional endpoint or missing entity on peer; non-empty JSON 404 proves peer is online
+                err_data = data if (return_error_on_404 and isinstance(data, dict) and bool(data)) else None
+                if return_error_on_404 and isinstance(data, dict) and bool(data):
+                    self.connected = True
+                    self.last_ok_mono = now
                 return 404, err_data, err
             elif preserve_conn_on_400 and status == 400:
                 if not err.startswith("encode error:"):
@@ -550,6 +560,94 @@ class MindSocialClient(_BaseJsonClient):
 
     def get_personas_stats(self) -> dict | None:
         status, data, _err = self.get_personas_stats_detailed()
+        return data if status == 200 and isinstance(data, dict) else None
+
+    def get_persona_sample_detailed(
+        self,
+        persona_id: str | None = None,
+        *,
+        fmt: str | None = None,
+        timeout: float | None = None,
+    ) -> tuple[int, dict | None, str]:
+        params: dict[str, str] = {}
+        if persona_id is not None:
+            if not isinstance(persona_id, str):
+                msg = "valid id required"
+                return 400, {"ok": False, "error": "bad_request", "detail": msg, "estimated": True}, msg
+            if len(persona_id) > 512 or (len(persona_id.encode("utf-16-le", "surrogatepass")) // 2) > 512:
+                msg = "id exceeds maximum length"
+                return 400, {"ok": False, "error": "bad_request", "detail": msg, "estimated": True}, msg
+            if (
+                any(ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F or ch == "\ufeff" for ch in persona_id)
+                or _has_lone_surrogate(persona_id)
+                or any(ch in persona_id for ch in _BANNED_PUNCT)
+            ):
+                msg = "id contains invalid characters"
+                return 400, {"ok": False, "error": "bad_request", "detail": msg, "estimated": True}, msg
+            pid = persona_id.strip()
+            if (
+                not pid
+                or len(pid) > 128
+                or (len(pid.encode("utf-16-le", "surrogatepass")) // 2) > 128
+                or pid in _DANGEROUS_KEYS
+                or ".." in pid
+                or "/" in pid
+                or "\\" in pid
+            ):
+                msg = "valid id required"
+                return 400, {"ok": False, "error": "bad_request", "detail": msg, "estimated": True}, msg
+            params["id"] = pid
+
+        if fmt is not None:
+            if not isinstance(fmt, str):
+                msg = "format must be one of: prose, nemotron, full"
+                return 400, {"ok": False, "error": "bad_request", "detail": msg, "estimated": True}, msg
+            if len(fmt) > 512 or (len(fmt.encode("utf-16-le", "surrogatepass")) // 2) > 512:
+                msg = "format exceeds maximum length"
+                return 400, {"ok": False, "error": "bad_request", "detail": msg, "estimated": True}, msg
+            if (
+                any(ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F or ch == "\ufeff" for ch in fmt)
+                or _has_lone_surrogate(fmt)
+                or any(ch in fmt for ch in _BANNED_PUNCT)
+            ):
+                msg = "format contains invalid characters"
+                return 400, {"ok": False, "error": "bad_request", "detail": msg, "estimated": True}, msg
+            clean_fmt = fmt.strip()
+            if clean_fmt not in _PERSONA_SAMPLE_FORMATS:
+                msg = "format must be one of: prose, nemotron, full"
+                return 400, {"ok": False, "error": "bad_request", "detail": msg, "estimated": True}, msg
+            params["format"] = clean_fmt
+
+        path = f"/personas/sample?{urllib.parse.urlencode(params)}" if params else "/personas/sample"
+        default_t = self._normalize_timeout(self.timeout, 2.0, 60.0)
+        req_timeout = self._normalize_timeout(timeout, default_t, 60.0)
+        status, data, err = self._call_detailed(
+            "GET",
+            path,
+            optional_404=True,
+            preserve_conn_on_400=True,
+            return_error_on_404=True,
+            timeout=req_timeout,
+        )
+        f_status, f_data, f_err = self._finalize_strict_json_response(
+            "personas-sample", status, data, err, allow_404=True
+        )
+        if f_status == 200 and isinstance(f_data, dict) and f_data.get("ok") is not True:
+            msg = "unexpected personas-sample ok!=true payload"
+            with self._lock:
+                self.connected = False
+                self.errors += 1
+                self.last_error = msg
+            return 503, None, msg
+        return f_status, f_data, f_err
+
+    def get_persona_sample(
+        self,
+        persona_id: str | None = None,
+        *,
+        fmt: str | None = None,
+    ) -> dict | None:
+        status, data, _err = self.get_persona_sample_detailed(persona_id, fmt=fmt)
         return data if status == 200 and isinstance(data, dict) else None
 
     def get_twin_audit_detailed(

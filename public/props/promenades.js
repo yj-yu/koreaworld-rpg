@@ -25,6 +25,7 @@
 //   해변 방향 FPX × 물 쪽 FPZ m 반지름, 둘레 8점이 가운데와 FTOL m 안이 될 때까지 줄임)를 그림(밤에만, DC +2). 기존 가로등,웅덩이는 그대로.
 //   생략: 기둥,팔,웅덩이 가운데가 건물,차도 안(물 칸 검사는 다른 해변 소품처럼 안 함). 자리,높이,간격 추정(해수욕장 야간 조명 일반 모습, 실측 아님)
 import { make as makeWalls } from './sea-walls.js';
+import { BEACH_KEEP } from './beach-keep.js';
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, mergeParts } = L;
   const { hypot: Mhypot, atan2: Matan2, floor: Mfloor, min: Mmin, max: Mmax } = Math;
@@ -274,7 +275,7 @@ export function make(L) {
       inner.mesh.name = 'promenades';
       inner.lines = lines;
       // 호안: 선을 4 m마다 표본(이 근처엔 호안 안 둠)
-      const avoid = [];
+      const avoid = [...BEACH_KEEP];
       for (const ln of lines) for (let k = 1; k < ln.P.length; k++) { const [ax, az] = ln.P[k - 1], [bx, bz] = ln.P[k], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 4)); for (let q = 0; q <= n; q++) avoid.push([ax + (bx - ax) * q / n, az + (bz - az) * q / n]); }
       if (o.coverAt) walls = makeWalls(L).create(o, { avoid, quays: data?.quays });
     };

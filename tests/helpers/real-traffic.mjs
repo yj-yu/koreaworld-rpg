@@ -8,8 +8,8 @@ import { createRealChunkReader } from './real-chunks.mjs';
 import '../../scripts/lib/world-static.mjs';
 import '../../scripts/lib/han-river.mjs';
 
-/** 실제 서울 길 위의 교통: SPOTS 둘레의 도로 자료를 읽고, 화면 없이 도는 교통을 돌려준다 */
-export async function realTraffic(SPOTS, reach = 4) {
+/** 실제 서울 길 위의 교통: SPOTS 둘레의 도로 자료를 읽고, 화면 없이 도는 교통을 돌려준다. streets: 게임의 streamer처럼 근경 청크의 길(골목까지)도 준다 */
+export async function realTraffic(SPOTS, reach = 4, streets = false) {
 const json = f => JSON.parse(fs.readFileSync('public/' + f, 'utf8')), bin = f => { const b = fs.readFileSync('public/' + f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const meta = json('data/traffic-meta.json'), world = json('data/world-static.json'), base = json('chunks/manifest.json'), tunnels = json('data/tunnel-roads.json');
 const extra = ['road-links', 'side-roads', 'turn-links'].map(n => json(`data/${n}.json`));
@@ -44,12 +44,14 @@ globalThis.fetch = async u => { const p = 'public/' + String(u).replace(/^.*\/pu
   globalThis.__game = { env: { tod: 'noon' }, hour: 12, weekday: 3, weather: { mode: 'clear' }, manifest };
   const st = { pos: new THREE.Vector3(), mode: 'walk', yaw: 0, vy: 0, onGround: true };
   const coll = { hasRoad: () => true, roadAt: (x, z) => kindAt(x, z) ? 0 : -Infinity, sidewalkAt: (x, z) => kindAt(x, z) === 2 ? .16 : -Infinity, kindAt, push: () => null };
-  const traffic = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll, st, busLines: world.busLines });
+  const streamer = streets ? { committedCount: 1, isChunkLoaded: () => true, roadsOfChunk: (i, j) => chunkOf(i, j)?.roads || [],
+    *roadWaysAround(x, z, r) { for (let j = Math.floor((z - r) / CHUNK_SIZE); j <= Math.floor((z + r) / CHUNK_SIZE); j++) for (let i = Math.floor((x - r) / CHUNK_SIZE); i <= Math.floor((x + r) / CHUNK_SIZE); i++) if (seen.has(i + ',' + j)) yield* chunkOf(i, j)?.roads || []; } } : undefined;
+  const traffic = createTrafficManager({ scene: new THREE.Scene(), streamer, manifest, heightAt: () => 0, coverAt: () => 0, coll, st, busLines: world.busLines });
   await traffic.readySignals;
 
   const npc = { active: [], crowd: [] }, tick = ms => new Promise(r => setTimeout(r, ms)), run = n => { for (let i = 0; i < n; i++) traffic.update(1 / 30, st.pos, null, npc); };
   /** 두 차체가 겹친 깊이 (m). 음수면 떨어져 있다 */
   const overlap = (a, b) => { const p = a.motion, q = b.motion, dx = q[4] - p[4], dz = q[6] - p[6], c = Math.abs(p[7] * q[7] + p[8] * q[8]), s = Math.abs(p[7] * q[8] - p[8] * q[7]);
     const f = (m, A, B) => Math.min((A.len + c * B.len + s * B.wid) / 2 - Math.abs(dx * m[7] + dz * m[8]), (A.wid + c * B.wid + s * B.len) / 2 - Math.abs(dx * m[8] - dz * m[7])); return Math.min(f(p, a, b), f(q, b, a)); };
-  return { traffic, st, run, tick, overlap };
+  return { traffic, st, run, tick, overlap, coll, kindAt };
 }

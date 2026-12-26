@@ -48,6 +48,7 @@ COPY research/seoulsim/experiment-runner.mjs research/seoulsim/experiment-runner
 COPY research/seoulsim/korean-calibrator.mjs research/seoulsim/korean-calibrator.mjs
 COPY research/seoulsim/paper-protocol.mjs research/seoulsim/paper-protocol.mjs
 COPY research/seoulsim/society/ research/seoulsim/society/
+COPY research/seoulsim/society/persona-modules/ research/seoulsim/society/persona-modules/
 COPY research/seoulsim/data/living-pop-gu-2025.json research/seoulsim/data/living-pop-gu-2025.json
 COPY research/seoulsim/data/economy-kr.json research/seoulsim/data/economy-kr.json
 COPY research/seoulsim/data/demography-targets.json research/seoulsim/data/demography-targets.json
@@ -74,6 +75,7 @@ COPY public/gov/gov-model.js public/gov/gov-model.js
 COPY public/gov/gov-nation.js public/gov/gov-nation.js
 COPY public/social/social-model.js public/social/social-model.js
 COPY public/npc/npc-sim.js public/npc/npc-sim.js
+COPY public/npc/kid-names.js public/npc/kid-names.js
 COPY public/npc/psyche.js public/npc/psyche.js
 COPY public/lib/kr-occupation.js public/lib/kr-occupation.js
 COPY public/lib/kr-holidays.js public/lib/kr-holidays.js

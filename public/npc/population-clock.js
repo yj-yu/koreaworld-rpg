@@ -6,13 +6,27 @@ const actions = ['home_rest', 'work_focus', 'work_focus', 'errand_shop', 'commut
 const atDestination = [false,true,true,false,false,true,true,false,true,false];
 const visible = [false,false,false,true,true,true,true,true,true,true];
 
-export const EARLY = .315, STAY = [34, 36, 38, 40];
+// 일하는 사람이 집을 나서는 시(시각대)와 몫(64명 가운데): 통계청 통근 근로자 이동 특성 2024(통신 3사 기지국 이동, 2024-12-20 발표를 전한 보도)
+//   출근 6시대 15.7 %, 7시대 31.5, 8시대 28.7, 평균 8시 10분. 9시대는 남 13.3, 여 17.6의 가운데이고, 나머지 9 %를 5시대와 10시대로 나눈 것은 추정이다
+//   발표의 '출근 시간'은 집을 나서는 시각으로 읽었다(그래야 퇴근 18시 18분, 근무지 체류 9.1시간과 맞는다). 예전엔 7시대 31.5 %를 7시 전으로 잘못 읽었다
+export const LEAVE_HOUR = [[5, 3], [6, 10], [7, 20], [8, 18], [9, 10], [10, 3]];
+// 편도 출근 시간(15분 칸)과 몫(64명 가운데): 2020 인구주택총조사 통근 시간 15분 미만 22.0 %, 15~45분 57.0, 45~60분 5.7, 60~90분 11.2, 90분 이상 4.2
+//   평균 36분(같은 통신 자료 36.5분, 총조사 30.8분). 사람마다 늘 같고, 일터가 먼 사람에게 긴 시간을 주는 일은 scripts/bake-work-hours.mjs가 한다
+export const COMMUTE = [[1, 14], [2, 36], [3, 4], [5, 7], [7, 3]];
+// 일터에 머무는 시간(15분 칸): 퇴근 17시대 25.5 %, 18시대 28.5, 19시대 19.0(같은 발표)에 맞춘 식. 일찍 나선 사람이 조금 더 오래 있다.
+//   평균 9.6시간으로 발표의 9.1시간보다 길다(점심 외출도 여기에 든다): 몫 셋을 함께 맞추면 이보다 짧아지지 않았다
+const SALT = 7;
+const staySlots = (hour, v) => Math.round(39 - 1.5 * (hour - 7) + .8 * ((v >> 2) - 7.5));
+const share = (table, rank) => { for (const [x, n] of table) if ((rank -= n) < 0) return x; return table.at(-1)[0]; };
+const leaveHour = code => share(LEAVE_HOUR, (code * 37) & 63);
+export const commuteSlots = code => share(COMMUTE, (code * 45 + 11) & 63);
+// 이동의 앞 절반은 떠나는 곳, 뒤 절반은 닿는 곳에 있다. 15분짜리 이동은 떠나는 곳에만 있다
+const travel = (from, slots, a, b) => slots > 1 ? [[from + ((slots + 1) >> 1), a], [from + slots, b]] : [[from + slots, a]];
 // 역할 부호: 0 동네, 1 평일에 일함, 2 학생, 3 주말에도 일함. 3은 토요일마다 일하고 SUNDAY 몫은 일요일과 공휴일에도 일한다.
 // 대신 평일에 하루(일요일에도 일하면 이틀)를 쉰다. 누가 3인지는 scripts/bake-work-hours.mjs가 정한다.
 // 일요일이 토요일의 .4인 것은 2023년 근로환경조사(토 26.9 %, 일 10.7 %)
 export const WEEKEND = 3, SUNDAY = .4;
 export const sundayWorker = code => ((code * 23) & 63) < Math.round(SUNDAY * 64);
-export const earlyWorker = code => ((code * 37) & 63) < Math.round(EARLY * 64);
 function works(code, weekend, dow) {
   const role = (code >> 6) & 3;
   if (role !== WEEKEND) return role === 1 && !weekend;
@@ -30,11 +44,11 @@ export const WALK_DAYS = .5;
 const walker = code => shiftOf(code) === LATE && !((code >> 6) & 3);
 const morningWalk = (code, v) => walker(code) && ((v * 27 + 5) & 63) < WALK_DAYS * 64 ? [[24 + v % 5, HOME], [27 + v % 5 + (v >> 2) % 3, WALK]] : [];
 function shiftRows(code, day) {
-  const v = (code + day * 13) & 63, trip = 1 + ((v >> 2) % 3), late = shiftOf(code) === LATE;
+  const v = (code + day * 13) & 63, trip = commuteSlots(code), late = shiftOf(code) === LATE;
   const start = late ? 54 + v % 6 : 86 + v % 4, end = late ? 89 + (v >> 4) : start + 36;
-  const rows = [[start - 2*trip, HOME], [start - trip, LEAVE], [start, ARRIVE]];
+  const rows = [[start - trip, HOME], ...travel(start - trip, trip, LEAVE, ARRIVE)];
   if (late) rows.push([71 + v % 5, WORK], [73 + v % 5, LUNCH]);
-  return [...rows, [end, WORK], [end + trip, RETURN], [end + 2*trip, BACK]];
+  return [...rows, [end, WORK], ...travel(end, trip, RETURN, BACK)];
 }
 function shiftDay(code, day, weekend, dow) {
   const v = (code + day * 13) & 63, known = Number.isInteger(dow), before = known ? (dow + 6) % 7 : undefined;
@@ -51,44 +65,44 @@ function shiftDay(code, day, weekend, dow) {
 //   예전엔 모두가 아침 8:30~14:45에 75분, 17:00~20:45에 한 시간씩 나가 오후 4시 거리가 비었다. 가족은 부호가 같아 함께 나간다
 //   시작 화면이 이 파일을 받으므로 큰 citizen-sim.js를 불러오지 않고 값을 적어 둔다(같은 값인지는 tests/population-stream.mjs가 본다)
 export const WEEKEND_OUT = { o1: [.768, 12.158, 2.664, 1.896, 3.566], o2: [.364, 18.743, .896, 1.854, 1.648] };
-function restDay(v, walk) {
-  const [p1, m1, s1, d1, w1] = WEEKEND_OUT.o1, [p2, m2, s2, d2, w2] = WEEKEND_OUT.o2;
-  const u = (k, c) => (((v * k + c) & 63) + .5) / 64, spread = x => Math.log(x / (1 - x)) / 1.702, q = h => Math.round(h * 4);
-  const rows = [...walk];
-  let last = walk.at(-1)?.[0] ?? 28;
-  const go = (from, hours) => { const a = Math.max(last + 1, from), b = Math.min(94, a + Math.max(3, q(hours))); if (b - a < 3) return; rows.push([a, HOME], [b, OUT]); last = b; };
-  if (u(37, 11) < p1) go(q(m1 + s1 * spread(u(23, 7))), d1 + w1 * u(13, 29));
-  if (u(45, 3) < p2) go(q(m2 + s2 * spread(u(29, 17))), d2 + w2 * u(51, 41));
+// 평일에 일하지 않는 사람의 외출. 나가는 몫은 서울 모형(citizen-sim.js daySchedule)의 은퇴와 가사 시민의 가운데 값이고, 시각을 더 넓게 흩었다 (모두 추정).
+//   예전엔 모두가 날마다 꼭 두 번씩(8:30~14:45에 75분, 17:00~20:45에 한 시간) 나가, 오후 4시 반에는 아무도 없고 하루 종일 집에 있는 사람도 없었다
+export const WEEKDAY_OUT = [[.62, 10.6, 1.1, .8, 1.2], [.3, 15, 1, .6, .8], [.37, 18.2, 1.3, .6, 1.2]];
+// 외출마다 [나가는지, 시각, 길이]를 가르는 해시의 곱과 더하기
+const OUT_HASH = [[37, 11, 23, 7, 13, 29], [45, 3, 29, 17, 51, 41], [19, 37, 53, 23, 11, 5]];
+function homeDay(v, walk, outs, from) {
+  const u = (k, c) => (((v * k + c) & 63) + .5) / 64, spread = x => Math.log(x / (1 - x)) / 1.702, q = h => Math.round(h * 4), rows = [...walk];
+  let last = walk.at(-1)?.[0] ?? from;
+  outs.forEach(([p, m, s, d, w], i) => {
+    const [a1, b1, a2, b2, a3, b3] = OUT_HASH[i];
+    if (u(a1, b1) >= p) return;
+    const a = Math.max(last + 1, q(m + s * spread(u(a2, b2)))), b = Math.min(94, a + Math.max(3, q(d + w * u(a3, b3))));
+    if (b - a >= 3) { rows.push([a, HOME], [b, OUT]); last = b; }
+  });
   return [...rows, [96, HOME]];
 }
 // dow: 0 일요일 ~ 6 토요일. 없으면 평일은 일하는 날, 쉬는 날은 일요일로 본다
 export function schedule(code, day, weekend, vacation, dow) {
   if (shiftOf(code) && !walker(code)) return shiftDay(code, day, weekend, dow);
   const work = works(code, weekend, dow), role = work ? 1 : (code >> 6) & 3, v = (code + day * 13) & 63;
-  const trip = role === 2 ? 1 : 1 + ((v >> 2) % 3);
-  // 일하는 사람이 집을 나서는 시각(start - 2 trip): 통계청 통근 근로자 이동 특성 2024(통신 3사 기지국 이동, 약 1,220만 명; 2024-12-20 보도)
-  //   아침 7시 이전 출근 31.5 %. 사람마다(code) EARLY 몫은 6:00~6:45, 나머지는 7:00~8:45에 나선다(15분 칸 고르게, 추정).
-  //   예전엔 도착이 8~10시 고르게라 7시 전에 나서는 사람이 7 %뿐이었다. 직장에 머무는 시간 STAY는 8.5~10시간(평균 9.25, 같은 자료 평균 9.3시간; 고르게, 추정):
-  //   64개 코드 7일 기준으로 일터를 나서는 시각은 5시 전 27 %, 5~6시 31, 6~7시 28, 7시 넘어 14 %(같은 자료 6~7시 28.3 %가 가장 많고 5~6시 26.1 %)
-  const early = work && earlyWorker(code);
-  const shift = v % 5, start = role === 2 ? 32 + shift % 3 : (early ? 24 + v % 4 : 28 + v % 8) + 2 * trip;
-  const end = start + (role === 2 ? 24 + (v % 4) * 3 : STAY[(v >> 4) % STAY.length]);
-  const lunch = 47 + shift;
+  // w: 날마다 다른 0~63. v는 부호를 따라 고르게 늘어나 나서는 시(時)와 맞물리므로 따로 섞는다
+  const w = Math.imul((code & 63) + day * 64 + SALT, 0x9e3779b1) >>> 26, trip = role === 2 ? 2 : commuteSlots(code), shift = v % 5;
+  const start = role === 2 ? 32 + shift % 3 : leaveHour(code) * 4 + w % 4 + trip;
+  const end = start + (role === 2 ? 24 + (v % 4) * 3 : staySlots(leaveHour(code), w));
+  const lunch = 47 + shift, home = end + trip;
   if (work || role === 2 && !weekend && !vacation) {
-    const rows = [[start - 2*trip, HOME], [start - trip, LEAVE], [start, ARRIVE]];
-    if (work) rows.push([lunch, WORK], [lunch + 2, LUNCH]);
-    rows.push([end, work ? WORK : SCHOOL], [end + trip, RETURN], [end + 2*trip, BACK]);
-    if (v % 3 === 0 && end + 2*trip < 86) {
-      // A return at 20:45 goes straight into the evening errand.
-      if (end + 2*trip < 83) rows.push([83, HOME]);
-      rows.push([86, OUT]);
+    const rows = [[start - trip, HOME], ...travel(start - trip, trip, LEAVE, ARRIVE)];
+    if (work && lunch > start + 3) rows.push([lunch, WORK], [lunch + 2, LUNCH]);
+    rows.push([end, work ? WORK : SCHOOL], ...travel(end, trip, RETURN, BACK));
+    if (v % 3 === 0 && home < 86) {
+      // 집에 들렀다가 1~3시간 뒤에 45분~1시간 45분 나간다 (추정). 예전엔 모두 20:45~21:30이라 그 앞뒤로는 아무도 없었다
+      const out = Math.min(88, home + 4 + (v * 11 >> 2) % 9);
+      rows.push([out, HOME], [Math.min(94, out + 3 + (v * 7 >> 3) % 5), OUT]);
     }
     return [...rows, [96, HOME]];
   }
   const walk = morningWalk(code, v);
-  if (weekend) return restDay(v, walk);
-  const t = 34 + v % 26, evening = 68 + (v >> 2);
-  return [...walk, [t, HOME], [t + 5, OUT], [evening, HOME], [evening + 4, OUT], [96, HOME]];
+  return weekend ? homeDay(v, walk, [WEEKEND_OUT.o1, WEEKEND_OUT.o2], 28) : homeDay(v, walk, WEEKDAY_OUT, 32);
 }
 
 // One resident's day as routine rows: [from h, to h, activity, place, crowd, indoors, activity]
@@ -166,7 +180,40 @@ export function decodeCodes(buf) {
   return out;
 }
 
-export function decodeTile(buf) {
+// 60 ~ 74세의 일자리. 표본은 60세가 되면 취업자가 뚝 줄어(남 82.7 -> 49.8 %) 55 ~ 64세의 59.5 %, 65 ~ 79세의 38.2 %만 일했다.
+//   조사(경제활동인구조사 고령층 부가조사 2026년 5월, 보도)는 71.5 %, 47.8 %. 모자란 만큼 일하지 않는 사람에게 일을 준다: [나이 미만, 남, 여]의 몫.
+//   55 ~ 79세 남 68.1 %, 여 51.5 %도 같은 조사다. 5세 묶음으로 나눈 몫은 추정이다.
+//   일과 일터는 같은 4 km 타일에서 일하는 같은 성별의 60 ~ 79세에게서 빌린다. 집과 일터가 한 타일이라 표본 파일을 다시 굽지 않는다.
+export const OLDER_JOBS = [[65, .58, .342], [70, .34, .205], [75, .19, .13]];
+const roll = (n, k) => { let h = Math.imul(n ^ k, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); return (h ^ h >>> 16) >>> 0; };
+let jobList, seeks;
+function hireOlder(t, jobs) {
+  if (jobs !== jobList) { jobList = jobs; seeks = jobs.map(j => SEEKING.test(j)); }
+  const cell = v => Math.floor(v / 4000), lend = [[], []], wait = [];
+  for (let i = 0; i < t.id.length; i++) {
+    const age = t.sexage[i] & 127, f = t.sexage[i] >> 7;
+    if (age < 60 || age > 79) continue;
+    if (t.work[i]) { if (!seeks[t.job[i]]) lend[f].push(i); continue; }
+    const share = OLDER_JOBS.find(r => age < r[0])?.[1 + f] ?? 0;
+    if (roll(t.id[i], 0x2c1b3c6d) / 4294967296 < share) wait.push(i);
+  }
+  for (const i of wait) {
+    const x = cell(t.x[i]), z = cell(t.z[i]), pool = lend[t.sexage[i] >> 7];
+    let best = -1, near = Infinity;
+    // 몇 사람 가운데 일터가 집에서 가장 가까운 사람의 일을 빌린다
+    for (let k = 0, hit = 0; k < 12 && hit < 4 && pool.length; k++) {
+      const j = pool[roll(t.id[i], 0x9e37 + k) % pool.length];
+      if (cell(t.dx[j]) !== x || cell(t.dz[j]) !== z) continue;
+      hit++;
+      const d = Math.hypot(t.dx[j] - t.x[i], t.dz[j] - t.z[i]);
+      if (d < near) { near = d; best = j; }
+    }
+    if (best >= 0) { t.work[i] = t.work[best]; t.job[i] = t.job[best]; t.dx[i] = t.dx[best]; t.dz[i] = t.dz[best]; }
+  }
+  return t;
+}
+// jobs: 표본 색인의 직업 이름(meta.job). 주지 않으면 파일에 적힌 그대로다
+export function decodeTile(buf, jobs) {
   const n = buf.byteLength / 65;
   if (!Number.isInteger(n)) throw Error('Invalid census tile');
   let offset = 0;
@@ -177,7 +224,8 @@ export function decodeTile(buf) {
   };
   const [index,id,x,z,dx,dz,household,spouse,mother,father,home,work] = Array.from({length:12}, () => get(Int32Array));
   const [job,dong,school,unit,...chars] = Array.from({length:8}, () => get(Uint16Array));
-  return { index,id,x,z,dx,dz,household,spouse,mother,father,home,work,job,dong,school,unit,chars,sexage:get(Uint8Array) };
+  const tile = { index,id,x,z,dx,dz,household,spouse,mother,father,home,work,job,dong,school,unit,chars,sexage:get(Uint8Array) };
+  return jobs ? hireOlder(tile, jobs) : tile;
 }
 
 export const tileKey = (x,z) => Math.floor(x/8)+'_'+Math.floor(z/8);

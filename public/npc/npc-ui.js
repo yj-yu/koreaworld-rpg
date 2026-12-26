@@ -7,6 +7,7 @@ import { destinations, walkingPoint, selectedStop, outingReplies, outingTurn, fr
 import { previousCheckIn, checkInLines, homeWords, memoryLine, recallLine, promiseTurn, promiseHint, promiseReplies, rumourTurn, rumourReplies, discretionChoice } from './memory-lines.js';
 // 시민 서랍(대화, 소문, 관계도), 브라우저 AI 선택, 시민으로 살아보기. 메인 번들 밖 모듈이라 JS 예산에 들지 않는다.
 // src/npc/index.js가 템플릿을 읽은 뒤 불러오며, 필요한 함수와 상태(S, 게터와 세터)를 X로 넘긴다.
+import { sayAt } from './speech-bubble.js';
 import { isMeal } from '../lib/meal-options.js';
 import { trTpl, commuteAnchor, censusWorkplace } from './life-text.js';
 import { slotReward, workPay, hourly, accrue, noteAdvance, paidIv, newWageDay, dayPaidH, NEAR_WORK } from './life-pay.js';
@@ -1388,7 +1389,7 @@ export function create(X) {
       canStop(a) && sameLevel(a,st.pos) && !(a.talkT > 0) && !needsSpace(book[a.npc.uuid]?.bond,Date.now()));
     if (nb) {
       const op = S.citizens.flatMap(c => L.qa.map(k => c.anchors[k]).filter(t => t && (t.d = d2(toX(t.lon), toZ(t.lat), px, pz)) > 120 && t.d < 900)), to = op[hashString(nb.npc.uuid) % op.length], qx = to && toX(to.lon), qz = to && toZ(to.lat);
-      if (to) { life.q = { m: nb.npc, l: to.label, x: qx, z: qz }; onToast?.(trTpl(L.ask, [nb.npc.displayName, to.label], [1])); }
+      if (to) { life.q = { m: nb.npc, l: to.label, x: qx, z: qz }; sayAt(trTpl(L.ask, [nb.npc.displayName, to.label], [1]), () => ({ x: nb.x, y: (nb.y ?? st.pos.y) + 2, z: nb.z }), onToast, 'info', nb.npc); }
       life.qT = 0;
     }
     if (q && d2(q.x, q.z, px, pz) <= 30) { life.q = null; pAff.set(q.m.uuid, cl((pAff.get(q.m.uuid) || 0) + .2, 0, 1)); pay(60, 3e3, q.m, fmtTpl(L.qmem, [q.l])); onToast?.(trTpl(L.qdone, [q.m.displayName])); }

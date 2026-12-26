@@ -6,8 +6,9 @@ node scripts/compress-heroes.mjs public/models/heroes/myeongdong-cathedral.glb
 Optional arguments after -- are an output directory and the word preview.
 +Z faces the entrance, in metres. The existing MYEONGDONG_SPEC defines the
 four collision volumes and map rotation. OSM way 210335697 (OpenStreetMap
-contributors, ODbL) confirms the building and 23 m nave but has a different
-apse outline. This model follows the game's existing footprint there.
+contributors, ODbL) confirms the building and 23 m nave. The satellite picture
+shows verdigris roofs all over and a choir that ends in half a decagon, with a
+low ambulatory round the high apse.
 
 Facade proportions, glazing colours and night exposure are estimates.
 Visual references (Wikimedia Commons, no borrowed textures or geometry):
@@ -28,9 +29,11 @@ from mathutils import Vector
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = json.loads((ROOT/'public/data/landmarks-meta.json').read_text())['specs']['MYEONGDONG_SPEC']
 TAU = math.tau
+CHOIR = SPEC['choir'][1]                                         # half width, and radius of the apse
+APSE = SPEC['choir'][2]+CHOIR*math.cos(math.radians(18))        # z of its centre
 RED, UMBER, RUBBLE = 0xA66A56, 0x86523F, 0x72625C
 GREY, PALE, CHARCOAL = 0x827E76, 0xA29A8B, 0x544C49
-STONE, GRANITE, SLATE = 0xBBAD99, 0x9D9586, 0x444648
+STONE, GRANITE, ROOF = 0xBBAD99, 0x9D9586, 0x87A192
 COPPER, BRONZE, OAK = 0x789581, 0x584537, 0x562F27
 
 
@@ -335,40 +338,85 @@ def shell(rect, height, color=RED):
     world.box(stone, (x0+x1)/2, .60, (z0+z1)/2, x1-x0, height-.60, z1-z0, color)
 
 
+def apse(radius):
+    # Half a decagon behind the choir, turning the way frustum() winds.
+    return [(radius*math.sin(t), APSE-radius*math.cos(t))
+            for t in (math.radians(90-36*i) for i in range(6))]
+
+
+def ring(b, low, high, color):
+    # Walls or roof slopes between two rims of (x, z) points and a height each.
+    (p, y), (q, h) = low, high
+    for i in range(1, len(p)):
+        a, c, d, e = p[i-1], p[i], q[i], q[i-1]
+        pts = [(a[0], y, a[1]), (c[0], y, c[1]), (d[0], h, d[1]), (e[0], h, e[1])]
+        b.add(pts if math.dist(d, e) > .01 else pts[:3], color)
+
+
+def choir_end():
+    outer, inner = apse(CHOIR), apse(5.6)
+    wide = apse(CHOIR+.5)
+    ring(trim, (wide, -1.5), (wide, .60), GRANITE)
+    ring(trim, (wide, .60), (outer, .60), GRANITE)
+    ring(stone, (outer, .60), (outer, 10.5), RED)
+    ring(stone, (inner, 13.0), (inner, 17.55), RED)
+    ring(trim, (apse(CHOIR+.16), 10.24), (apse(CHOIR+.16), 10.49), CHARCOAL)
+    ring(trim, (apse(5.82), 17.24), (apse(5.82), 17.49), CHARCOAL)
+    ring(trim, (apse(CHOIR+.2), 10.48), (apse(5.58), 13.04), ROOF)
+    ring(trim, (apse(5.97), 17.51), ([(0, APSE)]*6, 23.04), ROOF)
+    for i in range(5):
+        t = math.radians(72-36*i)
+        nx, nz = math.sin(t), -math.cos(t)
+        for radius, y, width, h in [(CHOIR, 2.6, 2.7, 6.9), (5.6, 13.45, 1.66, 3.5)]:
+            d = radius*math.cos(math.radians(18))
+            window(Front(d*nx, APSE+d*nz, nx, nz), 0, y, width, h)
+    for i in range(6):
+        t = math.radians(90-36*i)
+        f = Front(CHOIR*math.sin(t), APSE-CHOIR*math.cos(t), math.sin(t), -math.cos(t))
+        pier(f, 0, .72, 10.9)
+        frustum(trim, f.x+.1*f.nx, f.z+.1*f.nz, 10.9, .44, .05, 1.3, 4, COPPER)
+        Front(5.6*math.sin(t), APSE-5.6*math.cos(t), math.sin(t), -math.cos(t)).box(
+            stone, 0, 12.9, .05, .44, 4.4, .24, GREY)
+    frustum(trim, 0, APSE, 22.9, .30, .04, 1.5, 6, COPPER)
+
+
 def church_body():
     for rect in ('nave', 'tran', 'choir', 'tower'):
         x0, x1, z0, z1 = SPEC[rect]
+        if rect == 'choir':
+            z0 = APSE+.5
         world.box(trim, (x0+x1)/2, -1.5, (z0+z1)/2, x1-x0+1., 2.10, z1-z0+1., GRANITE)
     nx0, nx1, nz0, nz1 = SPEC['nave']
     tx0, tx1, tz0, tz1 = SPEC['tran']
-    ax0, ax1, az0, az1 = SPEC['choir']
+    az1 = SPEC['choir'][3]
     span = nz1-nz0
     mid = (tz0+tz1)/2
     shell(SPEC['nave'], 10.5)
     shell(SPEC['tran'], 17.55)
-    shell(SPEC['choir'], 10.5)
+    shell([-CHOIR, CHOIR, APSE, az1], 10.5)
+    choir_end()
     # Continuous high nave, pitched transept and rear chancel.
-    shell([-5.6, 5.6, -30, nz1], 17.55)
-    world.slab(stone, [(-5.6, 17.55), (5.6, 17.55), (0, 23)], -30, nz1, RED)
+    shell([-5.6, 5.6, APSE, nz1], 17.55)
+    world.slab(stone, [(-5.6, 17.55), (5.6, 17.55), (0, 23)], APSE, nz1, RED)
     across = Front(0, mid, 1, 0)
     half = (tz1-tz0)/2
     across.slab(stone, [(-half, 17.55), (half, 17.55), (0, 23)], tx0, tx1, RED)
     for side in (-1, 1):
         def slope(f, start, end, ridge, a, b, height):
             f.slab(trim, [(a*side, height-.17), (b*side, ridge-.17),
-                          (b*side, ridge), (a*side, height)][::-side], start, end, SLATE)
-        slope(world, -30.18, nz1+.14, 23.04, 5.97, 0, 17.51)
+                          (b*side, ridge), (a*side, height)][::-side], start, end, ROOF)
+        slope(world, APSE, nz1+.14, 23.04, 5.97, 0, 17.51)
         slope(across, tx0-.20, tx1+.20, 23.06, half+.22, 0, 17.51)
         slope(world, nz0, nz1+.18, 13.07, 11.34, 5.58, 10.48)
-        slope(world, az0, az1, 13.04, 15.7, 5.58, 10.48)
+        slope(world, APSE, az1, 13.04, CHOIR+.2, 5.58, 10.48)
         # Close the triangular space between each lean-to and its side wall.
-        for outer, start, end in [(11., nz0, nz1), (15.5, az0, az1)]:
-            world.slab(stone, [(side*5.6, 10.5), (side*outer, 10.5),
-                               (side*5.6, 13.03)][::side], start, end, RED)
+        for outer, start, end in [(11., nz0, nz1), (CHOIR, APSE, az1)]:
+            world.slab(stone, [(side*5.6, 10.3), (side*outer, 10.3),
+                               (side*5.6, 12.80)][::side], start, end, RED)
         # Stone verge, coping, occasional narrow dormers on the aisle slope.
         for x, y, z, d, width in [(11, 10.37, (nz0+nz1)/2, span, .43),
                                   (5.60, 17.30, (nz0+nz1)/2, span, .34),
-                                  (15.5, 10.40, (az0+az1)/2, az1-az0, .31)]:
+                                  (CHOIR, 10.40, (APSE+az1)/2, az1-APSE, .31)]:
             world.box(trim, x*side, y, z, width, .25, d, CHARCOAL)
         # Front wings and staircase turrets flanking the west tower.
         face = Front(0, nz1)
@@ -413,21 +461,14 @@ def church_body():
             pier(tran, off*(half-.46), .70, 17.78)
             frustum(trim, side*15.50, mid+off*(half-.46), 17.78, .47, .04, 1.85, 4, COPPER)
         # Side door with oculus next to the transept.
-        flank = Front(side*15.5, 0, side, 0)
+        flank = Front(side*CHOIR, 0, side, 0)
         door(flank, side*13.20, 1.83)
         rose(flank, side*13.20, 7.67, 1.12)
-        for i in range(4):
-            axis = side*(18.23+i*5.02)
-            window(flank, axis, 2.87, 2.25, 6.28)
-            pier(flank, axis-side*2.52, .62, 10.46)
+        window(flank, side*18.45, 2.87, 2.25, 6.28)
+        pier(flank, side*15.75, .62, 10.46)
         for i in range(3):
             flank.box(trim, side*13.2, -.38, .62+i*.36, 3.35+i*.47, .90-i*.17, .36, STONE)
-    rear = Front(0, az0, 0, -1)
-    for i in range(-2, 3):
-        window(rear, 5.61*i, 2.16, 2.22, 6.69)
-    # Return of the rear aisle roof below the nave gable.
-    world.slab(trim, [(-5.70, 10.43), (5.70, 10.43), (5.70, 11.32), (-5.70, 11.32)], az0, -29.94, SLATE)
-    world.box(trim, 0, 22.91, (-30+nz1)/2, .25, .17, nz1+30., BRONZE)
+    world.box(trim, 0, 22.91, (APSE+nz1)/2, .25, .17, nz1-APSE, BRONZE)
 
 
 def clock(f):

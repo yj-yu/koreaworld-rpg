@@ -5,6 +5,7 @@
 //   (ODbL). Heights of the rim are raised towards the surveyed 182 m of the peak and the published 90 m of the bowl floor (Korea Heritage
 //   Service, natural monument 420). ESTIMATED: the raised heights between those two, teeth of the rim, profile and gullies of the cliffs.
 import { hash } from './kit.js';
+import { near as nearSanbang, paint as paintSanbang } from './sanbang-ground.js';
 const { hypot, atan2, sin, cos, PI, min, max, floor, abs } = Math;
 export const sm = (a, b, t) => { t = max(0, min(1, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const vn = (x, y, s = 0) => { const i = floor(x), j = floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b); return (hash(i, j, s) * (1 - u) + hash(i + 1, j, s) * u) * (1 - v) + (hash(i, j + 1, s) * (1 - u) + hash(i + 1, j + 1, s) * u) * v; };
@@ -54,6 +55,7 @@ export const CANOLA = { x: -4695, z: 456140, r: 105, box: [-4766, 456046, -4608,
 export function inCanola(x, z) { let c = false; for (let i = 0, j = CAN.length - 2; i < CAN.length; j = i, i += 2) { const a = CAN[i + 1], b = CAN[j + 1]; if ((a > z) !== (b > z) && x < (CAN[j] - CAN[i]) * (z - a) / (b - a) + CAN[i]) c = !c; } return c; }
 /** heights and cover of a terrain tile (n x n points, cell metres apart, first point x0, z0), changed in place */
 export function paint(x0, z0, n, cell, heights, cover) {
+  if (nearSanbang(Math.round((x0 + 20) / 1000), Math.round((z0 + 20) / 1000))) return paintSanbang(x0, z0, n, cell, heights, cover);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = x0 + i * cell, z = z0 + j * cell, q = j * n + i, c = cover[q];
     if (abs(x - IL.x) < IL.r && abs(z - IL.z) < IL.r) { const [r, b] = polar(x, z); cover[q] = hypot(x - DECK.x, z - DECK.z) < 14 ? 0 : r < rim(b) ? 2 : ilchulCover(x, z, c); /* 0: no tufts through the deck */ heights[q] = ilchul(x, z, heights[q], c === 3); }
@@ -62,4 +64,4 @@ export function paint(x0, z0, n, cell, heights, cover) {
   }
 }
 /** Tiles (1 km) that paint() changes */
-export const near = (tx, tz) => (tz === 455 || tz === 456) && (tx === -4 || tx === -3) || tz === 449 && tx === -42 || tz === 456 && tx === -5;
+export const near = (tx, tz) => (tz === 455 || tz === 456) && (tx === -4 || tx === -3) || tz === 449 && tx === -42 || tz === 456 && tx === -5 || nearSanbang(tx, tz);

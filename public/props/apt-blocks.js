@@ -11,7 +11,9 @@
 // 서울 청크(manifest에 있는 청크)의 높이 24~110m 판상 동(길이 ≥ 폭 × 2, 폭 8~25m): 북쪽 긴 벽의 계단,승강기실 탑과 옥탑, 1층 현관. 자리,색,크기 모두 추정(실측 아님)
 //   탑: 현관 캐노피(src/civic-props.js: 북향 20m+ 변을 약 24m 간격으로 나눈 칸 가운데)와 같은 자리, 짧은 변은 9m+ 가운데, 폭 4.4m, 벽에서 1.1m 돌출, 옥상 위 2.4m까지(옥탑, 건물 안 3.2m).
 //     양옆 기둥벽 사이 0.3m 들어간 유리 띠, 층마다 벽판과 층 띠(창 밑 물끊기), 흰 창틀. 앞 2.5m까지 건물,길 밖이고 변 안에 들어갈 때만
-//   현관: 디딤판, 옆벽, 차양(civic 캐노피 판과 기둥을 감쌈), 등, 유리문. 밤에는 등과 문 안쪽이 밝음. 충돌체 없음(지방 계단실 띠와 같음)
+//   현관: 디딤판, 옆벽(단지마다 화강석 두 가지 또는 도장), 차양(civic 캐노피 판과 기둥을 감쌈), 등, 유리 자동문과 옆의 공동현관 호출기, 옆벽 안쪽의 우편함.
+//     앞에 포장된 참과 옆으로 내려가는 경사로(기울기 1:12 목표, 길이 1.8~4.8m), 스테인리스 손잡이 난간. 길이나 건물이 있거나 땅이 참보다 높으면 경사로 생략.
+//     밤에는 등, 문 안쪽 홀(천장, 벽, 승강기 문)이 밝음. 모두 추정. 충돌체 없음(지방 계단실 띠와 같음)
 //   그리기: 거리 상자 공용 메시(public/props-ext/box-pool.js)로 넘김, 그리기 호출 +0, 상자 하나에 삼각형 12. 세부는 36m, 95m 안에서만
 //   세대 경계벽: 워커 발코니 띠(충돌체 ledge)마다 유리 셰이더(px.1.1.glsl balcony sashes)와 같은 칸에 세로 벽 하나. 폭 0.45m, 벽에서 0.34m 돌출, 180m 안 앞쪽만.
 //     단지(450m 칸 해시)마다 한 색: 흰 벽 그대로 또는 가라앉은 도장색. 폭,돌출,색,비율 모두 추정
@@ -90,13 +92,15 @@ export function make(L) {
   }
   // 서울 탑 색(선형). WALL = 같은 동 발코니 난간벽 색(워커 bc: 외벽색 × 0.3 + 0.6, 동마다 차이가 작음)을 상자 재질 밝기에 맞춘 값, 눈대중 추정
   const WALL = [0.57, 0.55, 0.51], SPAN = [0.5, 0.482, 0.447], EDGE = [0.35, 0.337, 0.312], FOOT = [0.15, 0.125, 0.115], FRAME = [0.72, 0.73, 0.73], METAL = [0.05, 0.055, 0.06], STEP = [0.36, 0.355, 0.34];
-  const GLASS = [0.085, 0.145, 0.245], PANE = [[0.05, 0.08, 0.13], [0.12, 0.2, 0.32], [0.24, 0.27, 0.29]], LOBBY = [0.085, 0.09, 0.08], LAMP = [0.95, 0.9, 0.78], WARM = [1, 0.62, 0.32], GLOW = 5;
+  const GLASS = [0.085, 0.145, 0.245], SKY = [0.158, 0.174, 0.19], PANE = [[0.13, 0.142, 0.154], [0.2, 0.217, 0.235], [0.27, 0.28, 0.285]], LAMP = [0.95, 0.9, 0.78], WARM = [1, 0.62, 0.32], GLOW = 5;
+  // 계단실 유리(하늘이 흐리게 비친 회청색), 옆벽 석재, 홀 벽,바닥,천장, 우편함, 난간. 유리문은 box-surface.js가 두께 187.3mm로 알아봄
+  const PORTAL = [WALL, [0.3, 0.29, 0.275], [0.2, 0.185, 0.17], [0.34, 0.3, 0.255]], HALL = [0.2, 0.18, 0.15], TILE = [0.13, 0.115, 0.095], RAIL = [0.42, 0.43, 0.44], POST = [0.3, 0.305, 0.31], DARK = [0.016, 0.018, 0.02];
   // 보이는 거리(m, 카메라에서 탑까지): 층 띠와 유리 색 변화, 층 사이 벽판과 현관, 나머지(몸통, 유리 띠, 옥탑)는 배치 반경까지
   const NEAR = 36, MID = 95, FAR = 1e4;
   // 단지 = 450m 칸(추정): 같은 단지의 경계벽과 측벽은 같은 색,같은 무늬
   const estate = (b, k) => rnd(Mround(b.x0 / 450) + k * 31, Mround(b.z0 / 450) - k * 17);
   const FIN = [WALL, [0.25, 0.235, 0.21], [0.19, 0.225, 0.265], [0.25, 0.185, 0.15], [0.22, 0.24, 0.205], [0.23, 0.23, 0.23], WALL, [0.32, 0.305, 0.275]], FINS = 180;
-  const PAINT = FIN.map(c => c === WALL ? [0.3, 0.295, 0.28] : c), STONE = [[0.115, 0.105, 0.095], [0.13, 0.13, 0.13], [0.15, 0.115, 0.09]], GABLE = 500;
+  const PAINT = FIN.map(c => c === WALL ? [0.3, 0.295, 0.28] : c), STONE = [[0.115, 0.105, 0.095], [0.13, 0.13, 0.13], [0.15, 0.115, 0.09]], GABLE = 500, DUSK = 0.3;
   // 측벽 한 면: put(가운데에서 옆으로, 밑, 폭, 높이, 색, 앞면 돌출, 보이는 거리)
   const gable = (b, l, g, top, put) => {
     const col = PAINT[Math.floor(estate(b, 0) * 8) % 8], pale = col.map((c, i) => (c + WALL[i]) / 2), kind = estate(b, 1), foot = g + 3.3, low = foot + 0.22, cap = top - 7.2, h = cap - low;
@@ -179,27 +183,63 @@ let parts;
             const g = Mmin(...[-2.2, 0, 2.2].map(o => H(...at(t + o, 1.1)))), rows = Mmax(1, Mround((top - 0.9 - gc) / 2.9)), fh = (top - 0.9 - gc) / rows;
             // 벽면 d0~d1을 채우는 상자, o = 탑 가운데에서 옆으로
             const put = (o, d0, d1, y, sx, sy, col, r, f) => { box(t + o, (d0 + d1) / 2, y, sx, sy, d1 - d0, col, r); if (f) parts[parts.length - 1].glow = f; };
+            const lit_ = (o, d, y, sx, sy, col, f) => { put(o, 0.8, d + 0.002, gd + y, sx, sy, col, f > 0.3 ? MID : NEAR, f); parts[parts.length - 1].dark = 1; };
             const gd = Mmax(...[-1.2, 0, 1.2].flatMap(o => [1.2, 2.1].map(d => H(...at(t + o, d))))) + 0.12;
             const yc = Mmax(Mmin(H(...at(t, 1.2)) + 2.6, gc + fh - 0.45), gd + 2.38); // civic 현관 판 높이와 같은 식
+            const stone = PORTAL[Math.floor(estate(b, 4) * 4) % 4];
             for (const e of [-1, 1]) {
               put(e * 1.59, -0.1, 1.1, g - 0.4, 1.22, top - g + 0.4, WALL, FAR);
-              put(e * 1.59, 0, 1.13, g - 0.4, 1.26, gd + 0.75 - g + 0.4, FOOT, NEAR + 20);
-              put(e * 1.42, 1, 2.4, g - 0.4, 0.42, yc - g + 0.4, WALL, MID); // 현관 옆벽
+              put(e * 1.59, 0, 1.13, g - 0.4, 1.26, gd + 0.45 - g + 0.4, FOOT, NEAR + 20);
+              put(e * 1.42, 1, 2.4, g - 0.4, 0.42, yc - g + 0.4, stone, MID); // 현관 옆벽
               put(e * 0.95, 0.7, 0.86, yc, 0.08, top - yc, FRAME, NEAR + 20); // 창틀 세로 테
             }
-            put(0, -0.1, 0.8, g - 0.4, 1.98, top - g + 0.4, GLASS, FAR);
+            put(0, -0.1, 0.8, g - 0.4, 1.98, top - g + 0.4, SKY, FAR);
             put(0, 0.7, 0.86, yc, 0.07, top - yc, FRAME, MID);
             box(t, -1.05, top, 4.42, 2.2, 4.32, WALL, FAR);
             box(t, -1.05, top + 2.2, 4.72, 0.22, 4.62, EDGE, FAR);
             // 현관: 디딤판, 차양과 테, 밑면 등, 유리문(어두운 테, 불 켜진 안쪽, 손잡이)
-            put(0, 0.7, 2.75, gd - 0.7, 2.72, 0.7, STEP, MID);
+            // 참과 경사로의 바깥 끝(주차선은 3.5m부터)
+            const OUT = [-1.4, 1.4].some(o => { const q = at(t + o, 3.55); return hit(...q) || rd(...q, 0.1, 7) || H(...q) > gd - 0.02; }) ? 2.75 : 3.5;
+            put(0, 0.7, OUT, gd - 0.7, 2.9, 0.7, STEP, MID);
             put(0, 0.8, 2.46, yc - 0.03, 3.5, 0.34, WALL, MID);
             put(0, 0.8, 2.5, yc + 0.31, 3.58, 0.12, METAL, NEAR + 20);
+            const dh = Mmin(2.3, yc - gd - 0.12);
             put(0, 0.7, 0.84, gd, 1.98, yc - gd, METAL, MID);
-            for (const e of [-1, 1]) put(e * 0.45, 0.8, 0.86, gd + 0.12, 0.78, 1.93, LOBBY, MID, 0.4);
-            put(0, 0.8, 0.86, gd + 2.12, 1.68, Mmax(0.12, yc - gd - 2.2), LOBBY, NEAR, 0.5);
+            put(0, 0.6627, 0.85, gd + 0.02, 1.9, dh, STEP, MID);
             put(0, 1.45, 1.75, yc - 0.07, 0.9, 0.05, LAMP, NEAR, 1);
-            for (const e of [-1, 1]) put(e * 0.13, 0.84, 0.92, gd + 0.75, 0.035, 0.6, FRAME, NEAR);
+            for (const e of [-1, 1]) put(e * 0.11, 0.86, 0.9, gd + 0.75, 0.03, 0.6, RAIL, NEAR);
+            // 밤에만 유리문 앞에 겹치는 밝은 홀: 뒷벽 두 짝, 바닥, 천장 등, 승강기 문
+            for (const e of [-1, 1]) lit_(e * 0.45, 0.858, 0.55, 0.8, dh - 0.86, HALL, 0.36);
+            for (const e of [-1, 1]) lit_(e * 0.45, 0.858, 0.1, 0.8, 0.45, TILE, 0.07);
+            lit_(0, 0.86, dh - 0.31, 1.7, 0.3, TILE, 0.15);
+            lit_(0.42, 0.862, dh - 0.24, 0.5, 0.07, LAMP, 1);
+            lit_(-0.47, 0.861, 0.5, 0.6, 1.4, TILE, 0.05);
+            for (const o of [-0.605, -0.335]) lit_(o, 0.863, 0.52, 0.255, 1.32, RAIL, 0.12);
+            lit_(0, 0.865, 1.33, 1.7, 0.09, RAIL, 0.3);
+            // 호출기: 문 옆 기둥의 스테인리스 판, 어두운 화면과 자판
+            put(1.095, 1.1, 1.125, gd + 1.05, 0.17, 0.42, RAIL, NEAR);
+            put(1.095, 1.12, 1.13, gd + 1.31, 0.12, 0.11, DARK, NEAR, 0.12);
+            put(1.095, 1.12, 1.13, gd + 1.1, 0.1, 0.16, POST, NEAR);
+            // 우편함: 옆벽 안쪽에 두 칸 폭, 여섯 줄. 줄 사이 틈과 투입구
+            const mail = (d0, d1, y, w, h, col) => put(-1.21 + w / 2, d0, d1, gd + y, w, h, col, NEAR);
+            mail(1.29, 2.23, 0.83, 0.05, 0.96, METAL);
+            for (let i = 0; i < 6; i++) for (const d of [1.3, 1.615, 1.93]) mail(d, d + 0.29, 0.845 + i * 0.158, 0.062, 0.14, RAIL);
+            // 경사로: 참에서 벽을 따라 내려감. 땅이 낮아지는 쪽부터, 길과 건물 밖이고 땅이 경사면보다 솟지 않을 때만
+            const fall = [-1, 1].map(e => { const h = gd - H(...at(t + e * 3.6, 2.95)); return [e, h, Mmax(1.8, Mmin(4.8, h * 12))]; }).sort((p, q) => p[1] - q[1]);
+            if (OUT > 3) for (const [e, , run] of fall) {
+              const end = 1.45 + run, y1 = H(...at(t + e * end, 2.95)) + 0.02, h = gd - y1;
+              if (h < 0.06 || h > 0.75 || t + e * end < 0.3 || t + e * end > l - 0.3) continue;
+              if ([1.5, 1.45 + run / 2, end + 0.4].some(o => [2.42, 3.55].some(d => { const q = at(t + e * o, d); return hit(...q) || rd(...q, 0.1, 7) || (o < end && H(...q) > gd - h * (o - 1.45) / run + 0.05); }))) continue;
+              const side = e * sg, tilt = Math.atan2(-h, run) * -side, len = Math.hypot(run, h), mid = 1.45 + run / 2;
+              const slope = (d0, d1, up, th, col, r) => { put(e * mid, d0, d1, gd - h / 2 + up - th / 2, len, th, col, r); parts[parts.length - 1].tilt = tilt; };
+              slope(2.46, OUT, -0.2, 0.4, STEP, MID);
+              slope(OUT - 0.09, OUT, 0.05, 0.12, FRAME, NEAR);
+              for (const u of [0.48, 0.85]) slope(OUT - 0.07, OUT - 0.02, u, 0.05, RAIL, NEAR + 20);
+              for (const u of [0.48, 0.85]) put(e * 1.24, OUT - 0.07, OUT - 0.02, gd + u - 0.025, 0.45, 0.05, RAIL, NEAR + 20);
+              const n = Mmax(2, Mround(run / 1.2) + 1);
+              for (let i = 0; i <= n; i++) { const o = i ? run * (i - 1) / (n - 1) : -0.42; put(e * (1.45 + o), OUT - 0.07, OUT - 0.02, gd - h * Mmax(0, o) / run - 0.05, 0.05, 0.9, RAIL, NEAR + 20); }
+              break;
+            }
             // 계단 창: 반층 높이마다 유리 띠를 열어 두고 그 사이를 벽판으로 막음, 창 밑에 층 띠 겸 물끊기, 몇 곳은 유리 색이 다름(반쯤 열린 창, 블라인드)
             let low = yc + 0.4;
             for (let r = 1; r < rows; r++) {
@@ -221,7 +261,7 @@ let parts;
   const placeAptBlocks = o => L.run(placeAptBlocksSteps(o));
   const buildGeometry = () => mergeParts([[new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), [1, 1, 1]]]);
   const create = o => {
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3(), roll = new THREE.Quaternion(), ahead = new THREE.Vector3(0, 0, 1);
     const schools = makeSchools(L).attach(o), churches = makeChurches(L).attach(o);
     const KEY = 'apt-seoul', frames = typeof requestAnimationFrame === 'function';
     let pool = null, M = null, C = null, S = [], shown = [], lit = 0, px, pz;
@@ -233,14 +273,14 @@ let parts;
       px = x; pz = z; lit = night(); shown = [];
       for (const t of S) {
         const dx = x - t.x, dz = z - t.z, d = Math.hypot(dx, dz), front = dx * t.nx + dz * t.nz > 0;
-        for (const it of t.seoul) if (d < it.r && (front || it.r === FAR)) shown.push(it);
+        for (const it of t.seoul) if (d < it.r && (front || it.r === FAR) && !(it.dark && lit < DUSK)) shown.push(it);
       }
       const n = shown.length;
       if (!n && !pool) return;
       pool ||= boxPool(THREE, o.scene);
       if (!M || M.length < n * 16) { M = new Float32Array(n * 20); C = new Float32Array(n * 4); }
       shown.forEach((it, i) => {
-        it.m ||= m4.compose(v.set(it.x, it.y + it.s[1] / 2, it.z), q.setFromAxisAngle(up, it.yaw), sc.set(...it.s)).toArray();
+        it.m ||= m4.compose(v.set(it.x, it.y + it.s[1] / 2, it.z), it.tilt ? q.setFromAxisAngle(up, it.yaw).multiply(roll.setFromAxisAngle(ahead, it.tilt)) : q.setFromAxisAngle(up, it.yaw), sc.set(...it.s)).toArray();
         M.set(it.m, i * 16); tone(it, i);
       });
       pool.set(KEY, M, C, n);
@@ -270,6 +310,7 @@ let parts;
       schools.update(p); churches.update(p);
       if (!pool || !S.length || !p) return;
       if (Math.hypot(p.x - px, p.z - pz) > 12) show(p.x, p.z);
+      else if (Math.abs(night() - lit) > 0.04 && night() < DUSK !== lit < DUSK) show(p.x, p.z);
       else if (Math.abs(night() - lit) > 0.04) { lit = night(); shown.forEach((it, i) => { if (it.glow) tone(it, i); }); pool.set(KEY, M, C, shown.length); }
     };
     return api;

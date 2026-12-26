@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { winterParts, conePoint, hueOf, lawnDry, isGrass, isMound, isTomb, inTurf, STRAW } from '../public/props-ext/plaza-season.js';
+import { winterParts, conePoint, hueOf, lawnDry, isGrass, isMound, isTomb, inTurf, isLawn, strawOf, LAWNS, STRAW } from '../public/props-ext/plaza-season.js';
 
 // 색 분류: 꽃, 붉은 잎, 연두 잎은 잡고 솔잎, 목재, 화강석은 건드리지 않는다 (선형 0~255, gen_city_plazas.py 팔레트)
 assert.equal(hueOf(0x86, 0x0d, 0x1a), 'f'); assert.equal(hueOf(0xbe, 0x6f, 0x0d), 'f'); assert.equal(hueOf(0xde, 0xde, 0xce), 'f'); assert.equal(hueOf(0x52, 0x1a, 0x6f), 'f');
@@ -59,6 +59,17 @@ assert.ok(!isGrass(.03, .09, .04, 1) && !isGrass(.16, .27, .07, 0) && !isGrass(.
 
 const tomb = await field('tomb-namyangju-gwangneung', c => isMound(c[0], c[1], c[2]));
 assert.ok(tomb.n > 500 && tomb.n < tomb.all / 4 && isTomb('lm-near-tomb-namyangju-gwangneung') && !isTomb('lm-near-ddp') && !isMound(.1, .2, .12), 'royal tomb turf ' + JSON.stringify(tomb));
+
+// Other places whose lawn is painted with vertex colours: every listed model exists, has a lawn that turns to straw, and evergreen or painted green stays
+const metas = JSON.parse(fs.readFileSync('public/data/landmarks-meta.json', 'utf8')).meta;
+for (const id of LAWNS) assert.ok(metas.some(e => e.id === id && e.glb), id + ' has no model');
+for (const id of ['sejong-government-complex-south', 'songdo-world-writing-museum', 'asan-medical', 'pangyo3-a4']) {
+  const d = await io.read(`public/${metas.find(e => e.id === id).glb}`); let n = 0, all = 0;
+  for (const m of d.getRoot().listMeshes()) for (const p of m.listPrimitives()) { const C = p.getAttribute('COLOR_0'), N = p.getAttribute('NORMAL'); if (C && N) for (let i = 0; i < C.getCount(); i++) { const [r, g, b] = C.getElement(i, []); all++; if (isLawn(r, g, b, N.getElement(i, [])[1])) n++; } }
+  assert.ok(n > 40 && n < all / 8, id + ' lawn ' + JSON.stringify({ n, all }));
+}
+assert.ok(!isLawn(.05, .25, .13, 1) && !isLawn(.05, .13, .04, 1) && !isLawn(.19, .22, .1, .2) && !isLawn(.6, .6, .55, 1), 'waterproof paint, pines, slopes and stone stay');
+assert.ok(isTomb('lm-near-hapcheon-okjeon-tumuli'), 'burial mounds follow the season'); { const [r, g, b] = strawOf(.2); assert.ok(r > g && g > b * 2 && r < .4, 'straw'); }
 
 // Royal tombs in Seoul: mound and terrace turf is found by the same colour rule, in a shader put behind the one the model already has
 const { growTurf, SUMMER: G, WINTER: W } = await import('../public/palaces/turf.js');

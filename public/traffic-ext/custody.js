@@ -21,6 +21,7 @@ import { doorway } from '../life/building-door.js';
 import { casualties as CA, HIPS, ALONE } from '../life/casualties.js';
 import { createDowned } from './custody-ambulance.js';
 import { wayIn } from './drive-in.js';
+import { sayAt } from '../npc/speech-bubble.js';
 import { RIGHTS, spoken } from '../life/rights.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, ceil, PI } = Math;
@@ -66,10 +67,13 @@ export function createService(c) {
   const letGo = j => { if (st.seat === j.seat) st.seat = null; if (st.stay === j) st.stay = null; j.seat = null; };
   const say = (j, title, line = '') => { if (j.skip) return; j.line = line; card.show({ title, line: j.words || line, onPress: j.off ? () => { j.skip = true; card.hide(); } : null }); }; // 태운 차가 출발하기 전에는 건너뛸 수 없다
 
-  /** 권리 고지: 한 문장씩 카드의 둘째 줄에 말한다. 걷고 타는 일은 그대로 이어진다. 차가 떠나기 전에 다 말한다(story가 also를 기다린다) */
+  /** 권리 고지: 한 문장씩 경찰관 곁의 말풍선으로 말한다. 경찰관이 화면에 없으면 안내의 둘째 줄에. 걷고 타는 일은 그대로 이어진다. 차가 떠나기 전에 다 말한다(story가 also를 기다린다) */
   function* recite(j) {
     if (j.told) return; j.told = true;
-    for (const s of RIGHTS(j.why)) { j.words = s; if (!j.off) card.text(null, s); yield* wait(j, spoken(s)); }
+    for (const s of RIGHTS(j.why)) {
+      j.words = ''; sayAt(s, () => { const o = j.b?.o; return o?.parent && o.visible ? { x: o.position.x, y: o.position.y + 2, z: o.position.z } : null; }, () => { j.words = s; }, 'must', j);
+      if (!j.off) card.text(null, j.words || j.line || ''); yield* wait(j, spoken(s));
+    }
     j.words = ''; if (!j.off) card.text(null, j.line || '');
   }
 

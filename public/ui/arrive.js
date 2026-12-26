@@ -4,20 +4,38 @@ import { loadRoom, scene } from './room-transition.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
+// Files of the game on their way, from the press of the start button until the screen is gone. Many modules can't say that they are busy.
+// Sounds and other servers (weather, other players) are not part of the picture.
+let coming = 0;
+export function countFiles() {
+  const W = globalThis, plain = W.fetch, home = new URL('.', document.baseURI).href;
+  const mine = W.fetch = function (u, o) {
+    const p = plain.call(this, u, o), url = new URL(u?.url ?? u, home).href;
+    if (!url.startsWith(home) || url.startsWith(home + 'sfx/')) return p;
+    coming++;
+    const end = () => { coming--; };
+    p.then(end, end);
+    return p;
+  };
+  void W.__koopPlay?.then(() => { if (W.fetch === mine) W.fetch = plain; });
+}
+
 // Work still to come around the player. `need` lists things that must exist first (a body, the cars): each counts as several jobs.
 export function remaining(G, props = [], need = []) {
   const s = G.streamer.stats();
-  return s.inFlight + s.queued + s.commitQueueLen + Math.min(6, G.streamer.pendingUploads || 0) + (globalThis.__koopWork?.pending || 0) + (G.renderer?.unfinished || 0) // things left out while the new renderer builds their shaders
+  return s.inFlight + s.queued + s.commitQueueLen + Math.min(6, G.streamer.pendingUploads || 0) + (globalThis.__koopWork?.pending || 0) + (G.renderer?.unfinished || 0) + coming // things left out while the new renderer builds their shaders
     + props.reduce((n, p) => n + (p?.busy ? 1 : 0), 0) + need.reduce((n, f) => n + (f() ? 0 : 4), 0);
 }
 
-// Resolves true once nothing is left for `calm` drawn frames in a row. The share done goes to on(0..1).
+// Resolves true once nothing is left for `calm` drawn frames in a row, and for `rest` ms: one file often asks for the next. The share done goes to on(0..1).
 // A slow line or a file that never answers must not keep the player out: false after `stall` ms without any progress, and after ms in all.
 // Shaders alone may take up to `shaders` ms: until its shader is there a road or a wall is missing, and a phone that is busy with them
 // plays at 3 frames a second. Safari builds them one after the other, the largest for seconds without any news.
-export async function settle(G, { props = () => [], need = [], ms = 15000, stall = 5000, shaders = 90000, calm = 3, on, live = () => true } = {}) {
+export async function settle(G, { props = () => [], need = [], ms = 15000, stall = 5000, shaders = 90000, calm = 3, rest = 0, on, live = () => true } = {}) {
   const t0 = performance.now();
-  let most = 1, last = -1, moved = t0, quiet = 0, frame = G.worldFrames;
+  let most = 1, last = -1, moved = t0, quiet = 0, still = 0, frame = G.worldFrames;
+  const drawn = () => G.renderer?.info?.render.frame ?? G.worldFrames; // hidden frames are not all drawn: what came last has to be in a picture once
+  let before = drawn();
   let built = -Infinity; // when a shader was last being built. What it was needed for still has to be drawn after that
   const waits = () => {
     const now = performance.now(), busy = (G.renderer?.unfinished || 0) > 0;
@@ -30,10 +48,11 @@ export async function settle(G, { props = () => [], need = [], ms = 15000, stall
     most = Math.max(most, n);
     if (n !== last || !n) { last = n; moved = performance.now(); } // a late module brings new work: more left is not a stall
     on?.(1 - n / most);
-    if (n) quiet = 0;
-    else if (G.worldFrames !== frame) quiet = G.zeroHitch.info.skips ? 0 : quiet + 1;
+    if (n || !still) still = performance.now();
+    if (n) { quiet = 0; before = drawn(); }
+    else if (G.worldFrames !== frame) { quiet = G.zeroHitch.info.skips ? 0 : quiet + 1; if (!quiet) before = drawn(); }
     frame = G.worldFrames;
-    if (quiet >= calm) return true;
+    if (quiet >= calm && drawn() > before && performance.now() - still >= rest) return true;
     await wait(40);
   }
   return false;
@@ -101,6 +120,7 @@ const CSS = `
 // and how far along. pk: a place picked on the map, bs: the citizen, named: the player's own new citizen.
 export function board(ld, pk, bs, named) {
   if (ld.querySelector('#ld-trip')) return;
+  countFiles();
   const D = document, I = globalThis.__i18n, tr = s => I?.tr?.(s) ?? s;
   const life = named?.name || !pk && bs?.nm, el = D.createElement('div');
   el.id = 'ld-trip'; el.setAttribute('open', ''); el.setAttribute('role', 'status');

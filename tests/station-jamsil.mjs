@@ -16,7 +16,7 @@ const { heroLandmarks, landmarkDemY } = JSON.parse(read('public/data/world-stati
 const site = heroLandmarks.find(e => e.id === id);
 const [entry, ...extras] = meta.filter(e => e.id === id);
 assert.equal(extras.length, 0);
-assert.deepEqual([site.lat, site.lon, site.h], [37.5125, 127.1025, 555]);
+assert.deepEqual([site.lat, site.lon, site.h], [37.512545, 127.102659, 555]);
 assert.equal(entry.glb, 'models/heroes/lotte-tower.glb');
 assert.ok(entry.far && !entry.ry && !entry.coll && entry.approxDims && entry.approxFacade);
 assert.equal(farShapes[id].at(-1)[2] + farShapes[id].at(-1)[8], site.h);

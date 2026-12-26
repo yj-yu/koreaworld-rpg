@@ -27,9 +27,9 @@ export function stone(o, out, y, seed) {
   const line = [[-wide * .54, -.2], ...edge, [wide * .54, -.2]];
   const front = .2;
   const back = -.2;
-  for (let i = 0; i + 1 < line.length; i++) {
+  for (let i = 0; i < line.length; i++) {
     const [ax, ay] = line[i];
-    const [bx, by] = line[i + 1];
+    const [bx, by] = line[(i + 1) % line.length];
     const c = tint(STONE, .78 + .25 * hash(seed, i, 4));
     far.quad([ax * .93, ay * .96, front], [ax, ay, 0], [bx, by, 0], [bx * .93, by * .96, front], c);
     far.quad([ax, ay, 0], [ax * .9, ay * .94, back], [bx * .9, by * .94, back], [bx, by, 0], tint(c, .85));
@@ -126,12 +126,12 @@ export function rack(o, out, y, seed, dry) {
   frame(far);
   if (o.kind === 'persimmon') {
     const fruit = mix([.93, .47, .1], [.45, .19, .08], dry);
-    const size = .036 - .009 * dry;
+    const size = .05 - .012 * dry;
     for (let i = 0; i < 20; i++) {
       const x = -1.38 + i * .145;
       for (const [h, z] of [[2.1, 0], [2.02, .22]]) {
         const n = 7 + round(hash(seed, i, 7) * 2);
-        far.quad([x - .035, h - .12 - n * .14, z], [x + .035, h - .12 - n * .14, z], [x + .035, h - .06, z], [x - .035, h - .06, z], tint(fruit, .8));
+        far.quad([x - .013, h - .12 - n * .14, z], [x + .013, h - .12 - n * .14, z], [x + .013, h - .06, z], [x - .013, h - .06, z], tint(fruit, .8));
         near.bar([x, h, z], [x, h - n * .14, z], .004, .004, 3, [.85, .84, .8]);
         for (let k = 0; k < n; k++) near.rock(x + (k & 1 ? .012 : -.012), h - .13 - k * .14, z, size, size * 1.15, size, tint(fruit, .85 + .3 * hash(seed + i, k, 8)), { rough: .06, sides: 4, rows: 1, sunk: .5, smooth: true });
       }

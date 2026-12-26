@@ -64,11 +64,12 @@ function statue(m, o) {
   };
 }
 
-// The nave roof is one flat colour in the GLB. Lay slate courses on every dark sloping face.
-function slate(m, o) {
-  m.roughness = Math.max(m.roughness, .92); // a low sun made the slopes flip between pale and black
+// The roofs are one flat verdigris in the GLB. Lay the standing seams of copper sheet up every
+// slope, with cross joints and a slow drift between lighter and darker sheets.
+function copperRoof(m, o) {
+  m.roughness = Math.max(m.roughness, .8);
   const at = { value: o.matrixWorld.clone() };
-  m.customProgramCacheKey = () => 'lm-slate';
+  m.customProgramCacheKey = () => 'lm-copper';
   m.onBeforeCompile = shader => {
     facade(shader);
     shader.uniforms.uFloodAt = at;
@@ -77,18 +78,18 @@ function slate(m, o) {
     shader.fragmentShader = 'varying vec3 vFloodP, vFloodN;\n' + shader.fragmentShader.replace(COLOR, COLOR + /* glsl */ `
   {
     vec3 n = normalize(vFloodN);
-    float roof = step(.35, n.y) * step(n.y, .97) * step(max(diffuseColor.r, diffuseColor.b), .11);
-    float along = abs(n.x) > abs(n.z) ? vFloodP.z : vFloodP.x;
-    vec2 g = vec2(along / .30, vFloodP.y / (.24 * max(.2, length(n.xz))));
-    float row = floor(g.y), wide = max(fwidth(g.x), fwidth(g.y));
-    g.x += .5 * mod(row, 2.);
-    float slateTone = fract(sin(dot(vec2(floor(g.x), row), vec2(12.9898, 78.233))) * 43758.5453);
+    float roof = step(.2, n.y) * step(n.y, .98) * step(diffuseColor.r * 1.25, diffuseColor.g);
+    vec2 flow = n.xz / max(.05, length(n.xz));
+    vec2 g = vec2(dot(vFloodP.xz, vec2(-flow.y, flow.x)) / .62, vFloodP.y / (2.1 * max(.2, length(n.xz))));
+    float col = floor(g.x), wide = fwidth(g.x);
+    g.y += .5 * mod(col, 2.);
+    float tone = fract(sin(dot(vec2(col, floor(g.y)), vec2(12.9898, 78.233))) * 43758.5453);
+    float drift = fract(sin(dot(floor(g / vec2(7., 2.)), vec2(39.3, 11.1))) * 24634.63);
     vec2 f = fract(g);
-    float gap = min(step(.05, f.x), smoothstep(0., .16, f.y));
-    float near = 1. - smoothstep(.35, 1.1, wide);
-    // Far away only the slow drift between batches of slate is left.
-    float batch = fract(sin(dot(floor(g / vec2(9., 7.)), vec2(39.3, 11.1))) * 24634.63);
-    diffuseColor.rgb *= mix(1., (1.12 + .24 * batch) * mix(1., (.80 + .40 * slateTone) * (.45 + .55 * gap), near), roof);
+    float seam = 1. - smoothstep(.05, .05 + max(.04, wide), min(f.x, 1. - f.x));
+    float joint = 1. - smoothstep(.0, .02 + fwidth(g.y), f.y);
+    float near = 1. - smoothstep(.3, .9, wide);
+    diffuseColor.rgb *= mix(1., (.93 + .14 * drift) * mix(1., (.93 + .14 * tone) * (1. - .42 * seam) * (1. - .2 * joint), near), roof);
   }`);
   };
 }
@@ -327,7 +328,7 @@ export function prepareNight(e, scene, streamer) {
     if (church && /^(Brickwork|Night_Glow_Brick_Wash)$/.test(m.name)) flood(m, o);
     else if (gate && m.name === 'Granite facade') stone(m);
     else {
-      if (church && m.name === 'Stone_Lead_and_Joinery') slate(m, o);
+      if (church && m.name === 'Stone_Lead_and_Joinery') copperRoof(m, o);
       return;
     }
     lit.push(o);

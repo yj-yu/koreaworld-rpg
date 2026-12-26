@@ -9,6 +9,7 @@
 //   고지 없이 들이받아 차를 부순다. charge 달려든다 -> 맞았거나 빗나가면 fall(앞서 달리는 차 뒤로 물러남), back(뒤로 물러남), away(지나쳐 간 뒤 돌아섬) -> 다시 charge
 //   달려드는 동안 순찰차는 비켜 준다
 // 시간, 거리, 속도는 모두 게임을 위한 추정이다.
+import { sayAt } from '../npc/speech-bubble.js';
 const { min, max, abs, hypot, sqrt } = Math;
 
 export const RULE = {
@@ -34,7 +35,12 @@ export function createChase({ cops, T, lifeText = k => k, onToast, panel = () =>
   const show = o => { if (o) { own = true; panel(o); } else if (own) { own = false; panel(null); } };
   const along = m => (m[4] - px) * fx + (m[6] - pz) * fz, side = m => (m[4] - px) * -fz + (m[6] - pz) * fx, dist = m => hypot(m[4] - px, m[6] - pz);
   const ready = a => a.kind === 'police' && a.active && a.pursuit && !a.rb && !a.skid && !a.ofc;
-  function say(k) { onToast?.(lifeText('stopCall' + k)); globalThis.__koopSfx?.cue?.('horn', .3, px, pz, { late: true }); }
+  // 확성기로 하는 말은 가장 가까운 순찰차 위에. 뒤에 있어 보이지 않으면 위쪽 한 줄로
+  function say(k) {
+    let by = null; for (const a of cops) if (ready(a) && (!by || dist(a.motion) < dist(by.motion))) by = a;
+    sayAt(lifeText('stopCall' + k), () => by?.active ? { x: by.motion[4], y: by.motion[5] + 2.2, z: by.motion[6] } : null, onToast, 'must', by);
+    globalThis.__koopSfx?.cue?.('horn', .3, px, pz, { late: true });
+  }
   function reset() { show(null); phase = ''; n = callT = tail = still = fled = 0; calm = closed = on = false; halt = null; slots.clear(); rams.clear(); }
   function refuse(k = 'stopRefused') { phase = 'box'; calm = false; fled = 0; show(null); onToast?.(lifeText(k)); }
 

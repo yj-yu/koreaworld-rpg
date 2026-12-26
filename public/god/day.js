@@ -5,6 +5,7 @@ import { kday, gap, alive, nextStreak, streakWon, GO, WARP, STEP, TOP } from '..
 import { fill } from '../lib/josa-fill.js';
 import * as S from './story.js';
 import * as A from './lately.js';
+import * as C from './story-card.js';
 const D = document, U = p => new URL(p, D.baseURI).href;
 const G = () => window.__game, god = () => window.__god || { s: {}, sv() {} }, s0 = () => god().s;
 const L = s => window.__i18n?.tr?.(s) ?? s;
@@ -24,7 +25,7 @@ let J = null, WJ = null, PY = null, H = null, V = null, on = 0, day0 = '', news 
 const who = u => G()?.npc?.who?.(u);
 const sitOf = n => { try { return PY?.state(n)?.t?.sit || ''; } catch { return ''; } };
 const mine = u => G()?.npc?.life?.n?.uuid === u;
-const names = p => ({ n: p.n, f: p.f || '친구', l: p.l?.[2] || '동네 공원' });
+const names = p => ({ n: p.n, f: p.f || '친구', l: C.near(p.l?.[2]) || '동네 공원' });
 const xz = q => { const O = G()?.manifest?.origin; return q && O ? { x: (q[1] - O.lon) * O.kx, z: -(q[0] - O.lat) * O.kz } : null; };
 const place = (x, c) => xz(x.p[c.to] || x.p.h || x.p.l || x.p.w), FAR = 3000;
 /** 만나서 할 일이지만 만날 수 없다: 지금 그 사람으로 살거나, 자리가 없거나, 너무 멀다. 이때는 am 대로 혼자 해도 된다 */
@@ -85,6 +86,11 @@ function finish(u, x, dy) {
 }
 const pay = (xp, w = 0) => G().ensureQuests?.().then(q => q.addXp?.(xp, w), () => {});
 
+// 이야기 카드 (story-card.js): 머리, 보상, 갈 곳과 거리
+const show = (html, ch, pick, skip, kind = '') => { C.css(); return V.sideCard(html, ch, pick, skip, 'dayc ' + kind); };
+const top = (x, v, w, o) => C.head({ i: x.k, name: fill('{n} 씨', w), sub: L(v.title), at: v.end ? x.g.length : v.at, of: v.end ? x.g.length : v.of, g: x.g, ok: v.end ? x.g.at(-1) : v.done, label: fill(v.end ? T.end : T.step, { ...w, k: v.title, i: v.at, m: v.of }), ...o });
+const rew = () => fill(T.helpR, { x: J.xp, w: J.won.toLocaleString() });
+const way = (u, x, act) => { const c = J.k[x.k].s[x.i], q = !solo(u, x, c) && !c.v && (c.k === 'stay' || c.w || !c.fx) && place(x, c), P = G().st.pos; if (!q) return ''; const l = L(C.near((x.p[c.to] || x.p.h || x.p.l || x.p.w)?.[2])), d = C.dist(Math.hypot(q.x - P.x, q.z - P.z)); return !l || act.includes(l) ? d : `${l}, ${d}`; };
 const news1 = (v, w) => [v.t, v.echo].filter(Boolean).map(t => fill(t, w)).join(' '); // 결말과 고른 것이 남긴 한 줄
 
 /** 메뉴의 2초 점검이 부른다 */
@@ -136,22 +142,22 @@ function did(u, c) {
   const x = s0().st[u]; if (!S.hit(x, kday(), c)) return;
   delete x.lp; pay(J.xp, J.won); god().sv();
   const v = S.view(x, J), w = names(x.p), more = allDone(true);
-  const k = `<div class="k" translate="no">${v.i} ${esc(fill(T.step, { ...w, k: v.title, i: v.at, m: v.of }))} ✓</div>`, p = (c, t, s) => `<p class="${c}" translate="no">${esc(fill(t, s))}</p>`;
-  const won1 = `<div class="dw">+${J.xp} XP, ${esc(won(J.won))}</div>`, end = p('dh', v.hook, w) + (more ? `<div class="dw">🎉 ${esc(more)}</div>` : '');
+  const k = x1 => top(x, v, w, { ok: 1, x: x1 }), gain = C.meta('', rew());
+  const end = C.soft(fill(v.hook, w)) + (more ? C.meta('', more, 'done') : '');
   // 직접 만났으면 그 자리에서 골랐다(고르지 않았으면 null). 혼자 한 날에는 이 카드에서 고른다. 고르지 않아도 이야기는 이어진다
-  const q = c === undefined && S.choice(x, J), i = x.i; if (!q) return void Q.push(() => V.sideCard(k + p('t', v.r, w) + won1 + end));
+  const q = c === undefined && S.choice(x, J), i = x.i; if (!q) return void Q.push(() => show(k(1) + C.main(fill(v.r, w)) + gain + end));
   const order = q.o.map((_, j) => j); for (let a = order.length - 1; a > 0; a--) { const b = Math.random() * (a + 1) | 0; [order[a], order[b]] = [order[b], order[a]]; }
-  Q.push(() => V.sideCard(k + won1 + p('t', q.q, w), order.map(j => ({ t: fill(q.o[j], w) })), n => {
+  Q.push(() => show(k() + gain + C.main(fill(q.q, w)), order.map(j => ({ t: fill(q.o[j], w) })), n => {
     if (s0().st[u] !== x || x.i !== i || x.end) return; const j = order[n]; x.c = q.at(j); god().sv();
-    setTimeout(() => V.sideCard(k + p('dh', v.r, w) + p('t', q.b[j], w) + `<div class="dw">${esc(L(T.keep))}</div>` + end), 350);
-  }, T.free));
+    setTimeout(() => show(k(1) + C.main(fill(q.b[j], w)) + C.soft(fill(v.r, w)) + C.soft(L(T.keep)) + end), 350);
+  }, T.free, 'ask'));
 }
 // 첫 예고: 오늘 누군가를 도왔다면 알림 한 번 (하루 한 번)
 function tease() {
   const s = s0(), dy = kday(); if (s.sth === dy || !s.wd?.[dy]) return;
   const x = Object.values(s.st || {}).find(x => x.i < 0); if (!x || !quiet()) return;
   s.sth = dy; god().sv(); const v = S.view(x, J);
-  setTimeout(() => G().toast?.(`${v.i} ${L(T.tease).replace('{0}', fill(v.hook, names(x.p)))}`, 'tip'), 7000);
+  setTimeout(() => G().toast?.(`${L(T.tease).replace('{0}', fill(v.hook, names(x.p)))}`, 'tip'), 7000);
 }
 /** 내일 예고 한 줄 (밤 일기 god/night.js): u의 이야기가 먼저, 없으면 다른 사람 것 */
 export function hook(u) {
@@ -173,7 +179,7 @@ function allDone(quietly) {
   css(); s.al = dy; god().sv(); pay(...J.all);
   const msg = fill(T.allOk, { x: J.all[0], w: J.all[1].toLocaleString() }); if (quietly) return msg;
   const h = hook(G().npc?.life?.n?.uuid);
-  Q.push(() => V.sideCard(`<div class="k">🎉 ${esc(L(T.head))} ${it.length}/${it.length}</div><p class="t" translate="no">${esc(msg)}</p>${h ? `<p class="dh" translate="no">${esc(h)}</p>` : ''}`));
+  Q.push(() => show(C.head({ i: 'done', name: L(T.head), at: it.length, of: it.length, g: it, ok: 1, x: 1 }) + C.main(msg) + (h ? C.soft(h) : '')));
   return msg;
 }
 
@@ -183,7 +189,7 @@ import('../journey/challenge-core.js').then(m => { W = m; }, () => {});
 function week() {
   try { const c = JSON.parse(localStorage.getItem('koreaCityStamps') || 'null'); if (!W || c?.week?.key !== W.isoWeek().key) return null; const w = W.createWeekly({ week: c.week }); w.sync(); const t = w.tasks(); return t.length && [t.filter(x => x.done).length, t.length]; } catch { return null; }
 }
-const row = (at, icon, name, sub, right, ok) => `<button type="button" class="dt-row${ok ? ' ok' : ''}" ${at}><i aria-hidden="true">${icon}</i><span><b translate="no">${esc(name)}</b><small translate="no">${sub}</small></span><em translate="no">${ok ? '✓' : right}</em></button>`;
+const row = (at, icon, name, sub, right, ok) => `<button type="button" class="dt-row${ok ? ' ok' : ''}" ${at}><i aria-hidden="true">${C.ic(icon)}</i><span><b translate="no">${esc(name)}</b><small translate="no">${sub}</small></span><em translate="no">${ok ? '✓' : right}</em></button>`;
 /** 메뉴 홈 카드 (ui/menu.js showGoal). d: 오늘의 목적지, set: 메뉴 설정(s.dd, s.ds) */
 function html(d, set) {
   css();
@@ -191,20 +197,20 @@ function html(d, set) {
   const dy = kday(), rows = [], it = items(), n = it.filter(Boolean).length;
   for (const [u, x] of Object.entries(s0().st || {})) {
     const v = S.view(x, J, as(u, x)), w = names(x.p); if (!v) continue;
-    if (v.wait) rows.push(`<p class="dt-next" translate="no">${v.i} <b>${esc(fill(T.wait, { ...w, k: v.title }))}</b> ${esc(fill(v.t, w))}</p>`);
-    else if (v.end) rows.push(`<p class="dt-next" translate="no">${v.i} <b>${esc(fill(T.end, { ...w, k: v.title }))}</b> ${esc(news1(v, w))}</p>`);
-    else rows.push(row(`data-day="${esc(u)}"${v.done ? ' disabled' : ''}`, v.i, v.done ? fill(v.r, w) : fill(v.a, w), v.done ? esc(fill(v.hook, w)) : `${esc(fill(T.step, { ...w, k: v.title, i: v.at, m: v.of }))}<br>${esc(fill(v.t, w))}<br><u>+${J.xp} XP, ${esc(won(J.won))}</u>`, '›', v.done));
+    if (v.wait) rows.push(`<p class="dt-next" translate="no">${C.ic(x.k)} <b>${esc(fill(T.wait, { ...w, k: v.title }))}</b> ${esc(fill(v.t, w))}</p>`);
+    else if (v.end) rows.push(`<p class="dt-next" translate="no">${C.ic(x.k)} <b>${esc(fill(T.end, { ...w, k: v.title }))}</b> ${esc(news1(v, w))}</p>`);
+    else rows.push(row(`data-day="${esc(u)}"${v.done ? ' disabled' : ''}`, x.k, v.done ? fill(v.r, w) : fill(v.a, w), v.done ? esc(fill(v.hook, w)) : `${esc(fill(T.step, { ...w, k: v.title, i: v.at, m: v.of }))}<br>${esc(fill(v.t, w))}<br><u>+${J.xp} XP, ${esc(won(J.won))}</u>`, '›', v.done));
   }
   const hn = Math.min(helpN(), WJ.goal), hs = alive(s0().ws?.d, s0().ws?.n, dy);
-  rows.push(row('data-day="help"', '🙏', L(T.help), `<u>${esc(fill(T.helpR, { x: helpX(), w: WJ.goalWon.toLocaleString() }))}</u>${hs > 1 ? ` 🔥 ${esc(L(T.streak).replace('{0}', hs))}` : ''}`, `${hn}/${WJ.goal}`, hn >= WJ.goal));
+  rows.push(row('data-day="help"', 'heart', L(T.help), `<u>${esc(fill(T.helpR, { x: helpX(), w: WJ.goalWon.toLocaleString() }))}</u>${hs > 1 ? ` ${C.ic('flame')} ${esc(L(T.streak).replace('{0}', hs))}` : ''}`, `${hn}/${WJ.goal}`, hn >= WJ.goal));
   if (d) {
     const now = d.done ? set.ds || 1 : nextStreak(set.dd, set.ds, dy), b = streakWon(now), place = window.__i18n?.place?.(d.label.replace(/,(?=\S)/g, ', ')) ?? d.label;
-    rows.push(row(d.done ? 'disabled' : 'data-a="mark"', '📍', place, d.done ? `${esc(L(T.destOk))}<br>${esc(fill(T.destN, { c: streakWon(now + 1).toLocaleString() }))}`
-      : `${esc(L(T.dest))}, ${d.distance}<br><u>${esc(fill(T.destR, { a: (GO + b).toLocaleString(), b: (WARP + b).toLocaleString() }))}</u>${b ? `<br>🔥 ${esc(L(T.streak).replace('{0}', now))}, ${esc(fill(T.destB, { c: b.toLocaleString() }))}` : ''}`, '›', d.done));
+    rows.push(row(d.done ? 'disabled' : 'data-a="mark"', 'pin', place, d.done ? `${esc(L(T.destOk))}<br>${esc(fill(T.destN, { c: streakWon(now + 1).toLocaleString() }))}`
+      : `${esc(L(T.dest))}, ${d.distance}<br><u>${esc(fill(T.destR, { a: (GO + b).toLocaleString(), b: (WARP + b).toLocaleString() }))}</u>${b ? `<br>${C.ic('flame')} ${esc(L(T.streak).replace('{0}', now))}, ${esc(fill(T.destB, { c: b.toLocaleString() }))}` : ''}`, '›', d.done));
   }
-  const wk = week(); rows.push(row('data-k="KeyJ"', wk ? '📅' : '📜', L(wk ? T.week : T.quest), esc(L(wk ? T.weekR : T.questR)), wk ? `${wk[0]}/${wk[1]}` : '›', wk && wk[0] >= wk[1]));
+  const wk = week(); rows.push(row('data-k="KeyJ"', wk ? 'week' : 'quest', L(wk ? T.week : T.quest), esc(L(wk ? T.weekR : T.questR)), wk ? `${wk[0]}/${wk[1]}` : '›', wk && wk[0] >= wk[1]));
   const st = alive(set.dd, set.ds, dy), al = s0().al === dy;
-  return `<div class="dt"><div class="dt-hd"><b>${esc(L(T.head))} <span>${n}/${it.length}</span></b>${st > 1 ? `<span translate="no">🔥 ${esc(L(T.streak).replace('{0}', st))}</span>` : ''}<button type="button" class="dt-hide" data-a="goal">${esc(L(d?.hidden ? T.show : T.hide))}</button></div>${rows.join('')}<p class="dt-all${al ? ' ok' : ''}" translate="no">🎁 ${esc(fill(al ? T.allOk : T.all, { x: J.all[0], w: J.all[1].toLocaleString() }))}</p></div>`;
+  return `<div class="dt"><div class="dt-hd"><b>${esc(L(T.head))} <span>${n}/${it.length}</span></b>${st > 1 ? `<span translate="no">${C.ic('flame')} ${esc(L(T.streak).replace('{0}', st))}</span>` : ''}<button type="button" class="dt-hide" data-a="goal">${esc(L(d?.hidden ? T.show : T.hide))}</button></div>${rows.join('')}<p class="dt-all${al ? ' ok' : ''}" translate="no">${C.ic('gift')} ${esc(fill(al ? T.allOk : T.all, { x: J.all[0], w: J.all[1].toLocaleString() }))}</p></div>`;
 }
 function css() {
   if (D.getElementById('god-day-css')) return; const e = D.createElement('style'); e.id = 'god-day-css';
@@ -213,14 +219,11 @@ function css() {
 #ui-menu #ui-today button.dt-hide{all:unset;margin-left:auto;cursor:pointer;font-size:12px;color:#cbd5e1;padding:8px 4px;white-space:nowrap}body.mb-touch #ui-menu #ui-today button.dt-hide{display:inline-flex;align-items:center;min-height:44px;padding:0 8px}
 #ui-menu #ui-today button.dt-row{all:unset;box-sizing:border-box;display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:center;width:100%;min-height:48px;padding:7px 10px;border-radius:10px;background:#ffffff0c;cursor:pointer}
 #ui-menu #ui-today button.dt-row:hover:not(:disabled){background:#ffffff1c}#ui-menu #ui-today .dt :is(button):focus-visible{outline:2px solid #ffdc8e;outline-offset:1px}#ui-menu #ui-today button.dt-row:active:not(:disabled){background:#ffdc8e2e}#ui-menu #ui-today button.dt-row:disabled{cursor:default}
-#ui-menu #ui-today .dt-row i{font-style:normal;font-size:18px;text-align:center}#ui-menu #ui-today .dt-row b{display:block;font-size:13.5px;line-height:1.35;color:#fff;word-break:keep-all;overflow-wrap:anywhere}
+#ui-menu #ui-today .dt svg{width:15px;height:15px;vertical-align:-2.5px}#ui-menu #ui-today .dt-row i{display:grid;place-items:center;color:#fff}#ui-menu #ui-today .dt-row i svg{width:21px;height:21px}#ui-menu #ui-today .dt-row b{display:block;font-size:13.5px;line-height:1.35;color:#fff;word-break:keep-all;overflow-wrap:anywhere}
 #ui-menu #ui-today .dt-row small{display:block;font-size:12px;line-height:1.45;font-weight:500;color:#cbd5e1;word-break:keep-all;overflow-wrap:anywhere}#ui-menu #ui-today .dt-row u{text-decoration:none;color:#ffdc8e;font-weight:650}
 #ui-menu #ui-today .dt-row em{font-style:normal;font-weight:800;font-size:14px;color:#ffdc8e;min-width:18px;text-align:right}#ui-menu #ui-today .dt-row.ok em{color:#86efac}#ui-menu #ui-today .dt-row.ok{background:#4ade8012}
 #ui-menu #ui-today .dt-next{margin:0;padding:6px 10px;font-size:12px;line-height:1.5;color:#cbd5e1;word-break:keep-all}#ui-menu #ui-today .dt-next b{font-size:12px;color:#a8deff}
-#ui-menu #ui-today .dt-all{margin:0;font-size:12.5px;font-weight:700;color:#ffdc8e}#ui-menu #ui-today .dt-all.ok{color:#86efac}
-#god-vg .dw{margin-top:5px;font-size:12.5px;line-height:1.4;font-weight:650;color:#ffdc8e}#god-vg .dh{margin:5px 0 0;font-size:12.5px;line-height:1.45;color:#cbd5e1;word-break:keep-all}
-body.mb-touch #god-vg :is(.dw,.dh){font-size:11px;margin-top:4px}
-#god-vg.dayc .c{grid-template-columns:1.6fr 1fr auto}#god-vg.dayc .c kbd{display:none}#god-vg.dayc .c button{padding:7px 9px}#god-vg.dayc .c button:first-child:not(:nth-last-child(2)){background:#a8deff;color:#0b1622}#god-vg.dayc .c button+button{border-top:0;border-left:1px solid #ffffff1c}`;
+#ui-menu #ui-today .dt-all{margin:0;font-size:12.5px;font-weight:700;color:#ffdc8e}#ui-menu #ui-today .dt-all.ok{color:#86efac}`;
   D.head.appendChild(e);
 }
 function onRow(e) {
@@ -265,38 +268,38 @@ async function shop(fx, far = 1500) {
 let told = 0;
 async function welcome() {
   if (told || !quiet() || !G()?.npc) return; told = 1; css();
-  const s = s0(), dy = kday(), g = G(), npc = g.npc, h = [], ch = [];
-  const esc1 = (c, t) => `<p class="${c}" translate="no">${esc(t)}</p>`;
+  const s = s0(), dy = kday(), g = G(), npc = g.npc, h = [], ch = []; let foot = '';
+  const task = (u, x, v, w) => { const a = fill(v.a, w); foot = C.meta(way(u, x, a), rew()); ch.push({ t: a, go: () => go(u), main: 1 }); };
   const lastU = localStorage['seoulworld-rpg.body.v1'] ? (() => { try { return JSON.parse(localStorage['seoulworld-rpg.body.v1']).cur; } catch {} })() : '';
   const n = npc.life?.n || (lastU && lastU !== 'me' && await npc.resolveCitizen?.(lastU).catch(() => null)) || who(Object.keys(s.t || {}).at(-1));
   const st = Object.entries(s.st || {}), act = st.find(([u, x]) => x.end && news.some(c => c.u === u)) || st.find(([, x]) => x.i >= 0 && !x.end && !x.ok);
   let gift = null, thx = '';
   if (pend === 2 && act) {
     const [u, x] = act, v = S.view(x, J, as(u, x)), w = names(x.p);
-    h.push(`<div class="k" translate="no">${v.i} ${esc(fill(v.end ? T.end : T.step, { ...w, k: v.title, i: v.at, m: v.of }))}</div>`);
-    if (v.end) { h.push(esc1('t', news1(v, w))); h.push(`<div class="dw">${esc(v.gift[1] ? fill(T.gift, { w: v.gift[1].toLocaleString(), x: v.gift[0] }) : `+${v.gift[0]} XP`)}</div>`); }
-    else { h.push(esc1('t', [v.was && fill(v.was, w), fill(v.t, w)].filter(Boolean).join(' '))); if (!x.i && !mine(u) && !s.b?.[u]) h.push(esc1('dh', L(T.who))); ch.push({ t: fill(v.a, w), go: () => go(u) }); }
+    h.push(top(x, v, w));
+    if (v.end) { h.push(C.main(news1(v, w))); foot = C.meta('', v.gift[1] ? fill(T.gift, { w: v.gift[1].toLocaleString(), x: v.gift[0] }) : `+${v.gift[0]} XP`); }
+    else { h.push(C.main([v.was && fill(v.was, w), fill(v.t, w)].filter(Boolean).join(' '))); if (!x.i && !mine(u) && !s.b?.[u]) h.push(C.soft(L(T.who))); task(u, x, v, w); }
   } else if (n) {
     const f = friend(n), v = { n: n.displayName, f, l: n.anchors?.leisure?.label || '' };
     const q = pend === 2 ? A.night(n, { sit: sitOf(n), f }) : A.since(n, (new Date(Date.now() + 9 * 36e5).getUTCHours() + new Date().getUTCMinutes() / 60));
-    h.push(`<div class="k" translate="no">${esc(fill(pend === 2 ? A.T.night : A.T.since, v))}</div>`, esc1('t', fill(A.T[q.k], { ...v, ...q.v }) + (q.bed ? ' ' + L(A.BED[q.bed]) : '')));
-    if (act) { const [u, x] = act, v = S.view(x, J, as(u, x)), w = names(x.p); h.push(esc1('dh', `${v.i} ${fill(v.t, w)}`)); ch.push({ t: fill(v.a, w), go: () => go(u) }); }
+    h.push(C.line(fill(pend === 2 ? A.T.night : A.T.since, v), pend === 2 ? 'sleep' : 'cup'), C.main(fill(A.T[q.k], { ...v, ...q.v, l: C.near(q.v.l) }) + (q.bed ? ' ' + L(A.BED[q.bed]) : '')));
+    if (act) { const [u, x] = act, v = S.view(x, J, as(u, x)), w = names(x.p); h.push(C.soft(fill(v.t, w), x.k)); task(u, x, v, w); }
   } else {
-    h.push(`<div class="k">${esc(L(A.T.me))}</div>`); const at = window.__god?.at; if (at) h.push(esc1('t', fill(A.T.place, { p: at })));
+    h.push(C.line(L(A.T.me), 'retire')); const at = window.__god?.at; if (at) h.push(C.main(fill(A.T.place, { p: at })));
   }
   const us = V.backList(s, dy).filter(u => !act || u !== act[0]);
   const tk = u => u + s.b[u][1]; // 도운 날마다 한 번
   const e = A.helped(us, { day: dy, need: H.NEED, rp: s.rp, told: u => (s.tk || []).includes(tk(u)), sit: u => { const c = who(u); return c ? sitOf(c) : ''; } }), en = e && who(e.u);
   if (e && en && pend === 2) {
-    if (e.k === 'thanks') { gift = e.g[1]; thx = tk(e.u); h.push(esc1('r', '💌 ' + fill(e.g[0], { n: en.displayName }))); }
-    else if (e.k === 'bad') { h.push(esc1('r', fill(A.T.bad, { n: en.displayName, y: PY.why?.(en)?.[0] || '마음이 버거움' }))); if (!ch.length) ch.push({ t: L('💙 {0} 씨 다시 찾아가기').replace('{0}', L(en.displayName)), go: () => V.seekAgain(g, npc, en) }); }
-    else h.push(esc1('r', fill(A.T[e.k], e.k === 'rp' ? { n: e.n, v: en.displayName } : { n: en.displayName })));
+    if (e.k === 'thanks') { gift = e.g[1]; thx = tk(e.u); h.push(C.soft(fill(e.g[0], { n: en.displayName }), 'letter')); }
+    else if (e.k === 'bad') { h.push(C.soft(fill(A.T.bad, { n: en.displayName, y: PY.why?.(en)?.[0] || '마음이 버거움' }))); if (!ch.length) ch.push({ t: C.bare(L('💙 {0} 씨 다시 찾아가기')).replace('{0}', L(en.displayName)), go: () => V.seekAgain(g, npc, en), main: 1 }); }
+    else h.push(C.soft(fill(A.T[e.k], e.k === 'rp' ? { n: e.n, v: en.displayName } : { n: en.displayName })));
   }
   // 도운 사람 소식이 없으면 이야기의 그 사람이 어젯밤 어땠는지
-  if (pend === 2 && act && n?.uuid === act[0] && !h.some(x => x.includes('class="r"'))) { const q = A.night(n, { sit: sitOf(n), f: friend(n) }); h.push(esc1('dh', '🌙 ' + fill(A.T[q.k], { ...names(act[1].p), ...q.v }) + ' ' + L(A.BED[q.bed]))); }
-  if (!ch.length && !h[1]) { const d = g.ui?.daily?.(); if (d) h.push(esc1('t', `${L(T.dest)}: ${window.__i18n?.place?.(d.label) ?? d.label}, ${d.distance}`)); }
+  if (pend === 2 && act && n?.uuid === act[0] && !(e && en)) { const q = A.night(n, { sit: sitOf(n), f: friend(n) }); h.push(C.soft(fill(A.T[q.k], { ...names(act[1].p), ...q.v, l: C.near(q.v.l) }) + ' ' + L(A.BED[q.bed]), 'sleep')); }
+  if (!ch.length && !h[1]) { const d = g.ui?.daily?.(); if (d) h.push(C.main(`${L(T.dest)}: ${window.__i18n?.place?.(d.label) ?? d.label}, ${d.distance}`)); }
   ch.push({ t: L(T.see), go: () => g.ui?.open?.('quick') });
-  const el = await V.sideCard(h.join(''), ch, i => Promise.resolve(ch[i]?.go()).catch(e => console.warn('[day]', e)), T.close); el?.classList.add('dayc');
+  const el = await show(h.join('') + foot, ch, i => Promise.resolve(ch[i]?.go()).catch(e => console.warn('[day]', e)), T.close, ch[0].main ? 'go' : '');
   // 정말 보였을 때만 본 것으로 친다. 다른 화면에 가려졌으면 다음 점검에 다시
   await new Promise(r => setTimeout(r, 1500));
   const hid = D.querySelector('#koop-bd, #koop-me.on, #god-dn, #ui-coach.open, body.map-open, body.photo-mode');

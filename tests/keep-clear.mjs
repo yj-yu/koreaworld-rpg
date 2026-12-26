@@ -51,5 +51,14 @@ rebuild([bike(0, STRIP[0]), bike(4, 6), bike(8, 1)]);
 assert.equal(api.meshes[3].count, 3, 'before the pavement was asked');
 api.update(.3, { x: 0, z: 0 });
 assert.equal(api.meshes[3].count, 2, 'the motorbike on the guide strip is gone');
+{ // the posts of traffic signals keep off the strip too: src/traffic/index.js uses the same middle, wide enough for the .3 m foot
+  const { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../src/traffic/index.js', import.meta.url), 'utf8'), m = src.match(/walkEdge\?\.\(mx, mz\) \?\? 9\) - ([\d.]+)\) < ([\d.]+)/);
+  const { STRIP } = await import('../public/app-ext/keep-clear.js');
+  // shades, hydrants, cabinets, bins and exit signs (offRoad in public/app-ext/rooftops.js) step off it by at least half their width
+  const o = readFileSync(new URL('../public/app-ext/rooftops.js', import.meta.url), 'utf8').match(/walkEdge\?\.\(X, Z\) \?\? 9\) - ([\d.]+)\) < ([\d.]+) \+ R/);
+  if (!o || Math.abs(+o[1] - (STRIP[0] + STRIP[1]) / 2) > .001 || +o[2] < (STRIP[1] - STRIP[0]) / 2 - .001) throw new Error('kerbside props may stand on the guide strip');
+  if (!/coll\?\.kindAt\?\.\(mx, mz\) === 1\) return false/.test(src)) throw new Error('signal posts may stand on asphalt');
+  if (!m || +m[1] - +m[2] > STRIP[0] - .15 || +m[1] + +m[2] < STRIP[1] + .15) throw new Error('signal posts may stand on the guide strip');
+}
 console.log('PASS keep-clear');
 process.exit(0);

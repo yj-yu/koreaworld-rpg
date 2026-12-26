@@ -327,7 +327,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     // The lobby GLB already supplies the window sills and fins.
     const cladLobby = isNear && fitted?.fitted && fitted.deck != null && fitted.glassLobby;
     const gc = ht(cx, cz), base = gmin - 1.2, datum = min(gsum / n, gc);
-    const top = max(datum + (fitted?.deck ?? h), gmax + 2.6);
+    const top = max(datum + (fitted?.deck ?? h), gmax + min(h, 2.6));
     if (walls?.(b, wallB, isNear && detB, coll, base, top, ht, box, quad, earcut, ax, az, a0, w0, a1, w1, I.roofPalette || [])) continue;
     const r = hr(3, 3), r2 = rR(qz * 5, qx * 2), norm = !palaceGate && !isFill, jt = x => .93 + x * .14;
     const ov = norm && hitC(I.bldgColors, qx, qz), os = i => ov.slice(i, i + 3);

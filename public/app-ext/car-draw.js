@@ -135,7 +135,9 @@ export function createCarDraw({ THREE, scene, renderer }) {
       yield true;
     }
     const q = props.get(mat).currentProgram, gl = renderer.getContext();
-    if (!q?.program || !gl.getProgramParameter(q.program, gl.LINK_STATUS) && !gl.isContextLost()) { free(p); throw new Error('the driver refused the shader'); }
+    const linked = q?.program && ((game?.renderer === renderer ? game.zeroHitch?.linkStatus?.(q.program) : undefined)
+      ?? gl.getProgramParameter(q.program, gl.LINK_STATUS));
+    if (!q?.program || !linked && !gl.isContextLost()) { free(p); throw new Error('the driver refused the shader'); }
     return p;
   }
   const shown = m => m.visible && m.parent ? Math.min(m.count, m.instanceMatrix.count) : 0;

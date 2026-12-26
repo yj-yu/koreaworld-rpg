@@ -1321,6 +1321,49 @@ def _validate_twin_audit_query(q_all: dict[str, list[str]]) -> tuple[dict[str, A
     return parsed, None
 
 
+_PERSONA_SAMPLE_FORMATS = ("prose", "nemotron", "full")
+_BAD_PERCENT_RE = re.compile(r"%(?:$|[^0-9A-Fa-f]|[0-9A-Fa-f](?:$|[^0-9A-Fa-f]))")
+
+
+def _parse_strict_query(raw_query: str) -> tuple[dict[str, list[str]], str | None]:
+    if not raw_query:
+        return {}, None
+    if any(ord(ch) < 0x20 or ord(ch) >= 0x7F for ch in raw_query) or _BAD_PERCENT_RE.search(raw_query):
+        return {}, _scrub_validation_detail("malformed query encoding")
+    try:
+        return urllib.parse.parse_qs(raw_query, keep_blank_values=True, errors="strict"), None
+    except UnicodeDecodeError:
+        return {}, _scrub_validation_detail("malformed query encoding")
+
+
+def _validate_persona_sample_query(q_all: dict[str, list[str]]) -> tuple[dict[str, Any], str | None]:
+    allowed = {"id", "format", "token"}
+    parsed: dict[str, Any] = {}
+    for k, vals in q_all.items():
+        if k == "token":
+            continue
+        if k not in allowed:
+            return {}, _scrub_validation_detail("unknown query parameter")
+        if len(vals) != 1:
+            return {}, _scrub_validation_detail(f"duplicate {k} parameter")
+        raw_v = vals[0]
+        if not isinstance(raw_v, str) or _utf16_len(raw_v) > 512:
+            return {}, _scrub_validation_detail(f"{k} exceeds maximum length")
+        if _has_control_chars(raw_v) or _has_lone_surrogate(raw_v) or any(ch in raw_v for ch in ("\u2013", "\u2014", "\u00b7")):
+            return {}, _scrub_validation_detail(f"{k} contains invalid characters")
+        if k == "id":
+            clean_id, id_err = _validate_mind_query_id(raw_v)
+            if id_err is not None or not clean_id:
+                return {}, _scrub_validation_detail("valid id required")
+            parsed["id"] = clean_id
+        elif k == "format":
+            v = raw_v.strip()
+            if v not in _PERSONA_SAMPLE_FORMATS:
+                return {}, _scrub_validation_detail("format must be one of: prose, nemotron, full")
+            parsed["format"] = v
+    return parsed, None
+
+
 def _validate_paper_experiments_payload(payload: Any) -> str | None:
     if not isinstance(payload, dict):
         return _scrub_validation_detail("paper experiments payload must be a JSON object")
@@ -3295,6 +3338,69 @@ class BackboneServer:
             "estimated": True,
         }
 
+    async def _get_persona_sample_payload(self, params: dict[str, Any]) -> tuple[int, dict]:
+        if not self.minds_url or self.mind_social_client is None:
+            return 503, {
+                "ok": False,
+                "available": False,
+                "error": "minds_not_configured",
+                "estimated": True,
+            }
+        loop = asyncio.get_running_loop()
+        status, res, up_err = await loop.run_in_executor(
+            self.http_pool,
+            lambda: self.mind_social_client.get_persona_sample_detailed(
+                params.get("id"),
+                fmt=params.get("format"),
+            ),
+        )
+        if status == 200 and isinstance(res, dict) and res:
+            if res.get("ok") is not True:
+                return 503, {
+                    "ok": False,
+                    "available": False,
+                    "error": "minds_unavailable",
+                    "estimated": True,
+                }
+            out = _sanitize_json_numbers(dict(res), scrub_banned_punct=True)
+            out["ok"] = True
+            out["available"] = True
+            out["liveMutated"] = False
+            out["estimated"] = True
+            return 200, out
+        if status == 400:
+            raw_detail = (
+                (res.get("detail") or res.get("error"))
+                if isinstance(res, dict)
+                else None
+            ) or up_err or "bad_request"
+            return 400, {
+                "ok": False,
+                "available": True,
+                "error": "bad_request",
+                "detail": _scrub_validation_detail(str(raw_detail)),
+                "estimated": True,
+            }
+        if status == 404:
+            raw_detail = (
+                (res.get("detail") or res.get("error"))
+                if isinstance(res, dict)
+                else None
+            ) or up_err or "not_found"
+            return 404, {
+                "ok": False,
+                "available": True,
+                "error": "not_found",
+                "detail": _scrub_validation_detail(str(raw_detail)),
+                "estimated": True,
+            }
+        return 503, {
+            "ok": False,
+            "available": False,
+            "error": "minds_unavailable",
+            "estimated": True,
+        }
+
     async def _get_twin_audit_payload(self, params: dict[str, Any]) -> tuple[int, dict]:
         if not self.minds_url or self.mind_social_client is None:
             return 503, {
@@ -4894,6 +5000,18 @@ class BackboneServer:
                     else:
                         headers[lk] = lv
 
+            if any(ord(c) < 0x20 or ord(c) == 0x7F for c in target):
+                await self._send_http_json(
+                    writer,
+                    400,
+                    {
+                        "ok": False,
+                        "error": "bad_request",
+                        "detail": "malformed query encoding",
+                        "estimated": True,
+                    },
+                )
+                return
             parsed = urllib.parse.urlsplit(target)
             path = parsed.path or "/"
             query = urllib.parse.parse_qs(parsed.query)
@@ -5053,6 +5171,39 @@ class BackboneServer:
 
             if method == "GET" and path == "/api/personas/stats":
                 code, res = await self._get_personas_stats_payload()
+                await self._send_http_json(writer, code, res)
+                return
+
+            if method == "GET" and path == "/api/personas/sample":
+                q_all, q_enc_err = _parse_strict_query(parsed.query)
+                if q_enc_err is not None:
+                    await self._send_http_json(
+                        writer,
+                        400,
+                        {
+                            "ok": False,
+                            "available": bool(self.minds_url and self.mind_social_client is not None),
+                            "error": "bad_request",
+                            "detail": q_enc_err,
+                            "estimated": True,
+                        },
+                    )
+                    return
+                ps_params, ps_err = _validate_persona_sample_query(q_all)
+                if ps_err is not None:
+                    await self._send_http_json(
+                        writer,
+                        400,
+                        {
+                            "ok": False,
+                            "available": bool(self.minds_url and self.mind_social_client is not None),
+                            "error": "bad_request",
+                            "detail": ps_err,
+                            "estimated": True,
+                        },
+                    )
+                    return
+                code, res = await self._get_persona_sample_payload(ps_params)
                 await self._send_http_json(writer, code, res)
                 return
 

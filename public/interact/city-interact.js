@@ -13,6 +13,7 @@ import { cinemaWon } from '../lib/cinema-fare.js';
 import { clinicWon } from '../lib/clinic-copay.js';
 import { chunaPaid, chunaShown, chunaWon } from '../lib/chuna.js';
 import { hospitalWon, outpatientOpen } from '../lib/hospital-tier.js';
+import { VISIT_ER, erWon, gradeAt } from '../lib/er-copay.js';
 import { dentalShown, dentalWon, scalePaid } from '../lib/dental-copay.js';
 import { rxHas, rxPaid, rxWon } from '../lib/prescription.js';
 import { logSpend } from '../lib/spend-log.js';
@@ -25,6 +26,7 @@ import { createDoorway, doorOf, shadersReady, warmView, ZOOM } from './doorway.j
 import { createStreetView, lightAt, openGlass } from './street-view.js';
 import { createStreetLive, SILL } from './street-live.js';
 import { createLoose } from './loose.js';
+import { sayAt, facing } from '../npc/speech-bubble.js';
 import { createKnock, SHOP } from './knock.js';
 import { createHands, THINGS, GYM, spotOf } from './hands.js';
 import { createContact } from './contact.js';
@@ -677,7 +679,7 @@ export async function createCityInteract(g) {
   };
   // 의원, 한의원 본인부담금(lib/clinic-copay.js): 해마다 바뀌는 진찰료, 토요일, 휴일, 밤 가산, 65세 이상 정액제 구간. 생계급여로 지내는 시민은 의료급여 값
   let onAid = null; import('../god/body.js').then(m => { onAid = m.onLivelihood; }, () => {});
-  const agePrice = (name, n, id) => { const p = g.npc?.()?.life?.n, who = { age: +p?.age, aid: !!p && !!onAid?.(p), h: hourNow() }, w = clinicWon(name, who) ?? rxWon(name, who) ?? cinemaWon(name, who) ?? hospitalWon(name, id, who) ?? dentalWon(name, id, who) ?? chunaWon(name, who); if (w != null) return w; const c = ageCat(), v = c && J.agePrice?.[name]?.[c]; return typeof v === 'number' ? v : n; };
+  const agePrice = (name, n, id) => { const p = g.npc?.()?.life?.n, who = { age: +p?.age, aid: !!p && !!onAid?.(p), h: hourNow() }, w = clinicWon(name, who) ?? rxWon(name, who) ?? cinemaWon(name, who) ?? hospitalWon(name, id, who) ?? (name === VISIT_ER ? erWon(gradeAt(id, st.pos.x, st.pos.z, g.traffic?.()?.dispatch?.bases?.('hospital')), { ...who, name: id, mild: true }) : null) ?? dentalWon(name, id, who) ?? chunaWon(name, who); if (w != null) return w; const c = ageCat(), v = c && J.agePrice?.[name]?.[c]; return typeof v === 'number' ? v : n; };
   // 국가건강검진(J.checkup, 국민건강보험공단 일반건강검진): 만 20세 이상, 2년마다 출생 연도 짝홀이 그해와 같은 사람(사무직 기준), 본인부담 없음.
   //   깃든 시민의 나이로 출생 연도를 어림(생일 모름, 단순화). 그해 받았으면 다시 안 보임
   const CK_KEY = 'seoulworld-rpg.checkup.v1', yNow = () => new Date(Date.now() + 9 * 36e5).getUTCFullYear();
@@ -1208,7 +1210,7 @@ export async function createCityInteract(g) {
       }
       return show(c.icon + ' ' + c.label, sub, rows);
     },
-    bell: () => g.toast(pick(T.bell)),
+    bell: () => sayAt(pick(T.bell), facing, g.toast, true, 'bell'),
     // 실내 소품: ATM, 번호표, 러닝머신, 역기
     spot(c) {
       if (c.sk === 'atm') return show('🏧 ATM', '', [atm()]);

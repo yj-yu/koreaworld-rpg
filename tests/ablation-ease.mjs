@@ -411,6 +411,7 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     'research/seoulsim/housing-credit-live.mjs',
     'research/seoulsim/transit-logistics-live.mjs',
     'research/seoulsim/paper-protocol.mjs',
+    'research/seoulsim/society/persona-modules/',
     'public/data/seoul-metro-hours.json',
     'public/data/port-freight.json',
     'research/seoulsim/data/kr-deep-personas.json',
@@ -680,9 +681,13 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     assert.ok(typeof oracleRes.data.reply === 'string' && oracleRes.data.reply.length > 20);
     assert.ok(!BANNED_PUNCT_RE.test(oracleRes.data.reply), 'oracle reply must contain zero banned punctuation');
 
-    // Wave 1 to Wave 3 isolated COPY-tree file existence & complete 12-endpoint Round 13 matrix
+    // Wave 1 to Wave 3 isolated COPY-tree file existence & complete Round 13/14 endpoint matrix
     for (const relFile of [
       'research/seoulsim/society/persona-corpus.mjs',
+      'research/seoulsim/society/persona-modules/pgm-korea.mjs',
+      'research/seoulsim/society/persona-modules/narrative-ko.mjs',
+      'research/seoulsim/society/persona-modules/codec-compact.mjs',
+      'research/seoulsim/society/persona-modules/index.mjs',
       'research/seoulsim/society/decision-studio.mjs',
       'research/seoulsim/society/ppi-calibration.mjs',
       'research/seoulsim/society/twin-distortion-audit.mjs',
@@ -695,7 +700,7 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
       assert.equal(fs.existsSync(path.join(tmpDir, relFile)), true, `isolated Docker COPY tree missing ${relFile}`);
     }
 
-    // Direct mind-service checks (1, 3, 5, 7, 9)
+    // Direct mind-service checks (1, 3, 5, 7, 9, and Round 14 sample)
     const directBh = await reqJson(`${mindUrl}/behavioral-history`);
     assert.equal(directBh.status, 200);
     assert.equal(directBh.data.ok, true);
@@ -709,6 +714,22 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     assert.equal(directPersonas.data.count, 360);
     assert.equal(directPersonas.data.sidoCount, 17);
     assert.equal(directPersonas.data.seoulGuCount, 25);
+    assert.equal(directPersonas.data.schemaVersion, 2);
+    assert.ok(directPersonas.data.diskBytes > 0 && directPersonas.data.diskBytes <= 450000);
+    assert.equal(directPersonas.data.hasProseNarratives, true);
+    assert.equal(directPersonas.data.modules?.length, 7);
+
+    const directSample = await reqJson(`${mindUrl}/personas/sample?id=kr-p-001&format=prose`);
+    assert.equal(directSample.status, 200);
+    assert.equal(directSample.data.ok, true);
+    assert.equal(directSample.data.id, 'kr-p-001');
+    assert.equal(directSample.data.format, 'prose');
+    assert.equal(directSample.data.liveMutated, false);
+    assert.ok(!BANNED_PUNCT_RE.test(JSON.stringify(directSample.data)));
+    const directSampleBad = await reqJson(`${mindUrl}/personas/sample?format=xml`);
+    assert.equal(directSampleBad.status, 400);
+    const directSample404 = await reqJson(`${mindUrl}/personas/sample?id=kr-p-999`);
+    assert.equal(directSample404.status, 404);
 
     const directDs = await reqJson(`${mindUrl}/decision-studio`, {
       method: 'POST',
@@ -735,12 +756,28 @@ await test('5. Isolated Dockerfile.rtx5080 COPY-tree live 3-service boot test (m
     assert.ok(directTa.data.psychometric?.meanCronbachAlpha >= 0.70);
     assert.ok(!BANNED_PUNCT_RE.test(JSON.stringify(directTa.data)));
 
-    // Proxied Wave 2 & Wave 3 checks (4, 6, 8, 10, 11, 12, 13)
+    // Proxied Wave 2, Wave 3, & Round 14 checks
     const personasRes = await reqJson(`${backboneUrl}/api/personas/stats`, { headers: authHeaders });
     assert.equal(personasRes.status, 200);
     assert.equal(personasRes.data.count, 360);
     assert.equal(personasRes.data.sidoCount, 17);
     assert.equal(personasRes.data.seoulGuCount, 25);
+    assert.equal(personasRes.data.schemaVersion, 2);
+    assert.ok(personasRes.data.diskBytes > 0 && personasRes.data.diskBytes <= 450000);
+    assert.equal(personasRes.data.hasProseNarratives, true);
+
+    const sampleRes = await reqJson(`${backboneUrl}/api/personas/sample?id=kr-p-001&format=nemotron`, { headers: authHeaders });
+    assert.equal(sampleRes.status, 200);
+    assert.equal(sampleRes.data.ok, true);
+    assert.equal(sampleRes.data.available, true);
+    assert.equal(sampleRes.data.format, 'nemotron');
+    assert.equal(sampleRes.data.liveMutated, false);
+    assert.equal(sampleRes.data.persona?.uuid, 'kr-p-001');
+    assert.ok(!BANNED_PUNCT_RE.test(JSON.stringify(sampleRes.data)));
+    const sampleProxy404 = await reqJson(`${backboneUrl}/api/personas/sample?id=kr-p-999`, { headers: authHeaders });
+    assert.equal(sampleProxy404.status, 404);
+    const sampleProxy400 = await reqJson(`${backboneUrl}/api/personas/sample?format=invalid`, { headers: authHeaders });
+    assert.equal(sampleProxy400.status, 400);
 
     const dsRes = await reqJson(`${backboneUrl}/api/decision-studio`, {
       method: 'POST',
@@ -843,6 +880,11 @@ await test('6. Zero banned punctuation (U+2013, U+2014, U+00B7) across all Wave 
     'research/seoulsim/data/kr-deep-personas.json',
     'research/seoulsim/data/kr-panel-benchmark-cells.json',
     'research/seoulsim/society/persona-corpus.mjs',
+    'research/seoulsim/society/persona-modules/pgm-korea.mjs',
+    'research/seoulsim/society/persona-modules/narrative-ko.mjs',
+    'research/seoulsim/society/persona-modules/codec-compact.mjs',
+    'research/seoulsim/society/persona-modules/index.mjs',
+    'tests/persona-modules.mjs',
     'research/seoulsim/society/decision-studio.mjs',
     'research/seoulsim/society/ppi-calibration.mjs',
     'tests/decision-studio-ppi.mjs',

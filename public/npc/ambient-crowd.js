@@ -358,10 +358,14 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     const c = ch[i]; sg[i] = at(c, s[i], sg[i]); s[i] = max(0, min(c.l, s[i] + (x[i] - P.x) * P.tx + (z[i] - P.z) * P.tz)); sg[i] = at(c, s[i], sg[i]);
     lat[i] = clampLat(c, (z[i] - P.z) * P.tx - (x[i] - P.x) * P.tz); hold[i] = wayT[i] = stk[i] = 0;
   }
+  // off their feet, or stopped by a fist: whoever was with them goes on alone, a taxi they waved at is let go
+  function loosen(i) { part(i); fade[i] = fdir[i] = 1; dr[i] = 0; react.reset(i); }
+  function knock(i, kick) { const f = { ...kick, t: 0, k: 0, down: null, lost: null }; falls.set(i, f); loosen(i); return f; }
   const falls = new Map(), LIE = 4.5, RISE = 1; // seconds on the ground after a light knock, and to get up again (estimated)
   function part(i) { const m = mate[i]; if (m >= 0 && mate[m] === i) mate[m] = -1; mate[i] = g3[i] = -1; hl[i] = 0; for (let j = 0; j < N; j++) if (g3[j] === i) g3[j] = -1; if (st[i] === STOP) st[i] = WALK; }
   function free(i) {
     const f = falls.get(i); if (f) { falls.delete(i); f.lost?.(); }
+    self.fights?.gone(i);
     if (!ch[i] && st[i] === FREE) return;
     ch[i] = pv[i] = path[i] = nx[i] = plan[i] = null; st[i] = FREE; fade[i] = 0; fdir[i] = 0; hl[i] = dr[i] = 0; react.reset(i);
     if (mate[i] >= 0 && mate[mate[i]] === i) mate[mate[i]] = -1;
@@ -1094,10 +1098,8 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       if (!fall && E.car && dist2 < 15 * 15 && fade[i] > .5) {
         const kick = E.pedestrianHit?.({ x:x[i], y:y[i], z:z[i] },dt);
         if (kick) {
-          fall = { ...kick, t:0, k:0, down:null, lost:null };
-          falls.set(i,fall);
-          yaw[i] = atan2(kick.vx,kick.vz);
-          part(i); fade[i] = fdir[i] = 1; react.reset(i); // whoever was with them goes on alone
+          fall = knock(i, kick);
+          yaw[i] = atan2(kick.vx,kick.vz); self.fights?.gone(i);
           E.injure?.(i, fall, self);
         }
       }
@@ -1119,6 +1121,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
         if (fall.t >= LIE + RISE) { falls.delete(i); v[i] = 0; if (st[i] !== CROSS) goOn(i); }
         continue;
       }
+      if (self.fights?.size && self.fights.step(i, dt)) { vxS[i] = vzS[i] = 0; stats.stop++; continue; } // reeling or fighting (ambient-fight.js)
       // Update every other frame past 50 m and every fourth past 110 m.
       // On the intervening frames use the last velocity.
       const lod = dist2 > 50 * 50 && st[i] === WALK && !hl[i] && fade[i] >= 1 && mate[i] < 0 && g3[i] < 0 && !act[i] && gait[i] !== GAIT.RUN, lk = lod ? dist2 > 110 * 110 ? 4 : 2 : 1; far[i] = lod ? lk : 0;
@@ -1264,13 +1267,18 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
   }
 
   const self = {
-    N, frame, stats, ob, falls, react, shareUmb, hl, tp, dr,
+    N, frame, stats, ob, falls, react, knock, loosen,
+    // ambient-fight.js holds a walker for a while: their age, a step to a place, the ground under them, and back to their own way
+    fights: null, ageOf: i => EE?.age?.(i) ?? 35,
+    stride(i, X, Z, pace) { const L = hypot(X - x[i], Z - z[i]); x[i] = X; z[i] = Z; v[i] = pace; gait[i] = pace > 2.2 ? GAIT.RUN : 1; ph[i] = EE?.phase ? EE.phase(ph[i], L, arch[i], i) : (ph[i] + L * .7) % 1; },
+    level(i, dt) { const g = gAt(EE, ch[i], x[i], z[i]); if (Number.isFinite(g)) yG[i] = g; y[i] += max(-2 * dt, min(2 * dt, yG[i] - y[i])); },
+    settle(i) { v[i] = 0; if (st[i] !== CROSS) goOn(i); }, shareUmb, hl, tp, dr,
     // the traffic's taxi called this hailer to its door (x, z), or let them go (null); board: they got in
     door(i, X, Z) { if (!hl[i] || st[i] !== STOP) return; if (X == null) { dr[i] = 0; return; } dr[i] = 1; drX[i] = X; drZ[i] = Z; },
     board(i) { if (!ch[i]) return; stats.boarded++; free(i); }, st, x, y, z, yaw, ph, gait, fade, arch, seed, ch, d, lat, s, v, v0, mate, g3, hd,
     get live() { return live; }, get target() { return target; },
     tail: { TN, tRun, tc, tx, ty, tz, tyaw, tph, tarch, tseed, tfade, tlead, tpid, tAx, tAy, tAz, tVx, tVy, tVz, tt0, tEnd, pos: tPos, get clk() { return clk; }, get live() { return tLive; } },
-    clear() { ob.length = 0; for (let i = 0; i < N; i++) if (ch[i]) free(i); for (let b = 0; b < TN; b++) tFree(b); stats.spawned = 0; sinceCand = 1e9; },
+    clear() { ob.length = 0; self.fights?.clear(); for (let i = 0; i < N; i++) if (ch[i]) free(i); for (let b = 0; b < TN; b++) tFree(b); stats.spawned = 0; sinceCand = 1e9; },
     STATES: { FREE, WALK, WAIT, CROSS, STOP },
   };
   return self;
@@ -1380,12 +1388,12 @@ export function createAmbientCrowd(o) {
       if (styT[i] <= styClock && pers[i]) { styT[i] = styClock + 1 + (i & 7) * .06; tctx.umbrella = held; tctx.wait = st[i] === 2; styN[i] = pickStyle(pers[i], tctx); }
       if (styN[i] !== sty[i] && (fresh || switchOk(ph[i], gait[i] === 1))) sty[i] = styN[i]; // in the middle of a step, where most walks look alike
       sp.center.set(x[i], y[i] + .9, z[i]); const f = sim.falls.size && sim.falls.get(i);
-      HOW.waiting = st[i] === 2; HOW.held = held && gait[i] > -3; HOW.tipsy = !!tp[i]; HOW.turn = abs(hd[i]) > .01 ? hd[i] : 0; HOW.seen = fr.intersectsSphere(sp); HOW.fall = f ? f.k : 0; HOW.bed = !!f?.bed; if (HOW.plain && !HOW.seen) continue;
+      HOW.waiting = st[i] === 2; HOW.held = held && gait[i] > -3; HOW.tipsy = !!tp[i]; HOW.turn = abs(hd[i]) > .01 ? hd[i] : 0; HOW.seen = fr.intersectsSphere(sp); HOW.fall = f ? f.k : 0; HOW.bed = !!f?.bed; HOW.knock = sim.fights?.size ? sim.fights.knock(i) : null; HOW.act = sim.fights?.size ? sim.fights.act(i) : null; if (HOW.plain && !HOW.seen) continue;
       const H = W.add(L, x[i], y[i], z[i], yaw[i], ph[i], gait[i], sty[i], fade[i] * solid, HOW);
       if (H && HOW.seen && gait[i] === GAIT.FILM) { phoneUp(H, yaw[i], sd); continue; }
       if (H && HOW.seen) { const sh = pair && !fol && sim.shareUmb(i); canopy(H, x[i], z[i], yaw[i], sd, sh, sh ? (sin(yaw[i]) * (z[m2] - z[i]) - cos(yaw[i]) * (x[m2] - x[i]) > 0 ? -1 : 1) : -1); }
     }
-    HOW.waiting = HOW.tipsy = false; HOW.turn = HOW.fall = 0; HOW.bed = false;
+    HOW.waiting = HOW.tipsy = false; HOW.turn = HOW.fall = 0; HOW.bed = false; HOW.knock = HOW.act = null;
     for (let b = 0; b < TN; b++) {
       const L = tlooks[b]; if (T.tfade[b] <= .02 || !T.tc[b] || !L) continue; const te = min(tk, T.tEnd[b]) - T.tt0[b], X = T.tAx[b] + T.tVx[b] * te, Y = T.tAy[b] + T.tVy[b] * te, Z = T.tAz[b] + T.tVz[b] * te, v = hypot(T.tVx[b], T.tVz[b]), sd = T.tseed[b];
       sp.center.set(X, Y + .9, Z); HOW.seen = fr.intersectsSphere(sp); if (HOW.plain && !HOW.seen) continue; HOW.held = !!U && T.tfade[b] * solid > .5 && open(sd);

@@ -31,8 +31,12 @@ const lm = createLandmarkManager({ scene: new Scene(), heightAt });
 const npc = fs.readFileSync(new URL('npc/npc.js', root), 'utf8');
 const src = npc.match(/\n {4}ground: (\(x, z\) => \{[^\n]*\}),\n {4}groundLow: lowY,/)?.[1];
 assert.ok(src, 'ambE.ground in npc.js is no longer where this test reads it');
+// Steps that people walk up (red-road.js registers them) come through onSteps, which is read from npc.js too.
+const steps = npc.match(/\n {2}const onSteps = (\(x, z, y\) => \{[^\n]*\});\n/)?.[1];
+assert.ok(steps, 'onSteps in npc.js is no longer where this test reads it');
 let kerb = () => -1e9;
-const ground = new Function('swA', 'heightAt', 'return ' + src)((x, z) => kerb(x, z), heightAt);
+const coll = {}, onSteps = new Function('coll', 'const { abs, max } = Math; return ' + steps)(coll);
+const ground = new Function('swA', 'heightAt', 'onSteps', 'return ' + src)((x, z) => kerb(x, z), heightAt, onSteps);
 // what the player stands on where the collider has no surface (main.js surfaceAt): the terrain or the landmark's top over it
 const shown = (x, z) => Math.max(heightAt(x, z), lm.platformAt(x, z));
 
@@ -43,6 +47,11 @@ for (const game of [undefined, {}, { landmarks: {} }]) {
 }
 globalThis.__game = { landmarks: lm };
 assert.equal(ground(3000, 4000), heightAt(3000, 4000));
+// A step lifts the crowd inside its square only.
+coll.steps = [{ x: 3000, z: 4000, r: 1, top: () => heightAt(3000, 4000) + .3 }];
+assert.equal(ground(3000, 4000), heightAt(3000, 4000) + .3);
+assert.equal(ground(3002, 4000), heightAt(3002, 4000));
+coll.steps = null;
 
 // 2. The south end of Gwanghwamun Square (the paving in front of the Kyobo building), no kerbed pavement: the flagstones.
 {

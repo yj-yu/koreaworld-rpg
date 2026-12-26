@@ -39,7 +39,8 @@ export function collector() {
 export function bayKind(wall, k, last) {
   if (wall > .86) return k < .7 || last ? 4 : 2; // the whole front was opened up
   if (wall < .22) return k < .52 ? 0 : k < .92 ? 1 : 3; // a store with shutters only; by day about two in five are up (after dark four fifths of those come down, the rest have the lamp on)
-  return k < .20 ? 0 : k < .46 ? 1 : k < .76 ? 2 : k < .91 ? 3 : 5;
+  // No front is one bricked up opening from end to end: its only bay has a window instead.
+  return k < .20 ? 0 : k < .46 ? 1 : k < .76 ? 2 : k < .91 ? 3 : last ? 2 : 5;
 }
 
 // Bays of one front whose middle lies in the square [cx, cx + size). emit takes the 24 numbers of a facade-relief instance.
@@ -88,7 +89,7 @@ vec2 k=vec2(u.x+.06*step(.5,fract(at.y*7.45)),u.y)-c;
 k=e-abs(k);
 w*=mix(vec3(1.),fract(sd*3.)<.6?vec3(.58,.55,.56):vec3(1.32,1.22,1.12),jIn(min(k.x,k.y),px));
 if(kd==5.){float b=jIn(min(hw-abs(u.x),min(u.y-lo,head-u.y)),px);w*=mix(vec3(1.),vec3(.74,.77,.82),b);}
-}else if(kd==5.){float b=jIn(min(hw-abs(u.x),min(u.y-lo,head-u.y)),px);w=mix(w,cem,b);flat_=b;}
+}else if(kd==5.){float b=jIn(min(hw-abs(u.x),min(u.y-lo,head-u.y)),px);w=mix(w,mix(cem,w*.86,.6),b);flat_=b;} // the filling was painted over with the wall
 // Soot and rain dirt: under the head of the storey, beside the openings, and splashed up from the pavement.
 w*=1.-vec3(.40,.42,.45)*smoothstep(.42,.85,n2*.55+n1*.45)*(1.-smoothstep(.1,1.3,q.y-p.y));
 w*=1.-vec3(.30,.31,.33)*smoothstep(.35,.8,n1)*(1.-smoothstep(0.,.35,abs(abs(u.x)-hw)));

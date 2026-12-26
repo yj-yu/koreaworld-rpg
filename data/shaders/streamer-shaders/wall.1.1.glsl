@@ -199,6 +199,32 @@ wQt=1.;\
 }\
 }\
 if(uR01Fac>.5&&isR<.5&&(wA==3||wKind<0.&&wA==1))wlC*=r02Pl(wqM,wqX,wqY);\
+/* ground storey */
+// Homes with rendered or pale walls: in about three of five the street side of the ground storey is clad in granite slabs or
+// brick (brick only under single windows, never between ribbon windows), up to a pale moulding at the first floor. Shares and
+// colours are estimates. Blank side walls stay render, as they do in reality.
+if(fl<1.&&wOv<.5&&wCl.w!=1&&wA!=0&&wA!=4&&wA!=6&&min(bC.b,wBk.b)>.26&&t45Sample(wCl.x,-71,11)<.62){
+float m=t45Sample(wCl.x,-71,13),n=fract(m*37.);
+bool band=wFu.y>.945;
+if(!band&&(wA!=1||m<.4)){
+wlC=(n<.45?vec3(.40,.388,.365):n<.72?vec3(.185,.18,.172):vec3(.40,.34,.285))*st;
+wKind=.5;
+wRg=.72;
+wMt=.03;
+}else if(!band){
+wBk=n<.5?vec3(.185,.098,.066):n<.8?vec3(.275,.118,.076):vec3(.115,.088,.075);
+wlC=wBk;
+if(uR01Fac>.5)wlC=r02Brk(wlC,wqM,wqX,wqY);
+wQb=1.;
+wQt=0.;
+wKind=-1.;
+wRg=.9;
+wMt=.02;
+}
+// The moulding: lit on its face, with the shadow and the dirt it leaves on the cladding.
+wlC*=band?1.05:1.-.42*(1.-S(.0,.022+wfw.y,.945-wFu.y));
+}
+/* /ground storey */
 wWm=gMk*wFc;\
 float edgeX=min(wFu.x,1.-wFu.x);
 float frame=wA==8?mix(.27,.10,estateWide(wCl.y)):wA==0?.07:wA==1?.21:wA==2?.02:wA==3||wA==6?.12:wA==4?.24:wA==7?.18:.09;

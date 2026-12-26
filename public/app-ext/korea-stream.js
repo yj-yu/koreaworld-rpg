@@ -13,7 +13,7 @@ import { tablesFor, indexRows, freshIn, fitBases } from '../traffic-ext/base-row
 import { createDeckSurvey } from '../structs/deck-survey/page.js';
 import { decodeTunnels, tunnelIndex, cutBores, gradeMouths } from '../structs/korea-tunnels.js';
 export default function make(__lib) {
-const { MOUNTAIN_DROP, MOUNTAIN_LOWER, DataTexture, CHUNK_SIZE, TERRAIN_TILE_SIZE, chunkOrigin, chunkCoord, rnd, encodeChunk, decodeChunk, encodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE, REGIONAL_ROUTED, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex, regionPack, crossedRoof, tileFiles, waitForMap, firstFile, crossingIndex, crossingSlot, nearDMZ, pip, segProj, sampleTri, heightAt, coverAt, getCachedT, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS, Dist, decodeDemPatches, patchHeight } = __lib;
+const { MOUNTAIN_DROP, MOUNTAIN_LOWER, DataTexture, CHUNK_SIZE, TERRAIN_TILE_SIZE, chunkOrigin, chunkCoord, rnd, COVER_COL, encodeChunk, decodeChunk, encodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE, REGIONAL_ROUTED, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex, regionPack, crossedRoof, tileFiles, waitForMap, firstFile, crossingIndex, crossingSlot, nearDMZ, pip, segProj, sampleTri, heightAt, coverAt, getCachedT, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS, Dist, decodeDemPatches, patchHeight } = __lib;
 const { detectSeoulDistrictStrict, heroLandmarkExclusion, overlapsHeroLandmark } = Dist;
 // The page may have asked for a file of the first tiles already (src/streamer.js firstRegion).
 const first = async u => { const b = await firstFile?.(u); return b ? new Response(b) : null; };
@@ -405,6 +405,17 @@ function yardGround(n, cell, x0, z0, cover, exs) {
   }
   return k;
 }
+// Greenhouses (kind 7) stand on field ground (11). Forest or park cells below them, or within the 7 m a tree may stand off its cell, would put trees
+// through the film where a greenhouse reaches into the next chunk, whose trees do not know it.
+function greenhouseGround(n, cell, x0, z0, cover, sks) {
+  for (const sk of sks) for (const b of sk?.blds || []) {
+    if (b.k !== 7) continue;
+    for (let j = Mx(0, Mf((b.z0 - 7 - z0) / cell)); j <= Mn(n - 1, Mc((b.z1 + 7 - z0) / cell)); j++) for (let i = Mx(0, Mf((b.x0 - 7 - x0) / cell)); i <= Mn(n - 1, Mc((b.x1 + 7 - x0) / cell)); i++) {
+      const q = j * n + i, x = x0 + i * cell, z = z0 + j * cell;
+      if (cover[q] !== 3 && [-7, 0, 7].some(u => [-7, 0, 7].some(v => pip(x + u, z + v, b.pts)))) cover[q] = 11;
+    }
+  }
+}
 // A tiny foundation profile is sampled once on tile creation. Two open stair
 // sites use the existing 10 m grid, collision surface and terrain shader. Each
 // profile holds a tile, an anchor index in the 105-wide mesh (halo included),
@@ -751,7 +762,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     const q = qj * h.qW + qi; if (h.sq[q]) return;
     h.coverTile(tx,tz,q,masked);
     const prev = h.qC[q], next = h.qC[q] = Mx(0, prev + (masked ? 1 : -1));
-    if (north?.relief?.mask(tx, tz, masked, q) || (prev >= 4) === (next >= 4)) return;
+    if (north?.relief?.mask(tx, tz, masked, q) || hills?.mask(tx, tz, q) || (prev >= 4) === (next >= 4)) return;
     ovSeg(h, q * 6, 6, next >= 4);
     h.iA.needsUpdate = true;
   }
@@ -766,7 +777,36 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
   // The armistice landscape is local to the border. Approaching from KR
   // must never activate the KP provider or open a country data request.
   let zone, borderFactory, loadingBorder = false, retryBorder = 0;
+  // Hills from 3 km to 17 km (far-hills.js). They end at the border, and Seoul keeps its own finer overview.
+  let hills = null, hillsAt = 0;
+  const borders = new Map();
+  const beyondBorder = (x, z) => {
+    if (z > -26000) return false;
+    const k = Mf(x / 5000);
+    if (k < -7) return true;
+    if (!borders.has(k)) {
+      const band = [];
+      for (let d = 26000; d < 120000; d += 1000) if (nearDMZ(k * 5000, -d)) band.push(d);
+      borders.set(k, band.length ? (band[0] + band.at(-1)) / 2 : 26000);
+    }
+    return -z > borders.get(k) - 2000;
+  };
+  function farHills(pos, THREE) {
+    if (hills) { hills.update(pos.x, pos.z); return; }
+    if (hillsAt === Infinity || Date.now() < hillsAt || !horizon || !demCanRead()) return;
+    hillsAt = Infinity;
+    northPart('far-hills.js').then(m => {
+      const colours = COVER_COL.slice();
+      colours[11] = [.213, .278, .107]; // the mean of the patchwork of fields (groundMottle)
+      hills = m.createFarHills({ THREE, scene, host: {
+        origin: O, colours, horizon: () => horizon, segment: ovSeg, installer: terrainDetailInstaller || (() => {}),
+        skip: beyondBorder, elevation: (z, x, y) => getH16(z, x, y),
+      } });
+      hills.light(gHex);
+    }).catch(() => { hillsAt = Date.now() + 60000; });
+  }
   function scenery(pos, loaded, collider, season, tint, THREE, low) {
+    farHills(pos, THREE);
     north?.update(pos, loaded, collider, season, tint);
     if (!nearDMZ(pos.x, pos.z)) {
       if (zone) { zone.dispose(); zone = null; }
@@ -1018,7 +1058,8 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     for (let k = 0; k < nb; k++) {
       const hd = dv.getUint16(o, true), h8 = u8[o + 2], ay = u8[o + 3], nv = hd & 15, kd = hd >>> 4 & 7; o += 4;
       // KP has 16 roof swatches. Bits 4 and 5 carry the roof profile to its worker module.
-      const h = h8 <= 180 ? Mx(3.5, h8 * .5) : 90 + (h8 - 180) * 5;
+      // Bit 13 outside KP: a plastic greenhouse, kind 7 (nothing else here has it). Its block is as high as the side walls and public/props/greenhouses.js puts the arched rows on it.
+      const green = !kp && hd >>> 13 & 1, h = green ? 1.6 : h8 <= 180 ? Mx(3.5, h8 * .5) : 90 + (h8 - 180) * 5;
       const flags = packRoofFlags(hd >>> 7 & 1 ? BFLAG_GLASS : 0, (hd >>> 8 & 15) | (kp ? (hd >>> 13 & 3) << 4 : 0));
       let pts, cx = 0, cz = 0, x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
       if (!nv) {
@@ -1034,7 +1075,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
         }
         cx /= nv; cz /= nv;
       }
-      blds[k] = { h, k: kd, hEst: hd >> 12 & 1, flags, outline: !kp && nv >= 4, pts, cx, cz, x0, z0, x1, z1, a: (x1 - x0) * (z1 - z0) };
+      blds[k] = { h, k: green ? 7 : kd, hEst: hd >> 12 & 1, flags, outline: !kp && nv >= 4, pts, cx, cz, x0, z0, x1, z1, a: (x1 - x0) * (z1 - z0) };
     }
     const ns = o < o1 ? u8[o++] : 0, signs = [];
     for (let k = 0; k < ns && o + 6 <= o1; k++) {
@@ -1717,6 +1758,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     folkGround(n, cell, x0, z0, cover, folkEx());
     folkYards(n, cell, x0, z0, cover, folkEx());
     yardGround(n, cell, x0, z0, cover, heroEx());
+    greenhouseGround(n, cell, x0, z0, cover, sks);
     await brk();
     // Build clipped flat polygonal reflective lake water mesh for this 1km terrain tile (1 Draw Call)
     const tx0 = tx * TERRAIN_TILE_SIZE, tz0 = tz * TERRAIN_TILE_SIZE, tx1 = tx0 + TERRAIN_TILE_SIZE, tz1 = tz0 + TERRAIN_TILE_SIZE;
@@ -1773,6 +1815,8 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     terracePads(tx, tz, heights, cover, noDem, atlas?.cfg?.pads || []);
     { const campus = await groundOf(tx, tz); if (campus) coverGround(campus, cover); }
     if (tz > 430) { const g = await import('../nature/jeju-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // rocks of Jeju the 30 m elevation model smooths away
+    if (tx === 37 || tx === 38) { const g = await import('../nature/maisan-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // the two rock peaks of Jinan, which it smears
+    if (tz === 271 && (tx === 1 || tx === 2)) { const g = await import('../nature/mudeung-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // the stone columns of Mudeungsan, a step it lays down to a slope
     if (miss || noGrid || noAtlas || layers) demMiss.set(key, {
       t: Date.now(), n: miss ? missedBefore + 1 : 0, overview: noGrid, catalogue: noAtlas, layers,
     });
@@ -2071,7 +2115,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
   return {
     readyP, enableNorth, disableNorth, scenery, get north() { return north; }, get kov() { return kov; }, get atlas() { return atlas; }, get places() { return placeXZ; }, get regions() { return regXZ; },
     macroHeightAt, macroCoverAt, inKoreaTile, hasLandChunk, setTileMasked,
-    setGroundFill: hex => { gHex = hex; horizon?.mat?.emissive.setHex(hex); north?.relief?.light(hex); },
+    setGroundFill: hex => { gHex = hex; horizon?.mat?.emissive.setHex(hex); hills?.light(hex); north?.relief?.light(hex); },
     buildTerrain, dressTile, lotOf, buildChunk, roofCaps, recovered, crossings: getCrossings, krSigns, krPublic, patchChunk, detectRegion,
     getLakeData: (tx, tz) => lruG(lakeC, `${tx},${tz}`) || null,
     roadNamesAt, boresOf, decksOf: deckSurvey.of, tunnelsNear, get nameRev() { return vectorMap.nameRev; },

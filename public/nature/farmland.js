@@ -6,7 +6,7 @@
 // time in slices of a millisecond and kept while the player is near.
 // ESTIMATED: which field grows what, all shapes and colours, the hours of light in the greenhouses.
 import {
-  CELL, TUNNEL, SHED, SPAN, BALE, FARMS, regionAt, farmOf, layBlock, treesNear, probes, leaves, blossom, ripe,
+  CELL, TUNNEL, SHED, SPAN, BALE, FARMS, regionAt, farmOf, layBlock, treesNear, probes, leaves, blossom, ripe, inMarsh,
 } from './farmland-plan.js';
 import {
   SECTIONS, strip, cross, PIECE_HEAD, PIECE_NORMAL, PIECE_PLACE, PIECE_PAINT, TREE_HEAD, TREE_PLACE, TREE_PAINT,
@@ -160,7 +160,7 @@ export function createFarmland(env, scene) {
   /** Puts a piece on the ground, or drops it: every probe on farmland and free */
   function settle(p) {
     const fits = c => c === FARMLAND || (p.salt && c === SOIL);
-    for (const [x, z] of probes(p)) if (!fits(env.cover(x, z)) || !env.free(x, z, p.kind === BALE ? .7 : 1.6)) return false;
+    for (const [x, z] of probes(p)) if (!fits(env.cover(x, z)) || inMarsh(x, z) || !env.free(x, z, p.kind === BALE ? .7 : 1.6)) return false;
     const c = cos(p.yaw) * p.l / 2;
     const s = sin(p.yaw) * p.l / 2;
     const ya = env.H(p.x - c, p.z + s);

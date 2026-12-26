@@ -40,10 +40,12 @@ export function formOf(tree) {
       [cos(a) * m.r * .3, from - m.r * .6, sin(a) * m.r * .3, thick * 1.35],
       [cos(a) * mid * .45, from + (y - from) * .55, sin(a) * mid * .45, thick],
       [cos(a + .1) * mid, y + sag * .3, sin(a + .1) * mid, thick * .8],
-      [cos(a) * out, y, sin(a) * out, max(thick * .5, .035 * h)],
-      [cos(a) * (out + .1), y + h * .14, sin(a) * (out + .1), .025 * h],
+      // thick enough to hide the flared foot of the drawn tree
+      [cos(a) * out, y - h * .01, sin(a) * out, .058 * h * w],
+      [cos(a) * (out + .012 * h), y + h * .1, sin(a) * (out + .012 * h), .034 * h * w],
+      [cos(a) * (out + .024 * h), y + h * .2, sin(a) * (out + .024 * h), .022 * h * w],
     ]);
-    F.stems.push({ x: cos(a) * out, y: y - h * .02, z: sin(a) * out, h, w, lx: cos(a) * .12, lz: sin(a) * .12, turn: turn(i) });
+    F.stems.push({ x: cos(a) * out, y: y + h * .01, z: sin(a) * out, h, w, lx: cos(a) * .12, lz: sin(a) * .12, turn: turn(i) });
     if (out > 4 && y < 5) F.props.push({ x: cos(a + .06) * out * .72, y: y + sag * .12 - thick * .62, z: sin(a + .06) * out * .72 });
   };
   const ring = (n, k, f) => {
@@ -73,12 +75,13 @@ export function formOf(tree) {
       const y = m.h * (hang ? .42 : flat ? .62 : .5);
       const own = m.h * (hang ? .5 : flat ? .6 : .52);
       const n = min(MOST_STEMS - 2, max(5, Math.round(3.2 * (m.x + m.z) / 2 / own)));
-      const w = max(1.15, min(2.3, (m.x + m.z) / 2 / (own * 1.35))); // a low wide crown is closed by broad cushions
+      const w = max(1.15, min(1.9, (m.x + m.z) / 2 / (own * 1.35))); // a low wide crown is closed by broad cushions
       F.top = min(fork + .3, y * .8);
       stem(0, 0, m.h, flat ? 1.1 : .8, 0);
       ring(n, 5, (i, a) => {
         const out = max(m.r * 2, reach(a) - own * HALF * w * .85) * (i & 1 && n > 6 ? .6 : 1);
-        branch(i, a, F.top, out, y * (.86 + .22 * roll(i, 6)), own * (.9 + .25 * roll(i, 7)), w, hang ? 1.2 : .35);
+        const at = y * (.86 + .22 * roll(i, 6));
+        branch(i, a, F.top, out, at, min(own * (.9 + .25 * roll(i, 7)), m.h * 1.02 - at), w, hang ? 1.2 : .35);
       });
       break;
     }

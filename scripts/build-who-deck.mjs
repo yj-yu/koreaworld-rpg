@@ -45,7 +45,7 @@ async function deck() {
   sim.advance({ day: 4, slot: 40, weekend: false, vacation: false }); // 마음 모형에는 평일 하루의 근무와 통근 시간을 넣는다
   const adults = [];
   for (const cell of meta.tiles) {
-    const t = decodeTile(gz(cell));
+    const t = decodeTile(gz(cell), meta.job);
     for (let i = 0; i < t.id.length; i++) if ((t.sexage[i] & 127) >= 20 && tileKey(t.x[i] / 500, t.z[i] / 500) === cell) adults.push([meta.dong[t.dong[i]], t.sexage[i] & 127, t.id[i], cell, t, i]);
   }
   adults.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1] || a[2] - b[2]));

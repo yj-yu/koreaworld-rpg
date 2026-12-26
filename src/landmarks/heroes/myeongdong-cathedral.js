@@ -6,7 +6,7 @@ import { make } from '../../../public/landmarks/shapes.js';
 const { orientedQuad } = make({ UV_METRIC, pointInLocalPoly });
 
 export function buildMyeongdongCathedral(A) {
-  const o = MYEONGDONG_SPEC, ry = o.ry, { V, box } = localFrame(A, ry), BR = 0x8a3d2b, GR = 0x9a948b, SL = 0x3e4247;
+  const o = MYEONGDONG_SPEC, ry = o.ry, { V, box } = localFrame(A, ry), BR = 0x8a3d2b, GR = 0x9a948b, SL = 0x87a192;
   const nX = s => [s * Math.cos(ry), 0, -s * Math.sin(ry)], nZ = s => [s * Math.sin(ry), 0, s * Math.cos(ry)], UP = [0, 1, 0];
   const quad = (b, a, c, d, e, n, hex) => { const [r, g, bl] = A.rgb(hex, 1.0); orientedQuad(A.b[b], a, c, d, e, n, r, g, bl, 1, 1); };
   const rb = (b, [x0, x1, z0, z1], y0, y1, hex) => box(b, (x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, hex);

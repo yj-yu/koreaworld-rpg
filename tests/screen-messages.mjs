@@ -2,7 +2,7 @@
 // Message levels, the repeat and per-minute limits, the list of past messages and cards that fold after 3 s.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createMessages, folding, kindOf, steady, readMs, KEY, BUDGET, REPEAT, LEVELS, tuckIcon } from '../public/ui/messages.js';
+import { createMessages, folding, kindOf, steady, readMs, KEY, BUDGET, REPEAT, LEVELS, tuckIcon, plain, pieces, spokenOf } from '../public/ui/messages.js';
 import { readLevel, sceneLevel } from '../public/journey/toast-level.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) }; };
@@ -41,7 +41,7 @@ assert.equal(kindOf('⚡ 졸려요', 'info'), 'info');
 // 놀이 칸: 만진 뒤 글이 움직이는 동안은 접지 않는다
 { const f = folding(true); let c = 0; f.see(true, '연 1 m', c); assert.equal(f.see(true, '연 1 m', c = 4000), 'tucked'); f.touch(c); for (let i = 0; i < 40; i++) assert.equal(f.see(true, `연 ${i} m`, c += 1000), 'open'); assert.equal(f.see(true, '연 39 m', c += 8100), 'tucked'); }
 
-// 답을 기다리는 카드는 접히지 않는다
+// 답을 기다리는 카드는 한 줄로 바뀌지 않는다
 { const el = () => { const e = { dataset: {}, style: {}, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, addEventListener() {}, append() {}, set innerHTML(v) {}, q: {}, querySelector(s) { return this.q[s] ||= el(); } }; return e; }, made = [];
   globalThis.document = { createElement: () => { const e = el(); made.push(e); return e; }, head: { append() {} }, body: { append() {}, classList: { toggle() {} } } }; globalThis.addEventListener = () => {};
   const { card } = await import('../public/life/carried.js'), run = () => {}; card.show({ title: '유치장', onPress: run }); const box = made.find(e => e.id === 'carried'), fold = () => !!box.dataset.fold;
@@ -50,6 +50,21 @@ assert.equal(kindOf('⚡ 졸려요', 'info'), 'info');
 { const s = mem(), M = globalThis.__koopMsg = createMessages({ store: s, now }); assert.equal(sceneLevel(s), 'all'); M.setLevel('min'); assert.equal(sceneLevel(s), 'off'); M.setLevel('normal'); s.setItem('koreaJourneyToasts', 'quiet'); assert.equal(sceneLevel(s), 'quiet'); delete globalThis.__koopMsg; }
 
 // 접힌 단추마다 제 그림이 있고, 이모지는 쓰지 않는다
-{ const src = fs.readFileSync(new URL('../public/ui/messages.js', import.meta.url), 'utf8'), keys = ['ride', 'info', 'bus', ...[...src.match(/const FOLDS = \[([^\]]+)/)[1].matchAll(/'(\w+)'/g)].map(m => m[1])];
+{ const src = fs.readFileSync(new URL('../public/ui/messages.js', import.meta.url), 'utf8'), keys = ['info', ...[...src.match(/const FOLDS = \[([^\]]+)/)[1].matchAll(/'(\w+)'/g)].map(m => m[1])];
   assert.equal(new Set(keys.map(tuckIcon)).size, keys.length); for (const k of keys) assert.ok(!/\p{Extended_Pictographic}/u.test(decodeURIComponent(tuckIcon(k)))); }
+// 위쪽 한 줄: 이모지 없이, ★과 숫자는 남기고, 긴 글은 마디로 나눠도 낱말이 빠지지 않는다
+{ assert.equal(plain('🚨 경찰을 따돌렸습니다! 최고 ★3, +50,000원'), '경찰을 따돌렸습니다! 최고 ★3, +50,000원'); assert.equal(plain('집에 갔어요 (🚇 30분) ⚠️ 1️⃣'), '집에 갔어요 (30분)'); assert.equal(plain('☂ 비 🇰🇷'), '비');
+  const long = '🔥 엔진에서 불이 났습니다. 지금 바로 차에서 내려 멀리 떨어지세요, 곧 폭발할 수 있습니다', fits = s => s.length <= 20, rows = pieces(plain(long), fits), words = s => s.replace(/[.,]/g, '').split(' ').filter(Boolean);
+  assert.ok(rows.length > 1 && rows.every(fits)); assert.deepEqual(words(rows.join(' ')), words(plain(long))); assert.deepEqual(pieces('신호를 위반했습니다.', fits), ['신호를 위반했습니다']);
+  assert.ok(pieces('+50,000원을 벌고 3.5초 기록을 세웠어요 오늘도', fits).join(' ').includes('50,000')); for (const m of vital) for (const x of pieces(plain(m), fits)) assert.ok(!/\p{Extended_Pictographic}/u.test(x.replace(/[★☆]/g, '')), x); }
+
+// 말풍선에는 말만, 뒤에 붙은 사실은 따로
+{ assert.deepEqual(spokenOf('운전자: "빨리 안 내려와요?"'), { say: '빨리 안 내려와요?', rest: '' }); assert.deepEqual(spokenOf(plain('👮 "협조해 주셔서 감사합니다." 벌금 50,000원을 냈습니다')), { say: '협조해 주셔서 감사합니다.', rest: '벌금 50,000원을 냈습니다' });
+  assert.deepEqual(spokenOf('김민지 씨 “내릴 때예요! 조심히 가세요.”'), { say: '내릴 때예요! 조심히 가세요.', rest: '' }); assert.deepEqual(spokenOf('사장님: 그럼 9,000원만 주세요.'), { say: '그럼 9,000원만 주세요.', rest: '' }); }
+
+// 화면 안의 사람이면 말풍선, 밖이면 위쪽 한 줄
+{ const { createSpeech, sayAt } = await import('../public/npc/speech-bubble.js'), I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], S = createSpeech(() => ({ camera: { matrixWorldInverse: { elements: I }, projectionMatrix: { elements: I } } }));
+  assert.ok(S.sees({ x: 0, y: 0, z: -5 }) && S.sees(() => ({ x: 1, y: 1, z: -5 }))); assert.ok(!S.sees({ x: 0, y: 0, z: 5 }) && !S.sees({ x: 9, y: 0, z: -5 }) && !S.sees({ x: 0, y: 0, z: -90 }) && !S.sees(() => null));
+  const got = [], put = (m, t) => got.push([m, t]); globalThis.__koopMsg = { speak: () => false }; sayAt('가', null, put, 'must'); globalThis.__koopMsg = { speak: () => ({ rest: '벌금' }) }; sayAt('나', {}, put); globalThis.__koopMsg = { speak: () => ({ rest: '' }) }; sayAt('다', {}, put); delete globalThis.__koopMsg; sayAt('라', {}, put);
+  assert.deepEqual(got.map(x => x[0]), ['가', '벌금', '라']); }
 console.log('screen-messages ok');

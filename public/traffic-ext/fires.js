@@ -49,7 +49,8 @@ export function createService(ctx) {
   function arrived(q, r) {
     if (r !== q.run) return;
     const e = engine(r), F = q.F, crew = crewOf(q);
-    if (!F || !crew || hypot(F.x - e.x, F.z - e.z) > LONG || !crew.deploy(e, F, wind())) { if (F && crew) r.nopost = noPost.set(F.id, (noPost.get(F.id) || 0) + 1).get(F.id); r.release(); }
+    if (!F || !crew || hypot(F.x - e.x, F.z - e.z) > LONG || !crew.deploy(e, F, wind())) { if (F && crew) r.nopost = noPost.set(F.id, (noPost.get(F.id) || 0) + 1).get(F.id); r.release(); return; }
+    r.out = () => crew.crew.filter(m => m.out && !m.gone); r.give = m => crew.give(m); // 차를 빼앗기면 내려 있던 대원은 남는다(stranded.js)
   }
   function ended(q, r, why) {
     if (r !== q.run) return;

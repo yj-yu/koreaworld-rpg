@@ -74,10 +74,15 @@ import {
 import {
   DEFAULT_PERSONA_CORPUS_PATH,
   isPersonaCorpusLoaded,
+  loadPersonaCorpus,
   lookupDeepPersona,
   cloneDeepPersonaForMind,
   getPersonaCorpusStats,
 } from './persona-corpus.mjs';
+import {
+  composeKoreanNarratives,
+  buildPersonaPrompt,
+} from './persona-modules/narrative-ko.mjs';
 import {
   runDecisionStudio,
   listDecisionStudioTemplates,
@@ -92,6 +97,9 @@ import {
   MIN_AUDIT_SAMPLE,
   MAX_AUDIT_SAMPLE,
 } from './twin-distortion-audit.mjs';
+
+const PERSONA_SAMPLE_FORMATS = Object.freeze(['prose', 'nemotron', 'full']);
+const LONE_SURROGATE_RE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const pick = (arr, h) => arr[h % arr.length];
@@ -1032,6 +1040,210 @@ export class MindService {
       promotedHotCount,
     };
   }
+  personaSample(id = null, format = 'prose') {
+    if (typeof format !== 'string' || !PERSONA_SAMPLE_FORMATS.includes(format)) {
+      return {
+        status: 400,
+        body: {
+          ok: false,
+          error: 'bad_request',
+          detail: 'format must be one of: prose, nemotron, full',
+          estimated: true,
+        },
+      };
+    }
+    const corpus = this.personaCorpusPath !== null ? loadPersonaCorpus(this.personaCorpusPath) : null;
+    if (!corpus || !corpus.loaded || corpus.personas.length === 0) {
+      return {
+        status: 404,
+        body: {
+          ok: false,
+          error: 'not_found',
+          detail: 'persona corpus unavailable',
+          estimated: true,
+        },
+      };
+    }
+    const p = (id === null || id === undefined)
+      ? corpus.personas[0]
+      : (corpus.byId.get(id) || null);
+    if (!p) {
+      return {
+        status: 404,
+        body: {
+          ok: false,
+          error: 'not_found',
+          detail: 'persona not found',
+          estimated: true,
+        },
+      };
+    }
+
+    const narr = (p.narratives && p.narratives.persona && p.narratives.professional && p.narratives.dailyCivic)
+      ? {
+          persona: p.narratives.persona,
+          professional: p.narratives.professional,
+          dailyCivic: p.narratives.dailyCivic,
+        }
+      : composeKoreanNarratives(p);
+    const systemPrompt = (typeof p.narratives?.systemPrompt === 'string' && p.narratives.systemPrompt)
+      ? p.narratives.systemPrompt
+      : buildPersonaPrompt(p, { style: 'compact' });
+
+    const birthYear = Number.isFinite(p.birthYear) ? p.birthYear : (2026 - p.age);
+    const hobbies = Array.isArray(p.hobbies) ? p.hobbies.slice() : [];
+    const skills = Array.isArray(p.skills) ? p.skills.slice() : [];
+
+    const envelope = {
+      ok: true,
+      id: p.id,
+      format,
+      schema: corpus.schema,
+      schemaVersion: corpus.schemaVersion ?? 0,
+      synthetic: true,
+      estimated: true,
+      piiFree: true,
+      liveMutated: false,
+    };
+
+    if (format === 'nemotron') {
+      return {
+        status: 200,
+        body: {
+          ...envelope,
+          persona: {
+            uuid: p.id,
+            name: p.name,
+            age: p.age,
+            birth_year: birthYear,
+            sex: p.sex,
+            province: p.sido,
+            district: p.gu || p.sido,
+            marital_status: p.maritalStatus ?? null,
+            education_level: p.educationLevel ?? null,
+            household_type: p.householdType,
+            housing_type: p.housingType ?? null,
+            housing_tenure: p.housingTenure,
+            occupation: p.job,
+            hobbies_and_interests: hobbies.join(', '),
+            skills: skills.join(', '),
+            career_goals_and_ambitions: p.careerGoal ?? null,
+            persona: narr.persona,
+            professional_persona: narr.professional,
+            daily_civic_persona: narr.dailyCivic,
+          },
+        },
+      };
+    }
+
+    if (format === 'full') {
+      const iv = p.interview;
+      const clonedInterview = iv
+        ? {
+            questions: Array.isArray(iv.questions)
+              ? iv.questions.map(q => ({ q: q.q, text: q.text, a: q.a }))
+              : [],
+            reflections: iv.reflections
+              ? {
+                  psychologist: iv.reflections.psychologist,
+                  economist: iv.reflections.economist,
+                  sociologist: iv.reflections.sociologist,
+                }
+              : null,
+          }
+        : null;
+      return {
+        status: 200,
+        body: {
+          ...envelope,
+          persona: {
+            id: p.id,
+            name: p.name,
+            age: p.age,
+            birthYear,
+            ageBand: p.ageBand,
+            sex: p.sex,
+            sido: p.sido,
+            gu: p.gu ?? null,
+            sigunguType: p.sigunguType ?? null,
+            maritalStatus: p.maritalStatus ?? null,
+            educationLevel: p.educationLevel ?? null,
+            employed: Boolean(p.employed),
+            employmentStatus: p.employmentStatus ?? null,
+            job: p.job,
+            ksco: p.ksco ?? null,
+            ksic: p.ksic ?? null,
+            ksicCode: p.ksicCode ?? null,
+            incomeTier: p.incomeTier,
+            incManKrw: p.incManKrw,
+            householdType: p.householdType,
+            fz: p.fz,
+            housingType: p.housingType ?? null,
+            housingTenure: p.housingTenure,
+            dsrRatio: p.dsrRatio,
+            workH: p.workH,
+            commH: p.commH,
+            speechRegister: p.speechRegister,
+            hobbies,
+            skills,
+            careerGoal: p.careerGoal ?? null,
+            digitalAdoption: p.digitalAdoption ? { ...p.digitalAdoption } : null,
+            psyche: p.psyche
+              ? { ...p.psyche, b5: p.psyche.b5 ? { ...p.psyche.b5 } : null }
+              : null,
+            boundedRationality: p.boundedRationality ? { ...p.boundedRationality } : null,
+            behavioralHistory: Array.isArray(p.behavioralHistory)
+              ? p.behavioralHistory.map(ev => ({
+                  t: ev.t,
+                  domain: ev.domain,
+                  action: ev.action,
+                  outcome: ev.outcome,
+                  magnitude: ev.magnitude,
+                  context: ev.context,
+                }))
+              : [],
+            narratives: { ...narr, systemPrompt },
+            interview: clonedInterview,
+            systemPrompt,
+            synthetic: true,
+            estimated: true,
+            piiFree: true,
+          },
+        },
+      };
+    }
+
+    // Default format === 'prose'
+    return {
+      status: 200,
+      body: {
+        ...envelope,
+        persona: {
+          id: p.id,
+          name: p.name,
+          age: p.age,
+          ageBand: p.ageBand,
+          birthYear,
+          sex: p.sex,
+          sido: p.sido,
+          gu: p.gu ?? null,
+          maritalStatus: p.maritalStatus ?? null,
+          educationLevel: p.educationLevel ?? null,
+          householdType: p.householdType,
+          housingType: p.housingType ?? null,
+          housingTenure: p.housingTenure,
+          job: p.job,
+          incomeTier: p.incomeTier,
+          speechRegister: p.speechRegister,
+          hobbies,
+          skills,
+          careerGoal: p.careerGoal ?? null,
+          narratives: { ...narr },
+          systemPrompt,
+        },
+      },
+    };
+  }
   runDecisionStudio(payload = {}) {
     return runDecisionStudio(payload, {
       liveMinds: this.hot,
@@ -1221,6 +1433,79 @@ export function serve(ms, port = 8787, opts = {}) {
       if (req.method === 'GET' && u.pathname === '/stats') return send(200, ms.stats());
       if (req.method === 'GET' && u.pathname === '/sentiment') return send(200, ms.sentiment());
       if (req.method === 'GET' && u.pathname === '/personas/stats') return send(200, ms.personaCorpusStats());
+      if (req.method === 'GET' && u.pathname === '/personas/sample') {
+        const rawUrl = typeof req.url === 'string' ? req.url : '';
+        const hashIdx = rawUrl.indexOf('#');
+        const beforeHash = hashIdx >= 0 ? rawUrl.slice(0, hashIdx) : rawUrl;
+        const qPos = beforeHash.indexOf('?');
+        if (qPos >= 0) {
+          const rawQ = beforeHash.slice(qPos + 1);
+          let badEncoding = false;
+          for (let i = 0; i < rawQ.length; i++) {
+            if (rawQ.charCodeAt(i) > 0x7f) {
+              badEncoding = true;
+              break;
+            }
+          }
+          if (!badEncoding && /%(?:$|[^0-9a-fA-F]|[0-9a-fA-F](?:$|[^0-9a-fA-F]))/.test(rawQ)) {
+            badEncoding = true;
+          }
+          if (!badEncoding && rawQ.length > 0) {
+            const segs = rawQ.split('&');
+            for (let i = 0; i < segs.length && !badEncoding; i++) {
+              const seg = segs[i];
+              if (!seg) continue;
+              const eq = seg.indexOf('=');
+              const parts = eq >= 0 ? [seg.slice(0, eq), seg.slice(eq + 1)] : [seg];
+              for (let j = 0; j < parts.length; j++) {
+                try {
+                  decodeURIComponent(parts[j].replace(/\+/g, '%20'));
+                } catch {
+                  badEncoding = true;
+                  break;
+                }
+              }
+            }
+          }
+          if (badEncoding) {
+            return send(400, { ok: false, error: 'bad_request', detail: 'malformed query encoding', estimated: true });
+          }
+        }
+        const allowedQ = new Set(['id', 'format']);
+        const seenQ = new Set();
+        let reqId = null;
+        let reqFmt = 'prose';
+        for (const [k, rawV] of u.searchParams.entries()) {
+          if (!allowedQ.has(k)) {
+            return send(400, { ok: false, error: 'bad_request', detail: 'unknown query parameter', estimated: true });
+          }
+          if (seenQ.has(k)) {
+            return send(400, { ok: false, error: 'bad_request', detail: `duplicate ${k} parameter`, estimated: true });
+          }
+          seenQ.add(k);
+          if (typeof rawV !== 'string' || rawV.length > MAX_RAW_ID_LEN) {
+            return send(400, { ok: false, error: 'bad_request', detail: `${k} exceeds maximum length`, estimated: true });
+          }
+          if (CONTROL_CHAR_RE.test(rawV) || HAS_AI_P.test(rawV) || LONE_SURROGATE_RE.test(rawV)) {
+            return send(400, { ok: false, error: 'bad_request', detail: `${k} contains invalid characters`, estimated: true });
+          }
+          if (k === 'id') {
+            const validId = parseValidId(rawV);
+            if (!validId) {
+              return send(400, { ok: false, error: 'bad_request', detail: 'valid id required', estimated: true });
+            }
+            reqId = validId;
+          } else if (k === 'format') {
+            const fmt = rawV.trim();
+            if (!PERSONA_SAMPLE_FORMATS.includes(fmt)) {
+              return send(400, { ok: false, error: 'bad_request', detail: 'format must be one of: prose, nemotron, full', estimated: true });
+            }
+            reqFmt = fmt;
+          }
+        }
+        const out = ms.personaSample(reqId, reqFmt);
+        return send(out.status, out.body);
+      }
       if (req.method === 'GET' && u.pathname === '/decision-studio/templates') {
         return send(200, { ok: true, templates: listDecisionStudioTemplates(), estimated: true });
       }

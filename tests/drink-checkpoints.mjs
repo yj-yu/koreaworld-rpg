@@ -1,7 +1,7 @@
 // 연말연시 음주단속 검문(public/traffic-ext/roadworks.js checkpointOn, 검문 구역 z.chk): 12월, 1월 수요일과 금요일 밤 22시 ~ 다음날 2시에
 //   플레이어 둘레 간선 한 곳의 바깥 차로를 라바콘으로 막고 순찰차와 경찰관이 서며, 열린 차로 차는 경찰관 앞에서 CHK_STOP초 서고 간다.
 //  1. checkpointOn 날짜, 요일, 시간 경계(새벽은 전날 밤, 다음날 아침 출근길), 요일 고정 점검은 __game.chk
-//  2. 부산 금요일 23시: 보이지 않는 곳에 검문 구역 하나(순찰차가 든 한 메시), 차가 서서 검사받고 지나감, 라바콘 안으로 들어간 차 없음
+//  2. 부산 금요일 23시: 보이지 않는 곳에 검문 구역 하나(순찰차와 경찰관은 tests/road-crew.mjs), 차가 서서 검사받고 지나감, 라바콘 안으로 들어간 차 없음
 //  3. 12시가 되면 보이지 않을 때 걷힘
 // 실행: node tests/drink-checkpoints.mjs
 import assert from 'node:assert/strict';
@@ -39,8 +39,6 @@ globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
   assert.equal(on(7, KST(2026, 12, 18, 7), g0), false, '금요일 아침은 아님');
   assert.equal(on(8.5, KST(2026, 12, 17, 8), g0), false, '8시 30분까지');
   assert.equal(on(6.4, KST(2026, 12, 17, 6), g0), false, '6시 30분부터');
-  const G = { P: [], N: [], C: [], mk: (ox, oy, oz) => (x, y, z) => [ox + x, oy + y, oz + z], box() { this.P.push(0); }, quad() {}, frustum() {} };
-  RWM.patrolCar(G, 0, 0, 0, 0); assert.ok(G.P.length >= 8, '순찰차 상자');
 }
 { const src = fs.readFileSync('public/traffic-ext/roadworks.js', 'utf8'); assert.match(src, /customProgramCacheKey = \(\) => 'roadworks-glow'/, '밤 불빛 셰이더'); assert.ok(RWM.GLOW_DAY < RWM.GLOW_DUSK && RWM.GLOW_DUSK < 1, '낮 < 노을 < 밤'); }
 { const feed = fs.readFileSync('public/phone/feed.js', 'utf8'); assert.ok(feed.includes("[3, 5].includes(new Date(now + 9 * 36e5).getUTCDay()) && (now + 9 * 36e5) % 864e5 >= 17 * 36e5 && 'drinkChk'"), '폰 소식 키: 12, 1월 수, 금 17시부터');
@@ -95,7 +93,7 @@ assert.ok(zone, `검문 구역 (${JSON.stringify(rw)})`);
 assert.equal([...T.roadworks.zones.values()].filter(z => z.chk).length, 1, '한 곳');
 assert.ok(zone.ch[0].e.c >= 2 && zone.ch[0].e.c <= 3, '간선 c2~3');
 const mesh = scene.getObjectByName('regional-roadworks');
-assert.ok(mesh && mesh.geometry.attributes.position.count > 500, '라바콘, 순찰차, 경찰관 한 메시');
+assert.ok(mesh && mesh.geometry.attributes.position.count > 500, '라바콘과 화살표 판 한 메시(순찰차와 경찰관은 road-crew.js)');
 console.log(`[info] checkpoint chain c${zone.ch[0].e.c}, ${zone.lane + 1} lanes, ${zone.L | 0} m, cones ${zone.s0 | 0}..${zone.s3 | 0}`);
 // 3) 5분: 차가 서서 검사받고 지나감
 const S = a => a.edge.rw.o + a.motion[0];

@@ -125,15 +125,18 @@ export const openShare = hour => {
   return h < 16 ? 1 : Math.max(.2, 1 - (h - 16) * .2);
 };
 
-// The sunset preset starts over an hour before the sun is down. Lamps glow dimly
-// until then and reach full output about 15 minutes after sunset. A sunset
-// chosen by hand at another hour keeps a fixed level. In the morning they burn
-// until 20 minutes before sunrise and are off when the sun comes up.
+// The sunset preset starts over an hour before the sun is down. Street lamps in Seoul are switched about 15 minutes
+// after sunset and 15 minutes before sunrise (the city's switching rule as given to us, not checked against a
+// document here: 추정). They used to glow at a quarter from the start of the preset, 72 minutes before sunset with the
+// sun 10 degrees up. Now they are off until 12 minutes after sunset and full at 18; in the morning full until 18
+// minutes before sunrise and off at 12. The six minute ramp stands for districts switching one after another and
+// lamps warming up (추정). A sunset chosen by hand at another hour keeps a fixed level.
 export function lampLevel(tod, hour, set, rise) {
-  if (tod === 'morning') return rise - hour < 1.3 ? Math.min(1, Math.max(0, (rise - hour) * 3)) : 0;
+  const ramp = h => Math.min(1, Math.max(0, h * 10 - 2));
+  if (tod === 'morning') return rise - hour < 1.3 ? ramp(rise - hour) : 0;
   if (tod !== 'sunset') return tod === 'night' ? 1 : 0;
   const late = hour - set;
-  return Math.abs(late) < 1.3 ? .25 + .75 * Math.min(1, Math.max(0, late * 4 + .5) / 1.5) : .6;
+  return Math.abs(late) < 1.3 ? ramp(late) : .6;
 }
 
 let times = null;

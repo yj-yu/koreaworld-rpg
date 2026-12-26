@@ -7,7 +7,7 @@
 // Left out: buildings (CLR m), streets with their pavements, the walks, the ground of the site's own model. Heights, density and colours are estimated. No collider.
 // Out-of-bundle module: public/props/small-parks.js creates it near the grove (BAMBOO_ON) and disposes it farther out (BAMBOO_OFF)
 import { GROVES } from './bamboo-groves-data.js';
-import { clipBox, ears, NOISE } from './field-kit.js';
+import { clipBox, ears, grounds, NOISE } from './field-kit.js';
 export { GROVES };
 export const CELL = 6, STEP = 1.3, CULM_R = 44, CULM_MAX = 4600, CLR = 1.5;
 
@@ -63,7 +63,7 @@ const culmShader = R => sh => {
 };
 
 export function make(L) {
-  const { THREE, pip, isBldg } = L;
+  const { THREE, pip } = L;
   const { min: Mmin, max: Mmax, hypot: Mhypot, floor: Mfloor, ceil: Mceil, round: Mround } = Math;
   const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Mhypot(x - ax - t * dx, z - az - t * dz); };
   const onWalk = (walks, x, z, m) => walks.some(([hw, Q]) => { for (let i = 0; i + 3 < Q.length; i += 2) if (segD(x, z, Q[i], Q[i + 1], Q[i + 2], Q[i + 3]) < hw + m) return true; return false; });
@@ -134,32 +134,9 @@ export function make(L) {
   const siteNear = (p, reach) => p ? GROVES.find(([, [x, z]]) => Mhypot(p.x - x, p.z - z) < reach) || null : null;
 
   function create(o, site) {
-    const { scene, streamer, coll } = o, [id, [cx, cz], , P] = site, H = (x, z) => o.heightAt(x + cx, z + cz);
-    // Streets of the map near the grove by BUCKET m squares: [ax, az, bx, bz, clear distance]
-    const BUCKET = 25, streets = new Map(), chunks = [...new Set(Array.from({ length: P.length / 2 }, (_, i) => `${Mfloor((P[2 * i] + cx) / 500)},${Mfloor((P[2 * i + 1] + cz) / 500)}`))];
-    const streetsUp = () => {
-      streets.clear();
-      for (const k of chunks) for (const w of streamer.roadsOfChunk?.(...k.split(',').map(Number)) || []) {
-        if (w.c > 5) continue;
-        const d = w.w / 2 + (w.c <= 3 ? 3.4 : 2.2);
-        for (let i = 0; i + 1 < w.pts.length; i++) {
-          const [ax, az] = w.pts[i], [bx, bz] = w.pts[i + 1];
-          for (let u = Mfloor((Mmin(ax, bx) - d) / BUCKET); u <= Mfloor((Mmax(ax, bx) + d) / BUCKET); u++) for (let v = Mfloor((Mmin(az, bz) - d) / BUCKET); v <= Mfloor((Mmax(az, bz) + d) / BUCKET); v++) {
-            const q = u + ',' + v; if (!streets.has(q)) streets.set(q, []); streets.get(q).push([ax, az, bx, bz, d]);
-          }
-        }
-      }
-    };
-    const free = (x, z) => {
-      const X = x + cx, Z = z + cz;
-      for (const [ax, az, bx, bz, d] of streets.get(`${Mfloor(X / BUCKET)},${Mfloor(Z / BUCKET)}`) || []) if (segD(X, Z, ax, az, bx, bz) < d) return false;
-      for (const b of coll?.byChunk?.get(`${Mfloor(X / 500)},${Mfloor(Z / 500)}`) || []) {
-        if (!isBldg(b) || !b.pts || X < b.x0 - CLR || X > b.x1 + CLR || Z < b.z0 - CLR || Z > b.z1 + CLR) continue;
-        if (pip(X, Z, b.pts)) return false;
-        for (let i = 0, j = b.pts.length - 2; i < b.pts.length; j = i, i += 2) if (segD(X, Z, b.pts[j], b.pts[j + 1], b.pts[i], b.pts[i + 1]) < CLR) return false;
-      }
-      return true;
-    };
+    const { scene, streamer } = o, [id, [cx, cz], , P] = site, H = (x, z) => o.heightAt(x + cx, z + cz);
+    const chunks = [...new Set(Array.from({ length: P.length / 2 }, (_, i) => `${Mfloor((P[2 * i] + cx) / 500)},${Mfloor((P[2 * i + 1] + cz) / 500)}`))];
+    const land = grounds(o, L, chunks, CLR), free = (x, z) => land.free(x + cx, z + cz);
     const roofMat = new THREE.MeshLambertMaterial({ side: 2 }), culmMat = new THREE.MeshLambertMaterial();
     roofMat.onBeforeCompile = canopyShader; roofMat.customProgramCacheKey = () => 'bamboo-canopy';
     culmMat.onBeforeCompile = culmShader(CULM_R); culmMat.customProgramCacheKey = () => 'bamboo-culms';
@@ -171,8 +148,7 @@ export function make(L) {
     const state = () => {
       let s = '';
       for (let i = 0; i < P.length; i += 8) { const x = P[i] + cx, z = P[i + 1] + cz; if (!streamer.hasTerrainAt(x, z)) return null; s += Mround(H(P[i], P[i + 1]) * 5) + ','; }
-      for (const k of chunks) s += (coll?.byChunk?.get(k)?.length || 0) + ':' + (streamer.roadsOfChunk?.(...k.split(',').map(Number))?.length || 0) + ';';
-      return s;
+      return s + land.state();
     };
     let was = null, check = Infinity, hx = Infinity, hz = Infinity;
     const roofUp = () => {
@@ -203,7 +179,7 @@ export function make(L) {
         check += dt;
         if (check > 1.5) {
           check = 0; const s = state();
-          if (s !== was) { was = s; tiles.clear(); hx = Infinity; if (s) { streetsUp(); roofUp(); } else roof.visible = culms.visible = false; }
+          if (s !== was) { was = s; tiles.clear(); hx = Infinity; if (s) { land.refresh(); roofUp(); } else roof.visible = culms.visible = false; }
         }
         if (was && Mhypot(p.x - hx, p.z - hz) > 5) culmsUp(p);
       },

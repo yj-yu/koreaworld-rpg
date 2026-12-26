@@ -15,8 +15,8 @@ Facts
   삼일문: main gate on Jongno. Name, place and outline: OSM.
 Estimates (no measured source found)
   the gate's roof (gabled, read from its plain rectangular outline), heights, doors and lettering; the whole
-  look of the office; the terrace and rail round the stele (the building over it is known only by its
-  outline, so it is left out); the wall's height and stone pattern; how far in the inner posts of the pavilion
+  look of the office; the house over the stele but for its outline (its
+  drawn-in sides are those of tiled eaves); the wall's height and stone pattern; how far in the inner posts of the pavilion
   stand; the thickness of posts. The west, north and east gates, the 1966 relief panels
   and the statue are left out: their exact places are not known to us.
 Ground heights along the wall are samples of the game terrain (scripts/palaces/sample-dem.mjs).
@@ -56,7 +56,7 @@ def pavilion():
     r2 = 2.72; h1, h2 = top + 11 * .303, top + 14 * .303; pl = h1 + .5
     for k, F in enumerate(faces):
         c = turned(O, (k + .5) * math.pi / 4)        # frame looking out through one corner
-        post(c, 0, R, top, h1, .165, n=8); post(c, 0, r2, top, h2, .175, n=8)
+        post(c, 0, R, top, h1, .165, n=8); post(c, 0, r2, top, h2, .175, n=6)
         E = turned(c, 0, 0, R); ikgong(E, 0, h1 - .02, .82)
         sweep(c, [(0, h1 + .5, R - .1), (0, h1 + .5, r2)], [(-.1, .13), (-.1, -.15), (.1, -.15), (.1, .13)], GREEN)
         plate(c, [(r2 - .16, h2 - .32), (r2 - .42, h2 - .05), (r2 - .42, h2 + .1), (r2 + .42, h2 + .1), (r2 + .42, h2 - .05), (r2 + .16, h2 - .32)], 0, .13, GREEN, edge=0x9a5a44)
@@ -67,7 +67,7 @@ def pavilion():
         lintel(I, -w2, w2, h2 - .24, h2 - .0, .08); purlin(I, -w2, w2, h2 + .36, .12, plain=True)
         A = 6.38
         S = Slope(F, A * TAN, A, 4.24, 4.45, .13, .3, 1., .42, .13, .5)
-        S.tiles(4, 3, 2); S.eave(5, .93, 0x5d7467, 3)
+        S.tiles(4, 3, 2); S.eave(4, .93, 0x5d7467, 3)
         S.rafters(wall, half, .5, .06, reach=.62, dy=-.33, tip=False)
         S.rafters(wall, half, .44, .042, True, .08, .17, tip=False)
         hip(S, 1, 0, .95, 4, slim=True); hip_rafter(S, wall, half, 1)
@@ -108,7 +108,7 @@ def gate():
     box(F, -1.78, 1.78, -2.35, 2.35, foot, -.585, 0x9c988f, 'dlr')
     for i in range(-2, 3): strip(F, (-1.78, i * .8), (1.78, i * .8), -.58, .009, 0x77736a)
     for u in us:
-        for v in vs: post(F, u, v, base, head if v else 3.6, .17, n=8)
+        for v in vs: post(F, u, v, base, head if v else 3.6, .17, n=8 if v else 6)
     ye, yr = 3.42, 5.5; pl = head + .42
     roofs = []
     for a in (0, math.pi):
@@ -127,7 +127,7 @@ def gate():
     C = turned(F, 0)                                 # door wall under the ridge
     for i in range(3):
         a, b = us[i] + .16, us[i + 1] - .16
-        box(C, a, b, -.09, .09, 2.32, 2.5, RED, 'lr'); box(C, a, b, -.07, .07, 3.1, 3.24, RED, 'lr'); spikes(C, a, b, 2.5, 3.1, 13)
+        box(C, a, b, -.09, .09, 2.32, 2.5, RED, 'lr'); box(C, a, b, -.07, .07, 3.1, 3.24, RED, 'lr'); spikes(C, a, b, 2.5, 3.1, 10)
         if i != 1:
             box(C, a, b, -.08, .08, base, base + .16, RED, 'dlr')
             for p in (a, b - .1): box(C, p, p + .1, -.08, .08, base + .16, 2.32, RED, 'td')
@@ -181,23 +181,31 @@ def office():
     box(E, -.9, .9, 0, .35, -1.06, -.2, STONE, 'bd', topcol=STONE_T)
 
 
-def stele_place():
-    """The stele on a low stone terrace behind a rail. The house over it is not drawn: we found its outline, not its form."""
-    F = turned(Frame(14.33, 25.1, math.atan2(10.8, 3.0)), -math.pi / 2); floor = .5
-    podium(F, 4.6, 5.6, [.14, floor], -.75)
-    for a, half, d in ((0, 2.1, 2.6), (math.pi, 2.1, 2.6), (-math.pi / 2, 2.6, 2.1), (math.pi / 2, 2.6, 2.1)):
-        E = turned(F, a, 0, d); n = 2
-        for i in range(n):
-            u = -half + 2 * half * i / n; w = 2 * half / n
-            box(E, u - .09, u + .09, -.09, .09, floor, floor + .78, STONE, 'd'); box(E, u - .06, u + .06, -.06, .06, floor + .78, floor + .86, STONE_D, 'd')
-            for y in (.24, .6): box(E, u + .09, u + w - .09, -.025, .025, floor + y, floor + y + .05, 0x3b3d3e, 'lr')
+def stele_house():
+    """The stele under its tiled house: open bays with red bars. The outline has the drawn-in eaves of such a roof; the rest is an estimate."""
+    F = Frame(16., 19.2, math.radians(-21)); floor = .5; W, D = 8.4, 8.
+    podium(F, W + 1.7, D + 1.7, [floor], -.75)
+    head = floor + 3.5; pl = head + .22
+    us, vs = [-W / 2, -1.4, 1.4, W / 2], [-D / 2, -1.33, 1.33, D / 2]
+    for u in us:
+        for v in vs:
+            if u in (us[0], us[-1]) or v in (vs[0], vs[-1]): post(F, u, v, floor, head, .17, n=6)
+    for a, d, line in ((0, D / 2, us), (math.pi, D / 2, us), (-math.pi / 2, W / 2, vs), (math.pi / 2, W / 2, vs)):
+        E = turned(F, a, 0, d)
+        for i in range(3):
+            u0, u1 = line[i], line[i + 1]; lintel(E, u0, u1, head - .27, head, .1)
+            plaster(E, u0, u1, head - .02, pl + .42, -.09)
+            if a == 0 and i == 1: continue                                      # way in
+            for y in (floor + .06, floor + 1.95): box(E, u0 + .15, u1 - .15, -.05, .05, y, y + .12, RED, 'lr')
+            spikes(E, u0 + .15, u1 - .15, floor + .18, floor + 2.25, 6)
+    paljak(F, 12.5, 12.1, pl + .06, 8.3, 3.7, .5, .5, .4, 4, 0, (W / 2, D / 2), 0, eave_ns=4, slim=True)
     stele(F, floor)
 
 
 def stele(F, y0):
     """Tortoise, slab and dragon head. +v is the front."""
     box(F, -1.05, 1.05, -1.6, 1.6, y0, y0 + .2, MARBLE_D, 'd', topcol=MARBLE)
-    y = y0 + .2; n = 12; rings = [(.86, .06), (.98, .3), (.95, .5), (.72, .78), (.36, .93)]
+    y = y0 + .2; n = 10; rings = [(.86, .06), (.98, .3), (.95, .5), (.72, .78), (.36, .93)]
     P = lambda k, i: F.p(.92 * rings[k][0] * math.cos(math.tau * i / n), y + rings[k][1], 1.32 * rings[k][0] * math.sin(math.tau * i / n))
     for k in range(4):
         for i in range(n):
@@ -286,7 +294,7 @@ def wall():
 
 
 def build(path):
-    for f in (pavilion, gate, office, stele_place, wall):
+    for f in (pavilion, gate, office, stele_house, wall):
         a = [len(p) - 2 for acc in (G.ATL, G.GIWA) for p in acc.f]; f()
         print(f.__name__, sum(len(p) - 2 for acc in (G.ATL, G.GIWA) for p in acc.f) - sum(a), 'triangles')
     export(path)

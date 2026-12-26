@@ -52,14 +52,14 @@ export const make = ({ BOSINGAK_SPEC, localFrame }) => {
       const core = (i === 2 || i === 3) && (j === 1 || j === 3);
       if (!core && i > 0 && i < 5 && j > 0 && j < 4) continue; // 외주 18본 + 종가 지지 내진주 4본
       box('stone', x, D, z, .86, .34, .86, 0xd3ccc0);
-      col(x, D + .32, z, core ? .34 : .30, L1H - .32, 0xa22e22);
+      col(x, D + .32, z, core ? .34 : .30, L1H - .32, 0x7f3a2c);
     }
     // 1층 외주 창방,평방 단청 보
-    for (const lz of [o.c1z[0], o.c1z[4]]) timber(0, y1Top - 0.46, lz, o.c1x[5] * 2 + 0.8, 0.46, 0.44, 0x2b6650);
-    for (const lx of [o.c1x[0], o.c1x[5]]) timber(lx, y1Top - 0.46, 0, 0.44, 0.46, o.c1z[4] * 2 + 0.8, 0x2b6650);
+    for (const lz of [o.c1z[0], o.c1z[4]]) timber(0, y1Top - 0.46, lz, o.c1x[5] * 2 + 0.8, 0.46, 0.44, 0x355e52);
+    for (const lx of [o.c1x[0], o.c1x[5]]) timber(lx, y1Top - 0.46, 0, 0.44, 0.46, o.c1z[4] * 2 + 0.8, 0x355e52);
     // Projecting balcony and continuous rail. The lower colonnade stays open.
     const y2 = y1Top + .35, L2H = 4.99, y2Top = y2 + L2H;
-    const red = 0xa23b2b, pine = 0x226452, jade = 0x489d87, cream = 0xe2be78;
+    const red = 0x874034, pine = 0x315a4f, jade = 0x5f8d80, cream = 0xd8bd86;
     const rx=10.1, rz=7.54;
     timber(0,y2-.4,0,rx*2+.36,.42,rz*2+.36,0x773023);
     // Painted faces only. Avoid modelling tiny solid caps on every picket.
@@ -89,13 +89,13 @@ export const make = ({ BOSINGAK_SPEC, localFrame }) => {
     for (const z of o.c2z) timber(0,eaves-1.02,z,18.6,.21,.21,jade);
     for(const x of o.c2x) for(const z of o.c2z) {
       if(Math.abs(x)<o.c2x[5] && Math.abs(z)<o.c2z[4]) continue;
-      col(x,y2,z,.35,L2H, 0xa22e22);
+      col(x,y2,z,.35,L2H, 0x7f3a2c);
       const [u,,v]=V(x,0,z);
       for(const [offset,h,color] of [[0,.47,pine],[.12,.21,jade],[.35,.045,cream]]) {
         A.frustum('heritage',u,y2Top-1.24+offset,v,.345+offset*.026,.345+offset*.026,
           .345+offset*.026,.345+offset*.026,h,10,0,color,0,0,false,false);
       }
-      timber(x,y2Top-.83,z,.92,.23,.92,0x194c40);
+      timber(x,y2Top-.83,z,.92,.23,.92,0x274a42);
       timber(x,y2Top-.60,z,1.44,.23,1.44,pine);
       timber(x,y2Top-.37,z,1.8,.12,1.8,red);
     }
@@ -127,8 +127,8 @@ export const make = ({ BOSINGAK_SPEC, localFrame }) => {
       cap(b);
       if(both) cap(a.reverse());
     };
-    timber(0, y2 + 3.36, 0, 10.2, .52, .55, 0x7c251c);
-    for (const sx of [-4.8, 4.8]) col(sx, y2, 0, .28, L2H, 0xa22e22);
+    timber(0, y2 + 3.36, 0, 10.2, .52, .55, 0x6b2f25);
+    for (const sx of [-4.8, 4.8]) col(sx, y2, 0, .28, L2H, 0x7f3a2c);
     // 청동 범종 (용뉴 + 견부 + 유곽 몸통 + 하대 구연, metal 버킷으로 청동 광택)
     const bell = (y, r, t, h, hex, top = false, base = false, n = 14) =>
       A.frustum('metal', 0, y2 + y, 0, r, r, t, t, h, n, 0, hex, 0, 0, top, base);
@@ -141,27 +141,109 @@ export const make = ({ BOSINGAK_SPEC, localFrame }) => {
     member(log(1.65),log(4.2),0x7a4a28,0xac814e,true);
     for (const lx of [2.1, 3.6]) A.beam('heritage', ...V(lx, y2 + 1.3, 0), ...V(lx, y2 + 3.4, 0), 0.05, 0x3b322b);
 
-    // The single tiled canopy covers both levels. The ridges follow the same
-    // piecewise surface as koreanRoof, including its corner lift.
-    const {w,d,h}=o.roof;
-    A.koreanRoof(...V(0,eaves,0),w,d,h,o.ry,0x345670,pine,0x435461);
-    for(const side of [-1,1]) {
-      for(let i=-23;i<=23;i++) {
-        const s=i/24, q=Math.abs(s), t=q<.5 ? q*.5 : .25+(q-.5)*1.5;
-        const lift=Math.min(1.6,Math.max(.55,h*.26))*(q<.5 ? q*2*.5**2.1 : .5**2.1+(q*2-1)*(1-.5**2.1));
-        const z=side*d*.5*(.96+.04*t);
-        const pt=(f,ds)=>V((s+ds)*w*(.5-.28*f),eaves+h*f**1.55+lift*(1-f)+.025,z*(1-f));
-        for(let k=0;k<4;k++) {
-          const a=k/4,b=(k+1)/4;
-          const P=[pt(a,-.004),pt(a,.004),pt(b,.004),pt(b,-.004)];
-          if(side<0) P.reverse();
-          A.b.heritage.pushQuad(...P.flat(),...A.rgb(0x6489a3));
-        }
-        // Rafter tails stay visible when looking up from the forecourt.
-        const cut = (x,y,z) => [V(x-side*.095,y,z),V(x,y-.095,z),V(x+side*.095,y,z),V(x,y+.095,z)];
-        member(cut(s*w*.43,eaves-.29,z*.79),cut(s*w*.5,eaves+lift-.08,z),i%2?jade:pine,0xcab88b);
+    // One hipped and gabled roof (팔작지붕) covers both levels. The satellite picture shows a ridge 17 m long
+    // over eaves of about 26 by 20 m. Pitch, curve and ridge sections are estimates.
+    const {w,d}=o.roof, h=o.roof.h*1.28, hip=.43, gx=8.5; // hip: share of the slope below the gable, gx: half ridge
+    const slate=0x4b5257, roll=0x687076, plasterC=0xd3d0c5, board=0x6d3428;
+    const g=A.b.heritage;
+    // Quad in local axes, turned to face the way of hint.
+    const face=(a,b,c,e,hint,color,k=1)=>{
+      const p=b.map((v,i)=>v-a[i]), q=e.map((v,i)=>v-a[i]);
+      const out=(p[1]*q[2]-p[2]*q[1])*hint[0]+(p[2]*q[0]-p[0]*q[2])*hint[1]+(p[0]*q[1]-p[1]*q[0])*hint[2];
+      const P=out>=0?[a,b,c,e]:[a,e,c,b];
+      g.pushQuad(...P.flatMap(v=>V(...v)),...A.rgb(color,k));
+    };
+    const pitch=f=>h*(.64*f+.36*f*f), lift=s=>1.3*Math.abs(s)**2.6, bow=s=>.96+.04*s*s;
+    const slopeY=(s,f)=>eaves+pitch(f)+(f<hip ? lift(s)*(1-f/hip) : .3*Math.abs(s)**3*(f-hip)/(1-hip));
+    // s: -1 to 1 along the eave, f: 0 at the eave, 1 at the ridge
+    const front=(side,s,f)=>[s*(f<hip ? w/2+(gx-w/2)*f/hip : gx),slopeY(s,f),side*d*.5*bow(s*(1-f))*(1-f)];
+    const flank=(side,s,f)=>{const e=w/2*bow(s);return [side*(e+(gx-e)*f/hip),slopeY(s,f),s*d*.5*(1-f)]};
+    const rows=[0,.14,.28,hip,.6,.8,1], low=rows.slice(0,4);
+    for(const side of [-1,1]) for(const [at,levels,n,out] of [[front,rows,14,[0,1,side]],[flank,low,10,[side,1,0]]]) {
+      const P=(i,f)=>at(side,i/n*2-1,f);
+      for(let i=0;i<n;i++) {
+        for(let j=1;j<levels.length;j++)
+          face(P(i,levels[j-1]),P(i+1,levels[j-1]),P(i+1,levels[j]),P(i,levels[j]),out,slate,.9+.1*j/levels.length);
+        // Edge of the tiles, and the boards seen from below. The rafters lie under them.
+        const a=P(i,0), b=P(i+1,0), up=p=>[p[0],p[1]+.02,p[2]], inner=s=>at===front ? [s*9.9,eaves-.19,side*7.5] : [side*9.9,eaves-.19,s*7.5];
+        face(up(a),up(b),b.map((v,k)=>k===1?v+.17:v),a.map((v,k)=>k===1?v+.17:v),[out[0],0,out[2]],0x3c4247);
+        face(up(a),up(b),inner((i+1)/n*2-1),inner(i/n*2-1),[0,-1,0],0x8f4a35,1.1);
+      }
+      // Half round cover tiles run straight down the slope and end at the hip.
+      const span=at===front ? w/2 : d/2, count=Math.floor(span/.46);
+      for(let i=-count;i<=count;i++) {
+        const c=i*.46, end=at===front ? (Math.abs(c)<gx ? 1 : hip*(w/2-Math.abs(c))/(w/2-gx)) : Math.min(hip,1-Math.abs(c)/(d/2));
+        if(end<.03) continue;
+        const pts=[0,...levels.filter(f=>f>0 && f<end-.02),end].map(f=>{
+          const half=at===front ? (f<hip ? w/2+(gx-w/2)*f/hip : gx) : d/2*(1-f), p=at(side,Math.max(-1,Math.min(1,c/half)),f);
+          return p;
+        });
+        const across=at===front ? [.105,0,0] : [0,0,.105], add=(p,k,y)=>[p[0]+across[0]*k,p[1]+y,p[2]+across[2]*k];
+        for(let j=1;j<pts.length;j++) for(const k of [-1,1])
+          face(add(pts[j-1],k,.01),add(pts[j],k,.01),add(pts[j],0,.12),add(pts[j-1],0,.12),[across[0]*k,.05,across[2]*k],roll,k<0?.92:1.04);
+        const p=pts[0], o2=[out[0]*.015,0,out[2]*.015], q=(k,y)=>add(p,k,y).map((v,n2)=>v+o2[n2]);
+        face(q(-.95,-.02),q(.95,-.02),q(.6,.13),q(-.6,.13),[out[0],0,out[2]],0x92979a);
+      }
+      // Rafter tails stay visible when looking up from the forecourt.
+      const tails=at===front ? 23 : 17;
+      for(let i=-tails;i<=tails;i++) {
+        const s=i/(tails+1), e=at(side,s,0), dy=lift(s);
+        const cut=(x,y,z)=>at===front
+          ? [V(x-side*.095,y,z),V(x,y-.095,z),V(x+side*.095,y,z),V(x,y+.095,z)]
+          : [V(x,y,z+side*.095),V(x,y-.095,z),V(x,y,z-side*.095),V(x,y+.095,z)];
+        const root=at===front ? [s*w*.43,eaves-.29,e[2]*.79] : [e[0]*.79,eaves-.29,s*d*.41];
+        member(cut(...root),cut(e[0],eaves+dy-.08,e[2]),i%2?jade:pine,0xcab88b);
       }
     }
+    // Lime plastered ridges with a dark row of tiles on top.
+    const crest=(line,half,high,cap)=>{
+      for(let i=1;i<line.length;i++) {
+        const a=line[i-1], b=line[i], L=Math.hypot(b[0]-a[0],b[2]-a[2])||1, n=[-(b[2]-a[2])/L,0,(b[0]-a[0])/L];
+        const at=(p,k,y)=>[p[0]+n[0]*half*k,p[1]+y,p[2]+n[2]*half*k];
+        for(const k of [-1,1]) {
+          const out=[n[0]*k,.01,n[2]*k];
+          face(at(a,k,-.12),at(b,k,-.12),at(b,k,high),at(a,k,high),out,plasterC,k<0?.92:1);
+          face(at(a,k*1.35,high),at(b,k*1.35,high),at(b,0,high+cap),at(a,0,high+cap),[out[0],.6,out[2]],slate);
+          face(at(a,k*1.35,high),at(b,k*1.35,high),at(b,k*.9,high),at(a,k*.9,high),[0,-1,0],0x33383c);
+        }
+      }
+      for(const [p,q] of [[line[0],line[1]],[line.at(-1),line.at(-2)]]) {
+        const L=Math.hypot(p[0]-q[0],p[2]-q[2])||1, u=[(p[0]-q[0])/L,0,(p[2]-q[2])/L], c=(k,y)=>[p[0]-u[2]*half*k,p[1]+y,p[2]+u[0]*half*k];
+        face(c(-1,-.12),c(1,-.12),c(1,high),c(-1,high),u,plasterC,.96);
+        face(c(-1.35,high),c(1.35,high),c(.1,high+cap),c(-.1,high+cap),u,slate);
+      }
+    };
+    crest([-1,-.75,-.4,0,.4,.75,1].map(s=>[s*(gx+.05),slopeY(s,1),0]),.24,.62,.2);
+    for(const side of [-1,1]) {
+      // Ridge end tiles (취두)
+      const top=slopeY(1,1);
+      timber(side*(gx-.12),top+.5,0,.62,.78,.52,0x565d62); timber(side*(gx-.3),top+1.28,0,.34,.36,.36,0x565d62);
+      // Gable: boards set back under the edge of the roof
+      const x=side*(gx-.62), steps=[hip,.6,.8,1];
+      const foot=slopeY(0,hip)-.2;
+      for(let j=1;j<steps.length;j++) for(const k of [-1,1]) {
+        const [f0,f1]=[steps[j-1],steps[j]], z0=k*d/2*(1-f0), z1=k*d/2*(1-f1);
+        face([x,foot,z0],[x,foot,z1],[x,slopeY(1,f1),z1],[x,slopeY(1,f0),z0],[side,0,0],board);
+        const bx=side*(gx+.02);
+        face([bx,slopeY(1,f0)-.42,z0],[bx,slopeY(1,f1)-.42,z1],[bx,slopeY(1,f1)+.03,z1],[bx,slopeY(1,f0)+.03,z0],[side,0,0],0x7d4033);
+      }
+      for(let i=-5;i<=5;i++) { // battens
+        const z=i*.82, f=1-Math.abs(z)/(d/2);
+        face([x+side*.03,foot,z-.06],[x+side*.03,foot,z+.06],[x+side*.03,slopeY(1,f)-.1,z+.06],[x+side*.03,slopeY(1,f)-.1,z-.06],[side,0,0],0x4f251d);
+      }
+      face([side*gx,slopeY(0,hip),-d/2*(1-hip)],[side*gx,slopeY(0,hip),d/2*(1-hip)],[x,slopeY(0,hip)+.12,d/2*(1-hip)],[x,slopeY(0,hip)+.12,-d/2*(1-hip)],[0,1,0],slate);
+      for(const k of [-1,1]) {
+        crest([1,.8,.6,hip-.03].map(f=>[side*(gx-.24),slopeY(1,f),k*d/2*(1-f)]),.17,.42,.15);
+        crest([hip,.28,.14,.02].map(f=>[side*(w/2+(gx-w/2)*f/hip),slopeY(1,f),k*d/2*(1-f)]),.16,.36,.14);
+        for(let i=0;i<5;i++) { // small guardian figures (잡상)
+          const f=.04+i*.035, p=[side*(w/2+(gx-w/2)*f/hip),slopeY(1,f)+.48,k*d/2*(1-f)], r=.1;
+          for(const [a,b] of [[[-r,-r],[r,-r]],[[r,-r],[r,r]],[[r,r],[-r,r]],[[-r,r],[-r,-r]]])
+            face([p[0]+a[0],p[1],p[2]+a[1]],[p[0]+b[0],p[1],p[2]+b[1]],[p[0]+.02,p[1]+.36,p[2]],[p[0],p[1]+.36,p[2]],[a[0]+b[0],.1,a[1]+b[1]],0x5d6468);
+        }
+      }
+    }
+    timber(0,eaves-.68,0,w*.80,.16,d*.76,0x7f3a2c);
+    timber(0,eaves-.52,0,w*.82,.30,d*.78,pine);
     // Gilt right-to-left inscription. Original stroke diagram, not a copied
     // photograph or a font texture. Flush front-facing quads share the timber.
     timber(0,9.55,8.18,3.36,1.38,.20,0x743425);

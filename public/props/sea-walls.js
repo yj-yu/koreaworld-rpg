@@ -31,13 +31,13 @@ export function make(L) {
   const hash = (a, b) => { let h = (Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663)) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0; return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
   const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Mhypot(x - ax - t * dx, z - az - t * dz); };
   // 반환 [{ x, y, z, yaw, s, col, lh? }], 기록 placeSteps.last = { walls, posts, lamps, skip: { bldg, road, sand, prom, port, deep, tall } }
-  //   avoid = [[x, z]...](산책로 선 표본), quays = [[ax, az, bx, bz, 거리 = 120]...](항만 안벽, 여객 항구 부두 34 m)
+  //   avoid = [[x, z, 거리 = 8]...](산책로 선 표본, 모래 해변 물가 beach-keep.js), quays = [[ax, az, bx, bz, 거리 = 120]...](항만 안벽, 여객 항구 부두 34 m)
   function* placeSteps({ tx, tz, bAt, rd, H, cover, avoid = [], quays = [] }) {
     const out = [], rec = { walls: 0, posts: 0, lamps: 0, segs: [], skip: { bldg: 0, road: 0, sand: 0, prom: 0, port: 0, deep: 0, tall: 0 } };
     placeSteps.last = rec;
     if (!cover) return out;
     const C0 = 500, x0 = tx * C0, z0 = tz * C0, N = C0 / GRID;
-    const near = avoid.filter(([x, z]) => x > x0 - 20 && x < x0 + C0 + 20 && z > z0 - 20 && z < z0 + C0 + 20);
+    const near = avoid.filter(([x, z]) => x > x0 - 30 && x < x0 + C0 + 30 && z > z0 - 30 && z < z0 + C0 + 30);
     const inB = (x, z) => bAt(x, z).some(o => isBldg(o) && o.pts && pip(x, z, o.pts));
     for (let j = 0; j < N; j++) {
       yield;
@@ -74,7 +74,7 @@ export function make(L) {
         if (cc === 9) { rec.skip.sand++; continue; }
         // Sand with no pavement in the 40 m behind it is a natural shore (Hyeopjae, Geumneung): no concrete there
         if (!h.some((_, k) => land[k] && paved(c[k])) && ![10, 20, 30, 40].some(d => paved(cover(mx + nx * d, mz + nz * d)))) { rec.skip.sand++; continue; }
-        if (near.some(([x, z]) => Mhypot(x - mx, z - mz) < 8)) { rec.skip.prom++; continue; }
+        if (near.some(([x, z, r = 8]) => Mhypot(x - mx, z - mz) < r)) { rec.skip.prom++; continue; }
         if (quays.some(([qa, qb, qc, qd, r = 120]) => segD(mx, mz, qa, qb, qc, qd) < r)) { rec.skip.port++; continue; }
         // 로컬 x = 선분(u), 로컬 z = 법선(n): yaw = atan2(nx, nz)일 때 로컬 z → (sin yaw, cos yaw) = n, 로컬 x → (cos yaw, −sin yaw) = (nz, −nx) = ±u
         const yaw = Matan2(nx, nz), y0 = -1.5, y1 = top + 0.06;

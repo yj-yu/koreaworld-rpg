@@ -50,7 +50,7 @@ export function panel(o) {
       e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) go(k === 'pull' ? a : b, k);
     }, true);
   }
-  on = o.onKey || null; el.hidden = false; el.classList.toggle('up', !!o.up);
+  on = o.onKey || null; el.dataset.line = on ? '' : 1; el.hidden = false; /* 누를 것이 없으면 미니맵 아래 한 줄(ui/messages.js) */ el.classList.toggle('up', !!o.up);
   for (const [q, t] of [['strong', o.title], ['p', o.line]]) { const n = el.querySelector(q); if (n.dataset.k !== t) n.textContent = n.dataset.k = t; }
   const bar = el.querySelector('i'); bar.hidden = o.k == null; if (o.k != null) bar.firstChild.style.transform = `scaleX(${max(0, min(1, o.k)).toFixed(3)})`;
   el.querySelector('div').hidden = !on; el.querySelectorAll('button span').forEach((q, i) => { const t = (o.keys || KEYS)[i]; if (q.dataset.k !== t) q.textContent = q.dataset.k = t; });

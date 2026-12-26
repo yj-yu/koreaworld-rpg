@@ -82,4 +82,18 @@ for (const h of lazy.hs) assert.ok(h.lod ? h.lod.cells : h.cells, 'the packer st
   assert.equal(done(a), 0, 'a shown tile is left to the packer');
   view.prepare(1e9, () => 0); // nothing left
 }
+// Tree shapes are measured when they are made. The street obstacles (public/carjack/carjack.js classify) tell a trunk by the box of
+// its shape and measure it themselves only when there is none or the vertices changed, which, once the vertices have gone to the card,
+// has the card hand them back in the middle of a frame.
+{
+  const { readFileSync } = await import('node:fs'), read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  const streamer = read('src/streamer.js'), made = streamer.indexOf("tGeos.farG = midTreeGeometry('ginkgo');"), first = streamer.indexOf('getTPool');
+  const measured = streamer.indexOf('for (const g of new Set(Object.values(tGeos))) g.computeBoundingBox();');
+  assert.ok(made > 0 && measured > made && measured < first, 'every first tree shape gets its box before any tree is laid');
+  assert.match(streamer, /sw = \(sl, g\) => g && \([^;]*g\.boundingBox \|\| g\.computeBoundingBox\(\)[^;]*tGeos\[sl\] = g\)/, 'and so does a loaded tree model when it takes the place');
+  assert.match(read('public/carjack/carjack.js'), /if \(!g\.boundingBox \|\| g\.attributes\?\.position\?\.version\) g\.computeBoundingBox\?\.\(\);/, 'the obstacles keep a box that is there');
+  // the box made ahead is the one a later measuring would give
+  const g = midTreeGeometry('zelkova'); g.computeBoundingBox(); const ahead = g.boundingBox.clone(); g.boundingBox = null; g.computeBoundingBox();
+  assert.ok(ahead.equals(g.boundingBox) && g.attributes.position.version === 0);
+}
 console.log('PASS tree-stands-ahead');

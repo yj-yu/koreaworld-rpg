@@ -57,10 +57,10 @@ export function cushions(far, near, tree, form, x, y, z) {
 /** White clusters all over the crown of a tree in blossom */
 export function blossom(far, tree, form, x, y, z) {
   far.at(x, y, z).mark(.25);
-  const n = 460;
+  const n = 620;
   for (let i = 0; i < n; i++) {
     const a = i * 2.39996;
-    const up = 1 - (i + .5) / n * 1.25;
+    const up = 1 - (i + .5) / n * 1.45;
     const q = Math.sqrt(max(0, 1 - up * up)) * (.82 + .2 * hash(tree.no, i, 36));
     const s = .5 + .5 * hash(tree.no, i, 37);
     far.blade(cos(a) * q * form.reach[0], form.h * (.62 + .36 * up), sin(a) * q * form.reach[1], .5 * s, .85 * s, a * 1.7, .3, tint([.95, .95, .9], .9 + .12 * hash(tree.no, i, 38)));
