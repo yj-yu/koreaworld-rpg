@@ -100,6 +100,7 @@ try{
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
+  points.push([234292.11, -442374.66],[48218.16, -247048.16]);
   points.push([migok.x,migok.z],[migok.x-176,migok.z]);
   points.push([chimchon.x,chimchon.z+120]);
   const {collider,surfaceAt,heightAt,coverAt,trees,roadsOfChunk}=await streetSampler(world,manifest,points);
@@ -110,6 +111,34 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // Start between the farm service road and a workroom. Check the
+  // uploaded page and all the adjoining roof spans.
+  for(const [name,en,x,z,bearing] of [
+    ['중평남새온실농장','Jungphyong Vegetable Greenhouse Farm',234292.11,-442374.66,127.69],
+    ['련포온실농장','Ryonpho Greenhouse Farm',48218.16,-247048.16,24.52],
+  ]){
+    const pin=world.north.places.find(p=>p.name===name);
+    assert.equal(pin?.en,en);
+    assert.ok(Math.hypot(pin.x-x,pin.z-z)<.01);
+    const [px,pz,yaw]=world.north.view(name,x,z);
+    assert.notEqual(coverAt(px,pz),3);
+    assert.ok(!collider.push({x:px,z:pz},.4,surfaceAt(px,pz)+.81));
+    assert.ok(Math.abs(Math.atan2(-Math.sin(yaw),Math.cos(yaw))-Math.atan2(x-px,pz-z))<.12);
+    const r=bearing*Math.PI/180,nx=-Math.sin(r),nz=Math.cos(r);
+    const houses=[...collider.byChunk.values()].flat();
+    const near=(h,d)=>Math.hypot((h.x0+h.x1)/2-x+d*nx,(h.z0+h.z1)/2-z+d*nz);
+    const room=houses.find(h=>near(h,3.5)<1);
+    assert.equal(room?.k,6);
+    assert.equal(room.win,0);
+    // Count the whole hall, across the fronts at 8 m intervals.
+    const spans=houses.filter(h=>{
+      if(!h.ridge?.[7])return false;
+      const a=(h.x0+h.x1)/2-x,b=(h.z0+h.z1)/2-z;
+      return Math.abs(a*nz-b*nx)<8 && Math.abs(a*nx+b*nz+113)<105;
+    });
+    assert.equal(spans.length,25);
+    assert(spans.every(h=>h.ridge[5]>3.8 && h.ridge[5]<4.4));
+  }
   assert.equal(kioskSites.length,7);
   for(const p of kioskSites){
     const {x,z,angle,y}=p,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
