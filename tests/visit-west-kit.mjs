@@ -6,6 +6,7 @@ import * as THREE from 'three';
 
 const PUBLIC = path.join(import.meta.dirname, '../public');
 const context = new Proxy({}, { get: (t, k) => t[k] ?? (() => ({ addColorStop() {} })), set: (t, k, v) => { t[k] = v; return true; } });
+globalThis.window ||= globalThis;
 globalThis.document ||= { createElement: () => ({ width: 0, height: 0, style: {}, append() {}, remove() {}, setAttribute() {}, getContext: () => context }), body: { classList: { contains: () => false }, append() {} }, head: { append() {} }, getElementById: () => null };
 globalThis.fetch = async url => { const f = path.join(PUBLIC, String(url)); return { ok: fs.existsSync(f), json: async () => JSON.parse(fs.readFileSync(f, 'utf8')) }; };
 
@@ -51,10 +52,11 @@ export async function open(id, create) {
 
 /** what every place has to keep: one mesh, few triangles, nothing left behind, all words in English */
 export function sound(v, folder, most = 20000) {
-  const meshes = []; v.scene.traverse(o => o.isMesh && meshes.push(o)); assert.equal(meshes.length, 1, 'one mesh'); assert.ok(v.triangles < most, `${v.triangles} triangles`);
+  const meshes = [], missing = []; v.scene.traverse(o => o.isMesh && meshes.push(o)); assert.equal(meshes.length, 1, 'one mesh'); assert.ok(v.triangles < most, `${v.triangles} triangles`);
   const a = v.it.mesh.geometry.attributes.position.array; assert.ok(a.every(Number.isFinite), 'every corner is a number');
   const en = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'i18n/en.json'), 'utf8')), code = fs.readdirSync(path.join(PUBLIC, 'visit/west', folder)).map(f => fs.readFileSync(path.join(PUBLIC, 'visit/west', folder, f), 'utf8')).join('\n');
-  for (const [, text] of code.matchAll(/K\.say\([^'\n]*?'([^']*[가-힣][^']*)'/g)) assert.ok(en[text], `English for: ${text}`);
+  for (const [, text] of code.matchAll(/K\.say\([^'\n]*?'([^']*[가-힣][^']*)'/g)) if (!en[text]) missing.push(text);
+  if (process.env.WORDS) console.log(missing.join('\n')); else assert.deepEqual(missing, [], 'English for');
   v.it.dispose(); let left = 0; v.scene.traverse(o => { left += o.isMesh ? 1 : 0; }); assert.equal(left, 0, 'nothing stays'); assert.equal(globalThis.__game.streamer.collider.extra.length, 0, 'no obstacle stays');
 }
 
