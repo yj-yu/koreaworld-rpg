@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-eonyang-catholic-church",
+  "kind": "landmark",
+  "name": "Eonyang Catholic Church and Priests' House, Ulsan (울산 언양성당과 사제관)",
+  "files": [
+    "models/heroes/ulsan-eonyang-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.114865,
+    35.569831
+  ],
+  "notes": "Registered heritage no. 103 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0001030000000/26): first Catholic church of the Ulsan area, begun in 1928 and blessed in 1936 under the priest Emile Beaudevin, church of two storeys with 410.94 m2 and the house of the priests with 107.8 m2, the old corrugated roof since replaced by panels. Plans 31 x 12 m and 13 x 11.5 m from the regional map. Granite courses, tower, triple belfry lights, white spire, round lights over arched ones, the blue roof, dormers, chimneys and lean-to of the house follow the official photographs. Heights are read off the photographs. The side doors, the far sides of both buildings, the verandah and the steps in front are estimated."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "anseong-old-county-office",
+  "kind": "landmark",
+  "name": "Former Anseong County Office (구 안성군청)",
+  "files": [
+    "models/heroes/anseong-old-county-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.274261,
+    37.005703
+  ],
+  "notes": "Single storey county office, 322 m2, built in 1928 of fair-faced red brick with stretcher and header courses, strictly symmetrical round a gabled entrance bay, twelve brick posts towards the street, now a community service centre (building report in the Kyeongin Ilbo, https://www.kyeongin.com/article/1711233). Outline and heading from the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0007090000000-31; official photographs were compared by eye only. Estimated: heights, roof pitches, the number of windows, the distance of the fence from the hall, the gable at the back, planting. The square stone band round the arch and the keystone follow an old photograph, the green tiles a later one."
+}

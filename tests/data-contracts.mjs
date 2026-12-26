@@ -243,7 +243,7 @@ for (const name of natureJson) if (!peaks.includes(name)) assert.ok(readFileSync
 const sightJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length)).filter(name => name.startsWith('sights/'));
 for (const name of sightJson) assert.ok(readFileSync(`public/${name.replace(/json$/, 'js')}`, 'utf8').includes(name), `${name} is read by its module`);
 // public/countryside reads data/country: the index of the village tiles in villages.js, the list of a theme in its own index.js
-const COUNTRY = { 'country/index.json': 'villages.js', 'country/harbours.json': 'harbour/index.js' };
+const COUNTRY = { 'country/index.json': 'villages.js', 'country/harbours.json': 'harbour/index.js', 'country/birds.json': 'birds/index.js' };
 const countryJson = files('public/data/country', /\.json$/).map(path => path.slice('public/data/'.length));
 for (const name of countryJson) assert.ok(readFileSync(`public/countryside/${COUNTRY[name]}`, 'utf8').includes(name.slice('country/'.length)), `${name} is read by its module`);
 const publicJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length)).filter(name => !natureJson.includes(name) && !sightJson.includes(name) && !countryJson.includes(name) && !name.startsWith('heritage-kr/') /* listed by its index, tests/heritage-kr.mjs */);

@@ -1,0 +1,19 @@
+{
+  "id": "gyeongsan-hwanseongsa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Hwanseongsa Temple, Gyeongsan (경산 환성사 대웅전)",
+  "files": [
+    "models/heroes/gyeongsan-hwanseongsa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.766131,
+    35.936369
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0005620000000|37, compared by eye with its official photographs. Documented: rebuilt in 1635 and 1897, five bays by four, hip and gable roof, bracket sets on and between the columns, front almost as long as the side. Also documented (https://encykorea.aks.ac.kr/Article/E0064994): equal bays, brackets tall for the short columns, grid lattice doors in all five front bays, a single grid door in the first bay of one side and a walled up one opposite, at the rear doors in the middle and end bays with clay walls between, ten stone steps in the middle of a stone terrace 1.6 m high. Place, heading and the 18.6 by 15.9 m of the eaves follow the mapped outline. From the photographs by eye: green doors between dark red columns, dark verse boards, red props under the hips, tawny blocks, pagoda with panelled base, stone table, two lanterns, bushes, notice boards, the boulder wall with broad steps below the yard. Estimated: bay width 2.4 m, heights, three bracket steps, one set between columns (none is drawn at the rear to save geometry), which side has the walled up door, places and sizes in the yard, the depth of the yard (the boulder wall is tall, because the elevation data falls steadily)."
+}

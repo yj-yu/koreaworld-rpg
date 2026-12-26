@@ -459,6 +459,26 @@ Search for `Electronics Hall` and look to the right of the steps. A pale blue sc
 
 [Photos of the 2014 autumn fair](NORTH_PHOTOS.md#exhibition-stall) informed this scene. It appears in the game from 09:00 to 17:30 outside rain, snow and storms. The position, hours, two fictional adult figures and goods are illustrative. This scene has no sales, operating schedule or connection to a current business.
 
+### 장천원 / Jangchon Health Complex
+
+**장천원**을 찾아 남쪽에서 보면 흰 동그라미 안에 이름이 한 글자씩 적혀 있다. 녹색 띠 끝이 말린 곳을 향해 오른쪽으로 돌면 안뜰로 들어가는 길이 보인다. 수영장 두 곳 사이의 청록색 띠에서 암벽과 빨간 미끄럼틀을 한눈에 볼 수 있다.
+
+건물과 안뜰, 큰 수영장과 작은 수영장, 건물 바깥의 산책로는 [장천리 지도와 사진](NORTH_PHOTOS.md#jangchonwon)을 따랐다. 둥근 건물의 안팎을 두 타원으로 다듬었다. 높이와 간판 글씨, 동남쪽 통로의 위치, 암벽과 미끄럼틀의 방향, 그늘막 배치는 추정이다. 안뜰을 둘러볼 수 있는 외관 모델이다. 물가에서 발걸음이 멈추며 수영과 등반, 실내 영업은 구현하지 않았다.
+
+Find **Jangchon Health Complex**. Each roundel on the south face holds one syllable of the name. Walk to the right towards the curled end of the green band. A passage opens onto the courtyard. The turquoise strip between the pools faces a climbing wall and a red slide.
+
+[The map and photographs](NORTH_PHOTOS.md#jangchonwon) give the building outline, open court, two distinct water lines and surrounding path. Two offset ellipses approximate the walls. The height, lettering, southeast passage, orientation of the wall and slide and positions of the parasols are estimates. The court is open to walkers. Both pools stop foot traffic at the rim. Swimming, climbing and indoor services are outside this exterior model.
+
+### 장천리 농장마을 / Jangchon-ri Farm Village
+
+지도에서 **장천리 농장마을**을 고르면 평양 사동구역의 주택가에 도착한다. 길 서쪽으로 푸른 기와를 얹은 단층집이 세 줄로 서 있다. 낮은 옆문과 기둥 두 개가 받치는 현관, 줄눈을 낸 벽과 나무 창틀, 지붕 위의 흰 물통과 비스듬한 집열관이 보인다. 마을 양쪽과 남쪽 길 건너에는 주황색 지붕과 삼각 박공을 얹은 발코니가 있다.
+
+단층집 30동과 뒤채 30동, 공동주택 14동의 바닥 윤곽은 지도에서 따왔다. 사진과 방문 기록에는 단층부터 3층까지 보인다. 동별 층수와 높이, 가려진 문과 창, 집열기 수는 추정이다. 뒤채는 3.5m, 단층집은 5m, 양쪽 11동은 8.5m, 남쪽 3동은 11.5m로 두었다. 건물과 붙은 계단은 외관에 포함된다. 이 거리의 모습은 개별 농장에 한정한다.
+
+Select **Jangchon-ri Farm Village** to reach a residential lane in Sadong District, Pyongyang. Look west for three runs of blue tiled roofs. A low side entrance adjoins each columned porch, with incised plaster bands and brown joinery. A white tank sits above inclined tubes. The outer blocks have apricot walls, balcony pediments and orange roofs.
+
+The map gives the outlines of 30 houses, 30 attached service buildings and 14 apartment blocks. The photographs and accounts show one to three storeys. Estimated ridge heights are 3.5 m for the rear rooms, 5 m for the houses, 8.5 m on the two edges and 11.5 m for the three blocks across the southern road. Storeys by address, hidden elevations and collector counts are inferred. Doorsteps are part of the facade. The treatment applies only to this farm.
+
 ### 청진극장 / Chongjin Theatre
 
 지도에서 청진극장을 찾으면 바닷가 광장에서 푸른 곡면 유리와 지붕 위 차양을 볼 수 있다. 두 잔디띠 사이로 올라가거나 왼쪽 계단을 올라 둥근 유리벽을 돌아가면 같은 현관으로 이어진다. 광장에서는 행인이 오간다. 실내는 구현하지 않았다.

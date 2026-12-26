@@ -1,0 +1,97 @@
+{
+ "hero": {
+  "id": "ulju-sangbuk-office",
+  "name": "울산 구 상북면사무소",
+  "gu": "울산 울주군",
+  "lat": 35.59138,
+  "lon": 129.089319,
+  "h": 7.4,
+  "exclusionRadius": 13,
+  "exclusionOutline": [
+   [
+    -2.56,
+    -10.07
+   ],
+   [
+    9.94,
+    2.74
+   ],
+   [
+    2.49,
+    10
+   ],
+   [
+    -1.05,
+    10.52
+   ],
+   [
+    -12.36,
+    -1.07
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 130.85,
+ "meta": {
+  "id": "ulju-sangbuk-office",
+  "r": 13,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/ulju-sangbuk-office.glb",
+  "ry": -0.7977,
+  "coll": [
+   [
+    -7,
+    0,
+    -3.5,
+    3.5,
+    5.8
+   ],
+   [
+    0,
+    2.33,
+    -3.5,
+    2.4,
+    5.8
+   ],
+   [
+    2.33,
+    7,
+    -3.5,
+    3.5,
+    5.8
+   ],
+   [
+    -9.1,
+    -8.1,
+    5.2,
+    6.2,
+    1.9
+   ],
+   [
+    3.5,
+    6.5,
+    6.3,
+    7.9,
+    0.3
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.59138,
+  129.089319,
+  16,
+  "실제 건물 울산 구 상북면사무소"
+ ],
+ "i18n": {
+  "울산 구 상북면사무소": "Former Sangbuk Township Office",
+  "울산 울주군": "Ulju, Ulsan"
+ }
+}

@@ -1,0 +1,72 @@
+{
+ "hero": {
+  "id": "gongju-magoksa-yeongsanjeon",
+  "name": "공주 마곡사 영산전",
+  "gu": "충남 공주시",
+  "lat": 36.557776,
+  "lon": 127.011693,
+  "h": 9.46,
+  "exclusionRadius": 14,
+  "exclusionOutline": [
+   [
+    -8.51,
+    7.96
+   ],
+   [
+    -4.38,
+    -10.79
+   ],
+   [
+    10.66,
+    -7.48
+   ],
+   [
+    6.53,
+    11.27
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 123.18,
+ "meta": {
+  "id": "gongju-magoksa-yeongsanjeon",
+  "r": 14,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.8,
+  "glb": "models/heroes/gongju-magoksa-yeongsanjeon.glb",
+  "ry": 1.354,
+  "coll": [
+   [
+    -8.9,
+    8.9,
+    -5.2,
+    5.7,
+    1.35
+   ],
+   [
+    -7.62,
+    7.63,
+    -3.9,
+    3.9,
+    7.35
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.557776,
+  127.011693,
+  17,
+  "실제 건물 공주 마곡사 영산전"
+ ],
+ "i18n": {
+  "공주 마곡사 영산전": "Yeongsanjeon Hall of Magoksa Temple, Gongju",
+  "충남 공주시": "Gongju, Chungnam"
+ }
+}

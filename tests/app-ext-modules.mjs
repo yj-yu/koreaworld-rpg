@@ -127,7 +127,7 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, ['./north-fair.js', './north-display-kit.js']);
     assert.equal(typeof (await import('../public/app-ext/north-fair.js')).decodeKiosk, 'function');
     assert.equal(typeof (await import('../public/app-ext/north-display-kit.js')).footprint, 'function');
-  } else if (f === 'public/app-ext/north-pohang.js') {
+  } else if (f === 'public/app-ext/north-pohang.js' || f === 'public/app-ext/north-jangchon.js') {
     assert.deepEqual(imps, ['./north-homes.js']);
     assert.equal(typeof (await import('../' + f)).default, 'function');
   } else if (f === 'public/app-ext/north-fronts.js') {

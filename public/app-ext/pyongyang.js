@@ -4,8 +4,12 @@ const { sin, cos, PI } = Math;
 const size = 256;
 function paint(THREE, lamps, regional, station, art, ink) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size*4;
+  // Small, purpose-drawn signs can opt into a 64 px cell. Their paint
+  // commands and packed UVs still use the original sheet coordinates.
+  const scale=ink?.compact===true ? .25 : 1;
+  canvas.width = canvas.height = size*4*scale;
   const g = canvas.getContext('2d');
+  if(scale!==1)g.scale(scale,scale);
   const fill = (x,y,w,h,c) => { g.fillStyle=c; g.fillRect(x,y,w,h); };
   const circle = (x,y,r,c) => {
     g.beginPath(); g.arc(x,y,r,0,2*PI); g.fillStyle=c; g.fill();

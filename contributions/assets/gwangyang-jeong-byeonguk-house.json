@@ -1,0 +1,19 @@
+{
+  "id": "gwangyang-jeong-byeonguk-house",
+  "kind": "landmark",
+  "name": "House of Jeong Byeong-uk, Keeper of Yun Dong-ju's Poems (윤동주 유고 보존 정병욱 가옥)",
+  "files": [
+    "models/heroes/gwangyang-jeong-byeonguk-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.759008,
+    34.970977
+  ],
+  "notes": "House modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record 79-0003410000000-36: built in 1925 by the father of Jeong Byeong-uk as a brewery with a dwelling, one storey, 176.5 square metres; the manuscript of Yun Dong-ju was kept here before it was printed in 1948. Gable to the road with corrugated sheets, pent roof, glazed sliding doors, white timber framed wing, chimney and sheet metal fences are read from the official photographs, which show the state before later repairs. Position, heading and size follow the mapped outline (17 by 11.5 m). Estimated: how the plan is divided, heights, side and rear walls, roof over the wing, lean-to at the right and the patches on the roof."
+}

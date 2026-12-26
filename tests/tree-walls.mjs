@@ -27,6 +27,24 @@ const [a, same] = run([tree(5, 5)], []); assert.equal(a, same);
 assert.equal(rows(run([tree(5, 5)], [box(0, 0, 10, 10, { ledge: 1 })])[1]).length, 1);
 assert.equal(crownFit(9, 4), 1); assert.equal(crownFit(.1, 4), .5);
 
+// A city tile can carry just one or two trees. The short list and the
+// full spatial index must agree, including a second lookup in a tight gap.
+{
+  const walls = [box(-20, 0, -16, 16), box(-13.5, 0, -4, 16), box(16, 0, 25, 12)];
+  const trunks = [
+    tree(-15.8, 5), tree(-12, 2), tree(15.9, 5), tree(12, 4),
+    tree(-16.1, 15), tree(-9, 16), tree(22, -1), tree(-109, 11),
+  ];
+  assert.equal(run(trunks.slice(0, 1), walls)[1].length, 0, 'stepping back still leaves a trunk in the gap');
+  const filler = tree(90, 90);
+  for (let n = 1; n <= trunks.length; n++) {
+    const few = trunks.slice(0, n), extra = 9 - n;
+    const compact = run(few, walls)[1];
+    const indexed = run(few.concat(Array(extra).fill(filler)), walls)[1];
+    assert.deepEqual(compact, indexed.slice(0, -16 * extra));
+  }
+}
+
 // Boulevard trees: the same places as without walls 3 m behind them, only narrower on that side of the street.
 const street = blds => placeBoulevardTrees({ roads: [{ c: 1, w: 20, pts: [[0, 0], [200, 0]] }], blds, cx: 100, cz: 0, R: 200, heightAt: () => 0, coverAt: () => 0 });
 const open = street([]), walled = street([box(-10, 14.4, 210, 30)]);

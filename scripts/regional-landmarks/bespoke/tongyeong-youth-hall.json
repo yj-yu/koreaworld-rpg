@@ -1,0 +1,72 @@
+{
+ "hero": {
+  "id": "tongyeong-youth-hall",
+  "name": "구 통영청년단 회관",
+  "gu": "통영",
+  "lat": 34.847035,
+  "lon": 128.421569,
+  "h": 9.45,
+  "exclusionRadius": 13,
+  "exclusionOutline": [
+   [
+    -10.11,
+    6.24
+   ],
+   [
+    -0.72,
+    -11.86
+   ],
+   [
+    11.53,
+    -5.51
+   ],
+   [
+    2.14,
+    12.6
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 15.33,
+ "meta": {
+  "id": "tongyeong-youth-hall",
+  "r": 13,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/tongyeong-youth-hall.glb",
+  "ry": 1.0922,
+  "coll": [
+   [
+    -9.35,
+    9.35,
+    -5.3,
+    5.3,
+    8.5
+   ],
+   [
+    -1.45,
+    1.45,
+    5.3,
+    7.4,
+    1.6
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  34.847035,
+  128.421569,
+  16,
+  "실제 건물 구 통영청년단 회관"
+ ],
+ "i18n": {
+  "구 통영청년단 회관": "Former Tongyeong Youth League Hall",
+  "통영": "Tongyeong"
+ }
+}

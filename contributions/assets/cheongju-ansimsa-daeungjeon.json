@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-ansimsa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Ansimsa Temple, Cheongju (청주 안심사 대웅전)",
+  "files": [
+    "models/heroes/cheongju-ansimsa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.413276,
+    36.552562
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0006640000000|33, compared by eye with its official photographs. Documented: three bays by two under a gable roof, probably larger and roofed otherwise before several repairs, bracket sets on and between the columns. Also documented (https://encykorea.aks.ac.kr/Article/E0034855): base of field stones, natural foundation stones, no plate beam under the brackets, three bracket steps, three tongues that turn up under a fourth with a lotus bud; brackets on the sides too, which is rare for a gable roof (https://dh.aks.ac.kr, 청주 안심사 대웅전). The map has no outline of the hall: it stands on the official point and faces down the slope to the west south west, an inference from the elevation data and from the bank that rises behind it in the photographs. From the photographs by eye: vermilion wind boards, columns and side planks, green diagonal lattice, white board with black letters, clipped pine and bushes, two lanterns, two small carved stones, rough steps. Estimated: all dimensions, number of sets between the columns, the rear wall."
+}

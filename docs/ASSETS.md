@@ -481,6 +481,10 @@ Outside Seoul no positions of acoustic signals were found, so junctions are pick
 - Dogs of the realistic people (`public/avatar-assets/dogs.bin`): own work, sculpted in code by `scripts/people/dogs.mjs`. Sizes follow common breed measures; the share of each breed on the street is an estimate.
 - Citizen traits: NVIDIA Nemotron-Personas-Korea (CC-BY-4.0), synthetic personas, no real people.
 
+## Sights of Gyeongsang and Gangwon (public/visit/east)
+
+Shapes, dances, drone pictures and sounds are made in code for this project. Hours, prices, sizes and dates with their sources, and everything that is an estimate, stand at the head of each `plan.js`: Sokcho raft ferry, Jeongdongjin hourglass, Homigot, Ganjeolgot letter box, Gwangalli drone show, Hahoe mask play and rope fire, Jinju lantern festival. Positions come from the landmark models, land cover (ESA WorldCover, CC BY 4.0) and building outlines (OpenStreetMap contributors and Overture Maps, ODbL) of this repository. The raft is the one of the landmark model `sokcho-abai-gaetbae`, taken out of it at run time.
+
 ## Third-party CC0 models
 
 | File | Source | License | Changes |
@@ -1230,6 +1234,7 @@ before watermarking. The bake keeps the street outlines and follows the terrain 
 | Hillsides (`public/countryside/hill/`) | Mound height: decree of the Funeral Services Act, annex 2. Fire seasons, logs and sap: Korea Forest Service. Places, shares and most sizes are estimated | Facts |
 | Roadsides (`public/countryside/roadside/`) | Delineators and chevrons, snow season: Ministry of Land, Infrastructure and Transport. Corn stands: Seoul Shinmun 2021-07-12. Places, shares, other dates and sizes are estimated | Facts |
 | Small harbours (`public/countryside/harbour/`, `public/data/country/harbours.json`, `scripts/bake-country-harbours.mjs`) | Shore from the land cover map (ESA WorldCover 2021, CC BY 4.0) and the ports and villages of the game (ODbL). Which gear and which work belongs to which county: sources in the headers of `regions.js` and `seasons.js`. Exact places, sizes and shares are estimated | CC BY 4.0, ODbL 1.0 |
+| Migratory birds at eight places outside Seoul (`public/data/country/birds.json`, `public/countryside/birds/`, `data/country-birds/`) | Winter waterbird census 2015-2016 (National Institute of Biological Resources), its shorebird briefing 2024, city of Incheon, Sinan county, travel press. Exact places (on ESA WorldCover 2021, CC BY 4.0), flock sizes, routines and looks are estimated | Facts, CC BY 4.0 |
 | Solar parks (`public/data/solar/`, `data/energy/solar-parks.json`, `scripts/bake-solar-parks.mjs`; ground under them in `public/korea/sg_*.bin`, `scripts/paint-solar-ground.mjs`) | Global Renewables Watch v1.0, solar parks seen by satellite in 2024 Q2 (Microsoft, The Nature Conservancy, Planet); some of its outlines come from OpenStreetMap contributors. Direction, spacing and size of the rows are estimated | MIT; ODbL-1.0 for the OpenStreetMap outlines |
 | Heritage sites and old trees outside Seoul (`public/data/heritage-kr/`, `data/heritage/`, `scripts/heritage-kr/`, `public/heritage-kr/`) | Names, classes and positions: Korea Heritage Service open API (December 2026). Species, age, height, girth and position of trees: Korea Forest Service register of protected trees (end of 2025) and the national standard data on data.go.kr, joined by github.com/cirmax82-beep/boho-finder. Shapes are built in code; their sizes (except trees), facing and exact spot are estimated | Public registers, no restriction on use (data.go.kr); code AGPL-3.0-or-later |
 | Rhythm of the lighthouses (`public/nature/sea-lights.js`) | Korea Institute of Aids to Navigation, regional offices of the Ministry of Oceans and Fisheries; facts only | Facts |

@@ -1,5 +1,6 @@
-// The sights of old Seoul: where a module wakes (metres from the point). Positions are map coordinates (OpenStreetMap contributors, ODbL).
+// The sights with things to do: where a module wakes (metres from the point). Positions are map coordinates (OpenStreetMap contributors, ODbL).
 import { xz } from './kit.js';
+import { EAST } from './east/list.js';
 const at = (id, lat, lon, r, load) => { const [x, z] = xz(lat, lon); return { id, lat, lon, x, z, r, load }; };
 export const PLACES = [
   at('hanbok', 37.5768, 126.9822, 1500, () => import('./hanbok.js')),        // hanbok shops round Gyeongbokgung, Bukchon and Insadong
@@ -12,4 +13,5 @@ export const PLACES = [
   at('ikseon', 37.5741, 126.9896, 300, () => import('./ikseon.js')),        // Ikseon-dong lanes
   at('gwangjang', 37.5701, 126.9995, 300, () => import('./gwangjang.js')),     // Gwangjang Market
   at('seochon', 37.5806, 126.9702, 320, () => import('./seochon.js')),       // Tongin Market and Seochon
+  ...EAST.map(p => at(...p)),          // Gyeongsang and Gangwon
 ];

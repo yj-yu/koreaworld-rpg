@@ -7,6 +7,7 @@
 import * as R from './guards-core.js';
 import { room } from '../street/encounter-rules.js';
 import { GESTURES } from '../people/gestures.js';
+import { shapes } from './rig.js';
 
 const { sin, cos, PI, hypot, min, max, abs, floor, round, atan2 } = Math, smooth = t => { t = max(0, min(1, t)); return t * t * (3 - 2 * t); };
 const RED = 0xb8151f, BLUE = 0x1c50b0, SKY = 0x2a7cc0, BLACK = 0x15151a, SKIN = 0xc99474, WHITE = 0xe9e4d8, GOLD = 0xc79a35, WOOD = 0x6e1f17, STEEL = 0xaeb3b8, BROWN = 0x4b2c1c, YELLOW = 0xd9a21f;
@@ -56,36 +57,6 @@ function paint(L) {
   { const [x, y, w, h] = ART.badge; g.fillStyle = '#d6a21f'; g.fillRect(x, y, w, h); g.fillStyle = '#8d1414'; g.textAlign = 'center'; g.font = 'bold 27px serif'; ['守', '門', '將'].forEach((t, i) => g.fillText(t, x + w / 2, y + 30 + i * 26)); }
   { const [x, y, w, h] = ART.board; g.fillStyle = '#f3ecdb'; g.fillRect(x, y, w, h); g.fillStyle = '#8b1a18'; g.fillRect(x, y, w, 74); g.textAlign = 'center'; g.fillStyle = '#fff6e2'; g.font = 'bold 42px serif'; g.fillText('광화문 수문장 교대의식', x + w / 2, y + 52); g.fillStyle = '#241c18'; g.font = 'bold 34px sans-serif'; g.fillText('수문장 교대의식  10:00  14:00', x + w / 2, y + 126); g.fillText('광화문 파수의식  11:00  13:00', x + w / 2, y + 176); g.font = '27px sans-serif'; g.fillStyle = '#5a4c42'; g.fillText('화요일은 쉽니다. 비나 눈이 오면 열리지 않습니다', x + w / 2, y + 226); g.fillText('수문군에게 말을 걸거나 만지지 말아 주세요', x + w / 2, y + 268); }
   g.fillStyle = '#fff'; g.fillRect(0, ART.h - 3, 3, 3); return c;          // the corner that plain shapes fall on is solid, for the shadow
-}
-
-/** All shapes, each bound to one bone. Coordinates are those of the bone; z ahead, x to the left of the figure */
-function shapes(THREE) {
-  const P = [], NO = [], C = [], U = [], B = [], W = [], v = new THREE.Vector3(), n = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), col = new THREE.Color(), crossed = new THREE.Vector3();
-  const vert = (p, q, c, u, b, w) => { P.push(p[0], p[1], p[2]); NO.push(q[0], q[1], q[2]); C.push(c.r, c.g, c.b); U.push(u[0], u[1]); B.push(b, 0, 0, 0); W.push(w); }, NONE = [-1, -1];
-  const T = {
-    get triangles() { return P.length / 9; },
-    geo(b, geo, hex, x, y, z, { rx = 0, ry = 0, rz = 0, pic = null, wave = false } = {}) {
-      const q = geo.index ? geo.toNonIndexed() : geo, p = q.attributes.position, m = q.attributes.normal, t = q.attributes.uv; col.setHex(hex); M.compose(n.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), one);
-      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M); n.fromBufferAttribute(m, i).applyQuaternion(Q); vert(v.toArray(), n.toArray(), col, pic ? [pic[0] + (pic[2] - pic[0]) * t.getX(i), pic[1] + (pic[3] - pic[1]) * t.getY(i)] : NONE, b, wave ? t.getX(i) : 0); }
-      if (q !== geo) q.dispose(); geo.dispose(); return T;
-    },
-    box: (b, hex, x, y, z, w, h, d, o) => T.geo(b, new THREE.BoxGeometry(w, h, d), hex, x, y, z, o),
-    /** A smooth skin over rings: [x, y, z, half width, half depth, colour]. up: rings lie flat, else they stand across the line */
-    skin(b, rings, sides, up = true) {
-      const last = rings.length - 1, down = !up && rings[last][1] < rings[0][1] ? -1 : 1, d = new THREE.Vector3(), a = new THREE.Vector3(), c = new THREE.Vector3(), f = new THREE.Vector3();
-      const pts = rings.map(([x, y, z, rx, rz = rx], i) => { const g = rings[max(0, i - 1)], h = rings[min(last, i + 1)]; d.set(h[0] - g[0], h[1] - g[1], h[2] - g[2]); if (up || !d.lengthSq()) d.set(0, 1, 0); Q.setFromUnitVectors(n.set(0, down, 0), d.normalize()); return Array.from({ length: sides }, (_, k) => { const t = k / sides * 2 * PI; return new THREE.Vector3(sin(t) * rx, 0, cos(t) * rz).applyQuaternion(Q).add(v.set(x, y, z)); }); });
-      const at = (i, k) => pts[i][(k + sides) % sides], normal = (i, k) => { a.subVectors(at(min(last, i + 1), k), at(max(0, i - 1), k)); c.subVectors(at(i, k + 1), at(i, k - 1)); n.crossVectors(c, a); if (n.lengthSq() < 1e-12) n.set(0, i ? down : -down, 0); const o = rings[i]; if (n.dot(f.copy(at(i, k)).sub(v.set(o[0], o[1], o[2]))) < 0) n.negate(); return n.normalize().toArray(); };
-      for (let i = 0; i < last; i++) { col.setHex(rings[i + 1][5] ?? rings[i][5]); for (let k = 0; k < sides; k++) for (const tri of [[[i, k], [i, k + 1], [i + 1, k + 1]], [[i, k], [i + 1, k + 1], [i + 1, k]]]) {
-        // both sides are drawn: the winding has to agree with the normal
-        a.subVectors(at(...tri[1]), at(...tri[0])); c.subVectors(at(...tri[2]), at(...tri[0])); crossed.crossVectors(a, c); if (crossed.lengthSq() < 1e-14) continue; const m = tri.map(q => normal(...q)), flip = crossed.dot(n.set(m[0][0] + m[1][0] + m[2][0], m[0][1] + m[1][1] + m[2][1], m[0][2] + m[1][2] + m[2][2])) < 0; for (const q of flip ? [0, 2, 1] : [0, 1, 2]) vert(at(...tri[q]).toArray(), m[q], col, NONE, b, 0); } }
-      return T;
-    },
-    finish() {
-      const g = new THREE.BufferGeometry(), F = (a, k) => new THREE.BufferAttribute(new Float32Array(a), k); g.setAttribute('position', F(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(NO.map(a => round(a * 127))), 3, true)); g.setAttribute('color', new THREE.BufferAttribute(new Uint16Array(C.map(a => round(a * 65535))), 3, true)); g.setAttribute('uv', F(U, 2)); g.setAttribute('aWave', F(W, 1));
-      g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(B), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(B.map((_, i) => i % 4 ? 0 : 255)), 4, true)); return g;
-    },
-  };
-  return T;
 }
 
 function figure(T, THREE, i) {

@@ -1,0 +1,19 @@
+{
+  "id": "busan-pnu-rainbow-gate",
+  "kind": "landmark",
+  "name": "Rainbow Gate and Old Guard House of Pusan National University (부산대학교 무지개문 및 구 수위실)",
+  "files": [
+    "models/heroes/busan-pnu-rainbow-gate.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.082341,
+    35.230433
+  ],
+  "notes": "Rainbow gate (Hongmun, 22 m2), an arch that stands for harmony and mercy, and the old guard house (51 m2) lifted off the ground with large front windows, both by the architect Kim Jung-up. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0006420000000-21; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: proportions (read off the photographs), height and span of the arch, plan of the house, and the exact spot and heading: neither the gate nor the campus road below it is on the map, so the gate stands on the official point, square to the free lane between the mapped buildings. The company name beside the lettering on the wall is left out."
+}

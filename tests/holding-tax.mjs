@@ -51,7 +51,7 @@ const at = (m, d) => Date.UTC(2026, m - 1, d, 3), n = { uuid: payer, age: 52, oc
 const dec = monthOf(n, at(12, 10)); assert.equal(dec.regId, 'seoul'); assert.equal(dec.jt, holdTax('자가', 'seoul', payer, 12));
 assert.equal(monthOf(n, at(11, 10)).jt, 0); assert.equal(monthOf({ ...n, housing_type: '월세' }, at(12, 10)).jt, 0);
 const s = settleWallet(n, 3e6, 48, at(12, 25)), day = monthOf(n, at(12, 24)); assert.equal(s.pay, 1);
-assert.equal(s.save, Math.round((day.save + day.jt) / 100) * 100);
+assert.equal(s.save, Math.round((day.save + day.jt + day.li) / 100) * 100);
 assert.equal(s.inc, Math.round((day.net + day.ye + day.hi + day.hb + day.ei + day.cc + day.pt + day.rt + day.ct + day.ca + day.pen) / 100) * 100);
 assert.equal(monthOf({ ...n, age: 21, occupation: '학생', family_type: '부모와 함께' }, at(12, 10)).jt, 0, '용돈 받는 학생');
 

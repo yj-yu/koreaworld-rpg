@@ -24,13 +24,14 @@ const tool=n=>fileURLToPath(new URL('../../../apps/unreal/BuildTools/'+n,import.
 const save=(n,v)=>writeFileSync(here(n),v);
 const list=atlasSheets(),keys=list.flatMap(d=>d.sites);
 assert.ok(keys.includes('outdoorRink') && keys.includes('station'));
+assert.equal(list.find(d=>d.sites.includes('jangchonwon'))?.source.finish,'north-jangchonwon.js');
 assert.equal(new Set(keys).size,keys.length);
 assert.equal(list.find(d=>d.sites.includes('hyesanStation'))?.source.finish,'north-hyesan-station.js');
 assert.throws(()=>districtSheets([{key:'../missing'}]));
 assert.throws(()=>districtSheets([{key:'repeat'},{key:'repeat'}]));
 assert.throws(()=>districtTags({key:'a',shine:2},6));
 const select=process.argv.includes('--all')?list:list.filter(d=>
-  d.sites.some(k=>['station','sinuiju','outdoorRink','hamhungCorner','goeup','hyesanStation','tv','chollima'].includes(k)));
+  d.sites.some(k=>['station','sinuiju','outdoorRink','hamhungCorner','goeup','hyesanStation','tv','chollima','jangchonwon'].includes(k)));
 const hash=b=>createHash('sha256').update(b).digest('hex');
 
 async function compatibility() {
@@ -143,6 +144,7 @@ else:
         assert.equal(hash(data),entry.hash);
         assert.equal(data.toString('ascii',0,4),'KWT1');
         const [w,h]=[4,8].map(i=>data.readUInt32LE(i));
+        if(row.sites.includes('jangchonwon'))assert.deepEqual([w,h],[256,256]);
         const source=await sharp(Buffer.from(original[channel],'base64')).ensureAlpha().raw().toBuffer();
         assert.equal(data.length,24+4*w*h);
         assert.equal(source.length,4*w*h);

@@ -35,9 +35,12 @@ function copyTree(A, o, a, i, w) {
 // Near tiles use finer squares, shared by the full and the distant pools. Whether a wood stands there is read
 // off squares of 31 m; a wood is then sorted in quarters of those, or a tree 60 m away would still be whole
 // because its square begins 24 m away.
-function squares(a, picks, pine, size) {
-  const cells = [], n = 500 / size;
-  for (const i of picks) {
+function squares(a, rows, pine, size) {
+  const cells = [], n = 500 / size, count = rows ? rows.length : a.length >> 4;
+  // During a tile swap walk the matrices directly. On subdivision each
+  // row goes into exactly one child, so keep its original upload slot.
+  for (let j = 0; j < count; j++) {
+    const i = rows ? rows[j].i : j * 16;
     const x = a[i + 12], y = a[i + 13], z = a[i + 14], h = a[i + 5];
     const k = (Math.floor(x / size) & n - 1) + n * (Math.floor(z / size) & n - 1);
     const cell = cells[k] ||= { bounds: [x, y, z, x, y, z], rows: [] };
@@ -47,19 +50,19 @@ function squares(a, picks, pine, size) {
     b[0] = Math.min(b[0], x - r); b[3] = Math.max(b[3], x + r);
     b[1] = Math.min(b[1], y - .15 * h); b[4] = Math.max(b[4], y + h + 2);
     b[2] = Math.min(b[2], z - r); b[5] = Math.max(b[5], z + r);
-    cell.rows.push({ i, slot: -1 });
+    cell.rows.push(rows ? rows[j] : { i, slot: -1 });
   }
   return cells.filter(Boolean);
 }
 function stands(a, pine, size = 125) {
-  const cells = squares(a, Array.from({ length: a.length >> 4 }, (_, i) => i * 16), pine, size);
+  const cells = squares(a, null, pine, size);
   if (size === 125) {
     for (const c of cells) c.dense = c.rows.length > 5 * CROWD;
     return cells;
   }
   return cells.flatMap(c => {
     c.full = false;
-    return c.rows.length < CROWD ? [c] : squares(a, c.rows.map(r => r.i), pine, size / 2);
+    return c.rows.length < CROWD ? [c] : squares(a, c.rows, pine, size / 2);
   }).flatMap(c => {
     if (c.full === false) return [c];
     c.full = false;

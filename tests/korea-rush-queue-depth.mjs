@@ -119,6 +119,8 @@ function checkTurn(a) {
 // Count only connected edge changes with the same car and spawn generation.
 const flow = new Map();
 let passed = 0, busyPassed = 0, frozen = 0, boxWait = 0, entries = 0;
+// Cars make way for a siren and hold the queue behind them. How long is tested with the sirens, so the two waits pause around one.
+const siren = a => T.agents.some(q => q.active && q.sr && Math.hypot(q.motion[4] - a.motion[4], q.motion[6] - a.motion[6]) < 250);
 function passage() {
   for (const a of T.agents) {
     checkTurn(a);
@@ -156,10 +158,10 @@ function passage() {
     }
     v.previous = m[0];
     if (m[1] >= 0.5 || Math.abs(m[0] - v.at) > 0.5) { v.held = 0; v.at = m[0]; }
-    else if (e.jc || e.ju) frozen = Math.max(frozen, ++v.held);
+    else if ((e.jc || e.ju) && !siren(a)) frozen = Math.max(frozen, ++v.held);
     const L = T.graph.lights[a.bx];
     // Inside the crossing, excluding the stop line and a vehicle waiting on the exit side.
-    if (L && m[1] < 0.3 && Math.hypot(m[4] - L[0], m[6] - L[1]) < L[7] - 6) boxWait = Math.max(boxWait, ++v.blocked);
+    if (L && m[1] < 0.3 && Math.hypot(m[4] - L[0], m[6] - L[1]) < L[7] - 6 && !siren(a)) boxWait = Math.max(boxWait, ++v.blocked);
     else v.blocked = 0;
   }
 }

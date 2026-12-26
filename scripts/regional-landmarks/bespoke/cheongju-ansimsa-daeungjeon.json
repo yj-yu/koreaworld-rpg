@@ -1,0 +1,72 @@
+{
+ "hero": {
+  "id": "cheongju-ansimsa-daeungjeon",
+  "name": "청주 안심사 대웅전",
+  "gu": "청주",
+  "lat": 36.552562,
+  "lon": 127.413276,
+  "h": 9.35,
+  "exclusionRadius": 11,
+  "exclusionOutline": [
+   [
+    1.54,
+    -8.3
+   ],
+   [
+    7.46,
+    3.94
+   ],
+   [
+    -4.78,
+    9.87
+   ],
+   [
+    -10.7,
+    -2.37
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 167.61,
+ "meta": {
+  "id": "cheongju-ansimsa-daeungjeon",
+  "r": 11,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.8,
+  "glb": "models/heroes/cheongju-ansimsa-daeungjeon.glb",
+  "ry": -1.12,
+  "coll": [
+   [
+    -5.7,
+    5.7,
+    -3.8,
+    4.3,
+    1.2
+   ],
+   [
+    -4.25,
+    4.25,
+    -2.7,
+    2.7,
+    7.2
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.552562,
+  127.413276,
+  14,
+  "실제 건물 청주 안심사 대웅전"
+ ],
+ "i18n": {
+  "청주 안심사 대웅전": "Daeungjeon Hall of Ansimsa Temple, Cheongju",
+  "청주": "Cheongju"
+ }
+}

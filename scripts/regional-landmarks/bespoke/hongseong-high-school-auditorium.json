@@ -1,0 +1,81 @@
+{
+ "hero": {
+  "id": "hongseong-high-school-auditorium",
+  "name": "홍성고등학교 강당",
+  "gu": "홍성",
+  "lat": 36.607695,
+  "lon": 126.668495,
+  "h": 10.42,
+  "exclusionRadius": 22,
+  "exclusionOutline": [
+   [
+    -11.35,
+    -9.3
+   ],
+   [
+    11.15,
+    -9.3
+   ],
+   [
+    11.15,
+    -15.8
+   ],
+   [
+    14.25,
+    -15.8
+   ],
+   [
+    14.25,
+    2.4
+   ],
+   [
+    11.15,
+    2.4
+   ],
+   [
+    11.15,
+    9.3
+   ],
+   [
+    -11.35,
+    9.3
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 38.68,
+ "meta": {
+  "id": "hongseong-high-school-auditorium",
+  "r": 22,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/hongseong-high-school-auditorium.glb",
+  "ry": 0,
+  "coll": [
+   [
+    -10.75,
+    10.75,
+    -8.5,
+    8.5,
+    7
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.607695,
+  126.668495,
+  25,
+  "실제 건물 홍성고등학교 강당"
+ ],
+ "i18n": {
+  "홍성고등학교 강당": "Hongseong High School Auditorium",
+  "홍성": "Hongseong"
+ }
+}

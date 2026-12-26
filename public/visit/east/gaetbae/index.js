@@ -1,0 +1,98 @@
+// The raft of Abai village: walk on board, hook the wire and pull (E), the others help. Fare on the village side. Numbers: plan.js.
+//   One mesh: the raft out of the landmark model, both wires, passengers with their hooks and those who wait on the quays. The cashier is a
+//   real body while the player is near the desk.
+import * as R from './plan.js';
+import { takeRaft, deckParts } from './raft.js';
+import { createSite } from '../site.js';
+import { visitor, poseVisitor, player, posePlayer, VISITOR, PLAYER } from '../people.js';
+import { sound, heard } from '../sound.js';
+import { clock } from '../when.js';
+import { solidsOf } from '../../../traffic-ext/moving-solids.js';
+
+const RAFT = 0, FIX = 1, HOOKS = 2, CREW = 5, RIDERS = CREW + 2 * PLAYER, WAITING = RIDERS + 5 * VISITOR, BONES = WAITING + 8 * VISITOR;
+const PULLERS = [[-2.7, 1.0], [2.2, -1.05]], SEATED = [[-1.2, .05], [-.4, -.02], [.9, .04], [3.3, .7], [-3.6, -.7]];
+const QUEUE = [[-25.2, 1.4], [-26.1, 1.2], [-26.9, 1.6], [-25.7, 2.6], [25.3, 1.5], [26.2, 1.1], [27, 1.7], [26.4, 2.7]];
+
+export function create(K) {
+  const { THREE, G } = K, entry = () => G().landmarks?.entries?.find(e => e.id === 'sokcho-abai-gaetbae'), raft = R.createRaft();
+  let e = null, model = null, deck = null, hear = 0, hint = 0, stroke = 0, aboard = false, open = true, bob = 0;
+  const calm = { cheer: 0, hop: 0, clap: 0, film: 0 }, crew = PULLERS.map(([x, z], i) => ({ x, z, i, k: i * .5, pose: { x: 0, y: 0, z: 0, yaw: 0, lean: 0, arms: [[0, 0], [0, 0]], legs: [0, 0] } }));
+  const riders = SEATED.map(([x, z], i) => ({ x: 0, y: 0, z, dx: x, yaw: i % 2 ? Math.PI : 0, k: (i * .37) % 1, sit: false, shoulder: 0, b: RIDERS + i * VISITOR }));
+  const waiting = QUEUE.map(([x, z], i) => ({ x, y: 1.4, z, yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2, k: (i * .29) % 1, shoulder: 0, b: WAITING + i * VISITOR }));
+
+  const S = createSite(K, {
+    at: K.xz(38.202971, 128.592581), r: 40, seen: 260,
+    ready: () => !!(e = entry())?.nearObj?.children.length,
+    *build(S, T) {
+      model = takeRaft(e, THREE); T.raw(RAFT, model.pos, model.nor, model.rgb); yield;
+      for (const z of [-1.33, 1.33]) { T.skin(FIX, [[-23, .36, z, .02, .02, 0x4b5154], [23, .36, z, .02]], 4, false); T.skin(RAFT, [[-9, .34, z, .022, .022, 0x4b5154], [-4.25, 1.05, z, .022], [4.25, 1.05, z, .022], [9, .34, z, .022]], 4, false); }
+      const desk = R.BOOTH; T.box(FIX, 0x3f6f8f, desk.x, 1.4 + .5, desk.z, .5, 1.0, .9).box(FIX, 0xe8e6de, desk.x, 2.42, desk.z, .6, .05, 1.0).box(FIX, 0x26292d, desk.x - .12, 2.6, desk.z + .2, .06, .28, .2);
+      for (let i = 0; i < 2; i++) { player(T, CREW + i * PLAYER, { robe: [0x2c4a6b, 0x5b2f2f][i], legs: 0x2a2b30, hem: .8 }); face(T, CREW + i * PLAYER + 1, i); T.skin(HOOKS + i, [[0, -.75, 0, .018, .018, 0xb9a37c], [0, .62, 0, .018, .018, 0xb9a37c], [0, .72, .03, .012, .012, 0x4b5154], [0, .74, .09, .01, .01, 0x4b5154], [0, .68, .11, .008]], 5, false); }
+      yield;
+      for (const [i, f] of [...riders, ...waiting].entries()) { f.shoulder = visitor(T, f.b, i + 3, { winter: S.day.m > 10 || S.day.m < 4 }).shoulder; if (i % 4 === 3) yield; }
+      S.mesh(BONES, e.x, e.y, e.z, { reach: 36 });
+      const reg = solidsOf(); if (reg) { deck = reg.add(deckParts()); reg.move(deck, e.x + raft.x, e.y, e.z, 1, 0); }
+      S.solid([[desk.x - .3, desk.z - .5], [desk.x + .3, desk.z - .5], [desk.x + .3, desk.z + .5], [desk.x - .3, desk.z + .5]].map(([x, z]) => [e.x + x, e.z + z]), e.y + 2.45);
+    },
+    step(S, dt) {
+      const p = S.P, m = S.R; open = R.running(S.day.m, S.day.h) && !S.wind; aboard = !!deck && solidsOf()?.under(p) === deck && K.onFoot();
+      const n = open ? riders.length : 0, before = raft.side, alone = open && !aboard && !S.busy;
+      // the others leave by themselves when the five minutes are over, or when the player has begun to pull
+      if (raft.side && alone && raft.wait > R.EVERY / 5) raft.side = 0;
+      const e0 = raft.step(dt, open || aboard ? 2 : 0); if (before && !raft.side) sound('wire', heard(p, e.x + raft.x, e.z));
+      if (e0 === 'land') landed(); stroke = Math.max(0, stroke - dt * 1.1); bob += dt;
+      const roll = .012 * Math.sin(bob * 1.1), up = .02 * Math.sin(bob * .8);
+      m.put(RAFT, raft.x, up, 0, 0, 0, roll * .5); m.put(FIX, 0, 0, 0); if (deck) solidsOf()?.move(deck, e.x + raft.x, e.y + up, e.z, 1, 0);
+      for (const c of crew) pullStep(m, c, dt, n > 0, up);
+      riders.forEach((f, i) => { if (i >= n) return m.hide(f.b, VISITOR); f.x = raft.x + f.dx; f.y = R.DECK + up; poseVisitor(m, f.b, f, S.t, calm); });
+      waiting.forEach((f, i) => (i < 4 ? raft.side !== -1 : raft.side !== 1) && open ? poseVisitor(m, f.b, f, S.t, calm) : m.hide(f.b, VISITOR));
+      if ((hear -= dt) <= 0) { hear = 2.6; sound('slosh', heard(p, e.x + raft.x, e.z, 9) * (raft.side ? .35 : .8)); }
+      if (aboard && !K.kept.told && (hint += dt) > 1.5) { K.kept.told = 1; K.save(); K.say('🪝 쇠줄에 갈고리를 걸고 당기면 배가 나아갑니다. 서두르지 말고 고르게 당겨 보세요'); }
+      const desk = Math.hypot(p.x - e.x - R.BOOTH.x, p.z - e.z - R.BOOTH.z);
+      if (open && desk < 16) S.host('cashier', { id: 'gaetbae-cashier', age: 63, body: 'f', x: e.x + R.BOOTH.x + .75, z: e.z + R.BOOTH.z, y: e.y + 1.4, yaw: -Math.PI / 2 }); else if (desk > 24 || !open) S.dismiss('cashier');
+    },
+    offers(S, offer) {
+      const x = e.x + R.BOOTH.x, z = e.z + R.BOOTH.z, p = S.P, k = K.kept;
+      if (aboard) {
+        if (raft.side === 1 && !k.ticket) return offer(p.x, p.z, 1, '🎫', '뱃삯 {w}원 내기', pay, { w: R.FARE });
+        if (!open && raft.side) return;
+        return offer(p.x, p.z, 1, '🪝', '쇠줄 당기기', pull);
+      }
+      if (k.owed) offer(x, z, 3.2, '🎫', '뱃삯 {w}원 내기', pay, { w: R.FARE }); else if (!k.ticket) offer(x, z, 2.2, '🎫', '갯배 표 사기 {w}원', pay, { w: R.FARE });
+      offer(e.x + R.SIGN.x, e.z + R.SIGN.z, 2, '⛴️', '갯배 안내 보기', about);
+    },
+    leave() { solidsOf()?.remove(deck); deck = null; model?.leave(); model = null; aboard = false; },
+  });
+
+  /** the two at the wire: reach forward, hook, lean back and walk three steps against the way of the raft */
+  function pullStep(m, c, dt, here, up) {
+    const b = CREW + c.i * PLAYER; if (!here) { m.hide(b, PLAYER); m.hide(HOOKS + c.i); return; }
+    const going = !raft.side; c.k = going ? (c.k + dt / 1.9) % 1 : Math.max(0, c.k - dt); const w = raft.way, k = c.k, back = k < .7 ? k / .7 : 1 - (k - .7) / .3, p = c.pose, s = Math.sin(back * Math.PI * 3) * (going ? .35 : 0);
+    // they face the way they came from and move along the deck to the stern
+    p.x = raft.x + c.x + (going ? w * (.5 - back) * 1.1 : 0); p.y = R.DECK + up; p.z = c.z; p.yaw = w > 0 ? Math.PI / 2 : -Math.PI / 2; p.lean = going ? .2 - .42 * back : 0; p.dip = going ? .05 + .05 * back : 0;
+    p.arms[0][0] = p.arms[1][0] = going ? -1.15 + .25 * back : -.5; p.legs[0] = s; p.legs[1] = -s; posePlayer(m, b, p);
+    const side = Math.sign(c.z); m.put(HOOKS + c.i, p.x + w * .45, R.DECK + .72 + up, c.z + side * .16, w > 0 ? Math.PI / 2 : -Math.PI / 2, going ? 1.1 : .3, 0);
+  }
+  function landed() {
+    const p = S.P, on = aboard, k = K.kept; sound('iron', heard(p, e.x + raft.x, e.z)); sound('slosh', heard(p, e.x + raft.x, e.z), .1); if (!on) return;
+    const { strokes, good } = raft.done; if (raft.side === 1) { if (k.ticket) delete k.ticket; else k.owed = 1; } else delete k.ticket;
+    if (strokes < 4) K.say(raft.side === 1 ? '⛴️ 아바이마을에 닿았습니다. 뱃삯은 내려서 냅니다' : '⛴️ 중앙동에 닿았습니다');
+    else { const first = S.once('cross', 25), even = good / strokes > .7; K.say(even ? '⛴️ {n}번 당겨서 건넜습니다. 박자가 고르니 배가 미끄러지듯 나갑니다' : '⛴️ {n}번 당겨서 건넜습니다. 조금 더 고르게 당기면 가볍습니다', { n: strokes }); if (first) G().hands?.react?.('stretch', { seconds: 2 }); }
+    K.save();
+  }
+  function pull() {
+    const r = raft.pull(); if (r === 'soon') return; stroke = 1; G().hands?.react?.('broom', { seconds: .9 }); sound('wire', .5); sound('slosh', r === 'good' ? .5 : .3, .15);
+    if (raft.strokes === 6 && raft.good < 3) K.say('갈고리를 다시 걸고 한 박자 쉬었다가 당기세요');
+  }
+  function pay() {
+    S.act(async () => {
+      const k = K.kept; if (!await K.pay(R.FARE)) return K.say('뱃삯이 모자랍니다. {w}원입니다', { w: R.FARE }); globalThis.__koopSfx?.cue?.('card_pay', .4);
+      const A = S.person('cashier'); if (A) K.keepDoing(A, 'nod', { seconds: 1.2 }); if (k.owed) { delete k.owed; K.say('🎫 뱃삯 {w}원을 냈습니다. 속초 시민은 무료입니다', { w: R.FARE }); } else { k.ticket = 1; K.say('🎫 표를 샀습니다. 배에 올라 쇠줄을 당기세요'); } K.save();
+    });
+  }
+  function about() { const [a, b] = R.hours(S.day.m); K.say(open ? '⛴️ 갯배 {a}~{b}, 어른 {w}원, 아이 300원. 배는 탄 사람들이 직접 당깁니다' : '⛴️ 지금은 쉽니다. 운항 시간 {a}~{b}', { a: clock(a), b: clock(b), w: R.FARE }); }
+  return S.expose({ raft, get aboard() { return aboard; } });
+}
+
+/** a plain head for the two at the wire: face, hair, cap */
+function face(T, b, i) { T.skin(b, [[0, -.02, 0, .055, .055, 0xc99474], [0, .08, .015, .066, .08, 0xc99474], [0, .18, .01, .08, .095, 0xc99474], [0, .27, 0, .06, .075, 0x17130f]], 7).skin(b, [[0, .19, -.01, .09, .1, i ? 0x8a2b2b : 0x24324a], [0, .28, -.01, .05, .055, i ? 0x8a2b2b : 0x24324a]], 7); }

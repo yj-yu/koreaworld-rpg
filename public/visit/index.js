@@ -1,5 +1,5 @@
-// Things to do at the sights of old Seoul (out of the main bundle, loaded by props-ext/area-streets.js).
-// Each place is one module in this folder. It is fetched when the player comes near and given back after they leave.
+// Things to do at the sights of old Seoul and of other regions (out of the main bundle, loaded by props-ext/area-streets.js).
+// Each place is one module in this folder or in the folder of its region. It is fetched when the player comes near and given back after they leave.
 //   export function create(K) -> { near(x, z, out), step(dt), dispose() }   all three optional, K: kit.js
 // near() is asked by the E key lookup on foot (interact/city-interact.js), step() runs once a frame while the place is awake.
 import { makeKit } from './kit.js';

@@ -1,0 +1,72 @@
+{
+ "hero": {
+  "id": "gumi-daedunsa-daeungjeon",
+  "name": "구미 대둔사 대웅전",
+  "gu": "구미",
+  "lat": 36.336037,
+  "lon": 128.24191,
+  "h": 10.33,
+  "exclusionRadius": 12,
+  "exclusionOutline": [
+   [
+    -6.77,
+    7.17
+   ],
+   [
+    -6.01,
+    -7.82
+   ],
+   [
+    8.57,
+    -7.07
+   ],
+   [
+    7.81,
+    7.91
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 217.49,
+ "meta": {
+  "id": "gumi-daedunsa-daeungjeon",
+  "r": 13,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.8,
+  "glb": "models/heroes/gumi-daedunsa-daeungjeon.glb",
+  "ry": 1.52,
+  "coll": [
+   [
+    -7,
+    7,
+    -5.75,
+    5.6,
+    1.15
+   ],
+   [
+    -4.7,
+    4.7,
+    -3.51,
+    3.51,
+    7.15
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.336037,
+  128.24191,
+  15,
+  "실제 건물 구미 대둔사 대웅전"
+ ],
+ "i18n": {
+  "구미 대둔사 대웅전": "Daeungjeon Hall of Daedunsa Temple, Gumi",
+  "구미": "Gumi"
+ }
+}

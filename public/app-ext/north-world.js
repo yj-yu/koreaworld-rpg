@@ -36,6 +36,7 @@ const td = new TextDecoder();
 const walls=new URL('north-homes.js',import.meta.url).href;
 const shops=new URL('north-fronts.js',import.meta.url).href;
 const pohangHomes=new URL('./north-pohang.js',import.meta.url).href;
+const jangchonHomes=new URL('./north-jangchon.js',import.meta.url).href;
 // OSM shop=kiosk points facing the nearest walk or street. East and south
 // are game metres, angle is clockwise from the x axis. Finishes are estimates.
 export const kioskSites=[
@@ -756,6 +757,7 @@ export function districtPaint(){
     songdowonHall:{file:'north-songdowon-hall.js',plain:{},panel:{}},
     rungnaPark:{file:'north-rungna-park.js',plain:{},panel:{}},
     rungnaWater:{file:'north-rungna-water.js',plain:{},panel:{}},
+    jangchonwon:{file:'north-jangchonwon.js',plain:{},panel:{}},
     daesongStore:{file:'north-daesong-store.js',plain:{},panel:{}},
     yokjonStore:{file:'north-yokjon-store.js',plain:{},panel:{}},
     hwasongHomes:{file:'north-hwasong-homes.js',plain:{},panel:{}},
@@ -976,6 +978,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     yanggakdo: [38.99716148,125.75111878,13.726,-0.311], theatre: [39.00974116,125.75042362,187.203,-0.127],
     tv: [39.04802,125.757786,20.9,-.34],
     science: [38.98868918, 125.71424885, 267.103, -0.246], atom: [38.988822, 125.71101623, 5.272, -0.284],
+    jangchon: [38.98696237,125.843229234,311.113,-0.109],
     gyenam: [38.166645141,125.625618024,143.23,-.048],
     chimchon: [38.608068713,125.723330355,134.22,-0.062],
     unha: [38.991605757,125.726913222,46.5,-0.334], island:[38.99195279,125.74522766,257.682,-0.137],
@@ -1007,6 +1010,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       : name === '려명거리' || p?.key.startsWith('ryomyong') ? 'ryomyong'
       : name === '미래과학자거리' ? 'unha'
       : name === '계남리 물가놀이터' ? 'gyenam'
+      : name === '장천리 농장마을' ? 'jangchon'
       : name === '침촌리 철길건널목' ? 'chimchon' : p?.key;
     const entry = p?.view || approaches[k] || sites.find(s=>s.key===k)?.view;
     if (!entry) return;
@@ -1633,6 +1637,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     walls(tx, tz) {
       if(!this.owns(tx,tz))return;
       if(shopCells.has(tx*65536+tz))return shops;
+      if(tx===-201 && tz===-316)return jangchonHomes;
       if((tx===497 && (tz===-937 || tz===-936)) || (tx===498 && tz===-936))return pohangHomes;
       return walls;
     },

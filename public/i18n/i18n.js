@@ -160,6 +160,11 @@
     // so splitting at "!" or ", " (where a short pattern such as "🏆 {0}!" would romanize the rest as a name) is not tried
     if (!exact.has(t)) { const hc = (t.match(/[가-힣]/g) || []).length, w = hc && (lookOne(t, Math.ceil(hc * 0.6)) ?? look(t, Math.ceil(hc * 0.8))); if (w && !HAN.test(w)) return (em && lastP && !lastP.re.source.startsWith('^' + esc(em[1].trim())) && emx()) || w; }
     // 같은 그림 글자로 시작하는 키는 이름 자리가 길어도(한글 비율 기준에 못 미쳐도) 그림 글자 떼기보다 먼저 ('🌇 해넘이 도장: 강화 마니산 ..')
+    // 그림 글자로 시작하는 키가 첫 문장이고 뒤에 다른 문장이 이어지면 거기서 나눈다. 그림 글자부터 떼면 첫 문장의 키를 못 찾는다 ('🌊 파도를 12번 이어서 넘었어요! ..')
+    if (em && JOIN.test(t)) {
+      const [first, ...rest] = t.split(SENT), a = rest.length ? look(first, 3) : null;
+      if (a && !HAN.test(a) && (exact.has(first) || lastP?.re.source.startsWith('^' + esc(em[1].trim())))) { const b = find(rest.join(' ')); if (b && !HAN.test(b)) return a + ' ' + b; }
+    }
     if (em) { const w2 = lookOne(t, 3); if (w2 && !HAN.test(w2) && lastP?.re.source.startsWith('^' + esc(em[1].trim()))) return w2; const x = emx(); if (x) return x; }
     // 키 자체가 쉼표를 품고 줄 전체에 맞으면(한글 6자 이상) 문장, 쉼표로 나누기보다 먼저 ('{0} {1} 시간, {2}(으)로 가 볼까요?'가 '동네' 뒤에서 잘려 'It's Jung Walk', 10차 비평)
     if (!exact.has(t) && t.includes(', ')) { const w0 = lookOne(t); if (w0 && !HAN.test(w0) && lastP && lastP.h >= 6 && /, /.test(lastP.re.source)) return w0; }
