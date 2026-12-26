@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict';
 import { realTraffic } from './helpers/real-traffic.mjs';
 let clock = 1e6; performance.now = () => clock += .02; // 길 찾기와 길 만들기는 시간으로 나눈다: 기계 빠르기에 따라 결과가 달라지지 않게
+const BX = 617, BZ = -1720; // 북촌 계동: 진입로로만 이어진 골목과 양 끝에서 꺾는 짧은 골목이 많다
 const X = 4994.5, Z = 6006.6, inAlley = a => a.active && a.edge?.ly && !a.edge.ly.k;
-const { traffic: T, st, run, tick, overlap, coll, kindAt } = await realTraffic([[X, Z]], 4, true);
+const { traffic: T, st, run, tick, overlap, coll, kindAt } = await realTraffic([[X, Z], [BX, BZ]], 4, true);
 document.getElementById = undefined; // 수배 카드는 그리지 않는다
 st.pos.set(X, 0, Z); T.onTeleport(st.pos); run(30); const edges0 = T.graph.edges.length, nodes0 = T.graph.nodes.length;
 for (let k = 0; k < 400 && !(T.alleys?.stats.builds && !T.alleys.busy && T.dispatch?.bases('fire').length); k++) { await tick(5); run(4); }
@@ -14,7 +15,7 @@ const A = T.alleys, gap = a => Math.hypot(a.motion[4] - X, a.motion[6] - Z);
 assert.ok(A.stats.km > 25, `alleys near the player ${A.stats.km.toFixed(1)} km`);
 assert.ok(T.graph.edges.length === edges0 && T.graph.nodes.length === nodes0, 'the arterial graph is untouched');
 assert.ok(A.list.every(e => e.id < 0 && e.ly), 'alley edges have ids of their own');
-const all = A.list.filter(e => !e.ly.k), out = all.filter(e => e.ly.out);
+const all = A.list.filter(e => !e.ly.k && !e.ly.svc), out = all.filter(e => e.ly.out);
 assert.ok(out.length > all.length * .85, `${out.length} of ${all.length} alleys lead back to a road`);
 assert.ok(all.some(e => e.ow) && all.every(e => !e.ow || !e.ly.rev), 'one-way alleys stay one-way');
 console.log(`[PASS] ${A.stats.km.toFixed(1)} km of alleys joined to the roads, ${out.length} of ${all.length} edges with a way out`);
@@ -59,6 +60,20 @@ for (let i = 0; i < 30 * 90 && near > 20; i++) {
 assert.ok(near < 20 && lane > 30, `a patrol car comes within ${near.toFixed(0)} m (33 m before), ${lane} frames in alleys`);
 console.log(`[PASS] a chasing patrol car comes within ${near.toFixed(0)} m through the alleys`);
 
-// 5. 멀리 옮기면 골목 길을 치운다
+// 5. 북촌: 진입로로만 이어진 골목에도 구급차가 들어오고, 보통 차는 진입로를 다니지 않으며, 모퉁이에서 겹치지 않는다
+T.wanted.clear?.(); const go = async (x, z) => { st.pos.set(x, 0, z); T.onTeleport(st.pos); run(30); for (let k = 0; k < 400 && (T.alleys.busy || !T.alleys.list.some(e => Math.hypot(e.mx - x, e.mz - z) < 60) || !T.dispatch.bases('fire').length); k++) { await tick(3); run(4); } run(100); };
+const [YX, YZ] = [752, -1529]; await go(YX, YZ);
+let r = null; for (let k = 0; k < 60 && !r; k++) { r = T.dispatch.call({ kind: 'ambulance', x: YX, z: YZ, y: 0, along: -7, min: 3.2, reach: 170 }); await tick(2); run(15); }
+assert.ok(r, `an ambulance answers in Bukchon: ${T.dispatch.why}`); for (let s = 0; r.state === 'drive' && s < 30 * 200; s++) { run(1); if (s % 30 === 0) await tick(1); }
+const far = Math.hypot(r.ag.motion[4] - YX, r.ag.motion[6] - YZ); assert.ok(r.state === 'there' && far < 20, `${r.state}, ${far.toFixed(0)} m away (106 m before)`); r.release();
+await go(BX, BZ); let touch = 0, cars = 0, svc = 0;
+for (let i = 0; i < 30 * 60; i++) {
+  run(1); if (i % 60 === 0) await tick(1); const L = T.agents.filter(inAlley); cars += L.length;
+  for (const a of L) { if (a.edge.ly.svc && !a.em && !a.pursuit && !a.home) svc++; for (const b of L) if (b !== a && Math.hypot(b.motion[4] - a.motion[4], b.motion[6] - a.motion[6]) < 9 && overlap(a, b) > .3) touch++; }
+}
+assert.ok(cars > 1800 * 4, `${(cars / 1800).toFixed(1)} cars in Bukchon's alleys`); assert.equal(svc, 0, 'no ordinary car on service ways'); assert.ok(touch < cars * .003, `${touch} overlapping frames of ${cars}`);
+console.log(`[PASS] Bukchon: ambulance ${far.toFixed(0)} m away, ${(cars / 1800).toFixed(1)} cars, ${touch} overlap frames`);
+
+// 6. 멀리 옮기면 골목 길을 치운다
 A.clear(); assert.equal(A.list.length, 0); assert.equal(T.graph.edges.length, edges0);
 process.exit(0);

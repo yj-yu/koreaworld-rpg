@@ -5,6 +5,7 @@
 //   e.ly.k 0 골목 한 방향
 //          1 들머리: 큰길 간선 of의 처음부터 골목 어귀까지를 베낀 길. 이 길로 옮겨 탄 차는 of의 끝이 아니라 어귀에서 꺾는다
 //          2 날머리: 어귀부터 of의 끝까지. 골목에서 나온 차가 꺾고 나면 of로 옮겨 탄다
+//   e.ly.svc 진입로와 보행 거리(등급 5, 6): 구급차, 소방차, 순찰차만 다닌다. 이런 길로만 이어진 골목이 있다(북촌 계동)
 //   e.ly.out 막다른 골목이 아니라 큰길로 나갈 수 있다,  e.ly.free 세워 둔 차 옆으로 남는 폭(m),  e.ly.rev 같은 골목의 반대 방향
 // 추정과 단순화: 세워 둔 차의 자리(data/parking)는 추정 자료다. 좁은 골목은 한 번에 한 방향으로만 들어간다. 골목 제한속도는 시속 20, 넓으면 30 km로 본다.
 //
@@ -21,6 +22,7 @@ const PASS = 5.8;                   // 이보다 좁으면 마주 오는 차와 
 const PATIENT = 8;                  // 좁은 골목 앞에서 이만큼(초) 기다려도 길이 안 나면 돌아 나온다
 const SHARE = .12, HERE = .2;       // 달리는 차 가운데 골목에 있는 몫의 한도 (추정): 보통, 플레이어가 골목에 있을 때
 const IN = 5;                       // 갈림길 안: 가운데에서 이만큼(m)
+const TURN = 12, SIDE = 10.5;        // 폭이 SIDE m보다 좁은 골목에서 꺾는 차는 맞은편까지 휩쓴다. 마주 오는 차는 갈림길에서 TURN m 앞에 선다
 const LOOK = [38, 62];              // 어귀 앞 이 거리에서 들어갈지 정한다 (m)
 const seg = (x, z, a, b, c, d) => { const dx = c - a, dz = d - b, l = dx * dx + dz * dz || 1, t = max(0, min(1, ((x - a) * dx + (z - b) * dz) / l)); return [t, hypot(a + dx * t - x, b + dz * t - z), sqrt(l)]; };
 const cell = (i, j) => i * 100003 + j;
@@ -29,7 +31,7 @@ export function createAlleys(c) {
   const { edges, nodes, edgeBuckets, streamer, mkEdge, sample, laneCount, laneOffset, hash, agents, st } = c;
   let list = [], stems = new Map(), outs = new Map(), mouths = new Map(), buckets = new Map(), byKey = new Map(), ver = 0, nextId = -2e6, nextNode = 1e7;
   let job = null, bx = NaN, bz = NaN, commits = -1, dirty = false, wait = 0, count = 0, moving = 0, inside = false, px = 0, pz = 0, chaser = null;
-  const me = { slot: -1, len: 4.8, motion: [0, 0, 0] }, nodeId = new Map(), tiles = new Map(), busy = new Map(), cross = new Map(), waits = new WeakMap(), still = new WeakMap(), _p = [0, 0, 0, 0], stats = { builds: 0, ms: 0, in: 0, km: 0 };
+  const me = { slot: -1, len: 4.8, motion: [0, 0, 0] }, nodeId = new Map(), tiles = new Map(), busy = new Map(), cross = new Map(), waits = new WeakMap(), gives = new WeakMap(), still = new WeakMap(), _p = [0, 0, 0, 0], stats = { builds: 0, ms: 0, in: 0, km: 0 };
   const at = (e, s) => { _p[0] = s; sample(e, _p, _p); return _p; };
   const push = (m, k, v) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
 
@@ -77,7 +79,7 @@ export function createAlleys(c) {
       return b;
     };
     for (const s of streamer.roadWaysAround(x0, z0, R)) {
-      if (s.c !== 3 && s.c !== 4 || s.ys || s.bridge || s.f & 128 || s.pts.length < 2 || s.w < 3 || !s.pts.some(p => abs(p[0] - x0) < R && abs(p[1] - z0) < R)) continue;
+      if (s.c < 3 || s.c > 6 || s.c > 4 && s.f & 1 || s.ys || s.bridge || s.f & 128 || s.pts.length < 2 || s.w < 3 || !s.pts.some(p => abs(p[0] - x0) < R && abs(p[1] - z0) < R)) continue;
       const I = s.pts.map(p => vertex(p[0], p[1])); new Set(I).forEach(i => pts[i].n++); pts[I[0]].end = pts[I.at(-1)].end = true;
       ways.push([s, I]); if (!(ways.length & 31)) yield;
     }
@@ -106,11 +108,11 @@ export function createAlleys(c) {
       if (roadsAt(mx, mz).some(r => r.d < max(2.5, r.e.w / 2 - 1) && abs(r.dx * dx + r.dz * dz) > .9)) return;
       const pair = [];
       for (let rev = 0; rev < (s.o ? 1 : 2); rev++) {
-        const [f, g, F] = rev ? [v, u, P.slice().reverse()] : [u, v, P], key = `${f}>${g}:${round(mx)},${round(mz)}:${round(s.w * 10)}${s.o ? 'o' : ''}`;
+        const [f, g, F] = rev ? [v, u, P.slice().reverse()] : [u, v, P], key = `${f}>${g}:${round(mx)},${round(mz)}:${round(s.w * 10)}${s.o ? 'o' : ''}${s.c > 4 ? 's' : ''}`;
         let e = byKey.get(key);
         if (!e || e.dead) {
-          e = mkEdge(--nextId, f, g, s.c, s.w, Float32Array.from(F.flat()), null, 1); if (!e) continue; e.ring = 0; // ring: 6 m보다 짧은 토막도 잇는다
-          e.b = false; e.ow = s.o ? 1 : 0; e.vl = (s.w < 6.5 ? 20 : 30) / 3.6; e.nl = 1; e.cr = e.cl = s.w / 2; e.ly = { k: 0, of: null, s0: 0, out: false, free: s.w, rev: null, key, tile: -1 };
+          e = mkEdge(--nextId, f, g, min(4, s.c), s.w, Float32Array.from(F.flat()), null, 1); if (!e) continue; e.ring = 0; // ring: 6 m보다 짧은 토막도 잇는다
+          e.b = false; e.ow = s.o ? 1 : 0; e.vl = (s.w < 6.5 ? 20 : 30) / 3.6; e.nl = 1; e.cr = e.cl = s.w / 2; e.ly = { k: 0, of: null, s0: 0, out: false, free: s.w, rev: null, key, tile: -1, svc: s.c > 4 };
           const j = nodes[g]?.[4]; if (j >= 0 && c.lights[j]) signal(e, j);
         }
         pair.push(e); L.push(e); keep.add(e);
@@ -156,8 +158,8 @@ export function createAlleys(c) {
     yield;
     // 8. 큰길로 나갈 수 있는 골목: 날머리와 큰길 교차로에서 거꾸로
     for (const e of L) if (!e.ly.k) e.ly.out = false;
-    for (const e of L) if (!e.ly.k && !e.ly.out && open(e) && (nodes[e.v]?.[3].some(id => fine(e, edges[id])) || O.get(e.v)?.some(o => o.ly.k === 2 && fine(e, o)))) { e.ly.out = true; Q.push(e); }
-    while (Q.length) { const e = Q.pop(); for (const a of back.get(e.u) || []) if (!a.ly.k && !a.ly.out && a !== e.ly.rev && open(a) && fine(a, e)) { a.ly.out = true; Q.push(a); } }
+    for (const e of L) if (!e.ly.k && !e.ly.out && !e.ly.svc && open(e) && (nodes[e.v]?.[3].some(id => fine(e, edges[id])) || O.get(e.v)?.some(o => o.ly.k === 2 && fine(e, o)))) { e.ly.out = true; Q.push(e); }
+    while (Q.length) { const e = Q.pop(); for (const a of back.get(e.u) || []) if (!a.ly.k && !a.ly.out && !a.ly.svc && a !== e.ly.rev && open(a) && fine(a, e)) { a.ly.out = true; Q.push(a); } }
     for (const e of list) if (!keep.has(e)) e.dead = 1;
     list = L; stems = T; outs = O; mouths = half; buckets = B; byKey = K; ver++; stats.builds++; stats.km = L.reduce((s, e) => s + (e.ly.k ? 0 : e.L / (e.ow ? 1 : 2)), 0) / 1000;
   }
@@ -187,7 +189,7 @@ export function createAlleys(c) {
   }
   /** 신호 없이 큰길을 가로지르거나 왼쪽으로 꺾지 않는다: 보통 차 */
   function fine(a, b) {
-    if (!joins(a, b) || b.ly?.rev === a || b.v === a.u) return false;
+    if (!joins(a, b) || b.ly?.svc || b.ly?.rev === a || b.v === a.u) return false;
     const road = b.ly?.k === 2 || !b.ly ? b : a.ly?.k === 1 || !a.ly ? a : null;
     if (!road) return !(mouths.get(a.v) > 5.5); // 골목에서 큰길 건너 골목으로
     return a.el >= 0 && !a.ly?.k || turnR(a, b) > .25 || abs(turnR(a, b)) <= .25 && dot(a, b) > .5 && !wide(road) || !wide(road);
@@ -198,7 +200,7 @@ export function createAlleys(c) {
   function facing(e, me) {
     if (e.ly?.k !== 0) return false;
     for (const a of busy.get(e) || []) if (a !== me && (a.motion[2] > 5 || a.em)) return true;
-    const r = e.ly.rev; if (e.ly.free >= PASS) return false;
+    const r = e.ly.rev; if (e.ly.free >= PASS && !(e.w < SIDE && e.L < TURN + 6)) return false; // 양 끝에서 꺾는 짧은 골목은 넓어도 한쪽씩
     for (const a of busy.get(e) || []) if (a !== me && a.motion[1] < .1) return true; // 앞에 멈춘 차가 있는 좁은 골목에 줄지어 들어가면 서로 못 나온다
     if (!r) return false;
     for (const a of busy.get(r) || []) if (a !== me) return true;
@@ -214,7 +216,7 @@ export function createAlleys(c) {
       let q = dot(cur, b) * .5 + hash(b.id, ag.slot + floor(c.now())) * .9;
       if (b.ly?.rev === cur) q -= 8;
       if (ag.pursuit) { const l = b.pts.length, X = px - b.pts[0], Z = pz - b.pts[1]; q += 2.6 * ((b.pts[l - 2] - b.pts[0]) * X + (b.pts[l - 1] - b.pts[1]) * Z) / (b.L * (hypot(X, Z) || 1)); }
-      if (calm) { if (!fine(cur, b)) q -= 6; if (b.ly && !b.ly.out) q -= 5; if (facing(b, ag)) q -= 3; if (!b.ly || b.ly.k) q += count > moving * SHARE ? 1 : .2; }
+      if (calm) { if (b.ly?.svc) q -= 20; if (!fine(cur, b)) q -= 6; if (b.ly && !b.ly.out) q -= 5; if (facing(b, ag)) q -= 3; if (!b.ly || b.ly.k) q += count > moving * SHARE ? 1 : .2; }
       if (q > bs) { bs = q; best = b; }
     }
     return best;
@@ -239,6 +241,7 @@ export function createAlleys(c) {
       const { k, of, s0 } = e.ly;
       if (k === 2 && !ag.cv && s > 3) return ag.way?.get(e) && !ag.way.get(of) ? e : move(ag, of, s + s0);
       if (k === 1 && plain(ag) && e.L - s > 16 && e.L - s < 24 && !outs.get(e.v)?.some(b => !b.ly.k && b.ly.out && fine(e, b) && !facing(b, ag))) return move(ag, of, s); // 그새 골목에서 차가 나온다
+      const x = ag.nx; if (k === 1 && plain(ag) && x?.ly?.k === 0 && !ag.cv && ag.nf === e && e.L - s > 14 && e.L - s < 24 && facing(x, ag)) { ag.nf = ag.nx = ag.n2 = ag.n2e = null; ag.turn = 0; } // 고른 골목만 막혔으면 어귀의 다른 골목을 고른다
       return e;
     }
     const x = ag.nx; if (x?.ly?.k === 0 && !ag.cv && ag.nf === e && plain(ag) && e.L - s < 30 && facing(x, ag)) { ag.nf = ag.nx = ag.n2 = ag.n2e = null; ag.turn = 0; } // 골목으로 꺾으려던 사이 마주 나오는 차가 생겼다
@@ -253,9 +256,29 @@ export function createAlleys(c) {
     for (const q of S) if (q.L - s > LOOK[0] && q.L - s < LOOK[1] && outs.get(q.v)?.some(b => !b.ly.k && b.ly.out && fine(q, b) && !facing(b, ag) && likes(ag, b))) { move(ag, q, s); ag.lane = laneCount(q) - 1; return q; }
     return e;
   }
+  /** 같은 골목의 앞차와 곧 들어갈 골목의 차 뒤에 선다. 길을 따라 잰다: 짧은 골목의 모퉁이에서는 앞차가 차 앞쪽 시야에 들지 않는다 */
+  function follow(ag, e, sp) {
+    const s = ag.motion[0], n = ag.nf === e ? ag.nx : null; let g = Infinity;
+    if (!e.ly.k) for (const a of busy.get(e) || []) if (a !== ag && a !== me && a.edge === e && a.motion[0] > s) g = min(g, a.motion[0] - s - (a.len + ag.len) / 2);
+    if (n?.ly?.k === 0 && e.L - s < 25) for (const a of busy.get(n) || []) if (a !== ag && a !== me && a.edge === n) g = min(g, e.L - s + a.motion[0] - (a.len + ag.len) / 2);
+    return g < 25 ? min(sp, max(0, g - 1.2) * 1.15) : sp;
+  }
+  /** 비켜 갈 만하지만 넓지 않은 골목의 모퉁이: 꺾는 차와 마주 오는 차가 한 자리에서 만나지 않는다. 먼저 갈림길에 든 쪽이 지나간다 */
+  function corner(ag, e, sp) {
+    const rem = e.L - ag.motion[0], r = e.ly.rev, n = ag.nf === e ? ag.nx : null, near = q => q.ly?.k === 0 && q.w < SIDE; let stop = 0;
+    if (rem > 30) return sp;
+    if (near(e) && r && rem > TURN - 1.5 && e.L > TURN + 6 && cross.get(e.v)?.some(a => a !== ag && a.cv && (a.edge === r || a.nx === r))) stop = TURN;
+    const b = n && near(n) && !ag.cv ? n.ly.rev : null, h = max(IN + .3, ag.len / 2 + 4.2, mouths.get(e.v) ? mouths.get(e.v) + ag.len / 2 + 1 : 0);
+    if (b && b !== e && rem > h - .5 && busy.get(b)?.some(a => a !== ag && a !== me && a.edge === b && b.L - a.motion[0] < TURN - 1)) stop = max(stop, h);
+    if (!stop) { gives.delete(ag); return sp; }
+    if (ag.motion[1] > .3) gives.delete(ag); else if (!gives.has(ag)) gives.set(ag, c.now());
+    return c.now() - (gives.get(ag) ?? c.now()) > PATIENT ? sp : min(sp, sqrt(4 * max(0, rem - stop)));
+  }
   /** 어귀에서 큰길 차에 양보하고, 마주 오는 차가 있는 좁은 골목에는 들어가지 않는다 */
   function speed(ag, e, sp) {
-    if (e.ly.k || ag.sr || ag.pursuit) return sp;
+    if (ag.sr || ag.pursuit) return sp;
+    sp = corner(ag, e, follow(ag, e, sp)); if (e.ly.k) return sp;
+    sp = min(sp, e.vl * 1.1);
     if (ag.motion[1] > .3) still.delete(ag); else if (!still.has(ag)) still.set(ag, c.now()); else if (c.now() - still.get(ag) > 25 && plain(ag)) ag.respawn = 1; // 오래 굳은 차는 보이지 않을 때 다른 데로 간다
     const n = ag.nx, m = ag.motion, rem = e.L - m[0] - ag.len / 2; if (ag.nf !== e || !n || rem > 25) return sp;
     if (!n.ly || n.ly.k === 2) {
@@ -325,8 +348,9 @@ export function createAlleys(c) {
     if (!job && (wait -= dt) <= 0 && (dirty || cc !== commits || !(hypot(x - bx, z - bz) < MOVE))) { wait = 1; dirty = false; commits = cc; bx = x; bz = z; job = build(x, z); }
     if (job) { do if (job.next().done) job = null; while (job && performance.now() - t0 < 1); stats.ms += performance.now() - t0; }
     busy.clear(); cross.clear(); count = moving = 0;
-    for (const a of agents) { if (!a.active || !a.edge) continue; moving++; const l = a.edge.ly, b = a.nx; if (b?.ly?.k === 0 && a.nf === a.edge && (!l || l.k) && a.edge.L - a.motion[0] < 20) push(busy, b, a); if (!l) continue; // 곧 들어갈 골목도 차지한 것으로 본다
-      if (!l.k) { push(busy, a.edge, a); count++; if (a.edge.L - a.motion[0] < IN) push(cross, a.edge.v, a); else if (a.motion[0] < IN) push(cross, a.edge.u, a); } }
+    for (const a of agents) { if (!a.active || !a.edge) continue; moving++; const l = a.edge.ly, b = a.nx; if (b?.ly?.k === 0 && a.nf === a.edge && (!l || l.k) && a.edge.L - a.motion[0] < 20) push(busy, b, a); if (!l) continue; if (l.k === 1 && a.cv) push(cross, a.edge.v, a); // 곧 들어갈 골목도 차지한 것으로 본다
+      // 아직 꺾는 중인 차(a.cv)는 갈림길을 벗어나도 뒤가 남아 있다
+      if (!l.k) { push(busy, a.edge, a); count++; if (a.edge.L - a.motion[0] < IN) push(cross, a.edge.v, a); else if (a.motion[0] < IN || a.cv && a.motion[0] < IN * 2) push(cross, a.edge.u, a); } }
     // 플레이어의 차도 골목에 있는 차다: 좁은 골목으로 마주 들어오지 않는다
     const v = st?.mode === 'drive' && st.car; if (mine?.dead) mine = null;
     if ((look -= dt) <= 0) { look = .1; let near0 = false, md = Infinity; mine = null; const hx = v ? -Math.sin(v.yaw) : 0, hz = v ? -Math.cos(v.yaw) : 0;
