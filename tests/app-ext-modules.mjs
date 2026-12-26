@@ -113,6 +113,10 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/temporal-light.js') {
     // Fast flight blurs the finished picture the same way with and without the history.
     assert.deepEqual(imps, ['./rush-blur.js']);
+  } else if (f === 'public/app-ext/north-chongjin-track.js') {
+    // Shore levels and sand must both follow the same course.
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-chongjin-lakebed.js']);
+    assert.equal(typeof (await import('../public/app-ext/north-chongjin-lakebed.js')).circuit, 'function');
   } else if (f === 'public/app-ext/vehicle-fx.js') {
     // Effects and sounds read the positions of moving things from one public sibling.
     assert.deepEqual(imps, ['./scene-movers.js']);

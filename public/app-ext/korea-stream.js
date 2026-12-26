@@ -917,7 +917,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     if (north) return Promise.resolve(north);
     return northPending ||= Promise.all([northPart('north-world.js'), northPart('north-land.js'), readyP])
       .then(([m,land]) => m.attachNorth({
-        toXZ, scene, land, lakeMat, loadHeritage:northPart,
+        toXZ, scene, land, lakeMat, sampleTri, loadHeritage:northPart,
         horizon: () => horizon, hook: terrainDetailInstaller, build: buildOvMesh, segment: ovSeg
       }, {
         get southern() { return southern; }, buildHorizon, onWorldChange, chC, chI, lakeC, setTileMasked,

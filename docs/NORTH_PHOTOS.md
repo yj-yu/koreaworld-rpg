@@ -996,3 +996,18 @@ The [Migok cabbage harvest](https://commons.wikimedia.org/wiki/File:North_Korea-
 The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2012/12/1985-chongjin-city.html?m=1) shows upturned roof ends, pale trim, a dark roof, white bars and looped rail panels. The painted patterns, roof profile, posts, benches, deck widths and masonry are estimates.
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
+
+<a id="chongjin-track"></a>
+
+### 청진청년공원 승마 주로 / Chongjin Youth Park riding track
+
+- [자유아시아방송이 공개한 2022년 1월과 8월 사진](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html)을 비교하면 8월에 호수 둘레를 도는 밝은 띠가 있다. 동쪽 나무 옆으로 올라가 북쪽 건물 사이에서 서쪽 물가로 이어지는 길이다. 기사에는 청진유원지라는 이름과 약 1,300m라는 길이가 나온다.
+- [2023년 9월 19일 위성사진](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html)의 표기는 폭 8m, 길이 1.2km다. 두 사진의 호숫가와 섬, 극장, 인근 건물의 위치를 맞춰 주로를 그렸다. 게임의 기존 도로와 나란히 지나는 구간은 차도를 피하도록 조금 옮겼다. 주로 안팎의 녹지에 자동으로 놓인 추정 주택 26동을 걷어냈다. 기존 건물 자료의 윤곽은 그대로 뒀다.
+- 주로의 모래 표면과 발굽 자국, 물가 쪽의 밝은 난간, 섬으로 들어가는 길목의 빈 구간은 추정이다. 실제 출입과 운영 여부는 알 수 없다.
+- [미림승마구락부 사진](https://korean.people.com.cn/78529/15374605.html)과 [승마 장면](https://exploredprk.com/photos/mirim-riding-club/)에서 가죽 안장과 발걸이의 형태를 참고했다. 청진에 놓인 안장과 깔개 무늬, 나무 가로대와 발판은 상상해 넣었다.
+
+Compare the [January and August 2022 views in RFA](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html). The light band around the lake appears by August. It passes the trees on the east, between buildings to the north and along the west bank. The article mentions the name Chongjin Recreation Ground and a length of about 1,300 m.
+
+The [19 September 2023 photograph](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html) labels the riding track 8 m wide and 1.2 km long. The shoreline, three islands, theatre and nearby roofs locate the loop in both views. Some turns move to clear the mapped roads. The game keeps surveyed footprints and removes 26 estimated homes from the park and margins of the track. Sand and hoofprints, the light rail along the water and gaps for island access are estimates. Access and current use are unknown.
+
+The saddle and stirrups refer to the riding gear at Mirim in [People’s Daily](https://korean.people.com.cn/78529/15374605.html) and [Explore DPRK](https://exploredprk.com/photos/mirim-riding-club/). The saddle at Chongjin, the blanket pattern, timber rail and mounting block are artistic details.

@@ -117,10 +117,31 @@ export const chongjinLake={x:249368,z:-467536,angle:0,lat:41.78173,y:3,spans:[
   [458.02,496.44,95.395,-14.73,65.96,1.536],
   [232.12,324.76,70.875,-10.7,28.2,1.432],
   [259.38,430.63,57.464,-13.1,49.5,1.436]
-],clear:[]};
+],course:[
+  356.9,235.4,381.9,247,420.1,264.5,447.2,282.3,501.3,334,
+  516.9,354.1,524.8,377.5,527,405,546,445,557,466,
+  565.6,517.6,579.2,549.8,581.7,576.8,578.8,603.4,574.1,616.3,
+  544.8,630.3,511.7,644.1,478.4,654.5,437.4,656.1,422.3,650.8,
+  404.1,636.4,380.2,620.1,356.9,607.3,325.7,589.5,299.7,578.5,
+  266.8,560.5,248.8,521,208,461.8,170,405.9,163,381,
+  163.4,360.5,169.5,343.9,193.1,331.4,223.5,318.5,239.3,303.9,
+  255.6,295.9,282,291.6,291.8,279.9,313.5,269.4,329.2,258.1
+],tack:[280.16,282.48,-35.2],clear:[]};
+{
+  const [x,z,yaw]=chongjinLake.tack;
+  chongjinLake.clear.push([x-368,z-464,6.4,4.8,null,0,yaw]);
+}
 for(const [x,z,angle,a,b,w] of chongjinLake.spans){
   const t=(a+b)/2,r=angle*Math.PI/180;
   chongjinLake.clear.push([x-368+t*Math.cos(r),z-464+t*Math.sin(r),b-a+7,2*w+2,null,0,angle]);
+}
+
+// The same control polygon sets the turns on the ground and a clear
+// strip on each side of the riding circuit. All distances in metres.
+for(let i=0,j=chongjinLake.course.length-2;i<chongjinLake.course.length;j=i,i+=2){
+  const p=chongjinLake.course,x=p[i],z=p[i+1],a=p[j],b=p[j+1];
+  const w=Math.hypot(a-x,b-z),r=Math.atan2(b-z,a-x)*180/Math.PI;
+  chongjinLake.clear.push([(x+a)/2-368,(z+b)/2-464,w+4,12.7,null,0,r]);
 }
 function shoreDistance(u,v){
   return v-.018*Math.max(0,-245-u)-.078*Math.max(0,u-215);
@@ -718,7 +739,7 @@ function terrainReader(tile, bank, grade) {
     if((tx===249||tx===250)&&tz===-468)beachReach(x0,z0,n,heights,cover,wet);
     if(tx===249 && tz===-468){
       const {lakebed}=await import('./north-chongjin-lakebed.js');
-      lakebed(n,heights,cover,wet,chongjinLake.spans);
+      lakebed(n,heights,cover,wet,chongjinLake);
       anyWet=true;
     }
     if(tx===-120&&tz===-67){
@@ -912,7 +933,7 @@ export function districtPaint(){
   };
 }
 
-export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadStops, loadHeritage, land, ...overview }) {
+export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTransit, loadStops, loadHeritage, land, ...overview }) {
   // These files ship in the site build, including when the older KR chunks have an R2 origin.
   const controller = new AbortController(), { signal } = controller;
   const get = async (name,cancel=signal) => {
@@ -1307,7 +1328,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
           if(!signal.aborted)console.warn(name,error);
         }).finally(()=>{job=null;});
       }
-      view=art.createScenery({T:globalThis.__game.THREE,scene,collider,sites:next,terrain});
+      view=art.createScenery({T:globalThis.__game.THREE,scene,collider,sites:next,terrain,sampleTri});
       displayed=next;
       if(view.surface)indexTread(view.surface,{owner:view,floor:view.surface.floor});
       if(view.ready)return view.ready.catch(error=>{
@@ -1320,6 +1341,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   const farmBank=streetDisplays([gyenam],'north-gyenam.js',268);
   const vegetables=streetDisplays([kitchenGardens],'north-kitchen-gardens.js',192);
   const beach=streetDisplays([chongjinBeach],'north-beach.js',503);
+  const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
   const harvest=streetDisplays([migok],'north-migok.js',382);
   const orchard=streetDisplays([kosan],'north-kosan.js',232);
@@ -1560,6 +1582,8 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     if(beds)work.push(beds);
     const coast=beach.refresh(x,z,collider);
     if(coast)work.push(coast);
+    const loop=track.refresh(x,z,collider);
+    if(loop)work.push(loop);
     const lakeside=lakeGarden.refresh(x,z,collider);
     if(lakeside)work.push(lakeside);
     const rice=harvest.refresh(x,z,collider);
@@ -1708,6 +1732,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       farmBank.release();
       vegetables.release();
       beach.release();
+      track.release();
       lakeGarden.release();
       harvest.release();
       orchard.release();

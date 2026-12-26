@@ -754,7 +754,7 @@ let skiSigns=0,hotelSigns=0;
 let sinuijuSigns=0;
 let rajinSigns=0;
 let courtPanels=0,stadiumPanels=0,hamPanels=0,bowlingPanels=0,iceSigns=0,wardSigns=0,hyesanSigns=0,riverSigns=0,squareSigns=0,shoreSigns=0,reefSigns=0,yardSigns=0,hallSigns=0,rungnaSigns=0,splashSigns=0,daesongSigns=0,yokjonSigns=0,hwasongSigns=0,gakSigns=0;
-const local = await loadNorth({ toXZ:xy, scene, land,
+const local = await loadNorth({ toXZ:xy, scene, land, sampleTri,
   loadScenery:()=>import('../../public/app-ext/pyongyang.js'),
   loadTransit:()=>import('../../public/app-ext/north-transit.js'),
   loadStops:()=>import('../../public/app-ext/north-stops.js'),
@@ -1850,6 +1850,11 @@ for(const p of heritage) {
     assert.ok(!chunk.buildings.some(o=>pointInPoly(x,z,o.pts)),'Remove the old simplified ring');
   }
   if(p.key==='chongjinTheatre'){
+    // A failed terrain sample in a neighbouring display can leave the
+    // theatre visible and its entire lakeside approach missing.
+    for(const name of ['KP Chongjin lake','KP Chongjin riding track']){
+      assert.ok(scene.getObjectByName(name)?.geometry.index.count>0,name);
+    }
     assert.ok(p.estimated && p.walks.length>=20);
     assert.equal(obj.geometry.groups.length,2);
     assert.ok(obj.material[1].isMeshStandardMaterial && obj.material[1].metalness<.3);

@@ -241,6 +241,21 @@ def obstacles(tile, shapes):
             line = geom.LineString(q + (t[0]*MACRO, t[1]*MACRO)) if len(q) > 1 else None
             if line is not None and line.intersects(frame):
                 lines.append(line.buffer(8, quad_segs=1))
+    # Shore of Chongjin Youth Park and the riding circuit. Keep the
+    # surveyed buildings. A roof fit in the tree canopy here puts
+    # inferred homes across the 8 m loop (NORTH_PHOTOS.md).
+    if tile == (15, -30):
+        park = np.array([
+            (370, 234), (358, 232), (348, 235), (315, 260), (290, 274),
+            (279, 283), (245, 293), (217, 313), (170, 336), (162, 346),
+            (157, 361), (157, 378), (160, 397), (173, 421), (234, 513),
+            (258, 556), (273, 571), (369, 622), (426, 659), (438, 662),
+            (461, 662), (495, 657), (525, 646), (564, 629), (577, 621),
+            (583, 611), (588, 586), (587, 557), (572, 511), (563, 466),
+            (536, 406), (526, 359), (513, 338), (476, 300), (443, 272),
+            (416, 255)
+        ])
+        lines.append(geom.Polygon(park + [249000, -468000]))
     for s in index['sites']:
         x, z = (s['lon']-LON)*KX, (LAT-s['lat'])*KZ
         if not frame.buffer(600).contains(geom.Point(x, z)):
