@@ -8,7 +8,11 @@ From [the waterfall](cheonggye-falls.md), follow the north pavement to the stair
 
 [Seoul Facilities Corporation](https://www.sisul.or.kr/open_content/cheonggye/intro/sculpture.jsp) lists a width of 27.5 m and a length of 19.5 m. The model spans the existing channel on the game's street alignment. The stonework, openings, paths, lights, seasonal flowers and the glass and offices at Seorin are interpretations of the photographs below. These details and elevations are estimates. The bulbs and offices lit at night are illustrative. All surfaces use original geometry and generated textures.
 
+The banks, the pavement edges and the street kerbs follow the national HD road survey (NGII), so the arch now reaches both walls of a channel about 20 m wide. The stair goes down right beside the falls on the north side, as in the photographs. Its 28 risers, landings and the stone end posts are estimates.
+
 [서울시설공단](https://www.sisul.or.kr/open_content/cheonggye/intro/sculpture.jsp)의 모전교 안내에 나온 폭 27.5m와 길이 19.5m를 기준으로 게임의 하천과 도로 방향에 맞췄습니다. 석재와 아치, 보행로, 조명, 계절 꽃과 서린빌딩의 유리 및 사무실은 아래 사진을 참고해 직접 만들었습니다. 세부 치수와 높이는 추정값입니다. 야간 조명과 사무실 점등은 실제 점등 상황과 다를 수 있습니다.
+
+하천 벽과 보도, 차도 경계는 국토지리정보원 정밀도로지도를 따릅니다. 그래서 아치가 너비 약 20m인 물길의 양쪽 벽에 닿습니다. 북쪽 계단은 사진처럼 폭포 바로 옆에서 내려갑니다. 28단의 단수와 계단참, 난간 끝 돌기둥의 크기는 추정입니다.
 
 - [West face and cascade, 서쪽 명판과 폭포](https://commons.wikimedia.org/wiki/File:Mojeon_Bridge_crossing_Cheonggyecheon_(14846856373).jpg)
 - [Parapets and abutments, 난간과 교대](https://commons.wikimedia.org/wiki/File:Cheonggyecheon-mogeonBridge.jpg)

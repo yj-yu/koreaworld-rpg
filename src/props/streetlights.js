@@ -1,4 +1,5 @@
 // 서울 보도 가로등 + 야간 발광, 상세 Near 간선도로 보도 스냅, 추가 Draw Call ≤ 2
+import { offCgcLane } from '../cheonggyecheon.js';
 import { stepPlacement } from '../street-props.js';
 import * as THREE from '../three-ns.js';
 import { pointInPoly, tracePass, treeLamps } from '../streamer.js';
@@ -319,6 +320,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     let poolCount = 0, poleCount = 0, teeCount = 0;
     const od = poolOverlapDims(lamps.map(p => { const [rx, rz] = poolSize(p.c, p.w), k = p.tee ? p.pool || 1 : 1; return p.tee ? { x: p.x, z: p.z, yaw: p.yaw, rx: rx * k, rz: rz * k } : { x: p.hx, z: p.hz, yaw: p.yaw, rx, rz }; }));
     lamps.forEach((p, li) => {
+      const off = !p.off && offCgcLane(p.x, p.z); if (off) { p.off = 1; p.x += off[0]; p.z += off[1]; p.hx += off[0]; p.hz += off[1]; } // not on the cycle track of the Cheonggyecheon
       // The placement height has a burial allowance. Seat the flange on
       // the actual pavement, avoiding decks above a different street.
       const walk = coll?.sidewalkAt?.(p.x,p.z,2);

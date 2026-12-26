@@ -4,13 +4,19 @@
 //   which hands it over in group.userData.cgc. This module only dresses it:
 //   skins    the two channel materials get their surface in the shader, so walls, paving and water cost no triangle and no draw call
 //   solids   boulders, riffle rocks, stepping stones, stairs and railings near the viewer, one mesh with the wall material (+1 draw)
+//   track    the cycle tracks on both banks (청계천 자전거 전용도로) where the survey has them, on the pavement (+1 or 2 draws)
 //   plants   alpha-tested cards from textures/cheonggye_plants.webp near the viewer, one instanced mesh (+1 draw)
 // Real figures: 40 cm of water on average (landscapeperformance.org), 42 stairs and 10,419 lights on 5.84 km (sisul.or.kr). Block sizes,
 //   which plants stand where, lamp pitch, railing and riffle positions are estimates. Season follows lib/tree-season.js.
+// The street above the walls (railing gaps at the bridges, railings along the decks, cycle tracks): data/cheonggye-track.json, made by
+//   scripts/lib/cheonggye-street.mjs. The place of the tracks is surveyed; their colour, lines and symbols are estimates.
 // Textures: scripts/textures/build-cheonggye.mjs (drawn, no photographs). Loaded by sign-extras.js, follows the player by itself.
 import { bareAt, foliageAt } from '../lib/tree-season.js';
 const { floor, min, max, sin, cos, abs, hypot, PI, round } = Math;
 
+// The model of Mojeongyo carries the railings of the plaza section up to here (public/data/landmarks-meta.json).
+export const RAIL = 108;
+const INTO = .9;
 export const RANGE = 130, NEAR = 52, MOVE = 18, PIECE = 10, CAP = 520, LAMP = 9, RIFFLE = 46;
 export const hash = (a, b, c = 0) => { let h = Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663) ^ Math.imul(c | 0, 83492791); h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h = Math.imul(h ^ h >>> 12, 0x297a2d39); return ((h ^ h >>> 15) >>> 0) / 4294967296; };
 // Riffles: the same sum in the water shader puts the broken water where the rocks lie.
@@ -328,29 +334,70 @@ function bar(out, p, q, r) {
 }
 const sink = () => ({ n: 0, pos: [], nor: [], uv: [], col: [], idx: [], put(x, y, z, a, b, c, u, v, r, k) { const l = hypot(a, b, c) || 1; this.pos.push(x, y, z); this.nor.push(a / l, b / l, c / l); this.uv.push(u, v); this.col.push(r, k === 2 ? 0 : 255, 255, k * 20); this.n++; } });
 
+/** The parts of [a, b] on bank q where the coping carries a railing: not where a bridge deck runs through. Pure. */
+export function railed(C, q, a, b) {
+  let out = [[a, b]];
+  for (const [u, v] of C.street?.open[q] || C.D.cross || []) { if (v <= a || u >= b) continue; out = out.flatMap(([m, n]) => v <= m || u >= n ? [[m, n]] : [[m, u], [v, n]].filter(([x, y]) => y - x > .05)); }
+  return out;
+}
+/** Both edges of the bridge decks that start in piece k: [x, y, z] point lists. Pure. */
+export const deckEdges = (C, k) => (C.street?.deck || []).filter(d => floor(d[0] / PIECE) === k).map(d => { const o = []; for (let i = 1; i < d.length; i += 3) o.push([d[i], d[i + 1], d[i + 2]]); return o; });
+const RUN = 1200, RED = [.2, .062, .046], WHITE = [.62, .62, .6];
+/** The cycle tracks whose runs start between a and b metres: strips, edge lines, and a bicycle with an arrow about every 90 m, riders
+ *  keeping the direction of the cars beside them (north bank west, south bank east). Pure. */
+export function trackMesh(C, a, b) {
+  const pos = [], col = [], idx = [], S = C.D.s, st = C.street?.step || 5;
+  (C.street?.track || []).forEach((runs, q) => runs.forEach(R => {
+    const sg = q ? -1 : 1, n = R.p.length / 4, way = q ? -1 : 1;
+    // a point on the strip: s along the stream, v from 0 (towards the water) to 1 (towards the cars)
+    const pt = (s, v, up) => { const t = min(n - 1.0001, max(0, (s - R.s) / st)), i = floor(t), f = t - i, m = k => R.p[i * 4 + k] + (R.p[i * 4 + 4 + k] - R.p[i * 4 + k]) * f, j = R.s / st + i, P = at(C, s), o = sg * (m(0) + (m(1) - m(0)) * v); return [P.x + P.nx * o, S[j][4] + (S[j + 1][4] - S[j][4]) * f + m(2) + (m(3) - m(2)) * v + up, P.z + P.nz * o]; };
+    const face = (ring, c) => { const o = pos.length / 3; for (const p of ring) { pos.push(...p); col.push(...c); } const [A, B, D] = ring, up = (B[2] - A[2]) * (D[0] - A[0]) - (B[0] - A[0]) * (D[2] - A[2]) > 0; for (let k = 1; k + 1 < ring.length; k++) idx.push(o, ...(up ? [o + k, o + k + 1] : [o + k + 1, o + k])); };
+    const end = R.s + (n - 1) * st;
+    for (let i = 0; i < n - 1; i++) { const s = R.s + i * st; if (s < a || s >= b) continue; const w = R.p[i * 4 + 1] - R.p[i * 4], e = .1 / w; for (const [u, v, c, up] of [[0, 1, RED, .03], [e * .5, e * 1.5, WHITE, .036], [1 - e * 1.5, 1 - e * .5, WHITE, .036]]) face([pt(s, u, up), pt(s, v, up), pt(s + st, v, up), pt(s + st, u, up)], c); }
+    // the symbol: x across the strip in metres to the rider's right, y ahead
+    for (let m = R.s + 8; m < end - 6; m += 90) {
+      if (m < a || m >= b) continue; const i = floor((m - R.s) / st) * 4, w = R.p[i + 1] - R.p[i], put = (x, y) => pt(m + way * y, .5 - x / w, .042);
+      const bar = (x0, y0, x1, y1, h) => { const l = hypot(x1 - x0, y1 - y0) || 1, u = (y1 - y0) / l * h, v = (x0 - x1) / l * h; face([put(x0 + u, y0 + v), put(x1 + u, y1 + v), put(x1 - u, y1 - v), put(x0 - u, y0 - v)], WHITE); };
+      for (const c of [-.27, .27]) for (let k = 0; k < 10; k++) { const p = k * PI / 5, r = p + PI / 5; face([put(c + .2 * cos(p), .42 * sin(p)), put(c + .2 * cos(r), .42 * sin(r)), put(c + .15 * cos(r), .32 * sin(r)), put(c + .15 * cos(p), .32 * sin(p))], WHITE); }
+      for (const l of [[-.27, 0, -.12, .5], [-.12, .5, .17, .5], [-.12, .5, 0, 0], [0, 0, .17, .5], [-.27, 0, 0, 0], [.27, 0, .15, .72], [.15, .72, .26, .72], [-.12, .5, -.14, .64], [-.21, .64, -.06, .64]]) bar(...l, .024);
+      bar(0, 1.5, 0, 2.3, .06); face([put(-.2, 2.25), put(.2, 2.25), put(0, 2.95)], WHITE);
+    }
+  }));
+  // beside the plaza, above the head of the stream: points of both edges in turn, as they lie on the ground
+  if (!a) for (const [q, P] of (C.street?.plaza || []).entries()) for (let i = 0; i + 11 < P.length; i += 6) {
+    const e = [0, 3, 6, 9].map(k => [P[i + k], P[i + k + 1], P[i + k + 2]]), mix = (A, B, t, up) => [0, 1, 2].map(k => A[k] + (B[k] - A[k]) * t + (k === 1 ? up : 0));
+    for (const [u, v, c, up] of [[0, 1, RED, .03], [.04, .11, WHITE, .036], [.89, .96, WHITE, .036]]) { const o = pos.length / 3, ring = [mix(e[0], e[1], u, up), mix(e[0], e[1], v, up), mix(e[2], e[3], v, up), mix(e[2], e[3], u, up)]; for (const p of ring) { pos.push(...p); col.push(...c); } const [A, B, D] = ring, f = (B[2] - A[2]) * (D[0] - A[0]) - (B[0] - A[0]) * (D[2] - A[2]) > 0; idx.push(...(f ? [o, o + 1, o + 2, o, o + 2, o + 3] : [o, o + 2, o + 1, o, o + 3, o + 2])); }
+  }
+  return { pos, col, idx };
+}
+
 /** Everything solid that starts in piece k (PIECE metres of stream); far pieces leave out railings and small stones. Pure. */
 export function solids(C, k, far = false) {
-  const out = sink(), s0 = k * PIECE, s1 = s0 + PIECE, end = (C.D.s.length - 2) * C.D.step, wk = C.D.walk; if (s0 < C.SILL || s1 > end) return out;
-  const open = s => C.clear(s, 1);
+  const out = sink(), s0 = k * PIECE, s1 = s0 + PIECE, end = (C.D.s.length - 2) * C.D.step, wk = C.D.walk; if (s1 <= RAIL || s1 > end) return out;
+  // the piece the plaza section ends in only gets its railing
+  const head = s0 < C.SILL;
   for (const [q, sg] of [[0, 1], [1, -1]]) {
     // boulders where the bank meets the water, in loose groups
-    for (let i = 0; i < 6; i++) {
+    if (!head) for (let i = 0; i < 6; i++) {
       const s = s0 + (i + hash(k, i, q)) / 6 * PIECE; if (hash(floor(s / 14), q, 5) + .5 * hash(k, i, q + 9) < .52 || C.rows.some(r => abs(r - s) < 1.2)) continue;
       const P = at(C, s), r = .2 + .42 * hash(k, i, q + 20) ** 2, f = .34 + .3 * hash(k, i, q + 30), o = sg * (P.hw[q] - wk - P.bank[q] * f);
       if (P.bank[q] < .9 || far && r < .3) continue;
       boulder(out, P.x + P.nx * o, P.y + C.KERB + (C.BED - C.KERB) * f - .05, P.z + P.nz * o, r, r * .8, k * 31 + i * 7 + q, P.y + .12);
     }
     if (far) continue;
-    // railing on the coping, with a gap at the head of each stair
-    const P1 = at(C, s1), gap = C.stairs.find(t => t.sg === sg && t.s < s1 && t.s + 1.4 > s0), run = gap ? [[s0, max(s0, gap.s)], [min(s1, gap.s + 1.4), s1]] : [[s0, s1]];
+    // railing on the coping, with a gap at the head of each stair and where a bridge runs through
+    const r0 = max(s0, RAIL), gap = C.stairs.find(t => t.sg === sg && t.s < s1 && t.s + 1.4 > r0), run = (gap ? [[r0, max(r0, gap.s)], [min(s1, gap.s + 1.4), s1]] : [[r0, s1]]).flatMap(([m, n]) => railed(C, q, m, n));
     const foot = s => { const P = at(C, s), o = sg * (P.hw[q] + .2); return [P.x + P.nx * o, P.top[q] + .25, P.z + P.nz * o]; };
     for (const [a, b] of run) {
-      if (b - a < .3 || !open((a + b) / 2) || !open(a) || !open(b)) continue;
+      if (b - a < .3) continue;
       const A = foot(a), B = foot(b), up = (p, h) => [p[0], p[1] + h, p[2]];
       for (const h of [.35, .62, .88]) bar(out, up(A, h), up(B, h), h > .8 ? .032 : .016);
-      for (let j = 0, n = max(1, round((b - a) / 2)); j < n; j++) { const t = j / n, p = [0, 1, 2].map(c => A[c] + (B[c] - A[c]) * t); bar(out, p, up(p, .88), .028); }
+      for (let j = 0, n = max(1, round((b - a) / 2.5)); j < n; j++) { const t = j / n, p = [0, 1, 2].map(c => A[c] + (B[c] - A[c]) * t); bar(out, p, up(p, .88), .028); }
     }
   }
+  // railings along the bridge decks
+  if (!far) for (const line of deckEdges(C, k)) for (let i = 1; i < line.length; i++) { const A = line[i - 1], B = line[i], up = (p, h) => [p[0], p[1] + h, p[2]]; for (const h of [.55, 1.1]) bar(out, up(A, h), up(B, h), h > .8 ? .036 : .02); for (let j = 0, n = max(1, round(hypot(B[0] - A[0], B[2] - A[2]) / 2.5)); j < n + (i === line.length - 1); j++) { const p = [0, 1, 2].map(c => A[c] + (B[c] - A[c]) * j / n); bar(out, p, up(p, 1.1), .03); } }
+  if (head) return out;
   // rocks across a riffle
   for (let j = floor(s0 / RIFFLE) - 1; j <= s1 / RIFFLE + 1; j++) {
     const s = riffleAt(j); if (s < s0 || s >= s1 || C.rows.some(r => abs(r - s) < 5)) continue;
@@ -392,19 +439,22 @@ export function piers(C) {
 /** What stops a body in piece k, as entries for the extra list of the streamer's collider: { pts, box, low, top }, tested with a point half a metre
  *  over the feet. The walls from the walkway up, the railing on the coping from the street side, stairs from the side, the old piers. Pure. */
 export function barriers(C, k) {
-  const out = [], s0 = k * PIECE, s1 = s0 + PIECE, end = (C.D.s.length - 2) * C.D.step; if (s0 < C.SILL || s1 > end) return out;
+  const out = [], s0 = k * PIECE, s1 = s0 + PIECE, end = (C.D.s.length - 2) * C.D.step; if (s1 <= RAIL || s1 > end) return out;
   const quad = (a, b, f, low, top) => { const A = at(C, a - .05), B = at(C, b + .05), pts = []; for (const [P, o] of [[A, f(A, 0)], [B, f(B, 0)], [B, f(B, 1)], [A, f(A, 1)]]) pts.push(P.x + P.nx * o, P.z + P.nz * o); const X = [0, 2, 4, 6].map(i => pts[i]), Z = [1, 3, 5, 7].map(i => pts[i]); out.push({ pts: new Float32Array(pts), x0: min(...X), x1: max(...X), z0: min(...Z), z1: max(...Z), low, top, spark: 0 }); };
-  for (const [q, sg] of [[0, 1], [1, -1]]) for (let a = s0; a < s1; a += C.D.step) {
-    const b = a + C.D.step, P = at(C, a), Q = at(C, b), wall = (o0, o1) => (R, e) => sg * (R.hw[q] + (e ? o1 : o0)), cop = min(P.top[q], Q.top[q]) + .25;
+  for (const [q, sg] of [[0, 1], [1, -1]]) for (let a = max(s0, RAIL), b; a < s1; a = b) {
+    b = (floor(a / C.D.step + 1e-6) + 1) * C.D.step; const P = at(C, a), Q = at(C, b), wall = (o0, o1) => (R, e) => sg * (R.hw[q] + (e ? o1 : o0)), cop = min(P.top[q], Q.top[q]) + .25;
     quad(a, b, wall(0, .5), P.y - 1, cop - .55);
     const gap = C.stairs.find(t => t.sg === sg && t.s < b && t.s + 1.4 > a);
-    for (const [u, v] of gap ? [[a, gap.s], [gap.s + 1.4, b]] : [[a, b]]) if (v - u > .2 && C.clear((u + v) / 2, (v - u) / 2)) quad(u, v, wall(0, .45), cop - .9, max(P.top[q], Q.top[q]) + 1.13);
+    // the railing reaches INTO m over the water with its face to the street (in), so a fast car between two frames is still turned back
+    for (const [u, v] of (gap ? [[a, gap.s], [gap.s + 1.4, b]] : [[a, b]]).flatMap(([m, n]) => m < n ? railed(C, q, m, n) : [])) if (v - u > .05) { const thin = C.stairs.some(t => t.sg === sg && t.s < v + 1 && t.e > u - 1); quad(u, v, wall(thin ? 0 : -INTO, .45), cop - .9, max(P.top[q], Q.top[q]) + 1.13); if (!thin) out.at(-1).in = 1; }
   }
   for (const t of C.stairs) if (t.s >= s0 && t.s < s1) {
     const q = t.sg > 0 ? 0 : 1, side = (o0, o1) => (R, e) => t.sg * (R.hw[q] - (e ? o1 : o0));
     quad(t.s, t.s + 1.5, side(0, C.STW), -1e9, t.top - .02); quad(t.s, t.s + 1.5, side(C.STW - .05, C.STW + .03), t.top, t.top + .9); quad(t.s, t.s + .06, side(0, C.STW), t.top, t.top + .9);
     for (let i = 1; i <= t.n; i += 3) { const a = t.s + 1.5 + (i - 1) * C.GO, j = min(t.n, i + 2), b = t.s + 1.5 + j * C.GO, y = t.top - j * C.RISE; quad(a, b, side(0, C.STW), -1e9, y - .02); quad(a, b, side(C.STW - .05, C.STW + .03), y, y + .9); }
   }
+  // both edges of the bridge decks, only at the height of the deck: people walk below
+  for (const line of deckEdges(C, k)) for (let i = 1; i < line.length; i++) { const [x0, y0, z0] = line[i - 1], [x1, y1, z1] = line[i], l = hypot(x1 - x0, z1 - z0) || 1, u = (x1 - x0) / l, v = (z1 - z0) / l, w = .14, pts = [x0 - u * .05 - v * w, z0 - v * .05 + u * w, x1 + u * .05 - v * w, z1 + v * .05 + u * w, x1 + u * .05 + v * w, z1 + v * .05 - u * w, x0 - u * .05 + v * w, z0 - v * .05 - u * w], X = [0, 2, 4, 6].map(i => pts[i]), Z = [1, 3, 5, 7].map(i => pts[i]); out.push({ pts: new Float32Array(pts), x0: min(...X), x1: max(...X), z0: min(...Z), z1: max(...Z), low: min(y0, y1) - .6, top: max(y0, y1) + 1.35, spark: 0 }); }
   for (const s of PIERS) if (s >= s0 && s < s1) quad(s - 1.7, s + 1.7, (R, e) => e ? 1.9 : -1.9, -1e9, at(C, s).y + 7);
   return out;
 }
@@ -434,7 +484,10 @@ const PLANT_V = `#include <begin_vertex>
 export function createCheonggyeStream({ THREE: T0 }, scene) {
   const U = { tCg: { value: null }, tCgArt: { value: null }, uCgNight: { value: 0 }, uCgGreen: { value: 0 }, uCgTime: { value: 0 }, uCgWet: { value: 0 }, uCgSnow: { value: 0 } };
   const base = document.baseURI, solid = new Map(), plant = new Map();
-  let C = null, dead = false, timer = 0, body = null, leaves = null, atS = NaN, job = null, asked = false, art = 0, blank = null, old = null, fence = [], fenceAt = NaN, owner = null;
+  let C = null, dead = false, timer = 0, body = null, leaves = null, atS = NaN, job = null, asked = false, art = 0, blank = null, old = null, fence = [], fenceAt = NaN, owner = null, lanes = [], paint = null;
+  // the street above the walls: without the file the railing stops at the street masks and there is no cycle track
+  let street = null; fetch(new URL('data/cheonggye-track.json', base)).then(r => r.ok ? r.json() : null).then(d => { street = d; if (C && d) { C.street = d; fenceAt = NaN; } }, () => {});
+  const pave = d => { if (!street || dead) return; if (!paint) { paint = new T0.MeshStandardMaterial({ vertexColors: true, roughness: .9, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }); paint.name = 'cgc-cycle-track'; for (let a = 0; a < 6000; a += RUN) { const t = trackMesh(C, a, a + RUN); if (!t.idx.length) continue; const g = new T0.BufferGeometry(); g.setAttribute('position', new T0.Float32BufferAttribute(t.pos, 3)); g.setAttribute('color', new T0.Float32BufferAttribute(t.col, 3)); g.setIndex(t.idx); g.computeVertexNormals(); g.computeBoundingSphere(); const m = new T0.Mesh(g, paint); m.name = 'cgc-cycle-track'; m.receiveShadow = true; m.raycast = () => {}; scene.add(m); lanes.push(m); } } const on = d < 700 && !scene.userData.underRoof; for (const m of lanes) m.visible = on; const w = U.uCgWet.value; paint.roughness = .9 - .4 * w; paint.color.setScalar(1 - .35 * w); };
   // the figure sheet of the procession is only on the graphics card while its wall is near
   const mural = s => {
     const w = ART[0], near = s > w.a - 330 && s < w.b + 330;
@@ -501,21 +554,22 @@ diffuseColor.rgb=mix(cgT.rgb*.66,vec3(.3,.52,.12)*(.12+cgL*1.15),uCgGreen*(1.-sm
     stats: null, get ready() { return !!body && !job; }, get pictures() { return art === 2; },
     update() {
       const g = G(), eye = g?.camera?.position || g?.st?.pos; if (dead || !eye) return;
-      if (!C) { channel = scene.getObjectByName?.('cheonggyecheon'); C = channel?.userData.cgc; } if (!C) return;
+      if (!C) { channel = scene.getObjectByName?.('cheonggyecheon'); C = channel?.userData.cgc; if (C && street) C.street = street; } if (!C) return;
       if (C.night) U.uCgNight = C.night; if (C.time) U.uCgTime = C.time;
       const [s, d] = nearest(eye.x, eye.z); sink(d, eye);
       // the player's own place counts for what stops a body, the camera's for what is drawn
       const p = g.st?.pos || eye, [ps, pd] = nearest(p.x, p.z); if (pd < 60) enclose(ps, g.streamer?.collider); else if (fence.length) unfence();
-      if (d > 700) { if (body) body.visible = leaves.visible = false; atS = NaN; return; }
+      if (d > 700) { for (const m of lanes) m.visible = false; if (body) body.visible = leaves.visible = false; atS = NaN; return; }
       if (!asked) { asked = true; blank = new T0.Texture(Object.assign(document.createElement('canvas'), { width: 1, height: 1 })); blank.needsUpdate = true; U.tCgArt.value = blank; Promise.all([picture('cheonggye_detail'), picture('cheonggye_plants', true)]).then(([t, a]) => { if (dead) return; U.tCg.value = t; skins(T0, C, U); make(a); }, e => console.warn('[cheonggye-stream]', e?.message || e)); return; }
       const now = g.news?.now?.() ?? Date.now(); U.uCgGreen.value = bareAt(now, 37.57) ? 0 : 1 - .75 * foliageAt(now, 37.57);
       U.uCgWet.value = g.weather?.wet || 0; U.uCgSnow.value = g.weather?.snowCover || 0;
+      pave(d);
       if (!body) return;
       mural(s);
       if (d > 160 || scene.userData.underRoof) { body.visible = leaves.visible = false; atS = NaN; return; }
       if (!job && !(abs(s - atS) < MOVE)) { atS = s; job = rebuild(s); pump(); }
     },
-    dispose() { dead = true; clearInterval(timer); for (const m of [body, leaves]) if (m) { m.removeFromParent(); m.geometry.dispose(); if (m === leaves) m.material.dispose(); } U.tCg.value?.dispose(); U.tCgArt.value?.dispose(); unfence(); },
+    dispose() { dead = true; clearInterval(timer); for (const m of [body, leaves]) if (m) { m.removeFromParent(); m.geometry.dispose(); if (m === leaves) m.material.dispose(); } for (const m of lanes) { m.removeFromParent(); m.geometry.dispose(); } paint?.dispose(); U.tCg.value?.dispose(); U.tCgArt.value?.dispose(); unfence(); },
   };
   timer = setInterval(api.update, 400);
   return api;

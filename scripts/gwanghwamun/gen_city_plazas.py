@@ -436,9 +436,10 @@ else:
     # 팔석담과 2단 폭포. 청계천 첫 점의 실제 수면과 산책로에 맞춘다.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import cheonggye_falls
-    cheonggye_falls.build(STONE, WATER, L, box, cyl, DEMY, CG, LAY, fy)
+    cheonggye_falls.build(STONE, WATER, L, box, cyl, DEMY, CG, LAY, fy, lambda x, z: H(x, z) + DEMY + 0.06)
     hx, hz, left, right, level = CG['s'][0][:5]
     czn, czs, top = hz - right, hz + left, level - DEMY + LIFT
+    czn += CG['walk'] + 0.05   # 북쪽 산책로 폭은 계단 입구라 연다
     COLL.append([round(hx - 0.6 - AX, 2), round(hx - AX, 2), round(czn - AZ, 2), round(czs - AZ, 2), round(top + 1.1, 2)])
     # 화강석 벤치 (광장 남북 가장자리, 위치 추정)
     for bx, bz in LAY['benches']:

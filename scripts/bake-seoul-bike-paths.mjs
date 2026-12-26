@@ -119,7 +119,8 @@ function bake() {
   return {
     version: 1, estimated: false,
     source: 'scripts/bake-seoul-bike-paths.mjs: OpenStreetMap (ODbL) cycleway lines of the Seoul near chunks (c 7) along the Han river (public/data/hangang-water.json spine)',
-    rivers: [{ id: 'hangang', name: '한강', city: '서울', paths, decks: [bikeWay()] }], // 차가 다니지 않는 잠수교 위
+    rivers: [{ id: 'hangang', name: '한강', city: '서울', paths, decks: [bikeWay()] }, // 차가 다니지 않는 잠수교 위
+      ...(fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')).rivers.filter(r => r.id === 'cheonggye-ttukseom') : [])], // scripts/build-riverside-cycle.mjs가 넣는다
     km: Math.round(paths.reduce((t, p) => t + len(p), 0) / 100) / 10,
   };
 }

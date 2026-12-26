@@ -422,7 +422,6 @@ export function mk(I, b, h) {
       return setPaint(rp,P,r,hd?.paint);
     } : undefined;
     if (ways && ch.tx===0 && ch.tz===-1) {
-      B.mojeon=true;
       // The bridge brings its own paving up to the south kerb. The street's pavement starts beside it.
       const walk=f.sw;
       f.sw=(q,s,...rest)=>{
@@ -484,7 +483,6 @@ export function mk(I, b, h) {
       decksNear={at,profileFor};
     }
     wallPaint=B.jamsu && trimJamsu(B.p,B.jamsu);
-    if (B.mojeon) trimMojeon(B.p);
     // Verify the last row of the footway before lifting the preceding three pairs.
     const j=B.walkRise,v=B.p;
     if(j && near([(v[j+17]+v[j+20])/2,(v[j+19]+v[j+22])/2],-375.04,3506.58)) {
@@ -1317,25 +1315,6 @@ function ichonGrade(P,Y) {
     return;
   }
 }
-// The 3 m southern sidewalk of the westbound road projects 65 to 69 cm
-// over the north stairs in gen_mojeongyo.py. Bring its outer edge back
-// to the wall on both the render mesh and the walking collision surface.
-function trimMojeon(p) {
-  const [ux,uz]=dir([103.2,-310.1],[41.1,-313.7]);
-  for(let i=3;i<p.length;i+=3) {
-    const x=p[i];
-    if(x<62 || x>83 || abs(p[i+1]-40)>1) continue;
-    const z=p[i+2];
-    // Check the 5.90 m kerb, the full-width row and its orientation.
-    if(abs(ux*(z+310.1)-uz*(x-103.2)+8.9)>.01 ||
-       abs(p[i-3]-x+3*uz)>.01 || abs(p[i-1]-z-3*ux)>.01) continue;
-    // The stairs begin 6.5 cm from the wall. Match its bearing and
-    // overlap that seam by 6 to 10 mm even in the open upper landing.
-    const slope=.06043, t=(z+303.954-slope*(x-66))/(z-p[i-1]+slope*(p[i-3]-x));
-    for(let j=i;j<i+3;j++) p[j]+=t*(p[j-3]-p[j]);
-  }
-}
-
 // Three southbound surface ribbons meet beside the Jamsu cut. Pin only
 // the inner edge inside the 3.70 to 4.10 m retaining wall, including one row
 // past each end. Interpolate along the same row to keep the road grade.

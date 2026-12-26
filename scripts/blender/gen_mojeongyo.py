@@ -22,8 +22,10 @@ from station_coex import Layer, UV, SIZE, UP
 
 # The fixed datum on dry land survives both arrival orders of the CGC strip.
 X, Z, Y = 115, -304.6, 39.90
-CX, CZ = 114.267, -292.6
-C, S = math.cos(.05755), math.sin(.05755)
+# Middle and bearing of the stream under the bridge, HALF metres to either
+# wall (public/data/cheonggyecheon.json, from the surveyed banks).
+CX, CZ, TURN, HALF = 114.267, -290.006, .07012, 9.86
+C, S = math.cos(TURN), math.sin(TURN)
 M = Layer('Cut_granite', .81, .015, 1)
 B = Layer('Bronze_and_light', .42, .29, 1)
 T = Layer('Bridge_paving', .81, .015, 1)
@@ -180,23 +182,24 @@ def deck(v):
     # Side pavement finishes about 14 cm above the measured in-game
     # carriageway at each bank. Keep the landings level all the way to
     # the adjoining intersections. The gentle crown is a design estimate.
-    t = min(1,abs(v-.32)/9.05)
+    t = min(1,abs(v)/9.3)
     return 40.16+.18*(1-t*t*(3-2*t))
 
 
 def promenade():
     # These are the four inner kerb lines projected from the actual
     # carriageway ribbons in tile 0,-1. Neither side is a rectangle.
-    for sign,north,south in [(-1,(-11.35,-10.90),(9.86,9.51)),
-                            (1,(-10.83,-10.64),(10.11,10.63))]:
-        stations = [north]+[(v,v) for v in (-9.2,-6.1,-3,.25,3.5,6.5,9.2)]+[south]
+    for sign,north,south in [(-1,(-15.71,-15.23),(15.15,14.82)),
+                            (1,(-16.24,-16.51),(15.75,16.04))]:
+        stations = [north]+[(v,v) for v in (-12.4,-9.4,-6.2,-3.1,0,3.1,6.2,9.4,12.4)]+[south]
         for (v,w),(r,t) in zip(stations,stations[1:]):
             last = (r,t)==south
             first = (v,w)==north
             # A flush crossing nose at the end of each inner kerb.
             def seam(u,h,p):
                 return bridge(sign*u,h,p)
-            p,q = 4.492,13.75
+            # Tuck the paving about 20 cm under the road edge: the road bends slightly, and a car must not find a slit.
+            p,q = 4.32,13.75
             a,b=seam(p,40.034 if first else deck(v),v),seam(q,deck(w),w)
             c,d=seam(q,deck(t),t),seam(p,40.034 if last else deck(r),r)
             # Limit the dropped kerb to the first 2.5 m. No wedge through
@@ -234,13 +237,13 @@ def herald():
     n=36
     def profile(i):
         a = (2*i/n-1)*1.18
-        return 9.58*sin(a)/sin(1.18), 37.34+1.96*(cos(a)-cos(1.18))/(1-cos(1.18))
+        return HALF*sin(a)/sin(1.18), 37.34+1.96*(cos(a)-cos(1.18))/(1-cos(1.18))
     faces = [profile(i) for i in range(n+1)]
     xs = [-13.75,-12.5,-9,-6.3,-4.7,0,4.7,6.3,9,12.5,13.75]
     for i,((v,y),(w,t)) in enumerate(zip(faces,faces[1:])):
         for j,(a,b) in enumerate(zip(xs,xs[1:])):
             pts = [(a,y,v),(b,y,v),(b,t,w),(a,t,w)]
-            uv2 = [(x/27.5+.5,z/19.16+.5) for x,_,z in pts]
+            uv2 = [(x/27.5+.5,z/(2*HALF)+.5) for x,_,z in pts]
             uv = [((j%3+dx)/3,(i%6+dv)/6) for dx,dv in ((0,0),(1,0),(1,1),(0,1))]
             slab(M,[bridge(*p) for p in pts],(0,-1,0),'vault','wash',uv,uv2)
         for s in (-1,1):
@@ -255,7 +258,7 @@ def herald():
             if i%2==0:
                 high,end = faces[i+2]
                 def ring(p,h):
-                    return [at(u+s*.025,h,p),at(u+s*.025,h+.43,p+.32*p/9.58)]
+                    return [at(u+s*.025,h,p),at(u+s*.025,h+.43,p+.32*p/HALF)]
                 c,d = ring(v,y)
                 a,b = ring(high,end)
                 slab(M,[c,a,b,d],norm,'lip' if i%6==0 else 'quartz','flood')
@@ -265,9 +268,9 @@ def herald():
             rail(at(s*13.56,h1-.05,v),at(s*13.56,h2-.05,w),.52,.115,'lip','mid',M)
     for s in (-1,1):
         u = s*13.53
-        block([bridge(x,0,z) for x,z in [(s*13.391,-9.65),(s*13.76,-9.65),(s*13.76,9.65),(s*13.391,9.65)]],40.03,41.48)
+        block([bridge(x,0,z) for x,z in [(s*13.391,-HALF-.07),(s*13.76,-HALF-.07),(s*13.76,HALF+.07),(s*13.391,HALF+.07)]],40.03,41.48)
         for i in range(22):
-            v = -9.58+i*19.16/21
+            v = -HALF+i*2*HALF/21
             h = deck(v)+.155
             # Stepped square granite balusters. Profiled waist and cap.
             for y0,y1,w0,w1,k in [(0,.095,.46,.46,'lip'),(.095,.195,.44,.29,'stone'),
@@ -280,11 +283,24 @@ def herald():
                             line.append(bridge(u+(a+l*b)*d/2,h+sy,v+(b+l*a)*d/2))
                         slab(M,line,outward(a,b),k,'soft' if a==s else ink)
             if i:
-                z = v-19.16/21
+                z = v-2*HALF/21
                 h0 = deck(z)+.815
                 h1 = h+.66
                 rail(bridge(u,h0,z),bridge(u,h1,v),.38,.135,'lip','mid',M)
                 rail(bridge(u,h0+.135,z),bridge(u,h1+.135,v),.288,.047,'chalk','mid',M)
+    # Each railing ends in a taller square stone post with a rounded finial.
+    # The carved animals on the real ones are only suggested by their bulk.
+    for s in (-1,1):
+        for t in (-1,1):
+            u,v,h = s*13.66,t*(HALF+.3),40.03
+            for y0,y1,w0,w1,k in [(0,.16,.74,.74,'lip'),(.16,1.34,.6,.6,'quartz'),(1.34,1.46,.6,.74,'lip'),
+                                  (1.46,1.56,.74,.7,'chalk'),(1.56,1.66,.44,.5,'stone'),(1.66,1.86,.5,.46,'dust'),
+                                  (1.86,2.02,.46,.24,'stone'),(2.02,2.1,.24,.08,'dust')]:
+                for m in (-1,1):
+                    for a,b in [(m,0),(0,m)]:
+                        slab(M,[bridge(u+(a+l*b)*d/2,h+y,v+(b+l*a)*d/2) for y,d,l in ((y0,w0,-1),(y0,w0,1),(y1,w1,1),(y1,w1,-1))],
+                             outward(a,b),k,'soft' if a==s else ink)
+            block([bridge(s*x,0,v+b*.33) for x,b in ((13.391,-1),(14,-1),(14,1),(13.391,1))],39.8,42.1)
     # The springing of the arch steps back from the bank's walking line.
     # Blocks at both abutments close the vertical joint below the voussoirs.
     for s in (-1,1):
@@ -378,7 +394,7 @@ def shore():
             u,v = toe(a,s),toe(b,s)
             def strip(la,lb,ra,rb,y1,y2):
                 return [pos(a,s,la,y1),pos(b,s,lb,y1),pos(b,s,rb,y2),pos(a,s,ra,y2)]
-            on_stairs = s<0 and 64<=a<80
+            on_stairs = s<0 and a<66
             under = 100<=a<128
             key = ('bounce' if under else 'pavelight')
             uv2=None
@@ -404,7 +420,7 @@ def shore():
                 face(strip(.2,.2,.2,.2,1.41,1.57),(0,0,-s),'cope','mid')
                 face(strip(.075,.075,.2,.2,1.57,1.57),UP,'grey','mid')
                 face(strip(.075,.075,.2,.2,1.41,1.41),(0,-1,0),'low',ink)
-            if under or (s<0 and 64<=a<68):
+            if under:
                 continue
             # Low iron fence with a contrasting champagne-coloured handrail.
             # Stay just inboard of the existing cap and away from the street.
@@ -422,10 +438,10 @@ def shore():
                 post(x,y,z,.16,.082,'brass')
                 post(x,y+.082,z,.092,.065,'gold','gold')
         # Broken at the deck and stair entrances.
-        cuts = [(56,64),(68,99.65),(128.8,164)] if s<0 else [(56,99.65),(128.8,164)]
+        cuts = [(52.85,99.65),(128.8,164)]
         for a,b in cuts:
-            for u,v in zip([a]+[j for j in range(62,164,7) if a<j<b],
-                           [j for j in range(62,164,7) if a<j<b]+[b]):
+            for u,v in zip([a]+[j for j in range(59,164,7) if a<j<b],
+                           [j for j in range(59,164,7) if a<j<b]+[b]):
                 block([pos(u,s,-.28),pos(v,s,-.28),pos(v,s,.02),pos(u,s,.02)],39.84,41.28)
 
 
@@ -438,13 +454,13 @@ def post(x,y,z,w,h,key,lighting=ink):
 
 
 def access():
-    # North bank dog-leg off the pavement. No turnstile, no teleport.
-    # First flight and second flight are separated by a level rest.
+    # The wide north stair beside the falls, straight down from the plaza
+    # to the walk. Two flights with a level rest. It fills the walk between
+    # the wall and the pier of the falls, as in the photographs.
+    x0,wide,start,foot,n = 52.8,3.42,39.57,35.316,28
+    inc,go = (start-foot)/n,.36
     def step(a,b,y,fall):
-        pts = [(x,y,pos(x,-1,t)[2]) for x,t in ((a,.065),(b,.065),(b,2.27),(a,2.27))]
-        if a==64:
-            pts[0] = a,y,pts[0][2]-.83
-            pts[1] = b,y,pts[1][2]-.83
+        pts = [(x,y,pos(x,-1,t)[2]) for x,t in ((a,.065),(b,.065),(b,wide),(a,wide))]
         platform(pts)
         face(pts,UP,'flag' if b-a>.6 else 'stone','mid')
         f,g = pts[2:4]
@@ -452,54 +468,34 @@ def access():
         p,q = pts[1],pts[2]
         face([p,q,(b,y-fall,q[2]),(b,y-fall,p[2])],(1,0,0),'dust','mid')
         rail((b-.032,y+.004,p[2]),(b-.032,y+.004,q[2]),.048,.012,'lip','amber',M)
-    # Carry a tapered apron across the cap instead of a 39 cm step from
-    # the true pavement. The rise spans 1.75 m.
-    def lip(x,h,t):
-        return x,h,pos(x,-1,t)[2]
-    low=[lip(x,39.865,-2.49) for x in (64,67)]
-    high=[lip(x,40.18,-.74) for x in (64,67)]
-    top=low+high[::-1]
-    platform(top)
-    face(top,UP,'flag','mid')
-    # Return both corners to street level so a side approach can join too.
-    for l,h,s in zip(low,high,(-1,1)):
-        c=lip(h[0]+s*1.68,39.875,-.74)
-        platform([l,h,c])
-        face([l,h,c],UP,'flag','mid')
-        face([h,c,(c[0],39.71,c[2]),(h[0],39.71,h[2])],(0,0,1),'grey','ambient')
-    start = 40.18
-    inc = (start-35.316)/32
-    step(64,67,start,inc)
-    x=67
-    for k in range(32):
-        w=.35
+    x,flights = x0,[]
+    first,at = x,start
+    step(x,x+.45,start,inc)
+    x += .45
+    for k in range(n):
         y=start-inc*(k+1)
-        if k==16:
-            step(x,x+1.2,y+inc,inc)
-            x+=1.2
-        step(x,x+w,y,inc)
-        x+=w
-    for a,b,h,f in [(64,67,start,start),(67,72.6,start,start-16*inc),
-                    (72.6,73.8,start-16*inc,start-16*inc),(73.8,79.4,start-16*inc,35.316)]:
+        if k==n//2:
+            flights.append((first,x,at,y+inc))
+            step(x,x+1.3,y+inc,inc)
+            flights.append((x,x+1.3,y+inc,y+inc))
+            x+=1.3
+            first,at = x,y+inc
+        step(x,x+go,y,inc)
+        x+=go
+    flights.append((first,x,at,foot))
+    for a,b,h,f in flights:
         def here(x,y,t):
             return (x,y,pos(x,-1,t)[2])
-        top = [here(a,h-.16,.055),here(b,f-.16,.055),here(b,f-.16,2.27),here(a,h-.16,2.27)]
-        face(top,(0,-1,0),'vault','ambient')
-        # Close the stringer to the floor. Pedestrians keep the other
-        # half of this bank and can pass the entire stair on the water side.
-        face([top[3],top[2],here(b,35.24,2.27),here(a,35.24,2.27)],(0,0,1),'ashlar','wallglow')
-        block([here(a,h,2.22),here(b,f,2.22),here(b,f,2.33),here(a,h,2.33)],35.24,h+1.04)
-        for d in (.42,.887):
-            rail(here(a,h+d,2.27),here(b,f+d,2.27),.065,.065,'brass','amber')
-        for i in range(math.ceil((b-a)/.91)):
-            t = i/math.ceil((b-a)/.91)
-            post(*here(a+t*(b-a),h+(f-h)*t-.2,2.27),.05,1.126,'rail')
-        post(*here(b,f-.18,2.27),.065,1.143,'rail')
-    # Rail across the back of the upper landing, open toward the city.
-    z=pos(64,-1,2.27)[2]
-    rail((64,start+.887,z),(64,start+.887,z-2.2),.07,.07,'brass','amber')
-    block([(64-.04,0,z),(64+.04,0,z),(64+.04,0,z-2.2),(64-.04,0,z-2.2)],35.25,41.28)
-    face([(64,start,z),(64,35.23,z),(64,35.23,z-2.2),(64,start,z-2.2)],(-1,0,0),'ashlar','wallglow')
+        # Solid down to the walk, faced with the stone of the walls.
+        face([here(a,h-.1,wide),here(b,f-.1,wide),here(b,35.05,wide),here(a,35.05,wide)],(0,0,1),'ashlar','wallglow')
+        block([here(a,h,wide-.05),here(b,f,wide-.05),here(b,f,wide+.06),here(a,h,wide+.06)],35.24,h+1.04)
+        for t in (.2,wide):
+            for d in (.42,.887):
+                rail(here(a,h+d,t),here(b,f+d,t),.065,.065,'brass','amber')
+            for i in range(math.ceil((b-a)/1.2)):
+                q = i/math.ceil((b-a)/1.2)
+                post(*here(a+q*(b-a),h+(f-h)*q-.2,t),.05,1.126,'rail')
+            post(*here(b,f-.18,t),.065,1.143,'rail')
 
 
 def lamps():

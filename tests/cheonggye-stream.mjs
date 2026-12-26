@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { setCheonggyeData, buildCgcMeshes, cgcFloorAt, cgcUnder, dryTrees } from '../src/cheonggyecheon.js';
 import { TILED } from '../scripts/lib/cheonggye-places.mjs';
-import { solids, plants, piers, barriers, ART, REACH, PIERS, at, PIECE, CAP, RANGE, NEAR, riffleAt, outOfSight } from '../public/props-ext/cheonggye-stream.js';
+import { solids, plants, piers, barriers, ART, REACH, PIERS, at, PIECE, CAP, RANGE, NEAR, riffleAt, outOfSight, trackMesh } from '../public/props-ext/cheonggye-stream.js';
 
 const D = JSON.parse(fs.readFileSync(new URL('../public/data/cheonggyecheon.json', import.meta.url)));
 setCheonggyeData(D);
 const root = new THREE.Group(); await buildCgcMeshes(root, new THREE.MeshBasicMaterial());
-const C = root.children[0].userData.cgc, end = (D.s.length - 2) * D.step, last = Math.floor(end / PIECE);
+const C = root.children[0].userData.cgc; C.street = JSON.parse(fs.readFileSync(new URL('../public/data/cheonggye-track.json', import.meta.url)));
+const end = (D.s.length - 2) * D.step, last = Math.floor(end / PIECE);
 
 // triangles face the way their normals say, and nothing is NaN
 let flipped = 0, all = 0; const tri = [], leaf = [];
@@ -36,8 +37,9 @@ assert.ok(flipped / all < .001, `${flipped} of ${all} triangles are inside out`)
 let most = 0, green = 0;
 for (let s = RANGE; s < end - RANGE; s += PIECE / 2) { let t = 0, g = 0; for (let j = Math.floor((s - RANGE) / PIECE); j <= Math.floor((s + RANGE) / PIECE); j++) { t += Math.abs((j + .5) * PIECE - s) <= NEAR ? tri[j] : solidsFar(j); g += leaf[j] ?? 0; } most = Math.max(most, t); green = Math.max(green, g); }
 function solidsFar(k) { return (solidsFar.c ||= new Map()).get(k) ?? (solidsFar.c.set(k, solids(C, k, true).idx.length / 3), solidsFar.c.get(k)); }
-assert.ok(most < 12800, `${most} triangles of stone near one viewer`);
-assert.ok(CAP * 12 + most < 19000, 'stone and plants together');
+// 12,360 before the railing ran on under the viaducts and along the bridge decks, 13,230 with the riverside terrace beside the lower stream
+assert.ok(most < 13300, `${most} triangles of stone near one viewer`);
+assert.ok(CAP * 12 + most < 19500, 'stone and plants together');
 
 // stairs join the street to the walkway: every step at most 20 cm, on the way down as the player walks it
 assert.ok(C.stairs.length >= 30, `${C.stairs.length} stairs`);
@@ -55,15 +57,29 @@ const fence = []; for (let k = 0; k <= last; k++) fence.push(...barriers(C, k));
 assert.ok(fence.every(b => b.pts.every(Number.isFinite) && b.top > b.low && b.x1 > b.x0 && b.z1 > b.z0), 'broken barrier');
 const hits = (s, o, foot) => { const P = at(C, s), x = P.x + P.nx * o, z = P.z + P.nz * o, y = foot + .5; return fence.some(b => { if (y > b.top || y < b.low || x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) return false; let c = false; for (let i = 0, j = 3; i < 4; j = i++) { const [a, d, e, f] = [b.pts[i * 2], b.pts[i * 2 + 1], b.pts[j * 2], b.pts[j * 2 + 1]]; if (d > z !== f > z && x < (e - a) * (z - d) / (f - d) + a) c = !c; } return c; }); };
 let rail = 0, wall = 0, n = 0;
-for (let s = C.SILL + 12; s < end - 12; s += 3.7) for (const [q, sg] of [[0, 1], [1, -1]]) {
+for (let s = C.SILL + 12; s < end - 12; s += 1.3) for (const [q, sg] of [[0, 1], [1, -1]]) {
   const P = at(C, s), stair = C.stairs.some(t => t.sg === sg && s > t.s - 1 && s < t.e + 1); if (stair) continue;
   n++; if (hits(s, sg * (P.hw[q] + .2), P.y + .4)) wall++; // from the walkway, under the bridges too
   assert.ok(!hits(s, sg * (P.hw[q] - 1.2), P.y + .4), `the walkway is blocked at ${s.toFixed(0)}`);
-  if (C.clear(s, 5.5)) { if (hits(s, sg * (P.hw[q] + .2), P.top[q] + .08)) rail++; else assert.fail(`no railing at ${s.toFixed(0)}`); }
-  else if (!C.clear(s, -.5)) assert.ok(!hits(s, sg * (P.hw[q] + .2), P.top[q] + .08), `the railing crosses the bridge at ${s.toFixed(0)}`);
+  const deck = C.street.open[q].some(([a, b]) => s > a - .3 && s < b + .3), inside = C.street.open[q].some(([a, b]) => s > a + .6 && s < b - .6);
+  if (!deck) { if (hits(s, sg * (P.hw[q] + .2), P.top[q] + .08)) rail++; else assert.fail(`no railing at ${s.toFixed(0)}`); }
+  else if (inside) assert.ok(!hits(s, sg * (P.hw[q] + .2), P.top[q] + .08), `the railing crosses the bridge at ${s.toFixed(0)}`);
 }
 assert.equal(wall, n, 'the wall lets a body through');
-for (const t of C.stairs) for (let s = t.s + .3; s < t.e; s += .2) { const q = t.sg > 0 ? 0 : 1, P = at(C, s), o = t.sg * (P.hw[q] - C.STW / 2), y = cgcFloorAt(P.x + P.nx * o, P.z + P.nz * o); assert.ok(!hits(s, o, y), `the stair at ${t.s.toFixed(0)} is blocked`); if (s > t.s + .3 && s < t.s + 1.1) assert.ok(!hits(s, t.sg * (P.hw[q] + .2), t.top + .08), `no way in at the head of the stair at ${t.s.toFixed(0)}`); }
+// the cycle tracks: both banks from the plaza to Gosanja Bridge, on dry land behind the railing, as wide as surveyed, facing up
+{
+  let metres = 0; for (const [q, runs] of C.street.track.entries()) for (const r of runs) for (let i = 0; i < r.p.length / 4; i++) {
+    const s = r.s + i * 5, P = at(C, s), [a, b, y0, y1] = r.p.slice(i * 4, i * 4 + 4); metres += 5;
+    assert.ok(b - a > 1.2 && b - a < 2.1, `track ${(b - a).toFixed(2)} m wide at ${s}`); assert.ok(a > P.hw[q] + .45, `track over the wall at ${s}`);
+    assert.ok(Math.abs(y0 - y1) < .8, `track tilted ${(y0 - y1).toFixed(2)} m at ${s}`);
+  }
+  assert.ok(metres > 9100, `${metres} m of cycle track`);
+  for (const [q, runs] of C.street.track.entries()) assert.ok(runs[0].s <= 10 && runs.some(r => r.s <= 85 && r.s + r.p.length / 4 * 5 >= 200), `the track of bank ${q} starts at the plaza`);
+  const t = trackMesh(C, 0, 6000); assert.ok(t.pos.every(Number.isFinite) && t.idx.length / 3 < 19000);
+  let down = 0; for (let i = 0; i < t.idx.length; i += 3) { const [A, B, D] = [0, 1, 2].map(j => t.idx[i + j] * 3), v = (p, k) => t.pos[p + k] - t.pos[A + k]; if (v(B, 2) * v(D, 0) - v(B, 0) * v(D, 2) <= 0) down++; } assert.equal(down, 0, 'track faces the ground');
+}
+// from .45: beside a bend the foot of the normal lies up to .4 m along from the start of the landing
+for (const t of C.stairs) for (let s = t.s + .45; s < t.e; s += .2) { const q = t.sg > 0 ? 0 : 1, P = at(C, s), o = t.sg * (P.hw[q] - C.STW / 2), y = cgcFloorAt(P.x + P.nx * o, P.z + P.nz * o); assert.ok(!hits(s, o, y), `the stair at ${t.s.toFixed(0)} is blocked`); if (s > t.s + .45 && s < t.s + 1.1) assert.ok(!hits(s, t.sg * (P.hw[q] + .2), t.top + .08), `no way in at the head of the stair at ${t.s.toFixed(0)}`); }
 
 // tile walls: no stair in front of them, no bridge over them, inside the wall; the shader and the channel agree on where they are
 for (const [i, a] of ART.entries()) {

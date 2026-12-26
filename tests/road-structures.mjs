@@ -70,7 +70,8 @@ self.onmessage({ data: { type: 'init', grid: manifest.grid, overview: OV, hanBri
 for (let i = 0; i < 50 && lastMsg?.type !== 'ready'; i++) await new Promise(r => setTimeout(r, 20));
 assert.equal(lastMsg?.type, 'ready', 'worker ready after loading road-structs module');
 
-const decks = items.filter(i => i.t == 0);
+// overpasses: decks a stair leads up to. The footbridges over the Cheonggyecheon lie at street level (tests/cheonggye-footbridges.mjs).
+const decks = items.filter(i => i.t == 0 && items.some(s => s.t == 1 && [i.P[0], i.P.at(-1)].some(p => Math.hypot(p[0] - s.P[0][0], p[1] - s.P[0][1]) < 1)));
 const pick = [0, .25, .5, .75, .99].map(f => decks[Math.floor(f * (decks.length - 1))]);
 let walk = 0, flatLeft = 0;
 for (const d of pick) {

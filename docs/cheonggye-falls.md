@@ -9,7 +9,7 @@
 [2026년 10월 야간 보행 사진](https://blog.naver.com/leeanna2054/224454119857)에는 푸른빛과 백색 조명이 서로 다른 강도로 보인다.
 날짜는 게시 시점을 뜻한다. 사진은 구조와 색을 확인할 때만 보았다. 물결, 조명, 화강석과 부조는 코드로 그렸다.
 
-게임의 기존 수로 첫 단면은 물 높이 35.02m, 산책로 높이 35.30m, 양쪽 보행 폭 각 3.5m다.
+게임의 기존 수로 첫 단면은 물 높이 35.02m, 산책로 높이 35.30m, 양쪽 보행 폭 각 3.5m다. 벽 사이 너비는 정밀도로지도의 보도 끝선에서 약 19m로 맞췄다. 북쪽 보행로는 폭포 옆 계단으로 광장과 이어진다. 폭포 남쪽의 어두운 통로는 아직 만들지 않았다.
 수로 깊이에 맞추느라 모형은 윗단 약 1m와 아랫단 약 4.1m로 나누었다.
 두 단의 비율, 팔석담 판석 배치, 분수 노즐의 수와 색, 난간과 석재 마감은 추정했다.
 기존 광장 보행면과 충돌을 유지하므로 분수와 낙수부 사이에는 걸을 수 있는 공간이 남는다.
@@ -24,6 +24,7 @@ The low-angle Commons photograph and the October 2026 post show different blue a
 Dates refer to publication. The images informed the geometry and colours. The granite, relief, flow and lighting textures are procedural.
 
 The existing channel starts at a water elevation of 35.02 m with two 3.5 m paths at 35.30 m.
+The walls stand about 19 m apart, fitted to the pavement edges in the NGII HD road survey. A stair beside the falls joins the north path to the plaza. The dark passage south of the falls is not modelled yet.
 The game channel is deeper than the published drop. Its model uses an upper fall of about 1 m and a lower fall of about 4.1 m.
 The relative heights, Palseokdam paving arrangement, nozzle count, hues, rails and stone finishes are estimates.
 The original walkable space between the fountain and the lip remains open.
@@ -37,8 +38,9 @@ Use Blender 4.3 with NumPy and Shapely 2.1 in its Python environment, or set BPY
 
 ```sh
 bash scripts/gwanghwamun/build-city-plazas.sh --falls-only
+node scripts/gwanghwamun/apply-cheonggye-plaza.mjs
 node tests/cheonggye-falls.mjs
 ```
 
-이 옵션은 기존 청계광장 에셋을 압축하고 워터마크를 넣는다. 스프링, 서울광장, 하천 데이터, 공용 메타데이터는 유지한다.
-This mode packs and watermarks the existing plaza GLB. It leaves Spring, Seoul Plaza, the stream data and the shared metadata untouched.
+이 옵션은 기존 청계광장 에셋을 압축하고 워터마크를 넣는다. 스프링, 서울광장, 하천 데이터는 유지한다. 충돌 상자와 보행면이 바뀌면 두 번째 명령이 공용 메타데이터의 청계광장 항목만 고친다.
+This mode packs and watermarks the existing plaza GLB. It leaves Spring, Seoul Plaza, and the stream data untouched. The second command updates only the plaza entry in the shared metadata when its walls or walking surfaces change.

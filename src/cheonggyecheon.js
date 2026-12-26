@@ -66,10 +66,18 @@ function locate(x, z) {
 }
 // 중심선 진행 방향(빌드 스크립트용)
 export function cgcDirAt(x, z) { const q = locate(x, z); if (!q) return null; const A = D.s[q.i], C = D.s[q.i + 1], L = Mh(C[0] - A[0], C[1] - A[1]) || 1; return [(C[0] - A[0]) / L, (C[1] - A[1]) / L]; }
+// 가운데 선의 어느 쪽인가: 1 왼쪽(남), -1 오른쪽(북), 멀면 0 (빌드 스크립트용)
+export const cgcSideAt = (x, z) => { const q = locate(x, z); return q ? Math.sign(q.sd) : 0; };
 const inCross = s => { for (const [a, b] of cs) { if (s < a) return false; if (s <= b) return true; } return false; };
 
 // 수로 띠 안(벽 안쪽)인지: 지형 삼각형 제외와 소하천 수면 제외에 쓴다
 export function inCgcBand(x, z, pad = 0) { const q = locate(x, z); return !!q && Ma(q.sd) < q.hw + pad; }
+
+// 벽에서 자전거도로 바깥 끝까지: 가로수를 심지 않는다
+export function onCgcLane(x, z, pad = .5) { const q = locate(x, z); if (!q) return false; const o = D.lane?.[q.sd > 0 ? 0 : 1][Math.round(q.s / D.step)]; return Ma(q.sd) < (o ? o / 10 : q.hw) + pad; }
+
+// 자전거도로 위에 설 기둥을 보행로 쪽으로 옮길 만큼 [dx, dz], 아니면 null
+export function offCgcLane(x, z) { const q = locate(x, z), o = q && D.lane?.[q.sd > 0 ? 0 : 1][Math.round(q.s / D.step)] / 10, a = Ma(q?.sd); if (!o || a > o + .3 || a < o - 1.7) return null; const [ux, uz] = cgcDirAt(x, z), k = (o - 1.75 - a) * Math.sign(q.sd); return [-uz * k, ux * k]; }
 
 // 흩뿌린 나무 가운데 수로 안에 선 것을 뺀다: 묶음마다 행렬 16칸, 자리는 12번째와 14번째
 export function dryTrees(built) {
