@@ -85,8 +85,17 @@ GITA_SURNAME_RE = re.compile(
 _BLOCKED_NAMES_3PLUS: tuple[str, ...] = tuple(
     sorted((n for n in BLOCKED_POLITICIAN_NAMES if len(n) >= 3), key=len, reverse=True)
 )
-_BLOCKED_3PLUS_RE = re.compile("|".join(re.escape(n) for n in _BLOCKED_NAMES_3PLUS))
+_BLOCKED_3PLUS_PAT = "|".join(re.escape(n) for n in _BLOCKED_NAMES_3PLUS)
+_BLOCKED_3PLUS_RE = re.compile(_BLOCKED_3PLUS_PAT)
 _BLOCKED_NAMES_2: frozenset[str] = frozenset(n for n in BLOCKED_POLITICIAN_NAMES if len(n) <= 2)
+_BLOCKED_2CHAR_QUICK_PAT = "|".join(
+    (re.escape(n[0]) + r"\s*" + re.escape(n[1])) if len(n) == 2 else re.escape(n)
+    for n in sorted(_BLOCKED_NAMES_2)
+)
+_ARROW_UNSAFE_PROSE_PAT = (
+    r"[^가-힣0-9A-Za-z .,!?%()\"'~\-/:+]|^\s*$|\.\.\.|기타|@|(?i)https?://|\d\s*번지|\d{2,6}-\d{3,7}"
+)
+RELEASE_VERSION_RE = re.compile(r"\Av\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?\Z")
 _HANGUL_TOKEN_RE = re.compile(r"[가-힣]+")
 _FAST_SAFE_PROSE_RE = re.compile(r"\A[가-힣0-9A-Za-z .,!?%()\"'~\-/:+]+\Z")
 _NON_ALNUM_HANGUL_RE = re.compile(r"[^가-힣0-9A-Za-z]+")
@@ -220,23 +229,19 @@ def _strip_invisible_keep_boundaries(text: str) -> str:
 
 
 def _match_blocked_2char(tok: str) -> str | None:
-    if not tok:
+    if len(tok) < 2 or tok[:2] not in _BLOCKED_NAMES_2:
         return None
-    if tok in _BLOCKED_NAMES_2:
+    if len(tok) == 2:
         return tok
     if len(tok) == 3 and tok[-1] in _HONORIFIC_SUFFIXES:
-        stem = tok[:-1]
-        if stem in _BLOCKED_NAMES_2:
-            return stem
+        return tok[:2]
     for suf in _JOSA_SUFFIXES:
         if tok.endswith(suf):
-            rem = tok[:-len(suf)]
-            if len(rem) == 2 and rem in _BLOCKED_NAMES_2:
-                return rem
-            if len(rem) == 3 and rem[-1] in _HONORIFIC_SUFFIXES:
-                stem = rem[:-1]
-                if stem in _BLOCKED_NAMES_2:
-                    return stem
+            rem_len = len(tok) - len(suf)
+            if rem_len == 2:
+                return tok[:2]
+            if rem_len == 3 and tok[2] in _HONORIFIC_SUFFIXES:
+                return tok[:2]
     return None
 
 
@@ -449,7 +454,9 @@ def _validate_materialized_prose_shards(
     total_rows: int,
     core_sido: Any,
 ) -> tuple[list[Path], int]:
+    import numpy as np  # type: ignore
     import pyarrow as pa  # type: ignore
+    import pyarrow.compute as pc  # type: ignore
     import pyarrow.parquet as pq  # type: ignore
 
     prose_dir = data_dir / "ext_prose_ko"
@@ -469,7 +476,7 @@ def _validate_materialized_prose_shards(
     if missing:
         raise FileNotFoundError(f"missing prose shards in ext_prose_ko/: {missing}")
 
-    seen = bytearray((total_rows + 7) // 8)
+    seen = np.zeros(total_rows, dtype=np.bool_)
     seen_count = 0
     shard_paths: list[Path] = []
     req_cols = ["agent_id", "sido_id", *PROSE_COLUMNS]
@@ -492,35 +499,68 @@ def _validate_materialized_prose_shards(
                 if not _is_arrow_string(schema.field(col).type):
                     raise ValueError(f"{shard_path.name}: {col} must be string (got {schema.field(col).type})")
 
-            for batch in pf.iter_batches(columns=req_cols, batch_size=50_000):
+            for batch in pf.iter_batches(columns=req_cols, batch_size=100_000):
                 for c_idx, cname in enumerate(req_cols):
                     if batch.column(c_idx).null_count != 0:
                         raise ValueError(f"{shard_path.name}: NULL value in column {cname}")
-                cols = batch.to_pydict()
-                aids = cols["agent_id"]
-                sids = cols["sido_id"]
-                for i in range(len(aids)):
-                    ai = aids[i]
-                    si = sids[i]
-                    if not isinstance(ai, int) or not isinstance(si, int):
-                        raise ValueError(f"{shard_path.name}: invalid integer types at row {i}")
-                    if si != sido:
-                        raise ValueError(f"{shard_path.name}: mismatched sido_id={si} (expected {sido}) at agent_id={ai}")
-                    if ai < 0 or ai >= total_rows:
-                        raise ValueError(f"{shard_path.name}: agent_id={ai} out of bounds [0, {total_rows - 1}]")
-                    # Cross-check against core_demographics.parquet actual sido_id
-                    if int(core_sido[ai]) != sido:
+
+                aids = batch.column(0).to_numpy(zero_copy_only=False)
+                sids = batch.column(1).to_numpy(zero_copy_only=False)
+                n_b = len(aids)
+                if n_b == 0:
+                    continue
+
+                bad_sido = np.flatnonzero(sids != sido)
+                if len(bad_sido) > 0:
+                    idx = int(bad_sido[0])
+                    raise ValueError(
+                        f"{shard_path.name}: mismatched sido_id={int(sids[idx])} (expected {sido}) at agent_id={int(aids[idx])}"
+                    )
+
+                bad_oob = np.flatnonzero(aids >= total_rows)
+                if len(bad_oob) > 0:
+                    idx = int(bad_oob[0])
+                    raise ValueError(
+                        f"{shard_path.name}: agent_id={int(aids[idx])} out of bounds [0, {total_rows - 1}]"
+                    )
+
+                bad_core = np.flatnonzero(core_sido[aids] != sido)
+                if len(bad_core) > 0:
+                    idx = int(bad_core[0])
+                    ai = int(aids[idx])
+                    raise ValueError(
+                        f"{shard_path.name}: agent_id={ai} belongs to core sido_id={int(core_sido[ai])}, not {sido}"
+                    )
+
+                # Check cross-batch & intra-batch duplicate agent_ids
+                prev_seen = np.flatnonzero(seen[aids])
+                if len(prev_seen) > 0:
+                    raise ValueError(
+                        f"{shard_path.name}: duplicate agent_id={int(aids[int(prev_seen[0])])} across prose shards"
+                    )
+                if n_b > 1 and not bool(np.all(aids[1:] > aids[:-1])):
+                    uniq_vals, uniq_cnt = np.unique(aids, return_counts=True)
+                    dups = uniq_vals[uniq_cnt > 1]
+                    if len(dups) > 0:
                         raise ValueError(
-                            f"{shard_path.name}: agent_id={ai} belongs to core sido_id={int(core_sido[ai])}, not {sido}"
+                            f"{shard_path.name}: duplicate agent_id={int(dups[0])} across prose shards"
                         )
-                    byte_i = ai >> 3
-                    bit_m = 1 << (ai & 7)
-                    if seen[byte_i] & bit_m:
-                        raise ValueError(f"{shard_path.name}: duplicate agent_id={ai} across prose shards")
-                    seen[byte_i] |= bit_m
-                    seen_count += 1
-                    for col in PROSE_COLUMNS:
-                        _validate_prose_text(shard_path.name, col, ai, cols[col][i])
+                seen[aids] = True
+                seen_count += n_b
+
+                # Vectorized C++ Arrow scan across all 3 prose columns; exact Python check on any flagged row
+                for col_offset, col in enumerate(PROSE_COLUMNS, start=2):
+                    arr = batch.column(col_offset)
+                    flag = pc.match_substring_regex(arr, _ARROW_UNSAFE_PROSE_PAT)
+                    if _BLOCKED_3PLUS_PAT:
+                        norm_arr = pc.replace_substring_regex(arr, r"[^가-힣0-9A-Za-z]+", "")
+                        flag = pc.or_(flag, pc.match_substring_regex(norm_arr, _BLOCKED_3PLUS_PAT))
+                    if _BLOCKED_2CHAR_QUICK_PAT:
+                        flag = pc.or_(flag, pc.match_substring_regex(arr, _BLOCKED_2CHAR_QUICK_PAT))
+                    suspect = np.flatnonzero(flag.to_numpy(zero_copy_only=False))
+                    for idx_np in suspect:
+                        idx = int(idx_np)
+                        _validate_prose_text(shard_path.name, col, int(aids[idx]), arr[idx].as_py())
 
     if seen_count != total_rows:
         raise ValueError(f"ext_prose_ko shard union coverage mismatch: {seen_count} != {total_rows}")
@@ -546,6 +586,11 @@ def sync_card_yaml_configs(card_text: str, staged_relpaths: list[str]) -> str:
             "- config_name: showcase_prose_ko",
             "  default: true",
             "  data_files: showcase_prose_ko.parquet",
+        ])
+    if "sample_10k.parquet" in staged_set:
+        config_lines.extend([
+            "- config_name: sample_10k",
+            "  data_files: sample_10k.parquet",
         ])
     for mod in CORE_MODULES:
         if mod in staged_set:
@@ -640,6 +685,23 @@ def _place_file(src: Path, dst: Path, copy_mode: str) -> None:
         shutil.copy2(src.resolve(), dst)
 
 
+def _write_stratified_sample_parquet(showcase_path: Path, dst_path: Path, sample_rows: int) -> int:
+    import numpy as np  # type: ignore
+    import pyarrow.parquet as pq  # type: ignore
+
+    tbl = pq.read_table(showcase_path)
+    n = tbl.num_rows
+    take_n = min(max(1, int(sample_rows)), n)
+    if take_n >= n:
+        sub = tbl
+    else:
+        idx = np.linspace(0, n - 1, num=take_n, dtype=np.int64)
+        idx = np.unique(idx)
+        sub = tbl.take(idx.tolist())
+    pq.write_table(sub, dst_path, compression="zstd", compression_level=3)
+    return int(sub.num_rows)
+
+
 def validate_and_stage(
     *,
     data_dir: Path,
@@ -648,12 +710,18 @@ def validate_and_stage(
     card_path: Path,
     include_materialized_prose: bool = False,
     copy_mode: str = "symlink",
+    release_version: str | None = None,
+    sample_rows: int = 0,
 ) -> dict[str, Any]:
     import pyarrow.parquet as pq  # type: ignore
 
     validate_repo_id(repo_id)
     if copy_mode not in ("symlink", "copy"):
         raise ValueError(f"invalid copy_mode: {copy_mode}")
+    if release_version is not None and not RELEASE_VERSION_RE.match(release_version):
+        raise ValueError(f"invalid release_version (expected vX.Y.Z): {release_version!r}")
+    if int(sample_rows) < 0:
+        raise ValueError(f"sample_rows must be >= 0 (got {sample_rows})")
 
     data_dir_resolved = Path(data_dir).resolve()
     if not data_dir_resolved.is_dir():
@@ -755,6 +823,17 @@ def validate_and_stage(
         _place_file(src, stage_resolved / rel, copy_mode)
         staged_files.append(rel)
 
+    actual_sample_rows = 0
+    if int(sample_rows) > 0:
+        actual_sample_rows = _write_stratified_sample_parquet(
+            showcase_path, stage_resolved / "sample_10k.parquet", int(sample_rows)
+        )
+        staged_files.append("sample_10k.parquet")
+
+    if release_version is not None:
+        (stage_resolved / "VERSION").write_text(f"{release_version}\n", encoding="utf-8")
+        staged_files.append("VERSION")
+
     # Write YAML-synced README.md (card) and standalone Python helper modules into staging dir
     synced_card = sync_card_yaml_configs(card_text, staged_files)
     (stage_resolved / "README.md").write_text(synced_card, encoding="utf-8")
@@ -767,19 +846,19 @@ def validate_and_stage(
         shutil.copy2(helper_src, stage_resolved / helper_name)
         staged_files.append(helper_name)
 
-    # Emit clean SHA256SUMS inside stage_dir covering all staged files
+    # Emit clean SHA256SUMS inside stage_dir covering all staged files (reusing verified hashes)
     sum_lines: list[str] = []
     total_staged_bytes = 0
     for rel in sorted(set(staged_files)):
         fp = stage_resolved / rel
-        digest = sha256_file(fp)
+        digest = verified_sums[rel] if (verified_sums is not None and rel in verified_sums) else sha256_file(fp)
         total_staged_bytes += fp.stat().st_size
         sum_lines.append(f"{digest}  {rel}\n")
     sums_out = stage_resolved / "SHA256SUMS"
     sums_out.write_text("".join(sum_lines), encoding="utf-8")
     total_staged_bytes += sums_out.stat().st_size
 
-    return {
+    out: dict[str, Any] = {
         "ok": True,
         "repo_id": repo_id,
         "data_dir": str(data_dir_resolved),
@@ -793,6 +872,11 @@ def validate_and_stage(
         "staged_total_bytes": total_staged_bytes,
         "staged_files": sorted(set(staged_files)) + ["SHA256SUMS"],
     }
+    if release_version is not None:
+        out["release_version"] = release_version
+    if actual_sample_rows > 0:
+        out["sample_rows"] = actual_sample_rows
+    return out
 
 
 def upload_staged_dir(
@@ -801,6 +885,8 @@ def upload_staged_dir(
     repo_id: str,
     private: bool = False,
     num_workers: int = 4,
+    release_version: str | None = None,
+    create_tag: bool = False,
 ) -> dict[str, Any]:
     from huggingface_hub import HfApi  # type: ignore
 
@@ -819,14 +905,29 @@ def upload_staged_dir(
             repo_id=repo_id,
             repo_type="dataset",
             folder_path=str(stage_dir),
-            commit_message="Upload KO-Personas-Full-51M v1.2 modular release",
+            commit_message=f"Upload KO-Personas-Full-51M {release_version or 'v1.0.0'} modular release",
         )
         method = "upload_folder"
-    return {
+
+    tag_created: str | None = None
+    if create_tag and release_version:
+        api.create_tag(
+            repo_id=repo_id,
+            tag=release_version,
+            repo_type="dataset",
+            tag_message=f"KO-Personas-Full-51M {release_version} modular release",
+            exist_ok=True,
+        )
+        tag_created = release_version
+
+    res: dict[str, Any] = {
         "uploaded": True,
         "method": method,
         "url": f"https://huggingface.co/datasets/{repo_id}",
     }
+    if tag_created is not None:
+        res["tag"] = tag_created
+    return res
 
 
 def run_cli(argv: list[str] | None = None) -> int:
@@ -842,6 +943,9 @@ def run_cli(argv: list[str] | None = None) -> int:
         help="Path to Hugging Face dataset card Markdown file",
     )
     ap.add_argument("--include-materialized-prose", action="store_true", help="Include ext_prose_ko/sido_00..16.parquet shards")
+    ap.add_argument("--release-version", default=None, help="Semantic release tag written to VERSION (e.g. v1.0.0)")
+    ap.add_argument("--create-tag", action="store_true", help="Create a Hugging Face git tag matching --release-version after upload")
+    ap.add_argument("--sample-rows", type=int, default=0, help="Write compact stratified sample_10k.parquet slice from showcase (e.g. 10000)")
     ap.add_argument("--dry-run", action="store_true", help="Validate and stage offline without uploading to Hugging Face")
     ap.add_argument("--copy-mode", choices=["symlink", "copy"], default="symlink", help="How to place Parquet files in stage-dir")
     ap.add_argument("--num-workers", type=int, default=4, help="Parallel workers for upload_large_folder")
@@ -865,6 +969,8 @@ def run_cli(argv: list[str] | None = None) -> int:
             card_path=Path(args.card),
             include_materialized_prose=args.include_materialized_prose,
             copy_mode=args.copy_mode,
+            release_version=args.release_version,
+            sample_rows=args.sample_rows,
         )
         summary["dry_run"] = bool(args.dry_run)
         if not args.dry_run:
@@ -873,6 +979,8 @@ def run_cli(argv: list[str] | None = None) -> int:
                 repo_id=args.repo_id,
                 private=args.private,
                 num_workers=args.num_workers,
+                release_version=args.release_version,
+                create_tag=args.create_tag,
             )
             summary.update(upload_res)
         print(json.dumps(summary, ensure_ascii=False, indent=2))
