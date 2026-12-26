@@ -18,6 +18,7 @@ import { dentalShown, dentalWon, scalePaid } from '../lib/dental-copay.js';
 import { rxHas, rxPaid, rxWon } from '../lib/prescription.js';
 import { postWon } from '../lib/post-rates.js';
 import { createPostOffice } from './post-office.js';
+import { createLibraryDesk } from './library-desk.js';
 import { logSpend } from '../lib/spend-log.js';
 import { LOTTO, lottoDrawOf, lottoNet, lottoOnSale, lottoPrize, lottoRank } from '../lib/lotto.js';
 import { restEv, restFront } from '../lib/ev-charge.js';
@@ -691,6 +692,9 @@ export async function createCityInteract(g) {
   // 우체국 창구, 우체통(post-office.js): 부친 우편은 근무일로 세어 닿고, 등기는 배달되면 알린다
   const post = createPostOffice({ who: rxId, sido: () => regionSido(st.pos), hour: () => hourNow() % 24, say: s => g.toast(s, true), pay: (n, s) => pay(n, s, null, null, null, null, true), T });
   setInterval(post.tick, 5000)?.unref?.();
+  // 도서관(library-desk.js): 빌린 책은 반납일까지 돌려준다. 늦으면 그 일수만큼 못 빌린다
+  const library = createLibraryDesk({ who: rxId, say: s => g.toast(s, true), T });
+  setInterval(library.tick, 5000)?.unref?.();
   const checkDone = name => { if (post.sent(name)) return; if (rxPaid(name, rxId())) g.toast(T.rxGot, true); if (scalePaid(name, rxId())) g.toast(T.scaleUsed, true); const left = chunaPaid(name, rxId()); if (left != null) g.toast(left ? fmt(globalThis.__i18n?.tr?.(T.chunaLeft) ?? T.chunaLeft, { n: left }) : T.chunaOut, true); if (name !== J.checkup?.name) return; try { const d = JSON.parse(localStorage.getItem(CK_KEY)) || {}; d[g.npc?.()?.life?.n?.uuid || 'me'] = yNow(); localStorage.setItem(CK_KEY, JSON.stringify(d)); } catch {} };
   // 지방 개인서비스 값(J.svcRegion.kinds: 미용, 목욕, 세탁, 노래방 등): 서울 값 x 그 시도 외식 물가 비(MEAL_BY, 추정). 공공 요금, 진료비, 물건 값은 그대로
   //   시도 표(J.svcRegion.by: 참가격 개인서비스요금 2026-07 [세탁, 숙박, 이용, 미용, 목욕])가 있으면 그 비(svcRatio), 없으면 외식 물가 비
@@ -1100,7 +1104,7 @@ export async function createCityInteract(g) {
       if (!c.inRoom && J.rooms[k] && isOpen(k, c)) return enter(c);
       if (c.inRoom && k === 'kara') return songMenu();
       if (k === 'info') { placeInfo(link, '🏬 ' + c.name); return show('🏬 ' + c.name, J.cat[c.cat] || '', [], link); }
-      if (!isOpen(k, c)) { const ok = J.open[subKind(k, J, c.name)] || J.open[k], s = hoursFor(k, acadJ(k), Date.now(), c.name + '@' + Math.round(c.x) + ',' + Math.round(c.z)), lb = lunchOf(k, Date.now(), c.name + '@' + Math.round(c.x) + ',' + Math.round(c.z)), hn = hourNow(); if (s && lb && hn >= lb[0] && hn < lb[1] && hn >= s[0] && hn < s[1]) return show(c.icon + ' ' + c.name, fmt(LUNCH[k] ? T.closedLunch : T.closedBreak, { a: lb[0], b: lb[1] }), [], link); return show(c.icon + ' ' + c.name, s === null && martOff(subKind(k, J, c.name), undefined, undefined, c.name + '@' + Math.round(c.x) + ',' + Math.round(c.z)) ? fmt(T.closedMart, { d: martRuleOf(c.name + '@' + Math.round(c.x) + ',' + Math.round(c.z)).say, a: ok[0], b: ok[1] % 24 }) : s === null && weeklyOff(k, c.name + '@' + Math.round(c.x) + ',' + Math.round(c.z)) ? fmt(T.closedWeekly, { a: ok[0], b: ok[1] % 24 }) : s === null ? fmt(T.closedDay, { a: ok[0], b: ok[1] % 24 }) : fmt(T.closed, { a: s[0], b: s[1] % 24 }), [], link); }
+      if (!isOpen(k, c)) { const ok = J.open[subKind(k, J, c.name)] || J.open[k], s = hoursFor(k, acadJ(k), Date.now(), c.name + '@' + Math.round(c.x) + ',' + Math.round(c.z)), lb = lunchOf(k, Date.now(), c.name + '@' + Math.round(c.x) + ',' + Math.round(c.z)), hn = hourNow(); if (s && lb && hn >= lb[0] && hn < lb[1] && hn >= s[0] && hn < s[1]) return show(c.icon + ' ' + c.name, fmt(LUNCH[k] ? T.closedLunch : T.closedBreak, { a: lb[0], b: lb[1] }), [], link); return show(c.icon + ' ' + c.name, s === null && martOff(subKind(k, J, c.name), undefined, undefined, c.name + '@' + Math.round(c.x) + ',' + Math.round(c.z)) ? fmt(T.closedMart, { d: martRuleOf(c.name + '@' + Math.round(c.x) + ',' + Math.round(c.z)).say, a: ok[0], b: ok[1] % 24 }) : s === null && weeklyOff(k, c.name + '@' + Math.round(c.x) + ',' + Math.round(c.z)) ? fmt(T.closedWeekly, { a: ok[0], b: ok[1] % 24 }) : s === null ? fmt(T.closedDay, { a: ok[0], b: ok[1] % 24 }) : fmt(T.closed, { a: s[0], b: s[1] % 24 }), k === 'lib' ? library.returnRow(c, true) : [], link); }
       const meal0 = J.meal[k], E = window.__game?.econ, ec = E?.shopLine?.(c); // 경제 시뮬레이션: 외식 물가 지수와 가게 추정치
       // 식당 안: 자리에 앉아 메뉴판에서 고르면 홀 직원이 주문을 받고 음식을 가져온다. 돈은 다 먹고 계산대에서 (한국 식당 대부분이 후불)
       const tab = inside?.tab, { mk, items, specialty } = meal0 ? menuAt(c) : {};
@@ -1146,7 +1150,7 @@ export async function createCityInteract(g) {
       if (k === 'hosp' && (mk2 === 'hosp' || mk2 === 'er') && fluOn()) rows.push([T.fluAsk, null, () => { g.toast(T.fluTip); return true; }]); // 인플루엔자 유행주의보 기간(J.flu, 질병관리청)
       if (k === 'pharm' && rxHas(rxId())) rows.unshift(...buy('rx', c.icon, '', k, c.name)); // 쓸 수 있는 처방전이 있을 때만
       if (k === 'pharm') rows.push([T.pharmAsk, null, () => { g.toast(T.pharmTip); return true; }]); // 처방전 사용기간(흔히 3일), 공공심야약국(NIGHT_PHARM)
-      if (k === 'lib') rows.push([T.libAsk, null, () => { g.toast(T.libTip); return true; }]); // 책이음 서비스(국립중앙도서관), 흔한 대출 규칙
+      if (k === 'lib') rows.splice(0, rows.length, ...library.rows(c, rows), [T.libAsk, null, () => { g.toast(T.libTip); return true; }]); // 책이음 서비스(국립중앙도서관), 흔한 대출 규칙
       if (k === 'civic') rows.push([T.civicAsk, null, () => { g.toast(T.civicTip); return true; }]); // 주민등록법: 전입신고 14일 안
       if (k === 'civic') { const fc = g.weather?.()?.feelsC; if (fc >= 33 || fc <= -12) rows.push([fc >= 33 ? T.civicHeatAsk : T.civicColdAsk, null, () => { g.toast(fc >= 33 ? T.civicHeat : T.civicCold); dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'shelter', icon: fc >= 33 ? '🧊' : '♨️' } })); return true; }]); } /* 쉼터에서 쉬면 깃든 시민 기운 +10 (life.json acts.shelter) */ // 체감 33도 이상, -12도 이하인 날: 행정복지센터는 무더위쉼터, 한파쉼터 (전국 무더위쉼터 약 9만 3천 곳, 2026 보도)
       if (k === 'bank' && mk2 !== 'post') rows.push([T.bankAsk, null, () => { g.toast(T.bankTip); return true; }]); // 전기통신금융사기: 지급정지 요청
@@ -1168,7 +1172,7 @@ export async function createCityInteract(g) {
       if (talk) rows.splice(1,0,talk);
       { const k0 = c.inRoom && live() && inside.people.crew.keeper; if (k0?.c) rows.push([T.talkStaff, null, () => { k0.talkT = 6; g.npc?.()?.openDrawer?.(k0.c.uuid); return true; }]); }
       const heading = usual >= 0 ? fmt(T.usualDish,{s:drink}) : J.cat[c.cat] || '';
-      return show(c.icon + ' ' + c.name, [heading + (ec ? ', ' + ec : ''), ...(mk2 === 'post' ? post.lines() : [])], rows, link);
+      return show(c.icon + ' ' + c.name, [heading + (ec ? ', ' + ec : ''), ...(mk2 === 'post' ? post.lines() : k === 'lib' ? library.lines() : [])], rows, link);
     },
     conv: c => show(c.icon + ' ' + fmt(T.conv, { s: g.guAt(c.x, c.z) || '' }), '', [...buy('conv', c.icon), atm()]),
     ramen: c => show(c.icon + ' ' + c.label, '', buy('ramen', c.icon)),
