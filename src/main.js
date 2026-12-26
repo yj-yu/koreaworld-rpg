@@ -659,7 +659,7 @@ async function land(x, z, label, options, onP) {
 map.suggest = q => ensureSearch().then(s => s.suggest(q)).catch(() => []);
 map.preview = (...args) => ensureUi().then(ui => ui.preview(...args));
 map.onPick = async (x, z, label, row) => {
-  // Players choose a destination and jump from its card (public/ui/map-place.js mp-warp). One press that jumps at once stays for development: set __koopTeleport in the console.
+  // Players choose a destination (public/ui/map-place.js). One press that jumps at once stays for development: set __koopTeleport in the console.
   if (!globalThis.__koopTeleport) return void hud?.then(() => window.__game.screens?.place.choose(x, z, label));
   // Suggestion rows come from the already loaded search manager.
   const visit = row && (() => R.search.visit(row));

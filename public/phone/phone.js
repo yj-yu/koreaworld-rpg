@@ -822,6 +822,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       }, 'g') : m(T.rentFar));
       return roadView() + top + ns.map(([d, s]) => row('🚲', s.name, f('bikes', { r: dir(s), n: 3 + hash(s.name + new Date().getHours()) % 12 }), dist(d), () => setNav(s), 'data-pl data-ko')).join('') + note(T.bikeNote);
     }],
+    suit: [() => ''], // no page of its own: go() puts the suit on
     taxi: [() => {
       if (trip) {
         const J = trip.job, s = J?.state, on = !J || /board|rid|leav/.test(s);
@@ -1103,12 +1104,13 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     set: 'M4 7h8m5 0h3M4 17h3m5 0h8M17 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0m-5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
     news: 'M4 4h13v16H4zM17 9h4v9q0 2-4 2M8 8h5m-5 4h5m-5 4h3',
     life: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 14q4 6 8 0M9 9v1m6-1v1',
+    suit: 'M14.3 4.6a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 1 1 4.6 0M9.5 9h5l7.5 4.5-6.5 1 1.5 7-5-4.5-5 4.5 1.5-7-6.5-1Z',
     space: 'M3 21l3-6m3 3-2 3m-3-9 3-5 4 1M12 20l5-3-1-4M7 13Q13 3 21 3q0 8-10 14zM15 9h.3',
     world: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3q-8 9 0 18 8-9 0-18',
   };
   const glyph = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[id === 'pop' ? 'citizens' : id] || paths.world}"/></svg>`;
   const folders = [
-    ['교통', 'sub', ['sub', 'smap', 'bus', 'bike', 'taxi']],
+    ['교통', 'sub', ['sub', 'smap', 'bus', 'bike', 'taxi', 'suit']],
     ['생활', 'home', ['home', 'food', 'job', 'music', 'wx', 'life', 'psy', 'set']],
     ['소셜', 'citizens', ['citizens', 'feed']],
     ['세계', 'world', []],
@@ -1266,6 +1268,11 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (!open) toggle(true);
     if (id && !J.dock.includes(id)) {
       sv.recent = [id, ...(sv.recent || []).filter(k => k !== id)].slice(0, 4); save();
+    }
+    if (id === 'suit') {
+      close();
+      const no = st.metro || st.airRide || D.body.matches('.ci-inside,.hm-in') || !['walk', 'fly'].includes(st.mode);
+      return no ? toast('지금은 슈트를 입을 수 없어요', true) : dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', key: 'g', bubbles: true }));
     }
     if (id !== cur) {
       chatU = subTarget = destination = pick = null;
