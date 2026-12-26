@@ -20,7 +20,7 @@ const centre=pts=>[0,1].map(axis=>pts.reduce((s,v,i)=>s+(i%2===axis?v:0),0)*2/pt
 
 // parcels: [{index, was, key, h, pts?, earlier?}] of one tile. key is the hash of the source record.
 // earlier is the height an older version of the generator gave the lot.
-function lowerParcels({tile,parcels},manifest,updates) {
+export function lowerParcels({tile,parcels},manifest,updates) {
   const info=manifest.chunks[tile.replace('_',',')], path='chunks/'+info.file;
   const raw=read(path), {tx,tz,buildings,roads}=decodeChunk(raw);
   const encode=()=>Buffer.from(encodeChunk(tx,tz,buildings,roads));
