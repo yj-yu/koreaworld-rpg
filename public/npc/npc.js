@@ -656,10 +656,16 @@ export function createNpcManager(
             let vx = 0, vz = 0, sy = -1e9, lw = 0;
             // Sparse offsets in metres at the shelter and the path light.
             if (path) cands[0][0] = path[2]?.[i+','+j] || 0;
-            for (const [off, w2] of cands) {
+            let track = null; // the pavement here is a cycle track (surveyed, public/structs/footways): look for a place beside it first
+            for (let n = 0; n < cands.length + (track ? 7 : 0); n++) {
+              const [off, w2] = cands[n] || [hw + 2.4 + (n - cands.length) * .7, .3];
               const tx2 = bx + nx * off, tz2 = bz + nz * off, y2 = pw ? heightAt(tx2, tz2) : swA(tx2, tz2);
-              if (pw ? rfA(tx2, tz2) <= -1e8 && coverAt(tx2, tz2) !== 3 : y2 > -1e8 && swA(tx2 + nx * .22, tz2 + nz * .22) > -1e8 && swA(tx2 - nx * .22, tz2 - nz * .22) > -1e8 && rfA(tx2, tz2) <= -1e8 && coverAt(tx2, tz2) !== 3) { vx = tx2; vz = tz2; sy = y2; lw = w2; break; }
+              if (pw ? rfA(tx2, tz2) <= -1e8 && coverAt(tx2, tz2) !== 3 : y2 > -1e8 && swA(tx2 + nx * .22, tz2 + nz * .22) > -1e8 && swA(tx2 - nx * .22, tz2 - nz * .22) > -1e8 && rfA(tx2, tz2) <= -1e8 && coverAt(tx2, tz2) !== 3) {
+                if (reg && !pw && coll.onTrack?.(tx2, tz2, .2)) { track ||= [tx2, tz2, y2, w2]; continue; }
+                vx = tx2; vz = tz2; sy = y2; lw = w2; break;
+              }
             }
+            if (sy <= -1e8 && track) [vx, vz, sy, lw] = track; // a path shared with bicycles over its whole width
             if (deck && sy > -1e8 && lowHeadroom(vx, vz)) sy = -1e9;
             if (sy <= -1e8) { if (reg && raw.length) gap = 1; else flush(); continue; }
             const last = raw.at(-1), ds = last ? d2(vx, vz, last[0], last[1]) : 0;
@@ -2550,7 +2556,7 @@ export function createNpcManager(
       if (ambE.pave(x - nx * (b + .35), z - nz * (b + .35), open)) b += .35;
       return [a, b];
     },
-    pave: (x, z, open) => { const k = coll.kindAt?.(x, z); return k === 2 || open === 2 ? (k === 1 || k === 2) && !(rfA(x, z) > -1e9) && !coll.inTrafficLane?.(x, z, heightAt(x, z)) : !!open && k === 0 && coverAt?.(x, z) === 0 && !(rfA(x, z) > -1e9); },
+    pave: (x, z, open) => { const k = coll.kindAt?.(x, z); if (k === 2 && coll.onTrack?.(x, z)) return false; return k === 2 || open === 2 ? (k === 1 || k === 2) && !(rfA(x, z) > -1e9) && !coll.inTrafficLane?.(x, z, heightAt(x, z)) : !!open && k === 0 && coverAt?.(x, z) === 0 && !(rfA(x, z) > -1e9); },
     // Paving a landmark lays over the ground counts too (plaza flagstones, meta.plat d, and walkable steps), as it does for the player
     // and the near citizens (groundAt): a square has no kerbed pavement, so the far crowd stood on the terrain under the paving, shoes
     // and contact shade hidden (Gwanghwamun Square .13 m). Only a top within .6 m above the pavement or terrain: no terrace, no deck.

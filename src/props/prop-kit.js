@@ -17,7 +17,7 @@ export function makeBlocker(manifest, streamer, coll, margin, collR = () => 0.3)
   const gates = TIME_MACHINE_RECONSTRUCTIONS.map(g => ({ x: toX(g.lon), z: toZ(g.lat) }));
   const probe = { x: 0, z: 0 };
   return (x, z, clearance = margin) => {
-    if (!streamer.hasTerrainAt(x, z) ||
+    if (!streamer.hasTerrainAt(x, z) || coll.onTrack?.(x, z, .25) ||
         inLm(x, z, clearance) ||
         campuses.some(poly => pointInPoly(x, z, poly)) ||
         gates.some(g => Math.abs(x - g.x) < 14 && Math.abs(z - g.z) < 6)) return true;

@@ -1,11 +1,20 @@
-// Direction arrows on the lanes of Seoul, one 5 m mark for each point of the city survey (A055_P).
-// The survey gives the place, the heading and the kind. The outline of each kind is an estimate.
+// Direction arrows on the lanes, one 5 m mark for each point of the city survey of Seoul (A055_P) and each arrow of the
+// NGII HD road map elsewhere (B3). The survey gives the place, the heading and the kind. The outline of each kind is an estimate.
 export const LENGTH=5;
 // Where each surveyed kind points: 1 ahead, 2 left, 4 right, 8 back. Yield signs and bicycles are not drawn yet.
 const WAYS=[1,2,4,3,5,8,10,6,7,9];
+// 12 and 13 send traffic into the lane on the left or right (B3 5431, 5432): one straight arrow, painted across the lane at an
+// angle. In the survey half of them lean by 28 to 36 degrees to the left, or 26 to 29 to the right. Degrees, right is positive.
+export const LEAN={12:-32,13:28};
+function leaning(degrees) {
+  const s=Math.sin(degrees*Math.PI/180),c=Math.cos(degrees*Math.PI/180),half=LENGTH/2;
+  const at=(x,y)=>[x*c+(y-half)*s,half-x*s+(y-half)*c];
+  return [[at(-.1,.1),at(.1,.1),at(.1,3.3),at(-.1,3.3)],[at(-.33,3.3),at(.33,3.3),at(0,4.9)]];
+}
 
 // Convex outlines in metres as the driver sees them, across to the right and up the lane from the near end.
 export function arrowShapes(kind) {
+  if(LEAN[kind])return leaning(LEAN[kind]);
   const ways=WAYS[kind];
   if(!ways)return [];
   const on=way=>(ways&way)>0, shapes=[], pen=.1;

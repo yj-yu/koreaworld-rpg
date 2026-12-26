@@ -143,7 +143,8 @@ export function outside(buffers, decode, contains, bounds, grid) {
 // One sidewalk strip about to be drawn: q its centreline points (along the road), s its side (+1 left of q, -1 right), w its
 // width, hw half the carriageway width, ry the road lift, col the asphalt colour, wi the road's index. Draws the corner
 // halves at both ends and returns q cut back to where each drawn fillet starts.
-export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
+// ends(q, s, e): the measured width at an end (public/structs/footways), where it differs from w.
+export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit, ends) {
   if (!B) return q;
   if (s<0 && wi===innerWalk) return [];
   const gate=s===1 && verge?.[4];
@@ -167,7 +168,7 @@ export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
     // reaches the side road and owns its corner.
     if(east && e && reach>250)continue;
     if (abs(reach - 250) < 2 || reach > 315) continue;
-    const E = { k: [p[0] + mx * hw, p[1] + mz * hw], d: e ? [ax, az] : [-ax, -az], m: [mx, mz], w, W: hw * 2, ry, col, wi };
+    const E = { k: [p[0] + mx * hw, p[1] + mz * hw], d: e ? [ax, az] : [-ax, -az], m: [mx, mz], w: ends?.(out, s, e) ?? w, W: hw * 2, ry, col, wi };
     const near = [];
     for (const f of [0, .5, 1]) for (const g of nbHit.at(E.k[0] + E.d[0] * MAX_REACH * f, E.k[1] + E.d[1] * MAX_REACH * f)) near.push([g[0], g[1], g[2], g[3], g[4], -1]);
     // The cut can lie metres beyond the nominal tile edge. An exact
@@ -186,8 +187,8 @@ export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
     // Two roads that part at a sharp angle leave a tight curve. A pavement wider than its radius still turns there if it has room to
     // narrow on the way: without the corner bare ground ran out to a point between the roads.
     if (!c || c.R0 < c.wm + .3) continue;
-    const tight = c.R0 < w + .3;
-    if (tight && w - c.wm > c.t - c.Lt0) continue;
+    const tight = c.R0 < E.w + .3;
+    if (tight && E.w - c.wm > c.t - c.Lt0) continue;
     const check = reach > 250;
     if (check && (!c.neighbour || !nbHit.outside)) continue;
     const cut = c.Lt0 - c.t;
@@ -196,6 +197,7 @@ export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
       q2 = trim(out, e, cut);
       if (!q2) continue;
       E.k = [c.K[0] - E.d[0] * c.Lt0, c.K[1] - E.d[1] * c.Lt0]; c.t = c.Lt0;
+      if (ends) E.w = ends(q2, s, e) ?? w;
     }
     const key = round(E.k[0] * 4) + ',' + round(E.k[1] * 4) + ',' + round(c.K[0] * 4) + ',' + round(c.K[1] * 4);
     if (D.has(key)) continue;
@@ -203,7 +205,7 @@ export function strip(q, s, w, hw, ry, col, wi, street, hitsBldg, nbHit) {
     if (!g0) continue;
     let g = g0;
     if (c.Lt < c.Lt0) {
-      const R = max(c.R, (tight ? c.wm : max(w, c.wm)) + .3);
+      const R = max(c.R, (tight ? c.wm : max(E.w, c.wm)) + .3);
       g = fit(half(E, { ...c, R, Lt: R / c.tn }), street, hitsBldg, nbHit) || g0;
     }
     if (check && (nbHit.outside(c.K,g) || g.some(([x,z,u,v,w]) =>

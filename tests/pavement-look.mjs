@@ -17,8 +17,9 @@ const check = (ok, text) => { console.log(`[${ok ? 'PASS' : 'FAIL'}] ${text}`); 
 const nums = s => s.split(',').map(Number);
 
 // 1. tone
-const tint = walk.match(/vec3 wCol=vColor\.rgb\*\(kind<1\.5\?vec3\(([\d.,]+)\):vec3\(([\d.,]+)\)\)\*\(\.91\+\.18\*mac\)\*block;/);
+const tint = walk.match(/vec3 wCol=paving\*\(kind<1\.5\?vec3\(([\d.,]+)\):vec3\(([\d.,]+)\)\)\*\(\.91\+\.18\*mac\)\*block;/);
 assert.ok(tint, 'pavement tint by kind of paving');
+assert.match(walk, /vec3 paving=tracked\?vec3\([\d.,]+\):vColor\.rgb;/, 'paving without a cycle track keeps its vertex colour');
 const lum = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2], spread = c => (Math.max(...c) - Math.min(...c)) / lum(c);
 const block = nums(tint[1]).map((t, i) => t * SIDE[i]), stone = nums(tint[2]).map((t, i) => t * SIDE[i]);
 check(lum(block) >= .2 && lum(block) <= .3, `concrete block albedo ${lum(block).toFixed(3)} is that of aged concrete (.20 to .30), was ${lum(SIDE).toFixed(3)}`);

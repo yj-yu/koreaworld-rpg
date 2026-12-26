@@ -3,6 +3,7 @@
 //     나머지는 큰길 직진에 준다. 삼거리의 갈라져 나온 길은 마주 오는 차가 없어 직진과 좌회전을 나누지 않는다.
 //  2) 연동: 앞 신호를 녹색에 떠난 차가 다음 신호도 녹색에 지나도록 시작 시각(L[4])을 큰길을 따라 맞춘다.
 //  3) 서울 밖은 플레이어가 움직이면 길 그래프를 다시 만든다. 한 번 정한 신호는 자리로 기억해 그대로 두고 새로 생긴 신호만 거기에 맞춘다(createRegionPlan).
+//  4) 서울 밖 실측 신호(signal-survey)는 자리와 좌회전 화살표 유무만 측량값이고 주기, 배분, 연동은 똑같이 추정이다.
 // 쓰는 곳: src/traffic/index.js(fuseSignals 다음과 refreshRegional), 값을 읽는 곳: src/traffic/signals.js. 시험: tests/signal-plan.mjs, tests/signal-plan-regional.mjs
 const CYCLE = 42, HALF = CYCLE / 2;
 // 건너는 쪽의 몫(s): 보행 녹색 10.5초 + 황색과 전적색 4초. 삼거리의 갈라져 나온 길은 차도 빠져야 해서 조금 더 준다.
@@ -60,13 +61,18 @@ export function* planSignals({ edges, nodes, lights }, inBox, first = 0, kept = 
   for (const [lid, a] of arms) {
     // 다른 축에 차가 다니는 큰길이 없으면(골목, 횡단보도) 이쪽이 큰길이다
     const L = lights[lid];
+    if (L.fx) continue; // 점멸등에는 주기가 없다
     if (kept?.(L)) { fixed.add(lid); continue; }
     // 서울 밖은 자리도 추정이라 큰길과 한 차로 길의 사거리가 많다. 이때는 큰길에 더 준다
     const thin = L.est ? [a[4] < NARROW, a[5] < NARROW] : [false, false];
     const main = !(a[2] || a[3]) ? 0 : !(a[0] || a[1]) ? 1 : a[0] ? (a[2] ? thin[0] === thin[1] ? -1 : thin[0] ? 1 : 0 : 0) : a[2] ? 1 : -1;
-    L.s1 = HALF; L.na = L.est ? (a[4] < PERMISSIVE) + (a[5] < PERMISSIVE) * 2 : 0;
+    // 실측 신호는 좌회전 화살표 등이 있는 축을 안다(L.sk: 측량한 축, L.sna: 그 가운데 화살표가 없는 축). 게임 길이 한 방향 한 차로면 좌회전을 기다릴 자리가 없어 비보호로 둔다
+    const open = ax => L.sk >> ax & 1 ? NARROW : PERMISSIVE;
+    L.s1 = HALF; L.na = L.est ? (a[4] < open(0)) + (a[5] < open(1)) * 2 | L.sna : 0;
     if (main < 0) continue;
     const stem = a[(1 - main) * 2 + 1] && !a[(1 - main) * 2], side = stem || a[(1 - main) * 2] ? STEM_S : CROSS_S;
+    // 건너는 축에도 화살표 등이 있으면 직진과 좌회전을 나눌 시간이 있어야 해서 반반으로 둔다
+    if (L.sk >> 1 - main & 1 && !stem && !(L.na >> 1 - main & 1)) continue;
     L.s1 = main ? side : CYCLE - side;
     L.na |= 2 - main; // 건너는 축에는 따로 둔 좌회전 신호가 없다
     L.stem = stem ? 2 - main : 0;
@@ -147,7 +153,7 @@ export function createRegionPlan() {
       const d = Math.hypot(q.x - L[0], q.z - L[1]);
       if (d < bd) { bd = d; m = q; }
     }
-    if (!m || (m.flags ^ L[6]) & 3) return false;
+    if (!m || (m.flags ^ L[6]) & 3 || m.sv !== (L.sv | 0)) return false;
     const turned = Math.abs(m.ux * L[2] + m.uz * L[3]) < Math.SQRT1_2, swap = v => turned ? v >> 1 | (v & 1) << 1 : v;
     L.s1 = turned ? CYCLE - m.s1 : m.s1; L.na = swap(m.na); L.stem = swap(m.stem);
     L[4] = turned ? mod(m.off - m.s1, CYCLE) : m.off;
@@ -159,7 +165,7 @@ export function createRegionPlan() {
     do r = run.next(); while (!r.done);
     for (const lid of r.value.lights.keys()) {
       const L = graph.lights[lid], k = key(Math.floor(L[0] / CELL), Math.floor(L[1] / CELL));
-      const m = { x: L[0], z: L[1], ux: L[2], uz: L[3], flags: L[6], s1: L.s1, na: L.na, stem: L.stem || 0, off: L[4] }, a = seen.get(k);
+      const m = { x: L[0], z: L[1], ux: L[2], uz: L[3], flags: L[6], s1: L.s1, na: L.na, stem: L.stem || 0, off: L[4], sv: L.sv | 0 }, a = seen.get(k);
       if (!a) seen.set(k, [m]); else { const at = a.findIndex(q => Math.hypot(q.x - m.x, q.z - m.z) < 3); if (at < 0) a.push(m); else a[at] = m; }
     }
     return r.value;

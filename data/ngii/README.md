@@ -91,6 +91,71 @@ Rebuild from `survey-3d` with `node scripts/build-toll-gates.mjs`, `node scripts
   every parking bay, the place of toilets, pumps, chargers and signs, and what is asphalt inside a service area.
 - Left out: islands that would stand where the traffic of the game drives, because its road there is narrower or runs elsewhere, and
   plazas or rest areas without a road of the game.
+### Roundabouts and safety zones outside Seoul
+
+`public/data/regional-roundabouts.bin` (2.6 KB) holds 161 roundabouts, `public/data/safety-zones/*.bin` (99 KB) 2,088 painted
+safety zones (103,000 m2). Rebuild after a change of `public/korea/r_*.bin`, in this order, or add `--check`:
+`node scripts/build-regional-roundabouts.mjs`, then `node --max-old-space-size=6000 scripts/build-safety-zones.mjs`.
+The rules are in `scripts/lib/roundabouts/` and `scripts/lib/safety-zones/`, the parts the game runs in
+`public/structs/roundabouts/` and `public/structs/safety-zones/`.
+
+- Measured: centre, lanes and radii of a roundabout, from A2 links between A1 nodes of type 10 and the B2 lines around them
+  (156 inner and 155 outer edges; the rest is half a lane beside the lane centre). Outline and colour of a zone, from B2 531.
+- Estimated: the height and grass of the central island, and the strokes in a zone (direction, width, spacing). Whether a zone
+  has a raised kerb is not in the data, so every zone is paint and never blocks a car.
+- The roads of the game are cut at the circulating lane when a tile is read. The road tiles themselves stay as they are.
+- Left out: 60 roundabouts (20 in Seoul, 26 with an underpass or ramp the game draws on the ground, 14 without roads), and
+  zones away from the roads of the game (2,845), where its cars drive on estimated lanes (907), or on another level (197).
+- A3 has no interior rings to use: 2 of 16,113 sections have one, both slivers under 1 m2.
+### Arrows and lines outside Seoul
+
+`public/data/road-marks/*.bin` holds what the lane tiles leave out: 252,630 lane arrows (B3), 3,714 km of no lane change lines
+(506), 657 km of bus lane lines (504), 5,659 km of kerb lines (515, and 505 where yellow) and 4.5 km of reversible lanes (5011).
+Rebuild with `node --max-old-space-size=6000 scripts/build-regional-marks.mjs --root=survey-3d`, or add `--check`. The rules are in
+`scripts/lib/regional-marks/`, the part the game runs in `public/traffic-ext/road-marks/`.
+
+- Measured: place, kind and lane axis of each arrow, course and type of each line. The box of an arrow has no direction. It comes
+  from the closest A2 lane at the same height, and the two axes must agree within 25 degrees (half of a sample of 5,791 agree within 0.4).
+- Taken from the game: where a kerb line lies. The survey only says whether the line that the road draws along its kerb is yellow,
+  and whether it is solid, dashed or double, if the surveyed kerb is at most 4 m outside or 2.5 m inside ours.
+- Estimated: the outlines of the arrows, the order of two arrows that share one 10 m box, and widths and dashes of the kerb lines.
+- Left out: marks in tunnels and underpasses and on elevated roads, the older of two surveys of one street, and lines that repeat a
+  lane line of the game. In the game, marks that miss the drawn asphalt and arrows that would point against the traffic of their
+  side: 625 of 1,458 arrows were laid in samples of Gwangju, Daejeon and Ulsan. Most others lie where our road is narrower than the
+  real one, or shifted.
+### Signals outside Seoul
+
+`public/data/regional-signals/*.bin` (352 KB, 208 tiles of 16 km) holds 12,999 signals and 221 flashing beacons read from the C1 lamps, their A2
+lanes and the B2 stop lines of `survey-3d`, and the ground where the survey found no lamp. Rebuild with
+`node scripts/build-regional-signals.mjs [--root=survey-3d]`, or add `--check`. The reading is in `scripts/lib/regional-signals/`, the
+part the game runs in `public/traffic-ext/signal-survey/`. `node scripts/audit-regional-signals.mjs` counts right and wrong signals in ten cities.
+
+- Measured: where a signal stands, its stop lines and directions, which direction has a left arrow lamp (types 2, 3, 4, 6, 7, 15 of
+  table 9.54), pedestrian lamps, flashing beacons (type 10), crossings with a signal of their own.
+- Measured by absence: a junction on surveyed ground with no lamp within 45 m loses the estimated signal, if the same survey batch recorded a
+  lamp within 1 km. Read over Seoul the same way, 83 of the 5,375 known signals on surveyed ground (1.5 %) would be denied.
+- Estimated: every timing (cycle, split, offset, phase order). The survey has none. Also which road a beacon lets through on amber (the bigger one),
+  and left turns on roads with one lane each way, which go on the plain green because the game has no pocket there.
+- Unchanged: where nobody surveyed, the signal at an arterial meeting a collector stays an estimate. Where it could be checked, about
+  half of those stood where there is no lamp, so expect too many of them there.
+- Not used: lane control signs (9), bicycle lamps (12, 13), beacons in a row along a bend or a bridge, 3,290 lamps with no usable lane.
+### Footways and cycle tracks outside Seoul
+
+`public/data/regional-footways/*.bin` (675 KB) holds the pavement widths of 2,233 km of road, 3,554 km counted by side, with
+1,170 km of cycle track, from the A4 areas of subtype 3 and 4. Rebuild with `node scripts/build-regional-footways.mjs` after a
+change of `public/korea/r_*.bin`, or add `--check`. A pack names a road by its place in its 500 m cell and carries a key over the
+bytes of that cell. Where the roads have changed, the game drops the old widths and lays the default band. The rules are in
+`scripts/lib/regional-footways/`, the part the game runs in `public/structs/footways/`.
+
+- Measured: the width of the paved band every 4 m on each side, and the place and width of the cycle track in it. A planted strip
+  under 1.6 m wide counts as part of the band. Median widths are 4.3 m on trunk roads (4 m before), 3.9 m on secondary (3 m),
+  2.4 m on minor (3 m) and 2.2 m on local streets (1.8 m).
+- Taken from the game: the kerb. The surveyed band begins 1.5 m further out on a typical trunk road, because the national tiles give
+  roads a width by class. Only its width is used.
+- Inferred: 347 km of road side without a pavement, where the opposite side has a surveyed one and this side has nothing for 40 m.
+- Estimated: the colour of the track (red-brown or grey by district), its white lines and the height of the kerb.
+- Narrowed: a band stops half a metre before a building, another carriageway or a railway track of the game (4.6 % of the rows).
+  The builder checks again, also for water and steep banks.
 
 ### Checking the Seoul signals
 
@@ -270,6 +335,43 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 `--check`로 맞는지 봅니다. 요금소 위치, 차로 수와 순서와 간격, 하이패스 여부, 대부분의 섬 연석은 실측입니다. 휴게소는 윤곽, 이름, 방향,
 주유소와 LPG와 충전기와 화장실 유무, 드나드는 길, 칠한 선이 실측입니다. 지붕과 부스, 주변 상호와 정류장에서 딴 요금소 이름, 주차 칸,
 화장실과 주유기와 표지판 자리, 휴게소 안의 포장 범위는 추정입니다. 게임 도로의 차가 달리는 자리에 걸리는 섬과, 게임 도로가 없는 곳은 뺐습니다.
+### 서울 밖 회전교차로와 안전지대
+
+`public/data/regional-roundabouts.bin`에 회전교차로 161곳, `public/data/safety-zones/*.bin`에 노면 안전지대 2,088곳을 담았습니다.
+`public/korea/r_*.bin`을 바꾼 뒤 `node scripts/build-regional-roundabouts.mjs`,
+`node --max-old-space-size=6000 scripts/build-safety-zones.mjs` 순서로 다시 만들고, `--check`로 맞는지 봅니다.
+회전교차로의 중심, 차로 수, 안팎 반지름은 A1(유형 10), A2, B2 실측이고, 안전지대의 외곽과 색은 B2 531 실측입니다.
+중앙섬의 높이와 잔디, 안전지대 안쪽 빗금의 방향과 간격은 추정입니다. 연석이 있는지는 자료에 없어 모두 도색으로만 그리고
+차를 막지 않습니다. 게임 도로에서 떨어진 곳, 추정 차로가 지나는 곳, 높이가 다른 곳은 뺐습니다.
+A3 내곽선은 16,113건 중 2건뿐이고 모두 1 m2 미만이라 쓰지 않았습니다.
+### 서울 밖 화살표와 노면선
+
+`public/data/road-marks/*.bin`에 차로 타일에 없던 표시를 담았습니다. 차로 화살표(B3) 252,630개, 진로변경제한선(506) 3,714 km,
+버스전용차선(504) 657 km, 주정차금지선(515와 황색 505) 5,659 km, 가변차선(5011) 4.5 km입니다.
+`node --max-old-space-size=6000 scripts/build-regional-marks.mjs --root=survey-3d`로 다시 만들고 `--check`로 대조합니다.
+실측은 화살표의 위치, 종류, 차로 축과 선의 위치, 모양입니다. 화살표 방향은 같은 높이에서 가장 가까운 A2 차로의 진행 방향이고 두 축이
+25도 안에서 맞아야 합니다. 주정차금지선은 게임 도로가 연석을 따라 그리던 선의 색과 종류(실선, 점선, 겹선)만 바꿉니다.
+화살표 윤곽, 10 m 상자 하나에 든 두 화살표의 순서, 연석선의 폭과 점선 간격은 추정입니다. 터널, 지하차도, 고가의 표시는 뺐고,
+같은 길을 두 번 조사했으면 새 자료를 씁니다. 게임의 아스팔트를 벗어난 표시와 게임 중앙선 반대편에 놓이는 화살표는 그리지 않습니다. 광주, 대전, 울산 표본에서는
+1,458개 가운데 625개가 그려졌습니다.
+### 서울 밖 신호
+
+`public/data/regional-signals/*.bin`(352 KB)에 신호 12,999곳과 점멸등 221곳, 그리고 측량했는데 등이 없는 땅을 담았습니다. 자료는
+`survey-3d`의 C1 신호등, A2 차로, B2 정지선입니다. `node scripts/build-regional-signals.mjs`로 다시 만들고 `--check`로 대조합니다.
+신호 자리, 정지선과 방향, 좌회전 화살표 등, 보행등, 점멸등, 횡단보도 신호는 측량값입니다. 주기, 배분, 연동, 현시 순서는 자료에 없어 모두 추정입니다.
+점멸등에서 황색으로 지나가는 길은 큰길로 추정합니다. 측량한 길인데 45 m 안에 등이 없고 같은 측량분이 1 km 안에서 등을 기록했으면
+추정 신호를 지웁니다. 서울에 같은 방법을 쓰면 측량한 길 위의 알려진 신호 5,375곳 중 83곳(1.5 %)을 없다고 잘못 봅니다.
+측량하지 않은 곳은 예전 추정 그대로이고, 대조할 수 있는 곳에서는 그 추정의 절반쯤이 실제 신호가 없는 자리였습니다.
+`node scripts/audit-regional-signals.mjs`가 열 개 도시에서 맞는 신호와 틀린 신호를 셉니다.
+### 서울 밖 보도와 자전거도로
+
+`public/data/regional-footways/*.bin`(675 KB)에 도로 2,233 km의 보도 폭을 담았습니다. 좌우를 따로 세면 3,554 km이고 자전거도로는
+1,170 km입니다. 자료는 `survey-3d`의 A4 가운데 보도(3)와 자전거도로(4)입니다. `public/korea/r_*.bin`을 바꾼 뒤
+`node scripts/build-regional-footways.mjs`로 다시 만들고 `--check`로 맞는지 봅니다. 묶음에는 500 m 칸의 도로 바이트로 만든 열쇠가 있어,
+도로가 바뀐 칸은 예전 폭을 쓰지 않고 기본 보도를 깝니다.
+4 m마다 잰 폭과 자전거도로의 위치, 폭은 실측입니다. 연석 자리는 게임 도로를 따릅니다. 자전거도로 색(구역마다 적갈색이나 회색), 흰 선,
+연석 높이는 추정입니다. 맞은편에만 측량된 보도가 있고 이쪽은 40 m 넘게 비어 있는 347 km는 보도가 없다고 판단했습니다.
+건물, 다른 차도, 철도에 닿는 곳(4.6 %)은 그 앞에서 폭을 줄였고, 게임이 지을 때 물과 비탈까지 다시 확인합니다.
 
 ### 서울 신호 자료 검사
 
