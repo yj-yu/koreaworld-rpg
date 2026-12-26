@@ -20,6 +20,9 @@ import { createRealChunkReader } from './helpers/real-chunks.mjs';
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
+// 골목 길은 한 걸음에 1 ms씩 나눠 짓는다. 실제 시계로 재면 컴퓨터 빠르기마다 길이 이어지는 때가 달라 같은 코드의 주행이 다르게 끝났다.
+// 읽을 때마다 0.02 ms씩 가는 시계를 쓴다. 0.0005~0.08 ms 어느 값이든 통과한다.
+let clock = 1e6; performance.now = () => clock += .02;
 
 // 골목에서 세 번에 나눠 돌 때 보통 제동과 장애물 앞 긴급제동을 구분한다.
 for (const dt of [1/60, 1/30, .1]) {
