@@ -488,6 +488,35 @@ float fN=trN(r03(vTrL.xz,.32,1024.)+vec2(uTime*.04,-uTime*.03)),fB=S(.02,.3,wM)*
 tL=mix(tL,vec3(.62,.64,.62),fo*.8);\
 wFo=uNight*(vec3(.05,.055,.06)*fo+wM*(1.-fo)*min(wF,.85)*(uSkyTint*1.2+vec3(.018,.012,.006)));\
 }\
+/* ice */
+// Ice on inland water (public/nature/lake-ice.js). The map of the sea is free there: uSea[0] holds the corner and 1 / width of the ice map, below 0 for on.
+if(uSea[0].w<0.&&wM>.001){
+  vec2 iq=(vTrW.xz-uSea[0].xy)*uSea[0].z+.5/192.,ie=abs(iq-.5);
+  float inMap=1.-S(.44,.49,max(ie.x,ie.y));
+  if(inMap>0.){
+    vec2 l=vTrL.xz;
+    float ip=length(fwidth(l)),fineI=1.-S(.5,2.,ip),cm=textureGrad(tSea,iq,vec2(0.),vec2(0.)).r*50.*inMap;
+    // Springs, currents and wind leave it uneven: the edge of the ice is ragged and holes stay open a little longer
+    float big=trN(r03(l,.021,1024.)),mid=trN(r03(l,.11,1024.)+4.7),grit=trN(r03(l,1.9,1024.));
+    float ice=S(.5,2.2,cm+(big*.65+mid*.35-.5)*min(cm,5.)*1.5)*S(.02,.2,wM);
+    if(ice>0.){
+      // Thin ice is clear and dark, thick ice grey with bubbles, and old snow lies on it in drifts
+      float thick=S(2.,16.,cm),snowI=S(.48,.78,big*.55+mid*.33+.12*grit+.30*thick-.10)*S(4.,11.,cm);
+      vec3 clear=mix(vec3(.045,.066,.072),vec3(.30,.36,.38),thick*(.65+.35*mid));
+      // Cracks: long white seams where two sheets work against each other, finer ones between them
+      vec2 bend=vec2(mid,trN(r03(l,.11,1024.)+19.3));
+      float seam=abs(2.*trN(r03(l+bend*9.,.017,1024.)+7.1)-1.),hair=abs(2.*trN(r03(l+bend*3.,.09,1024.)+2.3)-1.);
+      float wide=.0035+ip*.012,crack=max(1.-S(wide*.4,wide*1.6,seam),fineI*.7*(1.-S(.006,.022,hair)))*S(3.,8.,cm);
+      vec3 iceC=mix(clear,vec3(.56,.62,.64),crack*.75);
+      iceC=mix(iceC,vec3(.66,.69,.72)*(.93+.12*grit),snowI);
+      float iF=.04+.96*pow(1.-clamp(normalize(cameraPosition-vTrW).y,0.,1.),4.);
+      iceC=mix(iceC,mix(uSkyTint,vec3(dot(uSkyTint,vec3(.3,.59,.11))),.5)*mix(1.,.4,uNight),min(iF,.6)*(1.-.85*snowI));
+      tL=mix(tL,iceC,ice);wFo*=1.-ice;wX*=1.-ice;wZ*=1.-ice;
+      wM*=1.-ice*mix(.45,1.,snowI);
+    }
+  }
+}
+/* /ice */
 /* sea */
 if(seaK>.001&&(wM>.001||seaS.x>-14.)){
   vec2 l=vTrL.xz;

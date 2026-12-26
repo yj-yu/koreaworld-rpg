@@ -1,0 +1,19 @@
+{
+  "id": "suncheon-jeonghyesa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Jeonghyesa Temple, Suncheon (순천 정혜사 대웅전)",
+  "files": [
+    "models/heroes/suncheon-jeonghyesa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.514294,
+    35.062003
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0008040000000|36, compared by eye with its official photographs. Documented: a hall of the Joseon period (17th century), three bays by two, hip and gable roof, bracket sets on and between the columns with thick tongues that turn up as in early Joseon, outer walls of planks, faded paint. Place, heading and the 15.5 by 13 m eaves follow the mapped outline. From the photographs by eye: tawny bare timber, narrow diagonal lattice doors between boards, ochre plaster swelling up between the sets, dark verse boards with a leaf on top, a board with an orange frame, props under the hips, field stone terrace, two stone lanterns. Estimated: bay widths, heights, the number of sets between the columns, side and rear walls. The elevation data falls 4 m under the front of the yard, so the terrace is drawn in two steps where the photographs show a flat yard."
+}

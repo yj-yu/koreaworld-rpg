@@ -155,6 +155,9 @@ export function createTowerNames(deps, scene, heightAt) {
   // [BLDG-A] V75 regional KTX station halls (station-halls.js, station-halls.json; it follows the player by itself)
   let sh = null;
   import('./station-halls.js').then(m => { if (!dead) sh = m.createStationHalls(deps, scene, heightAt); }, () => {});
+  // small stations outside Seoul: roof, entrance and name (small-stations/index.js; it follows the player by itself)
+  let sst = null;
+  import('./small-stations/index.js').then(m => { if (!dead) sst = m.createSmallStations(deps, scene, heightAt); }, () => {});
   // hand built surroundings of the well known places of Busan (busan-places.js): each one loads when the player comes near
   let bus = null;
   import('./busan-places.js').then(m => { if (!dead) bus = m.createBusanPlaces(scene); }, () => {});
@@ -284,7 +287,7 @@ export function createTowerNames(deps, scene, heightAt) {
     a.update(px, pz);
     q = [() => pw?.update(px, pz), () => bb?.update(px, pz), () => rw?.update(px, pz), () => ks?.update(px, pz), () => ex?.update(px, pz), () => rs?.update(px, pz), () => hb?.update(px, pz), () => ss?.update(px, pz), () => lg?.update(px, pz), () => pe?.update(px, pz), () => me?.update(px, pz)];
     if (!raf) raf = requestAnimationFrame(step);
-  }, dispose() { cancelAnimationFrame(raf); q = []; dead = 1; nat?.dispose(); sgt?.dispose(); pzs?.dispose(); prk?.dispose(); cgl?.dispose(); cgs?.dispose(); sfl?.dispose(); a.dispose(); sh?.dispose(); bus?.dispose(); wf?.dispose(); delete scene.userData.railNear; pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); ex?.dispose(); rs?.dispose(); hb?.dispose(); ss?.dispose(); lg?.dispose(); pe?.dispose(); me?.dispose(); kt?.dispose(); rpf?.dispose(); mp?.dispose(); hs?.dispose(); fls?.dispose(); nt?.dispose(); scl?.dispose(); ens?.dispose(); pst?.dispose(); flv?.dispose(); gb?.dispose(); sc?.dispose(); al?.dispose(); fr?.dispose(); sz?.dispose(); kb?.dispose(); mg?.dispose(); egt?.dispose(); mal?.dispose(); sp?.dispose(); ppl?.dispose(); acu?.dispose(); cvt?.dispose(); shp?.dispose(); bdp?.dispose(); bnb?.dispose(); wst?.dispose(); rcv?.dispose(); ssg?.dispose(); tlt?.dispose(); stt?.dispose(); vdl?.dispose(); scene.userData.trainsApi = null; } };
+  }, dispose() { cancelAnimationFrame(raf); q = []; dead = 1; nat?.dispose(); sgt?.dispose(); pzs?.dispose(); prk?.dispose(); cgl?.dispose(); cgs?.dispose(); sfl?.dispose(); a.dispose(); sh?.dispose(); sst?.dispose(); bus?.dispose(); wf?.dispose(); delete scene.userData.railNear; pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); ex?.dispose(); rs?.dispose(); hb?.dispose(); ss?.dispose(); lg?.dispose(); pe?.dispose(); me?.dispose(); kt?.dispose(); rpf?.dispose(); mp?.dispose(); hs?.dispose(); fls?.dispose(); nt?.dispose(); scl?.dispose(); ens?.dispose(); pst?.dispose(); flv?.dispose(); gb?.dispose(); sc?.dispose(); al?.dispose(); fr?.dispose(); sz?.dispose(); kb?.dispose(); mg?.dispose(); egt?.dispose(); mal?.dispose(); sp?.dispose(); ppl?.dispose(); acu?.dispose(); cvt?.dispose(); shp?.dispose(); bdp?.dispose(); bnb?.dispose(); wst?.dispose(); rcv?.dispose(); ssg?.dispose(); tlt?.dispose(); stt?.dispose(); vdl?.dispose(); scene.userData.trainsApi = null; } };
 }
 // is the wall behind a tower name solid at the letters' bottom edge (1.2 m in, at the middle and both ends of the line)?
 export const wallSolid = (coll, cx, cz, nx, nz, d, hw, yb) => [0, -.6, .6].every(f => !!coll.push({ x: cx + nx * (d - 1.2) - nz * hw * f, z: cz + nz * (d - 1.2) + nx * hw * f }, .05, yb));

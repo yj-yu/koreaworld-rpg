@@ -1,0 +1,109 @@
+{
+ "hero": {
+  "id": "buan-financial-cooperative",
+  "name": "구 부안금융조합",
+  "gu": "부안",
+  "lat": 35.731108,
+  "lon": 126.733463,
+  "h": 6.72,
+  "exclusionRadius": 22,
+  "exclusionOutline": [
+   [
+    11.14,
+    7.67
+   ],
+   [
+    10.14,
+    7.7
+   ],
+   [
+    10.48,
+    19.29
+   ],
+   [
+    0.29,
+    19.6
+   ],
+   [
+    0.12,
+    14
+   ],
+   [
+    -8.78,
+    14.27
+   ],
+   [
+    -9.75,
+    -4.71
+   ],
+   [
+    10.75,
+    -5.32
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 16.78,
+ "meta": {
+  "id": "buan-financial-cooperative",
+  "r": 22,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/buan-financial-cooperative.glb",
+  "ry": -3.1116,
+  "coll": [
+   [
+    -8.8,
+    8.8,
+    -4.43,
+    4.43,
+    6.6
+   ],
+   [
+    -8.6,
+    -0.2,
+    -19,
+    -4.43,
+    5.4
+   ],
+   [
+    3.6,
+    8.5,
+    -13.4,
+    -4.43,
+    5
+   ],
+   [
+    -10.7,
+    -10.3,
+    -7.7,
+    2.7,
+    1.8
+   ],
+   [
+    -1.95,
+    1.95,
+    4.43,
+    4.88,
+    3.2
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.731108,
+  126.733463,
+  25,
+  "실제 건물 구 부안금융조합"
+ ],
+ "i18n": {
+  "구 부안금융조합": "Former Buan Financial Cooperative",
+  "부안": "Buan"
+ }
+}

@@ -22,13 +22,36 @@ export const hallNow = () => cur;
 function curtain() { let f = D.getElementById('pl-fade'); if (!f) { f = D.createElement('div'); f.id = 'pl-fade'; f.style.cssText = 'position:fixed;inset:0;background:#0b0d12;opacity:0;pointer-events:none;transition:opacity .35s;z-index:38'; D.body.append(f); } return f; }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
+function disposePlan(plan) {
+  try { plan.dispose?.(); }
+  finally {
+    plan.group.traverse(m => {
+      m.geometry?.dispose?.();
+      for (const q of [].concat(m.material || [])) if (!q.userData?.keep) { q.map?.dispose?.(); q.emissiveMap?.dispose?.(); q.dispose?.(); }
+      m.dispose?.();
+    });
+  }
+}
+
 export async function openHall(K, o) {
   const g = K.g, st = g.st, THREE = K.THREE, R = g.renderer;
-  if (cur || st.home?.active || g.interact?.inside || st.mode !== 'walk') return null;
-  const fade = curtain(), H = cur = { K, active: true, closed: false }; fade.style.opacity = 1; K.cue('door', .5); await wait(360);
+  const from = st.tpFrom, signal = K.signal;
+  const blocked = () => K.closed || signal?.aborted || st.tpFrom !== from || st.home?.active || g.interact?.inside || st.mode !== 'walk';
+  if (cur || blocked()) return null;
+  const fade = curtain(), H = cur = { K, active: true, closed: false };
+  const cancel = () => {
+    signal?.removeEventListener('abort', leave);
+    if (cur === H) { H.active = false; H.closed = true; cur = null; fade.style.opacity = 0; }
+    return null;
+  };
+  const leave = () => H.exit ? H.exit(true, true) : cancel();
+  signal?.addEventListener('abort', leave, { once: true });
+  fade.style.opacity = 1; K.cue('door', .5); await wait(360);
+  // 화면이 어두워지는 동안 이미 떠났으면 실내를 만들지 않는다.
+  if (cur !== H || blocked()) return cancel();
   const ent = { x: st.pos.x, y: st.pos.y, z: st.pos.z, yaw: st.yaw, camYaw: st.camYaw, camPitch: st.camPitch, camDist: st.camDist };
-  let plan; try { plan = await o.build(THREE, { low: K.low, hour: K.hour() }); } catch (e) { cur = null; fade.style.opacity = 0; throw e; }
-  if (K.closed || st.mode !== 'walk') { cur = null; fade.style.opacity = 0; return null; }
+  let plan; try { plan = await o.build(THREE, { low: K.low, hour: K.hour() }); } catch (e) { cancel(); throw e; }
+  if (cur !== H || blocked()) { cancel(); disposePlan(plan); return null; }
   const scene = new THREE.Scene(), O = { x: ent.x - plan.start.x, y: ent.y, z: ent.z - plan.start.z }, root = plan.group;
   root.position.set(O.x, O.y, O.z); scene.add(root); scene.background = new THREE.Color(plan.back || '#11141a');
   const sky = plan.sky || ['#fff8ee', '#b9ae9f', 2.4], hemi = new THREE.HemisphereLight(sky[0], sky[1], sky[2]); hemi.layers.enableAll(); scene.add(hemi);
@@ -62,6 +85,7 @@ export async function openHall(K, o) {
 
   const control = dt => {
     if (cur !== H) { if (st.seat === control) st.seat = null; return false; }
+    if (K.closed || st.tpFrom !== from) { H.exit(true, true); return false; }
     if (st.mode !== 'walk') { H.exit(true); return false; }
     if (px != null && hypot(st.pos.x - px, st.pos.z - pz) > 12) { H.exit(true, true); return false; }
     dt = min(dt || 1 / 60, .25);
@@ -89,6 +113,8 @@ export async function openHall(K, o) {
 
   let lastT = 0;
   const render = function (sc, camera) {
+    // 지역이 닫혔다면 공유 텍스처를 다시 올리기 전에 원래 장면으로 돌아간다.
+    if ((K.closed || st.tpFrom !== from) && cur === H) H.exit(true, true);
     if (sc !== g.scene || cur !== H) return R0.call(R, sc, camera);
     const now = performance.now(), dt = min(.1, (now - (lastT || now)) / 1e3); lastT = now;
     plan.tick?.(dt, H.at); for (const q of guests) if (!q.held) q.put();
@@ -113,13 +139,15 @@ export async function openHall(K, o) {
     for (const e of plan.exits || [plan.start]) H.offer(out, Object.assign(e, { r: e.r || 1.6, icon: e.icon || '🚪', label: e.label || '밖으로 나가기', run: e.run || (() => H.exit()) }));
   };
   H.exit = (quick, keep) => {
-    if (cur !== H) return; const p = pose; pose = null; p?.onEnd?.(); cur = null; H.active = false; H.closed = true;
+    if (cur !== H) return;
+    signal?.removeEventListener('abort', leave);
+    const p = pose; pose = null; p?.onEnd?.(); cur = null; H.active = false; H.closed = true;
     if (N && N.guests === guests) { N.guests = []; N.guestOnly = false; }
     R.render = R0; cam.layers.mask = mask; const b = person(); b?.traverse(q => q.layers.disable(LAYER));
-    if (st.home === H) st.home = null; if (st.seat === control) st.seat = null; D.body.classList.remove('hm-in', 'pl-in'); st.camDist = ent.camDist;
+    if (st.home === H) st.home = null; if (st.seat === control) st.seat = null; D.body.classList.remove('hm-in', 'pl-in'); st.camDist = ent.camDist; st.camPitch = ent.camPitch;
     if (!keep) { st.pos.set(ent.x, ent.y, ent.z); st.yaw = ent.yaw + PI; st.camYaw = ent.camYaw + PI; }
-    plan.dispose?.(); root.traverse(m => { m.geometry?.dispose?.(); for (const q of [].concat(m.material || [])) if (!q.userData?.keep) { q.map?.dispose?.(); q.emissiveMap?.dispose?.(); q.dispose?.(); } m.dispose?.(); });
-    if (!quick) K.cue('door', .5); fade.style.opacity = 1; setTimeout(() => { fade.style.opacity = 0; }, 120); o.onExit?.();
+    disposePlan(plan);
+    if (!quick) K.cue('door', .5); fade.style.opacity = 1; setTimeout(() => { if (!cur) fade.style.opacity = 0; }, 120); o.onExit?.();
   };
   person()?.traverse(q => q.layers.enable(LAYER)); cam.layers.set(LAYER);
   R.render = render; st.home = H; st.seat = control; st.camYaw = yaw + PI; st.camPitch = .16; st.camDist = min(st.camDist, plan.camMax || 4.5); place();
@@ -129,5 +157,8 @@ export async function openHall(K, o) {
   ui.draw(K.tr(o.name), [['x', K.tr('밖으로 나가기'), () => cur?.exit()], ...(o.buttons || []).map(b => ['', K.tr(b[0]), b[1]])]);
   // shaders while the screen is still dark
   try { await Promise.race([R.compileAsync?.(scene, cam) || 0, wait(1500)]); } catch {}
-  fade.style.opacity = 0; if (cur === H) o.onEnter?.(H); return cur === H ? H : null;
+  // 셰이더를 기다리던 사이 다른 방에 들어갔다면 새 방의 화면과 카메라를 건드리지 않는다.
+  if (cur !== H) return null;
+  if (K.closed || st.tpFrom !== from) { H.exit(true, true); return null; }
+  fade.style.opacity = 0; o.onEnter?.(H); return cur === H ? H : null;
 }

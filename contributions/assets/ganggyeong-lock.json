@@ -1,0 +1,19 @@
+{
+  "id": "ganggyeong-lock",
+  "kind": "landmark",
+  "name": "Ganggyeong Lock, Nonsan (강경 갑문)",
+  "files": [
+    "models/heroes/ganggyeong-lock.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.012251,
+    36.162169
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-601, Nonsan, and its photographs, used for comparison only): lock with three gates that let ships load whatever the tide, first and second gate on one base, the third some way off, a footbridge across the canal, the gates themselves gone. Low quay with a slatted niche, stair, stained walls with grooves, hung plate, inscription panels, hut and rails follow the photographs. Estimated: the map shows a closed outline of 383 m2 (36 x 10 m) close to the listed area of 387 m2, taken here as the lock itself, 30 m from the official point. The map data have no canal cut there, so the water lies at the level of the ground and the walls rise above it between grass banks. Heights, the order of the parts along the canal and the machinery are estimates."
+}

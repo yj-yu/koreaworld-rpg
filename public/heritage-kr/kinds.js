@@ -1,0 +1,31 @@
+// The kinds of things in the heritage tiles: which file draws them, the open ground they need (r, metres), how far from the official point they
+// may move (reach) and the steepest fall across that ground (flat, metres; 0: any). Without a file only the notice board stands there: houses,
+// halls and churches of the register are buildings of the map already.
+export const KINDS = {
+  pagoda: { load: () => import('./kinds/pagoda.js'), r: 2.6, reach: 26, flat: 1.6 },
+  brickpagoda: { load: () => import('./kinds/brick-pagoda.js'), r: 3.4, reach: 26, flat: 1.8 },
+  stupa: { load: () => import('./kinds/stupa.js'), r: 1.8, reach: 22, flat: 1.4 },
+  lantern: { load: () => import('./kinds/lantern.js'), r: 1.2, reach: 20, flat: 1 },
+  flagpole: { load: () => import('./kinds/flagpole.js'), r: 1.3, reach: 22, flat: 1 },
+  buddha: { load: () => import('./kinds/buddha.js'), r: 1.9, reach: 24, flat: 1.4 },
+  cliff: { load: () => import('./kinds/cliff.js'), r: 3.2, reach: 30 },
+  guardian: { load: () => import('./kinds/guardian.js'), r: 1, reach: 18, flat: 1 },
+  pole: { load: () => import('./kinds/pole.js'), r: 1, reach: 18, flat: 1 },
+  menhir: { load: () => import('./kinds/menhir.js'), r: 1.2, reach: 20, flat: 1.4 },
+  dolmen: { load: () => import('./kinds/dolmen.js'), r: 3, reach: 30, flat: 1.6 },
+  carving: { load: () => import('./kinds/carving.js'), r: 3, reach: 30 },
+  stele: { load: () => import('./kinds/stele.js'), r: 1.7, reach: 22, flat: 1.2 },
+  gate: { load: () => import('./kinds/gate.js'), r: 2.4, reach: 20, flat: 1 },
+  beacon: { load: () => import('./kinds/beacon.js'), r: 7, reach: 40, flat: 4 },
+  wall: { load: () => import('./kinds/wall.js'), r: 7, reach: 60 },
+  icehouse: { load: () => import('./kinds/icehouse.js'), r: 6, reach: 40, flat: 3 },
+  placenta: { load: () => import('./kinds/placenta.js'), r: 4, reach: 30, flat: 2 },
+  tomb: { load: () => import('./kinds/tomb.js'), r: 6, reach: 40, flat: 3.4 },
+  tumulus: { load: () => import('./kinds/tumulus.js'), r: 9, reach: 50, flat: 5 },
+  pavilion: { load: () => import('./kinds/pavilion.js'), r: 3.6, reach: 24, flat: 1.8 },
+  school: { load: () => import('./kinds/school.js'), r: 2.6, reach: 26, flat: 1.4 },
+  kiln: { load: () => import('./kinds/kiln.js'), r: 5, reach: 34, flat: 3.5 },
+  ruin: { load: () => import('./kinds/ruin.js'), r: 6, reach: 40, flat: 2 },
+  grove: { r: 1.2, reach: 24, flat: 1 }, house: { r: .9, reach: 20 }, shrine: { r: .9, reach: 20 }, modern: { r: .9, reach: 20 }, site: { r: .9, reach: 26 },
+};
+export const REACH = 260;

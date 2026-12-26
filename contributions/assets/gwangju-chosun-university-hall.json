@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-chosun-university-hall",
+  "kind": "landmark",
+  "name": "Chosun University Main Hall (광주 조선대학교 본관)",
+  "files": [
+    "models/heroes/gwangju-chosun-university-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.934694,
+    35.142736
+  ],
+  "notes": "Main hall of the first private university founded by citizens. Begun in 1947 with five gables, finished in 1954, extended several times to about 370 m and nineteen gabled roofs, six storeys. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000940000000-24; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: the order and the widths of the gables (two high ones at each end, five low ones in each wing, five in the middle), heights, windows, the rear, the steps down the hill, which follow the elevation data."
+}

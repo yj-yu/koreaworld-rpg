@@ -126,8 +126,8 @@ export function createSwim({ G, toast, THREE }) {
     // 그린 바닥의 깊이(uv = [깊이, 1], 소하천은 [0, 0])도 본다. lake: 땅 높이를 바닥으로 쓸 수 없는 물
     if (hit) { const lake = hit.uv?.y > .5 && hit.uv.x >= .6; return { S, deep: lake || S - g >= .6, f: null, han: false, lake }; }
     // the Cheonggyecheon is 40 cm deep at most: people wade there
-    // on a flat at low water one walks (public/nature/flat-walk.js)
-    if (coverAt(x, z) === 3 && !G.shoal?.(x, z) && (G.wadeAt?.(x, z, true) ?? null) === null) return { S: g, deep: true, f: null, han: false };
+    // on a flat at low water one walks (public/nature/flat-walk.js), and on ice that carries (public/nature/lake-ice.js)
+    if (coverAt(x, z) === 3 && !G.shoal?.(x, z) && !(G.iceAt?.(x, z) >= 10) && (G.wadeAt?.(x, z, true) ?? null) === null) return { S: g, deep: true, f: null, han: false };
     return null;
   }
   // 물가의 벽인가. 물 칸은 벽이 아니다: 땅 높이가 남은 호수, 지형 타일 사이에서 강 수면이 어긋난 곳(korea-stream.js carveStreams)도 헤엄쳐 지난다

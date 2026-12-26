@@ -1,0 +1,86 @@
+{
+ "hero": {
+  "id": "seocheon-janghang-rice-store",
+  "name": "서천 구 장항미곡창고",
+  "gu": "서천",
+  "lat": 36.008174,
+  "lon": 126.695759,
+  "h": 8.85,
+  "exclusionRadius": 34,
+  "exclusionOutline": [
+   [
+    -16.18,
+    -29
+   ],
+   [
+    20.91,
+    -25.8
+   ],
+   [
+    18.31,
+    4.39
+   ],
+   [
+    -18.79,
+    1.19
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 5.91,
+ "meta": {
+  "id": "seocheon-janghang-rice-store",
+  "r": 34,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/seocheon-janghang-rice-store.glb",
+  "ry": -0.0861,
+  "coll": [
+   [
+    -18.02,
+    18.02,
+    -27,
+    0,
+    8
+   ],
+   [
+    -14.21,
+    -10.61,
+    0,
+    1.4,
+    3
+   ],
+   [
+    -2.2,
+    1.4,
+    0,
+    1.4,
+    3
+   ],
+   [
+    9.81,
+    13.41,
+    0,
+    1.4,
+    3
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.008174,
+  126.695759,
+  37,
+  "실제 건물 서천 구 장항미곡창고"
+ ],
+ "i18n": {
+  "서천 구 장항미곡창고": "Former Janghang Rice Store, Seocheon",
+  "서천": "Seocheon"
+ }
+}

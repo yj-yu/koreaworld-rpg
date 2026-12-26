@@ -108,15 +108,16 @@ function tick() {
 let PY = null, VG = null;
 export { card as sideCard }; // 오른쪽 작은 카드 (하루 일기 god/night.js도 쓴다)
 /** cls: 이야기 카드(story-card.js)의 모양. 이 카드는 읽는 동안(마우스를 움직이거나 손가락으로 밀거나 키보드로 고르는 동안) 닫히지 않고, data-x 단추로 닫는다 */
-async function card(html, choices, onPick, skip = T.leave, cls = '') {
+async function card(html, choices, onPick, skip = T.leave, cls = '', signal) {
   VG ||= await import(U('god/vignette.js')).catch(() => null);
+  if (signal?.aborted) return;
   if (!D.getElementById('god-vg-css') && VG?.CSS) { const s = D.createElement('style'); s.id = 'god-vg-css'; s.textContent = VG.CSS; D.head.appendChild(s); }
   D.getElementById('god-vg')?.remove();
   const ms = choices ? 20000 : 16000, el = D.createElement('div'); el.id = 'god-vg'; el.className = 'vs' + (cls && ' ' + cls); el.setAttribute('role', choices ? 'dialog' : 'status'); el.style.setProperty('--d', ms + 'ms');
   el.innerHTML = html + (choices ? `<div class="c">${choices.map((c, i) => `<button type="button" data-i="${i}"${c.off ? ' disabled style="opacity:.45"' : ''}><kbd>${i + 1}</kbd><span translate="no">${esc(c.t)}</span></button>`).join('')}<button type="button" class="s" data-i="-1">${esc(L(skip))}</button></div>` : '') + '<i class="tb"></i>';
-  D.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
+  D.body.appendChild(el); requestAnimationFrame(() => { if (open) el.classList.add('on'); });
   let open = true;
-  const close = () => { if (!open) return; open = false; clearTimeout(auto); removeEventListener('keydown', kd, true); el.classList.remove('on'); setTimeout(() => el.remove(), 300); };
+  const close = () => { if (!open) return; open = false; signal?.removeEventListener('abort', close); clearTimeout(auto); removeEventListener('keydown', kd, true); el.classList.remove('on'); setTimeout(() => el.remove(), 300); };
   const pick = i => { if (!open || (i >= 0 && choices[i]?.off)) return; close(); if (i >= 0) onPick?.(i); else NW().left.add(cur); };
   const kd = e => {
     if (!open || !el.isConnected || e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '')) return;
@@ -125,6 +126,7 @@ async function card(html, choices, onPick, skip = T.leave, cls = '') {
   };
   if (choices) { addEventListener('keydown', kd, true); el.querySelector('.c').onclick = e => { const b = e.target.closest('[data-i]'); b && pick(+b.dataset.i); }; }
   else el.style.pointerEvents = 'auto';
+  signal?.addEventListener('abort', close, { once: true });
   let auto = setTimeout(close, ms), left = ms, t0 = performance.now();
   if (cls) {
     const on = new Set(), hold = (k, v) => {

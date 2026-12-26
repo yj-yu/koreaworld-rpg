@@ -17,7 +17,7 @@ const osm = new Map(read(path.join(rail, 'stations.json')).stations.map(s => [s.
 const at = new Map(used.map((k, i) => [k, i])), stations = used.map(k => {
   const s = all[k], o = osm.get(s.name_ko), la = s.latitude ?? o?.lat, lo = s.longitude ?? o?.lng;
   if (!la) throw new Error('no position: ' + s.name_ko);
-  return [s.name_ko, la, lo];
+  return [s.name_ko, la, lo, s.name];
 });
 for (const t of trains) for (const s of t[4]) s[0] = at.get(s[0]);
 const meta = read(path.join(src, 'meta.json')), tr = read(path.join(rail, 'tracks.json'));

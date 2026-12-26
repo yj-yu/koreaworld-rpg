@@ -1,0 +1,87 @@
+{
+ "hero": {
+  "id": "jeonju-jbnu-old-main-hall",
+  "name": "전북대학교 구 본관",
+  "gu": "전주",
+  "lat": 35.84486,
+  "lon": 127.126972,
+  "h": 10.8,
+  "exclusionRadius": 25,
+  "exclusionOutline": [
+   [
+    -23.27,
+    -5.37
+   ],
+   [
+    19.34,
+    -15.49
+   ],
+   [
+    24.01,
+    4.16
+   ],
+   [
+    23.2,
+    6.82
+   ],
+   [
+    -17.66,
+    16.53
+   ],
+   [
+    -18.6,
+    14.29
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 32.11,
+ "meta": {
+  "id": "jeonju-jbnu-old-main-hall",
+  "r": 26,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/jeonju-jbnu-old-main-hall.glb",
+  "ry": 0.2332,
+  "coll": [
+   [
+    -20.5,
+    20.5,
+    -8.75,
+    8.75,
+    9
+   ],
+   [
+    -3.8,
+    -2.3,
+    11.1,
+    12.7,
+    5.2
+   ],
+   [
+    2.3,
+    3.8,
+    11.1,
+    12.7,
+    5.2
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.84486,
+  127.126972,
+  28,
+  "실제 건물 전북대학교 구 본관"
+ ],
+ "i18n": {
+  "전북대학교 구 본관": "Old Main Hall of Jeonbuk National University",
+  "전주": "Jeonju"
+ }
+}

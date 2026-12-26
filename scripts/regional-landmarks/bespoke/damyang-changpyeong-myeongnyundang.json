@@ -1,0 +1,107 @@
+{
+ "hero": {
+  "id": "damyang-changpyeong-myeongnyundang",
+  "name": "담양 창평향교 명륜당",
+  "gu": "담양",
+  "lat": 35.216733,
+  "lon": 126.984354,
+  "h": 7.62,
+  "exclusionRadius": 11,
+  "exclusionOutline": [
+   [
+    -0.36,
+    10.43
+   ],
+   [
+    -10.2,
+    -2.18
+   ],
+   [
+    -1.22,
+    -9.2
+   ],
+   [
+    8.63,
+    3.41
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 71.39,
+ "meta": {
+  "id": "damyang-changpyeong-myeongnyundang",
+  "r": 14,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.8,
+  "glb": "models/heroes/damyang-changpyeong-myeongnyundang.glb",
+  "ry": 2.2335,
+  "coll": [
+   [
+    -6.5,
+    6.5,
+    -3.25,
+    -2.7,
+    4.95
+   ],
+   [
+    -6.5,
+    -5.9,
+    -2.95,
+    2.95,
+    4.95
+   ],
+   [
+    5.9,
+    6.5,
+    -2.95,
+    2.95,
+    4.95
+   ],
+   [
+    -3.35,
+    -2.85,
+    2.7,
+    3.2,
+    3.95
+   ],
+   [
+    -0.25,
+    0.25,
+    2.7,
+    3.2,
+    3.95
+   ],
+   [
+    2.85,
+    3.35,
+    2.7,
+    3.2,
+    3.95
+   ],
+   [
+    -7,
+    7,
+    -4.4,
+    3.95,
+    0.95
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.216733,
+  126.984354,
+  14,
+  "실제 건물 담양 창평향교 명륜당"
+ ],
+ "i18n": {
+  "담양 창평향교 명륜당": "Myeongnyundang Hall of Changpyeong Hyanggyo, Damyang",
+  "담양": "Damyang"
+ }
+}

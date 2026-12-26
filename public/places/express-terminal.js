@@ -20,7 +20,7 @@ export async function create(K) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: pic.map, emissiveMap: pic.glow, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, roughness: .8 });
   const built = YARDS.map(y => buildYard(THREE, y.id, pic.cell)), geos = built.map(b => squares(THREE, b.S.geometry(), 48)), low = farCoach(THREE), hull = shapes(THREE).box(0, .35, 0, 2.5, 3.1, 11.9, '#ffffff').geometry(); // hull: casts a coach's shadow
   let fine = null; for (let i = 0; i < 20 && !fine && !K.closed; i++) { g.scene.traverse(m => { if (m.name === 'traffic-coach-far') fine = m.geometry; }); if (!fine) await wait(250); }
-  if (K.closed) { [...geos, low, hull, mat].forEach(q => q.dispose()); return {}; }
+  if (K.closed) { [...geos, low, hull, mat, pic.map, pic.glow].forEach(q => q.dispose()); return {}; }
   if (fine) { const q = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) q.setAttribute(k, new THREE.BufferAttribute(Float32Array.from({ length: fine.attributes[k].count * 3 }, (_, i) => fine.attributes[k].getComponent(i / 3 | 0, i % 3)), 3)); q.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(fine.attributes.position.count * 2), 2)); const c = q.attributes.color.array; for (let i = 0; i < c.length; i += 3) { if (c[i + 2] < 0) c[i + 2] = c[i]; } /* wheels are marked by a blue below zero for the traffic shader */ q.setIndex(fine.index ? [...fine.index.array] : [...Array(fine.attributes.position.count).keys()]); fine = q; }
 
   // ---- everything in one draw. Coaches have no picture: one spot of the sheet that is plain white, and faintly lit by the lamps at night
@@ -113,7 +113,8 @@ export async function create(K) {
       if ((slow -= dt) < 0) { slow = .5; const h = hourNow(); if (h !== hour) { hour = h; fill(h, false); } sharpen(); seen.length = 0; for (const q of folk) if (q.state !== 'gone' && hypot(q.x - P.x, q.z - P.z) < 90) seen.push(q); }
       const c = K.coll(), want = seen.length && !g.st.home?.active; if (want && !mine && c && !c.outdoorVisitors) { c.outdoorVisitors = seen; mine = true; } else if (!want && mine) leave();
     },
-    dispose() { leave(); hall?.exit?.(true, true); if (reg) for (const b of bodies.splice(0)) reg.remove(b); },
+    // 기본 텍스처는 K가 정리한다. 같은 그림을 복제한 발광 텍스처도 해제한다.
+    dispose() { leave(); hall?.exit?.(true, true); pic.glow.dispose(); if (reg) for (const b of bodies.splice(0)) reg.remove(b); },
   };
   return api;
 }

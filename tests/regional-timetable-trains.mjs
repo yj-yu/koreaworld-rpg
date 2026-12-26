@@ -36,15 +36,15 @@ for (const [name, hour, secs, least, late] of [['순천', 8, 2700, 3, LATE], ['�
   assert.ok(R.rows.length === 4 && R.rows.every((r, i, a) => r.dep + r.late >= R.min && (!i || r.dep >= a[i - 1].dep)), `${name}: next departures in order`);
   if (name === '순천') {
     assert.ok(R.gap <= BESIDE, `trains stop on the track beside a platform, not one over: ${R.gap.toFixed(1)} m`);
-    assert.ok(R.board?.visible, 'a board on the platform'); assert.ok(ctx.said.includes('순천역'), 'the board names the station'); R.board.geometry.computeBoundingBox(); const b = R.board.geometry.boundingBox;
-    assert.ok(R.board.geometry.index.count / 3 <= 3 * 36, `${R.board.geometry.index.count / 3} triangles`); assert.ok(b.min.y > 40 && b.max.y < 46, `board height ${b.min.y.toFixed(1)} to ${b.max.y.toFixed(1)}`);
+    assert.ok(R.board?.visible, 'a board on the platform'); assert.ok(ctx.said.includes('순천역'), 'the board names the station'); assert.ok(ctx.said.includes('순천') && ctx.said.includes('Suncheon') && ctx.said.some(t => t === '◀ 구례구' || t === '구례구 ▶'), 'the name board has the stations before and after'); R.board.geometry.computeBoundingBox(); const b = R.board.geometry.boundingBox;
+    assert.ok(R.board.geometry.index.count / 3 <= 3 * 36 + 9 * 36, `${R.board.geometry.index.count / 3} triangles`); assert.ok(b.min.y > 40 && b.max.y < 46, `board height ${b.min.y.toFixed(1)} to ${b.max.y.toFixed(1)}`);
   }
   R.rw.dispose(); assert.equal(R.scene.getObjectByName('departure-boards'), undefined, 'the board goes with the railway');
 }
 // 안내판 앞뒤 면의 글은 뒤집히지 않는다: 왼쪽 위에서 오른쪽 위로 가는 방향이 보는 쪽의 오른쪽
 {
   const g = boardGeometry([{ x: 0, y: 0, z: 0, ux: 1, uz: 0, w: 8 }]), P = i => new THREE.Vector3(...g.p.slice(3 * i, 3 * i + 3));
-  for (const q of [0, 4]) { const right = P(q + 1).sub(P(q)), up = P(q + 3).sub(P(q)), n = right.clone().cross(up).normalize(); assert.ok(Math.abs(n.x) > .99 && Math.sign(n.x) === Math.sign(P(q).x), 'faces outwards'); assert.deepEqual(g.uv.slice(2 * q, 2 * q + 8), [0, 0, 1, 0, 1, 1, 0, 1]); }
+  for (const q of [0, 4]) { const right = P(q + 1).sub(P(q)), up = P(q + 3).sub(P(q)), n = right.clone().cross(up).normalize(); assert.ok(Math.abs(n.x) > .99 && Math.sign(n.x) === Math.sign(P(q).x), 'faces outwards'); assert.deepEqual(g.uv.slice(2 * q, 2 * q + 8), [0, .5, 1, .5, 1, 1, 0, 1]); }
 }
 assert.deepEqual(crossCut([-500, -30, 500, -30, 500, 50, -500, 50], 0, 0, 1, 0, 9), [-3, 5]);
 console.log('[PASS] regional timetable trains: real trains arrive on time at Suncheon, Andong and Dongdaegu, stop where they should, and the platform board shows the next departures');

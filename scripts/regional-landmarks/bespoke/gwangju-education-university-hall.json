@@ -1,0 +1,125 @@
+{
+ "hero": {
+  "id": "gwangju-education-university-hall",
+  "name": "광주교육대학교 본관",
+  "gu": "광주 북구",
+  "lat": 35.165445,
+  "lon": 126.925185,
+  "h": 13.16,
+  "exclusionRadius": 50,
+  "exclusionOutline": [
+   [
+    -45.27,
+    -20.67
+   ],
+   [
+    -8.78,
+    -9.73
+   ],
+   [
+    -7.57,
+    -13.75
+   ],
+   [
+    21.45,
+    -5.05
+   ],
+   [
+    20.25,
+    -1.03
+   ],
+   [
+    49.18,
+    7.64
+   ],
+   [
+    44.99,
+    21.63
+   ],
+   [
+    6,
+    9.94
+   ],
+   [
+    4.96,
+    13.39
+   ],
+   [
+    -3.46,
+    10.86
+   ],
+   [
+    -2.43,
+    7.41
+   ],
+   [
+    -49.46,
+    -6.68
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 55.88,
+ "meta": {
+  "id": "gwangju-education-university-hall",
+  "r": 51,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/gwangju-education-university-hall.glb",
+  "ry": -0.2912,
+  "coll": [
+   [
+    -48.6,
+    48.6,
+    -6,
+    6,
+    8.3
+   ],
+   [
+    -1.9,
+    10.3,
+    6,
+    6.85,
+    9.4
+   ],
+   [
+    -10.8,
+    18.7,
+    -10.4,
+    -6,
+    8
+   ],
+   [
+    0.05,
+    0.85,
+    10,
+    11,
+    4.6
+   ],
+   [
+    7.55,
+    8.35,
+    10,
+    11,
+    4.6
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.165445,
+  126.925185,
+  53,
+  "실제 건물 광주교육대학교 본관"
+ ],
+ "i18n": {
+  "광주교육대학교 본관": "Gwangju National University of Education Main Hall",
+  "광주 북구": "Buk-gu, Gwangju"
+ }
+}

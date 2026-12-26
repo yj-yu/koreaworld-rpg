@@ -1,0 +1,19 @@
+{
+  "id": "namhae-yongmunsa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Yongmunsa Temple, Namhae (남해 용문사 대웅전)",
+  "files": [
+    "models/heroes/namhae-yongmunsa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.923165,
+    34.788134
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0018490000000|38, compared by eye with its official photographs. Documented: built in 1666, repaired in 1773, three bays by three, hip and gable roof that is large for the hall, three steps of brackets, two sets in every front and rear bay and one at the sides (the rear is drawn with one to save geometry), tongues with lotus flowers and buds, dragon and phoenix heads on the beam ends, eight sided props on eight sided stones under the four corners, a terrace of two tiers in front and one elsewhere, 58.62 m2. Place and heading follow the mapped outline of 12.9 by 10 m; the photograph shows wider eaves, 13.8 by 11.9 m here. From the one photograph by eye: worn paint, lattice doors with a leaf ajar in each bay, gilt letters, verse boards, broad stairs with flower pots, banner stones, notice boards, the dark stone bowl in the yard. Estimated: bay widths, heights, side and rear walls, colours of the carving."
+}
