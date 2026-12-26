@@ -660,7 +660,7 @@ export function make(L) {
     if (!parks) import('./small-parks-data.js').then(m => { parks = parksOf(m.SMALL_PARKS); }).catch(() => { parks = []; });
     if (!ex) {
       const get = u => fetch(new URL(u, import.meta.url)).then(r => (r.ok ? r.json() : null)).catch(() => null);
-      Promise.all([get('../props-ext/ktx-stations.json'), get('../data/lot-gates.json'), get('./rest-areas.json'), get('../props-ext/station-halls.json'), get('../data/landmark-tree-clear.json')]).then(a => { ex = [...exOf(a), ...plazaEx(o.manifest?.origin), ...siteEx(a[4], o.manifest?.origin)]; });
+      Promise.all([get('../props-ext/ktx-stations.json'), get('../data/lot-gates.json'), get('./rest-areas.json'), get('../props-ext/station-halls.json'), get('../data/landmark-tree-clear.json'), import('../traffic-ext/toll-gates/load.js').then(m => m.tollCircles()).catch(() => [])]).then(a => { ex = [...exOf(a), ...plazaEx(o.manifest?.origin), ...siteEx(a[4], o.manifest?.origin), ...a[5]]; });
     }
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
     // 땅 위 선로 질의(railways.js scene.userData.railNear: segs(x0, z0, x1, z1), version 0 = 아직 안 채움). 처음 RAIL_WAIT ms까지만 채워지길 기다림

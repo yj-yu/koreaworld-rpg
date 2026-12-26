@@ -285,7 +285,7 @@ export function make(L) {
     if (!parks) import('./small-parks-data.js').then(m => { parks = parksOf(m.SMALL_PARKS); }).catch(() => { parks = []; });
     let rails = o.openLampsRails === undefined ? undefined : o.openLampsRails;
     if (!ex) {
-      Promise.all([get('../props-ext/ktx-stations.json'), get('../data/lot-gates.json'), get('./rest-areas.json')]).then(a => { ex = exOf(a); });
+      Promise.all([get('../props-ext/ktx-stations.json'), get('../data/lot-gates.json'), get('./rest-areas.json'), import('../traffic-ext/toll-gates/load.js').then(m => m.tollCircles()).catch(() => [])]).then(a => { ex = [...exOf(a), ...a[3]]; });
     }
     // [BLDG-B] the rail lines round the KTX stations (public/korea/rw_{gx}_{gz}.json, 16 km tiles; tracks [cls, deltas x10]); null when a
     //   tile fails (the whole station circle is then left out as before)
