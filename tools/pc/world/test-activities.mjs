@@ -13,6 +13,7 @@ import { travellers } from '../../../public/app-ext/north-forecourt.js';
 import { angler } from '../../../public/app-ext/north-anglers.js';
 import { uniform } from '../../../public/app-ext/north-signals.js';
 import { figures,posing } from '../../../public/app-ext/north-park.js';
+import { serveCatch } from '../../../public/app-ext/north-seafood.js';
 import { decodeKiosk,serve } from '../../../public/app-ext/north-fair.js';
 import { parsePassengers,passengerGeometry,glance } from '../../../public/app-ext/north-waiting.js';
 import { skaters } from '../../../public/app-ext/north-skaters.js';
@@ -88,10 +89,12 @@ function actors(scene) {
   }
   const group=figures(T,load('park-portrait'));
   add(group);tick.push(t=>posing(group,t,false));
-  for (const name of ['fair-stall','seomun-flowers']) {
+  for (const name of ['fair-stall','seomun-flowers','wonsan-seafood']) {
     const kiosk=decodeKiosk(T,load(name));
     if (name==='seomun-flowers') kiosk.name='KP Seomun florist';
-    add(kiosk);tick.push(t=>serve(kiosk,t,false));
+    if (name==='wonsan-seafood') kiosk.name='KP Wonsan seafood';
+    const pose=name==='wonsan-seafood'?serveCatch:serve;
+    add(kiosk);tick.push(t=>pose(kiosk,t,false));
   }
   const parts=parsePassengers(load('stop-passengers'));
   for (const [id,p] of parts.entries()) {

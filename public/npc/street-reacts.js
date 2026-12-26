@@ -4,6 +4,7 @@
 // while step() answers. No THREE and no DOM: tests/street-reacts.mjs runs whole scenes on a flat street.
 // Every time, distance and share here is an estimate.
 import { respond, away, KINDS } from './street-events.js';
+import { REACH } from '../life/blow.js';
 const { min, max, abs, sin, cos, atan2, hypot, floor, PI } = Math;
 const cl = (x, a, b) => x < a ? a : x > b ? b : x, wrap = r => atan2(sin(r), cos(r));
 
@@ -35,6 +36,7 @@ export function brave(seed, age = 35, b5 = null) { const [, , E = 0, A = 0, N = 
 export function steps(seed, id, age = 35, b5 = null) { const [, , E = 0, A = 0, N = 0] = b5 || []; return age >= 24 && age < 66 && one(seed, id, 41) < .32 + .12 * A + .08 * E - .1 * N; }
 // what somebody keeps away from: the player who once hurt them (dread.js). last: it does not end by itself
 const DREAD = { r: 30, run: 6, ring: 12, life: 30, fear: .4 };
+const COVER = { name: 'cover_head', hold: true, two: true, side: 'R', arg: {}, cover: true };
 const GUARD = { name: 'guard', hold: true, two: true, side: 'R', arg: { k: 0 }, fight: true };
 
 const FAN = [0, .35, -.35, .7, -.7, 1.05, -1.05, 1.4, -1.4, 1.9, -1.9];
@@ -57,7 +59,7 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
   const tied = a => !!(a.stall || a._cp || a.rehearsal || a.ch?.sky || a.ch?.wy || a.sit && !a.st?.trail);
 
   function start(a, e, act, r, d) {
-    if (a.act?.fight) a.act = undefined;
+    if (a.act?.fight || a.act?.cover) a.act = undefined;
     const R = { e, act, ph: 'startle', t: 0, wait: r.delay, dur: r.dur, ring: r.ring, speed: r.speed, v: a.gaitMode > 0 ? a.gaitSpeed || 0 : 0, d0: d,
       x0: a.x, z0: a.z, k0: null, out: null, outT: 0, look2: 0, px: a.x, pz: a.z, yaw0: a.yaw, fix: fixed(a), stay: tied(a), tr: [a.x, a.z], hx: 0, hz: 0, probe: 0, blk: 0, gone: 0, tx: a.x, tz: a.z,
       pose: null, look: true, hot: true, kid: null, slow: 9, mate: null, line: 0, ph0: a.ph, wv0: a.wv };
@@ -71,7 +73,7 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
   }
   const set = (R, ph) => { R.ph = ph; R.t = 0; R.blk = 0; R.probe = 0; R.pose = null; };
   function finish(a) {
-    if (a.re) count--; if (a.act?.fight) a.act = undefined;
+    if (a.re) count--; if (a.act?.fight || a.act?.cover) a.act = undefined;
     const R = a.re; a.re = null; a.reU = now + 5; a._tv = -1; a._su = a._sk = 0; a.wsT = 0;
     if (!R || R.ph === 'glance') return;
     if (a.wt > 99) { a.restYaw ??= R.yaw0; a.ph = R.ph0; a.wv = R.wv0; } else if (!a.sit) { a.restYaw = null; if (!a.st) a.wt = 0; }
@@ -256,7 +258,7 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
     switch (R.ph) {
       case 'glance': if (R.t > R.wait + R.dur) finish(a); return null;
       case 'startle': {
-        if (a.sit && a.st?.trail && /flee|duck|help|part/.test(R.act)) { R.hot = false; if (a.wt > .6) a.wt = .6; return null; }          // the bench lets go of them first (stepBench)
+        if (a.sit && (a.st?.trail || a.st && R.up) && /flee|duck|help|part/.test(R.act)) { R.hot = false; if (a.wt > .6) a.wt = .6; return null; }          // the bench lets go of them first (stepBench)
         if (a.st?.trail && !a.sit && a.wt > 0) return null; if (a.st && !R.stay) { env.free(a); a.st = 0; } R.hot = true;
         R.v = max(0, R.v - 7 * dt); if (R.t < R.wait) { if (R.v > .2 && !R.stay) return go(a, R, sin(a.yaw), cos(a.yaw), 0, dt); return R.t > R.wait * .4 && !a.sit ? face(a, e.x, e.z, R.act === 'flee' ? 1.5 : 5) : still(); }
         if (R.act === 'duck') { set(R, 'duck'); R.pose = 'duck'; R.len = min(2.6, R.dur); R.dur = 4 + 5 * one(a.hs0, e.id, 3); return still(); }
@@ -264,6 +266,7 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
         if (R.act === 'help' || R.act === 'part') { set(R, R.act); return still(); }
         set(R, !R.stay && !a.sit && e.kind !== 'pursuit' && spot(a, R) ? 'go' : 'watch'); return still();
       }
+      case 'cower': R.hot = true; R.v = 0; if (R.t < R.dur || foe?.on() && foe.quiet() < 3 && R.t < 20) return a.sit ? still() : face(a, e.x, e.z, 3); a.act = undefined; finish(a); return null;
       case 'duck': R.pose = 'duck'; R.v = 0; if (R.t < R.len) return still();
         if (R.stay) { set(R, 'watch'); R.dur = 6; return still(); } set(R, R.kid && hypot(R.kid.x - a.x, R.kid.z - a.z) > 1.4 ? 'fetch' : 'flee'); if (R.kid) say(a, HOLD[a.hs0 & 1], 1.8); return still();
       case 'fetch': { const k = R.kid; if (R.t > 4 || hypot(k.x - a.x, k.z - a.z) < 1) { set(R, 'flee'); return still(); } return toward(a, R, k.x, k.z, 3.6, dt); }
@@ -299,10 +302,10 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
         if (R.cool > 2.6) { a.act = undefined; say(a, ENOUGH[a.hs0 & 1], 2.4); R.ring = 14; R.dur = 5; R.speed = 1.7; set(R, 'flee'); return still(); }
         a.wt = 0; R.hot = true; if (R.stun > 0) { R.stun -= dt; R.v = 0; R.beat = max(R.beat, .35); return face(a, F.x, F.z, 8); }
         if (R.blow != null) {
-          R.v = 0; R.blow += dt; if (!R.hit && R.blow > R.land) { R.hit = true; if (L < 1.35) F.hit(7 + 3 * one(a.hs0, R.n, 31), dx / L, dz / L); } if (R.blow > R.len) { R.blow = null; a.act = GUARD; }
+          R.v = 0; R.blow += dt; if (!R.hit && R.blow > R.land) { R.hit = true; if (L < REACH.fist) F.hit(7 + 3 * one(a.hs0, R.n, 31), dx / L, dz / L, a); } if (R.blow > R.len) { R.blow = null; a.act = GUARD; }
           return face(a, F.x, F.z, 10);
         }
-        R.beat -= dt; if (L > 1.15) return toward(a, R, F.x - dx / L, F.z - dz / L, L > 3 ? 4 : 1.9, dt);
+        R.beat -= dt; if (L > 1) return toward(a, R, F.x - dx / L, F.z - dz / L, L > 3 ? 4 : 1.9, dt);
         R.v = 0; if (R.beat <= 0 && !(held && F.quiet() > .8)) { const side = (R.n = (R.n || 0) + 1) % 2 ? 'L' : 'R'; a.act = { name: side === 'L' ? 'jab' : 'cross', two: true, side, fight: true }; R.blow = 0; R.hit = false; R.land = side === 'L' ? .16 : .22; R.len = .55; R.beat = .7 + .9 * one(a.hs0, R.n, 32); }
         return face(a, F.x, F.z, 10);
       }
@@ -342,9 +345,12 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
 
   function hitBack(a, foe) {
     const R0 = a.re; if (R0?.ph === 'fight') { R0.stun = .38; if (R0.blow != null && !R0.hit) { R0.blow = null; a.act = GUARD; } return; }
-    if (R0?.punched && /flee|startle/.test(R0.ph)) return;
+    if (R0?.punched && /flee|startle|cower/.test(R0.ph)) return;
     const e = street.post('shock', foe.x, foe.z, { y: a.y ?? 0, who: 'fist-fight' }), age = a.npc?.age ?? 35, up = !tied(a) && !a.strl && !a._escort && brave(a.hs0, age, a.b5), q = one(a.hs0, e.id, 22);
-    const R = start(a, e, up ? 'fight' : 'flee', { delay: .3, dur: 6 + 4 * q, ring: 30, speed: age >= 70 ? 1.9 : 3.8 }, 0); R.punched = true; a.reM = a.reN; a.reN = e.id; a.reU = now + 20; a.gm = 0;
+    const R = start(a, e, up ? 'fight' : 'flee', { delay: .3, dur: 6 + 4 * q, ring: 30, speed: age >= 70 ? 1.9 : 3.8 }, 0); R.punched = true;
+    // from a bench they get up and run. Behind a stall, at a table or on a set they cannot: arms over the head until it is over
+    if (R.stay && a.sit && a.st && !(a.stall || a._cp || a.st.tableYaw != null || a.spoon || a.cup || a.rehearsal || a.ch?.sky)) { R.stay = false; R.up = true; R.act = 'flee'; }
+    else if (R.stay) { set(R, 'cower'); R.dur = 4; a.act = COVER; } a.reM = a.reN; a.reN = e.id; a.reU = now + 20; a.gm = 0;
     say(a, (up ? BACK : RUN)[(a.hs0 >> 2) % 4], 2.4); if (up && R.act === 'fight') { set(R, 'fight'); R.foe = foe; R.limit = q < .5 ? 34 : 0; R.stun = .45; R.beat = .4; a.act = GUARD; }
   }
   return {
@@ -353,7 +359,7 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
     frame(list, simT) { all = list; now = simT; if (count) { count = 0; for (const a of list) if (a.re) count++; } if (!street.any && !count && roles.size) roles.clear(); },
     get busy() { return count > 0; },
     // For life/callers.js. busyness: metres added to the distance when the caller is chosen; who already has the telephone at the ear comes first
-    canCall: a => !a.re || !/with|help|up|talk|fetch|fight|part/.test(a.re.ph) && a.re.act !== 'part' && !a.re.punched && !a.re.phone && !a.re.stay && !a.re.kid,
+    canCall: a => !a.re || !/with|help|up|talk|fetch|fight|part|cower/.test(a.re.ph) && a.re.act !== 'part' && !a.re.punched && !a.re.phone && !a.re.stay && !a.re.kid,
     busyness(a) { const R = a.re; return !R ? 0 : R.pose === 'call' ? -20 : /startle|flee|duck/.test(R.ph) && /flee|duck/.test(R.act) ? 25 : R.ph === 'watch' ? -6 : 0; },
     phone(a, p, line) {
       let R = a.re; const runs = R && /startle|flee|duck/.test(R.ph) && /flee|duck/.test(R.act);

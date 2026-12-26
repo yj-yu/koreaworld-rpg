@@ -8,7 +8,7 @@
 //   claim(id, by)             구급차가 맡는다 (state 'claimed'). 이미 남이 맡았으면 false
 //   release(id, by)           못 가게 됐다: 다시 'down'으로
 //   near(id, by)              구급차가 섰고 대원이 걸어온다 (기다리는 시간을 다시 센다)
-//   treat(id, by)             곁에서 치료를 시작 (state 'treating')
+//   treat(id, by)             곁에서 치료를 시작 (state 'treating'). 다시 부르면 옮길 시간을 다시 센다
 //   place(id, by, pose|null)  들것에 실은 동안 허리가 놓일 자리 { x, y(들것 윗면), z, yaw }. null이면 그 자리 땅에 내려놓는다
 //   finish(id, by, opts)      치료 끝: 일어난다 (state 'recovered'). { away: true }면 병원으로 실려 간다 (state 'gone', 몸이 사라진다)
 //   blast(x, y, z)            차가 터졌다고 알린다: 가까운 사람들이 다친다
@@ -98,7 +98,7 @@ export function createCasualties() {
     release(id, by) { const e = mine(id, by); if (!e) return false; e.by = null; e.bed = null; set(e, 'down'); tell('released', e); return true; },
     // 구급차가 섰다: 이제 걸어서 온다. 기다리는 시간을 다시 센다
     near(id, by) { const e = mine(id, by); if (!e) return false; if (e.state === 'claimed') { e.at = now; e.near = true; } return true; },
-    treat(id, by) { const e = mine(id, by); if (!e) return false; if (e.state !== 'treating') { set(e, 'treating'); tell('treating', e); } return true; },
+    treat(id, by) { const e = mine(id, by); if (!e) return false; if (e.state !== 'treating') { set(e, 'treating'); tell('treating', e); } else e.at = now; return true; },
     place(id, by, pose) { const e = mine(id, by); if (!e) return false; e.bed = pose || null; return true; },
     finish(id, by, { away = false } = {}) { const e = mine(id, by); return !!e && end(e, away ? 'gone' : 'recovered', away ? 100 : TREATED); },
     // 몸이 없어졌다(순간이동, 멀어짐, 사람이 바뀜): 맡은 구급차에게도 'gone'으로 알린다

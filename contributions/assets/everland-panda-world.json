@@ -1,0 +1,19 @@
+{
+  "id": "everland-panda-world",
+  "kind": "landmark",
+  "name": "Everland Panda World (에버랜드 판다월드)",
+  "files": [
+    "models/heroes/everland-panda-world.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.2028,
+    37.29306
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/panda-hall.mjs. Outline and name: OpenStreetMap contributors (ODbL), way 1216937090. The four roof teeth, their direction, the terrace with a dark skylight, chequered tiles and plant beds follow the satellite picture (Esri World Imagery, viewed only). Estimates: all heights, the glazing, the entrance canopy, planting and lights, because no photograph of the fronts was available. No characters, logos or lettering."
+}

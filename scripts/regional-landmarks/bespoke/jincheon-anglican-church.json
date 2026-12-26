@@ -1,0 +1,87 @@
+{
+ "hero": {
+  "id": "jincheon-anglican-church",
+  "name": "대한성공회 진천성당",
+  "gu": "진천",
+  "lat": 36.843213,
+  "lon": 127.442848,
+  "h": 9.76,
+  "exclusionRadius": 20,
+  "exclusionOutline": [
+   [
+    13.56,
+    7.31
+   ],
+   [
+    -3.82,
+    14.22
+   ],
+   [
+    -12.61,
+    7.81
+   ],
+   [
+    -14.45,
+    3.17
+   ],
+   [
+    -15.17,
+    -11.62
+   ],
+   [
+    3.14,
+    -18.9
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 130.19,
+ "meta": {
+  "id": "jincheon-anglican-church",
+  "r": 20,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.9,
+  "glb": "models/heroes/jincheon-anglican-church.glb",
+  "ry": -2.763,
+  "coll": [
+   [
+    -4.75,
+    4.75,
+    -9.75,
+    9.75,
+    8.6
+   ],
+   [
+    -8.6,
+    7.2,
+    -11.6,
+    14.4,
+    1.4
+   ],
+   [
+    9.4,
+    14.2,
+    -2.2,
+    1.9,
+    9
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.843213,
+  127.442848,
+  23,
+  "실제 건물 대한성공회 진천성당"
+ ],
+ "i18n": {
+  "대한성공회 진천성당": "Jincheon Anglican Church",
+  "진천": "Jincheon"
+ }
+}

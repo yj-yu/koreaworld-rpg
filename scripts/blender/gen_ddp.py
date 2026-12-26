@@ -12,7 +12,7 @@ modelled whole, at its true position and scale.
 Published facts: 29 m high, 45,133 aluminium panels on about 33,000 m2 of facade
 (so 0.86 m2 on average, drawn here as a 1.3 m module), perforated panels lit from
 behind, exposed concrete below, planted roof. Overhangs, section, panel layout,
-openings, planting borders and light positions are estimates. Photographs, for
+openings and light positions are estimates. Photographs, for
 reference only, nothing copied from them:
 https://commons.wikimedia.org/wiki/File:Dongdaemun_Design_Plaza_-_DDP2376.jpg
 https://commons.wikimedia.org/wiki/File:Dongdaemun,_Seoul_(1).jpg
@@ -33,7 +33,7 @@ import bpy  # noqa: F401  registers mathutils
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 from PIL import Image, ImageDraw, ImageFilter
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import Polygon
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'public/models/heroes/ddp.glb'
@@ -41,6 +41,19 @@ LAT, LON, KX, KZ = 37.5665, 127.0092, 88237.38, 110950
 PANEL = 1.3
 TOP = 29.0
 RNG = np.random.default_rng(2014)
+# The four lawns of the roof, read by eye off a satellite picture (metres, about 2 m right).
+# Everything between them, and the whole southern bend, is bare metal.
+LAWNS = [
+    [(67, -199), (74, -197), (78, -187), (83, -171), (85, -157), (85, -147), (77, -145), (67, -139), (58, -125),
+     (45, -109), (34, -93), (30, -83), (26, -81), (23, -84), (24, -93), (30, -116), (37, -143), (45, -171), (54,
+     -190), (61, -198)],
+    [(85, -143), (85, -123), (85, -83), (80, -70), (73, -63), (66, -62), (54, -66), (40, -74), (33, -83), (33,
+     -87), (43, -102), (57, -121), (67, -136), (76, -141)],
+    [(5, -53), (24, -55), (43, -53), (57, -49), (64, -42), (64, -34), (58, -26), (40, -15), (17, -4), (-7, 3),
+     (-15, 3), (-19, -1), (-18, -12), (-12, -28), (-4, -44)],
+    [(1, 22), (9, 17), (28, 14), (59, 11), (95, 6), (118, 4), (126, 5), (132, 13), (133, 20), (125, 24), (106,
+     25), (83, 24), (61, 26), (35, 30), (17, 31), (7, 27)],
+]
 
 
 # ---------------------------------------------------------------- textures
@@ -66,7 +79,7 @@ def skin_day():
     kind = (kind + np.roll(kind, 1, 0) + np.roll(kind, 1, 1))/3
     holes = kind < .40
     streak = np.repeat(RNG.normal(0, .012, (1, n)), n, 0)
-    lum = .90*(1 + tone[iy, ix] + streak)
+    lum = .82*(1 + tone[iy, ix] + streak)
     dot = ((px % 5 - 2)**2 + ((py + 2*((px//5) % 2)) % 5 - 2)**2) < 2.6
     inside = (px > 5) & (px < c-5) & (py > 5) & (py < c-5)
     lum = np.where(holes[iy, ix] & inside & dot, lum*.76, lum)
@@ -190,13 +203,14 @@ def site_maps():
     day[a:b] = np.stack([lum*1.0, lum*.985, lum*.95], -1)*255
     up = np.exp(-(h-yy)/90)*(.45+.55*np.cos((xx-64)*math.pi/128)**2)
     night[a:b] = np.array([255, 206, 148])*(up*.42*lum/.56)[..., None]
-    # Sedum and lawn.
+    # Sedum and lawn in summer green. The vertex colours halve it, which leaves the winter tint of
+    # public/props-ext/plaza-season.js room above them: stored colours cannot go beyond one.
     a, b = BANDS['turf']
     h = b-a
     fine = RNG.normal(0, .13, (h, 1024))
     big = np.asarray(Image.fromarray((RNG.random((12, 48))*255).astype(np.uint8)).resize((1024, h), Image.BICUBIC), np.float32)/255-.5
     l = np.clip(1+fine+.16*big, .3, 2)
-    day[a:b] = np.stack([88*l*(1+.16*big), 97*l, 54*l], -1)
+    day[a:b] = np.stack([117*l*(1+.16*big), 129*l, 73*l], -1)
     a, b = BANDS['lamp']
     day[a:b] = (214, 206, 190)
     night[a:b] = (255, 222, 176)
@@ -399,7 +413,10 @@ def main():
     foot = ground(base)
     soffit = smooth(np.maximum(terr+4.3, 0), 10) + 1.0 + 1.5*np.sin(2*math.pi*2*s+1.1)**2
     soffit = np.maximum(soffit, terr+3.9)
-    crest_xz = inset(depth)
+    # The edge rolls over tightly beside a lawn and slowly where the roof is all metal.
+    beds = shapely.union_all([Polygon(g) for g in LAWNS])
+    roll = smooth(np.clip(shapely.distance(shapely.points(lip), beds)-.6, 4.6, depth), 12)
+    crest_xz = inset(roll)
     roof = ridge(crest_xz[:, 0], crest_xz[:, 1])
     belly = soffit + (roof-soffit)*(.32+.15*np.sin(2*math.pi*2*s+2.2)+.05*np.sin(2*math.pi*5*s))
     belly = smooth(belly, 6)
@@ -425,7 +442,7 @@ def main():
         row(inset(d), y, 1-.42*t**1.4*(1-.25*core))
     for a in np.linspace(0, 1, 13)[1:]:              # quarter roll over the edge to the roof
         k = a*math.pi/2
-        d = depth*(1-math.cos(k))
+        d = roll*(1-math.cos(k))
         xz = inset(d)
         t = math.sin(k)
         local = ridge(xz[:, 0], xz[:, 1])*a + roof*(1-a)
@@ -482,7 +499,7 @@ def main():
     day, normal = skin_day()
     night = skin_night()
     sday, snight = site_maps()
-    skin = Batch('DDP_Skin', .33, .86, (day, normal, night), 1.35)
+    skin = Batch('DDP_Skin', .38, .74, (day, normal, night), 1.35)
     glass = Batch('DDP_Glass', .13, .30, (sday, None, snight), 1.25)
     site = Batch('DDP_Structure', .82, .0, (sday, None, snight), 1.0)
     solid = core > .22
@@ -535,14 +552,10 @@ def main():
     cap = Polygon(ring).buffer(0)
     cap = max(getattr(cap, 'geoms', [cap]), key=lambda g: g.area)
     cap = cap.simplify(.02)
-    inner = cap.buffer(-1.7, 16).buffer(-3, 16).buffer(3, 16)
+    inner = cap.buffer(-1.1, 16)
     x0, z0, x1, z1 = cap.bounds
-    paths = []
-    for i, off in enumerate(np.arange(-160, 260, 21)):
-        xs = np.linspace(x0-5, x1+5, 60)
-        paths.append(LineString(np.c_[xs, off + .32*xs + 7*np.sin(xs/23+i*1.7)]).buffer(1.5+.7*(i % 2)))
-    lawns = inner.difference(shapely.union_all(paths)).buffer(-1.4, 12).buffer(1.4, 12)
-    lawns = [g.simplify(.08) for g in getattr(lawns, 'geoms', [lawns]) if g.area > 60]
+    lawns = [Polygon(g).buffer(2, 12).buffer(-4, 12).buffer(2, 12).intersection(inner).buffer(-1.5, 12).buffer(1.5, 12) for g in LAWNS]
+    lawns = [max(getattr(g, 'geoms', [g]), key=lambda q: q.area).simplify(.08) for g in lawns]
 
     def loop(poly, gap):
         e = poly.exterior
@@ -586,7 +599,7 @@ def main():
             batch.add(p, inv.reshape(-1, 3), (1, 1, 1), p[:, [0, 2]]/PANEL/16, np.full((len(p), 2), .01), nn)
         else:
             p[:, 1] += .28
-            lone = .82+.18*np.sin(p[:, 0]/11)*np.sin(p[:, 2]/7)
+            lone = .55*(.82+.18*np.sin(p[:, 0]/11)*np.sin(p[:, 2]/7))
             tv = (p[:, 2]/8.4) % 2
             tv = np.where(tv > 1, 2-tv, tv)
             batch.add(p, inv.reshape(-1, 3), np.c_[lone, lone, lone], np.c_[p[:, 0]/34, band('turf', np.clip(tv, .02, .98))], None, nn)

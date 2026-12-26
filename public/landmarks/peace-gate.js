@@ -6,11 +6,11 @@ export const make = ({ PEACE_GATE_SPEC, UV_METRIC, LandmarkAssembler, peaceGateB
     const box = (m, x, y, z, w, h, d, c) => A.box(m, ...V(x, y, z), w, h, d, ry, c, 0, 0, true);
     const D = (lx, lz) => { const [x, z] = P(lx, lz); return [x, 0, z]; };
     const UP = [0, 1, 0], DOWN = [0, -1, 0];
-    const quad = (bucket, a, b, c, d, ref, hex, shade = 1) => {
+    const quad = (bucket, a, b, c, d, ref, hex, shade = 1, tile = 1) => {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
       const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
       const [r, g, bl] = A.rgb(hex, shade);
-      const uM = Math.hypot(ux, uy, uz) / UV_METRIC, vM = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]) / UV_METRIC;
+      const uM = tile * Math.hypot(ux, uy, uz) / UV_METRIC, vM = tile * Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]) / UV_METRIC;
       if ((uy * vz - uz * vy) * ref[0] + (uz * vx - ux * vz) * ref[1] + (ux * vy - uy * vx) * ref[2] >= 0) A.b[bucket].pushQuad(...a, ...b, ...c, ...d, r, g, bl, uM, vM);
       else A.b[bucket].pushQuad(...d, ...c, ...b, ...a, r, g, bl, uM, vM);
     };
@@ -45,7 +45,7 @@ export const make = ({ PEACE_GATE_SPEC, UV_METRIC, LandmarkAssembler, peaceGateB
       box('accent', s * (o.passHW - 0.06), -0.6, 0, 0.12, 3, o.passD * 2, 0x9c9488);
       for (const f of [-1, 1]) {
         const lz = f * (o.halfD - 0.9);
-        box('stone', s * 5.25, o.skirt, lz, 2.1, W.yIn - 0.12 - o.skirt, 1.8, 0xe9e4d9);
+        box('stone', s * 5.25, o.skirt, lz, 2.1, W.yIn + 0.05 - o.skirt, 1.8, 0xe9e4d9);
         box('glow', s * 5.25, 0.6, f * (o.halfD + 0.2), 1.4, 0.16, 0.24, 0xffe2b0);
         box('glow', s * 17.5, o.bodyTop - 0.28, f * (o.halfD + 0.04), 22, 0.18, 0.12, 0xffdcaa);
       }
@@ -68,7 +68,9 @@ export const make = ({ PEACE_GATE_SPEC, UV_METRIC, LandmarkAssembler, peaceGateB
       box('accent', sx, o.passCeil - .12, 0, .45, .11, o.passD * 2, 0x594638);
       box('glow', sx, o.passCeil - .16, 0, .25, .14, o.passD * 2 - 1.2, 0xffe6bd);
     }
-    box('stone', 0, o.passCeil + 1.6, 0, W.xIn * 2, 1.4, o.passD * 2 + 1, 0xece7dc);
+    // 위성사진: 날개 사이는 낮고 어두운 바닥이고 양 끝에만 흰 보가 걸린다.
+    box('stone', 0, o.passCeil + 1.6, 0, W.xIn * 2, .12, o.passD * 2 - 5, 0x5d5c55);
+    for (const f of [-1, 1]) box('stone', 0, o.passCeil + 1.6, f * (o.passD - 1), W.xIn * 2, 1.4, 3, 0xece7dc);
     for (const f of [-1, 1]) {
       box('heritage', 0, o.passCeil + 0.15, f * (o.passD + 0.07), 5.6, 1.3, 0.14, 0x6b4a2a);
       box('accent', 0, o.passCeil + 0.3, f * (o.passD + 0.15), 5, 1, 0.08, 0x1d2a44);
@@ -89,7 +91,7 @@ export const make = ({ PEACE_GATE_SPEC, UV_METRIC, LandmarkAssembler, peaceGateB
       };
       for (let iu = 0; iu < NU; iu++) {
         for (let iv = 0; iv < NV; iv++) {
-          quad('stone', T(iu, iv), T(iu + 1, iv), T(iu + 1, iv + 1), T(iu, iv + 1), UP, 0x5a6068, 0.94 + 0.08 * (iu / NU));
+          quad('accent', T(iu, iv), T(iu + 1, iv), T(iu + 1, iv + 1), T(iu, iv + 1), UP, iv === NV / 2 - 1 || iv === NV / 2 ? 0x8c9a8c : 0x94a193, 0.94 + 0.08 * (iu / NU));
           quad('heritage', B(iu, iv), B(iu + 1, iv), B(iu + 1, iv + 1), B(iu, iv + 1), DOWN, paint(s, iu, iv), 1.4);
         }
         quad('accent', T(iu, 0), T(iu + 1, 0), B(iu + 1, 0), B(iu, 0), D(0, -1), 0xebe6dc);
@@ -102,6 +104,21 @@ export const make = ({ PEACE_GATE_SPEC, UV_METRIC, LandmarkAssembler, peaceGateB
         quad('stone', T(0, iv), T(0, iv + 1), B(0, iv + 1), B(0, iv), D(-s, 0), 0xd8d2c6);
         A.beam('glow', ...B(NU, iv), ...B(NU, iv + 1), 0.07, 0xffd9a0);
       }
+    }
+    // 서쪽 수조 두 칸: 위성사진의 흰 바닥과 고인 물. 겨울에는 물을 빼 둔다 (깊이는 추정).
+    const { basin: q } = o, F = q.y;
+    for (const s of [-1, 1]) {
+      const at = (x, z, y = F) => V(s * x, y, z), mx = (q.x0 + q.x1) / 2, mz = (q.z0 + q.z1) / 2;
+      quad('stone', at(q.x0, q.z0), at(q.x1, q.z0), at(q.x1, q.z1), at(q.x0, q.z1), UP, 0xcdc9bb, 1, .3);
+      for (let i = 0; i < 14; i += 2) {
+        const r = i => {
+          const t = i % 14 * Math.PI / 7, k = .72 + .1 * Math.sin(3 * t + s) + .06 * Math.cos(5 * t);
+          return at(mx + Math.cos(t) * (q.x1 - q.x0) / 2 * k, mz + Math.sin(t) * (q.z1 - q.z0) / 2 * k, F + .02);
+        };
+        quad('accent', at(mx, mz, F + .02), r(i), r(i + 1), r(i + 2), UP, 0x5f6a4c);
+      }
+      for (const x of [q.x0, q.x1]) box('stone', s * x, F - 1, mz, .5, 1.2, q.z1 - q.z0 + .5, 0xd6d1c4);
+      for (const z of [q.z0, q.z1]) box('stone', s * mx, F - 1, z, q.x1 - q.x0 - .5, 1.2, .5, 0xd6d1c4);
     }
     const f = o.flame, y0 = f.y0, [x, z] = P(0, f.lz);
     box('stone', 0, y0 - 0.9, f.lz, 6.2, 1.25, 6.2, 0xc4bdb0);

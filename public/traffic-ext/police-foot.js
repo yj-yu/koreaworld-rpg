@@ -15,12 +15,15 @@ import { drivingBody, touch, strikePerson } from './street-contact.js';
 import { createSubdue, panel } from './subdue.js';
 import { createStandoff, RULE } from './police-standoff.js';
 import { LAND, LENGTH } from '../people/fight-moves.js';
+import { noWall } from '../life/blow.js';
+import { sayAt } from '../npc/speech-bubble.js';
 import { casualties as CA, harmOf, feetOf, STREET } from '../life/casualties.js';
 import { loadCitizen, releaseCitizen, keepDoing, POLICE_TOP, SWAT_TOP } from '../npc/citizen-double.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, random, floor } = Math;
 const CROWD = 6, RUN = 5.6, WALK = 1.6, REACH = 1.1, TRAIL = 400;
 const STUNNED = { do: 'pinned', still: true, lie: true, arg: { k: 0, c: 0, jolt: 1 } };
+const spent = ag => !!ag.flung || ag.condition === 0; // 터졌거나 경찰관이 튕겨 나온 차: 안에 아무도 없다(road-effects.js)
 const WARN = 1.4; // 테이저건을 겨누고 경고한 뒤 쏘기까지(초)
 
 export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeText, onToast, WS, unseen, lowSpec }) {
@@ -29,7 +32,10 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
   const officers = [], tX = new Float64Array(TRAIL), tY = new Float64Array(TRAIL), tZ = new Float64Array(TRAIL), probe = { x: 0, z: 0 };
   let fell = 0, blastN = CA.blasts.at(-1)?.n || 0, tn = 0, lx = NaN, lz = NaN, said = 0, swSaid = 0, hold = null, guard = null, near = false, tazT = 0, stunT = 0, wire = null, wireO = null, wireT = 0, tilt = 0, taser = false;
   let warnT = -1;
-  const SU = createSubdue({ T, lifeText, onToast, coll }), SO = createStandoff({ lifeText, onToast, panel });
+  const SU = createSubdue({ T, lifeText, onToast, coll }), SO = createStandoff({ lifeText, onToast, panel, say: m => tell(m, nearest()) });
+  // 경찰관이 한 말은 그 사람 머리 위에. 보이지 않으면 위쪽 한 줄로
+  function tell(m, o) { sayAt(m, () => o && officers.includes(o) ? { x: o.x, y: o.y + 2, z: o.z } : null, onToast, 'must', o); }
+  function nearest() { const p = G().st?.pos; let best = null, d = Infinity; for (const o of officers) if (p && o.see && !o.down) { const q = hypot(p.x - o.x, p.z - o.z); if (q < d) { d = q; best = o; } } return best; }
   let melee = false, gapT = 0, assaults = 0; // 다음 사람이 칠 때까지, 이번 추격에서 경찰관을 때린 횟수
   const fight = () => globalThis.__koopFight;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
@@ -181,7 +187,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
         const m = a.motion, swat = a.kind === 'swat';
         if (swat ? van : out >= cars) continue;
         if (officers.length + (swat && !lowSpec ? 4 : 2) > CROWD) continue;
-        if (a.ofc || !a.fr || !a.active || !a.pursuit || a.skid || m[1] > 0.6 || abs(m[5] - py) > 2.5 || hypot(m[4] - px, m[6] - pz) > (WS.footIn ?? 28)) continue;
+        if (a.ofc || !a.fr || !a.active || !a.pursuit || a.skid || spent(a) || m[1] > 0.6 || abs(m[5] - py) > 2.5 || hypot(m[4] - px, m[6] - pz) > (WS.footIn ?? 28)) continue;
         dismount(a, px, pz); if (swat) van++; else out++;
       }
     }
@@ -268,17 +274,17 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
         }
         else if (SO.mode === 'resist' && !SU.phase && stunT <= 0) { // 삼단봉: 팔이 닿는 데까지 다가가 친다
           if (o.blow) {
-            o.blow += dt; spd = 0;
-            if (!o.struck && o.blow >= LAND.baton_swing) { o.struck = true; if (dP < RULE.land && abs(py - o.y) < 1.2) { fight()?.hurt((o.swat ? RULE.swat : RULE.harm) * (.85 + random() * .3), (px - o.x) / (dP || 1), (pz - o.z) / (dP || 1), { from: o.swat ? '' : 'police' }); globalThis.__koopStreetEvents?.post('shock', px, pz, { y: py }); } }
+            o.blow += dt; spd = o.struck ? 0 : min(RUN, max(0, dP - .95) * 6); // 치면서 한 걸음 따라붙는다
+            if (!o.struck && o.blow >= LAND.baton_swing) { o.struck = true; if (dP < RULE.land && abs(py - o.y) < 1.2 && noWall(o, { x: px, z: pz }, o.y, 1.25, coll)) { fight()?.hurt((o.swat ? RULE.swat : RULE.harm) * (.85 + random() * .3), (px - o.x) / (dP || 1), (pz - o.z) / (dP || 1), { from: o.swat ? '' : 'police' }); globalThis.__koopStreetEvents?.post('shock', px, pz, { y: py }); } }
             if (o.blow >= LENGTH.baton_swing) o.blow = 0;
           } else if (dP < RULE.reach && abs(py - o.y) < 1.2) {
-            spd = dP < 1.1 ? 0 : 1.2;
+            spd = dP < 1 ? 0 : 1.2;
             if (o.see && !(o.beat > 0) && gapT <= 0 && !bound && SO.beats(o.swat) && fight()) { o.blow = 1e-3; o.struck = false; gapT = RULE.gap; o.beat = RULE.beat[0] + random() * (RULE.beat[1] - RULE.beat[0]); }
           }
         } else if (SO.mode === 'warn' && o.see && !SU.phase && stunT <= 0) spd = min(RUN, max(0, dP - 2.3) * 2.2); // 두 걸음 앞에서 멈추라고 한다
         else if (dP < 0.9) spd = 0;
         // 테이저건: 보이는 2.5 ~ 7 m
-        if (taser && !o.swat && SO.mode === 'resist' && o.see && dP > 2.5 && dP < 9 && warnT < 0) { warnT = now; onToast?.(lifeText('taserWarn')); }
+        if (taser && !o.swat && SO.mode === 'resist' && o.see && dP > 2.5 && dP < 9 && warnT < 0) { warnT = now; tell(lifeText('taserWarn'), o); }
         if (taser && !o.swat && SO.mode === 'resist' && warnT >= 0 && now - warnT > WARN && !melee && o.see && dP > 2.5 && dP < 7 && o.tz < now && tazT < now && stunT <= 0 && !hold) {
           o.tz = now + 6; tazT = now + 1.5; o.stand = now + 1.2;
           globalThis.__koopStreetEvents?.post('shock', px, pz, { y: py });
@@ -379,7 +385,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
       o.shove = { x: nx, z: nz, t: 0, k: harm > 20 ? 1.8 : .9, len: harm > 20 ? .85 : .5 }; return 'hit';
     },
     get standoff() { return SO; },
-    room: ag => ag.active && !ag.ofc && !ag.skid && officers.length + 2 <= CROWD,
+    room: ag => ag.active && !ag.ofc && !ag.skid && !spent(ag) && officers.length + 2 <= CROWD,
     get near() { return near; },
     get stunned() { return stunT > 0; },
     get officers() { return officers; },

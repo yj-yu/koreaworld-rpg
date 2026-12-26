@@ -46,6 +46,8 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     // 지방 여행 발견(도시 도장, 맛 지도, 사진 명소, KTX 역): 번들 밖 public/journey/search-index.js
     //   (without a base URI, as in the node test document, new URL throws: catch it so init goes on)
     try { jp = import(/* @vite-ignore */ new URL('journey/search-index.js', doc.baseURI).href).then(m => { m.journeyRows(xz).map(pushDb); op && draw(); }).catch(() => {}); } catch { jp = Promise.resolve(); }
+    // Real power plants by name, fuel or county (public/energy/plants.js, Global Power Plant Database 2021): fetched here, never at boot
+    try { import(/* @vite-ignore */ new URL('energy/plants.js', doc.baseURI).href).then(m => m.plantSearchRows(xz)).then(rows => { rows.map(pushDb); op && draw(); }).catch(() => {}); } catch { /* no base URI in the node test document */ }
     ds.f.split(',').filter(Boolean).map(u => fj(`data/${u}.json`).then(d => d && (
       (d.stations || d.circuits || d).map(x => x.c ? add(x.name, '', 'p', ...x.c) : x.grid ? pushDb([x.nameKo, '', 'l', x.grid.x, x.grid.z]) : add((x.name + '역').replace('역역', '역'), x.lines.join(', '), 's', x.lat, x.lon)),
       op && draw()
@@ -267,7 +269,8 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
       const a = p.coords.latitude, o = p.coords.longitude;
       if (!inKorea(a, o)) return say(1, 1);
       if (streamer?.enableKorea && !streamer.korea) { map.extendKorea?.(await streamer.enableKorea()); syncPool(); }
-      go(['내 위치', '', 'e', ...xz(a, o)], 'gps', 1);
+      const [x, z] = xz(a, o), jump = () => go(['내 위치', '', 'e', x, z], 'gps', 1);
+      if (pick || !map.preview) jump(); else map.preview({ label: '내 위치', x, z }, () => set(0), jump);
     }, e => say(e?.code === 1 ? 2 : e?.code === 3 ? 4 : 3, 1), { enableHighAccuracy: false, timeout: 1e4, maximumAge: 6e4 });
   };
   const selectTab = b => {

@@ -48,13 +48,6 @@ export const CGP_GATE_OUTLINE = [[-0.6,-18.5],[15,-11],[0.6,18.6],[-14.9,11]];
 // 보행교 1 북측 2.85m의 실측 수변 건물(청크 10,4 #1)은 보존. 호수 수면 안에는 청크 건물 0동이라 배제 불요.
 export const SEOUL_FOREST_BRIDGE_CORRIDOR = [[-54.6,29.7],[40.1,-17.3],[71.4,-22.6],[107.8,-41.3],[105,-46.7],[68.6,-28],[38.1,-21.4],[-56.6,25.5]];
 
-// 모델의 기단,회전 데크,경사 샤프트,하부 승강장을 감싸는 로컬 미터 외곽.
-const DREAM_FOREST_OUTLINE = [
-  [-10, 2.1], [-10, -28.5], [6.4, -28.5], [6.4, -44.1],
-  [16, -44.1], [16, -33.4], [13.1, -33.4], [13.1, -1.7],
-  [11.1, -1.7], [11.1, 6.1], [-5.6, 6.1], [-5.6, 2.1],
-];
-
 // [JS-DIET] 히어로 랜드마크 35행 상세 테이블(id,이름,구,좌표,높이,배제 반경)은 public/data/world-static.json(heroLandmarks)으로 이전.
 // 부팅 시 매니페스트와 병렬로 받아 setSeoulHeroLandmarks()로 주입(ES live binding, SEOUL_DONGS와 같은 방식).
 // Node 스크립트,테스트는 scripts/lib/world-static.mjs의 loadWorldStatic()으로 같은 JSON을 동기 주입.
@@ -75,7 +68,7 @@ export function unpackOutline(s) {
   }
   return out;
 }
-const HERO_SHAPE_REFS = { CGP_GATE_OUTLINE, SEOUL_FOREST_BRIDGE_CORRIDOR, DREAM_FOREST_OUTLINE, GOCHEOK_DOME_FOOTPRINT };
+const HERO_SHAPE_REFS = { CGP_GATE_OUTLINE, SEOUL_FOREST_BRIDGE_CORRIDOR, GOCHEOK_DOME_FOOTPRINT };
 export function setSeoulHeroLandmarks(list) {
   SEOUL_HERO_LANDMARKS = (Array.isArray(list) ? list : []).map(l => {
     const o = { ...l };

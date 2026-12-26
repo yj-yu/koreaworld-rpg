@@ -101,6 +101,13 @@ export async function checkRace(page, touch, sample) {
   const menu = page.locator('#rc-act summary');
   const press = async locator => touch ? locator.tap({ timeout: 15000 }) : locator.click({ timeout: 15000 });
   await menu.waitFor({ timeout: 15000 });
+  // The slow-device prompt used to take the tap meant for the race menu.
+  const offer = page.locator('#ui-lite');
+  if (touch) {
+    await page.evaluate(() => window.__game.offerLite());
+    assert.equal(await offer.count(), 1);
+    assert.ok(await offer.isHidden(), 'quality offer covers the race');
+  }
   await sample('race');
   await press(menu);
   await page.locator('#rc-r').waitFor({ timeout: 10000 });
@@ -109,6 +116,7 @@ export async function checkRace(page, touch, sample) {
   await press(page.locator('#rc-x'));
   await page.locator('#rc-hud').waitFor({ state: 'hidden', timeout: 15000 });
   await checkDriving(page, touch, false);
+  if (touch) assert.equal(await offer.locator('button').count(), 2, 'keep both quality choices after racing');
   await sample('race-ended');
 }
 

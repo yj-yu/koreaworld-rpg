@@ -1,7 +1,7 @@
 import {scanSeconds} from './checkpoint.js';
 import {monitors,cabinLength} from './cabin.js';
 import {sill,jetX,elbow} from './boarding.js';
-import {closes,period,schedule} from './service.js';
+import {closes,period,schedule,boardRow} from './service.js';
 
 // One changing texture for the scanner, departure board and cabin clock.
 // Leave the fixed airport/runway atlas alone during the countdown.
@@ -83,7 +83,7 @@ export function gateDisplays(T,root,stand,pt,field) {
     label(field.code+'   KST',735,622,31,amber);
     ctx.textAlign='left';
     for(let i=0;i<3;i++){
-      const flight=i?schedule(field,t,(run.start+i*period)*1000):run;
+      const flight=i?boardRow(field,t,run,i):run;
       const y=672+i*94,accent=i?'#cadaee':open&&!exit?green:amber;
       ctx.fillStyle=i%2?'#102137':'#19354c';
       ctx.fillRect(0,y,768,87);

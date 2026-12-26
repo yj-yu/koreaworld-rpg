@@ -7,8 +7,60 @@ import { WORKER_TABLES } from '../../src/worker-tables.js';
 
 const homes=new URL('../../public/app-ext/north-homes.js',import.meta.url).href;
 const shops=new URL('../../public/app-ext/north-fronts.js',import.meta.url).href;
+const pohang=new URL('../../public/app-ext/north-pohang.js',import.meta.url).href;
+const seafront=new Set(['497,-937','497,-936','498,-936']);
 export function facade(atlas,tx,tz) {
-  return atlas.fronts.some(([x,z])=>x===tx && z===tz)?shops:homes;
+  if(atlas.fronts.some(([x,z])=>x===tx && z===tz))return shops;
+  return seafront.has(tx+','+tz)?pohang:homes;
+}
+
+// Keep the separate seafront finish on its three actual cells. Compare
+// both LODs and the ordinary worker on the same terrain and coordinates.
+async function verifyPohang(w,build) {
+  const found=[];
+  let cost=0;
+  for(const key of seafront){
+    const [tx,tz]=key.split(',').map(Number);
+    assert.equal(w.north.walls(tx,tz),pohang);
+    const {buildings}=decodeChunk((await w.buildChunk(tx,tz)).raw);
+    const demBuf=await w.buildTerrain(tx>>1,tz>>1);
+    const target=buildings.filter(b=>b.k===1 && b.h>=28 && b.h<=41);
+    const buffer=encodeChunk(tx,tz,target,[]);
+    const near=await build(buffer,demBuf,pohang,'near');
+    const mid=await build(buffer,demBuf,pohang,'mid');
+    const plain=await build(buffer,demBuf,homes,'near');
+    assert.deepEqual(near.wall,mid.wall);
+    assert(!mid.det && !mid.coll);
+    const records=o=>o.coll.map(({pts,k,top})=>({pts,k,top}));
+    assert.deepEqual(records(near),records(plain));
+    for(const mesh of [near.wall,near.det]){
+      for(const a of [mesh.norm,mesh.uv,mesh.pos,mesh.col])assert(a.every(Number.isFinite));
+      assert(mesh.idx.every(i=>i*3<mesh.pos.length));
+    }
+    for(const b of target){
+      if(b.pts.length<8)continue;
+      const one=await build(encodeChunk(tx,tz,[b],[]),demBuf,pohang,'near');
+      if(!one.wall?.detail.includes(7010))continue;
+      assert(b.hEst);
+      assert.equal(one.coll.length,1);
+      found.push(b.h);
+      cost+=(one.wall.idx.length+one.det.idx.length)/3;
+      const roof=one.coll[0].top;
+      let high=0;
+      for(let i=1;i<one.det.pos.length;i+=3)high=Math.max(high,one.det.pos[i]-roof);
+      if(b.h===40.5)assert(high>3.55 && high<3.87,'two screens on the leading roofs');
+    }
+  }
+  assert.deepEqual(found.sort((a,b)=>a-b),
+    [28,31.5,31.5,31.5,31.5,31.5,34.5,34.5,34.5,34.5,37.5,37.5,37.5,40.5,40.5]);
+  assert(cost<19000,'seafront geometry budget');
+  assert.equal(w.north.walls(496,-936),homes);
+  const coast=decodeChunk((await w.buildChunk(497,-935)).raw).buildings;
+  const strip=coast.find(b=>b.pts.some((x,i)=>!(i%2) &&
+    Math.abs(x-248655.312)<.15 && Math.abs(b.pts[i+1]+466974.182)<.15));
+  assert.ok(strip && strip.h===10 && strip.k===0 && strip.pts.length===8,
+    'keep the west strip at the estimated height of its low neighbours');
+  console.log('Pohang Plaza',found.length,'residential volumes',cost,'near triangles');
 }
 
 export async function verifyCounters(w,atlas,manifest) {
@@ -20,6 +72,12 @@ export async function verifyCounters(w,atlas,manifest) {
   try {
     await import('../../src/chunk-worker.js?northStores');
     await self.onmessage({data:{type:'init',grid:manifest.grid,tables:WORKER_TABLES,roofPalette:ROOF_PALETTE}});
+    await verifyPohang(w,async(buffer,demBuf,walls,lod)=>{
+      out=null;
+      await self.onmessage({data:{type:'build',buffer,demBuf,walls,lod}});
+      assert.equal(out?.type,'built',out?.message);
+      return out;
+    });
     for(const [tx,tz,rows] of counters) {
       assert.equal(w.north.walls(tx,tz),shops);
       const result=await w.buildChunk(tx,tz);

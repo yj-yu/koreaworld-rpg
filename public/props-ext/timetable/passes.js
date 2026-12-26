@@ -54,14 +54,14 @@ export function pickRun(cands, hx, hz) {
   for (const c of near.length ? near : cands) { const v = c.at.x * hz - c.at.z * hx; if (v > left) { left = v; best = c; } }
   return best;
 }
-/** 이 자리를 지나는 모든 열차 [{ train, t 분, r, dir, s }], 시각 순. pos: 역 번호 -> [x, z]. 여러 프레임에 나눠 하는 제너레이터 */
-export function* listPasses(runs, tiles, px, pz, pos) {
+/** 이 자리를 지나는 모든 열차 [{ train, t 분, r, dir, s }], 시각 순. pos: 역 번호 -> [x, z], narrow: 이 열차가 쓸 수 있는 선로로 후보를 좁힌다(platform-track.js). 여러 프레임에 나눠 하는 제너레이터 */
+export function* listPasses(runs, tiles, px, pz, pos, narrow = c => c) {
   const M = yield* matchRuns(runs, tiles, px, pz), out = [], seen = new Map();
   for (const t of tiles) {
     const by = t.ways.map(w => M.filter(m => m.ways.has(w))); let n = 0;
     for (const p of t.passes) {
       const c = by[p.way]; if (!c.length) continue; if (++n % 40 === 0) yield;
-      const w = t.ways[p.way], q0 = c[0].ways.get(w), sg = p.back ? -1 : 1, m = pickRun(c, q0.ux * sg, q0.uz * sg), q = m.ways.get(w);
+      const w = t.ways[p.way], q0 = c[0].ways.get(w), sg = p.back ? -1 : 1, m = pickRun(narrow(c, p.train), q0.ux * sg, q0.uz * sg), q = m.ways.get(w);
       const knots = p.stops.map(s => { const [x, z] = pos(s.st); return [nearest(w.p, w.D, x, z).s, s.arr, s.arr + s.wait]; });
       const time = timeAt(p, w.L, q.s, knots), dir = (q.ux * m.at.ux + q.uz * m.at.uz) * sg > 0 ? 1 : -1;
       // 역에서 두 길로 나뉘거나 타일 경계에 걸친 열차는 한 번만

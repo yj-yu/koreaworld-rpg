@@ -28,7 +28,7 @@ Game coordinates: use `wgs84ToLocal(lat, lon)` in `scripts/lib/ngii-hdmap.js`.
 
 | File | Source | Features | Geometry | Used in the game now |
 | --- | --- | ---: | --- | --- |
-| `tunnels-n3a-a0110020.geojson.gz` | NGII continuous digital topographic map, tunnel layer N3A_A0110020 (nationwide) | 3,647 | Polygon (tunnel footprint) | Yes, outside Seoul, through `scripts/build-korea-tunnels.mjs` (Seoul keeps its OSM tunnels) |
+| `tunnels-n3a-a0110020.geojson.gz` | NGII continuous digital topographic map, tunnel layer N3A_A0110020 (nationwide) | 3,647 | Polygon (tunnel footprint) | Yes, outside Seoul, through `scripts/build-korea-tunnels.mjs` and `scripts/build-rail-tunnels.mjs` (Seoul keeps its OSM tunnels) |
 | `seoul-a055-turn-arrows.geojson.gz` | Seoul traffic safety facilities A055_P 방향표시 (road arrows), 2026-09-10 | 158,373 | Point | Yes, through `scripts/build-seoul-turn-arrows.mjs` |
 | `seoul-a058-bus-lanes-20260213.geojson.gz` | Seoul A058_L 선규제차선, 2026-02-13 extract (bus lane lines only) | 3,249 | LineString | Yes, bus lanes |
 | `seoul-crosswalks-20260824.geojson.gz` | Seoul Open Data Plaza, 교차로 및 횡단보도 시설 위치정보, 2026-08-24 | 21,775 | Point | Yes, `scripts/build-seoul-signals.mjs` |
@@ -47,6 +47,20 @@ of `public/korea/r_*.bin`. `node tests/korea-tunnels.mjs` compares the mouths an
   lamps and safety equipment follow common practice, as in Seoul.
 - Left out: 563 railway tunnels, 103 outlines that touch the Seoul map, 27 shorter than 25 m, and 578 with no road of the
   game running through them (mostly newer roads and paths that the national road tiles do not carry).
+
+### Railway tunnels outside Seoul
+
+`node --max-old-space-size=6000 scripts/build-rail-tunnels.mjs` joins the track ends of `public/korea/rw_*.json`, which stop
+at every tunnel, and writes `public/data/rail-tunnels.bin` (62 KB). Add `--check` after a change of those tiles.
+The rules are in `scripts/lib/rail-tunnels/`, the part the game runs in `public/structs/rail-bores/`.
+
+- Surveyed: 377 tunnels (385 km) join the two mouths that an outline of class A0071213 connects, and follow its line.
+- Estimated line: 319 more (114 km), none over 1 km, join two mouths that face each other. Tried on the surveyed ones
+  without looking at the map, the same rule finds the right mouth 238 times out of 244.
+- One mouth only: 294. Where they lead is not known, so a train disappears inside the hill as before.
+- Estimated for all: every height, the portal, the lining and the cutting in front. The approach keeps to 2 %, the bore to
+  3.5 %. A mouth is drawn only where the terrain of the game rises over the crown.
+- Left out: yards, and gaps with another track on the ground above.
 
 ### Decks outside Seoul
 
@@ -217,6 +231,14 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 입구 위치, 길이, 이름은 수치지형도 값입니다. 그 사이의 선과 폭은 게임 도로를 따르고, 차도마다 굴을 하나씩 둡니다.
 높이는 자료에 없어 양쪽 입구의 땅을 곧게 이은 추정입니다. 철도 터널 563곳, 서울 지도에 걸친 103곳, 25 m보다 짧은 27곳,
 게임 도로가 지나지 않는 578곳은 뺐습니다.
+
+### 서울 밖 철도 터널
+
+`node --max-old-space-size=6000 scripts/build-rail-tunnels.mjs`가 터널마다 끊겨 있는 `public/korea/rw_*.json`의 선로 끝을 이어
+`public/data/rail-tunnels.bin`(62 KB)을 만듭니다. 선로 타일을 바꾼 뒤에는 `--check`로 맞는지 봅니다.
+377곳(385 km)은 수치지형도의 철도 터널 외곽선으로 잇고 그 선을 따릅니다. 319곳(114 km)은 마주 보는 두 입구를 1 km 안에서
+이은 추정입니다. 같은 규칙을 측량된 곳에 자료를 보지 않고 써 보면 244번 중 238번 맞습니다. 294곳은 한쪽 입구만 둡니다.
+높이, 갱문, 내부 벽, 앞의 깎은 자리는 모두 추정입니다. 게임 지형이 천장 위로 올라오는 곳에만 갱문을 세웁니다.
 
 ### 서울 밖 고가도로와 교량
 

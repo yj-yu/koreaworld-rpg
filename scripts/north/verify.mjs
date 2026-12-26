@@ -730,6 +730,7 @@ const local = await loadNorth({ toXZ:xy, scene, land,
     if(name==='north-cycles.js')return import('../../public/app-ext/north-cycles.js');
     if(name==='north-signals.js')return import('../../public/app-ext/north-signals.js');
     if(name==='north-fair.js')return import('../../public/app-ext/north-fair.js');
+    if(name==='north-seafood.js')return import('../../public/app-ext/north-seafood.js');
     if(name==='north-anglers.js')return import('../../public/app-ext/north-anglers.js');
     if(name==='north-forecourt.js')return import('../../public/app-ext/north-forecourt.js');
     if(name==='north-park.js')return import('../../public/app-ext/north-park.js');
@@ -943,12 +944,26 @@ for (const id of ['kaesimTemple','namdae','station','square','walkway','wonsan',
       assert(scene.getObjectByName(target)?.visible);
       assert(!scene.getObjectByName(i?name:'KP standing angler'));
     }
+    const catchFile='north/wonsan-seafood.bin',stallName='KP Wonsan seafood';
+    assert(!requests.includes(catchFile),'The bridge approach should not fetch the seafood table');
+    const bay=land.seafoodBay(),path={x:p.x+bay.x,z:p.z+bay.z-4};
+    displayHour=23;
+    local.update(path,positions,collider);
+    assert(!requests.includes(catchFile),'The closed stall should not load on arrival');
+    displayHour=12;
+    for(let j=0;j<80&&!scene.getObjectByName(stallName)?.visible;j++){
+      local.update(path,positions,collider);
+      await new Promise(done=>setTimeout(done,10));
+    }
+    assert(scene.getObjectByName(stallName)?.visible && requests.includes(catchFile));
+    testDeck(false);
     await approach(1);
     testDeck(false);
     await approach(0);
     testDeck(true);
     assert.equal(casts(),1);
     local.update({x:p.x+550,z:p.z},positions,collider);
+    assert(!scene.getObjectByName(stallName));
     assert(!scene.getObjectByName(name));
     await approach(0);
     assert.equal(casts(),2);

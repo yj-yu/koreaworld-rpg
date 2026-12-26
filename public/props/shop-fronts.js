@@ -4,8 +4,11 @@ import { levels, patch, tint } from './prop-dress.js';
 import * as S from './shop-alley-shapes.js';
 const GAP = 0.01, DEEP = 50;
 import { sample } from '../props-ext/facade-relief.js';
-import { shuttered, stairOf, taken } from '../props-ext/shop-frames.js';
+import { roomSlot, shuttered, shutterKey, stairOf, taken } from '../props-ext/shop-frames.js';
 import { roomOf, WORDS } from '../props-ext/shop-words.js';
+import { bared } from '../props-ext/cafe-fronts.js';
+import { garages } from '../props-ext/garages.js';
+import { coins } from '../props-ext/laundries.js';
 import { keepClear } from '../app-ext/keep-clear.js';
 import { hypot as Mhypot } from '../lib/hyp.js';
 import { underRoof } from '../props-ext/market-lanes.js';
@@ -134,7 +137,14 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
         const vac = krF && kind !== 2 && h(16) < 0.15, rc = krF && kind === 1 && h(17) < 0.4;
         // 벽 발치 지면 = 칸 양끝,가운데 벽 앞 0.2m 바닥 중 최저(경사면은 지형 최저)
         const W = [-w / 2 + 0.3, 0, w / 2 - 0.3].map(a => P(t, a, 0.2)), gw = G(W), g0 = gw === gw ? gw : Mmin(...W.map(([x, z]) => H(x, z))), top = f.st - 1.8, hh = top - g0;
-        const at = (a, d, y, o) => { const [x, z] = P(t, a, d); out.push({ x, y, z, yaw, ...o }); };
+        // facesFromShop walks quads in buffer order. A sign can arrive after
+        // placement, so read the live set on redraw, including for a roller
+        // shutter that has no glass door or goods of its own.
+        const slot = bay ? roomSlot((k - 1) * 4, j) : -1;
+        const at = (a, d, y, o) => {
+          const [x, z] = P(t, a, d);
+          out.push({ x, y, z, yaw, rooms: shop.userData, slot, ...o });
+        };
         // 바닥 소품 자리(a, d, 반경 r)가 같은 때(ph: 1 밤, 2 낮) 놓인 소품과 안 겹치면 그 원을 등록하고 참
         const room = (a, d, r, ph) => { const [x, z] = P(t, a, d), near = occ.at(x, z); for (let i = 0; i < near.length; i++) { const o = near[i]; if (!(o[3] && ph && o[3] !== ph || Mhypot(o[0] - x, o[1] - z) > o[2] + r)) return false; } hold([x, z, r, ph]); return true; };
         const foot = shop.attributes.position.array[(k-1)*12+1], up = bay && stairOf(w, ...bay, f.st - foot);
@@ -227,7 +237,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     let hb = -1, sb = '', own = 0;
     // Night and share of late shops as the shop shader has them. Shutters painted by it move only when this key does.
     const dusk = () => o.streamer.relief?.night?.value ?? 0, late = () => o.streamer.windowRates?.[3] ?? 1;
-    const shadeKey = () => { const n = dusk(); return n > .85 ? n.toFixed(1) + late().toFixed(2) : ''; };
+    const shadeKey = () => shutterKey(dusk(), late());
     // [BLDG-B] 보행 쇼핑 거리 판정(pedOf): car-free.json + regional-crowd.js pedLines, 실패하면 null(예전 그대로)
     //   + 그 거리 소품 자리(ped-streets.js slotsOf가 포장에 쓰는 거리 전체)
     let pedF = o.shopFrontsPed !== undefined ? o.shopFrontsPed : undefined, pedS = null;
@@ -246,13 +256,28 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
       return up > 0 && up < .4 ? up : 0;
     };
     // Real signs on the ground floor, by 8 m cell. They load after the shops are laid out, so what stands outside is settled here.
-    let signs = 0, look = 0, step = 0;
+    let signs = 0, look = 0, step = 0, bare = -1;
     const signMeshes = function* () { for (const g of o.streamer.root?.children || []) for (const c of g.children || []) if (c.userData?.signInfo) yield c.userData.signInfo; };
-    const signCount = () => { let n = 0; for (const s of signMeshes()) n += s.length; return n; };
+    // Two streamed streets can swap equally many signs in a single update.
+    // Watch the lists without retaining the departed street.
+    const drawn = new WeakMap();
+    let revision = 0;
+    const signsChanged = () => {
+      let n = 0;
+      for (const list of signMeshes()) {
+        if (drawn.get(list) !== revision) return true;
+        n += list.length;
+      }
+      return n !== signs;
+    };
     const cell = (x, z) => Math.floor(x / 8) * 65536 + Math.floor(z / 8);
     const floorSigns = () => {
-      const at = new Map(); signs = 0;
-      for (const list of signMeshes()) { signs += list.length; for (const s of list) if (s[7] === 1) { const k = cell(s[0], s[1]); at.has(k) ? at.get(k).push(s) : at.set(k, [s]); } }
+      const at = new Map(); signs = 0; revision++;
+      for (const list of signMeshes()) {
+        drawn.set(list, revision);
+        signs += list.length;
+        for (const s of list) if (s[7] === 1) { const k = cell(s[0], s[1]); at.has(k) ? at.get(k).push(s) : at.set(k, [s]); }
+      }
       return at;
     };
     // The real sign nearest to the middle of a bay w wide, or undefined.
@@ -308,24 +333,29 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     };
     const draw = placed => {
       const n = MAX.map(() => 0), signs = floorSigns();
-      night = isNight(); last = placed; hb = hbNow(); sb = shadeKey(); own = globalThis.__storefronts?.rev || 0;
+      night = isNight(); last = placed; bare = bared.rev + garages.rev + coins.rev; hb = hbNow(); sb = shadeKey(); own = globalThis.__storefronts?.rev || 0;
       const dark = dusk(), rate = late();
       all.forEach((m, t) => m.material.emissive?.setRGB(...SPILL_TINT.map(c => c * SPILL[t] * night)));
       const h = clockHour();
       for (const it of placed) {
-        const open = h === null || !it.ph || isOpen(h, closesAt(shopKey(it), true));
+        if (garages.at(it.x, it.z) || globalThis.__storefronts?.guest?.at(it.x, it.z)) continue; // an open work bay with its own shutter and goods, or a motel (props-ext/motels.js)
+        const coin = coins.at(it.x, it.z), allNight = it.rooms?.open?.has(it.slot); // a coin laundry: lit all night, no shutter
+        if (coin && it.t === 1 || allNight && it.t === 1 && it.ph !== 2) continue;
+        const open = allNight || h === null || !it.ph || isOpen(h, closesAt(shopKey(it), true));
         if (h !== null && it.t === 1 && it.ph === 1 ? open : it.ph && (it.ph !== 2 - night || !open)) continue;
-        const stairs = wayUp(it, signs);
+        const stairs = !allNight && wayUp(it, signs);
+        const shut = !allNight && it.bay && shuttered(...it.bay, 0, dark, rate);
         if (it.shop && !stairs && n[POLE] < MAX[POLE] && hasPole(it, signs)) {
           const [cx, cz, , , x, z, y] = it.shop, at = { x, y, z }, i = n[POLE];
           // Lit from inside while the shop is open: the instance colour is all it takes.
-          const lit = night && (h === null || isOpen(h, closesAt(shopKey({ x: cx, z: cz, yaw: it.yaw }), true))) && !(it.bay && shuttered(...it.bay, 0, dark, rate)) ? POLE_LIGHT : 1;
+          const lit = night && !shut && (allNight || h === null || isOpen(h, closesAt(shopKey({ x: cx, z: cz, yaw: it.yaw }), true))) ? POLE_LIGHT : 1;
           if (!blocked(at)) { n[POLE]++; all[POLE].setMatrixAt(i, M4.compose(V.set(x, y, z), Q.setFromAxisAngle(UP, it.yaw), SC.set(1, 1, 1))); all[POLE].setColorAt(i, C.setRGB(lit, lit, lit)); }
         }
         if (stairs && !(it.door && it.stair[4])) continue;
-        if (it.bay && !stairs && shuttered(...it.bay, 0, dark, rate)) continue;
+        if (!stairs && !coin && shut) continue;
         // A front of its own brings its own things for the pavement (props-ext/storefronts.js).
         if (it.r && globalThis.__storefronts?.owns(it.x - Math.sin(it.yaw) * .4, it.z - Math.cos(it.yaw) * .4)) continue;
+        if (!it.t && !it.door && bared.at(it.x, it.z)) continue; // converted house: no roller box over the window
         if (kept.get(it)?.hit || it.t === 3 && takenBikes(o.scene).has(bikeKey(it.x, it.z))) continue;
         const bare = it.door && !stairs && frameless(it.bay), k = bare ? DOOR : it.t === 1 && it.ph === 2 ? goodsOf(it, signs) : it.t;
         if (k < 0 || n[k] >= MAX[k] || blocked(it)) continue;
@@ -343,7 +373,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     const up = api.update;
     api.update = (dt, p) => {
       up(dt, p);
-      const read = (look += dt) > 2 && signCount() !== signs; // signs of a street arrive some time after its shops
+      const read = (look += dt) > 2 && (bare !== bared.rev + garages.rev + coins.rev || signsChanged()); // signs of a street arrive some time after its shops
       if (look > 2) look = 0;
       const freed = clear && (step += dt) > .25 && (step = 0, survey());
       if (night >= 0 && (freed || read || isNight() !== night || hbNow() !== hb || shadeKey() !== sb || (globalThis.__storefronts?.rev || 0) !== own)) draw(last);

@@ -27,6 +27,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SEOUL_GU_NAMES } from './social-problems-live.mjs';
 import { SEOUL_GU_CODES, KOREA_SIDO_NAMES } from './epidemiology-live.mjs';
+import { loadPlantFleet, summarizePlantFleet } from './plant-fleet.mjs';
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(MODULE_DIR, '../..');
@@ -584,6 +585,7 @@ export function loadClimateEnergyData(root = REPO_ROOT) {
     seoulTotalNightPop: Math.max(1, Math.round(seoulTotalNightPop)),
     seoulTotalAreaKm2: r2(seoulTotalAreaKm2),
     nationTotalPop: Math.max(1, Math.round(nationTotalPop)),
+    plantFleet: loadPlantFleet(root), // real plants by province (2021 release), read by summarizeClimateEnergy only
   };
 }
 
@@ -1185,6 +1187,7 @@ export function summarizeClimateEnergy(state) {
     sido,
     topUhiGuList,
     topPm25GuList,
+    plantFleet: summarizePlantFleet(data.plantFleet, { peakLoadGw, renewableSharePct: st.grid.renewableSharePct }),
     measuredBaseline: {
       airKoreaPm25: MOE_PM25_BANDS,
       kpxGrid: KPX_GRID_THRESHOLDS,

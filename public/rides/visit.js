@@ -1,0 +1,50 @@
+// Persistent admission is independent of the lifetime of a park mesh.
+// If browser storage is unavailable, keep today's ticket for this game.
+const passes = new WeakMap();
+const day = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+
+export function createPass({ g, say, hour, people, signal, storage, fare }) {
+  const game = g();
+  let saved = passes.get(game);
+  if (!saved) passes.set(game, saved = new Map());
+  if (!saved.has(storage)) try { saved.set(storage, storage.read()); } catch {}
+  const has = () => saved.get(storage) === day();
+  const price = () => fare(+(people()?.life?.n?.age ?? 30), hour());
+  async function buy(allowed = () => true) {
+    const from = game.st.tpFrom, body = people()?.life?.n?.uuid;
+    const valid = () => !signal?.aborted && g() === game && game.st.tpFrom === from && people()?.life?.n?.uuid === body && allowed();
+    if (!valid()) return false;
+    if (has()) return true;
+    const n = price(), q = await game.ensureQuests?.().catch(() => null);
+    if (!valid()) return false;
+    if (has()) return true;
+    if (q?.addWon && ((q.stats?.().won ?? 0) < n || q.addWon(-n) === false)) say('지갑에 {n}원이 없어서, 오늘은 신의 권능으로 그냥 들어왔어요.', { n: n.toLocaleString() });
+    else say('종합이용권을 {n}원에 샀어요. 오늘 하루 모든 놀이기구를 탈 수 있어요.', { n: n.toLocaleString() });
+    const pass = day();
+    saved.set(storage, pass);
+    try { storage.write(pass); } catch {}
+    return true;
+  }
+  return { has, price, buy };
+}
+
+// The walk loop invokes the seat before the next park distance check.
+export function atSeat(st, ride) {
+  return st.mode === 'walk' && st.tpFrom === ride.tpFrom && st.pos.distanceToSquared(ride.p) < 4;
+}
+
+// Another seat or a teleport may have taken over during the last frame.
+export function releaseSeat(game, ride) {
+  const st = game.st, seated = st.seat === ride.ctl, looking = st.airView === ride.view;
+  if (!seated && !looking) return;
+  if (seated) st.seat = null;
+  if (looking) st.airView = null;
+  if (st.seat || st.airView) return;
+  const who = game.getPerson?.();
+  if (who) who.visible = st.mode !== 'drive';
+  st.camPitch = Math.max(-.6, Math.min(.5, st.camPitch));
+  if (ride.dist) st.camDist = ride.dist;
+  if (atSeat(st, ride)) {
+    st.pos.set(...ride.from); st.vy = 0; st.onGround = true; st.yaw = ride.back;
+  }
+}

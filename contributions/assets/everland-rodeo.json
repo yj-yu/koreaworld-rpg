@@ -1,0 +1,19 @@
+{
+  "id": "everland-rodeo",
+  "kind": "landmark",
+  "name": "Everland Championship Rodeo (에버랜드 챔피언쉽 로데오)",
+  "files": [
+    "models/heroes/everland-rodeo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.200806,
+    37.294153
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/flat-rides.mjs, moving parts by movers.mjs in the same folder. Break dance for 48 riders with its position from https://coasterpedia.net/wiki/Championship_Rodeo, which falls on a round red brown roof with a white rim in the satellite picture (Esri World Imagery, viewed only). Estimates: heights, posts, cars, colours below the roof and lights. No logos or lettering."
+}

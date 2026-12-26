@@ -208,7 +208,7 @@ export function side(M, F, a, b, out, y, { style = 'street', base = 'sago', seed
   if (style === 'plain') return wall(M, F, a, b, y, top, out, 'plain', { hex: 0xddd5c4 });
   const solid = (s0, s1) => {
     if (s1 - s0 < .05) return;
-    wall(M, F, P(s0), P(s1), y, y + LOW, out, base, { m0 });
+    wall(M, F, P(s0), P(s1), y, y + LOW, out, base, { m0, ...(base === 'plain' && { hex: 0xe4ddcd }) });
     run(s0, s1, (p, q, o) => wall(M, F, p, q, y + LOW, top, out, 'street', o));
   };
   solid(0, L);

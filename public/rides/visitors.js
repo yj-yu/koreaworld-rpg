@@ -47,7 +47,14 @@ export function boarding(mine, u, far, late) {
   if (u >= STAY) return { k: mine ? 1 : 0, move: false };
   const k = max(0, min(1, t / T)); return { k: mine ? k : 1 - k, move: t > 0 && t < T };
 }
-const BARS = { name: 'hold_bars', hold: true, two: true }, LAP = { name: 'hands_lap', hold: true, two: true };
+export const BARS = { name: 'hold_bars', hold: true, two: true }, LAP = { name: 'hands_lap', hold: true, two: true };
+/** in a seat, tilted with it, and with the back against the rest */
+export function sit(q, seat, b, act) {
+  const f = seat.q, u = SIT, yaw = atan2(2 * (f.x * f.z + f.w * f.y), 1 - 2 * (f.x * f.x + f.y * f.y));
+  q.x = seat.p.x - u * 2 * (f.x * f.y - f.w * f.z) - b * 2 * (f.x * f.z + f.w * f.y); q.y = seat.p.y - u * (1 - 2 * (f.x * f.x + f.z * f.z)) - b * 2 * (f.y * f.z - f.w * f.x); q.z = seat.p.z - u * 2 * (f.y * f.z + f.w * f.x) - b * (1 - 2 * (f.x * f.x + f.y * f.y));
+  q.mode = 'sit'; q.an = 0; q.tableYaw = yaw; q.act = act; q.yaw = yaw; const c = cos(yaw / 2), n = -sin(yaw / 2); // what is left of the turn beside the yaw
+  q.tip = [c * f.x + n * f.z, c * f.y + n * f.w, c * f.z - n * f.x, c * f.w - n * f.y];
+}
 export const LATE = 3; // seconds over which a company sets off
 
 /**
@@ -94,13 +101,6 @@ export function createVisitors(host) {
     const q = person(kind + i, (T.act ? 13 : 7) + round(rnd(k + .3) * (T.act ? 26 : 48)), rnd(k + .7) < .5 ? '남자' : '여자'); q.free = true; tours.push({ q, kind, i, T, car: floor(i / T.size), luck: rnd(k + .9) });
   } });
   function tour(o, now, share, P) { const s = host.now(o.kind), me = host.mine(); if (!s.on || o.luck > share || me && me.kind === o.kind && me.i === o.i || !o.T.out(s.t, o.car)) return hide(o.q); const seat = host.seat(o.kind, o.i); if (hypot(seat.p.x - P.x, seat.p.z - P.z) > REACH) return hide(o.q); sit(o.q, seat, .06, o.T.act ? BARS : LAP); }
-  /** in a seat, tilted with it, and with the back against the rest */
-  function sit(q, seat, b, act) {
-    const f = seat.q, u = SIT, yaw = atan2(2 * (f.x * f.z + f.w * f.y), 1 - 2 * (f.x * f.x + f.y * f.y));
-    q.x = seat.p.x - u * 2 * (f.x * f.y - f.w * f.z) - b * 2 * (f.x * f.z + f.w * f.y); q.y = seat.p.y - u * (1 - 2 * (f.x * f.x + f.z * f.z)) - b * 2 * (f.y * f.z - f.w * f.x); q.z = seat.p.z - u * 2 * (f.y * f.z + f.w * f.x) - b * (1 - 2 * (f.x * f.x + f.y * f.y));
-    q.mode = 'sit'; q.an = 0; q.tableYaw = yaw; q.act = act; q.yaw = yaw; const c = cos(yaw / 2), n = -sin(yaw / 2); // what is left of the turn beside the yaw
-    q.tip = [c * f.x + n * f.z, c * f.y + n * f.w, c * f.z - n * f.x, c * f.w - n * f.y];
-  }
   const run = (kind, now) => { const D = LENGTH[kind] + STAY, s = stage(kind, now); return { n: round((now - (s.on ? s.t + STAY : STAY - s.left)) / D), u: s.on ? s.t + STAY : STAY - s.left }; };
   function ride(o, now, share, P) {
     const { q } = o, s = run(o.kind, now), mine = (s.n & 1) === o.side, me = host.mine(), b = boarding(mine, s.u, o.far, o.late);

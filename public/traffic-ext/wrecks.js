@@ -64,7 +64,7 @@ export function trail(F, x, z, D) { const dx = x - F.x, dz = z - F.z, d = hypot(
 
 export function createService(c) {
   const { THREE, scene, st, dispatch, toast, G } = c, given = new Map(), orphans = [], stats = { scenes: 0, towed: 0, failed: 0, cones: 0 };
-  const crew = createCrew(c), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 });
+  const crew = createCrew(c, { blows: m => m.id.startsWith('tow-') ? 'citizen' : 'officer' }), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 });
   let S = null, look = 0, serial = 0, seen = new Map(), props = null, closed = false;
 
   // ---- 부서진 차 ----

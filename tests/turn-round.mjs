@@ -1,0 +1,39 @@
+// 차가 돌아서는 길(public/traffic-ext/turn-round.js): 실제 회전 반경보다 급하게 돌지 않고, 한순간에 뒤집히지 않는다. node tests/turn-round.mjs
+// 자리: 논현동 x 5065, z 5941 (고치기 전에는 여기서 90초에 14대가 한 프레임에 173도 돌며 7 m를 건너뛰었다)
+import assert from 'node:assert/strict';
+import { planTurn, radiusOf } from '../public/traffic-ext/turn-round.js';
+import { realTraffic } from './helpers/real-traffic.mjs';
+let clock = 1e6; performance.now = () => clock += .02; // 기계 빠르기에 따라 결과가 달라지지 않게
+
+// 1. 길 모양. 차는 +x로 가고, 돌아갈 차로는 왼쪽(-z)으로 D m 떨어져 -x로 간다
+const turn = (D, half, len = 4.7) => planTurn({ x: 0, z: 0, h: 0, R: radiusOf({ len }), lines: [{ lane: 0, at: s => [5 - s, -D, -1, 0], s0: 0, s1: 16 }], room: half && { len, wid: 1.9, left: D + half, right: half, ahead: 8 } });
+const check = (P, len = 4.7) => {
+  for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], s = Math.hypot(b.x - a.x, b.z - a.z), d = Math.abs(Math.atan2(Math.sin(b.h - a.h), Math.cos(b.h - a.h)));
+    assert.ok(d <= (s + .01) / radiusOf({ len }) + 1e-3 && s < .3, `step ${i}: ${d.toFixed(3)} rad in ${s.toFixed(2)} m`); }
+  assert.ok(Math.cos(P.at(-1).h) < -.99, 'ends facing back');
+};
+const wide = turn(14, 0); check(wide); assert.ok(wide.every(p => p.d > 0), 'one sweep where there is room');
+const road = turn(4, 3); check(road); assert.ok(road.some(p => p.d < 0) && road.some(p => p.d > 0), 'forward, back, forward on a narrow road');
+assert.ok(Math.min(...road.map(p => p.z)) > -10, 'stays about the road');
+assert.equal(turn(4, 0, 11), null, 'a bus has no sweep on a narrow road without swinging far out');
+console.log(`[PASS] one sweep of ${wide.at(-1).s.toFixed(0)} m, or ${road.parts} moves over ${road.at(-1).s.toFixed(0)} m`);
+
+// 2. 실제 길 위: 아무 차도 한 프레임에 홱 돌지 않고, 돌아서는 차는 몇 초 안에 끝낸다
+const X = 4994.5, Z = 6006.6, { traffic: T, st, run, tick } = await realTraffic([[X, Z]], 4, true); globalThis.__game.traffic = T;
+st.pos.set(X, 0, Z); T.onTeleport(st.pos); for (let k = 0; k < 160; k++) { await tick(3); run(3); }
+const last = new Map(), from = new Map(), took = []; let snaps = 0;
+for (let i = 0; i < 30 * 60; i++) {
+  run(1); if (i % 30 === 0) await tick(1);
+  for (const a of T.agents) {
+    if (!a.active || !a.edge) { last.delete(a); continue; } const m = a.motion, p = last.get(a);
+    if (p && p[0] === a.spawnN && Math.abs(Math.atan2(Math.sin(m[9] - p[1]), Math.cos(m[9] - p[1]))) > .45) { snaps++; console.log('snap', a.kind, a.edge.id, m[4].toFixed(0), m[6].toFixed(0)); }
+    last.set(a, [a.spawnN, m[9]]);
+    if (a.yard?.by === 'turn') { if (!from.has(a)) from.set(a, i); } else if (from.has(a)) { took.push((i - from.get(a)) / 30); from.delete(a); }
+  }
+}
+took.sort((a, b) => a - b); const S = T.dispatch.turns.stats;
+assert.ok(snaps <= 1, `${snaps} cars turned round within a frame (14 before)`);
+assert.ok(took.length >= 5 && took[took.length >> 1] < 9, `${took.length} turns, median ${took[took.length >> 1]?.toFixed(1)} s`);
+assert.ok(!T.alleys.list.some(e => { const P = e.pts, n = P.length; return n > 4 && Math.hypot(P[n - 2] - P[n - 4], P[n - 1] - P[n - 3]) < 6 && (P[n - 2] - P[n - 4]) * (P[n - 4] - P[n - 6]) + (P[n - 1] - P[n - 3]) * (P[n - 3] - P[n - 5]) < 0; }), 'no alley folds back on itself at its end');
+console.log(`[PASS] ${took.length} turns in 60 s, median ${took[took.length >> 1].toFixed(1)} s, ${snaps} snaps, ${S.crossed} went on across a split junction`);
+process.exit(0);

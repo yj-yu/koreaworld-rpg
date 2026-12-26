@@ -1,0 +1,19 @@
+{
+  "id": "busan-citizens-park-waterfall",
+  "kind": "landmark",
+  "name": "Busan Citizens Park Waterfall (부산시민공원 하늘빛폭포)",
+  "files": [
+    "models/heroes/busan-citizens-park-waterfall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.055007,
+    35.165018
+  ],
+  "notes": "Position from an aerial view, form from photos at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=a2f42a83-5d13-4219-a25d-1be6597b8ae0, for reference only and not stored. Steel lattice tower with a hollow front and a pointed top slab that throws the water clear. Estimated: height about 25 m (scaled from a person in the photo), exact bearing, member sizes, back and stairs. The fall is a still picture of the running state and only the nearest part of the pool is drawn."
+}

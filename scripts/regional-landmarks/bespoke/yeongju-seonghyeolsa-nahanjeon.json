@@ -1,0 +1,86 @@
+{
+ "hero": {
+  "id": "yeongju-seonghyeolsa-nahanjeon",
+  "name": "영주 성혈사 나한전",
+  "gu": "영주",
+  "lat": 36.95073,
+  "lon": 128.54295,
+  "h": 7.66,
+  "exclusionRadius": 12,
+  "exclusionOutline": [
+   [
+    -7.74,
+    3.04
+   ],
+   [
+    2.47,
+    -7.94
+   ],
+   [
+    11.55,
+    0.5
+   ],
+   [
+    1.34,
+    11.48
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 591.01,
+ "meta": {
+  "id": "yeongju-seonghyeolsa-nahanjeon",
+  "r": 12,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.6,
+  "glb": "models/heroes/yeongju-seonghyeolsa-nahanjeon.glb",
+  "ry": 0.822,
+  "coll": [
+   [
+    -4.9,
+    4.9,
+    -3.1,
+    3.1,
+    0.75
+   ],
+   [
+    -3.75,
+    3.75,
+    -1.9,
+    1.9,
+    6.75
+   ],
+   [
+    -4.5,
+    -3.8,
+    5.8,
+    6.6,
+    2.6
+   ],
+   [
+    3.8,
+    4.5,
+    5.8,
+    6.6,
+    2.6
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.95073,
+  128.54295,
+  15,
+  "실제 건물 영주 성혈사 나한전"
+ ],
+ "i18n": {
+  "영주 성혈사 나한전": "Nahanjeon Hall of Seonghyeolsa Temple, Yeongju",
+  "영주": "Yeongju"
+ }
+}

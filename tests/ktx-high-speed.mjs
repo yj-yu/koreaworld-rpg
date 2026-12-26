@@ -55,6 +55,8 @@ const sp = TR.stats.spawned; console.log(`[info] trains in 10 min near Cheonan-A
 assert.ok(sp.ktx + sp.mugunghwa + sp.freight <= 20, 'a realistic number of trains');
 console.log('[PASS] 3. KTX at 300 km/h on the high-speed line');
 // 4) 기존선 곡선 제한: 천안 경부선(반경 466 m)에서 열차 머리가 그 자리 제한(4.69 sqrt(R) km/h)을 넘지 않음
+//    시계를 빼서 추정 간격의 열차로 본다. 시각표가 제때 도착하면 실제 열차만 드물게 와서 10분 안에 급곡선을 지나는 열차가 없을 수 있다.
+delete globalThis.__game.hour;
 { const T2 = B.trains; T2.reset(); let over = 0, n = 0, slow = Infinity, ktxTop = 0;
   for (let f = 0; f < 6000; f++) { T2.tick(0.1); for (const t of T2.trains) { const A = t.r.vl, s = t.dir > 0 ? t.u : t.r.L - t.u; if (!A || s < 0 || s > t.r.L) continue; const l = A[Math.min(A.length - 1, Math.floor(s / CURVE_STEP))]; n++; slow = Math.min(slow, l); if (t.v > l + 0.6) over++; if (t.kind === 'ktx') ktxTop = Math.max(ktxTop, t.v); } }
   console.log(`[info] Cheonan (Gyeongbu line) 10 min: ${n} samples, tightest limit ${(slow * 3.6).toFixed(0)} km/h, over the limit ${over}, KTX top ${(ktxTop * 3.6).toFixed(0)} km/h`);

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { openMotion } from '../public/avatar/motion-clips.js';
 import { createPoser } from '../public/people/poser.js';
 import { GESTURES, FROM, gesture, at, createActor } from '../public/people/gestures.js';
+import { REACH } from '../public/life/blow.js';
 import { CONTACT_MOVES } from '../public/people/contact-moves.js';
 import { createProps, prop, NAMES, HELD } from '../public/people/props.js';
 import { lookFrom, TOPS, HEADS, OPTIONS } from '../public/people/wardrobe.js';
@@ -51,6 +52,9 @@ for (const [i, p] of people.entries()) {
 }
 
 // 4. hands never jump between frames while an actor starts, changes and stops gestures
+{ // a blow counts no further than the drawn arm goes: hand to body centre, plus knuckles and the other one's chest (.17) and one small step (life/blow.js)
+  const p = people.find(p => p.name === 'man'), poser = createPoser(bank, p), far = (n, side, arg) => { let b = 0; for (let t = 0; t < .7; t += 1 / 60) { poser.apply({ clip: 'stand', phase: .3 }, [at(n, t, { side, arg })]); for (const k in p.bones) if (/^(Middle|Index|Wrist)/.test(k) && k.endsWith('.' + side)) { const v = where(p, k); if (v[2] > 0) b = Math.max(b, Math.hypot(v[0], v[2])); } } return b; };
+  for (const [n, s, arg, reach] of [['jab', 'L', null, REACH.fist], ['cross', 'R', null, REACH.fist], ['jab', 'L', { lean: 1 }, REACH.counter], ['cross', 'R', { lean: 1 }, REACH.counter]]) { const gap = reach - far(n, s, arg) - .17; assert.ok(gap > -.05 && gap < .36, `${n}${arg ? ' over a counter' : ''}: lands ${gap.toFixed(2)} m short of the body`); } }
 { const p = people[0], poser = actors[0], actor = createActor(); let last = null, worst = 0; for (let f = 0; f < 60 * 9; f++) { const t = f / 60; if (f === 30) actor.start('wave'); if (f === 200) actor.start('phone'); if (f === 420) actor.stop(); const shown = actor.step(1 / 60); poser.apply({ clip: 'stand', phase: t / 6 }, shown); const w = where(p, 'Wrist.R'); if (last) worst = Math.max(worst, dist(w, last)); last = w; } assert.ok(worst < .09, `the hand jumps ${worst.toFixed(3)} m in one frame`); }
 
 // 5. in the shared crowd somebody else plays the clip and hands over the bones; the result is the same, and fingers come back

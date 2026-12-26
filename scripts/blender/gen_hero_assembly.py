@@ -23,6 +23,10 @@ COS, SIN = math.cos(RY), math.sin(RY)
 T, SOFFIT, ROOF = 5., 37.5, 43.2           # terrace, underside and top of the roof slab
 BX, BZ, KX, KZ = 67.8, 47.2, 72.6, 51.3    # body and column lines, half sizes
 EX, EZ = 77.8, 57.1                        # roof edge
+# The roof lies sunk behind a broad stone rim, with a court cut in it on either side of the dome and
+# four plant rooms. Places read by eye off a satellite picture, heights estimated from the shadows.
+DECK, FX, FZ = 40.4, 73., 52.3             # sunk roof and its half sizes
+C0, C1, CV, WELL = 34.5, 45., 18.6, 37.8   # courts: inner and outer line, half length, floor
 PX, PZ = 135.6/51, 94.4/36                 # window pitch
 STOREY, SILL, WIN = 5.3, 6., 3.15
 rng = np.random.default_rng(1975)
@@ -157,7 +161,7 @@ def paint():
     r = a.region('paving', 160, 512, 256, 256, (12., 12.))
     ashlar(r, '#b3ada2', 1., 1., .05)
     r.light(np.full(r.X.shape, .05), '#e6ecff')
-    r = granite(a.region('roof', 160, 768, 256, 256, (30., 30.)), '#8f8c84', stain=.13, joints=[(6, 'x'), (6, 'y')], rough=.9)
+    r = granite(a.region('roof', 160, 768, 256, 256, (30., 30.)), '#bcb9c0', stain=.10, joints=[(7.5, 'x')], rough=.9)
     r = granite(a.region('step', 416, 328, 96, 184, (6., 11.5)), '#c5beb2', stain=.12)
     r.light(np.full(r.X.shape, .09), '#eef2ff')
     # Copper. One twelfth of the dome from the drum to the crown, standing seams and lapped sheets.
@@ -180,7 +184,11 @@ def paint():
     r.light(.85*np.exp(-r.Y/15)+.12, '#eefcff')
     # Small flat colours: ribs, bearings, bronze, drum.
     r = granite(a.region('drum', 416, 516, 96, 64, (4.4, 6.)), '#d2cdc3', stain=.24, joints=[(2.2, 'x')])
-    r.light(np.full(r.X.shape, .34), '#eef6ff')
+    # Deep slots between the fins that carry the dome.
+    slot = (np.abs(r.X-2.2) < .72) & (r.Y > .5) & (r.Y < 4.7)
+    r.color[slot] *= .40
+    r.height[slot] = -.12
+    r.light(np.where(slot, .12, .34), '#eef6ff')
     a.region('rib', 416, 580, 48, 68, (1, 10)).fill('#7ba294', .6, .1).light(np.full((60, 40), .4), '#e6fbff')
     a.region('dark', 464, 580, 48, 34, (1, 1)).fill('#37342f', .8)
     a.region('bronze', 464, 614, 48, 34, (1, 1)).fill('#5a4030', .5, .3)
@@ -392,13 +400,32 @@ def build(m):
         for u0, v0_, u1, v1_, a, b in [(-1, 1, 1, 1, 0, 1), (1, 1, 1, -1, 1, 0), (1, -1, -1, -1, 0, -1), (-1, -1, -1, 1, -1, 0)]:
             q = [at(u0*(EX+o0), v0_*(EZ+o0)), at(u1*(EX+o0), v1_*(EZ+o0)), at(u1*(EX+o1), v1_*(EZ+o1)), at(u0*(EX+o1), v0_*(EZ+o1))]
             m.flat(q, y, 'step', up=up, shade=f)
-    slab(-EX-.25, EX+.25, -EZ-.25, EZ+.25, ROOF, 'roof', 30.)
+    ex, ez = EX+.25, EZ+.25
+    for a, b in [((-1, 1), (1, 1)), ((1, 1), (1, -1)), ((1, -1), (-1, -1)), ((-1, -1), (-1, 1))]:
+        m.flat([at(a[0]*ex, a[1]*ez), at(b[0]*ex, b[1]*ez), at(b[0]*FX, b[1]*FZ), at(a[0]*FX, a[1]*FZ)], ROOF, 'step')
+        band(b[0]*FX, b[1]*FZ, a[0]*FX, a[1]*FZ, DECK, ROOF, 'cornice', 26., (.2, .8), [.62, .62, .95, .95])
+    slab(-C0, C0, -FZ, FZ, DECK, 'roof', 30.)
+    for s in (-1, 1):
+        lo, hi = sorted((s*C0, s*C1))
+        slab(*sorted((s*C1, s*FX)), -FZ, FZ, DECK, 'roof', 30.)
+        slab(lo, hi, CV, FZ, DECK, 'roof', 30.)
+        slab(lo, hi, -FZ, -CV, DECK, 'roof', 30.)
+        slab(lo, hi, -CV, CV, WELL, 'paving', 12., shade=.62)
+        for u0, v0, u1, v1 in [(lo, -CV, hi, -CV), (hi, -CV, hi, CV), (hi, CV, lo, CV), (lo, CV, lo, -CV)]:
+            band(u0, v0, u1, v1, WELL, DECK+.5, 'cornice', 26., (.2, .8), [.5, .5, .85, .85])
+            band(u1, v1, u0, v0, DECK, DECK+.5, 'cornice', 26., (.6, .8))
+        for t in (-1, 1):
+            m.box(at, s*45.2, t*24.2, 13., DECK, DECK+4.2, 7.6, 'step', shade=.98)
+            m.box(at, s*49.4, t*24.2, 3.6, DECK+4.2, DECK+5.6, 5., 'step', shade=.9)
+            for i in range(5):
+                m.box(at, s*(40.4+2.5*i), t*30.2, 1.5, DECK, DECK+1.3, 2., 'step', shade=.7)
+        m.box(at, s*39.8, s*5., 3., WELL, WELL+2., 6., 'step', shade=1.05)
 
     # Dome: 64 m across on a pale drum, twelve ribs up to a flat crown ring.
     x, z = at(-.4, -.5)
     R, y0, rise, crown = 32., 49., 21., 5.6
     radius = (R*R+rise*rise)/(2*rise)
-    m.lathe(x, z, [(33.1, ROOF), (32.3, y0-.5), (32.7, y0-.4), (32.7, y0), (R, y0)], 72, 'drum', repeat=48, vs=[0, .82, .84, .94, 1], shade=[.7, 1, 1, 1, 1])
+    m.lathe(x, z, [(33.1, DECK), (32.3, y0-.5), (32.7, y0-.4), (32.7, y0), (R, y0)], 72, 'drum', repeat=48, vs=[0, .82, .84, .94, 1], shade=[.7, 1, 1, 1, 1])
     top = math.asin(crown/radius)
     base = math.asin(R/radius)
     cy = y0+rise-radius

@@ -22,6 +22,9 @@ const parks = [];
 for (const { o } of read('data/han-parks.json').parks) parks.push(o.map(r => r.map((v, i) => i % 2 ? (O.lat - r[i - 1]) * O.kz : (r[i + 1] - O.lon) * O.kx)));
 for (const [, , ring] of read('data/seoul-small-parks.json').p) parks.push([ring]);
 
+// Baengma island at Singok weir: open grass in the satellite picture, no park and no field. Outline read off the picture by eye.
+parks.push([[-16889, -4982, -16845, -5035, -16789, -5046, -16712, -5010, -16578, -4957, -16492, -4896, -16467, -4854, -16592, -4671, -16662, -4682, -16778, -4754, -16806, -4796, -16856, -4887]]);
+
 const inside = (rings, x, z) => {
   let hit = false;
   for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {

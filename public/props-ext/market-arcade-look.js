@@ -159,6 +159,21 @@ export function createMarketArcadeLook({ THREE }, scene) {
     scene.userData.marketLanes = { near: key, boxes: C.length / 3 };
   }
   function relight() { rows.length = 0; for (const r of rowsBy.values()) rows.push(...r); frontsOn = false; }
+  // the Gwangjang roof of the model runs on over the car lanes of Changgyeonggung-ro and Jong-ro, with two posts in each: without the last bay it
+  // ends at the kerb, as on satellite pictures. [end of its line x, z, direction into the market]
+  const ENDS = { gwangjang: [[1756.1, -358.4, .978, -.208], [1976.4, -480.1, .545, .838]] }, BAY = 7.5;
+  function cutEnds(m, ends) {
+    const g = m.geometry, P = g.attributes.position, I = g.index, keep = [], v = new THREE.Vector3(), c = new THREE.Vector3();
+    if (!I) return;
+    for (let k = 0; k < I.count; k += 3) {
+      c.set(0, 0, 0);
+      for (let j = 0; j < 3; j++) c.add(v.fromBufferAttribute(P, I.getX(k + j)).applyMatrix4(m.matrixWorld));
+      c.divideScalar(3);
+      if (ends.some(([x, z, dx, dz]) => { const a = (c.x - x) * dx + (c.z - z) * dz; return a > -3 && a < BAY && Math.abs((c.x - x) * dz - (c.z - z) * dx) < 5; })) continue;
+      keep.push(I.getX(k), I.getX(k + 1), I.getX(k + 2));
+    }
+    if (keep.length < I.count) g.setIndex(new THREE.BufferAttribute(new I.array.constructor(keep), 1));
+  }
   // one model: classify triangles, write the two attributes, find the lamps (generator, sliced)
   function* dress(group, area) {
     group.updateWorldMatrix(true, true);
@@ -166,6 +181,7 @@ export function createMarketArcadeLook({ THREE }, scene) {
     if (area === 'mangwon') { yield* restand(group); return; }
     group.traverse(m => m.isMesh && m.geometry?.attributes?.color && meshes.push(m));
 
+    if (ENDS[area]) { group.traverse(m => m.isMesh && cutEnds(m, ENDS[area])); yield; }
     const top = lin(ARCADE[area]), lamps = [], stalls = [], O = group.getWorldPosition(new THREE.Vector3());
     // lamps: the glowing bars hung under the roof (0.6 x 0.12 m, more than 4 m over the model's ground): clusters of glow vertices
     //   that high and that small (the street lamp heads are larger and not under the roof line, they are left out)
@@ -175,7 +191,7 @@ export function createMarketArcadeLook({ THREE }, scene) {
       const P = m.geometry.attributes.position, w = new THREE.Vector3();
       for (let i = 0; i < P.count; i++) {
         w.set(P.getX(i), P.getY(i), P.getZ(i)).applyMatrix4(m.matrixWorld);
-        if (w.y - O.y < 4) continue;
+        if (w.y - O.y < 4 || ENDS[area]?.some(([x, z, dx, dz]) => (w.x - x) * dx + (w.z - z) * dz < BAY && Math.hypot(w.x - x, w.z - z) < 9)) continue;
         let c = cl.find(q => (q.x - w.x) ** 2 + (q.z - w.z) ** 2 < .64);
         if (!c) cl.push(c = { x: w.x, z: w.z, x0: w.x, x1: w.x, y0: w.y, y1: w.y, z0: w.z, z1: w.z });
         c.x0 = Math.min(c.x0, w.x); c.x1 = Math.max(c.x1, w.x); c.y0 = Math.min(c.y0, w.y); c.y1 = Math.max(c.y1, w.y); c.z0 = Math.min(c.z0, w.z); c.z1 = Math.max(c.z1, w.z);

@@ -48,3 +48,22 @@ node scripts/import-regional-trains.mjs <korean-train-stats/data> <transit/count
 node scripts/bake-regional-trains.mjs
 node tests/regional-timetable-data.mjs
 ```
+
+# 국내선 항공 시각표 / Domestic flights
+
+`domestic-flights.json`은 국내선 574편의 편명, 출발 공항, 도착 공항, 출발과 도착 시각(KST 분), 다니는 날입니다. `scripts/bake-airport-schedules.mjs`가 `public/data/airports/domestic-flights.json`을 만들고 `public/airports/timetable.js`가 읽습니다. 설명은 [docs/airports.md](../../docs/airports.md)에 있습니다.
+
+`domestic-flights.json` holds the number, origin, destination, times (minutes KST) and running days of 574 domestic flights. See [docs/airports.md](../../docs/airports.md).
+
+| 자료 / Data | 기준일 / Release | 조건 / Terms |
+|---|---|---|
+| [국토교통부 TAGO 국내항공운항정보](https://www.data.go.kr/data/15098526/openapi.do), [iseohyun/transit](https://github.com/iseohyun/transit) `countries/kr/air/schedules.json` 수집본 (commit 7e18f77) | 2026-12-22 (2026-12-23, 2026-12-26 운항편) | 공공누리 제1유형 / KOGL Type 1 |
+
+- 다니는 날 1은 표본 평일, 2는 표본 토요일, 3은 둘 다입니다. 한 주 전체로 넓힌 것은 추정입니다. / Days: 1 the sampled weekday, 2 the sampled Saturday, 3 both. The rest of the week is estimated.
+- 국제선(인천국제공항공사, 한국공항공사 자료)은 넣지 않았습니다. / International rows of the same upstream file are not used.
+
+```sh
+node scripts/fetch-airport-schedules.mjs
+node scripts/bake-airport-schedules.mjs
+node tests/airports-timetable-data.mjs
+```

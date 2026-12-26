@@ -46,7 +46,7 @@ export function createService(c) {
   // ---- 막은 것들 ----
   function blockers() {
     const out = [], P = st.pos, sc = wrecks()?.scene, busy = sc?.tow?.moving && sc.tow.run?.ag, /* 자리를 잡으려고 움직이는 견인차 때문에 옆을 새로 재지 않는다 */ put = (id, m, len, wid, yaw, e) => { if (hypot(m[4] - P.x, m[6] - P.z) < SEE) out.push({ id, x: m[4], z: m[6], y: m[5], len, wid, yaw, e }); };
-    for (const a of agents) if (a.active && a !== busy && !a.towed && a.edge && !a.yard && (shut(a) && !a.skid || a.em?.state === 'there' && a.kind !== 'taxi')) put(a, a.motion, a.len, a.wid, a.motion[9], a.edge);
+    for (const a of agents) if (a.active && a !== busy && !a.towed && a.edge && !a.yard && (shut(a) && !a.skid || a.em?.state === 'there' && !a.em.post /* 고깔 안에 선 검문소 순찰차: 차들은 이미 옆 차로로 지난다 */ && a.kind !== 'taxi')) put(a, a.motion, a.len, a.wid, a.motion[9], a.edge);
     for (const w of wear()?.recs ? wrecks()?.wrecks?.() || [] : []) if (w.me || w.ag?.parked) out.push({ id: w.id, x: w.x, z: w.z, y: w.y, len: w.len, wid: w.wid, yaw: w.yaw, e: null });
     return out;
   }

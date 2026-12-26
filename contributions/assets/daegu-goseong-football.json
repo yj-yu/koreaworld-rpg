@@ -1,0 +1,19 @@
+{
+  "id": "daegu-goseong-football",
+  "kind": "landmark",
+  "name": "Goseong-dong Football Ground, Daegu (대구 고성동 축구전용구장)",
+  "files": [
+    "models/heroes/daegu-goseong-football.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.58809,
+    35.88137
+  ],
+  "notes": "Roof outline, folds, solar panels and pitch from an aerial view and the photo at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=d942d8cd-389c-4d1c-9b23-7f3328ac8ba8; leaning props and open walkways from the words at https://stadiumdb.com/stadiums/kor/daegu_forest_arena and the aerial view; for reference only and not stored. Position checked with OpenStreetMap (ODbL). Estimated: all heights, rows of seats, ground floor walls and the west side buildings."
+}

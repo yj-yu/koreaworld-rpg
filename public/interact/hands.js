@@ -74,7 +74,7 @@ export function createHands({ st, keys, velVec, coll, G = () => globalThis.__gam
     if (!j.o.own) j.doing.arg.k = j.k; j.doing.at = j.phase === 'walk' ? null : { point: j.at(), ...j.o.points };
     const g = G()?.surfaceAt?.(P.x, P.z, P.y, 1.2); if (Number.isFinite(g) && abs(g - P.y) < .6) P.y = g;
     velVec.set(vx, 0, vz); st.vy = 0; st.onGround = true; if (person) { person.position.copy(P); person.rotation.set(0, st.yaw, 0); }
-    if (vx || vz) st.walkPhase += dt * hypot(vx, vz) * 1.7; st.onWalk?.(person, !!(vx || vz)); return true;
+    if (vx || vz) st.walkPhase += dt * hypot(vx, vz) * 1.7; st.onWalk?.(person, !!(vx || vz), dt); return true;
   }
   Object.defineProperty(control, 'doing', { get: () => (job && job.phase !== 'walk' ? job.doing : null) });
 

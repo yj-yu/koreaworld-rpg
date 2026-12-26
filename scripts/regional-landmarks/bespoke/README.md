@@ -19,3 +19,5 @@ One JSON file per place, named after its landmark id. The catalogs in `../reusab
 
 1. `node scripts/regional-landmarks/build-bespoke.mjs place-id` runs `scripts/blender/gen_hero_place_id.py`, packs the GLB and checks its budget. `--pack-only` packs the GLB already in place. `PYTHON_BPY` may name a Python that has the `bpy` module, otherwise `blender` must be on PATH.
 2. `node scripts/regional-landmarks/register-bespoke.mjs` writes every file of this folder into the game tables. Run it again after a merge conflict in those tables: take the version from `main`, then run it.
+
+`yards` (optional) lists outlines in world metres where the game sets no car park stalls, such as the paved walks of a theme park. Unlike `lawn` it leaves the paving as it is.

@@ -87,7 +87,11 @@ export function createSwim({ G, toast, THREE }) {
   function refreshMeshes() {
     const out = [];
     let pl = null;
-    G.scene?.traverse?.(o => { if (o.name === 'player') pl = o; else if (o.isMesh && o.visible && o.name === 'water' && o.geometry?.attributes?.position?.array?.length) out.push(o); });
+    // Whether a water has vertices is asked without reading them: a still shape gives its numbers to the card a few seconds after
+    // its upload (public/lib/geometry-rest.js), and reading `array` here had the card hand back every water in sight, once a second.
+    // Only the water under the swimmer is read, by the ray below.
+    const filled = a => !!a && (globalThis.__koopRest ? globalThis.__koopRest.hasData(a) : a.array?.length > 0);
+    G.scene?.traverse?.(o => { if (o.name === 'player') pl = o; else if (o.isMesh && o.visible && o.name === 'water' && filled(o.geometry?.attributes?.position)) out.push(o); });
     meshes = out; person = pl;
   }
   // 한강 본류: 리본 메시는 업로드 뒤 CPU 사본을 버리므로 광선 대신 스파인(중심선, 폭)으로 잰다. 돌려주는 값 [거리/반폭, 하류 방향 x, z]

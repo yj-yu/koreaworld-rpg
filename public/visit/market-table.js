@@ -267,7 +267,7 @@ export function roofed(pts, [x, y, z], ground, half = 3.5, high = 4.5) {
 }
 // Under the roof of a market lane nobody sees the far towers and what stands on roofs (0 to 1 pixel of 130,000, ten metres in),
 // nor the stream down in its channel. They are left out there, which makes room for the people at the counters.
-const HIGH_UP = ['seoul-skyline', 'roof-life-levels', 'roof-life-3-levels', 'roof-billboard-legends', 'tower-names', 'tower-fins', 'lm-far-batch', 'rock-domes', 'route-shields', 'highway-gantry-levels'];
+const HIGH_UP = ['seoul-skyline', 'roof-life-levels', 'roof-life-3-levels', 'roof-billboard-legends', 'tower-names', 'tower-fins', 'lm-far-batch', 'rock-domes', 'maisan', 'sanbangsan', 'route-shields', 'highway-gantry-levels'];
 export function underRoof(scene, pts) {
   let deep = false; const kept = new Map(), show = () => { for (const [o, m] of kept) if (o.layers.mask === 0) o.layers.mask = m; kept.clear(); };
   return {

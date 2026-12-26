@@ -173,6 +173,8 @@ export function childAllow(childAge, regionId, ym, district = '') {
   const a = childAge < u ? C.won + (dk ? C[dk] : ym < C.regFrom || C.cap.includes(regionId) ? 0 : C.nonCap) : 0;
   return a + (C.parent[childAge] || 0);
 }
+// 재산세가 많은 순위(0 ~ 1): 종합부동산세(holding-tax.js)도 이 순위의 위쪽 집이 낸다. 천 칸 안의 차례는 다른 해시로 채운다
+export const propRank = seed => (fnv('pt' + seed) % 1000 + (fnv('ptx' + seed) % 1000) / 1000) / 1000;
 export const PROP_TAX = { months: [7, 9], seoulHalf: 497000 };
 export function propTax(housingType, rentIdx = 1, seed = '', m) {
   if (!PROP_TAX.months.includes(m) || !/자가/.test(String(housingType || ''))) return 0;

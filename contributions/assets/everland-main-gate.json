@@ -1,0 +1,19 @@
+{
+  "id": "everland-main-gate",
+  "kind": "landmark",
+  "name": "Everland Main Gate (에버랜드 정문)",
+  "files": [
+    "models/heroes/everland-main-gate.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.2045,
+    37.29505
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/main-gate.mjs. Place, length and direction of the gate house, the dark pavilions at both ends, the pale roofs between them, the curved row of booths, the square kiosks and the planters follow the satellite picture (Esri World Imagery, viewed only). Everything seen from the front is an estimate, because no photograph was matched: heights, arches, towers, colours, turnstiles and lights. The name of the park is not written on the model. No characters, logos or lettering."
+}

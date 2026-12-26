@@ -541,6 +541,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         if (cd.kiteCard) { const v = cd.kiteCard(); addCard(v.got, v.title, v.desc, []); }
         // 물고기 도감: 지방 도시 물가 낚시, 처음 잡은 고기마다
         if (cd.fishCard) { const v = cd.fishCard(); addCard(v.got, v.title, v.desc, []); }
+        if (cd.clamCard) { const v = cd.clamCard(); addCard(v.got, v.title, v.desc, []); }
         // 거리 공연: 저녁 버스커의 한 곡을 끝까지, 도시마다
         if (cd.buskCard) { const v = cd.buskCard(); addCard(v.got, v.title, v.desc, []); }
         // 소풍 보물찾기: 그날의 소풍 자리에서 돌 밑 쪽지 5장, 도시마다

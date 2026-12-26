@@ -1,0 +1,19 @@
+{
+  "id": "seosan-dongmundong-catholic-church",
+  "kind": "landmark",
+  "name": "Dongmun-dong Catholic Church, Seosan (서산 동문동성당)",
+  "files": [
+    "models/heroes/seosan-dongmundong-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.455331,
+    36.787829
+  ],
+  "notes": "Korea Heritage Service open API (https://www.khs.go.kr), record 79-0003210000000: completed in 1937, tower in the plane of the front, one arched door for the nave and each aisle with three round windows above at different heights, 358.08 m2 on the ground. Plan and heading from the mapped outline. Forms and colours after the official photographs. Estimated: heights, the doors behind the hedge, the back wall, terrace and steps."
+}

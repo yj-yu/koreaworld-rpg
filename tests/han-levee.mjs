@@ -22,7 +22,7 @@ assert.equal(r.status, 0, `raise-han-levee --check: ${r.stdout}${r.stderr}`);
 // The crest used to restamp 866 fitted vertices, raising Cheonho by
 // 10.6 m. The protected beds must still satisfy their OWN grade checks.
 // Adjacent ramp feet and the opposite bank retain the levee constraints.
-for (const file of ['fit-approach-lanes','grade-river-lanes']) {
+for (const file of ['fit-approach-lanes','grade-river-lanes','level-han-water']) {
   const fit=spawnSync(process.execPath,[path.join(ROOT,'scripts',file+'.mjs'),'--check'],{cwd:ROOT,encoding:'utf8'});
   assert.equal(fit.status,0,file+' --check '+fit.stdout+fit.stderr);
 }

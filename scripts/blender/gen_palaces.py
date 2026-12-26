@@ -46,6 +46,7 @@ C_RIDGE_W = 0xe9e5dc     # 양성 바름
 C_RIDGE_T = 0x3e4348
 C_GIWA = 0x8f949a        # 기와 텍스처 곱 (텍스처 자체가 어두움)
 C_GIWA_BLUE = 0x6fa0a8
+C_SLATE = 0x8ba3b4     # tiles of a cooler, bluish grey
 C_WALL_UP = 0xd9cdb6
 C_WALL_TOP = 0x8b8f94
 C_RAIL = 0x7c2c20
@@ -5131,7 +5132,57 @@ def rich_dims(b, r):
     return kind, W, D, max(1.5, W - 2 * e), max(1.2, D - 2 * e), e, major
 
 
+FLAT_ROOF = {'green': 0x5d8a70, 'pale': 0xd6d5cf, 'sand': 0xc9bda9, 'grey': 0x9b9a95}
+
+
+def flat_block(b, r, lv):
+    """Plain concrete house of a temple in town (living quarters, office): plastered walls, windows in every bay, a slab over each
+    storey, parapet and a stair head on the roof. With 'arcade' the top storey stands back behind posts. Heights and windows are estimates."""
+    F0 = Frame(r['x'], r['z'], r['a'])
+    F = Frame(r['x'], r['z'], r['a'] + (math.pi if r.get('f', 1) < 0 else 0))
+    W, D, n, H = r['w'] - .8, r['d'] - .8, b['storeys'], 3.1
+    wall, trim, glass, sash, base = b.get('wall', 0xd3ccbe), 0xe2ddd2, 0x2b363b, 0x5a5f61, b['g1'] + .25
+    top = base + n * H
+    for k in range(n):
+        y0, y1 = (b['g0'] - .6 if k == 0 else base + k * H), base + (k + 1) * H
+        back = 1.7 if b.get('arcade') and k == n - 1 else 0
+        hu, hv = W / 2 - back, D / 2 - back
+        box(F, -hu, hu, -hv, hv, y0, y1, wall, 'plaster', top=False, tile=4)
+        for w, d, g in ((hu, hv, F), (hv, hu, Frame(r['x'], r['z'], math.atan2(F.sa, F.ca) + math.pi / 2)), (hu, hv, Frame(r['x'], r['z'], math.atan2(F.sa, F.ca) + math.pi)),
+                        (hv, hu, Frame(r['x'], r['z'], math.atan2(F.sa, F.ca) - math.pi / 2))):
+            m = max(1, round(2 * w / 3.4)); f0 = base + k * H
+            for i in range(m):
+                c = -w + 2 * w * (i + .5) / m; door = k == 0 and g is F and i == m // 2
+                a, e, lo, hi = c - .8, c + .8, f0 + (.05 if door else .95), f0 + 2.35
+                lit = (i * 7 + k * 3) % 5 == 0
+                rq(g, a, e, lo, hi, d + .03, 0xb7a988 if lit else glass, acc=GLOW if lit else None)
+                rq(g, a, e, hi - .07, hi, d + .05, sash)
+                for u in (a - .07, c - .035, e): rq(g, u, u + .07, lo, hi, d + .05, sash)
+                box(g, a - .14, e + .14, d, d + .16, lo - .1, lo, trim, sides=(1, 0, 0, 0))
+        if k == 0: box(F, -W / 2 - .04, W / 2 + .04, -D / 2 - .04, D / 2 + .04, y0, base + .02, 0x8b867d, 'ashlar', tile=4)
+        if back:
+            for g, w, d in ((F, W / 2, D / 2), (Frame(r['x'], r['z'], math.atan2(F.sa, F.ca) + math.pi / 2), D / 2, W / 2)):
+                for s in (-1, 1):
+                    m = max(2, round(2 * w / 3.2))
+                    for i in range(m + 1): box(g, *sorted((-w + 2 * w * i / m - .16, -w + 2 * w * i / m + .16)), s * (d - .2) - .16, s * (d - .2) + .16, base + k * H, y1, trim, top=False)
+                    box(g, -w, w, s * (d - .2) - .06, s * (d - .2) + .06, base + k * H + .85, base + k * H + 1, trim)
+        box(F, -W / 2 - .35, W / 2 + .35, -D / 2 - .35, D / 2 + .35, y1 - .12, y1 + .14, trim, bottom=True)
+    a, c, t = W / 2 + .3, D / 2 + .3, .18
+    y = top + .14
+    F_up = [F.p(-a, y + .02, c), F.p(a, y + .02, c), F.p(a, y + .02, -c), F.p(-a, y + .02, -c)]
+    ATL.poly(F_up, FLAT_ROOF[b['roof']], None, (0, 1, 0))
+    for q in ((-a, a, c - t, c), (-a, a, -c, -c + t), (-a, -a + t, -c + t, c - t), (a - t, a, -c + t, c - t)): box(F, *q, y, y + .85, wall, topcol=trim)
+    if b.get('head'):
+        u, v = b['head']
+        box(F, u - 2, u + 2, v - 1.6, v + 1.6, y, y + 2.5, wall, 'plaster', tile=4, topcol=FLAT_ROOF['grey'])
+        rq(F, u - .5, u + .5, y + .05, y + 2.1, v + 1.63, 0x59636a)
+    add_coll(F0, -W / 2, W / 2, -D / 2, D / 2, y + .85)
+    if W * D > 150: FAR.append(('b', r['x'], b['g0'], r['z'], W, y + .85 - b['g0'], D, -r['a']))
+    return y + .85
+
+
 def rich_building(b, r, lv):
+    if b['kind'] == 'flat': return flat_block(b, r, lv)
     pal, style, ground = RICH['pal'], RICH['style'], RICH['ground']
     kind, W, D, Wc, Dc, e, major = rich_dims(b, r)
     name, plain, gmin, gmax = b['name'], b['plain'], b['g0'], b['g1']
@@ -5207,7 +5258,7 @@ def rich_building(b, r, lv):
     zone = yw - y0b
     h1 = min(.42 if major else .34, max(.2, zone * .45)); y1b = y0b + h1
     R.wall_top = y0b + h1
-    rich_roof(F, R, lv, pal, white, ridge=not b['noRidge'], figures=figs, tint=C_GIWA_BLUE if b['blue'] else C_GIWA, wall=(Wc, Dc), e=e)
+    rich_roof(F, R, lv, pal, white, ridge=not b['noRidge'], figures=figs, tint=C_GIWA_BLUE if b['blue'] else C_SLATE if b.get('slate') else C_GIWA, wall=(Wc, Dc), e=e)
     sides = [Side(r['x'], r['z'], ang, w, Wc, Dc) for w in ('front', 'back', 'right', 'left')]
     out = min(e * .5, .95) if major else min(e * .4, .5)
     for S in sides:

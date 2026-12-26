@@ -1,13 +1,14 @@
 // 국립중앙박물관 ([JS-DIET-8] 스펙 테이블 이관)
 
-export const make = ({ NMK_SPEC, localFrame, museumPlatforms, WATER_UV }) => {
+export const make = ({ NMK_SPEC, localFrame, museumPlatforms }) => {
   function buildNationalMuseum(A) {
     const o = NMK_SPEC, frame = localFrame(A, o.ry), SK = o.skirt;
     const { V, box, boxes, stairs } = frame;
-    box('stone', -30, -0.9, 6, 70, 0.98, 76, 0xd8d2c6);
-    box('stone', -30, -0.8, 76, 44, 0.88, 66, 0xcfc9bc);
-    for (let lz = -26; lz <= 38; lz += 8) box('stone', -30, 0.08, lz, 58, 0.04, 0.45, 0xbab3a6);
-    stairs(-56, -4, 42, 1, 0.45, 0, 0.75, 0xd4cec2);
+    const { x: qx, w: qw } = o.court;
+    box('stone', qx, -0.9, 6, qw + 2, 0.98, 76, 0xd8d2c6);
+    box('stone', qx + 17, -0.8, 60, 88, 0.88, 34, 0xcfc9bc);
+    for (let lz = -26; lz <= 38; lz += 8) box('stone', qx, 0.08, lz, qw - 10, 0.04, 0.45, 0xbab3a6);
+    stairs(qx - 25, qx + 25, 42, 1, 0.45, 0, 0.75, 0xd4cec2);
     for (const w of [o.east, o.west]) {
       const cx = (w.x0 + w.x1) * 0.5, cz = (w.z0 + w.z1) * 0.5, W = w.x1 - w.x0, D = w.z1 - w.z0, H = w.h, mainTop = H - 5.5;
       box('stone', cx, SK, cz, W + 4, 2.2 - SK, D + 4, 0xc4bdb0);
@@ -27,7 +28,7 @@ export const make = ({ NMK_SPEC, localFrame, museumPlatforms, WATER_UV }) => {
       for (let i = 1; i < nFin; i++) box('stone', w.x0 + (W * i) / nFin, 11.8, w.z1 + 0.45, 0.65, mainTop - 12.6, 0.9, 0xcac3b6);
       box('glass', cx, mainTop, cz, W - 12, 3.4, D - 12, 0x9db8cc, 4.2, 3.4);
       box('stone', cx, mainTop + 3.4, cz, W - 6, 1.5, D - 6, 0xe0dad0, 0, 0, true);
-      box('dark', cx, mainTop + 4.9, cz, W - 26, 0.6, D - 26, 0x3a3e44);
+      box('accent', cx, mainTop + 4.9, cz, W - 8, 0.5, D - 8, 0x8b887b);
       boxes(steps);
       entrance(A, frame, w);
       box('glow', cx, 2.35, w.z1 - 0.1, W - 4, 0.36, 0.36, 0xffd58e);
@@ -37,31 +38,46 @@ export const make = ({ NMK_SPEC, localFrame, museumPlatforms, WATER_UV }) => {
       for (let i = 0; i <= nPier; i++) box('glow', w.x0 + 2 + (W - 4) * (i / nPier), 2.4, w.z1 - 0.1, 1.1, 1.4, 0.22, 0xffda94);
     }
     courtRoof(A, frame, o.sky);
-    box('glow', -30, 33.85, 38.1, 74, 0.32, 0.26, 0xffe4b2);
-    for (const px of [-64.5, 4.5]) for (const pz of [-24, 34]) {
+    box('glow', qx, 33.85, 38.1, qw + 6, 0.32, 0.26, 0xffe4b2);
+    for (const px of [qx - qw / 2 - .5, qx + qw / 2 + .5]) for (const pz of [-24, 34]) {
       box('stone', px, 2.2, pz, 4.2, 28.5, 4.2, 0xdcd6ca);
       box('glow', px, 2.4, pz + (pz > 0 ? 2.18 : -2.18), 3.2, 1.6, 0.25, 0xffe0a4);
     }
-    const mp = o.pond, mcx = (mp.x0 + mp.x1) * 0.5, mcz = (mp.z0 + mp.z1) * 0.5, mw = mp.x1 - mp.x0, md = mp.z1 - mp.z0;
-    {
-      const g = A.b.glass, [r, gr, bl] = A.rgb(0x3b5866, 1), [u, v] = WATER_UV;
-      const p0 = V(mp.x0, mp.y, mp.z0), p1 = V(mp.x1, mp.y, mp.z0), p2 = V(mp.x1, mp.y, mp.z1), p3 = V(mp.x0, mp.y, mp.z1);
-      g.pushTri(...p0, ...p3, ...p2, r, gr, bl, u, v, u, v, u, v);
-      g.pushTri(...p0, ...p2, ...p1, r, gr, bl, u, v, u, v, u, v);
-    }
-    for (const z of [mp.z0 - 1.2, mp.z1 + 1.2]) box('stone', mcx, -2.6, z, mw + 4.8, 3.28, 2.4, 0xc8c1b4);
-    for (const x of [mp.x0 - 1.2, mp.x1 + 1.2]) box('stone', x, -2.6, mcz, 2.4, 3.28, md, 0xc8c1b4);
-    box('stone', mcx, -0.3, mp.z0 - 3.8, mw * 0.72, 0.98, 3.4, 0xd8d1c4);
-    for (const z of [mp.z0 + 0.15, mp.z1 - 0.15]) box('glow', mcx, mp.y + 0.08, z, mw - 2, 0.22, 0.32, 0xffd792);
-    for (let lx = mp.x0 + 10; lx <= mp.x1 - 10; lx += 16) for (const z of [mp.z0 - 0.8, mp.z1 + 0.8]) box('glow', lx, 0.72, z, 0.6, 0.35, 0.6, 0xffe0a6);
+    roofs(A, frame, o);
+    // 거울못의 물은 지형이 실제 모양대로 그린다. 여기서는 청자정만 세운다.
     const cj = o.pav;
     A.run(o.cjBase);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8, px = cj.wx + Math.cos(a) * 3.9, pz = cj.wz + Math.sin(a) * 3.9;
-      A.frustum('stone', px, 1.37, pz, 0.32, 0.32, 0.28, 0.28, 0.24, 6, 0, 0xd8d1c4);
-      A.frustum('heritage', px, 1.61, pz, 0.21, 0.21, 0.19, 0.19, 3.35, 8, 0, 0x9c2d20, 0, 0, false, false);
+      A.frustum('stone', px, .07, pz, 0.32, 0.32, 0.28, 0.28, 0.24, 6, 0, 0xd8d1c4);
+      A.frustum('heritage', px, .31, pz, 0.21, 0.21, 0.19, 0.19, 3.35, 8, 0, 0x9c2d20, 0, 0, false, false);
     }
     A.run(o.cjRoof);
+  }
+
+  // 지붕 (위성사진): 열린마당부터 으뜸홀까지 한 장으로 덮은 청록 지붕, 그 위의 낮은 둥근 지붕, 동관을 따라 난 긴 천창과 태양광 판.
+  // 둥근 지붕의 솟은 높이는 그림자로 본 추정이다.
+  function roofs(A, { V, box }, o) {
+    const { x: qx, w: qw } = o.court, d = o.dome, G = 0x5f7468;
+    box('stone', qx, 35.2, 6, qw, 4.2, 64, 0xdcd6ca);
+    box('accent', (qx - qw / 2 + 50) / 2, 39.4, 5.5, 50 - qx + qw / 2, 1, 65, G);
+    const [x, , z] = V(d.x, 0, d.z);
+    A.ringShell('dark', x, 40.42, z, d.r, d.r + 2.2, d.r, d.r + 2.2, .06, 40, 1, 0, 0x2f3a35);
+    A.frustum('accent', x, 40.4, z, d.r, d.r, d.r, d.r, 1.4, 40, 0, 0x6b8375, 0, 0, false, false);
+    A.dome('accent', x, 41.8, z, d.r, 5, d.r, 40, 5, 0x6f8a7a);
+    box('stone', 127, 39.8, 10.7, 135, .7, 18, 0xdad4c8);
+    for (const s of [-1, 1]) {
+      const a = V(60.5, 40.5, 10.7 + s * 8.2), b = V(193.5, 40.5, 10.7 + s * 8.2), c = V(193.5, 43.4, 10.7), e = V(60.5, 43.4, 10.7);
+      A.b.glass.pushQuad(...(s > 0 ? [a, b, c, e] : [b, a, e, c]).flat(), ...A.rgb(0x9db8cc), 9, .5);
+    }
+    for (let i = 0; i <= 20; i++) for (const s of [-1, 1]) A.beam('stone', ...V(60.5 + i * 6.65, 40.55, 10.7 + s * 8.2), ...V(60.5 + i * 6.65, 43.45, 10.7), .22, 0xe0dad0);
+    for (const [cx, cz, w, D] of [[92, -14, 44, 12], [142, -14, 28, 12], [117, 27, 100, 11]]) box('dark', cx, 39.8, cz, w, .55, D, 0x2f363d);
+    box('stone', 205, 39.8, -8, 12, 2.2, 9, 0xdcd6ca);
+    box('dark', -115, 35.9, 9, 33, .3, 8, 0x3a4044);
+    box('dark', -66, 35.9, -3, 11, .3, 9, 0x3a4044);
+    const [wx, , wz] = V(-89, 0, -19);
+    A.frustum('stone', wx, 35.8, wz, 9, 9, 9, 9, .9, 20, 0, 0xdcd6ca);
+    A.dome('glass', wx, 36.6, wz, 8.2, 3, 8.2, 16, 3, 0x9db8cc);
   }
 
   // The open court frames Namsan. See the museum's M0804010000 building

@@ -15,6 +15,7 @@
 //   공원 면(+3 m) 안이면 화장실,정자로 보고 뺌. 부품마다 바닥 점이 건물 안이거나 길 0.3 m 안이면 그 부품 없음
 // 메시: 단위 상자 block-yards(Lambert + instanceColor, DC +1), 나무 = streamer.addTrees(가로수 풀,재질), 밤 가로등 머리 block-yard-lamp-heads + 빛 웅덩이 block-yard-light-pools(밤에만)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
+import { BEACH_SAND } from './beach-keep.js';
 import { make as makeGrounds } from './apt-grounds.js';
 import { make as makeLots } from './apt-lots.js';
 import { make as makeSchools } from './school-yards.js';
@@ -61,8 +62,8 @@ export function make(L) {
   // [BLDG-D 87] 마당,칸을 놓지 않을 사적 둘레(gpu-a shots-1214-w 김해 sr3: 수로왕릉 앞 길이 노면 주차장처럼 읽힘). EXP_D m 둘레까지
   //   김해 수로왕릉 = OSM relation 5699905(leisure=park, 바깥 way 383085510 + 383085511, ODbL) 고리 = royal-tombs-data.js ROYAL_TOMBS 줄 [2](평면 x, z)
   const EXP_D = 3;
-  // [BLDG-A] V92 + 제주항 화물차 대기 줄 땅,연안여객터미널 앞마당 윤곽(jeju-harbour-data.js ex, scripts/bake-jeju-harbour.mjs)
-  const EX_POLYS = [...ROYAL_TOMBS.map(t => t[2]), ...PLAZA_SITES.map(s => s[3]), ...SEONGNAM.zone, ...JEJU_MARKET_ZONE, ...TERMINAL_BAYS.flatMap(t => [t[1], t[2]]), ...JEJU_HARBOUR.ex, ...LANDMARK_LOTS, ...LANDMARK_LAWNS, ...PANGYO_WALKS].filter(r => r?.length >= 6);
+  // [BLDG-A] V92 + 제주항 화물차 대기 줄 땅,연안여객터미널 앞마당 윤곽(jeju-harbour-data.js ex, scripts/bake-jeju-harbour.mjs) + 제주 모래 해변(beach-keep.js)
+  const EX_POLYS = [...ROYAL_TOMBS.map(t => t[2]), ...PLAZA_SITES.map(s => s[3]), ...SEONGNAM.zone, ...JEJU_MARKET_ZONE, ...TERMINAL_BAYS.flatMap(t => [t[1], t[2]]), ...JEJU_HARBOUR.ex, ...LANDMARK_LOTS, ...LANDMARK_LAWNS, ...PANGYO_WALKS, ...BEACH_SAND].filter(r => r?.length >= 6);
   const TERM_R = 200, C0 = 500, G = 2, PAD = 40, CORE = 9, WIDE = 3, MINC = 60, TALL = 20, TR = 200, TA = 4000, TA1 = 10000, LOTMAX = 20000, FCD = 5, FCMIN = 30, FCMAX = 2000, FCMIN2 = 40, BARED = 2, BAREMIN = 50, BPAVE = 150, PAVEMAX = 500, BSTEP = 4, BUSE = 3, BCORE = 3.5, BIGG = 1500, PAR = 28, LSP = 16;
   // 반환 [{ x, y(가운데), z, yaw, s, col, p?, tree?: [종류 0 느티, 높이, 돌림], lh?(밤 머리) }]
   //   기록 placeSteps.last = { yards: [{ x, z, cells }], stalls: [{ x, z, y, yaw }], lines, trees, benches, lamps, huts: [{ x, z }], benchOff(칸에 들어 뺀 줄 끝 의자) }
@@ -75,7 +76,7 @@ export function make(L) {
   // bare = 7. 맨 포장 판(덮개 0) 광장 처리(런타임 층은 켬, 기본 끔: 예전 호출은 예전 그대로). 아래 7 설명
   function* placeSteps({ tx, tz, coll: own = [], bAt, rd, H, cover, ex = [], roads = [], parks = [], mk = [], trunks = [], lots = false, plazas = false, parkLights = false, terms = [], bare = false, rails = null, exP = [] }) {
     const out = [], benchQ = [], pend = [], rec = { yards: [], stalls: [], lines: 0, trees: 0, benches: 0, benchOff: 0, bays: [], lamps: 0, huts: [], greens: [], paths: 0, pathM: 0, gBenches: 0, gLamps: 0, gTrees: 0, fence: 0, plazas: [], forecourts: [], pTrees: 0, pLamps: 0, pBenches: 0, curbs: 0, patches: 0, bare: [], paves: 0, rej: { small: 0, few: 0, gSize: 0, gEx: 0, gFew: 0 } };
-    const inB = (x, z) => bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts));
+    const tanks = new Set(), inB = (x, z) => bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts) && (o.vat && tanks.add(o), true));
     const x0 = tx * C0 - PAD, z0 = tz * C0 - PAD, n = (C0 + 2 * PAD) / G, N = n * n;
     // 1. 막힘 칸과 거리(m, chamfer 2 / 2.83)
     // GR = 숲(1),잔디(2) 덮개(값 1), 농경지(11) 덮개(값 2: 도심 빈 땅 잔디, 송도)이고 건물,길 아닌 칸(4. 도심 녹지)
@@ -134,6 +135,8 @@ export function make(L) {
         if (pip(x, z, Q) || [[EXP_D, 0], [-EXP_D, 0], [0, EXP_D], [0, -EXP_D]].some(([a, b]) => pip(x + a, z + b, Q))) EXM[j * n + i] = XP[j * n + i] = 1;
       }
     }
+    // Storage tanks (o.vat, src/chunk-worker.js) stand on bare ground behind a bund wall: no car park, no trees between them
+    for (const o of tanks) { const x = (o.x0 + o.x1) / 2, z = (o.z0 + o.z1) / 2, r = (o.x1 - o.x0) * 0.75 + 14; mark(x - r, z - r, x + r, z + r, (a, b) => (a - x) ** 2 + (b - z) ** 2 < r * r); }
     for (const [ex0, ez0, r] of ex) if (ex0 + r > x0 && ex0 - r < x0 + n * G && ez0 + r > z0 && ez0 - r < z0 + n * G) mark(ex0 - r, ez0 - r, ex0 + r, ez0 + r, (x, z) => (x - ex0) ** 2 + (z - ez0) ** 2 < r * r);
     // 칸 거리(밖은 0): 세계 점 → 칸
     const dAt = (x, z) => { const i = Mfloor((x - x0) / G), j = Mfloor((z - z0) / G); return i < 0 || j < 0 || i >= n || j >= n ? 0 : D[j * n + i]; };

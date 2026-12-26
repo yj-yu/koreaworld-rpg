@@ -45,6 +45,6 @@ assert.equal(none.length, 0, 'no openings where the storey is nearly buried');
 const share = Array(6).fill(0);
 for (let i = 0; i < 100; i++) for (let j = 0; j < 100; j++) share[bayKind((i + .5) / 100, (j + .5) / 100, false)] += 1e-4;
 assert.ok(share.every(s => s > .03 && s < .5) && share[1] > .2, 'every kind of bay occurs, none rules, and enough shutters are up by day: ' + share.map(s => s.toFixed(2)));
-assert.ok(fs.readFileSync('public/props-ext/facade-relief.js', 'utf8').includes("'\\n' + WORKS"), 'the pane material draws them');
+assert.ok(fs.readFileSync('public/props-ext/facade-relief.js', 'utf8').includes("'\\n' + LAUNDRY + WORKS"), 'the pane material draws them');
 assert.equal((WORKS.match(/{/g) || []).length, (WORKS.match(/}/g) || []).length);
 console.log('workshop fronts: ' + share.map(s => Math.round(s * 100) + '%').join(' '));

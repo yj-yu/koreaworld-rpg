@@ -103,7 +103,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
   // Smoke, fire, the explosion and the label of a damaged vehicle (vehicle-wear.js).
   function worn(ag, mine) {
     if (ag.condition < 100) wear().traffic(ag, specs[ag.im?.vehicleModel ?? ag.model], mine, burst);
-    if (ag.condition < 15 && ag.condition > 0) road?.ready(ag);
+    if (ag.condition < (ag.pursuit ? 35 : 15) && ag.condition > 0) road?.ready(ag); // rams finish a chasing patrol off before it burns
   }
   // The blast jolts the body while it slides on, like the player's own car.
   function burst(ag) {

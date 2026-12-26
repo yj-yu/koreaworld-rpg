@@ -103,6 +103,9 @@ KO-OP의 백그라운드 시뮬레이션 v2는 브라우저 게임 클라이언�
     - 전국 17개 시도와 서울 25개 자치구를 포괄하는 360명 층화 한국 심층 페르소나(`research/seoulsim/data/kr-deep-personas.json`, `GET /personas/stats`, `GET /api/personas/stats`, `npm run personas:check`)와 실측 패널 기준 셀(`kr-panel-benchmark-cells.json`)을 추가했습니다.
     - 다중 웨이브 코호트 RCT 의사결정 스튜디오(`POST /decision-studio`, `POST /api/decision-studio`, `POST /api/oracle` 보강), PPI++ 통계적 대체 가능성 및 2024->2025 시계열 드리프트 보정(`POST /ppi-calibrate`, `POST /api/ppi-calibrate`), Peng et al. (*Science Advances* 2026) 5대 왜곡 및 Lukauskas (2026) Cronbach alpha 감사(`GET /twin-audit`, `GET /api/twin-audit`, `RealityAuditor` `twin_distortion` 도메인), 그리고 4개 도시/국가 결합 반사실 논문 프로토콜(`POST /paper-experiments`, `GET /api/paper-protocol`, `npm run bench:swm`, `npm run paper:artifacts`)을 통합했습니다.
     - 상세 보고서: [소셜 월드 모델 2026 통합 보고서](research/SOCIAL-WORLD-MODEL-2026.md), [KO-OP 논문 기반 설계서](research/PAPER-FOUNDATION-KO-OP.md), [실세계 시뮬레이션 수요 분야 및 적용 가치](research/REAL-WORLD-APPLICATIONS.md).
+18. **Round 14 모듈형 Nemotron-Korea 페르소나 엔진, 자연 한국어 줄글 및 Compact v2 코퍼스 (`research/seoulsim/society/persona-modules/{pgm-korea,narrative-ko,codec-compact,index}.mjs`)**
+    - 1940년대~2000년대 출생 코호트 작명과 실존 공인 차단 목록, 한국 생애주기 확률 그래프 모형(`birthYear`, `maritalStatus`, `educationLevel`, `housingType`, 표준 `housingTenure`, 현실 제약 `dsrRatio`/취미, `skills`, `careerGoal`), 3종 자연 한국어 줄글(`persona`, `professional`, `dailyCivic`), 온디맨드 `synthesizeInterview`/`buildPersonaPrompt`, 그리고 사전+튜플 압축 스키마(`koop-kr-deep-personas/2`)를 4개 독립 모듈로 분리했습니다.
+    - `research/seoulsim/data/kr-deep-personas.json` 디스크 용량을 v1 **`1,208,196 B`에서 `342,584 B`(`951.6 B/인`, `71.64%` 절감)**로 줄이면서도 100% 하위 호환을 유지하며, 읽기 전용 `GET /personas/sample?id=<id>&format=prose|nemotron|full` 및 `GET /api/personas/sample`, 확장된 `GET /personas/stats` / `GET /api/personas/stats`(`schemaVersion`, `diskBytes`, `bytesPerPersona`, `hasProseNarratives`, `modules`), 그리고 `scripts/import-kr-personas.mjs --export-nemotron <out.jsonl>`을 제공합니다.
 
 ### 실행과 검증
 
@@ -115,10 +118,11 @@ npm run sim:macro -- --port 8788 --state-dir .cache/nationsim-state
 npm run sim:mind -- --port 8787 --state-file .cache/nationsim-state/minds-cold.jsonl
 python3 research/nationsim/backbone.py --profile rtx5080-dev --macro http://127.0.0.1:8788 --minds http://127.0.0.1:8787 --state-dir .cache/nationsim-state
 
-# 한국 공공 통계 기준표 및 360명 심층 한국 페르소나 오프라인 검증
+# 한국 공공 통계 기준표 및 360명 Compact v2 한국 페르소나 오프라인 검증 / Nemotron JSONL 내보내기
 npm run anchors:check
 npm run anchors:refresh -- --dry-run
 npm run personas:check
+node scripts/import-kr-personas.mjs --export-nemotron .cache/kr-personas-nemotron.jsonl --dry-run
 
 # 재현 가능한 벤치마크 및 원커맨드 논문 아티팩트 출력 (클라이언트 영향 0 B)
 npm run bench:bg-sim -- --weeks 24 --minds 120 --seed 2026 --json
@@ -163,10 +167,11 @@ KO-OP Background Simulation v2 runs citizen mobility, Simile interview-grounded 
    - Performs periodic bounded Kalman-gain assimilation (`POST /calibrate`, `GET /calibration`) and zero-downtime validated anchor reloading (`POST /anchors/reload`).
    - Runs read-only counterfactual A/B policy experiments (`POST /experiment`, `POST /api/experiment`, WS `{"experiment": ...}`) with `liveMutated: false` and matched CRN seeds, returning multi-level ATEs across all branches (`ate.demography`, `ate.socialProblems`, `ate.epidemiology`, `ate.climateEnergy`, `ate.housingCredit`, `ate.transitLogistics`).
    - Provides a server-side multi-objective Pareto counterfactual policy optimizer (`policy-advisor.mjs`, `POST /policy-advise`, `POST /api/policy/advise`, WS `{"policy_advise": ...}`) evaluating curated + objective-targeted packages across 7 objectives and an 8-dimensional Pareto vector (`cpiStability`, `employmentHealth`, `fiscalDiscipline`, `fertilityLift`, `extinctionDefense`, `socialResilience`, `governanceSat`, `climateEnergy`), enriched with housing-credit and transit-logistics trade-off deltas and wired into `POST /api/oracle`.
-4. **Reality-Gap Auditor, Periodic Calibration Coupler, Social World Model Evaluation, and Paper Protocol (`research/nationsim/sim_audit.py`, `kr_calibrator.py`, `macro_bridge.py`, `research/seoulsim/society/behavioral-history.mjs`, `persona-corpus.mjs`, `decision-studio.mjs`, `ppi-calibration.mjs`, `twin-distortion-audit.mjs`, `research/seoulsim/paper-protocol.mjs`)**
+4. **Reality-Gap Auditor, Periodic Calibration Coupler, Social World Model Evaluation, Paper Protocol, and Modular Persona Engine (`research/nationsim/sim_audit.py`, `kr_calibrator.py`, `macro_bridge.py`, `research/seoulsim/society/behavioral-history.mjs`, `persona-corpus.mjs`, `persona-modules/{pgm-korea,narrative-ko,codec-compact,index}.mjs`, `decision-studio.mjs`, `ppi-calibration.mjs`, `twin-distortion-audit.mjs`, `research/seoulsim/paper-protocol.mjs`)**
    - `MacroCoupler` synchronizes all three services off the simulation thread (`http_pool`), forwarding `cognition` from `mind-service` to `macro-service` and caching domain snapshots plus `twin_audit` and `paper_protocol`.
    - `RealityAuditor` runs presence-gated checks across core macro/activity/spatial/panel domains plus `social_problems`, `epidemiology`, `climate_energy`, `housing_credit`, `transit_logistics`, and `twin_distortion` (Peng et al. *Science Advances* 2026 5 distortions + Lukauskas 2026 Cronbach alpha) against static public references (`GET /api/audit`).
    - Round 13 adds server-only longitudinal behavioral history and bounded rationality (`GET /behavioral-history`, `GET /api/behavioral-history`), the 360-citizen stratified Korean deep persona corpus (`research/seoulsim/data/kr-deep-personas.json`, `GET /personas/stats`, `GET /api/personas/stats`, `npm run personas:check`), Dynamic Decision Studio multi-wave RCTs (`POST /decision-studio`, `POST /api/decision-studio`), PPI++ statistical substitutability with 2024 to 2025 Korea Media Panel temporal-drift detection (`POST /ppi-calibrate`, `POST /api/ppi-calibrate`), 5-distortion + psychometric twin auditing (`GET /twin-audit`, `GET /api/twin-audit`), and the 4-experiment City+National paper protocol (`POST /paper-experiments`, `GET /api/paper-protocol`).
+   - Round 14 refactors the deep persona stack into 4 composable ESM modules (`research/seoulsim/society/persona-modules/{pgm-korea,narrative-ko,codec-compact,index}.mjs`) implementing a Nemotron-Korea life-cycle PGM (1940s to 2000s generational naming + unified public-figure blocklist, `birthYear`, `maritalStatus`, `educationLevel`, `housingType`, canonical `housingTenure`, realistic `dsrRatio`/hobbies, `skills`, `careerGoal`), 3 selective natural Korean prose facets (`persona`, `professional`, `dailyCivic`), on-demand `synthesizeInterview`/`buildPersonaPrompt`, and compact v2 dictionary+tuple encoding (`koop-kr-deep-personas/2`, reducing `kr-deep-personas.json` by `71.64%` from `1,208,196 B` to `342,584 B` / `951.6 B/persona`). Adds read-only `GET /personas/sample?id=<id>&format=prose|nemotron|full` and `GET /api/personas/sample`, enriched `GET /personas/stats` and `GET /api/personas/stats` (`schemaVersion`, `diskBytes`, `bytesPerPersona`, `hasProseNarratives`, `modules`), and `scripts/import-kr-personas.mjs --export-nemotron <out.jsonl>`.
    - Reproducible CLIs (`scripts/bench-background-sim.mjs`, `scripts/bench-ablation-ease.mjs`, `scripts/bench-multibranch.mjs`, `scripts/bench-social-world-model.mjs`, `scripts/export-paper-artifacts.mjs`) emit deterministic EASE `configHash` manifests and CSV tables. See [docs/research/BACKGROUND-SIM-BENCHMARK.md](research/BACKGROUND-SIM-BENCHMARK.md), [docs/research/SOCIAL-WORLD-MODEL-2026.md](research/SOCIAL-WORLD-MODEL-2026.md), [docs/research/PAPER-FOUNDATION-KO-OP.md](research/PAPER-FOUNDATION-KO-OP.md), and [docs/research/REAL-WORLD-APPLICATIONS.md](research/REAL-WORLD-APPLICATIONS.md).
 
 ### Atomic Checkpointing and Recovery
@@ -183,10 +188,11 @@ All three services persist state atomically via temp file plus atomic rename (`o
 # One-command 3-service workstation launch (auto CPU fallback if no GPU)
 ./scripts/run-rtx5080-server.sh
 
-# Validate Korean public-statistics anchors and 360-citizen deep persona corpus offline
+# Validate Korean public-statistics anchors and 360-citizen Compact v2 persona corpus / export Nemotron JSONL
 npm run anchors:check
 npm run anchors:refresh -- --dry-run
 npm run personas:check
+node scripts/import-kr-personas.mjs --export-nemotron .cache/kr-personas-nemotron.jsonl --dry-run
 
 # Run reproducible benchmarks and one-command publication artifact exporter (0 B client impact)
 npm run bench:bg-sim -- --weeks 24 --minds 120 --seed 2026 --json

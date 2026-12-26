@@ -16,6 +16,7 @@ import { boxPool } from './box-pool.js';
 import { hash, isBldg, pip } from './alley-life.js';
 import { wallRuns, wallStyle } from './house-walls.js';
 import { FACE, FRAME, LINTEL, SILL, wallClass } from './facade-relief.js';
+import { nurseryOf } from './nursery-places.js';
 
 const FAR = 75, FAR_LOW = 50, NEAR = 24, END = 1.1, GATES = 2600, FEET = 130, MAX = GATES + FEET;
 // paint in linear RGB, faded: greens, blues, browns, dark red, grey
@@ -169,15 +170,29 @@ export function gateBoxes(w, k, seed, room = 0, garden = null, smooth = 0) {
 
 // The walls of tile tx, tz: faceAt(x, z) gives the lowest wall face of the edge with this middle as [F, offset] or null (F: facade-relief.js),
 //   free(x, z) is true outside every building.
+// Six layers ask this of the same tile at about the same time (gates, shop backs, parking towers, nurseries, civic fronts, works of art): the
+//   last few tiles are kept and read once. Whoever asks while it is being read carries it on.
+const READ = new Map(), KEEP = 4;
 export function* wallReader(F, coll, tx, tz) {
+  const near = [];
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) near.push(coll.byChunk.get(tx + a + ',' + (tz + b)));
+  let e = READ.get(F);
+  if (!e || e.near.some((l, i) => l !== near[i])) {
+    READ.delete(F); READ.set(F, e = { near, job: readWalls(F, near), value: null });
+    if (READ.size > KEEP) READ.delete(READ.keys().next().value);
+  }
+  while (!e.value) { const r = e.job.next(); if (r.done) return e.value = r.value; yield; }
+  return e.value;
+}
+function* readWalls(F, near) {
   const grid = new Map(), faces = new Map();
   for (let o = 0; o < F.length; o += FACE) {
     if (o % (FACE * 2000) === 0) yield;
     const x = Math.round((F[o] + F[o + 2]) * 2), z = Math.round((F[o + 1] + F[o + 3]) * 2), k = x * 8209 + z, old = faces.get(k);
     if (old === undefined || F[o + 4] < F[old + 4]) faces.set(k, o); // the lowest face of an edge
   }
-  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-    for (const q of coll.byChunk.get(tx + a + ',' + (tz + b)) || []) {
+  for (const list of near) {
+    for (const q of list || []) {
       if (!isBldg(q)) continue;
       for (let x = Math.floor(q.x0 / 20); x <= Math.floor(q.x1 / 20); x++) for (let z = Math.floor(q.z0 / 20); z <= Math.floor(q.z1 / 20); z++) {
         const k = x * 4099 + z, c = grid.get(k);
@@ -210,7 +225,7 @@ export function createHouseGates({ THREE }, scene, relief) {
     let n = 0;
     for (const b of own) {
       if (++n % 4 === 0) yield;
-      if (!isBldg(b) || b.k !== 2 || b.open || b.porch || b.gw || b.ridge) continue;
+      if (!isBldg(b) || b.k !== 2 || b.open || b.porch || b.gw || b.ridge || nurseryOf(b)) continue;
       const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, top = b.top - H(cx, cz);
       if (!(top > 2.7 && top < 8.2)) continue;
       const seed = Math.round(cx * 4) * 7919 + Math.round(cz * 4), q = houseGate(b.pts, faceAt, free, seed);

@@ -168,7 +168,15 @@ float zFar=S(.6,1.5,rdAx);
 if(al<=3.6)pnt=mix(pnt,.5*S(-.05,.05,al)*(1.-S(3.55,3.65,al))*step(abs(ac),hw-.1),S(1.75,4.,rdAx));
 if(pnt<mix(.48,.03,zFar))discard;
 float wr=.84+.12*trN(r03(vR01L.xz,1.3,1024.))+.06*trN(r03(vR01L.xz,6.5,1024.));\
-diffuseColor.rgb=vec3(.67,.66,.62)*wr;\
+// The bars of a crossing in a school zone are yellow since July 2023, the stop line stays white. The whole crossing goes by its middle,
+// found from this pixel through the slopes of the two maps.
+vec3 bars=vec3(.67,.66,.62);
+if(al<=3.6){
+  float det=uvDx.x*uvDy.y-uvDx.y*uvDy.x;
+  vec2 off=vec2(ac,al-1.8)*5.,mid=abs(det)<1e-12?vec2(0.):(stDx*(off.x*uvDy.y-off.y*uvDy.x)+stDy*(uvDx.x*off.y-uvDx.y*off.x))/det;
+  if(rdYellow(vR01W.xz-mid)>.5)bars=vec3(.74,.43,.04);
+}
+diffuseColor.rgb=bars*wr;\
 rdRough=.77+.05*(1.-wr);
 if(uRoadAge>.5){
   float tread=1.-S(.05,.52,abs(abs(fract(ac/3.2)-.5)*3.2-.75));
@@ -492,6 +500,12 @@ rdRough=.88+.06*(grit-.5);
 // rows 12.5 cm apart, every other row shifted by half, a sawn joint every 3.6 m. Aged concrete reflects .20 to .30 of sunlight
 // (https://www.epa.gov/heatislands/using-cool-pavements-reduce-heat-islands). The grade is read off the drawn surface itself.
 // Wider roads share this branch beyond the near tiles (900 m), so the concrete fades back before them (a limit, not a fact).
+// Snow in a lane without markings: the two wheel tracks are driven by many cars, none on the line of the last, so each track
+// swells and narrows along the road (rdFy) and its rims are ragged at the size of a stride (rdFz) instead of running ruled,
+// and the wheels throw grey slush a few hands to either side. Sizes and tone are estimates (추정) by eye from winter
+// photographs. Without snow nothing is looked up.
+float rdFy=0.,rdFz=0.;
+if(uSnow>.001&&rdDet<=.005){rdFy=(trN(r03(vR01L.xz,.6,1024.)+4.3)-.5)*.3;rdFz=(trN(r03(vR01L.xz,3.1,1024.)+8.7)-.5)*.26*(1.-S(.03,.12,rdFw));}
 if(abs(rdDet)<.005){
   vec3 fn=cross(dFdx(vR01L),dFdy(vR01L));
   float ramp=S(.11,.14,length(fn.xz)/max(abs(fn.y),.0001))*(1.-S(600.,850.,length(vR01W-cameraPosition)));
@@ -511,8 +525,9 @@ if(abs(rdDet)<.005){
   }
 }
 rdAsp=.7;\
-float rdCx=abs(vRdUv.x)*5.+(mac-.5)*.5,rdTk=1.-S(.12,.36,abs(rdCx-.85));\
+float rdCx=abs(vRdUv.x)*5.+(mac-.5)*.5,rdTw=rdFy+rdFz,rdTk=1.-S(max(.02,.12+rdTw),max(.08,.36+rdTw),abs(rdCx-.85));\
 rdSn=(.75+.25*mac)*(rdDet>.005?1.:clamp(1.-.45*(1.-S(.9,2.,rdCx))-.45*rdTk,0.,1.));\
+if(rdDet<=.005)rdGrime=.8*(1.-S(.3,.8,abs(rdCx-.85)));\
 float sz=rdSZ(vR01W.xz);\
 if(sz>.001)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.12,.1)*(.76+.08*mac)*(.94+.12*grit),sz*.9);\
 }

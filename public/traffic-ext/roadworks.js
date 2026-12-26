@@ -2,7 +2,7 @@
 // Near some construction sites (public/data/site-veh dump-truck spots = OSM landuse=construction, scripts/bake-site-vehicles.mjs) the
 // kerb lane of the nearest regional arterial (c 2 to 4, 2 lanes or more, the carriageway on the site's side) is closed for a stretch:
 //   cones taper in over TAPER m, run along the lane line for WORK m and taper out over TAPER_OUT m; an arrow board and a flagger in a
-//   hi-vis vest stand inside the closed lane, facing the traffic, and ([BLDG-A] V55) a small tracked excavator (about 1.5 x 3.4 m, plain
+//   hi-vis vest (a real person, road-crew.js) stand inside the closed lane, facing the traffic, and ([BLDG-A] V55) a small tracked excavator (about 1.5 x 3.4 m, plain
 //   yellow and dark grey, no marks) digs in the middle of the closed lane EXC_AT m into the works (all one merged mesh, one draw call).
 // Traffic merges: a car in the closed lane moves one lane in from MERGE_AHEAD m before the taper (signal, then a gap, the usual lane
 // change), slows to the work-zone speed, and if it found no gap it stops at the taper and waits; the first car behind it in the open
@@ -36,6 +36,7 @@ export const worksDay = (rest = restDay(), m = globalThis.__game?.weather?.mode)
 // 연말연시 음주운전 특별단속 검문(경찰청 2026-11-30 발표: 12월 1일 ~ 1월 31일, 매주 금요일 전국 동시 단속, 시도경찰청 주 2회 이상 일제 단속,
 //   위키트리 2026-11-30, 12-05). 여기서는 그 기간 수요일, 금요일 밤 CHK_H(22시 ~ 다음날 2시, 새벽은 전날 밤으로 셈)에 플레이어 둘레
 //   CHK_R m 안 간선(c 2~3, 2차로 이상) 한 곳에 검문소: 바깥 차로를 라바콘으로 막고(공사와 같은 차선 줄임), 순찰차와 형광 조끼 경찰관이 선다.
+//   순찰차는 거리의 순찰차 그대로이고 경찰관은 차에 치이면 쓰러지는 사람이다(road-crew.js). 경찰관이 쓰러져 있는 동안은 검사하지 않는다.
 //   열린 차로의 차는 경찰관 앞에서 CHK_STOP초 서서 감지기 검사를 받고 간다. 요일, 시간, 자리, 서는 시간은 추정(단속 장소는 공개하지 않음).
 //   단속 밤 다음날 아침 출근길 CHK_AM(6.5~8.5시, 목요일과 토요일)에도 숙취 운전 검문(같은 발표: 출근길, 점심시간에도 단속; 시간은 추정).
 //   요일을 고정한 점검(__game.weekday)에서는 __game.chk가 참일 때만
@@ -79,7 +80,7 @@ export function zoneSpeed(z, s, lane, hl, sp) {
   return sp;
 }
 
-// ---- geometry: cone, arrow board, flagger, excavator (vertex colours) ----
+// ---- geometry: cone, arrow board, excavator (vertex colours) ----
 function builder() {
   const P = [], N = [], C = [];
   const tri = (a, b, c, col) => {
@@ -110,7 +111,7 @@ function builder() {
 // [BLDG-A] V55 excavator colours: EXC body yellow (distinct from the board's YEL so tests can find it), GLASS cab windows
 export const EXC = [0.93, 0.62, 0.06], EXC_DARK = [0.16, 0.16, 0.17], GLASS = [0.18, 0.24, 0.3];
 export const GLOW_DAY = 0.15, GLOW_DUSK = 0.6;
-const ORANGE = [1, 0.36, 0.05], WHITE = [0.95, 0.95, 0.95], DARK = [0.1, 0.1, 0.11], VEST = [0.78, 1, 0.12], YEL = [1, 0.8, 0.1], SKIN = [0.85, 0.66, 0.52], NAVY = [0.13, 0.16, 0.25], RED = [1, 0.12, 0.08];
+const ORANGE = [1, 0.36, 0.05], WHITE = [0.95, 0.95, 0.95], DARK = [0.1, 0.1, 0.11], YEL = [1, 0.8, 0.1];
 export function cone(G, x, y, z) {
   const T = G.mk(x, y, z, 0);
   G.box(T, -0.19, 0, -0.19, 0.19, 0.03, 0.19, DARK);
@@ -133,20 +134,6 @@ export function arrowBoard(G, x, y, z, yaw, side) {
     }
   }
 }
-// flagger: helmet, hi-vis vest, the arm toward the open lane raised with a red baton (side as for the arrow board)
-// Seen from far away only: within npc/role-people.js IN m the same citizen avatar as the street crowd stands here instead
-export function flagger(G, x, y, z, yaw, side, hat = WHITE) {
-  const T = G.mk(x, y, z, yaw), d = -side;
-  G.box(T, -0.17, 0, -0.1, -0.03, 0.85, 0.1, NAVY); G.box(T, 0.03, 0, -0.1, 0.17, 0.85, 0.1, NAVY);
-  G.box(T, -0.22, 0.85, -0.13, 0.22, 1.45, 0.13, VEST); G.box(T, -0.22, 1.12, -0.135, 0.22, 1.17, 0.135, WHITE);
-  G.box(T, -0.1, 1.45, -0.1, 0.1, 1.68, 0.11, SKIN); G.box(T, -0.13, 1.66, -0.13, 0.13, 1.78, 0.13, hat);
-  // arm down (other side), arm out and up holding the baton
-  G.box(T, -0.3 * d - 0.04, 0.9, -0.05, -0.3 * d + 0.04, 1.42, 0.05, VEST);
-  const sx = 0.26 * d, ex = 0.62 * d;
-  G.box(T, Math.min(sx, ex), 1.34, -0.05, Math.max(sx, ex), 1.42, 0.05, VEST);
-  G.box(T, ex - 0.03, 1.38, -0.03, ex + 0.03, 1.95, 0.03, RED);
-}
-
 // [BLDG-A] V55 small tracked excavator facing yaw (its arm reaches forward, local +z): two tracks 1.5 m across, a turning house with
 //   counterweight and a cab on the left, a boom and arm over the right front down to a bucket on the road. Footprint x -0.75..0.75,
 //   z -0.95..2.45 (local), 2.25 m tall at the cab roof. Generic: plain yellow, dark grey, no marks.
@@ -167,16 +154,6 @@ export function excavator(G, x, y, z, yaw) {
   beam(0.35, [1.0, 0.5], [2.05, 1.45], 0.26, 0.28, EXC);
   beam(0.35, [2.05, 1.45], [0.55, 2.2], 0.2, 0.22, EXC);
   G.box(T, 0.12, 0.08, 2.05, 0.58, 0.55, 2.45, EXC_DARK);
-}
-
-// 순찰차(일반 흰 승용차, 검은 창, 지붕 경광등 빨강 파랑, 옆 파란 띠; 상표, 글자 없음): 길이 4.8 m, 앞이 local +z
-const BLUE = [0.1, 0.3, 0.95], POL_STRIPE = [0.12, 0.25, 0.6];
-export function patrolCar(G, x, y, z, yaw) {
-  const T = G.mk(x, y, z, yaw);
-  G.box(T, -0.9, 0.18, -2.4, 0.9, 0.85, 2.4, WHITE); G.box(T, -0.91, 0.45, -2.2, 0.91, 0.58, 2.2, POL_STRIPE);
-  G.box(T, -0.8, 0.85, -1.3, 0.8, 1.38, 1.0, GLASS); G.box(T, -0.78, 1.38, -1.2, 0.78, 1.44, 0.9, WHITE);
-  G.box(T, -0.6, 1.44, -0.25, -0.02, 1.56, 0.1, RED); G.box(T, 0.02, 1.44, -0.25, 0.6, 1.56, 0.1, BLUE);
-  for (const [wx, wz] of [[-0.85, -1.5], [0.85, -1.5], [-0.85, 1.5], [0.85, 1.5]]) G.box(T, wx - 0.12, 0, wz - 0.33, wx + 0.12, 0.62, wz + 0.33, DARK);
 }
 
 // Regional edges end at every node (most are 10 to 150 m), so a zone lies along a chain: the edges a car drives straight through from
@@ -218,35 +195,29 @@ export function createRoadworks({ THREE, scene }) {
   const zones = new Map(), stats = { zones: 0, merges: 0, waited: 0, zipper: 0, maxWait: 0, through: 0, rebuilds: 0, chains: 0, noRoom: 0, relinks: 0 };
   let mesh = null, px = NaN, pz = NaN, dirty = false, retry = -1e9, ckT = 0, px0 = NaN, pz0 = NaN;
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  // 밤 불빛: 화살표 판 노란 LED(늘 켬), 순찰차 경광등 빨강, 파랑(번갈아 깜빡임), 신호봉 빨강이 스스로 빛남. 밝기는 하늘 프리셋(env.tod)
+  // 밤 불빛: 화살표 판 노란 LED(늘 켬)가 스스로 빛남. 밝기는 하늘 프리셋(env.tod)
   //   밤 1, 노을 GLOW_DUSK, 낮 GLOW_DAY (추정). 같은 재질 한 그리기
-  const U = { uGlow: { value: GLOW_DAY }, uT: { value: 0 } };
+  const U = { uGlow: { value: GLOW_DAY } };
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow, uT;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-{ vec3 vc = vColor.rgb; float fl = step(.5, fract(uT * 1.5));
-  float r = step(distance(vc, vec3(${RED})), .03), b = step(distance(vc, vec3(${BLUE})), .03), y = step(distance(vc, vec3(${YEL})), .03);
-  totalEmissiveRadiance += uGlow * (vec3(1., .12, .06) * r * (.35 + .65 * fl) + vec3(.1, .3, 1.) * b * (1. - fl) + vec3(1., .75, .1) * y * .8); }`);
+totalEmissiveRadiance += uGlow * .8 * vec3(1., .75, .1) * step(distance(vColor.rgb, vec3(${YEL})), .03);`);
   };
   mat.customProgramCacheKey = () => 'roadworks-glow';
   const zAt = (z, S, off, ctx) => { const [e, s] = chainLoc(z.ch, S); return ctx.at(e, s, off(e, s)); };
-  // the person with the baton: a road worker, or a police officer at a checkpoint (npc/role-people.js brings the avatar in when the player
-  // is near and puts the plain figure back when far). A zone moved onto new edges keeps its person unless the spot itself moved
-  const goHome = z => { const off = z.crewOff; z.crewOff = null; off?.(); z.crewOn = false; };
-  function crew(z, x, y, zz, yaw, side) {
-    if (!globalThis.__game?.ensureAvatar || z.crewAt && Math.hypot(z.crewAt[0] - x, z.crewAt[1] - zz) < 0.3 && Math.abs(z.crewAt[2] - y) < 0.05) return;
-    goHome(z); z.crewAt = [x, zz, y];
-    let off = null, gone = false;
-    z.crewOff = () => { gone = true; off?.(); };
-    import('../npc/role-people.js').then(m => {
-      if (!gone) off = m.place({ key: 'road-' + z.k, role: z.chk ? 'police' : 'flagger', x, y, z: zz, yaw, side: -side, onShow: on => { if (!gone) { z.crewOn = on; dirty = true; } } });
-    }, () => {});
+  // the people and the patrol car of the closures (road-crew.js), brought in with the first one. Without the dispatch module (tests without
+  // a screen) nobody stands there, and a checkpoint still stops the cars
+  let RC = null, rcP = null, off = null, gone = false;
+  function staff(ctx) {
+    const D = ctx.dispatch;
+    if (D && !rcP) rcP = import('./road-crew.js').then(m => { if (gone) return; RC = D.open(m.createRoadCrew); off = D.add(RC); dirty = true; }, () => {});
   }
   function rebuild(ctx) {
     stats.rebuilds++;
     if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh = null; }
     if (!zones.size) return;
+    staff(ctx);
     const G = builder();
     for (const z of zones.values()) {
       const L = z.lane, bo = (e, s) => (ctx.laneOff(e, L - 1, s) + ctx.laneOff(e, L, s)) * 0.5, ko = (e, s) => ctx.kerbOff(e, s) - 0.45;
@@ -263,13 +234,11 @@ export function createRoadworks({ THREE, scene }) {
       const side = ((rx - qx) * rgt[0] + (rz - qz) * rgt[1]) > 0 ? -1 : 1;
       arrowBoard(G, qx, y(z.s1 + 8, qx, qz), qz, yaw, side);
       const fy = y(z.s1 + 2, fx, fz);
-      crew(z, fx, fy, fz, yaw, side);
-      if (!z.crewOn) flagger(G, fx, fy, fz, yaw, side, z.chk ? NAVY : WHITE);
       // [BLDG-A] V55 excavator in the middle of the closed lane, along the road where it stands (a curving road turns it), its arm
       //   toward the oncoming traffic like the board
       const [ex, ez] = zAt(z, z.s1 + EXC_AT, lane, ctx), [gx, gz] = zAt(z, z.s1 + EXC_AT - 1, c0, ctx), [hx, hz] = zAt(z, z.s1 + EXC_AT + 1, c0, ctx);
-      if (z.chk) patrolCar(G, ex, y(z.s1 + EXC_AT, ex, ez), ez, Math.atan2(-(hx - gx), -(hz - gz))); // 검문소: 굴착기 대신 순찰차
-      else excavator(G, ex, y(z.s1 + EXC_AT, ex, ez), ez, Math.atan2(-(hx - gx), -(hz - gz)));
+      RC?.set(z, { role: z.chk ? 'police' : 'flagger', x: fx, y: fy, z: fz, yaw, side: -side, car: z.chk ? () => { const [e, s] = chainLoc(z.ch, z.s1 + EXC_AT); return { e, s, lane: L }; } : null });
+      if (!z.chk) excavator(G, ex, y(z.s1 + EXC_AT, ex, ez), ez, Math.atan2(-(hx - gx), -(hz - gz)));
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(G.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(G.N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(G.C, 3));
@@ -339,7 +308,7 @@ export function createRoadworks({ THREE, scene }) {
     }
     return null;
   }
-  const drop = (k, zn) => { goHome(zn); for (const { e } of zn.ch) e.rw = null; zones.delete(k); dirty = true; };
+  const drop = (k, zn) => { RC?.drop(zn); for (const { e } of zn.ch) e.rw = null; zones.delete(k); dirty = true; };
   return {
     stats, zones,
     get mesh() { return mesh; },
@@ -350,7 +319,7 @@ export function createRoadworks({ THREE, scene }) {
       redCam.update(dt, x, z, h, ctx); stats.redCam = redCam.stats;
       speedCam.update(dt, x, z, h, ctx); stats.speedCam = speedCam.stats;
       sectionCam.update(dt, x, z, h, ctx); stats.sectionCam = sectionCam.stats;
-      { const td = globalThis.__game?.env?.tod; U.uGlow.value = td === 'night' ? 1 : td === 'sunset' ? GLOW_DUSK : GLOW_DAY; U.uT.value += dt; }
+      { const td = globalThis.__game?.env?.tod; U.uGlow.value = td === 'night' ? 1 : td === 'sunset' ? GLOW_DUSK : GLOW_DAY; }
       const on = workHours(h) && worksDay() && !heatStop(h), ck = checkpointOn(h);
       // drop zones far away, or after hours once out of sight
       for (const [k, zn] of zones) {
@@ -408,7 +377,7 @@ export function createRoadworks({ THREE, scene }) {
       }
       // 플레이어 차가 검문을 지남(알림만, 수배 없음)
       const pv = Number.isFinite(px0) ? Math.hypot(x - px0, z - pz0) / Math.max(dt, 1e-3) : 0; px0 = x; pz0 = z;
-      if (ctx.drive?.() && roadVehicle()) for (const zn of zones.values()) if (zn.chk && !zn.told && zn.ox != null) {
+      if (ctx.drive?.() && roadVehicle()) for (const zn of zones.values()) if (zn.chk && !zn.empty && !zn.told && zn.ox != null) {
         const d = Math.hypot(x - zn.ox, z - zn.oz);
         if (d < CHK_ME && pv < 1.5) { if ((zn.pT += dt) > 1.5) { zn.told = 1; const dr = !!globalThis.__game?.drankRecent?.(); ctx.toast?.(dr ? CHK_MSG.dui : CHK_MSG.ok); dr ? stats.meDui = (stats.meDui || 0) + 1 : stats.meOk = (stats.meOk || 0) + 1; } }
         else if (d < 3 && pv > CHK_FAST && pv < 40) { /* 40 m/s 넘으면 순간이동 */ zn.told = 1; ctx.toast?.(CHK_MSG.skip); stats.meSkip = (stats.meSkip || 0) + 1; }
@@ -417,7 +386,7 @@ export function createRoadworks({ THREE, scene }) {
       if (dirty) { dirty = false; rebuild(ctx); }
     },
     // traffic hooks (src/traffic/index.js), only called on an edge with e.rw; s on the edge
-    want(ag, e, s, want) { return wantLane(e.rw.z, e.rw.o + s, want); },
+    want(ag, e, s, want) { return ag.em?.post ? want : wantLane(e.rw.z, e.rw.o + s, want); },
     // driven onto a zone edge (pl: its lane on the edge before): a car that already merged keeps the lane it is in (trucks and buses are
     // otherwise put in the kerb lane on a new edge, on top of the cones' lane). Placed on one (spawn, pl -1): not beside the cones (the
     // spawn's overlap check runs after this)
@@ -437,7 +406,7 @@ export function createRoadworks({ THREE, scene }) {
       ag._rwL = ag.lane;
       sp = zoneSpeed(z, S, ag.lane, hl, sp);
       // 검문: 열린 차로 차는 경찰관(s1 + CHK_AT) 앞에 서서 CHK_STOP초 검사받고 감(차마다 한 번)
-      if (z.chk && ag.lane === L - 1 && ag._ckZ !== z && !ag.emg && !ag.isBus && !ag.police) { // 긴급차, 순찰차, 버스는 그냥 지나감(추정)
+      if (z.chk && !z.empty && ag.lane === L - 1 && ag._ckZ !== z && !ag.emg && !ag.isBus && !ag.police) { // 긴급차, 순찰차, 버스는 그냥 지나감(추정)
         const stop = z.s1 + CHK_AT - 1.5;
         if (S + hl < stop + 6) { sp = Math.min(sp, Math.sqrt(3 * Math.max(0, stop - S - hl))); if (m[1] < 0.3 && S + hl > stop - 2 && (ag._ckT = (ag._ckT || 0) + dt) > CHK_STOP) { ag._ckZ = z; ag._ckT = 0; stats.checked = (stats.checked || 0) + 1; } }
       }
@@ -457,6 +426,6 @@ export function createRoadworks({ THREE, scene }) {
       }
       return sp;
     },
-    dispose() { for (const [k, z] of zones) drop(k, z); if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); } mat.dispose(); mesh = null; },
+    dispose() { gone = true; for (const [k, z] of zones) drop(k, z); if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); } mat.dispose(); mesh = null; off?.(); RC?.dispose(); },
   };
 }

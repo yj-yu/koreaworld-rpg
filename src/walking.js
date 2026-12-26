@@ -120,7 +120,7 @@ export function createWalking(
     clampW(P); person.position.copy(P); person.rotation.set(0, st.yaw, 0);
     const u = person.userData, s = Ms(st.walkPhase) * (mv ? (run ? .9 : .6) : 0);
     setThrust(person, st.onGround ? 0 : .25, performance.now() / 1e3);
-    u.la.rotation.x = s; u.ra.rotation.x = -s; u.ll.rotation.x = -s * .9; u.rl.rotation.x = s * .9; u.la.rotation.z = u.ra.rotation.z = 0; st.onWalk?.(person, mv);
+    u.la.rotation.x = s; u.ra.rotation.x = -s; u.ll.rotation.x = -s * .9; u.rl.rotation.x = s * .9; u.la.rotation.z = u.ra.rotation.z = 0; st.onWalk?.(person, mv, dt);
     if (mire) person.position.y = P.y - mire.sink; // last: others put the body back on the ground
   }
 

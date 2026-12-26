@@ -8,6 +8,7 @@ export { deckKey };
 const { abs, floor, min, max, hypot } = Math;
 const key = (x, z) => floor(x / 40) * 100003 + floor(z / 40);
 const radius = 500;
+const HUMP = 40/3.6; // a vehicle in a hurry over a speed bump (estimate)
 
 // Index only the ground approaches near the player. The traffic graph's
 // 250 m buckets hold edge midpoints, which can be well outside this window.
@@ -496,7 +497,7 @@ function bind(graph, x, z, data, touched, stopRem) {
     state(e).zones.push([s-r,s+r,30/3.6]);
   });
   for (const [x,z,u,v,w,d] of bumps) project(grid,x,z,u,v,w,d,
-    (e,s,_,r) => state(e).zones.push([s-r,s+r,15/3.6]));
+    (e,s,_,r) => state(e).zones.push([s-r,s+r,15/3.6,HUMP]));
   if (abs(x-7385)<radius+40 && abs(z-6123)<radius+40) fitDetour(rows,graph.lights);
   // Two graph edges between the same nodes (one carriageway drawn twice)
   // would get the same surveyed lanes, and their entry gates are separate,
@@ -614,10 +615,13 @@ function pocketFree(pk, e, ag, s) {
 }
 
 // Estimated 2.5 m/s² approach braking, held until the rear axle clears.
-function limit(e, s, half, speed) {
+// Sirens and chases are exempt from posted limits and do not slow for an
+// empty crosswalk (Road Traffic Act art. 30). Only a bump holds them back.
+function limit(e, s, half, speed, hurry) {
   const zones = e?.hd?.zones;
   if (zones) for (let i=0; i<zones.length; i++) {
     const q = zones[i];
+    if (hurry) { if (q[3] && s-half <= q[1] && speed > q[3]) speed = min(speed, Math.sqrt(q[3]*q[3]+10*max(0,q[0]-s-half))); continue; }
     if (s-half <= q[1] && speed > q[2]) speed = min(speed, Math.sqrt(q[2]*q[2]+5*max(0,q[0]-s-half)));
   }
   return speed;
@@ -733,8 +737,9 @@ export function hdTraffic(graph, stopRem, refresh, near = hdNear) {
       if (pk && !ag.pk && want & pk.kind && ag.lane === 0 && ag.nf === e && !ag.sr && !ag.pursuit &&
           s > pk.s0-8 && e.L-s > 8 && pocketFree(pk,e,ag,s)) ag.pk = e;
       if (ag.pk) { (pk.q ||= new Set()).add(ag); if (e.L-s > 35) ag.sig = 1; }
-      sp = limit(e,s,half,sp);
-      return ag.nf === e && e.L-s < 80 ? limit(ag.nx,s-e.L,half,sp) : sp;
+      const hurry = ag.pursuit || ag.sr;
+      sp = limit(e,s,half,sp,hurry);
+      return ag.nf === e && e.L-s < 80 ? limit(ag.nx,s-e.L,half,sp,hurry) : sp;
     },
     dispose() { disposed = true; request++; clearTimeout(retry); clear(); }
   };

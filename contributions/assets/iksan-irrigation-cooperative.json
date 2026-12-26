@@ -1,0 +1,19 @@
+{
+  "id": "iksan-irrigation-cooperative",
+  "kind": "landmark",
+  "name": "Former Ikok Irrigation Cooperative Office and Store, Iksan (익산 구 익옥수리조합 사무소와 창고)",
+  "files": [
+    "models/heroes/iksan-irrigation-cooperative.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.946675,
+    35.935127
+  ],
+  "notes": "Office of 1930 on two floors with 237 m2 and a one-storey store of 60 m2, red brick, cast stone petals round the entrance side windows, mansard roof. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001810000000-35; official photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the front to the west (the access lane, light on the photographs), the exact place of the store, which the map does not show."
+}

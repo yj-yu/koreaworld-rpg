@@ -1,13 +1,15 @@
 // The wall shader cuts window openings out of near walls and public/props-ext/facade-relief.js fills them. A pixel that is cut
 // without a pane behind it is a hole through the building, so sample real walls and look for one.
 import fs from 'node:fs';
+import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ROOF_PALETTE } from '../src/chunk-format.js';
 import { applyFacadeOpenings } from '../scripts/patches/facade-openings.mjs';
-import { BAY, CELL, STRIDE, FACE, FRAME, SILL, LINTEL, TEMPLATE, sample, wallClass, louvre, STOREYS, wallFaces, faceWindows, reach, cladding, cladClass, finish } from '../public/props-ext/facade-relief.js';
+import { createFacadeRelief, BAY, CELL, STRIDE, FACE, FRAME, SILL, LINTEL, TEMPLATE, sample, wallClass, louvre, STOREYS, wallFaces, faceWindows, reach, cladding, cladClass, finish } from '../public/props-ext/facade-relief.js';
 import { bayGuards, GUARD, PROUD } from '../public/props-ext/bay-guards.js';
+import { bared } from '../public/props-ext/cafe-fronts.js';
 
 const read = p => readFileSync(new URL('../public/' + p, import.meta.url));
 const { wall } = JSON.parse(read('data/streamer-shaders.json'));
@@ -154,3 +156,62 @@ tones.forEach(([colour, from], i) => {
   const h = (from + (tones[i + 1]?.[1] ?? .125)) / 2, k = 11 / 6;
   finish(k * (1 / 3 + h / 2), k / 3, k * (1 / 3 - h / 2)).forEach((v, j) => assert.ok(Math.abs(v - colour[j]) < 1e-3, 'tone ' + i));
 });
+
+// A new tile has CPU walls before its meshes are posted. Check the first
+// upload as well as a replacement whose previous walls are still on screen.
+{
+  const key = '0,0', tx = 0, tz = 0, x = 15, z = 18;
+  const walls = [{
+    pos: [10, 0, 10, 20, 0, 10, 20, 12, 10, 10, 12, 10],
+    norm: Array(4).fill([0, 0, 1]).flat(), col: Array(12).fill(.4), detail: Array(4).fill(6000),
+    uv: [0, 0, 3, 0, 3, 4, 0, 4], idx: [0, 1, 2, 0, 2, 3],
+  }];
+  const tile = { tx, tz, waiting: true, walls };
+  const tiles = new Map([[key, tile]]), mask = new Uint32Array(8), scene = new THREE.Scene();
+  const wall = new THREE.MeshStandardMaterial(), camera = new THREE.PerspectiveCamera();
+  camera.position.set(x, 2, z);
+  globalThis.__game = { camera, streamer: { relief: { tiles, wall, mask, at: new THREE.Vector2() } } };
+  globalThis.cancelAnimationFrame = () => {};
+  const relief = createFacadeRelief({ THREE }, scene);
+  const count = () => scene.children.reduce((n, m) => n + (m.visible ? m.geometry.instanceCount : 0), 0);
+  const present = tile => {
+    tile.waiting = false;
+    relief.tick(1000); // index the faces
+    relief.tick(1000); // fill the cells
+    for (const m of scene.children) if (m.visible) m.onBeforeRender();
+    relief.tick(1000); // allow the cut only after drawing the panes
+    assert.ok(mask.some(Boolean));
+  };
+  try {
+    relief.tick(1000);
+    assert.ok(!relief.faces(key), 'waiting tile cannot supply the panes or signs of a missing wall');
+    assert.equal(count(), 0);
+    assert.equal(tile.walls, walls, 'leave the buffers for first presentation');
+    present(tile);
+    const shown = relief.faces(key), panes = count();
+    assert.ok(shown?.length && panes, 'the first presented wall gets its windows');
+    assert.equal(tile.walls, null);
+    const cafe = [x, z];
+    bared.set(key, cafe);
+    const next = { tx, tz, walls, waiting: true, back: tile };
+    tiles.set(key, next);
+    relief.tick(1000);
+    assert.equal(relief.faces(key), shown, 'keep the visible predecessor until the swap');
+    assert.equal(bared.tiles.get(key), cafe, 'keep the cafe on the visible wall');
+    assert.equal(count(), panes);
+    present(next);
+    assert.ok(!bared.tiles.has(key), 'discard the old cafe on handover');
+    assert.notEqual(relief.faces(key), shown);
+    assert.equal(count(), panes, 'no second set at handover');
+    tiles.clear();
+    relief.tick(1000);
+    assert.equal(count(), 0);
+    assert.ok(!mask.some(Boolean));
+  } finally {
+    bared.set(key);
+    relief.dispose(); wall.dispose();
+    delete globalThis.__game;
+    delete globalThis.__reliefStats;
+    delete globalThis.cancelAnimationFrame;
+  }
+}

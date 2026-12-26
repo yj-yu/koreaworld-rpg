@@ -12,6 +12,7 @@ let raf = true; globalThis.requestAnimationFrame = cb => (raf ? setTimeout(() =>
 const { createRailways } = await import('../public/props-ext/railways.js');
 const { hhmm } = await import('../public/props-ext/timetable/departures.js');
 const { boardGeometry, textRows } = await import('../public/props-ext/timetable/departure-board.js');
+const { BESIDE } = await import('../public/props-ext/timetable/platform-track.js');
 const { crossCut } = await import('../public/props-ext/timetable/board-sites.js');
 const I = JSON.parse(fs.readFileSync(PUB + 'data/regional-trains.json')), S = I.stations, sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -21,8 +22,8 @@ async function station(name, hour, secs) {
   const rw = createRailways({ THREE }, scene, () => 40); let last = '', same = 0;
   for (let k = 0; k < 1000 && same < 30; k++) { rw.update(x, z); await sleep(8); const s = (rw.trains?.runs || []).map(r => r.L.toFixed(1)).join(); same = s && s === last ? same + 1 : 0; last = s; }
   const T = rw.trains, TT = T.timetable; raf = false; await sleep(20); T.reset();
-  const out = { name, arr: [], order: 0, other: 0, wrong: 0 }, seen = new WeakSet();
-  T.onArrive = () => { const t = T.trains.find(t => t.dwell > 0 && t.plan[t.pi].dwell && !seen.has(t.plan[t.pi])); if (!t) return; const o = t.plan[t.pi]; seen.add(o); const call = TT.calls.get(t.order.train)?.get(o.q.station); if (!call) { out.wrong++; return; } out.arr.push({ err: TT.clock.min - call.arr - t.order.late, type: t.order.type, no: t.order.no, due: hhmm(call.arr) }); };
+  const out = { name, arr: [], order: 0, other: 0, wrong: 0, gap: -9 }, seen = new WeakSet();
+  T.onArrive = () => { const t = T.trains.find(t => t.dwell > 0 && t.plan[t.pi].dwell && !seen.has(t.plan[t.pi])); if (!t) return; const o = t.plan[t.pi]; seen.add(o); out.gap = Math.max(out.gap, o.q.gap); const call = TT.calls.get(t.order.train)?.get(o.q.station); if (!call) { out.wrong++; return; } out.arr.push({ err: TT.clock.min - call.arr - t.order.late, type: t.order.type, no: t.order.no, due: hhmm(call.arr) }); };
   const met = new WeakSet();
   for (let i = 0; i < secs * 10; i++) { h += .1 / 3600; T.tick(.1); if (i % 50 === 0) await sleep(0); for (const t of T.trains) if (!met.has(t)) { met.add(t); if (t.order) out.order++; else if (t.kind !== 'freight') out.other++; } }
   out.board = scene.getObjectByName('departure-boards'); out.rows = TT.departures(TT.station(x, z).i, 4); out.min = TT.min; out.list = TT.list.length; out.scene = scene; out.rw = rw; return out;
@@ -34,6 +35,7 @@ for (const [name, hour, secs, least, late] of [['순천', 8, 2700, 3, LATE], ['�
   assert.equal(R.other, 0, `${name}: no invented passenger train`); assert.equal(R.wrong, 0, `${name}: stops only where the timetable says`);
   assert.ok(R.rows.length === 4 && R.rows.every((r, i, a) => r.dep + r.late >= R.min && (!i || r.dep >= a[i - 1].dep)), `${name}: next departures in order`);
   if (name === '순천') {
+    assert.ok(R.gap <= BESIDE, `trains stop on the track beside a platform, not one over: ${R.gap.toFixed(1)} m`);
     assert.ok(R.board?.visible, 'a board on the platform'); assert.ok(ctx.said.includes('순천역'), 'the board names the station'); R.board.geometry.computeBoundingBox(); const b = R.board.geometry.boundingBox;
     assert.ok(R.board.geometry.index.count / 3 <= 3 * 36, `${R.board.geometry.index.count / 3} triangles`); assert.ok(b.min.y > 40 && b.max.y < 46, `board height ${b.min.y.toFixed(1)} to ${b.max.y.toFixed(1)}`);
   }

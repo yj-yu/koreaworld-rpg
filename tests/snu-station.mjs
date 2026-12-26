@@ -5,7 +5,7 @@ import { AREAS, buildingsOf, centre, merged } from '../scripts/snu-station/build
 const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const { text } = merged();
 assert.equal(text, read('public/data/building-colors.json'), 'run node scripts/snu-station/build.mjs');
-const FIELDS = ['roof', 'accent', 'wall', 'style', 'floors', 'bayWidth', 'detail'], seen = new Set();
+const FIELDS = ['roof', 'accent', 'wall', 'style', 'floors', 'bayWidth', 'detail', 'windows', 'frontage'], seen = new Set();
 for (const a of AREAS) {
   const f = new URL(`../data/snu-station/${a}.json`, import.meta.url);
   if (!fs.existsSync(f)) continue;

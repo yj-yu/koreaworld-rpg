@@ -1,0 +1,19 @@
+{
+  "id": "everland-northeast-houses",
+  "kind": "landmark",
+  "name": "Everland Houses beyond Panda World (에버랜드 판다월드 남동쪽 건물)",
+  "files": [
+    "models/heroes/everland-northeast-houses.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.203571,
+    37.292044
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/park-buildings.mjs. Footprints and names: OpenStreetMap (ODbL), ways 614543487, 614628738, 1216937087, 1216937088. It takes the place of the ordinary buildings that the city generator would put here. Estimates: heights, walls, shop fronts, awnings, colours and roofs; what the satellite picture shows between the trees (Esri World Imagery, viewed only) is white flat roofs with domes at Global Fair. No signs or brands."
+}

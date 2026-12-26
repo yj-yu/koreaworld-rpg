@@ -125,3 +125,21 @@ assert.equal(jobKind('기반산업 농림어업'), 'farm'); assert.equal(jobKind
 // 같은 사람은 늘 같은 하루 (결정적)
 assert.deepEqual(varyDay(routines.plans[seoul[0].uuid], seoul[0]), seoul[0].plan);
 console.log(`[PASS] work-day: ${emp.length} employed, ${buckets.size} quarter-hour starts, ${(early / emp.length * 100).toFixed(1)}% before 8:00 or nights, 0 meals at work after the commute home, production ${mean(byK.prod).toFixed(2)}h vs office ${mean(byK.office).toFixed(2)}h (n ${byK.prod.length}/${byK.office.length}/${byK.serv.length})`);
+
+{ // 185회차: 사무직 등이 집을 나서는 시(통계청 통근 근로자 이동 특성 2024: 6시대 15.7 %, 7시대 31.5, 8시대 28.7)와 정오 둘레의 직장 점심
+  const plan = [[0, 7, 'home_rest', 'home', 1, 1, 'sleep'], [7, 8.25, 'home_rest', 'home', 1, 1, 'home_rest'], [8.25, 9, 'commute_transit', 'work', 1.3, 0, 'commute'], [9, 12, 'work_focus', 'work', 1.2, 1, 'work'],
+    [12, 13, 'lunch_local', 'work', 1, 0, 'work_lunch'], [13, 18, 'work_focus', 'work', 1.2, 1, 'work'], [18, 18.75, 'commute_transit', 'home', 1.3, 0, 'commute'], [18.75, 24, 'home_rest', 'home', 1, 1, 'home_rest']];
+  const N = 2000, leave = Array(24).fill(0), quit = Array(24).fill(0);
+  for (let i = 0; i < N; i++) {
+    const p = varyDay(plan, { uuid: 'office-' + i, age: 40, occupation: '경영 관련 사무원' }), lunch = p.filter(r => r[6] === 'work_lunch');
+    leave[Math.floor(p.find(r => r[2] === 'commute_transit')[0])]++;
+    const work = p.filter(r => r[2] === 'work_focus'), stay = work.at(-1)[1] - work[0][0];
+    quit[Math.floor(work.at(-1)[1] + 1e-9)]++;
+    assert.ok(stay >= 8.25 - 1e-6 && stay <= 9.75 + 1e-6, 'a full day stays a full day ' + stay);
+    assert.ok(lunch.length === 1 && Math.abs(lunch[0][0] - 12) < .6 && Math.abs(lunch[0][1] - lunch[0][0] - 1) < 1e-6, 'lunch near noon ' + JSON.stringify(lunch));
+    assert.ok(p.every((r, k) => r[1] > r[0] && (!k || Math.abs(r[0] - p[k - 1][1]) < 1e-6)), 'the day has no gap');
+  }
+  console.log('office workers leave home at 6, 7, 8, 9:', [6, 7, 8, 9].map(h => (100 * leave[h] / N).toFixed(1)).join(' '));
+  assert.ok((quit[17] + quit[18]) / N > .7, 'most quit between 17:00 and 19:00 (186회차) ' + quit);
+  assert.ok(leave[6] / N > .08 && leave[7] / N < .42 && leave[8] / N < .42, 'departures are spread over the morning');
+}

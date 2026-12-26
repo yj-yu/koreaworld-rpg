@@ -102,7 +102,7 @@ for (const c of built) {
   // plain runs as Seoul, where low houses may carry sheet roofs of their own (t 13): compare the others
   const seoulOnly = new Set(plain.filter(it => it.t > 12).flatMap(it => c.coll.filter(o => sp.isBldg(o) && sp.pip(it.x, it.z, o.pts))));
   const common = l => l.filter(it => ![...seoulOnly].some(b => it.x >= b.x0 - .5 && it.x <= b.x1 + .5 && it.z >= b.z0 - .5 && it.z <= b.z1 + .5));
-  assert.ok(c.label.startsWith('seoul') || !rest.some(it => it.t > 12), `${c.label}: no Seoul sheet roofs here`);
+  assert.ok(c.label.startsWith('seoul') || !rest.some(it => it.t === 13), `${c.label}: no Seoul sheet roofs here`);
   assert.equal(strip(common(rest)), strip(common(plainRest)), `${c.label}: other buildings unchanged`);
   if (c.kr) assert.ok(roofs.length >= 10, `${c.label}: roofs placed (${roofs.length})`);
   else assert.equal(strip(rest), strip(plain), 'Seoul chunk: roof life unchanged');
@@ -113,7 +113,7 @@ for (const c of built) {
 }
 assert.ok(checked > 0);
 
-assert.equal(rl.buildRoofGeometries().length, 14, 'roof life keeps its fourteen meshes');
+assert.equal(rl.buildRoofGeometries().length, 16, 'roof life keeps its sixteen meshes');
 const RG = rl.buildMetalRoofGeometry();
 const tris = (RG.index ? RG.index.count : RG.attributes.position.count) / 3;
 assert.ok(tris <= 90, `roof triangles ${tris}`);
@@ -129,7 +129,7 @@ async function runtime(chunks) {
   const p = { x: cx + 250, y: 0, z: cz + 250 };
   for (let f = 0; f < 3000 && (!life.items.length || layer.busy); f++) { layer.update(1 / 60, p); life.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
   const n = layer.mesh.count;
-  assert.equal(scene.children.length, 15, 'one roof mesh + fourteen roof life meshes');
+  assert.equal(scene.children.length, 17, 'one roof mesh + sixteen roof life meshes');
   for (const it of layer.items) assert.ok(!life.items.some(q => Math.hypot(q.x - it.x, q.z - it.z) < Math.min(it.s[0], it.s[2]) / 2), 'roof life clears metal-roof houses');
   layer.dispose(); life.dispose();
   assert.equal(scene.children.length, 0, 'dispose');

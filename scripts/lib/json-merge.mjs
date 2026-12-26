@@ -241,7 +241,7 @@ export const GENERATED = [
   { name: 'the project model viewer', run: [['node', 'scripts/project-atlas/models.mjs']],
     whole: ['public/project/models.json', ...[
       'bosingak', 'botanic-greenhouse', 'cgp-gate', 'cheongwadae', 'daehanmun',
-      'dmc-mbc', 'dokripmun', 'dream-forest-tower', 'eunpyeong-hanok', 'national-museum',
+      'dmc-mbc', 'dokripmun', 'eunpyeong-hanok', 'national-museum',
       'nodeul-island', 'peace-gate', 'seokjojeon', 'seoul-forest', 'war-memorial'
     ].map(id => 'public/project/geometry/' + id + '.bin')], parts: {},
     from: ['public/data/landmarks-meta.json', 'public/data/world-static.json', 'public/north/atlas.bin',

@@ -36,10 +36,16 @@ One line a wall: `{"at":[x,z],"face":degrees,"bays":[front or null, ...],"note":
 - `k`: izakaya, pub, cafe, painted, bistro, brick, grill, snack, noodle, shop, old, clean or dark (`KINDS` in `storefront-kit.js`). Everything else is optional and replaces what the kind brings.
 - `c` colour of the wall, `trim` of posts and window bars, `hc` of the canopy, `tc` of the band behind the sign, `lc` of lanterns, `pc` of planters, `bc` of banners, as `#rrggbb`.
 - `wall`, `top` (band behind the sign, `null` = the game's board): paint, wood, planks, brick, tile, corrugated, steel, stucco, stone.
-- `win`: grid, big, fold, dark, counter, solid, none. `sill`: height of the wall below it, 0 to 1.3.
+- `win`: grid, big, fold, lowfold, slats, showcase, dark, counter, solid, none. `sill`: height of the wall below it, 0 to 1.3.
 - `hood`: shingle, metal, cloth, stripes, flat, none. `deep`: 0.4 to 1.5 m.
 - `out`: bench, pots, planter, board, banner, crates, step, deck, menu, tub. What does not fit beside the door or would stand on the carriageway is left out by itself.
 - `lamp`: goose, bulbs, lanterns, globes, strip, or null.
+
+The street follows the same shutters as the rooms. Closed shops switch off lamps and put away their standing signs, loose stock and entrance curtains. Fixed frames and steps stay put. A room marked as open around the clock keeps its display.
+
+`slats` adds wooden battens outside the window and a short split curtain above the door. `showcase` adds a counter with steel trays if the window is at least 1 m wide and both ends and the centre clear the road and nearby buildings.
+
+`lowfold` fits the two low bays at 69 Gwanak-ro 14-gil. Its scaled frame keeps the 95 cm doors open at eye level under the original sign. Both bays share the same painted band (`tc`), dark tracks (`trim`) and timber step (`c2`). The poster colours use `bc`. Use `node tests/sharosu-69.mjs` to check the wall, signs, stairs, pavement and door clearances.
 
 `note` says what was looked at, with its date, or `estimate`. A front is an estimate unless a photograph shows it.
 

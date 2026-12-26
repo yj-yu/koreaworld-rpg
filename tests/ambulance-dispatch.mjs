@@ -7,7 +7,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { stopsNear, routesTo, createDispatch } from '../public/traffic-ext/dispatch.js';
 import { clear, findPath } from '../public/traffic-ext/emergency-crew.js';
-import { cutRear, createStretcher, BED, FLOOR, LEAF } from '../public/traffic-ext/ambulance-kit.js';
+import { cutRear, createStretcher, BED, FLOOR, GRIP, LEAF } from '../public/traffic-ext/ambulance-kit.js';
 import { createService } from '../public/traffic-ext/ambulance.js';
 import { witness } from '../public/life/witness.js';
 import { createCasualties } from '../public/life/casualties.js';
@@ -73,10 +73,19 @@ const van = M.parkedGeometry('suv_mid', 'amb');
 }
 
 // ---- 현장: 가짜 차와 몸으로 도착부터 떠날 때까지 ----
-async function visit({ who, at, blocked = () => false, stop, base, reach = false }) {
+async function visit({ late = false, who, at, blocked = () => false, stop, base, reach = false, fence = null }) {
   const C = globalThis.__koopCasualties = createCasualties(), log = [], toasts = [], acts = new Set();
-  const body = () => ({ size: 1, obj: new THREE.Object3D(), dispose() {}, step() {}, acts: { start(name) { acts.add(name); return { g: { name } }; } } });
-  const me = new THREE.Object3D(); globalThis.__game = { avatar: { makeDouble: async () => body() }, getPerson: () => me, get shown() { return me.visible; } };
+  const body = () => ({ size: 1, body: { size: 1, row: 0, get level() { return t % 4 < .3 ? -1 : 3; } }, obj: arm(), dispose() {}, step() {}, acts: { start(name) { acts.add(name); return { g: { name } }; }, stop() {} } });
+  // 오른손이 앞뒤로 흔들리는 몸. 가방이 이 손에 붙어 있는지 본다
+  const bag = { held: 0, off: 0, alone: 0, bare: 0, put: 0 }, arm = () => { const o = new THREE.Object3D(); for (const k of ['Middle2R', 'Middle4R']) { const f = new THREE.Object3D(); f.name = k; f.position.set(-.3, .7, .2); o.add(f); } return o; };
+  const watchBag = () => {
+    const j = S.jobs[0], m = j?.m, o = j?.bag?.o; if (!j?.van || !o || m.gone) return; const d = m.n.d;
+    if (!d) { if (j.carry) { bag.bare++; if (o.visible) bag.alone++; } return; }
+    if (j.carry && d.body.level < 0) { if (o.visible) bag.alone++; return; } // 몸이 잠깐 안 그려지는 동안
+    if (!j.carry) { if (o.visible) { bag.put++; assert.ok(Math.abs(o.position.y) < .01, '내려놓은 가방은 땅에 있다'); } return; }
+    const p = d.obj.children[0].getWorldPosition(new THREE.Vector3()); bag.held++; bag.off = Math.max(bag.off, Math.hypot(p.x - o.position.x, p.y - o.position.y - GRIP, p.z - o.position.z)); d.obj.children.forEach(f => { f.position.z = .2 * Math.sin(t * 9); });
+  };
+  const me = new THREE.Object3D(); globalThis.__game = { avatar: { makeDouble: async () => (late ? null : body()) }, getPerson: () => me, get shown() { return me.visible; } };
   const g = van.clone(); g.setAttribute('aSig', new THREE.InstancedBufferAttribute(new Float32Array(4), 1));
   const inst = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(), 4); inst.rIM = inst; inst.sigA = new Float32Array(4);
   const ag = { im: inst, slot: 1, active: true, motion: new Float64Array(16), len: 5.3, wid: 1.85 }; ag.motion[8] = 1; // 북쪽(+z)을 보고 (0, 0)에 선다
@@ -84,12 +93,26 @@ async function visit({ who, at, blocked = () => false, stop, base, reach = false
   const dispatch = { why: '', free: () => !call, call(o) { call = o; return run; } };
   const run = { ag, state: 'drive', quiet: false, place: (s, a) => [s, a], release(o) { over = { ...o }; run.state = 'end'; call.onEnd(run, 'done'); }, cancel() { run.state = 'end'; call.onEnd(run, 'cancel'); }, aim() {}, left: 900 };
   if (base) { run.base = base; run.goTo = (p, o) => { drive = { p, o }; run.state = 'drive'; }; }
-  const push = (p, r) => { let hit = false; if (blocked(p.x, p.z)) hit = true; return hit; };
+  // fence: { x, z0, z1 } 얇은 울타리(보도 울타리처럼 두께 14 cm). 실제 충돌처럼 가까운 면으로 밀어낸다
+  const push = (p, r) => {
+    if (blocked(p.x, p.z)) return true;
+    if (!fence) return false;
+    const x0 = fence.x - .07, x1 = fence.x + .07, qx = Math.min(x1, Math.max(x0, p.x)), qz = Math.min(fence.z1, Math.max(fence.z0, p.z)), dx = p.x - qx, dz = p.z - qz, d = Math.hypot(dx, dz);
+    if (d >= r) return false;
+    if (d > 1e-9) { p.x = qx + dx / d * (r + .01); p.z = qz + dz / d * (r + .01); } else p.x = p.x < fence.x ? x0 - r - .01 : x1 + r + .01;
+    return true;
+  };
+  const cross = { people: 0, bed: 0, worst: 0 }, was = new Map(), FOOT = [-.95, .95], inFence = (x, z) => fence && Math.abs(x - fence.x) < .07 && z > fence.z0 && z < fence.z1;
+  const watchFence = () => {
+    const over = (k, x, z) => { const w = was.get(k); was.set(k, [x, z]); return w && (w[0] - fence.x) * (x - fence.x) < 0 && z > fence.z0 && z < fence.z1; };
+    for (const m of S.crew.list) if (over(m, m.x, m.z)) cross.people++;
+    const b = S.jobs[0]?.bedOut && S.jobs[0].b; if (b) { if (over(b, b.x, b.z)) cross.bed++; let n = 0; for (let k = FOOT[0]; k <= FOOT[1]; k += .05) if (inFence(b.x + Math.sin(b.yaw) * k, b.z + Math.cos(b.yaw) * k)) n = 1; cross.worst += n / 30; }
+  };
   const S = createService({ THREE, scene, st: { pos: { x: 0, y: 0, z: 0 } }, dispatch, toast: x => toasts.push(x), agents: [ag], coll: { push }, surf: () => 0, ground: () => 0, veil: (a, on) => hidden.push(on) });
   C.on(ev => log.push(ev));
   const e = C.collapse({ who, key: who === 'player' ? 'player' : 'x1', pos: at }); let t = 0, top = 0, draws = 0;
   const P = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }; if (base) globalThis.__game.st = { mode: 'walk', pos: P, camYaw: 0, camDist: 5, seat: null };
-  const go = async (sec, until) => { for (let i = 0; i < sec * 30 && !until?.(); i++) { t += 1 / 30; C.step(1 / 30); witness.step(1 / 30); S.frame(1 / 30, t, () => {}); { let n = 0; scene.traverseVisible(o => { if (o.isMesh) n++; }); draws = Math.max(draws, n); } if (e.bed) top = Math.max(top, e.bed.y); if (i % 15 === 0) await new Promise(r => setImmediate(r)); } };
+  const go = async (sec, until) => { for (let i = 0; i < sec * 30 && !until?.(); i++) { t += 1 / 30; C.step(1 / 30); witness.step(1 / 30); S.frame(1 / 30, t, () => {}); watchBag(); if (fence) watchFence(); { let n = 0; scene.traverseVisible(o => { if (o.isMesh) n++; }); draws = Math.max(draws, n); } if (e.bed) top = Math.max(top, e.bed.y); if (i % 15 === 0) await new Promise(r => setImmediate(r)); } };
   witness.calls.clear(); await go(3); assert.equal(call, null, '아직 아무도 신고하지 않았다'); await go(20, () => call); assert.equal(call?.kind, 'ambulance'); assert.equal(e.state, 'claimed');
   run.state = 'there'; call.onStop(run); await go(1); if (stop) { await go(stop); run.state = 'end'; call.onEnd(run, 'gone'); await go(2); } else await go(140, () => over || drive);
   const seat = globalThis.__game.st?.seat; if (drive) { seat?.(1 / 30); await go(2); }
@@ -99,13 +122,18 @@ async function visit({ who, at, blocked = () => false, stop, base, reach = false
     await go(80, () => { const s = globalThis.__game.st; s.seat?.(1 / 30); if (s.seat && globalThis.__game.shown) { out.seen = true; out.far = Math.max(out.far, Math.hypot(P.x, P.z)); } return over; });
   }
   const left = scene.children.length, ended = over; S.dispose?.();
-  return { out, drive, seat, P, C, e, ended, log, toasts, acts, over, t, top, hidden, left, draws };
+  return { bag, cross, out, drive, seat, P, C, e, ended, log, toasts, acts, over, t, top, hidden, left, draws };
 }
 { // 시민: 치료하고, 들것에 싣고, 병원으로
   const r = await visit({ who: 'citizen', at: { x: 2.5, y: 0, z: -9, yaw: .7 } });
   assert.deepEqual(r.log, ['down', 'claimed', 'treating', 'gone']); assert.deepEqual(r.over, { siren: true }); assert.ok(r.t < 90, `${r.t.toFixed(0)} s`); assert.equal(r.draws, 2, '차 하나, 안쪽과 들것과 가방 하나');
   for (const a of ['open_door', 'push_bed', 'tend']) assert.ok(r.acts.has(a), a); assert.ok(r.top > FLOOR + .2, '차 안까지 올라간다');
+  assert.ok(r.bag.held > 60 && r.bag.put > 60 && r.bag.off < .06 && !r.bag.alone, `가방은 손에 들려 있거나 땅에 있다: ${JSON.stringify(r.bag)}`); assert.ok(r.acts.has('carry_bag') && r.acts.has('pick_up'));
   assert.deepEqual(r.hidden, [true, false], '문을 연 차 대신 다시 길거리 차'); assert.equal(r.left, 0, '사람도 도구도 남지 않는다');
+}
+{ // 대원의 몸을 늦게 받으면 그동안 가방만 혼자 다니지 않는다
+  const r = await visit({ who: 'citizen', at: { x: 2.5, y: 0, z: -24, yaw: .7 }, late: true });
+  assert.ok(r.bag.bare > 60); assert.equal(r.bag.alone, 0, '몸 없이 가방만 보인다'); assert.equal(r.left, 0);
 }
 { // 플레이어: 그 자리에서 치료받고 일어난다
   const r = await visit({ who: 'player', at: { x: 2.5, y: 0, z: -9, yaw: 2 } });
@@ -124,6 +152,23 @@ async function visit({ who, at, blocked = () => false, stop, base, reach = false
 { // 담 너머: 닿지 못하면 돌아가고, 맡은 사람을 놓아준다
   const r = await visit({ who: 'citizen', at: { x: 20, y: 0, z: -9, yaw: 0 }, blocked: x => x > 9 && x < 11 });
   assert.ok(r.over, '떠난다'); assert.ok(!r.log.includes('treating')); assert.equal(r.left, 0); assert.notEqual(r.e.by && r.e.state, 'claimed');
+}
+{ // 보도 울타리: 차는 차도에, 환자는 울타리 뒤 인도에. 대원과 들것은 끝을 돌아서 다녀온다
+  // The van stands at the kerb, the fence .25 m behind it, the patient on the pavement: everybody goes round its end, nobody through it.
+  const F = { x: -1.5, z0: -12, z1: 2 };
+  for (const [x, z, yaw] of [[-3, -7, 0], [-2.3, -7, 0], [-2.3, -6, 3], [-3, -8, 1.57], [-3, -5, -1.57], [-2.1, -9, .4], [-4.5, -7, 2.4]]) for (const who of ['citizen', 'player']) {
+    const base = who === 'player' ? { kind: 'hospital', name: '시험병원', grade: '지역응급의료센터', x: 500, z: 0 } : undefined;
+    const r = await visit({ who, at: { x, y: 0, z, yaw }, fence: F, base }), tag = `${who} at ${x}, ${z}, yaw ${yaw}: ${JSON.stringify(r.cross)}, ${r.t.toFixed(0)} s`;
+    if (process.env.SHOW) { console.log(tag, r.log.join(' ')); continue; }
+    assert.ok(r.log.includes('gone'), tag); assert.equal(r.cross.people, 0, tag); assert.equal(r.cross.bed, 0, tag); assert.ok(r.cross.worst < .2, tag); assert.ok(r.acts.has('push_bed') && r.acts.has('tend'), tag);
+  }
+}
+{ // 긴 울타리(끝까지 40 m), 건물과 울타리 사이가 2.4 m인 좁은 인도에서도 돌아서 데려온다
+  for (const [name, o] of [['long', { fence: { x: -1.5, z0: -45, z1: 40 } }], ['narrow', { fence: { x: -1.5, z0: -12, z1: 4 }, blocked: x => x < -3.9 }]]) {
+    const r = await visit({ who: 'citizen', at: { x: -2.6, y: 0, z: -7, yaw: .2 }, ...o }), tag = `${name}: ${JSON.stringify(r.cross)}, ${r.t.toFixed(0)} s, ${r.log.join(' ')}`;
+    if (process.env.SHOW) { console.log(tag); continue; }
+    assert.ok(r.log.includes('gone'), tag); assert.equal(r.cross.people, 0, tag); assert.equal(r.cross.bed, 0, tag);
+  }
 }
 for (const stop of [4, 22, 34]) { // 도중에 차를 빼앗기거나 멀어져도 깨끗이 끝나고 환자가 갇히지 않는다
   const r = await visit({ who: 'citizen', at: { x: 2.5, y: 0, z: -9, yaw: .7 }, stop });

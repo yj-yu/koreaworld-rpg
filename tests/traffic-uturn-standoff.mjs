@@ -25,6 +25,7 @@ function world(cars, veh = 2.25) {
       for (const a of agents) {
         const m = a.motion, e = a.edge;
         if (a.nf !== e) { a.nf = e; a.nx = next.get(e) || null; }
+        if (a.yard) { a.yard.drive(a, m, DT); if (a.edge !== e) { log.turned.add(a.order); log.left.push([a.order, k / 30]); } continue; } // as in src/traffic: the turn drives the car (traffic-ext/turn-round.js)
         if (m[2] > 0) { m[2] = Math.max(0, m[2] - DT); continue; } // stands, as in src/traffic
         if (a.parked) { m[1] = 0; continue; }
         m[1] = Math.min(6, m[1] + 2 * DT); m[0] += m[1] * DT;

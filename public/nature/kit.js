@@ -73,7 +73,7 @@ if (vInk.z > .5) { diffuseColor.a = smoothstep(.085, .865, ink); if (diffuseColo
 if (ink < .42) discard;
 #endif`;
 export const CAP = 30000, LOW = 15000; // corners: 10,000 triangles at most (20,000 with their shadow), 5,000 on low settings, nearest sites first
-export function naturePool(THREE, scene, wear = m => m, atlas = null) {
+export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'nature-details') {
   const BA = THREE.BufferAttribute, geo = new THREE.BufferGeometry(), U = { uNatFill: { value: new THREE.Color(0) }, uNatGlow: { value: 0 }, uNatInk: { value: atlas?.texture || null }, uNatV: { value: 1 }, uNatT: { value: 0 } };
   if (atlas) U.uNatV.value = atlas.vScale;
   const at = { position: new BA(new Float32Array(CAP * 3), 3), normal: new BA(new Int8Array(CAP * 4), 4, true), color: new BA(new Uint8Array(CAP * 4), 4, true), aNat: new BA(new Uint8Array(CAP * 4), 4, true), aNatUv: new BA(new Uint16Array(CAP * 2), 2, true) };
@@ -87,7 +87,7 @@ export function naturePool(THREE, scene, wear = m => m, atlas = null) {
       .replace('#include <alphatest_fragment>', INK).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vNat.x * min(uNatFill / .17, vec3(1.)) + vNat.y * uNatGlow * 2.2);');
   };
   const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + '|nature-3';
-  const mesh = new THREE.Mesh(geo, mat); mesh.name = 'nature-details'; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false;
+  const mesh = new THREE.Mesh(geo, mat); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false;
   // letters are quads of the same mesh with the glyph sheet of the signs; their edges are smoothed by the multisampled screen where there is one
   let first = true; mesh.onBeforeRender = r => { U.uNatT.value = performance.now() / 1000 % 1e4; if (first) { first = false; if (atlas && r.getContextAttributes?.()?.antialias) { mat.alphaToCoverage = true; mat.needsUpdate = true; } } if (atlas) { atlas.upload?.(r); U.uNatV.value = atlas.vScale; U.uNatInk.value = atlas.texture; } };
   let sig = '';

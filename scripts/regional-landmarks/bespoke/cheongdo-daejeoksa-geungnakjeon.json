@@ -1,0 +1,72 @@
+{
+ "hero": {
+  "id": "cheongdo-daejeoksa-geungnakjeon",
+  "name": "청도 대적사 극락전",
+  "gu": "청도",
+  "lat": 35.715987,
+  "lon": 128.71973,
+  "h": 8.92,
+  "exclusionRadius": 11,
+  "exclusionOutline": [
+   [
+    -8.67,
+    -1.91
+   ],
+   [
+    5.14,
+    -7.24
+   ],
+   [
+    9.5,
+    4.05
+   ],
+   [
+    -4.31,
+    9.38
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 206.16,
+ "meta": {
+  "id": "cheongdo-daejeoksa-geungnakjeon",
+  "r": 11,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.7,
+  "glb": "models/heroes/cheongdo-daejeoksa-geungnakjeon.glb",
+  "ry": 0.3682,
+  "coll": [
+   [
+    -5.6,
+    5.6,
+    -4.4,
+    4.1,
+    1.25
+   ],
+   [
+    -4.45,
+    4.45,
+    -2.7,
+    2.7,
+    8.25
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.715987,
+  128.71973,
+  14,
+  "실제 건물 청도 대적사 극락전"
+ ],
+ "i18n": {
+  "청도 대적사 극락전": "Geungnakjeon Hall of Daejeoksa Temple, Cheongdo",
+  "청도": "Cheongdo"
+ }
+}

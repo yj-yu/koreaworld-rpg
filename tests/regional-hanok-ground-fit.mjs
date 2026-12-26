@@ -80,6 +80,32 @@ for (const id of ids) {
     (res[id] ||= {})[tn] = { buildings: F.coll.length, shift: [Math.min(...F.delta).toFixed(1), Math.max(...F.delta).toFixed(1)] };
   }
 }
+// 2b. Piece to house: the grid of polygon boxes answers as a plain scan over every polygon does (the smallest distance, the lowest index
+//     among equals), also for points on a corner, far outside, with no place, and for polygons laid over each other. Bukchon has 1,500.
+{
+  const inP = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+  const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - t * dx, z - az - t * dz); };
+  const polyD = (x, z, P) => { if (inP(x, z, P)) return 0; let d = Infinity; for (let i = 0, j = P.length - 1; i < P.length; j = i++) d = Math.min(d, segD(x, z, P[j][0], P[j][1], P[i][0], P[i][1])); return d; };
+  const scan = (coll, x, z) => { let best = 0, bd = Infinity; for (let b = 0; b < coll.length; b++) { const d = polyD(x, z, coll[b].pts); if (d < bd) { bd = d; best = b; } } return best; };
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
+  const sq = (x, z, r) => ({ pts: [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]] });
+  const sets = [...['palace-hanok-bukchon-1', 'palace-hanok-bukchon-5', ids[0]].map(id => LM.meta.find(m => m.id === id).coll.filter(c => c && !Array.isArray(c) && c.pts?.length >= 3)),
+    [sq(0, 0, 1), sq(0, 0, 1), sq(0, 0, 3), sq(2, 0, 1), sq(500, 500, 1)], [sq(0, 0, 1), sq(0, 0, 1)], [{ pts: [[0, 0], [0, 0], [0, 0]] }, sq(4, 0, 1)], Array.from({ length: 40 }, (_, i) => sq(i * 3, 0, 1))];
+  let checked = 0;
+  for (const coll of sets) {
+    assert.ok(coll.length >= 2);
+    const find = G.polyFinder(coll), all = coll.flatMap(c => c.pts), xs = all.map(q => q[0]), zs = all.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const pts = [[NaN, 0], [0, NaN], [x0 - 5e3, z0 - 5e3], [x1 + 5e3, z0], [x0, z1 + 5e3], [(x0 + x1) / 2, (z0 + z1) / 2], ...all.slice(0, 600), ...all.slice(0, 300).map(([x, z]) => [x + 1e-7, z - 1e-7])];
+    for (let k = 0; k < 4000; k++) pts.push([x0 + (x1 - x0) * (rnd() * 1.4 - 0.2), z0 + (z1 - z0) * (rnd() * 1.4 - 0.2)]);
+    for (const [x, z] of pts) { assert.equal(find(x, z), scan(coll, x, z), `house of the piece at ${x}, ${z} among ${coll.length}`); checked++; }
+  }
+  assert.ok(checked > 25000);
+  // The long loops over a mesh's vertices hand the frame back as well (a Bukchon mesh has 170,000 vertices: 65 to 88 ms in one step before)
+  const id = 'palace-hanok-bukchon-1', meta = LM.meta.find(m => m.id === id), ms = readGlb(`public/${meta.glb}`), verts = ms.reduce((a, m) => a + m.geometry.attributes.position.count, 0);
+  const it = G.prepareSteps({ ...meta, x: 0, z: 0 }, ms); let steps = 0, r; while (!(r = it.next()).done) steps++;
+  assert.ok(verts > 1e5 && r.value.parts.length === ms.length);
+  assert.ok(steps >= r.value.parts.reduce((a, p) => a + (p.own.length >> 8), 0) + 4 * Math.floor(verts / 16384) - 8, `prepareSteps yields inside the vertex loops (${steps} steps, ${verts} vertices)`);
+}
 assert.ok(floatBefore >= 5, `before the fit some Hahoe buildings float over the overview terrain (${floatBefore})`);
 // 3
 const src = fs.readFileSync('src/landmarks/index.js', 'utf8');

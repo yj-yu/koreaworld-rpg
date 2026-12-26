@@ -38,3 +38,35 @@ export function ears(P) {
 export const NOISE = `float th(vec2 p) { p = fract(p * vec2(.1031, .1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 float tn(vec2 p) { vec2 g = floor(p), f = p - g; f = f * f * (3. - 2. * f); return mix(mix(th(g), th(g + vec2(1., 0.)), f.x), mix(th(g + vec2(0., 1.)), th(g + 1.), f.x), f.y); }
 `;
+
+// Streets and buildings of the map that a field leaves free, in world metres. refresh() reads them anew, state() changes when the map does
+export function grounds({ streamer, coll }, { pip, isBldg }, chunks, clear) {
+  const { min, max, hypot, floor } = Math, BUCKET = 25, streets = new Map();
+  const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return hypot(x - ax - t * dx, z - az - t * dz); };
+  const waysOf = k => streamer.roadsOfChunk?.(...k.split(',').map(Number)) || [];
+  return {
+    state: () => chunks.map(k => `${coll?.byChunk?.get(k)?.length || 0}:${waysOf(k).length};`).join(''),
+    refresh() {
+      streets.clear();
+      for (const k of chunks) for (const w of waysOf(k)) {
+        if (w.c > 5) continue;
+        const d = w.w / 2 + (w.c <= 3 ? 3.4 : 2.2);
+        for (let i = 0; i + 1 < w.pts.length; i++) {
+          const [ax, az] = w.pts[i], [bx, bz] = w.pts[i + 1];
+          for (let u = floor((min(ax, bx) - d) / BUCKET); u <= floor((max(ax, bx) + d) / BUCKET); u++) for (let v = floor((min(az, bz) - d) / BUCKET); v <= floor((max(az, bz) + d) / BUCKET); v++) {
+            const q = u + ',' + v; if (!streets.has(q)) streets.set(q, []); streets.get(q).push([ax, az, bx, bz, d]);
+          }
+        }
+      }
+    },
+    free(X, Z) {
+      for (const [ax, az, bx, bz, d] of streets.get(`${floor(X / BUCKET)},${floor(Z / BUCKET)}`) || []) if (segD(X, Z, ax, az, bx, bz) < d) return false;
+      for (const b of coll?.byChunk?.get(`${floor(X / 500)},${floor(Z / 500)}`) || []) {
+        if (!isBldg(b) || !b.pts || X < b.x0 - clear || X > b.x1 + clear || Z < b.z0 - clear || Z > b.z1 + clear) continue;
+        if (pip(X, Z, b.pts)) return false;
+        for (let i = 0, j = b.pts.length - 2; i < b.pts.length; j = i, i += 2) if (segD(X, Z, b.pts[j], b.pts[j + 1], b.pts[i], b.pts[i + 1]) < clear) return false;
+      }
+      return true;
+    },
+  };
+}

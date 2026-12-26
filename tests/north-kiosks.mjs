@@ -12,9 +12,10 @@ import { createScenery as parking } from '../public/app-ext/north-cycle-parking.
 import { createScenery as guide } from '../public/app-ext/north-koryo-map.js';
 import { createScenery as mail } from '../public/app-ext/north-postboxes.js';
 import { createScenery as furrows } from '../public/app-ext/north-furrows.js';
+import { createScenery as yard } from '../public/app-ext/north-yard.js';
 import { createScenery as hut } from '../public/app-ext/north-chimchon.js';
 import { createCrossings } from '../public/props-ext/level-crossings.js';
-import { chimchon, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { chimchon, stockyard, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -68,7 +69,7 @@ try{
   await world.readyP;
   assert.equal(world.north,null);
   await world.enableNorth();
-  const points=[...kioskSites,...posterSites,...cycleLots,...postBoxes,...museumPlan,chimchon].map(p=>[p.x,p.z]);
+  const points=[...kioskSites,...posterSites,...cycleLots,...postBoxes,...museumPlan,chimchon,stockyard].map(p=>[p.x,p.z]);
   points.push([chimchon.x,chimchon.z+120]);
   const {collider,surfaceAt,heightAt,coverAt,trees,roadsOfChunk}=await streetSampler(world,manifest,points);
   const context={
@@ -552,12 +553,112 @@ try{
     assert.equal(scene.children.length,0);
     console.log('[PASS] Chimchon irrigation',tris,'triangles',bytes,'bytes,',dry,'of',field,'crop corners on farmland');
   }
+  // Look into the pens from the lane. Check the actual shelter,
+  // walkway and cross path through the perforated fence in the same tile.
+  {
+    const {x,z,angle}=stockyard,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const at=(u,v)=>({x:x+c*u-s*v,z:z+s*u+c*v});
+    const create=(terrain=world.north.terrain)=>yard({T,scene,collider,terrain,sites:[stockyard]});
+    const hit=(u,v)=>{
+      const p=at(u,v);
+      return !!collider.push(p,.24,heightAt(p.x,p.z)+1);
+    };
+    assert.ok(hit(18,3.8));
+    assert.ok(!hit(18,7.98));
+    const media=globalThis.matchMedia,steady={matches:false};
+    let display;
+    try{
+      globalThis.matchMedia=()=>steady;
+      display=create();
+      await display.ready;
+    }finally{
+      if(media===undefined)delete globalThis.matchMedia;
+      else globalThis.matchMedia=media;
+    }
+    assert.equal(scene.children.length,2);
+    assert.equal(collider.extra.length,base+4);
+    for(let u=-21;u<=21;u+=3){
+      assert.ok(hit(u,8));
+      assert.ok(!hit(u,8.75)&&!hit(u,11.7)&&!hit(u,14.99));
+    }
+    assert.ok(!hit(3.2,15.75)&&hit(-5,15.75)&&hit(8,15.75));
+    const wall=scene.getObjectByName('KP Gyenam pens');
+    const pigs=scene.getObjectByName('KP Gyenam piglets');
+    const g=wall.geometry,model=pigs.geometry;
+    assert.equal(pigs.count,19);
+    const tris=(g.index.count+model.index.count*pigs.count)/3;
+    let bytes=Math.ceil(wall.material.map.image.data.byteLength*4/3);
+    const buffers=b=>[b.index,...Object.values(b.attributes),...Object.values(b.morphAttributes).flat()];
+    for(const buf of [...buffers(g),...buffers(model),pigs.instanceMatrix,pigs.instanceColor]){
+      assert.ok(buf.array.every(Number.isFinite));
+      bytes+=buf.array.byteLength;
+    }
+    bytes+=pigs.morphTexture.image.data.byteLength;
+    assert.ok(tris<20000&&bytes<1120000);
+    assert.equal(g.drawRange.count,g.index.count);
+    display.watch(()=>({k:'bare'}));
+    assert.ok(g.drawRange.count<.7*g.index.count&&g.drawRange.count%3===0);
+    display.watch(()=>({k:'autumn'}));
+    assert.equal(g.drawRange.count,g.index.count);
+    const here=at(17,9),uv=g.attributes.uv.array.slice();
+    display.frame(500,here,12);
+    assert.ok(pigs.visible);
+    assert.notDeepEqual(g.attributes.uv.array,uv);
+    const mt=pigs.morphTexture;
+    const start=mt.image.data.slice();
+    display.frame(1220,here,12);
+    assert.notDeepEqual(mt.image.data,start);
+    steady.matches=true;
+    display.frame(2300,here,12);
+    const stamp=mt.version;
+    display.frame(5400,here,12);
+    assert.equal(mt.version,stamp);
+    // The lowest vertex of each cloven hoof stays fixed through all
+    // poses, even at the nose's lowest point.
+    const points=model.attributes.position,delta=model.morphAttributes.position;
+    let feet=0,nose=Infinity;
+    for(let i=0;i<points.count;i++){
+      if(points.getX(i)>.55)nose=Math.min(nose,points.getY(i)+delta[0].getY(i));
+      if(points.getY(i)>.001)continue;
+      feet++;
+      for(const p of delta)assert.ok(Math.hypot(p.getX(i),p.getY(i),p.getZ(i))<1e-6);
+    }
+    assert.equal(feet,32);
+    assert.ok(nose>=0&&nose<.07);
+    display.frame(6300,here,18.5);
+    assert.ok(!pigs.visible&&wall.visible);
+    assert.deepEqual(g.attributes.uv.array,uv);
+    display.frame(7100,here,7);
+    assert.ok(pigs.visible);
+    display.frame(8100,at(162,10),13);
+    assert.ok(!pigs.visible);
+    let dropped=0;
+    for(const item of [wall.material.map,mt,wall.material,pigs.material,g,model,pigs])
+      item.addEventListener('dispose',()=>dropped++);
+    display.dispose();display.dispose();
+    assert.equal(dropped,7);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    assert.ok(!hit(18,7.98)&&!hit(8,15.75));
+    let finish;
+    const late=create(()=>new Promise(resolve=>{finish=resolve;}));
+    late.dispose();finish(null);await late.ready;
+    assert.equal(scene.children.length,0);
+    console.log('[PASS] Gyenam yard',tris,'triangles',bytes,'bytes, foot contact, lane, weathering, reduced motion, release');
+  }
   // Leave while building the case or painting a sheet. A later frame
   // resuming the job must not attach the previous district's displays.
   const work=globalThis.__koopWork;
   try{
     let task;
     globalThis.__koopWork={run(job){task=job;}};
+    const yardTask=yard({T,scene,collider,terrain:world.north.terrain,sites:[stockyard]});
+    await yardTask.ready;
+    for(let i=0;i<4;i++)assert.ok(!task.next().done);
+    yardTask.dispose();
+    assert.ok(task.next().done);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
     const fields=furrows({T,scene,terrain:world.north.terrain,sites:[chimchon]});
     await fields.ready;
     for(let i=0;i<6;i++)assert.ok(!task.next().done);

@@ -1,0 +1,19 @@
+{
+  "id": "wonju-wondong-cathedral",
+  "kind": "landmark",
+  "name": "Wondong Cathedral, Wonju (원주 원동성당)",
+  "files": [
+    "models/heroes/wonju-wondong-cathedral.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.952754,
+    37.345458
+  ],
+  "notes": "Registered heritage no. 139 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0001390000000/32): rebuilt in 1954, long rectangular hall, bell tower in the middle of the front with a domed top, walls of washed artificial stone with scored joints. Plan 15 x 36 m from the regional map. Doors, windows, tower stages, garden and statue follow the official photographs, the heights are read off them with the door as scale. The number of side bays, the rear wall and the side door are estimated."
+}

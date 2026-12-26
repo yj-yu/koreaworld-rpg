@@ -128,7 +128,7 @@ try {
   initTerrainOverview(manifest.grid, overviewBuf);
   farShadow = (await farMod)?.createFarShadow?.({ THREE, scene, sun, renderer, version: () => streamer?.committedCount });
   await step(UI.st[0], .5);
-  const terrainOverview = buildTerrainOverview(scene);
+  const terrainOverview = buildTerrainOverview(scene, renderer.isWebGLRenderer && renderer.getContext().getExtension('WEBGL_multi_draw'));
   hanRiver = (await hanMod)?.default(hanRiverDeps()).buildHanRiverSystem(scene, manifest.origin, undefined, renderer) ?? null; // without it the game runs with no river
   await step(UI.st[1], .6);
   streamer = createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch, renderer.getContextAttributes().antialias);
@@ -249,6 +249,7 @@ const mkP = ([k, def, af, nf, ff, nn, ef, s0, ep], ens) => {
 
 const warmFrames = firstFrames(renderer.getContext());
 const lead = gpuLead(renderer.isWebGLRenderer && renderer.getContext());
+if (renderer.isWebGLRenderer) renderer.deferReadback = lead.deferReadback;
 const clock = { elapsedTime: 0, _t: performance.now(), getDelta() { const n = performance.now(), d = (n - this._t) * 1e-3; this._t = n; this.elapsedTime += d; return d; } };
 const autoFly = createAutoFly(coll, heightAt);
 // 번들 밖 모듈(public/app-ext): 비행 효과. 시작할 때 바로 받고, 받기 전에는 효과만 없다
@@ -515,9 +516,9 @@ function toastNext(cut) {
     return void (toastT = setTimeout(toastNext, 500));
   if (!ph && (ldEl.style.display !== 'none' || b.contains('ui-modal') && b.contains('mb-touch') || D.querySelector('#room-transition, #god-wake, #life-win.on, #npc-drawer.open, #quest-modal[style*="flex"], body.map-open'))) return void (toastT = setTimeout(toastNext, 500));
   toastEl = ph || $(HP[8]); if (!toastEl) return;
-  const q = toastQ.shift(); toastSeen.set(q[0], performance.now()); if (toastSeen.size > 60) toastSeen.delete(toastSeen.keys().next().value); toastEl.textContent = toastCur = q[0]; toastPri = q[2]; toastRq = q[3]; toastHud = !ph; toastEl.style.opacity = 1; toastAt = performance.now();
+  const q = toastQ.shift(); toastSeen.set(q[0], performance.now()); if (toastSeen.size > 60) toastSeen.delete(toastSeen.keys().next().value); toastCur = q[0]; const ln = globalThis.__koopMsg?.line?.(toastEl, q[0], !ph); if (!ln) toastEl.textContent = q[0]; toastPri = q[2]; toastRq = q[3]; toastHud = !ph; toastEl.style.opacity = 1; toastAt = performance.now();
   const rd = REWARD.test(q[0]) || q[0].length > 40 ? Mn(6500, Mx(2200, q[0].length / 14 * 1e3)) : 0; // 보상과 긴 안내: 읽을 시간
-  const ms = Mx(rd, toastQ.length ? 1500 : 2200); toastEnd = toastAt + ms; toastT = setTimeout(toastNext, ms);
+  const ms = ln || Mx(rd, toastQ.length ? 1500 : 2200); toastEnd = toastAt + ms; toastT = setTimeout(toastNext, ms);
 }
 
 const dock = $('keys');
@@ -656,9 +657,10 @@ async function land(x, z, label, options, onP) {
 map.suggest = q => ensureSearch().then(s => s.suggest(q)).catch(() => []);
 map.preview = (...args) => ensureUi().then(ui => ui.preview(...args));
 map.onPick = async (x, z, label, row) => {
+  // Players choose a destination. Jumping there stays for development: set __koopTeleport in the console.
+  if (!globalThis.__koopTeleport) return void hud?.then(() => window.__game.screens?.place.choose(x, z, label));
   // Suggestion rows come from the already loaded search manager.
   const visit = row && (() => R.search.visit(row));
-  if ($('map-details').checked) return map.preview({ x, z, label, detail: row?.[1] }, () => map.toggleBig(), visit);
   map.toggleBig();
   try {
     if (visit) return await visit();
@@ -851,7 +853,7 @@ function updateCamera(dt) {
   sky.position.set(camera.position.x, 0, camera.position.z); upSun(P.x, P.y, P.z); upFog(camera.position.y - heightAt(camera.position.x, camera.position.z));
 }
 
-let hudT = 0, exploration;
+let hudT = 0, exploration, hud;
 const dongGu = new Map((SEOUL_DONGS || []).map(d => [d.name, d.gu]));
 const dong = [
   ...(SEOUL_DONGS || []).map(d => { const [x, z] = toXZ(d.lat, d.lon); return { name: d.name, gu: d.gu, x, z }; }),
@@ -970,14 +972,14 @@ stBtn.onclick = () => {
   stBtn.disabled = loading.inert = true; pressStart();
   stBtn.textContent = '하루를 준비하는 중…';
   const pk = window.__spawnPick, bs = window.__bootSpawn, named = window.__namedSpawn;
-  arrive?.board(loading, pk, bs, named);
+  void arriving.then(() => arrive?.board(loading, pk, bs, named)); // a quick press can come before the module
   afterStartPaint(() => enterCity(pk, bs, named, loading));
 };
 function enterCity(pk, bs, named, loading) {
   // The line belongs to the first picture. What the player only meets while playing is asked for once that is on the screen.
   let shown, built; const inPlay = new Promise(ok => { shown = ok; }), street = new Promise(ok => { built = ok; }), then = f => () => inPlay.then(f);
   // Somebody who read the start screen for a while has the big files. Then the building starts at once, behind the loading screen.
-  const mayBuild = minuteFiles.then(m => m?.arrived('cars') || (m?.hold(inPlay), inPlay));
+  const mayBuild = minuteFiles.then(m => m?.arrived('cars') || inPlay);
   frameWork.cover(24); // 로딩 화면이 가리는 동안은 준비 일을 더 크게 나눈다
   // 선택하지 않은 시민의 몸이나 엉뚱한 역을 먼저 그리지 않는다.
   const prepare = async ready => {
@@ -1020,8 +1022,11 @@ function enterCity(pk, bs, named, loading) {
     if (meter) {
       $('ld-scene').textContent = '차와 사람을 거리에 놓는 중…';
       meter.to(.5, .97);
-      await arrive.settle(G, { props: stage, ms: 20000, stall: 8000, on: f => meter.to(.5 + f * .47),
-        need: [() => laid, () => avatar.standing, () => R.traffic, () => R.npc || qP.get('npc') === '0'] });
+      unseen = true;
+      const crowd = () => (R.npc?.nearAv?.levels?.pending ?? (R.npc?.nearAv ? 9 : 0)) < 5; // bodies and clothes of the people in sight. Walkers keep one or two on their way
+      await arrive.settle(G, { props: stage, ms: 60000, stall: 15000, rest: 600, on: f => meter.to(.5 + f * .47),
+        need: [() => laid, () => avatar.standing, () => R.traffic, () => R.npc || qP.get('npc') === '0', crowd] });
+      unseen = false;
       meter.full();
     }
     const fade = loading.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240, easing: 'ease-in' });
@@ -1034,24 +1039,22 @@ function enterCity(pk, bs, named, loading) {
   }, prepare, !pk && bs?.u ? { ensureReady: ensureAvatar } : avatar, /* liveAs dresses the citizen, not my own outfit first */ crossing ? 90000 : undefined).catch(e => console.warn('[spawn]', e));
   // 시작 직후 모듈 생성이 한 프레임에 몰려 멈추지 않게 180 ms 간격으로 차례로 시작한다
   [ensureZones, ensureLandmarks /* the first picture waits for these two */].forEach((f, i) => setTimeout(() => void f(), i * 180));
+  // 인구 시뮬레이션 대시보드와 폰 앱(번들 밖 public/population), 생활 사건은 뉴스가 구독
+  const ensurePopulation = () => import(/* @vite-ignore */ new URL('population/population.js', D.baseURI).href).then(m => m.createPopulation({ toast })).catch(() => {});
+  const ensureLife = once(() => import(/* @vite-ignore */ new URL('life/life.js', D.baseURI).href).then(m => m.createLife({ toast })));
   // Then one after the other: all at once, on top of the tiles still coming in, the page's memory peaked 70 MB higher.
   void mayBuild.then(async () => {
     const rest = ms => new Promise(ok => setTimeout(ok, ms)), full = () => { const q = streamer.stats(); return !q.inFlight && !q.queued; };
     void ensureUi();
     if (worldFrames) for (let i = 0; i < 8 && !full(); i++) await rest(150);
-    for (const f of [later('body', 8e3, ensureTraffic) /* an empty street is what one sees first */, ensureFleet, ensureInteract, later('cars', 12e3, ensureRooftops), later('body', 9e3, ensureSubway), ensureCj, built, later('calm', 2e4, ensureNews), later('calm', 2e4, ensureSwim)]) {
+    for (const f of [later('body', 8e3, ensureTraffic) /* an empty street is what one sees first */, ensureFleet, ensureInteract, later('cars', 12e3, ensureRooftops), later('body', 9e3, ensureSubway), ensureCj, ensureNews, ensureSwim, ensureEcon, ensurePopulation, ensureLife, built]) {
       const hidden = loading.style.display !== 'none';
       await Promise.race([Promise.resolve(f()).catch(() => {}), rest(hidden ? 9e3 : 900)]);
       if (!hidden) await rest(120);
     }
   });
-  setTimeout(later('calm', 16e3, ensureEcon), 4e3);
-  // 인구 시뮬레이션 대시보드와 폰 앱(번들 밖 public/population), 생활 사건은 뉴스가 구독
   if (isCL && qP.get('npc') !== '0' && !R.npc) setTimeout(then(() => void ensureNpc()), 1500);
-  setTimeout(later('calm', 2e4, () => import(/* @vite-ignore */ new URL('population/population.js', D.baseURI).href).then(m => m.createPopulation({ toast })).catch(() => {})), 6e3);
-  const ensureLife = once(() => import(/* @vite-ignore */ new URL('life/life.js', D.baseURI).href).then(m => m.createLife({ toast })));
-  setTimeout(then(() => ensureLife().catch(() => {})), bs?.u ? 2e3 : 9e3); // 26차: 깃든 몸으로 시작하면 욕구(생활 모듈)가 18초 동안 비어 있었다
-  import(/* @vite-ignore */ new URL('ui/exploration.js', D.baseURI).href)
+  hud = import(/* @vite-ignore */ new URL('ui/exploration.js', D.baseURI).href)
     .then(m => { exploration = m.mount(G, ensureLife); }).catch(e => console.warn('[HUD]', e));
   if (!pk && !bs) { let o = 0; try { o = localStorage.getItem('seoulworld-rpg:hi25'); localStorage.setItem('seoulworld-rpg:hi25', 1); } catch {} if (!o) toast(tch() ? UI.tc[4] : T[8]); } // 환영 알림은 처음 한 번만
 }
@@ -1117,7 +1120,7 @@ function stepWorld(dt, fdt, live) {
   trip.step(dt);
   if (traffic.wanted?.held && st.mode === 'walk' && !st.seat && st.onGround) velVec.set(0, 0, 0);
   else if (st.mode === 'walk' && !traffic.riding && !suitCine.on) piece('walk', updateWalk, dt, palaceGuide?.forward(dt)); else if (st.mode === 'fly') piece('fly', updateFly, dt);
-  part('fleet', fleet, dt, keys, velVec); part('racing', R.racing, dt, env.tod); part('traffic', traffic, dt, P, C.pos, R.npc);
+  part('fleet', fleet, dt, keys, velVec); part('racing', R.racing, dt, env.tod); part('traffic', traffic, dt, P, C.pos, R.npc); if (st.seat?.late) piece('seat', st.seat.late, dt);
   if (border.needed(P.x,P.z,true)) {
     const target = P.clone();
     P.set(prevX,prevY,prevZ);
@@ -1138,7 +1141,7 @@ function stepWorld(dt, fdt, live) {
   part('avatar', avatar, dt, st, fleet, velVec);
   if (live && st.mode === 'drive') setReading($(HP[15]), String(Ma(Mr(C.speed * 3.6))));
   piece('flight', stepFlightFx, dt);
-  piece('camera', updateCamera, dt); st.window?.(1); flightFx?.shakeCam(camera); part('streamer', streamer, P, velVec, false, camera); part('zones', zones, P); part('landmarks', landmarks, P, camera, clock.elapsedTime);
+  piece('camera', updateCamera, dt); st.window?.(1); flightFx?.shakeCam(camera); part('streamer', streamer, P, st.seat?.vel || velVec, false, camera); part('zones', zones, P); part('landmarks', landmarks, P, camera, clock.elapsedTime);
   if (live) part('river', hanRiver, clock.elapsedTime, su.sunPosition.value, env.tod, isLow(), weather, env.sunShade);
   part('streetlights', R.streetlights, dt, P, env.tod); part('busStops', R.busStops, dt, P, env.tod); part('rooftops', R.rooftops, dt, P, env.tod);
   part('mountainDecks', R.mountainDecks, dt, P, env.tod); part('tunnels', R.tunnels, dt, P, env.tod); part('highways', R.hw, dt, P, env.tod);
@@ -1161,7 +1164,7 @@ function stepWorld(dt, fdt, live) {
 }
 
 // The loading overlay hands off to this loop once, after the citizen is ready.
-let lastF = 0, worldFrames = 0, contextLost = false;
+let lastF = 0, worldFrames = 0, contextLost = false, unseen = false; // unseen: the loading screen hides the city, so the time goes into building it
 function resumeFrames(n) {
   clock._t = performance.now();
   lastF = frames = fpsT = 0;
@@ -1213,6 +1216,7 @@ function drawWorld() {
 // 고른 프레임 간격 (번들 밖 lib/frame-pacer.js). 실기기에서 더 빠르고 고르다고 확인될 때까지 ?pace=1일 때만 켠다.
 let pacer = null;
 if (qP.get('pace') === '1') import(/* @vite-ignore */ new URL('lib/frame-pacer.js', D.baseURI).href).then(m => { pacer = G.pacer = m.framePacer({ phone: isCL }); }, () => {});
+let hidAt = 0, hidN = 0, hidMs = 0; // the last picture behind the loading screen: when, which frame, what it cost
 let drawnW = 0, drawnH = 0; // a new canvas size empties it: the next frame must draw, or a blank one flashes by
 function resumeLoop() { loop(performance.now()); }
 function loop(now) {
@@ -1232,7 +1236,11 @@ function loop(now) {
   lead.beforeDraw();
   zeroHitch.beginFrame();
   piece('world', stepWorld, dt, fdt, 1); keepBody(); piece('hud', updateHud, dt); piece('minimap', stepMini);
-  try { drawWorld(); } catch (e) { fault('picture', e); plainPicture(); }
+  // Behind the loading screen a picture only shows what is still missing. It gets a quarter of the time on a slow graphics card, but one a second while tiles wait to go up with it.
+  if (worldFrames === hidN + 1) hidMs = t0 - hidAt;
+  const show = !unseen || ldEl.style.display === 'none' || worldFrames > hidN + 2 && t0 - hidAt > Mn(hidMs * 4, streamer.pendingUploads ? 1200 : 4000);
+  if (show) hidAt = t0, hidN = worldFrames;
+  if (show) try { drawWorld(); } catch (e) { fault('picture', e); plainPicture(); }
   if (G.phonePreview) piece('phone', G.phonePreview, renderer.domElement);
   if (exploration) piece('exploration', stepExploration, dt);
   if (paced) lead.submitted();

@@ -13,17 +13,18 @@ import { execFileSync } from 'node:child_process';
 import { NodeIO, Document, Format } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
-import { ROOT, around, building, chunk, heightAt, inPoly, toLL, toXZ } from './site.mjs';
+import { ROOT, around, building, chunk, heightAt, inPoly, segDist, toLL, toXZ } from './site.mjs';
 import { plan, lowest } from './plan.mjs';
 import { hall } from './shapes-west.mjs';
 import { Mesh, Frame, COL, HW, lin, box, doorway, gateHouse, roof, side, steps, stone, tiledWall, wall } from './kit.mjs';
 import { flyingEaves, terrace } from './shapes-south.mjs';
 import { village } from './shapes-namsangol.mjs';
 
-export const AREAS = { gahoe: 1, gyedong: 2, samcheong: 3, jaedong: 4, ikseon: 5, namsangol: 0 };
+export const AREAS = { gahoe: 1, gyedong: 2, samcheong: 3, jaedong: 4, ikseon: 5, eunpyeong: 6, namsangol: 0 };
 export const idOf = name => AREAS[name] ? `palace-hanok-bukchon-${AREAS[name]}` : `palace-hanok-${name}`;
 const DATA = path.join(ROOT, 'data/palaces/bukchon'), r2 = v => Math.round(v * 100) / 100;
 export const load = area => JSON.parse(fs.readFileSync(path.join(DATA, area + '.json'), 'utf8'));
+const BAND = .3; // timber band between two storeys
 const others = keys => { const s = new Set(keys); return s; };
 
 /** Turns the quarter: a wing whose ridge runs along v is drawn in a frame turned by 90 degrees. */
@@ -82,7 +83,7 @@ export function buildArea(name) {
     if (p.notes.length) report[p.notes[0]].push(key);
     if (!p.wings.length) continue;
     report.houses++;
-    const { F, floor } = p, hw = (set.hw ?? HW), y1 = floor + hw, eave = set.eave ?? .14;
+    const { F, floor } = p, one = set.hw ?? HW, hw = set.storeys === 2 ? one * 2 + BAND : one, y1 = floor + hw, eave = set.eave ?? .14;
     p.wings.forEach((w, i) => {
       report.wings++;
       const J = along(F, w), D = J.V1 - J.V0, ends = w.ends, cut = w.cut.map((c, n) => c == null ? null : c), U0 = ends[0] === 'join' ? w.reach[J.lo] : J.U0 - eave, U1 = ends[1] === 'join' ? w.reach[J.hi] : J.U1 + eave;
@@ -97,10 +98,12 @@ export function buildArea(name) {
       if (set.steps) { const o = .8, q = [[w.w.u0 - o, w.w.v0 - o], [w.w.u1 + o, w.w.v1 + o]], t = solid(F, q[0][0], q[1][0], q[0][1], q[1][1], floor - i * .01); anchor(F, q[0][0] + .1, q[0][1] + .1, t.low); }
       for (const s of w.sides) {
         const L = s.len, P = k => [s.a[0] + (s.b[0] - s.a[0]) * k / L, s.a[1] + (s.b[1] - s.a[1]) * k / L], seed = p.H + i;
-        const part = (s0, s1) => { if (s1 - s0 < .1) return; stone(M, F, P(s0), P(s1), low - .4, floor, s.d); side(M, F, P(s0), P(s1), s.d, floor, { style: s.style, base: p.base, seed, hw }); };
+        const part = (s0, s1) => { if (s1 - s0 < .1) return; stone(M, F, P(s0), P(s1), low - .4, floor, s.d); side(M, F, P(s0), P(s1), s.d, floor, { style: s.style, base: p.base, seed, hw: one }); };
+        // Upper storey: a timber band at the floor, then the same bays again
+        if (hw > one) { wall(M, F, s.a, s.b, floor + one, floor + one + BAND, s.d, 'plank', { m0: 2 }); side(M, F, s.a, s.b, s.d, floor + one + BAND, { style: s.style === 'shop' ? 'court' : s.style, base: 'plain', seed: seed + 3, hw: one }); }
         if (!s.gate) { part(0, L); continue; }
         const at = Math.min(L - 1, Math.max(1, L * (p.H % 2 ? .3 : .7))), a = P(at - .85), e = P(at + .85), m = F.p((a[0] + e[0]) / 2 + s.d[0] * .6, 0, (a[1] + e[1]) / 2 + s.d[1] * .6), y = Math.min(floor, Math.max(low - .1, heightAt(m[0], m[2]) + .12));
-        part(0, at - .85); part(at + .85, L); stone(M, F, a, e, low - .4, y, s.d); doorway(M, F, a, e, s.d, y, y1); report.gates++;
+        part(0, at - .85); part(at + .85, L); stone(M, F, a, e, low - .4, y, s.d); doorway(M, F, a, e, s.d, y, floor + one); report.gates++;
       }
       // Under the wall plate: a timber beam closes the gap up to the rafters. It starts a little behind and below the wall top:
       // the game stands each piece on the ground by itself, up to 3 cm apart, and light would show between them
@@ -108,6 +111,8 @@ export function buildArea(name) {
       if (area(w) > 42) far.push([area(w), ['b', r2((w.u0 + w.u1) / 2 * F.c - (w.v0 + w.v1) / 2 * F.s + F.x - ox), r2(low - oy), r2((w.u0 + w.u1) / 2 * F.s + (w.v0 + w.v1) / 2 * F.c + F.z - oz), r2(w.u1 - w.u0 - .6), r2(y1 + .6 - low), r2(w.v1 - w.v0 - .6), +(-F.a).toFixed(4), 0x50565c]]);
     });
     for (const q of p.runs) {
+      // `openBack`: no wall between two back yards, only along the lanes
+      if (A.openBack && !q.gate) { const m = F.p((q.a[0] + q.b[0]) / 2, 0, (q.a[1] + q.b[1]) / 2); if (!(own ?? R.lanes).some(l => segDist(m[0], m[2], l.a, l.b) - l.w / 2 < A.openBack)) continue; }
       const opt = { h: set.wallH ?? 1.85, base: p.base, upper: set.wallTop ?? 'plaster' }, ln = Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]), dir = [(q.b[0] - q.a[0]) / ln, (q.b[1] - q.a[1]) / ln];
       if (!q.gate) { tiled(F, q.a, q.b, opt, q.open); continue; }
       const gw = q.gate === 'soseul' ? 1.45 : 1.02, mid = ln / 2, P = k => [q.a[0] + dir[0] * k, q.a[1] + dir[1] * k];
@@ -158,7 +163,7 @@ function strips(d, ox, oz) {
 }
 /** Plainer forms of the standard part for the distance: [metres from which one is drawn, error in metres, smallest triangle in square metres].
  *  They use the corners of the standard part, so only the index grows. The error stays near one point of a phone screen. */
-const FAR = [[220, .3, .3], [450, .7, 1]], CELL = 48;
+const FAR = [[70, .095, .04], [220, .3, .3], [450, .7, 1]], CELL = 48;
 /** The standard part and its plain forms, sorted by cells of CELL metres. A house stands in one cell with all its pieces.
  *  std: first index of every cell and the end, far: the same for each plain form (counted from the start of the plain forms), box: x0, z0, x1, z1 of every cell. */
 function levels(k, ox, oz) {
@@ -229,10 +234,10 @@ function register({ A, coll, far, oy }, id, reach) {
   // Other landmarks hold -0, which JSON.stringify alone would turn into 0
   fs.writeFileSync(file, JSON.stringify(L, (_, v) => Object.is(v, -0) ? '__NEG_ZERO__' : v).replaceAll('"__NEG_ZERO__"', '-0'));
   // world-static.json is laid out by hand elsewhere: change only our own values
-  const ws = path.join(ROOT, 'public/data/world-static.json'); let s = fs.readFileSync(ws, 'utf8'); const at = s.indexOf(`"id": "${id}"`), end = s.indexOf('}', at); let e = s.slice(at, end);
-  const put = (k, v) => { e = e.replace(new RegExp(`("${k}": )("[^"]*"|-?[\\d.]+)`), (_, q) => q + JSON.stringify(v)); };
+  const ws = path.join(ROOT, 'public/data/world-static.json'); let s = fs.readFileSync(ws, 'utf8'); const at = s.search(new RegExp(`"id": ?"${id}"`)), end = s.indexOf('}', at); let e = s.slice(at, end);
+  const put = (k, v) => { e = e.replace(new RegExp(`("${k}": ?)("[^"]*"|-?[\\d.]+)`), (_, q) => q + JSON.stringify(v)); };
   put('name', A.name); put('lat', A.center[0]); put('lon', A.center[1]); put('h', Math.ceil(Math.max(...coll.map(c => c.h)) * 10) / 10);
-  s = s.slice(0, at) + e + s.slice(end); s = s.replace(new RegExp(`("${id}": )-?[\\d.]+`), `$1${oy}`); fs.writeFileSync(ws, s);
+  s = s.slice(0, at) + e + s.slice(end); s = s.replace(new RegExp(`("${id}": ?)-?[\\d.]+`), `$1${oy}`); fs.writeFileSync(ws, s);
 }
 /** The mask over every area: 1 = this ordinary building is replaced by a hanok model. */
 export function mask() {

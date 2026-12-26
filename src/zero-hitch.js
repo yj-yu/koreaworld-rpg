@@ -149,8 +149,14 @@ export function createZeroHitch({ renderer, scene, camera }) {
   };
   const mark = () => { if (!fence && gl?.fenceSync && !gl.isContextLost?.()) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); submitted = frameN; fenceAt = performance.now(); } };
   if (renderer?.debug && gl?.getProgramParameter) renderer.debug.checkShaderErrors = false; // 로그 세 번의 동기 왕복 대신 아래에서 링크 결과만 본다
+  // Three creates a new GL program on relink or restoration. Reuse its
+  // first validation so a batch swap won't synchronously drain newer draws.
+  const links = new WeakMap();
   const linked = p => {
-    if (!gl?.getProgramParameter || !p.program || gl.getProgramParameter(p.program, gl.LINK_STATUS) !== false || gl.isContextLost()) return;
+    if (!gl?.getProgramParameter || !p.program) return;
+    const ok = gl.getProgramParameter(p.program, gl.LINK_STATUS);
+    if (ok === true || ok === false) links.set(p.program, ok);
+    if (ok !== false || gl.isContextLost()) return;
     globalThis.__koopShelf?.forget();
     console.error('THREE.WebGLProgram: Shader Error', p.name, gl.getProgramInfoLog(p.program), ...(gl.getAttachedShaders(p.program) || []).map(s => gl.getShaderInfoLog(s)));
   };
@@ -455,5 +461,5 @@ export function createZeroHitch({ renderer, scene, camera }) {
     warmObj = () => Promise.resolve();
   }
 
-  return { beginFrame, renderFrame, partial, programReady, whenWhole, drawnOnce, warmHidden, updateFrustum, prewarmShaders, prewarmSteps, initTexture, createPlaceLabels, updateLabels, cullChunkDetails, disposeObject3D, dispose, get info() { return { prewarmed, prewarmMs, skipping: skipOk, skips: lastSkips }; } };
+  return { beginFrame, renderFrame, partial, programReady, linkStatus: program => links.get(program), whenWhole, drawnOnce, warmHidden, updateFrustum, prewarmShaders, prewarmSteps, initTexture, createPlaceLabels, updateLabels, cullChunkDetails, disposeObject3D, dispose, get info() { return { prewarmed, prewarmMs, skipping: skipOk, skips: lastSkips }; } };
 }

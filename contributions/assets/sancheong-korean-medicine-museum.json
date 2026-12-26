@@ -1,0 +1,19 @@
+{
+  "id": "sancheong-korean-medicine-museum",
+  "kind": "landmark",
+  "name": "Sancheong Museum of Korean Medicine (산청한의학박물관)",
+  "files": [
+    "models/heroes/sancheong-korean-medicine-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.82925,
+    35.441
+  ],
+  "notes": "Plan from an aerial view, form from the photo at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8b2b5bff-3810-4d69-9a3a-0815b4271d64, for reference only and not stored. Tiled hall on an orange deck, white flat roofed wing with two louvred courts, bridge to the garden, golden turtle 20 m by 13.5 m and 4.7 m high in a blue basin (size stated at https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=e189bd3d-2f85-4ad3-880e-afe15430389c). Estimated: all building heights, street side, south and north walls, bay counts, colours."
+}

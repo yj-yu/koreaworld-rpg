@@ -1,5 +1,5 @@
 // 지방 산업 지역 탱크 덮개, 톱날 지붕, 굴뚝(public/props/industry.js) 검사 (node tests/regional-industry.mjs)
-//  1. 지금 모습 고정: 온산 탱크 단지(35.4552,129.3438) 청크의 둥근 발자국 20개 이상이 워커에서 창문 달린 건물(k 3/6, win)로 그려짐
+//  1. Onsan tank farm (35.4552,129.3438): at least 20 round outlines come out of the worker as marked storage tanks, without windows
 //  2. 온산,구미 3×3 워커 짓기, 가운데 청크: 탱크 덮개(원통)가 둥근 발자국 꼭짓점을 모두 감쌈(반지름 ≥ 최대 + 0.2), 밑 ≤ 꼭짓점 땅 − 0.25,
 //     위 ≥ 워커 top + 0.05, 창문 벽 = 원통 안. 단지 규칙(k 6 아니면 같은 청크 둥근 발자국 3개 이상 150m 안)
 //     톱날: k 6 평지붕 직사각형 1200㎡ 이상만, 판,유리 상자 모서리가 모두 발자국 안(0.3m 여유), 판 밑 = 지붕, 높이 ≤ top + 2.4
@@ -46,7 +46,8 @@ globalThis.postMessage = (...a) => globalThis.self.postMessage(...a);
 globalThis.fetch = async () => ({ json: async () => ({ circles: [] }) });
 try {
   await import('../src/chunk-worker.js');
-  self.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES, roofPalette: ROOF_PALETTE } });
+  self.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES, roofPalette: ROOF_PALETTE,
+    structs: new Uint8Array(fs.readFileSync('public/data/road-structures.bin')).buffer, sm: new URL('../public/structs/road-structs.js', import.meta.url).href } });
   await ready;
   for (const st of sites) st.built = st.raws.map(r => { last = null; self.onmessage({ data: { type: 'build', lod: 'near', buffer: r.buf.slice(0) } }); assert.equal(last?.type, 'built'); return { tx: r.tx, tz: r.tz, coll: last.coll, roads: last.roadSegs }; });
 } finally { delete globalThis.self; globalThis.fetch = origFetch; }
@@ -71,9 +72,9 @@ for (const st of sites) {
   const B = c.coll.filter(b => sp.isBldg(b) && b.pts?.length >= 8), rounds = B.map(b => [b, IN.roundOf(b)]).filter(([, r]) => r);
   const cyl = items.filter(i => i.t === 1), box = items.filter(i => i.t === 0);
   if (st.id === 'onsan') {
-    // 1. 지금 모습: 둥근 발자국이 창문 달린 건물
-    const winRound = rounds.filter(([b]) => b.win && (b.k === 3 || b.k === 6));
-    assert.ok(winRound.length >= 20, `Onsan tank farm: round footprints drawn as windowed buildings by the worker (${winRound.length})`);
+    // 1. The tanks the map knows are marked (tests/korea-tanks.mjs): no windows, and this layer leaves them to tanks.js
+    const marked = c.coll.filter(b => b.vat);
+    assert.ok(marked.length >= 20 && !marked.some(b => b.win || IN.roundOf(b)), `Onsan tank farm: ${marked.length} marked tanks`);
   }
   // 2. 탱크
   let tanks = 0;
@@ -112,9 +113,9 @@ for (const st of sites) {
     for (let k = 0; k < 8; k++) { const x = ch.x + Math.cos(k * Math.PI / 4) * (ch.s[0] / 2 + 0.3), z = ch.z + Math.sin(k * Math.PI / 4) * (ch.s[0] / 2 + 0.3); assert.ok(!ctx.rd(x, z, 0.5, 5) && !ctx.bAt(x, z).some(o => sp.isBldg(o) && sp.pip(x, z, o.pts)), 'chimney ring off roads and buildings'); }
   }
 }
-assert.ok(res.onsan.tanks >= 20, `Onsan tank covers ${res.onsan.tanks}`);
+assert.ok(res.onsan.tanks <= 3, `Onsan: ${res.onsan.tanks} covers left for tanks the map does not know`);
 assert.ok(res.gumi.sheds >= 3 && res.gumi.teeth >= 20, `Gumi sawtooth sheds ${res.gumi.sheds}`);
-for (const id of ['changwon', 'pohang', 'ulsan']) assert.ok(res[id].sheds + res[id].tanks > 0, `${id}: industrial props`);
+for (const id of ['changwon', 'pohang']) assert.ok(res[id].sheds + res[id].tanks > 0, `${id}: industrial props`);
 for (const id of ['seomyeon', 'daegu']) assert.equal(res[id].tanks + res[id].sheds + res[id].chimneys, 0, `${id} downtown: none`);
 const chimN = Object.values(res).reduce((a, r) => a + r.chimneys, 0);
 
@@ -136,7 +137,7 @@ async function runtime(chunks) {
   return n;
 }
 const rk = await runtime({});
-assert.ok(rk[1] >= 60, `runtime round ${rk[1]}`);
+assert.ok(rk[1] < 60, `runtime round ${rk[1]}: marked tanks are not covered twice`);
 const rs = await runtime(Object.fromEntries(st.built.map(c => [`${c.tx},${c.tz}`, { tx: c.tx, tz: c.tz }])));
 assert.deepEqual(rs, [0, 0], 'Seoul-listed chunks: none');
 {
@@ -153,4 +154,4 @@ assert.deepEqual(rs, [0, 0], 'Seoul-listed chunks: none');
     for (const a of layers) a.dispose();
   } finally { delete globalThis.document; }
 }
-console.log(`[PASS] regional-industry Onsan tanks ${res.onsan.tanks} (windowed round buildings covered), Gumi sawtooth sheds ${res.gumi.sheds} (${res.gumi.teeth} teeth), Changwon ${res.changwon.sheds}/${res.changwon.tanks}, Pohang ${res.pohang.sheds}/${res.pohang.tanks}, Ulsan ${res.ulsan.sheds}/${res.ulsan.tanks}, chimneys ${chimN} | downtown 0 | runtime boxes ${rk[0]}, round ${rk[1]} | Seoul 0`);
+console.log(`[PASS] regional-industry Onsan tanks ${res.onsan.tanks} (the marked ones left to tanks.js), Gumi sawtooth sheds ${res.gumi.sheds} (${res.gumi.teeth} teeth), Changwon ${res.changwon.sheds}/${res.changwon.tanks}, Pohang ${res.pohang.sheds}/${res.pohang.tanks}, Ulsan ${res.ulsan.sheds}/${res.ulsan.tanks}, chimneys ${chimN} | downtown 0 | runtime boxes ${rk[0]}, round ${rk[1]} | Seoul 0`);

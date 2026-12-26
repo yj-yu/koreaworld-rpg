@@ -1,0 +1,93 @@
+// 노는 중에는 페이지가 저절로 다시 열리지 않는다. 다시 불러오면 로딩을 처음부터 봐야 해서 사람이 떠난다.
+// 1) 페이지를 다시 열거나 옮기는 코드는 아래 목록에 있는 곳뿐이고, 모두 사람이 누른 뒤 __koopGo()로 안전장치를 연다.
+// 2) index.html의 안전장치가 실제 브라우저에서 노는 중의 reload, assign, replace를 막고, 누른 뒤에는 보내 준다.
+// node tests/no-reload.mjs   (--static: 1번만, 브라우저 없이. test:oss가 모든 PR에서 돌린다)
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+
+const root = process.cwd();
+// 파일: 그 안에서 페이지를 옮기는 호출 수. 새로 넣으려면 사람이 누른 뒤에만 불리는지, 노는 중에 저절로 불리지 않는지 확인하고 여기에 적는다.
+const ALLOWED = {
+  'index.html': 2, // 그래픽 장치가 돌아오지 않을 때의 단추, 새 버전 알림을 눌렀을 때
+  'src/webgpu/guard.js': 2, // 노는 중에는 카드(__koopOffer)를 누른 뒤에만
+  'public/lib/lite.js': 1, 'public/lib/graphics-choice.js': 1, // 설정에서 화질과 그래픽을 고름
+  'public/app-ext/speed-card.js': 1, // 속도 재기를 누름
+};
+// 게임 페이지가 아닌 따로 열리는 문서들
+const OTHER = /^public\/(?:project|community|contribute)\/|\/vendor\//;
+const MOVE = /\blocation\s*\.\s*(?:reload|replace|assign)\s*\(|\blocation\s*\.\s*href\s*=(?!=)|(?<![(\w$]|const |let |var )\blocation\s*=(?![=>])|\bhistory\s*\.\s*go\s*\(|\bnavigation\s*\.\s*(?:reload|navigate)\s*\(|http-equiv\s*=\s*["']?refresh/g;
+const files = ['index.html'];
+const walk = dir => { for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) { const f = dir + '/' + e.name; if (e.isDirectory()) walk(f); else if (/\.(?:js|mjs|html)$/.test(e.name)) files.push(f); } };
+walk('src'); walk('public');
+const found = {};
+for (const f of files) {
+  if (OTHER.test(f)) continue;
+  const text = fs.readFileSync(path.join(root, f), 'utf8'), lines = text.split('\n');
+  lines.forEach((line, i) => {
+    const code = line.replace(/\/\/.*$/, ''), n = (code.match(MOVE) || []).length;
+    if (!n) return;
+    found[f] = (found[f] || 0) + n;
+    assert.ok(ALLOWED[f], `${f}:${i + 1} opens a page. In play nothing may reload by itself: see tests/no-reload.mjs`);
+    // 카드(offer)에 넘긴 일은 단추가 __koopGo()를 부른 뒤에 돈다
+    assert.ok(/__koopGo|\boffer\(/.test(lines.slice(Math.max(0, i - 4), i + 1).join('\n')), `${f}:${i + 1} has to call __koopGo() just before it, after a press by the player`);
+  });
+}
+assert.deepEqual(found, ALLOWED, 'the list of places that open a page changed');
+
+if (process.argv.includes('--static')) { console.log('[PASS] no reload in play: ' + Object.keys(found).length + ' files may open a page, each after a press'); process.exit(0); }
+// 실제 브라우저: index.html의 스크립트만 남긴 페이지에서 시험한다 (모듈과 바깥 파일 없이).
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
+  .replace(/<script\b[^>]*\b(?:type="(?:module|importmap)"|src=)[^>]*>[\s\S]*?<\/script>/g, '').replace(/<link\b[^>]*>/g, '');
+const server = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(req.url.startsWith('/else') ? '<!doctype html><p id=else>else' : html));
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const at = `http://127.0.0.1:${server.address().port}/`;
+const { chromium } = await import('playwright');
+// CI의 Node 러너에는 Playwright 내려받기 없이 시스템 Chrome이 있다 (tests/helpers/webgpu-browser.mjs와 같다)
+const executablePath = process.env.CHROMIUM_PATH || ['/usr/bin/google-chrome', '/usr/bin/chromium', '/opt/pw-browsers/chromium'].find(file => fs.existsSync(file));
+const browser = await chromium.launch({ executablePath });
+try {
+  const page = await browser.newPage();
+  await page.goto(at);
+  assert.equal(await page.evaluate(() => typeof __koopGo + typeof __koopOffer + typeof navigation), 'functionfunctionobject');
+  const mark = () => page.evaluate(() => { window.mine = 1; });
+  const alive = () => page.evaluate(() => window.mine === 1).catch(() => false);
+  const ends = () => page.evaluate(() => (JSON.parse(localStorage.getItem('koop.ends')) || []).map(e => e.why));
+  // 로딩 중에는 막지 않는다: 그래픽을 고르는 첫 이동이 여기서 일어난다
+  await mark();
+  await Promise.all([page.waitForNavigation(), page.evaluate(() => { location.reload(); })]);
+  assert.equal(await alive(), false, 'before play a reload goes through');
+  // 노는 중
+  const play = () => page.evaluate(() => {
+    window.mine = 1; document.getElementById('loading').style.display = 'none';
+    window.__game = { st: { pos: { x: 10, z: 20 }, mode: 'walk' }, manifest: { origin: { lat: 37.5, lon: 127, kz: 111000, kx: 88000 } } };
+  });
+  await play();
+  for (const move of ['location.reload()', "location.assign('/else')", "location.replace('/else')", "location.href = '/else'", 'navigation.reload()', "setTimeout(() => location.reload())"]) {
+    await page.evaluate(m => { try { (0, eval)(m)?.finished?.catch(() => {}); } catch {} }, move);
+    await page.waitForTimeout(300);
+    assert.equal(await alive(), true, 'blocked in play: ' + move);
+    assert.equal(new URL(page.url()).pathname, '/');
+  }
+  assert.equal((await ends()).filter(w => w === 'reload-blocked').length, 6, 'each blocked load is noted on the device');
+  // 같은 문서 안의 주소 바꾸기와 사람이 누른 링크는 그대로
+  await page.evaluate(() => { history.replaceState(null, '', '?a=1'); location.hash = '#b'; });
+  assert.equal(new URL(page.url()).search, '?a=1');
+  // 그래픽 카드: 저절로 넘어가지 않고, 누르면 그 자리에서 다시 연다
+  await page.evaluate(() => { __koopOffer(() => { sessionStorage.setItem('pressed', 1); location.reload(); }); __koopOffer(() => { throw Error('one card only'); }); });
+  await page.waitForTimeout(300);
+  assert.equal(await alive(), true, 'the card waits');
+  assert.equal(await page.locator('#gfx-gone').count(), 1);
+  await Promise.all([page.waitForNavigation(), page.click('#gfx-gone button')]);
+  assert.equal(await alive(), false, 'a press goes on');
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('pressed')), '1');
+  // 브라우저의 새로고침 단추와 사람이 누른 링크는 막지 않는다
+  await play();
+  await page.reload();
+  assert.equal(await alive(), false, 'the reload button of the browser still works');
+  await play();
+  await page.evaluate(() => { const a = document.createElement('a'); a.href = '/else'; a.id = 'out'; a.textContent = 'out'; a.style.cssText = 'position:fixed;left:0;top:0;z-index:999999;font-size:40px'; document.body.append(a); });
+  await Promise.all([page.waitForURL('**/else'), page.click('#out')]);
+  console.log('[PASS] no reload in play: 6 page loads blocked, presses and the browser button go through');
+} finally { await browser.close(); server.close(); }

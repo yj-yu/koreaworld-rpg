@@ -8,6 +8,8 @@
 | `gyedong.json` | `palace-hanok-bukchon-2` | Gye-dong, Wonseo-dong |
 | `samcheong.json` | `palace-hanok-bukchon-3` | Samcheong, Palpan, Sogyeok, Hwa, Sagan-dong |
 | `jaedong.json` | `palace-hanok-bukchon-4` | Jae, Anguk, Songhyeon-dong |
+| `ikseon.json` | `palace-hanok-bukchon-5` | Ikseon-dong |
+| `eunpyeong.json` | `palace-hanok-bukchon-6` | Eunpyeong Hanok Village |
 
 The files are in `data/palaces/bukchon/`. They hold estimates, made from outlines, heights, lanes and the ground.
 
@@ -35,11 +37,13 @@ The files are in `data/palaces/bukchon/`. They hold estimates, made from outline
 | `parts` | list of options | Several houses on one outline, each with its own `outline` and options (a large house with separate halls) |
 | `terrace` | `true` | Dressed stone platform with steps and double eaves, for the main hall of a large house (`shapes-south.mjs`) |
 | `floor` | metres | Raises the floor, for a stone platform |
+| `storeys` | `2` | A second storey over the first, for houses the map gives 7.8 m or more |
 | `hw`, `pitch`, `eave` | metres, factor, metres | Wall height, roof slope, eaves beyond the outline |
 | `kind` | `hall` | A government hall from `shapes-west.mjs` instead of a home, with `size` `big` (7 x 5 bays) or `small` (5 x 3). `front` picks the long side with the doors. Other options do not apply |
 
 `walls`: `[{ "line": [[lat, lon], ...], "h": 1.9, "base": "sago", "top": "plaster" }]`, tiled walls that climb with the ground.
 `unseen`: `{ "under": 6, "fine": 15 }`, metres from the nearest lane beyond which the undersides of eaves, and all fine parts, are left out to save memory.
+`openBack`: metres from the edge of the nearest lane beyond which yards have no wall. Saves a quarter of the walls in a new village.
 `gates`: `[{ "at": [lat, lon], "heading": 180, "kind": "pyeong", "w": 1.8 }]`. `heading` is the way the gate looks, 180 is south.
 
 Houses give way to lanes by themselves: edges move back, and a lane through the middle splits the house. The build prints houses that lose more than half. An `outline` can improve them. Houses listed as `nothing left` stood on the lane: mark them `hide`.
@@ -49,7 +53,7 @@ Houses give way to lanes by themselves: edges move back, and a lane through the 
 ## Rules
 
 - Fine parts (rafters, hip ridges, eaves edges, coping ends) follow the standard ones, sorted in strips across the longer side of the area. The game draws only the strips within 60 m. Watch the printed `standard`: that part is always drawn. The copying is `nearStrips` in `public/props/landmark-ground.js`.
-- Behind them come two plain forms of the standard part for the distance (`FAR` in build.mjs: from 220 m and from 450 m), sorted in cells of 48 m. `levels` in the same file draws each cell in the form of its distance. A house stands in one cell with all its pieces.
+- Behind them come three plain forms of the standard part for the distance (`FAR` in build.mjs: from 70, 220 and 450 m), sorted in cells of 48 m. `levels` in the same file draws each cell in the form of its distance. A house stands in one cell with all its pieces.
 - Plain colours are swatches in the atlas. A new one goes at the end of `SWATCHES`, in `kit.mjs` and in `atlas.py`.
 - New shapes go in `kit.mjs`, one thread at a time. `plan.mjs` decides, `kit.mjs` draws, `atlas.py` paints the shared picture.
 - After a merge conflict in the models, `landmarks-meta.json`, `world-static.json`, `worker-tables.json` or `src/bukchon-mask.js`, take either side and run the build without a name.

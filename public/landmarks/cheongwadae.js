@@ -6,15 +6,10 @@ export const make = () => {
     // 본관 목재 공포 https://mediahub.seoul.go.kr/archives/2008770
     // 기와 골, 창호, 손잡이와 석재 단면 및 조명 간격은 게임 모델에 맞춘 추정값.
     function roof(x, y, z, w, d, h, r) {
-      const tiled = Object.create(A), g = A.b.heritage, n = Math.round(w / 10);
-      // Close the bottoms of the painted bands and ridge ends on this roof only.
-      tiled.box = (...args) => A.box(...args, 0, 0, true);
-      tiled.beam = A.beam.bind(A);
-      // The roof helper emits the four tile slopes and one horizontal soffit.
-      // Keep both gables, rib the pitched front and back, replace the flat soffit below.
+      const g = A.b.heritage, n = Math.round(w / 10);
+      // Keep both gables and rib the pitched front and back above the two curved linings.
       const light = A.rgb(0x376ca1), shade = A.rgb(0x174780);
       function pushQuad(...p) {
-        if (p[1] === p[4] && p[1] === p[7]) return;
         g.pushQuad(...p);
         if (p[1] === p[4]) return;
         for (let k = 0; k < n; k++) {
@@ -31,8 +26,7 @@ export const make = () => {
           }
         }
       }
-      tiled.b = { heritage: { pushQuad } };
-      tiled.koreanRoof(x, y, z, w, d, h, r, 0x1b4f91, 0x245844, 0x6b9bd2);
+      A.koreanRoof(x, y, z, w, d, h, r, 0x1b4f91, 0x245844, 0x6b9bd2, { pushQuad });
       const lift = u => Math.min(1.6, h * 0.26) * Math.abs(2 * u) ** 2.1;
       A.curvedShell('heritage', x, y, z, w, d, 0.22, 4, 1, r, lift, 0x286453);
       // Close the gap behind the brackets out to the ends of the painted trim.

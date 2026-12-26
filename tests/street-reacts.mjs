@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createStreetEvents } from '../public/npc/street-events.js';
-import { createReacts, LINES, steps } from '../public/npc/street-reacts.js';
+import { createReacts, LINES, steps, brave } from '../public/npc/street-reacts.js';
 import { turnStride } from '../public/npc/gait.js';
 
 const DT = 1 / 30, hy = Math.hypot, road = { p: [2, -100, 2, -50, 2, 0, 2, 50, 2, 100], c: 2 };
@@ -111,4 +111,10 @@ function world({ poles = [] } = {}) {
 // 8. nothing going on costs nothing and touches nobody
 { const w = world(), a = w.add(1, 1); w.run(1); assert.equal(a.re, undefined); assert.equal(w.R.busy, false); let n = 0; const t0 = process.hrtime.bigint(); while (n++ < 1e6) w.R.step(a, DT); const ms = Number(process.hrtime.bigint() - t0) / 1e6; assert.ok(ms < 400, 'a million idle steps ' + ms); }
 const en = JSON.parse(readFileSync(new URL('../public/i18n/en.json', import.meta.url), 'utf8')); for (const l of LINES) assert.ok(en[l], 'English for ' + l);
+// somebody seated is hit: at a table or behind a stall they cover their heads until it is over, from a bench they run
+{
+  const w = world(), a = w.add(2, 0, { sit: 1, st: { tableYaw: 0 } }), b = w.add(2, 20, { sit: 1, st: { k: 1 } }), foe = { x: 2, z: 1, on: () => true, quiet: () => 99, hit() {} };
+  w.run(.1); w.R.struck(a, foe); assert.equal(a.re.ph, 'cower'); assert.equal(a.act.name, 'cover_head'); const at = [a.x, a.z]; w.run(2); assert.ok(a.sit); assert.deepEqual([a.x, a.z], at); w.run(8); assert.ok(!a.act, 'the arms come down again');
+  let seed = 1; while (brave(seed, 34)) seed++; b.hs0 = seed; w.R.struck(b, foe); assert.notEqual(b.re.ph, 'cower'); assert.ok(b.re.up); assert.equal(b.re.act, 'flee');
+}
 console.log('street reactions ok');

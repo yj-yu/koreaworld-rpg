@@ -1,0 +1,95 @@
+{
+ "hero": {
+  "id": "anseong-seoknamsa-yeongsanjeon",
+  "name": "안성 석남사 영산전",
+  "gu": "경기 안성시",
+  "lat": 36.93989,
+  "lon": 127.30675,
+  "h": 8.4,
+  "exclusionRadius": 15,
+  "exclusionOutline": [
+   [
+    -7.79,
+    1.04
+   ],
+   [
+    1.01,
+    -7.55
+   ],
+   [
+    -0.87,
+    -9.77
+   ],
+   [
+    1.99,
+    -12.56
+   ],
+   [
+    14,
+    -0.25
+   ],
+   [
+    11.29,
+    2.4
+   ],
+   [
+    8.62,
+    0.25
+   ],
+   [
+    -0.18,
+    8.84
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 240.47,
+ "meta": {
+  "id": "anseong-seoknamsa-yeongsanjeon",
+  "r": 15,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/anseong-seoknamsa-yeongsanjeon.glb",
+  "ry": 0.7731,
+  "coll": [
+   [
+    -4.9,
+    4.9,
+    -3.3,
+    3.55,
+    1.15
+   ],
+   [
+    -3.65,
+    3.65,
+    -2.4,
+    2.4,
+    6.75
+   ],
+   [
+    -5.9,
+    5.9,
+    3.55,
+    5.25,
+    0.55
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.93989,
+  127.30675,
+  18,
+  "실제 건물 안성 석남사 영산전"
+ ],
+ "i18n": {
+  "안성 석남사 영산전": "Yeongsanjeon Hall of Seoknamsa Temple, Anseong",
+  "경기 안성시": "Anseong, Gyeonggi"
+ }
+}

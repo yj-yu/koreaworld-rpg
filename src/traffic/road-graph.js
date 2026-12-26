@@ -239,6 +239,8 @@ export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
       if (ow && ow[0] !== s) continue;
       const e = mkEdge(edges.length, a, b, cls, w, P, null, ring);
       if (!e) return;
+      // a regional road that turns sharply at one of its own points is driven round the corner (sharpBends below)
+      if (opt?.arms && !ring && n > 4 && e.L >= 2 * ROUND && sharp(P, e.cumLen, e.L)) e.rb = 1;
       // A long motorway can bend hundreds of metres away from the
       // chord midpoint. Keep its spatial index on the driven route.
       if (!cls && n>4) {
@@ -513,6 +515,28 @@ export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
   return { nodes, edges, lights, busStops, edgeBuckets, maskedHanEdges, clearRoad, restored };
 }
 
+// A road that turns sharply at one of its own points (a lane drawn with a 40 degree corner and no junction there) is driven round,
+// not through, the corner: the line is averaged over ROUND metres either way, so the path is one curve and the heading turns along
+// it. The corner is cut by ROUND / 2 x sin(half the turn): .7 m at 47 degrees, 1.2 m at 90. ROUND is an estimate, chosen so that a
+// car in the inside lane of a two lane road stays on the road. Nothing changes within ROUND metres of either end, where the next
+// road and the turn curves take over, nor on rings, fitted roads and decks, which have their own shapes.
+export const ROUND = 3.5, SHARP = .94; // SHARP: cosine of the turn (20 degrees) from which a point counts
+const at = (P, C, u, o) => { let k = 0; while (k + 2 < C.length && C[k + 1] < u) k++; const g = Mmax(.01, C[k + 1] - C[k]), f = (u - C[k]) / g; o[0] = P[2 * k] + (P[2 * k + 2] - P[2 * k]) * f; o[1] = P[2 * k + 1] + (P[2 * k + 3] - P[2 * k + 1]) * f; return k; };
+const _a = [0, 0], _b = [0, 0];
+// Found once, when a regional graph is made (opt.arms): rb 1 on the roads that have such a point, one in ten there.
+function sharp(P, C, L) {
+  for (let i = 1; i + 1 < C.length; i++) {
+    const a = Mmax(0, C[i] - ROUND), b = Mmin(L, C[i] + ROUND); if (b - a < 1) continue;
+    at(P, C, a, _a); at(P, C, a + .5, _b); const ix = _b[0] - _a[0], iz = _b[1] - _a[1]; at(P, C, b - .5, _a); at(P, C, b, _b);
+    const ox = _b[0] - _a[0], oz = _b[1] - _a[1];
+    if ((ix * ox + iz * oz) / ((Mhypot(ix, iz) * Mhypot(ox, oz)) || 1) < SHARP) return true;
+  }
+  return false;
+}
+// Regional roads only: they are drawn lines with nothing surveyed, and every corner measured so far was on one. Seoul's
+// junctions are fitted to surveyed lanes and its tests hold the path there to centimetres (tests/traffic-snu.mjs,
+// traffic-fork-clearance.mjs), so Seoul is left as it is. Heights and fitted lanes arrive after the road is made: asked every time.
+export const sharpBends = e => e.rb === 1 && !e.ys && !e.fitted && !e.ring ? 1 : 0;
 // motion[0..13]: 0:distance 1:speed 2:dwell 3:stopCooldown 4:x 5:y 6:z 7:tx 8:tz 9:yaw 10:pitch 11:pitchRise 12:matrixPitch 13:matrixYaw
 export function sampleEdgeAt(e, motion, out) {
   const s = motion[0], P = e.pts, C = e.cumLen, clamped = Mmax(0, Mmin(e.L, s));
@@ -521,10 +545,22 @@ export function sampleEdgeAt(e, motion, out) {
   const s0 = C[idx], seg = Mmax(0.01, C[idx + 1] - s0), t = (clamped - s0) / seg;
   const ax = P[idx * 2], az = P[idx * 2 + 1], bx = P[idx * 2 + 2], bz = P[idx * 2 + 3];
   out[0] = ax + (bx - ax) * t; out[1] = az + (bz - az) * t; out[2] = (bx - ax) / seg; out[3] = (bz - az) / seg;
+  const sb = C.length > 2 && sharpBends(e) === 1, h = sb ? Mmin(ROUND, clamped, e.L - clamped) : 0;
+  if (h > .25) {
+    // the mean of the line from h behind to h ahead, and the direction between those two ends
+    const a = clamped - h, b = clamped + h; let k = idx, x = 0, z = 0; while (k > 0 && C[k] > a) k--;
+    for (; k + 1 < C.length && C[k] < b; k++) {
+      const lo = Mmax(a, C[k]), hi = Mmin(b, C[k + 1]); if (hi <= lo) continue;
+      const g = Mmax(.01, C[k + 1] - C[k]), f = ((lo + hi) * .5 - C[k]) / g, w = hi - lo;
+      x += (P[2 * k] + (P[2 * k + 2] - P[2 * k]) * f) * w; z += (P[2 * k + 1] + (P[2 * k + 3] - P[2 * k + 1]) * f) * w;
+    }
+    at(P, C, a, _a); at(P, C, b, _b); const dx = _b[0] - _a[0], dz = _b[1] - _a[1], l = Mhypot(dx, dz);
+    out[0] = x / (2 * h); out[1] = z / (2 * h); if (l > .05) { out[2] = dx / l; out[3] = dz / l; }
+  }
   // A lane away from the road's centre would otherwise jump sideways at
   // every polyline vertex (1 m for a lane 3 m out on a 20 degree bend).
   // Interpolate its normals between midpoints on every road.
-  if (C.length > 2) {
+  else if (C.length > 2 && !sb) {
     const j = idx + (t < .5 ? -1 : 1);
     if (j >= 0 && j + 1 < C.length) {
       // Adjacent arc segments can differ by a factor of twenty.
@@ -540,4 +576,22 @@ export function sampleEdgeAt(e, motion, out) {
   const J = idx ? null : t < .5 ? e.j0 : null, K = idx + 2 < C.length || t < .5 ? null : e.j1, Q = J || K;
   if (Q) { const f = Mmax(0, 1 - (J ? t : 1 - t) * seg / Mmin(10, seg * .5)), x = out[2] * (1 - f) + Q[0] * f, z = out[3] * (1 - f) + Q[1] * f, l = Mhypot(x, z) || 1; out[2] = x / l; out[3] = z / l; }
   if (e.ys) { out[4] = e.ys[idx] + (e.ys[idx + 1] - e.ys[idx]) * t; out[5] = (e.ys[idx + 1] - e.ys[idx]) / seg; }
+}
+
+// Where a road with sharp bends has to be driven slowly: [distance along it, speed, ...], the speed at which the bend pushes
+// sideways with 3.5 m/s2 (the figure the turn curves of junctions use; estimate), never under 4 m/s. Found once a road, by walking
+// the rounded line a metre at a time.
+const _m = [0], _o = [0, 0, 0, 0, 0, 0];
+export function bendSpeeds(e) {
+  if (!sharpBends(e)) return null;
+  const have = e.bv; if (have !== undefined) return have;
+  const out = []; let px = 0, pz = 0, best = 0, bestS = 0;
+  for (let s = 0; s <= e.L; s += 1) {
+    _m[0] = s; sampleEdgeAt(e, _m, _o); const tx = _o[2], tz = _o[3];
+    const k = s ? Math.acos(Mmax(-1, Mmin(1, tx * px + tz * pz))) : 0; px = tx; pz = tz;          // radians a metre
+    if (k > 1 / 40) { if (k > best) { best = k; bestS = s - .5; } }
+    else if (best) { out.push(bestS, Mmax(4, Math.sqrt(3.5 / best))); best = 0; }
+  }
+  if (best) out.push(bestS, Mmax(4, Math.sqrt(3.5 / best)));
+  return e.bv = out.length ? out : null;
 }

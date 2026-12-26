@@ -1,0 +1,19 @@
+{
+  "id": "namhae-bridge-north",
+  "kind": "landmark",
+  "name": "Namhae Bridge, north tower (남해대교 북쪽 주탑)",
+  "files": [
+    "models/heroes/namhae-bridge-north.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.8722517,
+    34.9461397
+  ],
+  "notes": "Spans of 128 + 404 + 128 m and towers of 60.7 m: https://encykorea.aks.ac.kr/Article/E0012279. Form and colour from a photograph of the Korea Tourism Organization (looked at only), position from an aerial view. Estimated: deck level, pier top, cable sag, widths and hanger spacing."
+}

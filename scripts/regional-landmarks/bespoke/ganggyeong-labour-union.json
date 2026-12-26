@@ -1,0 +1,86 @@
+{
+ "hero": {
+  "id": "ganggyeong-labour-union",
+  "name": "구 강경노동조합",
+  "gu": "논산",
+  "lat": 36.161,
+  "lon": 127.014624,
+  "h": 6.67,
+  "exclusionRadius": 10,
+  "exclusionOutline": [
+   [
+    -7.32,
+    5.24
+   ],
+   [
+    -2.98,
+    -8.49
+   ],
+   [
+    7.41,
+    -5.21
+   ],
+   [
+    3.08,
+    8.52
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 7.26,
+ "meta": {
+  "id": "ganggyeong-labour-union",
+  "r": 12,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/ganggyeong-labour-union.glb",
+  "ry": 1.2649,
+  "coll": [
+   [
+    -6.3,
+    6.3,
+    -3,
+    3.6,
+    6
+   ],
+   [
+    -7.2,
+    -1.75,
+    3.6,
+    4.7,
+    0.42
+   ],
+   [
+    -1.35,
+    -1.05,
+    4.55,
+    4.8,
+    2.6
+   ],
+   [
+    1.05,
+    1.35,
+    4.55,
+    4.8,
+    2.6
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.161,
+  127.014624,
+  13,
+  "실제 건물 구 강경노동조합"
+ ],
+ "i18n": {
+  "구 강경노동조합": "Former Ganggyeong Labour Union Hall",
+  "논산": "Nonsan"
+ }
+}

@@ -125,6 +125,19 @@ for (const [name, la, lo] of [['광화문', 37.5716, 126.9769], ['잠실', 37.51
   assert.ok(out && van.length >= 1, '차가 터진다');
 }
 
+// 4-1) 쫓다가 터진 순찰차: 경찰관이 튕겨 나온 빈 차라 다시 내리지 않는다
+{
+  let a = null, n = 0;
+  await chase({ la: 37.5663, lo: 127.0, lvl: 2, secs: 60, plan: () => 14, each(t, R, C) {
+    if (!a && C?.phase === 'box') { a = cops.find(q => q.active && q.pursuit && q.fr && !q.skid && gap(q) < 40); if (a) n = a.spawnN; }
+    if (a && a.condition !== 0) { const m = a.motion; a.condition = Math.min(a.condition ?? 100, 12); if (!globalThis.__koopWear.of(a)) { m[4] = car.pos.x + Math.sin(car.yaw) * 4.6; m[6] = car.pos.z + Math.cos(car.yaw) * 4.6; m[7] = -Math.sin(car.yaw); m[8] = -Math.cos(car.yaw); m[9] = car.yaw + Math.PI; m[1] = car.speed + 2; } }
+    return a?.condition === 0;
+  } });
+  assert.ok(a && a.condition === 0 && a.spawnN === n, '쫓던 순찰차가 터진다'); assert.ok(a.flung, '안에 있던 경찰관이 튕겨 나온다');
+  st.mode = 'walk'; st.pos.set(a.motion[4] + 5, a.motion[5], a.motion[6]); for (let i = 0; i < 120; i++) { T.update(dt, st.pos, null, null); if (i % 20 === 0) await wait(5); assert.ok(!a.ofc || a.spawnN !== n, '터진 차에서 멀쩡한 경찰관이 또 내리지 않는다'); }
+  console.log('a patrol blown up in the chase is left empty');
+}
+
 // 5) 달아난 시간만큼 오르는 ★, 자리 나누기 (가짜 차)
 {
   const mk = (z, x = 0, kind = 'police') => ({ kind, active: true, pursuit: true, fr: 1, len: 4.8, wid: 1.9, spawnN: 1, motion: Object.assign(new Float64Array(14), { 1: 20, 4: x, 6: z, 8: 1 }) });

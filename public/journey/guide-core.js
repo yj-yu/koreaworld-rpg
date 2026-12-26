@@ -36,7 +36,7 @@ export function buildGuide(f) {
     `광역시 ${f.foodCities}곳 시장,먹거리 골목 ${f.food}곳에 들르면 도장 (+${xp(f.reward.food)} XP)`,
     f.dishes ? `그곳 ${f.tasteR}m 안에서 그 고장 요리를 맛보면 맛보기 기록 (처음 +${xp(f.tasteReward.dish)} XP)` : '',
   ], f.dishes ? [[K.taste.label, '맛보기 (운전 중 제외)']] : []);
-  add('rail', '🚄 철도 여행', [`KTX,SRT ${f.railLines}개 노선 역 ${f.railStations}곳: 역으로 순간이동하면 여행 카드가 뜨고 역 근처(${f.railR}m)에서 도장`]);
+  add('rail', '🚄 철도 여행', [`KTX,SRT ${f.railLines}개 노선 역 ${f.railStations}곳: 역에 가면 여행 카드가 뜨고 역 근처(${f.railR}m)에서 도장`]);
   add('markets', '🧺 오일장과 야시장', [
     `오일장 ${f.markets}곳은 날짜 끝자리가 맞는 날 ${f.marketHours[0]}시~${f.marketHours[1]}시에 장이 서요`,
     `야시장 ${f.night}곳은 여는 저녁에만 등과 가판이 생겨요`,

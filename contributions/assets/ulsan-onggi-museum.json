@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-onggi-museum",
+  "kind": "landmark",
+  "name": "Ulsan Onggi Museum (울산옹기박물관)",
+  "files": [
+    "models/heroes/ulsan-onggi-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.279539,
+    35.435146
+  ],
+  "notes": "Plan from an aerial view and OpenStreetMap (ODbL), front from a photo at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=420f07b2-137c-47f4-b837-19012c3a591e, for reference only and not stored. Brick drum, glazed corridor on columns along the square, dark slatted block with a pale crescent, green frame with a giant jar, timber shelters. Estimated: all heights (scaled from the photo), rear walls and windows, colours. No lettering."
+}

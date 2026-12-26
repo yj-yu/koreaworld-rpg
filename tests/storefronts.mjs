@@ -33,6 +33,8 @@ for (const k of Object.keys(KINDS)) for (const width of [2.7, 3.6, 4.5, 6.2]) fo
     const T = [0, 1, 2].map(j => at(W.I[i + j])), n = W.N.slice(W.I[i] * 3, W.I[i] * 3 + 3), lo = Math.min(...T.map(p => p[0])), hi = Math.max(...T.map(p => p[0]));
     // the door stays free from the ground to its top, up to a metre in front of it. The low step and the deck lie in front of every shop
     const y0 = Math.min(...T.map(p => p[1])), y1 = Math.max(...T.map(p => p[1]));
+    // A single sign can span two shop finishes. Even the shallow 7.5 cm trays need a clear face.
+    if (y1 > 3.3 && y0 < 4.12) assert.ok(T.every(p => p[2] <= .06), `${k} covers the sign tray`);
     if (hi > a + .06 && lo < b - .06 && y0 < 2.1 && y1 > .12) assert.fail(`${k} ${width} ${bay}: something stands before the door at ${T}`);
     const [p, q, r] = T, u = q.map((v, j) => v - p[j]), v = r.map((e, j) => e - p[j]), c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     if (W.F[W.I[i] * 3] !== 10 && Math.hypot(...c) > 1e-6) assert.ok(c[0] * n[0] + c[1] * n[1] + c[2] * n[2] > 0, `${k}: a face turned inside out`);

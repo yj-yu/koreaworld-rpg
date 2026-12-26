@@ -15,7 +15,7 @@
 
 **기내 좌석**  일등석 1~2열, 비즈니스석 3~5열, 일반석 6~24열로 총 130석입니다. 출발 전이나 비행 중 통로를 걸어 원하는 줄에서 좌우를 바라보세요. E로 가까운 빈자리에 앉거나 화면에 뜬 좌석 번호를 눌러 앉습니다. 같은 편에 탄 다른 승객이 앉은 자리에는 ×가 표시됩니다. E나 이동 키로 일어날 수 있습니다. 좌석벨트 표시등이 켜지면 빈자리에 자동으로 앉고 꺼질 때까지 이동할 수 없습니다.
 
-각 청사에서 게임용 운항 주기가 120초마다 시작됩니다. 주기 시작 6초 뒤부터 62초가 되기 전까지 탑승구를 통과할 수 있고 102초에 출발합니다. 게이트를 통과했어도 출발 시각까지 기내에 들어가지 못하면 대기실로 돌아갑니다. 제주는 모든 공항을 잇는 환승 거점입니다. 운항표와 이동 속도는 게임 전용이며 실제 항공편 정보와 다릅니다. 군산과 원주에서는 시가지와 겹치는 지상 이동 구간을 생략합니다.
+각 청사에서 게임용 운항 주기가 120초마다 시작됩니다. 주기 시작 6초 뒤부터 62초가 되기 전까지 탑승구를 통과할 수 있고 102초에 출발합니다. 게이트를 통과했어도 출발 시각까지 기내에 들어가지 못하면 대기실로 돌아갑니다. 목적지, 편명의 숫자, 전광판의 출발 시각은 실제 국내선 시각표를 따릅니다(아래 '실제 국내선 시각표'). 120초 탑승 주기와 비행 시간은 게임용 압축입니다. 군산과 원주에서는 시가지와 겹치는 지상 이동 구간을 생략합니다.
 
 Search for a terminal such as `ICN`. Wait at the yellow line for the scanner doors to open. Upstairs, the café is on the left and the charging bar is on the right. The boards show three flights. Check Gate 01 for the destination and departure time in KST. Cross the jet bridge during boarding, turn left into the cabin and wait for automatic departure. After landing and docking, walk back through the bridge to arrivals. To fly manually instead, press F or **Fly as pilot** in the cabin before departure. Take control on the runway with W and Space. Use Shift to pitch down and S to slow down.
 
@@ -25,7 +25,33 @@ Search for a terminal such as `ICN`. Wait at the yellow line for the scanner doo
 
 **Cabin seats**  There are 130 seats across first class (rows 1-2), business (3-5) and economy (6-24). Before departure or in flight, walk to a row and look left or right. Press E for a nearby free seat or tap a seat number. Other passengers appear in their seats and occupied seats show ×. Press E or move to stand. When the seat belt sign comes on, standing passengers take a free seat and must stay seated until the sign goes off.
 
-The jet slows before turning onto the runway. Each game service has a 120-second cycle, offset by terminal. Boarding opens at second 6 and closes at second 62. At second 102 passengers in the cabin depart, and anyone still on the bridge returns to the lounge. Jeju connects all airports. This is a simulated network with accelerated flight times. Gunsan and Wonju skip a gap between disconnected aprons to avoid driving through the town.
+The jet slows before turning onto the runway. Each game service has a 120-second cycle, offset by terminal. Boarding opens at second 6 and closes at second 62. At second 102 passengers in the cabin depart, and anyone still on the bridge returns to the lounge. Destinations, flight digits and the times on the board follow the real domestic timetable (see below). The 120-second gate cycle and the flight times are a game compression. Gunsan and Wonju skip a gap between disconnected aprons to avoid driving through the town.
+
+## 실제 국내선 시각표 / Real domestic timetable
+
+공항에 가까이 가면 `public/data/airports/domestic-flights.json`(8 KB, 압축 3 KB)을 한 번 받습니다. 국토교통부 TAGO 국내항공운항정보를 [iseohyun/transit](https://github.com/iseohyun/transit)이 2026년 12월 23일(수)과 26일(토) 운항편으로 모은 574편입니다. 13개 공항에서 출발하는 36개 노선의 목적지, 출발 시각, 편명 숫자가 들어 있습니다.
+
+- 전광판 첫 줄은 지금 탑승구에 있는 편이고, 아래 두 줄은 시각표에서 그 뒤에 떠나는 실제 편입니다. 사천은 김포행 하루 6편(09:30, 11:05, 12:55, 16:20, 17:55, 19:45), 군산, 포항경주, 양양은 제주행 하루 2편입니다.
+- 게임용 압축: 탑승구는 120초마다 한 편을 태웁니다. 그 편은 지금 한국 시각의 같은 시간대(예: 13시대)에 떠나는 실제 편을 순서대로 돌아가며 고르고, 그 시간대에 편이 없으면 다음에 편이 있는 시간대의 것을 고릅니다. 밤에는 다음 날 첫 편입니다. 그래서 작은 공항에서는 같은 편이 여러 번 탑승합니다. 청사가 둘인 공항은 두 청사가 번갈아 나눠 태웁니다.
+- 추정: 원자료가 평일 하루와 토요일 하루만 담고 있어 평일 편은 월~금, 토요일 편은 주말에 다닌다고 봅니다. 주당 편수(사천~김포 42편, 제주~김포 826편)도 같은 가정으로 센 값입니다. 공휴일은 따로 보지 않습니다.
+- 항공사 이름과 도장은 넣지 않습니다. 편명은 모두 `KO`에 실제 편명의 숫자를 붙입니다.
+- 무안과 원주는 표본에 출발편이 없어 예전 게임 시각표(제주행)를 그대로 씁니다. 국제선은 다루지 않고, 김포와 김해의 국제선 청사도 국내선 시각표로 탑승합니다. 인천의 국내선은 김해와 대구로 가는 환승 전용 편입니다.
+- 같은 편명이 서로 다른 두 시각으로 매일 다닌다고 적힌 편이 6개 있습니다. 원자료 그대로 둡니다.
+
+The table (8 KB, 3 KB compressed) is fetched once when the player comes near an airfield. It holds 574 domestic flights on 36 routes from 13 airports: the Ministry of Land, Infrastructure and Transport TAGO domestic flight information as collected by [iseohyun/transit](https://github.com/iseohyun/transit) for Wednesday 2026-12-23 and Saturday 2026-12-26.
+
+- The first row of the board is the flight at the gate. The two rows below are the real departures that follow it. Sacheon has six flights a day, all to Gimpo. Gunsan, Pohang-Gyeongju and Yangyang have two a day to Jeju.
+- Game compression: the gate boards one flight every 120 seconds. It takes the real flights of the current KST clock hour in turn. In an hour without departures it takes those of the next hour that has some, and at night the first of the morning. A small airport therefore boards the same flight many times. Two terminals of one airport share the flights alternately.
+- Estimated: upstream holds one weekday and one Saturday. Weekday flights are used Monday to Friday and Saturday flights at weekends. Flights a week (42 from Sacheon to Gimpo, 826 from Jeju to Gimpo) are counted the same way. Public holidays are not considered.
+- No airline names or liveries. Every flight is `KO` followed by the digits of the real flight number.
+- Muan and Wonju have no departure in the sample and keep the earlier game timetable to Jeju. International flights are not covered, and the international terminals of Gimpo and Gimhae board the domestic timetable. Domestic flights from Incheon are the transfer services to Gimhae and Daegu.
+- Six flight numbers are listed daily at two different times. They are kept as published.
+
+```sh
+node scripts/fetch-airport-schedules.mjs      # pinned upstream commit to data/transit/domestic-flights.json
+node scripts/bake-airport-schedules.mjs       # --check in tests
+node tests/airports-timetable-data.mjs && node tests/airports-timetable-core.mjs
+```
 
 ## 범위와 근거 / Scope and sources
 

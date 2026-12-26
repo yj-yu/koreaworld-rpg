@@ -1,18 +1,20 @@
 // Temporary bodies are only allocated after an impact. Shared vehicle and
 // scenery geometry belongs to the original layer, never dispose it here.
 import { casualties as CA, harmOf, STREET, RIDER, CABIN, BLAST } from '../life/casualties.js';
-import { keepDoing, loadCitizen, releaseCitizen, POLICE_TOP } from '../npc/citizen-double.js';
+import { keepDoing, loadCitizen, releaseCitizen, POLICE_TOP, SWAT_TOP } from '../npc/citizen-double.js';
 // A change of speed (m/s) that throws the people out of a car: 47 km/h, what a crash into a standing car at about 70 km/h gives. An estimate,
 // and on the hard side: most belted people stay in their seats in a real crash of this size. From JOLT on everybody inside loses health.
 // Thrown out is not the same as collapsed: that takes all the health somebody has left (life/casualties.js).
 export const THROWN = 13, JOLT = 7;
-const SEEN = 80, AWAY = 220, PEOPLE = 8, STAND = 90, READY = 40; // metres to the player, bodies at once, seconds the empty car stands, seconds a burning car keeps its people ready
+const SEEN = 80, CHASE = 180, AWAY = 220, PEOPLE = 8, STAND = 90, READY = 40; // metres to the player, the same for a police car (whoever flees is soon far from the one that burns behind them), metres at which bodies go, bodies at once, seconds the empty car stands, seconds a burning car keeps its people ready
 const part = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
 // Who sits in a street car, [along, left] in metres from its middle. The driver first, the others as often as the seats behind its
 // glass show them (scripts/patches/car-cabin.mjs, estimates), but not the very same ones.
 export function seats(ag) {
   const h = i => part((ag.slot | 0) + i * 7, ag.spawnN | 0), x = ag.wid * .22, L = ag.len;
   if (ag.isBus || ag.kind === 'coach') return [[L * .38, x], [L * .12, -x], [-L * .08, x], [-L * .26, -x]]; // the driver and three of the passengers
+  if (ag.kind === 'swat') return [[L * .22, x], [L * .22, -x], [-L * .2, x], [-L * .2, -x]]; // as many as get out of it on foot (police-foot.js)
+  if (ag.police) return [[.25, x], [.25, -x]]; // a patrol is two officers
   const out = [[.25, x]];
   if (h(1) < .3) out.push([.25, -x]);
   if (L > 3.8 && !(L > 5.6)) { if (h(2) < .18) out.push([-.7, x]); if (h(3) < .22) out.push([-.7, -x]); }
@@ -89,11 +91,11 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
     return body;
   }
   // Whoever has no health left stays in the road until the ambulance has been (life/casualties.js). n: the citizen thrown, key: their health.
-  function lay(b, n, harm, key) {
+  function lay(b, n, harm, key, who = 'driver') {
     if (!n?.d?.acts || CA.hurt(key, harm) > 0) return;
     const { away } = n.d, back = b.done;
     b.n = n;
-    b.ca = CA.collapse({ who: 'driver', key, pos: () => ({ x: b.x, y: b.floor, z: b.z, yaw: b.yaw }),
+    b.ca = CA.collapse({ who, key, pos: () => ({ x: b.x, y: b.floor, z: b.z, yaw: b.yaw }),
       onUp: () => { b.ca = null; b.t = 3.2; }, onAway: () => { b.ca = null; b.t = 5; } });
     b.done = () => { // into the saddle again, as they were
       if (!n.closed && n.d) { keepDoing(n, null); n.pose?.release?.(); n.pose?.(0); n.d.still?.(); n.d.away = away; }
@@ -161,18 +163,19 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
   const crews = new Map(), open = new Map(); // ag -> { n, t, list } bodies got ready, ag -> { n, t } cars nobody is in any more
   const at = () => { const st = globalThis.__game?.st; return st?.mode === 'drive' && st.car?.pos || st?.pos; };
   const from = (x, z) => { const p = at(); return p ? hypot(p.x - x, p.z - z) : 0; };
-  const rides = ag => !(ag.parked || ag.flung || ag.unseated || ag.ofc || ag.emg || ag.em || ag.fr || ag.towed || ag.im?.riderSlots);
+  const rides = ag => !(ag.parked || ag.flung || ag.unseated || ag.ofc || ag.emg || ag.em || ag.fr && !ag.police /* a chase off the lanes: pursuit.js */ || ag.towed || ag.im?.riderSlots);
+  const near = ag => from(ag.motion[4], ag.motion[6]) <= (ag.police ? CHASE : SEEN);
   const outside = ag => !!ag.vacant || !!globalThis.__koopAfterCrash?.cases?.get(ag)?.b?.o.visible; // the driver got out before (after-crash.js, accident.js)
   // A car on fire may blow up in seconds: dress its people now, so that nobody appears late
   function ready(ag) {
-    if (crews.has(ag) || !rides(ag) || from(ag.motion[4], ag.motion[6]) > SEEN) return crews.get(ag);
+    if (crews.has(ag) || !rides(ag) || !near(ag)) return crews.get(ag);
     const crew = { n: ag.spawnN, t: 0, list: [] }, room = PEOPLE - bodies.filter(b => b.out).length;
     const gone = outside(ag);
     seats(ag).forEach((seat, i) => {
       if (!i && gone || crew.list.length >= room) return;
       const n = { o: new THREE.Group() }, id = 'driver-' + ag.model + '-' + ag.slot + '-' + ag.edge?.id + (i ? '-' + i : '');
       n.o.visible = false; scene.add(n.o); crew.list.push({ n, seat, i });
-      load(n, id, ag.police ? POLICE_TOP : null, globalThis.__game);
+      load(n, id, ag.kind === 'swat' ? SWAT_TOP : ag.police ? POLICE_TOP : null, globalThis.__game);
     });
     crews.set(ag, crew);
     return crew;
@@ -187,7 +190,7 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
   }
   // b: the car right after the hit, dv along (nx, nz). In a crash people go on as the car went before it, in a blast they are blown sideways.
   function people(ag, b, dv, nx, nz, boom) {
-    if (!rides(ag) || from(ag.motion[4], ag.motion[6]) > SEEN || !(jolt(ag, dv, boom) || boom || dv > THROWN)) return;
+    if (!rides(ag) || !near(ag) || !(jolt(ag, dv, boom) || boom || dv > THROWN)) return;
     const crew = ready(ag); if (!crew || crew.go) return;
     for (const p of crew.list) if (!p.i && !p.gone && outside(ag)) { p.gone = true; releaseCitizen(p.n); p.n.o.removeFromParent(); } // the driver ran while it burned
     crew.go = { boom, dv, vx: b.vx - nx * dv * .6, vz: b.vz - nz * dv * .6 }; crew.t = 0;
@@ -204,7 +207,7 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
     const body = toss(n.o, { x, y: m[5], z }, { vx: vx * v * .8 + m[8] * out, vz: vz * v * .8 - m[7] * out, vy: boom ? 4.2 + k : min(4.5, 1.6 + dv * .14), spin: 0 },
       m[9] + side * (1 + k), true, () => releaseCitizen(n));
     body.out = true;
-    lay(body, n, 0, keyOf(ag, p.i)); body.sore = !body.ca; body.key = keyOf(ag, p.i);
+    lay(body, n, 0, keyOf(ag, p.i), ag.police ? 'officer' : 'driver'); body.sore = !body.ca; body.key = keyOf(ag, p.i); body.cop = !!ag.police;
     if (body.sore) body.n = n;
     if (n.d.acts) for (let i = 0; i < 3; i++) lies(body, .12); // already limp when first seen, not standing in the air
   }

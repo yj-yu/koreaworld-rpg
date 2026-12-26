@@ -18,6 +18,11 @@ const src = fs.readFileSync('public/app-ext/first-files.js', 'utf8');
 for (const [, f] of src.matchAll(/'((?:data|avatar|avatar-assets|people|npc|models)\/[\w./-]+\.\w+)'/g))
   if (!f.endsWith('traffic-core.fmb')) assert.ok(fs.existsSync('public/' + f), 'missing file ' + f);
 
+const { files } = await import('../public/app-ext/street-files.js');
+assert.ok(files.length > 300);
+for (const f of files) assert.ok(fs.existsSync('public/' + f), 'missing file ' + f + ': run scripts/street-files.mjs again, or take the line out');
+assert.ok(files.reduce((n, f) => n + fs.statSync('public/' + f).size, 0) < 16e6, 'the street list has become too large for a phone line');
+
 const m = await import('data:text/javascript,' + encodeURIComponent(src.replaceAll('import.meta.resolve(url)', 'url')));
 const t0 = performance.now();
 void m.start();

@@ -1,5 +1,5 @@
 // Lotte World Adventure, the indoor park at Jamsil: pale panel walls in steps with four dark window strips each,
-// the green roof and the long glass vault over the hall. The plan is the lot in the city data (OpenStreetMap way
+// the pale roof and the long glass vault over the hall. The plan is the lot in the city data (OpenStreetMap way
 // 636527742). Heights, the vault, strips and frames are estimates from photographs on Wikimedia Commons, which
 // were looked at only. The lettering of the real building is left out. The street side before the south wall has the
 // ground of the pavement, doors that open on it, paving, hedges (estimates) and the mouth of the car park, where
@@ -71,10 +71,10 @@ cell('vault', 312, 0, 124, 116, (u, v, i, j) => {
   const rib = i < 4 || j < 2, line = i % 20.7 < 1.4 || j % 19.4 < 1.4, tone = hash(floor(i / 20.7), floor(j / 19.4) + 9);
   return pair(rib ? [134, 144, 148] : line ? [106, 118, 124] : mix([56, 71, 79], [68, 84, 92], tone), rib || line ? [44, 40, 32] : mix([92, 82, 62], [150, 132, 96], tone));
 });
-// Green roof coat, 20 m square, with laps, stains and paler worn patches.
-cell('green', 312, 120, 124, 116, (u, v, i, j) => {
+// Pale roof sheet as in an aerial view of January 2026 (it was green before), 20 m square, with laps, stains and worn patches.
+cell('sheet', 312, 120, 124, 116, (u, v, i, j) => {
   const n = hash(i >> 4, j >> 4), m = hash(i >> 1, j >> 1), lap = j % 29 < 1;
-  return pair(mix([66, 132, 100], [84, 152, 116], .55 * n + .45 * m).map(c => c * (lap ? .86 : hash(i >> 3, (j >> 3) + 50) > .985 ? .86 : 1)), [5, 10, 7]);
+  return pair(mix([196, 193, 186], [214, 212, 206], .55 * n + .45 * m).map(c => c * (lap ? .86 : hash(i >> 3, (j >> 3) + 50) > .985 ? .9 : 1)), [7, 7, 7]);
 });
 cell('teal', 440, 0, 60, 60, (u, v, i, j) => pair(i % 15 < 1.5 || j % 15 < 1.5 ? [176, 206, 200] : mix([44, 140, 126], [72, 172, 154], hash(i >> 4, j >> 4)), i % 15 < 1.5 || j % 15 < 1.5 ? [30, 36, 34] : [22, 60, 54]));
 // Doors of 2 m each in a lit hall, 12 m by 4.3 m, and the louvres of the roof plant.
@@ -87,7 +87,7 @@ cell('lobby', 0, 132, 248, 84, (u, v, i, j) => {
 cell('concrete', 124, 220, 124, 34, (u, v, i, j) => pair([164, 162, 155].map(c => c * (i % 31 < 1 || j % 17 < 1 ? .84 : .95 + .08 * hash(i >> 2, j >> 2))), [4, 4, 4]));
 cell('grate', 0, 220, 120, 24, (u, v, i, j) => pair(i % 5 < 2 || j % 6 < 1 ? [112, 116, 112] : [46, 52, 50], [6, 7, 7]));
 
-// Block paving, 10/3 m square in the middle of its cell. The pattern runs on round it, so that far away no green of the neighbours gets in.
+// Block paving, 10/3 m square in the middle of its cell. The pattern runs on round it, so that far away no colour of the neighbours gets in.
 cell('paver', 437, 64, 74, 124, (u, v, i, j) => {
   const X = (i + 49) % 56, Y = (j + 24) % 56, row = floor(Y / 7), m = (X + (row % 2) * 7) % 56, line = m % 14 < 1 || Y % 7 < 1;
   return pair(mix([146, 142, 134], [168, 162, 152], hash(floor(m / 14), row)).map(c => c * (line ? .84 : .97 + .06 * hash(X, Y))), [4, 4, 4]);
@@ -155,7 +155,7 @@ ring.forEach((p, i) => {
     if (a * b < 0) o.push(p.map((v, n) => v + (q[n] - v) * a / (a - b)));
     return o;
   });
-  const [m0, , m2] = uv('green'), T = 20;
+  const [m0, , m2] = uv('sheet'), T = 20;
   for (const tri of ShapeUtils.triangulateShape(ring.map(p => new Vector2(...p)), [])) {
     const t = tri.map(i => ring[i]), lo = [0, 1].map(a => floor(min(...t.map(p => p[a])) / T)), hi = [0, 1].map(a => floor(max(...t.map(p => p[a])) / T));
     for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) {

@@ -1,0 +1,76 @@
+{
+ "hero": {
+  "id": "jinan-eoeun-mission-station",
+  "name": "진안성당 어은공소",
+  "gu": "진안",
+  "lat": 35.747133,
+  "lon": 127.483368,
+  "h": 8.71,
+  "exclusionRadius": 16,
+  "exclusionOutline": [
+   [
+    -0.74,
+    13.29
+   ],
+   [
+    -10.9,
+    -4.63
+   ],
+   [
+    -5.52,
+    -9.74
+   ],
+   [
+    4.39,
+    -15.37
+   ],
+   [
+    15.44,
+    4.12
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 458.69,
+ "meta": {
+  "id": "jinan-eoeun-mission-station",
+  "r": 17,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.9,
+  "glb": "models/heroes/jinan-eoeun-mission-station.glb",
+  "ry": 2.0865,
+  "coll": [
+   [
+    -7.75,
+    7.75,
+    -4.45,
+    4.45,
+    8
+   ],
+   [
+    -10.8,
+    10.8,
+    4.45,
+    10.8,
+    2.2
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.747133,
+  127.483368,
+  19,
+  "실제 건물 진안성당 어은공소"
+ ],
+ "i18n": {
+  "진안성당 어은공소": "Eoeun Mission Station, Jinan Catholic Church",
+  "진안": "Jinan"
+ }
+}

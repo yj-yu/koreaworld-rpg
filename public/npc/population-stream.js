@@ -16,7 +16,7 @@ export function populationStream(send, load = readPopulation) {
     if (!t) {
       const want = codeBlock(key), near = sim.head && (blockKey === want ? block : load(want).then(decodeCodes));
       const [bytes, codes] = await Promise.all([load(key), near]);
-      t = decodeTile(bytes);
+      t = decodeTile(bytes, meta);
       if (codes) { sim.put(t.index, codes.get(key)); block = codes; blockKey = want; }
     }
     cache.delete(key);

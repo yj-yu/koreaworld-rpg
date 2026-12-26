@@ -1,0 +1,19 @@
+{
+  "id": "sangju-gyeongcheondae-observatory",
+  "kind": "landmark",
+  "name": "Gyeongcheondae Observatory, Sangju (상주 경천대 전망대)",
+  "files": [
+    "models/heroes/sangju-gyeongcheondae-observatory.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.2439674,
+    36.4582147
+  ],
+  "notes": "Place, roof outline and direction from an aerial view and OpenStreetMap (ODbL), form and colours from a photograph on https://korean.visitkorea.or.kr/. Storey heights and the sides away from the camera are estimated."
+}

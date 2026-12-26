@@ -159,6 +159,7 @@ export function activityFields({ maxEntries, validKey, validString, invalid }) {
     visit: record({ done: map(stamp), best: map(best) }),
     kite: record({ cities: map(stamp), flights: count }),
     fish: record({ log: map(catchRecord), casts: count }),
+    clams: record({ log: map(record({ n: count, best, first: stamp })), digs: count }),
     busk: record({ cities: map(record({ t: stamp, title: name }, first)), heard: count, claps: count }),
     picnic: record({
       days: map(list(value(v => Number.isInteger(v) && v >= 0 && v < 5), 5)),

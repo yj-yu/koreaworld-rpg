@@ -219,9 +219,9 @@ export class LandmarkAssembler {
     ];
   }
   // 회전 가능한 직육면체 (bottom y0 ~ y0+h)
-  box(bucket, cx, y0, cz, w, h, d, ry, hex, bayW = 0, floorH = 0, capBottom = false) {
+  box(bucket, cx, y0, cz, w, h, d, ry, hex, bayW = 0, floorH = 0, capBottom = false, capTop = true) {
     const pt = localPoint(cx, cz, ry);
-    prismFaces(this, bucket, pt, pt, y0, y0 + h, w, d, h, hex, bayW, floorH, true, capBottom);
+    prismFaces(this, bucket, pt, pt, y0, y0 + h, w, d, h, hex, bayW, floorH, capTop, capBottom);
   }
   // 테이퍼 다각기둥 / 원통 / 팔각 타워
   frustum(bucket, cx, y0, cz, rx0, rz0, rx1, rz1, h, segs, ry, hex, bayW = 0, floorH = 0, capTop = true, capBot = false) {
@@ -331,16 +331,16 @@ export class LandmarkAssembler {
     }
   }
   // 한국 전통 곡선 팔작지붕 (현수선 처마 반전 + 단청 공포 3단 + 용마루,추녀마루 + 취두)
-  koreanRoof(cx, y0, cz, w, d, h, ry, tileHex, eaveHex, ridgeHex) {
+  koreanRoof(cx, y0, cz, w, d, h, ry, tileHex, eaveHex, ridgeHex, tileWriter = null) {
     const hw = w * 0.5, hd = d * 0.5;
     const pt = localPoint(cx, cz, ry);
 
     // 3단 단청 공포,서까래 띠 (녹청 평방 + 주홍 창방 + 금빛 공포 포인트)
-    this.box('heritage', cx, y0 - 0.85, cz, w * 0.80, 0.34, d * 0.76, ry, 0x9c2c20);
-    this.box('heritage', cx, y0 - 0.52, cz, w * 0.84, 0.38, d * 0.80, ry, eaveHex);
-    this.box('heritage', cx, y0 - 0.16, cz, w * 0.88, 0.20, d * 0.84, ry, 0xc89d4c);
+    this.box('heritage', cx, y0 - 0.85, cz, w * 0.80, 0.34, d * 0.76, ry, 0x9c2c20, 0, 0, true);
+    this.box('heritage', cx, y0 - 0.52, cz, w * 0.84, 0.38, d * 0.80, ry, eaveHex, 0, 0, true);
+    this.box('heritage', cx, y0 - 0.16, cz, w * 0.88, 0.20, d * 0.84, ry, 0xc89d4c, 0, 0, true);
 
-    const g = this.b.heritage;
+    const g = tileWriter || this.b.heritage;
     const front = this.rgb(tileHex, 1.02);
     const back = this.rgb(tileHex, 0.90);
     // 처마 밑면: 서까래,부연에 칠한 녹청 단청(eaveHex). 예전 0x2a1f1a(짙은 밤색)는 아래를 보는 면이라 낮에도 새까맸음
@@ -370,12 +370,27 @@ export class LandmarkAssembler {
     for (let i = 0; i < nx; i++) strip(b[i + 1], b[i], back, u, 0.92, 0.10);
     strip(b[0], a[0], back, d / 4.5, 0.86, 0.12);
     strip(a[nx], b[nx], back, d / 4.5, 0.86, 0.12);
-    quad(g, a[nx][0], a[0][0], b[0][0], b[nx][0], soffit, w / 4, d / 4);
+    // 기와의 가장자리를 따라 처마 마구리와 공포까지의 밑면을 닫는다. 두께 14cm는 추정값.
+    // 청와대는 전용 기와 골을 그린 후 휘어진 밑면을 두 겹으로 댄다.
+    if (!tileWriter) {
+      const edge = (side, i) => {
+        const p = (side > 0 ? a[i] : b[nx - i])[0];
+        const inner = pt(side * (2 * i / nx - 1) * hw * .84, y0 - .12, side * hd * .8);
+        return [p, [p[0], p[1] - .14, p[2]], inner];
+      };
+      const join = (l, r) => {
+        for (let i = 0; i < 2; i++) quad(g, l[i + 1], r[i + 1], r[i], l[i], soffit, 1, .2);
+      };
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < nx; i++) join(edge(side, i), edge(side, i + 1));
+        join(edge(side, nx), edge(-side, 0));
+      }
+    }
 
     // 용마루 + 양단 취두 장식 + 4개 추녀마루(내림마루) 리브
-    this.box('heritage', cx, y0 + h - 0.12, cz, rw + 1.0, 0.62, 0.78, ry, ridgeHex);
+    this.box('heritage', cx, y0 + h - 0.12, cz, rw + 1.0, 0.62, 0.78, ry, ridgeHex, 0, 0, true);
     for (const side of [-1, 1]) {
-      this.box('heritage', ...pt(side * (rhw + 0.35), y0 + h + 0.25, 0), 0.85, 0.95, 0.85, ry, ridgeHex);
+      this.box('heritage', ...pt(side * (rhw + 0.35), y0 + h + 0.25, 0), 0.85, 0.95, 0.85, ry, ridgeHex, 0, 0, true);
     }
     for (const edge of [b[0], b[nx], a[0], a[nx]]) {
       for (let i = 1; i <= ny; i++) this.beam('heritage', ...edge[i - 1], ...edge[i], 0.26, ridgeHex);
@@ -594,7 +609,7 @@ export class LandmarkAssembler {
 export const {
   HANYANG_GATE_SPECS, DOKRIPMUN_SPEC, GOCHEOK_SPEC, PEACE_GATE_SPEC, CGP_GATE_SPEC,
   BOTANIC_SPEC, DAEHANMUN_SPEC, SEOKJOJEON_SPEC, MYEONGDONG_SPEC, HYPERION_TOWERS,
-  DREAM_FOREST_SPEC, SEOUL_FOREST_SPEC, NMK_SPEC, BOSINGAK_SPEC,
+  SEOUL_FOREST_SPEC, NMK_SPEC, BOSINGAK_SPEC,
   WAR_MEMORIAL_SPEC, DONHWAMUN_SPEC, INJEONGJEON_SPEC, KSPO_DOME_SPEC, NODEUL_SPEC, DMC_MBC_SPEC, TOWER_PALACE_SPEC,
   SEONGSU_TOWERS_SPEC, EUNPYEONG_HANOK_SPEC,
 } = LM.specs;
@@ -677,27 +692,18 @@ export function localFrame(A, ry) {
   return { P, V, box, boxes, col, stairs, R };
 }
 
-// 축정렬 수평 단면(w×d)을 유지한 채 하단 중심(bx,bz)→상단 중심(tx,tz)으로 기울어진 사선 평행육면체 (box()와 동일 감기 순서)
-export function skewBox(A, bucket, bx, bz, tx, tz, y0, y1, w, d, hex, bayW = 0, floorH = 0, capTop = true) {
-  const plane = (x, z) => (u, y, v) => [x + u, y, z + v];
-  const length = Math.hypot(tx - bx, y1 - y0, tz - bz);
-  prismFaces(A, bucket, plane(bx, bz), plane(tx, tz), y0, y1, w, d, length, hex, bayW, floorH, capTop, false);
-}
-
-export function dreamForestElevatorY(el, z) {
-  return el.y0 + (el.y1 - el.y0) * (z - el.z0) / (el.z1 - el.z0);
-}
-
-
 // The builders of these models live outside the bundle, public/landmarks/<id>.js, and each is fetched when the player comes near it.
 // They get their measures and helpers from here. Node reads the same files from the folder.
-const heroLib = () => ({ BOSINGAK_SPEC, BOTANIC_SPEC, CGP_GATE_SPEC, DAEHANMUN_SPEC, DMC_MBC_SPEC, DOKRIPMUN_SPEC, DREAM_FOREST_SPEC, EUNPYEONG_HANOK_SPEC, LandmarkAssembler, NMK_SPEC, NODEUL_SPEC, PEACE_GATE_SPEC, SEOKJOJEON_SPEC, SEOUL_FOREST_SPEC, UV_METRIC, WAR_MEMORIAL_SPEC, WATER_UV, dreamForestElevatorY, localFrame, museumPlatforms, nodeulSteps, peaceGateBlockPts, pointInLocalPoly, skewBox });
+const heroLib = () => ({
+  ...LM.specs, LandmarkAssembler, UV_METRIC, WATER_UV,
+  localFrame, museumPlatforms, nodeulSteps, peaceGateBlockPts, pointInLocalPoly,
+});
 const builder = id => {
   const file = `landmarks/${id}.js`;
   const load = globalThis.process?.versions?.node ? () => import(/* @vite-ignore */ import.meta.url.replace(/\/src\/.*$/, '/public/' + file)) : modelModule(file);
   return modelTask(() => load().then(m => ({ [id]: m.make(heroLib()) })));
 };
-const BUILDERS = Object.fromEntries('bosingak botanic-greenhouse cgp-gate cheongwadae dmc-mbc dokripmun dream-forest-tower eunpyeong-hanok national-museum nodeul-island peace-gate seokjojeon seoul-forest war-memorial'
+const BUILDERS = Object.fromEntries('bosingak botanic-greenhouse cgp-gate cheongwadae dmc-mbc dokripmun eunpyeong-hanok national-museum nodeul-island peace-gate seokjojeon seoul-forest war-memorial'
   .split(' ').map(id => [id, builder(id)]));
 
 // The atlas and the game must use the same set of procedural models.
@@ -705,9 +711,66 @@ export function heroRegionFor(id) { return BUILDERS[id]; }
 
 // 원거리(2.4km~24km) 서울 스카이라인 전용 1-Draw-Call 경량 실루엣 빌더
 const FAR_OP = { f: 'frustum', b: 'box', r: 'ringShell' };
+
+// gen_a56_yongsan_station.py의 선상역사. 원래 15개 자리와 처마 높이는
+// 야간 벽면에 쓰인다. 상판과 연결통로는 그 뒤에 붙여 불을 켜지 않는다.
+function yongsanFarShapes(source) {
+  const ry = source[0][7], V = localPoint(0, 0, ry);
+  const shapes = source.slice(), color = i => source[i][8];
+  const box = (x, z, w, d, bottom, top, hex = 0x84837d, cap = bottom > 0) =>
+    ['b', ...V(x, bottom, z), w, top - bottom, d, ry, hex, 0, 0, cap];
+  // 중앙부는 상판 윗면에 닿는다. 아래에서 보이는 면은 상판에만 둔다.
+  for (const i of [0, 2, 3, 4]) {
+    const shape = source[i].slice();
+    shape[5] += shape[2] - 9.25;
+    shape[2] = 9.25;
+    shapes[i] = shape;
+  }
+  shapes[6] = box(-105, 18, 68, 79, 9, 38, color(6));
+  shapes[7] = box(-105, 72, 54, 29, 9, 34, color(7));
+  shapes[8] = box(36.5, 82.5, 73, 37, 8, 30, color(8), false);
+  shapes[9] = box(-56, 51, 31, 22, 9.25, 22, color(9));
+  shapes[13] = box(-174, -2, 68, 99, 8.2, 17, color(13));
+  shapes[14] = box(103, -4, 44, 111, 8.2, 16, color(14));
+  shapes.push(
+    box(-105, -2, 70, 117, 8.2, 9.25),
+    box(0, -1, 140, 115, 8.2, 9.25),
+    box(-105, -41, 68, 39, 9.25, 33, color(6), false),
+    box(73, 20, 18, 18, 15, 21.8, color(0)),
+    box(-19, 61, 29, 20, 10, 19.6, color(0)),
+    box(34, 52, 48, 25, 10, 18.7, color(0)),
+    box(-56, 68, 31, 12, 21, 22, 0xdbe2eb),
+    box(-55.15, 60.75, 19.9, 9.5, 8.15, 9.25, 0xcbc7be),
+    box(-105, 78, 54, 16, -4, 9, 0x3a3f43),
+    box(36.5, 82.5, 73, 37, -4, 8, 0x3a3f43),
+  );
+  return shapes;
+}
+
+function yongsanSupports(A, ry) {
+  const V = localPoint(0, 0, ry);
+  // build_complex의 각 기둥 열에서 상판 양 끝만 남긴다. 북동쪽 도로와
+  // 맞닿는 마지막 세 열은 안쪽 승강장에 서 있다. 상판과 지면에 묻힌 면은 뺀다.
+  for (let x = -195; x <= 125; x += 32) {
+    // 승강장 중심선의 기울기와 상판 끝에서 띄운 1.2 m는 근경 생성기와 같다.
+    const rear = x < -140 || x > 60 ? -38 - .011 * x : x < -70 ? -59.2 - .014 * x : -57.3;
+    const front = x < -140 ? 34.1 - .005 * x : x > 81 ? Math.min(50.3, 51.9 - .014 * x) : 51.9 - .014 * x;
+    for (const z of [rear, front]) {
+      A.box('glass', ...V(x, -6, z), 1.15, 14.2, .92, ry, 0x9c9a94, 0, 0, false, false);
+    }
+  }
+  // 광장 계단의 54개 단을 원경에서 한 경사면으로 잇는다.
+  const height = (_, v) => .792 + (9.25 - .792) * (.5 - v);
+  A.curvedShell('glass', ...V(-55.15, 0, 80.5), 19.9, 30, 1, 1, 1, ry, height, 0xcbc7be,
+    (u, v) => height(u, v) + 2);
+}
+
 function buildFarSilhouette(id, mat) {
   const A = new LandmarkAssembler();
-  const shapes = LM.farShapes[id];
+  const source = LM.farShapes[id];
+  // 예전 둥근 지붕 자료도 15개지만 세 번째 도형은 절두체다.
+  const yongsan = id === 'yongsan-station' && source?.length === 15 && source[2][0] === 'b';
+  const shapes = yongsan ? yongsanFarShapes(source) : source;
   // gen_a62_jongno_tower.py uses three cores and a hollow upper floor.
   // Work in the same local axes as the near mesh, with the catalog palette.
   if (id === 'jongno-tower' && shapes?.length === 4) {
@@ -763,6 +826,7 @@ function buildFarSilhouette(id, mat) {
         }
       }
     }
+    if (yongsan) yongsanSupports(A, source[0][7]);
   } else if (id === 'hyperion') {
     for (const [cx, cz, w, d, h, dy, ry] of HYPERION_TOWERS) A.box('glass', cx, dy - 5, cz, w, h + 5, d, ry, 0x9db2c6);
   } else if (id === 'gocheok-dome') {
@@ -770,29 +834,11 @@ function buildFarSilhouette(id, mat) {
     const R = LandmarkAssembler.orientPoly(GOCHEOK_DOME_OUTLINE, o.wallK);
     A.polyPrism('glass', R, o.skirt, o.eaveY - o.skirt, 0xc6ccd3, false);
     A.polyDome('glass', R, o.eaveY, o.top - o.eaveY, o.apex[0], o.apex[1], 5, 0xc3cbd4, 0xeef2f6, o.expo);
-  } else if (id === 'dream-forest-tower') {
-    // Use the same shaft height, lower lobby and upper landing at both distances.
-    const o = DREAM_FOREST_SPEC, co = o.core, el = o.elev, dk = o.deck2, lb = o.lobby, p = o.plinth;
-    A.box('glass', (p.x0 + p.x1) / 2, p.skirt, (p.z0 + p.z1) / 2, p.x1 - p.x0, p.top - p.skirt, p.z1 - p.z0, 0, 0xbdbab3);
-    skewBox(A, 'glass', 0, 0, 0, co.leanZ, co.y0, co.y1, co.w, co.d, 0xc9c6bf, 0, 0, false);
-    for (const d of [o.deck1, dk]) {
-      A.box('glass', 0, d.y0 - 0.8, (d.z0 + d.z1) * 0.5, d.w, d.y1 - d.y0 + 0.8, d.z1 - d.z0, d.ry, 0xb7cfdf, 0, 0, true);
-    }
-    skewBox(A, 'glass', el.x, el.z0, el.x, el.z1, el.y0 + lb.h / 2, el.y1, el.w, el.d, 0xc3d8e6, 0, 0, false);
-    A.box('glass', lb.x, lb.skirt, (lb.z0 + lb.z1) / 2, lb.w, el.y0 + lb.h + .35 - lb.skirt, lb.z1 - lb.z0, 0, 0xc0d4e0);
-    const left = o.deck1.w / 2, right = el.x + el.w / 2 + .4;
-    A.box('glass', (left + right) / 2, el.y1 - .5, el.z1 - .3, right - left, 3.7, el.d + 1, 0, 0xd6dade, 0, 0, true);
-    for (const z of o.piers) {
-      // Combine the post and its cap into a single support for the far batch.
-      const head = dreamForestElevatorY(el, z) - 1.1 + .45;
-      A.box('glass', el.x, -2, z, .9, head + 2, .9, 0, 0xbebbb4);
-    }
-    A.box('glass', 0, dk.y1, (dk.z0 + dk.z1) * 0.5, dk.w, o.roofTop - dk.y1, dk.z1 - dk.z0, dk.ry, 0xe4e7ea);
-    A.frustum('glass', 0, o.roofTop, co.leanZ, 0.3, 0.3, 0.1, 0.1, o.mastTop - o.roofTop, 4, 0, 0xd8dde2);
   } else if (id === 'national-museum') {
     const o = NMK_SPEC, { box } = localFrame(A, o.ry);
     for (const w of [o.east, o.west]) box('glass', (w.x0 + w.x1) * 0.5, o.skirt, (w.z0 + w.z1) * 0.5, w.x1 - w.x0, w.h - o.skirt, w.z1 - w.z0, 0xd4cec2);
-    box('glass', -30, 30.0, 6, 76, 5.2, 62, 0xdcd6ca);
+    box('glass', o.court.x, 30, 6, o.court.w + 8, 10, 62, 0xb4bab0);
+    A.dome('glass', ...localFrame(A, o.ry).V(o.dome.x, 40, o.dome.z), o.dome.r, 6.5, o.dome.r, 16, 3, 0x6f8a7a);
   } else if (id === 'kspo-dome') {
     const o = KSPO_DOME_SPEC;
     A.frustum('glass', 0, o.skirt, 0, o.drumR, o.drumR, o.eaveR, o.eaveR, o.eaveY - o.skirt, 16, 0, 0xd4d0c8, 0, 0, false);
@@ -962,7 +1008,8 @@ function buildLandmarkFootprints(lm, gy) {
       const t = (i + .5) * Math.PI / 12;
       return [2.05 * Math.cos(t), f.lz + 2.05 * Math.sin(t)];
     });
-    lm.plat = [{ pts: localFrame(null, o.ry).R(deck), h }];
+    const q = o.basin, pan = s => [[s * q.x0, q.z0], [s * q.x1, q.z0], [s * q.x1, q.z1], [s * q.x0, q.z1]];
+    lm.plat = [{ pts: localFrame(null, o.ry).R(deck), h }, ...[-1, 1].map(s => ({ pts: localFrame(null, o.ry).R(pan(s)), h: q.y }))];
     return [
       localPolyFootprint(x, z, peaceGateBlockPts(-1, -0.35), o.ry, gy + o.bodyTop + 0.65),
       localPolyFootprint(x, z, peaceGateBlockPts(1, -0.35), o.ry, gy + o.bodyTop + 0.65),
@@ -979,17 +1026,6 @@ function buildLandmarkFootprints(lm, gy) {
     // 화강석 기단 회전 폴리곤 충돌 (전면 계단 앞 광장은 보행 개방)
     const o = BOSINGAK_SPEC, hw = o.baseW * 0.5 + 0.25, hd = o.baseD * 0.5 + 0.25;
     return [rotPolyFootprint(x, z, -hw, hw, -hd, hd, o.ry, gy + h)];
-  }
-  if (id === 'war-memorial') {
-    // 평화의 광장을 완전 보행 개방하고 본관,북측 별관,좌우 회랑 날개,6.25 조형탑 기단만 충돌 처리
-    const o = WAR_MEMORIAL_SPEC;
-    return [
-      rotPolyFootprint(x, z, -76, 76, -90, 2, o.ry, gy + h),
-      rotPolyFootprint(x, z, -18, 18, -123, -90, o.ry, gy + 24),
-      rotPolyFootprint(x, z, -73, -62, -2, 101, o.ry, gy + 12),
-      rotPolyFootprint(x, z, 62, 73, -2, 101, o.ry, gy + 12),
-      rotPolyFootprint(x, z, -7.5, 7.5, 76.5, 91.5, o.ry, gy + 19),
-    ];
   }
   if (id === 'changdeokgung-donhwamun') {
     // 실측 모델처럼 가운데 칸만 열려 있다. 닫힌 판문 두 칸(가운데 기둥 줄), 막힌 양 끝 칸, 원기둥이 막는다
@@ -1072,10 +1108,6 @@ function buildLandmarkFootprints(lm, gy) {
     }
     return out;
   }
-  if (id === 'myeongdong-cathedral') {
-    const o = MYEONGDONG_SPEC, r = ([x0, x1, z0, z1], h) => rotPolyFootprint(x, z, x0 - 0.5, x1 + 0.5, z0 - 0.5, z1 + 0.5, o.ry, gy + h);
-    return [r(o.nave, 23), r(o.tran, 23), r(o.choir, 23), r(o.tower, 47)];
-  }
   if (id === 'seokjojeon') {
     // 석조전 본체(베란다 열주선 포함),측면/정면 포티코,서관(OSM 기반 41점 다각형),서단 통로 (정면 계단,분수 정원은 보행)
     const o = SEOKJOJEON_SPEC, t = gy + 17.5, r = ([x0, x1, z0, z1], top) => rotPolyFootprint(x, z, x0, x1, z0, z1, o.ry, top);
@@ -1090,16 +1122,6 @@ function buildLandmarkFootprints(lm, gy) {
       out.push(rotPolyFootprint(x, z, kx - kk.w / 2 - 0.1, kx + kk.w / 2 + 0.1, kk.z - kk.d / 2 - 0.1, kk.z + kk.d / 2 + 0.1, o.ry, gy + kk.h + 0.6));
       out.push(rotPolyFootprint(x, z, Math.min(s * pl.x0, s * pl.x1), Math.max(s * pl.x0, s * pl.x1), -pl.d / 2, pl.d / 2, o.ry, gy + (s < 0 ? .34 : 3.17)));
     }
-    return out;
-  }
-  if (id === 'dream-forest-tower') {
-    // 사선 코어 기단부 로비, 경사 엘리베이터 하부 승강장, 교각 3기만 충돌 (기단 광장 0.3m 단차는 보행)
-    const o = DREAM_FOREST_SPEC, co = o.core, el = o.elev, lb = o.lobby;
-    const out = [
-      makeRectFootprint(x, z, co.w * 0.5 + 0.8, co.d * 0.5, gy + co.y1),
-      makeRectFootprint(x + lb.x, z + (lb.z0 + lb.z1) * 0.5, lb.w * 0.5, (lb.z1 - lb.z0) * 0.5, gy + el.y0 + lb.h + 0.35),
-    ];
-    for (const pz of o.piers) out.push(makeRectFootprint(x + el.x, z + pz, 0.45, 0.45, gy + dreamForestElevatorY(el, pz) - 1.1));
     return out;
   }
   // 서울숲 보행교,호안은 보행 데크/지형 추종이라 충돌 없음 (기본 28m 박스 차단 방지)
@@ -1457,10 +1479,10 @@ export function* landmarkSteps({
   // (빌더 JS 모듈은 브라우저 모듈 캐시에 남으므로 재접근 시 네트워크 없이 즉시 재조립, 머티리얼은 공유라 해제하지 않음)
   // 해제 여유(e.ev, 기본 1500)
   let cutaway = false;
-  let lastTodId = 'noon', dark = 0;
+  let lastTodId = 'noon', dark = 0, eve = 1;
   // Dusk and dawn run into the night: dark goes from 0 to 1 below the horizon.
   const lit = (night, sunset, day = 0) => {
-    const v = lastTodId === 'night' ? night : lastTodId === 'sunset' ? sunset : day;
+    const v = lastTodId === 'night' ? night : lastTodId === 'sunset' ? day + (sunset - day) * eve : day; // eve: floodlight comes up with the lit windows (environment.js mate)
     return v + (night - v) * dark;
   };
 
@@ -1589,7 +1611,7 @@ export function* landmarkSteps({
           if (MM) {
             // Link only the materials that survive merging. Keep this generation
             // detached until its shaders are ready, even if the site is evicted.
-            const merged = MM.mergeLandmarkGlb(parts, gMats);
+            const merged = await MM.mergeLandmarkGlbSoft(parts, gMats);
             grass?.growTurf?.(parts);
             await warmObj(parts);
             if (disposed || gen !== e.nearGen) { disposeGlb(parts); return e; }
@@ -1630,9 +1652,9 @@ export function* landmarkSteps({
           if (e.id === 'seoul-forest' && !e.nearFetched) e.pendingDeck = deck;
           for (const mesh of [...built.children]) e.nearGroup.add(mesh);
           if (e.id === 'peace-gate') {
-            for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.stone;
+            for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.stone || mesh.material === mats.accent;
           }
-          if (e.id === 'botanic-greenhouse' || e.id === 'dream-forest-tower') {
+          if (e.id === 'botanic-greenhouse') {
             for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.accent;
           }
           if (e.id === 'seokjojeon') fountains().then(M => gen === e.nearGen && M.prepareFountains(THREE, e, e.nearGroup, screenTime)).catch(console.warn);
@@ -1669,7 +1691,7 @@ export function* landmarkSteps({
 
   function setTod(preset) {
     if (!preset) return;
-    lastTodId = preset.id || 'noon'; dark = preset.dark || 0;
+    lastTodId = preset.id || 'noon'; dark = preset.dark || 0; eve = preset.lit ?? 1;
     nightGlowTint.value = lit(1, 0);
     if (LM.skyline) farMat.emissive.setScalar(lit(1, .35));
     mats.glass.emissiveIntensity = (preset.glassGlow ?? 0.06) * 1.15;

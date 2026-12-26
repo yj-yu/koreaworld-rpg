@@ -5,6 +5,7 @@ import { joinAnnexes } from './annexes.js';
 import { clearPavilions } from './pavilion-lots.js';
 import { metroBuildings } from './metro-buildings.js';
 import {aewoljeong} from './aewoljeong.js';
+import {isTank,storageTank} from './storage-tank.js';
 import {wolyeongji} from './wolyeongji.js';
 import {paintKey} from '../traffic-ext/paint-key.js';
 import {insideYeoui,yeouiGrade,yeouiPortal} from './yeoui.js';
@@ -16,7 +17,7 @@ import { deckFrame, deckTop, joinDeck, joinHeights } from './han-ramps.js';
 import { deckCap, easeGrade, sadangGrade, supportSpan } from './overpass-grades.js';
 import { deckKey, applyProfile } from './deck-profiles.js';
 import grades from './grades.js';
-import { GIRDER, PANEL as TRUSS, raiseSeaDeck, seaPiers } from './sea-decks.js';
+import { GIRDER, PANEL as TRUSS, raiseSeaDeck, seaPiers, underSeaDeck } from './sea-decks.js';
 import { fitPavement } from './pavement.js';
 import { trimPaths } from './bank-paths.js';
 import * as steelwork from './footbridge-detail.js';
@@ -583,8 +584,8 @@ export function mk(I, b, h) {
       if (p) applyProfile(P,Y,p);
     }
     // Viaducts, bridges and ramps outside Seoul: the heights of the NGII HD road map.
-    if (level && r.b && !(r.f & 128)) level(P,Y,TB[5][0],mouths);
-    if (r.b && r.c<=1) raiseSeaDeck(P,Y,r.w);
+    if (level && r.b && !(r.f & 128) && !underSeaDeck(P)) level(P,Y,TB[5][0],mouths);
+    if (r.b) raiseSeaDeck(P,Y,r.w,r.c);
   };
   f.piers = buildPiers; f.p = piers; f.e = k => DECK[k]; f.cap = deckCap; f.x = P => P.joins || loop(P) || han[15] && donghoArm(P);
   const palaceFootprints=new Set([
@@ -592,7 +593,8 @@ export function mk(I, b, h) {
     '-42.8,-1099.6,8','-724,-338.7,8','-889,-586,12','-892.3,-590.7,16',
     '-836.9,-499.3,22','-904.5,-575.6,44','-912.1,-530.7,8','-921.6,-552.2,8','-888.1,-569.3,16',
   ]);
-  f.pr=(key,P,wall,road,coll)=>{
+  f.pr=(key,P,wall,road,coll,b)=>{
+    if(isTank(b)) return storageTank(b,wall,coll,ht);
     if(key==='11,-13') {
       const site=aewoljeong(P,wall,road,coll,box);
       if(site)pavilion=site;

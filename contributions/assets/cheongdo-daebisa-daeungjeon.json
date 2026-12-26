@@ -1,0 +1,19 @@
+{
+  "id": "cheongdo-daebisa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Daebisa Temple, Cheongdo (청도 대비사 대웅전)",
+  "files": [
+    "models/heroes/cheongdo-daebisa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.93608,
+    35.656318
+  ],
+  "notes": "Main hall of Daebisa in Cheongdo. Documented by the Korea Heritage Service open API (https://www.khs.go.kr, record 1123708340000): 3 by 3 bays, gable roof, thought to date from the 16th century. The Encyclopedia of Korean Culture (E0014449) describes multi-cluster brackets with two steps outwards and tongues that droop slightly. The official photographs show bare timber, lattice doors with diagonal bars, white verse boards, dark red gable boards and low rough stone terraces with two lanterns. Place and heading follow the mapped outline (13 by 12.5 m, eaves). Estimated: bay widths, heights, the count of door leaves at the sides, the rear wall, the terrace levels, which follow the elevation data, and the simplified strokes of the name board."
+}

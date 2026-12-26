@@ -3,11 +3,25 @@
 // Does (x, z) stand on a wall that the city itself gave a shop front? list: colliders of the tile. Such a wall has its own boards, awnings
 //   and doors, so the loose awning set (board, striped awning, two planters) would cover the neighbour's sign (Gasan, 2026-12),
 //   and so would a glass canopy on posts (Noryangjin, 2026-12).
+//   The shop walls of a tile are laid out once (start, direction and length of each wall): a tile's list is made whole by the worker and
+//   swapped whole, and every awning of the tile asks, so reading the keys of every building again for each of them held the frame.
+const shopWalls = new WeakMap();
 export function onShopWall(list, x, z) {
-  return (list || []).some(({ pts: P, tops }) => tops && Object.keys(tops).some(k => {
-    const i = +k * 2, j = (i + 2) % P.length, dx = P[j] - P[i], dz = P[j + 1] - P[i + 1], L = Math.hypot(dx, dz), u = x - P[i], v = z - P[i + 1];
-    return L > 0 && Math.abs(u * dz - v * dx) / L < .8 && u * dx + v * dz > 0 && u * dx + v * dz < L * L;
-  }));
+  if (!list) return false;
+  let w = shopWalls.get(list);
+  if (!w || w.n !== list.length) {
+    w = [];
+    for (const { pts: P, tops } of list) if (tops) for (const k of Object.keys(tops)) {
+      const i = +k * 2, j = (i + 2) % P.length, dx = P[j] - P[i], dz = P[j + 1] - P[i + 1], L = Math.hypot(dx, dz);
+      if (L > 0) w.push(P[i], P[i + 1], dx, dz, L);
+    }
+    w.n = list.length; shopWalls.set(list, w);
+  }
+  for (let i = 0; i < w.length; i += 5) {
+    const dx = w[i + 2], dz = w[i + 3], L = w[i + 4], u = x - w[i], v = z - w[i + 1];
+    if (Math.abs(u * dz - v * dx) / L < .8 && u * dx + v * dz > 0 && u * dx + v * dz < L * L) return true;
+  }
+  return false;
 }
 export default function make(__lib) {
 const { THREE, tex, createLevelPage, attachLevels, assetUrl, pointInPoly, loadGlbGeometries, createGuideSigns, createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, J } = __lib;
@@ -771,7 +785,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
   const settle = (x, y, z) => { const g = coll.surfaceAt?.(x, z, y); return Mabs(g - y) < .5 ? g : y; };
   // One signal cabinet in four stood on the asphalt beside the kerb, some bins on the yellow guiding blocks: these move to the nearest free
   // paving within 2.4 m. One that finds none and has its middle on the road is left out.
-  const SHARE = { 'parcel-locker': .02, 'seoul-postbox': .2 }, LITTER = 'park-litter-bin-illustrative-service-hinges', KERBSIDE = new Set(['seoul-signal-box', 'seoul-hydrant', 'seoul-postbox', 'parcel-locker', LITTER]);
+  const SHARE = { 'parcel-locker': .02, 'seoul-postbox': .2 }, LITTER = 'park-litter-bin-illustrative-service-hinges', TOTEM = 'seoul-subway-totem', KERBSIDE = new Set(['seoul-signal-box', 'seoul-hydrant', 'seoul-postbox', 'parcel-locker', 'seoul-crosswalk-shade', 'bike-rack', TOTEM, LITTER]);
   const guides = new WeakMap(), spots = new Map(), EDGE = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
   const guidesOf = (x, z) => {
     const rows = scene.userData.roadCoverRows?.(Math.floor(x / 500), Math.floor(z / 500));
@@ -779,20 +793,44 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     return rows && guides.get(rows);
   };
   // R: half the width of the prop
-  const offRoad = (x, z, R) => {
+  // mouth: it may stand in front of a crossing, as a shade for those who wait does. The rest leaves the way free (a signal cabinet stood in
+  // the middle of a landing at Sinchon) where there is room within 5 m
+  const offRoad = (x, z, R, mouth) => {
     const key = x + ',' + z, old = spots.get(key);
     if (old !== undefined) return old; // the prop itself is in the collider from now on: decide once
     if (!coll.kindAt) return [x, z];
     const g = guidesOf(x, z), clear = (X, Z, ok) => EDGE.every(([a, b]) => ok(coll.kindAt(X + a * R, Z + b * R)))
+      && !(Mabs((coll.walkEdge?.(X, Z) ?? 9) - 2.35) < .15 + R * .75) // the yellow guide strip (keep-clear.js STRIP)
       && !g?.some(r => { const dx = X - r[0], dz = Z - r[2], c = Mcos(r[3]), s = Msin(r[3]); return Mabs(dx * c - dz * s) < r[5] / 2 + R && Mabs(dx * s + dz * c) < r[6] / 2 + R; });
-    let at = clear(x, z, k => k !== 1) ? [x, z] : null;
-    for (let d = .4; !at && d < 2.5; d += .4) for (let k = 0; k < 8 && !at; k++) {
-      const X = x + Mcos(k * Math.PI / 4) * d, Z = z + Msin(k * Math.PI / 4) * d;
-      if (clear(X, Z, q => q === 2) && !coll.hits?.({ x: X, z: Z }, R)) at = [X, Z];
-    }
+    const find = (most, free) => {
+      if (clear(x, z, k => k !== 1) && free(x, z)) return [x, z];
+      for (let d = .4; d < most; d += .4) for (let k = 0; k < 8; k++) {
+        const X = x + Mcos(k * Math.PI / 4) * d, Z = z + Msin(k * Math.PI / 4) * d;
+        if (clear(X, Z, q => q === 2) && free(X, Z) && !coll.hits?.({ x: X, z: Z }, R)) return [X, Z];
+      }
+    };
+    let at = !mouth && line?.crossing(x, z, 7) && find(5, (X, Z) => !line.crossing(X, Z, 7)) || find(2.5, () => true) || null;
     if (!at && coll.kindAt(x, z) !== 1) at = [x, z];
-    if (g) spots.set(key, at);
+    if (g && (line || !importExt)) spots.set(key, at);
     return at;
+  };
+  // Bike stations and public toilets that stand on a carriageway (roads were drawn again after they were placed: some stood in the middle of
+  // a bus lane): the nearest paving within 30 m that holds the whole of it, clear of the guide strip, of crossings and of other things. null: none, left out.
+  const WIDE = { 'ddareungi-station': [2.7, .95], 'public-toilet': [3.2, 2.2] }, moved = new Map();
+  const ontoPaving = (i, x, y, z, yaw) => {
+    const key = i + ',' + x + ',' + z, old = moved.get(key);
+    if (old !== undefined) return old;
+    if (coll.kindAt?.(x, z) !== 1) return [x, z];
+    const [hx, hz] = WIDE[meta.files[i]], c = Mcos(yaw), s = Msin(yaw), pts = [];
+    for (const u of [0, 1, -1, .5, -.5]) for (let v = -1; v <= 1; v += .25) pts.push([c * u * hx + s * v * hz, c * v * hz - s * u * hx]);
+    const g = line && guidesOf(x, z);
+    for (let d = 1; d <= 30; d += 1) for (let k = 0; k < 24; k++) {
+      const X = x + Mcos(k * Math.PI / 12) * d, Z = z + Msin(k * Math.PI / 12) * d;
+      if (pts.every(([a, b]) => coll.kindAt(X + a, Z + b) === 2) && pts.every(([a, b]) => !(Mabs((coll.walkEdge?.(X + a, Z + b) ?? 9) - 2.35) < .25) && !coll.hits?.({ x: X + a, z: Z + b, y }, .5))
+        && !guidesOf(X, Z)?.some(r => d2(r[0], r[2], X, Z) < (hx + 1) ** 2) && !(line && pts.some(([a, b]) => line.crossing(X + a, Z + b)))) { if (g) moved.set(key, [X, Z]); return [X, Z]; }
+    }
+    if (g) moved.set(key, null);
+    return null;
   };
   // Fences in runs along the kerb and planters in line with the trees (kerb-line.js); the baked places until it is here.
   // Convenience stores on a narrow pavement: the ice cream chest and the water packs of the model (freezer x -1.78, water x 1.75, up to 1 m
@@ -943,6 +981,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     // 거리는 한 번만 재서 정렬(같은 비교값, 안정 정렬이라 순서 같음)
     const bD = [];
     for (const tile of localTiles(px, pz)) for (const r of tile.rows) {
+      if (globalThis.__koopNursery?.(r[1], r[3], .4)) continue; // its own front and yard: props-ext/nurseries.js
       const sign = r[0] === 7, mount = sign && guide.fit?.(r);
       const d = mount ? d2(mount.x, mount.z, px, pz) : d2(r[1], r[3], px, pz);
       if (d < 16e4) {
@@ -984,6 +1023,15 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     // The baked rows do not know every subway canopy: a planter or hydrant that would stand in its walls or on its stairs is left out.
     const exits = (scene.userData.mxSeoul?.() || []).filter(e => d2(e.x, e.z, px, pz) < 16e4);
     const inExit = (x, z) => exits.some(e => { const u = x - e.x, v = z - e.z, c = Mcos(e.yaw), n = Msin(e.yaw); return Mabs(u * c - v * n) < 1.85 && Mabs(u * n + v * c) < 3.05; });
+    // first of all, so that fences and planters see where they stand now
+    for (let j = 0; j < S.length; j++) {
+      const [i, x, y, z, ...r] = S[j];
+      if (!WIDE[meta.files[i]] || d2(x, z, px, pz) > 4e4) continue;
+      for (let n = 0; n < 60 && coll.warmAt?.(x, z, 3) === false; n++) yield;
+      const at = ontoPaving(i, x, y, z, r[0]);
+      if (!at) S.splice(j--, 1); else if (at[0] !== x || at[1] !== z) S[j] = [i, at[0], settle(at[0], y, at[1]), at[1], ...r];
+      if (over()) yield;
+    }
     // What a fence must leave open: bus stops, bike stations, gates of subway exits. The crossings and side streets are in the road itself.
     const FENCE = 10, PLANTER = 24, open = line ? S.filter(a => a[0] === 13 || a[0] === 20) : [];
     const stops = line && globalThis.__game?.busStops?.stops || [], trees = line && streamer.boulevardTrees || [], L = line && globalThis.__game?.streetlights, lamps = L?.lamps || [];
@@ -995,7 +1043,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
     const gates = globalThis.__koopGates?.spots || [], drive = (x, z) => gates.some(g => d2(g.x, g.z, x, z) < g.r * g.r); seenG = globalThis.__koopGates?.version;
     const free = (x, z) => !inExit(x, z) && !drive(x, z) && !open.some(a => d2(x, z, a[1], a[3]) < 16) && !stops.some(s => d2(x, z, s.x, s.z) < 49);
     const goods = line ? S.filter(a => a[0] === 11 || a[0] === 22 || a[0] === 23 || a[0] === 26 || a[0] === 27) : [];
-    const room = (x, z) => !goods.some(a => d2(x, z, a[1], a[3]) < 1.7);
+    const docksAt = open.filter(a => a[0] === 13), room = (x, z) => !goods.some(a => d2(x, z, a[1], a[3]) < 1.7) && !docksAt.some(a => d2(x, z, a[1], a[3]) < 12);
     for (const a of S) {
       if (!(++k & 3) && over()) yield; // an awning asks every wall of its tile (onShopWall): 64 of them took 46 ms
       let [i, x, y, z, ...r] = a;
@@ -1027,9 +1075,10 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
       const own = stands.has(i);
       if (own && inExit(x, z)) continue;
       if (KERBSIDE.has(meta.files[i])) {
-        const at = offRoad(x, z, meta.files[i] === 'parcel-locker' ? .8 : .4);
-        if (!at) continue;
-        put(obS, biS, i, at[0], settle(at[0], y, at[1]), at[1], ...r);
+        const at = offRoad(x, z, meta.files[i] === 'parcel-locker' ? .8 : .4, meta.files[i] === 'seoul-crosswalk-shade' || meta.files[i] === TOTEM);
+        if (!at && meta.files[i] !== TOTEM) continue; // the sign of a subway exit is never left out
+        if (at) [x, z] = at;
+        put(obS, biS, i, x, settle(x, y, z), z, ...r);
         continue;
       }
       if (keep && meta.files[i] === STORE && d2(x, z, px, pz) < 4e4) {
@@ -1073,7 +1122,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
   const rebuild = (px, pz, sync) => { gen = rebuildGen(px, pz); step(sync); };
   function step(sync) {
     sliceT = performance.now();
-    while (gen) { const r = gen.next(); if (r.done) { gen = null; break; } if (!sync) break; }
+    while (gen) { const r = gen.next(); if (r.done) { gen = null; break; } if (!sync && performance.now() - sliceT >= (globalThis.__koopWork?.extra || 0)) break; } // a step per frame, more behind the loading screen
   }
 
   return {
