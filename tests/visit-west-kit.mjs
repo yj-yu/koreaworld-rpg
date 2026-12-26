@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
 
 const PUBLIC = path.join(import.meta.dirname, '../public');
 const context = new Proxy({}, { get: (t, k) => t[k] ?? (() => ({ addColorStop() {} })), set: (t, k, v) => { t[k] = v; return true; } });
 globalThis.window ||= globalThis;
-globalThis.document ||= { createElement: () => ({ width: 0, height: 0, style: {}, append() {}, remove() {}, setAttribute() {}, getContext: () => context }), body: { classList: { contains: () => false }, append() {} }, head: { append() {} }, getElementById: () => null };
+globalThis.document ||= { baseURI: pathToFileURL(PUBLIC + '/').href, createElement: () => ({ width: 0, height: 0, style: {}, append() {}, remove() {}, setAttribute() {}, getContext: () => context }), body: { classList: { contains: () => false }, append() {} }, head: { append() {} }, getElementById: () => null };
 globalThis.fetch = async url => { const f = path.join(PUBLIC, String(url)); return { ok: fs.existsSync(f), json: async () => JSON.parse(fs.readFileSync(f, 'utf8')) }; };
 
 const { makeKit } = await import('../public/visit/kit.js');
@@ -36,6 +37,22 @@ export function game({ x = 0, z = 0, ground = () => 0, hour = 11, tempC = 3, lan
 function floorOf(e, p, x, z) {
   const lx = x - e.x, lz = z - e.z; let inside = false; for (let i = 0, j = p.pts.length - 1; i < p.pts.length; j = i++) { const [a, b] = p.pts[i], [c, d] = p.pts[j]; if (b > lz !== d > lz && lx < (c - a) * (lz - b) / (d - b) + a) inside = !inside; }
   if (!inside) return -Infinity; const s = p.slope; return e.y + (s ? s[0] + s[1] * (lz + s[2]) + (s[3] || 0) * (lx + (s[4] || 0)) : p.h);
+}
+
+let korea = null;
+/** what the streamed map has round a point: { buildings, roads } within reach, clear: metres to the nearest wall */
+export async function mapped(x, z, reach = 40) {
+  if (!korea) {
+    const { createKoreaStreamer } = await import('../src/korea-stream.js'), { decodeChunk } = await import('../src/chunk-format.js'); await import('../scripts/lib/world-static.mjs'); await import('../scripts/lib/han-river.mjs');
+    const was = globalThis.fetch; globalThis.fetch = async url => { const f = path.join(PUBLIC, String(url).replace(/^\.?\//, '')); if (/^https?:/.test(url) || !fs.existsSync(f)) return new Response(null, { status: 404 }); return new Response(fs.readFileSync(f)); };
+    const kr = createKoreaStreamer({ scene: null, manifest: JSON.parse(fs.readFileSync(path.join(PUBLIC, 'chunks/manifest.json'), 'utf8')), assetUrl: p => p, seoulOv: null, seoulTilesByNum: new Map() }); await kr.readyP; const chunks = new Map();
+    korea = async (tx, tz) => { const k = tx + ',' + tz; if (!chunks.has(k)) chunks.set(k, decodeChunk((await kr.buildChunk(tx, tz)).raw)); return chunks.get(k); };
+  }
+  const pairs = p => Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2], p[i * 2 + 1]]), to = ([a, b], [c, d]) => { const t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2 || 1))); return Math.hypot(a + (c - a) * t - x, b + (d - b) * t - z); };
+  const buildings = [], roads = []; for (const dx of [-1, 1]) for (const dz of [-1, 1]) { const c = await korea(Math.floor((x + dx * reach) / 500), Math.floor((z + dz * reach) / 500)); for (const b of c.buildings) if (!buildings.includes(b)) buildings.push(b); for (const r of c.roads) if (!roads.includes(r)) roads.push(r); }
+  let clear = Infinity, road = Infinity; for (const b of buildings) { const P = pairs(b.pts); let inside = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { clear = Math.min(clear, to(P[i], P[j])); if (P[i][1] > z !== P[j][1] > z && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) inside = !inside; } if (inside) clear = -1; if (clear < 0) break; }
+  for (const r of roads) { const P = pairs(r.pts); for (let i = 1; i < P.length; i++) road = Math.min(road, to(P[i - 1], P[i]) - r.w / 2); }
+  return { clear, road, buildings, roads };
 }
 
 /** builds a place and lets it run until its mesh is there */
