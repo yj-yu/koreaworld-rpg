@@ -21,10 +21,13 @@ struct Survey
         if (V.Tags[0]==2.25f) { LineX=(Alpha-.5f)*128; return; }
         if (V.Tags[0]<10 || G<.125f || G>=.1875f) return;
         const float Style=(G-.125f)*4194304.f, Paint=Alpha*16777216.f;
-        if (Style!=std::floor(Style) || Paint!=std::floor(Paint)) return;
+        const float Kerb=Style-std::floor(Style);
+        if ((Kerb!=0 && Kerb!=.25f) || Paint!=std::floor(Paint)) return;
         const auto Code=std::uint32_t(Style), Dashes=std::uint32_t(Paint);
         LineX=float((Code&511u)+((Dashes>>22u)<<9u));
-        LineY=float((Code>>9u)+512u);
+        // Keep the web sign above the nine high style bits. Even the
+        // largest signed line code (1535) still fits in a half exactly.
+        LineY=float((Code>>9u)+(Kerb!=0 ? 1024u : 512u));
         MarkX=float(Dashes&2047u);
         MarkY=float((Dashes>>11u)&2047u);
         G=.5f*(R+B);
