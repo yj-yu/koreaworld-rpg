@@ -50,7 +50,7 @@ async function kit(T, gl) {
   edge.set([-6.5, 1, 0, 5, 1, 0, 1, 4 | 1 << 4 | 2 << 6 | 3 << 8], 0);
   const u = {
     uTrace: n(0), uFrontage: n(null), uRain: n(0), tScanTint: n(noiseTexture(T, 1)), tScanRelief: n(noiseTexture(T, 2)), uScans: n(0),
-    tTurf: n(noiseTexture(T, 3)), uTurf: n(0), tStreetGrain: n(noiseTexture(T, 4)), uStreetGrain: n(0), tStreetWear: n(noiseTexture(T, 5)), uStreetWear: n(0), tRoadAge: n(noiseTexture(T, 9)), uRoadAge: n(0), tLots: n(lots(T)), tWall: n(wall(T)), tSea: n(seaMap(T)), uSea: n(new Float32Array(16)),
+    tTurf: n(noiseTexture(T, 3)), uTurf: n(0), tStreetGrain: n(noiseTexture(T, 4)), uStreetGrain: n(0), tStreetWear: n(noiseTexture(T, 5)), uStreetWear: n(0), tRoadAge: n(noiseTexture(T, 9)), uRoadAge: n(0), tLots: n(lots(T)), tWall: n(wall(T)), tSea: n(seaMap(T)), uSea: n(new Float32Array(20)),
     tSeoulNight: n(noiseTexture(T, 6)), uTime: n(12.34), uNight: n(0), uSkyTint: n(new T.Color(.45, .66, .85)), uWindowRates: n([.3, .4, .5, .6]), uWet: n(0), uSnow: n(0), uSnowAge: n(0),
     uHo: n(new Float32Array(128)), uSZ: n(new Float32Array(96)), uR01O: n(new T.Vector3(0, 0, 8192)), uShopEdge: n(edge), uMetroOpening: n(new Float32Array(8)),
     uSgT: n(new T.Vector3(2.3, 1.75, .85)), uSgA: n(.5), uSnowL: n(new T.Vector2(9999, 0)), uR01Walk: n(0), tR01WalkA: n(noiseTexture(T, 7, true)), tR01WalkN: n(upright(noiseTexture(T, 8))), uPlazaOrigin: n(new T.Vector2(-60, 0)),

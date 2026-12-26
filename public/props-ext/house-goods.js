@@ -17,6 +17,7 @@ import { isBldg } from './alley-life.js';
 import { toGeometry } from '../props/shop-alley-kit.js';
 import * as S from '../props/shop-alley-shapes.js';
 import { bareAt } from '../lib/tree-season.js';
+import { onNursery } from './nursery-places.js';
 
 const { abs, floor, hypot, min, max, atan2, sin, cos, PI } = Math;
 export const R = 85, R_LOW = 55, CLEAR = 2.3, ON_ROAD = [.5, .25]; // [lane of class 5 or 6, class 4]
@@ -204,6 +205,7 @@ export function createHouseGoods(scene, { stairs, blocked }) {
       let done = true, houses = 0, things = 0;
       const night = nightOf(dayNo, h), free = (x, z, nx, nz, deep) => { for (let d = deep + .4; d <= deep + CLEAR; d += .45) if (blocked(coll, x + nx * d, z + nz * d, .12, H(x, z) + .1)) return false; return true; };
       const at = (sg, sh) => (part, x, z, nx, nz, deep) => {
+        if (onNursery(x, z, .3)) return null;
         const [half] = SIZE[part], [d, c] = laneAt(sg, x + nx * deep, z + nz * deep);
         if (d < -ON_ROAD[c > 4 ? 0 : 1]) return null;
         if (doors.some(q => hypot(q[0] - x, q[1] - z) < q[2] + half) || sh.some(q => hypot(q[0] - x, q[1] - z) < 3.2) || stairs(x, z, half)) return null;

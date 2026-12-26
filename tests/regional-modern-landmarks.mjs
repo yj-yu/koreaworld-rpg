@@ -75,7 +75,13 @@ function checkSite(e) {
   });
   assert.equal(hits.length, museum ? 2 : 1, id + ' changed neighbours');
   assert.equal(hits.filter(b => pointInPoly(x, z, b.pts)).length, 1, id + ' anchor outside source building');
-  if (museum) assert.deepEqual(hits.map(b => b.h).sort(), [33, 35], 'exhibition hall and linked wing');
+  if (museum) {
+    // Address each source footprint separately. They overlap near the wing's centre.
+    // The source heights are estimates, independent of the model's roof and walking surfaces.
+    const heightsAt = (u, v) => hits.filter(b => pointInPoly(x + u, z + v, b.pts)).map(b => b.h);
+    assert.deepEqual(heightsAt(0, 0), [35], 'exhibition hall at the museum anchor');
+    assert.deepEqual(heightsAt(-10, -84), [13], 'linked wing north of the hall');
+  }
 }
 
 // Start facing inward from a local approach and use the real walking capsule.

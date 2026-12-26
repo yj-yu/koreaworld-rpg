@@ -262,17 +262,10 @@ export function surround(T,obj,name,source,surface,garden){
     for(const z of [-56,-40,-19,-6,17,35,52])tree(-106,z,12+Math.sin(z)*2);
   }
   if(name==='gwanghwamun'){
+    // 월대 계단과 돌난간은 광장 모델의 보행 경사면에 맞춰 만든다 (scripts/gwanghwamun/woldae.mjs).
     for(const a of both){
       pave(a*20,28,10,28,9,24,0x899050,.085,0);
-      for(let j=0;j<4;j++)pave(a*8.3,39+j*.62,7.2,.62,7,1,stone,.30-j*.074);
       rail(a*10.4,11,3,2.15,true);
-      for(let j=0;j<10;j++){
-        const z=12+j*3,x=12.65*a,h=H(x,z);
-        box(x,h+.02,z,.35,.72,.35,stone);
-        round(x,h+.48,z,.37,.21,.37,stone);
-        const m=box(x,h+.42,z+1.5,.22,.16,3.04,stone);
-        m[9]=H(x,z+3)-h;m[13]+=m[9]/2;
-      }
       for(const [x,z,h] of [[37,-7,8],[45,-11,9],[54,-8,8]])tree(a*x,z,h,'pine');
     }
   }

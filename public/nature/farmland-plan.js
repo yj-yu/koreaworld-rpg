@@ -249,3 +249,7 @@ export function probes(p) {
   }
   return out;
 }
+
+// Reed marsh of Suncheon Bay, which the land cover map takes for farmland: [x0, z0, x1, z1] round the rings of public/props/wetlands-data.js
+export const MARSH = [[46930, 297279, 47137, 297519], [47164, 297575, 47503, 297908], [47207, 297000, 47620, 297611], [47187, 296745, 47526, 297283]];
+export const inMarsh = (x, z) => MARSH.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);

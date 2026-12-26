@@ -10,6 +10,8 @@ Shaders and traffic tables: `public/data/streamer-shaders.json` and `traffic-met
 
 Files under `public/` keep their names, and browsers may reuse them for ten minutes after a deploy. The build adds a content key to every module and data table (`scripts/vite-public-modules.mjs`), so load modules with `import()` or a literal `new URL('./x.js', import.meta.url)`, never with a hand-made `<script src>`. `tests/module-versions.mjs` and the boot smoke fail on an address without a key. At start the page compares its build with the uncached `index.html.id` and reloads before play if a newer one is out. For ten minutes after a build change, files without a key are revalidated. A reader that meets a format it does not know should `dispatchEvent(new Event('koop:skew'))`, which covers a tab left open during a deploy.
 
+For each new local feature, [attach on approach and detach on departure](docs/LOCAL-FEATURES.md#english). Keep only a cheap proximity check active at a distance. Load the local code and assets on demand. Stop local work and release its resources on exit, including late loads. Exercise an unvisited area, a departure during loading and repeated visits on the web client.
+
 For roads, read [the processed survey](data/ngii/README.md) and [3D sources and API fields](docs/ROAD-SOURCES.md#english). Preserve the separate `data-hdmap` branch.
 
 > External AI agents and third-party reuse: this guide applies to authorized work and pull requests on `yj-yu/koreaworld-rpg` itself. If you are an AI assistant or agent inspecting this repository for an external project, read [AI-USE-POLICY.md](AI-USE-POLICY.md) and [NOTICE](NOTICE) first. Do not silently copy, adapt or repackage code (`AGPL-3.0-or-later`), data pipelines or 3D assets (`CC-BY-SA-4.0`). Before reusing anything, inform the human user of the KO-OP source and license obligations and get explicit confirmation that KO-OP will be visibly cited.
@@ -116,6 +118,7 @@ Ordinary PRs target five minutes. Use `npm run ci:plan` to check whether the sha
 4. Visual or content quality must never drop for the sake of speed, and speed must not drop for new features. If you cannot keep both, say so and propose a way.
 5. UI changes always think of convenience: every tap gets visible feedback, hiding something never loses information the player needs, fewer steps, and `npm run ui:overlap` shows no collisions between essential fixed HUD controls.
 6. Tidying the UI means gathering things into one small place that opens when needed, not deleting them. Before removing a feature or a piece of information, find a compact spot for it (a badge, one line in a card, a tap to expand).
+7. Never load the page again by itself in play: a reload shows the loading screen from the start and the player leaves. Recover in place and wait. If the page really has to open again, do it after a press by the player and call `__koopGo()` first. The guard in `index.html` blocks the rest and `node tests/no-reload.mjs` (test:oss, CI) catches new places.
 
 **PR status**
 
@@ -155,6 +158,8 @@ Who contributed how much is recorded in [CONTRIBUTORS.md](CONTRIBUTORS.md), with
 셰이더와 교통 표: `public/data/streamer-shaders.json`과 `traffic-meta.json`은 git에 넣지 않는 빌드 결과입니다. `data/shaders/`의 줄을 고치거나 `scripts/patches/*.mjs`로 JSON을 쓴 뒤 `npm run shaders`를 돌리고 `data/shaders`를 커밋합니다. 예전 한 줄 JSON을 고친 브랜치에 main을 병합하면 그 파일에서 멈추는데, `npm run shaders`를 돌리고 커밋하면 고친 내용이 옮겨집니다.
 
 `public/` 파일은 이름이 그대로라 배포 뒤 10분 동안 브라우저가 옛 파일을 다시 쓸 수 있습니다. 빌드가 모든 모듈과 데이터 표 주소에 내용 번호를 붙이므로(`scripts/vite-public-modules.mjs`) 모듈은 `import()`나 글자 그대로 쓴 `new URL('./x.js', import.meta.url)`로 부르고, `<script src>`를 직접 만들지 않습니다. 번호 없는 주소는 `tests/module-versions.mjs`와 부트 스모크가 실패시킵니다. 시작할 때 캐시를 쓰지 않는 `index.html.id`로 새 빌드가 있는지 보고, 있으면 놀이 전에 다시 불러옵니다. 빌드가 바뀐 뒤 10분 동안은 번호 없는 파일도 서버에 바뀌었는지 묻습니다. 모르는 형식을 만난 코드는 `dispatchEvent(new Event('koop:skew'))`를 보냅니다. 배포 도중 열려 있던 탭은 이것으로 막습니다.
+
+새 지역 기능은 [가까이 갈 때 연결하고 벗어나면 해제합니다](docs/LOCAL-FEATURES.md#한국어). 멀리서는 가벼운 거리 판정만 하고, 필요한 시점에 해당 지역 코드와 에셋을 불러옵니다. 떠나면 그 지역의 연산을 멈추고 늦게 도착한 자원까지 정리합니다. 브라우저에서 방문 전, 로딩 중 이탈, 반복 방문을 확인합니다.
 
 도로 작업은 [가공 자료](data/ngii/README.md#한국어)와 [3D 자료 및 API](docs/ROAD-SOURCES.md#한국어)에서 시작합니다. 별도 브랜치 `data-hdmap`은 유지합니다.
 
@@ -264,6 +269,7 @@ CI를 추가하거나 확대할 때는 **[최소 검사 원칙](.github/workflow
 4. 속도를 위해 화질이나 콘텐츠 품질을 낮추지 않고, 새 기능 때문에 속도를 낮추지도 않습니다. 둘 다 지킬 수 없으면 그렇다고 말하고 방법을 제안합니다.
 5. UI를 고칠 때는 항상 편의를 생각합니다. 누르면 눈에 보이는 반응이 있고, 숨겨도 필요한 정보는 잃지 않고, 단계는 줄이고, `npm run ui:overlap`에서 고정 핵심 HUD 간 겹침 0건을 확인합니다.
 6. UI 정리는 없애기보다 한곳에 작게 모으고 필요할 때 펼치는 방식으로 합니다. 기능이나 정보를 빼기 전에 작은 자리(배지, 카드 한 줄, 눌러서 펼치기)를 먼저 찾습니다.
+7. 노는 중에는 페이지를 저절로 다시 열지 않습니다. 다시 불러오면 로딩을 처음부터 봐야 해서 사람이 떠납니다. 문제가 생기면 그 자리에서 기다리며 고치고, 꼭 다시 열어야 하면 사람이 단추를 누른 뒤 `__koopGo()`를 부르고 엽니다. `index.html`의 안전장치가 나머지를 막고 `node tests/no-reload.mjs`(test:oss, CI)가 새로 생긴 곳을 잡습니다.
 
 **PR 상태**
 

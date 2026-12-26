@@ -2,7 +2,7 @@
 // the bags on their shoulders. The shares follow npc/walk-style.js (scarfShare, beanieShare, maskShare), so the street has what
 // the earlier people had; who wears them is an estimate. Plain node: node tests/people-winter-extras.mjs
 import { citizenAvatar } from '../public/npc/citizen-avatar.js';
-import { lookFrom } from '../public/people/wardrobe.js';
+import { lookFrom, hoodShare } from '../public/people/wardrobe.js';
 import { apart, castLooks, memberFor, outerKind } from '../public/people/walkers.js';
 import { lookFor } from '../public/npc/citizen-avatar.js';
 import { beanieShare, maskShare, scarfShare } from '../public/npc/walk-style.js';
@@ -47,6 +47,22 @@ ok(share(mild, 'scarf') === 0 && share(mild, 'beanie') === 0 && share(summer, 's
 ok(share(summer, 'mask') > .02 && share(summer, 'mask') < mask, `fewer masks out of winter (${pct(share(summer, 'mask'))})`);
 // the same people: whoever wears a mask in summer wears it in winter too (one draw of the dice, a larger share)
 ok(summer.every((p, i) => !has(p, 'mask') || has(cold[i], 'mask')), 'a mask does not come off because it got colder');
+
+// ---- hoods: a padded jacket's hood is up on a few heads in frost, on more in hard frost and in falling snow (wardrobe.js HOOD_UP, estimates)
+{
+  const padded = p => /^puffer(-long|-short)?$/.test(over(p)), hooded = list => list.filter(p => has(p, 'hood')), of = list => hooded(list).length / list.filter(padded).length;
+  const five = street({ season: 'w', temp: -5 }), snow = street({ season: 'w', temp: -5, wet: true }), ten = street({ season: 'w', temp: -10 });
+  ok(Math.abs(of(five) - hoodShare(-5, false)) < .02 && of(five) > .03 && of(five) < .1, `at 5 below zero ${pct(of(five))} of padded jackets have the hood up (the rule says ${pct(hoodShare(-5, false))}): a few, as in a Seoul street`);
+  ok(of(ten) > of(five) * 1.4 && of(snow) > of(five) * 2.2 && of(snow) < .25, `more in hard frost (${pct(of(ten))}) and in falling snow (${pct(of(snow))})`);
+  ok(hooded(cold).length === 0 && hooded(mild).length === 0 && hooded(summer).length === 0 && hoodShare(1, false) === 0 && hoodShare(15, true) === 0, 'none at one degree above zero, in spring or in summer');
+  ok([five, snow, ten].every(l => hooded(l).every(p => padded(p) && p.job !== 'worker')), 'only on padded jackets, never over a work vest');
+  ok([five, snow, ten].every(l => hooded(l).every(p => p.look.props.filter(x => /^(beanie|cap|bucket-hat|beret|helmet|straw|hood)$/.test(x.name)).length === 1 && !has(p, 'headphones'))), 'never over a knitted hat, a cap or headphones');
+  const lin = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(x => (x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)), same = p => { const c = lin(p.look.props.find(x => x.name === 'hood').colour), t = p.look.wear.at(-1).tint; return c.every((x, i) => Math.abs(x - Math.min(1, t[i] * [.6, .585, .565][i])) < .012); };
+  ok(hooded(snow).length > 50 && hooded(snow).every(same), 'the hood has the colour of its jacket');
+  ok(five.every((p, i) => !has(p, 'hood') || has(snow[i], 'hood')) && five.every((p, i) => has(p, 'beanie') === has(snow[i], 'beanie') && has(p, 'scarf') === has(snow[i], 'scarf')), 'whoever has it up in dry frost keeps it up in snow, and nobody else changes hat or scarf for it');
+  // the rest of everybody stays who they were before hoods: same clothes, same other extras
+  ok(five.every(p => p.look.props.filter(x => x.name !== 'hood').every(x => x.name && x.colour)), 'the other extras are untouched');
+}
 
 // ---- bags
 const men = cold.filter(p => p.arch === 'kr-youth-m'), pack = share(men, 'backpack'), sling = share(men, 'crossbody');

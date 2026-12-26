@@ -1,0 +1,19 @@
+{
+  "id": "dalseong-taegojeong",
+  "kind": "landmark",
+  "name": "Taegojeong House, Dalseong (달성 태고정)",
+  "files": [
+    "models/heroes/dalseong-taegojeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.416749,
+    35.911149
+  ],
+  "notes": "House modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 554, 1122205540000: 4 by 2 bays, rebuilt in 1614, floored hall in the two east bays, rooms and kitchen in the two west bays, railing at the hall front, plank doors assumed by the record at its side and back. Base stones, winged brackets and the lean-to skirt on the room side follow the Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0058876). Timber colours, shutters, steps and signboards are read from the official photographs. Placed on the mapped outline nearest to the official point (19 m away, 14 m long, drawn only 5 m deep), which is an inference. Estimated: bay widths, heights, terrace levels, garden wall and the strokes on the signboards."
+}

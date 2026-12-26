@@ -33,8 +33,9 @@ w2=t45Sample(wCl.x,wCl.y,wCl.z-83);\
 if(wWs>.5){\
 vec3 bC=vColor.rgb;\
 float wOv=step(5500.,vR01D)*(1.-step(8500.,vR01D)),rb=(bC.r-bC.b)/max(bC.r+bC.g+bC.b,1e-4);\
-int wPt=wOv>.5?int(mod(vR01D,1000.)*.1+.5):0;
 // Registered buildings may name their window pattern: the tens of the cladding code (src/worker-init-data.js).
+// Round before taking the remainder. Interpolated 5999.999 must give pattern 0, never 100.
+int wPt=wOv>.5?int(vR01D*.1+.5)%100:0;
 wA=wPt>8?8:wPt>0?wPt-1:wOv>.5?(vR01D<6500.?6:vR01D<7500.?1:4):(rb<-.055?cladClass(rb):rb<.018?5:rb<.048?3:rb<.088?1:rb<.125?2:4);\
 if(wOv<.5){\
 int rA;\
@@ -199,6 +200,32 @@ wQt=1.;\
 }\
 }\
 if(uR01Fac>.5&&isR<.5&&(wA==3||wKind<0.&&wA==1))wlC*=r02Pl(wqM,wqX,wqY);\
+/* ground storey */
+// Homes with rendered or pale walls: in about three of five the street side of the ground storey is clad in granite slabs or
+// brick (brick only under single windows, never between ribbon windows), up to a pale moulding at the first floor. Shares and
+// colours are estimates. Blank side walls stay render, as they do in reality.
+if(fl<1.&&wOv<.5&&wCl.w!=1&&wA!=0&&wA!=4&&wA!=6&&min(bC.b,wBk.b)>.26&&t45Sample(wCl.x,-71,11)<.62){
+float m=t45Sample(wCl.x,-71,13),n=fract(m*37.);
+bool band=wFu.y>.945;
+if(!band&&(wA!=1||m<.4)){
+wlC=(n<.45?vec3(.40,.388,.365):n<.72?vec3(.185,.18,.172):vec3(.40,.34,.285))*st;
+wKind=.5;
+wRg=.72;
+wMt=.03;
+}else if(!band){
+wBk=n<.5?vec3(.185,.098,.066):n<.8?vec3(.275,.118,.076):vec3(.115,.088,.075);
+wlC=wBk;
+if(uR01Fac>.5)wlC=r02Brk(wlC,wqM,wqX,wqY);
+wQb=1.;
+wQt=0.;
+wKind=-1.;
+wRg=.9;
+wMt=.02;
+}
+// The moulding: lit on its face, with the shadow and the dirt it leaves on the cladding.
+wlC*=band?1.05:1.-.42*(1.-S(.0,.022+wfw.y,.945-wFu.y));
+}
+/* /ground storey */
 wWm=gMk*wFc;\
 float edgeX=min(wFu.x,1.-wFu.x);
 float frame=wA==8?mix(.27,.10,estateWide(wCl.y)):wA==0?.07:wA==1?.21:wA==2?.02:wA==3||wA==6?.12:wA==4?.24:wA==7?.18:.09;

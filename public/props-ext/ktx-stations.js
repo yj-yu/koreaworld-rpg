@@ -10,7 +10,7 @@
 //   scene.userData.kx  = station doors as metro-flow entrances { x, z, yaw, mx, mz, y, name, nd (doors of the station), arr [[t, n, kind]] }
 //   scene.userData.kxS = stations { name, x, z, arr }  (taxi ranks near a station take more fares after an arrival, traffic-ext/regional.js)
 // Out of the bundle, loaded by sign-extras.js.
-export const ARR_R = 300, ARR_KEEP = 600, ARR_GAP = 240, ARR_N = { ktx: 40, mugunghwa: 18 };
+export const ARR_R = 300, ARR_KEEP = 600, ARR_GAP = 240, ARR_N = { ktx: 40, mugunghwa: 18, itx: 24 };
 import { lifeWeekday, lunarPhase } from '../lib/kr-holidays.js';
 // 내리는 사람 배율(추정): 쉬는 날 앞 저녁(금요일 15~22시, lifeWeekday 5)과 쉬는 날 마지막 날 오후(일요일 14~22시, 0)는 주말 오가는 사람으로
 // KTX_PEAK배, 설, 추석 연휴(lunarPhase 1, 2)는 귀성, 귀경으로 KTX_HOL배(입석까지 차는 흔한 모습, 수치는 추정). 시각은 게임 시계(__game.clockH), 없으면 한국 시각
@@ -32,7 +32,7 @@ export function trainHead(t) {
 export function detectArrivals(stations, trains, now, seen, load = 1) {
   const out = [];
   for (const t of trains || []) {
-    const n = Math.round(ARR_N[t.kind] * load); if (!n || !(t.u > 0)) continue;
+    const n = Math.round(ARR_N[t.kind] * load); if (!n || !(t.u > 0) || t.order && !t.plan.length) continue; // 시각표에서 이 근처 역에 서지 않는 열차는 아무도 내려 주지 않는다
     const [hx, hz] = trainHead(t);
     for (const S of stations) {
       if ((hx - S.x) ** 2 + (hz - S.z) ** 2 > ARR_R * ARR_R) continue;

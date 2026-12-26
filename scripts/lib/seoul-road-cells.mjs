@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Writes a Uint8 mask over the Seoul terrain grid (manifest.grid, 10 m): 1 = within road half width + PAD m of any chunk road
 // or within 2 m of a building footprint, or 8 m of a community park prop. Used by paint-worldcover-seoul.py so new woods and lawns do not grow trees on streets.
-// Usage: node scripts/lib/seoul-road-cells.mjs out.bin [pad=6]
+// Usage: node scripts/lib/seoul-road-cells.mjs out.bin [pad=6] [--no-paths]
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodeChunk } from '../../src/chunk-format.js';
 
 const ROOT = path.resolve(import.meta.dirname, '../..'), DIR = path.join(ROOT, 'public/chunks');
-const [out, padArg] = process.argv.slice(2), PAD = +(padArg || 6);
+const noPaths = process.argv.includes('--no-paths'); // leave out footpaths and trails (class 6 and 7)
+const [out, padArg] = process.argv.slice(2).filter(a => a !== '--no-paths'), PAD = +(padArg || 6);
 const { x0, z0, nx, nz, cell } = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8')).grid;
 const M = new Uint8Array(nx * nz);
 const mark = (ax, az, bx, bz, r) => {
@@ -21,7 +22,7 @@ const mark = (ax, az, bx, bz, r) => {
 };
 for (const f of fs.readdirSync(DIR).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f))) {
   const b = fs.readFileSync(path.join(DIR, f)), ch = decodeChunk(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
-  for (const r of ch.roads) for (let k = 0; k + 3 < r.pts.length; k += 2) mark(r.pts[k], r.pts[k + 1], r.pts[k + 2], r.pts[k + 3], r.w * 0.5 + PAD);
+  for (const r of ch.roads) if (!noPaths || (r.c !== 6 && r.c !== 7)) for (let k = 0; k + 3 < r.pts.length; k += 2) mark(r.pts[k], r.pts[k + 1], r.pts[k + 2], r.pts[k + 3], r.w * 0.5 + PAD);
   for (const bl of ch.buildings) { const p = bl.pts, m = p.length; for (let k = 0; k < m; k += 2) mark(p[k], p[k + 1], p[(k + 2) % m], p[(k + 3) % m], 2); }
 }
 // community park props (seoul-community-props.json) keep their audited ground: no new trees within 8 m

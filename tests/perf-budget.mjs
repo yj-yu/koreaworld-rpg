@@ -710,11 +710,22 @@ with sync_playwright() as p:
         const tod1 = g.env.cycleTod().id;
         const liveTod1 = g.env.tod;
         const tod2 = g.env.cycleTod().id;
+        const checkWallOrder = order => {
+          const wall = g.streamer.mats.wall;
+          if (wall.userData.ro !== order) throw Error('Wrong order for new wall pages');
+          g.streamer.root.traverse(o => {
+            if (o.isBatchedMesh && o.material === wall && o.renderOrder !== order)
+              throw Error('Existing wall page kept its old order');
+          });
+        };
+        checkWallOrder(1);
         const cutOn = g.env.toggleCutaway(true);
+        checkWallOrder(0);
         const cutWallOn = g.streamer.mats.wall.transparent === true && g.streamer.mats.wall.opacity < 0.5 && g.streamer.mats.wall.depthWrite === false;
         const lmCutOn = g.landmarks?.mats?.glass?.transparent === true && g.landmarks?.mats?.glass?.depthWrite === false;
         g.renderer.render(g.scene, g.camera);
         const cutOff = g.env.toggleCutaway(false);
+        checkWallOrder(1);
         const cutWallOff = g.streamer.mats.wall.transparent === false && g.streamer.mats.wall.opacity === 1 && g.streamer.mats.wall.depthWrite === true;
         const lmCutOff = g.landmarks?.mats?.glass?.transparent === false && g.landmarks?.mats?.glass?.depthWrite === true;
         if (low) {

@@ -91,6 +91,7 @@ export function reopen(quality, W = window) {
   } catch { return false; }
   const q = new URLSearchParams(W.location.search);
   for (const k of on ? ['lite', 'gl', 'gpu', 'tier', 'time'] : ['lite']) q.delete(k);
+  W.__koopGo?.(); // the player chose this, or play has not begun (index.html)
   W.location.assign((on && W.__koopRenderer ? W.__koopClassic || './' : W.location.pathname) + (q.size ? '?' + q : '') + W.location.hash);
   return true;
 }

@@ -215,6 +215,10 @@ export async function run(G, bs, toast, onReady) {
     D.body.classList.contains('photo-mode') || G.map?.bigOpen || G.ui?.isOpen ||
     npc.open || G.avatar?.wardrobeOpen || D.getElementById?.('ph')?.classList.contains('on');
   const x = st.pos.x, z = st.pos.z; // 옮긴 뒤의 자리 (여기서 30 m 넘게 움직이면 카드를 닫는다)
+  // 로딩 화면 뒤에서 몸이 저절로 밀린 거리(좁은 틈에서 빠져나오기, 강물)는 플레이어가 걸은 것이 아니다. 화면이 열릴 때의 자리부터 잰다
+  const loading = D.getElementById?.('loading'), covered = () => loading?.isConnected && loading.style.display !== 'none', from = { x, z };
+  const settle = () => { from.x = st.pos.x; from.z = st.pos.z; if (current() && covered()) requestAnimationFrame(settle); };
+  settle();
   const b = n.plan.find(r => bs.h >= r[0] && bs.h < r[1]) || n.plan[0], an0 = n.anchors[b[3]] || n.anchors.home;
   // 카드의 거리는 HUD(npc-ui lifeStep)와 같은 목표(여가면 nearLeisure 대체 자리)에서, 옮긴 뒤의 자리로 잰다
   const O = G.manifest.origin, here = { lat: O.lat - z / O.kz, lon: O.lon + x / O.kx };
@@ -240,10 +244,9 @@ export async function run(G, bs, toast, onReady) {
   const MOVE = /^(?:Key[WASD]|Arrow(?:Up|Down|Left|Right))$/, onKey = e => { if (MOVE.test(e.code)) acted = true; };
   const onPad = e => { if (e.target?.closest?.('#mb-stickzone,#mb-stick')) acted = true; };
   addEventListener('keydown', onKey, true); addEventListener('pointerdown', onPad, true);
-  const moved = () => acted || Math.hypot(st.pos.x - x, st.pos.z - z) > 3;
+  const moved = () => acted || Math.hypot(st.pos.x - from.x, st.pos.z - from.z) > 3;
   // 연출 모듈이 오프라인이어도 로딩을 먼저 끝내거나 사용자가 연 창을 덮지 않는다.
-  const loading = D.getElementById?.('loading');
-  while (current() && !left() && (busy() || D.hidden || loading?.isConnected && loading.style.display !== 'none'))
+  while (current() && !left() && (busy() || D.hidden || covered()))
     await new Promise(requestAnimationFrame);
   removeEventListener('keydown', onKey, true); removeEventListener('pointerdown', onPad, true);
   if (!current() || left()) return;

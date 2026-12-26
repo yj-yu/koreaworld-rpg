@@ -17,6 +17,7 @@
 import { thinLine } from '../lib/thin-line.js';
 import * as wire from '../app-ext/service-drops.js';
 import { LANES, laneDistance } from '../props-ext/market-lanes.js';
+import { onPlaza } from '../props-ext/red-road-line.js';
 const { max: Mmax, min: Mmin, abs: Mabs, hypot: Mhypot, atan2: Matan2, floor: Mfloor } = Math, CELL = 20; // CELL as in src/street-props.js
 
 export const POLE = { H: 11.6, SPACING: 40, START: 10, EDGE: 1.2, JUNCTION: 8, JUNCTION_ALLEY: 5, TRANSFORMER_P: 0.25, CLS: [3, 4, 5, 6], C3_MAX_W: 9 };
@@ -157,8 +158,9 @@ export function make({ THREE, createStreetProps, pip, hash, segD, run, mergePart
       *compute({ own, roads, bAt, ter }) {
         // 충돌체(0.4m 여유로 안,가장자리, streamer collider.push와 같은 반경),지형,랜드마크,캠퍼스,궁궐 정문
         // The lanes of Bukchon hanok village (Gahoe-dong 31) stand without poles and wires. How far that reaches is an estimate.
-        // Utility lines stop outside the central square and river promenade.
+        // Utility lines stop outside the central square and river promenade. Hongdae's plaza keeps them along its red lane (photographs of 2024).
         const isBlocked = (x, z) => !ter(x, z) || park(x, z) || han(x, z) || underRoof(x, z) ||
+          onPlaza(x, z) ||
           (x > 440 && x < 540 && z > -1900 && z < -1765) ||
           (Mabs(x + 108084) < 294 && Mabs(z + 161209) < 166) ||
           inLm(x, z, 0.4) ||

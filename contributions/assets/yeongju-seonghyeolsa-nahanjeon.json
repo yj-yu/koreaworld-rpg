@@ -1,0 +1,19 @@
+{
+  "id": "yeongju-seonghyeolsa-nahanjeon",
+  "kind": "landmark",
+  "name": "Nahanjeon Hall of Seonghyeolsa Temple, Yeongju (영주 성혈사 나한전)",
+  "files": [
+    "models/heroes/yeongju-seonghyeolsa-nahanjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.54295,
+    36.95073
+  ],
+  "notes": "Hall of the arhats at Seonghyeolsa in Yeongju. Documented by the Korea Heritage Service open API (https://www.khs.go.kr, record 1123708320000): first built in 1553 and rebuilt in 1634, 3 by 1 bays, gable roof, carved front doors with fish, crab, a child, lotus and birds in the middle bay. The Encyclopedia of Korean Culture (E0029695) gives one bracket set between the columns of each bay, two steps outwards, with tongues. The official photographs show red columns, bare timber lattices, a base of rough stones and two lanterns on posts with coiled dragons. The map has no outline of this hall: the place is the official point, the heading is that of the nearest mapped temple building, which faces down the slope, and the bays are estimated at 2.35 m from the photographs. Also estimated: heights, the exact place of each carving on the doors, the peony panel, the rear wall, the yard level and the simplified strokes of the name board."
+}

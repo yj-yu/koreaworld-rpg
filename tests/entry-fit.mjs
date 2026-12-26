@@ -20,3 +20,5 @@ const { onShopWall } = await import('../public/app-ext/rooftops.js'), shop = [{ 
 assert.ok(onShopWall(shop, 5, -.3), 'on the shop wall');
 for (const [x, z, why] of [[5, 10.3, 'the back of the shop'], [25, 0, 'past the corner'], [5, -2, 'out in the street'], [35, 0, 'a house without a shop']]) assert.ok(!onShopWall(shop, x, z), why);
 assert.ok(!onShopWall(undefined, 0, 0), 'a tile that is not here yet');
+// the walls of a tile are laid out once and read again only when the tile's list is another one or has grown
+{ const tile = [{ pts: [0, 0, 20, 0, 20, 10, 0, 10], tops: { 0: 4.2 } }]; assert.ok(!onShopWall(tile, 35, -.3)); tile.push({ pts: [30, 0, 40, 0, 40, 10], tops: { 0: 4 } }); assert.ok(onShopWall(tile, 35, -.3), 'a wall added to the tile'); assert.ok(onShopWall(tile, 5, -.3) && !onShopWall([{ pts: [0, 0, 0, 0, 5, 5], tops: { 0: 4 } }], 0, 0), 'a wall without length is no wall'); }

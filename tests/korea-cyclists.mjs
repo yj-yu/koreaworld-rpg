@@ -100,17 +100,22 @@ const cyMesh = () => scene.getObjectByName('regional-cyclists');
 const inView = (x, z) => { const ca = (st.camYaw ?? st.yaw - Math.PI) + Math.PI, dx = x - X, dz = z - Z, d = Math.hypot(dx, dz); return d < 300 && dx * Math.sin(ca) + dz * Math.cos(ca) > 0.35 * d; };
 const M4 = new THREE.Matrix4(), V3 = new THREE.Vector3();
 const res = {};
+// Riders on the path when the hour changes ride on until they are out of view: they did not appear, so the record goes on from hour to hour.
+const seen = new Map(); let tick = 0;
 for (const h of [18, 12, 3]) {
   globalThis.__game = { hour: h };
-  const seen = new Map(); let popIn = 0, sum = 0, n = 0, offPath = 0, moved = 0;
-  for (let k = 0; k < 90 * 30; k++) {
+  let popIn = 0, sum = 0, n = 0, offPath = 0, moved = 0;
+  for (let k = 0; k < 90 * 30; k++, tick++) {
     frame();
     if (k % 30 === 0) await new Promise(r => setTimeout(r, 1));
     const m = cyMesh(); if (!m) continue;
     let c = 0;
     for (let i = 0; i < m.count; i++) {
       m.getMatrixAt(i, M4); V3.setFromMatrixPosition(M4); const on = V3.y > -9000;
-      if (on) { c++; const p = seen.get(i); if (!p) { if (inView(V3.x, V3.z)) popIn++; seen.set(i, [V3.x, V3.z, k]); } else if (k - p[2] === 300 && Math.hypot(V3.x - p[0], V3.z - p[1]) > 30) moved++; }
+      if (on) { c++; let p = seen.get(i);
+        // A rider moves about 0.2 m in a frame: one more than 15 m away is a new rider in the same slot.
+        if (!p || Math.hypot(V3.x - p[3], V3.z - p[4]) > 15) { if (inView(V3.x, V3.z)) popIn++; seen.set(i, p = [V3.x, V3.z, tick]); } else if (tick - p[2] === 300 && Math.hypot(V3.x - p[0], V3.z - p[1]) > 30) moved++;
+        p[3] = V3.x; p[4] = V3.z; }
       else seen.delete(i);
     }
     if (k >= 30 * 30 && k % 15 === 0) { sum += c; n++; }
@@ -119,6 +124,25 @@ for (const h of [18, 12, 3]) {
   res[h] = sum / n;
   console.log(`[info] Taehwa river ${String(h).padStart(2, '0')}:00: mean ${res[h].toFixed(1)} riders (30 to 90 s), spawns ${s?.spawns}, appeared in view ${popIn}, riders more than 30 m on 10 s after appearing ${moved}`);
   assert.equal(popIn, 0, 'riders appear only out of view');
+}
+// The walk above has one heading, and nobody new came within 300 m of it. Here the player looks 24 ways, and every rider placed must be behind.
+{
+  const { createCyclists } = await import('../public/traffic-ext/cyclists.js'), D = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/traffic-ext/bike-paths.json'), 'utf8'));
+  let placed = 0, wrong = 0;
+  for (let a = 0; a < 24; a++) {
+    const ux = Math.sin(a * Math.PI / 12), uz = Math.cos(a * Math.PI / 12), behind = (x, z) => (x - X) * ux + (z - Z) * uz < 0;
+    const C = createCyclists(D, { THREE, scene: new THREE.Scene(), heightAt: () => 0, unseen: behind });
+    C.update(1 / 30, X, Z, 18, a);
+    for (const { on, path: q, s } of C.riders) {
+      if (!on) continue;
+      let i = 1; while (i < q.cum.length - 1 && q.cum[i] < s) i++;
+      const t = (s - q.cum[i - 1]) / (q.cum[i] - q.cum[i - 1]), j = i * 2, at = k => q.p[j - 2 + k] + (q.p[j + k] - q.p[j - 2 + k]) * t;
+      placed++; if (!behind(at(0), at(1))) wrong++;
+    }
+    C.dispose();
+  }
+  console.log(`[info] 24 headings: ${placed} riders placed, ${wrong} in view`);
+  assert.ok(placed > 40, 'riders are placed at most headings'); assert.equal(wrong, 0, 'riders are placed only out of view');
 }
 // riders sit on a path, 0.9 m right of its line
 {

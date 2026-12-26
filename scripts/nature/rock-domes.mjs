@@ -9,7 +9,7 @@
 // Run: node scripts/nature/rock-domes.mjs [--check]
 import fs from 'node:fs';
 import { decodeTerrainTile, decodeChunk } from '../../src/chunk-decode.js';
-import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { skin, levels, hull } from './skin.mjs';
 import { hash } from '../../public/nature/kit.js';
 const { hypot, sin, cos, PI, max, min, abs, floor, round } = Math, RAD = PI / 180;
 const J = f => JSON.parse(fs.readFileSync(f, 'utf8')), O = J('public/chunks/manifest.json').origin, src = J('data/places/overture-peaks.json');
@@ -59,23 +59,6 @@ function field(DD, x, y, z) {
   const q = vn(x / 26, y / 34, z / 26, 1) + .35 * vn(x / 11, y / 12, z / 11, 2), sh = t => max(0, min(1, (q - t) * 14));
   return f + 1.7 * sh(.5) + 1.5 * sh(.8) + (vn(x / 13, y / 17, z / 13, 3) - .5) * 1.8 + (vn(x / 5, y / 5, z / 5, 4) - .5) * .7;
 }
-const BURY = 9;
-function skin(DD, st) { // surface nets on a grid of st metres
-  let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const d of DD) { const r = 125; lo = [min(lo[0], d.x - r), 0, min(lo[2], d.z - r)]; hi = [max(hi[0], d.x + r), max(hi[1], d.top + 6), max(hi[2], d.z + r)]; }
-  const nx = floor((hi[0] - lo[0]) / st), nz = floor((hi[2] - lo[2]) / st), G = new Float32Array(nx * nz); let g0 = 1e9; for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const g = G[k * nx + i] = H(lo[0] + i * st, lo[2] + k * st) - BURY; if (DD.some(d => hypot(lo[0] + i * st - d.x, lo[2] + k * st - d.z) < 115)) g0 = min(g0, g); }
-  lo[1] = g0; const ny = floor((hi[1] - lo[1]) / st), F = new Float32Array(nx * ny * nz).fill(9), id = (i, j, k) => (k * ny + j) * nx + i;
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const y = lo[1] + j * st; F[id(i, j, k)] = y > G[k * nx + i] - st * 2 ? field(DD, lo[0] + i * st, y, lo[2] + k * st) : 9; }
-  const V = [], I = [], at = new Int32Array(nx * ny * nz).fill(-1), c8 = [0, 1, nx, nx + 1, nx * ny, nx * ny + 1, nx * ny + nx, nx * ny + nx + 1], E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
-  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-    const o = id(i, j, k), s = c8.map(c => F[o + c]); let m = 0; for (const v of s) m += v < 0; if (!m || m === 8) continue;
-    let p = [0, 0, 0], n = 0; for (const [a, b] of E) if (s[a] < 0 !== s[b] < 0) { const t = s[a] / (s[a] - s[b]); [1, 2, 4].forEach((bit, e) => { p[e] += (a & bit ? 1 : 0) * (1 - t) + (b & bit ? 1 : 0) * t; }); n++; }
-    at[o] = V.length; V.push([lo[0] + (i + p[0] / n) * st, lo[1] + (j + p[1] / n) * st, lo[2] + (k + p[2] / n) * st]);
-  }
-  const quad = (a, b, c, d, f) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if ([a, b, c, d].every(v => V[v][1] < H(V[v][0], V[v][2]) - BURY + 3)) return; f ? I.push(a, b, c, a, c, d) : I.push(a, c, b, a, d, c); };
-  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const o = id(i, j, k), s = F[o] < 0; const X = nx * ny; if (s !== F[o + 1] < 0) quad(at[o - nx - X], at[o - X], at[o], at[o - nx], s); if (s !== F[o + nx] < 0) quad(at[o - 1 - X], at[o - 1], at[o], at[o - X], s); if (s !== F[o + X] < 0) quad(at[o - 1 - nx], at[o - nx], at[o], at[o - 1], s); }
-  return { V, I };
-}
-await MeshoptSimplifier.ready;
 const cut = d => { // height of the paths against the rock: none may be covered
   let worst = -1e9; const seen = new Set();
   for (const e of d.DD) for (let tx = floor((e.x - 130) / 500); tx <= floor((e.x + 130) / 500); tx++) for (let tz = floor((e.z - 130) / 500); tz <= floor((e.z + 130) / 500); tz++) {
@@ -84,17 +67,12 @@ const cut = d => { // height of the paths against the rock: none may be covered
   }
   if (worst > 0 && !process.env.V) throw new Error(`[rock-domes] ${d.k}: rock covers a path by ${worst.toFixed(1)} m`);
 };
-const hull = P => { P.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const h = Q => { const o = []; for (const p of Q) { while (o.length > 1 && (o.at(-1)[0] - o.at(-2)[0]) * (p[1] - o.at(-2)[1]) - (o.at(-1)[1] - o.at(-2)[1]) * (p[0] - o.at(-2)[0]) <= 0) o.pop(); o.push(p); } o.pop(); return o; }; return [...h(P), ...h([...P].reverse())]; };
 
 const out = [];
 for (const g of GROUPS) {
   const DD = g.domes.map(dome), o = [round(DD[0].x), round(DD[0].y), round(DD[0].z)]; cut({ k: g.k, DD });
-  const { V, I } = skin(DD, g.step), n = V.length, P = new Float32Array(n * 3), N = new Float32Array(n * 3), A = new Float32Array(n * 4); let idx = Uint32Array.from(I);
-  V.forEach(([x, y, z], i) => {
-    P.set([x - o[0], y - o[1], z - o[2]], i * 3); const e = g.step * .8, nn = [field(DD, x + e, y, z) - field(DD, x - e, y, z), field(DD, x, y + e, z) - field(DD, x, y - e, z), field(DD, x, y, z + e) - field(DD, x, y, z - e)], l = hypot(...nn) || 1; nn.forEach((v, j) => { N[i * 3 + j] = v / l; A[i * 4 + j] = v / l; });
-    let ao = 0; for (const s of [2, 5, 11]) ao += max(0, min(1, (s - field(DD, x + nn[0] / l * s, y + nn[1] / l * s, z + nn[2] / l * s)) / s)); A[i * 4 + 3] = 1 - ao / 3 * .75;
-  });
-  const lod = tris => { const [q, err] = MeshoptSimplifier.simplifyWithAttributes(idx, P, 3, A, 4, [.35, .35, .35, .5], null, tris * 3, 1, ['Prune']); const m = new Map(), T = []; for (const v of q) { if (!m.has(v)) m.set(v, m.size); T.push(m.get(v)); } const L = [...m.keys()], u = new Int16Array(L.length * 3), r = new Int8Array(L.length * 4); L.forEach((v, i) => { for (let j = 0; j < 3; j++) { u[i * 3 + j] = round(P[v * 3 + j] * 50); r[i * 4 + j] = round(N[v * 3 + j] * 127); } r[i * 4 + 3] = round(A[v * 4 + 3] * 127); }); console.log(g.k, 'faces', q.length / 3, 'points', L.length, 'error', (err * 100).toFixed(2) + ' %'); const b = a => Buffer.from(a.buffer).toString('base64'); return { n: L.length, p: b(u), a: b(r), i: b(Uint16Array.from(T)) }; };
+  const R = 125, box = [min(...DD.map(d => d.x)) - R, min(...DD.map(d => d.z)) - R, max(...DD.map(d => d.x)) + R, max(...DD.map(d => d.z)) + R, max(...DD.map(d => d.top)) + 6];
+  const rock = (x, y, z) => field(DD, x, y, z), { V, I } = skin(rock, box, g.step, H, (x, z) => DD.some(d => hypot(x - d.x, z - d.z) < 115)), n = V.length, { N, A, lod } = levels({ V, I }, rock, o, g.step, g.k);
   const fine = lod(g.fine), far = lod(g.far);
   // pines root on ledges and in joints: flat spots of a face with rock above them, and the shoulders
   const pines = []; for (let q = 0; q < 6000 && pines.length < g.pines; q++) { const i = floor(hash(q, 5, 11) * n), [x, y, z] = V[i], h = y - H(x, z); if (N[i * 3 + 1] < .45 || h < 2 || A[i * 4 + 3] > .93 + .06 * hash(q, 2) || pines.some(p => hypot(p[0] - x, p[1] - y, p[2] - z) < 4 + 7 * hash(q, 3))) continue; pines.push([+x.toFixed(1), +(y - .7).toFixed(1), +z.toFixed(1), +(3.2 + 4.6 * hash(q, 7) ** 2).toFixed(1)]); }

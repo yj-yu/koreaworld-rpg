@@ -549,9 +549,9 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
       // 거리 공연: 저녁(주말은 오후부터), 비 오지 않을 때. 공연자는 손짓(wv), 관객은 반원으로 서서 보고 일부는 휴대폰으로 찍는다.
       // 영하(체감 0도 아래)엔 평일 공연이 없고 주말만, 관객도 절반 (손이 얼어 연주가 어렵고 서서 볼 사람이 적음, 추정)
       const bkCold = (globalThis.__game?.weather?.feelsC ?? 99) < 0, bkN = bkCold ? Math.ceil(K.buskN / 2) : K.buskN;
-      if (!rain && !stayIn && inW(h, we ? K.buskWe : K.busk)) for (const [la, lo, yw] of P.bk) {
+      if (!rain && !stayIn && inW(h, we ? K.buskWe : K.busk)) for (const [la, lo, yw, , key] of P.bk) {
         const bx = toX(lo), bz = toZ(la); if (hypot(bx - px, bz - pz) > 160) continue;
-        const id = 'bk:' + la; if (bkCold && !we) continue;
+        const id = 'bk:' + (key ?? la); if (bkCold && !we) continue;
         const count = low ? min(4, bkN) : bkN;
         const stage = { id, sin: sin(yw), cos: cos(yw), fans: [], count };
         out.push({ i: id, stage, a: ar[2 + (hs(id) & 1)], x: bx, z: bz, y: yw, ac: 'social_chat', wv: 1e9 });

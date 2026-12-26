@@ -1,11 +1,16 @@
-// Every shop wall of the running game round Seoul Nat'l Univ. station, so that fronts can be chosen for it.
+// Every shop wall of the running game round Seoul Nat'l Univ. station (or Hongdae: DISTRICT=1), so that fronts can be chosen for it.
 //   npx vite --port 5199 --host 127.0.0.1 &   then:   node scripts/snu-station/walls.mjs [OUT.json]
-// Writes one line a wall: at = its middle (the key used in data/snu-station/fronts/*.json), face = heading it looks to,
+// Writes one line a wall: at = its middle (the key used in data/*/fronts/*.json), face = heading it looks to,
 //   building, bays, bay width, height of the band, foot, and the real shops whose sign hangs on each bay of the ground floor.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { DISTRICTS } from '../../public/props-ext/storefronts.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const out = process.argv[2] || 'walls.json', STOPS = [[-2600, 9560], [-2300, 9420], [-2235, 9720], [-1960, 9760], [-1750, 9820], [-1950, 9500], [-1600, 9600]];
+const out = process.argv[2] || 'walls.json', which = +(process.env.DISTRICT || 0), BOX = DISTRICTS[which].box;
+const STOPS = [
+  [[-2600, 9560], [-2300, 9420], [-2235, 9720], [-1960, 9760], [-1750, 9820], [-1950, 9500], [-1600, 9600]],
+  [[-4640, 1130], [-4760, 1190], [-4870, 1330], [-4940, 1450], [-4990, 1600], [-5030, 1780], [-5080, 1960], [-4700, 1300], [-4800, 1500], [-4850, 1700], [-5120, 1450], [-5150, 1700]],
+][which];
 const browser = await chromium.launch({ executablePath: [process.env.CHROMIUM_PATH, '/opt/pw-browsers/chromium'].find(p => p && fs.existsSync(p)), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const page = await browser.newPage({ viewport: { width: 320, height: 180 } });
 await page.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ status: 200, body: '', contentType: 'text/css' }));
@@ -13,7 +18,7 @@ await page.goto(process.env.URL || 'http://127.0.0.1:5199/?lang=ko');
 await page.waitForFunction(() => window.__game && document.getElementById('start').style.display === 'block', null, { timeout: 150000 });
 const all = new Map();
 for (const [x, z] of STOPS) {
-  const got = await page.evaluate(async ([x, z]) => {
+  const got = await page.evaluate(async ([x, z, BOX]) => {
     const g = __game, pause = ms => new Promise(r => setTimeout(r, ms)); window.__loopHook = () => {};
     await g.ensureAll?.(); await g.teleport(x, z); await g.streamer.ensureInitial(x, z);
     for (let i = 0; i < 60; i++) { g.tick(1, 1 / 30); g.streamer.flushCommits?.(4); await pause(40); }
@@ -23,7 +28,7 @@ for (const [x, z] of STOPS) {
       const signs = e.signMesh?.userData.signInfo || [], blds = g.streamer.collider.byChunk.get(key) || [];
       for (const f of shopFronts(a.position.array, a.normal.array, a.uv.array, 0, 0, Infinity)) {
         const [fx, fz, rx, rz, nx, nz, y, h, w, first, dir, n] = f, L = w * n, mx = fx + rx * L / 2, mz = fz + rz * L / 2;
-        if (mx < -2760 || mx > -1480 || mz < 9120 || mz > 9960) continue;
+        if (mx < BOX[0] || mx > BOX[1] || mz < BOX[2] || mz > BOX[3]) continue;
         const shops = Array.from({ length: n }, () => []);
         for (const s of signs) { const dx = s[0] - fx, dz = s[1] - fz, t = dx * rx + dz * rz; if (Math.abs(dx * nx + dz * nz) < 1.2 && t > 0 && t < L && s[2] - y < 4.6 && s[5] * nx + s[6] * nz > .9) shops[Math.min(n - 1, Math.floor(t / w))].push(s[3]); }
         const px = mx - nx * .4, pz = mz - nz * .4, b = blds.findIndex(b => { const p = b.pts; if (!p || px < b.x0 || px > b.x1 || pz < b.z0 || pz > b.z1) return false; let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > pz !== p[j + 1] > pz && px < (p[j] - p[i]) * (pz - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; });
@@ -31,7 +36,7 @@ for (const [x, z] of STOPS) {
       }
     }
     return res;
-  }, [x, z]);
+  }, [x, z, BOX]);
   for (const w of got) all.set(w.at + '|' + w.face, w);
   console.log(x, z, got.length, all.size);
 }

@@ -2,8 +2,8 @@
 //   No mesh, no draw and no texture of its own: the heights of the flats go into the unused quarter of the picture of sea.js, 256 x 256 cells of 20 m.
 //   The ground shader (the `sea` parts of data/shaders/streamer-shaders/terrain.*.glsl) shows mud, creeks and pools wherever the ground is higher than the water.
 //   ESTIMATED: how far each flat reaches (FLATS, by eye from public maps and the usual slope of mud and sand), its relief, every creek. No sea chart is used.
-//   Water keeps its place in the world: a boat may stand on the mud, as at any pier of the west coast, and who walks there still swims.
-import { between, reach, level, tidePorts } from './tides.js';
+//   Water keeps its place in the world, so a boat may stand on the mud, as at any pier of the west coast. Walkers: flat-walk.js.
+import { between, reach, level, tidePorts, turns } from './tides.js';
 import { gameNow } from '../lib/game-day.js';
 import { PORTS } from '../harbours/ports.js';
 
@@ -93,7 +93,9 @@ export function* paint(data, { N, X, Z, near, sand, place }) {
       const x = X + i * CELL;
       const z = Z + j * CELL;
       const grains = sand(x, z);
-      const soft = at(mud, i, j) * (1 - .6 * grains);
+      // bare soil at the shore reads as a beach. On the great mud flats the mud begins right below it
+      const region = at(mud, i, j);
+      const soft = region * (1 - .6 * grains * (1 - step(.7, .95, region)));
       const w = at(wide, i, j) * (.45 + .55 * step(.1, .5, soft));
       const d = near(x, z);
       const flat = step(20, 60, w);
@@ -134,6 +136,12 @@ export function createTidalFlats(env) {
       stats.range = range;
       if (range < 1) { parts = null; return null; }
       return (a, b) => flatAt(...spot(a, b), range);
+    },
+    /** The next high or low water: { ms, level, high }, or null away from the tide */
+    next(game) {
+      if (!parts) return null;
+      const now = moment(game);
+      return turns(parts, now, now + 468e5).find(t => t.ms > now) || null;
     },
     /** Level of the water for the shader: [0 lowest to 1 highest water, range in metres, 0, on] */
     now(game) {

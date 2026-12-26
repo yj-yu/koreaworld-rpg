@@ -1,0 +1,19 @@
+{
+  "id": "gimpo-stadium",
+  "kind": "landmark",
+  "name": "Gimpo Stadium (김포종합운동장)",
+  "files": [
+    "models/heroes/gimpo-stadium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.719701,
+    37.617616
+  ],
+  "notes": "Original Blender model. Opened in 1992 (https://www.seoul.co.kr/news/newsView.php?id=20261111032002). Outer rings, pitch and turn, roof edges and seat colours follow the satellite picture (Esri World Imagery, viewed only) and the mapped outline. Not compared with ground photographs. Heights, facade, roof structure, flood lights and the raised field level are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_gimpo_stadium.py with vertex-coloured finishes, no copied imagery or logos."
+}

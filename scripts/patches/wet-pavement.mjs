@@ -114,15 +114,22 @@ if(uNight>.3&&hw>3.){
   vec3 ambient=vec3(.013,.010,.008)*(.84+.32*mac);
   rdSpill=ambient;
   if(stationMix>.0){
+    // Beyond the lamp light map the carriageway gets what the map gives it inside: the same two lamp colours by width (lampWhite in
+    // public/app-ext/street-glow.js) and the same level. Fitted on screen at High, 21 h, to asphalt medians by distance: Gangnam-daero
+    // (22 m) read 50 to 64 inside and 115, orange, beyond (the old values were fitted to lamps four times as strong); now 48 to 50.
+    // A 9 m street read 62 to 74 inside, 1.75 times the boulevard's lamp light (its utility poles carry alley lamps too): the 1.85.
+    // Estimates (추정) from those two streets; tests/night-street-light.mjs ties the level to STRENGTH.
+    // Since then a mast throws a core below itself (POOL in street-glow.js), which lifts the mean on a boulevard by a fifth: the level
+    // is a fifth up and the 1.85 is 1.54, so a 9 m street stays where it was. Worked out from the lamp formula, not read off the screen again.
     float widthK=S(3.,10.,hw),edge=absA/max(hw,1.);
     float farK=S(95.,470.,distanceToEye);
     float pool=abs(fract(al/34.+.16)-.5)*2.;
     float d=pool*pool*3.6+(edge-.77)*(edge-.77)*6.;
     float light=mix(1./(1.+d*d),.34,S(5.,26.,rdAz));
-    vec3 tint=mix(vec3(1.,.54,.22),vec3(1.,.83,.61),isExp);
+    vec3 tint=mix(vec3(1.,.80,.58),vec3(1.,.91,.78),.5*step(4.25,hw)+.5*step(8.5,hw));
     float blend=S(3.,13.,jDist);
-    float local=.046+blend*light*.107;
-    vec3 estimate=tint*(mix(.66,1.,widthK*blend)*local+farK*widthK*(.32+.97*light));
+    float local=.0053+blend*light*.0122;
+    vec3 estimate=tint*(mix(1.54,1.,widthK)*(local+farK*(.036+.111*light)));
     rdSpill=mix(ambient,estimate,stationMix);
   }
 }

@@ -158,12 +158,17 @@ def maps(folder):
         ('shadow',(105,95,86),(47,34,26)),('stone',(194,184,170),(160,111,67)),
         ('green',(70,86,62),0),('slate',(79,81,81),0),('dark',(39,38,37),(21,19,16)),
         ('deck',(151,147,137),0),('clock',(54,57,53),(48,49,45)),
+        ('coping',(196,191,180),0),
         ('rose',(121,56,46),(143,59,29)),('lamp',(255,213,130),(255,198,111))
     ]:
         tile(name,body,lit)
     tile('teeth',rgb(199,188,165,np.where((u*8%1<.44)&(v<.89),.43,1)),
          rgb(179,130,72,np.where((u*8%1<.44)&(v<.89),.34,.86)))
     tile('grille',rgb(100,93,86,np.where(y%6==0,.36,.91)))
+    seam = (u*2%1<.03)|(v*2%1<.03)
+    tile('membrane',rgb(224,217,202,np.where(seam,.86,1+grain*.8)))
+    tile('render',rgb(205,190,168,1+grain))
+    tile('slats',rgb(133,110,87,np.where(x%8<2,.7,1+grain)))
     tile('leaf',rgb(62,92,49,1+grain*4))
     bars = (u*3%1<.076)|(v<.035)|(v>.96)
     for i in range(4):
@@ -339,16 +344,42 @@ def body():
         shell.face([p,q,(0,26.83,0)],'deck',UP)
         p,q = e.at(0,-4,-.56),e.at(e.length,-4,-.56)
         shell.face([p,q,(0,-4,0)],'shadow',DOWN)
-    # Low roof service core and vegetation, within the established 30.2 m cap.
-    shell.block(-1,26.83,3,33,2.84,24,'gable')
-    shell.block(-1,29.67,3,33.36,.23,24.4,'slate')
-    for x in [-12,-5,2,9]:
-        shell.block(x,29.9,3,4,.3,9,'grille')
+    roof()
+
+
+def roof():
+    """Stepped core, sunken south court and planted north strips, within the 30.2 m cap.
+
+    Places east of x = 0 are read off an aerial view, the shaded west is estimated.
+    """
     for e in edges:
-        e.box(shell,0,e.length,26.83,.59,-2.7,-1.5,'slate',False)
-        for j in range(max(1,round(e.length/4))):
-            w = e.length/max(1,round(e.length/4))
-            e.box(shell,j*w+.13,(j+1)*w-.13,27.42,.35+.08*(j%3),-2.6,-1.6,'leaf')
+        e.box(shell,0,e.length,26.83,.42,-2.9,-.62,'coping',False)
+    for x,z,w,d,top in [(-9,2.3,23,24.6,29.2),(6.5,-2.8,10,12.4,29.2),(9.5,9.4,22,11.4,29.2)]:
+        shell.block(x,26.83,z,w,top-26.83,d,'render')
+        shell.block(x,top,z,w,.06,d,'membrane')
+    # Lift housing with a recessed top, then the plant on the core.
+    shell.block(14.1,26.83,.7,5.6,3.05,6.2,'render')
+    shell.block(14.1,29.88,.7,4.3,.05,4.9,'slats')
+    for x,z,w,d in [(14.1,-2.25,5.6,.3),(14.1,3.65,5.6,.3),(11.45,.7,.3,6.2),(16.75,.7,.3,6.2)]:
+        shell.block(x,29.88,z,w,.32,d,'render')
+    for x,z in [(-16.4,-5),(-12.2,-5),(-8,-5),(-16.4,1),(-12.2,1)]:
+        shell.block(x,29.26,z,3.2,.74,4.4,'coping')
+        shell.block(x,30,z,2.1,.08,2.1,'grille')
+    shell.block(18.1,29.26,9.4,.5,.62,6.4,'slats')
+    # Sunken timber court behind a warm parapet on the south side.
+    for j in range(9):
+        shell.block(-14+4.5*j,26.83,18.2,4.5,.12,5.6,'slats')
+    for x,z,w,d in [(4,20.8,40,.7),(23.8,18.2,.7,5.9),(-15.8,18.2,.7,5.9)]:
+        shell.block(x,26.83,z,w,1.35,d,'render')
+    # Planted strips between low walls along the north edge.
+    for z,x,w in [(-17.5,-5.5,33),(-14.9,0,25),(-12.3,1.5,25)]:
+        shell.block(x,26.83,z,w,.62,.55,'coping')
+        n = round(w/2.6)
+        for j in range(n):
+            shell.block(x-w/2+(j+.5)*w/n,26.83,z+1.25,w/n-.3,.55+.13*(j*7%4),.95,'leaf')
+    # Ducts and small plant on the lower east strip.
+    for x,z,w,h,d in [(16.6,-7.6,1.9,1.5,1.7),(23.5,8.6,1.7,1.2,1.7),(25.3,11,1.6,.9,2.2),(24.6,15.2,2.4,.7,1.3)]:
+        shell.block(x,26.83,z,w,h,d,'coping')
 
 
 def shop(e,a,b,i):

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { packSock, sockOf, SOCK } from '../public/people/materials.js';
 import { createBatches } from '../public/people/batch.js';
 import { dyedTights } from '../public/people/shorts.js';
-import { lookFrom } from '../public/people/wardrobe.js';
+import { lookFrom, monthTemp } from '../public/people/wardrobe.js';
 import { citizenAvatar } from '../public/npc/citizen-avatar.js';
 
 let bad = 0;
@@ -49,7 +49,22 @@ const lum = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2], winter = street({ s
   ok(dressy.every(p => lum(p.look.shoes.sock) < .06), 'with leather shoes an office man wears dark socks');
   const young = winter.filter(p => p.job === 'youth' && !p.look.wear.some(w => w.name === 'leggings')), white = young.filter(p => lum(p.look.shoes.sock) > .7).length / young.length;
   ok(white > .15 && white < .45, `white socks on ${(white * 100).toFixed(0)}% of the young (an estimate)`);
-  ok(street({ season: 's', temp: 28 }).every(p => !p.look.shoes.sock) && street({ season: 'm', temp: 15 }).every(p => !p.look.shoes.sock), 'spring, summer and autumn are as they were');
+  ok(street({ season: 's', temp: 28 }).every(p => !p.look.shoes.sock), 'summer is as it was: no sock is drawn');
+}
+// ---- spring and autumn: no bare ankle in March, loafers on bare feet in May (wardrobe.js COOL_FEET, WARM_FEET, BARE_MOST: estimates)
+{
+  const OPEN = /^(loafers|flats|pumps|mary-janes|slip-ons)$/, march = street({ season: 'm', temp: monthTemp(3) }), april = street({ season: 'm', temp: monthTemp(4) }), may = street({ season: 'm', temp: monthTemp(5) }), pct = x => (x * 100).toFixed(0) + '%';
+  const open = l => l.filter(p => OPEN.test(p.look.shoes.name)), bare = l => open(l).filter(p => !p.look.shoes.sock).length / open(l).length, short = l => l.filter(p => p.look.wear.some(w => /^skirt-(?!long)|^dress-shirt/.test(w.name))), tights = l => short(l).filter(p => p.look.wear.some(w => w.name === 'leggings')).length / short(l).length;
+  ok(monthTemp(3) < 9 && monthTemp(5) > 17 && monthTemp(1) < 0 && monthTemp(8) > 25 && monthTemp(12) === monthTemp(0) && monthTemp(13) === monthTemp(1), `a usual March day in Seoul has ${monthTemp(3)} degrees, a May day ${monthTemp(5)}`);
+  ok(march.every(p => p.look.shoes.sock) && open(march).length > 100, `March: every one of ${march.length} wears socks, the ${open(march).length} in loafers, flats and pumps too`);
+  ok(short(march).length > 60 && tights(march) === 1 && march.every(p => !p.look.wear.some(w => w.name === 'leggings') || p.look.shoes.sock.every((x, i) => Math.abs(x - [.012, .012, .015][i]) < .02)), `and tights under every skirt above the calf (${short(march).length}), whose foot is the sock`);
+  ok(bare(may) > .45 && bare(may) < .85 && bare(april) > .1 && bare(april) < bare(may) - .15, `open shoes on bare feet: ${pct(bare(april))} in April, ${pct(bare(may))} in May`);
+  ok(may.filter(p => !OPEN.test(p.look.shoes.name)).every(p => p.look.shoes.sock), 'sneakers, boots and laced shoes keep their socks');
+  ok(tights(may) < .2 && tights(april) > tights(may) + .2 && tights(april) < 1, `tights under a short skirt: ${pct(tights(april))} in April, ${pct(tights(may))} in May`);
+  const women = l => open(l).filter(p => p.arch.endsWith('-f')), men = l => open(l).filter(p => p.arch.endsWith('-m')), share = l => l.filter(p => !p.look.shoes.sock).length / l.length;
+  ok(share(women(may)) > share(men(may)), `more women (${pct(share(women(may)))}) than men (${pct(share(men(may)))}) go without a visible sock`);
+  ok(street({ season: 'm', temp: 22 }).every(p => OPEN.test(p.look.shoes.name) || p.look.shoes.sock) && street({ season: 'm', temp: 3 }).every(p => p.look.shoes.sock), 'a warm October day and a cold one follow the same rule');
+  ok(/temp: Number\.isFinite\(t\) \? t : s === 'm' \? monthTemp\(/.test(fs.readFileSync('public/people/stage.js', 'utf8')), 'without live weather the street dresses for the usual temperature of the month');
 }
 
 // ---- on the bodies as they are drawn

@@ -1,0 +1,19 @@
+{
+  "id": "ssamzigil",
+  "kind": "landmark",
+  "name": "Ssamzigil courtyard and rising gallery (쌈지길)",
+  "files": [
+    "models/heroes/ssamzigil.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.98489050373,
+    37.5742782785
+  ],
+  "notes": "Original mesh, lettering and procedural shop displays from scripts/gen-ssamzigil.mjs. The gallery fits the existing walls of 1_-2 #84 and #85 in Jongno-gu. Reference views from 2008 and 2011 at https://commons.wikimedia.org/wiki/File:Seoul-Insadong-Ssamzie_Market-01.jpg and https://commons.wikimedia.org/wiki/File:쌈지길.jpg inform the timber, bridge, sloping walks and railings. The entrance study also uses public views from March and September 2026, identified by date and post number in the generator. Dimensions, slope and gate placement fit the game terrain and are estimates. Individual windows, lettering and craft pieces are original interpretations. No photo pixels, logos or map tiles are included."
+}

@@ -41,6 +41,9 @@ COPY research/seoulsim/demography-live.mjs research/seoulsim/demography-live.mjs
 COPY research/seoulsim/social-problems-live.mjs research/seoulsim/social-problems-live.mjs
 COPY research/seoulsim/epidemiology-live.mjs research/seoulsim/epidemiology-live.mjs
 COPY research/seoulsim/climate-energy-live.mjs research/seoulsim/climate-energy-live.mjs
+COPY research/seoulsim/plant-fleet.mjs research/seoulsim/plant-fleet.mjs
+COPY public/energy/plants-core.js public/energy/plants-core.js
+COPY public/data/energy/power-plants.json public/data/energy/power-plants.json
 COPY research/seoulsim/housing-credit-live.mjs research/seoulsim/housing-credit-live.mjs
 COPY research/seoulsim/transit-logistics-live.mjs research/seoulsim/transit-logistics-live.mjs
 COPY research/seoulsim/policy-advisor.mjs research/seoulsim/policy-advisor.mjs
@@ -48,6 +51,7 @@ COPY research/seoulsim/experiment-runner.mjs research/seoulsim/experiment-runner
 COPY research/seoulsim/korean-calibrator.mjs research/seoulsim/korean-calibrator.mjs
 COPY research/seoulsim/paper-protocol.mjs research/seoulsim/paper-protocol.mjs
 COPY research/seoulsim/society/ research/seoulsim/society/
+COPY research/seoulsim/society/persona-modules/ research/seoulsim/society/persona-modules/
 COPY research/seoulsim/data/living-pop-gu-2025.json research/seoulsim/data/living-pop-gu-2025.json
 COPY research/seoulsim/data/economy-kr.json research/seoulsim/data/economy-kr.json
 COPY research/seoulsim/data/demography-targets.json research/seoulsim/data/demography-targets.json
@@ -74,6 +78,7 @@ COPY public/gov/gov-model.js public/gov/gov-model.js
 COPY public/gov/gov-nation.js public/gov/gov-nation.js
 COPY public/social/social-model.js public/social/social-model.js
 COPY public/npc/npc-sim.js public/npc/npc-sim.js
+COPY public/npc/kid-names.js public/npc/kid-names.js
 COPY public/npc/psyche.js public/npc/psyche.js
 COPY public/lib/kr-occupation.js public/lib/kr-occupation.js
 COPY public/lib/kr-holidays.js public/lib/kr-holidays.js
@@ -84,6 +89,7 @@ COPY public/lib/kr-wage.js public/lib/kr-wage.js
 COPY public/lib/kr-life-economy.js public/lib/kr-life-economy.js
 COPY public/lib/tenure.js public/lib/tenure.js
 COPY public/lib/car-tax.js public/lib/car-tax.js
+COPY public/lib/holding-tax.js public/lib/holding-tax.js
 COPY public/lib/kr-paycheck.js public/lib/kr-paycheck.js
 COPY scripts/run-rtx5080-server.sh scripts/run-rtx5080-server.sh
 COPY scripts/refresh-kr-stats-anchors.mjs scripts/refresh-kr-stats-anchors.mjs

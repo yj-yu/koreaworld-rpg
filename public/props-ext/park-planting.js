@@ -19,6 +19,7 @@
 //   leaves are dense up close and cheap far away. Lamps are one more draw call. Benches, fences, kerbs and boards use the shared box pool.
 //   Planning runs 3 ms a frame. Lamps draw their pool of light on the path in the same call (added light, no real light source). Out of the main bundle (sign-extras.js).
 import { hash, pip } from './alley-life.js';
+import { onPlaza } from './red-road-line.js';
 import { steady } from '../props/hill-view.js';
 import { boxPool } from './box-pool.js';
 import { edgeD, edgeWalk, area, isSmallPark } from './small-parks-seoul.js';
@@ -33,10 +34,10 @@ const STRAW = [lin([.62, .53, .35]), lin([.57, .47, .30]), lin([.66, .57, .39])]
 // ---- season -------------------------------------------------------------------------------------------------------------------------
 //            hedge            yew              azalea           ball             silver           muhly            liriope
 const TONE = {
-  summer: [[.35, .47, .19], [.21, .34, .17], [.32, .46, .19], [.33, .46, .18], [.46, .58, .28], [.44, .54, .28], [.31, .44, .22]],
-  spring: [[.42, .53, .20], [.24, .37, .17], [.40, .52, .21], [.40, .52, .20], [.50, .57, .30], [.50, .54, .30], [.33, .45, .23]],
-  autumn: [[.36, .45, .19], [.21, .33, .17], [.44, .31, .16], [.35, .44, .18], [.72, .62, .38], [.84, .52, .62], [.32, .43, .22]],
-  bare: [[.40, .45, .26], [.26, .35, .22], [.43, .33, .24], [.40, .44, .24], [.60, .51, .37], [.60, .51, .40], [.36, .44, .26]],
+  summer: [[.38, .49, .21], [.28, .42, .21], [.32, .46, .19], [.33, .46, .18], [.46, .58, .28], [.44, .54, .28], [.31, .44, .22]],
+  spring: [[.42, .53, .20], [.31, .45, .22], [.40, .52, .21], [.40, .52, .20], [.50, .57, .30], [.50, .54, .30], [.33, .45, .23]],
+  autumn: [[.38, .47, .21], [.28, .41, .21], [.44, .31, .16], [.35, .44, .18], [.72, .62, .38], [.84, .52, .62], [.32, .43, .22]],
+  bare: [[.40, .45, .26], [.31, .40, .25], [.43, .33, .24], [.40, .44, .24], [.60, .51, .37], [.60, .51, .40], [.36, .44, .26]],
 };
 const LT = Object.fromEntries(Object.entries(TONE).map(([k, v]) => [k, v.map(lin)]));
 const ramp = (d, a, b, c, e) => d <= a || d >= e ? 0 : d < b ? (d - a) / (b - a) : d <= c ? 1 : (e - d) / (e - c);
@@ -274,13 +275,15 @@ export function* atlasSteps(cv, flush = true) {
   const r = rngOf(7), grey = (v, a = 1) => `rgba(${v * 255 | 0},${v * 255 | 0},${v * 238 | 0},${a})`;
   const leaf = (x, y, a, l, w, v) => { g.save(); g.translate(x, y); g.rotate(a); for (const s of [1, -1]) { g.fillStyle = grey(Math.min(1, v * (s > 0 ? 1 : .8))); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l * .45, s * w, l, 0); g.closePath(); g.fill(); } g.strokeStyle = grey(Math.min(1, v * 1.2), .7); g.lineWidth = 1; g.beginPath(); g.moveTo(0, 0); g.lineTo(l * .9, 0); g.stroke(); g.restore(); };
   const tile = (i, f) => { g.save(); g.translate(i % 4 * 256, i >> 2 << 8); g.beginPath(); g.rect(3, 3, 250, 250); g.clip(); f(); g.restore(); if (flush) g.getImageData(i % 4 * 256, i >> 2 << 8, 1, 1); };
+  // the finished tile of the top row again at half size, two by two: clipped evergreens have small leaves. The room of tile 4, drawn later, is the scratch paper
+  const half = i => { g.drawImage(cv, i * 256 + 4, 4, 248, 248, 0, 256, 128, 128); g.clearRect(i * 256, 0, 256, 256); for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) g.drawImage(cv, 0, 256, 128, 128, i * 256 + x * 128, y * 128, 128, 128); g.clearRect(0, 256, 128, 128); };
   // sprig cards: twigs from the middle outwards, leaves in pairs (small and oval) or in whorls at the tips (azalea)
-  const sprig = (l, w, n, step) => { for (let k = 0; k < n; k++) { const a = k / n * 6.283 + r() * .5, L = l < 20 ? 78 + r() * 30 : 66 + r() * 46; g.strokeStyle = grey(.35); g.lineWidth = 2.5; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.cos(a) * L, 128 + Math.sin(a) * L); g.stroke(); for (let t = .18; t <= 1; t += step) for (const s of [1, -1]) leaf(128 + Math.cos(a) * L * t, 128 + Math.sin(a) * L * t, a + s * (.55 + r() * .5), l * (.8 + r() * .4), w, .5 + .42 * t * r() + .18 * t); leaf(128 + Math.cos(a) * L, 128 + Math.sin(a) * L, a, l, w, .95); } };
-  tile(0, () => sprig(18, 9.5, 19, .085)); yield;
+  const sprig = (l, w, n, step) => { for (let k = 0; k < n; k++) { const a = k / n * 6.283 + r() * .5, L = l < 20 ? 78 + r() * 30 : 66 + r() * 46; g.strokeStyle = grey(l < 20 ? .58 : .35); g.lineWidth = 2.5; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.cos(a) * L, 128 + Math.sin(a) * L); g.stroke(); for (let t = .18; t <= 1; t += step) for (const s of [1, -1]) leaf(128 + Math.cos(a) * L * t, 128 + Math.sin(a) * L * t, a + s * (.55 + r() * .5), l * (.8 + r() * .4), w, l < 20 ? .42 + .56 * r() : .5 + .42 * t * r() + .18 * t); leaf(128 + Math.cos(a) * L, 128 + Math.sin(a) * L, a, l, w, l < 20 ? .8 : .95); } };
+  tile(0, () => sprig(18, 9.5, 19, .085)); half(0); yield;
   tile(1, () => { sprig(38, 12, 6, .13); for (let k = 0; k < 9; k++) { const x = 40 + r() * 176, y = 40 + r() * 176; for (let j = 0; j < 6; j++) leaf(x, y, j * 1.05 + r() * .3, 34, 11, .62 + r() * .36); } }); yield;
   tile(2, () => { for (let k = 0; k < 30; k++) { const x = 32 + r() * 192, y = 32 + r() * 192, a0 = r() * 6, R = 21 + r() * 7; if ((x - 128) ** 2 + (y - 128) ** 2 > 104 ** 2) continue; const v = .72 + r() * .28; for (let j = 0; j < 5; j++) { const a = a0 + j * 1.2566; g.fillStyle = grey(v * (.9 + .1 * (j % 2))); g.beginPath(); g.ellipse(x + Math.cos(a) * R * .5, y + Math.sin(a) * R * .5, R * .58, R * .36, a, 0, 6.3); g.fill(); } g.fillStyle = grey(.45); g.beginPath(); g.arc(x, y, 3.4, 0, 6.3); g.fill(); } }); yield;
   // the 900 leaves in three steps, in the same order (the heaviest tile, 27 ms at once on a slow computer)
-  for (let k0 = 0; k0 < 900; k0 += 300) { tile(3, () => { if (!k0) { g.fillStyle = grey(.2); g.fillRect(0, 0, 256, 256); } for (let k = k0; k < k0 + 300; k++) leaf(r() * 256, r() * 256, r() * 6.3, 20 + r() * 10, 9, .25 + .7 * (k / 900) * r() + .1); }); yield; }
+  for (let k0 = 0; k0 < 900; k0 += 300) { tile(3, () => { if (!k0) { g.fillStyle = grey(.34); g.fillRect(0, 0, 256, 256); } for (let k = k0; k < k0 + 300; k++) leaf(r() * 256, r() * 256, r() * 6.3, 20 + r() * 10, 9, .46 + .5 * (k / 900) * r()); }); if (k0 === 600) half(3); yield; }
   const blades = (n, wide, spread, lo, hi, tip) => { for (let k = 0; k < n; k++) { const x0 = 128 + (r() - .5) * 60, dx = (r() - .5) * spread, h = lo + r() * (hi - lo), x1 = Math.max(12, Math.min(244, x0 + dx)), v = .55 + r() * .45, droop = Math.abs(dx) * .35; const gr = g.createLinearGradient(0, 252, 0, 252 - h); gr.addColorStop(0, grey(v * .6)); gr.addColorStop(1, grey(v)); g.fillStyle = gr; g.beginPath(); g.moveTo(x0 - wide, 253); g.quadraticCurveTo(x0 + dx * .1 - wide, 252 - h * .8, x1, 252 - h + droop); g.quadraticCurveTo(x0 + dx * .1 + wide, 252 - h * .74, x0 + wide, 253); g.fill(); tip?.(x1, 252 - h + droop, dx, r); } };
   const plume = (x, y, dx) => { const a = -1.57 + dx * .004; for (let k = 0; k < 26; k++) { const t = k / 26, L = 46 * (1 - t), px = x + Math.cos(a) * L, py = y + 26 + Math.sin(a) * L; g.strokeStyle = grey(.86 + r() * .14, .95); g.lineWidth = 2; g.beginPath(); g.moveTo(px, py); g.lineTo(px + (r() - .5) * 24 + (dx > 0 ? 5 : -5), py - 10 - r() * 12); g.stroke(); } };
   tile(4, () => blades(46, 2.6, 190, 90, 236)); yield;
@@ -352,7 +355,7 @@ float fl=fract(sin(floor(instanceMatrix[3].x*.11)*12.9898+floor(instanceMatrix[3
 vec3 pet=fl<.45?vec3(.80,.09,.32):fl<.72?vec3(.86,.26,.47):fl<.88?vec3(.84,.13,.10):vec3(.92,.84,.84);
 if(k==2.)c=pet;else if(aCard.y<.5&&t>1.5&&t<2.5)c=mix(c,pet*.7,uBloom*.7);
 if(k==5.&&q.y>.7)c=mix(c,vec3(.47,.41,.32),.75);if(t>4.5&&t<5.5&&q.y<.4)c=mix(c,uTone[4],.6);
-vTint=c*(s>1.5?mix(.34,1.12,smoothstep(0.,.75,y)):mix(.36,1.08,smoothstep(0.,.95,y)))*(aCard.y<.5?.72:.8+.42*aCard.x);
+vTint=c*(s>1.5?mix(.34,1.12,smoothstep(0.,.75,y)):mix(.6,1.12,smoothstep(0.,.95,y)))*(aCard.y<.5?.95:.9+.25*aCard.x);
 #endif
 }
 #endif`;
@@ -360,7 +363,7 @@ const patch = (mat, u, depth) => {
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = (depth ? '#define PK_DEPTH 1\n' : '') + VERT + s.vertexShader.replace('#include <begin_vertex>', POS).replace('#include <uv_vertex>', '#include <uv_vertex>\n' + UV)
-      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal;{float s=pkS();objectNormal=s<.5?normalize(normal+vec3(position.x*.3,.25,position.z*.5)):s<1.5?normalize(aP1*vec3(1.,.8,1.)+vec3(0.,.08,0.)):normalize(vec3(aP2.x*.6,1.,aP2.z*.6));}');
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal;{float s=pkS();objectNormal=s<.5?normalize(normal+vec3(position.x*.3,.5,position.z*.5)):s<1.5?normalize(aP1*vec3(1.,.8,1.)+vec3(0.,.08,0.)):normalize(vec3(aP2.x*.6,1.,aP2.z*.6));}');
     const lod = 'vec2 pd=fwidth(vMapUv*vec2(1024.,512.));diffuseColor.a*=1.+.3*max(0.,.5*log2(max(dot(pd,pd),1.)));\n#include <alphatest_fragment>';
     s.fragmentShader = (depth ? s.fragmentShader : 'varying vec3 vTint;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vTint;').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);')).replace('#include <alphatest_fragment>', lod);
   };
@@ -494,6 +497,7 @@ export function createParkPlanting({ THREE }, scene) {
     };
     const COVER = job.P || green ? null : { 1: 1, 2: 1, 5: 1 }, at = { x: 0, z: 0 };
     const free = (x, z, r) => {
+      if (onPlaza(x, z)) return false; // Hongdae's paved plaza is a park on the map, red-road.js furnishes it
       if (!job.P && (x < x0 || x >= x1 || z < z0 || z >= z1)) return false; // a way crosses tiles: each tile keeps its own part
       if (wayD(x, z) < r + .12 || !inside(x, z)) return false;
       if (COVER) { if (!COVER[g.coverAt(x, z)]) return false; for (let k = 0; k < 4; k++) if (g.coverAt(x + (k === 0 ? 5 : k === 1 ? -5 : 0), z + (k === 2 ? 5 : k === 3 ? -5 : 0)) === 3) return false; } else if (g.coverAt(x, z) === 3) return false;

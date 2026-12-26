@@ -320,17 +320,53 @@ def store(b):
     doors(b, 36.5, 11.09, 4)
     for x in (-20.04, -8.81, 30.94, 42.02, 48.72):
         b.stone.box(x, 1.79, 17.38, .59, 3.98, .59, 'limestone')
-    # Long low parapet hides the service roof and the rear ventilation banks.
-    for x in (-12.44, 2.25, 16.94, 31.63):
-        b.trim.box(x, 26.33, -.6, 11.84, .53, 5.48, 'grille')
-    for x in (-38, -32, -26):
-        b.trim.box(x, 22.2, -3.54, 4.95, 1.24, 14.33, 'grille')
+    roof(b)
+
+
+def roof_tones(im):
+    # Three roof colours share the unused dark patch of the common sheet.
+    x, y = 768, 896
+    d = ImageDraw.Draw(im)
+    for i, (key, rgb) in enumerate({'blue': (62, 80, 98), 'green': (118, 142, 122), 'terracotta': (176, 122, 112)}.items()):
+        d.rectangle((x+21*i, y, x+21*i+20, y+63), rgb)
+        region(key, x+21*i, y, 21, 64, 8)
+
+
+def roof(b):
+    """Pale membrane, a long blue skylight behind the street front and open plant, read by eye off a
+    satellite picture. Heights are estimates and nothing stands higher than 3 m above the parapet."""
+    b.stone.box(14.6, 26.37, 2.53, 68.6, .05, 27.4, 'ash')
+    for x, z, w, d in [(14.6, 16.35, 69.44, .6), (14.6, -11.3, 69.44, .6), (-19.8, 2.53, .6, 27.1), (49.0, 2.53, .6, 27.1)]:
+        b.stone.box(x, 26.37, z, w, .85, d, 'soffit')
+    # Skylight: fourteen sloping panes between pale bars.
+    b.stone.box(9, 26.42, 10.6, 47.4, .55, 8.2, 'ash')
+    for i in range(14):
+        x = -14.3+3.35*(i+.5)
+        b.stone.panel([(x-1.5, 27.1, 14.4), (x+1.5, 27.1, 14.4), (x+1.5, 28.3, 6.8), (x-1.5, 28.3, 6.8)], (0, .99, .16), 'blue')
+        b.stone.box(x+1.675, 26.97, 10.6, .3, .35, 7.9, 'soffit')
+    b.stone.box(9, 26.97, 6.6, 47.2, 1.35, .4, 'ash')
+    # Upper deck at the back with its stair head, then the plant rows.
+    b.stone.box(24, 26.42, -2.2, 20, 1.1, 12, 'soffit')
+    b.stone.box(38.6, 26.42, -2.6, 4.2, 2.9, 13, 'ash')
+    for x, z, w, h, d in [(-14.5, 1.2, 5, 2.2, 5), (-7, .4, 5.6, 1.7, 4.6), (1, 0, 6, 2.0, 5), (-12, -7.4, 8, 1.5, 3.6), (-1, -7.6, 9, 1.8, 3.4), (8.6, -6, 4, 2.8, 7)]:
+        b.stone.box(x, 26.42, z, w, h, d, 'granite')
+        b.trim.box(x, 26.42+h, z, w*.8, .16, d*.8, 'grille')
+    # Rear block and west wing: grey decks, a row of cooling units, green coating.
+    b.stone.box(-6.5, 23.02, -18.43, 40.7, .05, 12.9, 'ash')
+    for i in range(6):
+        b.stone.box(-23+6.2*i, 23.07, -18.6, 4.4, 1.6, 5.5, 'soffit')
+        b.trim.box(-23+6.2*i, 24.67, -18.6, 3.6, .14, 4.4, 'grille')
+    b.stone.box(-35.9, 22.22, -.55, 26.6, .05, 27.6, 'ash')
+    b.stone.box(-42.3, 22.27, -.5, 12.4, .04, 25, 'green')
+    for z in (-9.6, -3.2, 3.2, 9.6):
+        b.stone.box(-29.6, 22.27, z, 9, 1.9, 5.4, 'terracotta')
 
 
 if __name__ == '__main__':
     gallery = Building('galleria-west', .76)
     skin_sheet(gallery.tex)
     displays(gallery.tex)
+    roof_tones(gallery.tex)
     gallery.extra.append(Layer('Window displays', .49, .11, .67))
     store(gallery)
     service(gallery)

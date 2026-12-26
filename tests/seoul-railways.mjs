@@ -85,8 +85,13 @@ for (const [, p] of gaps) {
   assert.ok(p.est && !p.kr);
   const [x, z] = p[Math.floor(p.length / 2)];
   let rail = false;
-  for (let i = 0; i < geo.position.count; i++) {
-    if (Math.abs(geo.aR.getY(i)) < 2 && Math.hypot(x - geo.position.getX(i), z - geo.position.getZ(i)) < 3) rail = true;
+  // Straight track is drawn in pieces of up to 40 m: look for a bed quad whose length spans the point
+  const at = i => [geo.position.getX(i), geo.position.getZ(i)], index = scene.getObjectByName('railways').geometry.index;
+  for (let t = 0; t < index.count; t += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => at(index.getX(t + k)));
+    if (Math.abs(geo.aR.getY(index.getX(t))) > 2) continue;
+    const side = (p, q) => (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]), s = [side(a, b), side(b, c), side(c, a)];
+    if (s.every(v => v >= 0) || s.every(v => v <= 0)) rail = true;
   }
   assert.ok(rail, 'rail beneath the Wangsimni concourse');
 }

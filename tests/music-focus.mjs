@@ -28,7 +28,7 @@ try {
       return file.startsWith(root + path.sep) ? r.fulfill({ path:file }) : r.abort();
     });
     await page.goto('http://localhost/');
-    await page.addStyleTag({ path:'src/ui/ui.css' }); // the frame and place of the phone live with the page, not in phone.css
+    await page.addStyleTag({ path:'src/ui/ui.css' }); // the place and size of the phone, which phone.css builds on
     if (lang === 'en') {
       await page.addScriptTag({ path:'public/i18n/i18n.js' });
       await page.evaluate(() => window.__i18n.enable());
@@ -136,10 +136,14 @@ try {
     assert.equal(await page.evaluate(() => {
       const c = document.querySelector('#ph .ph-c');
       c.scrollTop = c.scrollHeight;
-      return c.clientWidth === c.scrollWidth && ['[data-seek]','[data-mu=play]','#ph-vol','[role=switch] i'].every(sel => {
+      const reach = sel => {
         const el = c.querySelector(sel), b = el.getBoundingClientRect();
         return el.contains(document.elementFromPoint(b.x + b.width/2, b.y + b.height/2));
-      });
+      };
+      const end = ['[data-seek]','[data-mu=play]','#ph-vol'].every(reach);
+      // The phone is 220 px high on this screen: the switch is one short scroll above the last line, still beside the play button.
+      c.querySelector('[role=switch] i').scrollIntoView({ block:'nearest' });
+      return c.clientWidth === c.scrollWidth && end && ['[data-mu=play]','[role=switch] i'].every(reach);
     }), true, 'player and trivia remain reachable at the end of a narrow landscape playlist');
     await page.locator('[role=switch]').press('Enter');
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('role')), 'switch');

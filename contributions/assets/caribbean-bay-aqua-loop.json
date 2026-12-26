@@ -1,0 +1,19 @@
+{
+  "id": "caribbean-bay-aqua-loop",
+  "kind": "landmark",
+  "name": "Caribbean Bay Aqua Loop (캐리비안 베이 아쿠아루프)",
+  "files": [
+    "models/heroes/caribbean-bay-aqua-loop.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.1995,
+    37.29737
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/aqua-loop.mjs. The tower on the west slope, the red lanes, the white pipe that swings across them and the shade roof over the run-out follow the satellite picture (Esri World Imagery, viewed only); the name is matched from place and shape, as the map gives none. A drop of 18 m from a trapdoor start is described at https://www.insight.co.kr/news/158637. Estimates: all heights, number of lanes, how far the loop leans, truss, capsules and lights. No logos or lettering."
+}

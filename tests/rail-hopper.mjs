@@ -115,7 +115,7 @@ assert.equal(tr(`🚄 광역시 기차 순례 (오늘 2/${HOP_GOAL})`), `🚄 Me
 assert.equal(tr(`🚄 광역시 기차 순례: 오늘 2/${HOP_GOAL} (서울/대전)`).replace(/\(.*\)$/, ''), `🚄 Metro city rail hopper: today 2/${HOP_GOAL} `);
 assert.equal(tr('🏅 광역시 기차 순례'), '🏅 Metro city rail hopper');
 assert.equal(tr(`하루에 광역시 ${HOP_GOAL}곳을 기차로 다녔어요`), `You rode trains between ${HOP_GOAL} metro cities in one day`);
-for (const s of ['오늘 탄 기차가 아직 없어요', '가장 많이 간 날 3곳', '🏅 배지 (해낸 날 2일)', '🚄 다음 기차: 부산역', `하루(한국 시간 날짜) 안에 KTX,SRT 로 광역시 ${HOP_GOAL}곳을 오가면 배지예요. 기차역 800 m 안으로 순간이동하면 기차 여행이에요`])
+for (const s of ['오늘 탄 기차가 아직 없어요', '가장 많이 간 날 3곳', '🏅 배지 (해낸 날 2일)', '🚄 다음 기차: 부산역', `하루(한국 시간 날짜) 안에 KTX,SRT 로 광역시 ${HOP_GOAL}곳을 오가면 배지예요. 기차역 800 m 안으로 바로 가면 기차 여행이에요`])
   assert.ok(!/[가-힣]/.test(tr(s)) || s.startsWith('🚄 다음 기차'), tr(s));
 for (const c of METRO_ORDER) assert.ok(!/[가-힣]/.test(tr(c)), c);
 assert.ok(!/[\u00b7\u2013\u2014]/.test(rd('public/journey/hopper-core.js')));

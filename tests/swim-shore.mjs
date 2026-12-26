@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Vector3, Raycaster, Mesh, MeshBasicMaterial } from 'three';
+import { Vector3, Raycaster, Mesh, MeshBasicMaterial, BufferAttribute } from 'three';
 import { createSwim } from '../public/swim/swim.js';
 import { makeLakeGeo } from '../src/streamer.js';
 import { bankGuide, findBank } from '../public/swim/shore.js';
@@ -79,5 +79,19 @@ assert.ok(!lake(pool(0, 0), 14.8), 'a shallow stream is waded');
   for (let i = 0; i < 400 && s.swimP?.climb === undefined; i++) s.swim(.1, 1, 0, true);
   assert.ok(s.swimP.climb < 1); s.pos.set(500, 12, 500); s.swim(.1, 0, 0, false);
   assert.ok(s.pos.x === 500 && s.pos.z === 500, 'a teleport is not undone'); w.dispose();
+}
+// Looking for the waters in sight reads no vertices: a resting shape would be handed back by the card (public/lib/geometry-rest.js).
+{
+  const far = pool(3, 1), near = pool(3, 1), empty = pool(3, 1); far.position.x = 5000; far.updateMatrixWorld(); empty.geometry.setAttribute('position', new BufferAttribute(new Float32Array(0), 3));
+  let reads = 0; const P = far.geometry.attributes.position, kept = P.array;
+  Object.defineProperty(P, 'array', { get() { reads++; return kept; }, set() {}, configurable: true });
+  globalThis.__koopRest = { hasData: a => (a === P ? 12 : a.array.length) > 0 };
+  const s = { pos: new Vector3(0, 15, 0), mode: 'walk', vel: new Vector3() }, seen = [];
+  const w = createSwim({ G: { st: s, season: { month: 8 }, scene: { traverse: f => { for (const m of [far, near, empty]) f(m); } }, coverAt: () => 0, heightAt: () => 10, surfaceAt: () => 10 }, toast() {}, THREE: { Vector3, Raycaster: class extends Raycaster { intersectObjects(list, deep) { seen.push(list.length); return super.intersectObjects(list, deep); } } } });
+  s.yaw = s.camYaw = 0; s.onGround = true; for (let i = 0; i < 5; i++) s.swim(.1, 0, 0, false);
+  delete globalThis.__koopRest;
+  assert.ok(seen.length && seen.every(n => n === 2), 'both filled waters are candidates, the empty one is not');
+  assert.equal(reads, 0, 'the water 5 km away is never read');
+  w.dispose();
 }
 console.log('[PASS] Bounded shore search, high quay, northern step, climb and cooldown');

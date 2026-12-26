@@ -6,17 +6,17 @@ Run from the repository root:
 The game streams four Korea Heritage Service survey models over this place (inner wall, inner gates, both
 altars with their paving, west gate with its wall: public/palaces/survey.js) and cuts this model where they
 stand. This model is what is seen before they load and farther away, plus what they lack: three of the four
-outer gates and the hut. So its altars, inner fence and gates copy the shapes and proportions of those
+outer gates, three sides of the outer wall and the hut. So its altars, inner fence and gates copy the shapes and proportions of those
 surveys, read off their meshes by eye: altar sides in three courses with a rim round an earth top, three
 steps between sloping cheeks on every side, a small domed stone on the soil altar, spikes held between two
 beams, posts with pointed heads on stone blocks.
 Facts: two square altars, soil to the east and grain to the west, three steps on all four sides, a gate in
 each side of the fence (Encyclopedia of Korean Culture, encykorea.aks.ac.kr E0025971); eight red gates, the
 outer north gate being the largest.
-Positions: OpenStreetMap contributors (ODbL), data/palaces/sites.json. Estimates: the three bays and the
-size of the north gate, the use and look of the hut, all heights. The paved court, the dark brick spirit
-road and the long outer wall are left out: the first two would cut into the uneven game terrain and the
-third has no mapped line or collider here. Ground levels follow the terrain. Axes: X east, Y up, Z south.
+Positions: OpenStreetMap contributors (ODbL), data/palaces/sites.json. The corners of the outer wall and of
+the inner fence were read off a satellite picture, where the turned surveys fit them. Estimates: the three bays
+and the size of the north gate, the use and look of the hut, all heights. The court is level ground laid by
+scripts/paint-palace-grounds.mjs (sandy earth, paving inside the fence). Ground levels follow the terrain. Axes: X east, Y up, Z south.
 """
 import math
 from pathlib import Path
@@ -31,13 +31,14 @@ LAT, LON = 37.57566, 126.967684
 STONE, STONE_D, STONE_T, EARTH = 0x9f9e9a, 0x868480, 0x9a9a96, 0x92765c
 BRICK, JOINT, BLOCK = 0x8d8b85, 0x74726d, 0xa6a6a3
 RED, RED_D = 0x74342b, 0x5c2a23
-# Inner fence loop: the corners of the existing colliders. North corner cut as mapped.
-FENCE = [(4.67, 26.94), (18.96, -.48), (14.32, -4.73), (-6.28, -15.38), (-11.5, -13.74), (-22.21, 6.83), (-22.79, 12.74), (4.67, 26.94)]
-STUBS = [[(56.33, -25.93), (63.65, -22.37)], [(45.78, -36.55), (42.95, -32.65)]]
+# Inner fence and outer wall, metres from LAT, LON
+FENCE = [(-9.9, -18.7), (20.6, -3.5), (5.6, 24.9), (-24.7, 9.4), (-9.9, -18.7)]
+WALL = [(-9.8, -56.7), (50.2, -21), (10.2, 47.6), (-50.2, 15), (-9.8, -56.7)]
 INNER = [(6.21, -8.94, .56345), (12.24, 12.44, 2.04925), (-17.31, -2.79, -1.09234), (-10.08, 19.33, 3.62307)]
 OUTER = [(20.52, -36.47, .50853), (27.63, 22.81, 2.10779), (-18.28, 35.84, 3.61232), (-33.48, -13.45, -1.03562)]
-ALTARS = [(3.79, 3.72, True), (-4.71, -1.13, False)]
-WALL_H = 1.3
+ALTARS = [(3.01, 4.54, True), (-5.46, .17, False)]     # as in the survey, turned by TURN
+TURN = .475
+WALL_H, WALL_OUT = 1.3, 2.1
 
 
 def on(a, b, p):
@@ -91,6 +92,33 @@ def fence(a, b, gaps=(), H=WALL_H, ends=(True, True)):
             if on_:                           # closed wall ends
                 q = [(u, g + y, v) for y, v in ((-.6, -T - .04), (-.6, T + .04), (.42, T + .04), (.42, T), (.96, T), (1.0, .4), (1.11, .4), (H, 0), (1.11, -.4), (1.0, -.4), (.96, -T), (.42, -T), (.42, -T - .04))]
                 quad(F, q, BRICK, F.d(sg, 0))
+
+
+def long_wall(a, b, gap):
+    """Outer wall: stone foot, plain brick face and tiled cap in pieces of up to 9 m, open at its gate."""
+    F, L = P.Frame(*a, math.atan2(b[1] - a[1], b[0] - a[0])), math.dist(a, b)
+    T, H = .3, WALL_OUT
+    for u0, u1 in ((-T, gap[0]), (gap[1], L + T)):
+        n = math.ceil((u1 - u0) / 9)
+        us = [u0 + (u1 - u0) * i / n for i in range(n + 1)]
+        gs = K.ground(LAT, LON, [F.p(u, 0, 0)[::2] for u in us])
+        for ua, ub, ga, gb in zip(us, us[1:], gs, gs[1:]):
+            at = lambda u, h, v: (u, ga + (gb - ga) * (u - ua) / (ub - ua) + h, v)
+            for s in (1, -1):
+                d = F.d(0, s)
+                face = lambda ha, hb, t, col, uv=None: quad(F, [at(ua, ha, s * t), at(ub, ha, s * t), at(ub, hb, s * t), at(ua, hb, s * t)], col, d, uv)
+                tex = lambda name, k: [P.uvr(name, p / k, q) for p, q in ((ua, 0), (ub, 0), (ub, 1), (ua, 1))]
+                face(-.8, .5, T + .05, BLOCK, tex('ashlar', 4))
+                quad(F, [at(ua, .5, s * T), at(ub, .5, s * T), at(ub, .5, s * (T + .05)), at(ua, .5, s * (T + .05))], BLOCK, (0, 1, 0))
+                face(.5, H - .5, T, BRICK, tex('ashlar', 2.2))
+                face(H - .52, H - .42, T + .06, STONE)
+                quad(F, [at(ua, H - .46, s * T), at(ub, H - .46, s * T), at(ub, H - .46, s * .52), at(ua, H - .46, s * .52)], JOINT, (0, -1, 0))
+                face(H - .46, H - .34, .52, K.WHITE, tex('tileend', 2.6))
+                quad(F, [at(ua, H - .34, s * .52), at(ub, H - .34, s * .52), at(ub, H - .04, 0), at(ua, H - .04, 0)], K.LINE(K.TILE_D), (d[0] * .5, 1, d[2] * .5),
+                     [(ua / 1.3, 0), (ub / 1.3, 0), (ub / 1.3, .45), (ua / 1.3, .45)], acc=P.GIWA)
+            K.bar(F, [at(ua, H - .05, 0), at(ub, H - .05, 0)], .12, .2, drop=.05)
+        for u, g, sg in ((u0, gs[0], -1), (u1, gs[-1], 1)):
+            quad(F, [(u, g + y, v) for y, v in ((-.8, -T), (-.8, T), (H - .46, T), (H - .34, .52), (H, 0), (H - .34, -.52), (H - .46, -T))], BRICK, F.d(sg, 0))
 
 
 def post(F, u, g, h, r, block=.38, bh=.62):
@@ -157,7 +185,7 @@ def gate(x, z, a, half, h, r, g=None, wings=0., bays=1, leaves=False, spikes=11)
 
 
 def altar(x, z, soil, g, foot):
-    F = P.Frame(x, z, .49394)
+    F = P.Frame(x, z, TURN)
     h, top = 3.82, g + .9
     a = h - .06
     ring = (((-a, a), (a, a), (0, 1)), ((a, -a), (-a, -a), (0, -1)), ((a, a), (a, -a), (1, 0)), ((-a, -a), (-a, a), (-1, 0)))
@@ -199,7 +227,7 @@ def altar(x, z, soil, g, foot):
         K.coursed(F, p, q, foot, foot, g, n, STONE_D)
     quad(F, [(-b, g, -b), (b, g, -b), (b, g, b), (-b, g, b)], STONE_T, (0, 1, 0))
     for k in range(4):
-        G = P.Frame(x, z, .49394 + k * math.pi / 2)
+        G = P.Frame(x, z, TURN + k * math.pi / 2)
         K.steps(G, 0, 1.15, h - .02, h + .92, top, g, 3, foot)
 
 
@@ -207,8 +235,8 @@ def hut():
     """Small tiled store at the west side: two plank door bays."""
     a = math.atan2(2.47, 5.42)
     F = P.Frame(-40.43, 16.49, a)
-    y = 5.35
-    K.podium(F, 5.5, 3.75, 2.6, y, .16)
+    y = .4
+    K.podium(F, 5.5, 3.75, -.5, y, .16)
     us, vs, r = K.span(3.9, 2), K.span(2.3, 1), .11
     plate = K.frame_ring(F, us, vs, y, 2.2, r, painted=False)
     for u0, u1 in zip(us, us[1:]):
@@ -217,14 +245,14 @@ def hut():
     for s in (1, -1):
         K.wall_bay(F, 'v', -1.15 + r, 1.15 - r, s * 1.95, s, y, y + 2.2, .6, K.WOOD)
     box(F, -1.2, 1.2, 1.4, 1.75, y, y + .15, STONE_T)
-    K.tiled_roof(F, 5.9, 4.05, 8.02, 9.65, (3.9, 2.3), plate, kind='matbae', lift=.3, painted=False, pitch=.33, ridge_h=.26)
+    K.tiled_roof(F, 5.9, 4.05, y + 2.67, y + 4.3, (3.9, 2.3), plate, kind='matbae', lift=.3, painted=False, pitch=.33, ridge_h=.26)
 
 
 def build(out):
     K.reset()
-    g = .57                                   # court level the altars stand on, as before
+    g = .05                                   # the paving, just above the level ground
     for x, z, soil in ALTARS:
-        F = P.Frame(x, z, .49394)
+        F = P.Frame(x, z, TURN)
         low = min(K.ground(LAT, LON, [F.p(u, 0, v)[::2] for u in (-5, 0, 5) for v in (-5, 0, 5)]))
         altar(x, z, soil, g, max(-4.4, min(-.1, low - .3)))
     legs = list(zip(FENCE, FENCE[1:]))
@@ -241,13 +269,18 @@ def build(out):
               'to', [round(ax + c * (s + 1.15), 2), round(az + d * (s + 1.15), 2)])
     for i, (a, b) in enumerate(legs):
         fence(a, b, gaps.get(i, ()), ends=(False, False))
-    for a, b in STUBS:
-        fence(a, b)
-    for i, (x, z, a) in enumerate(OUTER):
+    for i, (p, q) in enumerate(zip(WALL, WALL[1:])):
+        L = math.dist(p, q)
+        near = min(OUTER, key=lambda o: on(p, q, o)[1] if 3 < on(p, q, o)[0] < L - 3 else 99)
+        s, c, d = on(p, q, near)[0], (q[0] - p[0]) / L, (q[1] - p[1]) / L
+        x, z, a = p[0] + c * s, p[1] + d * s, math.atan2(d, c)
+        half = 5.1 if i == 0 else 1.75       # the north gate has three bays
+        long_wall(p, q, (s - half, s + half))
         if i == 0:
             gate(x, z, a, 2.1, 5.6, .19, bays=3, spikes=15)
         else:
-            gate(x, z, a, 1.43, 4.25, .16, wings=1.0, leaves=True)
+            gate(x, z, a, 1.43, 4.25, .16, leaves=True)
+        print('wall side', i, 'gate at', [round(x, 2), round(z, 2)], 'opening', round(2 * half, 1))
     hut()
     K.write(out)
 

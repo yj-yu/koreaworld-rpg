@@ -1,6 +1,7 @@
 // Two things a passer-by saw on people of the winter street (public/people):
 // 1. a long flared skirt came through the long coat worn over it in ragged patches (shorts.js underCoat, people.js make);
-// 2. at night a bag, a phone or an umbrella in the hand stayed black beside a coat lit by the lamps (held.js lit).
+// 2. at night a bag, a phone or an umbrella in the hand stayed black beside a coat lit by the lamps (held.js lit);
+// 3. the face of an older person was dark beside pale hands for the first seconds near them (levels.js dressed).
 // Plain node, with the published packs: node tests/people-street-fit.mjs
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -77,6 +78,17 @@ for (const [s, c] of [['skirt-pleats', 'coat-mac'], ['skirt-long', 'coat-mac'], 
   ok(fill.test(glass.fragmentShader) && glass.uniforms.uLamp, 'an iced cup too');
   ok(solid.customProgramCacheKey() !== propMaterial(THREE).customProgramCacheKey(), 'with a program of its own, so the mirror keeps the plain one');
   delete globalThis.__game;
+}
+
+// ---- 3. the dark face beside pale hands: an older face mixes in a second picture (uOld), and a near shape was shown before it had arrived
+{
+  const levels = fs.readFileSync('public/people/levels.js', 'utf8'), skin = fs.readFileSync('public/people/materials.js', 'utf8'), getter = /get dressed\(\) \{ return ([^\n]*?); \}/.exec(levels)?.[1] || '';
+  ok(/st\.rgb = mix\(st\.rgb, was\.rgb, aged\)/.test(skin) && /vec4 was = texture2D\(uOld,/.test(skin), 'the skin of a head is mixed with the picture of the older face, by age');
+  // the rule itself, with stand-ins for the pictures: shown near only when the skin and, for an aged face, its second picture are there
+  const dressed = (slots, ready) => { const art = { skinLayer: n => ({ ready: ready.includes(n) }), oldLayer: n => ({ ready: ready.includes(n) }) }; return new Function('art', `return function () { return ${getter}; }`)(art).call({ info: { slots }, wears: [[]] }); };
+  const aged = [{ kind: 'skin', map: 'skin-f', uOld: 'skin-f-old' }], young = [{ kind: 'skin', map: 'skin-f', uOld: 'skin-f' }];
+  ok(getter && dressed(aged, ['skin-f']) === false && dressed(aged, ['skin-f', 'skin-f-old']) === true, 'somebody with an aged face is drawn near only once that picture has arrived (until then the far shape, which has its colours in its points)');
+  ok(getter && dressed(young, ['skin-f']) === true && dressed(young, []) === false, 'a young face waits for its skin only');
 }
 
 console.log(bad ? `people-street-fit: ${bad} failed` : 'people-street-fit: ok');

@@ -4,10 +4,11 @@
 // Sources: OpenStreetMap ways 256787242 and 301887161 with the mapped lots
 // (plans), the library's own facility pages (storeys and use) and about
 // twenty photographs on Wikimedia Commons, taken from the lawn, the road
-// between the buildings, Banpo-daero and the street to the north.
+// between the buildings, Banpo-daero and the street to the north. Colours and
+// plan of the roofs are from an aerial view of January 2026.
 // Estimates: every height (read from photographs against a bay of 8.6 m and
 // doors), the north, south and west sides of the main building (drawn like the
-// front), its roof, the south side of the training hall, most of the deposit
+// front), the height of the plant rooms on its roof (from their shadow), the south side of the training hall, most of the deposit
 // building, the block between them, and the west end of the digital library.
 // The lawn over the underground halls is the ground of the map. The library's
 // emblem and its banners are left out.
@@ -21,6 +22,8 @@ const {floor,min,max,round,hypot,ceil}=Math;
 const C=[2200.2,7640.8], F=[.3523,.9359], E=[.9359,-.3523], W=89.7, D=62.7;
 const M=(s,t)=>[0,1].map(i=>C[i]+F[i]*(s-W/2)+E[i]*(D/2-t));
 const rect=(a,b,t,T,c=0)=>c?[M(a+c,t),M(b-c,t),M(b,t+c),M(b,T-c),M(b-c,T),M(a+c,T),M(a,T-c),M(a,t+c)]:[M(a,t),M(b,t),M(b,T),M(a,T)];
+// Plant rooms on the roof, metres along the front and in from it, and their height over the terrace.
+const PLANT=[[20.5,17],[30,17],[30,28],[57,28],[57,16],[67,16],[67,44.5],[20.5,44.5]], ROOMS=37.6;
 const OUT=4.5, BODY=rect(OUT,W-OUT,OUT,D-OUT,1.5), ROOF=rect(0,W,0,D,1.7);
 // Training hall, block in the middle, link to the main building, deposit building.
 const HALL=[[2303.1,7667.4],[2320.3,7712.6],[2289,7724.4],[2271.8,7679.3]];
@@ -38,7 +41,7 @@ export function place(heightAt) {
     id:'national-library',name:'국립중앙도서관',english:'National Library of Korea',gu:'서초구',x,z,
     // Terrace of the main building, floor of the training hall, lawn, doors of the digital library.
     base:fix(41.5-g), south:fix(41.2-g), lawn:fix(39.5-g), door:fix(37.2-g),
-    h:fix(74.7-g), r:146, tile:'4_15',
+    h:fix(79.3-g), r:146, tile:'4_15',
     // A house on the open lawn: photographs show grass there, and the map has none.
     hidden:[{index:38,key:'5508fd8f3b090460ac2c2c39dac0b5c09ccdf58a18533f0040ff88ccd0098c2c'}],
     parcels:[
@@ -109,6 +112,11 @@ export async function build(site) {
     return pair(mix([74,86,50],[106,112,68],t),[3,4,3]);
   });
   cell('roof',128,280,100,60,(u,v,i,j)=>pair([146,146,140].map(q=>q*(i%16===0?.88:.95+.07*hash(i>>2,j>>2))),[3,3,4]));
+  // Roofs: pale waterproofing with stains, green paint, brown grit. 12 by 7 m.
+  const coat=(tone,spread)=>(u,v,i,j)=>pair(tone.map(q=>q*(1-spread+spread*(.9*hash(i>>4,j>>4)+.7*hash(i>>2,j>>2)+.4*hash(i,j)))*(i%36===0?.94:1)),[4,4,4]);
+  cell('pale2',276,444,76,42,coat([206,203,195],.1));
+  cell('green',356,444,76,42,coat([88,142,112],.12));
+  cell('grit',436,444,60,42,coat([150,121,94],.16));
   // Glass of the digital library: long panes with bright rails, 12 by 10 m.
   for(let n=0;n<2;n++)cell('pane'+n,232+n*128,280,124,124,(u,v,i,j)=>{
     const r=v*10, c=u*6+(n?.5:0), rail=r-floor(r)<.12, seam=c-floor(c)<.03;
@@ -213,9 +221,12 @@ export async function build(site) {
     });
     const inner=rect(.6,W-.6,.6,D-.6,1.45); sides([...inner].reverse()).forEach(s=>s.surface(0,s.length,at+32.1,at+33.1,0,uv('wall')));
     // Roof deck in panels, with plant rooms that stay under the parapet.
-    const deck=(a,b,t,T,y)=>{const q=[M(a,t),M(a,T),M(b,T),M(b,t)].map(([u,v])=>[u,y,v]);face([q[0],q[3],q[2],q[1]].reverse(),uv('roof'));};
+    const deck=(a,b,t,T,y,name='pale2')=>{const q=[M(a,t),M(a,T),M(b,T),M(b,t)].map(([u,v])=>[u,y,v]);face([q[0],q[3],q[2],q[1]].reverse(),uv(name));};
     for(let i=0;i<6;i++)for(let j=0;j<4;j++)deck(1.2+i*(W-2.4)/6,1.2+(i+1)*(W-2.4)/6,1.2+j*(D-2.4)/4,1.2+(j+1)*(D-2.4)/4,at+32.1);
-    for(const [p,q,t,T] of [[12,26,22,38],[34,56,24,40],[64,76,20,36]]){sides(rect(p,q,t,T)).forEach(s=>s.surface(0,s.length,at+32.1,at+33,0,uv('metal')));deck(p,q,t,T,at+33);}
+    // Plant rooms round a small yard that opens to the front.
+    const L=PLANT.map(([s,t])=>M(s,t)), top=at+ROOMS;
+    sides(L).forEach(s=>{tiled(s,0,s.length,at+32.1,top+.2,0,'stone',8,6);s.cap(0,s.length,top+.2,-.3,0,uv('trim'));});
+    deck(20.5,67,28,44.5,top,'green'); deck(20.5,30,17,28,top,'green'); deck(57,67,16,28,top,'green');
     for(const p of [22,63])for(const s of sides(rect(p,p+.1,5,5.1)))s.surface(0,.1,at+32,at+35.6,0,uv('iron'));
     text(R[0],R[0].length/2,at+31.05,'국립중앙도서관',.235,3.72,.62,'sign','ink');
   }
@@ -241,15 +252,15 @@ export async function build(site) {
     steps(n,a+1.5,b-1.5,0,A,8,.15,.3,.34);
     for(const o of [e,s,w]){const L=o.length;gr(o,0,L,-5,3.2);if(o===w)gr(o,0,L,3.2,H);else{windows(o,0,L,L/9,3.2,5,1.1);gr(o,0,L,5,7.6);windows(o,0,L,L/9,7.6,9.6,1.1);gr(o,0,L,9.6,H);}}
     S.forEach(o=>box(o,-.05,o.length+.05,A+H,A+H+.18,-.4,.08,'trim'));
-    face([HALL[3],HALL[2],HALL[1],HALL[0]].map(([u,v])=>[u,A+H,v]),uv('roof'));
+    face([HALL[3],HALL[2],HALL[1],HALL[0]].map(([u,v])=>[u,A+H,v]),uv('green'));
 
     // Middle block, lower.
     const m=sides(MID); for(const i of [1,3]){const o=m[i], L=o.length;gr(o,0,L,-5,2.8);for(let c=0,N=round(L/10);c<N;c++){const p=L*c/N+1,r=L*(c+1)/N-1;gr(o,p-1,p,2.8,5);gr(o,r,r+1,2.8,5);put(o,p,r,A+2.8,A+5,-.3,'strip',0,.7);o.cap(p,r,A+2.8,-.3,0,uv('trim'));o.cap(p,r,A+5,0,-.3,uv('shade'));}gr(o,0,L,5,10);}
     gr(m[2],0,m[2].length,-5,10); m.forEach(o=>box(o,0,o.length,A+10,A+10.18,-.4,.08,'trim'));
-    face([MID[3],MID[2],MID[1],MID[0]].map(([u,v])=>[u,A+10,v]),uv('roof'));
+    face([MID[3],MID[2],MID[1],MID[0]].map(([u,v])=>[u,A+10,v]),uv('green'));
     // Link over the road, on four legs, clear of the lane.
     const k2=sides(LINK); for(const i of [0,2]){const o=k2[i],L=o.length;gr(o,0,L,5,6.2);gr(o,0,L,8.2,9.4);for(let c=0;c<3;c++)put(o,L*c/3,L*(c+1)/3,A+6.2,A+8.2,-.02,'strip',0,.8);}
-    face([LINK[3],LINK[2],LINK[1],LINK[0]].map(([u,v])=>[u,A+9.4,v]),uv('roof')); face(LINK.map(([u,v])=>[u,A+5,v]),uv('shade'));
+    face([LINK[3],LINK[2],LINK[1],LINK[0]].map(([u,v])=>[u,A+9.4,v]),uv('green')); face(LINK.map(([u,v])=>[u,A+5,v]),uv('shade'));
     for(const e of [11,27])for(const i of [0,2]){const c=i?k2[2].length-e:e;box(k2[i],c-.4,c+.4,A-5,A+5,-1.4,-.6,'wall');}
 
     // Deposit building: piers and light beams to the north, small windows elsewhere.
@@ -265,7 +276,7 @@ export async function build(site) {
     for(const i of [0,1,2]){const v=T[i],L=v.length,c=i===1?18:9;gr(v,0,L,-5,2.4);windows(v,0,L,L/c*2,2.4,3.6,2.4);gr(v,0,L,3.6,7.4);windows(v,0,L,L/c,7.4,9.3,1);gr(v,0,L,9.3,H2);}
     T.forEach(v=>box(v,-.05,v.length+.05,A+H2,A+H2+.18,-.4,.08,'trim'));
     for(let i=0;i<3;i++){const g=(f,t)=>[0,1].map(j=>STORE[0][j]+(STORE[3][j]-STORE[0][j])*f+(STORE[1][j]-STORE[0][j])*t);
-      face([g(i/3,0),g((i+1)/3,0),g((i+1)/3,1),g(i/3,1)].map(([u,v])=>[u,A+H2,v]),uv('roof'));}
+      face([g(i/3,0),g((i+1)/3,0),g((i+1)/3,1),g(i/3,1)].map(([u,v])=>[u,A+H2,v]),uv(i?'grit':'green'));}
     // Low passage between the two.
     const J=[[2219.2,7707],[2229.7,7703.1],[2233.4,7712.8],[2222.9,7716.8]].slice(); const j=sides([J[0],J[1],J[2],J[3]]); for(const i of [0,2])gr(j[i],0,j[i].length,-5,4);
     face([J[0],J[3],J[2],J[1]].map(([u,v])=>[u,A+4,v]),uv('roof'));
@@ -392,12 +403,12 @@ export async function build(site) {
   const asset=await pack(k,png), local=pts=>pts.map(([a,b])=>[a-x,b-z]);
   const {base,south,lawn}=site, body=(ring,low,h)=>({pts:local(ring),low,h}), A=south+.9;
   const du=(a,b,t,T)=>[P(a,T),P(b,T),P(b,t),P(a,t)];
-  const coll=[body(BODY,base-6,base+25.4),body(ROOF,base+25.4,base+33.1),body(rect(OUT,W-OUT,OUT-3,OUT+3),base-6,base),
+  const coll=[body(BODY,base-6,base+25.4),body(ROOF,base+25.4,base+33.1),body(rect(20.5,67,28,44.5),base+32,base+ROOMS),body(rect(20.5,30,17,28),base+32,base+ROOMS),body(rect(57,67,16,28),base+32,base+ROOMS),body(rect(OUT,W-OUT,OUT-3,OUT+3),base-6,base),
     body(HALL,A-5,A+13),body(MID,A-5,A+10),body(LINK,A+5,A+9.4),body(STORE,A-5,A+12),
     body(du(0,LU-2.4,19,LT),lawn-9,lawn+13),body(du(0,LU-2.4,12,19),lawn-6,lawn+9),body(du(0,LU-2.4,6,12),lawn-6,lawn+5),body(du(0,LU-2.4,1.5,6),lawn-6,lawn+1.6),
     body(WING,lawn-6,lawn+1.9)];
-  const pale=0xc4beb0, grey=0xb2afa6;
-  const far=[farBlock(local(rect(OUT,W-OUT,OUT,D-OUT)),base+25.4,0x9ea6a4),farBlock(local(rect(0,W,0,D)),base+33.1,pale,base+25.4),
-    farBlock(local(du(0,LU,10,LT)),lawn+13.6,0x8a8f70,-8),farBlock(local(HALL),A+13,grey),farBlock(local(STORE),A+12,grey),farBlock(local(MID),A+10,grey)];
+  const pale=0xc4beb0;
+  const far=[farBlock(local(rect(OUT,W-OUT,OUT,D-OUT)),base+25.4,0x9ea6a4),farBlock(local(rect(0,W,0,D)),base+33.1,pale,base+25.4),farBlock(local(rect(20.5,67,17,44.5)),base+ROOMS,0x7f9a88,base+33),
+    farBlock(local(du(0,LU,10,LT)),lawn+13.6,0x8a8f70,-8),farBlock(local(HALL),A+13,0x7f9a88),farBlock(local(STORE),A+12,0x97806a),farBlock(local(MID),A+10,0x7f9a88)];
   return {asset,coll,far};
 }

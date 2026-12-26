@@ -88,7 +88,9 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
     }
     sharpen(on) { if (!this.info || this.row < 0) return; if (on) this.info.slots.forEach((u, i) => { if (u.kind === 'cloth' && !this.wears[1][i]) { this.dress(u, i, true); this.tell(i); } }); else this.undress(1); }
     undress(k) { this.wears[k].forEach((e, i) => { if (!e) return; (k ? art.bigShelf : art.smallShelf).give(e.piece); if (k) { this.info.slots[i].at_big = -1; this.tell(i); } }); this.wears[k] = []; }
-    get dressed() { return this.info.slots.every(u => u.kind !== 'skin' || art.skinLayer(u.map).ready) && this.wears[0].every(e => !e || e.ready); }
+    // The lines of an older face are a picture of their own (uOld). Until it has arrived the shader mixed in an empty one: the face
+    // of anybody over about forty went dark brown beside pale hands for the first seconds near them, at night like a face in shadow.
+    get dressed() { return this.info.slots.every(u => u.kind !== 'skin' || art.skinLayer(u.map).ready && (u.uOld === u.map || art.oldLayer(u.uOld).ready)) && this.wears[0].every(e => !e || e.ready); }
     leave() { if (this.row < 0) return; this.undress(1); this.undress(0); rows.push(this.row); this.row = -1; }
     gone() { this.leave(); if (!this.lent) this.shape.gone(); seats.push(this.seat); this.dead = true; }
     // the far one. Only people with their own shape ever sit down.

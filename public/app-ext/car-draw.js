@@ -6,8 +6,11 @@
 // The instanced meshes stay the owners of all data: the traffic code fills them as before and they are only hidden from cameras.
 // The shader text is the one their own material produces, so later changes there arrive by themselves. Without WEBGL_multi_draw,
 // on the WebGPU page, or when the driver refuses the shader, they go on drawing by themselves.
+// Cars outside the picture, and for the player's own camera those behind the houses (src/horizon.js), keep their place in the list
+// with nothing to draw. A/B: __koopViewCull.more = false.
 // A/B: __koopCars.enabled = false.
 import { probe } from './block-draw.js';
+import { sidePlanes } from '../props-ext/view-cull.js';
 const FAR = /^traffic-.+-far$/;
 const SPAN = 8, WIDE = 64; // texels a car (matrix 4, colour and signal, lamp light, street sides, kind), cars in a line
 const INSTANCED = { aSig: ['float', 4, '.w'], aPool: ['vec4', 5, ''], aStreet: ['vec4', 6, ''] };
@@ -106,7 +109,9 @@ export function createCarDraw({ THREE, scene, renderer }) {
         else dst.set(src, v * a[k].itemSize);
       }
       for (let i = 0; i < idx.length; i++) index[at + i] = idx[i] + v;
-      pieces.push([at * index.BYTES_PER_ELEMENT, idx.length]); v += n; at += idx.length;
+      const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], P = a.position, held = P.array; // unfolded once: src/fleet/packed-shape.js
+      for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const q = held instanceof Float32Array ? held[i * P.itemSize + c] : P.getComponent(i, c); if (q < b[c]) b[c] = q; if (q > b[c + 3]) b[c + 3] = q; }
+      pieces.push([at * index.BYTES_PER_ELEMENT, idx.length, b]); v += n; at += idx.length;
       kinds.set(kindNumbers(probe(m.material, renderer).uniforms), j * KIND_WIDE * 4);
       yield;
     }
@@ -125,7 +130,7 @@ export function createCarDraw({ THREE, scene, renderer }) {
       _multiDrawStarts: new Int32Array(cap), _multiDrawCounts: new Int32Array(cap), _multiDrawCount: 0, raycast() {},
     });
     const p = { mesh, meshes, pieces, rows, table, data, cap, line, seen: '', live: false };
-    mesh.onBeforeRender = () => list(p);
+    mesh.onBeforeRender = (r, world, camera) => { list(p); if (camera) crop(p, r, camera); };
     renderer.compile(mesh, globalThis.__game?.camera || new THREE.PerspectiveCamera(), scene);
     const t0 = performance.now(), game = globalThis.__game;
     const ready = game?.renderer === renderer && game.zeroHitch?.programReady;
@@ -135,7 +140,9 @@ export function createCarDraw({ THREE, scene, renderer }) {
       yield true;
     }
     const q = props.get(mat).currentProgram, gl = renderer.getContext();
-    if (!q?.program || !gl.getProgramParameter(q.program, gl.LINK_STATUS) && !gl.isContextLost()) { free(p); throw new Error('the driver refused the shader'); }
+    const linked = q?.program && ((game?.renderer === renderer ? game.zeroHitch?.linkStatus?.(q.program) : undefined)
+      ?? gl.getProgramParameter(q.program, gl.LINK_STATUS));
+    if (!q?.program || !linked && !gl.isContextLost()) { free(p); throw new Error('the driver refused the shader'); }
     return p;
   }
   const shown = m => m.visible && m.parent ? Math.min(m.count, m.instanceMatrix.count) : 0;
@@ -169,6 +176,28 @@ export function createCarDraw({ THREE, scene, renderer }) {
     p.rows.clearUpdateRanges?.();
     if (p.rows.addUpdateRange) for (let y = 0; y * WIDE < n; y++) p.rows.addUpdateRange(y * p.line, p.line);
     p.rows.needsUpdate = true;
+  }
+  // Metres round a car that count as car: wheels, lamps and lean belong to its shader.
+  const ROUND = .5, P = new Float64Array(16), box = new Float64Array(8);
+  function crop({ mesh, pieces, data }, r, camera) {
+    const counts = mesh._multiDrawCounts, n = mesh._multiDrawCount, cull = globalThis.__koopViewCull, W = mesh.matrixWorld.elements;
+    const on = cull.enabled && cull.more;
+    if (on) sidePlanes(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements, W, P);
+    const skyline = on && r?.occluded && camera.userData.main && cull.skyline !== false && W.every((v, k) => v === (k % 5 ? 0 : 1)) && globalThis.__koopHorizon;
+    for (let i = 0; i < n; i++) {
+      const o = i * SPAN * 4, [, count, b] = pieces[data[o + 28]];
+      let show = true;
+      if (on) {
+        for (let c = 0; c < 3; c++) {
+          let mid = data[o + 12 + c], half = ROUND;
+          for (let k = 0; k < 3; k++) { const v = data[o + k * 4 + c]; mid += v * (b[k] + b[k + 3]) / 2; half += Math.abs(v) * (b[k + 3] - b[k]) / 2; }
+          box[c] = mid - half; box[c + 4] = mid + half;
+        }
+        for (let p = 0; p < 16 && show; p += 4) show = P[p] * box[P[p] > 0 ? 4 : 0] + P[p + 1] * box[P[p + 1] > 0 ? 5 : 1] + P[p + 2] * box[P[p + 2] > 0 ? 6 : 2] + P[p + 3] >= 0;
+        if (show && skyline) show = !(box[5] > camera.matrixWorld.elements[13] - 4 && skyline.run(box, 0));
+      }
+      counts[i] = show ? count : 0;
+    }
   }
   function free(p) { p.mesh.removeFromParent(); p.mesh.geometry.dispose(); p.mesh.material.dispose(); p.rows.dispose(); p.table.dispose(); }
   // The sources keep their data on the main side only while the joined draw is on.

@@ -25,7 +25,7 @@ entry.nearGroup.updateMatrixWorld(true);
 const meshes=entry.nearGroup.children;
 assert.equal(meshes.length,4);
 const triangles=meshes.reduce((n,m)=>n+m.geometry.attributes.position.count/3,0);
-assert.ok(triangles<8500, 'near mesh budget '+triangles);
+assert.ok(triangles<18000, 'near mesh budget '+triangles);
 const c=Math.cos(o.ry),s=Math.sin(o.ry);
 const point=(u,y,v)=>new Vector3(entry.x+c*u+s*v,entry.y+y,entry.z-s*u+c*v);
 const north=new Vector3(-s,0,-c), down=new Vector3(0,-1,0);

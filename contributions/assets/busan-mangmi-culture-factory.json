@@ -1,0 +1,19 @@
+{
+  "id": "busan-mangmi-culture-factory",
+  "kind": "landmark",
+  "name": "Mangmi Factory Culture Space (망미동 폐공장 복합문화공간)",
+  "files": [
+    "models/heroes/busan-mangmi-culture-factory.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.115,
+    35.1767
+  ],
+  "notes": "Plan from an aerial view and OpenStreetMap (ODbL), court, gables and hall from the photos at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8877fee6-874a-45e7-8fa9-25f7de2485cf, for reference only and not stored. Former wire works kept as a public culture space: rows of sheds with roof lights and solar panels, open court with glass canopies and a blue mesh gable, translucent hall under eleven masts, white footbridge over the roofs. Estimated: all heights, west, south and east walls, where the blue mesh cladding ends, colours. Neutral name, no lettering."
+}

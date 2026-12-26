@@ -76,4 +76,4 @@ console.log('small-parks-seoul: PASS (' + J.p.length + ' parks)');
 
 // Palace grounds and shrines are no neighbourhood parks, and every spot in the list is one outline of the data
 const boxes = J.p.map(([nm, , P]) => { const X = P.filter((_, i) => !(i % 2)), Z = P.filter((_, i) => i % 2); return { nm, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }; });
-assert.equal(boxes.filter(b => !isSmallPark(b) && !['서울광장', '서울시립 남서울미술관'].includes(b.nm)).length, 7);
+assert.equal(boxes.filter(b => !isSmallPark(b) && !['서울광장', '서울시립 남서울미술관'].includes(b.nm)).length, 8);

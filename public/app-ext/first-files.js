@@ -1,5 +1,5 @@
 // The files of the first minute, asked for in the order the player notices them: the own body and the people, then
-// the cars. It begins on the start screen, where the line is free. The modules ask for the same addresses later and
+// the cars, then everything else that stands in the street (street-files.js). It begins on the start screen, where the line is free. The modules ask for the same addresses later and
 // find them in the browser's cache, so nothing here is ever needed for the game to work.
 // when(step, max) lets something else wait for its turn: 'body' and 'cars' mean those files are in, 'calm' that all of them and the
 // city around the player are. max is the longest wait in ms, counted from the call: on a line that never gets quiet everything still comes.
@@ -44,9 +44,13 @@ async function calm() {
 }
 export const when = (k, max) => Promise.race([k === 'calm' ? quiet ||= calm() : step[k], wait(max)]);
 
-// After the press of Start: p settles once the first picture is up. The cars wait for that, the own body does not.
-let held;
-export const hold = p => { held = p; };
+// The modules of the street ask for their tables one after the other, each a trip to the server. Here they come side by side,
+// a few dozen at a time so that the tiles of the city keep their place in the line.
+async function street() {
+  const [{ files }, { wanted }] = await Promise.all([import(at('app-ext/street-files.js')), import(at('people/switch.js'))]);
+  const left = files.filter(f => wanted() || !f.startsWith('people/')).values(); // nothing that draws people while they are switched off
+  await Promise.all(Array.from({ length: 32 }, async () => { for (const f of left) await all([f]); }));
+}
 
 const built = !!document.querySelector('script[type=importmap]'); // the start pack of the cars is made by the build
 let begun;
@@ -61,6 +65,7 @@ export const start = () => begun ||= (async () => {
     body: () => Promise.allSettled([all(['npc/npc-spawn.js', 'npc/npc-ui.js', 'npc/census-return.js', 'npc/npc-life.js', 'nav/nav.js', 'god/body.js', 'god/descend.js', 'data/npc/life.json', 'avatar/avatar.js', 'avatar/avatar-style.css', 'avatar-assets/manifest.json', 'npc/npc.js',
       'data/npc/seoul-citizens.json', 'data/npc/templates.json', 'data/npc/routines.json', 'models/citizens/manifest.json', 'data/citizens/capacity.bin', 'data/citizens/curves.json', 'avatar-assets/motion.bin', ...home]), people()]),
     cars: () => all([built ? 'models/traffic-core.fmb' : 'models/traffic-pack.fmb', 'data/traffic-meta.json', 'data/road-links.json', 'data/side-roads.json']),
+    street,
   };
-  for (const k in jobs) { if (k !== 'body') await held; try { await jobs[k](); } catch (e) { console.warn('[first files]', e); } has[k] = true; done[k](); }
+  for (const k in jobs) { try { await jobs[k](); } catch (e) { console.warn('[first files]', e); } has[k] = true; done[k]?.(); }
 })();

@@ -1,0 +1,19 @@
+{
+  "id": "anseong-cheongnyongsa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Cheongnyongsa Temple, Anseong (안성 청룡사 대웅전)",
+  "files": [
+    "models/heroes/anseong-cheongnyongsa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.289071,
+    36.913528
+  ],
+  "notes": "Documented: three bays by four, hip and gable roof, bracket sets on and between the columns with carved lotus flowers and buds on the tongues, columns of unworked trunks (Korea Heritage Service open API, https://www.khs.go.kr, record 12|0008240000000|31); three steps of brackets, double eaves, field stone base (https://encykorea.aks.ac.kr/Article/E0056417). A three storey pagoda of 2.38 m stands in front. Place, heading and the 18 x 14.5 m roof follow the mapped outline; the ground falls to the west, which is taken as the front. From the official photographs by eye: blue lattice doors, yellow side walls, corner props under the hips, tawny stone terrace with flights at both ends. Estimated: bay widths, heights, the bend of every single trunk, bracket carving, yard. The board carries strokes, not the real letters."
+}

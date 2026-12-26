@@ -12,7 +12,7 @@
 // differs from the old absolute coordinate by a whole number of periods, so textures and noise are the same pattern within float error
 // for any anchor, also for tiles that do not divide 8192 (giwa 3 m, granite 2.3 m). Multi-octave helpers (trFL, trH2L, trWvL) apply the
 // phase per octave, including the rotated water octaves (rotation 0.8/0.6 maps the integer anchor index to integer / 5 and / 25 lattices).
-// Coarse per block hashes (floor(world/140), /400, *.045, *.065, *.24 m cells), zone tests (rdSZ, uHo, uPlazaOrigin), camera vectors and
+// Coarse per block hashes (floor(world/140), /400, *.045, *.065, *.24 m cells), zone tests (rdSZ, rdYellow, uHo, uPlazaOrigin), camera vectors and
 // heights (y is never anchored) keep absolute coordinates: they need no sub-metre precision and must stay keyed to real places.
 // One-time shifts (documented): wall tangent coordinates (dot(world, wall tangent): brick bands, 0.2 m brick hash, granite plinth 1.8 m)
 // cannot carry an exact phase for walls at any angle, so they shift once when the anchor moves (beyond 6 km); in Seoul they read local

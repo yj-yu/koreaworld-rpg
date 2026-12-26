@@ -1,0 +1,19 @@
+{
+  "id": "mungyeong-coal-museum",
+  "kind": "landmark",
+  "name": "Mungyeong Coal Museum (문경석탄박물관)",
+  "files": [
+    "models/heroes/mungyeong-coal-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.0621933,
+    36.6538892
+  ],
+  "notes": "Plan from an aerial view and OpenStreetMap (ODbL), front from a photograph on https://korean.visitkorea.or.kr/. Heights, the back, the lift tower and its glazed walkway are estimated."
+}

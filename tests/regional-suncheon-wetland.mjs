@@ -1,13 +1,10 @@
 // [BLDG-A] V84 Suncheonman wetland (gpu-a shots-1214-z 34.8870,127.5090: open grass, no reeds, mud flat, boardwalk or entrance).
 // Harness of tests/regional-gimhae-sites.mjs (copied): real worker-built regional chunks.
-//  1. data: scripts/bake-wetlands.mjs --check (skipped without raw, as the other OSM bakes); no text in the data; wetGrid over the site:
-//     5000 or more reed clumps and 2000 or more mud tiles, every reed inside a marsh ring and off the tidal flats, every mud tile on a
-//     tidal flat; 500 m or more of boardwalk; the booth within 20 m of the main car park ring and outside every car park; 20 or more
-//     plaza tiles, none inside a car park
-//  2. wetlands.js on the chunks around the site (as the runtime: regional chunks within 900 m of the site box): reeds, mud, a channel,
-//     boardwalk pieces, one booth, plaza tiles, car park asphalt and stall lines; no reed, mud, plaza or car park tile centre inside a
-//     chunk building or on a road; the reeds per chunk and the boxes per chunk fit the layers' maxCount over the 3 x 3 chunks around the
-//     shot spot; deterministic; finite; each item in its own chunk
+//  1. data: scripts/bake-wetlands.mjs --check (skipped without raw, as the other OSM bakes); no text in the data; 500 m or more of
+//     boardwalk; the booth within 20 m of the main car park ring and outside every car park; 20 or more plaza tiles, none inside a car park
+//  2. wetlands.js on the chunks around the site (as the runtime: regional chunks within 900 m of the site box): boardwalk pieces, one
+//     booth, plaza tiles, car park asphalt and stall lines; no plaza or car park tile centre inside a chunk building or on a road; the
+//     boxes fit the layer's maxCount over the 3 x 3 chunks around the shot spot; deterministic; finite. The reeds: tests/regional-reed-beds.mjs
 //  3. the module uses only the bundle's L.THREE members and is loaded through the bundle (civicProps chain, after royal-tombs.js)
 // Run: node tests/regional-suncheon-wetland.mjs
 import assert from 'node:assert/strict';
@@ -19,7 +16,6 @@ import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ROOF_PALETTE } from '../src/chunk-format.js';
 import { createKoreaStreamer } from '../src/korea-stream.js';
 import { WETLANDS } from '../public/props/wetlands-data.js';
-import { wetGrid } from '../public/props/wetlands.js';
 
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8')), O = manifest.origin;
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -34,22 +30,16 @@ execFileSync(process.execPath, ['scripts/bake-wetlands.mjs', '--check'], { stdio
 { const t = fs.readFileSync('public/props/wetlands-data.js', 'utf8'); assert.ok(!/[가-힣]/.test(t.slice(t.indexOf('export const'))), 'no text in the data'); }
 const row = WETLANDS.find(r => r[0] === 'suncheonman');
 assert.ok(row, 'the Suncheonman site');
-const [, marsh, flats, , , chans, boards, [BX, BZ], pave, lots] = row;
-let nR = 0, nM = 0;
-for (const [x, z, , m] of wetGrid(row, -Infinity, -Infinity, Infinity, Infinity)) {
-  if (m) { nM++; assert.ok(flats.some(P => pipF(x, z, P)), 'mud on a tidal flat'); }
-  else { nR++; assert.ok(marsh.some(P => pipF(x, z, P)) && !flats.some(P => pipF(x, z, P)), 'reeds in marsh, off the flats'); }
-}
+const [, marsh, flats, , , , boards, [BX, BZ], pave, lots] = row;
 const len = L => { let s = 0; for (let i = 2; i < L.length; i += 2) s += Math.hypot(L[i] - L[i - 2], L[i + 1] - L[i - 1]); return s; };
 const boardM = boards.reduce((s, L) => s + len(L), 0);
-assert.ok(nR >= 5000 && nM >= 2000, `reeds ${nR}, mud ${nM}`);
-assert.ok(boardM >= 500 && chans.length >= 1, `boardwalks ${boardM.toFixed(0)} m, channels ${chans.length}`);
+assert.ok(boardM >= 500, `boardwalks ${boardM.toFixed(0)} m`);
 const lot = lots.slice().sort((a, b) => area(b) - area(a))[0];
 assert.ok(ringD(BX, BZ, lot) <= 20 && !lots.some(P => pipF(BX, BZ, P)), 'booth just out of the main car park');
 assert.ok(pave.length / 2 >= 20, `plaza tiles ${pave.length / 2}`);
 for (let i = 0; i < pave.length; i += 2) assert.ok(!lots.some(P => pipF(pave[i], pave[i + 1], P)), 'plaza off the car parks');
 const [SX, SZ] = toXZ(34.8870, 127.5090);
-console.log(`[info] Suncheonman: ${nR} reed clumps, ${nM} mud tiles, ${boardM.toFixed(0)} m boardwalk, booth ${Math.hypot(BX - SX, BZ - SZ).toFixed(0)} m from the shot spot`);
+console.log(`[info] Suncheonman: ${boardM.toFixed(0)} m boardwalk, booth ${Math.hypot(BX - SX, BZ - SZ).toFixed(0)} m from the shot spot`);
 console.log('[PASS] 1. data');
 
 // 2) worker chunks: every regional chunk within 900 m of the site box (the module's near()), plus one ring for road and building context
@@ -98,26 +88,24 @@ const ctxOf = c => {
   const rd = sp.run(sp.roadIndex(roads, 9, undefined, 0.3)), bAt = sp.gridIndex(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
   return { tx: c.tx, tz: c.tz, bAt, rd, H: (x, z) => kr.macroHeightAt(x, z) };
 };
-const S = { reeds: 0, mud: 0, channel: 0, board: 0, booth: 0, plaza: 0, lot: 0, lines: 0, skipped: 0 }, per = new Map();
+const S = { board: 0, booth: 0, plaza: 0, lot: 0, lines: 0, skipped: 0 }, per = new Map();
 for (const k of siteKeys) {
   const c = byKey.get(k), ctx = ctxOf(c), out = WM.wet(ctx), st = WM.wetSteps.last;
   assert.deepEqual(WM.wet(ctx), out, 'deterministic');
-  for (const it of [...out.reeds, ...out.boxes]) assert.ok([it.x, it.y, it.z, it.yaw, ...it.s, ...it.col].every(Number.isFinite) && it.s.every(v => v > 0), 'finite');
-  for (const it of out.reeds) assert.ok(Math.floor(it.x / 500) === c.tx && Math.floor(it.z / 500) === c.tz, 'reeds in their chunk');
-  for (const it of out.reeds) assert.ok(!ctx.bAt(it.x, it.z).some(o => sp.isBldg(o) && o.pts && sp.pip(it.x, it.z, o.pts)) && !ctx.rd(it.x, it.z, 0.3, 6), 'reeds off buildings and roads');
-  // ground tiles (flat, 0.36 m with the sink): mud, plaza and car park asphalt
+  for (const it of out.boxes) assert.ok([it.x, it.y, it.z, it.yaw, ...it.s, ...it.col].every(Number.isFinite) && it.s.every(v => v > 0), 'finite');
+  // ground tiles (flat, 0.36 m with the sink): plaza and car park asphalt
   for (const it of out.boxes.filter(b => b.s[1] < 0.4 && b.s[0] > 3.9)) assert.ok(!ctx.bAt(it.x, it.z).some(o => sp.isBldg(o) && o.pts && sp.pip(it.x, it.z, o.pts)) && !ctx.rd(it.x, it.z, 0.3, 6), 'tiles off buildings and roads');
-  per.set(k, [out.reeds.length, out.boxes.length]);
+  per.set(k, out.boxes.length);
   for (const q in S) S[q] += st[q];
 }
 console.log(`[info] wetland items ${JSON.stringify(S)}`);
-assert.ok(S.reeds >= 4000 && S.mud >= 1500 && S.channel >= 10 && S.board >= 150 && S.booth === 1 && S.plaza >= 20 && S.lot >= 500 && S.lines >= 200, 'every part drawn');
+assert.ok(S.board >= 150 && S.booth === 1 && S.plaza >= 20 && S.lot >= 500 && S.lines >= 200, 'every part drawn');
 // layers' maxCount over the 3 x 3 chunks around the shot spot (the near ring of radius 600 m holds at most those)
 const sk = [Math.floor(SX / 500), Math.floor(SZ / 500)];
-let r9 = 0, b9 = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const v = per.get(`${sk[0] + a},${sk[1] + b}`); if (v) { r9 += v[0]; b9 += v[1]; } }
+let b9 = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const v = per.get(`${sk[0] + a},${sk[1] + b}`); if (v) b9 += v; }
 const MC = [...fs.readFileSync('public/props/wetlands.js', 'utf8').matchAll(/maxCount: (\d+)/g)].map(m => +m[1]);
-assert.ok(MC.length === 2 && r9 <= MC[0] && b9 <= MC[1], `3 x 3 around the spot: ${r9} reeds, ${b9} boxes within maxCount ${MC}`);
-console.log(`[info] 3 x 3 chunks around the shot spot: ${r9} reeds, ${b9} boxes (maxCount ${MC.join(', ')})`);
+assert.ok(MC.length === 1 && b9 <= MC[0], `3 x 3 around the spot: ${b9} boxes within maxCount ${MC}`);
+console.log(`[info] 3 x 3 chunks around the shot spot: ${b9} boxes (maxCount ${MC.join(', ')})`);
 console.log('[PASS] 2. wetlands.js on the real chunks');
 
 // 3) bundle

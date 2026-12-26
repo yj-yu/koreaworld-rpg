@@ -92,7 +92,7 @@ export async function create(kit) {
       if (!await kit.pay(price)) return false; const list = bagOf(); if (!list.includes(item)) list.push(item); kit.note('finds', list); kit.note('found', day);
       kit.act('shop', '🧥'); const first = await kit.once('find' + item, 20); kit.toast(first ? '{s}, 오늘의 발견! 모은 물건 {k}가지 가운데 {n}가지째예요.' : '{s}, 또 만났네요. 이번 것도 상태가 좋아요.', { ...n, n: list.length, k: R.FINDS.length });
     };
-    const ask = pct => () => { const r = R.haggle(won, pct, lim); kit.note(key, r.ok ? r.won : -1); kit.sfx(r.ok ? 'chime' : 'tap'); kit.toast(!r.ok ? '사장님이 고개를 저어요. "그 값엔 나도 못 떼 와요."' : r.mid ? '"그럼 이렇게 해요." 사장님이 가운데서 만나 줬어요.' : '"첫눈에 알아봤으니 그렇게 줄게요."'); offer(day, item); return false; };
+    const ask = pct => () => { const r = R.haggle(won, pct, lim); kit.note(key, r.ok ? r.won : -1); kit.sfx(r.ok ? 'chime' : 'tap'); kit.says(!r.ok ? '사장님이 고개를 저어요. "그 값엔 나도 못 떼 와요."' : r.mid ? '"그럼 이렇게 해요." 사장님이 가운데서 만나 줬어요.' : '"첫눈에 알아봤으니 그렇게 줄게요."'); offer(day, item); return false; };
     const rows = asked > 0 ? [['깎은 값에 사기', asked, () => buy(asked)]] : [['부르는 값에 사기', won, () => buy(won)]];
     if (!asked) for (const p of [10, 20, 30]) rows.push([kit.fill('{p}% 깎아 달라고 하기', { p }), null, ask(p)]);
     kit.menu(kit.fill('찾았다! {s}', n), ['더미 맨 아래에서 나왔어요. 상표 없는 구제예요.', asked ? '흥정은 한 번뿐이에요.' : hour() < 12 && hour() >= 1 ? '짐 쌀 시간이라 사장님 마음이 조금 급해 보여요.' : '흥정은 딱 한 번, 늦은 밤일수록 잘 통해요.'], rows);

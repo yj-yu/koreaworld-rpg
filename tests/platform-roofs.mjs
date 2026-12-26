@@ -1,9 +1,9 @@
 // 승강장 지붕 표(public/props-ext/platform-roofs.js): 열쇠가 실제 승강장과 역 건물을 가리키고, 지붕이 표대로 그려지는지
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { HOUSE_ROOFS, PLATFORM_ROOFS, roofAt } from '../public/props-ext/platform-roofs.js';
+import { HOUSE_ROOFS, PLATFORM_ROOFS, SPAN_ROOFS, roofAt } from '../public/props-ext/platform-roofs.js';
 import { ROOF } from '../public/props-ext/station-house.js';
-import { platformKit } from '../public/props-ext/rail-viaduct.js';
+import { platformKit, spanRoof } from '../public/props-ext/rail-viaduct.js';
 
 const dir = new URL('../public/rail/', import.meta.url), platforms = new Set();
 for (const f of fs.readdirSync(dir)) for (const L of Object.values(JSON.parse(fs.readFileSync(new URL(f, dir))).p || {})) for (const a of L) platforms.add(a[0][0] + ',' + a[0][1]);
@@ -24,4 +24,16 @@ assert.ok(over(plain).some(q => q[0][0] < 10), 'a covered platform has a roof fr
 assert.ok(over(part).length && over(part).every(q => q.slice(0, 4).every(p => p[0] > 36)), 'no roof in the open band');
 assert.ok(part.some(q => q[4] === RED), 'the roof has the colour of its band');
 assert.ok(part.length < plain.length, 'an open band costs less');
+// 두 승강장과 선로를 함께 덮는 지붕
+for (const [key, s] of SPAN_ROOFS) {
+  assert.ok(platforms.has(key) && platforms.has(s.other), `span ${key}`);
+  assert.equal(SPAN_ROOFS.get(s.other).other, key);
+}
+assert.equal(over(draw({ spanned: true })).length, 0, 'a spanned platform draws no roof of its own');
+const span = [];
+spanRoof((a, b, c, d, col) => span.push([a, b, c, d, col]), { a: [0, 0, 100, 0, 100, 4, 0, 4], b: [100, 16, 0, 16, 0, 12, 100, 12], Y: 1, near: true, colour: RED });
+const roof = span.filter(q => q[4] === RED), normal = ([a, b, , d]) => (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]);
+assert.ok(roof.length && roof.every(q => normal(q) > 0), 'the roof faces up');
+assert.ok(Math.min(...roof.flat().filter(Array.isArray).map(p => p[2])) < 0 && Math.max(...roof.flat().filter(Array.isArray).map(p => p[2])) > 16, 'it covers both platforms');
+assert.ok(span.flatMap(q => q.slice(0, 4)).filter(p => p[2] > 5.4 && p[2] < 10.6).every(p => p[1] > 1 + 5.2), 'nothing hangs into the wires over the tracks');
 console.log('[platform-roofs] PASS', PLATFORM_ROOFS.size, 'platforms');

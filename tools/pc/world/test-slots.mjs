@@ -11,7 +11,7 @@ import { policyAt } from '../../../public/economy/econ-core.js';
 import { recall } from '../../../public/economy/job-shift.js';
 import { normPolicy } from '../../../public/gov/gov-model.js';
 import { normNation } from '../../../public/gov/gov-nation.js';
-import { ECONOMY,GOVERNMENT,POWERS,WORKDAY,TRAINING,CHECKUP,PARTTIME,VEHICLE,NEEDS,MIND,RX,SCALING,CHUNA } from './player-records.mjs';
+import { ECONOMY,GOVERNMENT,POWERS,WORKDAY,TRAINING,CHECKUP,PARTTIME,VEHICLE,NEEDS,MIND,RX,SCALING,CHUNA,MAIL } from './player-records.mjs';
 import { calcTransitFare } from '../../../public/lib/kr-life-economy.js';
 import { SPEND } from '../../../public/lib/spend-log.js';
 import { roofKeys } from './player-records.mjs';
@@ -64,6 +64,7 @@ try {
     [RX]:'{"customer":"2026-12-16"}',
     [SCALING]:'{"customer":2026}',
     [CHUNA]:'{"customer":[2026,7]}',
+    [MAIL]:'{"customer":[["reg","2026-12-31",0]]}',
     [GOVERNMENT]:JSON.stringify({...voted,chip:'private'}),
     [ECONOMY]:JSON.stringify({...plan,toast:'private'}),
     [POWERS]:'{"a":{"possess":1},"gift":1,"b":"private"}',
@@ -94,7 +95,7 @@ try {
   assert.equal(recall(economy.work.rep.shop,20804),'again');
   for (const week of [0,2,3,4,52])
     assert.deepEqual(policyAt({},economy.tl,week),policyAt({},plan.tl,week));
-  for(const k of [TRAINING,PARTTIME,WORKDAY,CHECKUP,VEHICLE,NEEDS,MIND,RX,SCALING,CHUNA])
+  for(const k of [TRAINING,PARTTIME,WORKDAY,CHECKUP,VEHICLE,NEEDS,MIND,RX,SCALING,CHUNA,MAIL])
     assert.deepEqual(JSON.parse(restored[k]),JSON.parse(earnedRows[k]));
   const fare=prevTap=>calcTransitFare({...params,mode:'bus',prevTap,nowMs:when+60000});
   assert.deepEqual(fare(JSON.parse(restored[PHONE]).lastTap),fare(tap));
@@ -105,7 +106,7 @@ try {
     [VEHICLE,{rescues:-1}],[VEHICLE,{stunt:'one'}],[MIND,{customer:when}],[RX,{customer:when}],
     [NEEDS,{customer:{t:when,n:{soc:100.01}}}],
     [roofKeys[0],{'강북구':-1}],[roofKeys[2],['not a coordinate']],[roofKeys[5],Array(501).fill('1,1')],
-    [PHONE,{ach:[1]}],[POWERS,{a:{possess:'wrong'}}],[CHECKUP,{customer:-8}],[SCALING,{customer:'2026'}],[CHUNA,{customer:7}],
+    [PHONE,{ach:[1]}],[POWERS,{a:{possess:'wrong'}}],[CHECKUP,{customer:-8}],[SCALING,{customer:'2026'}],[CHUNA,{customer:7}],[MAIL,{customer:[['reg',when,0]]}],
     [ECONOMY,{tl:[{week:1,patch:{foreign:true}}]}],[GOVERNMENT,{policy:{share:{safety:[]}}}],
     [WORKDAY,{day:9,ids:['me',44]}],[TRAINING,2], [PARTTIME,-1]])
     await assert.rejects(otherClient.save({...restored,[k]:JSON.stringify(v)}),/gameplay record/);

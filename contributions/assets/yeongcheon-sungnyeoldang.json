@@ -1,0 +1,19 @@
+{
+  "id": "yeongcheon-sungnyeoldang",
+  "kind": "landmark",
+  "name": "Sungnyeoldang Hall, Yeongcheon (영천 숭렬당)",
+  "files": [
+    "models/heroes/yeongcheon-sungnyeoldang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.928929,
+    35.966408
+  ],
+  "notes": "House of a general who fought under King Sejong, now his shrine, in Yeongcheon. Documented by the Korea Heritage Service open API (https://www.khs.go.kr, record 1123705210000): built in 1433, 5 by 3 bays with end bays about 30 cm narrower, a gable roof with a lean-to roof over each end bay, beak shaped arms on the columns and open rafters. The Encyclopedia of Korean Culture (E0032056) adds the base of rough stones, round columns, half bays before and behind the core, rooms in the end bays and unpainted timber. The official photographs show the open floor of three bays, the board with the name, the side with a door and small windows and a clay wall with a tiled top. Place and heading follow the mapped outline (17.5 by 10.5 m, eaves). Estimated: bay widths, heights, the rear wall, inner partitions, the course of the yard wall and the simplified strokes of the name board. The break between the main roof and the lean-to roofs is drawn as a hip and gable roof with a high gable."
+}

@@ -1,16 +1,15 @@
-// Hongdae Red Road (홍대 레드로드, 어울마당로): red block paving on the walking street, the white ground lettering, section signposts, a
-//   round busking stage with stepped curved stone seats, planters, bollards, gig poster columns and clothes racks.
+// Hongdae Red Road (홍대 레드로드, 어울마당로): red coated walking street, white ground lettering, section signposts, planters, bollards,
+//   gig poster columns and clothes racks. The wide plaza of R1 and R2 with its lane, round stage and lamp posts: red-road-plaza.js.
 //   Facts: opened 13 May 2023, about 2 km from Gyeongui Line Forest Park through Hongdae to the Dangin power station, sections R1 to R7
-//   along 어울마당로 (sijung.co.kr idxno=296275, seouland.com 20846). R1 and R2 are the busking and walking street, R3 fashion, R4 events,
-//   R5 and R6 exhibitions, R7 a walking path. R2 has a small round stage with stepped curved stone seats (citygramseoul.kr).
+//   along 어울마당로 (sijung.co.kr idxno=296275, seouland.com 20846). Borders after the city's map (mediahub.seoul.go.kr 2012308): R1 and R2 north of
+//   홍익로, R3 to the end of the row of old houses at 서교365, R4 to 와우산로, R6 to 독막로. The whole road is painted red (same news, September 2024).
 //   Street line: the 어울마당로 segments of data/gwanghwamun/overture-hongdae.json (Overture Maps, OpenStreetMap contributors, ODbL), joined
-//   here as one line of 1.17 km from 37.55646 to 37.54796. The last 100 m toward the forest park and the southern end are not built.
+//   here from 홍익로 on, before that the middle of the plaza: 1.16 km from 37.55646 to 37.54796. The last 100 m toward the forest park and the southern end are not built.
 //   Side alleys: the same city plan paints them by trade, food orange, dance red, beauty green, fashion purple, coffee brown (sijung.co.kr
 //   296275). Here a worn painted patch with the word and two thin bands at each alley mouth. Which alley has which trade is an estimate:
 //   the trade that its first 60 m has most of compared with the whole neighbourhood (streamer.shopsAt).
-//   Estimates: section borders, paved width (as far as LIM metres each side, 1 m off the walls), colours, wear, joints, lettering, every
-//   furniture spot, size and colour, the poster designs and all their words. The stage stands where the game's busking show already is
-//   (public/data/npc/places.json bk), so its seats keep the audience arc and a way through the street clear.
+//   Estimates: the borders to about 10 m, paved width (as far as LIM metres each side, 1 m off the walls), colours, wear, joints, lettering, every
+//   furniture spot, size and colour, the poster designs and all their words.
 //   Paving: laid on the highest drawn surface (terrain, pavement ribbon, alley asphalt) from collider heights. It stops at driveable streets
 //   of class 0 to 4 with their pavements. The guide strip (점자블록) of the drawn pavement is repeated in place by the shader.
 //   Drawing: one mesh for paving and furniture (+1 draw call within SHOW metres). Shadows come from slim stand-ins in the shared street
@@ -22,23 +21,28 @@ import { hash, isBldg, pip } from './alley-life.js';
 import { boxPool } from './box-pool.js';
 import { plantSeason } from './park-planting.js';
 import { kindOf, STYLES } from './myeongdong-signs.js';
+import { BOOTH, FLOOR, GLSL, drawMasks, furnishPlaza, stepParts } from './red-road-plaza.js';
+import { SIDE, plazaLine } from './red-road-line.js';
 
-// [lat, lon] north to south
-export const LINE = [[37.5564557,126.9261837],[37.5564038,126.9261155],[37.5563495,126.9260145],[37.5562989,126.9258399],[37.5562793,126.925655],[37.5562548,126.9253795],[37.556251,126.9252803],[37.5562513,126.9251578],[37.5562304,126.9250275],[37.5562117,126.9248447],[37.5561694,126.9247263],[37.5561107,126.9246072],[37.556039,126.9244904],[37.5559666,126.9244062],[37.555836,126.9242859],[37.5554275,126.9235972],[37.555237,126.9233833],[37.5551687,126.9233066],[37.555091,126.9232194],[37.5549117,126.9230555],[37.5548166,126.9229847],[37.5545069,126.9227517],[37.5543799,126.9224761],[37.5542944,126.922569],[37.5542481,126.9225173],[37.5541526,126.9224617],[37.5540548,126.9223969],[37.5539137,126.9222932],[37.5537349,126.9221734],[37.5537151,126.9221601],[37.553562,126.9220615],[37.5534084,126.9219911],[37.5532744,126.9219317],[37.5529548,126.9218227],[37.5524034,126.9216439],[37.5521762,126.9215836],[37.5519687,126.9215188],[37.5519092,126.9214867],[37.5515124,126.9213957],[37.550833,126.9212544],[37.5507681,126.9212429],[37.550702,126.9212318],[37.5502354,126.921142],[37.5502018,126.9211305],[37.5501574,126.9211114],[37.5493137,126.9207892],[37.5492852,126.9207715],[37.5492547,126.9207602],[37.5486604,126.9204712],[37.548401,126.9203105],[37.5483654,126.9202924],[37.5483237,126.9202779],[37.547961,126.9200955]];
-// first latitude of each section, going south
-export const SECTIONS = [['R1', 90, '걷고싶은거리'], ['R2', 37.5543, '버스킹존'], ['R3', 37.5534, '패션거리'], ['R4', 37.5524, '이벤트존'], ['R5', 37.55148, '전시마당'], ['R6', 37.55077, '전시마당'], ['R7', 37.54929, '산책로']];
-export const STAGE = { lat: 37.55395, lon: 126.92233, yaw: 0, r: 2.2, seats: [5.1, 5.6, 6.1] };
+// [lat, lon] north to south, from 홍익로 on
+export const SOUTH = [[37.5540548,126.9223969],[37.5539137,126.9222932],[37.5537349,126.9221734],[37.5537151,126.9221601],[37.553562,126.9220615],[37.5534084,126.9219911],[37.5532744,126.9219317],[37.5529548,126.9218227],[37.5524034,126.9216439],[37.5521762,126.9215836],[37.5519687,126.9215188],[37.5519092,126.9214867],[37.5515124,126.9213957],[37.550833,126.9212544],[37.5507681,126.9212429],[37.550702,126.9212318],[37.5502354,126.921142],[37.5502018,126.9211305],[37.5501574,126.9211114],[37.5493137,126.9207892],[37.5492852,126.9207715],[37.5492547,126.9207602],[37.5486604,126.9204712],[37.548401,126.9203105],[37.5483654,126.9202924],[37.5483237,126.9202779],[37.547961,126.9200955]];
 const X = lon => (lon - 126.978) * 88237.38, Z = lat => (37.5665 - lat) * 110950;
+// the plaza's middle, then the street: [x, z, lane's middle to the left]
+export const LINE = [...plazaLine(), ...SOUTH.map(([a, o]) => [X(o), Z(a), 0])];
+// first latitude of each section, going south
+export const SECTIONS = [['R1', 90, '걷고싶은거리'], ['R2', 37.55583, '버스킹존'], ['R3', 37.55428, '패션거리'], ['R4', 37.5524, '이벤트존'], ['R5', 37.55081, '전시마당'], ['R6', 37.55019, '전시마당'], ['R7', 37.54803, '산책로']];
+// where the busking show stands: at the back of the round floor, facing its audience
+export const STAGE = { x: FLOOR.x - Math.sin(FLOOR.yaw) * FLOOR.back, z: FLOOR.z - Math.cos(FLOOR.yaw) * FLOOR.back, yaw: FLOOR.yaw };
 const SHOW = 700, STEP = .8, PIECE = 40, LIFT = .008;
-export const LIM = lat => lat < 37.5521 && lat > 37.5508 ? 9.5 : 5;
+export const LIM = lat => lat > SECTIONS[2][1] ? SIDE : lat < 37.5521 && lat > 37.5508 ? 9.5 : 5;
 
-// the line as rows every step metres: [x, z, ux, uz, s, lat], bends rounded so the paving has no folds
+// the line as rows every step metres: [x, z, ux, uz, s, lat, lane's middle], bends rounded so the paving has no folds
 export function rows(step = STEP) {
-  const P = LINE.map(([a, o]) => [X(o), Z(a)]), out = [];
+  const P = LINE, out = [];
   let s0 = 0, next = 0;
   for (let i = 1; i < P.length; i++) {
     const [ax, az] = P[i - 1], dx = P[i][0] - ax, dz = P[i][1] - az, L = Math.hypot(dx, dz);
-    for (; next < s0 + L; next += step) { const t = (next - s0) / L; out.push([ax + dx * t, az + dz * t, 0, 0, next, 0]); }
+    for (; next < s0 + L; next += step) { const t = (next - s0) / L; out.push([ax + dx * t, az + dz * t, 0, 0, next, 0, P[i - 1][2] + (P[i][2] - P[i - 1][2]) * t]); }
     s0 += L;
   }
   const n = out.length, k = 5, S = out.map((_, i) => { let x = 0, z = 0, c = 0; const m = Math.min(k, i, n - 1 - i); for (let j = i - m; j <= i + m; j++) { x += out[j][0]; z += out[j][1]; c++; } return [x / c, z / c]; });
@@ -48,9 +52,10 @@ export function rows(step = STEP) {
   }
   return out;
 }
-// section index of a row. South of R1 the line runs steadily south, R1 itself is everything before the first big crossing.
-export const sectionAt = (row, cut) => { if (row[4] < cut) return 0; let k = 1; for (let i = 2; i < SECTIONS.length; i++) if (row[5] < SECTIONS[i][1]) k = i; return k; };
-export const cutS = R => R.find(r => r[1] >= Z(SECTIONS[1][1]))[4];
+// section index of a row: the line runs steadily south, so a section starts at its latitude
+export const sectionAt = row => { let k = 0; for (let i = 1; i < SECTIONS.length; i++) if (row[5] < SECTIONS[i][1]) k = i; return k; };
+// where the plaza ends at 홍익로
+export const cutS = R => R.find(r => r[5] < SECTIONS[2][1])[4];
 // smooth side clearance: the least of the neighbours, then an average no wider than that window (never past the least)
 export function smooth(E, k = 5) {
   const n = E.length, m = E.map((_, i) => { let v = 1e9; for (let j = Math.max(0, i - k); j <= Math.min(n - 1, i + k); j++) v = Math.min(v, E[j]); return v; });
@@ -116,11 +121,12 @@ export function* drawAtlas(cv) {
   g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1024);
   // stencils: letters stretched along the street as road lettering is
   const big = (s, x, y, w, h, col = '#fff') => { g.save(); g.font = `900 100px ${F}`; const m = g.measureText(s).width || 100; g.translate(x + w / 2, y + h / 2); g.scale(w / m, h / 74); T(s, 100, col, 0, 4); g.restore(); };
-  big('RED', 24, 24, 464, 214); big('ROAD', 24, 274, 464, 214);
+  big('RED', 24, 24, 464, 214, '#f00'); big('ROAD', 24, 274, 464, 214, '#f00');
   yield;
   for (let i = 0; i < 7; i++) { const [x, y, w, h] = GROUND[i + 1]; big('R' + (i + 1), x + 18, y + 18, w - 36, h - 36, '#f00'); }
   // alley words share the cells of R1 to R5: numbers in the red channel, words in the green one
   g.globalCompositeOperation = 'lighter'; THEMES.forEach(([s], i) => { const [x, y, w, h] = GROUND[i + 1]; big(s, x + 14, y + 40, w - 28, h - 80, '#0f0'); }); g.globalCompositeOperation = 'source-over';
+  drawMasks(g);
   for (let i = 0; i < 7; i++) {
     yield;
     const [x, y, w, h] = BOARD(i); g.fillStyle = '#a8231c'; g.fillRect(x - 2, y - 2, w + 4, h + 4);
@@ -131,19 +137,23 @@ export function* drawAtlas(cv) {
   LEAVES.forEach(([x, y, w, h], n) => {
     for (let k = 0; k < 96; k++) {
       const a = k * 2.39996 + n, q = Math.sqrt((k + .5) / 96) * (.52 + .48 * Math.abs(Math.sin(a * 2.5 + n))) * (.82 + .18 * hash(k, n + 71)) /* five uneven twigs, no round pad */, v = 95 + 60 * k / 96 + 100 * hash(k, n + 72) | 0; // the last ones lie on top
-      g.save(); g.translate(x + w / 2 + Math.cos(a) * q * (w / 2 - 6), y + h / 2 + Math.sin(a) * q * (h / 2 - 6)); g.rotate(hash(k, n + 73) * 6.283); g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.ellipse(0, 0, 6.2, 3.3, 0, 0, 7); g.fill();
-      g.fillStyle = `rgb(${v * .72 | 0},${v * .72 | 0},${v * .72 | 0})`; g.fillRect(-6, -.5, 12, 1); g.restore();
+      g.save(); g.translate(x + w / 2 + Math.cos(a) * q * (w / 2 - 6), y + h / 2 + Math.sin(a) * q * (h / 2 - 6)); g.rotate(hash(k, n + 73) * 6.283); g.fillStyle = `rgb(0,${v},0)`; g.beginPath(); g.ellipse(0, 0, 6.2, 3.3, 0, 0, 7); g.fill();
+      g.fillStyle = `rgb(0,${v * .72 | 0},0)`; g.fillRect(-6, -.5, 12, 1); g.restore();
     }
   });
+  // pine needles in the red channel of the same cells: tufts that spread from short twigs
+  g.globalCompositeOperation = 'lighter'; g.lineWidth = 1.5;
+  LEAVES.forEach(([x, y, w, h], n) => { for (let k = 0; k < 22; k++) { const a = k * 2.39996 + n, q = Math.sqrt((k + .3) / 22) * .72, cx = x + w / 2 + Math.cos(a) * q * w / 2, cy = y + h / 2 + Math.sin(a) * q * h / 2; for (let i = 0; i < 13; i++) { const b = i / 13 * 6.283 + hash(k, i + 90), l = 9 + 6 * hash(i, k + 91); g.strokeStyle = `rgb(${110 + 130 * hash(k * 13 + i, 92) | 0},0,0)`; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(b) * l, cy + Math.sin(b) * l); g.stroke(); } } });
+  g.globalCompositeOperation = 'source-over';
   for (let i = 0; i < POSTERS.length; i++) { yield; drawPoster(g, i, ...POSTER(i)); }
   return true;
 }
 
 // ---- mesh parts: arrays of position, normal, colour, uv and aG = (kind, left edge, right edge, distance to the nearest driveway), aL = (letter start, cell, half width, facing)
-//   kind 0 paving, 1 plain colour, 2 atlas face, 3 plain colour hidden when the shops are shut, 4 painted alley ground, 5 leaves
+//   kind 0 paving, 1 plain colour, 2 atlas face, 3 plain colour hidden when the shops are shut, 4 painted alley ground, 5 leaves, 6 plaza ground, 7 white letters on a colour, 8 lamp glass, 9 decking
 export const newPart = () => ({ P: [], N: [], C: [], U: [], G: [], L: [], I: [] });
 export const vert = (o, x, y, z, nx, ny, nz, c, u, v, g, l) => { o.P.push(x, y, z); o.N.push(nx, ny, nz); o.C.push(c[0], c[1], c[2]); o.U.push(u, v); o.G.push(...g); o.L.push(...l); return o.P.length / 3 - 1; };
-const NOL = [0, -1, 1, 1];
+const NOL = [0, -1, 1, 1], NEEDLE = [1, -1, 1, 1];
 export const lin = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => (v / 255) ** 2.2);
 // a tool that adds shapes in a local frame (x right, z forward after yaw) standing at (px, py, pz)
 export function shaper(o, px, py, pz, yaw) {
@@ -168,15 +178,16 @@ export function shaper(o, px, py, pz, yaw) {
     }
   };
   // an evergreen shrub: a dark core nobody sees through and 26 cards of small leaves lying on it, tipped out at random so the outline is broken (76 triangles)
-  const bush = (x, y, z, rx, ry, rz, col, seed) => {
-    const nu = 6, g = [], L = (px, ny, pz, nx, my, nz, k, u, v, kind) => { const [wx, wz] = W(x + px, z + pz), q = Math.hypot(nx, my, nz) || 1; return vert(o, wx, py + y + ny, wz, (c * nx + s * nz) / q, my / q, (-s * nx + c * nz) / q, col.map(e => e * k), u, v, [kind, y + ny, 0, 9], NOL); };
+  // card: half size of a card, m; needle 1 = tufts of pine needles
+  const bush = (x, y, z, rx, ry, rz, col, seed, card = .115, needle = 0) => {
+    const nu = 6, g = [], L = (px, ny, pz, nx, my, nz, k, u, v, kind) => { const [wx, wz] = W(x + px, z + pz), q = Math.hypot(nx, my, nz) || 1; return vert(o, wx, py + y + ny, wz, (c * nx + s * nz) / q, my / q, (-s * nx + c * nz) / q, col.map(e => e * k), u, v, [kind, y + ny, 0, 9], needle ? NEEDLE : NOL); };
     for (let j = 0; j < 3; j++) for (let i = 0; i <= nu; i++) { const t = [.35, 1.15, 2.2][j], a = (i % nu + j * .5) / nu * 6.28318, k = .8 + .14 * hash(seed + j * 31, i % nu), nx = Math.sin(t) * Math.sin(a), nz = Math.sin(t) * Math.cos(a); g.push(L(nx * rx * k, Math.cos(t) * ry * .86, nz * rz * k, nx, Math.cos(t), nz, .3 - .08 * j, 0, 0, 1)); }
     for (let j = 0; j < 2; j++) for (let i = 0; i < nu; i++) { const a = g[j * (nu + 1) + i], b = g[(j + 1) * (nu + 1) + i], d = g[j * (nu + 1) + i + 1], e = g[(j + 1) * (nu + 1) + i + 1]; o.I.push(a, b, e, a, e, d); }
     for (let i = 0; i < 26; i++) {
       const h = q => hash(seed * 3 + i, q) - .5, ny = 1 - (i + .5) / 26 * 1.5, w = Math.sqrt(1 - ny * ny), a = i * 2.39996 + seed, N = [Math.sin(a) * w, ny, Math.cos(a) * w];
       let M = N.map((v, k) => v + h(51 + k) * 1.1), q = Math.hypot(...M); M = M.map(v => v / q);
       let A = [Math.cos(a + 1), h(55), -Math.sin(a + 1)]; q = A[0] * M[0] + A[1] * M[1] + A[2] * M[2]; A = A.map((v, k) => v - M[k] * q); q = Math.hypot(...A); A = A.map(v => v / q);
-      const B = [M[1] * A[2] - M[2] * A[1], M[2] * A[0] - M[0] * A[2], M[0] * A[1] - M[1] * A[0]], r = .115 + .04 * h(56), k = (.62 + .38 * ny) * (1 + .3 * h(57)), cell = LEAVES[i & 1], out = .95 + .12 * h(58);
+      const B = [M[1] * A[2] - M[2] * A[1], M[2] * A[0] - M[0] * A[2], M[0] * A[1] - M[1] * A[0]], r = card * (1 + .35 * h(56)), k = (.62 + .38 * ny) * (1 + .3 * h(57)), cell = LEAVES[i & 1], out = .95 + .12 * h(58);
       const b = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => { const [ex, ey, ez] = [0, 1, 2].map(m => N[m] * [rx, ry, rz][m] * out + (A[m] * u + B[m] * v) * r); return L(ex, ey, ez, N[0] + M[0] * .25, N[1] + M[1] * .25 + .2, N[2] + M[2] * .25, k, (cell[0] + (u + 1) / 2 * cell[2]) / 1024, 1 - (cell[1] + (v + 1) / 2 * cell[3]) / 1024, 5); });
       o.I.push(b[0], b[1], b[2], b[0], b[2], b[3]);
     }
@@ -185,19 +196,16 @@ export function shaper(o, px, py, pz, yaw) {
 }
 // solid outline for the collider extra list from local corners
 export const solid = (pts, top) => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { pts: new Float32Array(pts.flat()), x0, z0, x1, z1, top, redRoad: 1 }; };
-// curved seat segments round the stage: [from, to] bearings about the show's facing, open where the street runs through
-export const SEATS = [[2, 20], [20, 38], [38, 56], [56, 74], [-88, -74], [-74, -60]];
-
 const STONE = lin(0xb9b4aa), STONE2 = lin(0x9c978e), DARK = lin(0x33343a), RED = lin(0xa8231c), STEEL = lin(0x8d9094), POT = lin(0x77716a), LEAF = [[.075, .125, .034], [.062, .084, .028]] /* boxwood in summer, dull in winter (estimate) */, SOIL = lin(0x3a2c22), WOOD = lin(0x8b6a48);
 const CLOTH = [0x22262e, 0xe9e4d8, 0x7d8ea6, 0xb9a88c, 0x3d5a45, 0x8f3b3f, 0xd8c9a0, 0x55565c].map(lin);
 
 const HEAD_V = 'attribute vec4 aG;attribute vec4 aL;uniform float uOpen;varying vec4 vG;varying vec4 vL;varying vec2 vR;varying vec3 vRW;\n';
-const HEAD_F = `varying vec4 vG;varying vec4 vL;varying vec2 vR;varying vec3 vRW;uniform sampler2D uAtlas;uniform vec3 uFill,uStage;uniform float uGlow;
+const HEAD_F = `varying vec4 vG;varying vec4 vL;varying vec2 vR;varying vec3 vRW;uniform sampler2D uAtlas;uniform vec3 uFill;uniform vec4 uStage;uniform float uGlow,uFloor;
 float rH(vec2 p){p=mod(p,997.);vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float rN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rH(i),rH(i+vec2(1.,0.)),f.x),mix(rH(i+vec2(0.,1.)),rH(i+1.),f.x),f.y);}
 float rAA(float w,float d,float f){return 1.-smoothstep(w-f,w+f,abs(d));}
 vec3 redRoad(){
-  if(vG.w<0.||distance(vRW.xz,uStage.xy)<uStage.z)discard;
+  if(vG.w<0.)discard;
   float s=vR.x,d=vR.y,fw=max(length(fwidth(vR)),.0005),near=1.-smoothstep(.015,.06,fw),mid=1.-smoothstep(.05,.3,fw);
   float eL=d+vG.y,eR=vG.z-d,edge=min(eL,eR);
   float big=rN(vR*.13),pat=rN(vR*vec2(.42,.7)+7.),fine=rN(vR*3.1),grit=rN(vR*46.);
@@ -205,16 +213,13 @@ vec3 redRoad(){
   float row=floor(s*10.),jx=fract(s*10.),bx=d*5.+.5*mod(row,2.),jy=fract(bx);
   float tone=rH(vec2(row,floor(bx)+400.)),gap=min(min(jx,1.-jx)*.1,min(jy,1.-jy)*.2);
   float joint=(1.-smoothstep(.0022,.0045+fw*.6,gap))*near;
-  // brick red coat over greyer blocks: walked bare along the middle and in patches, darker and dirty by the walls
-  vec3 coat=mix(vec3(.262,.066,.049),vec3(.188,.050,.040),big);
-  coat=mix(coat,vec3(.290,.098,.074),smoothstep(.45,.95,pat)*.7);
-  coat*=1.+(tone-.5)*mix(.12,.40,near);
+  // one red coating over the blocks (city news of 2024: the whole road is painted): the blocks only shade through it, duller where people walk
+  vec3 coat=mix(vec3(.225,.050,.040),vec3(.165,.039,.034),big)*(.93+.14*pat)*(1.+(tone-.5)*mix(.04,.13,near));
   float walk=exp(-pow((d+.5*sin(s*.07))/2.3,2.));
-  float worn=smoothstep(.56,.98,.40*fine+.30*pat+.18*walk+.42*(tone-.5)+.24*grit);
-  vec3 bare=vec3(.235,.150,.122)*(.82+.36*tone);
-  vec3 c=mix(coat,bare,worn*.7);
+  float worn=smoothstep(.62,.98,.40*fine+.30*pat+.16*walk+.30*(tone-.5)+.26*grit);
+  vec3 c=mix(coat,vec3(.150,.098,.084)*(.85+.3*tone),worn*.5);
   c*=1.+.17*(grit-.5)*near;
-  c*=1.-.34*joint;
+  c*=1.-.24*joint;
   // guide strip of the drawn pavement: yellow tiles with bars, a grey course each side
   float td=d-vL.z,ta=clamp(fw*.6,.004,.12);
   if(abs(vL.z)>.1){
@@ -223,8 +228,8 @@ vec3 redRoad(){
     float cut=(1.-smoothstep(.002,.007+fw,min(fract(s/.3),1.-fract(s/.3))*.3))*near;
     c=mix(c,vec3(.53,.355,.035)*(.78+.3*rH(vec2(floor(s/.3),4.))+.16*bar)*(1.-.45*cut)*(.8+.3*fine),rAA(.15,td,ta));
   }
-  // white paint: edge lines and stencils, chipped on the block faces and thin where people walk
-  float paint=max(rAA(.06,eL-.42,ta),rAA(.06,eR-.42,ta))*step(1.6,vG.y+vG.z-.8);
+  // paint: broken yellow edge lines, white stencils, chipped on the block faces and thin where people walk
+  float dash=smoothstep(-.02,.02,.31-abs(fract(s/5.5)-.5)),line=max(rAA(.06,eL-.42,ta),rAA(.06,eR-.42,ta))*step(1.6,vG.y+vG.z-.8)*dash,paint=0.;
   if(vL.y>-.5){
     vec2 sz=vL.y<.5?vec2(6.,4.3):vec2(4.2,3.);
     vec2 q=vec2((d+.35*sign(vL.z))*vL.w,(s-vL.x)*vL.w)/vec2(sz.y,sz.x)+.5;
@@ -236,7 +241,8 @@ vec3 redRoad(){
     }
   }
   float chip=smoothstep(.36,.60,.40*fine+.28*pat+.24*grit+.24*tone+.02);
-  paint*=mix(.72,chip,mix(.45,1.,mid))*(1.-.5*joint);
+  chip=mix(.72,chip,mix(.45,1.,mid))*(1.-.4*joint);paint*=chip;
+  c=mix(c,vec3(.55,.33,.035)*(.85+.25*fine),line*chip*.9);
   c=mix(c,vec3(.60,.57,.53)*(.86+.2*fine),paint*.82);
   // soot and dust by the walls and gutters, old stains, gum
   float dirt=1.-smoothstep(.0,.95,edge+.55*(fine-.5));
@@ -267,9 +273,9 @@ vec3 alley(vec3 col){
 export function createRedRoad({ THREE }, scene) {
   const G = () => globalThis.__game;
   const pool = boxPool(THREE, scene), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S3 = new THREE.Vector3();
-  let R = null, cut = 0, stageRow = 0, pieces = null, dead = 0, job = null, mesh = null, tex = null, colls = [], rackColls = [], listed = [], lamp = null, dirty = false, open = null, shown = false, furn = null, maxMs = 0;
-  const uFill = { value: new THREE.Color(0) }, uGlow = { value: 0 }, uOpen = { value: 1 }, uAtlas = { value: null }, uStage = { value: new THREE.Vector3(X(STAGE.lon), Z(STAGE.lat), STAGE.r - .06) };
-  const sx = X(STAGE.lon), sz = Z(STAGE.lat);
+  let R = null, pieces = null, dead = 0, job = null, mesh = null, tex = null, colls = [], rackColls = [], listed = [], lamp = null, dirty = false, open = null, shown = false, furn = null, maxMs = 0;
+  const uFill = { value: new THREE.Color(0) }, uGlow = { value: 0 }, uOpen = { value: 1 }, uAtlas = { value: null }, uStage = { value: { x: FLOOR.x, y: FLOOR.z, z: Math.cos(FLOOR.yaw), w: Math.sin(FLOOR.yaw) } }, uFloor = { value: FLOOR.r };
+  let glows = [];
 
   // shops of a chunk as [x, z, theme] with the counts per theme, null until they are here
   const shops = new Map();
@@ -305,7 +311,7 @@ export function createRedRoad({ THREE }, scene) {
     return { coll, inB, drive, H: g.heightAt, S, lanes };
   }
   function* buildPiece(p) {
-    const a0 = Math.max(0, p.a - 12), b0 = Math.min(R.length - 1, p.b + 12), A = around(a0, b0);
+    const plaza = p.plaza, st = plaza ? 2 : 1, a0 = Math.max(0, p.a - 12), b0 = Math.min(R.length - 1, p.b + 12), A = around(a0, b0);
     if (!A) return false;
     const { coll, inB, drive, H } = A, EL = [], ER = [];
     for (let i = a0; i <= b0; i++) {
@@ -315,30 +321,31 @@ export function createRedRoad({ THREE }, scene) {
     }
     const L = smooth(EL), Rr = smooth(ER), at = i => [L[i - a0], Rr[i - a0]];
     let wide = 0; for (let i = p.a; i <= p.b; i++) wide = Math.max(wide, at(i)[0] + at(i)[1]);
-    const nc = Math.max(4, Math.ceil(wide / .7)), nr = p.b - p.a + 1, off = new Float32Array((nr + 2) * (nc + 1)), hy = new Float32Array(off.length), px = new Float32Array(off.length), pz = new Float32Array(off.length);
+    // the wide plaza is flat enough for cells twice as large
+    const nc = Math.max(4, Math.ceil(wide / (plaza ? 1.6 : .7))), nr = Math.ceil((p.b - p.a) / st) + 1, rowOf = r => Math.max(0, Math.min(R.length - 1, r >= nr - 1 ? p.b + (r - nr + 1) * st : p.a + r * st)), off = new Float32Array((nr + 2) * (nc + 1)), hy = new Float32Array(off.length), px = new Float32Array(off.length), pz = new Float32Array(off.length);
     for (let r = 0; r < nr + 2; r++) {
-      const i = Math.max(0, Math.min(R.length - 1, p.a + r - 1)), [x, z, ux, uz] = R[i], [l, q] = at(Math.max(a0, Math.min(b0, i)));
+      const i = rowOf(r - 1), [x, z, ux, uz] = R[i], [l, q] = at(Math.max(a0, Math.min(b0, i)));
       for (let k = 0; k <= nc; k++) { const d = -l + (l + q) * k / nc, j = r * (nc + 1) + k, wx = x - uz * d, wz = z + ux * d; px[j] = wx; pz[j] = wz; hy[j] = H(wx, wz); const t = coll.roadAt(wx, wz, hy[j] + .6); off[j] = t > hy[j] - .2 ? Math.max(0, t - hy[j]) : 0; }
       yield;
     }
     // the letters of this piece sit where the whole block is clear of driveways and off the stage
-    const mid = (p.a + p.b) >> 1, sec = sectionAt(R[mid], cut); let let0 = null;
+    const mid = (p.a + p.b) >> 1, sec = sectionAt(R[mid]); let let0 = null;
     const long = p.k % 2 ? 6.2 : 4.2;
-    for (const o of [0, 5, -5, 10, -10, 15, -15]) { const i = mid + o; if (i < p.a + 1 || i > p.b - 1) continue; const h = long / 2 / STEP; if ([i - h, i, i + h].every(q => { const r = R[Math.max(0, Math.min(R.length - 1, Math.round(q)))]; return drive(r[0], r[1]) > 2.6 && Math.hypot(r[0] - sx, r[1] - sz) > 7.5; }) && Math.min(...at(i)) > 2 && R[Math.round(i - h)] && i - h >= p.a && i + h <= p.b) { let0 = R[i][4]; break; } }
+    for (const o of [0, 5, -5, 10, -10, 15, -15]) { const i = mid + o; if (i < p.a + 1 || i > p.b - 1) continue; const h = long / 2 / STEP; if ([i - h, i, i + h].every(q => { const r = R[Math.max(0, Math.min(R.length - 1, Math.round(q)))]; return drive(r[0] + r[3] * -r[6], r[1] - r[2] * -r[6]) > 2.6; }) && Math.min(...at(i)) > 2 && R[Math.round(i - h)] && i - h >= p.a && i + h <= p.b) { let0 = R[i][4]; break; } }
     const o = newPart(), red = [1, 1, 1], tac = p.tac, l4 = [let0 ?? 0, let0 === null ? -1 : p.k % 2 ? 0 : sec + 1, tac, hash(p.k, 5) < .5 ? 1 : -1], id = new Int32Array(nr * (nc + 1)), dr = new Float32Array(id.length);
     for (let r = 0; r < nr; r++) {
-      const i = p.a + r, [, , ux, uz, s] = R[i], [l, q] = at(i);
+      const i = rowOf(r), [, , , , s] = R[i], [l, q] = at(i);
       for (let k = 0; k <= nc; k++) {
         const j = (r + 1) * (nc + 1) + k; let m = off[j];
         for (const dr2 of [-1, 0, 1]) for (const dk of [-1, 0, 1]) if (k + dk >= 0 && k + dk <= nc) m = Math.max(m, off[j + dr2 * (nc + 1) + dk]);
         const d = -l + (l + q) * k / nc, w = r * (nc + 1) + k; dr[w] = drive(px[j], pz[j]);
-        id[w] = vert(o, px[j], hy[j] + m + LIFT, pz[j], 0, 1, 0, red, s, d, [0, l, q, dr[w]], l4);
+        id[w] = vert(o, px[j], hy[j] + m + LIFT, pz[j], 0, 1, 0, red, s, d, [plaza ? 6 : 0, l, q, dr[w]], plaza ? [R[i][6], l4[0], l4[1], l4[3]] : l4);
       }
       if (r % 3 === 0) yield;
     }
     for (let r = 0; r + 1 < nr; r++) for (let k = 0; k < nc; k++) {
       const a = r * (nc + 1) + k, b = a + 1, c = a + nc + 1, d = c + 1;
-      if (Math.max(dr[a], dr[b], dr[c], dr[d]) < 0 || at(p.a + r)[0] + at(p.a + r)[1] < 1.2) continue;
+      if (Math.max(dr[a], dr[b], dr[c], dr[d]) < 0 || at(rowOf(r))[0] + at(rowOf(r))[1] < 1.2) continue;
       // d grows to the right of the walking direction (s): counter-clockwise from above
       o.I.push(id[a], id[b], id[d], id[a], id[d], id[c]);
     }
@@ -383,10 +390,10 @@ export function createRedRoad({ THREE }, scene) {
     const avoid = []; for (const t of g.streamer.boulevardTrees || []) avoid.push([t.x, t.z, 1.6]); for (const l of g.streetlights?.lamps || []) avoid.push([l.x, l.z, 1.4]);
     const pos = (i, d) => { const [x, z, ux, uz] = R[i]; return [x - uz * d, z + ux * d, Math.atan2(ux, uz)]; };
     const top = (x, z) => { const h = H(x, z), t = coll.roadAt(x, z, h + .6); return Math.max(h, t > h - .2 ? t : h) + LIFT; };
-    const free = (x, z, r, min = .7) => drive(x, z) > min && !inB(x, z) && !coll.hits?.({ x, z }, r) && Math.hypot(x - sx, z - sz) > 10 && !avoid.some(([a, b, q]) => (a - x) ** 2 + (b - z) ** 2 < (q + r) ** 2) && !used.some(([a, b, q]) => (a - x) ** 2 + (b - z) ** 2 < (q + r) ** 2);
+    const free = (x, z, r, min = .7) => drive(x, z) > min && !inB(x, z) && !coll.hits?.({ x, z }, r) && !avoid.some(([a, b, q]) => (a - x) ** 2 + (b - z) ** 2 < (q + r) ** 2) && !used.some(([a, b, q]) => (a - x) ** 2 + (b - z) ** 2 < (q + r) ** 2);
     const shade = (x, y, z, yaw, w, h, d, col) => B.push([x, y + h / 2, z, yaw, w, h, d, col]);
     const block = (T, x, z, w, d, y, list = C) => list.push(solid([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => T.W(x + u * w / 2, z + v * d / 2)), y));
-    const first = p.a === 0 || sectionAt(R[p.a - 1], cut) !== sec || p.k % 3 === 0, stageNear = i => Math.hypot(R[i][0] - sx, R[i][1] - sz) < 11;
+    const first = p.a === 0 || sectionAt(R[p.a - 1]) !== sec || p.k % 3 === 0;
     // signpost: slim red post with a two sided board that faces along the street
     if (first) for (let i = p.a + 3, n = 0; i < p.b - 2 && !n; i += 3) for (const sd of [-1, 1]) {
       const e = at(i)[sd < 0 ? 0 : 1], d = sd * (e - .75), [x, z, yaw] = pos(i, d);
@@ -413,10 +420,11 @@ export function createRedRoad({ THREE }, scene) {
       }
       yield;
     }
+    p.glow = [];
+    if (p.plaza) yield* furnishPlaza({ o, p, R, at, pos, top, free, shade, block, used, C, glow: p.glow, bare: plantSeason().k === 'bare' });
     // edge furniture every 9 to 13 m: planters mostly, poster columns and boards, benches, racks in the fashion street
-    for (let i = p.a + 4 + Math.floor(hash(p.k, 3) * 5), n = 0; i < p.b - 3; i += 11 + Math.floor(hash(i, 4) * 6), n++) {
+    for (let i = p.a + 4 + Math.floor(hash(p.k, 3) * 5), n = 0; !p.plaza && i < p.b - 3; i += 11 + Math.floor(hash(i, 4) * 6), n++) {
       yield;
-      if (stageNear(i)) continue;
       const sd = (n + p.k) % 2 ? 1 : -1, e = at(i)[sd < 0 ? 0 : 1], h = hash(i, 9), [x, z, yaw] = pos(i, sd * (e - .55));
       if (e < 2.3) continue;
       const y = top(x, z), T = shaper(o, x, y, z, yaw); // local z runs along the street
@@ -446,61 +454,40 @@ export function createRedRoad({ THREE }, scene) {
         shade(x, y, z, yaw, .54, .7, 1.6, col); block(T, 0, 0, .64, 1.74, y + .6); used.push([x, z, 1.1]);
       }
     }
-    // the stage and its seats, in the piece that holds the show's spot
-    if (stageRow >= p.a && stageRow < p.b) {
-      const y = top(sx, sz), T = shaper(o, sx, y, sz, STAGE.yaw), r = STAGE.r;
-      // stone disc of three rings with a dark rim, laid along the slope of the street (performers stand on street level)
-      for (const [r0, r1, h, col] of [[0, .75, .022, STONE], [.75, 1.5, .02, STONE2], [1.5, r - .12, .022, STONE], [r - .12, r, .035, DARK]]) for (let k = 0; k < 36; k++) {
-        const a = k / 36 * 6.28318, b = (k + .94) / 36 * 6.28318, f = (q, t) => { const x = Math.sin(t) * q, z = Math.cos(t) * q; return [x, top(sx + x, sz + z) - y + h + .01, z]; }, v = .86 + .25 * hash(k, r1 * 8);
-        T.quad([f(r1, a), f(r1, b), f(r0, b), f(r0, a)], [0, 1, 0], col.map(c => c * v));
-        if (r1 === r) T.quad([...[a, b].map(t => { const v = f(r, t); return [v[0], v[1] - .08, v[2]]; }), f(r, b), f(r, a)], [Math.sin(a), 0, Math.cos(a)], DARK);
-      }
-      const [s0, s1, s2] = STAGE.seats, D = Math.PI / 180;
-      for (const [a, b] of SEATS) {
-        const pts = [], ok = [a, (a + b) / 2, b].every(t => [s0, s2 + .1].every(q => { const x = sx + Math.sin(t * D) * q, z = sz + Math.cos(t * D) * q; pts.push([x, z]); return drive(x, z) > .3 && !inB(x, z) && !coll.hits?.({ x, z }, .25); }));
-        if (!ok) continue;
-        const base = Math.min(...pts.map(([x, z]) => top(x, z))) - y;
-        for (const [q0, q1, h] of [[s0, s1, .4], [s1, s2, .8]]) for (let k = 0; k < 3; k++) {
-          const t0 = (a + (b - a) * k / 3) * D, t1 = (a + (b - a) * (k + 1) / 3) * D, f = (q, t, v) => [Math.sin(t) * q, v, Math.cos(t) * q], tm = (t0 + t1) / 2, n = [Math.sin(tm), 0, Math.cos(tm)], col = STONE.map(c => c * (.9 + .16 * hash(k + a, 6)));
-          T.quad([f(q1, t0, h), f(q1, t1, h), f(q0, t1, h), f(q0, t0, h)], [0, 1, 0], col);
-          T.quad([f(q1 - .07, t0 + .01, h + .025), f(q1 - .07, t1 - .01, h + .025), f(q0 + .05, t1 - .01, h + .025), f(q0 + .05, t0 + .01, h + .025)], [0, 1, 0], WOOD.map(c => c * (.85 + .3 * hash(k + b, h * 10))));
-          T.quad([f(q0, t1, base), f(q0, t0, base), f(q0, t0, h), f(q0, t1, h)], n.map(v => -v), col.map(c => c * .86));
-          T.quad([f(q1, t0, base), f(q1, t1, base), f(q1, t1, h), f(q1, t0, h)], n, col.map(c => c * .8));
-          if (!k) T.quad([f(q1, t0, base), f(q0, t0, base), f(q0, t0, h), f(q1, t0, h)].reverse(), [-Math.cos(t0), 0, Math.sin(t0)], col.map(c => c * .8));
-          if (k === 2) T.quad([f(q0, t1, base), f(q1, t1, base), f(q1, t1, h), f(q0, t1, h)].reverse(), [Math.cos(t1), 0, -Math.sin(t1)], col.map(c => c * .8));
-        }
-        const tm = (a + b) / 2 * D, w = 2 * s0 * Math.sin((b - a) / 2 * D) * .94; for (const [q, h] of [[s0 + .27, .38], [s1 + .27, .78]]) shade(sx + Math.sin(tm) * q, y + base, sz + Math.cos(tm) * q, tm, w, h - base, .4, STONE);
-        C.push(solid([[s0, a], [s0, b], [s2, b], [s2, a]].map(([q, t]) => [sx + Math.sin(t * D) * q, sz + Math.cos(t * D) * q]), y + .8));
-      }
-    }
     p.f = o; p.B = B; p.C = C; p.K = K;
   }
 
   function material() {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, metalness: 0, envMapIntensity: .25, polygonOffset: true, polygonOffsetFactor: -2.2, polygonOffsetUnits: -6 });
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { uFill, uGlow, uOpen, uAtlas, uStage });
-      s.vertexShader = HEAD_V + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvG=aG;vL=aL;vR=uv;vRW=position;if(aG.x>2.5&&uOpen<.5)transformed=vec3(0.);').replace('#include <common>', '#include <common>\n#ifndef USE_UV\n#endif');
-      s.fragmentShader = HEAD_F + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-float rKind=floor(vG.x+.5);
+      Object.assign(s.uniforms, { uFill, uGlow, uOpen, uAtlas, uStage, uFloor });
+      s.vertexShader = HEAD_V + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvG=aG;vL=aL;vR=uv;vRW=position;if(aG.x>2.5&&aG.x<3.5&&uOpen<.5)transformed=vec3(0.);').replace('#include <common>', '#include <common>\n#ifndef USE_UV\n#endif');
+      s.fragmentShader = HEAD_F + GLSL + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+float rKind=floor(vG.x+.5);bool rGround=rKind<.5||rKind>3.5&&rKind<4.5||rKind>5.5&&rKind<6.5;
 if(rKind<.5)diffuseColor.rgb=redRoad();
+else if(rKind>8.5){ // decking: narrow boards round the stage with dark gaps, butt joints at random
+  vec2 p=vRW.xz-uStage.xy;float r=length(p)/.145,a=atan(p.x,p.y)*3.+rH(vec2(floor(r),3.))*4.,f=fwidth(r),n=1.-smoothstep(.25,.7,f),j=abs(fract(r)-.5);
+  diffuseColor.rgb*=(.82+.3*rH(vec2(floor(r),floor(a)+50.))+.08*rN(vec2(r*4.,a*9.)))*(1.-.55*n*smoothstep(.44-f,.46+f,j));
+}else if(rKind>7.5)diffuseColor.rgb*=.9;
+else if(rKind>6.5){vec3 m=texture2D(uAtlas,vR).rgb;diffuseColor.rgb=mix(diffuseColor.rgb*(.88+.2*rN(vRW.xz*9.+vRW.y*13.)),vec3(.72,.70,.66),smoothstep(.35,.6,vL.x>1.5?m.b:m.g));}
+else if(rKind>5.5)diffuseColor.rgb=redPlaza();
 else if(rKind>4.5){
   // leaves: far off the smallest pictures run together, so less of a leaf is enough to keep the card
-  float l=texture2D(uAtlas,vR).g;if(l<mix(.09,.03,smoothstep(.002,.012,fwidth(vR.x))))discard;
+  vec2 lg=texture2D(uAtlas,vR).rg;float l=vL.x>.5?lg.x:lg.y;if(l<mix(.09,.03,smoothstep(.002,.012,fwidth(vR.x))))discard;
   diffuseColor.rgb*=.35+2.1*l;
 }else if(rKind>3.5)diffuseColor.rgb=alley(diffuseColor.rgb);
 else if(rKind>1.5&&rKind<2.5)diffuseColor.rgb=texture2D(uAtlas,vR).rgb*(.86+.1*rN(vRW.xy*3.));
 else diffuseColor.rgb*=(.88+.2*rN(vRW.xz*9.+vRW.y*13.))*(.72+.28*smoothstep(0.,.25,vG.y));`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-if(rKind<.5||rKind>3.5&&rKind<4.5){
+if(rGround){
   // the same night floor light as the road around it, shop light falling in from both sides
-  float side=rKind>3.5?.5:exp(-(vR.y+vG.y)*.45)+exp(-(vG.z-vR.y)*.45);
+  float side=rKind>3.5&&rKind<4.5?.5:exp(-(vR.y+vG.y)*.45)+exp(-(vG.z-vR.y)*.45);
   vec3 dim=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.4,.4,.2))),.42);
   totalEmissiveRadiance+=uFill*min(dim/.17,vec3(1.3))+uGlow*dim*(vec3(.15,.125,.10)+vec3(.55,.42,.27)*side*(.45+.8*rN(vR*vec2(.16,.1)+3.)));
-}else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(rKind>1.5&&rKind<2.5?.42:.16);`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(rKind<.5||rKind>3.5&&rKind<4.5)roughnessFactor=.82+.12*rN(vR*2.);');
+}else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(rKind>7.5&&rKind<8.5?6.:rKind>1.5&&rKind<2.5?.42:.16);`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(rGround)roughnessFactor=.82+.12*rN(vR*2.);');
     };
-    m.customProgramCacheKey = () => 'red-road-v2';
+    m.customProgramCacheKey = () => 'red-road-v3';
     return m;
   }
   function* merge() {
@@ -522,7 +509,7 @@ if(rKind<.5||rKind>3.5&&rKind<4.5){
     scene.userData.redRoad = { maxMs, tris: ni / 3, verts: nv, alleys: pieces.flatMap(p => p.done ? p.alleys : []), pieces: pieces.filter(p => p.done).length, of: pieces.length };
     const boxes = pieces.flatMap(p => p.done ? p.B : []), M = new Float32Array(boxes.length * 16), C = new Float32Array(boxes.length * 3);
     boxes.forEach(([x, y, z, yaw, w, h, d, c], i) => { M4.compose(V.set(x, y, z), Q.setFromAxisAngle(UP, yaw), S3.set(w, h, d)); M4.toArray(M, i * 16); C.set(c, i * 3); });
-    furn = [M, C, boxes.length]; colls = pieces.flatMap(p => p.done ? p.C : []); rackColls = pieces.flatMap(p => p.done ? p.K : []);
+    furn = [M, C, boxes.length]; glows = pieces.flatMap(p => p.done ? p.glow : []); colls = pieces.flatMap(p => p.done ? p.C : []); rackColls = pieces.flatMap(p => p.done ? p.K : []);
     if (shown) { shown = false; show(true); }
     return true;
   }
@@ -530,13 +517,22 @@ if(rKind<.5||rKind>3.5&&rKind<4.5){
   function show(on) {
     if (on === shown || on && !(mesh && furn)) return;
     shown = on; unlist();
-    if (on) { scene.add(mesh); if (furn[2]) pool.set('red-road', ...furn); listed = open ? [...colls, ...rackColls] : colls.slice(); G().streamer.collider.extra.push(...listed); glow(); }
-    else { mesh.removeFromParent(); pool.clear('red-road'); glow(); }
+    if (on) { scene.add(mesh); if (furn[2]) pool.set('red-road', ...furn); listed = open ? [...colls, ...rackColls] : colls.slice(); G().streamer.collider.extra.push(...listed); glow(); foot(true); }
+    else { mesh.removeFromParent(); pool.clear('red-road'); glow(); foot(false); }
   }
-  // The spots of the busking stage light the ground round it a little (rows of street-glow.js).
+  // the steps of the stage carry whoever walks up them
+  let ground = null, asked = false;
+  async function foot(on) {
+    asked = on; if (ground) { ground.S.remove(ground.b); ground.list.splice(ground.list.indexOf(ground.walk), 1); ground = null; } const p = pieces?.find(p => p.stage && p.done); if (!on || !p) return;
+    const S = (await import('../traffic-ext/moving-solids.js')).solidsOf(); if (!S || !asked || ground || dead) return;
+    // citizens walk on it too (npc.js onSteps)
+    const b = S.add(stepParts()), walk = { x: FLOOR.x, z: FLOOR.z, r: FLOOR.out, top: (x, z, limit) => S.topOf(b, x, z, limit) }, list = G().streamer.collider.steps ||= []; list.push(walk);
+    ground = { S, b, walk, list }; S.move(ground.b, FLOOR.x, p.stageY, FLOOR.z, Math.sin(FLOOR.yaw), Math.cos(FLOOR.yaw));
+  }
+  // The pink lamp posts and the spots of the busking stage light the ground and the people under them (rows of street-glow.js).
   function glow() {
     const l = G()?.streetlights; if (!l) return;
-    if (shown) (l.areaFronts ||= new Map()).set('red-road', [0, 1, 2].map(k => [sx, sz, G().heightAt(sx, sz) + 2.9, '', 0, Math.sin(k * 2.094) * 1.3, Math.cos(k * 2.094) * 1.3, 1, .6])); else l.areaFronts?.delete('red-road');
+    if (shown) (l.areaFronts ||= new Map()).set('red-road', glows); else l.areaFronts?.delete('red-road');
   }
   function pump() {
     const t0 = performance.now();
@@ -555,7 +551,7 @@ if(rKind<.5||rKind>3.5&&rKind<4.5){
   // Nobody has been near for 45 s: give the numbers back (about 10 MB). The next visit builds them again, the poster picture and the shader stay.
   let away = 0;
   function release() {
-    job = null; dirty = false; R = pieces = furn = null; colls = []; rackColls = []; shops.clear();
+    job = null; dirty = false; R = pieces = furn = null; colls = []; rackColls = []; glows = []; shops.clear();
     if (mesh) { mesh.geometry.dispose(); mesh.geometry = new THREE.BufferGeometry(); }
   }
   const mid = { x: X(126.9222), z: Z(37.5527) };
@@ -566,10 +562,12 @@ if(rKind<.5||rKind>3.5&&rKind<4.5){
     if (Math.hypot(P.x - mid.x, P.z - mid.z) > SHOW + 560) { show(false); if (R && ++away > 45) release(); return; }
     away = 0;
     if (!R) {
-      R = rows(); cut = cutS(R); R.forEach((r, i) => { if (Math.hypot(r[0] - sx, r[1] - sz) < Math.hypot(R[stageRow][0] - sx, R[stageRow][1] - sz)) stageRow = i; }); pieces = []; const n = Math.round(PIECE / STEP);
-      // pieces end at the first crossing, so the guide strip can change sides there
+      const cut = cutS(R = rows()); pieces = []; const n = Math.round(PIECE / STEP);
+      // pieces end at 홍익로, where the plaza does
       const ci = R.findIndex(r => r[4] >= cut); let k = 0;
-      for (const [a, b] of [[0, ci], [ci, R.length - 1]]) for (let i = a; i < b; i += n) { let e = Math.min(b, i + n); if (b - e < 12) e = b; const m = R[(i + e) >> 1]; pieces.push({ a: i, b: e, k: k++, x: m[0], z: m[1], wait: 0, tac: a ? 2.4 : -3.25 }); if (e === b) break; }
+      for (const [a, b] of [[0, ci], [ci, R.length - 1]]) for (let i = a; i < b; i += n) { let e = Math.min(b, i + n); if (b - e < 12) e = b; const m = R[(i + e) >> 1]; pieces.push({ a: i, b: e, k: k++, x: m[0], z: m[1], wait: 0, plaza: a < ci, tac: a < ci ? 99 : 2.4 }); if (e === b) break; }
+      // the stage and the booth belong to the piece whose middle is nearest
+      for (const [k, q] of [['stage', FLOOR], ['booth', BOOTH]]) pieces.filter(p => p.plaza).reduce((a, p) => (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < (a.x - q.x) ** 2 + (a.z - q.z) ** 2 ? p : a)[k] = true;
     }
     const near = pieces.some(p => (p.x - P.x) ** 2 + (p.z - P.z) ** 2 < SHOW * SHOW);
     const h = +g.hour >= 0 ? +g.hour % 24 : g.clockH?.() ?? 12, o = h >= 11 && h < 22;
@@ -581,6 +579,6 @@ if(rKind<.5||rKind>3.5&&rKind<4.5){
   }, 1000);
   return {
     get mesh() { return mesh; },
-    dispose() { dead = 1; clearInterval(tick); shown = false; glow(); unlist(); mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh?.material.dispose(); tex?.dispose(); pool.clear('red-road'); pool.release(); },
+    dispose() { dead = 1; clearInterval(tick); shown = false; glow(); foot(false); unlist(); mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh?.material.dispose(); tex?.dispose(); pool.clear('red-road'); pool.release(); },
   };
 }

@@ -1,14 +1,20 @@
 // Individual shop fronts (public/props-ext/storefronts.js, storefront-kit.js) and their data. Run: node tests/storefronts.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FILES, LIMIT, wallIndex } from '../public/props-ext/storefronts.js';
+import { DISTRICTS, FILES, LIMIT, wallIndex } from '../public/props-ext/storefronts.js';
 import { doorOf, front, KINDS, OUT, writer } from '../public/props-ext/storefront-kit.js';
-import { areaOf, check, small } from '../scripts/snu-station/fronts.mjs';
+import { areaOf, check, small, src } from '../scripts/snu-station/fronts.mjs';
 const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 // data: valid, in its own area, and the short copy is up to date
-const files = FILES.map(a => { const j = JSON.parse(read(`data/snu-station/fronts/${a}.json`)); assert.deepEqual(check(a, j), [], a); assert.equal(read(`public/data/storefronts/${a}.json`), small(j), `run node scripts/snu-station/fronts.mjs (${a})`); return j; });
+const files = FILES.map(a => { const j = JSON.parse(readFileSync(src(a), 'utf8')); assert.deepEqual(check(a, j), [], a); assert.equal(read(`public/data/storefronts/${a}.json`), small(j), `run node scripts/snu-station/fronts.mjs (${a})`); return j; });
 assert.equal(areaOf(-2039, 9735), 'sharosu'); assert.equal(areaOf(0, 0), null);
+assert.equal(areaOf(-4622, 1112), 'hongdae-red-road'); assert.equal(areaOf(-4450, 2200), null);
+// two districts are never near enough to need the files of both, and each one's tiles cover its box
+DISTRICTS.forEach(({ box: b, tiles: t }, i) => {
+  assert.ok(Math.floor(b[0] / 500) >= t[0] && Math.floor(b[1] / 500) <= t[1] && Math.floor(b[2] / 500) >= t[2] && Math.floor(b[3] / 500) <= t[3], 'tiles ' + i);
+  for (const { box: c } of DISTRICTS.slice(i + 1)) assert.ok(Math.max(c[0] - b[1], b[0] - c[1], c[2] - b[3], b[2] - c[3]) > 400, 'districts too close');
+});
 assert.ok(check('sharosu', { walls: [{ at: [-2039, 9735], face: 10, bays: [{ k: 'cafe', c: 'red' }], note: 'x' }] }).length === 1, 'a colour that is not one');
 
 // a wall is found by its middle and by the way it faces, not from behind
@@ -27,6 +33,8 @@ for (const k of Object.keys(KINDS)) for (const width of [2.7, 3.6, 4.5, 6.2]) fo
     const T = [0, 1, 2].map(j => at(W.I[i + j])), n = W.N.slice(W.I[i] * 3, W.I[i] * 3 + 3), lo = Math.min(...T.map(p => p[0])), hi = Math.max(...T.map(p => p[0]));
     // the door stays free from the ground to its top, up to a metre in front of it. The low step and the deck lie in front of every shop
     const y0 = Math.min(...T.map(p => p[1])), y1 = Math.max(...T.map(p => p[1]));
+    // A single sign can span two shop finishes. Even the shallow 7.5 cm trays need a clear face.
+    if (y1 > 3.3 && y0 < 4.12) assert.ok(T.every(p => p[2] <= .06), `${k} covers the sign tray`);
     if (hi > a + .06 && lo < b - .06 && y0 < 2.1 && y1 > .12) assert.fail(`${k} ${width} ${bay}: something stands before the door at ${T}`);
     const [p, q, r] = T, u = q.map((v, j) => v - p[j]), v = r.map((e, j) => e - p[j]), c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     if (W.F[W.I[i] * 3] !== 10 && Math.hypot(...c) > 1e-6) assert.ok(c[0] * n[0] + c[1] * n[1] + c[2] * n[2] > 0, `${k}: a face turned inside out`);

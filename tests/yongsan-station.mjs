@@ -33,13 +33,13 @@ try {
   const world = (u, v) => ({ x: x + c * u + s * v, z: z - s * u + c * v });
   assert.ok(station.farMesh && station.approxDims && station.footprints.length);
   station.farMesh.updateMatrixWorld();
-  function silhouette(u, v) {
+  function silhouette(u, v, eye = 55) {
     const p = world(u, v);
-    const ray = new Raycaster(new Vector3(p.x, station.y+55, p.z), new Vector3(0,-1,0));
+    const ray = new Raycaster(new Vector3(p.x, station.y + eye, p.z), new Vector3(0, -1, 0));
     return (ray.intersectObject(station.farMesh)[0]?.point.y ?? -Infinity) - station.y;
   }
   assert.ok(silhouette(-10, -5) > 28 && silhouette(15, 10) < 24, 'lattice canopy on a flat concourse roof');
-  assert.ok(silhouette(-46, 0) < 12, 'open court beside it');
+  assert.ok(Math.abs(silhouette(-46, 0) - 9.25) < .01, 'open court on the deck');
   assert.ok(silhouette(-22, 90) > 37, 'round entrance crown');
   assert.ok(silhouette(-5, 107) < 31, 'round entrance has no square corner');
   // 충돌체만 열고 GLB 바닥이 출구를 덮는 경우도 검사한다.
@@ -50,6 +50,38 @@ try {
   scene.position.set(x, 0, z);
   scene.updateMatrixWorld(true);
   scene.traverse(o => { if (o.isMesh) o.material.side = DoubleSide; });
+  // 같은 위치에서 근경 GLB와 원경을 모두 본다. 원경은 뒷면을 그리지 않으므로
+  // 상판 윗면으로만 통과하는 광선은 천장에 닿지 않는다.
+  for (const [name, model, y] of [['near', scene, 0], ['far', station.farMesh, station.y]]) {
+    const sight = new Raycaster();
+    function hit(u, v, h) {
+      const p = world(u, v);
+      sight.ray.origin.set(p.x, y + h, p.z);
+      return sight.intersectObject(model, true)[0];
+    }
+    sight.ray.direction.set(0, 1, 0);
+    for (const [u, v, h, roof] of [
+      [-175, -50.5, 1.65, 8.2], [-130, 0, 1.65, 8.2], [-6, 0, 1.65, 8.2], [100, 0, 1.65, 8.2],
+      [-105, 65, 1.65, 9], [75, 20, 1.65, 15], [-19, 60, 1.65, 10], [35, 59, 1.65, 10],
+      [-56, 63.5, 1.65, 8.15], [-57, 70, 10.86, 21],
+    ]) {
+      const ceiling = hit(u, v, h);
+      assert.ok(ceiling && Math.abs(ceiling.point.y - y - roof) < .01, name + ' ceiling ' + [u, v]);
+    }
+    assert.ok(!hit(75, 3, 1.65), name + ' open sky beside gallery');
+    sight.ray.direction.set(-s, 0, -c);
+    sight.far = 107;
+    for (const u of [-44.8, 42]) assert.ok(!hit(u, 53, 1.65), name + ' track sightline ' + u);
+    assert.ok(Math.abs(hit(-57, 77, 10.86)?.distance - 15) < .03, name + ' lobby behind canopy');
+    assert.ok(Math.abs(hit(-105, 103, 1.65)?.distance - 17) < .25, name + ' shop below overhang');
+    for (const [u, v] of [[-195, 40.075], [-3, -52.3], [125, 55.15]]) {
+      assert.ok(Math.abs(hit(u, v, 1.65)?.distance - 4.54) < .01, name + ' deck pier ' + u);
+    }
+    sight.ray.direction.set(0, -1, 0);
+    for (const [u, v, roof] of [[-105, -41, 33], [-105, 10, 38], [-105, 60, 34]]) {
+      assert.ok(Math.abs(hit(u, v, 55)?.point.y - y - roof) < .06, name + ' west roof ' + v);
+    }
+  }
   const exits = read('subway-stations').stations.find(st => st.id === 'yongsan').exits;
   assert.deepEqual(exits.map(a => a[3]).sort(), ['1', '2', '3']);
   for (const [lat, lon, , n] of exits) {
@@ -57,12 +89,14 @@ try {
     assert.equal(coll.push(p, 2), null, 'exit ' + n);
     const down = new Raycaster(new Vector3(p.x, 5, p.z), new Vector3(0, -1, 0), 0, 7);
     assert.equal(down.intersectObject(scene, true).length, 0, 'roof over exit ' + n + ' below 5 m');
+    down.ray.origin.y += station.y;
+    assert.equal(down.intersectObject(station.farMesh, true).length, 0, 'far roof over exit ' + n + ' below 5 m');
   }
   // 상가 내부에서는 막히고, 두 고가 날개 아래와 2번 출구 앞 횡단 동선은 열린다.
   for (const [u, v] of [[-105, 78], [-22, 90], [36, 83]]) {
     assert.ok(coll.push(world(u, v), .4), 'ground shop ' + [u, v]);
   }
-  for (const u of [-130, -6, 100]) {
+  for (const u of [-130, -44.8, -6, 42, 100]) {
     for (let v = -44; v <= 32; v++) assert.ok(!coll.hits(world(u, v), .4), 'underpass ' + [u, v]);
   }
 
@@ -100,6 +134,9 @@ try {
         if (u < 70 || u > 135 || v < -62 || v > 55) continue;
         up.ray.origin.set(px, ys[i] - base, pz);
         assert.equal(up.intersectObject(scene, true).length, 0, 'station slab above ramp ' + [u, v]);
+        up.ray.origin.y += station.y;
+        assert.equal(up.intersectObject(station.farMesh, true).length, 0, 'far slab above ramp ' + [u, v]);
+        up.ray.origin.y -= station.y;
         // 수직 광선 사이의 기둥도 놓치지 않게 운전자 눈높이에서 다음 표본까지 쏜다.
         if (i + 1 < pts.length) {
           ahead.ray.origin.copy(up.ray.origin);
@@ -108,6 +145,8 @@ try {
           ahead.far = ahead.ray.direction.length();
           ahead.ray.direction.normalize();
           assert.equal(ahead.intersectObject(scene, true).length, 0, 'pier on ramp ' + [u, v]);
+          ahead.ray.origin.y += station.y;
+          assert.equal(ahead.intersectObject(station.farMesh, true).length, 0, 'far pier on ramp ' + [u, v]);
         }
         ramp++;
       }
@@ -200,6 +239,7 @@ try {
       const tread = down.intersectObject(scene, true)[0];
       assert.ok(tread && Math.abs(support(p.x, p.z) - station.y - tread.point.y) < .012,
         'step out of reach at ' + [i, u]);
+      assert.ok(Math.abs(silhouette(u, v, 10) - tread.point.y) < .4, 'far stair profile ' + [i, u]);
     }
   }
   for (const u of [-65.1, -60, -54.7, -49.4, -47.3, -45.2]) {

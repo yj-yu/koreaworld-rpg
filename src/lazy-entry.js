@@ -125,7 +125,7 @@ export function createLazy(A) {
       FleetModels.trimTraffic();
       await work.turn(); R.traffic = manager; R.streetlights = lamps; setStreetProps(props);
       if (Mh(st.pos.x - x0, st.pos.z - z0) > 300) manager.onTeleport(st.pos, 1); // moved on while it was being made
-      map.addRoadLinks(tr.concat(R.traffic.graph.restored), (lk0?.roads || []).concat(sd?.roads || []));
+      map.addRoadLinks(tr.concat(R.traffic.graph.restored), (lk0?.roads || []).concat(sd?.roads || []), '0'.repeat(tr.length) + '1'.repeat(R.traffic.graph.restored.length) + (lk0?.ow || '') + (sd?.ow || ''));
       R.traffic.setBreakableLayers([window.__game.alleyPots, window.__game.boards]);
       await work.turn();
       R.busStops = createBusStops({ ...base, graph: R.traffic.graph, streetlights: R.streetlights });

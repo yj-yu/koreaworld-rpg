@@ -1,0 +1,86 @@
+{
+ "hero": {
+  "id": "anseong-chiljangsa-daeungjeon",
+  "name": "안성 칠장사 대웅전",
+  "gu": "경기 안성시",
+  "lat": 37.026584,
+  "lon": 127.397541,
+  "h": 9.24,
+  "exclusionRadius": 12,
+  "exclusionOutline": [
+   [
+    -5.61,
+    5.52
+   ],
+   [
+    -1.22,
+    -7.78
+   ],
+   [
+    10.65,
+    -3.85
+   ],
+   [
+    6.25,
+    9.44
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 265.62,
+ "meta": {
+  "id": "anseong-chiljangsa-daeungjeon",
+  "r": 12,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/anseong-chiljangsa-daeungjeon.glb",
+  "ry": 1.2517,
+  "coll": [
+   [
+    -6.6,
+    6.6,
+    -3.2,
+    5.25,
+    1.05
+   ],
+   [
+    -5.05,
+    5.05,
+    -2.4,
+    4.2,
+    7.05
+   ],
+   [
+    -3.4,
+    -1.7,
+    7.3,
+    8.4,
+    1
+   ],
+   [
+    1.7,
+    3.4,
+    7.3,
+    8.4,
+    1
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  37.026584,
+  127.397541,
+  15,
+  "실제 건물 안성 칠장사 대웅전"
+ ],
+ "i18n": {
+  "안성 칠장사 대웅전": "Daeungjeon Hall of Chiljangsa Temple, Anseong",
+  "경기 안성시": "Anseong, Gyeonggi"
+ }
+}

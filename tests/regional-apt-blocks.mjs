@@ -182,16 +182,20 @@ for (const c of built) {
     }
   }
   if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify({ all, blds: bl.map(b => ({ pts: [...b.pts], top: b.top, lb: b.lb, k: b.k, ledge: b.ledge })) }));
+  let ramps = 0;
   for (const t of A) {
     assert.ok(Math.cos(t.yaw) < -0.5, 'stair tower on the north side');
     assert.ok(!inB(t.x + t.nx * 2.5, t.z + t.nz * 2.5) && inB(t.x - t.nx * 0.5, t.z - t.nz * 0.5), 'tower stands on the outside of a wall');
-    assert.equal(t.seoul.filter(q => q.glow === 0.4).length, 2, 'two lit door leaves');
+    assert.equal(t.seoul.filter(q => q.glow === 0.36).length, 2, 'two lit door leaves');
+    assert.equal(t.seoul.filter(q => Math.abs(q.s[2] - 0.1873) < 1e-6).length, 1, 'one glass door, by the depth box-surface.js looks for');
+    ramps += t.seoul.some(q => q.tilt);
     for (const q of t.seoul) {
       const d = (q.x - t.x) * t.nx + (q.z - t.z) * t.nz;
       assert.ok(q.s.every(v => v > 0), 'no inverted box');
-      assert.ok(d + q.s[2] / 2 < 2.8, 'nothing reaches past the checked 2.5 m by more than the step edge');
+      assert.ok(d + q.s[2] / 2 < 3.51, 'nothing reaches into the parking bays (3.5 m)');
     }
   }
+  assert.ok(ramps > A.length / 3, 'ramps beside the steps');
 }
 
 // 4. 런타임

@@ -6,12 +6,15 @@
 // on by a twelfth of its half width, or the sun by a thousandth of a radian (10 cm at the foot of a 100 m tower, less than a texel).
 //
 // While the box moves in every frame (turning, flying) all is drawn directly as before, so no frame costs more than it used to.
-// Anything not known to stand still is drawn live. Things that change again and again within a second leave the kept map for good.
+// Anything not known to stand still is drawn live. Things that change again and again within a second leave the kept map for ten seconds.
 // The colour side of the shadow maps, which nobody reads, is one byte a texel instead of four. That pays for the third map.
 // A/B: __koopStill.enabled = false, __koopStill.bits = 24.
-const KEPT = 26, WAIT = 150, LOOK = 500, RESTLESS = 6;
+const KEPT = 26, WAIT = 150, LOOK = 500, RESTLESS = 6, CALM = 10000;
 // Props in the street, by the names their makers give them. Both renderers go by this list. City tiles and landmarks carry userData.farShadow.
 export const PROPS = /^(?!.*(-tree|cyclist|npc|crowd|hull|rider))(.+-levels|street-(boxes|clutter)|crossing-bollards|(bus-stops|speed-signs|conv-tables|ground-boxes)-(std|far|hi)|lm-shadow-batch)$/;
+
+// A mesh with its own instance attributes says so itself: userData.still = { version }, raised with every change.
+const stands = o => !!o.userData.still || PROPS.test(o.name);
 
 export const holds = (want, held, half) => Math.hypot(want.x - held.x, want.y - held.y, want.z - held.z) < half / 12;
 
@@ -23,7 +26,7 @@ export function mark(o, was) {
   if (!shown) return 0;
   // The whole matrix: a thing may also turn or grow where it stands.
   seen.set(o.matrixWorld.elements);
-  seen[16] = o.count ?? 1; seen[17] = o.instanceMatrix?.version ?? 0; seen[18] = o.geometry.id; seen[19] = o.geometry.index?.version ?? 0;
+  seen[16] = o.count ?? 1; seen[17] = o.instanceMatrix?.version ?? o.userData.still?.version ?? 0; seen[18] = o.geometry.id; seen[19] = o.geometry.index?.version ?? 0;
   if (was) { let i = 0; while (i < 20 && was[i] === seen[i]) i++; if (i === 20) return was; }
   return seen.slice();
 }
@@ -59,11 +62,13 @@ export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 
       const all = root.userData.farShadow;
       if (all) root.traverse(o => { if (o.isMesh && o.castShadow && !o.isSkinnedMesh && !o.customDepthMaterial) next.push(o); });
       else {
-        if (PROPS.test(root.name)) { if (root.isMesh && root.castShadow) next.push(root); }
-        for (const o of root.children) if (o.isMesh && o.castShadow && !o.isSkinnedMesh && (o.isBatchedMesh && !o.customDepthMaterial && root.name === 'chunk-streamer' || PROPS.test(o.name))) next.push(o);
+        if (stands(root)) { if (root.isMesh && root.castShadow) next.push(root); }
+        for (const o of root.children) if (o.isMesh && o.castShadow && !o.isSkinnedMesh && (o.isBatchedMesh && !o.customDepthMaterial && root.name === 'chunk-streamer' || stands(o))) next.push(o);
       }
     }
-    list = next.filter(o => !((restless.get(o) || 0) >= RESTLESS));
+    // While a street loads its shared boxes change many times a second. They stood still for good afterwards, but were drawn live until
+    // the next start: ask again after a while.
+    list = next.filter(o => !((restless.get(o) || 0) >= RESTLESS && now - changed.get(o) < CALM));
     const had = marks; marks = new Map();
     for (const o of list) { o.layers.enable(KEPT); marks.set(o, had.get(o)); }
     for (const o of had.keys()) if (!marks.has(o)) { o.layers.disable(KEPT); if (had.get(o)) stale = true; }

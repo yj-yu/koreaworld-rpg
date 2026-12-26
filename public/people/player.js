@@ -24,7 +24,7 @@ export async function createPlayer(host, localSkin) {
   // gestures that last as long as their reason
   const keep = (name, on, options) => { if (on) { held.add(name); return body.acts.start(name, options); } if (held.delete(name)) body.acts.stop(name); };
   if (globalThis.__koopLib?.assetUrl) void loadStairs(globalThis.__koopLib.assetUrl('data/road-structures.bin'));
-  const heights = (x, z) => { const t = treadAt(x, z, tall); return t > (game().heightAt?.(x, z) ?? -1e9) + .08 ? t : game().surfaceAt(x, z, tall, 1.2); };
+  const heights = (x, z) => { const t = treadAt(x, z, tall); return t > (game().heightAt?.(x, z) ?? -1e9) + .08 ? t : game().surfaceAt(x, z, tall, 1.2) - (game().st?.mud || 0); }; // mud: how deep the feet are in it (nature/flat-walk.js)
   const c = { gaitMode: 0, hdY: 0, eyeYaw: 0, chatGaze: { head: 0, eye: 0 }, sit: false, st: { seatHeight: .45 }, talkT: 0, chat: false };
 
   // What the hands hold while the player walks about: st.seat.hands in a shop (interact/till.js), st.hands in the street. Entries

@@ -16,6 +16,21 @@ for(const name of names){
  const release=surround(T,group,name,source,()=>1,garden);
  if(name==='injeongmun')assert.equal(count,0);
  else assert(count>0);
+ if(name==='gwanghwamun'){
+   // 광장 모델이 맡는 월대 경사로에 문 상세 모델이 계단이나 돌난간을 덧놓지 않는다.
+   group.updateMatrixWorld(true);
+   const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
+   for(const sign of [-1,1]){
+     for(const x of [8.3,12.65]){
+       const p=group.localToWorld(new T.Vector3(sign*x,2,39));
+       assert.equal(pavingHeight(p.x,p.z,Infinity),-Infinity);
+       ray.ray.origin.copy(p);
+       assert.equal(ray.intersectObject(group).length,0,`광화문 월대 중복 형상 x=${sign*x}`);
+     }
+     const lawn=group.localToWorld(new T.Vector3(sign*20,0,28));
+     assert.ok(Math.abs(pavingHeight(lawn.x,lawn.z,Infinity)-1.085)<.001);
+   }
+ }
  if(name==='okcheongyo'||name.endsWith('-bridge')){
    const end=name==='okcheongyo'?5.9:name==='deoksu-bridge'?3.5:5.4;
    group.updateMatrixWorld(true);const bank=group.getObjectByName("grounds-"+name).localToWorld(new T.Vector3(10,0,end+.12)),q=bank.clone();

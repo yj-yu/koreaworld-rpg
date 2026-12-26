@@ -5,7 +5,7 @@
 // The fountain: installed in 1978, taken down in late September 2026 for the East Gate Plaza of Dream Forest; the site is levelled into a
 //   temporary plaza by the end of 2026 and holds 7,000 people instead of 2,300 (https://biz.heraldcorp.com/article/10888756,
 //   https://www.koreatimes.co.kr/lifestyle/people-events/20260916/seoul-to-replace-historic-bank-of-korea-fountain-with-7000-capacity-plaza).
-//   The world still draws the old fountain; the plate beside it tells the story.
+//   Here the plaza is level already, as planned for the end of the year; a plate tells the story of the fountain.
 // Estimates (추정): where benches, boards, the photo spot and the light tree stand, and how many people watch.
 import { along, audience, createScreen, HIGH, LINE, LONG, MID, PEAKS, SHOWS, screenAt, seasonOf, shutter } from './shinsegae-square-show.js';
 import { gatherPeople, slices, today } from './shinsegae-square-people.js';
@@ -127,7 +127,7 @@ export async function create(kit) {
       kit.point(out, x, z, { x: PHOTO[0], z: PHOTO[1], r: 3, icon: '📸', label: '포토존에 서기', run: () => open() });
       for (const b of BOARDS) kit.point(out, x, z, { x: b[0], z: b[1], r: 2, icon: '🎞️', label: '공연 시간표 보기', run: () => open() });
       for (const b of seats) kit.point(out, x, z, { x: b[0], z: b[1], r: 2.1, icon: '🪑', label: '벤치에서 공연 보기', run: () => open(b) });
-      kit.point(out, x, z, { x: PLATE[0], z: PLATE[1], r: 1.9, icon: '⛲', label: '분수대 이야기 읽기', run: () => kit.menu('⛲ ' + kit.tr('분수대 이야기'), ['1978년부터 이 자리를 지킨 분수예요.', '2026년 가을에 북서울꿈의숲으로 옮기기 시작했고, 이 자리는 7,000명이 설 수 있는 광장이 돼요.', '이 세계에는 아직 옛 분수가 남아 있어요.'], [['고개 끄덕이기', null, () => { kit.once('fountain', 10); }]]) });
+      kit.point(out, x, z, { x: PLATE[0], z: PLATE[1], r: 1.9, icon: '⛲', label: '분수대 이야기 읽기', run: () => kit.menu('⛲ ' + kit.tr('분수대 이야기'), ['1978년부터 2026년 가을까지 이 자리에 분수가 있었어요.', '2026년 가을에 북서울꿈의숲으로 옮기기 시작했고, 이 자리는 7,000명이 설 수 있는 광장이 돼요.', '분수는 고쳐서 2027년 상반기에 그곳에 다시 세울 계획이에요.'], [['고개 끄덕이기', null, () => { kit.once('fountain', 10); }]]) });
     },
     step(dt) {
       const far = hypot(st.pos.x - ex, st.pos.z - ez), v = state(), h = kit.hour(), t = v.t;

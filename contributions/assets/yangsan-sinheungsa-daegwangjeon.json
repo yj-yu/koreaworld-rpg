@@ -1,0 +1,19 @@
+{
+  "id": "yangsan-sinheungsa-daegwangjeon",
+  "kind": "landmark",
+  "name": "Daegwangjeon Hall of Sinheungsa Temple, Yangsan (양산 신흥사 대광전)",
+  "files": [
+    "models/heroes/yangsan-sinheungsa-daegwangjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.950843,
+    35.426483
+  ],
+  "notes": "Main hall of Sinheungsa in Yangsan. Documented by the Korea Heritage Service open API (https://www.khs.go.kr, record 1123811200000): built in 1657, 3 by 3 bays, gable roof, multi-cluster brackets, wall paintings of Buddhas and guardians on the side walls and between the brackets. The Encyclopedia of Korean Culture (E0035584) gives a base of rough stones, two sets between the columns of the middle bay and one in the side bays, three steps outwards and stiff upturned tongues. The official photographs show bare timber, a light timber name board, a row of small lanterns with paper tags and steep stone steps through a planted bank. Place and heading follow the mapped outline (16.5 by 14.5 m, eaves). Estimated: bay widths, heights, door leaves, which are hidden in the photographs, side walls, rear wall, the paintings, which are plain shapes, and the levels of the bank."
+}

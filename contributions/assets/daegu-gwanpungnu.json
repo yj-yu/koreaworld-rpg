@@ -1,0 +1,19 @@
+{
+  "id": "daegu-gwanpungnu",
+  "kind": "landmark",
+  "name": "Gwanpungnu Pavilion, Dalseong Park (대구 달성공원 관풍루)",
+  "files": [
+    "models/heroes/daegu-gwanpungnu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.579185,
+    35.874855
+  ],
+  "notes": "Front from the photo at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=532fdb98-a374-4283-a442-2a4240ea7696; three bays by two, two storeys, double eaves and hip and gable roof from https://encykorea.aks.ac.kr/Article/E0005032; place and direction from an aerial view and OpenStreetMap (ODbL); for reference only and not stored. Estimated: sizes (scaled from the photo and the footprint) and the back. The old characters on the board are left out. The real one stands on a rampart hill with 34 steps, which the ground of the map does not have, so it stands on the level."
+}

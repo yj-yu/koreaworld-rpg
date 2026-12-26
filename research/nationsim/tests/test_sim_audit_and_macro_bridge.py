@@ -2988,7 +2988,11 @@ class TestWave2DecisionStudioAndPPIMacroBridge(unittest.TestCase):
                 m = state["mode"]
                 if m == "ok":
                     if self.path == "/personas/stats":
-                        return self._send(200, json.dumps({"ok": True, "count": 360, "sidoCount": 17, "seoulGuCount": 25, "estimated": True}).encode())
+                        return self._send(200, json.dumps({"ok": True, "schemaVersion": 2, "diskBytes": 342584, "hasProseNarratives": True, "count": 360, "sidoCount": 17, "seoulGuCount": 25, "estimated": True}).encode())
+                    if self.path == "/personas/sample" or self.path.startswith("/personas/sample?"):
+                        if "id=kr-p-999" in self.path:
+                            return self._send(404, json.dumps({"ok": False, "error": "not_found", "detail": "persona not found", "estimated": True}).encode())
+                        return self._send(200, json.dumps({"ok": True, "id": "kr-p-001", "format": "prose", "schemaVersion": 2, "liveMutated": False, "estimated": True, "persona": {"id": "kr-p-001"}}).encode())
                     if self.path == "/decision-studio":
                         return self._send(200, json.dumps({"ok": True, "templateId": "seoul_transit_climate_card", "liveMutated": False, "estimated": True}).encode())
                     if self.path == "/ppi-calibrate":
@@ -3008,6 +3012,24 @@ class TestWave2DecisionStudioAndPPIMacroBridge(unittest.TestCase):
                     return self._send(200, b"[1,2,3]")
                 if m == "nan200":
                     return self._send(200, b'{"ok":true,"v":NaN}')
+                if m == "ok_false200":
+                    return self._send(200, b'{"ok":false,"error":"internal_soft_fail","estimated":true}')
+                if m == "ok_zero200":
+                    return self._send(200, b'{"ok":0,"estimated":true}')
+                if m == "ok_empty_str200":
+                    return self._send(200, b'{"ok":"","estimated":true}')
+                if m == "ok_null200":
+                    return self._send(200, b'{"ok":null,"estimated":true}')
+                if m == "ok_str_false200":
+                    return self._send(200, b'{"ok":"false","estimated":true}')
+                if m == "ok_list200":
+                    return self._send(200, b'{"ok":[],"estimated":true}')
+                if m == "ok_dict200":
+                    return self._send(200, b'{"ok":{},"estimated":true}')
+                if m == "ok_missing200":
+                    return self._send(200, b'{"error":"broken"}')
+                if m == "empty404":
+                    return self._send(404, b"{}")
                 if m == "502":
                     return self._send(502, b'{"error":"bad_gateway"}')
                 return self._send(503, b'{"error":"unavailable"}')
@@ -3030,10 +3052,26 @@ class TestWave2DecisionStudioAndPPIMacroBridge(unittest.TestCase):
             st, d, err = mc.get_personas_stats_detailed()
             self.assertEqual(st, 200)
             self.assertEqual(d["count"], 360)
+            self.assertEqual(d["schemaVersion"], 2)
             self.assertEqual(err, "")
             self.assertTrue(mc.connected)
             self.assertEqual(mc.errors, 0)
             self.assertEqual(state["auth_headers"][-1], f"Bearer {token}")
+
+            st_ps, d_ps, err_ps = mc.get_persona_sample_detailed("kr-p-001", fmt="prose")
+            self.assertEqual(st_ps, 200)
+            self.assertEqual(d_ps["id"], "kr-p-001")
+            self.assertEqual(err_ps, "")
+            self.assertTrue(mc.connected)
+            self.assertEqual(mc.errors, 0)
+            self.assertEqual(state["auth_headers"][-1], f"Bearer {token}")
+
+            # 1b. Upstream 404 on /personas/sample preserves connected=True & errors=0
+            st_404, d_404, _ = mc.get_persona_sample_detailed("kr-p-999")
+            self.assertEqual(st_404, 404)
+            self.assertEqual(d_404["error"], "not_found")
+            self.assertTrue(mc.connected)
+            self.assertEqual(mc.errors, 0)
 
             c_ds, r_ds = coupler.run_decision_studio({"templateId": "seoul_transit_climate_card", "waves": 4})
             self.assertEqual(c_ds, 200)
@@ -3046,13 +3084,26 @@ class TestWave2DecisionStudioAndPPIMacroBridge(unittest.TestCase):
             self.assertEqual(coupler.status()["decision_studio_calls"], 1)
             self.assertEqual(coupler.status()["ppi_calibrate_calls"], 1)
 
-            # 2. Local non-dict -> 400 with ZERO network calls & connected preserved
+            # 2. Local validation errors -> 400 with ZERO network calls & connected preserved
             req_before = state["requests"]
             st_nd, d_nd, _ = mc.post_decision_studio_detailed(["not", "a", "dict"])  # type: ignore[arg-type]
             self.assertEqual(st_nd, 400)
             self.assertEqual(d_nd["error"], "bad_request")
             st_np, d_np, _ = mc.post_ppi_calibrate_detailed("bad")  # type: ignore[arg-type]
             self.assertEqual(st_np, 400)
+            for bad_id, bad_fmt in (
+                ("", None),
+                ("__proto__", None),
+                ("../etc", None),
+                ("bad\u2014id", None),
+                ("bad\ud800id", None),
+                ("kr-p-001", "xml"),
+                ("kr-p-001", ""),
+                ("kr-p-001", "bad\ud800fmt"),
+            ):
+                st_l400, d_l400, _ = mc.get_persona_sample_detailed(bad_id, fmt=bad_fmt)
+                self.assertEqual(st_l400, 400, f"expected local 400 for id={bad_id!r}, fmt={bad_fmt!r}")
+                self.assertEqual(d_l400["error"], "bad_request")
             self.assertEqual(state["requests"], req_before)
             self.assertTrue(mc.connected)
             self.assertEqual(mc.errors, 0)
@@ -3070,6 +3121,7 @@ class TestWave2DecisionStudioAndPPIMacroBridge(unittest.TestCase):
             state["mode"] = "400"
             for fn in (
                 lambda: mc.get_personas_stats_detailed(),
+                lambda: mc.get_persona_sample_detailed("kr-p-001", fmt="prose"),
                 lambda: mc.post_decision_studio_detailed({"waves": 99}),
                 lambda: mc.post_ppi_calibrate_detailed({"alpha": 0.9}),
             ):
@@ -3090,6 +3142,7 @@ class TestWave2DecisionStudioAndPPIMacroBridge(unittest.TestCase):
                 state["mode"] = bad_mode
                 for call_fn in (
                     lambda: mc.get_personas_stats_detailed(),
+                    lambda: mc.get_persona_sample_detailed("kr-p-001", fmt="prose"),
                     lambda: mc.post_decision_studio_detailed({"waves": 2}),
                     lambda: mc.post_ppi_calibrate_detailed({"benchmarkCellId": "kmp_generative_ai_use"}),
                 ):
@@ -3100,6 +3153,54 @@ class TestWave2DecisionStudioAndPPIMacroBridge(unittest.TestCase):
                     self.assertTrue(bool(err_bad))
                     self.assertFalse(mc.connected, f"mode={bad_mode} must flip connected=False")
                     self.assertEqual(mc.errors, expected_err_count)
+
+            # 6. Upstream 200 with ok!=true (false, 0, "", null, "false", [], {}, missing ok) must fail closed to 503
+            for bad_ok_mode in (
+                "ok_false200",
+                "ok_zero200",
+                "ok_empty_str200",
+                "ok_null200",
+                "ok_str_false200",
+                "ok_list200",
+                "ok_dict200",
+                "ok_missing200",
+            ):
+                state["mode"] = "ok"
+                st_reset, _, _ = mc.get_persona_sample_detailed("kr-p-001", fmt="prose")
+                self.assertEqual(st_reset, 200)
+                self.assertTrue(mc.connected)
+                err_before_bad_ok = mc.errors
+                state["mode"] = bad_ok_mode
+                st_of, d_of, err_of = mc.get_persona_sample_detailed("kr-p-001", fmt="prose")
+                self.assertEqual(st_of, 503, f"mode={bad_ok_mode} must fail closed to 503")
+                self.assertIsNone(d_of)
+                self.assertEqual(err_of, "unexpected personas-sample ok!=true payload")
+                self.assertFalse(mc.connected, f"mode={bad_ok_mode} must flip connected=False")
+                self.assertEqual(mc.errors, err_before_bad_ok + 1)
+                self.assertIsNone(mc.get_persona_sample("kr-p-001", fmt="prose"))
+                self.assertFalse(mc.connected)
+                self.assertEqual(mc.errors, err_before_bad_ok + 2)
+
+            # 7. Fresh MindSocialClient: empty {} 404 keeps connected=False, while non-empty JSON 404 sets connected=True
+            state["mode"] = "empty404"
+            fresh_empty_mc = MindSocialClient(url, token=token, timeout=3.0)
+            self.assertFalse(fresh_empty_mc.connected)
+            st_e404, d_e404, _ = fresh_empty_mc.get_persona_sample_detailed("kr-p-999")
+            self.assertEqual(st_e404, 404)
+            self.assertIsInstance(d_e404, dict)
+            self.assertFalse(fresh_empty_mc.connected, "empty {} 404 must not mark fresh client connected=True")
+            self.assertEqual(fresh_empty_mc.errors, 0)
+
+            state["mode"] = "ok"
+            fresh_mc = MindSocialClient(url, token=token, timeout=3.0)
+            self.assertFalse(fresh_mc.connected)
+            self.assertEqual(fresh_mc.errors, 0)
+            st_f404, d_f404, _ = fresh_mc.get_persona_sample_detailed("kr-p-999")
+            self.assertEqual(st_f404, 404)
+            self.assertEqual(d_f404["error"], "not_found")
+            self.assertTrue(fresh_mc.connected)
+            self.assertEqual(fresh_mc.errors, 0)
+            self.assertGreater(fresh_mc.last_ok_mono, 0.0)
         finally:
             srv.shutdown()
             srv.server_close()

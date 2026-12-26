@@ -4,7 +4,7 @@
 import { Document, NodeIO } from '@gltf-transform/core';
 import { KHRMeshQuantization } from '@gltf-transform/extensions';
 import { Color, Vector3, CatmullRomCurve3 } from 'three';
-import { coasterTrack, coasterTrain } from './lib/park-coaster.mjs';
+import { coasterTrack } from './lib/park-coaster.mjs';
 import { pathToFileURL } from 'node:url';
 
 const id='everland', glow=1;
@@ -180,7 +180,7 @@ async function build(){
   }
   trestles(frames);
   station();
-  coasterTrain(frames,{beam:(a,b,r,c)=>beam(a,b,r,c,0,true),start:48,count:8,length:2.5,body:'#bc3921',seat:'#251e1c'});
+  // The train runs: scripts/regional-landmarks/everland/movers.mjs
   for(let i=0;i<frames.length;i+=5){
     const {center:c,right}=frames[i];
     if(c[1]<13) continue;

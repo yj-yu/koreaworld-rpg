@@ -120,7 +120,7 @@ export async function create(K) {
       if (k.back) { over = .001; lean *= .3; return true; }
       v += ((k.fwd ? .95 : 0) - v) * min(1, dt * 4); s += v * dt; const hard = .55 + min(.75, s / 26); dl += (lean * 2.6 + hard * (sin(t * 1.31 + seed) * .9 + sin(t * 2.17 + seed * 2) * .7 + sin(t * .61 + seed) * .5) * (v > .15 ? 1 : .45) + k.x * 4.4) * dt; dl *= 1 - dt * 1.5; lean += dl * dt; m.at(.5 + lean / 2); m.count(floor(s) + ' m');
       if (floor(s) !== far) { far = floor(s); if (far % 2) snd.creak(); }
-      body(p[0], p[1], p[2], yaw, -lean * .3); g.velVec.set(sin(yaw) * v, 0, cos(yaw) * v); if (v > .1) st.walkPhase += dt * v * 1.9; st.onWalk?.(g.getPerson(), v > .1); st.camYaw += wrap(yaw - PI - st.camYaw) * min(1, dt * 1.2);
+      body(p[0], p[1], p[2], yaw, -lean * .3); g.velVec.set(sin(yaw) * v, 0, cos(yaw) * v); if (v > .1) st.walkPhase += dt * v * 1.9; st.onWalk?.(g.getPerson(), v > .1, dt); st.camYaw += wrap(yaw - PI - st.camYaw) * min(1, dt * 1.2);
       if (abs(lean) > 1) { over = .001; end(false); } else if (s >= L) { over = .001; lean = .3; end(true); } return true;
     }, { m, doing: { do: 'hover', over: true, still: false } });
     function end(done) { const n = floor(s), rec = n > best && best > 0; best = max(best, n); K.cue('step_land', .3, P.x, P.z); if (done) K.reward('rail', 40, { fx: 'fit', icon: '🛤️' }).then(() => K.say('레일 끝까지 {n} m, 한 번도 안 떨어졌어요!', { n })); else if (n >= 8) K.reward('rail-part', 20, { fx: 'fit', icon: '🛤️' }).then(() => K.say(rec ? '{n} m! 아까보다 멀리 왔어요' : '{n} m에서 삐끗. 그래도 꽤 갔어요', { n })); else K.say('{n} m에서 삐끗! 다시 올라가 봐요', { n }); }

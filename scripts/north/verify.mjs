@@ -448,6 +448,17 @@ for (const [key,wanted] of streams) {
         return [h-Math.max(0,delta),delta,...pts];
       }));
     }
+    if(entry.key==='chongjinTheatre'){
+      assert.ok(extra && entry.nearShine && entry.farShine);
+      assert.ok(entry.far[1]<=2200*3 && entry.near[1]<=18000*3);
+      assert.equal(entry.treads.length,37);
+      const steps=entry.treads.slice(3).map(i=>entry.colliders[i][0]);
+      for(const flight of [steps.slice(0,17),steps.slice(17)]){
+        assert.equal(flight[0],2.56);
+        assert.ok(Math.abs(flight.at(-1)-.16)<.001);
+        for(let i=1;i<flight.length;i++)assert.ok(flight[i-1]-flight[i]<=.161);
+      }
+    }
     if(entry.key==='tv'){
       assert.ok(entry.nearShine && entry.farShine && extra);
       assert.ok(entry.far[1]<=1000*3 && entry.near[1]<=28000*3);
@@ -730,6 +741,7 @@ const local = await loadNorth({ toXZ:xy, scene, land,
     if(name==='north-cycles.js')return import('../../public/app-ext/north-cycles.js');
     if(name==='north-signals.js')return import('../../public/app-ext/north-signals.js');
     if(name==='north-fair.js')return import('../../public/app-ext/north-fair.js');
+    if(name==='north-seafood.js')return import('../../public/app-ext/north-seafood.js');
     if(name==='north-anglers.js')return import('../../public/app-ext/north-anglers.js');
     if(name==='north-forecourt.js')return import('../../public/app-ext/north-forecourt.js');
     if(name==='north-park.js')return import('../../public/app-ext/north-park.js');
@@ -943,12 +955,26 @@ for (const id of ['kaesimTemple','namdae','station','square','walkway','wonsan',
       assert(scene.getObjectByName(target)?.visible);
       assert(!scene.getObjectByName(i?name:'KP standing angler'));
     }
+    const catchFile='north/wonsan-seafood.bin',stallName='KP Wonsan seafood';
+    assert(!requests.includes(catchFile),'The bridge approach should not fetch the seafood table');
+    const bay=land.seafoodBay(),path={x:p.x+bay.x,z:p.z+bay.z-4};
+    displayHour=23;
+    local.update(path,positions,collider);
+    assert(!requests.includes(catchFile),'The closed stall should not load on arrival');
+    displayHour=12;
+    for(let j=0;j<80&&!scene.getObjectByName(stallName)?.visible;j++){
+      local.update(path,positions,collider);
+      await new Promise(done=>setTimeout(done,10));
+    }
+    assert(scene.getObjectByName(stallName)?.visible && requests.includes(catchFile));
+    testDeck(false);
     await approach(1);
     testDeck(false);
     await approach(0);
     testDeck(true);
     assert.equal(casts(),1);
     local.update({x:p.x+550,z:p.z},positions,collider);
+    assert(!scene.getObjectByName(stallName));
     assert(!scene.getObjectByName(name));
     await approach(0);
     assert.equal(casts(),2);
@@ -1730,6 +1756,22 @@ for(const p of heritage) {
   }
   nearby.addExtra(boxes);
   assert(!nearby.push({x,z},.35,y+.5),'blocked view '+[p.key,x,z,y]);
+  if(p.key==='chongjinTheatre'){
+    assert.ok(p.estimated && p.walks.length>=20);
+    assert.equal(obj.geometry.groups.length,2);
+    assert.ok(obj.material[1].isMeshStandardMaterial && obj.material[1].metalness<.3);
+    // Enter between and beside the two planted strips. The stair on the
+    // flank should connect to the same terrace, right around the drum.
+    for(const x of [-20,0,20])await crossSite(p,nearby,[[x,80,0],[x,63,2.56],[x,61,2.56]]);
+    await crossSite(p,nearby,[[-35.34,8.12,0],[-35.34,21,2.56],[-35.34,51,2.56],
+      [-32.73,52,2.56],[-32.73,63.23,2.56],[0,63.23,2.56]]);
+    for(const [a,b] of [[0,40],[-35.34,22],[-20,79],[22,86],[0,102]]){
+      const [u,v]=world(p,a,b);
+      const raw=await w.buildChunk(Math.floor(u/500),Math.floor(v/500));
+      const roofs=decodeChunk(raw.raw).buildings.filter(o=>pointInPoly(u,v,o.pts));
+      assert.equal(roofs.length,0,'Ordinary roof in theatre forecourt '+[a,b]);
+    }
+  }
   if(p.pack==='changjon'){
     const plan=changjon[p.key],walls=boxes.filter(b=>b.name===p.name);
     assert.equal(walls.length,plan.length*2);

@@ -1,8 +1,8 @@
 # 서울시청과 서울도서관 / Seoul City Hall and Metropolitan Library
 
-서울광장 남쪽에서 북쪽을 향해 보는 건물이다. 좌표는 `world-static.json`의 `city-hall` 기준 미터이며 정면은 glTF +Z 방향이다. 기존 충돌 영역 안에 두 동을 배치하기 위해 가로 폭과 두 건물 사이 거리를 압축했다. 신청사 위쪽의 처마와 옥상 설비를 포함한 최고점은 기존 설정인 68m에 맞췄다. 도서관 정면 중심은 현장 사진에 보이는 상대적인 위치를 고려해 기준점에서 서쪽 4.8m에 놓았다. 좌표, 비례, 조명, 창 수와 세부 입면은 추정이며 시계는 고정이다.
+서울광장 남쪽에서 북쪽을 향해 보는 건물이다. 좌표는 `world-static.json`의 `city-hall` 기준 미터이며 정면은 glTF +Z 방향이다. 두 동의 평면은 OpenStreetMap 윤곽(ODbL, Overture 배포본)을 따른다. 신청사는 폭 106m로 동쪽에, ㄷ자 도서관은 그 앞 서쪽에 선다. 생성기는 두 동을 정면 기준 좌표로 그린 뒤 `place_library`, `place_hall`로 제자리에 놓는다. 옥상 정원과 태양광 판의 배치는 위성사진을 눈으로 보고 정했다. 높이, 비례, 조명, 창 수와 세부 입면은 추정이며 시계는 고정이다.
 
-View from Seoul Plaza looking north. Coordinates are local metres relative to the `city-hall` anchor in `world-static.json`. The front faces glTF +Z. The model compresses the widths and spacing of both buildings to fit the existing collision envelope. Its highest rooftop fixture follows the existing 68 m height. The library entrance sits 4.8 m west of the anchor to approximate the offset seen from the plaza. Placement, proportions, lighting, bay counts and facade details are estimates. The clock is static.
+View from Seoul Plaza looking north. Coordinates are local metres relative to the `city-hall` anchor in `world-static.json`. The front faces glTF +Z. Both plans follow their OpenStreetMap outlines (ODbL, through Overture): the 106 m wide hall stands to the east, the U shaped library in front of its western end. The generator draws each building in the frame of its own facade, then `place_library` and `place_hall` put them on the map. Roof gardens and solar cells were laid out by eye from a satellite picture. Heights, proportions, lighting, bay counts and facade details are estimates. The clock is static.
 
 ## 형태 참고 자료 / Visual references
 

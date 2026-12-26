@@ -106,7 +106,7 @@ with sync_playwright() as p:
     pg.click("#start")
     # Wait for observed world frames, including one with W held and another
     # after release. A wall-clock sleep cannot guarantee either on SwiftShader.
-    pg.wait_for_function("() => window.__game.worldFrames >= 2 && getComputedStyle(document.getElementById('loading')).display === 'none'", timeout=45000)
+    pg.wait_for_function("() => window.__game.worldFrames >= 2 && getComputedStyle(document.getElementById('loading')).display === 'none'", timeout=100000) # the city opens when it is complete, after a minute at most: a machine without a graphics card needs about that
     out["samples"].append(pg.evaluate(probe))
     pg.keyboard.down("KeyW")
     try:
@@ -137,7 +137,7 @@ with sync_playwright() as p:
       sessionStorage.setItem('koop.run', JSON.stringify({ t0: t - 60000, t, play: true, lat: %s, lon: %s })); }""" % (lat, lon))
     m.goto(sys.argv[1], wait_until="domcontentloaded", timeout=20000)
     try:
-        m.wait_for_function("() => window.__game?.worldFrames >= 2 && getComputedStyle(document.getElementById('loading')).display === 'none'", timeout=90000)
+        m.wait_for_function("() => window.__game?.worldFrames >= 2 && getComputedStyle(document.getElementById('loading')).display === 'none'", timeout=120000)
     except Exception:
         print("Phone at", m.evaluate("() => [document.getElementById('lmsg')?.textContent, document.getElementById('ld-pct')?.textContent, document.getElementById('start')?.style.display, window.__game?.worldFrames]"), errors[:10], file=sys.stderr)
         raise

@@ -11,14 +11,17 @@ Every shop on these streets had the same aluminium front. Here a wall of the map
 | West of Gwanak-ro | `gwanak-west.json` | x west of -2255, south of Nambusunhwan-ro: exits 1 to 4, the alleys round Gwanak-gu Office |
 | North | `north.json` | north of Nambusunhwan-ro, x west of -1990: Bongcheon-ro and Haengun-dong |
 | Nakseongdae | `nakseongdae.json` | x east of -1990, both sides of Nambusunhwan-ro, without Sharosu-gil |
+| Hongdae, Red Road | `hongdae-red-road.json` | walls within 27 m of the middle of the street and round its plaza (`LINE` in `red-road.js`) |
+| Hongdae, north | `hongdae-station.json` | within 140 m of the Red Road, north of z 1400: towards Hongik Univ. station |
+| Hongdae, south | `hongdae-club.json` | within 140 m, south of z 1400: the club alleys down to Sangsu |
 
-`areaOf()` in `fronts.mjs` decides which wall belongs where. World metres, x east, z south. The files are `data/snu-station/fronts/<area>.json`, and the game reads the short copies in `public/data/storefronts/`. Two areas share no file. Change `storefront-kit.js` only when a shape is really missing, and then alone: put it in its own commit and say so.
+`areaOf()` in `fronts.mjs` decides which wall belongs where. World metres, x east, z south. The files are `data/snu-station/fronts/<area>.json` (Hongdae: `data/hongdae/fronts/`), and the game reads the short copies in `public/data/storefronts/`. Two areas share no file. `DISTRICTS` in `storefronts.js` lists the districts: only the files of the one the player is in are loaded, so a further district costs nothing elsewhere. Change `storefront-kit.js` only when a shape is really missing, and then alone: put it in its own commit and say so.
 
 ## Work
 
 ```sh
 npx vite --port 5199 --host 127.0.0.1 &
-node scripts/snu-station/walls.mjs walls.json                    # all shop walls with the shops whose sign hangs on each bay (1 minute). Do not commit it
+node scripts/snu-station/walls.mjs walls.json                    # all shop walls with the shops whose sign hangs on each bay (1 minute). Do not commit it. DISTRICT=1 for Hongdae
 node scripts/snu-station/fronts.mjs --draft AREA walls.json      # first draft from the names. Walls already in the file are kept
 node scripts/snu-station/fronts.mjs --list AREA walls.json       # wall, bays, shops, and what stands there now
 node scripts/snu-station/fronts.mjs                              # check, write public/data/storefronts/*.json
@@ -33,10 +36,16 @@ One line a wall: `{"at":[x,z],"face":degrees,"bays":[front or null, ...],"note":
 - `k`: izakaya, pub, cafe, painted, bistro, brick, grill, snack, noodle, shop, old, clean or dark (`KINDS` in `storefront-kit.js`). Everything else is optional and replaces what the kind brings.
 - `c` colour of the wall, `trim` of posts and window bars, `hc` of the canopy, `tc` of the band behind the sign, `lc` of lanterns, `pc` of planters, `bc` of banners, as `#rrggbb`.
 - `wall`, `top` (band behind the sign, `null` = the game's board): paint, wood, planks, brick, tile, corrugated, steel, stucco, stone.
-- `win`: grid, big, fold, dark, counter, solid, none. `sill`: height of the wall below it, 0 to 1.3.
+- `win`: grid, big, fold, lowfold, slats, showcase, dark, counter, solid, none. `sill`: height of the wall below it, 0 to 1.3.
 - `hood`: shingle, metal, cloth, stripes, flat, none. `deep`: 0.4 to 1.5 m.
 - `out`: bench, pots, planter, board, banner, crates, step, deck, menu, tub. What does not fit beside the door or would stand on the carriageway is left out by itself.
 - `lamp`: goose, bulbs, lanterns, globes, strip, or null.
+
+The street follows the same shutters as the rooms. Closed shops switch off lamps and put away their standing signs, loose stock and entrance curtains. Fixed frames and steps stay put. A room marked as open around the clock keeps its display.
+
+`slats` adds wooden battens outside the window and a short split curtain above the door. `showcase` adds a counter with steel trays if the window is at least 1 m wide and both ends and the centre clear the road and nearby buildings.
+
+`lowfold` fits the two low bays at 69 Gwanak-ro 14-gil. Its scaled frame keeps the 95 cm doors open at eye level under the original sign. Both bays share the same painted band (`tc`), dark tracks (`trim`) and timber step (`c2`). The poster colours use `bc`. Use `node tests/sharosu-69.mjs` to check the wall, signs, stairs, pavement and door clearances.
 
 `note` says what was looked at, with its date, or `estimate`. A front is an estimate unless a photograph shows it.
 

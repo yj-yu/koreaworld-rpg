@@ -1,0 +1,19 @@
+{
+  "id": "geoga-bridge-east",
+  "kind": "landmark",
+  "name": "Geoga Bridge, east pylon (거가대교 동쪽 주탑)",
+  "files": [
+    "models/heroes/geoga-bridge-east.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.7309631,
+    35.0175878
+  ],
+  "notes": "Spans of 108 + 230 + 230 + 108 m, pylons of 103 m, clearance of 36 m: https://www.roadsbridges.com/bridges/article/10584973/, deck width of 20.5 m: https://knnews.co.kr/news/articleView.php?idxno=930250. Form and colour from photographs of the Korea Tourism Organization (looked at only), position from an aerial view. Estimated: leg sizes, beam levels, number of stays."
+}

@@ -222,7 +222,7 @@ export function setPier(quad, { x, z, y, ux, uz, slope, lanes, near, ok, floor, 
 
 // 승강장 위 구조: 지붕(완만한 박공, 밑면은 등이 든 천장), 가로보와 가새, 기둥, 스크린도어, 바깥벽.
 // X, Z = 다각형 점, em = 변마다 선로 쪽이면 '1', near = 자세히, psd = 스크린도어를 세우는 역(서울)
-export function platformKit(quad, { n, X, Z, em, Y, near, roof, bands, psd, walls }) {
+export function platformKit(quad, { n, X, Z, em, Y, near, roof, bands, psd, walls, spanned }) {
   let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += X(i); cz += Z(i); } cx /= n; cz /= n;
   let sxx = 0, sxz = 0, szz = 0; for (let i = 0; i < n; i++) { const dx = X(i) - cx, dz = Z(i) - cz; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; }
   const th = .5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(th), uz = Math.sin(th), nx = -uz, nz = ux;
@@ -246,7 +246,7 @@ export function platformKit(quad, { n, X, Z, em, Y, near, roof, bands, psd, wall
       if (long) quad(S(.05, 0, Y + 1.15), S(.05, 1, Y + 1.15), S(.05, 1, Y + 3.62), S(.05, 0, Y + 3.62), WHITE, [0, -15.35], [L, -15.35], [L, -12.9], [0, -12.9]);
     }
   }
-  if (!roof) return;
+  if (!roof || spanned) return;
   // 가로 단면: 다각형과 축에 수직인 선이 만나는 폭
   const cut = t => {
     let a = Infinity, b = -Infinity;
@@ -289,6 +289,58 @@ export function platformKit(quad, { n, X, Z, em, Y, near, roof, bands, psd, wall
       }
     }
     prev = c; pt = t;
+  }
+}
+
+// 두 승강장과 선로를 함께 덮는 고가역 지붕(platform-roofs.js SPAN_ROOFS). a, b = 두 승강장의 [x, z, ...] 윤곽(m), Y = 승강장 윗면
+// 처마는 승강장 바깥 변, 용마루는 두 바깥 변의 가운데. 선로 위 밑면은 조가선(승강장 위 약 5.2 m)보다 높다
+export function spanRoof(quad, { a, b, Y, near, colour, mid, solar }) {
+  let cx = 0, cz = 0, far = 0, ux = 1, uz = 0; const m = a.length / 2;
+  for (let i = 0; i < m; i++) { cx += a[i * 2] / m; cz += a[i * 2 + 1] / m; }
+  for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) { const dx = a[j * 2] - a[i * 2], dz = a[j * 2 + 1] - a[i * 2 + 1], d = Math.hypot(dx, dz); if (d > far && dx >= 0) { far = d; ux = dx / d; uz = dz / d; } }
+  const nx = -uz, nz = ux, T = (f, i) => (f[i * 2] - cx) * ux + (f[i * 2 + 1] - cz) * uz, O = (f, i) => (f[i * 2] - cx) * nx + (f[i * 2 + 1] - cz) * nz;
+  const P = (t, o, y) => [cx + ux * t + nx * o, y, cz + uz * t + nz * o];
+  const cut = (f, t) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0, n = f.length / 2; i < n; i++) { const j = (i + 1) % n, p = T(f, i), q = T(f, j); if ((p > t) === (q > t)) continue; const o = O(f, i) + (O(f, j) - O(f, i)) * (t - p) / (q - p); lo = Math.min(lo, o); hi = Math.max(hi, o); }
+    return hi - lo > .8 ? [lo, hi] : null;
+  };
+  let t0 = Infinity, t1 = -Infinity; for (const f of [a, b]) for (let i = 0; i < f.length / 2; i++) { t0 = Math.min(t0, T(f, i)); t1 = Math.max(t1, T(f, i)); }
+  const bays = Math.max(1, Math.round((t1 - t0) / (near ? 6 : 24))), E = Y + 4.2, RISE = 2, dark = [.12, .13, .14];
+  let prev = null, pt = 0;
+  for (let k = 0; k <= bays; k++) {
+    const t = t0 + .3 + (t1 - t0 - .6) * k / bays, p = cut(a, t), q = cut(b, t); if (!p || !q) { prev = null; continue; }
+    const [l, r] = p[0] < q[0] ? [p, q] : [q, p], L = l[0] - .35, H = r[1] + .35, c = (L + H) / 2;
+    const at = o => E + RISE * (1 - Math.abs(o - c) / ((H - L) / 2));
+    // 단면의 꺾이는 자리: 처마, 승강장 안쪽 변, 용마루
+    const s = { o: [L, l[1], c, r[0], H], at, l, r };
+    if (prev) {
+      for (let i = 0; i < 4; i++) {
+        const o0 = prev.o[i], o1 = prev.o[i + 1], c0 = s.o[i], c1 = s.o[i + 1], tone = mid && (i === 1 || i === 2) ? mid : colour;
+        quad(P(pt, o1, prev.at(o1) + .25), P(t, c1, at(c1) + .25), P(t, c0, at(c0) + .25), P(pt, o0, prev.at(o0) + .25), tone);
+        const lamp = (o, tt, side) => [o - side + 2.25, -512 + tt - t0], w = i < 2 ? l : r, v = i < 2 ? prev.l : prev.r, wc = (w[0] + w[1]) / 2, vc = (v[0] + v[1]) / 2;
+        quad(P(pt, o0, prev.at(o0)), P(t, c0, at(c0)), P(t, c1, at(c1)), P(pt, o1, prev.at(o1)), WHITE, lamp(o0, pt, vc), lamp(c0, t, wc), lamp(c1, t, wc), lamp(o1, pt, vc));
+      }
+      for (const i of [0, 4]) quad(P(pt, prev.o[i], Y + 3.55), P(t, s.o[i], Y + 3.55), P(t, s.o[i], E + .32), P(pt, prev.o[i], E + .32), WHITE);
+      if (near) {
+        // 용마루 점검로
+        const h = E + RISE + .25;
+        for (const d of [-.45, .45]) quad(P(pt, prev.o[2] + d, h - .1), P(t, c + d, h - .1), P(t, c + d, h + .22), P(pt, prev.o[2] + d, h + .22), dark);
+        quad(P(pt, prev.o[2] + .45, h + .22), P(t, c + .45, h + .22), P(t, c - .45, h + .22), P(pt, prev.o[2] - .45, h + .22), STEEL);
+        // 남쪽(+z) 면의 태양광 판. 칸마다 사이를 띄운다
+        if (solar) { const d = nz > 0 ? 1 : -1, g = (t - pt) * .08, S = (tt, q, f) => { const o = q.o[2] + d * f * (q.o[4] - q.o[0]) / 2; return P(tt, o, q.at(o) + .38); }; const A = S(pt + g, prev, .2), B = S(t - g, s, .2), C = S(t - g, s, .85), D = S(pt + g, prev, .85); if (d > 0) quad(D, C, B, A, [.03, .045, .075]); else quad(A, B, C, D, [.03, .045, .075]); }
+      }
+    }
+    if (!prev || k === bays) for (let i = 0; i < 4; i++) quad(P(t, s.o[i], at(s.o[i]) - .35), P(t, s.o[i + 1], at(s.o[i + 1]) - .35), P(t, s.o[i + 1], at(s.o[i + 1]) + .25), P(t, s.o[i], at(s.o[i]) + .25), WHITE);
+    if (near) {
+      // 가로 트러스의 윗대와 승강장마다 선 기둥
+      for (let i = 0; i < 4; i++) quad(P(t, s.o[i], at(s.o[i]) - .24), P(t, s.o[i + 1], at(s.o[i + 1]) - .24), P(t, s.o[i + 1], at(s.o[i + 1]) + .01), P(t, s.o[i], at(s.o[i]) + .01), STEEL);
+      if (k % 2 && k < bays) for (const w of [l, r]) {
+        const o = (w[0] + w[1]) / 2, top = at(o), R = [[-.14, -.14], [.14, -.14], [.14, .14], [-.14, .14]];
+        for (let i = 0; i < 4; i++) { const [d, e] = R[i], [f, g] = R[(i + 1) % 4]; quad(P(t + d, o + e, Y), P(t + f, o + g, Y), P(t + f, o + g, top), P(t + d, o + e, top), STEEL); }
+      }
+    }
+    prev = s; pt = t;
   }
 }
 

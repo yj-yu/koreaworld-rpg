@@ -77,6 +77,81 @@ function slopes(shape, half, run, inset, tunnel) {
   return planes;
 }
 
+// Low gabled service sheds. The vents sit level with the eaves, but
+// the door threshold follows the ground at the end of the building.
+// Faces share the worker's detail batch and disappear at the middle LOD.
+const wash=linear([.88,.87,.83]), blush=linear([.894,.749,.682]);
+const peacock=linear([.18,.395,.476]), recess=linear([.103,.172,.191]);
+function shedWall(detail,face,side,quad,height,front,len,base,eave,tx,tz,nx,nz,edge,joinery,before,after){
+  const patch=(l,r,a,b,d,c)=>face(detail,l,r,a,b,d,c,7000);
+  // Intersect the two offset runs at the corner. With pieced walls a
+  // butt joint otherwise leaves a strip of bare concrete at each turn.
+  patch(before*.033,len+after*.033,eave-.31,eave,.033,tint(wash,.56));
+  patch(before*.058,len+after*.058,eave-.17,eave,.058,joinery);
+  // The plinth follows the grade. Limit the gap between samples on a
+  // long downhill wall, leaving the transoms level above it.
+  const step=min(10,Math.ceil(len/8)),d=.043;
+  function foot(s){
+    const [x,,z]=side(s,0,d);
+    return side(s,min(eave-1.51,height(x,z)+.47),d);
+  }
+  let start=before*d,A=foot(start);
+  for(let i=1;i<=step;i++){
+    const end=i===step?len+after*d:len*i/step,B=foot(end);
+    quad(detail,[side(start,base,d),side(end,base,d),B,A],nx,0,nz,slate,7000);
+    start=end;A=B;
+  }
+  if(len<2) return;
+  const l=.23, r=len-l;
+  patch(before*.079,l,base,eave-.17,.079,edge);
+  patch(r,len+after*.079,base,eave-.17,.079,edge);
+  if(front){
+    const sill=eave-1.29;
+    patch(l,r,sill-.18,sill,.065,edge);
+    const bays=min(12,max(1,round(len/5.8))), step=len/bays;
+    for(let i=0;i<bays;i++){
+      const s=(i+.5)*step,w=min(.66,step*.24);
+      // A dark inset and a splayed, sunlit outer reveal. Offset the
+      // sash enough to survive packing at the eastern edge of the map.
+      const a=s-w,b=s+w,y=sill+.035,Y=eave-.39;
+      patch(a,b,y,Y,.038,recess);
+      patch(s-.041,s+.041,y,Y,.096,joinery);
+      patch(a,b,Y-.288,Y-.21,.097,joinery);
+      quad(detail,[side(a,y,.029),side(b,y,.029),side(b+.084,y-.04,.144),
+        side(a-.084,y-.04,.144)],nx*.34,.94,nz*.34,wash);
+      for(const sign of [-1,1]){
+        const x=s+sign*w,u=x+sign*.084;
+        quad(detail,[side(x,y,.029),side(x,Y,.029),side(u,Y+.035,.144),side(u,y-.04,.144)],
+          nx*.59-sign*tx*.805,0,nz*.59-sign*tz*.805,sign===1?wash:tint(wash,.55));
+      }
+    }
+    return;
+  }
+  if(len<3.2)return;
+  const s=len*.5,[x,,z]=side(s,0),y=height(x,z);
+  const Y=min(eave-.39,y+2.18);
+  if(Y-y<1.6)return;
+  // Recessed blue door, raised plaster surround and surface bolt.
+  for(const sign of [-1,1]){
+    const a=s+.89*sign,b=s+.69*sign;
+    patch(min(a,b),max(a,b),base,Y,.257,edge);
+    for(const [l,z,j,c] of [[a,.041,sign,edge],[b,.09,-sign,tint(wash,.63)]]){
+      quad(detail,[side(l,base,z),side(l,base,.257),side(l,Y,.257),side(l,Y,z)],tx*j,0,tz*j,c,7000);
+    }
+  }
+  patch(s-.89,s+.89,Y,Y+.19,.257,edge);
+  for(const [h,up] of [[Y,-1],[Y+.19,1]]){
+    const w=up<0?.69:.89;
+    quad(detail,[side(s-w,h,.025),side(s+w,h,.025),side(s+w,h,.257),side(s-w,h,.257)],0,up,0,edge,7000);
+  }
+  patch(s-.69,s+.69,base,Y,.125,recess);
+  patch(s-.615,s+.615,y+.03,Y-.062,.175,joinery);
+  for(const h of [.25,.74])patch(s-.61,s-.35,y+h*(Y-y),y+h*(Y-y)+.07,.244,coal);
+  patch(s+.18,s+.65,y+.93,y+1.016,.246,coal);
+  patch(s+.32,s+.395,y+.794,y+.973,.286,slate);
+  patch(s+.306,s+.441,y+.768,y+.882,.315,coal);
+}
+
 function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, quad, earcut,
               ax, az, u0, v0, u1, v1, palette, counter) {
   // Glass landmarks retain the common curtain-wall path. Bits 6 and 7 are
@@ -110,14 +185,20 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
   // In the KP map, the 3.5 m utility buildings with round roofs
   // correspond to greenhouse outlines. Other arches keep their finish.
   const tunnel=barrel && industrial && h===3.5;
+  // buildings.py uses a 4.5 m ridge for the larger farm service
+  // buildings. Similar existing low utility sheds can share this finish.
+  const shed=industrial && shape===1 && h===4.5 && run>=1.55 && half>1.35*run;
+  const gate=home && h===4.5 && abs(cx+119298.4)<1 && abs(cz+66577.1)<1;
+  const gyenam=shed && cx>-119300 && cx<-119090 && cz>-66693 && cz<-66534;
   const seed=(Math.imul(round(cx*10),73856093) ^ Math.imul(round(cz*10),19349663))>>>0;
   const f=(seed%997)/997, g=((seed>>>9)%991)/991;
   const paint=finishes[seed%finishes.length], band=bands[(seed>>>8)%bands.length];
   const choices=surfaces[k] || surfaces[0];
-  const wc=barrel ? tint(sheet,.86) : tiled ? tint(trim,.93+.08*f) :
+  const joinery=gyenam ? peacock : paint;
+  const wc=gate ? linear([.941,.81,.78]) : shed ? tint(wash,.93+.09*g) : barrel ? tint(sheet,.86) : tiled ? tint(trim,.93+.08*f) :
     tint(choices[floor(choices.length*f)],.92+.12*g);
   const rc=tunnel ? tint(veil,.86+.11*f) : barrel ? sheet : tint(linear(palette[idx] || palette[5]),.91+.17*g);
-  const ridgeColor=tint(rc,home&&!tiled?1.29:.78), dark=tint(wc,.50), rim=tiled ? timber : tint(rc,.71);
+  const ridgeColor=tint(rc,home&&!tiled?1.29:.78), dark=tint(wc,.50), rim=shed ? joinery : tiled ? timber : tint(rc,.71);
   const feet=height(cx,cz), minWall=barrel ? .9 : 2.48;
   const rise=shape ? min(max(.12,top-high-minWall), barrel ? min(3.8,run*.8) :
     industrial ? min(2.45,run*.24) : min(tiled ? 2.65 : 2.1,run*(tiled ? .52 : .36+.12*g))) : 0;
@@ -128,7 +209,7 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
   // retains the normal window lights and avoids applying storefront glass
   // or the regional brick replacement to blue-grey residential walls.
   const longBlock=k===0 && rows>=3 && rows<=5 && half>=11 && half>1.55*run;
-  const plaster=home || k===1 || longBlock;
+  const plaster=home || k===1 || longBlock || shed;
   const phase=(1+2*(floor(cx*13.7+cz*17.3)&31))*512+16;
   // Test triangle area in the Float32 coordinates used by the renderer.
   // Two intersections a fraction of a millimetre apart can be the same
@@ -303,7 +384,7 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
       }
       continue;
     }
-    const shadow=.87+.13*abs(nx), plain=barrel || len<1.6 || (home && !front && len<4.4) ||
+    const shadow=.87+.13*abs(nx), plain=barrel || shed || len<1.6 || (home && !front && len<4.4) ||
       (k===1 && !front && len<run*2.2 && half>1.55*run);
     const bays=max(1,round(len/(industrial ? 4.25 : home ? 2.92+.65*g : 3.07)));
     const tone=tint(wc,plain && k===1 ? .79 : shadow);
@@ -334,6 +415,16 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
       }
     }
     if (!detail || barrel || len<1.1) continue;
+    if (shed) {
+      const corner=(i,j)=>{
+        const dx=pts[j*2]-pts[i*2],dz=pts[j*2+1]-pts[i*2+1];
+        return orient*(tx*dz-tz*dx)/max(.001,hypot(dx,dz)+tx*dx+tz*dz);
+      };
+      const join=(a,b)=>max(-2,min(2,corner(a,b)));
+      shedWall(detail,face,side,quad,height,front,len,base,eave,tx,tz,nx,nz,
+        gyenam?blush:band,joinery,join((i+n-1)%n,i),join(j,(j+1)%n));
+      continue;
+    }
     const skirt=min(eave-.24,max(base+.08,feet+(home ? .4 : .64)));
     face(detail,0,len,base,skirt,.035,industrial ? slate : dark);
     if (len>3 && home) {
@@ -341,6 +432,11 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
       // every return of a courtyard. The timber posts meet the plinth.
       if (shape) face(detail,0,len,eave-.31,eave-.125,.036,dark);
       face(detail,0,len,eave-(shape ? .125 : .16),eave,.046,tiled ? timber : paint);
+      if (gate) {
+        // The low pink fascia continues above the windows and portico.
+        face(detail,0,len,eave-.39,eave+.14,.19,wc);
+        face(detail,0,len,eave+.14,eave+.216,.217,trim);
+      }
       if (tiled) {
         const count=front?bays:1;
         for(let j=0;j<=count;j++){
@@ -365,7 +461,7 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
       if (H>1.7) {
         if(home)face(detail,s-slot*.33,s+slot*.33,skirt,min(eave-.13,max(y+H+.27,feet+.87*floorH)),.067,tiled?timber:wc);
         face(detail,s-w,s+w,y-.09,y+H,.085,coal);
-        face(detail,s-w+.09,s+w-.09,y+.015,y+H-.12,.10,paint);
+        face(detail,s-w+.09,s+w-.09,y+.015,y+H-.12,.10,gate?timber:paint);
         face(detail,s-w+.15,s+w-.15,y+.58*H,y+.91*H,.13,tint(slate,.63));
         face(detail,s-.032,s+.032,y+.58*H,y+.91*H,.16,lime);
         // The rear of each slab is embedded in the wall. Cover the
@@ -386,7 +482,14 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
           return height(x,z)<y-.25;
         });
         slab(w+.16,y-.25,y,.48,slate,exposed);
-        if (!lip) slab(w+.21,y+H+.02,y+H+.16,.78,trim,true);
+        if(gate){
+          const beam=min(y+H+.42,eave-.44);
+          slab(w+1.08,beam,beam+.14,1.14,wc,true);
+          for(const j of [-1,1]){
+            const [x,,z]=side(s+1.36*j,0,.91);
+            box(detail,x,base,z,.23,beam-base,.23,trim,tx,tz);
+          }
+        }else if (!lip)slab(w+.21,y+H+.02,y+H+.16,.78,trim,true);
       }
     }
     if (stairs) {
@@ -468,6 +571,16 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
               quad(detail,[A,B,offset(B),offset(A)],ax*d*5,.78,az*d*5,ridgeColor);
             }
           }
+        }
+      }
+      if (shed) {
+        // Standing seams in the pale roof sheets run down both pitches.
+        const count=min(22,round(half*.91)), shade=tint(rc,.73),l=hypot(run,rise);
+        for(let i=1;i<count;i++)for(const sign of [-1,1]){
+          const u=U*(2*i/count-1);
+          const rib=(t,v)=>at(u+t,top+.034-rise*v/run,sign*v);
+          quad(detail,[rib(-.044,.09),rib(.044,.09),rib(.044,V),rib(-.044,V)],
+            -sign*az*rise/l,run/l,sign*ax*rise/l,shade,7000);
         }
       }
       if (home && rows<=2 && half>3 && g<.66) {

@@ -79,6 +79,34 @@ assert.deepEqual(tilted.wall,distant.wall);
 assert.ok(tilted.wall.detail.includes(-10000));
 assert.ok(!distant.det && !distant.coll);
 
+// A long livestock building has a high ventilation band and a
+// single door in each end. It must never acquire office windows.
+const byre=[18,18,69,18,69,27,18,27];
+for(const pts of [byre,[18,27,69,27,69,18,18,18],rotated]){
+  const m=await build(true,1,7,pts,6,4.5),mid=await build(true,1,7,pts,6,4.5,'mid');
+  const [c]=m.coll;
+  assert.equal(c.win,0);
+  assert.equal(c.top,4.5);
+  assert.equal(m.shop,null);
+  assert.deepEqual(m.wall,mid.wall);
+  assert.ok(!mid.det && !mid.coll);
+  assert(m.det.idx.length/3<460);
+  if(pts===rotated)continue;
+  const windows=new Set(),doors=new Set(),foot=new Set(),corners=[];
+  for(let i=0;i<m.det.pos.length;i+=3){
+    const [x,y,z]=m.det.pos.subarray(i,i+3);
+    if(z<18 && Math.abs(y-.47)<.001)foot.add(x.toFixed(3));
+    if(Math.abs(x-17.921)<.001 && Math.abs(z-17.921)<.001)corners.push(y);
+    if(z<17.87 && y>2 && y<2.3)windows.add(Math.round(x*100));
+    if(y>.75 && y<1 && (x<17.7 || x>69.3))doors.add(Math.sign(x-43));
+  }
+  assert.equal(foot.size,8,'sample the grade along each 51 m plinth');
+  assert.equal(corners.length,4,'both corner strips meet');
+  assert.equal(windows.size,18,'nine flared sills along the row');
+  assert.equal(doors.size,2,'both gable ends have a bolt');
+}
+assert.ok((await build(true,1,7,byre,6,8)).coll[0].win>0,'ordinary workshop retains its windows');
+
 // Three-storey slab. The stairwell and door share an axis between
 // two short balcony stacks, leaving windows clear at both ends.
 const row=await build(true,1,6,[21,14,57,14,57,24,21,24],1,10.6);

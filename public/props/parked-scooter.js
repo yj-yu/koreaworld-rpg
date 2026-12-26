@@ -12,7 +12,15 @@ export const scooterStub = T => new T.BoxGeometry(.001, .001, .001);
 const PAINTED = [['color_vertex', tint('step(.985, min(color.r, min(color.g, color.b)))')]];
 export const scooterPaint = mat => patch(mat, 'parked-scooter', '', PAINTED);
 // 잎 색(초록이 빨강과 파랑보다 뚜렷이 큰 면)은 도장처럼 번쩍이지 않는다: 낮은 겨울 해에 잎이 하얗게 떴다(화분대 관목, ped-streets.js)
-const MATT = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vColor.g > vColor.r * 1.1 && vColor.g > vColor.b * 2.) roughnessFactor = 1.;'); };
+const MATT = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vColor.g > vColor.r * 1.1 && vColor.g > vColor.b * 2.) roughnessFactor = 1.;')
+  // 법선 길이 1/4 = 광낸 금속(prop-wear.js soften: 낡은 자국도 없다). 건물 앞 조형물의 스테인리스와 청동(building-art.js)
+  .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nfloat bright = 1. - smoothstep(.26, .3, length(vWearN));\nroughnessFactor = mix(roughnessFactor, .24, bright);\nmetalnessFactor = mix(metalnessFactor, .92, bright);')
+  // 둘레가 비친다: 위는 하늘, 지평선 둘레는 어두운 건물, 아래는 땅. 환경 맵은 어두워서 스테인리스가 검게 보였다
+  .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+#if NUM_HEMI_LIGHTS > 0
+float over = dot(reflect(-normalize(vViewPosition), normal), hemisphereLights[0].direction);
+reflectedLight.indirectSpecular += bright * diffuseColor.rgb * mix(hemisphereLights[0].groundColor * .3, hemisphereLights[0].skyColor * (.14 + .42 * smoothstep(.12, .6, over)), smoothstep(-.12, .03, over));
+#endif`); };
 /** 길가 소품이 함께 쓰는 도색 재질 하나(장면마다). 재질이 같은 소품은 prop-levels.js가 한 번에 그린다: 세워 둔 오토바이(street-clutter.js), 카페 바깥 자리(cafe-terraces.js), 보행 거리 화분대 관목(ped-streets.js) */
 export const sharedPaint = (T, scene, wear) => scene.userData.streetPaint ||= (() => { const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .1 }); patch(m, 'street-paint', '', PAINTED, MATT); return wear(m, { amount: .6, rust: false }); })();
 /** 메시에 모델을 입힌다. 반환 { dispose } */

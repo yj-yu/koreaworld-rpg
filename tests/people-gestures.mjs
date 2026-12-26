@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { openMotion } from '../public/avatar/motion-clips.js';
 import { createPoser } from '../public/people/poser.js';
 import { GESTURES, FROM, gesture, at, createActor } from '../public/people/gestures.js';
+import { REACH } from '../public/life/blow.js';
 import { CONTACT_MOVES } from '../public/people/contact-moves.js';
 import { createProps, prop, NAMES, HELD } from '../public/people/props.js';
 import { lookFrom, TOPS, HEADS, OPTIONS } from '../public/people/wardrobe.js';
@@ -51,6 +52,9 @@ for (const [i, p] of people.entries()) {
 }
 
 // 4. hands never jump between frames while an actor starts, changes and stops gestures
+{ // a blow counts no further than the drawn arm goes: hand to body centre, plus knuckles and the other one's chest (.17) and one small step (life/blow.js)
+  const p = people.find(p => p.name === 'man'), poser = createPoser(bank, p), far = (n, side, arg) => { let b = 0; for (let t = 0; t < .7; t += 1 / 60) { poser.apply({ clip: 'stand', phase: .3 }, [at(n, t, { side, arg })]); for (const k in p.bones) if (/^(Middle|Index|Wrist)/.test(k) && k.endsWith('.' + side)) { const v = where(p, k); if (v[2] > 0) b = Math.max(b, Math.hypot(v[0], v[2])); } } return b; };
+  for (const [n, s, arg, reach] of [['jab', 'L', null, REACH.fist], ['cross', 'R', null, REACH.fist], ['jab', 'L', { lean: 1 }, REACH.counter], ['cross', 'R', { lean: 1 }, REACH.counter]]) { const gap = reach - far(n, s, arg) - .17; assert.ok(gap > -.05 && gap < .36, `${n}${arg ? ' over a counter' : ''}: lands ${gap.toFixed(2)} m short of the body`); } }
 { const p = people[0], poser = actors[0], actor = createActor(); let last = null, worst = 0; for (let f = 0; f < 60 * 9; f++) { const t = f / 60; if (f === 30) actor.start('wave'); if (f === 200) actor.start('phone'); if (f === 420) actor.stop(); const shown = actor.step(1 / 60); poser.apply({ clip: 'stand', phase: t / 6 }, shown); const w = where(p, 'Wrist.R'); if (last) worst = Math.max(worst, dist(w, last)); last = w; } assert.ok(worst < .09, `the hand jumps ${worst.toFixed(3)} m in one frame`); }
 
 // 5. in the shared crowd somebody else plays the clip and hands over the bones; the result is the same, and fingers come back
@@ -94,4 +98,17 @@ for (const [i, p] of people.entries()) {
   const poser = actors[i], pose = off => { poser.apply({ clip: 'stand', phase: .3 }, [at('knocked_down', 3, off == null ? { w: 0 } : { off })]); const y = n => where(p, n)[1]; return { foot: Math.max(y('Foot.L'), y('Foot.R')), low: Math.min(y('Foot.L'), y('Foot.R')), knee: y('LowerLeg.L') - y('UpperLeg.L'), chest: y('Chest') }; }, up = pose(null);
   for (let off = .05; off <= 1; off += .05) { const r = pose(off), size = p.marks.size || 1; assert.ok(r.foot < up.foot + .10 * size && r.low > 0, `${p.name} rises at ${off.toFixed(2)} with feet at ${r.low.toFixed(2)} and ${r.foot.toFixed(2)}, standing ${up.foot.toFixed(2)}`); if (off < .15) assert.ok(r.knee < .16 * size, `${p.name} pulls the knees up while lying: ${r.knee.toFixed(2)}`); }
 }
+// 8. a bag on the shoulder swings: forwards and back with each step, less than the arm beside it, never far, at rest when its owner is,
+// and as it was (hanging straight) in the tables the far crowd is drawn from, which are built without time passing
+{ const down = new THREE.Vector3(), lean = h => { down.set(0, -1, 0).applyQuaternion(h.object.quaternion); return Math.atan2(down.z, -down.y); };
+  const run = (p, poser, clip, frames, each = 63) => { const h = props.hold(p, 'tote', { parent: null }), seen = []; for (let f = 0; f < frames; f++) { poser.apply({ clip, phase: f / each % 1 }, []); h.update(1 / 60); if (f > 120) seen.push(lean(h)); } h.dispose();
+    const lo = Math.min(...seen), hi = Math.max(...seen), mid = (lo + hi) / 2; let turns = 0, side = 0; for (const a of seen) { const d = a > mid + (hi - lo) * .2 ? 1 : a < mid - (hi - lo) * .2 ? -1 : 0; if (d && side && d !== side) turns++; if (d) side = d; } return { lo, hi, turns }; };
+  for (const [i, p] of people.entries()) { if (p.name === 'child') continue;
+    const walk = run(p, actors[i], 'plain', 372), deg = x => (x * 180 / Math.PI).toFixed(1);
+    assert.ok(walk.hi - walk.lo > .08, `the bag of the ${p.name} hardly moves on a walk: ${deg(walk.hi - walk.lo)} degrees`);
+    assert.ok(walk.hi < .26 && walk.lo > -.26, `the bag of the ${p.name} flies: ${deg(walk.lo)} to ${deg(walk.hi)} degrees`);
+    assert.ok(walk.turns >= 6 && walk.turns <= 9, `the bag of the ${p.name} should go forwards and back once a stride, it changed sides ${walk.turns} times in four strides`);
+    const rest = run(p, actors[i], 'stand', 372, 1e9); assert.ok(rest.hi - rest.lo < .01, `the bag of the ${p.name} swings while standing: ${deg(rest.hi - rest.lo)} degrees`);
+    actors[i].apply({ clip: 'plain', phase: .2 }, []); const h = props.hold(p, 'tote', { parent: null }), q0 = h.object.quaternion.toArray(); for (const ph of [.5, .8, .2]) { actors[i].apply({ clip: 'plain', phase: ph }, []); h.update(0); } assert.ok(h.object.quaternion.toArray().every((x, j) => Math.abs(x - q0[j]) < 1e-9), 'a bag placed without time passing hangs straight'); assert.ok(Math.abs(lean(h)) < 1e-6); h.dispose(); } }
+
 console.log(`people gestures ok: ${Object.keys(GESTURES).length} gestures, ${poses} poses on ${people.length} bodies, ${NAMES.length} props (largest held ${most} triangles)`);

@@ -325,6 +325,8 @@ async function main() {
     assert.equal(unauthBh.status, 401);
     const unauthPersonas = await reqJson(`${backboneUrl}/api/personas/stats`);
     assert.equal(unauthPersonas.status, 401);
+    const unauthPersonaSample = await reqJson(`${backboneUrl}/api/personas/sample`);
+    assert.equal(unauthPersonaSample.status, 401);
     const unauthDs = await reqJson(`${backboneUrl}/api/decision-studio`, { method: 'POST', body: '{}' });
     assert.equal(unauthDs.status, 401);
     const unauthPpi = await reqJson(`${backboneUrl}/api/ppi-calibrate`, { method: 'POST', body: '{}' });
@@ -960,13 +962,54 @@ async function main() {
     assert.equal(bhDup.status, 400);
     assert.equal(bhDup.data.ok, false);
 
-    // 9g. Verify Wave 2 live GET /api/personas/stats, POST /api/decision-studio, POST /api/ppi-calibrate, and Oracle Decision Studio enrichment
+    // 9g. Verify Wave 2 & Round 14 live GET /api/personas/stats, GET /api/personas/sample, POST /api/decision-studio, POST /api/ppi-calibrate, and Oracle Decision Studio enrichment
     const personasRes = await reqJson(`${backboneUrl}/api/personas/stats`, { headers: authHeaders });
     assert.equal(personasRes.status, 200);
     assert.equal(personasRes.data.ok, true);
     assert.equal(personasRes.data.count, 360);
     assert.equal(personasRes.data.sidoCount, 17);
     assert.equal(personasRes.data.seoulGuCount, 25);
+    assert.equal(personasRes.data.schemaVersion, 2);
+    assert.ok(personasRes.data.diskBytes > 0 && personasRes.data.diskBytes <= 450000);
+    assert.equal(personasRes.data.hasProseNarratives, true);
+    assert.equal(personasRes.data.modules?.length, 7);
+
+    const psDefault = await reqJson(`${backboneUrl}/api/personas/sample`, { headers: authHeaders });
+    assert.equal(psDefault.status, 200);
+    assert.equal(psDefault.data.ok, true);
+    assert.equal(psDefault.data.available, true);
+    assert.equal(psDefault.data.id, 'kr-p-001');
+    assert.equal(psDefault.data.format, 'prose');
+    assert.equal(psDefault.data.liveMutated, false);
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(psDefault.data)));
+
+    const psNem = await reqJson(`${backboneUrl}/api/personas/sample?id=kr-p-002&format=nemotron`, { headers: authHeaders });
+    assert.equal(psNem.status, 200);
+    assert.equal(psNem.data.format, 'nemotron');
+    assert.equal(psNem.data.persona?.uuid, 'kr-p-002');
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(psNem.data)));
+
+    const psFull = await reqJson(`${backboneUrl}/api/personas/sample?id=kr-p-003&format=full`, { headers: authHeaders });
+    assert.equal(psFull.status, 200);
+    assert.equal(psFull.data.format, 'full');
+    assert.equal(psFull.data.persona?.interview?.questions?.length, 10);
+    assert.ok(!/[\u2013\u2014\u00B7]/.test(JSON.stringify(psFull.data)));
+
+    const ps404 = await reqJson(`${backboneUrl}/api/personas/sample?id=kr-p-999`, { headers: authHeaders });
+    assert.equal(ps404.status, 404);
+    assert.equal(ps404.data.error, 'not_found');
+
+    for (const badSampleQ of [
+      '?format=bad',
+      '?id=bad%E2%80%94id',
+      '?id=__proto__',
+      '?id=kr-p-001&extra=1',
+      '?id=kr-p-001&id=kr-p-002',
+    ]) {
+      const psBad = await reqJson(`${backboneUrl}/api/personas/sample${badSampleQ}`, { headers: authHeaders });
+      assert.equal(psBad.status, 400, `expected 400 for /api/personas/sample${badSampleQ}, got ${psBad.status}`);
+      assert.equal(psBad.data.error, 'bad_request');
+    }
 
     const dsRes = await reqJson(`${backboneUrl}/api/decision-studio`, {
       method: 'POST',

@@ -1,0 +1,116 @@
+{
+ "hero": {
+  "id": "everland-flume-ride",
+  "name": "에버랜드 썬더폴스",
+  "gu": "경기 용인시",
+  "lat": 37.29358,
+  "lon": 127.1981,
+  "h": 24.64,
+  "exclusionRadius": 74,
+  "exclusionOutline": [
+   [
+    -72,
+    -14
+   ],
+   [
+    -64,
+    -27
+   ],
+   [
+    -42,
+    -31
+   ],
+   [
+    -6,
+    -28
+   ],
+   [
+    30,
+    -34
+   ],
+   [
+    48,
+    -32
+   ],
+   [
+    62,
+    -26
+   ],
+   [
+    60,
+    2
+   ],
+   [
+    46,
+    6
+   ],
+   [
+    44,
+    26
+   ],
+   [
+    34,
+    34
+   ],
+   [
+    16,
+    32
+   ],
+   [
+    -20,
+    16
+   ],
+   [
+    -46,
+    6
+   ],
+   [
+    -68,
+    0
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 142.81,
+ "meta": {
+  "id": "everland-flume-ride",
+  "r": 74,
+  "far": false,
+  "near": 1300,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/everland-flume-ride.glb",
+  "ry": 0,
+  "coll": [
+   [
+    33.6,
+    43.6,
+    -18,
+    2,
+    4.6
+   ],
+   [
+    46.8,
+    56,
+    -25,
+    -1,
+    4.6
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  37.29358,
+  127.1981,
+  75,
+  "실제 건물 에버랜드 썬더폴스"
+ ],
+ "i18n": {
+  "에버랜드 썬더폴스": "Everland Thunder Falls",
+  "경기 용인시": "Yongin, Gyeonggi"
+ }
+}

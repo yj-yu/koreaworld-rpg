@@ -1,0 +1,106 @@
+{
+ "hero": {
+  "id": "iksan-sungnimsa-bogwangjeon",
+  "name": "익산 숭림사 보광전",
+  "gu": "익산",
+  "lat": 36.08179,
+  "lon": 126.91561,
+  "h": 10.6,
+  "exclusionRadius": 17,
+  "exclusionOutline": [
+   [
+    -10.29,
+    -2.1
+   ],
+   [
+    4.45,
+    -9.52
+   ],
+   [
+    13.8,
+    9.06
+   ],
+   [
+    -0.94,
+    16.48
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 72.5,
+ "meta": {
+  "id": "iksan-sungnimsa-bogwangjeon",
+  "r": 17,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "glb": "models/heroes/iksan-sungnimsa-bogwangjeon.glb",
+  "ry": 0.4663,
+  "coll": [
+   [
+    -8.15,
+    8.15,
+    -5.3,
+    7.3,
+    0.82
+   ],
+   [
+    -6.05,
+    6.05,
+    -5,
+    5.2,
+    1.22
+   ],
+   [
+    -4.75,
+    4.75,
+    -3.7,
+    3.7,
+    5.82
+   ],
+   [
+    -1.2,
+    1.2,
+    5.2,
+    5.88,
+    1.21
+   ],
+   [
+    -1.8,
+    1.8,
+    7.3,
+    8.02,
+    0.81
+   ],
+   [
+    -1.8,
+    1.8,
+    7.3,
+    8.74,
+    0.38
+   ],
+   [
+    5.7,
+    7.5,
+    12.4,
+    14.2,
+    3.51
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.08179,
+  126.91561,
+  20,
+  "실제 건물 익산 숭림사 보광전"
+ ],
+ "i18n": {
+  "익산 숭림사 보광전": "Bogwangjeon Hall of Sungnimsa Temple, Iksan",
+  "익산": "Iksan"
+ }
+}

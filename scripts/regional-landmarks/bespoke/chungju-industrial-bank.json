@@ -1,0 +1,79 @@
+{
+ "hero": {
+  "id": "chungju-industrial-bank",
+  "name": "구 조선식산은행 충주지점",
+  "gu": "충주",
+  "lat": 36.970526,
+  "lon": 127.934846,
+  "h": 10.93,
+  "exclusionRadius": 13,
+  "exclusionOutline": [
+   [
+    8,
+    -7.6
+   ],
+   [
+    8,
+    7.5
+   ],
+   [
+    -9.7,
+    7.5
+   ],
+   [
+    -9.7,
+    -7.6
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 94.8,
+ "meta": {
+  "id": "chungju-industrial-bank",
+  "r": 13,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/chungju-industrial-bank.glb",
+  "ry": -1.5708,
+  "coll": [
+   [
+    -6.85,
+    6.85,
+    -7.2,
+    7.2,
+    10.8
+   ],
+   [
+    -2.1,
+    2.1,
+    7.2,
+    7.8,
+    5.2
+   ],
+   [
+    4.2,
+    6.2,
+    8.3,
+    8.5,
+    2.3
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.970526,
+  127.934846,
+  16,
+  "실제 건물 구 조선식산은행 충주지점"
+ ],
+ "i18n": {
+  "구 조선식산은행 충주지점": "Former Joseon Siksan Bank, Chungju Branch",
+  "충주": "Chungju"
+ }
+}

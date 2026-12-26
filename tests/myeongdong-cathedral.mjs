@@ -13,7 +13,10 @@ const site = meta.find(entry => entry.id === 'myeongdong-cathedral');
 const spec = specs.MYEONGDONG_SPEC;
 assert.equal(site.glb, 'models/heroes/myeongdong-cathedral.glb');
 assert.equal(site.ry, spec.ry, 'visual and collision headings must agree');
-assert.ok(!site.coll, 'keep the original four rotated collision volumes');
+// Four collision volumes in the site's own frame, like the model: nave, transept, choir with its apse, tower.
+assert.deepEqual(site.coll.map(c => c.h), [23, 23, 23, 47]);
+const choir = site.coll[2].pts, reach = Math.min(...choir.map(p => p[1]));
+assert.ok(choir.length === 8 && reach > spec.choir[2]-1.3 && reach < spec.choir[2]+.3, 'the choir ends in half a decagon');
 const bytes = data(site.glb);
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
@@ -23,7 +26,7 @@ const scene = root.listScenes()[0];
 const { min, max } = getBounds(scene);
 assert.ok(Math.abs(min[1]+1.5) < .01, 'foundation skirt');
 assert.ok(Math.abs(max[1]-47) < .01, 'spire and cross');
-assert.ok(Math.abs(min[2]-(spec.choir[2]-.5)) < .01, 'choir plinth');
+assert.ok(Math.abs(min[2]-(spec.choir[2]-.5)) < .3, 'choir plinth, or the foot of an apse buttress');
 assert.ok(max[2] > spec.tower[3] && max[2] < spec.tower[3]+2.1, 'entrance steps');
 assert.equal(root.listAnimations().length, 0);
 assert.ok(root.listTextures().every(t => t.getImage().length && !t.getURI()), 'all tiles are embedded');
@@ -50,5 +53,13 @@ for (let i = 0; i < colors.getCount(); ++i) {
   if (r < .55 && Math.abs(r-g) < .055) greys++;
 }
 assert.ok(reds > 100 && greys > 100, 'the brick bond needs both red and grey vertex tints');
+// Verdigris covers every roof slope. No slate is left on top of the church.
+const joinery = byName('Stone_Lead_and_Joinery'), tint = joinery.getAttribute('COLOR_0'), up = joinery.getAttribute('NORMAL');
+let copper = 0;
+for (let i = 0; i < tint.getCount(); ++i) {
+  const [r, g] = tint.getElement(i, []), ny = up.getElement(i, [])[1];
+  if (ny > .25 && ny < .97 && g > r*1.25 && g > .2) copper++;
+}
+assert.ok(copper > 60, 'copper roof slopes');
 const triangles = primitives.reduce((n, p) => n + p.getIndices().getCount()/3, 0);
 console.log('Myeongdong Cathedral', { triangles, primitives: primitives.length, bytes: bytes.length });

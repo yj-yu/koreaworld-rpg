@@ -1,0 +1,19 @@
+{
+  "id": "everland-festival-train",
+  "kind": "landmark",
+  "name": "Everland Four Seasons Garden and Festival Train (에버랜드 포시즌스 가든과 페스티벌 트레인)",
+  "files": [
+    "models/heroes/everland-festival-train.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.200217,
+    37.290954
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/garden-train.mjs, the train by movers.mjs in the same folder. Line of the track: OpenStreetMap (ODbL) way 614628723. Miniature railway of 1979: https://coasterpedia.net/wiki/Everland. The yellow pergola, the ring walk, the round fountain with its red centre, the striped beds to the east and white kiosks follow the satellite picture (Esri World Imagery, viewed only). Estimates: heights, gauge, planting, station and lights. The ground is levelled inside the track. No logos or lettering."
+}

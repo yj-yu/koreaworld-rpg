@@ -1,0 +1,19 @@
+{
+  "id": "hampyeong-wolho-ri-house",
+  "kind": "landmark",
+  "name": "Japanese Style House and Store of Wolho-ri, Hampyeong (함평 월호리 일본식 가옥과 창고)",
+  "files": [
+    "models/heroes/hampyeong-wolho-ri-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.580718,
+    34.986494
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79|0001180000000|36): house of 1927 with two storeys and 112.2 m2, store of 1930 with one storey and 76.8 m2, built in the Japanese manner for a landlord near the Jungcheonpo landing on the Yeongsan river. The store stands on the mapped outline of 11.6 x 8.5 m, which equals its 76.8 m2 and the porch. The house has no outline: its 56 m2 a floor are set left of the store as in the official photographs. Which long side faces the yard is an estimate. Estimated from the photographs: heights, boards, windows, green hipped roof with red caps, rusty store roof with ventilator, cart shed, rear annex and wall. Sides that no photograph shows are assumed."
+}

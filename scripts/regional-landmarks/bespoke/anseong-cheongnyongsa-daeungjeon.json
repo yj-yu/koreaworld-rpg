@@ -1,0 +1,79 @@
+{
+ "hero": {
+  "id": "anseong-cheongnyongsa-daeungjeon",
+  "name": "안성 청룡사 대웅전",
+  "gu": "경기 안성시",
+  "lat": 36.913528,
+  "lon": 127.289071,
+  "h": 11.34,
+  "exclusionRadius": 17,
+  "exclusionOutline": [
+   [
+    4.94,
+    -12.26
+   ],
+   [
+    10.34,
+    8.24
+   ],
+   [
+    -9.48,
+    13.46
+   ],
+   [
+    -14.89,
+    -7.04
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 167.96,
+ "meta": {
+  "id": "anseong-cheongnyongsa-daeungjeon",
+  "r": 17,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/anseong-cheongnyongsa-daeungjeon.glb",
+  "ry": -1.3131,
+  "coll": [
+   [
+    -9.3,
+    9.3,
+    -7.6,
+    7.3,
+    2
+   ],
+   [
+    -6,
+    6,
+    -4.3,
+    4.3,
+    9
+   ],
+   [
+    -0.8,
+    0.8,
+    10.8,
+    12.4,
+    1
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.913528,
+  127.289071,
+  20,
+  "실제 건물 안성 청룡사 대웅전"
+ ],
+ "i18n": {
+  "안성 청룡사 대웅전": "Daeungjeon Hall of Cheongnyongsa Temple, Anseong",
+  "경기 안성시": "Anseong, Gyeonggi"
+ }
+}

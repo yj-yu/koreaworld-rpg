@@ -37,18 +37,13 @@ function parts(node, prim, at) {
 }
 const like = (c, want) => want.every((w, i) => Math.abs(c[i] - w) < .012);
 
-// [doc, benches with a block under them] for one street
-export async function doubled(id, benches = surveyed(), drop = false) {
+// the street model of `id` without the loose parts that take(part, material name) says yes to: [doc, how many]. drop false only counts
+export async function without(id, take, drop = false) {
   const spot = JSON.stringify(JSON.parse(fs.readFileSync(PUB + '/data/world-static.json'))).match(new RegExp(`"id":"${id}"[^{}]*?"lat":([\\d.]+),"lon":([\\d.]+)`));
-  const at = [(spot[2] - 126.978) * 88237, (37.5665 - spot[1]) * 110950], doc = await io.read(`${PUB}/models/heroes/${id}.glb`), hit = new Set();
+  const at = [(spot[2] - 126.978) * 88237, (37.5665 - spot[1]) * 110950], doc = await io.read(`${PUB}/models/heroes/${id}.glb`); let count = 0;
   for (const node of doc.getRoot().listNodes()) for (const prim of node.getMesh()?.listPrimitives() || []) {
-    if (prim.getMaterial()?.getName() !== 'Street_Stone') continue;
-    const gone = new Set();
-    for (const p of parts(node, prim, at)) {
-      if (!like(p.color, SEAT) && !like(p.color, PLINTH)) continue;
-      const b = benches.find(r => Math.hypot(r[1] - p.x, r[3] - p.z) < 1);
-      if (b) { hit.add(b); for (const i of p.verts) gone.add(i); }
-    }
+    const gone = new Set(), name = prim.getMaterial()?.getName();
+    for (const p of parts(node, prim, at)) if (take(p, name)) { count++; for (const i of p.verts) gone.add(i); }
     if (!drop || !gone.size) continue;
     const idx = prim.getIndices(), I = idx.getArray(), keep = [];
     for (let i = 0; i < I.length; i += 3) if (!gone.has(I[i])) keep.push(I[i], I[i + 1], I[i + 2]);
@@ -61,6 +56,22 @@ export async function doubled(id, benches = surveyed(), drop = false) {
     }
     idx.setArray(Uint16Array.from(keep, i => to.get(i)));
   }
+  return [doc, count];
+}
+export async function save(id, doc) {
+  await doc.transform(prune());
+  const bytes = await io.writeBinary(doc), file = `${PUB}/models/heroes/${id}.glb`;
+  fs.rmSync(file); fs.writeFileSync(file, bytes); // a new file: other checkouts may hold a link to the old one
+}
+
+// [doc, benches with a block under them] for one street
+export async function doubled(id, benches = surveyed(), drop = false) {
+  const hit = new Set();
+  const [doc] = await without(id, (p, material) => {
+    if (material !== 'Street_Stone' || !like(p.color, SEAT) && !like(p.color, PLINTH)) return false;
+    const b = benches.find(r => Math.hypot(r[1] - p.x, r[3] - p.z) < 1);
+    if (b) hit.add(b); return !!b;
+  }, drop);
   return [doc, hit.size];
 }
 
@@ -70,8 +81,6 @@ if (process.argv[1] === import.meta.filename) {
     const [doc, n] = await doubled(id, benches, true);
     console.log(id, n, 'block benches under surveyed ones');
     if (!n || !process.argv.includes('--write')) continue;
-    await doc.transform(prune());
-    const bytes = await io.writeBinary(doc), file = `${PUB}/models/heroes/${id}.glb`;
-    fs.rmSync(file); fs.writeFileSync(file, bytes); // a new file: other checkouts may hold a link to the old one
+    await save(id, doc);
   }
 }

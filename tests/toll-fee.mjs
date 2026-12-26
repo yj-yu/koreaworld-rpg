@@ -9,6 +9,7 @@ const t = { x: 0, z: 0, lo: -10, hi: 10, sin: 0, cos: 1 };
 assert.ok(tollCrossed(t, 0, -5, 0, 5)); assert.ok(tollCrossed(t, 3, 4, 3, -4)); assert.ok(!tollCrossed(t, 30, -5, 30, 5), '옆길');
 assert.ok(!tollCrossed(t, 0, 5, 0, 15), '안 지남'); assert.ok(!tollCrossed(t, 0, -100, 0, 100), '순간이동');
 // 실행: 요금소 둘, 50 km 떨어짐
+const realNow = Date.now; Date.now = () => Date.parse('2026-12-15T03:00Z'); // 화요일: 주말에 시험을 돌려도 할증이 붙지 않게
 const data = { tolls: [['가 요금소', 0, 0, 0, -10, 10, 1, [0]], ['나 요금소', 0, 50000, 0, -10, 10, 1, [0]]], cities: [['c', 0, 0, Array(24).fill(.5)]] };
 const toasts = []; let won = 10000;
 globalThis.__game = { st: { mode: 'drive' }, toast: m => toasts.push(m), ensureQuests: async () => ({ stats: () => ({ won }), addWon: d => { won += d; } }) };
@@ -66,4 +67,5 @@ assert.equal(weekendFee(1000, .05), 1000); assert.equal(weekendFee(1200, .05), 1
   setGameDay('2027-02-08', true); assert.equal((await trip(12)).free, 1, '게임 날짜 설 연휴');
   setGameDay('2027-03-10', true); assert.equal((await trip(12, 'suv_ev')).won, 2900, '2027년 전기차 20 %');
   setGameDay(null, true); globalThis.__game.st.car = null; delete globalThis.__game.clockH; Date.now = R; }
+Date.now = realNow;
 console.log('toll-fee OK');

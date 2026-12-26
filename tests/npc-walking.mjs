@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { paintedCrossings, crossingIndex, zebraLinks, crossingClear, crossingPace, onCrossing, fitsKerb, cutAtZebras } from '../public/npc/crosswalk.js';
+import { paintedCrossings, keepCrossings, inMouth, crossingIndex, zebraLinks, crossingClear, crossingPace, onCrossing, fitsKerb, cutAtZebras } from '../public/npc/crosswalk.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { signalPhaseState, signalFlash, SIGNAL_FLAG } from '../src/traffic/index.js';
 import { pedestrianFlow, pedestrianLink, pedestrianRoute, retracePark, passed } from '../public/npc/walking.js';
@@ -307,6 +307,16 @@ for (const x of [42,-6,6]) {
 }
 const bars = exhaust(paintedCrossings(mesh)), nets = [{bars}];
 assert.equal(bars.length,2);
+// The graphics card takes the colours of a road away. The crossings must still be found, the same ones, and nobody may change the kept list.
+{
+  const road={...mesh}, got=exhaust(keepCrossings(road));
+  road.col=new Float32Array(0);
+  const left=exhaust(paintedCrossings(road));
+  assert.equal(got,undefined); assert.deepEqual(left,bars);
+  left[0].ext=3; assert.deepEqual(exhaust(paintedCrossings(road)),bars);
+  const p=bars[0], at=(t,s)=>inMouth(bars.slice(0,1),p.x+t*p.ux-s*p.uz,p.z+t*p.uz+s*p.ux);
+  assert.deepEqual([at(p.w+1.5,0),at(-p.w-1.5,0),at(p.w+4,0),at(p.w+1.5,p.depth/2+1)],[true,true,false,false]);
+}
 // A wide step passes straight over a missing strip by the kerb.
 // Walkable detail alone includes stop bars and arrows. Check the
 // actual triangle intervals and the zebra UV boundary in either order.

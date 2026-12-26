@@ -11,6 +11,7 @@
 //   After dark it takes the same street light as the road's own paint, and snow lies on it as on the road (before, it was a black slab at
 //   night and bare paint in a snowed up street).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+import { watchZones, zonesNear } from '../lib/school-zones.js';
 import { hash } from './alley-life.js';
 import { inZone } from './school-zone.js';
 import { groundFill, groundSnow, GROUND_NIGHT } from './road-covers.js';
@@ -56,8 +57,10 @@ function humpGeometry(THREE) {
 export function createSpeedHumps({ THREE }, scene) {
   const G = () => globalThis.__game, per = new Map(), o3 = new THREE.Object3D();
   let Z = null, mesh = null, key = '', dead = 0;
-  fetch(new URL('data/school-zones.json', document.baseURI)).then(r => r.json()).then(a => { Z = a || []; per.clear(); key = ''; }, () => { Z = []; });
-  const zoneAt = (x, z) => Z.some(q => Math.abs(q[0] - x) < 400 && Math.abs(q[1] - z) < 400 && inZone(q, x, z));
+  // Seoul first, the rest of the country once the player is there (lib/school-zones.js)
+  const unwatch = watchZones(a => { Z = a; per.clear(); key = ''; });
+  // the zones that can reach one chunk: the national list is ten times the Seoul one
+  const zonesBy = (tx, tz) => { const L = zonesNear(Z, tx * 500 + 250, tz * 500 + 250, 650); return (x, z) => L.some(q => Math.abs(q[0] - x) < 400 && Math.abs(q[1] - z) < 400 && inZone(q, x, z)); };
   // humps of one chunk: [[x, y, z, yaw, width]] or null while not known. School zone markings keep off them
   function chunkHumps(tx, tz) {
     if (G().streamer.korea?.north?.owns(tx, tz)) return [];
@@ -65,7 +68,7 @@ export function createSpeedHumps({ THREE }, scene) {
     if (per.has(k)) return per.get(k);
     const g = G(), st = g.streamer, coll = st.collider;
     if (!Z || !st.isChunkLoaded?.(tx, tz)) return null;
-    const ways = st.roadsOfChunk(tx, tz) || [], out = [];
+    const ways = st.roadsOfChunk(tx, tz) || [], out = [], zoneAt = zonesBy(tx, tz);
     for (const w of ways) {
       const p0 = w.pts?.[0];
       if (!p0) continue;

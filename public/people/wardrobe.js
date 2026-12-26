@@ -161,12 +161,22 @@ function ownLook(look, props, { id, sex, years, job, bw }) {
 // not known here, so the extra masks of a bad air day (maskShare's third argument) are left out.
 const SCARVES = ['#3b3f47', '#8a8d92', '#c9b79a', '#7a2a2e', '#22304a', '#1b1c20', '#5b6b4a', '#b9a48a', '#d9d4c8', '#6b5a49'], BEANIES = ['#1b1c20', '#1b1c20', '#2a2d36', '#3b3f47', '#22304a', '#6b6f76', '#5a2a2e', '#d8d2c4', '#8a7358', '#3f4d43'];
 const SLINGS = ['#1c1d20', '#1c1d20', '#2a2c31', '#3a2c22', '#55585e', '#6b4a30', '#d8cfbd', '#23304a'];
-function outdoors(look, props, { id, sex, years, job, temp }) {
+// A hood pulled up. Padded jackets have one, and in a Seoul street it mostly stays down: at 5 below zero only a few heads are under
+// one, more in hard frost, and about three times as many while snow or rain falls on people who carry no umbrella in their hand
+// anyway. HOOD_UP are the shares of padded jackets with the hood up below -8, below -3 and below 1 degree, HOOD_WET the factor in
+// snow and rain: all estimates (추정), nobody has counted them. Simplified: the wind is not known here (a windy day would add
+// more), the hood is plain cloth in the jacket's colour, and jackets with the hood down show none. Nobody pulls a hood over a
+// knitted hat, a cap or headphones.
+const HOOD_UP = [.12, .06, .02], HOOD_WET = 3, HOODED = /^puffer(-long|-short)?$/;
+export const hoodShare = (temp, wet) => Math.min(.4, (temp < -8 ? HOOD_UP[0] : temp < -3 ? HOOD_UP[1] : temp < 1 ? HOOD_UP[2] : 0) * (wet ? HOOD_WET : 1));
+const hexOf = t => '#' + t.map((x, i) => Math.round(255 * (c => (c <= .0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - .055))(clamp(x * CLOTH[i], 0, 1))).toString(16).padStart(2, '0')).join('');          // the colour a tint gives plain cloth
+function outdoors(look, props, { id, sex, years, job, temp, wet }) {
   const r = random(hash('cold:' + id)), u = [r(), r(), r(), r(), r(), r(), r(), r()], one = (a, x) => a[Math.floor(x * a.length)], kid = years < 13, young = !kid && years < 35, over = look.wear.at(-1)?.name || '';
   if (job !== 'worker') {          // a work vest and a hard hat or cap stay as they are
     if (!props.has('scarf') && u[0] < scarfShare(temp, 0) * (/^coat/.test(over) ? 2.3 : /^puffer(-long)?$/.test(over) ? .6 : .8) * (kid ? .7 : 1)) props.set('scarf', { name: 'scarf', colour: one(SCARVES, u[1]) });
     if (!props.has('hat') && u[2] < beanieShare(temp, 0) * (kid ? 1.4 : young ? 1.5 : years < 65 ? .6 : .9) * (job === 'office' ? .5 : 1)) props.set('hat', { name: 'beanie', colour: one(BEANIES, u[3]) });
   }
+  const outer = look.wear.at(-1); if (job !== 'worker' && !props.has('hat') && HOODED.test(over) && props.get('ear')?.name !== 'headphones' && r() < hoodShare(temp, wet)) props.set('hat', { name: 'hood', colour: hexOf(outer.tint) });
   if (!props.has('mask') && u[4] < maskShare(temp, 0)) props.set('mask', { name: 'mask', colour: u[5] < .68 ? '#eef0f1' : u[5] < .92 ? '#1c1d20' : '#9aa0a6' });
   // bags: the pack that every young man's profile brings stays on half of them, a quarter wear a small bag across the chest instead
   const back = props.get('back'), sling = () => props.set('back', { name: 'crossbody', colour: one(SLINGS, u[7]) });
@@ -209,6 +219,18 @@ const CALM = ['#2a2c31', '#3a3c42', '#23304a', '#55585e', '#8b8d90', '#b9a88c', 
 const loud = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)), most = Math.max(r, g, b), least = Math.min(r, g, b); return most - least > .16 * most && !(r >= g && g >= b && most - least < .38 * most) && !(b >= g && g >= r && most - least < 46) && !(g >= r && r > b && g - r < 12 && most - least < .3 * most); };          // neither grey, beige, brown, navy nor khaki
 const pale = hex => [1, 3, 5].every(i => parseInt(hex.slice(i, i + 2), 16) > 185);          // white trousers are for summer
 const USUAL = { w: 1, m: 15, s: 28 };          // degrees when nobody knows the weather
+// Spring and autumn feet. In March nobody shows a bare ankle: socks in every shoe, tights under every skirt that ends above the
+// calf. In May a loafer, a flat or a pump on a bare foot (or over a sock that does not show) is normal, and legs are bare under
+// most skirts. between(t) is how much of the cold habit is left: all of it up to COOL_FEET degrees, none from WARM_FEET on, a
+// straight line between. With an open shoe BARE_MOST of women and of men go without a visible sock once it is warm. The two
+// temperatures and the shares are estimates (추정), nobody has counted ankles. Summer stays as it was (no sock is drawn).
+const COOL_FEET = 9, WARM_FEET = 19, BARE_MOST = [.8, .55], BARE = /^(loafers|flats|pumps|mary-janes|slip-ons)$/;
+const between = t => clamp((WARM_FEET - t) / (WARM_FEET - COOL_FEET), 0, 1);
+// What a month is like in Seoul when nobody knows the weather: mean temperature of the month, January first. Korea Meteorological
+// Administration climate normals 1991 to 2020, station Seoul (108), https://data.kma.go.kr/climate/average30Years/selectAverage30YearsKoreaList.do
+// Written from memory to a tenth of a degree and not checked against the table here: treat as an estimate (추정) until somebody does.
+const SEOUL_MONTH = [-1.9, .7, 6.1, 12.6, 18.2, 22.7, 25.3, 26.1, 21.6, 15, 7.5, .2];
+export const monthTemp = month => SEOUL_MONTH[(Math.round(month) + 11) % 12];
 // Which pattern a garment is really sold in, and how many of the people whose profile names one wear it. The rest wear plain cloth,
 // which is what most people in a Korean street have on. The shares are estimates.
 const WOVEN = { blazer: { pin: .3, check: .45 }, coat: { pin: ['herringbone', .45], check: ['herringbone', .65] }, 'coat-long': { pin: ['herringbone', .45], check: ['herringbone', .65] }, shirt: { pin: .3, check: .4 }, 'shirt-short': { pin: .2, check: .4 }, tee: { stripe: .3 }, sweater: { stripe: .35, argyle: .1 }, 'sweater-v': { argyle: .2 }, cardigan: { stripe: .15, argyle: .15 }, hoodie: { varsity: .2, track: .1 } };
@@ -227,7 +249,7 @@ function streetWear({ sex, age, season, job, colours, trim, outer, temp, wet, ch
       : [['jeans', young ? 3 : 6], ['jeans-wide', young ? 5 : 1], ['jeans-barrel', young ? 1.2 : 0], ['chinos', young ? 2 : 4], ['slacks-wide', young ? 2.5 : 1], ['slacks', mid ? 1.5 : 0], ['sweatpants', young ? 1.8 : .5], ['joggers', 1.2], ['cargo', 1.5], ['track-pants', 1], ['shorts', warm ? 5 : 0]]);
   low = trousers(low, bottom); const tiny = /skirt-(plaid|tiered)/.test(low), high = f && !kid && !old && /jeans-wide|^slacks|skirt-(slim|long|denim)/.test(low);          // their folds need a short top
   const frock = f && !cold && !office && !job?.match(/worker/) && !kid && !pupil && r() < (warm ? .16 : .07); if (frock) low = !warm ? 'dress-shirt' : age < 45 ? 'dress-summer' : 'dress-long';          // in one piece
-  const tights = f && (cold ? /skirt|dress/ : cool ? /skirt-(?!long)|dress-shirt/ : /^$/).test(low) ? (!cold || chance < .76 ? '#1d1d21' : chance < .9 ? '#33282a' : '#34353b') : null; if (tights) wear.push(piece('leggings', tights));
+  const tights = f && (cold ? /skirt|dress/ : !warm && chance < between(t) ? /skirt-(?!long)|dress-shirt/ : /^$/).test(low) ? (!cold || chance < .76 ? '#1d1d21' : chance < .9 ? '#33282a' : '#34353b') : null; if (tights) wear.push(piece('leggings', tights));
   const blue = /^jeans-|denim/.test(low), below = frock ? top : pupil ? one(['#3b3f47', '#23304a', '#4a4b4f']) : blue ? (denim(bottom) && !loud(bottom) && r() < .4 ? bottom : one(cold && r() < .75 ? DARK_WASH : WASH)) : low === 'sweatpants' ? one(SWEATS) : low === 'skirt-plaid' ? one(CHECK) : low === 'jeans' ? (loud(bottom) || cold && r() < .5 ? one(cold ? DARK_WASH : WASH) : bottom) : !kid && loud(bottom) || !warm && pale(bottom) && r() < .95 ? one(CALM) : bottom;
   wear.push(PAINTED[low] ? painted(low, below) : piece(low, below));
   // above
@@ -256,7 +278,9 @@ function streetWear({ sex, age, season, job, colours, trim, outer, temp, wet, ch
   if (cold && low === 'jeans-skinny' && /sneakers|runners|fur-boots/.test(shoes)) shoes = 'ankle-boots';          // their narrow hem ends above a low shoe
   const colour = colours.shoes && (office || kid) ? colours.shoes : one(shoes === 'fur-boots' ? SUEDE : /derby|boots|pumps|flats|loafers/.test(shoes) ? LEATHER : RUBBER);
   const on = keepsColour(shoes) ? painted(shoes) : piece(shoes, colour);
-  if (cold) on.sock = linear(tights || one(/derby|loafers/.test(shoes) && (office || mid) ? SOCKS.dress : /pumps|flats/.test(shoes) ? SOCKS.sheer : old ? SOCKS.old : young || kid ? SOCKS.young : SOCKS.plain)).map(round);
+  const socks = () => linear(tights || one(/derby|loafers/.test(shoes) && (office || mid) ? SOCKS.dress : /pumps|flats/.test(shoes) ? SOCKS.sheer : old ? SOCKS.old : young || kid ? SOCKS.young : SOCKS.plain)).map(round);
+  if (cold) on.sock = socks();
+  else if (!warm) { const bare = BARE.test(shoes) && !tights && r() < (1 - between(t)) * (f ? BARE_MOST[0] : BARE_MOST[1]); if (!bare) on.sock = socks(); }          // spring and autumn: asked last, so nobody's clothes change with it
   return { wear, props, shoes: on };
 }
 // Few heads in Seoul are pure black: most are black brown or dark brown, and younger people often wear it brown, ash or
@@ -347,7 +371,7 @@ export function lookFrom(profile, { age, season, temp, wet, job, id, gear, dye }
   for (const [k, v] of Object.entries(p.acc)) { const name = Array.isArray(v) && accessory(k, v[0]); if (name) props.set(k, { name, colour: isHex(v[1]) ? v[1] : EXTRA_COLOUR[k] }); }
   if (street && season && !gear) buttoned(look, { id, job, temp: Number.isFinite(temp) ? temp : USUAL[season] });
   if (street) ownLook(look, props, { id, sex, years, job, bw: p.bw });
-  if (street && season && !gear) outdoors(look, props, { id, sex, years, job, temp: Number.isFinite(temp) ? temp : USUAL[season] });
+  if (street && season && !gear) outdoors(look, props, { id, sex, years, job, temp: Number.isFinite(temp) ? temp : USUAL[season], wet });
   if (gear) roleProps(gear, props);
   look.props = [...props.values()];
   return look;

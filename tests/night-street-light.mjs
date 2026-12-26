@@ -165,5 +165,40 @@ check(heads[0][4] === 1 && heads[1][4] === 0 && heads[2][4] === 0 && heads[0][3]
   check(glow.includes('light.intensity = on ? STRENGTH * glow * glow : 0;') && glow.includes('material.uniforms.uGlow.value = glow * glow;') && !/STRENGTH/.test(glow.slice(glow.indexOf('function createHeads'), glow.indexOf('export function createStreetGlow'))), 'lamp heads do not dim with STRENGTH');
 }
 
+// 12. Beyond the lamp light map (300 to 430 m) the road shader paints an estimate of lamp light on carriageways. It has to
+// give what the map gives, or the street changes brightness and colour where the map ends. Measured on screen at High, 21 h, from
+// 25 m above Gangnam-daero (22 m wide) and 18 m above a 9 m street beside it, asphalt medians in bands of distance, 2026-12-24:
+// before, 200 to 300 m read 50 to 64 and 480 to 620 m read 115, orange; the fit below brings the far bands to the near ones.
+{
+  const r1 = fs.readFileSync('data/shaders/streamer-shaders/road.1.1.glsl', 'utf8'), block = r1.slice(r1.indexOf('if(uNight>.3&&hw>3.){'), r1.indexOf('float isCb='));
+  const field = name => block.match(new RegExp('(?:float|vec3) ' + name + '=([^;]+);'))?.[1], S = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const mix = (a, b, t) => a + (b - a) * t, fract = x => x - Math.floor(x), step = (e, x) => x < e ? 0 : 1, js = t => t.replace(/(^|[^\w.])\.(\d)/g, '$10.$2').replace(/(\d)\.(?!\d)/g, '$1');
+  const tint = field('tint')?.match(/^mix\(vec3\(([\d.,]+)\),vec3\(([\d.,]+)\),(.+)\)$/);
+  check(!!tint && ['widthK', 'farK', 'pool', 'd', 'light', 'blend', 'local', 'estimate'].every(field) && block.includes('rdSpill=mix(ambient,estimate,stationMix);'), 'the far estimate of lamp light is where it was');
+  if (tint) {
+    const glow = fs.readFileSync('public/app-ext/street-glow.js', 'utf8').match(/mix\(vec3\(([\d., ]+)\), vec3\(([\d., ]+)\), vW\)/), same = (a, b) => a.split(',').map(Number).join() === b.split(',').map(Number).join();
+    check(!!glow && same(tint[1], glow[1]) && same(tint[2], glow[2]), `its colours are the two lamp colours of the map (${tint[1]} warm, ${tint[2]} neutral), not sodium orange`);
+    const white = new Function('step', 'hw', 'return ' + js(tint[3]));
+    check([22, 17, 16, 12, 9, 8.6, 8, 6.2].every(w => white(step, w / 2) === lampWhite(w)), 'and the whiteness follows the carriageway width as lampWhite does');
+    // Mean over a pool and across the carriageway, away from junctions and past the hand-over, in the shader's own terms.
+    const value = hw => {
+      const f = new Function('S', 'mix', 'abs', 'fract', 'max', 'hw', 'al', 'absA', 'distanceToEye', 'jDist', 'rdAz', `const widthK=${js(field('widthK').split(',edge=')[0])},edge=${js(field('widthK').split(',edge=')[1])},farK=${js(field('farK'))},pool=${js(field('pool'))},d=${js(field('d'))},light=${js(field('light'))},blend=${js(field('blend'))},local=${js(field('local'))};return ${js(field('estimate').replace(/^tint\*/, ''))};`);
+      let sum = 0, n = 0;
+      for (let al = 0; al < 34; al += .5) for (let a = .25; a < hw; a += .5) { sum += f(S, mix, Math.abs, fract, Math.max, hw, al, a, 520, 40, 0); n++; }
+      return sum / n;
+    };
+    const wide = value(11), lane = value(4.5), asphalt = .1, emitted = wide * (.18 + 5.6 * asphalt);
+    // What the map gives the same road: one mast every 28 m along a 22 m carriageway (as placed on Gangnam-daero), levelled as in patchGlow.
+    let level = 0, n = 0;
+    for (let x = -10; x <= 10; x += .5) for (let z = 0; z < 28; z++) { let e = 0; for (let i = -4; i <= 4; i++) { const r = Math.hypot(x - 9.5, z - i * 28); e += falloff(r, 9.9) * Math.max(0, 1 - (r / 50) ** 2) ** 2; } level += e / (1 + .3 * e); n++; }
+    const lamp = STRENGTH * level / n * asphalt / Math.PI;
+    check(emitted / lamp > .9 && emitted / lamp < 1.2, `a boulevard beyond the map gives off ${(emitted / lamp).toFixed(2)} of what the lamps give it inside (it was ${(.74 * .74 / lamp).toFixed(1)} times in red, fitted to STRENGTH 18)`);
+    // Measured 1.75 before the masts got their core (POOL), which lifts the boulevard's mean by a fifth and leaves the street's alley lamps alone: 1.75 / 1.2.
+    check(lane / wide > 1.3 && lane / wide < 1.65, `a two lane street ${(lane / wide).toFixed(2)} times the boulevard, as measured inside the map (its poles carry alley lamps too)`);
+    check(fs.readFileSync('scripts/patches/wet-pavement.mjs', 'utf8').includes(block.slice(0, block.lastIndexOf('}') + 1).trim()), 'the generator copy holds the same estimate');
+  }
+  check(fs.readFileSync('src/seoul-boot.js', 'utf8').includes("streamer-shaders.json') + '?paint=26'") && fs.readFileSync('tests/regress-seoul-data.mjs', 'utf8').includes('streamer-shaders.json?paint=26'), 'the shader table has a new cache key');
+}
+
 console.log(failed ? `night street light: ${failed} failed` : 'night street light: ok');
 process.exit(failed ? 1 : 0);

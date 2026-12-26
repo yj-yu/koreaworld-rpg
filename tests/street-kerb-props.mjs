@@ -39,6 +39,11 @@ const YAW = Math.PI, ends = ([x, , z, a]) => [-1, 1].map(s => [x + Math.cos(a) *
   const beside = line.planter(250, 2.05, YAW, [{ x: 250, z: TREE_LINE }]);
   assert.ok(Math.hypot(beside[0] - 250, beside[1] - TREE_LINE) >= 1.5);
   assert.equal(kerb(world(), 250, .4, 0, -1) > .3, true);
+  // the posts of banner boards come in after the planters: they are handed over like trees, and the row is looked at again
+  const read = f => fs.readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
+  assert.match(read('props-ext/banner-boards.js'), /bannerBoards = \{[^;]*posts: colls\.map/);
+  assert.match(read('app-ext/rooftops.js'), /line\.planter\([^;]*\.\.\.posts\]/);
+  assert.match(read('app-ext/rooftops.js'), /seenB && scene\.userData\.bannerBoards/);
 }
 { // the model: one 2 m panel, no bollards of its own, light enough to repeat
   const meta = JSON.parse(fs.readFileSync(new URL('../public/data/rooftop-props-meta.json', import.meta.url))), i = meta.files.indexOf('seoul-bollard-fence');

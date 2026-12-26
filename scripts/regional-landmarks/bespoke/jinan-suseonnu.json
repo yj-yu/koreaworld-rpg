@@ -1,0 +1,80 @@
+{
+ "hero": {
+  "id": "jinan-suseonnu",
+  "name": "진안 수선루",
+  "gu": "진안",
+  "lat": 35.74592,
+  "lon": 127.34427,
+  "h": 13.41,
+  "exclusionRadius": 14,
+  "exclusionOutline": [
+   [
+    -13.64,
+    -2.06
+   ],
+   [
+    2.75,
+    -13.52
+   ],
+   [
+    10.72,
+    -2.12
+   ],
+   [
+    10.01,
+    1.06
+   ],
+   [
+    -1.79,
+    9.31
+   ],
+   [
+    -5.68,
+    9.34
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 291.25,
+ "meta": {
+  "id": "jinan-suseonnu",
+  "r": 14,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.9,
+  "glb": "models/heroes/jinan-suseonnu.glb",
+  "ry": 0.61,
+  "coll": [
+   [
+    -9,
+    9,
+    -3,
+    3.4,
+    9
+   ],
+   [
+    -5.6,
+    6.6,
+    3.4,
+    4.7,
+    1.7
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.74592,
+  127.34427,
+  17,
+  "실제 건물 진안 수선루"
+ ],
+ "i18n": {
+  "진안 수선루": "Suseonnu Pavilion, Jinan",
+  "진안": "Jinan"
+ }
+}

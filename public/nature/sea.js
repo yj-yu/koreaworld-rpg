@@ -7,7 +7,7 @@
 // Channels: metres to the shore, surge, sand, sea. Depth, surge, colour and slope of the bed are estimates: no sea chart is used.
 import { createTidalFlats, paint } from './tidal-flats.js';
 
-const { floor, min, max, round, hypot, exp } = Math;
+const { abs, floor, min, max, round, hypot, exp } = Math;
 export const N = 512, CELL = 10, M = 256, WIDE = 128, LC = 16e3, LN = 400;
 const SAND = new Set([8, 9, 12]), PAVED = new Set([0, 3, 4, 6, 13, 14, 33]);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, step = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -238,6 +238,16 @@ export function createSea({ THREE, json }) {
       const a = round((x - u[4]) / WIDE), b = round((z - u[5]) / WIDE); if (a < 0 || b < 0 || a >= M || b >= M) return null;
       const o = ((N + b) * N + a) * 4; return d[o + 3] < 128 ? 0 : max(d[o] * 10, 100);
     },
+    /** The flat at a point as the ground shader reads it, between the cells: [0 at the shore to 1 at the lowest water, mud, creeks, a flat at all], or null */
+    flat(x, z) {
+      const u = U?.uSea.value; if (!tex || !stats.on || u[19] < .5) return null;
+      const d = tex.image.data, a = clamp((x - u[0]) * u[2] * .5, 0, 254.999), b = clamp((z - u[1]) * u[2] * .5, 0, 254.999), i = floor(a), j = floor(b), s = a - i, t = b - j, e = max(abs(a - 127.5), abs(b - 127.5));
+      if (e >= 124) return null;
+      const k = clamp((e - 112) / 12, 0, 1), near = 1 - k * k * (3 - 2 * k), o = ((N + j) * N + 256 + i) * 4, r = N * 4;
+      const at = c => ((d[o + c] * (1 - s) + d[o + 4 + c] * s) * (1 - t) + (d[o + r + c] * (1 - s) + d[o + r + 4 + c] * s) * t) / 255;
+      return [at(0), at(1), at(2), at(3) * near];
+    },
+    next: () => stats.on ? flats.next(G()) : null,
     tick(x, z) {
       const st = G()?.streamer, now = performance.now();
       if (stats.on && U && !dead) U.uSea.value.set(flats.now(G()), 16);

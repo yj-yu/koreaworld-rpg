@@ -1,5 +1,6 @@
 // 휴대폰 랜드마크 부품 합치기(src/landmarks/merge-glb.js): 같은 셰이더 부품만 한 메시로, 위치,부품 값은 그대로
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as THREE from 'three';
 import { mergeLandmarkGlb, mergeReady } from '../src/landmarks/merge-glb.js';
 import { facade } from '../src/surface-highlights.js';
@@ -141,5 +142,32 @@ for (const s of ['mix(sampledDiffuseColor, vec4(1.), lmP[li].w)', 'mix(emissiveC
     assert.equal(released.size, 0, 'cancelled load releases the merged materials');
     assert.ok(!other.nearLoaded && !other.nearObj?.parent && !scene.children.length);
   } finally { restore(); }
+}
+// A piece at a time (mergeSteps, mergeLandmarkGlbSoft): the same mesh, number for number, as the merge in one go, and the frame comes back
+// inside a large part (a palace hall of 160,000 vertices was 134 ms in one piece on arrival).
+{
+  const { mergeSteps, mergeLandmarkGlbSoft } = await import('../src/landmarks/merge-glb.js');
+  const scene = () => {
+    let seed = 3; const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296, g = new THREE.Group(), mats = new Set();
+    for (let k = 0; k < 4; k++) {
+      const n = 9000 + k * 7000, geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, () => rnd() * 40 - 20), 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from({ length: n * 3 }, () => rnd() * 254 - 127 | 0), 3, true));
+      if (k % 2) geo.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from({ length: n * 3 }, () => rnd() * 255 | 0), 3, true));
+      geo.setIndex(new THREE.BufferAttribute(Uint32Array.from({ length: 3 * (5000 + k * 3000) }, () => rnd() * n | 0), 1));
+      const m = new THREE.MeshStandardMaterial({ roughness: rnd(), vertexColors: !!(k % 2) }); mats.add(m);
+      const o = new THREE.Mesh(geo, m); o.name = 'p' + k; o.position.x = k * 5; if (k === 2) o.rotation.y = 0.4; if (k === 0) o.userData.standardCount = 3000;
+      g.add(o);
+    }
+    return [g, mats];
+  };
+  const dump = g => g.children.map(o => [o.name, o.userData, o.position.toArray(), o.scale.toArray(), o.geometry.boundingSphere?.radius, o.geometry.index?.array, Object.entries(o.geometry.attributes).map(([k, a]) => [k, a.itemSize, a.normalized, a.array])]);
+  const [a, ma] = scene(), [b, mb] = scene(), [c, mc] = scene();
+  const whole = mergeLandmarkGlb(a, ma), it = mergeSteps(b, mb); let steps = 0, r; while (!(r = it.next()).done) steps++;
+  assert.equal(whole, 3); assert.equal(r.value, whole); assert.deepEqual(dump(b), dump(a), 'in steps: the same mesh'); assert.equal(mb.size, ma.size);
+  const verts = a.children[0].geometry.attributes.position.count;
+  assert.ok(steps >= 3 * Math.floor(verts / 4096), `the frame comes back inside the vertex loops (${steps} steps for ${verts} vertices)`);
+  assert.equal(await mergeLandmarkGlbSoft(c, mc), whole); assert.deepEqual(dump(c), dump(a), 'after frames: the same mesh');
+  assert.ok(fs.readFileSync('src/landmarks/index.js', 'utf8').includes('await MM.mergeLandmarkGlbSoft(parts, gMats)'), 'the manager merges a model nobody draws yet a piece at a time');
 }
 console.log('landmark merge ok');

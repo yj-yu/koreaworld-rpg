@@ -31,7 +31,7 @@ export function make(L) {
   // 둥근 발자국이면 { cx, cz, r }
   const roundOf = b => {
     const P = b.pts, n = P.length / 2;
-    if (n < 10) return null;
+    if (n < 10 || b.vat) return null; // mapped storage tanks have their own shapes (tanks.js)
     const [cx, cz] = centroid(P);
     let lo = Infinity, hi = 0;
     for (let i = 0; i < P.length; i += 2) { const d = Mhypot(P[i] - cx, P[i + 1] - cz); lo = Mmin(lo, d); hi = Mmax(hi, d); }

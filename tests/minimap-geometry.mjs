@@ -114,7 +114,6 @@ const elements = {
   mini: { setAttribute(key, value) { this[key] = String(value); } },
   minic: mini,
   bigc: big,
-  'map-fast': {},
   'map-purpose': {},
   bigmap: {
     style: {},
@@ -210,13 +209,13 @@ for (const [mode, radius] of [
   assert.equal(map.atlas(0, 0), undefined);
   await new Promise(done => map.atlas(0, 0, done));
   assert.equal(picks.length, 0);
-  assert.ok(dialog.open && map.bigOpen && elements['map-fast'].checked);
+  assert.ok(dialog.open && map.bigOpen);
   assert.equal(document.pointerLockElement, null);
   assert.equal(elements.mini['aria-expanded'], 'true');
   const point = at(0.03, 0.07);
   big.onpointerdown(at(0.5, 0.5));
   big.onclick(point);
-  assert.equal(picks.length, 0, 'a drag must not teleport');
+  assert.equal(picks.length, 0, 'a drag must not choose a place');
   tap(point);
   const b = bounds(), scale = 1520 / Math.max(b.x1 - b.x0, b.z1 - b.z0);
   const [px, pz] = picks.pop();
@@ -252,7 +251,7 @@ for (const [mode, radius] of [
   dialog.oncancel();
   assert.equal(await cancel, null);
   tap(point);
-  assert.equal(picks.length, 0, 'route selection, cancellation and stale clicks never teleport');
+  assert.equal(picks.length, 0, 'route selection, cancellation and stale clicks never pick a second place');
   map.toggleBig({ pos: { x: 182140, z: 271972 } });
   assert.equal(map.scope, 'korea', 'a player in Busan must be on the opened map');
   map.setScope('seoul');

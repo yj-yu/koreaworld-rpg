@@ -90,6 +90,18 @@ node scripts/bus/find.mjs --via 고흥군 고흥터미널 녹동  # 경유지 �
 
 Coach routes come from the route tables in Korean Wikipedia's terminal articles (CC BY-SA 4.0) and the national bus stop file (15067528). The road between stops is the fastest way over the game's OpenStreetMap roads, so paths, distances and fares are estimates. By default a coach comes about once a minute; the real timetable is a setting.
 
+## 전국 버스터미널 목록 / Bus terminal list
+
+`data/bus/terminals/upstream.tsv`는 [iseohyun/transit](https://github.com/iseohyun/transit)의 `countries/kr/bus/terminals.json`을 줄인 것입니다(커밋 `7e18f771f700eee5c8331ecd2150be90a9c7b597`, OSM 2026-12-17). 자리와 이름은 OpenStreetMap(ODbL 1.0), 고속과 시외 터미널 번호는 국토교통부 TAGO(공공누리 제1유형)입니다. `scripts/bake-bus-terminals.mjs`가 위의 `coach/terminals.tsv` 392곳과 맞추어 시도마다 `public/data/bus-terminals/<시도>.json`을 씁니다. 게임은 고속버스 정류장에 섰을 때만 받아, 행선지를 실제 터미널 이름과 시군, 읍면으로도 찾게 합니다(`public/traffic-ext/bus-terminals-core.js`).
+
+- 같은 곳으로 보는 규칙(`scripts/bus-terminals/reconcile.mjs`): 150 m 안이면 이름이 달라도 같은 곳, 곳 이름이 한쪽에 들어 있으면 400 m, 곳 이름이 같으면 1,200 m, 글자까지 같은 이름이면 5 km. 그보다 멀면 이름이 같아도 다른 곳입니다(전남 강진과 전북 임실 강진면).
+- 새로 받는 조건: TAGO 번호가 있거나, 이름이 고속, 시외, 공용 터미널이거나, 그 밖의 정류장과 터미널은 250 m 안에 역 이름(터미널, 정류장, 정류소)을 가진 공식 정류장이 있을 때. 마을 정류장을 터미널로 잘못 넣지 않으려는 것이고, 그래서 실제 터미널 몇 곳(화성 송산, 임실 청웅 등)이 빠집니다.
+- 추정: 시도, 시군, 읍면은 가장 가까운 읍면동 대표점(`public/data/kr-dong-points.json`)을 따르고, 터미널에 서는 버스는 거리로만 찾습니다(고속과 시외버스가 서는 곳 300 m, 시내와 농어촌버스 정류장 150 m). 찾지 못한 터미널은 자리와 이름만 있습니다. 노선과 시간표는 새로 만들지 않습니다.
+- 새 터미널을 고속, 시외버스 노선의 정류장으로 쓰려면 `coach/terminals.tsv`에 넣고 위의 노선 만들기와 굽기를 다시 해야 합니다. 이 목록은 그 일을 하지 않습니다.
+- 다시 만들기: `node scripts/fetch-bus-terminals.mjs`, `node scripts/import-bus-terminals.mjs`, `node scripts/bake-bus-terminals.mjs --report`. 검사: `node scripts/bake-bus-terminals.mjs --check`, `node tests/bus-terminals.mjs`, `node tests/bus-terminals-reconcile.mjs`.
+
+The terminal list comes from OpenStreetMap through iseohyun/transit at a pinned commit (ODbL 1.0), with TAGO terminal ids (KOGL Type 1). The bake reconciles it with the 392 coach terminals by name and distance and writes one small file per province, which the game reads only at a coach stop so that a destination can also be found by its real terminal name, county and town. Province, town and the routes at a terminal are matched by distance and are estimates. A terminal with no route found nearby is listed as a place without service. No routes or timetables are created.
+
 ## 공유 도구 / Shared tools
 
 - `scripts/bus/official.mjs`: 전국 공식 파일을 `data/bus/official/`로 정리합니다.

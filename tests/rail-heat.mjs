@@ -17,5 +17,5 @@ assert.equal(hsWx(W(45), 14), 0, '65 degrees: stopped');
 assert.equal(hsWx(W(45), 7), HS_V, 'morning rails are cool');
 assert.equal(hsWx(W(-2, { mode: 'snow', snowCover: 0 }), 14), HS_SNOW, 'snow rule unchanged');
 const src = fs.readFileSync(new URL('../public/props-ext/trains.js', import.meta.url), 'utf8');
-assert.match(src, /const vm = r\.hs \? hsWx\(\) : sp\.v; if \(vm <= 0\) return null;/);
+assert.match(src, /const vm = r\.hs && kind === 'ktx' \? hsWx\(\) : order\?\.v \|\| sp\.v; if \(vm <= 0\) return null;/);
 console.log('[PASS] rail heat: KTX 230 km/h at 55 degrees rail, 70 at 60, none at 64; rail = air + 20 in the afternoon sun');

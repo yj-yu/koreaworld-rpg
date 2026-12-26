@@ -187,7 +187,7 @@ export async function createWalkers({ archs, look: colours, dress }) {
   let outside = false;          // the player looks at them through a shop window
   function release(w) { if (!w.body) return; levels.remove(w.body.id); w.body = null; close.delete(w); }
   function engage(w) {
-    const p = levels.add(w.m.look, w, { shape: w.m.shape, dye: w.dye }); if (!p) return; w.body = p; p.outside = outside; close.add(w); let poser = null, palm = null, fell = null, then = 0;
+    const p = levels.add(w.m.look, w, { shape: w.m.shape, dye: w.dye }); if (!p) return; w.body = p; p.outside = outside; close.add(w); let poser = null, palm = null, fell = null, then = 0, hands = null, knock = null, act = null;
     p.onPose = bones => {
       const make = () => poser ||= createPoser(bank, { bones, list: p.info.bones, leg: p.leg, bodyY: p.bodyY });
       if (w.fall || fell) { // knocked down by a car, on the stretcher, getting up again: the same moves as the citizens with a body of their own
@@ -195,7 +195,14 @@ export async function createWalkers({ archs, look: colours, dress }) {
         if (name) fell.start(name, name === 'knocked_down' ? { arg: { k: w.fall } } : undefined); const g = fell.step(fresh ? (w.fall < 1 ? .02 : 1) : Math.min(.1, clock - then)); then = clock; p.falls = !!name;
         if (g.length) return make().apply({}, g); fell = null;
       }
-      if (!w.act && Math.abs(w.lean) < .01) return; make(); poser.apply({ look: w.lean ? [w.lean, 0] : null }, w.act ? w.act.g : []); };
+      let blows = null; // hit by the player, fists up, hitting back (npc/ambient-fight.js): the same moves as the citizens with a name
+      if (w.knock || w.blow || hands) {
+        if (!hands) { hands = createActor(); then = clock; }
+        if (w.knock !== knock && (knock = w.knock)) hands.start('bumped', { key: 'knock', t: 0, seconds: 1.2, arg: knock });
+        if (w.blow !== act) { if (act?.hold) hands.stop(act.name); if (act = w.blow) hands.start(act.name, { key: 'act', side: act.side || 'R', arg: act.arg, t: 0 }); }
+        blows = hands.step(Math.min(.1, clock - then)); then = clock; if (!blows.length && !knock && !act) hands = blows = null;
+      }
+      if (!w.act && !blows && Math.abs(w.lean) < .01) return; make(); poser.apply({ look: w.lean ? [w.lean, 0] : null }, blows ? w.act ? [...w.act.g, ...blows] : blows : w.act ? w.act.g : []); };
     w.palm = () => (p.own && p.body ? handAt(p.body, palm ||= gripOf(p.info.bones)) : null);
   }
 
@@ -203,8 +210,8 @@ export async function createWalkers({ archs, look: colours, dress }) {
     person, phase, cast, guests, levels, thing: (...a) => (outside ? false : stage.far.put(...a)), get busy() { return cast.some(m => !m.shape.mesh); }, stats: () => ({ cast: cast.filter(m => m.shape.mesh).length + '/' + cast.length, close: close.size, seen: drawn.seen, listed: used }),
     begin(dt, camera, height) { clock += dt; if (warm.length) walks.bake(warm[0][0], warm[0][1], 9, warm.shift()[2]); before = used; used = 0; hidden = false; outside = !!globalThis.__game?.scene?.userData?.outlook; for (const w of close) w.body.outside = outside; camera.getWorldPosition(stage.eye ||= camera.position.clone()); Object.assign(eye, { x: stage.eye.x, y: stage.eye.y, z: stage.eye.z }); focal = height / 2 * camera.projectionMatrix.elements[5]; wantClose = 0; campuses(); },
     // One walker of this frame. Returns where the handle of the umbrella is, when `held` and close enough to matter.
-    add(w, x, y, z, yaw, p, gait, style, show, { waiting = false, held = false, tipsy = false, turn = 0, seen = true, fall = 0, bed = false, plain = false } = {}) {
-      if (w?.m.left) change(w, w.base); if (!w?.m.shape.mesh) return null; w.m.usedAt = clock; const own = held && w.body && w.palm(), ox = w.x, oy = w.y, oz = w.z; w.x = x; w.y = y; w.z = z; w.yaw = yaw; w.lean = turn; w.phase = p; w.fall = fall; w.bed = bed; w.seenAt = clock; if (!w.met || clock > w.met && !seen && !w.body && (x - eye.x) ** 2 + (z - eye.z) ** 2 > AWAY * AWAY) meet(w); list[used++] = w; above = plain;
+    add(w, x, y, z, yaw, p, gait, style, show, { waiting = false, held = false, tipsy = false, turn = 0, seen = true, fall = 0, bed = false, plain = false, knock = null, act = null } = {}) {
+      if (w?.m.left) change(w, w.base); if (!w?.m.shape.mesh) return null; w.m.usedAt = clock; const own = held && w.body && w.palm(), ox = w.x, oy = w.y, oz = w.z; w.x = x; w.y = y; w.z = z; w.yaw = yaw; w.lean = turn; w.phase = p; w.fall = fall; w.bed = bed; w.knock = knock; w.blow = act; w.seenAt = clock; if (!w.met || clock > w.met && !seen && !w.body && (x - eye.x) ** 2 + (z - eye.z) ** 2 > AWAY * AWAY) meet(w); list[used++] = w; above = plain;
       choose(w, gait, style, waiting, held, tipsy);
       const dx = x - eye.x, dy = y + 1.2 - eye.y, dz = z - eye.z;
       const d = Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz)), sharp = focal / d;

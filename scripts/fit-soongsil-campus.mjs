@@ -23,8 +23,18 @@ export function lotHeight({ pts, top }) {
 }
 
 for (const [tile, rows] of Object.entries(retired)) {
-  const next = lots.filter(l => l.tile === tile).map(l => ({ index: l.index, pts: l.pts, h: lotHeight(l), k: 4, tint: l.tint, turned: true }));
-  hideParcels(tile, rows.map(([index, key]) => ({ index, key, now: next.find(l => l.index === index)?.h })));
+  const { buildings } = decodeChunk(readFileSync(`public/chunks/c_${tile}.bin`));
+  const next = lots.filter(l => l.tile === tile).map(l => {
+    // The ground under a lot may have been levelled since. The roof stays, so the height follows.
+    const b = buildings[l.index], h = lotHeight(l), pts = l.pts.flat();
+    const own = b.hEst && b.pts.length === pts.length && pts.every((v, i) => Math.abs(b.pts[i] - v) < .1);
+    const was = own && Math.abs(b.h - h) > .15 ? b.h : undefined;
+    return { index: l.index, pts: l.pts, h: was === undefined && own ? b.h : h, was, k: 4, tint: l.tint, turned: true };
+  });
+  hideParcels(tile, rows.map(([index, key]) => {
+    const l = next.find(v => v.index === index);
+    return { index, key, now: l?.h, was: l?.was };
+  }));
   rebuildParcels(tile, next);
   const halls = BUILDINGS.filter(b => b.tile === tile).map(b => b.index);
   setUse(tile, halls, 4);

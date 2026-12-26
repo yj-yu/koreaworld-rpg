@@ -1,0 +1,19 @@
+{
+  "id": "gimpo-old-catholic-church",
+  "kind": "landmark",
+  "name": "Former Gimpo Catholic Church (구 김포성당)",
+  "files": [
+    "models/heroes/gimpo-old-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.708454,
+    37.630015
+  ],
+  "notes": "Korea Heritage Service open API (https://www.khs.go.kr), record 79-0005420000000: stone church built just after the Korean War, bell tower, pointed windows, one hall without aisles, granite masonry, 374 m2. Plan and heading from the mapped outline. Front, tower, dome and steps after the official photographs. Estimated: heights, the number of bays, side porches, the back, the length of the steps."
+}

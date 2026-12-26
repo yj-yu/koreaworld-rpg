@@ -1,0 +1,19 @@
+{
+  "id": "gochang-mujang-gwana",
+  "kind": "landmark",
+  "name": "Government Office and Walled Town of Mujang-hyeon, Gochang (고창 무장현 관아와 읍성)",
+  "files": [
+    "models/heroes/gochang-mujang-gwana.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.55723,
+    35.419
+  ],
+  "notes": "Guesthouse and magistrate's hall of the Korea Heritage Service open API (https://www.khs.go.kr), record Historic Site 346, 1333503460000, which names both buildings inside the walled town of 1417. Guesthouse: main hall of 3 bays between wings of 4 bays, 3 bays deep, stone base of 80 cm, steps carved with tiger and cloud (Encyclopedia of Korean Culture, encykorea.aks.ac.kr, E0003979), plain eaves and gable roof in the middle. Magistrate's hall: 6 by 4 bays, winged brackets, double eaves, hip and gable roof, first built in 1565 (same source, E0003980). Colours, open wings, rounded side stones and garden are read from the official photographs. Estimated: position and heading of both, because no outline is mapped near the official point, their distance of 29 m, all bay widths and heights, doors, trees, and the strokes on the signboards. The town wall, moat and south gate are not modelled."
+}

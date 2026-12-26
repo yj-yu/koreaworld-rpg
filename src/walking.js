@@ -82,7 +82,8 @@ export function createWalking(
     // 사람 속도: 걷기 1.4 m/s(성인 평균 1.34~1.43, Bohannon and Andrews 2011), 달리기 5 m/s(시속 18 km). 예전 4.2와 9는 실제의 3배, 2배였다
     let [fwd, side, run] = guided ? [1,0,false] : axes(keys), sp = st.bike ? (run ? 10.5 : 6.5) : (run ? 5 : 1.4) * (st.walkMul || 1), mv = fwd || side;
     if (st.swim?.(dt, fwd, side, run)) return; // 물에서는 헤엄(public/swim)
-    const oldX=P.x,oldZ=P.z;
+    const oldX=P.x,oldZ=P.z, mire = st.mire?.(P.x, P.y, P.z, dt); // the tidal flat underfoot (public/nature/flat-walk.js)
+    if (mire) sp *= mire.slow;
     velVec.set(0, 0, 0);
     // 비행에서 뛰어내린 기세: 멈출 때까지 달린다. 지붕 끝에서는 멈춰 선다
     const co = st.coast, cs = co ? Mh(co.x, co.z) : 0;
@@ -119,7 +120,8 @@ export function createWalking(
     clampW(P); person.position.copy(P); person.rotation.set(0, st.yaw, 0);
     const u = person.userData, s = Ms(st.walkPhase) * (mv ? (run ? .9 : .6) : 0);
     setThrust(person, st.onGround ? 0 : .25, performance.now() / 1e3);
-    u.la.rotation.x = s; u.ra.rotation.x = -s; u.ll.rotation.x = -s * .9; u.rl.rotation.x = s * .9; u.la.rotation.z = u.ra.rotation.z = 0; st.onWalk?.(person, mv);
+    u.la.rotation.x = s; u.ra.rotation.x = -s; u.ll.rotation.x = -s * .9; u.rl.rotation.x = s * .9; u.la.rotation.z = u.ra.rotation.z = 0; st.onWalk?.(person, mv, dt);
+    if (mire) person.position.y = P.y - mire.sink; // last: others put the body back on the ground
   }
 
   return { updateWalk, getRoofProgress, get coyoteT() { return coyoteT; } };

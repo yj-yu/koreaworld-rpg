@@ -1,0 +1,95 @@
+{
+ "hero": {
+  "id": "seosan-gaesimsa-daeungjeon",
+  "name": "서산 개심사 대웅전",
+  "gu": "충남 서산시",
+  "lat": 36.747053,
+  "lon": 126.590419,
+  "h": 10.35,
+  "exclusionRadius": 14,
+  "exclusionOutline": [
+   [
+    -9.32,
+    -3.73
+   ],
+   [
+    3.73,
+    -9.32
+   ],
+   [
+    9.91,
+    5.11
+   ],
+   [
+    6.75,
+    7.12
+   ],
+   [
+    7.51,
+    10.92
+   ],
+   [
+    2,
+    13.29
+   ],
+   [
+    -0.43,
+    8.13
+   ],
+   [
+    -3.75,
+    9.28
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 187.3,
+ "meta": {
+  "id": "seosan-gaesimsa-daeungjeon",
+  "r": 14,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/seosan-gaesimsa-daeungjeon.glb",
+  "ry": 0.405,
+  "coll": [
+   [
+    -6.75,
+    6.75,
+    -6.1,
+    6.35,
+    1.45
+   ],
+   [
+    -5.1,
+    5.1,
+    -4.5,
+    4.5,
+    8.45
+   ],
+   [
+    -1.05,
+    1.65,
+    10.05,
+    12.75,
+    4.41
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.747053,
+  126.590419,
+  17,
+  "실제 건물 서산 개심사 대웅전"
+ ],
+ "i18n": {
+  "서산 개심사 대웅전": "Daeungjeon Hall of Gaesimsa Temple, Seosan",
+  "충남 서산시": "Seosan, Chungnam"
+ }
+}

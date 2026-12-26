@@ -1,4 +1,4 @@
-// Shop fronts of the streets round Seoul Nat'l Univ. station: data/snu-station/fronts/<area>.json -> public/data/storefronts/<area>.json
+// Shop fronts of the streets round Seoul Nat'l Univ. station and of Hongdae: data/<snu-station or hongdae>/fronts/<area>.json -> public/data/storefronts/<area>.json
 //   node scripts/snu-station/fronts.mjs                         checks every area and writes the small files the game reads
 //   node scripts/snu-station/fronts.mjs --draft AREA WALLS.json  first draft of an area from the names of its shops (WALLS.json: walls.mjs).
 //                                                                Walls that are in the file already are kept.
@@ -6,15 +6,23 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { HOODS, KINDS, LAMPS, OUT, S, WINDOWS, rnd } from '../../public/props-ext/storefront-kit.js';
-import { FILES } from '../../public/props-ext/storefronts.js';
+import { DISTRICTS, FILES } from '../../public/props-ext/storefronts.js';
 import { LINE } from '../../public/props-ext/sharosu-gil.js';
-const root = new URL('../../', import.meta.url), src = a => new URL(`data/snu-station/fronts/${a}.json`, root), dst = a => new URL(`public/data/storefronts/${a}.json`, root);
+import { LINE as RED_ROAD } from '../../public/props-ext/red-road.js';
+const root = new URL('../../', import.meta.url), hongdae = a => a.startsWith('hongdae-');
+export const src = a => new URL(`data/${hongdae(a) ? 'hongdae' : 'snu-station'}/fronts/${a}.json`, root);
+const dst = a => new URL(`public/data/storefronts/${a}.json`, root);
 
-const toLine = (x, z) => { let b = 1e9; for (let i = 1; i < LINE.length; i++) { const [ax, az] = LINE[i - 1], dx = LINE[i][0] - ax, dz = LINE[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); b = Math.min(b, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return b; };
+const toLine = (L, x, z) => { let b = 1e9; for (let i = 1; i < L.length; i++) { const [ax, az] = L[i - 1], dx = L[i][0] - ax, dz = L[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); b = Math.min(b, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return b; };
 /** Which area a wall belongs to. Every wall has exactly one, so two areas never touch the same shop. */
 export function areaOf(x, z) {
-  if (x < -2760 || x > -1480 || z < 9120 || z > 9960) return null;
-  if (x > -2246 && toLine(x, z) < 15) return 'sharosu';
+  const d = DISTRICTS.findIndex(({ box: b }) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3]);
+  if (d < 0) return null;
+  if (d === 1) { // Hongdae: the Red Road with its plaza, then the alleys within 140 m, north and south of the middle of the street
+    const r = toLine(RED_ROAD, x, z);
+    return r < 27 ? 'hongdae-red-road' : r > 140 ? null : z < 1400 ? 'hongdae-station' : 'hongdae-club';
+  }
+  if (x > -2246 && toLine(LINE, x, z) < 15) return 'sharosu';
   const nambu = x < -2255 ? 9440 + (x + 2300) * .11 : 9490 + (x + 2150) * .49; // the middle of Nambusunhwan-ro
   if (x >= -1990) return 'nakseongdae';
   if (z < nambu) return 'north';
@@ -35,17 +43,37 @@ const TINT = {
   shop: ['#f0eee8', '#dcdad2', '#cfd8d6', '#e7ddd0'], old: ['#b9b3a4', '#a8aca4', '#c9c0ae'], clean: ['#b7b2a8', '#c6c4be', '#8f9293'], dark: ['#2a2c2f', '#3a3532', '#23292c'],
 };
 const HC = { cloth: ['#d8cfbd', '#24443a', '#7a2c2c', '#33506b', '#c89b3c', '#4a4a48'], stripes: ['#c4352b', '#2f6f4f', '#2f5f9a'], metal: ['#262729', '#7d8a92', '#5f87a0', '#7a4a34', '#3f6b5a'], shingle: ['#3a3a3c', '#5a4a3f', '#4c5258'], flat: ['#1b1c1e', '#2b2420', '#8a8c8c'] };
+// Hongdae: clothes, photo booths and trinkets in white, black and light colours, clubs and bars in the dark. Estimates.
+const HONGDAE = {
+  // asked before RULES: names of the game's signs that say more here than elsewhere
+  rules: [
+    [/약국|부동산|공인중개|의원|치과|^CU$|GS25|세븐|이마트24/, ['clean', 'none', 'none']], [/뷰티|팩토리|헤어|네일|미용|바버|파티|추얼리|세컨드/, ['shop', 'painted', 'dark', 'clean']],
+    [/은행골|토리|오사카|노미|나베|도쿄|카츠|규카|벤토|벤또|멘야|이치|이찌|아비꼬|돈부리|료코|오비야|히메시야|쿠텐|산쪼메|시부야|히노|도리무|요루|토메루|잇쇼|사무람|오카에리|반라이|부엉/, ['izakaya', 'izakaya', 'noodle', 'dark']],
+    [/노래|오락|게임|아케이드|펌프|다트|이스케이프|미스터리|제로월드|챔버|보물찾기|사격|비밀기지|점핑/, ['dark', 'painted', 'shop']],
+    [/사진관|포토|스튜디오|이즘|다크룸|셀프/, ['shop', 'painted', 'clean']], [/클럽|라운지|LP|엘피|하이파이|로파이|혼술|낭만|술|주신|주막|도깨비|별밤|농담|막걸리|역전|포장마차|대포|목로|생마차|환승역|수작|여우골|소굴|타운$|클로버|에일|맥/i, ['pub', 'dark', 'izakaya', 'pub']],
+    [/간장게장|바다나라|바다$|해물|수제비|산오징어|미끼|칼족|암소|육몽|육통령|육값|산장|껍데기|뒷고기|갈매기|대패|칼집|화로|우월|이차돌|숙성|고기|값하네|곱$|은하BBQ/, ['grill', 'grill', 'noodle', 'brick']],
+    [/마라|훠궈|훠꿔|중식|반점|짬뽕|슈츄안|칭따오|따롱이|완완|차이나|향미|심양|춘타운/, ['dark', 'noodle', 'painted']], [/인디아|타이|카오산|할랄|누산타라|인도네시아|경양식|식탁|그릴|브라더스|포킹|샐러디|샤브|맨하탄|뉴욕/, ['bistro', 'painted', 'brick']],
+    [/츄러스|옥수수|꽈배기|크레페|쿠키|에그드랍|호떡|분식|알촌|요미|핑거|야시장/, ['snack', 'snack', 'painted']],
+    [/이디야|스타벅스|투썸|할리스|탐앤탐스|드롭탑|빽다방|공차|설빙|흑화당|차백도|망고|로스|베이글|크레마|다방|초코|쇼콜라|케잌|케이키|파르페|디저브|빙츄르|배스킨|도토리|소과당|달콤|달다/, ['cafe', 'painted', 'shop', 'bistro']],
+    [/올리브영|이니스프리|토니모리|홀리카|네이처|스킨|메이크업|뷰러|렌즈|렌즈미|오렌즈|투쿨포|러쉬|로미스토리|퍼퓸|왁싱|스파|피어싱|타투|반지|쥬얼|추얼리|붙임머리|살롱|미니골드|눈썹|브로우/, ['shop', 'clean', 'painted', 'shop']],
+    [/무신사|아디다스|TOPTEN|스니커|뉴에라|에어웨어|에이랜드|플레이그라운드|스탠|스탠다드|팔라스|네버댓|마리떼|아트박스|피규어|토이|가챠|소품|진스|빽바지|클로딩|드레스|컷앤컷|플래그|쇼룸|스토어|레코드|기타|드럼|악기|음반|폰케이스|레드로드/, ['shop', 'shop', 'painted', 'dark']],
+    [/주$|주식|컴퍼니|커뮤니|인터내셔널|홀딩스|매니지|컨설팅|씨앤엘|에프앤|엘앤엘|코퍼|디벨롭|테크|협동조합|디자인|연구소|메디칼|외과|에듀|교육|빌딩|고시텔|원룸|스테이|게스트하우스|호스텔|랩$|웍스|글로벌|경영|상사|여행사|스터디/, ['clean', 'none', 'none']],
+  ],
+  any: ['shop', 'shop', 'painted', 'dark', 'cafe', 'clean', 'none'], blank: ['shop', 'dark', 'clean', 'brick', 'painted', 'clean'],
+  tint: { shop: ['#f3f2ee', '#e6e4df', '#1f2022', '#f0dfe0', '#d8e2e6', '#efe6cf'], painted: ['#e7a6b4', '#4f9fb5', '#d9b765', '#8f84b0', '#c9826f', '#6fa58a', '#f0ede6'], dark: ['#1c1d20', '#2a2c2f', '#33262a', '#20292e'], clean: ['#c9c7c1', '#e2e0da', '#8f9293'] },
+};
 export function draft(w) {
+  const young = hongdae(areaOf(...w.at) || ''), tint = k => young && HONGDAE.tint[k] || TINT[k];
   const base = Math.abs(Math.round(w.at[0] * 7 + w.at[1] * 13)) % 9973, h = (i, k) => rnd(base * .37 + i * 5.1, k), pick = (l, v) => l[Math.floor(v * l.length)], tall = w.top > 32;
   let last = null;
   return w.shops.map((names, i) => {
     let kind = null;
-    for (const n of names) for (const [re, kinds] of RULES) if (!kind && re.test(n)) kind = pick(kinds, h(i, 1));
-    if (!kind && names.length) kind = pick(['shop', 'painted', 'old', 'dark', 'clean', 'none'], h(i, 1));
+    for (const n of names) for (const [re, kinds] of young ? [...HONGDAE.rules, ...RULES] : RULES) if (!kind && re.test(n)) kind = pick(kinds, h(i, 1));
+    if (!kind && names.length) kind = pick(young ? HONGDAE.any : ['shop', 'painted', 'old', 'dark', 'clean', 'none'], h(i, 1));
     // a wide shop runs over the next bay too; other bays without a name keep the game's front or get a plain old one
-    if (!kind) { if (last && h(i, 2) < .45) return { ...last, out: [] }; kind = tall || h(i, 3) < .5 ? 'none' : pick(['old', 'grill', 'shop', 'noodle', 'brick', 'dark'], h(i, 4)); }
+    if (!kind) { if (last && h(i, 2) < .45) return { ...last, out: [] }; kind = tall || h(i, 3) < .5 ? 'none' : pick(young ? HONGDAE.blank : ['old', 'grill', 'shop', 'noodle', 'brick', 'dark'], h(i, 4)); }
     if (kind === 'none') { last = null; return null; }
-    const o = { k: kind, c: pick(TINT[kind], h(i, 5)) }, d = KINDS[kind];
+    const o = { k: kind, c: pick(tint(kind), h(i, 5)) }, d = KINDS[kind];
     let hood = d.hood; if (h(i, 6) < .25) hood = hood ? 'none' : pick(['cloth', 'metal', 'flat'], h(i, 7)); if (hood !== d.hood) o.hood = hood; if (hood && hood !== 'none') o.hc = pick(HC[hood], h(i, 8));
     const out = d.out.filter((_, j) => h(i, 10 + j) < .7); if (h(i, 14) < .25) out.push(pick(['banner', 'tub', 'menu', 'crates', 'deck'], h(i, 15))); o.out = out;
     last = o; return o;

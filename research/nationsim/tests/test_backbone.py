@@ -2915,13 +2915,58 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
             ])
             base = f"http://{host}:{port}"
 
-            # 401 unauthenticated on all 3 new routes
+            # 401 unauthenticated on all routes
             c1, _, _ = _http_req(f"{base}/api/personas/stats")
             self.assertEqual(c1, 401)
+            c1s, _, _ = _http_req(f"{base}/api/personas/sample")
+            self.assertEqual(c1s, 401)
             c2, _, _ = _http_req(f"{base}/api/decision-studio", method="POST", body={})
             self.assertEqual(c2, 401)
             c3, _, _ = _http_req(f"{base}/api/ppi-calibrate", method="POST", body={})
             self.assertEqual(c3, 401)
+
+            # Offline 400 parity on /api/personas/sample (runs BEFORE minds_not_configured!)
+            for bad_ps_q in (
+                "?format=xml",
+                "?format=",
+                "?id=",
+                "?id=__proto__",
+                "?id=../etc",
+                "?extra=1",
+                "?id=kr-p-001&id=kr-p-002",
+                "?id=bad%E2%80%94id",
+                "?id=%FF",
+                "?id=%C0%AF",
+                "?id=%E2%80",
+                "?id=%ED%A0%80",
+                "?id=%ZZ",
+                "?id=kr-p-001%2",
+                "?id=kr-p-001%",
+                "?%ZZ=1",
+            ):
+                st_ps400, _, b_ps400 = _http_req(f"{base}/api/personas/sample{bad_ps_q}", headers=auth_h)
+                self.assertEqual(st_ps400, 400, f"expected offline 400 for {bad_ps_q}, got {st_ps400}: {b_ps400}")
+                self.assertEqual(b_ps400["error"], "bad_request")
+
+            # Raw non-ASCII byte (\xff) and raw ASCII control TAB (\x09) in query string -> offline 400
+            for raw_label, raw_target_bytes in (
+                ("raw_0xff", b"/api/personas/sample?id=\xff"),
+                ("raw_tab", b"/api/personas/sample?id=kr-p-001\x09"),
+            ):
+                with socket.create_connection((host, port), timeout=5.0) as sock:
+                    raw_req = (
+                        b"GET " + raw_target_bytes + b" HTTP/1.1\r\n"
+                        + f"Host: {host}:{port}\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n".encode("ascii")
+                    )
+                    sock.sendall(raw_req)
+                    raw_resp = b""
+                    while True:
+                        chunk = sock.recv(4096)
+                        if not chunk:
+                            break
+                        raw_resp += chunk
+                self.assertTrue(raw_resp.startswith(b"HTTP/1.1 400 "), f"expected offline 400 for {raw_label}, got {raw_resp[:80]!r}")
+                self.assertIn(b"malformed query encoding", raw_resp)
 
             # 413 payload_too_large (> 262144 bytes)
             huge = ('{"pad":"' + "a" * 270000 + '"}').encode("utf-8")
@@ -3000,6 +3045,9 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
             st503_p, _, b503_p = _http_req(f"{base}/api/personas/stats", headers=auth_h)
             self.assertEqual(st503_p, 503)
             self.assertEqual(b503_p["error"], "minds_not_configured")
+            st503_ps, _, b503_ps = _http_req(f"{base}/api/personas/sample?id=kr-p-001&format=prose", headers=auth_h)
+            self.assertEqual(st503_ps, 503)
+            self.assertEqual(b503_ps["error"], "minds_not_configured")
             st503_ds, _, _ = _http_req(f"{base}/api/decision-studio", method="POST", body={"templateId": "seoul_transit_climate_card", "waves": 3}, headers=auth_h)
             self.assertEqual(st503_ds, 503)
             st503_ppi, _, _ = _http_req(f"{base}/api/ppi-calibrate", method="POST", body={"benchmarkCellId": "kmp_generative_ai_use"}, headers=auth_h)
@@ -3018,7 +3066,7 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
         finally:
             close_service(proc_off)
 
-        # 3. Mock upstream mind-service: hostile 200 sanitization (-0.0, banned punct, lone surrogates) & 2xx non-200 -> 503
+        # 3. Mock upstream mind-service: hostile 200 sanitization (-0.0, banned punct, lone surrogates), 404 & 2xx non-200 -> 503
         mock_mode = {"m": "hostile200"}
 
         class MockWave2Mind(http.server.BaseHTTPRequestHandler):
@@ -3045,10 +3093,24 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
                     return self._send(200, payload)
                 if m == "400":
                     return self._send(400, '{"ok":false,"error":"empty_cohort","detail":"코호트\\u2014없음\\ud800"}'.encode("utf-8"))
+                if m == "404":
+                    return self._send(404, '{"ok":false,"error":"not_found","detail":"없음\\u2014\\ud800"}'.encode("utf-8"))
                 if m == "202":
                     return self._send(202, b'{"ok":true}')
                 if m == "empty200":
                     return self._send(200, b"")
+                if m == "ok_false200":
+                    return self._send(200, b'{"ok":false,"error":"soft_fail","estimated":true}')
+                if m == "ok_zero200":
+                    return self._send(200, b'{"ok":0,"estimated":true}')
+                if m == "ok_empty_str200":
+                    return self._send(200, b'{"ok":"","estimated":true}')
+                if m == "ok_null200":
+                    return self._send(200, b'{"ok":null,"estimated":true}')
+                if m == "ok_str_false200":
+                    return self._send(200, b'{"ok":"false","estimated":true}')
+                if m == "ok_missing200":
+                    return self._send(200, b'{"error":"broken"}')
                 return self._send(503, b'{"error":"down"}')
 
             def do_GET(self):
@@ -3079,6 +3141,23 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
                 self.assertNotIn(ch, b["note"])
             self.assertFalse(any(0xD800 <= ord(ch) <= 0xDFFF for ch in b["note"]))
 
+            st_hs, _, b_hs = _http_req(f"{base}/api/personas/sample?id=kr-p-001&format=prose")
+            self.assertEqual(st_hs, 200)
+            self.assertTrue(b_hs["ok"] and b_hs["available"] and b_hs["estimated"])
+            self.assertFalse(b_hs["liveMutated"])
+            self.assertFalse(math.copysign(1.0, b_hs["negZero"]) < 0)
+            for ch in ("\u2013", "\u2014", "\u00b7"):
+                self.assertNotIn(ch, b_hs["note"])
+            self.assertFalse(any(0xD800 <= ord(ch) <= 0xDFFF for ch in b_hs["note"]))
+
+            mock_mode["m"] = "404"
+            st404_ps, _, b404_ps = _http_req(f"{base}/api/personas/sample?id=kr-p-999")
+            self.assertEqual(st404_ps, 404)
+            self.assertEqual(b404_ps["error"], "not_found")
+            self.assertTrue(b404_ps["available"])
+            for ch in ("\u2013", "\u2014", "\u00b7"):
+                self.assertNotIn(ch, b404_ps["detail"])
+
             mock_mode["m"] = "400"
             st400, _, b400 = _http_req(f"{base}/api/decision-studio", method="POST", body={"templateId": "seoul_transit_climate_card", "waves": 2})
             self.assertEqual(st400, 400)
@@ -3090,6 +3169,13 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
                 mock_mode["m"] = bad_m
                 st_b, _, _ = _http_req(f"{base}/api/ppi-calibrate", method="POST", body={"benchmarkCellId": "kmp_generative_ai_use"})
                 self.assertEqual(st_b, 503, f"upstream {bad_m} must return 503")
+                st_bs, _, _ = _http_req(f"{base}/api/personas/sample?id=kr-p-001")
+                self.assertEqual(st_bs, 503, f"upstream {bad_m} on /api/personas/sample must return 503")
+
+            for bad_ok_m in ("ok_false200", "ok_zero200", "ok_empty_str200", "ok_null200", "ok_str_false200", "ok_missing200"):
+                mock_mode["m"] = bad_ok_m
+                st_of, _, _ = _http_req(f"{base}/api/personas/sample?id=kr-p-001")
+                self.assertEqual(st_of, 503, f"upstream 200 {bad_ok_m} on /api/personas/sample must return 503")
         finally:
             close_service(proc_mock)
             ms_mock.shutdown()
@@ -3135,6 +3221,85 @@ class TestBackboneHardeningRegressions(unittest.TestCase):
                 self.assertEqual(b_ps["count"], 360)
                 self.assertEqual(b_ps["sidoCount"], 17)
                 self.assertEqual(b_ps["seoulGuCount"], 25)
+                self.assertEqual(b_ps["schemaVersion"], 2)
+                self.assertLessEqual(b_ps["diskBytes"], 450000)
+                self.assertTrue(b_ps["hasProseNarratives"])
+                self.assertEqual(len(b_ps["modules"]), 7)
+
+                st_s1, _, b_s1 = _http_req(f"{rbase}/api/personas/sample")
+                self.assertEqual(st_s1, 200)
+                self.assertTrue(b_s1["ok"] and b_s1["available"])
+                self.assertEqual(b_s1["id"], "kr-p-001")
+                self.assertEqual(b_s1["format"], "prose")
+                self.assertFalse(b_s1["liveMutated"])
+                self.assertIn("narratives", b_s1["persona"])
+
+                st_s2, _, b_s2 = _http_req(f"{rbase}/api/personas/sample?id=kr-p-002&format=nemotron")
+                self.assertEqual(st_s2, 200)
+                self.assertEqual(b_s2["format"], "nemotron")
+                self.assertEqual(b_s2["persona"]["uuid"], "kr-p-002")
+
+                st_s3, _, b_s3 = _http_req(f"{rbase}/api/personas/sample?id=kr-p-003&format=full")
+                self.assertEqual(st_s3, 200)
+                self.assertEqual(b_s3["format"], "full")
+                self.assertEqual(len(b_s3["persona"]["interview"]["questions"]), 10)
+
+                st_s404, _, b_s404 = _http_req(f"{rbase}/api/personas/sample?id=kr-p-999")
+                self.assertEqual(st_s404, 404)
+                self.assertEqual(b_s404["error"], "not_found")
+
+                # Live malformed / non-UTF-8 percent-encoding -> 400 + valid UTF-8 percent-encoding -> 404/200
+                for bad_live_q in (
+                    "?id=%FF",
+                    "?id=%C0%AF",
+                    "?id=%E2%80",
+                    "?id=%ED%A0%80",
+                    "?id=%ZZ",
+                    "?id=kr-p-001%2",
+                    "?id=kr-p-001%",
+                ):
+                    st_lb, _, b_lb = _http_req(f"{rbase}/api/personas/sample{bad_live_q}")
+                    self.assertEqual(st_lb, 400, f"expected live 400 for {bad_live_q}, got {st_lb}: {b_lb}")
+                    self.assertEqual(b_lb["detail"], "malformed query encoding")
+                for live_raw_label, live_raw_target in (
+                    ("live_raw_0xff", b"/api/personas/sample?id=\xff"),
+                    ("live_raw_tab", b"/api/personas/sample?id=kr-p-001\x09"),
+                ):
+                    with socket.create_connection((r_host, r_port), timeout=5.0) as lsock:
+                        lsock.sendall(
+                            b"GET " + live_raw_target + b" HTTP/1.1\r\n"
+                            + f"Host: {r_host}:{r_port}\r\nConnection: close\r\n\r\n".encode("ascii")
+                        )
+                        lraw = b""
+                        while True:
+                            ch = lsock.recv(4096)
+                            if not ch:
+                                break
+                            lraw += ch
+                    self.assertTrue(lraw.startswith(b"HTTP/1.1 400 "), f"expected live 400 for {live_raw_label}, got {lraw[:80]!r}")
+                    self.assertIn(b"malformed query encoding", lraw)
+
+                # Fragment (#) before '?' must return 200 on live backbone.py
+                with socket.create_connection((r_host, r_port), timeout=5.0) as fsock:
+                    fsock.sendall(
+                        b"GET /api/personas/sample#?id=%FF HTTP/1.1\r\n"
+                        + f"Host: {r_host}:{r_port}\r\nConnection: close\r\n\r\n".encode("ascii")
+                    )
+                    fraw = b""
+                    while True:
+                        ch = fsock.recv(4096)
+                        if not ch:
+                            break
+                        fraw += ch
+                self.assertTrue(fraw.startswith(b"HTTP/1.1 200 "), f"expected live 200 for #?id=%FF, got {fraw[:80]!r}")
+
+                st_lh, _, _ = _http_req(f"{rbase}/api/personas/sample?id=%ED%95%9C%EA%B8%80")
+                self.assertEqual(st_lh, 404)
+                st_lp, _, _ = _http_req(f"{rbase}/api/personas/sample?id=%25FF")
+                self.assertEqual(st_lp, 404)
+                st_la, _, b_la = _http_req(f"{rbase}/api/personas/sample?id=kr-p-001+&format=prose&&")
+                self.assertEqual(st_la, 200)
+                self.assertEqual(b_la["id"], "kr-p-001")
 
                 st_ds, _, b_ds = _http_req(
                     f"{rbase}/api/decision-studio",

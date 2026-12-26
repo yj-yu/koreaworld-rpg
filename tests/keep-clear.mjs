@@ -51,5 +51,25 @@ rebuild([bike(0, STRIP[0]), bike(4, 6), bike(8, 1)]);
 assert.equal(api.meshes[3].count, 3, 'before the pavement was asked');
 api.update(.3, { x: 0, z: 0 });
 assert.equal(api.meshes[3].count, 2, 'the motorbike on the guide strip is gone');
+{ // the posts of traffic signals keep off the strip too: src/traffic/index.js uses the same middle, wide enough for the .3 m foot
+  const { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../src/traffic/index.js', import.meta.url), 'utf8'), m = src.match(/walkEdge\?\.\(mx, mz\) \?\? 9\) - ([\d.]+)\) < ([\d.]+)/);
+  const { STRIP } = await import('../public/app-ext/keep-clear.js');
+  // shades, hydrants, cabinets, bins and exit signs (offRoad in public/app-ext/rooftops.js) step off it by at least half their width
+  const o = readFileSync(new URL('../public/app-ext/rooftops.js', import.meta.url), 'utf8').match(/walkEdge\?\.\(X, Z\) \?\? 9\) - ([\d.]+)\) < ([\d.]+) \+ R/);
+  if (!o || Math.abs(+o[1] - (STRIP[0] + STRIP[1]) / 2) > .001 || +o[2] < (STRIP[1] - STRIP[0]) / 2 - .001) throw new Error('kerbside props may stand on the guide strip');
+  { // bike stations and toilets found on a carriageway go onto paving that holds the whole of them: the search itself, on a street along x
+    const roof = readFileSync(new URL('../public/app-ext/rooftops.js', import.meta.url), 'utf8'), from = roof.indexOf('  const WIDE = {'), to = roof.indexOf('  // Fences in runs along the kerb');
+    if (from < 0 || to < from) throw new Error('ontoPaving is gone');
+    // road for |z| < 10, 6 m of pavement on both sides, a tree at (0, 13)
+    const coll = { kindAt: (x, z) => Math.abs(z) < 10 ? 1 : Math.abs(z) < 16 ? 2 : 0, walkEdge: (x, z) => Math.abs(z) - 10, hits: (p, r) => Math.hypot(p.x, p.z - 13) < r + .2 };
+    const line = { crossing: (x, z) => Math.abs(x) < 4 && z > 0 && z < 11 }, make = c => new Function('line', 'coll', 'meta', 'guidesOf', 'Mcos', 'Msin', 'Mabs', 'd2', roof.slice(from, to) + '\nreturn ontoPaving;')(line, c, { files: ['ddareungi-station'] }, () => [], Math.cos, Math.sin, Math.abs, (a, b, c, d) => (a - c) ** 2 + (b - d) ** 2);
+    const at = make(coll)(0, 0, 0, 2, 0);
+    if (!at || [-.95, 0, .95].some(b => { const e = Math.abs(at[1] + b) - 10; return e < 0 || e > 6 || Math.abs(e - 2.35) < .15 || line.crossing(Math.max(0, Math.abs(at[0]) - 2.7), at[1] + b); }) || Math.hypot(at[0], at[1] - 13) < 1) throw new Error('station at ' + at);
+    if (String(make(coll)(0, 40, 0, 12, 0)) !== '40,12') throw new Error('a station on paving stays');
+    if (make({ ...coll, kindAt: () => 1 })(0, 0, 0, 0, 0) !== null) throw new Error('no paving, no station');
+  }
+  if (!/coll\?\.kindAt\?\.\(mx, mz\) === 1\) return false/.test(src)) throw new Error('signal posts may stand on asphalt');
+  if (!m || +m[1] - +m[2] > STRIP[0] - .15 || +m[1] + +m[2] < STRIP[1] + .15) throw new Error('signal posts may stand on the guide strip');
+}
 console.log('PASS keep-clear');
 process.exit(0);

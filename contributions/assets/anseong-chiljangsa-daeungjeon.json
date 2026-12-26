@@ -1,0 +1,19 @@
+{
+  "id": "anseong-chiljangsa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Chiljangsa Temple, Anseong (안성 칠장사 대웅전)",
+  "files": [
+    "models/heroes/anseong-chiljangsa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.397541,
+    37.026584
+  ],
+  "notes": "Documented: rebuilt in 1790, moved in 1828, three bays by three, bracket sets on front and rear only, gable roof on five purlins, natural logs for the inner and corner columns, old stonework of terrace, steps and column bases (Korea Heritage Service open API, https://www.khs.go.kr, record 12|0020360000000|31); nine steps in the middle, doors in all front bays, the front bay of each side and the middle of the rear, turned bases with two round steps under the front columns (https://encykorea.aks.ac.kr/Article/E0058526). Place and heading follow the mapped outline of 12 x 5 m at the official point; the ground falls away to the east by south-east, which is taken as the front although the literature says south. That outline is too shallow for three bays, so the depth of 6.6 m is an estimate and the body is moved .9 m forward. From the official photographs by eye: bare grey timber, white plaster, raw plank gables, scroll ended cheeks, two pairs of banner stones. Estimated: bay widths, heights, bend of the logs, stone sizes. The strokes on the boards are not the real letters."
+}

@@ -154,6 +154,7 @@ export function speedCard(W = window) {
     if (got && Object.keys(state.results).length < 2 && save({ ...state, at: Date.now() })) {
       const q = new URLSearchParams(W.location.search);
       for (const k of ['tier', 'time', 'gpu', 'meter']) q.delete(k);
+      W.__koopGo?.(); // 사람이 재기를 눌렀다 (index.html)
       W.location.href = pages(W.location.pathname) + (q.size ? '&' + q : '');
       return;
     }

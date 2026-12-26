@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { checkShopAge } from './helpers/shop-age-panel.mjs';
 import { hoursFor, subKind } from '../public/lib/shop-hours.js';
+import { VISIT_ER, erWon } from '../public/lib/er-copay.js';
 const J = JSON.parse(readFileSync(new URL('../public/data/city-interact.json', import.meta.url)));
 const kindOf = name => J.shop.find(([, re]) => re && new RegExp(re, 'i').test(name))?.[0];
 assert.equal(kindOf('올리브영 신촌점'), 'beauty'); assert.equal(kindOf('미소화장품'), 'beauty');
@@ -402,11 +403,11 @@ console.log('small-shops OK');
   for (const k of ['grocer', 'flower']) assert.ok(J.notFood.includes(k), k);
   console.log('small-shops market2 OK');
 }
-// 큰 병원(byName er): 따로 메뉴, 경증 응급실 본인부담 90 %(2024-09), 검진과 독감 접종은 그대로
+// 큰 병원(byName er): 따로 메뉴, 응급실 값은 lib/er-copay.js, 검진과 독감 접종은 그대로
 {
   assert.equal(subKind('hosp', J, 'OO대학교병원'), 'er');
   const m = Object.fromEntries(J.menu.er.map(([n, v]) => [n, v]));
-  assert.ok(Object.keys(m).some(n => /응급실.*90 %/.test(n) && m[n] >= 130000 && m[n] <= 220000));
+  assert.equal(m[VISIT_ER], erWon(3, { mild: true })); assert.deepEqual([erWon(1, { mild: true }), erWon(2, { mild: true })], [220000, 100000], '권역, 지역센터의 경증 90 %');
   assert.ok(m[J.checkup.name] === 0 && J.menu.er.every(([n]) => en[n]));
   assert.match(J.erInfo.note, /2024-09-13/);
   console.log('small-shops er OK');

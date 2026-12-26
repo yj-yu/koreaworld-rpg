@@ -6,6 +6,9 @@ const N = 32, PER = 4, HALF = .4 * LOT_CELL * LOT_CELL;
 // Their squares get material 3 (terrain.1.glsl). Only ground painted as paving shows it, the earth around does not.
 const ROUGH = new Set(['-2,-11', '-1,-11', '9,-12', '9,-11', '12,-12', '12,-11', '-3,0', '-3,1']);
 
+// Yards painted as earth (cover 34), which the shader reads only where the share of sand is above nothing. Reach in metres.
+const EARTH = { 'palace-hanok-namsangol': 230, 'palace-temple-mitasa': 130 };
+
 const inside = (x, z, P) => {
   let on = false;
   for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if ((P[i + 1] > z) !== (P[j + 1] > z) && x < (P[j] - P[i]) * (z - P[i + 1]) / (P[j + 1] - P[i + 1]) + P[i]) on = !on;
@@ -39,9 +42,8 @@ export function layLots(lotGrid, tx, tz, list = [], roads = [], known, sites = [
   // Modelled landmarks are not in the list of footprints. The plaza round one is taken as paved stone, the courts of palaces, shrines
   // and tombs as sand of weathered granite, and hanok quarters as small blocks. All three are estimates by the kind of place.
   for (const { id, x, z, r, poly } of sites) {
-    // The yards of Namsangol are painted as earth (cover 34), which the shader reads only where the share of sand is above nothing.
-    if (id === 'palace-hanok-namsangol') {
-      for (let q = 0; q < PER * PER; q++) if (Math.hypot(tx * 500 + (q % PER + .5) * LOT_CELL - x, tz * 500 + ((q >> 2) + .5) * LOT_CELL - z) < 230) sand[q] = Math.max(sand[q], .08);
+    if (EARTH[id]) {
+      for (let q = 0; q < PER * PER; q++) if (Math.hypot(tx * 500 + (q % PER + .5) * LOT_CELL - x, tz * 500 + ((q >> 2) + .5) * LOT_CELL - z) < EARTH[id]) sand[q] = Math.max(sand[q], .08);
       continue;
     }
     const hanok = /-hanok-(?!street|namsangol)/.test(id), old = /^(palace|hanyang|kr)-/.test(id), R = hanok ? 190 : r * (old ? 1 : 1.6);

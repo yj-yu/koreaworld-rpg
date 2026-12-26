@@ -176,16 +176,17 @@ PIANO 인지 제어기 요약 (`Arm B`, 120명, 24주, 중반 폭염 브리핑 �
 | `housing_bok_rate_divergence` (주거, 가계부채, 24주) | `8 / 8` | 기준금리 `+1.5%p` 인상: 서울 전세 `-0.0601 +/- 0`, 월세 `+0.0458 +/- 0.0001`, 분화폭 `+10.5967 +/- 0.0047 pp`, 전환율 `+0.67%p`, 월세화 `+3.82%p`, 가계 DSR `+2.52 +/- 0.0082%p`, 청년 RIR `+3.95%p`; 공급+균형 완화: 청년 RIR `-4.7433 +/- 0.0047%p`, 서울-비수도권 RIR 격차 `-4.7333 +/- 0.0047 pp` | `1964.42` |
 | `transit_strike_port_logistics` (교통, 국가물류, 3주) | `8 / 8` | 파업+항만차질 충격: 서울 지하철 혼잡 `+33.44%p`, 버스 `+27.63%p`, 부산항 물동량 `-29.37`, 체류 `+5.26일`, KTX 정시율 `-16.71%p`, 공급망 회복력 `-71.4`; 재택+교통+SOC 완화: 지하철 혼잡 `-20.94%p`, 버스 `-16.87%p`, 항만 물동량 `+3.32`, 공급망 회복력 `+5.55` | `457.7` |
 
-### 9. [모형 추정 / Model Estimate] Round 13 소셜 월드 모델 벤치마크(`bench:swm`) 및 논문 프로토콜(`paper:artifacts`)
+### 9. [모형 추정 / Model Estimate] Round 13~14 소셜 월드 모델 벤치마크(`bench:swm`), Compact v2 페르소나 및 논문 프로토콜(`paper:artifacts`)
 
-재현 명령: `npm run bench:swm -- --json` (`configHash = 82886cdf09a4a234`, `4,825 ms`, `allGatesPassed = true`) 및 `npm run paper:artifacts -- --json` (`configHash = 5ae3bb6a81839509`, 프로토콜 해시 `a8102609f8220a1f`, `22,131 ms`, `allPassed = true`, 클라이언트 영향 `0 B`).
+재현 명령: `npm run personas:check` (`koop-kr-deep-personas/2`, `342,584 B`, `951.6 B/인`, v1 `1,208,196 B` 대비 `71.64%` 절감, `uniqueProseCount = 360`, `pgmViolations = 0`), `npm run bench:swm -- --json` (`configHash = 82886cdf09a4a234`, `5,044 ms`, `allGatesPassed = true`), `npm run paper:artifacts -- --json` (`configHash = 5ae3bb6a81839509`, 프로토콜 해시 `a8102609f8220a1f`, `22,903 ms`, `allPassed = true`, 클라이언트 영향 `0 B`).
 
 | 평가 영역 (`estimated: true`, 3시드 `[2026, 2027, 2028]`) | 게이트 | 핵심 검증 결과 |
 | --- | --- | --- |
-| 4단계 페르소나 접지 상승 (5대 왜곡 + Cronbach alpha) | 통과 (`4/4` 단조) | `empty` (`MAE 0.7303`, `SDratio 0.2451`, `alpha 0.0044`, `BR 0/3`) -> `demographic_only` (`0.6068`, `0.4013`, `0.7376`, `0/3`) -> `interview_only` (`0.4071`, `0.7253`, `0.9419`, `2/3`) -> `full` (`0.2598`, `0.9511`, `0.9741`, `3/3`, 미끼 효과 `+9.54 pp`) |
+| 모듈형 Compact v2 페르소나 코퍼스 (`360명`) | 통과 (`<= 450 KB`) | `1,208,196 B -> 342,584 B` (`-71.64%`, `951.6 B/인`), KOSIS TVD `0.00296` / `0.00601`, 3종 한국어 줄글 `persona` `360/360` 고유, PGM 위반 `0`건 |
+| 4단계 페르소나 접지 상승 (5대 왜곡 + Cronbach alpha) | 통과 (`4/4` 단조) | `empty` (`MAE 0.7150`, `SDratio 0.2501`, `alpha 0.0044`, `BR 0/3`) -> `demographic_only` (`0.5990`, `0.4051`, `0.7283`, `0/3`) -> `interview_only` (`0.4106`, `0.7116`, `0.9349`, `2/3`) -> `full` (`0.2610`, `0.9439`, `0.9726`, `3/3`, 미끼 효과 `+9.47 pp`) |
 | `O(1)` 분포 우선 보정 (`N = 360`) | 통과 | 최빈값 붕괴 `0.5871 -> 0.9759` (`TVD 0.0017`), 원시 VS 과분산 `1.6330 -> 0.9733` (`TVD 0.0021`) |
 | PPI++ 대체 가능성 및 2024->2025 시계열 드리프트 | 통과 | 삶의 만족도 `6.4` 기준 `5%`/`10%`/`20%` 표본 절감 `63.13%`/`58.75%`/`51.76%` (`95%` 커버리지 `0.9556~0.9639`); 한국미디어패널 생성형 AI(`+17.9 pp`) 및 숏폼(`+16.9 pp`) `high` 드리프트 경보 감지 |
-| 의사결정 스튜디오 (Wave 1 vs Wave 8, `liveMutated=false`) | 통과 | 서울 기후동행카드(`n=67`) `W1 +38.34 pp -> W8 +98.61 pp` (`+60.27 pp` 증폭); 외식 가격/프로모션(`n=360`) `W1 -7.77 pp -> W8 -3.53 pp` (`+4.24 pp` 완화) |
+| 의사결정 스튜디오 (Wave 1 vs Wave 8, `liveMutated=false`) | 통과 | 서울 기후동행카드(`n=67`) `W1 +35.62 pp -> W8 +98.18 pp` (`+62.56 pp` 증폭); 외식 가격/프로모션(`n=360`) `W1 -7.12 pp -> W8 -2.97 pp` (`+4.15 pp` 완화) |
 | 도시 및 국가 4대 반사실 프로토콜 (`E1`~`E4`, 8분기) | `40 / 40` 통과 | 평균 활성 결합 분기 `7.75 / 8`, `E1` 지하철 `-19.74 pp` 및 6주 `R_eff -0.062`, `E2` 완충 청년 RIR `-4.83 pp`, `E3` 전국 TFR `+0.0480` 및 소멸위험 `-2곳`, `E4` 복합위기 전력예비율 `+6.69 pp` 및 ILI `-33.43` |
 
 전체 상세 표와 학술 프로토콜은 [SOCIAL-WORLD-MODEL-2026.md](SOCIAL-WORLD-MODEL-2026.md), [PAPER-FOUNDATION-KO-OP.md](PAPER-FOUNDATION-KO-OP.md), [REAL-WORLD-APPLICATIONS.md](REAL-WORLD-APPLICATIONS.md)에 수록되어 있습니다.
@@ -363,16 +364,17 @@ Across seeds `[2026, 2027, 2028]` at rolling origins `t0 = 4, 8, 12, 16, 20` (`5
 | `housing_bok_rate_divergence` (24w hike & relief) | `8 / 8` | `+1.5pp` BOK hike: Seoul Jeonse `-0.0601 +/- 0`, Wolse `+0.0458 +/- 0.0001`, divergence `+10.5967 +/- 0.0047 pp`, conversion `+0.67%p`, Wolse share `+3.82%p`, DSR `+2.52 +/- 0.0082%p`, youth RIR `+3.95%p`; Supply + balance relief: youth RIR `-4.7433 +/- 0.0047%p`, Seoul-non-capital RIR gap `-4.7333 +/- 0.0047 pp` | `1964.42` |
 | `transit_strike_port_logistics` (3w disruption) | `8 / 8` | Stress: Seoul subway crowding `+33.44%p`, bus `+27.63%p`, Busan port throughput `-29.37`, dwell `+5.26 d`, KTX reliability `-16.71%p`, supply-chain resilience `-71.4`; WFH+transit+SOC mitigation: subway crowding `-20.94%p`, bus `-16.87%p`, port throughput `+3.32`, resilience `+5.55` | `457.7` |
 
-### 9. [Model Estimate] Round 13 Social World Model Benchmark (`bench:swm`) and Paper Protocol (`paper:artifacts`)
+### 9. [Model Estimate] Round 13 to 14 Social World Model Benchmark (`bench:swm`), Compact v2 Personas, and Paper Protocol (`paper:artifacts`)
 
-Reproduction commands: `npm run bench:swm -- --json` (`configHash = 82886cdf09a4a234`, `4,825 ms`, `allGatesPassed = true`) and `npm run paper:artifacts -- --json` (`configHash = 5ae3bb6a81839509`, protocol hash `a8102609f8220a1f`, `22,131 ms`, `allPassed = true`, `0 B` browser client impact).
+Reproduction commands: `npm run personas:check` (`koop-kr-deep-personas/2`, `342,584 B`, `951.6 B/persona`, `71.64%` reduction vs v1 `1,208,196 B`, `uniqueProseCount = 360`, `pgmViolations = 0`), `npm run bench:swm -- --json` (`configHash = 82886cdf09a4a234`, `5,044 ms`, `allGatesPassed = true`), and `npm run paper:artifacts -- --json` (`configHash = 5ae3bb6a81839509`, protocol hash `a8102609f8220a1f`, `22,903 ms`, `allPassed = true`, `0 B` browser client impact).
 
 | Evaluation Pillar (`estimated: true`, 3 Seeds `[2026, 2027, 2028]`) | Gate | Verified Headline Result |
 | --- | --- | --- |
-| 4-Tier Persona Grounding Progression (5 Distortions + Cronbach Alpha) | PASS (`4/4` monotonic) | `empty` (`MAE 0.7303`, `SDratio 0.2451`, `alpha 0.0044`, `BR 0/3`) -> `demographic_only` (`0.6068`, `0.4013`, `0.7376`, `0/3`) -> `interview_only` (`0.4071`, `0.7253`, `0.9419`, `2/3`) -> `full` (`0.2598`, `0.9511`, `0.9741`, `3/3`, decoy lift `+9.54 pp`) |
+| Modular Compact v2 Persona Corpus (`360` Citizens) | PASS (`<= 450 KB`) | `1,208,196 B -> 342,584 B` (`-71.64%`, `951.6 B/persona`), KOSIS TVD `0.00296` / `0.00601`, 3-facet Korean prose `persona` `360/360` unique, `0` PGM violations |
+| 4-Tier Persona Grounding Progression (5 Distortions + Cronbach Alpha) | PASS (`4/4` monotonic) | `empty` (`MAE 0.7150`, `SDratio 0.2501`, `alpha 0.0044`, `BR 0/3`) -> `demographic_only` (`0.5990`, `0.4051`, `0.7283`, `0/3`) -> `interview_only` (`0.4106`, `0.7116`, `0.9349`, `2/3`) -> `full` (`0.2610`, `0.9439`, `0.9726`, `3/3`, decoy lift `+9.47 pp`) |
 | `O(1)` Distribution-First Calibration (`N = 360`) | PASS | Modal collapse `0.5871 -> 0.9759` (`TVD 0.0017`); raw VS overshoot `1.6330 -> 0.9733` (`TVD 0.0021`) |
 | PPI++ Substitutability and 2024 to 2025 Temporal Drift | PASS | Life satisfaction `6.4` (`5%`/`10%`/`20%`): human sample savings `63.13%`/`58.75%`/`51.76%` (`95%` coverage `0.9556 to 0.9639`); Korea Media Panel GenAI (`+17.9 pp`) and short-form video (`+16.9 pp`) flagged `high` drift |
-| Decision Studio (Wave 1 vs Wave 8, `liveMutated=false`) | PASS | Seoul Climate Card (`n=67`) `W1 +38.34 pp -> W8 +98.61 pp` (`+60.27 pp` amplified); dining price/promo (`n=360`) `W1 -7.77 pp -> W8 -3.53 pp` (`+4.24 pp` dampened) |
+| Decision Studio (Wave 1 vs Wave 8, `liveMutated=false`) | PASS | Seoul Climate Card (`n=67`) `W1 +35.62 pp -> W8 +98.18 pp` (`+62.56 pp` amplified); dining price/promo (`n=360`) `W1 -7.12 pp -> W8 -2.97 pp` (`+4.15 pp` dampened) |
 | City and National 4-Experiment Paper Protocol (`E1` to `E4`, 8 Branches) | `40 / 40` PASS | Mean coupled active branches `7.75 / 8`; `E1` subway `-19.74 pp` and 6w `R_eff -0.062`; `E2` shield youth RIR `-4.83 pp`; `E3` national TFR `+0.0480` and extinction-risk `-2` units; `E4` compound-crisis grid reserve `+6.69 pp` and ILI `-33.43` |
 
 Full verbatim tables and methodological disclosures are documented in [SOCIAL-WORLD-MODEL-2026.md](SOCIAL-WORLD-MODEL-2026.md), [PAPER-FOUNDATION-KO-OP.md](PAPER-FOUNDATION-KO-OP.md), and [REAL-WORLD-APPLICATIONS.md](REAL-WORLD-APPLICATIONS.md).

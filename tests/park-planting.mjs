@@ -77,6 +77,11 @@ assert.deepEqual(rv.out.trees, [given[0], given[2]], 'only the given trees that 
 // estate lawn lies in the terrain wherever plain ground was listed
 assert.match((await import('node:child_process')).execFileSync(process.execPath, ['scripts/paint-estate-green.mjs', '--check'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }), / 0 points/);
 assert.match((await import('node:child_process')).execFileSync(process.execPath, ['scripts/paint-park-lawn.mjs', '--check'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }), / 0 points/);
+// The ground beside the park paths is green, not paving (paint-path-green-seoul.py): the wooded bank of Seokchon Lake, x, z in metres.
+{
+  const { decodeTerrainTile } = await import('../src/chunk-format.js'), b = (await import('node:fs')).readFileSync(new URL('../public/chunks/height_10_6.bin', import.meta.url)), t = decodeTerrainTile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  for (const [x, z] of [[10790, 6250], [10810, 6240], [10760, 6270], [10650, 6300]]) assert.equal(t.cover[Math.round((z - t.z0) / t.cell) * t.n + Math.round((x - t.x0) / t.cell)] > 0, true, `paving in the park at ${x}, ${z}`);
+}
 // the new estates have at least the estimated share of planted ground
 assert.match((await import('node:child_process')).execFileSync(process.execPath, ['scripts/fill-estate-green.mjs', '--check'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }), / 0 points/);
 // Apartment estates: beds and trees only on the measured ground, the same every time, and nothing of a wide park

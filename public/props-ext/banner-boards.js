@@ -293,7 +293,8 @@ export function createBannerBoards({ THREE }, scene) {
     boxes.set('banner-boards', BM, BC, nb);
     mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
     if (n && !mesh.parent && sent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
-    scene.userData.bannerBoards = { boards: placed.length, trees: nt, last: placed.slice(0, 6) };
+    scene.userData.bannerBoards = { boards: placed.length, trees: nt, last: placed.slice(0, 6),
+      posts: colls.map(c => ({ x: (c.x0 + c.x1) / 2, z: (c.z0 + c.z1) / 2 })) }; // kerb planters keep clear of them (app-ext/rooftops.js)
     return !cold;
   }
   const tick = setInterval(() => {

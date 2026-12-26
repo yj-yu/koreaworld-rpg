@@ -15,6 +15,7 @@
 //   data, so all positions are estimates.
 //   Drawing: fences one instanced mesh, signs one, markings one (+3 draw calls only near a school). Fence panels and sign posts are
 //   solid (rotated boxes in the collider extra list). Out of the main bundle (public/props-ext, loaded by sign-extras.js).
+import { watchZones } from '../lib/school-zones.js';
 import { restCanvas } from '../lib/canvas-rest.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
 import { groundFill, groundSnow, GROUND_NIGHT } from './road-covers.js';
@@ -155,7 +156,8 @@ export function createSchoolZone({ THREE }, scene) {
   let Z = [], fence = null, sign = null, levels = [], mark = null, key = '', dead = 0, colls = [], more = 0;
   // take this module's colliders out of the shared list in one pass (same order as splicing them one by one)
   const drop = (ex, cs) => { if (!cs.length) return; const S = new Set(cs); let j = 0; for (let i = 0; i < ex.length; i++) if (!S.has(ex[i])) ex[j++] = ex[i]; ex.length = j; };
-  fetch(new URL('data/school-zones.json', document.baseURI)).then(r => r.json()).then(a => { Z = a; key = ''; }, () => {});
+  // Seoul first, the rest of the country once the player is there (lib/school-zones.js): the list only grows, so indices stay good
+  const unwatch = watchZones(a => { Z = a; key = ''; });
   const box = (cx, cz, ux, uz, hl, hw, top) => {
     const pts = new Float32Array(8);
     [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], i) => { pts[i * 2] = cx + ux * a * hl - uz * b * hw; pts[i * 2 + 1] = cz + uz * a * hl + ux * b * hw; });
@@ -344,7 +346,7 @@ totalEmissiveRadiance += ${GROUND_NIGHT('diffuseColor.rgb')};`);
   return {
     get count() { return [fence?.count || 0, sign?.count || 0, mark?.count || 0]; },
     dispose() {
-      dead = 1; clearInterval(tick);
+      dead = 1; clearInterval(tick); unwatch();
       const ex = G()?.streamer?.collider?.extra;
       if (ex) drop(ex, colls);
       for (const l of levels) l.dispose();

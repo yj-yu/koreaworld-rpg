@@ -1,0 +1,19 @@
+{
+  "id": "wanju-hwaamsa-geungnakjeon",
+  "kind": "landmark",
+  "name": "Geungnakjeon Hall of Hwaamsa Temple, Wanju (완주 화암사 극락전)",
+  "files": [
+    "models/heroes/wanju-hwaamsa-geungnakjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.28716,
+    36.06642
+  ],
+  "notes": "Documented: three by three bays, gable roof, bracket sets on and between the posts, built in 1605, the only ha-ang (lever arm) structure in Korea. Survey report of 1978 (https://koreascience.kr/article/JAKO197954058411283.pdf): bays of 3.12, 3.69 and 3.12 m by 1.58, 3.08 and 1.58 m, rubble base of about 75 cm, posts about 60 cm thick and 10 cheok tall, two outer bracket steps of 31 cm, levers reaching 67.5 cm further, front eave about 3 m and rear eave about 2.5 m, dragon heads on the front levers only, levers cut plain at the back. Lattice doors of three, four and three leaves (https://encykorea.aks.ac.kr/Article/E0064752). Name on three boards as in the photographs. Estimated: heading, taken from the official points of this hall and of Uhwaru south of it, because no outline is mapped; roof height, one or two bracket sets between posts, gable overhang, court and its retaining wall, steps, colours, strokes of the letters. Source of the documented facts: Korea Heritage Service open API (https://www.khs.go.kr), record 11|0003160000000|35, compared by eye with its photographs."
+}

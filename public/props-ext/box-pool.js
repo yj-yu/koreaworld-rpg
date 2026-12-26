@@ -3,10 +3,13 @@
 //   (market-gates-seoul.js). Each user hands over its own matrices and colours under a key; the pool copies them into one mesh on
 //   the next frame, so these details cost one draw call (and one shadow draw) together instead of one each (phone budget 120).
 //   box-surface.js draws tubes, fans and brick piers on the boxes that stand for them.
+//   The picture reads only the boxes near the view (view-cull.js); the sun's
+//   shadow those in reach of its map (thinShadow). Other cameras and WebGPU draw all of them.
 //   Colours are linear RGB, as Color.setRGB would store them. Out of the main bundle (public/props-ext).
 const MAX = 32000;
 import { wearProp } from '../app-ext/prop-wear.js';
 import { boxSurface } from './box-surface.js';
+import { cullToView, thinShadow } from './view-cull.js';
 export function boxPool(THREE, scene) {
   let P = scene.userData.boxPool;
   if (P) { P.refs++; return P; }
@@ -16,6 +19,12 @@ export function boxPool(THREE, scene) {
   // Writes can be coalesced before a draw. Keep the previous dirty span
   // until Three has actually uploaded it, including the first allocation.
   for (const a of [mesh.instanceMatrix, mesh.instanceColor]) { a.onUpload(() => a.clearUpdateRanges()); a.keepsArray = true; }
+  // half the size of a turned box along the axes of the world: half of the sum of its edges there
+  const cull = cullToView(scene, mesh, { count: () => mesh.count, boxOf(i, b) {
+    const A = mesh.instanceMatrix.array, o = i * 16;
+    for (let q = 0; q < 3; q++) { const h = (Math.abs(A[o + q]) + Math.abs(A[o + 4 + q]) + Math.abs(A[o + 8 + q])) / 2; b[q] = A[o + 12 + q] - h; b[q + 3] = A[o + 12 + q] + h; }
+  } });
+  const shade = thinShadow(scene, mesh);
   const parts = new Map();
   let raf = 0;
   const flush = () => {
@@ -36,7 +45,7 @@ export function boxPool(THREE, scene) {
       p.used = k;
       n += k;
     }
-    mesh.count = n;
+    mesh.count = n; cull.changed(); shade.changed();
     if (last > first) for (const a of [mesh.instanceMatrix, mesh.instanceColor]) {
       const prev = a.updateRanges[0];
       const start = Math.min(first * a.itemSize, prev?.start ?? Infinity);
@@ -68,7 +77,7 @@ export function boxPool(THREE, scene) {
     get count() { return mesh.count; },
     release() {
       if (--P.refs > 0) return;
-      cancelAnimationFrame(raf); mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose?.();
+      cancelAnimationFrame(raf); cull.dispose(); shade.dispose(); mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose?.();
       delete scene.userData.boxPool;
     },
   };

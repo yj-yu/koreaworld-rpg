@@ -1,0 +1,19 @@
+{
+  "id": "everland-columbus",
+  "kind": "landmark",
+  "name": "Everland Columbus Adventure (에버랜드 콜럼버스 대탐험)",
+  "files": [
+    "models/heroes/everland-columbus.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.199333,
+    37.294514
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/flat-rides.mjs, moving parts by movers.mjs in the same folder. Two ships of 1998, height 33 m, 120 riders each: https://coasterpedia.net/wiki/Columbus_Adventure_(Everland); swing up to 75 degrees: https://coaster.cloud/en/attractions/f13e76a2-columbus-adventure. The three trestles, their direction, the red quay and the winding ramp follow the satellite picture (Esri World Imagery, viewed only). Estimates: height of the axle, hulls, masts, rows of seats drawn, colours and lights. No logos or lettering."
+}

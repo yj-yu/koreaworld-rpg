@@ -2,8 +2,8 @@
 // 부르는 곳: traffic-ext/ambulance.js. 방의 모양은 er-build.js, 걷기와 카메라와 사람들은 stay-room.js가 맡는다.
 //   arrive({ base, at, by })   base { name, x, z, grade }. at: 내린 자리 [x, z], 없으면 병원 앞으로 옮긴다. by: 'ambulance' | 'heli' | 'walk'.   covered(): 화면이 가려진 때 한 번
 //   admit(entry, base)         구급차가 데려간 시민. 그 병원 응급실 침대에 한동안 누워 있다
-// 병원비: 국민건강보험을 적용한 뒤 본인이 내는 평균(보건복지부 2024년 발표를 바탕으로 한 어림값). 권역응급의료센터 13만 원, 지역응급의료센터 6만 원.
-//   지역응급의료기관 4만 원은 추정. 119 구급차는 실제처럼 돈을 받지 않는다. 지갑이 모자라면 응급의료비 대지급 제도처럼 나라가 먼저 내고 다음에 갚는다.
+// 병원비: 등급과 증상에 따라 lib/er-copay.js. 실려 왔거나 체력이 SERIOUS 아래면 무거운 증상, 걸어 들어와 가볍게 다친 곳을 보이면 가벼운 증상(추정).
+//   119 구급차는 실제처럼 돈을 받지 않는다. 지갑이 모자라면 응급의료비 대지급 제도처럼 나라가 먼저 내고 다음에 갚는다.
 // 내지 않고 그냥 나갈 수도 있다: 범죄라 수배 ★ 하나가 붙고, 안 낸 돈은 밀린 병원비로 남는다. 돈이 모자란 사람은 해당하지 않는다(위처럼 창구에서 처리하고 나간다).
 // 치료 시간과 회복은 놀이를 위해 몇십 초로 줄였다(실제 응급실에는 보통 몇 시간 머문다).
 import { buildEr, BEDS, BED_Y, DOOR, DESK, TRIAGE, HUB, SEATS } from './er-build.js';
@@ -11,20 +11,24 @@ import { openStay } from './stay-room.js';
 import { doorway } from './building-door.js';
 import { citizenAvatar } from '../npc/citizen-avatar.js';
 import { logSpend } from '../lib/spend-log.js';
+import { GRADES, erWon, gradeNo } from '../lib/er-copay.js';
+import { onLivelihood } from '../god/body.js';
 
 const { PI, hypot, min, max, atan2, round, sin, cos } = Math;
 const G = () => globalThis.__game;
 const DEBT = 'seoulworld-rpg.er-debt.v1', STAYS = 15 * 60e3; // 데려온 시민이 침대에 머무는 시간(ms, 추정)
 const LOOK = 11, CURE = 13, EDGE = 2.6;                     // 진찰, 처치, 침대에 걸터앉은 시간(초)
-export const FEE = { '권역응급의료센터': 130000, '지역응급의료센터': 60000, '지역응급의료기관': 40000, '응급의료시설': 40000 };
+export const SERIOUS = 40;                                  // 이 체력 아래로 걸어 들어오면 무거운 증상(추정)
 /** 거점 자료의 등급(1~4)이나 이름을 등급 이름으로 */
-export const rankOf = grade => { const L = Object.keys(FEE); return L[grade - 1] || L.find(k => String(grade || '').includes(k)) || L[2]; };
-export const feeOf = grade => FEE[rankOf(grade)];
+export const rankOf = grade => GRADES[gradeNo(grade) - 1];
+/** 걸어 들어온 사람은 체력으로, 실려 온 사람은 늘 무거운 증상으로 본 병원비 */
+export const feeOf = (base, { sick = false, hp = 100, who = null } = {}) => erWon(base?.grade, { mild: !sick && hp >= SERIOUS, age: +who?.age, aid: !!who && onLivelihood(who), name: base?.name });
 /** 지갑 b원에서 f원과 밀린 돈 d원을 낸다: { pay 지금 내는 돈, owe 나라가 먼저 내고 남는 빚 } */
 export const settle = (b, f, d = 0) => { const pay = max(0, min(f + d, Math.floor(b) || 0)); return { pay, owe: f + d - pay }; };
 const debt = v => { try { if (v === undefined) return max(0, +localStorage.getItem(DEBT) || 0); v > 0 ? localStorage.setItem(DEBT, String(v)) : localStorage.removeItem(DEBT); } catch {} return 0; };
 const UNPAID = '병원비를 내지 않고 나감';
 const PAY = [DESK.x, DESK.z - .75];
+const me = () => { const n = G()?.npc; return (typeof n === 'function' ? n() : n)?.life?.n || null; };
 const won = n => n.toLocaleString('ko-KR') + '원';
 
 // ---- 옷차림(추정): 의사는 수술복 위에 흰 가운, 간호사는 수술복, 원무과는 셔츠에 이름표 ----
@@ -118,10 +122,10 @@ export function createEr({ dispatch = null, toast = null } = {}) {
     const waiting = [0, 4].map((k, i) => { const [x, z, yaw] = SEATS[k], id = `er-wait-${seed}-${i}`, m = put(id, look => plain(look, id, 26 + seedOf(id) % 50), x, z, yaw); fix(m, x, 0, z, yaw); m.n.pose.sit = true; m.n.pose.st = { seatHeight: .46 }; return m; });
 
     // ---- 순서: 'look' 진찰, 'cure' 처치, 'edge' 걸터앉기, 'free' 걸어 다니기 ----
-    J = { phase: sick ? 'look' : 'free', t: 0, due: sick ? feeOf(base.grade) : 0, paid: !sick, hp0: CA()?.hp('player') ?? 100, cured: false, busy: false }; s.job = J;
+    J = { phase: sick ? 'look' : 'free', t: 0, due: sick ? feeOf(base, { sick, who: me() }) : 0, paid: !sick, hp0: CA()?.hp('player') ?? 100, cured: false, busy: false }; s.job = J;
     const next = phase => { J.phase = phase; J.t = 0; };
     const cured = () => { if (J.cured) return; J.cured = true; heal(100); toast?.('🏥 치료가 끝났어요. 수납 창구에서 병원비를 내고 나가세요'); };
-    function begin() { J.hp0 = CA()?.hp('player') ?? 100; J.due = feeOf(base.grade); J.paid = J.cured = false; next('look'); }
+    function begin() { J.hp0 = CA()?.hp('player') ?? 100; J.due = feeOf(base, { hp: J.hp0, who: me() }); J.paid = J.cured = false; next('look'); }
     async function pay(out) {
       if (J.busy) return; J.busy = true;
       try {
@@ -167,7 +171,7 @@ export function createEr({ dispatch = null, toast = null } = {}) {
       if (s.near(DOOR[0], DOOR[1], 1.5)) return J.paid ? s.offer({ title: base.name, button: '밖으로 나가기', run: exit }) : s.offer({ title: '아직 병원비를 내지 않았어요', line: `본인 부담 ${won(total)}`, button: '내고 나가기', run: () => pay(true), alt: { button: '그냥 나가기 ★', run: skipBill } });
       if (s.near(...PAY, 1.2)) {
         if (!J.paid) return s.offer({ title: '접수 수납', line: `본인 부담 ${won(total)}`, button: '병원비 내기', run: () => pay(false) });
-        if (hp < 95) return s.offer({ title: '접수 수납', line: `다친 곳을 치료받을 수 있어요. 본인 부담 ${won(feeOf(base.grade))}`, button: '진료받기', run: again });
+        if (hp < 95) return s.offer({ title: '접수 수납', line: `다친 곳을 치료받을 수 있어요. 본인 부담 ${won(feeOf(base, { hp, who: me() }))}`, button: '진료받기', run: again });
         if (debt() > 0) return s.offer({ title: '접수 수납', line: `밀린 병원비 ${won(debt())}`, button: '갚기', run: () => { J.due = 0; pay(false); } });
       }
       const q = inBed.find(q => q.p.name && s.near(q.b.x - q.b.head * 1.3, q.b.z, 1.5)); if (q) return s.offer({ title: `${q.p.name} 님이 치료받고 있어요`, line: '119 구급차로 왔어요' });

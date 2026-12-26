@@ -32,6 +32,21 @@ An entry of `data/snu-station/<area>.json`, in the list `buildings`:
 - Egg Yellow (`-5_18/415`) and Gwanak-gu Office have entries of their own in the registry already. The registry takes the first entry that fits, so correct the office there.
 - Heights come from the building register and stay as they are, except where `--list` says `estimatedHeight`.
 
+## Upper floors
+
+Use `windows` for a window pattern and `frontage` for a numbered entry in
+[`upper-fronts.mjs`](upper-fronts.mjs). Edge numbers follow the original outline.
+Positions run from 0 to 1 along each edge. Heights are metres above the centre
+ground level. Keep the street signs, shutters and first-floor doors clear.
+Only near tiles add these parts to their existing detail mesh.
+
+```sh
+node scripts/snu-station/build.mjs
+node scripts/gen-worker-tables.mjs
+node tests/snu-station-fronts.mjs
+node scripts/snu-station/look.mjs OUT station-crossing station-clinic station-brick station-colonnade station-bevel station-q
+```
+
 ## Rules
 
 - Commit `data/snu-station/<area>.json`, your own models and the rebuilt registry. When `main` moved, take its registry and run `build.mjs` again: never merge it by hand.

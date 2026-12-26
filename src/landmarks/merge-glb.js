@@ -1,6 +1,7 @@
 import * as THREE from '../three-ns.js';
 import { giveUp } from '../spent.js';
 import { softenHighlights, facade } from '../surface-highlights.js';
+import { runAll, work } from '../frame-work.js';
 
 // One draw per shader for a landmark GLB on phones (draw-call budget). Parts must share
 // the same texture image, sampler and render state. What differs per part (roughness,
@@ -73,26 +74,31 @@ function patch(U) {
   };
 }
 
+// The loops over vertices and corners hand the frame back every PART + 1 of them: a palace hall of 160,000 vertices took 134 ms in one
+// piece on arrival, and 134 models are joined on the way into Jongno. The numbers written are the same either way.
+const PART = 4095;
+
 // One attribute of all parts. Bytes and shorts of the file stay what they are when every part has the same kind, else floats.
 // turn: normals of a part that is turned or scaled unevenly.
-function join(parts, name, size, nv, none, turn) {
+function* join(parts, name, size, nv, none, turn) {
   const all = parts.map(o => name === 'color' && !o.material.vertexColors ? null : o.geometry.attributes[name]), T = all.map(a => (a?.isInterleavedBufferAttribute ? a.data : a)?.array.constructor), one = all.find(Boolean);
   const raw = one.normalized && all.every((a, k) => !a || T[k] === one.array.constructor && a.normalized) && !turn;
   const Kind = raw ? one.array.constructor : Float32Array, full = raw ? 2 ** (8 * Kind.BYTES_PER_ELEMENT - (Kind.name[0] === 'I' ? 1 : 0)) - 1 : 1;
   // Byte vectors of three take four bytes on the card anyway.
   const n = raw && Kind.BYTES_PER_ELEMENT === 1 ? 4 : size, out = new Kind(nv * n), v = new THREE.Vector3();
   let j = 0;
-  parts.forEach((o, k) => {
+  for (const [k, o] of parts.entries()) {
     const a = all[k], d = a?.isInterleavedBufferAttribute ? a.data : null, arr = d ? d.array : a?.array, step = d ? d.stride : a?.itemSize, off = d ? a.offset : 0;
     for (let i = 0, end = o.geometry.attributes.position.count; i < end; i++, j++) {
+      if ((j & PART) === PART) yield;
       if (turn) { v.fromBufferAttribute(a, i).applyMatrix3(turn[k]).toArray(out, j * n); continue; }
       for (let c = 0; c < n; c++) out[j * n + c] = !a || c >= a.itemSize ? none * full : raw ? arr[i * step + off + c] : a.getComponent(i, c);
     }
-  });
+  }
   return new THREE.BufferAttribute(out, n, raw);
 }
 
-function build(parts) {
+function* build(parts) {
   const m0 = (parts.find(o => o.material._em) || parts[0]).material, some = f => parts.some(o => f(o.geometry.attributes, o.material));
   const pic = (parts.find(o => o.material.map || o.material.emissiveMap) || parts[0]).material, wall = parts.find(o => o.castShadow || o.receiveShadow) || parts[0];
   const used = c => some((_, m) => [m.map, m.emissiveMap].some(t => t && (t.channel || 0) === c)), colours = some((_, m) => m.vertexColors);
@@ -104,12 +110,13 @@ function build(parts) {
   const size = o => o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count, base = o => fine(o) ? o.userData.standardCount : size(o);
   let first = 0, last = parts.reduce((n, o) => n + base(o), 0); const standard = last;
   let o0 = 0;
-  parts.forEach((o, k) => {
+  for (const [k, o] of parts.entries()) {
     const g = o.geometry, p = g.attributes.position, m = o.material, ix = g.index, cnt = size(o), far = base(o);
     o.updateMatrix();
-    for (let i = 0, j = o0; i < p.count; i++, j++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix).toArray(P, j * 3); L[j] = k; }
+    for (let i = 0, j = o0; i < p.count; i++, j++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix).toArray(P, j * 3); L[j] = k; if ((j & PART) === PART) yield; }
     const flip = o.matrix.determinant() < 0;
-    for (let i = 0; i < cnt; i += 3) {
+    for (let i = 0, c = 0; i < cnt; i += 3) {
+      if ((++c & PART) === 0) yield;
       const a = ix ? ix.getX(i) : i, b = ix ? ix.getX(i + 1) : i + 1, d = ix ? ix.getX(i + 2) : i + 2, to = i < far ? first : last;
       I[to] = o0 + a; I[to + 1] = o0 + (flip ? d : b); I[to + 2] = o0 + (flip ? b : d);
       if (i < far) first += 3; else last += 3;
@@ -120,25 +127,30 @@ function build(parts) {
     // 밤 발광 세기(_em)가 부품마다 다르면 색에 비율로 넣는다 (syncGlb가 합친 재질에 m0._em * k를 준다)
     if (m._em) for (let c = 0; c < 3; c++) U.lmE.value[k * 3 + c] *= m._em / m0._em;
     o0 += p.count;
-  });
+  }
   const g = new THREE.BufferGeometry();
   // Finely modelled towers keep short positions like their files: one even grid for all parts, at most 2 mm off for a tower of 250 m.
   let grid = 0, mid = null;
   if (standard < ni) {
     const box = new THREE.Box3().setFromArray(P), wide = box.getSize(v); grid = Math.max(wide.x, wide.y, wide.z) / 65534; mid = box.getCenter(new THREE.Vector3());
     const S = new Int16Array(nv * 4);
-    for (let i = 0; i < nv; i++) for (let c = 0; c < 3; c++) S[i * 4 + c] = Math.round((P[i * 3 + c] - mid.getComponent(c)) / grid);
+    yield;
+    for (let i = 0; i < nv; i++) { for (let c = 0; c < 3; c++) S[i * 4 + c] = Math.round((P[i * 3 + c] - mid.getComponent(c)) / grid); if ((i & PART) === PART) yield; }
     g.setAttribute('position', new THREE.BufferAttribute(S, 4));
   } else g.setAttribute('position', new THREE.BufferAttribute(P, 3));
   // A part that is only moved or scaled evenly keeps the normals of its file.
   const turned = parts.some(({ matrix: { elements: e } }) => [1, 2, 4, 6, 8, 9].some(i => Math.abs(e[i]) > 1e-6 * Math.abs(e[0])) || e[0] <= 0 || Math.abs(e[5] / e[0] - 1) + Math.abs(e[10] / e[0] - 1) > 1e-5);
-  g.setAttribute('normal', join(parts, 'normal', 3, nv, 0, turned && parts.map(o => new THREE.Matrix3().getNormalMatrix(o.matrix))));
-  if (used(0)) g.setAttribute('uv', join(parts, 'uv', 2, nv, 0));
-  if (used(1)) g.setAttribute('uv1', join(parts, 'uv1', 2, nv, 0));
-  if (colours) g.setAttribute('color', join(parts, 'color', some((a, m) => m.vertexColors && a.color.itemSize > 3) ? 4 : 3, nv, 1));
+  g.setAttribute('normal', yield* join(parts, 'normal', 3, nv, 0, turned && parts.map(o => new THREE.Matrix3().getNormalMatrix(o.matrix))));
+  if (used(0)) g.setAttribute('uv', yield* join(parts, 'uv', 2, nv, 0));
+  if (used(1)) g.setAttribute('uv1', yield* join(parts, 'uv1', 2, nv, 0));
+  if (colours) g.setAttribute('color', yield* join(parts, 'color', some((a, m) => m.vertexColors && a.color.itemSize > 3) ? 4 : 3, nv, 1));
   g.setAttribute('lmI', new THREE.BufferAttribute(L, 1));
   g.setIndex(new THREE.BufferAttribute(I, 1));
-  g.computeBoundingBox(); g.computeBoundingSphere();
+  yield;
+  g.computeBoundingBox();
+  yield;
+  g.computeBoundingSphere();
+  yield;
   giveUp(g);
   const mat = m0.clone(), kind = pic.map || pic.emissiveMap ? 'lm-merged-pictures' : 'lm-merged';
   Object.assign(mat, { name: 'lm-merged', map: pic.map, emissiveMap: pic.emissiveMap, vertexColors: colours, emissive: new THREE.Color(1, 1, 1), _em: m0._em, _oTr: m0._oTr, _oOp: m0._oOp });
@@ -155,7 +167,10 @@ function build(parts) {
 
 // group: the landmark's near group with the GLB meshes as direct children.
 // mats: the Set of materials the landmark manager drives (night glow, cutaway). Returns draws saved.
-export function mergeLandmarkGlb(group, mats) {
+export const mergeLandmarkGlb = (group, mats) => runAll(mergeSteps(group, mats));
+// The same a piece at a time after frames (src/frame-work.js), for a group nobody draws yet. In order, one model after the other.
+export const mergeLandmarkGlbSoft = (group, mats) => work.run(mergeSteps(group, mats));
+export function* mergeSteps(group, mats) {
   if (!mergeReady()) return 0;
   const sets = [];
   // Parts that decide something (a picture, shadows, a distance) come first, the others go where they fit.
@@ -168,7 +183,7 @@ export function mergeLandmarkGlb(group, mats) {
   for (const { parts } of sets) {
     if (parts.length < 2) continue;
     parts.sort((a, b) => group.children.indexOf(a) - group.children.indexOf(b)); // other modules know parts by number
-    const mesh = build(parts);
+    const mesh = yield* build(parts);
     group.add(mesh);
     mats.add(mesh.material);
     for (const o of parts) { o.removeFromParent(); o.geometry.dispose(); }

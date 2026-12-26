@@ -63,6 +63,6 @@ assert.deepEqual(bad, [], 'every guide card renders complete English sentences')
 const gsrc = rd('public/journey/guide-core.js'), body = gsrc.slice(gsrc.indexOf('export function buildGuide'), gsrc.indexOf('const esc = ')).split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
 const commas = [...body.matchAll(/`([^`]*[가-힣][^`]*)`|'([^'\n]*[가-힣][^'\n]*)'/g)].map(m => m[1] ?? m[2]).filter(s => s.includes(', '));
 assert.deepEqual(commas, [], 'no ", " inside guide sentences');
-assert.ok(win.__i18n.tr('KTX,SRT 8개 노선 역 39곳: 역으로 순간이동하면 여행 카드가 뜨고 역 근처(250m)에서 도장').startsWith('KTX and SRT, 8 lines and 39 stations'), 'rail line (shots-1212-k row 4)');
+assert.ok(win.__i18n.tr('KTX,SRT 8개 노선 역 39곳: 역에 가면 여행 카드가 뜨고 역 근처(250m)에서 도장').startsWith('KTX and SRT, 8 lines and 39 stations'), 'rail line (shots-1212-k row 4)');
 
 console.log(`[PASS] journey guide English: ${guide.length} cards, ${n} pieces each equal to its whole en.json sentence (numbers filled) through the game's translator with romanizing on; no ", " in guide sentences; rail card fixed`);

@@ -26,6 +26,7 @@ export function journeyActivities(t) {
     yut: { cities: { 부산: { p: 2, w: 1, t } }, games: 2 },
     pigeons: { cities: { 부산: t } }, visit: { done: { 'photo:haeundae': t }, best: { 'surf:haeundae': 6 } }, kite: { cities: { 부산: t }, flights: 4 },
     fish: { log: { 붕어: { n: 3, best: 25, first: t, city: '대구' } }, casts: 5 },
+    clams: { log: { 바지락: { n: 4, best: 41, first: t } }, digs: 3 },
     busk: { cities: { 부산: { t, title: '밤바다' } }, heard: 4, claps: 10 },
     picnic: { days: { ['대전|' + day]: [0, 2] }, prizes: { 필통: 1, 지우개: 1 }, done: {} },
     snow: {

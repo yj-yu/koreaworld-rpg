@@ -10,6 +10,13 @@ const R = 100, MAX = 160, AHEAD = 4.7, SIZE = 1.05, SHARE = .85;
 export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // mark spot in front of a canopy at (x, z) whose model -z (the stair mouth) points along (-sin yaw, -cos yaw): [x, z]
 export const markAt = (x, z, yaw, ahead = AHEAD) => [x - Math.sin(yaw) * ahead, z - Math.cos(yaw) * ahead];
+// a step to the side where the yellow guide strip (2.35 m behind the paving edge) runs under the spot. edge(x, z) -> metres or null off the paving
+export const offStrip = ([x, z], yaw, edge) => {
+  const free = (a, b) => { const d = edge(a, b); return d != null && Math.abs(d - 2.35) > .7; };
+  if (edge(x, z) == null || free(x, z)) return [x, z];
+  for (const d of [1.05, -1.05]) { const a = x + Math.cos(yaw) * d, b = z - Math.sin(yaw) * d; if (free(a, b) && edge(a, b) > .7) return [a, b]; }
+  return [x, z];
+};
 // does this exit get a mark (stable per spot)
 export const hasMark = (x, z) => hash(Math.round(x * 4), Math.round(z * 4)) < SHARE;
 
@@ -60,8 +67,8 @@ export function createExitNoSmoke({ THREE }, scene) {
     for (let i = 0; i < gl.count && n < MAX; i++) {
       gl.getMatrixAt(i, M); M.premultiply(gl.matrixWorld); M.decompose(p, q, s);
       if (!s.x || (p.x - px) ** 2 + (p.z - pz) ** 2 > R * R || !hasMark(p.x, p.z)) continue;
-      const yaw = e.setFromQuaternion(q, 'YXZ').y, [x, z] = markAt(p.x, p.z, yaw, AHEAD * Math.abs(s.z || 1));
-      const y = coll.sidewalkAt(x, z);
+      const yaw = e.setFromQuaternion(q, 'YXZ').y, ahead = markAt(p.x, p.z, yaw, AHEAD * Math.abs(s.z || 1));
+      const [x, z] = offStrip(ahead, yaw, (x, z) => coll.sidewalkAt(x, z) > -1e8 ? coll.walkEdge?.(x, z) ?? null : null), y = coll.sidewalkAt(x, z);
       if (!(y > -1e8) || Math.abs(y - p.y) > 1.2) continue;
       o3.position.set(x, y + .015, z); o3.rotation.set(0, yaw + Math.PI + (hash(i, 7) - .5) * .12, 0); o3.updateMatrix();
       mesh.setMatrixAt(n++, o3.matrix);

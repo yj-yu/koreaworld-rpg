@@ -8,7 +8,8 @@
 // Measured in the photograph: the east wall (bays, 0.5 m courses, warm bands,
 // recess, windows), the dark brick frieze, the letters and the eaves.
 // Estimates: the south, west and north sides (the same bays), the plain doors in
-// the south, the roof over the eaves, the level of the forecourt, which is flat
+// the south, the heights of the roof (its colours, a green
+// border round a pale deck, are from an aerial view of January 2026), the level of the forecourt, which is flat
 // in reality and a slope on this terrain, and the lit rooms.
 // The emblem beside the name is left out. No free photograph of Yeakdang or of
 // the Gugak Museum was found, so their lots keep their plain blocks.
@@ -82,7 +83,9 @@ export async function build(site) {
     return pair(grip?[150,150,146]:bar?[92,89,83]:mix([62,62,60],[40,40,39],v),bar?[12,11,9]:mix([190,170,126],[126,110,80],v));
   });
   cell('grille',442,162,58,44,(u,v,i,j)=>pair(j%4<2?[178,176,164]:[92,92,86],[4,4,4]));
-  cell('slab',0,304,248,120,(u,v,i,j)=>pair([132,132,127].map(q=>q*(.94+.05*hash(i>>3,j>>3)+.04*hash(i>>5,j>>5))),[3,3,4]));
+  cell('slab',0,304,248,120,(u,v,i,j)=>pair([190,191,186].map(q=>q*(.94+.05*hash(i>>3,j>>3)+.04*hash(i>>5,j>>5))),[3,3,4]));
+  // Green sheet of the slope, a joint every 1.2 m.
+  cell('border',252,322,248,60,(u,v,i,j)=>pair([112,138,118].map(q=>q*(i%15===0?.82:.94+.05*hash(i>>3,j>>3)+.05*hash(floor(i/15),2))),[3,4,3]));
   cell('eaves',252,258,248,60,(u,v,i,j)=>pair([128,126,120].map(q=>q*(i%62===0?.86:.94+.05*hash(i>>3,j>>2)+.05*hash(i>>5,2))),[4,4,4]));
 
   const walls=ring().map((p,i,r)=>strip(p,r[(i+1)%4]));
@@ -194,7 +197,7 @@ export async function build(site) {
       const a=line(i,-.98,NECK,0), b=line(i,.42,14.6,.8,.3), c=line(i,.7,14.98,1,.45), d=line(i,.35,15.04,.9,.3), e=line(i,-4.4,15.6,0);
       const n=a.length-1;
       for(let q=0;q<n;q++){
-        const u=uv('eaves',q/n,(q+1)/n), t=uv('slab',q/n,(q+1)/n);
+        const u=uv('eaves',q/n,(q+1)/n), t=uv('border',q/n,(q+1)/n);
         face([a[q],b[q],b[q+1],a[q+1]],u);
         face([b[q],c[q],c[q+1],b[q+1]],uv('fascia'));
         face([c[q],d[q],d[q+1],c[q+1]],uv('fascia'));
@@ -232,6 +235,6 @@ export async function build(site) {
   // The low wall of the forecourt, in two lengths as it climbs.
   for(const [l,r] of [[19.6,28],[28,36.6]]){const s=walls[0], q=[[l,2.6],[r,2.6],[r,2.3],[l,2.3]].map(([m,d])=>{const p=s.p(m,0,d);return [p[0],p[2]];});
     coll.push({pts:local(q),low:fix(B+low-4),h:fix(B+max(.83,ground[0][floor((l+r)/2)]+.62))});}
-  return {asset,coll,far:[farBlock(local(ring()),B+11.8,0xa8a296,B+low-4),farBlock(local(ring(-.2)),B+13.4,0x55534f,B+11.7),farBlock(local(ring(.5)),B+15.4,0x8f8e88,B+13.3)]};
+  return {asset,coll,far:[farBlock(local(ring()),B+11.8,0xa8a296,B+low-4),farBlock(local(ring(-.2)),B+13.4,0x55534f,B+11.7),farBlock(local(ring(.5)),B+15.4,0xb4b5b0,B+13.3)]};
 }
 const abs2=c=>c>.76&&c<.86||c>1.2&&c<1.3;

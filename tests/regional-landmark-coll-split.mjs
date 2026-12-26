@@ -59,7 +59,14 @@ try {
   const O = manifest.origin, c = { x: (128.518 - O.lon) * O.kx, z: -(36.5391 - O.lat) * O.kz }, pos = { x: c.x, y: 0, z: c.z };
   const V = new THREE.Vector3();
   const floating = () => { let n = 0, tot = 0; for (const e of E) { e.nearGroup.updateMatrixWorld(true); e.nearGroup.traverse(o => { if (!o.isMesh) return; const pa = o.geometry.attributes.position; for (let i = 0; i < pa.count; i += 7) { V.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); if (Math.hypot(V.x - c.x, V.z - c.z) > 150) continue; tot++; if (V.y - H(V.x, V.z) > 12) n++; } }); } return [n, tot]; };
-  const run = async n => { for (let f = 0; f < n; f++) { lm.update(pos, null, f / 60); if (f % 20 === 0) await new Promise(r => setTimeout(r, 2)); } };
+  const run = async n => {
+    for (let f = 0; f < n; f++) {
+      lm.update(pos, null, f / 60);
+      // 맞춤 준비가 6ms를 넘기면 타이머로 이어진다. 지형 배치는 30프레임마다 시도한다.
+      // 응답을 푼 뒤 준비 중에는 매 프레임 양보해 마지막 배치 기회를 놓치지 않게 한다.
+      if (f % 20 === 0 || (!hold && E.some(e => !e.fit))) await new Promise(r => setTimeout(r, 2));
+    }
+  };
   await lm.ensureNear(pos);
   await run(200);
   assert.ok(S.every(e => asked.includes(e.id) && e.collF === 2), 'lm-coll requested once near: ' + asked.join());

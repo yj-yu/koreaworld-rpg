@@ -80,6 +80,8 @@ body.explore.mb-touch:has(#rc-hud[style*="block"]) {
   --radar:clamp(60px,19vw,80px); --race-tools-y:62px;
 }
 body.explore.mb-touch:has(#rc-hud[style*="block"]) :is(#mb-ctx,#life-pill,#ui-clock,#nw-pill,#explore-plan) { display:none!important; }
+/* Keep the quality choice pending until both thumbs are free again. */
+body.explore.mb-touch:has(#rc-hud[style*="block"]) #ui-lite { visibility:hidden!important; }
 body.explore.mb-touch:has(#rc-hud[style*="block"]) #mb-top {
   top:calc(var(--edge-y) + var(--race-tools-y)); right:var(--end-x); z-index:8; border-radius:14px;
   background:var(--task-bg); box-shadow:var(--task-shadow);

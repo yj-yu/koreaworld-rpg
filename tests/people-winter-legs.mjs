@@ -64,7 +64,9 @@ ok(green > .045 && green < .1, `khaki among padded jackets ${pct(green)} (the pa
 
 // ---- what must not change
 const mild = street({ season: 'm', temp: 16 }), summer = street({ season: 's', temp: 29 });
-ok(mild.every(p => !p.look.shoes.sock) && summer.every(p => !p.look.shoes.sock), 'outside winter the feet are as they were: no sock is dyed');
+ok(summer.every(p => !p.look.shoes.sock), 'in summer the feet are as they were: no sock is dyed');
+// spring and autumn have their own rule since (tests/people-socks.mjs): socks in every closed shoe, bare feet only in open ones and only as it gets warm
+ok(mild.every(p => p.look.shoes.sock || /^(loafers|flats|pumps|mary-janes|slip-ons)$/.test(p.look.shoes.name)) && mild.some(p => !p.look.shoes.sock), 'at 16 degrees only loafers, flats and the like are worn on bare feet');
 ok(mild.some(p => OPEN.test(p.look.shoes.name)) && summer.some(p => /^(pumps|flats|loafers)$/.test(p.look.shoes.name)) && summer.some(p => p.look.shoes.name === 'slides'), 'pumps, flats and loafers are back in spring, slides in summer');
 ok(summer.every(p => !low(p).includes('leggings')) && mild.some(p => /skirt-long/.test(low(p)) && !low(p).includes('leggings')), 'no tights in summer, none under a long skirt at 16 degrees');
 const again = street({ season: 'w' });

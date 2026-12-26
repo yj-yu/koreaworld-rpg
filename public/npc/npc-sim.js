@@ -8,6 +8,7 @@ import { sampleKoPersona } from './ko-personas.js';
 import { isSchoolBreak, dayOfYearMs, kstDate } from '../lib/kr-holidays.js';
 import { streetWage, shopIncome, occOf } from '../lib/kr-wage.js';
 import { SEEKING } from '../lib/kr-occupation.js';
+import { kidName } from './kid-names.js';
 // 시민 일과에 학교 방학 달력 (day = 올해 day-of-year, 아래 prep): 방학인 날 학생과 아이는 등교하지 않는다
 setTerm((day, uni) => isSchoolBreak(dayOfYearMs(day), uni));
 // 가게 쉬는 날에 쓰는 요일 (citizen-sim.js shopOff). 요일을 고정한 점검(__game.weekday)에서는 그 요일을 쓴다
@@ -136,14 +137,15 @@ export const today = t => {
   return (Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 864e5;
 };
 // 전국 표본은 일하지 않는 어른을 모두 '무직'으로 적는다. 그대로 쓰면 45세 주부도 24세 대학생도 거리에서 일자리를 찾는다고 말한다. 174회차.
-// 가사: 가사, 육아를 하는 사람은 여성 653.6만, 남성 27.4만 명(경제활동인구조사 2026년 1분기). 30 ~ 64세에서 일하지 않는 사람 수(표본을 전국으로 늘려 여성 약 480만, 남성 약 310만)와 견준 추정.
-//   혼자 살면 가사가 아니라 무직으로 둔다. 대학생: 20대 앞쪽과 뒤쪽의 재학 비율은 추정. 은퇴: 남성은 60세, 여성은 65세부터
-export const IDLE_HOME = [.08, .85], IDLE_STUDY = [.75, .2];
+// 가사: 비경제활동인구 부가조사(2025년 8월)에서 여성 1,000.5만 명의 57.5 %가 가사, 6.7 %가 육아, 16.0 %가 재학, 10.1 %가 연로. 남성 621.5만 명은 3.8, 26.9, 23.7 %(가사와 육아, 재학, 연로).
+//   쉬는 여성 넷에 하나만 연로라고 답하므로 65세가 넘어도 대부분은 살림을 한다. 나이와 가구로 나눈 몫은 합계에 맞춘 추정이다. [남, 여]
+//   대학생: 20대 앞쪽과 뒤쪽의 재학 비율은 추정. 은퇴: 남성은 60세, 여성은 65세부터 (남성은 쉬었음이라고 답한 사람도 은퇴로 부른다)
+export const IDLE_HOME = [.08, .93], HOME_ALONE = [0, .6], HOME_OLD = [.06, .75], IDLE_STUDY = [.75, .2];
 export function idleJob(id, age, female, members) {
-  const u = mix(id, 174) % 1000 / 1000;
-  if (age >= (female ? 65 : 60)) return '은퇴';
+  const u = mix(id, 174) % 1000 / 1000, f = +female;
+  if (age >= (female ? 65 : 60)) return u < HOME_OLD[f] ? '가사' : '은퇴';
   if (age >= 19 && age < 30 && u < IDLE_STUDY[age < 25 ? 0 : 1]) return '대학생';
-  return age >= 30 && members > 1 && u < IDLE_HOME[+female] ? '가사' : '무직';
+  return age >= 30 && u < (members > 1 ? IDLE_HOME : HOME_ALONE)[f] ? '가사' : '무직';
 }
 // A saved walker and a newly streamed walker must agree on identity,
 // family, work and the location attached to each activity.
@@ -153,6 +155,11 @@ const FIELD = { 기능원: 1, 장치조작: 1, 단순노무: 1 }, NOT_FIELD = /�
 export const WEAR_LUNCH = .5, WEAR_TRIP = .15;
 export const fieldJob = job => !!FIELD[occOf(job || '')] && !NOT_FIELD.test(job);
 export const inWorkwear = (id, job, act) => fieldJob(job) && (mix(id, 71) >>> 8) / 16777216 < (act === 'lunch_local' ? WEAR_LUNCH : act === 'commute_transit' ? WEAR_TRIP : 0);
+// 재킷이나 정장을 입고 나온 30~64세: 잡코리아가 2018년 5월에 물은 직장인 1,117명의 평소 출근복은 정장 14.7 %(남 19.7, 여 10.6), 세미 정장 26.1 %(복수 응답).
+// 둘을 더한 값을 사무, 전문, 관리직의 출퇴근길과 점심에 쓴다. 다른 직업과 볼일 보러 나온 길, 쉬는 날의 몫은 추정이다. 예전엔 주말에도, 일하지 않아도 모두 정장이었다
+const DESK = { 관리자: 1, 전문가: 1, 사무: 1 };
+export const SUIT_DESK = [.458, .367], SUIT_OTHER = .15, SUIT_OFF = .08;
+export const inSuit = (id, female, job, act, works) => (mix(id, 73) >>> 8) / 16777216 < (!works || act !== 'lunch_local' && act !== 'commute_transit' ? SUIT_OFF : DESK[occOf(job || '')] ? SUIT_DESK[+female] : SUIT_OTHER);
 // 33차 비평: 주부(3인 가구)의 토요일 일과가 0 ~ 24시 'home_rest' 한 칸이라 오후 내내 집에서 쉬었다. 인구 모형의 쉬는 날 외출(restDay)이
 //   한 번도 뽑히지 않은 가사 담당 성인의 쉬는 날에는 장보기(오전), 오후의 가족 나들이나 볼일, 저녁 장보기를 넣는다.
 //   시각과 길이, 몫은 통계청 생활시간조사에서 가사 담당자의 쇼핑, 가족 돌봄 시간이 주말에도 있다는 경향만 따른 추정이다 (사람과 날마다 다르게).
@@ -169,8 +176,14 @@ export function restHome(plan, id, day = 0) {
   all.push([t, 24, 'home_rest', 'home', 1, 1, 'home_rest']);
   return all;
 }
+// 표본은 아내에게 남편의 성을 적어 두었다(부부 97,538쌍의 성이 모두 같았다). 한국은 결혼해도 성을 바꾸지 않으므로 아내의 성을 성씨 비율대로 다시 뽑는다.
+// 이름은 그대로 두고, 아이는 아버지 성을 따르므로 손대지 않는다. 우연히 같은 성인 부부는 김, 이, 박이 많아 열에 하나쯤 된다
+const TWO_SUR = /^(남궁|황보|제갈|사공|서문|선우(?=..))/;
+export const ownSurname = (id, name) => wpick(SUR, (mix(id, 75) >>> 8) / 16777216) + name.slice(TWO_SUR.test(name) ? 2 : 1);
+// 아이의 이름은 태어난 해에 많이 지은 이름으로 (kid-names.js). 성은 그대로 두고, 형제끼리는 목록에서 떨어진 자리를 뽑아 이름이 겹치지 않게 한다
+const kidFull = (id, r) => { const k = TWO_SUR.test(r.name) ? 2 : 1; return r.name.slice(0, k) + kidName(r.name.slice(k), r.age, r.female, u32(id, 76), (u32(r.mother || r.father || id, 77) + id * .618034) % 1); };
 export function censusCitizen(r) {
-  const {id,name,age,female,school,anchors,plan} = r;
+  const {id,age,female,school,anchors,plan} = r, name = female && r.spouse ? ownSurname(id, r.name) : age < 20 ? kidFull(id, r) : r.name;
   const job = school ? JOB[ROLE.STUDENT] : r.work || SEEKING.test(r.job) ? r.job : idleJob(id,age,female,r.members);
   const role = school ? (age<13 ? ROLE.CHILD : ROLE.STUDENT) : r.work ? ROLE.WORKER : job==='대학생' ? ROLE.STUDENT : job==='은퇴' ? ROLE.RETIREE : ROLE.HOMEMAKER;
   const home = anchors.home.label, work = school || r.work ? anchors.work.label : '';
@@ -485,7 +498,8 @@ export function create(capBuf, o = {}) {
     const {age,female,school,act} = r;
     const npc = censusCitizen(r);
     const grp = school ? (age<13 ? 3 : 1) : r.work ? (inWorkwear(r.id,r.job,act) ? 2 : 0) : 4;
-    return {npc,grp,ar:arOf(age,female,grp),act};
+    const ar = arOf(age,female,grp);
+    return {npc,grp,ar:/office/.test(ar) && !inSuit(r.id,female,r.job,act,!!r.work) ? (female ? 'kr-youth-f' : 'kr-youth-m') : ar,act};
   }
   function who(tx, tz, s, hour, weekend, pool, reserved) {
     if (nsList) { if (pool) lastPool = pool; const l = nsList.get(tx + ',' + tz); return l?.length ? nsPerson(l[s % l.length], Math.floor(s / l.length), nsH, pool) : null; } // [NSIM]

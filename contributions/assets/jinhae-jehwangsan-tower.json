@@ -1,0 +1,19 @@
+{
+  "id": "jinhae-jehwangsan-tower",
+  "kind": "landmark",
+  "name": "Jinhae Tower (진해탑)",
+  "files": [
+    "models/heroes/jinhae-jehwangsan-tower.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.663495,
+    35.149174
+  ],
+  "notes": "Plan, direction and place from the map footprint and an Esri World Imagery aerial view (looked at only). Leaning metal cladding, glazed entrance and stacked white galleries after photos on https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=b9538c18-4d7d-4f84-8c49-016dd22a510c and https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=c0f0a476-6f72-4356-91b7-ef724d81279b (looked at only). Heights, the rear, the core behind the galleries and the roof mast are estimated."
+}

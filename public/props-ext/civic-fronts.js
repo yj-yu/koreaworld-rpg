@@ -21,6 +21,7 @@ import { wallReader } from './house-gates.js';
 import { body, FRAME, SILL, LINTEL, wallClass } from './facade-relief.js';
 import { wallSigns, signsRev } from './wall-signs.js';
 import { clockHour } from '../props/shop-hours.js';
+import { nurseryOf } from './nursery-places.js';
 
 const FAR = 110, FAR_LOW = 60, NEAR = 32, FAR_BAY = 240, MAX = 1600;
 // box depths that box-surface.js knows: glazed doors with a dark and with a lit hall, the national flag, a plain flag, a triangular board
@@ -198,7 +199,7 @@ export function createCivicFronts({ THREE }, scene, relief) {
     for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) yards.push(...g.manifest?.playgrounds?.[(tx + i) + ',' + (tz + j)] || []);
     yield;
     for (const b of own) {
-      if (!isBldg(b) || ![3, 4, 5, 6, 7].includes(b.k) || b.open && b.k !== 3 && b.k !== 6 || b.porch || b.gw || b.glassLobby || globalThis.__koopGates?.on?.(b)) continue; // police, fire and hospital walls: traffic-ext/base-buildings.js
+      if (!isBldg(b) || ![3, 4, 5, 6, 7].includes(b.k) || b.open && b.k !== 3 && b.k !== 6 || b.porch || b.gw || b.glassLobby || globalThis.__koopGates?.on?.(b) || nurseryOf(b)) continue; // police, fire and hospital walls: traffic-ext/base-buildings.js
       const P = b.pts, n = P.length >> 1, edges = [], trade = b.k === 3 || b.k === 6;
       // Low workshops have their own bays (workshop-fronts.js). The tall ones are blocks of small firms with shops below.
       if (b.k === 6 && b.top - H((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) < 15) continue;

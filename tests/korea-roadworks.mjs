@@ -108,7 +108,7 @@ let rw = T.stats().roadworks;
 for (const yaw of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) { if (rw?.zones) break; st.camYaw = yaw; await tick(150); rw = T.stats().roadworks; }
 assert.ok(rw && rw.zones >= 1, `road works near the site (${JSON.stringify(rw)})`);
 const mesh = scene.getObjectByName('regional-roadworks');
-assert.ok(mesh && mesh.geometry.attributes.position.count > 1000, 'cones, board and flagger drawn as one mesh');
+assert.ok(mesh && mesh.geometry.attributes.position.count > 1000, 'cones, board and excavator drawn as one mesh');
 const zone = [...T.roadworks.zones.values()][0];
 console.log(`[info] ${rw.zones} zone(s); chain of ${zone.ch.length} c${zone.ch[0].e.c} edges, ${zone.lane + 1} lanes, ${zone.L | 0} m, works ${zone.s0 | 0} to ${zone.s3 | 0} m; mesh ${mesh.geometry.attributes.position.count / 3} triangles`);
 assert.ok(zone.s0 >= RWM.RUN_IN && zone.s3 <= zone.L - RWM.RUN_OUT, 'room to merge before, and to turn after');

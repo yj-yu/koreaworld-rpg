@@ -3,6 +3,7 @@
 // remembered for a day, so the next visit starts there at once. public/lib/come-back.js takes the player back in.
 // A phone may take the graphics device away from a page in the background. That is no fault of the device: the same page
 // opens again when the player returns, at most twice in ten minutes.
+// In play none of this happens by itself: the player presses a card first, see ask().
 // A memory error alone does not end the page: the quality goes one step down in place, see easing().
 export const FAILED = 'seoulworld-rpg.renderer.v1', BACK = 'seoulworld-rpg.back.v1';
 export const LOG = 'seoulworld-rpg.gpu.v1', WHY = 'seoulworld-rpg.gpu.why'; // the speed card shows the reason
@@ -73,6 +74,7 @@ export function leave(reason, inPlay = false) {
   const q = new URLSearchParams(location.search);
   for (const k of ['tier', 'time']) q.delete(k);
   q.set('gl', 1); // where both renderers share one address, see scripts/webgpu-page.mjs
+  globalThis.__koopGo?.();
   location.replace(classic() + '?' + q + location.hash);
   return true;
 }
@@ -84,11 +86,15 @@ function reopen() {
     if (document.hidden) return;
     document.removeEventListener('visibilitychange', go);
     keepPlace({ again: true });
+    globalThis.__koopGo?.();
     location.reload();
   };
   document.addEventListener('visibilitychange', go);
   go();
 }
+// In play no other page opens by itself, because loading from the start loses the player. The picture stays as it is and a card
+// (index.html) offers to go on at the same place. Only a press there takes `go`. Before play, and in tests without the card, `go` runs.
+const ask = go => { const offer = globalThis.__koopOffer; if (offer && placeOf(globalThis.__game)) offer(go); else go(); };
 // Resolves when the renderer may start. While the page is being left it never does, so nothing starts twice.
 export async function mayStart() {
   if (!guarded()) return;
@@ -153,9 +159,9 @@ export function watch(renderer) {
   document.addEventListener('visibilitychange', () => { seen = document.hidden ? Infinity : performance.now(); });
   renderer.onDeviceLost = info => {
     onDeviceLost.call(renderer, info);
-    if (performance.now() - seen < 5000 && mayRetry()) reopen();
-    else leave('lost ' + (info.message || '').slice(0, 80), true);
+    if (performance.now() - seen < 5000 && mayRetry()) ask(reopen);
+    else ask(() => leave('lost ' + (info.message || '').slice(0, 80), true));
   };
   const over = easing(lowerQuality);
-  renderer.onError = info => { onError.call(renderer, info); if (over(info.type)) leave('memory', true); };
+  renderer.onError = info => { onError.call(renderer, info); if (over(info.type)) ask(() => leave('memory', true)); };
 }

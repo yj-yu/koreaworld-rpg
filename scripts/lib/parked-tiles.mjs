@@ -10,7 +10,8 @@ import path from 'node:path';
 // depot-veh: V46 지방 시내버스 차고지 밤 주차 버스(scripts/bake-bus-depots.mjs)
 // term-veh: V70 taxi ranks at intercity terminals with no named stop (scripts/bake-rest-vehicles.mjs)
 // depot-veh-2: V78 more regional bus depots found from depot-named stops (scripts/bake-bus-depots-2.mjs)
-const DIRS = ['parking', 'parking-kr', 'site-veh', 'rest-veh', 'tour-veh', 'share-veh', 'site-big', 'depot-veh', 'term-veh', 'depot-veh-2'];
+// parking-std: real parking lots outside Seoul, national parking standard data (scripts/bake-parking-standard.mjs)
+const DIRS = ['parking', 'parking-kr', 'site-veh', 'rest-veh', 'tour-veh', 'share-veh', 'site-big', 'depot-veh', 'term-veh', 'depot-veh-2', 'parking-std'];
 
 export function parkedTilesIndex(root = 'public/data') {
   const out = {};

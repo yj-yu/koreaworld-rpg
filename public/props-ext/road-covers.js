@@ -10,6 +10,15 @@
 //   0.3 m behind the kerb and 0.6 m deep, about as wide as the zebra; kind 4 = a 0.3 m guide strip (선형블록) leading from it into the
 //   pavement (up to 2.4 m, while paved and clear). Crossings come from the drawn zebras (npc/crosswalk.js paintedCrossings). Layout follows
 //   the Korean barrier-free rule of thumb; each site's real blocks are not surveyed (estimate).
+// Lamps in the ground (바닥신호등, 2026-12-26) ride in it too: kinds 5 red, 6 green, 7 dark. A 0.1 m wide line of 0.3 m LED units in the
+//   kerb edge in front of the warning blocks, as wide as they are, that shows what the walk light shows and blinks with it. Unit size:
+//   ii.re.kr issue brief 12 of 2024-12-27; the police guideline of 2019 asks for them on roads of four lanes and more. Seoul has them at
+//   4,466 crossings (khan.co.kr/article/202612171037001). Which ones is not public: LAMP_SHARE of the signal junctions here, more on
+//   wide roads (estimates), the crossings of a junction alike. 872 faults were open in October 2026, four in five of them a dark lamp: LAMP_DARK (estimate).
+// Yellow carpets (옐로카펫, 2026-12-26), kind 8: the waiting place at a crossing near a school painted yellow, wide at the kerb and narrower behind,
+//   so that drivers see a child from far (mediahub.seoul.go.kr/archives/978318). Seoul laid some 100 a year from 2016 and 90 in 2025
+//   (archives/2013448). The real ones go up a wall behind, where there is a blank one; here only the floor is drawn (simplification). Which
+//   crossings have one is not public: CARPET_SHARE of those in the school zones (public/data/school-zones.json). Share and size are estimates.
 const R = 220, RLOW = 140, MAX = 4500, BMAX = 1200, GRATE = 25, HOLE = 45;
 const forceLow = new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
 export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -17,7 +26,10 @@ export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul
 export const KIND = [[.9, .9, 'manhole'], [.9, .42, 'grate'], [.75, .75, 'vault'], [.6, 1, 'warning'], [1, .3, 'guide']]; // kind 7: bollard (own mesh). Repairs and cracks belong to the road shader, which snow and rain cover
 import { paintedCrossings } from '../npc/crosswalk.js';
 import { restCanvas } from '../lib/canvas-rest.js';
+import { attachLevels } from '../app-ext/prop-levels.js';
+import { createLanePosts } from './lane-posts.js';
 import { wearProp } from '../app-ext/prop-wear.js';
+const inZone = (z, x, y) => { const dx = x - z[0], dy = y - z[1]; return Math.abs(dx * z[2] + dy * z[3]) < z[4] && Math.abs(-dx * z[3] + dy * z[2]) < z[5]; };
 
 // What the street light adds to a flat thing on the road after dark, the same as road.4.1.glsl gives the asphalt and its paint: a flat lift
 //   (streamer.setGroundFill) and a part that grows with how light the surface is. Without the second part white paint stayed as dark as the road.
@@ -41,6 +53,40 @@ export function bollardLine(pad, seed) {
   return out;
 }
 
+// one bollard, 0.2 m of it below ground for sloping landings. far: six sides and a flat top, for the few pixels it has past some 30 m
+export function bollardShape(THREE, far) {
+  const P = [], N = [], C = [], n = far ? 6 : 14, steel = [.5, .51, .52];
+  const part = (g, rgb, y) => { g.translate(0, y, 0); const q = g.toNonIndexed(); const pa = q.attributes.position.array, na = q.attributes.normal.array; for (let i = 0; i < pa.length; i++) { P.push(pa[i]); N.push(na[i]); } for (let i = 0; i < pa.length / 3; i++) C.push(...rgb); g.dispose(); q.dispose(); };
+  part(new THREE.CylinderGeometry(.068, .0755, 1, n, 1, true), steel, .3);
+  if (far) part(new THREE.CylinderGeometry(.03, .068, .055, n, 1, false), steel, .8275);
+  else part(new THREE.SphereGeometry(.068, n, 5, 0, Math.PI * 2, 0, Math.PI / 2), steel, .8);
+  part(new THREE.CylinderGeometry(.071, .071, .07, n, 1, !!far), [.8, .56, .04], .68);
+  if (!far) part(new THREE.CylinderGeometry(.09, .09, .12, n), [.25, .25, .26], -.04);
+  const g = new THREE.BufferGeometry();
+  for (const [k, a] of [['position', P], ['normal', N], ['color', C]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3));
+  return g;
+}
+
+export const LAMP_SHARE = .3, LAMP_SHARE_WIDE = .6, LAMP_DARK = .05, LAMP_ROAD = 11, LAMP_WIDE = 20; // metres of carriageway: four lanes, seven
+// the lamp in front of one warning pad [x, z, y, yaw, kind 3, along, across]: [x, z, yaw, along, across]
+export function groundLamp([x, z, , yaw, , along, across]) {
+  const back = along / 2 + .18; // 0.12 m behind the kerb line; the bollards stand behind it
+  return [x - Math.cos(yaw) * back, z + Math.sin(yaw) * back, yaw, .1, Math.floor(across / .3 + 1e-6) * .3];
+}
+
+export const CARPET_SHARE = .4;
+// the carpet round one warning pad [x, z, y, yaw, kind 3, along, across]: [x, y, z, yaw, 8, along, across] or null. It begins 0.3 m behind the kerb
+//   with the pad and ends before the guide strip of the pavement, 2.1 m behind the kerb
+export function carpet([x, z, y, yaw, , along, across], paved) {
+  const dx = Math.cos(yaw), dz = -Math.sin(yaw), at = (a, b) => [x + dx * (a - along / 2) + dz * b, z + dz * (a - along / 2) - dx * b];
+  const W = Math.min(3.6, across + .8), L = 1.8;
+  for (const w of [W, across]) if ([[.1, .5], [L, .35]].every(([a, f]) => [-1, 0, 1].every(b => { const h = paved(...at(a, b * f * w)); return h != null && Math.abs(h - y) < .06; }))) {
+    const [cx, cz] = at(L / 2, 0);
+    return [cx, y + .006, cz, yaw, 8, L, w];
+  }
+  return null;
+}
+
 export function tactileEnd(bar, dir, paved, clear = () => true) {
   const { x, z, ux, uz, w, depth } = bar, dx = ux * dir, dz = uz * dir, at = (t, s) => [x + dx * t - s * dz, z + dz * t + s * dx];
   let t0 = -1;
@@ -58,6 +104,28 @@ export function tactileEnd(bar, dir, paved, clear = () => true) {
     return out;
   }
   return null;
+}
+
+// Warning dots of one subway exit { x, z, yaw, mx, mz } (app-ext/subway.js mxSeoul, the stairs open to local -z): before the first step, and
+//   behind the shelter where the guide strip of the pavement runs into its back wall. The rule asks for dots 0.3 m before stairs, as wide
+//   as they are (장애인등편의법 시행규칙 별표 1); how the strip of each exit really goes round it is not surveyed (estimate).
+//   edge(x, z) -> metres behind the paving edge (collider.walkEdge). Rows [x, y, z, yaw, 3, along, across], none where the paving is missing
+export function exitTiles({ x, z, yaw, mx, mz }, edge, paved) {
+  const s = Math.sin(yaw), c = Math.cos(yaw), k = Math.hypot(mx - x, mz - z) / 2.6 || 1, out = [], at = (a, b) => [x + c * a + s * b, z - s * a + c * b];
+  const pad = (a, b, wide) => {
+    const ys = [];
+    for (const u of [-1, 0, 1]) for (const v of [-.3, .3]) { const y = paved(...at(a + u * wide / 2, b + v)); if (y == null) return false; ys.push(y); }
+    if (Math.max(...ys) - Math.min(...ys) > .1) return false;
+    const [px, pz] = at(a, b);
+    out.push([px, Math.max(...ys) + .013, pz, yaw + Math.PI / 2, 3, .6, wide]);
+    return true;
+  };
+  // where the paving ends beside a narrow pavement the row is shorter and moves off the middle
+  front: for (const w of [2.4, 1.8, 1.2]) for (const a of [0, .3, -.3, .6, -.6, .9, -.9]) if (Math.abs(a) + w / 2 < 1.6 && pad(a * k, -3.02 * k - .6, w * k)) break front;
+  let best = .12, mid = null;
+  for (let a = -1.9 * k; a <= 1.9 * k; a += .1) { const d = Math.abs((edge(...at(a, 2.91 * k + .4)) ?? 1e9) - 2.35); if (d < best) { best = d; mid = a; } }
+  if (mid != null && !pad(mid, 2.91 * k + .4, .9)) pad(mid, 2.91 * k + .4, .6);
+  return out;
 }
 
 // is (x, z) under a speed hump (rows of speed-humps.js, yaw along the road)? Half a cover is added to its 3.6 m, and 0.6 m past the kerb ends.
@@ -101,7 +169,8 @@ export function coverSpots(w, seed) {
 
 export function createRoadCovers({ THREE }, scene) {
   const G = () => globalThis.__game, per = new Map(), o3 = new THREE.Object3D();
-  let mesh = null, bol = null, key = '', dead = 0, EX = null;
+  let mesh = null, bol = null, levels = null, posts = null, key = '', dead = 0, EX = null, zones = null;
+  fetch(new URL('data/school-zones.json', document.baseURI)).then(r => r.json()).then(a => { zones = a; }, () => { zones = []; });
   // subway exit points (public/data/subway-stations.json): a guide strip stops short of an exit structure (its walls are not solid colliders)
   fetch(new URL('data/subway-stations.json', document.baseURI)).then(r => r.json()).then(j => {
     const o = G()?.manifest?.origin || { lat: 37.5665, lon: 126.978, kx: 88237.38, kz: 110950 }, M = new Map();
@@ -125,12 +194,13 @@ export function createRoadCovers({ THREE }, scene) {
     const k = tx + ',' + tz;
     if (per.has(k)) return per.get(k);
     const g = G(), st = g.streamer;
-    if (!st.isChunkLoaded?.(tx, tz) || !EX) return null;
+    if (!st.isChunkLoaded?.(tx, tz) || !EX || !zones) return null;
     if (!job) { job = { k, it: coversGen(tx, tz) }; setTimeout(pump, 0); }
     return null;
   }
   // the rows of a loaded chunk for other street modules ([x, y, z, yaw, kind, ...]; null while not built): pojangmacha keep off tactile paving
   scene.userData.roadCoverRows = chunkCovers;
+  const pavedBy = coll => (x, z) => { const y = coll.sidewalkAt(x, z); return y > -1e8 && coll.kindAt(x, z) !== 1 && !(coll.roofAt?.(x, z, 1e9) > -1e8) && !coll.hits?.({ x, z }, .12) ? y : null; };
   function* coversGen(tx, tz) {
     const g = G(), st = g.streamer, coll = st.collider;
     const out = [], humps = scene.userData.speedHumpRows ? scene.userData.speedHumpRows(tx, tz) : [];
@@ -183,11 +253,19 @@ export function createRoadCovers({ THREE }, scene) {
     // tactile paving at both ends of every drawn zebra in this chunk
     const pk = coll.hasRoad?.(tx, tz);
     if (pk) {
-      const paved = (x, z) => { const y = coll.sidewalkAt(x, z); return y > -1e8 && coll.kindAt(x, z) !== 1 && !(coll.roofAt?.(x, z, 1e9) > -1e8) && !coll.hits?.({ x, z }, .12) ? y : null; };
+      const paved = pavedBy(coll);
       const bars = (yield* paintedCrossings(pk)) || [];
+      // a street with a median has one zebra for each carriageway: together they are the road that counts
+      const wide = p => p.w * 2 >= LAMP_ROAD || bars.some(q => q !== p && (p.w + q.w) * 2 >= LAMP_ROAD && Math.abs(p.ux * q.ux + p.uz * q.uz) > .95
+        && Math.abs((q.x - p.x) * p.uz - (q.z - p.z) * p.ux) < 2 && Math.hypot(q.x - p.x, q.z - p.z) < p.w + q.w + 6);
       for (const bar of bars) for (const dir of (yield, [-1, 1])) for (const [x, z, y, yaw, kind, a, b] of tactileEnd(bar, dir, paved, (x, z) => !coll.hits?.({ x, z }, .45) && !nearExit(x, z)) || []) {
         if (x < tx * 500 || x >= tx * 500 + 500 || z < tz * 500 || z >= tz * 500 + 500) continue;
         out.push([x, y + .012, z, yaw, kind, a, b]);
+        if (kind === 3 && hash(Math.round(bar.x), Math.round(bar.z) + 5) < CARPET_SHARE && zones.some(q => inZone(q, bar.x, bar.z)) && !(g.busStops?.stops || []).some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < 49)) { const c = carpet([x, z, y, yaw, kind, a, b], paved); if (c) out.push(c); }
+        if (kind === 3 && wide(bar)) {
+          const [lx, lz, , la, lb] = groundLamp([x, z, y, yaw, kind, a, b]), ly = paved(lx, lz);
+          if (ly != null && Math.abs(ly - y) < .1) out.push([lx, Math.max(ly, y) + .014, lz, yaw, 5, la, lb, bar]);
+        }
         if (kind === 3) for (const [bx, bz] of bollardLine([x, z, y, yaw, kind, a, b], Math.round(x * 4) * 7919 + Math.round(z * 4))) {
           const by = paved(bx, bz);
           if (by != null && Math.abs(by - y) < .15 && !coll.hits?.({ x: bx, z: bz }, .2)) out.push([bx, by, bz, yaw, 7]);
@@ -206,14 +284,7 @@ export function createRoadCovers({ THREE }, scene) {
   function make() {
     // bollards: steel post with a domed cap and a yellow reflective band, kerb dirt at the foot (+1 draw call where there are any)
     {
-      const P = [], N = [], C = [];
-      const part = (g, rgb, y) => { g.translate(0, y, 0); const q = g.toNonIndexed(); const pa = q.attributes.position.array, na = q.attributes.normal.array; for (let i = 0; i < pa.length; i++) { P.push(pa[i]); N.push(na[i]); } for (let i = 0; i < pa.length / 3; i++) C.push(...rgb); g.dispose(); q.dispose(); };
-      part(new THREE.CylinderGeometry(.068, .0755, 1, 14, 1, true), [.5, .51, .52], .3); // 0.2 m of it below ground, for sloping landings
-      part(new THREE.SphereGeometry(.068, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2), [.5, .51, .52], .8);
-      part(new THREE.CylinderGeometry(.071, .071, .07, 14), [.8, .56, .04], .68);
-      part(new THREE.CylinderGeometry(.09, .09, .12, 14), [.25, .25, .26], -.04);
-      const bg = new THREE.BufferGeometry();
-      bg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+      const bg = bollardShape(THREE);
       const bm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: .1 }); // brushed steel by eye: with more metalness and no reflections it was near black by day
       bm.onBeforeCompile = s => {
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBY = position.y;');
@@ -222,6 +293,9 @@ export function createRoadCovers({ THREE }, scene) {
       bm.customProgramCacheKey = () => 'road-bollard-v1';
       wearProp(bm, { amount: .6, foot: false }); // also gives it the street light after dark
       bol = new THREE.InstancedMesh(bg, bm, BMAX); bol.name = 'crossing-bollards'; bol.count = 0; bol.frustumCulled = false; bol.castShadow = true; bol.receiveShadow = true;
+      // drawn through a page: only those in view, and the plain shape from far
+      levels = attachLevels({ THREE, scene, mesh: bol, far: () => bollardShape(THREE, true) });
+      posts = createLanePosts({ THREE, scene, material: bm }); // same material: drawn with the bollards
     }
     // words cast into the covers: sewage, storm water, telecom, power, water valve (generic lettering, 320 x 40 px)
     {
@@ -252,6 +326,7 @@ float word = plaque * texture2D(uWord, vec2((wi + clamp(wq.x * .5 + .5, .03, .97
 vec3 iron = vec3(.085, .08, .075), top = vec3(.25, .24, .225), gap = vec3(.02, .02, .02), rust = vec3(.2, .11, .06);
 vec3 c = iron;
 float n = .65 * n2(q * 34. + fract(vI) * 9.) + .35 * n2(q * 110.);
+float lit = 0.; // light of a ground lamp
 float low = .5; // how deep this point lies: snow stays in the low parts
 float sm = max(px * .7, .0012), rimD = min(vS.x * .5 - abs(q.x), vS.y * .5 - abs(q.y));
 if (vK < .5 || valve) {
@@ -294,6 +369,20 @@ if (vK < .5 || valve) {
   low = frame > .5 ? .6 : bar * .45;
   c = mix(gap, mix(top * 1.1, rust, .35 * smoothstep(.45, .8, n)), steel);
   c = mix(c, vec3(.2, .195, .185) * (.75 + .5 * n), body);
+} else if (vK > 7.5) {
+  // yellow carpet: straight sides from the full width at the kerb to seven tenths behind, coated paving with its joints showing through, worn where people stand
+  if (abs(q.y) > vS.y * mix(.5, .35, vQ.x)) discard;
+  vec2 g = abs(fract(q / vec2(.2, .1)) - .5);
+  float joint = max(smoothstep(.47, .49, g.x), smoothstep(.45, .48, g.y)) * (1. - smoothstep(.004, .02, px));
+  c = vec3(.76, .47, .035) * (.82 + .26 * n) * (1. - .45 * joint);
+  c = mix(c, vec3(.2, .195, .185), .75 * smoothstep(.62, .8, n2(q * 3. + fract(vI) * 9.) * .7 + n * .3) + .12);
+} else if (vK > 4.5) {
+  // ground lamp: steel frame, 0.3 m units with a joint between, a milky lens over rows of LEDs 25 mm apart (seen one by one only from close up)
+  vec2 u = vec2(q.x, mod(q.y + vS.y * .5, .3) - .15), l = abs(u) - vec2(.036, .138), d = abs(fract(vec2(u.x, u.y) * 40.) - .5);
+  float lens = 1. - smoothstep(-sm, sm, max(l.x, l.y));
+  lit = lens * mix(mix(.35, 1.35, 1. - smoothstep(.12, .34, length(d))), .75, smoothstep(.004, .012, px));
+  c = mix(vec3(.3, .3, .29) * (.8 + .3 * n), vec3(.07, .07, .068), lens);
+  c = mix(c, vec3(.03), (1. - smoothstep(.001, .001 + sm, .15 - abs(u.y))) * .8);
 } else if (vK > 2.5) {
   // tactile blocks: yellow 0.3 m tiles with dark joints; warning = 6 x 6 domes per tile, guide = 4 raised bars along the walking line
   vec3 ylw = vec3(.8, .52, .03), hi = vec3(.95, .72, .12);
@@ -331,27 +420,73 @@ if (uSnow > .01) {
   }
 }
 diffuseColor.rgb = c;
+// against the sun the LEDs run brighter (uFill is black by day); by eye
+if (vK < 6.5) totalEmissiveRadiance += lit * mix(1.5, 1., smoothstep(0., .01, uFill.g)) * (vK < 5.5 ? vec3(1.5, .03, .02) : vec3(.02, 1.1, .36));
 totalEmissiveRadiance += vK > 2.5 ? ${GROUND_NIGHT('c')} : uFill * (min(c / .17, vec3(1.)) + vec3(3., 2.9, 2.2) * c);`);
     };
-    mat.customProgramCacheKey = () => 'road-covers-v7';
+    mat.customProgramCacheKey = () => 'road-covers-v9';
     mesh = new THREE.InstancedMesh(geo, mat, MAX); mesh.name = 'road-covers'; mesh.frustumCulled = false; mesh.receiveShadow = true;
+    mesh.onBeforeRender = relight;
   }
+  // Colour of the ground lamps: the kind in the y scale (5 red, 6 green, 7 dark). Looked at 12 times a second, sent when one changed.
+  const lamps = [], LAMPS = 240;
+  let looked = 0;
+  function light() {
+    const T = G()?.traffic, e = mesh.instanceMatrix.array;
+    let changed = false;
+    lamps.forEach((l, i) => {
+      const s = l.dead || !T?.pedLamp ? 0 : T.pedLamp(l.bar.x, l.bar.z, l.bar.ux, l.bar.uz);
+      if (s !== l.shown) { l.shown = s; e[i * 16 + 5] = s ? 5 + s : 8; changed = true; }
+    });
+    return changed;
+  }
+  function relight() {
+    const now = performance.now();
+    if (!lamps.length || now - looked < 80) return;
+    looked = now;
+    if (light()) { const a = mesh.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, lamps.length * 16); a.needsUpdate = true; }
+  }
+  let exits = null, moves = 0;
+  const exitsMoved = () => { const e = scene.userData.mxSeoul?.(); if (e !== exits) { exits = e; moves++; } return moves; };
   function rebuild(px, pz) {
     const g = G();
     if (!mesh) make();
     const RR = forceLow || g.mobile?.lowSpecActive ? RLOW : R;
     let n = 0, nb = 0, cold = false;
+    const T = g.traffic, near = [], close = (T?.graph?.lights || []).filter(l => !(l.dup >= 0) && Math.abs(l[0] - px) < RR + 60 && Math.abs(l[1] - pz) < RR + 60);
+    lamps.length = 0;
     for (let tx = Math.floor((px - RR) / 500); tx <= Math.floor((px + RR) / 500); tx++) for (let tz = Math.floor((pz - RR) / 500); tz <= Math.floor((pz + RR) / 500); tz++) {
       const U = chunkCovers(tx, tz);
       if (!U) { cold = true; continue; }
+      near.push(U);
+      // lamps come first in the list, so that a change of the light sends only their few rows
+      if (T?.pedLamp) for (const [x, y, z, yaw, k, a, b, bar] of U) {
+        if (k !== 5 || (x - px) ** 2 + (z - pz) ** 2 > RR * RR || n >= LAMPS) continue;
+        // the light that traffic.pedLight will name, looked up in the whole list: that one holds only those round the player's last stop
+        let L = null, best = Infinity;
+        for (const q of close) { const d = (q[0] - bar.x) ** 2 + (q[1] - bar.z) ** 2; if (d < ((q[7] || 12) + 18) ** 2 && d < best) { best = d; L = q; } }
+        if (!L || hash(Math.round(L[0]), Math.round(L[1])) >= (bar.w * 2 >= LAMP_WIDE ? LAMP_SHARE_WIDE : LAMP_SHARE)) continue;
+        o3.position.set(x, y, z); o3.rotation.set(0, yaw, 0); o3.scale.set(a, 8, b); o3.updateMatrix();
+        mesh.setMatrixAt(n++, o3.matrix);
+        lamps.push({ bar, dead: hash(Math.round(x * 4), Math.round(z * 4)) < LAMP_DARK, shown: 0 });
+      }
+    }
+    // the exits move to their places after the chunk is in, so their tiles are asked for each time
+    const coll = g.streamer.collider, walk = pavedBy(coll);
+    // an exit on a forecourt stands behind the pavement, on the paved ground round it
+    const paved = (e, x, z) => walk(x, z) ?? (coll.kindAt(x, z) !== 1 && !(coll.roofAt?.(x, z, 1e9) > -1e8) && !coll.hits?.({ x, z }, .12) ? coll.surfaceAt?.(x, z, e.y, .4) ?? null : null);
+    if (coll.walkEdge) for (const e of scene.userData.mxSeoul?.() || []) if ((e.x - px) ** 2 + (e.z - pz) ** 2 < RR * RR) near.push(exitTiles(e, (x, z) => coll.walkEdge(x, z), (x, z) => paved(e, x, z)));
+    for (const U of near) {
       for (const [x, y, z, yaw, k, a, b, sx = 0, sz = 0] of U) {
         if ((x - px) ** 2 + (z - pz) ** 2 > RR * RR || n >= MAX) continue;
+        if (k === 5) continue;
         if (k === 7) { if (nb < BMAX) { o3.position.set(x, y, z); o3.rotation.set(0, yaw, 0); o3.scale.set(1, 1, 1); o3.updateMatrix(); bol.setMatrixAt(nb++, o3.matrix); } continue; }
         o3.position.set(x, y, z); o3.rotation.set(0, yaw, 0); o3.scale.set(a, 1 + k, b); o3.updateMatrix(); o3.matrix.elements[1] = sx * a; o3.matrix.elements[9] = sz * b;
         mesh.setMatrixAt(n++, o3.matrix);
       }
     }
-    mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
+    light();
+    mesh.count = n; mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.needsUpdate = true;
     if (n && !mesh.parent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
     bol.count = nb; bol.instanceMatrix.needsUpdate = true;
     if (nb && !bol.parent) scene.add(bol); else if (!nb && bol.parent) bol.removeFromParent();
@@ -365,13 +500,13 @@ totalEmissiveRadiance += vK > 2.5 ? ${GROUND_NIGHT('c')} : uFill * (min(c / .17,
     if (sr?.mats?.road?.emissive) uFill.value.copy(sr.mats.road.emissive);
     if (!P || !sr?.roadsOfChunk || !sr.collider?.roadAt) return;
     for (const k of per.keys()) { const [a, b] = k.split(',').map(Number); if (!sr.isChunkLoaded?.(a, b)) per.delete(k); }
-    const k = Math.round(P.x / 50) + ',' + Math.round(P.z / 50) + ',' + (sr.committedCount >> 3);
+    const k = Math.round(P.x / 50) + ',' + Math.round(P.z / 50) + ',' + (sr.committedCount >> 3) + ',' + (g.traffic?.graph?.lights.length || 0) + ',' + exitsMoved();
     if (k === key || globalThis.__koopRush) return;
     key = k; lastP = { x: P.x, z: P.z };
     if (!rebuild(P.x, P.z)) key = '';
   }, 1000);
   return {
     get count() { return mesh ? mesh.count : 0; },
-    dispose() { dead = 1; clearInterval(tick); if (scene.userData.roadCoverRows === chunkCovers) delete scene.userData.roadCoverRows; if (bol) { bol.removeFromParent(); bol.geometry.dispose(); bol.material.dispose(); } if (mesh) { mesh.removeFromParent(); uWord.value?.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose?.(); } },
+    dispose() { dead = 1; clearInterval(tick); if (scene.userData.roadCoverRows === chunkCovers) delete scene.userData.roadCoverRows; levels?.dispose(); posts?.dispose(); if (bol) { bol.removeFromParent(); bol.geometry.dispose(); bol.material.dispose(); } if (mesh) { mesh.removeFromParent(); uWord.value?.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose?.(); } },
   };
 }

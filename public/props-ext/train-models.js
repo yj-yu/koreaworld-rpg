@@ -1,6 +1,7 @@
 // 지방 선로 열차를 가까이서 볼 때 쓰는 정밀 모델(trains.js가 카메라 가까운 차에만 씀). 멀리서는 trains.js의 가벼운 한 덩어리를 쓴다.
 //   길이, 폭, 높이, 대차 자리는 trains.js와 같고 치수와 색은 추정. 상표, 글자, 특정 운영사 도장은 넣지 않는다.
 import { railKit, toGeometry, section, wall, curve, mat, label } from './rail-kit.js';
+import { itx } from './train-models-itx.js';
 export { kitMaterial as carMaterial } from './rail-kit.js';
 const { sin, cos, abs, min, max, sqrt, PI } = Math;
 // 칠
@@ -21,7 +22,7 @@ function axle(k, z, r, plain) {
 }
 const spring = (k, x, z, y0, y1, r, m, turns = 5) => { const p = [[0, 0]]; for (let i = 0; i <= turns * 2; i++) p.push([(y1 - y0) * i / (turns * 2), r * (i % 2 ? .72 : 1)]); p.push([y1 - y0, 0]); k.lathe([x, y0, z], [0, 1, 0], p, m, 12, 70); };
 // 객차 대차: 가운데가 낮은 용접 틀, 축상과 코일 스프링, 공기 스프링, 댐퍼, 디스크 제동
-function bogie(k, z, { r = .43, base = 2.5, x = 1.0, top = .98, m = FRAME, axles, air = true, damper = true, plain = false } = {}) {
+export function bogie(k, z, { r = .43, base = 2.5, x = 1.0, top = .98, m = FRAME, axles, air = true, damper = true, plain = false } = {}) {
   const A = axles || [-base / 2, base / 2], end = A.at(-1) + .42;
   k.at({ z }, () => {
     for (const a of A) axle(k, a, r, plain);
@@ -58,14 +59,14 @@ function truck(k, z, r = .43) {
   });
 }
 // 연결기와 공기 호스(앞 끝 z)
-function coupler(k, z, y = .88) {
+export function coupler(k, z, y = .88) {
   k.box(0, y, z - .22, .2, .2, .5, IRON, .03); k.box(-.05, y, z + .1, .34, .3, .22, WORN, .05); k.box(.15, y, z + .22, .13, .28, .16, WORN, .05);
   k.sides(() => k.tube([[.42, y + .08, z - .28], [.42, y + .02, z - .1], [.4, y - .28, z + .02], [.3, y - .4, z + .06], [.2, y - .36, z + .08]], .026, RUBBER, 7));
 }
 // 옆면 차량 번호(z 자리, 높이 y): 양쪽 다 바르게 읽힌다. 번호는 지어낸 것
-const sideNo = (k, S, text, z, y, h, m) => { if (!k.lite) k.sides(sx => label(k, text, (u, v) => [S.side(y + v) + .013, y + v, z - sx * u], h, m, { flip: sx < 0 })); };
+export const sideNo = (k, S, text, z, y, h, m) => { if (!k.lite) k.sides(sx => label(k, text, (u, v) => [S.side(y + v) + .013, y + v, z - sx * u], h, m, { flip: sx < 0 })); };
 // 차 밑 기기 상자: 뚜껑 줄, 손잡이, 통풍창
-function under(k, items, x = 1.24) {
+export function under(k, items, x = 1.24) {
   k.sides(sx => { for (const [z, w, h, kind, side = 0] of items) { if (side && side !== sx) continue; const y = 1.0 - h / 2;
     if (kind === 'tank') { k.lathe([x - .3, y, z - w / 2], [0, 0, 1], [[0, 0], [.02, h * .3], [.08, h * .46], [w - .08, h * .46], [w - .02, h * .3], [w, 0]], WORN, 16, 45); for (const s of [-.3, .3]) k.box(x - .3, y + .05, z + s * w, h * 1.02, h, .05, IRON, .01); continue; }
     k.box(x - .36, y, z, .72, h, w, IRON, .03); if (k.lite) continue; const n = max(1, Math.round(w / .75)), p = w / n;
@@ -73,7 +74,7 @@ function under(k, items, x = 1.24) {
   } });
 }
 // 지붕 위 냉방기: 둥근 상자, 옆 통풍창, 송풍기 두 개
-function aircon(k, z, y, L = 2.6, W = 1.7, m = ROOF2, fans = 2, plain = false) {
+export function aircon(k, z, y, L = 2.6, W = 1.7, m = ROOF2, fans = 2, plain = false) {
   k.box(0, y + .1, z, W, .28, L, m, .07); k.sides(() => { if (!k.lite) for (let i = 0; i < 5; i++) { const c = z + L * (i - 2) * .18, q = W / 2 + .006; k.quad([q, y + .035, c + L * .07], [q, y + .035, c - L * .07], [q, y + .165, c - L * .07], [q, y + .165, c + L * .07], DARK); } });
   for (let i = 0; i < fans; i++) fan(k, 0, y + .24, z + (i - (fans - 1) / 2) * L / fans, .36, plain);
 }
@@ -102,10 +103,10 @@ function roofing(k, S, z0, z1, m, ribs = 0) {
   if (!k.lite) k.sides(() => k.box(S.side(S.yr) + .004, S.yr, (z0 + z1) / 2, .035, .045, z1 - z0, m, .01));
   for (let i = k.fine ? 1 : 2; i < ribs && !k.lite; i += k.fine ? 1 : 3) { const z = z0 + (z1 - z0) * i / ribs, q = ring.filter((_, j) => j % 2 === 0); k.tube(q.map(([x, y]) => [x * .998, y - .004, z]), .016, m, 3); }
 }
-const outline = S => [...S.pts, ...S.pts.slice(0, -1).reverse().map(([x, y]) => [-x, y])];
-const cap = (k, S, z, m) => k.fan(outline(S).filter((_, i) => !k.lite || i % 3 === 0).map(([x, y]) => [x, y, z]), m);
+export const outline = S => [...S.pts, ...S.pts.slice(0, -1).reverse().map(([x, y]) => [-x, y])];
+export const cap = (k, S, z, m) => k.fan(outline(S).filter((_, i) => !k.lite || i % 3 === 0).map(([x, y]) => [x, y, z]), m);
 // 차와 차 사이 통로 주름막과 끝 벽의 문
-function gangway(k, z, w = 1.34, y0 = 1.05, y1 = 3.2, len = .4) {
+export function gangway(k, z, w = 1.34, y0 = 1.05, y1 = 3.2, len = .4) {
   if (k.lite) k.box(0, (y0 + y1) / 2 + .05, z + len / 2, w + .2, y1 - y0 + .1, len, RUBBER); // 멀리서는 주름 없는 한 덩어리
   if (k.lite) return; const n = k.fine ? 7 : 4; for (let i = 0; i < n; i++) { const t = i % 2 ? .05 : 0, q = z + len * i / n; k.sides(() => k.box(w / 2 + .05 - t, (y0 + y1) / 2, q + .03, .12, y1 - y0, len / n * .92, RUBBER, .012)); k.box(0, y1 + .05 - t, q + .03, w + .2 - 2 * t, .12, len / n * .92, RUBBER, .012); }
   k.box(0, (y0 + y1) / 2, z + .03, w, y1 - y0, .04, IRON, .01); k.box(0, y0 - .02, z + len / 2, w, .05, len, WORN, .01);
@@ -128,7 +129,7 @@ const handrail = (k, x, z, y0, y1, m = CHROME) => { k.tube([[x - .01, y0, z], [x
 const withKit = (k, cols) => cols.map(c => c.draw ? { ...c, draw: d => c.draw({ ...d, k }) } : c);
 // 옆벽 통풍창: 들어간 틀 안의 비스듬한 날
 const louver = (z0, z1, y0, y1, n, fill, m = IRON) => ({ z0, z1, y0, y1, draw(d) { d.hole(z0, z1, y0, y1, { fill, edge: .03, r: .03, deep: .045, rim: FRAME, rimW: .03, lip: .008, glass: d.k.lite ? m.map((v, i) => i < 3 ? v * .45 : v) : DARK, seg: 3 }); if (d.k.lite) return; const h = (y1 - y0 - .14) / n; for (let i = 0; i < n; i++) { const y = y0 + .07 + h * i, x = d.X(z0, y)[0]; d.k.quad([x - .036, y, z1 - .07], [x - .036, y, z0 + .07], [x - .004, y + h * .8, z0 + .07], [x - .004, y + h * .8, z1 - .07], m); d.k.quad([x - .004, y + h * .8, z1 - .07], [x - .004, y + h * .8, z0 + .07], [x - .04, y + h * .84, z0 + .07], [x - .04, y + h * .84, z1 - .07], m); } } });
-const lampUnit = (k, x, y, z, r, m, d = [0, 0, 1]) => { k.lathe([x, y, z], d, [[-.06, r + .025], [.02, r + .025], [.03, r + .005], [.012, r * .98]], CHROME, 22, 40); k.lathe([x, y, z], d, [[.012, r * .98], [.02, r * .6], [.026, 0]], m, 22, 60); };
+export const lampUnit = (k, x, y, z, r, m, d = [0, 0, 1]) => { k.lathe([x, y, z], d, [[-.06, r + .025], [.02, r + .025], [.03, r + .005], [.012, r * .98]], CHROME, 22, 40); k.lathe([x, y, z], d, [[.012, r * .98], [.02, r * .6], [.026, 0]], m, 22, 60); };
 
 // KTX 동력차: 몸통 뒤에서 코끝까지 한 곡면. 코는 단면을 줄이며 둥글게 닫고, 앞 유리와 전조등은 같은 곡면 위에 얹는다.
 function ktxPower(k, tail) {
@@ -184,7 +185,7 @@ function ktxPower(k, tail) {
   for (const z of [-6.5, 6.5]) bogie(k, z, { r: .46, base: 3, x: 1.02 });
 }
 // 객차 공통: 문, 창 줄, 지붕, 끝 벽
-function coachBody(k, { L, W, h, y0 = 1.0, yr, bands, w0, w1, cuts, doorM, doorW = .95, glassFill, roof = ROOF, n, pitch, blinds, r = .09, rim, ribs = 0, tuck = .12, extra = [], door = {}, doorWin, edge = { z: .14, y: .05 } }) {
+export function coachBody(k, { L, W, h, y0 = 1.0, yr, bands, w0, w1, cuts, doorM, doorW = .95, glassFill, roof = ROOF, n, pitch, blinds, r = .09, rim, ribs = 0, tuck = .12, extra = [], door = {}, doorWin, edge = { z: .14, y: .05 } }) {
   const S = section(W / 2, y0, yr, h, { cuts, tuck }), a = L / 2;
   const D = [[-a + .22, -a + .22 + doorW], [a - .22 - doorW, a - .22]].map(([p, q]) => leafDoor(p, q, y0 + .06, w1 + .32, doorM, { win: doorWin, fill: glassFill, ...door }));
   const cols = wallsBetween([...D, ...windowRow(-a + doorW + .62, a - doorW - .62, n, w0, w1, { fill: glassFill, edge, r, rim, rimW: .024, lip: .006, deep: .028, glass: PANE, pitch, blinds }), ...extra], -a, a);
@@ -324,6 +325,7 @@ const city = (k, tag, tail, both) => { const [id = '', hex = '0052a4', wire = '1
 export const MODELS = {
   ktxHead: [k => ktxPower(k, false), 0], ktxTail: [k => ktxPower(k, true), 0], ktxFirst: [k => ktxCoach(k, true, false), 1], ktxCoach: [k => ktxCoach(k, false, false), 1], ktxLast: [k => ktxCoach(k, false, true), 1],
   loco: [loco, 2], mugunghwa: [k => mugunghwa(k, false), 3], mugunghwaTail: [k => mugunghwa(k, true), 3], container: [wagonBox, 4], tank: [wagonTank, 5], emuHead: [k => emu(k, 1, false), 6], emuMid: [k => emu(k, 0, false), 6], emuTail: [k => emu(k, 1, true), 6],
+  itxHead: [(k, t) => itx(k, 1, false, t), 7], itxMid: [(k, t) => itx(k, 0, false, t), 7], itxTail: [(k, t) => itx(k, 1, true, t), 7],
   cityHead: [(k, t) => city(k, t, false), 6], cityTail: [(k, t) => city(k, t, true), 6], cityBoth: [(k, t) => city(k, t, false, true), 6],
 };
 // level: 'fine' 디테일한 버전, 없으면 일반 버전, 'lite' 먼 거리용. 셋 다 같은 설계에서 나온다

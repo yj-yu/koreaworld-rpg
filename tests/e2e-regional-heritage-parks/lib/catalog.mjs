@@ -473,6 +473,7 @@ export const PUBLIC_DATA_JSON_ALLOWLIST = [
   'subway-stations.json',
   'tower-names.json',
   'power-grid.json',
+  'regional-trains.json',
   'port-freight.json',
   'korea-highway.json',
   'lot-gates.json',

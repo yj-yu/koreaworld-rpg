@@ -8,6 +8,7 @@ import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
 import { createRealChunkReader } from './helpers/real-chunks.mjs';
 import make from '../public/app-ext/subway.js';
+import { sites } from '../public/metro/metro-sites.js';
 
 const json = file => JSON.parse(fs.readFileSync('public/' + file));
 const { origin, mapRoads, mapW } = json('chunks/manifest.json');
@@ -69,6 +70,20 @@ for (const s of system.stations) {
     }
   }
 }
+assert.deepEqual(bad,[]);
+// The fitted entrances of elevated stations replace the snapped place without looking at the roads again (subway.js sitePin), and only
+// once the rail network is there. Hoegi exit 1 stood turned with its sign 1.4 m inside the carriageway.
+let fitted = 0;
+for (const s of system.stations) {
+  const pin = sites[s.id]?.pins?.[0], ex = s.exits?.[0];
+  if (!pin || !ex) continue;
+  fitted++;
+  const x = (ex[1]-origin.lon)*origin.kx+pin[0], z = (origin.lat-ex[0])*origin.kz+pin[1], yaw = ex[2]*Math.PI/180+pin[2];
+  for (const [j,r] of mapRoads.entries()) if (r[0]<=4) for (let i=2;i+3<r.length;i+=2)
+    for (const [d,pad] of [[0,1.8],[3.8,1.5]])
+      if (Math.sqrt(segProj(x-Math.sin(yaw)*d,z-Math.cos(yaw)*d,r[i],r[i+1],r[i+2],r[i+3])[3])<(mapW[j] || r[1])/2+pad) bad.push(s.name+(d ? ' sign' : ' canopy'));
+}
+assert.ok(fitted > 20, 'fitted entrances '+fitted);
 assert.deepEqual(bad,[]);
 assert.equal(JSON.stringify(stationsRaw),original);
 console.log('main exits',system.stations.length,'moved',moved.length,'max',Math.max(...moved.map(r=>r[1])));

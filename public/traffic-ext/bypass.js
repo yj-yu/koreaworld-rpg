@@ -152,12 +152,12 @@ export function createBypass(c, turnBack = null) {
   }
   /** 플레이어가 이 차에 타고 있다 */
   const inside = ag => { const m = ag.motion, dx = st.pos.x - m[4], dz = st.pos.z - m[6]; return abs(dx * m[7] + dz * m[8]) < ag.len / 2 - .3 && abs(dx * m[8] - dz * m[7]) < ag.wid / 2 - .1; };
-  function bodies(ag, r) {
+  function bodies(ag, r, moving) {
     const m = ag.motion, L = [];
     for (const a of agents) {
       if (a === ag || !a.active || a.towed) continue; const q = a.motion; if (abs(q[4] - m[4]) > r || abs(q[6] - m[6]) > r || abs(q[5] - m[5]) > LEVEL) continue;
-      if (a.yard?.path) { const Y = a.yard; for (let i = Y.i; i < Y.path.length && i < Y.i + 70; i += 6) { const p = Y.path[i]; L.push([p.x, p.z, p.tx, p.tz, a.len, a.wid]); } } // 먼저 빠져나가는 차가 갈 자리도 비워 둔다
-      if (!(q[2] > 0) && q[1] > .6) continue; L.push([q[4], q[6], q[7], q[8], a.len, a.wid]);
+      if (a.yard?.path) { const Y = a.yard; for (let i = Y.i; i < Y.path.length && i < Y.i + 70; i += 6) { const p = Y.path[i]; L.push([p.x, p.z, p.tx, p.tz, a.len, a.wid]); } if (a.yard.stop) { const p = a.yard.path.at(-1); L.push([p.x, p.z, p.tx, p.tz, a.len, a.wid]); } } // 먼저 빠져나가는 차가 갈 자리도 비워 둔다
+      if (!(q[2] > 0) && q[1] > .6) { if (moving) L.push([q[4] + q[7] * q[1], q[6] + q[8] * q[1], q[7], q[8], a.len + q[1] * 2, a.wid]); continue; } L.push([q[4], q[6], q[7], q[8], a.len, a.wid]);
     }
     c.obs?.(m[4], m[6], r, b => { if (b.pk && b.ref) { const q = b.ref.motion; if (abs(q[5] - m[5]) < LEVEL) L.push([q[4], q[6], q[7], q[8], b.ref.len || 4.7, b.ref.wid || 1.9]); } }); // 길가에 세운 차
     const y = st.mode === 'drive' && st.car; if (y && abs(y.speed || 0) < .6 && hypot(y.pos.x - m[4], y.pos.z - m[6]) < r) L.push([y.pos.x, y.pos.z, -sin(y.yaw), -cos(y.yaw), 4.8, 2]);
@@ -219,7 +219,7 @@ export function createBypass(c, turnBack = null) {
     const last = P.length - 1, dir = P[min(last, Y.i + 1)].d;
     let rest = 0, cap = INROAD; for (let i = Y.i; i < last && rest < 14; i++) { if (P[i + 1].d !== dir) break; rest += hypot(P[i + 1].x - P[i].x, P[i + 1].z - P[i].z); const h = abs(turn(atan2(P[i + 1].tz, P[i + 1].tx) - atan2(P[i].tz, P[i].tx))); const lim = P[i + 1].w || P[i].w ? INWALK : h > .03 ? 4 : INROAD; cap = min(cap, sqrt(lim * lim + 5 * rest)); }
     if (dir < 0) cap = min(cap, REV);
-    const end = Y.i < last - 45 || P[last].d !== dir ? Infinity : 0; // 마지막 토막은 서지 않고 차도로 이어 달린다
+    const end = Y.i < last - 45 || P[last].d !== dir || Y.stop ? Infinity : 0; // 마지막 토막은 서지 않고 차도로 이어 달린다
     if (end === Infinity || rest < 14 && P[min(last, Y.i + ceil(rest / .3))] !== P[last]) cap = min(cap, sqrt(5 * max(0, rest)) + .25);
     if (m[1] < .2 && Y.wait < 3 && around(ag, 8, true).some(q => abs((q[0] - m[4]) * m[7] + (q[1] - m[6]) * m[8]) < ag.len / 2 + .4 && abs((q[0] - m[4]) * m[8] - (q[1] - m[6]) * m[7]) < ag.wid / 2 + .4)) cap = 0; // 바로 옆에 사람이 있으면 지나갈 때까지 출발하지 않는다
     const f = free(ag, Y, 3 + m[1] * m[1] / 5 + m[1]); if (f < Infinity) cap = min(cap, f < .9 ? 0 : sqrt(5 * (f - .9)));
@@ -230,8 +230,9 @@ export function createBypass(c, turnBack = null) {
     const a = P[Y.i], b = P[min(last, Y.i + 1)], k = Y.k, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, h = atan2(a.tz, a.tx) + turn(atan2(b.tz, b.tx) - atan2(a.tz, a.tx)) * k;
     pose(ag, m, x, z, cos(h), sin(h), dt); place(run, ag, Y);
     if (Y.i >= last) { back(run, Y); return; }
-    ag.sig = 0; c.draw?.(ag);
-    if (Y.wait > 2 + (ag.order || 0) % 5 * .3) { Y.wait = 0; Y.trail = P.home ? flip(P.slice(Y.i)) : (Y.trail || []).concat(P.slice(0, Y.i + 1)); Y.path = null; begin(run); } // 가던 길이 그새 막혔다: 지금 자리에서 다시 찾는다
+    ag.sig = Y.stop ? 2 : 0; c.draw?.(ag);
+    if (Y.stop && Y.wait > 3.5) { back(run, Y); return; }
+    if (!Y.stop && Y.wait > 2 + (ag.order || 0) % 5 * .3) { Y.wait = 0; Y.trail = P.home ? flip(P.slice(Y.i)) : (Y.trail || []).concat(P.slice(0, Y.i + 1)); Y.path = null; begin(run); } // 가던 길이 그새 막혔다: 지금 자리에서 다시 찾는다
   }
   function pose(ag, m, x, z, tx, tz, dt) {
     const hl = min(2, ag.len * .3), y = c.surf(x, z, m[5]), f = c.surf(x + tx * hl, z + tz * hl, y), r = c.surf(x - tx * hl, z - tz * hl, y), mid = (f + r) / 2, up = max(-.4, min(.4, f - r));
@@ -253,6 +254,11 @@ export function createBypass(c, turnBack = null) {
   function leave(run, Y) { const m = run.ag.motion, q = Y.track?.(m[4], m[6]); if (q?.ok && abs(turn(atan2(m[8], m[7]) - atan2(q.tz, q.tx))) < .1) { back(run, Y); return; } run.misses = 0;
     if (Y.trail?.length > 6) { Y.path = flip(Y.trail); Y.path.home = true; Y.trail = null; Y.i = Y.k = Y.wait = 0; return; } // 갇혔다: 온 길을 그대로 되짚어 차도로 물러난다
     if (++Y.n > 6) { stats.left++; run.lostWay = true; } }
+  /** 정해진 길 path를 따라가 그 끝에 선다 (길가로 붙기: kerb.js). 막히면 차도 위에 선 채로 놓아준다 */
+  function follow(run, path) {
+    const { ag } = run, N = ag.yard = { by: run, n: 0, line: [], cum: [], dir: 1, s: 0, L: 1, v: 0, stop: true, path, i: 0, k: 0, wait: 0, track: tracker(road(ag.edge, ag.motion[0], { e: ag.edge, s: ag.edge.L, tree: new Map() }), ag.wid), drive: (a, m, d) => drive(run, N, a, m, d) };
+    ag.fr = 0; ag.cv = null; ag.hl = null; ag.sa = ag.bp = ag.br = 0; ag.motion[1] = 0;
+  }
   function begin(run) { stats.tries++; run.search = search(run); }
   function watch(run, dt) {
     const { ag } = run, m = ag.motion, Y = ag.yard;
@@ -272,5 +278,5 @@ export function createBypass(c, turnBack = null) {
     run.jam = m[1] < .5 && !(m[2] > 0) ? (run.jam || 0) + dt : 0;
     if (run.jam > WAIT && !run.rest && run.plan && !run.job && (run.left > 28 || run.still > 14 && run.left > 9) && ag.edge && !ag.edge.dead && !ag.leader?.active && !ag._wr?.rl && !ag.skid && ag.ru && !ag.wild) begin(run);
   }
-  return { watch, stats, road, posts };
+  return { watch, stats, road, posts, bodies, around, follow };
 }

@@ -17,8 +17,11 @@
 //   The painted bars stay underneath. Beyond RANGE only they remain. Shuttered bays get no bars.
 //   Estimates: bar depths are common aluminium shop front sizes, board depths and which boards carry lamps are guesses,
 //   not a survey of each shop. The shutter boxes are drawn by public/props/shop-fronts.js.
+//   Converted brick houses (cafe-fronts.js) have no board: a small plate on an arm, a dark or wooden window frame.
+//   Car repair shops (garages.js) have an open bay: only the cap and the drip edge of their sign stay here.
 //   Drawing: one instanced box mesh, one draw call. The layout numbers match the 'shop' section of data/streamer-shaders.json.
 import { sample } from './facade-relief.js';
+import { bayKey, PLATE } from './cafe-fronts.js';
 import { boxList, createBoxSet, partsOff } from './box-set.js';
 import { doorSteps } from './shop-steps.js';
 
@@ -38,6 +41,18 @@ export function shuttered(seed, bay, row, night, rate, open = false) {
   if (!(night > .85)) return h <= SHUT_DAY && h >= 0;
   const dusk = smooth((night - .2) / .72);
   return h <= shutShare(rate) || sample(seed, bay, row) > rate * (.26 + .74 * dusk * dusk);
+}
+
+// Use the same clock and orientation for dressed windows, plain frames and exit points.
+// The convenience store set is indexed in mesh order, before turning the wall towards the street.
+export const shutterKey = (dark, rate) => dark > .85 ? rate.toFixed(2) + dark.toFixed(1) : 0;
+// putRoom in src/signs.js packs ten trades per quad. A longer wall must
+// never read the first shop of the next quad (four vertices, stride 16).
+export const roomSlot = (vertex, bay) => bay >= 0 && bay < 10 ? vertex * 4 + bay : -1;
+export function shopShut(f, i, dark, rate, open) {
+  const [, , , , , , , , , first, dir, count, seed, row, quad] = f;
+  const always = open?.has(roomSlot(quad, dir > 0 ? i : count - 1 - i));
+  return shuttered(seed, first + i * dir, row, dark, rate, always);
 }
 
 // Shop quads of one chunk: [x, z, rx, rz, nx, nz, y0, height, bay width, first bay, bay step, bays, seed, row, place of the quad in the geometry, bay where the rooms of real shops start]
@@ -298,6 +313,13 @@ export function boardParts(width, seed, bay, signs = [], close = true, porch = f
   return out;
 }
 
+// The plate that stands out from a converted front: arm and board, in the layout of boardParts.
+export function plateParts(width, bay, look) {
+  if (!look?.name) return [];
+  const x = PLATE.at(width, bay), { y, h, w, gap } = PLATE, black = [.035, .036, .038];
+  return [[x - .012, x + .012, y + h - .02, y + h + .01, .04, gap + w - .02, black], [x - .02, x + .02, y, y + h - .03, .04 + gap, w, look.pale ? [.55, .53, .48] : black]];
+}
+
 export function createShopFrames({ THREE }, scene) {
   const Q = new URLSearchParams(globalThis.location?.search), game = () => globalThis.__game;
   if (Q.get('relief') === '0') return { dispose() {} };
@@ -346,14 +368,14 @@ export function createShopFrames({ THREE }, scene) {
       yield;
     }
     for (const g of geos) {
-      const { position, normal, uv } = g.attributes, open = g.userData?.open; // convenience stores, see putRoom in src/signs.js
+      const { position, normal, uv } = g.attributes, cafe = g.userData?.cafe, open = g.userData?.open, garage = g.userData?.garage; // convenience stores, see putRoom in src/signs.js
       if (!position?.array?.length || !normal?.array?.length || !uv?.array?.length) continue;
       for (const f of shopFronts(position.array, normal.array, uv.array, px, pz)) {
         // fronts that face away are hidden by their own building
         if ((px - f[0]) * f[4] + (pz - f[1]) * f[5] < -STEP) continue;
         for (let i = 0; i < f[11]; i++) {
           const mid = (i + .5) * f[8], d = Math.hypot(f[0] + f[2] * mid - px, f[1] + f[3] * mid - pz);
-          if (d < RANGE) bays.push([d, f, i, open]);
+          if (d < RANGE) bays.push([d, f, i, open, cafe, garage]);
         }
       }
       yield;
@@ -373,8 +395,8 @@ export function createShopFrames({ THREE }, scene) {
     const ways = [];          // doors of open shops: x, z, and the way out (interact/shopkeeper.js)
     let count = 0, boards = 0, steps = 0;
     const H = game().heightAt;
-    for (const [d, f, i, open] of bays) {
-      const [x, z, rx, rz, nx, nz, y, height, width, first, dir, bays0, seed, row, quad, start] = f, bay = first + i * dir;
+    for (const [d, f, i, open, cafe, garage] of bays) {
+      const [x, z, rx, rz, nx, nz, y, height, width, first, dir, , seed, , , start] = f, bay = first + i * dir;
       const ky = height / HEIGHT, light = sample(seed, bay, 31) >= .61, s = i * width, own = [];
       let real = false;
       for (const r of signs) {
@@ -384,16 +406,33 @@ export function createShopFrames({ THREE }, scene) {
         if (y1 > 3.1 && y0 < 4.15) { own.push([t - r[4], t + r[4], y0, y1]); real ||= taken(t, width, bay - start); }
       }
       const cx = x + rx * (s + width / 2), cz = z + rz * (s + width / 2), porch = doors.some(p => Math.hypot(p[0] - cx, p[1] - cz) < p[2] + width / 2);
-      const stair = porch || real ? null : stairOf(width, seed, bay, height), metal = light ? [.30, .29, .27] : [.052, .058, .064];
-      // This shop has a front of its own (storefronts.js): only the way out of its door is needed here.
+      const stair = porch || real ? null : stairOf(width, seed, bay, height), look = cafe?.get(bayKey(f, i)), plain = look !== undefined;
+      if (styled?.guest?.at(cx, cz)) continue; // fitted out down to the ground (motels.js)
+      const metal = look?.wood ? [.17, .092, .048] : light && !look ? [.30, .29, .27] : [.052, .058, .064];
+      // Doors that hang above the pavement of a slope get steps.
+      const climb = stair => {
+        if (porch || !H) return;
+        const from = stair ? stair.well[0] : leaf(width, bay), to = stair ? stair.well[1] : from + .95;
+        for (const [x0, x1, y0, y1, d0, depth, [r, g, b], lift] of doorSteps(s + from, s + to, (t, o) => H(x + rx * t + nx * o, z + rz * t + nz * o) - y, d < CLOSE)) {
+          const t = (x0 + x1) / 2;
+          list.add(x + rx * t + nx * d0, y + (y0 + y1) / 2, z + rz * t + nz * d0, rx, rz, nx, nz, x1 - x0, y1 - y0, depth, r, g, b, lift);
+          steps++;
+        }
+      };
+      // This shop has a front of its own (storefronts.js): only the steps and the way out of its door are needed here.
       if (!stair && styled?.owns(cx, cz)) {
-        if (!porch && !shuttered(seed, bay, row, night, rate, open?.has(quad * 4 + (dir > 0 ? i : bays0 - 1 - i)))) { const t = s + leaf(width, bay) + .475; ways.push(x + rx * t, z + rz * t, nx, nz); }
+        if (list.count + 12 > MAX) break;
+        climb(null);
+        if (!porch && !shopShut(f, i, night, rate, open)) { const t = s + leaf(width, bay) + .475; ways.push(x + rx * t, z + rz * t, nx, nz); }
         continue;
       }
-      const parts = boardParts(width, seed, bay, own, d < CLOSE, porch, stair);
+      let parts = boardParts(width, seed, bay, own, d < CLOSE, porch, stair);
+      const work = garage?.has(bayKey(f, i));
+      if (work) parts = parts.filter(p => p[2] > 3.1);
+      if (plain) parts = [...parts.filter(p => p[3] < 3.1), ...plateParts(width, bay, look)]; // brick instead of board, caps and lamps
       if (stair) parts.push(...stairParts(width, seed, bay, stair, metal, d < CLOSE));
       if (list.count + parts.length > MAX) break;
-      const shut = shuttered(seed, bay, row, night, rate, open?.has(quad * 4 + (dir > 0 ? i : bays0 - 1 - i)));
+      const shut = shopShut(f, i, night, rate, open);
       const board = parts.find(p => p[2] === BOARD[0] && p[3] === BOARD[1] && !p[4]);
       if (board) {
         board[6] = boardCode(seed, bay, board[6], worded(f, i) ? 1 : loaded ? 2 : 0, !shut);
@@ -403,22 +442,15 @@ export function createShopFrames({ THREE }, scene) {
         list.add(x + rx * t + nx * d0, y + (y0 + y1) / 2 * ky, z + rz * t + nz * d0, rx, rz, nx, nz, x1 - x0, (y1 - y0) * ky, depth, r, g, b);
       }
       boards++;
-      // Doors that hang above the pavement of a slope get steps.
-      if (!porch && H) {
-        const from = stair ? stair.well[0] : leaf(width, bay), to = stair ? stair.well[1] : from + .95;
-        for (const [x0, x1, y0, y1, d0, depth, [r, g, b], lift] of doorSteps(s + from, s + to, (t, o) => H(x + rx * t + nx * o, z + rz * t + nz * o) - y, d < CLOSE)) {
-          const t = (x0 + x1) / 2;
-          list.add(x + rx * t + nx * d0, y + (y0 + y1) / 2, z + rz * t + nz * d0, rx, rz, nx, nz, x1 - x0, y1 - y0, depth, r, g, b, lift);
-          steps++;
-        }
-      }
+      if (work) { ways.push(cx, cz, nx, nz); continue; }
+      climb(stair);
       if (stair) { count++; continue; }
       if (shut) continue;
       if (!porch) { const t = s + leaf(width, bay) + .475; ways.push(x + rx * t, z + rz * t, nx, nz); }
       const bars = bayBars(width, ((bay % 2) + 2) % 2 === 1);
       if (list.count + bars.length > MAX) break;
       for (const [x0, x1, y0, y1, depth, tone] of bars) {
-        const t = s + (x0 + x1) / 2, [r, g, b] = (light ? [.30, .29, .27] : [.052, .058, .064]).map(v => v + (.42 - v) * tone);
+        const t = s + (x0 + x1) / 2, [r, g, b] = metal.map(v => v + (.42 - v) * tone * (look ? .15 : 1));
         list.add(x + rx * t, y + (y0 + y1) / 2 * ky, z + rz * t, rx, rz, nx, nz, x1 - x0, (y1 - y0) * ky, depth, r, g, b);
       }
       const glass = windowParts(width, ((bay % 2) + 2) % 2 === 1, seed, bay, metal, d < CLOSE);
@@ -439,7 +471,7 @@ export function createShopFrames({ THREE }, scene) {
     if (!job && ++wait >= 10) {
       wait = 0;
       const dark = st.relief.night?.value ?? 0, rate = st.windowRates?.[3] ?? 1, geos = walls(st.relief.tiles, x, z), near = signsNear(st.relief.tiles, x, z);
-      const k = [Math.round(x / STEP), Math.round(z / STEP), dark > .85 ? rate.toFixed(2) + dark.toFixed(1) : 0, near.rev, globalThis.__storefronts?.rev || 0, ...geos.map(o => o.id)].join();
+      const k = [Math.round(x / STEP), Math.round(z / STEP), shutterKey(dark, rate), near.rev, globalThis.__storefronts?.rev || 0, ...geos.map(o => o.id + (o.userData.cafe?.size ? 'c' : '') + (o.userData.garage?.size ? 'g' : ''))].join();
       if (k !== key) { key = k; stats.longest = 0; job = build(x, z, geos, dark, rate, near); }
     }
     stats.busy = !!job;

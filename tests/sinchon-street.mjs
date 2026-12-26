@@ -9,7 +9,6 @@ const doc=await new NodeIO().registerExtensions(ALL_EXTENSIONS)
   .read('public/models/heroes/sinchon-street.glb');
 const root=doc.getRoot(), meshes=root.listMeshes();
 assert.equal(meshes.length,2);
-assert.equal(meshes[0].getExtras().approxFacade,true);
 const chunk=decodeChunk(readFileSync('public/chunks/c_-8_2.bin'));
 const road=chunk.roads[86];
 let minClearance=Infinity, highest=-Infinity, total=0;
@@ -18,7 +17,7 @@ for(const [index,mesh] of meshes.entries()){
   assert.equal(mesh.listPrimitives().length,1);
   const p=mesh.listPrimitives()[0], pos=p.getAttribute('POSITION');
   const base=[58048,1200][index]; // existing street props
-  assert.ok(pos.getCount()>base);
+  assert.ok(index?pos.getCount()===base:pos.getCount()>base);
   for(let j=base;j<pos.getCount();j++){
     const [x,y,z]=pos.getElement(j,[]).map((v,i)=>v*n.getScale()[i]+n.getTranslation()[i]);
     highest=Math.max(highest,y);
@@ -32,6 +31,7 @@ for(const [index,mesh] of meshes.entries()){
   total+=p.getIndices().getCount()/3;
 }
 assert.ok(minClearance>.10);
-assert.ok(highest>13 && highest<14);
-assert.ok(total>35000 && total<36000);
-console.log('Sinchon east frontage',total,'triangles, minimum road clearance',minClearance.toFixed(3),'m');
+// nothing painted over the shops behind: only pavers, gutter and rails were added to the older props
+assert.ok(highest<2.5,`added part is ${highest} m high`);
+assert.ok(total>34500 && total<35500);
+console.log('Sinchon east pavement',total,'triangles, minimum road clearance',minClearance.toFixed(3),'m');

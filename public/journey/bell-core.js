@@ -91,6 +91,18 @@ export const TEMPLES = [
   ["chilgok-songnimsa","송림사",35.98217,128.57765],["gyeongju-golgulsa","골굴사",35.80337,129.40539],["sokcho-sinheungsa","신흥사",38.17598,128.48439],
   ["jeju-yakcheonsa","약천사",33.24621,126.44946],["jangseong-baegyangsa-ssanggyeru","백양사",35.44003,126.88414],
   ["gunsan-dongguksa","동국사",35.98277,126.70751],["gochang-seonunsa-daeungbojeon","선운사",35.49724,126.57822],
+  ["anseong-cheongnyongsa-daeungjeon","청룡사",36.91353,127.28907],["anseong-chiljangsa-daeungjeon","칠장사",37.02658,127.39754],
+  ["anseong-seoknamsa-yeongsanjeon","석남사",36.93989,127.30675],["buan-gaeamsa-daeungjeon","개암사",35.66286,126.64981],
+  ["cheongdo-daebisa-daeungjeon","대비사",35.65632,128.93608],["cheongdo-daejeoksa-geungnakjeon","대적사",35.71599,128.71973],
+  ["cheongyang-janggoksa-lower-daeungjeon","장곡사",36.41741,126.85971],["gochang-chamdangam-daeungjeon","선운사",35.49305,126.56379],
+  ["goheung-neunggasa-daeungjeon","능가사",34.63881,127.41408],["haenam-mihwangsa-daeungjeon","미황사",34.38296,126.57787],
+  ["iksan-sungnimsa-bogwangjeon","숭림사",36.08179,126.91561],["mokpo-dongbonwonsa","동본원사",34.78969,126.38421],
+  ["nonsan-ssanggyesa-daeungjeon","쌍계사",36.10551,127.20585],["sancheong-yulgoksa-daeungjeon","율곡사",35.41641,127.96661],
+  ["seosan-gaesimsa-daeungjeon","개심사",36.74705,126.59042],["uiseong-daegoksa-beomjongnu","대곡사",36.49020,128.37766],
+  ["wanju-hwaamsa-geungnakjeon","화암사",36.06642,127.28716],["wanju-songgwangsa-daeungjeon","송광사",35.88577,127.24175],
+  ["wanju-wibongsa-bogwangmyeongjeon","위봉사",35.91049,127.25679],["yangsan-sinheungsa-daegwangjeon","신흥사",35.42648,128.95084],
+  ["yeongcheon-baekheungam-geungnakjeon","은해사",35.99662,128.76773],["yeongju-seonghyeolsa-nahanjeon","성혈사",36.95073,128.54295],
+  ["uljin-bulyeongsa","불영사",36.94102,129.27389],
 ];
 export const templeTable = toXZ => TEMPLES.map(([id, name, la, lo]) => { const [x, z] = toXZ(la, lo); return { id, name, x, z }; });
 export function templeAt(sites, x, z) {

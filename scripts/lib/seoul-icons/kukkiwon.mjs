@@ -1,8 +1,9 @@
 // Kukkiwon, the central hall of taekwondo on a hill in Yeoksam-dong, finished
 // on 30 November 1972.
 // Sources: OpenStreetMap way 117790043 (the terrace, and the outline of the
-// eaves on the west side), a drone photograph from the north (2019) and
-// photographs of the south entrance and of a side (2026).
+// eaves on the west side), a drone photograph from the north (2019),
+// photographs of the south entrance and of a side (2026) and an aerial view of
+// January 2026, where the roof behind the crest is dark grey. It was blue in 2019.
 // Estimates: heights (scaled from the photographs), seven bays on the long
 // sides (the house speaks of eight round columns), the west side, the back of
 // the terrace, the length of the roof vent, the place of the flue, lit rooms.
@@ -49,7 +50,7 @@ const glyphs={
 };
 
 export async function build(site) {
-  const k=kit(site,[['wall',[203,203,198]],['trim',[210,209,203]],['shade',[156,157,154]],['frame',[146,150,152]],['blue',[58,104,150]],['deep',[30,56,104]],['tile',[70,82,74]],['metal',[150,154,156]],['stone',[158,157,152]],['bronze',[66,58,44]],['gold',[142,116,66]]],.78,512);
+  const k=kit(site,[['wall',[203,203,198]],['trim',[210,209,203]],['shade',[156,157,154]],['frame',[146,150,152]],['blue',[58,104,150]],['deep',[30,56,104]],['tile',[70,82,74]],['metal',[150,154,156]],['stone',[158,157,152]],['bronze',[66,58,44]],['gold',[142,116,66]],['deck',[72,72,69]]],.78,512);
   const {cell,uv,png,strip,face,put,box,detail}=k, {x,z,base:B}=site;
   const W=p=>{const [a,b]=out(p);return [a+x,b+z];};
   const P=(a,b,y)=>{const [i,j]=W([a,b]);return [i,B+y,j];};
@@ -66,7 +67,7 @@ export async function build(site) {
     const lit=[.72,.9,1.06,1.12,1.06,.9,.74,.66][rib]*(j%4===3?.8:1);
     return pair([98,112,98].map((c,q)=>c*(lit*.9+old)+(q===1?0:2)),[3,4,4]);
   });
-  cell('seam',416,0,92,92,(u,v,i,j)=>pair([78,130,178].map(c=>c*(i%11===0?.78:i%11===1?1.08:.95+.05*hash(floor(i/11),3)+.035*hash(i>>3,j>>3))),[3,5,8]));
+  cell('seam',416,0,92,92,(u,v,i,j)=>pair([84,84,80].map(c=>c*(i%11===0?.78:i%11===1?1.08:.95+.05*hash(floor(i/11),3)+.035*hash(i>>3,j>>3))),[3,3,4]));
   cell('soffit2',416,96,92,64,(u,v,i,j)=>pair([212,213,210].map(c=>c*(j%4===0?.8:.98+.03*hash(j>>2,2))*(i===0?.85:1)),[7,7,6]));
   // Open course of half-round tiles under the coping of the terrace.
   cell('course',208,164,148,18,(u,v,i,j)=>{
@@ -259,7 +260,7 @@ export async function build(site) {
       bar(Array.from({length:7},(_,q)=>{const p=point(i,0,q/6);return [p[0],p[1]-.06,p[2]];}),.42,.34,'trim');
     }
   }
-  // Blue sheet roof behind the crest: low gable, its ridge north to south, with a raised vent.
+  // Dark sheet roof behind the crest: low gable, its ridge north to south, with a raised vent.
   {
     const a=16.75, b=22.45, hi=15.3, lo=13.2, end=20.6, n=6;
     RING.forEach((_,i)=>{const q=strip(W(RING[(i+1)%4]),W(RING[i]));q.surface(0,q.length,B+12.9,B+CREST,.25,uv('shade'));});
@@ -267,14 +268,14 @@ export async function build(site) {
       const c=b0+(b1-b0)*q/parts,d=b0+(b1-b0)*(q+1)/parts,u=uv('seam');
       face([P(A,d,yo),P(A,c,yo),P(inner,c,yi),P(inner,d,yi)],u); face([P(-A,c,yo),P(-A,d,yo),P(-inner,d,yi),P(-inner,c,yi)],u);}};
     slab(a,-end,end,lo,hi);
-    for(const v of [-1,1]){const g=[P(v*a,v*end,lo),P(0,v*end,hi),P(-v*a,v*end,lo)];face([g[0],g[2],g[1]].reverse(),uv('blue').slice(0,3));
-      face([P(-v*a,v*end,lo),P(v*a,v*end,lo),P(v*a,v*b,lo),P(-v*a,v*b,lo)].reverse(),uv('blue'));}
+    for(const v of [-1,1]){const g=[P(v*a,v*end,lo),P(0,v*end,hi),P(-v*a,v*end,lo)];face([g[0],g[2],g[1]].reverse(),uv('deck').slice(0,3));
+      face([P(-v*a,v*end,lo),P(v*a,v*end,lo),P(v*a,v*b,lo),P(-v*a,v*b,lo)].reverse(),uv('deck'));}
     bar([P(0,-end-.1,hi-.05),P(0,-9,hi-.05)],.55,.16,'trim'); bar([P(0,9,hi-.05),P(0,end+.1,hi-.05)],.55,.16,'trim');
     const V=[4.2,9];
-    sides(rect(-V[0],-V[1],V[0],V[1])).forEach(s=>s.surface(0,s.length,B+14.5,B+16.3,0,uv('blue')));
+    sides(rect(-V[0],-V[1],V[0],V[1])).forEach(s=>s.surface(0,s.length,B+14.5,B+16.3,0,uv('deck')));
     slab(4.65,-9.45,9.45,16.2,17.1,0,3);
-    for(const v of [-1,1])face([P(v*4.2,v*V[1],16.2),P(-v*4.2,v*V[1],16.2),P(0,v*V[1],17.05)],uv('blue').slice(0,3));
-    for(const v of [-1,1])face([P(-v*4.65,-v*9.45,16.2),P(-v*4.65,v*9.45,16.2),P(-v*4.2,v*9.45,16.2),P(-v*4.2,-v*9.45,16.2)],uv('deep'));
+    for(const v of [-1,1])face([P(v*4.2,v*V[1],16.2),P(-v*4.2,v*V[1],16.2),P(0,v*V[1],17.05)],uv('deck').slice(0,3));
+    for(const v of [-1,1])face([P(-v*4.65,-v*9.45,16.2),P(-v*4.65,v*9.45,16.2),P(-v*4.2,v*9.45,16.2),P(-v*4.2,-v*9.45,16.2)],uv('deck'));
     bar([P(0,-9.5,17.06),P(0,9.5,17.06)],.5,.14,'trim');
   }
 
@@ -341,6 +342,6 @@ export async function build(site) {
   const coll=[{pts:local(HALL),low:B-5,h:B+CREST},
     ...[rect(-18,-31,22,-23.8),rect(-18,23.8,22,31),rect(18,-23.8,22,23.8)].map(r=>({pts:local(r),low:B-5,h:B+DECK})),
     {pts:local(rect(-9,-32.35,-7.8,-31)),low:B-5,h:B+15.6}];
-  const far=[farBlock(local(HALL),B+11.2,0xc8c8c2),farBlock(local(BASE),B+4.2,0xc4c4be),farBlock(local(EAVE),B+12.9,0x62705f,B+11.1),farBlock(local(RING),B+14.4,0x3a74a8,B+12.8)];
+  const far=[farBlock(local(HALL),B+11.2,0xc8c8c2),farBlock(local(BASE),B+4.2,0xc4c4be),farBlock(local(EAVE),B+12.9,0x62705f,B+11.1),farBlock(local(RING),B+14.4,0x55554f,B+12.8)];
   return {asset,coll,far};
 }

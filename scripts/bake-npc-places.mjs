@@ -22,7 +22,7 @@ const out = {
   bn: [["park-bench-lamp", -0.28, 0], ["park-bench-illustrative-front-stretcher-gussets-vc", 0, 0], ["seoul-park-seat-block-illustrative-tapered-supports", 0, 0]],
   sbR: 7, sbAct: ["park_leisure", "social_chat", "lunch_local", "cafe_break", "dog_walk", "home_rest", "errand_shop"],
   // 거리 공연 자리 [lat, lon, 공연자가 보는 방향(라디안, 0 = 북쪽 반대 +z), 이름]: 공연자 1명(손짓)과 앞쪽 반원에 관객
-  bk: [[37.55395, 126.92233, 0, '홍대 걷고싶은거리']], // 신촌 연세로는 평일 버스가 다니는 차도라 뺐다
+  bk: [[37.556404, 126.925819, 0.3, '홍대 걷고싶은거리', '37.55395']], // 레드로드 공연장 (red-road-plaza.js FLOOR), 끝 값은 자리를 옮기기 전부터 쓰던 id라 기억과 저장이 이어진다. 신촌 연세로는 평일 버스가 다니는 차도라 뺐다
   // 밤 번화가 [lat, lon, 이름]: 19시~새벽 2시 인파 배율 ntMul(주말 ntWe 배 더), 새로 나오는 사람 중 ntAr 비율은 청년 모습
   nt: [[37.5563, 126.9236, '홍대입구'], [37.5345, 126.9946, '이태원'], [37.4979, 127.0276, '강남역'], [37.5559, 126.9369, '신촌'], [37.5404, 127.0692, '건대입구']],
   // 생활 장면 자리 (data/places/overture-npc-scenes.json, scripts/fetch-overture-npc-scenes.py): 정수 [lat*1e5-3742000, lon*1e5-12676000] 평평한 배열, ch는 [.., .., 0 교회 1 절]

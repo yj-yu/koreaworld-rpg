@@ -11,7 +11,7 @@ import { city } from './materials.js';
 import { createHeld } from './held.js';
 import { createFarThings } from './far-things.js';
 import { createDogs } from './dogs.js';
-import { lookFrom } from './wardrobe.js';
+import { lookFrom, monthTemp } from './wardrobe.js';
 import { createDriver, createSolo, skeletonView } from './actor.js';
 import { reason, onGiveUp, giveUp, lacking, lite, starting, createShaderCheck } from './switch.js';
 
@@ -36,7 +36,9 @@ async function start() {
 export function season() { const t = globalThis.__game?.weather?.liveData?.tempC, m = new Date(Date.now() + 324e5).getUTCMonth() + 1; return Number.isFinite(t) ? (t < 9 ? 'w' : t > 23 ? 's' : 'm') : m === 12 || m < 3 ? 'w' : m > 5 && m < 10 ? 's' : 'm'; }
 
 // what people dress for: the season, the degrees outside and whether rain or snow falls
-export function air() { const w = globalThis.__game?.weather, t = w?.liveData?.tempC; return { season: season(), temp: Number.isFinite(t) ? t : undefined, wet: /rain|snow/.test(w?.mode || '') }; }
+// Without live weather spring and autumn get the usual temperature of the month (wardrobe.js monthTemp), so March is dressed for
+// 6 degrees and May for 18: socks and tights in the one, bare ankles in the other. Winter and summer keep their one usual day.
+export function air() { const w = globalThis.__game?.weather, t = w?.liveData?.tempC, s = season(); return { season: s, temp: Number.isFinite(t) ? t : s === 'm' ? monthTemp(new Date(Date.now() + 324e5).getUTCMonth() + 1) : undefined, wet: /rain|snow/.test(w?.mode || '') }; }
 
 async function open() {
   const { THREE, renderer, camera, scene } = globalThis.__game, bank = await loadMotion(MOTION), shelf = createShelf(PACKS), later = new Promise(ok => setTimeout(ok, RUSH)), pictures = createPictures({ THREE, renderer, base: PACKS, shelf, later, phone: lite() || plainView() || !!globalThis.__game.mobile?.enabled }), people = createPeople({ THREE, base: PACKS, pictures, pack: createStore(PACKS, undefined, { shelf, room: 40e6, idle: 15e3, open: pictures.open }) }), props = createProps({ THREE });

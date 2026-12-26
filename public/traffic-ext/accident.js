@@ -64,7 +64,7 @@ export const TEXTS = T;
 
 export function createService(c) {
   const { THREE, scene, st, toast } = c, G = () => globalThis.__game, W = () => G()?.traffic?.wanted;
-  const crew = createCrew({ ...c, said: () => L(T.person) }), jobs = [], roll = c.random || random;
+  const crew = createCrew({ ...c, said: () => L(T.person) }, { blows: () => 'driver' }), jobs = [], roll = c.random || random;
   const asked = new WeakMap(); // 창을 띄운 차: 차마다 한 번뿐이다
   const stats = { raged: 0, rams: 0, crashes: 0, settled: 0, fled: 0, reported: 0 };
   let serial = 0, told = -99, clock = 0, owed = 0, px = NaN, pz = NaN, busy = false;
