@@ -119,8 +119,25 @@ const H = (x, z) => 20 + x * .03 + Math.sin(z / 30);
   let closed = 0, n = 0; const wall = () => { closed = n = 0; for (let i = 0; i < 64; i++) { const a = i / 64 * 2 * Math.PI, p = { x: Math.sin(a) * 2.96, y: 10 + FLOOR, z: Math.cos(a) * 2.96 }; n++; if (reg.push(p, .3, p.y + .05, p.y + .05, out)) closed++; } }; wall(); assert.equal(closed, n, 'rail all the way round');
   gate.low = -9; gate.top = -8; wall(); assert.ok(closed >= n * .8 && closed < n, 'the way in is open'); { const p = { x: .1, z: 6 }; let y = 9.96; for (let i = 0; i < 100; i++) { p.z = Math.max(2.1, p.z - .04); reg.push(p, .35, y + .5, y + .5, out); y = Math.max(9.96, reg.top(p.x, p.z, y + 1.6)); } assert.ok(p.z < 2.2 && Math.abs(y - 10 - FLOOR) < .01, 'a walker steps aboard'); } console.log(`[PASS] hwaseong-balloon.js: ${g.n / 3} triangles, floor, rail and gate`);
 }
+{ // the woods round Seokchon Lake: baked from the present ground and ways, cherries by the water, all inside their balls
+  const { build } = await import('../scripts/nature/lake-woods.mjs'), { stands, mark } = await import('../public/nature/lake-woods.js'), file = JSON.parse(fs.readFileSync(new URL('../public/data/nature/lake-woods.json', import.meta.url)));
+  assert.deepEqual(file.woods, build().woods, 'rerun scripts/nature/lake-woods.mjs'); const f = x => { const v = Math.fround(x) * 8 + .03; return v - Math.floor(v); };
+  for (const w of file.woods) {
+    const S = stands(w), n = S.reduce((a, s) => a + s.m.length / 16, 0), few = stands(w, true).reduce((a, s) => a + s.m.length / 16, 0); assert.equal(n, w.t.length / 5); assert.ok(n > 1000 && few > n * .3 && few < n * .5);
+    for (let i = 0; i < w.t.length; i += 5) { const x = w.x + w.t[i] / 100, c = w.t[i + 4] === 0, m = mark(x, c); assert.ok(Math.abs(m - x) < .07 && (f(m) < .17) === c, 'cherry mark'); }
+    for (const { m, ball } of S) for (let i = 0; i < m.length; i += 16) assert.ok(Math.hypot(m[i + 12] - ball[0], m[i + 13] - ball[1], m[i + 14] - ball[2]) < ball[3]);
+    console.log(`[PASS] lake-woods.js: ${w.n} ${n} trees in ${S.length} squares`);
+  }
+}
+{ // the weir at Jamsil: small, faces outwards, lies from bank to bank, its blocks stand on it
+  const { shape, solids, at, LEN, LIMIT, PIERS, WY } = await import('../public/nature/jamsil-weir.js'), g = shape(); let wrong = 0;
+  assert.ok(g.i.length / 3 <= LIMIT && g.p.every(Number.isFinite) && g.n.every(Number.isFinite), `weir: ${g.i.length / 3} triangles`); assert.ok(LEN > 600 && LEN < 660);
+  for (let i = 0; i < g.i.length; i += 3) { const [a, b, c] = [0, 1, 2].map(k => g.i[i + k] * 3), u = [0, 1, 2].map(k => g.p[b + k] - g.p[a + k]), v = [0, 1, 2].map(k => g.p[c + k] - g.p[a + k]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (n[0] * g.n[a] + n[1] * g.n[a + 1] + n[2] * g.n[a + 2] < -1e-6) wrong++; }
+  assert.equal(wrong, 0, 'faces of the weir that look inwards'); const S = solids(), [x, z] = at(PIERS[2], 0); assert.ok(S.some(s => x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && s.top > WY + 2));
+  console.log(`[PASS] jamsil-weir.js: ${g.i.length / 3} triangles`);
+}
 globalThis.location ??= { search: '' };
-for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|silver-field|bird-motion|rock-domes|hongje-falls|sea|hwaseong-balloon|maisan-ground|sanbang-ground|mudeung-ground|jeju|jeju-(?:ground|rocks|falls|palms|places|fields)|canola-field|wind-farms|sea-lights|solar-parks|farmland|farmland-plan|farmland-shapes|tides|tidal-flats|sea-farms|sea-farms-plan|sea-farms-shapes|salt-pans|drying-racks|squid-fleet|squid-boats|flat-ground|flat-walk|mud-prints|mud-life|mud-life-plan|mud-life-shapes)\.js$/.test(f) && (!only || f === only + '.js'))) {
+for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|jamsil-weir|lake-woods|silver-field|bird-motion|rock-domes|hongje-falls|sea|hwaseong-balloon|maisan-ground|sanbang-ground|mudeung-ground|jeju|jeju-(?:ground|rocks|falls|palms|places|fields)|canola-field|wind-farms|sea-lights|solar-parks|farmland|farmland-plan|farmland-shapes|tides|tidal-flats|sea-farms|sea-farms-plan|sea-farms-shapes|salt-pans|drying-racks|squid-fleet|squid-boats|flat-ground|flat-walk|mud-prints|mud-life|mud-life-plan|mud-life-shapes)\.js$/.test(f) && (!only || f === only + '.js'))) {
   const m = await import(new URL(f, dir)), env = { THREE: NS, H, cover: () => 1, free: () => true, road: () => null, bare: true, winter: true, low: false, xz: (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], json: async p => J(p) };
   assert.equal(m.id + '.js', f); assert.ok(m.R > 0 && m.R <= (m.OWN ? 2500 : 900), f + ' R');
   const data = await m.load?.(env), seen = new Map();

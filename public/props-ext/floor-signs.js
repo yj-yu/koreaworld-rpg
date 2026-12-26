@@ -12,6 +12,7 @@
 //   Share of channel letters, fading and pipes are estimates. Same material and glyphs as the shop signs, one draw call for all of them.
 import { createRays } from './ray-cells.js';
 import { sample } from './facade-relief.js';
+import { cullToView } from './view-cull.js';
 import { shopRow, shopWords, storeFronts } from './shop-words.js';
 import { glassWords } from './glass-words.js';
 import { bandsOf, glassNames, glassRows, kindOf, tradeAt, windowRows, windowWords } from './window-words.js';
@@ -206,7 +207,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   // rects: every board and word as in the street signs' userData.rects, so that outdoor units keep off them. rev: grows with each build.
   // budget: milliseconds of work per frame. longest and total: what the last build took.
   const stats = globalThis.__floorSigns = { signs: 0, trades: 0, buildings: 0, words: 0, glass: 0, films: 0, budget: 2, longest: 0, total: 0, busy: false, rects: [], shops: [], rev: 0 };
-  let mesh = null, key = '', job = null, raf = 0, dead = false;
+  let mesh = null, cull = null, key = '', job = null, raf = 0, dead = false;
   const color = new THREE.Color(), parsed = new Map(); // a dozen paints, asked for by every sign
   const rgb = (hex, k = 1) => {
     let c = parsed.get(hex);
@@ -519,6 +520,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   }
 
   function show(B, material) {
+    cull?.dispose(); cull = null;
     mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
     if (!B.idx.length) return;
     atlas.flush();
@@ -528,6 +530,11 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     mesh = new THREE.Mesh(g, material);
     mesh.name = 'floor-signs';
     scene.add(mesh);
+    // One part is one triangle. Those near the view keep their order.
+    const { pos, idx } = B;
+    cull = cullToView(scene, mesh, { plain: true, count: () => idx.length / 3, boxOf(i, b) {
+      for (let q = 0; q < 3; q++) { const u = pos[idx[i * 3] * 3 + q], v = pos[idx[i * 3 + 1] * 3 + q], w = pos[idx[i * 3 + 2] * 3 + q]; b[q] = Math.min(u, v, w); b[q + 3] = Math.max(u, v, w); }
+    } });
   }
 
   async function tick() {
@@ -575,5 +582,5 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     } finally { job = null; stats.busy = false; rays.endBatch(1024 * 1024); }
   }
   const timer = setInterval(() => tick().catch(e => { clearInterval(timer); console.warn('floor signs', e); }), 1000);
-  return { dispose() { dead = true; clearInterval(timer); cancelAnimationFrame(raf); mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; } };
+  return { dispose() { dead = true; clearInterval(timer); cancelAnimationFrame(raf); cull?.dispose(); mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; } };
 }

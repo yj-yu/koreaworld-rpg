@@ -54,7 +54,7 @@ for (const { file, hero, demY, meta, farShapes, treeClear, moreTrees = [], pads 
   }
   for (const [k, v] of Object.entries(i18n || {})) en[k] ??= v;
 }
-fs.writeFileSync(F.ws, text(ws, 2) + '\n');
+fs.writeFileSync(F.ws, text(ws) + '\n');
 fs.writeFileSync(F.lm, text(lm));
 fs.writeFileSync(F.tc, text(tc, 2));
 fs.writeFileSync(F.at, text(at));

@@ -32,6 +32,11 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 - Regional passenger train times (`data/transit/regional-trains.json`, `public/data/regional-trains.json`, `public/korea/tt_*.json`): Korail timetable via Mikołaj Kuranowski's GTFS feed
   (https://github.com/MKuranowski/KorailGTFS) and korean-train-stats (https://github.com/Bttlbmb/korean-train-stats), CC BY 4.0, reduced and re-cut into tiles. The routes follow
   OpenStreetMap tracks (`data/transit/korea-rail-tracks.json`, (c) OpenStreetMap contributors, ODbL-1.0).
+- Bus terminal list (`data/bus/terminals/upstream.tsv`, `public/data/bus-terminals/`): places and names (c) OpenStreetMap contributors (ODbL-1.0), taken from
+  [iseohyun/transit](https://github.com/iseohyun/transit) `countries/kr/bus/terminals.json` at commit `7e18f771f700eee5c8331ecd2150be90a9c7b597` (OSM extract of 2026-12-17).
+  Express and intercity terminal ids in that file come from the Ministry of Land, Infrastructure and Transport TAGO bus information (KOGL Type 1).
+  KO-OP reduced the rows, matched them to its coach terminals and attached province, town and nearby routes by distance (estimates). Share adapted versions of this list under ODbL-1.0.
+  버스터미널 목록의 자리와 이름은 OpenStreetMap(ODbL-1.0), 고속, 시외 터미널 번호는 국토교통부 TAGO(공공누리 제1유형)입니다. 고친 목록도 ODbL-1.0으로 공유합니다.
 - Overhead power lines and towers (`data/energy/power-metro.json`, `public/data/power/`, `public/data/power-grid.json`): (c) OpenStreetMap contributors (ODbL-1.0),
   through Overture Maps (Seoul area) and the extract in PyPSA-KR (https://github.com/RogerKwak/PyPSA-KR, rest of the country).
   송전탑과 송전선: OpenStreetMap 기여자 (ODbL-1.0), Overture Maps(수도권)와 PyPSA-KR 추출본(그 밖의 전국).

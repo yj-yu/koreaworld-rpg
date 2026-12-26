@@ -1,0 +1,106 @@
+{
+ "hero": {
+  "id": "wanju-wibongsa-bogwangmyeongjeon",
+  "name": "완주 위봉사 보광명전",
+  "gu": "완주",
+  "lat": 35.910494,
+  "lon": 127.256788,
+  "h": 12.06,
+  "exclusionRadius": 15,
+  "exclusionOutline": [
+   [
+    -12.61,
+    -2.7
+   ],
+   [
+    5.06,
+    -11.86
+   ],
+   [
+    13.81,
+    5
+   ],
+   [
+    -3.86,
+    14.17
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 327.43,
+ "meta": {
+  "id": "wanju-wibongsa-bogwangmyeongjeon",
+  "r": 16,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "glb": "models/heroes/wanju-wibongsa-bogwangmyeongjeon.glb",
+  "ry": 0.4786,
+  "coll": [
+   [
+    -9.85,
+    9.85,
+    -6.6,
+    9.8,
+    0.76
+   ],
+   [
+    -7.75,
+    7.75,
+    -6.2,
+    6.4,
+    1.36
+   ],
+   [
+    -6.15,
+    6.15,
+    -4.6,
+    4.6,
+    6.36
+   ],
+   [
+    -1.5,
+    1.5,
+    6.4,
+    7.08,
+    1.35
+   ],
+   [
+    -1.5,
+    1.5,
+    6.4,
+    7.76,
+    0.96
+   ],
+   [
+    -1.7,
+    1.7,
+    9.8,
+    10.48,
+    0.75
+   ],
+   [
+    -1.7,
+    1.7,
+    9.8,
+    11.16,
+    0.36
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.910494,
+  127.256788,
+  18,
+  "실제 건물 완주 위봉사 보광명전"
+ ],
+ "i18n": {
+  "완주 위봉사 보광명전": "Bogwangmyeongjeon Hall of Wibongsa Temple, Wanju",
+  "완주": "Wanju"
+ }
+}

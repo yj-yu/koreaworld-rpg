@@ -1,0 +1,19 @@
+{
+  "id": "cheongyang-janggoksa-upper-daeungjeon",
+  "kind": "landmark",
+  "name": "Upper Daeungjeon Hall of Janggoksa Temple, Cheongyang (청양 장곡사 상 대웅전)",
+  "files": [
+    "models/heroes/cheongyang-janggoksa-upper-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.860266,
+    36.417621
+  ],
+  "notes": "Documented: three bays by two, gable roof, bracket sets on and between the columns, standing far above the lower hall of the same temple (Korea Heritage Service open API, https://www.khs.go.kr, record 12|0001620000000|34); low base, round field stones under swelling columns (https://encykorea.aks.ac.kr/Article/E0048284). Place, heading and the 12.5 x 7.5 m size follow the mapped outline, which faces south by a few degrees; one source calls it south-east. From the official photographs by eye: red plastered walls, cream lattice doors, deep plank gables, drooping bracket tongues, two stone lanterns. Estimated: bay widths, heights, number of tongues, the yard, its retaining wall and the steps. The strokes on the board are not the real letters."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "bonghwa-cheokgok-church",
+  "kind": "landmark",
+  "name": "Cheokgok Church, Bonghwa (봉화 척곡교회)",
+  "files": [
+    "models/heroes/bonghwa-cheokgok-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.892692,
+    36.894562
+  ],
+  "notes": "Registered heritage no. 257 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0002570000000/37): chapel of 1910 founded by a Korean believer, first three bays square, lengthened in 1990, 72.8 m2, and the school Myeongdong Seosuk, 40.6 m2. The mapped outline of 9.5 x 14.5 m gives place and heading of the chapel. Fronts, roofs, the three window bays, the walks along the sides, clay walls, paper doors and stone platform follow the official photographs after the restoration. The spot of the school (left of the yard, front to the yard), the sides and backs, and the level of the yard at 357 m are estimated."
+}

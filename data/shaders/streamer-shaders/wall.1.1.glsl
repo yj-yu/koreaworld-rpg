@@ -33,8 +33,9 @@ w2=t45Sample(wCl.x,wCl.y,wCl.z-83);\
 if(wWs>.5){\
 vec3 bC=vColor.rgb;\
 float wOv=step(5500.,vR01D)*(1.-step(8500.,vR01D)),rb=(bC.r-bC.b)/max(bC.r+bC.g+bC.b,1e-4);\
-int wPt=wOv>.5?int(mod(vR01D,1000.)*.1+.5):0;
 // Registered buildings may name their window pattern: the tens of the cladding code (src/worker-init-data.js).
+// Round before taking the remainder. Interpolated 5999.999 must give pattern 0, never 100.
+int wPt=wOv>.5?int(vR01D*.1+.5)%100:0;
 wA=wPt>8?8:wPt>0?wPt-1:wOv>.5?(vR01D<6500.?6:vR01D<7500.?1:4):(rb<-.055?cladClass(rb):rb<.018?5:rb<.048?3:rb<.088?1:rb<.125?2:4);\
 if(wOv<.5){\
 int rA;\

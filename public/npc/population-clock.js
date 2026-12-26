@@ -185,15 +185,19 @@ export function decodeCodes(buf) {
 //   일하지 않는 사람에게 일을 주거나(+) 일하는 사람을 쉬게 한다(-). 20대와 60 ~ 74세를 5세 묶음의 남녀로 나눈 몫은 추정이다.
 //   일과 일터는 같은 4 km 타일에서 일하는 같은 성별, 비슷한 나이의 사람에게서 빌린다. 집과 일터가 한 타일이라 표본 파일을 다시 굽지 않는다.
 export const JOB_FIT = [[20, 0, 0], [25, -.43, -.05], [30, .25, .48], [40, .25, -.015], [50, .48, -.061], [60, .29, -.029], [65, .53, .342], [70, .31, .215], [75, .19, .13], [200, 0, 0]];
+// 일을 찾는 사람. 표본은 60대의 실업률이 6 %를 넘는다(조사는 60세 이상 1.2 %). 조사의 실업률(2025년 11월: 20 ~ 24세 4.8 %, 25 ~ 29세 5.8, 30대 2.9, 40대 1.8, 50대 1.4)에
+//   맞게 [나이 미만, 계속 찾는 몫]만 남기고, 나머지는 일을 찾지 않는 사람이 된다(대학생, 가사, 은퇴는 idleJob이 정한다)
+export const SEEK_FIT = [[20, 1], [25, .46], [30, 1], [40, .85], [50, .92], [60, .76], [200, .225]];
 const roll = (n, k) => { let h = Math.imul(n ^ k, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); return (h ^ h >>> 16) >>> 0; };
 const peers = age => age < 35 ? 0 : age < 60 ? 1 : 2; // 일을 빌리는 나이 묶음
-let jobList, borrow, idle;
+let jobList, borrow, seek, idle;
 function fitJobs(t, jobs) {
   // 구직자의 예전 일과 군 복무는 빌려주지 않고, 병사는 쉬게 하지 않는다
-  if (jobs !== jobList) { jobList = jobs; borrow = jobs.map(j => !SEEKING.test(j) && !/병사$/.test(j)); idle = jobs.indexOf('무직'); }
+  if (jobs !== jobList) { jobList = jobs; seek = jobs.map(j => SEEKING.test(j)); borrow = jobs.map((j, n) => !seek[n] && !/병사$/.test(j)); idle = jobs.indexOf('무직'); }
   const cell = v => Math.floor(v / 4000), lend = Array.from({ length: 6 }, () => []), wait = [];
   for (let i = 0; i < t.id.length; i++) {
     const age = t.sexage[i] & 127, f = t.sexage[i] >> 7;
+    if (idle >= 0 && seek[t.job[i]] && roll(t.id[i], 0x51ed270b) / 4294967296 >= SEEK_FIT.find(r => age < r[0])[1]) { t.work[i] = 0; t.job[i] = idle; continue; }
     if (age < 20 || age > 79) continue;
     const share = JOB_FIT.find(r => age < r[0])[1 + f], picked = roll(t.id[i], 0x2c1b3c6d) / 4294967296 < Math.abs(share);
     if (!t.work[i]) { if (share > 0 && picked && !t.school[i]) wait.push(i); continue; }

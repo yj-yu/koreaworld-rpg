@@ -5,7 +5,9 @@ import { hypot } from '../lib/hyp.js';
 // clipped to the asphalt and replaces some of the old pads by index only.
 // Recover the walking axis from a live triangle under (u=0, v=1.8).
 const {abs, ceil, max, min, round} = Math;
+// A list made before (keepCrossings) is handed out as copies: callers add to their crossings.
 export function* paintedCrossings(pk) {
+  if (pk.bars) return pk.bars.map(p => ({...p}));
   const {idx, pos, uv, detail, col} = pk, out = [];
   if (!idx || !pos || !uv || !col || !detail || detail.indexOf(2) < 0) return out;
   const seen = new Map();
@@ -42,6 +44,18 @@ export function* paintedCrossings(pk) {
   }
   return out;
 }
+
+// The width of a zebra is written in the colours of the road, and the city gives those back once the graphics card has them
+// (src/streamer.js). So the crossings of a road are looked up while it is built, once for the walkers, tactile paving, fences and trees.
+export function* keepCrossings(pk) {
+  if (pk && !pk.bars) pk.bars = yield* paintedCrossings(pk);
+}
+
+// Would a thing at (x, z) stand in the way of those who step on or off one of these crossings?
+export const inMouth = (bars, x, z, back=2.4, side=.3) => !!bars?.some(p => {
+  const dx=x-p.x, dz=z-p.z;
+  return abs(dx*p.ux+dz*p.uz)<p.w+back && abs(dx*p.uz-dz*p.ux)<p.depth/2+side;
+});
 
 // The road collider includes the stop bar in sidewalkAt(x,z,2).
 // A short connector through it should not bypass a nearby zebra.

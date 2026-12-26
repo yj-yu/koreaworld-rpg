@@ -24,12 +24,12 @@ export const CABIN = {
   fishing_boat: { roof: 2.95, floor: .82 },
 };
 
-/** 차 한 대의 좌석표. n번째 자리: 0 운전석, 1 조수석, 2부터 뒤 */
-export function cabinOf(id, model, spec) {
-  const c = CABIN[id], u = model?.userData, seats = c?.seats || u?.seats || u?.seat && [u.seat];
+/** 차 한 대의 좌석표. n번째 자리: 0 운전석, 1 조수석, 2부터 뒤. own: 사양을 빌린 거리 차의 제 좌석표(door-spot.js CABS) */
+export function cabinOf(id, model, spec, own = null) {
+  const c = own || CABIN[id], u = model?.userData, seats = c?.seats || u?.seats || u?.seat && [u.seat];
   if (!c || !seats?.length) return null;
   const top = spec.height - .05;
-  return { ...c, wheel: c.wheel || u?.wheel, seats, floor: c.floor ?? spec.height * .16, roofOver: x => (c.roof ? () => c.roof : roofLine(model, x, top)) };
+  return { ...c, wheel: c.wheel || !own && u?.wheel, seats, floor: c.floor ?? spec.height * .16, roofOver: x => (c.roof ? () => c.roof : roofLine(model, x, top)) };
 }
 // 승용차의 지붕은 뒤로 갈수록 낮아진다. x 자리에서 z마다 가장 낮은 천장을 모델에서 잰다
 function roofLine(model, x, top) {

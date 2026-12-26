@@ -1,0 +1,86 @@
+{
+ "hero": {
+  "id": "mokpo-yangdong-church",
+  "name": "목포 양동교회",
+  "gu": "목포",
+  "lat": 34.795693,
+  "lon": 126.380451,
+  "h": 27.4,
+  "exclusionRadius": 19,
+  "exclusionOutline": [
+   [
+    -14.14,
+    -11.77
+   ],
+   [
+    6.88,
+    -17.13
+   ],
+   [
+    14.24,
+    11.75
+   ],
+   [
+    -6.79,
+    17.11
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 11.57,
+ "meta": {
+  "id": "mokpo-yangdong-church",
+  "r": 19,
+  "far": false,
+  "near": 1300,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/mokpo-yangdong-church.glb",
+  "ry": 0.2495,
+  "coll": [
+   [
+    -8.7,
+    8.7,
+    -14.7,
+    8.6,
+    6.6
+   ],
+   [
+    -3.1,
+    3.1,
+    8.6,
+    14.75,
+    18
+   ],
+   [
+    3.05,
+    6.2,
+    8.6,
+    11.2,
+    1.9
+   ],
+   [
+    -10.4,
+    -8.7,
+    -10.2,
+    -7.8,
+    1.9
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  34.795693,
+  126.380451,
+  22,
+  "실제 건물 목포 양동교회"
+ ],
+ "i18n": {
+  "목포 양동교회": "Yangdong Church, Mokpo",
+  "목포": "Mokpo"
+ }
+}

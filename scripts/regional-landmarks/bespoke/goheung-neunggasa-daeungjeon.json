@@ -1,0 +1,80 @@
+{
+ "hero": {
+  "id": "goheung-neunggasa-daeungjeon",
+  "name": "고흥 능가사 대웅전",
+  "gu": "고흥",
+  "lat": 34.638811,
+  "lon": 127.414077,
+  "h": 11.24,
+  "exclusionRadius": 20,
+  "exclusionOutline": [
+   [
+    13.53,
+    6.49
+   ],
+   [
+    -10.01,
+    11.17
+   ],
+   [
+    -13.53,
+    -6.49
+   ],
+   [
+    -3.13,
+    -8.55
+   ],
+   [
+    -5.23,
+    -19.1
+   ],
+   [
+    -2.48,
+    -19.64
+   ],
+   [
+    -0.38,
+    -9.1
+   ],
+   [
+    10.01,
+    -11.17
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 46.74,
+ "meta": {
+  "id": "goheung-neunggasa-daeungjeon",
+  "r": 20,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "glb": "models/heroes/goheung-neunggasa-daeungjeon.glb",
+  "ry": -2.9452,
+  "coll": [
+   [
+    -10.15,
+    10.15,
+    -6.75,
+    6.75,
+    4.75
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  34.638811,
+  127.414077,
+  23,
+  "실제 건물 고흥 능가사 대웅전"
+ ],
+ "i18n": {
+  "고흥 능가사 대웅전": "Daeungjeon Hall of Neunggasa Temple, Goheung",
+  "고흥": "Goheung"
+ }
+}

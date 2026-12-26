@@ -12,6 +12,7 @@ const gear = kind => wearOf({ kind })(look, 'someone').opts.gear;
 assert.ok(gear('ambulance').chest.includes('rescue'), '구급대원 조끼');
 assert.equal(gear('firetruck').hat[0], 'fire'); assert.ok(!gear('firetruck').chest.includes('tank'), '운전석에서는 공기호흡기를 메지 않는다');
 for (const k of ['tow', 'garbage', 'sweeper', 'enforce']) assert.ok(gear(k).dye.top.Worker_Vest, k);
+for (const ag of [{ kind: 'greenBus', isBus: true }, { kind: 'coach', hw: true }]) assert.ok(wearOf(ag)(look, 'someone').opts.gear.dye.top.Worker_Vest, '버스 기사 근무복'); // 외투 차림의 승객처럼 보이지 않는다
 assert.equal(wearOf({ kind: 'delivery', slot: 3, im: { name: 'x', riderSlots: 1 } })(look, 'y').opts.gear.hat.length, 2, '헬멧');
 for (const k of ['sedan', 'taxi', 'constructor']) { assert.equal(wearOf({ kind: k }), null); assert.equal(linesOf(k), null); }
 

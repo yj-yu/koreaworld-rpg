@@ -1,0 +1,19 @@
+{
+  "id": "naju-police-station",
+  "kind": "landmark",
+  "name": "Former Naju Police Station (구 나주경찰서)",
+  "files": [
+    "models/heroes/naju-police-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.717953,
+    35.028963
+  ],
+  "notes": "Two-storey brick police station of 1910 with 609 m2, openings and entrance painted white, vertical entrance pylon. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000340000000-36; official photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights; the plan follows the mapped L, which is smaller than the official floor area; west and rear walls and the forecourt."
+}

@@ -23,6 +23,9 @@ const sunSetAt = (la, lo) => {
 import * as THREE from './three-ns.js';
 import { facadeGrid } from './facade-grid.js';
 import { TILE, drop, wasRead } from './spent.js';
+// The walkers' own file, not a second copy of it in the bundle: a road waits for it before it is built (runCJ).
+let crossings = null;
+const loadCrossings = () => crossings || import(/* @vite-ignore */ new URL('npc/crosswalk.js', globalThis.process?.versions?.node ? import.meta.url.replace(/\/src\/.*$/, '/public/') : document.baseURI).href).then(m => { crossings = m; }).catch(() => {});
 import { boulevardGrates } from './props/boulevard-grates.js';
 import { roomLayer, useRooms } from './window-interior.js';
 import { lotGrid, lots } from './lot-grid.js';
@@ -369,31 +372,33 @@ export function buildOvMesh(scene, ov, o = {}) {
   const iA = new THREE.BufferAttribute(idx, 1), geo = makeGeo({ pos, col });
   geo.setIndex(iA); geo.setAttribute('normal', new THREE.BufferAttribute(gridNormals(pos, idx), 3));
   const mesh = Object.assign(new THREE.Mesh(geo, mat), { name: o.name || SH.ui.stS.nm[0], renderOrder: 2, ...(o.kr && { frustumCulled: false }) });
-  // One row-major draw for the overview. Bound the *whole* field across
-  // X and height, then reject only complete rows outside a camera plane.
-  // The height array, tile masks, index order and upload ranges stay intact.
-  const stride = (nx - 1) * 6, east = pos[(nx - 1) * 3];
-  const h = p => p.constant + p.normal.y * (p.normal.y > 0 ? top : bottom);
-  let start, end;
-  const clip = (z, support) => {
-    if (Ma(z) < 1e-5) return;
-    const row = (-support / z - z0) / cell;
-    // Guard one row at either end against projection error on the horizon.
-    if (z > 0) start = Mx(start, Mf(row) - 1);
-    else end = Mn(end, Mc(row) + 1);
+  // One row-major draw for the overview. Bound the *whole* field in height, then keep of each row only the cells between
+  // the camera planes. The height array, tile masks, index order and upload ranges stay intact.
+  // With WEBGL_multi_draw the rows go out as one draw of short ranges, otherwise as one range from the first row to the last.
+  const stride = (nx - 1) * 6, east = pos[(nx - 1) * 3], many = o.multi && {
+    isBatchedMesh: true, _colorsTexture: null, _multiDrawStarts: new Int32Array(nz), _multiDrawCounts: new Int32Array(nz), _multiDrawCount: 0,
+    _matricesTexture: new THREE.DataTexture(new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), 4, 1, 1023, 1015),
+    _indirectTexture: new THREE.DataTexture(new Uint32Array(nz), nz, 1, 1029, 1014),
   };
+  if (many) { Object.assign(mesh, many); many._matricesTexture.needsUpdate = many._indirectTexture.needsUpdate = true; }
   mesh.onBeforeRender = (r, s, camera) => {
-    start = 0; end = nz - 1;
     const ps = planes(camera, mesh.matrixWorld);
-    for (const p of ps) {
-      const { x, z } = p.normal;
-      clip(z, h(p) + x * (x > 0 ? east : x0));
-      // Two opposite X constraints bound Z even across a 400 km wide
-      // row. Positive weights cancel X without excluding any visible point.
-      if (x > 0) for (const q of ps) if (q.normal.x < 0)
-        clip(x * q.normal.z - q.normal.x * z, x * h(q) - q.normal.x * h(p));
+    let first = nz, last = 0, n = 0;
+    for (let j = 0; j < nz - 1; j++) {
+      let lo = x0, hi = east;
+      const z = z0 + j * cell;
+      for (const { normal: { x, y, z: k }, constant: c } of ps) {
+        // Guard one row at either edge against projection error on the horizon.
+        const d = c + y * (y > 0 ? top : bottom) + k * (k > 0 ? z + 2 * cell : z - cell);
+        if (Ma(x) < 1e-5) { if (d < -cell * 1e-3) hi = -Infinity; } else if (x > 0) lo = Mx(lo, -d / x); else hi = Mn(hi, -d / x);
+      }
+      if (hi < lo) continue;
+      const a = Mx(0, Mf((lo - x0) / cell) - 1), b = Mn(nx - 1, Mc((hi - x0) / cell) + 1);
+      first = Mn(first, j); last = j + 1;
+      if (many) { mesh._multiDrawStarts[n] = (j * stride + a * 6) * 4; mesh._multiDrawCounts[n++] = (b - a) * 6; }
     }
-    geo.setDrawRange(Mn(start, nz - 1) * stride, Mx(0, end - start) * stride);
+    mesh._multiDrawCount = n;
+    if (!many) geo.setDrawRange(Mn(first, last) * stride, Mx(0, last - first) * stride);
   };
   scene.add(mesh);
   return { mesh, mat, idx, sv: new Map(), iA, nx, nz, x0, z0, cell };
@@ -405,9 +410,9 @@ export function ovSeg(o, p, n, hide) {
   o.iA.addUpdateRange(p, n); // 바뀐 구간만 GPU로 (전에는 3 MB 인덱스 전체를 타일 하나 바뀔 때마다 다시 올렸다)
 }
 
-export function buildTerrainOverview(scene) {
+export function buildTerrainOverview(scene, multi) {
   if (!OV) return null;
-  const r = buildOvMesh(scene, OV);
+  const r = buildOvMesh(scene, OV, { multi });
   _ovRef = r;
   return { mesh: r.mesh, mat: r.mat };
 }
@@ -2307,6 +2312,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const settleBv = (list, px, pz, R) => {
     const mouths=entrancesNear(px,pz,R);
     if(mouths) list=list.filter(t=>!blocksEntrance(t.x,t.z,mouths));
+    // No trunk in front of a crossing: the grid of the street trees knows where a row runs, not where it is broken for the walkers.
+    list=list.filter(t=>{
+      const [x0,z0]=chunkCoords(t.x-25,t.z-25), [x1,z1]=chunkCoords(t.x+25,t.z+25);
+      for(let tx=x0;tx<=x1;tx++) for(let tz=z0;tz<=z1;tz++) if(crossings?.inMouth(collider.hasRoad(tx,tz)?.bars,t.x,t.z)) return false;
+      return true;
+    });
     list=list.filter(t=>!inCgcBand(t.x,t.z,.9)); // never in the Cheonggyecheon channel or its walls
     if (rail) list=list.filter(t=>!rail.tree(t.x,t.z,t.y,t.h));
     // A trunk never stands inside a baked solid prop (a planter, cabinet or bench drawn through it); low ones such as tree grates are fine.
@@ -2348,8 +2359,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         px.visible = false; g.add(px);
         // Arrays that nobody reads later. The collider and the walkers keep reading roads, signs read shop fronts, and near walls and
         // glass are read once more for the parts on their facades.
-        // A phone on the low preset draws no such parts (partsOff in props-ext/box-set.js), and only the collider reads a road: never its colours.
+        // A phone on the low preset draws no such parts (partsOff in props-ext/box-set.js), and only the collider reads a road: its colours only through keepCrossings.
         const spare = k === 'road' ? ['col'] : ro || built.parts ? null : TILE;
+        if (k === 'road' && crossings) yield* crossings.keepCrossings(built.road);
         const h = yield* shell.prepare(k === 'det' ? 'wall' : k, mat, !!rs, cs, built[k], px, sliced, spare, !ro && !spare);
         if (h) { // 그리기는 풀이 맡고 프록시는 CPU 조회용(도로: 위치+인덱스 groundIndex, 상가 띠: 위치,법선,색 facesFromShop,간판)만, 나머지 속성 사본은 버린다
           if (ro) for (const a in px.geometry.attributes) if (a !== 'position' && (k === 'road' || a !== 'normal' && a !== 'color' && a !== 'uv')) px.geometry.deleteAttribute(a);
@@ -2858,7 +2870,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     at('fetch');
     const [raw, dr, dX, dZ, dXZ, sg] = await Promise.all([
       fetchRaw(k, m, !i), ...chunkTerrainOffsets(m.tx, m.tz).map(dem),
-      lod === 'near' && (i || !isFast()) ? fetchSigns(k, m, !i) : null,
+      lod === 'near' && (i || !isFast()) ? fetchSigns(k, m, !i) : null, loadCrossings(),
     ]);
     if ((tSet.has(tKey2) || m.kr) && !dr) return cClr(k, tk);
     if (!i && !cCur(k, lod, tk)) return;

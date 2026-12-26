@@ -1,0 +1,79 @@
+{
+ "hero": {
+  "id": "seosan-dongmundong-catholic-church",
+  "name": "서산 동문동성당",
+  "gu": "서산",
+  "lat": 36.787829,
+  "lon": 126.455331,
+  "h": 19.8,
+  "exclusionRadius": 22,
+  "exclusionOutline": [
+   [
+    -14,
+    -11.3
+   ],
+   [
+    1.88,
+    -17.89
+   ],
+   [
+    15.61,
+    15.17
+   ],
+   [
+    -0.27,
+    21.77
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 45.34,
+ "meta": {
+  "id": "seosan-dongmundong-catholic-church",
+  "r": 23,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.1,
+  "glb": "models/heroes/seosan-dongmundong-catholic-church.glb",
+  "ry": 0.3935,
+  "coll": [
+   [
+    -6.95,
+    6.95,
+    -14.9,
+    14.9,
+    9.4
+   ],
+   [
+    -2,
+    2,
+    10.9,
+    14.9,
+    18
+   ],
+   [
+    -2.5,
+    -1.3,
+    17.4,
+    18.6,
+    2.6
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.787829,
+  126.455331,
+  25,
+  "실제 건물 서산 동문동성당"
+ ],
+ "i18n": {
+  "서산 동문동성당": "Dongmun-dong Catholic Church, Seosan",
+  "서산": "Seosan"
+ }
+}

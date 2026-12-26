@@ -33,8 +33,8 @@ export function kerbLine(coll) {
     }
     return out;
   };
-  // the mouth of a painted crossing, as wide as its zebra and a metre more to each side
-  const mouth = (list, x, z) => list.some(b => { const u = x - b.x, v = z - b.z; return abs(u * b.ux + v * b.uz) < b.w + 3 && abs(v * b.ux - u * b.uz) < b.depth / 2 + 1; });
+  // the mouth of a painted crossing, as wide as its zebra and a metre more to each side, `back` metres deep
+  const mouth = (list, x, z, back = 3) => list.some(b => { const u = x - b.x, v = z - b.z; return abs(u * b.ux + v * b.uz) < b.w + back && abs(v * b.ux - u * b.uz) < b.depth / 2 + 1; });
   const level = (x, z, y) => { const g = coll.sidewalkAt(x, z); return abs(g - y) < .25 ? g : null; };
   return {
     // [[x, y, z, yaw], ...] for the fence row at (x, y, z), whose front (yaw) faces the road; null while the roads are not in yet.
@@ -87,6 +87,8 @@ export function kerbLine(coll) {
       spots.set(id, at);
       return at;
     },
+    // in front of a painted crossing
+    crossing: (x, z, back) => mouth(crossings(x, z), x, z, back),
     // tag: what clear() can know by now. Another tag forgets the places found so far.
     seen(tag) { if (tag !== last) { last = tag; runs.clear(); spots.clear(); } },
   };

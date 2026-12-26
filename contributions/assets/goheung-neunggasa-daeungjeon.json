@@ -1,0 +1,19 @@
+{
+  "id": "goheung-neunggasa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Neunggasa Temple, Goheung (고흥 능가사 대웅전)",
+  "files": [
+    "models/heroes/goheung-neunggasa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.414077,
+    34.638811
+  ],
+  "notes": "Hall modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 1307, 1123613070000: 5 by 3 bays, 57.58 pyeong, middle of the 18th century, dapo brackets of three outer steps, arms carved in relief on the plaster, lotus buds and carved braces at the front column heads. Red columns, blue green doors, plaster and the fieldstone path are read from the official photographs. Position, heading (front to the north) and eave size follow the mapped outline (23 by 17.5 m). Estimated: single bay widths, heights, door leaves, the side and back walls, and the strokes on the signboard."
+}

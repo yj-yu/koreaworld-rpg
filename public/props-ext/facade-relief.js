@@ -7,12 +7,14 @@
 //   bronze aluminium frames is an estimate from its seed.
 //   Beyond it, and from storey 12 up, the painted windows remain, so far streets and tower tops cost nothing extra.
 //   Estimates: recess, sill and frame sizes come from the wall class, not from a survey of each building.
-//   Drawing: one instance per window, two instanced meshes (full parts close by, fewer parts further away).
+//   Drawing: one instance per window, two instanced meshes (full parts close by, fewer parts further away). The picture reads only
+//   those near the view (view-cull.js).
 //   The idea of cutting openings and shading the reveals follows the open bikenyc facade code. Everything here is written anew
 //   for this game's window grid.
 //   The flat ground floors of workshops get their bays from workshop-fronts.js, the brick around converted shop fronts comes from
 //   cafe-fronts.js. Both are drawn by the same two meshes.
 import { bared, cafeFronts, cafePieces } from './cafe-fronts.js';
+import { COARSE, cullToView, texel } from './view-cull.js';
 import { WORK, WORKS, collector, isBay as isWorkBay, workBays } from './workshop-fronts.js';
 export const CELL = 32, STRIDE = 24, FACE = 22;
 // Storeys with real windows. The shader cuts the same ones (fl<12. in the wall shader).
@@ -29,11 +31,13 @@ export const FRAME = [.07, .21, .02, .12, .24, .09, .12, .18, .10]; export const
 const PART = [
   [.12, 0, .5, -1, .245, .05], [.18, .07, .5, -1, .64, .30], [.16, .05, .5, -1, .245, .09], [.17, .06, .37, .63, -1, .34],
   [.20, .08, .5, -1, -1, .30], [.15, .05, .3333, .6667, .245, .07], [.14, .04, .5, -1, .245, .10], [.24, 0, -1, -1, .245, .05], [.16, 0, .5, -1, -1, .10]];
+// Round to tens first, as in the wall shader. A value just below 6000 still has no window override.
+const windowPattern = D => Math.round(D / 10) % 100;
 // Apartment towers built since about 2015, the same numbers as estateWide and estateTone in the wall shader.
 export const openWidth = (c, bay) => c === 8 && (bay + 1 & 3) > 1 ? .27 : FRAME[c];
 const DARK = [[.088, .093, .10], [.118, .102, .09], [.074, .086, .108]], FOOT = [.23, .215, .195];
 export function estateTone(rgb, D, bay, row) {
-  const plan = Math.round(D % 1000 / 10), q = bay & 3, dark = DARK[D < 6500 ? 0 : D < 7500 ? 1 : 2], edge = q === 0 || q === 3;
+  const plan = windowPattern(D), q = bay & 3, dark = DARK[D < 6500 ? 0 : D < 7500 ? 1 : 2], edge = q === 0 || q === 3;
   if (row < 3) return rgb.map((v, i) => v * .2 + FOOT[i] * .8);
   if (plan === 9) return edge ? rgb : rgb.map(v => v * .6);
   if (plan === 10) return edge ? dark.map(v => v * 1.35) : rgb;
@@ -64,7 +68,7 @@ export const buried = (top, height, climb = 0) => top < 1 + .5 * (height + Math.
 // Wall class and body colour, including the regional recolouring outside Seoul (r12Rg). base = world height of the ground there.
 export function wallClass(r, g, b, D, seed, x, z, base) {
   if (D >= 5500 && D < 8500) {
-    const windows = Math.round(D % 1000 / 10); // the registered window pattern, else the usual one of the cladding
+    const windows = windowPattern(D); // the registered window pattern, else the usual one of the cladding
     return [windows > 8 ? 8 : windows ? windows - 1 : D < 6500 ? 6 : D < 7500 ? 1 : 4, r, g, b];
   }
   const rb = (r - b) / Math.max(r + g + b, 1e-4), px = Math.floor(x / 100), pz = Math.floor(z / 100);
@@ -224,7 +228,7 @@ export function faceWindows(F, o, cx, cz, emit) {
   const D0 = F[o + 10], D1 = F[o + 11], over = D0 >= 5000, seed = F[o + 20];
   const base = y0 - D0, [c, r, g, b] = wallClass(F[o + 17], F[o + 18], F[o + 19], over ? D0 : 0, seed, x0, z0, base);
   const joinery = frameFinish(c, seed), P = PART[c], sill = SILL[c], lin = LINTEL[c], R = body(c, r, g, b, over || r !== F[o + 17]), H = (y1 - y0) / (v1 - v0);
-  const named = over && D0 % 1000 > 5; // a registered window pattern has no plant floor
+  const named = over && windowPattern(D0) > 0; // a registered window pattern has no plant floor
   const block = Math.floor(v1 / 512), vb = block > 0 ? block * 512 + 16 : 0, ua = Math.min(u0 + du * s0, u0 + du * s1), ub = Math.max(u0 + du * s0, u0 + du * s1);
   // straight pieces: a ledge from s = a to b with its top at y, and an upright pipe
   const ledge = (a, b, y, out, thick, q) => emit(x0 + dx * a, z0 + dz * a, dx * (b - a), dz * (b - a), y, y, 0, 1e4, .06, .5, .06, .5, 0, 0, 0, out, q[0], q[1], q[2], 0, -1, -1, -1, thick);
@@ -406,6 +410,9 @@ const SHAPE = '\n#define position rPos\n#define normal rNor\n', LOOK = '#define 
 const main = (src, code) => src.replace(/void main\(\)\s*\{/, m => HEAD + '\n' + m + code);
 
 // The parts are done with a tile's walls. The city empties them once the graphics card has them too (src/spent.js).
+// Only the previous tile is visible during a replacement. When there is no
+// predecessor the new walls and their windows must both wait for presentation.
+const shownTile = e => e?.waiting ? e.back : e;
 const drain = (R, e) => { for (const pack of e.walls) R.wasRead?.(pack); e.walls = null; };
 
 export function createFacadeRelief({ THREE }, scene) {
@@ -456,9 +463,20 @@ export function createFacadeRelief({ THREE }, scene) {
       m.frustumCulled = false; m.receiveShadow = true; m.castShadow = !!depth && !i; // past NEAR a reveal's shadow is thinner than a texel
       if (depth) m.customDepthMaterial = depth;
       m.raycast = () => {};
+      // Bars and rails stand 2 to 3 cm in front of the pane: no shadow in a map of 14 cm points (with it 60 to 150
+      // of 680,000 pixels differ, by 5 of 255 at most). The opening and its sill keep theirs.
+      m.onBeforeShadow = (renderer, object, camera, light) => { if (texel(renderer, light) >= COARSE) s.g.setDrawRange(0, TEMPLATE.simple); };
+      m.onAfterShadow = () => s.g.setDrawRange(0, Infinity);
       m.onBeforeRender = () => { seen = true; };
       scene.add(m);
-      return { ...s, m };
+      // x z ax az, y0 y1 recess: the opening, with the depth of the glass, the reach of the sill and the height of a coping round it
+      const [at, rise, , , , bars] = s.at, tint = s.at[3];
+      const cull = cullToView(scene, m, { count: () => s.g.instanceCount, boxOf(i, b) {
+        const o = i * 4, A = at.array, R = rise.array, w = .3 + Math.abs(R[o + 2]) + Math.abs(tint.array[o + 3]), h = .3 + .06 * Math.abs(bars.array[o + 3]);
+        b[0] = Math.min(A[o], A[o] + A[o + 2]) - w; b[3] = Math.max(A[o], A[o] + A[o + 2]) + w; b[2] = Math.min(A[o + 1], A[o + 1] + A[o + 3]) - w; b[5] = Math.max(A[o + 1], A[o + 1] + A[o + 3]) + w;
+        b[1] = Math.min(R[o], R[o + 1]) - h; b[4] = Math.max(R[o], R[o + 1]) + h;
+      } });
+      return { ...s, m, cull };
     });
   }
   // The wall's textures arrive late and its light settings follow the time of day.
@@ -528,7 +546,7 @@ export function createFacadeRelief({ THREE }, scene) {
       c.held = true;
     }
     sets.forEach((set, i) => {
-      set.g.instanceCount = fill[i];
+      set.g.instanceCount = fill[i]; set.cull.changed();
       set.m.visible = fill[i] > 0;
       for (const a of set.at) { a.clearUpdateRanges(); a.addUpdateRange(0, fill[i] * 4); a.needsUpdate = true; }
     });
@@ -561,13 +579,15 @@ export function createFacadeRelief({ THREE }, scene) {
     // Tiles: take over the wall mesh of each near tile, and let go of tiles that were replaced or unloaded.
     const touch = t => { for (const k of t.by?.keys() || []) { const c = cells.get(k); if (c) { drop(c, R.mask); cells.delete(k); plan = dirty = true; } } };
     for (const [k, t] of tiles) {
-      const e = R.tiles.get(k), live = e?.waiting ? e.back : e;
-      if (live !== t.e && e !== t.e) { touch(t); tiles.delete(k); bared.set(k); if (job?.t === t || job?.cafe === t) job = null; }
+      if (shownTile(R.tiles.get(k)) !== t.e) {
+        touch(t); tiles.delete(k); bared.set(k);
+        if (job?.t === t || job?.cafe === t) job = null;
+      }
     }
-    for (const [k, e] of R.tiles) {
-      if (!e.walls) continue;
+    for (const [k, tile] of R.tiles) {
+      const e = shownTile(tile);
+      if (!e?.walls || tiles.get(k)?.e === e) continue;
       if (g.streamer?.korea?.north?.plain?.(e.tx, e.tz)) { drain(R, e); continue; } // estimated houses keep their painted windows
-      if (e.waiting && e.back || tiles.get(k)?.e === e) continue;
       tiles.set(k, { e, F: null, by: null });
     }
     // Which cells should exist
@@ -619,13 +639,14 @@ export function createFacadeRelief({ THREE }, scene) {
     // Cut the walls only once the parts have been drawn, and never where a loaded tile's walls were not read (still coming in,
     // simplified for the distance, or loaded before this module). A cut without parts is a hole through the building.
     const unread = [];
-    for (const [k, e] of R.tiles) {
-      const t = tiles.get(k), live = e.waiting && e.back ? e.back : e;
-      if (!t?.F || t.e !== live && t.e !== e) for (const b of e.facades || []) if (b && b[0] < px + keep && b[3] > px - keep && b[2] < pz + keep && b[5] > pz - keep) unread.push(b);
+    for (const [k, tile] of R.tiles) {
+      const e = shownTile(tile), t = tiles.get(k);
+      if (!e || (t?.F && t.e === e)) continue;
+      for (const b of e.facades || []) if (b && b[0] < px + keep && b[3] > px - keep && b[2] < pz + keep && b[5] > pz - keep) unread.push(b);
     }
    
     if (seen) for (const c of cells.values()) {
-      const ready = c.fresh && c.held && !unread.some(b => b[0] < (c.x + 1) * CELL && b[3] > c.x * CELL && b[2] < (c.z + 1) * CELL && b[5] > c.z * CELL);
+      const ready = c.fresh && c.held && c.n > 0 && !unread.some(b => b[0] < (c.x + 1) * CELL && b[3] > c.x * CELL && b[2] < (c.z + 1) * CELL && b[5] > c.z * CELL);
       if (ready) stats.on++; if (ready !== c.on) { bit(R.mask, c.x, c.z, ready); c.on = ready; }
     }
     stats.ms = Math.max(stats.ms * .98, performance.now() - t0);
@@ -648,7 +669,7 @@ export function createFacadeRelief({ THREE }, scene) {
       dead = true; cancelAnimationFrame?.(raf);
       const mask = G()?.streamer?.relief?.mask;
       if (mask) mask.fill(0);
-      for (const s of sets || []) { s.m.removeFromParent(); s.g.dispose(); s.m.customDepthMaterial?.dispose(); }
+      for (const s of sets || []) { s.cull.dispose(); s.m.removeFromParent(); s.g.dispose(); s.m.customDepthMaterial?.dispose(); }
       mat?.dispose();
     },
   };

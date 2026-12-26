@@ -1,0 +1,86 @@
+{
+ "hero": {
+  "id": "miryang-aircraft-shelter",
+  "name": "밀양 구 비행기 격납고",
+  "gu": "밀양",
+  "lat": 35.452411,
+  "lon": 128.747927,
+  "h": 3.5,
+  "exclusionRadius": 12,
+  "exclusionOutline": [
+   [
+    6.03,
+    9.24
+   ],
+   [
+    -9.54,
+    5.55
+   ],
+   [
+    -5.84,
+    -10.02
+   ],
+   [
+    9.72,
+    -6.32
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 32.72,
+ "meta": {
+  "id": "miryang-aircraft-shelter",
+  "r": 12,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "glb": "models/heroes/miryang-aircraft-shelter.glb",
+  "ry": 2.9084,
+  "coll": [
+   {
+    "pts": [
+     [
+      -7,
+      6.6
+     ],
+     [
+      7,
+      6.6
+     ],
+     [
+      7,
+      0
+     ],
+     [
+      5.6,
+      -6.5
+     ],
+     [
+      -5.6,
+      -6.5
+     ],
+     [
+      -7,
+      0
+     ]
+    ],
+    "h": 2.95
+   }
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.452411,
+  128.747927,
+  15,
+  "실제 건물 밀양 구 비행기 격납고"
+ ],
+ "i18n": {
+  "밀양 구 비행기 격납고": "Former Aircraft Hangar, Miryang",
+  "밀양": "Miryang"
+ }
+}

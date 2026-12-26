@@ -197,14 +197,17 @@ export function createBusBoarding(c) {
   // ---- 고속버스: 행선지와 건너뛰기 ----
   let places = [], placesAt = null, placesN = 0;
   /** 이 정류장에서 고속버스로 갈 수 있는 곳. 노선을 다시 놓을 때만 새로 센다 */
+  // 행선지를 실제 터미널 이름과 시군으로도 찾게 한다 (번들 밖 bus-terminals.js, 고속버스 정류장에 섰을 때만 받고 떠나면 놓는다)
+  let TP = null, tpAsked = false;
+  const terms = L => { if (L.length && !tpAsked) { tpAsked = true; import('./bus-terminals.js').then(m => { TP = m.createTerminalPlaces(); TP.tag(L); }, () => {}); } return TP ? TP.tag(L) : L; };
   function reach() {
-    const S = c.service?.(); if (!stop || !S?.coach) return (places = []);
-    if (placesAt !== c.routes() || placesN !== stop) { placesAt = c.routes(); placesN = stop; places = S.places(stop); if (S.wish && places.length && !places.some(p => p.name === S.wish)) S.wish = ''; }
+    const S = c.service?.(); if (!stop || !S?.coach) { TP?.release(); return (places = []); }
+    if (placesAt !== c.routes() || placesN !== stop) { placesAt = c.routes(); placesN = stop; places = S.places(stop); terms(places); if (S.wish && places.length && !places.some(p => p.name === S.wish)) S.wish = ''; }
     return places;
   }
   /** 깃든 시민의 나이와 버스 시계로 셈한 고속버스 요금. 목록에 보이는 값과 단말기에서 내는 값이 같다 */
   const quote = (kind, km) => coachQuote(kind, km, { age: G()?.npc?.life?.n?.age, min: c.service?.()?.minute });
-  const priced = () => reach().map(p => ({ ...p, fare: quote(p.kind, p.km).n }));
+  const priced = () => terms(reach()).map(p => ({ ...p, fare: quote(p.kind, p.km).n }));
   /** 고른 곳으로 가는 버스가 길 건너 정류장에만 서나 */
   const far = name => !!name && !!reach().find(p => p.name === name)?.across;
   const picker = createPicker({ tr, place, pick(name) { const S = c.service?.(); if (S) { S.wish = name; if (name && !armed && !far(name)) wait(true); if (far(name)) armed = false; if (call && !fits(call.bus)) release(); gap = 0; } view(); } });

@@ -1,0 +1,19 @@
+{
+  "id": "busan-concert-hall",
+  "kind": "landmark",
+  "name": "Busan Concert Hall (부산콘서트홀)",
+  "files": [
+    "models/heroes/busan-concert-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0542377,
+    35.1693775
+  ],
+  "notes": "Outline from OpenStreetMap (ODbL) and an aerial view; screen, wave edge, foyer, canopy and brick walls from photos at https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8677b98e-78a5-4339-94d1-5e926ccfec18, for reference only and not stored. Opened in 2025 in Busan Citizens Park. Estimated: heights (scaled from photos), number of blades, west end, layout of the brick walls on the south side, roof lines."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "geoje-jangpyeong-cranes-east",
+  "kind": "landmark",
+  "name": "Jangpyeong Shipyard East Goliath Cranes, Geoje (거제 장평 조선소 동쪽 골리앗 크레인)",
+  "files": [
+    "models/heroes/geoje-jangpyeong-cranes-east.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.600595,
+    34.900474
+  ],
+  "notes": "Rail lines, spans, girder ends, trolley places and colours were read from an aerial view with the lean of the tops taken out (reference only, not stored). Three of the six cranes of the yard with coloured girders and pale legs. Heights follow the lean and shadow lengths. Estimated: heights, girder depth, leg sections, trolleys, hook blocks, cab, stair shaft and bogies. No lettering."
+}

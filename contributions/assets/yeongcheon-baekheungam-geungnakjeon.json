@@ -1,0 +1,19 @@
+{
+  "id": "yeongcheon-baekheungam-geungnakjeon",
+  "kind": "landmark",
+  "name": "Geungnakjeon Hall of Baekheungam Hermitage, Eunhaesa Temple, Yeongcheon (영천 은해사 백흥암 극락전)",
+  "files": [
+    "models/heroes/yeongcheon-baekheungam-geungnakjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.76773,
+    35.99662
+  ],
+  "notes": "Geungnakjeon of the hermitage Baekheungam near Eunhaesa in Yeongcheon. Documented by the Korea Heritage Service open API (https://www.khs.go.kr, record 1123707900000): built in 1643 and repaired several times, 3 by 3 bays, hip and gable roof, multi-cluster brackets. The Encyclopedia of Korean Culture (E0042920) gives three steps of brackets, two sets between the columns at the front and one at the sides, and round columns on natural stones. The official photographs show weathered timber, pale lattice doors, a stone base with central steps, a prop under the hip and a narrow yard between two wings with porches. The map has no outline of this hall: the place is the official point and the heading is estimated from the fall of the ground and the neighbouring mapped buildings. Also estimated: bay widths, heights, side and rear walls, the levels and the wall that holds the yard, and the wings, of which only three shortened bays each are shown."
+}

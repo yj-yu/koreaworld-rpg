@@ -1,0 +1,19 @@
+{
+  "id": "anseong-seoknamsa-yeongsanjeon",
+  "kind": "landmark",
+  "name": "Yeongsanjeon Hall of Seoknamsa Temple, Anseong (안성 석남사 영산전)",
+  "files": [
+    "models/heroes/anseong-seoknamsa-yeongsanjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.30675,
+    36.93989
+  ],
+  "notes": "Documented: three bays by two, hip and gable roof, bracket sets on and between the columns whose tongues are short and droop slightly, a trait of early Joseon halls (Korea Heritage Service open API, https://www.khs.go.kr, record 12|0008230000000|31); double eaves, low field stone base and rough column stones, round columns (https://encykorea.aks.ac.kr/Article/E0028375). The map has no outline for the hall. It stands on the official point, its front turned down the slope to the south-east, parallel to the mapped long building below. Bay widths of 2.4 to 2.6 m are estimates from the photographs. From the official photographs by eye: green lattice doors, white side walls, painted seated figures between the brackets, white pillar boards, long stone stairs that pass the hall on the way up. Estimated: heights, ledge and its wall, course of the stairs, stones and shrubs. The strokes on the boards are not the real letters."
+}

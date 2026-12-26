@@ -1,5 +1,5 @@
 // 고속버스, 시외버스, 공항버스 정류장의 행선지 목록 (번들 밖 모듈). bus-boarding.js가 정류장 막대의 '행선지 고르기'에서 연다.
-// 목록: 갈 수 있는 곳, 버스 종류, 거리와 운임(어림). 이름으로 찾을 수 있고, 다시 누르면 고른 것을 지운다.
+// 목록: 갈 수 있는 곳, 버스 종류, 거리와 운임(어림). 이름으로 찾을 수 있고(words: 실제 터미널 이름과 시군, bus-terminals-core.js), 다시 누르면 고른 것을 지운다.
 // The list of places a coach goes to from this stop, with a search box.
 import { shortStop } from './bus-net.js';
 const KIND = { highway: '고속버스', intercity: '시외버스', airport: '공항버스' };
@@ -23,7 +23,7 @@ export function createPicker({ tr, place, pick }) {
     const ul = make('ul'), rows = list.map(p => {
       const li = make('li'), b = make('button'), s = shortStop(p.name), name = place(names.get(s) > 1 ? p.name : s); b.type = 'button'; b.className = p.name === now ? 'on' : ''; b.setAttribute('aria-pressed', p.name === now);
       const more = make('small', `${tr(KIND[p.kind])}, ${p.km} km, ${tr('약 {n}원').replace('{n}', p.fare.toLocaleString())}${p.across ? ', ' + tr('길 건너 정류장') : ''}`); const label = make('span', name); label.setAttribute('translate', 'no'); b.append(label, more);
-      b.onclick = () => { close(); pick(p.name === now ? '' : p.name); }; li.append(b); return [li, (p.name + ' ' + name).toLowerCase()];
+      b.onclick = () => { close(); pick(p.name === now ? '' : p.name); }; li.append(b); return [li, (p.name + ' ' + name + ' ' + (p.words ? p.words + ' ' + place(p.words) : '')).toLowerCase()];
     });
     const show = () => { const q = find.value.trim().toLowerCase(); let n = 0; for (const [li, t] of rows) { li.hidden = !t.includes(q); n += !li.hidden; } none.hidden = !!n; };
     const none = make('small', tr('그 이름으로 가는 버스가 없어요')); none.hidden = true; find.oninput = show; ul.append(...rows.map(r => r[0]));

@@ -1,0 +1,19 @@
+{
+  "id": "yangpyeong-jipyeong-brewery",
+  "kind": "landmark",
+  "name": "Jipyeong Brewery, Yangpyeong (양평 지평양조장)",
+  "files": [
+    "models/heroes/yangpyeong-jipyeong-brewery.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.635337,
+    37.474775
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-594, Yangpyeong, and its photographs, used for comparison only): one building of 427.7 m2 on the mapped outline (23 x 18.5 m), Korean frame joined with a Japanese one over a wide hall, high windows for ventilation, mud brick in part of the outer wall. The plaster and post front, clay tiles, dark raised hall and the willow follow the photograph. Estimated: the division of the plan, all heights, the side and rear walls, the chimney and the jars."
+}

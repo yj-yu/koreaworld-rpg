@@ -594,7 +594,7 @@ export class LandmarkAssembler {
 export const {
   HANYANG_GATE_SPECS, DOKRIPMUN_SPEC, GOCHEOK_SPEC, PEACE_GATE_SPEC, CGP_GATE_SPEC,
   BOTANIC_SPEC, DAEHANMUN_SPEC, SEOKJOJEON_SPEC, MYEONGDONG_SPEC, HYPERION_TOWERS,
-  DREAM_FOREST_SPEC, SEOUL_FOREST_SPEC, NMK_SPEC, BOSINGAK_SPEC,
+  SEOUL_FOREST_SPEC, NMK_SPEC, BOSINGAK_SPEC,
   WAR_MEMORIAL_SPEC, DONHWAMUN_SPEC, INJEONGJEON_SPEC, KSPO_DOME_SPEC, NODEUL_SPEC, DMC_MBC_SPEC, TOWER_PALACE_SPEC,
   SEONGSU_TOWERS_SPEC, EUNPYEONG_HANOK_SPEC,
 } = LM.specs;
@@ -677,27 +677,15 @@ export function localFrame(A, ry) {
   return { P, V, box, boxes, col, stairs, R };
 }
 
-// 축정렬 수평 단면(w×d)을 유지한 채 하단 중심(bx,bz)→상단 중심(tx,tz)으로 기울어진 사선 평행육면체 (box()와 동일 감기 순서)
-export function skewBox(A, bucket, bx, bz, tx, tz, y0, y1, w, d, hex, bayW = 0, floorH = 0, capTop = true) {
-  const plane = (x, z) => (u, y, v) => [x + u, y, z + v];
-  const length = Math.hypot(tx - bx, y1 - y0, tz - bz);
-  prismFaces(A, bucket, plane(bx, bz), plane(tx, tz), y0, y1, w, d, length, hex, bayW, floorH, capTop, false);
-}
-
-export function dreamForestElevatorY(el, z) {
-  return el.y0 + (el.y1 - el.y0) * (z - el.z0) / (el.z1 - el.z0);
-}
-
-
 // The builders of these models live outside the bundle, public/landmarks/<id>.js, and each is fetched when the player comes near it.
 // They get their measures and helpers from here. Node reads the same files from the folder.
-const heroLib = () => ({ BOSINGAK_SPEC, BOTANIC_SPEC, CGP_GATE_SPEC, DAEHANMUN_SPEC, DMC_MBC_SPEC, DOKRIPMUN_SPEC, DREAM_FOREST_SPEC, EUNPYEONG_HANOK_SPEC, LandmarkAssembler, NMK_SPEC, NODEUL_SPEC, PEACE_GATE_SPEC, SEOKJOJEON_SPEC, SEOUL_FOREST_SPEC, UV_METRIC, WAR_MEMORIAL_SPEC, WATER_UV, dreamForestElevatorY, localFrame, museumPlatforms, nodeulSteps, peaceGateBlockPts, pointInLocalPoly, skewBox });
+const heroLib = () => ({ BOSINGAK_SPEC, BOTANIC_SPEC, CGP_GATE_SPEC, DAEHANMUN_SPEC, DMC_MBC_SPEC, DOKRIPMUN_SPEC, EUNPYEONG_HANOK_SPEC, LandmarkAssembler, NMK_SPEC, NODEUL_SPEC, PEACE_GATE_SPEC, SEOKJOJEON_SPEC, SEOUL_FOREST_SPEC, UV_METRIC, WAR_MEMORIAL_SPEC, WATER_UV, localFrame, museumPlatforms, nodeulSteps, peaceGateBlockPts, pointInLocalPoly });
 const builder = id => {
   const file = `landmarks/${id}.js`;
   const load = globalThis.process?.versions?.node ? () => import(/* @vite-ignore */ import.meta.url.replace(/\/src\/.*$/, '/public/' + file)) : modelModule(file);
   return modelTask(() => load().then(m => ({ [id]: m.make(heroLib()) })));
 };
-const BUILDERS = Object.fromEntries('bosingak botanic-greenhouse cgp-gate cheongwadae dmc-mbc dokripmun dream-forest-tower eunpyeong-hanok national-museum nodeul-island peace-gate seokjojeon seoul-forest war-memorial'
+const BUILDERS = Object.fromEntries('bosingak botanic-greenhouse cgp-gate cheongwadae dmc-mbc dokripmun eunpyeong-hanok national-museum nodeul-island peace-gate seokjojeon seoul-forest war-memorial'
   .split(' ').map(id => [id, builder(id)]));
 
 // The atlas and the game must use the same set of procedural models.
@@ -770,25 +758,6 @@ function buildFarSilhouette(id, mat) {
     const R = LandmarkAssembler.orientPoly(GOCHEOK_DOME_OUTLINE, o.wallK);
     A.polyPrism('glass', R, o.skirt, o.eaveY - o.skirt, 0xc6ccd3, false);
     A.polyDome('glass', R, o.eaveY, o.top - o.eaveY, o.apex[0], o.apex[1], 5, 0xc3cbd4, 0xeef2f6, o.expo);
-  } else if (id === 'dream-forest-tower') {
-    // Use the same shaft height, lower lobby and upper landing at both distances.
-    const o = DREAM_FOREST_SPEC, co = o.core, el = o.elev, dk = o.deck2, lb = o.lobby, p = o.plinth;
-    A.box('glass', (p.x0 + p.x1) / 2, p.skirt, (p.z0 + p.z1) / 2, p.x1 - p.x0, p.top - p.skirt, p.z1 - p.z0, 0, 0xbdbab3);
-    skewBox(A, 'glass', 0, 0, 0, co.leanZ, co.y0, co.y1, co.w, co.d, 0xc9c6bf, 0, 0, false);
-    for (const d of [o.deck1, dk]) {
-      A.box('glass', 0, d.y0 - 0.8, (d.z0 + d.z1) * 0.5, d.w, d.y1 - d.y0 + 0.8, d.z1 - d.z0, d.ry, 0xb7cfdf, 0, 0, true);
-    }
-    skewBox(A, 'glass', el.x, el.z0, el.x, el.z1, el.y0 + lb.h / 2, el.y1, el.w, el.d, 0xc3d8e6, 0, 0, false);
-    A.box('glass', lb.x, lb.skirt, (lb.z0 + lb.z1) / 2, lb.w, el.y0 + lb.h + .35 - lb.skirt, lb.z1 - lb.z0, 0, 0xc0d4e0);
-    const left = o.deck1.w / 2, right = el.x + el.w / 2 + .4;
-    A.box('glass', (left + right) / 2, el.y1 - .5, el.z1 - .3, right - left, 3.7, el.d + 1, 0, 0xd6dade, 0, 0, true);
-    for (const z of o.piers) {
-      // Combine the post and its cap into a single support for the far batch.
-      const head = dreamForestElevatorY(el, z) - 1.1 + .45;
-      A.box('glass', el.x, -2, z, .9, head + 2, .9, 0, 0xbebbb4);
-    }
-    A.box('glass', 0, dk.y1, (dk.z0 + dk.z1) * 0.5, dk.w, o.roofTop - dk.y1, dk.z1 - dk.z0, dk.ry, 0xe4e7ea);
-    A.frustum('glass', 0, o.roofTop, co.leanZ, 0.3, 0.3, 0.1, 0.1, o.mastTop - o.roofTop, 4, 0, 0xd8dde2);
   } else if (id === 'national-museum') {
     const o = NMK_SPEC, { box } = localFrame(A, o.ry);
     for (const w of [o.east, o.west]) box('glass', (w.x0 + w.x1) * 0.5, o.skirt, (w.z0 + w.z1) * 0.5, w.x1 - w.x0, w.h - o.skirt, w.z1 - w.z0, 0xd4cec2);
@@ -1077,16 +1046,6 @@ function buildLandmarkFootprints(lm, gy) {
       out.push(rotPolyFootprint(x, z, kx - kk.w / 2 - 0.1, kx + kk.w / 2 + 0.1, kk.z - kk.d / 2 - 0.1, kk.z + kk.d / 2 + 0.1, o.ry, gy + kk.h + 0.6));
       out.push(rotPolyFootprint(x, z, Math.min(s * pl.x0, s * pl.x1), Math.max(s * pl.x0, s * pl.x1), -pl.d / 2, pl.d / 2, o.ry, gy + (s < 0 ? .34 : 3.17)));
     }
-    return out;
-  }
-  if (id === 'dream-forest-tower') {
-    // 사선 코어 기단부 로비, 경사 엘리베이터 하부 승강장, 교각 3기만 충돌 (기단 광장 0.3m 단차는 보행)
-    const o = DREAM_FOREST_SPEC, co = o.core, el = o.elev, lb = o.lobby;
-    const out = [
-      makeRectFootprint(x, z, co.w * 0.5 + 0.8, co.d * 0.5, gy + co.y1),
-      makeRectFootprint(x + lb.x, z + (lb.z0 + lb.z1) * 0.5, lb.w * 0.5, (lb.z1 - lb.z0) * 0.5, gy + el.y0 + lb.h + 0.35),
-    ];
-    for (const pz of o.piers) out.push(makeRectFootprint(x + el.x, z + pz, 0.45, 0.45, gy + dreamForestElevatorY(el, pz) - 1.1));
     return out;
   }
   // 서울숲 보행교,호안은 보행 데크/지형 추종이라 충돌 없음 (기본 28m 박스 차단 방지)
@@ -1619,7 +1578,7 @@ export function* landmarkSteps({
           if (e.id === 'peace-gate') {
             for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.stone || mesh.material === mats.accent;
           }
-          if (e.id === 'botanic-greenhouse' || e.id === 'dream-forest-tower') {
+          if (e.id === 'botanic-greenhouse') {
             for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.accent;
           }
           if (e.id === 'seokjojeon') fountains().then(M => gen === e.nearGen && M.prepareFountains(THREE, e, e.nearGroup, screenTime)).catch(console.warn);

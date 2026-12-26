@@ -332,7 +332,8 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, arch:skip, nbBufs
     const r = hr(3, 3), r2 = rR(qz * 5, qx * 2), norm = !palaceGate && !isFill, jt = x => .93 + x * .14;
     const ov = norm && hitC(I.bldgColors, qx, qz), os = i => ov.slice(i, i + 3);
     // Registered new apartment towers (window patterns 9 and up) have flush walls and a roof of their own.
-    const est = ov?.[12] % 1 > .08;
+    // Halfway between codes 8 and 9. Even 2.08 % 1 can exceed .08 on a shop with piers.
+    const est = ov?.[12] % 1 > .085;
     const era = ERA[b.q ?? bIdx] || 0;
     const glass = ov ? ov[12] == 4 : norm && procGlass(flags, k, eraNoCurtain(era) ? 0 : h, r2); // 높이 0: 절차적 유리 규칙(h ≥ 20, 40)만 끄고 데이터 유리 플래그는 그대로
     const pal = glass ? TB[0] : norm && eraPalette(TB[18], era, k) || (walls || TB[2])[k] || TB[2][0];

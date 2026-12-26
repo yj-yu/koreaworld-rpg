@@ -1,0 +1,79 @@
+{
+ "hero": {
+  "id": "sancheong-yulgoksa-daeungjeon",
+  "name": "산청 율곡사 대웅전",
+  "gu": "산청",
+  "lat": 35.416412,
+  "lon": 127.966614,
+  "h": 9.74,
+  "exclusionRadius": 16,
+  "exclusionOutline": [
+   [
+    -10.51,
+    6.31
+   ],
+   [
+    -2.21,
+    -11.22
+   ],
+   [
+    14.96,
+    -3.1
+   ],
+   [
+    6.67,
+    14.44
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 396.4,
+ "meta": {
+  "id": "sancheong-yulgoksa-daeungjeon",
+  "r": 16,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.7,
+  "glb": "models/heroes/sancheong-yulgoksa-daeungjeon.glb",
+  "ry": 1.129,
+  "coll": [
+   [
+    -7.6,
+    7.6,
+    -6.2,
+    5.9,
+    0.5
+   ],
+   [
+    -5.9,
+    5.9,
+    -4.45,
+    4.45,
+    8.9
+   ],
+   [
+    -8,
+    -6.4,
+    8.8,
+    10.4,
+    2.6
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.416412,
+  127.966614,
+  19,
+  "실제 건물 산청 율곡사 대웅전"
+ ],
+ "i18n": {
+  "산청 율곡사 대웅전": "Daeungjeon Hall of Yulgoksa Temple, Sancheong",
+  "산청": "Sancheong"
+ }
+}

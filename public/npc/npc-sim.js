@@ -137,14 +137,15 @@ export const today = t => {
   return (Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 864e5;
 };
 // 전국 표본은 일하지 않는 어른을 모두 '무직'으로 적는다. 그대로 쓰면 45세 주부도 24세 대학생도 거리에서 일자리를 찾는다고 말한다. 174회차.
-// 가사: 가사, 육아를 하는 사람은 여성 653.6만, 남성 27.4만 명(경제활동인구조사 2026년 1분기). 30 ~ 64세에서 일하지 않는 사람 수(표본을 전국으로 늘려 여성 약 480만, 남성 약 310만)와 견준 추정.
-//   혼자 살면 가사가 아니라 무직으로 둔다. 대학생: 20대 앞쪽과 뒤쪽의 재학 비율은 추정. 은퇴: 남성은 60세, 여성은 65세부터
-export const IDLE_HOME = [.08, .85], IDLE_STUDY = [.75, .2];
+// 가사: 비경제활동인구 부가조사(2025년 8월)에서 여성 1,000.5만 명의 57.5 %가 가사, 6.7 %가 육아, 16.0 %가 재학, 10.1 %가 연로. 남성 621.5만 명은 3.8, 26.9, 23.7 %(가사와 육아, 재학, 연로).
+//   쉬는 여성 넷에 하나만 연로라고 답하므로 65세가 넘어도 대부분은 살림을 한다. 나이와 가구로 나눈 몫은 합계에 맞춘 추정이다. [남, 여]
+//   대학생: 20대 앞쪽과 뒤쪽의 재학 비율은 추정. 은퇴: 남성은 60세, 여성은 65세부터 (남성은 쉬었음이라고 답한 사람도 은퇴로 부른다)
+export const IDLE_HOME = [.08, .93], HOME_ALONE = [0, .6], HOME_OLD = [.06, .75], IDLE_STUDY = [.75, .2];
 export function idleJob(id, age, female, members) {
-  const u = mix(id, 174) % 1000 / 1000;
-  if (age >= (female ? 65 : 60)) return '은퇴';
+  const u = mix(id, 174) % 1000 / 1000, f = +female;
+  if (age >= (female ? 65 : 60)) return u < HOME_OLD[f] ? '가사' : '은퇴';
   if (age >= 19 && age < 30 && u < IDLE_STUDY[age < 25 ? 0 : 1]) return '대학생';
-  return age >= 30 && members > 1 && u < IDLE_HOME[+female] ? '가사' : '무직';
+  return age >= 30 && u < (members > 1 ? IDLE_HOME : HOME_ALONE)[f] ? '가사' : '무직';
 }
 // A saved walker and a newly streamed walker must agree on identity,
 // family, work and the location attached to each activity.

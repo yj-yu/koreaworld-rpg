@@ -1,0 +1,79 @@
+{
+ "hero": {
+  "id": "jincheon-deoksan-brewery",
+  "name": "진천 덕산양조장",
+  "gu": "진천",
+  "lat": 36.908263,
+  "lon": 127.508646,
+  "h": 8.73,
+  "exclusionRadius": 14,
+  "exclusionOutline": [
+   [
+    8.44,
+    -8.5
+   ],
+   [
+    7.33,
+    9.47
+   ],
+   [
+    -10.83,
+    8.35
+   ],
+   [
+    -9.73,
+    -9.62
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 70.17,
+ "meta": {
+  "id": "jincheon-deoksan-brewery",
+  "r": 14,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/jincheon-deoksan-brewery.glb",
+  "ry": -1.6322,
+  "coll": [
+   [
+    -8.1,
+    8.1,
+    -6.85,
+    6.85,
+    7.99
+   ],
+   [
+    -8.6,
+    -3.8,
+    8.7,
+    10.2,
+    0.5
+   ],
+   [
+    -0.8,
+    8.6,
+    8.7,
+    10.2,
+    0.5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.908263,
+  127.508646,
+  17,
+  "실제 건물 진천 덕산양조장"
+ ],
+ "i18n": {
+  "진천 덕산양조장": "Deoksan Brewery, Jincheon",
+  "진천": "Jincheon"
+ }
+}

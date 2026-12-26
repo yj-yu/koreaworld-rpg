@@ -1,0 +1,19 @@
+{
+  "id": "jincheon-deoksan-brewery",
+  "kind": "landmark",
+  "name": "Deoksan Brewery, Jincheon (진천 덕산양조장)",
+  "files": [
+    "models/heroes/jincheon-deoksan-brewery.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.508646,
+    36.908263
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-58, Jincheon, and its photographs, used for comparison only): single storey timber brewery of 1930, hip and gable sheet metal roof, high windows for ventilation, weatherboards, 347.1 m2. The front with white grilles, gabled porch and trees follows the photograph. Estimated: the mapped outline at the official point (17.5 x 15 m) is taken as the main hall, the rest of the listed area is not modelled; heights, the vent storey, the sides and the rear."
+}

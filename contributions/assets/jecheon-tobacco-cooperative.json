@@ -1,0 +1,19 @@
+{
+  "id": "jecheon-tobacco-cooperative",
+  "kind": "landmark",
+  "name": "Former Tobacco Growers Cooperative Office, Jecheon (제천 엽연초생산조합 구 사옥)",
+  "files": [
+    "models/heroes/jecheon-tobacco-cooperative.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.206938,
+    37.136377
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-65, Jecheon, and its photographs, used for comparison only): timber office of 1918 with an arched entrance front, building area 112.99 m2 (the walls here are 15.7 x 7.2 m inside the mapped outline of 18 x 9 m). Centre bay, fan window, red hood, window groups, plinth and tiled hip roof follow the photographs. Estimated: the direction of the front (towards the open yard and the street in the south-east), all heights, the rear, the second narrow window left of the bay and the planting."
+}

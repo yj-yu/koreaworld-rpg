@@ -1,0 +1,19 @@
+{
+  "id": "jinan-suseonnu",
+  "kind": "landmark",
+  "name": "Suseonnu Pavilion, Jinan (진안 수선루)",
+  "files": [
+    "models/heroes/jinan-suseonnu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.34427,
+    35.74592
+  ],
+  "notes": "Pavilion modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 2055, 1123520550000: 1686, repaired in 1888 and 1892, set in a natural rock hollow, two bays by one on each floor with only the middle bay above the other, bent tie beam, tiles in front and stone slabs behind. Double eaves in front follow the Jeonbuk Ilbo (jjan.kr, 20200827715514). Door, railings, white panels, colours, rock on the left, terraces and tree are read from the one official photograph. No outline is mapped. Estimated: all sizes (scaled from the door), the exact position on the slope, the heading (down the slope of the elevation data), the shape of the cliff, the back, the interior washes and the strokes on the name board."
+}

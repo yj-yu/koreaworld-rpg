@@ -1,0 +1,64 @@
+{
+ "hero": {
+  "id": "haenam-mihwangsa-daeungjeon",
+  "name": "해남 미황사 대웅전",
+  "gu": "해남",
+  "lat": 34.382956,
+  "lon": 126.577865,
+  "h": 11.19,
+  "exclusionRadius": 15,
+  "exclusionOutline": [
+   [
+    6.71,
+    -9.12
+   ],
+   [
+    6.49,
+    9.28
+   ],
+   [
+    -11.71,
+    9.06
+   ],
+   [
+    -11.49,
+    -9.34
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 210.17,
+ "meta": {
+  "id": "haenam-mihwangsa-daeungjeon",
+  "r": 15,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "glb": "models/heroes/haenam-mihwangsa-daeungjeon.glb",
+  "ry": -1.5831,
+  "coll": [
+   [
+    -7.6,
+    7.6,
+    -5.4,
+    5.7,
+    5.15
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  34.382956,
+  126.577865,
+  18,
+  "실제 건물 해남 미황사 대웅전"
+ ],
+ "i18n": {
+  "해남 미황사 대웅전": "Daeungjeon Hall of Mihwangsa Temple, Haenam",
+  "해남": "Haenam"
+ }
+}

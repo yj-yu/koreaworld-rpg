@@ -34,7 +34,12 @@ const props=propTerrainVertices(fileURLToPath(new URL('..',import.meta.url))), k
 for(let i=0;i<props.length;i+=2)keep.add(props[i]+','+props[i+1]);
 const digest=b=>createHash('sha256').update(b).digest('hex');
 // The finished grade is a matter of heights: other steps may paint the cover bytes behind them (paint-yards-seoul.mjs).
-const grade=b=>digest(b.subarray(0,16+2*b.readUInt16LE(12)**2));
+// So does the bed below the river (cover 3, level-han-water.mjs), which no lane stands on.
+const grade=b=>{
+  const count=b.readUInt16LE(12)**2, land=Buffer.from(b.subarray(0,16+2*count));
+  for(let k=0;k<count;k++)if(b[16+2*count+k]===3)land.writeInt16LE(0,16+2*k);
+  return digest(land);
+};
 const file=name=>new URL('../public/chunks/'+name+'.bin',import.meta.url);
 const pending=[];
 for(const site of sites) {

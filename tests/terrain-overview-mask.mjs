@@ -105,12 +105,29 @@ function views(surface, width, label) {
         cam.updateMatrixWorld(true);
         f.setFromProjectionMatrix(m.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
         surface.onBeforeRender(null,null,cam);
-        const { start, count } = g.drawRange;
-        assert.ok(start>=0 && count>=0 && start+count<=g.index.count);
-        assert.equal(start%step+count%step,0);
-        for (let j=0;j<rows.length;j++) {
-          if (j*step>=start && j*step<start+count) continue;
-          assertOutside(rows[j]);
+        let { start, count } = g.drawRange;
+        assert.ok(start>=0 && count>=0 && (surface.isBatchedMesh || start+count<=g.index.count));
+        if (surface.isBatchedMesh) {
+          // Each row is a range of its own. The cells left and right of it must be out of sight too.
+          count=0;
+          const kept=new Map();
+          for (let k=0;k<surface._multiDrawCount;k++) {
+            const from=surface._multiDrawStarts[k]/4, n=surface._multiDrawCounts[k], j=Math.floor(from/step);
+            assert.ok(from%6===0 && n>0 && n%6===0 && from+n<=(j+1)*step && !kept.has(j));
+            kept.set(j,[(from-j*step)/6,(from+n-j*step)/6]);
+            count+=n;
+          }
+          for (let j=0;j<rows.length;j++) {
+            const [a,e]=kept.get(j)||[0,0], b=rows[j], at=i=>g.attributes.position.getX(i);
+            if (a) assertOutside(new Box3(b.min.clone(),b.max.clone().setX(at(a))));
+            if (e<width-1) assertOutside(new Box3(b.min.clone().setX(at(e)),b.max.clone()));
+          }
+        } else {
+          assert.equal(start%step+count%step,0);
+          for (let j=0;j<rows.length;j++) {
+            if (j*step>=start && j*step<start+count) continue;
+            assertOutside(rows[j]);
+          }
         }
         if (count===g.index.count) full++;
         if (!count) empty++;
@@ -123,6 +140,7 @@ function views(surface, width, label) {
   assert.ok(kept>0 && kept<all/2, label+' lost useful culling');
 }
 views(mesh,nx,'Seoul');
+views(buildTerrainOverview(new Scene(),true).mesh,nx,'Seoul, short rows');
 const base=decodeTerrainOverview(new Uint8Array(read('data/korea-overview.bin')).buffer);
 views(buildOvMesh(new Scene(),base,{kr:1}).mesh,base.nx,'Korea');
 // The normals are those of three, bit for bit, masked (empty) triangles included.

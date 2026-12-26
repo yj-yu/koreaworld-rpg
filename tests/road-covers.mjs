@@ -85,4 +85,16 @@ for (const [c, w] of [[1, 20], [3, 10], [4, 6], [5, 5]]) for (let k = 0; k < 200
     assert.deepEqual([at(0, 0), at(2, 2.3), at(-2, -2.3), at(3, 0), at(0, 4)], [true, true, true, false, false], 'yaw ' + a);
   }
 }
+// ground lamps: between the kerb line and the bollards, whole 0.3 m units, no wider than the warning blocks behind them
+{
+  const { groundLamp, bollardShape } = await import('../public/props-ext/road-covers.js');
+  for (const yaw of [0, .7, Math.PI, -2]) for (const across of [1.2, 3.2, 4.2]) {
+    const [x, z, , along, wide] = groundLamp([10, 5, 0, yaw, 3, .6, across]), t = (x - 10) * Math.cos(yaw) - (z - 5) * Math.sin(yaw);
+    assert.ok(t - along / 2 > -.6 && t + along / 2 < -.35 - .0755, 'kerb side of the bollards ' + t);
+    assert.ok(wide <= across + 1e-9 && wide > across - .3 && Math.abs(wide / .3 - Math.round(wide / .3)) < 1e-6, 'units ' + wide);
+  }
+  const THREE = await import('three'), near = bollardShape(THREE), far = bollardShape(THREE, true);
+  near.computeBoundingBox(); far.computeBoundingBox();
+  assert.ok(far.attributes.position.count < near.attributes.position.count / 4 && Math.abs(near.boundingBox.max.y - far.boundingBox.max.y) < .02, 'the far bollard is plain and as tall');
+}
 console.log('road-covers: PASS', { grates: gr, manholes: mh, vaults: vt });

@@ -8,7 +8,7 @@ import { homeCell, WEEKEND, WORK, sundayWorker, LATE, NIGHT, OUT, WEEKEND_OUT, W
 import { WALK_AGE, WALKERS } from '../scripts/bake-work-hours.mjs';
 import { occOf } from '../public/lib/kr-wage.js';
 import { restoreCensus } from '../public/npc/census-return.js';
-import { censusCitizen, fieldJob, inWorkwear, WEAR_LUNCH, WEAR_TRIP, inSuit, SUIT_DESK, SUIT_OTHER, SUIT_OFF, ownSurname } from '../public/npc/npc-sim.js';
+import { censusCitizen, fieldJob, inWorkwear, WEAR_LUNCH, WEAR_TRIP, inSuit, SUIT_DESK, SUIT_OTHER, SUIT_OFF, ownSurname, idleJob } from '../public/npc/npc-sim.js';
 import { storyRole } from '../public/npc/npc-story.js';
 import { earns, SEEKING } from '../public/lib/kr-occupation.js';
 
@@ -99,9 +99,10 @@ assert(!unique.has(0));
     const q=n[k]??={}, z=c.occupation+"/"+r; q[z]=(q[z]||0)+1/4000;
     assert.equal(earns(c),false);
   }
-  assert(n['45f']['가사/h']>.8 && n['45f']['무직/j']<.2 && n['45m']['무직/j']>.85);
-  assert(n['22f']['대학생/t']>.7 && n['27m']['대학생/t']<.25 && n['62m']['은퇴/r']>.99 && n['62f']['가사/h']>.8 && n['70f']['은퇴/r']>.99);
-  assert.equal(censusCitizen({...row,id:7,age:45,female:true,members:1}).occupation,'무직');
+  assert(n['45f']['가사/h']>.8 && n['45f']['무직/u']<.2 && n['45m']['무직/u']>.85);
+  assert(n['22f']['대학생/t']>.7 && n['27m']['대학생/t']<.25 && n['62m']['은퇴/r']>.9 && n['62f']['가사/h']>.8 && n['70f']['가사/h']>.7 && n['70f']['은퇴/r']>.2);
+  assert.equal(censusCitizen({...row,id:7,age:45,female:true,members:1}).occupation,'가사'); // 혼자 살아도 살림을 한다
+  assert.equal(censusCitizen({...row,id:7,age:45,female:false,members:1}).occupation,'무직');
   assert.equal(censusCitizen({...row,id:7,age:45,female:true,work:9,job:'한식 조리사'}).occupation,'한식 조리사');
   const seek=censusCitizen({...row,id:7,age:45,female:true,work:0,job:'전직 한식 조리사, 현재 구직중'});
   assert(seek.occupation.startsWith('전직') && storyRole(seek)==='j' && !earns(seek) && seek.sim.workplace_id===null);
@@ -335,13 +336,17 @@ try {
 
 // 고령층의 취업 (경제활동인구조사 고령층 부가조사 2026년 5월: 55 ~ 64세 71.5 %, 65 ~ 79세 47.8, 55 ~ 79세 남 68.1, 여 51.5). 경제활동인구조사 2025년 11월: 20대, 30대, 40대, 50대의 남녀. 모자란 몫은 decodeTile이 집 가까운 일로 채우고, 넘치는 몫은 쉬게 한다
 {
-  const n = {}, w = {}, seen = new Uint8Array(meta.count), add = (o, k) => o[k] = (o[k] || 0) + 1; let hired = 0, rested = 0, gap = 0; const young = [0, 0, 0, 0];
+  const n = {}, w = {}, seen = new Uint8Array(meta.count), add = (o, k) => o[k] = (o[k] || 0) + 1; let hired = 0, rested = 0, gap = 0; const young = [0, 0, 0, 0], jobless = {}, idle = [{ n: 0 }, { n: 0 }];
   for (const k of meta.tiles) {
     const raw = decodeTile(load(k)), t = decodeTile(load(k), meta.job);
     for (let i = 0; i < t.id.length; i++) {
       const j = t.index[i], age = t.sexage[i] & 127, works = [1, WEEKEND].includes(codes[j] >> 6);
       if (seen[j]) continue; seen[j] = 1;
-      if (raw.work[i] !== t.work[i]) {
+      const seeks = SEEKING.test(meta.job[t.job[i]]), band = age < 20 ? 0 : age < 60 ? Math.floor(age / 10) * 10 : 60;
+      if (works || seeks) { const g = jobless[band] ??= [0, 0]; g[0]++; g[1] += seeks; }
+      if (age >= 15 && !works && !seeks) { const f = t.sexage[i] >> 7, what = t.school[i] ? '학생' : idleJob(t.id[i], age, !!f, t.unit[i] & 7).replace('대학생', '학생'); idle[f].n++; add(idle[f], what); }
+      if (raw.work[i] && SEEKING.test(meta.job[raw.job[i]])) assert.ok(seeks ? raw.work[i] === t.work[i] : !t.work[i] && meta.job[t.job[i]] === '무직', 'a job seeker keeps looking or stops');
+      else if (raw.work[i] !== t.work[i]) {
         assert.ok(age >= 20 && age < 75 && !SEEKING.test(meta.job[t.job[i]]));
         assert.equal(works, !!t.work[i]);
         if (t.work[i]) { hired++; assert.ok(!raw.work[i]); assert.equal(tileKey(t.dx[i] / 500, t.dz[i] / 500), k, 'the borrowed workplace is in the tile of the home'); }
@@ -356,6 +361,11 @@ try {
   for (const [g, rate] of [['55', .715], ['65', .478], ['m', .681], ['f', .515]]) assert.ok(Math.abs(w[g] / n[g] - rate) < .015, 'older workers ' + g + ' ' + w[g] / n[g]);
   for (const [g, rate] of Object.entries({ '20m': .577, '20f': .614, '30m': .87, '30f': .74, '40m': .912, '40f': .698, '50m': .874, '50f': .686 })) { const d = Math.abs(w[g] / n[g] - rate); gap = Math.max(gap, d); assert.ok(d < .015, 'at work ' + g + ' ' + w[g] / n[g]); }
   for (const [i, rate] of [[0, .423], [2, .714]]) assert.ok(Math.abs(young[i + 1] / young[i] - rate) < .015, 'twenties ' + young[i + 1] / young[i]); // 20 ~ 24세, 25 ~ 29세
+  // 실업률 (경제활동인구조사 2025년 11월: 20대 5.5 %, 30대 2.9, 40대 1.8, 50대 1.4, 60세 이상 1.2). 20대는 20 ~ 24세와 25 ~ 29세의 실업자를 더한 값
+  for (const [g, rate] of Object.entries({ 20: .055, 30: .029, 40: .018, 50: .014, 60: .012 })) assert.ok(Math.abs(jobless[g][1] / jobless[g][0] - rate) < .004, 'unemployed ' + g + ' ' + jobless[g][1] / jobless[g][0]);
+  // 일하지도 찾지도 않는 사람 (비경제활동인구 부가조사 2025년 8월: 여성은 가사와 육아 64.2 %, 재학 16.0, 연로 10.1. 남성은 가사와 육아 3.8, 재학 26.9)
+  for (const [f, what, rate] of [[1, '가사', .642], [1, '학생', .16], [1, '은퇴', .101], [0, '가사', .038], [0, '학생', .269]]) assert.ok(Math.abs(idle[f][what] / idle[f].n - rate) < .015, 'inactive ' + f + what + ' ' + idle[f][what] / idle[f].n);
+  console.log('Unemployment by age', Object.entries(jobless).map(([g, [k, s]]) => g + ' ' + (100 * s / k).toFixed(1)).join(', '));
   console.log('Residents given a local job', hired, 'resting', rested, 'widest gap to the survey', (100 * gap).toFixed(1), Object.keys(n).map(g => g + ' ' + (100 * w[g] / n[g]).toFixed(1)).join(', '));
 }
 

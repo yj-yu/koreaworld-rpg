@@ -1,0 +1,94 @@
+{
+ "hero": {
+  "id": "gongju-gapsa-daeungjeon",
+  "name": "공주 갑사 대웅전",
+  "gu": "충남 공주시",
+  "lat": 36.365357,
+  "lon": 127.187666,
+  "h": 10.35,
+  "exclusionRadius": 15,
+  "exclusionOutline": [
+   [
+    4.4,
+    -11.9
+   ],
+   [
+    7,
+    -9.6
+   ],
+   [
+    7,
+    9.6
+   ],
+   [
+    4.4,
+    11.9
+   ],
+   [
+    -7.6,
+    11.9
+   ],
+   [
+    -7.6,
+    -11.9
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 189.28,
+ "meta": {
+  "id": "gongju-gapsa-daeungjeon",
+  "r": 15,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/gongju-gapsa-daeungjeon.glb",
+  "ry": -1.5708,
+  "coll": [
+   [
+    -8.9,
+    8.9,
+    -5,
+    6.4,
+    1.45
+   ],
+   [
+    -11.7,
+    -8.9,
+    -2.6,
+    4.5,
+    1.45
+   ],
+   [
+    8.9,
+    11.7,
+    -2.6,
+    4.5,
+    1.45
+   ],
+   [
+    -7.95,
+    7.96,
+    -4.28,
+    4.29,
+    8.45
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.365357,
+  127.187666,
+  18,
+  "실제 건물 공주 갑사 대웅전"
+ ],
+ "i18n": {
+  "공주 갑사 대웅전": "Daeungjeon Hall of Gapsa Temple, Gongju",
+  "충남 공주시": "Gongju, Chungnam"
+ }
+}

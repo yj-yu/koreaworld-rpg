@@ -39,6 +39,9 @@ for (let i = 0; i < cars.length; i++) {
   }
 }
 
+// Bays of uneven width add up to the shed
+for (const S of DEPOT_SHEDS) if (S.b) { assert.equal(S.b.length, S.n); assert.ok(Math.abs(S.b.reduce((a, v) => a + v) - S.w) < .05, 'bay widths'); }
+
 // One draw a yard, a light car, solid while it stands and gone with the track
 const extra = [], scene = new THREE.Scene();
 globalThis.__game = { streamer: { collider: { extra, addExtra(l) { extra.push(...l); } } } };

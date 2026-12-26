@@ -13,6 +13,7 @@
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js), it follows the player by itself.
 import { restCanvas } from '../lib/canvas-rest.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
+import { kerbLine } from '../app-ext/kerb-line.js';
 import { drawCabinetAtlas, patchCabinet } from './cabinet-wear.js';
 const R = 300, MAX = 320, SLOT = 20, BASE = 100;
 const RATE = { 중구: .869, 강남구: .767, 종로구: .755, 송파구: .729, 서초구: .7, 금천구: .48, 은평구: .467, 서대문구: .423, 관악구: .389, 구로구: .372, 도봉구: .371, 중랑구: .347, 동대문구: .329, 강북구: .308 };
@@ -84,6 +85,8 @@ export function createGroundBoxes({ THREE }, scene) {
   const toLL = (x, z) => { const o = G()?.manifest?.origin; return o ? [o.lat - z / o.kz, o.lon + x / o.kx] : null; };
   // one chunk's box slots, computed once: per slot the fitting shifts [x, y, z, yaw, collider, tint], at least 30 m apart.
   //   Street trees, lamps and bus shelters are checked when drawing (their lists follow the player)
+  //   None stands in the mouth of a painted crossing: one at Sinchon hid the walkers behind it and stood on the warning blocks
+  let line = null, lineOf = null;
   function chunkBoxes(tx, tz) {
     const k = tx + ',' + tz;
     if (per.has(k)) return per.get(k);
@@ -91,6 +94,7 @@ export function createGroundBoxes({ THREE }, scene) {
     if (!coll?.sidewalkAt || !ways?.length || !guAt) return null;
     const cx = tx * 500 + 250, cz = tz * 500 + 250, ll = toLL(cx, cz), rate = ll ? rateOf(guAt(ll[0], ll[1])) : 0, out = [];
     if (rate > 0) {
+      if (lineOf !== coll) { lineOf = coll; line = coll.hasRoad ? kerbLine(coll) : null; }
       if (coll.warmAt && coll.warmAt(cx, cz, 2) === false) return null;
       for (const w of ways) {
         if (!(w.c <= 4) || w.ys || w.bridge) continue;
@@ -100,7 +104,7 @@ export function createGroundBoxes({ THREE }, scene) {
           // the box may slide up to 4 m along the kerb to find a gap between street trees: keep every fitting shift, pick when drawing
           if (out.some(q => (q[0][0] - x) ** 2 + (q[0][2] - z) ** 2 < 900)) continue;
           const alt = [];
-          for (const sh of [0, 2, -2, 4, -4]) { const b = fit(coll, x + ux * sh, z + uz * sh, ux, uz, side, w.w || 6); if (b) { b.push(hash(h, 13)); alt.push(b); } }
+          for (const sh of [0, 2, -2, 4, -4]) { const b = fit(coll, x + ux * sh, z + uz * sh, ux, uz, side, w.w || 6); if (b && !(line && [-BOX.l / 2, 0, BOX.l / 2].some(t => line.crossing(b[0] + ux * t, b[2] + uz * t)))) { b.push(hash(h, 13)); alt.push(b); } }
           if (alt.length) out.push(alt);
         }
       }

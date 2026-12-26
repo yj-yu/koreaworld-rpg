@@ -1,0 +1,19 @@
+{
+  "id": "mungyeong-gaeun-brewery",
+  "kind": "landmark",
+  "name": "Gaeun Brewery, Mungyeong (문경 가은양조장)",
+  "files": [
+    "models/heroes/mungyeong-gaeun-brewery.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.06515,
+    36.64352
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-706, Mungyeong, and its photographs, used for comparison only): brewery of the coal town of Gaeun with an unusual two storey office and a production part, surveyed area 468 m2. Office front, store with small openings, vent monitor and annex follow the photographs from the street, the lane and the garden. Estimated: the office stands on the unmapped corner right of the mapped outline (274 m2), so its width and depth are estimates, as are all heights, the interior division, the chimney and the jars."
+}

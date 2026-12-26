@@ -1,0 +1,80 @@
+{
+ "hero": {
+  "id": "dalseong-taegojeong",
+  "name": "달성 태고정",
+  "gu": "달성",
+  "lat": 35.911149,
+  "lon": 128.416749,
+  "h": 8.12,
+  "exclusionRadius": 12,
+  "exclusionOutline": [
+   [
+    -6.25,
+    -7.43
+   ],
+   [
+    10.05,
+    -2.27
+   ],
+   [
+    7.13,
+    6.98
+   ],
+   [
+    1.31,
+    5.45
+   ],
+   [
+    0.53,
+    7.93
+   ],
+   [
+    -10.05,
+    4.58
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 58.95,
+ "meta": {
+  "id": "dalseong-taegojeong",
+  "r": 12,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.9,
+  "glb": "models/heroes/dalseong-taegojeong.glb",
+  "ry": -0.3068,
+  "coll": [
+   [
+    -6.55,
+    6.55,
+    -3.7,
+    3.7,
+    3.85
+   ],
+   [
+    7.95,
+    8.55,
+    -5,
+    4.2,
+    2.2
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.911149,
+  128.416749,
+  15,
+  "실제 건물 달성 태고정"
+ ],
+ "i18n": {
+  "달성 태고정": "Taegojeong House, Dalseong",
+  "달성": "Dalseong"
+ }
+}

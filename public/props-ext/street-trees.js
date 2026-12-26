@@ -336,7 +336,7 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
     const { x, z } = camera.position, rows = [], reach = lowSpec() ? FAR_LOW : FAR, phone = !!G()?.mobile?.enabled;
     // Riverside parks: branches in full only within RIVER metres. The radius shrinks step by step on the way there.
     const grove = groveNear(x, z, phone), [least, twig] = groveLeast(phone, grove);
-    let radius = Math.min(reach, Math.max(least, Math.min(scene.userData.riverTree?.(x, z) ?? Infinity, grove)));
+    let radius = Math.min(reach, Math.max(least, Math.min(scene.userData.riverTree?.(x, z) ?? Infinity, scene.userData.lakeTree?.(x, z) ?? Infinity, grove)));
     const park = Math.min(twig, parkClose(radius));
     for (const species of SPECIES) {
       if (!kit[species]?.meshes) continue;

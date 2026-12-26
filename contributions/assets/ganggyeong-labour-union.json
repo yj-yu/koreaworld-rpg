@@ -1,0 +1,19 @@
+{
+  "id": "ganggyeong-labour-union",
+  "kind": "landmark",
+  "name": "Former Ganggyeong Labour Union Hall (구 강경노동조합)",
+  "files": [
+    "models/heroes/ganggyeong-labour-union.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.014624,
+    36.161
+  ],
+  "notes": "One-storey union hall of 1925 with 83.16 m2, five bays by three in the photographs, timber frame, tiled roof, porch to the street. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0003230000000-34; official photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, bay width of 2.52 m from the floor area, the walls inside the mapped outline (which shows the wider roof), planting."
+}

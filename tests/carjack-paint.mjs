@@ -55,7 +55,7 @@ function take(ag) {
   ag.motion.fill(0);
   ag.wp=.375; ag.im.sigA[ag.slot]=4.375;
   assert.ok(cj.f());
-  for(let i=0;i<50 && !ag.respawn;i++) step();
+  for(let i=0;i<160 && !ag.respawn;i++) step(); // round the bumper to a bus's front door takes longer
   assert.ok(ag.respawn);
   const m=exterior();
   assert.ok(m,ag.kind+' lost its traffic exterior');
@@ -83,6 +83,7 @@ const sedan=traffic.agents.find(a=>a.kind==='sedan' && a.slot===1);
 const car=take(sedan);
 const color=(m,slot=0)=>{const c=new THREE.Color();m.getColorAt(slot,c);return c.toArray();};
 const sig=m=>m.geometry.attributes.aSig.array[0];
+const EMPTY=32*2048; // while nobody of mine drives it, the row says that the painted driver is gone (traffic-ext/car-door.js)
 const model=()=>fleet.root.children.find(o=>o.userData.fleetId===fleet.currentId);
 function verify(ag,m,source=ag.im.rIM,row=ag.slot) {
   if (ag.kind === 'sedan') assert.ok(source.geometry.attributes.aCoat.array.includes(-7));
@@ -90,15 +91,17 @@ function verify(ag,m,source=ag.im.rIM,row=ag.slot) {
   assert.equal(model().visible,false);
   assert.ok(m.visible && m.count===1 && m.rotation.y===Math.PI);
   assert.equal(m.material,source.material,'keep the live wheel and lamp shader');
-  assert.equal(sig(m),32*row+4.375,'copy wheel phase, brake light and row');
+  assert.equal(sig(m)%EMPTY,32*row+4.375,'copy wheel phase, brake light and row');
   assert.deepEqual(color(m),color(ag.im,ag.slot),'exact linear RGB or packed livery');
   for(const k of ['position','color','aCoat']) if(source.geometry.attributes[k])
     assert.deepEqual(m.geometry.attributes[k].array,source.geometry.attributes[k].array);
   assert.notEqual(m.geometry.attributes.aSig,source.geometry.attributes.aSig);
 }
 function drive() {
-  for(let i=0;i<90 && cj.busy;i++) step();
+  for(let i=0;i<160 && cj.busy;i++) step();
   assert.equal(st.mode,'drive');
+  step();
+  assert.ok(sig(exterior())<EMPTY,'the seat is taken while I drive');
 }
 verify(sedan,car);
 const original=color(car), old=model();
@@ -108,7 +111,7 @@ sedan.im.sigA[sedan.slot]=0;
 sedan.wp=0;
 step();
 assert.deepEqual(color(car),original);
-assert.equal(sig(car),32*sedan.slot+4.375);
+assert.equal(sig(car),EMPTY+32*sedan.slot+4.375,'no painted driver behind the open door');
 // the driver door opens on the traffic look itself: the stolen car keeps its street geometry and colour, and only the
 // door triangles (found from the fleet model's door-0 part) swing out on their own draw that shares the vertex data
 const idx0=sedan.im.geometry.index.count;

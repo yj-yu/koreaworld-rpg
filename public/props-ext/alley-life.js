@@ -441,6 +441,7 @@ function signTexture(THREE) {
 import { boxPool } from './box-pool.js';
 import { onPlaza } from './red-road-line.js';
 import { signsRev, wallSigns } from './wall-signs.js';
+import { onNursery } from './nursery-places.js';
 import { createHouseWalls } from './house-walls.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
 // parked car spots of one chunk (+5 m) from the 2 km parking tiles ('ALPK', u16 x, u16 z at .05 m, u8 yaw, u8 kind): [x, z, fx, fz]
@@ -595,14 +596,14 @@ export function createAlleyLife({ THREE }, scene) {
       if (!(gy > -1e4)) continue;
       const sd = Math.round(cx * 4) * 7919 + Math.round(cz * 4);
       const shop = shopIn(b.x0 - 1.5, b.z0 - 1.5, b.x1 + 1.5, b.z1 + 1.5), B = riser(b.pts, gy, b.top, cls, (x, z) => inB(x, z, b), sd, shop), taken = B ? [[B[0][0], B[0][2]]] : [];
-      if (B) { const y0 = Math.min(H(B[0][0], B[0][2]), gy); for (const q of B) q[1] += y0; R0.push([cx, cz, B, sd]); }
+      if (B && !onNursery(B[0][0], B[0][2])) { const y0 = Math.min(H(B[0][0], B[0][2]), gy); for (const q of B) q[1] += y0; R0.push([cx, cz, B, sd]); }
       const K = wallKit(b.pts, b.top, gy, cls, (x, z) => inB(x, z, b), sd, taken, shop);
-      if (K) { const y0 = Math.min(H(K[0][0], K[0][2]), gy); for (const q of K) q[1] += y0;
+      if (K && !onNursery(K[0][0], K[0][2])) { const y0 = Math.min(H(K[0][0], K[0][2]), gy); for (const q of K) q[1] += y0;
         if (K.units.length) { K.length -= K.units.length * AC_BOXES; for (const u of K.units) { u.y += y0; u.cx = cx; u.cz = cz; u.shop = shop; u.low = b.tops?.[u.edge]; U0.push(u); } }
         if (K.length) R0.push([cx, cz, K, sd]);
       }
       // only plain houses have such walls (k 2), and on a slope nothing may sink into the uphill ground
-      if (b.k === 2 && !b.gw) for (const q of sideKit(b.pts, b.top - gy, (x, z) => inB(x, z, b, true), (x, z) => inB(x, z, b), sd, taken, !!b.pil)) { q[1] += gy; if (q[1] - q[4] / 2 > H(q[0], q[2]) + .35) S0.push(q); }
+      if (b.k === 2 && !b.gw) for (const q of sideKit(b.pts, b.top - gy, (x, z) => inB(x, z, b, true), (x, z) => inB(x, z, b), sd, taken, !!b.pil)) { q[1] += gy; if (q[1] - q[4] / 2 > H(q[0], q[2]) + .35 && !onNursery(q[0], q[2], .4)) S0.push(q); }
     }
     yield;
     // alley mouths: ends of class 4 and 5 ways that meet another street (class 3 to 5) at a real angle
