@@ -11,7 +11,7 @@ const [mode, LA, LO, HOUR, MIN] = process.argv.slice(2);
 
 if (!mode) {
   const { departures, joinTiles } = await import('../public/traffic-ext/bus-net.js');
-  const { layRoute, arcAt } = await import('../public/traffic-ext/bus-service.js');
+  const { layRoute, arcAt, trips } = await import('../public/traffic-ext/bus-service.js');
   const { nextStops } = await import('../public/journey/bus-ride-core.js');
   assert.deepEqual(departures([360, 1080, 4]), [360, 600, 840, 1080]);
   assert.deepEqual(departures([360, 420, 1080, -1]), [360, 420, 1080], 'three real departures are not spread evenly');
@@ -27,6 +27,17 @@ if (!mode) {
   const r = { seq: E.slice(0, 4), calls: new Set([E[1], E[3]]), i: 0, e: E[0], s: 0, loop: -1 };
   assert.deepEqual(nextStops(r, 9).map(s => s.name), ['S1', 'S3'], 'only the stops of this route, ending at its last one');
   assert.equal(joinTiles([{ s: [[0, 0, 0, 0, '가'], [1000, 0, 0, 0, '나']], r: [['a', '1', 0, '가', '나', 0, 0, [360, 1080, 4], 0, 0, [[0, 0, 0, 1]]]] }]).get('a').stops.length, 2);
+  // 하루에 한 번, 요일마다 다른 시각에 떠나는 노선: 공휴일은 휴일 시간표이고, 자정 앞뒤는 이웃 날의 것이다
+  const line = { wd: [600, 600, 1], sat: [660, 660, 1], sun: [720, 720, 1] }, { busDays } = await import('../public/traffic-ext/regional.js');
+  const real = Date.now, week = (y, m, d) => { Date.now = () => Date.UTC(y, m - 1, d, 3); try { return busDays(); } finally { Date.now = real; } };
+  assert.deepEqual(week(2026, 12, 30), [2, 3, 4]);
+  assert.deepEqual(week(2026, 12, 31), [3, 4, 0], 'the day after New Year\'s Eve is a holiday');
+  assert.deepEqual(week(2027, 1, 1), [4, 0, 6], 'a holiday before a Saturday runs the holiday timetable, not the one of Saturday');
+  assert.deepEqual(week(2027, 1, 2), [0, 6, 0]);
+  assert.deepEqual(week(2026, 8, 15), [5, 0, 0], 'a holiday on a Saturday');
+  assert.deepEqual(trips(line, week(2027, 1, 1)), [600 - 1440, 720, 660 + 1440]);
+  assert.deepEqual(trips(line, week(2026, 12, 31)), [600 - 1440, 600, 720 + 1440]);
+  globalThis.__game = { weekday: 6 }; assert.deepEqual(busDays(), [5, 6, 0]); delete globalThis.__game;
   console.log('[PASS] 1. timetable and route laying');
 
   const child = (...a) => {
