@@ -2,7 +2,7 @@
 // Alignment and pier provenance in wolmi-way.js. Heights are estimates above the local game terrain.
 // Visual references: Incheon Transit Corporation /main/wst/facility.jsp, Incheon report 10773493,
 // iTour 160_spot_82_01.jpg and OhmyNews IE002555861. Station lettering uses hand-drawn strokes.
-import { model, at } from './steel.js';
+import { model, at, lettering } from './steel.js';
 import { way, piers } from './wolmi-way.js';
 
 const ranges = [[[0, 42], [226, 281]], [[42, 109]], [[109, 162]], [[162, 226]]];
@@ -218,15 +218,7 @@ function stationName(text, point, face, ink) {
     물:[[1,0,9,0,9,2.8,1,2.8,1,0],[0,4.4,10,4.4],[5,4.4,5,6.44],rieul],
     관:[[0,.4,5.3,.4,5.3,4.32],[2.32,2.88,2.32,5.74],[0,5.74,5.89,5.74],[7.95,0,7.95,7.54],[7.95,3.22,10,3.22],[1.4,7.25,1.4,9.8,8.4,9.8]],
   };
-  for (let i=0;i<text.length;i++) for (const line of strokes[text[i]]) {
-    const off=(i-(text.length-1)/2)*12.85-5;
-    for(let j=2;j<line.length;j+=2) {
-      const a=off+line[j-2],b=line[j-1]-5,c=off+line[j],d=line[j+1]-5;
-      const h=.57/Math.hypot(c-a,d-b),x=(c-a)*h,z=(d-b)*h;
-      face(point(a-z-x*.58,b+x-z*.58),point(c-z+x*.58,d+x+z*.58),
-        point(c+z+x*.58,d-x+z*.58),point(a+z-x*.58,b-x-z*.58),ink);
-    }
-  }
+  lettering(text, strokes, point, face, ink);
 }
 
 // Two tracks run through the top of Wolmi Park station. Follow the existing

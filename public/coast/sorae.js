@@ -7,7 +7,7 @@
 // the widened bay and the tidal marks on the piers. Sizes estimated from
 // those views except for span length and the 762 mm railway gauge.
 // https://itour.incheon.go.kr/ssst/ssst/detail.do?cotId=ITD21122814445089920
-import { at, model } from './steel.js';
+import { at, model, lettering } from './steel.js';
 
 const { abs, max, min, hypot } = Math;
 const north = -96, south = 134, end = 63.25, bay = 10.5;
@@ -89,7 +89,7 @@ export function build(site) {
   for (const [a, c] of [[-end, -bay], [bay, end]]) {
     const r = panel(a, c, y, y, 1.72);
     r.paving(true);
-    r.barriers(true);
+    r.barriers();
     r.base(rust);
     for (const side of [-1, 1]) beam(m, f, y, a, c, side);
   }
@@ -131,10 +131,10 @@ function section(m, a, c, p, radius, bottom, top, outline) {
     const w = glass ? .74 : 0;
     if (!glass) strip(-.381,0,.381,0,granite);
     else {
-      strip(-w,0,w,0,0x70938c);
+      strip(-w,0,w,0,0x53827d);
       for (let i = -11; i <= 11; i++) {
         const q = i*.062;
-        strip(q-.008,.004,q+.008,.004,i%4 ? 0x749a96 : 0x93aea7);
+        strip(q-.008,.004,q+.008,.004,i%4 ? 0x65918d : 0x87b0a4);
       }
     }
     for (const d of [-1,1]) {
@@ -165,21 +165,27 @@ function section(m, a, c, p, radius, bottom, top, outline) {
       m.solid(outline(s, t, w-.04, w+.04), min(lo,hi)-.08, max(lo,hi)+h);
     }
   }
-  function barriers(girders=false) {
+  function barriers() {
     for (const d of [-1,1]) {
       if (a === north && d < 0) continue;
       const w = d * (radius-.06);
       // The web and outer guard form one obstacle. Keep the walker
       // out of the thin space between them.
-      if (girders) {
+      if (radius > 1.5) {
         const inner=d*(web+.03), outer=d*radius;
         m.solid(outline(a,c,min(inner,outer),max(inner,outer)),bottom-.84,top+1.14);
       } else wall(w, 1.14);
       strip(w-.04,1.14,w+.04,1.14,zinc);
       strip(w,1.077,w,1.14,steel);
-      if (girders) strip(w,.145,w,1.077,0xb3bfba);
+      if (radius > 1.5) {
+        // Keep the clear part of the glass open above the web. Only the
+        // frosted foot and thin edges need geometry in the opaque mesh.
+        strip(w,.145,w,.586,0x9cafa9);
+        strip(w,.586,w,.608,0xc5d1ca);
+        strip(w,1.049,w,1.077,0xb5c8bf);
+      }
       strip(w,.095,w,.145,zinc);
-      if (!girders) for (const y of [.32,.52,.72,.92]) strip(w,y,w,y+.017,zinc);
+      if (radius < 1.5) for (const y of [.32,.52,.72,.92]) strip(w,y,w,y+.017,zinc);
       for (let i=0;i<count;i++) {
         const s=a+i*(c-a)/count;
         strip(w,0,w,1.135,steel,s,s+.054);
@@ -234,6 +240,18 @@ function section(m, a, c, p, radius, bottom, top, outline) {
     const w = .06 - radius;
     wall(w, 2.12);
     const frame = 0x45413d;
+    // 소래철교 on the slats by the old railway exhibit. A narrow backing
+    // keeps the letters readable and hides their reverse from the harbour.
+    const centre = a + (c-a)/20 + .04;
+    strip(w+.027,1.03,w+.027,1.78,0x493c34,centre-1.08,centre+1.08);
+    strip(w+.029,1.01,w+.029,1.09,0xb19264,centre-1.08,centre+1.08);
+    lettering('소래철교', {
+      소:[[.6,5.6,5,.5,9.4,5.6],[5,5.2,5,9],[0,9,10,9]],
+      래:[[0,.8,4.1,.8,4.1,4.5,0,4.5,0,8.3,4.3,8.3],[6.3,.2,6.3,9.6],[6.3,4.6,9.2,4.6],[9.2,0,9.2,10]],
+      철:[[1.7,0,4.3,0],[.1,1.5,5.9,1.5],[.2,5,3,1.5,5.8,5],[5.7,3.1,8.8,3.1],[8.8,0,8.8,5.4],
+        [1.3,6.3,8.8,6.3,8.8,8.1,1.3,8.1,1.3,9.9,9,9.9]],
+      교:[[1,.8,8.8,.8,8.8,6.8],[3,4,3,9],[6,4,6,9],[0,9,10,9]],
+    }, (x,y) => p(centre+x*.039, w+.042, 1.43-y*.047), face, 0xf8f5e5);
     strip(w,.04,w,.19,frame);
     strip(w,2.02,w,2.12,frame);
     strip(w-.048,2.12,w+.048,2.12,zinc);
@@ -259,7 +277,7 @@ function section(m, a, c, p, radius, bottom, top, outline) {
       // Alternate the narrow-gauge train and the old harbour skyline.
       if (i%2 === 0) {
         for (const u of [.04,.16,.28,.46,.74,.86]) {
-          rect(u,.42,u+.1,.5+(u % .11),ink,2);
+          rect(u,.42,u+.1,.5+(u% .11),ink,2);
           rect(u+.02,.45,u+.05,.49,sky,3);
         }
         rect(.59,.42,.68,.76,0xc7bb9b,2);
@@ -273,6 +291,7 @@ function section(m, a, c, p, radius, bottom, top, outline) {
         for (let j=0; j<4; j++) rect(u+.038+j*.09,.54,u+.104+j*.09,.65,sky,3);
         for (const x of [u+.055,u+.284]) rect(x,.406,x+.067,.463,frame,3);
       }
+
     }
   }
   return { base, paving, barriers, gallery, exhibit };
@@ -298,7 +317,7 @@ function beam(m, f, y, a, c, d) {
     m.face(P(-.038,.14,.44),P(.038,.14,.44),P(.038,.32,.003),P(-.038,.32,.003),lip);
     if (i%2===0 || i===n) m.face(P(0,-.128,-.79),P(0,.128,-.79),P(0,.128,-.26),P(0,-.128,-.26),dark);
     for (const v of [-.082,.082]) for (const u of i === n ? [-.05,.05] : [-.05,.05,.63,1.28])
-      m.face(P(u-.021,v,.489),P(u,v+.022,.489),P(u+.021,v,.489),P(u,v-.022,.489),rust);
+      m.face(P(u-.021,v,.489),P(u,v+.022,.489),P(u+.021,v,.489),P(u,v-.022,.489),0x63291f);
   }
 }
 

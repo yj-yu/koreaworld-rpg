@@ -144,6 +144,23 @@ if (parentPort) {
     g.st.metro={}; tick(); gone();
     g.st.metro=null;
     const inlet=[37.39644615,126.7390031];
+    go(...inlet);
+    const arrival=()=>[0,0,performance.now(),'search',pos.x,pos.z];
+    pos.y=0; g.st.tpFrom=arrival();
+    await expect('sorae');
+    const onDeck=()=>owner.solids.top(pos.x,pos.z,Infinity);
+    assert.ok(pos.y>6 && pos.y===onDeck(),'a late deck matches a direct arrival');
+    // A change in DEM must neither repeat the arrival nor catch a swimmer.
+    pos.y=0; level+=.1; tick(); await expect('sorae');
+    assert.equal(pos.y,0);
+    pos.y=0; g.st.tpFrom=arrival(); pos.x+=.1; level+=.1; tick(); await expect('sorae');
+    assert.equal(pos.y,0);
+    g.st.onGround=false; g.st.vy=3; g.st.tpFrom=arrival(); level+=.1; tick(); await expect('sorae');
+    assert.equal(pos.y,0);
+    g.st.vy=-1; g.st.tpFrom=arrival(); level-=.3; tick(); await expect('sorae');
+    assert.equal(pos.y,onDeck());
+    assert.ok(g.st.onGround); assert.equal(g.st.vy,0);
+    g.st.tpFrom=null;
     go(...inlet); await expect('sorae');
     assert.equal(owner.solids.list[0].parts.length,7);
     const bridge=scene.children[0];

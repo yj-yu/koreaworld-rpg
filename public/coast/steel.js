@@ -65,3 +65,17 @@ export function model(THREE, x, z) {
   }
   return { face, block, solid, finish };
 }
+
+// Hand-drawn Hangul, in a 10 by 10 square. A stroke has the same
+// position, colour and lifetime as the rest of the structure.
+export function lettering(text, strokes, point, face, ink) {
+  for (let i=0;i<text.length;i++) for (const line of strokes[text[i]]) {
+    const off=(i-(text.length-1)/2)*12.85-5;
+    for(let j=2;j<line.length;j+=2) {
+      const a=off+line[j-2],b=line[j-1]-5,c=off+line[j],d=line[j+1]-5;
+      const h=.57/Math.hypot(c-a,d-b),x=(c-a)*h,z=(d-b)*h;
+      face(point(a-z-x*.58,b+x-z*.58),point(c-z+x*.58,d+x+z*.58),
+        point(c+z+x*.58,d-x+z*.58),point(a+z-x*.58,b-x-z*.58),ink);
+    }
+  }
+}
