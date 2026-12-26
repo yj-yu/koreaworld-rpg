@@ -17,7 +17,7 @@ const flatten = list => {
 
 export function follow(G) {
   const { map, st } = G, goal = map.phoneGoal;
-  if (!goal) return stop();
+  if (!goal || !map.network) return stop();
   if (active?.goal === goal) return;
   stop();
   let worker, roads, sent = 0, busy = false, last = null, timer = 0, off = 0, lost = false;
