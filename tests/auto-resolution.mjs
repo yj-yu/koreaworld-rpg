@@ -107,6 +107,11 @@ const ui = createUi({ env, st, map: {}, toast() {} });
 let ratio = 1.5;
 const sizes = [];
 window.__game = { workMs: 6, renderer: { getPixelRatio: () => ratio, setPixelRatio(v) { sizes.push(ratio = v); } } };
+window.__game.worldFrames = 0;
+for (let n = 0; n < 45; n++) second();
+assert.deepEqual(sizes, [], 'a slow start screen must not lower the city resolution');
+assert.deepEqual(window.__game.frameGuard.steps, []);
+window.__game.worldFrames = 1;
 for (let n = 0; n < 20; n++) second(); // loading grace
 assert.equal(globalThis.__koopReflectSlow, undefined);
 for (const [obj, key, value] of [[document, 'hidden', true], [ui.settings, 'q', 'high']]) {

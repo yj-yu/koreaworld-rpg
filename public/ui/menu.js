@@ -166,8 +166,11 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     if (choice.second(D.hidden || st.fpsCap || !(g?.worldFrames > 0) ? 0 : gap)) toast('🖥️ 새 그래픽이 이 기기에서 더 느려 다음부터 지금 그래픽으로 엽니다. 메뉴, 설정에서 바로 바꿀 수 있습니다', true);
     // The WebGPU renderer keeps the pace by resolution (src/webgpu/light/tiers.js). Once that is used up the guard helps.
     const r = g?.renderer; if (r?.ownsPace && !r.picture?.spent && !guard.steps.length) return;
-    guard.sample(D.hidden || !gap ? 0 : 1000 / gap, work, st.fpsCap || 0);
-    offerLite(D.hidden || !gap || !(g?.worldFrames > 0) ? 0 : 1000 / gap);
+    // Loading and the start screen draw no world frames. A slow first
+    // download must not spend the grace period or lower the city resolution.
+    const fps = D.hidden || !gap || !(g?.worldFrames > 0) ? 0 : 1000 / gap;
+    guard.sample(fps, work, st.fpsCap || 0);
+    offerLite(fps);
   }, 1e3);
   apply();
 
