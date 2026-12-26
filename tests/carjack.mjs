@@ -21,7 +21,7 @@ globalThis.window = { __game: { traffic: { agents: [agent] }, fleet, scene, mani
 const st = { mode: 'walk', pos: new THREE.Vector3(0.5, 0, 0), vy: 0, yaw: 0, onGround: true, camYaw: 0, camPitch: 0.3, car: { pos: new THREE.Vector3(0.3, 0, 0.2), yaw: 0, speed: 0 } };
 const person = new THREE.Group();
 const src = fs.readFileSync('public/carjack/carjack.js', 'utf8');
-assert.ok(!/^import (?!.* from '\.\/[\w-]+\.js';)/m.test(src), 'carjack.js must not import bundled modules'); // files beside it are fine
+assert.ok(!/^import (?!.* from '\.(?:\.\/npc\/speech-bubble|\/[\w-]+)\.js';)/m.test(src), 'carjack.js must not import bundled modules'); // files beside it and the speech bubble (outside the bundle too) are fine
 const { createCarjack } = await import('../public/carjack/carjack.js');
 const camera = new THREE.PerspectiveCamera(65, 16 / 9, .3, 24000);
 const cj = createCarjack({ THREE, st, keys: new Set(), camera, velVec: new THREE.Vector3(), toast() {}, getPerson: () => person, setMode: m => { st.mode = m; }, surfaceAt: () => 0, coll: { push: () => null } });

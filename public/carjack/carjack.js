@@ -5,6 +5,7 @@
 // 이 게임의 교통 인스턴스 차량(src/traffic agents)과 플레이어 차(src/fleet)에 맞게 다시 썼습니다.
 import { createStanding, ledge, local as localOn, spot as spotOn, topOf } from './car-climb.js';
 import { createStreetTops } from './street-tops.js';
+import { sayAt, aboard } from '../npc/speech-bubble.js';
 import { createStreetBikes, lightBox } from './street-bikes.js';
 
 export function createCarjack(g) {
@@ -321,7 +322,7 @@ export function createCarjack(g) {
     if (v > 1.5 || o.a < o.hl * .1) return;
     // 보닛이나 앞유리에 사람이 있으면 앞이 안 보인다: 서서 기다리며 항의한다
     m[2] = max(m[2], .4);
-    if (!minded.has(who)) { minded.add(who); globalThis.__koopHorn?.(m[4], m[6], { style: 'double', kind: who }); toast(pick(MIND), 'tip'); }
+    if (!minded.has(who)) { minded.add(who); globalThis.__koopHorn?.(m[4], m[6], { style: 'double', kind: who }); sayAt(pick(MIND), () => ({ x: m[4], y: m[5] + 1.9, z: m[6] }), toast, 'tip', who); }
   }
   function alarmAt(q) { const m = q.motion, kind = q.im && imKind(q.im)?.kind; toast(T.alarm); for (let i = 0; i < 9; i++) setTimeout(() => globalThis.__koopHorn?.(m[4], m[6], { style: 'tap', kind }), 250 + i * 850); }
   // 걸어서 다가가 손으로 짚고 올라갈 수 있는 차(interact/vault.js). 서 있는 차만. now(): 차가 움직이면 자리도 따라간다
@@ -1679,7 +1680,7 @@ export function createCarjack(g) {
         taxi.dist = hypot(r.x - C.pos.x, r.z - C.pos.z); taxi.limit = 25 + taxi.dist / 9; taxi.fare = meter(G(), C.pos.x, C.pos.z, taxi.dist);
         beacon.position.set(r.x, g.surfaceAt(r.x, r.z, C.pos.y + 50) + 30, r.z);
         if (G().map) G().map.dest = taxi.dest = { x: r.x, z: r.z, label: '택시 목적지' };
-        toast(`🚕 "${pick(['서울대입구역이요, 아니 저기 노란 기둥까지요', '빨리 좀 가 주세요!', '안전운전 부탁해요', '기사님, 라디오 좀 켜 주세요'])}" 목적지 ${(taxi.dist / 1000).toFixed(1)}km, 제한 ${Math.round(taxi.limit)}초`);
+        sayAt(`🚕 "${pick(['서울대입구역이요, 아니 저기 노란 기둥까지요', '빨리 좀 가 주세요!', '안전운전 부탁해요', '기사님, 라디오 좀 켜 주세요'])}" 목적지 ${(taxi.dist / 1000).toFixed(1)}km, 제한 ${Math.round(taxi.limit)}초`, aboard, toast, undefined, taxi);
       }
       return;
     }

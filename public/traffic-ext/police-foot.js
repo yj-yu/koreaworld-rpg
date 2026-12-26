@@ -15,6 +15,7 @@ import { drivingBody, touch, strikePerson } from './street-contact.js';
 import { createSubdue, panel } from './subdue.js';
 import { createStandoff, RULE } from './police-standoff.js';
 import { LAND, LENGTH } from '../people/fight-moves.js';
+import { sayAt } from '../npc/speech-bubble.js';
 import { casualties as CA, harmOf, feetOf, STREET } from '../life/casualties.js';
 import { loadCitizen, releaseCitizen, keepDoing, POLICE_TOP, SWAT_TOP } from '../npc/citizen-double.js';
 
@@ -29,7 +30,10 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
   const officers = [], tX = new Float64Array(TRAIL), tY = new Float64Array(TRAIL), tZ = new Float64Array(TRAIL), probe = { x: 0, z: 0 };
   let fell = 0, blastN = CA.blasts.at(-1)?.n || 0, tn = 0, lx = NaN, lz = NaN, said = 0, swSaid = 0, hold = null, guard = null, near = false, tazT = 0, stunT = 0, wire = null, wireO = null, wireT = 0, tilt = 0, taser = false;
   let warnT = -1;
-  const SU = createSubdue({ T, lifeText, onToast, coll }), SO = createStandoff({ lifeText, onToast, panel });
+  const SU = createSubdue({ T, lifeText, onToast, coll }), SO = createStandoff({ lifeText, onToast, panel, say: m => tell(m, nearest()) });
+  // 경찰관이 한 말은 그 사람 머리 위에. 보이지 않으면 위쪽 한 줄로
+  function tell(m, o) { sayAt(m, () => o && officers.includes(o) ? { x: o.x, y: o.y + 2, z: o.z } : null, onToast, 'must', o); }
+  function nearest() { const p = G().st?.pos; let best = null, d = Infinity; for (const o of officers) if (p && o.see && !o.down) { const q = hypot(p.x - o.x, p.z - o.z); if (q < d) { d = q; best = o; } } return best; }
   let melee = false, gapT = 0, assaults = 0; // 다음 사람이 칠 때까지, 이번 추격에서 경찰관을 때린 횟수
   const fight = () => globalThis.__koopFight;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
@@ -278,7 +282,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
         } else if (SO.mode === 'warn' && o.see && !SU.phase && stunT <= 0) spd = min(RUN, max(0, dP - 2.3) * 2.2); // 두 걸음 앞에서 멈추라고 한다
         else if (dP < 0.9) spd = 0;
         // 테이저건: 보이는 2.5 ~ 7 m
-        if (taser && !o.swat && SO.mode === 'resist' && o.see && dP > 2.5 && dP < 9 && warnT < 0) { warnT = now; onToast?.(lifeText('taserWarn')); }
+        if (taser && !o.swat && SO.mode === 'resist' && o.see && dP > 2.5 && dP < 9 && warnT < 0) { warnT = now; tell(lifeText('taserWarn'), o); }
         if (taser && !o.swat && SO.mode === 'resist' && warnT >= 0 && now - warnT > WARN && !melee && o.see && dP > 2.5 && dP < 7 && o.tz < now && tazT < now && stunT <= 0 && !hold) {
           o.tz = now + 6; tazT = now + 1.5; o.stand = now + 1.2;
           globalThis.__koopStreetEvents?.post('shock', px, pz, { y: py });
