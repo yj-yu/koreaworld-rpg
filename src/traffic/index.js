@@ -3736,9 +3736,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // [BLDG-B] regional rest area traffic (traffic-ext/rest-stops.js): cars and coaches in and out of the lots, trucks overnight
     if (krN && !tollLoad) tollLoad = Promise.all([
       trafficExt('toll-plazas.js'),
-      fetch(assetUrl('data/korea-highway.json')).then(r => r.ok ? r.json() : null)
-    ]).then(([m, data]) => {
-      if (data?.tolls?.length && data.cities?.length) tolls = m.createTollPlazas({ THREE, scene, heightAt, coll, lowSpec }, data);
+      fetch(assetUrl('data/korea-highway.json')).then(r => r.ok ? r.json() : null),
+      trafficExt('toll-gates/load.js').then(m => m.tollGates(assetUrl('data/toll-gates.bin'))).catch(() => null)
+    ]).then(([m, data, gates]) => {
+      if (data?.tolls?.length && data.cities?.length) tolls = m.createTollPlazas({ THREE, scene, heightAt, coll, lowSpec }, data, gates);
     }).catch(() => {});
     tolls?.update(krN, px, pz, simTime);
     if (krN && !rstP) rstP = trafficExt('rest-stops.js').then(m => { RST = m.createRestStops(); pkX = NaN; }, () => {});
