@@ -25,7 +25,7 @@ export function create(K) {
       S.mesh(OWN + 1, at[0], y0, at[1], { reach: 230 }); S.R.put(STILL, 0, 0, 0);
       art = createGlow(THREE, 1500, 'morph', [at[0], y0, at[1]], { size: .55, reach: 210, name: 'visit-media-art' }); S.show(art.points);
       for (let i = 0; i < art.n; i++) { const s = (i + .5) / art.n, r = i % 4, q = R.along(s * R.LONG, i % 2 ? 2.05 : -2.05), y = deck + [-.6, -1.7 + .9 * Math.abs(sin(s * R.LONG / 22.4 * PI)), 1.25, .3][r]; art.from.set([q[0], y, q[1]], i * 3); art.to.set([q[0], y, q[1]], i * 3); art.seed.set([s, .5, .5, .5], i * 4); } art.touch(); yield;
-      spray = createGlow(THREE, 1800, 'rain', [at[0], y0, at[1]], { size: .5, reach: 210, name: 'visit-fountain' }); S.show(spray.points); const pale = rgb(0xdcecff, .5), blue = rgb(0x8ab8e8, .3);
+      spray = createGlow(THREE, 1800, 'rain', [at[0], y0, at[1]], { size: .9, reach: 210, name: 'visit-fountain' }); S.show(spray.points); const pale = rgb(0xdcecff, 1), blue = rgb(0x8ab8e8, .8);
       // jets every six metres on both sides: nearly 3 m up, then down to the water some 15 m from the bridge
       for (let i = 0; i < spray.n; i++) { const jet = i % 60, side = jet % 2 ? 1 : -1, [x, z, dx, dz] = R.along(R.LONG / 2 + (Math.floor(jet / 2) - 14.5) * 6, side * 2.1), j = ((i * 37) % 100) / 100 - .5, out = 5.2 + j * .8; spray.from.set([x, deck - .4, z], i * 3); spray.to.set([2.9, -(9 + j), 15], i * 3); spray.col.set(pale, i * 3); spray.col2.set(blue, i * 3); spray.seed.set([(i * .61803) % 1, .5 + (-dz * side * out + j * .4) / .9, .5 + (dx * side * out - j * .4) / .9, .5], i * 4); } spray.touch(); spray.U.uK.value = 1;
     },
