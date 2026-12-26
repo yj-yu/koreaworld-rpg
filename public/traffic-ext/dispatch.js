@@ -33,6 +33,7 @@
 //   run.haul()         while 'there': it drives off along the traffic but stays yours (state 'haul', a towed car behind it) until release()
 //   run.cancel()       call it off
 // dispatch.adopt(ag, { x, z, along, min, reach, siren, onStop, onEnd })   the same for a vehicle already on the road that call() did not send -> run (never ends as 'far')
+// dispatch.post({ kind, e, s, lane, onEnd })   a vehicle that has been standing there all along, lights on and siren off -> run ('there') | null, try again later
 // dispatch.strength   how many vehicles and people every station has left (strength.js)
 // dispatch.bases(kind), dispatch.nearest(kind, x, z, max) -> base with d (m, straight) | null.   kind 'fire' | 'hospital' | 'police' | 'box' (police boxes). Empty where no file has rows
 // dispatch.eta(kind, x, z)   seconds the nearest free vehicle would really need to get there (the game shortens the far part), Infinity: none can, null: stations not known here
@@ -361,6 +362,19 @@ export function createDispatch(c) {
     const run = make(o, ag, { plan: p }); start(run, p.d);
     return run;
   }
+  /** 부르지 않고 처음부터 거기 서 있는 차(검문소 순찰차, road-crew.js): 길 e의 s, 차로 lane에 경광등만 켜고 세운다. 안 보이고 빈 자리에만 */
+  function post({ kind, e, s, lane, onEnd }) {
+    const [x, z] = at(e, s);
+    if (!c.ready() || hypot(x - P.x, z - P.z) > LOST - 50 || !c.unseen(x, z, P.x, P.z)) return no('wait');
+    const ag = runs.length < LIMIT && (idle(kind) || reinforce(kind)); if (!ag) return no('busy');
+    ag.off = false;
+    if (c.spawnAgent(ag, P.x, P.z, 1, null, 0, [e, s]) === false || !ag.active) return no('wait');
+    const o = { kind, x, z, y: ag.motion[5], onEnd }, run = make(o, ag, { post: true, on: e, lane, spawn: ag.spawnN });
+    const lo = ag.lo = c.laneOffset(e, lane, ag.wid, s), m = ag.motion, q = at(e, s);
+    ag.lane = lane; ag.run = run; ag.sr = true; m[4] = q[0] - q[3] * lo; m[6] = q[1] + q[2] * lo; run.x = o.x = m[4]; run.z = o.z = m[6];
+    stand(run); c.barNow(ag); c.draw?.(ag); why = '';
+    return run;
+  }
   const total = run => { const { plan: p, from: g } = run; return p.end === p.e ? p.s - g.s : p.end.L - g.s + p.tree.get(p.end).d; };
   // 안 보이는 자리들 가운데 빈 곳에 차를 놓는다. spots: [점수, 길, s, 남은 m, 거점 앞인가]
   function place(ag, spots) {
@@ -629,6 +643,7 @@ export function createDispatch(c) {
     }
     if (w === 'gone' && !run.away && (ag.condition === 0 || !run.far)) force.lose(run.unit); else force.back(run.unit, run.away ? run.base : run); run.unit = null; // 곁에서 없어졌으면 부서졌거나 빼앗긴 것
     run.away = false;
+    if (run.post && ag.active && ag.spawnN === run.spawn && ag.condition !== 0) { ag.off = lent.includes(ag); ag.respawn = 1; } // 안 보일 때 빠진다
     try { run.o.onEnd?.(run, w); } catch (e) { console.warn('[dispatch]', e); }
   }
   function stand(run) { const m = run.ag.motion; if (run.ag.wild) run.ag.wild = run.ag.sr = false; m[1] = 0; m[2] = HOLD; run.ag.sig = 3; run.ag.quiet = run.quiet = true; run.state = 'there'; run.left = 0; run.stopped = clock; }
@@ -753,7 +768,7 @@ export function createDispatch(c) {
   // ---- 맡은 일마다 모듈 하나. frame(dt, now, addOb): 매 프레임, addOb(x, y, z, 반지름, 1, 대상)으로 차들이 피해 갈 자리를 알린다 ----
   const services = [];
   const api = {
-    call, adopt, frame, speed, strength: force, stats, runs, homes, by, nearest, island: (x, z) => !!isle(x, z), startAt, front, setBases, yard: yardStep,
+    call, post, adopt, frame, speed, strength: force, stats, runs, homes, by, nearest, island: (x, z) => !!isle(x, z), startAt, front, setBases, yard: yardStep,
     bases: kind => DB?.[kind] || [],
     get why() { return why; }, get doors() { return F; }, signals, get now() { return clock; },
     /** 플레이어 둘레에 이 종류의 차가 지금 비어 있나 */

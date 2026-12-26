@@ -208,7 +208,7 @@ export function createCrew(c) {
     m.down = { vx: k.vx, vy: k.vy, vz: k.vz, spin: k.spin, t: 0 };
     if (m.mortal && CA.hurt(m.key ??= 'crew-' + m.id, harmOf(hit.speed, 40, STREET)) <= 0) m.ca = CA.collapse({ who: m.mortal, key: m.key, pos: m, feet: () => !m.n.d?.acts, // 실제 시민 몸은 허리를 축으로 눕는다
       onUp: () => { m.ca = null; }, onAway: () => { m.ca = null; m.away = true; } });
-    globalThis.__game?.traffic?.wanted?.add?.(hit.speed > 9 ? 2 : 1, c.said?.('hitCrew') || '출동 대원을 차로 침');
+    globalThis.__game?.traffic?.wanted?.add?.(hit.speed > 9 ? 2 : 1, c.said?.('hitCrew', m) || '출동 대원을 차로 침');
   }
   function fly(m, dt) {
     const d = m.down, bed = m.ca?.bed && (m.n.d?.acts ? m.ca.bed : feetOf(m.ca.bed)); d.t = m.ca ? min(3, d.t + dt) : d.t + dt;

@@ -468,6 +468,8 @@ const owners = [
   [/^public\/(?:traffic-ext\/(?:chase|pursuit|traffic-stop|impacts|emergency-crew|car-door)|app-ext\/fleet-drive)\.js$|^data\/shaders\/traffic-meta\//, ['police-chase', 'traffic-stop']],
   // 막힌 자리를 중앙선이나 보도로 돌아 지나가기
   [/^public\/traffic-ext\/(?:past-scene|wrecks)\.js$/, ['past-scene']],
+  // 막아 둔 차로의 신호수, 경찰관, 순찰차
+  [/^public\/(?:traffic-ext\/(?:road-crew|roadworks|dispatch|emergency-crew|past-scene)|npc\/role-people)\.js$/, ['road-crew']],
   // 보복 운전
   [/^public\/traffic-ext\/road-rage\.js$/, ['accident']],
   [/^public\/(?:traffic-ext\/(?:wrecks|tow-kit|dispatch|emergency-crew|ambulance-kit|vehicle-wear)\.js|npc\/citizen-double\.js|models\/traffic-pack\.fmb)$/, ['crash-tow']],

@@ -26,7 +26,7 @@ export function chkStop(zones, rx, rz, ns, step) {
   if (!zones) return null;
   let best = null;
   for (const zn of zones.values()) {
-    if (!zn.chk || zn.told || zn.ox == null) continue;
+    if (!zn.chk || zn.empty || zn.told || zn.ox == null) continue;
     for (let k = 0; k < ns; k++) if (Math.hypot(rx[k] - zn.ox, rz[k] - zn.oz) < CHK_NEAR) { const d = k * step; if (best == null || d < best) best = d; break; }
   }
   return best;
