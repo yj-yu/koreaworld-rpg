@@ -1,0 +1,95 @@
+{
+ "hero": {
+  "id": "daegu-old-normal-school",
+  "name": "구 대구사범학교 본관과 강당",
+  "gu": "대구 중구",
+  "lat": 35.862998,
+  "lon": 128.601674,
+  "h": 13.55,
+  "exclusionRadius": 54,
+  "exclusionOutline": [
+   [
+    48.34,
+    5.07
+   ],
+   [
+    -20.03,
+    6.81
+   ],
+   [
+    -20.31,
+    -4.09
+   ],
+   [
+    -48.9,
+    -3.36
+   ],
+   [
+    -49.37,
+    -21.75
+   ],
+   [
+    -20.78,
+    -22.48
+   ],
+   [
+    -20.58,
+    -14.88
+   ],
+   [
+    47.79,
+    -16.62
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 49.04,
+ "meta": {
+  "id": "daegu-old-normal-school",
+  "r": 54,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/daegu-old-normal-school.glb",
+  "ry": -3.1162,
+  "coll": [
+   [
+    -47.5,
+    19.5,
+    -5.5,
+    5.5,
+    9
+   ],
+   [
+    20.7,
+    48.1,
+    5.35,
+    22.45,
+    9
+   ],
+   [
+    -17.6,
+    -10.4,
+    5.5,
+    6.1,
+    9
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.862998,
+  128.601674,
+  57,
+  "실제 건물 구 대구사범학교 본관과 강당"
+ ],
+ "i18n": {
+  "구 대구사범학교 본관과 강당": "Former Daegu Normal School Main Building and Auditorium",
+  "대구 중구": "Jung-gu, Daegu"
+ }
+}

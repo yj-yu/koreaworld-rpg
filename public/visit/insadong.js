@@ -13,6 +13,7 @@
 import { hash, isBldg, pip } from '../props-ext/alley-life.js';
 import { lin, newPart, shaper, smooth, solid, vert } from '../props-ext/red-road.js';
 import * as C from './insadong-core.js';
+import { visitor } from '../lib/visitor.js';
 
 const { sin, cos, hypot, max, min, atan2, PI, abs, floor } = Math;
 export const LINE = [[448.9, -996.9], [480.2, -975.1], [511.2, -930.1], [534.6, -900.6], [564.5, -872.5], [584.9, -854.2], [610.4, -831.5], [632.9, -810.4], [660.9, -787], [689.7, -763.2], [709.4, -744.2], [726.5, -718.7], [742.8, -694.7], [753.3, -676.1], [770.6, -637.3], [780.6, -612.3], [795.8, -575.5], [809.3, -548.2], [820.3, -525.9]];
@@ -244,7 +245,10 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>5.5?.6:sK>4.5?1.15:sK>1.5
 
   function show(on) {
     if (on === shown || on && !built) return; shown = on; const coll = G()?.streamer?.collider; if (listed.length) { coll?.removeExtra?.(listed); listed = []; }
-    if (!on) { mesh.removeFromParent(); return; }
+    if (!on) {
+      for (const f of folk.values()) f.leave?.();
+      folk.clear(); mesh.removeFromParent(); return;
+    }
     if (!mesh) { tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; uAtlas.value = tex; mesh = new THREE.Mesh(built.geo, material()); mesh.name = 'insadong-gil'; mesh.receiveShadow = true; mesh.position.set(built.org[0], 0, built.org[1]); }
     scene.add(mesh); coll?.addExtra?.(listed = built.solids.slice());
   }
@@ -254,8 +258,15 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>5.5?.6:sK>4.5?1.15:sK>1.5
   const folk = new Map();
   function person(k, spot, o, doing, open) {
     const P = st().pos, d = spot ? hypot(P.x - spot.x, P.z - spot.z) : 1e9, f = folk.get(k);
-    if (d < 26 && open && !f) { const e = { d: 0 }; folk.set(k, e); K.person({ ...o, x: spot.x, z: spot.z, yaw: spot.yaw, id: 'insadong-' + k }).then(A => { if (!A) return void folk.delete(k); if (dead || folk.get(k) !== e) return A.leave(); e.A = A; A.home = spot.yaw; K.keepDoing(A, doing); }).catch(() => folk.delete(k)); }
-    else if (f && (d > 34 || !open)) { folk.delete(k); f.A?.leave(); }
+    if (d < 26 && open && !f) {
+      const e = {}; folk.set(k, e);
+      const forget = () => { if (folk.get(k) === e) folk.delete(k); };
+      K.person({ ...o, x: spot.x, z: spot.z, yaw: spot.yaw, id: 'insadong-' + k }, e).then(A => {
+        if (!A) return forget();
+        if (dead || folk.get(k) !== e) return A.leave();
+        e.A = A; A.home = spot.yaw; K.keepDoing(A, doing);
+      }, forget);
+    } else if (f && (d > 34 || !open)) { folk.delete(k); f.leave?.(); }
   }
   const act = (k, name) => folk.get(k)?.A?.d?.acts?.start(name, { side: 'R' });
   const openAt = (a, b) => { const h = K.hour(); return h >= a && h < b; };
@@ -281,19 +292,41 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>5.5?.6:sK>4.5?1.15:sK>1.5
   function bunModel(left) { const S = K.shapes(); S.at(0, 0, 0); S.post(0xf3ece0, 0, -.045, 0, .036, .05, .07, 10); for (let i = 0; i < left; i++) { const a = i / C.BITES * 5.6 + .4; S.add(new THREE.CylinderGeometry(.056, .053, .017, 5, 1, false, a, 5.6 / C.BITES), i & 1 ? 0xb5722f : 0xc4853c, 0, .04, 0, { rx: 1.25 }); } if (left < C.BITES) S.add(new THREE.SphereGeometry(.014, 6, 4), 0x5a2c0e, 0, .04, .008); const m = S.mesh('insadong-hotteok', { shadow: false, roughness: .55, side: THREE.DoubleSide }); m.geometry.translate(m.position.x, m.position.y, m.position.z); return m; }
   function coneModel(left) { const S = K.shapes(), k = left / C.BITES; S.at(0, 0, 0); S.add(new THREE.CylinderGeometry(.031, .006, .11, 8), 0xc98f4c, 0, -.01, 0); if (k > .2) { S.add(new THREE.CylinderGeometry(.030, .036, .03, 9), 0xf4ecda, 0, .06, 0); S.add(new THREE.ConeGeometry(.032, .02 + .06 * k, 9), 0xf4ecda, 0, .08 + .03 * k, 0); } const m = S.mesh('insadong-ice', { shadow: false, roughness: .6 }); m.geometry.translate(m.position.x, m.position.y, m.position.z); return m; }
   function cupModel(left) { const S = K.shapes(); S.at(0, 0, 0); S.post(0xeee8dc, 0, -.045, 0, .030, .043, .085, 12); S.add(new THREE.CylinderGeometry(.041, .041, .002, 12), 0x5a1f12, 0, .0415, 0); if (left > 2) for (const [x, z] of [[-.012, .01], [.016, -.008]]) S.add(new THREE.SphereGeometry(.006, 5, 3), 0xe9d9b0, x, .044, z); const m = S.mesh('insadong-tea', { shadow: false, roughness: .4 }); m.geometry.translate(m.position.x, m.position.y, m.position.z); return m; }
-  async function buyTea(c) { if (busy || bun) return; busy = true; try { if (!await K.pay(PRICE.tea)) { K.say('찻값이 모자라요. {w}원입니다.', { w: PRICE.tea.toLocaleString() }); return; } await (G().hands?.do('use_at', { x: c.plate.x, y: c.plate.y + .1, z: c.plate.z }, { away: .8, hand: 'cup', palm: [-.3, -.9, 0], hold: .3 }) ?? true); cue('puddle', .1); cue('card_pay', .25); bun = { tea: 1, deg: C.HOT, left: C.BITES, at: [c.x, c.y + 1.2, c.z], burnt: 0, t: 0, rest: 0 }; drawBun(); G().hands?.carry?.('cup'); K.say('대추차 한 잔이 손을 녹입니다. 불어 식히거나, 돌에 앉아 천천히 마셔 보세요.'); face(); } finally { busy = false; } }
+  // A hand can finish after a teleport. Only charge for a snack actually received
+  // in this visit, before attaching its mesh, hand pose and any hot food button.
+  async function receive(c, kind, hold, short) {
+    const current = visitor(K), valid = () => !dead && current() && K.onFoot() &&
+      hypot(c.x - st().pos.x, c.z - st().pos.z) < 2.9;
+    if (!valid()) return false;
+    const at = { x:c.plate.x, y:c.plate.y + (kind === 'ice' ? .15 : .1), z:c.plate.z };
+    const move = { away:.8, hand:'cup', palm:[-.3,-.9,0], hold };
+    if (kind === 'hotteok') { act('hotteok', 'give'); move.sound = 'sizzle'; move.gain = .18; }
+    if (!await (G().hands?.do('use_at', at, move) ?? true) || !valid()) return false;
+    if (!await K.pay(PRICE[kind], valid)) {
+      if (valid()) short();
+      return false;
+    }
+    return valid();
+  }
+  async function buyTea(c) { if (busy || bun) return; busy = true; try {
+    if (!await receive(c, 'tea', .3, () => K.say('찻값이 모자라요. {w}원입니다.', { w: PRICE.tea.toLocaleString() }))) return;
+    cue('puddle', .1); cue('card_pay', .25); bun = { tea: 1, deg: C.HOT, left: C.BITES, at: [c.x, c.y + 1.2, c.z], burnt: 0, t: 0, rest: 0 }; drawBun(); G().hands?.carry?.('cup'); K.say('대추차 한 잔이 손을 녹입니다. 불어 식히거나, 돌에 앉아 천천히 마셔 보세요.'); face(); } finally { busy = false; } }
   function sip() { // hot tea burns like the syrup does
     const how = C.bite(bun.deg); G().hands?.react?.('sip', { seconds: 1.3 }); if (how === 'burn') { bun.burnt++; bun.deg -= 9; G().hands?.react?.('surprise', { seconds: 1.3 }); K.say('앗, 혀를 데겠어요! 호호 불어 가며 마셔요.'); shake(); face(); return; }
     bun.left--; cue('puddle', .05); if (bun.left > 0) { if (bun.left === C.BITES - 1) K.say(how === 'cold' ? '식은 대추차도 진하고 달아요.' : '진하고 달아요. 가슴까지 따뜻해집니다.'); return; }
     const sat = bun.sat; endBun(); K.reward(sat ? 25 : 12); K.say(sat ? '돌에 앉아 거리를 보며 한 잔을 다 비웠어요. 이런 게 인사동이지요.' : '한 잔을 다 비웠어요. 손끝이 따뜻합니다.');
   }
-  async function buyIce(c) { if (busy || bun) return; busy = true; try { if (!await K.pay(PRICE.ice)) { K.say('아이스크림 값이 모자라요. {w}원입니다.', { w: PRICE.ice.toLocaleString() }); return; } await (G().hands?.do('use_at', { x: c.plate.x, y: c.plate.y + .15, z: c.plate.z }, { away: .8, hand: 'cup', palm: [-.3, -.9, 0], hold: .2 }) ?? true); cue('card_pay', .25); bun = { ice: 1, deg: 50, left: C.BITES, at: [c.x, c.y + 1.2, c.z], burnt: 0, t: 0 }; drawBun(); G().hands?.carry?.('cup'); } finally { busy = false; } }
+  async function buyIce(c) { if (busy || bun) return; busy = true; try {
+    if (!await receive(c, 'ice', .2, () => K.say('아이스크림 값이 모자라요. {w}원입니다.', { w: PRICE.ice.toLocaleString() }))) return;
+    cue('card_pay', .25); bun = { ice: 1, deg: 50, left: C.BITES, at: [c.x, c.y + 1.2, c.z], burnt: 0, t: 0 }; drawBun(); G().hands?.carry?.('cup'); } finally { busy = false; } }
   function lick() { bun.left--; G().hands?.react?.('snack', { seconds: 1.6 }); cue('step_snow', .08, undefined, undefined, { rate: 1.9 }); if (bun.left > 0) { drawBun(); if (bun.left === C.BITES - 2) { const m = K.kst().getUTCMonth(); K.say(m > 10 || m < 2 ? '이가 시려요! 그래도 겨울에 먹는 아이스크림은 천천히 녹네요.' : '달고 시원해요. 녹기 전에 얼른!'); if (m > 10 || m < 2) { shake(); G().hands?.react?.('warm', { seconds: 1.6 }); } } return; } endBun(); K.reward(10); K.say('콘 끝까지 바삭하게 다 먹었어요.'); }
   function drawBun() { const old = bun.o; bun.o = K.show(bun.tea ? cupModel(bun.left) : bun.ice ? coneModel(bun.left) : bunModel(bun.left)); if (old) K.drop(old); }
   function endBun() { if (!bun) return; if (bun.o) K.drop(bun.o); bun = null; G().hands?.carry?.(null); bar?.remove(); bar = null; }
   async function buy(c) {
     if (busy || bun) return; busy = true;
-    try { if (!await K.pay(PRICE.hotteok)) { K.say('호떡 값이 모자라요. {w}원입니다.', { w: PRICE.hotteok.toLocaleString() }); return; } act('hotteok', 'give'); const ok = await (G().hands?.do('use_at', { x: c.plate.x, y: c.plate.y + .1, z: c.plate.z }, { away: .8, hand: 'cup', palm: [-.3, -.9, 0], sound: 'sizzle', gain: .18, hold: .35 }) ?? true); void ok; cue('card_pay', .25);
+    try {
+      if (!await receive(c, 'hotteok', .35, () => K.say('호떡 값이 모자라요. {w}원입니다.', { w: PRICE.hotteok.toLocaleString() }))) return;
+      cue('card_pay', .25);
       bun = { deg: C.HOT, left: C.BITES, at: [c.x, c.y + 1.2, c.z], burnt: 0, t: 0 }; drawBun(); G().hands?.carry?.('cup'); K.say('뜨거워요! 속에 든 설탕물이 펄펄 끓습니다. 호호 불어 식혀 드세요.'); face(); } finally { busy = false; }
   }
   let bar = null, barS = '';
@@ -310,18 +343,34 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>5.5?.6:sK>4.5?1.15:sK>1.5
   function bunStep(dt) { if (!bun) return; if (st().mode !== 'walk' || G().interact?.inside) { endBun(); return; } bun.t += dt; if (bun.tea && st().seat && !busy) { bun.sat = 1; if (C.bite(bun.deg) !== 'burn' && (bun.rest += dt) > 3.2) { bun.rest = 0; sip(); if (!bun) return; } else if (C.bite(bun.deg) === 'burn' && (bun.rest += dt) > 2.2) { bun.rest = 0; puff(); } } if (!bun.ice) bun.deg = C.cool(bun.deg, dt * (hypot(G().velVec?.x || 0, G().velVec?.z || 0) < .3 ? 1 : 1.25), 3); if (bun.o) { const h = wrist(), P = st().pos, y = st().yaw; if (h?.R && h.E) { h.R.updateWorldMatrix(true, false); const a = h.R.matrixWorld.elements, b = h.E.matrixWorld.elements, l = hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]) || 1; for (let i = 0; i < 3; i++) bun.at[i] = a[12 + i] + (a[12 + i] - b[12 + i]) / l * .09; bun.at[1] += .035; } else { bun.at[0] = P.x + sin(y) * .35 - cos(y) * .2; bun.at[1] = P.y + 1.15; bun.at[2] = P.z + cos(y) * .35 + sin(y) * .2; } shakeT = max(0, shakeT - dt); bun.o.position.set(bun.at[0], bun.at[1] + sin(shakeT * 60) * .02 * shakeT, bun.at[2]); bun.o.rotation.y = y; } if (bar && C.bite(bun.deg) !== 'burn') { face(); K.say(bun.tea ? '마시기 좋게 식었어요.' : '딱 좋게 식었어요. 이제 한 입!'); } }
 
   // ---- brush and knife. The body stands at the table while the hands are busy.
-  async function sit(point, run) { const s = st(), hold = () => { if (s.seat !== hold) return false; G().velVec?.set(0, 0, 0); return true; }; hold.doing = { do: 'prep', side: 'R', still: true, arg: { height: .8 } }; await (G().hands?.do('use_at', point, { away: .6, hold: .15, palm: [-.3, -.9, 0] }) ?? true); if (!s.seat) s.seat = hold; const hud = document.body.classList; hud.add('insa-on'); try { sheetMod ||= await import('./insadong-sheet.js'); return await run(sheetMod); } finally { hud.remove('insa-on'); if (s.seat === hold) s.seat = null; } }
+  async function sit(point, run) {
+    const s = st(), current = visitor(K);
+    if (!current() || !await (G().hands?.do('use_at', point, { away:.6, hold:.15, palm:[-.3,-.9,0] }) ?? true)) return null;
+    if (!current() || !K.onFoot()) return null;
+    const hold = () => { if (s.seat !== hold) return false; G().velVec?.set(0, 0, 0); return true; };
+    hold.doing = { do:'prep', side:'R', still:true, arg:{ height:.8 } };
+    s.seat = hold;
+    const hud = document.body.classList;
+    hud.add('insa-on');
+    try {
+      sheetMod ||= await import('./insadong-sheet.js');
+      return current() && s.seat === hold ? await run(sheetMod) : null;
+    } finally {
+      hud.remove('insa-on');
+      if (s.seat === hold) s.seat = null;
+    }
+  }
   /** left without a finished piece: the shop gives the money back */
   const back = async won => { (await G().ensureQuests?.().catch(() => null))?.addWon?.(won); K.say('그만두었어요. {w}원은 돌려받았습니다.', { w: won.toLocaleString() }); };
   const day = () => K.kst().toISOString().slice(0, 10);
   function redrawSheet() { if (!cv || !sheetMod || !K.kept.sheet) return; const g = cv.getContext('2d'); sheetMod.drawSheet(g, ...CELL.sheet(0).slice(0, 3), K.kept.sheet); if (tex) tex.needsUpdate = true; }
   async function writeIt() {
     if (busy) return; busy = true; try { if (!await K.pay(PRICE.sheet)) { K.say('종이 값이 모자라요. 한 장에 {w}원입니다.', { w: PRICE.sheet.toLocaleString() }); return; } act('master', 'nod');
-      const v = await sit(spots.write.at, S => S.write(L, C.unpackSeal(K.kept.seal))); if (!v) return void back(PRICE.sheet); if (dead) return; const first = K.kept.wrote !== day(); K.kept.sheet = v; K.kept.wrote = day(); K.kept.sheets = (K.kept.sheets || 0) + 1; K.save(); redrawSheet(); K.reward(first ? 40 : 10); act('master', 'clap'); K.say(v.at ? '내 글씨가 가게 앞 줄에 걸렸어요. 다음에 와도 그대로 있습니다.' : '내 글씨가 가게 앞 줄에 걸렸어요. 이름 도장을 새겨 오면 낙관도 찍을 수 있습니다.'); } catch (e) { console.warn('[insadong]', e); } finally { busy = false; }
+      const v = await sit(spots.write.at, S => S.write(L, C.unpackSeal(K.kept.seal), K.signal)); if (!v) return void back(PRICE.sheet); if (dead) return; const first = K.kept.wrote !== day(); K.kept.sheet = v; K.kept.wrote = day(); K.kept.sheets = (K.kept.sheets || 0) + 1; K.save(); redrawSheet(); K.reward(first ? 40 : 10); act('master', 'clap'); K.say(v.at ? '내 글씨가 가게 앞 줄에 걸렸어요. 다음에 와도 그대로 있습니다.' : '내 글씨가 가게 앞 줄에 걸렸어요. 이름 도장을 새겨 오면 낙관도 찍을 수 있습니다.'); } catch (e) { console.warn('[insadong]', e); } finally { busy = false; }
   }
   async function carveIt() {
     if (busy) return; busy = true; try { if (!await K.pay(PRICE.seal)) { K.say('도장 돌 값이 모자라요. {w}원입니다.', { w: PRICE.seal.toLocaleString() }); return; } const N = G().npc?.life?.n || (typeof G().npc === 'function' ? G().npc()?.life?.n : null);
-      const cells = await sit(spots.seal.at, S => S.carve(L, N?.displayName)); if (!cells) return void back(PRICE.seal); if (dead) return; const first = !K.kept.seal; K.kept.seal = C.packSeal(cells); K.save(); K.reward(first ? 60 : 15); K.say('세상에 하나뿐인 이름 도장이 생겼어요. 붓글씨를 쓰면 끝에 찍을 수 있습니다.'); } catch (e) { console.warn('[insadong]', e); } finally { busy = false; }
+      const cells = await sit(spots.seal.at, S => S.carve(L, N?.displayName, K.signal)); if (!cells) return void back(PRICE.seal); if (dead) return; const first = !K.kept.seal; K.kept.seal = C.packSeal(cells); K.save(); K.reward(first ? 60 : 15); K.say('세상에 하나뿐인 이름 도장이 생겼어요. 붓글씨를 쓰면 끝에 찍을 수 있습니다.'); } catch (e) { console.warn('[insadong]', e); } finally { busy = false; }
   }
 
   const keyOf = { write: {}, seal: {}, bun: {} };
@@ -344,6 +393,6 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>5.5?.6:sK>4.5?1.15:sK>1.5
     if (sr.mats?.road?.emissive) uFill.value.copy(sr.mats.road.emissive); lamp ||= scene.getObjectByName?.('streetlight-pools') || null; uGlow.value = lamp?.material?.uniforms?.uGlow?.value || 0;
     const open = openAt(10, 21); person('master', spots.write?.master, { age: 68, body: 'm' }, 'polite', open); person('hotteok', spots.carts.find(c => hypot(c.x - p.x, c.z - p.z) < 34)?.seller, { age: 54, body: 'f' }, 'prep', open); face();
   }
-  function dispose() { dead = true; job = null; endBun(); for (const f of folk.values()) f.A?.leave(); folk.clear(); if (shown) show(false); K.clear(); built?.geo.dispose(); mesh?.material.dispose(); tex?.dispose(); }
+  function dispose() { dead = true; job = null; endBun(); if (shown) show(false); K.clear(); built?.geo.dispose(); mesh?.material.dispose(); tex?.dispose(); }
   return { near, step, dispose, spots, get mesh() { return mesh; }, get stats() { return scene.userData.insadong; }, get bun() { return bun; }, buy, buyTea, buyIce, puff, bite, writeIt, carveIt, redrawSheet };
 }

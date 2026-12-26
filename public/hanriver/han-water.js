@@ -16,6 +16,7 @@ export function createHanWater({ THREE, scene, assetUrl }) {
   const api = { piers: [], boats: [], update(dt, P, tod) { hanUpdate(dt, P, tod); for (const x of extra) x.update(dt, P, tod); }, dispose() { hanDispose(); disposed = true; for (const x of extra) x.dispose(); } };
   let disposed = false, hanUpdate = () => {}, hanDispose = () => {};
   const extra = [];
+  api.below = () => { for (const x of extra) x.below?.(); };
   // 거리에서 먼 한강 물, 다리, 선착장, 배 숨기기(public/hanriver/han-far.js, Draw call 절약)와 지역 항구 어선,여객선(public/hanriver/port-boats.js): 같은 갱신 고리를 쓴다(번들 밖, src/main.js가 R.hw.update를 부른다)
   // 농촌 농기계(public/traffic-ext/farm-vehicles.js), 지방 주유소 앞마당(public/traffic-ext/fuel-stations.js, 간판 묶음 + OSM 묶음)도 같은 고리
   // 부산 신항, 광양항 컨테이너 야드 장비와 더미(public/traffic-ext/harbour-yards.js, V33)도 같은 고리

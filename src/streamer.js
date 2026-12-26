@@ -22,7 +22,7 @@ const sunSetAt = (la, lo) => {
 };
 import * as THREE from './three-ns.js';
 import { facadeGrid } from './facade-grid.js';
-import { TILE, drop, wasRead } from './spent.js';
+import { TILE, drop, spent, wasRead } from './spent.js';
 // The walkers' own file, not a second copy of it in the bundle: a road waits for it before it is built (runCJ).
 let crossings = null;
 const loadCrossings = () => crossings || import(/* @vite-ignore */ new URL('npc/crosswalk.js', globalThis.process?.versions?.node ? import.meta.url.replace(/\/src\/.*$/, '/public/') : document.baseURI).href).then(m => { crossings = m; }).catch(() => {});
@@ -1147,10 +1147,11 @@ export class ChunkCollider {
   }
   setRoad(key, pk, roads, prepared) {
     this._lastRoad.ck = NaN;
-    const nk = this._nk(key), was = this._p.get(nk), half = this._pg.get(nk); this._g.delete(nk); this._pg.delete(nk);
+    const nk = this._nk(key), was = this._p.get(nk), half = this._pg.get(nk), grid = this._g.get(nk); this._g.delete(nk); this._pg.delete(nk);
     if (half) rbBack(half.t);
+    if (grid) spent(grid.S); // the cells of the old grid are dropped with it, and the list above forgets them: their corners go back now
     if (pk?.idx?.length) { this._p.set(nk, pk); this._wq.push(nk); } else this._p.delete(nk);
-    this._was = was === pk ? null : was; // the pack this tile had: evictChunk empties it
+    this._was = was === pk ? null : was; // the pack this tile had: the streamer empties it once the old picture of the tile is gone
     // 일부 진입로는 원본 청크에서 수백 m 튀어나온다. 먼 차로의 20 m 칸만
     // 도로를 소유한 청크에 연결한다. 교체나 퇴출 때 같은 칸에서 이전 참조를 뺀다.
     const old = this._cells.get(nk);
@@ -1237,7 +1238,7 @@ export class ChunkCollider {
     let o = 0; for (const cl of g.values()) { cl.s = S.subarray(at[o], at[o + 1]); cl.w = cl.w.slice(); o++; }
     for (let k = 0; k < tn; k += 4) { const q = at[T[k]]; S[q] = T[k + 1]; S[q + 1] = T[k + 2]; S[q + 2] = T[k + 3]; at[T[k]] = q + 3; }
     rbBack(T); rbBack(at);
-    this._pg.delete(nk); this._g.set(nk, g); return true;
+    g.S = S; this._pg.delete(nk); this._g.set(nk, g); return true;
   }
   hasRoad(tx, tz) { return this._p.get(cKey(tx, tz)) || null; }
   // 반경 r 안의 도로 충돌 격자가 다 만들어졌는지. 아니면 그 청크를 warm 줄 맨 앞으로 당긴다(물으면 한 번에 만들어 수십 ms 걸리므로 급하지 않은 쪽은 기다린다)
@@ -2148,7 +2149,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       spill.update(camera, _px.uNight.value, _px.uWindowRates.value[3], shEn ? SHOP_EDGES : 4);
     return result;
   };
-  const shellFree = g => { for (const h of g.userData.shell || []) h.p ? detachTrees(h) : shell.free(h); };
+  const ROAD_PACK = [...TILE, 'packed'];
+  const shellFree = g => {
+    for (const h of g.userData.shell || []) h.p ? detachTrees(h) : shell.free(h);
+    const was = g.userData.roadWas; // after this call the tile's shapes are disposed: then nothing reads the road arrays it replaced
+    if (was) { g.userData.roadWas = null; queueMicrotask(() => drop(was, ROAD_PACK)); }
+  };
   const ARCH_ON = /[?&]arch=1/.test(QS), archC = new Map();
   // streamer.korea = krPublic(krMod) (서울 밖 '서울' 상호 없는 buildChunk, BLDG-D 92), krMod가 바뀌면 다시 만듦
   let krPub = null, krPubOf = null;
@@ -2717,7 +2723,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (const pack of [b.wall, b.det, b.glass, b.shop]) if (pack) facades.push(pack.box);
     loaded.set(k, { walls: parts && b.wall ? [b.wall, b.det] : null, towers: parts && b.glass || null, waitSources: e.waitSources, ground: e.ground, facades, facadeGrid:b.facadeGrid, key: k, tx: m.tx, tz: m.tz, m, lod, group, signMesh, ps, sf: false, pd: defD ? b.det : null, rs: b.roadSegs || prev?.rs || null, wu: 0 });
     visual.replace(loaded.get(k), prev, CHUNK_SIZE);
-    collider.setChunk(k, lod === 'near' ? b.coll || [] : null, b.bounds); collider.setRoad(k, b.road, b.roadSegs, b.roadCells); if (lod === 'near') { lotQ.delete(k); lotQ.set(k, [m.tx, m.tz, b.coll || [], b.roadSegs || []]); if (i) lotFlush(); }
+    collider.setChunk(k, lod === 'near' ? b.coll || [] : null, b.bounds); collider.setRoad(k, b.road, b.roadSegs, b.roadCells);
+    // A tile that only changes its level of detail is not evicted, so its old road arrays waited for the collector: 70 MB behind a flight
+    // (2026-12-26). The old picture may stay on screen until the new one is ready (tile-presentation.js), so they go when it is taken away.
+    { const was = collider._was, cur = loaded.get(k); collider._was = null; if (was) { if (prev && cur.back === prev) (prev.group || prev.mesh).userData.roadWas = was; else drop(was, ROAD_PACK); } }
+    if (lod === 'near') { lotQ.delete(k); lotQ.set(k, [m.tx, m.tz, b.coll || [], b.roadSegs || []]); if (i) lotFlush(); }
     if (lod === 'near' || prev?.lod === 'near') layWalls(m.tx, m.tz, lod === 'near' && (b.coll || []));
     if (ARCH_ON) archSet(k, b.arch);
     if (!i && lod === 'near' && ps !== null) { if (fast) P[3]++; else if (ps && (!hasP || distL(cx, cz) <= 640)) enqSign(k, m.tx, m.tz, ps); }
@@ -2986,7 +2996,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     collider.setChunk(e.key, null); collider.setRoad(e.key, null); if (ARCH_ON) archSet(e.key, null); inFl.delete(e.key);
     // The road arrays stayed in memory for the collider and the walkers. With the tile gone nobody reads them, and left to the browser's
     // next big clean up they pile up behind a flight: 47 MB in 40 s at 1,000 km/h on a phone's settings.
-    drop(collider._was, [...TILE, 'packed']); collider._was = null;
+    drop(collider._was, ROAD_PACK); collider._was = null;
   }
 
   // Border tiles can be cached before the player crosses. Invalidate both

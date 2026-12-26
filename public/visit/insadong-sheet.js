@@ -44,14 +44,15 @@ const CSS = `.insa{position:fixed;inset:0;z-index:9000;display:flex;flex-directi
 @media(orientation:portrait) and (max-width:700px){.insa .row{flex-direction:column;gap:10px}.insa .stone{width:210px;height:58px;padding:0 14px 0 104px;text-align:left;font-size:15px}.insa .stone i{left:12px;right:auto;width:78px;top:9px;height:40px}}
 @media(max-height:480px){.insa{display:grid;grid-template:"r s" 1fr "r b" auto/auto minmax(0,300px);gap:8px 18px;justify-content:center;align-items:center}.insa .row{grid-area:r}.insa .say{grid-area:s;text-align:left}.insa .bar{grid-area:b;justify-content:flex-start}}`;
 
-function table(close) {
+function table(close, signal) {
   if (!D.getElementById('insa-css')) { const s = D.createElement('style'); s.id = 'insa-css'; s.textContent = CSS; D.head.append(s); }
   const el = D.createElement('div'); el.className = 'insa'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.innerHTML = '<div class="say" role="status"></div><div class="row"></div><div class="bar"></div>'; D.body.append(el);
   // the street does not hear the keys while the hands are at the table
   const key = e => { if (e.key === 'Escape' && e.type === 'keydown') { e.preventDefault(); close(); } if (e.key !== 'Tab' && !(e.target?.closest?.('.insa') && /^(Enter| )$/.test(e.key))) e.stopImmediatePropagation(); else e.stopPropagation(); };
   for (const t of ['keydown', 'keyup']) addEventListener(t, key, true); for (const t of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'wheel', 'click']) el.addEventListener(t, e => e.stopPropagation()); D.exitPointerLock?.();
+  signal?.addEventListener('abort', close, { once:true });
   const [say, row, bar] = el.children;
-  return { el, row, say: t => { say.textContent = t; }, buttons(list) { bar.replaceChildren(...list.map(([t, run, main]) => { const b = D.createElement('button'); b.type = 'button'; b.textContent = t; b.className = main ? 'main' : ''; b.onclick = run; return b; })); return [...bar.children]; }, gone() { for (const t of ['keydown', 'keyup']) removeEventListener(t, key, true); el.remove(); } };
+  return { el, row, say: t => { say.textContent = t; }, buttons(list) { bar.replaceChildren(...list.map(([t, run, main]) => { const b = D.createElement('button'); b.type = 'button'; b.textContent = t; b.className = main ? 'main' : ''; b.onclick = run; return b; })); return [...bar.children]; }, gone() { signal?.removeEventListener('abort', close); for (const t of ['keydown', 'keyup']) removeEventListener(t, key, true); el.remove(); } };
 }
 const cue = (n, g, o) => globalThis.__koopSfx?.cue?.(n, g, undefined, undefined, o);
 const fit = (cv, w, h, room) => { const low = innerHeight <= 480, tall = innerWidth <= 700 && innerHeight > innerWidth, k = Math.min(room, (innerWidth - (low ? 450 : tall ? 24 : 160)) / w, (innerHeight - (low ? 24 : tall && h > w ? 270 : 190)) / h), r = Math.min(2, devicePixelRatio || 1); cv.style.width = w * k + 'px'; cv.style.height = h * k + 'px'; cv.width = w * k * r; cv.height = h * k * r; };
@@ -63,9 +64,9 @@ function pointer(cv, on) { // x, y in shares of the canvas height
 }
 
 /** Writing. seal: the player's own seal or null. Resolves the kept sheet { ink, seal, at } or null */
-export function write(L, seal) {
+export function write(L, seal, signal) {
   return new Promise(done => {
-    let raf = 0, over = false; const end = v => { if (over) return; over = true; cancelAnimationFrame(raf); T.gone(); done(v); }, T = table(() => end(null));
+    let raf = 0, over = false; const end = v => { if (over) return; over = true; cancelAnimationFrame(raf); T.gone(); done(v); }, T = table(() => end(null), signal);
     const cv = D.createElement('canvas'); fit(cv, ...SHEET, 1.25); const g = cv.getContext('2d'), H = cv.height, B = C.createBrush(), stone = D.createElement('button'); stone.type = 'button'; stone.className = 'stone'; stone.innerHTML = '<i></i>'; stone.append(L('먹 찍기'));
     T.row.append(cv, stone); const WORDS = ['복', '꿈', '봄', '벗', '']; let word = 0, strokes = [], cur = null, stage = 'write', at = null, t0 = 0, hint = 0;
     const paper = () => { g.fillStyle = '#f2ead8'; g.fillRect(0, 0, cv.width, H); g.strokeStyle = 'rgba(150,125,85,.13)'; g.lineWidth = 1; for (let i = 0; i < 70; i++) { const x = h1(i) * cv.width, y = h1(i + .5) * H, a = h1(i + 9) * 6.3; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * 14, y + Math.sin(a) * 9, x + Math.cos(a) * 34, y + Math.sin(a + .5) * 30); g.stroke(); } if (WORDS[word] && !strokes.length) { g.fillStyle = 'rgba(178,60,40,.11)'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `400 ${H * .5}px "Nanum Myeongjo","Batang",serif`; g.fillText(WORDS[word], cv.width / 2, H * .5); } };
@@ -87,9 +88,9 @@ export function write(L, seal) {
 }
 
 /** Carving. Resolves the cells of the finished seal or null */
-export function carve(L, name) {
+export function carve(L, name, signal) {
   return new Promise(done => {
-    let raf = 0, over = false; const end = v => { if (over) return; over = true; cancelAnimationFrame(raf); T.gone(); done(v); }, T = table(() => end(null)), n = C.GRID;
+    let raf = 0, over = false; const end = v => { if (over) return; over = true; cancelAnimationFrame(raf); T.gone(); done(v); }, T = table(() => end(null), signal), n = C.GRID;
     const cv = D.createElement('canvas'); fit(cv, 380, 380, 1.15); const g = cv.getContext('2d'), S = cv.height, want = wantOf(name); T.row.append(cv); let cells = C.face(), stage = 'cut', from = null, t0 = 0, dust = [], ready = false, sound = 0;
     const small = D.createElement('canvas'); small.width = small.height = n; const sg = small.getContext('2d'), im = sg.createImageData(n, n);
     const all = () => { // the face of the stone, wrong way round: letters still to cut are red, what is cut away is dark

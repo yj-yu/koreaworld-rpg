@@ -50,7 +50,7 @@ export async function mountUi(c) {
     // 문장마다 따로 span 으로 둔다. 한 덩어리로 이으면 영어 사전(i18n)이 문장을 찾지 못해 낱말만 옮긴다.
     return [
       fill(m.save < 0 ? T.bodyMoneyDip : T.bodyMoney, { i: w(m.net), c: w(m.C), s: w(Math.abs(m.save)) }),
-      m.stock && fill(T.bodyStock, { v: w(+m.stock.toPrecision(2)) }),
+      m.stock && fill(m.si ? T.bodyStockInt : T.bodyStock, { v: w(+m.stock.toPrecision(2)), i: fill(T.manWon, { n: Math.max(100, +m.si.toPrecision(2)).toLocaleString() }) }),
       m.gross && fill(T.bodyPay, { g: w(m.gross), a: w(m.ins), t: w(m.tax) }),
       m.ye && fill(m.ye > 0 ? T.bodyYeUp : T.bodyYeDown, { v: w(Math.abs(m.ye)) }),
       m.hi && fill(m.hi > 0 ? T.bodyHiUp : T.bodyHiDown, { v: w(Math.abs(m.hi)) }),
@@ -60,6 +60,7 @@ export async function mountUi(c) {
       m.rt && fill(T.bodyRt, { v: w(-m.rt) }),
       m.ct && fill(T.bodyCt, { v: w(-m.ct) }),
       m.jt && fill(T.bodyJt, { v: w(-m.jt) }),
+      m.li && fill(T.bodyLi, { d: w(+m.debt.toPrecision(2)), v: w(-m.li) }),
       m.ca && fill(T.bodyCa, { v: w(m.ca) }),
       m.pen && fill(T.bodyPen, { v: w(m.pen) }),
       m.hb && fill(m.hbKind === '설날' ? T.bodyHbSeol : T.bodyHbChu, { v: w(m.hb) }),

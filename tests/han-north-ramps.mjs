@@ -12,6 +12,7 @@ const build=await roadWorker(), grid=segmentGrid(52), rows=[];
 for (const [tx,tz] of [
   [-5,7],[-5,8],[-5,9],[-4,9],[-3,10],[-2,10],
   [14,7],[-16,1],[-16,0],[-13,4],[-15,2],[-15,1],[17,13],[17,14],[16,14],[16,13],
+  [6,11],[6,10],[7,10],[7,9], // Sinsa fork and the landing south of Hannam Bridge
   [9,4],[9,5],[9,6],[10,5],[10,6],[9,7],[10,7],[11,7]]) {
   const { roads, roadSegs }=build(tx,tz,true);
   for (const r of roads) if (!(r.flags&1) && r.c<=4) grid.add(r);
@@ -35,7 +36,20 @@ for (const [x,z,y,r,,dx=0,dz=0] of SEONGSU_PIERS) if (r) {
 }
 
 const fitted=rows.map(r=>({...r}));
-assert.equal(applyRiverGrades(fitted),84);
+assert.equal(applyRiverGrades(fitted),87);
+// Refit the raw endpoint on the unconstrained side too. A mismatch over
+// 25 cm prevents a clean solve even if the two installed profiles agree.
+const joint = p => hypot(p[0]-3370.5,p[1]-5513.8)<.05;
+const upstream = rows.findIndex(r=>joint(r.P.at(-1)));
+const bend = rows.findIndex(r=>joint(r.P[0]));
+assert.ok(upstream>=0 && bend>=0);
+const tie = rows[upstream].Y.at(-1);
+assert.ok(abs(tie-rows[bend].Y[0])<.01);
+const replay = rows.map(r=>({...r}));
+replay[upstream].Y = rows[upstream].Y.slice();
+replay[upstream].Y[replay[upstream].Y.length-1] = 33.172;
+applyRiverGrades(replay);
+assert.ok(abs(replay[upstream].Y.at(-1)-replay[bend].Y[0])<.01);
 
 function height(s,t,x,z) {
   const y=s.r.Y, i=s.k>>1;
@@ -64,6 +78,9 @@ function overlap(a,b,x,z,ux,uz,order) {
   smallest=min(smallest,gap);
 }
 
+// On the Sinsa approach one ramp is overhead and two roads are underneath.
+// The gap check on its own also passes if a crossing is missing or inverted.
+const sinsa = [[3519.5,5240.8,-1],[3559.7,5179.8,1],[3566.8,5151.3,1]];
 let checks=0;
 for (const [j,r] of rows.entries()) {
   if (!fitted[j].constrained) continue;
@@ -83,10 +100,15 @@ for (const [j,r] of rows.entries()) {
       seen.set(s.r,m);
       const order=Math.sign(Y[i-1]*(1-u)+Y[i]*u-height(s,v,X,Z));
       overlap(r,s.r,X,Z,dx/len,dz/len,order);
+      if (hypot(P[0][0]-3483.1,P[0][1]-5278.3)<.05) {
+        const k=sinsa.findIndex(([a,b])=>hypot(X-a,Z-b)<1);
+        if (k>=0) assert.equal(order,sinsa.splice(k,1)[0][2],'Sinsa crossing at '+[X,Z]);
+      }
       checks++;
     });
   }
 }
+assert.deepEqual(sinsa,[],'Missing Sinsa crossing');
 assert.ok(checks>=72 && probes>12000);
 
 let openings=0, joints=0;
@@ -142,4 +164,4 @@ assert.equal(openings,10); // seven fitted by hand, three from src/han-exits.js
     }
   }
 }
-console.log('Han north bank and Tancheon',joints,'joints',openings,'openings',checks,'crossing directions',probes,'samples',smallest.toFixed(2),'m minimum');
+console.log('Han riverbanks, Sinsa and Tancheon',joints,'joints',openings,'openings',checks,'crossing directions',probes,'samples',smallest.toFixed(2),'m minimum');

@@ -8,7 +8,7 @@
 //   - 마주치면(3m) 한마디와 함께 친구 욕구가 조금 찬다(길마다 한 번).
 const D = document, U = p => new URL(p, D.baseURI).href;
 const { hypot, min, max, atan2, floor } = Math;
-const SEE = 300, WALK = 200;
+const SEE = 300, WALK = 200, KR_SCHOOL = 5000; // country school districts are wide: 5 km is an estimate
 let started = false;
 
 export function start(G = window.__game) {
@@ -31,7 +31,20 @@ export function start(G = window.__game) {
     const g = geoOf(), hm = n.anchors?.home; if (!g || !hm) return [];
     const [hx, hz] = g.xz(hm.lat, hm.lon);
     let sc = null, bd = 1500; for (const a of SZ || []) { const d = hypot(a[0] - hx, a[1] - hz); if (d < bd) { bd = d; sc = a; } }
+    sc ||= krSchool.get(n.uuid);
     return F.famCitizens(n, N.citizens, { rest: N.rest, school: sc && { ...g.ll(sc[0], sc[1]), label: '학교' } });
+  }
+  // Outside Seoul: the nearest real school point within KR_SCHOOL m (public/lib/civic-kr.js, fetched for that home only). The source
+  //   has no school level, so a child of any age goes to it (estimated). True while the answer is on its way: the family waits for it.
+  const krSchool = new Map();
+  function seekSchool(n) {
+    const g = geoOf(), hm = n.anchors?.home, u = n.uuid; if (!g || !hm) return false;
+    if (krSchool.has(u)) return krSchool.get(u) === 0; // 0: asked, not answered yet
+    const [hx, hz] = g.xz(hm.lat, hm.lon); if (!G.manifest.chunks || G.manifest.chunks[floor(hx / 500) + ',' + floor(hz / 500)]) return false;
+    krSchool.set(u, 0);
+    const got = p => { krSchool.set(u, p && [p.x, p.z]); if (body?.n?.uuid === u) { unhide(body); body = null; } else sync(npc()?.life?.n || null); };
+    import(U('lib/civic-kr.js')).then(m => m.nearestOf('school', hx, hz, KR_SCHOOL)).then(got, () => got(null));
+    return true;
   }
   function kept() { try { return Object.keys(JSON.parse(localStorage['seoulworld-rpg.body.v1'] || '{}').by || {}).filter(k => k !== 'me'); } catch { return []; } }
   function sync(cur) {
@@ -45,6 +58,7 @@ export function start(G = window.__game) {
     for (const u of want) {
       if (made.has(u)) continue;
       const n = cur?.uuid === u ? cur : N.citizens.find(c => c.uuid === u); if (!n || String(u).includes(':fam:')) continue;
+      if (seekSchool(n)) continue;
       const L = build(n, N); made.set(u, L); N.citizens.push(...L);
       n.rel = [...(n.rel || []).filter(r => !String(r[0]).includes(':fam:')), ...L.map(c => [c.uuid, 'f', 0.9])];
     }

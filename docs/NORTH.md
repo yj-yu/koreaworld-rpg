@@ -459,6 +459,30 @@ Search for `Electronics Hall` and look to the right of the steps. A pale blue sc
 
 [Photos of the 2014 autumn fair](NORTH_PHOTOS.md#exhibition-stall) informed this scene. It appears in the game from 09:00 to 17:30 outside rain, snow and storms. The position, hours, two fictional adult figures and goods are illustrative. This scene has no sales, operating schedule or connection to a current business.
 
+### 장천원 / Jangchon Health Complex
+
+**장천원**을 찾아 남쪽에서 보면 흰 동그라미 안에 이름이 한 글자씩 적혀 있다. 녹색 띠 끝이 말린 곳을 향해 오른쪽으로 돌면 안뜰로 들어가는 길이 보인다. 수영장 두 곳 사이의 청록색 띠에서 암벽과 빨간 미끄럼틀을 한눈에 볼 수 있다.
+
+건물과 안뜰, 큰 수영장과 작은 수영장, 건물 바깥의 산책로는 [장천리 지도와 사진](NORTH_PHOTOS.md#jangchonwon)을 따랐다. 둥근 건물의 안팎을 두 타원으로 다듬었다. 높이와 간판 글씨, 동남쪽 통로의 위치, 암벽과 미끄럼틀의 방향, 그늘막 배치는 추정이다. 안뜰을 둘러볼 수 있는 외관 모델이다. 물가에서 발걸음이 멈추며 수영과 등반, 실내 영업은 구현하지 않았다.
+
+Find **Jangchon Health Complex**. Each roundel on the south face holds one syllable of the name. Walk to the right towards the curled end of the green band. A passage opens onto the courtyard. The turquoise strip between the pools faces a climbing wall and a red slide.
+
+[The map and photographs](NORTH_PHOTOS.md#jangchonwon) give the building outline, open court, two distinct water lines and surrounding path. Two offset ellipses approximate the walls. The height, lettering, southeast passage, orientation of the wall and slide and positions of the parasols are estimates. The court is open to walkers. Both pools stop foot traffic at the rim. Swimming, climbing and indoor services are outside this exterior model.
+
+### 장천리 농장마을 / Jangchon-ri Farm Village
+
+지도에서 **장천리 농장마을**을 고르면 평양 사동구역의 주택가에 도착한다. 길 서쪽으로 푸른 기와를 얹은 단층집이 세 줄로 서 있다. 낮은 옆문과 기둥 두 개가 받치는 현관, 줄눈을 낸 벽과 나무 창틀, 지붕 위의 흰 물통과 비스듬한 집열관이 보인다. 마을 양쪽과 남쪽 길 건너에는 주황색 지붕과 삼각 박공을 얹은 발코니가 있다.
+
+단층집 30동과 뒤채 30동, 공동주택 14동의 바닥 윤곽은 지도에서 따왔다. 사진과 방문 기록에는 단층부터 3층까지 보인다. 동별 층수와 높이, 가려진 문과 창, 집열기 수는 추정이다. 뒤채는 3.5m, 단층집은 5m, 양쪽 11동은 8.5m, 남쪽 3동은 11.5m로 두었다. 건물과 붙은 계단은 외관에 포함된다. 이 거리의 모습은 개별 농장에 한정한다.
+
+단층집 29채 앞에는 흰 삼각 격자 담장과 텃밭을 두었다. 두 짝을 안쪽으로 연 대문 사이로 들어가면 두둑 위의 지지대와 현관 옆 신발을 가까이 볼 수 있다. 게임의 여름과 가을에는 잎채소가 자라고 겨울과 이른 봄에는 두둑이 드러난다. 담장 색과 채소 모양은 [방문 사진](NORTH_PHOTOS.md#jangchon-yards)을 따랐다. 위치와 작물의 종류, 생육 시기는 추정이다. 길이 좁은 한 집 앞은 비우고 보도와 만나는 두 곳은 담장을 짧게 했다.
+
+Select **Jangchon-ri Farm Village** to reach a residential lane in Sadong District, Pyongyang. Look west for three runs of blue tiled roofs. A low side entrance adjoins each columned porch, with incised plaster bands and brown joinery. A white tank sits above inclined tubes. The outer blocks have apricot walls, balcony pediments and orange roofs.
+
+The map gives the outlines of 30 houses, 30 attached service buildings and 14 apartment blocks. The photographs and accounts show one to three storeys. Estimated ridge heights are 3.5 m for the rear rooms, 5 m for the houses, 8.5 m on the two edges and 11.5 m for the three blocks across the southern road. Storeys by address, hidden elevations and collector counts are inferred. Doorsteps are part of the facade. The treatment applies only to this farm.
+
+Twenty-nine of the low houses have gardens with triangular openwork fences. Look through the open gates for wire hoops over the rows and slippers by a few doorsteps. Leaves appear in summer and autumn and the ridges are bare in winter and early spring. The fencing and greens follow the [visit photographs](NORTH_PHOTOS.md#jangchon-yards). The plots, varieties and growing season are estimates. One narrow frontage stays open and two fences stop short of the pavement.
+
 ### 청진극장 / Chongjin Theatre
 
 지도에서 청진극장을 찾으면 바닷가 광장에서 푸른 곡면 유리와 지붕 위 차양을 볼 수 있다. 두 잔디띠 사이로 올라가거나 왼쪽 계단을 올라 둥근 유리벽을 돌아가면 같은 현관으로 이어진다. 광장에서는 행인이 오간다. 실내는 구현하지 않았다.
@@ -784,3 +808,23 @@ Street widths follow tags and lane counts where available, with class defaults f
 `--compare-tiles`를 쓰면 게임의 복원 코드로 모든 구역을 읽어 작업 폴더의 `tiles/`와 대조한다. 같은 지도를 반복해서 만들 때는 `KP_PAGE_CACHE`를 작업 폴더 안의 별도 경로로 지정할 수 있다. 재사용하는 자료도 매번 복원해 원본과 대조한다.
 
 With `--compare-tiles`, verification uses the game decoders to check all pages against `tiles/` in the working directory. For repeated builds, optionally set `KP_PAGE_CACHE` to a separate directory in the working folder. The encoder checks every reused file against its source.
+
+### 강계 인풍원 / Inpung Health Complex, Kanggye
+
+**강계 인풍원**에서 흰 난간 사이로 들어서면 화단과 돌계단이 이어진다. 열 단을 올라 현관에 서서 양쪽을 보면 두 곳에서 지붕이 작은 누각처럼 앞으로 나온다. 건물 앞길을 따라 양쪽 날개를 돌아볼 수 있다. 해가 지면 기와 아래가 밝아지고 금색 글씨가 드러난다.
+
+[장자강변에서 본 모습](NORTH_PHOTOS.md#inpungwon)을 기준으로 삼았다. 앞 계단과 현관 바닥까지 걸어갈 수 있다. 사진에 잘 담기지 않은 뒷벽과 날개 사이의 연결부, 높이와 계단의 치수는 추정이다.
+
+At **Inpung Health Complex, Kanggye**, step through the break in the white railing and follow the planting beds to the ten steps. From the landing, look either way for the two small projecting pavilions. Follow the path around the wings or come back in the evening when light picks out the tiles above the gilt lettering.
+
+The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors can walk as far as the entrance doors. The backs of the wings, their connections, the heights and the dimensions of the stairs are estimates.
+
+### 고산과수종합농장 / Kosan Combined Fruit Farm
+
+**고산과수종합농장**을 찾으면 저수지 남동쪽의 농로가 만나는 곳에 도착한다. 붉은 엔진을 얹은 파란 경운기 뒤에는 녹색 짐칸이 달려 있다. 흰 지주 옆을 지나 나무 사이로 들어가면 키 낮은 가지에 달린 사과를 볼 수 있다. 봄에는 흰 꽃이 피고 여름에는 풋사과가 열린다. 9월부터 단풍이 들 무렵까지 길가에 쌓인 상자에 사과가 담긴다. 겨울에는 빈 상자 너머로 가지와 지지선이 드러난다.
+
+[농장 사진과 지도](NORTH_PHOTOS.md#kosan)를 바탕으로 사거리 주위 네 구역에 사과나무를 심었다. 64줄의 간격과 나무 수, 경운기와 상자의 자리, 수확 시기는 추정이다. 경운기는 주차된 모습만 볼 수 있다.
+
+Search for **Kosan Combined Fruit Farm** to reach the crossroads southeast of the reservoir. A red engine sits on a blue walking tractor hitched to a green trailer. Walk past the white posts and into the rows to see apples on the low branches. Spring flowers give way to green fruit. From September into the first autumn colours the ventilated crates hold apples. In winter the empty boxes sit against bare branches and support wires.
+
+The four plots around the junction follow [farm photographs and mapped lanes](NORTH_PHOTOS.md#kosan). The spacing of the 64 rows, tree counts, equipment positions and harvest dates are estimates. The tractor is a parked display.

@@ -257,6 +257,7 @@ export function installHighrise(site,asset,coll,far,walls,grade) {
   installRetail({x,z,dem,fitHeight,origin:manifest.origin,addresses:site.addresses},{
     id,name,gu:site.gu??'강남구',h,r,ry,near:1250,pre:330,ev:750,
     emissiveNight:1.05,walkableRoof:true,coll,roofLift,
+    ...(site.plat ? {plat:site.plat} : {}),
     ...(site.yOff==null?{}:{yOff:site.yOff}),
   },asset,shapes,english,walls);
 }

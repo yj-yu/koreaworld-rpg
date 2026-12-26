@@ -2,35 +2,93 @@
 // Each place is one module in this folder or in the folder of its region. It is fetched when the player comes near and given back after they leave.
 //   export function create(K) -> { near(x, z, out), step(dt), dispose() }   all three optional, K: kit.js
 // near() is asked by the E key lookup on foot (interact/city-interact.js), step() runs once a frame while the place is awake.
-import { makeKit } from './kit.js';
+import { followNearby } from '../lib/nearby.js';
+import { visitor } from '../lib/visitor.js';
 import { PLACES } from './places.js';
 
 const LEAVE = 1.25;          // a place sleeps again this much farther out than it wakes
 
 export function createVisit({ THREE }, scene) {
-  const g = () => globalThis.__game, live = new Map(); let dead = false, raf = 0, last = 0, asked = false;
-  function near(x, z, out) { for (const p of live.values()) try { p.it?.near?.(x, z, out); } catch (e) { fault(p, e); } }
-  function fault(p, e) { if (!p.told) { p.told = 1; console.warn('[visit]', p.id, e); } }
-  function frame(now) {
-    raf = 0; if (dead) return; const dt = Math.min(.1, (now - last) / 1e3); last = now; let more = false;
-    for (const p of live.values()) if (p.it?.step) { more = true; try { p.it.step(dt); } catch (e) { fault(p, e); } }
-    if (more) raf = requestAnimationFrame(frame);
-  }
-  function wake(place) {
-    const p = { id: place.id, it: null }; live.set(place.id, p);
-    place.load().then(m => { if (dead || live.get(place.id) !== p) return; p.it = m.create(makeKit({ THREE, scene, place })); if (!raf && p.it.step) { last = performance.now(); raf = requestAnimationFrame(frame); } })
-      .catch(e => { fault(p, e); setTimeout(() => live.get(place.id) === p && live.delete(place.id), 15000); });
-  }
-  function sleep(id) { const p = live.get(id); live.delete(id); try { p.it?.dispose?.(); } catch (e) { fault(p, e); } }
-  let api = null;
-  const tick = setInterval(() => {
-    const G = g(), at = G?.st?.pos; if (dead || !at || !G.heightAt) return;
-    G.visit = api; if (!asked && G.interact?.register) { asked = true; G.interact.register({ near }); }
-    for (const place of PLACES) {
-      const d = Math.hypot(at.x - place.x, at.z - place.z), on = live.has(place.id);
-      if (!on && d < place.r) wake(place); else if (on && d > place.r * LEAVE) sleep(place.id);
+  const g = () => globalThis.__game, live = new Map(); let dead = false, tools;
+  function near(x, z, out) {
+    for (const p of live.values()) {
+      const first = out.length;
+      try {
+        p.it?.near?.(x, z, out);
+        if (out.length === first) continue;
+        const current = visitor(p.kit);
+        for (let i = first; i < out.length; i++) {
+          const q = out[i];
+          if (q.run) out[i] = { ...q, run: (...args) => current() && q.run(...args) };
+        }
+      } catch (e) { out.length = first; fail(p, e); }
     }
-  }, 1000);
-  api = { live, get(id) { return live.get(id)?.it; }, dispose() { dead = true; clearInterval(tick); cancelAnimationFrame(raf); for (const id of [...live.keys()]) sleep(id); } };
+  }
+  function fault(p, e) { if (!p.told) { p.told = 1; console.warn('[visit]', p.id, e); } }
+  function release(p) {
+    const { it, kit } = p;
+    p.it = p.kit = null;
+    try { it?.dispose?.(); } catch (e) { fault(p, e); }
+    finally { kit?.clear(); }
+  }
+  function fail(p, e) {
+    if (dead || live.get(p.id) !== p) return;
+    fault(p, e);
+    release(p);
+    p.retry = performance.now() + 15000;
+  }
+  function step(dt) {
+    for (const p of live.values()) try { p.it?.step?.(dt); } catch (e) { fail(p, e); }
+  }
+  async function wake(place) {
+    const p = { id: place.id, it: null }; live.set(place.id, p);
+    const current = () => !dead && live.get(place.id) === p;
+    function outside() {
+      const st = g()?.st, at = st?.pos;
+      return !at || st.metro || (at.x - place.x) ** 2 + (at.z - place.z) ** 2 > (place.r * LEAVE) ** 2;
+    }
+    try {
+      // Load the shared models and people in parallel with the first place.
+      const [m, kit] = await Promise.all([place.load(), tools || import('./kit.js')]);
+      if (!current()) return;
+      if (outside()) return sleep(place.id);
+      tools = kit;
+      p.kit = kit.makeKit({ THREE, scene, place });
+      const it = await m.create(p.kit);
+      if (!current()) { it?.dispose?.(); return; }
+      p.it = it;
+      if (outside()) sleep(place.id);
+    } catch (e) { fail(p, e); }
+  }
+  function sleep(id) {
+    const p = live.get(id); live.delete(id);
+    release(p);
+  }
+  function scan(at, below = false) {
+    // The same entrance may be used on the way back. Release the surface
+    // visit immediately, including its dialogs, timers and pending payments.
+    if (below) {
+      for (const id of live.keys()) sleep(id);
+      return false;
+    }
+    const G = g(); if (!G?.heightAt) return false;
+    G.visit = api;
+    for (const place of PLACES) {
+      const d2 = (at.x - place.x) ** 2 + (at.z - place.z) ** 2, p = live.get(place.id);
+      if (p && d2 > (place.r * LEAVE) ** 2) sleep(place.id);
+      else if (d2 < place.r ** 2 && (!p || p.retry && p.retry <= performance.now())) wake(place);
+    }
+    return live.size > 0;
+  }
+  const stop = followNearby(scene, { period: 1, scan, near, step });
+  const api = {
+    live, get(id) { return live.get(id)?.it; },
+    dispose() {
+      if (dead) return;
+      dead = true; stop();
+      const G = g(); if (G?.visit === api) delete G.visit;
+      for (const id of [...live.keys()]) sleep(id);
+    },
+  };
   return api;
 }

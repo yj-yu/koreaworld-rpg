@@ -590,6 +590,7 @@ const owners = [
   [/^public\/(?:sights|nature)\/insecthouse(?:-room)?\.js$/, ['sights-insecthouse']],
   [/^public\/(?:sights|nature)\/windhill\.js$/, ['nature-windhill']],
   [/^(?:public\/nature\/(?:mountain-courses|hill-walks)\.js|public\/data\/nature\/mountain-courses\.json|scripts\/nature\/mountain-courses\.py)$/, ['nature-mountain-courses']],
+  [/^(?:public\/mountains\/[\w-]+\.js|public\/nature\/hill-(?:tops|trails)\.js|data\/mountains\/[\w-]+\.json|scripts\/lib\/mountain-map\.mjs)$/, ['mountain-peaks']],
   [/^public\/(?:journey\/clam-\w+|nature\/dig-pits)\.js$/, ['clam-digging']],  [/^public\/nature\/(?:winter-birds(?:-plan)?|bird-flocks?(?:-shader)?|field-birds?(?:-shape)?)\.js$/, ['nature-winter-birds']],
   [/^public\/nature\/(?:lake-ice|ice-map|ice-plan)\.js$|^data\/shaders\/streamer-shaders\/terrain\.1\.glsl$/, ['nature-lake-ice']],
   [/^public\/nature\/(?:mud-life(?:-\w+)?|flat-ground)\.js$/, ['nature-mud-life']],
@@ -599,6 +600,7 @@ const owners = [
   [/^(?:public\/nature\/sea-farms(?:-\w+)?\.js|public\/data\/nature\/sea-farms\.json)$/, ['nature-sea-farms', 'data-contracts']],
   [/^(?:public\/nature\/(?:tides|tidal-flats|sea)\.js|public\/data\/nature\/tides\.json|scripts\/fit-tides\.mjs|data\/sea\/tide-tables\.json|data\/shaders\/streamer-shaders\/terrain\.[01]\.glsl)$/, ['nature-tides', 'nature-tidal-flats', 'sea-map', 'data-contracts']],
   [/^(?:data\/shaders\/streamer-shaders\/terrain\.1\.glsl|src\/chunk-format\.js)$/, ['farmland-soil']],
+  [/^(?:public\/industry\/[\w-]+\.js|public\/data\/industry\/[\w-]+\.json|data\/industry\/sites\.json|scripts\/(?:bake-industry|industry\/[\w-]+)\.mjs|public\/nature\/kit\.js)$/, ['industry-plants']],
   [/^(?:public\/nature\/wind-farms\.js|public\/data\/nature\/wind-farms\.json|scripts\/bake-wind-farms\.mjs|data\/energy\/turbines-\w+\.csv|src\/tree-wind\.js)$/, ['nature-wind-farms']],
   [/^(?:public\/props-ext\/power-(?:lines|tiles)\.js|public\/data\/power(?:-grid\.json|\/[\w-]+\.bin)|scripts\/bake-power-grid\.mjs|data\/energy\/power-metro\.json)$/, ['power-lines', 'data-contracts']],
   [/^(?:public\/props-ext\/(?:trains|timetable\/[\w-]+)\.js|public\/(?:data\/regional-trains|korea\/tt_[-\d_]+)\.json|scripts\/(?:(?:bake|import)-regional-trains|regional-trains\/[\w-]+)\.mjs|data\/transit\/(?:regional-trains|korea-rail-tracks)\.json)$/, ['regional-timetable', 'regional-timetable-data', 'regional-timetable-trains', 'data-contracts']],
@@ -622,6 +624,7 @@ const owners = [
   [/^public\/countryside\/hill\//, ['countryside-hill']],
   [/^public\/countryside\/roadside\//, ['countryside-roadside']],
   [/^(?:public\/countryside\/harbour\/|public\/data\/country\/harbours\.json|scripts\/bake-country-harbours\.mjs)/, ['countryside-harbour']],
+  [/^(?:public\/countryside\/birds\/|public\/data\/country\/birds\.json|data\/country-birds\/|scripts\/bake-country-birds\.mjs)/, ['countryside-birds']],
   // Heritage sites and old trees outside Seoul, drawn by the nature system.
   [/^(?:public\/(?:heritage-kr|data\/heritage-kr)\/|scripts\/heritage-kr\/|data\/heritage\/|public\/nature\/(?:index|kit)\.js$)/, ['heritage-kr', 'heritage-kr-temple', 'heritage-kr-figures', 'heritage-kr-timber', 'heritage-kr-earth', 'heritage-kr-trees', 'data-contracts']],
   [/^public\/(?:nature|data\/nature)\//, ['nature-details']],

@@ -1,0 +1,19 @@
+{
+  "id": "seogwipo-gangbyeongdae-church",
+  "kind": "landmark",
+  "name": "Gangbyeongdae Church, Daejeong (남제주 강병대교회)",
+  "files": [
+    "models/heroes/seogwipo-gangbyeongdae-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.257399,
+    33.226679
+  ],
+  "notes": "Registered heritage no. 38 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0000380000000/50): church of the first army training centre at Moseulpo, 1952, by engineer troops, walls of Jeju basalt, timber trusses and a sheet metal roof, 594.48 m2. Plan 57.5 x 11.5 m from the regional map. Tower with porch arches, white bands and window surrounds, letters, corner points, spire and the blue roof follow the official photographs. Heights are read off the photographs. Number of window bays, the rear gable, the place of the side doors and the shrubs are estimated."
+}

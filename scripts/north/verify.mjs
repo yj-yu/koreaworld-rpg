@@ -448,6 +448,22 @@ for (const [key,wanted] of streams) {
         return [h-Math.max(0,delta),delta,...pts];
       }));
     }
+    if(entry.key==='inpungwon'){
+      assert.ok(extra && !entry.nearShine && !entry.farShine);
+      assert.ok(entry.far[1]<=2200*3 && entry.near[1]<=9800*3);
+      assert.equal(entry.treads.length,11,'porch and ten steps');
+      const stairs=entry.treads.map(i=>entry.colliders[i][0]);
+      assert.equal(stairs[0],1.62);
+      for(let i=1;i<=10;i++)assert.ok(Math.abs(stairs[i]-.162*i)<.001);
+      assert.ok(entry.near[1]*44+699048<2e6,'two mipmapped 256 px sheets and buffers');
+    }
+    if(entry.key==='jangchonwon'){
+      assert.ok(extra && !entry.nearShine && !entry.farShine);
+      assert.ok(entry.far[1]<=2800*3 && entry.near[1]<=9400*3);
+      assert.equal(entry.colliders.filter(([,low])=>low!=null).length,2,'roof over the passage');
+      assert.equal(entry.colliders.filter(([h])=>h===1.06).length,2,'both water lines');
+      assert.equal(entry.near[1]*44+699048<2e6,true,'buffers and two mipmapped 256 px sheets');
+    }
     if(entry.key==='chongjinTheatre'){
       assert.ok(extra && entry.nearShine && entry.farShine);
       assert.ok(entry.far[1]<=2200*3 && entry.near[1]<=18000*3);
@@ -738,6 +754,8 @@ const local = await loadNorth({ toXZ:xy, scene, land,
     if(name==='north-film.js')return new Promise(resolve=>{pendingFilm=resolve;});
     if(name==='north-skaters.js')return import('../../public/app-ext/north-skaters.js');
     if(name==='north-plaza.js')return import('../../public/app-ext/north-plaza.js');
+    if(name==='north-inpungwon.js')return import('../../public/app-ext/north-inpungwon.js');
+    if(name==='north-jangchonwon.js')return import('../../public/app-ext/north-jangchonwon.js');
     if(name==='north-cycles.js')return import('../../public/app-ext/north-cycles.js');
     if(name==='north-signals.js')return import('../../public/app-ext/north-signals.js');
     if(name==='north-fair.js')return import('../../public/app-ext/north-fair.js');
@@ -1278,7 +1296,7 @@ async function checkPromenades(p,collider,px,pz,traffic,bridge) {
   assert.equal(net,lookup(),'walkers must retain the same network between frames');
   assert.equal(net.chs.length,p.walks.length);
   // Clear segments can still leave the indoor crowd cut off from the street.
-  if(['rajinNamsan','rajinSquare','triangleBank'].includes(p.key)){
+  if(['rajinNamsan','rajinSquare','triangleBank','jangchonwon','inpungwon'].includes(p.key)){
     const reached=new Set([net.chs[0]]);
     for(const ch of reached)for(const [next] of ch.n0.concat(ch.n1))reached.add(next);
     assert.equal(reached.size,net.chs.length,'Disconnected promenade '+p.key);
@@ -1756,6 +1774,44 @@ for(const p of heritage) {
   }
   nearby.addExtra(boxes);
   assert(!nearby.push({x,z},.35,y+.5),'blocked view '+[p.key,x,z,y]);
+  if(p.key==='inpungwon'){
+    assert.ok(p.estimated && p.walks.length>=8);
+    for(const tex of [obj.material.map,obj.material.emissiveMap]){
+      assert.equal(tex.image.width,256);
+      assert.equal(tex.image.height,256);
+    }
+    // Cross through a gap in the rail, then walk from the riverside to the doors.
+    await crossSite(p,nearby,[[-39.65,29.24,0],[-39.65,25.4,0],[5.4,25.4,0],
+      [5.4,20.82,1.62],[5.4,15.94,1.62]]);
+    for(const x of [-3.09,5.4,9.645])await checkStairs(p,nearby,x,25.54,20.7,1.62);
+    for(const [u,v] of [[-26,27.36],[46,27.36],[-32,22.28],[34,22.28]]){
+      const [x,z]=world(p,u,v);
+      assert.ok(nearby.push({x,z},.35,p.y+.5),'railing or planter '+[u,v]);
+    }
+    const [x,z]=world(p,5.4,2);
+    const chunk=decodeChunk((await w.buildChunk(Math.floor(x/500),Math.floor(z/500))).raw);
+    assert.ok(!chunk.buildings.some(o=>pointInPoly(x,z,o.pts)),'No ordinary block inside Inpungwon');
+  }
+  if(p.key==='jangchonwon'){
+    assert.ok(p.estimated && p.walks.length>=13);
+    for(const tex of [obj.material.map,obj.material.emissiveMap]){
+      assert.equal(tex.image.width,256);
+      assert.equal(tex.image.height,256);
+    }
+    // The two mapped pools sit on a finer grid than the lake mask.
+    // Approach from the ring path and cross the deck between them.
+    for(const path of [
+      [[18.58,21.24],[18.1,18.36],[16.81,16.55],[10.05,11.4],[6.97,8.97],[5.98,6.69],[2.34,6.64],[-1.11,7.19],[-3.48,8.03]],
+      [[-8.8,-3.9],[-4,-3.9],[0,-3.69],[3.4,-4.78],[8.3,-4.91]]
+    ])await crossSite(p,nearby,path.map(([x,z])=>[x,z,0]));
+    for(const [u,v] of [[0,1],[0,-8],[-7,1],[7,1],[-3,-7.5],[3,-8]]){
+      const [x,z]=world(p,u,v);
+      assert.ok(nearby.push({x,z},.35,p.y+.5),'No walking on the pool '+[u,v]);
+    }
+    const [x,z]=world(p,0,14.4);
+    const chunk=decodeChunk((await w.buildChunk(Math.floor(x/500),Math.floor(z/500))).raw);
+    assert.ok(!chunk.buildings.some(o=>pointInPoly(x,z,o.pts)),'Remove the old simplified ring');
+  }
   if(p.key==='chongjinTheatre'){
     assert.ok(p.estimated && p.walks.length>=20);
     assert.equal(obj.geometry.groups.length,2);

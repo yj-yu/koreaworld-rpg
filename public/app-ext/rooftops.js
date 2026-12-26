@@ -1127,10 +1127,12 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.07,.035),(1.-smoothstep(-.05,.22
 
   return {
     readyPromise,
+    below(P) { if (!disposed) scene.userData?.nearby?.below(P); },
     get busy() { return !!catalogRequest + loading.size + pending.size + (ready && lastC < 0 && !isLowSpec?.()) + !!gen + !!twN.busy; }, // 타일과 배치, 표지판 작업까지 대기
     update(dt, p, tod) {
       if (disposed || !p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
       const sdt = Number.isFinite(dt) && dt > 0 ? Mmin(dt, .25) : 0;
+      scene.userData?.nearby?.step(sdt, p);
       stallLights(sdt, p);
       updateTiles(p);
       if (!ready) {

@@ -98,7 +98,8 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     const b = a.buffer;
     if (b.byteLength > 1 << 20) return void spent(a);
     while (indexBuffers.length >= 32 || retained + b.byteLength >= 2 << 20) {
-      retained -= indexBuffers.shift().byteLength;
+      const old = indexBuffers.shift(); retained -= old.byteLength;
+      old.transfer?.(0); // pushed out of the pool: nobody holds it, so it does not wait for the collector
     }
     indexBuffers.push(b);
     retained += b.byteLength;

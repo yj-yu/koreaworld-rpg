@@ -1,0 +1,19 @@
+{
+  "id": "cheongdo-punggak-office",
+  "kind": "landmark",
+  "name": "Former Punggak Township Office (청도 구 풍각면사무소)",
+  "files": [
+    "models/heroes/cheongdo-punggak-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6178,
+    35.642145
+  ],
+  "notes": "Timber township office of the 1930s with a long rectangular plan, one storey, 219.8 m2, and a survey benchmark in its yard, which is part of the registration. Outline and heading from the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002560000000-37; official photographs were compared by eye only. Estimated: the front to the south (the open yard), heights, the number of windows, which end the small rear entrance stands at, the place and shape of the benchmark, planting. The metal roof is the state of the photographs."
+}

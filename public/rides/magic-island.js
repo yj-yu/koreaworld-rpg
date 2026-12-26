@@ -3,15 +3,16 @@
 // One mesh with a bone for each moving part (magic-island.bin, written by scripts/blender/gen_a79_magic_island.py), so all of it is one draw.
 // Anyone can get on (E) with a day ticket while a ride stands still. C changes between the rider's eyes and the view from outside.
 import { createPass, atSeat, releaseSeat } from './visit.js';
-import { createVisitors, crowd } from './visitors.js';
+import { createVisitors, crowd, SIT } from './visitors.js';
 import { createRideSound } from './ride-sound.js';
-import { nightMap } from './night-map.js';
+import { readRide } from './prepare.js';
+import { geometry } from './geometry.js';
 import { LENGTH, raised, stage, drop, swing, bungee, chairs, pipe, boat, spray, wave, rail, CARS, BURSTS, fare, opened } from './ride-motion.js';
 const { hypot, sin, cos, atan2, PI, min, max, floor, ceil, abs } = Math;
 const PASS = 'seoulworld-rpg:rides-pass';
 const storage = { read: () => localStorage.getItem(PASS), write: day => localStorage.setItem(PASS, day) };
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
-const UP_BY = .62, SIT = .46, EYE = .8, LIFT = { drop: 3, swing: 3, bungee: 2, chairs: 2, spin: 2 };
+const UP_BY = .62, EYE = .8, LIFT = { drop: 3, swing: 3, bungee: 2, chairs: 2, spin: 2 };
 export const RIDES = {
   drop: { part: 'drop', name: '자이로드롭', at: [57.55, 51.2], r: 9.5 },
   swing: { part: 'disc', name: '자이로스윙', at: [-14.96, 100.91], r: 13 },
@@ -39,22 +40,14 @@ export async function createIsland({ THREE, scene, assetUrl, signal, data }) {
   const say = (s, o) => g()?.toast?.(tr(s, o));
   const buf = data ?? await fetch(assetUrl('rides/magic-island.bin'), { signal }).then(r => { if (!r.ok) throw new Error('rides ' + r.status); return r.arrayBuffer(); });
   if (signal?.aborted) return;
-  const bytes = new Uint8Array(buf), cut = bytes.indexOf(10) + 1, head = JSON.parse(new TextDecoder().decode(bytes.subarray(0, cut))), { n, parts } = head;
+  const file = await readRide(buf, true);
+  if (signal?.aborted) return;
+  const { head } = file, { parts } = head;
   const o = g().manifest.origin, X = (head.origin.lon - o.lon) * o.kx, Z = (o.lat - head.origin.lat) * o.kz, Y = head.level;
   const by = Object.fromEntries(parts.map((p, i) => [p.name, { ...p, i }]));
 
   // ---- the mesh ----
-  const geo = new THREE.BufferGeometry(), raw = new Int16Array(buf, cut, n * 4), pos = new Float32Array(n * 3), bone = new Uint8Array(n * 4), weight = new Uint8Array(n * 4);
-  for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) pos[3 * i + k] = raw[4 * i + k] / 100; weight[4 * i] = 255; }
-  for (const { verts: [a, b], i } of Object.values(by)) for (let v = a; v < b; v++) bone[4 * v] = i;
-  // the top end of each chain belongs to the tent
-  for (let v = by.chairs.verts[0]; v < by.chairs.verts[1]; v++) if (pos[3 * v + 1] > by.chairs.hang - .1) bone[4 * v] = by.tent.i;
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(buf, cut + n * 8, n * 4), 4, true));
-  geo.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(buf, cut + n * 12, n * 4), 4, true));
-  geo.setAttribute('skinIndex', new THREE.BufferAttribute(bone, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4, true));
-  geo.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, cut + n * 16, head.i), 1));
-  const night = nightMap(THREE, geo, n);
+  const { geo, night } = geometry(THREE, file);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: .05, emissive: 0xffffff, emissiveMap: night, emissiveIntensity: 0 }), mesh = new THREE.SkinnedMesh(geo, mat);
   const bones = parts.map(() => { const b = new THREE.Object3D(); b.isBone = true; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; });
   bones[by.gates.i].matrixWorld.identity(); // the only part that stands still
@@ -224,7 +217,7 @@ export async function createIsland({ THREE, scene, assetUrl, signal, data }) {
     people: true, get crew() { return crew; }, mesh, sound, now, board, leave, seatAt, pose, buy, near, get ride() { return ride; }, X, Y, Z,
     update(dt, P, tod, close) {
       mesh.visible = !!close; light(close, dt); if (close && !ride) pose(); if (close && P) visitors(dt, P); hear(dt);
-      if (ride && g().st.seat !== ride.ctl) leave();
+      if (ride && !atSeat(g().st, ride)) leave();
     },
     dispose() { mesh.visible = false; leave(); sound.dispose(); const N = people(); if (N && N.guests === crew?.list) N.guests = []; scene.remove(mesh); geo.dispose(); mat.dispose(); night.dispose(); cave = 0; light(false, 0); mesh.skeleton.dispose(); },
   };

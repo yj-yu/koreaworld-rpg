@@ -1,6 +1,6 @@
 // The sights with things to do: where a module wakes (metres from the point). Positions are map coordinates (OpenStreetMap contributors, ODbL).
-import { xz } from './kit.js';
 import { EAST } from './east/list.js';
+export const xz = (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950];
 const at = (id, lat, lon, r, load) => { const [x, z] = xz(lat, lon); return { id, lat, lon, x, z, r, load }; };
 export const PLACES = [
   at('hanbok', 37.5768, 126.9822, 1500, () => import('./hanbok.js')),        // hanbok shops round Gyeongbokgung, Bukchon and Insadong

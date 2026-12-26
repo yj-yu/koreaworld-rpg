@@ -1,0 +1,19 @@
+{
+  "id": "andong-uiseong-kim-head-house",
+  "kind": "landmark",
+  "name": "Head House of the Uiseong Kim Clan, Andong (안동 의성김씨 종택)",
+  "files": [
+    "models/heroes/andong-uiseong-kim-head-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.856332,
+    36.535921
+  ],
+  "notes": "House modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 450, 12-0004500000000-37: rebuilt after 1592, guest house of 4 by 2 bays, women's quarters on a square plan, gate range joined to both, no gate from it into the court, link of two storeys with the library above a store, hall with a large roof added at the west end, separate gate for guests. The order of the rooms in the gate range, the place of both quarters and the railed outer floor follow the Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0034655), the bases of about 1.6 m and the small gate with steps between the quarters the heritage wiki (dh.aks.ac.kr). Ochre plaster, boards, terraces and garden wall are read from the official photographs. The map has no outline: axis and gate follow the mapped lane that ends in front of the house. Estimated: all bay widths and heights, division of the court side and rear, roofs over the court, line of the walls. The shrine on the slope behind is left out."
+}

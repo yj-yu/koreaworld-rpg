@@ -1,0 +1,72 @@
+{
+ "hero": {
+  "id": "gyeongju-dongnakdang",
+  "name": "경주 독락당",
+  "gu": "경주",
+  "lat": 36.01665,
+  "lon": 129.160156,
+  "h": 8.42,
+  "exclusionRadius": 9,
+  "exclusionOutline": [
+   [
+    -7.97,
+    -1.59
+   ],
+   [
+    4.44,
+    -6.91
+   ],
+   [
+    8.38,
+    2.28
+   ],
+   [
+    -4.03,
+    7.6
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 85.73,
+ "meta": {
+  "id": "gyeongju-dongnakdang",
+  "r": 13,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 0.9,
+  "glb": "models/heroes/gyeongju-dongnakdang.glb",
+  "ry": 0.405,
+  "coll": [
+   [
+    -5.8,
+    6.3,
+    -3.8,
+    4.05,
+    3.46
+   ],
+   [
+    7.9,
+    8.5,
+    -8.4,
+    9.4,
+    2.2
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.01665,
+  129.160156,
+  12,
+  "실제 건물 경주 독락당"
+ ],
+ "i18n": {
+  "경주 독락당": "Dongnakdang House, Gyeongju",
+  "경주": "Gyeongju"
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "tongyeong-youth-hall",
+  "kind": "landmark",
+  "name": "Former Tongyeong Youth League Hall (구 통영청년단 회관)",
+  "files": [
+    "models/heroes/tongyeong-youth-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.421569,
+    34.847035
+  ],
+  "notes": "Hall of 1923, paid for by the townspeople after the March First Movement: two storeys, 396.7 m2 in all, symmetrical with the entrance in the middle, upright windows in rows on both floors, hardly any ornament. Outline and heading from the regional map; the walls stand .65 m inside it, which gives the documented area. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000360000000-38; official photographs were compared by eye only. Estimated: the front to the south-east (the lower side of the slope), heights, windows of the ends and of the lower floor at the back, which stands in the slope. The glass porch, the board without its text and the palms follow the photographs of the record."
+}

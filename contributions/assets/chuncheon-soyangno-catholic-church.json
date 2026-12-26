@@ -1,0 +1,19 @@
+{
+  "id": "chuncheon-soyangno-catholic-church",
+  "kind": "landmark",
+  "name": "Soyangno Catholic Church, Chuncheon (춘천 소양로성당)",
+  "files": [
+    "models/heroes/chuncheon-soyangno-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.728305,
+    37.887745
+  ],
+  "notes": "Registered heritage no. 161 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0001610000000/32): built in memory of the priest Anthony Collier, half round plan with fan shaped seats round the altar, porch and confessionals in the middle of the curve and rooms at both ends, arched windows and buttresses without ornament, 357.6 m2. The date is given as 1949 in the record, whose text places it after the war. Plan 31.5 x 16 m from the regional map. White walls, dark foot, half cone roof, dormers, end rooms, straight back wall and porch follow the official photographs, one from the air. Heights are read off the photographs. Number of lights in the back wall, the green canopy, the paving and the steps to the street are estimated."
+}

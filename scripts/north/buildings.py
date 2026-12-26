@@ -70,6 +70,18 @@ POHANG_ROWS = {
     # A 125 m match behind the west row. Keep it below the front drum.
     'w134112908': 34.5,
 }
+# Three lanes of one-storey houses and their adjoining sheds. The
+# end pair has the reverse order in OSM. Allow two storeys on the sides and
+# three beyond the southern road. Ridge heights and finish by type
+# estimated from the farm photographs at https://yle.fi/a/3-8860905
+JANGCHON_HOMES = {
+    **{f'w{i}': 5.0 for i in range(1248926313, 1248926371, 2)},
+    **{f'w{i}': 3.5 for i in range(1248926314, 1248926371, 2)},
+    'w1248926371': 3.5, 'w1248926372': 5.0,
+    **{f'w{i}': 8.5 for i in (627536922, 627536924, *range(627536926, 627536933),
+                              1248926373, 1248926374)},
+    **{f'w{i}': 11.5 for i in range(627536933, 627536936)},
+}
 # The ridge above Sungyang has no tall silhouette in the gate views.
 # The winter Sentinel-2 scenes do not resolve floors. Keep both footprints
 # and use low-rise estimates only in place of the high raster matches.
@@ -135,6 +147,8 @@ def height_of(t, area, estimated, prior, fid=None):
         return SONGDOWON_HEIGHT[fid], 'photoEstimate'
     if fid in POHANG_ROWS:
         return POHANG_ROWS[fid], 'photoEstimate'
+    if fid in JANGCHON_HOMES and t.get('building') == 'yes':
+        return JANGCHON_HOMES[fid], 'photoEstimate'
     # The 235 m strip west of the seafront has a 135 m global match.
     # No comparable tower shadow in the 2025 or 2026 overhead views.
     # Use the large-building fallback of its neighbours for this strip.
@@ -322,6 +336,9 @@ def build(tile):
         color = ROOFS.get(t.get('roof:colour'))
         if method == 'photoEstimate' and fid in RYONGTONG_EAST and not t.get('roof:colour'):
             color = 8
+        lane = method == 'photoEstimate' and fid in JANGCHON_HOMES
+        if lane and not t.get('roof:colour'):
+            color = 6 if height >= 8.5 else 11
         seen = False
         for footprint in parts_of(polygons[i]):
             for part, elev, source in components(footprint, part_tree, parts, height, method):
@@ -379,6 +396,8 @@ def build(tile):
                         village = density[0][v,u] >= .12 or density[1][v,u] < .50
                     shape = roof_form(t, size[i], elev, kind, roof, village)
                     estimated = not t.get('roof:shape')
+                    if lane and estimated:
+                        shape = 1
                     stats[('flatOrOther','gabled','hipped','barrel')[shape]] += 1
                     if not estimated:
                         stats['shapeTag'] += 1

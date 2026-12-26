@@ -1,0 +1,19 @@
+{
+  "id": "daegu-pagyesa-wontongjeon",
+  "kind": "landmark",
+  "name": "Wontongjeon Hall of Pagyesa Temple, Daegu (대구 파계사 원통전)",
+  "files": [
+    "models/heroes/daegu-pagyesa-wontongjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.64111,
+    36.001574
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0018500000000|22, compared by eye with its official photographs. Documented: rebuilt in 1605 and 1606, three bays by three, gable roof, doors in all three front bays, two bracket steps inside and outside, a framed stone base with angled corner stones that may go back to the Silla period. Also documented (https://encykorea.aks.ac.kr/Article/E0059540): two bracket sets between the columns, banner stones and stone lanterns on both sides below the base. Place, heading and the 11.5 by 10 m of the roof follow the mapped outline. From the photographs by eye: red wind boards, white papered grid doors with blue panels and a red medallion, blue door posts, the middle leaves folded back, a pale board, dark verse boards, two low tiers with stairs in the middle, pots of red flowers. The strokes on the name board are simplified. Estimated: bay widths, heights, side and rear walls (the record only infers plank doors once at the rear), the height of the tiers on the sloping ground."
+}

@@ -1,8 +1,9 @@
 // The moving rides of Everland and Caribbean Bay, made the way Magic Island was. The tracks and towers are landmark models; what moves is in
 // everland.bin. Here the parts are put together: mesh, motion, riders, ticket, seat and sound.
 // Anyone can get on (E) with a day ticket while a ride stands still. C changes between the rider's eyes and the view from outside.
-import { crowd } from '../visitors.js';
-import { createRideSound } from '../ride-sound.js';
+import { atSeat } from '../visit.js';
+import { crowd } from '../passengers.js';
+import { createRideSound } from '../ride-mix.js';
 import { createPark } from './park.js';
 import { createBook } from './heard.js';
 import { createMesh } from './mesh.js';
@@ -11,7 +12,7 @@ import { createTicket } from './ticket.js';
 import { createSeat } from './seat.js';
 import { opened } from './hours.js';
 import { RIDES, KINDS } from './list.js';
-import { unpack } from './unpack.js';
+import { readRide } from '../prepare.js';
 const { hypot, min, max, ceil, abs } = Math;
 const GLOW = 3; // how bright the bulbs are (estimate)
 const FAR = 120, HEARD = 230; // metres: where rides move in coarser steps, and how far they are heard
@@ -21,7 +22,9 @@ export async function createEverland({ THREE, scene, assetUrl, signal, data }) {
   const say = (s, o) => g()?.toast?.(tr(s, o));
   const buf = data ?? await fetch(assetUrl('rides/everland/everland.bin'), { signal }).then(r => { if (!r.ok) throw new Error('rides ' + r.status); return r.arrayBuffer(); });
   if (signal?.aborted) return;
-  const file = unpack(buf), { head } = file;
+  const file = await readRide(buf, false);
+  if (signal?.aborted) return;
+  const { head } = file;
   const park = createPark(file.ways, head.feet), o = g().manifest.origin;
   // every model stands at the height of the ground under its anchor
   const world = Object.fromEntries(Object.entries(head.sites).map(([id, [lat, lon]]) => { const x = (lon - o.lon) * o.kx, z = (o.lat - lat) * o.kz; return [id, [x, g().heightAt(x, z), z]]; }));
@@ -75,7 +78,7 @@ export async function createEverland({ THREE, scene, assetUrl, signal, data }) {
     update(dt, P, tod, close) {
       mesh.visible = !!close; if (!close) { riders.clear(); player.leave(); hear(dt); return; }
       const lit = g()?.streetlights?.glow || 0; shape.light(opened(hour()) || player.ride ? GLOW * lit * lit : 0);
-      if (!player.ride) pose(null, P); if (P) riders.update(dt, P); hear(dt); if (player.ride && g().st.seat !== player.ride.ctl) player.leave();
+      if (!player.ride) pose(null, P); if (P) riders.update(dt, P); hear(dt); if (player.ride && !atSeat(g().st, player.ride)) player.leave();
     },
     dispose() { mesh.visible = false; player.leave(); sound.dispose(); riders.clear(); shape.dispose(); },
   };

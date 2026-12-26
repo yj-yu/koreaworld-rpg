@@ -1,0 +1,19 @@
+{
+  "id": "yecheon-yaongjeong",
+  "kind": "landmark",
+  "name": "Yaongjeong Pavilion, Yecheon (예천 야옹정)",
+  "files": [
+    "models/heroes/yecheon-yaongjeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.438729,
+    36.705347
+  ],
+  "notes": "Pavilion modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 1917, 12-0019170000000-37: 1566, T plan of 4 by 4 bays, 57.76 square metres, hall of three bays, heated room with a raised floor in front and another room behind, half bays before and behind the hall with six posts under the front, brackets with one step out, carved rests between the posts, double eaves, old eave end tiles (plain discs here), paired windows with a middle post, garden wall with a four post gate at the left of the front. Timber colours, lattice doors, railing, props, board gables and the stone below the floor are read from the official photographs. Position, heading and size follow the mapped outline of 13.5 by 11.5 m. Estimated: heights, how the three roofs meet, side and rear windows of the rooms, size of the walled yard and the strokes on the signboard."
+}

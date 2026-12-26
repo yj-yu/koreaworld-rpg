@@ -1,0 +1,49 @@
+{
+  "sources": {
+    "census": "Winter waterbird census 2015-2016, December 2015 and January 2016, National Institute of Biological Resources (nibr.go.kr/aiibook/catImage/12/2015-2016.pdf)",
+    "gangjin": "Travel report on the Gangjin Bay park (telltrip.com), 'some 2,500'; Weekly Kyunghyang 31 December 2012 says 'more than 1,000 every year'",
+    "incheon": "City of Incheon, Good Morning Incheon August 2026, birds of Namdong reservoir in 2025",
+    "nibr2024": "National Institute of Biological Resources, briefing of 10 May 2024 (korea.kr newsId 156630008), mean of a year 2015-2023",
+    "sinan": "Sinan county in Wikitree 570489, count on the flats of Aphaedo and Jido"
+  },
+  "sites": [
+    { "name": "Yeongam lake", "ko": "영암호", "lat": 34.778, "lon": 126.5,
+      "birds": [
+        {"kind": "teal", "count": 400000, "when": "2015-12", "source": "census", "roost": {"on": "water", "lat": 34.772, "lon": 126.495, "km": 1.2}, "field": {"on": "farm", "lat": 34.79, "lon": 126.505, "km": 2.2}},
+        {"kind": "bean", "count": 3209, "when": "2016-01", "source": "census", "roost": {"on": "water", "lat": 34.772, "lon": 126.505, "km": 1.2}, "field": {"on": "farm", "lat": 34.755, "lon": 126.505, "km": 1.8}}
+      ] },
+    { "name": "Cheonsu Bay, Bunam lake", "ko": "천수만 부남호", "lat": 36.635, "lon": 126.36,
+      "birds": [
+        {"kind": "whitefront", "count": 7971, "when": "2015-12", "source": "census", "roost": {"on": "water", "lat": 36.635, "lon": 126.362, "km": 1.6}, "field": {"on": "farm", "lat": 36.63, "lon": 126.39, "km": 2.6}},
+        {"kind": "bean", "count": 6408, "when": "2015-12", "source": "census", "roost": {"on": "water", "lat": 36.63, "lon": 126.362, "km": 1.6}, "field": {"on": "farm", "lat": 36.64, "lon": 126.335, "km": 2.4}}
+      ] },
+    { "name": "Imjin river, Yeoncheon", "ko": "연천 임진강", "lat": 38.11, "lon": 127.017,
+      "birds": [
+        {"kind": "redcrowned", "count": 208, "when": "2016-01", "source": "census", "roost": {"on": "shore", "lat": 38.107, "lon": 127.018, "km": 1.2}, "field": {"on": "farm", "lat": 38.115, "lon": 127.015, "km": 2.4}},
+        {"kind": "whitenaped", "count": 139, "when": "2016-01", "source": "census", "roost": {"on": "shore", "lat": 38.11, "lon": 127.02, "km": 1.2}, "field": {"on": "farm", "lat": 38.115, "lon": 127.015, "km": 2.4}}
+      ] },
+    { "name": "Han river estuary, Gimpo", "ko": "김포 한강하구", "lat": 37.7, "lon": 126.67,
+      "birds": [
+        {"kind": "bean", "count": 14890, "when": "2016-01", "source": "census", "roost": {"on": "water", "lat": 37.7, "lon": 126.677, "km": 1.8}, "field": {"on": "farm", "lat": 37.7, "lon": 126.645, "km": 2.2}},
+        {"kind": "whitefront", "count": 2706, "when": "2016-01", "source": "census", "roost": {"on": "water", "lat": 37.695, "lon": 126.68, "km": 1.8}, "field": {"on": "farm", "lat": 37.69, "lon": 126.645, "km": 2}}
+      ] },
+    { "name": "Gangjin Bay", "ko": "강진만", "lat": 34.605, "lon": 126.775,
+      "birds": [
+        {"kind": "swan", "count": 2500, "when": "undated", "source": "gangjin", "roost": {"on": "water", "lat": 34.612, "lon": 126.773, "km": 1}, "field": {"on": "water", "lat": 34.597, "lon": 126.773, "km": 1.2}}
+      ] },
+    { "name": "Namdong reservoir, Incheon", "ko": "인천 남동유수지", "lat": 37.387, "lon": 126.675,
+      "birds": [
+        {"kind": "spoonbill", "count": 1074, "when": "2025", "source": "incheon", "roost": {"on": "shore", "lat": 37.391, "lon": 126.677, "km": 0.6}, "field": {"on": "flat", "lat": 37.374, "lon": 126.687, "km": 1.2}}
+      ] },
+    { "name": "Yubu-do, Seocheon", "ko": "서천 유부도", "lat": 35.99, "lon": 126.605,
+      "birds": [
+        {"kind": "dunlin", "count": 110000, "when": "2015-2023", "source": "nibr2024", "part": 0.7, "roost": {"on": "beach", "lat": 35.993, "lon": 126.603, "km": 2}, "field": {"on": "flat", "lat": 35.995, "lon": 126.6, "km": 2}},
+        {"kind": "knot", "count": 48000, "when": "2015-2023", "source": "nibr2024", "part": 0.3, "roost": {"on": "beach", "lat": 35.993, "lon": 126.603, "km": 2}, "field": {"on": "flat", "lat": 35.995, "lon": 126.6, "km": 2}}
+      ] },
+    { "name": "Aphae-do, Sinan", "ko": "신안 압해도", "lat": 34.86, "lon": 126.33,
+      "birds": [
+        {"kind": "dunlin", "count": 7000, "when": "2020", "source": "sinan", "part": 0.7, "roost": {"on": "beach", "lat": 34.86, "lon": 126.33, "km": 3}, "field": {"on": "flat", "lat": 34.86, "lon": 126.33, "km": 3}},
+        {"kind": "knot", "count": 3000, "when": "2020", "source": "sinan", "part": 0.3, "roost": {"on": "beach", "lat": 34.86, "lon": 126.33, "km": 3}, "field": {"on": "flat", "lat": 34.86, "lon": 126.33, "km": 3}}
+      ] }
+  ]
+}

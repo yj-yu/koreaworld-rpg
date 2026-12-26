@@ -115,10 +115,10 @@ for (let i = 0; i < batch.landmarks.length; i++) {
     assert.ok(dPagoda >= 18 && dPagoda < 23, `${id}: distance to gongju-magoksa-pagoda ${dPagoda.toFixed(1)} m outside [18, 23)`);
   }
 
-  // External clearance >= 250 m against all existing non-batch landmarks (allowing authentic Magoksa hall-to-pagoda pairing)
+  // External clearance >= 250 m against all existing non-batch landmarks (the pagoda and the second registered hall of Magoksa stand in the same temple)
   for (const existing of worldStatic.heroLandmarks) {
     if (SPEC_BY_ID.has(existing.id)) continue;
-    if (id === 'gongju-magoksa-daegwangbojeon' && existing.id === 'gongju-magoksa-pagoda') continue;
+    if (id === 'gongju-magoksa-daegwangbojeon' && ['gongju-magoksa-pagoda', 'gongju-magoksa-yeongsanjeon'].includes(existing.id)) continue; // the same temple
     const dExt = distM(hero.lat, hero.lon, existing.lat, existing.lon);
     assert.ok(dExt >= 250, `${id} vs ${existing.id}: external clearance ${dExt.toFixed(1)} m < 250 m`);
   }

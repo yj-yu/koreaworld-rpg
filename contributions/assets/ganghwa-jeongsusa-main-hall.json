@@ -1,0 +1,19 @@
+{
+  "id": "ganghwa-jeongsusa-main-hall",
+  "kind": "landmark",
+  "name": "Main Hall of Jeongsusa Temple, Ganghwa (강화 정수사 법당)",
+  "files": [
+    "models/heroes/ganghwa-jeongsusa-main-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.445354,
+    37.607823
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0001610000000|23, compared by eye with its official photographs. Documented: hall of 1423 repaired in 1689, three bays by four, gable roof, brackets on the columns only and different in front and behind, because the front row with the porch was added later, middle doors carved with flowers in vases. Also documented (https://encykorea.aks.ac.kr/Article/E0050456): base of long stones in courses, natural foundation stones, grid lattice doors in the side bays. Place, heading and the 12.5 by 12 m of the roof follow the mapped outline, which is almost square; the front is taken to be the side that looks down the slope to the south. From the photographs by eye: red wind boards, white side walls, dark verse boards, side bays with one leaf folded out, porch floor on stones, white mortar at the ridge ends, tall base of hewn granite with a flight at its left end, a flight on the right below, rock behind. The flowers are a free drawing, not a copy of the carving. Estimated: bay widths, heights, depth of the porch, rear wall, the bank below the base."
+}

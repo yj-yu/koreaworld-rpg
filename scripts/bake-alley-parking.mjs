@@ -2,7 +2,7 @@
 // 골목,동네길 길가 주차 차량 자리 (청크 도로선 c3 tertiary, c4 동네길과 c5 골목 폭 5m 이상, OSM ODbL에서 절차적 추정).
 // 실제 주차 위치 데이터는 없어서 한쪽 길가에 5.8m 간격으로 자리를 잡고 일부를 비운다(추정 배치, 실측 아님).
 // 교차로(다른 도로선 가까이), 다리, 건물 안에 걸리는 자리와 주차 금지 구역(교차로 횡단보도,정지선 판, 횡단보도 앞뒤 10 m, 모퉁이 5 m,
-// scripts/lib/parking-clear.mjs)은 뺀다. 교통 AI가 달리는 간선(c0~c2)에는 세우지 않는다.
+// 지상 보행로와 계단 폭, scripts/lib/parking-clear.mjs)은 뺀다. 교통 AI가 달리는 간선(c0~c2)에는 세우지 않는다.
 // 출력: public/data/parking/p_{X}_{Z}.bin, 2km 타일(청크 4x4), 'ALPK' u32 + count u32 + count x (u16 x, u16 z (0.05m, 타일 원점 기준), u8 yaw(256분할), u8 차종)
 // 차종: 0 sedan 1 sedan_l 2 suv 3 suv_mid 4 kcar_box 5 ev 6 truck. 청크를 다시 만들면 다시 돌린다.
 // Usage: node scripts/bake-alley-parking.mjs
@@ -23,7 +23,7 @@ for (const f of fs.readdirSync(CHK)) {
   const raw = fs.readFileSync(path.join(CHK, f));
   chunks.set(m[1] + ',' + m[2], decodeChunk(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)));
 }
-// 주차 금지 구역(교차로 횡단보도,정지선 판, 횡단보도 앞뒤 10 m, 모퉁이 5 m), scripts/lib/parking-clear.mjs
+// 주차 금지 구역(교차로 횡단보도,정지선 판, 횡단보도 앞뒤 10 m, 모퉁이 5 m, 지상 보행로와 계단 폭), scripts/lib/parking-clear.mjs
 const XWB = path.join(ROOT, 'public/data/seoul-crossings.bin'), clear = parkingClearZones([...chunks.values()].map(d => d.roads), fs.existsSync(XWB) ? fs.readFileSync(XWB) : null);
 // 가게 앞(상가정보 점 public/chunks/s_*.json, 좌표는 이미 세계 좌표라 청크 원점을 더하지 않는다)이 차 옆 10 m 안, 길이 방향 반 차 + 1 m 안이면 비운다: 손님,배달 오토바이가 서는 자리
 const shopG = new Map();

@@ -1,0 +1,88 @@
+{
+ "hero": {
+  "id": "gimcheon-high-school-main-hall",
+  "name": "김천고등학교 본관",
+  "gu": "김천",
+  "lat": 36.122432,
+  "lon": 128.092713,
+  "h": 12.3,
+  "exclusionRadius": 37,
+  "exclusionOutline": [
+   [
+    33.44,
+    2.11
+   ],
+   [
+    -32.15,
+    9.42
+   ],
+   [
+    -33.94,
+    -6.58
+   ],
+   [
+    -14.56,
+    -8.74
+   ],
+   [
+    -16.96,
+    -30.31
+   ],
+   [
+    13.35,
+    -33.69
+   ],
+   [
+    15.75,
+    -12.12
+   ],
+   [
+    31.66,
+    -13.89
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 80.73,
+ "meta": {
+  "id": "gimcheon-high-school-main-hall",
+  "r": 38,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/gimcheon-high-school-main-hall.glb",
+  "ry": 3.2526,
+  "coll": [
+   [
+    -32.5,
+    32.5,
+    -5.3,
+    5.3,
+    8.75
+   ],
+   [
+    -9.7,
+    11.7,
+    22.5,
+    27.4,
+    1.5
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.122432,
+  128.092713,
+  40,
+  "실제 건물 김천고등학교 본관"
+ ],
+ "i18n": {
+  "김천고등학교 본관": "Gimcheon High School Main Hall",
+  "김천": "Gimcheon"
+ }
+}

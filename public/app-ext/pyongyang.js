@@ -4,8 +4,12 @@ const { sin, cos, PI } = Math;
 const size = 256;
 function paint(THREE, lamps, regional, station, art, ink) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size*4;
+  // Small, purpose-drawn signs can opt into a 64 px cell. Their paint
+  // commands and packed UVs still use the original sheet coordinates.
+  const scale=ink?.compact===true ? .25 : 1;
+  canvas.width = canvas.height = size*4*scale;
   const g = canvas.getContext('2d');
+  if(scale!==1)g.scale(scale,scale);
   const fill = (x,y,w,h,c) => { g.fillStyle=c; g.fillRect(x,y,w,h); };
   const circle = (x,y,r,c) => {
     g.beginPath(); g.arc(x,y,r,0,2*PI); g.fillStyle=c; g.fill();
@@ -487,6 +491,8 @@ export function decoder(T,buf) {
       g.addGroup(shine,count-shine,1);
     }
     g.computeBoundingSphere();
+    // Nobody else holds these arrays: once the card and the disk have the numbers they are emptied (src/spent.js giveUp)
+    for(const a of Object.values(g.attributes))if('_a' in a)a._own=a._a;
     return g;
   }
   return { directory, geo };
@@ -853,6 +859,8 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
         p.level=level;p.flowing=flowing;p.day=day;
         if(p.mesh) {
           group.remove(p.mesh);
+          // geo() made this shape for this mesh alone: its numbers leave memory now instead of waiting for the browser's clean up
+          globalThis.__koopRest?.discard?.(p.mesh.geometry);
           p.mesh.geometry.dispose();
           for(const part of p.mesh.children)part.geometry?.dispose();
           p.mesh.customDepthMaterial?.dispose();

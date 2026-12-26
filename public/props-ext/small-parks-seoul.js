@@ -21,7 +21,13 @@ export const OPEN_LAWN = new Set(['서울광장', '서울시립 남서울미술�
 // In order: pond of Changgyeonggung, forecourt of Changdeokgung, Unhyeongung, Munmyo, the altar Hwangudan, the shrine of Dongmyo, the plaza of Sungnyemun (sand and lawn: public/sites/namdaemun-alleys-plaza.js),
 // the level plaza before the Shinsegae main store (public/sites/shinsegae-square.js).
 const HERITAGE = [[1474, -1712], [1220, -1282], [804, -1079], [1505, -2100], [140, 166], [3555, -722], [-253, 763.5], [246.5, 566.5]];
-export const isSmallPark = p => !OPEN_LAWN.has(p.nm) && !HERITAGE.some(([x, z]) => Math.hypot((p.x0 + p.x1) / 2 - x, (p.z0 + p.z1) / 2 - z) < 5);
+// A plain loop: this runs for every park of the city whenever the list near the player is laid out again, and must leave nothing behind for the collector.
+export const isSmallPark = p => {
+  if (OPEN_LAWN.has(p.nm)) return false;
+  const cx = (p.x0 + p.x1) / 2, cz = (p.z0 + p.z1) / 2;
+  for (let i = 0; i < HERITAGE.length; i++) if (Math.hypot(cx - HERITAGE[i][0], cz - HERITAGE[i][1]) < 5) return false;
+  return true;
+};
 const R = 380, MAXB = 9000;
 export const area = P => { let a = 0; for (let i = 0, n = P.length / 2, j = n - 1; i < n; j = i++) a += P[j * 2] * P[i * 2 + 1] - P[i * 2] * P[j * 2 + 1]; return Math.abs(a) / 2; };
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); return Math.hypot(ax + dx * t - x, az + dz * t - z); };

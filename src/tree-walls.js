@@ -24,20 +24,37 @@ export function wallAt(x, z, P) {
 // tile can be spread over frames. Returns the array, shorter when trees were dropped.
 export function* fitTreesToWalls(a, buildings) {
   if (!a?.length || !buildings?.length) return a;
-  const cells = new Map(), key = (i, j) => i * 65536 + j;
+  // Dense city blocks can have hundreds of buildings and just one tree.
+  // For a handful of trunks, keep only nearby walls in their original order.
+  // Include a full step away from a wall for the second lookup in a narrow gap.
+  const few = a.length <= 8 * 16 ? [] : null;
+  const cells = few ? null : new Map(), key = (i, j) => i * 65536 + j;
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  if (few) {
+    for (let i = 12; i < a.length; i += 16) {
+      x0 = Math.min(x0, a[i]); x1 = Math.max(x1, a[i]);
+      z0 = Math.min(z0, a[i + 2]); z1 = Math.max(z1, a[i + 2]);
+    }
+    x0 -= REACH + GAP; x1 += REACH + GAP;
+    z0 -= REACH + GAP; z1 += REACH + GAP;
+  }
   let work = 0, out = 0;
   for (const b of buildings) {
     if (!b.pts || b.pts.length < 6 || b.tank || b.ledge || b.bx !== undefined) continue;
-    for (let i = Math.floor((b.x0 - REACH) / CELL); i <= Math.floor((b.x1 + REACH) / CELL); i++)
-      for (let j = Math.floor((b.z0 - REACH) / CELL); j <= Math.floor((b.z1 + REACH) / CELL); j++) {
-        const k = key(i, j), c = cells.get(k);
-        if (c) c.push(b); else cells.set(k, [b]);
-      }
+    if (few) {
+      if (b.x1 >= x0 && b.x0 <= x1 && b.z1 >= z0 && b.z0 <= z1) few.push(b);
+    } else {
+      for (let i = Math.floor((b.x0 - REACH) / CELL); i <= Math.floor((b.x1 + REACH) / CELL); i++)
+        for (let j = Math.floor((b.z0 - REACH) / CELL); j <= Math.floor((b.z1 + REACH) / CELL); j++) {
+          const k = key(i, j), c = cells.get(k);
+          if (c) c.push(b); else cells.set(k, [b]);
+        }
+    }
     if (!(++work & 63)) yield;
   }
   const nearest = (x, z) => {
     let w = null;
-    for (const b of cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) || []) {
+    for (const b of few || cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) || []) {
       if (x < b.x0 - REACH || x > b.x1 + REACH || z < b.z0 - REACH || z > b.z1 + REACH) continue;
       const q = wallAt(x, z, b.pts);
       if (!w || q[0] < w[0]) w = q;

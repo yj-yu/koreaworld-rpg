@@ -12,10 +12,12 @@ import { createScenery as parking } from '../public/app-ext/north-cycle-parking.
 import { createScenery as guide } from '../public/app-ext/north-koryo-map.js';
 import { createScenery as mail } from '../public/app-ext/north-postboxes.js';
 import { createScenery as furrows } from '../public/app-ext/north-furrows.js';
+import { createScenery as apples } from '../public/app-ext/north-kosan.js';
+import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-gardens.js';
 import { createScenery as yard } from '../public/app-ext/north-yard.js';
 import { createScenery as hut } from '../public/app-ext/north-chimchon.js';
 import { createCrossings } from '../public/props-ext/level-crossings.js';
-import { chimchon, stockyard, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { chimchon, stockyard, kitchenGardens, kosan, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -69,7 +71,7 @@ try{
   await world.readyP;
   assert.equal(world.north,null);
   await world.enableNorth();
-  const points=[...kioskSites,...posterSites,...cycleLots,...postBoxes,...museumPlan,chimchon,stockyard].map(p=>[p.x,p.z]);
+  const points=[...kioskSites,...posterSites,...cycleLots,...postBoxes,...museumPlan,chimchon,stockyard,kitchenGardens,kosan].map(p=>[p.x,p.z]);
   points.push([chimchon.x,chimchon.z+120]);
   const {collider,surfaceAt,heightAt,coverAt,trees,roadsOfChunk}=await streetSampler(world,manifest,points);
   const context={
@@ -646,12 +648,148 @@ try{
     assert.equal(scene.children.length,0);
     console.log('[PASS] Gyenam yard',tris,'triangles',bytes,'bytes, foot contact, lane, weathering, reduced motion, release');
   }
+  {
+    const create=(terrain=world.north.terrain)=>beds({T,scene,terrain,sites:[kitchenGardens],collider});
+    const display=create();
+    await display.ready;
+    assert.equal(scene.children.length,1);
+    const {tris,bytes,getReleased}=measure(scene);
+    const {geometry,material}=scene.children[0];
+    assert.ok(tris<=20000&&bytes<1.55e6);
+    assert.ok(material.map.version>0&&material.alphaTest>0);
+    const at=k=>display.watch(()=>({k}));
+    at('bare');
+    const cut=geometry.drawRange.count;
+    assert.ok(cut>0&&cut<geometry.index.count);
+    at('spring');assert.equal(geometry.drawRange.count,cut);
+    at('summer');assert.equal(geometry.drawRange.count,geometry.index.count);
+    assert.equal(plots.length,29);
+    assert.equal(collider.extra.length,base+6*plots.length);
+    for(const [id,x,z,angle,h,d,right=6.21] of plots){
+      const t=angle*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
+      const point=(u,v)=>[x-100000+c*u-s*(h+v),z-157800+s*u+c*(h+v)];
+      const hit=(u,v,r=.35)=>{
+        const [x,z]=point(u,v);
+        return collider.push({x,z},r,heightAt(x,z)+.42);
+      };
+      assert.ok(hit(-1,-1),'House behind plot '+id);
+      assert.ok(hit(-4.99,d)&&hit(right*.46,d),'Fence '+id);
+      assert.ok(hit(-6.21,d/2)&&hit(right,d/2),'Return '+id);
+      // Leave room for the steps, the opened gates and the tree outside
+      // w1248926337. Use the ground and pavement of the packed game.
+      for(let v=.43;v<=d+.54;v+=.11){
+        const u=-1.65-.55*Math.min(1,v/d);
+        assert.ok(!hit(u,v,.4),'Gate '+id);
+        const [x,z]=point(u,v);
+        assert.ok(trees.every(([a,b])=>Math.hypot(x-a,z-b)>.61));
+      }
+      for(let i=0;i<=48;i++)for(const v of [d/2,d]){
+        const u=-6.21+(right+6.21)*i/48;
+        const [x,z]=point(u,v);
+        assert.notEqual(coverAt(x,z),3);
+        assert.ok(surfaceAt(x,z)-heightAt(x,z)<.011,'Kerb '+id);
+      }
+    }
+    display.dispose();display.dispose();
+    assert.equal(getReleased(),3);
+    assert.equal(collider.extra.length,base);
+    assert.equal(scene.children.length,0);
+    let resolve;
+    const late=create(()=>new Promise(done=>{resolve=done;}));
+    late.dispose();resolve(null);await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Jangchon',plots.length,'gates',tris,'triangles',bytes,'bytes');
+  }
+  {
+    const {x,z,angle}=kosan,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const point=(u,v)=>[x+u*c-v*s,z+u*s+v*c];
+    const label='고산과수종합농장';
+    const place=world.north.places.find(p=>p.name===label);
+    assert.equal(place?.en,'Kosan Combined Fruit Farm');
+    assert.ok(Math.hypot(place.x-x,place.z-z)<.01);
+    const [px,pz,yaw]=world.north.view(label,x,z),[u,v]=point(9.4,13.34);
+    assert.ok(Math.hypot(px-u,pz-v)<.01);
+    assert.ok(Math.abs(yaw+63.158*Math.PI/180)<.001);
+    assert.ok(!collider.push({x:px,z:pz},.55,surfaceAt(px,pz)+.5));
+    const create=(terrain=world.north.terrain)=>apples({T,scene,terrain,sites:[kosan],collider});
+    const grove=create();
+    const season=()=>({k:'autumn',a:.05});
+    grove.watch(season);
+    await grove.ready;
+    assert.equal(scene.children.length,1);
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(tris<20000&&bytes<2e6);
+    const {material:{map},geometry}=scene.children[0];
+    assert.equal(geometry.drawRange.count,geometry.index.count);
+    assert.equal(collider.extra.length,base+67);
+    const autumn=map.image.data.slice(),version=map.version;
+    grove.watch(season);
+    assert.equal(map.version,version,'No repaint on the next frame');
+    const layers=[];
+    for(const k of ['spring','summer','bare']){
+      grove.watch(()=>({k}),Date.UTC(2026,6,9));
+      assert.ok(geometry.drawRange.count<geometry.index.count);
+      assert.notDeepEqual(map.image.data,autumn);
+      for(const layer of layers)assert.notDeepEqual(map.image.data,layer);
+      layers.push(map.image.data.slice());
+    }
+    const winter=geometry.drawRange.count/3;
+    grove.watch(()=>({k:'summer'}),Date.UTC(2026,8,20));
+    assert.deepEqual(map.image.data,autumn);
+    grove.watch(season);
+    assert.deepEqual(map.image.data,autumn);
+    assert.equal(geometry.drawRange.count,geometry.index.count);
+    const blocked=(u,v)=>{
+      const [x,z]=point(u,v);
+      return !!collider.push({x,z},.35,heightAt(x,z)+.5);
+    };
+    for(let i=-99;i<=99;i+=.5)for(const d of [-4.5,0,4.5]){
+      assert.ok(!blocked(i,d)&&!blocked(d,i),'Open crossing '+[i,d]);
+    }
+    for(const f of [-1,1])for(const g of [-1,1])for(let j=0;j<16;j++){
+      const u=f*(11.46+4.47*j);
+      for(let v=16;v<85;v+=2){
+        const [x,z]=point(u,v*g);
+        assert.equal(coverAt(x,z),11,'Arable land');
+        assert.ok(surfaceAt(x,z)-heightAt(x,z)<.011);
+        assert.ok(blocked(u,v*g),'Posts '+[f,g,j,v]);
+        assert.ok(!blocked(u+f*2.2,v*g),'Aisle '+[f,g,j,v]);
+      }
+    }
+    for(const p of [[13.46,11.5],[13.46,8.8],[11.49,9.6],[16.29,9.08]])assert.ok(blocked(...p));
+    for(const p of [[9.4,13.34],[14.85,9.1],[13.45,13.08]])assert.ok(!blocked(...p));
+    grove.dispose();grove.dispose();
+    assert.equal(getReleased(),3);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    let resolve;
+    const late=create(()=>new Promise(r=>{resolve=r;}));
+    late.dispose();resolve(null);await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Kosan 64 rows',tris,'triangles',winter,'winter',bytes,'bytes');
+  }
   // Leave while building the case or painting a sheet. A later frame
   // resuming the job must not attach the previous district's displays.
   const work=globalThis.__koopWork;
   try{
     let task;
     globalThis.__koopWork={run(job){task=job;}};
+    const orchardTask=apples({T,scene,collider,terrain:world.north.terrain,sites:[kosan]});
+    await orchardTask.ready;
+    for(let i=0;i<8;i++)assert.ok(!task.next().done);
+    orchardTask.dispose();
+    assert.ok(task.next().done);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const plotsTask=beds({T,scene,collider,terrain:world.north.terrain,sites:[kitchenGardens]});
+    await plotsTask.ready;
+    for(let i=0;i<11;i++)assert.ok(!task.next().done);
+    plotsTask.dispose();
+    assert.ok(task.next().done);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
     const yardTask=yard({T,scene,collider,terrain:world.north.terrain,sites:[stockyard]});
     await yardTask.ready;
     for(let i=0;i<4;i++)assert.ok(!task.next().done);

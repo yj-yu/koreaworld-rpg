@@ -1,0 +1,19 @@
+{
+  "id": "gumi-daedunsa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Daedunsa Temple, Gumi (구미 대둔사 대웅전)",
+  "files": [
+    "models/heroes/gumi-daedunsa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.24191,
+    36.336037
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0019450000000|37, compared by eye with its official photographs. Documented: three bays by three, 65.97 m2, hip and gable roof, brackets between the columns, base of long dressed stones on a tall stone wall in front with granite steps in the middle, round columns on natural stones, eight sided props under the four corners. Also documented (https://encykorea.aks.ac.kr/Article/E0014299): the hall faces east; four bracket steps, tongues that turn up and carry lotus buds, dragon heads. The map has no outline of the hall: it stands on the official point, turned to the east with the slope, with bay widths chosen to give the official area. From the photographs by eye: pale lattice doors, three leaves at the sides and four in the middle, red brown columns, brackets whose paint has faded to ochre, cream board, planted strip with junipers, notice board. Estimated: heights, two sets in every front bay and one elsewhere, side and rear walls, which columns carry the dragon heads, height of the walls on the steep ground."
+}

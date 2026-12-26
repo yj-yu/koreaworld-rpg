@@ -57,14 +57,19 @@ for (const [la, lo] of [[37.4985, 127.0274], [37.5704, 126.9831], [37.5519, 126.
   }
   assert.equal(b._g.size, 1); assert.equal(c._g.size, 1); assert.equal(c._pg.size, 0);
   // A tile that leaves: the collider hands back the pack it had, and the streamer empties it.
+  const grid = b._g.get(b._nk(key)); assert.ok(grid?.S?.length > 0, 'a finished grid knows its list of corners');
   b.setRoad(key, null); assert.equal(b._was, msg.road); assert.equal(b._g.size, 0);
+  assert.equal(grid.S.length, 0, 'the corners of a dropped grid go back at once');
   c.setRoad(key, msg.road, msg.roadSegs); assert.equal(c._was, null, 'the same pack again is not handed back');
   for (const cl of ga.values()) walls += cl.w.length / 8;
   tiles++; cells += ga.size; for (const cl of ga.values()) corners += cl.s.length;
 }
 assert.ok(tiles === 3 && corners > 1e5 && walls > 100);
 const src = readFileSync(new URL('../src/streamer.js', import.meta.url), 'utf8');
-assert.ok(src.includes("drop(collider._was, [...TILE, 'packed'])"), 'a tile that leaves gives its road arrays back at once');
+assert.ok(src.includes("drop(collider._was, ROAD_PACK); collider._was = null;") && src.includes("const ROAD_PACK = [...TILE, 'packed'];"), 'a tile that leaves gives its road arrays back at once');
+// A tile that changes its level of detail: the arrays go when the old picture is taken away, or at once when it is not kept on screen.
+assert.ok(src.includes("if (prev && cur.back === prev) (prev.group || prev.mesh).userData.roadWas = was; else drop(was, ROAD_PACK);"), 'a replaced tile gives its road arrays back');
+assert.ok(src.includes("if (was) { g.userData.roadWas = null; queueMicrotask(() => drop(was, ROAD_PACK)); }"), 'the old picture hands the arrays back after it is disposed');
 assert.ok(/if \(!\(vel && vel\.x \* vel\.x \+ vel\.z \* vel\.z > 3600 && pos\.y - heightAt\(pos\.x, pos\.z\) > 40\)\) collider\.warm\(/.test(src), 'no road grids are warmed from the air');
 assert.ok(!/cl\.s\.push\(/.test(src), 'no list per cell grows by pushing');
 console.log(`[PASS] road grid lists: ${tiles} tiles, ${cells} cells, ${corners} corners, ${walls} kerb walls, whole and sliced as the plain way`);

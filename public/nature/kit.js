@@ -16,12 +16,12 @@ export function sculpt() {
   const S = {
     get tris() { return P.length / 9; },
     at(x, y, z, yaw = 0) { ox = x; oy = y; oz = z; s = sin(yaw); c = cos(yaw); return S; },
-    // flat things lying on the ground get the street light fill of the ground at night (ground 1); lamps and lit panels glow at night (glow 0..1). w: grass moves in the wind, fully at w metres over its foot
+    // flat things lying on the ground get the street light fill of the ground at night (ground 1); lamps and lit panels glow at night (glow 0..1). w: grass moves in the wind, fully at w metres over its foot; cloth: w(point) gives the share itself
     mark(g = 0, l = 0, w = 0) { ground = g; glow = l; sway = w; return S; },
     // counter clockwise seen from outside; n: normals per corner for smooth shading
     tri(a, b, d, col, n = null) {
       const f = n || (q => [q, q, q])(norm(cross(sub(b, a), sub(d, a))));
-      [a, b, d].forEach((p, i) => { P.push(...w(p)); N.push(...wn(f[i])); for (const v of col) C.push(v ** 2.2); K.push(ground, glow, sway ? max(0, min(1, p[1] / sway)) ** 2 : 0); });
+      [a, b, d].forEach((p, i) => { P.push(...w(p)); N.push(...wn(f[i])); for (const v of col) C.push(v ** 2.2); K.push(ground, glow, typeof sway === 'function' ? sway(p) : sway ? max(0, min(1, p[1] / sway)) ** 2 : 0); });
       return S;
     },
     quad(a, b, d, e, col, n = null) { S.tri(a, b, d, col, n && [n[0], n[1], n[2]]); return S.tri(a, d, e, col, n && [n[0], n[2], n[3]]); },

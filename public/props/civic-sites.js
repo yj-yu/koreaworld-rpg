@@ -51,12 +51,16 @@ export function make(L) {
   const OSM_BY = new Map();
   for (const e of [...CIVIC_OSM, ...CIVIC_EXTRA]) { const k = Mfloor(e[0] / 500) + ',' + Mfloor(e[1] / 500); (OSM_BY.get(k) || OSM_BY.set(k, []).get(k)).push(e); }
   const osmOf = (tx, tz) => OSM_BY.get(tx + ',' + tz) || [];
+  // community centres and hospitals of the nationwide point tiles, fetched for the 16 km tile of the chunk only (no tile, no points: [])
+  const civicOf = (tx, tz) => import('../lib/civic-kr.js').then(m => m.sitesOfChunk(tx, tz)).catch(() => []);
   // signs: [[x, z, 0, cat, name]], osm: [[x, z, 관공서 1|0, 낱말]](이름 표지보다 먼저), rd(x, z, pad, hi), H(x, z)
-  function placeSites({ coll: list, signs, osm, rd, H }) {
+  function placeSites({ coll: list, signs, osm, est, rd, H }) {
     const out = [], used = new Set(), B = list.filter(b => isBldg(b) && b.pts?.length >= 6), sites = [];
     const inB = (x, z) => B.some(o => x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && pip(x, z, o.pts));
     const free = (x, z, hi = 6, pad = 0.3) => !inB(x, z) && !rd(x, z, pad, hi);
-    const cand = [...(osm || []).map(([x, z, of, w]) => [x, z, { office: !!of, w, osm: true }]), ...(signs || []).map(sg => [sg[0], sg[1], kindOf(sg[4], sg[3])])];
+    // est: nationwide points without a name (public/lib/civic-kr-core.js siteRows, the sign word is an estimate), after the named signs so that a real name wins
+    const spot = ([x, z, of, w]) => [x, z, { office: !!of, w, osm: true }];
+    const cand = [...(osm || []).map(spot), ...(signs || []).map(sg => [sg[0], sg[1], kindOf(sg[4], sg[3])]), ...(est || []).map(spot)];
     for (const [px, pz, k] of cand) {
       if (!k) continue;
       let b = B.find(o => pip(px, pz, o.pts));
@@ -241,9 +245,9 @@ export function make(L) {
         if (poi.get(k)?.ctx === ctx) continue;
         const e = { ctx, items: null };
         poi.set(k, e);
-        kr.buildChunk(ctx.tx, ctx.tz).then(r => {
+        Promise.all([kr.buildChunk(ctx.tx, ctx.tz), civicOf(ctx.tx, ctx.tz)]).then(([r, est]) => {
           if (gone || poi.get(k) !== e) return;
-          e.items = placeSites({ coll: ctx.coll, signs: r?.signs, osm: osmOf(ctx.tx, ctx.tz), rd: ctx.rd, H: ctx.H });
+          e.items = placeSites({ coll: ctx.coll, signs: r?.signs, osm: osmOf(ctx.tx, ctx.tz), est, rd: ctx.rd, H: ctx.H });
           if (e.items.length) draw(last);
         }, () => { e.items = []; });
       }

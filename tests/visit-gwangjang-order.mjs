@@ -1,0 +1,56 @@
+// Releasing the table during order animation or wallet loading cancels this order only.
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { create } from '../public/visit/gwangjang.js';
+import { makeKit } from '../public/visit/kit.js';
+import { interruptVisitors } from '../public/lib/visitor.js';
+const old = [globalThis.__game,globalThis.__god,globalThis.document,globalThis.setTimeout];
+const canvas = new Proxy({ measureText:() => ({width:100}) }, { get:(o,k) => o[k] ?? (() => {}) });
+const scene = new THREE.Scene(), pos = new THREE.Vector3(), footprint = [];
+const st = { pos, mode:'walk', yaw:0, walkPhase:0 }, keys = new Set();
+let debit = 0, fire, delay, checks = 0;
+const wallet = { stats:() => ({ won:50000 }), addWon:n => { debit -= n; } };
+try {
+  const speech = new Set(), styles = new Map();
+  globalThis.document = {
+    getElementById:id => styles.get(id),
+    head:{ append:el => styles.set(el.id,el) }, body:{ append:el => speech.add(el) },
+    createElement:() => ({ getContext:() => canvas, setAttribute() {}, remove() { speech.delete(this); } }),
+  };
+  globalThis.__god = {s:{}, sv(){}};
+  globalThis.setTimeout = (f,ms) => ms === 450 ? (fire=f) : ms === 6 ? queueMicrotask(f) : old[3](f, ms);
+  globalThis.__game = { st, keys, scene, streamer:{ collider:{extra:footprint} }, heightAt:() => 0, surfaceAt:() => 0,
+    ensureQuests() { checks++; return delay?.promise ?? Promise.resolve(wallet); } };
+  await import('../public/street/encounters.js');
+  const K = makeKit({ THREE, scene, place:{id:'gwangjang'} }), m = create(K), s = m.stalls[0];
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(m.mesh); assert.equal(footprint.length,m.stalls.length);
+  function enter() {
+    pos.set(s.x,0,s.z + 1.6); m.sit(0);
+    for (let i = 0; i < 80 && !st.seat.on; i++) st.seat(.1);
+    assert.ok(st.seat.on);
+  }
+  function leave() {
+    keys.add('KeyW');
+    for (let i = 0; st.seat && i < 8; i++) st.seat(.1);
+    keys.clear(); assert.equal(st.seat,null);
+  }
+  enter();
+  delay = Promise.withResolvers();
+  const late = m.order(0); fire(); await Promise.resolve(); assert.equal(checks,1);
+  leave(); delay.resolve(wallet); await late;
+  assert.equal(debit,0); assert.equal(m.state.meal,null);
+  enter(); const oldOrder = m.order(0); leave(); enter(); fire(); await oldOrder;
+  assert.equal(debit,0); assert.equal(m.state.meal,null);
+  const interrupted = m.order(0); interruptVisitors(st); fire(); await interrupted;
+  assert.equal(debit,0); assert.equal(checks,1);
+  const fresh = m.order(0); fire(); await fresh;
+  assert.equal(debit,5000); assert.equal(m.state.meal.f,'sundae');
+  assert.ok(speech.size > 0);
+  m.dispose(); K.clear();
+  assert.equal(speech.size,0);
+  assert.equal(st.seat,null); assert.equal(scene.children.length,0);
+  assert.equal(footprint.length,0);
+} finally {
+  [globalThis.__game,globalThis.__god,globalThis.document,globalThis.setTimeout] = old;
+}

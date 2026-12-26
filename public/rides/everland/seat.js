@@ -1,16 +1,16 @@
 // Getting on, the ride itself and getting off. The player holds a seat of the ride (st.seat) and sees through the rider's eyes (st.airView).
 import { atSeat, releaseSeat } from '../visit.js';
-import { SIT } from '../visitors.js';
+import { SIT } from '../passengers.js';
 const { hypot, sin, cos, atan2, PI, min, max, ceil, abs } = Math;
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'], EYE = .72; // the rider's eyes above the seat (estimate)
 
 /** @param host { THREE, g, say, park, gateOf, ticket, riders, now(kind), start(kind): a run by the player's own power, pose(kind), seat(kind, i) -> { p, q } } */
-export function createSeat({ THREE, g, say, park, gateOf, ticket, riders, now, start, pose, seat, signal }) {
+export function createSeat({ THREE, g, say, park, gateOf, ticket, riders, now, start, pose, seat, signal, landing }) {
   let ride = null, told = 0;
   const look = new THREE.Vector3(), eye = new THREE.Vector3(), face = new THREE.Vector3(), U = new THREE.Vector3();
   function leave(note) {
     const r = ride; if (!r) return; ride = null;
-    releaseSeat(g(), r);
+    releaseSeat(g(), r, landing);
     if (note) say(note);
   }
   async function board(kind, allowed = () => true) {

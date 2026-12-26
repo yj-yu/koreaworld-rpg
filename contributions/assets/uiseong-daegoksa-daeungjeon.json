@@ -1,0 +1,19 @@
+{
+  "id": "uiseong-daegoksa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Daegoksa Temple, Uiseong (의성 대곡사 대웅전)",
+  "files": [
+    "models/heroes/uiseong-daegoksa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.377172,
+    36.490146
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0018310000000|37, compared by eye with its official photographs. Documented: rebuilt in 1687, three bays by two with the same column spacing on all sides, three bracket steps with two sets between the columns, plain timber with little ornament, side and rear walls with upright studs and no middle rail, a rear window parted by a post. Also documented (https://encykorea.aks.ac.kr/Article/E0014019): the hall faces east, base of long stones (two courses in the source, more here where the ground falls away in front), tongues that turn up, four leaves in the middle bay and three at the sides, hip and gable roof. The slate tower before it is 1.8 m tall on a base of 0.55 m with twelve roof slabs (https://dh.aks.ac.kr/~heritage/wiki, 의성 대곡사 다층석탑). Place, heading and the bays of 3.8 m follow the mapped outline of 11.5 by 7.5 m, read as the walls. From the photographs by eye: bare timber, pointed white plaster between the sets, middle leaves folded back, weathered board without legible letters, broken figures on the ridge ends, thin props, flower jars, notice boards. Estimated: heights, depth of the eaves, the small doors at the sides and behind."
+}

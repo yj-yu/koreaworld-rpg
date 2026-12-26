@@ -5,6 +5,8 @@
 //   Where: the lane is 자하문로15길 (OpenStreetMap contributors, ODbL). Desk and tables stand in the lane as they do while the market's hall is being renovated
 //   (autumn 2026 to January 2027, a visitor's notes). Which shop stands where, sizes, arches and signs are estimates after free
 //   photographs, and no shop's own name is shown. Rules, hours and coins: market-food-core.js. One mesh, a small second one while something is in the hand.
+import { visitor } from '../lib/visitor.js';
+import { pause } from './pause.js';
 import * as R from './market-food-core.js';
 import { sheet, paint, builder, hand, takeSeat, chopsticks, crowd, solids, block, voices, route, chance, nightOf, smooth, cue, won, PIC, signUv, cellUv } from './market-table.js';
 
@@ -31,7 +33,7 @@ export function create(K) {
   const own = (s, x, z) => { const a = x - s.x, b = z - s.z, f = face(s), c = cos(f), n = sin(f); return [c * a - n * b, n * a + c * b]; };
   const day = () => K.kst().toISOString().slice(0, 10), box = () => K.kept.box;
   { const b = K.kept.box; if (b && b.day !== day()) { b.food = []; b.day = day(); if (!b.coins) delete K.kept.box; } }
-  const pause = () => new Promise(r => setTimeout(r, 6)), CZ = HALF - .95;          // middle of the counters
+  const CZ = HALF - .95;          // middle of the counters
 
   function shop(T, s, food) {
     T.at(s.x, s.y, s.z, face(s)); const back = HALF - .06, i = s.i;
@@ -58,7 +60,7 @@ export function create(K) {
 
   async function build() {
     for (const s of [...shops, desk, ...tables]) s.y = K.ground(s.x, s.z); if (![...shops, desk, ...tables].every(s => Number.isFinite(s.y))) return false;
-    const T = builder(K); await pause(); for (const s of shops) shop(T, s, false); counter(T, false); for (const t of tables) bench(T, t);
+    const T = builder(K); if (!await pause(K.signal, 6)) return false; for (const s of shops) shop(T, s, false); counter(T, false); for (const t of tables) bench(T, t);
     // boards of the market across the lane, crates of the grocers in between
     for (const s of [A0, 74, A1 - 1]) { const p = lane.at(s); T.at(p.x, K.ground(p.x, p.z), p.z, p.yaw + PI / 2); T.sign(11, 0, 3.75, 0, 2.7, .54); for (const x of [-1.2, 1.2]) T.box(0x4d5a58, x, 4.02, 0, .02, 1.8, .02); }
     const stands = [], taken = (q, side, w) => [...SHOPS, [...DESK, ''], ...TABLES].some(([a, b]) => b === side && abs(a - q) < w);
@@ -76,7 +78,7 @@ export function create(K) {
       for (const s of [-1, 1]) { T.box(0x4d5a58, s * 1.95, 4.0, 0, .12, 2.0, .12).box(0x4d5a58, s * 1.0, 6.35, 0, 2.35, .12, .12, { rz: -s * .56 }); for (let k = 0; k < 3; k++) T.box(0x4d5a58, s * (.5 + k * .5), 4.2, 0, .04, 2.6 - k * .36, .04); } T.box(0x4d5a58, 0, 5.75, 0, 3.9, .08, .08).sign(11, 0, 4.72, 0, 3.4, .86); }
     // hanging lamps with dark shades along the middle
     for (let s = A0 + 6.75; s < A1; s += LAMPS) { const p = lane.at(s), y = K.ground(p.x, p.z); T.at(p.x, y, p.z, p.yaw); T.bulb(0, 3.35, 0, 2.5, .07).ring(0x23282a, 0, 3.38, 0, .24, .04, .2, 8); }
-    await pause(); const mark = T.S.triangles * 3; await pause(); for (const s of shops) shop(T, s, true); counter(T, true); if (dead) return true;
+    if (!await pause(K.signal, 6)) return false; const mark = T.S.triangles * 3; if (!await pause(K.signal, 6)) return false; for (const s of shops) shop(T, s, true); counter(T, true); if (dead) return true;
     mesh = K.show(T.finish('visit-tongin', mat, mark));
     const wall = (s, w, z0, z1, h) => block([[-w, z0], [w, z0], [w, z1], [-w, z1]].map(([x, z]) => { const p = W(s, x, 0, z); return [p[0], p[2]]; }), s.y + h);
     unblock = solids([...shops.map(s => wall(s, 1.75, CZ - .33, CZ + .33, 1)), wall(desk, 1.55, CZ - .34, CZ + .34, 1), ...stands.map(q => wall(q, 1.55, HALF - .97, HALF - .15, .7)), ...tables.map(t => wall(t, .95, 1.0, 1.64, .75))]);
@@ -112,17 +114,28 @@ export function create(K) {
     const cost = R.SET * R.COIN; let ok = false; await reach(desk, -.75, TOP + .04, CZ - .1, { touch: () => { ok = true; } }); if (!ok || dead) return; if (!await K.pay(cost)) { K.say('돈이 모자라요. {n}원이 필요해요', { n: won(cost) }); return; }
     const b = K.kept.box ||= { ...R.newBox(), day: day() }; R.buyCoins(b); K.save(); clink(6); K.say('10,000원을 엽전 스무 냥으로 바꿨어요. 도시락 그릇도 받았어요'); talk.tell(desk.who, '가맹점 팻말이 있는 가게에서 엽전을 내고 담으세요. 드시고 남은 엽전은 바꿔 드려요.', 6);
   });
-  const back = one(async () => { let ok = false; await reach(desk, -.75, TOP + .04, CZ - .1, { touch: () => { ok = true; } }); const b = box(); if (!ok || !b || dead) return; const n = b.coins, w = R.giveBackCoins(b); if (!w) return; if (!b.food.some(f => f.left)) delete K.kept.box; K.save(); clink(n); await K.reward(0, w); K.say('남은 엽전 {k}냥을 {n}원으로 돌려받았어요', { k: n, n: won(w) }); });
+  const back = one(async () => {
+    const current = visitor(K), b = box(); if (!b || !current()) return;
+    let ok = false; await reach(desk, -.75, TOP + .04, CZ - .1, { touch: () => { ok = true; } });
+    if (!ok || !current() || box() !== b) return;
+    const n = b.coins, w = R.refund(b); if (!w) return;
+    // This is a cash refund. The quest manager rejects addXp(0, won).
+    const wallet = await G().ensureQuests?.().catch(() => null);
+    if (!current() || box() !== b || R.refund(b) !== w || !wallet?.addWon?.(w)) return;
+    R.giveBackCoins(b); if (!b.food.some(f => f.left)) delete K.kept.box;
+    K.save(); clink(n); cue('reward', .4);
+    K.say('남은 엽전 {k}냥을 {n}원으로 돌려받았어요', { k: n, n: won(w) });
+  });
   const choose = (s, id, x) => one(async () => {
     const b = box(), d = R.dish(id); let ok = false; if (!b) return; if (b.coins < d.coins || b.food.length >= R.SLOTS) { K.say(b.food.length >= R.SLOTS ? '도시락이 가득 찼어요. 자리에서 드세요' : '엽전이 모자라요. {k}냥이 필요해요', { k: d.coins }); return; }
-    await reach(s, x, TOP + .03, CZ - .22, { touch: () => { if (!R.putIn(b, id)) { ok = true; clink(d.coins); fly = { id, i: b.food.length - 1, t: -.35, from: W(s, x + .12, TOP + .16, CZ) }; K.save(); } } }); if (!ok || dead) return;
+    await reach(s, x, TOP + .03, CZ - .22, { touch: () => { if (!dead && box() === b && !R.putIn(b, id)) { ok = true; clink(d.coins); fly = { id, i: b.food.length - 1, t: -.35, from: W(s, x + .12, TOP + .16, CZ) }; K.save(); } } }); if (!ok || dead) return;
     talk.tell(s.who, ['두 냥, 고마워요!', '넉넉히 담았어요. 맛있게 드세요!', '엽전 받았어요. 따뜻할 때 드세요!'][d.coins === 2 ? 0 : 1 + (s.i || 0) % 2], 3.5); const n = b.coins; K.say(n >= R.cheapest && b.food.length < R.SLOTS ? '{name} {k}냥. 남은 엽전 {n}냥' : '{name} {k}냥. 이제 정자 쪽 자리에서 드세요', { name: L(d.name), k: d.coins, n });
   });
   const snack = s => one(async () => {
     const cost = s.d.coins * R.COIN; let ok = false; await reach(s, .35, TOP + .03, CZ - .22, { touch: () => { ok = true; } }); if (!ok || dead) return; if (!await K.pay(cost)) { K.say('돈이 모자라요. {n}원이 필요해요', { n: won(cost) }); return; }
     cue('card_pay', .4); plate = { id: s.id, left: 3 }; K.say('{name} 한 접시 {n}원', { name: L(s.d.name), n: won(cost) }); talk.tell(s.who, '이쑤시개로 콕 찍어 드세요!', 3);
   });
-  const nibble = one(async () => { const p = plate; if (!p) return; G().hands?.carry(null); carrying = 'x'; G().hands?.react('snack', { seconds: 2.9, side: 'R' }); await new Promise(r => setTimeout(r, 1500)); cue('switch', .1, undefined, undefined, { rate: 2.2 }); p.left--; await new Promise(r => setTimeout(r, 1300)); if (p.left <= 0 && plate === p) { plate = null; K.reward(8); K.say('따끈하게 잘 먹었어요'); } });
+  const nibble = one(async () => { const p = plate; if (!p) return; G().hands?.carry(null); carrying = 'x'; G().hands?.react('snack', { seconds: 2.9, side: 'R' }); if (!await pause(K.signal, 1500)) return; cue('switch', .1, undefined, undefined, { rate: 2.2 }); p.left--; if (!await pause(K.signal, 1300)) return; if (p.left <= 0 && plate === p) { plate = null; K.reward(8); K.say('따끈하게 잘 먹었어요'); } });
   function sit(t) {
     const p = W(t, 0, 0, .72), c = takeSeat({ x: p[0], y: t.y, z: p[2], yaw: face(t), h: .45, table: .742 }, { up: () => { seat = null; chop.reset(); const b = box(); if (b && b.food.length && !b.food.some(f => f.left)) { if (b.coins) b.food = []; else delete K.kept.box; K.save(); } }, ready: () => { G().st.camYaw = face(t) + PI; cue('kiosk_tap', .2, undefined, undefined, { rate: .7 }); } }); if (c) { G().hands?.carry(null); carrying = ''; seat = { t, c }; }
   }
@@ -155,7 +168,7 @@ export function create(K) {
     },
     step(dt) {
       if (dead || !mesh) return; U.t.value = (U.t.value + dt) % 1000; talk.step(dt); const P = G().st.pos;
-      if ((slow -= dt) <= 0) { slow = .5; near0 = min(...[...shops, desk, ...tables].map(s => hypot(s.x - P.x, s.z - P.z))); mesh.visible = near0 < 200; const on = R.stallOpen(K.hour()); if (on !== open) { open = on; mesh.geometry.setDrawRange(0, on ? Infinity : mesh.userData.fixed); } const n = nightOf(); U.n.value = on ? n : n * .35 - .15; lampsOn(on && n > .3); folk.step(on && near0 < 45); const d = desk.who; if (d) d.away = !!R.coinDesk(K.kst(), K.hour()); }
+      if ((slow -= dt) <= 0) { slow = .5; near0 = min(...[...shops, desk, ...tables].map(s => hypot(s.x - P.x, s.z - P.z))); mesh.visible = near0 < 200; const on = R.stallOpen(K.hour()); if (on !== open) { open = on; mesh.geometry.setDrawRange(0, on ? Infinity : mesh.userData.fixed); } const n = nightOf(); U.n.value = on ? n : n * .35 - .15; folk.step(on && near0 < 45); const d = desk.who; if (d) d.away = !!R.coinDesk(K.kst(), K.hour()); }
       carry(); if (seat || carrying || fly) draw(dt); else if (H.triangles) { H.begin(0, 0, 0); H.end(); }
     },
     dispose() { dead = true; seat?.c.end(); if (carrying) G().hands?.carry(null); unblock?.(); folk.clear(); talk.clear(); K.clear(); tex.dispose(); },
