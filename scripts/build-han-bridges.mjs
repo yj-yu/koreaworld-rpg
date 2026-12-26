@@ -326,6 +326,12 @@ for (const [name, la1, lo1, la2, lo2, width, style] of HAN_BRIDGES) {
   if (name === '반포대교') Object.assign(decks[0],{
     sA:129, yA:24.3, gA:(decks[0].D-24.3)/(decks[0].sa-129), viaductA:true
   });
+  // Hannam: both ends continue onto viaducts over the expressways. Mean A2
+  // lane heights (22.8 m south, 26.9 m midway, 27.6 m north). Full profile
+  // between the ends in src/han-geo.js.
+  if (name === '한남대교') Object.assign(decks[0], {
+    D:26.9, sA:196, yA:22.8, sB:928, yB:27.6, gA:4.1/44, gB:-.7/28, viaductA:true, viaductB:true
+  });
   // Dongho: both abutments continue above the expressways. Approximate
   // the through lanes of A2239B144018..21 and A2238C850003/4/40/41
   // by a level truss and short tie-ins, retaining the two rail anchors.

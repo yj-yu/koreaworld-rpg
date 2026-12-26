@@ -149,6 +149,13 @@ function unpackProfile(a, bi) {
   if (bi===17) decks[0].exits=[[751,790],[724,783]];
   // Dongjak south. Both side ramps leave the deck at the abutment.
   if (bi===12) decks[0].exits=[[-42,-13],[-42,-26]];
+  // Hannam. Mean A2 lane heights every 40 to 60 m (NGII HD Map, KOGL Type 1).
+  // The bridge climbs from 22.8 m in the south to 27.6 m in the north.
+  if (bi===14) {
+    const d=decks[0];
+    d.grade=[[d.sA,d.yA],[240,23.2],[280,23.62],[320,24.08],[360,24.5],[400,24.93],[440,25.35],
+      [480,25.65],[520,26.05],[560,26.3],[600,26.52],[640,26.78],[700,26.96],[760,27.2],[820,27.4],[880,27.58],[d.sB,d.yB]];
+  }
   // Dongho south: the east entry and west exit cross opposite deck
   // edges at different stations. Share both openings with hanriver.js.
   if (bi===15) decks[0].exits=[[156,191],[51,82]];

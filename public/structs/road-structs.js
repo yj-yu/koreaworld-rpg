@@ -638,6 +638,7 @@ export function mk(I, b, h) {
     localOverpass(P,Y,r,crossing);
     if (r.f & 128) {
       if (seongsuRamp(P,r)) r.g=SEONGSU_RED;
+      else if (hannamRamp(P,r)) r.g=HANNAM_GREEN;
       if (r.c===0 && P[0][0]<-1990 && P[0][0]>-2582) noryangWest(P,Y);
       if (before && before.some((h,i)=>h!==Y[i])) I.deckPins.add(deckKey(P,r));
       if (r.pts?.joins) joinHeights(P,Y,r.w,r.pts.joins,(x,z)=>ht(x,z)+.2,(x,z)=>ht(x,z,1)===3);
@@ -1158,8 +1159,15 @@ function banpoGrade(P, Y, b) {
 // commons.wikimedia.org/wiki/File:Seongsu_Bridge1.jpg to Seongsu_Bridge5.jpg (Glabb, CC BY-SA 4.0, used for
 // measuring only). Approximate linear RGB.
 const SEONGSU_RED=[136,28,28].map(v=>(v/255)**2.2);
+// Hannam Bridge: light green girders on the slips and approaches (photograph named in public/app-ext/han-parts.js).
+const HANNAM_GREEN=[117,150,67].map(v=>(v/255)**2.2);
+const steelRamp=r=>r.c===1 && r.w>10 || r.c===0 && r.w<8;
+function hannamRamp(P,r) {
+  const inside=([x,z])=>x>2790 && x<3520 && z>3960 && z<4670;
+  return steelRamp(r) && (inside(P[0]) || inside(P.at(-1)));
+}
 function seongsuRamp(P,r) {
-  if (!(r.c===1 && r.w>10 || r.c===0 && r.w<8)) return false;
+  if (!steelRamp(r)) return false;
   const inside=([x,z])=>x>4770 && x<5440 && z>2700 && z<3830;
   return inside(P[0]) || inside(P.at(-1));
 }

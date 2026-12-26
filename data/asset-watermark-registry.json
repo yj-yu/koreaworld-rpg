@@ -7536,17 +7536,17 @@
     {
       "path": "models/heroes/blue-square.glb",
       "watermarkId": "models/heroes/blue-square.glb",
-      "sha256": "61935a64904f455204c25bbd0c75a5f546e590478e17db6540ff8a01639295c8",
-      "bytes": 243744,
+      "sha256": "df12f3731404c9b207340b02b4d4393339d50f5490cc46f8ca5dcce969e2fc59",
+      "bytes": 233808,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 534,
-      "matchedBits": 473,
-      "matchRate": 0.885768,
-      "zScore": 17.829,
-      "tris": 5002,
+      "geomBits": 573,
+      "matchedBits": 509,
+      "matchRate": 0.888307,
+      "zScore": 18.5901,
+      "tris": 4786,
       "quantTransforms": [
         {
           "s": [
