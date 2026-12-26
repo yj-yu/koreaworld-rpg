@@ -8,7 +8,8 @@ import {segmentGrid} from './lib/road-reference.mjs';
 import {coarse,fitDeckGrades,inspectProfile,sample,simplify} from './lib/deck-grades.mjs';
 import {solveDecks} from './lib/deck-solve.mjs';
 import {PAINT_FIT,SITE_PINS} from './lib/road-pins.mjs';
-import {applyRiverGrades} from './lib/han-approaches.mjs';
+import {applyRiverGrades,applyGrades} from './lib/han-approaches.mjs';
+import {viaductControls} from './lib/viaduct-controls.mjs';
 import {isIn,settled} from './lib/settled-decks.mjs';
 import {deckKey,applyProfile} from '../public/structs/deck-profiles.js';
 import {bridgeSurfaceAt} from '../src/han-geo.js';
@@ -52,7 +53,7 @@ for (const {tx,tz} of Object.values(manifest.chunks)) {
     rows.push({P,Y,w,c,f,d,G,wet,pinned,original:inspectProfile(d,Y)});
   }
 }
-const banks=applyRiverGrades(rows);
+const banks=applyRiverGrades(rows)+applyGrades(rows,viaductControls,true);
 const {profiles}=fitDeckGrades(rows,ground);
 // Hand-fitted chunks stay, and so do the places in settled-decks.mjs.
 const pins=new Set([...PAINT_FIT,...SITE_PINS]);

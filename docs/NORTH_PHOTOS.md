@@ -997,6 +997,20 @@ The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
 
+<a id="jungphyong-village"></a>
+
+### 중평 농장마을 / Jungphyong Farm Village
+
+- [금수강산 2020년 2월호의 중평 화보](https://kkfonline.com/wp-content/uploads/2020/11/Kumsugangsan-Juche-109-2.pdf#page=7)에서 눈이 쌓인 골목과 마을 전경을 대조했다. 지붕 아래 작은 통풍구 세 개, 입구의 나무문과 계단, 안으로 깊게 들어간 발코니, 받침돌 위의 밝은 벽을 참고했다. [2019년 준공 사진](https://juche007-anglo-peopleskoreafriendship.blogspot.com/2019/12/jungphyong-vegetable-greenhouse-farm.html)에서 이웃 블록의 생김새도 비교했다.
+- [북쪽 끝집](https://www.openstreetmap.org/way/813712722)을 포함해 두 채씩 네 줄을 이루는 주택 8동과 [원형 건물](https://www.openstreetmap.org/way/813712713)의 지도 외곽선을 사용했다. 사진의 녹색과 붉은색 지붕 배치를 2025년 9월 27일과 2026년 6월 2일 센티넬 2 영상에서 다시 확인했다. 현관이 있는 쪽은 건물 외곽이 길 쪽으로 볼록해지는 자리다.
+- 원형 건물은 두 줄의 창과 흰 아치, 금속 지붕의 방사형 이음새를 그렸다. 전체 높이, 마주 보는 출입구, 뒤쪽 창의 간격과 장식 색은 추정이다. 간판 문구와 건물 이름은 넣지 않았다.
+
+[The winter street view and the aerial photograph](https://kkfonline.com/wp-content/uploads/2020/11/Kumsugangsan-Juche-109-2.pdf#page=7) show the two storeys, inset balconies and projecting stairwells. Mapped footprints from © OpenStreetMap contributors locate the four pairs of homes (ways 813712715 through 813712722) and the circular building (813712713). Modified Copernicus Sentinel-2 data from 2025 and 2026, scenes `S2A_52TEM_20250927_0_L2A` and `S2C_52TEM_20260602_0_L2A`, helped distinguish the roof colours by row. The images do not resolve individual doors. Heights, the two entrances to the round building, rear openings and finishes are estimates. The lettering is omitted.
+
+[같은 화보](https://kkfonline.com/wp-content/uploads/2020/11/Kumsugangsan-Juche-109-2.pdf#page=7)의 전경 아래쪽에 둥근 그늘막과 휘어진 산책로가 보인다. 골목 사진에는 현관 앞을 비워 둔 낮은 흰 난간이 있다. 그늘막의 크기와 기둥 간격, 길의 곡선, 난간 길이와 안쪽의 의자는 추정해 그렸다.
+
+The white pergola and the curving paths are visible at the foot of the aerial view. A street photograph shows the low white fences on either side of a doorway. The dimensions, spacing of the supports, paths, bench design and lengths of the fences are estimates.
+
 <a id="glasshouses"></a>
 
 ### 중평남새온실농장과 련포온실농장 / Jungphyong and Ryonpho
