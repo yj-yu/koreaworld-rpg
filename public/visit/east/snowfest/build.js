@@ -1,7 +1,7 @@
 // Figures of pressed snow, the block with a figure hidden in it, the sled run and the sleds. Everything invented for this project.
 import { PIECE, PIECES, RUN, heightAt } from './plan.js';
 
-const { sin, cos, PI } = Math, SNOW = 0xf4f8fb, SHADE = 0xd3e0ea, ICE = 0xbfdcec;
+const { sin, cos, PI } = Math, SNOW = 0xe4ecf3, SHADE = 0xb9cad8, ICE = 0xbfdcec;
 const base = (T, b, w, d) => T.box(b, SHADE, 0, .35, 0, w, .7, d).box(b, SNOW, 0, .74, 0, w * .96, .1, d * .96);
 export const FIGURES = {
   tiger(T, b) { // of Taebaek: lying, head up

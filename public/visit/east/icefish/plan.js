@@ -14,10 +14,19 @@ export const inSeason = d => d.n >= first(d.y) && d.n < first(d.y) + 23;
 export const nextFirst = d => (d.n < first(d.y) + 23 ? first(d.y) : first(d.y + 1));
 export const isOpen = d => inSeason(d) && d.h >= 9 && d.h < 21, isNight = d => d.h >= 18;
 
-// Map metres. The field lies on water cells of the land cover, its western edge on the bank
-export const FIELD = { x: 64670, z: -59745, hw: 34, hd: 45, top: .14 }, GATE = { x: -37.5, z: 6 };
+// Map metres. The river differs a little with the map tiles that are loaded, so the field is laid where the water is: the place nearest to the
+// hint with water under it. { x, z, bank: metres from its middle to the western shore }, null when there is no such place
+export const FIELD = { x: 64670, z: -59745, hw: 26, hd: 32, top: .14 };
+export function layField(wet) {
+  const { hw, hd } = FIELD; let best = null, most = 0;
+  for (let i = 0; i < 700; i++) {
+    const d = 9 * Math.sqrt(i), a = i * 2.39996, x = FIELD.x + Math.cos(a) * d, z = FIELD.z + Math.sin(a) * d; let n = 0;
+    for (let u = -2; u <= 2; u++) for (let v = -3; v <= 3; v++) if (wet(x + u / 2 * hw, z + v / 3 * hd)) n++; if (n > most) { most = n; best = { x, z }; } if (n === 35) break;
+  }
+  if (most < 30) return null; let bank = 0; while (bank < 120 && wet(best.x - bank, best.z)) bank += 1; return { ...best, bank };
+}
 /** holes in rows, 2.4 m apart on the part near the gate; metres from the middle of the field */
-export const HOLES = Array.from({ length: 96 }, (_, i) => [-20 + (i % 12) * 2.4 + (i / 12 & 1) * .6, -16 + Math.floor(i / 12) * 2.8 + .25 * Math.sin(i * 5.1)]);
+export const HOLES = Array.from({ length: 96 }, (_, i) => [-18 + (i % 12) * 2.4 + (i / 12 & 1) * .6, -14 + Math.floor(i / 12) * 2.8 + .25 * Math.sin(i * 5.1)]);
 export const DEPTH = 1.8, SKIM = 3, PULL = 5;
 
 /** One hole and one rod. press(): what the hand does means something else in each state. rnd: 0 to 1 */
