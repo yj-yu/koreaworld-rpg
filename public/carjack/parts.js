@@ -26,7 +26,7 @@ export function createParts(THREE) {
   }
   const json = r => (r.ok ? r.json() : Promise.reject(Error(r.url)));
   Promise.all([fetch(new URL('data/traffic-parts.json', document.baseURI)).then(json), fetch(new URL('data/fleet-meta.json', document.baseURI)).then(json)]).then(([P, F]) => {
-    doors = P?.doors || null;
+    doors = P?.doors || null; for (const k in doors || {}) doors[k].key = k;
     if (!F?.markings || !P?.prints) return;
     mat = material(F.markings); parts = {};
     const pos = [], uv = [];

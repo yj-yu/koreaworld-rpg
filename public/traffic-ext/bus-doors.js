@@ -107,10 +107,20 @@ function drawn(im, m) {
 }
 
 let rooms = null;
+/** 내가 타고 내리는 시내버스(carjack/door-spot.js): at 거리에서 가져온 외장, open 앞뒤 문이 열린 정도. 문짝 셰이더는 인스턴스 자리로 버스를 찾는데 이 외장은 인스턴스 자리가 0이다 */
+export const mine = { at: null, open: 0 };
 /** 문을 연 가까운 버스에 문짝 자리와 실내를 놓는다. hide(ag): 실내 모듈이 직접 그리는 버스 */
 export function drawDoors(T, scene, agents, now, eye, uniform, night = 0, hide) {
   const U = uniform.value;
   let n = 0;
+  const room = M => {
+    if (!rooms) {
+      rooms = new T.InstancedMesh(inside(T), new T.MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0 }), SLOTS);
+      rooms.name = 'bus-inside'; rooms.frustumCulled = false; scene.add(rooms);
+    }
+    rooms.setMatrixAt(n++, M);
+  };
+  if (mine.at?.parent && mine.open > 0) { U[0] = U[1] = 0; U[2] = mine.open; room(mine.at.matrixWorld); }
   if (agents && eye) for (const a of agents) {
     a._leaf = false;
     if (n >= SLOTS || a.hw || isCoach(a) || formOf(a) || !a.im?.hiIM) continue;
@@ -118,14 +128,10 @@ export function drawDoors(T, scene, agents, now, eye, uniform, night = 0, hide) 
     if (f <= .01 || hypot(m[4] - eye.x, m[5] - eye.y, m[6] - eye.z) > SEE || !drawn(a.im.hiIM, m) && !drawn(a.im.fi?.hiIM, m)) continue;
     a._leaf = true;
     U[n * 3] = m[4]; U[n * 3 + 1] = m[6]; U[n * 3 + 2] = f * f * (3 - 2 * f);
-    if (!rooms) {
-      rooms = new T.InstancedMesh(inside(T), new T.MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0 }), SLOTS);
-      rooms.name = 'bus-inside'; rooms.frustumCulled = false; scene.add(rooms);
-    }
-    const M = rooms._m ||= new T.Matrix4();
+    const M = drawDoors.m ||= new T.Matrix4();
     a.im.getMatrixAt(a.slot, M);
     if (hide?.(a)) M.makeScale(0, 0, 0);
-    rooms.setMatrixAt(n++, M);
+    room(M);
   }
   for (let i = n; i < SLOTS; i++) U[i * 3 + 2] = 0;
   if (!rooms) return;
