@@ -14,7 +14,7 @@ import { witness } from '../life/witness.js';
 import { doorway } from '../life/building-door.js';
 import { wayIn, trim } from './drive-in.js';
 import { PATIENT } from './air-rules.js';
-import { openVan, createStretcher, createBag, createGear, BED, FLOOR } from './ambulance-kit.js';
+import { openVan, createStretcher, createBag, createGear, BED, FLOOR, GRIP } from './ambulance-kit.js';
 
 const { sin, cos, atan2, hypot, min, max, PI } = Math;
 const WATCH = 500;                                  // 이 안에서 쓰러진 사람을 돌본다(m)
@@ -166,7 +166,7 @@ export function createService(c) {
     const [[ax, az], [bx, bz]] = SEATS(job).map(q => run.place(...q)), yaw = m[9];
     if (kit?.scripts) { // 줄로 내려오는 한 사람
       job.m = crew.add({ id: job.id + '-b-' + (serial * 6131 % 991), dress, x: bx, z: bz, y: m[5], yaw }); job.people = [job.m];
-      job.scripts = [kit.scripts(job, { alive, board, onBed, body, beside, walk, ready, treat: j => { list().treat(j.e.id, j.id); if (j.e.who === 'player') toast?.('🚁 구급대원이 응급처치를 하고 있습니다'); }, gone: sent, place: (j, p) => list().place(j.e.id, j.id, p), stow: closed })]; return;
+      job.scripts = [kit.scripts(job, { alive, board, onBed, body, beside, walk, ready, bagDown, bagUp, treat: j => { list().treat(j.e.id, j.id); if (j.e.who === 'player') toast?.('🚁 구급대원이 응급처치를 하고 있습니다'); }, gone: sent, place: (j, p) => list().place(j.e.id, j.id, p), stow: closed })]; return;
     }
     job.a = crew.add({ id: job.id + '-a-' + (serial * 7919 % 997), dress, x: ax, z: az, y: m[5], yaw });
     job.m = crew.add({ id: job.id + '-b-' + (serial * 6131 % 991), dress, x: bx, z: bz, y: m[5], yaw });
@@ -227,9 +227,9 @@ export function createService(c) {
     b.x += (p.x - b.x) * k; b.z += (p.z - b.z) * k; crew.env.push(b, b.r * .9, b.y); b.stuck = 0; return 0;
   }
   // 밀고 가는 들것 곁에서 걸을 자리: 옆이 막혔으면 반대쪽, 둘 다 막혔으면 미는 사람 뒤
-  function flank(b, s, ahead) {
+  function flank(b, s, ahead, bag = false) { // 들것이 오른쪽에 있으면 든 가방이 끼지 않게 더 떨어진다
     const h = sin(b.yaw), k = cos(b.yaw), shut = crew.env.test(b.y, .28, []);
-    for (const q of [s, -s]) { const p = [b.x + k * .73 * q + h * ahead, b.z - h * .73 * q + k * ahead]; if (!shut(...p) && crew.env.open([b.x, b.z], p, b.y)) return p; }
+    for (const q of [s, -s]) { const w = (bag && q > 0 ? .95 : .73) * q, p = [b.x + k * w + h * ahead, b.z - h * w + k * ahead]; if (!shut(...p) && crew.env.open([b.x, b.z], p, b.y)) return p; }
     return [b.x - h * 2.3, b.z - k * 2.3];
   }
   const beside = (q, s, off, along = .38) => [q.x + q.hx * along + q.hz * off * s, q.z + q.hz * along - q.hx * off * s];
@@ -242,7 +242,7 @@ export function createService(c) {
   // 환자에게 먼저 가는 사람
   function* medic(job) {
     const { m, e } = job; yield* ready(m); yield* wait(job, .5);
-    job.bag.o.visible = true; job.carry = true;
+    job.carry = true;
     const spot = sides(job, m); job.side = spot.s; let q = body(e);
     while (alive(job)) { // 환자가 밀려나면 따라간다
       q = body(e); const [x, z] = beside(q, spot.s, spot.off, spot.along);
@@ -254,7 +254,7 @@ export function createService(c) {
       if (far > 3.5) { job.away = true; if (e.who === 'player') toast?.('🚑 구급대원이 닿을 수 없는 곳입니다'); }
       else {
         list().treat(e.id, job.id); job.kneel = 0; if (e.who === 'player') toast?.('🚑 구급대원이 응급처치를 하고 있습니다');
-        job.carry = false; const [bx, bz] = [m.x + q.hx * .62, m.z + q.hz * .62]; job.bag.o.position.set(bx, crew.env.height(bx, bz, m.y), bz); job.bag.o.rotation.y = m.yaw + .5;
+        yield* bagDown(job, q);
         const me = onSpot(job);
         while (alive(job) && !(me ? job.kneel > CARE_ME : job.go)) {
           yield; if (m.down) { m.act(null); continue; }
@@ -266,16 +266,38 @@ export function createService(c) {
         else if (alive(job) && !job.loaded) yield* lift(job);
       }
     }
-    job.carry = true; job.left = true;
+    yield* bagUp(job); job.left = true;
     // 들것 곁을 따라 돌아와 뒷문을 닫는 것을 돕고 옆문으로 탄다
     while (job.b && !job.b.inside && !job.stowed && !job.end) {
-      if (job.bedOut) m.go(...flank(job.b, -job.side, .5), { speed: ROLL + .5, near: .5 }); else break;
+      if (job.bedOut) m.go(...flank(job.b, -job.side, .5, true), { speed: ROLL + .5, near: .5 }); else break;
       yield;
     }
     const [x, z] = job.run.place(...SEATS(job)[1]);
     yield* walk(job, m, x, z, { speed: WALK, near: .5, face: facing(job) });
     while (!job.stowed) yield;
     job.bag.o.visible = false; m.remove(); job.people.splice(job.people.indexOf(m), 1);
+  }
+  // 가방을 오른손 옆 땅에 내려놓는다. 손이 땅까지 가는 동안은 손에 들려 있다
+  function* bagDown(job, q) {
+    const { m, bag } = job, yaw = atan2(q.cx - m.x, q.cz - m.z), s = sin(yaw), k = cos(yaw), shut = crew.env.test(m.y, .2, []);
+    let [x, z] = [m.x - k * .42 + s * .12, m.z + s * .42 + k * .12]; if (shut(x, z)) [x, z] = [m.x + q.hx * .62, m.z + q.hz * .62];
+    const y = crew.env.height(x, z, m.y), at = [x, Number.isFinite(y) ? y : m.y, z]; m.face([q.cx, q.cz]);
+    for (let t = 0; t < .8 && !job.end && !m.down; t += job.dt) { m.act('pick_up', { arg: { point: m.local(x, at[1] + GRIP - .04, z), k: t / .7 } }); yield; }
+    job.carry = false; bag.o.position.set(...at); bag.o.rotation.y = yaw - PI / 2; m.act(null);
+  }
+  // 놓아둔 가방을 다시 든다. 멀면 다가가서
+  function* bagUp(job) {
+    const { m, bag } = job, p = bag.o.position; if (job.carry || job.end) return;
+    if (hypot(p.x - m.x, p.z - m.z) > .7) yield* walk(job, m, p.x, p.z, { speed: WALK, near: .5, face: [p.x, p.z] }, 4);
+    for (let t = 0; t < 1 && !job.end && !m.down; t += job.dt) { if (t > .45) job.carry = true; m.act('pick_up', { arg: { point: m.local(p.x, crew.env.height(p.x, p.z, m.y) + GRIP - .04, p.z), k: t < .5 ? t / .4 : (1 - t) / .5 } }); yield; }
+    job.carry = true; m.act(null);
+  }
+  // 대원이 다 움직인 뒤에 가방을 손에 맞춘다. 몸이 아직 안 보이면 가방도 안 보인다. 차에 치이면 그 자리에 떨어진다
+  const palm = [0, 0, 0];
+  function hang(job) {
+    const { m, bag: { o } } = job, held = job.carry && !m.gone && !m.down; if (m.gone) return; m.carry(held);
+    if (held) { const g = m.grip(palm), s = sin(m.yaw), k = cos(m.yaw); o.visible = !!g; if (g) { o.position.set(g[0] - k * .03, g[1] - GRIP, g[2] + s * .03); o.rotation.y = m.yaw - PI / 2; } }
+    else if (job.carry) { const y = crew.env.height(o.position.x, o.position.z, m.y); if (Number.isFinite(y)) o.position.y = y; }
   }
   // 땅에서 들것으로: 두 사람이 양쪽에서 들어 옮기고 받침을 올린다
   function* lift(job) {
@@ -481,7 +503,7 @@ export function createService(c) {
   // ---- 한 프레임 ----
   function step(job, dt, addOb) {
     job.dt = dt; job.t += dt;
-    const { run, b, bed, van, m, bag, e } = job;
+    const { run, b, bed, van, e } = job;
     if (!job.told && !run.job && (run.plan || !run.away)) { // 어디서 오는지 정해지면 알린다
       job.told = true; const from = run.base?.name, by = witness.calls.get('fallen:' + e.id)?.by;
       if (e.who === 'player') toast?.(police() && !by ? '🚑 경찰이 무전으로 구급차를 불렀습니다' : by ? from ? `🚑 지나가던 시민이 119에 신고해 ${from}에서 구급차가 출동했습니다. 잠시만 기다리세요` : '🚑 지나가던 시민이 119에 신고해 구급차가 출동했습니다. 잠시만 기다리세요'
@@ -500,8 +522,7 @@ export function createService(c) {
     bed.set(b.h, b.tuck); bed.o.position.set(b.x, b.y, b.z); bed.o.rotation.set(0, b.yaw, 0);
     if (job.bedOut && !b.inside) addOb?.(b.x, b.y, b.z, .8, 1, run);
     if (job.loaded && alive(job)) list().place(e.id, job.id, onBed(job));
-    if (job.carry && !m.gone) { const s = sin(m.yaw), k = cos(m.yaw); bag.o.position.set(m.x - k * .30 + s * .04, m.y + .30, m.z + s * .30 + k * .04); bag.o.rotation.y = m.yaw + PI / 2; }
-    van.step(); job.gear.step();
+    van.step();
   }
   /** 이 출동의 환자를 경찰이 맡는다: held는 custody-ambulance.js 참고 */
   const holdFor = (job, held) => { job.held = held; if (job.run.goTo && !job.loaded) { job.ride = true; carrying(); } };
@@ -513,6 +534,7 @@ export function createService(c) {
       if ((look -= dt) <= 0) { look = 1; watch(now); mat.emissive.setRGB(1, .95, .86); mat.emissiveIntensity = .20 * (c.night?.() || 0); }
       for (const job of [...jobs]) { try { step(job, dt, addOb); } catch (err) { console.warn('[ambulance]', err); job.run.cancel(); } }
       air?.frame(dt); team?.frame(dt); crew.frame(dt, addOb);
+      for (const job of jobs) if (job.van) { if (job.m) hang(job); job.gear.step(); }
     },
     dispose() { for (const job of [...jobs]) over(job, 'cancel'); ears?.off(); team?.dispose(); air?.dispose(); crew.dispose(); mat.dispose(); },
   };

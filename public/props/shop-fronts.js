@@ -6,6 +6,7 @@ const GAP = 0.01, DEEP = 50;
 import { sample } from '../props-ext/facade-relief.js';
 import { shuttered, stairOf, taken } from '../props-ext/shop-frames.js';
 import { roomOf, WORDS } from '../props-ext/shop-words.js';
+import { bared } from '../props-ext/cafe-fronts.js';
 import { keepClear } from '../app-ext/keep-clear.js';
 import { hypot as Mhypot } from '../lib/hyp.js';
 import { underRoof } from '../props-ext/market-lanes.js';
@@ -246,7 +247,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
       return up > 0 && up < .4 ? up : 0;
     };
     // Real signs on the ground floor, by 8 m cell. They load after the shops are laid out, so what stands outside is settled here.
-    let signs = 0, look = 0, step = 0;
+    let signs = 0, look = 0, step = 0, bare = -1;
     const signMeshes = function* () { for (const g of o.streamer.root?.children || []) for (const c of g.children || []) if (c.userData?.signInfo) yield c.userData.signInfo; };
     const signCount = () => { let n = 0; for (const s of signMeshes()) n += s.length; return n; };
     const cell = (x, z) => Math.floor(x / 8) * 65536 + Math.floor(z / 8);
@@ -308,7 +309,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     };
     const draw = placed => {
       const n = MAX.map(() => 0), signs = floorSigns();
-      night = isNight(); last = placed; hb = hbNow(); sb = shadeKey(); own = globalThis.__storefronts?.rev || 0;
+      night = isNight(); last = placed; bare = bared.rev; hb = hbNow(); sb = shadeKey(); own = globalThis.__storefronts?.rev || 0;
       const dark = dusk(), rate = late();
       all.forEach((m, t) => m.material.emissive?.setRGB(...SPILL_TINT.map(c => c * SPILL[t] * night)));
       const h = clockHour();
@@ -326,6 +327,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
         if (it.bay && !stairs && shuttered(...it.bay, 0, dark, rate)) continue;
         // A front of its own brings its own things for the pavement (props-ext/storefronts.js).
         if (it.r && globalThis.__storefronts?.owns(it.x - Math.sin(it.yaw) * .4, it.z - Math.cos(it.yaw) * .4)) continue;
+        if (!it.t && !it.door && bared.at(it.x, it.z)) continue; // converted house: no roller box over the window
         if (kept.get(it)?.hit || it.t === 3 && takenBikes(o.scene).has(bikeKey(it.x, it.z))) continue;
         const bare = it.door && !stairs && frameless(it.bay), k = bare ? DOOR : it.t === 1 && it.ph === 2 ? goodsOf(it, signs) : it.t;
         if (k < 0 || n[k] >= MAX[k] || blocked(it)) continue;
@@ -343,7 +345,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     const up = api.update;
     api.update = (dt, p) => {
       up(dt, p);
-      const read = (look += dt) > 2 && signCount() !== signs; // signs of a street arrive some time after its shops
+      const read = (look += dt) > 2 && (bare !== bared.rev || signCount() !== signs); // signs of a street arrive some time after its shops
       if (look > 2) look = 0;
       const freed = clear && (step += dt) > .25 && (step = 0, survey());
       if (night >= 0 && (freed || read || isNight() !== night || hbNow() !== hb || shadeKey() !== sb || (globalThis.__storefronts?.rev || 0) !== own)) draw(last);

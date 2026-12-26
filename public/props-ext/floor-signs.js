@@ -479,7 +479,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       if (e?.signMesh) near.push([tx, tz, e]);
     }
     const heroes = (scene.getObjectByName('seoul-hero-landmarks')?.children || []).filter(o => o.visible && /^lm-near-/.test(o.name) && !/street$/.test(o.name));
-    const { night, rate } = late(), next = [px, pz, night > .85 ? rate : 'day', ...near.map(n => n[2].signMesh.id + (globalThis.__reliefStats?.of?.(n[0] + ',' + n[1]) ? 'w' : '') + (globalThis.__towerFins?.of?.(n[0] + ',' + n[1]) ? 't' : '') + (shownFront(n[2]) ? 's' : '')), ...heroes.map(o => o.id), storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz).length].join();
+    const { night, rate } = late(), next = [px, pz, night > .85 ? rate : 'day', ...near.map(n => n[2].signMesh.id + (globalThis.__reliefStats?.of?.(n[0] + ',' + n[1]) ? 'w' : '') + (globalThis.__towerFins?.of?.(n[0] + ',' + n[1]) ? 't' : '') + (shownFront(n[2]) ? 's' : '')), ...heroes.map(o => o.id), storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz).length, ...near.map(n => n[2].group?.userData.shopGeo?.userData.cafe?.size || 0)].join();
     if (next === key) return;
     job = {}; stats.busy = true; stats.longest = stats.total = 0;
     try {

@@ -21,9 +21,12 @@ globalThis.window = { __game: { traffic: { agents: [agent] }, fleet, scene, mani
 const st = { mode: 'walk', pos: new THREE.Vector3(0.5, 0, 0), vy: 0, yaw: 0, onGround: true, camYaw: 0, camPitch: 0.3, car: { pos: new THREE.Vector3(0.3, 0, 0.2), yaw: 0, speed: 0 } };
 const person = new THREE.Group();
 const src = fs.readFileSync('public/carjack/carjack.js', 'utf8');
-assert.ok(!/^import (?!.* from '\.\/[\w-]+\.js';)/m.test(src), 'carjack.js must not import bundled modules'); // files beside it are fine
+assert.ok(!/^import (?!.* from '\.(?:\.\/npc\/speech-bubble|\/[\w-]+)\.js';)/m.test(src), 'carjack.js must not import bundled modules'); // files beside it and the speech bubble (outside the bundle too) are fine
 const { createCarjack } = await import('../public/carjack/carjack.js');
 const camera = new THREE.PerspectiveCamera(65, 16 / 9, .3, 24000);
+// 운전석 계기판의 캔버스. 쓴 글자만 적어 둔다
+const written = [], pen = { fillRect() {}, fillText: t => written.push(t) };
+document.createElement = tag => tag === 'canvas' ? { ...el(), getContext: () => pen } : el();
 const cj = createCarjack({ THREE, st, keys: new Set(), camera, velVec: new THREE.Vector3(), toast() {}, getPerson: () => person, setMode: m => { st.mode = m; }, surfaceAt: () => 0, coll: { push: () => null } });
 for (let i = 0; i < 120; i++) { cj.update(1 / 60); st.pos.x += 0.05; st.onWalk(person, true); }
 assert.ok([st.pos.x, st.pos.y, st.pos.z, st.car.pos.x, st.car.pos.z].every(Number.isFinite), 'player/car position must stay finite');
@@ -155,6 +158,11 @@ assert.ok(Math.abs(localDirection().x) < .005, 'returns to road as vehicle turns
 fleet.currentSpec = { kind: 'moto' }; step();
 assert.ok(old.visible && !root.getObjectByName('driver-cabin').visible);
 fleet.currentSpec = { kind: 'car' }; step();
+{ // 계기판: 속도가 바뀌면 숫자를 다시 그리고, 그 그림을 화면의 텍스처로 다시 올린다. 같은 속도에서는 올리지 않는다
+  const map = root.getObjectByName('instrument-panel').material.map, seen = [];
+  for (const kmh of [12, 12, 50, -8, 0]) { st.car.speed = kmh / 3.6; written.length = 0; const v0 = map.version; step(); seen.push([written[0], map.version - v0]); }
+  assert.deepEqual(seen, [[12, 1], [undefined, 0], [50, 1], [8, 1], [0, 1]], 'the panel follows the speed of the car');
+}
 cj.setFp(false);
 assert.ok(old.visible && !root.getObjectByName('driver-cabin').visible);
 // 항공기는 날개폭이 아니라 모형 안의 왼쪽 조종석에서 기체와 함께 기운다

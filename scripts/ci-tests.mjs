@@ -210,7 +210,7 @@ const shared = new Map(Object.entries({
   'public/npc/npc.js': ['street-reacts', 'model-module', 'npc-sim', 'npc-daily-life', 'npc-spawn-identity', 'npc-seoul-crossing', 'citizen-drawer'],
   'tests/helpers/real-chunks.mjs': ['real-chunks-cache', 'station-artium', 'traffic-fork-clearance'],
   'src/tree-species.js': ['tree-distance', 'worker-tree-clearance', 'pc-compat', 'pc-world'],
-  'src/streamer.js': ['tree-distance', 'stream-collision-grid', 'stream-job-stages', 'stream-shell-prepare', 'zero-hitch-skip', 'seoul-stream-water', 'korea-crossings'],
+  'src/streamer.js': ['tree-distance', 'stream-collision-grid', 'stream-job-stages', 'stream-shell-prepare', 'zero-hitch-skip', 'seoul-stream-water', 'korea-crossings', 'dusk-blend'],
   'src/shell-pool.js': ['heap-audit', 'stream-shell-prepare'],
   'public/lib/tile-ready.js': ['stream-shell-prepare', 'flight-streaming'],
   'public/lib/clusters.js': ['stream-shell-prepare', 'webgpu-cull', 'flight-streaming'],

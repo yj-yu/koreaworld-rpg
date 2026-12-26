@@ -5,6 +5,7 @@
 import { createCrew } from './emergency-crew.js';
 import { openCar, readyDoors } from './car-door.js';
 import { officerWear } from '../npc/citizen-double.js';
+import { sayAt } from '../npc/speech-bubble.js';
 import { logSpend } from '../lib/spend-log.js';
 
 const { max, min, sin, cos, hypot } = Math;
@@ -46,7 +47,8 @@ export function createService(c) {
   async function settle(j) {
     const q = await G()?.ensureQuests?.().catch(() => null), have = q?.addWon ? q.stats?.().won ?? 0 : j.fine, p = max(0, min(have, j.fine));
     if (p && q?.addWon && q.addWon(-p) !== false) logSpend('👮', L(TEXTS.spend), p);
-    toast?.(p < j.fine ? fill(TEXTS.short, { w: won(j.fine), p: won(p) }) : fill(TEXTS.paid, { w: won(j.fine) }));
+    if (p < j.fine) toast?.(fill(TEXTS.short, { w: won(j.fine), p: won(p) }));
+    else sayAt(fill(TEXTS.paid, { w: won(j.fine) }), () => { const o = j.man?.o; return o?.parent ? { x: o.position.x, y: o.position.y + 2, z: o.position.z } : null; }, toast, 'must', j);
   }
 
   function* story(j) {

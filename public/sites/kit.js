@@ -1,5 +1,6 @@
 // Shared tools of the tourist sites (public/sites/index.js).
 import { Shape } from './shape.js';
+import { sayAt, facing } from '../npc/speech-bubble.js';
 const { hypot, atan2, min, max, PI } = Math;
 const KEY = 'koop.sites'; // what the player has done at the sites, one record per site
 
@@ -19,6 +20,8 @@ export function createKit(g, api) {
     ground: (x, z) => g.heightAt(x, z),
     hour: () => api.hour(), night: () => nightNow(),
     toast: (s, o) => g.toast(fill(s, o)),
+    /** the person across the counter says it: a small bubble in front of the player */
+    says: (s, o) => sayAt(fill(s, o), facing, g.toast, 'info', 'shop'),
     /** charge the wallet: resolves true when paid. Nothing is charged for 0. */
     pay: (won, say) => won > 0 ? api.pay(won, say && tr(say)) : (say && g.toast(tr(say)), Promise.resolve(true)),
     /** the panel of the E key: rows are [label, won or text or null, run]. run returning false keeps it open. */

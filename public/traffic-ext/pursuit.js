@@ -11,6 +11,7 @@ import { createChase } from './chase.js';
 import { panel } from './subdue.js';
 import { roadVehicle } from '../lib/road-vehicle.js';
 
+const spent = a => !!a.flung || a.condition === 0; // 터졌거나 경찰관이 튕겨 나온 차(road-effects.js): 보지도 쫓지도 못한다
 const { min: Mmin, max: Mmax, abs: Mabs, floor: Mfloor, sin: Msin, cos: Mcos, atan2: Matan2, sqrt: Msqrt, hypot: Mhypot } = Math;
 
 // ctx는 번들 크기를 줄이려 이름 대신 순서로 받는다(src/traffic/index.js와 같은 순서)
@@ -33,7 +34,7 @@ export function createPursuit(ctx) {
     sees = false;
     if (!lvl || hid) return;
     seeList.length = 0;
-    for (const a of cops) { const m = a.motion; if (!a.active || !a.pursuit || Mabs(m[5] - py) > 40) continue; const d = Mhypot(m[4] - px, m[6] - pz); if (d < SEE_R) seeList.push([d, m]); }
+    for (const a of cops) { const m = a.motion; if (!a.active || !a.pursuit || spent(a) || Mabs(m[5] - py) > 40) continue; const d = Mhypot(m[4] - px, m[6] - pz); if (d < SEE_R) seeList.push([d, m]); }
     seeList.sort((a, b) => a[0] - b[0]);
     for (const [d, m] of seeList) if (d < 30 || clearLine(m[4], m[6], px, pz, Mmax(m[5], py) + 1.5)) { sees = true; return; }
   }
@@ -145,8 +146,8 @@ export function createPursuit(ctx) {
     for (const a of cops) if (lvl && a.pursuit && a.active && !units.has(a) && !crewFor(a, px, pz, true)) { a.ci += ASIDE; a.pursuit = false; aside.add(a); } // 거점의 차보다 많은 차는 쫓지 않는다
     for (const a of aside) if (none.get(a) <= T() && crewFor(a, px, pz, true)) rejoin(a);
     for (const [a, q] of units) {
-      if (q.over) { if (!a.pursuit || !a.active && a.condition !== 0) units.delete(a); continue; }
-      if (a.active && a.condition === 0) { S.lose(q.u); q.over = true; }
+      if (q.over) { if (!a.pursuit || !a.active && !spent(a)) units.delete(a); continue; }
+      if (a.active && spent(a)) { S.lose(q.u); q.over = true; }
       else if (!a.pursuit) { S.back(q.u, whereabouts(a, q, px, pz), q.eta > T() ? 0 : undefined); units.delete(a); }
     }
   }

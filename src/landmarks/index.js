@@ -1457,10 +1457,10 @@ export function* landmarkSteps({
   // (빌더 JS 모듈은 브라우저 모듈 캐시에 남으므로 재접근 시 네트워크 없이 즉시 재조립, 머티리얼은 공유라 해제하지 않음)
   // 해제 여유(e.ev, 기본 1500)
   let cutaway = false;
-  let lastTodId = 'noon', dark = 0;
+  let lastTodId = 'noon', dark = 0, eve = 1;
   // Dusk and dawn run into the night: dark goes from 0 to 1 below the horizon.
   const lit = (night, sunset, day = 0) => {
-    const v = lastTodId === 'night' ? night : lastTodId === 'sunset' ? sunset : day;
+    const v = lastTodId === 'night' ? night : lastTodId === 'sunset' ? day + (sunset - day) * eve : day; // eve: floodlight comes up with the lit windows (environment.js mate)
     return v + (night - v) * dark;
   };
 
@@ -1669,7 +1669,7 @@ export function* landmarkSteps({
 
   function setTod(preset) {
     if (!preset) return;
-    lastTodId = preset.id || 'noon'; dark = preset.dark || 0;
+    lastTodId = preset.id || 'noon'; dark = preset.dark || 0; eve = preset.lit ?? 1;
     nightGlowTint.value = lit(1, 0);
     if (LM.skyline) farMat.emissive.setScalar(lit(1, .35));
     mats.glass.emissiveIntensity = (preset.glassGlow ?? 0.06) * 1.15;

@@ -29,8 +29,11 @@ try {
     assert.ok(id === 'night' || sunDir.y > .03, 'light comes from above the horizon');
     return { sun: sun.intensity, hemi: hemi.intensity, env: scene.environmentIntensity, exp: renderer.toneMappingExposure, y: u.sunPosition.value.y, glow: u.uCitySkyglow.value, windows: tod.nightFactor };
   };
-  const day = read('sunset', set - .8), steps = [];
-  assert.ok(day.sun > 3 && day.windows === .48 && day.glow === 0, 'golden hour as before');
+  // 48 minutes before sunset the sun is 7 degrees up. The preset used to show 48% lit windows there, from the moment
+  // it took over with the sun at 10 degrees: that step was the fault (tests/dusk-blend.mjs). Lit windows now come up
+  // from 6 degrees to the horizon and reach the old value at sunset.
+  const day = read('sunset', set - .8), down = read('sunset', set), steps = [];
+  assert.ok(day.sun > 3 && day.windows === 0 && day.glow === 0 && down.windows === .48 && down.glow === 0, 'golden hour, windows lit by sunset');
   for (let h = set - .1; h < set + .75; h += .05) steps.push(read('sunset', h));
   for (let i = 1; i < steps.length; i++) {
     const a = steps[i - 1], b = steps[i];

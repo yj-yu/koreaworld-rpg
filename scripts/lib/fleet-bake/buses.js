@@ -55,7 +55,7 @@ function seat(s, x, y, z, w, col) { box(s, raw(60), x, y - .02, z, w, .05, .42, 
 export const PLATE = 0xf3ce6b; // 영업용(버스) 번호판은 노란 바탕
 // 길이가 다른 시내버스 두 가지의 앞뒤 자리(m). F 길이의 절반, over 앞 내민 길이, base 축거, R 바퀴 반지름, left / right 치마 판 [뒤, 앞, 아래, 위], k 지붕 덮개를 줄인 비율.
 // CITY 약 11 m, SHORT 약 9 m(마을버스: 길이 9.045, 축거 4.42, 앞 2.37은 9 m급 저상 전기버스 제원, 나머지는 추정)
-const CITY = { F: 5.4975, R: .478, over: 2.36, base: 5.4, k: 1, left: [[-1.60, -.44], [-.42, .94], [.96, 2.04, .46, 1.20], [3.78, 4.72, .46, 1.0]], right: [[.96, 2.04, .46, 1.20], [-1.60, -.75]], seam: [-3.35, 4.82], vent: [-4.9, -3.95], marks: [-4.98, -1.6, .15, 2.3], sign: 2.675 };
+export const CITY = { F: 5.4975, R: .478, over: 2.36, base: 5.4, k: 1, left: [[-1.60, -.44], [-.42, .94], [.96, 2.04, .46, 1.20], [3.78, 4.72, .46, 1.0]], right: [[.96, 2.04, .46, 1.20], [-1.60, -.75]], seam: [-3.35, 4.82], vent: [-4.9, -3.95], marks: [-4.98, -1.6, .15, 2.3], sign: 2.675 };
 export const SHORT = { F: 4.5225, R: .42, over: 2.37, base: 4.42, k: .8, left: [[-1.60, -.54], [-.52, .50], [.52, 1.60, .46, 1.20], [2.82, 3.76, .46, 1.0]], right: [[.56, 1.60, .46, 1.20], [-1.60, -.72]], seam: [-2.95, 3.86], vent: [-3.98, -3.06], marks: [-4.06, -1.66, .5, 1.68], sign: 1.80, gates: [[2.92, 3.69], [-.62, .38]] };
 export function shuttle(g, spec, finish, { part, seatList, gates, sill, lintel, share, city = false, fine = false, Q = CITY }) {
   const W = 1.245, { F, R } = Q, H = 3.10, FA = F - Q.over, RA = FA - Q.base, SILL = .34, BLUE = -2.05, slots = seatList('shuttle', spec, H, W, 5); g.userData.wheelContact = { front: FA, rear: RA, track: 2.08 };

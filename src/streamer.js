@@ -903,8 +903,9 @@ let snT = 0;
 // 정오는 1.78이 나오지만 1에서 자른다. 이 색은 눈 색과 유리 바탕색에도 섞여 들어가므로 1을 넘으면 반사율이 1을 넘는다.
 export const SKY_OVC = { noon: 1, morning: .8, sunset: .31, night: .21 };
 const _skyG = new THREE.Color();
-export const skyTint = (tod, o, out) => { out.setHex(SH.ui.tod[tod] ?? 0x7bb2e2); return o > 0 ? out.lerp(_skyG.setScalar(SKY_OVC[tod] ?? SKY_OVC.noon), cl01(o)) : out; };
-let skyTod, skyO = 0, skyDark = 0;
+// skyEve: the evening preset starts out as the day (environment.js mate), and so does the sky in the glass.
+export const skyTint = (tod, o, out) => { const e = tod === skyTod ? skyEve : 1, n = SKY_OVC.noon; out.setHex(SH.ui.tod[tod] ?? 0x7bb2e2); if (e < 1) out.lerp(_skyG.setHex(0x7bb2e2), 1 - e); return o > 0 ? out.lerp(_skyG.setScalar(n + ((SKY_OVC[tod] ?? n) - n) * e), cl01(o)) : out; };
+let skyTod, skyO = 0, skyDark = 0, skyEve = 1;
 const _skyN = new THREE.Color();
 // Around dusk and dawn the glass mirrors a sky on its way to the night.
 const skySync = () => { const c = skyTint(skyTod, skyO, _px.uSkyTint.value); if (skyDark) c.lerp(skyTint('night', skyO, _skyN), skyDark); };
@@ -3212,7 +3213,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (p?.nightFactor > .3) nightMap ??= loadPbr('textures/seoul-night.webp', false, 1).then(t => {
         if (t) { t.anisotropy = 1; _px.tSeoulNight.value = t; pbrTexs.push(t); zeroHitch?.initTexture?.(t); }
       });
-      setParallaxNight(p?.nightFactor ?? 0); { const r = WINDOW_LIGHT_RATES[p?.id] ?? WINDOW_LIGHT_RATES.noon; _px.uWindowRates.value = restDayNow() ? restRates(r) : r; } _px.uFacadeFill.value = p?.facadeFill ?? 0; skyTod = p?.id; skyDark = p?.dark || 0; skySync();
+      setParallaxNight(p?.nightFactor ?? 0); { const r = WINDOW_LIGHT_RATES[p?.id] ?? WINDOW_LIGHT_RATES.noon; _px.uWindowRates.value = restDayNow() ? restRates(r) : r; } _px.uFacadeFill.value = p?.facadeFill ?? 0; skyEve = p?.eve ?? 1; skyTod = p?.id; skyDark = p?.dark || 0; skySync();
       const u = lakeMat.uniforms;
       if (p?.phi != null && p?.theta != null) { const ph = p.phi * MPI / 180, th = p.theta * MPI / 180, sp = Ms(ph); u.uSunDir.value.set(sp * Ms(th), Mco(ph), sp * Mco(th)).normalize(); }
       if (p?.sunColor != null) u.uSunCol.value.setHex(p.sunColor);

@@ -10,7 +10,9 @@
 //   Drawing: one instance per window, two instanced meshes (full parts close by, fewer parts further away).
 //   The idea of cutting openings and shading the reveals follows the open bikenyc facade code. Everything here is written anew
 //   for this game's window grid.
-//   The flat ground floors of workshops get their bays from workshop-fronts.js, drawn by the same two meshes.
+//   The flat ground floors of workshops get their bays from workshop-fronts.js, the brick around converted shop fronts comes from
+//   cafe-fronts.js. Both are drawn by the same two meshes.
+import { bared, cafeFronts, cafePieces } from './cafe-fronts.js';
 import { WORK, WORKS, collector, isBay as isWorkBay, workBays } from './workshop-fronts.js';
 export const CELL = 32, STRIDE = 24, FACE = 22;
 // Storeys with real windows. The shader cuts the same ones (fl<12. in the wall shader).
@@ -499,6 +501,8 @@ export function createFacadeRelief({ THREE }, scene) {
       if (n > first) runs.push(first, n, W[o + 7], W[o + 8], W[o] * W[o + 7] + W[o + 1] * W[o + 8], 1); // no bars and rails: the short form will do
       yield;
     }
+    for (const t of tiles.values()) if (t.cafe?.length) cafePieces(t.cafe, c.x * CELL, c.z * CELL, CELL, (nx, nz, ...w) => { for (const v of w) data.push(v); runs.push(n, ++n, nx, nz, w[0] * nx + w[1] * nz, 1); });
+    c.again = false;
     c.data = new Float32Array(data); c.runs = runs; c.n = n; c.fresh = true; dirty = true;
   }
 
@@ -558,7 +562,7 @@ export function createFacadeRelief({ THREE }, scene) {
     const touch = t => { for (const k of t.by?.keys() || []) { const c = cells.get(k); if (c) { drop(c, R.mask); cells.delete(k); plan = dirty = true; } } };
     for (const [k, t] of tiles) {
       const e = R.tiles.get(k), live = e?.waiting ? e.back : e;
-      if (live !== t.e && e !== t.e) { touch(t); tiles.delete(k); if (job?.t === t) job = null; }
+      if (live !== t.e && e !== t.e) { touch(t); tiles.delete(k); bared.set(k); if (job?.t === t || job?.cafe === t) job = null; }
     }
     for (const [k, e] of R.tiles) {
       if (!e.walls) continue;
@@ -578,6 +582,11 @@ export function createFacadeRelief({ THREE }, scene) {
         if (d <= range && !cells.has(k)) cells.set(k, { x, z, d, on: false, fresh: false, held: false, n: 0, runs: [], data: null });
       }
     }
+    // The signs of a tile come after its walls. They tell which shop fronts are free for cafe-fronts.js.
+    for (const t of tiles.values()) if (t.F && t.e.signMesh && t.signs !== t.e.signMesh && !job) {
+      t.signs = t.e.signMesh;
+      job = { cafe: t, it: cafeFronts(t.F, t.e.group?.userData.shopGeo, t.signs.userData.rects || [], t.e.tx, t.e.tz) };
+    }
     // Work: the nearest tile without faces first, then the nearest cell without windows
     while (performance.now() - t0 < budget) {
       if (!job) {
@@ -586,7 +595,7 @@ export function createFacadeRelief({ THREE }, scene) {
         if (best && bd < 480) job = { t: best, it: wallFaces(...best.e.walls) };
         else {
           let c = null;
-          for (const q of cells.values()) if (!q.fresh && (!c || q.d < c.d)) c = q;
+          for (const q of cells.values()) if ((!q.fresh || q.again) && (!c || q.d < c.d)) c = q;
           if (c) job = { c, it: cell(c) };
           else if (best) job = { t: best, it: wallFaces(...best.e.walls) };
           else break;
@@ -595,6 +604,13 @@ export function createFacadeRelief({ THREE }, scene) {
       const r = job.it.next();
       if (r.done) {
         if (job.t) { const t = job.t; t.F = r.value; t.by = t.F.by = indexed(t.F); drain(R, t.e); stats.faces += t.F.length / FACE; touch(t); dirty = true; }
+        if (job.cafe) {
+          const t = job.cafe, { pieces, bays, spots } = r.value, geo = t.e.group?.userData.shopGeo;
+          if (pieces.length || t.cafe?.length) for (const k of new Set([...t.cafe || [], ...pieces].map(p => ck(Math.floor((p[0] + p[2] / 2) / CELL), Math.floor((p[1] + p[3] / 2) / CELL))))) { const c = cells.get(k); if (c) c.again = true; }
+          t.cafe = pieces; bared.set(t.e.tx + ',' + t.e.tz, spots);
+          if (geo && (bays.size || geo.userData.cafe)) geo.userData.cafe = bays; // read by shop-frames.js and shop-words.js
+          stats.cafes = (stats.cafes || 0) + bays.size;
+        }
         job = null;
         if (cells.size === 0) break;
       }
