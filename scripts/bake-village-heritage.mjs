@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes public/data/villages/heritage.json from data/heritage/*.tsv: the protected old trees and the stone guardians outside Seoul and Jeju.
+// Writes public/data/villages/heritage.json from data/heritage/old-trees.tsv: the protected old trees outside Seoul and Jeju.
 // Every place is held against the map of the game first: inside its county, not in a building, not under water. A tree whose published point lies on a
 // lane or a wall by less than its own trunk is fine, the game moves it to the nearest free ground.
 // Usage: node scripts/bake-village-heritage.mjs [--check]
@@ -43,11 +43,13 @@ export function fault({ county, lat, lon }) {
 
 const number = v => (v === '' ? null : +v);
 const lunar = v => (v ? v.split('.').map(Number) : null);
-const place = r => ({ no: +r.no, name: r.name, lat: +r.lat, lon: +r.lon });
 
 export function bake() {
   const trees = table('old-trees.tsv').map(r => ({
-    ...place(r),
+    no: +r.no,
+    name: r.name,
+    lat: +r.lat,
+    lon: +r.lon,
     sp: r.species,
     form: r.form,
     h: number(r.height),
@@ -63,21 +65,12 @@ export function bake() {
       [/no fence/, 'open'], [/sprouts|shoots/, 'shoots'], [/flat rock/, 'rock'], [/mound/, 'mound'],
     ].filter(([re]) => re.test(r.note)).map(([, k]) => k),
   }));
-  const posts = table('dangsan.tsv').map(r => ({
-    ...place(r),
-    kind: r.kind,
-    posts: +r.posts,
-    words: r.words ? r.words.split('/') : [],
-    heads: r.heads.split('/'),
-    rite: lunar(r.rite),
-    has: /straw rope/.test(r.note) ? ['tug'] : [],
-  }));
-  return { src: 'Korea Heritage Service open data, kinds 16 and 18, read 2026-12-26 (data/heritage/README.md)', trees, posts };
+  return { src: 'Korea Heritage Service open data, kind 16, read 2026-12-26 (data/heritage/README.md)', trees };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const data = bake();
-  const wrong = [...table('old-trees.tsv'), ...table('dangsan.tsv')].map(r => [r.name, fault(r)]).filter(([, f]) => f);
+  const wrong = table('old-trees.tsv').map(r => [r.name, fault(r)]).filter(([, f]) => f);
   if (wrong.length) {
     for (const [name, f] of wrong) console.error(`${name}: ${f}`);
     process.exit(1);
@@ -91,5 +84,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else {
     fs.writeFileSync(OUT, text);
   }
-  console.log(`[OK] ${data.trees.length} old trees, ${data.posts.length} guardians`);
+  console.log(`[OK] ${data.trees.length} old trees`);
 }

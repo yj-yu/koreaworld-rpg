@@ -1,4 +1,4 @@
-{"src":"Korea Heritage Service open data, kinds 16 and 18, read 2026-12-26 (data/heritage/README.md)","trees":[
+{"src":"Korea Heritage Service open data, kind 16, read 2026-12-26 (data/heritage/README.md)","trees":[
 {"no":30,"name":"양평 용문사 은행나무","lat":37.549784,"lon":127.571246,"sp":"ginkgo","form":"tall","h":42,"girth":11,"crown":null,"age":1100,"stems":null,"fork":null,"rite":null,"has":[]},
 {"no":35,"name":"강진 사당리 푸조나무","lat":34.508274,"lon":126.805956,"sp":"aphananthe","form":"round","h":18.8,"girth":10.5,"crown":null,"age":300,"stems":6,"fork":null,"rite":null,"has":[]},
 {"no":36,"name":"순천 평중리 이팝나무","lat":35.020221,"lon":127.366752,"sp":"fringe","form":"round","h":18,"girth":4.6,"crown":null,"age":400,"stems":null,"fork":null,"rite":null,"has":[]},
@@ -116,16 +116,4 @@
 {"no":545,"name":"대전 괴곡동 느티나무","lat":36.286097,"lon":127.354429,"sp":"zelkova","form":"round","h":17.8,"girth":11.3,"crown":null,"age":700,"stems":null,"fork":null,"rite":[7,7],"has":[]},
 {"no":551,"name":"당진 면천 은행나무","lat":36.817438,"lon":126.668131,"sp":"ginkgo","form":"tall","h":23.2,"girth":6.1,"crown":null,"age":null,"stems":null,"fork":null,"rite":null,"has":[]},
 {"no":562,"name":"인천 장수동 은행나무","lat":37.460283,"lon":126.769671,"sp":"ginkgo","form":"droop","h":null,"girth":null,"crown":null,"age":null,"stems":5,"fork":0,"rite":[7,1],"has":[]},
-{"no":564,"name":"부여 가림성 느티나무","lat":36.196143,"lon":126.900264,"sp":"zelkova","form":"round","h":22,"girth":5.4,"crown":null,"age":400,"stems":null,"fork":null,"rite":null,"has":[]}],"posts":[
-{"no":7,"name":"통영 문화동 벅수","lat":34.846502,"lon":128.423176,"kind":"stone","posts":1,"words":["土地大將軍"],"heads":["hat"],"rite":null,"has":[]},
-{"no":11,"name":"나주 불회사 석장승","lat":34.908476,"lon":126.827072,"kind":"stone","posts":2,"words":["下元唐將軍","周將軍"],"heads":["topknot","bare"],"rite":null,"has":[]},
-{"no":12,"name":"나주 운흥사 석장승","lat":34.912261,"lon":126.802338,"kind":"stone","posts":2,"words":["上元周將軍","下元唐將軍"],"heads":["bare","bare"],"rite":null,"has":[]},
-{"no":14,"name":"고창 오거리 당산","lat":35.433194,"lon":126.697964,"kind":"pillar","posts":1,"words":[],"heads":["cap"],"rite":null,"has":[]},
-{"no":15,"name":"남원 실상사 석장승","lat":35.417467,"lon":127.637607,"kind":"stone","posts":3,"words":["上元周將軍","大將軍","擁護金沙逐鬼將軍"],"heads":["hat","hat","hat"],"rite":null,"has":[]},
-{"no":18,"name":"부안 서문안 당산","lat":35.73048,"lon":126.731681,"kind":"stone","posts":4,"words":["上元周將軍","下元唐將軍"],"heads":["hat","bare"],"rite":[1,1],"has":[]},
-{"no":19,"name":"부안 동문안 당산","lat":35.735305,"lon":126.735253,"kind":"stone","posts":3,"words":["上元周將軍","下元唐將軍"],"heads":["hat","bare"],"rite":[1,15],"has":["tug"]},
-{"no":20,"name":"남원 서천리 당산","lat":35.441186,"lon":127.529251,"kind":"stone","posts":2,"words":["防禦大將軍","鎭西大將軍"],"heads":["hat","hat"],"rite":[2,1],"has":[]},
-{"no":101,"name":"순창 충신리 석장승","lat":35.377229,"lon":127.148769,"kind":"stone","posts":1,"words":[],"heads":["bare"],"rite":null,"has":[]},
-{"no":102,"name":"순창 남계리 석장승","lat":35.377262,"lon":127.149039,"kind":"stone","posts":1,"words":[],"heads":["bare"],"rite":null,"has":[]},
-{"no":224,"name":"여수 연등동 벅수","lat":34.750715,"lon":127.727933,"kind":"stone","posts":2,"words":["南正重","火正黎"],"heads":["hat","hat"],"rite":null,"has":[]},
-{"no":275,"name":"장흥 방촌리 석장승","lat":34.55398,"lon":126.942871,"kind":"stone","posts":2,"words":[],"heads":["bare","bare"],"rite":[1,15],"has":[]}]}
+{"no":564,"name":"부여 가림성 느티나무","lat":36.196143,"lon":126.900264,"sp":"zelkova","form":"round","h":22,"girth":5.4,"crown":null,"age":400,"stems":null,"fork":null,"rite":null,"has":[]}]}

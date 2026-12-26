@@ -26,7 +26,9 @@ export function formOf(tree) {
   const turn = i => roll(i, 1) * 2 * PI;
 
   /** A drawn tree that grows out of the bole and leans towards a */
-  const stem = (i, a, h, w, out, foot = m.r * .4) => {
+  const broad = kind.pool === 'gink' ? 1.3 : 1; // the drawn ginkgo is slender
+  const stem = (i, a, h, wide, out, foot = m.r * .4) => {
+    const w = wide * max(broad, min(1.6, out / (h * .62)));
     const lean = leanFor(out, h, w);
     F.stems.push({ x: cos(a) * foot, y: 0, z: sin(a) * foot, h, w, lx: cos(a) * lean, lz: sin(a) * lean, turn: turn(i) });
   };
@@ -38,9 +40,10 @@ export function formOf(tree) {
       [cos(a) * m.r * .3, from - m.r * .6, sin(a) * m.r * .3, thick * 1.35],
       [cos(a) * mid * .45, from + (y - from) * .55, sin(a) * mid * .45, thick],
       [cos(a + .1) * mid, y + sag * .3, sin(a + .1) * mid, thick * .8],
-      [cos(a) * out, y, sin(a) * out, thick * .5],
+      [cos(a) * out, y, sin(a) * out, max(thick * .5, .035 * h)],
+      [cos(a) * (out + .1), y + h * .14, sin(a) * (out + .1), .025 * h],
     ]);
-    if (h) F.stems.push({ x: cos(a) * out * .96, y: y - h * .12, z: sin(a) * out * .96, h, w, lx: cos(a) * .12, lz: sin(a) * .12, turn: turn(i) });
+    F.stems.push({ x: cos(a) * out, y: y - h * .02, z: sin(a) * out, h, w, lx: cos(a) * .12, lz: sin(a) * .12, turn: turn(i) });
     if (out > 4 && y < 5) F.props.push({ x: cos(a + .06) * out * .72, y: y + sag * .12 - thick * .62, z: sin(a + .06) * out * .72 });
   };
   const ring = (n, k, f) => {
@@ -70,11 +73,12 @@ export function formOf(tree) {
       const y = m.h * (hang ? .42 : flat ? .62 : .5);
       const own = m.h * (hang ? .5 : flat ? .6 : .52);
       const n = min(MOST_STEMS - 2, max(5, Math.round(3.2 * (m.x + m.z) / 2 / own)));
+      const w = max(1.15, min(2.3, (m.x + m.z) / 2 / (own * 1.35))); // a low wide crown is closed by broad cushions
       F.top = min(fork + .3, y * .8);
       stem(0, 0, m.h, flat ? 1.1 : .8, 0);
       ring(n, 5, (i, a) => {
-        const out = max(m.r * 2, reach(a) - own * HALF * .9) * (i % 3 === 2 && n > 6 ? .55 : 1);
-        branch(i, a, F.top, out, y * (.86 + .22 * roll(i, 6)), own * (.9 + .25 * roll(i, 7)), 1.15, hang ? 1.2 : .35);
+        const out = max(m.r * 2, reach(a) - own * HALF * w * .85) * (i & 1 && n > 6 ? .6 : 1);
+        branch(i, a, F.top, out, y * (.86 + .22 * roll(i, 6)), own * (.9 + .25 * roll(i, 7)), w, hang ? 1.2 : .35);
       });
       break;
     }
@@ -118,7 +122,7 @@ export function formOf(tree) {
       if (gone) F.limbs.push([[0, F.top * .8, 0, m.r * .5], [cos(gone / 2) * m.r * 1.4, F.top * 1.05, sin(gone / 2) * m.r * 1.4, m.r * .36], [cos(gone / 2) * m.r * 2, F.top * 1.25, sin(gone / 2) * m.r * 2, m.r * .3]]);
     }
   }
-  if (tree.has.includes('props') && !F.props.length) ring(4, 14, (i, a) => branch(i + 20, a, F.top, m.r + 3 + roll(i, 15) * 1.4, 3 + roll(i, 16), m.h * .3, 1.1));
+  if (tree.has.includes('props') && !F.props.length && tree.form !== 'umbrella') ring(4, 14, (i, a) => branch(i + 20, a, F.top, m.r + 3 + roll(i, 15) * 1.4, 3 + roll(i, 16), m.h * .3, 1.1));
   return F;
 }
 

@@ -33,7 +33,7 @@ export function wood(far, tree, form, x, y, z) {
     if (s.y || hypot(s.lx, s.lz) < .05) continue;
     const at = h => [s.x + s.lx * h, h, s.z + s.lz * h];
     const q = max(.05 * s.h * s.w, r * .34);
-    tube(far, [[...at(max(0, top * .55)), q], [...at(top * 1.15), q * .7], [...at(top * 1.15 + s.h * .12), .022 * s.h * s.w]], 7, col);
+    tube(far, [[...at(-.3), q * 1.15], [...at(top * .7), q * .85], [...at(top * 1.1 + s.h * .05), q * .55], [...at(top * 1.1 + s.h * .16), .02 * s.h]], 8, col);
   }
 }
 
@@ -49,7 +49,7 @@ export function cushions(far, near, tree, form, x, y, z) {
       const a = hash(tree.no + i, k, 34) * 2 * PI;
       const up = hash(tree.no + i, k, 35);
       const q = Math.sqrt(1 - up * up) * .88;
-      near.blade(t.x + cos(a) * t.rx * q, t.y + t.ry * up * .8, t.z + sin(a) * t.rz * q, .5 + .3 * up, .34, a, .22, tint(c, 1 + .35 * up));
+      near.blade(t.x + cos(a) * t.rx * q, t.y + t.ry * up * .8, t.z + sin(a) * t.rz * q, .2 + .16 * up, .55, a, .3, tint(c, 1 + .3 * up));
     }
   });
 }

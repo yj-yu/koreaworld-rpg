@@ -1,8 +1,7 @@
-# Old trees and village guardians
+# Old trees
 
-`old-trees.tsv` holds 118 natural monuments that are single old trees outside Seoul, Jeju and Ulleung, `dangsan.tsv` twelve stone guardians and shrine
-pillars of the national folk heritage. Name, place, height, girth, age, stems, fork and rites were read on 2026-12-26 from the open data of the Korea
-Heritage Service (`SearchKindOpenapiList.do` and `SearchKindOpenapiDt.do`, kinds 16 and 18, facts only). Every place was
+`old-trees.tsv` holds 118 natural monuments that are single old trees outside Seoul, Jeju and Ulleung. Name, place, height, girth, age, stems, fork and rites were read on 2026-12-26 from the open data of the Korea
+Heritage Service (`SearchKindOpenapiList.do` and `SearchKindOpenapiDt.do`, kind 16, facts only). Every place was
 checked against the building outlines and roads of the game map (`scripts/bake-village-heritage.mjs`): trees stand between the houses and beside the lanes
 of the map. The ginkgo of Im Nansu in Sejong is left out because its published place is rounded, the hackberries of Bukbu-ri and Haje because the open data has none.
 
