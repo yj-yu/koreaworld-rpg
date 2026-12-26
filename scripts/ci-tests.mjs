@@ -690,6 +690,8 @@ const owners = [
   [/^public\/(?:journey\/city-sounds|ui\/menu)/, ['city-sounds']],
   [/^public\/journey\/visit\//, ['journey-visit', 'city-discovery']],
   [/^(?:public\/(?:phone\/|ui\/phone)|src\/phone)/, ['phone']],
+  // The music page and its taps, on the frame that ui.css gives the phone.
+  [/^public\/(?:phone\/(?:phone\.css|music\.js)|music\/player\.js)$/, ['music-focus']],
   [/^(?:src\/search\/|public\/(?:app-ext|journey)\/search)/, ['search', 'search-teleport', 'search-rank']],
   [/^src\/(?:map-|minimap)/, ['minimap-geometry', 'minimap-landmarks']],
   [/^public\/nav\/street-/, ['street-route']],
