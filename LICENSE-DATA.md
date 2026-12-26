@@ -113,6 +113,9 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   (CC BY 4.0, (c) ESA WorldCover project / Contains modified Copernicus Sentinel data)
 - Places and facilities: Overture Maps Foundation places/base themes (CDLA-Permissive-2.0,
   OpenStreetMap-derived parts ODbL-1.0)
+- Public service points outside Seoul (`public/data/civic-kr/`, `data/gov/overture-korea-services.json`, `scripts/bake-civic-kr.mjs`):
+  Overture Maps Foundation places 2026-11-18.0 (CDLA-Permissive-2.0, OpenStreetMap-derived parts ODbL-1.0). Points only, no names.
+  서울 밖 공공시설 점(학교, 행정복지센터, 병원, 도서관, 보건소, 경찰, 소방): Overture Maps places. 이름과 학교급은 없습니다.
 - Subway stations and lines (`data/transit/`): Wikidata (CC0-1.0)
 - Bus routes adapted from [Korean Wikipedia](https://ko.wikipedia.org) by its contributors, under
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): 14 cities and counties in Gangwon (`data/bus/routes/gangwon/`,

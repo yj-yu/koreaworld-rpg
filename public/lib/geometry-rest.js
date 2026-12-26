@@ -66,7 +66,9 @@ async function store(arrays) {
     file.remove = () => box.delete(url).catch(() => {});
   } catch { /* no Cache Storage or no room there: the Blob stays */ }
   if (!main()?.isWebGLRenderer) try { trust(blob, arrays[0]); } catch (e) { file.remove?.(); throw e; }
-  const read = () => last ||= from().finally(() => later(() => { last = null; }, 2000));
+  // The whole file is read once for the arrays asked within 2 s. Each reader copies its part at once, so after that nobody holds the
+  // file's buffer: it is emptied here, or it waits for the browser's next big clean up (27 MB of them behind a 40 s flight on a phone).
+  const read = () => last ||= from().finally(() => later(() => { const was = last; last = null; was?.then(b => { if (b instanceof ArrayBuffer && b.byteLength) b.transfer?.(0); }, () => {}); }, 2000));
   let at = 0;
   return { file, reads: arrays.map(a => { const start = at, end = at += a.byteLength, Type = a.constructor; return Object.assign(() => read().then(b => new Type(b.slice(start, end))), main()?.isWebGLRenderer ? null : { now: () => now(blob.slice(start, end), Type) }); }) };
 }

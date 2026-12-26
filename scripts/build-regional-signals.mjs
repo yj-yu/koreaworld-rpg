@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Surveyed traffic signals outside Seoul: public/data/regional-signals/*.bin, and the ground where the survey found none.
+// 'regional-signals/index.json' lists the tiles there are, so the game asks for no missing one.
 // In: survey-3d of the data-hdmap branch (NGII HD road map, KOGL Type 1), public/chunks/manifest.json (the Seoul map, left out).
 // Use: git fetch --no-tags --depth=1 origin refs/heads/data-hdmap:refs/remotes/origin/data-hdmap
 //      node scripts/build-regional-signals.mjs [--root=survey-3d] [--check]
