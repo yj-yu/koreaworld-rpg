@@ -21,6 +21,7 @@ import { loadCitizen, releaseCitizen, keepDoing, POLICE_TOP, SWAT_TOP } from '..
 const { sin, cos, atan2, hypot, min, max, abs, random, floor } = Math;
 const CROWD = 6, RUN = 5.6, WALK = 1.6, REACH = 1.1, TRAIL = 400;
 const STUNNED = { do: 'pinned', still: true, lie: true, arg: { k: 0, c: 0, jolt: 1 } };
+const spent = ag => !!ag.flung || ag.condition === 0; // 터졌거나 경찰관이 튕겨 나온 차: 안에 아무도 없다(road-effects.js)
 const WARN = 1.4; // 테이저건을 겨누고 경고한 뒤 쏘기까지(초)
 
 export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeText, onToast, WS, unseen, lowSpec }) {
@@ -181,7 +182,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
         const m = a.motion, swat = a.kind === 'swat';
         if (swat ? van : out >= cars) continue;
         if (officers.length + (swat && !lowSpec ? 4 : 2) > CROWD) continue;
-        if (a.ofc || !a.fr || !a.active || !a.pursuit || a.skid || m[1] > 0.6 || abs(m[5] - py) > 2.5 || hypot(m[4] - px, m[6] - pz) > (WS.footIn ?? 28)) continue;
+        if (a.ofc || !a.fr || !a.active || !a.pursuit || a.skid || spent(a) || m[1] > 0.6 || abs(m[5] - py) > 2.5 || hypot(m[4] - px, m[6] - pz) > (WS.footIn ?? 28)) continue;
         dismount(a, px, pz); if (swat) van++; else out++;
       }
     }
@@ -379,7 +380,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
       o.shove = { x: nx, z: nz, t: 0, k: harm > 20 ? 1.8 : .9, len: harm > 20 ? .85 : .5 }; return 'hit';
     },
     get standoff() { return SO; },
-    room: ag => ag.active && !ag.ofc && !ag.skid && officers.length + 2 <= CROWD,
+    room: ag => ag.active && !ag.ofc && !ag.skid && !spent(ag) && officers.length + 2 <= CROWD,
     get near() { return near; },
     get stunned() { return stunT > 0; },
     get officers() { return officers; },
