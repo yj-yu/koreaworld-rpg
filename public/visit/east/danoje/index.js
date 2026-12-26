@@ -53,7 +53,7 @@ export function create(K) {
   function wash() { S.act(async live => { G().hands?.react?.('cover_head', { seconds: 3.4 }); sound('slosh', .6); sound('slosh', .5, 1.4); await S.wait(3.2); if (live()) K.say(S.once('wash', 20) ? '🌿 창포 향이 은은합니다. 머릿결에 윤이 나고 여름 더위를 물리친다고 합니다' : '🌿 머리에서 창포 향이 납니다'); }); }
   function taste() { S.act(async live => { G().hands?.react?.('eat', { seconds: 2.4 }); await S.wait(2.2); if (live()) K.say(S.once('cake', 15) ? '🍡 수레바퀴 무늬를 찍은 쑥빛 떡에서 수리취 향이 납니다' : '🍡 쫄깃합니다'); }); }
   function dance() { G().hands?.react?.('dance', { seconds: 6 }); joy = 1.5; sound('cheer', .5); if (S.once('dance', 30)) K.say('💃 광대들과 한데 어울려 춤을 췄습니다'); }
-  function times() { if (season) { const n = nextOf(R.PLAYS, S.day); if (n?.in < 8) return K.say('🎏 강릉단오제, 10시~21시. 관노가면극 다음 공연은 {d}일 {t}', { d: n.date.d, t: clock(n.row.from) }); } const a = R.nextDano(S.day); if (a) K.say('🎏 다음 강릉단오제는 음력 5월, 단오는 {y}년 {m}월 {d}일입니다', { y: a.y, m: a.m, d: a.d }); }
+  function times() { if (season) { const n = nextOf(R.PLAYS, S.day); if (n?.in < 8) return K.say('🎏 강릉단오제, 10시~21시. 관노가면극 다음 공연은 {m}월 {d}일 {t}', { m: n.date.m, d: n.date.d, t: clock(n.row.from) }); } const a = R.nextDano(S.day); if (a) K.say('🎏 다음 강릉단오제는 음력 5월, 단오는 {y}년 {m}월 {d}일입니다', { y: a.y, m: a.m, d: a.d }); }
   return S.expose({ programme: show, cast, spot, get act() { return act; }, get swing() { return swing; } });
 }
 function disc(T, { x, y, z }, r, c) { T.skin(STILL, [[x, y + .03, z, r, r, c], [x, y + .05, z, r - .1], [x, y + .052, z, .02]], 24); }
