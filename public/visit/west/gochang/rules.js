@@ -41,6 +41,7 @@ export function createLap(length, saved = {}) {
     /** 'start' at one of the two ends, 'lap' at the other one, 'on' while it goes on, null: neither. A leap along the wall does not count */
     step(s) {
       if (s == null) { last = null; return null; }
+      if (way && best < 2 * NEAR_END && (way > 0 ? s > length - NEAR_END : s < NEAR_END)) way = 0;          // over to the other side of the gate: from there, then
       if (!way) { if (s > NEAR_END && s < length - NEAR_END) return null; way = s < length / 2 ? 1 : -1; best = way > 0 ? s : length - s; last = s; return 'start'; }
       const at = way > 0 ? s : length - s; if (last != null && Math.abs(s - last) > JUMP) { last = s; return null; } last = s;
       if (at > best && at - best < JUMP) best = at; if (best < length - NEAR_END) return 'on'; way = 0; best = 0; last = null; return 'lap';

@@ -13,7 +13,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 const ROOT = path.join(import.meta.dirname, '../..'), ID = 'fort-gochang-eupseong', FIRST = 18, LAST = 131;
 const META = path.join(ROOT, 'public/data/landmarks-meta.json'), PATCH = path.join(import.meta.dirname, 'honam-overrides.json'), OUT = path.join(ROOT, 'public/data/sights/gochang-wall.json');
 // floors of the two gate pavilions, which join the wall on both sides of the passage (local x, z, half width along the wall, half depth, turn, height): read off the GLB
-const DECKS = [[-118.3, -282.1, 5.2, 1.75, 4.976, 28.75], [260.2, -100.6, 5.6, 1.75, .788, 21.15]];
+const DECKS = [[-119.4, -281.8, 6, 2.7, 4.976, 28.75], [260.2, -100.6, 6.8, 2, .788, 21.15]];
 const EAVES = 13, UNDER = 1.6;          // within 13 m of a gate the roof hangs over the wall: only what lies less than this above the floor of the pavilion counts
 
 export async function drawnTop(yOff) {
@@ -40,6 +40,8 @@ if (process.argv[1] === import.meta.filename) {
     const a = mix(pts[0], pts[3], .5), b = mix(pts[1], pts[2], .5), p = top(...mix(a, b, .1)), q = top(...mix(a, b, .9)), s = (q - p) / .8;
     return [...pts.flat(), cm(p - s * .1), cm(q + s * .1)];
   });
+  // before the west gate the drawn top goes up by a metre at once, over the outer wall. The floor is a ramp there, up to the deck of the pavilion
+  const step = pieces.findIndex((p, i) => i && p[8] - pieces[i - 1][9] > .6 && p[8] - pieces[i - 1][9] < 2); if (step > 0) { pieces[step][8] = pieces[step - 1][9]; pieces[step][9] = DECKS[0][5]; }
   // only the heights change in the two files, their layout stays: the n-th "h" after the name of the fort belongs to the n-th box with corners
   const skip = fort.coll.slice(0, FIRST).filter(c => c.pts).length;
   for (const file of [META, PATCH]) {

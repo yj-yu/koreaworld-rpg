@@ -15,8 +15,14 @@ export function floors({ pieces, decks }, ry) {
 }
 
 /** the middle line from the west side of the north gate round to its east side */
-export function createPath({ pieces }, ry, ox, oz, oy) {
-  const P = []; for (const [i, p] of pieces.entries()) { if (!i) P.push([...middle(p, 0, 6), p[8]]); const a = P.at(-1), b = middle(p, 0, 6); if (hypot(b[0] - a[0], b[1] - a[1]) > 1) P.push([...b, p[8]]); P.push([...middle(p, 2, 4), p[9]]); }
+export function createPath({ pieces, decks }, ry, ox, oz, oy) {
+  const P = [];
+  for (const p of pieces) {
+    const a = P.at(-1), b = [...middle(p, 0, 6), p[8]], gap = a ? hypot(b[0] - a[0], b[1] - a[1]) : 0;
+    // at a gate the wall stops: the way goes over the deck of the pavilion, which stands a little inside
+    if (gap > 5) for (const [x, z, w, , yaw, h] of decks) if (hypot(x - a[0], z - a[1]) < 12) { const [c, e] = turned(w - 1.8, 0, yaw), s = c * (a[0] - x) + e * (a[1] - z) > 0 ? 1 : -1; P.push([x + s * c, z + s * e, h], [x - s * c, z - s * e, h]); }
+    if (!a || gap > 1) P.push(b); P.push([...middle(p, 2, 4), p[9]]);
+  }
   const X = P.map(([x, z, h]) => { const [a, b] = turned(x, z, ry); return { x: ox + a, z: oz + b, y: oy + h }; }), S = [0]; for (let i = 1; i < X.length; i++) S.push(S[i - 1] + hypot(X[i].x - X[i - 1].x, X[i].z - X[i - 1].z));
   const length = S.at(-1);
   return {
