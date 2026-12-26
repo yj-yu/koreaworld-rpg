@@ -75,7 +75,6 @@ html body.explore.road-drive.mb-touch #spd-w { top: var(--hud-top) !important; l
 .explore.mb-port.road-drive #ui-nearby:not([open]) { left: calc(var(--edge-x) + 58px); }
 .explore.mb-land.road-drive #mb-root #mb-ctx { flex-direction: row-reverse; bottom: var(--dash-bottom); left: calc(174px + var(--mb-l)); }
 .road-drive #mb-btn-car { --symbol: var(--icon-out); }
-.road-drive #mb-btn-fly { --symbol: var(--icon-suit); }
 .road-drive #mb-btn-jump { --symbol: var(--icon-brake); }
 .road-drive #mb-btn-boost { --symbol: var(--icon-bolt); }
 .road-drive #mb-btn-auto { --symbol: var(--icon-auto); }
@@ -85,7 +84,7 @@ html body.explore.road-drive.mb-touch #spd-w { top: var(--hud-top) !important; l
 .road-drive #mb-root :is(.mb-act-btn,.mb-cap):not(:active,.held,[aria-pressed=true]) {
   background: #0b1727a6 !important; border: 1px solid #d1e6ff55 !important; color: white;
 }
-.road-drive #mb-root :is(#mb-btn-car,#mb-btn-jump,#mb-btn-boost,#mb-btn-fly,#mb-btn-auto,#mb-btn-veh-cycle,.mb-cap) b {
+.road-drive #mb-root :is(#mb-btn-car,#mb-btn-jump,#mb-btn-boost,#mb-btn-auto,#mb-btn-veh-cycle,.mb-cap) b {
   mask: var(--symbol) center/contain no-repeat; background: currentColor; width: 21px; height: 21px; font-size: 0;
 }
 .road-drive #mb-btn-boost b { color: #ffdb7d; }

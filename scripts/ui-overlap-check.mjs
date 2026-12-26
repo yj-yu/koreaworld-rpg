@@ -844,7 +844,8 @@ async function checkModes(p, sample, setTag, res, log) {
   if (!await p.locator('#spd-w').isVisible()) throw Error('no place line while driving');
   await p.locator('#mb-btn-car').tap(); await until('walk');
   await p.waitForTimeout(5000); await scan('after-exit');
-  await p.locator('#mb-btn-fly').tap(); await until('fly');
+  if (await p.locator('#mb-btn-fly').isVisible()) throw Error('the suit button is back on the walking screen');
+  await p.keyboard.press('KeyG'); await until('fly');
   await p.waitForTimeout(5000); await scan('fly');
   // 비행 중 검색으로 다른 도시에 내린 뒤 0 ~ 10초 (도착 배너, 도착 알림)
   await p.evaluate(() => window.__game.searchTeleport('Busan Station'));
@@ -978,17 +979,18 @@ async function checkMapTravel(p, touch) {
     }
   });
   if (!pt) throw Error('No reachable destination on the map');
-  // One press sets the destination: the map stays open, nobody is moved, and the ways to get there are offered.
+  // A press offers the two choices. Setting the destination leaves the map open and moves nobody.
   const press = () => touch ? p.touchscreen.tap(pt.x, pt.y) : p.mouse.click(pt.x, pt.y);
   await press();
-  for (const id of ['mp-taxi', 'mp-warp']) await p.locator('#map-place #' + id).waitFor({ state: 'visible' });
+  for (const id of ['mp-taxi', 'mp-set']) await p.locator('#map-place #' + id).waitFor({ state: 'visible' });
+  await activate('#mp-set');
   await p.waitForFunction(() => window.__game.map.phoneGoal, null, { timeout: 60000 });
   const stayed = await p.evaluate(({x, z}) => {
     const { st, map } = window.__game;
     return map.bigOpen && Math.hypot(st.pos.x - x, st.pos.z - z) < 1;
   }, from);
   if (!stayed) throw Error('Choosing a destination moved the player');
-  await activate('#mp-clear');
+  await activate('#mp-set');
   await p.waitForFunction(() => !window.__game.map.phoneGoal && document.getElementById('map-place').hidden);
   // Hold only the first destination's terrain. A real click on a second
   // location must not wait for it or jump back when its tiles finally arrive.
@@ -1524,7 +1526,7 @@ async function runVp(pw, vp, lang) {
     await p.waitForTimeout(4000); await sample(inJeju ? 'jeju' : 'jeju-not-reached');
     // 5차: 비행 (변신 장면은 건너뛴다)
     await setTag('fly');
-    if (touch) await p.evaluate(() => document.getElementById('mb-btn-fly')?.click()); else await p.keyboard.press('KeyG');
+    await p.keyboard.press('KeyG');
     await p.waitForTimeout(600); if (touch) await p.evaluate(() => dispatchEvent(new PointerEvent('pointerdown'))); else await p.keyboard.press('KeyX');
     await p.waitForFunction(() => window.__game?.st?.mode === 'fly', null, { timeout: 8000 }).catch(() => {});
     await p.waitForTimeout(2500); await sample('fly');
