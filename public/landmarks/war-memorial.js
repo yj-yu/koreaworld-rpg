@@ -1,32 +1,48 @@
 // 전쟁기념관 ([JS-DIET-8] 스펙 박스 테이블 이관)
 
-export const make = ({ WAR_MEMORIAL_SPEC, localFrame }) => {
+export const make = ({ WAR_MEMORIAL_SPEC, localFrame, UV_METRIC }) => {
   function buildWarMemorial(A) {
     const o = WAR_MEMORIAL_SPEC, { V, box, boxes, stairs } = localFrame(A, o.ry), SK = o.skirt;
     boxes(o.plinth);
-    for (let lz = 8; lz <= 60; lz += 10) box('stone', 0, 0.07, lz, 108, 0.04, 0.42, 0xbab3a6);
+    // 앞마당의 줄눈은 원형 광장과 잔디를 뚫지 않도록 보행면 높이까지만 올린다.
+    for (let z = 8; z <= 60; z += 10) A.b.stone.pushQuad(
+      ...V(-54, .07, z + .21), ...V(54, .07, z + .21), ...V(54, .07, z - .21), ...V(-54, .07, z - .21),
+      ...A.rgb(0xbab3a6, 1.05), 108 / UV_METRIC, .42 / UV_METRIC);
     stairs(-24, 24, 2.2, 1, 2.8, 0, 0.56, 0xd4cec2);
-    // 둥근 광장 (위성사진: 지름 84 m, 어두운 바닥에 밝은 고리 두 줄과 열두 갈래). 남쪽은 물 건너 계단으로 내려간다.
+    // 둥근 광장 (위성사진: 지름 84 m, 밝은 원 둘레 안의 어두운 돌바닥). 남쪽은 물 건너 계단으로 내려간다.
     const pz = o.plaza, [cx0, , cz0] = V(0, 0, pz.z), spot = (r, t, y) => V(r * Math.sin(t), y, pz.z + r * Math.cos(t));
-    A.frustum('stone', cx0, -6.6, cz0, pz.r, pz.r, pz.r, pz.r, 6.6 + pz.y - .02, 48, 0, 0xb9b3a5);
+    // frustum은 반 칸 돌려 시작하므로 바닥 외곽과 같은 꼭짓점에 맞춘다. 윗면은 포장이 닫는다.
+    const n = 48, T = 2 * Math.PI / n;
+    A.frustum('stone', cx0, -6.6, cz0, pz.r, pz.r, pz.r, pz.r, 6.6 + pz.y, n, o.ry + T / 2, 0xb9b3a5, 0, 0, false);
     const floor = (r0, r1, t0, t1, y, hex) => {
       const c = A.rgb(hex, 1), g = A.b.accent, q = [spot(r0, t0, y), spot(r1, t0, y), spot(r1, t1, y), spot(r0, t1, y)];
       g.pushTri(...q[0], ...q[1], ...q[2], ...c);
       if (r0 > .01) g.pushTri(...q[0], ...q[2], ...q[3], ...c);
     };
-    const T = Math.PI / 24;
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < n; i++) {
       const t = i * T;
-      for (const [r0, r1, hex] of [[0, 8, 0xa9a496], [8, 12.6, 0xbdb7a8], [12.6, 34, i % 2 ? 0x85867d : 0x7f8078], [34, 34.7, 0xc4beb0], [34.7, pz.r - .4, 0x98958a]]) floor(r0, r1, t, t + T, pz.y, hex);
+      for (const [r0, r1, hex] of [[0, 8, 0xa9a496], [8, 12.6, 0xbdb7a8], [12.6, 36.2, i % 2 ? 0x85867d : 0x81827b], [36.2, pz.r - .4, 0xc1baae], [pz.r - .4, pz.r, 0xb9b3a5]]) floor(r0, r1, t, t + T, pz.y, hex);
     }
-    for (let i = 0; i < 12; i++) {
-      const t = i * Math.PI / 6;
+    // 남북축을 따라 긴 무늬 여덟 개, 그 사이에 짧은 무늬 여덟 개.
+    // 위성영상 기준으로 폭과 반지름을 추정했다. 이웃 부채꼴이 경계선의 절반씩을 맡는다.
+    const inlay = A.rgb(0xc4bfb0), half = Math.tan(Math.PI / 16);
+    for (let i = 0; i < 16; i++) {
+      const t = i * Math.PI / 8, sn = Math.sin(t), cs = Math.cos(t);
       for (const s of [-1, 1]) {
-        const w = r => s * 1.5 / r;
-        floor(13, 28, t + w(13) - .16 / 13, t + w(28) + .16 / 28, pz.y + .02, 0xb7b1a3);
-        floor(28, 32, t + s * .1 - .006, t + s * .1 + .006, pz.y + .02, 0xb7b1a3);
+        const at = ([x, z]) => V(s * x * cs + z * sn, pz.y + .02, pz.z + z * cs - s * x * sn);
+        const panel = (a, b, c, d) => A.b.accent.pushQuad(
+          ...(s > 0 ? [a, b, c, d] : [d, c, b, a]).flatMap(at), ...inlay);
+        const edge = (z, w = .32) => [z * half - w, z];
+        panel(edge(12.3), edge(27.6), edge(27.6, 0), edge(12.3, 0));
+        panel(edge(27.6, .86), edge(29.2, .86), edge(29.2, 0), edge(27.6, 0));
+        // 같은 꼭짓점을 쓰는 세 조각으로 코너를 만들어 끝과 모서리 사이가 벌어지지 않는다.
+        const [bottom, shoulder, inside, top, a, b] = i % 2
+          ? [22.45, 23.2, 24.3, 26, 1.45, 2.65]
+          : [26.85, 27.6, 31.2, 33.45, .38, 1.65];
+        panel([0, inside], [0, top], [b, top], [a, inside]);
+        panel([a, inside], [b, top], [b, shoulder], [a, bottom]);
+        panel([a, bottom], [b, shoulder], edge(shoulder), edge(bottom));
       }
-      floor(31.6, 32, t - .1, t + .1, pz.y + .02, 0xb7b1a3);
     }
     // 광장을 따라 도는 낮은 돌벽과 깃대 (깃발 무늬는 만들지 않고 단색 천으로 둔다)
     for (const s of [-1, 1]) for (let i = 0; i < 14; i++) {
@@ -38,8 +54,22 @@ export const make = ({ WAR_MEMORIAL_SPEC, localFrame }) => {
         A.box('accent', fx + .62, pz.y + 7.2, fz, 1.2, .85, .03, 0, [0xe9e6de, 0x5f7f9e, 0xb8463c, 0x5c8465, 0xd9b85c][(i * 2 + (d ? 1 : 0) + (s > 0 ? 2 : 0)) % 5]);
       }
     }
-    stairs(-9, 9, pz.z + pz.r - .6, 1, pz.y, -5.7, 1.1, 0xcfc9bc);
-    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) box('stone', s * 9.6, -5.9, pz.z + pz.r + 3 + i * 7, 1.1, 5.9 - i * 1.45, 7, 0xd8d2c6);
+    // 남쪽 보행 경사의 양 끝과 높이차를 유지하고 각 디딤판의 가운데를 경사에 맞춘다. 단수는 추정이다.
+    const stairZ = pz.z + pz.r - .6, drop = pz.y + 5.7, count = 36, base = -6.5;
+    // 둥근 광장과 만나는 양쪽 모서리까지 맨 위 디딤판과 옆벽을 연장한다.
+    const edgeZ = (i, n) => stairZ + (i ? 26.4 * i / n : -.9);
+    const stepFace = (z0, y0, z1, y1, color) => A.b.stone.pushQuad(
+      ...V(-9.05, y1, z1), ...V(9.05, y1, z1), ...V(9.05, y0, z0), ...V(-9.05, y0, z0),
+      ...color, 18.1 / UV_METRIC, Math.hypot(z1 - z0, y1 - y0) / UV_METRIC);
+    for (let i = 0; i < count; i++) {
+      const z = edgeZ(i + 1, count), top = pz.y - (i + .5) * drop / count, hex = i % 2 ? 0xcfc9bc : 0xd2ccc0;
+      stepFace(edgeZ(i, count), top, z, top, A.rgb(hex, 1.05));
+      stepFace(z, top, z, i + 1 < count ? top - drop / count : base, A.rgb(hex));
+    }
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const z0 = edgeZ(i, 4), z1 = edgeZ(i + 1, 4);
+      box('stone', s * 9.6, base, (z0 + z1) / 2, 1.1, pz.y - .05 - i * drop / 4 - base, z1 - z0, 0xd8d2c6);
+    }
     // 광장 양옆 잔디밭
     for (const s of [-1, 1]) for (let i = 0; i < 12; i++) {
       const edge = z => { const d = z - pz.z; return Math.abs(d) < pz.r + 1.5 ? Math.sqrt((pz.r + 1.5) ** 2 - d * d) : 0; };
