@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { CHUNK_SIZE, decodeChunk } from '../src/chunk-format.js';
+import { createRoadQueries } from '../src/streamer.js';
 import { createKoreaStreamer } from '../src/korea-stream.js';
 import { setTrafficMeta } from '../src/props/streetlights.js';
 import { loadTrafficPack, createTrafficManager } from '../src/traffic/index.js';
@@ -46,17 +47,19 @@ for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
   assert.ok(!manifest.chunks[`${tx},${tz}`], 'regional chunk');
   ways.set(tx + ',' + tz, decodeChunk((await kr.buildChunk(tx, tz)).raw).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, f: q.flags, o: q.flags >> 1 & 1, bridge: !!(q.flags & 1), pts }; }));
 }
-const streamerOf = k => ({
-  korea: k, committedCount: 2,
-  *roadWaysAround(x, z, r) { for (let tz = Math.floor((z - r) / CHUNK_SIZE); tz <= Math.floor((z + r) / CHUNK_SIZE); tz++) for (let tx = Math.floor((x - r) / CHUNK_SIZE); tx <= Math.floor((x + r) / CHUNK_SIZE); tx++) yield* ways.get(tx + ',' + tz) || []; },
-  roadSegsAround: () => [], hasTerrainAt: () => true,
-});
+const queries = createRoadQueries(new Map(Array.from(ways, ([key, rs]) => [key, { lod: 'near', rs }])));
+const streamerOf = k => ({ ...queries, korea: k, committedCount: 2, hasTerrainAt: () => true });
 
 globalThis.__game = { hour: 10, weekday: 3, env: { tod: 'day' } };
 setTrafficMeta(meta);
 await loadTrafficPack('models/traffic-pack.fmb');
 const ws = JSON.parse(fs.readFileSync(path.join(PUB, 'data/world-static.json'), 'utf8'));
-const tcoll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => 0, kindAt: () => 1, push: () => null };
+// The signal manager rejects asphalt. This flat fixture has the real carriageways and a walkable verge.
+function kindAt(x, z) {
+  const r = queries.nearestRoad(x, z);
+  return r && Math.hypot(x - r.x, z - r.z) <= r.w / 2 ? 1 : 2;
+}
+const tcoll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => 0, kindAt, push: () => null };
 const plates = async streamer => {
   const st = { pos: new THREE.Vector3(X, 0, Z), mode: 'walk', yaw: 0, vy: 0, onGround: true, camYaw: 0 };
   const T = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll: tcoll, st, streamer, busLines: ws.busLines });
@@ -72,6 +75,7 @@ const zz = n => (n << 1) ^ (n >> 31), utf = s => [...Buffer.from(s, 'utf8')];
 const l2x = (lo, z) => (lo + 180) / 360 * 2 ** z, l2y = (la, z) => { const r = la * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z; };
 const NAMES = [], LATIN = 'Test Street';
 const roads = [...ways.values()].flat().filter(r => r.c <= 3 && r.pts.length >= 2);
+assert.equal(kindAt(...roads[0].pts[0]), 1, 'the flat fixture still rejects road centres');
 roads.forEach((r, i) => { r.nm = `시험로${i + 1}`; NAMES.push(r.nm); });
 const tile = (mx, my) => {
   const keys = ['name', 'name:en', 'class'], vals = [], vi = v => { let i = vals.indexOf(v); if (i < 0) { i = vals.length; vals.push(v); } return i; };
@@ -237,6 +241,7 @@ assert.ok(kr2.nameRev > 0, `korea-stream counts tiles with road names (${kr2.nam
   await run(240);
   const h0 = reg();
   assert.ok(h0.length >= 8 && h0.every(h => !h.plate), `before the names: ${h0.length} regional heads, all plates hidden`);
+  assert.ok(h0.every(h => kindAt(h.x, h.z) !== 1), 'the signal poles stand clear of traffic');
   ON.names = true; ON.rev = 1;
   await run(240);
   const h1 = reg(), shown = h1.filter(h => h.plate);
