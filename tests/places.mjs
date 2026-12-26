@@ -62,4 +62,76 @@ const dir = new URL('../public/places/', import.meta.url), src = f => readFileSy
   for (let i = 0; i < b.readUInt32LE(4); i++) { const x = b.readUInt16LE(8 + i * 6) / 20, z = 2000 + b.readUInt16LE(10 + i * 6) / 20; if (x < Y.BOX[0] || x > Y.BOX[1] || z < Y.BOX[2] || z > Y.BOX[3]) continue; cars++; const r = Y.ROWS.findIndex(([, z0]) => z > z0 && z < z0 + 5); assert.ok(r >= 0); taken.add(r + '/' + Math.floor((x - Y.ROWS[r][0]) / 2.5)); }
   assert.ok(cars > 3 && taken.size === cars); // after bake-alley-parking.mjs run add-yard-cars.mjs
 }
+{ // 로딩 중 이탈, 경계에서의 재방문과 늦은 완료를 실제 장소 관리자로 검사한다.
+  const { registerHooks } = await import('node:module');
+  const baseURI = 'https://places.invalid/', site = { id: 'visit-test', lat: 37.5665, lon: 126.978, r: 100 };
+  const hooks = registerHooks({ load(url, ctx, next) {
+    if (url !== baseURI + 'places/visit-test.js') return next(url, ctx);
+    return { format: 'module', shortCircuit: true, source: 'export function create(K) { return K.g.build(K); }' };
+  } });
+  const wait = () => new Promise(setImmediate), frames = [], walls = new Set(), old = SITES.slice();
+  const collider = { addExtra: a => a.forEach(q => walls.add(q)), removeExtra: a => a.forEach(q => walls.delete(q)) };
+  let provider, resume, disposed = 0, dropped = 0, ticks = 0, tries = 0, warnings = 0;
+  const game = { THREE, scene: new THREE.Scene(), streamer: { collider }, st: { pos: new THREE.Vector3() },
+    interact: { register(p) { provider = p; } } };
+  const add = K => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    m.geometry.addEventListener('dispose', () => dropped++);
+    K.add(m); K.solid([{ x0: 0, z0: 0, x1: 1, z1: 1, top: 1 }]);
+  };
+  const check = n => { assert.equal(game.scene.children.length, n); assert.equal(walls.size, n); };
+  const prior = [globalThis.document, globalThis.window, globalThis.location, globalThis.requestAnimationFrame], warn = console.warn;
+  try {
+    Object.assign(globalThis, { document: { baseURI, body: { classList: { contains: () => false } } },
+      window: { __game: game }, location: { search: '' }, requestAnimationFrame: f => frames.push(f) });
+    SITES.splice(0, SITES.length, site);
+    const { start } = await import('../public/places/places.js');
+    assert.ok(start());
+    const { live, look, step } = game.places, entry = () => live.get(site.id);
+    game.build = async K => {
+      add(K);
+      await new Promise(r => { resume = r; });
+      add(K);
+      return { dispose() { disposed++; } };
+    };
+    look(100, 0); assert.equal(live.size, 0);
+    look(99, 0); await wait(); check(1);
+    const first = entry().K;
+    look(180, 0); assert.ok(!first.closed);
+    look(181, 0); assert.ok(first.closed); check(0); assert.equal(live.size, 0);
+    game.build = K => {
+      add(K);
+      return { tick() { ticks++; }, near(x, z, out) { out.push('열림'); } };
+    };
+    look(0, 0); await wait(); const current = entry();
+    resume(); await wait();
+    assert.equal(disposed, 1); assert.equal(dropped, 2); check(1);
+    assert.ok(entry() === current && !current.K.closed);
+    const out = []; provider.near(0, 0, out); assert.deepEqual(out, ['열림']);
+    step(.02); assert.equal(ticks, 1);
+    const K = current.K;
+    let paid = 0, finish, stopped = 0;
+    game.ensureQuests = () => new Promise(r => { finish = r; });
+    const bill = K.pay(500);
+    K.hold({ x: 0, y: 0, z: 0 }, { onStop() { stopped++; } });
+    game.st.mode = 'drive'; game.st.pos.x = 181;
+    step(.02); assert.equal(ticks, 1); check(0); assert.equal(frames.length, 0);
+    assert.ok(K.signal.aborted && !game.st.seat); assert.equal(stopped, 1);
+    finish({ stats: () => ({ won: 800 }), addWon: () => paid++ });
+    assert.equal(await bill, false); assert.equal(paid, 0); assert.equal(await K.ask(), -1);
+    game.st.mode = 'walk'; game.st.pos.x = 0;
+    // 생성에 실패해도 이탈 전까지 매번 다시 만들거나 프레임을 돌리지 않는다.
+    console.warn = (tag, id, err) => { assert.equal(err.message, '검사용 중단'); warnings++; };
+    game.build = K => { tries++; add(K); throw Error('검사용 중단'); };
+    look(0, 0); await wait(); look(0, 0); await wait();
+    check(0); assert.ok(entry().bad); assert.equal(tries, 1); assert.equal(warnings, 1); assert.equal(frames.length, 0);
+    look(181, 0); look(0, 0); await wait(); assert.equal(tries, 2);
+    look(181, 0); check(0);
+  } finally {
+    hooks.deregister(); console.warn = warn; SITES.splice(0, SITES.length, ...old);
+    for (const [i, k] of ['document', 'window', 'location', 'requestAnimationFrame'].entries()) {
+      if (prior[i] === undefined) delete globalThis[k]; else globalThis[k] = prior[i];
+    }
+  }
+}
 console.log(`[PASS] ${SITES.length} places`);

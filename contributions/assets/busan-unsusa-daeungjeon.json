@@ -1,0 +1,19 @@
+{
+  "id": "busan-unsusa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Unsusa Temple, Busan (부산 운수사 대웅전)",
+  "files": [
+    "models/heroes/busan-unsusa-daeungjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.012698,
+    35.183582
+  ],
+  "notes": "Record used: Korea Heritage Service open API, https://www.khs.go.kr, record 12|0018960000000|21, compared by eye with its official photographs. Documented: built 1647 to 1655, three bays by three, gable roof, bracket sets on the columns only, richer in front than behind, corner columns standing on round stone posts for about half their height, 48.6 m2. Place, heading and the 10.5 m square of the eaves follow the mapped outline; the front is taken to the west, where two small halls flank it from behind as in the photographs. From the photographs by eye: turquoise lattice doors, ochre side walls, red wind boards, gilt letters on a dark board, two tiers of cream ashlar with a broad flight. Estimated: bay widths, heights, bracket carving, the bamboo on the panels between the sets, depth of the terrace, the flight on the left. The slope of the elevation data is steeper than the terraced yard, so the wall stands higher at its left end."
+}

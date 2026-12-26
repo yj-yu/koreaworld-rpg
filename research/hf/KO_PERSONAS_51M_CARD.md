@@ -25,6 +25,8 @@ configs:
 - config_name: showcase_prose_ko
   default: true
   data_files: showcase_prose_ko.parquet
+- config_name: sample_10k
+  data_files: sample_10k.parquet
 - config_name: core_demographics
   data_files: core_demographics.parquet
 - config_name: spatial_kinship_od
@@ -35,6 +37,10 @@ configs:
   data_files: psyche_behavior.parquet
 - config_name: health_policy_civic
   data_files: health_policy_civic.parquet
+- config_name: ext_energy_ev
+  data_files: ext_energy_ev.parquet
+- config_name: ext_epidemiology
+  data_files: ext_epidemiology.parquet
 - config_name: ext_behavioral_swm
   data_files: ext_behavioral_swm.parquet
 - config_name: ext_narrative_plan
@@ -43,7 +49,7 @@ configs:
   data_files: ext_prose_ko/sido_*.parquet
 ---
 
-# KO-Personas-Full-51M (v1.2)
+# KO-Personas-Full-51M (Release v1.0.0, Schema v1.2)
 
 [English](#english) | [한국어](#한국어)
 
@@ -51,9 +57,12 @@ configs:
 
 ## English
 
-### Overview
+### Overview & Versioning
 
-**KO-Personas-Full-51M (v1.2)** is a modular, storage-lean 1:1 synthetic resident dataset of South Korea (`51,217,221` synthetic agents, `agent_id` `uint32` `0..51,217,220`, matching MOIS `DT_1B04005N` end-of-2024 resident registration totals across all 17 provinces and metropolitan cities) created for **KO-OP** ([GitHub](https://github.com/yj-yu/koreaworld-rpg), [Live Demo](https://yj-yu.github.io/koreaworld-rpg/)).
+**KO-Personas-Full-51M** (Release **`v1.0.0`**, Modular Schema `v1.2`) is a modular, storage-lean 1:1 synthetic resident dataset of South Korea (`51,217,221` synthetic agents, `agent_id` `uint32` `0..51,217,220`, matching MOIS `DT_1B04005N` end-of-2024 resident registration totals across all 17 provinces and metropolitan cities) created for **KO-OP** ([GitHub](https://github.com/yj-yu/koreaworld-rpg), [Live Demo](https://yj-yu.github.io/koreaworld-rpg/)).
+
+- **Semantic Release Versioning (`VERSION` & Git Tags)**: This dataset is versioned (`v1.0.0`, planned future upgrades `v1.1.0`, `v2.0.0`) so researchers can pin reproducible snapshots via `revision="v1.0.0"` in `load_dataset` / `hf_hub_download` while future releases add calibrated statistics, domain extensions, or enriched narratives without breaking the `agent_id` primary key.
+- **Instant Sample Configs**: Load `sample_10k` (`10,000` stratified residents, ~1 MB) or `showcase_prose_ko` (`100,000` stratified residents, default viewer config) before pulling full 51.2M Parquet modules.
 
 **Strict Synthetic Disclosure (`synthetic: true`, `estimated: true`, `pii_free: true`):**
 - Every row in this dataset is a **synthetic model estimate** generated from aggregate public statistics.
@@ -100,6 +109,15 @@ The table below strictly separates **measured** Zstd level-3 Parquet sizes from 
 | **Combined Compact + Optional Extensions Total** | **20,000 (+2k preview)** | **3,682,756 B** | **175.110 B/row** | **8.361 GiB** | **8.978 GB** |
 | **Combined Full Materialized-Prose + Optional Extensions Total** | **20,000 (all 17 shards)** | **5,079,426 B** | **244.943 B/row** | **11.692 GiB** | **12.554 GB** |
 
+#### Measured Release `v1.0.0` Full 51,217,221-Row Artifact Sizes (`measured: true`, Zstd-3)
+
+At full 1:1 national scale (`51,217,221` residents, `23,699,292` households, `153,651,663` Korean prose sentences across 17 province shards), Parquet dictionary and row-group compression outperforms the small-N projection:
+- **5 Core Modules** (`core_demographics`, `spatial_kinship_od`, `economy_finance`, `psyche_behavior`, `health_policy_civic`): **`3.508 GiB`** (`73.541 B/row`)
+- **Optional Domain Extensions** (`ext_energy_ev` `766.7 MiB`, `ext_epidemiology` `1,170.0 MiB`): **`1.891 GiB`**
+- **v1.2 Behavioral SWM & Narrative Plan** (`ext_behavioral_swm` `824.2 MiB`, `ext_narrative_plan` `596.1 MiB`, `showcase_prose_ko` 100k `9.5 MiB`, `sample_10k` `~1.0 MiB`): **`1.396 GiB`**
+- **17-Shard Full Materialized Korean Prose** (`ext_prose_ko/sido_00..16.parquet`, all `51,217,221` rows): **`3.097 GiB` (`3.325 GB`, `64.918 B/row`)**
+- **Complete `v1.0.0` Release Total (All Modules + All 17 Prose Shards + Samples)**: **`9.892 GiB` (`10.622 GB`)**
+
 ### Quickstart Loading Examples
 
 #### 1. DuckDB (Zero-Copy SQL Join Across Modular Parquet Files)
@@ -139,13 +157,16 @@ seoul_30s = (
 )
 ```
 
-#### 3. Hugging Face `datasets` (Instant Viewer Showcase or Sharded Prose)
+#### 3. Hugging Face `datasets` (Instant Sample, Showcase, or Version-Pinned Shards)
 
 ```python
 from datasets import load_dataset
 
+# Ultra-light 10k stratified sample (~1 MB), pinned to release v1.0.0
+sample = load_dataset("yj2218/ko-personas-51m", "sample_10k", split="train", revision="v1.0.0")
+
 # Default stratified 100k Korean prose showcase
-showcase = load_dataset("YOUR_ORG/ko-personas-51m", "showcase_prose_ko", split="train", streaming=True)
+showcase = load_dataset("yj2218/ko-personas-51m", "showcase_prose_ko", split="train", streaming=True, revision="v1.0.0")
 for row in showcase.take(3):
     print(row["full_name"], row["persona"])
 ```
@@ -176,9 +197,12 @@ python3 render_ko_personas_prose.py --dir . --sido 8 --format parquet --out gyeo
 
 ## 한국어
 
-### 개요
+### 개요 및 버전 관리
 
-**KO-Personas-Full-51M (v1.2)** 는 행정안전부 2024년 말 주민등록인구(`DT_1B04005N`, 전국 17개 시도 총 `51,217,221`명)에 맞춘 1:1 합성 인구 데이터셋입니다. 모든 모듈이 공통 기본키 `agent_id` (`uint32`, `0..51,217,220`)로 정렬되어 있어, 5개 핵심 Parquet 파일을 건드리지 않고(Zero-Copy) 행동경제(SWM) 및 한국어 줄글(Nemotron 스타일 3개 패싯) 확장 모듈을 결합할 수 있습니다.
+**KO-Personas-Full-51M** (릴리스 **`v1.0.0`**, 모듈 스키마 `v1.2`)은 행정안전부 2024년 말 주민등록인구(`DT_1B04005N`, 전국 17개 시도 총 `51,217,221`명)에 맞춘 1:1 합성 인구 데이터셋입니다. 모든 모듈이 공통 기본키 `agent_id` (`uint32`, `0..51,217,220`)로 정렬되어 있어, 5개 핵심 Parquet 파일을 건드리지 않고(Zero-Copy) 행동경제(SWM) 및 한국어 줄글(Nemotron 스타일 3개 패싯) 확장 모듈을 결합할 수 있습니다.
+
+- **시맨틱 버전 업그레이드 지원 (`VERSION` 및 Git 태그)**: 현재 배포 버전은 **`v1.0.0`** 이며, 향후 신규 공공 통계 보정이나 추가 도메인 확장이 들어갈 때 `v1.1.0`, `v2.0.0` 형태로 버전업됩니다. `load_dataset("yj2218/ko-personas-51m", ..., revision="v1.0.0")`처럼 특정 버전을 고정해 재현성을 유지할 수 있습니다.
+- **즉시 체험용 샘플 구성**: 전체 5,121만 행을 내려받기 전에 초경량 1만 명 층화 샘플(`sample_10k`, 약 1 MB) 또는 10만 명 뷰어 기본 샘플(`showcase_prose_ko`)을 먼저 불러와 확인할 수 있습니다.
 
 **합성 데이터 및 정직한 표기 원칙 (`synthetic: true`, `estimated: true`, `pii_free: true`):**
 - 이 데이터셋의 모든 행은 공공 집계 통계에서 생성한 **합성 모형 추정치**이며 실존 인물의 기록이 아닙니다.
@@ -219,6 +243,15 @@ python3 render_ko_personas_prose.py --dir . --sido 8 --format parquet --out gyeo
 | **선택 도메인 확장 소계** | **20,000** | **900,733 B** | **45.037 B/row** | **2.148 GiB** | **2.307 GB** |
 | **통합 컴팩트 + 선택 도메인 확장 합계** | **20,000 (+2k 미리보기)** | **3,682,756 B** | **175.110 B/row** | **8.361 GiB** | **8.978 GB** |
 | **통합 전체 줄글 실체화 + 선택 도메인 확장 합계** | **20,000 (17개 샤드 포함)** | **5,079,426 B** | **244.943 B/row** | **11.692 GiB** | **12.554 GB** |
+
+#### 릴리스 `v1.0.0` 전국 5,121만 7,221행 실측 산출물 용량 (`measured: true`, Zstd-3)
+
+전국 1:1 전체 규모(`51,217,221`명, `23,699,292`가구, 17개 시도 한국어 줄글 `153,651,663`문장) 실측 결과, 대용량 사전 압축 효과로 소규모 추정치보다 용량이 더 절감되었습니다.
+- **핵심 5개 모듈** (`core_demographics`, `spatial_kinship_od`, `economy_finance`, `psyche_behavior`, `health_policy_civic`): **`3.508 GiB`** (`73.541 B/row`)
+- **선택 도메인 확장 2종** (`ext_energy_ev` `766.7 MiB`, `ext_epidemiology` `1,170.0 MiB`): **`1.891 GiB`**
+- **v1.2 행동 SWM 및 줄글 설계도** (`ext_behavioral_swm` `824.2 MiB`, `ext_narrative_plan` `596.1 MiB`, `showcase_prose_ko` 10만 행 `9.5 MiB`, `sample_10k` 약 `1.0 MiB`): **`1.396 GiB`**
+- **17개 시도 전체 한국어 줄글 샤드** (`ext_prose_ko/sido_00..16.parquet`, 5,121만 7,221행 전원): **`3.097 GiB` (`3.325 GB`, `64.918 B/row`)**
+- **`v1.0.0` 전체 릴리스 합계 (전 모듈 + 17개 줄글 샤드 + 샘플)**: **`9.892 GiB` (`10.622 GB`)**
 
 ### 라이선스 및 출처
 

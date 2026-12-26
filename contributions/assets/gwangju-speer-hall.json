@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-speer-hall",
+  "kind": "landmark",
+  "name": "Speer Hall of the Former Speer Girls' School, Gwangju (광주 구 수피아여학교 수피아 홀)",
+  "files": [
+    "models/heroes/gwangju-speer-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.910137,
+    35.137894
+  ],
+  "notes": "Oldest building of the school, 1911, given in memory of Jennie Speer; grey instead of the usual red brick, basement and two storeys, 342.43 m2 built over, 1,027.29 m2 in all, gable above the entrance porch, a string course between the floors, tall windows in rows. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001580000000-24; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the west side as the front (the ground falls to the right along it as in the photograph), the right half as a mirror of the left, the rear and the lower rear wing, gabled ends as in three of the photographs (the fourth shows hipped ends)."
+}

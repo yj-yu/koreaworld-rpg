@@ -1825,7 +1825,7 @@ export async function createCityInteract(g) {
     use, close, beforeBody, run: c => (c.run || act[c.kind])?.(c), exitRoom: () => { stand(); exit(); }, get inside() { return !!inside; }, get floor() { return inside?.room; }, room: () => inside && { name: inside.c.name, sk: inside.c.sk, counter: inside.cw }, people: () => inside?.people?.info(), peopleNear: (x, z) => { const o = []; inside?.people?.near(x, z, o); return o; },
     critic: async () => (await indoor()).critic(['.ci-prompt', '#ci-prompt', '#life-pill']), // run: 다른 모듈,테스트가 상호작용 하나를 바로 실행
     update(dt) {
-      sites?.step(dt);
+      sites?.step(dt); window.__game?.places?.step?.(dt);
       if (!inside) door.tick(dt); hands.step(dt); contact.step(dt); vault.step(); loose.step(dt, !!inside || !!st.home?.active || !!st.stay); knock.step(dt, !!inside || !!st.home?.active || !!st.stay || !!st.metro); keeper?.step(dt, !!inside || !!st.home?.active || !!st.stay || !!st.metro); talking();
       if (st.metro || st.stay) { cur = waitBus = null; prompt.style.display = 'none'; lastPh = null; return; }
       if (inside && st.mode !== 'walk') exit();

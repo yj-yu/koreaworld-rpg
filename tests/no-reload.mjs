@@ -89,5 +89,22 @@ try {
   await play();
   await page.evaluate(() => { const a = document.createElement('a'); a.href = '/else'; a.id = 'out'; a.textContent = 'out'; a.style.cssText = 'position:fixed;left:0;top:0;z-index:999999;font-size:40px'; document.body.append(a); });
   await Promise.all([page.waitForURL('**/else'), page.click('#out')]);
+  // 휴대폰 브라우저가 날던 페이지를 닫았다(pagehide 없이 끝남): 다시 열린 페이지는 같은 자리에서 날던 높이, 방향, 속도로 잇는다
+  await page.goto(at);
+  await page.evaluate(() => {
+    document.getElementById('loading').style.display = 'none';
+    window.__game = { st: { pos: { x: 10, y: 412.34, z: 20 }, mode: 'fly', yaw: 1.5, camYaw: 2, camPitch: -.2, flyVel: { x: 120, y: -3, z: 40.06 } }, manifest: { origin: { lat: 37.5, lon: 127, kz: 111000, kx: 88000 } } };
+    const run = __koopRun(); delete run.end; sessionStorage.setItem('kept', JSON.stringify(run));
+  });
+  await page.addInitScript(() => { const k = sessionStorage.getItem('kept'); if (k) { sessionStorage.removeItem('kept'); sessionStorage.setItem('koop.run', k); } });
+  await page.reload();
+  const back = await page.evaluate(() => window.__koopResume);
+  assert.deepEqual(back.fly, [412.3, 1.5, 2, -.2, 120, -3, 40.1]); assert.equal(back.go, true);
+  await page.evaluate(() => {
+    window.__game = { worldFrames: 9, st: { pos: { x: 0, y: 30, z: 0 }, mode: 'walk', yaw: 0, camYaw: 0, camPitch: 0, flyVel: { set(x, y, z) { this.v = [x, y, z]; } } }, setMode(m) { this.st.mode = m; } };
+    document.getElementById('loading').style.display = 'none';
+  });
+  await page.waitForFunction(() => __game.st.mode === 'fly');
+  assert.deepEqual(await page.evaluate(() => [__game.st.pos.y, __game.st.yaw, __game.st.camYaw, __game.st.camPitch, __game.st.flyVel.v]), [412.3, 1.5, 2, -.2, [120, -3, 40.1]]);
   console.log('[PASS] no reload in play: 6 page loads blocked, presses and the browser button go through');
 } finally { await browser.close(); server.close(); }

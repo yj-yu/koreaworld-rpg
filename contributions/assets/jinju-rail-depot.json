@@ -1,0 +1,19 @@
+{
+  "id": "jinju-rail-depot",
+  "kind": "landmark",
+  "name": "Jinju Station Rail Depot (진주역 차량정비고)",
+  "files": [
+    "models/heroes/jinju-rail-depot.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.088065,
+    35.178545
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-202, Jinju, and its photographs, used for comparison only): brick shed of about 1925 for the Jinju line, one storey, 688.9 m2 surveyed, two arched doors side by side, round window, buttresses that take the thrust of the trusses, ridge raised on altered king post trusses, bullet scars of the Korean War. White stones on the arches, stepped gable and the railcar inside follow the photographs. A newspaper on the railway park (knnews.co.kr) gives about 11.7 m by 40 m. Estimated: plan from the mapped outline (655 m2), which also holds a lean-to on the east side, drawn plainly. That the doors face south, the heights, the number of bays and the rear gable are estimates."
+}

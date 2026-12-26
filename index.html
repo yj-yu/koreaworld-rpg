@@ -64,7 +64,7 @@
         if (!old.hid) { run.crashes.push(t0); if (old.t - old.t0 > 5e3) lighter(old.lean | 0); }
         // 10분 안에 세 번째면 저절로 시작하지 않고 그 자리만 골라 둔다. 켜자마자 다시 닫히는 고리를 끊는다.
         if (old.play && old.lat && t0 - old.t < (old.hid ? 36e5 : 3e5) && !S.getItem('koop.resume'))
-          S.setItem('koop.resume', JSON.stringify({ lat: old.lat, lon: old.lon, t: t0, go: run.crashes.length < 3 }));
+          S.setItem('koop.resume', JSON.stringify({ lat: old.lat, lon: old.lon, t: t0, go: run.crashes.length < 3, fly: old.fly }));
       }
       // 최저 화질 (public/lib/lite.js): 도시를 올려 두는 범위도 가장 작은 단계로 연다. 모듈이 읽기 전에 정해 둔다. ?lite=1로 시험.
       const Q = new URLSearchParams(location.search), ask = Q.get('lean'), lite = Q.get('lite') || +(read(localStorage, 'seoulworld.ui.v1')?.q === 'lite');
@@ -80,6 +80,9 @@
         if (I) { run.tex = I.memory.textures; run.geo = I.memory.geometries; }
         run.lean = W.__koopLean; run.ch = g?.streamer?.committedCount; run.scr = innerWidth + 'x' + innerHeight + '@' + (g?.renderer?.getPixelRatio?.() || devicePixelRatio);
         if (run.play) run.mode = g.st.mode;
+        // 날던 중이면 높이, 보던 방향, 속도도 남긴다. 페이지가 닫혀도 날던 그대로 잇는다 (아래 koop.resume)
+        const V = g?.st?.flyVel, r1 = v => Math.round(v * 10) / 10;
+        run.fly = run.play && run.mode === 'fly' && V && isFinite(P.y + V.x + V.y + V.z) ? [r1(P.y), g.st.yaw, g.st.camYaw, g.st.camPitch, r1(V.x), r1(V.y), r1(V.z)] : undefined;
         if (run.play) run.n = read(localStorage, 'seoulworld.lastpos.v1')?.n;
         run.heap = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : undefined;
         save(); return run;
@@ -124,7 +127,7 @@
           clearInterval(w);
           offer(() => {
             const r = at(); note('graphics-gone', r);
-            if (r.play && r.lat) S.setItem('koop.resume', JSON.stringify({ lat: r.lat, lon: r.lon, t: Date.now(), go: 1 }));
+            if (r.play && r.lat) S.setItem('koop.resume', JSON.stringify({ lat: r.lat, lon: r.lon, t: Date.now(), go: 1, fly: r.fly }));
             location.reload();
           });
         }, 1e3);
@@ -1129,6 +1132,19 @@
       window.__koopResume = rs; // 시작 전에 다른 렌더러로 넘어가면 다시 남긴다 (src/webgpu/guard.js)
       if (inKR(qlat, qlon)) { manual = true; setPick(qlat, qlon, qp.get('label') || '', false); }
       else if (rs && inKR(rs.lat, rs.lon)) { manual = true; setPick(rs.lat, rs.lon, '아까 있던 곳', false); }
+      // 날던 중에 닫혔으면 슈트를 입은 채 그 높이, 방향, 속도로 잇는다
+      if (rs && rs.go && Array.isArray(rs.fly) && rs.fly.length === 7 && rs.fly.every(Number.isFinite)) {
+        const f = rs.fly, w = setInterval(() => {
+          const g = window.__game;
+          if (!(g?.worldFrames > 2) || document.getElementById('loading')?.style.display !== 'none') return;
+          clearInterval(w);
+          try {
+            if (g.st.mode !== 'walk') return;
+            g.setMode('fly'); g.st.pos.y = Math.max(g.st.pos.y, f[0]);
+            g.st.yaw = f[1]; g.st.camYaw = f[2]; g.st.camPitch = f[3]; g.st.flyVel.set(f[4], f[5], f[6]);
+          } catch (e) { console.warn('[resume] flight', e); }
+        }, 250);
+      }
       if (rs && rs.go) new MutationObserver((_, o) => { if (stBtn.style.display === 'block') { o.disconnect(); setTimeout(() => stBtn.click(), 50); } }).observe(stBtn, { attributes: true, attributeFilter: ['style'] });
       if (!manual) navigator.permissions?.query?.({ name: 'geolocation' }).then(p => { if (p.state === 'granted' && !manual) askGps(true); }).catch(() => {});
       if (window.__bootSpawnP && !manual && !bs) locEl.innerHTML = defLbl();
@@ -1422,7 +1438,7 @@
         // 지금 자리는 주소(?lat)가 아니라 sessionStorage에 한 번만 남긴다. 주소에 남기면 그 뒤 새로고침마다 빙의 고르기와 랜덤 시민 시작이 꺼졌다.
         // 다시 불러온 페이지는 로딩이 끝나면 저절로 시작해 그 자리로 가고, 깃든 시민은 npc-ui가 저장값으로 되살린다
         const O = g && g.manifest && g.manifest.origin, on = document.getElementById('loading')?.style.display === 'none';
-        try { if (on && P && O && isFinite(P.x)) sessionStorage.setItem('koop.resume', JSON.stringify({ lat: +(O.lat - P.z / O.kz).toFixed(5), lon: +(O.lon + P.x / O.kx).toFixed(5), t: Date.now(), go: 1 })); } catch {}
+        try { if (on && P && O && isFinite(P.x)) sessionStorage.setItem('koop.resume', JSON.stringify({ lat: +(O.lat - P.z / O.kz).toFixed(5), lon: +(O.lon + P.x / O.kx).toFixed(5), t: Date.now(), go: 1, fly: window.__koopRun?.().fly })); } catch {}
         // reload는 캐시에 남은 옛 index.html 대신 서버에 새로 묻는다. 사람이 누른 것이라 안전장치(__koopGo)를 연다
         window.__koopGo?.(); location.reload();
       };

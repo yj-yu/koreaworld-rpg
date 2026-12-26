@@ -459,6 +459,16 @@ Search for `Electronics Hall` and look to the right of the steps. A pale blue sc
 
 [Photos of the 2014 autumn fair](NORTH_PHOTOS.md#exhibition-stall) informed this scene. It appears in the game from 09:00 to 17:30 outside rain, snow and storms. The position, hours, two fictional adult figures and goods are illustrative. This scene has no sales, operating schedule or connection to a current business.
 
+### 청진극장 / Chongjin Theatre
+
+지도에서 청진극장을 찾으면 바닷가 광장에서 푸른 곡면 유리와 지붕 위 차양을 볼 수 있다. 두 잔디띠 사이로 올라가거나 왼쪽 계단을 올라 둥근 유리벽을 돌아가면 같은 현관으로 이어진다. 광장에서는 행인이 오간다. 실내는 구현하지 않았다.
+
+[건물 윤곽](https://www.openstreetmap.org/way/1150527799)에 [정면 사진](https://m.news.nate.com/view/20211002n02393)과 [위성사진](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html)의 지붕 위치를 맞췄다. 앞마당을 가리던 추정 건물 20동과 기존 일반 건물 한 동을 지도 타일에서 걷어냈다. 24.92m 높이와 계단 치수, 반대편 둥근 벽, 무대 뒤 출입구와 조경 배치는 추정이다. 가까이 다가가면 유리문, 창살, 판재 이음매와 난간을 더 그린다.
+
+Search for Chongjin Theatre to start on the forecourt near the shore. Walk between the two strips of grass or take the stairs on the left and follow the drum around to the same entrance. Pedestrians cross the plaza. The model stops at the doors.
+
+The [mapped outline](https://www.openstreetmap.org/way/1150527799), [front elevation](https://m.news.nate.com/view/20211002n02393) and [overhead view](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html) guide the shape and roof placement. The tile loses one ordinary building and twenty estimated infills across the forecourt. The 24.92 m height, step dimensions, second drum, stage doors and planting layout are estimates. Door hardware, glazing bars, cladding joints and rails load on approach.
+
 ### 청진 포항광장 바다 쪽 살림집 / Seaward apartments at Pohang Plaza
 
 청진에서 포항광장의 정원을 지나 바다 쪽을 바라보면 양쪽에 둥근 건물과 주황색 날개동이 서 있다. 광장에 가까운 두 옥상에는 경사 받침이 있는 흰 격자 두 단을 얹었다. 창 아래의 띠, 현관 차양과 옥상 구조는 [공사 중과 완공 뒤 사진](NORTH_PHOTOS.md)을 참고했다.

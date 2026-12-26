@@ -18,7 +18,7 @@ assert.equal(gl[1].split('/* shop spill */')[0].trim(), 'totalEmissiveRadiance*=
 assert.ok(once(gl[1], 'wFo'), 'the shoreline glow is applied only once');
 assert.ok(once(T[2], ',mix(.45,.18,uNight),wM);'), 'water roughness 0.45 by day, 0.18 at night');
 // the foam and sheen statements, between the water colour mix and the end of the branch
-const a = T[1].indexOf('float fN='), b = T[1].indexOf('}/* sea */');
+const a = T[1].indexOf('float fN='), b = T[1].indexOf('}/* ice */');
 assert.ok(a > 0 && b > a && T[1].indexOf('if(wM>.001&&seaK<1.){') < a, 'foam inside the water branch');
 const src = T[1].slice(a, b);
 for (const s of ['fB=S(.02,.3,wM)*(1.-S(.45,.9,wM))', 'tL=mix(tL,vec3(.62,.64,.62),fo*.8)', 'wFo=uNight*(']) assert.ok(src.includes(s), s);

@@ -1,0 +1,103 @@
+{
+ "hero": {
+  "id": "gwangju-speer-hall",
+  "name": "광주 구 수피아여학교 수피아 홀",
+  "gu": "광주 남구",
+  "lat": 35.137894,
+  "lon": 126.910137,
+  "h": 14.15,
+  "exclusionRadius": 21,
+  "exclusionOutline": [
+   [
+    5.98,
+    -17.19
+   ],
+   [
+    7.2,
+    3.18
+   ],
+   [
+    12.09,
+    2.88
+   ],
+   [
+    12.88,
+    16.06
+   ],
+   [
+    -6.58,
+    17.22
+   ],
+   [
+    -7.4,
+    3.65
+   ],
+   [
+    -10.39,
+    3.83
+   ],
+   [
+    -10.77,
+    -2.56
+   ],
+   [
+    -7.78,
+    -2.74
+   ],
+   [
+    -8.59,
+    -16.32
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 74.56,
+ "meta": {
+  "id": "gwangju-speer-hall",
+  "r": 22,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/gwangju-speer-hall.glb",
+  "ry": 4.7722,
+  "coll": [
+   [
+    -16.15,
+    16.15,
+    -6.4,
+    7.35,
+    9.6
+   ],
+   [
+    4.2,
+    16.15,
+    -11.3,
+    -6.4,
+    6
+   ],
+   [
+    -2.9,
+    2.9,
+    7.35,
+    10.4,
+    1.9
+   ]
+  ],
+  "yOff": 1
+ },
+ "treeClear": [
+  35.137894,
+  126.910137,
+  24,
+  "실제 건물 광주 구 수피아여학교 수피아 홀"
+ ],
+ "i18n": {
+  "광주 구 수피아여학교 수피아 홀": "Speer Hall of the Former Speer Girls' School, Gwangju",
+  "광주 남구": "Nam-gu, Gwangju"
+ }
+}

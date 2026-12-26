@@ -1,0 +1,19 @@
+{
+  "id": "gwangyang-jinwol-office",
+  "kind": "landmark",
+  "name": "Former Jinwol Township Office, Gwangyang (광양 구 진월면사무소)",
+  "files": [
+    "models/heroes/gwangyang-jinwol-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.758367,
+    34.978695
+  ],
+  "notes": "Small office of the 1950s, one storey, 151.97 m2 without the added room, timber roof trusses, the entrance composed as an ornamental portal; windows, portal and the added room at the right follow the photographs. Place, heading and front from the regional map, where the hall is drawn a little smaller than the documented area, which was used. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0007390000000-36; official photographs were compared by eye only. Estimated: heights, the rear and the ends, the marks on the name panel, planting."
+}

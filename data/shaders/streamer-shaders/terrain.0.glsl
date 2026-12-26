@@ -170,6 +170,7 @@ vec2 pavers(vec2 p,float kind,vec2 f){
 /* sea */
 // The map comes from public/nature/sea.js. uSea[0]: corner and 1/cell of the near map, on. uSea[1]: the same of the wide map, wave height.
 // uSea[2]: colour of deep water, slope of a sandy bed. uSea[3]: how fast each colour fades with depth, milkiness of the shallows.
+// uSea[0].w below 0: no sea here, the map is one of ice (lake-ice.js).
 // uSea[4]: level of the tide from 0 (lowest) to 1 (highest water), its range in metres, nothing, on.
 uniform sampler2D tSea;uniform vec4 uSea[5];
 // Metres to the shore (land is negative), surge, share of sand on the nearest shore, share of open sea.

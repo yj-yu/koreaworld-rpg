@@ -1,0 +1,19 @@
+{
+  "id": "jeonju-jbnu-old-main-hall",
+  "kind": "landmark",
+  "name": "Old Main Hall of Jeonbuk National University (전북대학교 구 본관)",
+  "files": [
+    "models/heroes/jeonju-jbnu-old-main-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.126972,
+    35.84486
+  ],
+  "notes": "Symbolic building of the university, stone faced and symmetrical with a row of giant piers and columns, a simplified classicism on the way to modernism, two storeys. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0007650000000-35; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, number of bays, the south side as the front, which windows the creeper leaves free, year of construction (not given in the record)."
+}

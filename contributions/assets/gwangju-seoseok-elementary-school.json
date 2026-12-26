@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-seoseok-elementary-school",
+  "kind": "landmark",
+  "name": "Seoseok Elementary School Main Building, Annex and Gymnasium (광주 서석초등학교 본관, 별관, 체육관)",
+  "files": [
+    "models/heroes/gwangju-seoseok-elementary-school.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.924285,
+    35.14737
+  ],
+  "notes": "First modern public school of Gwangju. Main building 1935 (2,203.64 m2 on two floors), gymnasium 1930 without inner columns (690.58 m2), annex 1943 with a chimney at every classroom and bands at the lintels and sills (2,287.15 m2); brick with imported timber. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000170000000-24; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights and window numbers; the L-shaped mapped building beside the gymnasium is taken as the main building because its area fits; the annex has no mapped outline and is not modelled; the lettering above the porch is only suggested."
+}

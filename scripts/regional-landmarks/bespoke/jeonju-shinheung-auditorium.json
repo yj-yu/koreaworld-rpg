@@ -1,0 +1,88 @@
+{
+ "hero": {
+  "id": "jeonju-shinheung-auditorium",
+  "name": "전주 신흥고등학교 강당과 본관 포치",
+  "gu": "전주",
+  "lat": 35.815421,
+  "lon": 127.136291,
+  "h": 18.39,
+  "exclusionRadius": 31,
+  "exclusionOutline": [
+   [
+    17.55,
+    -20.47
+   ],
+   [
+    26.96,
+    -0.03
+   ],
+   [
+    -17.73,
+    20.55
+   ],
+   [
+    -19.72,
+    16.23
+   ],
+   [
+    -24.26,
+    18.33
+   ],
+   [
+    -29.7,
+    6.52
+   ],
+   [
+    -25.15,
+    4.43
+   ],
+   [
+    -27.14,
+    0.11
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 49.11,
+ "meta": {
+  "id": "jeonju-shinheung-auditorium",
+  "r": 31,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/jeonju-shinheung-auditorium.glb",
+  "ry": -1.1393,
+  "coll": [
+   [
+    -10.45,
+    10.45,
+    -23.7,
+    23.7,
+    11
+   ],
+   [
+    -6.2,
+    6.2,
+    23.7,
+    26.4,
+    8.4
+   ]
+  ],
+  "yOff": 1.49
+ },
+ "treeClear": [
+  35.815421,
+  127.136291,
+  34,
+  "실제 건물 전주 신흥고등학교 강당과 본관 포치"
+ ],
+ "i18n": {
+  "전주 신흥고등학교 강당과 본관 포치": "Shinheung High School Auditorium, Jeonju",
+  "전주": "Jeonju"
+ }
+}

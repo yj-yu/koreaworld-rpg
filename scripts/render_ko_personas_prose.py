@@ -28,6 +28,7 @@ narrative-ko.mjs:
 from __future__ import annotations
 
 import argparse
+from functools import lru_cache
 import json
 import math
 import re
@@ -428,11 +429,16 @@ def mix32(x: int) -> int:
     return x
 
 
+_FAST_SCRUB_CLEAN_RE = re.compile(r"\A[가-힣0-9A-Za-z .,!?%()\"'~\-/:+]+\Z")
+
+
 def to_well_formed(raw: Any) -> str:
     """Replace lone UTF-16 surrogates safely so Python strings stay valid UTF-8."""
     if raw is None:
         return ""
-    s = str(raw)
+    s = raw if isinstance(raw, str) else str(raw)
+    if s.isascii():
+        return s
     try:
         s.encode("utf-8")
         return s
@@ -440,10 +446,8 @@ def to_well_formed(raw: Any) -> str:
         return s.encode("utf-8", errors="replace").decode("utf-8")
 
 
-def normalize_name_for_blocklist(name: Any) -> str:
-    """Normalize name string for blocklist lookup (strips Cf, M*, Hangul fillers, P*, S*, whitespace)."""
-    if not isinstance(name, str):
-        return ""
+@lru_cache(maxsize=16384)
+def _normalize_name_cached(name: str) -> str:
     s = to_well_formed(name)
     out_chars: list[str] = []
     for ch in s:
@@ -474,24 +478,56 @@ def normalize_name_for_blocklist(name: Any) -> str:
     return compact
 
 
+def normalize_name_for_blocklist(name: Any) -> str:
+    """Normalize name string for blocklist lookup (strips Cf, M*, Hangul fillers, P*, S*, whitespace)."""
+    if not isinstance(name, str):
+        return ""
+    return _normalize_name_cached(name)
+
+
 def is_blocked_public_figure_name(name: Any) -> bool:
-    compact = normalize_name_for_blocklist(name)
+    if not isinstance(name, str):
+        return False
+    compact = _normalize_name_cached(name)
     return len(compact) > 0 and compact in BLOCKED_POLITICIAN_NAMES
+
+
+@lru_cache(maxsize=16384)
+def _scrub_text_cached(s: str, max_len: int) -> str:
+    if _FAST_SCRUB_CLEAN_RE.match(s) and "  " not in s:
+        stripped = s.strip()
+        if len(stripped) <= max_len:
+            return stripped
+        return stripped[:max_len].strip()
+    s2 = to_well_formed(s)
+    s2 = BANNED_PUNCT_RE.sub(",", s2)
+    s2 = ZERO_WIDTH_RE.sub("", s2)
+    s2 = CONTROL_CHAR_RE.sub(" ", s2)
+    s2 = MULTI_SPACE_RE.sub(" ", s2).strip()
+    if len(s2) <= max_len:
+        return s2
+    return s2[:max_len].strip()
 
 
 def scrub_text(raw: Any, max_len: int = 260) -> str:
     """Remove lone surrogates, banned punctuation, and control characters."""
-    s = to_well_formed(raw)
-    s = BANNED_PUNCT_RE.sub(",", s)
-    s = ZERO_WIDTH_RE.sub("", s)
-    s = CONTROL_CHAR_RE.sub(" ", s)
-    s = MULTI_SPACE_RE.sub(" ", s).strip()
-    if len(s) <= max_len:
-        return s
-    return s[:max_len].strip()
+    if raw is None:
+        return ""
+    s = raw if isinstance(raw, str) else str(raw)
+    if len(s) <= 260:
+        return _scrub_text_cached(s, max_len)
+    s2 = to_well_formed(s)
+    s2 = BANNED_PUNCT_RE.sub(",", s2)
+    s2 = ZERO_WIDTH_RE.sub("", s2)
+    s2 = CONTROL_CHAR_RE.sub(" ", s2)
+    s2 = MULTI_SPACE_RE.sub(" ", s2).strip()
+    if len(s2) <= max_len:
+        return s2
+    return s2[:max_len].strip()
 
 
-def last_jongseong(word: Any) -> int:
+@lru_cache(maxsize=16384)
+def _last_jongseong_cached(word: str) -> int:
     s = unicodedata.normalize("NFC", TRAILING_PUNCT_RE.sub("", to_well_formed(word).strip()))
     if not s:
         return 0
@@ -504,8 +540,15 @@ def last_jongseong(word: Any) -> int:
     return 0
 
 
-def josa_only(word: Any, pair: str = "은/는") -> str:
-    jong = last_jongseong(word)
+def last_jongseong(word: Any) -> int:
+    if word is None:
+        return 0
+    return _last_jongseong_cached(word if isinstance(word, str) else str(word))
+
+
+@lru_cache(maxsize=16384)
+def _josa_only_cached(word: str, pair: str) -> str:
+    jong = _last_jongseong_cached(word)
     has_batchim = jong != 0
     if pair == "은/는":
         return "은" if has_batchim else "는"
@@ -523,17 +566,30 @@ def josa_only(word: Any, pair: str = "은/는") -> str:
         return "이나" if has_batchim else "나"
     if pair == "이랑/랑":
         return "이랑" if has_batchim else "랑"
-    parts = str(pair).split("/")
+    parts = pair.split("/")
     if len(parts) == 2:
         return parts[0] if has_batchim else parts[1]
     return ""
 
 
-def josa(word: Any, pair: str = "은/는") -> str:
+def josa_only(word: Any, pair: str = "은/는") -> str:
+    if word is None:
+        return _josa_only_cached("", str(pair))
+    return _josa_only_cached(word if isinstance(word, str) else str(word), pair if isinstance(pair, str) else str(pair))
+
+
+@lru_cache(maxsize=16384)
+def _josa_cached(word: str, pair: str) -> str:
     w = to_well_formed(word).strip()
     if not w:
         return ""
-    return w + josa_only(w, pair)
+    return w + _josa_only_cached(w, pair)
+
+
+def josa(word: Any, pair: str = "은/는") -> str:
+    if word is None:
+        return ""
+    return _josa_cached(word if isinstance(word, str) else str(word), pair if isinstance(pair, str) else str(pair))
 
 
 def bucket_index_for(birth_year: int, sex: int) -> int:
@@ -663,93 +719,76 @@ LOCAL_FLAVORS: tuple[str, ...] = (
 )
 
 
+_POLITE_END_3_EXACT: dict[str, str] = {
+    "보낸다": "보내요.",
+    "지낸다": "지내요.",
+    "살핀다": "살펴요.",
+    "챙긴다": "챙겨요.",
+    "즐긴다": "즐겨요.",
+    "지킨다": "지켜요.",
+    "다진다": "다져요.",
+    "가꾼다": "가꿔요.",
+    "나눈다": "나눠요.",
+    "맞춘다": "맞춰요.",
+    "배운다": "배워요.",
+    "키운다": "키워요.",
+    "세운다": "세워요.",
+    "이룬다": "이뤄요.",
+    "노린다": "노려요.",
+    "돌린다": "돌려요.",
+    "꿈꾼다": "꿈꿔요.",
+    "찾는다": "찾아요.",
+    "얻는다": "얻어요.",
+    "듣는다": "들어요.",
+    "고른다": "골라요.",
+    "오른다": "올라요.",
+    "삼는다": "삼아요.",
+    "쌓는다": "쌓아요.",
+    "자란다": "자라요.",
+    "채운다": "채워요.",
+    "꾀한다": "꾀해요.",
+}
+
+_POLITE_END_2_EXACT: dict[str, str] = {
+    "한다": "해요.",
+    "된다": "돼요.",
+    "본다": "봐요.",
+    "준다": "줘요.",
+    "둔다": "둬요.",
+    "진다": "져요.",
+    "간다": "가요.",
+}
+
+
 def _end(text: str, polite: bool) -> str:
     """Ensure clean Korean declarative ending (다. or 요.)."""
     t = scrub_text(text, 240).rstrip(". ")
     if not t:
         return "일상을 차분히 보낸다." if not polite else "일상을 차분히 보내요."
-    if polite:
-        if t.endswith("한다"):
-            return t[:-2] + "해요."
-        if t.endswith("된다"):
-            return t[:-2] + "돼요."
-        if t.endswith("본다"):
-            return t[:-2] + "봐요."
-        if t.endswith("준다"):
-            return t[:-2] + "줘요."
-        if t.endswith("둔다"):
-            return t[:-2] + "둬요."
-        if t.endswith("진다"):
-            return t[:-2] + "져요."
-        if t.endswith("보낸다"):
-            return t[:-3] + "보내요."
-        if t.endswith("지낸다"):
-            return t[:-3] + "지내요."
-        if t.endswith("살핀다"):
-            return t[:-2] + "펴요."
-        if t.endswith("챙긴다"):
-            return t[:-2] + "겨요."
-        if t.endswith("즐긴다"):
-            return t[:-2] + "겨요."
-        if t.endswith("지킨다"):
-            return t[:-2] + "켜요."
-        if t.endswith("다진다"):
-            return t[:-2] + "져요."
-        if t.endswith("가꾼다"):
-            return t[:-2] + "꿔요."
-        if t.endswith("나눈다"):
-            return t[:-2] + "눠요."
-        if t.endswith("맞춘다"):
-            return t[:-2] + "춰요."
-        if t.endswith("배운다"):
-            return t[:-2] + "워요."
-        if t.endswith("키운다"):
-            return t[:-2] + "워요."
-        if t.endswith("세운다"):
-            return t[:-2] + "워요."
-        if t.endswith("이룬다"):
-            return t[:-2] + "뤄요."
-        if t.endswith("노린다"):
-            return t[:-2] + "려요."
-        if t.endswith("돌린다"):
-            return t[:-2] + "려요."
-        if t.endswith("꿈꾼다"):
-            return t[:-2] + "꿔요."
-        if t.endswith("찾는다"):
-            return t[:-2] + "아요."
-        if t.endswith("얻는다"):
-            return t[:-2] + "어요."
-        if t.endswith("듣는다"):
-            return t[:-3] + "들어요."
-        if t.endswith("고른다"):
-            return t[:-3] + "골라요."
-        if t.endswith("오른다"):
-            return t[:-3] + "올라요."
-        if t.endswith("삼는다"):
-            return t[:-2] + "아요."
-        if t.endswith("쌓는다"):
-            return t[:-2] + "아요."
-        if t.endswith("자란다"):
-            return t[:-2] + "라요."
-        if t.endswith("채운다"):
-            return t[:-2] + "워요."
-        if t.endswith("꾀한다"):
-            return t[:-2] + "해요."
-        if t.endswith("간다"):
-            return t[:-2] + "가요."
-        if t.endswith("이다"):
+    if not polite:
+        last = t[-1]
+        if last == "다" or last == "요":
+            return t + "."
+        return t + "다."
+    n = len(t)
+    if n >= 3:
+        rep3 = _POLITE_END_3_EXACT.get(t[-3:])
+        if rep3 is not None:
+            return t[:-3] + rep3
+    if n >= 2:
+        suf2 = t[-2:]
+        rep2 = _POLITE_END_2_EXACT.get(suf2)
+        if rep2 is not None:
+            return t[:-2] + rep2
+        if suf2 == "이다":
             stem = t[:-2]
             return stem + ("이에요." if last_jongseong(stem) != 0 else "예요.")
-        if t.endswith("다"):
-            return t[:-1] + "요."
-        if t.endswith("요"):
-            return t + "."
-        return t + "요."
-    if t.endswith("다"):
+    last = t[-1]
+    if last == "다":
+        return t[:-1] + "요."
+    if last == "요":
         return t + "."
-    if t.endswith("요"):
-        return t + "."
-    return t + "다."
+    return t + "요."
 
 
 def _pick_first_fit(candidates: list[str], max_len: int) -> str:
@@ -1149,35 +1188,56 @@ def render_persona_prose(row: dict[str, Any]) -> dict[str, str]:
     temp_clause = _temperament_clause(b5, h2_hash)
     flavor = LOCAL_FLAVORS[local_flavor_id]
 
+    def _fit_end(raw_text: str, max_len: int) -> str | None:
+        cand = _end(raw_text, polite)
+        if len(cand) <= max_len and (cand.endswith("다.") or cand.endswith("요.")):
+            return cand
+        return None
+
+    name_topic = josa(full_name, "은/는")
+
     # ------------------------------------------------------------------
     # Facet 1: persona (<= 125 chars)
     # ------------------------------------------------------------------
     if age < 19:
         stage_title = ("미취학 어린이", "초등학생", "중학생", "고등학생")[min(3, life_stage_id)]
+        p_idx = h1_hash & 3
         if hh_size >= 2:
-            s1_pool = [
-                f"{birth_year}년생 {josa(full_name, '은/는')} {place} {htype}에서 {hh_size}인 가족과 자라는 {stage_title}이다.",
-                f"{place} {flavor} {htype}에 사는 {birth_year}년생 {josa(full_name, '은/는')} {hh_size}인 가정의 {stage_title}이다.",
-                f"{birth_year}년 태어난 {josa(full_name, '은/는')} {place} {htype}에서 가족과 함께 지내는 {stage_title}이다.",
-                f"{place} {htype}에서 생활하는 {birth_year}년생 {josa(full_name, '은/는')} 밝은 {stage_title}이다.",
-            ]
+            if p_idx == 0:
+                s1_raw = f"{birth_year}년생 {name_topic} {place} {htype}에서 {hh_size}인 가족과 자라는 {stage_title}이다."
+            elif p_idx == 1:
+                s1_raw = f"{place} {flavor} {htype}에 사는 {birth_year}년생 {name_topic} {hh_size}인 가정의 {stage_title}이다."
+            elif p_idx == 2:
+                s1_raw = f"{birth_year}년 태어난 {name_topic} {place} {htype}에서 가족과 함께 지내는 {stage_title}이다."
+            else:
+                s1_raw = f"{place} {htype}에서 생활하는 {birth_year}년생 {name_topic} 밝은 {stage_title}이다."
         else:
-            solo_minor_desc = "가족 돌봄을 받는" if age < 13 else "기숙 생활을 하는"
-            s1_pool = [
-                f"{birth_year}년생 {josa(full_name, '은/는')} {place} {htype}에서 지내는 {stage_title}이다.",
-                f"{place} {flavor} {htype}에 사는 {birth_year}년생 {josa(full_name, '은/는')} {solo_minor_desc} {stage_title}이다.",
-                f"{birth_year}년 태어난 {josa(full_name, '은/는')} {place} {htype}에서 생활하는 {stage_title}이다.",
-                f"{place} {htype}에서 생활하는 {birth_year}년생 {josa(full_name, '은/는')} 밝은 {stage_title}이다.",
-            ]
-        s1 = _end(s1_pool[h1_hash % len(s1_pool)], polite)
+            if p_idx == 0:
+                s1_raw = f"{birth_year}년생 {name_topic} {place} {htype}에서 지내는 {stage_title}이다."
+            elif p_idx == 1:
+                solo_minor_desc = "가족 돌봄을 받는" if age < 13 else "기숙 생활을 하는"
+                s1_raw = f"{place} {flavor} {htype}에 사는 {birth_year}년생 {name_topic} {solo_minor_desc} {stage_title}이다."
+            elif p_idx == 2:
+                s1_raw = f"{birth_year}년 태어난 {name_topic} {place} {htype}에서 생활하는 {stage_title}이다."
+            else:
+                s1_raw = f"{place} {htype}에서 생활하는 {birth_year}년생 {name_topic} 밝은 {stage_title}이다."
+        s1 = _end(s1_raw, polite)
         if age <= 6:
             s2_raw = f"{temp_clause} 가족과 그림책, {josa(h0, '을/를')} 즐긴다."
         else:
             s2_raw = f"{temp_clause} {_hobby_sentence(h0, h1, h4_hash, minor=True)}"
         s2 = _end(s2_raw, polite)
-        s1_short = _end(f"{birth_year}년생 {josa(full_name, '은/는')} {prov_only} {htype}의 {stage_title}이다.", polite)
-        s2_short = _end(f"{temp_clause} {josa(h0, '을/를')} 즐긴다.", polite)
-        persona = _pick_first_fit([f"{s1} {s2}", f"{s1_short} {s2}", f"{s1_short} {s2_short}"], 125)
+        p0 = f"{s1} {s2}"
+        if len(p0) <= 125 and (p0.endswith("다.") or p0.endswith("요.")):
+            persona = p0
+        else:
+            s1_short = _end(f"{birth_year}년생 {name_topic} {prov_only} {htype}의 {stage_title}이다.", polite)
+            p1 = f"{s1_short} {s2}"
+            if len(p1) <= 125 and (p1.endswith("다.") or p1.endswith("요.")):
+                persona = p1
+            else:
+                s2_short = _end(f"{temp_clause} {josa(h0, '을/를')} 즐긴다.", polite)
+                persona = _pick_first_fit([p0, p1, f"{s1_short} {s2_short}"], 125)
     else:
         edu_short = ("초등", "초등", "중등", "고졸", "전문대", "대졸", "대학원")[min(6, max(0, edu_id))]
         if marital_id == 0:
@@ -1199,106 +1259,147 @@ def render_persona_prose(row: dict[str, Any]) -> dict[str, str]:
             "은퇴 주민" if life_stage_id == 10 else
             "휴식기 주민"
         )
-        edu_job = job_noun if job_noun.startswith(edu_short) else f"{edu_short} {job_noun}"
-        edu_marital_job = (
-            f"{marital_ko} {job_noun}" if job_noun.startswith(edu_short) else f"{edu_short} {marital_ko} {job_noun}"
-        )
-        s1_pool = [
-            f"{birth_year}년생 {josa(full_name, '은/는')} {place} {house}에서 {living} {edu_short} {marital_ko} 주민이다.",
-            f"{place} {house}에 자리 잡은 {birth_year}년생 {josa(full_name, '은/는')} {living} {edu_job}이다.",
-            f"{birth_year}년생 {edu_short} {josa(full_name, '은/는')} {place} {house}에서 {living} {marital_ko} 이웃이다.",
-            f"{place} {flavor} {house}에 사는 {birth_year}년생 {josa(full_name, '은/는')} {living} {edu_short} 시민이다.",
-            f"{birth_year}년 태어난 {josa(full_name, '은/는')} {place} {house}에서 {living} {job_noun}이다.",
-            f"{place} {house}에 터를 둔 {birth_year}년생 {josa(full_name, '은/는')} {edu_marital_job}이다.",
-        ]
-        s1 = _end(s1_pool[(h1_hash + voice_style_id) % len(s1_pool)], polite)
+        p_idx = (h1_hash + voice_style_id) % 6
+        if p_idx == 0:
+            s1_raw = f"{birth_year}년생 {name_topic} {place} {house}에서 {living} {edu_short} {marital_ko} 주민이다."
+        elif p_idx == 1:
+            edu_job = job_noun if job_noun.startswith(edu_short) else f"{edu_short} {job_noun}"
+            s1_raw = f"{place} {house}에 자리 잡은 {birth_year}년생 {name_topic} {living} {edu_job}이다."
+        elif p_idx == 2:
+            s1_raw = f"{birth_year}년생 {edu_short} {name_topic} {place} {house}에서 {living} {marital_ko} 이웃이다."
+        elif p_idx == 3:
+            s1_raw = f"{place} {flavor} {house}에 사는 {birth_year}년생 {name_topic} {living} {edu_short} 시민이다."
+        elif p_idx == 4:
+            s1_raw = f"{birth_year}년 태어난 {name_topic} {place} {house}에서 {living} {job_noun}이다."
+        else:
+            edu_marital_job = (
+                f"{marital_ko} {job_noun}" if job_noun.startswith(edu_short) else f"{edu_short} {marital_ko} {job_noun}"
+            )
+            s1_raw = f"{place} {house}에 터를 둔 {birth_year}년생 {name_topic} {edu_marital_job}이다."
+        s1 = _end(s1_raw, polite)
         s2 = _end(f"{temp_clause} {_hobby_sentence(h0, h1, h4_hash, minor=False)}", polite)
-        s1_short = _end(f"{birth_year}년생 {josa(full_name, '은/는')} {prov_only} {htype}에서 {living} {job_noun}이다.", polite)
-        s2_short = _end(f"{temp_clause} {josa(h0, '을/를')} 즐긴다.", polite)
-        persona = _pick_first_fit([f"{s1} {s2}", f"{s1_short} {s2}", f"{s1_short} {s2_short}"], 125)
+        p0 = f"{s1} {s2}"
+        if len(p0) <= 125 and (p0.endswith("다.") or p0.endswith("요.")):
+            persona = p0
+        else:
+            s1_short = _end(f"{birth_year}년생 {name_topic} {prov_only} {htype}에서 {living} {job_noun}이다.", polite)
+            p1 = f"{s1_short} {s2}"
+            if len(p1) <= 125 and (p1.endswith("다.") or p1.endswith("요.")):
+                persona = p1
+            else:
+                s2_short = _end(f"{temp_clause} {josa(h0, '을/를')} 즐긴다.", polite)
+                persona = _pick_first_fit([p0, p1, f"{s1_short} {s2_short}"], 125)
 
     # ------------------------------------------------------------------
     # Facet 2: professional_persona (<= 95 chars)
     # ------------------------------------------------------------------
+    goal_obj = josa(goal, "을/를")
     if life_stage_id == 0:
-        prof_cands = [
-            _end(f"{place}에서 가족 돌봄 속에 {josa(sk0, '와/과')} 생활 습관을 익히며 {josa(goal, '을/를')} 이어간다.", polite),
-            _end(f"{age}세 어린이로 {josa(sk0, '을/를')} 즐기며 {josa(goal, '을/를')} 키워간다.", polite),
-            _end(f"{age}세 미취학 일과 속에 그림책과 놀이로 건강히 자란다.", polite),
-        ]
+        professional_persona = _fit_end(
+            f"{place}에서 가족 돌봄 속에 {josa(sk0, '와/과')} 생활 습관을 익히며 {goal_obj} 이어간다.", 95
+        )
+        if professional_persona is None:
+            professional_persona = _pick_first_fit([
+                _end(f"{age}세 어린이로 {josa(sk0, '을/를')} 즐기며 {goal_obj} 키워간다.", polite),
+                _end(f"{age}세 미취학 일과 속에 그림책과 놀이로 건강히 자란다.", polite),
+            ], 95)
     elif life_stage_id in (1, 2, 3):
         sch_label = ("초등학교", "중학교", "고등학교")[life_stage_id - 1]
-        prof_cands = [
-            _end(f"{place} {sch_label}에 다니며 {josa(sk0, '와/과')} {josa(sk1, '을/를')} 익혀 {josa(goal, '을/를')} 목표로 삼는다.", polite),
-            _end(f"{age}세 {sch_label} 생활 속에 {josa(sk0, '을/를')} 배우며 {josa(goal, '을/를')} 차근히 이어간다.", polite),
-            _end(f"{sch_label} 수업과 {josa(sk0, '으로/로')} {josa(goal, '을/를')} 목표로 한다.", polite),
-        ]
+        professional_persona = _fit_end(
+            f"{place} {sch_label}에 다니며 {josa(sk0, '와/과')} {josa(sk1, '을/를')} 익혀 {goal_obj} 목표로 삼는다.", 95
+        )
+        if professional_persona is None:
+            professional_persona = _pick_first_fit([
+                _end(f"{age}세 {sch_label} 생활 속에 {josa(sk0, '을/를')} 배우며 {goal_obj} 차근히 이어간다.", polite),
+                _end(f"{sch_label} 수업과 {josa(sk0, '으로/로')} {goal_obj} 목표로 한다.", polite),
+            ], 95)
     elif lfp_status == 1:
         sector = KSIC_KR[ksic_id] if 0 <= ksic_id < len(KSIC_KR) else "지역"
         job_title = _coherent_job(ksco7_id, ksic_id, h1_hash)
         sector_job = _format_sector_job(sector, job_title, with_field=False)
-        sector_field_job = _format_sector_job(sector, job_title, with_field=True)
-        raw_mode_ko = COMMUTE_MODES[commute_mode] if 0 <= commute_mode < len(COMMUTE_MODES) else "대중교통"
-        mode_ko = "광역철도" if raw_mode_ko == "광역/고속철" else raw_mode_ko
-        if wfh_eligible == 1 and work_frame_id % 2 == 0:
-            comm_bit = "재택과 출근을 병행하는"
-        elif commute_km >= 1.0 and commute_mode > 0:
-            comm_bit = f"{mode_ko} {commute_km:.0f}km 통근의"
+        wf_idx = work_frame_id & 3
+        if wf_idx == 0 or wf_idx == 2:
+            raw_mode_ko = COMMUTE_MODES[commute_mode] if 0 <= commute_mode < len(COMMUTE_MODES) else "대중교통"
+            mode_ko = "광역철도" if raw_mode_ko == "광역/고속철" else raw_mode_ko
+            if wfh_eligible == 1 and work_frame_id % 2 == 0:
+                comm_bit = "재택과 출근을 병행하는"
+            elif commute_km >= 1.0 and commute_mode > 0:
+                comm_bit = f"{mode_ko} {commute_km:.0f}km 통근의"
+            else:
+                comm_bit = f"{prov_only} 생활권의"
+            if wf_idx == 0:
+                chosen = f"{comm_bit} {josa(sector_job, '으로/로')} {josa(sk0, '와/과')} {josa(sk1, '을/를')} 살려 {goal_obj} 꾀한다."
+            else:
+                chosen = f"{comm_bit} {sector_job}이며 {josa(sk0, '와/과')} {sk1} 역량으로 {goal_obj} 바라본다."
+        elif wf_idx == 1:
+            sector_field_job = _format_sector_job(sector, job_title, with_field=True)
+            chosen = f"{josa(sector_field_job, '으로서/로서')} {josa(sk0, '을/를')} 다지며 {goal_obj} 목표로 삼는다."
         else:
-            comm_bit = f"{prov_only} 생활권의"
-        prof_templates = [
-            f"{comm_bit} {josa(sector_job, '으로/로')} {josa(sk0, '와/과')} {josa(sk1, '을/를')} 살려 {josa(goal, '을/를')} 꾀한다.",
-            f"{josa(sector_field_job, '으로서/로서')} {josa(sk0, '을/를')} 다지며 {josa(goal, '을/를')} 목표로 삼는다.",
-            f"{comm_bit} {sector_job}이며 {josa(sk0, '와/과')} {sk1} 역량으로 {josa(goal, '을/를')} 바라본다.",
-            f"{josa(sector_job, '으로/로')} 일하며 {josa(sk0, '을/를')} 발휘해 {josa(goal, '을/를')} 노린다.",
-        ]
-        chosen = prof_templates[work_frame_id % len(prof_templates)]
-        prof_cands = [
-            _end(chosen, polite),
-            _end(f"{josa(sector_job, '으로/로')} {josa(sk0, '을/를')} 살려 {josa(goal, '을/를')} 목표로 한다.", polite),
-            _end(f"{sector_job}이며 {josa(goal, '을/를')} 목표로 삼는다.", polite),
-        ]
+            chosen = f"{josa(sector_job, '으로/로')} 일하며 {josa(sk0, '을/를')} 발휘해 {goal_obj} 노린다."
+        professional_persona = _fit_end(chosen, 95)
+        if professional_persona is None:
+            professional_persona = _pick_first_fit([
+                _end(f"{josa(sector_job, '으로/로')} {josa(sk0, '을/를')} 살려 {goal_obj} 목표로 한다.", polite),
+                _end(f"{sector_job}이며 {goal_obj} 목표로 삼는다.", polite),
+            ], 95)
     elif life_stage_id == 4:
-        prof_cands = [
-            _end(f"{place}에서 공부하는 {age}세 학생으로 {josa(sk0, '와/과')} {josa(sk1, '을/를')} 익혀 {josa(goal, '을/를')} 목표로 삼는다.", polite),
-            _end(f"학업에 힘쓰는 {age}세 학생이며 {josa(sk0, '을/를')} 갈고닦아 {josa(goal, '을/를')} 꿈꾼다.", polite),
-            _end(f"{age}세 학생으로 {josa(sk0, '을/를')} 익히며 {josa(goal, '을/를')} 목표로 한다.", polite),
-        ]
+        professional_persona = _fit_end(
+            f"{place}에서 공부하는 {age}세 학생으로 {josa(sk0, '와/과')} {josa(sk1, '을/를')} 익혀 {goal_obj} 목표로 삼는다.", 95
+        )
+        if professional_persona is None:
+            professional_persona = _pick_first_fit([
+                _end(f"학업에 힘쓰는 {age}세 학생이며 {josa(sk0, '을/를')} 갈고닦아 {goal_obj} 꿈꾼다.", polite),
+                _end(f"{age}세 학생으로 {josa(sk0, '을/를')} 익히며 {goal_obj} 목표로 한다.", polite),
+            ], 95)
     elif life_stage_id == 8:
-        prof_cands = [
-            _end(f"{place}에서 새 일자리를 찾는 {age}세 구직자로 {josa(sk0, '와/과')} {josa(sk1, '을/를')} 다져 {josa(goal, '을/를')} 노린다.", polite),
-            _end(f"{age}세 구직 활동 속에 {josa(sk0, '을/를')} 보완하며 {josa(goal, '을/를')} 향해 나아간다.", polite),
-            _end(f"{age}세 구직자로 {josa(sk0, '을/를')} 다지며 {josa(goal, '을/를')} 목표로 한다.", polite),
-        ]
+        professional_persona = _fit_end(
+            f"{place}에서 새 일자리를 찾는 {age}세 구직자로 {josa(sk0, '와/과')} {josa(sk1, '을/를')} 다져 {goal_obj} 노린다.", 95
+        )
+        if professional_persona is None:
+            professional_persona = _pick_first_fit([
+                _end(f"{age}세 구직 활동 속에 {josa(sk0, '을/를')} 보완하며 {goal_obj} 향해 나아간다.", polite),
+                _end(f"{age}세 구직자로 {josa(sk0, '을/를')} 다지며 {goal_obj} 목표로 한다.", polite),
+            ], 95)
     elif life_stage_id == 9:
-        prof_cands = [
-            _end(f"{place} {hh_size}인 가구 살림을 맡아 {josa(sk0, '와/과')} {josa(sk1, '을/를')} 꾸리며 {josa(goal, '을/를')} 살핀다.", polite),
-            _end(f"{age}세 가사 전담으로 {josa(sk0, '을/를')} 챙기며 {josa(goal, '을/를')} 지향한다.", polite),
-            _end(f"{hh_size}인 가구 생활을 꾸리며 {josa(goal, '을/를')} 챙긴다.", polite),
-        ]
+        professional_persona = _fit_end(
+            f"{place} {hh_size}인 가구 살림을 맡아 {josa(sk0, '와/과')} {josa(sk1, '을/를')} 꾸리며 {goal_obj} 살핀다.", 95
+        )
+        if professional_persona is None:
+            professional_persona = _pick_first_fit([
+                _end(f"{age}세 가사 전담으로 {josa(sk0, '을/를')} 챙기며 {goal_obj} 지향한다.", polite),
+                _end(f"{hh_size}인 가구 생활을 꾸리며 {goal_obj} 챙긴다.", polite),
+            ], 95)
     elif life_stage_id == 10:
-        prof_cands = [
-            _end(f"{place}에서 은퇴 뒤 {age}세 일상을 꾸리며 {josa(sk0, '와/과')} {josa(sk1, '을/를')} 이어가 {josa(goal, '을/를')} 챙긴다.", polite),
-            _end(f"현업에서 물러난 {age}세 이웃으로 {josa(sk0, '으로/로')} 하루를 채우며 {josa(goal, '을/를')} 가꾼다.", polite),
-            _end(f"{age}세 은퇴 일과 속에 {josa(sk0, '으로/로')} {josa(goal, '을/를')} 챙긴다.", polite),
-        ]
+        professional_persona = _fit_end(
+            f"{place}에서 은퇴 뒤 {age}세 일상을 꾸리며 {josa(sk0, '와/과')} {josa(sk1, '을/를')} 이어가 {goal_obj} 챙긴다.", 95
+        )
+        if professional_persona is None:
+            professional_persona = _pick_first_fit([
+                _end(f"현업에서 물러난 {age}세 이웃으로 {josa(sk0, '으로/로')} 하루를 채우며 {goal_obj} 가꾼다.", polite),
+                _end(f"{age}세 은퇴 일과 속에 {josa(sk0, '으로/로')} {goal_obj} 챙긴다.", polite),
+            ], 95)
     else:
-        prof_cands = [
-            _end(f"{place}에서 재충전과 {josa(sk0, '을/를')} 챙기며 {josa(goal, '을/를')} 목표로 삼는다.", polite),
-            _end(f"{age}세 일상 정비 속에 {josa(sk0, '을/를')} 익히며 {josa(goal, '을/를')} 향해 나아간다.", polite),
-            _end(f"일상을 정비하며 {josa(goal, '을/를')} 목표로 삼는다.", polite),
-        ]
-    professional_persona = _pick_first_fit(prof_cands, 95)
+        professional_persona = _fit_end(
+            f"{place}에서 재충전과 {josa(sk0, '을/를')} 챙기며 {goal_obj} 목표로 삼는다.", 95
+        )
+        if professional_persona is None:
+            professional_persona = _pick_first_fit([
+                _end(f"{age}세 일상 정비 속에 {josa(sk0, '을/를')} 익히며 {goal_obj} 향해 나아간다.", polite),
+                _end(f"일상을 정비하며 {goal_obj} 목표로 삼는다.", polite),
+            ], 95)
 
     # ------------------------------------------------------------------
     # Facet 3: daily_civic_persona (<= 95 chars)
     # ------------------------------------------------------------------
     if age < 19:
         if age <= 6:
-            civ_cands = [
-                _end(f"{place} {flavor} 놀이터와 가족 일과 속에 그림책과 놀이로 하루를 보낸다.", polite),
-                _end(f"가족과 함께 동네 산책을 즐기며 밝게 하루를 보낸다.", polite),
-            ]
+            daily_civic_persona = _fit_end(
+                f"{place} {flavor} 놀이터와 가족 일과 속에 그림책과 놀이로 하루를 보낸다.", 95
+            )
+            if daily_civic_persona is None:
+                daily_civic_persona = _pick_first_fit([
+                    _end("가족과 함께 동네 산책을 즐기며 밝게 하루를 보낸다.", polite),
+                ], 95)
         else:
             media_minor = (
                 "디지털 학습 도구와 짧은 영상을 챙긴다."
@@ -1310,11 +1411,14 @@ def render_persona_prose(row: dict[str, Any]) -> dict[str, str]:
                 if social_trust >= 5.0 and loneliness_prob < 0.35
                 else "가까운 친구와 차분히 지내며"
             )
-            civ_cands = [
-                _end(f"용돈과 학업 일정을 알뜰히 챙기고 {rhythm_minor} {media_minor}", polite),
-                _end(f"{rhythm_minor} 동네 안전과 학교생활을 살피고 {media_minor}", polite),
-                _end(f"학교와 가족 일과를 지키며 {media_minor}", polite),
-            ]
+            daily_civic_persona = _fit_end(
+                f"용돈과 학업 일정을 알뜰히 챙기고 {rhythm_minor} {media_minor}", 95
+            )
+            if daily_civic_persona is None:
+                daily_civic_persona = _pick_first_fit([
+                    _end(f"{rhythm_minor} 동네 안전과 학교생활을 살피고 {media_minor}", polite),
+                    _end(f"학교와 가족 일과를 지키며 {media_minor}", polite),
+                ], 95)
     else:
         monthly_man = max(60, int(round((annual_wage_k if annual_wage_k > 0 else hh_disp_k) / 120.0)))
         dsr_pct = int(round(dsr_ratio * 100.0))
@@ -1335,7 +1439,7 @@ def render_persona_prose(row: dict[str, Any]) -> dict[str, str]:
             "어르신과 동네 돌봄에 마음을 보태며",
             "조용히 지역 변화를 살피며",
         )
-        civic_note = role_notes[civic_stance_id % len(role_notes)]
+        civic_note = role_notes[civic_stance_id % 6]
         if loneliness_prob >= 0.45 and daily_rhythm_id % 2 == 1:
             civic_note = "혼자 보내는 시간이 많아 신중히 지내며"
 
@@ -1346,19 +1450,21 @@ def render_persona_prose(row: dict[str, Any]) -> dict[str, str]:
         else:
             media_note = "차분히 뉴스와 주변 이야기로 소식을 듣는다."
 
-        civ_templates = [
-            f"{spend_note} {civic_note} {media_note}",
-            f"{civic_note} {spend_note} {media_note}",
-            f"{prov_only} 일과 속에 {spend_note} {media_note}",
-            f"{spend_note} {civic_note} 틈틈이 {media_note}",
-        ]
-        chosen_civ = civ_templates[(h3_hash + daily_rhythm_id) % len(civ_templates)]
-        civ_cands = [
-            _end(chosen_civ, polite),
-            _end(f"{spend_note} {media_note}", polite),
-            _end(f"{civic_note} {media_note}", polite),
-        ]
-    daily_civic_persona = _pick_first_fit(civ_cands, 95)
+        c_idx = (h3_hash + daily_rhythm_id) & 3
+        if c_idx == 0:
+            chosen_civ = f"{spend_note} {civic_note} {media_note}"
+        elif c_idx == 1:
+            chosen_civ = f"{civic_note} {spend_note} {media_note}"
+        elif c_idx == 2:
+            chosen_civ = f"{prov_only} 일과 속에 {spend_note} {media_note}"
+        else:
+            chosen_civ = f"{spend_note} {civic_note} 틈틈이 {media_note}"
+        daily_civic_persona = _fit_end(chosen_civ, 95)
+        if daily_civic_persona is None:
+            daily_civic_persona = _pick_first_fit([
+                _end(f"{spend_note} {media_note}", polite),
+                _end(f"{civic_note} {media_note}", polite),
+            ], 95)
 
     return {
         "full_name": full_name,

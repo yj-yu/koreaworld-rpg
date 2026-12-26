@@ -52,6 +52,7 @@ them for fast offline CI tests.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import gc
 import hashlib
 import json
@@ -1246,6 +1247,90 @@ def _measure_optional_extensions(data_dir: Path, total_agents: int) -> dict[str,
     return found
 
 
+_PROSE_WORKER_DISTRICTS: list[str] = []
+
+
+def _init_prose_worker(districts: list[str]) -> None:
+    global _PROSE_WORKER_DISTRICTS
+    _PROSE_WORKER_DISTRICTS = districts
+
+
+def _render_prose_slice_worker(
+    cols: tuple[Any, ...],
+) -> tuple[list[list[int]], list[list[str]], list[list[str]], list[list[str]]]:
+    (
+        aid_a, sido_a, sgg_a, sex_a, age_a, by_a, mar_a, edu_a, lfp_a,
+        ksco_a, ksic_a, sur_a, giv_a, hhs_a, ckm_a, cmo_a, wag_a, hhd_a,
+        ten_a, wfh_a, bO_a, bC_a, bE_a, bA_a, bN_a, lon_a, tru_a, ht_a,
+        dsr_a, lam_a, hob_a, goal_a, skl_a, civ_a, ai25_a, sf25_a,
+        nseed_a, vsty_a, stg_a, wfr_a, dry_a, cst_a, hp_a, hs_a, lfl_a,
+    ) = (arr.tolist() for arr in cols)
+
+    dists = _PROSE_WORKER_DISTRICTS
+    n_dist = len(dists)
+    per_sido_aids: list[list[int]] = [[] for _ in range(17)]
+    per_sido_p: list[list[str]] = [[] for _ in range(17)]
+    per_sido_pr: list[list[str]] = [[] for _ in range(17)]
+    per_sido_dc: list[list[str]] = [[] for _ in range(17)]
+
+    rd: dict[str, Any] = {}
+    for i in range(len(aid_a)):
+        sg = sgg_a[i]
+        s_i = sido_a[i]
+        rd["agent_id"] = aid_a[i]
+        rd["sido_id"] = s_i
+        rd["sigungu_name"] = dists[sg] if 0 <= sg < n_dist else ""
+        rd["sex"] = sex_a[i]
+        rd["age"] = age_a[i]
+        rd["birth_year"] = by_a[i]
+        rd["marital_id"] = mar_a[i]
+        rd["edu_id"] = edu_a[i]
+        rd["lfp_status"] = lfp_a[i]
+        rd["ksco7_id"] = ksco_a[i]
+        rd["ksic_id"] = ksic_a[i]
+        rd["surname_id"] = sur_a[i]
+        rd["given_name_id"] = giv_a[i]
+        rd["hh_size"] = hhs_a[i]
+        rd["commute_km"] = ckm_a[i]
+        rd["commute_mode"] = cmo_a[i]
+        rd["annual_wage_krw_k"] = wag_a[i]
+        rd["hh_disposable_krw_k"] = hhd_a[i]
+        rd["housing_tenure"] = ten_a[i]
+        rd["wfh_eligible"] = wfh_a[i]
+        rd["b5_O"] = bO_a[i]
+        rd["b5_C"] = bC_a[i]
+        rd["b5_E"] = bE_a[i]
+        rd["b5_A"] = bA_a[i]
+        rd["b5_N"] = bN_a[i]
+        rd["loneliness_prob"] = lon_a[i]
+        rd["social_trust"] = tru_a[i]
+        rd["housing_type_id"] = ht_a[i]
+        rd["dsr_ratio"] = dsr_a[i]
+        rd["loss_aversion_lambda"] = lam_a[i]
+        rd["hobby_mask_clean"] = hob_a[i]
+        rd["career_goal_id"] = goal_a[i]
+        rd["skill_mask"] = skl_a[i]
+        rd["civic_role_id"] = civ_a[i]
+        rd["digital_ai_2025"] = ai25_a[i]
+        rd["shortform_2025"] = sf25_a[i]
+        rd["narrative_seed"] = nseed_a[i]
+        rd["voice_style_id"] = vsty_a[i]
+        rd["life_stage_id"] = stg_a[i]
+        rd["work_frame_id"] = wfr_a[i]
+        rd["daily_rhythm_id"] = dry_a[i]
+        rd["civic_stance_id"] = cst_a[i]
+        rd["hobby_primary_id"] = hp_a[i]
+        rd["hobby_secondary_id"] = hs_a[i]
+        rd["local_flavor_id"] = lfl_a[i]
+
+        rendered = render_persona_prose(rd)
+        per_sido_aids[s_i].append(aid_a[i])
+        per_sido_p[s_i].append(rendered["persona"])
+        per_sido_pr[s_i].append(rendered["professional_persona"])
+        per_sido_dc[s_i].append(rendered["daily_civic_persona"])
+    return per_sido_aids, per_sido_p, per_sido_pr, per_sido_dc
+
+
 def build_extensions_for_dir(
     data_dir: Path,
     *,
@@ -1253,6 +1338,7 @@ def build_extensions_for_dir(
     showcase_n: int = 100_000,
     materialize_prose: bool = False,
     update_checksums: bool = False,
+    workers: int = 1,
 ) -> dict[str, Any]:
     """Zero-copy bounded-chunk positional extension builder over 5 core KO-Personas modules."""
     import pyarrow as pa  # type: ignore
@@ -1315,6 +1401,16 @@ def build_extensions_for_dir(
     opened_cores: list[Any] = []
     total_showcase_written = 0
     processed_rows = 0
+    num_workers = max(1, int(workers))
+    prose_pool: ProcessPoolExecutor | None = None
+    if materialize_prose and num_workers > 1:
+        prose_pool = ProcessPoolExecutor(
+            max_workers=num_workers,
+            initializer=_init_prose_worker,
+            initargs=(districts,),
+        )
+    else:
+        _init_prose_worker(districts)
 
     try:
         pf_core = pq.ParquetFile(data_dir / "core_demographics.parquet")
@@ -1804,19 +1900,23 @@ def build_extensions_for_dir(
             # 9. Optional Full Materialized Prose Fan-Out (17 sido shards)
             # --------------------------------------------------------------
             if materialize_prose:
+                slices: list[tuple[Any, ...]] = []
                 for st in range(0, n, PROSE_RENDER_CHUNK):
                     ed = min(st + PROSE_RENDER_CHUNK, n)
-                    per_sido_aids: list[list[int]] = [[] for _ in range(17)]
-                    per_sido_p: list[list[str]] = [[] for _ in range(17)]
-                    per_sido_pr: list[list[str]] = [[] for _ in range(17)]
-                    per_sido_dc: list[list[str]] = [[] for _ in range(17)]
-                    for ii in range(st, ed):
-                        s_i = int(sido_id[ii])
-                        rendered = render_persona_prose(_row_dict(ii))
-                        per_sido_aids[s_i].append(int(aid[ii]))
-                        per_sido_p[s_i].append(rendered["persona"])
-                        per_sido_pr[s_i].append(rendered["professional_persona"])
-                        per_sido_dc[s_i].append(rendered["daily_civic_persona"])
+                    slices.append((
+                        aid[st:ed], sido_id[st:ed], sigungu_id[st:ed], sex[st:ed], age[st:ed],
+                        birth_year[st:ed], marital[st:ed], edu[st:ed], lfp[st:ed],
+                        ksco[st:ed], ksic[st:ed], surname_id[st:ed], given_name_id[st:ed],
+                        hh_size[st:ed], comm_km[st:ed], comm_mode[st:ed], wage_k[st:ed], hh_disp_k[st:ed],
+                        tenure[st:ed], wfh[st:ed], b5_O[st:ed], b5_C[st:ed], b5_E[st:ed], b5_A[st:ed], b5_N[st:ed],
+                        lonely[st:ed], trust[st:ed], ht[st:ed], dsr[st:ed], loss_lambda[st:ed],
+                        hobby_clean[st:ed], career_goal_id[st:ed], skill_mask[st:ed], civic_role[st:ed],
+                        ai25[st:ed], sf25[st:ed], narrative_seed[st:ed], voice_style_id[st:ed],
+                        stage[st:ed], work_frame_id[st:ed], daily_rhythm_id[st:ed], civic_stance_id[st:ed],
+                        h_prim[st:ed], h_sec[st:ed], local_flavor_id[st:ed],
+                    ))
+                results_iter = prose_pool.map(_render_prose_slice_worker, slices) if prose_pool is not None else map(_render_prose_slice_worker, slices)
+                for per_sido_aids, per_sido_p, per_sido_pr, per_sido_dc in results_iter:
                     for s_i in range(17):
                         cnt_s = len(per_sido_aids[s_i])
                         if cnt_s == 0:
@@ -1831,6 +1931,16 @@ def build_extensions_for_dir(
                         shard_row_counts[s_i] += cnt_s
 
             processed_rows += n
+            if total_agents >= 1_000_000:
+                dt_now = max(time.perf_counter() - t0, 1e-6)
+                rate = processed_rows / dt_now
+                eta_min = max(0.0, (total_agents - processed_rows) / max(rate, 1.0) / 60.0)
+                print(
+                    f"[swm-narrative] {processed_rows:,}/{total_agents:,} ({processed_rows * 100.0 / total_agents:.1f}%) "
+                    f"| {rate:,.0f} rows/s | elapsed {dt_now / 60.0:.1f}m | eta {eta_min:.1f}m",
+                    file=sys.stderr,
+                    flush=True,
+                )
 
             del aid, sido_id, sigungu_id, sex, age, age_f, birth_year, marital, edu, lfp, ksco, ksic
             del surname_id, given_name_id, hh_id, hh_size, comm_km, comm_mode, wage_k, hh_disp_k, decile
@@ -1853,6 +1963,8 @@ def build_extensions_for_dir(
                 if int(shard_row_counts[s_idx]) == 0:
                     shard_writers[s_idx].write_table(empty_shard)
     finally:
+        if prose_pool is not None:
+            prose_pool.shutdown(wait=True)
         w_swm.close()
         w_plan.close()
         w_showcase.close()
@@ -2074,6 +2186,244 @@ def build_extensions_for_dir(
     return manifest
 
 
+def materialize_prose_sido_range(
+    data_dir: Path,
+    *,
+    sido: int,
+    offset: int = 0,
+    limit: int | None = None,
+    out_file: Path | None = None,
+    workers: int = 2,
+) -> dict[str, Any]:
+    """Resumably materialize ext_prose_ko for one sido (or a row slice of it) using prebuilt core+swm+plan."""
+    import duckdb  # type: ignore
+    import pyarrow as pa  # type: ignore
+    import pyarrow.parquet as pq  # type: ignore
+
+    t0 = time.perf_counter()
+    data_dir = Path(data_dir).resolve()
+    sido_i = int(sido)
+    if sido_i < 0 or sido_i > 16:
+        raise ValueError(f"sido must be in 0..16 (got {sido})")
+
+    districts: list[str] = []
+    dict_path = data_dir / "dictionaries.json"
+    if dict_path.is_file():
+        d_obj = json.loads(dict_path.read_text(encoding="utf-8"))
+        if isinstance(d_obj.get("districts"), list):
+            districts = [str(x) for x in d_obj["districts"]]
+
+    _, _, _, prose_shard_schema = _schemas()
+    prose_dir = data_dir / "ext_prose_ko"
+    prose_dir.mkdir(parents=True, exist_ok=True)
+    target_path = Path(out_file).resolve() if out_file is not None else (prose_dir / f"sido_{sido_i:02d}.parquet")
+    tmp_path = target_path.with_suffix(".parquet.tmp")
+
+    def _q(name: str) -> str:
+        return str((data_dir / name).resolve()).replace("'", "''")
+
+    con = duckdb.connect()
+    try:
+        offset_sql = ""
+        limit_sql = ""
+        rows_b = con.execute(
+            f"SELECT MIN(agent_id), MAX(agent_id), COUNT(*) FROM read_parquet('{_q('core_demographics.parquet')}') WHERE sido_id = {sido_i}"
+        ).fetchall()
+        bounds = rows_b[0] if rows_b else None
+        if bounds is None or bounds[0] is None or int(bounds[2]) == 0:
+            aid_lo, aid_hi = 0, -1
+        else:
+            aid_lo, aid_hi = int(bounds[0]), int(bounds[1])
+            if int(offset) > 0:
+                aid_lo = aid_lo + int(offset)
+            if limit is not None and int(limit) > 0:
+                aid_hi = min(aid_hi, aid_lo + int(limit) - 1)
+            # Only push tight slice bounds when sido rows are contiguous (cnt == max - min + 1)
+            if int(bounds[2]) == (int(bounds[1]) - int(bounds[0]) + 1):
+                offset_sql = ""
+                limit_sql = ""
+            else:
+                aid_lo, aid_hi = int(bounds[0]), int(bounds[1])
+                offset_sql = f"OFFSET {int(offset)}" if int(offset) > 0 else ""
+                limit_sql = f"LIMIT {int(limit)}" if (limit is not None and int(limit) > 0) else ""
+
+        q = f"""
+            SELECT c.agent_id, c.sido_id, c.sigungu_id, c.sex, c.age, c.birth_year,
+                   c.marital_id, c.edu_id, c.lfp_status, c.ksco7_id, c.ksic_id,
+                   c.surname_id, c.given_name_id,
+                   s.hh_size, s.commute_km, s.commute_mode,
+                   e.annual_wage_krw_k, e.hh_disposable_krw_k, e.housing_tenure, e.wfh_eligible,
+                   p.b5_O, p.b5_C, p.b5_E, p.b5_A, p.b5_N, p.loneliness_prob, p.social_trust,
+                   b.housing_type_id, b.dsr_ratio, b.loss_aversion_lambda, b.hobby_mask_clean,
+                   b.career_goal_id, b.skill_mask, b.civic_role_id, b.digital_ai_2025, b.shortform_2025,
+                   n.narrative_seed, n.voice_style_id, n.life_stage_id, n.work_frame_id,
+                   n.daily_rhythm_id, n.civic_stance_id, n.hobby_primary_id, n.hobby_secondary_id, n.local_flavor_id
+            FROM (SELECT * FROM read_parquet('{_q("core_demographics.parquet")}') WHERE sido_id = {sido_i} AND agent_id BETWEEN {aid_lo} AND {aid_hi}) c
+            JOIN (SELECT agent_id, hh_size, commute_km, commute_mode FROM read_parquet('{_q("spatial_kinship_od.parquet")}') WHERE agent_id BETWEEN {aid_lo} AND {aid_hi}) s USING(agent_id)
+            JOIN (SELECT agent_id, annual_wage_krw_k, hh_disposable_krw_k, housing_tenure, wfh_eligible FROM read_parquet('{_q("economy_finance.parquet")}') WHERE agent_id BETWEEN {aid_lo} AND {aid_hi}) e USING(agent_id)
+            JOIN (SELECT agent_id, b5_O, b5_C, b5_E, b5_A, b5_N, loneliness_prob, social_trust FROM read_parquet('{_q("psyche_behavior.parquet")}') WHERE agent_id BETWEEN {aid_lo} AND {aid_hi}) p USING(agent_id)
+            JOIN (SELECT agent_id, housing_type_id, dsr_ratio, loss_aversion_lambda, hobby_mask_clean, career_goal_id, skill_mask, civic_role_id, digital_ai_2025, shortform_2025 FROM read_parquet('{_q("ext_behavioral_swm.parquet")}') WHERE agent_id BETWEEN {aid_lo} AND {aid_hi}) b USING(agent_id)
+            JOIN (SELECT agent_id, narrative_seed, voice_style_id, life_stage_id, work_frame_id, daily_rhythm_id, civic_stance_id, hobby_primary_id, hobby_secondary_id, local_flavor_id FROM read_parquet('{_q("ext_narrative_plan.parquet")}') WHERE agent_id BETWEEN {aid_lo} AND {aid_hi}) n USING(agent_id)
+            ORDER BY c.agent_id
+            {limit_sql} {offset_sql}
+        """
+        rel = con.sql(q)
+        reader = rel.to_arrow_reader(batch_size=CHUNK_ROWS) if hasattr(rel, "to_arrow_reader") else rel.fetch_record_batch(CHUNK_ROWS)
+
+        num_workers = max(1, int(workers))
+        prose_pool: ProcessPoolExecutor | None = None
+        if num_workers > 1:
+            prose_pool = ProcessPoolExecutor(
+                max_workers=num_workers,
+                initializer=_init_prose_worker,
+                initargs=(districts,),
+            )
+        else:
+            _init_prose_worker(districts)
+
+        writer = pq.ParquetWriter(tmp_path, prose_shard_schema, compression="zstd", compression_level=3)
+        written = 0
+        try:
+            while True:
+                try:
+                    batch = reader.read_next_batch()
+                except StopIteration:
+                    break
+                n = batch.num_rows
+                if n == 0:
+                    continue
+                col_arrays = [batch.column(ci).to_numpy(zero_copy_only=False) for ci in range(45)]
+                slices = [
+                    tuple(arr[st:min(st + PROSE_RENDER_CHUNK, n)] for arr in col_arrays)
+                    for st in range(0, n, PROSE_RENDER_CHUNK)
+                ]
+                results_iter = (
+                    prose_pool.map(_render_prose_slice_worker, slices)
+                    if prose_pool is not None
+                    else map(_render_prose_slice_worker, slices)
+                )
+                for per_sido_aids, per_sido_p, per_sido_pr, per_sido_dc in results_iter:
+                    aids_s = per_sido_aids[sido_i]
+                    cnt_s = len(aids_s)
+                    if cnt_s == 0:
+                        continue
+                    writer.write_table(pa.table({
+                        "agent_id": pa.array(aids_s, type=pa.uint32()),
+                        "sido_id": np.full(cnt_s, sido_i, dtype=np.uint8),
+                        "persona": pa.array(per_sido_p[sido_i], type=pa.string()),
+                        "professional_persona": pa.array(per_sido_pr[sido_i], type=pa.string()),
+                        "daily_civic_persona": pa.array(per_sido_dc[sido_i], type=pa.string()),
+                    }, schema=prose_shard_schema))
+                    written += cnt_s
+                dt = max(time.perf_counter() - t0, 1e-6)
+                print(
+                    f"[prose sido={sido_i:02d}] written={written:,} | {written / dt:,.0f} rows/s | elapsed {dt:.1f}s",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            if written == 0:
+                writer.write_table(pa.table(
+                    {f.name: pa.array([], type=f.type) for f in prose_shard_schema},
+                    schema=prose_shard_schema,
+                ))
+        finally:
+            if prose_pool is not None:
+                prose_pool.shutdown(wait=True)
+            writer.close()
+    finally:
+        con.close()
+
+    tmp_path.replace(target_path)
+    elapsed = round(time.perf_counter() - t0, 2)
+    return {
+        "ok": True,
+        "sido": sido_i,
+        "offset": int(offset),
+        "limit": limit,
+        "rows": written,
+        "bytes": int(target_path.stat().st_size),
+        "out": str(target_path),
+        "elapsed_s": elapsed,
+    }
+
+
+def finalize_prose_manifest(data_dir: Path, *, update_checksums: bool = True) -> dict[str, Any]:
+    """Update ext_swm_narrative_manifest.json and SHA256SUMS after all 17 ext_prose_ko shards exist."""
+    import pyarrow.parquet as pq  # type: ignore
+
+    data_dir = Path(data_dir).resolve()
+    manifest_path = data_dir / "ext_swm_narrative_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    mr = manifest["measured_run"]
+    total_agents = int(mr["total_agents"])
+    prose_dir = data_dir / "ext_prose_ko"
+
+    shard_stats: dict[str, dict[str, Any]] = {}
+    total_prose_rows = 0
+    total_prose_bytes = 0
+    for s_idx in range(17):
+        sp = prose_dir / f"sido_{s_idx:02d}.parquet"
+        if not sp.is_file():
+            raise FileNotFoundError(f"missing prose shard: {sp}")
+        with pq.ParquetFile(sp) as pf:
+            rc = int(pf.metadata.num_rows)
+        sz = int(sp.stat().st_size)
+        total_prose_rows += rc
+        total_prose_bytes += sz
+        shard_stats[f"ext_prose_ko/sido_{s_idx:02d}.parquet"] = {
+            "rows": rc,
+            "bytes": sz,
+            "bytes_per_row": round(sz / max(rc, 1), 3) if rc > 0 else 0.0,
+            "sha256": sha256_file(sp),
+        }
+    if total_prose_rows != total_agents:
+        raise ValueError(f"prose shard total rows mismatch ({total_prose_rows} != {total_agents})")
+
+    prose_bpr = total_prose_bytes / total_agents
+    mr["materialized_prose"] = True
+    mr["prose_shards"] = shard_stats
+    mr["totals"]["ext_prose_ko_bytes"] = int(total_prose_bytes)
+    mr["totals"]["ext_prose_ko_bytes_per_row"] = round(prose_bpr, 3)
+
+    core_bpr = mr["totals"]["core_bytes"] / total_agents
+    swm_bpr = mr["totals"]["ext_behavioral_swm_bytes"] / total_agents
+    plan_bpr = mr["totals"]["ext_narrative_plan_bytes"] / total_agents
+    showcase_bpr = mr["totals"]["showcase_bytes"] / max(int(mr["showcase_rows"]), 1)
+    proj_compact_bytes = (core_bpr + swm_bpr + plan_bpr) * TARGET_51M_ROWS + showcase_bpr * 100_000
+    proj_prose_bytes = prose_bpr * TARGET_51M_ROWS
+    proj_full_bytes = proj_compact_bytes + proj_prose_bytes
+    opt_measured = _measure_optional_extensions(data_dir, total_agents)
+    proj_opt_bytes = sum(v["projected_51m_bytes"] for v in opt_measured.values())
+
+    fm = manifest["projections_51m"]["full_materialized_prose_mode"]
+    fm["prose_projection_basis"] = "measured_materialized_shards"
+    fm["ext_prose_ko_17shards_gib"] = round(proj_prose_bytes / BYTES_PER_GIB, 3)
+    fm["ext_prose_ko_17shards_gb"] = round(proj_prose_bytes / BYTES_PER_GB, 3)
+    fm["total_gib"] = round(proj_full_bytes / BYTES_PER_GIB, 3)
+    fm["total_gb"] = round(proj_full_bytes / BYTES_PER_GB, 3)
+
+    od = manifest["projections_51m"]["optional_domain_extensions"]
+    od["with_optional_extensions_full_total_gib"] = round((proj_full_bytes + proj_opt_bytes) / BYTES_PER_GIB, 3)
+    od["with_optional_extensions_full_total_gb"] = round((proj_full_bytes + proj_opt_bytes) / BYTES_PER_GB, 3)
+
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if update_checksums:
+        new_sums = {rel: info["sha256"] for rel, info in shard_stats.items()}
+        new_sums["ext_swm_narrative_manifest.json"] = sha256_file(manifest_path)
+        _update_sha256sums(data_dir, new_sums)
+
+    return {
+        "ok": True,
+        "total_agents": total_agents,
+        "ext_prose_ko_bytes": total_prose_bytes,
+        "ext_prose_ko_gib": round(total_prose_bytes / BYTES_PER_GIB, 3),
+        "ext_prose_ko_gb": round(total_prose_bytes / BYTES_PER_GB, 3),
+        "ext_prose_ko_bpr": round(prose_bpr, 3),
+        "full_with_optional_gib": od["with_optional_extensions_full_total_gib"],
+        "full_with_optional_gb": od["with_optional_extensions_full_total_gb"],
+    }
+
+
 def run_cli(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Build zero-copy SWM behavioral & Nemotron-style Korean narrative extensions for KO-Personas."
@@ -2083,8 +2433,14 @@ def run_cli(argv: list[str] | None = None) -> int:
     ap.add_argument("--smoke-n", type=int, default=None, help="Self-contained synthetic smoke core size N (>= 17; requires --dir)")
     ap.add_argument("--showcase-n", type=int, default=100_000, help="Stratified showcase preview rows (auto-clamped to N)")
     ap.add_argument("--materialize-prose", action="store_true", help="Write 17 province-sharded ext_prose_ko/sido_XX.parquet files")
+    ap.add_argument("--materialize-sido", type=int, default=None, help="Resumably materialize ext_prose_ko for a single sido_id (0..16)")
+    ap.add_argument("--sido-offset", type=int, default=0, help="Row offset within --materialize-sido")
+    ap.add_argument("--sido-limit", type=int, default=None, help="Row limit within --materialize-sido")
+    ap.add_argument("--shard-out", default=None, help="Custom Parquet output path for --materialize-sido slice")
+    ap.add_argument("--finalize-prose", action="store_true", help="Update manifest and SHA256SUMS after all 17 sido prose shards exist")
     ap.add_argument("--update-checksums", action="store_true", help="Update SHA256SUMS cleanly preserving core hashes")
     ap.add_argument("--seed", type=int, default=20261403, help="Deterministic RNG seed")
+    ap.add_argument("--workers", type=int, default=1, help="Parallel worker processes for --materialize-prose (default 1)")
     args = ap.parse_args(argv)
 
     if args.smoke_n is not None and not args.dir:
@@ -2096,6 +2452,23 @@ def run_cli(argv: list[str] | None = None) -> int:
         sub = "ko-personas-10pct" if args.scale == "10pct" else "ko-personas-51m"
         target_dir = REPO / "data" / sub
 
+    if args.materialize_sido is not None:
+        res = materialize_prose_sido_range(
+            target_dir,
+            sido=args.materialize_sido,
+            offset=args.sido_offset,
+            limit=args.sido_limit,
+            out_file=Path(args.shard_out) if args.shard_out else None,
+            workers=args.workers,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.finalize_prose:
+        res = finalize_prose_manifest(target_dir, update_checksums=True)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+
     if args.smoke_n is not None:
         generate_smoke_core_dataset(target_dir, args.smoke_n, seed=args.seed)
 
@@ -2105,6 +2478,7 @@ def run_cli(argv: list[str] | None = None) -> int:
         showcase_n=args.showcase_n,
         materialize_prose=args.materialize_prose,
         update_checksums=args.update_checksums,
+        workers=args.workers,
     )
     m_tot = manifest["measured_run"]["totals"]
     p_cmp = manifest["projections_51m"]["compact_modular_mode"]

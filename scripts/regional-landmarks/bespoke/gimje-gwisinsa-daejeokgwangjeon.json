@@ -1,0 +1,71 @@
+{
+ "hero": {
+  "id": "gimje-gwisinsa-daejeokgwangjeon",
+  "name": "김제 귀신사 대적광전",
+  "gu": "김제",
+  "lat": 35.745317,
+  "lon": 127.046956,
+  "h": 10.02,
+  "exclusionRadius": 13,
+  "exclusionOutline": [
+   [
+    -10.56,
+    -3.01
+   ],
+   [
+    7.02,
+    -8.45
+   ],
+   [
+    11.36,
+    5.59
+   ],
+   [
+    -6.22,
+    11.03
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 155.09,
+ "meta": {
+  "id": "gimje-gwisinsa-daejeokgwangjeon",
+  "r": 14,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "glb": "models/heroes/gimje-gwisinsa-daejeokgwangjeon.glb",
+  "ry": 0.3,
+  "coll": [
+   [
+    -7.6,
+    7.6,
+    -5.3,
+    6,
+    0.75
+   ],
+   [
+    -5.85,
+    5.85,
+    -3.97,
+    3.97,
+    7.75
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.745317,
+  127.046956,
+  16,
+  "실제 건물 김제 귀신사 대적광전"
+ ],
+ "i18n": {
+  "김제 귀신사 대적광전": "Daejeokgwangjeon Hall of Gwisinsa Temple, Gimje",
+  "김제": "Gimje"
+ }
+}
