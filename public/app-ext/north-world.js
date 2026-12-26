@@ -36,6 +36,7 @@ const td = new TextDecoder();
 const walls=new URL('north-homes.js',import.meta.url).href;
 const shops=new URL('north-fronts.js',import.meta.url).href;
 const pohangHomes=new URL('./north-pohang.js',import.meta.url).href;
+const jungphyongHomes=new URL('./north-jungphyong.js',import.meta.url).href;
 const jangchonHomes=new URL('./north-jangchon.js',import.meta.url).href;
 // OSM shop=kiosk points facing the nearest walk or street. East and south
 // are game metres, angle is clockwise from the x axis. Finishes are estimates.
@@ -1095,6 +1096,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     jangchon: [38.98696237,125.843229234,311.113,-0.109],
     chongjinLake: [41.781728235,129.803685313,229.481,-.013],
     chongjinBeach: [41.778657303,129.807562452,103.56,-0.112],
+    jungphyongVillage: [41.564182311, 129.615972765, 215.12, 0.123],
     jungphyong: [41.553774708, 129.633210193, 163.232, 0.016],
     ryonpho: [39.793062768, 127.524497378, 346.864, 0.016],
     migok: [38.487188303,125.737943464,270.218,-0.052],
@@ -1133,6 +1135,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '장천리 농장마을' ? 'jangchon'
       : name === '청진청년공원 호수' ? 'chongjinLake'
       : name === '청진해수욕장' ? 'chongjinBeach'
+      : name === '중평 농장마을' ? 'jungphyongVillage'
       : name === '중평남새온실농장' ? 'jungphyong'
       : name === '련포온실농장' ? 'ryonpho'
       : name === '미곡농장' ? 'migok'
@@ -1794,6 +1797,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     walls(tx, tz) {
       if(!this.owns(tx,tz))return;
       if(shopCells.has(tx*65536+tz))return shops;
+      if(tx===465 && (tz===-887 || tz===-888))return jungphyongHomes;
       if(tx===-201 && tz===-316)return jangchonHomes;
       if((tx===497 && (tz===-937 || tz===-936)) || (tx===498 && tz===-936))return pohangHomes;
       return walls;

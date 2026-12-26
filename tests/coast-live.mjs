@@ -137,8 +137,16 @@ if (parentPort) {
     along(red,museum,649); await expect('museum','oasis');
     go(37.312811,126.609269);
     await expect('sihwa');
-    // The bench row beside the planted strip adds one shared wall, no floor.
-    assert.equal(owner.extra.length,41);
+    // The two seats and the hedge behind them share one ground-level
+    // outline. Identify it separately from the original 40 tower walls.
+    const row=owner.extra.filter(w=>w.x0<pos.x-7.82&&w.x1>pos.x-7.82
+      &&w.z0<pos.z+31.13&&w.z1>pos.z+31.13);
+    assert.equal(row.length,1,'one bench row by the tactile path');
+    const {pts,top,low}=row[0];
+    const sides=[0,2].map(i=>Math.hypot(pts[i]-pts[i+2],pts[i+1]-pts[i+3])).sort((a,b)=>a-b);
+    assert.ok(Math.abs(sides[0]-1.96)<.01&&Math.abs(sides[1]-3.9)<.01,'bench and hedge footprint');
+    assert.ok(low<level&&Math.abs(top-level-.89)<.01,'seats on the surveyed ground');
+    assert.equal(owner.extra.length-row.length,40);
     const yaw=Math.atan2(34,76.6), c=Math.cos(yaw), s=Math.sin(yaw);
     const benchPush=depth=>{
       const u=-20.35+.6*1.04+.8*depth, v=24.85-.8*1.04+.6*depth;
@@ -148,6 +156,7 @@ if (parentPort) {
     };
     assert.ok(benchPush(-.48)>.1);
     assert.equal(benchPush(-.78),0);
+    // The upper glass wall follows the three roof sections over the plaza.
     assert.equal(owner.solids.list.length,1);
     assert.equal(owner.solids.list[0].parts.length,43);
     g.st.metro={}; tick(); gone();
