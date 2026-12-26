@@ -77,6 +77,21 @@ runs in `public/structs/deck-survey/`.
 - Left as before (a fixed height over the ground): structures the survey covers only in part, and those with no surveyed
   ground road within 420 m.
 
+### Toll plazas and rest areas outside Seoul
+
+`public/data/toll-gates.bin` holds the surveyed toll plazas, `public/props/rest-survey/tiles/*.bin` the service areas and rest stops.
+Rebuild from `survey-3d` with `node scripts/build-toll-gates.mjs`, `node scripts/build-rest-survey.mjs` and then
+`node scripts/bake-regional-rest-areas.mjs`, or add `--check`. Pass `--root=survey-3d` for an unpacked copy.
+
+- Measured, tolls: the booth line, the number, order and spacing of the lanes, which are Hi-Pass (A2 linktype 2 and 3, A1 nodetype 9),
+  and the kerbs of most islands (B2).
+- Measured, rest areas: the outline, name, direction and whether there is fuel, LPG, a charger or a toilet (A4), the lanes into, through
+  and out of them (A2 linktype 7 to 12), and painted lines (B2).
+- Estimated: roofs, booths and columns, the blue lines where the survey has none, names of plazas taken from shops and stops near by,
+  every parking bay, the place of toilets, pumps, chargers and signs, and what is asphalt inside a service area.
+- Left out: islands that would stand where the traffic of the game drives, because its road there is narrower or runs elsewhere, and
+  plazas or rest areas without a road of the game.
+
 ### Checking the Seoul signals
 
 Run `node tests/seoul-signal-sources.mjs` for an offline comparison with the 21,775 located crossings.
@@ -247,6 +262,14 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 원자료 높이의 수직 기준은 확인되지 않아 그대로 쓰지 않습니다. 주변 지상 도로보다 얼마나 높은지만 쓰고, 게임 지형과의 차이는
 양쪽에 모두 지상 도로가 있는 69,955곳에서 읽습니다. 램프 끝 160 m는 게임의 땅에 맞춰 휘므로 추정입니다.
 일부만 측량된 구조물과 420 m 안에 측량된 지상 도로가 없는 구조물은 예전처럼 일정한 높이로 둡니다.
+
+### 서울 밖 요금소와 휴게소
+
+`public/data/toll-gates.bin`에 요금소를, `public/props/rest-survey/tiles/*.bin`에 휴게소와 졸음쉼터를 담았습니다.
+`node scripts/build-toll-gates.mjs`, `node scripts/build-rest-survey.mjs`, `node scripts/bake-regional-rest-areas.mjs` 순서로 다시 만들고
+`--check`로 맞는지 봅니다. 요금소 위치, 차로 수와 순서와 간격, 하이패스 여부, 대부분의 섬 연석은 실측입니다. 휴게소는 윤곽, 이름, 방향,
+주유소와 LPG와 충전기와 화장실 유무, 드나드는 길, 칠한 선이 실측입니다. 지붕과 부스, 주변 상호와 정류장에서 딴 요금소 이름, 주차 칸,
+화장실과 주유기와 표지판 자리, 휴게소 안의 포장 범위는 추정입니다. 게임 도로의 차가 달리는 자리에 걸리는 섬과, 게임 도로가 없는 곳은 뺐습니다.
 
 ### 서울 신호 자료 검사
 
