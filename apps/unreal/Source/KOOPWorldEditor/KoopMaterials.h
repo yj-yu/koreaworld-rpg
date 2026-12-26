@@ -699,9 +699,11 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             Varying->Input.Connect(0, Source);
             return Varying;
         };
+        // Decode the kerb style before interpolating between survey rows.
+        // The two high bits leave nine style bits per lane component.
         const FString Fields = TEXT(
             "float valid=step(512.,LaneCode.y);\n"
-            "float code=valid*(fmod(LaneCode.x,512.)+(LaneCode.y-512.)*512.);\n"
+            "float code=valid*(fmod(LaneCode.x,512.)+fmod(LaneCode.y,512.)*512.);\n"
             "float bus=step(131072.,code);code-=bus*131072.;\n"
             "float median=floor(code/512.),band=floor((median-1.)/9.),gap=3.+frac((median-1.)/9.)*9.;\n"
             "gap=round(gap);gap+=max(0.,gap-7.)+max(0.,gap-8.)+step(11.,gap);\n"
@@ -714,9 +716,11 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "float x=fmod(floor(code/64.),2.);\n"
             "x=lerp(x,2.,bit0)-bus*max(3.,gap);\n"
             "float offset=bus*.5*(band-13.+max(0.,band-20.));\n"
-            "return float4(x,fmod(floor(code/128.),2.),offset,valid>0?0:LaneCode.x);\n"), -1770), -1770);
+            "float solid=step(1024.,LaneCode.x);\n"
+            "float kerb=LaneCode.y>=1024.?4.*solid-1.:solid;\n"
+            "return float4(x,fmod(floor(code/128.),2.),offset,valid>0?kerb:LaneCode.x);\n"), -1770), -1770);
         auto* Breaks = Interpolate(Custom(TEXT("Road interruptions"), Fields + TEXT(
-            "float low=valid*MarkCode.x,high=valid*(MarkCode.y+floor(LaneCode.x/512.)*2048.);\n"
+            "float low=valid*MarkCode.x,high=valid*(MarkCode.y+fmod(floor(LaneCode.x/512.),2.)*2048.);\n"
             "float start=floor(low/256.)+8.*fmod(high,32.)-128.;\n"
             "float end=floor(high/32.)-64.;\n"
             "return float4(fmod(floor(low/float2(64.,128.)),2.),start,end);\n"), -1490), -1490);
@@ -762,7 +766,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "    float divF=lerp(smoothstep(5.5,5.95,jd),1.,ring)*keep;\n"
             "    float busF=(1.-ring)*(1.-express)*smoothstep(4.6,5.05,jd);\n"
             "    float kerbF=hw<6.5 && express<.5?min(edgeF,lerp(smoothstep(4.3,4.75,jd),1.,ring)*keep):edgeF*keep;\n"
-            "    float centre=0.,white=0.,blue=0.;\n"
+            "    float centre=0.,white=0.,blue=0.,yellowEdge=0.;\n"
             "    if(one<.5){\n"
             "        if((count>=2. && Control.x<.5)||Survey.x>.5) centre=1.-smoothstep(.075-aa,.075+aa,abs(a-max(.145,island)));\n"
             "        else if(hw>=3.2||Survey.x>.125) centre=1.-smoothstep(.08-aa,.08+aa,a);\n"
@@ -773,9 +777,15 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "        centre=0.;white=centreF*(1.-smoothstep(.08-aa,.08+aa,sharedRoad?abs(left):a));\n"
             "    }\n"
             "    if((hw>=3.|| (hw>=2.65 && ow>.5)) && (ow<.5 || Breaks.x+2.*Breaks.y<1.25)){\n"
-            "        white=max(white,kerbF*(1.-smoothstep(.085-aa,.085+aa,abs(x-(hw-.52)))));\n"
-            "        if(one<.5 || ring>.5 || (hw<6.5 && !sharedRoad))\n"
-            "            white=max(white,kerbF*(1.-smoothstep(.085-aa,.085+aa,abs(x+(hw-.52)))));\n"
+            "        float kerbAt=abs(x-(hw-.52));\n"
+            "        if(one<.5 || ring>.5 || (hw<6.5 && !sharedRoad)) kerbAt=min(kerbAt,abs(x+(hw-.52)));\n"
+            "        if(Control.w>1.5) kerbAt=abs(kerbAt-.14)+.015;\n"
+            "        float kerb=kerbF*(1.-smoothstep(.085-aa,.085+aa,kerbAt));\n"
+            "        if(Control.w<-.5) {\n"
+            "            float blur=clamp(.5*az/6.,.0003,.18),phase=abs(frac(along/6.+.25)-.5);\n"
+            "            kerb*=lerp(1.-smoothstep(.25-blur,.25+blur,phase),.5,smoothstep(.32,1.,az/6.));\n"
+            "        }\n"
+            "        if(abs(Control.w)>.5) yellowEdge=kerb; else white=max(white,kerb);\n"
             "    }\n"
             "    float n=floor(lane+.5),slot=frac(((one>.5||x<0.)?n-1.:-n)/3.)*3.;\n"
             "    float covered=slot<.5?Survey.y:slot<1.5?Survey.z:Survey.w;\n"
@@ -796,7 +806,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "    }\n"
             "    float grain=.975+.025*sin(dot(Pcm.xy,float2(.087,.041))+sin(Pcm.x*.003));\n"
             "    c=lerp(Tint*.75*grain,float3(.69,.69,.65),saturate(white*coverage));\n"
-            "    c=lerp(c,float3(.81,.5,.05),saturate(centre*centreF*coverage));\n"
+            "    c=lerp(c,float3(.81,.5,.05),saturate(max(centre*centreF,yellowEdge)*coverage));\n"
             "    c=lerp(c,float3(.055,.28,.65),saturate(blue*coverage));\n"
             "}\n"
             "else if(tag>=1.99 && tag<2.5) {\n"
