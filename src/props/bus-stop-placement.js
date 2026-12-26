@@ -171,7 +171,10 @@ export function* placeBusStopsSteps({ anchors, roads, cx, cz, R, heightAt, cover
 export const FIX_SLIDE = [0, -1.5, 1.5, -3, 3, -4.5, 4.5, -6, 6];
 const COMPACT_FP = [];
 for (const u of [-2, -1, 0, 1, 2]) for (const v of [-1.15, 0, 1.15]) COMPACT_FP.push([u, v]);
-for (const v of [-0.95, -0.85]) COMPACT_FP.push([-2.3, v]);
+// public/props/rural-stops.js sign(): 표지 기둥 받침(폭 0.13 m)의 중심과 네 모서리
+const POLE_FP = [[-2.3, -0.9]];
+for (const u of [-2.365, -2.235]) for (const v of [-0.965, -0.835]) POLE_FP.push([u, v]);
+COMPACT_FP.push(...POLE_FP);
 // ready(x, z): 정류장 자리 지형이 올라왔는지(아직이면 이번엔 건너뜀, 막힘으로 보지 않음)
 export function fitFixedStops(fixed, { cx, cz, R, roads = [], isBlocked = () => false, coverAt = () => 0, taken = [], ready = () => true }) {
   // 반경 안에 맞출 정류장이 없으면(서울 안은 늘 그렇다) 차도 격자를 만들지 않는다: 반경 480 m 도로를 칸에 넣는 데 수 ms 걸렸다. 결과는 같다(빈 목록)
@@ -197,7 +200,11 @@ export function fitFixedStops(fixed, { cx, cz, R, roads = [], isBlocked = () => 
     // 같은 정류장 두 번(가운데 자리에 이미 쉘터)이면 compact도 안 세움
     if (hits(f.x, f.z, ux, uz, all, SHELTER_LEN + 0.6, SHELTER_DEPTH + 0.6)) continue;
     const small = find(f, ux, uz, 4.6, 2.9, COMPACT_FP);
-    const c = { x: small ? small.x : f.x, z: small ? small.z : f.z, tx: ux, tz: uz, k: small ? 1 : 2 };
+    // 연석 쪽이 모두 막히면 기둥이 정류장 중심선을 따르도록 보도 쪽으로 0.9 m 옮겨 본다.
+    const spot = small || find(f, ux, uz, 4.6, 2.9, POLE_FP)
+      || find({ x: f.x - uz * 0.9, z: f.z + ux * 0.9 }, ux, uz, 4.6, 2.9, POLE_FP);
+    if (!spot) continue; // 기둥 자리도 없으면 정류장 자료는 그대로 두고 모형만 생략
+    const c = { ...spot, tx: ux, tz: uz, k: small ? 1 : 2 };
     compact.push(c); all.push(c);
   }
   return { placed, compact };
