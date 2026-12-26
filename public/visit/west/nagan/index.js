@@ -31,7 +31,7 @@ export function create(K) {
     if (!mat) { mat = R.createMat(); G().hands?.react('pick_up', { seconds: .8 }); }
     const got = mat.add(now()), [x, z] = place(0); if (got === 'soon') { K.say('짚을 새끼로 묶고 나서 다음 줌을 대세요'); return; } c.sounds.straw(x, z); if (mat.n > 1) G().hands?.react('prep', { seconds: .4, arg: { height: .5 } });
     if (got !== 'done') { if (mat.n === 1) K.say(season() ? '볏짚 한 줌을 댔어요. 고르게 열두 줌을 이으면 이엉 한 장이에요' : '짚 한 줌을 비볐어요. 고르게 이으면 새끼줄이 돼요'); return; }
-    const g = R.grade(mat.tight); made = season(); c.sounds.thud(x, z, .2); c.acts.done('mats', 50, 8 + g * 6); K.say(season() ? ['이엉이 조금 성글어요. 그래도 비는 막겠어요', '이엉 한 장을 엮었어요. 지붕으로 올려 주세요', '촘촘한 이엉이에요! 지붕으로 올려 주세요'][g] : '새끼줄 한 발을 꼬았어요'); mat = null; if (!made) c.stage.hide('mat');
+    const g = R.grade(mat.tight); made = season(); c.sounds.thud(x, z, .2); c.acts.done('mats', 50, 8 + g * 6); K.say(season() ? ['이엉이 조금 성글어요. 그래도 비는 막겠으니 올려 주세요', '이엉 한 장을 엮었어요. 지붕으로 올려 주세요', '촘촘한 이엉이에요! 지붕으로 올려 주세요'][g] : '새끼줄 한 발을 꼬았어요'); mat = null; if (!made) c.stage.hide('mat');
   }
   const send = c => c.acts.only(async () => { const [x, z] = place(0); if (!await c.acts.touch({ x, y: spots.y + .3, z }, { name: 'pick_up', hold: .4 })) return; made = false; c.stage.hide('roll'); lift = { t: 0, from: [x, spots.y + 1.2, z] }; });
   function flying(c, dt) {
