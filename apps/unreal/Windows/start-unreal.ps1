@@ -1,7 +1,10 @@
 ﻿# Prepares and opens the Unreal version of KO-OP on Windows 10 or 11.
 # start-unreal.cmd runs this. Nothing is installed or downloaded before you agree.
 param([switch]$Check,[string]$Folder=(Join-Path $HOME 'KO-OP'),[string]$Engine=$env:UE_ROOT,[switch]$Cinematic,
+  [ValidatePattern('^[0-9a-f]{40}$')][string]$FirstRevision,
   [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]*$')][string]$Place,
+  [ValidateSet('clear','rain','snow','ice')][string]$Weather,
+  [ValidatePattern('^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[-+]\d{2}:\d{2})$')][string]$At,
   [ValidatePattern('^[a-z0-9가-힣][a-z0-9가-힣_-]{0,39}$')][string]$Slot,[switch]$Base)
 $ErrorActionPreference='Stop'
 $source='https://github.com/yj-yu/koreaworld-rpg.git'
@@ -126,20 +129,52 @@ function Get-Game {
   return $game
 }
 
+function Confirm-Checkout($game) {
+  foreach ($item in @('package-lock.json','tools/pc/develop.mjs','apps/unreal/BuildTools/cinematic.json')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $game $item) -PathType Leaf)) {
+      throw "이 폴더에 실사판 원본이 없습니다. 기존 파일은 그대로 둡니다. / No cinematic checkout at $game. Existing files were left alone."
+    }
+  }
+}
+
+# Only a separately downloaded starter specifies a pinned first revision.
+# Do not fetch, switch branches or update an existing checkout in this path.
+function New-CinematicCheckout($game) {
+  if (Test-Path -LiteralPath $game) { throw "이미 있는 폴더입니다. / Folder already exists. $game" }
+  Say "$game 에 원본을 처음 받습니다." "First download from $source at $FirstRevision" 'Cyan'
+  if (-not (Agree '약 4 GB의 원본을 Git으로 받을까요? 엔진과 빌드 공간은 별도입니다.' 'Download about 4 GB with Git? The engine and build require additional space.')) { return }
+  New-Item -ItemType Directory -Path $game -ErrorAction Stop | Out-Null
+  Run 'git' @('-C',$game,'init','--quiet')
+  Run 'git' @('-C',$game,'config','core.longpaths','true')
+  Run 'git' @('-C',$game,'config','core.autocrlf','false')
+  Run 'git' @('-C',$game,'remote','add','origin',$source)
+  Run 'git' @('-C',$game,'fetch','--no-tags','--depth','1','origin',$FirstRevision)
+  Run 'git' @('-C',$game,'checkout','-b','pc-cinematic',$FirstRevision)
+  if ((& git -C $game rev-parse HEAD) -ne $FirstRevision) { throw '원본 버전이 다릅니다. / Unexpected checkout revision.' }
+  Confirm-Checkout $game
+  return $true
+}
+
 try {
   Say 'KO-OP 언리얼 PC판을 준비합니다.' 'Preparing the Unreal version of KO-OP.' 'Cyan'
-  if (($Place -or $Slot -or $Base) -and -not $Cinematic) { throw 'Use start-cinematic.cmd for direct play.' }
-  if ($Place -and $Slot) { throw '저장된 위치와 새 시작 위치 중 하나를 고르세요. / Select a saved trip or a place.' }
-  # Cinematic runs this checkout, including local changes and optional packs.
-  # It must never fetch main, reset a worktree or install a second copy.
+  if (($Place -or $Slot -or $Base -or $FirstRevision -or $Weather -or $At) -and -not $Cinematic) { throw 'Use start-cinematic.cmd for direct play.' }
+  if (($Place -or $At) -and $Slot) { throw '저장 기록에 장소와 시각이 있습니다. / The saved trip supplies both place and time.' }
+  if ($At) { [void][DateTimeOffset]::Parse($At,[Globalization.CultureInfo]::InvariantCulture) }
+  # Normal cinematic play always uses this checkout and its optional packs.
+  $first=$false
   if ($Cinematic) {
     $game=[System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
-    foreach ($item in @('package-lock.json','tools/pc/develop.mjs','apps/unreal/BuildTools/cinematic.json')) {
-      if (-not (Test-Path -LiteralPath (Join-Path $game $item) -PathType Leaf)) {
-        throw '저장소의 apps/unreal/Windows에서 실행하세요. / Run this from apps/unreal/Windows in the checkout.'
+    if ($FirstRevision -and -not (Test-Path -LiteralPath (Join-Path $game 'apps/unreal/KOOPWorld.uproject'))) {
+      $game=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Folder)
+      if (-not (Test-Path -LiteralPath (Join-Path $game 'package-lock.json')) -and -not (Test-Path -LiteralPath (Join-Path $game '.git'))) {
+        $game=Join-Path $game 'koreaworld-rpg'
       }
+      $first=-not (Test-Path -LiteralPath $game)
     }
-    Say "현재 게임 원본을 사용합니다. $game" 'Using this checkout for the game and PC models.' 'Cyan'
+    if (-not $first) {
+      Confirm-Checkout $game
+      Say "현재 게임 원본을 사용합니다. $game" 'Using this checkout for the game and PC models.' 'Cyan'
+    }
   }
   $state=Get-State
   Show-State $state
@@ -160,6 +195,7 @@ try {
     return
   }
   if ($Cinematic) {
+    if ($first -and -not (New-CinematicCheckout $game)) { return }
     if (-not $Slot -and -not $Place) { $Place='songdo-campustown-rise-a' }
     Say '게임은 언리얼 창에서 실행됩니다. 첫 빌드에는 재질을 그리는 도구와 셰이더 준비가 필요합니다.' `
       'Play directly in Unreal. The first build prepares the offline texture painter and shaders.' 'Cyan'
@@ -185,6 +221,8 @@ try {
     if ($Cinematic) {
       $launch+=@('--','--direct','--graphics','cinematic')
       if ($Base) { $launch+='--base' }
+      if ($Weather) { $launch+=@('--weather',$Weather.ToLowerInvariant()) }
+      if ($At) { $launch+=@('--at',$At) }
       if ($Slot) {
         $launch+=@('--slot',$Slot)
         Say "로컬 기록 이어하기  $Slot" "Resume local trip  $Slot" 'Cyan'

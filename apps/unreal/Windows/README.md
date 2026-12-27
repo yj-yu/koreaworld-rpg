@@ -1,0 +1,35 @@
+# KO-OP PC / Unreal Engine 5
+
+## 한국어
+
+이 ZIP은 윈도우용 개발판 실행 도구다. 엔진과 게임 데이터는 별도로 준비한다.
+
+1. 이미 이 버전의 저장소가 있다면 그 안의 `apps\unreal\Windows\start-cinematic.cmd`를 두 번 누른다. 기존 PC 모델과 작업 폴더를 그대로 쓴다.
+2. 처음이라면 ZIP을 풀고 `KO-OP-PC.cmd`를 두 번 누른다. 필요한 도구를 확인하고 설치 전에 묻는다. Epic Games Launcher에서 Unreal Engine 5.6 이상을 설치한 뒤 다시 실행한다. Visual Studio 2022 C++, Git, Python 3.10 이상, Node.js 22.18 이상도 필요하다.
+3. 처음 동의하면 아래에 적힌 버전의 원본 약 4 GB를 `%USERPROFILE%\KO-OP\koreaworld-rpg`에 받는다. 엔진 외에 빌드 여유 공간 40 GB 이상을 권한다. 첫 실행은 재질 준비, C++ 컴파일과 셰이더 생성으로 오래 걸릴 수 있다. 기존 저장소를 자동으로 업데이트하거나 초기화하지 않는다.
+4. 송도에서 시작한다. WASD로 이동하고 마우스로 둘러본다. F로 차에 타고 내린다. G로 비행 슈트를 전환한다. 비행 중에는 Space로 올라가고 Ctrl로 내려온다. 기본 실행은 진행을 저장하지 않는다.
+
+압축을 푼 폴더의 명령 프롬프트에서 아래 명령을 쓸 수 있다.
+
+| 하려는 일 | 명령 |
+|---|---|
+| 설치 확인만 | `KO-OP-PC.cmd -Check` |
+| 기존 저장소 선택 | `KO-OP-PC.cmd -Folder "D:\games\koreaworld-rpg"` |
+| 송도의 비 오는 저녁 | `KO-OP-PC.cmd -Weather rain -At 2026-09-12T19:30:00+09:00` |
+| 같은 시점에 웹 기본 모델 비교 | 위 명령 끝에 `-Base` 추가 |
+| 부산에서 시작 | `KO-OP-PC.cmd -Place busan` |
+
+실사 설정은 3840×2160, 내부 해상도 100%, 프레임 제한 해제를 요청한다. 실제 적용값은 GPU와 디스플레이에 따라 달라진다. 직접 조작은 이동과 탐색에 집중한다. 상점과 생활 메뉴는 저장소의 `apps/unreal/README.md`에서 연결 모드를 참고한다.
+
+## English
+
+This ZIP launches the Windows development build. It requires a separately installed engine and the game source.
+
+1. If you already have this version, double-click `apps\unreal\Windows\start-cinematic.cmd` in that checkout to reuse your local source and PC art.
+2. For a first installation extract the ZIP and double-click `KO-OP-PC.cmd`. The launcher checks requirements and asks before installing tools. Install Unreal Engine 5.6 or later through Epic Games Launcher and run again. You also need Visual Studio 2022 C++, Git, Python 3.10+ and Node.js 22.18+.
+3. On approval the first run fetches about 4 GB of source at the revision below to `%USERPROFILE%\KO-OP\koreaworld-rpg`. Allow at least 40 GB of free build space in addition to the engine. Initial texture preparation, compilation and shaders can take time. Existing checkouts keep their branch and edits.
+4. Start in Songdo. Move with WASD, look with the mouse, press F for a car and G for the suit. Space ascends and Ctrl descends. The default session leaves saves untouched.
+
+From Command Prompt in the extracted folder, use `KO-OP-PC.cmd -Check` for a dry run, `-Folder "D:\games\koreaworld-rpg"` for a local checkout or `-Place busan` for Busan. For a rainy evening use `-Weather rain -At 2026-09-12T19:30:00+09:00`. Repeat with `-Base` to compare the original models.
+
+Cinematic requests 3840×2160 at 100% internal resolution and uncapped frame rate. Actual settings depend on the GPU and display. Direct play covers travel and exploration. For shops and life menus see linked play in `apps/unreal/README.md`.

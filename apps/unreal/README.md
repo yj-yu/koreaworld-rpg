@@ -38,12 +38,15 @@ python3 BuildTools/prepare.py play --profile mini
 |---|---|
 | 설치 상태만 확인 | `start-cinematic.cmd -Check` |
 | 송도에서 자유 이동 | `start-cinematic.cmd` |
+| 송도에서 비 오는 저녁 비교 | `start-cinematic.cmd -Weather rain -At 2026-09-12T19:30:00+09:00` |
 | 부산에서 원본 모델로 비교 | `start-cinematic.cmd -Place busan -Base` |
 | 이미 시작한 로컬 인물 이어하기 | `start-cinematic.cmd -Slot busan` |
 
 저장소 루트의 동일한 명령은 `npm run pc:dev -- --direct --graphics cinematic --place songdo-campustown-rise-a`다. `--place`에 전국 랜드마크 ID를 쓸 수 있다. 직접 조작은 이동과 발견에 집중한다. 상점, 결제와 생활 메뉴를 함께 쓰려면 아래의 게임 세션 연결을 사용한다.
 
 [`Windows/start-unreal.cmd`](Windows/start-unreal.cmd)를 [`start-unreal.ps1`](Windows/start-unreal.ps1)과 같은 폴더에 두고 두 번 누른다. 빠진 도구를 보여 주고, 동의하면 설치한 뒤 새 폴더에 게임을 받아 빌드하고 연다. 언리얼 엔진은 Epic Games Launcher에서 직접 설치한다. `-Check`를 붙이면 확인만 한다. 실제 윈도우에서 끝까지 실행한 기록은 아직 없다.
+
+저장소가 없는 윈도우 PC에는 [첫 실행 도구](Windows/README.md)를 쓸 수 있다. 브랜치를 푸시한 뒤 저장소 루트에서 `python3 apps/unreal/BuildTools/starter.py ../KO-OP-PC-Windows.zip`으로 만든다. ZIP에는 실행 도구와 안내, 라이선스만 담는다. 최초 다운로드는 ZIP을 만든 커밋으로 고정한다. 기존 원본을 지정하면 해당 폴더에서 실행하며 자동으로 브랜치를 바꾸지 않는다.
 
 ### 맥 미니와 워크스테이션
 
@@ -149,6 +152,8 @@ python3 BuildTools/prepare.py package
 The Mac default `mini` limits parallel build actions to two, opens a 1440×900 window at 75% screen percentage and starts with the central kilometre. Baking still processes all source meshes. Check memory pressure in Activity Monitor. The workstation default `full` opens 2560×1440 at 100% with eight surrounding tiles and distant relief. Both profiles are starting points. Use `--base` for a baseline. A remote shell can run doctor, verification and builds. Rendering needs a working graphics session.
 
 ### Evaluate a device
+
+For a Windows PC without a checkout use the [first-run launcher](Windows/README.md#english). After pushing the branch, run `python3 apps/unreal/BuildTools/starter.py ../KO-OP-PC-Windows.zip` from the repository root. The ZIP contains only the launchers, instructions and license information. A new install fetches the exact commit used to build the ZIP. An existing project keeps its current branch. For a rain comparison use `start-cinematic.cmd -Weather rain -At 2026-09-12T19:30:00+09:00`, then repeat with `-Base`.
 
 ```sh
 python3 BuildTools/prepare.py evaluate --profile mini
