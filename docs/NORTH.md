@@ -853,6 +853,14 @@ At **Inpung Health Complex, Kanggye**, step through the break in the white raili
 
 The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors can walk as far as the entrance doors. The backs of the wings, their connections, the heights and the dimensions of the stairs are estimates.
 
+### 증악마을 기와집 / Jeungak Village Houses
+
+**증악마을 기와집**을 검색하면 **증악시장** 뒤쪽 골목에 선다. 낮은 흰집 사이로 들어가면 회색 기와 틈을 붉은 기와로 메운 지붕과 작은 굴뚝, 밖으로 열린 여닫이창이 보인다. 긴 집에는 문 두 개가 나란히 있다. 집 열 채의 윤곽은 지도에서 가져왔고 층수, 문 위치와 외장은 추정했다. 대문 앞과 골목까지 걸을 수 있다.
+
+Search **Jeungak Village Houses** for the lanes behind **Jeungak Market**. Walk between the low white houses and look for red repairs on grey tiles, narrow stovepipes and open casements. The longer houses have two doors. All ten outlines come from the map. Their height, doors and finishes are estimates. These are exterior views.
+
+[지도와 농가 사진 / Map and house references](NORTH_PHOTOS.md#jeungak-houses)
+
 ### 증악시장 / Jeungak Market
 
 남포시 온천군에서 **증악시장**을 찾는다. 길에서 붉은 현판을 지나 안으로 들어가면 양옆으로 매대가 두 줄씩 있다. 가게 뒤의 좁은 통로를 따라가면 물받이와 지붕을 받치는 파란 철골을 볼 수 있다.

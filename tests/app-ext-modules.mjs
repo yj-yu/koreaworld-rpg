@@ -160,6 +160,7 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/north-pohang.js' || f === 'public/app-ext/north-jangchon.js' ||
              f === 'public/app-ext/north-haeju-hotel.js' ||
              f === 'public/app-ext/north-rajin-homes.js' ||
+             f === 'public/app-ext/north-jeungak-homes.js' ||
              f === 'public/app-ext/north-ryonpho.js' || f === 'public/app-ext/north-jungphyong.js') {
     assert.deepEqual(imps, ['./north-homes.js']);
     assert.equal(typeof (await import('../' + f)).default, 'function');

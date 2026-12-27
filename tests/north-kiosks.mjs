@@ -136,6 +136,80 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // From the market road to each of the ten gabled houses. Use the
+  // mapped front edge and the entrance positions of the sixteen doors.
+  {
+    const n=world.north,pin=n.places.find(p=>p.name==='증악마을 기와집');
+    assert.equal(pin?.en,'Jeungak Village Houses');
+    const [px,pz,yaw]=n.view(pin.name,pin.x,pin.z);
+    assert.ok(Math.cos(Math.atan2(pin.x-px,pz-pin.z)+yaw)>.999);
+    const {x,z,angle}=jeungakMarket,c=Math.cos(angle*Math.PI/180),s=Math.sin(angle*Math.PI/180);
+    const point=(u,v)=>[x+c*u-s*v,z+c*v+s*u];
+    const doors=[
+      [15.776,-67.572,-0.997,0.08,5.849],
+      [16.939,-49.263,-0.999,0.046,5.906],
+      [0.143,-59.725,-0.998,0.064,8.377],
+      [0.395,-55.793,-0.998,0.064,8.395],
+      [2.089,-39.885,-0.997,0.074,9.142],
+      [3.214,-22.637,-0.998,0.06,9.239],
+      [3.44,-18.903,-0.998,0.06,9.242],
+      [19.126,-28.914,-0.994,0.105,6.867],
+      [19.541,-24.97,-0.994,0.105,7.044],
+      [33.514,-33.081,-0.995,0.102,6.679],
+      [33.939,-28.92,-0.995,0.102,6.784],
+      [31.588,-49.265,-0.999,0.045,6.001],
+      [31.755,-45.586,-0.999,0.045,5.885],
+      [66.897,-44.027,-0.991,0.137,6.918],
+      [50.296,-46.101,-0.999,0.036,7.042],
+      [50.437,-42.238,-0.999,0.036,6.826],
+    ];
+    const streets=[
+      [[-8.591,-65.48],[-5.519,-13.872],[-4.939,-10.862]],
+      [[9.441,-75.449],[11.281,-44.996],[12.955,-15.096],[13.908,-9.537]],
+      [[24.991,-56.824],[27.703,-21.568],[28.246,-14.364]],
+      [[42.497,-54.091],[44.174,-35.949],[45.707,-18.367]],
+      [[58.618,-52.904],[60.646,-38.932],[61.904,-17.446]],
+      [[-4.939,-10.862],[13.908,-9.537],[28.246,-14.364],[45.707,-18.367],[61.904,-17.446]],
+      [[13.908,-9.537],[14.521,13.069],[0.084,14.337]],
+    ];
+    const rows=[...collider.byChunk.values()].flat();
+    const houses=new Set();
+    const clear=(x,z)=>{
+      const h=surfaceAt(x,z);
+      assert.notEqual(coverAt(x,z),3);
+      assert.ok(!collider.push({x,z},.38,h+.62));
+      return h;
+    };
+    clear(px,pz);
+    let steps=0;
+    function walk(u,v,a,b){
+      const m=Math.ceil(Math.hypot(a-u,b-v)/.113);
+      let prev;
+      for(let i=0;i<=m;i++){
+        const h=clear(...point(u+(a-u)*i/m,v+(b-v)*i/m));
+        if(i)assert.ok(Math.abs(h-prev)<.252);
+        prev=h;steps++;
+      }
+    }
+    for(const path of streets){
+      for(let i=1;i<path.length;i++)walk(...path[i-1],...path[i]);
+    }
+    for(const [u,v,nx,nz,d] of doors){
+      const [a,b]=point(u-nx,v-nz);
+      const h=rows.find(o=>o.x0<a&&a<o.x1&&o.z0<b&&b<o.z1&&
+        o.ridge?.[4]>1.78&&o.ridge[4]<1.87&&o.pts.length===8);
+      assert.ok(h?.win===10||h?.win===12);
+      houses.add(h);
+      for(const off of [-.44,0,.44]){
+        const x=u+nz*off,z=v-nx*off;
+        walk(x+nx*.53,z+nz*.53,x+nx*d,z+nz*d);
+      }
+    }
+    assert.equal(houses.size,10);
+    assert.equal([...houses].reduce((sum,o)=>sum+o.win,0),110);
+    console.log('[PASS] Jeungak Village,',doors.length,'doors,',steps,'steps');
+  }
+
   // Enter from the road at Jeungak. Turn into the back of a row as
   // well as the wider customer aisles. Drainpipes stay by the counters.
   {

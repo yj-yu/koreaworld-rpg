@@ -38,6 +38,7 @@ const shops=new URL('north-fronts.js',import.meta.url).href;
 const pohangHomes=new URL('./north-pohang.js',import.meta.url).href;
 const haejuHotel=new URL('./north-haeju-hotel.js',import.meta.url).href;
 const shoreHomes=new URL('./north-rajin-homes.js',import.meta.url).href;
+const jeungakHomes=new URL('./north-jeungak-homes.js',import.meta.url).href;
 const samjiyonHomes=new URL('./north-samjiyon.js',import.meta.url).href;
 const ryonphoHomes=new URL('./north-ryonpho.js',import.meta.url).href;
 const jungphyongHomes=new URL('./north-jungphyong.js',import.meta.url).href;
@@ -1142,6 +1143,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     jangchon: [38.98696237,125.843229234,311.113,-0.109],
     chongjinLake: [41.781728235,129.803685313,229.481,-.013],
     chongjinBeach: [41.778657303,129.807562452,103.56,-0.112],
+    jeungakHouses: [38.794268529, 125.211459079, 25.1475, 0.018],
     jeungakMarket: [38.793795339, 125.211829977, -42.406, 0.051],
     saltPans: [38.817113517, 125.238010416, 39.034846, -0.044],
     haejuHotel: [38.041500256, 125.707663832, -71.0584, -0.203],
@@ -1191,6 +1193,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '장천리 농장마을' ? 'jangchon'
       : name === '청진청년공원 호수' ? 'chongjinLake'
       : name === '청진해수욕장' ? 'chongjinBeach'
+      : name === '증악마을 기와집' ? 'jeungakHouses'
       : name === '증악시장' ? 'jeungakMarket'
       : name === '광량만염전' ? 'saltPans'
       : name === '해주려관' ? 'haejuHotel'
@@ -1923,6 +1926,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       if(tx===97 && (tz===-496 || tz===-497))return ryonphoHomes;
       if(tx===-225 && tz===-106)return haejuHotel;
       if(tx===588 && tz===-1029)return shoreHomes;
+      if(tx===-312 && tz===-273)return jeungakHomes;
       if(tx===465 && (tz===-887 || tz===-888))return jungphyongHomes;
       if(tx===-201 && tz===-316)return jangchonHomes;
       if((tx===497 && (tz===-937 || tz===-936)) || (tx===498 && tz===-936))return pohangHomes;

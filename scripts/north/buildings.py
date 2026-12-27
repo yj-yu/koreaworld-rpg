@@ -110,6 +110,11 @@ RYONPHO_HOMES = {
     'w1230696205': (6, 6, 1),
     'w1230696204': (6, 3, 1),
 }
+# Ten long, narrow plans by the market in Jeungak. Local farmstead
+# photographs suggest grey tiled gables. Keep both estimates flagged.
+JEUNGAK_HOMES = {
+    f'w{n}': (4.5, 3, 1) for n in range(1084120858, 1084120868)
+}
 # The two rows between the shore and the bend south of Rajin. All twelve
 # have the same stepped plan. The one-storey profiles and tiled roofs
 # are estimates from nearby villages. See NORTH_PHOTOS.md.
@@ -216,6 +221,8 @@ def height_of(t, area, estimated, prior, fid=None):
     # over the staircase. Keep mapped dimensions when they exist.
     if fid == 'w1024098227' and t.get('building') == 'hotel':
         return 18.0, 'photoEstimate'
+    if fid in JEUNGAK_HOMES and t.get('building') == 'yes':
+        return JEUNGAK_HOMES[fid][0], 'photoEstimate'
     if fid in RAJIN_SHORE_HOMES and t.get('building') == 'yes':
         return RAJIN_SHORE_HOMES[fid][0], 'photoEstimate'
     if fid in RYONPHO_HOMES and t.get('building') == 'yes':
@@ -415,7 +422,7 @@ def build(tile):
         if method == 'photoEstimate' and fid in RYONGTONG_EAST and not t.get('roof:colour'):
             color = 8
         farm_home = (JUNGPHYONG_LANE.get(fid) or RYONPHO_HOMES.get(fid) or
-                     RAJIN_SHORE_HOMES.get(fid)) if method == 'photoEstimate' else None
+                     RAJIN_SHORE_HOMES.get(fid) or JEUNGAK_HOMES.get(fid)) if method == 'photoEstimate' else None
         if farm_home and not t.get('roof:colour'):
             color = farm_home[1]
         lane = method == 'photoEstimate' and fid in JANGCHON_HOMES

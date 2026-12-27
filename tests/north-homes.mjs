@@ -301,6 +301,35 @@ assert.equal(field.children.length,0);
   console.log('[PASS] Haeju Hotel,',tris,'triangles,',bytes,'bytes');
 }
 
+// Narrow and double-door houses behind Jeungak Market. The clay rows
+// and the projecting casements drop out together in the middle ring.
+{
+  const path=new URL('../public/app-ext/north-jeungak-homes.js',import.meta.url).href;
+  for(const [windows,pts] of [
+    [12,[-155891.796875,-136245.296875,-155883,-136237.09375,-155878.796875,-136241.40625,-155887.59375,-136249.59375]],
+    [10,[-155877.796875,-136232.09375,-155868.59375,-136222.90625,-155863.703125,-136227.5,-155872.90625,-136236.796875]],
+    [10,[-155862.59375,-136218.203125,-155851.09375,-136208,-155847,-136212.5,-155858.40625,-136222.703125]],
+    [12,[-155855,-136231.203125,-155842.90625,-136220.40625,-155838.59375,-136225,-155850.703125,-136235.796875]],
+  ]){
+    const near=await build(true,1,3,pts,2,4.5,'near',path);
+    const mid=await build(true,1,3,pts,2,4.5,'mid',path);
+    assert.deepEqual(mid.wall,near.wall);
+    assert(!mid.det&&!mid.coll);
+    assert.equal(near.coll.length,1);
+    const row=near.coll[0];
+    assert.deepEqual(Array.from(row.pts),pts);
+    assert.equal(row.win,windows);
+    assert.equal(row.proceduralFacade,2);
+    assert.ok(row.ridge?.[5]>2.79&&row.ridge[5]<3.54);
+    assert.equal(near.wall.detail.filter(d=>d===7020).length,4*windows);
+    assert.ok(near.det.idx.length+near.wall.idx.length<3*1980);
+    const away=pts.map((v,i)=>i%2?v:v+91);
+    for(const [p,h] of [[away,4.5],[pts,6]]){
+      assert.deepEqual(await build(true,1,3,p,2,h,'near',path),
+        await build(true,1,3,p,2,h));
+    }
+  }
+}
 // The two widths of east wing along the waterfront lane south of
 // Rajin. Keep the lit panes fixed while loading the individual eaves.
 {

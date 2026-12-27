@@ -997,6 +997,18 @@ The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
 
+<a id="jeungak-houses"></a>
+
+### 증악마을 기와집 / Jeungak Village Houses
+
+[증악시장 뒤편](https://www.openstreetmap.org/way/1084120859)의 건물 열 채는 OpenStreetMap의 w1084120858부터 w1084120867까지다. 지도에 용도나 높이가 없어 길쭉한 평면과 주변 배치를 보고 한 층짜리 살림집으로 추정했다. 센티넬 2의 두 시기 영상(51SXD, 2025년 9월 21일과 2026년 5월 4일)으로 마을과 주변 농지의 경계를 살폈다. 해상도는 픽셀당 10m다.
+
+[남포 근교 농가](https://www.flickr.com/photos/zaruka/6178394358/)의 석회벽과 회색 기와, 부분적으로 교체한 붉은 기와와 연통, [마을길](https://www.flickr.com/photos/zaruka/6240871650/)과 [남포 일대의 집](https://www.travelthewholeworld.com/traveling-north-korea/nampo/)에서 본 청록색 창틀과 밖으로 열린 창을 참고했다. 사진 속 집과 이 열 채를 대조할 자료가 없다. 문 수와 위치, 앞계단, 칠이 벗겨진 정도, 창과 지붕의 세부 구조는 추정이다.
+
+The ten outlines [behind the market](https://www.openstreetmap.org/way/1084120859) are OSM ways 1084120858 through 1084120867. Use and height are unknown. The long plans and their spacing suggest single-storey dwellings. Two Sentinel-2 scenes of tile 51SXD (21 September 2025 and 4 May 2026) show the village edge and adjoining fields at 10 m per pixel.
+
+A [rural home near Nampo](https://www.flickr.com/photos/zaruka/6178394358/) informed the limewash, grey roofs, red replacement tiles and stovepipes. The [village lane](https://www.flickr.com/photos/zaruka/6240871650/) and [homes around Nampo](https://www.travelthewholeworld.com/traveling-north-korea/nampo/) informed the painted frames and open windows. These views cannot identify the individual houses. Door count and location, steps, weathering, joinery and roof details are interpretive.
+
 <a id="jeungak"></a>
 
 ### 증악시장 / Jeungak Market
