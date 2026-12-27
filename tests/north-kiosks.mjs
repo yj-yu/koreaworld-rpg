@@ -142,8 +142,8 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
-  // Played on a flexible mat beside the pond. Enforce the three
-  // footprints and the separation between the fingertip and the cannon.
+  // Played on a flexible mat beside the pond. Check the onlookers, the route
+  // around the game and the separation between the fingertip and the cannon.
   {
     const make=()=>janggi({T,scene,sites:[parkPond],collider});
     const old=globalThis.matchMedia,motion={matches:false};
@@ -158,15 +158,25 @@ try{
     const {tris,bytes,getReleased}=measure(scene);
     const table=scene.getObjectByName('KP Janggi by the pond');
     const hand=scene.getObjectByName('KP Janggi pointing hand');
-    assert.equal(scene.children.length,2);
+    const crowd=scene.getObjectByName('KP Janggi spectators');
+    assert.equal(scene.children.length,3);
     const {x,y,z}=table.position,c=Math.cos(-table.rotation.y),s=Math.sin(-table.rotation.y);
     const worldAt=(u,v)=>({x:x+u*c-v*s,z:z+v*c+u*s});
     const hit=(u,v)=>collider.push(worldAt(u,v),.38,y+.02);
-    assert.equal(collider.extra.length,base+3);
+    assert.equal(collider.extra.length,base+8);
     for(const u of [-.76,0,.76])assert.ok(hit(u,0));
+    const p0=crowd.geometry.attributes.position;
+    for(const [u,v] of [[-.42,-1.22],[.54,-1.29],[-1.27,-1],[-.68,1.24],[.58,1.25]]){
+      assert.ok(hit(u,v));
+      let contact=false;
+      for(let i=0;i<p0.count;i++){
+        if(p0.getY(i)<.005&&Math.hypot(p0.getX(i)-u,p0.getZ(i)-v)<.56)contact=true;
+      }
+      assert.ok(contact);
+    }
     for(const k of [-1,1]){
-      for(let t=-1.65;t<=1.65;t+=.084)assert.ok(!hit(t,k*1.08));
-      for(let t=-1.1;t<=1.1;t+=.084)assert.ok(!hit(k*1.65,t));
+      for(let t=-2.17;t<=2.17;t+=.084)assert.ok(!hit(t,k*2.12));
+      for(let t=-2.12;t<=2.12;t+=.084)assert.ok(!hit(k*2.17,t));
     }
     const g=hand.geometry,p=g.attributes.position;
     assert.equal(g.morphAttributes.position.length,1);
@@ -174,7 +184,12 @@ try{
     assert.equal(d.count,p.count);
     assert.ok(d.array.every(Number.isFinite));
     const cost=bytes+d.array.byteLength+Math.ceil(d.count/2048)*2048*16;
-    assert.ok(tris<20000&&cost<2000000);
+    const spectators=crowd.geometry;
+    const visitors=spectators.index.count/3;
+    const extra=[spectators.index,...Object.values(spectators.attributes)]
+      .reduce((n,a)=>n+a.array.byteLength,0);
+    assert.ok(visitors<20000&&extra<2000000);
+    assert.ok(tris-visitors<20000&&cost-extra<2000000);
     const fingertip=t=>{
       let gap=1;
       for(let i=0;i<p.count;i++){
@@ -199,27 +214,28 @@ try{
     motion.matches=false;
     view.watch(8,worldAt(60,0),0);assert.equal(weights[0],still);
     view.watch(18,near);
-    assert.ok(!table.visible&&!hand.visible&&!hit(0,0));
+    assert.ok(!table.visible&&!hand.visible&&!crowd.visible&&!hit(0,0));
     assert.equal(collider.extra.length,base);
     view.watch(8,table.position);assert.ok(!table.visible);
-    view.watch(8,near);assert.ok(table.visible&&hand.visible);
+    view.watch(8,worldAt(-1.27,-1));assert.ok(!crowd.visible&&!table.visible);
+    view.watch(8,near);assert.ok(table.visible&&hand.visible&&crowd.visible);
     const game=globalThis.__game;
     try{
       for(const mode of ['rain','storm','snow']){
         globalThis.__game={weather:{mode}};
         view.watch(12,near);
-        assert.ok(!table.visible&&!hand.visible);
+        assert.ok(!table.visible&&!hand.visible&&!crowd.visible);
         assert.equal(collider.extra.length,base);
         globalThis.__game.weather.mode='clear';
         view.watch(12,near);
-        assert.equal(collider.extra.length,base+3);
+        assert.equal(collider.extra.length,base+8);
       }
     }finally{
       if(game===undefined)delete globalThis.__game;
       else globalThis.__game=game;
     }
-    releaseOwned(view,table.geometry,g);
-    assert.equal(getReleased(),4);
+    releaseOwned(view,table.geometry,g,spectators);
+    assert.equal(getReleased(),5);
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
     const late=make();late.dispose();await late.ready;

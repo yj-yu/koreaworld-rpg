@@ -46,10 +46,12 @@ function oval(kit,[x,y,z],w,h,d,col,n=8){
     [x,y+h,z,w*.111,d*.111,col]],n);
 }
 
-function portrait(kit,base,pitch,{skin,hair},age){
+export { add, mix, oval, joint, taper, portrait };
+
+function portrait(kit,base,pitch,{skin,hair,fringe,temples},age){
   const c=cos(pitch),s=sin(pitch);
   const p=(x,y,z)=>add(base,c*x+s*y,c*y-s*x,z);
-  const seam=age?0x635c55:0x4e4743;
+  const seam=temples??(age?0x635c55:0x4e4743);
   const count=14;
   // The cheek, temple and forehead turn as a unit with the eyes.
   function contour(rows){
@@ -81,10 +83,10 @@ function portrait(kit,base,pitch,{skin,hair},age){
     // A lighter, thinning crown.
     contour([[-.012,.107,.048,.037],[-.012,.123,.046,.033,0x625048],
       [-.019,.133,.037,.025,0x806454],[-.023,.136,.028,.019,0x907365]]);
-  }else{
+  }else if(fringe!==null){
     for(let i=-2;i<3;i++){
       const q=i*.025;
-      oval(kit,p(.052+.004*i,.091-.003*i*i,q),.039,.041,.032,i%2?hair:ink);
+      oval(kit,p(.052+.004*i,.091-.003*i*i,q),.039,.041,.032,i%2?hair:(fringe??ink));
     }
   }
   for(const k of sides){

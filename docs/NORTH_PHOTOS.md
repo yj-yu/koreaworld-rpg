@@ -1046,6 +1046,10 @@ Dan Chung's [2014 gallery](https://www.theguardian.com/world/gallery/2014/apr/22
 
 The folds, round wooden pieces, breast pockets, wristwatch and gestures draw on the same photograph. Both figures are fictional. The [board and starting layout](https://janggi.gg/en/wiki/board-and-setup) informed the nine files and ten ranks. The position is an original midgame because the photograph hides part of the board. The characters are drawn by hand in code.
 
+같은 사진에서 무릎을 감싼 남색 웃옷의 노인, 모자를 쓴 사람의 손에 들린 파란 물건, 뒤쪽에 선 사람의 바지와 검은 구두를 참고했다. 가장자리에 보이는 두 사람은 머리색과 얼굴 방향을 참고했다. 잘린 부분의 옷과 자세, 파란 물건의 모양은 추정했다.
+
+The park photograph also shows a man in navy with his arms around his knees, a blue object below a capped visitor’s hand, and a standing figure in brown trousers and dark shoes. The cropped figures at the edge informed the hair and head angles. The unseen clothing and poses are estimates. The blue object is modelled as folded cloth.
+
 <a id="jeungak"></a>
 
 ### 증악시장 / Jeungak Market

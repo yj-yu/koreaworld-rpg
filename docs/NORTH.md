@@ -895,6 +895,10 @@ Search for **Pond by the Party Foundation Monument** in Pyongyang. Follow the pa
 
 **Janggi by the water** • Between 8 am and 6 pm in dry weather, look for two players on the paving. One points to a cannon while his opponent rests his chin on his hand. Each has captured three pieces. The gesture pauses with reduced motion enabled.
 
+**장기 구경** • 물가에 앉아 무릎을 감싼 노인 옆으로 모자를 눌러쓴 사람이 쪼그려 앉아 있다. 한 사람은 뒷짐을 지고 서 있고, 맞은편 둘은 길 쪽에서 몸을 기울여 판을 살핀다. 구경꾼과 대국자는 북한 인구 통계에 더하지 않는 현장 연출용 인물이다.
+
+**Spectators** • From the path, look past the two crouching figures towards a visitor hugging his knees, a man in a peaked cap and a bystander with his hands behind his back. These visitors and the players are local scenery. They have no effect on the population tables.
+
 [공원 사진과 산책로 위치 / Park photographs and mapped paths](NORTH_PHOTOS.md#pond-walk)
 
 ### 증악시장 / Jeungak Market

@@ -1,10 +1,11 @@
 // Janggi on the paving beside the park pond. The arrangement shows
 // a possible position for the partly hidden board in the park photo.
 import { footprint, workshop } from './north-display-kit.js';
+import { spectators } from './north-janggi-spectators.js';
 import { seated, pointing } from './north-janggi-coats.js';
 
-const {abs,hypot,sin,cos,PI,min,max,round}=Math;
-const dx=11.65,dz=-14.04,yaw=-150.7,radians=yaw*PI/180;
+const {hypot,sin,cos,PI,min,max,round}=Math;
+const dx=11.765,dz=-14.2449,yaw=-150.7,radians=yaw*PI/180;
 const c=cos(radians),s=sin(radians);
 const blank=[481,6,0,0],linen=[404,15,103,105];
 const white=0xffffff,graphite=0x555854;
@@ -169,19 +170,21 @@ function* position(kit,stamps){
 export function createScenery({T,sites:[site],scene,collider}){
   const x=site.x+dx,z=site.z+dz,y=site.y;
   const blocks=[];
-  function block(u,v,w,d,h){
-    blocks.push(footprint({x:x+c*u-s*v,y,z:z+s*u+c*v,angle:yaw},w,-d,d,h));
+  function block(u,v,w,d,h,turn=0){
+    blocks.push(footprint({x:x+c*u-s*v,y,z:z+s*u+c*v,angle:yaw+turn},w,-d,d,h));
   }
   const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-  let hand,table,gone=false;
+  let hand,table,crowd,gone=false;
   function watch(hour,pos,ms=performance.now()){
     if(!table)return;
     const game=globalThis.__game,wx=game?.weather?.mode,h=hour??game?.clockH?.()??12;
     const u=pos?pos.x-x:Infinity,v=pos?pos.z-z:Infinity,d2=u*u+v*v;
     const open=h>=8&&h<18&&wx!=='storm'&&wx!=='rain'&&wx!=='snow';
     if(open!==table.visible){
-      if(open&&pos&&abs(c*u+s*v)<1.58&&abs(c*v-s*u)<.991)return;
-      table.visible=hand.visible=open;
+      // Leave room for somebody who is already standing among the seats.
+      if(open&&pos&&blocks.some(b=>pos.x>b.x0-.46&&pos.x<b.x1+.46&&
+        pos.z>b.z0-.46&&pos.z<b.z1+.46))return;
+      table.visible=hand.visible=crowd.visible=open;
       if(open)collider?.addExtra(blocks);
       else collider?.removeExtra(blocks);
     }
@@ -202,6 +205,8 @@ export function createScenery({T,sites:[site],scene,collider}){
       block(k*.738,-k*.034,.342,.431,.87);
       yield;
     }
+    const visitors=workshop(T,128,blank);
+    yield* spectators(visitors,block);
     const arm=t=>{
       const a=workshop(T,128,blank);
       a.place(-.817,0,.034,0);
@@ -229,6 +234,7 @@ export function createScenery({T,sites:[site],scene,collider}){
     }
     table=place(fixed,'KP Janggi by the pond');
     hand=place(start,'KP Janggi pointing hand');
+    crowd=place(visitors.finish(),'KP Janggi spectators');
     watch(undefined,globalThis.__game?.st?.pos);
   }
   const job=build();
@@ -239,11 +245,11 @@ export function createScenery({T,sites:[site],scene,collider}){
     gone=true;
     if(!table){job.return();return;}
     if(table.visible)collider?.removeExtra(blocks);
-    for(const m of [table,hand]){
+    for(const m of [table,hand,crowd]){
       scene.remove(m);globalThis.__koopRest?.discard(m.geometry);
       m.geometry.dispose();
     }
     table.material.map.dispose();table.material.dispose();
-    table=hand=null;
+    table=hand=crowd=null;
   }};
 }
