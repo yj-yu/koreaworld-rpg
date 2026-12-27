@@ -59,15 +59,15 @@ A high-end PC version is being built in the same repository. It shows the same K
 Press the `Contribute (O)` button at the top of the game screen to report something right where you are standing. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [nationwide roadmap](docs/OPEN-SOURCE-ROADMAP.md) for details. Everyone's share of the work and our thanks are in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 <!-- credits:top:start -->
-Open source leaderboard, 2026-12-27. Points come only from merged work; see [how credit works](docs/OPEN-SOURCE-CREDITS.md) and [everyone](CONTRIBUTORS.md).
+Open source leaderboard, 2026-12-28. Points come only from merged work; see [how credit works](docs/OPEN-SOURCE-CREDITS.md) and [everyone](CONTRIBUTORS.md).
 
 | # | Who | Share | Points | This week | Recognition |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 65.1% | 4073.4 | 1562.4 | Pillar |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 15.2% | 949.3 | 686.2 | Pillar |
-| 3 | [eetaekim](https://github.com/eetaekim) | 14.9% | 932.3 | 689.8 | Pillar |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.4% | 153.0 | 98.9 | Core contributor |
-| 5 | [usingcolor](https://github.com/usingcolor) | 1.4% | 84.8 | 84.8 | Thanks list |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 64.3% | 4082.6 | 1369.0 | Pillar |
+| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 15.6% | 991.3 | 637.2 | Pillar |
+| 3 | [eetaekim](https://github.com/eetaekim) | 15.3% | 973.1 | 642.2 | Pillar |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.4% | 153.0 | 78.8 | Core contributor |
+| 5 | [usingcolor](https://github.com/usingcolor) | 1.3% | 84.8 | 84.8 | Thanks list |
 | 6 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.4% | 24.2 |  | Thanks list |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 0.3% | 18.7 | 18.7 | Thanks list |
 | 8 | [acensia](https://github.com/acensia) | 0.2% | 15.6 | 15.6 | Thanks list |
@@ -194,15 +194,15 @@ npm run dev            # http://localhost:5199
 게임 화면 위쪽의 `오픈소스 (O)` 버튼을 누르면 지금 서 있는 자리에서 바로 제보할 수 있습니다. 자세한 안내는 [CONTRIBUTING.md](CONTRIBUTING.md)와 [전국 확장 로드맵](docs/OPEN-SOURCE-ROADMAP.md)에 있습니다. 모두의 기여 비율과 감사 인사는 [CONTRIBUTORS.md](CONTRIBUTORS.md)에 있습니다.
 
 <!-- credits:top:start -->
-오픈소스 리더보드, 2026-12-27 기준. 점수는 머지된 작업에서만 나옵니다. [점수 방식](docs/OPEN-SOURCE-CREDITS.md#한국어), [전체 명단](CONTRIBUTORS.md#기여자).
+오픈소스 리더보드, 2026-12-28 기준. 점수는 머지된 작업에서만 나옵니다. [점수 방식](docs/OPEN-SOURCE-CREDITS.md#한국어), [전체 명단](CONTRIBUTORS.md#기여자).
 
 | # | 누구 | 비율 | 점수 | 이번 주 | 인정 |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 65.1% | 4073.4 | 1562.4 | 기둥 |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 15.2% | 949.3 | 686.2 | 기둥 |
-| 3 | [eetaekim](https://github.com/eetaekim) | 14.9% | 932.3 | 689.8 | 기둥 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.4% | 153.0 | 98.9 | 핵심 기여자 |
-| 5 | [usingcolor](https://github.com/usingcolor) | 1.4% | 84.8 | 84.8 | 감사 명단 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 64.3% | 4082.6 | 1369.0 | 기둥 |
+| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 15.6% | 991.3 | 637.2 | 기둥 |
+| 3 | [eetaekim](https://github.com/eetaekim) | 15.3% | 973.1 | 642.2 | 기둥 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.4% | 153.0 | 78.8 | 핵심 기여자 |
+| 5 | [usingcolor](https://github.com/usingcolor) | 1.3% | 84.8 | 84.8 | 감사 명단 |
 | 6 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.4% | 24.2 |  | 감사 명단 |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 0.3% | 18.7 | 18.7 | 감사 명단 |
 | 8 | [acensia](https://github.com/acensia) | 0.2% | 15.6 | 15.6 | 감사 명단 |
