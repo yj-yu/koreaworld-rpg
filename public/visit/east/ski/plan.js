@@ -130,7 +130,16 @@ export function createLine(pts) {
 }
 // A chair every six seconds. Long lifts let go of the rope in the stations and run fast, short ones hang on it for good and run slowly: ESTIMATE by length,
 // the map does not say which is which.
-export const LIFT = { chair_lift: { v: 4.5, gap: 27, high: 9.5, hang: 3.1, seats: 4 }, gondola: { v: 6, gap: 60, high: 13, hang: 4.4, seats: 8 } }, SLOW = { ...LIFT.chair_lift, v: 2.3, gap: 14 }, GAUGE = 2.2, HURRY = 3;
+export const LIFT = { chair_lift: { v: 4.5, gap: 27, high: 9.5, hang: 3.1, seats: 4 }, gondola: { v: 6, gap: 60, high: 13, hang: 4.4, seats: 8 } }, SLOW = { ...LIFT.chair_lift, v: 2.3, gap: 13.8 }, GAUGE = 2.2, HURRY = 3;
+/** Every lift brings a chair to the same place again after so many seconds: 27 m at 4.5 m/s, 60 m at 6, 13.8 m at 2.3. So devices that agree on the
+ *  time to within a round see the same chairs in the same places */
+export const ROUND = 30;
+/** seconds that a lift clock c is behind the time of day now (seconds), -15 to 15 */
+export const behind = (c, now) => { const d = (now - c) % ROUND; return d > ROUND / 2 ? d - ROUND : d < -ROUND / 2 ? d + ROUND : d; };
+/** metres to the right of the rope of seat n on a chair, and how far ahead of its middle; two rows face each other in a cabin */
+export const seatAt = (rule, n) => (rule.seats > 4 ? { side: ((n & 3) - 1.5) * .42, along: n < 4 ? -.6 : .6, turn: n < 4 ? 0 : Math.PI } : { side: (n - (rule.seats - 1) / 2) * .56, along: 0, turn: 0 });
+/** The seat to sit on: the one had already, unless it is taken; the middle ones first. taken: numbers of seats */
+export const freeSeat = (rule, taken, mine = -1) => { if (mine >= 0 && !taken.includes(mine)) return mine; for (const n of rule.seats > 4 ? [1, 2, 5, 6, 0, 3, 4, 7] : [1, 2, 0, 3]) if (!taken.includes(n)) return n; return Math.max(0, mine); };
 
 /** grade names of a run by its mean fall in percent */
 export const gradeOf = r => { const g = (r.top - r.low) / r.length * 100; return g < 14 ? '초급' : g < 24 ? '중급' : g < 36 ? '상급' : '최상급'; };

@@ -10,6 +10,8 @@
 //   friends(room)   who else is in it (every player of the channel, friend or not): [{ id, name, x, y, z, sit, lie, first }] in room metres. first: they win a seat taken by two at once
 //   A seat (st.seat) says what the player does there through netPose(), or `doing` as public/people/player.js reads it:
 //   { sit: seat height, lie: height of the bed, do: movement, dish: number of the dish, y: the floor if st.pos.y is not on it }. standUp() gives the seat back.
+import { gearCode, readGear } from './gear.js';
+
 let now = null, source = null;
 const watchers = new Set();
 const hash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -61,7 +63,7 @@ export function pack(a) {
 }
 export function unpack(speed) {
   if (!(speed < 0)) return null;
-  let n = Math.round(-speed / STEP) - 1; if (n < 0) return null; if (n >= FIRST) return unpackBody(n - FIRST);
+  let n = Math.round(-speed / STEP) - 1; if (n < 0) return null; if (n >= FIRST) return n >= SECOND ? unpackGear(n - SECOND) : unpackBody(n - FIRST);
   const dish = n % D; n = (n - dish) / D; const h = n % H; n = (n - h) / H; const what = n % D, pose = (n - what) / D;
   return { sit: pose === 1 ? h / 100 : 0, lie: pose === 2 ? h / 100 : null, do: DOES[what] || '', dish };
 }
@@ -77,12 +79,15 @@ export const BODY = ['', 'bike', 'breaststroke_swim', 'crawl_swim', 'tread', 'cl
 export const NEEDS = ['', 'snack-bag', 'candy-bag', 'noodle-bag', 'cup-noodle', 'rice-bowl', 'gimbap', 'bottle', 'can', 'drink', 'carton', 'lunchbox', 'ice-bar', 'med-box', 'flat-pack', 'gift-box', 'bun', 'croissant', 'baguette', 'loaf-bag', 'cake-plate', 'cake-box', 'book-shut', 'flower-stem', 'bouquet', 'flower-pot', 'shop-basket', 'bread-tray', 'card', 'pager', 'grocery-bag'];
 /** Movements in which the legs do not walk although the person moves on */
 export const STILL = new Set(['bike', 'breaststroke_swim', 'crawl_swim', 'tread', 'climb_out', 'leap', 'fall', 'parachute', 'vault', 'climb_on', 'pull_up', 'dip', 'thrown', 'tuck', 'sprawl', 'tumble', 'pinned', 'dragged', 'ski', 'snowboard']);
-const THINGS = 64, FIRST = 3 * D * H * D, WHAT = new Map(BODY.map((n, i) => [n, i]));
+const THINGS = 64, FIRST = 3 * D * H * D, SECOND = FIRST + 256 * THINGS * D, WHAT = new Map(BODY.map((n, i) => [n, i]));
 /** a: { do, side, need, turn } -> a number below zero, or 0. turn (0 to 31) changes when the same movement begins again */
 export function packBody(a) {
   const what = a && WHAT.get(a.do); if (!what) return 0;
   return -(1 + FIRST + (what * THINGS + Math.max(0, NEEDS.indexOf(a.need || ''))) * D + (a.turn & 31) * 2 + (a.side === 'L' ? 1 : 0)) * STEP;
 }
+/** act: { do, gear } of a ride (gear.js) -> a number below zero, or 0 when it has no gear */
+export function packGear(act) { const n = gearCode(act); return n < 0 ? 0 : -(1 + SECOND + n) * STEP; }
+function unpackGear(n) { const g = readGear(n); return g && { ...g, over: !g.sit, lie: null, dish: 0, side: 'R', turn: 0, need: undefined }; }
 function unpackBody(n) {
   const low = n % D, rest = (n - low) / D, need = rest % THINGS, what = (rest - need) / THINGS;
   return BODY[what] ? { over: true, sit: 0, lie: null, do: BODY[what], dish: 0, side: low & 1 ? 'L' : 'R', turn: low >> 1, need: NEEDS[need] || undefined } : null;

@@ -83,7 +83,7 @@ export function createSkiers({ THREE, S, base, crowd, at: [ax, az], y0, high, se
   function draw(a, i, dt, me) {
     const c = S.G().camera?.matrixWorld?.elements, behind = c && (a.p.X - c[12]) * c[8] + (a.p.Z - c[14]) * c[10] > 12;
     if (!a.p.fresh && (behind ? frame + i & 7 : a.d > 25 && a.st !== 'wait' && frame + i & 1)) return void glide(a.p, i, dt); dt += a.p.dt; a.p.dt = 0;
-    const R = S.R, b = base + i * BONES, f = LIST[i], q = a.p, still = a.st === 'wait' ? crowd.shuffle(a, dt) : 0; crowd.at(a, V); if (a.st === 'ride' && V.lift.kind === 'gondola') { q.fresh = true; return R.hide(b, BONES); }          // inside the cabin; a new start when they step out
+    const R = S.R, b = base + i * BONES, f = LIST[i], q = a.p, still = a.st === 'wait' ? crowd.shuffle(a, dt) : 0; crowd.at(a, V); if (a.st === 'ride' && (V.lift.kind === 'gondola' || crowd.given?.(a))) { q.fresh = true; return R.hide(b, BONES); }          // inside the cabin; a new start when they step out
     let x = V.x, z = V.z, down = atan2(V.u, V.v), want = down, lean = 0, y;
     if (a.st === 'down' || a.st === 'learn') {
       // nobody rides into the player
@@ -129,7 +129,7 @@ export function createSkiers({ THREE, S, base, crowd, at: [ax, az], y0, high, se
   function farAway() {
     const cam = S.G().camera, c = cam?.matrixWorld?.elements; let n = 0;
     for (let i = 0; i < far.length; i++) {
-      const a = far[i]; if (!a.st || a.slot >= 0) continue;
+      const a = far[i]; if (!a.st || a.slot >= 0 || a.st === 'ride' && crowd.given?.(a)) continue;
       if (!a.ft || (i + frame) % 24 === 0) {
         crowd.at(a, V); const y = V.lift ? seat(V.lift, V.s) - .45 : high(V.x, V.z), go = a.st === 'down' && crowd.heading(a, V), k = V.sp, ux = go ? V.hx : V.u, uz = go ? V.hz : V.v;
         a.fx = V.x; a.fz = V.z; a.fy = y; a.vx = ux * k; a.vz = uz * k; a.vy = k > .1 ? ((V.lift ? seat(V.lift, V.s + 3) - .45 : high(V.x + ux * 3, V.z + uz * 3)) - y) / 3 * k : 0; a.ft = now; a.fc = uz; a.fs = ux;

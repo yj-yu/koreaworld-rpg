@@ -1,5 +1,6 @@
 import {seatPeer,standPeer,fold} from './seated.js';
-import { here as inside, watch, lend, FAR, pack, unpack, packBody, STILL, isHome } from './place.js';
+import { here as inside, watch, lend, FAR, pack, unpack, packBody, packGear, STILL, isHome } from './place.js';
+import { ease, held } from './gear.js';
 import { nearest, beside, HIGH } from './ride-along.js';
 import {aircrew,flightPose,attitude} from './aircrew.js';
 // 함께하기(멀티플레이) 본체. Vite 번들 밖 모듈이라 온라인 버튼을 처음 누를 때 한 번 받습니다(400KB JS 가드에 안 셈).
@@ -163,13 +164,13 @@ export function createOnline(g) {
       av: null, avTok: '', avExtra: '', avSeen: 0, line: '', lineT: 0, has: false, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, vx: 0, vy: 0, vz: 0, pAt: 0, yaw: 0, tyaw: 0, mode: 'w', cellKey: '', phase: 0, name: '', dist: 0 };
     peers.set(o.id, e); return e;
   }
-  let decks = null, pedals = null, pedalsAsked = false;
+  let decks = null, gears = null, gearsAsked = false, pedals = null, pedalsAsked = false;
   function shipDeck(e, x, y, z) {
     decks ||= import('../traffic-ext/moving-solids.js').then(m => { decks = m; }, () => {}); const S = decks.solidsOf?.(); if (!S) return;
     if (!e.car || e.mode !== 'd' || e.carId !== 'fishingboat') { S.remove(e.deck); e.deck = null; return; }
     S.move(e.deck ||= S.add(decks.SHAPES.fishingBoat), x, y, z, Math.sin(e.yaw), Math.cos(e.yaw));
   }
-  function dropPeer(e) { pedals?.off(e); if (e.deck) decks.solidsOf()?.remove(e.deck); e.avTok = ''; e.av?.dispose(); e.av = null; e.root.removeFromParent(); dropSprite(e.label); dropSprite(e.bub); dispose(e.person); dispose(e.suit); peers.delete(e.id); }   // 차 모형은 차고 캐시와 지오메트리를 같이 써서 버리지 않는다
+  function dropPeer(e) { pedals?.off(e); gears?.off(e); if (e.deck) decks.solidsOf()?.remove(e.deck); e.avTok = ''; e.av?.dispose(); e.av = null; e.root.removeFromParent(); dropSprite(e.label); dropSprite(e.bub); dispose(e.person); dispose(e.suit); peers.delete(e.id); }   // 차 모형은 차고 캐시와 지오메트리를 같이 써서 버리지 않는다
   function setLabel(e) {
     const key = e.name + '|' + e.mode;
     if (key === e.labelKey) return;
@@ -281,7 +282,7 @@ export function createOnline(g) {
         e.attitude = attitude(o.speed);
         e.received = now;
       }
-      e.act = mode === 'w' && !e.down ? unpack(o.speed) : null;       // sitting, lying, eating: place.js
+      e.act = mode === 'w' && !e.down ? unpack(o.speed) : null; if (e.gear && !e.act?.gear) gears.off(e);       // sitting, lying, eating: place.js
       if (!e.has) { e.has = true; e.x = e.tx = x; e.y = e.ty = y; e.z = e.tz = z; e.yaw = e.tyaw; e.pAt = now; continue; }
       if (x === e.tx && y === e.ty && z === e.tz) continue;
       const jump = Math.hypot(x - e.tx, z - e.tz), dtp = (now - e.pAt) / 1000;
@@ -356,7 +357,7 @@ export function createOnline(g) {
     if (dt > 0 && Number.isFinite(prevX)) mySpeed += (Math.hypot(p.x - prevX, p.z - prevZ) / dt - mySpeed) * .5;
     prevX = p.x; prevZ = p.z;
     const msg = { t: 'pose', x: r2(p.x - cx * CELL), y: r2(clamp(p.y - yb * YB, -199, 999)), z: r2(p.z - cz * CELL), yaw: r2(Math.atan2(Math.sin(p.yaw ?? st.yaw), Math.cos(p.yaw ?? st.yaw))), speed: Math.round(clamp(mySpeed, 0, 99) * 10) / 10 };
-    const act = doing(); if (act && (act.sit || act.lie != null || mySpeed < .3)) msg.speed = pack(act) || msg.speed;
+    const act = doing(); if (act && (act.sit || act.lie != null || mySpeed < .3)) msg.speed = pack(act) || msg.speed; if (act?.gear) msg.speed = packGear(act) || msg.speed;
     if (aboard) msg.speed = aboard.speed; else if (!(msg.speed < 0)) msg.speed = packBody(body()) || msg.speed;
     if (st.airPilot) {
       msg.speed = flightPose(st.car, st.airPilot.gear, st.airPilot.seats?.net.x);
@@ -534,12 +535,12 @@ export function createOnline(g) {
     const b = e.mode === 'w' && e.act?.over ? e.act : null, tag = b && b.do !== 'bike' ? b.do + b.turn + b.side : '';
     if (tag !== (e.bodily || '')) {
       const A = e.av?.acts, was = e.moving;
-      if (A) { if (was && was !== b?.do) A.stop(was); e.moving = tag && b.do; if (tag) { const a = A.start(b.do, { side: b.side, need: b.need, arg: b.do === 'climb_out' ? { k: .5 } : undefined }); if (a) a.t = 0; } e.bodily = tag; }
+      if (A) { if (was && was !== b?.do) A.stop(was); e.moving = tag && b.do; if (tag) { const a = A.start(b.do, { side: b.side, need: b.need, arg: b.do === 'climb_out' ? { k: .5 } : b.gear ? e.gearArg : undefined }); if (a) a.t = 0; } e.bodily = tag; }
       const shade = e.av?.obj.getObjectByName?.('ground'); if (shade) shade.visible = !(b && STILL.has(b.do));
     }
     if (b) { if (e.did) { e.av?.acts?.stop(e.did); e.did = ''; } if (e.low) { e.low = e.root.userData.sit = false; fold(e, false); } return false; }
     const a = e.mode === 'w' || e.mode === 'b' ? e.act : null, low = !!a && (a.sit > 0 || a.lie != null), key = a ? a.do : '';
-    if (e.did !== key) { const A = e.av?.acts; if (A) { if (e.did) A.stop(e.did); e.doing = key ? A.start(key, { seconds: 1e9, out: .15 }) : null; e.did = key; } }
+    if (e.did !== key) { const A = e.av?.acts; if (A) { if (e.did) A.stop(e.did); e.doing = key ? A.start(key, { seconds: 1e9, out: .15, ...(a.gear && { arg: e.gearArg }) }) : null; e.did = key; } }
     if (e.low !== low) { e.low = e.root.userData.sit = low; fold(e, low && a.sit > 0); if (e.av) e.av.obj.position.set(0, 0, 0); }
     if (!a) return false;
     const flat = a.lie != null, turned = flat && a.do !== 'on_stretcher';        // that movement lies down by itself
@@ -598,6 +599,16 @@ export function createOnline(g) {
     if (trip?.share) { const mine = B.of(trip.bus)?.tag, L = riders.filter(e => e.bus.tag === mine && e.spot); if (L.length || trip.shared) trip.share(L.map(e => e.spot)); trip.shared = L.length; }
   }
   const camP = new THREE.Vector3(), crew = createCrew({ THREE, st, peers, getPerson, myId: () => myId, riding: () => ride?.id, tagOf: id => tagOf(id) });
+  // On skis, on a lift, under a wing (gear.js). true: the sight draws the chair or the swing itself, and they sit on that one
+  const holding = { id: '', first: false, gear: '', arg: null, at: null };
+  function alongWith(e, dt) {
+    if (!gearsAsked) { gearsAsked = true; import('./gear-shapes.js').then(m => { gears = m.createGear({ THREE, seen, heightAt: (x, z) => globalThis.__game.heightAt(x, z) }); }, () => { gearsAsked = false; }); }
+    const p = e.root.position, at = holding.at ||= { x: 0, y: 0, z: 0, yaw: 0 }; at.x = p.x; at.y = p.y; at.z = p.z; at.yaw = e.yaw; holding.id = e.id; holding.first = e.id < String(myId); holding.gear = e.act.gear; holding.arg = e.gearArg;
+    if (held(holding)) { p.set(at.x, at.y, at.z); e.yaw = at.yaw; return true; }
+    // skis stay on the snow although the news of the height comes ten times a second
+    if ((e.act.gear === 'ski' || e.act.gear === 'snowboard') && !e.act.arg.air) { const h = globalThis.__game.heightAt?.(p.x, p.z); if (Math.abs(h - p.y) < 4) p.y = h; }
+    return false;
+  }
   function update(dt) {
     if (st.airPilot && (st.mode !== 'drive' || st.airPilot.ticket !== st.tpFrom || st.car.id !== 'airliner')) st.airPilot = null;
     if (state === 'online' && (poseT += dt) >= .1) { publish(poseT); poseT = 0; }
@@ -654,8 +665,10 @@ export function createOnline(g) {
       const sharedDoor=!across && st.metro?.ride && Math.abs(e.x-here.x)<.75 && Math.abs(e.z-here.z)<.65;
       const offset=sharedDoor ? (here.x<=-9 ? 1 : -1)*(1.75+.85*passengers++) : 0;
       e.root.position.set(x+offset, y, z);
+      const geared = e.mode === 'w' && !e.room && e.act?.gear; let own = false;
+      if (geared) { ease(e.gearArg ||= { ...e.act.arg }, e.act.arg, dt); own = alongWith(e, dt); } else if (e.gearArg) { gears?.off(e); e.gearArg = null; }
       const sp = dt > 0 ? Math.hypot(e.x - ox, e.z - oz) / dt : 0;
-      if (settle(e, dt)) { if (e.dist < 120) requestAv(e, now); continue; }
+      if (settle(e, dt)) { if (geared) gears?.step(e, dt, own); if (e.dist < 120) requestAv(e, now); continue; }
       if (e.mode === 'w') {
         e.person.rotation.set(e.down ? -PI / 2 : 0, e.yaw, 0, 'YXZ');
         e.phase += dt * clamp(sp, 0, 12) * 2.1;
@@ -688,6 +701,7 @@ export function createOnline(g) {
       }
       if (e.mode === 'w' && e.act?.do === 'bike') { if (pedals) pedals.step(e, sp * dt); else if (!pedalsAsked) { pedalsAsked = true; import('./pedal.js').then(m => { pedals = m.createPedals({ THREE, scene }); }, () => { pedalsAsked = false; }); } }
       else if (e.bike) pedals.off(e);
+      if (geared) gears?.step(e, dt, own);
       // 다른 플레이어가 모는 어선의 갑판에도 올라서서 함께 다닌다
       if (e.car && e.carId === 'fishingboat' || e.deck) shipDeck(e, x, y, z);
       if (e.dist < 120) requestAv(e, now);
