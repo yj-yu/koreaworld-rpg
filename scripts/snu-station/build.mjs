@@ -31,16 +31,18 @@ export function entry(e, area, district = 'snu-station') {
   out.area = district + '/' + area;
   return out;
 }
-// The registry text with one line for each of our entries at the end of its list. Every other line stays as it was written.
+// The registry text with one line for each of our entries, where our entries stood before, or at the end of the list the first time.
+// Every other line stays as it was written, so several districts can each check their own part of the file.
 export function merged(district = 'snu-station', areas = AREAS, dir = DIR) {
   const rows = [];
   for (const a of areas) if (fs.existsSync(at(`${dir}${a}.json`))) for (const e of json(`${dir}${a}.json`).buildings) rows.push(entry(e, a, district));
   const twice = rows.find((r, i) => rows.some((q, j) => j < i && q.lat === r.lat && q.lon === r.lon));
   if (twice) throw new Error(`${twice.n}: listed twice`);
-  const lines = fs.readFileSync(at(FILE), 'utf8').split('\n').filter(l => !l.includes(`"area":"${district}/`)), end = lines.findLastIndex(l => l === '  ]');
+  const own = l => l.includes(`"area":"${district}/`), before = fs.readFileSync(at(FILE), 'utf8').split('\n'), lines = before.filter(l => !own(l));
+  const end = lines.findLastIndex(l => l === '  ]'), first = before.findIndex(own), to = first < 0 ? end : first, last = to === end;
   if (end < 1) throw new Error('building-colors.json: end of the list not found');
-  lines[end - 1] = lines[end - 1].replace(/,$/, '') + (rows.length ? ',' : '');
-  lines.splice(end, 0, ...rows.map((r, i) => '    ' + JSON.stringify(r) + (i < rows.length - 1 ? ',' : '')));
+  lines[to - 1] = lines[to - 1].replace(/,$/, '') + (rows.length || !last ? ',' : '');
+  lines.splice(to, 0, ...rows.map((r, i) => '    ' + JSON.stringify(r) + (i < rows.length - 1 || !last ? ',' : '')));
   return { text: lines.join('\n'), n: rows.length };
 }
 if (process.argv[1]?.endsWith('snu-station/build.mjs')) {
