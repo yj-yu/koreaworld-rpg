@@ -5,19 +5,19 @@ import {rings,arm} from './north-arm-poses.js';
 import {rod} from './north-moorings.js';
 
 const {PI,sin,cos,abs}=Math;
-const ink=0x252224,navy=0x253145,slate=0x47535b,silver=0xb7bdc3;
-const white=0xf3f0df,blue=0x306080,leaf=0x536233,linen=0xe2d2aa;
+const ink=0x252224,navy=0x344254,slate=0x606e7c,silver=0xb7bdc3;
+const white=0xf3f0df,blue=0x306080,leaf=0x819157,linen=0xe2d2aa;
 const ochre=0xc67f2b,straw=0xe2b45f,ribbon=0xb82935,rust=0xae5036;
-const black=0x231d1c,brown=0x42322c,rose=0x7f4263,aqua=0x287b91;
+const black=0x2b2523,brown=0x42322c,rose=0xc77085,aqua=0x4dacc2;
 const cloth=[340,136,164,48],wood=[203,92,145,29];
 const sides=[-1,1];
 const people=[
   // x, z, direction, shirt, trousers, apron or jacket, skin, hair
-  [-4.431,3.489,1,rose,navy,aqua,0xc18967,black],
-  [4.428,-1.598,-1,white,slate,white,0xd19771,brown],
-  [5.511,3.973,1,0x688a95,slate,0x455d80,0xba825b,black],
-  [-3.047,3.673,-1,0x68704f,0x3f4653,leaf,0xb67950,0x312f2d],
-  [3.048,-2.046,1,0x99533d,navy,0xad6940,0xb87f54,brown]
+  [-4.431,3.489,1,rose,navy,aqua,0xedb387,black],
+  [4.428,-1.598,-1,white,slate,white,0xe4aa7d,brown],
+  [5.511,3.973,1,0x91b8b7,slate,0x6384a6,0xeab589,black],
+  [-3.047,3.673,-1,0x939a70,0x545969,leaf,0xd59a6d,0x312f2d],
+  [3.048,-2.046,1,0x99533d,navy,0xad6940,0xd79b72,brown]
 ];
 
 function face(kit,i,x,y,skin,hair){
@@ -28,12 +28,24 @@ function face(kit,i,x,y,skin,hair){
     [x-.028,y+.215,0,.106,.096,hair],[x-.037,y+.242,0,.064,.072,hair]],10);
   for(const k of sides){
     box(x-.001,y+.071,k*.097,.044,.059,.019,skin);
-    box(x+.118,y+.084,k*.047,.018,.012,.022,ink);
-    box(x+.119,y+.103,k*.047,.021,.009,.031,hair);
+    // Curve the eyes around the cheek to keep
+    // the gaze visible in the shade of the canopy.
+    const h=.085+(i===1? .001:i===3?-.003:0);
+    const eye=(w,d,u=0)=>[x+.143-.374*w+u,y+h+d,k*w];
+    const tint=i===3?0xe8bc9a:0xffe1be;
+    kit.face(eye(.022,0),eye(.043,.009),eye(.065,.002),null,tint);
+    kit.face(eye(.022,0),eye(.043,-.006),eye(.065,.002),null,tint);
+    kit.face(eye(.036,.007,.002),eye(.051,.007,.002),
+      eye(.049,-.005,.002),eye(.037,-.005,.002),ink);
+    kit.face(eye(.044,.005,.003),eye(.048,.003,.003),eye(.046,-.001,.003),null,white);
+    rod(kit,eye(.02,.023,-.003),eye(.049,.027,-.003),.0039,hair);
+    rod(kit,eye(.049,.027,-.003),eye(.069,.021,-.003),.0031,hair);
+    const tip=[x+.153,y+.057,0],base=[x+.132,y+.049,.015*k];
+    kit.face([x+.135,y+.092,0],base,tip,null,skin);
+    kit.face([x+.131,y+.044,0],base,tip,null,i===3?0xa9684d:0xc28260);
+    rod(kit,[x+.12,y+.026,0],[x+.113,y+(i===3? .027:.031),k*.022],.0037,i===3?brown:0x8f4039);
     box(x-.002,y+.136,k*.103,.092,.052,.021,hair);
   }
-  box(x+.135,y+.063,0,.027,.027,.029,skin);
-  box(x+.114,y+.028,0,.013,.007,.031,i<3?0x944b40:brown);
   if(i!==3){
     rings(kit,[[x-.126,y-.02,0,.049,.066],[x-.123,y+.064,0,.061,.102,hair],
       [x-.085,y+.163,0,.088,.119,hair],[x-.062,y+.201,0,.082,.083,hair]],8);
@@ -49,7 +61,9 @@ function face(kit,i,x,y,skin,hair){
   }else if(i===3){
     rings(kit,[[x,y+.139,0,.129,.113],[x-.012,y+.181,0,.152,.119,slate],
       [x-.029,y+.257,0,.129,.117,slate],[x-.047,y+.27,0,.065,.061,navy]],9);
-    box(x+.14,y+.143,0,.137,.019,.209,navy);
+    box(x+.14,y+.143,0,.137,.018,.209,navy);
+    box(x+.14,y+.152,0,.135,.008,.21,slate);
+    box(x+.128,y+.188,0,.012,.037,.05,navy);
   }else if(i===4){
     rings(kit,[[x-.151,y+.026,0,.053,.047],[x-.179,y+.103,0,.07,.079,hair],
       [x-.161,y+.157,0,.048,.046,hair]],7);
@@ -102,6 +116,11 @@ function suit(kit,i,x,y){
     }
     box(.197,.783,0,.024,.082,.189,i===1?linen:navy);
     box(.202,.832,0,.025,.017,.201,apron);
+    for(const k of sides){
+      rod(kit,[.195,.745,.097*k],[.207,.826,.097*k],.004,linen);
+      rod(kit,[.178,.639,0],[.179,.637,.189*k],.005,linen);
+      rod(kit,[.184,.657,0],[.184,.656,.19*k],.003,i===1?blue:navy);
+    }
     box(x+.182,y-.157,.084,.019,.094,.057,white);
     box(x+.192,y-.136,.084,.012,.029,.031,blue);
   }else{
