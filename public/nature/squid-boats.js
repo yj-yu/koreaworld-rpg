@@ -2,7 +2,7 @@
 // One additive draw for lamps, halo and their path on the water, seen from SEEN metres. One more for the hulls, only within HULLS metres. Nothing by day.
 // ESTIMATED: size of the glow in the air, the plain hull of a jigging boat.
 import { GROUNDS, fleet, kilowatts, lit, within } from './squid-fleet.js';
-import { moment } from './tidal-flats.js';
+import { fieldHour, moment } from './tidal-flats.js';
 
 const { hypot, round, cos, sin, min } = Math;
 export const SEEN = 24000;
@@ -118,7 +118,7 @@ export function createSquidBoats(env, scene) {
     stats,
     tick(px, pz) {
       const game = globalThis.__game;
-      const on = lit(game?.hour ?? 12);
+      const on = lit(fieldHour(game) ?? 12);
       if (!on || !GROUNDS.some(g => within(g, env.xz, px, pz, SEEN))) return hide();
       const mode = game.weather?.mode;
       U.uOn.value = on;

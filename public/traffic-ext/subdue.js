@@ -24,6 +24,7 @@ background:var(--task-bg,rgb(10 17 28 / 94%));border:1px solid var(--line-hi,rgb
 #subdue i{display:block;height:8px;margin-top:10px;border-radius:4px;background:#ffffff26;overflow:hidden}#subdue i b{display:block;height:100%;width:100%;transform-origin:0 50%;background:#ffc861}
 #subdue div{display:flex;gap:8px;margin-top:10px}#subdue button{flex:1;min-height:48px;padding:0 10px;border:0;border-radius:10px;background:#ffffff1f;color:inherit;font:inherit;font-size:14px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 #subdue button:hover{background:#ffffff33}#subdue button.on,#subdue button:active{background:#ffffff59}#subdue kbd{margin-right:7px;padding:1px 6px;border-radius:5px;background:#ffffff26;font:inherit;font-size:12px}body.mb-touch #subdue kbd{display:none}
+body:not(.mb-touch):has(:is(#metro-walk,#bus-walk):not([hidden])) #subdue{bottom:100px}
 body.mb-touch #subdue{bottom:calc(22vh + var(--mb-b,0px))}body.mb-touch:not(.mb-land) #subdue{left:16px;right:76px;width:auto;transform:none}body.mb-land #subdue{bottom:calc(20px + var(--mb-b,0px))}
 body.mb-touch:not(.mb-land) #subdue.up{top:calc(138px + env(safe-area-inset-top,0px));bottom:auto;right:16px}
 body.mb-land #subdue.up{top:calc(52px + env(safe-area-inset-top,0px));bottom:auto;width:min(440px,calc(100vw - 330px));padding:7px 12px 9px}body.mb-land #subdue.up :is(strong,p){display:inline;font-size:12.5px}body.mb-land #subdue.up p{margin-left:8px}body.mb-land #subdue.up i{height:5px;margin-top:6px}

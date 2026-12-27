@@ -93,7 +93,7 @@ export function* shopWords(geometry, rects, px, pz, write, porches = []) {
         count++;
         continue;
       }
-      write(x + rx * t, z + rz * t, nx, nz, boardDepth(seed, bay) + .02, word, Math.min(free, [...word].length * .62), y + MIDDLE * k, LETTER * k, sample(seed, bay, 19) < .88);
+      write(x + rx * t, z + rz * t, nx, nz, boardDepth(seed, bay) + .02, word, Math.min(free, [...word].length * .62), y + MIDDLE * k, LETTER * k, sample(seed, bay, 19) < .88, free);
       count++;
     }
     if (door) {

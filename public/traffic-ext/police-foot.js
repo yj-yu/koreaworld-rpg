@@ -269,7 +269,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
           const v = o.shove; v.t += dt; spd = 0; o.v = 0;
           if (v.t < .45) { const k = v.k ?? 2.4; probe.x = o.x + v.x * dt * k; probe.z = o.z + v.z * dt * k; coll?.push?.(probe, 0.32, o.y + 0.5); o.x = probe.x; o.z = probe.z; }
           if (v.t > (v.len ?? 1.6)) o.shove = null;
-        } else if (dP < (kept === o ? 1.7 : REACH) && abs(py - o.y) < 1.5 && !SU.free && (SO.mode === 'yield' || SU.phase || stunT > 0 || kept === o || SO.mode === 'resist' && bound)) { // 붙잡을 팔이 닿게 다가선다. 이미 잡은 사람은 놓지 않는다
+        } else if (dP < (kept === o ? 1.7 : REACH) && abs(py - o.y) < 1.5 && !SU.free && !globalThis.__koopRoomHelp?.inside && (SO.mode === 'yield' || SU.phase || stunT > 0 || kept === o || SO.mode === 'resist' && bound)) { // 붙잡을 팔이 닿게 다가선다. 이미 잡은 사람은 놓지 않는다
           if (!hold || kept === o) hold = o; helpers++; W?.pin?.(0.4); spd = hold === o && o.n.d?.acts && dP > 0.68 ? 0.8 : 0;
         }
         else if (SO.mode === 'resist' && !SU.phase && stunT <= 0) { // 삼단봉: 팔이 닿는 데까지 다가가 친다

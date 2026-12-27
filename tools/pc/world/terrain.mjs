@@ -7,7 +7,7 @@ import { crossingMarks } from './markings.mjs';
 import { roadInputs } from './streets.mjs';
 import { inflateRawSync } from 'node:zlib';
 import { grade } from '../../../public/airports/layout.js';
-import { COVER_COL, decodeChunk, decodeTerrainTile, encodeTerrainTile, TERRAIN_TILE_SIZE, CHUNK_SIZE } from '../../../src/chunk-format.js';
+import { COVER_COL, decodeChunk, decodeTerrainOverview, decodeTerrainTile, encodeTerrainTile, TERRAIN_TILE_SIZE, CHUNK_SIZE } from '../../../src/chunk-format.js';
 import { SEOUL_DISTRICT_BOUNDARIES_URL,setSeoulDistrictBoundaries } from '../../../src/districts.js';
 import { onTrees } from '../../../public/app-ext/campus-ground.js';
 import { plantGroves } from '../../../src/landmarks/groves.js';
@@ -93,9 +93,14 @@ export async function openMap() {
   globalThis.fetch = localAsset;
   const restore = () => { globalThis.fetch = previous; };
   try {
-    const kr = createKoreaStreamer({ scene: null, manifest, assetUrl: path => path });
-    await kr.readyP;
     const cache = new Map();
+    // Match enableKorea in the web streamer. On a regional arrival the
+    // Seoul overview supplies the local fallback. Native neighbours set
+    // the shared edge before either side of the boundary is displayed.
+    const kr = createKoreaStreamer({ scene: null, manifest, assetUrl: path => path,
+      seoulOv: decodeTerrainOverview(bytes(manifest.terrain.overview)),
+      seoulTile: (tx,tz) => local.has(tx+','+tz) && decodeSurfaceTile(ground(tx,tz)) });
+    await kr.readyP;
     async function prepare(tx,tz) {
       if (!kr.north && northernTile(tx,tz)) {
         await kr.enableNorth();

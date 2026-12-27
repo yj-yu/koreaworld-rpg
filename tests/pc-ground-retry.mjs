@@ -21,6 +21,9 @@ if (isMainThread) {
   assert.ok(recipe().includes('public/'+kind));
   assert.ok(!recipe().some(name=>name.includes('not-a-map')));
   console.log('[PASS] Missing ground file recorded as an atlas input');
+  await seoulFringe();
+  for (const name of [manifest.terrain.overview,manifest.terrain.template.replace('{tx}',-16).replace('{tz}',7)])
+    assert.ok(recipe().includes('public/'+name),'Missing terrain dependency '+name);
   parentPort.close();
 }
 
@@ -72,4 +75,37 @@ async function recovery() {
     globalThis.fetch=sourceFetch;
     performance.now=clock;
   }
+}
+
+// The web streamer has the Seoul overview before regional terrain loads.
+// Just outside its last native tile a cold arrival must also blend the
+// neighbouring edge, without first visiting the Seoul side.
+async function seoulFringe() {
+  const {readFileSync}=await import('node:fs');
+  const {decodeTerrainOverview}=await import('../src/chunk-format.js');
+  const {decodeSurfaceTile,sampleTri}=await import('../src/streamer.js');
+  const {createKoreaStreamer}=await import('../src/korea-stream.js');
+  const {surfaceAt}=await import('../tools/pc/surface.mjs');
+  const raw=path=>Uint8Array.from(readFileSync(new URL('../public/'+path,import.meta.url))).buffer;
+  const tiles=new Set(manifest.terrain.tiles);
+  const map=await openMap();
+  try {
+    const web=createKoreaStreamer({scene:null,manifest,assetUrl:path=>path,
+      seoulOv:decodeTerrainOverview(raw(manifest.terrain.overview)),
+      seoulTile:(a,b)=>tiles.has(a+','+b) && decodeSurfaceTile(raw(
+        manifest.terrain.template.replace('{tx}',a).replace('{tz}',b)))});
+    await web.readyP;
+    for (const [tx,tz,x,z] of [[-17,7,-16010,7560],[-18,7,-17507,7929]]) {
+      assert.ok(!tiles.has(tx+','+tz));
+      const expected=decodeTerrainTile(await web.buildTerrain(tx,tz),1);
+      const {heights,n,x0,z0,cell,cover}=expected;
+      const y=sampleTri(heights,n,n,x0,z0,cell,x,z,cover);
+      const actual=surfaceAt(await map.mesh(tx,tz))(x,z);
+      assert.ok(Math.abs(y-actual)<.01,'ground at '+[x,z]+': web '+y+', PC '+actual);
+      const native=decodeTerrainTile(await map.ground(tx,tz),1);
+      assert.deepEqual(native.heights,heights);
+      assert.deepEqual(native.cover,cover);
+      console.log('[PASS] Seoul fringe terrain',tx,tz,y,actual);
+    }
+  } finally { map.restore(); }
 }

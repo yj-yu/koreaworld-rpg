@@ -2025,6 +2025,7 @@ export function createCarjack(g) {
   return {
     f, board, shut: hideDoor, // 외장의 형상을 바꾸기 전에 문짝을 되돌린다(app-ext/fleet.js 찌그러짐). 다음 프레임에 다시 열린다
     get busy() { return !!(jack || exitA); }, get pace() { return hypot(velVec.x, velVec.z); }, fitRider, get fp() { return fp; }, setFp, zoom, radio: radioOn, repaint, cycleNeon, get taxi() { return taxi; }, get street() { return street; }, get em() { return em; }, get stats() { return { ...save }; },
+    bust: lv => detain(lv) || payBust(lv), // 실내에서 붙잡혀 밖으로 나온 뒤 (npc/room-help.js)
     get nearCar() { return full() || met() ? null : near; }, get down() { return me; },
     nearest, pushProps, ledgeAt, get onCar() { return tops.on; }, avoid, get obstacles() { return obs; },
     // 지하철 안: 거리는 멈춰 있고 주먹, 신고 전화, 체력 표시만 돈다 (metro/metro-walk.js)

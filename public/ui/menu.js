@@ -197,7 +197,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   new MutationObserver(showSky).observe($('net-btn'), { childList: true, attributeFilter: ['data-st'] });
 
   const helpFind = $('ui-help-find'), helpSwitch = $('ui-help-switch');
-  let keyboard = false;
+  let keyboard = false, things = null;
   // Keep all keyboard bindings available on devices with both touch and a keyboard.
   const touchHelp = [
     ['기본 조작', [
@@ -234,16 +234,18 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   function showHelp() {
     const mobile = D.body.classList.contains('mb-touch'), touch = mobile && !keyboard;
     const { ctrl, ...bindings } = window.__keyHelp || {};
-    const groups = touch ? touchHelp : [...[ctrl, ...Object.values(bindings)].filter(Boolean).map(([title, , rows]) => [title, rows]), ...extra];
+    // what one can do and where comes first (ui/things-to-do.js, fetched the first time help is shown)
+    if (!things) { things = []; import('./things-to-do.js').then(m => { things = m.THINGS.map(g => [...g, true]); if (isOpen && tab === 'help') { $('ui-help').replaceChildren(); showHelp(); } }).catch(() => {}); }
+    const groups = [...things, ...(touch ? touchHelp : [...[ctrl, ...Object.values(bindings)].filter(Boolean).map(([title, , rows]) => [title, rows]), ...extra])];
     const norm = s => s.toLowerCase().replace(/\s/g, '');
     const query = norm(helpFind.value), tr = s => window.__i18n?.tr(s) || s;
     const match = s => norm(s).includes(query) || norm(tr(s)).includes(query);
     const list = $('ui-help'), opened = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.group));
     list.classList.toggle('touch', touch);
-    list.innerHTML = groups.map(([title, rows], i) => {
+    list.innerHTML = groups.map(([title, rows, doing], i) => {
       const found = !query || match(title) ? rows : rows.filter(([l, k]) => match(l) || match(k));
       if (!found.length) return '';
-      const items = found.map(([l, k]) => `<div class="ui-binding"><span>${esc(l)}</span>${touch ? `<small>${esc(k)}</small>` : `<kbd>${esc(k)}</kbd>`}</div>`).join('');
+      const items = found.map(([l, k]) => `<div class="ui-binding${doing ? ' ui-do' : ''}"><span>${esc(l)}</span>${touch || doing ? `<small>${esc(k)}</small>` : `<kbd>${esc(k)}</kbd>`}</div>`).join('');
       if (!mobile) return `<section data-group="${esc(title)}"><h3>${esc(title)}</h3>${items}</section>`;
       const open = query || opened.has(title) || (!opened.size && i === 0);
       return `<details class="ui-group" data-group="${esc(title)}" ${open ? 'open' : ''}><summary><b>${esc(title)}</b></summary><div>${items}</div></details>`;

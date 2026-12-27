@@ -16,7 +16,7 @@ import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer
 import { ROOT, around, building, chunk, heightAt, inPoly, segDist, toLL, toXZ } from './site.mjs';
 import { plan, lowest } from './plan.mjs';
 import { hall } from './shapes-west.mjs';
-import { Mesh, Frame, COL, HW, lin, box, doorway, gateHouse, roof, side, steps, stone, tiledWall, wall } from './kit.mjs';
+import { Mesh, Frame, COL, HW, lin, box, doorway, gateHouse, roof, side, slab, steps, stone, tiledWall, wall } from './kit.mjs';
 import { flyingEaves, terrace } from './shapes-south.mjs';
 import { village } from './shapes-namsangol.mjs';
 
@@ -88,17 +88,24 @@ export function buildArea(name) {
       report.wings++;
       const J = along(F, w), D = J.V1 - J.V0, ends = w.ends, cut = w.cut.map((c, n) => c == null ? null : c), U0 = ends[0] === 'join' ? w.reach[J.lo] : J.U0 - eave, U1 = ends[1] === 'join' ? w.reach[J.hi] : J.U1 + eave;
       const inV = J.f === F ? w.w.v0 - w.v0 : w.w.u0 - w.u0, wallIn = Math.max(.2, Math.min(D * .13, .45)) + eave;
-      const top = roof(M, J.f, { U0, U1, V0: J.V0 - eave, V1: J.V1 + eave, y: y1 + .2 - i * .02, rise: w.rise, ends, cut, wallIn, lift: D < 3 ? .14 : .26, foot: .22 - i * .02 });
+      const top = roof(M, J.f, { U0, U1, V0: J.V0 - eave, V1: J.V1 + eave, y: y1 + .2 - i * .02, rise: w.rise, ends, cut, wallIn, lift: D < 3 ? .14 : .26, foot: .22 - i * .02, full: set.full });
       void inV;
       const { low, c } = solid(F, w.w.u0 - .06, w.w.u1 + .06, w.w.v0 - .06, w.w.v1 + .06); c.set(top); anchor(F, (w.w.u0 + w.w.u1) / 2, (w.w.v0 + w.w.v1) / 2, low);
       if (set.terrace) {
         const door = w.sides.filter(s => s.style === 'court').sort((a, b) => b.len - a.len)[0], m = door && F.p((door.a[0] + door.b[0]) / 2 + door.d[0] * 1.8, 0, (door.a[1] + door.b[1]) / 2 + door.d[1] * 1.8);
-        terrace(M, F, w.w, floor - i * .01, low, { front: door?.k, ground: m ? heightAt(m[0], m[2]) : low }); flyingEaves(M, F, w, eave, y1 + .2);
+        terrace(M, F, w.w, floor - i * .01, low, { blocks: set.full, front: door?.k, ground: m ? heightAt(m[0], m[2]) : low }); if (!set.full) flyingEaves(M, F, w, eave, y1 + .2);
       }
-      if (set.steps) { const o = .8, q = [[w.w.u0 - o, w.w.v0 - o], [w.w.u1 + o, w.w.v1 + o]], t = solid(F, q[0][0], q[1][0], q[0][1], q[1][1], floor - i * .01); anchor(F, q[0][0] + .1, q[0][1] + .1, t.low); }
+      if (set.steps) { const o = .8, q = [[w.w.u0 - o, w.w.v0 - o], [w.w.u1 + o, w.w.v1 + o]], t = solid(F, q[0][0], q[1][0], q[0][1], q[1][1], floor - i * .01); 
+        // The game gives a piece to the first outline it lies in, so the anchor needs a spot that only this platform covers
+        const [[a0, b0], [a1, b1]] = q, own = [.03, .5, .97].flatMap(k => [[a0 + (a1 - a0) * k, b0 + .1], [a0 + (a1 - a0) * k, b1 - .15], [a0 + .1, b0 + (b1 - b0) * k], [a1 - .15, b0 + (b1 - b0) * k]]).find(([u, v]) => { const g = F.p(u, 0, v); return !coll.some(c => c !== t.c && inPoly(g[0] - ox, g[2] - oz, c.pts)); }) ?? [a0 + .1, b0 + .1];
+        anchor(F, ...own, t.low); }
       for (const s of w.sides) {
         const L = s.len, P = k => [s.a[0] + (s.b[0] - s.a[0]) * k / L, s.a[1] + (s.b[1] - s.a[1]) * k / L], seed = p.H + i;
-        const part = (s0, s1) => { if (s1 - s0 < .1) return; stone(M, F, P(s0), P(s1), low - .4, floor, s.d); side(M, F, P(s0), P(s1), s.d, floor, { style: s.style, base: p.base, seed, hw: one }); };
+        const part = (s0, s1) => { if (s1 - s0 < .1) return; stone(M, F, P(s0), P(s1), low - .4, floor, s.d); 
+          // A hall of a public building: doors in the middle, a bay of plaster with a window at both ends
+          const cut = set.full && s.style === 'court' && s1 - s0 > 7.5 ? 2 : 0, opt = { base: p.base, seed, hw: one, full: set.full };
+          if (cut) for (const [a, b] of [[s0, s0 + cut], [s1 - cut, s1]]) side(M, F, P(a), P(b), s.d, floor, { ...opt, seed: 0, style: 'street' });
+          side(M, F, P(s0 + cut), P(s1 - cut), s.d, floor, { ...opt, style: s.style }); };
         // Upper storey: a timber band at the floor, then the same bays again
         if (hw > one) { wall(M, F, s.a, s.b, floor + one, floor + one + BAND, s.d, 'plank', { m0: 2 }); side(M, F, s.a, s.b, s.d, floor + one + BAND, { style: s.style === 'shop' ? 'court' : s.style, base: 'plain', seed: seed + 3, hw: one }); }
         if (!s.gate) { part(0, L); continue; }
@@ -107,7 +114,9 @@ export function buildArea(name) {
       }
       // Under the wall plate: a timber beam closes the gap up to the rafters. It starts a little behind and below the wall top:
       // the game stands each piece on the ground by itself, up to 3 cm apart, and light would show between them
-      M.fine = true; for (const s of w.sides) { const q = p => [p[0] - s.d[0] * .04, p[1] - s.d[1] * .04]; wall(M, F, q(s.a), q(s.b), y1 - .1, y1 + .36, s.d, 'plank', { m0: 2 }); } M.fine = false;
+      M.fine = true; for (const s of w.sides) { const q = p => [p[0] - s.d[0] * .04, p[1] - s.d[1] * .04]; wall(M, F, q(s.a), q(s.b), y1 - .1, y1 + (set.full ? .7 : .36), s.d, 'plank', { m0: 2 });
+        // Purlin on the posts, with a squared beam under it
+        if (set.full) for (const [a, b, t] of [[-.02, .1, .15], [.1, .24, .2]]) { const e = p => p === s.a ? -t : t, d = [(s.b[0] - s.a[0]) / s.len, (s.b[1] - s.a[1]) / s.len], g = p => [p[0] + d[0] * e(p), p[1] + d[1] * e(p)]; slab(M, F, g(s.a), g(s.b), y1 + a, y1 + b, s.d, t, null, COL.wood); } } M.fine = false;
       if (area(w) > 42) far.push([area(w), ['b', r2((w.u0 + w.u1) / 2 * F.c - (w.v0 + w.v1) / 2 * F.s + F.x - ox), r2(low - oy), r2((w.u0 + w.u1) / 2 * F.s + (w.v0 + w.v1) / 2 * F.c + F.z - oz), r2(w.u1 - w.u0 - .6), r2(y1 + .6 - low), r2(w.v1 - w.v0 - .6), +(-F.a).toFixed(4), 0x50565c]]);
     });
     for (const q of p.runs) {
@@ -166,7 +175,7 @@ function strips(d, ox, oz) {
 const FAR = [[70, .095, .04], [220, .3, .3], [450, .7, 1]], CELL = 48;
 /** The standard part and its plain forms, sorted by cells of CELL metres. A house stands in one cell with all its pieces.
  *  std: first index of every cell and the end, far: the same for each plain form (counted from the start of the plain forms), box: x0, z0, x1, z1 of every cell. */
-function levels(k, ox, oz) {
+function levels(k, ox, oz, flat) {
   const n = k.pos.length / 3, P = Float32Array.from(k.pos, (v, i) => v - (i % 3 === 1 ? 0 : i % 3 ? oz : ox)), par = Array.from({ length: n }, (_, i) => i), root = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
   for (let t = 0; t < k.idx.length; t += 3) { const a = root(k.idx[t]); par[root(k.idx[t + 1])] = a; par[root(k.idx[t + 2])] = a; }
   const sum = new Map(); for (let i = 0; i < n; i++) { const r = root(i); let s = sum.get(r); if (!s) sum.set(r, s = [0, 0, 0]); s[0] += P[i * 3]; s[1] += P[i * 3 + 2]; s[2]++; }
@@ -180,7 +189,8 @@ function levels(k, ox, oz) {
   const only = (I, f) => { const o = []; for (let t = 0; t < I.length; t += 3) if (f(...tri(I, t))) o.push(I[t], I[t + 1], I[t + 2]); return o; };
   // The undersides of eaves are out of sight from far away
   const std = sorted(k.idx), open = Uint32Array.from(only(k.idx, (_, y) => y > -.35)), idx = [], far = [];
-  for (const [d, error, least] of FAR) { const q = sorted(only(MeshoptSimplifier.simplify(open, P, 3, 0, error, ['ErrorAbsolute', 'Prune', 'Permissive'])[0], a => a > least)); far.push({ d, at: q.at.map(v => v + idx.length) }); for (const v of q.idx) idx.push(v); }
+  for (const [d, error, least] of FAR) { // Walls keep their place in the picture: joined across the edge of a picture they would smear doors and plaster into streaks. Beyond 200 m a wall is a few points high
+    const q = sorted(only((flat && d < 200 ? MeshoptSimplifier.simplifyWithAttributes(open, P, 3, Float32Array.from(k.uv), 2, [1, 1], null, 0, error, ['ErrorAbsolute', 'Prune']) : MeshoptSimplifier.simplify(open, P, 3, 0, error, ['ErrorAbsolute', 'Prune', 'Permissive']))[0], a => a > least)); far.push({ d, at: q.at.map(v => v + idx.length) }); for (const v of q.idx) idx.push(v); }
   return { std: std.idx, idx, list: { std: std.at, far, box: [...cells.values()].flatMap(([a, b, c, d]) => [Math.floor(a), Math.floor(b), Math.ceil(c), Math.ceil(d)]) } };
 }
 /** Two draws: the kit picture and the roof tiles, both shared files in heroes/tex. */
@@ -192,7 +202,7 @@ export async function write({ A, M, ox, oy, oz }, id, picture = A?.atlas ?? 'buk
   const acc = (a, t, n = false) => doc.createAccessor().setBuffer(buf).setType(t).setArray(a).setNormalized(n);
   // Fine parts follow the standard ones, sorted in strips: the game copies only the strips near the camera behind the standard part
   for (const [kind, raw] of Object.entries(M.parts)) {
-    const flat = kind !== 'giwa', k = weld(raw.s, flat), d = weld(raw.d, flat), S = k.idx.length, base = k.pos.length / 3, cut = d.idx.length && strips(d, ox, oz), L = levels(k, ox, oz);
+    const flat = kind !== 'giwa', k = weld(raw.s, flat), d = weld(raw.d, flat), S = k.idx.length, base = k.pos.length / 3, cut = d.idx.length && strips(d, ox, oz), L = levels(k, ox, oz, flat);
     const pos = k.pos.concat(d.pos), uv = k.uv.concat(d.uv), nor = k.nor.concat(d.nor), fine = cut ? cut.idx.map(v => v + base) : [], F = S + fine.length, idx = L.std.concat(fine, L.idx), nv = pos.length / 3;
     let ext = 0; const P = pos.map((v, i) => v - [ox, oy, oz][i % 3]); for (let i = 0; i < P.length; i++) { ext = Math.max(ext, Math.abs(P[i])); if (i % 3 !== 1) reach = Math.max(reach, Math.abs(P[i])); }
     const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; uv.forEach((v, i) => { lo[i & 1] = Math.min(lo[i & 1], v); hi[i & 1] = Math.max(hi[i & 1], v); });

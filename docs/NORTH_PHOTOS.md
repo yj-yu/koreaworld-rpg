@@ -997,6 +997,18 @@ The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
 
+<a id="bipa-pier"></a>
+
+### 비파 유람선 선착장 / Bipa Sightseeing Pier
+
+- [OpenStreetMap 선착장](https://www.openstreetmap.org/way/453024151)의 두 끝점을 이었다. 게임 좌표로 약 84m다. [관광객의 승선과 선실, 운항 모습](https://sisaweekly.com/news/articleView.html?idxno=48856)을 보고 녹색 판재와 파란 난간, 선실의 연푸른 좌석과 분홍색 휘장, 위 갑판의 구명환을 그렸다.
+- [물범상과 목재 부두가 보이는 사진](https://www.north-korea-travel.com/north-korea-beaches.html)과 [배 앞머리를 가까이서 본 사진](https://www.north-korea-travel.com/rason.html)에는 도색과 창 모양이 다른 배도 보인다. 선착장 전체를 한 시기에 촬영한 자료가 없어 서로 다른 시점의 모습을 함께 썼다.
+- 물범상 주변의 돌과 선착장 아래 철재 버팀대, 선체 높이, 계단과 승선판 위치는 추정했다. 타고 내릴 수 있게 배를 고정했다. 게임의 두 갑판을 잇는 열네 단과 구명조끼 걸이는 창작한 부분이다.
+
+[OpenStreetMap way 453024151](https://www.openstreetmap.org/way/453024151) sets the two ends of the pier, about 84 m apart in the game. [Boarding, cabin and broadside photographs](https://sisaweekly.com/news/articleView.html?idxno=48856) show the green boards, blue rails, pale seats, pink drapes and life rings. A [view past the white seal](https://www.north-korea-travel.com/north-korea-beaches.html) and a [close view from the pier](https://www.north-korea-travel.com/rason.html) show differences in the windows and paint. This scene combines observations from different visits.
+
+The stones at the marker, bracing, hull height and gangway placement are estimates. The boat is fixed to the pier for boarding. The fourteen steps and life jacket rack are original details.
+
 <a id="chongbong-lamps"></a>
 
 ### 청봉거리의 가로등과 봇나무 / Lamps and birches on Chongbong Street
@@ -1037,6 +1049,10 @@ The paired gables with round vents, twin chimneys on the mint house and small ro
 [푸른 지붕을 가까이서 본 사진](https://kkfonline.com/wp-content/uploads/2022/10/3598.jpg)에서 두 집 모두 가운데가 평평하고 가장자리에 흰 띠가 보인다. 안쪽 두 줄 열 채도 지도에 있는 윤곽을 따랐다. 옥상 환기구와 반대편 출입구는 추정이다.
 
 The [view down the lane](https://kkfonline.com/wp-content/uploads/2022/10/3598.jpg) shows low central terraces and a white band on the two blue roofs. All ten houses in the next two rows follow mapped outlines. The roof vents and the doors on the other side are estimates.
+
+[동쪽에서 본 담](https://kkfonline.com/wp-content/uploads/2022/10/3595.jpg)에 흰 기둥과 구멍이 뚫린 회색 판이 번갈아 보인다. [집 사이를 내려다본 사진](https://kkfonline.com/wp-content/uploads/2022/10/3598.jpg)에는 집 옆의 좁은 길과 줄지은 이랑이 나온다. 게임에서는 스무 집터의 뒷담을 두 집씩 공유하고 옆길로 난 대문을 열어 두었다. 담과 문의 치수, 구멍 무늬와 작물의 종류, 계절별 생장은 추정했다.
+
+The [view from the east](https://kkfonline.com/wp-content/uploads/2022/10/3595.jpg) shows white piers between pierced grey screens. The [view between houses](https://kkfonline.com/wp-content/uploads/2022/10/3598.jpg) shows narrow side paths and rows of crops. In the game, pairs of plots share a rear wall and the side gates stand open. Wall heights, gate widths, perforation patterns and seasonal crops are estimates.
 
 <a id="jungphyong-village"></a>
 

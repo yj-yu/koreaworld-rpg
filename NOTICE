@@ -36,7 +36,8 @@ License summary (see LICENSE, LICENSE-DATA.md and docs/ASSETS.md for full terms)
   under CC-BY-SA or AGPL. Usable only inside KO-OP; do not redistribute them
   as standalone audio or a sound library (docs/ASSETS.md, Sound effects).
 - Shop sign lettering (public/data/sign-fonts/*.woff2): subsets of Black Han
-  Sans, Jua, East Sea Dokdo and Song Myung, SIL Open Font License 1.1, see
+  Sans, Jua, East Sea Dokdo, Song Myung, Do Hyeon, Nanum Pen Script and
+  Noto Emoji, SIL Open Font License 1.1, see
   public/data/sign-fonts/OFL.txt.
 - Map, elevation, land cover and public records: ODbL-1.0, CDLA-Permissive-2.0,
   KOGL Type 1, CC-BY-4.0 and CC0-1.0 per upstream provider in docs/ASSETS.md.

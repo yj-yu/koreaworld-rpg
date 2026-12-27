@@ -3294,7 +3294,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     setWallCutaway, metroOpening, holes: _px.uHo.value, setHeightHook: f => { hOv = f; },
     schoolZones: a => { szA = a; szX = 1e9; }, // zones near the player once outside Seoul (public/lib/school-zones.js)
     lampBody,
-    setQuality: lv => { rushT = 0; lodCfg = leanCfg() || UI.lods[lv] || UI.lods.high; shEn = lv !== 'low' || !!globalThis.__koopRenderer; setSignFaces(shEn); for (const e of tLoaded.values()) e.mesh.receiveShadow = shEn; },
+    setQuality: lv => { rushT = 0; lodCfg = leanCfg() || UI.lods[lv] || UI.lods.high; shEn = lv !== 'low' || !!globalThis.__koopRenderer; setSignFaces(!globalThis.__koopLean); for (const e of tLoaded.values()) e.mesh.receiveShadow = shEn; },
     // The wide ground and how its tiles are named (src/webgpu/cull/overview.js).
     get overview() { return _ovRef && { ground: _ovRef, tile: TERRAIN_TILE_SIZE, key: tKey }; },
     // A wider circle than that of the quality, or none again (src/webgpu/far-city.js).

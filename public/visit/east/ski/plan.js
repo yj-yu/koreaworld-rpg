@@ -10,16 +10,19 @@
 import { dayNumber, dateOf } from '../when.js';
 
 export const LAT = 37.6442, LON = 128.6805;
+/** The other resorts read the same rules. Their runs, lifts and pylons are mapped (public/data/ski/<id>.json); their calendar, hours and
+ *  prices are those of Yongpyong and so ESTIMATES, and the announced opening day of 2026 is used at Yongpyong only. */
+export const HOME = 'yongpyong';
 /** day number of the first day of the season that begins in November of year y */
-export function first(y) { if (y === 2026) return dayNumber(2026, 11, 22); const d = dateOf(dayNumber(y, 11, 1)); return d.n + (5 - d.dow + 7) % 7 + 21; }
+export function first(y, id = HOME) { if (y === 2026 && id === HOME) return dayNumber(2026, 11, 22); const d = dateOf(dayNumber(y, 11, 1)); return d.n + (5 - d.dow + 7) % 7 + 21; }
 export const last = y => dayNumber(y, 3, 31);
-export const inSeason = d => d.n >= first(d.y) || d.n <= last(d.y);
-const nightFrom = y => first(y) + 12;
+export const inSeason = (d, id) => d.n >= first(d.y, id) || d.n <= last(d.y);
+const nightFrom = (y, id) => first(y, id) + 12;
 /** 'day', 'night' or '' at hour d.h */
-export function session(d) {
-  if (!inSeason(d)) return '';
+export function session(d, id) {
+  if (!inSeason(d, id)) return '';
   if (d.h >= 8.5 && d.h < 16.5) return 'day';
-  const lit = d.n <= last(d.y) || d.n >= nightFrom(d.y); return lit && d.h >= 18 && d.h < 22 ? 'night' : '';
+  const lit = d.n <= last(d.y) || d.n >= nightFrom(d.y, id); return lit && d.h >= 18 && d.h < 22 ? 'night' : '';
 }
 
 export const PRICE = { pass: 70000, rent: 35000 }, PASS_HOURS = 4;
@@ -106,6 +109,8 @@ export function layout(D) {
     if (!name) { let best = 400; for (const q of named) { const d = hypot(q.pts[0] - e.x, q.pts[1] - e.z); if (d < best) { best = d; name = q.name; } } }
     return { ...r, name, line, rule: LIFT[r.kind], posts: [] };
   });
+  // neither the lift nor a run at its top has a name on the map: a number, the longest first (the real number of that lift is not known)
+  let n = 0; for (const l of lifts) if (!l.name) l.name = ++n + '번';
   // the mapped pylons, in order along their lift
   for (let i = 0; i < D.pylons.length; i += 2) { let best = 12, to = null, at = 0; for (const l of lifts) { const q = l.line.near(D.pylons[i], D.pylons[i + 1]); if (q.d < best) { best = q.d; to = l; at = q.s; } } if (to) to.posts.push({ s: at, x: D.pylons[i], z: D.pylons[i + 1] }); }
   for (const l of lifts) {

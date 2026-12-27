@@ -436,11 +436,11 @@ export function createPursuit(ctx) {
     /** 정지 고지, 가두기, 들이받기(chase.js) */
     chase: CH,
     get pinned() { return CH.pinned; },
-    get calm() { return CH.calm || !!CH.halt; },
+    get calm() { return CH.calm || !!CH.halt || !!globalThis.__koopRoomHelp?.inside; }, // nobody is arrested through the wall of a shop: officers go in (npc/room-help.js)
     get ram() { return CH.box || CH.on && lvlNow > 0 && !!SQ[lvlNow]; },
     // 쓰러져 있거나 병원에 실려 간 동안에는 따돌린 것이 아니다(custody.tended)
     // 순찰차나 걸어서 쫓는 경찰관이 플레이어를 보는가(src/traffic/index.js wanted.tick)
-    get sees() { return sees || !!FT?.near || !!DP()?.custody?.tended; },
+    get sees() { return sees || !!FT?.near || !!DP()?.custody?.tended || !!globalThis.__koopRoomHelp?.sees; },
     /** 경찰서에서 나온 차들: Map(차 -> { base }) */
     away,
     get officers() { return FT?.officers || []; },

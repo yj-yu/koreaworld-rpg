@@ -12,6 +12,8 @@ The links cover entrance wings, interiors and selected circulation or retail pla
 
 - 매장의 위치와 종류, 창구 수, 시간대별 붐비는 정도, 음식값, 포스터 그림은 추정하거나 지어낸 것이며 실제 상호를 쓰지 않습니다. 매장 안내도가 있는 역도 매장의 순서까지 옮기지는 않았습니다.
 - 간선 철도역은 2009년부터 개찰구 없이 바닥의 노란 [운임경계선](https://www.segye.com/newsView/20230208525277)으로 유료 구역을 나눕니다.
+- 의자, 발매기, 창구, 매장 진열품은 [둥근 모형](../../public/metro/rail-objects.js)입니다. [공용 도형](../../public/metro/soft-shapes.js)은 가까운 물건만 곱게 그리고 먼 물건과 등 뒤의 물건은 줄여서 그리기 2회로 끝냅니다. `node tests/soft-shapes.mjs`가 63개 역의 삼각형과 점의 수를 검사합니다. 생김새와 진열품은 특정 제품이 아닌 일반적인 모습의 추정입니다. 높은 창의 하늘빛은 들어간 시각을 따릅니다.
+- Chairs, machines, counters and goods are [rounded models](../../public/metro/rail-objects.js) made with [shared shapes](../../public/metro/soft-shapes.js): fine near the camera, simple further off, left out behind it, in two draw calls. Their looks are generic estimates. The sky in the high windows follows the hour of arrival.
 - 가구와 매장은 지도와 충돌에 같은 값을 씁니다. `node tests/rail-layout.mjs`가 63개 역에서 겹침, 막힌 통로, 필수 시설을 검사합니다.
 
 The layout sets windows, machines, toilets, shops, benches, the information desk and the people of each hall. Their numbers grow with the average daily boardings and alightings of 2025 published by Korail. Suseo, Dongtan and Pyeongtaek Jije are not in that file and are estimates. Stations with fewer than 300 people a day have no staffed window and no shop. Positions and kinds of shops, prices, posters and the share of people by hour are estimates or invented, without real brands. Mainline stations have had no gates since 2009, only a yellow fare line on the floor. Furniture uses the same numbers for the picture, the floor map and collisions.

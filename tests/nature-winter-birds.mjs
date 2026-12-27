@@ -178,6 +178,15 @@ console.log(`[OK] ${SITES.length} sites, Suncheon ${full.join('/')}, ${dayCost} 
       empty();
     }
     assert.equal(releases,6);
+    delete game.hour;
+    game.clockH = () => 1;
+    move(near);
+    assert.equal(scene.children.length,0,'birds are in the fields after dark in solo play');
+    game.clockH = () => sun.set;
+    move(near);
+    assert(scene.getObjectByName('bird-lines'),'the solo clock reaches sunset');
+    move(far);
+    empty();
     for (const s of SITES) {
       const field=xz(...s.field);
       game.hour=sunHours(s.field,Date.now()).set;

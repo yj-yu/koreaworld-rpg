@@ -163,7 +163,7 @@ function createRide(G, toast, traffic, trip) {
   const { THREE, st, scene, camera, keys } = G, D = document, M = new THREE.Matrix4(), V = new THREE.Vector3(), U = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), L = new THREE.Matrix4();
   const seoul = new Date(Date.now() + 324e5), no = traffic.riding?.showNo || (coach ? traffic.riding?.showName || '' : ''), hour = () => G.hour ?? G.clockH?.() ?? seoul.getUTCHours();
   const crew = createCompany(trip.spawn * 31 + bus.slot * 7 + (bus.kind === 'greenBus' ? 3 : 0), min(form ? CROWD / SEATS.length : 1, (coach ? shareCoach : share)(hour(), isRestDay())), K), me = { ...K.start, ...(coach || form ? null : trip.start || (trip.x != null ? { x: trip.x, z: trip.z } : null)) };
-  let seated = null, outside = false, over = false, yaw = NaN, doors = 0, swing = 0, aim = null, signT = 0, shown = '', bar = '', given = null, guests = null, talk = null, satT = 0, asked = false;
+  let seated = null, outside = false, over = false, sent = false, yaw = NaN, doors = 0, swing = 0, aim = null, signT = 0, shown = '', bar = '', given = null, guests = null, talk = null, satT = 0, asked = false;
 
   // ---- drawing ----
   const group = new THREE.Group(); group.name = 'bus-cabin'; group.matrixAutoUpdate = false;
@@ -264,12 +264,12 @@ function createRide(G, toast, traffic, trip) {
     if (abs(swing - doors) > .001 || swing !== doors && (swing === 0 || swing === 1)) { doors = swing; hang(doors * doors * (3 - 2 * doors)); }
 
     const a = st.camYaw - yaw, busy = typing(), fwd = busy ? 0 : +down('KeyW', 'ArrowUp') - +down('KeyS', 'ArrowDown'), side = busy ? 0 : +down('KeyD', 'ArrowRight') - +down('KeyA', 'ArrowLeft'), go = !outside && (fwd || side);
-    let out = false;
+    let out = sent;
     if (go) {
       if (seated) rise();
       const l = hypot(fwd, side), v = down('ShiftLeft', 'ShiftRight') ? RUN : WALK, dx = (-sin(a) * fwd + cos(a) * side) / l * v * dt, dz = (-cos(a) * fwd - sin(a) * side) / l * v * dt, was = { ...me };
       walk(me, dx, dz); if (crew.inWay(me.x, me.z, me.deck | 0) && !crew.inWay(was.x, was.z, was.deck | 0)) Object.assign(me, was);
-      out = !!doorAt(me.x, me.z) && me.x < -.85 && dx < -.3 * v * dt; st.walkPhase = (st.walkPhase || 0) + v * dt * 4;
+      out = sent || !!doorAt(me.x, me.z) && me.x < -.85 && dx < -.3 * v * dt; st.walkPhase = (st.walkPhase || 0) + v * dt * 4;
     }
     const foot = seated ? seated.y : floorAt(me.x, me.z, me), tall = seated ? SEATED_EYE : EYE; eye.x = me.x; eye.z = me.z + (seated ? .08 : 0);
     const level = foot + tall + (go && !seated ? sin(st.walkPhase) * .018 : 0); eye.y = eye.y ? eye.y + (level - eye.y) * min(1, dt * 9) : level;
@@ -299,11 +299,14 @@ function createRide(G, toast, traffic, trip) {
   }
   function end() {
     if (over) return; over = true; talk?.end(); if (ride?.trip === trip) ride = null;
-    trip.cabin = null; trip.cabinInside = false; globalThis.__keyClaims?.delete(mine); removeEventListener('keydown', press); panel.remove(); D.body.classList.remove('bus-inside');
+    trip.cabin = trip.indoor = null; trip.cabinInside = false; globalThis.__keyClaims?.delete(mine); removeEventListener('keydown', press); panel.remove(); D.body.classList.remove('bus-inside');
     if (st.airView === view) st.airView = null; const n0 = G.npc, N = typeof n0 === 'function' ? n0() : n0; if (N && guests && N.guests === guests) N.guests = [];
     scene.remove(group); for (const t of trash) t.dispose?.();
     if (traffic.busTrip !== trip) { const p = G.getPerson?.(); if (p) p.visible = st.mode !== 'drive'; st.camPitch = max(-.6, min(.5, st.camPitch)); }
   }
+  // who comes in for somebody on the floor, or for the player: ../npc/room-help.js
+  trip.indoor = () => over || !trip.cabinInside || (me.deck | 0) ? null : { kind: 'bus', matrix: group.matrix, K, sill: FLOOR, scene, open: () => doors > .6, out() { const d = K.DOORS.at(-1); me.x = -.95; me.z = (d.z0 + d.z1) / 2; sent = true; },
+    hold() { trip.bell ||= { stops: trip.stops }; if (doors > .6) { bus.motion[2] = max(bus.motion[2], 2.5); bus.motion[3] = max(bus.motion[3], 6); } } };
   trip.cabin = step; buttons();
   return { trip, end, me, crew, sit: action, get seated() { return seated; }, get aim() { return aim; }, group, view };
 }

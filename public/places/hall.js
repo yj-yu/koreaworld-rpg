@@ -109,6 +109,7 @@ export async function openHall(K, o) {
     place(); return true;
   };
   control.walks = () => !pose; // on their own feet: npc/room-reacts.js
+  control.indoor = () => cur === H ? { kind: 'hall', o: O, y, hit: (a, b, c) => plan.hit?.(a, b, c) || false, level: (a, b, c) => plan.floor?.(a, b, c) ?? 0, exits: plan.exits || [plan.start], call: ent, scene, layer: LAYER, out: () => H.exit() } : null; // who comes in: npc/room-help.js
   Object.defineProperties(control, { doing: { get: () => pose?.doing ? { do: pose.doing, arg: pose.arg } : null }, focusY: { get: () => pose?.seat ? 1.15 : undefined } });
 
   let lastT = 0;

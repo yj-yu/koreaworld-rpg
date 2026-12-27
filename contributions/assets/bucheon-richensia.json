@@ -1,0 +1,19 @@
+{
+  "id": "bucheon-richensia",
+  "kind": "landmark",
+  "name": "Bucheon Richensia Towers A and B (부천 중동 리첸시아 A동과 B동)",
+  "files": [
+    "models/heroes/bucheon-richensia.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.779592,
+    37.4950354
+  ],
+  "notes": "Original geometry from scripts/gen-bucheon-richensia.mjs. OpenStreetMap contributors (ODbL). Facade and bridge estimates from CVU references. See audit/regional-landmarks/bucheon-richensia.md."
+}

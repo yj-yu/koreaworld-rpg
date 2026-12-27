@@ -88,7 +88,7 @@ for (const c of builtChunks) {
   const { built, shops } = c;
   const gBlds = (built.coll || []).filter(b => b && !b.tank && !b.ledge && b.bx === undefined && b.pts?.length >= 6 && b.k !== undefined);
   const bldSet = new Set(gBlds);
-  const ctx = { shop: built.shop, blds: built.coll, heightAt: () => 0, pip };
+  const ctx = { shop: built.shop, blds: built.coll, heightAt: () => 0, pip, plain: () => true };
   if (c.expectFallbackOnly) { assert.equal(planChunkSigns(shops, ctx).length, 0, `${c.label}: no fake shop names without real data`); continue; }
 
   // One warm-up, then best of 5: other tests running in parallel only add time, so the fastest run is the real cost.
@@ -100,6 +100,8 @@ for (const c of builtChunks) {
 
   // 결정론성 검증
   const placed2 = planChunkSigns(shops, ctx);
+  assert.ok(placed.some(p => p[12]), `${c.label}: no small projecting box`);
+  for (const plain of [undefined, () => false]) assert.ok(!planChunkSigns(shops, { ...ctx, plain }).some(p => p[12]), `${c.label}: a modelled building keeps its fitted blades`);
   assert.equal(placed2.length, placed.length, `${c.label}: deterministic length mismatch`);
   for (let i = 0; i < placed.length; i++) {
     assert.equal(placed2[i][8], placed[i][8]);
@@ -225,10 +227,14 @@ for (const c of builtChunks) {
     for (let v = v0; v < v0 + nv; v++) {
       const p = v * 3, sd = (pos[p] - ax) * nx + (pos[p + 2] - az) * nz;
       // 돌출 세로 간판(fl 5)은 외벽에서 0.12m 띄워 폭 0.5..0.74m 로 내민 판, 그 사이는 벽에 닿는 철물 두 개
+      // 작은 돌출 간판(12번 값): 서울시 규정대로 바깥 끝이 벽에서 1m 안
+      if (placed[i][12]) { assert.ok(sd >= -0.0211 && sd <= 1, `${c.label}: small box too far from the wall (sd=${sd})`); continue; }
       if (placed[i][6] === 5) { assert.ok(sd >= -0.011 && sd <= 0.861, `${c.label}: projecting sign off bracket (sd=${sd})`); continue; }
-      assert.ok(sd >= -0.0211 && sd <= 0.211, `${c.label}: sign vertex off wall (sd=${sd})`);
+      // 불 없는 판 위의 작은 등은 벽에서 0.5m 안까지 나온다
+      assert.ok(sd >= -0.0211 && sd <= (pos[p + 1] > placed[i][5] + .05 ? .5 : 0.211), `${c.label}: sign vertex off wall (sd=${sd})`);
       if (sd < -0.019) maxWallGap = Math.max(maxWallGap, Math.abs(sd + 0.02));
     }
+    if (placed[i][12]) { assert.ok(placed[i][4] - f[2] >= 3, `${c.label}: small box lower than 3 m`); v0 += nv; continue; }
     if (placed[i][6] === 5) {
       // 양면 글자: 법선이 외벽 접선(+/-)인 쿼드가 글자 수 x 2 이상
       for (let q = v0; q < v0 + nv; q += 4) if (Math.abs(norm[q * 3] * f[8] + norm[q * 3 + 2] * f[9]) > 0.99) fronts++;

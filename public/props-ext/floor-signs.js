@@ -262,6 +262,18 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       if (side) quad(B, x, z, nx, nz, d - .035, m - q * squeeze / 2, m + q * squeeze / 2, y - q / 2, y + q / 2, cell, side, 0);
     }
   }
+  // A board with a trade word where the shop's own name is not known (estimate), drawn by the street signs' own maker.
+  function tradeBoard(B, x, z, nx, nz, d, word, free, y, up) {
+    const h = hash(word + Math.round(x * 2) + ',' + Math.round(z * 2));
+    join(B, globalThis.__signBake(word, x, z, nx, nz, d, free, y, h | 1, !up && (h >>> 21) % 5 < 2, up));
+  }
+  function join(B, M) {
+    const n = M.v, o = B.pos.length / 3;
+    const P = B.pos.add(n * 3), N = B.nor.add(n * 4), C = B.col.add(n * 3), U = B.uv.add(n * 2), E = B.em.add(n), I = B.idx.add(M.i);
+    B.pos.a.set(M.pos.subarray(0, n * 3), P); B.nor.a.set(M.norm.subarray(0, n * 4), N); B.col.a.set(M.col.subarray(0, n * 3), C);
+    B.uv.a.set(M.uv.subarray(0, n * 2), U); B.em.a.set(M.em.subarray(0, n), E);
+    for (let i = 0; i < M.i; i++) B.idx.a[I + i] = M.idx[i] + o;
+  }
   function sign(B, wall, base, off, s) {
     const [bg, ink] = COLORS[hash(s.id) % COLORS.length], age = (hash(s.id) >>> 9) % 100 / 100, board = faded(rgb(bg), age), edge = rgb('#8b9094', .8), arm = rgb('#4c5054'), face = faded(rgb(ink), age * .6), [own, part] = lines(s.name), kind = part || (s.id !== s.name ? s.floor + '층' : '');
     const y0 = base + s.y, y1 = y0 + s.h, x = wall.ax + wall.rx * s.t + wall.nx * off, z = wall.az + wall.rz * s.t + wall.nz * off;
@@ -278,6 +290,8 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     };
     if (!s.side) {
       const hw = s.w / 2;
+      // About half of the wide ones are no box: letters alone, round or slanted ends, tiles (src/signs.js).
+      if (globalThis.__signBake && (hash(s.id) >>> 5) % 9 < 5) return tradeBoard(B, x, z, wall.nx, wall.nz, 0, s.name, s.w / .94, (y0 + y1) / 2, true);
       if (isChannel(s.id)) {
         // A thin unlit panel and lit letters that stand 7 cm off it. A pale panel keeps coloured letters, a dark one bright letters.
         const pale = Math.min(...board) > .4, c = pale || Math.max(...face) > .6 ? face : board, tray = rgb(pale ? '#cfccc4' : age < .5 ? '#2b2e33' : '#3b332d'), side = tray.map(v => v * .6), y = (y0 + y1) / 2, h = LETTER * .75;
@@ -296,9 +310,11 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     }
     // Box standing out from the wall on two arms, written on both sides. In a stack a square pipe on the wall carries them all.
     const cx = x + wall.nx * (SIDE.gap + s.w / 2), cz = z + wall.nz * (SIDE.gap + s.w / 2), T = SIDE.half, foot = s.link === undefined ? 0 : base + s.link - .3;
+    const round = globalThis.__signRound && (hash(s.id) >>> 7) % 4 < 1;
+    if (round) join(B, globalThis.__signRound(cx, cz, wall.rx, wall.rz, T, s.w / 2, y0, y1, board, edge));
     for (const e of [-1, 1]) {
       const fx = wall.rx * e, fz = wall.rz * e;
-      quad(B, cx, cz, fx, fz, T, -s.w / 2, s.w / 2, y0, y1, frame, board, .95);
+      if (!round) quad(B, cx, cz, fx, fz, T, -s.w / 2, s.w / 2, y0, y1, frame, board, .95);
       write(cx, cz, fx, fz, T + .012, s.w);
       for (const y of [y0 + .18, y1 - .24]) quad(B, x + wall.nx * .08, z + wall.nz * .08, fx, fz, .03, -.1, .1, y, y + .06, white, arm, 0);
       if (foot) quad(B, x + wall.nx * .04, z + wall.nz * .04, fx, fz, .03, -.04, .04, foot, y1 - .1, white, arm, 0);
@@ -306,6 +322,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     if (foot) quad(B, x, z, wall.nx, wall.nz, .08, -.03, .03, foot, y1 - .1, white, arm, 0);
     // Plates bolted to the wall behind the arms of a single box.
     else if (s.id === s.name) for (const y of [y0 + .1, y1 - .32]) quad(B, x, z, wall.nx, wall.nz, .02, -.1, .1, y, y + .22, white, arm, 0);
+    if (round) return;
     quad(B, cx, cz, wall.nx, wall.nz, s.w / 2, -T, T, y0, y1, white, edge, 0);
     if (s.id === s.name) quad(B, cx, cz, -wall.nx, -wall.nz, s.w / 2, -T, T, y0, y1, white, edge, 0); // 16 cm from the wall
     cap(B, cx, cz, wall.nx, wall.nz, T, -s.w / 2, s.w / 2, y1, true, edge); cap(B, cx, cz, wall.nx, wall.nz, T, -s.w / 2, s.w / 2, y0, false, edge);
@@ -453,8 +470,9 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     for (const { blds } of tiles) for (const b of blds) if (b.porch) porches.push(b.porch);
     const stores = storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz);
     const open = []; // boards with a trade word are shops one can enter (city-interact.js)
-    for (const { front, data } of tiles) words += yield* shopWords(front, [...data.rects || [], ...stores, ...globalThis.__motels?.rects || []], px, pz, (x, z, nx, nz, d, word, w, y, h, dark) => {
-      text(street, x, z, nx, nz, d, word, w, y, h, dark ? LIGHT : DARK);
+    for (const { front, data } of tiles) words += yield* shopWords(front, [...data.rects || [], ...stores, ...globalThis.__motels?.rects || []], px, pz, (x, z, nx, nz, d, word, w, y, h, dark, free) => {
+      if (free && globalThis.__signBake) tradeBoard(street, x, z, nx, nz, d, word, free, y);
+      else text(street, x, z, nx, nz, d, word, w, y, h, dark ? LIGHT : DARK);
       street.rects.push(x, z, y - h * .8, y + h * .8, w / 2, nx, nz);
       const row = shopRow(x, z, nx, nz, word, y - h * .8); if (row) open.push(row);
     }, porches);

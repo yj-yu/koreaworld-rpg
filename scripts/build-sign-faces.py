@@ -2,7 +2,7 @@
 """Lettering of shop signs: which trade uses which face, and small fonts with only the letters in use.
 
 Usage: python3 scripts/build-sign-faces.py FONT_DIR   (pip install fonttools brotli)
-FONT_DIR holds the four fonts below from https://github.com/google/fonts/tree/main/ofl (SIL OFL 1.1).
+FONT_DIR holds the seven fonts below from https://github.com/google/fonts/tree/main/ofl (SIL OFL 1.1).
 Writes public/data/sign-fonts/*.woff2 and `look.faces` in public/data/sign-brands.json. Rerun after a
 rebuild of the shop lists (public/chunks/s_*.json): names with a letter outside a set keep the plain face.
 
@@ -16,18 +16,24 @@ from fontTools.ttLib import TTFont
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 # file, source font, height of a Hangul letter as a share of the type size, letters kept
-FACES = [('heavy', 'blackhansans/BlackHanSans-Regular.ttf', .9, 180), ('round', 'jua/Jua-Regular.ttf', .9, 160),
-         ('brush', 'eastseadokdo/EastSeaDokdo-Regular.ttf', .98, 220), ('serif', 'songmyung/SongMyung-Regular.ttf', .92, 150)]
+FACES = [('heavy', 'blackhansans/BlackHanSans-Regular.ttf', .9, 380), ('round', 'jua/Jua-Regular.ttf', .9, 380),
+         ('brush', 'eastseadokdo/EastSeaDokdo-Regular.ttf', .98, 340), ('serif', 'songmyung/SongMyung-Regular.ttf', .92, 340),
+         ('square', 'dohyeon/DoHyeon-Regular.ttf', .9, 380), ('pen', 'nanumpenscript/NanumPenScript-Regular.ttf', .98, 300)]
+# Small pictures of a trade (Noto Emoji, one colour, SIL OFL 1.1), as face 7. The key is the letter used in `look.trades`.
+ICONS = {'c': '\u2615', 's': '\u2702', 'r': '\U0001F35A', 'n': '\U0001F35C', 'b': '\U0001F37A', 'k': '\U0001F357', 'm': '\U0001F356', 'f': '\U0001F41F',
+         'p': '\U0001F355', 'h': '\U0001F3E0', 'w': '\U0001F455', 'd': '\U0001F457', 'l': '\U0001F337', 'e': '\U0001F453', 't': '\U0001F4F1', 'o': '\U0001F4D6',
+         'a': '\U0001F3A8', 'u': '\U0001F3B5', 'i': '\U0001F3A4', 'y': '\U0001F511', 'g': '\U0001F527', 'q': '\U0001F697', 'z': '\U0001F6D2', 'j': '\U0001F43E',
+         'v': '\U0001F48E', 'x': '\U0001F45F', 'B': '\U0001F950', 'P': '\U0001F4F7', 'N': '\U0001F485', 'T': '\U0001F9B7', 'S': '\U0001F363', 'M': '\U0001F3AE', 'R': '\U0001F374'}
 # The first rule that fits a name gives its choices: 0 plain, 1 heavy, 2 round, 3 brush, 4 serif. The name picks one of them.
 RULES = [
-    ['한의원|한복|한정식|한식|서예|전통|떡집|방앗간|화랑|갤러리|찻집|다방|다원|국악|인삼|홍삼|칼국수|두부|보리밥', '4334'],
-    ['약국|의원|치과|병원|클리닉|내과|외과|안과|피부과|소아과', '0221'],
-    ['세무|법무|법률|변호사|회계|행정사|양복|웨딩|교회|성당|서점|서적|책방|호텔', '441'],
-    ['치킨|호프|분식|떡볶|김밥|피자|버거|핫도그|닭강정|통닭|만두|PC|피씨|노래|당구|오락', '1122'],
-    ['식당|국밥|갈비|[곱막]창|주점|막걸리|포차|해장|족발|보쌈|삼겹|고기|찌개|순대|횟집|수산|감자탕|추어탕|아구|낙지|쭈꾸미|주꾸미|장어|밥집|숯불|화로|정육|반찬|손맛|할머니|할매', '33114'],
-    ['부동산|공인중개|철물|전자|통신|열쇠|상사|마트|슈퍼|유통|설비|건설|건축|카센[타터]|모터스|타이어|공구|세탁|인쇄|간판|조명|가구|전기|휴대폰|폰', '1112'],
-    ['헤어|미용|네일|뷰티|살롱|왁싱|속눈썹|카페|커피|베이커|디저트|케이크|꽃|플라워|유치원|어린이|키즈|아동|문구|완구|애견|펫|피아노|미술|태권도|요가|필라테스', '2224'],
-    ['', '124211'],
+    ['한의원|한복|한정식|한식|서예|전통|떡집|방앗간|화랑|갤러리|찻집|다방|다원|국악|인삼|홍삼|칼국수|두부|보리밥', '436436'],
+    ['약국|의원|치과|병원|클리닉|내과|외과|안과|피부과|소아과', '52512'],
+    ['세무|법무|법률|변호사|회계|행정사|양복|웨딩|교회|성당|서점|서적|책방|호텔', '4454'],
+    ['치킨|호프|분식|떡볶|김밥|피자|버거|핫도그|닭강정|통닭|만두|PC|피씨|노래|당구|오락', '112255'],
+    ['식당|국밥|갈비|[곱막]창|주점|막걸리|포차|해장|족발|보쌈|삼겹|고기|찌개|순대|횟집|수산|감자탕|추어탕|아구|낙지|쭈꾸미|주꾸미|장어|밥집|숯불|화로|정육|반찬|손맛|할머니|할매', '3316413'],
+    ['부동산|공인중개|철물|전자|통신|열쇠|상사|마트|슈퍼|유통|설비|건설|건축|카센[타터]|모터스|타이어|공구|세탁|인쇄|간판|조명|가구|전기|휴대폰|폰', '15155'],
+    ['헤어|미용|네일|뷰티|살롱|왁싱|속눈썹|카페|커피|베이커|디저트|케이크|꽃|플라워|유치원|어린이|키즈|아동|문구|완구|애견|펫|피아노|미술|태권도|요가|필라테스', '22456'],
+    ['', '15245105'],
 ]
 
 
@@ -120,7 +126,28 @@ def main(src):
         p = os.path.join(out, key + '.woff2')
         font.save(p)
         print(key, os.path.getsize(p), 'bytes, em', em)
-    data['look']['faces'] = {'files': [f[0] for f in FACES], 'sets': sets, 'rules': RULES}
+    font = TTFont(os.path.join(src, 'notoemoji/NotoEmoji-Bold.ttf'))
+    s = subset.Subsetter(subset.Options(flavor='woff2', hinting=False, layout_features=[], name_IDs=[], notdef_outline=True))
+    s.populate(text=''.join(ICONS.values()))
+    s.subset(font)
+    old = font.getBestCmap()
+    for t in font['cmap'].tables:
+        if t.format in (4, 12):
+            t.cmap = {ord(k): old[ord(v)] for k, v in ICONS.items() if ord(v) in old}
+    print('icons missing', [k for k, v in ICONS.items() if ord(v) not in old])
+    glyphs, box = font.getGlyphSet(), []
+    for g in font.getBestCmap().values():
+        pen = BoundsPen(glyphs); glyphs[g].draw(pen); box.append(pen.bounds)
+    em = round(max(b[3] - b[1] for b in box) / .95)
+    mid = statistics.median((b[3] + b[1]) / 2 for b in box) - em * .04
+    font['head'].unitsPerEm = em
+    font['hhea'].ascent, font['hhea'].descent = round(mid + em / 2), -round(em / 2 - mid)
+    o = font['OS/2']
+    o.sTypoAscender, o.sTypoDescender, o.usWinAscent, o.usWinDescent = font['hhea'].ascent, font['hhea'].descent, font['hhea'].ascent, -font['hhea'].descent
+    font.flavor = 'woff2'
+    font.save(os.path.join(out, 'icons.woff2'))
+    print('icons', os.path.getsize(os.path.join(out, 'icons.woff2')))
+    data['look']['faces'] = {'files': [f[0] for f in FACES] + ['icons'], 'sets': sets, 'rules': RULES}
     open(path, 'w', encoding='utf-8').write(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ('\n' if raw.endswith('\n') else ''))
 
 

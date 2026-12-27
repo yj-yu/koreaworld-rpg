@@ -14,17 +14,20 @@ import { sound } from '../sound.js';
 const BOARD = 0, RACK = 1, SKI = 2, POLE = 4, DECK = 6, POST = 7, POSTS = 14, WIRE = POST + POSTS, WIRES = 28, CHAIR = WIRE + WIRES, CHAIRS = 12, CABIN = CHAIR + CHAIRS, CABINS = 6, COUNT = CABIN + CABINS;
 const { sin, cos, PI, hypot, atan2, min, max, floor, round, abs } = Math, LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'], GO = ['KeyW', 'ArrowUp'], STOP = ['KeyS', 'ArrowDown'], SEAT = .46;
 
-export async function create(K) {
-  const { G } = K, D = await fetch(new URL('data/ski/yongpyong.json', document.baseURI), { signal: K.signal }).then(r => { if (!r.ok) throw new Error('ski ' + r.status); return r.json(); });
-  const { runs, lifts } = R.layout(D), at = K.xz(R.LAT, R.LON), spot = {}, q = {}, w = {}, wrist = { L: null, R: null, of: null };
+/** the same module at another resort: list.js names it */
+export const resort = id => ({ create: K => create(K, id) });
+
+export async function create(K, id = R.HOME) {
+  const { G } = K, D = await fetch(new URL(`data/ski/${id}.json`, document.baseURI), { signal: K.signal }).then(r => { if (!r.ok) throw new Error('ski ' + r.status); return r.json(); });
+  const { runs, lifts } = R.layout(D), at = K.xz(...(D.base || [R.LAT, R.LON])), name = D.name || '', spot = {}, q = {}, w = {}, wrist = { L: null, R: null, of: null };
   // packed snow round both stations of every lift (the radius is an estimate)
   const pads = lifts.flatMap(l => [l.line.at(0, {}), l.line.at(l.line.length, {})].map((e, i) => [e.x + e.u * (i ? 6 : -6), e.z + e.v * (i ? 6 : -6), 30]));
   const high = (x, z) => G().heightAt(x, z), down = k => k.some(c => G().keys?.has(c)), gauge = l => R.GAUGE * l.rule.high / 9.5;
   let y0 = 0, season = false, snow = null, glide = null, lift = null, clockL = 0, tick = 0, look = 0, near = null, swish = 0, onRun = true, lastRun = null, bones = null, last = null;
   const S = createSite(K, {
-    at, r: 70, seen: 5200, phase: S => (R.inSeason(S.day) ? 1 : 0),
+    at, r: 70, seen: (D.reach || 2600) + 2600, phase: S => (R.inSeason(S.day, id) ? 1 : 0),
     *build(S, T) {
-      season = R.inSeason(S.day); y0 = S.ground(...at);
+      season = R.inSeason(S.day, id); y0 = S.ground(...at);
       // on the snow before the ski house: beside the lower station of the lift that starts nearest to it
       const low = lifts.map(l => l.line.at(0, {})).sort((a, b) => hypot(a.x - at[0], a.z - at[1]) - hypot(b.x - at[0], b.z - at[1]))[0], face = atan2(low.u, low.v);
       const put = (k, f, side, r) => { const p = S.clear(low.x - low.u * f + low.v * side, low.z - low.v * f - low.u * side, r, 50); spot[k] = { x: p[0], z: p[1], y: S.ground(...p) - y0 }; }; put('board', 16, -9, 1.6); put('rack', 20, 6, 2.4); yield;
@@ -37,7 +40,7 @@ export async function create(K) {
       if (season) snow = createSnow({ THREE: K.THREE, G, show: K.show, drop: K.drop }, runs, pads);
     },
     step(S, dt) {
-      const p = S.P; if (snow) snow.step(dt, p); if (R.session(S.day) || lift) clockL += dt * (lift && down(GO) ? R.HURRY : 1);
+      const p = S.P; if (snow) snow.step(dt, p); if (R.session(S.day, id) || lift) clockL += dt * (lift && down(GO) ? R.HURRY : 1);
       if ((tick -= dt) <= 0) { tick = .5; place(p); }
       chairs(); gear();
     },
@@ -60,11 +63,11 @@ export async function create(K) {
 
   // ---- money
   function about() {
-    const d = S.day, k = K.kept; if (!season) { const a = dateOf(R.first(d.y)); return K.say('🎿 용평 스키장은 지금 쉬는 철입니다. 다음 시즌은 {m}월 {d}일쯤 엽니다', { m: a.m, d: a.d }); }
-    const open = R.session(d), left = k.pass > R.clock(d) ? Math.ceil((k.pass - R.clock(d)) * 60) : 0;
-    K.say(open ? '🎿 용평: 슬로프 {runs}면, 리프트 {lifts}기. 주간 8시 30분~16시 30분, 야간 18시~22시. {pass}' : '🎿 용평: 지금은 정설 시간입니다. 주간 8시 30분~16시 30분, 야간 18시~22시. {pass}', { runs: runs.filter(r => r.name).length, lifts: lifts.length, pass: left ? K.L('리프트권 {n}분 남음', { n: left }) : K.L('리프트권 없음') });
+    const d = S.day, k = K.kept; if (!season) { const a = dateOf(R.first(d.y, id)); return K.say('🎿 {name}: 지금은 쉬는 철입니다. 다음 시즌은 {m}월 {d}일쯤 엽니다', { name, m: a.m, d: a.d }); }
+    const open = R.session(d, id), left = k.pass > R.clock(d) ? Math.ceil((k.pass - R.clock(d)) * 60) : 0;
+    K.say(open ? '🎿 {name}: 슬로프 {runs}면, 리프트 {lifts}기. 주간 8시 30분~16시 30분, 야간 18시~22시. {pass}' : '🎿 {name}: 지금은 정설 시간입니다. 주간 8시 30분~16시 30분, 야간 18시~22시. {pass}', { name, runs: runs.filter(r => r.name).length || runs.length, lifts: lifts.length, pass: left ? K.L('리프트권 {n}분 남음', { n: left }) : K.L('리프트권 없음') });
   }
-  async function pass() { if (!R.session(S.day)) return K.say('🎫 지금은 리프트가 쉽니다. 주간 8시 30분, 야간 18시에 다시 돕니다'); if (!await K.pay(R.PRICE.pass)) return K.say('💸 돈이 모자랍니다'); K.kept.pass = R.clock(S.day) + R.PASS_HOURS; K.save(); sound('chae', .3); K.say('🎫 리프트권을 샀습니다. 지금부터 4시간 동안 탈 수 있습니다'); }
+  async function pass() { if (!R.session(S.day, id)) return K.say('🎫 지금은 리프트가 쉽니다. 주간 8시 30분, 야간 18시에 다시 돕니다'); if (!await K.pay(R.PRICE.pass)) return K.say('💸 돈이 모자랍니다'); K.kept.pass = R.clock(S.day) + R.PASS_HOURS; K.save(); sound('chae', .3); K.say('🎫 리프트권을 샀습니다. 지금부터 4시간 동안 탈 수 있습니다'); }
   async function rent(k) { if (!await K.pay(R.PRICE.rent)) return K.say('💸 돈이 모자랍니다'); K.kept.gear = { k, n: S.day.n }; K.save(); sound('chae', .3); K.say(k === 'ski' ? '🎿 스키와 폴을 빌렸습니다. 눈 위에서 신고, 리프트를 타고 올라가세요' : '🏂 스노보드를 빌렸습니다. 눈 위에서 신고, 리프트를 타고 올라가세요'); }
   function back() { K.kept.gear = null; K.save(); K.say('↩️ 장비를 반납했습니다'); }
 
@@ -145,7 +148,7 @@ export async function create(K) {
     }
   }
   function ride(l) {
-    const d = S.day, k = K.kept; if (!R.session(d)) return K.say('🚡 리프트가 쉬는 시간입니다. 주간 8시 30분~16시 30분, 야간 18시~22시');
+    const d = S.day, k = K.kept; if (!R.session(d, id)) return K.say('🚡 리프트가 쉬는 시간입니다. 주간 8시 30분~16시 30분, 야간 18시~22시');
     if (!(k.pass > R.clock(d))) return K.say('🎫 리프트권이 없습니다. 스키하우스 앞 안내판에서 사세요');
     place(S.P); const kind = glide ? glide.kind : k.gear?.n === d.n ? k.gear.k : ''; if (glide) { const r = S.ride; glide = null; r.stop(); }
     // the next chair that comes through the station

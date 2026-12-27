@@ -89,6 +89,7 @@ body.mb-touch:not(:has(#mb-root)) #hud :is(#where, #near) { white-space: normal;
 #ui-help .ui-binding span { color: white; font-weight: 650; }
 #ui-help .ui-binding small { color: #c2d3e6; font-size: 12.5px; line-height: 1.5; }
 #ui-help.touch .ui-binding { flex-direction: column; align-items: start; gap: 3px; }
+#ui-help .ui-binding.ui-do { flex-direction: column; align-items: start; gap: 3px; }
 body.mb-touch #ui-help:not(.touch) .ui-binding kbd { display: inline-block; white-space: normal; overflow-wrap: anywhere; }
 #ui-help .ui-group > div { margin-bottom: 6px; }
 /* PC에서는 키를 찾기 전에 분류를 펼칠 필요가 없다. 좁은 창은 열 수만 줄인다. */

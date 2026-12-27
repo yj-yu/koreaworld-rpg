@@ -77,7 +77,17 @@ async function start() {
   const shoot = async rt => { renderer.setRenderTarget(rt); renderer.render(scene, camera); return renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H); };
   // Until everything is uploaded and every pipeline exists, for both kinds of target.
   const draw = async () => { await frame(); for (const rt of [plain, smooth]) { renderer.setRenderTarget(rt); renderer.render(scene, camera); } await renderer.backend.device.queue.onSubmittedWorkDone(); };
-  const whole = async () => { do await draw(); while (pool.pending || renderer.asyncPipelines.waiting); for (let i = 0; i < 5; i++) await draw(); };
+  // waiting describes the queue at the start of a frame. A job can
+  // leave it while its GPU pipeline is still being made. Count the
+  // five warm-up frames only after both targets have settled.
+  const whole = async () => {
+    let stable = 0;
+    do {
+      await draw();
+      const { waiting, making } = renderer.asyncPipelines;
+      stable = pool.pending || waiting || making ? 0 : stable + 1;
+    } while (stable < 6);
+  };
   for (let x = -3; x < 3; x++) for (let z = -3; z < 3; z++) add(x, z);
   place([0, 0, 1.7, 0]); await whole();
   const full = () => packs.filter(p => p.pos.length || p.idx.length).length, given = [packs.length, full()];

@@ -2,7 +2,7 @@
 // At most two draws and 20,000 triangles at any hour: feeding birds and lines are never up together.
 import { SITES, feeding, lines, season, sunHours, teal } from './winter-birds-plan.js';
 import { today } from './farmland.js';
-import { moment } from './tidal-flats.js';
+import { fieldHour, moment } from './tidal-flats.js';
 
 const { hypot, max, min, ceil } = Math;
 
@@ -65,7 +65,7 @@ export function createWinterBirds(env, scene) {
         fields = createFieldBirds(env, scene, stats.fields);
       }
       const { site } = p;
-      const hour = game.hour ?? 12;
+      const hour = fieldHour(game) ?? 12;
       const sun = sunHours(site.field, moment(game));
       const storm = game.weather?.mode === 'storm';
       const dim = max(.2, 1 - .8 * (glow || 0));

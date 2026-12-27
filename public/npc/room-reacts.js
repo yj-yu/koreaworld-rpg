@@ -26,7 +26,8 @@ const SAY = {
   down: ['괜찮으세요? 정신 차려 보세요!', '사람이 쓰러졌어요!', '세상에, 못 일어나나 봐.'],
 };
 const CALL = { bus: '여보세요, 112죠? 버스에서 사람을 때리고 있어요!', train: '여보세요, 112죠? 지하철에서 사람을 때리고 있어요!', station: '여보세요, 112죠? 지하철역에서 사람을 때리고 있어요!', shop: '여보세요, 112죠? 가게에서 사람을 때리고 있어요!', hall: '여보세요, 112죠? 건물 안에서 사람을 때리고 있어요!' };
-export const LINES = [SAY.bump, SAY.sit, SAY.again, SAY.sorry, SAY.fight, SAY.down, ...Object.values(SAY.run), Object.values(SAY.staffRun), Object.values(SAY.staffFight), Object.values(CALL)].flat();
+const HELP = { bus: '여보세요, 119죠? 버스에서 사람이 쓰러졌어요!', train: '여보세요, 119죠? 지하철에서 사람이 쓰러졌어요!', station: '여보세요, 119죠? 지하철역에 사람이 쓰러져 있어요!', shop: '여보세요, 119죠? 가게에 사람이 쓰러져 있어요!', hall: '여보세요, 119죠? 건물 안에 사람이 쓰러져 있어요!' };
+export const LINES = [SAY.bump, SAY.sit, SAY.again, SAY.sorry, SAY.fight, SAY.down, ...Object.values(SAY.run), Object.values(SAY.staffRun), Object.values(SAY.staffFight), Object.values(CALL), Object.values(HELP)].flat();
 
 const COVER = { name: 'cover_head', hold: true, two: true, side: 'R', arg: {}, room: true }, FILM = { name: 'photo', hold: true, two: true, side: 'R', arg: {}, room: true }, PHONE = { name: 'call', hold: true, side: 'R', arg: {}, room: true };
 const ageOf = a => +a.npc?.age || 40;
@@ -115,12 +116,12 @@ export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 9
     const bx = r.x - P.x, bz = r.z - P.z, b = hypot(bx, bz) || 1; push(r, -bx / b, -bz / b, cl(b - .92, 0, kind === 'bus' ? .3 : .7), .3);          // from their own place, not from where the last step took them
     if ((r.beat -= dt) <= 0 && d < REACH.fist - .05) { const side = ++r.n % 2 ? 'L' : 'R'; a.act = { name: side === 'L' ? 'jab' : 'cross', two: true, side, fight: true }; r.blow = 0; r.landed = false; r.beat = .8 + .9 * one(a.hs0, r.n + 32); }
   }
-  // They lie where they fell, as in the street nobody gets up alone (life/casualties.js). No crew comes into a room yet (simplified).
-  function lie(r) { const a = r.a, bed = r.ca?.bed; a.kdT = 9; if (r.ca) a.fell = r.ca; if (bed) { a.x = bed.x; a.z = bed.z; a._gy = a.y = bed.y; a.yaw = bed.yaw; } a.sit = false; a.st = null; a.transfer = a.spoon = a.cup = a.task = a.goods = a.handAt = a.scanAt = null; a.gesture = 'none'; a.murmur = ''; a.lean = a.pq = a.nodWeight = 0; a.act = a.shv = undefined; }
+  // They lie where they fell, as in the street nobody gets up alone (life/casualties.js). In a room r.bed() says where the paramedics carry them (room-help.js).
+  function lie(r) { const a = r.a, bed = r.ca?.bed || r.bed?.(); a.kdT = 9; if (r.ca || bed) a.fell = r.ca || (r.fell ||= { bed }); if (bed) { a.x = bed.x; a.z = bed.z; a._gy = a.y = bed.y; a.yaw = bed.yaw; } a.sit = false; a.st = null; a.transfer = a.spoon = a.cup = a.task = a.goods = a.handAt = a.scanAt = null; a.gesture = 'none'; a.murmur = ''; a.lean = a.pq = a.nodWeight = 0; a.act = a.shv = undefined; }
 
   function one_(r, dt, P) {
     const { a, q } = r, s = sin(a.yaw), c = cos(a.yaw), shift = () => { a.x = r.x + r.ox * c + r.oz * s; a.z = r.z + r.oz * c - r.ox * s; };
-    if (r.away) a.ab = 1; r.x = a.x; r.z = a.z; r.yaw = a.yaw; shift(); const dx = a.x - P.x, dz = a.z - P.z, d = hypot(dx, dz) || .01, level = abs(a._gy - P.y) < 1.2 && !apart(r), closing = r.stamp === stamp - 1 && dt > 0 ? (r.d - d) / dt : 0; r.d = d; r.stamp = stamp;
+    if (r.away) a.ab = 1; q.lifted = !!(r.away || r.bed); r.x = a.x; r.z = a.z; r.yaw = a.yaw; shift(); const dx = a.x - P.x, dz = a.z - P.z, d = hypot(dx, dz) || .01, level = abs(a._gy - P.y) < 1.2 && !apart(r), closing = r.stamp === stamp - 1 && dt > 0 ? (r.d - d) / dt : 0; r.d = d; r.stamp = stamp;
     if (level && P.free && !busy(r) && closing < 9) {
       if (d < (a.sit ? FEEL.seat : FEEL.touch) && closing > max(FEEL.closing, P.speed * .5) && now - r.hitAt > 1.4) bump(r, dx / d, dz / d, closing, P.speed);
       else if (d < FEEL.near && closing > 1 && P.speed > FEEL.run) ran(r, d, dx / d, dz / d);
@@ -128,7 +129,7 @@ export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 9
     r.face = false; if (r.ph === 'fight') fight(r, dt, P, dx, dz, d);
     else if (r.ph === 'cower' && now - r.at > 4 && quiet() > 3) { clear(r); q.held = false; r.pushed = 0; look(r, 4); }
     else if (r.ph === 'film') { if (now > r.at && !a.act) a.act = FILM; if (now - r.at > 9) clear(r); }
-    if (r.call) { r.call.t += dt; if (!r.call.on) { r.call = null; if (a.act === PHONE) a.act = undefined; q.held = busy(r); } else { a.act = PHONE; if (!r.call.said && r.call.t > 1.4) { r.call.said = true; say(r, CALL[kind] || CALL.hall, 4.5); } } }
+    if (r.call) { r.call.t += dt; if (!r.call.on) { r.call = null; if (a.act === PHONE) a.act = undefined; q.held = busy(r); } else { a.act = PHONE; if (!r.call.said && r.call.t > 1.4) { r.call.said = true; say(r, r.call.line || CALL[kind] || CALL.hall, 4.5); } if (r.call.ends && r.call.t > r.call.ends) r.call.on = false; } }
     if (r.later && now > r.later.at) { if (!busy(r)) say(r, r.later.line, r.later.s); r.later = null; }
     // where they really are: beside their own place for a moment
     const k = min(1, dt * 7), on = now < r.pushed; r.ox += ((on ? r.px : 0) - r.ox) * k; r.oz += ((on ? r.pz : 0) - r.oz) * k; if (!on && abs(r.ox) + abs(r.oz) < .004) r.ox = r.oz = 0;
@@ -148,20 +149,25 @@ export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 9
     step(dt, place, pairs) {
       if (place !== kind) { api.end(); kind = place; } dt = min(dt, .1); now += dt; stamp++; const P = me();
       for (let i = 0; i < pairs.length; i += 2) { const q = pairs[i]; let r = people.get(q); if (!r) people.set(q, r = { q, a: pairs[i + 1], hp: 100, d: 0, stamp: -9, hitAt: -99, bumpAt: -99, bumps: 0, ranAt: -99, look: -1, until: -1, say: '', voice: {}, ph: '', at: 0, ox: 0, oz: 0, px: 0, pz: 0, pushed: -1, x: 0, z: 0, yaw: 0, turn: 0, head: 0, seen: -1 }); r.a = pairs[i + 1]; one_(r, dt, P); }
-      for (const [q, r] of people) if (r.stamp !== stamp) { if (r.say) hush(r); if (stamp - r.stamp > 600) { clear(r); if (r.ca) CA.drop(r.ca.key); if (r.away) r.a.ab = 0; people.delete(q); } }
+      for (const [q, r] of people) if (r.stamp !== stamp) { if (r.say) hush(r); if (stamp - r.stamp > 600) { clear(r); if (r.ca) CA.drop(r.ca.key); if (r.away) r.a.ab = 0; r.q.lifted = false; people.delete(q); } }
       // the staff speak up when the running goes on
       rushed = P.free && P.speed > FEEL.run ? rushed + dt : max(0, rushed - dt * .3);
       if (rushed > 1.6 && now - staffSaid > 14 && SAY.staffRun[kind]) for (const r of people.values()) if (staff(r) && r.stamp === stamp && !busy(r) && r.d < 12) { staffSaid = now; rushed = 0; look(r, 3); say(r, SAY.staffRun[kind], 3); break; }
     },
-    end() { for (const r of [...people.values()]) { if (r.say) hush(r); clear(r); if (r.ca) CA.drop(r.ca.key); if (r.away) r.a.ab = 0; } people.clear(); events.clear(); kind = ''; films = rushed = 0; bumped = []; },
+    end() { for (const r of [...people.values()]) { if (r.say) hush(r); clear(r); if (r.ca) CA.drop(r.ca.key); if (r.away) r.a.ab = 0; r.q.lifted = false; } people.clear(); events.clear(); kind = ''; api.help?.end(); films = rushed = 0; bumped = []; },
     get kind() { return kind; }, people,
     /** what life/fight.js can hit */
-    strikables() { const L = [], P = me(); for (const r of people.values()) if (r.stamp === stamp && !apart(r) && strikable(r) && r.d < 4) L.push({ ref: r.q, kind: 'citizen', x: r.a.x, y: r.a._gy, z: r.a.z, hit: (h, x, z) => strike(r.q, h, x, z) }); return L; },
-    says: q => !!people.get(q)?.say,
+    strikables() { const L = [], P = me(); for (const r of people.values()) if (r.stamp === stamp && !apart(r) && strikable(r) && r.d < 4) L.push({ ref: r.q, kind: 'citizen', x: r.a.x, y: r.a._gy, z: r.a.z, hit: (h, x, z) => strike(r.q, h, x, z) }); if (api.help) L.push(...api.help.strikables()); return L; },
+    says: q => !!people.get(q)?.say, spare: FEEL.spare, tell: (r, line, s) => say(r, line, s),
+    /** somebody here rings 119 for r, who lies on the floor (room-help.js) -> { done() }, or null while nobody can */
+    ring(r) {
+      const who = api.caller({ x: r.a.x, y: r.a._gy, z: r.a.z }, 40, {}); if (!who) return null; who.phone(true, HELP[kind] || HELP.hall, 6.5);
+      return { done: () => !who.ok() };
+    },
     fists: () => !!kind && !!me().free, strike,
     /** how much of a step towards (dx, dz) is left where somebody stands in the way: people squeeze past each other, nobody is ever stuck */
     ease(dx, dz) {
-      const L = hypot(dx, dz); if (!kind || !L) return 1; const P = me();
+      const L = hypot(dx, dz); if (!kind || !L) return 1; const P = me(), led = api.help?.ease(dx, dz) ?? 1; if (led < 1) return led;
       for (const r of people.values()) { if (r.stamp < stamp - 1 || r.ph === 'down' || apart(r) || !standing(r) || abs(r.a._gy - P.y) > 1.2) continue; const x = r.a.x - P.x, z = r.a.z - P.z, d = hypot(x, z); if (d < FEEL.touch && d > .12 && (x * dx + z * dz) / (d * L) > .5) return FEEL.thin; }
       return 1;
     },
@@ -175,7 +181,7 @@ export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 9
       if (!best) return null; const r = best; (c.tried ||= new Set()).add(r); let job = null;
       return { key: r.q.npc?.uuid, name: r.q.npc?.displayName || r.q.npc?.name || '', a: r.a, ok: () => !!job && r.call === job && people.get(r.q) === r && r.stamp >= stamp - 1, ready: () => !!job && job.t > 1.4,
         // they stand still until they have told it
-        phone(on) { if (on) { clear(r); look(r, 12); r.call = job = { on: true, t: 0 }; r.q.held = true; } else if (job) { job.on = false; job = null; } } };
+        phone(on, line, ends) { if (on) { clear(r); look(r, 12); r.call = job = { on: true, t: 0, line, ends }; r.q.held = true; } else if (job) { job.on = false; job = null; } } };
     },
   };
   return api;
@@ -206,16 +212,25 @@ export function createRoomHost({ st, CA, G = () => globalThis.__game, bubble, de
     Y.x = st.pos.x; Y.y = st.pos.y; Y.z = st.pos.z; Y.speed = G()?.cj?.pace || 0;
     Y.free = st.mode === 'walk' && !st.stay && !st.seat && !st.metro && !CA.of('player') && !globalThis.document?.body.classList.contains('ui-modal'); yard.step(dt, 'yard', pairs);
   }
+  // Paramedics and the police come in (room-help.js), loaded the first time somebody lies on the floor or the player is wanted inside
+  let asked = null, placed = '', came = 0; const wantedIn = () => (G()?.traffic?.wanted?.level || 0) > 0;
+  function help(dt, place) {
+    // the stars they came in with: help is loaded only once there is a reason, so it may miss the moment
+    if (place !== placed) { placed = place; came = G()?.traffic?.wanted?.level || 0; }
+    if (room.help) return room.help.step(dt, place, () => (st.metro || bus || st.seat)?.indoor?.() || null, came);
+    if (asked || !G()?.THREE || !wantedIn() && ![...room.people.values()].some(r => r.ph === 'down')) return;
+    asked = import('./room-help.js').then(m => { globalThis.__koopRoomHelp = room.help = m.createHelp({ room, st, P: () => P, G }); }).catch(e => console.warn('[room-help]', e));
+  }
   const call = (p, see, c) => c.kind === 'assault' ? room.caller(st.pos, see, c) : bus ? find(p, see, c) : null;
   /** metro: the visitors of a station or a train. indoors: a room that is all there is to see (shop, hall). Neither: the street, or a bus on it */
   room.frame = (dt, metro, indoors, pairs, open = false) => {
     const g = G(), trip = g?.traffic?.busTrip, was = bus; bus = !metro && !indoors && trip?.cabinInside && trip.spot ? trip : null;
     const place = metro ? st.metro?.ride ? 'train' : 'station' : bus ? 'bus' : indoors && pairs.length && pairs[0].inside !== 'home' ? st.home ? 'hall' : 'shop' : '';
-    if (!place) { if (room.kind) room.end(); if (open) outside(dt, pairs); else if (yard.kind) yard.end(); return; }
+    if (!place) { placed = ''; if (room.kind) room.end(); if (room.help?.busy) room.help.street(dt); if (open) outside(dt, pairs); else if (yard.kind) yard.end(); return; }
     if (yard.kind) yard.end();
     P.x = st.pos.x; P.y = st.pos.y; P.z = st.pos.z; P.free = onFeet();
     if (bus) { const { x, z } = bus.spot; P.speed = was === bus && dt > 0 ? P.speed + (hypot(x - bx, z - bz) / dt - P.speed) * min(1, dt * 12) : 0; bx = x; bz = z; } else P.speed = g?.cj?.pace || 0;
-    room.step(dt, place, pairs); witness.watch(call);
+    room.step(dt, place, pairs); help(dt, place); witness.watch(call);
   };
   return room;
 }

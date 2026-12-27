@@ -1,97 +1,26 @@
 // 천안 태조산 각원사 남북통일기원 청동대불. 좌대 포함 15m, 귀 1.75m.
 // 서쪽 참배로 축과 대좌 중심은 항공사진, 옷깃과 수인은 앞뒤 사진에서 추정했다.
 // 정면에서 보는 오른쪽이 +u, 참배로 쪽이 +v다.
+import { ring, rimSamples, sculpture } from './sculpture.js';
+
 const angle = .334, fx = -Math.cos(angle), fz = Math.sin(angle);
 const { PI, sin, cos, hypot, max, min } = Math, tau = 2 * PI;
-const world = (x,z,u,v) => [x+u*fz+v*fx, z-u*fx+v*fz];
 const rim = 5.64;
 const stone=0xccc9c5, ash=0xb5b4b1, shade=0x94958f;
 const robe=0x647362, edge=0x73816b, skin=0x6b7866, dark=0x374336, lip=0x596651;
-const ring = (n, point) => Array.from({length:n}, (_,i) => point(i*tau/n, i));
-export function samples({ x,z }) {
-  return [[x,z], ...ring(16, a => world(x,z,rim*sin(a),rim*cos(a)))];
+export function samples(site) {
+  return rimSamples(site,fx,fz,rim);
 }
 
 export function build({ THREE,x,z,height }) {
   const ground = samples({x,z}).map(p=>height(...p));
   const base = max(ground[0], max(...ground)-.38);
-  const P=[], N=[], C=[], I=[], solids=[], palette=new Map();
-
-  function vertex([u,y,v], color, light=1) {
-    const j=P.length/3;
-    P.push(u*fz+v*fx,y,-u*fx+v*fz);
-    let k=palette.get(color);
-    if (!k) palette.set(color,k=new THREE.Color(color));
-    // 청동의 볼록한 곳에 남은 산화층의 작은 색 차이.
-    const t=color===robe||color===skin ? .045*sin(7*u-5*v+23*y)*cos(15*u+19*v):0;
-    C.push(Math.round(k.r*(light+t)*255),Math.round(k.g*light*255),Math.round(k.b*(light-t)*255));
-    return j;
-  }
-  function strip(rows, color, close=true) {
-    let prev;
-    for (const row of rows) {
-      const ids=row.map(([u,y,v,light])=>vertex([u,y,v],color,light));
-      if (prev) for (let i=0;i<ids.length-(close?0:1);i++) {
-        const k=(i+1)%ids.length;
-        I.push(prev[i],prev[k],ids[k],prev[i],ids[k],ids[i]);
-      }
-      prev=ids;
-    }
-    return prev;
-  }
-  // 단면 위아래를 같은 정점으로 이어 법선이 무릎과 어깨 굴곡을 따른다.
-  function loft(n, rows, color) {
-    strip(rows.map(([y,w,d,z=0,x=0,l=1])=>ring(n,a=>[x+w*sin(a),y,z+d*cos(a),l])),color);
-  }
-  function frame(path,i,normal) {
-    const a=path[max(0,i-1)], b=path[min(path.length-1,i+1)];
-    const t=new THREE.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]).normalize();
-    const r=new THREE.Vector3().crossVectors(t,normal).normalize();
-    normal.crossVectors(r,t);
-    const p=path[i];
-    return (v,h,l=1)=>[p[0]+v*r.x+h*normal.x,p[1]+v*r.y+h*normal.y,p[2]+v*r.z+h*normal.z,l];
-  }
-  function tube(path,w,color,n=6,ratio=1,cap=false) {
-    const front=new THREE.Vector3(0,0,1);
-    const end=strip(path.map((p,i)=>{
-      const R=p[3]??w, at=frame(path,i,front);
-      return ring(n,a=>at(R*sin(a),ratio*R*cos(a),p[4]));
-    }),color);
-    if(cap) for(let i=1;i<n-1;i++) I.push(end[0],end[i],end[i+1]);
-  }
-  // 옷주름의 얕은 윗면과 아래로 접히는 모서리를 한 띠로 만든다.
-  function fold(path,w,h,color=robe) {
-    strip(path.map((p,i)=>{
-      const at=frame(path,i,new THREE.Vector3(sin(p[3]||0),0,cos(p[3]||0)));
-      const k=p[4]??(i===0||i===path.length-1 ? .15:1);
-      return [at(-w*k,-.048,.81),at(0,h*k,1.06),at(w*k*.24,h*k*.94,1.1),at(w*k*.47,-.06,.56)];
-    }),color,false);
-  }
-  function solid(rx,rz,y0,y1,x0=0,z0=0) {
-    const pts=ring(32,a=>world(x,z,x0-rx*sin(a),z0+rz*cos(a)));
-    const X=pts.map(p=>p[0]), Z=pts.map(p=>p[1]);
-    solids.push({x0:min(...X),x1:max(...X),z0:min(...Z),z1:max(...Z),bottom:base+y0,top:base+y1,pts});
-  }
-  const S={strip,loft,tube,fold,vertex,I,solid,rigid:(j,u,h,v)=>N.push(j,u,h,v)};
+  const S=sculpture({ THREE,x,z,base,fx,fz,robe,skin,grain:.045,sides:32 });
   pedestal(S,min(...ground)-base-.25);
   figure(S);
   head(S);
   hands(S);
-  const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(P),3));
-  g.setAttribute('color',new THREE.BufferAttribute(new Uint8Array(C),3,true));
-  g.setIndex(new THREE.BufferAttribute(new Uint16Array(I),1));
-  g.computeVertexNormals();
-  const n=g.attributes.normal.array;
-  for (let i=0;i<N.length;i+=4) {
-    const j=N[i]*3,u=N[i+1],y=N[i+2],v=N[i+3];
-    n[j]=u*fz+v*fx; n[j+1]=y; n[j+2]=-u*fx+v*fz;
-  }
-  g.setAttribute('normal',new THREE.BufferAttribute(Int8Array.from(n,v=>Math.round(v*127)),3,true));
-  g.computeBoundingSphere();
-  const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.78}));
-  mesh.position.set(x,base,z);
-  return {mesh,solids};
+  return S.finish();
 }
 
 // 연화대좌의 복련과 앙련. 아래쪽 두꺼운 석재는 비탈에서만 드러난다.
