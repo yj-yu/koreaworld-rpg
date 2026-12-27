@@ -85,7 +85,7 @@ export function skeletonView(THREE, root, bones, list) {
 // What both kinds of body share: clip, gestures, seat, gaze and face. body: { bones, list, leg, bodyY, look, marks }
 export function createDriver(bank, look, seed) {
   if (typeof seed !== 'number') seed = hash(seed); // names and ids too, or everybody would move in step
-  const mind = createMind(bank, look, seed), acts = createActor(), size = look.scale || 1; let poser = null, talk = 0, seat = 0, last = null, k = 1, lastPhase = 0, gaze = null, sitting = null;
+  const mind = createMind(bank, look, seed), acts = createActor(), size = look.scale || 1, gaze = [0, 0]; let poser = null, talk = 0, seat = 0, last = null, k = 1, lastPhase = 0, sitting = null;
   // hands in the pockets while such a clip plays, unless that hand has something else to do
   const pockets = (lap, list) => {
     const was = last && k < 1 && inPockets(last.name) ? 1 - k : 0, w = (inPockets(mind.clip?.name) ? k : 0) + was; if (w < .002) return list;
@@ -102,11 +102,15 @@ export function createDriver(bank, look, seed) {
       if (/^wave$/i.test(move || '')) { if (!acts.playing('wave')) acts.start('wave'); }
       const on = seated(c), t = c?.transfer; if (on) sitting = { height: c.st.seatHeight / size, table: c.st.table ? c.st.table / size : undefined }; else if (t?.stand < 1 && t.height > 0) sitting = { height: t.height / size };
       seat = !on && t?.stand < 1 ? 1 - t.stand : Math.max(0, Math.min(1, seat + (on ? dt : -dt) * 3));          // getting up from a chair follows the chair's own clock
-      gaze = [(c?.hdY || 0) + (c?.eyeYaw || 0) * .3, c?.chatGaze?.head || 0]; talk = ease(talk, line ? 1 : 0, dt * 8);
+      gaze[0] = (c?.hdY || 0) + (c?.eyeYaw || 0) * .3;
+      // The player's head is already animated. A conversation partner
+      // receives a target pitch (different heights, stairs), not a pose.
+      gaze[1] = c?.chatGaze?.head ?? ease(gaze[1], c?.chatGaze?.pitch || 0, dt * 7);
+      talk = ease(talk, line ? 1 : 0, dt * 8);
     },
     // puts the pose on the bones. played: levels.js has already done the clip.
     pose(body, dt, played = false) {
-      poser ||= createPoser(bank, body); const s = { look: Math.abs(gaze?.[0] || 0) + Math.abs(gaze?.[1] || 0) > .01 ? gaze : null, seat: seat > .01 && sitting ? { ...sitting, k: seat } : null };
+      poser ||= createPoser(bank, body); const s = { look: Math.abs(gaze[0]) + Math.abs(gaze[1]) > .01 ? gaze : null, seat: seat > .01 && sitting ? { ...sitting, k: seat } : null };
       if (!played) Object.assign(s, { clip: mind.clip, phase: mind.phase, from: last && k < 1 ? { clip: last, phase: lastPhase, k } : null });
       const r = poser.apply(s, pockets(body.lap, acts.step(dt))), mood = {}; for (const n of ['smile', 'open', 'round', 'frown', 'sad', 'brows', 'blink']) mood[n] = (look.mood?.[n] || 0) + (r.mood[n] || 0); mood.talk = Math.max(talk, r.mood.talk || 0); return mood;
     },

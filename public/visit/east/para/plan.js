@@ -20,8 +20,8 @@ const { sin, cos, hypot, min, max, exp, atan2, PI } = Math;
 /** can one fly now? hour 0..24; wet: rain or snow; storm */
 export const flying = (hour, wet, storm) => !wet && !storm && hour >= OPEN && hour < CLOSE;
 /** speed through the air and sink in still air for a hand on the controls: pedal -1 (both brakes) .. 0 (hands up) .. 1 (speed bar) */
-export function polar(pedal) {
-  const p = max(-1, min(1, pedal)), W = WING;
+export function polar(pedal, W = WING) {
+  const p = max(-1, min(1, pedal));
   return p < 0 ? { v: W.trim + (W.trim - W.slow) * p, sink: W.sinkTrim + (W.sinkSlow - W.sinkTrim) * -p } : { v: W.trim + (W.fast - W.trim) * p, sink: W.sinkTrim + (W.sinkFast - W.sinkTrim) * p };
 }
 /** the air at a place: wind along the ground (wx, wz) and how fast it rises (up). wind: { x, z } m/s; ground(x, z) height; y of the wing */
@@ -29,14 +29,14 @@ export function air(wind, ground, x, y, z, out = {}) {
   const E = 40, gx = (ground(x + E, z) - ground(x - E, z)) / (2 * E), gz = (ground(x, z + E) - ground(x, z - E)) / (2 * E), agl = max(0, y - ground(x, z));
   out.wx = wind.x; out.wz = wind.z; out.up = max(-2, min(3, (wind.x * gx + wind.z * gz) * 1.15)) * exp(-agl / 130); return out;
 }
-/** a wing in the air. ground(x, z); wind { x, z }; run: seconds of the running take off, in which the feet stay just over the slope. o.step(dt, steer -1..1 (1 turns left), pedal -1..1) until o.landed */
-export function createFlight(x, y, z, yaw, ground, wind, run = 0) {
+/** a wing in the air. ground(x, z); wind { x, z }; run: seconds of the running take off, in which the feet stay just over the slope; W: another wing (a parachute); vs0: how fast it falls at the start. o.step(dt, steer -1..1 (1 turns left), pedal -1..1) until o.landed */
+export function createFlight(x, y, z, yaw, ground, wind, run = 0, W = WING, vs0 = -W.sinkTrim) {
   const a = {}, o = {
-    x, y, z, yaw, bank: 0, v: WING.trim, vs: -WING.sinkTrim, lift: 0, t: 0, far: 0, top: y, y0: y, gain: 0, agl: 0, speed: WING.trim, landed: false, rough: false, flare: 0,
+    x, y, z, yaw, bank: 0, v: W.trim, vs: vs0, lift: 0, t: 0, far: 0, top: y, y0: y, gain: 0, agl: 0, speed: W.trim, landed: false, rough: false, flare: 0,
     step(dt, steer = 0, pedal = 0) {
       if (o.landed) return o; dt = min(dt, 0.05); o.t += dt;
-      const P = polar(pedal); o.v += (P.v - o.v) * min(1, dt * 1.6);
-      o.bank += (max(-1, min(1, steer)) * WING.bankMax - o.bank) * min(1, dt * 2.2); o.yaw += o.bank / WING.bankMax * WING.turn * dt;
+      const P = polar(pedal, W); o.v += (P.v - o.v) * min(1, dt * 1.6);
+      o.bank += (max(-1, min(1, steer)) * W.bankMax - o.bank) * min(1, dt * 2.2); o.yaw += o.bank / W.bankMax * W.turn * dt;
       // both brakes pulled hard close to the ground: the flare trades speed for a moment of less sink
       o.flare = pedal < -0.6 && o.agl < 6 ? min(1, o.flare + dt * 1.4) : max(0, o.flare - dt);
       air(wind, ground, o.x, o.y, o.z, a); o.lift = a.up;

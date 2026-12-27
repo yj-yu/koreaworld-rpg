@@ -21,7 +21,9 @@ const tx = Math.floor(DS1[0] / 1000), tz = Math.floor(DS1[1] / 1000);
 const SEAM = [(tx + 1) * 1000, DS1[1] + 150], HILL = [DS1[0] - 450, DS1[1] + 520];
 const HALL = xz(36.3504, 127.3845);
 const DURYU = (l => xz(l.lat, l.lon))(WORLD_STATIC.heroLandmarks.find(l => l.id === 'daegu-83-tower'));
-const bumps = [[...HALL, 75, 27], [...DURYU, 75, 60], [...DS1, 45, 30], [...SEAM, 40, 20], [...YONG, 45, 30]];
+// Seomyeon in Busan, beside a 427 m mountain: the overview is not flat, the towers of the block explain the mound (EDGE: a mound over a tile edge there)
+const SEO = xz(35.1565, 129.0564), EDGE = [184000, 267300];
+const bumps = [[...SEO, 75, 25], [...EDGE, 45, 20], [...HALL, 75, 27], [...DURYU, 75, 60], [...DS1, 45, 30], [...SEAM, 40, 20], [...YONG, 45, 30]];
 const ground = (x, z) => {
   let h = 50;
   for (const [bx, bz, r, a] of bumps) { const d = Math.hypot(x - bx, z - bz); if (d < r) h += a * .5 * (1 + Math.cos(Math.PI * d / r)); }
@@ -87,6 +89,19 @@ const relief = (t, x, z, r) => { let lo = 1e9, hi = -1e9; for (let dz = -r; dz <
   const t = await tile(Math.floor(YONG[0] / 1000), Math.floor(YONG[1] / 1000)), h = hAt(t, ...YONG);
   assert.ok(h > ground(...YONG) - 1, `Yongdusan mound kept: ${h.toFixed(1)} vs ${ground(...YONG).toFixed(1)}`);
   console.log(`[PASS] 4. Busan Yongdusan (hilly overview) keeps the same mound (${h.toFixed(1)} m)`);
+}
+// 4a. ... but a mound that the buildings on it explain is cut there too, alike in both tiles of an edge
+{
+  const at = async (x, z, a = Math.floor(x / 1000)) => hAt(await tile(a, Math.floor(z / 1000)), x, z), r10 = v => Math.round(v / 10) * 10;
+  const h = await at(r10(SEO[0]), r10(SEO[1])); let worst = 0;
+  assert.ok(h < 56, `Seomyeon tower mound cut: ${h.toFixed(1)} m (ground 50 m, mound top 75 m)`);
+  for (let dz = -60; dz <= 60; dz += 10) worst = Math.max(worst, Math.abs(await at(EDGE[0], EDGE[1] + dz, 183) - await at(EDGE[0], EDGE[1] + dz, 184)));
+  assert.ok(await at(...EDGE) < ground(...EDGE) - 3 && worst < .01, `cut alike over the tile edge: ${(await at(...EDGE)).toFixed(1)} m, worst ${worst.toFixed(3)} m`);
+  // the same mound with no buildings on it is a knoll; low houses explain a metre or two
+  const box = (x, z, w, h) => ({ pts: [x - w, z - w, x + w, z - w, x + w, z + w, x - w, z + w], x0: x - w, x1: x + w, z0: z - w, z1: z + w, h }), m = b => Math.max(...KS.massCut(b, 21, 10, 0, 0));
+  assert.equal(m([]), 0); assert.ok(m([box(100, 100, 25, 120)]) > 20);
+  assert.ok(m(Array.from({ length: 100 }, (_, k) => box(k % 10 * 20 + 10, Math.floor(k / 10) * 20 + 10, 6, 6))) < 2, 'low houses do not level a hill');
+  console.log(`[PASS] 4a. Seomyeon tower mound 75 m cut to ${h.toFixed(1)} m, tiles agree within ${worst.toFixed(4)} m, no buildings no cut`);
 }
 // 4b. Daejeon City Hall: the mound of the tower is cut on the park cells beside it too
 {

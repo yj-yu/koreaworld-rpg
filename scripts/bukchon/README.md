@@ -45,7 +45,7 @@ The files are in `data/palaces/bukchon/`. They hold estimates, made from outline
 
 `walls`: `[{ "line": [[lat, lon], ...], "h": 1.9, "base": "sago", "top": "plaster" }]`, tiled walls that climb with the ground.
 `unseen`: `{ "under": 6, "fine": 15 }`, metres from the nearest lane beyond which the undersides of eaves, and all fine parts, are left out to save memory.
-`relief`: `true` gives every house of the area light real depth near the camera: posts, rails, door and window frames, the stone foot and every second rafter, only within `unseen.under` of a lane. In narrow alleys set `reach` too (24 m in `ikseon.json`: up to 18,600 more triangles in view, 1.5 MB more file) and count the 20,000 limit of a PR.
+`relief`: `true` gives every house of the area light real depth near the camera: posts, rails, door and window frames, the stone foot and every second rafter, only within `unseen.under` of a lane. In narrow alleys set `reach` too (24 m in `ikseon.json`: up to 18,600 more triangles in view, 1.5 MB more file) and count the 20,000 limit of a PR. A house can set `relief` itself (`false` keeps it flat); `full` houses keep their own depth.
 `openBack`: metres from the edge of the nearest lane beyond which yards have no wall. Saves a quarter of the walls in a new village.
 `gates`: `[{ "at": [lat, lon], "heading": 180, "kind": "pyeong", "w": 1.8 }]`. `heading` is the way the gate looks, 180 is south.
 

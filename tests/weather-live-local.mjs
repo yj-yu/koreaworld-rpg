@@ -11,6 +11,25 @@ import { createWeatherSystem, liveMode, dustBad, WEATHER_LABELS } from '../src/w
 globalThis.document ??= { createElement: () => ({ width: 64, height: 64, getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) };
 const O = { lat: 37.5665, lon: 126.978, kx: 88200, kz: 111000 };
 const at = (la, lo) => new THREE.Vector3((lo - O.lon) * O.kx, 0, (O.lat - la) * O.kz);
+// The wind still moves rain, trees and flags. No camera-relative streaks,
+// including after a change of weather or a jump to a different altitude.
+{
+  const scene = new THREE.Scene(), W = createWeatherSystem({ scene, origin: O, autoFetch: false });
+  const sky = at(37.5418, 126.9735);
+  const clearSky = () => W.root.traverse(o => assert.ok(!o.isLine, 'wind must have no line buffer, even hidden'));
+  clearSky();
+  for (const mode of ['wind', 'clear', 'wind']) {
+    assert.equal(W.setWeather(mode, true), mode);
+    for (const h of [4, 36, 500]) {
+      sky.y = h; W.update(1 / 60, sky, 'noon');
+      const v = W.getWindVector(sky.x, sky.y, sky.z);
+      assert.ok(Number.isFinite(v.y) && Math.hypot(v.x, v.z) > 0);
+      clearSky();
+    }
+  }
+  W.dispose();
+  assert.equal(scene.children.length, 0);
+}
 const calls = [], NOW = { v: { rain: 0, snowfall: 0, weather_code: 0, temperature_2m: 3, wind_speed_10m: 2, wind_direction_10m: 0 } };
 const AIR = { v: { pm2_5: 12, pm10: 30 } };
 globalThis.fetch = async url => { if (/marine-api/.test(url)) return { ok: true, json: async () => ({ current: { sea_surface_temperature: 14.2, wave_height: .6 } }) }; if (/air-quality/.test(url)) return { ok: true, json: async () => ({ current: AIR.v }) }; calls.push(String(url)); return { ok: true, json: async () => ({ current: NOW.v }) }; };
@@ -47,6 +66,19 @@ assert.equal(liveMode({ weather_code: 73 }), 'snow');
 assert.equal(liveMode({ weather_code: 81 }), 'rain');
 assert.equal(liveMode({ weather_code: 45 }), 'haze');
 assert.equal(liveMode({ weather_code: 0, wind_speed_10m: 10 }), 'wind');
+{
+  const current = NOW.v;
+  NOW.v = { ...current, rain: 0, snowfall: 0, weather_code: 0, wind_speed_10m: 13, wind_direction_10m: 90 };
+  const strong = createWeatherSystem({ scene: new THREE.Scene(), origin: O, autoFetch: true });
+  await flush();
+  assert.equal(strong.mode, 'wind');
+  assert.equal(strong.liveData.windSpeedMs, 13);
+  strong.update(1 / 60, busan, 'noon');
+  assert.ok(strong.getWindVector(busan.x, 0, busan.z).x < -12);
+  strong.root.traverse(o => assert.ok(!o.isLine));
+  strong.dispose();
+  NOW.v = current;
+}
 assert.equal(liveMode({ weather_code: 2 }), 'clear');
 for (const k in WEATHER_LABELS) assert.ok(!/서울/.test(WEATHER_LABELS[k]), k);
 // 미세먼지 나쁨 이상이면 맑은 날도 haze, 값은 liveData에

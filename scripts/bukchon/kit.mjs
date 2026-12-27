@@ -303,7 +303,7 @@ export const HW = 2.35, LOW = 1;
  * style: 'street' (stone or brick to 1 m, plaster and a high window above), 'court' (glazed and latticed doors),
  *        'shop' (wide glass), 'plain' (plaster only, for sides nobody sees).
  */
-export function side(M, F, a, b, out, y, { style = 'street', base = 'sago', seed = 0, hw = HW, full = false }) {
+export function side(M, F, a, b, out, y, { style = 'street', base = 'sago', seed = 0, hw = HW, full = false, ground = y }) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .12) return;
   const m0 = (seed % 7) * .5, P = k => [a[0] + (b[0] - a[0]) * k / L, a[1] + (b[1] - a[1]) * k / L], top = y + hw;
   // Whole bays: the picture is stretched a little so that a post stands on each corner.
@@ -317,10 +317,10 @@ export function side(M, F, a, b, out, y, { style = 'street', base = 'sago', seed
     run(s0, s1, (p, q, o) => {
       wall(M, F, p, q, y + LOW, top, out, 'street', o); if (!full) return;
       const light = full === 'light', t = light ? .05 : .07, w = light ? .09 : .13; raised(M, F, p, q, y + LOW, top, out, 'street', o, light);
-      // The stone foot stands proud of the plaster between posts that go down to the floor
+      // The stone foot stands proud of the plaster between posts that go down to the floor, or to `ground` where a slope leaves the floor high
       const was = M.fine, l = Math.hypot(q[0] - p[0], q[1] - p[1]), d = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], n = Math.max(1, Math.round(l / 2)); M.fine = true;
       slab(M, F, [p[0] - d[0] * t, p[1] - d[1] * t], [q[0] + d[0] * t, q[1] + d[1] * t], y, y + LOW, out, t, base === 'plain' ? null : [at(base, m0, 0), at(base, m0 + l, 0), at(base, m0 + l, 1), at(base, m0, 1)], base === 'plain' ? 0xe4ddcd : COL.stone, base === 'plain' ? 0xe4ddcd : COL.white, 'b');
-      for (let i = 0; i <= n; i++) { const c = l * i / n, e = i === 0 ? [-w, .08] : i === n ? [-.08, w] : [-.08, .08]; slab(M, F, [p[0] + d[0] * (c + e[0]), p[1] + d[1] * (c + e[0])], [p[0] + d[0] * (c + e[1]), p[1] + d[1] * (c + e[1])], y, y + LOW, out, w, null, COL.wood, COL.wood, 'tb'); }
+      for (let i = 0; i <= n; i++) { const c = l * i / n, e = i === 0 ? [-w, .08] : i === n ? [-.08, w] : [-.08, .08]; slab(M, F, [p[0] + d[0] * (c + e[0]), p[1] + d[1] * (c + e[0])], [p[0] + d[0] * (c + e[1]), p[1] + d[1] * (c + e[1])], ground, y + LOW, out, w, null, COL.wood, COL.wood, 'tb'); }
       M.fine = was;
     });
   };

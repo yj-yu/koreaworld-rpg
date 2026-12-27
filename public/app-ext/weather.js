@@ -1,5 +1,5 @@
 // 번들 밖 모듈(public/app-ext, src/lazy-entry.js 가 URL로 불러 make(의존성)을 부름; node 테스트,스크립트는 src 의 같은 이름 파일이 같은 make 를 불러 같은 이름으로 내보냄)
-// 실시간 기상(플레이어가 있는 곳, 전국), 미세먼지, 강우/강설 & 한강,산악 바람길(서울) 시각화 시스템
+// 실시간 기상(플레이어가 있는 곳, 전국), 미세먼지, 강우/강설, 강과 산 주변의 풍향과 풍속
 // 실황: Open-Meteo 현재값과 미세먼지(PM2.5, PM10, 나쁨 이상이면 haze)를 플레이어 위치(0.1도 격자, 약 10 km)에서 받는다. 15분마다, 또는 25 km 넘게 옮기면 다시 받는다.
 //   전에는 서울 시청 한 점만 받아서 부산, 제주에 있어도 서울 날씨였다. 다른 모듈(계절 장면, 특보, 쌍둥이, 플레이어)이
 //   날씨를 바꿔 두었으면 실황은 그 위에 덮지 않고 값(기온, 바람)만 고친다.
@@ -366,9 +366,7 @@ const WEATHER_LABELS = {
 };
 
 const M_FLOWS = [[37.445, 126.964, .048, 4.6], [37.6585, 126.978, .062, 5.2], [37.5512, 126.9882, .026, 3.4]];
-const N = 850, _sw = { x: 0, y: 0, z: 0 }, _cw = { x: 0, y: 0, z: 0 };
-const wrap = (v, s) => v > s ? v - s * 2 : v < -s ? v + s * 2 : v;
-const rnd = s => (Math.random() - .5) * s;
+const _sw = { x: 0, y: 0, z: 0 }, _cw = { x: 0, y: 0, z: 0 };
 
 // Open-Meteo 현재값 -> 날씨 모드 (WMO 날씨 코드)
 // 미세먼지 '나쁨' 이상 (환경부 예보 등급: 초미세먼지 PM2.5 36 이상, 미세먼지 PM10 81 이상, ㎍/㎥)이면 맑은 날도 뿌옇게(haze)
@@ -448,7 +446,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
   let flash = 0, flashAge = 9, flashNext = 3;
   const noFlash = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   const FLASH = [[.07, 1], [.15, .2], [.23, .65], [.3, .15]];
-  let cloudO = 0, dustO = 0, nT = 0, curOrigin = origin || SEOUL_ORIGIN, modeIdx = 0, mode = WEATHER_MODES[0], elapsed = 0, wet = 0, snow = 0, snowCover = 0, wetCover = 0, frost = 0;
+  let cloudO = 0, dustO = 0, nT = 0, curOrigin = origin || SEOUL_ORIGIN, modeIdx = 0, mode = WEATHER_MODES[0], wet = 0, snow = 0, snowCover = 0, wetCover = 0, frost = 0;
   const liveData = { source: 'kma-normal', tempC: normalTempC(), windSpeedMs: 3.6, windDirDeg: 285, weatherCode: 0, updatedAt: 0 };
   const root = new THREE.Group(); root.name = 'seoul-weather-system'; scene.add(root);
   // 무지개: 비가 막 그친 뒤(땅 물기 wetCover가 아직 많고) 하늘이 개었고 해 고도가 42도 아래일 때, 해 반대쪽(태양 반대점) 둘레 40.6~42.4도에
@@ -468,17 +466,6 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
   // 무지개 세기 목표(0~1): 해 고도 sinAlt, 땅 물기 wc(비 그친 뒤 .8에서 줄어듦), 구름 덮임 co, 지금 날씨 모드
   const rainbowOn = (sinAlt, wc, co, m) => m !== 'rain' && m !== 'snow' && m !== 'haze' && wc > .5 && co < .45 && sinAlt > .035 && sinAlt < Math.sin(RB_OUT * Math.PI / 180) ? 1 : 0;
 
-  const lPos = new Float32Array(N * 6), lCol = new Float32Array(N * 8), pts = new Float32Array(N * 4);
-  for (let i = 0; i < N; i++) {
-    const o = i * 4;
-    pts[o] = rnd(220); pts[o + 1] = Math.random() * 90; pts[o + 2] = rnd(220); pts[o + 3] = Math.random();
-  }
-  const mkAttr = arr => new THREE.BufferAttribute(arr, 3).setUsage(THREE.DynamicDrawUsage);
-  const lPA = mkAttr(lPos), lCA = new THREE.BufferAttribute(lCol, 4).setUsage(THREE.DynamicDrawUsage);
-  const lineGeo = new THREE.BufferGeometry(); lineGeo.setAttribute('position', lPA); lineGeo.setAttribute('color', lCA);
-  const lineMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .85, depthWrite: false });
-  const lineMesh = new THREE.LineSegments(lineGeo, lineMat);
-  lineMesh.frustumCulled = lineMesh.visible = false; lineMesh.renderOrder = 4; root.add(lineMesh);
   // 비와 눈은 app-ext/precip.js(정점 셰이더): 처음 내릴 때만 받아서 만든다. 맑으면 받지도 그리지도 않음
   let precip = null, precipP = null;
   const pRain = { k: 0, amt: 0 }, pSnow = { k: 0, amt: 0 };
@@ -528,7 +515,6 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
     const idx = WEATHER_MODES.indexOf(nextMode);
     if (idx < 0) return mode;
     modeIdx = idx; mode = WEATHER_MODES[idx]; foggy = denseFog;
-    lineMesh.visible = mode === 'wind';
     if (instant) { snowAge = 0; ground.wet = +(mode === 'rain'); ground.lying = +(mode === 'snow'); air = Infinity; airNow = true; if (mode === 'haze') { cloudO = foggy ? .9 : 0; dustO = foggy ? 0 : .45; } sync(1); }
     if (!silent) onToast?.(WEATHER_LABELS[mode]);
     return mode;
@@ -608,7 +594,6 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
   if (liveOn) liveTick(null, true);
 
   function update(dt, focusPos, todId = 'noon') {
-    elapsed += dt;
     if (mode === 'rain' && (autoMode !== null && mode === autoMode && liveData.weatherCode >= 95 || climThunder(climOn, liveData.precipMm)) && !noFlash()) { if ((flashNext -= dt) <= 0) { flashAge = 0; flashNext = 8 + Math.random() * 17; } }
     flashAge += dt; flash = flashAge < .3 ? FLASH.find(f => flashAge < f[0])?.[1] ?? 0 : 0;
     if ((nT -= dt) < 0) { nT = 10; const gh = globalThis.__game?.clockH?.(); if (gh >= 0) liveData.tempC = liveData.live ? Math.round((liveTempAt(liveData.tempLive, gh) - liveLapse(focusPos?.y)) * 10) / 10 : normalTempC(Date.now(), gh, focusPos ? llOf(focusPos)[0] : curOrigin.lat, climOn && (mode === 'rain' || mode === 'snow') ? WET_DAMP : climOn ? skyAmp(Date.now(), ...(focusPos ? llOf(focusPos) : [curOrigin.lat, curOrigin.lon])) : 1, focusPos ? llOf(focusPos)[1] : curOrigin.lon, focusPos?.y, climOn && mode !== 'rain' && mode !== 'snow' ? dryUp(Date.now(), ...(focusPos ? llOf(focusPos) : [curOrigin.lat, curOrigin.lon])) : 1) + (climOn ? climAnom() + wetShift(Date.now(), ...(focusPos ? llOf(focusPos) : [curOrigin.lat, curOrigin.lon]), !!rainBlock(Date.now(), climDays(...(focusPos ? llOf(focusPos) : [curOrigin.lat, curOrigin.lon])))) : 0); if (climOn) { const w = climWind(Date.now(), gh, mode === 'rain' || mode === 'snow', true, hereLL[0]); liveData.windSpeedMs = w.s; liveData.windDirDeg = w.d; const cd = climDays(hereLL[0], hereLL[1]), cr = climRainMm(Date.now(), cd, climMm(hereLL[0], hereLL[1])); liveData.precipMm = mode === 'rain' ? cr : null; liveData.snowCm = mode === 'snow' ? (wetAt(Date.now(), cd) ? Math.round(cr * snowK0(cd) * 10) / 10 : FLURRY_MM) : null; const pm = climPm(Date.now(), hereLL[0], mode === 'rain' || mode === 'snow'); liveData.pm25 = pm.pm25; liveData.pm10 = pm.pm10; liveData.o3 = null; /* 평년 날씨의 비상저감조치 날: 오늘 PM2.5가 75 넘거나, 오늘과 어제 모두 50 넘음(예보가 맞았다고 봄) */ const pmY = climPm(Date.now() - 864e5, hereLL[0]).pm25, pmT = climPm(Date.now(), hereLL[0]).pm25; if (pmT > 75 || pmT > 50 && pmY > 50) liveData.planDay = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10); } } // 평년 추정 기온도 게임 시각과 위도를 따른다. 실황(tempLive)은 게임 시각만큼 하루 곡선으로 옮긴다(tempC, 추정)
@@ -669,25 +654,6 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
       if (rbMesh.visible) { rbMesh.position.set(cx - _rbS.x * RB_D, cy - _rbS.y * RB_D, cz - _rbS.z * RB_D); rbMesh.lookAt(cx, cy, cz); rbMat.uniforms.uA.value = rbK; rbMat.uniforms.uY.value = cy - 2; }
     }
     if (mode === 'rain' || mode === 'snow' || precip?.on) drawPrecip(dt, cx, cy, cz);
-    if (mode === 'wind') {
-      const span = 190;
-      for (let i = 0; i < N; i++) {
-        const p = i * 4, v = i * 6;
-        let ox = pts[p], oy = pts[p + 1], oz = pts[p + 2], x0, y0, z0, dx, dy, dz;
-        getWindVector(cx + ox, Math.max(4, cy + oy - 12), cz + oz, _cw);
-        const spd = Math.hypot(_cw.x, _cw.z) || 1, ts = 1.65 + Math.min(2.2, spd * .22), w = Math.min(1, spd / 9.5);
-        ox = wrap(ox + _cw.x * 2.8 * dt, span); oz = wrap(oz + _cw.z * 2.8 * dt, span);
-        oy += (_cw.y + Math.sin(elapsed * 1.6 + pts[p + 3] * 6.28) * .35) * dt;
-        if (oy > 105) oy = 6; else if (oy < 4) oy = 100;
-        x0 = cx + ox; y0 = Math.max(3, cy + oy - 12); z0 = cz + oz; dx = _cw.x * ts; dy = _cw.y * ts; dz = _cw.z * ts;
-        const c = i * 8;
-        lCol[c] = .2 + (1 - w) * .25; lCol[c + 1] = .85 + w * .15; lCol[c + 2] = .98; lCol[c + 3] = 1;
-        lCol[c + 4] = .08; lCol[c + 5] = .45 + w * .3; lCol[c + 6] = .75; lCol[c + 7] = 1;
-        lPos[v] = x0; lPos[v + 1] = y0; lPos[v + 2] = z0; lPos[v + 3] = x0 - dx; lPos[v + 4] = y0 - dy; lPos[v + 5] = z0 - dz;
-        pts[p] = ox; pts[p + 1] = oy; pts[p + 2] = oz;
-      }
-      lPA.needsUpdate = lCA.needsUpdate = true;
-    }
   }
 
   return {
@@ -708,7 +674,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
     setOrigin(o) { curOrigin = o || SEOUL_ORIGIN; }, setWeather,
     cycleWeather(silent = false) { return setWeather(WEATHER_MODES[(modeIdx + 1) % WEATHER_MODES.length], silent); },
     getWindVector, syncLiveWeather, liveTick, update,
-    dispose() { ground.wet = ground.lying = snowCover = wetCover = frost = 0; sync(1, 0, 0); scene.remove(root); gone = true; precip?.dispose(); [lineGeo, lineMat].forEach(d => d.dispose()); },
+    dispose() { ground.wet = ground.lying = snowCover = wetCover = frost = 0; sync(1, 0, 0); scene.remove(root); gone = true; precip?.dispose(); rbGeo.dispose(); rbMat.dispose(); },
   };
 }
 return { WEATHER_MODES, WEATHER_LABELS, DUST_BAD, dustBad, liveMode, normalTempC, liveTempAt, createWeatherSystem };

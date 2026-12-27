@@ -298,7 +298,8 @@ struct FDisplay
                     Prior.Blend(Local(V.Transform(Prev.A)),Local(V.Transform(Prev.B)),Prev.Alpha);
                     Pose.BlendWith(Prior,Guest->Weight);
                 }
-                Pose.SetRotation(FQuat(FVector::UpVector,Guest->Yaw)*Pose.GetRotation());
+                Pose.SetRotation(FQuat(FVector::UpVector,Guest->Yaw)*
+                    FQuat(FVector::RightVector,Guest->Pitch)*Pose.GetRotation());
             }
             Head->SetWorldTransform(Pose*Root);
         }

@@ -6,26 +6,30 @@ import * as THREE from 'three';
 import { createStreetScenes, KINDS } from '../public/npc/street-scenes.js';
 import { createStreetEvents } from '../public/npc/street-events.js';
 import { incidentScenes, LINES as SAID, BRAWL } from '../public/npc/incident-scenes.js';
-import { createService, weights, gap, lateFor, LINES, EVERY, FIRST, DRAG } from '../public/traffic-ext/incidents.js';
+import { LINES as TOLD } from '../public/npc/incident-people.js';
+import { createWear, SLOW } from '../public/traffic-ext/vehicle-wear.js';
+import { createService, weights, gap, varied, sum as total, lateFor, LINES, EVERY, FIRST, DRAG } from '../public/traffic-ext/incidents.js';
 import { createImpacts } from '../public/traffic-ext/impacts.js';
 import { casualties as CA } from '../public/life/casualties.js';
 import { witness } from '../public/life/witness.js';
 
 let seed = 7; const rand = () => (seed = seed * 48271 % 2147483647) / 2147483647, { hypot, sin, cos, atan2, min, max } = Math;
 const en = JSON.parse(readFileSync('public/i18n/en.json', 'utf8')), gestures = ['gestures', 'fight-moves', 'contact-moves', 'habits'].map(f => readFileSync(`public/people/${f}.js`, 'utf8')).join('\n');
-for (const l of [...Object.values(SAID).flat(2), ...Object.values(LINES)]) assert.ok(en[l], 'English for ' + l);
+for (const l of [...Object.values(SAID).flat(2), ...Object.values(LINES).flat(), ...Object.values(TOLD).flat()]) assert.ok(en[l], 'English for ' + l);
 
 // ---- when
 { const n = 4000, day = weights(14), night = weights(22); let sum = 0; for (let i = 0; i < n; i++) sum += gap(rand(), day);
-  assert.ok(sum / n > EVERY * .8 && sum / n < EVERY * 1.4, 'about every ten minutes: ' + (sum / n | 0) + ' s'); assert.ok(night.brawl > 4 * day.brawl, 'fights are for the night'); assert.ok(day.snatch < .1 * day.fender); assert.equal(weights(22, true).brawl, 0); assert.ok(gap(.5, weights(4)) > gap(.5, day), 'quieter before dawn'); }
+  assert.ok(sum / n > EVERY * .8 && sum / n < EVERY * 1.4, 'about every ten minutes: ' + (sum / n | 0) + ' s'); assert.ok(night.brawl > 4 * day.brawl, 'fights are for the night'); assert.ok(day.snatch < .1 * day.fender); assert.equal(weights(22, true).brawl, 0); assert.ok(gap(.5, weights(4)) > gap(.5, day), 'quieter before dawn');
+  assert.ok(night.drunk > 8 * day.drunk && !night.child, 'drunk people at night, no small children alone then'); assert.ok(weights(14, true, true).slip > 3 * day.slip && weights(14, true).scooter > day.scooter, 'ice and rain'); assert.ok(day.carfire < .02 * total(day), 'a car on fire is rare');
+  const v = varied(day, ['fender', 'child']); assert.equal(v.fender, 0); assert.equal(v.child, day.child / 4); assert.equal(v.slip, day.slip); }
 
 // ---- the people
 const pave = (x, z) => Math.abs(x) < 5 && Math.abs(z) < 90; let ids = 0;
 const walker = (x, z, dir, age) => ({ npc: { uuid: 'p' + ++ids, age, sex: '남자' }, _cid: 'cr:' + ids, isCrowd: true, hs0: ids * 7919, x, z, y: 0, yaw: dir > 0 ? 0 : Math.PI, d: dir, spd: 1.25, wt: 0, st: undefined, gaitMode: 1, zone: 'commercial', _tx: x, _tz: dir * 90, gm: 0 });
-function world(ages) {
+function world(ages, more) {
   let t = 0; const S = createStreetEvents(() => t), all = Array.from({ length: 20 }, (_, i) => walker(-3.5 + rand() * 7, (i & 1 ? 1 : -1) * (8 + rand() * 18), rand() < .5 ? 1 : -1, ages[i % ages.length])), hp = new Map(), health = a => hp.get(a) ?? 100;
   const scenes = createStreetScenes({ ok: pave, wall: x => x > 5, unseen: () => false, street: S, rand, male: a => a.npc.sex === '남자', hp: health,
-    blow(a, h) { hp.set(a, health(a) - h); if (health(a) > 0) return 'hit'; a.kdT = 9; a.fell = { why: 'blow' }; return 'down'; }, faint(a) { a.kdT = 9; a.fell = { why: 'ill' }; return true; } });
+    blow(a, h) { hp.set(a, health(a) - h); if (health(a) > 0) return 'hit'; a.kdT = 9; a.fell = { why: 'blow' }; return 'down'; }, faint(a, why = 'ill') { a.kdT = 9; a.fell = { why }; return true; }, ...more });
   scenes.install(incidentScenes);
   const w = { S, all, scenes, hp: health, get t() { return t; }, px: 0, pz: 60, step(dt = .05) {
     t += dt; scenes.step(t, dt, all, w.px, w.pz, 14, null);
@@ -36,8 +40,8 @@ function world(ages) {
     } } };
   return w;
 }
-function play(kind, ages, each = () => {}, setup = () => {}) {
-  for (let i = 0; i < 400; i++) { const w = world(ages); w.pz = 0; w.step(0); setup(w); const s = w.scenes.start(kind); if (!s) continue; const cast = [...s.cast]; let n = 0; while (w.scenes.live.includes(s) && n++ < 4000) { each(w, s, n); w.step(); } assert.ok(!w.scenes.live.includes(s), kind + ' ends'); return { w, s, cast, F: s.F, secs: n / 20 }; }
+function play(kind, ages, each = () => {}, setup = () => {}, more) {
+  for (let i = 0; i < 400; i++) { const w = world(ages, more); w.pz = 0; w.step(0); setup(w); const s = w.scenes.start(kind); if (!s) continue; const cast = [...s.cast]; let n = 0; while (w.scenes.live.includes(s) && n++ < 4000) { each(w, s, n); w.step(); } assert.ok(!w.scenes.live.includes(s), kind + ' ends'); return { w, s, cast, F: s.F, secs: n / 20 }; }
   assert.fail(kind + ' is never cast');
 }
 const free = cast => { for (const a of cast) { assert.ok(!a.st && !a.act?.hold && !a._rush, 'nothing is kept'); } };
@@ -52,6 +56,27 @@ assert.ok(!KINDS.includes('brawl'), 'street-scenes.js does not start one by itse
 { // an old person goes down and is out of the scene, for the ambulance
   const r = play('faint', [68, 74]); assert.ok(r.F.down && r.cast[0].fell.why === 'ill'); assert.ok(r.w.S.list.some(e => e.kind === 'hit' && e.who === r.cast[0])); }
 { const r = play('snatch', [24, 30, 40]); assert.ok(r.F.gone && r.F.called); free(r.cast); assert.ok(hypot(r.F.a.x - r.F.b.x, r.F.a.z - r.F.b.z) > 8, 'the thief is off'); }
+{ // asleep by the wall: nobody comes and they get up by themselves; the police come and wake them
+  const r = play('drunk', [30, 45]); assert.ok(r.F.down && !r.F.up); free(r.cast); assert.ok(r.cast[0].x > 3 && r.cast[0].x < 5 || r.secs > 40, 'along the wall');
+  let lay = 0; const q = play('drunk', [30, 45], (w, s) => { const F = s.F; if (F.asleep) { lay++; assert.equal(F.a.act.name, 'knocked_down'); } if (lay > 100 && !F.law) { F.cop = [{ x: F.x - 1, z: F.z }]; F.law = 'come'; F.wake = true; } if (F.up) F.law = 'end'; }); assert.ok(q.F.up, 'woken'); free(q.cast); }
+{ // the parent walks on, somebody stoops to the child, the parent comes back
+  const r = play('child', [35, 40, 50], () => {}, w => { const g = w.all[0], k = w.all[1]; k.npc.age = 6; k.npc.guardianUuid = g.npc.uuid; k.x = g.x + .8; k.z = g.z; k.d = g.d; k.yaw = g.yaw; }), F = r.F; assert.ok(F.alone > 8 && F.found, 'lost and found'); assert.ok(hypot(F.a.x - F.g.x, F.a.z - F.g.z) < 3); free(r.cast); 
+  const q = play('child', [35, 40, 50], (w, s) => { const F = s.F; assert.ok(!F.g); if (F.called && !F.law) { F.law = 'come'; w.n = 0; } else if (F.law && ++w.n > 40) { F.led = F.a; F.rides = true; F.law = 'end'; } }, w => { w.all[1].npc.age = 6; w.all[1].npc.guardianUuid = 'nobody here'; }); assert.equal(q.F.a.ab, 1, 'the police take a child with nobody near'); free(q.cast); }
+{ const r = play('elder', [80, 35, 40]); assert.ok(r.F.called && r.F.a.npc.age >= 74 && r.F.h.npc.age < 67); free(r.cast);
+  const q = play('elder', [80, 35, 40], (w, s) => { const F = s.F; if (F.called && !F.law) { F.law = 'come'; F.led = F.a; F.lead = { x: F.a.x, z: F.a.z }; F.rides = true; } else if (F.law && ++w.n > 40) F.law = 'end'; }, w => { w.n = 0; }); assert.equal(q.F.a.ab, 1, 'driven home'); assert.ok(!q.F.h.ab); }
+{ const r = play('slip', [72, 80]); assert.ok(r.F.down && r.cast[0].fell.why === 'slip'); assert.ok(r.w.S.list.some(e => e.kind === 'hit' && e.who === r.cast[0])); }
+
+// ---- an engine on fire: it never explodes, water or time leave a burnt car; one that crashed still does
+for (const how of ['water', 'nobody', 'crash']) {
+  const W = createWear(), ag = { active: true, kind: 'sedan', len: 4.6, wid: 1.8, condition: 14, motion: new Float64Array(14), slot: 0 }; let blast = 0, t = 0; W.fx = { blast: () => blast++, cooling() {}, burnt: t => t, unseen: () => false, fume() {}, mine: () => null, flame: r => r.hp < 15 ? .6 : 0 };
+  W.traffic(ag, { height: 1.5 }, false, () => {}); const r = W.recs.get(ag); r.slow = how !== 'crash'; for (; t < SLOW + 20 && ag.condition; t += .1) { if (how === 'water' && t > 60) r.wet = Math.min(1, (r.wet || 0) + .01); W.tick(.1); }
+  assert.equal(ag.condition, 0, how); assert.equal(blast, how === 'crash' ? 1 : 0, how); assert.ok(r.wrecked); if (how === 'water') assert.ok(t < 90); if (how === 'nobody') assert.ok(t > SLOW - 1);
+}
+// ---- a scooter slides, lies there until its rider lifts it, and goes on
+{ const m = new Float64Array(14); m[1] = 9; m[8] = 1; const a = { motion: m, active: true, len: 2, wid: .8, kind: 'moto', model: 'moto', edge: { L: 300 }, condition: undefined }, rolls = [];
+  const I = createImpacts({ specs: { moto: { mass: .2, kind: 'moto' } }, nearby() {}, place: (q, p, r) => rolls.push(r), lanePose: q => ({ x: 0, z: q.motion[6], tx: 0, tz: 1, yaw: 0, pitch: 0 }), surface: () => 0, blocked: () => false, report() {} });
+  assert.ok(globalThis.__koopImpacts.slip(a, 1)); assert.ok(!globalThis.__koopImpacts.slip(a, 1)); for (let i = 0; i < 600; i++) I.update(null, 1 / 60); assert.ok(m[6] > 5 && m[6] < 11, 'slides ' + m[6]); assert.ok(a.skid.tip && Math.abs(rolls.at(-1) - Math.PI / 2) < .01, 'on its side'); assert.ok(a.condition > 80);
+  a.skid.lies = false; for (let i = 0; i < 400; i++) I.update(null, 1 / 60); assert.equal(a.skid, null, 'up again'); I.dispose(); }
 
 // ---- looking away: a real collision at the speed that was asked for
 for (const [v, u, g] of [[12, 4, 25], [9, 3, 20], [13.5, 6, 32]]) {
@@ -83,7 +108,16 @@ delete globalThis.__koopAfterCrash;
     }
     assert.equal(S.jobs.length, 0, 'it is over'); assert.equal(S.crew.list.length, 0, 'the officers are gone'); if (told) { assert.ok(police && runs.at(-1).gone, 'and so is the car'); if (j.F.led) { assert.ok(j.F.led === j.F.by && j.F.led.ab, 'the attacker rides along'); led++; } else calm++; }
   }
-  assert.ok(calm && led, 'the police send them home, or take the attacker along when somebody is badly hurt'); assert.ok(S.stats.police >= 1); S.dispose(); assert.equal(globalThis.__koopIncidents, null); console.log('police after', calls, 'fights');
+  assert.ok(calm && led, 'the police send them home, or take the attacker along when somebody is badly hurt'); assert.ok(S.stats.police >= 1); 
+  // the other calls to 112: the officers come, everything is said and answered, and everybody goes
+  st.pos.z = 0; for (const [k, setup, rides] of [['drunk', () => {}, null], ['elder', () => { w.all[0].npc.age = w.all[5].npc.age = 80; }, true], ['child', () => { w.all[1].npc.age = w.all[7].npc.age = 7; }, true]]) {
+    let j = null; for (let n = 0; n < 80 && !j; n++) { for (const a of w.all) { if (a.kdT) { a.kdT = 0; a.fell = null; } a.ab = 0; a.npc.age = 35; } setup(); if (S.start(k)) j = S.jobs[0]; else for (let i = 0; i < 40; i++) w.step(); } assert.ok(j, k + ' is cast');
+    let come = false; const said = new Set(); for (let i = 0; i < 6000 && S.jobs.length; i++) {
+      w.step(); witness.watch(() => ({ key: 'x', name: '', ok: () => true, ready: () => true, phone() {} })); witness.step(.05); S.frame(.05, w.t); if (i % 40 === 0) await new Promise(r => setTimeout(r, 0));
+      for (const r of runs) if (r.state === 'drive' && w.t > r.at) { r.state = 'there'; r.o.onStop(r); } for (const m of S.crew.list) { m.ready = true; if (m.say) said.add(m.say); } if (j.F.law === 'come') come = true; }
+    assert.ok(come && said.size >= 3, `${k}: ${[...said]}`); assert.equal(S.jobs.length, 0); assert.equal(S.crew.list.length, 0); if (rides) assert.ok(j.F.a.ab, k + ' is driven home');
+  }
+  S.dispose(); assert.equal(globalThis.__koopIncidents, null); console.log('police after', calls, 'fights');
 }
 console.log('street incidents ok');
 process.exit(0);

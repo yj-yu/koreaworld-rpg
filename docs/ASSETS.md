@@ -192,9 +192,9 @@ The detailed sun shadow covers about 210 m ahead at street level. A second 2048 
 
 ### Lamp light / 가로등과 가게 불빛
 
-Where shadows are on, street lamps, alley lights, bus shelters and ground floor shops add their light to one 1024 px map, 880 m wide, around the viewer (`public/app-ext/street-glow.js`). Roads, walls, people, cars and trees read it once, so the cost does not grow with the number of lamps. Lamps reach full output about 15 minutes after the real sunset. Strength, spread, colour and shop closing hours are estimates. Phones and low quality use a smaller map (448 px). By day, where no shadow map is drawn, the same slot carries the shade of buildings (`public/app-ext/block-shade.js`): the outlines and roof heights of the collision grid, pulled out along the light. Trees, landmarks, bridges and vehicles cast none there.
+Where shadows are on, street lamps, alley lights, bus shelters, ground floor shops and the lit boards above them add their light to one 1024 px map, 880 m wide, around the viewer (`public/app-ext/street-glow.js`). Roads, walls, people, cars and trees read it once, so the cost does not grow with the number of lamps. Lamps reach full output about 15 minutes after the real sunset. Strength, spread, colour and shop closing hours are estimates. Phones and low quality use a smaller map (448 px). By day, where no shadow map is drawn, the same slot carries the shade of buildings (`public/app-ext/block-shade.js`): the outlines and roof heights of the collision grid, pulled out along the light. Trees, landmarks, bridges and vehicles cast none there.
 
-그림자를 쓰는 화질에서는 가로등, 골목 보안등, 정류장, 1층 가게 불빛을 폭 880 m의 빛 지도 한 장에 모아 도로, 벽, 사람, 차, 나무를 함께 비춥니다. 가로등은 실제 해가 지고 약 15분 뒤에 완전히 켜집니다. 밝기, 퍼짐, 색, 가게가 닫는 시각은 추정입니다. 휴대폰과 낮은 화질은 더 작은 지도(448 px)를 씁니다. 그림자 지도를 그리지 않는 기기에서는 낮에 같은 자리가 건물 그늘을 나릅니다(`public/app-ext/block-shade.js`). 충돌 판정에 쓰는 건물 윤곽과 지붕 높이를 빛 방향으로 늘여 만듭니다. 나무, 랜드마크, 다리, 차의 그늘은 없습니다.
+그림자를 쓰는 화질에서는 가로등, 골목 보안등, 정류장, 1층 가게와 그 위 간판 불빛을 폭 880 m의 빛 지도 한 장에 모아 도로, 벽, 사람, 차, 나무를 함께 비춥니다. 가로등은 실제 해가 지고 약 15분 뒤에 완전히 켜집니다. 밝기, 퍼짐, 색, 가게가 닫는 시각은 추정입니다. 휴대폰과 낮은 화질은 더 작은 지도(448 px)를 씁니다. 그림자 지도를 그리지 않는 기기에서는 낮에 같은 자리가 건물 그늘을 나릅니다(`public/app-ext/block-shade.js`). 충돌 판정에 쓰는 건물 윤곽과 지붕 높이를 빛 방향으로 늘여 만듭니다. 나무, 랜드마크, 다리, 차의 그늘은 없습니다.
 
 ### Cinematic lighting / 시네마틱 조명
 

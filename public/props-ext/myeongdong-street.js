@@ -138,7 +138,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
   const { id: KEY, at: [CX, CZ], box: [X0, X1, Z0, Z1], style } = area;
   const G = () => globalThis.__game, houses = new Map();
   const stats = globalThis['__' + KEY] = { signs: 0, triangles: 0, poles: 0, longest: 0, busy: false, budget: STEP };
-  let data = null, asked = false, mesh = null, material = null, base = null, artMap = null, pool = null, W = null, key = '', job = false, dead = false, raf = 0, solids = [], waited = 0, fronts = [];
+  let data = null, asked = false, mesh = null, material = null, base = null, artMap = null, pool = null, W = null, key = '', job = false, dead = false, raf = 0, solids = [], waited = 0, fronts = [], boards = [];
   const ray = new THREE.Raycaster(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P3 = new THREE.Vector3(), S3 = new THREE.Vector3(), EU = new THREE.Euler();
 
   function makeMaterial(shop) {
@@ -172,7 +172,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
   }
   function* house(b, shops, info, all, models, panels, air, roads, faces) {
     const st = G().streamer, B = buffers(), main = streetWall(b, info.signInfo || []), list = tenants(shops, style), r = info.rects || [], v = info.blades || [];
-    const glow = [];
+    const glow = [], shine = [];
     let count = 0, turn = 0;
     const walls = facingWalls(b.pts, data.lines, b.fl === false, area.reach, area.turn, area.each), signed = walls.filter(w => !w.side).sort((p, q) => q.len - p.len).slice(0, area.walls);
     for (const wall of walls) {
@@ -214,10 +214,13 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
         W.sign(B, wall, ground, off + .03, s); count++;
         // The lowest lit boxes of a wall also light the pavement a little (street-glow.js row, share of a shop front's light).
         if (!wide && s.look !== 'paint' && s.y < 6 && lamps < 2) { lamps++; glow.push([wall.ax + wall.rx * s.t, wall.az + wall.rz * s.t, ground + 2.9, '', 0, wall.nx, wall.nz, 1, .45]); }
+        // Every lit board, as in userData.rects of src/signs.js, for the light of the upper signs (signGroups in street-glow.js).
+        // A box shines from both faces, a neon board only from its letters and tubes: .3 of its face (estimate).
+        if (s.look !== 'paint') shine.push(wall.ax + wall.rx * s.t, wall.az + wall.rz * s.t, ground + s.y, ground + s.y + s.h, s.w * (wide ? .5 : 1) * (s.look === 'neon' ? .3 : 1), wall.nx, wall.nz);
         yield;
       }
     }
-    return { B, count, glow };
+    return { B, count, glow, shine };
   }
 
   const groundAt = (x, z) => { const st = G().streamer, w = st.collider.sidewalkAt?.(x, z), t = st.terrainHeightAt(x, z); return w > t - .4 && w < t + 1 ? w : t; };
@@ -282,7 +285,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
   const drop = () => { const ex = G()?.streamer?.collider; if (ex && solids.length) ex.removeExtra(solids); solids = []; };
   function hide() {
     if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh = null; }
-    pool?.clear(KEY); drop(); houses.clear(); key = ''; fronts = []; G()?.streetlights?.areaFronts?.delete(KEY);
+    pool?.clear(KEY); drop(); houses.clear(); key = ''; fronts = []; boards = []; G()?.streetlights?.areaFronts?.delete(KEY); G()?.streetlights?.areaSigns?.delete(KEY);
   }
 
   function* build(tiles, all, models, floor, air, tag) {
@@ -334,7 +337,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
       v += p.em.length;
       yield;
     }
-    fronts = [...F.glow, ...[...houses.values()].flatMap(h => h.glow)];
+    fronts = [...F.glow, ...[...houses.values()].flatMap(h => h.glow)]; boards = [...houses.values()].flatMap(h => h.shine);
     stats.signs = count; stats.triangles = idx.length / 3; stats.poles = data.poles?.length || 0;
     return { out, idx, F, size };
   }
@@ -357,7 +360,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
     scene.add(mesh);
     if (R.F.boxes.length) fillPool(R.F.boxes);
     const lights = G().streetlights;
-    if (lights) (lights.areaFronts ||= new Map()).set(KEY, fronts);
+    if (lights) { (lights.areaFronts ||= new Map()).set(KEY, fronts); (lights.areaSigns ||= new Map()).set(KEY, boards); }
     drop(); solids = R.F.solid; G().streamer.collider.addExtra(solids);
   }
 

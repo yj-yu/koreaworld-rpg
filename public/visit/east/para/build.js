@@ -16,13 +16,14 @@ export function sock(T, b) {
 }
 /** the mark of the landing field: a white cross flat on the grass */
 export function cross(T, b) { T.box(b, WHITE, 0, .03, 0, 6, .02, .9).box(b, WHITE, 0, .03, 0, .9, .02, 6); }
-/** a tandem wing over the origin (the carabiners of the harness): an arc of cells, two rows of lines, the risers */
-export function wing(T, b, hex = 0xe8552d, stripe = 0xf7c531) {
-  const R = WING.lines, N = 16, half = asin(WING.span / 2 / R), pos = [], nor = [], col = [], at = (i, r) => { const a = -half + 2 * half * i / N; return [sin(a) * r, cos(a) * r, a]; };
-  const chord = i => 2.9 * (1 - .62 * Math.abs(i / N * 2 - 1) ** 2.2), tri = (p, n, c) => { for (const q of p) pos.push(...q); for (let k = 0; k < 3; k++) { nor.push(...n); col.push(...c); } };
+/** a tandem wing over the origin (the carabiners of the harness): an arc of cells, two rows of lines, the risers.
+    W: span and line length; N cells; deep: chord in the middle; taper: how much narrower the tips are (a parachute is nearly square) */
+export function wing(T, b, hex = 0xe8552d, stripe = 0xf7c531, W = WING, N = 16, deep = 2.9, taper = .62) {
+  const R = W.lines, half = asin(W.span / 2 / R), pos = [], nor = [], col = [], at = (i, r) => { const a = -half + 2 * half * i / N; return [sin(a) * r, cos(a) * r, a]; };
+  const chord = i => deep * (1 - taper * Math.abs(i / N * 2 - 1) ** 2.2), tri = (p, n, c) => { for (const q of p) pos.push(...q); for (let k = 0; k < 3; k++) { nor.push(...n); col.push(...c); } };
   for (let i = 0; i < N; i++) {
     const [x0, y0, a0] = at(i, R), [x1, y1] = at(i + 1, R), [u0, v0] = at(i, R - .24), [u1, v1] = at(i + 1, R - .24), c0 = chord(i), c1 = chord(i + 1), am = a0 + half / N, n = [sin(am), cos(am), 0], m = [-n[0], -n[1], 0];
-    const top = rgb(i === 2 || i === N - 3 || i === 7 || i === 8 ? stripe : hex), low = rgb(WHITE), f0 = c0 * .36, f1 = c1 * .36, r0 = -c0 * .64, r1 = -c1 * .64;
+    const top = rgb(i === 2 || i === N - 3 || i === (N >> 1) - 1 || i === N >> 1 ? stripe : hex), low = rgb(WHITE), f0 = c0 * .36, f1 = c1 * .36, r0 = -c0 * .64, r1 = -c1 * .64;
     tri([[x0, y0, f0], [x1, y1, f1], [x1, y1, r1]], n, top); tri([[x0, y0, f0], [x1, y1, r1], [x0, y0, r0]], n, top);
     tri([[u0, v0, f0], [u1, v1, r1], [u1, v1, f1]], m, low); tri([[u0, v0, f0], [u0, v0, r0], [u1, v1, r1]], m, low);
     tri([[x0, y0, f0], [u0, v0, f0], [u1, v1, f1]], [0, 0, 1], top); tri([[x0, y0, f0], [u1, v1, f1], [x1, y1, f1]], [0, 0, 1], top); // the open nose of the cells

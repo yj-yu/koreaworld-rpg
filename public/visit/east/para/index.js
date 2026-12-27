@@ -63,7 +63,7 @@ export async function create(K, id = R.HOME) {
       place(dt, o) {
         if (jumped(o, flight === f)) return false;
         f.step(dt, (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), down(GO) ? 1 : down(STOP) ? -1 : 0);
-        if (!f.landed && f.t > 2 && G().streamer?.collider?.hits?.(w3(f.x, f.y, f.z), .6)) { f.landed = true; f.rough = true; }
+        if (!f.landed && f.t > 2 && f.agl < 40 && G().streamer?.collider?.hits?.(w3(f.x, f.y, f.z), .6)) { f.landed = true; f.rough = true; }
         o.x = f.x; o.y = f.y - SEAT; o.z = f.z; o.yaw = f.yaw;
         if (performance.now() - (st.lastMouse || 0) > 1500) { const d = f.yaw + PI - st.camYaw; st.camYaw += atan2(sin(d), cos(d)) * min(1, dt * 1.6); }
         return !f.landed;

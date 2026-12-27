@@ -4,7 +4,7 @@
 // 거리 차의 값은 ag.condition 에 있고 충돌 계산은 impacts.js 가 한다. 배와 항공기는 이름표(id)로 여기에 적는다.
 // 단순화: 덩치가 다른 탈것끼리는 내 피해에 질량 비의 제곱근을 곱해 나눈다. 배와 기체의 질량, 치우는 시간은 추정이다.
 const { min, max, sqrt, hypot, atan2, round } = Math;
-export const WEAK = 30, FIRE = 15, DRAIN = 4.5;
+export const WEAK = 30, FIRE = 15, DRAIN = 4.5, SLOW = 200; // SLOW: 엔진에서 난 불을 아무도 끄지 않을 때 차 전체로 번지기까지(초, 추정)
 const TOW = 90, CLEAR = 240, SEE = 300, SMOKING = 6; // 길을 막은 차를 치우는 시간, 나머지를 치우는 시간(초), 연기를 그리는 거리(m)와 수
 // 질량 t, 크기 m, sink: 가라앉는 깊이 m, smoke: 연기가 나는 자리 [옆, 높이, 앞]
 export const CRAFT = {
@@ -78,6 +78,12 @@ export function createWear() {
     if (!r.boat) globalThis.__koopStreetEvents?.post('blast', r.x, r.z, { y: r.y, who: r }); // public/npc/street-events.js
     if (!r.boat) globalThis.__koopCasualties?.blast(r.x, r.y, r.z);
   }
+  // 저절로 난 엔진 불(slow): 터지지 않는다. 끄거나 다 번지면 그을린 차로 남아 견인된다
+  function smoulder(r, dt) {
+    r.outT2 = r.wet >= 1 ? (r.outT2 || 0) + dt : 0; if (!r.tended && !r.wet) r.burnT = (r.burnT || 0) + dt;
+    if (r.outT2 > 5 || r.burnT > SLOW) { r.clean = r.outT2 > 5; // 제때 끈 차는 엔진룸만 탔다
+      r.wrecked = true; r.hp = r.t = 0; if (r.ag) r.ag.condition = 0; }
+  }
   function tick(dt) {
     if (!recs.size && !shown) return;
     const cam = game()?.camera, e = cam?.matrixWorld.elements, P = e ? { x: e[12], z: e[14] } : game()?.st?.pos;
@@ -91,8 +97,8 @@ export function createWear() {
       place(r);
       fx?.cooling(r, r, dt);
       if (!r.wrecked) {
-        if (r.hp > 0 && r.hp < FIRE) { r.hp = max(0, r.hp - DRAIN * (1 - (r.wet || 0)) * dt); if (ag) ag.condition = r.hp; }
-        if (r.hp <= 0) burst(r);
+        if (r.slow && r.hp > 0 && r.hp < FIRE) smoulder(r, dt); else if (r.hp > 0 && r.hp < FIRE) { r.hp = max(0, r.hp - DRAIN * (1 - (r.wet || 0)) * dt); if (ag) ag.condition = r.hp; }
+        if (r.hp <= 0) { if (!r.wrecked) burst(r); }
         else if (ag && !ag.parked && !ag.skid && r.hp < WEAK) { // 느려지고, 불이 붙으면 길에 세운다
           const m = ag.motion, top = (ag.maxSpeed || 14) * .62;
           r.cap = r.hp < FIRE ? max(0, min(r.cap, m[1]) - 6 * dt) : top;
@@ -102,7 +108,7 @@ export function createWear() {
       if (r.wrecked) {
         r.t = fx ? fx.burnt(r.t + dt, r) : r.t + dt;
         if (r.boat) r.sunk = min(r.sink, r.sunk + .45 * dt);
-        if (ag) { paint(r); if (r.t > TOW && !ag.parked && !r.kept) ag.respawn ||= 1; }
+        if (ag) { if (!r.clean) paint(r); if (r.t > TOW && !ag.parked && !r.kept) ag.respawn ||= 1; }
         else if (r.boat && r.t > CLEAR && (!fx || fx.unseen(r))) { recs.delete(ref); continue; } // 다른 배가 온다
       }
       const d = P ? hypot(r.x - P.x, r.z - P.z) : 0;

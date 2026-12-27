@@ -339,7 +339,7 @@ export function createStreetScenes(o) {
   // Customers. Somebody walking past goes into an open shop through its glass door, stays a while out of sight, and comes out of the same
   // door with their own way before them. The leaf (interact/shop-door.js) is let go behind them and falls shut.
   const buying = [], leaf = o.leaf, shopped = new WeakMap(); let nextShop = 5 + 6 * rand(), pushed = null, swinging = false;
-  const free1 = () => leaf && !swinging && !live.some(s => s.kind === 'shopin' || s.kind === 'shopout');
+  const free1 = () => leaf && !swinging && !live.some(s => s.kind === 'shopin' || s.kind === 'shopout' || s.kind === 'theft');
   const buyer = a => { if (!a.isCrowd || a.wt > 99 || !grown(a) || ageOf(a) >= 80 || T - (shopped.get(a) ?? -1e9) < 150) return false; const was = a.wt; a.wt = 0; const yes = free(a, T); a.wt = was; return yes; };          // standing about for a moment is no reason not to
   const lot = (x, z, y) => o.lot ? o.lot(x, z, y) : o.ok(x, z, y), over = (a, b) => { const n = max(1, Math.ceil(dist(a, b) / .5)); for (let i = 0; i <= n; i++) if (!lot(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n, a.y)) return false; return true; };
   // What they bought there (every second empty cup stays in the shop), in the free hand from the first step outside. Whoever has a bag, a cup, a pram or a trolley already puts it in there.
@@ -355,12 +355,16 @@ export function createStreetScenes(o) {
       a.ab = 1; shopped.set(a, T); buying.push({ a, d, at: T + roll(...STAY) }); stats.bought++;
     },
   };
+  // v: 1 at ease, more in a hurry
+  function* outOf(s, a, d, v = 1) {
+    const i = leaf.at(.1, -.45), out = atan2(d.nx, d.nz); a.x = i.x; a.z = i.z; a.yaw = out; a._tv = -1; a._syT = null; pushed = max(pushed || 0, .4); put(s, a, i.x, i.z, out); yield .4 / v;
+    const b = leaf.at(.12, 1.3), arg = grip(a, false); put(s, a, b.x, b.z, out, v);
+    yield () => { const w = (a.x - d.x) * d.nx + (a.z - d.z) * d.nz; pushed = max(v > 1 ? pushed : 0, min(1.45, .5 + max(0, w + .5) * 1.15)); if (w > .3) a.act = null; else arg.k = 1 - max(0, w) / .3; return dist(a, a.st) < .15 * v; };
+    a.act = null;
+  }
   SCENES.shopout = {
     *play(s, [a], { d }) {
-      s.undo = () => { pushed = null; }; const i = leaf.at(.1, -.45), out = atan2(d.nx, d.nz); a.x = i.x; a.z = i.z; a.yaw = out; a._tv = -1; a._syT = null; pushed = .4; put(s, a, i.x, i.z, out); yield .4;
-      const b = leaf.at(.12, 1.3), arg = grip(a, false); put(s, a, b.x, b.z, out, 1);
-      yield () => { const w = (a.x - d.x) * d.nx + (a.z - d.z) * d.nz; pushed = min(1.45, .5 + max(0, w + .5) * 1.15); if (w > .3) a.act = null; else arg.k = 1 - max(0, w) / .3; return dist(a, a.st) < .15; };
-      a.act = null; if (rand() < .3) { act(a, 'look'); yield 1; }
+      s.undo = () => { pushed = null; }; yield* outOf(s, a, d); if (rand() < .3) { act(a, 'look'); yield 1; }
     },
   };
   function customers(all, dt) {
@@ -421,11 +425,14 @@ export function createStreetScenes(o) {
   }
   // Two people from out of sight to a pavement 14 to 40 m away that is out of sight too, b `gap` m behind a (as gather() does): a whom fit() accepts, b whom
   // second() accepts, the two nearest in age. way(p, x, z): is that place good for what they are about to do? Asked before anybody is moved
-  function bring(all, fit, gap, second = fit, way = null) {
-    const idle = a => { const was = a.wt; if (was > 99) return false; a.wt = 0; const yes = free(a, T); a.wt = was; return yes; };          // standing about for a moment is no reason not to
-    const far = all.filter(a => a.isCrowd && hypot(a.x - px, a.z - pz) > 18 && idle(a) && T - (moved.get(a) ?? -1e9) > MOVED / 3 && (fit(a) || second(a)) && hidden(a.x, a.z, a.y)); let two = null, gapOf = 1e9;
+  const idle = a => { const was = a.wt; if (was > 99) return false; a.wt = 0; const yes = free(a, T); a.wt = was; return yes; };          // standing about for a moment is no reason not to
+  function pair(all, fit, second, able = idle) {
+    const far = all.filter(a => a.isCrowd && hypot(a.x - px, a.z - pz) > 18 && able(a) && T - (moved.get(a) ?? -1e9) > MOVED / 3 && (fit(a) || second(a)) && hidden(a.x, a.z, a.y)); let two = null, gapOf = 1e9;
     for (const a of far) if (fit(a)) for (const b of far) { const q = abs(ageOf(a) - ageOf(b)); if (a !== b && q < gapOf && second(b)) { gapOf = q; two = [a, b]; } }
-    if (!two) return null;
+    return two;
+  }
+  function bring(all, fit, gap, second = fit, way = null, able = idle) {
+    const two = pair(all, fit, second, able); if (!two) return null;
     for (const p of o.spots?.() || []) {
       const d = hypot(p.x - px, p.z - pz), x = p.x - sin(p.yaw) * gap, z = p.z - cos(p.yaw) * gap, y = p.y; if (d < 14 || d > 40 || !Number.isFinite(y) || !hidden(p.x, p.z, y) || !hidden(x, z, y) || !open(p.x, p.z, [], 1.2) || !clear({ x, z, y }, p.x, p.z) || way && !way({ x: p.x, z: p.z, y }, { x, z, y })) continue;
       two.forEach((a, i) => { Object.assign(a, { ch: p.ch, pts: p.pts, vi: p.vi, d: p.d, ln: p.ln, sw: p.sw, zone: p.zone, yaw: p.yaw, x: i ? x : p.x, z: i ? z : p.z, y, wt: 0, _tv: -1, _syT: null }); moved.set(a, T); });
@@ -433,16 +440,31 @@ export function createStreetScenes(o) {
     }
     return null;
   }
+  // One of them: the same quiet move. way(p) gives what the scene needs to know about the place, or nothing
+  function single(all, fit, way = () => true, able = idle) {
+    const L = all.filter(a => a.isCrowd && hypot(a.x - px, a.z - pz) > 18 && T - (moved.get(a) ?? -1e9) > MOVED / 3 && able(a) && fit(a) && hidden(a.x, a.z, a.y)); if (!L.length) return null;
+    const a = L[floor(rand() * L.length)];
+    let at = null, n = 0;          // the first good place among 60, no more: every one asked costs about .1 ms
+    for (const p of o.spots?.(undefined, undefined, p => {
+      if (++n > 60) return true; const d = hypot(p.x - px, p.z - pz);
+      return !(d < 14 || d > 40 || !Number.isFinite(p.y) || !hidden(p.x, p.z, p.y) || !open(p.x, p.z, [], 1.2)) && !!(at = way({ x: p.x, z: p.z, y: p.y, yaw: p.yaw }));
+    }) || []) {
+      if (!at) return null;
+      Object.assign(a, { ch: p.ch, pts: p.pts, vi: p.vi, d: p.d, ln: p.ln, sw: p.sw, zone: p.zone, yaw: p.yaw, x: p.x, z: p.z, y: p.y, wt: 0, _tv: -1, _syT: null }); moved.set(a, T);
+      return { who: a, at };
+    }
+    return null;
+  }
   function cast(kind, all, any, far = false) {
     const L = [], kids = SCENES[kind].kids; budget = SCENES[kind].loud ? 400 : 170;          // a loud one is looked for once in minutes
     for (const a of all) {
       const d = hypot(a.x - px, a.z - pz); if (d < SEEN[0] || d > SEEN[1] || T - (met.get(a) ?? -1e9) < AGAIN && !any) continue;
-      if (kids ? !(a.npc?.guardianUuid && !a.st && !a.ab && !a.xg && !a._crossWalk && !(a.kdT > 0) && !(a.wt > 0)) : !free(a, T)) continue;
+      if (kids ? !(a.npc && (a.npc.guardianUuid || kids > 1) && !a.st && !a.ab && !a.xg && !a._crossWalk && !(a.kdT > 0) && !(a.wt > 0)) : !free(a, T)) continue;
       if (Number.isFinite(a.y) && !o.unseen?.(a.x, a.z, a.y) && o.ok(a.x, a.z, a.y)) L.push(a);
     }
     for (let i = L.length; i-- > 1;) { const j = floor(rand() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; }
     for (const a of L) { if (budget <= 0) return null; const c = SCENES[kind].cast(a, L, all); if (c && c.cast.every(b => b)) return begin(kind, c); }
-    if (far && SCENES[kind].far) { budget = 400; const c = SCENES[kind].far((...how) => bring(all, ...how), all); if (c) return begin(kind, c); }          // nobody in view fits: out of sight, and heard first
+    if (far && SCENES[kind].far) { budget = 400; const c = SCENES[kind].far((...how) => bring(all, ...how), all, (...how) => single(all, ...how)); if (c) return begin(kind, c); }          // nobody in view fits: out of sight, and heard first
     return null;
   }
   // A scene needs two or three people within a few steps of each other in view, and the near citizens are spread over 190 m. So when few
@@ -476,9 +498,28 @@ export function createStreetScenes(o) {
     }
     return false;
   }
+  // Somebody bolts out of a shop (incident-people.js): find() an open one 9 to 40 m away, inside() two people from out of sight who have been in there,
+  // out() through its door, let() the door go, back() in again
+  const shop = {
+    get free() { return !swinging; },
+    find() {
+      if (!free1() || fast) return null; const L = leaf.near(px, pz, 40).filter(d => hypot(d.x - px, d.z - pz) > 9);
+      for (let n = 0; n < 14 && L.length; n++) {
+        const d = L.splice(floor(rand() * L.length), 1)[0]; d.front = { x: d.x + d.nx * .74 - d.nz * .22, z: d.z + d.nz * .74 + d.nx * .22 }; d.way = { x: d.x + d.nx * 1.4, z: d.z + d.nz * 1.4, y: d.y };
+        if (!leaf.busy(d.x, d.z, d.nx, d.nz) && open(d.front.x, d.front.z, [], .8) && ok(d.way.x, d.way.z, d.y) && o.shop?.(d.way.x, d.way.z, d.y)) return d;
+      }
+      return null;
+    },
+    inside(d, fit, second) {
+      const two = pair(P, fit, second), w = d.way, on = p => dist(p, w) < 9 && abs((p.y ?? d.y) - d.y) < .9 && over(w, p), p = two && (o.spots?.(w.x, w.z, on) || []).find(on); if (!p || !take(d)) return null;
+      for (const a of two) { Object.assign(a, { ch: p.ch, pts: p.pts, vi: p.vi, d: p.d, ln: p.ln, sw: p.sw, zone: p.zone, yaw: p.yaw, x: d.x - d.nx, z: d.z - d.nz, y: d.y, wt: 0, _tv: -1, _syT: null }); moved.set(a, T); shopped.set(a, T); }
+      return two;
+    },
+    out: outOf, let() { pushed = null; }, back: (s, a, d) => SCENES.shopin.play(s, [a], { d }),
+  };
   // Scenes from elsewhere (incident-scenes.js): make(tools) -> { kind: scene }. They never come up by themselves, only through start().
   // loud: the scene is itself what has happened in the street, so events do not end it and somebody in it may lie on the ground.
-  const tools = { put, stay, face, act, say, go, there, near, after, clear, open, meetAt, others, like, grown, empty, toward, dist, ageOf, rand, roll, pick, o,
+  const tools = { put, stay, face, act, say, go, there, near, after, clear, open, meetAt, others, like, grown, empty, toward, dist, ageOf, rand, roll, pick, o, shop, idle,
     ok: (x, z, y) => o.ok(x, z, y), get T() { return T; }, get D() { return D; }, get px() { return px; }, get pz() { return pz; }, get all() { return P; },
     drop(s, a) { s.cast = s.cast.filter(b => b !== a); const st = s.held.get(a); s.held.delete(a); if (st && a.st === st) { a.st = 0; a.wt = 0; } } };       // out of the scene, which goes on without them
   const install = make => Object.assign(SCENES, make(tools));

@@ -8,7 +8,7 @@ import { createHeld } from '../public/people/held.js';
 import { createProps, HELD } from '../public/people/props.js';
 import { createPoser } from '../public/people/poser.js';
 import { openMotion } from '../public/avatar/motion-clips.js';
-import { pickClip } from '../public/people/actor.js';
+import { createDriver, pickClip } from '../public/people/actor.js';
 import { STY } from '../public/npc/walk-style.js';
 
 const read = f => readFileSync(new URL(f, import.meta.url)), rigs = JSON.parse(read('./fixtures/people-rigs.json')), file = read('../public/avatar-assets/motion.bin'), bank = openMotion(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
@@ -71,4 +71,89 @@ for (const [name, b] of Object.entries(pack.breeds)) {
   for (const v of [.5, 1.2, 2]) { const S = g.stride(v), last = []; let down = 0, slid = 0; for (let s = 0; s <= 200; s++) { g.pose({ phase: s / 200 % 1, v, go: 1 }); for (let k = 0; k < 4; k++) { const p = paw(k); assert.ok(p.every(Number.isFinite) && p[1] > -.012 * b.H / .25, `${name} paw ${k} under the ground: ${p[1]}`); const q = last[k]; if (q && p[1] < .002 && q[1] < .002) { down++; if (Math.abs(p[2] - q[2] + S / 200) > S / 1000) slid++; } last[k] = p; } } assert.ok(down > 330, `${name} hardly touches the ground: ${down}`); assert.ok(slid <= down * .06, `${name} slides on the ground ${slid} of ${down} times at ${v} m/s`); }
   const w = createWalker(g, .4), a = citizen({ gaitMode: 1, gaitSpeed: 1.2 }); for (let t = 0; t < 40; t += 1 / 30) { a.yaw = Math.sin(t * .3); a.x += Math.sin(a.yaw) * .04; a.z += Math.cos(a.yaw) * .04; w.step(1 / 30, a, .1); if (t > 2) assert.ok(Math.hypot(w.x - a.x, w.z - a.z) < 1.9, `${name} is off the leash`); } a.gaitMode = 0; for (let t = 0; t < 14; t += 1 / 30) w.step(1 / 30, a, .1); assert.ok(w.sit > .95 && w.v < .05, `${name} does not sit`);
 }
+// A greeting owns the arm until the wave has finished. No second swing
+// when the animation starts easing out before the greeting timer expires.
+{
+  const c = citizen({ wv: 2.2, nodAt: 8 }), acts = createActor(), h = createHabits(acts);
+  const starts = [], start = acts.start;
+  acts.start = (name, options) => { starts.push(name); return start(name, options); };
+  for (let i = 0; i < 180; i++) {
+    c.wv = Math.max(0, 2.2 - i / 60);
+    c.nodWeight = i >= 42 && i < 70 ? .4 : 0;
+    h.step(c, 1 / 60, null, 'hello'); acts.step(1 / 60);
+    if (i < 42) assert.ok(!acts.playing('nod'), 'a scheduled nod is not due yet');
+    assert.ok(!(acts.playing('wave') && acts.playing('talk_hand')));
+  }
+  assert.deepEqual(starts, ['wave', 'nod', 'talk_hand']);
+  const loaded = live(citizen({ wv: 1, strl: true }), .3);
+  assert.ok(loaded.acts.playing('nod') && !loaded.acts.playing('wave'));
+  assert.ok(loaded.acts.playing('stroller'));
+}
+
+// Meet the other person's eyes gradually, including on different steps.
+{
+  const c = citizen({}), body = bodies[0];
+  const tilted = createDriver(bank, {}, 17), level = createDriver(bank, {}, 17);
+  const angle = gaze => {
+    const pose = (d, chatGaze) => {
+      d.think(1 / 60, 0, null, { ...c, chatGaze }, '', body.leg);
+      d.pose(body, 1 / 60);
+      return body.bones.Head.quaternion.clone().normalize();
+    };
+    return pose(level, null).angleTo(pose(tilted, gaze));
+  };
+  const target = { pitch: .22 };
+  const first = angle(target);
+  assert.ok(first > 0 && first < .03);
+  for (let i = 0; i < 25; i++) angle(target);
+  const steady = angle(target);
+  assert.ok(steady > .08 && steady < .13);
+  assert.ok(angle(null) > steady * .7, 'no snap when the conversation ends');
+  for (let i = 0; i < 40; i++) angle(null);
+  assert.ok(angle(null) < .005);
+}
+
+// The street calls step(dt, list, speaker). Record the commands sent to
+// the far batch, which starts empty on *every* frame, including skipped ticks.
+{
+  const { registerHooks } = await import('node:module');
+  const stageURL = 'data:text/javascript,' + encodeURIComponent(
+    'export let stage; export const set=s=>stage=s, getStage=async()=>stage, air=()=>({season:"m",temp:17});');
+  const hooks = registerHooks({ resolve(path, context, next) {
+    if (path === './stage.js' && context.parentURL?.endsWith('/people/street.js')) return { url: stageURL, shortCircuit: true };
+    return next(path, context);
+  } });
+  const { createNearAvatars } = await import('../public/people/street.js');
+  hooks.deregister();
+  const body = { position: new THREE.Vector3(), ready: true, leg: .8, row: -1, distance: 55, seen: true };
+  let active, held;
+  (await import(stageURL)).set({
+    THREE, bank, levels: { seats: [0], add: () => body, fade() {}, remove() {} },
+    room() {}, dogs: { begin() {}, end() {} },
+    far: { drew: true, show(b, clip, on, needs) { active = on; held = needs.map(n => n.name); return clip; } },
+    finish() { if (body.visible) body.onFar(); },
+  });
+  const street = createNearAvatars({ THREE, scene: new THREE.Scene() });
+  await street.ready;
+  const c = umbrella(.2, { npc: { uuid: 'speaker', age: 32 }, arch: 'kr-office-m', hs0: 86, hM: 1.7, carry: office });
+  const frame = speaker => { active = []; held = []; street.step(.05, [c], speaker); street.finish(); };
+  for (let i = 0; i < 16; i++) {
+    c.x += .03; c.soloCanopy.x += .03; frame();
+    if (i < 2) continue;
+    assert.deepEqual(held.sort(), ['handbag', 'umbrella']);
+    assert.equal(c._held, DRAWN.umbrella);
+    assert.ok(Math.abs(body.position.x - c.x) < .08);
+  }
+  c.carry = c.soloCanopy = null;
+  body.distance = 8;
+  for (let i = 0; i < 20; i++) frame();
+  assert.deepEqual(held, []);
+  c._bt = 'hello';
+  frame(c);
+  assert.ok(active.some(a => a.name === 'talk_hand'));
+  for (let i = 0; i < 20; i++) frame();
+  assert.ok(!active.some(a => a.name === 'talk_hand'), 'a stale bubble is silent');
+  street.dispose();
+}
+
 console.log(`people street ok: ${names2.length} things, one draw for all of them`);
