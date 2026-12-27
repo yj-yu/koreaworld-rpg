@@ -679,7 +679,7 @@ export function createScenery({T,scene,collider,sites:[site],terrain}){
     if(globalThis.__koopWork)return globalThis.__koopWork.run(job);
     while(!job.next().done){ /* offline preview */ }
   });
-  return {ready,watch,dispose(){
+  return {ready,watch,get planted(){return !!mesh&&!retired;},dispose(){
     if(retired)return;
     retired=true;
     if(!mesh){job?.return();return;}

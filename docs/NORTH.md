@@ -1079,6 +1079,10 @@ Search for **Migok Farm** to face west across the Sariwon plain. Walk between th
 
 [Photographs from Migok and field boundaries](NORTH_PHOTOS.md#migok) inform the scene. In Korean time, the rice plots show flooded rows of seedlings in May and June, green rice in July and August, gold ears in September and sheaves in October. Chrysanthemums and a harvest sign mark the entrance in autumn. The entrance position, hydraulic details, crop layout and calendar are estimates.
 
+자전거를 지나 오른쪽을 보면 밭 가장자리에 대나무 테를 두른 채반 두 개가 놓여 있다. 6월과 9월, 10월에 날이 개면 아침 7시부터 오후 6시까지 배추를 갈무리하는 세 사람을 만날 수 있다. 한 사람은 줄기를 잡고 배추 두 포기를 옮기고 다른 사람은 짚을 들고 있다. 챙모자를 쓴 사람은 밭에 한쪽 무릎을 대고 배추를 들어 올린다.
+
+Just beyond the bicycle, look for two open bamboo scoops on the right. On dry days in June, September and October, three people gather cabbages from 7 am to 6 pm. One carries a head in each hand and another holds straw ties. A worker in a wide hat kneels to lift a cabbage.
+
 ### 고산과수종합농장 / Kosan Combined Fruit Farm
 
 **고산과수종합농장**을 찾으면 저수지 남동쪽의 농로가 만나는 곳에 도착한다. 붉은 엔진을 얹은 파란 경운기 뒤에는 녹색 짐칸이 달려 있다. 흰 지주 옆을 지나 나무 사이로 들어가면 키 낮은 가지에 달린 사과를 볼 수 있다. 봄에는 흰 꽃이 피고 여름에는 풋사과가 열린다. 9월부터 단풍이 들 무렵까지 길가에 쌓인 상자에 사과가 담긴다. 겨울에는 빈 상자 너머로 가지와 지지선이 드러난다.

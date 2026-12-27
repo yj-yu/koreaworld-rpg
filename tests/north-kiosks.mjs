@@ -16,6 +16,7 @@ import { N, seaMap } from '../public/nature/sea.js';
 import { createScenery as waterfront } from '../public/app-ext/north-chongjin-lake.js';
 import { createScenery as beach } from '../public/app-ext/north-beach.js';
 import { roadDepth } from '../src/surface-highlights.js';
+import { createScenery as harvestTeam } from '../public/app-ext/north-migok-harvest.js';
 import { createScenery as rice } from '../public/app-ext/north-migok.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-gardens.js';
@@ -2651,6 +2652,98 @@ try{
       console.log('[PASS] Chongjin beach',tris,'triangles',winter,'winter',bytes,'bytes',samples,'footfalls');
     }finally{ Date.now=real; }
   }
+  // Cut and tie the vegetables beside the bicycle in early summer
+  // and autumn. A player in the field has priority at opening time.
+  {
+    const make=()=>harvestTeam({T,scene,sites:[migok],collider,terrain:world.north.terrain});
+    const now=Date.now,old=globalThis.matchMedia,game=globalThis.__game;
+    const motion={matches:false},weather={mode:'clear'};
+    try{
+      globalThis.matchMedia=()=>motion;
+      globalThis.__game={weather};
+      const view=make();await view.ready;
+      const {tris,bytes,getReleased}=measure(scene);
+      const pair=scene.getObjectByName('KP Migok field workers');
+      const hand=scene.getObjectByName('KP Migok sorting cabbages');
+      const g=hand.geometry,p=g.attributes.position;
+      const {x,z,angle}=migok,t=angle*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
+      const at=(u,v)=>({x:x+c*u-s*v,z:z+s*u+c*v});
+      const hit=(u,v)=>{
+        const q=at(u,v);
+        return !!collider.push(q,.38,surfaceAt(q.x,q.z)+.31);
+      };
+      const near=at(11.266,3.312);
+      assert.equal(scene.children.length,2);
+      assert.ok(!pair.visible&&!hand.visible);
+      for(const month of [0,4,6,7,10]){
+        Date.now=()=>Date.UTC(2026,month,14);
+        view.watch(12,near);
+        assert.ok(!pair.visible&&!hand.visible);
+        assert.equal(collider.extra.length,base);
+      }
+      for(const month of [5,8,9]){
+        Date.now=()=>Date.UTC(2026,month,12);
+        view.watch(7,at(13.34,7.74));assert.ok(!pair.visible);
+        view.watch(7,near);assert.ok(pair.visible&&hand.visible);
+        for(const [u,v] of [[13.34,7.74],[14.82,7.5],[17.05,6.48],[11.7,6],[12.76,6],[15.77,7.13]])
+          assert.ok(hit(u,v));
+        assert.equal(collider.extra.length,base+6);
+        for(let j=0;j<=201;j++)for(const v of [0,2.24,4.932,8.796])assert.ok(!hit(9.1+j*.068,v));
+        view.watch(18,near);
+        assert.ok(!pair.visible&&!hand.visible&&!hit(13.34,7.74));
+        assert.equal(collider.extra.length,base);
+      }
+      const {position,normal}=g.morphAttributes;
+      assert.equal(position.length,2);
+      assert.equal(normal.length,2);
+      let extra=0;
+      for(const row of [...position,...normal]){
+        assert.equal(row.count,p.count);
+        assert.ok(row.array.every(Number.isFinite));
+        extra+=row.array.byteLength+Math.ceil(row.count/2048)*2048*16;
+      }
+      const cost=bytes+extra;
+      assert.ok(tris<20000&&cost<2000000);
+      const weights=hand.morphTargetInfluences;
+      const lowest=()=>{
+        let low=10;
+        for(let i=0;i<p.count;i++)low=Math.min(low,p.getY(i)
+          +position[0].getY(i)*weights[0]+position[1].getY(i)*weights[1]);
+        return low;
+      };
+      view.watch(9,near,0);
+      const baseY=lowest();
+      view.watch(12,near,1500);assert.ok(lowest()>baseY+.065&&lowest()<baseY+.136);
+      view.watch(12,near,3021);assert.ok(lowest()>baseY+.173);
+      motion.matches=true;
+      view.watch(12,near,0);
+      const rest=[...weights];
+      assert.ok(rest[0]>0&&rest[1]>0);
+      view.watch(12,near,3021);assert.deepEqual(weights,rest);
+      motion.matches=false;
+      view.watch(12,at(66,0),0);assert.deepEqual(weights,rest);
+      for(const mode of ['rain','storm','snow']){
+        weather.mode='clear';view.watch(12,near);
+        assert.equal(collider.extra.length,base+6);
+        weather.mode=mode;view.watch(12,near);
+        assert.ok(!pair.visible&&!hand.visible);
+        assert.equal(collider.extra.length,base);
+      }
+      weather.mode='clear';view.watch(12,near);
+      releaseOwned(view,pair.geometry,g);
+      assert.equal(getReleased(),4);
+      const late=make();late.dispose();await late.ready;
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      console.log('[PASS] Migok harvest,',tris,'triangles,',cost,'bytes, field access, poses, weather');
+    }finally{
+      if(game===undefined)delete globalThis.__game;
+      else globalThis.__game=game;
+      if(old===undefined)delete globalThis.matchMedia;
+      else globalThis.matchMedia=old;
+      Date.now=now;
+    }
+  }
   {
     const {x,z,angle}=migok,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
     const point=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
@@ -2670,7 +2763,9 @@ try{
     try{
       Date.now=()=>Date.UTC(2026,9,12);
       const view=create();
+      assert.ok(!view.planted);
       await view.ready;
+      assert.ok(view.planted);
       assert.equal(scene.children.length,1);
       const {tris,bytes,getReleased}=measure(scene);
       const {geometry,material:{map}}=scene.children[0];
@@ -2989,6 +3084,13 @@ try{
     await crossing.ready;
     for(let i=0;i<7;i++)assert.ok(!task.next().done);
     crossing.dispose();
+    assert.ok(task.next().done);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const teamTask=harvestTeam({T,scene,collider,terrain:world.north.terrain,sites:[migok]});
+    await teamTask.ready;
+    for(let i=0;i<9;i++)assert.ok(!task.next().done);
+    teamTask.dispose();
     assert.ok(task.next().done);
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);

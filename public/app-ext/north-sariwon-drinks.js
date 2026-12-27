@@ -3,7 +3,7 @@
 import { workshop, footprint } from './north-display-kit.js';
 import { add, mix, oval, joint, taper, portrait, sleeve } from './north-janggi-coats.js';
 import { rod } from './north-moorings.js';
-import { rings } from './north-arm-poses.js';
+import { rings, flex } from './north-arm-poses.js';
 
 const {PI,cos,sin,abs,min,max,sqrt,hypot,floor}=Math;
 const tau=2*PI,sides=[-1,1],blank=[500,17,0,0];
@@ -440,29 +440,11 @@ export function createScenery({T,scene,sites:[site],collider}){
     tray(kit);
     const fixed=kit.finish();
     yield;
-    const pose=t=>{
+    const arm=yield* flex(T,t=>{
       const m=workshop(T,128,blank);
       lift(m,t);
       return m.finish();
-    };
-    const arm=pose(0),base=arm.attributes.position;
-    arm.morphAttributes.position=[];
-    arm.morphAttributes.normal=[];
-    arm.morphTargetsRelative=true;
-    for(const t of [.5,1]){
-      yield;
-      const f=pose(t),p=f.attributes.position;
-      for(let i=0;i<p.array.length;i++)p.array[i]-=base.array[i];
-      arm.morphAttributes.position.push(p);
-      // The folded sleeve turns enough for its highlights to shift.
-      // Unpack the signed bytes before subtracting the resting normal.
-      const d=new Float32Array(p.array.length);
-      const a=arm.attributes.normal,b=f.attributes.normal;
-      for(let i=0;i<d.length;i++)d[i]=(b.array[i]-a.array[i])/127;
-      arm.morphAttributes.normal.push(new T.BufferAttribute(d,3));
-      f.dispose();
-    }
-    arm.computeBoundingBox();arm.computeBoundingSphere();
+    });
     const map=yield* paint(T);
     const material=new T.MeshLambertMaterial({vertexColors:true,map,side:T.DoubleSide});
     function place(g,name){

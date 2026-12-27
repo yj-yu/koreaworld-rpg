@@ -985,6 +985,10 @@ The [2012 entrance photograph](https://www.voanews.com/a/1513970.html) shows yel
 
 The [Migok cabbage harvest](https://commons.wikimedia.org/wiki/File:North_Korea-Sariwon_Migok_Farm-01.jpg) informed the leaves. A [regional gallery](https://www.aljazeera.com/gallery/2014/11/2/in-pictures-growing-food-in-north-korea) informed the low bundles of straw. OpenStreetMap way 178262155 and the two Sentinel-2 scenes above locate the lane and broad field divisions. Photographs from different dates and viewpoints inform a single estimated entrance. Planting, pole spacing, length of the channel, gates and handwheels, bicycle details and seasonal timing are estimates.
 
+[길가에 놓인 채반과 짚단](https://commons.wikimedia.org/wiki/File:Migok_Farm._Sariw%C5%8Fn%2C_North_Korea._%282604215957%29.jpg)과 [작업자들이 모인 밭](https://commons.wikimedia.org/wiki/File:Migok_Farm._Sariw%C5%8Fn%2C_North_Korea._%282604211579%29.jpg)에서 채반 앞턱과 엮은 옆면, 볏짚을 쥔 손과 흰 모자, 머릿수건을 참고했다. [배추를 나르는 모습](https://commons.wikimedia.org/wiki/File:North_Korea-Sariwon_Migok_Farm-01.jpg)에서 양손에 한 포기씩 드는 자세와 옷의 무늬를 살폈다. 게임의 세 인물과 동작은 창작했다. 실제 사진 속 6월 작업을 토대로 가을에도 비슷한 모습을 볼 수 있게 했고, 시간대와 위치는 추정했다.
+
+Photographs of [scoops and straw by the road](https://commons.wikimedia.org/wiki/File:Migok_Farm._Sariw%C5%8Fn%2C_North_Korea._%282604215957%29.jpg) and [a team in the field](https://commons.wikimedia.org/wiki/File:Migok_Farm._Sariw%C5%8Fn%2C_North_Korea._%282604211579%29.jpg) informed the open rims, woven sides, ties, hats and kerchiefs. A [closer view of the workers](https://commons.wikimedia.org/wiki/File:North_Korea-Sariwon_Migok_Farm-01.jpg) shows the patterned garments and the posture of someone carrying a cabbage in each hand. The three people and their movements are fictional. The June photographs also inform the autumn scene. The arrangement and hours are estimates.
+
 <a id="chongjin-lake"></a>
 
 ### 청진청년공원 호수 / Chongjin Youth Park Lake
