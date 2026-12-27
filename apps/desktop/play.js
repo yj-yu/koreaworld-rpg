@@ -39,10 +39,11 @@ function recent(limit) {
 // Hold speculative downloads during page startup. A burst of requests
 // while driving gets priority too, without waiting for the whole queue.
 function priority(now = () => performance.now()) {
-  let until = 0, quiet = 0, busyUntil = 0, active = 0, playing = false;
+  let until = 0, quiet = 0, busyUntil = 0, active = 0, playing = false, recording = false;
   function held(index) {
     const time = now();
-    return time < until || active >= 3 || index >= 1 && time < busyUntil || index >= 2 && (active > 0 || time < quiet);
+    return time < until || active >= 3 || index >= 1 && (recording || time < busyUntil) ||
+      index >= 2 && (active > 0 || time < quiet);
   }
   return {
     held,
@@ -51,6 +52,9 @@ function priority(now = () => performance.now()) {
     street() { until = now() + 6000; },
     shown() { until = 0; },
     busy() { busyUntil = now() + 3500; },
+    // During recording the encoder shares the disk with a single
+    // background lane. Foreground game requests still go straight through.
+    recording(value) { recording = value; },
     async request(task) {
       active++;
       try { return await task(); }
@@ -132,7 +136,7 @@ function desktopFiles({ dir, base, request, log, budget = memoryBudget(), grace 
     const revision = current;
     if (files.chosen && await revision && revision === current) return files.sync(lanes);
   }
-  return { files, prime, answer, background, lanes, street:gate.street, shown:gate.shown, busy:gate.busy };
+  return { files, prime, answer, background, lanes, street:gate.street, shown:gate.shown, busy:gate.busy, recording:gate.recording };
 }
 
 module.exports = { desktopFiles, memoryBudget, recent, priority };

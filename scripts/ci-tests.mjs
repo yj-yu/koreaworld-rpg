@@ -697,6 +697,12 @@ const owners = [
   [/^scripts\/regional-landmarks\/(?:everland\/|bespoke\/(?:everland|caribbean-bay)-)/, ['everland-attractions','everland-rides']],
   [/^public\/rides\//, ['everland-rides']],
   [/^src\/landmarks\/ground-reference\.js$/, ['pc-source']],
+  // The installed app also loads native panels and capture preloads by path.
+  [/^apps\/desktop\/(?:main\.js|package\.json)$/, ['app-files','desktop-picture','desktop-ai','desktop-video']],
+  [/^apps\/desktop\/(?:play\.js|files\.js|ui\/packs\.html)$/, ['app-files']],
+  [/^apps\/desktop\/(?:picture|detail|preload)\.js$/, ['desktop-picture']],
+  [/^apps\/desktop\/(?:(?:local-ai|panel|panel-preload)\.js|pc\.(?:html|js))$/, ['desktop-ai']],
+  [/^apps\/desktop\/(?:(?:capture|video|webm|recorder)\.js|recorder\.html|preload\.js)$/, ['desktop-video']],
   [/^tools\/pc\/(?:source-trace|storage-index|asset-index|coverage|impact|runtime-index|world\/(?:check|check-art|visit-art|landmark-rows|check-services|check-tour|work-trip|metro-trip))\.mjs$/, ['pc-source']],
   [/^tools\/pc\/(?:develop|sync|mesh-cache|unreal|stage|world\/(?:region-cache|region-reach|compile-region|build-inputs|visits))\.mjs$/, ['pc-reuse']],
   [/^(?:tools\/pc\/world\/|apps\/unreal\/(?:BuildTools\/world\.cpp|Source\/KOOPWorld\/(?:Public\/Koop(?:Mesh|Frame)\.h|KoopLive\.cpp)))/, ['pc-world']],

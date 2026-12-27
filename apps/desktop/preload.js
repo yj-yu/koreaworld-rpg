@@ -9,16 +9,16 @@ contextBridge.exposeInMainWorld('koopDesktop', {
 if (location.protocol === 'file:') contextBridge.exposeInMainWorld('koopFiles', { call: (what, arg) => ipcRenderer.invoke('koop:files', what, arg).then(JSON.stringify) });
 
 let status, clear;
-ipcRenderer.on('koop:video-status', (_e, text, recording) => {
+ipcRenderer.on('koop:video-status', (_e, text) => {
   clearTimeout(clear);
   status?.remove();
   if (!text || !document.body) return;
   status = document.createElement('div');
   status.setAttribute('role', 'status');
   status.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;padding:6px 12px;border-radius:8px;background:#111925ef;color:white;font:600 14px/1.45 system-ui,sans-serif';
-  status.textContent = (recording ? '🔴 ' : '') + text;
+  status.textContent = text;
   document.body.append(status);
-  if (!recording) clear = setTimeout(() => status.remove(), 4500);
+  clear = setTimeout(() => status.remove(), 4500);
 });
 
 // The title can stay up for minutes. Yield the pack queue again when the

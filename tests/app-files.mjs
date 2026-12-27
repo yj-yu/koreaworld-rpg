@@ -224,6 +224,11 @@ async function playCases() {
   gate.busy(); assert.ok(!gate.held(0) && gate.held(1));
   tick += 3501;
   assert.ok(!gate.held(1));
+  gate.recording(true);
+  tick += 60000;
+  assert.ok(!gate.held(0) && gate.held(1) && gate.held(9));
+  gate.recording(false);
+  assert.ok(!gate.held(9));
   console.log('[PASS] Desktop country download, foreground priority, memory, slow update, offline restart');
 }
 await playCases();

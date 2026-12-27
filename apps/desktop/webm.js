@@ -14,7 +14,17 @@ function uint(n) {
 }
 function size(n) { const bytes = uint(n); bytes[0] = 1; return bytes; }
 
-function webmWriter(out) {
+// Opus packet durations vary between encoders. A single Chromium
+// audio block can also contain three 20 ms frames (RFC 6716, 3.1).
+function opusMs(toc, count) {
+  const config = toc >> 3;
+  const ms = config >= 16 ? 2.5 * (1 << (config & 3)) :
+    config >= 12 ? 10 * (1 << (config & 1)) : [10,20,40,60][config & 3];
+  const frames = [1,2,2,count & 63][toc & 3];
+  return Math.min(120, ms * frames) || 20;
+}
+
+function webmWriter(out, fps = 30) {
   let written = 0, base, durationAt, carry, clusterAt, start, clock = 0, last = 0;
   let skip = 0, indexing = false, prefix;
   const cues = [];
@@ -65,7 +75,10 @@ function webmWriter(out) {
         if (length < 4) { indexing = false; return; }
         if (body + 4 > bytes.length) break;
         const t = clock + bytes.readInt16BE(body + 1);
-        last = Math.max(last, t + (bytes[body] === 0x81 ? 1000/30 : 20));
+        if (bytes[body] === 0x82 && length > 4) {
+          if (body + Math.min(length, 6) > bytes.length) break;
+          last = Math.max(last, t + opusMs(bytes[body + 4], length > 5 ? bytes[body + 5] : 0));
+        } else last = Math.max(last, t + 1000 / fps);
         if (bytes[body] === 0x81 && (bytes[body + 3] & 128) && t >= 0 && cues.length < 100000) {
           cues.push(Buffer.concat([hex('bba3b388'), uint(t), hex('b797f78101f188'), uint(clusterAt),
             hex('f088'), uint(offset + i - start)]));

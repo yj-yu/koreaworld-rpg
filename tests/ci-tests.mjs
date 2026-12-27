@@ -290,6 +290,11 @@ for (const path of ['src/model-module.js','src/glb-lite.js','src/gltf-lazy.js','
 }
 assert.ok(names(['apps/unreal/KOOPWorld.uproject']).includes('pc-compat.mjs'));
 assert.ok(names(['apps/unreal/Source/KOOPWorld/KoopOverlay.h']).includes('pc-unreal.mjs'));
+assert.ok(names(['apps/desktop/recorder.html']).includes('desktop-video.mjs'));
+assert.ok(names(['apps/desktop/panel-preload.js']).includes('desktop-ai.mjs'));
+assert.ok(names(['apps/desktop/play.js']).includes('app-files.mjs'));
+assert.ok(names(['apps/desktop/main.js']).includes('desktop-picture.mjs'));
+assert.ok(!names(['apps/desktop/panel.js']).includes('desktop-video.mjs'));
 assert.ok(names(['public/journey/skip-core.js']).includes('pc-unreal.mjs'));
 assert.ok(!names(['src/sky-clouds.js']).includes('pc-unreal.mjs'));
 assert.ok(names(['tools/pc/life.mjs']).includes('pc-life.mjs'));
