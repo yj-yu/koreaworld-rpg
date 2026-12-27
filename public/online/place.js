@@ -7,7 +7,7 @@
 //     layer   of the room's camera, for rooms that draw one layer only
 //   close()   BEFORE the scene is thrown away: friends are taken out of it at once
 //   here()    the room now, or null
-//   friends(room)   who else is in it: [{ id, name, x, y, z, sit, lie, first }] in room metres. first: they win a seat taken by two at once
+//   friends(room)   who else is in it (every player of the channel, friend or not): [{ id, name, x, y, z, sit, lie, first }] in room metres. first: they win a seat taken by two at once
 //   A seat (st.seat) says what the player does there through netPose(), or `doing` as public/people/player.js reads it:
 //   { sit: seat height, lie: height of the bed, do: movement, dish: number of the dish, y: the floor if st.pos.y is not on it }. standUp() gives the seat back.
 let now = null, source = null;
@@ -61,7 +61,29 @@ export function pack(a) {
 }
 export function unpack(speed) {
   if (!(speed < 0)) return null;
-  let n = Math.round(-speed / STEP) - 1; if (n < 0 || n >= 3 * D * H * D) return null;
+  let n = Math.round(-speed / STEP) - 1; if (n < 0) return null; if (n >= FIRST) return unpackBody(n - FIRST);
   const dish = n % D; n = (n - dish) / D; const h = n % H; n = (n - h) / H; const what = n % D, pose = (n - what) / D;
   return { sit: pose === 1 ? h / 100 : 0, lie: pose === 2 ? h / 100 : null, do: DOES[what] || '', dish };
+}
+
+// ---- what the body does out of a seat: in the street, in the water, on the way. Also a number below zero, above all those of pack() ----
+// Append only, both lists. 'bike' is the rented bicycle under the player, not a movement of people/gestures.js.
+export const BODY = ['', 'bike', 'breaststroke_swim', 'crawl_swim', 'tread', 'climb_out', 'leap', 'fall', 'land', 'parachute', 'vault', 'climb_on', 'balance', 'pull_up', 'dip', 'waist', 'thrown', 'tuck', 'sprawl', 'tumble', 'bumped', 'hit',
+  'guard', 'jab', 'cross', 'hook', 'punch', 'kick', 'kick_ball', 'toss', 'restrain', 'struggle', 'pinned', 'cuffed', 'cuffed_back', 'lead_by_arm', 'dragged', 'hand_up', 'cover_head', 'calm_down', 'aim', 'baton', 'baton_stop', 'baton_warn', 'baton_ready', 'baton_swing',
+  'phone', 'text', 'call', 'photo', 'selfie', 'umbrella', 'umbrella_share', 'umbrella_fold', 'rain_shield', 'bag_shield', 'visor', 'shade', 'cup', 'sip', 'drink', 'drink_tap', 'smoke', 'book', 'eat', 'snack', 'spoon', 'bag', 'tote', 'hug_bag', 'carry_thing', 'carry_box', 'carry_bag', 'carry_tray', 'trolley', 'stroller', 'cane', 'leash',
+  'broom', 'wipe', 'shelve', 'prep', 'guitar', 'rod', 'hose', 'hose_back', 'valve', 'push_bed', 'tend', 'pick_up', 'give', 'take', 'open_door', 'press', 'knock', 'pocket', 'cross_leg', 'lean_knees', 'greet_bow', 'polite', 'bow_deep', 'nod', 'shake_head', 'beckon', 'point', 'talk_hand', 'talk_both', 'think', 'clap', 'high_five', 'hug', 'high_hand', 'low_hand', 'tears', 'ski', 'snowboard', 'sing', 'gamepad', 'pat', 'v_sign', 'listen',
+  'sleeve', 'breathe', 'watch', 'scratch', 'stretch', 'look', 'neck', 'rub', 'warm', 'yawn', 'cough', 'hips', 'bounce', 'shrug', 'tie_shoe', 'smile_hair'];
+// The thing in the hand, where the movement does not say it by itself (people/goods.js). Its colour is not sent
+export const NEEDS = ['', 'snack-bag', 'candy-bag', 'noodle-bag', 'cup-noodle', 'rice-bowl', 'gimbap', 'bottle', 'can', 'drink', 'carton', 'lunchbox', 'ice-bar', 'med-box', 'flat-pack', 'gift-box', 'bun', 'croissant', 'baguette', 'loaf-bag', 'cake-plate', 'cake-box', 'book-shut', 'flower-stem', 'bouquet', 'flower-pot', 'shop-basket', 'bread-tray', 'card', 'pager', 'grocery-bag'];
+/** Movements in which the legs do not walk although the person moves on */
+export const STILL = new Set(['bike', 'breaststroke_swim', 'crawl_swim', 'tread', 'climb_out', 'leap', 'fall', 'parachute', 'vault', 'climb_on', 'pull_up', 'dip', 'thrown', 'tuck', 'sprawl', 'tumble', 'pinned', 'dragged', 'ski', 'snowboard']);
+const THINGS = 64, FIRST = 3 * D * H * D, WHAT = new Map(BODY.map((n, i) => [n, i]));
+/** a: { do, side, need, turn } -> a number below zero, or 0. turn (0 to 31) changes when the same movement begins again */
+export function packBody(a) {
+  const what = a && WHAT.get(a.do); if (!what) return 0;
+  return -(1 + FIRST + (what * THINGS + Math.max(0, NEEDS.indexOf(a.need || ''))) * D + (a.turn & 31) * 2 + (a.side === 'L' ? 1 : 0)) * STEP;
+}
+function unpackBody(n) {
+  const low = n % D, rest = (n - low) / D, need = rest % THINGS, what = (rest - need) / THINGS;
+  return BODY[what] ? { over: true, sit: 0, lie: null, do: BODY[what], dish: 0, side: low & 1 ? 'L' : 'R', turn: low >> 1, need: NEEDS[need] || undefined } : null;
 }

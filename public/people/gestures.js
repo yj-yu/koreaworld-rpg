@@ -277,7 +277,7 @@ export function createActor() {
     start(name, options = {}) { const g = GESTURES[name]; if (!g) return null; let a = on.find(x => x.g === g && !x.ending && x.key === options.key); if (a) Object.assign(a, options); else on.push(a = { g, t: 0, k: 0, side: 'R', weight: 1, ...options }); return a; },
     stop(name) { for (const a of on) if (!name || a.g.name === name) a.ending = true; },
     playing: name => on.some(a => a.g.name === name && !a.ending),
-    active: () => on.map(a => ({ name: a.g.name, side: a.side, arg: a.arg, ending: a.ending })),
+    active: () => on.map(a => ({ name: a.g.name, side: a.side, arg: a.arg, ending: a.ending, t: a.t, need: a.need })),
     needs: () => on.filter(a => a.need || a.g.need).map(a => ({ name: a.need || a.g.need, side: a.side, colour: a.colour, fold: a.fold, wide: a.wide, to: a.to })),
     // Baked poses only need the gesture clock, not a list of joint overrides.
     get busy() { return on.length > 0; },

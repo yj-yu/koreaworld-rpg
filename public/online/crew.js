@@ -1,15 +1,24 @@
-// 친구들의 차 안 (번들 밖 모듈): 운전하는 친구, 같이 탄 친구, 내 차에 탄 친구를 좌석에 앉혀 밖에서도 보이게 한다.
+// 다른 플레이어들의 차 안 (번들 밖 모듈): 운전하는 사람, 같이 탄 사람, 내 차에 탄 사람을 좌석에 앉혀 밖에서도 보이게 한다.
 // 자리와 유리는 carjack/occupants.js, 스쿠터 자세는 carjack.js의 것을 그대로 쓴다.
-// 서버는 누구 차에 탔는지 보내지 않아, 같이 타는 중(p)인 사람은 탈 때 가장 가까운 운전자의 차에 탄 것으로 본다(추정).
+// 같이 타는 중(p)인 사람은 누구 차인지(e.with, 운전자 표시)를 함께 보낸다. 그 표시가 없는 예전 화면이면 탈 때 가장 가까운 운전자의 차로 본다(추정).
 const NEAR = 60, JOIN = 12, LEAVE = 60;
 
-export function createCrew({ THREE, st, peers, getPerson, myId, riding }) {
+export function createCrew({ THREE, st, peers, getPerson, myId, riding, tagOf = String }) {
   const cars = new Map(), people = new Map(), G = () => globalThis.__game || {};
   let oc = null, asked = false;
   function load() {
     if (asked) return; asked = true;
     import(new URL('../carjack/occupants.js', import.meta.url).href).then(m => { oc = m; }).catch(() => { asked = false; });
   }
+  // 같이 타는 동안 내 몸도 그 자리에 앉는다. 나 말고 다른 사람만 보이면 내 자리가 빈 의자로 남는다
+  let own = null;
+  function self() {
+    const mgr = G().avatar, o = own; if (o || !mgr?.makeDouble) return o?.av ? o : null;
+    const n = own = { av: null };
+    mgr.makeDouble().then(d => { if (!d) { if (own === n) own = null; } else if (own !== n) d.dispose(); else { n.av = d; d.obj.visible = false; G().scene.add(d.obj); } }).catch(() => {});
+    return null;
+  }
+  function stand() { const d = own?.av; own = null; if (d) { d.obj.removeFromParent(); d.dispose(); } }
   const modelOf = root => root?.children.find(o => o.userData.fleetId);
   // 오토바이는 앞이 운전자, 뒤가 같이 탄 사람이다. 뒷사람 손은 앞사람 허리께에 온다
   function mount(n, model, i) {
@@ -35,7 +44,7 @@ export function createCrew({ THREE, st, peers, getPerson, myId, riding }) {
   // 운전석, 조수석, 오른쪽 뒤, 왼쪽 뒤. 넷을 넘으면 그 뒤 차례대로
   const seatFor = (cabin, i) => (i < 2 || cabin.seats.length < 4 || i > 3 ? i : 5 - i);
 
-  /** 친구들 자리를 옮긴 뒤 매 프레임 부른다. cam: 카메라 자리 */
+  /** 다른 플레이어들 자리를 옮긴 뒤 매 프레임 부른다. cam: 카메라 자리 */
   function step(dt, cam) {
     const seen = new Set(), sat = new Set(), F = G().fleet, specs = F?.specs || {};
     if (peers.size && cam && [...peers.values()].some(e => e.mode === 'd' || e.mode === 'a' || e.mode === 'p')) load();
@@ -46,8 +55,8 @@ export function createCrew({ THREE, st, peers, getPerson, myId, riding }) {
       for (const e of peers.values()) {
         if (e.mode !== 'p') { e.aboard = null; continue; }
         const all = mine ? [...drivers, mine] : drivers, far = c => Math.hypot(c.x - e.x, c.z - e.z);
-        let c = all.find(c => c.id === e.aboard);
-        if (!c || far(c) > LEAVE) c = all.filter(c => far(c) < JOIN).sort((a, b) => far(a) - far(b))[0];
+        let c = e.with ? all.find(c => tagOf(c.mine ? myId() : c.id) === e.with) : all.find(c => c.id === e.aboard);
+        if (!e.with && (!c || far(c) > LEAVE)) c = all.filter(c => far(c) < JOIN).sort((a, b) => far(a) - far(b))[0];
         e.aboard = c?.id ?? null; if (c) board(c.id, e.id, e);
       }
       const ridden = riding(); if (ridden && peers.get(ridden)) board(ridden, myId() || 'me', null);
@@ -58,6 +67,7 @@ export function createCrew({ THREE, st, peers, getPerson, myId, riding }) {
         const spec = { ...sp, id };
         let some = place(e.id, e, model, spec, 0, dt); if (some) sat.add(e.id);
         order(e.id).forEach(([who, p], k) => {
+          p ||= cam.distanceTo(e.root.position) > 2.6 && self(); // 내 자리. 눈이 차 안에 있으면 그리지 않는다
           if (p && place(who, p, model, spec, k + 1, dt)) { some = true; sat.add(who); }
         });
         if (some && sp.kind !== 'moto') { let g = cars.get(e.id); if (!g) cars.set(e.id, g = oc.createPanes(THREE)); g.show(model, id); seen.add(e.id); }
@@ -67,8 +77,14 @@ export function createCrew({ THREE, st, peers, getPerson, myId, riding }) {
         if (model && sp && cam.distanceTo(st.car.pos) < NEAR) order('me').forEach(([id, p], k) => { if (place(id, p, model, { ...sp, id: F.currentId }, k + 1, dt)) sat.add(id); });
       }
     }
-    for (const id of people.keys()) if (!sat.has(id)) { const n = people.get(id), e = peers.get(id); hop(id); if (e?.av === n.d && e.mode !== 'w' && e.mode !== 'f') n.o.visible = false; }
+    for (const id of people.keys()) if (!sat.has(id)) { const n = people.get(id), e = peers.get(id); hop(id); if (own?.av === n.d) n.o.visible = false; else if (e?.av === n.d && e.mode !== 'w' && e.mode !== 'f') n.o.visible = false; }
+    if (own && !riding()) stand();
     for (const [id, g] of cars) if (!seen.has(id)) { g.hide(); cars.delete(id); }
   }
-  return { step, get seated() { return [...people.keys()]; } };
+  /** 그 사람 차에 남은 자리. 좌석을 모르는 차는 운전석과 옆자리 하나로 본다(추정) */
+  function free(e, spec) {
+    const model = modelOf(e.car), id = model?.userData.fleetId; let used = 1; for (const p of peers.values()) if (p.mode === 'p' && (p.with ? p.with === tagOf(e.id) : p.aboard === e.id)) used++;
+    return (spec?.seats || model?.userData.seats?.length || oc?.cabinOf(id, model, spec || {})?.seats.length || 2) - used;
+  }
+  return { step, free, get seated() { return [...people.keys()]; } };
 }
