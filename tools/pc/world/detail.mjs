@@ -2,7 +2,7 @@
 // live outside the production browser build, including the look-ahead grid.
 import { availableParallelism, totalmem } from 'node:os';
 
-export function profile(name='auto',threads=availableParallelism(),memory=totalmem()) {
+export function profile(name='auto',threads=availableParallelism(),memory=Math.min(totalmem(),process.constrainedMemory?.()||Infinity)) {
   if (name==='auto') {
     name=memory>=48*2**30 && threads>=16 ? 'ultra'
       : memory>=24*2**30 && threads>=8 ? 'full' : 'mini';

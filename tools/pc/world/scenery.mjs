@@ -1,7 +1,35 @@
 // Presentation is a sibling of the close-range geometry worker. Never let
 // terrain jobs, disk scans or a failed preview hold up a command or a save.
 import { Worker } from 'node:worker_threads';
+import { availableParallelism,freemem,totalmem } from 'node:os';
 import { Quaternion,Vector3 } from 'three';
+
+// Workers retain map data between requests. Reserve headroom for the game,
+// the renderer and the separate horizon pass, even for a forced ultra run.
+export function regionPlan(budget,threads=availableParallelism(),
+    memory=Math.min(totalmem(),process.constrainedMemory?.()||Infinity),
+    free=Math.min(freemem(),process.availableMemory?.()??Infinity)) {
+  const level=budget?.level??0,GiB=2**30;
+  const workers=Math.max(1,Math.floor(Math.min([1,1,2,4][level],
+    threads/4,memory/(6*GiB),(free/GiB-2)/1.5)));
+  return {workers,lead:[0,200,400,600][level]};
+}
+
+// Use the actual travel vector, including reversing, across tile boundaries.
+// Ignore small position jitter and reset on a jump or a change of vehicle.
+export function travelDirection() {
+  let last,bearing;
+  return ({tile:[tx,tz],player:{mode,position:[x,,z]}})=>{
+    const east=1000*tx+x,south=1000*tz+z;
+    if (mode!=='drive' && mode!=='fly') {last=bearing=undefined;return;}
+    const dx=east-last?.east,dz=south-last?.south,d=Math.hypot(dx,dz);
+    if (mode!==last?.mode || d>250) bearing=undefined;
+    else if (d<5) return bearing;
+    else bearing=Math.round(Math.atan2(dz,dx)*8/Math.PI)*Math.PI/8;
+    last={east,south,mode};
+    return bearing;
+  };
+}
 
 export function distances(budget) {
   const level=budget?.level??0;

@@ -1,4 +1,4 @@
-import { withScenery } from './scenery.mjs';
+import { regionPlan,withScenery } from './scenery.mjs';
 import { profile } from './detail.mjs';
 import { mindChannel } from './mind-channel.mjs';
 import { loadPortrait } from './portrait-slot.mjs';
@@ -71,7 +71,8 @@ export async function drive(argv=process.argv.slice(2)) {
   const view=viewBudget(target,budget);
   if (values.look!==undefined && (save || !/^\d+$/.test(values.look) || !collection[Number(values.look)]))
     throw Error('Use a collection number in a temporary session without --slot');
-  console.log('PC 정밀도 / Simulation',budget.name);
+  const plan=regionPlan(budget);
+  console.log('PC 정밀도 / Simulation',budget.name,'지역 작업자 상한 / Region workers',plan.workers);
   const args={...spawnAt,weather,city:!values.empty,quality:budget.name};
   const folder=mkdtempSync(join(tmpdir(),'KO-OP-Drive-')), regions=join(folder,'Regions');
   let session,client,queue,channel,fault,lastBuild,done=false;
@@ -81,7 +82,7 @@ export async function drive(argv=process.argv.slice(2)) {
   process.once('SIGTERM',stop);
   try {
     mkdirSync(regions);
-    queue=withScenery(regionQueue(regions,undefined,Number(radius)),folder,view);
+    queue=withScenery(regionQueue(regions,undefined,Number(radius),plan),folder,view);
     session=await openPhysics(args);
     if (!values.empty) session.minds=mindChannel(budget,null,values.model);
     channel=control(session,folder,vehicle);

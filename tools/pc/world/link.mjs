@@ -1,4 +1,4 @@
-import { withScenery } from './scenery.mjs';
+import { regionPlan,travelDirection,withScenery } from './scenery.mjs';
 import { profile,attachDetail } from './detail.mjs';
 import { mindChannel } from './mind-channel.mjs';
 import { dresser } from './dresser.mjs';
@@ -35,26 +35,31 @@ import { inputState, publish } from './protocol.mjs';
 
 // Nearest first. A jump discards any queued work for the old destination.
 // Cache completed map tiles only for the lifetime of this private session.
-export function regionQueue(folder, build, radius = 1) {
+export function regionQueue(folder, build, radius = 1, {workers=1,lead=0}={}) {
   if (!Number.isSafeInteger(radius) || radius < 0 || radius > 1000) throw Error('Invalid region radius');
-  const live=build===undefined ? liveRegions() : null;
-  const generate=live?.build??build;
+  if (!Number.isInteger(workers) || workers<1 || workers>4 || !Number.isFinite(lead) || lead<0 || lead>1000)
+    throw Error('Invalid region budget');
+  const lanes=Array.from({length:radius ? workers : 1},()=>build===undefined ? liveRegions() : {build});
+  const direction=travelDirection(),busy=new Set();
   let desired = [], stopped = false, running, centre, priority;
   const ready = new Map();
   function update(frame) {
     if (stopped) return;
     const [tx,tz] = frame.tile, [x,,z] = frame.player.position;
-    const key = tx+'_'+tz, cell = Math.floor(x/125)+','+Math.floor(z/125);
+    const bearing=lead ? direction(frame) : undefined;
+    const key = tx+'_'+tz, cell = Math.floor(x/125)+','+Math.floor(z/125)+','+bearing;
     // No sort per rendered frame. Only reprioritise a pending queue when
     // approaching a different edge of the current tile.
     if (centre === key && (!running || cell === priority)) return running;
     centre = key;
     priority = cell;
     desired = [];
+    const east=x+(bearing===undefined ? 0 : lead*Math.cos(bearing));
+    const south=z+(bearing===undefined ? 0 : lead*Math.sin(bearing));
     for (let i = -radius; i <= radius; ++i) for (let j = -radius; j <= radius; ++j) {
       const a = tx+i, b = tz+j, id = a+'_'+b;
       if (!validTile(a,b)) continue;
-      const d = Math.hypot(500+i*1000-x,500+j*1000-z);
+      const d = Math.hypot(500+i*1000-east,500+j*1000-south);
       desired.push({ a,b,id,d: i || j ? d : -1 });
     }
     desired.sort((a,b) => a.d-b.d);
@@ -63,27 +68,44 @@ export function regionQueue(folder, build, radius = 1) {
     return running;
   }
   async function drain() {
-    while (!stopped) {
-      const next = desired.find(e => !ready.has(e.id));
-      if (!next) return;
-      const { a,b,id } = next;
-      await generate(a,b,folder);
-      ready.set(id,Date.now());
-      // Drop only exact files created in this session. A return visit
-      // regenerates them from the same source, with no movement boundary.
-      const budget = Math.max(18, 2*desired.length);
-      if (ready.size > budget) {
-        const oldest = [...ready].filter(([k]) => !desired.some(e => e.id === k)).sort((x,y) => x[1]-y[1])[0];
-        if (oldest) {
-          for (const ext of ['.json','.kwr']) rmSync(join(folder, oldest[0]+ext), { force: true });
-          ready.delete(oldest[0]);
-        }
+    const active=new Map();
+    let fault;
+    // Re-read desired after every completion. A jump drops pending work
+    // and assigns the new centre to the first available worker.
+    for (;;) {
+      for (const lane of lanes) {
+        if (stopped || fault) break;
+        if (active.has(lane)) continue;
+        const next=desired.find(e=>!ready.has(e.id) && !busy.has(e.id));
+        if (!next) break;
+        busy.add(next.id);
+        active.set(lane,generate(lane,next).catch(e=>{fault??=e;}).finally(()=>{
+          active.delete(lane);
+          busy.delete(next.id);
+        }));
+      }
+      if (!active.size) break;
+      await Promise.race(active.values());
+    }
+    if (fault) throw fault;
+  }
+  async function generate(lane,{a,b,id}) {
+    await lane.build(a,b,folder);
+    ready.set(id,Date.now());
+    // Drop only exact files created in this session. A return visit
+    // regenerates them from the same source, with no movement boundary.
+    const budget = Math.max(18, 2*desired.length);
+    if (ready.size > budget) {
+      const oldest = [...ready].filter(([k]) => !desired.some(e => e.id === k)).sort((x,y) => x[1]-y[1])[0];
+      if (oldest) {
+        for (const ext of ['.json','.kwr']) rmSync(join(folder, oldest[0]+ext), { force: true });
+        ready.delete(oldest[0]);
       }
     }
   }
   return { update, ready, async stop() {
     stopped=true;
-    try { await running; } finally { await live?.stop(); }
+    try { await running; } finally { await Promise.all(lanes.map(lane=>lane.stop?.())); }
   } };
 }
 
@@ -352,7 +374,8 @@ export async function run(args=process.argv.slice(2)) {
   const regions = join(folder,'Regions');
   mkdirSync(regions);
   let browser, native, stream, done = false, fault,session;
-  const queue = withScenery(regionQueue(regions,undefined,Number(radius)),folder,view);
+  const plan=regionPlan(budget);
+  const queue = withScenery(regionQueue(regions,undefined,Number(radius),plan),folder,view);
   function stop() { done = true; }
   process.once('SIGINT',stop);
   process.once('SIGTERM',stop);
@@ -364,7 +387,7 @@ export async function run(args=process.argv.slice(2)) {
     const {page}=session;
     if (!web) {
       await attachDetail(page,url,budget);
-      console.log('PC 정밀도 / Simulation',budget.name);
+      console.log('PC 정밀도 / Simulation',budget.name,'지역 작업자 상한 / Region workers',plan.workers);
       if (target) console.log('언리얼 화면 / Unreal presentation',graphics??art.name);
     }
     page.once('close',stop);
