@@ -5,7 +5,7 @@ import { validateBytes } from 'gltf-validator';
 import { inspectGlb, checkGlbStats } from '../public/contribute/asset-checks.mjs';
 import { checkManifest } from '../scripts/validate-assets.mjs';
 import { getManifestOrigin } from '../scripts/lib/heritage-park-kit.mjs';
-import { sharedOnly } from '../scripts/lib/bespoke-sites.mjs';
+import { bespokeSites, sharedOnly } from '../scripts/lib/bespoke-sites.mjs';
 
 const FORBIDDEN_PUNCT = /[\u2014\u2013\u00b7]/;
 
@@ -168,6 +168,11 @@ const O = getManifestOrigin();
 const distM = (lat1, lon1, lat2, lon2) => Math.hypot((lon1 - lon2) * O.kx, (lat2 - lat1) * O.kz);
 
 const existingHeroes = Array.isArray(worldStatic.heroLandmarks) ? worldStatic.heroLandmarks : [];
+// A dedicated model replaces the catalog's provisional location. For
+// example, Sejong Arts Center moved 685 m when it got its own building.
+// Still check every pair at 250 m, using the location that gets built.
+const sites = new Map(bespokeSites().map(({ hero }) => [hero.id, hero]));
+const positions = catalog.landmarks.map(({ hero }) => sites.get(hero.id) ?? hero);
 const catalogIdSet = new Set(catalog.landmarks.map(e => e.hero.id));
 assert.equal(catalogIdSet.size, catalog.landmarks.length, 'arts-libraries.json: duplicate landmark IDs detected');
 
@@ -248,17 +253,22 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   }
 
   // Clearance >= 250 m vs all sibling sites.
+  const placed = positions[i];
+  if (sites.has(id)) {
+    const actual = existingHeroes.find(h => h.id === id);
+    if (actual) assert.deepEqual([actual.lat, actual.lon], [placed.lat, placed.lon], id);
+  }
   for (let j = i + 1; j < catalog.landmarks.length; j++) {
-    const other = catalog.landmarks[j];
-    const d = distM(hero.lat, hero.lon, other.hero.lat, other.hero.lon);
+    const other = positions[j];
+    const d = distM(placed.lat, placed.lon, other.lat, other.lon);
     if (d < minSiblingClearance) minSiblingClearance = d;
-    assert.ok(d >= 250, `${id} vs ${other.hero.id}: distance ${d.toFixed(1)} m < 250 m`);
+    assert.ok(d >= 250, `${id} vs ${other.id}: distance ${d.toFixed(1)} m < 250 m`);
   }
 
   // Clearance >= 250 m vs all other landmarks in world-static.json
   for (const h of existingHeroes) {
     if (catalogIdSet.has(h.id) || !sharedOnly([{ hero: h }]).length) continue;
-    const d = distM(hero.lat, hero.lon, h.lat, h.lon);
+    const d = distM(placed.lat, placed.lon, h.lat, h.lon);
     if (d < minHeroClearance) minHeroClearance = d;
     assert.ok(d >= 250, `${id} vs existing ${h.id}: distance ${d.toFixed(1)} m < 250 m`);
   }
