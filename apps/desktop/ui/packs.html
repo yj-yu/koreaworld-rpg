@@ -25,6 +25,12 @@
   nav { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
   button { font: inherit; font-weight: 600; min-height: 46px; padding: 0 22px; border: 0; border-radius: 12px; background: #1e2735; color: #e5e9f0; cursor: pointer; }
   button:hover { filter: brightness(1.15); } button:active { transform: translateY(1px); } button.main { background: #2b6cdf; color: #fff; } button:disabled { opacity: .45; cursor: default; }
+  #nation { margin-top: 24px; border-top: 1px solid #263347; padding-top: 18px; }
+  #nation b { font-size: 17px; }
+  #nation p { margin: 4px 0 12px; }
+  #country { border: 1px solid #47658c; }
+  #nation.complete b { color: #6fd3a0; }
+  @media (max-height: 570px) { #nation { padding-top: 10px; margin-top: 12px; } #nation p { margin: 2px 0 8px; } }
   :focus-visible { outline: 2px solid #8fb6ff; outline-offset: 2px; }
   @media (orientation: portrait) { main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } section { justify-content: flex-start; } }
   @media (max-height: 420px) { h1 { font-size: 20px; } main { gap: 18px; padding-top: 10px; padding-bottom: 10px; } #bar { margin-top: 10px; } label { min-height: 44px; padding: 2px 12px; } }
@@ -38,6 +44,11 @@
     <div id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div>
     <p id="line" aria-live="polite"></p>
     <nav><button id="get" class="main"></button><button id="play"></button></nav>
+    <div id="nation" hidden>
+      <b id="nation-label"></b>
+      <p id="nation-info"></p>
+      <button id="country"></button>
+    </div>
   </section>
   <section><ul id="list"></ul></section>
 </main>
@@ -50,11 +61,16 @@
   $('about').textContent = t('받아 둔 파일은 다시 받지 않습니다. 새 버전이 나오면 바뀐 파일만 받고, 고르지 않은 지역도 가면 그때 받아서 놀 수 있습니다.',
     'Files stay on this device. A new version brings only what changed, and places you leave out load when you go there.');
   $('play').textContent = t('바로 시작', 'Play now');
-  let ticks = null, s = null, speed = 0, before = null, asked = false;
+  let ticks = null, build = null, s = null, speed = 0, before = null, asked = false, choosing = false;
 
   function draw() {
-    if (!ticks && s.ready) {
+    const desktop = s.app === 'desktop';
+    const back = t('게임으로 돌아가기', 'Back to game');
+    if (desktop) $('play').textContent = s.playing ? back : t('바로 시작', 'Play now');
+    if (s.ready && (!ticks || build !== s.build)) {
       ticks = new Set(s.packs.filter(p => p.want).map(p => p.id));
+      build = s.build;
+      if (desktop) ticks.add('base');
       $('list').replaceChildren(...s.packs.map(p => {
         const li = document.createElement('li'), l = document.createElement('label'), i = document.createElement('input'), n = document.createElement('span'), m = document.createElement('small');
         i.type = 'checkbox'; i.checked = ticks.has(p.id); i.disabled = p.id === 'base'; n.textContent = t(p.ko, p.en); m.id = 'p-' + p.id;
@@ -77,7 +93,7 @@
       if (ticks.has(p.id)) { all += p.bytes; have += p.haveBytes; }
       m.className = full ? 'done' : ''; m.textContent = full ? size(p.bytes) + t(' 받음', ' ready') : (p.haveBytes > 1e6 ? size(p.haveBytes) + ' / ' : '') + size(p.bytes);
     }
-    const left = all - have, done = s.ready && !left, part = all ? Math.min(have / all * 100, done ? 100 : 99) : 0, short = s.free && left > s.free;
+    const left = all - have, done = s.ready && !left && (!desktop || all > 0), part = all ? Math.min(have / all * 100, done ? 100 : 99) : 0, short = s.free && left > s.free;
     $('bar').firstElementChild.style.width = part + '%'; $('bar').setAttribute('aria-valuenow', Math.round(part));
     $('line').className = s.error || short || !s.ready ? 'bad' : '';
     $('line').textContent = !s.ready ? (asked ? t('파일 목록을 받지 못했습니다. 인터넷 연결을 확인해 주세요. 바로 시작하면 웹처럼 받으면서 놉니다.', 'Could not get the list of files. Check your connection. "Play now" loads the game as on the web.') : t('파일 목록을 확인하고 있습니다', 'Checking the list of files'))
@@ -86,6 +102,7 @@
       : s.error === 'disk' ? t('파일을 저장하지 못했습니다', 'The files could not be saved')
       : s.error === 'changed' ? t('새 버전이 나왔습니다. 이어받기를 눌러 주세요', 'A new version is out. Press Continue')
       : s.error ? t('연결이 끊겼습니다. 받은 곳부터 이어받을 수 있습니다', 'The connection was lost. You can continue where it stopped')
+      : done && desktop ? t('선택한 파일을 모두 받았습니다.', 'Selected files are ready.')
       : done ? t('모두 받았습니다. 인터넷이 없어도 열립니다', 'Everything is here. The game also opens offline')
       : s.running ? `${size(have)} / ${size(all)}` + (speed > 1e5 ? t(`, 약 ${Math.max(1, Math.ceil(left / speed / 60))}분 남음`, `, about ${Math.max(1, Math.ceil(left / speed / 60))} min left`) : '')
       : t(`${size(left)}를 차지합니다. 실제로 받는 양은 압축되어 더 적습니다`, `Takes ${size(left)} on this device. The download is smaller because it is compressed`) + (s.metered ? t('. 지금은 모바일 데이터입니다', '. You are on mobile data') : '');
@@ -93,6 +110,24 @@
     $('get').disabled = !s.ready && asked === false || short; $('get').hidden = false;
     if (!s.ready) $('get').textContent = t('다시 확인', 'Check again');
     $('play').hidden = done; $('play').style.display = done ? 'none' : '';
+    if (desktop && done && s.playing) $('get').textContent = back;
+    $('nation').hidden = !desktop || !s.ready;
+    if (!$('nation').hidden) {
+      const rest = s.packs.reduce((n, p) => n + p.bytes - p.haveBytes, 0);
+      const active = s.running && s.packs.every(p => p.want);
+      const low = s.free && rest > s.free;
+      $('nation').className = !rest ? 'complete' : '';
+      $('nation-label').textContent = !rest ? t('전국 파일 준비 완료', 'All regions ready')
+        : t('전국 자동 다운로드', 'Download all regions');
+      $('nation-info').textContent = !rest ? t('다음 실행부터 바뀐 파일만 받습니다.', 'Only changes download next time.')
+        : low ? t(`전국 파일을 받으려면 ${size(rest - s.free)}가 더 필요합니다.`, `Free up another ${size(rest - s.free)} for all regions.`)
+        : t(`남은 파일 ${size(rest)}. 플레이하는 지역부터 받고, 다음 실행 때 이어받습니다.`,
+          `${size(rest)} left. Your current area loads first. Downloads resume next time.`);
+      $('country').hidden = !rest || low;
+      $('country').disabled = active || choosing;
+      $('country').textContent = active ? t('전국 파일 받는 중', 'Downloading all regions')
+        : s.playing ? t('전국 받으며 돌아가기', 'Download all and return') : t('전국 받으며 시작', 'Download all and play');
+    }
   }
   async function look() {
     try {
@@ -108,6 +143,16 @@
     s = s.running ? await call('pause') : await call('get', [...ticks].join()); draw();
   };
   $('play').onclick = async () => { $('play').disabled = true; if (s?.ready && !s.chosen) await call('choose', [...ticks].join()); call('play'); };
+  $('country').onclick = async () => {
+    choosing = true;
+    $('country').disabled = true;
+    try { await call('country'); }
+    catch {
+      choosing = false;
+      $('country').disabled = false;
+      $('nation-info').textContent = t('파일 선택을 저장하지 못했습니다. 여유 공간을 확인해 주세요.', 'Could not save your selection. Check the free space.');
+    }
+  };
   s = { ready: false, packs: [] }; draw(); look(); setInterval(look, 700);
 </script>
 </body>

@@ -65,7 +65,8 @@ final class Files {
             else if (f[0].equals("pack")) { Pack p = new Pack(); p.id = f[1]; p.first = f[2].equals("1"); p.ko = f[3]; p.en = f[4]; l.packs.add(p); }
             else if (f[0].equals("file")) {
                 Entry e = new Entry(); e.path = f[1]; e.hash = f[2]; e.size = Long.parseLong(f[3]); e.pack = Integer.parseInt(f[4]); if (f.length > 5) e.key = f[5];
-                if (!HASH.matcher(e.hash).matches()) throw new IllegalArgumentException("bad list");
+                if (!HASH.matcher(e.hash).matches() || e.size < 0 || e.size > 9007199254740991L || l.files.containsKey(e.path))
+                    throw new IllegalArgumentException("bad list");
                 l.files.put(e.path, e); Pack p = l.packs.get(e.pack); p.files++; p.bytes += e.size;
             }
         }

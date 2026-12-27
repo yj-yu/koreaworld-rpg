@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { listFiles, sorter, PACKS } from '../scripts/app-files.mjs';
 
 const { createFiles, parse, fits } = createRequire(import.meta.url)('../apps/desktop/files.js');
+const { desktopFiles, memoryBudget, recent, priority } = createRequire(import.meta.url)('../apps/desktop/play.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'koop-app-files-'));
 const sha = s => createHash('sha256').update(s).digest(), key = (s, n = 6) => sha(s).toString('base64url').slice(0, n);
 
@@ -44,6 +45,7 @@ assert.equal(packOf('models/heroes/n-tower.glb'), 'seoul'); assert.equal(packOf(
 assert.equal(packOf('korea/lc_0_28.bin'), 'jeju'); assert.equal(packOf('korea/m_0_1.bin'), 'capital'); assert.equal(packOf('korea/x.json'), 'base'); assert.equal(packOf('data/a.json'), 'base');
 assert.equal(list.files.get('lib/x.js').key, 'Key_-1', 'built modules keep their own key'); assert.equal(list.files.get('data/a.json').key, '');
 assert.throws(() => parse(build(first).slice(0, -1)), /bad list/, 'a list that was cut off is refused');
+assert.throws(() => parse(build(first) + build(first)), /bad list/);
 { // the real places: every pack gets something, Busan is not in Seoul
   const pub = path.resolve('public'), place = sorter(pub), names = fs.readdirSync(path.join(pub, 'models/heroes')).map(f => 'models/heroes/' + f);
   const seen = new Set([...names, ...fs.readdirSync(path.join(pub, 'korea')).map(f => 'korea/' + f)].map(place));
@@ -130,6 +132,101 @@ async function cases(name, open) {
   s.end();
 }
 await cases('desktop', desktop);
+
+// PC scheduling uses the same real store and files. Gates below are
+// released by the test, never by an assumed network speed or frame time.
+async function playCases() {
+  const dir = path.join(tmp, 'pc');
+  fs.mkdirSync(dir);
+  const fetchFile = async url => {
+    const r = await fetch(url);
+    return { status:r.status, bytes:Buffer.from(await r.arrayBuffer()) };
+  };
+  build(first); down = false; hits = [];
+  const cold = desktopFiles({ dir, base, request:fetchFile });
+  await cold.files.refresh();
+  await cold.files.country();
+  await cold.files.sync(4);
+  assert.ok(cold.files.state().packs.every(p => p.want && p.haveFiles === p.files));
+  await cold.files.remove('seoul');
+  assert.deepEqual(cold.files.state().packs.filter(p => !p.want).map(p => p.id), ['seoul']);
+  hits = [];
+  const check = Promise.withResolvers();
+  let probes = 0;
+  const warm = desktopFiles({ dir, base, grace:0, request:async url => {
+    if (url.startsWith(base + 'index.html.id')) { probes++; return check.promise; }
+    return fetchFile(url);
+  } });
+  warm.prime();
+  const home = await warm.answer(base, false);
+  assert.equal(home.build, first.build);
+  const version = warm.answer(base+'index.html.id');
+  const page = warm.background();
+  assert.equal(probes, 1);
+  const file = base + 'data/a.json?' + key(first['data/a.json']);
+  const [one, two] = await Promise.all([warm.answer(file), warm.answer(file)]);
+  assert.equal(one.bytes.toString(), first['data/a.json']);
+  assert.equal(one.bytes, two.bytes, 'one concurrent read');
+  assert.equal(one.bytes, (await warm.answer(file)).bytes, 'a repeated request stays in RAM');
+  assert.equal(await warm.answer(file.replace(/\?.*/, '?abcdef')), null);
+  assert.equal(await warm.answer('https://example.com/files'), null);
+  // A slow, changed deployment must not sweep the running page.
+  const second = { ...first, build:'ccccc3', 'data/a.json':'{"a":3}' };
+  build(second);
+  check.resolve({ status:200, bytes:Buffer.from(second.build) });
+  assert.equal((await version).bytes.toString(), second.build);
+  await page;
+  assert.equal(warm.files.state().build, first.build);
+  assert.deepEqual(hits, []);
+  // On the next navigation the new document can open even if the list
+  // is still downloading. Don't answer unkeyed data with stale bytes.
+  const release = Promise.withResolvers(), requested = Promise.withResolvers();
+  const newer = desktopFiles({dir, base, request:async url => {
+    if (url.startsWith(base + 'index.html.id?')) return { status:200, bytes:Buffer.from(second.build) };
+    if (url.startsWith(base + 'app-files.txt')) { requested.resolve(); await release.promise; }
+    return fetchFile(url);
+  }});
+  newer.prime();
+  const next = await newer.answer(base, true);
+  assert.match(next.bytes.toString(), /ccccc3/);
+  await requested.promise;
+  assert.equal(await newer.answer(base+'data/a.json'), null);
+  release.resolve();
+  newer.shown();
+  await newer.background();
+  assert.equal(await newer.answer(file), null, 'old key after update');
+  assert.equal((await newer.answer(base+'data/a.json')).bytes.toString(), second['data/a.json']);
+  assert.equal(hits.filter(f => f === 'index.html').length, 1, 'the new page was saved without a second fetch');
+  const again = desktopFiles({dir, base, request:async () => { throw Error('offline'); }});
+  assert.equal((await again.answer(base, true)).build, second.build);
+  assert.equal((await again.answer(base+'data/a.json')).bytes.toString(), second['data/a.json']);
+  await again.files.ready;
+  const ram = recent(6);
+  ram.put('a', Buffer.alloc(3)); ram.put('b', Buffer.alloc(3)); ram.get('a');
+  ram.put('c', Buffer.alloc(3)); ram.put('oversized', Buffer.alloc(7));
+  assert.ok(ram.get('a') && ram.get('c') && !ram.get('b') && !ram.get('oversized'));
+  assert.ok(memoryBudget(32 * 2**30, 1 * 2**30) < memoryBudget(32 * 2**30, 8 * 2**30));
+  let tick = 0;
+  const gate = priority(() => tick);
+  gate.begin(); gate.loaded();
+  assert.ok(gate.held(0));
+  tick = 1001;
+  assert.ok(!gate.held(9));
+  const burst = Promise.withResolvers();
+  const loads = Array.from({length:3}, () => gate.request(() => burst.promise));
+  assert.ok(gate.held(0));
+  burst.resolve(); await Promise.all(loads);
+  assert.ok(!gate.held(0) && gate.held(2));
+  tick += 801;
+  assert.ok(!gate.held(2));
+  gate.street(); assert.ok(gate.held(0));
+  gate.shown(); assert.ok(!gate.held(0));
+  gate.busy(); assert.ok(!gate.held(0) && gate.held(1));
+  tick += 3501;
+  assert.ok(!gate.held(1));
+  console.log('[PASS] Desktop country download, foreground priority, memory, slow update, offline restart');
+}
+await playCases();
 const jdk = spawnSync('javac', ['-version']).status === 0;
 if (jdk || process.argv.includes('--java')) {
   const src = 'apps/android/app/src/main/java/io/github/yjyu/koop/Files.java';
