@@ -165,6 +165,7 @@ export function worldFrame(g = globalThis.__game) {
   return {
     schema: 1, world: 'seoulworld-rpg', frame: g.worldFrames,
     wardrobe: body?.version?.(),
+    ...(globalThis.__koopView && {viewRequest:globalThis.__koopView.request}),
     // Boolean only. No form contents or DOM metadata ever leave the game.
     controlsBlocked: !!(g.modalOpen || g.ui?.isOpen || g.map?.bigOpen ||
       globalThis.document?.activeElement?.matches('input,textarea,select,[contenteditable]') ||

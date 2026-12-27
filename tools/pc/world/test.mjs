@@ -12,6 +12,7 @@ import { control } from './control.mjs';
 import { encodeFrame, frameSize, actorSize, inputState, keys, publish } from './protocol.mjs';
 import { locate, manifest, targets, validTile } from './terrain.mjs';
 import { regionQueue,linkBudgets } from './link.mjs';
+import { companion,readyForView } from './companion.mjs';
 import { regionPlan,travelDirection } from './scenery.mjs';
 import { launchOptions,unrealClient,viewBudget } from './unreal-client.mjs';
 import { bundle } from './region.mjs';
@@ -280,6 +281,38 @@ try {
   assert.deepEqual(jumped[4],[183,0]);
   assert.equal(jumped.length,13);
   await second.stop();
+  // Never cover the original game with an empty viewport during startup.
+  const here=new Set(['-1_0']);
+  assert.ok(!readyForView(null,here) && !readyForView(frame,new Set()));
+  assert.ok(!readyForView({...frame,controlsBlocked:true},here));
+  assert.ok(readyForView(frame,here));
+  assert.ok(readyForView({...frame,player:{inside:true}},new Set()));
+  let focus=0,enabled=0,clock=0;
+  const pair=companion({evaluate(){enabled++;},bringToFront(){focus++;}},folder,7,()=>clock+=150);
+  const command=(id,n)=>{
+    const data=Buffer.alloc(12);
+    data.write('KWV1');
+    data.writeUInt32LE(id,4);
+    data.writeUInt32LE(n,8);
+    return data;
+  };
+  for (const invalid of [command(6,1),command(7,1).subarray(0,9),Buffer.alloc(12)]) {
+    publish(join(folder,'Game.kwv'),invalid);
+    await pair({viewRequest:1});
+    assert.equal(enabled+focus,0);
+  }
+  publish(join(folder,'Game.kwv'),command(7,0));
+  await pair(null);
+  assert.equal(enabled,1);
+  assert.equal(focus,0);
+  publish(join(folder,'Game.kwv'),command(7,1));
+  await pair({viewRequest:1,controlsBlocked:true});
+  assert.equal(focus,1);
+  assert.throws(()=>readFileSync(join(folder,'Unreal.kwv')),{code:'ENOENT'});
+  await pair({viewRequest:1});
+  await pair({viewRequest:2**32});
+  assert.equal(focus,1);
+  assert.deepEqual(readFileSync(join(folder,'Unreal.kwv')),command(7,1));
   // Keep the editor project argument away from a cooked Development game.
   const editor=join(folder,'UnrealEditor'), client=join(folder,'KOOPWorld.exe');
   writeFileSync(editor,'');

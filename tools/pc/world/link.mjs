@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchUnreal,unrealClient,viewBudget } from './unreal-client.mjs';
+import { companion,installCompanion,readyForView } from './companion.mjs';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { playGame } from './session.mjs';
@@ -162,8 +163,9 @@ export function linkBudgets(target,quality,threads,memory) {
   return {simulation,art,view:target && viewBudget(target,art)};
 }
 
-export function connect(page, folder, queue, budget, records,model,art=budget) {
+export function connect(page, folder, queue, budget, records,model,art=budget,paired=false) {
   const session = randomInt(1,0xffffffff);
+  const changeView=paired && companion(page,folder,session);
   const layers=frameWriter(folder,session);
   let rides,requestedTransport=false,activity,requestedActivities=false,wardrobe,riders;
   let scenes,requestedScenes=false,requestedStreet=false,encodeStreet;
@@ -221,6 +223,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget) {
       if (await page.evaluate(installScenes).catch(()=>false)) scenes=sceneFiles(folder,page);
     }
     let frame = await page.evaluate(worldFrame);
+    if (changeView) await changeView(frame);
     if (frame?.fixtures) {
       try { if (encodeStreet) frame.street=encodeStreet(frame.fixtures); }
       catch (error) {
@@ -357,13 +360,18 @@ export function connect(page, folder, queue, budget, records,model,art=budget) {
 }
 
 export async function run(args=process.argv.slice(2)) {
-  const { values: { pack, built, editor, client, radius, web, slot, exchange, profile:quality, graphics, base, model } } = parseArgs({ args,options: { pack: { type:'string' },
+  const { values: { pack, built, editor, client, radius, web, slot, exchange, profile:quality, graphics, base, model, paired } } = parseArgs({ args,options: { pack: { type:'string' },
+    paired:{type:'boolean'},
     model:{type:'string'},base:{type:'boolean'},
     profile:{ type:'string' },graphics:{type:'string'},web:{type:'boolean'},built:{type:'boolean'},slot:{type:'string'},exchange:{type:'string'},
     client:{type:'string'},
     editor: { type:'string' }, radius: { type:'string', default:'1' } } });
   if (web && (quality!==undefined || model!==undefined)) throw Error('The browser uses its original settings');
   const target=unrealClient({editor,client,web,graphics,base});
+  if (paired) {
+    if (!target || pack!==undefined || built) throw Error('Use --paired with the local game and Unreal');
+    target.args.push('-KoopCompanion');
+  }
   const {simulation:budget,art,view}=linkBudgets(target,web?'shared':quality);
   if (pack!==undefined && slot!==undefined) throw Error('Slots require the local build');
   if (!/^\d{1,4}$/.test(radius) || +radius > 1000) throw Error('Use a radius in kilometres within the atlas');
@@ -385,19 +393,21 @@ export async function run(args=process.argv.slice(2)) {
       args: ['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows'] });
     session=await launchLocal(browser,url,save);
     const {page}=session;
+    if (paired) await page.addInitScript(installCompanion,new URL(url).origin);
     if (!web) {
       await attachDetail(page,url,budget);
       console.log('PC 정밀도 / Simulation',budget.name,'지역 작업자 상한 / Region workers',plan.workers);
       if (target) console.log('언리얼 화면 / Unreal presentation',graphics??art.name);
     }
     page.once('close',stop);
-    await page.goto(session.start, { waitUntil:'domcontentloaded' });
+    const startUrl=new URL(session.start);
+    await page.goto(startUrl.href, { waitUntil:'domcontentloaded' });
     if (save) console.log('로컬 인물 저장 / Local life slot',slot);
     if (!web) console.log('로컬 임시 세션 / Local temporary session', folder);
     console.log('게임을 시작하세요. / Start the game in the local window.');
-    if (!web) stream = connect(page,folder,queue,budget,save?.rows,model,art);
-    if (target) {
-      if (art.level>0) await stream.layers.prepare();
+    if (!web) stream = connect(page,folder,queue,budget,save?.rows,model,art,paired);
+    if (target && art.level>0) await stream.layers.prepare();
+    function play() {
       native = launchUnreal(target,folder,radius,view);
       native.once('error',e => { fault = e; stop(); });
       native.once('exit',(code,signal) => {
@@ -405,10 +415,13 @@ export async function run(args=process.argv.slice(2)) {
         stop();
       });
     }
+    if (target && !paired) play();
+    if (paired) console.log('게임 시작 후 언리얼이 열립니다. F8로 화면 전환 / Start the game, then use F8 to switch views.');
     while (!done) {
       const start = performance.now();
       if (!page.url().startsWith(url)) throw Error('Leaving the local game closes the link');
-      await stream?.tick();
+      const frame=await stream?.tick();
+      if (paired && !native && !done && readyForView(frame,queue.ready)) play();
       await delay(web?250:Math.max(1, 1000/60 - (performance.now()-start)));
     }
     if (fault) throw fault;

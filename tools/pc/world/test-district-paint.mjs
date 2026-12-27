@@ -12,7 +12,7 @@ import { districtTags,districtCode } from './district-tags.mjs';
 import { atlasSheets,districtSheets,withDistricts,stageDistricts } from './district-paint.mjs';
 import { canPaint } from './transport-paint.mjs';
 import { encodeFrame } from './protocol.mjs';
-import { frameWriter,capabilities,withLayers,skyBlock } from './layers.mjs';
+import { frameWriter,crowdTables,capabilities,withLayers,skyBlock } from './layers.mjs';
 import { windowBlock,landmarkPhase } from './windows.mjs';
 import { schedule,lightsFor } from './landmark-light.mjs';
 import { Color } from 'three';
@@ -84,9 +84,10 @@ async function compatibility() {
   save('LandmarkFirst.kxl',withLayers(base,{WIN1:extended,ATM1}));
   save('LandmarkLast.kxl',withLayers(base,{ATM1,WIN1:extended}));
   const {windows,districts,landmarks}=capabilities;
+  const crowd=await crowdTables(75);
   for (const feature of [0,windows,windows|landmarks,windows|districts,windows|districts|landmarks]) {
     const channel=frameWriter(directory,75);
-    await channel.prepare();
+    await channel.prepare(crowd);
     const ack=Buffer.alloc(12);
     ack.write('KXA1');ack.writeUInt32LE(75,4);ack.writeUInt32LE(feature,8);
     save('Features.kxl',ack);

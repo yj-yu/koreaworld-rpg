@@ -5,7 +5,7 @@ param([switch]$Check,[string]$Folder=(Join-Path $HOME 'KO-OP'),[string]$Engine=$
   [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]*$')][string]$Place,
   [ValidateSet('clear','rain','snow','ice')][string]$Weather,
   [ValidatePattern('^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[-+]\d{2}:\d{2})$')][string]$At,
-  [ValidatePattern('^[a-z0-9가-힣][a-z0-9가-힣_-]{0,39}$')][string]$Slot,[switch]$Base)
+  [ValidatePattern('^[a-z0-9가-힣][a-z0-9가-힣_-]{0,39}$')][string]$Slot,[switch]$Base,[switch]$Direct)
 $ErrorActionPreference='Stop'
 $source='https://github.com/yj-yu/koreaworld-rpg.git'
 
@@ -157,7 +157,7 @@ function New-CinematicCheckout($game) {
 
 try {
   Say 'KO-OP 언리얼 PC판을 준비합니다.' 'Preparing the Unreal version of KO-OP.' 'Cyan'
-  if (($Place -or $Slot -or $Base -or $FirstRevision -or $Weather -or $At) -and -not $Cinematic) { throw 'Use start-cinematic.cmd for direct play.' }
+  if (($Direct -or $Place -or $Slot -or $Base -or $FirstRevision -or $Weather -or $At) -and -not $Cinematic) { throw 'Use start-cinematic.cmd for direct play.' }
   if (($Place -or $At) -and $Slot) { throw '저장 기록에 장소와 시각이 있습니다. / The saved trip supplies both place and time.' }
   if ($At) { [void][DateTimeOffset]::Parse($At,[Globalization.CultureInfo]::InvariantCulture) }
   # Normal cinematic play always uses this checkout and its optional packs.
@@ -196,9 +196,14 @@ try {
   }
   if ($Cinematic) {
     if ($first -and -not (New-CinematicCheckout $game)) { return }
-    if (-not $Slot -and -not $Place) { $Place='songdo-campustown-rise-a' }
-    Say '게임은 언리얼 창에서 실행됩니다. 첫 빌드에는 재질을 그리는 도구와 셰이더 준비가 필요합니다.' `
-      'Play directly in Unreal. The first build prepares the offline texture painter and shaders.' 'Cyan'
+    $Direct=$Direct -or $Place -or $Weather -or $At
+    if ($Direct) {
+      if (-not $Slot -and -not $Place) { $Place='songdo-campustown-rise-a' }
+      Say '자유 이동은 도보, 운전과 비행을 지원합니다.' 'Free travel supports walking, driving and flight.' 'Cyan'
+    } else {
+      Say '게임에서 시작을 누르면 언리얼 화면이 열립니다. F8로 원래 게임과 오갑니다.' `
+        'Start in the game, then switch between Unreal and the original game with F8.' 'Cyan'
+    }
     if (-not (Agree '현재 폴더에서 필요한 도구와 모델을 준비하고 실사 설정으로 열까요?' `
       'Prepare dependencies and models in this checkout and launch cinematic graphics?')) { return }
   } else {
@@ -219,14 +224,15 @@ try {
     }
     $launch=@('run','pc:dev')
     if ($Cinematic) {
-      $launch+=@('--','--direct','--graphics','cinematic')
+      $mode=if ($Direct) { '--direct' } else { '--paired' }
+      $launch+=@('--',$mode,'--graphics','cinematic')
       if ($Base) { $launch+='--base' }
       if ($Weather) { $launch+=@('--weather',$Weather.ToLowerInvariant()) }
       if ($At) { $launch+=@('--at',$At) }
       if ($Slot) {
         $launch+=@('--slot',$Slot)
         Say "로컬 기록 이어하기  $Slot" "Resume local trip  $Slot" 'Cyan'
-      } else {
+      } elseif ($Direct) {
         $launch+=@('--place',$Place)
         Say "저장하지 않는 자유 이동  $Place" "Temporary free play  $Place" 'Cyan'
       }

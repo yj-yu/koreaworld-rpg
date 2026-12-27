@@ -168,15 +168,23 @@ export function withLayers(base,blocks) {
   return Buffer.concat(parts);
 }
 
+// Multiple views of one session can share the same immutable source
+// tables. Keep negotiation, output directories and clocks per view.
+export async function crowdTables(session) {
+  const faces=[];
+  const table=await rigTable(session,faces);
+  return {table,faces};
+}
+
 export function frameWriter(folder,session,now=()=>performance.now()) {
   const ready=join(folder,'Features.kxl');
   let enabled=0,advertised=0,next=0;
-  async function prepare() {
+  async function prepare(shared) {
     enabled|=capabilities.windows|capabilities.atmosphere|capabilities.transport|capabilities.paint|
       capabilities.activities|capabilities.districts|capabilities.landmarks|capabilities.scene|capabilities.street|capabilities.flight|capabilities.pose;
     try {
-      const faces=[];
-      const table=await rigTable(session,faces);
+      const {table,faces}=shared??await crowdTables(session);
+      if (table.readUInt32LE(4)!==session) throw Error('Crowd session mismatch');
       publish(join(folder,'Citizens.kgc'),table);
       enabled|=capabilities.gait;
       if (faces.length===table.readUInt32LE(8)) {

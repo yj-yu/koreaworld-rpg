@@ -8,6 +8,10 @@
 
 ### 처음 열기
 
+**Mac mini에서 이어가기**　UE 5.6 이상의 5.x 버전과 호환되는 Xcode와 Metal, Python 3.10 이상, Node.js 22.18 이상을 설치한 뒤 이 저장소의 [Mac/start-mini.command](Mac/start-mini.command)를 실행합니다. 터미널에서 `bash apps/unreal/Mac/start-mini.command --check`로 먼저 확인할 수 있습니다. 엔진이 다른 경로에 있으면 `UE_ROOT`를 `Engine` 폴더의 상위 경로로 지정합니다.
+
+첫 실행은 프로젝트 의존성을 준비하고 기본 Chrome이 없으면 Chromium을 받습니다. 원본 게임 창에서 시작을 누르면 현재 지역을 먼저 준비한 뒤 언리얼 창을 엽니다. 이 개발판에서 F8은 두 창 전환입니다. 기존 플레이어 슬롯 `mini`를 이어 씁니다. 새 슬롯은 `--slot 이름`, 저장하지 않는 시험은 `--temporary`를 사용합니다. Electron 앱이나 온라인 저장 파일은 자동으로 가져오지 않습니다. 이 경로는 맥용 언리얼 개발 실행이며 Windows 설치 파일을 만들지 않습니다.
+
 1. 설치할 UE 5.x 버전의 [macOS](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine), [Linux](https://dev.epicgames.com/documentation/en-us/unreal-engine/linux-development-requirements-for-unreal-engine), [Windows](https://dev.epicgames.com/documentation/en-us/unreal-engine/hardware-and-software-specifications-for-unreal-engine) 도구 요구 사항을 먼저 확인한다. 대상은 UE 5.6 이상이다. Mac은 Xcode 전체와 해당 버전의 Metal 도구, Linux는 Epic의 해당 툴체인, Windows는 C++ 개발 환경이 필요하다.
 2. 저장소에서는 루트에서 아래 명령을 실행한다. 독립 압축본은 입력 자료가 이미 들어 있다. 압축을 풀고 `KOOPWorld.uproject`가 있는 폴더에서 바로 다음 단계로 간다.
 
@@ -30,19 +34,20 @@ python3 BuildTools/prepare.py play --profile mini
 
 ### 윈도우에서 한 번에 시작하기
 
-**현재 저장소에서 PC로 플레이하려면** [`Windows/start-cinematic.cmd`](Windows/start-cinematic.cmd)를 두 번 누른다. 현재 브랜치와 PC 모델을 사용해 송도 캠퍼스타운역 고층동 A 앞 도로에서 시작한다. 첫 실행에 의존성 설치, 원본 재질을 그리는 백그라운드 도구, UE 빌드와 셰이더 준비가 필요하다. 현재 폴더를 그대로 쓰고 브랜치를 바꾸지 않는다. 잠금 파일 변경 후에는 저장소 루트에서 `npm ci`로 의존성을 맞춘다.
+**현재 저장소에서 PC로 플레이하려면** [`Windows/start-cinematic.cmd`](Windows/start-cinematic.cmd)를 두 번 누른다. 원본 게임 창에서 시작을 누른다. 현재 위치의 도시 자료가 준비되면 언리얼 화면이 열리며, F8로 같은 게임의 두 화면을 오간다. 생활, 상점, 지도와 문자 입력은 원본 창에서 처리한다. 창 전환이 되지 않는 환경에서는 Alt+Tab을 쓴다. 첫 실행에 의존성 설치, 원본 재질을 그리는 백그라운드 도구, UE 빌드와 셰이더 준비가 필요하다. 현재 폴더를 그대로 쓰고 브랜치를 바꾸지 않는다. 잠금 파일 변경 후에는 저장소 루트에서 `npm ci`로 의존성을 맞춘다.
 
-언리얼 창 하나에서 WASD와 마우스로 움직인다. F로 승하차하고 G로 비행 슈트를 전환한다. 비행 중에는 Space로 올라가고 Ctrl로 내려간다. 기본 실행은 임시 플레이이며 종료하면 진행을 저장하지 않는다. 아래 명령은 `apps/unreal/Windows`에서 실행한다.
+언리얼 창에서 WASD와 마우스로 움직인다. F로 승하차하고 G로 비행 슈트를 전환한다. 비행 중에는 Space로 올라가고 Ctrl로 내려간다. 기본 실행은 임시 플레이이며 종료하면 진행을 저장하지 않는다. 아래 명령은 `apps/unreal/Windows`에서 실행한다.
 
 | 하려는 일 | 실행 명령 |
 |---|---|
 | 설치 상태만 확인 | `start-cinematic.cmd -Check` |
-| 송도에서 자유 이동 | `start-cinematic.cmd` |
+| 원본 게임과 함께 실행 | `start-cinematic.cmd` |
+| 송도에서 자유 이동 | `start-cinematic.cmd -Direct` |
 | 송도에서 비 오는 저녁 비교 | `start-cinematic.cmd -Weather rain -At 2026-09-12T19:30:00+09:00` |
 | 부산에서 원본 모델로 비교 | `start-cinematic.cmd -Place busan -Base` |
 | 이미 시작한 로컬 인물 이어하기 | `start-cinematic.cmd -Slot busan` |
 
-저장소 루트의 동일한 명령은 `npm run pc:dev -- --direct --graphics cinematic --place songdo-campustown-rise-a`다. `--place`에 전국 랜드마크 ID를 쓸 수 있다. 직접 조작은 이동과 발견에 집중한다. 상점, 결제와 생활 메뉴를 함께 쓰려면 아래의 게임 세션 연결을 사용한다.
+기본 명령은 `npm run pc:dev -- --paired --graphics cinematic`이다. `-Direct`, `-Place`, `-Weather`, `-At` 중 하나를 주면 자유 이동 검사로 전환한다. 이때 `-Place`에 전국 랜드마크 ID를 쓸 수 있다.
 
 [`Windows/start-unreal.cmd`](Windows/start-unreal.cmd)를 [`start-unreal.ps1`](Windows/start-unreal.ps1)과 같은 폴더에 두고 두 번 누른다. 빠진 도구를 보여 주고, 동의하면 설치한 뒤 새 폴더에 게임을 받아 빌드하고 연다. 언리얼 엔진은 Epic Games Launcher에서 직접 설치한다. `-Check`를 붙이면 확인만 한다. 실제 윈도우에서 끝까지 실행한 기록은 아직 없다.
 
@@ -125,11 +130,15 @@ python3 BuildTools/prepare.py package
 
 ## English
 
-**Play directly on a Windows PC.** Double-click [`Windows/start-cinematic.cmd`](Windows/start-cinematic.cmd) inside this checkout. It uses this branch and its existing PC art, checks the tools and starts a temporary trip outside the Songdo Campus Town tower. The first build prepares dependencies, offline texture painting, engine code and shaders. After a lockfile change run `npm ci` from the root.
+**Continue on Mac mini.** Open [Mac/start-mini.command](Mac/start-mini.command) in the checkout after installing UE 5.6 or newer 5.x, compatible Xcode and Metal tools, Python 3.10+ and Node.js 22.18+ with npm. To check without installing packages or compiling, run `bash apps/unreal/Mac/start-mini.command --check`. If needed, set `UE_ROOT` to the directory containing `Engine`.
 
-Move in the Unreal window with WASD and the mouse. Press F to drive or step out, G to switch the suit, Space to ascend and Ctrl to descend. The default trip leaves saves untouched. Use `-Check` to inspect setup, `-Place busan -Base` to visit Busan with base art, or `-Slot busan` to continue an existing local resident. A slot supplies its own location. For all menus and shops use the linked session below.
+The launcher prepares project dependencies, uses Chrome or downloads Chromium, and starts the same paired session on the mini profile with the current region first. Start in the original game window. F8 switches views in this development build. It resumes the `mini` local slot. Use `--slot NAME` for another slot or `--temporary` to avoid saving. It does not import Electron or online progress. A Mac editor session does not produce a Windows installer.
 
-The equivalent command from the repository root is `npm run pc:dev -- --direct --graphics cinematic --place songdo-campustown-rise-a`. The place can be any browser landmark ID.
+**Play directly on a Windows PC.** Double-click [`Windows/start-cinematic.cmd`](Windows/start-cinematic.cmd) inside this checkout. Start in the original game window. Unreal opens once the current street is ready. F8 switches between the two views of the same session. Use the original window for maps, shops, menus and text. Alt+Tab also works. The first build prepares dependencies, offline texture painting, engine code and shaders. After a lockfile change run `npm ci` from the root.
+
+Move in the Unreal window with WASD and the mouse. Press F to drive or step out, G to switch the suit, Space to ascend and Ctrl to descend. The default trip leaves saves untouched. Use `-Check` to inspect setup, `-Place busan -Base` to visit Busan with base art, or `-Slot busan` to continue an existing local resident. A slot supplies its own location. Use `-Direct` for a temporary trip near the Songdo tower. Specifying a location, time or weather also selects this travel mode.
+
+The default command from the repository root is `npm run pc:dev -- --paired --graphics cinematic`. In direct mode the place can be any browser landmark ID.
 
 This C++ project targets the full game. The [national pack](#korea) includes 17 inspection areas, vehicles, crowds and landmarks. Use the compact Beon scene for regression testing. UE5 is the first high-end target. Validate compilation, materials, the rendered scene and packaging in a locally licensed engine. Steam publication remains a future step.
 

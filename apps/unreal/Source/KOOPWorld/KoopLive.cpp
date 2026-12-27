@@ -39,6 +39,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "UnrealClient.h"
+#include "Widgets/SWindow.h"
 
 // A developer second view. The normal game, editor bake and packaged build
 // never start a process or listen on a port. The link is disabled in Shipping.
@@ -516,6 +517,54 @@ struct FKoopLiveView
     float FractionX = 0, FractionY = 0;
     uint32 Session = 0, Sequence = 0, Last = 0, Mask = 0;
     double ScanAt = 0, KeyAt = 0, Seen = 0;
+    bool bCompanion = false;
+    uint32 GameRequest = 0, ViewRequest = 0;
+    double ViewAt = 0;
+
+    // This private, session-bound message changes focus only. The original
+    // local game owns all menus, text entry, purchases and saving.
+    bool ShowGame(uint32 Serial)
+    {
+        if (!bCompanion || !Session) return false;
+        TArray<uint8> Record;
+        Record.Append(reinterpret_cast<const uint8*>("KWV1"),4);
+        Record.Append(reinterpret_cast<const uint8*>(&Session),4);
+        Record.Append(reinterpret_cast<const uint8*>(&Serial),4);
+        const FString File = FPaths::Combine(Folder,TEXT("Game.kwv"));
+        const FString Temp = File + TEXT(".partial");
+        return FFileHelper::SaveArrayToFile(Record,*Temp) && IFileManager::Get().Move(*File,*Temp,true);
+    }
+    bool SwitchView(AKoopController* Owner, UGameViewportClient* Client, bool bFocused, double Now)
+    {
+        if (!bCompanion || !Client || !Session) return false;
+        if (bFocused && Owner->WasInputKeyJustPressed(EKeys::F8))
+        {
+            Controls(Owner,Now,true);
+            if (ShowGame(++GameRequest))
+            {
+                if (const auto Window=Client->GetWindow()) Window->Minimize();
+            }
+            return true;
+        }
+        if (Now<ViewAt) return false;
+        ViewAt=Now+.1;
+        const FString File = FPaths::Combine(Folder,TEXT("Unreal.kwv"));
+        TArray<uint8> Record;
+        if (IFileManager::Get().FileSize(*File)!=12 ||
+            !FFileHelper::LoadFileToArray(Record,*File) || Record.Num()!=12 ||
+            FMemory::Memcmp(Record.GetData(),"KWV1",4) ||
+            FMemory::Memcmp(Record.GetData()+4,&Session,4)) return false;
+        uint32 Serial=0;
+        FMemory::Memcpy(&Serial,Record.GetData()+8,4);
+        if (Serial<=ViewRequest) return false;
+        ViewRequest=Serial;
+        if (const auto Window=Client->GetWindow())
+        {
+            if (Window->IsWindowMinimized()) Window->Restore();
+            Window->BringToFront(true);
+        }
+        return true;
+    }
 
     void InviteLayers()
     {
@@ -1470,6 +1519,7 @@ bool AKoopController::LinkLocalGame()
     Live->Folder = Root;
     Live->bCinematic = bCinematic;
     Live->bInspect = FParse::Param(FCommandLine::Get(),TEXT("KoopInspect"));
+    Live->bCompanion = !Live->bInspect && FParse::Param(FCommandLine::Get(),TEXT("KoopCompanion"));
     Live->bBaseOnly = FParse::Param(FCommandLine::Get(),TEXT("KoopBase"));
     const FString RadiusText = FPlatformMisc::GetEnvironmentVariable(TEXT("KOOP_RADIUS"));
     if (!RadiusText.IsEmpty() && (!LexTryParseString(Live->Range.Radius,*RadiusText) ||
@@ -1564,6 +1614,8 @@ void AKoopController::TickLocalGame()
         {
             L.Remove();
             L.Session = F.Session;
+            L.GameRequest = L.ViewRequest = 0;
+            L.ShowGame(0);
             L.InviteLayers();
             L.Sequence = L.Last = 0;
             L.LookX = L.LookY = L.Mask = 0;
@@ -1659,9 +1711,10 @@ void AKoopController::TickLocalGame()
     if (Now-L.Seen>.5) L.Activities.Clear();
     L.PumpLayers(this);
     L.Shower.Draw(this,Now,!L.bBaseOnly && !L.bInside && !L.bCutaway && Now-L.Seen<=.5,ViewHeight);
-    const UGameViewportClient* Client = GetWorld()->GetGameViewport();
+    UGameViewportClient* Client = GetWorld()->GetGameViewport();
     const bool bFocused = Client && Client->Viewport && Client->Viewport->HasFocus();
-    L.Controls(this,Now,(L.bInside && !L.Room.IsValid()) || !bFocused || Now-L.Seen > .5);
+    const bool bChanged=L.SwitchView(this,Client,bFocused,Now);
+    L.Controls(this,Now,bChanged || (L.bInside && !L.Room.IsValid()) || !bFocused || Now-L.Seen > .5);
     L.Stream(this,Now);
     L.Streets(this,Now);
 }
