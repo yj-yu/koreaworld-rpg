@@ -1001,6 +1001,10 @@ The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134
 
 ### 해주려관과 광장 / Haeju Hotel and the square
 
+[광장에서 본 사진](https://commons.wikimedia.org/wiki/File:Haeju_Hotel_%285063726586%29.jpg)에서 화단의 검고 흰 턱, 기둥 줄과 낮은 돌기둥, 길쭉한 게시대, 그 앞의 두 사람과 자전거를 확인했다. [비 오는 날 찍은 사진](https://koryogroup.com/travel-guide/haeju-hotel-north-korea-travel-guide)도 참고해 보도블록 모양과 가로등의 비례를 잡았다. 광장 폭과 각 물건의 위치, 조명이 켜지는 시간은 추정했다. 게시물의 그림과 소식란 제목은 게임용으로 직접 만들었다. 두 독자는 배경 인물로만 보이며 인구에는 들어가지 않는다.
+
+[The view from across the square](https://commons.wikimedia.org/wiki/File:Haeju_Hotel_%285063726586%29.jpg) shows alternating kerb stones, shrubs, flagpoles, low bollards, a long case and two people beside a bicycle. [The rainy-day view](https://koryogroup.com/travel-guide/haeju-hotel-north-korea-travel-guide) helped with the shape of the lamps and the paving. Their positions, the width of the square and the lighting hours are estimates. The illustrated news panels and their section headings were drawn for the game. The two readers are scenery and are excluded from population data.
+
 - [광장 건너편에서 본 해주려관](https://commons.wikimedia.org/wiki/File:Haeju_Hotel_%285063726586%29.jpg)과 [고려투어스의 정면 사진과 설명](https://koryogroup.com/travel-guide/haeju-hotel-north-korea-travel-guide)에서 본관 네 층과 그 위로 이어진 유리 계단실, 창 열여덟 줄과 들쭉날쭉한 실외기 위치, 옥상 글자의 비율을 잡았다. [현관 근접 사진](https://res.cloudinary.com/korea-konsult-ab/image/upload/w_250,h_190,c_fill/haeju/IMG_3773.jpg)에서 금색 두 줄 간판과 유리문을 확인했다. 촬영 시기에 따라 다른 부분이 있다. 이 장면은 여러 시기 사진을 참고했다.
 - [지도 건물 윤곽](https://www.openstreetmap.org/way/1024098227)은 길이 약 66m, 폭 약 15m다. 계단실의 높은 부분까지 18m로 추정했다. 실제 높이와 층수 태그를 우선한다. 위층 깊이, 보이지 않는 두 옆면과 뒷면, 실외기 배관, 계단 치수와 창 안쪽 색은 추정이다.
 - 위성 영상에서는 건물 앞과 [도로](https://www.openstreetmap.org/way/104673734) 사이에 빈 터가 이어진다. 정면 사진과 맞춰 건물 앞 약 70m × 60m를 자동 주택 배치에서 뺐다. 광장에 겹친 추정 건물 한 동만 비우고 지도에 있는 건물은 남겼다.

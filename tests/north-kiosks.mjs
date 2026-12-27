@@ -28,6 +28,7 @@ import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js'
 import { createScenery as villageYards } from '../public/app-ext/north-rajin-yards.js';
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
+import { createScenery as squareAtHotel } from '../public/app-ext/north-haeju-square.js';
 import { createScenery as stepsAtHotel } from '../public/app-ext/north-haeju-steps.js';
 import { createScenery as readingWalk } from '../public/app-ext/north-reading-walk.js';
 import { createScenery as pavilion } from '../public/app-ext/north-taebong.js';
@@ -128,6 +129,68 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // Read the papers and cross the sloping square to the front steps.
+  {
+    const {x,z,y,angle}=hotelSteps,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const pt=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+    const opts={T,scene,collider,sites:[hotelSteps],terrain:world.north.terrain};
+    const square=squareAtHotel(opts);
+    assert.equal(square.surface.floor(...pt(0,54)),undefined);
+    await square.ready;
+    assert.equal(scene.children.length,1);
+    const {tris,bytes,getReleased}=measure(scene);
+    const {material,geometry}=scene.children[0];
+    const pixels=material.emissiveMap.image.data;
+    assert.ok(pixels.includes(255)&&pixels.includes(0));
+    assert.ok(tris<=20000&&bytes+pixels.byteLength<=2000000);
+    let out=0;
+    material.emissiveMap.addEventListener('dispose',()=>out++);
+    assert.equal(collider.extra.length-base,27);
+    square.watch(()=>({k:'bare'}),20);
+    assert.ok(geometry.drawRange.count<geometry.index.count&&material.emissiveIntensity>0);
+    square.watch(()=>({k:'summer'}),12);
+    assert.equal(geometry.drawRange.count,geometry.index.count);
+    assert.equal(material.emissiveIntensity,0);
+    for(const [u,v] of [[28.733,11.448],[26.672,12.431],[30.892,12.057],
+      [-17.762,35.63],[-22.07,16.149],[10,9.068],[23.231,10.621]]){
+      const [x,z]=pt(u,v);
+      assert.ok(collider.push({x,z},.38,square.surface.floor(x,z)+.53));
+    }
+    const entry=stepsAtHotel(opts);
+    await entry.ready;
+    let samples=0;
+    function walk(u,v,w,d){
+      const n=Math.ceil(Math.hypot(w-u,d-v)/.144);
+      let last;
+      for(let i=0;i<=n;i++){
+        const [x,z]=pt(u+(w-u)*i/n,v+(d-v)*i/n);
+        const level=surfaceAt(x,z),h=square.surface.floor(x,z);
+        assert.ok(h>level+.012&&h<level+.16);
+        const y=Math.max(h,entry.surface.floor(x,z)??level);
+        if(i)assert.ok(Math.abs(y-last)<.169);
+        assert.ok(!collider.push({x,z},.38,y+.53));
+        assert.notEqual(coverAt(x,z),3);
+        samples++;last=y;
+      }
+    }
+    for(const k of [-1,0,1]){
+      walk(-33,14+k*.819,33,14+k*.819);
+      walk(-34,59+k*.823,34,59+k*.823);
+      walk(0,65,23*k,22.6);
+      const u=-2.143+k*3.907;
+      walk(u,67,u,8.286);
+      assert.ok(square.surface.floor(...pt(u,8.41))<y+.546);
+    }
+    assert.equal(square.surface.floor(...pt(0,68)),undefined);
+    entry.dispose();square.dispose();square.dispose();
+    assert.equal(getReleased(),3);
+    assert.equal(out,1);
+    assert.equal(square.surface.floor(...pt(0,54)),undefined);
+    const late=squareAtHotel(opts);late.dispose();await late.ready;
+    assert.equal(collider.extra.length,base);
+    assert.equal(scene.children.length,0);
+    console.log('[PASS] Haeju square,',samples,'samples,',tris,'triangles,',bytes+pixels.byteLength,'bytes');
+  }
   // Cross the square and go up the stairs to each of the three doors.
   {
     const pin=world.north.places.find(p=>p.name==='해주려관');

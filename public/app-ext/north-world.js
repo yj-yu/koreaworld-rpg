@@ -1397,6 +1397,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const beach=streetDisplays([chongjinBeach],'north-beach.js',503);
   const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
+  const hotelSquare=streetDisplays([hotelSteps],'north-haeju-square.js',239);
   const hotelEntry=streetDisplays([hotelSteps],'north-haeju-steps.js',264);
   const bookWalk=streetDisplays([taebong],'north-reading-walk.js',222);
   const pavilion=streetDisplays([taebong],'north-taebong.js',353);
@@ -1650,6 +1651,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(loop)work.push(loop);
     const lakeside=lakeGarden.refresh(x,z,collider);
     if(lakeside)work.push(lakeside);
+    const courtyard=hotelSquare.refresh(x,z,collider);
+    if(courtyard)work.push(courtyard);
     const doormat=hotelEntry.refresh(x,z,collider);
     if(doormat)work.push(doormat);
     const reading=bookWalk.refresh(x,z,collider);
@@ -1818,6 +1821,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       beach.release();
       track.release();
       lakeGarden.release();
+      hotelSquare.release();
       hotelEntry.release();
       bookWalk.release();
       pavilion.release();
@@ -1931,6 +1935,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       lakeGarden.current?.watch(treeSeason);
       shoreFences.current?.watch(pos,treeSeason);
       inshore.current?.watch(pos);
+      hotelSquare.current?.watch(treeSeason,light);
       bookWalk.current?.watch(treeSeason);
       parkGate.current?.watch(treeSeason);
       smallPlots.current?.watch(treeSeason);
