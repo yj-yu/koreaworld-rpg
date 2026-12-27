@@ -30,11 +30,17 @@ export function stallCards(ink){
     if(abs(r-.36)<.018||abs(y)>.45)return [91,136,131,rib];
     return [181,197,217,rib];
   });
-  for(const [i,title]of ['과일','남새','빵','옷감'].entries()){
+  // Painted boards over the four stalls. Assemble the bitmap stamps
+  // directly, just as on the covers at the outdoor bookstall.
+  const boards=[
+    [lettering.과,lettering.일],[lettering.남,lettering.새],
+    [lettering.빵],[lettering.옷,lettering.감]
+  ];
+  for(const [i,title]of boards.entries()){
     const h=title.length===1?9:19;
     ink(ticket(i),(u,v)=>{
       const x=Math.floor(u*23)-(23-h)/2,y=Math.floor(v*14)-2;
-      const ch=title[x>=10?1:0],b=lettering[ch]?.[y]?.[x%10];
+      const b=title[x>=10?1:0]?.[y]?.[x%10];
       if(b==='1')return [132,32,27,0];
       return [248,240,206,0];
     });
