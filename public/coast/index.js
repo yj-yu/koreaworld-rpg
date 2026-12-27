@@ -8,7 +8,9 @@ import { followNearby } from '../lib/nearby.js';
 // both entry distances plus the one active exit margin fit between them.
 const sites = [
   ['tribowl', 37.39429, 126.63484, 115],
+  ['nodeul-hall', 37.518141, 126.958036, 200],
   ['shrimp', 37.3938862015903, 126.733752629943, 380],
+  ['nodeul-east', 37.516730642992336, 126.96060794325489, 255],
   ['windmills', 37.409625, 126.74714, 370],
   ['jangtae', 36.217786, 127.337302, 520],
   ['darang', 34.72738328, 127.895978292, 635],

@@ -355,7 +355,7 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
   // [BLDG-B] the named meshes (benches, vending machines, bus stops) are looked up once and kept while they are still in the scene: a
   // whole-scene name search per call, several calls per frame, was about 2 % of the world step (perf check 1212). A missing or
   // removed mesh is searched again on the next call.
-  const vendors = [...P.vd, ['myeongdong-central', 0, -1.12, 0]];
+  const vendors = [...P.vd, ['myeongdong-central', 0, -1.12, 0], ['street-stall-sellers', 0, 0, 0]]; // the last: open street stalls, at the seller's own place (props-ext/stall-field.js)
   const named = new Map(), inScene = o => { while (o && o !== scene) o = o.parent; return !!o; };
   const byName = name => { let m = named.get(name); if (!m || !inScene(m)) { m = scene.getObjectByName(name); if (m) named.set(name, m); else named.delete(name); } return m; };
   const inst = (name, px, pz, r, cb) => {
@@ -568,10 +568,10 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
       if (!lunarOff) for (const [nm, ox, oz, dy] of vendors) inst(nm, px, pz, K.vendR, (e, o, i) => {
         const central = nm === 'myeongdong-central', market = nm === 'market-stall-awning' || central;
         const cx = e[o + 12], cz = e[o + 14], sx = e[o + 8], sz = e[o + 10];
-        if (!(market && shopHours.streetStallOpen ? shopHours.streetStallOpen(cx, cz, h, t) : regular)) return;
+        if (!(market && shopHours.streetStallOpen ? shopHours.streetStallOpen(cx, cz, h, t) : regular || nm === 'street-stall-sellers')) return;
         const id = central ? vendorKey(cx,cz) : 'vd:' + nm + i;
         const q = hs(id), x = cx + e[o] * ox + sx * oz, z = cz + e[o + 2] * ox + sz * oz;
-        const vendor = { i:id, a:ar[[4, 8, 7, 1][q % 4]], x, z, y:atan2(sx,sz) + dy, ac:'work_focus', ph:0 };
+        const vendor = { i:id, a:ar[[nm === 'street-stall-sellers' ? 0 : 4, 8, 7, 1][q % 4]], x, z, y:atan2(sx,sz) + dy, ac:'work_focus', ph:0 };
         if (!central) return out.push(vendor);
         // 명동8길은 매대 앞이 보도이고 뒤편 일자리는 보도 밖일 수 있다.
         // 상인만 지상 빈터를 허용하며 매대, 건물, 지하철 출구는 양쪽 모두 피한다.

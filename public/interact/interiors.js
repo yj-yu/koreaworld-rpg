@@ -54,7 +54,7 @@ function plateFor(id) {
 }
 
 // Illustrative fit-outs. Use the storefront, never the player's entry position.
-function fitOut(kind, sk, name, shop) {
+export function fitOut(kind, sk, name, shop) {
   let seed = 2166136261;
   const key = [sk, name, Math.round(shop?.x || 0), Math.round(shop?.z || 0)].join('|');
   for (let i = 0; i < key.length; i++) seed = Math.imul(seed ^ key.charCodeAt(i), 16777619);

@@ -9,16 +9,23 @@
 //   town; the price and the hours are those usual for a tandem flight in Danyang, not this operator's list; the wind is always the one
 //   the launch faces, at one strength; the slope lift is a simple rule of wind and steepness that fades with height over the ground;
 //   the passenger steers (in a real tandem the pilot does); take off is one step off the slope with the wing already overhead.
+//   Okmasan in Boryeong: tandem flights take off near the summit and land at the foot on the west side (Korea Tourism Organization's
+//   listing of the school there: basic flight 80,000 won on weekdays, 10:00 to 17:30 in winter and to 19:30 in summer, every day, not in
+//   bad weather). ESTIMATES there: the launch is the highest point of the height tiles (591 m), the field is put at the school's address
+//   at the west foot, 2.0 km away.
 export const SITES = {
-  yangbangsan: { name: '양방산 활공장', launch: [36.9674, 128.3838], land: [36.9787, 128.3704] },
+  yangbangsan: { name: '양방산 활공장', launch: [36.9674, 128.3838], land: [36.9787, 128.3704], high: 664, price: 110000, open: 9, close: () => 17 },
+  okmasan: { name: '옥마산 활공장', launch: [36.318, 126.635], land: [36.3198, 126.6126], high: 591, price: 80000, open: 10, close: month => (month >= 4 && month <= 9 ? 19.5 : 17.5) },
 };
-export const HOME = 'yangbangsan', PRICE = 110000, OPEN = 9, CLOSE = 17, WIND = 3.5;
+export const HOME = 'yangbangsan', PRICE = SITES[HOME].price, OPEN = 9, CLOSE = 17, WIND = 3.5;
+/** 17.5 as "17:30" */
+export const hhmm = h => `${Math.floor(h)}:${String(Math.round(h % 1 * 60)).padStart(2, '0')}`;
 export const WING = { trim: 10, slow: 7.2, fast: 13.5, sinkTrim: 1.1, sinkSlow: 1.25, sinkFast: 2.1, turn: 0.52, bankMax: 0.7, span: 12.5, lines: 7.4 };
 export const LAND = { soft: 2.6, fast: 9.5, near: 45 }; // a landing is rough above this sink (m/s) or this speed over the ground; within `near` metres of the field's mark it is on the spot
 const { sin, cos, hypot, min, max, exp, atan2, PI } = Math;
 
-/** can one fly now? hour 0..24; wet: rain or snow; storm */
-export const flying = (hour, wet, storm) => !wet && !storm && hour >= OPEN && hour < CLOSE;
+/** can one fly now? hour 0..24; wet: rain or snow; storm; site: one of SITES; month 1..12 (a launch may close later in summer) */
+export const flying = (hour, wet, storm, site = SITES[HOME], month = 1) => !wet && !storm && hour >= site.open && hour < site.close(month);
 /** speed through the air and sink in still air for a hand on the controls: pedal -1 (both brakes) .. 0 (hands up) .. 1 (speed bar) */
 export function polar(pedal, W = WING) {
   const p = max(-1, min(1, pedal));

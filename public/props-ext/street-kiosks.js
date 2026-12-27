@@ -37,10 +37,12 @@ export function bandCanvas() {
 
 // a spot on the pavement of the nearest class 0 to 2 road within 25 m of xz for a box of size [along the kerb, depth, height]:
 //   [x, y, z, yaw (local +z faces the road), opt.kind, collider] or false (none), null (roads not in yet: try again later).
-//   opt.along: offsets along the kerb from the point nearest xz to try in order. Shared with winter-stalls.js.
+//   opt.along: offsets along the kerb from the point nearest xz to try in order; opt.cls: the smallest class of road that counts (2), opt.near: how
+//   far it stays from xz (4 m), opt.corner: from other roads (14 m), opt.rise: how uneven the ground may be (.35 m),
+//   opt.road: it stands on the edge of the carriageway (off below zero) and the pavement stays free. Shared with winter-stalls.js and town-stalls.js.
 export function kerbSpot(g, xz, size, opt = {}) {
   const sr = g.streamer, coll = sr.collider;
-    const segs = sr.roadSegsAround(xz[0], xz[1], 25, 2);
+    const segs = sr.roadSegsAround(xz[0], xz[1], 25, opt.cls ?? 2);
     if (!segs.length) return false;
     const [l, d, hh] = size, H = g.heightAt;
     // pavement: not carriageway, not inside a building or baked furniture (wide pavements and plazas are often plain paved ground)
@@ -67,16 +69,16 @@ export function kerbSpot(g, xz, size, opt = {}) {
         if (!ok) continue;
         const c = k + off + d / 2, [bx, bz] = at(c), ys = [];
         for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) {
-          const px = bx + ux * u * (l / 2 + .2) + nx * v * (d / 2 + .2), pz = bz + uz * u * (l / 2 + .2) + nz * v * (d / 2 + .2);
-          if (!free(px, pz)) { ok = false; break; }
+          const m = v < 0 ? Math.min(.2, Math.max(0, off)) : .2, w = v * (d / 2 + m), px = bx + ux * u * (l / 2 + .2) + nx * w, pz = bz + uz * u * (l / 2 + .2) + nz * w;
+          if (opt.road ? coll.hits?.({ x: px, z: pz }, .15) : !free(px, pz)) { ok = false; break; }
           ys.push(yAt(px, pz));
         }
-        if (!ok || Math.max(...ys) - Math.min(...ys) > .35 || Math.hypot(bx - xz[0], bz - xz[1]) < 4) continue;
+        if (!ok || Math.max(...ys) - Math.min(...ys) > (opt.rise ?? .35) || Math.hypot(bx - xz[0], bz - xz[1]) < (opt.near ?? 4)) continue;
         // not at a crossing landing (zebra or stop bar paint on the road within 5 m along) and not at a junction corner
         let paint = false;
-        for (let u = -l / 2 - 5; u <= l / 2 + 5 && !paint; u += 1) for (const q of [k - .8, k - 2.5, k - 4]) { const px = cx + ux * u + nx * q, pz = cz + uz * u + nz * q; if (coll.kindAt(px, pz) === 1 && coll.sidewalkAt(px, pz, 2) > -1e8) { paint = true; break; } }
-        if (paint || sr.roadSegsAround(bx, bz, 14, 4).some(q => { const L2 = Math.hypot(q.bx - q.ax, q.bz - q.az) || 1; return Math.abs(((q.bx - q.ax) * ux + (q.bz - q.az) * uz) / L2) < .85; })) continue;
-        const y = Math.min(...ys), yaw = Math.atan2(-nx, -nz), pts = new Float32Array(8);
+        for (let u = -l / 2 - 5; u <= l / 2 + 5 && !paint; u += 1) for (const q of s.w < 8 ? [k - .8, k - 2] : [k - .8, k - 2.5, k - 4]) { const px = cx + ux * u + nx * q, pz = cz + uz * u + nz * q; if (coll.kindAt(px, pz) === 1 && coll.sidewalkAt(px, pz, 2) > -1e8) { paint = true; break; } }
+        if (paint || sr.roadSegsAround(bx, bz, opt.corner ?? 14, 4).some(q => { const L2 = Math.hypot(q.bx - q.ax, q.bz - q.az) || 1; return Math.abs(((q.bx - q.ax) * ux + (q.bz - q.az) * uz) / L2) < .85; })) continue;
+        const y = opt.rise ? ys[4] : Math.min(...ys), yaw = Math.atan2(-nx, -nz), pts = new Float32Array(8);
         [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([u, v], i) => { pts[i * 2] = bx + ux * u * l / 2 + nx * v * d / 2; pts[i * 2 + 1] = bz + uz * u * l / 2 + nz * v * d / 2; });
         let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
         for (let i = 0; i < 8; i += 2) { x0 = Math.min(x0, pts[i]); x1 = Math.max(x1, pts[i]); z0 = Math.min(z0, pts[i + 1]); z1 = Math.max(z1, pts[i + 1]); }

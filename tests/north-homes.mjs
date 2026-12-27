@@ -267,6 +267,34 @@ for(const resource of [m.geometry,m.material])resource.addEventListener('dispose
 film.dispose();
 assert.equal(releases,2);
 assert.equal(field.children.length,0);
+// The two widths of east wing along the waterfront lane south of
+// Rajin. Keep the lit panes fixed while loading the individual eaves.
+{
+  const path=new URL('../public/app-ext/north-rajin-homes.js',import.meta.url).href;
+  for(const pts of [
+    [294306.6875,-514194.59375,294318.8125,-514190.40625,294319.1875,-514191.59375,294322.6875,-514190.40625,294324.5,-514195,294321.09375,-514196.09375,294321.8125,-514197.90625,294309.6875,-514202.09375],
+    [294456,-514133.1875,294468.09375,-514129,294468.59375,-514130.1875,294472.6875,-514128.8125,294474.5,-514133.3125,294470.40625,-514134.6875,294471.09375,-514136.5,294459.09375,-514140.6875],
+  ]){
+    const near=await build(true,2,8,pts,2,5,'near',path);
+    const mid=await build(true,2,8,pts,2,5,'mid',path);
+    assert.deepEqual(mid.wall,near.wall);
+    assert(!mid.det&&!mid.coll);
+    assert.equal(near.coll.length,1);
+    const row=near.coll[0];
+    assert.deepEqual(Array.from(row.pts),pts);
+    assert.equal(row.win,13);
+    assert.equal(row.proceduralFacade,4);
+    assert.ok(row.ridge?.[5]>3.9&&row.ridge[5]<4.2);
+    assert.equal(near.wall.detail.filter(d=>d===7020).length,4*13);
+    assert.ok(near.det.idx.length+near.wall.idx.length<3*1680);
+    const other=pts.map((v,i)=>i%2?v:v-201);
+    for(const [p,h] of [[other,5],[pts,8.5]]){
+      assert.deepEqual(await build(true,2,8,p,2,h,'near',path),
+        await build(true,2,8,p,2,h));
+    }
+  }
+}
+
 // A plain roof, the red porch next door and an unrelated outline
 // are sent to the same village worker. Keep window locations stable.
 {

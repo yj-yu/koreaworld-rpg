@@ -997,6 +997,21 @@ The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
 
+<a id="rajin-shore-homes"></a>
+
+### 라진 어촌길 / Rajin Fishing Village Lane
+
+- [라진 근처 어촌](https://www.flickr.com/photos/32681890%40N06/25771594780/)과 [마을 전경](https://www.flickr.com/photos/32681890%40N06/27812233894)에서 낮은 기와지붕이 반복되는 모습과 흰 회벽을 참고했다. [라선의 골목](https://www.flickr.com/photos/zaruka/9150560036/)과 [집 사이 마당](https://www.flickr.com/photos/zaruka/9132462862/)에서 파란 처마널과 창틀, 가느다란 굴뚝, 낮은 부속채를 살폈다.
+- [길](https://www.openstreetmap.org/way/1283011338) 양쪽과 교차로 너머까지 [첫 집](https://www.openstreetmap.org/way/1147457776)부터 [마지막 집](https://www.openstreetmap.org/way/1147457787)까지 같은 여덟 모서리 평면이 열두 번 나타난다. 사진과 집 한 채씩을 대응시킬 근거는 없다. 층수와 지붕 형식에 기록이 없는 이 열두 동에 한해 지역 사진에서 본 단층 외관으로 꾸몄다. 용마루 높이 5 m, 방과 부엌의 위치, 문과 창, 색과 마감은 추정이다.
+
+The [fishing village](https://www.flickr.com/photos/32681890%40N06/25771594780/) and [village panorama](https://www.flickr.com/photos/32681890%40N06/27812233894) show repeated low roofs and whitewashed walls. The [Rason street](https://www.flickr.com/photos/zaruka/9150560036/) and [courtyard](https://www.flickr.com/photos/zaruka/9132462862/) show blue eaves and frames, narrow flues and small attached outbuildings. The twelve stepped footprints on either side of [the lane](https://www.openstreetmap.org/way/1283011338) and beyond its junction have no recorded floor counts or roof shapes. The photographs are regional references. The one-storey form, five-metre ridges, kitchen wings, openings, colours and finishes are estimates.
+
+해안선과 집들이 모인 구역은 아래 두 장면에서 확인했다. 10 m 해상도에서 개별 지붕이나 창의 모양은 구별할 수 없다.
+
+The two scenes place the cluster of houses relative to the shore. Individual roof shapes and windows are below the resolution of the imagery.
+
+Copernicus Sentinel-2 L2A, 10 m, 2026-06-02 `S2C_52TFM_20260602_0_L2A` and 2026-09-12 `S2A_52TFM_20260912_0_L2A`.
+
 <a id="haean-gate"></a>
 
 ### 라진 해안공원 입구 / Haean Park entrance, Rajin
