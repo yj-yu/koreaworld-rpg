@@ -35,11 +35,11 @@ const wall = { pts: [501,-4,501.03,-4,501.03,4,501,4], x0:501, x1:501.03, z0:-4,
 {
   const entry = new ChunkCollider();
   entry.viewWalls = [{ ...wall, _landmark: true }];
-  for (const gap of [.28, .08, .48, .65]) {
+  for (const gap of [.28, .08, .45, .48, .65]) {
     const p = v(501 - gap, 1.6, 0), e = p.clone().add(v(7,0,0));
     createWalkCamera(entry)(e,p,1/60);
     assert.ok(e.x > p.x && e.x < 501, 'eye remains in front of the frame at ' + gap);
-    if (gap > .5) assert.ok(e.x - p.x >= .4, 'normal stand-off outside the doorway');
+    if (gap >= .45) assert.ok(Math.abs(e.x - p.x - Math.max(.4, gap - .18)) < 1e-9, 'normal stand-off outside the doorway');
   }
   entry.viewWalls = [{ ...wall, _landmark: true, low: 1.86 }];
   const p = v(501.015,1.6,0), e = p.clone().add(v(0,7,0));

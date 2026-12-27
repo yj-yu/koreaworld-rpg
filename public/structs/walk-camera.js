@@ -106,7 +106,7 @@ function faceContains(f, off, step, x, z) {
 function wallLimit(p, dx, dy, dz, d, walls, reach) {
   // The usual 40 cm camera boom can reach behind a projecting frame
   // when the walker is already at the door. Only an actual intersection
-  // may shorten this minimum. Leave the last fifth of the gap clear.
+  // may shorten this minimum. Leave the last tenth of the gap clear.
   let minimum = .4;
   const flat = dx*dx + dz*dz, length = sqrt(flat);
   const low = p.y + min(0,dy) - .1, high = p.y + max(0,dy) + .1;
@@ -119,7 +119,7 @@ function wallLimit(p, dx, dy, dz, d, walls, reach) {
       if (cap > 0 && cap <= 1 && cap*d < reach + .18 &&
           faceContains(f, off, step, p.x + dx*cap, p.z + dz*cap)) {
         reach = min(reach, cap*d - .18);
-        if (b._landmark) minimum = min(minimum, cap*d*.8);
+        if (b._landmark) minimum = min(minimum, cap*d*.9);
       }
       if (flat < .001) continue;
       let x = f[off+step-2] - p.x, z = f[off+step-1] - p.z;
@@ -130,7 +130,7 @@ function wallLimit(p, dx, dy, dz, d, walls, reach) {
           const t = (x*ez - z*ex) / det, u = (x*dz - z*dx) / det;
           if (u >= 0 && u <= 1 && t > 0 && t <= 1 && p.y + dy*t < top && p.y + dy*t > base) {
             reach = min(reach, t*d - .18);
-            if (b._landmark) minimum = min(minimum, t*d*.8);
+            if (b._landmark) minimum = min(minimum, t*d*.9);
           }
         }
         // Start moving in as a corner approaches the sightline.
