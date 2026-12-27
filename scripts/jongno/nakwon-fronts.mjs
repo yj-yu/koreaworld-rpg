@@ -1,12 +1,12 @@
 // Raised parts on the walls of the larger buildings in 낙원동 and 경운동. Only used to bake
-// worker table 20, so they join the near mesh of the tile and cost no draw (about 15,000 triangles in all, spread over two tiles). Each key is the
+// worker table 20, so they join the near mesh of the tile and cost no draw (about 10,000 triangles in all, spread over two tiles). Each key is the
 // `frontage` of an entry in data/jongno/nakwon.json, then an edge of its outline, whose length
 // stands beside it. Photographs looked at are named there; all depths are estimates.
 import { wall, rgb } from '../snu-station/upper-fronts.mjs';
 
 const white = rgb('eceae3'), pale = rgb('d9d3c7'), cream = rgb('eadfca'), teal = rgb('55b4b8'), deep = rgb('23737c');
 const dark = rgb('343a41'), taupe = rgb('978b80'), brown = rgb('6f5748'), rose = rgb('eec9cd'), sand = rgb('dccdb2');
-const BOXED = 7;   // storeys whose parts are solid. Higher up a flat strip looks the same from the street.
+const BOXED = 3;   // storeys whose parts are solid. Higher up a flat strip looks the same from the street.
 
 // The storeys of the worker: they divide the wall below the parapet of 0.9 m.
 const line = (height, floors, f) => (height - .9) * f / floors;
