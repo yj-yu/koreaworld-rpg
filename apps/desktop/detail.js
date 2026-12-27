@@ -22,6 +22,8 @@ function desktopDetail(page, enabled, enoughMemory) {
   function update(g, fps, work) {
     const r = g.renderer, s = g.streamer, now = page.performance.now();
     info.fps = Math.round(fps || 0);
+    if (now - info.sampleAt > 2500) info.samples.length = 0;
+    info.sampleAt = now;
     if (info.samples.length >= 30) info.samples.shift();
     info.samples.push(info.fps);
     g.desktopView = info;

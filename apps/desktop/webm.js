@@ -46,7 +46,7 @@ function webmWriter(out, fps = 30) {
     return Buffer.concat([bytes.subarray(0, pos), padding(26), header, padding(11), bytes.subarray(end)]);
   }
   // Only inspect element headers. Skip compressed packets by length, even
-  // across chunks. Cues use the first VP8 track's keyframes, not audio.
+  // across chunks. Cues use the first video track's keyframes, not audio.
   function scan(chunk) {
     const bytes = carry ? Buffer.concat([carry, chunk]) : chunk;
     const offset = written - (carry?.length || 0);
@@ -125,4 +125,77 @@ function webmWriter(out, fps = 30) {
   }
   return { write, finish };
 }
-module.exports = { webmWriter };
+
+// WebCodecs gives us compressed packets. Emit the same live layout the
+// existing seek writer understands. AVC needs Matroska and an avcC record.
+function element(id, ...parts) {
+  const len = parts.reduce((n, b) => n + b.length, 0);
+  let width = 1;
+  while (len >= 2 ** (width * 7) - 1) width++;
+  const field = Buffer.alloc(width);
+  field.writeUIntBE(len + 2 ** (width * 7), 0, width);
+  return Buffer.concat([hex(id), field, ...parts]);
+}
+function number(n, width) {
+  const bytes = Buffer.alloc(width);
+  bytes.writeUIntBE(n, 0, width);
+  return bytes;
+}
+function trackHeader({codec, width, height, fps, channels, sampleRate = 48000, description}) {
+  const avc = codec === 'h264';
+  if ((!avc && codec !== 'vp9' && codec !== 'vp8') ||
+      avc && (!(description instanceof Uint8Array) || description[0] !== 1 || description.length > 65536) ||
+      ![1, 2].includes(channels) || ![30, 60].includes(fps) ||
+      !Number.isInteger(width) || width < 2 || width > 1920 ||
+      !Number.isInteger(height) || height < 2 || height > 1080) throw Error('Invalid encoder settings');
+  const ebml = element('1a45dfa3', hex('4286810142f7810142f2810442f38108'),
+    element('4282', Buffer.from(avc ? 'matroska' : 'webm')), hex('4287810442858102'));
+  const app = Buffer.from('KO-OP');
+  const movie = element('1549a966', scale, element('4d80', app), element('5741', app));
+  const video = element('ae', hex('d7810173c581018381019c8100'),
+    element('86', Buffer.from(avc ? 'V_MPEG4/ISO/AVC' : codec === 'vp9' ? 'V_VP9' : 'V_VP8')),
+    avc ? element('63a2', description) : Buffer.alloc(0),
+    element('23e383', number(Math.round(1e9 / fps), 4)),
+    element('e0', element('b0', number(width, 2)), element('ba', number(height, 2))));
+  // Chromium Opus uses a 312 sample delay and 80 ms of decoder pre-roll.
+  const opus = Buffer.alloc(19);
+  opus.write('OpusHead'); opus[8] = 1; opus[9] = channels;
+  opus.writeUInt16LE(312, 10); opus.writeUInt32LE(sampleRate, 12);
+  const hz = Buffer.alloc(4); hz.writeFloatBE(48000);
+  const audio = element('ae', hex('d7810273c581028381029c8100'),
+    element('86', Buffer.from('A_OPUS')), element('63a2', opus),
+    element('56aa', number(6500000, 4)), element('56bb', number(80000000, 4)),
+    element('e1', element('b5', hz), element('9f', number(channels, 1))));
+  return Buffer.concat([ebml, segment, movie, element('1654ae6b', video, audio)]);
+}
+
+function packetWriter(out, config) {
+  const stream = webmWriter(out, config.fps);
+  let header = trackHeader(config), base = -1;
+  const last = [-1, -1];
+  return {
+    async write(packets) {
+      const parts = [];
+      if (header) { parts.push(header); header = null; }
+      for (const {ms, kind, bytes} of packets) {
+        const audio = kind === 'audio', key = kind === 'key', i = audio ? 1 : 0;
+        if (!(bytes instanceof Uint8Array) || !bytes.length || !Number.isSafeInteger(ms) ||
+            ms < 0 || ms > 0xffffffff || !(key || audio || kind === 'delta')) throw Error('Invalid encoded packet');
+        // Do not propagate repeated capture timestamps after a driver stall.
+        const time = last[i] = Math.max(last[i] + 1, ms);
+        if (base < 0 || key || time - base >= 2000) {
+          base = time;
+          parts.push(cluster, element('e7', number(time, 4)));
+        }
+        const block = Buffer.alloc(4);
+        block[0] = audio ? 0x82 : 0x81;
+        block.writeInt16BE(time - base, 1);
+        block[3] = audio || key ? 128 : 0;
+        parts.push(element('a3', block, bytes));
+      }
+      return stream.write(Buffer.concat(parts));
+    },
+    finish:stream.finish,
+  };
+}
+module.exports = { webmWriter, packetWriter };

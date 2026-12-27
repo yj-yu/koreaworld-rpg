@@ -164,7 +164,7 @@ ipcMain.on('koop:street', (event, shown) => {
 const T = { ko: ['보기', '전체 화면', '다시 불러오기', '개발자 도구', '종료', '게임 파일...'], en: ['View', 'Toggle Full Screen', 'Reload', 'Developer Tools', 'Quit', 'Game Files...'] };
 app.whenReady().then(() => {
   const L = T[app.getLocale().startsWith('ko') ? 'ko' : 'en'];
-  recorder = videos(() => win, isGame, L === T.ko, active => play?.recording(active));
+  recorder = videos(() => win, isGame, L === T.ko, active => play?.recording(active), () => play?.busy());
   panel = desktopPanel(() => win, isGame, L === T.ko);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),

@@ -5,31 +5,25 @@ const { availableParallelism } = require('node:os');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { webmWriter } = require('./webm.js');
-const { captureSettings } = require('./capture.js');
+const { webmWriter, packetWriter } = require('./webm.js');
+const { captureLoad, capturePlan, capturePace } = require('./capture.js');
 const file = path.join(__dirname, 'recorder.html');
 const local = pathToFileURL(file).href;
 const reserve = 512 * 1024 * 1024;
 const folder = () => path.join(app.getPath('videos'), 'KO-OP');
 const space = async () => { const s = await fs.statfs(folder()); return s.bavail * s.bsize; };
 
-async function profile(w) {
-  // Read only a boolean. A busy frame should never hold up the shortcut.
-  const gpu = app.getGPUFeatureStatus(), threads = availableParallelism();
-  const target = captureSettings(gpu, threads, false);
-  if (target.height < 1080) return target;
+async function load(j, w) {
+  // Never queue probes behind a blocked game thread.
+  if (j.sampling || w.isDestroyed() || w.webContents.isDestroyed()) return 'slow';
+  j.sampling = true;
   let timeout;
   try {
-    const limited = await Promise.race([
-      w.webContents.executeJavaScript(`(() => {
-        const g = globalThis.__game, frames = g?.desktopView?.samples;
-        return !!(globalThis.__koopLean || globalThis.__koopLeaner || globalThis.__koopLite ||
-          g?.mobile?.lowSpecActive || g?.env?.quality === 'low' ||
-          Array.isArray(frames) && frames.length >= 3 && frames.slice(-3).every(f => f > 0 && f < 28));
-      })()`),
-      new Promise(resolve => { timeout = setTimeout(() => resolve(true), 300); }),
+    return await Promise.race([
+      w.webContents.executeJavaScript('(' + captureLoad + ')()')
+        .catch(() => 'slow').finally(() => { j.sampling = false; }),
+      new Promise(resolve => { timeout = setTimeout(() => resolve('slow'), 350); }),
     ]);
-    return captureSettings(gpu, threads, limited === true);
   } finally { clearTimeout(timeout); }
 }
 
@@ -55,7 +49,7 @@ function placeRecorder(w, view) {
   };
 }
 
-function videos(game, isGame, ko, recording) {
+function videos(game, isGame, ko, recording, busy) {
   const name = ko ? '게임 영상 녹화' : 'Record gameplay';
   const error = ko ? '녹화에 실패했습니다' : 'Recording failed';
   const low = ko ? '저장 공간이 부족합니다' : 'Low disk space';
@@ -71,6 +65,7 @@ function videos(game, isGame, ko, recording) {
     j.done = true;
     clearTimeout(j.watch);
     clearInterval(j.check);
+    clearInterval(j.monitor);
     try {
       await j.tail;
       await j.writer?.finish(performance.now() - j.started);
@@ -105,10 +100,43 @@ function videos(game, isGame, ko, recording) {
   }
   const trusted = (e, j) => j && !j.done && e.sender === j.rec?.webContents &&
     e.senderFrame === e.sender.mainFrame && e.senderFrame?.url === local;
+  function adjust(j, state) {
+    if (!j.ready || j.stopping || j.done || j.rec.webContents.isDestroyed()) return;
+    const fps = j.pace(state);
+    if (fps < j.fps || state === 'backlog' || state === 'slow') busy();
+    if (fps === j.fps) return;
+    j.fps = fps;
+    j.rec.webContents.send('koop:video-rate', fps);
+  }
+  ipcMain.on('koop:video-backlog', e => {
+    if (trusted(e, job)) adjust(job, 'backlog');
+  });
+  ipcMain.handle('koop:video-open', async (e, config) => {
+    const j = job;
+    if (!trusted(e, j) || j.path || j.stopping) return false;
+    const mode = config ? j.plan.choices.find(c => c.fps === config.fps &&
+      config.width <= c.width && config.height <= c.height) : j.plan.fallback;
+    if (!mode) return false;
+    const ext = config?.codec === 'h264' ? '.mkv' : '.webm';
+    j.path = path.join(folder(), 'KO-OP-' + new Date().toISOString().replace(/[:.]/g, '-') + ext);
+    j.tail = j.tail.then(async () => {
+      j.out = await fs.open(j.path, 'wx');
+      j.packets = !!config;
+      j.writer = config ? packetWriter(j.out, config) : webmWriter(j.out, mode.fps);
+      j.pace = capturePace(mode.fps);
+      j.fps = mode.fps;
+      j.started = performance.now();
+    });
+    await j.tail;
+    return !j.done && !j.stopping;
+  });
   ipcMain.handle('koop:video-part', async (e, bytes) => {
     const j = job;
-    if (!trusted(e, j) || !(bytes instanceof Uint8Array) || bytes.length > 16 * 1024 * 1024) return false;
-    j.tail = j.tail.then(async () => { await j.writer.write(bytes); j.bytes += bytes.length; });
+    if (!trusted(e, j) || !j.writer) return false;
+    const size = j.packets ? Array.isArray(bytes) && bytes.length <= 512 &&
+      bytes.reduce((n, p) => n + p?.bytes?.byteLength, 0) : bytes instanceof Uint8Array && bytes.length;
+    if (!(size > 0 && size <= 16 * 1024 * 1024)) return false;
+    j.tail = j.tail.then(async () => { await j.writer.write(bytes); j.bytes += size; });
     try { await j.tail; return true; } catch { stop(error); return false; }
   });
   ipcMain.on('koop:video-end', (e, ok, slow) => {
@@ -122,14 +150,10 @@ function videos(game, isGame, ko, recording) {
     const source = w.webContents.mainFrame;
     j.watch = setTimeout(() => finish(j, error), 20000);
     try {
-      const [settings] = await Promise.all([profile(w), fs.mkdir(folder(), {recursive:true})]);
+      const [state] = await Promise.all([load(j, w), fs.mkdir(folder(), {recursive:true})]);
+      j.plan = capturePlan(app.getGPUFeatureStatus(), availableParallelism(), state);
       if (await space() < reserve) return finish(j, low);
       if (j.done || j.stopping) return finish(j);
-      j.path = path.join(folder(), 'KO-OP-' + new Date().toISOString().replace(/[:.]/g, '-') + '.webm');
-      j.out = await fs.open(j.path, 'wx');
-      if (j.done) { await j.out.close(); await fs.unlink(j.path); return; }
-      j.writer = webmWriter(j.out, settings.fps);
-      if (j.stopping) return finish(j);
       const rec = j.rec = new WebContentsView({ webPreferences:{
         partition:'koop-video', backgroundThrottling:false, sandbox:true, contextIsolation:true, nodeIntegration:false,
         preload:path.join(__dirname, 'recorder.js'),
@@ -152,14 +176,14 @@ function videos(game, isGame, ko, recording) {
       await wc.loadFile(file);
       if (j.stopping || j.done) return finish(j);
       status('');
-      j.started = performance.now();
-      await wc.executeJavaScript(`window.captureGame(${JSON.stringify(settings)}, ${!!ko})`, true);
+      await wc.executeJavaScript(`window.captureGame(${JSON.stringify(j.plan)}, ${!!ko})`, true);
       if (j.done) return;
       j.ready = true;
       if (j.stopping) return wc.send('koop:video-stop');
       clearTimeout(j.watch);
       rec.setVisible(true);
       status(ko ? '녹화 중   F9 종료' : 'Recording   F9 to stop');
+      j.monitor = setInterval(async () => adjust(j, await load(j, w)), 2000);
       j.check = setInterval(async () => {
         try { if (await space() < reserve && job === j) stop(low); }
         catch { if (job === j) stop(error); }
