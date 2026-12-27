@@ -19,8 +19,8 @@ import { signStrips } from '../sign-strokes.mjs';
 import { farBlock, fix } from './shared.mjs';
 
 const {floor,min,max,abs,hypot}=Math;
-// Origin over the main hall, level of Itaewon-ro at the entrance.
-const AT=[2185,2840], STREET=53.4, TOP=17, PENT=19.6, HIGH=15.7, EAST=9.9, LOW=4.4, STOREY=5.5, EDGE=1.55, BAND=1.45;
+// Origin over the main hall, level of Itaewon-ro at the entrance as in the road survey (NGII HD map), about 4 m under the elevation grid.
+const AT=[2185,2840], STREET=49.3, TOP=17, PENT=19.6, HIGH=15.7, EAST=9.9, LOW=4.4, STOREY=5.5, EDGE=1.55, BAND=1.45;
 // Clockwise on the map, world metres: main hall, the hall in the south-east, its low
 // arm and the tall cube at the end of the arm. In the photograph only the cube
 // rises over the forecourt trees; what lies behind it stays under 12 m.
@@ -40,12 +40,12 @@ export function place(heightAt) {
     levels3:{base},
     // The elevation grid smooths the forecourt into the slope. In the photograph
     // cars stand level with the street along the west and south walls.
-    levels:[[2130,2810,53.7,53.3],[2140,2810,53.8,53.3],[2130,2820,53.7,53.3],[2140,2820,53.7,53.3],[2130,2830,53.9,53.3],[2130,2840,53.7,53.3],
+    levels:[[2130,2810,49.4,49.2],[2140,2810,49.5,49.2],[2130,2820,48.9,49.2],[2140,2820,50,49.2],[2130,2830,50,49.2],[2130,2840,50.2,49.2],
       
-      [2140,2830,52.6,53.3],[2140,2840,49.4,53.3],[2140,2850,48.4,53.3],[2130,2860,53,53.3],[2140,2860,47.9,53.3],[2150,2860,47.4,53.3],
-      [2160,2860,46.4,53.3],[2170,2860,45.5,53.3],[2130,2870,52.6,53.3],[2140,2870,47.4,53.3],[2150,2870,46.9,53.3],[2160,2870,45.9,53.3],
-      [2170,2870,45,53.3],[2130,2880,51.9,53.3],[2140,2880,46.6,53.3],[2150,2880,45.9,53.3],[2160,2880,44.6,53.3],[2170,2880,43.8,53.3],
-      [2130,2890,50.2,53.3],[2140,2890,46.4,53.3],[2150,2890,45.5,53.3]],
+      [2140,2830,50.8,49.2],[2140,2840,51.4,49.2],[2140,2850,51.4,49.2],[2130,2860,50.2,49.2],[2140,2860,51.4,49.2],[2150,2860,52.6,49.2],
+      [2160,2860,53.3,49.2],[2170,2860,53.3,49.2],[2130,2870,50.4,49.2],[2140,2870,51.6,49.2],[2150,2870,52.7,49.2],[2160,2870,53.3,49.2],
+      [2170,2870,53.3,49.2],[2130,2880,50.6,49.2],[2140,2880,51.8,49.2],[2150,2880,52.9,49.2],[2160,2880,53.3,49.2],[2170,2880,53.3,49.2],
+      [2130,2890,49.3,49.2],[2140,2890,51.5,49.2],[2150,2890,52.7,49.2]],
     tile:'4_5',
     parcels:[{index:95,was:17,h:10,tint:[46,78,108],at:[2185.39,2875.35],
       key:'f9c09566c94feab6cb437ecfdb4f3b12d1b056faf6026cbe007cadfb6c80d1e1',pts:[[2156,2832],[2168,2833],[2167,2845],[2155,2844]]}],
@@ -144,14 +144,14 @@ export async function build(site) {
     const l=s.length;
     if(q<2){
       tiled(s,0,l,Y(-2.4),Y(foot),0,(a)=>q===0&&a>l-26?'lobby0':'base',q===0?12:6,3);
-      tiled(s,0,l,Y(-14),Y(-2.4),0,'base',6,3);
+      tiled(s,0,l,Y(-10),Y(-2.4),0,'base',6,3);
       box(s,0,l,Y(foot-.3),Y(foot),0,.1,'steel');
       continue;
     }
     const a=q===2?0:REC, b=q===2?l-REC:l;
     tiled(s,a,b,Y(-.25),Y(foot),-REC,x=>'lobby'+(hash(floor(x),q+3)>.45?1:0),12,foot+.25);
     s.cap(0,l,Y(foot),0,-REC,uv('soffit'));
-    s.surface(0,l,Y(-3),Y(.06),.02,uv('tread')); if(q===2)tiled(s,0,l,Y(-14),Y(-3),.02,'base',6,3); s.cap(0,l,Y(.06),-REC,.02,uv('pave'));
+    s.surface(0,l,Y(-3),Y(.06),.02,uv('tread')); if(q===2)tiled(s,0,l,Y(-10),Y(-3),.02,'base',6,3); s.cap(0,l,Y(.06),-REC,.02,uv('pave'));
     for(let x=.45;x<l;x+=(l-.9)/7)box(s,x-.3,x+.3,Y(0),Y(foot),-.75,-.15,'column');
     detail(()=>{for(let x=4;x<l-1;x+=4.2)s.cap(x,x+.5,Y(foot-.02),-.5,-1,uv('lamp'));});
   }
@@ -188,24 +188,24 @@ export async function build(site) {
   // South-east hall on the slope, its arm, the cube and the link.
   HALL.forEach((p,i)=>{
     const s=strip(p,HALL[(i+1)%HALL.length]), l=s.length, low=glazed(s,0,l,EAST,2);
-    tiled(s,0,l,Y(-24),Y(low),0,'base',6,3);
+    tiled(s,0,l,Y(-19),Y(low),0,'base',6,3);
     if(i<3)for(let a=2;a+3<l;a+=6)put(s,a,a+3,Y(low-3.2),Y(low-.4),.03,'louvre');
-    if(i===0){tiled(s,3,l-6,Y(-11.7),Y(-8.3),.04,'lobby1',12,3.4);box(s,2.5,l-5.5,Y(-8.3),Y(-8.05),0,1.6,'ledge');}
+    if(i===0){tiled(s,3,l-6,Y(-7.6),Y(-4.2),.04,'lobby1',12,3.4);box(s,2.5,l-5.5,Y(-4.2),Y(-3.95),0,1.6,'ledge');}
   });
   crown(HALL,EAST);
   for(const i of [0,2]){const s=strip(ARM[i],ARM[i+1]);const low=glazed(s,0,s.length,LOW,0);
-    tiled(s,0,s.length,Y(low-2.95),Y(low),0,'lobby0',12,2.95);tiled(s,0,s.length,Y(-20),Y(low-2.95),0,'base',6,3);}
+    tiled(s,0,s.length,Y(low-2.95),Y(low),0,'lobby0',12,2.95);tiled(s,0,s.length,Y(-16),Y(low-2.95),0,'base',6,3);}
   roof(ARM,Y(LOW+.02),uv('felt'));
   CUBE.forEach((p,i)=>{const s=strip(p,CUBE[(i+1)%4]), n=i===2?'green':'cube';
     for(let y=HIGH;y>-4;y-=4.4)tiled(s,0,s.length,Y(y-4.4),Y(y),0,n,12,4.4);
-    tiled(s,0,s.length,Y(-20),Y(-6.3),0,'base',6,3);});
+    tiled(s,0,s.length,Y(-16),Y(-6.3),0,'base',6,3);});
   crown(CUBE,HIGH);
   LINK.forEach((p,i)=>{const s=strip(p,LINK[(i+1)%4]);if(i===3)return;
     tiled(s,0,s.length,Y(-2.3),Y(3.2),0,()=>'storey1',12,STOREY);tiled(s,0,s.length,Y(3.2),Y(4.65),0,'band',12,BAND);
     box(s,0,s.length,Y(3.1),Y(3.3),0,.2,'ledge');box(s,0,s.length,Y(-2.5),Y(-2.3),0,.2,'ledge');box(s,0,s.length,Y(4.6),Y(4.75),-.2,.12,'ledge');});
   roof(LINK,Y(4.66),uv('felt')); face([...LINK].map(([a,b])=>[a,Y(-2.5),b]),uv('soffit'));
   // Service gate on the east side.
-  put(w[1],20,25,Y(-8.2),Y(-3.4),.04,'shutter'); put(w[1],30,33,Y(-7),Y(-4),.04,'louvre'); put(w[1],36,39,Y(-7),Y(-4),.04,'louvre'); put(w[1],8,11,Y(-7),Y(-4),.04,'louvre');
+  put(w[1],20,25,Y(-4.1),Y(.7),.04,'shutter'); put(w[1],30,33,Y(-2.9),Y(.1),.04,'louvre'); put(w[1],36,39,Y(-2.9),Y(.1),.04,'louvre'); put(w[1],8,11,Y(-2.9),Y(.1),.04,'louvre');
 
   // Covered stair along the south wall. t runs east from the corner, o away from the wall.
   const s=w[2], L=s.length, P=(t,y,o)=>s.p(L-t,Y(y),o), IN=1.5, OUT=5.4, bx=(t,T,y,Z,o,O,c)=>box(s,L-T,L-t,Y(y),Y(Z),o,O,c);

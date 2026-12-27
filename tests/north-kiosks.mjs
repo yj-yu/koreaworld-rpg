@@ -22,7 +22,7 @@ import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-ga
 import { createScenery as yard } from '../public/app-ext/north-yard.js';
 import { createScenery as hut } from '../public/app-ext/north-chimchon.js';
 import { createCrossings } from '../public/props-ext/level-crossings.js';
-import { chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -1157,6 +1157,64 @@ try{
     assert.equal(collider.extra.length,base);
     console.log('[PASS] Chongjin lake',tris,'triangles',winter,'winter',bytes,'bytes',steps,'footfalls');
   }
+  {
+    const {createScenery,footways,trace}=await import('../public/app-ext/north-jungphyong-green.js');
+    const site=jungphyongGreen;
+    const visit=(terrain=world.north.terrain)=>createScenery({T,scene,collider,terrain,sites:[site]});
+    const green=visit();
+    await green.ready;
+    const {tris,bytes,getReleased}=measure(scene,false);
+    const mesh=scene.children[0];
+    mesh.updateMatrixWorld();
+    assert.ok(tris<=13200 && bytes<8e5 && collider.extra.length===base+28);
+    const eye=new T.Raycaster(),down=new T.Vector3(0,-1,0);
+    let feet=0;
+    for(const way of footways){
+      for(let i=0;i<=250;i++){
+        const [u,v,c,s]=trace(way,i/250);
+        for(const offset of [-.352,0,.352]){
+          const x=site.x+u-s*offset,z=site.z+v+c*offset;
+          const y=green.surface.floor(x,z)??surfaceAt(x,z);
+          assert.ok(!collider.push({x,z},.364,y+.31));
+          assert.notEqual(coverAt(x,z),3);
+          if(i%7===1){
+            eye.set(new T.Vector3(x,y+.42,z),down);
+            const road=eye.intersectObject(mesh,false)[0];
+            assert.ok(road && road.point.y-y<.071);
+          }
+          feet++;
+        }
+      }
+    }
+    for(let i=0;i<8;i++){
+      const a=(i+.5)*Math.PI/4;
+      const x=site.x+55+5.17*Math.cos(a),z=site.z-79+5.17*Math.sin(a);
+      assert.ok(collider.push({x,z},.24,green.surface.floor(x,z)+.77));
+    }
+    for(const [x,z] of [[232744.34,-443426.39],[232770.25,-443428.4]]){
+      const clear=(u,v)=>{
+        const a=x+u*.9983+v*.0584,b=z-u*.0584+v*.9983;
+        return !collider.push({x:a,z:b},.376,heightAt(a,b)+.274);
+      };
+      for(let i=0;i<=114;i++)for(const d of [-.79,0,.79]){
+        assert.ok(clear(1.262+d,-7.861-i*.081));feet++;
+      }
+      assert.ok(!clear(-6,-11.67) && !clear(6,-11.67));
+    }
+    const deck=()=>green.surface.floor(site.x+55,site.z-79);
+    assert.ok(deck()>7);
+    releaseOwned(green,mesh.geometry);
+    assert.equal(getReleased(),2);
+    assert.equal(deck(),undefined);
+    assert.equal(collider.extra.length,base);
+    assert.equal(scene.children.length,0);
+    const late=visit(()=>Promise.resolve(null));
+    late.dispose();
+    await late.ready;
+    assert.equal(scene.children.length,0);
+    console.log('[PASS] Jungphyong lanes',tris,'triangles',bytes,'bytes',feet,'footfalls');
+  }
+
   {
     const {sampleTri}=await import('../src/streamer.js');
     const {createScenery,stations}=await import('../public/app-ext/north-chongjin-track.js');

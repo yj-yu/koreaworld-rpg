@@ -91,10 +91,11 @@ for (const b of HAN_BRIDGE_PROFILES) {
       }
       // Seongsu continues above the expressways on both banks. Mean A2 lane
       // heights at the two seams. tests/han-north-ramps.mjs checks the joins.
-      if (b.name==='성수대교') {
-        const [s,y]=dir===1 ? [5,28] : [829,30.7];
+      // So does Hannam, from 22.8 m in the south to 27.6 m in the north.
+      if (b.name==='성수대교' || b.name==='한남대교') {
+        const [s,y]=b.name==='한남대교' ? dir===1 ? [196,22.8] : [928,27.6] : dir===1 ? [5,28] : [829,30.7];
         assert.equal(sEnd,s);
-        assert.ok(endGap>7 && footGap>7,'성수대교 하부 도로 공간 부족 '+[s,endGap,footGap]);
+        assert.ok(endGap>7 && footGap>7,b.name+' 하부 도로 공간 부족 '+[s,endGap,footGap]);
         assert.ok(Math.abs(deckYAt(d,s)-y)<.01 && Math.abs(deckYAt(d,s+dir*8)-y)<.2);
         assert.equal(AUDIT.bridges[HAN_BRIDGE_PROFILES.indexOf(b)].decks[0]['viaduct'+(dir===1 ? 'A' : 'B')],true);
         joined++;
