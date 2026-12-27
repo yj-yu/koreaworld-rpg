@@ -195,7 +195,7 @@ export function createKit(THREE, o) {
 
   // ---- the shell. walls leave the front open where the glass is
   const plane = (name, f, nu, nv, n, col, uv) => { const g = G(name), first = g.p.length / 3, c = lin(col); for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const p = f(i / nu, j / nv); g.p.push(...p); g.n.push(...n); g.u.push(...uv(p)); g.c.push(...c); g.hard.push(g.p.length / 3 - 1); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = first + j * (nu + 1) + i; g.i.push(a, a + 1, a + nu + 2, a, a + nu + 2, a + nu + 1); } };
-  const step = low ? .5 : .36, U = v => max(1, ceil(v / step));
+  const step = o.wide || (low ? .5 : .36), U = v => max(1, ceil(v / step));
   function wall(x0, x1, y0, y1, z, yaw, kind = 'wall', col = o.wall[1]) { const cs = cos(yaw), sn = sin(yaw), L = x1 - x0; plane(kind, (u, v) => { const a = x0 + u * L; return [a * cs + z * sn, y0 + v * (y1 - y0), -a * sn + z * cs]; }, U(L), U(y1 - y0), [sn, 0, cs], col, ([x, y, w]) => [x * cs - w * sn, y]); }
   plane('floor', (u, v) => [-W / 2 + u * W, 0, D / 2 - v * D], U(W), U(D), [0, 1, 0], o.floor[1], p => [p[0], -p[2]]);
   plane('ceil', (u, v) => [-W / 2 + u * W, H, -D / 2 + v * D], U(W), U(D), [0, -1, 0], o.ceil[1], p => [p[0], p[2]]);
@@ -254,7 +254,7 @@ export function createKit(THREE, o) {
     const beams = (x, y, z, each) => { for (const L of src) { let dx = L[0] - x, dy = L[1] - y, dz = L[2] - z; const d2 = dx * dx + dy * dy + dz * dz, d = sqrt(d2) || 1e-3; dx /= d; dy /= d; dz /= d; const leave = L[7] === 1 ? max(0, dy) * .85 + .15 : L[7] === 2 ? max(0, dz) : .6; if (leave < .01) continue; const p = L[6] * leave / (d2 + .25); if (p < faint || ray(x, y, z, dx, dy, dz, d - .06, big) < d - .06) continue; each(dx, dy, dz, p, L); } };
     const openness = (x, y, z, list, k) => { const [a, b, c] = DIR[k]; let far = REACH; if (b < 0) far = min(far, y / -b); if (a) far = min(far, (W / 2 - x * Math.sign(a)) / abs(a)); if (c) far = min(far, (D / 2 - z * Math.sign(c)) / abs(c)); far = max(.02, far); return min(1, .36 + .64 * ray(x, y, z, a, b, c, far, list) / REACH); };
     // spots in the air, six directions each: V the lamps, A how open it is
-    const s = low ? .5 : .4, nx = ceil(W / s) + 1, ny = ceil(H / s) + 1, nz = ceil(D / s) + 1, V = new Float32Array(nx * ny * nz * 18), A = new Float32Array(nx * ny * nz * 6), ok = new Uint8Array(nx * ny * nz), kx = (nx - 1) / W, ky = (ny - 1) / H, kz = (nz - 1) / D;
+    const s = o.grid || (low ? .5 : .4), nx = ceil(W / s) + 1, ny = ceil(H / s) + 1, nz = ceil(D / s) + 1, V = new Float32Array(nx * ny * nz * 18), A = new Float32Array(nx * ny * nz * 6), ok = new Uint8Array(nx * ny * nz), kx = (nx - 1) / W, ky = (ny - 1) / H, kz = (nz - 1) / D;
     const e6 = [0, 0, 0, 0, 0, 0], w6 = [0, 0, 0, 0, 0, 0], soft = level * bounce; let sum = 0, count = 0;
     for (const d of DIR) for (let f = 0; f < 6; f++) w6[f] += max(0, d[f >> 1] * (f & 1 ? -1 : 1));
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) {

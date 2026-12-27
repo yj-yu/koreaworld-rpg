@@ -31,6 +31,18 @@ assert.equal(extend('a', '나', '2027-01-17'), null); assert.equal(borrow('a', '
 // 나흘 늦으면 나흘 정지, 빌린 도서관에서만 받는다
 assert.equal(giveBack('a', '다', '2027-01-17'), null); assert.deepEqual(giveBack('a', '나', '2027-01-17'), { n: 1, late: 4, stop: '2027-01-21' });
 assert.deepEqual(giveBack('a', '가', '2027-01-18'), { n: 1, late: 0, stop: '2027-01-21' });
+// A later date from another save must not expire a different reader's
+// suspension. Keep unrelated data intact through a loan, notice and return.
+const suspended = JSON.parse(mem.get(LOANS_KEY));
+suspended.unfamiliar = { loans: [['other edition',3]], note: { version: 2 } };
+suspended.b = { loans: [], stop: '', note: { edition: 4 } };
+mem.set(LOANS_KEY, JSON.stringify(suspended));
+assert.equal(borrow('b', '가', '2027-01-26'), '2027-02-09');
+assert.deepEqual(loansOf('a', '2027-01-18'), { loans: [], stop: '2027-01-21' });
+assert.equal(borrow('unfamiliar', '가', '2027-02-01'), null);
+assert.equal(newNotices('b', '2027-02-08').length, 1);
+assert.equal(giveBack('b', '가', '2027-02-09').n, 1);
+assert.deepEqual(JSON.parse(mem.get(LOANS_KEY)), suspended);
 assert.equal(borrow('a', '다', '2027-01-20'), null); assert.ok(borrow('a', '다', '2027-01-21'));
 for (const bad of ['{', '[]', 'null', '{"a":7}', '{"a":{"loans":[["가",9,"2027-01-01",0,0],["가",1,"x",0,0],null],"stop":4}}']) { mem.set(LOANS_KEY, bad); assert.deepEqual(loansOf('a', '2026-12-28'), { loans: [], stop: '' }, bad); }
 mem.clear();
@@ -47,8 +59,14 @@ const element = () => { const el = { style: {}, children: [], dataset: {}, class
   appendChild(e) { e.parentNode = this; this.children.push(e); return e; }, append(...a) { a.forEach(e => this.appendChild(e)); } }; nodes.push(el); return el; };
 globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, createElement: element, head: element(), body: element(), addEventListener() {} };
 const life = { n: { uuid: 'a', age: 40 } };
-const ci = await createCityInteract({ st: { mode: 'walk', pos: { x: 0, z: 0 } }, env: { tod: 'day' }, npc: () => ({ life }), toLL: () => [37.5, 127], toast: s => toasts.push(s),
+const { origin } = JSON.parse(readFileSync(new URL('../public/chunks/manifest.json', import.meta.url)));
+const toXZ = (lat, lon) => [(lon - origin.lon) * origin.kx, (origin.lat - lat) * origin.kz];
+const ci = await createCityInteract({ toXZ, st: { mode: 'walk', pos: { x: 0, z: 0 } }, env: { tod: 'day' }, npc: () => ({ life }), toLL: () => [37.5, 127], toast: s => toasts.push(s),
   quests: async () => ({ stats: () => ({ won: 1000 }), addWon: () => true }) });
+const { SITES } = await import('../public/sites/index.js');
+const sites = globalThis.__game.sites?.list;
+assert.equal(sites?.length, SITES.length, '모든 장소의 상호작용 모듈을 초기화한다');
+assert.ok(sites.every(s => s.at.every(Number.isFinite)), '잘못된 장소 좌표');
 const LIB = '시험구립도서관', text = o => (s => Object.entries(o).reduce((a, [k, v]) => a.replace('{' + k + '}', v), s));
 const visit = async (name = LIB) => { nodes.length = 0; await ci.run({ kind: 'shop', sk: 'lib', name, icon: '📚', x: 0, z: 0, cat: 5 }); return nodes.filter(e => e.className === 'ci-row').map(e => [e.children[0].textContent, e]); };
 const press = async (label, name) => { const row = (await visit(name)).find(([s]) => s === label); assert.ok(row, label); await row[1].onclick(); return toasts.at(-1); };
@@ -66,6 +84,166 @@ assert.equal(await press(BORROW, '다른구립도서관'), J.t.libNo_late);
 go('2027-01-22', 23); assert.deepEqual(await labels(), [box]);
 assert.equal(await press(box), text({ n: 2, k: 3, d: '1월 25일 (월)' })(J.t.libLateBack)); assert.deepEqual(await labels(), []);
 go('2027-01-23', 14); assert.equal(await press(BORROW), text({ d: '1월 25일 (월)' })(J.t.libNo_stop));
+
+// A borrower is the citizen who opened this card. An old button may
+// neither borrow on another person's account nor hand back their books.
+go('2027-01-26', 14);
+const cc = '춘천시립도서관', sj = '국립세종도서관';
+const choose = async (name, label) => {
+  const row = (await visit(name)).find(([text]) => text === label);
+  assert.ok(row, label);
+  return row[1].onclick;
+};
+life.n.uuid = 'cc-a';
+await press(BORROW, cc); await press(BORROW, cc);
+const outdated = [await choose(cc, BORROW), await choose(cc, more), await choose(cc, back)];
+go('2027-01-26', 23);
+outdated.push(await choose(cc, box));
+life.n.uuid = 'cc-b';
+assert.ok(borrow('cc-b', cc)); assert.ok(borrow('cc-b', sj));
+const frozen = mem.get(LOANS_KEY);
+for (const click of outdated) {
+  await click();
+  assert.equal(mem.get(LOANS_KEY), frozen, '다른 시민의 대출 기록은 건드릴 수 없다');
+  assert.ok(en[toasts.at(-1)] && toasts.at(-1).includes('시민'));
+}
+assert.equal(loansOf('cc-a').loans[0][1], 2);
+assert.equal(loansOf('cc-b').loans.length, 2);
+
+// One snapshot for a whole transaction. A broken read used to erase
+// another reader's loans when the active card was saved a moment later.
+const get = localStorage.getItem;
+go('2027-01-26', 21);
+for (const label of [BORROW, more, text({ n:1 })(J.t.libReturn)]) {
+  const click = await choose(cc, label);
+  let reads = 0;
+  localStorage.getItem = k => {
+    if (k === LOANS_KEY && ++reads === 1) throw new Error('temporary read failure');
+    return get(k);
+  };
+  try { await click(); } finally { localStorage.getItem = get; }
+  assert.match(toasts.at(-1), /저장 실패/);
+  assert.equal(mem.get(LOANS_KEY), frozen);
+}
+for (const invalid of ['{', '[]', 'null']) {
+  mem.set(LOANS_KEY, invalid);
+  assert.equal(borrow('cc-b', cc), null);
+  assert.equal(mem.get(LOANS_KEY), invalid);
+}
+mem.set(LOANS_KEY, frozen);
+const once = await choose(cc, BORROW);
+let reads = 0;
+localStorage.getItem = k => {
+  if (k === LOANS_KEY && ++reads > 1) throw new Error('second read');
+  return get(k);
+};
+try { await once(); } finally { localStorage.getItem = get; }
+assert.equal(reads, 1);
+assert.deepEqual(loansOf('cc-a').loans.map(r => r[1]), [2]);
+assert.deepEqual(loansOf('cc-b').loans.map(r => r[1]), [2,1]);
+
+// A card opened at 21:00 cannot issue or renew a book after closing.
+// Use the existing closed-shop action so the return box is still usable.
+const closed = mem.get(LOANS_KEY);
+for (const label of [BORROW, more, ...J.menu.lib.map(r => r[0]).filter(s => s !== BORROW)]) {
+  go('2027-01-26', 21);
+  const click = await choose(cc, label);
+  go('2027-01-26', 23);
+  nodes.length=0;
+  await click();
+  assert.equal(mem.get(LOANS_KEY), closed);
+  assert.deepEqual(nodes.filter(e=>e.className==='ci-row').map(e=>e.children[0].textContent), [box]);
+}
+go('2027-01-26', 21);
+const returnBeforeClose = await choose(cc, back);
+go('2027-01-26', 23);
+await returnBeforeClose();
+assert.deepEqual(loansOf('cc-b').loans.map(r=>r[0]), [sj]);
+assert.deepEqual(loansOf('cc-a').loans.map(r=>r[1]), [2]);
+
+go('2027-01-27', 14);
+life.n.uuid = 'cc-retry';
+const write = localStorage.setItem, block = () => { throw new Error('quota'); };
+localStorage.setItem = block;
+const since = toasts.length;
+await press(BORROW, cc);
+assert.equal(toasts.length, since+1, '저장에 실패한 대출에 결제 안내가 나오지 않는다');
+assert.ok(toasts.at(-1).includes('저장 실패') && en[toasts.at(-1)]);
+assert.deepEqual(loansOf('cc-retry').loans, []);
+localStorage.setItem = write;
+const retry = nodes.filter(e => e.className === 'ci-row' && e.children[0].textContent === BORROW).at(-1);
+await retry.onclick();
+assert.equal(loansOf('cc-retry').loans[0][1], 1);
+const oneBox = text({ n: 1 })(J.t.libBox);
+const dueBefore = loansOf('cc-retry').loans[0][2];
+localStorage.setItem = block;
+assert.match(await press(more, cc), /저장 실패/);
+assert.equal(loansOf('cc-retry').loans[0][2], dueBefore);
+go('2027-01-27', 23);
+assert.deepEqual(await labels(sj), []);
+assert.match(await press(oneBox, cc), /저장 실패/);
+assert.equal(loansOf('cc-retry').loans.length, 1);
+localStorage.setItem = write;
+await press(oneBox, cc); assert.deepEqual(loansOf('cc-retry').loans, []);
+
+
+// Sample both modelled doors from outside, from inside the glass and
+// from an upper storey. One desk per doorway, one account per building.
+const world = JSON.parse(readFileSync(new URL('../public/data/world-static.json', import.meta.url)));
+const { meta } = JSON.parse(readFileSync(new URL('../public/data/landmarks-meta.json', import.meta.url)));
+life.n.uuid = 'visitor';
+go('2027-01-28', 14);
+for (const [id, left, right, front] of [
+  ['lib-chuncheon-municipal', -4.9, -.1, -22.6],
+  ['lib-national-sejong', -26.25, -21.48, 21.8],
+]) {
+  const h = world.heroLandmarks.find(e => e.id === id);
+  const e = meta.find(e => e.id === id);
+  const [x,z] = toXZ(h.lat, h.lon), y = world.landmarkDemY[id], sign = Math.sign(front);
+  const [,lat,lon,range,load] = SITES.find(s => s[0] === id);
+  assert.deepEqual([lat,lon],[h.lat,h.lon]);
+  const entry = { ...e, x,z,y,nearLoaded:false };
+  const st = { pos: {y} }, c = Math.cos(e.ry), s = Math.sin(e.ry);
+  globalThis.__game.landmarks = { get: key => key === id ? entry : null };
+  const desk = (await load()).create({id,st,ground:()=>y});
+  const probe = (u,v) => {
+    const out = [];
+    desk.near(x+c*u+s*v, z+c*v-s*u, out);
+    return out;
+  };
+  const step = front + 2*sign;
+  assert.deepEqual(probe(left, step), [], 'unloaded model');
+  entry.nearLoaded = true;
+  const doors = [left, right].map(u => {
+    assert.ok(Math.hypot(u,step) < range);
+    const options = probe(u,step);
+    assert.equal(options.length,1);
+    const [candidate] = options;
+    assert.equal(candidate.sk,'lib'); assert.equal(candidate.name,h.name);
+    assert.equal(candidate.kind,'shop'); assert.ok(candidate.d <= candidate.r);
+    assert.deepEqual(probe(u, front - sign), [], 'inside the wall');
+    assert.deepEqual(probe(u, front + 6*sign), [], 'beyond the front steps');
+    assert.deepEqual(probe(u, -step), [], 'back facade');
+    st.pos.y += 6; assert.deepEqual(probe(u,step), [], 'on the roof'); st.pos.y = y;
+    return candidate;
+  });
+  assert.equal(doors[0].x, doors[1].x);
+  assert.equal(doors[0].z, doors[1].z);
+  assert.equal(probe(left-8,step).length,0,'beside the doors');
+  nodes.length=0;
+  await ci.run(doors[0]);
+  const tap = async s => {
+    const button = nodes.find(e=>e.className==='ci-row' && e.children[0].textContent===s);
+    assert.ok(button,s); await button.onclick();
+  };
+  await tap(BORROW);
+  assert.equal(loansOf('visitor').loans[0][0],h.name);
+  go('2027-01-28',23);
+  nodes.length=0; await ci.run(doors[1]); await tap(oneBox);
+  assert.deepEqual(loansOf('visitor').loans,[]);
+  go('2027-01-28',14);
+}
+
 Date.now = realNow;
 console.log('library loans OK');
 process.exit(0);

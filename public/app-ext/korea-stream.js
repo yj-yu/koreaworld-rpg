@@ -489,11 +489,13 @@ function flatLowHan(n, cell, x0, z0, cover, heights) {
 // Jecheon already has a level floor on the overview. Gwanghallu's northern
 // landing needs the approach grade even when the online DEM is unavailable.
 // A site with a level of its own was graded into the ground as it stood. The extra cut fades out over RIM_FADE m from RIM_KEEP m off it, on
-// both sides of a tile edge alike, or the site would stand on a step
+// both sides of a tile edge alike, or the site would stand on a step.
+// A ceiling only removes excess height. It needs the normal mound filter
+// underneath it and in the surrounding park.
 const RIM_KEEP = 30, RIM_FADE = 100;
 function keepRims(tx, tz, n, pads, cut) {
   const S = new Set(), r = (RIM_KEEP + RIM_FADE) / 10, T = TERRAIN_TILE_SIZE / 10;
-  for (const [x, z, q, cells, , wet = [], sand = [], level, paint = []] of pads) if (level != null && Math.abs(x - tx) < 2 && Math.abs(z - tz) < 2)
+  for (const [x, z, q, cells, , wet = [], sand = [], level, paint = [], cutOnly] of pads) if (level != null && !cutOnly && Math.abs(x - tx) < 2 && Math.abs(z - tz) < 2)
     for (const L of [cells, wet, sand, paint]) for (const [o] of L) { const i = (q + o) % n + (x - tx) * T, j = Math.floor((q + o) / n) + (z - tz) * T; if (i > -r && j > -r && i < n + r && j < n + r) S.add(i * 1e4 + j); }
   if (!S.size) return;
   const P = [...S].map(k => { const i = Math.round(k / 1e4); return [i, k - i * 1e4]; }).filter(([i, j]) => !(S.has((i + 1) * 1e4 + j) && S.has((i - 1) * 1e4 + j) && S.has(i * 1e4 + j + 1) && S.has(i * 1e4 + j - 1)));
@@ -503,11 +505,14 @@ function keepRims(tx, tz, n, pads, cut) {
   }
 }
 function terracePads(tx, tz, heights, cover, noDem, pads) {
-  for (const [x, z, q, cells, needsDem, wet = [], sand = [], level, paint = []] of pads) {
+  for (const [x, z, q, cells, needsDem, wet = [], sand = [], level, paint = [], cutOnly] of pads) {
     if (tx !== x || tz !== z || cover[q] === 3 || (needsDem && noDem[q])) continue;
     // A site across several tiles brings one level for all: measured from a cell in each tile, their shared edge would tear open.
     const y = level ?? heights[q];
-    for (const [offset, rise] of cells) if (cover[q + offset] !== 3) heights[q + offset] = y + rise * .1;
+    for (const [offset, rise] of cells) {
+      const k = q + offset, target = y + rise * .1;
+      if (cover[k] !== 3 && (!cutOnly || !noDem[k] && heights[k] > target)) heights[k] = target;
+    }
     for (const [offset, rise] of wet) if (cover[q + offset] === 3) heights[q + offset] = y + rise * .1;
     // [offset, cover, rise]: other ground (2 grass, 3 water at its bed) where the data put a dam under a bridge or bare sand on a kept bank
     for (const [offset, kind, rise] of paint) { cover[q + offset] = kind; if (rise !== undefined) heights[q + offset] = y + rise * .1; }

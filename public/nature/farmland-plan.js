@@ -6,6 +6,7 @@
 import { hash } from './kit.js';
 import { layPans } from './salt-pans.js';
 import { layRacks } from './drying-racks.js';
+import { GREENS, laySheds } from './drying-sheds.js';
 
 export const CELL = 240;
 /** Kinds of a piece: the order of the sections in farmland-shapes.js */
@@ -17,10 +18,10 @@ export const DIKE = 4;
 export const FILM = 5;
 export const TUNNELS = 6; // a whole rank of tunnels seen from further away
 export const SPAN = 7;
-export const HEDGE = 8; // a row of fruit trees seen from further away; 9 and 10 are in salt-pans.js, 11 in drying-racks.js
+export const HEDGE = 8; // a row of fruit trees seen from further away; 9 and 10 are in salt-pans.js, 11 in drying-racks.js, 12 and 13 in drying-sheds.js
 
 /** Farms a block can hold */
-export const FARMS = ['rice', 'tunnels', 'spans', 'orchard', 'ginseng', 'film', 'cattle', 'salt', 'racks', 'plain'];
+export const FARMS = ['rice', 'tunnels', 'spans', 'orchard', 'ginseng', 'film', 'cattle', 'salt', 'racks', 'sheds', 'plain'];
 
 const COLS = 11;
 const FLAT = .035; // steeper blocks are no rice fields
@@ -142,6 +143,7 @@ export function layBlock(i, j, farm, region, angle, day) {
   const add = (kind, u, v, l, w, h, show = {}) => {
     const [x, z] = world(u, v);
     pieces.push({ kind, x, z, yaw: angle, l, w, h, near: 0, far: 420, seed: hash(Math.round(x * 3), Math.round(z * 3), 44), ...show });
+    return pieces.at(-1);
   };
   /** Rows of equal pieces, cut into lengths with a gap for the tractor between them */
   const rows = (kind, pitch, w, h, longest, gap, show) => {
@@ -214,6 +216,8 @@ export function layBlock(i, j, farm, region, angle, day) {
   if (farm === 'salt') layPans(i, j, reach, add);
 
   if (farm === 'racks') layRacks(i, j, region.fish || 0, day, reach, add);
+
+  if (farm === 'sheds') laySheds(i, j, region.fish || GREENS, day, inside, add);
 
   if (farm === 'cattle') {
     const l = 45 + 25 * hash(i, j, 51);

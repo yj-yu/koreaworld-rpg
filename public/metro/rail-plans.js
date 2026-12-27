@@ -9,7 +9,9 @@ export const terminals={
   천안아산:plan(37,8,'arcade','cobalt',[0,-11,11],48,22,7,'gallery',1,2),
   오송:plan(42,9,'bow','silver',[0,-9,9],54,23,6,'grid',-1,3),
   대전:plan(38,10,'slab','cobalt',[0,-8,8],52,26,10,'pillars',1,4),
-  김천구미:plan(34,7,'shell','ivory',[0,9],38,20,8,'coffer',1,2),
+  // The narrow lobby is centred between the two automatic doors.
+  김천구미:{...plan(34,7,'shell','ivory',[0,9],38,20,8,'coffer',1,2),
+    vestibule:15.3,vestibuleOffset:4.5,vestibuleDepth:2.36},
   동대구:plan(50,9,'sweep','sea',[0,-15,-7.5,7.5,15],64,28,9,'coffer',-1,4),
   경주:plan(44,8,'fan','pine',[0,-10,10],54,22,10,'grid',1,3),
   울산:plan(38,9,'portico','silver',[0,-9,9],46,24,9,'slats',-1,3),

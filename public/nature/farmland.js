@@ -13,7 +13,8 @@ import {
 } from './farmland-shapes.js';
 import { PAN, STORE, making, saltBlocks } from './salt-pans.js';
 import { openFields } from './winter-birds-plan.js';
-import { hung, placeYards, standing, yardAt } from './drying-racks.js';
+import { RACK, hung, placeYards, standing, yardAt } from './drying-racks.js';
+import { NET, ROOF, dried, placeSheds } from './drying-sheds.js';
 
 const { hypot, floor, ceil, round, max, min, abs, atan2, cos, sin, PI } = Math;
 
@@ -23,6 +24,7 @@ export const SEEN = 1300;
 const NEAR_BLOCKS = 560; // up to here a block is laid out with all its pieces
 const TREE_REACH = 62;
 const SOLID = 70;
+const BY_RACK = 34; // racks stand close together: fewer of them need to be solid
 const HOME = 13000; // metres round Seoul City Hall without farms of this module
 const JEJU = 43e4;
 const FARMLAND = 11;
@@ -46,6 +48,8 @@ export function createFarmland(env, scene) {
     uFrmBloom: { value: blossom(day) },
     uFrmRipe: { value: 0 },
     uFrmHung: { value: hung(day) ? 1 : 0 },
+    uFrmDry: { value: dried(day) },
+    uFrmNear: { value: new THREE.Vector3() }, // set by hanging.js
     uFrmSalt: { value: making(day) ? 1 : 0 },
     uFrmSky: { value: new THREE.Color(.45, .62, .78) },
     uFrmGreen: { value: day > 110 && day < 290 ? 1 : 0 },
@@ -56,7 +60,7 @@ export function createFarmland(env, scene) {
   let data = null;
   let salt = new Set(); // blocks of salt pans
   const wintering = openFields(env.xz); // where cranes and geese feed
-  const yards = standing(day) ? placeYards(env.xz) : []; // fish dried in the wind
+  const yards = [...(standing(day) ? placeYards(env.xz) : []), ...placeSheds(env.xz)]; // fish, leaves and fruit dried in the wind
   let asked = false;
   let dead = false;
   let pieces = null;
@@ -140,7 +144,7 @@ export function createFarmland(env, scene) {
     return angle;
   }
 
-  scene.userData.farms = { blocks, direction }; // read by public/countryside/paddy
+  scene.userData.farms = { blocks, direction, near: uniforms.uFrmNear.value }; // read by public/countryside/paddy, hanging.js and yard-crew.js
 
   /** Whether a block is worth a farm: most of it farmland, and how steep it is. null: no farm */
   function slopeOf(cx, cz) {
@@ -163,6 +167,12 @@ export function createFarmland(env, scene) {
 
   /** Puts a piece on the ground, or drops it: every probe on farmland and free */
   function settle(p) {
+    if (p.lead) { // a row below a roof stands as the roof stands, or not at all
+      if (p.lead.y === undefined) return false;
+      const slope = p.lead.rise / p.lead.l;
+      Object.assign(p, { y: p.lead.y, rise: slope * p.l });
+      return true;
+    }
     const fits = c => c === FARMLAND || (p.salt && c === SOIL);
     for (const [x, z] of probes(p)) if (!fits(env.cover(x, z)) || inMarsh(x, z) || !env.free(x, z, p.kind === BALE ? .7 : 1.6)) return false;
     const c = cos(p.yaw) * p.l / 2;
@@ -173,7 +183,11 @@ export function createFarmland(env, scene) {
     if (!Number.isFinite(ya + yb + ym)) return false;
     // a stiff thing does not bend over a hump
     if (abs(ym - (ya + yb) / 2) > (p.w > 4 ? 1.1 : .6)) return false;
-    p.y = (ya + yb) / 2 + (p.kind === PAN ? .38 : p.w > 4 ? -.12 : 0); // a bed of pans is banked up over the hollows
+    if (p.kind === NET || p.kind === ROOF) { // and its posts stand on level ground
+      const [a, b] = [-1, 1].map(e => env.H(p.x + e * sin(p.yaw) * p.w / 2, p.z + e * cos(p.yaw) * p.w / 2));
+      if (!(abs(a - b) < .9)) return false;
+    }
+    p.y = (ya + yb) / 2 + (p.kind === PAN ? .38 : p.w > 4 && p.kind !== NET && p.kind !== ROOF ? -.12 : 0); // a bed of pans is banked up over the hollows
     p.rise = yb - ya;
     return abs(p.rise) < p.l * .2;
   }
@@ -182,7 +196,7 @@ export function createFarmland(env, scene) {
   function* fit(p, out, depth = 0) {
     if (settle(p)) {
       out.push(p);
-    } else if (depth < 2 && p.l > 44 && p.kind !== SHED && p.kind !== SPAN) {
+    } else if (depth < 2 && p.l > 44 && ![SHED, SPAN, NET, ROOF].includes(p.kind) && !p.lead) {
       yield;
       const q = p.l / 4;
       for (const e of [-1, 1]) yield* fit({ ...p, l: p.l / 2 - 2, x: p.x + e * q * cos(p.yaw), z: p.z - e * q * sin(p.yaw) }, out, depth + 1);
@@ -198,7 +212,7 @@ export function createFarmland(env, scene) {
     const region = regionAt(data, x, z);
     const yard = yardAt(yards, i, j, x, z);
     if (yard && region) region.fish = yard.fish;
-    const farm = yard && slope < .24 ? 'racks' : salt.has(i + ',' + j) && slope < .05 ? 'salt' : wintering(x, z) ? 'rice' : farmOf(i, j, region, slope);
+    const farm = yard && slope < .24 ? (yard.fish > 1 ? 'sheds' : 'racks') : salt.has(i + ',' + j) && slope < .05 ? 'salt' : wintering(x, z) ? 'rice' : farmOf(i, j, region, slope);
     if (farm === 'plain') return none;
     yield;
     const angle = direction(x, z, i, j);
@@ -296,7 +310,7 @@ export function createFarmland(env, scene) {
       A.aFrm.set([w, h, t.fruit + t.seed * .98], k * 3);
       return [env.H(t.x, t.z) - .04, w, h];
     });
-    block(show);
+    block(show, px, pz);
     stats.pieces = show.length;
     stats.trees = standing.length;
     stats.blocks = blocks.size;
@@ -350,13 +364,14 @@ export function createFarmland(env, scene) {
   }
 
   /** Greenhouses, sheds and bales close by stop walkers and cars */
-  function block(show) {
+  function block(show, px = 0, pz = 0) {
     const collider = globalThis.__game.streamer?.collider;
     if (!collider?.extra) return;
     const want = new Set();
+    const across = p => abs(sin(p.yaw) * (px - p.x) + cos(p.yaw) * (pz - p.z));
     for (const [d, p] of show) {
       if (d > SOLID + p.l / 2) continue;
-      if ([TUNNEL, SHED, SPAN, BALE, STORE].includes(p.kind)) want.add(p);
+      if ([TUNNEL, SHED, SPAN, BALE, STORE].includes(p.kind) || (p.kind === RACK && across(p) < BY_RACK)) want.add(p);
     }
     const old = new Set();
     for (const [p, b] of solids) {
@@ -376,7 +391,7 @@ export function createFarmland(env, scene) {
       const pts = [];
       for (const [e, f] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         const u = e * p.l / 2;
-        const v = f * p.w / 2 * (p.kind === SHED ? .84 : 1);
+        const v = f * p.w / 2 * (p.kind === SHED ? .84 : p.kind === RACK ? .16 : 1);
         pts.push(p.x + c * u + s * v, p.z - s * u + c * v);
       }
       const xs = pts.filter((_, k) => k % 2 === 0);

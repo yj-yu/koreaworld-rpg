@@ -8,24 +8,24 @@ Who built KO-OP and how much, as of 2026-12-27. Thank you all. Points come only 
 
 | # | Who | Points | Share | With AI | Commits | Recognition |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 4062.9 | 65.5% | 33.0% | 6977 | Pillar |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 945.7 | 15.3% | 0.0% | 965 | Pillar |
-| 3 | [eetaekim](https://github.com/eetaekim) | 891.5 | 14.4% | 18.9% | 1229 | Pillar |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 148.7 | 2.4% | 0.0% | 29 | Core contributor |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 4073.4 | 65.1% | 32.9% | 6991 | Pillar |
+| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 948.3 | 15.2% | 0.0% | 972 | Pillar |
+| 3 | [eetaekim](https://github.com/eetaekim) | 931.6 | 14.9% | 18.0% | 1259 | Pillar |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 153.0 | 2.4% | 0.0% | 31 | Core contributor |
 | 5 | [usingcolor](https://github.com/usingcolor) | 84.8 | 1.4% | 100.0% | 14 | Thanks list |
 | 6 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.4% | 0.0% | 6 | Thanks list |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 18.7 | 0.3% | 0.0% | 8 | Thanks list |
-| 8 | [acensia](https://github.com/acensia) | 15.6 | 0.3% | 0.0% | 10 | Thanks list |
+| 8 | [acensia](https://github.com/acensia) | 15.6 | 0.2% | 0.0% | 10 | Thanks list |
 | 9 | yj-yu | 8.3 | 0.1% | 0.0% | 1 |  |
 
 ### This week (2026-12-21 to 2026-12-27)
 
 | # | Who | Points | Share of the week |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1551.9 | 50.0% |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 682.7 | 22.0% |
-| 3 | [eetaekim](https://github.com/eetaekim) | 649.0 | 20.9% |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 94.6 | 3.0% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1562.4 | 49.4% |
+| 2 | [eetaekim](https://github.com/eetaekim) | 689.1 | 21.8% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 685.3 | 21.7% |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 98.9 | 3.1% |
 | 5 | [usingcolor](https://github.com/usingcolor) | 84.8 | 2.7% |
 | 6 | [YeonwooSung](https://github.com/YeonwooSung) | 18.7 | 0.6% |
 | 7 | [acensia](https://github.com/acensia) | 15.6 | 0.5% |
@@ -142,13 +142,13 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-23: Thank you for place name labels, fixes to the asset upload page, a recovery comparison for all 17 regions, and racing ghosts with replays.
 - 2026-12-27: Thank you for bringing the national road survey to streets outside Seoul, including lane markings, traffic signals, pavements and 161 roundabouts.
 
-- Main areas: `scripts/regional-landmarks`, `public/data`, `tests`, `public/countryside`
+- Main areas: `scripts/regional-landmarks`, `public/data`, `tests`, `public/korea`
 - Biggest pieces of work:
   - 2026-12-26 [a4ae03f](https://github.com/yj-yu/koreaworld-rpg/commit/a4ae03ffd729adb1e20b4947be7d4f77a563b470) Road marks in 8 km packs
+  - 2026-12-27 [e67dcfd](https://github.com/yj-yu/koreaworld-rpg/commit/e67dcfd9580461af463c70679ced822873c8b009) Browse 231 districts, add six national datasets and plan nearby stops
   - 2026-12-26 [1a8a946](https://github.com/yj-yu/koreaworld-rpg/commit/1a8a946d10037a9d1cf1b2443e1d7bd41e13ed10) Work in progress: surveyed road marks outside Seoul
   - 2026-12-26 [e28e22d](https://github.com/yj-yu/koreaworld-rpg/commit/e28e22de6188699db4ea831ce8b81156684ea475) Real parking lots outside Seoul from the national parking standard data
   - 2026-12-26 [9b64c0f](https://github.com/yj-yu/koreaworld-rpg/commit/9b64c0f6eb1d9e4225d089298e87594ddc809cac) Add 5,874 heritage sites and 8,248 protected trees across the country
-  - 2026-12-26 [a10b19d](https://github.com/yj-yu/koreaworld-rpg/commit/a10b19d048d364033837eceba5a91f66573c2763) Build 72 registered heritage places outside Seoul in counties that had almost none
 
 ### [Parkprogrammer](https://github.com/Parkprogrammer)
 
@@ -238,24 +238,24 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 | # | 누구 | 점수 | 비율 | AI와 함께 | 커밋 | 인정 |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 4062.9 | 65.5% | 33.0% | 6977 | 기둥 |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 945.7 | 15.3% | 0.0% | 965 | 기둥 |
-| 3 | [eetaekim](https://github.com/eetaekim) | 891.5 | 14.4% | 18.9% | 1229 | 기둥 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 148.7 | 2.4% | 0.0% | 29 | 핵심 기여자 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 4073.4 | 65.1% | 32.9% | 6991 | 기둥 |
+| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 948.3 | 15.2% | 0.0% | 972 | 기둥 |
+| 3 | [eetaekim](https://github.com/eetaekim) | 931.6 | 14.9% | 18.0% | 1259 | 기둥 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 153.0 | 2.4% | 0.0% | 31 | 핵심 기여자 |
 | 5 | [usingcolor](https://github.com/usingcolor) | 84.8 | 1.4% | 100.0% | 14 | 감사 명단 |
 | 6 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.4% | 0.0% | 6 | 감사 명단 |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 18.7 | 0.3% | 0.0% | 8 | 감사 명단 |
-| 8 | [acensia](https://github.com/acensia) | 15.6 | 0.3% | 0.0% | 10 | 감사 명단 |
+| 8 | [acensia](https://github.com/acensia) | 15.6 | 0.2% | 0.0% | 10 | 감사 명단 |
 | 9 | yj-yu | 8.3 | 0.1% | 0.0% | 1 |  |
 
 ### 이번 주 (2026-12-21 ~ 2026-12-27)
 
 | # | 누구 | 점수 | 이번 주 비율 |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1551.9 | 50.0% |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 682.7 | 22.0% |
-| 3 | [eetaekim](https://github.com/eetaekim) | 649.0 | 20.9% |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 94.6 | 3.0% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1562.4 | 49.4% |
+| 2 | [eetaekim](https://github.com/eetaekim) | 689.1 | 21.8% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 685.3 | 21.7% |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 98.9 | 3.1% |
 | 5 | [usingcolor](https://github.com/usingcolor) | 84.8 | 2.7% |
 | 6 | [YeonwooSung](https://github.com/YeonwooSung) | 18.7 | 0.6% |
 | 7 | [acensia](https://github.com/acensia) | 15.6 | 0.5% |
@@ -372,13 +372,13 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-23: 주요 장소 이름표, 에셋 제출 화면 수정, 전국 17개 시도의 경기 회복 비교, 레이싱 고스트와 리플레이를 더해 주셔서 고맙습니다.
 - 2026-12-27: 국토지리정보원 정밀도로지도를 활용해 서울 밖 도로에 노면표시와 신호등, 보도와 회전교차로 161곳을 담아 주셔서 고맙습니다.
 
-- 주로 한 곳: `scripts/regional-landmarks`, `public/data`, `tests`, `public/countryside`
+- 주로 한 곳: `scripts/regional-landmarks`, `public/data`, `tests`, `public/korea`
 - 가장 큰 작업:
   - 2026-12-26 [a4ae03f](https://github.com/yj-yu/koreaworld-rpg/commit/a4ae03ffd729adb1e20b4947be7d4f77a563b470) Road marks in 8 km packs
+  - 2026-12-27 [e67dcfd](https://github.com/yj-yu/koreaworld-rpg/commit/e67dcfd9580461af463c70679ced822873c8b009) Browse 231 districts, add six national datasets and plan nearby stops
   - 2026-12-26 [1a8a946](https://github.com/yj-yu/koreaworld-rpg/commit/1a8a946d10037a9d1cf1b2443e1d7bd41e13ed10) Work in progress: surveyed road marks outside Seoul
   - 2026-12-26 [e28e22d](https://github.com/yj-yu/koreaworld-rpg/commit/e28e22de6188699db4ea831ce8b81156684ea475) Real parking lots outside Seoul from the national parking standard data
   - 2026-12-26 [9b64c0f](https://github.com/yj-yu/koreaworld-rpg/commit/9b64c0f6eb1d9e4225d089298e87594ddc809cac) Add 5,874 heritage sites and 8,248 protected trees across the country
-  - 2026-12-26 [a10b19d](https://github.com/yj-yu/koreaworld-rpg/commit/a10b19d048d364033837eceba5a91f66573c2763) Build 72 registered heritage places outside Seoul in counties that had almost none
 
 ### [Parkprogrammer](https://github.com/Parkprogrammer)
 

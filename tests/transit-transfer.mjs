@@ -23,7 +23,14 @@ let won = 100000, riding = null;
 const wallet = { stats: () => ({ won }), addWon(n) { won += n; } };
 const tr = { agents: [], get riding() { return riding; }, nearestBus: () => ({ agent: {} }), toggleBusRide: () => { riding = { lineNo: 1 }; return true; } };
 const streamer = { nearestRoad: () => null }, coll = { roofAt: () => -Infinity };
-const ci = await createCityInteract({ THREE, st, keys: new Set(), camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene(), velVec: new THREE.Vector3(), getPerson: () => new THREE.Group(), heightAt: () => 0, env: { tod: 'noon' }, npc: () => null, toast() {}, toLL: () => [37.5, 127], quests: async () => wallet, traffic: () => tr, streamer, coll, subway: () => ({ toggleModal() {} }) });
+// This test track begins at the mock toLL(0, 0) below. Stay clear of the downtown street scenes.
+const { origin: { kx, kz } } = JSON.parse(fs.readFileSync(new URL('../public/chunks/manifest.json', import.meta.url)));
+const toXZ = (lat, lon) => [(lon - 127) * kx, (37.5 - lat) * kz];
+const ci = await createCityInteract({ toXZ, THREE, st, keys: new Set(), camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene(), velVec: new THREE.Vector3(), getPerson: () => new THREE.Group(), heightAt: () => 0, env: { tod: 'noon' }, npc: () => null, toast() {}, toLL: () => [37.5, 127], quests: async () => wallet, traffic: () => tr, streamer, coll, subway: () => ({ toggleModal() {} }) });
+const { SITES } = await import('../public/sites/index.js');
+const sites = globalThis.__game.sites?.list;
+assert.equal(sites?.length, SITES.length, '모든 장소의 상호작용 모듈을 초기화한다');
+assert.ok(sites.every(s => s.at.every(Number.isFinite)), '잘못된 장소 좌표');
 const find = (cls, el = D.body) => el.children.flatMap(e => e.className === cls ? [e] : find(cls, e));
 // a priced row is picked first and paid with the confirm button (city-interact.js show): one press here does both
 const all = (cls, el = D.body) => {

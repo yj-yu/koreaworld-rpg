@@ -3784,8 +3784,27 @@ body.photo-mode #view-hint{display:none}`;
     m.__tourRoute = true;
     m.drawMini = function (st, cam, force) { const r = orig.call(this, st, cam, force); if (r === false) return r; try { drawTourRoute(st); } catch {} return r; };
   }
+  // Load only on explicit request or a saved journey.
+  let regionalPass, opening;
+  const englishPass = () => document.documentElement?.lang === 'en';
+  function loadPass() {
+    if (!opening) opening = import('./regional-pass/index.js').then(async module => {
+      const api = await module.connect({ saved:core.saved, save, map, toXZ, toast, english:englishPass });
+      if (tour.active && api.active) api.stop();
+      regionalPass = api;
+      return api;
+    }).catch(() => {
+      opening = null;
+      toast?.(englishPass() ? 'Could not load journeys' : '여행을 불러오지 못했어요');
+    });
+    return opening;
+  }
+  if (core.saved.passTrip && !tour.active) loadPass();
+  const regionalButton = () => [englishPass() ? 'Regional journeys' : '지방 여행 수첩',
+    async () => { const api = await loadPass(); if (!tour.active) api?.open(); }];
   function startTour(id) {
     const t = tour.start(id); if (!t) return null;
+    if (regionalPass?.active) regionalPass.stop();
     hookMini(); tourDest(); save();
     const nx = tour.next();
     toast?.(`🚌 ${t.city} 시티 투어 출발: ${t.stops.length}곳 한 바퀴 ${fmtD(t.len)}, 첫 정류장 ${nx.stop.name} (지도에 표시, 차에서 Z: 자동 주행)`);
@@ -3793,7 +3812,7 @@ body.photo-mode #view-hint{display:none}`;
   }
   function stopTour() { const t = tour.active; tour.stop(); tourDest(); save(); if (t) toast?.(`🚌 ${t.city} 시티 투어 그만둠`); }
   function checkTour(x, z, now = Date.now()) {
-    if (!tour.active) return null;
+    if (!tour.active) { regionalPass?.step(x, z); return null; }
     // 다시 불러온 판(저장된 진행 중 투어)도 미니맵 고리와 목적지를 이어 감
     hookMini(); if (!tourD) tourDest();
     const ev = tour.step(x, z, now), R = REWARD;
@@ -3818,7 +3837,7 @@ body.photo-mode #view-hint{display:none}`;
     return {
       got: n === tour.tours.length && n > 0, title: `🚌 시티 투어 버스 (완주 ${n}/${tour.tours.length})`,
       desc: tour.tours.map(t => `${done[t.id] ? '✅' : '⬜'} <span>${t.city}</span> ${t.stops.length}곳 ${fmtD(t.len)}`).join(SEP) + '<br>도시를 골라 출발: 명소,먹거리,전망 3~5곳을 한 바퀴, 정류장마다 알림',
-      btns: tour.tours.map(t => [`🚌 ${t.city}`, () => startTour(t.id)]),
+      btns: [regionalButton(), ...tour.tours.map(t => [`🚌 ${t.city}`, () => startTour(t.id)])],
     };
   }
   // 엽서(postcard-core.js): 사진 명소(photo.near) 안이나 정상 전망 꼭대기(view.near 이고 isTop)에서 Shift+P 로 지금 화면을 종이 틀에 넣어
@@ -4558,7 +4577,7 @@ body.photo-mode #view-hint{display:none}`;
     try {
       d = await saveDecode(code);
       if (!current()) return;
-      next = mode === 'replace' ? d.data : saveMerge(core.saved, d.data);
+      next = mode === 'replace' ? d.data : saveMerge(core.saved, d.data, tour.tours);
     } catch (e) { return { ok: false, msg: codeErr(e) }; }
     // Replacing with an older save must leave live counters usable.
     next.trips ??= { km: 0, n: 0, at: null };

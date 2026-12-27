@@ -447,7 +447,8 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
   const noFlash = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   const FLASH = [[.07, 1], [.15, .2], [.23, .65], [.3, .15]];
   let cloudO = 0, dustO = 0, nT = 0, curOrigin = origin || SEOUL_ORIGIN, modeIdx = 0, mode = WEATHER_MODES[0], wet = 0, snow = 0, snowCover = 0, wetCover = 0, frost = 0;
-  const liveData = { source: 'kma-normal', tempC: normalTempC(), windSpeedMs: 3.6, windDirDeg: 285, weatherCode: 0, updatedAt: 0 };
+  const defaults = tempC => ({ source: 'kma-normal', tempC, windSpeedMs: 3.6, windDirDeg: 285, weatherCode: 0, updatedAt: 0, live: false });
+  const liveData = defaults(normalTempC());
   const root = new THREE.Group(); root.name = 'seoul-weather-system'; scene.add(root);
   // 무지개: 비가 막 그친 뒤(땅 물기 wetCover가 아직 많고) 하늘이 개었고 해 고도가 42도 아래일 때, 해 반대쪽(태양 반대점) 둘레 40.6~42.4도에
   //   (빨강이 바깥, 물방울 굴절의 주무지개 각). 실황이나 평년 날씨일 때만(고른 날씨는 비가 언제 그쳤는지 모름). 지평선 아래는 그리지 않음.
@@ -520,71 +521,120 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
     return mode;
   }
 
-  // 실황을 받은 자리와 시각, 실황이 마지막으로 정한 모드 (지금 모드가 이것과 다르면 누군가 바꾼 것이라 덮지 않는다)
-  let liveAt = null, liveT = 0, liveBusy = false, autoMode = null;
+  // mode가 autoMode와 다르면 사용자 선택을 유지한다.
+  let liveAt = null, liveT = 0, pending = null, autoMode = null, revision = 0, cancel;
+  function retire() {
+    revision++;
+    cancel?.();
+    cancel = null;
+  }
   const LIVE_EVERY = 15 * 60e3, LIVE_MOVE = 25000;
   const llOf = p => [curOrigin.lat - (p?.z || 0) / curOrigin.kz, curOrigin.lon + (p?.x || 0) / curOrigin.kx];
+  function localNormals([lat, lon]) {
+    // 참조를 유지하면서 이전 지역의 관측값을 비운다.
+    climM = autoMode ?? climM;
+    autoMode = null;
+    for (const key of Object.keys(liveData)) liveData[key] = null;
+    Object.assign(liveData, defaults(normalTempC(Date.now(), null, lat, 1, lon, hereY)));
+    nT = -1;
+  }
+
   async function syncLiveWeather(fetchFn = globalThis.fetch, at = null) {
+    if (gone) return liveData;
+    pending = null;
+    retire();
     if (typeof fetchFn !== 'function') fetchFn = globalThis.fetch;
-    const [la0, lo0] = at || [37.5665, 126.978], la = Math.round(la0 * 10) / 10, lo = Math.round(lo0 * 10) / 10;
-    const fb = () => { liveData.source = 'seoul-offline-fallback'; if (!liveData.live) liveData.tempC = normalTempC(Date.now(), null, la0, 1, lo0, hereY); };
+    const id = revision, p = at || llOf(null);
+    const la = Math.round(p[0] * 10) / 10, lo = Math.round(p[1] * 10) / 10;
+    if (la !== liveData.lat || lo !== liveData.lon) localNormals(p);
+    const fb = () => { if (id === revision && !gone) localNormals(p); };
     if (globalThis.navigator?.onLine === false) { fb(); return liveData; }
     const ctrl = globalThis.AbortController ? new AbortController() : null;
-    const tmr = ctrl ? setTimeout(() => ctrl.abort(), 3200) : null;
+    // 취소를 무시하는 요청도 대기 해제.
+    const stopped = new Promise(resolve => {
+      cancel = () => { clearTimeout(timer); ctrl?.abort(); resolve(null); };
+    });
+    const timer = setTimeout(cancel, 3200);
     try {
-      // 미세먼지도 같은 자리에서 (실패해도 날씨는 그대로)
-      const aq = fetchFn(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${la}&longitude=${lo}&current=pm10,pm2_5,ozone&hourly=pm2_5&forecast_days=2&timezone=Asia%2FSeoul`, ctrl ? { signal: ctrl.signal } : undefined).then(r => (r?.ok ? r.json() : null)).catch(() => null);
-      /* 바다 수온(℃), 유의 파고(m): 바다 격자가 없는 내륙은 null (Open-Meteo Marine, 실패해도 그대로) */ const sea = fetchFn(`https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${lo}&current=sea_surface_temperature,wave_height`, ctrl ? { signal: ctrl.signal } : undefined).then(r => (r?.ok ? r.json() : null)).catch(() => null);
-      const res = await fetchFn(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,relative_humidity_2m,rain,snowfall,weather_code,wind_speed_10m,wind_direction_10m,visibility,snow_depth,cloud_cover,apparent_temperature,precipitation&hourly=rain,snowfall&past_hours=3&forecast_hours=1&wind_speed_unit=ms`, ctrl ? { signal: ctrl.signal } : undefined);
-      if (!res?.ok) throw 0;
-      const js = await res.json(), cur = js?.current;
+      const get = url => Promise.race([fetchFn(url, { signal: ctrl?.signal }).then(r => r?.ok ? r.json() : null), stopped]);
+      const optional = url => get(url).catch(() => null);
+      const aq = optional(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${la}&longitude=${lo}&current=pm10,pm2_5,ozone&hourly=pm2_5&forecast_days=2&timezone=Asia%2FSeoul`);
+      const sea = optional(`https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${lo}&current=sea_surface_temperature,wave_height`); // 수온(℃), 유의 파고(m), 자료 없으면 null
+      const js = await get(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,relative_humidity_2m,rain,snowfall,weather_code,wind_speed_10m,wind_direction_10m,visibility,snow_depth,cloud_cover,apparent_temperature,precipitation&hourly=rain,snowfall&past_hours=3&forecast_hours=1&wind_speed_unit=ms`);
+      const cur = js?.current;
       if (!cur || typeof cur !== 'object') throw 0;
-      // 마지막으로 비(0.2 mm 이상)가 온 시간이 끝난 뒤 몇 시간 (지난 3시간 안, 없으면 null). 시각은 GMT
-      const hr = js?.hourly; liveData.dryH = null; liveData.snowH = null;
-      if (Array.isArray(hr?.time) && Array.isArray(hr.rain)) for (let i = hr.time.length - 1; i >= 0; i--) { const t = Date.parse(hr.time[i] + 'Z'); if (t <= Date.now() && hr.rain[i] >= .2) { liveData.dryH = (Date.now() - t) / 36e5; break; } }
-      if (Array.isArray(hr?.time) && Array.isArray(hr.snowfall)) for (let i = hr.time.length - 1; i >= 0; i--) { const t = Date.parse(hr.time[i] + 'Z'); if (t <= Date.now() && hr.snowfall[i] >= .1) { liveData.snowH = (Date.now() - t) / 36e5; break; } }
+      // 세 응답을 한 번에 반영한다. 이동 전 응답은 버린다.
+      const aqj = await aq, sc = (await sea)?.current;
+      if (id !== revision || gone) return liveData;
+      // 최근 3시간 내 마지막 강수 뒤 경과 시간. 응답은 GMT.
+      const hr = js?.hourly;
+      const since = (series, threshold) => {
+        if (Array.isArray(hr?.time) && Array.isArray(series)) for (let i = hr.time.length - 1; i >= 0; i--) {
+          const t = Date.parse(hr.time[i] + 'Z');
+          if (t <= Date.now() && series[i] >= threshold) return (Date.now() - t) / 36e5;
+        }
+        return null;
+      };
+      liveData.dryH = since(hr?.rain, .2);
+      liveData.snowH = since(hr?.snowfall, .1);
+      climOn = false;
       liveData.source = 'open-meteo'; liveData.live = true; liveData.lat = la; liveData.lon = lo;
-      const n = (v, d) => typeof v === 'number' ? v : d;
-      liveData.elevM = typeof js.elevation === 'number' ? js.elevation : null; /* 실황 값이 맞춰진 격자 높이(m) */
-      liveData.tempLive = n(cur.temperature_2m, liveData.tempLive ?? liveData.tempC); liveData.tempC = Math.round((liveTempAt(liveData.tempLive) - liveLapse(hereY)) * 10) / 10; liveData.liveAt = Date.now();
-      liveData.windSpeedMs = Math.max(.8, n(cur.wind_speed_10m, liveData.windSpeedMs));
-      liveData.windDirDeg = n(cur.wind_direction_10m, liveData.windDirDeg);
-      liveData.weatherCode = n(cur.weather_code, liveData.weatherCode);
-      // 가시거리(m)와 쌓인 눈(m): 교통 감속(traffic-ext/regional.js wetSpeed, 도로교통법 시행규칙 19조)에 씀. 없으면 null
-      liveData.visM = typeof cur.visibility === 'number' ? cur.visibility : null; liveData.cloudPct = typeof cur.cloud_cover === 'number' ? cur.cloud_cover : null; liveData.feelsLive = typeof cur.apparent_temperature === 'number' ? cur.apparent_temperature : null; liveData.rhLive = typeof cur.relative_humidity_2m === 'number' ? cur.relative_humidity_2m : null; /* 체감온도(습도, 바람 반영): 폭염 기준이 체감온도라서 */ liveData.snowDepthM = typeof cur.snow_depth === 'number' ? cur.snow_depth : null;
-      liveData.precipMm = typeof cur.precipitation === 'number' ? cur.precipitation : null; liveData.snowCm = typeof cur.snowfall === 'number' ? cur.snowfall : null;
+      const num = (v, d = null) => Number.isFinite(v) ? v : d;
+      liveData.elevM = num(js.elevation); /* 실황 값이 맞춰진 격자 높이(m) */
+      liveData.tempLive = num(cur.temperature_2m, liveData.tempLive ?? liveData.tempC); liveData.tempC = Math.round((liveTempAt(liveData.tempLive) - liveLapse(hereY)) * 10) / 10; liveData.liveAt = Date.now();
+      liveData.windSpeedMs = Math.max(.8, num(cur.wind_speed_10m, liveData.windSpeedMs));
+      liveData.windDirDeg = num(cur.wind_direction_10m, liveData.windDirDeg);
+      liveData.weatherCode = num(cur.weather_code, liveData.weatherCode);
+      // traffic-ext/regional.js wetSpeed에 쓰는 가시거리와 적설 깊이는 m 단위.
+      liveData.visM = num(cur.visibility); liveData.cloudPct = num(cur.cloud_cover); liveData.feelsLive = num(cur.apparent_temperature); liveData.rhLive = num(cur.relative_humidity_2m); /* 체감온도(습도, 바람 반영): 폭염 기준이 체감온도라서 */ liveData.snowDepthM = num(cur.snow_depth);
+      liveData.precipMm = num(cur.precipitation); liveData.snowCm = num(cur.snowfall);
       liveData.updatedAt = Date.now();
       const c = liveData.weatherCode;
-      const aqj = await aq, air = aqj?.current, num = v => (typeof v === 'number' ? v : null);
-      { /* 미세먼지 비상저감조치용: 오늘 0~16시 평균, 내일 하루 평균 초미세먼지 (시간별 예보, 시각은 한국 시간, 값이 모자라면 null) */ const H = aqj?.hourly, d0 = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), d1 = new Date(Date.now() + 33 * 36e5).toISOString().slice(0, 10), mean = (f, min) => { const v = []; if (Array.isArray(H?.time) && Array.isArray(H.pm2_5)) H.time.forEach((t, i) => { if (f(String(t)) && typeof H.pm2_5[i] === 'number') v.push(H.pm2_5[i]); }); return v.length >= min ? v.reduce((x, y) => x + y, 0) / v.length : null; }; liveData.pm25Am = mean(t => t.startsWith(d0) && +t.slice(11, 13) < 16, 12); liveData.pm25Tmr = mean(t => t.startsWith(d1), 18); /* 비상저감조치 날(planDay, 한국 날짜): 17시 넘어 내일 요건이 맞으면 내일, 17시 전에 오늘 하루 평균 예보가 75를 넘으면 오늘(전날 예보를 못 봤을 때 추정) */ const kh = new Date(Date.now() + 9 * 36e5).getUTCHours(), tAll = mean(t => t.startsWith(d0), 18); if (kh >= 17 && (liveData.pm25Tmr > 75 || liveData.pm25Tmr > 50 && liveData.pm25Am > 50)) liveData.planDay = d1; else if (kh < 17 && tAll > 75) liveData.planDay = d0; }
-      liveData.pm25 = num(air?.pm2_5); liveData.pm10 = num(air?.pm10); liveData.o3 = num(air?.ozone); /* 오존 ㎍/㎥ (안전안내문자 오존주의보) */ const sc = (await sea)?.current; liveData.sst = num(sc?.sea_surface_temperature); liveData.waveM = num(sc?.wave_height);
+      const air = aqj?.current;
+      { /* 초미세먼지 평균 예보(한국 시각). 오늘 0~16시, 내일 하루 */ const H = aqj?.hourly, d0 = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), d1 = new Date(Date.now() + 33 * 36e5).toISOString().slice(0, 10), mean = (f, min) => { const v = []; if (Array.isArray(H?.time) && Array.isArray(H.pm2_5)) H.time.forEach((t, i) => { if (f(String(t)) && typeof H.pm2_5[i] === 'number') v.push(H.pm2_5[i]); }); return v.length >= min ? v.reduce((x, y) => x + y, 0) / v.length : null; }; liveData.pm25Am = mean(t => t.startsWith(d0) && +t.slice(11, 13) < 16, 12); liveData.pm25Tmr = mean(t => t.startsWith(d1), 18); /* 17시 이후 내일 요건 판정. 그 전에는 오늘 예보로 추정 */ const kh = new Date(Date.now() + 9 * 36e5).getUTCHours(), tAll = mean(t => t.startsWith(d0), 18); if (kh >= 17 && (liveData.pm25Tmr > 75 || liveData.pm25Tmr > 50 && liveData.pm25Am > 50)) liveData.planDay = d1; else if (kh < 17 && tAll > 75) liveData.planDay = d0; }
+      liveData.pm25 = num(air?.pm2_5); liveData.pm10 = num(air?.pm10); liveData.o3 = num(air?.ozone); /* 오존 ㎍/㎥ (안전안내문자 오존주의보) */ liveData.sst = num(sc?.sea_surface_temperature); liveData.waveM = num(sc?.wave_height);
       const want = liveMode(cur, c, liveData.windSpeedMs, liveData);
-      if (autoMode === null || mode === autoMode) {
-        // 미세먼지 때문에 뿌옇게 바뀌는 순간 한 번만 알린다 (안개 코드 45, 48이면 그냥 안개)
+      if (mode === (autoMode ?? climM ?? 'clear')) {
+        // 안개를 제외한 미세먼지 알림은 한 번만.
         if (want === 'haze' && mode !== 'haze' && !fogCode(c)) onToast?.('🌫️ 실제 미세먼지가 나빠서 하늘이 뿌옇게 보여요');
         const first = autoMode === null; setWeather(want, true, false, fogCode(c)); autoMode = want;
         if (first) { if (want === 'rain') ground.wet = 1; else if (want === 'snow') ground.lying = Math.max(ground.lying, .5 * snowK(liveData.snowCm)); airNow = true; } // 들어왔을 때 이미 내리던 비, 눈
-      }
-    } catch { fb(); }
-    finally { if (tmr) clearTimeout(tmr); }
+      } else autoMode ??= climM ?? 'clear';
+    } catch { ctrl?.abort(); fb(); }
+    finally { clearTimeout(timer); if (id === revision) cancel = null; }
     return liveData;
   }
 
   const liveOn = autoFetch && globalThis.navigator && !navigator.webdriver;
-  function liveTick(focusPos, force = false) {
-    if (liveBusy) return null;
-    const p = llOf(focusPos), far = liveAt && Math.hypot((p[0] - liveAt[0]) * 111000, (p[1] - liveAt[1]) * 89000) > LIVE_MOVE;
-    if (!force && liveAt && !far && Date.now() - liveT < LIVE_EVERY) return null;
-    liveBusy = true; liveAt = p; liveT = Date.now();
-    return syncLiveWeather(globalThis.fetch, p).finally(() => { liveBusy = false; climTick(p); });
+  function request(p) {
+    liveT = Date.now();
+    const job = syncLiveWeather(globalThis.fetch, p).finally(() => {
+      if (job !== pending) return;
+      pending = null;
+      if (gone) return;
+      if (p !== liveAt) return request(liveAt);
+      climTick(p);
+    });
+    return pending = job;
   }
-  // 실황을 못 받으면 평년 날씨(climateMode, 가까운 관측소 강수일수): 맑음이거나 지난번 평년 날씨 그대로일 때만 바꾸고(고른 날씨는
-  //   덮지 않음), 실황이 들어오면 손 뗌. liveOn은 참이 되지 않는다(실황 값이 아님)
-  const WET_DAMP = .5; /* 비, 눈 오는 동안 하루 기온 폭 절반(구름이 낮 볕과 밤 복사 냉각을 막음, 추정) */
-  // 실황 기온은 받은 격자 높이(Open-Meteo elevation) 기온이라, 플레이어가 그보다 높으면(산 위) 표준 감률만큼 낮춤, 낮으면 높임(추정)
+  function liveTick(focusPos, force = false, p = llOf(focusPos)) {
+    const far = liveAt && Math.hypot((p[0] - liveAt[0]) * 111000, (p[1] - liveAt[1]) * 89000) > LIVE_MOVE;
+    if (gone || !far && liveAt && (pending || !force && Date.now() - liveT < LIVE_EVERY)) return null;
+    if (far) {
+      retire();
+      ground.wet = ground.lying = snowCover = wetCover = frost = 0;
+      localNormals(p);
+      climTick(p);
+    }
+    liveAt = p;
+    return pending || request(p);
+  }
+  // 실황이 없으면 가까운 관측소의 평년 날씨를 적용한다. 사용자 선택은 유지한다.
+  const WET_DAMP = .5; /* 강수 시 일교차 절반(추정) */
+  // 실황 격자와 플레이어의 고도 차에 표준 감률 적용(추정).
   const liveLapse = y => Number.isFinite(y) && Number.isFinite(liveData.elevM) ? LAPSE * (Math.max(0, Math.min(3000, y)) - liveData.elevM) : 0;
   const climRd = { dryH: null, snowDepthM: 0, tempLive: null }; /* 평년 날씨의 길 상태(교통 wetSpeed가 실황 liveData 대신 읽음): 마지막 평년 비 뒤 시간, 쌓인 눈(m), 게임 시각 기온 */
-  let climM = null, climOn = false, hereLL = [NaN, NaN], hereY = NaN; /* hereY: 플레이어 높이(m, 100 m 단위).  hereLL: 마지막 update의 플레이어 위도, 경도 */ /* climOn: 평년 날씨가 하늘을 맡고 있음(update가 매 프레임 갱신) */
+  let climM = null, climOn = false, hereLL = [NaN, NaN], hereY = NaN; /* hereY 단위 100 m, hereLL 위경도 */
   function climTick(p) {
     if (liveData.live) { climM = null; return; }
     const D = climDays(p[0], p[1]), want = climateMode(Date.now(), normalTempC(Date.now(), null, p[0], 1, p[1], hereY) + climAnom(), D); /* 눈, 비 가름도 그날 치우침(climAnom)을 더한 기온으로 */
@@ -596,12 +646,12 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
   function update(dt, focusPos, todId = 'noon') {
     if (mode === 'rain' && (autoMode !== null && mode === autoMode && liveData.weatherCode >= 95 || climThunder(climOn, liveData.precipMm)) && !noFlash()) { if ((flashNext -= dt) <= 0) { flashAge = 0; flashNext = 8 + Math.random() * 17; } }
     flashAge += dt; flash = flashAge < .3 ? FLASH.find(f => flashAge < f[0])?.[1] ?? 0 : 0;
-    if ((nT -= dt) < 0) { nT = 10; const gh = globalThis.__game?.clockH?.(); if (gh >= 0) liveData.tempC = liveData.live ? Math.round((liveTempAt(liveData.tempLive, gh) - liveLapse(focusPos?.y)) * 10) / 10 : normalTempC(Date.now(), gh, focusPos ? llOf(focusPos)[0] : curOrigin.lat, climOn && (mode === 'rain' || mode === 'snow') ? WET_DAMP : climOn ? skyAmp(Date.now(), ...(focusPos ? llOf(focusPos) : [curOrigin.lat, curOrigin.lon])) : 1, focusPos ? llOf(focusPos)[1] : curOrigin.lon, focusPos?.y, climOn && mode !== 'rain' && mode !== 'snow' ? dryUp(Date.now(), ...(focusPos ? llOf(focusPos) : [curOrigin.lat, curOrigin.lon])) : 1) + (climOn ? climAnom() + wetShift(Date.now(), ...(focusPos ? llOf(focusPos) : [curOrigin.lat, curOrigin.lon]), !!rainBlock(Date.now(), climDays(...(focusPos ? llOf(focusPos) : [curOrigin.lat, curOrigin.lon])))) : 0); if (climOn) { const w = climWind(Date.now(), gh, mode === 'rain' || mode === 'snow', true, hereLL[0]); liveData.windSpeedMs = w.s; liveData.windDirDeg = w.d; const cd = climDays(hereLL[0], hereLL[1]), cr = climRainMm(Date.now(), cd, climMm(hereLL[0], hereLL[1])); liveData.precipMm = mode === 'rain' ? cr : null; liveData.snowCm = mode === 'snow' ? (wetAt(Date.now(), cd) ? Math.round(cr * snowK0(cd) * 10) / 10 : FLURRY_MM) : null; const pm = climPm(Date.now(), hereLL[0], mode === 'rain' || mode === 'snow'); liveData.pm25 = pm.pm25; liveData.pm10 = pm.pm10; liveData.o3 = null; /* 평년 날씨의 비상저감조치 날: 오늘 PM2.5가 75 넘거나, 오늘과 어제 모두 50 넘음(예보가 맞았다고 봄) */ const pmY = climPm(Date.now() - 864e5, hereLL[0]).pm25, pmT = climPm(Date.now(), hereLL[0]).pm25; if (pmT > 75 || pmT > 50 && pmY > 50) liveData.planDay = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10); } } // 평년 추정 기온도 게임 시각과 위도를 따른다. 실황(tempLive)은 게임 시각만큼 하루 곡선으로 옮긴다(tempC, 추정)
-    if (liveOn && focusPos) liveTick(focusPos);
+    const cY = hereY = Math.round((focusPos?.y ?? NaN) / 100) * 100, cP = hereLL = focusPos ? llOf(focusPos) : [curOrigin.lat, curOrigin.lon], cLa = Math.round(cP[0] * 2) / 2, cLo = Math.round(cP[1] * 2) / 2, cD = climDays(cP[0], cP[1]);
+    if (liveOn && focusPos) liveTick(focusPos, false, cP);
+    climOn = climM !== null && mode === climM && !liveData.live;
+    if ((nT -= dt) < 0) { nT = 10; const gh = globalThis.__game?.clockH?.(); if (gh >= 0) liveData.tempC = liveData.live ? Math.round((liveTempAt(liveData.tempLive, gh) - liveLapse(focusPos?.y)) * 10) / 10 : normalTempC(Date.now(), gh, cP[0], climOn && (mode === 'rain' || mode === 'snow') ? WET_DAMP : climOn ? skyAmp(Date.now(), ...cP) : 1, cP[1], focusPos?.y, climOn && mode !== 'rain' && mode !== 'snow' ? dryUp(Date.now(), ...cP) : 1) + (climOn ? climAnom() + wetShift(Date.now(), ...cP, !!rainBlock(Date.now(), cD)) : 0); if (climOn) { const w = climWind(Date.now(), gh, mode === 'rain' || mode === 'snow', true, hereLL[0]); liveData.windSpeedMs = w.s; liveData.windDirDeg = w.d; const cd = climDays(hereLL[0], hereLL[1]), cr = climRainMm(Date.now(), cd, climMm(hereLL[0], hereLL[1])); liveData.precipMm = mode === 'rain' ? cr : null; liveData.snowCm = mode === 'snow' ? (wetAt(Date.now(), cd) ? Math.round(cr * snowK0(cd) * 10) / 10 : FLURRY_MM) : null; const pm = climPm(Date.now(), hereLL[0], mode === 'rain' || mode === 'snow'); liveData.pm25 = pm.pm25; liveData.pm10 = pm.pm10; liveData.o3 = null; /* 평년 날씨의 비상저감조치 날: 오늘 PM2.5가 75 넘거나, 오늘과 어제 모두 50 넘음(예보가 맞았다고 봄) */ const pmY = climPm(Date.now() - 864e5, hereLL[0]).pm25, pmT = climPm(Date.now(), hereLL[0]).pm25; if (pmT > 75 || pmT > 50 && pmY > 50) liveData.planDay = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10); } } // 평년 추정 기온도 게임 시각과 위도를 따른다. 실황(tempLive)은 게임 시각만큼 하루 곡선으로 옮긴다(tempC, 추정)
     // 쌓인 눈(실황 snow_depth): 눈이 그쳐도 땅에 남아 있으면 그만큼 하얗게. 5 mm부터, 3 cm면 다 덮음(추정). 날씨를 바꿔 두었으면 쓰지 않음
     // 실황이 없고 평년 날씨(climTick)가 하늘을 맡고 있으면 평년 눈 쌓임, 젖은 땅(climGround)
-    climOn = climM !== null && mode === climM && !liveData.live;
-    const cY = hereY = Math.round((focusPos?.y ?? NaN) / 100) * 100, cP = hereLL = focusPos ? llOf(focusPos) : [curOrigin.lat, curOrigin.lon], cLa = Math.round(cP[0] * 2) / 2, cLo = Math.round(cP[1] * 2) / 2, cD = climDays(cP[0], cP[1]);
     const cg = climOn ? climGround(Date.now(), ms => normalTempC(ms, null, cLa, 1, cLo, cY) + climAnom(ms), cLa + ':' + cLo + ':' + cY + ':' + CLIM_ST.findIndex(c => c[3] === cD), cD) : null; /* 그 자리 위도(0.5도 칸)의 평년 기온과 가까운 관측소 강수일수로 */
     const sd = cg ? cg.cm / 100 : liveData.snowDepthM;
     if (cg) { climRd.dryH = cg.dryH; climRd.snowDepthM = cg.cm / 100; climRd.tempLive = liveData.tempC; }
@@ -674,7 +724,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
     setOrigin(o) { curOrigin = o || SEOUL_ORIGIN; }, setWeather,
     cycleWeather(silent = false) { return setWeather(WEATHER_MODES[(modeIdx + 1) % WEATHER_MODES.length], silent); },
     getWindVector, syncLiveWeather, liveTick, update,
-    dispose() { ground.wet = ground.lying = snowCover = wetCover = frost = 0; sync(1, 0, 0); scene.remove(root); gone = true; precip?.dispose(); rbGeo.dispose(); rbMat.dispose(); },
+    dispose() { retire(); ground.wet = ground.lying = snowCover = wetCover = frost = 0; sync(1, 0, 0); scene.remove(root); gone = true; precip?.dispose(); rbGeo.dispose(); rbMat.dispose(); },
   };
 }
 return { WEATHER_MODES, WEATHER_LABELS, DUST_BAD, dustBad, liveMode, normalTempC, liveTempAt, createWeatherSystem };

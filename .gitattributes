@@ -14,3 +14,7 @@ audit/conflicts.json merge=ours
 
 # Shader sources join into byte-exact files.
 /data/shaders/** text eol=lf
+
+# Regional pages are content addressed and can fill the 32 KiB read limit.
+/public/korea/regional-pages/*.json text eol=lf
+/public/app-ext/regional-index.json text eol=lf

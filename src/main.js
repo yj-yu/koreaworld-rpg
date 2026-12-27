@@ -581,7 +581,7 @@ async function teleport(x, z, prepared = false, options) {
   st.tpFrom = [P.x, P.z, performance.now(), options?.search ? 'search' : options?.spawn ? 'spawn' : 'travel', x, z];
   if (st.mode === 'drive') setMode('walk');
   fleet.stowParachute(true);
-  if (Mh(x - P.x, z - P.z) > 1800) { warmFrames.rearm(6); streamer.preempt(x, z); }
+  if (Mh(x - P.x, z - P.z) > 1800) { warmFrames.rearm(6); streamer.preempt(x, z); window.__game?.frameGuard?.rest(12); }
   const snapY = () => { settleArrival(coll, P, surfaceAt); if (st.mode === 'fly') P.y += 40; };
   P.set(x, 0, z); snapY(); st.vy = 0; velVec.set(0, 0, 0); syncP();
   R.npc?.onTeleport?.(P);

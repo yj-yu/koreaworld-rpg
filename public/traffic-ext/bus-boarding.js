@@ -154,7 +154,13 @@ export function createBusBoarding(c) {
     return null;
   }
   // 고른 행선지로 가는 버스인가 (고르지 않았으면 모두)
-  const fits = a => { const S = c.service?.(); return !S?.wish || isCoach(a) && S.goesTo(c.routes()[a.krt]); };
+  function fits(a) {
+    const S = c.service?.();
+    if (!S?.wish) return true;
+    // A coach can outlive its route while the local road tiles reload.
+    const route = isCoach(a) && c.routes()[a.krt];
+    return !!route && S.goesTo(route);
+  }
   function release() { if (call) { if (call.bus.spawnN === call.spawn) call.bus.way = null; call = null; } }
   function redo(dt) {
     const { bus } = call;
@@ -224,6 +230,9 @@ export function createBusBoarding(c) {
   }
 
   // ---- 문 앞 ----
+  // An open door can be for alighting only. A missing timetable still
+  // allows the ordinary simulated buses to pick up passengers.
+  const takes = a => c.service?.()?.at?.(a, a.edge)?.takes !== false;
   /** 지금 걸어가 탈 수 있는 버스 */
   function offer() {
     let best = null, bd = REACH;
@@ -231,7 +240,7 @@ export function createBusBoarding(c) {
     for (const a of fleet()) {
       if (!usable(a) || a.hw || !fits(a) || !a.edge || open(a) < .3 || abs(a.motion[5] - P.y) > 2) continue;
       const [x, z] = doorPoint(a, 0, OUT), d = hypot(x - P.x, z - P.z);
-      if (d < bd && onBus(a, P.x, P.z)[0] > FLANK) { bd = d; best = a; }
+      if (d < bd && onBus(a, P.x, P.z)[0] > FLANK && takes(a)) { bd = d; best = a; }
     }
     return best;
   }
@@ -245,7 +254,7 @@ export function createBusBoarding(c) {
   const busy = () => { const g = G(); return !!(st.metro || st.home || g?.interact?.inside || g?.coll?.airport?.inside || g?.cj?.busy); };
 
   function board(bus, walk = true) {
-    if (step || c.rider() || st.seat) return false;
+    if (step || c.rider() || st.seat || !takes(bus) || !fits(bus)) return false;
     step = { kind: walk ? 'go' : 'in', bus, spawn: bus.spawnN, t: 0, y0: P.y, wait: 0, paid: 0, x: P.x, z: P.z, stuck: 0 };
     armed = false; st.seat = control;
     return true;
@@ -303,6 +312,8 @@ export function createBusBoarding(c) {
       if (far < .25) { s.kind = 'in'; s.y0 = P.y; }
     } else if (s.kind === 'in') {
       const lat = onBus(bus, P.x, P.z)[0], tap = lat < IN + .3;
+      // The route may have changed during the walk or the boarding queue.
+      if (tap && !s.paid && (!takes(bus) || !fits(bus))) s.paid = 3;
       if (tap && !s.paid) { s.paid = 1; s.at = s.t; pay(bus, () => step === s && s.paid === 1).then(ok => { if (step === s && s.paid === 1) { s.paid = ok ? 2 : 3; if (ok) globalThis.__koopSfx?.cue?.('bus_tap', .4, P.x, P.z, { late: true }); } }, () => { s.paid = 3; }); }
       if (s.paid === 1 && s.t - s.at > 8) s.paid = 3; // the reader does not answer: step back out instead of standing in the door for good
       if (s.paid === 3) { s.kind = 'out'; s.gate = 0; s.back = true; }
@@ -450,6 +461,12 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       }
       if (t.spot?.out && open(bus) >= .5) leave(t.spot.door === 'front' ? 0 : 1);
     } else {
+      // Touch movement and teleportation have no held movement key. Drop
+      // the old wait before scanning so it cannot pin a distant stop.
+      if (armed && (st.mode !== 'walk' || st.bike || st.seat || busy() || hypot(P.x - spot[0], P.z - spot[1]) > 1.2)) {
+        armed = false;
+        scan = 0;
+      }
       if ((scan -= dt) <= 0) {
         scan = .4;
         const e = st.mode === 'walk' && !busy() && !st.bike ? findStop() : null;
@@ -465,8 +482,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       if (!step && !st.seat && st.mode === 'walk') {
         const here = offer();
         if (armed) {
-          if (MOVE.some(k => G()?.keys?.has(k)) && hypot(P.x - spot[0], P.z - spot[1]) > 1.2) armed = false;
-          else if (here && open(here) > .9) board(here);
+          if (here && open(here) > .9) board(here);
         } else if (here && open(here) > .8) {
           // 열린 앞문으로 걸어 들어간다
           const [lat, z] = onBus(here, P.x, P.z), v = G()?.velVec, m = here.motion;

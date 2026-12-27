@@ -12,7 +12,7 @@
  *   승강장: OSM railway=platform 다각형, 테두리 40 % 넘게 선로 4.5 m 안. 런타임 높이 = 가까운 선로 + 1.6 m.
  *   출력 타일: { t: [[cls, [x, z, s, dx, dz, ds, ...]]], m: [[x, z, yaw, est, 고가]], p: [[[x, z, ...], 삼각형, 선로 쪽 변, 지붕]] }
  *         x,z 0.1 m 정수 차이값, s = c(0.1 m) * 4 + 상태(0 지상, 1 고가, 2 차도 안 건널목).
- * 사용: node scripts/build-korea-railways.mjs [--check]
+ * 사용: node scripts/build-korea-railways.mjs [--check], 그다음 node scripts/bake-regional-platforms.mjs(승강장 자료가 없는 역의 추정 승강장을 다시 넣는다)
  */
 import fs from 'node:fs';
 import path from 'node:path';

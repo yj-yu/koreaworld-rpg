@@ -16,6 +16,9 @@ Revisions of this repository prior to the AGPL-3.0 upgrade were published under 
 
 Geodata, elevation tiles, textures and 3D assets follow their respective open data and open content licenses (documented in full in [docs/ASSETS.md](docs/ASSETS.md)):
 
+- Administrative labels / 지역 이름 ([SGIS, vuski/admdongkor, CC BY 4.0](docs/REGIONAL-AREAS.md)). Offline polygon matching only.
+- Regional cycle access / 지역 자전거 이용 환경 ([data.go.kr bicycle storage and rental records / 공공데이터포털 자전거 보관소와 대여소](docs/REGIONAL-CYCLING.md)). Unrestricted use. Historical infrastructure informs estimated path weights.
+- Regional explorer / 지역 탐색 ([sources and limits / 자료와 한계](docs/REGIONAL-SEARCH.md)) uses KOIES schools, Wikidata (CC0), SEMAS signs and MOLIT, TS and OpenStreetMap via Overture bus stops (ODbL for the derived bus layer).
 - North Korea / 북한 (`public/north/`) uses OSM and Overture (ODbL-1.0), Copernicus DEM, Sentinel, ESA WorldCover and 3D-GloBFP. See [source credits and terms / 자료 출처와 이용 조건](docs/NORTH.md).
 - Ground of the first Pangyo Techno Valley / 판교테크노밸리 지형 (`scripts/pangyo-towers/north.json`): levels after the Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - Rock peaks of Maisan and Sanbangsan / 마이산과 산방산 (`public/nature/maisan-ground.js`, `sanbang-ground.js`, `public/data/nature/`): heights after the Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Outlines and summits from OpenStreetMap (ODbL-1.0)
@@ -33,12 +36,15 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   (https://github.com/microsoft/global-renewables-watch/blob/main/LICENSE; the permission notice printed below for Rocketbox applies in the same words).
   Solar outlines marked 1 in `data/energy/solar-parks.json` come from OpenStreetMap contributors (ODbL-1.0).
   풍력발전기와 태양광 단지 위치: 한국에너지공단 풍력기 위치정보(이용허락범위 제한 없음), Global Renewables Watch(MIT, 일부 외곽선은 OpenStreetMap ODbL).
+- Public cemeteries and hot springs outside Seoul / 서울 밖 공원묘지와 온천 (`public/data/country/cemeteries.json`, `springs.json`): bus stop names from data.go.kr (no restriction on use) and OpenStreetMap contributors via Overture Maps (ODbL-1.0); clearings from ESA WorldCover 2021 (CC BY 4.0); outlines of buildings from the regional tiles named here (V-World KOGL Type 1, OpenStreetMap ODbL-1.0); firms from Overture Maps places (CDLA-Permissive-2.0). Grounds and choice of building are estimated
 - Heritage sites and protected old trees outside Seoul (`data/heritage/`, `public/data/heritage-kr/`): register of the Korea Heritage Service (open API of www.khs.go.kr: names, classes and positions only)
   and protected trees of the Korea Forest Service (end of 2025) with the positions of the national protected tree data set (data.go.kr, no restriction on use), joined by github.com/cirmax82-beep/boho-finder.
   국가유산 위치: 국가유산청 국가유산 목록 Open API. 보호수: 산림청 보호수 지정현황, 공공데이터포털 전국보호수표준데이터(이용허락범위 제한 없음). 설명글과 사진은 쓰지 않았습니다.
 - Regional passenger train times and station list (`data/transit/regional-trains.json`, `public/data/regional-trains.json`, `public/data/small-stations.json`, `public/korea/tt_*.json`): Korail timetable via Mikołaj Kuranowski's GTFS feed
+- Estimated platforms and station buildings of regional stations (rows marked 1 in `public/korea/rw_*.json`, `data/transit/station-buildings.json`): laid beside tracks of OpenStreetMap contributors via Overture Maps, ODbL-1.0
   (https://github.com/MKuranowski/KorailGTFS) and korean-train-stats (https://github.com/Bttlbmb/korean-train-stats), CC BY 4.0, reduced and re-cut into tiles. The routes follow
   OpenStreetMap tracks (`data/transit/korea-rail-tracks.json`, (c) OpenStreetMap contributors, ODbL-1.0).
+- Water works, sewage works, concrete plants and rice mills outside Seoul (`public/data/country/works.json`): names and rough places from the national bus stops (Korea Transportation Safety Authority, data.go.kr, no restriction on use) and OpenStreetMap via Overture Maps (ODbL-1.0); the ground beside a stop from OpenStreetMap and V-World building tiles and ESA WorldCover 2021 (CC BY 4.0). Which yard or building it is, is estimated
 - Bus terminal list (`data/bus/terminals/upstream.tsv`, `public/data/bus-terminals/`): places and names (c) OpenStreetMap contributors (ODbL-1.0), taken from
   [iseohyun/transit](https://github.com/iseohyun/transit) `countries/kr/bus/terminals.json` at commit `7e18f771f700eee5c8331ecd2150be90a9c7b597` (OSM extract of 2026-12-17).
   Express and intercity terminal ids in that file come from the Ministry of Land, Infrastructure and Transport TAGO bus information (KOGL Type 1).
@@ -55,6 +61,9 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 - Overhead power lines and towers (`data/energy/power-metro.json`, `public/data/power/`, `public/data/power-grid.json`): (c) OpenStreetMap contributors (ODbL-1.0),
   through Overture Maps (Seoul area) and the extract in PyPSA-KR (https://github.com/RogerKwak/PyPSA-KR, rest of the country).
   송전탑과 송전선: OpenStreetMap 기여자 (ODbL-1.0), Overture Maps(수도권)와 PyPSA-KR 추출본(그 밖의 전국).
+- Electric substations outside Seoul (`data/energy/substations-osm.json`, `public/data/country/substations.json`): (c) OpenStreetMap contributors (ODbL-1.0), through the extract in
+  PyPSA-KR (https://github.com/RogerKwak/PyPSA-KR). Reduced to places and ends of lines; size, direction and layout of the yards are estimated.
+  서울 밖 변전소: OpenStreetMap 기여자 (ODbL-1.0), PyPSA-KR 추출본. 자리와 송전선 끝만 추렸고 크기, 방향, 배치는 추정.
 - Power plants (`data/energy/power-plants-wri.csv`, `public/data/energy/power-plants.json`): Global Energy Observatory, Google, KTH Royal Institute of Technology in Stockholm,
   Enipedia, World Resources Institute. 2019. Global Power Plant Database. Published on Resource Watch and Google Earth Engine. Version 1.3.0 (June 2021), CC BY 4.0
   (https://github.com/wri/global-power-plant-database, commit 7a91cfb). Changed: only the South Korean lines are kept, solar and wind entries are left out, and a province is added by estimate.

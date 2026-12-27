@@ -30,7 +30,7 @@ assert.ok(onLivelihood(poor, at('2026-12-29T10:00')));
 assert.equal(won('2026-12-26T10:00', 45, { aid: true }), COPAY.aid);
 // 가게 카드: 메뉴 이름과 기본값이 맞고, 다른 물건 값은 건드리지 않는다
 assert.equal(J.menu.hosp.find(r => r[0] === DOC)[1], 5600); assert.ok(J.menu.kmed.some(r => r[0] === ACU));
-for (const k of [DOC, ACU]) assert.ok(!J.agePrice[k], '값은 한 곳에서');
-assert.equal(clinicWon('예방주사', { age: 70 }), null);
+for (const k of [DOC, ACU]) assert.ok(!J.agePrice?.[k], '값은 한 곳에서');
+assert.equal(clinicWon('독감 예방접종', { age: 70 }), null);
 assert.match(readFileSync(new URL('../public/interact/city-interact.js', import.meta.url), 'utf8'), /who = \{ age: \+p\?\.age, aid: !!p && !!onAid\?\.\(p\), h: hourNow\(\) \}, w = clinicWon\(name, who\)/);
 console.log('clinic-copay OK');

@@ -32,10 +32,15 @@ function build(files) {
   fs.writeFileSync(path.join(dist, 'app-files.txt'), list);
   return list;
 }
-const first = { build: 'aaaaa1', 'data/a.json': '{"a":1}', 'data/한글 b.json': 'b', 'lib/x.js': 'export{};\n//Key_-1', 'models/heroes/busan-tower-far.glb': 'far', 'models/heroes/busan-gate.glb': 'gate',
+const first = { 'korea/regional-pages/abc.json': '[]', 'app-ext/regional-index.json': '{}',
+  'app-ext/regional/lookup.js': 'export{}', build: 'aaaaa1', 'data/a.json': '{"a":1}', 'data/한글 b.json': 'b', 'lib/x.js': 'export{};\n//Key_-1', 'models/heroes/busan-tower-far.glb': 'far', 'models/heroes/busan-gate.glb': 'gate',
   'models/heroes/n-tower.glb': 'seoul', 'models/khs/hall.glb': 'hall', 'north/a.bin': 'north', 'korea/m_0_1.bin': 'suwon', 'korea/lc_0_28.bin': 'jeju', 'korea/x.json': 'x', 'assets/index-12345678.js': 'main' };
 const list = parse(build(first)), packOf = f => list.packs[list.files.get(f).pack].id;
 assert.equal(list.build, 'aaaaa1');
+for (const name of ['app-ext/regional-index.json', 'app-ext/regional/lookup.js', 'korea/regional-pages/abc.json']) {
+  assert.equal(packOf(name), 'regional');
+  assert.equal(list.packs[list.files.get(name).pack].first, false, 'no bulk download on first install');
+}
 assert.deepEqual(list.packs.map(p => p.id), PACKS.map(p => p[0]));
 assert.deepEqual(list.packs.filter(p => p.first).map(p => p.id), ['base', 'seoul']);
 for (const f of ['sw.js', 'index.html.id', 'project/index.html', '_headers', '.nojekyll', 'app-files.txt']) assert.ok(!list.files.has(f), f + ' always comes from the site');

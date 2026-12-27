@@ -34,3 +34,13 @@ export function layRacks(i, j, fish, day, reach, add) {
     for (let q = 0; q < n; q++) if (hash(i * 31 + q, j * 17 + Math.floor(k / 7), 82) > .22) add(RACK, span[0] + (q + .5) * l, v, l - 5, 1, 3.3, { far: 520, count: fish });
   }
 }
+
+/** Metres from a place to the edge of the nearest block with a drying yard among the blocks of farmland.js, 0 inside */
+export function yardWithin(blocks, x, z) {
+  let least = Infinity;
+  for (const b of blocks?.values() || []) {
+    if (b?.farm !== 'racks' && b?.farm !== 'sheds') continue;
+    least = Math.min(least, Math.hypot(Math.max(0, Math.abs((b.i + .5) * 240 - x) - 120), Math.max(0, Math.abs((b.j + .5) * 240 - z) - 120)));
+  }
+  return least;
+}

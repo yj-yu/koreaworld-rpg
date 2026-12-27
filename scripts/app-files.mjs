@@ -23,6 +23,7 @@ export const PACKS = [
   ['gyeongsang', 0, '부산, 대구, 울산, 경상', 'Busan, Daegu, Ulsan and Gyeongsang'],
   ['jeju', 0, '제주', 'Jeju'],
   ['north', 0, '북한', 'North Korea'],
+  ['regional', 0, '지역 탐색', 'Regional explorer'],
 ];
 const AREA = { 서울: 'seoul', 경기: 'capital', 인천: 'capital', 강원: 'gangwon', 대전: 'chungcheong', 세종: 'chungcheong', 충남: 'chungcheong', 충북: 'chungcheong',
   광주: 'jeolla', 전북: 'jeolla', 전남: 'jeolla', 대구: 'gyeongsang', 경북: 'gyeongsang', 울산: 'gyeongsang', 부산: 'gyeongsang', 경남: 'gyeongsang', 제주: 'jeju' };
@@ -57,6 +58,8 @@ export function sorter(dist) {
     return votes ? Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0] : 'seoul';
   };
   return file => {
+    if (file.startsWith('korea/regional-pages/') || file === 'app-ext/regional-index.json' ||
+        file.startsWith('app-ext/regional/')) return 'regional';
     if (file.startsWith('models/khs/')) return 'palaces';
     if (file.startsWith('north/')) return 'north';
     if (file.startsWith('models/heroes/')) return hero(path.posix.basename(file).replace(/\.\w+$/, ''));

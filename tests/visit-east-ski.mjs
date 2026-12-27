@@ -98,7 +98,7 @@ for (const at of [[2026, 12, 27, 13], [2026, 7, 15, 13]]) {
   if (winter) { assert.ok(w.P.skiers.slots.filter(Boolean).length > 5, 'people near the base'); assert.ok(w.P.skiers.mesh.count + w.P.skiers.far.length > 0); assert.equal(globalThis.__koopSea.uSea.value[3], -2, 'the ground shows the snow'); }
   if (process.env.SHOW) console.log(at.join(' '), tri, mb.toFixed(2), w.offers().map(o => o.label));
   const label = () => w.offers().map(o => o.icon).join('');
-  w.go(w.P.spot.board.x + 1, w.P.spot.board.z); assert.ok(label().includes('🎿'), 'the board'); assert.equal(label().includes('🎫'), winter);
+  w.go(w.P.spot.board.x + 1, w.P.spot.board.z); assert.ok(label().includes('🎿'), 'the board'); assert.ok(!label().includes('🎫')); { const d = w.P.doors[0]; w.go(d.x + d.nx, d.z + d.nz); assert.ok(label().includes('🚪'), 'the way into the ski house, where passes are sold'); }
   if (winter) {
     // nothing rides without a ticket; a ticket and a board, then up the Yellow lift and down again
     const l = w.P.lifts.find(l => l.name === '레드'), a = l.line.at(1); w.go(a.x, a.z); w.P.lift1(l); assert.equal(w.P.lift, null); assert.ok(/리프트권이 없습니다/.test(w.said.at(-1)));
@@ -117,7 +117,7 @@ for (const at of [[2026, 12, 27, 13], [2026, 7, 15, 13]]) {
 for (const id of OTHER) {
   const [, lat, lon, , load] = EAST.find(e => e[0] === 'ski-' + id), d = JSON.parse(fs.readFileSync(new URL(`../public/data/ski/${id}.json`, import.meta.url), 'utf8'));
   const w = await visit('ski-' + id, load, lat, lon, { at: W.xz ? undefined : null }), [bx, bz] = w.K.xz(...d.base); w.go(bx + 30, bz + 30).set(2026, 12, 27, 13).run(8);
-  assert.ok(w.mesh() && w.P.slopes, id + ' built'); assert.equal(w.shown.size, 3); w.go(w.P.spot.board.x + 1, w.P.spot.board.z); assert.ok(w.offers().some(o => o.icon === '🎫'), id + ' sells a pass at the board');
+  assert.ok(w.mesh() && w.P.slopes, id + ' built'); assert.equal(w.shown.size, 3); for (const d of w.P.doors) { w.go(d.x + d.nx, d.z + d.nz); assert.ok(w.offers().some(o => o.icon === '🚪'), id + ' has a door'); }
   const l = w.P.lifts[w.P.lifts.length - 1], a = l.line.at(1); await w.P.pass(); await w.P.rent('ski'); w.go(a.x, a.z); w.P.lift1(l); assert.ok(w.P.lift, id + ' lift');
   for (let t = 0; t < l.length / l.rule.v + 6; t += .05) { w.G.st.seat?.(.05); w.run(.05); } await new Promise(r => setTimeout(r, 5)); assert.equal(w.P.lift, null, id + ' arrives'); assert.equal(w.P.glide?.kind, 'ski', id + ' skis on at the top');
   assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), id + ' bones'); for (let k = 0; k < 400; k++) { w.run(.05); assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), id + ' bones while people get on and off'); } w.G.st.seat = null; w.go(w.pos.x + 9000, w.pos.z).run(1); assert.equal(w.shown.size, 0, id + ' put away'); w.P.dispose();
