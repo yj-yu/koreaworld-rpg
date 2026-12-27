@@ -207,14 +207,14 @@ export function jetMaterial(time, reach) {
     float up = v0 * (1. - left) / ${G}, down = v0 * (1. + left) / ${G}, top = v0 / ${G};
     float blur = smoothstep(.02, .12, fwidth(y));
     float bend = (wetNoise(vec2(seed, (wetT - up) * 5.)) - .5) * .16 * up;
-    float wide = .017 / sqrt(max(left, .1)) + .5 * fwidth(x);
+    float wide = .017 * max(1., wetH / 8.) / sqrt(max(left, .1)) + .5 * fwidth(x);
     float clump = mix(wetNoise(vec2((x - bend) * 34. + seed, (wetT - up) * 27.)), .55, blur);
     float core = (1. - smoothstep(wide * .5, wide * 1.35, abs(x - bend))) * mix(1., smoothstep(.22, .62, clump), smoothstep(.15, .8, up / top));
     float q = (x - bend) / (.035 + .075 * wetH * (down - top) / top);
     float drops = mix(smoothstep(.58, .8, wetNoise(vec2(q * 5. + seed * 1.7, (wetT - down) * 30.))), .2, blur);
     float veil = drops * max(0., 1. - q * q) * step(y, wetH);
     wet = max(core * step(y, wetH) * .92, veil * .62);
-    lampNear = .35 + .9 * exp(-y * 1.1);
+    lampNear = .35 + .9 * exp(-y * min(1.1, 4. / wetH)); // tall show jets are lit higher up
   } else if (kind < 1.5) {
     float age = vJet.y * ${(2 * Math.SQRT2 / Math.sqrt(G)).toFixed(4)} * sqrt(wetH);
     float blur = smoothstep(.25, .9, fwidth(vJet.x));
@@ -367,7 +367,7 @@ function cut(g, gone) {
   return less;
 }
 
-const night = () => Math.min(1, globalThis.__game?.env?.dark || 0);
+const night = () => { const e = globalThis.__game?.env; return Math.min(1, Math.max(e?.tod === 'night' ? 1 : 0, e?.dark || 0)); }; // dark only counts the dusk
 
 function settle(e, scene, jets, time, reach, open) {
   const mesh = new THREE.Mesh(jetGeometry(jets), jetMaterial(time, reach));

@@ -2,6 +2,7 @@
 //   검문 경찰관(carjack/carjack.js), 버스킹 연주자와 동네 영웅, 신호수(npc/role-people.js)가 쓴다.
 // 이름(uuid)으로 얼굴, 눈, 머리, 안경, 체형을 고르고 근무복이면 옷만 바꾼다. 모양과 재질은 아바타 관리자가 거리 시민과
 //   함께 쓰므로 dispose()는 이 사람 몫만 놓는다.
+import { enlist } from './anybody.js';
 export const POLICE_TOP = '#283e60', POLICE_BOTTOM = '#222c3d', SWAT_TOP = '#17181b';
 
 /** 경찰 근무복: 남색 셔츠와 바지, 형광 조끼와 반사 띠, 근무모, 가슴 표장, 등판 글자. 색과 모양은 추정이고 실제 문양은 넣지 않는다 */
@@ -54,6 +55,7 @@ export function loadPerson(n, dress, game = globalThis.__game || {}) {
     n.height = look.baseHeight(profile.body) * look.heightScale(profile);
     n.head = d.obj.getObjectByName('Head');
     n.o.add(d.obj);
+    enlist(n, opts, look); // everybody can be bumped into and hit, unless n.own says that they answer for themselves
   }
   const later = k => setTimeout(() => { if (!n.closed) load().catch(() => {}).then(() => { if (!n.closed && !n.d) later(k + 1); }); }, AGAIN[Math.min(k, AGAIN.length - 1)])?.unref?.();
   return load().catch(() => {

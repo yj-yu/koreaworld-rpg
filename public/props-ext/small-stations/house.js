@@ -46,6 +46,7 @@ export function buildHouse(s, y, ground) {
   const g = builder(), { P, front, h, roof } = s.house, e = edge(P, front), title = s.name.replace(/\(.*\)/, ''); if (roof) gable(g, roof, y + h, ROOFS[pickOf(s.name, ROOFS.length)]);
   const at = (q, d) => { const gy = ground((q.ax + q.bx) / 2 + q.nx * d, (q.az + q.bz) / 2 + q.nz * d); return Number.isFinite(gy) && abs(gy - y) < h - 2.8 ? gy : y; }, y1 = at(e, 1.2), A = entrance(g, e, y1, y + h - y1, title, false);
   for (const k of [-1, 1]) { const a = k * (A.half + 1.3); if (abs(a) + 1 < e.L / 2) bench(g, A.f, a); if (abs(a) + 2.6 < e.L / 2) pot(g, A.f, a + k * 1.7); }
-  const b = backEdge(P, front); if (b >= 0) { const q = edge(P, b), y2 = at(q, 1); entrance(g, q, y2, y + h - y2, title, true); }
+  // 선로 위에 걸친 역사는 뒷면이 선로 위일 수 있어 뒷문을 달지 않는다
+  const b = s.house.over ? -1 : backEdge(P, front); if (b >= 0) { const q = edge(P, b), y2 = at(q, 1); entrance(g, q, y2, y + h - y2, title, true); }
   return g.data();
 }

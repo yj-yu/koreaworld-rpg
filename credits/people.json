@@ -569,6 +569,13 @@
           "ko": "사람 눈높이로 게임 세상을 걸으며 찾은 오류를 실제 자료와 대조하고 고치기 전후 화면과 함께 수정을 제안하는 월드 패트롤을 만들어 주셔서 감사합니다."
         }
       ]
+    },
+    {
+      "id": "YeonwooSung",
+      "name": "YeonwooSung",
+      "github": "YeonwooSung",
+      "kind": "human",
+      "match": ["11c3a1db8a198b72"]
     }
   ]
 }

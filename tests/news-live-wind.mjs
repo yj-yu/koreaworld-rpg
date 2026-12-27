@@ -17,7 +17,8 @@ assert.equal(fmt(find('wxWind')[1], { s: '제주', w: 17 }), '강풍 주의, 지
 // 3. 무더위는 체감온도(실황 apparent_temperature)로: 기상청 폭염특보 기준이 체감온도 33도
 assert.match(src, /\(live \? \(L\.feelsLive \?\? c\) >= 33 :/);
 const wx = fs.readFileSync(new URL('../public/app-ext/weather.js', import.meta.url), 'utf8');
-assert.match(wx, /current=[^&]*apparent_temperature/); assert.match(wx, /liveData\.feelsLive = typeof cur\.apparent_temperature === 'number'/);
+assert.match(wx, /current=[^&]*apparent_temperature/); assert.match(wx, /const num = \(v, d = null\) => Number\.isFinite\(v\) \? v : d/);
+assert.match(wx, /liveData\.feelsLive = num\(cur\.apparent_temperature\)/);
 // 4. 실황 미세먼지 나쁨, 매우 나쁨(lib/air-grade.js, 환경부 등급)이면 실제 수치 글, 놀이 뿌연 날은 예전 글
 assert.match(src, /import \{ aqGrade(, pollenLevel)? \} from '\.\.\/lib\/air-grade\.js';/);
 assert.match(src, /k = !live && !W\.climOn \? 'wxHaze' : W\.dustY \? 'wxYellow' : aqGrade\(L\.pm25, L\.pm10\) >= 3 \? 'wxDustV' : aqGrade\(L\.pm25, L\.pm10\) >= 2 \? 'wxDust' : 'wxHaze';/);

@@ -539,7 +539,7 @@ export function createCarjack(g) {
     if (pre) releaseCitizen(pre.n);
     pre = null;
     if (!ag || ag.parked || !ag.edge) return;
-    const n = { o: new THREE.Group() };
+    const n = { o: new THREE.Group(), own: true };
     pre = { ag, id: driverId(ag), n };
     loadCitizen(n, pre.id, uniformOf(ag), ag);
   }
@@ -580,7 +580,7 @@ export function createCarjack(g) {
     const o = new THREE.Group();
     o.name = role;
     G().scene?.add(o);
-    const n = { o };
+    const n = { o, own: true };
     loadCitizen(n, role + '-' + Math.round(x) + '-' + Math.round(z));
     o.userData.release = () => releaseCitizen(n);
     o.userData.body = n;
@@ -1495,7 +1495,7 @@ export function createCarjack(g) {
   }
   function stepCrew(F, cabin, dt) {
     const phone = st.mode === 'drive' && F.phoneTaxi;
-    if (phone && !chauffeur) loadCitizen(chauffeur = { o: new THREE.Group() }, 'phone-taxi-' + Math.round(C.pos.x) + '-' + Math.round(C.pos.z), '#597996');
+    if (phone && !chauffeur) loadCitizen(chauffeur = { o: new THREE.Group(), own: true }, 'phone-taxi-' + Math.round(C.pos.x) + '-' + Math.round(C.pos.z), '#597996');
     else if (!phone && chauffeur) { releaseCitizen(chauffeur); chauffeur = null; }
     if (chauffeur) ride(chauffeur, F, cabin, 0, true, dt);
     if (taxi?.onboard) ride(taxi.pax.userData.body, F, cabin, cabin ? oc.guestSeat(cabin) : -1, false, dt);
@@ -1730,7 +1730,7 @@ export function createCarjack(g) {
       const across = side * ((ag.wid || 1.9) * .5 + .47);
       o.position.set(m[4] + m[7] * along + m[8] * across, m[5], m[6] + m[8] * along - m[7] * across);
       o.rotation.y = atan2(P.x - o.position.x, P.z - o.position.z);
-      officer = { ag, o, origin:o.position.clone(), pose:{}, speed:0 };
+      officer = { ag, o, own: true, origin:o.position.clone(), pose:{}, speed:0 };
       loadCitizen(officer, (ag.kind === 'swat' ? 'swat-' : 'patrol-') + ag.slot, ag.kind === 'swat' ? '#17181b' : '#283e60');
     }
     const n = officer, o = n.o;

@@ -20,6 +20,7 @@ import { rest } from './rooms/rest.js';
 import { cafe } from './rooms/cafe.js';
 import { oldRest, dabang } from './rooms/old.js';
 import { isOld } from './rooms/old-list.js';
+import { ski } from './rooms/ski.js';
 import { loadGoods } from './rooms/real-goods.js';
 // 가게 실내는 레이어 5만 그린다. 카페와 식당의 정적 가구는 입장 후에만 받아 간이 모형을 교체한다.
 // 치수,배치는 서울 일반 편의점(약 8 x 11m),동네 카페를 참고한 예시이며 특정 가게의 실제 내부가 아닙니다. 식당과 카페의 간접광만 미리 구웠고 글자는 캔버스로 그립니다.
@@ -28,7 +29,7 @@ export const LAYER = 5;
 // Rooms built with room-kit.js, one file each. The others are still lists of simple parts below.
 // Files a room is drawn with. Whoever opens a door waits a little for them; without them the room draws its own shapes.
 export const ready = kind => (['rest', 'cafe', 'bakery'].includes(kind) ? loadGoods() : undefined);
-const ROOMS = { conv, bakery, flower, book, pharm, hair, cloth, photo, bank, hosp, laundry, gym, pc, kara, rest, cafe };
+const ROOMS = { conv, bakery, flower, book, pharm, hair, cloth, photo, bank, hosp, laundry, gym, pc, kara, rest, cafe, ski };
 
 // 상차림은 실제 가게 실측이 아닌 주문별 예시. 건물 밖에서는 로드하지 않는다.
 // pack당 메시 3개, 메뉴당 한 메시. 일반 접시로 그리던 손님 한 명당 280삼각형 이내.
@@ -54,7 +55,7 @@ function plateFor(id) {
 }
 
 // Illustrative fit-outs. Use the storefront, never the player's entry position.
-function fitOut(kind, sk, name, shop) {
+export function fitOut(kind, sk, name, shop) {
   let seed = 2166136261;
   const key = [sk, name, Math.round(shop?.x || 0), Math.round(shop?.z || 0)].join('|');
   for (let i = 0; i < key.length; i++) seed = Math.imul(seed ^ key.charCodeAt(i), 16777619);
@@ -1842,7 +1843,8 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
       g.add(mesh);
     });
   }
-  function trays(count, dish = opt.board?.[0]?.[0]) {
+  const eats = built?.eats || kind; // a food court serves like a restaurant
+  function trays(count, dish = opt.board?.[0]?.[0] || built?.dish) {
     const drink = /소주|맥주|콜라/.test(dish), riceOnly = dish === '공깃밥';
     const rows = kind === 'conv'
       ? [[0, .05, .09, .1, '#f4f1ea'], [0, .103, .092, .006, '#d62828'], [.13, .01, .02, .02, '#c8a165']]
@@ -1861,8 +1863,8 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
       let k = 0;
       for (const { x, z, yaw } of seats) {
         const bar = kind === 'cafe' && x > W / 2 - .9, sx = Math.sin(yaw), sz = Math.cos(yaw);
-        const d = kind === 'rest' ? .43 : kind === 'conv' ? .55 : bar ? .45 : .54;
-        const y = kind === 'rest' ? .75 : kind === 'conv' ? 1.025 : bar ? 1.02 : .77;
+        const d = eats === 'rest' ? .43 : kind === 'conv' ? .55 : bar ? .45 : .54;
+        const y = eats === 'rest' ? .75 : kind === 'conv' ? 1.025 : bar ? 1.02 : .77;
         const fx = x + sx * d, fz = z + sz * d;
         if (plated) mesh.setMatrixAt(k++, M.makeRotationY(yaw).setPosition(fx, y, fz));
         else for (const [u, v, r, h, col] of rows) {
@@ -1889,7 +1891,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     }
     // 로드가 늦거나 오프라인이면 같은 자리에 간이 그릇을 쓴다. 입장이나 배식은 기다리지 않는다.
     reset(new THREE.CylinderGeometry(1, 1, 1, 14), mat, rows.length);
-    const id = kind === 'rest' && !drink && !riceOnly && plateKind(dish);
+    const id = eats === 'rest' && !drink && !riceOnly && plateKind(dish);
     if (id) plateFor(id)?.then(geo => {
       if (!geo || !mesh || closed) return;
       dispose(); plated = true;
@@ -1916,7 +1918,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
   }
   return {
     group: g, W, D: Dp, H, update, serve, trays, kind, door: [0, Dp / 2 - 0.6], counter, seats, seatTables, spots, solid, cast, c1,
-    old, till: built?.till, machine: built?.machine, shelves: built?.shelves, mirror: built?.kit.mirror, openFront: shell?.openFront, light: shell?.light,
+    old, till: built?.till, eats, bench: built?.bench, spare: built?.spare, desks: built?.desks, stove: built?.stove, machine: built?.machine, shelves: built?.shelves, mirror: built?.kit.mirror, openFront: shell?.openFront, light: shell?.light,
     dispose() {
       if (closed) return;
       closed = true;

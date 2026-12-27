@@ -1,4 +1,4 @@
-import { setPlateFinish } from './fleet/exterior.js';
+import { setPlateFinish } from './fleet/finish-values.js';
 import { startBuffer, startJson } from './steady-fetch.js';
 import { assetUrl, setStreamerShaders } from './streamer.js';
 import { decodeMapRoads, tileKeys, unpackChunkIndex } from './chunk-format.js';

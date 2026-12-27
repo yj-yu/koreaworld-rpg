@@ -113,6 +113,41 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     refreshContextLabels();
   });
   onTap(btnFly, () => { onActionG?.(); refreshContextLabels(); });
+
+  // 권능: 신의 권능(변신, 순간이동, 하늘의 시간과 날씨)을 단추 하나에 모은다. 누른 채 끌어 고른 뒤 떼면 쓰고, 한 번만 눌러도 펼쳐진 채 남는다.
+  // 이 단추와 두 권능(suit, warp)은 지우거나 숨기지 않는다 (tests/god-powers-kept.mjs).
+  const key = code => { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code, key: code.slice(3).toLowerCase() })); };
+  const POWERS = [
+    ['suit', 'suit', '변신', () => { onActionG?.(); refreshContextLabels(); }],
+    ['warp', 'pin', '순간이동', () => { if (map && !map.bigOpen) map.toggleBig(); onToast?.('갈 곳을 누른 뒤 바로 이동을 누르세요'); }],
+    ['time', 'moon', '시간 바꾸기', () => key('KeyT')],
+    ['sky', 'umbrella', '날씨 바꾸기', () => key('KeyN')],
+  ];
+  const btnPower = mkAct('mb-btn-power', '✨ 권능');
+  btnPower.setAttribute('aria-haspopup', 'menu'); btnPower.setAttribute('aria-expanded', 'false');
+  const powersEl = mk('div', { id: 'mb-powers', hidden: true }); powersEl.setAttribute('role', 'menu');
+  let powerAt = 0, powerUp = -1e9, powerPick = null;
+  const powerOpen = on => {
+    if (on) { const r = btnPower.getBoundingClientRect(); powersEl.style.right = Mx(8, innerWidth - r.right) + 'px'; powersEl.style.bottom = innerHeight - r.top + 10 + 'px'; powerAt = performance.now(); }
+    powersEl.hidden = !on; btnPower.setAttribute('aria-expanded', String(on)); btnPower.classList.toggle('held', on); powerAim(null);
+  };
+  const powerAim = b => { if (b === powerPick) return; powerPick?.classList.remove('on'); powerPick = b; if (b) { b.classList.add('on'); buzz(6); } };
+  const powerUse = b => { const run = POWERS.find(p => p[0] === b.dataset.power)[3]; powerOpen(false); buzz(); run(); };
+  for (const [id, icon, name] of POWERS) {
+    const b = mk('button', { type: 'button', className: 'mb-power' }); b.dataset.power = id; b.setAttribute('role', 'menuitem');
+    b.innerHTML = `<i style="--symbol:var(--icon-${icon})"></i><span>${name}</span>`;
+    b.onclick = e => { e.stopPropagation(); powerUse(b); };
+    powersEl.append(b);
+  }
+  D.body.append(powersEl); // body 바로 아래: 근처 행동 알약(#explore-use)보다 위에 떠야 가려지지 않는다
+  const powerUnder = e => D.elementFromPoint(e.clientX, e.clientY)?.closest?.('.mb-power') || null;
+  btnPower.onpointerdown = e => { e.stopPropagation(); try { btnPower.setPointerCapture(e.pointerId); } catch {} if (powersEl.hidden) { buzz(); powerOpen(true); } else powerAt = 0; };
+  btnPower.onpointermove = e => { if (!powersEl.hidden && btnPower.hasPointerCapture?.(e.pointerId)) powerAim(powerUnder(e)); };
+  btnPower.onpointerup = e => { powerUp = performance.now(); const b = !powersEl.hidden && powerUnder(e); if (b) b.click(); else if (!powerAt) powerOpen(false); };
+  btnPower.onpointercancel = () => powerOpen(false);
+  // 손가락 없이 눌린 경우(키보드, 보조 기기): 펼치고 접기만 한다
+  btnPower.onclick = e => { e.stopPropagation(); if (performance.now() - powerUp > 700) powerOpen(powersEl.hidden); };
+  addEventListener('pointerdown', e => { if (!powersEl.hidden && !e.target?.closest?.('#mb-powers,#mb-btn-power')) powerOpen(false); }, true);
   onTap(btnSubway, () => subway?.toggleModal?.());
 
   const bindHold = (btn, set, code) => {
@@ -263,7 +298,8 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     lab(btnJump, dr ? (air ? '⬆️ 상승' : wheel && !vehicles?.isBoat ? '🅿️ 핸드브레이크' : '🛑 브레이크') : fl ? '⬆️ 상승' : '⬆️ 점프');
     btnDescend.hidden = dr ? !air : !fl;
     (fl ? actionsEl : ctxEl).append(btnDescend); btnCar.hidden = fl; // up and down side by side under the thumb
-    btnFly.hidden = !fl; // put on from the menu or the phone, taken off here
+    btnFly.hidden = !fl; btnPower.hidden = fl; // walking and driving show the powers, flight shows landing in the same place
+    if (fl && !powersEl.hidden) powerOpen(false);
     lab(btnFly, fl ? '🚶 착지' : '🦾 변신');
     btnFly.classList.toggle('accent-fly', fl);
   }
@@ -343,6 +379,6 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     },
     get enabled() { return enabled; }, get lowSpecActive() { return lowSpecActive; }, get lowSpecReason() { return lowSpecReason; }, get gpuInfo() { return getGpu(); },
     get moveVector() { const m = Mh(L.x, L.y); return !enabled || m <= DEAD ? { fwd: 0, side: 0, mag: 0, x: 0, y: 0, boost: boostHeld || running } : { fwd: -L.y, side: L.x, mag: Mn(1, m), x: L.x, y: L.y, boost: boostHeld || running }; },
-    get elements() { return { root: rootEl, drive, leftStick: LEl, lookZone, actions: actionsEl, buttons: { car: btnCar, fly: btnFly, subway: btnSubway, boost: btnBoost, jump: btnJump, vehCycle: btnVehCycle, descend: btnDescend } }; },
+    get elements() { return { root: rootEl, drive, leftStick: LEl, lookZone, actions: actionsEl, buttons: { car: btnCar, fly: btnFly, power: btnPower, subway: btnSubway, boost: btnBoost, jump: btnJump, vehCycle: btnVehCycle, descend: btnDescend } }; },
   };
 }

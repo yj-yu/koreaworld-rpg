@@ -1,0 +1,19 @@
+{
+  "id": "nonsan-nogang-seowon",
+  "kind": "landmark",
+  "name": "Lecture Hall of Nogangseowon Confucian Academy, Nonsan (논산 노강서원 강당)",
+  "files": [
+    "models/heroes/nonsan-nogang-seowon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.073201,
+    36.259776
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 12-0017460000000-34. Documented there and shown: five bays by three with an aisle in front, the end bays wider than the three equal bays of the open hall, four-leaf lattice doors with a boarded foot in the front bays, papered folding leaves between hall and rooms, a base of long stones, natural column stones and tall round columns, one step of brackets with three tongues, bud and flower on the lower two, carved boards between the columns in front and plain blocks behind, double eaves on a gabled roof, the short extra roofs under the wind boards on square posts and stones, long beams under five purlins. Read by eye from the official photographs: warm bare timber, grey wind boards, white plaster on the sides and behind, the doors of three bays opened, two flights of steps and two more up to the floor, the name board, a dark stele on a white base left of the hall. Estimated: bay widths (fitted to the mapped outline of 17 by 11 m), heights, rear windows, leaves that hang under the eaves, the strokes on the board. The heading is that of the mapped outline. Left out: the red arrow gate, the outer gate, both study halls, the three inner gates and the shrine that the record also describes."
+}

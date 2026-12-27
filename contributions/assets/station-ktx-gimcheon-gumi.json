@@ -15,5 +15,5 @@
     128.181,
     36.1135
   ],
-  "notes": "Rebuilt roof forms from an aerial view (Esri World Imagery, looked at only): tall white hall rolling down over the city front, ribbed lower wings, lower part toward the viaduct, low flat east block, glazed cover to the walkways. Heights, glazing and doors are estimated."
+  "notes": "OSM way 469064373 and the existing map give the station outline. Esri World Imagery shows the glazed walks and low wings beneath the viaduct. Blue letters on an open frame, white ribs, yellow supports and the glass corner follow https://commons.wikimedia.org/wiki/File:김천구미역2023.jpg (Keeteria, June 2023). Heights, rear elevations, lighting and door locations are estimated. All geometry and lettering were modelled for the game."
 }

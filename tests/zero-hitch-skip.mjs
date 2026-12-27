@@ -373,17 +373,18 @@ await test('본 화면 도중에 끼어든 다른 장면도 건너뛰지 않는�
   renderer.list = [[new THREE.Scene(), { name: 'other' }]]; zh.renderFrame();
   assert.deepEqual(log.drawn, ['other']); zh.dispose();
 });
-await test('4초가 지나도 안 끝나면 원래처럼 기다려서 그린다', () => {
+await test('오래 걸리는 셰이더는 계속 건너뛰고, 2분이 지나도 안 끝나면 원래처럼 기다려서 그린다', () => {
   const { renderer, log, zh } = rig();
   renderer.list = [['scene', { name: 'slow' }]]; zh.renderFrame(); assert.equal(log.drawn.length, 0);
-  skew = 4100; zh.renderFrame(); assert.deepEqual(log.drawn, ['slow']); zh.dispose();
+  for (const t of [4100, 31000, 119000]) { skew = t; zh.renderFrame(); assert.equal(log.drawn.length, 0, `${t} ms`); }
+  assert.equal(log.blocked, 0); skew = 120100; zh.renderFrame(); assert.deepEqual(log.drawn, ['slow']); zh.dispose();
 });
-await test('셰이더가 하나씩 끝나고 있는 동안은 4초가 넘어도 기다리지 않고 건너뛴다 (최대 30초)', () => {
+await test('셰이더가 하나씩 끝나고 있는 동안에도 덜 된 셰이더는 건너뛴다', () => {
   const { renderer, log, zh } = rig(), slow = { name: 'slow' };
   renderer.list = [['scene', slow]]; zh.renderFrame();
   for (let i = 1; i <= 7; i++) { skew = i * 3900; renderer.list = [['scene', { name: 'n' + i, ready: 1 }], ['scene', slow]]; zh.renderFrame(); }
   assert.equal(log.blocked, 0); assert.ok(!log.drawn.includes('slow'));
-  skew = 30100; zh.renderFrame(); assert.ok(log.drawn.includes('slow')); zh.dispose();
+  slow.ready = 1; zh.renderFrame(); assert.ok(log.drawn.includes('slow')); assert.equal(log.blocked, 0); zh.dispose();
 });
 await test('끝난 셰이더도 처음 쓰는 일은 한 프레임에 조금씩 한다', () => {
   const { renderer, log, zh } = rig(), mats = Array.from({ length: 6 }, (_, i) => ({ name: 'm' + i, ready: 1 }));
@@ -487,6 +488,15 @@ await test('가려진 동안 뗐다 다시 붙인 물체(프로필 사진을 찍
   assert.equal(body.visible, false); state.currentProgram = null; // 사진 장면은 조명이 달라 셰이더를 또 만든다
   new THREE.Scene().add(body); host.add(body); ready = true;
   await new Promise(r => setTimeout(r, 40)); assert.equal(body.visible, true); assert.equal(Object.getOwnPropertyDescriptor(body, 'visible').get, undefined); zh.dispose();
+});
+
+await test('새 물체는 셰이더가 4초 넘게 걸려도 다 될 때까지 가려 둔다', async () => {
+  const { scene, renderer, zh } = rig(), mat = new THREE.MeshBasicMaterial(), state = { currentProgram: null }; let ready = false;
+  renderer.properties.get = m => (m === mat ? state : {});
+  renderer.compile = () => { state.currentProgram ||= { isReady: () => ready }; return [mat]; };
+  const body = new THREE.Mesh(new THREE.BufferGeometry(), mat); scene.add(body);
+  skew = 5000; await new Promise(r => setTimeout(r, 40)); assert.equal(body.visible, false);
+  ready = true; await new Promise(r => setTimeout(r, 40)); assert.equal(body.visible, true); zh.dispose();
 });
 
 await test('cutaway warming follows the world target, shares programs and leaves live materials intact', () => {

@@ -1,6 +1,8 @@
 // Shapes and surfaces of the farms (farmland.js). Everything but the trees is one section pulled along a line, so a single mesh with one shader draws tunnels,
 // bales, cattle sheds, ginseng shades, dikes and rows under film: the vertex shader picks the section by the kind of the piece.
 // ESTIMATED: colours, ribs, wrinkles, posts, twigs. No picture is used.
+import { DRYING } from './drying-paint.js';
+
 export const POINTS = 9;
 
 const arc = (n, f) => Array.from({ length: n }, (_, i) => f(i / (n - 1)));
@@ -32,6 +34,10 @@ export const SECTIONS = [
   [[-.46, 0], [-.46, .56], [-.5, .54], [-.25, .78], [0, 1], [.25, .78], [.5, .54], [.46, .56], [.46, 0]],
   // rack of logs: an upright sheet
   arc(POINTS, t => [.001 * (t - .5), t]),
+  // net over the radish leaves: nearly flat, its hem hangs down
+  [[-.5, .84], [-.5, .93], [-.3, .985], [-.12, .97], [0, 1], [.12, .97], [.3, .985], [.5, .93], [.5, .84]],
+  // open roof over the persimmons
+  [[-.5, .70], [-.5, .73], [-.34, .82], [-.17, .91], [0, 1], [.17, .91], [.34, .82], [.5, .73], [.5, .70]],
 ];
 
 /** The strip all pieces share. position.x: along -.5 to .5, y: point of the section, z: 0 skin, -1 or 1 end wall */
@@ -106,7 +112,7 @@ vec3 objectNormal = position.z == 0. ? normalize(vec3(0., frmT.x + 1e-4, -frmT.y
 export const PIECE_PLACE = `
 vec2 frmP = frmAt(position.y);
 vec3 transformed = vec3(position.x * aFrm.x, frmP.y + position.x * aFrmB.x, frmP.x);
-if (position.z != 0. && (abs(aFrm.w - 3.) < .5 || abs(aFrm.w - 8.) < .5)) transformed = vec3(0.); // sheets have no end walls
+if (position.z != 0. && (abs(aFrm.w - 3.) < .5 || abs(aFrm.w - 8.) < .5 || abs(aFrm.w - 12.) < .5)) transformed = vec3(0.); // sheets have no end walls
 vFrm = vec3((position.x + .5) * aFrm.x, frmP.y, frmP.x); vFrmK = vec4(aFrm.w, position.z, aFrm.x, aFrm.z); vFrmB = aFrmB.yzw; vFrmN = vec2(aFrm.y, position.y);
 vFrmV = cameraPosition - (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
 `;
@@ -128,7 +134,7 @@ void frmPan(inout vec3 c, float u, float a, float wide, float len, float seed, f
   float wall = (1. - smoothstep(tiles ? .10 : .32, tiles ? .16 : .42, edge)) * mix(.5, 1., fine); c = mix(c, tiles ? vec3(.20, .16, .115) : vec3(.19, .165, .125), wall);
 }
 `;
-export const PIECE_PAINT = NOISE + 'varying vec3 vFrmV;\n' + TWIGS + SALT + `
+export const PIECE_PAINT = NOISE + 'varying vec3 vFrmV;\n' + TWIGS + SALT + DRYING + `
 uniform float uFrmGlow; uniform float uFrmLeaf; uniform float uFrmBloom; uniform float uFrmRipe; uniform float uFrmGreen;
 varying vec3 vFrm; varying vec4 vFrmK; varying vec3 vFrmB; varying vec2 vFrmN;
 float frmLit = 0.;
@@ -152,10 +158,8 @@ void frmPaint(inout vec3 c) {
   else if (k < 4.5) { float n = frmN(vec2(u * 1.7, a * 4.)); c = mix(mix(vec3(.17, .13, .07), vec3(.27, .21, .105), n), vec3(.07, .11, .03) * (.7 + .6 * n), uFrmGreen); c *= .75 + .3 * frmN(vec2(u * .23, 3.)); }
   else if (k < 5.5) { float n = frmN(vec2(u * 2.2, a * 7. + seed * 30.)); c = seed < .45 ? vec3(.022, .023, .025) + .05 * n : vec3(.34, .36, .35) * (.8 + .3 * n); float hole = smoothstep(.055, .03, length(vec2((fract(u / .22) - .5) * .22, (fract(a / .24 + .5) - .5) * .24))); c = mix(c, vec3(.07, .15, .035), max(hole * fine, (1. - fine) * .22)); }
   else if (k < 7.5) { float bar = max(smoothstep(.06, .03, abs(fract(u / 2.) - .5) * 2.), smoothstep(.07, .03, abs(y - vFrmK.w * .74))) * fine; c = mix(vec3(.45, .50, .51) * (.9 + .15 * frmN(vec2(u, a + y) * .5)), vec3(.62, .64, .65), bar); c = mix(c, vec3(.16, .26, .12), .3 * smoothstep(3., .5, y)); frmLit = vFrmB.z * .8; }
-  else if (k > 10.5) { // two tiers of poles on log frames, a fish on every hand's breadth
-    float post = smoothstep(.09, .05, abs(fract(u / 2.4) - .5) * 2.4), tier = y < 1.75 ? 1.62 : 3.08, beam = smoothstep(.07, .035, abs(y - tier)), drop = tier - y, id = floor(u / .13), size = (vFrmB.y > .5 ? .30 : .50) * (.85 + .3 * frmH(vec2(id, tier + seed * 50.)));
-    float thin = smoothstep(.05, .16, px), body = smoothstep(.052, .036, abs(fract(u / .13) - .5) * .13 + .05 * smoothstep(.55, 1., drop / size) * step(.0, drop)); body = mix(body, .72, thin) * step(.02, drop) * step(drop, size) * uFrmHung;
-    if (max(max(post, beam), body) < .45) discard; c = mix(mix(vec3(.27, .215, .13), vec3(.36, .33, .27), frmH(vec2(id, 5.))) * (vFrmB.y > .5 ? vec3(.55, .62, .75) : vec3(1.)), vec3(.13, .105, .08), step(body, max(post, beam) - .001)); }
+  else if (k > 11.5) frmCover(c, k, u, a, y, seed, wall, px, vFrmN.x);
+  else if (k > 10.5) frmRack(c, u, y, px, seed, vFrmB.y, vFrmK.w);
   else if (k > 9.5) { // salt store of dark boards
     float h = y / vFrmK.w, board = frmH(vec2(floor(u / .28), seed * 60.)); if (wall > .5) board = frmH(vec2(floor(a / .28), seed * 60.));
     if (wall < .5 && vFrmN.y > 1.5 && vFrmN.y < 6.5) { c = seed < .5 ? vec3(.155, .125, .100) : vec3(.27, .29, .30); c *= .82 + .25 * frmN(vec2(u * .8, a * 2.)) + .06 * step(.5, fract(u / .8)); }

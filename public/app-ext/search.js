@@ -192,12 +192,51 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     if (!e && q[1]) for (const place of nom) appendUnique(vw, place);
     if (ai >= vw.length) ai = 0;
     const nav = (a, k, h, cls = '', end = '') => `<nav${cls}><b>${h}</b>${a.map((j, i) => `<button data-${k}=${i}>${enN(j[0])}</button>`).join('')}${end}</nav>`; // 머리글은 글자로 (CSS content는 영어로 바뀌지 않음)
-    ls.innerHTML = (q || tab !== 'a' ? '' : '<button data-g=1>내 위치로 가기</button>' + nav(QUICK_JUMPS, 'q', '서울 명소') + nav(KOREA_QUICK_JUMPS, 'k', '수도권, 전국', ' class=kr') + nav(NORTH_JUMPS, 'n', '북한', ' class=kr', '<button data-tour=open>명소 더보기</button>' + (hereNorth() ? '<button data-tour=gallery>입체 전시</button>' : '')))
+    ls.innerHTML = (q || tab !== 'a' ? '' : '<button data-g=1>내 위치로 가기</button>' + nav(QUICK_JUMPS, 'q', '서울 명소') + nav(KOREA_QUICK_JUMPS, 'k', '수도권, 전국', ' class=kr', '<button data-region=menu>지역 탐색</button>') + nav(NORTH_JUMPS, 'n', '북한', ' class=kr', '<button data-tour=open>명소 더보기</button>' + (hereNorth() ? '<button data-tour=gallery>입체 전시</button>' : '')))
       + (e && !e.ok ? `<div><b>${ds.oob}</b></div>`
         : vw.map(row).join('') || (q ? '<p>검색 결과가 없어요. 네이버,카카오,구글 지도 URL이나 좌표를 붙여넣어 보세요</p>' : ''));
     previewRow(vw[ai]);
     return e;
   };
+  let regionRequest;
+  function leaveRegion() {
+    regionRequest?.abort();
+    regionRequest = null;
+  }
+  async function region(action, typing = false) {
+    const previous = guide?.retryBase ?? guide;
+    leaveRegion();
+    clearTimeout(nt);
+    ++rid;
+    ai = 0;
+    ls.scrollTop = 0;
+    if (action === 'close') {
+      guide = null;
+      draw();
+      inp.focus();
+      return;
+    }
+    const request = regionRequest = new AbortController();
+    const query = inp.value.trim();
+    const pending = guide = { rows: [], head: '<nav class=kr><button data-region=close>뒤로</button><b role=status>명소 목록을 불러오는 중입니다.</b></nav>' };
+    draw();
+    try {
+      if (typing && query) await new Promise(resolve => setTimeout(resolve, 240));
+      if (request.signal.aborted) return;
+      const mod = await import('./regional/guide.js');
+      if (request.signal.aborted) return;
+      const result = await mod.regionalGuide(action, {
+        query, pos: { x: pos.x, z: pos.z }, romanize: romanizeKo, signal: request.signal, previous, enN, assetUrl
+      });
+      if (guide !== pending || request.signal.aborted) return;
+      guide = result;
+    } catch {
+      if (guide !== pending || request.signal.aborted) return;
+      guide = { rows: [], retry: action, retryBase: previous, head: '<nav class=kr><button data-region=close>뒤로</button><b role=alert>명소 목록을 불러오지 못했습니다.</b><button data-region=retry>다시 시도</button></nav>' };
+    }
+    draw();
+    if (!typing) ls.querySelector?.('[data-region^="district:"],[data-region^="access:"],[data-region=menu],[data-region=mountain],[data-region=retry]')?.focus({ preventScroll: true });
+  }
   async function tour(action) {
     ai=0;
     ls.scrollTop=0;
@@ -228,6 +267,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     ls.querySelector?.('[aria-pressed=true],[data-tour=open]')?.focus({preventScroll:true});
   }
   const upd = () => {
+    if (regionRequest) return region('names', true);
     guide=null;
     ai = 0; nom = []; clearTimeout(nt);
     const q = inp.value.trim(), id = ++rid;
@@ -244,6 +284,8 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     if (!on && op) opener?.focus?.({ preventScroll: true });
     pick?.(null);
     pick = select;
+    if (!on && regionRequest) { vw = []; ls.innerHTML = ''; }
+    leaveRegion();
     guide=null;
     op = !!on; rt.className = op ? (pick ? 'open picking' : 'open') : ''; if (!op) return;
     init(); doc.exitPointerLock();
@@ -284,9 +326,10 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   };
   rt.onclick = e => {
     const b = e.target.closest('button'), d = b?.dataset, q = d?.n ? NORTH_JUMPS[d.n] : d?.k ? KOREA_QUICK_JUMPS[d.k] : d?.q && QUICK_JUMPS[d.q];
+    if (d?.region) return region(d.region === 'retry' ? guide.retry : d.region);
     if (d?.tour) return tour(d.tour);
     if (d?.t) {
-      guide = null; ai = 0; selectTab(b);
+      leaveRegion(); guide = null; ai = 0; selectTab(b);
       draw(); ls.scrollTop = 0; inp.focus();
     }
     else if (d?.i) choose(vw[d.i]);

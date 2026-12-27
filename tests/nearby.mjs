@@ -85,15 +85,17 @@ try {
   assert.equal(interact.prompts.length, 0);
   assert.ok(PLACES.length >= 17);
   // Include nested locations whose entry points have the same basename as the registry.
-  assert.deepEqual([...loaded].sort(), ['visit/east/list.js', 'visit/index.js', 'visit/places.js', 'visit/west/list.js']);
+  assert.deepEqual([...loaded].sort(), ['visit/east/list.js', 'visit/index.js', 'visit/places.js', 'visit/reserve/sites.js', 'visit/west/list.js']);
   const { EAST } = await import('../public/visit/east/list.js');
   globalThis.document ??= { baseURI: root };
   for (const [id] of EAST) {
     const { x, z, r } = PLACES.find(p => p.id === id);
     const move = d => farScene.userData.nearby.step(.01, Object.assign(away, { x: x + d, z }));
-    move(0); assert.deepEqual([...region.live.keys()], [id]);
-    move(1.1 * r); assert.equal(region.live.size, 1);
-    move(1.3 * r); assert.equal(region.live.size, 0);
+    // Yongpyong and Alpensia lie side by side: the module of the neighbour may be there too (only the nearer one builds, ski/index.js)
+    const awake = () => [...region.live.keys()].filter(k => !(k !== id && /^ski/.test(k) && /^ski/.test(id)));
+    move(0); assert.deepEqual(awake(), [id]);
+    move(1.1 * r); assert.deepEqual(awake(), [id]);
+    move(1.3 * r); assert.deepEqual(awake(), []);
   }
   // All seven imports may complete after departure. No models or prompts may attach.
   await Promise.all([...EAST.map(p => p[4]()), import('../public/visit/kit.js')]);

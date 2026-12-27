@@ -77,15 +77,17 @@ async function count(name, limit = Infinity) {
   return best;
 }
 // The start counts once nothing more comes in: modules, people and signs keep loading after the city stands, longest on a slow machine.
+// A slow runner needs about two minutes and pauses between two loads for longer than four counts, so six in a row must agree.
+// Stopping early gives a start that is 10 to 20 MB too low, and the rest of the city then looks like a leak.
 async function steady(name) {
-  const seen = [], end = Date.now() + 60e3;
+  const seen = [], calm = 6, end = Date.now() + 180e3, spread = () => Math.max(...seen.slice(0, calm)) - Math.min(...seen.slice(0, calm));
   do {
     await cdp.send('HeapProfiler.collectGarbage');
     const h = await cdp.send('Runtime.getHeapUsage');
     seen.unshift((h.usedSize + (h.backingStorageSize || 0)) / 1048576);
     await wait(3000);
-  } while (Date.now() < end && (seen.length < 4 || Math.max(...seen.slice(0, 4)) - Math.min(...seen.slice(0, 4)) > 3));
-  log.push(`${name} ${seen[0].toFixed(0)} (first ${seen.at(-1).toFixed(0)}, ${Math.round((Date.now() - t0) / 1e3)} s)`);
+  } while (Date.now() < end && (seen.length < calm || spread() > 3));
+  log.push(`${name} ${seen[0].toFixed(0)} (first ${seen.at(-1).toFixed(0)}, ${Math.round((Date.now() - t0) / 1e3)} s${spread() > 3 ? ', still moving' : ''})`);
   return seen[0];
 }
 

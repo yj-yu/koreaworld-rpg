@@ -475,7 +475,7 @@ async function checkElevatedJoin(b, deck) {
   const chunks = b.bi===9 ? [[-5,8],[-5,7]] : b.bi===15 ? [[7,5],[7,6],[7,7],[8,7]] : [[14,7],[15,7],[15,8],[15,6],[16,6]];
   for (const [tx,tz] of chunks) {
     const key = tx + ',' + tz;
-    self.onmessage({data:{type:'build', key, id:tx, lod:'near', buffer:ab(path.join(CH,`c_${tx}_${tz}.bin`)),
+    await self.onmessage({data:{type:'build', key, id:tx, lod:'near', buffer:ab(path.join(CH,`c_${tx}_${tz}.bin`)),
       demBuf:ab(path.join(CH,`height_${Math.floor(tx/2)}_${Math.floor(tz/2)}.bin`))}});
     assert.equal(res.type,'built');
     coll.setRoad(key,res.road,res.roadSegs);
@@ -582,8 +582,8 @@ assert.equal(hanBadEnds, 0, `Han River bridge floating/ungrounded ends: ${hanBad
 let lastMsg = null;
 globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href } };
 await import(pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href+'?road-continuity');
-const send = m => { lastMsg = null; self.onmessage({ data: m }); return lastMsg; };
-send({ type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES });
+const send = async m => { lastMsg = null; await self.onmessage({ data: m }); return lastMsg; };
+await send({ type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES });
 
 const QA_CHUNKS = [
   [7, 5, 'dongho-north-ic'],
@@ -613,7 +613,7 @@ for (const [tx, tz, label] of QA_CHUNKS) {
   const loadT = (a, b) => { const tf = path.join(CH, `height_${ttx + a}_${ttz + b}.bin`); return fs.existsSync(tf) ? ab(tf) : null; };
   const demBuf = loadT(0, 0);
   const extraDemBufs = [[ndx, 0], [0, ndz], [ndx, ndz]].map(([a, b]) => loadT(a, b)).filter(Boolean);
-  const res = send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: ab(f), demBuf, extraDemBufs });
+  const res = await send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: ab(f), demBuf, extraDemBufs });
   assert.equal(res.type, 'built', `${label} build failed`);
 
   const elev = res.roadSegs.filter(s => s.ys && s.ys.length >= 2);

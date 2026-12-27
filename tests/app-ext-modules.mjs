@@ -138,6 +138,7 @@ for (const f of walk('public/app-ext')) {
     assert.equal(typeof (await import('../public/app-ext/north-fair.js')).decodeKiosk, 'function');
     assert.equal(typeof (await import('../public/app-ext/north-display-kit.js')).footprint, 'function');
   } else if (f === 'public/app-ext/north-pohang.js' || f === 'public/app-ext/north-jangchon.js' ||
+             f === 'public/app-ext/north-rajin-homes.js' ||
              f === 'public/app-ext/north-ryonpho.js' || f === 'public/app-ext/north-jungphyong.js') {
     assert.deepEqual(imps, ['./north-homes.js']);
     assert.equal(typeof (await import('../' + f)).default, 'function');
@@ -215,9 +216,25 @@ for (const f of walk('public/app-ext')) {
         assert.notDeepEqual(trace(paintSite, 1, lamps), trace(paintSite, 2, lamps));
       }
     }
+  } else if (f.startsWith('public/app-ext/regional/')) {
+    // The explorer is a closed lazy graph. No bundle imports or scene dependencies.
+    const edges = {
+      'guide.js': ['./lookup.js', './place.js', './district/guide.js', './access/guide.js'],
+      'lookup.js': ['./indexing.js'],
+      'indexing.js': [],
+      'place.js': [],
+      'access/guide.js': ['./plan.js', './nearby.js', './view.js'],
+      'access/nearby.js': ['../lookup.js', '../indexing.js', '../place.js', './plan.js'],
+      'access/plan.js': [],
+      'access/view.js': ['./plan.js', './nearby.js'],
+      'district/directory.js': ['../lookup.js', '../indexing.js'],
+      'district/guide.js': ['../place.js', './directory.js'],
+    };
+    assert.deepEqual(imps, edges[f.slice('public/app-ext/regional/'.length)], f);
+    for (const spec of imps) assert.ok(fs.existsSync(new URL(spec, new URL('../' + f, import.meta.url))));
   } else if (f === 'public/app-ext/search.js') {
-    // Search may share the public airfield coordinates and its own nearby-place ranker, never scene or fleet code.
-    assert.deepEqual(imps, ['../airports/search.js', './search-near.js']);
+    // Search may share the public airfield coordinates and nearby ranker. Load the explorer only on request.
+    assert.deepEqual(imps, ['../airports/search.js', './search-near.js', './regional/guide.js']);
     const {airportRows}=await import('../public/airports/search.js');
     assert.equal(airportRows().filter(row=>row[0].includes('여객청사')).length,18);
   } else if (f === 'public/app-ext/north-masikryong.js') {
@@ -277,7 +294,7 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, ['./interior-kit.js', './cockpit-panels.js']);
   } else if (f === 'public/app-ext/block-watch.js') {
     // The street clock owns the lifetime of the Gangnam renderer.
-    assert.deepEqual(imps, ['../lib/nearby.js', './block-draw.js']);
+    assert.deepEqual(imps, ['../lib/nearby.js', './ground-behind.js', './block-draw.js']);
     assert.match(rd(f), /import\('\.\/block-draw\.js'\)/);
   } else if (f === 'public/app-ext/block-draw.js') {
     assert.deepEqual(imps, ['./block-watch.js']);

@@ -146,6 +146,6 @@ export function createHorizon(lists, ground) {
   }
 
   // __koopHorizon.enabled = false draws everything again, to compare pictures.
-  const self = globalThis.__koopHorizon = { enabled: true, update, box, run, hides, get walls() { return walls.length; } };
+  const self = globalThis.__koopHorizon = { enabled: true, update, box, run, hides, eye: E, get walls() { return walls.length; } };
   return self;
 }

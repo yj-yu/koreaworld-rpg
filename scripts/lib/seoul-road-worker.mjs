@@ -46,6 +46,9 @@ export async function roadWorker(options={}) {
     ...options,
   }});
   if(reply?.type!=='ready')throw Error(reply?.message || 'Worker failed to initialize');
+  // The first tile by a Han bridge imports src/han-clip.js. Build an empty one now, so that the builds below stay synchronous.
+  await self.onmessage({data:{type:'build',id:0,key:'-4,9',lod:'near',buffer:encodeChunk(-4,9,[],[])}});
+  if(reply?.type!=='built')throw Error(reply?.message || 'Worker failed to load the Han bridge module');
   return function build(tx,tz,withGround,hd) {
     const key=tx+','+tz,cell=manifest.chunks[key];
     if(!cell)return null;

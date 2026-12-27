@@ -1,11 +1,12 @@
 // Actual worker geometry, collision wall and deck picking at the Nodeul Island footbridge.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { fit } from '../scripts/fit-nodeul.mjs';
 import { Ray, Vector3 } from 'three';
-import { decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
+import { decodeTerrainOverview, decodeTerrainTile, ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { setHanBridgePacked, nodeulOffset, getWorkerBridges, bridgeCeilAt } from '../src/han-geo.js';
-import { ChunkCollider, createDeckSampler, initTerrainOverview, pickY, pointInPoly } from '../src/streamer.js';
+import { ChunkCollider, createDeckSampler, initTerrainOverview, pickY, sampleTri, pointInPoly } from '../src/streamer.js';
 import { heightAt } from '../scripts/bake-props.mjs';
 const read = name => fs.readFileSync(new URL('../public/' + name, import.meta.url));
 const ab = name => new Uint8Array(read(name)).buffer;
@@ -25,7 +26,7 @@ assert.equal(res.type, 'ready');
 const coll = new ChunkCollider(), loaded = new Map();
 for (const [tx,tz] of [[-4,11],[-4,9],[-3,9],[-3,10],[-4,10]]) {
   const key = tx + ',' + tz;
-  self.onmessage({data:{type:'build',id:1,key,lod:'near',buffer:ab('chunks/c_'+tx+'_'+tz+'.bin'),
+  await self.onmessage({data:{type:'build',id:1,key,lod:'near',buffer:ab('chunks/c_'+tx+'_'+tz+'.bin'),
     demBuf:ab('chunks/height_'+Math.floor(tx/2)+'_'+Math.floor(tz/2)+'.bin')}});
   assert.equal(res.type, 'built');
   loaded.set(key,{tx,tz,lod:'near',rs:res.roadSegs});
@@ -39,6 +40,37 @@ for (let i = 0; i < pos.length; i += 3) {
   const x = pos[i] - x1, z = pos[i+2] - z1, y = pos[i+1];
   if (Math.abs(x*ux + z*uz - 498) > 8 || Math.abs(z*ux - x*uz - nodeulOffset(x*ux + z*uz)) > w/2) continue;
   assert.ok(y < D - 2.2 || y >= D + 5, 'clear bridge envelope');
+}
+// Walk the actual path on the north bank. The old elevation tile lifted
+// one end of a 5.7 m segment by 7.5 m, over the tops of the retaining walls.
+{
+  const tile = decodeTerrainTile(ab('chunks/height_-2_5.bin'));
+  const { heights, n, x0, z0, cell, cover } = tile;
+  const ground = (x,z) => sampleTri(heights,n,n,x0,z0,cell,x,z,cover);
+  assert.deepEqual(fit(tile), heights, 'terrain correction is repeatable');
+  const lane = res.roadSegs.find(r => r.pts.some(([x,z]) => Math.hypot(x+1555.54,z-5404.42) < .35));
+  assert.ok(lane && lane.w > 5);
+  let length = 0;
+  for (let i = 1; i < lane.pts.length; i++) {
+    const [x,z] = lane.pts[i-1], [u,v] = lane.pts[i];
+    if (Math.min(x,u) < -1595 || Math.max(x,u) > -1510) continue;
+    const metres = Math.hypot(u-x,v-z);
+    if (metres < .1) continue;
+    length += metres;
+    const steps = Math.ceil(metres*5);
+    let h = ground(x,z);
+    for (let j = 1; j <= steps; j++) {
+      const y = ground(x+(u-x)*j/steps,z+(v-z)*j/steps);
+      assert.ok(Math.abs(y-h) < .1*metres/steps, 'abrupt step on north walk');
+      h = y;
+    }
+  }
+  assert.ok(length > 75, 'cover both ends of the rise');
+  for (let u = -105; u <= -52; u++) for (let v = 8; v <= 47; v++) {
+    const c = Math.cos(.4593), s = Math.sin(.4593);
+    const y = ground(-1761.571067 + u*c - v*s,5365.43105 + u*s + v*c);
+    assert.ok(Math.abs(y - 8.7) < .03,'lawn and stand below the gate paving');
+  }
 }
 const walk = res.roadSegs.filter(r => r.c===7 && r.ys);
 const path = walk.find(r => r.pts.some(([x,z]) => Math.hypot(x-at(498,0).x,z-at(498,0).z)<1));

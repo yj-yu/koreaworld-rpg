@@ -50,12 +50,12 @@
   },
   "digitalTwin": {
     "measured": {
-      "buildings": 662620,
-      "roads": 210811,
-      "heightSurveyedSharePct": 85.84,
-      "heightEstimatedCount": 93841,
-      "landmarksRegistered": 2085,
-      "publicDataSourcesCount": 18,
+      "buildings": 662961,
+      "roads": 213639,
+      "heightSurveyedSharePct": 85.77,
+      "heightEstimatedCount": 94321,
+      "landmarksRegistered": 2466,
+      "publicDataSourcesCount": 24,
       "validationGroups": [
         "생활인구: 시민 시뮬레이션 vs 서울 생활인구",
         "가구원수 분포: 합성 인구 vs 2025 인구총조사",
@@ -277,16 +277,16 @@
           "meanWageMonth": 4659217,
           "pcGrdp": 51612000,
           "rentRatio": 1,
-          "commuteIn": 1322328,
+          "commuteIn": 1322327,
           "commuteOut": 557685,
-          "netCommute": 764643
+          "netCommute": 764642
         },
         "topWageProvinces": [
           {
             "sido": "서울",
             "meanWageMonth": 4659217,
             "rentRatio": 1,
-            "netCommute": 764643
+            "netCommute": 764642
           },
           {
             "sido": "울산",
@@ -298,19 +298,19 @@
             "sido": "대전",
             "meanWageMonth": 4110599,
             "rentRatio": 0.798,
-            "netCommute": 239
+            "netCommute": 238
           },
           {
             "sido": "광주",
             "meanWageMonth": 3981198,
             "rentRatio": 0.745,
-            "netCommute": -137
+            "netCommute": -44
           },
           {
             "sido": "경기",
             "meanWageMonth": 3965712,
             "rentRatio": 0.696,
-            "netCommute": -617485
+            "netCommute": -617486
           }
         ],
         "lowWageProvinces": [
@@ -330,7 +330,7 @@
             "sido": "경남",
             "meanWageMonth": 3710930,
             "rentRatio": 0.589,
-            "netCommute": 136
+            "netCommute": 137
           },
           {
             "sido": "인천",

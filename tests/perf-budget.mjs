@@ -881,7 +881,14 @@ with sync_playwright() as p:
 
         // 서울시내버스 + 도로 그래프 AI 차량 + 신호등 연동 & 버스 탑승 검증
         window.__perfMark?.("T23 서울시내버스 + 도로 그래프 AI 차량 + 신호등 연동  버스 탑승 검증");
-        const trafficStats = g.traffic.stats();
+        // On arrival, buses placed before the timetable loads are taken back and its routes refill the street
+        // within a few game seconds. Give them up to ten before counting.
+        let trafficStats = g.traffic.stats();
+        for (let i = 0; i < 20 && trafficStats.activeBuses < 6; i++) {
+          g.tick(30, 1/60);
+          await delay(50);
+          trafficStats = g.traffic.stats();
+        }
         const posBefore = g.traffic.agents.map(a => [a.x, a.z]);
         g.tick(45, 1/60);
         let maxTrafficMove = 0;

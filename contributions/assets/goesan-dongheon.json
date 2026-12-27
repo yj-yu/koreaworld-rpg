@@ -1,0 +1,19 @@
+{
+  "id": "goesan-dongheon",
+  "kind": "landmark",
+  "name": "Magistrate Hall of Goesan (괴산동헌)",
+  "files": [
+    "models/heroes/goesan-dongheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.792416,
+    36.810346
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0001630000000-33. Documented there and shown: a timber hall of 4 by 2 bays under a hip and gable roof, restored as a magistrate hall in 1996 after it had served as a house of the tobacco growers. Read by eye from the official photographs: bare brown posts on pale stones, two rooms with white walls and lattice leaves on the left, two open bays on the right, a porch floor along the front over a limewashed apron with round holes, stepping stones, rows of young turf, a yard wall and a small tiled gate right of the middle. Estimated: bay widths from the mapped outline read as the eaves, heights, the rear, the ends and the partition, the line of the yard wall (fitted between the mapped lane and the neighbours). Left out: the street wall in the foreground of the photograph."
+}

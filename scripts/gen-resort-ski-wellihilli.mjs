@@ -24,5 +24,4 @@ s.at(-93, hy, 6, -.44, () => {
   range(2, i => { const x = -9 + i * 18; s.at(x, 0, 0, 0, () => { s.glazing(-5.6, 5.6, .3, 9.4, 6, 3, { z: 4.2, lit: .4, frame: wood, bar: .18 }); for (const k of [-1, 1]) { s.box(k * 6, -7, 1, .9, 10, 7, stone, { lo: .7, vary: .06 }); } s.at(0, 0, -2, Math.PI / 2, () => s.gable(6.4, 6.4, 9.8, 5.4, { color: slate, wall: white, trim: wood, timber: wood, pitch: 3 })); }); });
   s.box(0, 3.9, 6, 46, 4.25, 3.6, wood, { bottom: true, skip: 'b' }); range(7, i => s.box(-22 + i * 7.33, 0, 7.5, .36, 3.9, .36, wood, { top: false })); s.at(0, .1, 11, 0, () => s.terrace(50, 14, { racks: 3, tables: 6, foot: 7 }));
 });
-s.lift([-60, 55], [-125, 235], ground, { hall: true, pylons: 4, seats: 8, hood: '#c9422c', stripe: '#2f5a48', cabin: '#c65a3c' });
 await s.save(); console.log(JSON.stringify(s.colliders()));

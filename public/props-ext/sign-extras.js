@@ -161,6 +161,9 @@ export function createTowerNames(deps, scene, heightAt) {
   // hand built surroundings of the well known places of Busan (busan-places.js): each one loads when the player comes near
   let bus = null;
   import('./busan-places.js').then(m => { if (!dead) bus = m.createBusanPlaces(scene); }, () => {});
+  // sand, parasols and bathers of the beaches (public/beach): a region's list loads near its coast
+  let bch = null;
+  import('../beach/index.js').then(m => { if (!dead) bch = m.createBeaches(scene); }, () => {});
   // Gwanghwamun winter light festival market (winter-festa.js): only in the festival window of the city news and near the square
   let wf = null;
   import('./winter-festa.js').then(m => { if (!dead) wf = m.createWinterFesta(deps, scene, heightAt); }, () => {});
@@ -241,6 +244,9 @@ export function createTowerNames(deps, scene, heightAt) {
   // winter snack stalls by subway exits, in season and open hours (winter-stalls.js)
   let wst = null;
   import('./winter-stalls.js').then(m => { if (!dead) wst = m.createWinterStalls(deps, scene); }, () => {});
+  // street stalls of Hongdae, Yeongjung-ro and Noryangjin (town-stalls.js)
+  let tst = null;
+  import('./town-stalls.js').then(m => { if (!dead) tst = m.createTownStalls(deps, scene); }, () => {});
   // storm drain grates and manhole covers in the road (road-covers.js)
   let rcv = null;
   import('./road-covers.js').then(m => { if (!dead) rcv = m.createRoadCovers(deps, scene); }, () => {});
@@ -287,7 +293,7 @@ export function createTowerNames(deps, scene, heightAt) {
     a.update(px, pz);
     q = [() => pw?.update(px, pz), () => bb?.update(px, pz), () => rw?.update(px, pz), () => ks?.update(px, pz), () => ex?.update(px, pz), () => rs?.update(px, pz), () => hb?.update(px, pz), () => ss?.update(px, pz), () => lg?.update(px, pz), () => pe?.update(px, pz), () => me?.update(px, pz)];
     if (!raf) raf = requestAnimationFrame(step);
-  }, dispose() { cancelAnimationFrame(raf); q = []; dead = 1; nat?.dispose(); sgt?.dispose(); pzs?.dispose(); prk?.dispose(); cgl?.dispose(); cgs?.dispose(); sfl?.dispose(); a.dispose(); sh?.dispose(); sst?.dispose(); bus?.dispose(); wf?.dispose(); delete scene.userData.railNear; pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); ex?.dispose(); rs?.dispose(); hb?.dispose(); ss?.dispose(); lg?.dispose(); pe?.dispose(); me?.dispose(); kt?.dispose(); rpf?.dispose(); mp?.dispose(); hs?.dispose(); fls?.dispose(); nt?.dispose(); scl?.dispose(); ens?.dispose(); pst?.dispose(); flv?.dispose(); gb?.dispose(); sc?.dispose(); al?.dispose(); fr?.dispose(); sz?.dispose(); kb?.dispose(); mg?.dispose(); egt?.dispose(); mal?.dispose(); sp?.dispose(); ppl?.dispose(); acu?.dispose(); cvt?.dispose(); shp?.dispose(); bdp?.dispose(); bnb?.dispose(); wst?.dispose(); rcv?.dispose(); ssg?.dispose(); tlt?.dispose(); stt?.dispose(); vdl?.dispose(); scene.userData.trainsApi = null; } };
+  }, dispose() { cancelAnimationFrame(raf); q = []; dead = 1; nat?.dispose(); sgt?.dispose(); pzs?.dispose(); prk?.dispose(); cgl?.dispose(); cgs?.dispose(); sfl?.dispose(); a.dispose(); sh?.dispose(); sst?.dispose(); bus?.dispose(); bch?.dispose(); wf?.dispose(); delete scene.userData.railNear; pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); ex?.dispose(); rs?.dispose(); hb?.dispose(); ss?.dispose(); lg?.dispose(); pe?.dispose(); me?.dispose(); kt?.dispose(); rpf?.dispose(); mp?.dispose(); hs?.dispose(); fls?.dispose(); nt?.dispose(); scl?.dispose(); ens?.dispose(); pst?.dispose(); flv?.dispose(); gb?.dispose(); sc?.dispose(); al?.dispose(); fr?.dispose(); sz?.dispose(); kb?.dispose(); mg?.dispose(); egt?.dispose(); mal?.dispose(); sp?.dispose(); ppl?.dispose(); acu?.dispose(); cvt?.dispose(); shp?.dispose(); bdp?.dispose(); bnb?.dispose(); wst?.dispose(); tst?.dispose(); rcv?.dispose(); ssg?.dispose(); tlt?.dispose(); stt?.dispose(); vdl?.dispose(); scene.userData.trainsApi = null; } };
 }
 // is the wall behind a tower name solid at the letters' bottom edge (1.2 m in, at the middle and both ends of the line)?
 export const wallSolid = (coll, cx, cz, nx, nz, d, hw, yb) => [0, -.6, .6].every(f => !!coll.push({ x: cx + nx * (d - 1.2) - nz * hw * f, z: cz + nz * (d - 1.2) + nx * hw * f }, .05, yb));

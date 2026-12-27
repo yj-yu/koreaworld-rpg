@@ -35,6 +35,10 @@ try {
     // Weather can attach after the first world frame. Take its first
     // reading at the spawn height before recording the replay.
     g.tick(1,1/60);
+    // The page's temperature follows the real clock and can step by 0.1
+    // degrees during the replay. Hold the first reading on both sides.
+    const live=g.weather?.liveData,airC=live?.tempC;
+    if (live) Object.defineProperty(live,'tempC',{get:()=>airC,set(){},enumerable:true});
     const {pos,yaw,camYaw,camPitch,mode}=g.st;
     return {x:pos.x,y:pos.y,z:pos.z,yaw,camYaw,camPitch,mode,weather:g.weather?.mode||'clear',
       airC:g.weather?.liveData?.tempC,

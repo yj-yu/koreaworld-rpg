@@ -244,6 +244,7 @@ export function hubs(field, api) {
     }
     let dx = e1 - e0, dz = g1 - g0; d = e0; k = g0;
     if (busy || api.ui.open) dx = dz = 0;
+    { const k = globalThis.__game?.npc?.room?.ease(p.x - oldX, p.z - oldZ) ?? 1; dx *= k; dz *= k; } // held by somebody, or people in the way: npc/room-help.js
     // Belts of the stairs and walkways carry people along.
     for (const e of on.plan.escalators) { const [s, t] = e.f.from(d, k); if (abs(s) < 1.9 && t > -.4 && t < e.run + .4 && abs(level({ ...e }, d, k) - y) < .5) { const up = e.name === 'arrivals' ? s < 0 ? 1 : -1 : s > 0 ? 1 : -1, a = e.f.to(0, 0), b = e.f.to(0, 1); if (e.name !== 'arrivals' || up < 0) { dx += (b[0] - a[0]) * up * dt * .6; dz += (b[1] - a[1]) * up * dt * .6; } } }
     if (abs(y - UPPER) < .1) for (const w of on.plan.walkways) { const [s, t] = w.f.from(d, k); if (s > w.s0 && s < w.s1 && abs(t) < 1.5) { const a = w.f.to(0, 0), b = w.f.to(1, 0), q = (t > 0 ? 1 : -1) * dt * .75; dx += (b[0] - a[0]) * q; dz += (b[1] - a[1]) * q; } }
@@ -291,6 +292,7 @@ export function hubs(field, api) {
       walkers ||= Array.from({ length: 9 }, (_, i) => ({ i, r: { id: `airport/${field.code}/${on.t.label}/w${i}`, x: 0, z: 0, y: 0, yaw: 0, age: 20 + i * 7 % 50, sex: i % 2 ? '여자' : '남자', col: null, duty: ROUND[i] || false, mode: 'walk' }, c: null, a: 0 }));
       for (const w of walkers) {
         if (!w.c || hypot(w.d - d, w.k - k) > 70 || abs(w.y - y) > 2) { const near = v.way.cells.filter(c => c.i != null && c.near.length > 5 && abs(c.y - y) < 1 && hypot(c.d - d, c.k - k) < 55 && hypot(c.d - d, c.k - k) > 14); if (!near.length) { w.c = null; v.pull(w.i); continue; } w.c = near[(w.i * 97 + floor(now() * 7)) % near.length]; w.d = w.c.d; w.k = w.c.k; w.y = w.c.y; w.a = w.i * 2.4; w.to = w.c; }
+        if (w.r.held) { w.r.mode = 'stand'; out.push(w.r); continue; } w.r.mode = 'walk'; // hit, or on the floor: npc/room-reacts.js
         const L = hypot(w.to.d - w.d, w.to.k - w.k); if (L < .3) { let best = null, score = -2; for (const [c, len] of w.to.near) { const s = ((c.d - w.to.d) * sin(w.a) + (c.k - w.to.k) * cos(w.a)) / len + sin(c.d * 1.3 + c.k + w.i) * .12 + (c.near.length > 6 ? .2 : 0); if (s > score) { score = s; best = c; } } if (!best) { w.c = null; v.pull(w.i); continue; } w.a = atan2(best.d - w.to.d, best.k - w.to.k) * 1; w.to = best; }
         else { const s = min(L, dt * 1.15); w.d += (w.to.d - w.d) / L * s; w.k += (w.to.k - w.k) / L * s; }
         const [x, z] = on.world(w.d, w.k), t = w.a - (w.r.yaw - on.t.ry), r = w.r; r.x = x; r.z = z; r.y = field.y + w.y; r.yaw += atan2(sin(t), cos(t)) * min(1, dt * 5); out.push(r);
@@ -303,6 +305,15 @@ export function hubs(field, api) {
   return {
     list, walk, leave, get on() { return on; }, get trip() { return st?.airTrip; }, get at() { return { d, k, y }; }, get path() { return path; }, get next() { return on && next(); }, get offer() { return near; },
     visitors(t) { const e = min(.1, max(0, t - crowdT)); crowdT = t; crowd = people(e); return crowd; },
+    /** Who comes in for somebody on the floor or for the player: npc/room-help.js. In the axes of the terminal, metres from its middle. */
+    indoor() {
+      const H = on, who = st; if (!H) return null; const G = api.view(H).G, t = H.t;
+      return { kind: 'terminal', where: { type: 'airport', code: field.code }, scene: globalThis.__game?.scene, at: { x: t.x, y: field.y, z: t.z, yaw: atan2(-t.v, t.u) },
+        hit: (e, g, h) => G.open(e, g, h) == null, level: (e, g, h) => G.floorAt(e, g, h, 0),
+        me: () => { const x = -sin(who.camYaw), z = -cos(who.camYaw); return { y, look: [x * t.u + z * t.v, z * t.u - x * t.v] }; },
+        // led out by the road doors
+        out() { if (on !== H) return; const [x, z] = H.world(...H.plan.door.to(0, -4.6)); leave(); who.airTrip = null; who.pos.set(x, field.y, z); who.vy = 0; } };
+    },
     /** For tests and the pilot job: put the walker at a point of the terminal. */
     place(e, g, h) { [d, k, y] = [e, g, h]; const [x, z] = on.world(e, g); st.pos.x = x; st.pos.z = z; st.pos.y = field.y + h; aimKey = ''; },
   };

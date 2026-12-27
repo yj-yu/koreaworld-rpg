@@ -2,7 +2,8 @@
 // Far street crowd (public/npc/ambient-crowd.js): density target, keep right, walk light, spacing, cost. Synthetic pavement grid.
 // node tests/ambient-crowd.mjs
 import assert from 'node:assert/strict';
-import { createAmbientCrowd, createAmbientSim, weidmann, AMB, nightKeep, plazaChains, yardChains, parkPerM, RAIL_HUBS, railHubPeople, ambRand } from '../public/npc/ambient-crowd.js';
+import { COUNTS, countShape, countedPerM } from '../public/npc/street-counts.js';
+import { createAmbientCrowd, createAmbientSim, weidmann, AMB, nightKeep, plazaChains, yardChains, parkPerM, RAIL_HUBS, railHubPeople, ambRand, zoneCap, chainWeight } from '../public/npc/ambient-crowd.js';
 
 let sd = 12345; const rand = () => ((sd = (sd * 1103515245 + 12345) >>> 0) / 4294967296);
 // A 4 x 4 block grid (120 m blocks), pavement both sides of every street, crossings at every corner.
@@ -637,4 +638,40 @@ console.log('[ambient] ok');
   assert.deepEqual(midnight, await clips(23.99));
   assert.deepEqual(midnight, await clips(.01));
   assert.notDeepEqual(midnight, await clips(12));
+}
+
+// More people than can be simulated: the street in front of the eye and all within AMB.near are full, those behind the buildings
+// keep a share, and people move over where nobody sees it. Walkers out of sight take fewer steps but keep their pace.
+{
+  const rows = [], street = z => { const a = chain([-120, z, 0, z]), b = chain([0, z, 120, z]); a.n1 = [[b, 0, false]]; b.n0 = [[a, 1, false]]; a.n0 = []; b.n1 = []; rows.push(a, b); };
+  for (let z = -120; z <= 120; z += 20) street(z);
+  let facing = 0; const open = (x, z) => Math.abs(z - facing) < 1;
+  const seen = (x, z) => open(x, z) && x > 0, sim = createAmbientSim(300, ambRand(9)), env = { nets: [{ chs: rows }], px: 0, pz: 0, ok: () => true, density: () => .35, walk: () => true, seen, open, hidden: (x, z) => !open(x, z), ground: () => 0 };
+  const on = z => { let n = 0; for (let i = 0; i < sim.N; i++) if (sim.ch[i] && Math.abs(sim.z[i] - z) < 3) n++; return n; }, full = .35 * 240;
+  let popped = 0, last = new Map();
+  const run = secs => { for (let f = 0; f < secs * 30; f++) { sim.frame(1 / 30, env); if (f > 200) { for (const [i, q] of last) if (sim.seed[i] !== q[0] && seen(q[1], q[2]) && Math.abs(q[1]) < 100) popped++; } last = new Map(); for (let i = 0; i < sim.N; i++) if (sim.ch[i] && sim.fade[i] > .5) last.set(i, [sim.seed[i], sim.x[i], sim.z[i]]); } };
+  run(40); const here = on(0), away = (on(-100) + on(100)) / 2;
+  assert.ok(sim.stats.want > 700, `${sim.stats.want} wanted, a street that needs sharing out`);
+  assert.ok(here > full * .5 && here > 2 * 300 / 13, /* twice an equal share: in view nobody steps out of a door, so it fills from its ends */ `${here} of ${full} in the street in view`); assert.ok(away > full * .1 && away < here * .6, `${away} in a street behind`);
+  assert.equal(popped, 0, 'nobody comes or goes in view');
+  let far = 0, metres = 0, secs = 0; const at0 = []; for (let i = 0; i < sim.N; i++) if (sim.ch[i] && sim.hid[i] && sim.st[i] === 1) at0[i] = [sim.seed[i], sim.x[i]];
+  for (let f = 0; f < 64; f++) sim.frame(1 / 30, env);
+  at0.forEach((q, i) => { if (sim.seed[i] === q[0] && sim.st[i] === 1 && Math.hypot(sim.x[i], sim.z[i]) > 60) { far++; metres += Math.abs(sim.x[i] - q[1]); secs += 64 / 30; } });
+  assert.ok(far > 30 && metres / secs > .8 && metres / secs < 1.6, `${far} out of sight walk at ${(metres / secs).toFixed(2)} m/s`);
+  facing = 100; run(40); assert.ok(on(100) > away * 1.5, `${on(100)} in the street now in view, ${away} before`);
+  console.log(`[ambient] shared out: ${here} of ${full} in view, ${away} in a street behind, ${on(100)} there once it is in view`);
+}
+// A pedestrian shopping street carries more than an alley, the wide one more than the narrow one, up to what was counted in Myeongdong.
+{
+  const w = ped => ({ c: 6, zn: 'commercial', ...(ped ? { ped } : null) });
+  assert.ok(zoneCap(w(8)) > 2 * zoneCap(w()) && zoneCap(w(10)) > zoneCap(w(4))); assert.ok(chainWeight(w(8)) > chainWeight(w(4)) && chainWeight(w(4)) > chainWeight(w()));
+  assert.ok(2 * zoneCap(w(8)) > 66633 / 14 / 3600 / 1.2 && 2 * zoneCap(w(20)) < 3, 'both sides of the street together');
+}
+// Streets where the city counted passers-by: on the street itself, not on one across it, and not more than people fit.
+{
+  const toX = lo => (lo - 126.98) * 88237, toZ = la => (37.5636 - la) * 110950, [la0, lo0, la1, lo1, , day] = COUNTS[0], at = (turn, more) => { const x = (toX(lo0) + toX(lo1)) / 2, z = (toZ(la0) + toZ(la1)) / 2; return { ...chain(turn ? [x, z - 30, x, z + 30] : [x - 30, z, x + 30, z], 6), x, z, ped: 8, ...more }; };
+  const per = countedPerM(at(false), toX, toZ); assert.ok(Math.abs(2 * per * 1.2 * 3600 * 14 - day) < 1, 'both sides together carry the count');
+  assert.equal(countedPerM(at(true), toX, toZ), 0); assert.equal(countedPerM(at(false, { ped: 0 }), toX, toZ), 0, 'a footway is no street'); assert.equal(countedPerM(at(false, { z: 500 }), toX, toZ), 0);
+  assert.ok(countShape(900, 300) < 2 && countShape(150, 300) === .5 && countShape(5, 0) === 0);
+  for (const r of COUNTS) assert.ok(r.length >= 6 && r[5] > 1e4 && r[5] / 14 / 3600 / 1.2 * 1.7 < 3, 'at most 3 people a metre'); assert.equal(zoneCap({ c: 1, zn: 'commercial', cnt: 1.5 }), 1.5);
 }

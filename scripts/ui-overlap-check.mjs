@@ -844,8 +844,10 @@ async function checkModes(p, sample, setTag, res, log) {
   if (!await p.locator('#spd-w').isVisible()) throw Error('no place line while driving');
   await p.locator('#mb-btn-car').tap(); await until('walk');
   await p.waitForTimeout(5000); await scan('after-exit');
-  if (await p.locator('#mb-btn-fly').isVisible()) throw Error('the suit button is back on the walking screen');
-  await p.keyboard.press('KeyG'); await until('fly');
+  // 권능 단추는 걷는 화면에 늘 있다 (tests/god-powers-kept.mjs). 누르면 변신과 순간이동이 펼쳐진다.
+  if (!await p.locator('#mb-btn-power').isVisible()) throw Error('the Powers button is missing from the walking screen');
+  await p.locator('#mb-btn-power').tap(); await p.waitForTimeout(300); await scan('powers');
+  await p.locator('#mb-powers [data-power=suit]').tap(); await until('fly');
   await p.waitForTimeout(5000); await scan('fly');
   // 비행 중 검색으로 다른 도시에 내린 뒤 0 ~ 10초 (도착 배너, 도착 알림)
   await p.evaluate(() => window.__game.searchTeleport('Busan Station'));
@@ -1224,7 +1226,7 @@ async function touchCovers(p, res, log) {
   if (await until('drive')) { await p.waitForTimeout(2500); await push('job-xp+car'); await p.evaluate(() => document.getElementById('mb-btn-car')?.click()); await until('walk'); await p.waitForTimeout(2500); }
   else log('touch: car did not start, job-xp+car skipped');
   await expand(); await p.waitForTimeout(600);
-  await p.evaluate(() => document.getElementById('mb-btn-fly')?.click());
+  await p.evaluate(() => document.querySelector('#mb-powers [data-power=suit]')?.click());
   if (await until('fly')) {
     await p.waitForTimeout(600); await push('job-xp+fly');
     // 비행 시작 알림이 사라졌으면 같은 길이로 다시 띄워 잰다

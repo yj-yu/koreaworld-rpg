@@ -126,6 +126,7 @@ export function hubScene(T, root, scene, field, stands, gate, collider, time, sh
       }
     },
     visitors() { return walker.on && !gate.inside ? walker.visitors(time.now() / 1000) : undefined; },
+    indoor: () => gate.inside ? null : walker.indoor(),
     dispose() { walker.leave(); ui.dispose(); maps.clear(); for (const s of list) drop(s); },
   };
   return out;

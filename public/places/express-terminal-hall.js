@@ -134,5 +134,5 @@ export async function enter(K, id, door, api) {
     const g = K.g, [u, v] = bay ? [Q.wallU, bay.v] : Q.street.out, [x, z] = toWorld(u, v), [ax, az] = toWorld(u + (bay ? (id === 'honam' ? -1 : 1) : Q.street.end ? 0 : -1), v + (bay ? 0 : Q.street.end ? -1 : 0)), H = A.hall; if (!H) return;
     H.exit(false, true); const y = bay ? yardLevel(YARDS.find(q => q.id === id), u) + .2 : K.ground(x, z); g.st.pos.set(x, y, z); g.st.yaw = Math.atan2(ax - x, az - z); g.st.camYaw = g.st.yaw + PI;
   };
-  return openHall(K, { name: Q.name, build: (T, o) => plan(T, K, A, api, id, start, o), onEnter: h => { A.hall = h; }, onExit: () => A.close() });
+  return openHall(K, { guards: true, name: Q.name, build: (T, o) => plan(T, K, A, api, id, start, o), onEnter: h => { A.hall = h; }, onExit: () => A.close() });
 }

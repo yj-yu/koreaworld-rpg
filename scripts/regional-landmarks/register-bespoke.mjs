@@ -15,10 +15,20 @@ const put = (list, row, same) => { const i = list.findIndex(same); if (i < 0) li
 const tileCells = (nodes, id) => {
   if (!nodes.every(n => n[0] % 10 === 0 && n[1] % 10 === 0)) throw new Error(id + ': ground nodes lie on the 10 m grid');
   const tiles = new Map();
-  for (const [a, b, rise = 0] of nodes) for (let tx = Math.floor((a - 20) / 1000); tx <= Math.floor((a + 20) / 1000); tx++) for (let tz = Math.floor((b - 20) / 1000); tz <= Math.floor((b + 20) / 1000); tz++) {
+  // A tile t includes both ends of [1000*t - 20, 1000*t + 1020].
+  // At x = 1020, for instance, column 104 of tile 0 still needs the sample.
+  const first = x => Math.ceil((x - 1020) / 1000);
+  const last = x => Math.floor((x + 20) / 1000);
+  for (const [a, b, rise = 0] of nodes) for (let tx = first(a); tx <= last(a); tx++) for (let tz = first(b); tz <= last(b); tz++) {
     const i = a / 10 - tx * 100 + 2, j = b / 10 - tz * 100 + 2, key = tx + ',' + tz;
     if (i < 0 || j < 0 || i > 104 || j > 104) continue;
     tiles.has(key) || tiles.set(key, [tx, tz, []]); tiles.get(key)[2].push([j * 105 + i, rise]);
+  }
+  // The first cell also selects the row to replace and the land/DEM test.
+  // Keep that anchor on an original cell when the extra border comes first.
+  for (const [, , cells] of tiles.values()) {
+    const i = cells.findIndex(([q]) => q % 105 < 104 && q < 104 * 105);
+    if (i > 0) cells.unshift(...cells.splice(i, 1));
   }
   return [...tiles.values()];
 };
@@ -35,10 +45,13 @@ for (const { file, hero, demY, meta, farShapes, treeClear, moreTrees = [], pads 
   if (treeClear) put(tc.circles, treeClear, c => c[3] === treeClear[3] || old && Math.abs(c[0] - old.lat) < 1e-5 && Math.abs(c[1] - old.lon) < 1e-5);
   for (const c of moreTrees) put(tc.circles, c, o => o[3] === c[3]);
   // Level ground: nodes of the 10 m grid [x, z, rise in decimetres], one row for a terrain tile (terracePads in public/app-ext/korea-stream.js).
-  for (const { level, nodes, needsDem = false } of pads) {
+  for (const { level, nodes, needsDem = false, cutOnly = false } of pads) {
+    if (cutOnly && (!needsDem || !Number.isFinite(level))) throw Error(hero.id + ': terrain ceiling needs a surveyed level');
     for (const [tx, tz, cells] of tileCells(nodes, hero.id)) {
       const q = cells[0][0];
-      put(at.cfg.pads, [tx, tz, q, cells.map(([c, rise]) => [c - q, rise]), +needsDem, [], [], level], p => p[0] === tx && p[1] === tz && p[2] === q && p[3].length > 0);
+      const row = [tx, tz, q, cells.map(([c, rise]) => [c - q, rise]), +needsDem, [], [], level];
+      if (cutOnly) row.push([], 1); // no painted cover, constrain high ground only
+      put(at.cfg.pads, row, p => p[0] === tx && p[1] === tz && p[2] === q && p[3].length > 0);
     }
   }
   // lawn: outline in world metres where the data has paving or forest and the photographs show grass.

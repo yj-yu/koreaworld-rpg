@@ -155,4 +155,81 @@ function world({ pay = true, service } = {}) {
     await w.run(1); api.board(b, true); await w.run(12, () => w.paid); assert.equal(w.paid, 1, kind); assert.deepEqual(w.coach, want);
   }
 }
+// Doors can be open for the last passengers to leave. Exercise the B
+// key, automatic pickup, walking into the door and direct boarding.
+function openAtStop(service) {
+  const w = world({ service: () => service }), b = w.bus;
+  b.edge = E[1];
+  b.motion[0] = b.motion[4] = 100;
+  b.servedStop = true;
+  b.doorAt = 0;
+  b._dw = b.motion[2] = 40;
+  return w;
+}
+{
+  let pickup = false;
+  const service = {
+    at: (bus, edge) => edge === bus.edge ? { takes: pickup, drops: true } : null,
+    due: () => [], of: () => null, lost: () => false, last: () => 0
+  };
+  const w = openAtStop(service), { api, bus, st } = w;
+  await w.run(1);
+  assert.equal(api.board(bus), false);
+  api.press();
+  assert.equal(api.armed, true);
+  await w.run(1);
+  assert.equal(api.stepping, null);
+  api.wait(false);
+  const [x, z] = doorPoint(bus, 0, 1.7);
+  st.pos.set(x, 10.1, z);
+  globalThis.__game.velVec.set(0, 0, -1.4);
+  await w.step();
+  assert.equal(api.stepping, null);
+  assert.equal(w.paid, 0);
+  pickup = true;
+  await w.step();
+  assert.equal(api.stepping, bus);
+  assert(await w.run(8, () => w.rider));
+  assert.equal(w.paid, 1);
+}
+{
+  let pickup = true;
+  const w = openAtStop({ at: () => ({ takes: pickup }), due: () => [] });
+  await w.run(1);
+  w.api.press();
+  assert.equal(w.api.stepping, w.bus);
+  pickup = false;
+  assert(await w.run(12, () => !w.api.stepping), 'leave the door after a route change');
+  assert.equal(w.rider, null);
+  assert.equal(w.paid, 0, 'a terminal arrival cannot charge a fare');
+}
+{
+  // A destination remains selected while the roadside route list reloads.
+  const w = openAtStop({ wish: '부산서부', goesTo: () => assert.fail('missing route'), due: () => [] });
+  w.bus.kind = 'coach';
+  w.bus.krt = 7;
+  await w.run(1);
+  w.api.press();
+  await w.step();
+  assert.equal(w.api.stepping, null);
+  assert.equal(w.paid, 0);
+}
+{
+  const w = world();
+  assert(await w.run(3, () => w.api.call));
+  w.api.press();
+  w.st.pos.x += .4;
+  await w.step();
+  assert(w.api.armed, 'tiny position adjustments preserve the wait');
+  w.st.pos.x += 2;
+  await w.step();
+  assert(!w.api.armed, 'walking away without holding a keyboard key cancels pickup');
+  w.api.wait();
+  w.st.pos.x += 500;
+  await w.step();
+  assert(!w.api.armed);
+  assert.equal(w.api.stop, null);
+  assert.equal(w.api.call, null);
+  assert.equal(w.bus.way, null, 'a distant bus resumes its route after teleportation');
+}
 console.log('bus boarding ok');

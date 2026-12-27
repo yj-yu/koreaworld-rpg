@@ -108,10 +108,9 @@ const cd = createCityDiscovery({ toast() {}, toXZ, G });
 const oct5 = Date.UTC(2026, 9, 5, 3);
 assert.equal(cd.checkFestStalls(jf.x, jf.z, oct5), null, 'waits for the road collision grid');
 ready = true;
-const st = cd.checkFestStalls(jf.x, jf.z, oct5), grp = scene.getObjectByName('journey-festival-stalls');
-assert.ok(st && grp && kinds > 0, 'built once the grid is ready, asking the collider');
-const m4 = new THREE.Matrix4(), v = new THREE.Vector3(), cz = [];
-for (let i = 0; i < grp.children[0].count; i++) { grp.children[0].getMatrixAt(i, m4); v.setFromMatrixPosition(m4); cz.push(v.z - RD.z); }
+const st = cd.checkFestStalls(jf.x, jf.z, oct5); await st?.up.ready; const up = scene.userData.streetStalls?.field.rows;
+assert.ok(st && up?.length && kinds > 0, 'built once the grid is ready, asking the collider');
+const cz = up.map(q => q.z - RD.z);
 assert.equal(cz.length, STALL_MAX);
 // 길 남쪽 9 m 는 차도 판(kindAt 1): 그쪽 노점은 그 판 밖(+ 깊이 반 + 여유)
 for (const d of cz) assert.ok(d > 0 ? d >= 2.9 + ROAD_CLEAR + STALL_D / 2 : d <= -apron - STALL_D / 2, 'clear of the collider carriageway: ' + d.toFixed(2));

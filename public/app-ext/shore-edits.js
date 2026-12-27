@@ -1,7 +1,9 @@
 // Shore outlines that the online map tiles do not carry, for the terrain of korea-stream.js.
 //   Map tiles have natural=beach and natural=sand but no natural=shingle: a pebble beach came out as grass (Hakdong, 2026-12-27).
 //   Buildings and roads pull the land 25 to 30 m out into the sea. Right for quays, wrong for what stands on piles over the water.
+//   The woods close behind some beaches are pines (coast-pines.js).
 // Outlines [longitude, latitude]. Pure data and tests, also used in node.
+export { coastPines } from './coast-pines.js';
 const X = lon => (lon - 126.978) * 88237.38, Z = lat => (37.5665 - lat) * 110950;
 const shape = P => {
   const pts = new Float32Array(P.flatMap(([a, b]) => [X(a), Z(b)])), o = { pts, x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };

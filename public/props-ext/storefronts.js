@@ -14,7 +14,7 @@ import { front, writer } from './storefront-kit.js';
 export const DISTRICTS = [
   { files: ['sharosu', 'station-back', 'gwanak-west', 'north', 'nakseongdae'], box: [-2760, -1480, 9120, 9960], tiles: [-6, -3, 18, 19] },
   { files: ['hongdae-red-road', 'hongdae-station', 'hongdae-club'], box: [-5300, -4400, 850, 2250], tiles: [-11, -9, 1, 4] },
-  { files: ['jongno-nakwon', 'jongno-insadong', 'jongno-donhwamun', 'jongno-avenue'], box: [380, 1400, -1250, -150], tiles: [0, 2, -3, -1] },
+  { files: ['jongno-nakwon', 'jongno-insadong', 'jongno-donhwamun', 'jongno-avenue', 'jongno-euljiro'], box: [380, 2060, -1250, 330], tiles: [0, 4, -3, 0] },
 ];
 export const FILES = DISTRICTS.flatMap(d => d.files);
 export const RANGE = 95, NEAR = 34, MID = 62, STEP = 7, LIMIT = 19500, LOW = 9000;
@@ -49,8 +49,8 @@ else if(sfC<2.5){
  c*=(.78+.36*g)*(.82+.34*grain);c*=1.-.7*LN(abs(x)-b*.5,.004,fa);sfR=.7;}
 else if(sfC<3.5){
  float r=floor(q.y/.067),k=(q.x+mod(r,2.)*.1)/.2;vec2 e=vec2((fract(k)-.5)*.2,(fract(q.y/.067)-.5)*.067);float g=sfH(floor(k)+r*17.);
- float j=max(LN(abs(e.x)-.1,.005,fa),LN(abs(e.y)-.0335,.005,fa));c=mix(c*(.72+.5*g),vec3(.42,.39,.35),j*.8);sfR=.9;}
-else if(sfC<4.5){vec2 t=q/.1,e=(fract(t)-.5)*.1;float j=max(LN(abs(e.x)-.05,.003,fa),LN(abs(e.y)-.05,.003,fa));c*=.93+.12*sfH(floor(t.x)+floor(t.y)*31.);c=mix(c,vec3(.36,.35,.33),j*.75);sfR=.22;}
+ float j=max(LN(abs(e.x)-.1,.005,fa),LN(abs(e.y)-.0335,.005,fa));c=mix(c*(.72+.5*g),vec3(.42,.39,.35),j*.8);c*=1.-.35*smoothstep(.7,0.,q.y)*blot;sfR=.9;}
+else if(sfC<4.5){vec2 t=q/.1,e=(fract(t)-.5)*.1;float j=max(LN(abs(e.x)-.05,.003,fa),LN(abs(e.y)-.05,.003,fa));c*=.93+.12*sfH(floor(t.x)+floor(t.y)*31.);c=mix(c,vec3(.36,.35,.33),j*.75);c*=1.-.3*smoothstep(.6,0.,q.y)*blot;sfR=.22;}
 else if(sfC<5.5){float s=sin(q.x*78.);c*=1.+.28*s*(1.-smoothstep(.012,.04,fw.x));c=mix(c,vec3(.23,.1,.05),.35*smoothstep(.62,.9,sfN(q*vec2(3.,1.2)+sfS)));sfR=.5;}
 else if(sfC<6.5){sfR=.07;sfGlow=.55;}
 else if(sfC<7.5){float s=smoothstep(-.5-fw.x*4.,.5+fw.x*4.,sin(q.x*13.)*2.);c=mix(c,vec3(.72,.69,.62),s);c*=.9+.14*blot;sfR=.9;sfGlow=.06;}
@@ -87,7 +87,7 @@ if(sfC>8.5&&sfC<9.5)totalEmissiveRadiance+=diffuseColor.rgb*(.25+uSfN*2.6);
 else if(sfC>5.5&&sfC<6.5)totalEmissiveRadiance+=uSfN*vec3(.30,.17,.07)*(.35+.65*sfN(q*vec2(2.3,1.4)+sfS));
 else totalEmissiveRadiance+=uSfN*diffuseColor.rgb*vec3(1.,.86,.68)*(.10+sfGlow);`);
   };
-  m.customProgramCacheKey = () => 'storefronts-2';
+  m.customProgramCacheKey = () => 'storefronts-3';
   return m;
 }
 
@@ -99,6 +99,8 @@ export function createStorefronts({ THREE }, scene) {
   const slot = (x, z) => Math.round(x / 2) + ',' + Math.round(z / 2);
   function changed() { rev++; for (const f of listeners) f(); }
   const stats = globalThis.__storefronts = {
+    // The fronts of the bays of the wall whose middle is (x, z), as in the data. null until the files of this district have come.
+    get ready() { return !!find; }, wallAt: (x, z, nx, nz) => find?.(x, z, nx, nz)?.bays || null,
     bays: 0, total: 0, triangles: 0, longest: 0, get rev() { return rev + (this.guest?.rev || 0); }, // guest: { rev, at(x, z) }, bays that another module fits out (motels.js)
     // Does the bay whose middle is near (x, z) have a front of its own?
     owns(x, z) { for (const a of [0, -1, 1]) for (const b of [0, -1, 1]) for (const p of known.get(Math.round(x / 2) + a + ',' + (Math.round(z / 2) + b)) || []) if (Math.hypot(p[0] - x, p[1] - z) < p[2] * .5) return true; return !!this.guest?.at(x, z); },

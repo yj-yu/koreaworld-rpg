@@ -43,5 +43,4 @@ s.flat(tower, ty + th, { rim: 1.2, trim: '#e6ddc4' });
 s.walls(wind(tower), ty, (L, i) => { if (L < 40) return; for (const x of [-L * .5 + 7.5, 0, L * .5 - 7.5]) { s.box(x, 7, .9, 3.4, th + 1, 1.6, '#a9bcc2', { skip: 'b', vary: .03 }); } });
 s.at(...(([x, z]) => [x, ty + th, z])(P([[188, 374]])[0]), -Math.atan2(95, 24), () => { for (const [x, w, h] of [[0, 24, 6.6], [-31, 15, 4.4], [31, 15, 4.4]]) { s.box(x, 0, 0, w, h, 14, '#d6cbad', { lo: .8 }); s.box(x, h - 1.2, 0, w + .6, h, 14.6, '#b9ae90', { bottom: true }); } });
 const annex = P([[193.9, 334.3], [200.4, 333.1], [201.6, 340.4], [217.1, 343.8], [219.2, 351], [203.6, 353.8], [194, 346]]); s.block(annex, { y: 1, skirt: 12, h: 11, ground: 5, floor: 5, wall: white, style: 'band', bay: 6, lit: .2, short: 6 }); s.flat(annex, 12);
-s.lift([-37, 40], [-190, 170], ground, { pylons: 4, seats: 12, stripe: blue });
 await s.save(); console.log(JSON.stringify(s.colliders()));

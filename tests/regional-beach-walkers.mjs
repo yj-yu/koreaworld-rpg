@@ -61,10 +61,10 @@ if (!process.argv[2]) {
   console.log('[PASS] 2. people (placed, within 80 m, on the promenade): ' + JSON.stringify(out));
   for (const [id, lat, lon] of [['sokcho', 38.18882, 128.60498], ['songjeong', 35.17786, 129.19831]]) {
     const result = observe(id, lat, lon);
-    // Sokcho holds 3 to 8 people within 80 m in one evening minute and 3.6 to 5.9 over both evenings (ten runs, 2026-12-23).
-    // The old check, 4 in each six second sample, passed or failed by which people happened to be strolling past.
+    // Sokcho holds 1.9 to 3.8 people within 80 m in one evening minute and 2.4 to 3.6 over both evenings (twelve runs, 2026-12-27).
+    // It was about 5 until PR 1957 lowered the estimated buildings of Gangwon: fewer residents live by the beach, so fewer stroll there.
     const evenings = [result['3 20'], result['5 20']], near = (evenings[0].mean80 + evenings[1].mean80) / 2;
-    assert.ok(near >= 3, `${id}: ${near.toFixed(2)} within 80 m over two evenings`);
+    assert.ok(near >= 2, `${id}: ${near.toFixed(2)} within 80 m over two evenings`);
     for (const { prom } of evenings) assert.ok(prom >= 4, `${id}: ${prom} on promenade chains`);
     console.log(`[PASS] 3. ${id}: ${near.toFixed(2)} within 80 m over two evenings, ${evenings.map(e => e.prom).join(' and ')} on promenade chains`);
   }

@@ -73,7 +73,8 @@ export function custodyRoom(THREE) {
   const shut = [DOOR[0], BAR - .05, DOOR[1], BAR + .05], solid = [
     [x0, BAR - .05, DOOR[0], BAR + .05], [DOOR[1], BAR - .05, -x0, BAR + .05], [-cw / 2 - .06, z0, -cw / 2 + .06, BAR], [cw / 2 - .06, z0, cw / 2 + .06, BAR], shut,
     [-1.55, z0, -.62, z0 + .72], [.5, z0, 1.6, z0 + 1.13], [0, z0, .35, z0 + .34], DESK, LOCK, [-x0 - .54, .3, -x0, 2.3], [.92, -z0 - .36, 1.28, -z0]];
-  const room = { group, W, D, H, solid, door: [EXIT, -z0],
+  const cage = solid.slice(0, 4);
+  const room = { group, W, D, H, solid, door: [EXIT, -z0], bars: () => solid.includes(shut) ? [...cage, shut] : cage,
     /** 플레이어 방 문: 0 닫힘 ~ 1 열림(바깥으로). 닫혀 있을 때만 막힌다 */
     swing(k) { door.rotation.y = -1.75 * k * k * (3 - 2 * k); const i = solid.indexOf(shut); if (k > .3 && i >= 0) solid.splice(i, 1); else if (k <= .3 && i < 0) solid.push(shut); },
     dispose() { for (const o of own) o.dispose(); } };

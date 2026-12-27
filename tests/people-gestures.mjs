@@ -51,6 +51,21 @@ for (const [i, p] of people.entries()) {
   const foot = () => where(p, 'Foot.L'); run('phone'); const f0 = foot(); run('talk_both'); assert.ok(dist(f0, foot()) < .02, 'feet slide while the hands talk');
 }
 
+// chest compressions: both hands on the breastbone, arms nearly straight, shoulders over the hands, and the press goes as deep as it is said to
+for (const [i, p] of people.entries()) {
+  if (p.name === 'child') continue; const z = p.marks.size, at0 = [0, .22, .40 * z], press = k => { actors[i].apply({ clip: 'stand', phase: .3 }, [at('compress', 1, { arg: { p: at0, k } })]); sound(p, 'compress'); return ['L', 'R'].map(s => ({ hand: where(p, `Middle1.${s}`), wrist: where(p, `Wrist.${s}`), elbow: where(p, `LowerArm.${s}`), shoulder: where(p, `UpperArm.${s}`), knee: where(p, `LowerLeg.${s}`) })); };
+  const up = press(0), low = press(1); for (const [j, a] of up.entries()) {
+    assert.ok(Math.hypot(a.hand[0], a.hand[2] - at0[2]) < .11, `the ${p.name} presses beside the breastbone`); assert.ok(Math.abs(a.wrist[1] - low[j].wrist[1] - .055) < .02, `the ${p.name} presses ${(a.wrist[1] - low[j].wrist[1]).toFixed(3)} m`);
+    assert.ok(dist(a.shoulder, a.wrist) > .88 * (dist(a.shoulder, a.elbow) + dist(a.elbow, a.wrist)), `the ${p.name} bends the arms`); assert.ok(Math.abs(a.shoulder[2] - a.wrist[2]) < .22, `the shoulders of the ${p.name} are not over the hands`); assert.ok(a.knee[1] < .16, 'kneels'); }
+}
+
+// somebody on a seat covers their head without sinking through it, from a sitting clip as well as from a standing one (seats whose scene poses the body)
+for (const [i, p] of people.entries()) {
+  const hips = (clip, arg) => { actors[i].apply({ clip, phase: .3 }, arg ? [at('cover_head', 1, { side: 'R', arg })] : []); return where(p, 'Hips')[1]; }, seat = hips('sit'), high = hips('stand');
+  assert.ok(seat < high * .75, `the ${p.name} does not sit`); assert.ok(Math.abs(hips('sit', { sit: true }) - seat) < .02, `the ${p.name} sinks through the seat`);
+  assert.ok(hips('stand', { sit: true }) < high * .75, `the ${p.name} stands up on the seat`);
+}
+
 // 4. hands never jump between frames while an actor starts, changes and stops gestures
 { // a blow counts no further than the drawn arm goes: hand to body centre, plus knuckles and the other one's chest (.17) and one small step (life/blow.js)
   const p = people.find(p => p.name === 'man'), poser = createPoser(bank, p), far = (n, side, arg) => { let b = 0; for (let t = 0; t < .7; t += 1 / 60) { poser.apply({ clip: 'stand', phase: .3 }, [at(n, t, { side, arg })]); for (const k in p.bones) if (/^(Middle|Index|Wrist)/.test(k) && k.endsWith('.' + side)) { const v = where(p, k); if (v[2] > 0) b = Math.max(b, Math.hypot(v[0], v[2])); } } return b; };

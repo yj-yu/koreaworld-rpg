@@ -36,4 +36,13 @@ assert.ok(snaps <= 1, `${snaps} cars turned round within a frame (14 before)`);
 assert.ok(took.length >= 5 && took[took.length >> 1] < 9, `${took.length} turns, median ${took[took.length >> 1]?.toFixed(1)} s`);
 assert.ok(!T.alleys.list.some(e => { const P = e.pts, n = P.length; return n > 4 && Math.hypot(P[n - 2] - P[n - 4], P[n - 1] - P[n - 3]) < 6 && (P[n - 2] - P[n - 4]) * (P[n - 4] - P[n - 6]) + (P[n - 1] - P[n - 3]) * (P[n - 3] - P[n - 5]) < 0; }), 'no alley folds back on itself at its end');
 console.log(`[PASS] ${took.length} turns in 60 s, median ${took[took.length >> 1].toFixed(1)} s, ${snaps} snaps, ${S.crossed} went on across a split junction`);
+
+// 3. 플레이어가 탄 차도 돈다: 뒷자리의 플레이어를 앞을 막은 사람으로 보면 영영 섰다 (탄 택시가 목적지 앞에서 멈춘 일)
+let rode = 0;
+for (let i = 0; i < 30 * 60 && rode < 3; i++) {
+  run(1); const a = T.agents.find(q => q.active && q.yard?.by === 'turn' && q.len < 7 && q.yard.i < 3); if (!a) continue;
+  const Y = a.yard, m = a.motion; let n = 0; for (; a.yard === Y && n < 30 * 40; n++) { st.pos.set(m[4] - m[7] * .9 - m[8] * .4, m[5], m[6] - m[8] * .9 + m[7] * .4); run(1); if (n % 30 === 0) await tick(1); }
+  assert.ok(a.yard !== Y, `${a.kind} with the player aboard stands in its turn`); rode++;
+}
+assert.ok(rode, 'a car turned with the player aboard'); console.log(`[PASS] ${rode} cars turned with the player aboard`);
 process.exit(0);

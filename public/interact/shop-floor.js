@@ -3,7 +3,8 @@
 // Rooms may give exact anchors, all of them optional and in room space:
 //   room.till    { x, y, z, yaw }   the customer display or card reader on the counter, yaw: the way its screen looks
 //   room.machine { x, z, yaw, y }   where a barista stands at the coffee machine, heading, and the height of the work
-//   room.shelves [[x, z, yaw], ...] where a customer stands in front of a shelf and the way they look at it. A point
+//   room.shelves [[x, z, yaw, what], ...] (what: optional, a desk of a ski house)
+//                                   where a customer stands in front of a shelf and the way they look at it. A point
 //                                   inside the furniture is taken as the shelf itself, with yaw the way its face looks
 const { hypot, abs, sin, cos, atan2, PI, min, max } = Math;
 export const TOP = 1.05; // counter top in metres when the room does not say
@@ -45,11 +46,11 @@ export function staffOnly(F, x, z) {
 
 // Where people look at goods: { x, z, yaw, at: [x, y, z] of something on the shelf }
 export function standsOf(room) {
-  const out = [], add = (x, z, yaw, d = .5) => {
+  const out = [], add = (x, z, yaw, d = .5, what) => {
     if (blocked(room, x, z, .22) || hypot(x - room.door[0], z - room.door[1]) < 1.1 || room.counter?.length && hypot(x - room.counter[0], z - room.counter[1]) < 1.1 || out.some(o => hypot(o.x - x, o.z - z) < .7)) return;
-    out.push({ x, z, yaw, at: [x + sin(yaw) * (d + .08), 1.12, z + cos(yaw) * (d + .08)] });
+    out.push({ x, z, yaw, what, at: [x + sin(yaw) * (d + .08), 1.12, z + cos(yaw) * (d + .08)] });
   };
-  if (room.shelves?.length) { for (const [x, z, yaw] of room.shelves) blocked(room, x, z, 0) ? add(x + sin(yaw) * .55, z + cos(yaw) * .55, yaw + PI) : add(x, z, yaw); return out; }
+  if (room.shelves?.length) { for (const [x, z, yaw, what] of room.shelves) blocked(room, x, z, 0) ? add(x + sin(yaw) * .55, z + cos(yaw) * .55, yaw + PI, .5, what) : add(x, z, yaw, .5, what); return out; }
   const boxes = new Set();
   for (const [x, z, kind] of room.spots || []) if (kind === 'shelf') { const f = faceOf(room, x, z); if (f) { add(x, z, f.yaw, f.d); boxes.add(f.box); } }
   // along both long sides of the same shelves, a step apart

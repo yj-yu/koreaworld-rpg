@@ -28,10 +28,18 @@ const n = (f, m) => ({ f, m }), AIRPORT = {
   'air-shop': n({ wear: ['slacks #1f2126', 'blouse #f3f1ec', 'blazer *'], shoes: 'flats #1c1d20', props: ['name-tag #d9c07a'] }, { wear: ['slacks #1f2126', 'shirt-tie #f3f1ec', 'blazer *'], shoes: 'derby #1c1d20', props: ['name-tag #d9c07a'] }),
   'air-clean': n({ wear: ['slacks #3b4a55', 'shirt-short *'], shoes: 'sneakers #e3e3df', props: ['apron #3b4a55', 'cap #3b4a55'] }),
   'air-crew': n({ wear: ['skirt-knee #26304a', 'blouse #f3f1ec', 'blazer #26304a'], shoes: 'pumps #1c1d20', props: ['neckerchief #7fb3c9', 'name-tag #d9c07a'] }, { wear: ['slacks #1d2333', 'shirt-tie #f3f1ec', 'blazer #1d2333'], shoes: 'derby #1c1d20', props: ['duty-cap #1d2333', 'name-tag #d9c07a'] }),
+  // a ski house: the ticket desk in fleece, rental and guides in the jacket of the resort. Every resort has its own; this is a plain one (estimate)
+  'ski-desk': n({ wear: ['slacks #23262d', 'shirt #f3f1ec', 'fleece *'], shoes: 'sneakers #2a2c30', props: ['name-tag #f0f0ec'] }),
+  'ski-rent': n({ wear: ['cargo #24272d', 'sweater #d9d8d3', 'puffer-light *'], shoes: 'winter-boots #24262a', props: ['name-tag #f0f0ec'] }),
+  'ski-guide': n({ wear: ['cargo #24272d', 'sweater #d9d8d3', 'puffer *'], shoes: 'winter-boots #24262a', props: ['name-tag #f0f0ec', 'radio #17181b'] }),
 };
+// Guests of a ski house keep their snow clothes on indoors: a padded jacket, wide trousers, boots. Colours are a guess at an ordinary day.
+const SNOW = { over: ['#26292e', '#d9d7d0', '#2c3a52', '#8f3a36', '#6d7378', '#3f6f8a', '#26292e', '#b98f45', '#4d6654', '#c9a0a6', '#5b5268'], legs: ['#22252b', '#2f3a4e', '#d8d6cf', '#4a4d52', '#5d5a44'] };
+const snowWear = id => { const q = seedOf('snow:' + id) >>> 0, at = (l, k) => l[(q >>> k) % l.length]; return { gear: { outfit: { wear: ['cargo ' + at(SNOW.legs, 3), 'sweater #cfcdc6', 'puffer ' + at(SNOW.over, 8)], shoes: 'winter-boots ' + at(['#2a2c30', '#e4e2dc', '#6b6f76'], 14), props: (q >>> 18) % 3 ? ['beanie ' + at(SNOW.over, 21)] : [] } } }; };
 const SLIPPERS = ['#8a8d90', '#4a5568', '#b8a78e', '#5f5148'];
 const indoors = () => { const a = air(); return a.season === 'w' ? { season: 'm', temp: 16 } : { ...a, wet: false }; };
 export function dressFor(a) {
+  if (!a.duty && a.sport === 'snow') return snowWear(a.npc?.uuid || a.id || '');
   if (!a.duty) return { ...(a.inside ? indoors() : air()), job: a.arch?.split('-')[1] };          // coats come off indoors
   const c = a.avatar?.colors?.top || '#3f4a55', white = WHITE.test(a.duty), chest = [['name']]; if (!white && APRON.test(a.duty)) chest.unshift(['apron', c]);
   if (a.duty === true) return { gear: { chest }, dye: { top: c, legs: '#23262d', feet: '#1c1d20' } };          // airports: a uniform shirt in the colour of the desk
@@ -112,10 +120,10 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
   const aside = (e, a) => (turn + e.turn) % (e.body.seen ? 2 : REST) !== 0 && e.body.ready && e.body.row < 0 && e.body.distance > (e.body.seen ? SMALL : ASIDE) && !e.deep && !a.deep && a.activity !== 'dog_walk';
 
   // A room without people of its own still has to be drawn for the friends in it (online/place.js). The street's citizens are put away meanwhile.
-  const NOBODIES = [], company = () => friends().length ? here() : null;
+  const NOBODIES = [], company = () => friends().length ? here() : null; let lobby = null; // a station where only other players may be
   // One frame of the listed citizens. finish() has to follow before the scene is drawn.
   function step(dt, all, speaker) {
-    if (off || !levels) return; clock += dt; turn++; if (stage.guest) return hideAll(); /* a stay room stands on the street: nobody walking there shows inside */ const inn = all[0]?.guestScene ? null : company(); if (inn) all = NOBODIES; stage.room(all[0]?.guestScene || inn?.scene || scene, all[0]?.guestLayer ?? inn?.layer);
+    if (off || !levels) return; clock += dt; turn++; if (stage.guest) return hideAll(); /* a stay room stands on the street: nobody walking there shows inside */ const inn = all[0]?.guestScene ? null : company(); if (inn) all = NOBODIES; stage.room(all[0]?.guestScene || inn?.scene || lobby || scene, all[0]?.guestLayer ?? inn?.layer);
     for (const e of cast.values()) e.listed = false; shown = 0; stage.dogs.begin();
     for (const a of all) {
       if (!a.npc?.uuid || a.ab || !Number.isFinite(a._gy)) continue; const id = a.npc.uuid; let e = cast.get(id), same = false;
@@ -149,7 +157,7 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
     stage.dogs.end();
     for (const [id, e] of cast) if (!e.listed) { const b = e.body; if (b.visible && b.ready && b.seen && b.distance > NEAR && (e.k -= dt / OUT) > .02) { gone(e); fade(e); } else rest(e); if (clock - e.at > KEEP) leave(id, e); }
   }
-  function hideAll() { for (const e of cast.values()) rest(e); shown = 0; stage?.dogs.begin(); stage?.dogs.end(); const inn = company(); stage?.room(stage.guest || inn?.scene || scene, inn?.layer); }
+  function hideAll() { for (const e of cast.values()) rest(e); shown = 0; stage?.dogs.begin(); stage?.dogs.end(); const inn = company(); stage?.room(stage.guest || inn?.scene || lobby || scene, inn?.layer); }
   function dispose() { off = true; if (stage?.makeRoom === makeRoom) stage.makeRoom = null; riders?.dispose(); if (levels) for (const [id, e] of cast) leave(id, e); }
-  return { step, set soft(k) { soft = k; }, finish: () => { if (stage && !off) { riders?.step(); stage.finish(); } }, hideAll, dispose, ready, ownShade: true, get levels() { return levels; }, get busy() { return !levels || levels.pending > 0; }, get count() { return shown; }, get built() { return cast.size; } };
+  return { step, set soft(k) { soft = k; }, set lobby(o) { lobby = o; }, set beside(o) { if (stage) stage.beside = o; }, finish: () => { if (stage && !off) { riders?.step(); stage.finish(); } }, hideAll, dispose, ready, ownShade: true, get levels() { return levels; }, get busy() { return !levels || levels.pending > 0; }, get count() { return shown; }, get built() { return cast.size; } };
 }
