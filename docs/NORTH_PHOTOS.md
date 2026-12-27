@@ -997,6 +997,17 @@ The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
 
+<a id="kwangryangman"></a>
+
+### 광량만염전 / Kwangryangman Salt Pans
+
+- [광량만염전 지명](https://www.geonames.org/1883580)과 [남포 지역 제염소 자료](https://nkinfo.unikorea.go.kr/nkp/search/search.do?query=%EA%B4%91%EB%9F%89%EB%A7%8C)를 확인했다. [51번 도로](https://www.openstreetmap.org/way/120273588)의 두 다리 사이에서 북동쪽을 바라본다. 2025년 9월과 2026년 5월 영상에 반복해서 보이는 구획과 밝은 점의 방향을 큰 둑의 기준으로 삼았다. 이 점들이 창고인지 소금 더미인지는 영상만으로 구분하기 어렵다.
+- [남포 근처에서 본 전봇대](https://www.flickr.com/photos/zaruka/3963767899/)와 [염전 전경](https://www.flickr.com/photos/32681890%40N06/8079857777/), [물길을 사이에 두고 모아 놓은 소금](https://www.flickr.com/photos/mytripsmypics/26018185448/), [다른 각도에서 본 나무 기둥과 작업 도구](https://www.flickr.com/photos/mytripsmypics/54644440897/)를 참고했다. 이 사진들의 촬영 위치가 게임 속 구획과 일치하는지는 확인하지 못했다. 작은 둑과 물길의 간격, 수문과 도구의 모양, 물 깊이와 소금 더미 수는 추정했다.
+- The [place record](https://www.geonames.org/1883580) identifies the salt works. The path starts between two bridges on [road 51](https://www.openstreetmap.org/way/120273588). The orientation of the large banks follows the visible subdivision of the pans and a row of light marks in two satellite views. The marks alone do not establish whether they are roofs or heaps.
+- Photographs near Nampho show [electric poles](https://www.flickr.com/photos/zaruka/3963767899/), [tidal flats divided into ponds](https://www.flickr.com/photos/32681890%40N06/8079857777/), [paired heaps](https://www.flickr.com/photos/mytripsmypics/26018185448/) and [wooden frames by a channel](https://www.flickr.com/photos/mytripsmypics/54644440897/). The exact plots in those photographs are unconfirmed. The smaller banks, depth of the pools, number of heaps, tools and sluices are estimates.
+
+Copernicus Sentinel-2 L2A, 10 m, 2025-09-21 `S2C_51SXD_20250921_0_L2A` and 2026-05-04 `S2B_51SXD_20260504_0_L2A`.
+
 <a id="haeju-hotel"></a>
 
 ### 해주려관과 광장 / Haeju Hotel and the square

@@ -132,6 +132,9 @@ for (const f of walk('public/app-ext')) {
     const kit=await import('../public/app-ext/north-moorings.js');
     assert.equal(typeof kit.rod, 'function');
     assert.equal(typeof kit.ring, 'function');
+  } else if (f === 'public/app-ext/north-salt-pans.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-salt-bed.js', './north-moorings.js']);
+    assert.equal(typeof (await import('../public/app-ext/north-salt-bed.js')).evaporationBeds, 'function');
   } else if (f === 'public/app-ext/north-parked-bike.js') {
     assert.deepEqual(imps, ['./north-moorings.js']);
   } else if (f === 'public/app-ext/north-rajin-yards.js' || f === 'public/app-ext/north-haeju-square.js') {
@@ -160,9 +163,9 @@ for (const f of walk('public/app-ext')) {
     for (const p of imps) assert.ok(fs.existsSync(new URL('../public/app-ext/' + p, import.meta.url)));
   } else if (f === 'public/app-ext/north-world.js' || f === 'public/app-ext/north-homes.js') {
     // Both the optional map and its road worker share the bridge grades.
-    // Only the map reads the lakebed, on entry to a single tile.
+    // The map reads the lakebed and salt pans on entry to their individual tiles.
     assert.deepEqual(imps, f.endsWith('north-world.js')
-      ? ['./north-spans.js', './north-chongjin-lakebed.js'] : ['./north-spans.js']);
+      ? ['./north-spans.js', './north-chongjin-lakebed.js', './north-salt-bed.js'] : ['./north-spans.js']);
     for (const p of imps) assert.ok(fs.existsSync(new URL('../public/app-ext/' + p, import.meta.url)));
   } else if (f === 'public/app-ext/north-places.js' || f === 'public/app-ext/north-songdowon-aquarium.js') {
     // The aquarium and Kaeson share moving ranges, with separate paint.

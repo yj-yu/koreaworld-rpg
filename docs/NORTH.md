@@ -853,6 +853,14 @@ At **Inpung Health Complex, Kanggye**, step through the break in the white raili
 
 The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors can walk as far as the entrance doors. The backs of the wings, their connections, the heights and the dimensions of the stairs are estimates.
 
+### 광량만염전 / Kwangryangman Salt Pans
+
+**광량만염전**을 찾으면 남포시 온천군의 51번 도로에서 염전으로 들어서는 흙길이 나온다. 전봇대 옆의 소금밀개와 양동이를 지나 첫 가로둑에서 오른쪽으로 꺾는다. 붉은 손잡이가 달린 수문 너머로 물길이 이어진다. 양쪽에 모아 둔 소금과 둑 위의 나무 기둥을 볼 수 있다.
+
+Search for **Kwangryangman Salt Pans** by road 51 in Onchon, Nampho. Pass the wooden scraper and bucket at the first pole, then turn right on the first cross bank. Look beyond the sluice with the red wheel for white heaps along both sides of a narrow channel.
+
+[사진과 위치 자료 / Photographs and location](NORTH_PHOTOS.md#kwangryangman)
+
 ### 해주려관 / Haeju Hotel
 
 **해주려관**을 검색하면 광장에서 건물을 바라본다. 지붕 글자 뒤로 한 층 높은 부분이 보인다. 유리 계단실에서부터 빗물관과 실외기를 따라 걷다 보면 낮은 차양과 세 현관이 나온다. 경사진 광장 쪽에서는 계단 왼쪽에 드러난 단이 오른쪽보다 많다. 광장에는 붉은 보도블록과 회색 차도가 교차한다. 검고 흰 경계석을 따라가면 자전거와 신문 게시대가 보인다. 저녁이면 광장에 가로등 네 개가 켜진다.

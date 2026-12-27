@@ -74,6 +74,11 @@ export const chongbongWalk={x:118470.530,z:-469667.173,angle:9.2,y:1355,lat:41.7
 // through the opening, from the car parks towards the bay.
 export const haeanGate={x:293284,z:-518945.316,angle:-6.649,y:2.532,
   clear:[[0,0,32.4,11.2],[2.1,49.25,30.5,88.51]]};
+// Bend on road 51 (w120273588), between the two crossings. Local x
+// follows the lane towards the south-east, the pans are on its left.
+export const saltPans={x:-153509.95,z:-138718.42,angle:39.034846,clear:[
+  [4,-124,276,186],[-40.62,-22,7.42,33]
+]};
 // Surveyed outline of Haeju Hotel, w1024098227. Keep the steps on the
 // axis of the packed front edge, to line up with the worker's canopy.
 export const hotelSteps={x:-112124.05078125,z:-52712.599609375,angle:-72.834684182,y:57.112,lat:38.042};
@@ -774,6 +779,11 @@ function terrainReader(tile, bank, grade) {
       lakebed(n,heights,cover,wet,chongjinLake);
       anyWet=true;
     }
+    if(tx===-154&&tz===-139){
+      const {evaporationBeds}=await import('./north-salt-bed.js');
+      evaporationBeds(x0,z0,n,heights,cover,wet,saltPans);
+      anyWet=true;
+    }
     if(tx===-120&&tz===-67){
       farmReach(x0,z0,n,heights,cover,wet);
       anyWet=true;
@@ -1027,7 +1037,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const seomunBank={x:47861.4,z:-260048,angle:-28.58,pads:[[0,0,48,32,10.37,15,0,.044]]};
   const eastBend={x:48800,z:-260620,angle:-48,pads:[[0,0,10,16,11.56,15]]};
   const kiosks=kioskSites.map(p=>({...p,clear:[[0,.19,4.28,3.28]]}));
-  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,chongjinLake,chongbongWalk,ryonphoGardens,bipaPier,shoreYards,rajinLanding,haeanGate,taebong,migok,...kiosks,...cycleLots]);
+  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,chongjinLake,chongbongWalk,ryonphoGardens,bipaPier,shoreYards,rajinLanding,haeanGate,taebong,saltPans,migok,...kiosks,...cycleLots]);
   // Index only explicitly authored platforms and treads. The same four
   // points drive both floor contact and collision, even after rotation.
   const treads = new Map();
@@ -1127,6 +1137,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     jangchon: [38.98696237,125.843229234,311.113,-0.109],
     chongjinLake: [41.781728235,129.803685313,229.481,-.013],
     chongjinBeach: [41.778657303,129.807562452,103.56,-0.112],
+    saltPans: [38.817113517, 125.238010416, 39.034846, -0.044],
     haejuHotel: [38.041500256, 125.707663832, -71.0584, -0.203],
     taebong: [38.042164328, 125.702649755, 14.22, -0.124],
     haeanGate: [42.244025588, 130.301780519, 174.94, -0.135],
@@ -1174,6 +1185,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '장천리 농장마을' ? 'jangchon'
       : name === '청진청년공원 호수' ? 'chongjinLake'
       : name === '청진해수욕장' ? 'chongjinBeach'
+      : name === '광량만염전' ? 'saltPans'
       : name === '해주려관' ? 'haejuHotel'
       : name === '해주 태봉각' ? 'taebong'
       : name === '라진 해안공원' ? 'haeanGate'
@@ -1397,6 +1409,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const beach=streetDisplays([chongjinBeach],'north-beach.js',503);
   const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
+  const saltern=streetDisplays([saltPans],'north-salt-pans.js',558);
   const hotelSquare=streetDisplays([hotelSteps],'north-haeju-square.js',239);
   const hotelEntry=streetDisplays([hotelSteps],'north-haeju-steps.js',264);
   const bookWalk=streetDisplays([taebong],'north-reading-walk.js',222);
@@ -1651,6 +1664,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(loop)work.push(loop);
     const lakeside=lakeGarden.refresh(x,z,collider);
     if(lakeside)work.push(lakeside);
+    const pans=saltern.refresh(x,z,collider);
+    if(pans)work.push(pans);
     const courtyard=hotelSquare.refresh(x,z,collider);
     if(courtyard)work.push(courtyard);
     const doormat=hotelEntry.refresh(x,z,collider);
@@ -1821,6 +1836,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       beach.release();
       track.release();
       lakeGarden.release();
+      saltern.release();
       hotelSquare.release();
       hotelEntry.release();
       bookWalk.release();
