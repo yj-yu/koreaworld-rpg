@@ -972,3 +972,7 @@ The four plots around the junction follow [farm photographs and mapped lanes](NO
 Search for **Kosan Combined Fruit Farm**. Go past the blue walking tractor to the second row of apple trees. When the apples turn red, look for a broad pink hat. In dry weather from 07:00 to 18:00, a worker steadies a basket strap with one hand and checks a low apple with the other. With reduced motion enabled, the hand stays under the apple.
 
 [모자와 작업복, 사과 수확 사진 / Farm clothing and harvest photographs](NORTH_PHOTOS.md#kosan-picking)
+
+나무에 더 다가가면 낮은 가지에서 자란 사과가 보인다. 여름의 연둣빛 껍질과 붉게 익은 사과는 같은 자리에 달린다. 손에 올려 놓은 열매도 꼭지와 짧은 가지로 나무에 이어져 있다.
+
+Closer to the lane, the apples hang on short, forked spurs. The green fruit of summer ripens in place, including the apple resting on the worker's hand.

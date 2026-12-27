@@ -18,6 +18,7 @@ import { createScenery as beach } from '../public/app-ext/north-beach.js';
 import { roadDepth } from '../src/surface-highlights.js';
 import { createScenery as rice } from '../public/app-ext/north-migok.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
+import { createScenery as spurs } from '../public/app-ext/north-apple-spurs.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
 import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-gardens.js';
 import { createScenery as yard } from '../public/app-ext/north-yard.js';
@@ -1338,6 +1339,82 @@ try{
       if(Math.hypot(x+p.x-fx,z+p.z-fz)<.003&&Math.abs(p.y-surfaceAt(fx,fz)-1.842)<.003)fruit++;
     }
     assert.equal(fruit,1);
+    const extra=new T.Scene();
+    const makeSpurs=()=>spurs({T,scene:extra,sites:[kosan]});
+    const crop=makeSpurs(),len=grove.spurs.length;
+    assert.equal(len,180);
+    const order=geometry.index;
+    for(let i=0;i<len;i++){
+      // Compare the model with the centre of its low detail fruit.
+      const [u,h,v]=grove.spurs[i],[ax,az]=point(u,v);
+      const j=order.getX(i*6),p=new T.Vector3().fromBufferAttribute(pts,j);
+      const left=p.clone().lerp(new T.Vector3().fromBufferAttribute(pts,j+1),25/51);
+      left.y=pts.getY(j)+(pts.getY(j+2)-pts.getY(j))*21/48;
+      assert.ok(Math.hypot(x+left.x-ax,z+left.z-az,left.y-h)<.0001);
+      assert.ok(Math.abs(uv.getX(j)*512-388)<.02);
+    }
+    const clean=map.version;
+    crop.watch(grove);
+    await crop.ready;
+    const m=extra.children[0],strip=m.material.map;
+    assert.ok(m.visible&&m.name==='KP Kosan apple spurs');
+    const nr=measure(extra);
+    assert.ok(nr.tris<20000&&nr.bytes<2e6);
+    const cards=len*6;
+    assert.equal(geometry.drawRange.start,cards);
+    assert.equal(geometry.drawRange.count,geometry.index.count-cards);
+    assert.equal(map.version,clean);
+    const red=strip.image.data.slice(),once=strip.version;
+    for(let i=0;i<3;i++)crop.watch(grove);
+    assert.equal(strip.version,once);
+    grove.watch(()=>({k:'summer'}),Date.UTC(2026,6,9));
+    crop.watch(grove);
+    assert.ok(m.visible);
+    assert.notDeepEqual(strip.image.data,red);
+    assert.equal(geometry.drawRange.start,cards);
+    assert.equal(geometry.drawRange.count,winter*3-cards);
+    for(const k of ['bare','spring','autumn']){
+      grove.watch(()=>({k,a:.78}));
+      crop.watch(grove);
+      assert.ok(!m.visible);
+      assert.equal(geometry.drawRange.start,0);
+      assert.equal(geometry.drawRange.count,winter*3);
+    }
+    grove.watch(season);
+    crop.watch(grove);
+    assert.ok(m.visible);
+    assert.deepEqual(strip.image.data,red);
+    crop.watch(null);
+    assert.equal(nr.getReleased(),3);
+    assert.equal(geometry.drawRange.start,0);
+    assert.equal(geometry.drawRange.count,order.count);
+    crop.watch(grove);
+    await crop.ready;
+    assert.equal(extra.children.length,1);
+    crop.dispose();crop.dispose();
+    assert.equal(geometry.drawRange.start,0);
+    assert.equal(extra.children.length,0);
+
+    const work=globalThis.__koopWork;
+    try{
+      let more;
+      globalThis.__koopWork={async run(it){
+        assert.ok(!it.next().done);
+        await new Promise(resolve=>{more=resolve;});
+        assert.ok(it.next().done);
+      }};
+      const slow=makeSpurs();
+      slow.watch(grove);
+      assert.equal(geometry.drawRange.start,0);
+      const ready=slow.ready;
+      slow.dispose();more();await ready;
+      assert.equal(extra.children.length,0);
+      assert.equal(geometry.drawRange.start,0);
+      assert.equal(collider.extra.length,base+67);
+    }finally{
+      if(work===undefined)delete globalThis.__koopWork;else globalThis.__koopWork=work;
+    }
+    console.log('[PASS] Kosan spurs',len,'fruit',nr.tris,'triangles',nr.bytes,'bytes');
     grove.dispose();grove.dispose();
     assert.equal(getReleased(),3);
     assert.equal(scene.children.length,0);

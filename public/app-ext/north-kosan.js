@@ -170,7 +170,7 @@ function sprig({face},x,z,y,t,width,h,art,c=white){
 
 // Closest trees have a round leader and real spurs carrying the fruit.
 // Further up each row use two or three intersecting leafy profiles.
-function tree(kit,x,z,y,rnd,detail){
+function tree(kit,x,z,y,rnd,detail,spurs){
   const w=2.64+rnd()*.58,h=2.62+rnd()*.57;
   const t=rnd()*PI,colours=[0xf3f7ec,white,0xebeada,0xe4f2df];
   const c=colours[floor(4*rnd())],art=rnd()>.5?orchardA:orchardB;
@@ -186,7 +186,10 @@ function tree(kit,x,z,y,rnd,detail){
     for(let j=0;j<3;j++){
       const ax=u+cos(a+j*1.97)*.213,az=v+sin(a+j*1.97)*.213;
       const s=.136+rnd()*.054;
-      sprig(kit,ax,az,b+.196+rnd()*.205,a+1.24+j*.48,s,s,fruit);
+      const low=b+.196+rnd()*.205,t=a+1.24+j*.48;
+      // The centre of the painted apple is at (413,137) in the sheet.
+      // Record it once so the near model follows the tree generator.
+      spurs.push([ax-s*cos(t)/102,low+s*21/48,az-s*sin(t)/102,s,t,u,b+.34,v]);
     }
   }
 }
@@ -204,7 +207,7 @@ function stake(kit,x,z,y,close){
 
 // Keep all four mouths of the junction open. Cut the beds back a
 // little further at the corner where the hand tractor turns in.
-function row(kit,level,f,g,j,rnd,bounds){
+function row(kit,level,f,g,j,rnd,bounds,spurs){
   const x=f*(11.46+4.47*j),near=g>0&&f>0;
   const start=near&&j<3?14.2:10.31+.74*rnd();
   const step=3.02+.11*rnd(),n=29-(j%4);
@@ -217,7 +220,7 @@ function row(kit,level,f,g,j,rnd,bounds){
   for(let i=0;i<n;i++){
     const v=zAt(i),z=v*g,y=yAt(v);
     const close=detail&&i<4;
-    tree(kit,x+(rnd()-.5)*.13,z,y,rnd,close?2:j<=8&&i<7?1:0);
+    tree(kit,x+(rnd()-.5)*.13,z,y,rnd,close?2:j<=8&&i<7?1:0,spurs);
     if(i%5===0 || i===n-1){
       const h=level(x+.16,z);
       stake(kit,x+.16,z,h,i===0&&j<4);
@@ -396,6 +399,12 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
   const {x,z,angle:a}=origin,c=cos(angle*a),s=sin(angle*a);
   const tx=floor(x/1000),tz=floor(z/1000),blocks=[];
   let job,mesh,cut,stopped=false,stage='summer',season,day;
+  const spurs=[];
+  function detail(active){
+    if(!mesh)return;
+    const g=mesh.geometry,skip=active?spurs.length*6:0;
+    g.setDrawRange(skip,(stage==='ripe'?g.index.count:cut)-skip);
+  }
   function watch(read,now=Date.now()){
     if(!read||stopped)return;
     const d=floor((now+32400000)/86400000);
@@ -409,7 +418,7 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
     stage=next;
     if(mesh){
       paint(mesh.material.map,next);
-      mesh.geometry.setDrawRange(0,next==='ripe'?mesh.geometry.index.count:cut);
+      detail(mesh.geometry.drawRange.start>0);
     }
   }
   function* assemble(level){
@@ -427,13 +436,24 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
     harvest(kit,level,bounds,full);
     yield;
     for(const f of signs)for(const g of signs)for(let j=0;j<16;j++){
-      row(kit,level,f,g,j,rnd,bounds);
+      row(kit,level,f,g,j,rnd,bounds,spurs);
       if(j%4===3)yield;
     }
     const start=kit.count;
     apples(kit,full);
+    for(const [x,y,z,s,t] of spurs){
+      sprig(kit,x+s*cos(t)/102,z+s*sin(t)/102,y-s*21/48,t,s,s,fruit);
+    }
     const geo=kit.finish(),map=sheet(T);
-    cut=geo.index.array.indexOf(start);
+    // Keep the flat apples first and the full crates last. Either end
+    // can be hidden without repainting the texture or adding a draw.
+    const indices=geo.index.array,n=spurs.length*6;
+    if(n){
+      const cards=indices.slice(-n);
+      indices.copyWithin(n,0,indices.length-n);
+      indices.set(cards);
+    }
+    cut=indices.indexOf(start);
     geo.setDrawRange(0,stage==='ripe'?geo.index.count:cut);
     paint(map,stage);
     const mat=new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide,alphaTest:.37});
@@ -450,7 +470,7 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
     if(globalThis.__koopWork)return globalThis.__koopWork.run(job);
     while(!job.next().done){ /* synchronous source viewer */ }
   });
-  return {ready,watch,get ripe(){return !!mesh&&stage==='ripe';},dispose(){
+  function dispose(){
     if(stopped)return;
     stopped=true;
     if(!mesh){job?.return();return;}
@@ -458,5 +478,10 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
     scene.remove(mesh);
     mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose();
     mesh=job=null;
-  }};
+  }
+  return {ready,watch,detail,dispose,
+    get ripe(){return !!mesh&&stage==='ripe';},
+    get spurs(){return mesh?spurs:null;},
+    get fruit(){return !!mesh&&(stage==='summer'||stage==='ripe');}
+  };
 }

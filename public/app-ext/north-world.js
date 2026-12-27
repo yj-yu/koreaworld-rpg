@@ -1387,6 +1387,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const pergola=streetDisplays([jungphyongGreen],'north-jungphyong-green.js',245);
   const harvest=streetDisplays([migok],'north-migok.js',382);
   const orchard=streetDisplays([kosan],'north-kosan.js',232);
+  const fruitSpurs=streetDisplays([kosan],'north-apple-spurs.js',124);
   const applePicker=streetDisplays([kosan],'north-apple-picker.js',99);
   const fields=streetDisplays([chimchon],'north-furrows.js',306);
   const gates=streetDisplays([chimchon],'north-chimchon.js',355);
@@ -1645,6 +1646,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(rice)work.push(rice);
     const apples=orchard.refresh(x,z,collider);
     if(apples)work.push(apples);
+    const roundFruit=fruitSpurs.refresh(x,z,collider);
+    if(roundFruit)work.push(roundFruit);
     const picker=applePicker.refresh(x,z,collider);
     if(picker)work.push(picker);
     const plots=fields.refresh(x,z,collider);
@@ -1799,6 +1802,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       pergola.release();
       harvest.release();
       orchard.release();
+      fruitSpurs.release();
       applePicker.release();
       fields.release();
       gates.release();
@@ -1904,6 +1908,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       birches.current?.watch(treeSeason,light);
       harvest.current?.watch();
       orchard.current?.watch(treeSeason);
+      fruitSpurs.current?.watch(orchard.current);
       applePicker.current?.watch(orchard.current?.ripe?light:0,pos);
       fields.current?.watch(treeSeason);
       shelters?.watch(pos,light);

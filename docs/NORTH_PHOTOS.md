@@ -955,6 +955,10 @@ The visible bands in Sentinel-2 L2A scenes from 12 August 2025, 14 May and 11 an
 
 [Page 29 of the pictorial](https://www.kancc.org/data/file/pdf_ebook/1238483169_u6DfnM4C_aa700117c1d5fe2f22140e5139f955fd626dca5c.pdf#page=29) shows buttons and pockets on a pink work jacket, a pale hat with a broad pink brim and a basket on a shoulder strap. Compare the [white supports between the trees](https://www.bannedthought.net/Korea-DPRK/PictorialKorea/2014/PK2014-11-OCR.pdf#page=4), [fruit being loaded](https://www.kancc.org/bbs/board.php?bo_table=news&page=605&wr_id=37716) and [lanes between the plots](https://bannedthought.net/Korea-DPRK/PictorialKorea/2016/PK2016-11-OCR.pdf#page=3). The worker is fictional. The pose, location and hours are artistic choices. The figure is excluded from population counts.
 
+[고산의 과수 열](https://www.bannedthought.net/Korea-DPRK/PictorialKorea/2014/PK2014-11-OCR.pdf#page=4)과 [수확 사진](https://www.kancc.org/bbs/board.php?bo_table=news&page=605&wr_id=37716)을 참고했다. 가까운 세 줄의 입구에서 네 그루씩, 나무마다 가지 다섯 개에 사과를 세 알씩 달았다. 나무별 열매의 수와 자리, 꼭지와 짧은 가지의 방향은 추정했다.
+
+The row and harvest views informed the colour of the skins and the low growth. At the head of three rows, each of four trees carries five fruiting branches with three apples apiece. The number of apples, their positions and the bends of the stems are estimates.
+
 <a id="chongjin-walk"></a>
 
 ### 청진청년공원 남쪽 정원길 / Gardens south of Chongjin Youth Park

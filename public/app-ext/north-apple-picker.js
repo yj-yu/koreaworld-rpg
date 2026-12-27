@@ -14,7 +14,6 @@ const black=0x29242f,navy=0x354154;
 const upper=.324,fore=.307;
 const left=[.063,1.331,-.177],right=[.041,1.329,.174];
 const shoe1=[.117,0,-.123],shoe2=[-.132,0,.131];
-const crop=[.5658,1.8312,-.2541];
 
 function* paint(T){
   const rgba=new Uint8Array(512*128*4).fill(255);
@@ -200,8 +199,8 @@ function hat(k){
 }
 
 // The dip either side of the stem catches a second rim of light.
-function apple(k,x,y,z,r,c,stem=false){
-  const n=stem?19:13;
+function apple(k,x,y,z,r,c){
+  const n=13;
   const tiers=[[-.84,.228],[-.707,.654],[-.262,.937],[.218,1],[.595,.851],[.827,.548],[.854,.292],[.632,.073]];
   const p=(i,j)=>{
     const a=-tau*i/n,[h,w]=tiers[j],t=cos(5*a);
@@ -218,19 +217,6 @@ function apple(k,x,y,z,r,c,stem=false){
     k.face([x,y-r*.724,z],p(i+1,0),p(i,0),null,0x8f281b);
   }
   rod(k,[x,y+r*.644,z],[x+r*.134,y+1.179*r,z-r*.147],.0024,0x623d23);
-  if(stem){
-    const from=[x+r*.134,y+1.179*r,z-r*.147];
-    line(k,[from,[x+.128,y+.087,z-.042],[.7771,1.717,-.2758]],.0047,0x69442a);
-    for(const s of sides){
-      const end=[x+.033+s*.103,y+.093+s*.033,z+s*.039];
-      const p=[x+.053+s*.044,y+.115+s*.026,z+s*.016];
-      const a=[p[0],p[1]-.011,p[2]+.032],b=[p[0],p[1]+.004,p[2]-.037];
-      k.face(from,a,p,null,0x97b14b);
-      k.face(a,end,p,null,0x8d9a40);
-      k.face(from,p,b,null,0x63863a);
-      k.face(b,p,end,null,0x6c903a);
-    }
-  }
 }
 
 function basket(k){
@@ -348,7 +334,6 @@ function* model(T){
   yield;
   basket(k);
   yield;
-  apple(k,...crop,.064,0xd43426,true);
   add('face',[.055,1.419,0],false);
   hat(k);
   yield;
