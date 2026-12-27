@@ -1,7 +1,7 @@
 // Frame guard (public/lib/frame-guard.js): which step it takes and when it undoes it.
 import assert from 'node:assert/strict';
 import { frameGuard } from '../public/lib/frame-guard.js';
-import { weakChip } from '../public/lib/weak-chip.js';
+import { startLow, weakChip } from '../public/lib/weak-chip.js';
 
 function rig(opts = {}) {
   const log = [], on = { dpr: 0, reflect: 0, quality: 0 };
@@ -143,10 +143,12 @@ function rig(opts = {}) {
   const software = 'ANGLE (Google, Vulkan 1.3 (SwiftShader Device (Subzero)), SwiftShader driver)';
   const fallback = gpu('google');
   fallback.backend.device.adapterInfo.isFallbackAdapter = true;
+  for (const name of [uhd, iris, software, '']) assert.equal(startLow(name), weakChip({ gpuName: name }), 'WebGL warm-up and the browser menu agree');
   assert.equal(weakChip({ gpuName: software }), false, 'browser default is unchanged');
   assert.equal(weakChip(fallback), false);
   globalThis.__koopApp = 'desktop';
   try {
+    for (const name of [uhd, iris, software, '']) assert.equal(startLow(name), weakChip({ gpuName: name }), 'WebGL warm-up and the PC menu agree');
     assert.equal(weakChip({ gpuName: software }), true, 'software GL starts on Low before warm-up');
     assert.equal(weakChip({ getContext: () => context('llvmpipe (LLVM 18.1)') }), true);
     assert.equal(weakChip({ gpuName: 'ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)' }), true);

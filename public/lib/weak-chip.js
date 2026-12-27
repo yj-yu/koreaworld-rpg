@@ -8,7 +8,7 @@ export const weakName = name => /intel/i.test(name) && /\bU?HD Graphics/i.test(n
 // that can reset the graphics process before the frame guard even runs.
 // Use the same Low default during warm-up and in the menu. A saved
 // quality still wins, and the browser keeps its own default.
-const startLow = name => weakName(name) || globalThis.__koopApp === 'desktop' &&
+export const startLow = name => weakName(name) || globalThis.__koopApp === 'desktop' &&
   /swiftshader|llvmpipe|lavapipe|softpipe|microsoft basic render driver|software rasterizer/i.test(name);
 
 export function chipName(renderer, own = null) {
