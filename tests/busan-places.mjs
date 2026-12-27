@@ -60,6 +60,16 @@ console.log('busan-places lifetime ok');
   assert.equal(fountainMode(at('2026-09-05'), 19.6), 'show', 'earlier in September'); assert.equal(fountainMode(at('2026-08-04'), 15.1), 'play'); assert.equal(fountainMode(at('2026-04-04'), 15.1), null); assert.equal(fountainMode(at('2026-01-10'), 20.1), null, 'no water in winter');
   for (const mode of ['show', 'play']) assert.ok(fountainJets(mode, () => 3).every(j => Math.hypot(j.at[0] - FOUNTAIN.x, j.at[2] - FOUNTAIN.z) < FOUNTAIN.r && j.h <= 55));
   assert.ok(spots.length > 60); spots.forEach(([x, z], i) => spots.slice(0, i).forEach(([a, b]) => assert.ok(Math.hypot(x - a, z - b) > 2.8, `parasols ${i}`)));
+  // the pine wood of Dadaepo: planted in blocks, off the paths, filled up round the walker and taken away again with the place
+  const { pines, plantPines } = await import('../public/props-ext/busan-beach-pines.js'), { inBelt } = await import('../public/app-ext/coast-pines.js'), all = pines().flat();
+  assert.ok(all.length > 300 && all.length < 900, `${all.length} pines`); assert.ok(all.filter(([x, z]) => inBelt(x, z)).length > all.length * .9, 'the trees of the map turn to pines in the same wood');
+  const stand = new Set(), lane = { ax: 175300, az: 279560, bx: 175500, bz: 279720, w: 3 }, data = {};
+  const g = { camera: { position: { x: 175395, z: 279690 } }, scene: { userData: data }, streamer: { roadSegsAround: () => [lane], addTrees: (kind, m) => { const q = { kind, m }; stand.add(q); return () => stand.delete(q); } } };
+  const count = () => [...stand].reduce((n, q) => n + q.m.length / 16, 0), fell = plantPines(g, () => 3), few = count();
+  assert.ok(few > 0 && few < all.length * .6, 'a share is seen from afar'); assert.ok([...stand].every(q => q.kind === 'pine'));
+  await new Promise(r => setTimeout(r, 900)); assert.ok(count() > few, 'fuller round the walker'); assert.ok(data.lakeTree(175395, 279690) < 20);
+  for (const q of stand) for (let i = 0; i < q.m.length; i += 16) { const x = q.m[i + 12] - lane.ax, z = q.m[i + 14] - lane.az, L = Math.hypot(200, 160), t = (x * 200 + z * 160) / L; if (t > 0 && t < L) assert.ok(Math.abs(x * 160 - z * 200) / L > 2.1, 'no pine on the path'); }
+  fell(); assert.equal(stand.size, 0); assert.equal(data.lakeTree, undefined);
   const { flatAt } = await import('../public/nature/tidal-flats.js'), wide = flatAt(35.0445, 128.9625, 1.2), delta = flatAt(35.06, 128.90, 1.2);
   assert.ok(wide.width * 4 < delta.width, 'the flat before Dadaepo is narrower than the one of the estuary');
 }
