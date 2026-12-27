@@ -537,7 +537,8 @@ const owners = [
   [/^public\/(?:traffic-ext\/(?:subdue|custody|police-foot)|life\/carried)\.js$/, ['arrest-subdue']],
   [/^public\/(?:life\/(?:fight|rights)|people\/fight-moves|traffic-ext\/(?:police-standoff|police-foot)|npc\/street-reacts)\.js$/, ['fist-fight']],
   // 이름 없는 행인과 그 밖의 거리 사람들도 주먹에 맞는다
-  [/^public\/(?:life\/blow|people\/fight-moves|npc\/(?:ambient-(?:fight|crowd|events)|street-(?:reacts|events)))\.js$/, ['ambient-fight']],
+  [/^public\/(?:life\/blow|people\/fight-moves|npc\/(?:ambient-(?:fight|crowd|events|voice|callers)|step-in|dread|greet-back|street-(?:reacts|events))|life\/callers)\.js$/, ['ambient-fight']],
+  [/^public\/npc\/step-in\.js$/, ['street-reacts']],
   [/^public\/life\/blow\.js$/, ['crew-bodies', 'room-reacts', 'role-people', 'encounters', 'after-crash', 'fist-fight']],
   [/^public\/(?:hanriver\/port-boats|traffic-ext\/(?:boat-(?:cabin|details|geometry|models)|coastal-ferry-(?:cabin|worker)|moving-solids))\.js$/, ['ferry-cabin']],
   [/^public\/traffic-ext\/(?:cruise-(?:plan|hull|fittings|details|rooms|worker|ship|material)|boat-(?:cabin|geometry)|coastal-ferry-cabin|moving-solids)\.js$/, ['cruise-ship', 'cruise-aboard']],
@@ -684,6 +685,7 @@ const owners = [
   [/^(?:tools\/pc\/world\/(?:facade-finish|tile-geometry|windows)\.mjs|apps\/unreal\/(?:Source\/KOOPWorldEditor\/KoopMaterials\.h|BuildTools\/shaders\.py)|public\/props-ext\/facade-relief\.js|data\/shaders\/streamer-shaders\/wall\.0\.1\.glsl)$/, ['pc-facade']],
   [/^tools\/pc\/(?:gltf|hero-images)\.mjs$/, ['pc-source','pc-reuse']],
   [/^public\/models\/heroes\/tex\//, ['pc-source']],
+  [/^(?:scripts\/(?:gen-yongho-w|lib\/(?:residential-shell|songdo-office))\.mjs|public\/models\/heroes\/yongho-w\.glb)$/, ['yongho-w']],
   [/^scripts\/lib\/residential-shell\.mjs$/, ['daegu-zenith', 'beomeo-w', 'opera-w', 'suseong-view']],
   [/^(?:scripts\/gen-suseong-view\.mjs|public\/models\/heroes\/suseong-view-10[1-7]\.glb)$/, ['suseong-view']],
   [/^(?:scripts\/regional-landmarks\/bespoke\/.+\.json|scripts\/regional-landmarks\/build-seoul-kit\.mjs|scripts\/gen-incheon-art-platform\.mjs|scripts\/regional-landmarks\/heritage\/.+\.mjs|scripts\/lib\/(?:modern-kit|heritage-park-kit|level-ground)\.mjs|public\/data\/landmarks-meta\.json)$/, ['bespoke-landmarks']],

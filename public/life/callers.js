@@ -7,8 +7,8 @@ const LINES = {
 };
 const line = c => LINES[c.kind] || LINES.other;
 
-/** open(x, z): 건물이 없는 자리. reacts: street-reacts.js. player(): 플레이어 자리 */
-export function createCallers({ witness, reacts, open = () => true, player = () => null }) {
+/** open(x, z): 건물이 없는 자리. reacts: street-reacts.js. player(): 플레이어 자리. walkers(): 이름 없는 보행자들(npc/ambient-callers.js) 또는 null */
+export function createCallers({ witness, reacts, open = () => true, player = () => null, walkers = () => null }) {
   let people = [];
   const far = (a, p) => hypot(a.x - p.x, a.z - p.z), age = a => +a.npc?.age || 35;
   // 벽 너머는 못 본다. 불은 벽에 붙어 있기도 하므로 끝 2.5 m는 보지 않는다
@@ -25,9 +25,11 @@ export function createCallers({ witness, reacts, open = () => true, player = () 
       if (!able(a) || age(a) < 13 || a.npc?.uuid === p.key || c.tried?.has(a) || !reacts.canCall(a)) continue;
       const d = far(a, p); if (d <= see) list.push([d + reacts.busyness(a), a]);
     }
+    const strangers = new Set(); for (const q of walkers()?.near(p, see, c.tried) || []) if (q[1].key !== p.key) { list.push(q); strangers.add(q[1]); }
     list.sort((x, y) => x[0] - y[0]);
-    const a = list.slice(0, 8).find(q => sees(q[1], p))?.[1]; if (!a) return null;
-    (c.tried ||= new Set()).add(a); let job = null;
+    const a = list.slice(0, 8).find(q => sees(q[1], p))?.[1]; if (!a) return null; let job = null;
+    if (strangers.has(a)) { (c.tried ||= new Set()).add(a.key); return { key: a.key, name: '', a, ok: () => !!job?.on(), ready: () => !!job?.ready(), phone(on) { if (on) job = a.phone(p, line(c)); else { job?.stop(); job = null; } } }; }
+    (c.tried ||= new Set()).add(a);
     return {
       key: a.npc?.uuid, name: a.npc?.displayName || a.npc?.name || '', a,
       ok: () => !!job && people.includes(a) && !a.ab && !(a.kdT > 0) && job.on(), ready: () => !!job?.ready(),

@@ -20,6 +20,7 @@ import { sunPhase } from '../lib/sun-times.js';
 import { street } from './street-events.js';
 import { witness } from '../life/witness.js';
 import { createCallers } from '../life/callers.js';
+import { createWalkerCallers } from './ambient-callers.js';
 import { createReacts } from './street-reacts.js';
 import { createSirens } from './sirens.js';
 import { createWalkerFights } from './ambient-fight.js';
@@ -2145,8 +2146,9 @@ export function createNpcManager(
     solid(x, z) { reP.x = x; reP.z = z; return !!coll.hits?.(reP, .26); },
     turn: turnStride, steer: (a, x, z, v, dt) => a._walk ? flow.steer(a, x, z, v, dt) : null,
     free(a) { pl?.free(a.st?.k); }, join: a => { if (a.pts === a.ch?.p) navDone(a); }, witness(a) { deed(a.npc?.uuid, 'w'); },
+    rival: () => amb?.sim.fights?.fighter() || null,
   });
-  const callers = createCallers({ witness, reacts, open: (x, z) => rfA(x, z) <= -1e8, player: () => st?.pos }); // 119, 112에 신고하는 시민
+  const callers = createCallers({ witness, reacts, open: (x, z) => rfA(x, z) <= -1e8, player: () => st?.pos, walkers: () => (guestOnly || room?.kind ? null : amb?.sim.callers) }); // 119, 112에 신고하는 시민
   const room = st?.pos && createRoomHost({ st, CA, witness, find: callers.find, bubble: createBubble(), deed }), pairs = []; // 버스, 지하철, 가게, 홀 안 사람들이 플레이어에게 하는 일
   function pedestrianHit(p, dt) {
     const hit = touch(PC,p,.32,dt);
@@ -2236,7 +2238,7 @@ export function createNpcManager(
   // The same for somebody of the far crowd (ambient-crowd.js), who has no name: the seed is the person, i their place in the crowd now
   function injureWalker(i, fall, S) {
     const id = ambArs?.[S.arch[i]]?.id || '';
-    if (CA.hurt('walker-' + (S.seed[i] >>> 0), harmOf(fall.harm, AMB_KID.test(id) ? 10 : AMB_OLD.test(id) ? 70 : 40, STREET)) <= 0) layWalker(i, fall, S);
+    if (CA.hurt('walker-' + (S.seed[i] >>> 0), harmOf(fall.harm, AMB_KID.test(id) ? 10 : AMB_OLD.test(id) ? 70 : 40, STREET)) <= 0) layWalker(i, fall, S); S.fights?.dread.mark(i, 'x');
   }
   function layWalker(i, fall, S) {
     const key = 'walker-' + (S.seed[i] >>> 0);
@@ -2247,6 +2249,8 @@ export function createNpcManager(
   const ageOf = a => +a.npc?.age || 40;
   // The player's fists on somebody of the far crowd (ambient-fight.js). They stay off the carriageway, except where the street is all there is
   const spotP = { x: 0, z: 0 }, fightsOf = S => createWalkerFights(S, { foe: FOE, hp: CA.hp, hurt: CA.hurt, fell: (i, f) => layWalker(i, f, S), bubble: createBubble(),
+    rival: () => reacts.fighter(), police: () => street.live().some(e => e.kind === 'chase'),
+    taken(x, z) { for (const list of [active, crowd]) for (const a of list) if (!a.ab && abs(a.x - x) < .45 && abs(a.z - z) < .45) return true; return false; },
     scare: (x, z, y) => street.post('shock', x, z, { y, who: 'fist-fight' }),
     ok(x, z, y) { spotP.x = x; spotP.z = z; return !coll.inTrafficLane?.(x, z, y) && !coll.hits?.(spotP, .26); },
     solid(i) { spotP.x = S.x[i]; spotP.z = S.z[i]; if (coll.push?.(spotP, .3, S.y[i] + .5)) { S.x[i] = spotP.x; S.z[i] = spotP.z; } } });
@@ -2361,7 +2365,7 @@ export function createNpcManager(
             if (!pool.length && !oldP && !kd && !(sc && !adult)) pool = usable.filter(k => !kids.includes(k) && !old.includes(k));
             return (pool.length ? pool : usable)[(sd >>> 4) % (pool.length || usable.length)];
           } });
-        amb.sim.fights = fightsOf(amb.sim); ambM = m;
+        amb.sim.fights = fightsOf(amb.sim); amb.sim.callers = createWalkerCallers(amb.sim, amb.sim.fights.voices.say); ambM = m;
       }).catch(e => {
         if (ambP !== loading || disposed) return;
         console.warn('[amb] off', e.message);

@@ -1089,7 +1089,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     stats.walk = stats.wait = stats.cross = stats.stop = 0;
     ob.length = 0;
     const out2 = (AMB.rOut + 25) ** 2, handoff2 = E.air ? 0 : AMB.cOut ** 2;
-    const av = E.avoid, avR = 45, phase3 = frameN % 3; let gN = 0;
+    self.fights?.frame(dt); const av = E.avoid, avR = 45, phase3 = frameN % 3; let gN = 0;
     for (let i = 0; i < N; i++) {
       if (!ch[i]) continue;
       const dx = x[i] - E.px, dz = z[i] - E.pz, dist2 = dx * dx + dz * dz;

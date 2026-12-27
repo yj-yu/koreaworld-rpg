@@ -13,6 +13,25 @@ export function fear(deed, seed, age = 35, b5 = null, now = Date.now()) {
   return age < 70 && roll(seed, 52) < .4 + .2 * N ? 2 : 1;
 }
 
+/** The same for the walkers of the far crowd (ambient-crowd.js), who have no name: remembered by their seed for as long as they are about.
+ *  S: createAmbientSim(), say(i, line, s, wait), busy(i): something else holds them */
+export function createWalkerDread(S, { foe, say = () => {}, busy = () => false }) {
+  const marks = new Map(); let now = 0, look = 0; // seed -> { deed, next }
+  function frighten(i, waved = false) {
+    const m = marks.get(S.seed[i]); if (!m || m.next > now || !foe.on() || S.st[i] !== S.STATES.WALK || S.react.act[i] || S.fade[i] < 1 || busy(i)) return false;
+    const dx = foe.x - S.x[i], dz = foe.z - S.z[i], d = hypot(dx, dz); if (d > SEES || !waved && d > 2.5 && dx * sin(S.yaw[i]) + dz * cos(S.yaw[i]) < .15 * d) return false;
+    const k = fear(m.deed, S.seed[i], S.ageOf(i)); m.next = now + AGAIN; if (!k) return false;
+    S.react.scare(i, { id: 0, kind: 'dread', get x() { return foe.x; }, get z() { return foe.z; }, y: S.y[i], vx: 0, vz: 0, K: { life: 30, run: 0, r: 30, fear: .4 } }, 5 + 3 * roll(S.seed[i], 53), k > 1 ? 3.5 : S.ageOf(i) >= 70 ? 1.5 : 1.9);
+    if (d < 8) say(i, LINES[(S.seed[i] >>> 4) % LINES.length], 2.6, .3); return true;
+  }
+  return {
+    marks, frighten,
+    /** kind: 'x' run over, 'f' hit with the fists. For now they are running already */
+    mark(i, kind) { if (marks.size > 120) marks.delete(marks.keys().next().value); marks.set(S.seed[i], { deed: [kind, 0, Date.now()], next: now + AGAIN }); },
+    frame(dt) { now += dt; if (!marks.size || (look -= dt) > 0) return; look = .25; for (let i = 0; i < S.N; i++) if (S.ch[i] && marks.has(S.seed[i])) frighten(i); },
+  };
+}
+
 /** deed(uuid), avoid(a, foe, { run, line }) of street-reacts.js, foe { x, z, on() } the player on foot, free(a) nothing else holds them */
 export function createDread({ deed, avoid, foe, free = () => true }) {
   // d: metres to the player. true: they have just been frightened. waved: the player greets them, which is enough at any angle
