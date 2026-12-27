@@ -1,4 +1,5 @@
-import {decode,gateFlight,nextDepartures,clockText} from './timetable-core.js';
+import {decode,decodeAbroad,gateFlight,hourAbroad,hourBlock,nextDepartures,clockText} from './timetable-core.js';
+import {airports} from './layout.js';
 
 // Fetched the first time the player comes near an airfield (runtime.js),
 // about 3 KB compressed. Until it arrives, and at fields without a real
@@ -39,3 +40,40 @@ export function realFlight(code,slot,start,period,terminal,terminals) {
   }
   return flight;
 }
+
+// Flights abroad from Incheon and Gimpo, fetched with the first of the two airports (about 7 KB compressed).
+let abroad, askedAbroad;
+const hours=new Map();
+export function useAbroad(json) {
+  abroad=json&&decodeAbroad(json);
+  hours.clear();
+}
+export function loadAbroad(ask=get) {
+  return askedAbroad||=ask(new URL('data/airports/international-flights.json',document.baseURI))
+    .then(useAbroad)
+    .catch(e=>{askedAbroad=null;console.warn('Airport timetable abroad',e);});
+}
+const HOUR=3600, tables={ICNT1:'ICN1',ICNT2:'ICN2',GMPINTL:'GMP2'};
+const home=f=>({dest:airports.find(a=>a.code===f.to),no:f.no,min:f.min});
+function hourOf(key,start) {
+  const k=key+start;
+  let list=hours.get(k);
+  if(!list) {
+    if(hours.size>24)hours.clear();
+    const inland=()=>table?.by.has(key.slice(0,3))?hourBlock(table,key.slice(0,3),start).map(home):[];
+    if(key==='GMPGMP')list=inland();
+    else list=abroad?hourAbroad(abroad,tables[key],start):[];
+    // Domestic flights from Incheon leave from its second terminal. One in four there, so that it can be chosen at any time.
+    if(key==='ICNT2'&&list.length) {
+      const near=inland();
+      if(near.length)list=list.flatMap((f,i)=>i%3===2?[f,near[Math.floor(i/3)%near.length]]:[f]);
+    }
+    hours.set(k,list);
+  }
+  return list;
+}
+/** The real flight that departure n of a big terminal (hub-flights.js) carries, leaving at epoch second `at`. */
+realFlight.hub=(key,n,at,period)=>{
+  const start=Math.floor(at/HOUR)*HOUR, list=hourOf(key,start), f=list[Math.floor((at-start)/period)%list.length];
+  return f?.dest?{dest:f.dest,no:f.no,time:clockText(f.min)}:null;
+};

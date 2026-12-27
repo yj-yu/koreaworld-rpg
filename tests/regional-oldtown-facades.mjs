@@ -14,7 +14,6 @@ import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { ROOF_PALETTE, CHUNK_SIZE } from '../src/chunk-format.js';
 import { createKoreaStreamer } from '../src/korea-stream.js';
-import { decodeTerrainTile } from '../src/chunk-decode.js';
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
 const O = manifest.origin, toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -45,17 +44,8 @@ const sp = await import('../src/street-props.js');
 const L = { THREE, createStreetProps: sp.createStreetProps, pip: sp.pip, run: sp.run, mergeParts: sp.mergeParts, warm: sp.warm, isBldg: sp.isBldg, ring: sp.ring, hash: sp.hash };
 const cc = new ChunkCollider(); for (const [k, c] of built) cc.setChunk(k, c.coll);
 
-
-
-
-// 지형 덮개(런타임 buildTerrain, 오프라인 자료): 1 km 타일을 미리 지어 동기 조회
-const ROOT = process.cwd(), f2 = globalThis.fetch, [, X, Z, TX, TZ] = SPOTS[0];
-globalThis.fetch = async url => { const s = String(url); if (!/^https?:/.test(s)) { const fp = path.join(ROOT, 'public', s.replace(/^\.?\//, '')); if (fs.existsSync(fp)) { const b = fs.readFileSync(fp); return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; } } return { ok: false, status: 404 }; };
-const krT = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p, seoulOv: null, seoulTilesByNum: new Map() }); await krT.readyP;
-const TT = new Map();
-for (let a = Math.floor((TX * 500 - 560) / 1000); a <= Math.floor((TX * 500 + 1060) / 1000); a++) for (let b = Math.floor((TZ * 500 - 560) / 1000); b <= Math.floor((TZ * 500 + 1060) / 1000); b++) TT.set(a + ',' + b, decodeTerrainTile(await krT.buildTerrain(a, b, undefined, false)));
-globalThis.fetch = f2;
-const H = (x, z) => { const t = TT.get(Math.floor(x / 1000) + ',' + Math.floor(z / 1000)); const fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, g = (a, b) => t.heights[b * t.n + a]; return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - v) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * v; };
+// 하네스 충돌체 top은 평지 0 기준(가짜 평지 격자 워커)이라 껍질 지반도 0 (tests/regional-oldtown-gunsan.mjs와 같음). 실제 지형을 섞으면 건물이 땅에 묻힌 높이로 재어진다
+const H = () => 0, [, X, Z] = SPOTS[0];
 const OT = await import('../public/props/old-town.js'), M = OT.make(L), zones = M.zonesOf(O);
 // 1
 assert.deepEqual(OT.OLD_TOWNS.map(t => t.id), ['mokpo']);

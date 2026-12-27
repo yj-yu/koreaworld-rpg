@@ -69,5 +69,30 @@ export function gateFlight(tt,code,start,period,terminal=0,terminals=1) {
   return block[(cycle*terminals+terminal)%block.length];
 }
 
+// Departures abroad (data/airports/international-flights.json): the same shape, but `days` names real weekdays, 1 for Monday to 64 for Sunday.
+export function decodeAbroad(table) {
+  const codes=Object.keys(table.cities), place=codes.map(c=>({code:c,name:table.cities[c][0],en:table.cities[c][1],abroad:true})), by=new Map();
+  for(const [key,a] of Object.entries(table.dep)) {
+    const lists=Array.from({length:7},()=>[]);
+    for(let i=0;i<a.length;i+=4)for(let d=0;d<7;d++)
+      if(a[i+3]>>d&1)lists[d].push({min:a[i],dest:place[a[i+1]],no:a[i+2]});
+    by.set(key,lists);
+  }
+  return by;
+}
+// The flights a big terminal boards in one clock hour: those of that hour, and the ones after it when there are fewer than twelve.
+export function hourAbroad(by,key,sec,least=12) {
+  const lists=by.get(key), out=[], hour=Math.floor((sec+KST)/HOUR), first=Math.floor(hour/24);
+  if(!lists)return out;
+  for(let day=first;day<first+8 && out.length<least;day++) {
+    const from=day===first?hour%24*60:0;
+    for(const f of lists[((day+3)%7+7)%7]) {
+      if(f.min<from || out.length>=least && (day>first || f.min>=from+60))continue;
+      out.push(f);
+    }
+  }
+  return out;
+}
+
 export const clockText=min=>
   String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0');

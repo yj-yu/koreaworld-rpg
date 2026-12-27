@@ -82,7 +82,8 @@ export function gimpoIntl(t, { box, pt, flat, trim, glass, light, label }) {
   // Road front: door bays between deep columns, a canopy, the name above it.
   box(t, 3, 84.2, 124, 6.4, 5.1, .6, pale);
   for (let d = -57; d <= 63; d += 12) {
-    box(t, d, 86.4, .7, .7, 0, 5.1, coping, trim, true);
+    // The way to the middle doors, where people walk in (hubs.js), stays clear.
+    if (d !== 3) box(t, d, 86.4, .7, .7, 0, 5.1, coping, trim, true);
     box(t, d, 84.2, 9, .3, 5.02, .06, 0xfff0cc, light);
   }
   for (const d of [-45, -21, 3, 27, 51]) {

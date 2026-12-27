@@ -8,7 +8,8 @@
 //  3. the traffic manager on the real regional roads (harness of tests/regional-night-traffic.mjs, copied), Friday 21:00, 40 s at
 //     the shot and at Gwangju Chungjang-ro: the regional edges along car-free lines are flagged (e.cf; the graph is built as before,
 //     same edges); no car or truck drives on a flagged edge; no vehicle but a bus (moving or parked, every instanced traffic mesh)
-//     stands within 15 m of a car-free line (the tiles carry Jungang-daero 13 m to each side) unless it is on an open edge crossing it;
+//     stands within 15 m of a car-free line (the tiles carry Jungang-daero 13 m to each side) unless it is on an open edge crossing it
+//     or in a stall of a registered parking lot beside the street;
 //     none within 8 m of the shot eye; traffic still runs on the open roads around (the Daegu class 2 road 100 m north)
 // Run: node tests/regional-car-free-streets.mjs
 import assert from 'node:assert/strict';
@@ -21,6 +22,7 @@ import { setTrafficMeta } from '../src/props/streetlights.js';
 import { loadTrafficPack } from '../src/fleet/models.js';
 import { createTrafficManager } from '../src/traffic/index.js';
 import { createCarFree, loadCarFree } from '../public/traffic-ext/car-free.js';
+import { TILE, Q } from '../public/traffic-ext/parking-lots-tile.js';
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
 
@@ -65,9 +67,21 @@ const chunksAt = async (X, Z, R = 3) => {
   for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw); m.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; })); }
   return m;
 };
+// Stalls of registered parking lots (public/data/parking-std) beside a car-free street. A lot is not the street: its cars may stand
+// there as long as the street and its kerbs stay clear (parkOk, the game's own rule).
+const lotStalls = (X, Z) => {
+  const out = [];
+  for (let i = Math.floor((X - 300) / TILE); i <= Math.floor((X + 300) / TILE); i++) for (let j = Math.floor((Z - 300) / TILE); j <= Math.floor((Z + 300) / TILE); j++) {
+    const f = `public/data/parking-std/p_${i}_${j}.bin`;
+    if (!fs.existsSync(f)) continue;
+    const b = fs.readFileSync(f), n = b.readUInt32LE(4);
+    for (let k = 0, o = 8; k < n; k++, o += 6) { const x = i * TILE + b.readUInt16LE(o) * Q, z = j * TILE + b.readUInt16LE(o + 2) * Q; if (Math.hypot(x - X, z - Z) < 300 && CF.parkOk(x, z)) out.push([x, z]); }
+  }
+  return out;
+};
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
 async function run(la, lo, secs, hour, wd) {
-  const [X, Z] = toXZ(la, lo), full = await chunksAt(X, Z);
+  const [X, Z] = toXZ(la, lo), full = await chunksAt(X, Z), stalls = lotStalls(X, Z), inLot = (x, z) => stalls.some(s => Math.hypot(s[0] - x, s[1] - z) < .3);
   const streamer = { get committedCount() { return 1; }, *roadWaysAround(x, z, r) { for (const [k, v] of full) { const [a, b] = k.split(',').map(Number); if (Math.abs((a + .5) * CHUNK_SIZE - x) < r + CHUNK_SIZE && Math.abs((b + .5) * CHUNK_SIZE - z) < r + CHUNK_SIZE) yield* v; } }, roadSegsAround: () => [] };
   const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinity, kindAt: () => 1, push: () => null };
   globalThis.__game = { env: { tod: hour < 6 || hour >= 20 ? 'night' : 'noon' }, hour, weekday: wd };
@@ -95,7 +109,7 @@ async function run(la, lo, secs, hour, wd) {
         if (y < -1000 || M[i * 16] === 0 && M[i * 16 + 2] === 0 || Math.hypot(x - X, z - Z) > 250) continue;
         S.seen++;
         if (Math.hypot(x - X, z - Z) < 8) S.eye++;
-        if (CF.near(x, z, 15) && !onLive(x, z)) { S.onCf++; if (S.samples.length < 5) S.samples.push([o.name, Math.round(x), Math.round(z)]); }
+        if (CF.near(x, z, 15) && !onLive(x, z) && !inLot(x, z)) { S.onCf++; if (S.samples.length < 5) S.samples.push([o.name, Math.round(x), Math.round(z)]); }
       }
     });
   }

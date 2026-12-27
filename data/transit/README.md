@@ -84,7 +84,14 @@ node tests/kr-metro-times.mjs
 | [국토교통부 TAGO 국내항공운항정보](https://www.data.go.kr/data/15098526/openapi.do), [iseohyun/transit](https://github.com/iseohyun/transit) `countries/kr/air/schedules.json` 수집본 (commit 7e18f77) | 2026-12-22 (2026-12-23, 2026-12-26 운항편) | 공공누리 제1유형 / KOGL Type 1 |
 
 - 다니는 날 1은 표본 평일, 2는 표본 토요일, 3은 둘 다입니다. 한 주 전체로 넓힌 것은 추정입니다. / Days: 1 the sampled weekday, 2 the sampled Saturday, 3 both. The rest of the week is estimated.
-- 국제선(인천국제공항공사, 한국공항공사 자료)은 넣지 않았습니다. / International rows of the same upstream file are not used.
+
+`international-flights.json`은 인천과 김포에서 떠나는 국제선 669편의 편명 숫자, 목적지, 출발 시각(KST 분), 다니는 요일입니다. 같은 스크립트가 `public/data/airports/international-flights.json`을 만듭니다. / `international-flights.json` holds the flight digits, destination, departure (minutes KST) and running weekdays of 669 international departures from Incheon and Gimpo. The same scripts build the public file.
+
+| 자료 / Data | 기준일 / Release | 조건 / Terms |
+|---|---|---|
+| 인천국제공항공사, 한국공항공사 정기 운항편, 위와 같은 `iseohyun/transit` 파일의 `iiac-schedule`, `kac-schedule` 행 (commit 7e18f77) | 2026-12-22 | 공공누리 제1유형 / KOGL Type 1 |
+
+- 인천 제1, 제2터미널은 항공사로 나눈 추정이고, 항공사 이름은 남기지 않습니다. 도시 이름은 `scripts/airport-schedules/cities.mjs`에 있습니다. / The Incheon terminal is estimated from the airline, whose name is not kept. City names are in `scripts/airport-schedules/cities.mjs`.
 
 ```sh
 node scripts/fetch-airport-schedules.mjs

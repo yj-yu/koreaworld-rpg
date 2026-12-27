@@ -65,9 +65,8 @@ const saved = globalThis.document;
 globalThis.document = { createElement:()=>({getContext(){
   const rows=new Map();
   displays.push(rows);
-  return {save(){},restore(){},translate(){},beginPath(){},arc(){},fill(){},moveTo(){},lineTo(){},stroke(){},
-    measureText:t=>({width:t.length*64}),fillRect(){},
-    fillText(text,x,y){if(/^KO\d+$/.test(text))rows.set(y,text);}};
+  return new Proxy({measureText:t=>({width:t.length*64}),createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}}),
+    fillText(text,x,y){if(/^KO\d+$/.test(text))rows.set(y,text);}},{get:(o,k)=>k in o?o[k]:()=>{}});
 }}) };
 const scene = new T.Scene();
 const craft=decode(Uint8Array.from(gunzipSync(readFileSync('public/craft/airliner.bin'))));
@@ -317,7 +316,11 @@ for(const a of airports) {
   displays.length=0;
   const model=buildAirport(T,scene,coll,a,{now:()=>ms});
   assert.equal(scene.children.length,1);
-  assert.equal(model.root.children.length,7+5*a.terminals.length,'batched geometry and detachable sleeves');
+  // A big terminal (tests/airport-hubs.mjs) keeps only its cabin, its screens and an outside that can step aside.
+  const big=model.standsAt.filter(s=>s.hub).length, plain=a.terminals.length-big;
+  assert.equal(big,{ICN:2,GMP:2}[a.code]||0);
+  const count=model.root.children.length-7-5*plain-2*big;
+  assert.ok(count>=0 && count<=2*big,'batched geometry and detachable sleeves');
   for(const labels of model.root.children.filter(o=>o.material.map?.isCanvasTexture))
     assert.ok(labels.geometry.attributes.uv.array.every(v=>v>=0 && v<=1),'all airport signs fit the atlas');
   assert.equal(model.standsAt.length,a.terminals.length);
@@ -325,7 +328,7 @@ for(const a of airports) {
     model.fill(T,craft,parkedJets);
     assert.equal(model.root.getObjectByName('parked-airliners').count,model.standsAt.length);
   }
-  for(const s of model.standsAt)checkGate(a,model,s);
+  for(const s of model.standsAt)if(!s.hub)checkGate(a,model,s);
   for(const o of model.root.children) {
     o.geometry.computeBoundingSphere();
     assert.ok(Number.isFinite(o.geometry.boundingSphere.radius));
@@ -378,4 +381,4 @@ clearBuildings(buildings,veto);
 assert.deepEqual(veto,[0]);
 assert.equal(grade('unchanged',0,0),'unchanged');
 assert.equal(airTree(0,0),undefined);
-console.log('[PASS] 15 airports, 18 security gates and passenger journeys, 25 runways, 50 departures,',tiles.size,'terrain tiles');
+console.log('[PASS] 15 airports, 14 gate halls and passenger journeys, 4 big terminals, 25 runways, 50 departures,',tiles.size,'terrain tiles');

@@ -1,4 +1,5 @@
-import { distance, nearby } from './layout.js';
+import { distance, nearby, local, point } from './layout.js';
+import { hubPlan } from './hubs.js';
 
 export function airTree(x,z) {
   const a = nearby(x,z,18);
@@ -27,13 +28,48 @@ export function clearBuildings(buildings,veto) {
   }
 }
 
+// The mapped kerb road of a big terminal runs six metres in front of its doors, and its drawn width reaches into the
+// arrivals hall. Move it, and the departures road above it, out to `plan.street` in front of the wall. The shift fades out
+// past both ends of the hall and is a function of the place alone, so that neighbouring chunks still meet. Estimated.
+const smooth=u=>{u=Math.min(1,Math.max(0,u));return u*u*(3-2*u);};
+export function clearDoors(pts) {
+  const a=nearby(...pts[0],1000);
+  if(!a) return pts;
+  for(const t of a.terminals) {
+    const p=t.big && hubPlan(a.code,t.label);
+    if(!p?.street) continue;
+    const at=(x,z)=>p.front.from(...local(t,x,z));
+    const half=p.half+20,move=([x,z])=>{
+      const [s,k]=at(x,z);
+      if(k<=p.street || k>40 || Math.abs(s)>half+110) return [x,z];
+      const f=(1-smooth((Math.abs(s)-half)/110))*(1-smooth((k-14)/26));
+      return f>0 ? point(t,...p.front.to(s,k+(p.street-k)*f)) : [x,z];
+    };
+    if(!pts.some(q=>{const [s,k]=at(...q);return Math.abs(s)<half+400 && Math.abs(k)<400;})) continue;
+    const out=[];
+    for(let i=0;i<pts.length;i++) {
+      const q=pts[i],b=pts[i+1];
+      out.push(move(q));
+      if(!b) break;
+      const [s0,k0]=at(...q),[s1,k1]=at(...b),L=Math.hypot(b[0]-q[0],b[1]-q[1]);
+      if(Math.min(Math.abs(s0),Math.abs(s1))>half+130 && s0*s1>0 || Math.min(k0,k1)>45 || Math.max(k0,k1)<p.street) continue;
+      for(let j=1,n=Math.ceil(L/10);j<n;j++) out.push(move([q[0]+(b[0]-q[0])*j/n,q[1]+(b[1]-q[1])*j/n]));
+    }
+    pts=out;
+  }
+  return pts;
+}
+
 // Subtract only the parts of surface roads inside pavement. Clipping here
 // also keeps the worker's segment index, lamps, curbs and boulevard trees
 // from reusing an old service road down the centre of a runway.
 export function outsidePavement(r,pts) {
-  if(pts.length<2 || r.flags>>6===1 || (r.flags&1)) return;
+  if(pts.length<2) return;
+  const own=pts; pts=clearDoors(pts);
+  const moved=pts===own ? undefined : [pts];
+  if(r.flags>>6===1 || (r.flags&1)) return moved;
   const a=nearby(...pts[0],1000);
-  if(!a) return;
+  if(!a) return moved;
   const parts=[];
   let line=[pts[0]],cut=false;
   function finish() {
@@ -75,5 +111,5 @@ export function outsidePavement(r,pts) {
     }
   }
   finish();
-  if(cut)return parts;
+  return cut ? parts : moved;
 }

@@ -25,7 +25,7 @@ export function create(c, D) {
   if (globalThis.document?.head && !document.getElementById('duty-pilot-css')) document.head.append(Object.assign(document.createElement('style'), { id: 'duty-pilot-css', textContent: 'body.duty-pilot #air-prompt{display:none!important}' }));
   const flying = () => st.mode === 'drive' && G()?.fleet?.currentId === 'airliner' ? st.car : null, km = f => hypot(f.x0 + f.x1 - 2 * D.me().x, f.z0 + f.z1 - 2 * D.me().z) / 2;
   function ask(key, o) { if (key === shown) return; shown = key; key ? card.show(o) : card.hide(); }
-  const home = () => { const f = airports.reduce((a, b) => km(a) < km(b) ? a : b), p = D.me(), t = f.terminals.reduce((a, b) => hypot(a.x - p.x, a.z - p.z) < hypot(b.x - p.x, b.z - p.z) ? a : b), [x, z] = point(t, t.door, 30); return { f, t, x, z }; };
+  const home = () => { const f = airports.reduce((a, b) => km(a) < km(b) ? a : b), p = D.me(), t = (f.code === 'ICN' && !st.hallEye ? f.terminals.slice(1) : f.terminals).reduce((a, b) => hypot(a.x - p.x, a.z - p.z) < hypot(b.x - p.x, b.z - p.z) ? a : b), [x, z] = t.big ? t.entry : point(t, t.door, 30); return { f, t, x, z }; };
   async function go() { const h = home(); await G().teleport(h.x, h.z); st.yaw = h.t.ry + PI; st.camYaw = h.t.ry; }
   // 순항을 건너뛰어 최종 접근 자리로
   async function cruise() {
@@ -46,7 +46,8 @@ export function create(c, D) {
     if (F && C) { const r = F.to.terminals[F.to.code === 'PUS' ? 1 : 0].runway, [x, z] = point(r, r.length / 2), kts = round(C.speed * 1.944), ft = round((C.agl || 0) * 3.281 / 10) * 10; return { name: `${F.to.name}`, line: (C.agl || 0) < .6 ? wasAir ? '활주로에서 멈추세요' : D.keys('활주로에서 W로 가속하고 Space로 기수를 드세요', '활주로에서 가속하고 기수를 드세요') : `${kts}kt, ${ft}ft`, x, z, acts: (C.agl || 0) > 250 && !F.final ? [['cruise', '자동조종 순항', cruise]] : [] }; }
     if (p?.phase === 'seat') return { name: `${p.from.name} → ${p.to.name}`, line: '조종석에 앉았습니다. 출발을 기다리세요' };
     if (st.airCabin) return { name: '기내', line: '조종석에 앉으세요' };
-    const h = home(), inside = st.hallEye; if (inside) { const now = clock.now(), q = schedule(h.f, h.t, now), s = q.open ? q : schedule(h.f, h.t, now + (q.next + 1) * 1000); return { name: `${h.f.name} → ${s.dest.name}`, line: s.open ? `탑승 중, 출발까지 ${s.left}초. 보안검색을 지나 기내로 가세요` : `다음 탑승까지 ${ceil(q.next)}초. 보안검색을 지나 기다리세요` }; }
+    const h = home(), inside = st.hallEye; if (inside && h.t.big) { const J = st.airTrip?.flight; return J ? { name: `${h.f.name} → ${J.name}`, line: `${J.gate}번 탑승구, 출발까지 ${max(0, round(J.at - clock.now() / 1000))}초` } : { name: h.f.name, line: '다음 국내선 편을 기다리는 중' }; }
+    if (inside) { const now = clock.now(), q = schedule(h.f, h.t, now), s = q.open ? q : schedule(h.f, h.t, now + (q.next + 1) * 1000); return { name: `${h.f.name} → ${s.dest.name}`, line: s.open ? `탑승 중, 출발까지 ${s.left}초. 보안검색을 지나 기내로 가세요` : `다음 탑승까지 ${ceil(q.next)}초. 보안검색을 지나 기다리세요` }; }
     return { name: h.f.name, line: hypot(h.x - D.me().x, h.z - D.me().z) < 60 ? '여객청사로 걸어 들어가세요' : '공항으로 가세요', x: h.x, z: h.z, acts: hypot(h.x - D.me().x, h.z - D.me().z) > 400 && st.mode !== 'fly' ? [['go', '바로 가기', go]] : [] };
   }
   return {

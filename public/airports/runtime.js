@@ -29,7 +29,7 @@ export function airfields(THREE,scene,collider) {
     // the missing model and keep the gate closed until its door exists.
     // The real timetable comes with the first airfield, before its gates
     // exist, so every player at a gate reads the same flight.
-    const timetable=import('./timetable.js').then(m=>m.loadTimetable().then(()=>followTimetable(m.realFlight)))
+    const timetable=import('./timetable.js').then(m=>Promise.all([m.loadTimetable(),['ICN','GMP'].includes(current.code)&&m.loadAbroad()]).then(()=>followTimetable(m.realFlight)))
       .catch(e=>console.warn('Airport timetable',e));
     const load=active?populate(active):Promise.all([import('./render.js'),timetable]).then(([m])=>{
       if(!current)return;

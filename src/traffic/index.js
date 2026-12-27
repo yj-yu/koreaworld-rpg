@@ -1837,6 +1837,12 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         let on = -2; for (const id of nodes[c.v]?.[3] || []) { const n = edges[id]; if (n.v !== c.u && !n.cf) on = Mmax(on, n.c >= 4 ? 1 : 0); }
         sc += on;
       }
+      // A village road that goes on comes before one that soon ends: the rider would go round the same few streets.
+      // It rides in the kerb lane, and a short wide street has no room to reach the lane for a left turn.
+      if (ag.fz === 'rural') {
+        if (c.c >= 4 && !nodes[c.v]?.[3].some(id => { const n = edges[id]; return n.c >= 4 && n.v !== c.u && !n.cf; })) sc -= .6;
+        if (cur.L < 60 && !laneFits(cur, turnOf(cur, c), laneCount(cur) - 1, laneCount(cur))) sc--;
+      }
       // A mapped street that ends with no way on: an unseen bus is recycled there, a bus with the player inside would wait for ever.
       if (ag === ridingAgent && !nodes[c.v]?.[3].length) sc -= 4;
       // [BLDG-B] intercity coach: the edge heading most towards its destination city

@@ -240,10 +240,12 @@ export function drawIndoor(g,size,st,plan) {
   g.fillStyle=colors.back; g.fillRect(0,0,size,size);
   lines(plan.rails,colors.track,3*k);
   shapes(plan.floors,colors.floor);
+  shapes(plan.holes,colors.far);
   shapes(plan.blocks,colors.block);
   shapes(plan.solid,colors.wall);
   lines(plan.steps,colors.step,2.5*k);
   lines(plan.walls,colors.wall,6*k);
+  if(plan.path?.length>1) lines([plan.path],'#1aa7d8',7*k);
   if(plan.train) {
     const {pose,color}=plan.train;
     const body=rect(-WALL,-1.5,WALL,1.5).map(([x,z])=>{ const p=shift(pose,x,z); return [p.x,p.z]; });
@@ -254,7 +256,7 @@ export function drawIndoor(g,size,st,plan) {
   g.textAlign='center'; g.textBaseline='middle';
   const rim=c-34*k, used=[];
   if(plan.north) used.push([c+(c-20*k)*sa,c-(c-20*k)*ca]);
-  const r=(compact?27:21)*k;
+  const r=(compact?27:21)*k*(plan.radius>60?.72:1);
   // The chosen exit is placed first and stays on the rim when out of view.
   for(const m of [...plan.marks].sort((a,b)=>!!b.on-!!a.on)) {
     let [x,y]=pt(...m.p);
@@ -278,7 +280,7 @@ export function drawIndoor(g,size,st,plan) {
     g.fillStyle=m.color || (m.kind==='lift'?colors.lift:colors.exit); g.fill();
     g.strokeStyle='#fff'; g.lineWidth=3*k; g.stroke();
     if(m.text) {
-      font((compact?33:25)*(m.text.length>1?.8:1));
+      font((compact?33:25)*(m.text.length>2?.62:m.text.length>1?.8:1)*(plan.radius>60?.72:1));
       g.fillStyle=m.kind==='exit'?'#1c242b':'#fff';
       g.fillText(m.text,x,y+k);
     } else if(m.kind==='lift') {
@@ -337,7 +339,7 @@ function rideLayer(g,pt,half,st) {
 export function installIndoorMap(root=globalThis) {
   if(root.__indoorMap) return;
   root.__indoorMap=(g,size,st)=>{
-    const plan=indoorPlan(st,st.stay?.solid ? st.stay : root.__game?.interact?.floor); // life/stay-room.js
+    const plan=root.__game?.streamer?.collider?.airport?.hub?.map?.(st,size) || indoorPlan(st,st.stay?.solid ? st.stay : root.__game?.interact?.floor); // life/stay-room.js
     if(plan) drawIndoor(g,size,st,plan);
     return !!plan;
   };

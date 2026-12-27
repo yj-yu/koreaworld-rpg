@@ -61,9 +61,12 @@ export function parkedJets(T,craft,root,stands) {
   jets.name='parked-airliners';
   const boxes=[];
   const clean=new T.Color(0xffffff),burnt=new T.Color(.05,.045,.04);
-  stands.forEach(({t,d},i)=>{
+  stands.forEach((stand,i)=>{
+    const {d}=stand;
+    let {t}=stand;
     jets.setColorAt(i,clean);
-    const [x,z]=point(t,d,jetZ),matrix=new T.Matrix4();
+    let [x,z]=point(t,d,jetZ);
+    const matrix=new T.Matrix4();
     matrix.makeRotationY(t.ry).setPosition(x-root.position.x,.06-g.boundingBox.min.y,z-root.position.z);
     const hidden=new T.Matrix4().makeScale(0,0,0),moving=matrix.clone();
     let last;
@@ -97,9 +100,16 @@ export function parkedJets(T,craft,root,stands) {
       jets.instanceMatrix.needsUpdate=true;
     };
     stands[i].show(true);
-    const pts=[point(t,d-2,-95),point(t,d-2,-56),point(t,d+2,-56),point(t,d+2,-95)];
-    boxes.push(stands[i].hull={pts:new Float32Array(pts.flat()),x0:x-21,x1:x+21,z0:z-21,z1:z+21,top:root.position.y+6,
+    const outline=()=>[point(t,d-2,-95),point(t,d-2,-56),point(t,d+2,-56),point(t,d+2,-95)].flat();
+    boxes.push(stands[i].hull={pts:new Float32Array(outline()),x0:x-21,x1:x+21,z0:z-21,z1:z+21,top:root.position.y+6,
       craft:'airliner',id,x,y:root.position.y,z,fx:Math.sin(t.ry),fz:Math.cos(t.ry)});
+    // In a big terminal the aircraft at the gate in use stands wherever the flight leaves from.
+    stand.place=()=>{
+      t=stand.t;[x,z]=point(t,d,jetZ);
+      matrix.makeRotationY(t.ry).setPosition(x-root.position.x,.06-g.boundingBox.min.y,z-root.position.z);
+      moving.copy(matrix);
+      Object.assign(stand.hull,{pts:new Float32Array(outline()),x0:x-21,x1:x+21,z0:z-21,z1:z+21,x,z,fx:Math.sin(t.ry),fz:Math.cos(t.ry)});
+    };
   });
   jets.castShadow=true;
   root.add(jets);

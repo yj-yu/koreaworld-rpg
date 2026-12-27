@@ -267,6 +267,26 @@ for(const resource of [m.geometry,m.material])resource.addEventListener('dispose
 film.dispose();
 assert.equal(releases,2);
 assert.equal(field.children.length,0);
+// A plain roof, the red porch next door and an unrelated outline
+// are sent to the same village worker. Keep window locations stable.
+{
+  const path=new URL('../public/app-ext/north-ryonpho.js',import.meta.url).href;
+  for(const [pts,roof,colour,h] of [
+    [[48794.859375,-248012.265625,48794.96875,-248003.6875,48811.078125,-248003.859375,48810.96875,-248012.453125],0,14,6],
+    [[48832.984375,-248011.390625,48833.09375,-248002.78125,48849.28125,-248002.96875,48849.1875,-248011.578125],1,6,6.5],
+  ]){
+    const near=await build(true,roof,colour,pts,2,h,'near',path);
+    const mid=await build(true,roof,colour,pts,2,h,'mid',path);
+    assert.deepEqual(mid.wall,near.wall);
+    assert(!mid.det && !mid.coll);
+    assert.equal(near.coll.length,1);
+    assert.equal(near.coll[0].win,10);
+    assert.ok(near.det.idx.length+near.wall.idx.length<3*1200);
+    const p=pts.map((n,j)=>j%2?n:n+152);
+    assert.deepEqual(await build(true,roof,colour,p,2,h,'near',path),
+      await build(true,roof,colour,p,2,h));
+  }
+}
 // Both render distances use the same main shell. Test a packed
 // footprint and its neighbour in the same worker to catch leakage.
 {

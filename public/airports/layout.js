@@ -1,5 +1,6 @@
 import { sites } from './sites.js';
 import { plan } from './gimpo-intl.js';
+import { hubPlan, hubFloor } from './hubs.js';
 
 // The same metre grid as the game manifest, including on Jeju.
 const xz = (lat, lon) => [(lon - 126.978) * 88237.38064104556, (37.5665 - lat) * 110950];
@@ -79,7 +80,12 @@ function layout([code,name,en,y,lat,lon,span,hero,rows]) {
     t.ramp=shell?.ramp||128;
     t.plan=own;
     t.door=own?own.door:shell?0:id?(code==='CJU'?-1:1)*(t.end+core)/2:0;
-    t.entry=point(t,t.door,41);
+    // The four terminals of Incheon and Gimpo have a whole inside of their own, entered from the road (hubs.js).
+    const big=hubPlan(code,label);
+    t.entry=big?point(t,...big.door.to(0,-7)):point(t,t.door,41);
+    t.big=!!big;
+    for(const [d0,k0,d1,k1] of big?.paving||[])aprons.push(segment(point(t,d0,(k0+k1)/2),point(t,d1,(k0+k1)/2),k1-k0));
+    for(const [a,b,c,d,width] of big?hubFloor(big):[])floors.push(segment(point(t,a,b),point(t,c,d),width));
     terminals.push(t);
     const ramp = point(t,0,-t.ramp);
     // The bent landmark at Jeju covers everything east of the west concourse.

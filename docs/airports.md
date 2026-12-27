@@ -1,6 +1,8 @@
 # 국내 공항 / Airports in South Korea
 
-게임 검색에서 `인천국제공항 여객청사 T1`, `제주공항 여객청사` 또는 `ICN`을 입력하고 여객청사를 고릅니다. 공항 안에서 여객기를 새로 호출하려면 청사를 이용합니다. 경비행기와 이미 착륙한 내 기체에는 기존 탑승 조작을 사용할 수 있습니다.
+인천 제1, 제2터미널과 김포 국내선, 국제선은 실제 터미널의 배치와 절차를 따릅니다([아래](#인천과-김포의-네-터미널--the-four-terminals-of-incheon-and-gimpo)). 다음은 나머지 공항의 이용법입니다.
+
+게임 검색에서 `제주공항 여객청사` 또는 `CJU`를 입력하고 여객청사를 고릅니다. 공항 안에서 여객기를 새로 호출하려면 청사를 이용합니다. 경비행기와 이미 착륙한 내 기체에는 기존 탑승 조작을 사용할 수 있습니다.
 
 1. 정문으로 걸어 들어가 노란 유도선을 따라 보안검색대에 들어섭니다. 노란 선에서 1.3초 동안 기다리면 양옆 벨트의 짐이 검색기를 지나고 차단문이 열립니다. 중앙 계단을 올라가면 왼쪽은 카페, 오른쪽은 충전석입니다.
 2. 탑승구 양옆 전광판에서 세 편의 목적지, 편명, 출발 시각(KST)을 확인합니다. 창가까지 걸어가도 탑승 처리되지 않습니다. 01번 탑승구가 열리면 유리 탑승교 끝에서 왼쪽으로 돌아 기내로 들어갑니다. 출발 전에는 같은 길로 되돌아갈 수 있습니다.
@@ -17,7 +19,7 @@
 
 각 청사에서 게임용 운항 주기가 120초마다 시작됩니다. 주기 시작 6초 뒤부터 62초가 되기 전까지 탑승구를 통과할 수 있고 102초에 출발합니다. 게이트를 통과했어도 출발 시각까지 기내에 들어가지 못하면 대기실로 돌아갑니다. 목적지, 편명의 숫자, 전광판의 출발 시각은 실제 국내선 시각표를 따릅니다(아래 '실제 국내선 시각표'). 120초 탑승 주기와 비행 시간은 게임용 압축입니다. 군산과 원주에서는 시가지와 겹치는 지상 이동 구간을 생략합니다.
 
-Search for a terminal such as `ICN`. Wait at the yellow line for the scanner doors to open. Upstairs, the café is on the left and the charging bar is on the right. The boards show three flights. Check Gate 01 for the destination and departure time in KST. Cross the jet bridge during boarding, turn left into the cabin and wait for automatic departure. After landing and docking, walk back through the bridge to arrivals. To fly manually instead, press F or **Fly as pilot** in the cabin before departure. Take control on the runway with W and Space. Use Shift to pitch down and S to slow down.
+The two terminals of Incheon and the two of Gimpo follow the real layout and procedure ([below](#인천과-김포의-네-터미널--the-four-terminals-of-incheon-and-gimpo)). At every other airport, search for a terminal such as `CJU`. Wait at the yellow line for the scanner doors to open. Upstairs, the café is on the left and the charging bar is on the right. The boards show three flights. Check Gate 01 for the destination and departure time in KST. Cross the jet bridge during boarding, turn left into the cabin and wait for automatic departure. After landing and docking, walk back through the bridge to arrivals. To fly manually instead, press F or **Fly as pilot** in the cabin before departure. Take control on the runway with W and Space. Use Shift to pitch down and S to slow down.
 
 **Flying together**  Join the same channel and walk aboard the same scheduled departure from the same terminal. Wait as passengers. During the flight the exterior view shows the flight number and fellow passengers above the plane. One player can reserve the pilot seat with F or **Fly as pilot** in the cabin. The room server grants a single seat. Cancelling or returning to the bridge frees it. With no pilot, scheduled service continues automatically. Otherwise passengers follow the pilot and can use F or **Leave aircraft** when stopped on the ground. If the pilot leaves or loses connection, passengers disembark on the ground or deploy parachutes in the air.
 
@@ -27,6 +29,49 @@ Search for a terminal such as `ICN`. Wait at the yellow line for the scanner doo
 
 The jet slows before turning onto the runway. Each game service has a 120-second cycle, offset by terminal. Boarding opens at second 6 and closes at second 62. At second 102 passengers in the cabin depart, and anyone still on the bridge returns to the lounge. Destinations, flight digits and the times on the board follow the real domestic timetable (see below). The 120-second gate cycle and the flight times are a game compression. Gunsan and Wonju skip a gap between disconnected aprons to avoid driving through the town.
 
+## 인천과 김포의 네 터미널 / The four terminals of Incheon and Gimpo
+
+도로 쪽 정문(도착층)으로 걸어 들어가 바닥의 파란 화살표를 따라갑니다.
+
+1. **체크인**: 에스컬레이터로 출발층에 올라가 셀프 체크인 기기나 카운터 앞에서 E를 누릅니다. 앞으로 떠날 실제 편, 부칠 짐, 창가나 통로 자리를 고르면 탑승구와 좌석이 적힌 탑승권이 나옵니다. F로 다시 볼 수 있습니다.
+2. **수하물**: 탑승권에 적힌 카운터에서만 받습니다. 가방이 벨트로 들어갑니다. 유인 카운터에서 체크인하면 그 자리에서 함께 부칩니다. 짐이 남아 있으면 출국장에 들어가지 못합니다.
+3. **출국장**: 탑승권 확인, 보안검색을 지나고, 국제선은 출국심사를 더 지납니다. 거꾸로 나올 수는 없습니다.
+4. **탑승구**: 실제 번호의 탑승구를 찾아갑니다. 다른 탑승구는 열리지 않고 맞는 번호를 알려 줍니다. 출발 150초 전에 탑승이 시작되고 12초 전에 닫힙니다. 늦으면 다음 편으로 다시 체크인합니다.
+5. **도착**: 탑승교를 나와 아래층 수하물 찾는 곳에서 내 가방을 들고 세관을 지나 나갑니다. 다른 공항에 내리면 가방은 도착과 함께 받습니다.
+
+| | 탑승구 | 절차 |
+|---|---|---|
+| 인천 제1터미널 | 1~50 가운데 43곳 | 3층 체크인 A~N, 출국장 2~5, 출국심사 |
+| 인천 제2터미널 | 208~291 가운데 51곳 | 3층 체크인 A~M, 출국장 1, 2, 출국심사 |
+| 김포 국내선 | 1~20 가운데 12곳 | 2층 체크인, 3층 출발장, 신분증 확인 |
+| 김포 국제선 | 34~39 | 2층 체크인, 3층 출발장, 출국심사 |
+
+- 근거: 층별 용도, 카운터 글자, 출국장과 탑승구 번호, 절차의 순서는 공항이 공개한 안내를 따랐습니다. 벽의 정확한 치수, 탑승구 사이 거리, 가구와 상점의 자리와 모양, 도착층 높이는 추정입니다. 상점과 항공사의 실제 이름은 쓰지 않습니다.
+- 국제선 시각표: `public/data/airports/international-flights.json`은 인천과 김포에서 떠나는 국제선 669편의 목적지, 출발 시각, 편명 숫자입니다. 만드는 법과 출처는 [data/transit/README.md](../data/transit/README.md)에 있습니다.
+- 게임적 단순화: 게임의 지도는 한국까지라서 국제선은 바다 위를 한 바퀴 돌고 같은 공항으로 돌아옵니다. 탑승구마다 비행기가 돌아가며 뜨는 간격은 실제보다 짧고, 모든 비행기는 같은 기종입니다. 제1터미널 탑승동(101~132번)과 셔틀트레인은 없습니다.
+- 인천 제2터미널 앞 도로는 지도에서 정문 6m 앞에 있어 그려지는 폭이 도착층 안까지 들어왔습니다. `clearance.js`의 `clearDoors`가 그 도로와 위의 고가도로를 벽 밖으로 옮깁니다(추정).
+- 큰 터미널 내부는 막힌 면과 비치는 면, 메시 두 개로 그립니다. `hub-build.js`의 `aim`이 보이는 40m 타일만 버퍼에 채우고, 6m를 움직이거나 약 11도 돌면 다시 채웁니다. 작은 물건은 70m 밖에서 뺍니다. 주기된 항공기는 가까운 두 대만 온전한 모델입니다.
+- 코드: 배치 `hubs.js`, 만들기 `hub-build.js`와 `hub-kit.js`, 편 `hub-flights.js`, 걷기와 단계 `hub-walk.js`, 화면 `hub-ui.js`, 미니맵 `hub-map.js`, 불러오기와 치우기 `hub-scene.js`. 정문 170m 안에서 만들고 900m 밖에서 지웁니다.
+
+Walk in through the road doors on the arrivals floor and follow the blue arrows on the floor.
+
+1. **Check-in**: ride up to departures and press E at a kiosk or a counter. Choose one of the next real flights, whether to check a suitcase, and a window or aisle seat. The pass shows the gate and seat. Press F to see it again.
+2. **Bag drop**: only the counter on the pass takes the suitcase, which rolls away on the belt. A staffed counter takes it during check-in. Nobody enters the departure hall with a bag left to drop.
+3. **Departure hall**: pass check, security and, on international routes, passport control. There is no way back out.
+4. **Gate**: walk to the gate with the number on the pass. Any other gate stays shut and says which one is right. Boarding opens 150 seconds before departure and closes 12 seconds before. Late travellers check in again for the next flight.
+5. **Arrival**: leave the bridge, collect the suitcase downstairs and go out through customs. An ordinary airport hands the suitcase over on arrival.
+
+- Sources: the use of each floor, counter letters, hall and gate numbers and the order of the procedure follow what the airports publish. Exact wall dimensions, distances between gates, furniture, shops and floor heights are estimates. Real shop and airline names are not used.
+- International timetable: `public/data/airports/international-flights.json` holds the destination, time and flight digits of 669 departures from Incheon and Gimpo. See [data/transit/README.md](../data/transit/README.md).
+- Simplified: the map ends with Korea, so an international flight circles over the sea and returns to the same airport. Flights follow each other faster than in reality and all use one aircraft type. The satellite concourse of Terminal 1 (gates 101 to 132) and its shuttle train are missing.
+- The mapped road in front of Incheon Terminal 2 lies six metres from the doors, so its drawn width reached into the arrivals hall. `clearDoors` in `clearance.js` moves it and the road above it clear of the wall (estimated).
+- The inside of a big terminal is drawn as two meshes, solid and see-through. `aim` in `hub-build.js` fills their buffers with the 40 m tiles in view and refills them after 6 m or a turn of about 11 degrees; small things are left out beyond 70 m. Only the two nearest parked aircraft are drawn in full.
+
+```sh
+node tests/airport-hubs.mjs            # all four terminals, from the road door to the seat and back
+node tests/airport-hubs.mjs ICNT2 9200 # one terminal, starting 9200 s later
+```
+
 ## 실제 국내선 시각표 / Real domestic timetable
 
 공항에 가까이 가면 `public/data/airports/domestic-flights.json`(8 KB, 압축 3 KB)을 한 번 받습니다. 국토교통부 TAGO 국내항공운항정보를 [iseohyun/transit](https://github.com/iseohyun/transit)이 2026년 12월 23일(수)과 26일(토) 운항편으로 모은 574편입니다. 13개 공항에서 출발하는 36개 노선의 목적지, 출발 시각, 편명 숫자가 들어 있습니다.
@@ -35,7 +80,7 @@ The jet slows before turning onto the runway. Each game service has a 120-second
 - 게임용 압축: 탑승구는 120초마다 한 편을 태웁니다. 그 편은 지금 한국 시각의 같은 시간대(예: 13시대)에 떠나는 실제 편을 순서대로 돌아가며 고르고, 그 시간대에 편이 없으면 다음에 편이 있는 시간대의 것을 고릅니다. 밤에는 다음 날 첫 편입니다. 그래서 작은 공항에서는 같은 편이 여러 번 탑승합니다. 청사가 둘인 공항은 두 청사가 번갈아 나눠 태웁니다.
 - 추정: 원자료가 평일 하루와 토요일 하루만 담고 있어 평일 편은 월~금, 토요일 편은 주말에 다닌다고 봅니다. 주당 편수(사천~김포 42편, 제주~김포 826편)도 같은 가정으로 센 값입니다. 공휴일은 따로 보지 않습니다.
 - 항공사 이름과 도장은 넣지 않습니다. 편명은 모두 `KO`에 실제 편명의 숫자를 붙입니다.
-- 무안과 원주는 표본에 출발편이 없어 예전 게임 시각표(제주행)를 그대로 씁니다. 국제선은 다루지 않고, 김포와 김해의 국제선 청사도 국내선 시각표로 탑승합니다. 인천의 국내선은 김해와 대구로 가는 환승 전용 편입니다.
+- 무안과 원주는 표본에 출발편이 없어 예전 게임 시각표(제주행)를 그대로 씁니다. 인천과 김포의 국제선은 별도 시각표를 쓰고, 김해의 국제선 청사는 국내선 시각표로 탑승합니다. 인천의 국내선은 김해와 대구로 가는 환승 전용 편입니다.
 - 같은 편명이 서로 다른 두 시각으로 매일 다닌다고 적힌 편이 6개 있습니다. 원자료 그대로 둡니다.
 
 The table (8 KB, 3 KB compressed) is fetched once when the player comes near an airfield. It holds 574 domestic flights on 36 routes from 13 airports: the Ministry of Land, Infrastructure and Transport TAGO domestic flight information as collected by [iseohyun/transit](https://github.com/iseohyun/transit) for Wednesday 2026-12-23 and Saturday 2026-12-26.
@@ -44,7 +89,7 @@ The table (8 KB, 3 KB compressed) is fetched once when the player comes near an 
 - Game compression: the gate boards one flight every 120 seconds. It takes the real flights of the current KST clock hour in turn. In an hour without departures it takes those of the next hour that has some, and at night the first of the morning. A small airport therefore boards the same flight many times. Two terminals of one airport share the flights alternately.
 - Estimated: upstream holds one weekday and one Saturday. Weekday flights are used Monday to Friday and Saturday flights at weekends. Flights a week (42 from Sacheon to Gimpo, 826 from Jeju to Gimpo) are counted the same way. Public holidays are not considered.
 - No airline names or liveries. Every flight is `KO` followed by the digits of the real flight number.
-- Muan and Wonju have no departure in the sample and keep the earlier game timetable to Jeju. International flights are not covered, and the international terminals of Gimpo and Gimhae board the domestic timetable. Domestic flights from Incheon are the transfer services to Gimhae and Daegu.
+- Muan and Wonju have no departure in the sample and keep the earlier game timetable to Jeju. Incheon and Gimpo have an international timetable of their own. The international terminal of Gimhae boards the domestic one. Domestic flights from Incheon are the transfer services to Gimhae and Daegu.
 - Six flight numbers are listed daily at two different times. They are kept as published.
 
 ```sh

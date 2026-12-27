@@ -12,4 +12,5 @@ export const EAST = [
   ['snowfest', 37.11934, 128.95018, 380, () => import('./snowfest/index.js')],          // Taebaeksan: snow figures, a block to carve, sleds
   ['moonbridge', 36.57657, 128.761, 640, () => import('./moonbridge/index.js')],        // Andong: light on Woryeonggyo, moon boats, fountain
   ['danoje', 37.74854, 128.89612, 380, () => import('./danoje/index.js')],              // Gangneung: Dano by the lunar calendar
+  ['ski', 37.6274, 128.6771, 4800, () => import('./ski/index.js')],                    // Pyeongchang Yongpyong: skis or a board, lifts, the mapped runs
 ];

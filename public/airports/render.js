@@ -5,7 +5,10 @@ import {boarding,jetX,hallHalf,elbow,sill} from './boarding.js';
 import {terminalInterior} from './terminal.js';
 import {cabinMesh} from './cabin.js';
 import {gimpoIntl} from './gimpo-intl.js';
-import { point, distance } from './layout.js';
+import { point, distance, local } from './layout.js';
+import { hubPlan } from './hubs.js';
+import { clock } from './service.js';
+import { hubStand, hubScene } from './hub-scene.js';
 
 function aggregate(T) {
   const size=256, data=new Uint8Array(size*size*4);
@@ -34,8 +37,10 @@ export function buildAirport(T,scene,collider,field,time) {
   // Pavement writes no depth: later layers (taxiway, runway) cover earlier ones.
   const lift=k=>({polygonOffset:true,polygonOffsetFactor:-k,polygonOffsetUnits:-8*k});
   const paving=batch(T,root,mat({map:aggregate(T),depthWrite:false,...lift(1)}));
-  const trim=batch(T,root,mat(lift(2)));
-  const glass=batch(T,root,mat({metalness:.32,roughness:.19,emissive:0x102437}));
+  const paintMat=mat(lift(2)), glassMat=mat({metalness:.32,roughness:.19,emissive:0x102437});
+  const paint=batch(T,root,paintMat);
+  let trim=paint, glass;
+  const shine=glass=batch(T,root,glassMat);
   const panes=batch(T,root,mat({transparent:true,opacity:.26,depthWrite:false}));
   const light=batch(T,root,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));
   const white=0xf3f2e7, yellow=0xfac343;
@@ -43,7 +48,7 @@ export function buildAirport(T,scene,collider,field,time) {
   const corners=(s,d,k,len,w,y)=>[
     pt(s,d-len/2,k-w/2,y), pt(s,d-len/2,k+w/2,y),
     pt(s,d+len/2,k+w/2,y), pt(s,d+len/2,k-w/2,y)];
-  function flat(s,d,k,len,w,y,c,b=trim) {
+  function flat(s,d,k,len,w,y,c,b=paint) {
     b.quad(...corners(s,d,k,len,w,y),c,len/7,w/7);
   }
   function box(t,d,k,len,w,base,h,c,b=trim,solid=false) {
@@ -67,9 +72,10 @@ export function buildAirport(T,scene,collider,field,time) {
   // A single atlas for reciprocal identifiers and the bilingual gate boards.
   const canvas=document.createElement('canvas');
   // Up to four cells per runway (two numbers and two suffixes),
-  // plus eighteen per terminal, including signs facing arriving passengers.
+  // plus eighteen per terminal, including signs facing arriving passengers. A big terminal
+  // needs only its name here: the signs inside are drawn by hub-build.js.
   canvas.width=1024;
-  canvas.height=128*(2*field.strips.length+9*field.terminals.length+field.terminals.filter(t=>t.plan).length);
+  canvas.height=128*(2*field.strips.length+field.terminals.reduce((n,t)=>n+(t.big?2:t.plan?10:9),0));
   const ctx=canvas.getContext('2d');
   const atlas=new T.CanvasTexture(canvas);
   atlas.colorSpace=T.SRGBColorSpace;
@@ -101,6 +107,40 @@ export function buildAirport(T,scene,collider,field,time) {
       cityPoster(ctx,(poster%2)*512,Math.floor(poster/2)*128,field);
     }
     mapCell(points,poster,508);
+  }
+  /** The road entrance of a big terminal: a glazed porch with the name over three doors. */
+  function hubPorch(t,plan) {
+    const f=plan.door, turn=Math.atan2(f.to(1,0)[1]-f.to(0,0)[1],f.to(1,0)[0]-f.to(0,0)[0]);
+    const s={x:point(t,...f.to(0,0))[0],z:point(t,...f.to(0,0))[1],u:Math.cos(turn)*t.u-Math.sin(turn)*t.v,v:Math.cos(turn)*t.v+Math.sin(turn)*t.u};
+    const out=Math.sign(local(s,...point(t,...f.to(0,-5)))[1]), k=v=>out*v;
+    for(const d of [-10.2,-3.5,3.5,10.2])box(s,d,k(1.1),.5,2.4,0,4.4,0xd6dadb);
+    box(s,0,k(1.6),21.6,4.4,4.4,.42,0xb9c1c5);
+    flat(s,0,k(6),plan.kerb||30,12,.07,0xa9a9a2,paving);
+    if(plan.kerb) { // the pick-up road in front of the arrivals doors: two lanes, its edge and a pavement beyond it
+      flat(s,0,k(16.2),plan.kerb,8.2,.066,0x505257,paving);flat(s,0,k(22.3),plan.kerb,4,.07,0xa9a9a2,paving);
+      flat(s,0,k(12.35),plan.kerb,.16,.078,0xe5b33a);
+      for(let d=-plan.kerb/2+3;d<plan.kerb/2;d+=8)if(Math.abs(d)>4)flat(s,d,k(16.2),3,.14,.078,white);
+      for(let i=0;i<6;i++)flat(s,-2.6+i*1.04,k(16.2),.5,7.6,.08,white);
+    }
+    for(const d of [-7,0,7]) {
+      for(const e of [-1,1])box(s,d+e*1.6,k(.1),3,.1,.1,3,0x37627a,glass);
+      box(s,d,k(.1),6.4,.16,3.1,.3,0x9aa6ad);
+      flat(s,d,k(3.4),4.6,2,.085,0x575c60);
+      for(let i=0;i<6;i++)flat(s,d,k(4.9+i*.94),1,.87,.088,0xe5b33a);
+      lamp(s,d,k(2.6),4.2,0xffe9b8);
+    }
+    const sgn=out>0?1:-1;
+    if(plan.eaves) { // the road to the departures floor passes in front: the name goes on the edge of the canopy
+      const z=k(4.1);box(s,0,k(3.9),20.6,.24,3.6,.84,0x123553);
+      for(const [i,text] of [plan.name,plan.en].entries()){const d=(i?5:-5)*sgn;label(text,[pt(s,d-4.3*sgn,z,3.62),pt(s,d+4.3*sgn,z,3.62),pt(s,d+4.3*sgn,z,4.42),pt(s,d-4.3*sgn,z,4.42)],true);}
+      return;
+    }
+    const w=11.6,h=1.38,z=k(3.86);
+    box(s,0,k(3.6),w*2+.6,.4,4.9,h*2+.3,0x123553);
+    for(let j=0;j<2;j++) {
+      const y=5.05+(1-j)*h;
+      label(j?plan.en:plan.name,[pt(s,-w*sgn*.5,z,y),pt(s,w*sgn*.5,z,y),pt(s,w*sgn*.5,z,y+h),pt(s,-w*sgn*.5,z,y+h)],true);
+    }
   }
   for(const p of field.aprons) {
     flat(p,p.length/2,0,p.length,p.width,.055,0xb3b3ab,paving);
@@ -149,7 +189,15 @@ export function buildAirport(T,scene,collider,field,time) {
     }
   }
 
+  const shells=new Map();
   for(const t of field.terminals) {
+    // The outside of a big terminal is drawn apart, so that it can step aside while somebody walks through the inside.
+    const big=t.big&&hubPlan(field.code,t.label);
+    if(big) {
+      trim=batch(T,root,paintMat);
+      glass=batch(T,root,glassMat);
+      shells.set(t,[trim,glass]);
+    } else {trim=paint;glass=shine;}
     const half=t.w/2, high=t.bent?11:t.w>=300?16:t.w>=150?11:8;
     // A bent landmark brings its own wings on the +x side of the axis.
     const right=t.bent?-t.core:t.end, left=t.whole?t.core:-half, front=(right+left)/2, wide=right-left;
@@ -160,19 +208,19 @@ export function buildAirport(T,scene,collider,field,time) {
     const fins=['GMP','CJJ','USN','KWJ','TAE'].includes(field.code);
     // Retain the original landmark in the middle. Build only the side
     // concourses around it and fill the full frontage at new terminals.
-    if(t.plan)gimpoIntl(t,{box,pt,flat,trim,glass,light,label});
+    if(t.plan)gimpoIntl(t,{box,pt,flat:(...a)=>flat(...a.slice(0,7),a[7]||trim),trim,glass,light,label});
     else if(!t.shell)for(const dir of t.bent?[-1]:t.whole?[1]:[-1,1]) {
       const len=t.end-core, mid=dir*(core+len/2);
       const lo=mid-len/2, hi=mid+len/2;
-      const outside=x=>Math.abs(x-t.door)>hallHalf;
+      const outside=x=>big||Math.abs(x-t.door)>hallHalf;
       // Cut through the actual envelope and its collision footprint.
-      for(const [l,r] of [[lo,Math.min(hi,t.door-hallHalf)],[Math.max(lo,t.door+hallHalf),hi]]) {
+      for(const [l,r] of big?[[lo,hi]]:[[lo,Math.min(hi,t.door-hallHalf)],[Math.max(lo,t.door+hallHalf),hi]]) {
         if(l>=r)continue;
         box(t,(l+r)/2,0,r-l,37,-.2,high+.2,0x37627a,glass,true);
         for(let h=0;h<high;h+=4.2)box(t,(l+r)/2,0,r-l,37.35,h,.52,0xd1d4d0);
       }
       const l=Math.max(lo,t.door-hallHalf), r=Math.min(hi,t.door+hallHalf);
-      if(r>l)box(t,(l+r)/2,0,r-l,37,7.78,high-7.78,0x37627a,glass);
+      if(r>l&&!big)box(t,(l+r)/2,0,r-l,37,7.78,high-7.78,0x37627a,glass);
       const bays=Math.ceil(len/5);
       for(let i=0;i<bays;i++)if(outside(dir*(core+i*len/bays)))box(t,dir*(core+i*len/bays),0,.3,37.55,0,high,0xa5b4be);
       box(t,mid,0,len+1,42,high,bay ? .4 : 1.05,0xe1e4e3);
@@ -209,6 +257,13 @@ export function buildAirport(T,scene,collider,field,time) {
     }
     // Sidewalk, curb and striped crossing in the passenger forecourt.
     // The Gimpo landmark has its own projecting tower and approach.
+    if(big) {
+      if(!t.plan)hubPorch(t,big);
+      const stand=hubStand(T,root,field,t,cabinMesh);
+      stand.extend(0);
+      standsAt.push(stand);
+      continue;
+    }
     const doors=[t.door];
     const street=!t.shell && !t.plan && t.id!=='gimpo-airport';
     if(street) {
@@ -280,7 +335,8 @@ export function buildAirport(T,scene,collider,field,time) {
       lamp(t,d,0,h+11,0xff503a);
     }
   }
-  paving.finish().renderOrder=1; trim.finish().renderOrder=2; glass.finish(); panes.finish(); light.finish();
+  for(const [t,parts] of shells)shells.set(t,parts.filter(b=>b.count).map(b=>b.finish()));
+  paving.finish().renderOrder=1; paint.finish().renderOrder=2; shine.finish(); panes.finish(); light.finish();
   const labels=new T.BufferGeometry();
   labels.setAttribute('position',new T.Float32BufferAttribute(lp,3));
   labels.setAttribute('uv',new T.Float32BufferAttribute(luv,2));
@@ -292,7 +348,7 @@ export function buildAirport(T,scene,collider,field,time) {
   root.add(new T.Points(bulbs,new T.PointsMaterial({vertexColors:true,size:.62})));
   collider.addExtra(boxes);
   scene.add(root);
-  let parked=[];
+  let parked=[], big;
   function detach(stand,away) {
     stand.away=away;
     stand.cabin.visible=!away;
@@ -302,7 +358,22 @@ export function buildAirport(T,scene,collider,field,time) {
     else collider.addExtra([stand.hull]);
   }
   const gate=collider.airport=boarding(field,standsAt,()=>parked.length>0,detach,time);
-  return {root,boxes,standsAt,boarding:gate,
+  if(standsAt.some(s=>s.hub)) {
+    // Big terminals: hub-walk.js leads through the building and hands over to the gate at the door of the bridge.
+    const parts={};
+    for(const k of ['walk','update','visitors','inside','clear'])parts[k]=Object.getOwnPropertyDescriptor(gate,k);
+    const inner=Object.create(null,Object.getOwnPropertyDescriptors(gate));
+    big=hubScene(T,root,scene,field,standsAt,inner,collider,time||clock,shells);
+    Object.defineProperties(gate,{
+      walk:{value:(...a)=>big.walk(...a)??(inner.inside||big.walker.on?undefined:inner.walk(...a))},
+      update:{value:p=>{inner.update(p);big.update(p);}},
+      visitors:{get:()=>inner.visitors??big.visitors()},
+      inside:{get:()=>inner.inside||!!big.walker.on},
+      hub:{get:()=>big.walker.on&&big},
+      clear:{value:()=>{inner.clear();big.walker.leave();}},
+    });
+  }
+  return {root,boxes,standsAt,boarding:gate,get hubs(){return big;},
     fill(T,craft,place){
       parked=place(T,craft,root,standsAt);
       collider.addExtra(parked);
@@ -310,6 +381,7 @@ export function buildAirport(T,scene,collider,field,time) {
     },
     dispose(){
       gate.clear();
+      big?.dispose();
       if(collider.airport===gate)delete collider.airport;
       root.removeFromParent();
       collider.removeExtra(boxes);

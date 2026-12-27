@@ -1,0 +1,11 @@
+{
+ "_note": "Buildings of Donhwamun-ro that the address map has no storeys for: the city tiles gave them a guess of one or two storeys. id and centre (world metres), the old height, the new height, est 1 = storeys of the building register at 3.5 m plus a parapet of 0.3 m, est 0 = height of the register itself. Read by scripts/jongno/heights.mjs.",
+ "rows": [
+  {"id":"2_-2/790","n":"돈화문로 76-1","was":7.3,"to":16.4,"est":0,"source":"Building register as shown by zippoom.com, looked at 2026-12-27: 5 storeys, 16.4 m, 96.54 m2"},
+  {"id":"2_-2/792","n":"돈화문로 58","was":7,"to":35.3,"est":1,"source":"Building register as shown by zippoom.com, looked at 2026-12-27: 10 storeys. In the aerial picture the roof leans twice as far as those of 17.5 m next to it"},
+  {"id":"2_-2/794","n":"돈화문로 59","was":3.5,"to":14.3,"est":1,"source":"Building register as shown by zippoom.com, looked at 2026-12-27: 4 storeys"},
+  {"id":"2_-2/799","n":"돈화문로 57","was":3.5,"to":14.3,"est":1,"source":"Building register as shown by zippoom.com, looked at 2026-12-27: 4 storeys"},
+  {"id":"2_-2/800","n":"돈화문로 60","was":5,"to":10.8,"est":1,"source":"Building register as shown by zippoom.com, looked at 2026-12-27: 3 storeys. Outline matched by the order of the house numbers"},
+  {"id":"2_-2/807","n":"돈화문로 56-1","was":4.3,"to":21.3,"est":1,"source":"Building register as shown by zippoom.com, looked at 2026-12-27: 6 storeys"}
+ ]
+}

@@ -102,6 +102,7 @@ try{
   }
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
   points.push([118445,-469603],[118450,-469737],[118556,-469692]);
+  points.push([48766,-248006],[48842,-247970]);
   points.push([232738,-443418],[232750,-443520]);
   points.push([234292.11, -442374.66],[48218.16, -247048.16]);
   points.push([migok.x,migok.z],[migok.x-176,migok.z]);
@@ -219,6 +220,54 @@ try{
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
     console.log('[PASS] Chongbong, 12 lamps, 20 birch frames,',triangles,'triangles,',memory,'bytes');
+  }
+  // Enter Ryonpho from the road north of the mint house. Each
+  // garden has a short path from a lane to the foot of the steps.
+  {
+    const pin=world.north.places.find(p=>p.name==='련포 농장마을');
+    assert.equal(pin?.en,'Ryonpho Farm Village');
+    assert.ok(Math.hypot(pin.x-48765.93,pin.z+248013.16)<.015);
+    const [px,pz,yaw]=world.north.view(pin.name,pin.x,pin.z);
+    assert.ok(Math.abs(Math.atan2(-Math.sin(yaw),Math.cos(yaw))-Math.atan2(pin.x-px,pz-pin.z))<.01);
+    const rows=[
+      [48729.3,-248006.2,14,[-69.089,7.839,0.001,-1]],
+      [48765.99,-248006.3,9,[-33.866,8.406,0.001,-1],[-42.446,8.402,0.001,-1]],
+      [48802.97,-248008.07,10,[4.251,8.048,0,-1],[-6.611,8.047,0,-1]],
+      [48841.13,-248007.18,10,[36.979,9.369,0,-1]],
+      [48872.12,-248005.74,6,[67.952,11.176,0,-1]],
+      [48883.09,-248008.97,7,[79.901,8.253,0.002,-1]],
+      [48730.64,-247986.34,14,[-77.854,38.56,-0.002,1],[-69.487,38.563,-0.001,1]],
+      [48767.18,-247985.13,14,[-41.806,40.629,-0.001,1],[-34.421,38.489,-0.282,0.96]],
+      [48804.12,-247985.94,15,[-3.992,42.048,0,1],[3.727,39.396,-0.001,1]],
+      [48841.55,-247985.69,13,[35.4,40.24,0,1],[38.758,40.239,0,1]],
+      [48879.09,-247988.03,12,[71.622,38.737,-0.001,1],[78.749,36.664,-0.001,1]],
+      [48729.63,-247959.55,12,[-69.71,54.257,0.001,-1],[-80.593,54.255,0.001,-1]],
+      [48767.23,-247961.34,13,[-35.589,54.292,0.001,-1],[-39.327,54.289,0.001,-1]],
+      [48805.73,-247960.36,8,[2.337,54.732,0.001,-1]],
+      [48842.85,-247961.18,12,[43.113,54.764,0.002,-1]],
+      [48878.25,-247962.6,12,[77.19,54.836,-0.001,-1],[69.85,54.84,-0.001,-1]],
+      [48729.95,-247938.79,11,[-77.018,84.962,0,1],[-72.964,84.964,0,1]],
+      [48766.78,-247939.44,12,[-42.777,85.088,0,1],[-33.577,85.09,0,1]],
+      [48804.59,-247938.01,12,[-2.826,87.892,0.001,1],[2.114,87.889,0.001,1]],
+      [48841.52,-247939.81,8,[33.227,86.12,0,1],[40.107,86.12,0,1]],
+      [48878.3,-247940.03,17,[66.86,86.481,-0.001,1]],
+    ];
+    const local=[...collider.byChunk.values()].flat();
+    const clear=(x,z)=>{
+      assert.notEqual(coverAt(x,z),3);
+      assert.ok(!collider.push({x,z},.376,surfaceAt(x,z)+.68));
+    };
+    clear(px,pz);
+    for(const [x,z,windows,...doors] of rows){
+      const h=local.find(o=>Math.hypot((o.x0+o.x1)/2-x,(o.z0+o.z1)/2-z)<.29);
+      assert.equal(h?.win,windows);
+      for(const [u,v,nx,nz] of doors)for(const du of [-.41,0,.41]){
+        for(let d=.59;d<1.708;d+=.088){
+          const a=u+d*nx+du*nz,b=v+d*nz-du*nx;
+          clear(48804+.99993163*a+.01169344*b,-248020.42+.99993163*b-.01169344*a);
+        }
+      }
+    }
   }
   // Check the four pairs from the deployed page. A road
   // reaches the steps on only some houses. Keep both aprons passable.

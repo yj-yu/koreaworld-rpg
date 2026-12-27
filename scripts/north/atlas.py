@@ -128,6 +128,7 @@ def main():
                  ['삼지연 청봉거리', 'Chongbong Street, Samjiyon', 41.799578708, 128.320460514, 'l'],
                  ['중평 농장마을', 'Jungphyong Farm Village', 41.564075654, 129.615878443, 'l'],
                  ['중평남새온실농장', 'Jungphyong Vegetable Greenhouse Farm', 41.553653312, 129.633247791, 'l'],
+                 ['련포 농장마을', 'Ryonpho Farm Village', 39.801859714, 127.530667443, 'l'],
                  ['련포온실농장', 'Ryonpho Greenhouse Farm', 39.7931621, 127.524459558, 'l'],
                  ['미곡농장', 'Migok Farm', 38.48718283, 125.737726748, 'l'],
                  ['고산과수종합농장', 'Kosan Combined Fruit Farm', 38.867504804, 127.456078199, 'l'],

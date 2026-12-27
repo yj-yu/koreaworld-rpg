@@ -9,6 +9,7 @@ import { sharosuFronts } from '../scripts/snu-station/sharosu-fronts.mjs';
 import { gwanakRoadFronts } from '../scripts/snu-station/gwanak-ro-fronts.mjs';
 import { bongcheonRoadFronts } from '../scripts/snu-station/bongcheon-ro-fronts.mjs';
 import { westFronts } from '../scripts/snu-station/west-fronts.mjs';
+import { nakwonFronts } from '../scripts/jongno/nakwon-fronts.mjs';
 import { avenueFronts } from '../scripts/jongno/avenue-fronts.mjs';
 const lin = c => c.map(v => v ** 2.2);
 export const GLASS = [[0.62, 0.74, 0.86], [0.55, 0.70, 0.74], [0.50, 0.54, 0.60], [0.78, 0.82, 0.86], [0.42, 0.56, 0.72]];
@@ -287,5 +288,6 @@ export const WORKER_TABLES = [GLASS, SIGN, WALL, ROOF, ROAD_COL, ROAD_Y, SIDE, C
   ...gwanakRoadFronts,
   ...bongcheonRoadFronts,
   ...westFronts,
+  ...nakwonFronts,
   ...avenueFronts,
 }, REAL_SHOPS, ANNEXES]; // scripts/bake-real-shops.mjs, scripts/bake-annexes.mjs

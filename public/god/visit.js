@@ -129,13 +129,13 @@ async function card(html, choices, onPick, skip = T.leave, cls = '', signal) {
   signal?.addEventListener('abort', close, { once: true });
   let auto = setTimeout(close, ms), left = ms, t0 = performance.now();
   if (cls) {
-    const on = new Set(), hold = (k, v) => {
+    const on = new Set(), stay = (k, v) => {
       const was = on.size; on[v ? 'add' : 'delete'](k); if (!open || !was === !on.size) return;
       el.classList.toggle('held', !!on.size); clearTimeout(auto);
       if (on.size) left -= performance.now() - t0; else { t0 = performance.now(); auto = setTimeout(close, Math.max(1500, left)); }
     };
-    el.addEventListener('pointermove', () => hold('p', 1)); for (const k of ['pointerleave', 'pointercancel']) el.addEventListener(k, () => hold('p', 0));
-    el.addEventListener('focusin', () => hold('f', el.matches(':has(:focus-visible)'))); el.addEventListener('focusout', () => hold('f', 0));
+    el.addEventListener('pointermove', () => stay('p', 1)); for (const k of ['pointerleave', 'pointercancel']) el.addEventListener(k, () => stay('p', 0));
+    el.addEventListener('focusin', () => stay('f', el.matches(':has(:focus-visible)'))); el.addEventListener('focusout', () => stay('f', 0));
     el.querySelector('[data-x]')?.addEventListener('click', close);
   }
   return el;

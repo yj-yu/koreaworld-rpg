@@ -1,6 +1,8 @@
 import {seatPlan} from './seats.js';
 import {serviceClock} from '../metro/metro-clock.js';
 import {airports,point,local} from './layout.js';
+import {hubOf,flight as hubFlight,atGate,upcoming,freeGate} from './hub-flights.js';
+import {taxiVia} from './hubs.js';
 
 // The 120 s gate cycle is a game compression. Once runtime.js has fetched the
 // real domestic timetable, each cycle boards a real flight (timetable.js).
@@ -16,7 +18,18 @@ export const clock=serviceClock();
 export const period=120, opens=6, closes=62, departure=102;
 let real;
 export const followTimetable=pick=>{real=pick;};
+export const timetable=()=>real;
+// A gate of a big terminal has its own flights. Asked for the whole terminal, answer with
+// the next flight that stays in the country: the pilot job flies those.
+function hubSchedule(field,t,ms) {
+  if(t.hub)return atGate(hubOf(field,t.hub),t,ms/1000,real);
+  const h=hubOf(field,t);
+  return h && (upcoming(h,ms/1000,real,60,190).find(r=>!r.dest.abroad)||upcoming(h,ms/1000,real,1)[0]);
+}
+const place=(field,t)=>field.terminals.indexOf(t.hub||t);
 export function schedule(field,t,ms) {
+  const big=hubSchedule(field,t,ms);
+  if(big)return big;
   const i=airports.indexOf(field), terminal=field.terminals.indexOf(t);
   const offset=(i*13+terminal*60)%period;
   const slot=Math.floor((ms/1000-offset)/period);
@@ -34,6 +47,7 @@ export function schedule(field,t,ms) {
 // Row i of the departure board under the gate's own flight: the real
 // departures that follow it, or the next game cycles of the fallback.
 export function boardRow(field,t,run,i) {
+  if(run.hub){const h=hubOf(field,t.hub||t);return hubFlight(h,run.slot+i,run.at,real);}
   const next=run.real && real(field.code,run.slot,run.start,period,field.terminals.indexOf(t),field.terminals.length)?.after[i-1];
   return next ? {time:next.time,number:'KO'+next.no,dest:airports.find(a=>a.code===next.to)}
     : schedule(field,t,(run.start+i*period)*1000);
@@ -51,13 +65,17 @@ function taxiway(t) {
   const push=point(t,t.door-10,-128),ramp=point(t,0,-t.ramp);
   const attach=point(link,clamp(local(link,...ramp)[0]/link.length)*link.length);
   const pts=[push];
+  if(t.hub) {
+    const {plan}=hubOf(null,t.hub), start=local(t.hub,...point(link,0));
+    for(const p of taxiVia(plan,local(t.hub,...push),p=>length(p,start)))pts.push(point(t.hub,...p));
+  }
   const via=local(t,...attach)[0];
   // Skip the apron centre only if it lies behind the aircraft on the
   // same connector, or within a few metres of the pushback line.
   const along=local(t,...attach)[1]+t.ramp;
   const hairpin=(t.door-10)*via>0 && Math.abs(via)>Math.abs(along);
-  if(!t.remote && (t.shell || Math.abs(t.door-10)>20 && !hairpin))pts.push(ramp);
-  for(const p of [attach,point(link,0),point(r,90),point(r,155)])
+  if(!t.hub && !t.remote && (t.shell || Math.abs(t.door-10)>20 && !hairpin))pts.push(ramp);
+  for(const p of [...(t.hub?[]:[attach]),point(link,0),point(r,90),point(r,155)])
     if(length(pts.at(-1),p)>1)pts.push(p);
 
   // Accelerate at a constant rate on straights, braking before a bend
@@ -128,16 +146,28 @@ function ground(field,t) {
   return {pose,end,taxi};
 }
 
-export function itinerary(field,t,dest) {
-  const target=dest.terminals[dest.code==='PUS'?1:0];
+export function itinerary(field,t,dest,run) {
+  // The map ends at the sea around Korea. A flight abroad goes out over it and comes back to its own gate.
+  const loop=!!dest.abroad;
+  if(loop)dest=field;
+  let target=loop?t:dest.terminals[dest.code==='PUS'||dest.code==='ICN'?1:0];
+  const big=!loop&&hubOf(dest,target);
+  if(big) {
+    const land=(run?.at||0)+60;
+    target=freeGate(big,(run?.slot||0)*7,land,land+420);
+  }
   const out=ground(field,t),back=ground(dest,target);
   const a=out.pose(out.end),b=back.pose(back.end);
   const span=Math.hypot(b.x-a.x,b.z-a.z);
-  const cruise=24+span/4200, duration=out.end+cruise+back.end;
+  const cruise=loop?80:24+span/4200, duration=out.end+cruise+back.end;
   const lead=Math.min(12000,span*.19);
   const p=[a.x,a.z],q=[b.x,b.z];
   const u=[a.x+Math.sin(a.yaw)*lead,a.z+Math.cos(a.yaw)*lead];
   const v=[b.x+Math.sin(b.yaw)*lead,b.z+Math.cos(b.yaw)*lead];
+  if(loop)for(const [p,s] of [[u,1],[v,-1]]) {
+    const c=Math.cos(a.yaw)*s*26000,n=Math.sin(a.yaw)*s*26000;
+    p[0]=a.x+Math.sin(a.yaw)*42000+c;p[1]=a.z+Math.cos(a.yaw)*42000-n;
+  }
   function curve(f) {
     const m=mix(u,v,f);
     return mix(mix(mix(p,u,f),m,f),mix(m,mix(v,q,f),f),f);
@@ -167,8 +197,8 @@ export function itinerary(field,t,dest) {
 
 // Non-overlapping room claims for the two possible terminals at each field.
 // The server releases the claim on departure, cancellation or disconnect.
-export const terminalSlot=(field,t)=>'car-'+(airports.indexOf(field)*2+field.terminals.indexOf(t));
-export const flightRoom=(field,t,run)=>'jet'+field.code.toLowerCase()+field.terminals.indexOf(t)+run.slot.toString(36);
+export const terminalSlot=(field,t)=>'car-'+(airports.indexOf(field)*2+place(field,t));
+export const flightRoom=(field,t,run)=>'jet'+field.code.toLowerCase()+place(field,t)+run.slot.toString(36);
 
 // A passenger borrows only an aircraft mesh, never the player's saved vehicle.
 // This object outlives the origin's streamed geometry.
@@ -179,7 +209,7 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking) {
   const room=flightRoom(field,t,run);
   const seats=booking??seatPlan(st,room,run,time,toast), net=seats.net;
   seats.depart(spot||{x:.4,z:17});
-  const route=itinerary(field,t,run.dest),ticket=st.tpFrom;
+  const route=itinerary(field,t,run.dest,run),ticket=st.tpFrom;
   let elapsed=0, aircraft,pose=route.pose(0),stage,angle=pose.yaw+.87;
   let captain, lost=0, exit=false;
   const end=()=>{
@@ -268,8 +298,8 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking) {
         // Keep rendering at the gate while a slow destination downloads.
         this.wait=(this.wait||0)+dt;
         if(this.wait>12) {
-          const [ex,ez]=route.target.entry;
-          end();st.pos.set(ex,run.dest.y,ez);velocity.set(0,0,0);
+          const [ex,ez]=(route.target.hub||route.target).entry;
+          end();st.pos.set(ex,(run.dest.abroad?field:run.dest).y,ez);velocity.set(0,0,0);
           toast(run.dest.code);
         }
       }

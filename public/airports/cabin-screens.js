@@ -74,11 +74,14 @@ export function cabinScreens(T) {
       const trace=(line,fill)=>{c.beginPath();line.forEach(([a,b],i)=>i?c.lineTo(...px(a,b)):c.moveTo(...px(a,b)));c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle='#cfe3bd';c.lineWidth=1.5;c.stroke();};
       trace(coast,'#5d8a5c');trace(jeju,'#5d8a5c');
       for(const a of airports){const [x,y]=px(...geo(a.x??a.terminals[0].x,a.z??a.terminals[0].z));c.fillStyle='#e8eef4';c.beginPath();c.arc(x,y,2.4,0,7);c.fill();}
-      const here=px(lon,lat),A=start&&px(...geo(start.terminals[0].x,start.terminals[0].z)),B=to&&px(...geo(to.terminals[0].x,to.terminals[0].z));
+      const here=px(lon,lat),A=start&&px(...geo(start.terminals[0].x,start.terminals[0].z)),B=to?.terminals&&px(...geo(to.terminals[0].x,to.terminals[0].z));
       if(A&&B) {
         c.lineWidth=3;c.strokeStyle='#ffd267';c.beginPath();c.moveTo(...A);c.lineTo(...here);c.stroke();
         c.setLineDash([6,6]);c.strokeStyle='#fff';c.beginPath();c.moveTo(...here);c.lineTo(...B);c.stroke();c.setLineDash([]);
         text(start.code,A[0]-10,A[1]-12,18,'#fff','right');text(to.code,B[0]+10,B[1]+13,18,'#ffd267');
+      } else if(A) { // a city abroad lies off this map
+        c.lineWidth=3;c.strokeStyle='#ffd267';c.beginPath();c.moveTo(...A);c.lineTo(...here);c.stroke();
+        text(start.code,A[0]-10,A[1]-12,18,'#fff','right');
       }
       c.fillStyle='#fff';c.beginPath();c.arc(...here,6,0,7);c.fill();c.strokeStyle='#c23b2e';c.lineWidth=3;c.stroke();
       box(w-176,0,176,h,'rgba(8,16,28,.82)');

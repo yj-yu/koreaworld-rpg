@@ -186,7 +186,7 @@ console.log('[PASS] subway peers share only their station or carriage');
 st.metro=null;
 {
   let now=1800000150000;
-  const origin=airports[0], [t1,t2]=origin.terminals;
+  const origin=airports.find(a=>a.terminals.length===2 && !a.terminals[0].big), [t1,t2]=origin.terminals;
   const flight=(who,t=t1,when=now)=>passengerTrip(who,origin,t,schedule(origin,t,when),()=>{},{now:()=>now});
   const other={mode:'walk',pos:new THREE.Vector3()};
   const second=createOnline({THREE,st:other,scene:new THREE.Scene(),COLORS:['#778899'],makePerson:()=>new THREE.Group()});

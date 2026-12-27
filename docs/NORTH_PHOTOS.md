@@ -1022,6 +1022,22 @@ The outlines and storey counts are from © OpenStreetMap contributors. Modified 
 
 The low roofs follow the bridge view above. All eight outlines are mapped, including the eight sides of the corner building. Five have both a hip roof and a floor count recorded. A sixth has a floor count only. The other two keep the heights already used on the map. The standing seams, snow guards, dormers, vents, eaves and arrangement of display windows are estimates.
 
+<a id="ryonpho-village"></a>
+
+### 련포 농장마을 / Ryonpho Farm Village
+
+- [2022년 10월 련포 준공 사진](https://kkfonline.com/2022/10/11/inauguration-ceremony-of-ryonpho-greenhouse-farm-held-with-splendour-in-celebration-of-october-holiday/) 가운데 [동쪽 끝집에서 본 장면](https://kkfonline.com/wp-content/uploads/2022/10/3595.jpg)과 [옥색 집 위에서 본 장면](https://kkfonline.com/wp-content/uploads/2022/10/3598.jpg)을 맞췄다. 흰 담으로 나뉜 집터가 남북 방향으로 다섯 줄 이어지고 온실은 집들 너머에 보인다.
+- [Dân trí에 실린 두 각도의 사진](https://dantri.com.vn/the-gioi/nong-truong-nha-kinh-tren-nen-can-cu-quan-su-cua-trieu-tien-20221013105356940.htm)에서 길이 꺾이는 곳을 짚어 OpenStreetMap 건물 윤곽과 대조했다. 첫 두 줄의 열 필지에 건물이 열한 채 있다. 옥색 벽과 붉은 지붕, 노란 집 양쪽의 원형 환기구, 일부 옥상에 솟은 작은 방을 참고했다. 옥색 집 지붕엔 짧은 굴뚝 두 개가 보인다.
+- 지붕 꼭대기까지의 높이 5~6.5m와 창문 간격, 처마 밑 마감, 가려진 벽과 출입구 위치는 추정이다. 실제 건물의 용도나 세대 수는 지정하지 않았다.
+
+The [view from the eastern corner](https://kkfonline.com/wp-content/uploads/2022/10/3595.jpg) and the [view over the mint house](https://kkfonline.com/wp-content/uploads/2022/10/3598.jpg) show five rows of gardens stretching towards the greenhouses. Two [larger photographs in Dân trí](https://dantri.com.vn/the-gioi/nong-truong-nha-kinh-tren-nen-can-cu-quan-su-cua-trieu-tien-20221013105356940.htm) show how the lanes meet the grid of apartments to the west. We matched the first ten plots to eleven OpenStreetMap footprints. The orange pair on the corner shares a boundary.
+
+The paired gables with round vents, twin chimneys on the mint house and small roof structures follow the views from October 2022. Ridge and parapet heights of 5 to 6.5 m, window spacing, eaves, hidden elevations and the positions of entrances are estimates. The models make no claims about occupancy or use.
+
+[푸른 지붕을 가까이서 본 사진](https://kkfonline.com/wp-content/uploads/2022/10/3598.jpg)에서 두 집 모두 가운데가 평평하고 가장자리에 흰 띠가 보인다. 안쪽 두 줄 열 채도 지도에 있는 윤곽을 따랐다. 옥상 환기구와 반대편 출입구는 추정이다.
+
+The [view down the lane](https://kkfonline.com/wp-content/uploads/2022/10/3598.jpg) shows low central terraces and a white band on the two blue roofs. All ten houses in the next two rows follow mapped outlines. The roof vents and the doors on the other side are estimates.
+
 <a id="jungphyong-village"></a>
 
 ### 중평 농장마을 / Jungphyong Farm Village

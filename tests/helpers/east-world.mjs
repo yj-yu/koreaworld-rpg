@@ -23,7 +23,7 @@ export async function visit(id, load, lat, lon, { entries = [], at = null } = {}
   const scene = { getObjectByName: () => null }, place = { id };
   const K = { THREE, scene, place, G: () => G, xz, L: (s, slots) => { let t = s; for (const k in slots || {}) t = t.replaceAll(`{${k}}`, slots[k]); return t; }, say: (s, slots) => W.said.push(K.L(s, slots)),
     show: o => (W.shown.add(o), o), drop: o => W.shown.delete(o), ground, hour: () => W.hour, kst: () => new Date(W.date), onFoot: () => true, pay: async won => W.won >= won && ((W.won -= won), true), reward: xp => { W.xp = (W.xp || 0) + xp; }, kept: {}, save() {}, person: async () => null, keepDoing() {}, clear() { W.shown.clear(); } };
-  const P = (await load()).create(K);
+  const P = await (await load()).create(K);          // a sight may read its data first
   Object.assign(W, { P, K, G, pos,
     set(y, m, d, h) { W.date = Date.UTC(y, m - 1, d, Math.floor(h), (h % 1) * 60); W.hour = h; return W; },
     /** runs s seconds; the clock goes on at `rate` hours a second */

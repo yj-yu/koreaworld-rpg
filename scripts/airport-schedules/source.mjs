@@ -15,3 +15,6 @@ export const sourceUrl = () => `https://raw.githubusercontent.com/${SOURCE.repo}
 export const RAW = `raw/transit/kr-air-schedules-${SOURCE.commit.slice(0, 7)}.json`;
 export const ROWS = 'data/transit/domestic-flights.json';
 export const BAKED = 'public/data/airports/domestic-flights.json';
+// International departures of Incheon and Gimpo from the same file (iiac-schedule, kac-schedule: KOGL Type 1).
+export const INTL_ROWS = 'data/transit/international-flights.json';
+export const INTL_BAKED = 'public/data/airports/international-flights.json';

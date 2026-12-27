@@ -871,6 +871,20 @@ The lamps beyond the bridge have green bases. Look for a warm light under the tw
 
 The [street and opening photographs](NORTH_PHOTOS.md#chongbong) informed the exteriors. The existing restaurant sign remains. The interiors are closed.
 
+### 련포 농장마을 / Ryonpho Farm Village
+
+**련포 농장마을**을 검색하면 박공지붕 두 개가 직각으로 만나는 옥색 집 앞에 선다. 양쪽 출입문 사이에 벽돌 무늬가 있고 지붕 위로 작은 굴뚝 두 개가 올라온다. 동쪽으로 두 집을 더 걸으면 붉은 지붕 밑에 벽돌 기둥이 있는 집이 나온다.
+
+[농장 준공 사진](NORTH_PHOTOS.md#ryonpho-village)에 담긴 북쪽 두 줄의 집을 따라 걸을 수 있다. 모퉁이에 붙어 있는 주황색 집 두 채는 지붕 높이가 서로 다르다.
+
+Search **Ryonpho Farm Village** for a mint house with two ridges at right angles. A brick panel sits between the doors, with two small chimneys above the ridge. Walk two houses east to see the brick piers under a red gable.
+
+The two rows at the north end follow the [photographs of the farm](NORTH_PHOTOS.md#ryonpho-village). The adjoining orange buildings on the corner have roofs at different heights.
+
+옥색 집 옆 골목으로 들어가 첫 사거리에서 푸른 지붕 두 채를 찾아보자. 양쪽 경사지붕 사이에 흰 난간이 있는 낮은 옥상이 드러난다.
+
+At the first crossing behind the mint house, look for two blue roofs. Both have a low terrace with a white parapet between the slopes.
+
 ### 중평 농장마을 / Jungphyong Farm Village
 
 **중평 농장마을**을 검색하면 녹색 지붕이 두 채 이어지는 골목에 선다. 현관 위의 세 환기구와 양쪽에 한 층씩 포개진 발코니를 올려다볼 수 있다. 골목 안쪽에는 붉은 지붕 네 채가 있다. 서쪽 원형 건물은 하얀 아치가 끊어지는 자리에서 푸른 지붕의 이음새가 보인다.

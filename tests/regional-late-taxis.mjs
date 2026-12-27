@@ -95,8 +95,11 @@ async function run(hour, secs = 300) {
   for (let i = 0; i < n; i++) { const [x, z] = spots[Math.floor(hash(i * 7 + 1) * spots.length)]; crowd.push({ isCrowd: true, x, z, y: 0, st: 0, wt: 0, back: 0 }); }
   const npc = { active: [], crowd };
   let frames = 0, taxis = 0, board = 0, k = 0;
-  // the first frame creates regional.js's demand, which fetches the station files in a page only
-  globalThis.document = {}; T.update(0.1, st.pos, null, npc); delete globalThis.document;
+  // The first street graph creates regional.js's demand, which fetches the station files in a page only. The graph waits for the
+  // surveyed signals of the place (traffic-ext/signal-survey/packs.js), so the page stays until it is there.
+  globalThis.document = {};
+  for (let i = 0; i < 40 && !T.graph.edges.some(e => e.kr && !e.dead); i++) { T.update(0.1, st.pos, null, npc); await new Promise(r => setTimeout(r, 10)); }
+  delete globalThis.document;
   for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 10));
   for (let f = 0; f < secs * 10; f++) {
     T.update(0.1, st.pos, null, npc);

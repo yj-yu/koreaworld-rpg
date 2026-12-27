@@ -1,4 +1,5 @@
 import {cabinPrompt,seatPlan,targetSeat} from './seats.js';
+import {seats as chairs} from './cabin.js';
 import {scanSeconds,beltSeconds} from './checkpoint.js';
 import {cabinLength,aisle} from './cabin.js';
 import {clock,schedule,departure,passengerTrip,itinerary,flightRoom,terminalSlot} from './service.js';
@@ -13,7 +14,8 @@ const scanLine=13.1;
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const sign=text=>globalThis.__i18n?.tr?.(text)??text;
 const gateHint=()=>sign('여객청사 정문에서 탑승교를 따라 기내로 들어가세요.');
-export const floorAt=(z,x=0)=>Math.abs(x)>2.5 && z<=5.3 ? sill : .12+(sill-.12)*clamp((6-z)/12,0,1);
+const slope=z=>sill+(7.4-sill)*clamp((z+57)/38,0,1);
+export const floorAt=(z,x=0,hub)=>hub?slope(z):Math.abs(x)>2.5 && z<=5.3 ? sill : .12+(sill-.12)*clamp((6-z)/12,0,1);
 
 // A union of walkable rectangles, already inset for the pedestrian.
 // Only neighboring landings overlap. The apron under the bridge is separate.
@@ -62,7 +64,7 @@ function occupants(field,t) {
 }
 
 export function boarding(field,stands,ready,detach,time=clock) {
-  let inside, ticket, flight, passenger, reservation, run, pilot;
+  let inside, ticket, flight, passenger, reservation, run, pilot, left=null;
   let screened=false,checking=0,arrival=false;
   const current=t=>schedule(field,t,time.now());
   function cancelPilot() {
@@ -105,6 +107,8 @@ export function boarding(field,stands,ready,detach,time=clock) {
     });
     st.airCabin=plan;
     plan.refresh();
+    const printed=t.hub&&st.airTrip?.seat;
+    if(printed)toast(sign('내 자리는 {0}입니다.').replace('{0}',printed));
   }
   function clear() {
     leaveCabin();
@@ -119,7 +123,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
       if(!st.onGround || st.bike || Math.abs(p.y-field.y)>.65)return;
       for(const stand of stands) {
         const {t}=stand, [d,k]=local(t,oldX,oldZ);
-        if(stand.wrecked || Math.abs(d-t.door)>2.35 || k<19 || k>25)continue;
+        if(stand.hub || stand.wrecked || Math.abs(d-t.door)>2.35 || k<19 || k>25)continue;
         inside=stand; passenger=st; ticket=st.tpFrom;
         break;
       }
@@ -138,6 +142,9 @@ export function boarding(field,stands,ready,detach,time=clock) {
           pilot=null;
         }
         const seats=st.airCabin;
+        // Whoever is still standing takes the seat printed on the boarding pass.
+        const printed=!manual&&t.hub&&!seats?.mine&&chairs.find(s=>s.label===st.airTrip?.seat);
+        if(printed)seats?.choose(printed);
         st.airCabin=null;
         clear();
         stand.taken=booking.slot;
@@ -158,6 +165,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
       }
       // Nobody is left standing on a moving bridge after a missed flight.
       cancelPilot();run=undefined;
+      if(t.hub){[p.x,p.z]=point(t,0,-16.4);left={t,missed:true};clear();st.hallEye=true;return field.y+t.deck;}
       [p.x,p.z]=point(t,t.door,-11);
       toast(sign('탑승이 마감되어 대기실로 돌아왔습니다.'));
       return field.y+sill;
@@ -200,6 +208,8 @@ export function boarding(field,stands,ready,detach,time=clock) {
     }
     if(z>24.95||z>19.8&&Math.abs(x)>2.65) {clear();st.hallEye=false;return;}
     [p.x,p.z]=point(t,t.door+x,z);
+    // Back at the wall of a big terminal: hub-walk.js takes the next step.
+    if(t.hub && z>-18.4){left={t,arrived:arrival,slot:inside.slot};clear();st.hallEye=true;return field.y+t.deck;}
     if(z>scanLine+.8 && screened){screened=false;checking=0;}
     if(!arrival && z< -16.8 && Math.abs(x)<1.05 && !run && open)run=service;
     if(pilot && !cabin(st))cancelPilot();
@@ -215,7 +225,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
       st.airCabin.offer(x-jetX,elbow-z);
     }else leaveCabin();
     st.vy=0;
-    return field.y+floorAt(z,x);
+    return field.y+floorAt(z,x,t.hub);
   }
   function cabin(st) {
     if(arrival || !run || !inside || !ready() || inside.away || passenger!==st || ticket!==st.tpFrom ||
@@ -237,6 +247,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
   }
   function use(st,fleet,toast,setMode,force) {
     if(flight && st.mode==='drive')return true;
+    if(run?.dest.abroad && !force && cabin(st)){toast(sign('국제선은 승객으로만 탈 수 있습니다.'));return true;}
     if(st.mode!=='walk')return false;
     if(!inside) {
       // A pilot can return to their own aircraft after landing.
@@ -297,8 +308,9 @@ export function boarding(field,stands,ready,detach,time=clock) {
     return true;
   }
   function reserve(t,remaining) {
-    const stand=stands.find(s=>s.t===t);
+    const stand=stands.find(s=>s.t===t||t.hub&&s.hub?.t===t.hub);
     if(!stand || !ready())return false;
+    if(stand.t!==t)stand.move(t);
     reservation={stand,remaining};
     return true;
   }
@@ -314,7 +326,10 @@ export function boarding(field,stands,ready,detach,time=clock) {
     [st.pos.x,st.pos.z]=point(t,inside.d,elbow);
     st.pos.y=field.y+sill;
     st.camPitch=.02;st.camYaw=t.ry-Math.PI/2;
-    toast(sign('도착했습니다. 탑승교를 건너 출구로 이동하세요.'));
+    // An ordinary airport hands a checked suitcase back on arrival. The big terminals have their own belts.
+    const bag=!t.hub&&st.airTrip?.bag==='sent';
+    if(!t.hub)st.airTrip=null;
+    toast(sign(bag?'도착했습니다. 부친 가방도 함께 받았습니다. 출구로 이동하세요.':'도착했습니다. 탑승교를 건너 출구로 이동하세요.'));
   }
   function update(p) {
     if(inside && (passenger.mode!=='walk'||ticket!==passenger.tpFrom||!passenger.hallEye))clear();
@@ -340,12 +355,19 @@ export function boarding(field,stands,ready,detach,time=clock) {
     }
     reservation=null;
   }
-  return {walk,block,use,pushback,update,cabin,clear,reserve,arrive,
+  /** A traveller whose pass is right steps from a big terminal onto the bridge (hub-walk.js). */
+  function board(stand,st){
+    clear();
+    inside=stand;passenger=st;ticket=st.tpFrom;screened=true;checking=beltSeconds;
+    run=current(stand.t);
+    st.hallEye=true;
+  }
+  return {walk,block,use,board,ready,get stand(){return inside;},get left(){return left;},set left(v){left=v;},pushback,update,cabin,clear,reserve,arrive,
     // Jets standing at the gates, for the hum of their power units.
     get parked(){return ready()?stands.filter(s=>!s.away).map(s=>point(s.t,s.d,jetZ)):[];},
     get visitors(){
       // Entering the bridge does not remove the staff behind the player.
-      if(!inside || cabin(passenger))return;
+      if(!inside || inside.hub || cabin(passenger))return;
       return inside.people??=occupants(field,inside.t);
     },
     get inside(){return !!inside;},get occupied(){return occupied();},get manual(){return !!pilot;},
