@@ -712,6 +712,10 @@ Copernicus Sentinel-2 L2A imagery from 18 September 2025 (52TDL) shows a long re
 
 The first photograph in the Asia Press report was taken at Hyesan station in October 2013. It informed the proportions of the pack, the two pale bags and the colours of the jacket and trousers. The fictional passenger stands by the middle pillar of the existing platform roof. Her face, the stitching, the print on the bag, the wait and the lifting gesture are interpretations. The report describes a later decline in this kind of travel. The scene contributes no population or traffic data.
 
+같은 보도의 [두 번째 사진](https://www.asiapress.org/apn/wp-content/uploads/2024/07/010_solarpanel-1-1.jpg)은 2013년 10월 혜산 시내에서 찍은 손수레다. 높이가 다른 노란 포대와 붉은 포대, 흰 묶음, 짐을 가로지르는 끈을 참고했다. 사진의 정확한 위치는 알 수 없다. 역 앞 세 수레는 기존 위치를 따르고 포대의 주름과 매듭, 빈 수레의 밧줄, 바퀴살과 손잡이의 마모는 새로 그렸다.
+
+The second photograph was taken in Hyesan in October 2013. It shows the sacks standing at different heights, white ties and a strap across the load. The street is unidentified. The three barrows retain their earlier positions outside the station. The folds, knots, coil, spokes and wear on the handles are interpretations.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 

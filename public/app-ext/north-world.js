@@ -1394,6 +1394,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const guide=streetDisplays(museumPlan,'north-koryo-map.js',194);
   const platformSites=sites.filter(p=>p.key==='hyesanStation');
   const traveller=streetDisplays(platformSites,'north-hyesan-traveller.js',113);
+  const handcarts=streetDisplays(platformSites,'north-hyesan-handcarts.js',96);
   const mail=streetDisplays(postBoxes,'north-postboxes.js',172);
   const stalls=streetDisplays(kiosks,'north-kiosks.js');
   const posters=streetDisplays(posterSites,'north-posters.js');
@@ -1659,6 +1660,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(plan)work.push(plan);
     const baggage=traveller.refresh(x,z,collider);
     if(baggage)work.push(baggage);
+    const freight=handcarts.refresh(x,z,collider);
+    if(freight)work.push(freight);
     const letters=mail.refresh(x,z,collider);
     if(letters)work.push(letters);
     const lane=stalls.refresh(x,z,collider);
@@ -1809,6 +1812,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       pens.release();
       guide.release();
       traveller.release();
+      handcarts.release();
       mail.release();
       stalls.release();posters.release();parking.release();
       releaseSeats();
