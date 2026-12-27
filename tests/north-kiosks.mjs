@@ -146,7 +146,11 @@ try{
     let out=0;
     material.emissiveMap.addEventListener('dispose',()=>out++);
     assert.equal(collider.extra.length-base,27);
-    square.watch(()=>({k:'bare'}),20);
+    square.watch((now,lat,h)=>{
+      assert.equal(lat,38.042);
+      assert.equal(h,hotelSteps.y);
+      return {k:'bare'};
+    },20);
     assert.ok(geometry.drawRange.count<geometry.index.count&&material.emissiveIntensity>0);
     square.watch(()=>({k:'summer'}),12);
     assert.equal(geometry.drawRange.count,geometry.index.count);

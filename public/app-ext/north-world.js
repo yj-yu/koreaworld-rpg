@@ -76,7 +76,7 @@ export const haeanGate={x:293284,z:-518945.316,angle:-6.649,y:2.532,
   clear:[[0,0,32.4,11.2],[2.1,49.25,30.5,88.51]]};
 // Surveyed outline of Haeju Hotel, w1024098227. Keep the steps on the
 // axis of the packed front edge, to line up with the worker's canopy.
-export const hotelSteps={x:-112124.05078125,z:-52712.599609375,angle:-72.834684182,y:57.112};
+export const hotelSteps={x:-112124.05078125,z:-52712.599609375,angle:-72.834684182,y:57.112,lat:38.042};
 
 // OSM n6813636348, looking back towards Puyong Pavilion.
 export const taebong={x:-112529.9,z:-52789.42,angle:14.22,y:54.565,lat:38.0423,

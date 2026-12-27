@@ -421,7 +421,7 @@ export function createScenery({T,scene,sites:[site],terrain,collider}){
     const today=floor((now+32400000)/86400000);
     if(!read||today===day&&read===season)return;
     season=read;day=today;
-    const {k}=read(now,38.042,y);
+    const {k}=read(now,site.lat,y);
     if(k===stage)return;
     stage=k;
     const g=mesh.geometry;
