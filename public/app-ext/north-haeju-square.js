@@ -67,9 +67,7 @@ function* sheet(T){
   repeat(pale,22);
   fill(granite,(u,v,g)=>shade([185,179,166],g*1.744+sin(35*u+4*v)*5));
   yield;
-  // Hand-drawn nine-pixel headings. These name the subjects of the
-  // illustrations, not the titles of specific publications.
-  const titles=['해주소식','농장소식','공장소식','학교소식','마을소식'];
+  // Nine-pixel headings for the five illustrations in the case.
   const type={
     해:[69,229,5,501,7,229,277,277,229],
     주:[254,16,40,198,0,511,16,16,16],
@@ -83,6 +81,8 @@ function* sheet(T){
     소:[16,16,40,68,130,0,16,16,511],
     식:[66,66,162,274,2,0,254,2,2]
   };
+  const {해,주,농,장,공,학,교,마,을,소,식}=type;
+  const titles=[[해,주,소,식],[농,장,소,식],[공,장,소,식],[학,교,소,식],[마,을,소,식]];
   fill(news,(u,v,g)=>{
     const x=u*5-floor(u*5),y=v*2-floor(v*2);
     const p=floor(u*5)+floor(v*2)*5;
@@ -95,7 +95,7 @@ function* sheet(T){
         const a=floor(x*49)-5,b=floor(y*56)-4;
         if(p<5){
           const letter=titles[p][floor(a/10)];
-          if(letter&&b>=0&&b<9&&a%10<9&&(type[letter][b]&(256>>(a%10))))col=strong;
+          if(letter&&b>=0&&b<9&&a%10<9&&(letter[b]&(256>>(a%10))))col=strong;
         }else if(lip(y*18)<.345&&lip(x*17)<.41&&x<.89-lip(y*9)*.36)col=strong;
       }else if(y<.275)col=y<.257?strong:col;
       else if((p%2===0?x<.62:x>.428)&&y<.589){
