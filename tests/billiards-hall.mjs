@@ -7,7 +7,7 @@ const kindOf = name => J.shop.find(([, re]) => re && new RegExp(re, 'i').test(na
 assert.equal(kindOf('신촌당구장'), 'pool'); assert.equal(kindOf('큐당구클럽'), 'pool'); assert.equal(kindOf('신촌PC방'), 'pc');
 delete globalThis.__game;
 assert.deepEqual(hoursFor('pool', J, Date.UTC(2026, 11, 15, 3)), [12, 26]);
-assert.deepEqual(J.menu.pool, [['당구 한 시간', 12000, 'game']]);
+assert.deepEqual(J.menu.pool, [['당구 한 시간', 12000, 'pool']]); // 'pool' opens the table (interact/pool-game.js, tests/pool.mjs)
 const en = JSON.parse(readFileSync(new URL('../public/i18n/en.json', import.meta.url)));
 assert.ok(en['당구 한 시간'] && en['당구 치기']);
 console.log('billiards-hall OK');

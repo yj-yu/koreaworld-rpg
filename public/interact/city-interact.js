@@ -901,6 +901,7 @@ export async function createCityInteract(g) {
     if (fx === 'game' && inside && seatAt) pop('🎮');
     if (fx === 'eat' || fx === 'heal' || fx === 'wash' || fx === 'gift') { pop(fx === 'eat' ? icon : fx === 'heal' ? '💚' : fx === 'wash' ? '✨' : '💐'); g.toast(say); return; }
     if (fx === 'bowl') return bowlGame();
+    if (fx === 'pool') return poolGame();
     if (fx === 'boost' || fx === 'fit') { boostT = 120; st.walkMul = 1.3; pop('⚡'); g.toast(fx === 'fit' ? say : T.boost); return; }
     if (hairdo && inside?.room.kind === 'hair' && inside.room.mirror) { hairDue = { fx: hairdo, shop: inside.c.name }; if (inSalonChair()) hairGo(); else g.toast(I?.tr?.(T.salonSeat) ?? T.salonSeat); return; }
     if (fx === 'wardrobe') { g.toast(say); g.avatar()?.toggleWardrobe?.(true); return; }
@@ -1014,6 +1015,14 @@ export async function createCityInteract(g) {
       if (gone) return;
       game = m.openBowling(D.body, { sound: sfx, tone, done(n, finished) { stopSong = null; if (finished) { boostT = 120; st.walkMul = 1.3; pop('🎳'); } g.toast(fmt(finished ? T.bowl : T.bowlStop, { n })); } });
     }).catch(() => { stopSong = null; g.toast(T.fit || ''); });
+  }
+  // 당구: 당구장에서 시간을 사면 사구 당구대 화면이 열린다(interact/pool-game.js, 그때만 받는다).
+  function poolGame() {
+    if (stopSong) return; let game = null, gone = false; stopSong = () => { gone = true; game?.close(); };
+    import('./pool-game.js').then(m => {
+      if (gone) return;
+      game = m.openPool(D.body, { sound: sfx, tone, done(n, finished, s) { stopSong = null; if (finished) pop('🎱'); g.toast(fmt(finished ? T.pool : T.poolStop, { n, s })); } });
+    }).catch(() => { stopSong = null; g.toast(pick(T.game) || ''); });
   }
   // PC방 미니게임: 20초 동안 나타났다 줄어드는 과녁 맞히기(마우스,터치), 최고 기록은 이 기기에 저장
   function aimGame() {
