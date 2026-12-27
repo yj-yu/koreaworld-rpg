@@ -56,7 +56,7 @@ export function createHelp({ room, st, P, G = () => globalThis.__game, body = {}
     const THREE = T3(); if (!THREE) return false; const s = siteOf(info); if (!s?.scene) return false;
     site = s; M = new THREE.Matrix4(); inv = new THREE.Matrix4(); V = new THREE.Vector3(); group = new THREE.Group(); group.name = 'room-help'; group.matrixAutoUpdate = false; turned = undefined; axes(); site.scene.add(group);
     mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72 });
-    crew = createCrew({ THREE, scene: group, coll: { push: (p, r, y) => site.push(p, r, y - .6) }, surf: (x, z, y) => site.floor(x, z, y - .5), /* a walker asks at knee height: emergency-crew.js */ agents: [] }); return true;
+    crew = createCrew({ THREE, scene: group, coll: { push: (p, r, y) => site.push(p, r, y - .6) }, surf: (x, z, y) => site.floor(x, z, y - .5), /* a walker asks at knee height: emergency-crew.js */ agents: [] }, { own: true }); return true;
   }
   const show = o => { if (site.layer != null) o.traverse(q => q.layers.enable(site.layer)); group.add(o); return o; };
 
