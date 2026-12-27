@@ -54,7 +54,7 @@ export async function create(K) {
     if (ride || !line) return; if (!ok()) return about(); if (!await K.pay(R.PRICE)) return K.say('💸 돈이 모자랍니다');
     const st = G().st, r = R.createRide(() => line); let off = false;
     const h = startRide(S, {
-      sit: .4, doing: 'parachute', free: Infinity,
+      sit: .4, doing: 'parachute', gear: { is: 'pulley' }, free: Infinity,
       place(dt, o) {
         if (ride !== r || !line) return false; if (r.time > 0 && moved(o)) { off = true; return false; } const was = r.time < P.wait; r.step(min(dt, .1));
         if (was && r.time >= P.wait) { sound('slosh', .4); K.say('🧗 출발! 줄을 따라 동강까지 내려갑니다'); }

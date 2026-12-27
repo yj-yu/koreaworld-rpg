@@ -60,16 +60,13 @@ cd.checkMarket(js.x + 900, js.z, day); assert.equal(toasts.length, 1, 'toast onc
 cd.checkMarket(js.x + PROP_R - 50, js.z, day);
 assert.equal(cd.stalls?.m?.name, js.name);
 assert.deepEqual(roadQ, [js.x, js.z, 250], 'road looked up at the market spot');
-const g = scene.getObjectByName('journey-market-stalls');
-assert.ok(g, 'added to the scene');
-assert.deepEqual(g.children.map(o => o.count), [10, 10, 20], '3 instanced meshes: 10 roofs, 10 tables, 20 poles');
-const m4 = new THREE.Matrix4(), p = new THREE.Vector3();
-g.children[0].getMatrixAt(0, m4); p.setFromMatrixPosition(m4); assert.ok(Math.abs(p.y - 302.35) < 1e-3, 'roof on the ground height (float32)');
-const geos = g.children.map(o => o.geometry); let disposed = 0; geos.forEach(ge => ge.addEventListener('dispose', () => disposed++));
-cd.checkMarket(js.x + PROP_R - 50, js.z, day); assert.equal(scene.children.length, 1, 'built once');
-// 멀어지면 dispose
+const st = cd.stalls; await st.up.ready; const rows = () => scene.userData.streetStalls?.field.rows ?? [];
+assert.equal(rows().length, 10); assert.ok(rows().every(q => Math.abs(q.y - 300) < .05), 'on the ground');
+assert.ok(new Set(rows().map(q => q.o.sell)).size > 4, 'they sell different things');
+cd.checkMarket(js.x + PROP_R - 50, js.z, day); assert.equal(cd.stalls, st, 'built once');
+// 멀어지면 치움
 cd.checkMarket(js.x + DROP_R + 50, js.z, day);
-assert.equal(cd.stalls, null); assert.equal(scene.getObjectByName('journey-market-stalls'), undefined); assert.equal(disposed, 3);
+assert.equal(cd.stalls, null); assert.equal(rows().length, 0, 'taken away');
 // 장이 끝난 시각, 장날 아닌 날: 노점 없음
 cd.checkMarket(js.x, js.z, night); assert.equal(cd.stalls, null, 'closed after 16:00');
 cd.checkMarket(js.x, js.z, day); assert.ok(cd.stalls);
@@ -95,4 +92,4 @@ const chk = s => { for (const q of String(s).split(/<[^>]+>/)) if (/[가-힣]/.t
 for (const m of mc.markets) { chk(m.name); chk(`🧺 오늘은 ${m.name} 장날 (${m.ds.map(d => d || 10).join(',')}일장, 8~16시, 추정)`); }
 chk(card.title); chk(card.desc); chk('🧺 가장 가까운 장으로');
 assert.deepEqual(left, [], 'Korean left: ' + left.slice(0, 8).join(' | '));
-console.log(`[PASS] market days: ${mc.markets.length} five-day markets (korea.json o5, Herald K list), KST day digit, toast once, 10 stalls (3 draw calls) on market hours, dispose, card, English`);
+console.log(`[PASS] market days: ${mc.markets.length} five-day markets (korea.json o5, Herald K list), KST day digit, toast once, 10 stalls on market hours, taken away after, card, English`);

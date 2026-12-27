@@ -30,20 +30,6 @@ function polyBB(P, ax = 1, az = 0) {
   }
   return [x0, z0, x1, z1];
 }
-function hanHit(x, z, ux, uz, m) {
-  for (const b of I.hanBridges || []) {
-    if (m == 1 && b.railOnly || !overlaps(x, z, 0, b.x0, b.z0, b.x1b, b.z1b) || m != 3 && abs(ux * b.ux + uz * b.uz) <= (m == 1 ? .3 : .72)) continue;
-    const px = x - b.x1, pz = z - b.z1, s = px * b.ux + pz * b.uz, {sA,sB,D,sa,sb} = b;
-    if (abs(px * b.nx + pz * b.nz - (b.off?.[round(s)] || 0)) > b.w * .5 + [s > b.sw0 + 120 && s < b.sw1 - 120 ? 8 : -.5, 10, 18, 2.2][m]) continue;
-    // Keep the oblique ground ribbons until the deck covers their full width.
-    if (!(m & 1)) { if (s >= (m ? sA + 4 : b.junctionEnd ?? sA + 4) && s <= sB - 4) return 1; continue; }
-    const mg = m == 3 ? 4 : 16;
-    if (s < sA - mg || s > sB + mg) continue;
-    const sc = clamp(s, sA, sB);
-    return b.top?.[round(sc)] ?? (sc < sa ? D + (b.yA-D)*(sa-sc)/(sa-sA) : sc > sb ? D + (b.yB-D)*(sc-sb)/(sB-sb) : D);
-  }
-  return null;
-}
 function sampleT(t, x, z, cov, cl) {
   let fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell, nx = t.n || t.nx, nz = t.n || t.nz;
   if (cov) { fx = round(fx); fz = round(fz); return fx < 0 || fz < 0 || fx >= nx || fz >= nz ? null : t.cover[fz * nx + fx]; }
@@ -174,7 +160,7 @@ function segN(P, i) {
 }
 const rect4 = (x, z, a, b, ux, uz) => PROFILE[9].flatMap(([s, t]) => [x + s * a * ux - t * b * uz, z + s * a * uz + t * b * ux]);
 
-function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip, nbBufs, xw, hd, walls, crossing}) {
+function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip, nbBufs, xw, hd, walls, crossing, han:maskHan}) {
   const isNear = lod == 'near', noWallDetail = 1e4;
   const wallB = geo(noWallDetail), glassB = geo(), shopB = geo(), detB = geo(noWallDetail), roadB = geo(0);
   const dbox = (...a) => box(detB, ...a), yAt = (Y, i, x, z) => Y[i] ?? ht(x, z) + Y;
@@ -230,36 +216,14 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
   const nbHit = segHits(nbS, 15);
   if (isNear) nbHit.outside = SM?.outside?.(nbBufs, decodeChunk, inPoly, polyBB, grid25);
   const fromCenter = ([x,z]) => max(abs(x-hcx0-250),abs(z-hcz0-250));
-  const maskHan = I.hanBridges?.some(b => overlaps(hcx0 + 250, hcz0 + 250, 370, b.x0, b.z0, b.x1b, b.z1b));
+  const hanHit = maskHan?.hanHit(I.hanBridges, overlaps, clamp);
   const ways = [], [gAdd, gAt] = grid25();
   for (const r of ch.roads) {
     const pts = [], f = r.flags;
     eachPt(r.pts, (x,z) => pts.push([x,z]));
     let parts = SM?.curve(r, pts, isNear) || [pts];
     if (maskHan && r.c != 8 && pts.length > 1 && !SM?.x(pts)) {
-      const m = r.c > 4 ? 2 : 0; let run = []; parts = [];
-      const fls = () => { if (run.length > 1) parts.push(run); run = []; };
-      for (let i = 1; i < pts.length; i++) {
-        const a = pts[i - 1], b = pts[i], [ux, uz, L] = sdir(...a, ...b), n = max(1, ceil(L / 8));
-        // 간선은 상판이 지면 위로 나온 곳부터만 지운다: 끝단 지중 매입 구간(최대 40 m)에서 지상 도로가 사라져 풀밭 틈이 보이던 문제
-        const hit = ([x, z]) => {
-          return !!hanHit(x, z, ux, uz, m) && (!!m || (hanHit(x, z, ux, uz, 3) ?? INF) >= ht(x, z) - .25);
-        };
-        let prev = a, ph = hit(prev);
-        if (i == 1 && !ph) run.push(prev);
-        for (let k = 1; k <= n; k++) {
-          const cur = lp(a, b, k / n), h = hit(cur);
-          if (h != ph) {
-            let lo = 0, hi = 1, j = 6;
-            for (; j--; ) { const md = (lo + hi) * .5; if (hit(lp(prev, cur, md)) == ph) lo = md; else hi = md; }
-            const cp = lp(prev, cur, ph ? hi : lo);
-            if (ph) run = [cp]; else run.push(cp), fls();
-          }
-          if (!h) run.push(cur);
-          prev = cur; ph = h;
-        }
-      }
-      fls();
+      parts = maskHan.clipHan(pts, r.c > 4 ? 2 : 0, hanHit, ht, lp, sdir);
     }
     // Han deck clipping resamples even untouched roads every 8 m.
     // Retain the source for the paint key, including both outside cuts.
@@ -900,7 +864,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
     // 난간,방음벽은 그리지 않는다 (차로를 막거나 꼬이는 버그가 잦아 빼기로 함)
     // 바다를 건너는 긴 다리(public/structs/sea-decks.js)는 상판이 높아 중간 거리에서도 교각을 그린다
     if (lowBr || ways[wi].piers) continue;
-    SM?.piers(roadB, P, ys, w, wi, isNear && eAt, maskHan && hanHit, street); // 교각: 입체 구조물 모듈(public/structs)
+    SM?.piers(roadB, P, ys, w, wi, isNear && eAt, hanHit, street); // 교각: 입체 구조물 모듈(public/structs)
   }
 
   // 횡단보도,정지선 노면 판(det 2): 교차로 팔마다, 그리고 길 중간 실제 횡단보도(xw: 판 시작점 x, z, 방향 ux, uz, 반폭, 등급)
@@ -991,7 +955,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
 
 // The road rules read their tables before they are done. Safari answers a second import() of such a module while the first still
 // waits, with nothing in it yet: the builder died without a word and the page stayed at 77 %. So there is one import for all.
-let rules;
+let rules, han;
 self.onmessage = async ({ data: m }) => {
   const { type: tp, id, key } = m;
   if (m.sm) rules ||= import(/* @vite-ignore */ m.sm);
@@ -1010,6 +974,7 @@ self.onmessage = async ({ data: m }) => {
     // Only KP chunks carry this URL. Await before binding the job's DEM.
     if (m.walls) m.walls = (await import(/* @vite-ignore */ m.walls)).default;
     const { tx, tz } = m.ch = decodeChunk(m.buffer), [x,z] = PROFILE[6][0];
+    if (I.hanBridges?.some(b => overlaps(tx * 500 + 250, tz * 500 + 250, 370, b.x0, b.z0, b.x1b, b.z1b))) m.han = han ||= await import(/* @vite-ignore */ new URL('./han-clip.js', import.meta.url));
     if (m.roofParts || tx === x && tz === z) m.structures = await import(/* @vite-ignore */ new URL('./station-spans.js', import.meta.url));
     activeTiles = [m.demBuf, ...(m.extraDemBufs || [])].filter(b => b).map(b => decodeTerrainTile(b, 1));
     activeTiles.low = m.low;

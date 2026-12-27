@@ -5,7 +5,7 @@
 //   car numbers and the vessel shape; no operator names, liveries or real timetables.
 // - Double-ended (ramps at both ends, bridge tower on one side), so it never turns round: its +z end faces the quay at end a, it leaves
 //   with its -z end leading and docks at end b face on; cars always drive on and off forwards.
-// - Cycle (module clock, the game hour is a time of day preset and does not run): DWELL s at a, crossing, DWELL s at b, crossing back.
+// - Cycle (the clock all devices share, metro/metro-clock.js; the game hour is a time of day preset and does not run): DWELL s at a, crossing, DWELL s at b, crossing back.
 //   Crossing speed: up to VMAX, slowing near the berths (ACC). Service SERVICE (game hour); outside it the ferry lies at a and no cars queue.
 // - Cars: carsPerTrip cars (by hour; the island end gets fewer, never more than LOAD) reach each quay spread evenly over a cycle, so all
 //   of them make the next sailing; they queue on the baked slots (up to SLOTS drawn), board one every BOARD s from UNLOAD s after the ferry
@@ -24,6 +24,7 @@ import { boatGeo, boatMaterial, fineOn, kit, litAt, tube } from './boat-geometry
 import { createFerryCars } from './ferry-cars.js';
 import { SHAPES, solidsOf } from './moving-solids.js';
 import { wear } from './vehicle-wear.js';
+import { serviceClock } from '../metro/metro-clock.js';
 const { abs, hypot, sin, cos, atan2, min, max, sqrt, PI } = Math;
 
 // hull half length and half width the bake checks on water (the model hull is 40 x 11 m; the thin ramps reach 23.4 m and may overhang the quay)
@@ -160,6 +161,8 @@ export function createFerries({ THREE, scene, assetUrl }) {
   const G = () => globalThis.__game;
   const ground = (x, z) => { const g = G(); return g?.streamer?.hasTerrainAt?.(x, z) && g.heightAt ? g.heightAt(x, z) : null; };
   const hour = () => ferryHour(G());
+  // On a web page every device reads the same clock, so that people who play together ride the same ferry. Elsewhere (tests) it counts from zero
+  const service = typeof location !== 'undefined' && /^https?:$/.test(location.protocol) ? serviceClock() : null, CATCH = .1;
   let clock = 0;
   const bodies = new Map(); // solid hull of each ferry in view, by route
   // point, heading and distance along a polyline of [x, z] at fraction f of its length
@@ -234,7 +237,7 @@ export function createFerries({ THREE, scene, assetUrl }) {
   };
   api.update = (dt, P, tod) => {
     if (!R.length || !P) return;
-    clock += dt; cars.begin();
+    if (service) { service.sync(); clock = service.now() / 1000; } else clock += dt; cars.begin();
     const h = hour(), ok = inService(h) && !gale() && !fogHold(), solids = solidsOf(), st0 = G()?.st, veh = vehicle();
     for (const b of bodies.values()) b.seen = false;
     let nf = 0, nr = 0, nw = 0, dNear = 1e9, deckCar = false; const queued = [], aboard = [];
@@ -245,7 +248,9 @@ export function createFerries({ THREE, scene, assetUrl }) {
       for (const e of ['a', 'b']) { const j = r.i * 2 + (e === 'b'); if (j < 6 && !laid.has(j) && lay(r, e, j)) { laid.add(j); SM.visible = true; } }
       // a damaged ferry falls behind its timetable, a sinking one stays where it was hit (vehicle-wear.js)
       const id = 'car-ferry-' + r.i, pace = wear().pace(id); if (r.sank && pace) r.lag = 0; r.lag = (r.lag || 0) + dt * (1 - pace); r.sank = !pace;
-      if (r.wait) r.off -= dt; // a car waits for the way to clear: this ferry's timetable stands still
+      // Having waited, it makes up for the time little by little: back on the timetable that everybody shares
+      if (!r.wait && r.held > 0) { const k = min(r.held, dt * CATCH); r.held -= k; r.off += k; } if (service && pace === 1 && r.lag > 0) r.lag = max(0, r.lag - dt * CATCH);
+      if (r.wait) { r.off -= dt; r.held = (r.held || 0) + dt; } // a car waits for the way to clear: this ferry's timetable stands still
       const body0 = bodies.get(r), meOn = onDeck(body0, st0?.mode === 'walk' ? st0.pos : null), carOn = !!veh && onDeck(body0, veh.p), P2 = 2 * (DWELL + r.T.T);
       let st = ferryState(r.T, clock - r.lag, r.off);
       // service over (or a gale) while under way: the ferry still finishes its trip back to a, then lies there

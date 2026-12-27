@@ -318,6 +318,8 @@ const northPacks = new Map(Object.entries({
 // reliable import edge. List the feature's integration tests explicitly.
 const owners = [
   // The coast worker loads the models through assemble.js, beyond the direct imports of coast-live.
+  [/^public\/(?:props-ext\/(?:site-kit|busan-places|east-places|east-beaches)|nature\/lake-woods)\.js$/, ['east-beaches']],
+  [/^public\/app-ext\/(?:coast-pines|shore-edits|korea-stream)\.js$/, ['coast-pines']],
   [/^public\/coast\/[^/]+\.js$/, ['coast-live']],
   // side-roads.json and turn-links.json are built from the roads in the chunks. PR 744 moved a road and left them old.
   [/^public\/(?:chunks\/(?:c_[-\d_]+\.bin|manifest\.json)$|data\/(?:road-links|side-roads|turn-links|tunnel-roads)\.json$)/, ['traffic-smooth', 'traffic-glide']],
@@ -541,6 +543,15 @@ const owners = [
   [/^public\/(?:npc\/(?:sirens|dread|greet-back)|life\/greet)\.js$/, ['citizen-answers']],
   // 플레이어의 근무: 직업표와 메뉴, 신고, 체포, 노선, 활주로 접근
   [/^public\/(?:jobs\/.*|quests\/(?:shift|quests)|traffic-ext\/(?:emergency-crew|subdue|dispatch)|life\/carried|airports\/(?:layout|service|sites)|metro\/metro-rail|data\/(?:phone|world-static))\.js(?:on)?$/, ['player-duty']],
+  // 예비군 훈련장: 접수장과 심폐소생술 실습
+  [/^public\/visit\/reserve\/(?:index|day|sites)\.js$/, ['reserve-day']],
+  [/^public\/(?:visit\/reserve\/(?:miles[\w-]*|grounds\/plan)|people\/costume-props)\.js$/, ['reserve-miles']],
+  [/^public\/visit\/reserve\/(?:grounds\/[a-z]+|sites)\.js$/, ['reserve-grounds']],
+  [/^public\/(?:visit\/reserve\/(?:reception|hall-build|uniform)|life\/(?:stay-room|er-build))\.js$/, ['reserve-reception']],
+  [/^public\/(?:visit\/reserve\/(?:range[\w-]*|shoot-core|hall-build)|life\/(?:stay-room|er-build))\.js$/, ['reserve-range']],
+  [/^public\/visit\/(?:reserve\/(?:screen[\w-]*|hall-build)|rig)\.js$/, ['reserve-screen']],
+  [/^public\/visit\/(?:reserve\/(?:drone[\w-]*|aim|shoot-core)|rig)\.js$/, ['reserve-drone']],
+  [/^public\/(?:visit\/reserve\/(?:cpr|cpr-core|hall-build|uniform)|life\/(?:stay-room|er-build|carried))\.js$/, ['reserve-cpr']],
   // 체포 전의 제압: 따르기, 몸싸움, 바닥
   [/^public\/(?:traffic-ext\/(?:subdue|custody|police-foot)|life\/carried)\.js$/, ['arrest-subdue']],
   [/^public\/(?:life\/(?:fight|rights)|people\/fight-moves|traffic-ext\/(?:police-standoff|police-foot)|npc\/street-reacts)\.js$/, ['fist-fight']],
@@ -580,6 +591,7 @@ const owners = [
   [/^(?:src\/(?:props\/(?:bus-stops|streetlights)|sign-glyphs)\.js|public\/(?:props-ext\/bus-boards|app-ext\/guide-signs)\.js|tools\/pc\/world\/(?:check-street|street(?:-source)?|lamps|shelter(?:-paint)?|stop-letters|test-stops|scene-source|scenes|layers|frame|link)\.mjs|apps\/unreal\/(?:BuildTools\/stops\.cpp|Source\/KOOPWorld\/(?:Public\/Koop(?:Street|Layers|Scene)\.h|KoopLive\.cpp)))$/, ['pc-stops']],
   [/^public\/app-ext\/north-skaters\.js$/, ['pc-world']],
   [/^public\/interact\/(?:rooms\/.+|room-(?:kit|goods|fabric|parts)|gym-parts|interiors)\.js$/, ['hair-salons', 'cloth-photo-rooms', 'clinic-kinds', 'clinic-layouts', 'gym-layouts', 'pc-bangs', 'karaoke-rooms', 'pharmacies', 'bookshops']],
+  [/^public\/props-ext\/(?:west-coast\/\w+|site-kit|busan-places)\.js$/, ['west-coast-places', 'busan-places']],
   [/^public\/(?:props-ext\/(?:site-kit|busan-places|gamcheon|yonggungsa|blueline|jagalchi|seaside|south-coast)|structs\/hill-paint)\.js$/, ['busan-places']],
   [/^public\/props-ext\/(?:site-kit|south-coast)\.js$/, ['south-coast']],
   [/^(?:public\/app-ext\/shore-edits\.js|data\/osm-beaches\.json|scripts\/lib\/bathing-beaches\.mjs)$/, ['beach-ground', 'port-boats', 'countryside-harbour']],
@@ -771,6 +783,7 @@ const owners = [
   [/^(?:public\/(?:journey|data)|scripts)\/trails\//, ['regional-trails']],
   [/^public\/visit\/(?:east\/|rig\.js|places\.js)/, ['visit-east', 'visit-east2', 'visit-guards']],
   [/^(?:public\/(?:visit\/east\/|data\/ski\/|people\/gestures\.js)|scripts\/ski\/|tests\/helpers\/east-world\.mjs)/, ['visit-east-ski']],
+  [/^public\/(?:interact\/(?:rooms\/ski|room-kit|interiors|shop-(?:crew|floor|people)|till)\.js|visit\/east\/ski\/|people\/(?:goods|street)\.js|data\/(?:ski\/|city-interact\.json))/, ['ski-house']],       // the walk-in ski house of the resorts
   [/^(?:public\/visit\/east\/|tests\/helpers\/east-world\.mjs)/, ['visit-east-para', 'visit-east-dive', 'visit-east-surf', 'visit-east-zip']],
   [/^public\/(?:interact\/(?:bowl-(?:core|game)|city-interact)\.js|data\/city-interact\.json|ui\/things-to-do\.js)$/, ['bowl']],
   [/^(?:public\/(?:ui\/(?:things-to-do|menu)\.js|visit\/(?:places|east\/(?:list|ride)|west\/list)\.js)|tests\/things-jump\.mjs)$/, ['things-jump']],
@@ -785,6 +798,7 @@ const owners = [
   [/^(?:src\/avatar\/|public\/avatar\/)/, ['avatar-motion', 'avatar-profile']],
   [/^(?:public\/traffic-ext\/autopilot|src\/traffic\/index)/, ['autopilot-drive']],
   [/^src\/traffic\//, ['traffic-smooth', 'traffic-shapes', 'road-graph-size', 'traffic-glide']],
+  [/^(?:src\/traffic\/(?:index|road-graph|lanes)\.js|public\/traffic-ext\/(?:ahead|regional)\.js|public\/data\/turn-links\.json)$/, ['traffic-ahead', 'traffic-cost', 'seoul-extra-cars', 'seoul-near-ring']],
   [/^(?:public\/traffic-ext\/regional|src\/traffic\/index)\.js$/, ['bus-stops', 'namdaemun-links']],
   [/^(?:public\/(?:traffic-ext\/bus-(?:boarding|doors)\.js|npc\/regional-crowd\.js|models\/seoul-bus)|data\/shaders\/traffic-meta\/busLeaf|src\/traffic\/(?:index|bus-call)\.js)/, ['bus-boarding', 'bus-call', 'bus-passenger-trips', 'bus-rider-destinations', 'korea-bus-riders', 'seoul-bus-riders']],
   [/^(?:public\/data\/seoul-signals\.bin|data\/ngii\/seoul-crosswalks-|scripts\/(?:build-osm-signal-gaps|build-seoul-signals|lib\/seoul-signals)\.mjs)/, ['seoul-signal-sources', 'traffic-signals', 'namdaemun-links']],

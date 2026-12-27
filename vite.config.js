@@ -51,6 +51,7 @@ function sharedChunkWorkerPlugin() {
   const entries = [
     ['/src/streamer.js', 'chunk-worker'],
     ['/src/chunk-worker.js', 'station-spans'],
+    ['/src/chunk-worker.js', 'han-clip'],
     ['/src/map-base.js', 'map-worker'],
     ['/src/props/guide-signs.js', 'scenery-kit'],
   ];
@@ -59,13 +60,15 @@ function sharedChunkWorkerPlugin() {
     apply: 'build',
     enforce: 'pre',
     transform(code, id) {
-      const name = entries.find(([file]) => id.endsWith(file))?.[1];
-      if (!name) return;
-      const workerUrl = `new URL('./${name}.js', import.meta.url)`;
-      if (!code.includes(workerUrl)) return;
-      const worker = path.join(path.dirname(id), name + '.js');
-      const ref = this.emitFile({ type: 'chunk', id: worker, name, preserveSignature: 'strict' });
-      return { code: code.replace(workerUrl, `import.meta.ROLLUP_FILE_URL_${ref}`), map: null };
+      let out = code;
+      for (const [file, name] of entries) {
+        const workerUrl = `new URL('./${name}.js', import.meta.url)`;
+        if (!id.endsWith(file) || !out.includes(workerUrl)) continue;
+        const worker = path.join(path.dirname(id), name + '.js');
+        const ref = this.emitFile({ type: 'chunk', id: worker, name, preserveSignature: 'strict' });
+        out = out.replace(workerUrl, `import.meta.ROLLUP_FILE_URL_${ref}`);
+      }
+      if (out !== code) return { code: out, map: null };
     },
   };
 }

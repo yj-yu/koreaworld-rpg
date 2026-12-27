@@ -160,6 +160,13 @@ const LIST = {
     kneel(o, .42); o.spine(.72); o.head(.12 - .10 * look, .35 * look * (o.side === 'R' ? 1 : -1));
     both(o, (s, k) => o.hand(s, { point: [p[0] + k * (o.arg.press ? .015 : .085) * z, p[1] + (.045 - .040 * press) * z + (o.arg.press && k > 0 ? .03 : 0), p[2] + (k > 0 ? .02 : -.02)], palm: [-.1, -1, 0], fingers: [-.35, -.15, 1], pole: [1, -.1, -.5], hand: 'flat', via: 'palm' }));
   }, { ease: .55 }],
+  // chest compressions on somebody or on a training doll: arms straight, the shoulders over the hands, the weight of the back does it.
+  // arg.p: the middle of the chest. arg.k: how far it is pressed now, 0 to 1 (5.5 cm). Without k the person keeps a steady beat of 110 a minute
+  compress: [0, (o, t) => {
+    const z = o.scale, p = o.arg?.p || [0, .22, .42 * z], k = o.arg?.k ?? (.5 - .5 * cos(t * TURN * 110 / 60)), y = p[1] - .055 * k;
+    kneel(o, .22); o.spine(1.24 + .16 * k); o.head(-.22);
+    both(o, (s, m) => o.hand(s, { point: [p[0] + m * .012 * z, y + (m > 0 ? .055 : .025) * z, p[2] + (m > 0 ? .01 : -.01)], palm: [0, -1, 0], fingers: [-.55, -.05, .85], pole: [1, 0, -.15], hand: 'flat', via: 'palm' }));
+  }, { ease: .45 }],
   push_bed: [0, (o) => { // both hands on a bar: a stretcher, up or folded low. arg.wide: half the distance between the hands
     const p = o.arg?.p; if (!p) return; const z = o.scale, low = smooth((.80 * z - p[1]) / (.55 * z)), w = o.arg.wide ?? .19;
     if (low > .01) crouch(o, .80 * low, .16 + .62 * low); else o.spine(.12);
@@ -282,7 +289,7 @@ export function createActor() {
     start(name, options = {}) { const g = GESTURES[name]; if (!g) return null; let a = on.find(x => x.g === g && !x.ending && x.key === options.key); if (a) Object.assign(a, options); else on.push(a = { g, t: 0, k: 0, side: 'R', weight: 1, ...options }); return a; },
     stop(name) { for (const a of on) if (!name || a.g.name === name) a.ending = true; },
     playing: name => on.some(a => a.g.name === name && !a.ending),
-    active: () => on.map(a => ({ name: a.g.name, side: a.side, arg: a.arg, ending: a.ending })),
+    active: () => on.map(a => ({ name: a.g.name, side: a.side, arg: a.arg, ending: a.ending, t: a.t, need: a.need })),
     needs() { return on.filter(a => (a.need || a.g.need) && !this.mute?.(a.key)).map(a => ({ name: a.need || a.g.need, side: a.side, colour: a.colour, fold: a.fold, wide: a.wide, to: a.to })); },
     // Baked poses only need the gesture clock, not a list of joint overrides.
     get busy() { return on.length > 0; },

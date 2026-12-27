@@ -51,7 +51,7 @@ assert.equal(job.roofParts,17);
 assert.deepEqual(job.walls,[-22,518]);
 assert.equal(job.crossing,496);
 for (const field of keys(args))
-  if (!['ch','structures'].includes(field)) assert.ok(Object.hasOwn(job,field),'Unshared input '+field);
+  if (!['ch','structures','han'].includes(field)) assert.ok(Object.hasOwn(job,field),'Unshared input '+field);
 const local=chunkTask(manifest,district,0,0,{buffer:original});
 assert.equal(local.caps,correct);
 assert.equal(chunkTask(manifest,district,0,0,{buffer:sent}).caps,undefined);

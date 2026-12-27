@@ -2743,36 +2743,27 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     };
   }
   // 오일장(market-core.js, 데이터는 뉴스 앱과 같은 korea.json o5): 장날이면 가까이 왔을 때 알림 한 번(하루에 장마다),
-  // 장 서는 시각(mkt.h)에 장 자리 700 m 안이면 가장 가까운 도로 양쪽 가장자리에 노점 10칸(천막, 좌판, 기둥: InstancedMesh 3개, 그리기 3번). 멀어지거나 장이 끝나면 dispose
+  // 장 서는 시각(mkt.h)에 장 자리 700 m 안이면 가장 가까운 도로 양쪽 가장자리에 노점 10칸. 멀어지거나 장이 끝나면 치움
   // 업적(장 구경, 축제 구경) 기록 칸: 저장된 값이 물건이 아니면 새로
   const VISIT_M = 400, savedObj = k => (core.saved[k] && typeof core.saved[k] === 'object' && !Array.isArray(core.saved[k]) ? core.saved[k] : (core.saved[k] = {}));
   const market = createMarketCore(MARKET_DATA, toXZ), mkSeen = new Set();
   let stalls = null;
   const dsTxt = m => m.ds.map(d => d || 10).join(',');
+  // 노점 모양과 자리, 살 것: props-ext/market-day-stalls.js (거리 노점과 같은 틀 하나, 그리기 2번)
+  const standUp = (key, list, road) => {
+    const h = { gone: false, off: null };
+    h.ready = import('../props-ext/market-day-stalls.js').then(m => { if (!h.gone) h.off = m.standUp(G, key, list, road); return h; }).catch(e => { console.warn('[stalls]', e); return h; });
+    return h;
+  };
+  const takeDown = h => { h.gone = true; h.off?.(); h.off = null; };
   function dropStalls() {
     if (!stalls) return;
-    G?.scene?.remove?.(stalls.group);
-    for (const o of stalls.group.children) { o.geometry?.dispose?.(); o.material?.dispose?.(); o.dispose?.(); }
-    stalls = null;
+    takeDown(stalls.up); stalls = null;
   }
   function buildStalls(m, road) {
-    const T = G.THREE, spots = market.layoutFit(road), n = spots.length, grp = new T.Group(), dm = new T.Object3D(), col = new T.Color();
-    grp.name = 'journey-market-stalls';
-    const mk = (geo, color, count) => { const im = new T.InstancedMesh(geo, new T.MeshStandardMaterial({ color, roughness: .85 }), count); im.frustumCulled = false; grp.add(im); return im; };
-    const roof = mk(new T.BoxGeometry(2.8, .12, 2.2), 0xffffff, n), table = mk(new T.BoxGeometry(2.4, .8, 1.2), 0x8a6a48, n), pole = mk(new T.BoxGeometry(.08, 2.3, .08), 0x6b7280, n * 2);
-    const ROOF = [0xd94b3d, 0x2f6fb5, 0x3c9a5f, 0xe39b2d, 0xf2f2ee];
-    spots.forEach(([x, z, yaw], i) => {
-      const y = G.heightAt?.(x, z) ?? 0, c = Math.cos(yaw), sn = Math.sin(yaw);
-      const put = (im, j, ox, oy, oz) => { dm.position.set(x + ox * c + oz * sn, y + oy, z - ox * sn + oz * c); dm.rotation.set(0, yaw, 0); dm.updateMatrix(); im.setMatrixAt(j, dm.matrix); };
-      put(roof, i, 0, 2.35, 0); put(table, i, 0, .4, -.2);
-      put(pole, i * 2, 1.3, 1.15, -1.0); put(pole, i * 2 + 1, -1.3, 1.15, -1.0);
-      roof.setColorAt(i, col.setHex(ROOF[i % ROOF.length]));
-    });
-    for (const im of [roof, table, pole]) im.instanceMatrix.needsUpdate = true;
-    if (roof.instanceColor) roof.instanceColor.needsUpdate = true;
-    G.scene.add(grp);
+    const spots = market.layoutFit(road), n = spots.length;
     // 콘솔 확인용 노점 위치(위도, 경도): (await __game.loadCities()).stalls.at
-    stalls = { m, group: grp, n, road: { x: road.x, z: road.z, w: road.w }, at: spots.map(([x, z]) => [x, z]) };
+    stalls = { m, up: standUp('market-day', spots, road), n, road: { x: road.x, z: road.z, w: road.w }, at: spots.map(([x, z]) => [x, z]) };
   }
   function checkMarket(x, z, now = Date.now()) {
     const m = market.nearToday(x, z, now), K = kstDay(now), H = market.hours;
@@ -2886,13 +2877,11 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     return f;
   }
   // 축제 노점(festival-core stallSites): 기간 중 축제 자리 DECO_R 안이면 등불 줄과 같은 길(nearestRoad 같은 질의) 양옆 차도 밖(보도, 광장, 물가 땅)에 노점 12칸까지
-  // 따로 그룹 'journey-festival-stalls'(InstancedMesh 4개: 차양, 좌판, 기둥, 등). 낮에도 보이게 차양은 빛 받는 재질, 등만 스스로 빛남. DROP_R 밖이나 기간 끝나면 dispose
+  // DROP_R 밖이나 기간이 끝나면 치움
   let fStalls = null, fStallNone = null;
   function dropFestStalls() {
     if (!fStalls) return;
-    G?.scene?.remove?.(fStalls.group);
-    for (const o of fStalls.group.children) { o.geometry?.dispose?.(); o.material?.dispose?.(); o.dispose?.(); }
-    fStalls = null;
+    takeDown(fStalls.up); fStalls = null;
   }
   // 노점 자리 판정 재료(festival-core stallSites env): 불러온 가까운 청크 도로(roadWaysAround), 충돌체 차도 판(kindAt, 격자가 다 된 뒤),
   // 물(coverAt 3), 건물(지붕 roofAt, 벽 push), 땅 높이. 청크나 격자가 아직이면 null(다음 확인에 다시)
@@ -2910,27 +2899,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       ground: G.heightAt ? gh : null,
     };
   }
-  function buildFestStalls(f, spots) {
-    const T = G.THREE, n = spots.length, grp = new T.Group(), dm = new T.Object3D(), col = new T.Color();
-    grp.name = 'journey-festival-stalls';
-    const mk = (geo, mat, count, name) => { const im = new T.InstancedMesh(geo, mat, count); im.name = name; im.frustumCulled = false; grp.add(im); return im; };
-    const roof = mk(new T.BoxGeometry(2.8, .12, 2.2), new T.MeshStandardMaterial({ color: 0xffffff, roughness: .75 }), n, 'canopy');
-    const table = mk(new T.BoxGeometry(2.4, .8, 1.2), new T.MeshStandardMaterial({ color: 0x7a5a3c, roughness: .85 }), n, 'counter');
-    const pole = mk(new T.BoxGeometry(.08, 2.3, .08), new T.MeshStandardMaterial({ color: 0x4b5563, roughness: .8 }), n * 2, 'pole');
-    const lamp = mk(new T.BoxGeometry(.32, .32, .32), new T.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffc46b, emissiveIntensity: 2, roughness: .4 }), n, 'lamp');
-    const ROOF = [0xd94c3d, 0xf2b630, 0x3f7fd1, 0x46a85b, 0xf5efe6, 0xe67e22];
-    spots.forEach(([x, z, yaw], i) => {
-      const y = G.heightAt?.(x, z) ?? 0, c = Math.cos(yaw), sn = Math.sin(yaw);
-      const put = (im, j, ox, oy, oz) => { dm.position.set(x + ox * c + oz * sn, y + oy, z - ox * sn + oz * c); dm.rotation.set(0, yaw, 0); dm.updateMatrix(); im.setMatrixAt(j, dm.matrix); };
-      put(roof, i, 0, 2.35, 0); put(table, i, 0, .4, -.2); put(lamp, i, 0, 2.05, .3);
-      put(pole, i * 2, 1.3, 1.15, -1.0); put(pole, i * 2 + 1, -1.3, 1.15, -1.0);
-      roof.setColorAt(i, col.setHex(ROOF[i % ROOF.length]));
-    });
-    for (const im of [roof, table, pole, lamp]) im.instanceMatrix.needsUpdate = true;
-    if (roof.instanceColor) roof.instanceColor.needsUpdate = true;
-    G.scene.add(grp);
-    fStalls = { f, group: grp, n, spots };
-  }
+  function buildFestStalls(f, spots, road) { fStalls = { f, up: standUp('festival', spots, road), n: spots.length, spots }; }
   function checkFestStalls(x, z, now = Date.now()) {
     if (fStalls && (!fest.active(fStalls.f, now) || Math.hypot(fStalls.f.x - x, fStalls.f.z - z) > F_DROP_R)) dropFestStalls();
     const f = fest.nearActive(x, z, now, F_DECO_R);
@@ -2940,7 +2909,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       if (env) {
         // 차도 밖 빈자리가 STALL_MIN 보다 적으면 노점 없이(멀어졌다 오면 다시 봄)
         const spots = fest.stallSites(road, env);
-        if (spots.length >= F_STALL_MIN) buildFestStalls(f, spots); else fStallNone = f;
+        if (spots.length >= F_STALL_MIN) buildFestStalls(f, spots, road); else fStallNone = f;
       }
     }
     return fStalls;
@@ -2997,82 +2966,16 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     };
   }
   // 야시장(night-market.js: 부산 부평깡통 매일, 전주 남부시장 금,토, 시각과 위치 추정): 여는 시각에 1.2 km 안이면 알림 한 번(하루에 시장마다),
-  // 700 m 안이면 큰길이 아닌 가장 가까운 골목에 불 켠 노점(천막, 좌판, 기둥, 등: InstancedMesh 4개, 그리기 4번), 1 km 밖이나 닫으면 dispose
+  // 700 m 안이면 큰길이 아닌 가장 가까운 골목에 불 켠 노점, 1 km 밖이나 닫으면 치움
   const night = createNightMarkets(toXZ), nSeen = new Set();
   let nStalls = null;
   function dropNight() {
     if (!nStalls) return;
-    for (const g of [nStalls.group, nStalls.glow]) {
-      if (!g) continue;
-      G?.scene?.remove?.(g);
-      for (const o of g.children) { o.geometry?.dispose?.(); o.material?.map?.dispose?.(); o.material?.dispose?.(); o.dispose?.(); }
-    }
-    nStalls = null;
-  }
-  // 불빛 묶음(따로 그룹 'journey-night-market-glow', 그리기 4번): 차양 아랫면(따뜻한 빛 판), 바닥 빛 웅덩이(가산 혼합 둥근 판),
-  // 차양 앞 처진 전구 줄(점: 화면 픽셀 크기라 멀리서도 보임)과 전선(선). 실제 광원은 안 늘림. 텍스처는 캔버스 없이 DataTexture 로 만듦
-  const NIGHT_BULB = 7;
-  function buildNightGlow(T, spots) {
-    const n = spots.length, glow = new T.Group(), dm = new T.Object3D();
-    glow.name = 'journey-night-market-glow';
-    const R = 32, px = new Uint8Array(R * R * 4);
-    for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) {
-      const d = Math.min(1, Math.hypot(i + .5 - R / 2, j + .5 - R / 2) / (R / 2)), a = Math.round(255 * (1 - d) ** 2), q = (j * R + i) * 4;
-      px[q] = px[q + 1] = px[q + 2] = 255; px[q + 3] = a;
-    }
-    const tex = new T.DataTexture(px, R, R, T.RGBAFormat); tex.needsUpdate = true;
-    const under = new T.InstancedMesh(new T.PlaneGeometry(2.7, 2.1), new T.MeshBasicMaterial({ color: 0xffc77a, side: T.DoubleSide, toneMapped: false }), n);
-    const pool = new T.InstancedMesh(new T.PlaneGeometry(5, 4), new T.MeshBasicMaterial({ map: tex, color: 0xffa648, transparent: true, opacity: .7, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), n);
-    under.name = 'canopy-underside'; pool.name = 'light-pool';
-    const bulbPos = [], bulbCol = [], wire = [], cw = new T.Color(0xfff1c8), ca = new T.Color(0xffb04a);
-    spots.forEach(([x, z, yaw], i) => {
-      const y = G.heightAt?.(x, z) ?? 0, c = Math.cos(yaw), sn = Math.sin(yaw), w = (ox, oy, oz) => [x + ox * c + oz * sn, y + oy, z - ox * sn + oz * c];
-      // 판을 눕히고(X -90°) 노점 방향으로 돌림(Y yaw)
-      dm.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ');
-      dm.position.set(...w(0, 2.28, 0)); dm.updateMatrix(); under.setMatrixAt(i, dm.matrix);
-      dm.position.set(...w(0, .06, .3)); dm.updateMatrix(); pool.setMatrixAt(i, dm.matrix);
-      // 차양 앞 끝(z +1.15) 아래로 처진 전구 줄
-      let prev = null;
-      for (let k = 0; k < NIGHT_BULB; k++) {
-        const t = k / (NIGHT_BULB - 1), p = w(-1.4 + 2.8 * t, 2.22 - .28 * 4 * t * (1 - t), 1.15);
-        bulbPos.push(...p); const cc = k % 2 ? ca : cw; bulbCol.push(cc.r, cc.g, cc.b);
-        if (prev) wire.push(...prev, ...p);
-        prev = p;
-      }
-    });
-    for (const im of [under, pool]) { im.frustumCulled = false; im.instanceMatrix.needsUpdate = true; glow.add(im); }
-    const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute(bulbPos, 3)); bg.setAttribute('color', new T.Float32BufferAttribute(bulbCol, 3));
-    const bulbs = new T.Points(bg, new T.PointsMaterial({ size: 5, sizeAttenuation: false, vertexColors: true, toneMapped: false }));
-    const wg = new T.BufferGeometry(); wg.setAttribute('position', new T.Float32BufferAttribute(wire, 3));
-    const line = new T.LineSegments(wg, new T.LineBasicMaterial({ color: 0x2b2118 }));
-    bulbs.name = 'string-bulbs'; line.name = 'string-wire'; bulbs.frustumCulled = line.frustumCulled = false;
-    glow.add(bulbs, line);
-    return glow;
+    takeDown(nStalls.up); nStalls = null;
   }
   function buildNight(m, road) {
-    const T = G.THREE, spots = market.layoutFit(road), n = spots.length, grp = new T.Group(), dm = new T.Object3D(), col = new T.Color();
-    grp.name = 'journey-night-market';
-    const mk = (geo, mat, count) => { const im = new T.InstancedMesh(geo, mat, count); im.frustumCulled = false; grp.add(im); return im; };
-    // 밤에 읽히게(화면 노출 .56, ACES): 차양은 빛을 받지 않는 재질(속에서 등이 비춘 천처럼 제 색), 빛 나는 것은 toneMapped false
-    const roof = mk(new T.BoxGeometry(2.8, .12, 2.2), new T.MeshBasicMaterial({ color: 0xd9d9d9, toneMapped: false }), n);
-    const table = mk(new T.BoxGeometry(2.4, .8, 1.2), new T.MeshStandardMaterial({ color: 0x6b4f36, roughness: .85 }), n);
-    const pole = mk(new T.BoxGeometry(.08, 2.3, .08), new T.MeshStandardMaterial({ color: 0x4b5563, roughness: .8 }), n * 2);
-    // 천막 아래 노란 등 하나씩(스스로 빛나는 재질, 실제 광원은 안 늘림)
-    const lamp = mk(new T.BoxGeometry(.32, .32, .32), new T.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffc46b, emissiveIntensity: 3, roughness: .4, toneMapped: false }), n);
-    const ROOF = [0xc0392b, 0xe67e22, 0xf1c40f, 0x8e44ad, 0x16a085];
-    spots.forEach(([x, z, yaw], i) => {
-      const y = G.heightAt?.(x, z) ?? 0, c = Math.cos(yaw), sn = Math.sin(yaw);
-      const put = (im, j, ox, oy, oz) => { dm.position.set(x + ox * c + oz * sn, y + oy, z - ox * sn + oz * c); dm.rotation.set(0, yaw, 0); dm.updateMatrix(); im.setMatrixAt(j, dm.matrix); };
-      put(roof, i, 0, 2.35, 0); put(table, i, 0, .4, -.2); put(lamp, i, 0, 2.05, .3);
-      put(pole, i * 2, 1.3, 1.15, -1.0); put(pole, i * 2 + 1, -1.3, 1.15, -1.0);
-      roof.setColorAt(i, col.setHex(ROOF[i % ROOF.length]));
-    });
-    for (const im of [roof, table, pole, lamp]) im.instanceMatrix.needsUpdate = true;
-    if (roof.instanceColor) roof.instanceColor.needsUpdate = true;
-    G.scene.add(grp);
-    const glow = buildNightGlow(T, spots);
-    G.scene.add(glow);
-    nStalls = { m, group: grp, glow, n, road: { x: road.x, z: road.z, w: road.w }, at: spots.map(([x, z]) => [x, z]) };
+    const spots = market.layoutFit(road);
+    nStalls = { m, up: standUp('night-market', spots, road), n: spots.length, road: { x: road.x, z: road.z, w: road.w }, at: spots.map(([x, z]) => [x, z]) };
   }
   function checkNight(x, z, now = Date.now()) {
     const m = night.nearOpen(x, z, now, NM_TOAST_R), K = kstDay(now);
@@ -4577,7 +4480,7 @@ body.photo-mode #view-hint{display:none}`;
     try {
       d = await saveDecode(code);
       if (!current()) return;
-      next = mode === 'replace' ? d.data : saveMerge(core.saved, d.data);
+      next = mode === 'replace' ? d.data : saveMerge(core.saved, d.data, tour.tours);
     } catch (e) { return { ok: false, msg: codeErr(e) }; }
     // Replacing with an older save must leave live counters usable.
     next.trips ??= { km: 0, n: 0, at: null };

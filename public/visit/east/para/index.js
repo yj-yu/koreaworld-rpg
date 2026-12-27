@@ -58,13 +58,13 @@ export async function create(K, id = R.HOME) {
   const jumped = (o, f) => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 60 || !f; };
   function takeOff() {
     if (K.kept.paid !== S.day.n) return K.say('🎫 먼저 안내판에서 체험 비행을 신청하세요'); if (!ok()) return about(); const st = G().st, f = R.createFlight(st.pos.x, st.pos.y + SEAT, st.pos.z, face, (x, z) => high(x, z) + SEAT, wind, 6), arg = {};
-    const r = startRide(S, {
-      sit: .4, doing: 'hands_lap', arg, free: Infinity,
+    const gear = { is: 'wing', lean: 0 }, r = startRide(S, {
+      sit: .4, doing: 'hands_lap', arg, gear, free: Infinity,
       place(dt, o) {
         if (jumped(o, flight === f)) return false;
         f.step(dt, (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), down(GO) ? 1 : down(STOP) ? -1 : 0);
         if (!f.landed && f.t > 2 && f.agl < 40 && G().streamer?.collider?.hits?.(w3(f.x, f.y, f.z), .6)) { f.landed = true; f.rough = true; }
-        o.x = f.x; o.y = f.y - SEAT; o.z = f.z; o.yaw = f.yaw;
+        o.x = f.x; o.y = f.y - SEAT; o.z = f.z; o.yaw = f.yaw; gear.lean = f.bank;
         if (performance.now() - (st.lastMouse || 0) > 1500) { const d = f.yaw + PI - st.camYaw; st.camYaw += atan2(sin(d), cos(d)) * min(1, dt * 1.6); }
         return !f.landed;
       },

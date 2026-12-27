@@ -1721,7 +1721,8 @@ export function createNpcManager(
         if (slot < 0) continue;
       } else {
         if (low && cr.length >= 7) break;
-        if (cr.length >= CROWD_MAX + (e.i[0] === 'n' && e.i[1] === 'w' ? 44 : 12)) break;
+        // a stall never stands without its seller, also where a regional market street is over the usual number
+        if (cr.length >= (e.i.startsWith('vd:street') ? max(crMax, CROWD_MAX) : CROWD_MAX) + (e.i[0] === 'n' && e.i[1] === 'w' ? 44 : 12)) break;
         // One id is one person. A second entry with the same id found the first one's citizen below and listed it again
         if (keptCr.has(e.i)) continue;
       }
@@ -2622,7 +2623,8 @@ export function createNpcManager(
   // are drawn under this group while it is visible. It must be detached
   // before the disposable station is traversed.
   let metroGroup;
-  function metroGuests(dt, records, pos) {
+  // hall: the scene other players stand in there (online/univ-online.js). Their bodies are drawn with these people
+  function metroGuests(dt, records, pos, hall = null) {
     if (!ready || disposed || !citizens.length) return;
     if (!metroGroup) {
       metroGroup = new THREE.Group();
@@ -2636,6 +2638,7 @@ export function createNpcManager(
     uT.value = performance.now() / 1e3 % 1e4;
     dressForWeather();
     camera?.updateMatrixWorld();
+    if (nearAv) { nearAv.lobby = metroGroup; nearAv.beside = hall; }
     drawNear(dt, indoor, pos, null, records);
     finishDraw();
     return metroGroup;
@@ -2643,6 +2646,7 @@ export function createNpcManager(
   function endMetro() {
     if (!metroGroup) return;
     room?.end();
+    if (nearAv) nearAv.lobby = nearAv.beside = null;
     nearAv?.hideAll();
     metroGroup.removeFromParent();
     metroGroup = null;

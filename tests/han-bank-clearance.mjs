@@ -58,7 +58,7 @@ let measured=0;
 const coll = new ChunkCollider();
 for (const [tx,tz] of [[-5,11],[-4,11],[-4,9],[-3,9],[-3,10]]) {
   const key = tx + ',' + tz;
-  self.onmessage({data:{type:'build',id:1,key,lod:'near',buffer:ab('chunks/c_'+tx+'_'+tz+'.bin'),
+  await self.onmessage({data:{type:'build',id:1,key,lod:'near',buffer:ab('chunks/c_'+tx+'_'+tz+'.bin'),
     hd:await hdChunk({tx,tz}), demBuf:ab('chunks/height_'+Math.floor(tx/2)+'_'+Math.floor(tz/2)+'.bin')}});
   assert.equal(res.type, 'built');
   const {pos,detail}=res.road;
@@ -307,7 +307,7 @@ for(const [s,l] of [[14,25],[14,-25],[2,-40]]) {
     const key=tx+','+tz;
     const [demBuf,...extraDemBufs]=chunkTerrainOffsets(tx,tz).map(([i,j])=>
       ab('chunks/height_'+((tx>>1)+i)+'_'+((tz>>1)+j)+'.bin'));
-    self.onmessage({data:{type:'build',id:2,key,lod:'near',
+    await self.onmessage({data:{type:'build',id:2,key,lod:'near',
       buffer:ab('chunks/c_'+tx+'_'+tz+'.bin'),demBuf,extraDemBufs}});
     assert.equal(res.type,'built');
     const staged=roadCells(tx,tz,res.roadSegs,true);

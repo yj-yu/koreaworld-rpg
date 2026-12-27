@@ -110,7 +110,7 @@ export function createTurns(c = {}) {
   /** 앞으로 갈 자리에 다른 차나 사람이 있나: 거기까지의 거리(m) */
   function free(Y, ag, m, look) {
     const P = Y.P, near = [], W = []; for (const a of agents()) if (a !== ag && a.active && a.edge) { const q = a.motion; if (abs(q[4] - m[4]) < 24 && abs(q[6] - m[6]) < 24 && !(abs(q[5] - m[5]) > 3)) near.push([q[4], q[6], q[7], q[8], a.len, a.wid, q[2] > 0 ? 0 : q[1], a]); }
-    const g = G(), st = c.st || g.st, y = st?.mode === 'drive' && st.car; if (y?.pos) near.push([y.pos.x, y.pos.z, -sin(y.yaw), -cos(y.yaw), 4.8, 2, y.speed || 0, null]); else if (st?.mode === 'walk' && st.pos) W.push(st.pos);
+    const g = G(), st = c.st || g.st, y = st?.mode === 'drive' && st.car; if (y?.pos) near.push([y.pos.x, y.pos.z, -sin(y.yaw), -cos(y.yaw), 4.8, 2, y.speed || 0, null]); else if (st?.mode === 'walk' && st.pos && gap(m[4], m[6], m[7], m[8], ag.len, ag.wid, st.pos.x, st.pos.z, 1, 0, 0, 0) > 0) W.push(st.pos); // 이 차에 탄 플레이어는 앞을 막는 사람이 아니다. 막는 것으로 보면 차가 돌다가 영영 섰다
     for (const L of [g.npc?.active, g.npc?.crowd]) if (L) for (const a of L) if (a && !a.ab && abs(a.x - m[4]) < 12 && abs(a.z - m[6]) < 12) W.push(a);
     if (!near.length && !W.length) return Infinity;
     const hit = (q, X, Z, tx, tz, l, w, lim) => { const u = cos(q.h), v = sin(q.h), d = gap(q.x, q.z, u, v, ag.len, ag.wid, X, Z, tx, tz, l, w); return d < lim && d < gap(m[4], m[6], m[7], m[8], ag.len, ag.wid, X, Z, tx, tz, l, w) - .02; }; // 멀어지는 것은 막지 않는다

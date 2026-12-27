@@ -1,3 +1,17 @@
+// Keep the fractional refresh between frames (e.g. 60 FPS on a 90 Hz panel).
+// Start a fresh interval on a cap change or a stall instead of replaying missed frames.
+export function frameLimit() {
+  let cap = 0, next = 0;
+  return (now, fps) => {
+    if (!fps) { cap = 0; return true; }
+    if (cap === fps && now + .5 < next) return false;
+    const step = 1000 / fps;
+    next = (cap !== fps || now - next >= step - .5 ? now : next) + step;
+    cap = fps;
+    return true;
+  };
+}
+
 // Even frame pacing.
 // Origin: the idea (learn the display refresh, draw on every Nth vsync so frames
 // come at an even rhythm, step the rhythm with growing patience) comes from the
@@ -10,6 +24,7 @@
 // many frames are late. Phones stop at 60 fps so 120 Hz screens do not burn
 // battery and heat into throttling.
 export function framePacer({ phone = false, maxMs = 36 } = {}) {
+  const due = frameLimit();
   const W = 60, gaps = new Float32Array(W), work = new Float32Array(W), srt = new Float32Array(W);
   const asks = new Float32Array(48), asrt = new Float32Array(48);
   let beat = 1e3 / 60, beats = 1, cap = 0, last = -1, prev = -1, ai = 0, n = 0, rest = 8;
@@ -46,7 +61,9 @@ export function framePacer({ phone = false, maxMs = 36 } = {}) {
     due(now) {
       if (prev >= 0) learn(now - prev);
       prev = now;
-      if (last >= 0 && now - last < want() - beat * .5) return false;
+      const limited = cap && 1000 / cap >= beats * beat;
+      if (!due(now, limited ? cap : 0)) return false;
+      if (!limited && last >= 0 && now - last < want() - beat * .5) return false;
       gap = last < 0 ? 0 : now - last; last = now;
       return true;
     },
@@ -77,6 +94,6 @@ export function framePacer({ phone = false, maxMs = 36 } = {}) {
       // estimate says (a machine that idles at the slow rhythm clocks down).
       if (beats > base() && ++good >= patience) { good = 0; home = beats; beats--; rest = 4; }
     },
-    reset() { last = prev = -1; beats = base(); good = 0; home = 0; forget(); },
+    reset() { due(0, 0); last = prev = -1; beats = base(); good = 0; home = 0; forget(); },
   };
 }

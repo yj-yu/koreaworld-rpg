@@ -106,10 +106,10 @@ export function createTill(io) {
     return true;
   });
   // A drink: paid first, made while the player waits with a buzzer, called out and put on the counter.
-  const cafe = ({ name, price, confirm, taken, seated, dessert }) => errand(async r => {
+  const cafe = ({ name, price, confirm, taken, seated, dessert, good }) => errand(async r => {
     if (order) return false; await toTill(r); clerk({ task: 'till' }); say(fmt(tr(T.orderSay), { s: tr(name) }), 1.6); await wait(.7 * quick());
     if (!await card(r, price, () => confirm())) return false;
-    number++; order = { name, taken, seated, n: number, t: dessert ? 4 : 7, ready: false, good: dessert ? goodOf(name) : { id: /아이스|에이드|스무디/.test(name) ? 'cup-iced' : 'cup', colour: null } };
+    number++; order = { name, taken, seated, n: number, t: dessert ? 4 : 7, ready: false, good: good || dessert ? good || goodOf(name) : { id: /아이스|에이드|스무디/.test(name) ? 'cup-iced' : 'cup', colour: null } };
     hold(F.give, { key: 'pager', side: 'R' }); say(tr(T.pagerSay), 2.2); await wait(.6 * quick()); extra = null; dirty = true; io.crew()?.brew(order.t); return true;
   });
   function ready() {
@@ -148,6 +148,7 @@ export function createTill(io) {
   return {
     behind: (x, z) => staffOnly(F, x, z), told() { const t = performance.now() / 1000; if (t - toldAt > 6) { toldAt = t; say(tr(T.staffSay), 2.6); } },
     F, sale, cafe, pickup, pick, press, update, handsFor,
+    carry(goods) { carried = goods; bagged = false; dirty = true; }, // hired gear, handed over another counter
     get busy() { return !!run; }, get prompt() { return prompt; }, get hands() { return hands; }, get pending() { return !!order; }, get order() { return order; }, get carried() { return carried; }, get total() { return total; }, meshes,
     moved() { const r = run; if (!r) return; if (r.paid) { r.fast = true; if (r.wait) r.wait.t = min(r.wait.t, .05); } else cancel(); },
     unpaid() { if (warned || !io.basket().length) return; warned = true; say(tr(T.unpaidSay), 3); }, again() { warned = false; },

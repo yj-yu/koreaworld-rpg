@@ -42,14 +42,14 @@ export async function create(K) {
   function boardPlane() {
     const k = K.kept; if (k.paid?.n !== S.day.n) return K.say('🎫 먼저 안내판에서 텐덤 강하를 신청하세요'); if (!ok()) return about();
     const st = G().st, p = spot.plane, j = R.createJump(p.x, p.z, (x, z) => high(x, z) + SEAT, k.paid.alt); let was = 'climb';
-    const r = startRide(S, {
-      sit: .4, doing: 'hands_lap', free: Infinity,
+    const gear = { is: 'plane', lean: 0 }, r = startRide(S, {
+      sit: .4, doing: 'hands_lap', gear, free: Infinity,
       place(dt, o) {
         if (jump !== j || jumped(o)) return false;
         j.step(dt, (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), down(GO) ? 1 : down(STOP) ? -1 : 0, down(GO));
         if (j.phase !== was) { was = j.phase; if (was === 'fall') { r.act.do = 'fly'; r.act.fresh = true; sound('slosh', .5); K.say(S.touch ? '🪂 뛰었습니다! 스틱으로 방향을 틀고, 앞으로 밀면 앞으로 나아갑니다. 낙하산은 약 1km에서 교관이 폅니다' : '🪂 뛰었습니다! A와 D로 방향을 틀고, W로 앞으로 나아갑니다. 낙하산은 약 1km에서 교관이 폅니다'); } else if (was === 'canopy') { r.act.do = 'parachute'; r.act.fresh = true; sound('chae', .4); K.say(S.touch ? '🪂 낙하산이 펴졌습니다. 흰 십자 표지로 가서, 땅에 닿기 직전에 스틱을 뒤로 당기세요' : '🪂 낙하산이 펴졌습니다. 흰 십자 표지로 가서, 땅에 닿기 직전에 S를 길게 누르세요'); } }
         if (j.phase === 'canopy' && j.agl < 40 && G().streamer?.collider?.hits?.(w3(j.x, j.y, j.z), .6)) { j.phase = 'landed'; j.rough = true; }
-        o.x = j.x; o.y = j.y - SEAT; o.z = j.z; o.yaw = j.yaw;
+        o.x = j.x; o.y = j.y - SEAT; o.z = j.z; o.yaw = j.yaw; gear.is = j.phase === 'climb' ? 'plane' : j.phase === 'fall' ? 'fall' : 'chute'; gear.lean = j.bank;
         if (performance.now() - (st.lastMouse || 0) > 1500) { const d = j.yaw + PI - st.camYaw; st.camYaw += atan2(sin(d), cos(d)) * min(1, dt * 1.6); }
         return j.phase !== 'landed';
       },

@@ -113,12 +113,14 @@ export function createBusBoarding(c) {
     return out;
   }
   const left = (a, tree, e) => a.edge === e ? (a.motion[0] < e.stopS + 1 ? e.stopS - a.motion[0] : NaN) : tree.has(a.edge) ? a.edge.L - a.motion[0] + tree.get(a.edge).d : NaN;
+  const guided = a => !!a.yard;                    // the bus of another player of the channel, moved from their device (shared-bus.js)
+  let SB = null;
   const usable = a => a.active && !a.off && !a.respawn && !a.skid && a.condition !== 0 && a !== c.rider();
   function claim() {
     const e = stop, T3 = trees(e);
     let best = null, bd = LOOK + 4 * RED;
     for (const [k, tree] of T3) for (const a of fleet()) {
-      if (!usable(a) || !fits(a) || k >= 0 && a.krt !== k || a.edge === e && a.servedStop) continue;
+      if (!usable(a) || guided(a) || !fits(a) || k >= 0 && a.krt !== k || a.edge === e && a.servedStop) continue;
       const d = left(a, tree, e) + (tree.get(a.edge)?.q || 0) * RED;
       if (d >= 0 && d < bd && !(call?.bad === a)) { bd = d; best = [a, tree, k]; }
     }
@@ -132,7 +134,7 @@ export function createBusBoarding(c) {
   }
   // 안 보이는 길 위에, 멀리 있고 안 보이는 버스를 놓는다. 눈앞에서 생기거나 사라지지 않는다
   function send(e, T3) {
-    const spare = fleet().filter(a => (a.active ? usable(a) && !(a.motion[2] > 0) && !c.inShot(a) && c.unseen(a.motion[4], a.motion[6], P.x, P.z) : !a.off) && !a.c0)
+    const spare = fleet().filter(a => (a.active ? usable(a) && !guided(a) && !(a.motion[2] > 0) && !c.inShot(a) && c.unseen(a.motion[4], a.motion[6], P.x, P.z) : !a.off) && !a.c0)
       .sort((a, b) => (b.active ? hypot(b.motion[4] - P.x, b.motion[6] - P.z) : 1e9) - (a.active ? hypot(a.motion[4] - P.x, a.motion[6] - P.z) : 1e9));
     if (!spare.length) return null;
     const spots = [];
@@ -174,7 +176,7 @@ export function createBusBoarding(c) {
   function follow(dt) {
     const { bus, e, tree } = call, m = bus.motion;
     call.t += dt;
-    if (!usable(bus) || bus.spawnN !== call.spawn) return release();
+    if (!usable(bus) || guided(bus) || bus.spawnN !== call.spawn) return release();
     // 지방 길 그래프는 걷는 동안 다시 만들어진다(옛 길은 dead). 정류장을 새로 찾아 같은 버스를 이어서 부른다
     if (e.dead || !(e.stopS > 0) || !call.came && Number.isNaN(left(bus, tree, e))) return redo(dt);
     call.lost = 0;
@@ -450,7 +452,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
         else if (bus.motion[3] > 0 && !(bus.motion[2] > 0) && !bus.servedStop && bus.edge?.stopS - bus.motion[0] > 12) bus.motion[3] = 0;
       }
       // 종점이나 길이 끊긴 곳: 문을 열어 두고 내리기를 기다린다. 30초가 지나면 뒷문으로 내려 준다
-      const lost = c.service?.()?.lost(bus) && bus.motion[1] < 8;
+      const lost = !guided(bus) && c.service?.()?.lost(bus) && bus.motion[1] < 8;
       if (lost) { bus.motion[1] = 0; bus.doorAt ??= now(); hold(bus, 3); }
       const fin = open(bus) >= .5 && (lost ? 2 : c.service?.()?.last(bus));
       if (fin) {
@@ -493,6 +495,8 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
 
   return {
     frame, open, leave, press, wait, ring, board, skip, fly, get places() { return priced(); },
+    /** 같은 채널의 다른 플레이어와 같은 버스를 본다. kit: ./shared-bus.js (online/univ-online.js가 함께하기를 켰을 때만 받는다) */
+    share: kit => SB ||= kit.createSharedBus(c), shared: ag => SB?.begin(ag) || null,
     /** 걷지 않고 바로 타기 (점검용) */
     seat(ag) { end(); return c.ride(ag); },
     get stepping() { return step?.bus || null; }, get stop() { return stop; }, get call() { return call; }, get armed() { return armed; }, get served() { return served; },

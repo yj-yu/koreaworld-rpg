@@ -121,6 +121,13 @@ export const SOUNDS = {
   reverse_beep: { loop: 1, make: () => { const o = new Float64Array(N); for (let k = 0; k < 6; k++) beep(o, k * T / 6, .48, [[1250, 1], [2500, .3], [3750, .22]]); return floor(o); } },
   // 소방서와 경찰서 차고의 말아 올리는 셔터: 쇠 살이 틀에 차례로 부딪힌다
   shutter_roll: { loop: 1, make: () => { const o = mix(N, [noise(321, f => bump(f, 900, .9)), .5], [noise(322, f => bump(f, 130, .7)), .7]), r = rng(323); for (let k = 0; k < 96; k++) hit(o, (k + .3 * r()) * T / 97, .5 + .5 * r(), [[540 + 90 * r(), 1, .02], [1320 + 200 * r(), .8, .014], [2700, .4, .008]], true); return o; } },
+  // ---- 마일즈 모의전 (visit/reserve/miles.js) ----
+  // 연습용 공포탄 한 발: 짧은 펑과 노리쇠가 오가는 쇳소리
+  miles_shot: { make: () => { const o = new Float64Array(sec(.5)), a = noise(401, f => bump(f, 1300, 1.5), 1 << 16), b = noise(402, f => bump(f, 260, 1), 1 << 16); puff(o, a, .004, 1.5, .028); puff(o, b, .004, 1.2, .06); puff(o, a, .03, .16, .12); hit(o, .055, .3, [[1720, 1, .012], [3100, .7, .008]]); return o; } },
+  // 레이저가 곁을 스치면 조끼가 내는 짧은 삑
+  miles_near: { make: () => { const o = new Float64Array(sec(.22)); beep(o, .01, .07, [[2350, 1], [4700, .2]]); return o; } },
+  // 판정이 나면 이어지는 경보음
+  miles_out: { make: () => { const o = new Float64Array(sec(1.9)); for (let k = 0; k < 6; k++) { beep(o, .02 + k * .3, .13, [[2350, 1], [4700, .25]]); beep(o, .17 + k * .3, .11, [[1880, 1], [3760, .25]]); } return o; } },
   // ---- 역과 버스 ----
   // 에스컬레이터: 전동기와 디딤판 사슬이 도는 낮은 울림
   escalator: { loop: 1, make: () => { const o = mix(N, [noise(281, f => bump(f, 180, .9)), .9], [noise(282, f => bump(f, 900, .8)), .22]), F = f => round(f * T) / T, r = rng(283); for (let i = 0; i < N; i++) { const t = i / SR; o[i] += .55 * sin(TAU * F(100) * t) + .3 * sin(TAU * F(200) * t + 1) + .12 * sin(TAU * F(300) * t); }

@@ -508,15 +508,15 @@ export function* planSignsGen(shops, ctx) {
   const officeGlass = glassRule(ctx.plain);
   const tryPlace = (f, tP, hwR, h, fl, pad, storeys, compact) => {
     // Nobody hangs a shop board on the glass of an office tower. A tenant inside has its name low on the lobby front (estimate).
-    const office = !storeys && officeGlass(f);
+    const office = f[25] = !storeys && officeGlass(f);
     if (office) {
       if (fl > 1) return 0;
-      hwR = Mmin(hwR, 1.3); h = .42; pad = Mmax(pad, 1.2);
+      hwR = Mmin(hwR, 1.3); h = .27 + Mrd(tP * 7) % 4 * .05; pad = Mmax(pad, 1.2);
     }
     const L = f[10], hw = Mmin(hwR, L * .42, L * .5 - pad);
     // Photographed upper signs straddle a floor line below the 90 cm coping.
     // A compact tenant panel stays on the shop fascia above the first row.
-    const yT = fl < 2 ? (office ? f[2] + 2.75 : f[4]) : compact ? f[4] + (fl - 1) * .8 : storeys ? f[2] + (f[5] - .9 - f[2]) * fl / storeys + h * .5 : bandTop(f, h, fl) || f[3] + (fl === 2 ? 2.35 : 5.15) + h;
+    const yT = fl < 2 ? (office ? f[2] + 3.15 : f[4]) : compact ? f[4] + (fl - 1) * .8 : storeys ? f[2] + (f[5] - .9 - f[2]) * fl / storeys + h * .5 : bandTop(f, h, fl) || f[3] + (fl === 2 ? 2.35 : 5.15) + h;
     const yB = yT - h, occ = f[fl + 12] || (f[fl + 12] = []), lo = pad + hw, hi = L - lo;
     if ((compact && yB < f[2] + 2.6) || hw < .95 || lo > hi + 1e-4 || (fl < 2 ? yB < f[2] + 1.8 : f[5] < yT + .65)) return 0;
     // 후보: 원하는 자리 t0와 기존 간판 양옆. t0에 가까운 순으로 보되 정렬,배열 할당 없이 (프레임마다 GC 줄임)
@@ -852,7 +852,7 @@ let BRAND_STYLE = {}, LOOK = {}; // look: colours and places of the estimated bo
 let faced = true; // off after a page that ran out of memory (koop.lean), so that the letter atlas stays small
 export const setSignFaces = on => { faced = on; };
 export const setSignBrands = (o, look) => {
-  if (look?.homely) [HOMELY, KIND] = [RegExp(look.homely), RegExp(`(${look.kinds})$`)];
+  if (look?.homely) [HOMELY, KIND, NEON] = [RegExp(look.homely), RegExp(`(${look.kinds})$`), RegExp(look.neon)];
   if (look) LOOK = { ...look, rooms: look.rooms.map(r => r.map((v, i) => i > 1 ? RegExp(v, 'i') : v)), rules: look.faces?.rules.map(([r, p]) => [RegExp(r, 'i'), p]), trades: look.trades?.map(([r, ...t]) => [RegExp(r, 'i'), ...t]) };
   BRAND_STYLE = {};
   for (const k in o) {
@@ -867,7 +867,6 @@ export const setSignBrands = (o, look) => {
 };
 
 const WIN_C = ['#fbf8f2', '#ffd43b', '#ff6b6b', '#fbf8f2', '#74c0fc', '#fbf8f2'];
-const NEON = /(노래|코인|PC|피씨|호프|포차|주점|모텔|클럽|펍|게임|당구|비어|맥주|BAR|Bar)/;
 const V_BG = ['#c92a2a', '#1c5fb8', '#f2efe6', '#e8590c', '#2b8a3e', '#1d3f78', '#c2255c', '#f2efe6'];
 // 위층 판과 글자 색(추정). 흰 바탕이 가장 흔하고 약간 바랜 색.
 const flex = () => LOOK.flex || [['#e9e6dc', '#1b4685']];
@@ -889,11 +888,10 @@ const POLE = /이발|이용원|이용소|바버|미용실|헤어/;
 const tradeOf = name => faced && !BRAND_STYLE[name] && !/(PC|피씨|게임|키즈|만화|스터디|애견|고양이).*카페/i.test(name) && LOOK.trades?.find(r => r[0].test(name));
 // What a board is made of (estimate): 1 ribbed steel sheet, 2 planks. Both are unlit: raised letters and small lamps above do that.
 // The value is also the glow code by which lettering.0.glsl knows the board.
-const SHEET = [0, .461, .472], RIBS = [['#2b2e33', '#f4f1e8'], ['#e2e0d9', '#23262b'], ['#3c4046', '#f0c23a'], ['#26382f', '#f4f1e8'], ['#55402f', '#f6ecd6'], ['#7f8286', '#fbf8f2']],
-  PLANKS = [['#7a5434', '#f8efdc'], ['#4a3120', '#f3e3c2'], ['#86592f', '#fff6e2'], ['#5d4a38', '#f8f2e4']];
+const SHEET = [0, .461, .472], RIBS = [['#2b2e33', '#f4f1e8'], ['#e2e0d9', '#23262b'], ['#3c4046', '#f0c23a'], ['#26382f', '#f4f1e8'], ['#55402f', '#f6ecd6'], ['#7f8286', '#fbf8f2']];
 // From look in sign-brands.json: names of homely shops, which like wood, and the kind of shop at the end of a name,
 // which sign painters set apart: 'Mangwon' small, 'gamjatang' large.
-let HOMELY = /^$/, KIND = HOMELY;
+let HOMELY = /^$/, KIND = HOMELY, NEON = HOMELY; // NEON: open late, with brighter letters
 function layoutOf(it) {
   const [f, , , , , , fl, cat, name] = it;
   if (it[13] === SLIM || cat === 9 && !faced) return null;
@@ -913,6 +911,7 @@ function signStyle(it) {
   if (fl === 6) return { style: 'bar', face: br ? (parseInt(br[0].slice(1, 3), 16) > 200 ? br[1] : br[0]) : '#f8f6f0' };
   if (br) return { style: 'panel', bg: br[0], face: br[1], accent: br[1], sp: br[2] };
   const h = hashStr(name);
+  if (fl === 1 && f[25] && !pharmacy(cat, name)) return { style: 'win', face: LOOK.pane?.[h % 4] || WHITE, bare: 1 }; // letters stuck on the glass
   // 위층 유리에는 시트 글자를, 외벽 띠에는 알루미늄 테두리 판을 붙인다.
   if ((fl === 2 || fl === 3) && cat !== 1 && cat !== 5 && h % 5 < 3) {
     // Keep the palette index unsigned.
@@ -934,7 +933,7 @@ function signStyle(it) {
   }
   const made = layoutOf(it);
   if (made?.sheet) {
-    const set = made.sheet === 1 ? RIBS : PLANKS, [bg, face] = set[(h >>> 7) % set.length];
+    const set = made.sheet === 1 ? RIBS : LOOK.planks, [bg, face] = set[(h >>> 7) % set.length];
     return { style: 'panel', plain: 1, bg, face, em: SHEET[made.sheet] };
   }
   // Separate bits choose the board, colour and underline.
@@ -984,7 +983,7 @@ export function countSignVerts(items) {
     }
     if (!S) { quads += ARMS + (roundBlade(it) ? 22 : 6) + n * 2; continue; }
     const { style, flat, tray, plain } = S, more = layoutOf(it);
-    if (style === 'win') { quads += n + 1 + (backedLetters(it) ? 1 : 0); continue; }
+    if (style === 'win') { quads += n + (S.bare ? 0 : 1) + (backedLetters(it) ? 1 : 0); continue; }
     if (more) quads += FIELD[more.k] + (more.k && more.sub && more.k !== 2 ? 1 : 0);
     if (more?.sheet || S.calm && S.em) quads += 5 * lampCount(it[2]);
     const bar = style === 'bar', backed = bar && backedLetters(it);
@@ -1108,7 +1107,7 @@ const upperForm = (cat, name) => pharmacy(cat, name) ? 0 : [0, 0, 0, 0, 0, 4, 4,
 let age = 0;
 const ageOf = (f, name) => {
   const h = mix(name) / 4294967296, p = f[11]?.pts, b = p ? (Mabs(Math.sin(p[0] * 12.9898 + p[1] * 78.233)) * 43758.5453) % 1 : h, a = .65 * h + .35 * b;
-  return Mrd(127 * (BRAND_STYLE[name] ? .1 + .35 * a : clamp(a * 1.3 - .08, .16, 1)));
+  return Mrd(127 * (BRAND_STYLE[name] ? .1 + .35 * a : clamp(a * a * 1.15 + .04, .08, 1)));
 };
 // Place of a board of this form in a free width of 2 * W round the height y: [offset along the wall, half width, bottom, top].
 function fitForm(form, W, y, name) {
@@ -1188,7 +1187,7 @@ function raised(B, cx, cz, nx, nz, xc, w, y, h, chars, atlas, layers) {
 function bakeForm(B, it, atlas) {
   const [f, t, hw, h, yB, yT, , , name, , , , , form] = it, nx = f[6], nz = f[7], cx = f[0] + f[8] * t, cz = f[1] + f[9] * t, m = mix(name), y = (yB + yT) / 2, D = (f[20] || 0) + .02;
   frameUv(atlas);
-  const [bg, ink] = BOARDS[(m >>> 4) % BOARDS.length], wood = HOMELY.test(name) && (form === 6 || form === 10) ? PLANKS[m % PLANKS.length] : null;
+  const [bg, ink] = BOARDS[(m >>> 4) % BOARDS.length], wood = HOMELY.test(name) && (form === 6 || form === 10) ? LOOK.planks[m % LOOK.planks.length] : null;
   const bgC = lin(wood ? wood[0] : bg), inkC = lin(wood ? wood[1] : ink), dark = lin('#17181a'), chars = letters(it), tr = tradeOf(name), icon = tr && '\x07' + tr[1], sub = tr && tr[m & 64 ? 2 : 3];
   const lit = NEON.test(name) ? 2 : 1, glow = wood ? 0 : .45;
   // Letters alone stand on pins: a bright face before a slightly larger dark one, which keeps them clear of any wall.
@@ -1238,7 +1237,7 @@ function bakeHung(B, it, atlas) {
   const [f, t, , s, yB, yT, , , name, , , , shape] = it, nx = f[6], nz = f[7], tx = f[8], tz = f[9], m = mix(name);
   frameUv(atlas);
   const wide = shape === 6 ? .2 : Mmin(.39, s * .45), out = .16 + wide, cx = f[0] + tx * t + nx * out, cz = f[1] + tz * t + nz * out, x0 = f[0] + tx * t, z0 = f[1] + tz * t, iron = lin('#1b1c1e');
-  const tr = tradeOf(name), icon = tr && '\x07' + tr[1], [bg, ink] = HOMELY.test(name) ? PLANKS[m % PLANKS.length] : BOARDS[(m >>> 4) % BOARDS.length], bgC = lin(bg), inkC = lin(ink), chars = letters(it).filter(c => c !== ' ');
+  const tr = tradeOf(name), icon = tr && '\x07' + tr[1], [bg, ink] = HOMELY.test(name) ? LOOK.planks[m % LOOK.planks.length] : BOARDS[(m >>> 4) % BOARDS.length], bgC = lin(bg), inkC = lin(ink), chars = letters(it).filter(c => c !== ' ');
   // The arm over it with a stay below, and the plate on the wall.
   const arm = (y, len) => { for (const e of [1, -1]) quad(B, x0 + nx * len / 2, z0 + nz * len / 2, tx * e, tz * e, .012, -len / 2, len / 2, y, y + .035, _su, iron, 0); quad(B, x0, z0, nx, nz, .02, -.05, .05, y - .16, y + .1, _su, iron, 0); };
   if (shape === 4) { // the picture itself, cut from sheet
@@ -1407,7 +1406,7 @@ export function bakeGlyphSign(B, it, atlas) {
     // Keep window ink in front of both the tinted film and the stripe.
     cx += nx * mount; cz += nz * mount;
     if (film) quad(B, cx, cz, nx, nz, .02, -hw, hw, yB, yT, _su, lin('#233744'), 0);
-    quad(B, cx, cz, nx, nz, film ? .029 : .02, -hw * .9, hw * .9, yB + h * .04, yB + h * .1, _su, lin(S.accent), .6);
+    if (!S.bare) quad(B, cx, cz, nx, nz, film ? .029 : .02, -hw * .9, hw * .9, yB + h * .04, yB + h * .1, _su, lin(S.accent), .6);
   } else if (bar) {
     const rail = lin('#202630');
     if (backedLetters(it)) {

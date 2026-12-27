@@ -19,6 +19,7 @@ async function trip([dx, dz], rush) {
   for (let n = 0; r.state === 'drive' && n < 30 * 200; n++) { run(1); assert.ok(!a.wild, 'it comes to the player like any taxi'); if (n % 30 === 0) await tick(1); }
   if (r.state !== 'there') return null; // 오다가 막혔다
   r.goTo({ x: X + dx, z: Z + dz }, { along: 0, reach: 160, siren: false, rush, onStop: () => { done ||= 'there'; }, onFail: (_, w) => { done ||= w; } });
+  st.seat = {}; // called-taxi.js seats the player
   let t = 0, path = 0, top = 0, touch = 0, [px, pz] = [m[4], m[6]];
   for (let n = 0; !done && n < 30 * 600; n++) {
     st.pos.set(m[4] - m[7] * .9 - m[8] * .4, m[5], m[6] - m[8] * .9 + m[7] * .4); run(1); // 오른쪽 뒷자리 if (n % 30 === 0) await tick(1);
@@ -26,7 +27,7 @@ async function trip([dx, dz], rush) {
     assert.equal(!!a.wild, rush && !done, 'it races until it stands'); assert.equal(sirenOf(a), null, 'no siren');
     for (const b of T.agents) if (b !== a && b.active && b.edge && !b.edge.ys && Math.hypot(b.motion[4] - m[4], b.motion[6] - m[6]) < 14 && overlap(a, b) > .15) touch++;
   }
-  r.release({ siren: false, home: false }); run(5); assert.ok(!a.wild && !a.sr, 'an ordinary taxi again afterwards');
+  st.seat = null; r.release({ siren: false, home: false }); run(5); assert.ok(!a.wild && !a.sr, 'an ordinary taxi again afterwards');
   console.log(`${rush ? 'racing ' : 'calm   '} ${done}: ${path.toFixed(0)} m in ${t.toFixed(0)} s, ${(path / t * 3.6).toFixed(0)} km/h, top ${(top * 3.6).toFixed(0)}, touching ${touch} frames`);
   return { path, t, top, touch, ok: done === 'there' };
 }

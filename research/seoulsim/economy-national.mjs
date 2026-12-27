@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as core from '../../public/economy/econ-core.js';
+import { economyPopulation } from './economy-population.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const YEAR = 12;
@@ -50,6 +51,7 @@ export function tradeMatrix(N) {
 
 export function buildNational({ K, SB } = loadNationalInputs()) {
   const N = K.national, G = N.ids.length, S = SB.sectors.length, SX = Object.fromEntries(SB.sectors.map((k, i) => [k, i]));
+  const { seniors } = economyPopulation(N);
   const pcN = N.perCapita.national, pcS = N.perCapita.rows[N.ids.indexOf('서울')];
   // National pay by sector: Seoul base pay divided by the Seoul premium and the Seoul pay fit; primary jobs pay less
   const prem = pcS[2] / pcN[2], fit = SB.wageFit || 1, w0 = new Float64Array(S);
@@ -93,15 +95,15 @@ export function buildNational({ K, SB } = loadNationalInputs()) {
     gus: N.ids, guNames: N.ids, fullNames: N.names, latlon: N.latlon, sectors: SB.sectors, names: SB.names, short: SB.short,
     E0, D0: D0r, O0, hhShare, w0: Array.from(w0, Math.round), shopWage: Array.from(w0, Math.round), Es: Array.from(Es, Math.round),
     ratio: SB.ratio, shopSector: SB.shopSector, cpiW: SB.cpiW, cpiRentW: SB.cpiRentW,
-    U0: Math.round(emp * u / (1 - u)), wageBill0: Math.round(wageBill0), wageShare0: SB.wageShare0, incomeTotal0: Math.round(SB.incomeTotal0 * popScale), taxShare: SB.taxShare, seniors: Math.round(SB.seniors * popScale),
+    U0: Math.round(emp * u / (1 - u)), wageBill0: Math.round(wageBill0), wageShare0: SB.wageShare0, incomeTotal0: Math.round(SB.incomeTotal0 * popScale), taxShare: SB.taxShare, seniors,
     policy0: SB.policy0, cpiYoY0: SB.cpiYoY0, vac0: SB.vac0, oneRoom0: SB.oneRoom0, shopRent0: SB.shopRent0,
     commuteIn: gu.map(o => +(o.commuteIn / o.jobs).toFixed(4)), commuteAvg: +(gu.reduce((a, o) => a + o.commuteIn / o.jobs, 0) / G).toFixed(4), foodS: SX.FOOD, tradeS: SX.TRADE,
     guWage: N.perCapita.rows.map(r => +(r[2] / pcN[2]).toFixed(3)), gu,
     trade: Array.from(T, v => +v.toFixed(5)), tradeS: TRADABLE.map(id => SX[id]), tradeFlowsEok: flows,
     commute: Array.from(C, Math.round), commuteMeasured: Array.from(measured),
     hhMonth: { income: H.income },
-    estimated: ['sales per worker outside Seoul (Seoul per worker sales times damped GRDP per job ratio)', 'shop counts outside Seoul (Seoul shops per worker)', 'trade shares (gravity)', 'commuting outside the six measured capital region flows (gravity fitted on them)', 'rent levels outside Seoul (income ratio cubed)', 'Gwangju and Jeonnam population split'],
-    sources: ['KOSIS DT_1K52D01 (2023, 17 provinces)', 'KOSIS DT_1C86 (2022p)', 'KOSIS DT_1B040A3, DT_1B040B3 (2026-11)', '2020 Census commuting (capital region)', ...SB.sources.slice(2)],
+    estimated: ['sales/job outside Seoul (Seoul scaled by damped GRDP/job)', 'shops outside Seoul (Seoul shops/job)', 'trade shares (gravity)', 'other commuting (gravity fitted to six capital region flows)', 'rent outside Seoul (income ratio cubed)', 'Gwangju and Jeonnam household split', `basic pension (${N.estimates.pensionCoverage65 * 100}% of age 65+)`],
+    sources: ['KOSIS DT_1K52D01 (2023, 17 provinces)', 'KOSIS DT_1C86 (2022p)', 'KOSIS DT_1B040A3, DT_1B040B3 (2026-11)', '2020 Census commuting (capital region)', ...SB.sources.slice(2), 'MOIS age by district (2026-11)'],
   };
 }
 function Es0(N, s) { let t = 0; for (const r of N.jobs) t += r[s]; return t / N.population.reduce((a, b) => a + b, 0); }

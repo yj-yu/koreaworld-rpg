@@ -1,6 +1,7 @@
 // 여정 저장 코드 (DOM 없음, node 테스트 가능): localStorage 'koreaCityStamps'(도장 저장 객체)를 짧은 글자 코드로 바꿔 다른 브라우저로 옮김. 네트워크 없음.
 // 코드: 'SWJ' + 판(1) + 방식('z' deflate-raw 압축, 'j' 압축 없음) + '.' + base64url(바이트) + '.' + CRC-32(원래 JSON, 16진 8자리)
 // 읽기: 모양, 판(더 새 판이면 거절), 크기, CRC(글자 하나만 틀려도 거절), JSON, 칸마다 모양 검사. 모르는 칸은 버리고 알려 줌(더 새 게임의 기록)
+import { createTourCore, MAX_STOPS } from './tour-core.js';
 import { activityFields } from './save-activities.js';
 
 export const VERSION = 1, PREFIX = 'SWJ', MAX_CODE = 300000, MAX_JSON = 1000000, MAX_ENTRIES = 5000, MAX_STR = 160;
@@ -69,7 +70,7 @@ const CHECK = {
     let active = null;
     if (v.active != null) {
       const a = v.active;
-      if (!isObj(a) || !okStr(a.id) || !Array.isArray(a.got) || a.got.length > 20 || !a.got.every(i => Number.isInteger(i) && i >= 0 && i < 20)) throw new SaveCodeError('schema', p + '.active');
+      if (!isObj(a) || !okKey(a.id) || !Array.isArray(a.got) || a.got.length > 20 || !a.got.every(i => Number.isInteger(i) && i >= 0 && i < 20)) throw new SaveCodeError('schema', p + '.active');
       active = { id: a.id, got: [...a.got] };
       // Older v1 codes have indices only. Keep names when present so that a
       // changed route can be reconciled by the same logic used on startup.
@@ -84,7 +85,14 @@ const CHECK = {
       }
     }
     if (active) checkedRecord(v.active, active, p + '.active', dropped);
-    return checkedRecord(v, { active, done }, p, dropped);
+    const tour = { active, done };
+    if (v.paused !== undefined) {
+      tour.paused = mapOf(v.paused, names =>
+        Array.isArray(names) && names.length > 0 && names.length < MAX_STOPS &&
+        names.every(n => okStr(n) && n.length > 0) && new Set(names).size === names.length, p + '.paused');
+      if (active && Object.hasOwn(tour.paused, active.id)) throw new SaveCodeError('schema', p + '.paused');
+    }
+    return checkedRecord(v, tour, p, dropped);
   },
   week(v, p) {
     if (!isObj(v) || !Object.keys(v).every(okKey) || typeof v.key !== 'string' || !/^\d{4}-W\d{2}$/.test(v.key) ||
@@ -172,6 +180,30 @@ function progress(data, id) {
   return id === 'trips' || id === 'post' ? Math.max(value, pending) : Math.max(value, w.keys?.[id]?.length ?? 0);
 }
 
+function mergeTours(local, incoming, done) {
+  const active = local.active ?? incoming.active;
+  const paused = {};
+  const keep = (id, names) => {
+    if (!names?.length || names.length >= MAX_STOPS) return;
+    if (!Object.hasOwn(paused, id) || paused[id].length <= names.length) paused[id] = names.slice();
+  };
+  for (const source of [incoming, local]) {
+    for (const [id, names] of Object.entries(source.paused || {})) keep(id, names);
+    const trip = source.active;
+    if (trip?.order && trip !== active) keep(trip.id, [...new Set(trip.got.map(i => trip.order[i]))]);
+  }
+  const result = { active, done };
+  if (active && Object.hasOwn(paused, active.id)) {
+    if (active.order) {
+      const got = paused[active.id].map(n => active.order.indexOf(n)).filter(i => i >= 0);
+      if (got.length > active.got.length && got.length < active.order.length) result.active = { ...active, got };
+    }
+    delete paused[active.id];
+  }
+  if (Object.keys(paused).length) result.paused = paused;
+  return result;
+}
+
 function mergeWeek(local, incoming, merged) {
   const a = local.week, b = incoming.week;
   const completed = w => w.ids.filter(id => w.done?.[id]).length;
@@ -205,8 +237,13 @@ function mergeWeek(local, incoming, merged) {
 
 // 합치기: 두 기록을 잃지 않게. 도장은 이른 시각, 횟수,거리는 큰 값, 퀴즈는 맞힘 > 틀림 > 넘김, 날짜 기록,진행 중 투어는 지금 것 먼저,
 // 주간 도전은 더 나중 주, 같은 과제면 완료 기록과 과제별 진행을 유지
-export function merge(local, inc) {
+export function merge(local, inc, tours) {
   const L = validate(local).data, I = validate(inc).data, out = { ...L };
+  // Recover legacy stop names using each device's own stamps before comparing progress.
+  if (tours && L.tour && I.tour) {
+    createTourCore(tours, L);
+    createTourCore(tours, I);
+  }
   const minMap = (a = {}, b = {}) => { const o = { ...a }; for (const k in b) o[k] = Object.hasOwn(o, k) ? Math.min(o[k], b[k]) : b[k]; return o; };
   const maxMap = (a = {}, b = {}) => { const o = { ...a }; for (const k in b) o[k] = Object.hasOwn(o, k) ? Math.max(o[k], b[k]) : b[k]; return o; };
   for (const k of Object.keys(I)) {
@@ -220,7 +257,7 @@ export function merge(local, inc) {
     else if (kind === 'day') out[k] = { ...b, ...a };
     else if (kind === 'flag') out[k] = 1;
     else if (kind === 'trips') out[k] = { km: Math.max(a.km, b.km), n: Math.max(a.n, b.n), at: a.at ?? b.at };
-    else if (kind === 'tour') out[k] = { active: a.active ?? b.active, done: maxMap(a.done, b.done) };
+    else if (kind === 'tour') out[k] = mergeTours(a, b, maxMap(a.done, b.done));
   }
   if (L.week || I.week) out.week = mergeWeek(L, I, out);
   // Two individually valid maps may exceed the per-field limit together.

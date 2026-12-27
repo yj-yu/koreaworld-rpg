@@ -74,7 +74,7 @@ assert.equal(flats.now({ hour: 9 })[3], 0, 'off on the east coast');
 // ---- the shader ----
 
 const ground = [0, 1].map(i => readFileSync(`data/shaders/streamer-shaders/terrain.${i}.glsl`, 'utf8')).join('');
-assert(ground.includes('uniform vec4 uSea[5]') && readFileSync('src/streamer.js', 'utf8').includes('new Float32Array(20)'));
+assert(ground.includes('uniform vec4 uSea[6]') && readFileSync('src/streamer.js', 'utf8').includes('new Float32Array(24)'));
 assert(ground.indexOf('float bare=0.') < ground.indexOf('bed=mix(bed,max(-overM,0.),flatK)'));
 assert(/if\(uSea\[4\]\.w>\.5&&wM>\.001\)/.test(ground), 'no cost away from the coast');
 console.log('[OK] tidal flats');

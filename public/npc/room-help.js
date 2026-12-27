@@ -319,6 +319,11 @@ export function createHelp({ room, st, P, G = () => globalThis.__game, body = {}
     get sees() { return !!pending || jobs.some(j => !j.r); },
     /** what is left of a step towards (dx, dz): held people stay, led people go where they are led */
     ease(dx, dz) { if (frozen) return 0; if (way == null) return 1; const L = hypot(dx, dz) || 1; return (dx * sin(way) + dz * cos(way)) / L > .7 ? .62 : 0; },
+    /** the police and the guards in here, for the other players of the channel (online/officers.js). true: nobody from the street counts now */
+    officers(add) {
+      if (crew) for (const m of crew.list) if ((m.cop || m.guard) && m.ready && m.n.d && m.o.visible) { const a = m.n.doing; add({ key: m, ...world(m.x, m.y, m.z), wear: m.role, act: m.down ? 'knocked_down' : a && !a.ending ? a.g.name : '' }); }
+      return reached;
+    },
     /** what life/fight.js can hit: the crew inside */
     strikables() {
       const L = [], me = P(); if (!crew || frozen) return L;

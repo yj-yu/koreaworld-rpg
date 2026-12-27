@@ -172,7 +172,7 @@ vec2 pavers(vec2 p,float kind,vec2 f){
 // uSea[2]: colour of deep water, slope of a sandy bed. uSea[3]: how fast each colour fades with depth, milkiness of the shallows.
 // uSea[0].w below 0: no sea here, the map is one of ice (lake-ice.js).
 // uSea[4]: level of the tide from 0 (lowest) to 1 (highest water), its range in metres, nothing, on.
-uniform sampler2D tSea;uniform vec4 uSea[5];
+uniform sampler2D tSea;uniform vec4 uSea[6];
 // Metres to the shore (land is negative), surge, share of sand on the nearest shore, share of open sea.
 vec4 seaAt(vec2 w){
   vec2 a=(w-uSea[0].xy)*uSea[0].z,b=(w-uSea[1].xy)*uSea[1].z,e=abs(a-255.5),g=abs(b-127.5),o=vec2(0.);
