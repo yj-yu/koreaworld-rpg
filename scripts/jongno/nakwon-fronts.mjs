@@ -4,7 +4,7 @@
 // stands beside it. Photographs looked at are named there; all depths are estimates.
 import { wall, rgb } from '../snu-station/upper-fronts.mjs';
 
-const white = rgb('eceae3'), pale = rgb('d9d3c7'), cream = rgb('eadfca'), teal = rgb('7fd0d0'), deep = rgb('4c9ea2');
+const white = rgb('eceae3'), pale = rgb('d9d3c7'), cream = rgb('eadfca'), teal = rgb('55b4b8'), deep = rgb('23737c');
 const dark = rgb('343a41'), taupe = rgb('978b80'), brown = rgb('6f5748'), rose = rgb('eec9cd'), sand = rgb('dccdb2');
 const BOXED = 7;   // storeys whose parts are solid. Higher up a flat strip looks the same from the street.
 
@@ -63,6 +63,7 @@ function skin(width, height, floors, colour, seam) {
 const edges = (widths, make) => Object.fromEntries(Object.entries(widths).map(([i, w]) => [i, make(w)]));
 
 // 930. Suun Hall: white walls with ribbons of windows between two round teal ends.
+// A lighter teal is taken for glass by the wall shader and turns grey.
 const ROUND = { 3: 1.5, 4: 1.7, 5: 1.3, 6: .8, 7: .4, 8: .6, 9: .4, 10: .3, 11: .5, 12: .2, 13: .7, 14: .3, 15: 2.1, 16: 1.9,
   24: 2.5, 25: 1.5, 26: .6, 27: .5, 28: .6, 29: .3, 30: .2, 31: .7, 32: 1.1, 33: .7, 34: .5, 35: 1.2, 36: 2.3 };
 const suun = {
