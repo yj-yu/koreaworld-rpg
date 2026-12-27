@@ -147,19 +147,42 @@ try{
     assert.ok(Math.hypot(x-pin.x,z-pin.z)<.004);
     assert.ok(Math.cos(Math.atan2(pin.x-px,pz-pin.z)+yaw)>.9999);
     const make=()=>coveredMarket({T,scene,collider,sites:[jeungakMarket],terrain:world.north.terrain});
-    const display=make();
-    await display.ready;
+    const media=globalThis.matchMedia,still={matches:false};
+    let display;
+    try{
+      globalThis.matchMedia=()=>still;
+      display=make();
+      await display.ready;
+    }finally{
+      if(media===undefined)delete globalThis.matchMedia;
+      else globalThis.matchMedia=media;
+    }
     const {tris,bytes,getReleased}=measure(scene);
-    assert.equal(scene.children.length,2);
+    assert.equal(scene.children.length,4);
+    const shoppers=scene.getObjectByName('KP Jeungak shoppers');
+    const vendors=scene.getObjectByName('KP Jeungak vendors');
+    const morph=vendors.geometry.morphAttributes.position;
+    let characters=0,models=0,targets=0;
+    for(const {geometry:g} of [shoppers,vendors]){
+      for(const p of [g.index,...Object.values(g.attributes)])models+=p.array.byteLength;
+      characters+=g.index.count/3;
+    }
+    assert.equal(morph.length,2);
+    for(const p of morph){
+      assert.ok(p.array.every(Number.isFinite));
+      targets+=p.array.byteLength+Math.ceil(p.count/2048)*2048*16;
+      assert.equal(p.count,vendors.geometry.attributes.position.count);
+    }
+    assert.ok(characters<15500&&models+targets<1800000);
     const house=scene.getObjectByName('KP Jeungak Market');
     const tables=scene.getObjectByName('KP Jeungak stalls');
     const payload=tables.geometry;
-    // Both meshes share the 512 wide atlas. Only the bottom 64 rows
+    // All meshes share the 512 wide atlas. Only the bottom 64 rows
     // and the goods geometry are new. Preserve the roof and path budget.
     const extra=Object.values(payload.attributes).reduce((n,a)=>n+a.array.byteLength,
       payload.index.array.byteLength+Math.ceil(512*64*4*4/3));
     assert.ok(payload.index.count/3<=20000&&extra<1500000);
-    assert.ok(tris-payload.index.count/3<=20000&&bytes-extra<1800000);
+    assert.ok(tris-characters-payload.index.count/3<=20000&&bytes-extra-models<1800000);
     const {width,height,data}=house.material.map.image;
     assert.deepEqual([width,height],[512,192]);
     for(let i=0;i<4;i++){
@@ -171,10 +194,24 @@ try{
       assert.ok(ink>=200&&ink<1224);
     }
     for(const [hour,open]of [[6.99,false],[7,true],[17.97,true],[18,false],[12,true]]){
-      display.watch(hour);
-      assert.equal(tables.visible,open);
+      display.watch(hour,jeungakMarket,0);
+      for(const m of [tables,shoppers,vendors])assert.equal(m.visible,open);
+      assert.equal(collider.extra.length,base+(open?22:17));
+      for(const [u,v]of [[-4.431,3.489],[4.428,-1.598],[5.511,3.973],[-3.047,3.673],[3.048,-2.046]]){
+        const [x,z]=pt(u,v),y=display.surface.floor(x,z);
+        // Use a smaller probe to exclude neighbouring furniture.
+        assert.equal(!!collider.push({x,z},.08,y+.541),open);
+      }
       assert.ok(house.visible&&Number.isFinite(display.surface.floor(x,z)));
     }
+    const hands=vendors.morphTargetInfluences,pose=hands.slice();
+    display.watch(14,jeungakMarket,1351);
+    assert.notDeepEqual(hands,pose);
+    display.watch(14,{x:x+185,z},800);
+    assert.deepEqual(hands,[.5,.5]);
+    still.matches=true;
+    display.watch(14,jeungakMarket,2118);
+    assert.deepEqual(hands,[.5,.5]);
     const h=(u,v)=>display.surface.floor(...pt(u,v));
     assert.ok(h(9,2)-h(-9,2)>.8);
     assert.equal(h(0,9.2),undefined);
@@ -184,11 +221,11 @@ try{
     }
     const tree=trees.filter(([p,q])=>Math.hypot(x-p,z-q)<28);
     let steps=0;
-    const walk=(u,v,w,d)=>{
+    const walk=(u,v,w,d,shift=()=>0)=>{
       const n=Math.ceil(Math.hypot(w-u,d-v)/.122);
       let last;
       for(let i=0;i<=n;i++){
-        const l=u+(w-u)*i/n,r=v+(d-v)*i/n,[x,z]=pt(l,r),raw=surfaceAt(x,z);
+        const r=v+(d-v)*i/n,l=u+(w-u)*i/n+shift(r),[x,z]=pt(l,r),raw=surfaceAt(x,z);
         const top=h(l,r),y=top??raw;
         if(r<8.741)assert.ok(Number.isFinite(top));
         assert.ok(y>=raw-.002);
@@ -198,19 +235,29 @@ try{
         last=y;steps++;
       }
     };
+    // Go around the people serving behind the counters. When closed,
+    // also check both edges and the middle of each empty passage.
+    for(const k of [-1,1])for(const t of [-.164,0,.164]){
+      walk(k*4.968,5.586,k*4.968,-7.567,v=>
+        t+(k<0?-.181:.184*Math.max(-1,Math.min(1,1.106-v))));
+    }
     for(const x of [-1.544,-.761,0,.761,1.544])walk(x,15.916,x,-7.591);
     for(const k of [-1,1])for(const t of [-.234,0,.234]){
-      for(const u of [2.264,4.968,8.398])walk(k*(u+t),5.586,k*(u+t),-7.567);
+      for(const u of [2.264,8.398])walk(k*(u+t),5.586,k*(u+t),-7.567);
       for(const v of [6.007,-7.306])walk(0,v+t,9.111*k,v+t);
     }
-    releaseOwned(display,house.geometry,tables.geometry);
-    assert.equal(getReleased(),4);
+    display.watch(21);
+    for(const k of [-1,1])for(const t of [-.234,0,.234])
+      walk(k*(4.968+t),5.586,k*(4.968+t),-7.567);
+    display.watch(14);
+    releaseOwned(display,house.geometry,tables.geometry,shoppers.geometry,vendors.geometry);
+    assert.equal(getReleased(),6);
     assert.equal(h(1.2,-2.154),undefined);
     assert.equal(collider.extra.length,base);
     const late=make();late.dispose();await late.ready;
     assert.equal(collider.extra.length,base);
     assert.equal(scene.children.length,0);
-    console.log('[PASS] Jeungak Market,',steps,'steps,',tris,'triangles,',bytes,'bytes');
+    console.log('[PASS] Jeungak Market,',steps,'steps,',tris,'triangles,',bytes+targets,'bytes');
   }
   // Enter from road 51, cross the feed channels, then walk the outside
   // banks of the working rectangle. Water must remain between the banks.

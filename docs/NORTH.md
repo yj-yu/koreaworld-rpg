@@ -869,6 +869,14 @@ Visit **Jeungak Market** between 07:00 and 18:00. Find apples and a dial scale o
 
 [매대 사진 / Market references](NORTH_PHOTOS.md#jeungak-stalls)
 
+### 장을 보는 사람들 / A morning at Jeungak
+
+**증악시장** 안으로 들어가면 왼쪽 첫 매대에서 바구니를 든 손님 앞에 과일을 달아 주고 있다. 오른쪽 빵 매대에서는 집게로 찐빵을 고른다. 바깥 통로로 돌아가면 옷감 한 자락을 펼쳐 든 상인이 보인다. 다섯 사람은 시장이 열리는 동안에만 등장한다. 기기의 동작 줄이기 설정을 켜면 손동작이 멈춘다.
+
+At **Jeungak Market**, a shopper waits with a basket while a seller weighs an apple. Across the aisle a baker reaches over a pile of steamed buns with tongs. Walk around to the outer row to find a cloth seller showing a sample. The five figures leave at closing time. With reduced motion on, they hold still.
+
+[차림과 동작 / Clothing and gestures](NORTH_PHOTOS.md#jeungak-traders)
+
 ### 광량만염전 / Kwangryangman Salt Pans
 
 **광량만염전**을 찾으면 남포시 온천군의 51번 도로에서 염전으로 들어서는 흙길이 나온다. 전봇대 옆의 소금밀개와 양동이를 지나 첫 가로둑에서 오른쪽으로 꺾는다. 붉은 손잡이가 달린 수문 너머로 물길이 이어진다. 양쪽에 모아 둔 소금과 둑 위의 나무 기둥을 볼 수 있다.

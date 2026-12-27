@@ -2,6 +2,7 @@
 // The entry, paired counters and trusses draw on views at other markets.
 import {footprint,plotHeight,workshop} from './north-display-kit.js';
 import {stallCards,stock} from './north-jeungak-stalls.js';
+import {marketDay} from './north-jeungak-vendors.js';
 import {rod} from './north-moorings.js';
 
 const {sin,cos,abs,PI,min,max,floor,round}=Math;
@@ -322,11 +323,22 @@ export function createScenery({T,scene,sites:[site],collider,terrain}){
   const {x,z,angle}=site,tx=floor(x/1000),tz=floor(z/1000);
   const a=angle*PI/180,c=cos(a),s=sin(a),bounds=[];
   const surface=footprint({...site,y:17.64},half,back,front,1.884);
-  let mesh,goods,job,ground,gone=false;
-  function watch(hour){
+  const people=[],still=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let mesh,goods,customers,traders,job,ground,gone=false;
+  function watch(hour,pos,ms=performance.now()){
     if(!goods)return;
     const h=hour??globalThis.__game?.clockH?.()??12;
-    goods.visible=h>=7&&h<18;
+    const open=h>=7&&h<18;
+    if(open!==goods.visible){
+      goods.visible=customers.visible=traders.visible=open;
+      if(open)collider?.addExtra(people);
+      else collider?.removeExtra(people);
+    }
+    if(!open)return;
+    const active=pos&&(pos.x-x)**2+(pos.z-z)**2<77**2&&!still?.matches;
+    const weights=traders.morphTargetInfluences;
+    weights[0]=active? .5+.5*sin(ms*.00188):.5;
+    weights[1]=active? .5+.5*cos(ms*.00234):.5;
   }
   surface.floor=(px,pz)=>{
     if(!mesh)return;
@@ -337,12 +349,12 @@ export function createScenery({T,scene,sites:[site],collider,terrain}){
     const kit=workshop(T,192,blank),read=plotHeight(tx,tz,tile);
     kit.place(0,0,0,angle);
     ground=paving(kit,(u,v)=>read(x+c*u-s*v,z+s*u+c*v));
-    function bound(u,v,w,d,h){
+    function bound(u,v,w,d,h,list=bounds){
       const p={x:x+c*u-s*v,z:z+s*u+c*v,y:ground(u,v),angle};
       const b=footprint(p,w*.5,-d*.5,d*.5,h);
       // Long walls span several cells on the sloping plot.
       b.low-=.041*w;b.top+=.041*w;
-      bounds.push(b);
+      list.push(b);
     }
     yield;
     surround(kit,ground,bound);
@@ -359,6 +371,8 @@ export function createScenery({T,scene,sites:[site],collider,terrain}){
     const tables=workshop(T,192,blank);
     const orient=(kit,u,y,v,k)=>kit.place(c*u-s*v,y,s*u+c*v,angle-90*k);
     yield* stock(tables,orient,bays);
+    const actor=(u,v,w,d,h)=>bound(u,v,w,d,h,people);
+    const [buyers,sellers]=yield* marketDay(T,site,ground,actor,blank);
     const map=yield* sheet(T);
     const mat=new T.MeshLambertMaterial({vertexColors:true,map,side:T.DoubleSide});
     function place(geometry,name){
@@ -371,7 +385,9 @@ export function createScenery({T,scene,sites:[site],collider,terrain}){
     }
     mesh=place(kit.finish(),'KP Jeungak Market');
     goods=place(tables.finish(),'KP Jeungak stalls');
-    collider?.addExtra(bounds);
+    customers=place(buyers,'KP Jeungak shoppers');
+    traders=place(sellers,'KP Jeungak vendors');
+    collider?.addExtra(bounds);collider?.addExtra(people);
   }
   const ready=terrain(tx,tz).then(tile=>{
     if(gone)return;
@@ -384,12 +400,13 @@ export function createScenery({T,scene,sites:[site],collider,terrain}){
     gone=true;
     if(!mesh){job?.return();return;}
     collider?.removeExtra(bounds);
-    for(const m of [mesh,goods]){
+    if(goods.visible)collider?.removeExtra(people);
+    for(const m of [mesh,goods,customers,traders]){
       scene.remove(m);
       globalThis.__koopRest?.discard(m.geometry);
       m.geometry.dispose();
     }
     mesh.material.map.dispose();mesh.material.dispose();
-    goods=mesh=ground=null;
+    goods=mesh=ground=customers=traders=null;
   }};
 }

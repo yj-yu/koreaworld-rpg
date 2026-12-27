@@ -3,9 +3,10 @@
 import {footprint,workshop} from './north-display-kit.js';
 import {bed,water,line} from './north-salt-bed.js';
 import {rod,ring} from './north-moorings.js';
+import {rings,arm} from './north-arm-poses.js';
 import {bicycle} from './north-parked-bike.js';
 
-const {sin,cos,abs,PI,hypot,floor}=Math;
+const {sin,cos,abs,PI,floor}=Math;
 const salt=0xfffdf6,snow=0xebeff3,cream=0xe5dac2,flax=0xc6a369;
 const tan=0x966744,timber=0x744a32,brown=0x54331c,iron=0x5a6261;
 const black=0x282726,teal=0x30554b,rust=0xa94929,ochre=0xd78721;
@@ -41,64 +42,6 @@ function sheet(T){
   map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=true;map.anisotropy=4;
   map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
   map.needsUpdate=true;return map;
-}
-
-// Horizontal rings around a vertical axis. The centre of the relief
-// changes with every layer, so split each side along its diagonal.
-function rings(kit,rows,n=8){
-  let prev;
-  for(const [u,y,v,w,d,col] of rows){
-    const row=[];
-    for(let i=0;i<n;i++){
-      const a=-i*PI*2/n;
-      row.push([u+w*cos(a),y,v+d*sin(a)]);
-    }
-    if(prev)for(let i=0;i<n;i++){
-      const j=(i+1)%n;
-      kit.face(prev[i],prev[j],row[j],null,col,null,.849);
-      kit.face(prev[i],row[j],row[i],null,col,null,.849);
-    }
-    prev=row;
-  }
-  const [u,y,v,,,col]=rows.at(-1);
-  for(let j=0;j<n;j++)kit.face([u,y,v],prev[j],prev[(j+1)%n],null,col);
-}
-
-// Align each sleeve with its arm. Use a reference axis away from
-// the joint direction so the cuff never twists between the two poses.
-function sleeve(kit,a,b,r,along,shirt,trim){
-  const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2];
-  const d=hypot(dx,dy,dz),h=along?hypot(dx,dz):hypot(dy,dz);
-  const u=along?dz/h:0,v=along?0:dz/h,w=along?-dx/h:-dy/h;
-  const i=(dy*w-dz*v)/d,j=(dz*u-dx*w)/d,k=(dx*v-dy*u)/d;
-  function mark(m,n){
-    const t=[-.064,.093,.799,1.09][n],rho=[.764,1.06,.923,.826][n]*r;
-    const p=rho*cos(m*PI/3),q=rho*sin(m*PI/3);
-    return [a[0]+t*dx+u*p+i*q,a[1]+t*dy+v*p+j*q,a[2]+t*dz+w*p+k*q];
-  }
-  for(let m=0;m<6;m++){
-    for(let n=0;n<3;n++)kit.face(mark(m,n),mark(m+1,n),mark(m+1,n+1),mark(m,n+1),
-      n===2?trim:shirt,null,.843);
-    kit.face(a,mark(m+1,0),mark(m,0),null,shirt);
-  }
-}
-
-// Intersection of two spheres in a plane through shoulder, elbow
-// and grip. Bend the upper arms outwards and down at a fixed length.
-function arm(kit,a,b,side,shirt,glove){
-  const [x,y,z]=a,dx=b[0]-x,dy=b[1]-y,dz=b[2]-z;
-  const d=hypot(dx,dy,dz),along=.5*(1+(.323**2-.306**2)/(d*d));
-  const t=(.55*side*dz-dy-.36*dx)/(d*d);
-  const q=-.36-t*dx,r=-1-t*dy,w=.55*side-t*dz;
-  const n=Math.sqrt(.323**2-(along*d)**2)/hypot(q,r,w);
-  const elbow=[x+along*dx+n*q,y+along*dy+n*r,z+along*dz+n*w];
-  const p=k=>elbow.map((v,j)=>v+(b[j]-v)*k);
-  sleeve(kit,a,elbow,.082,false,shirt,shirt);
-  sleeve(kit,elbow,p(.887),.069,true,shirt,glove);
-  const [u,h,v]=b;
-  rings(kit,[[u,h-.05,v,.042,.037],[u,h-.021,v,.059,.055,glove],
-    [u-.008,h+.047,v,.055,.044,glove],[u-.024,h+.058,v,.036,.028,glove]],7);
-  kit.box(u+.032,h+.029,v-side*.033,.061,.035,.042,glove);
 }
 
 // Loose crystals travel just ahead of the rake, low enough for the

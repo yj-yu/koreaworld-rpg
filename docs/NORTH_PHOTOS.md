@@ -1016,6 +1016,14 @@ Copernicus Sentinel-2 L2A, 10 m, 2025-09-21 `S2C_51SXD_20250921_0_L2A` and 2026-
 
 [Images of produce and bread at Moran Market](https://www.asiapress.org/rimjin-gang/2012/06/news/public-market/), [a scale, basin and fruit box](https://dprk360.com/inside-north-korea/jangmadang/2265/) and [staples at another market](https://www.dailynk.com/20250217-6/) informed the stock. The four small signs and fabric patterns are original. We do not know the opening times, quantities or inventory at Jeungak.
 
+<a id="jeungak-traders"></a>
+
+### 장을 보는 사람들 / A morning at Jeungak
+
+[모란시장에서 찍은 상인과 손님](https://www.asiapress.org/rimjin-gang/2012/06/news/public-market/)과 [다른 지역의 과일 매대](https://dprk360.com/inside-north-korea/jangmadang/2265/)에서 앞치마, 흰 위생모와 접시저울의 모습, 손님과 상인이 서 있는 간격을 참고했다. 다섯 인물과 동작은 창작했다. 증악시장의 실제 인물이나 인구 통계와는 무관하다.
+
+Photos of [vendors and shoppers at Moran Market](https://www.asiapress.org/rimjin-gang/2012/06/news/public-market/) and [produce counters elsewhere](https://dprk360.com/inside-north-korea/jangmadang/2265/) informed the aprons, white cap, scale and spacing across a stall. The five figures and their gestures are fictional. They do not represent people or population counts at Jeungak.
+
 <a id="kwangryangman"></a>
 
 ### 광량만염전 / Kwangryangman Salt Pans

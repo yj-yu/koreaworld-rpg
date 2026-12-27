@@ -133,11 +133,15 @@ for (const f of walk('public/app-ext')) {
     assert.equal(typeof kit.rod, 'function');
     assert.equal(typeof kit.ring, 'function');
   } else if (f === 'public/app-ext/north-jeungak-market.js') {
-    assert.deepEqual(imps, ['./north-display-kit.js', './north-jeungak-stalls.js', './north-moorings.js']);
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-jeungak-stalls.js', './north-jeungak-vendors.js', './north-moorings.js']);
+  } else if (f === 'public/app-ext/north-jeungak-vendors.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-arm-poses.js', './north-moorings.js']);
+  } else if (f === 'public/app-ext/north-arm-poses.js') {
+    assert.deepEqual(imps, []);
   } else if (f === 'public/app-ext/north-jeungak-stalls.js') {
     assert.deepEqual(imps, ['./north-moorings.js']);
   } else if (f === 'public/app-ext/north-salt-harvest.js') {
-    assert.deepEqual(imps, ['./north-display-kit.js', './north-salt-bed.js', './north-moorings.js', './north-parked-bike.js']);
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-salt-bed.js', './north-moorings.js', './north-arm-poses.js', './north-parked-bike.js']);
   } else if (f === 'public/app-ext/north-salt-pans.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-salt-bed.js', './north-moorings.js']);
     assert.equal(typeof (await import('../public/app-ext/north-salt-bed.js')).evaporationBeds, 'function');

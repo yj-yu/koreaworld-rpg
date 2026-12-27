@@ -287,7 +287,10 @@ function fabric(kit,j){
   }
   box(0,1.171,-.249,1.448,.037,.039,wood);
   for(let i=0;i<4;i++){
-    const u=.339*(i-1.5),h=i%2===1? .638:.474;
+    // Fold the front samples back up over the rail where the clerk
+    // is showing a longer piece, keeping the view across the table.
+    const h=j===5&&i<3? .129+.051*i:i%2===1? .638:.474;
+    const u=.339*(i-1.5);
     const col=palette[(i+j+6)%8];
     box(u,1.169-h*.5,-.223,.309,h,.054,col,cloth);
     box(u,1.19-h,-.194,.306,.029,.013,white);
