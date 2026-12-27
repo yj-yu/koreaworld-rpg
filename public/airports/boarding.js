@@ -129,7 +129,8 @@ export function boarding(field,stands,ready,detach,time=clock) {
       }
       if(!inside)return;
     }
-    const {t}=inside;
+    const {t}=inside, hold=globalThis.__game?.npc?.room?.ease(p.x-oldX,p.z-oldZ) ?? 1; // held by somebody: npc/room-help.js
+    if(hold<1){p.x=oldX+(p.x-oldX)*hold;p.z=oldZ+(p.z-oldZ)*hold;}
     const [d,k]=local(t,oldX,oldZ), [nx,nz]=local(t,p.x,p.z);
     if(Math.abs(d-t.door)>17 || k<elbow-cabinLength || k>26) {clear();return;}
     const service=current(t);

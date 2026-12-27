@@ -88,7 +88,7 @@ async function enter(g, st, { room, start, lights = [], at = null, hemi = 2.6, s
     const pose = S.pose?.(dt); g.velVec.set(0, 0, 0); doing = pose?.doing || null; let h = 0;
     if (pose) { lx = pose.x; lz = pose.z; h = pose.y || 0; st.yaw = pose.yaw; }
     else {
-      const K = g.keys, on = (...k) => +k.some(c => K.has(c)); let f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), s = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), a = st.camYaw + PI - atan2(s, f), v = f || s ? on('ShiftLeft', 'ShiftRight') ? 3.4 : 1.7 : 0;
+      const K = g.keys, on = (...k) => +k.some(c => K.has(c)); let f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), s = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), a = st.camYaw + PI - atan2(s, f), v = f || s ? on('ShiftLeft', 'ShiftRight') ? 3.4 : 1.7 : 0; v *= g.npc?.room?.ease(sin(a), cos(a)) ?? 1; // held by somebody: npc/room-help.js
       if (lead) { const dx = lead.x - lx, dz = lead.z - lz, d = hypot(dx, dz); v = d > .06 ? min(lead.speed, d / max(dt, 1e-3)) : 0; if (v) a = atan2(dx, dz); else if (lead.yaw != null) st.yaw += wrap(lead.yaw - st.yaw) * min(1, dt * 8); }
       if (v) {
         probe.x = lx + sin(a) * v * dt; probe.z = lz + cos(a) * v * dt; if (!lead) pushOut(room, probe, .28);

@@ -27,7 +27,7 @@ import { answers, WEAR, NEXT, HANDOVER, TAKEN } from './place-police.js';
 const { sin, cos, atan2, hypot, min, max, abs, PI, random } = Math;
 const mix = (a, b, k) => a + (b - a) * k, ease = k => { k = max(0, min(1, k)); return k * k * (3 - 2 * k); }, wrap = a => atan2(sin(a), cos(a));
 // lone: nobody inside to ring, so somebody finds them later. below, aisle: from the call until the crew can be there. van: longest wait for the vehicle, walk: from it to the door
-export const TIME = { lone: 20, below: 26, aisle: 22, van: 75, walk: 5, care: 7, seen: 5, cuffs: 3, lead: 22, hold: 100, follow: 3 };
+export const TIME = { lone: 20, below: 26, aisle: 22, van: 75, walk: 5, care: 7, seen: 5, cuffs: 3, lead: 22, hold: 100, follow: 3, shut: 12 };
 const HIGH = .84, LOW = .34, WALK = 1.5, HURRY = 2.6, RUN = 3.4, HAND = 1.1, CARRY = .62;
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'];
 // Korean first, English in public/i18n/en.json
@@ -56,7 +56,7 @@ export function createHelp({ room, st, P, G = () => globalThis.__game, body = {}
     const THREE = T3(); if (!THREE) return false; const s = siteOf(info); if (!s?.scene) return false;
     site = s; M = new THREE.Matrix4(); inv = new THREE.Matrix4(); V = new THREE.Vector3(); group = new THREE.Group(); group.name = 'room-help'; group.matrixAutoUpdate = false; turned = undefined; axes(); site.scene.add(group);
     mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72 });
-    crew = createCrew({ THREE, scene: group, coll: { push: (p, r, y) => site.push(p, r, y) }, surf: (x, z, y) => site.floor(x, z, y), agents: [] }); return true;
+    crew = createCrew({ THREE, scene: group, coll: { push: (p, r, y) => site.push(p, r, y - .6) }, surf: (x, z, y) => site.floor(x, z, y - .5), /* a walker asks at knee height: emergency-crew.js */ agents: [] }); return true;
   }
   const show = o => { if (site.layer != null) o.traverse(q => q.layers.enable(site.layer)); group.add(o); return o; };
 
@@ -184,12 +184,14 @@ export function createHelp({ room, st, P, G = () => globalThis.__game, body = {}
     const add = (role, n, o) => { for (let i = 0; i < n; i++) L.push(Object.assign(person(role, from()), { beat: random() * .5, blow: 0, shove: 0, here: false, late: i * .9 }, o)); return L.slice(-n); };
     const cops = add(hard ? 'swat' : unit.wear, hard && !site.narrow ? 3 : 2, { swat: hard, cop: true }), met = carried; carried = null;
     const guards = guard && !hard && !met && !j.soon ? add(guard.wear, guard.n, { guard: true }) : [];
+    // two in one doorway of a train or a bus: the second waits beside the first
+    const abreast = (e, i) => site.narrow ? { ...e, x: e.x + cos(e.yaw) * .75 * i, z: e.z - sin(e.yaw) * .75 * i } : e;
     const appear = (m, at) => { stand(m, at); m.here = true; };
     if (kind === 'train' && NEXT[unit.key]) toast('🚨 ' + NEXT[unit.key]);
     // they stood at the door of the train the player has just left
     const bring = function* () {
       if (met) { yield* until(j, () => cops.every(o => o.ready), 4); cops.forEach((o, i) => { const p = local(met[i] || met[0]); site.push(p, .3, p.y); appear(o, { ...p, yaw: 0 }); o.late = 0; }); }
-      else { yield* coming(j, 'police'); if (!W()?.level) return; yield* until(j, () => cops.every(o => o.ready), 7); for (const o of cops) appear(o, from()); }
+      else { yield* coming(j, 'police'); if (!W()?.level) return; yield* until(j, () => cops.every(o => o.ready), 7); cops.forEach((o, i) => appear(o, abreast(from(), i))); }
       if (kind !== 'platform') sfx('door', .5, cops[0].x, cops[0].z); j.in = true;
     };
     if (guards.length) { yield* wait(j, guard.after); yield* until(j, () => guards.every(o => o.ready), 6); for (const o of guards) appear(o, from()); speak(guards[0], guard.stop); j.also = bring(); }
@@ -207,7 +209,7 @@ export function createHelp({ room, st, P, G = () => globalThis.__game, body = {}
       if (site.floors && order.length && !SU.phase && order.every(o => abs(o.y - p.y) > 1.5)) { if ((lostT += dt) > 4) { lostT = 0; for (const o of order) if (!o.down) stand(o, from()); } } else lostT = 0;
       for (const o of L) {
         if (!o.here || (o.late -= dt) > 0) continue; o.o.visible = true; const d = near(o, p.x, p.z), dy = abs(o.y - p.y) < 1.5, rank = order.indexOf(o), dx = (p.x - o.x) / (d || 1), dz = (p.z - o.z) / (d || 1); if (o.down) { o.blow = 0; continue; } if (o.beat > 0) o.beat -= dt;
-        if (dy) close = min(close, d); let act = null, stop = 2.3, v = RUN;
+        if (dy) close = min(close, d); let act = null, stop = 2.3 + (site.narrow ? rank * .8 : 0);
         if (o.shove > 0) { o.shove -= dt; o.act('hit'); o.stop(); if (o.hold) o.hold.v = 0; continue; }
         if (o.guard && law && o !== was && !SU.phase) stop = 2.8; // the police are here: the guards step back
         else if (SU.phase || o.guard || SO.mode === 'yield' || j.beaten || SO.mode === 'resist' && !me.free) {
@@ -241,8 +243,9 @@ export function createHelp({ room, st, P, G = () => globalThis.__game, body = {}
   function* take(j, L, down, b) {
     j.lv = W().level; j.lead = true; lock('room-help'); j.cuffs = { do: down ? 'cuffed_back' : 'cuffed', over: true }; if (!down) { const p = local(st.pos); sfx('cuffs', .6, p.x, p.z); }
     card.show({ title: '체포되었습니다', line: TAKEN[j.unit.key] }); frozen = true; yield* wait(j, down ? 1.4 : .6); speak(b, SAY.out);
-    if (kind === 'train') yield* until(j, site.open, 400);
-    const p0 = local(st.pos), e = site.entry(p0), from = [p0.x, p0.z], goal = [e.x, e.z], L0 = site.rail?.(from, goal) || (() => { const s = crew.env.test(p0.y, .3, []); return [from, ...(findPath(from, goal, s) || [goal])]; })(), pts = L0.slice(1);
+    const shut = kind === 'train' && !(yield* until(j, site.open, TIME.shut)); // the doors closed: not the whole way to the next stop, the picture goes dark and they are off the train
+    const p0 = local(st.pos), e = site.entry(p0), from = [p0.x, p0.z], goal = [e.x, e.z], L0 = site.rail?.(from, goal) || (() => { const s = crew.env.test(p0.y, .3, []); return [from, ...(findPath(from, goal, s) || [goal])]; })(), pts = shut ? [] : L0.slice(1);
+    for (const o of L) if (o.guard && !o.down) { o.act(null); o.stop(); o.hold = null; }
     const other = L.find(o => o !== b && o.cop && o.here && !o.down); let stuck = 0, last = from;
     for (let t = 0; t < TIME.lead && pts.length; t += j.dt) {
       const p = local(st.pos), d = hypot(pts[0][0] - p.x, pts[0][1] - p.z), final = pts.length < 2; if (d < (final ? .9 : .35)) { pts.shift(); continue; }

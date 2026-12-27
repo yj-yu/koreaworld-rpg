@@ -244,6 +244,7 @@ export function hubs(field, api) {
     }
     let dx = e1 - e0, dz = g1 - g0; d = e0; k = g0;
     if (busy || api.ui.open) dx = dz = 0;
+    { const k = globalThis.__game?.npc?.room?.ease(p.x - oldX, p.z - oldZ) ?? 1; dx *= k; dz *= k; } // held by somebody, or people in the way: npc/room-help.js
     // Belts of the stairs and walkways carry people along.
     for (const e of on.plan.escalators) { const [s, t] = e.f.from(d, k); if (abs(s) < 1.9 && t > -.4 && t < e.run + .4 && abs(level({ ...e }, d, k) - y) < .5) { const up = e.name === 'arrivals' ? s < 0 ? 1 : -1 : s > 0 ? 1 : -1, a = e.f.to(0, 0), b = e.f.to(0, 1); if (e.name !== 'arrivals' || up < 0) { dx += (b[0] - a[0]) * up * dt * .6; dz += (b[1] - a[1]) * up * dt * .6; } } }
     if (abs(y - UPPER) < .1) for (const w of on.plan.walkways) { const [s, t] = w.f.from(d, k); if (s > w.s0 && s < w.s1 && abs(t) < 1.5) { const a = w.f.to(0, 0), b = w.f.to(1, 0), q = (t > 0 ? 1 : -1) * dt * .75; dx += (b[0] - a[0]) * q; dz += (b[1] - a[1]) * q; } }

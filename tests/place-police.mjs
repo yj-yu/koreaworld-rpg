@@ -49,6 +49,9 @@ const start = (kind, infos) => world.now = world(kind, infos);
   w.room.end(); for (let i = 0; i < 60; i++) w.help.street(dt); assert.deepEqual(w.busts, [1]); assert.ok(!w.toasts.includes(HANDOVER)); }
 // up the stairs: they come after the player. Out of the building: the ordinary police go on
 { const w = start('airport', { airport: () => HALL({ type: 'airport', code: 'ICN' }) }); await w.run(.2); w.stars.add(1); await w.run(60, () => w.crew().length > 0); w.me.y = 8; w.me.x = 5; assert.ok(await w.run(20, () => w.crew().some(m => m.y > 7)), 'on the upper floor'); w.room.end(); for (let i = 0; i < 20; i++) w.help.street(dt); assert.ok(w.toasts.includes(HANDOVER)); assert.equal(w.crew().length, 0); assert.equal(w.stars.level, 1); }
+// round a wide pillar: whoever comes finds the way
+{ const w = start('airport', { airport: () => { const h = HALL({ type: 'airport', code: 'ICN' }); return { ...h, hit: (x, z) => h.hit(x, z) || Math.abs(x - 5) < 2 && z > -20 && z < 0 }; } }); await w.run(.2); w.stars.add(1); await w.run(20, () => w.crew().length > 1); w.me.x = 10; w.me.z = -13;
+  assert.ok(await w.run(20, () => { for (const m of w.crew()) assert.ok(!(Math.abs(m.x - 5) < 1.8 && m.z < -.2), 'not through the pillar'); return w.crew().filter(m => Math.hypot(m.x - 10, m.z + 13) < 3.2).length > 1; }), 'round the pillar ' + w.crew().map(m => [m.x | 0, m.z | 0])); w.room.end(); for (let i = 0; i < 20; i++) w.help.street(dt); }
 // a department store: its guards, then a patrol car
 { const w = start('shop', { shop: () => ({ kind: 'shop', where: { type: 'store' }, o: { x: 0, y: 0, z: 0 }, W: 12, D: 12, solid: [], door: [0, 5.5], call: { x: 0, y: 0, z: 9 } }) }); await w.run(.2); w.stars.add(1); assert.ok(await w.run(120, () => w.out)); assert.deepEqual(w.calls, ['police']); }
 // a train: nobody aboard between stations, whatever happens. They get on where it stops next

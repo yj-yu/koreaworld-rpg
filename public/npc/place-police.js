@@ -27,7 +27,7 @@ const suit = (outfit, ages = [24, 46]) => (look, id) => {
 const BOOTS = 'ankle-boots #17181b', BELT = 'duty-belt #17181b', RADIO = 'radio #17181b';
 export const WEAR = {
   officer: officerWear,
-  rail: suit({ wear: ['slacks #1a2338', 'police-shirt #e6dfca', 'vest-tactical #1d2846'], shoes: BOOTS, props: ['duty-cap #1a2338', BELT, RADIO, 'police-mark #dfe5e8'] }),
+  rail: suit({ wear: ['slacks #1a2338', 'police-shirt #e6dfca', 'vest-tactical #3b5596'], shoes: BOOTS, props: ['duty-cap #1a2338', BELT, RADIO, 'police-mark #dfe5e8'] }),
   marshal: suit({ wear: ['cargo #1d2129', 'police-shirt #2c3a55', 'vest-tactical #17191d'], shoes: BOOTS, props: ['cap #17191d', BELT, RADIO, 'name-tag #e8e8e4'] }),
   airport: suit({ wear: ['slacks #1b202b', 'police-shirt #24344f', 'vest-tactical #1b1e24'], shoes: BOOTS, props: ['cap #1b202b', BELT, RADIO, 'name-tag #e8e8e4'] }),
   store: suit({ wear: ['slacks #17181b', 'shirt-tie #f3f1ec', 'blazer #17181b'], shoes: 'derby #141416', props: [RADIO, 'name-tag #d9c07a'] }),

@@ -150,7 +150,7 @@ export async function create(ctx) {
     else if (c.ride) ride(c, dt, go);
     else if (c.seat) { if (go) stand(c); }
     else if (go) {
-      const v = k.has('ShiftLeft') || k.has('ShiftRight') ? 4.4 : 2.3, a = s.camYaw + PI - atan2(e, f), n = max(1, Math.ceil(v * dt / .1)), x0 = c.x, z0 = c.z;
+      const pace = k.has('ShiftLeft') || k.has('ShiftRight') ? 4.4 : 2.3, a = s.camYaw + PI - atan2(e, f), v = pace * (g.npc?.room?.ease(sin(a), cos(a)) ?? 1), n = max(1, Math.ceil(v * dt / .1)), x0 = c.x, z0 = c.z;
       for (let i = 0; i < n; i++) { const nx = c.x + sin(a) * v * dt / n, nz = c.z + cos(a) * v * dt / n; if (free(c.list, c.level, nx, c.z)) c.x = nx; if (free(c.list, c.level, c.x, nz)) c.z = nz; }
       vx = (c.x - x0) / dt; vz = (c.z - z0) / dt; c.yaw += wrap(a - c.yaw) * min(1, dt * 12); board(c, sin(a));
     }
