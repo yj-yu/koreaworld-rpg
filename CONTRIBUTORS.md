@@ -181,6 +181,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 ### [usingcolor](https://github.com/usingcolor)
 
 - 2026-12-24: Thank you for rebuilding Seongsu Bridge with its real wall piers and portals, so the bridge stands where and how it does over the Han.
+- 2026-12-27: Thank you for fitting 182 km of Seoul's elevated roads and ramps to the national road survey, and for giving Hannam Bridge its real slope, piers and green girders.
 
 - Main areas: `scripts/lib`, `scripts`, `tests`, `public/app-ext`
 - Biggest pieces of work:
@@ -397,6 +398,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 ### [usingcolor](https://github.com/usingcolor)
 
 - 2026-12-24: 성수대교의 실제 벽식 교각과 출입부를 다시 세워 한강 위 다리가 실제 자리와 모양대로 서도록 해 주셔서 감사합니다.
+- 2026-12-27: 서울 고가도로와 램프 182km를 정밀도로지도의 실측 높이에 맞추고 한남대교의 경사, 교각과 초록색 거더를 실제대로 고쳐 주셔서 감사합니다.
 
 - 주로 한 곳: `scripts/lib`, `scripts`, `tests`, `public/app-ext`
 - 가장 큰 작업:

@@ -8,6 +8,7 @@ export const colors = {
   "bus": "#1979ef",
   "bike": "#10ad87",
   "taxi": "#ffcf35",
+  "suit": "#4a63d8",
   "home": "#fc7f46",
   "food": "#00afa4",
   "job": "#ff771a",

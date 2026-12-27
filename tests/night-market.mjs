@@ -17,7 +17,7 @@ const nm = createNightMarkets(toXZ), mc = createMarketCore(MARKET_DATA, toXZ);
 const at = (y, mo, d, h) => Date.UTC(y, mo - 1, d, 0) + (h - 9) * 36e5;
 
 // 1. 데이터와 요일 규칙
-assert.equal(NIGHT_MARKETS.length, 2);
+assert.equal(NIGHT_MARKETS.length, 3);
 for (const m of nm.markets) assert.ok(CITY_DATA.cities.some(c => c.id === m.city), m.city);
 const bp = nm.markets.find(m => m.id === 'busan-bupyeong'), jn = nm.markets.find(m => m.id === 'jeonju-nambu');
 assert.equal(bp.dows, null, 'Busan: every day'); assert.deepEqual(jn.dows, [5, 6], 'Jeonju: Friday and Saturday');
@@ -31,6 +31,12 @@ assert.ok(nm.open(jn, Date.UTC(2026, 11, 11, 8, 30)), 'KST: 17:30 Friday is 08:3
 assert.equal(nm.when(bp), '매일 19:30~23:30'); assert.equal(nm.when(jn), '금,토요일 17:00~23:00');
 assert.equal(nm.nearOpen(jn.x + TOAST_R - 10, jn.z, at(2026, 12, 11, 18)), jn);
 assert.equal(nm.nearOpen(jn.x + TOAST_R + 10, jn.z, at(2026, 12, 11, 18)), null);
+
+// 대구 서문: 금, 토는 23:30까지, 일요일은 22:30까지, 1월부터 3월 하순까지 쉼 (2026-03-27 금)
+const sm = nm.markets.find(m => m.id === 'daegu-seomun');
+assert.ok(nm.open(sm, at(2026, 3, 27, 19)) && !nm.open(sm, at(2026, 3, 22, 20)), 'opens on 27 March');
+assert.ok(nm.open(sm, at(2026, 12, 12, 23.4)) && nm.open(sm, at(2026, 12, 13, 22.4)) && !nm.open(sm, at(2026, 12, 13, 22.6)), 'an hour less on Sunday');
+assert.ok(!nm.open(sm, at(2027, 1, 2, 20)) && !nm.open(sm, at(2026, 12, 10, 20)), 'closed in January and on Thursdays'); assert.equal(nm.when(sm), '금,토,일요일 19:00~23:30, 일 22:30까지');
 
 // 2. 길 고르기: 큰길(c 2) 말고 골목, 짧은 마디 제외, 가운데 당김
 const art = { c: 2, w: 17, ax: -50, az: 3, bx: 50, bz: 3 }, alley = { c: 4, w: 3.4, ax: 0, az: 40, bx: 30, bz: 40 };
@@ -60,7 +66,7 @@ try {
     real[m.id] = segs;
   }
 } finally { globalThis.fetch = origFetch; }
-const expect = { 'busan-bupyeong': [3, 35.101396, 129.026185], 'jeonju-nambu': [4, 35.811881, 127.146501] };
+const expect = { 'busan-bupyeong': [3, 35.101396, 129.026185], 'jeonju-nambu': [4, 35.811881, 127.146501], 'daegu-seomun': [3, 35.869246, 128.581264] };
 for (const m of nm.markets) {
   const p = nm.pickRoad(real[m.id], m.x, m.z), [la, lo] = toLL(p.x, p.z), [c, ela, elo] = expect[m.id];
   assert.equal(p.c, c, m.id); assert.ok(p.d < 80, m.id + ' near the spot');

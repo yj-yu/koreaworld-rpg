@@ -150,6 +150,7 @@ export default function largeMap(lib, world) {
     for (const {x,y,colors} of dots) {
       for (let i=colors.length-1;i>=0;i--) marker(x,y,size*(1+i*.72),colors[i]);
     }
+    if (api.aim) pinAt(X(api.aim.x),Z(api.aim.z),11*base.scale);
     if (list.some(([g]) => g === api.phoneGoal)) pinAt(X(api.phoneGoal.x),Z(api.phoneGoal.z),11*base.scale);
   }
   let terrain, transit, seoulStops, annotations, loading, disposed;
