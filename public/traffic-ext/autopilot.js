@@ -127,13 +127,12 @@ export function segmentCells(edges, size) {
   };
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, n = 0;
   each((x, z, v) => { x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); n += v - z + 1; });
-  const columns = n ? x1 - x0 + 1 : 0, first = new Uint32Array(columns + 1);
-  each((x, z, v) => { first[x - x0] += v - z + 1; });
-  for (let c = 0, sum = 0; c <= columns; c++) { sum += first[c]; first[c] = sum; }
+  const columns = n ? x1 - x0 + 1 : 0, at = new Uint32Array(columns + 1);
+  each((x, z, v) => { at[x - x0] += v - z + 1; });
+  for (let c = 0, sum = 0; c <= columns; c++) { sum += at[c]; at[c] = sum; }
   const ids = new Uint32Array(n), points = new Uint16Array(n), order = new Float64Array(n);
   // Entries of a square keep the order of the edges, as ties between two roads depend on it.
   let k = 0;
-  const at = first.slice();
   each((x, z, v, id, i) => { for (; z <= v; z++) { ids[k] = id; points[k] = i; order[--at[x - x0]] = (z - z0) * n + k++; } });
   const edge = new Uint32Array(n), point = new Uint16Array(n);
   let cells = 0;
@@ -150,6 +149,13 @@ export function segmentCells(edges, size) {
     edge[q] = ids[o]; point[q] = points[o];
   }
   from[cells] = n;
+  // These arrays belong to the sort. Keeping them after driving costs 11 MiB in Seoul.
+  for (const tmp of [ids, points, order, at]) tmp.buffer.transfer?.(0);
+  return segmentLookup(x0, columns, start, row, from, edge, point);
+}
+
+// Keep find outside the callbacks' scope so browsers without transfer can collect the scratch arrays too.
+function segmentLookup(x0, columns, start, row, from, edge, point) {
   return {
     edge, point, end: 0,
     find(i, j) {

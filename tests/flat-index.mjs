@@ -26,7 +26,19 @@ for (const e of edges) {
     }
   }
 }
-const grid = segmentCells(edges, size);
+// Keep the lookup alive while checking that construction memory is returned.
+const transfer = ArrayBuffer.prototype.transfer;
+let grid, released = 0;
+try {
+  if (transfer) ArrayBuffer.prototype.transfer = function (n) {
+    if (n === 0) released += this.byteLength;
+    return transfer.call(this, n);
+  };
+  grid = segmentCells(edges, size);
+  if (transfer) assert.ok(released >= grid.edge.length * 14, 'release the temporary edge IDs, offsets and sort keys');
+} finally {
+  if (transfer) ArrayBuffer.prototype.transfer = transfer;
+}
 const read = (x, z) => { const out = []; for (let k = grid.find(x, z), end = grid.end; k < end; k++) out.push(grid.edge[k] + ':' + grid.point[k]); return out; };
 for (const [k, list] of squares) assert.deepEqual(read(...k.split(',').map(Number)), list, 'square ' + k);
 let empty = 0;
@@ -39,6 +51,16 @@ for (let i = 0; i < 5000; i++) {
 assert.ok(squares.size > 9000 && empty > 1000);
 const none = segmentCells([], size);
 assert.equal(none.find(0, 0), none.end);
+if (transfer) {
+  // Older browsers collect the scratch arrays themselves.
+  let fallback;
+  try {
+    ArrayBuffer.prototype.transfer = undefined;
+    fallback = segmentCells(edges, size);
+  } finally { ArrayBuffer.prototype.transfer = transfer; }
+  assert.deepEqual(fallback.edge, grid.edge);
+  assert.deepEqual(fallback.point, grid.point);
+}
 
 // Road names: a tile answers for the 64 m squares its segments touch and no others.
 const CELL = 64;
