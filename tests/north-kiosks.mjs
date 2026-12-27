@@ -18,6 +18,7 @@ import { createScenery as beach } from '../public/app-ext/north-beach.js';
 import { roadDepth } from '../src/surface-highlights.js';
 import { createScenery as rice } from '../public/app-ext/north-migok.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
+import { createScenery as crates } from '../public/app-ext/north-apple-crates.js';
 import { createScenery as boughs } from '../public/app-ext/north-apple-boughs.js';
 import { createScenery as spurs } from '../public/app-ext/north-apple-spurs.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
@@ -1476,6 +1477,74 @@ try{
         if(work===undefined)delete globalThis.__koopWork;else globalThis.__koopWork=work;
       }
       console.log('[PASS] Kosan boughs',grove.boughs.length,'trees',cost.tris,'triangles',cost.bytes,'bytes');
+    }
+    {
+      const {rails,caps}=grove.crates;
+      assert.equal(rails.length,32);
+      assert.equal(caps.length,155);
+      assert.equal(rails.filter(box=>box[3]).length,17);
+      for(const [u,b,v] of caps){
+        const trays=rails.filter(([a,y,z,atTop])=>atTop&&Math.abs(a-u)<.255&&
+          Math.abs(z-v)<.156&&Math.abs(y+.255-b)<.001);
+        assert.equal(trays.length,1);
+      }
+      const detail=new T.Scene();
+      const open=()=>crates({T,scene:detail,sites:[kosan]});
+      const bins=open();
+      bins.watch(grove);
+      await bins.ready;
+      const rims=detail.children[0],cost=measure(detail,false);
+      const g=rims.geometry;
+      assert.ok(cost.tris<20000&&cost.bytes<2e6);
+      assert.equal(g.drawRange.count,g.index.count);
+      assert.equal(geometry.drawRange.count,winter*3,'Hide the old top layer');
+      const fruit=makeSpurs();
+      fruit.watch(grove);await fruit.ready;
+      assert.equal(geometry.drawRange.count,winter*3-cards);
+      const openSlot=()=>map.image.data[4*((255-117)*512+476)+3]===0;
+      const packed=()=>map.image.data[4*((255-175)*512+418)+3]===255;
+      assert.ok(openSlot()&&packed());
+      for(const k of ['summer','bare','spring']){
+        grove.watch(()=>({k}),Date.UTC(2027,6,9));
+        fruit.watch(grove);bins.watch(grove);
+        assert.equal(g.drawRange.count,7424*3);
+        assert.equal(geometry.drawRange.count+geometry.drawRange.start,winter*3);
+        assert.ok(openSlot()&&!packed());
+      }
+      grove.watch(season);fruit.watch(grove);bins.watch(grove);
+      assert.equal(g.drawRange.count,g.index.count);
+      assert.ok(packed());
+      bins.watch(null);
+      assert.equal(geometry.drawRange.count,order.count-cards);
+      assert.equal(cost.getReleased(),2);
+      fruit.dispose();
+      bins.watch(grove);
+      await bins.ready;
+      bins.dispose();bins.dispose();
+      assert.equal(detail.children.length,0);
+      assert.equal(geometry.drawRange.count,order.count);
+      assert.equal(collider.extra.length,base+67);
+      const pendingWork=globalThis.__koopWork;
+      try{
+        let resume;
+        globalThis.__koopWork={async run(it){
+          assert.ok(!it.next().done);
+          await new Promise(resolve=>{resume=resolve;});
+          assert.ok(it.next().done);
+        }};
+        const paused=open();
+        paused.watch(grove);
+        const ready=paused.ready;
+        paused.watch(null);
+        resume();await ready;
+        assert.equal(detail.children.length,0);
+        assert.equal(geometry.drawRange.count,order.count);
+        paused.dispose();
+      }finally{
+        if(pendingWork===undefined)delete globalThis.__koopWork;
+        else globalThis.__koopWork=pendingWork;
+      }
+      console.log('[PASS] Kosan crates',rails.length,'boxes',caps.length,'fruit',cost.tris,'triangles',cost.bytes,'bytes');
     }
     grove.dispose();grove.dispose();
     assert.equal(getReleased(),3);

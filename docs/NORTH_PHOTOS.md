@@ -963,6 +963,10 @@ The row and harvest views informed the colour of the skins and the low growth. A
 
 The trees beside the posts in the 2016 farm view informed the spread of the lower branches. Each close tree uses the trunk and orientation of the original planting. The veins and petals were drawn for the game. The pruning at the worker's reach and the changes across seasons are interpretations.
 
+[고산 사과 운반 사진](https://www.kancc.org/bbs/board.php?bo_table=news&page=605&wr_id=37716)에서 밝은색 플라스틱 상자를 짐칸에 여러 겹으로 쌓은 모습과 옆면의 격자를 참고했다. 글이 실린 때와 사진을 찍은 날은 다를 수 있다. 손잡이 구멍과 테두리 모양, 붉은 사과 사이에 남긴 풋사과는 가까이에서 볼 수 있게 상상해 넣었다.
+
+The [Kosan harvest photographs](https://www.kancc.org/bbs/board.php?bo_table=news&page=605&wr_id=37716) show stacks of pale plastic crates with open sides. Their date of publication may differ from when the pictures were taken. The handholds, rim profiles and the mix of green and red apples are interpretations for the close view.
+
 <a id="chongjin-walk"></a>
 
 ### 청진청년공원 남쪽 정원길 / Gardens south of Chongjin Youth Park

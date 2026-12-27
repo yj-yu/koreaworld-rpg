@@ -122,10 +122,21 @@ function paint(map,stage){
   for(let x=447;x<507;x+=5)rect(x,110,1,45,0xe5ddd0);
   for(const x of [446,466,484,504])rect(x,110,3,45,ivory);
   rect(446,110,61,3,ivory);rect(446,152,61,3,ivory);
+  // Leave an open handhold below the upper rail even at a distance.
+  for(let j=114;j<122;j++)for(let i=467;i<=485;i++){
+    if((j===114||j===121)&&(i===467||i===485))continue;
+    pixels[((255-j)*512+i)*4+3]=0;
+  }
   if(ripe){
     rect(386,163,79,50,0x723928);
     for(let j=0;j<4;j++)for(let i=0;i<6;i++)
-      apple(392+i*13+crop(),168+j*12+crop(),5.6,crop()<.86);
+      apple(392+i*13+crop()*1.89,168+j*12+crop()*1.59,5.84,crop()<.91);
+    // The upper layer and crate rim shade the fruit underneath.
+    for(let j=163;j<213;j++)for(let i=386;i<465;i++){
+      const m=4*((255-j)*512+i);
+      const f=min(1,(i-385)/9,(465-i)/9,(j-162)/9,(213-j)/9);
+      for(let c=0;c<3;c++)pixels[m+c]*=.397+.346*f;
+    }
   }
   for(let x=471;x<505;x++){
     const h=48;
@@ -272,7 +283,8 @@ function wheel(kit,x,y,z,r,d,side,small){
   kit.box(u+side*.061,y,z,.011,r*.184,r*.184,rubber);
 }
 
-function crate(kit,x,y,z,full){
+function crate(kit,rails,x,y,z,full){
+  rails.push([x,y,z,!!full]);
   const w=.597,d=.391,h=.286,t=y+h,ivory=0xf2eddf;
   const a=x-w*.5,b=x+w*.5,f=z+d*.5,k=z-d*.5;
   const rim=[[a,f],[b,f],[b,k],[a,k]];
@@ -281,6 +293,12 @@ function crate(kit,x,y,z,full){
     kit.face([u,y,v],[l,y,r],[l,t,r],[u,t,v],white,basket,.81);
     const inner=(u,v)=>[u+(x-u)*.108,t,v+(z-v)*.124];
     kit.face([u,t,v],[l,t,r],inner(l,r),inner(u,v),ivory);
+    // Fruit below the top layer shows through the slats. This piece
+    // of the same texture goes clear when the boxes are empty.
+    const wall=(p,q,s)=>[p+(x-p)*s,y+.017,q+(z-q)*s];
+    const front=(p,q)=>[p+(x-p)*.152,t-.032,q+(z-q)*.152];
+    kit.face(wall(u,v,.084),wall(l,r,.084),front(l,r),front(u,v),0xe7b9a6,
+      u===l?[389,169,49,33]:[387,171,77,33],.71);
   }
   const deck=(y,c,art)=>kit.face([a,y,f],[b,y,f],[b,y,k],[a,y,k],c,art);
   deck(y,0xbcb5a2);
@@ -288,7 +306,7 @@ function crate(kit,x,y,z,full){
   if(full)full.push([x,t,z]);
 }
 
-function harvest(kit,level,bounds,full){
+function harvest(kit,level,bounds,full,rails){
   const {box,face}=kit,red=0xbe342a,blue=0x2161a0,shade=0x293538;
   const green=0x2a7a55,mint=0x5ba276,cream=0xffefd5;
   const x=13.46,z=11.54,y=level(x,z),rear=z-2.72;
@@ -366,15 +384,15 @@ function harvest(kit,level,bounds,full){
     box(x,y+.944,rear+s*.736,1.392,.04,.069,mint);
     box(x+s*.52,y+.581,rear-.769,.119,.073,.052,red);
     for(let j=-1;j<=1;j++){
-      crate(kit,x+s*.304,y+.612,rear+j*.437,j===0&&s>0?full:null);
-      if(s<0||j!==0)crate(kit,x+s*.304,y+.907,rear+j*.437,full);
+      crate(kit,rails,x+s*.304,y+.612,rear+j*.437,j===0&&s>0?full:null);
+      if(s<0||j!==0)crate(kit,rails,x+s*.304,y+.907,rear+j*.437,full);
     }
   }
   for(const [u,v,n] of [[11.52,9.61,3],[12.19,9.61,2],[11.48,10.091,1],
     [12.15,10.091,2],[11.597,10.564,1],[16.224,9.03,3],[16.889,9.085,2],
     [17.523,9.048,3],[16.24,9.544,1],[16.88,9.546,1],[17.541,9.53,2]]){
     const base=level(u,v);
-    for(let i=0;i<n;i++)crate(kit,u,base+.293*i,v,i===n-1?full:null);
+    for(let i=0;i<n;i++)crate(kit,rails,u,base+.293*i,v,i===n-1?full:null);
   }
   bounds(11.86,10.075,.689,.717,.91);
   bounds(16.87,9.29,.981,.482,.9);
@@ -382,7 +400,7 @@ function harvest(kit,level,bounds,full){
 
 // The last layer stands a few centimetres proud of the rim. The
 // lower layer uses the same dappled fill as the fruit in the trees.
-function apples({face},full){
+function apples({face},full,caps){
   const rnd=randomSeries(159);
   for(const [x,y,z] of full){
     for(let j=0;j<3;j++)for(let i=0;i<4;i++){
@@ -390,6 +408,7 @@ function apples({face},full){
       const u=x+(i-1.5)*.121+(rnd()-.5)*.032,v=z+(j-1)*.111+(rnd()-.5)*.027;
       const r=.048+rnd()*.008,b=y-.031,h=b+r*(.28+rnd()*.5);
       const colour=rnd()<.13?0xc2cf3a:rnd()<.6?0xd94229:0xb2292c;
+      caps.push([u,b,v,r,h,colour]);
       const p=(k,f,t)=>[u+cos(k*PI*.4+v)*f*r,t,v+sin(k*PI*.4+v)*f*r];
       const bottom=k=>p(k,1,b-.003),rim=k=>p(k,.722,h+.456*r);
       for(let k=0;k<5;k++){
@@ -405,6 +424,13 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
   const tx=floor(x/1000),tz=floor(z/1000),blocks=[];
   let job,mesh,cut,stopped=false,stage='summer',season,day;
   const spurs=[],boughs=[];
+  const crates={rails:[],caps:[]};
+  let closePacking=false;
+  function packing(active){
+    if(closePacking===active)return;
+    closePacking=active;
+    range();
+  }
   let first=0,roundFruit=false,pruned=false;
   function detail(active){
     roundFruit=active;
@@ -420,7 +446,7 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
   function range(){
     if(!mesh)return;
     const g=mesh.geometry,skip=pruned&&canPrune()?first:roundFruit?spurs.length*6:0;
-    g.setDrawRange(skip,(stage==='ripe'?g.index.count:cut)-skip);
+    g.setDrawRange(skip,(stage==='ripe'&&!closePacking?g.index.count:cut)-skip);
   }
   function watch(read,now=Date.now()){
     if(!read||stopped)return;
@@ -451,14 +477,14 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
     kit.place(0,0,0,a);
     const full=[];
     const frames={spurs,boughs,planes:[]};
-    harvest(kit,level,bounds,full);
+    harvest(kit,level,bounds,full,crates.rails);
     yield;
     for(const f of signs)for(const g of signs)for(let j=0;j<16;j++){
       row(kit,level,f,g,j,rnd,bounds,frames);
       if(j%4===3)yield;
     }
     const start=kit.count;
-    apples(kit,full);
+    apples(kit,full,crates.caps);
     for(const [x,y,z,s,t] of spurs){
       sprig(kit,x+s*cos(t)/102,z+s*sin(t)/102,y-s*21/48,t,s,s,fruit);
     }
@@ -499,7 +525,8 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
     mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose();
     mesh=job=null;
   }
-  return {ready,watch,detail,prune,dispose,
+  return {ready,watch,detail,prune,dispose,packing,
+    get crates(){return mesh?crates:null;},
     get boughs(){return mesh?boughs:null;},
     get canPrune(){return canPrune();},
     get stage(){return stage;},

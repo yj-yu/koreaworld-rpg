@@ -980,3 +980,7 @@ Closer to the lane, the apples hang on short, forked spurs. The green fruit of s
 경운기 앞 세 줄은 나뭇잎 사이로 철사와 흰 기둥이 비친다. 봄에는 옅은 꽃잎과 노란 꽃술이 보이고, 수확철이 지나면 잎이 누렇게 변하다가 겨울에는 잔가지가 드러난다.
 
 Look between the leaves of the first three rows to see the wire and white supports. Pale blossoms with yellow centres appear in spring. After the harvest the foliage turns gold, leaving a tracery of twigs in winter.
+
+경운기 뒤쪽 짐칸과 양옆에 흰 과일 상자가 놓여 있다. 겹쳐 쌓은 상자의 손잡이 안쪽과 옆면 구멍으로 사과가 비친다. 윗줄 사과 몇 알에는 잎이 붙어 있다. 수확철이 지나면 빈 상자 바닥이 보인다.
+
+White fruit crates sit on the trailer and in stacks to either side. Look through the handholds and vents to see fruit below the top layer. A few apples still have leaves on their stems. Outside the harvest season the crates are empty.
