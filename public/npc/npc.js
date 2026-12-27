@@ -2622,7 +2622,8 @@ export function createNpcManager(
   // are drawn under this group while it is visible. It must be detached
   // before the disposable station is traversed.
   let metroGroup;
-  function metroGuests(dt, records, pos) {
+  // hall: the scene other players stand in there (online/univ-online.js). Their bodies are drawn with these people
+  function metroGuests(dt, records, pos, hall = null) {
     if (!ready || disposed || !citizens.length) return;
     if (!metroGroup) {
       metroGroup = new THREE.Group();
@@ -2636,6 +2637,7 @@ export function createNpcManager(
     uT.value = performance.now() / 1e3 % 1e4;
     dressForWeather();
     camera?.updateMatrixWorld();
+    if (nearAv) { nearAv.lobby = metroGroup; nearAv.beside = hall; }
     drawNear(dt, indoor, pos, null, records);
     finishDraw();
     return metroGroup;
@@ -2643,6 +2645,7 @@ export function createNpcManager(
   function endMetro() {
     if (!metroGroup) return;
     room?.end();
+    if (nearAv) nearAv.lobby = nearAv.beside = null;
     nearAv?.hideAll();
     metroGroup.removeFromParent();
     metroGroup = null;

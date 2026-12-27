@@ -32,6 +32,9 @@ async function start() {
   } catch (e) { opened.then(s => s.close(), () => {}); throw e; } finally { clearTimeout(timer); }
 }
 
+/** Is this body among the people that are drawn now: shown itself, and below one of the roots they stand in */
+export function within(o, ...roots) { for (; o; o = o.parent) { if (!o.visible) return false; if (roots.includes(o)) return true; } return false; }
+
 // 's' summer, 'm' spring and autumn, 'w' winter: by the live temperature, else by the month
 export function season() { const t = globalThis.__game?.weather?.liveData?.tempC, m = new Date(Date.now() + 324e5).getUTCMonth() + 1; return Number.isFinite(t) ? (t < 9 ? 'w' : t > 23 ? 's' : 'm') : m === 12 || m < 3 ? 'w' : m > 5 && m < 10 ? 's' : 'm'; }
 
@@ -67,6 +70,7 @@ async function open() {
     THREE, bank, people, props, levels, held, dogs, far,
     // The crowd is drawn in one place at a time: the street, or the room the player is in.
     room(parent, layer) { if (closed) return; if (levels.group.parent !== parent) parent.add(levels.group); fill(parent === scene ? null : parent); if (layer != null && stage.layer !== layer) { stage.layer = layer; levels.group.traverse(o => o.layers.enable(layer)); } },
+    beside: null, // another root whose people are drawn with them: other players in a station (metro/metro-walk.js)
     // once a frame, after everybody has moved
     finish() {
       if (closed) return;
@@ -111,7 +115,7 @@ async function open() {
         still() { step = 0; e.posed = true; }, // from now on the joints as somebody else sets them, no clip
         // where the object stands now, whoever moved it
         follow() {
-          let o = obj, seen = true; while (o) { seen &&= o.visible; if (o === levels.group.parent || body.outside && o === scene) break; o = o.parent; } body.visible = e.base.seen = !!(seen && o); if (e.hold?.gone) body.visible = false; if (!body.visible) return; if (e.away) { const far = body.row < 0; body.clip = far ? e.away.clip : driver.mind.clip.name; if (far) body.phase = 0; }
+          body.visible = e.base.seen = within(obj, levels.group.parent, stage.beside, body.outside && scene); if (e.hold?.gone) body.visible = false; if (!body.visible) return; if (e.away) { const far = body.row < 0; body.clip = far ? e.away.clip : driver.mind.clip.name; if (far) body.phase = 0; }
           const down = body.row < 0 && driver.acts.active().filter(a => (a.name === 'on_stretcher' || a.name === 'knocked_down') && !a.ending); body.farClip = down?.length ? far.show(body, 'stand', down, [], []) : null; // lying is seen from afar as well (street.js does it for the citizens)
           obj.updateWorldMatrix(true, false); obj.matrixWorld.decompose(at, turned, scale); body.position.copy(at); lift = e.away && body.row < 0 ? e.away.hips - hipsIn(e.away.clip, body) * size : 0; body.position.y += lift;
           const x = 2 * (turned.x * turned.z + turned.w * turned.y), z = 1 - 2 * (turned.x * turned.x + turned.y * turned.y); body.yaw = Math.atan2(x, z);

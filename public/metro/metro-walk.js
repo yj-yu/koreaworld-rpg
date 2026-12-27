@@ -1578,7 +1578,9 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     }
     view.crowd.collect(commuters,camera.position);
     view.other?.crowd.collect(commuters,camera.position);
-    if (!commuters.length) npc?.endMetro();
+    // Other players stand among the commuters, and in an empty station too.
+    const others=!!peers?.children.some(c=>c.visible);
+    if (!commuters.length && !others) npc?.endMetro();
     t.streetView=!!(opening && !t.station.intercity && !t.cross && !t.path.mouth.up &&
       t.z-t.path.lip<3.15 && camera.position.y>t.path.mouth.lip.y+.38 && !t.ride);
     if (t.streetView) {
@@ -1594,14 +1596,17 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
       return;
     }
     opening?.hide();
-    const group=commuters.length && npc?.metroGuests(t.frameDt,commuters,st.pos);
-    if(group) view.scene.add(group);
-    if(view.luggage) view.luggage.update(group?commuters:null);
     const parts=!t.cross && view.foreground;
     const front=t.cross || parts ? gallery : view.scene;
+    // Their place has to be known before the bodies are drawn: in a train it moves with the coach.
+    if (peers) (t.ride?t.view.train:front).add(peers);
+    let root=peers;
+    while(root?.parent) root=root.parent;
+    const group=(commuters.length || others) && npc?.metroGuests(t.frameDt,commuters,st.pos,root);
+    if(group) (t.cross?front:view.scene).add(group);
+    if(view.luggage) view.luggage.update(group?commuters:null);
     if(parts) gallery.add(...parts);
     front.add(p);
-    if (peers) (t.ride?t.view.train:front).add(peers);
     const inHall=t.z>t.path.hall && t.z<t.path.landing;
     const standing=!t.cross && !t.ride && (inHall || t.z>t.path.platform) && p.visible;
     view.shadows.update(group?commuters:null,standing?st.pos:null,st.yaw);

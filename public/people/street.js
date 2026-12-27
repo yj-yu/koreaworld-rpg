@@ -120,10 +120,10 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
   const aside = (e, a) => (turn + e.turn) % (e.body.seen ? 2 : REST) !== 0 && e.body.ready && e.body.row < 0 && e.body.distance > (e.body.seen ? SMALL : ASIDE) && !e.deep && !a.deep && a.activity !== 'dog_walk';
 
   // A room without people of its own still has to be drawn for the friends in it (online/place.js). The street's citizens are put away meanwhile.
-  const NOBODIES = [], company = () => friends().length ? here() : null;
+  const NOBODIES = [], company = () => friends().length ? here() : null; let lobby = null; // a station where only other players may be
   // One frame of the listed citizens. finish() has to follow before the scene is drawn.
   function step(dt, all, speaker) {
-    if (off || !levels) return; clock += dt; turn++; if (stage.guest) return hideAll(); /* a stay room stands on the street: nobody walking there shows inside */ const inn = all[0]?.guestScene ? null : company(); if (inn) all = NOBODIES; stage.room(all[0]?.guestScene || inn?.scene || scene, all[0]?.guestLayer ?? inn?.layer);
+    if (off || !levels) return; clock += dt; turn++; if (stage.guest) return hideAll(); /* a stay room stands on the street: nobody walking there shows inside */ const inn = all[0]?.guestScene ? null : company(); if (inn) all = NOBODIES; stage.room(all[0]?.guestScene || inn?.scene || lobby || scene, all[0]?.guestLayer ?? inn?.layer);
     for (const e of cast.values()) e.listed = false; shown = 0; stage.dogs.begin();
     for (const a of all) {
       if (!a.npc?.uuid || a.ab || !Number.isFinite(a._gy)) continue; const id = a.npc.uuid; let e = cast.get(id), same = false;
@@ -157,7 +157,7 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
     stage.dogs.end();
     for (const [id, e] of cast) if (!e.listed) { const b = e.body; if (b.visible && b.ready && b.seen && b.distance > NEAR && (e.k -= dt / OUT) > .02) { gone(e); fade(e); } else rest(e); if (clock - e.at > KEEP) leave(id, e); }
   }
-  function hideAll() { for (const e of cast.values()) rest(e); shown = 0; stage?.dogs.begin(); stage?.dogs.end(); const inn = company(); stage?.room(stage.guest || inn?.scene || scene, inn?.layer); }
+  function hideAll() { for (const e of cast.values()) rest(e); shown = 0; stage?.dogs.begin(); stage?.dogs.end(); const inn = company(); stage?.room(stage.guest || inn?.scene || lobby || scene, inn?.layer); }
   function dispose() { off = true; if (stage?.makeRoom === makeRoom) stage.makeRoom = null; riders?.dispose(); if (levels) for (const [id, e] of cast) leave(id, e); }
-  return { step, set soft(k) { soft = k; }, finish: () => { if (stage && !off) { riders?.step(); stage.finish(); } }, hideAll, dispose, ready, ownShade: true, get levels() { return levels; }, get busy() { return !levels || levels.pending > 0; }, get count() { return shown; }, get built() { return cast.size; } };
+  return { step, set soft(k) { soft = k; }, set lobby(o) { lobby = o; }, set beside(o) { if (stage) stage.beside = o; }, finish: () => { if (stage && !off) { riders?.step(); stage.finish(); } }, hideAll, dispose, ready, ownShade: true, get levels() { return levels; }, get busy() { return !levels || levels.pending > 0; }, get count() { return shown; }, get built() { return cast.size; } };
 }
