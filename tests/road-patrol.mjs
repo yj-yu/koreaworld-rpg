@@ -115,6 +115,23 @@ function town({ count = 3, open = () => true, busy = 0, delay = 4, van } = {}) {
   a.S.post('crash', 0, -18); await a.step(13); assert.equal(a.sent.length, 0); assert.equal(a.sites.size, 0);
   a.close();
 }
+// A patrol spending time at the kerb may arrive after the usual wait.
+// The caller can still talk, but only a car on this street buys more time.
+for (const deck of [0, 8]) {
+  const a = town({ count: 1, delay: 92 });
+  a.S.post('crash', 0, -8); await a.step(14, () => a.sent.length);
+  const [site] = a.sites, [run] = a.sent, key = site.job.F.by.key;
+  assert.ok(site.witness);
+  run.ag.sr = true; run.ag.motion[5] = deck;
+  await a.step(85);
+  assert.equal(!!site.witness, !deck);
+  if (!deck) {
+    assert.ok(site.witness.extended);
+    await a.step(60, () => !!run.end);
+    assert.deepEqual(a.replies, [key]); assert.ok(run.end);
+  }
+  a.close();
+}
 {
   const a = town(); a.S.post('crash', 800, -8); a.S.post('crash', 0, -8, { power: .2 }); await a.step(.3);
   assert.equal(a.sites.size, 0); a.close();

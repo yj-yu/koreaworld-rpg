@@ -81,6 +81,20 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
     if (w.a.re === w.r && w.r.ph === 'calm' && w.r.dur === w.until) w.r.dur = Math.min(w.r.dur, w.r.t + 1.2);
     s.witness = null;
   }
+  function waiting(s, w) {
+    const { a, r } = w;
+    if (a.re !== r || a.ab || a.kdT > 0 || a.talkT > 0 || a.xg || a._crossWalk ||
+        r.ph !== 'calm' || r.dur !== w.until || r.t >= w.until || !close(s, a, 17)) return resume(s);
+    // A patrol can be audible on the approach long before it finishes
+    // parking. Let a willing caller wait once more for that car. A route
+    // estimate, an unrelated siren or a car on an overpass won't do.
+    if (w.extended || w.until - r.t > 12) return;
+    const run = s.job?.run, car = run?.ag, m = car?.motion;
+    if (car?.active && (car.sr || run.state === 'there') && abs(m[5] - a.y) < 2.5 &&
+        hypot(m[4] - a.x, m[6] - a.z) < 45) {
+      w.extended = true; w.until += 42; r.dur = w.until;
+    }
+  }
   function hangUp(s) {
     if (s.own) { s.W.drop(s.id); s.own = null; }
   }
@@ -128,8 +142,7 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
     }
     for (const s of sites) {
       const j = s.job, w = s.witness;
-      if (w && (w.a.re !== w.r || w.a.ab || w.a.kdT > 0 || w.a.talkT > 0 ||
-          w.r.t >= w.until || w.r.ph !== 'calm' || !close(s, w.a, 17))) resume(s);
+      if (w) waiting(s, w);
       if (!local(s, 240) || W !== s.W || j?.over) { retire(s); continue; }
       if (covered(s, events, W)) {
         if (j?.run?.state === 'there') { s.handoff = true; continue; }
