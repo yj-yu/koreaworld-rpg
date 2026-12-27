@@ -8,6 +8,8 @@
 // on the WebGPU page, or when the driver refuses the shader, they go on drawing by themselves.
 // Cars outside the picture, and for the player's own camera those behind the houses (src/horizon.js), keep their place in the list
 // with nothing to draw. A/B: __koopViewCull.more = false.
+// A car under TINY pixels high in the picture draws a simple outline of the same shape (outline below) out of the same buffer: the same
+// paint, glass, wheels and lamps, a sixth of the triangles. A/B: __koopCars.tiny = false.
 // A/B: __koopCars.enabled = false.
 import { probe } from './block-watch.js';
 import { sidePlanes } from '../props-ext/view-cull.js';
@@ -46,6 +48,28 @@ function loadKind(text, kind) {
   // uW starts in the second number of its texel, so it fits.
   return [decl + text, read && `vec4 carKind[${KIND_WIDE}];for(int i=0;i<${KIND_WIDE};i++)carKind[i]=texelFetch(tCarKinds,ivec2(i,int(${kind}+.5)),0);\n${read}`];
 }
+// The outline: corners within a CELL (m) of the same finish become one of them, triangles that fall flat go, lamps stay whole. Only
+// triangles are made, out of the corners the shape already has.
+const TINY = 6, CELL = .4;
+export function outline(position, color, coat, index, cell = CELL) {
+  const held = new Map(), to = new Uint32Array(position.count), out = [], had = new Set();
+  // Every corner's numbers once, since a packed list unfolds at each look at .array (src/fleet/packed-shape.js).
+  const read = a => { const v = a.array, w = a.itemSize; return v instanceof Float32Array ? (i, c) => v[i * w + c] : (i, c) => a.getComponent(i, c); };
+  const P = read(position), C = color && read(color), K = coat?.array, kind = i => K ? K[i * 4] : 0, lamp = i => kind(i) >= 3 && kind(i) <= 6;
+  for (let i = 0; i < to.length; i++) {
+    const at = c => Math.round(P(i, c) / cell), k = kind(i);
+    const key = `${at(0)},${at(1)},${at(2)},${k === 1 || k === 2 ? k : 0},${!!C && C(i, 2) < 0}`;
+    to[i] = held.get(key) ?? (held.set(key, i), i);
+  }
+  for (let i = 0; i < index.length; i += 3) {
+    let t = [index[i], index[i + 1], index[i + 2]];
+    if (!t.every(lamp)) t = t.map(v => to[v]);
+    if (t[0] === t[1] || t[1] === t[2] || t[2] === t[0]) continue;
+    const key = [...t].sort((a, b) => a - b).join();
+    if (!had.has(key)) { had.add(key); out.push(...t); }
+  }
+  return out;
+}
 export function pullCars(sh) {
   let v = sh.vertexShader, decl = '', read = '';
   for (const [name, [type, at, part]] of Object.entries(INSTANCED)) {
@@ -73,7 +97,7 @@ ${read}${vk}`);
 export function createCarDraw({ THREE, scene, renderer }) {
   const props = renderer.properties;
   if (!props?.get || !renderer.extensions?.has?.('WEBGL_multi_draw')) return null;
-  let enabled = true, dead = false, page = null, job = null, root = null, failed = false, next = 0;
+  let enabled = true, tiny = true, dead = false, page = null, job = null, root = null, failed = false, next = 0;
   const masks = new WeakMap(); // the layers a kind had before
   const seen = new Set(); // kinds that have been on the road: a mixer lorry nobody met takes no memory
   const texture = (data, w, h) => { const t = new THREE.DataTexture(data, w, h, 1023, 1015); t.needsUpdate = true; return t; };
@@ -92,7 +116,9 @@ export function createCarDraw({ THREE, scene, renderer }) {
     return [...by.values()].sort((a, b) => b.length - a.length)[0] || [];
   }
   function* build(meshes) {
-    const nv = meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0), ni = meshes.reduce((n, m) => n + m.geometry.index.count, 0);
+    const nv = meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0), small = [];
+    for (const m of meshes) { const { position, color, aCoat } = m.geometry.attributes; small.push(outline(position, color, aCoat, m.geometry.index.array)); yield; }
+    const ni = meshes.reduce((n, m, j) => n + m.geometry.index.count + small[j].length, 0);
     const g = new THREE.BufferGeometry(), index = new (nv > 65535 ? Uint32Array : Uint16Array)(ni), pieces = [];
     const names = ['position', 'normal', 'color', 'aCoat'].filter(k => meshes[0].geometry.attributes[k]);
     const out = Object.fromEntries(names.map(k => {
@@ -111,7 +137,8 @@ export function createCarDraw({ THREE, scene, renderer }) {
       for (let i = 0; i < idx.length; i++) index[at + i] = idx[i] + v;
       const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], P = a.position, held = P.array; // unfolded once: src/fleet/packed-shape.js
       for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const q = held instanceof Float32Array ? held[i * P.itemSize + c] : P.getComponent(i, c); if (q < b[c]) b[c] = q; if (q > b[c + 3]) b[c + 3] = q; }
-      pieces.push([at * index.BYTES_PER_ELEMENT, idx.length, b]); v += n; at += idx.length;
+      const t = small[j]; for (let i = 0; i < t.length; i++) index[at + idx.length + i] = t[i] + v;
+      pieces.push([at * index.BYTES_PER_ELEMENT, idx.length, b, t.length, (at + idx.length) * index.BYTES_PER_ELEMENT]); v += n; at += idx.length + t.length; // the outline follows the shape
       kinds.set(kindNumbers(probe(m.material, renderer).uniforms), j * KIND_WIDE * 4);
       yield;
     }
@@ -180,12 +207,15 @@ export function createCarDraw({ THREE, scene, renderer }) {
   // Metres round a car that count as car: wheels, lamps and lean belong to its shader.
   const ROUND = .5, P = new Float64Array(16), box = new Float64Array(8);
   function crop({ mesh, pieces, data }, r, camera) {
-    const counts = mesh._multiDrawCounts, n = mesh._multiDrawCount, cull = globalThis.__koopViewCull, W = mesh.matrixWorld.elements;
+    const counts = mesh._multiDrawCounts, starts = mesh._multiDrawStarts, eye = camera.matrixWorld.elements;
+    // half the picture's height in pixels times the lens, over TINY: the distance at which a metre is TINY pixels high
+    const far = tiny && camera.isPerspectiveCamera ? camera.projectionMatrix.elements[5] * (r?.domElement?.height || 1080) / 2 / TINY : Infinity;
+    const n = mesh._multiDrawCount, cull = globalThis.__koopViewCull, W = mesh.matrixWorld.elements;
     const on = cull.enabled && cull.more;
     if (on) sidePlanes(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements, W, P);
     const skyline = on && r?.occluded && camera.userData.main && cull.skyline !== false && W.every((v, k) => v === (k % 5 ? 0 : 1)) && globalThis.__koopHorizon;
     for (let i = 0; i < n; i++) {
-      const o = i * SPAN * 4, [, count, b] = pieces[data[o + 28]];
+      const o = i * SPAN * 4, [start, count, b, few, simply] = pieces[data[o + 28]];
       let show = true;
       if (on) {
         for (let c = 0; c < 3; c++) {
@@ -196,7 +226,9 @@ export function createCarDraw({ THREE, scene, renderer }) {
         for (let p = 0; p < 16 && show; p += 4) show = P[p] * box[P[p] > 0 ? 4 : 0] + P[p + 1] * box[P[p + 1] > 0 ? 5 : 1] + P[p + 2] * box[P[p + 2] > 0 ? 6 : 2] + P[p + 3] >= 0;
         if (show && skyline) show = !(box[5] > camera.matrixWorld.elements[13] - 4 && skyline.run(box, 0));
       }
-      counts[i] = show ? count : 0;
+      const simple = few && Math.hypot(data[o + 12] - eye[12], data[o + 14] - eye[14]) > far * (b[4] - b[1]);
+      starts[i] = simple ? simply : start;
+      counts[i] = !show ? 0 : simple ? few : count;
     }
   }
   function free(p) { p.mesh.removeFromParent(); p.mesh.geometry.dispose(); p.mesh.material.dispose(); p.rows.dispose(); p.table.dispose(); }
@@ -247,6 +279,7 @@ export function createCarDraw({ THREE, scene, renderer }) {
   renderer.domElement.addEventListener?.('webglcontextrestored', restored);
   return globalThis.__koopCars = {
     get enabled() { return enabled; }, set enabled(v) { enabled = !!v; show(enabled); },
+    get tiny() { return tiny; }, set tiny(v) { tiny = !!v; },
     get page() { return page; }, get busy() { return !!job; }, tick,
     dispose() { dead = true; clearInterval(timer); renderer.domElement.removeEventListener?.('webglcontextrestored', restored); reset(); },
   };
