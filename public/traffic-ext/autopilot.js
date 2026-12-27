@@ -1265,12 +1265,14 @@ export function createAutopilot(X) {
         // A car standing across our nose, where the planned path already bends away from it: the bumper would press against it
         // until it breaks down (Gwanghwamun, a taxi that waited for us). Stop, then back off as for any car that waits for us.
         // One that only touches our side is left behind by driving on. Waiting for it kept both cars there for good (Gwanghwamun).
-        const across = abs(om[7] * fx + om[8] * fz);
-        if (car && !tau && ov < .3 && spd < 1.5 && across < .7 &&
-            (qx - c.pos.x) * fx + (qz - c.pos.z) * fz + olen * across + ow * sqrt(1 - across * across) > hl &&
-            bodiesTouch(qx - c.pos.x - fx * NOSE, qz - c.pos.z - fz * NOSE, fx, fz, hl, wid() * .5, om[7], om[8], olen, ow)) {
-          if (!lead || lead[0] > 0) lead = [0, 0, S0, o, 0];
-          break;
+        if (car && !tau && ov < .3 && spd < 1.5) {
+          const across = abs(om[7] * fx + om[8] * fz);
+          if (across < .7 &&
+              (qx - c.pos.x) * fx + (qz - c.pos.z) * fz + olen * across + ow * sqrt(1 - across * across) > hl &&
+              bodiesTouch(qx - c.pos.x - fx * NOSE, qz - c.pos.z - fz * NOSE, fx, fz, hl, wid() * .5, om[7], om[8], olen, ow)) {
+            if (!lead || lead[0] > 0) lead = [0, 0, S0, o, 0];
+            break;
+          }
         }
         if (latN > halfWidth + radius + (car ? .25 : .6) || along < hl * .3) continue;
         // 예측: 그 시각에 내가 그 지점 근처(1초 안)에 있을 때만. 같은 방향으로 띠 안에 있는 차는 tau 0이 본다.

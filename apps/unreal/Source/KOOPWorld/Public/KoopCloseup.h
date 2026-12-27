@@ -25,10 +25,11 @@ inline Step FittedStep(U32 Row,float Phase)
 struct Closeup
 {
     Step Current,Previous;
-    float Weight=0,Yaw=0,Pitch=0;
+    float Weight=0,Yaw=0,Pitch=0,Frown=0,Jaw=0;
     KoopExpression::Weights Curves{};
+    const KoopSocial::Gesture* Action=nullptr;
 
-    bool Set(U32 Row,const Gait& G,const Face& F,U32 Id)
+    bool Set(U32 Row,const Gait& G,const Face& F,U32 Id,const KoopSocial::Gesture* Cue=nullptr)
     {
         const auto Fits=[](U32 R){ return R<20 || (R>=32 && R<48); };
         if (!Fits(Row) || (G.Weight>0 && !Fits(U32(G.From)))) return false;
@@ -37,12 +38,11 @@ struct Closeup
         if (Weight>0) Previous=FittedStep(U32(G.From),G.From-float(U32(G.From)));
         // Match the blink and glance on either side of a detail change.
         // Map to the fitted portrait's curved upper and lower eyelid arcs.
-        const Expression E(F,Id);
-        const float Joy=F.Smile>0 ? F.Smile : 0;
-        const float Close=(1-E.Openness)/.92f;
-        const float Raw=Close+.105f*Joy*(1-Close);
-        const float Lid=Raw>1 ? 1 : (Raw<0 ? 0 : Raw);
-        Curves={{1-std::abs(2*Lid-1),Lid>.5f ? 2*Lid-1 : 0,E.Gaze,Joy,0}};
+        const Expression E(F,Id,Cue);
+        Action=Cue;
+        Curves=E.Curves;
+        Frown=E.Frown;
+        Jaw=E.Jaw;
         Yaw=-F.Yaw;
         // The fitted head rotates at the neck. Keep the gentle nod
         // from the crowd pose when the portrait takes its place.

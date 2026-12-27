@@ -97,6 +97,18 @@ export function gpuLead(gl) {
   function busy(sync) {
     return gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED;
   }
+  // A timer can arrive after the next paint. Let that paint retry the fence
+  // first, and cancel the losing callback so the game keeps a single loop.
+  const usePaint = typeof requestAnimationFrame === 'function' && typeof cancelAnimationFrame === 'function';
+  let retry, timer, paint;
+  function fromPaint() {
+    clearTimeout(timer);
+    retry();
+  }
+  function fromTimer() {
+    cancelAnimationFrame(paint);
+    retry();
+  }
   function later(resume) {
     if (!supported || !older) return false;
     const now = performance.now();
@@ -109,7 +121,11 @@ export function gpuLead(gl) {
       // A photo waits on a different fence and never trains this hint.
       const delay = first && !readback ? firstRetry : 2;
       firstRetry = !readback && deadline - now <= 10 ? 4 : 2;
-      setTimeout(resume, delay);
+      if (usePaint) {
+        retry = resume;
+        timer = setTimeout(fromTimer, delay);
+        paint = requestAnimationFrame(fromPaint);
+      } else setTimeout(resume, delay);
       return true;
     }
     if (first || readback || now >= deadline) firstRetry = 2;

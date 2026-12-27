@@ -106,7 +106,7 @@ export async function cars(add, detail) {
 // The crowd: one realistic person for each kind of citizen in the manifest, on
 // its 20 joints and in its 48 rows. A person that cannot be built stops the
 // bake, so nobody else ever stands in for them unnoticed.
-export async function* citizenRigs() {
+export async function* citizenRigs(social=false) {
   const manifest = json('models/citizens/manifest.json'), bones = manifest.boneAnimation;
   const poses = read(bones.file);
   if (digest(poses) !== bones.sha256 || bones.framesPerArchetype !== 48 ||
@@ -114,13 +114,13 @@ export async function* citizenRigs() {
       poses.length !== manifest.archetypes.length * bones.framesPerArchetype * bones.bones * 24)
     throw Error('Unknown citizen pose pack');
   for (const [index,body] of manifest.archetypes.entries())
-    yield await passer({manifest,body,bones,poses,index});
+    yield await passer({manifest,body,bones,poses,index},social);
 }
 
 const credit='KO-OP people: MakeHuman data and garments (CC0, CC BY), FreeSewing patterns (MIT), motion 100STYLE (CC BY 4.0). See LICENSE-DATA.md';
-async function passer({manifest,body,bones,poses,index}) {
+async function passer({manifest,body,bones,poses,index},social) {
   const { fitPasser }=await import('./passer.mjs');
-  const p=await fitPasser(body,bones.boneNames),doc=new Document(),buffer=doc.createBuffer();
+  const p=await fitPasser(body,bones.boneNames,social),doc=new Document(),buffer=doc.createBuffer();
   const array=(type,data)=>doc.createAccessor().setType(type).setArray(data).setBuffer(buffer);
   const joints=new Float32Array(p.pair.length*2);
   p.pair.forEach((v,i)=>{ joints[i*2]=v;joints[i*2+1]=p.share[i]; });

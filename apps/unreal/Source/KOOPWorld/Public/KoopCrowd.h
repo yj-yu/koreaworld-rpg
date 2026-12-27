@@ -22,6 +22,14 @@ struct Pose
     }
 };
 
+// Local UE cm and normal deltas in KGM1. The first five channels follow
+// KWE1, followed by jaw opening and a frown. Only face vertices own tracks.
+struct Morph
+{
+    std::int16_t D[7][6];
+};
+static_assert(sizeof(Morph)==84,"Invalid face motion packing");
+
 struct Rig
 {
     char Name[32]{};
@@ -29,6 +37,8 @@ struct Rig
     // Only populated on the optional copy with procedural facial features.
     bool Detailed=false,ShortCuff=false,AllowTint=false;
     float HeadX=0,HeadZ=0,Waist=0;
+    U32 First=0;
+    std::vector<Morph> Tracks;
     Pose Rows[48];
     std::vector<Vertex> Rest;
     std::vector<U32> Triangles;

@@ -10,8 +10,10 @@ import { lookFor } from '../../../public/npc/citizen-avatar.js';
 import { enableCloseups,closeups } from './nearby.mjs';
 import { worldFrame } from './frame.mjs';
 import { encodeFrame } from './protocol.mjs';
-import { gaitBlock,withLayers,frameWriter,nearBlock } from './layers.mjs';
+import { capabilities,gaitBlock,withLayers,frameWriter,nearBlock } from './layers.mjs';
 import { faceBlock } from './faces.mjs';
+import { cues } from './conversations.mjs';
+import { attachDetail,profile } from './detail.mjs';
 
 const person=(arch,seed,x)=>({
   ...lookFor({sex:'남자',age:26},arch,seed,1.71),
@@ -28,7 +30,7 @@ const game={
 };
 const dir=mkdtempSync(join(tmpdir(),'koop-near-')),session=873;
 const save=(name,bytes)=>writeFileSync(join(dir,name),bytes);
-const channel=closeups(dir,session,'ultra');
+const channel=closeups(dir,session,'ultra',undefined,true);
 try {
   assert.equal(closeups(dir,session,'shared'),undefined);
   assert.equal(closeups(dir,session,'mini'),undefined);
@@ -76,10 +78,10 @@ try {
   game.npc.crowd=[first,{...first}];
   assert.equal(get().candidates.length,2);
   game.npc.crowd=[first];
-  const link=frameWriter(dir,session,()=>Date.now());
+  const link=frameWriter(dir,session,()=>Date.now(),true);
   await link.prepare();
   const ack=Buffer.alloc(12);
-  ack.write('KXA1');ack.writeUInt32LE(session,4);ack.writeUInt32LE(25,8);
+  ack.write('KXA1');ack.writeUInt32LE(session,4);ack.writeUInt32LE(25|capabilities.social,8);
   save('Features.kxl',ack);
   assert.equal(link.canFit,false);
   assert.ok(!link.write(get(),1).includes('NAR1'));
@@ -106,6 +108,39 @@ try {
   assert.equal(NAR1.length,32);
   assert.ok(!good.includes('private-'));
   save('Near.kxl',good);
+  assert.ok(link.social);
+  const gestures=[[0,cues.talk_hand[0],1,.64,.91,.3,.22]];
+  const social={...both,gestures};
+  const acting=link.write(social,3,channel.motion);
+  const offset=acting.indexOf('GST1');
+  assert.ok(offset>0 && !acting.includes('private-') && !acting.includes('talk_hand'));
+  const GST1=acting.subarray(offset+8);
+  assert.equal(GST1.length,24+24*(8+46));
+  assert.deepEqual(acting,withLayers(base,{GAI1,FAC1,NAR1,GST1}));
+  const fallback=link.write(social,3);
+  assert.equal(fallback.length,good.length+8+24+24*8,'render the crowd while fitting');
+  assert.equal(channel.motion(0,0),undefined);
+  assert.equal(channel.motion(1,3),undefined);
+  save('Gestures.kxl',withLayers(base,{ODD1:Buffer.alloc(1),GST1,NAR1,FAC1,GAI1}));
+  save('Crowd.kxl',fallback);
+  // Starting another action must not accumulate elbow or finger rotation.
+  for (const [code,seconds] of Object.values(cues)) for (const side of [-1,1]) {
+    const f={...both,gestures:[[0,code,side,seconds*.48,.97,.18,.12]]};
+    assert.equal(link.write(f,3,channel.motion).length,acting.length);
+  }
+  assert.deepEqual(link.write(social,3,channel.motion),acting);
+  // Use different bodies and widths. Only one hand of each person is free.
+  const pair=[first,second].map((a,i)=>({...a,arch:i?'kr-youth-m':'kr-office-f',
+    wf:i?1.18:1.08,x:1+i*1.1,yaw:i?-Math.PI/2:Math.PI/2,gaitMode:0,fadeWeight:0}));
+  const friends=worldFrame({...game,npc:{active:pair}});
+  function greet(t,w) {
+    const gestures=pair.map((_,i)=>[i,cues.high_five[0],i?1:-1,t,w,0,0,1-i]);
+    return link.write({...friends,gestures},4);
+  }
+  save('Greeting.kxl',greet(.58,1));
+  save('Return.kxl',greet(1.22,.15));
+  save('Released.kxl',link.write(friends,5));
+  console.log('[PASS] Gesture packet, both hands, garment revision and unchanged walking fallback');
   let n=0;
   const bad=blocks=>save('Bad'+(n++)+'.kxl',withLayers(base,blocks));
   for (const [at,v] of [[0,1],[4,4],[8,0],[12,52],[16,0],[20,0],[24,0],[28,9999]]) {
@@ -117,6 +152,15 @@ try {
   bad({GAI1,FAC1,NAR1:NAR1.subarray(1)});
   bad({GAI1,FAC1,NAR1:Buffer.alloc(80)});
   assert.equal(n,12);
+  for (const [offset,v] of [[0,1],[4,0],[4,999],[8,7],[12,2],[16,0x7fc00000],[20,0x40000000],[24,0x7fff]]) {
+    const b=Buffer.from(GST1);b.writeUInt32LE(v,offset);
+    bad({GAI1,FAC1,NAR1,GST1:b});
+  }
+  bad({GAI1,FAC1,NAR1,GST1:GST1.subarray(0,-1)});
+  bad({GAI1,FAC1,NAR1,GST1:Buffer.concat([GST1,GST1])});
+  bad({GAI1,GST1});
+  bad({GAI1,FAC1,GST1});
+  assert.equal(n,24);
   assert.throws(()=>nearBlock({...both,near:[both.near[0],both.near[0]]}));
   assert.throws(()=>nearBlock({...both,near:[[0,0,1,99]]}));
   assert.throws(()=>nearBlock({...both,player:{...both.player,inside:true}}));
@@ -176,6 +220,7 @@ async function gameVisit() {
     page.on('pageerror',error=>errors.push(error.message));
     page.setDefaultTimeout(120000);
     await localOnly(page,url,outside);
+    await attachDetail(page,url,profile('full'));
     await page.addInitScript(()=>localStorage.setItem('seoulworld.ui.v1',JSON.stringify({guide:1})));
     await page.goto(url+'?lang=ko',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.__game && document.querySelector('#start').style.display==='block');
@@ -192,10 +237,10 @@ async function gameVisit() {
       const npc=await window.__game.ensureNpc();
       await npc.readyPromise;
     });
-    stream=connect(page,folder,{update(){}},{name:'full'});
+    stream=connect(page,folder,{update(){}},profile('full'));
     await stream.layers.prepare();
     const ack=Buffer.alloc(12);
-    ack.write('KXA1');ack.writeUInt32LE(stream.session,4);ack.writeUInt32LE(25,8);
+    ack.write('KXA1');ack.writeUInt32LE(stream.session,4);ack.writeUInt32LE(25|capabilities.social,8);
     writeFileSync(join(folder,'Features.kxl'),ack);
     await stream.tick(true);
     await stream.tick(true);
@@ -243,7 +288,7 @@ async function gameVisit() {
       last=revision;oldID=id;
       const view=readFileSync(join(folder,'Latest.kwf'));
       assert.ok(view.includes('NAR1') && view.includes('GAI1') && view.includes('FAC1'));
-      for(const file of ['Outfit.kwo','Palette.kwp','Expression.kwe']) {
+      for(const file of ['Outfit.kwo','Palette.kwp','Expression.kwe','Hands.kwh']) {
         const raw=readFileSync(join(folder,'Close0',file));
         assert.equal(raw.readUInt32LE(4),stream.session);
         assert.equal(raw.readUInt32LE(8),revision);

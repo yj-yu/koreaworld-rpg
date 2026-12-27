@@ -399,9 +399,13 @@ void main() {
       vec2 cell = first + vec2(x,y) + .5;
       vec4 tap = textureLod(obscurance, cell / size, 0.);
 #ifdef COLOR_BOUNCE
-      // Match the gather pass even when a cell lands on a pixel boundary.
-      // Sample at its centre and let the depth sampler clamp the outer taps.
+      // NEAREST selects floor(uv * fullSize). Break exact ties towards
+      // the next pixel, or address the pixel centre on finer grids.
+#ifdef DIRECT_DEPTH
+      vec2 depthUV = cell / size + vec2(1. / 8388608.);
+#else
       vec2 depthUV = (floor(cell * fullSize / size) + .5) * pixelSize;
+#endif
       float depthAtTap = linearDepth(textureLod(sceneDepth, depthUV, 0.).x);
 #else
       float depthAtTap = dot(tap.gb, vec2(1., 1./255.)) * rangeEnd;
@@ -498,6 +502,16 @@ void main() {
   gl_FragColor = vec4(printGrade(clamp(color.rgb,0.,1.)),1.);
 }`;
 
+// Cell centres are (2i+1)/(2*cells). Their smallest nonzero distance
+// from a pixel edge is at least gcd(pixels,cells)/(2*pixels*cells).
+// Keep four float32 steps of clearance for rounding and the one-step
+// tie break. The gather pass also needs an exact half-integer product.
+export function directDepthAxis(pixels, cells) {
+  let a = pixels, b = cells;
+  while (b) [a, b] = [b, a % b];
+  return pixels * cells <= 2 ** 23 && pixels * cells <= a * 2 ** 20;
+}
+
 export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, city) {
   let meadow;
   const lighting = city && createCityLight(T, renderer, camera, city);
@@ -531,7 +545,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
   // Offscreen linear output selects another Three program for each
   // material. Submit the scene variants once and keep drawing the
   // display path while the driver links them in the background.
-  let warming, ready = false;
+  let warming, nextProgram = 0, ready = false;
   function prepareHDR() {
     if (ready || !city || !renderer.extensions?.has('KHR_parallel_shader_compile')) return true;
     if (!warming) {
@@ -549,13 +563,17 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
         preview.dispose();
       }
     }
-    if (warming.some(p => renderer.info.programs.includes(p) && !p.isReady())) return false;
-    // Three defers link diagnostics and uniform discovery until first use.
-    // Finish those queries before the 4K draw queue builds up. A hidden
-    // bus door or exhaust plume may otherwise flush many frames later.
-    for (const program of warming) {
-      if (renderer.info.programs.includes(program)) program.getUniforms();
+    // Three caches a successful link check. Resume at the first unfinished
+    // program and ignore materials released while another preset was active.
+    const live = new Set(renderer.info.programs);
+    while (nextProgram < warming.length) {
+      const program = warming[nextProgram];
+      if (live.has(program) && !program.isReady()) return false;
+      nextProgram++;
     }
+    // Keep uniform discovery together while the GPU queue is clear. Spreading
+    // these reads across city draws made the driver drain the queue repeatedly.
+    for (const program of warming) if (live.has(program)) program.getUniforms();
     warming = null;
     ready = true;
     return true;
@@ -713,6 +731,10 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
           : Math.max(.5,Math.min(density,1920/Math.max(width,height)));
         gatherSize.set(Math.ceil(width*scale),Math.ceil(height*scale));
         if (resized || half.width!==gatherSize.x || half.height!==gatherSize.y) {
+          // resetHistory already invalidates the resolve shader on resize.
+          if (temporal && directDepthAxis(width, gatherSize.x) && directDepthAxis(height, gatherSize.y))
+            resolve.defines.DIRECT_DEPTH = 1;
+          else delete resolve.defines.DIRECT_DEPTH;
           half.setSize(gatherSize.x,gatherSize.y);
           renderer.setRenderTarget(half);
           if (!seen && !complete()) return false;

@@ -100,6 +100,48 @@ assert.equal(opens, 4, 'late response cannot start a second game loop');
   assert.equal(host.children[7].visible, true);
 }
 
+// The next paint can beat a throttled timer. A fence may still be busy
+// at that paint, so retry normally and run the game loop exactly once.
+{
+  const timers = new Set(), paints = new Set(), delays = [];
+  const keys = ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'];
+  const saved = keys.map(k => globalThis[k]);
+  let clock = 0, busy = true, draws = 0;
+  Object.assign(globalThis, {
+    performance: { now: () => clock },
+    setTimeout(fn, ms) { timers.add(fn); delays.push(ms); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
+    requestAnimationFrame(fn) { paints.add(fn); return fn; },
+    cancelAnimationFrame(fn) { paints.delete(fn); },
+  });
+  const run = queue => { const [fn] = queue; assert.ok(queue.delete(fn)); fn(); };
+  try {
+    const lead = gpuLead({ TIMEOUT_EXPIRED: 1, fenceSync: () => ({}), deleteSync() {}, clientWaitSync: () => +busy });
+    const resume = () => { if (!lead.later(resume)) draws++; };
+    lead.submitted(); lead.submitted(); resume();
+    clock = 8; run(paints);
+    assert.equal(draws, 0);
+    clock = 17; run(paints);
+    assert.equal(draws, 1);
+    assert.equal(timers.size + paints.size, 0);
+    lead.submitted(); resume();
+    busy = false; run(timers);
+    assert.equal(draws, 2);
+    assert.equal(timers.size + paints.size, 0);
+    // A paint that still finds a busy GPU can train the next timer.
+    busy = true; lead.submitted(); resume();
+    clock = 24; run(paints);
+    busy = false; clock = 26; run(timers);
+    busy = true; lead.submitted(); resume();
+    assert.deepEqual(delays.slice(-3), [2, 2, 4]);
+    busy = false; clock = 27; run(paints);
+    assert.equal(draws, 4);
+    assert.equal(timers.size + paints.size, 0);
+  } finally {
+    keys.forEach((k,i) => { if (saved[i] === undefined) delete globalThis[k]; else globalThis[k] = saved[i]; });
+  }
+}
+
 // Queue depth is separate from the startup gate. Always poll with a zero
 // timeout, allow the callback to proceed on a stuck fence and retire each once.
 {
