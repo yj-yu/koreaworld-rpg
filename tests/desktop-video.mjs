@@ -30,7 +30,8 @@ assert.equal(capturePlan(fast, 4, ready).choices[0].fps, 30);
 assert.equal(capturePlan(fast, 4, ready).fallback.height, 720);
 for (const fields of [{st:{fpsCap:30}}, {workMs:13}, {workMs:undefined}, {worldFrames:0},
   {renderer:{viewScale:.8}}, {streamer:{pendingUploads:1}}, {env:{quality:'low'}},
-  {desktopView:{samples:[60,60,60],sampleAt:10000}}, {desktopView:{...g.desktopView, sampleAt:1500}}]) {
+  {desktopView:{samples:[60,60,60],sampleAt:10000}}, {desktopView:{...g.desktopView, sampleAt:1500}},
+  {desktopView:{...g.desktopView,stallUntil:12000}}]) {
   assert.equal(capturePlan(fast, 12, captureLoad({...page, __game:{...g,...fields}})).choices[0].fps, 30);
 }
 assert.equal(capturePlan(fast, 8, captureLoad({...page, __koopLite:1})).choices[0].height, 720);

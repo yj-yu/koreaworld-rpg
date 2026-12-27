@@ -7,6 +7,7 @@ const { pathToFileURL } = require('node:url');
 const { desktopFiles } = require('./play.js');
 const { desktopPicture } = require('./picture.js');
 const { desktopDetail } = require('./detail.js');
+const { streetScript } = require('./street.js');
 const { desktopPanel } = require('./panel.js');
 const { videos } = require('./video.js');
 
@@ -73,6 +74,7 @@ ipcMain.handle('koop:files', async (e, what, arg) => {
     } else win.loadURL(GAME);
     return null;
   }
+  await files.prepareProgress();
   return { ...files.state(), app: 'desktop', playing };
 });
 // Opening the file manager during a trip must not navigate away from the
@@ -106,6 +108,7 @@ function open() {
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      additionalArguments: ['--koop-game=' + BASE],
       contextIsolation: true, nodeIntegration: false, sandbox: true,
       backgroundThrottling: false, spellcheck: false, v8CacheOptions: 'bypassHeatCheck',
     },
@@ -133,10 +136,15 @@ function open() {
     play.background();
     // Fixed app source only, no values from a URL or IPC. Import the same
     // module as ui/menu.js in Chromium, never in the privileged process.
-    contents.executeJavaScript(`import(new URL('lib/frame-guard.js', location.href).href)
-      .then(({frameGuard}) => {
-        if (typeof frameGuard === 'function') (${desktopPicture})(frameGuard, window, (${desktopDetail})(window, ${panel.detail}, ${panel.enough}));
-      })`)
+    const enough = panel.enough;
+    contents.executeJavaScript(`(() => {
+      let street;
+      try { street = ${streetScript(enough)}; } catch {}
+      return import(new URL('lib/frame-guard.js', location.href).href)
+        .then(({frameGuard}) => {
+          if (typeof frameGuard === 'function') (${desktopPicture})(frameGuard, window, (${desktopDetail})(window, ${panel.detail}, ${enough}), street);
+        });
+    })()`)
       .catch(error => { if (process.env.KOOP_LOG) console.warn('Desktop graphics:', error.message); });
   });
   // 메모리가 모자라 게임 화면이 죽으면 빈 창만 남았다. 다시 불러오면 게임이 있던 자리에서 잇는다(index.html의 koop.run).
@@ -157,14 +165,18 @@ ipcMain.on('koop:fullscreen', () => win && win.setFullScreen(!win.isFullScreen()
 ipcMain.on('koop:street', (event, shown) => {
   if (event.sender !== win?.webContents || event.senderFrame !== event.sender.mainFrame ||
       !event.senderFrame?.url.startsWith(BASE)) return;
-  if (shown === 'busy') play.busy();
+  if (shown === 'stall') play.stall();
+  else if (shown === 'busy') play.busy();
   else if (shown) play.shown(); else play.street();
 });
 
 const T = { ko: ['보기', '전체 화면', '다시 불러오기', '개발자 도구', '종료', '게임 파일...'], en: ['View', 'Toggle Full Screen', 'Reload', 'Developer Tools', 'Quit', 'Game Files...'] };
 app.whenReady().then(() => {
   const L = T[app.getLocale().startsWith('ko') ? 'ko' : 'en'];
-  recorder = videos(() => win, isGame, L === T.ko, active => play?.recording(active), () => play?.busy());
+  recorder = videos(() => win, isGame, L === T.ko, active => {
+    play?.recording(active);
+    if (win && !win.isDestroyed() && isGame(win.webContents.getURL())) win.webContents.send('koop:recording', active);
+  }, () => play?.busy());
   panel = desktopPanel(() => win, isGame, L === T.ko);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),

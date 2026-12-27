@@ -13,6 +13,20 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
   const time=(Number.isInteger(s?.day)?s.day:0)*24+hour;
   const weather=['rain','snow','fog'].includes(g.weather?.mode)?g.weather.mode:'other';
   let scheduled=0,sleeping=0;
+  // Read the reaction chosen by street-reacts.js, never a radius around
+  // the event. Its target, exact position and other witnesses stay here.
+  function witnessed(a) {
+    const r=a.re,e=r?.e;
+    if (!Number.isSafeInteger(e?.id) || e.id<1 || typeof e.kind!=='string' || !/^(blast|fire|danger|hit|crash|chase|pursuit|theft|land|pass|boom|shock)$/.test(e.kind) ||
+        !/^(watch|glance|duck|flee|calm|go|back|help|fetch|part)$/.test(r.ph) ||
+        r.ph==='glance' && !(r.t>=r.wait)) return;
+    // Intending to help or call is different from actually doing it.
+    const role=r.ph==='help' && e.kind==='hit' && r.told && r.down>.8 ? 'help' :
+      r.ph==='watch' && (r.act2||r.act)==='call' && r.told ? 'call' :
+      r.ph==='duck' && r.pose==='duck' ? 'duck' :
+      r.ph==='flee' && Math.hypot(a.x-r.x0,a.z-r.z0)>.7 ? 'away' : '';
+    return {event:e.id,kind:e.kind,role};
+  }
   // A short look ahead is a presentation cue. The running game chooses
   // where to go, the meal, the work shift, and every relationship.
   function school(n) {
@@ -55,23 +69,65 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
     if (!Number.isFinite(d) || d>160*160) continue;
     const activity=a.activity==='home_rest'?'home':a.activity==='commute_transit'?'transit':
       a.activity==='work_focus'?(school(n)?'school':'work'):'out';
-    visible.set(id,{id,d,activity,waiting:!!a.xg,n});
+    const incident=witnessed(a);
+    // In a crowd keep the current conversation partner in the sample.
+    const priority=id===g.npc.talkingTo?-2:incident?-1:0;
+    visible.set(id,{id,d,priority,activity,waiting:!!a.xg,n,incident,a});
   }
-  const people=[];
-  for (const {id,activity,waiting,n} of [...visible.values()].sort((a,b)=>a.d-b.d).slice(0,limit)) {
+  const people=[], actions=[];
+  for (const {id,activity,waiting,n,incident,a} of [...visible.values()].sort((a,b)=>a.priority-b.priority||a.d-b.d)) {
+    if (people.length>=limit) break;
     const cue=observe(n,activity);
     if (cue==='asleep') {sleeping++;continue;}
-    people.push({id,activity,waiting,...(cue && {cue})});
+    if (incident?.role==='call' || incident?.role==='help') actions.push(a);
+    people.push({id,activity,waiting,...(cue && {cue}),...(incident && {incident})});
+  }
+  // A witness can answer about another person's actions only when both
+  // reacted to the same incident at the same time. Check the observer's
+  // forward view and deck here. Only two yes/no observations leave the scene.
+  // Check the game's building outlines only for otherwise visible pairs.
+  // Keep street fixtures out. Bound probes even at a crowded incident and
+  // withhold the extra account if the budget runs out.
+  const coll=g.streamer?.collider, point={x:0,z:0};
+  let checks=Math.min(96,limit*3);
+  function clear(a,x,z,d) {
+    if (typeof coll?.hits!=='function') return true;
+    const n=Math.ceil(Math.sqrt(d)/.8);
+    if (n>checks) return false;
+    for (let i=0;i<n;i++) {
+      const k=(i+.5)/n;
+      point.x=a.x+k*x; point.z=a.z+k*z;
+      checks--;
+      if (coll.hits(point,.4,null)) return false;
+    }
+    return true;
+  }
+  if (actions.length) for (const {id,incident} of people) {
+    if (!incident) continue;
+    const {a}=visible.get(id);
+    if (a.re.ph!=='watch' || !Number.isFinite(a.yaw)) continue;
+    const fx=Math.sin(a.yaw),fz=Math.cos(a.yaw);
+    for (const other of actions) {
+      if (other===a || other.re.e!==a.re.e || Math.abs(a.y-other.y)>1.65) continue;
+      const x=other.x-a.x,z=other.z-a.z,d=x*x+z*z,dot=x*fx+z*fz;
+      if (d>36 || dot<=0 || dot*dot<.25*d) continue;
+      const key=other.re.pose==='call'?'sawCall':other.re.pose==='squat'?'sawHelp':null;
+      if (key && !incident[key] && clear(a,x,z,d)) incident[key]=true;
+    }
   }
   const ids=new Set(people.map(r=>r.id));
   const encounters=[];
   for (const row of (s?.so?.log??g.npc.encounters)?.slice(-128)??[]) {
     if (!Array.isArray(row)) continue;
-    const [stamp,,a,,b,,kind]=row;
+    const [stamp,at,a,,b,,kind]=row;
     if ((!ids.has(a) && !ids.has(b)) || a===me || b===me || a===b ||
         typeof stamp!=='string' || typeof a!=='string' || typeof b!=='string' ||
         a.length>160 || b.length>160 || !/^(fam|cow|sch|nb)(_walk)?$/.test(kind)) continue;
-    encounters.push({stamp:stamp.slice(0,32),a,b,kind});
+    // The social log may still hold a meeting that predates this sample.
+    // Its second column is the game's local hour rounded to 0.01 h.
+    const hourAt=typeof at==='string' && /^\d{1,2}\.\d{2}$/.test(at)?Number(at):NaN;
+    const age=hourAt<=24?Math.max(0,hour-hourAt+(hourAt>hour+.0051?24:0)):0;
+    if (age<2) encounters.push({stamp:stamp.slice(0,32),a,b,kind,age});
   }
   return {people,encounters,weather,time,scheduled,sleeping};
 }
@@ -92,6 +148,8 @@ export function showMinds(rows) {
   const g=globalThis.__game,me=g?.residentBody?.person?.uuid??g?.npc?.life?.n?.uuid;
   const ids=new Set();
   for (const list of [g?.npc?.active,g?.npc?.crowd]) for(const a of list??[]) {
+    const p=g?.st?.pos;
+    if (p && a && !((a.x-p.x)**2+(a.y-p.y)**2+(a.z-p.z)**2<=160*160)) continue;
     if (a?.npc && !a.ab && !(a.kdT>0) && a.npc.uuid!==me) ids.add(a.npc.uuid);
   }
   for(const row of rows) {

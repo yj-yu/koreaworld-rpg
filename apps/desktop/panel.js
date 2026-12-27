@@ -1,7 +1,7 @@
 // This window and its bridge are installed files. A page served by the
 // game can supply scene descriptions, never install or start a model.
 const { app, BrowserWindow, ipcMain } = require('electron');
-const { existsSync, readFileSync } = require('node:fs');
+const { readFileSync } = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
@@ -9,8 +9,7 @@ const { pathToFileURL } = require('node:url');
 const { localAi } = require('./local-ai.js');
 const file = path.join(__dirname, 'pc.html');
 const url = pathToFileURL(file).href;
-const shared = path.join(__dirname, 'world', 'mind-scene.mjs');
-const { sense } = require(existsSync(shared) ? shared : '../../tools/pc/world/mind-scene.mjs');
+const { sense } = require('./street.js');
 
 // Runs in the unprivileged game page. Do not read player identity, chat
 // logs, coordinates or saves. NPC text is additional, with no game effects.
@@ -40,13 +39,16 @@ async function scene(observe) {
       // Ask the existing PC observer for a single cue, never the resident's
       // itinerary, address or contacts. A missing calendar on an old game
       // build still leaves the original dialogue available.
-      const calendar = {};
-      if (person.plan?.length) {
+      const calendar = window.__koopDetail?.calendar || {};
+      if (person.plan?.length && !calendar.planAt) {
         const parts = await Promise.all(['daily-life','core','npc-story','work-day'].map(n => load('npc/' + n + '.js')));
         Object.assign(calendar, ...parts);
       }
       const row = observe(1, calendar, { npc:{ active:[nearby] }, st:{pos}, hour:h ?? hour }, null)?.people[0];
-      if (row) result.cue = row.waiting ? 'wait' : row.cue || row.activity;
+      if (row) {
+        const memory = window.__koopDetail?.minds?.get(id);
+        result.cue = memory?.cue || (row.waiting ? 'wait' : row.cue || row.activity);
+      }
     } catch {}
   }
   return result;
@@ -90,12 +92,20 @@ function desktopPanel(game, isGame, ko) {
         rest:'곧 집에서 쉴 예정입니다.', hungry:'조금 배가 고픕니다.', tired:'지금 피곤합니다.', talk:'누군가와 이야기하고 싶습니다.',
         break:'잠깐 쉬고 싶습니다.', wait:'길을 건너려고 기다립니다.', home:'집에서 쉽니다.', transit:'지금 이동 중입니다.',
         work:'지금 근무 중입니다.', school:'공부 중입니다.',
+        nb:'조금 전에 이웃을 만났습니다.', fam:'조금 전에 가족을 만났습니다.',
+        cow:'조금 전에 직장 동료를 만났습니다.', sch:'조금 전에 학교 친구를 만났습니다.',
+        rain:'비가 오니 미끄러운 길을 조심하고 있습니다.', snow:'눈길을 조심하고 있습니다.',
+        fog:'안개 때문에 앞이 잘 보이지 않습니다.', witness:'거리에서 겪은 일로 아직 놀란 상태입니다. 세부 내용은 추측하지 마세요.',
       };
       const cues = ko ? thoughts : {
         meal:'A meal is coming up.', shift:'Your shift is about to start.', class:'Class starts soon.', leave:'You need to leave soon.',
         rest:'You will rest at home soon.', hungry:'You feel hungry.', tired:'You feel tired.', talk:'You want company.',
         break:'You could use a break.', wait:'You are waiting to cross.', home:'You are resting at home.', transit:'You are in transit.',
         work:'You are at work.', school:'You are studying.',
+        nb:'You just saw a neighbour.', fam:'You just saw family.',
+        cow:'You just met a coworker.', sch:'You just met a schoolmate.',
+        rain:'You are watching your step in the rain.', snow:'You are watching your step in the snow.',
+        fog:'Visibility is poor in the fog.', witness:'A recent street incident startled you. Do not invent details.',
       };
       const cue = Object.hasOwn(cues, s.cue) ? ' ' + cues[s.cue] : '';
       const user = { role:'user', content:input.trim() };

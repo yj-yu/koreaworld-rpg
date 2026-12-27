@@ -42,7 +42,7 @@ function desktopDetail(page, enabled, enoughMemory) {
     }
     if (!info.active) {
       info.reason = 'waiting';
-      stable = now >= next && fps >= 54 && work < 8 && !s.pendingUploads ? stable + 1 : 0;
+      stable = now >= next && !(now < info.stallUntil) && fps >= 54 && work < 8 && !s.pendingUploads ? stable + 1 : 0;
       if (stable < 10 || s.circle.base) return;
       const { nearR, midR, evictR, cap } = s.circle;
       if (![nearR, midR, evictR, cap].every(n => n > 0)) return;

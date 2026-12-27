@@ -1,10 +1,33 @@
 // Runs in the game's main world with no Electron or Node capabilities.
 // Use the same frame guard as the current game, including its CPU test,
 // frame cap, 30 Hz detection and backoff after an unsuccessful recovery.
-function desktopPicture(frameGuard, page, detail) {
+function desktopPicture(frameGuard, page, detail, street) {
   const { document } = page;
   let renderer, guard, previous, unbind, busy = 0;
   const cover = document.getElementById('loading');
+  // A fast average can hide clusters of long frames. Chromium delivers
+  // only actual stalls here. No second animation loop or frame polling.
+  let observer, lastStall = -Infinity, lastNotice = -Infinity;
+  if (page.PerformanceObserver?.supportedEntryTypes?.includes('long-animation-frame')) {
+    observer = new page.PerformanceObserver(list => {
+      const g = page.__game, info = g?.desktopView;
+      if (!info || document.hidden || !previous || page.__loopHook || g.worldFrames < 30 ||
+          cover && cover.style.display !== 'none') return;
+      const now = page.performance.now();
+      for (const frame of list.getEntries()) {
+        const end = frame.startTime + frame.duration;
+        if (now - end > 1500 || end <= lastStall) continue;
+        const clustered = end - lastStall < 1500;
+        lastStall = end;
+        if (!clustered && frame.duration < 150) continue;
+        info.stallUntil = now + 3500;
+        if (now - lastNotice < 4000) continue;
+        lastNotice = now;
+        page.dispatchEvent(new page.Event('koop:stall'));
+      }
+    });
+    observer.observe({ type:'long-animation-frame' });
+  }
 
   // The distant shadow already snaps in light space (far-shadow.js).
   // Rounding the near target along X, Y and Z leaves a fractional texel
@@ -93,6 +116,7 @@ function desktopPicture(frameGuard, page, detail) {
       reset();
       previous = null;
       detail?.release();
+      street?.pause();
       unbind?.();
       renderer = r;
       unbind = r?.isWebGLRenderer && !r.ownsPace ? steadySun(g) : null;
@@ -103,6 +127,7 @@ function desktopPicture(frameGuard, page, detail) {
     if (document.hidden || page.__loopHook || !g.worldFrames || cover && cover.style.display !== 'none') {
       previous = null;
       detail?.release();
+      street?.pause();
       guard?.sample(0, 0);
       busy = 0;
       return;
@@ -118,6 +143,7 @@ function desktopPicture(frameGuard, page, detail) {
       guard.sample(fps, g.workMs || 0, cap);
     }
     detail?.update(g, fps, g.workMs || 0);
+    street?.update(g);
     // During sustained pressure let only one pack request through.
     // Real requests for the current street never wait on this signal.
     const held = fps >= 28.5 && fps <= 31.5 && (g.workMs || 0) < 16;
@@ -127,6 +153,7 @@ function desktopPicture(frameGuard, page, detail) {
   const timer = page.setInterval(sample, 1000);
   page.addEventListener('pagehide', () => {
     page.clearInterval(timer);
+    observer?.disconnect();
     reset();
     detail?.release();
     unbind?.();

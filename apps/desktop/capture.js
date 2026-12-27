@@ -10,7 +10,7 @@ function captureLoad(page = globalThis) {
   const last = samples.slice(-2), work = g.workMs;
   if (last.every(n => n < 21)) return 'slow';
   if (low || last.every(n => n < 28)) return 'low';
-  if (g.st?.fpsCap || work > 12 || last.every(n => n < 52) ||
+  if (page.performance.now() < d.stallUntil || g.st?.fpsCap || work > 12 || last.every(n => n < 52) ||
       (g.renderer?.viewScale ?? 1) < .99 || g.frameGuard?.steps?.length) return 'busy';
   if (samples.length >= 4 && samples.slice(-4).every(n => n >= 57) &&
       work > 0 && work < 10 && !g.streamer?.pendingUploads) return 'fast';

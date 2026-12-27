@@ -61,11 +61,65 @@ async function readList(text) {
   }
 }
 
+// Defer the reverse index until a download or a visit to Game Files.
+// The first frame and local entry requests never wait for these counts.
+// One stored hash can stand for multiple paths and regions.
+function progress(have, files) {
+  const index = new Map(), packs = [];
+  const cursor = files.values();
+  let ready = false;
+  function adjust(file, delta) {
+    const pack = packs[file.pack] ??= { haveFiles:0, haveBytes:0 };
+    pack.haveFiles += delta;
+    pack.haveBytes += file.size * delta;
+  }
+  function add(file) {
+    const prev = index.get(file.hash);
+    if (!prev) index.set(file.hash, file);
+    else if (Array.isArray(prev)) prev.push(file);
+    else index.set(file.hash, [prev, file]);
+    if (have.has(file.hash)) adjust(file, 1);
+  }
+  function update(hash, delta) {
+    const entry = index.get(hash);
+    if (Array.isArray(entry)) for (const file of entry) adjust(file, delta);
+    else if (entry) adjust(entry, delta);
+  }
+  function advance(until = Infinity) {
+    if (ready) return true;
+    do {
+      for (let i = 0; i < 256; i++) {
+        const next = cursor.next();
+        if (next.done) return ready = true;
+        add(next.value);
+      }
+    } while (performance.now() < until);
+    return false;
+  }
+  return { advance, update, packs, index };
+}
+
 // get(address) -> { status, bytes }, throws without a network.
 function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
   const store = path.join(dir, 'store'), listFile = path.join(dir, 'list.txt'), wantFile = path.join(dir, 'packs.json');
   const have = new Set(), busy = new Map();
   let list = null, want = null, live = '', asked = 0, asking = null, run = null, error = '', loaded = 0;
+  let current;
+  function stored(hash, present) {
+    if (have.has(hash) === present) return;
+    if (present) have.add(hash); else have.delete(hash);
+    current?.update(hash, present ? 1 : -1);
+  }
+  function installList(data) {
+    list = data;
+    current = progress(have, data.files);
+  }
+  async function prepareProgress() {
+    // A concurrent request resumes the same cursor. If the catalog is
+    // replaced during a yield the next slice starts on its replacement.
+    while (current && !current.advance(performance.now() + 2))
+      await new Promise(resolve => setImmediate(resolve));
+  }
   const where = hash => path.join(store, hash.slice(0, 2), hash);
   const aside = file => file + '.' + process.pid + '.' + (asked++) + '.part';
   const writing = new Set();
@@ -86,7 +140,7 @@ function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
   // Only the small selection decides which window opens. Read the catalog
   // while Chromium starts. A page can use its files before the count ends.
   try { want = new Set(JSON.parse(fs.readFileSync(wantFile, 'utf8'))); } catch { want = null; }
-  const catalog = fs.promises.readFile(listFile, 'utf8').then(readList).then(data => { list = data; }).catch(() => {});
+  const catalog = fs.promises.readFile(listFile, 'utf8').then(readList).then(installList).catch(() => {});
   let counted = false, nextDir = 0;
   async function count() {
     while (nextDir < 256) {
@@ -98,7 +152,7 @@ function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
         continue;
       }
       for (const name of names) {
-        if (/^[a-f0-9]{20}$/.test(name)) have.add(name);
+        if (/^[a-f0-9]{20}$/.test(name)) stored(name, true);
         else if (/^[a-f0-9]{20}\.\d+(?:\.\d+)?\.part$/.test(name)) {
           const part = path.join(d, name);
           if (!writing.has(part)) await fs.promises.rm(part, { force: true }).catch(() => {});
@@ -123,7 +177,8 @@ function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
         if (r.status !== 200) return;
         const next = await readList(r.bytes.toString());
         if (next.build !== live) return; // the site is just changing over
-        list = next; await write(listFile, r.bytes);
+        installList(next);
+        await write(listFile, r.bytes);
         log('list', live);
       } catch (e) { live = ''; await ready; log('offline', String(e)); }
     })().finally(() => { asking = null; last = performance.now(); });
@@ -139,7 +194,7 @@ function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
         r.fits = r.bytes.length === file.size && digest(r.bytes) === file.hash;
         if (r.fits) {
           loaded += r.bytes.length;
-          try { await write(where(file.hash), r.bytes); have.add(file.hash); } catch (e) { error = e.code === 'ENOSPC' ? 'space' : 'disk'; }
+          try { await write(where(file.hash), r.bytes); stored(file.hash, true); } catch (e) { error = e.code === 'ENOSPC' ? 'space' : 'disk'; }
         }
         return r;
       })().finally(() => busy.delete(file.hash));
@@ -156,13 +211,13 @@ function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
     if (reading.has(file.hash)) return reading.get(file.hash);
     const p = fs.promises.readFile(where(file.hash)).then(bytes => {
       if (bytes.length !== file.size || file.path === 'index.html' && digest(bytes) !== file.hash) {
-        have.delete(file.hash);
+        stored(file.hash, false);
         return;
       }
-      have.add(file.hash);
+      stored(file.hash, true);
       memory?.put(file.hash, bytes);
       return bytes;
-    }).catch(() => { have.delete(file.hash); }).finally(() => reading.delete(file.hash));
+    }).catch(() => { stored(file.hash, false); }).finally(() => reading.delete(file.hash));
     reading.set(file.hash, p);
     return p;
   }
@@ -205,21 +260,43 @@ function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
   }
 
   const wanted = p => want ? want.has('*') || want.has(p.id) : p.first;
-  const missing = () => list && want ? [...list.files.values()].filter(f => wanted(list.packs[f.pack]) && !have.has(f.hash)) : [];
+  const complete = () => !list || !want || list.packs.every((p, i) =>
+    !wanted(p) || p.files === (current.packs[i]?.haveFiles ?? 0));
+  // Pull from a shared cursor only after the foreground gate opens.
+  // A sparse update may have just one missing file near the end of the
+  // catalog. Bound each lane's search and yield even in that case.
+  function takeFile(job) {
+    for (let i = 0; i < 128; i++) {
+      const item = job.todo.next();
+      if (item.done) { job.todo = null; return; }
+      const file = item.value;
+      if (wanted(list.packs[file.pack]) && !have.has(file.hash)) return file;
+    }
+  }
   // Brings the ticked packs up to date. Stops at a full disk or when the network is gone, and goes on where it was.
   function sync(lanes = 16) {
     if (run) { run.lanes = lanes; return run.done; }
-    const job = run = { stop: false, lanes, at: 0, todo: [] };
+    const job = run = { stop: false, lanes, todo: null };
     error = '';
     job.done = (async () => {
       await Promise.all([ready, refresh()]);
-      job.todo = missing(); let bad = 0, n = 0;
+      if (!list || !want || job.stop) return;
+      await prepareProgress();
+      if (job.stop) return;
+      const version = list;
+      job.todo = complete() ? null : version.files.values();
+      let bad = 0, n = 0;
+      const ended = () => job.stop || error || !job.todo || version !== list;
       const lane = async (_, index) => {
         for (n++; ; ) {
-          if (job.stop || error || job.at >= job.todo.length || n > job.lanes) { n--; return; }
-          if (waitForPlay) await waitForPlay(() => job.stop || error, index);
-          if (job.stop || error || job.at >= job.todo.length || n > job.lanes) { n--; return; }
-          const file = job.todo[job.at++]; if (have.has(file.hash)) continue;
+          if (ended() || n > job.lanes) { n--; return; }
+          if (waitForPlay) await waitForPlay(ended, index);
+          if (ended() || n > job.lanes) { n--; return; }
+          const file = takeFile(job);
+          if (!file) {
+            if (job.todo) await new Promise(resolve => setImmediate(resolve));
+            continue;
+          }
           for (let i = 1; !job.stop && !error; i++) {
             try {
               const r = await load(file);
@@ -234,8 +311,8 @@ function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
           }
         }
       };
-      await Promise.all(Array.from({ length: Math.min(job.lanes, job.todo.length) }, lane));
-      if (!job.stop && !error && list && live === list.build && !missing().length) await sweep();
+      if (job.todo) await Promise.all(Array.from({ length: Math.min(job.lanes, version.files.size) }, lane));
+      if (!job.stop && !error && version === list && live === list.build && complete()) await sweep();
     })().catch(e => { error = 'disk'; log(String(e)); }).finally(() => { run = null; });
     return job.done;
   }
@@ -243,9 +320,14 @@ function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
 
   // Drops what no version needs any more, and the packs that were given back (except where another pack has the same file).
   async function sweep(gone = '') {
-    const keep = new Set(); for (const f of list.files.values()) if (list.packs[f.pack].id !== gone) keep.add(f.hash);
-    for (const hash of [...have]) if (!keep.has(hash) && !busy.has(hash)) {
-      have.delete(hash);
+    const version = list, keep = f => version.packs[f.pack].id !== gone;
+    let i = 0;
+    for (const hash of have) {
+      if (++i % 1024 === 0) await new Promise(resolve => setImmediate(resolve));
+      if (list !== version) return;
+      const file = current.index.get(hash);
+      if (busy.has(hash) || file && (!gone || (Array.isArray(file) ? file.some(keep) : keep(file)))) continue;
+      stored(hash, false);
       memory?.drop(hash);
       await fs.promises.rm(where(hash), { force: true });
     }
@@ -258,10 +340,7 @@ function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
     await choose(['*', ...list.packs.map(p => p.id)]);
     // Expanding a download must not hold the Play button behind a slow
     // request already on the wire. Existing workers share the new queue.
-    if (run && !run.stop) {
-      run.todo = missing();
-      run.at = 0;
-    }
+    if (run && !run.stop) run.todo = list.files.values();
   }
   async function remove(id) {
     await Promise.all([ready, pause()]);
@@ -270,16 +349,19 @@ function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
       want.delete(id);
       await choose(want);
     }
-    if (list) await sweep(id);
+    if (list) {
+      await prepareProgress();
+      await sweep(id);
+    }
   }
 
   function state() {
-    const packs = (list?.packs || []).map(p => ({ ...p, want: wanted(p), haveFiles: 0, haveBytes: 0 }));
-    if (list) for (const f of list.files.values()) if (have.has(f.hash)) { packs[f.pack].haveFiles++; packs[f.pack].haveBytes += f.size; }
+    current?.advance();
+    const packs = (list?.packs || []).map((p, i) => ({ ...p, want:wanted(p), haveFiles:0, haveBytes:0, ...current.packs[i] }));
     let free = 0; try { const s = fs.statfsSync(dir); free = s.bavail * s.bsize; } catch {}
     return { ready: !!list, build: list?.build || '', online: !!live, chosen: !!want, running: !!run, error, loaded, free, packs };
   }
-  return { ready, home, keepHome, refresh, answer, sync, pause, choose, country, remove, state,
+  return { ready, home, keepHome, refresh, answer, sync, pause, choose, country, remove, state, prepareProgress,
     get chosen() { return !!want; }, get running() { return !!run; }, get list() { return list; } };
 }
 

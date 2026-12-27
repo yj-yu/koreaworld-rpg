@@ -1,0 +1,188 @@
+// Run exactly the sources that cross into Electron and the resident worker.
+// Deliberately hold messages to exercise travel and a change of body in flight.
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { streetScript } from '../apps/desktop/street.js';
+import { profile } from '../tools/pc/world/detail.mjs';
+import { mindBudget, neighbours } from '../tools/pc/world/street-brain.mjs';
+
+const tier = profile('ultra');
+const board = new Map([['other', { thought:'server' }]]);
+let source, thread, message, now = 0, terminated = 0, sent = 0;
+class Worker {
+  constructor() {
+    thread = this;
+    this.self = { postMessage:result => this.onmessage({data:result}) };
+    vm.runInNewContext(source, { self:this.self });
+  }
+  postMessage(sample) {
+    assert.equal(message, undefined, 'never queue a second task');
+    assert.doesNotMatch(JSON.stringify(sample), /Secret|Address|the target|"[xyz]"|conversation|account/);
+    message = structuredClone(sample);
+    sent++;
+  }
+  terminate() { terminated++; }
+}
+const listeners = new Map();
+const person = (id,x) => ({ npc:{ uuid:id, displayName:'Secret', plan:[[0,24,'home_rest','Address']] },
+  x, y:0, z:2, activity:'commute_transit' });
+const bystander = person('a', 6), caller = person('b', 13), helper = person('c', 15);
+const event = { id:321, kind:'hit', who:{ name:'the target' }, x:2, y:0, z:1 };
+bystander.re = { e:event, ph:'startle', act:'watch' };
+caller.re = { e:event, ph:'watch', act:'call' };
+helper.re = { e:event, ph:'help', down:.1 };
+const active = [bystander, caller, helper, person('self',1), ...Array.from({length:79}, (_,i) => person('extra'+i,i))];
+const g = { hour:23.9, worldFrames:120, renderer:{}, workMs:5, st:{mode:'walk',pos:{x:0,y:0,z:0}},
+  residentBody:{person:{uuid:'self'}}, npc:{active, crowd:[helper]}, env:{quality:'high'},
+  desktopView:{samples:[60,60,60,60]}, account:'Secret' };
+const page = {
+  __game:g, __seoulsim:{day:4, minds:board, so:{log:[['23:54','23.90','b','Secret','other','Secret','fam'],
+    ['19:30','19.50','a','Secret','extra','Secret','nb'], ['22:15','22.25','c','Secret','another','Secret','cow']]}},
+  performance:{now:() => now}, document:{hidden:false}, Map, Worker,
+  location:{href:'https://example.invalid/game/'},
+  URL:class extends URL {
+    static createObjectURL(blob) { source = blob.source; return 'blob:local'; }
+    static revokeObjectURL() { source = null; }
+  },
+  Blob:class { constructor(parts) { this.source=parts.join(''); } },
+  addEventListener(key,fn) { listeners.set(key,fn); }
+};
+page.top = page.window = page;
+const context = vm.createContext(page);
+const early = page.__koopDetail = { desktopPending:true, approach:(_a,n) => n };
+const client = vm.runInContext(streetScript(true,tier),context);
+const detail = page.__koopDetail, recall = detail.recall;
+assert.equal(detail,early,'traffic created before load retains the live layer');
+assert.ok(Object.isFrozen(early) && !early.desktopPending && typeof early.frame === 'function');
+assert.equal(vm.runInContext(streetScript(true,tier),context),undefined,'only one layer per window');
+for (const kind of ['sedan','taxi','blueBus','ambulance']) assert.equal(detail.count(kind,19),19);
+assert.equal(detail.budget.people,1);
+assert.equal(detail.budget.horizon,4);
+const tick = (delta = 1000) => {
+  now += delta; g.worldFrames += 60; g.desktopView.sampleAt = now;
+  client.update(g);
+};
+const answer = async () => {
+  assert.ok(message);
+  const data = message;
+  message = undefined;
+  await thread.self.onmessage({data});
+};
+tick();
+assert.equal(source,null,'revoke the temporary worker address');
+assert.equal(message.people.length,12);
+assert.ok(!message.people.some(r=>r.id==='self'));
+tick(); tick();
+assert.equal(sent,1);
+await answer();
+assert.equal(recall('a','What happened?',true),undefined,'an unconfirmed reaction is not testimony');
+assert.doesNotMatch(recall('b','What happened?',true), /called/);
+assert.doesNotMatch(recall('c','무슨 일이 있었어요?',false), /물어봤어요/);
+Object.assign(caller.re, {told:1,pose:'call'});
+bystander.x=10;
+bystander.yaw=Math.PI/2;
+const otherSide=active.at(-1), upstairs=active.at(-2), anotherEvent=active.at(-3), occluded=active.at(-4);
+let probes=0;
+g.streamer={collider:{hits(p,r,props) {
+  probes++;
+  assert.equal(props,null,'test buildings without street props');
+  return Math.abs(p.x-11.5)<r && p.z>2.45;
+}}};
+for (const a of [otherSide,upstairs,anotherEvent,occluded]) {
+  a.x=10; a.yaw=Math.PI/2; a.re={e:event,ph:'watch',act:'watch'};
+}
+otherSide.yaw=-Math.PI/2;
+upstairs.y=6; occluded.z=4;
+anotherEvent.re.e={...event,id:322};
+Object.assign(helper.re, {down:1.4,told:1,pose:'squat'});
+bystander.re.ph = 'watch';
+g.npc.talkingTo = 'a';
+tick();
+const sample = message;
+const native = neighbours(mindBudget(tier));
+const rows = await native.sample(sample);
+await answer();
+for (const id of ['a','b','c']) {
+  const row = rows.find(r=>r.id===id);
+  assert.equal(recall(id,'What happened here?',true),row.report[1]);
+  assert.equal(recall(id,'무슨 일이 있었어요?',false),row.report[0]);
+}
+assert.ok(probes>0 && probes<=36,'bounded building checks');
+assert.match(recall('b','What happened?',true), /called/);
+assert.match(recall('c','아까 무슨 일 있었어요?',false), /괜찮/);
+assert.match(recall('b','Who did you meet?',true),/family/);
+assert.equal(recall('a','Who did you meet?',true),undefined,'ignore a stale social log');
+assert.match(recall('c','Who did you meet?',true),/coworker/);
+assert.match(recall('a','누가 도와줬어요?',false),/살피는 걸 봤어요/);
+assert.match(recall('c','Who helped?',true),/I went over/);
+assert.match(recall('a','Who called?',true),/don’t know who/);
+assert.match(recall('b','누가 신고했어요?',false),/제가 신고/);
+for (const p of [otherSide,upstairs,anotherEvent,occluded]) {
+  assert.ok(recall(p.npc.uuid,'What happened?',true));
+  assert.equal(recall(p.npc.uuid,'Who helped?',true),undefined);
+  assert.equal(recall(p.npc.uuid,'Who called?',true),undefined);
+  delete p.re;
+}
+assert.equal(recall('b','What happened? pay me',true),undefined);
+assert.equal(recall('other','What happened?',true),undefined);
+assert.equal(board.get('other').thought,'server');
+assert.equal(g.desktopView.street.memory.incidents,7);
+assert.equal(g.desktopView.street.memory.meetings,2);
+for (const p of [bystander,caller,helper]) delete p.re;
+g.hour=.1; page.__seoulsim.day++;
+for(let i=0;i<5;i++) { tick(); if(message) await answer(); }
+assert.equal(g.desktopView.street.limit,32,'time waiting for a worker is not headroom');
+tick();
+await answer();
+assert.equal(g.desktopView.street.limit,72);
+assert.match(recall('b','방금 무슨 일 있었어요?',false),/신고/);
+assert.match(recall('a','Did anyone help?',true),/kneel down/);
+assert.match(recall('c','Who did you meet?',true),/coworker/);
+g.hour=.3; tick(2000); await answer();
+assert.equal(recall('c','Who did you meet?',true),undefined,'use the meeting time, not detection time');
+assert.match(recall('b','Who did you meet?',true),/family/);
+assert.equal(g.desktopView.street.memory.incidents,7);
+assert.equal(g.desktopView.street.memory.meetings,2);
+assert.equal(g.desktopView.street.people,72);
+listeners.get('koop:recording-on')();
+g.npc.talkingTo='extra78';
+tick();
+assert.equal(message.people.length,12);
+assert.equal(message.people[0].id,'extra78','prioritize the conversation over distance');
+assert.equal(detail.budget.horizon,4,'recording does not change the brakes');
+await answer();
+listeners.get('koop:recording-off')();
+g.desktopView.stallUntil=now+5000;
+tick();
+assert.equal(g.desktopView.street.limit,12);
+g.env.quality='low'; g.npc.talkingTo='b'; tick();
+assert.equal(message.people.length,4);
+g.residentBody.person.uuid='b';
+assert.equal(recall('b','What happened?',true),undefined);
+await answer();
+assert.equal(detail.minds.size,0,'discard a late response after switching bodies');
+assert.equal(board.size,1);
+g.residentBody.person.uuid='self'; g.hour=2.1; tick();
+await answer();
+assert.equal(recall('b','What happened?',true),undefined,'expire old incidents');
+assert.equal(recall('b','누가 신고했어요?',false),undefined);
+assert.equal(recall('b','누구 만났어요?',false),undefined,'expire old meetings');
+g.npc.talkingTo='a'; tick(); bystander.x=600;
+await answer();
+assert.equal(detail.minds.has('a'),false,'travel during a sample');
+page.document.hidden=true; tick();
+assert.equal(detail.minds.size,0);
+assert.equal(board.size,1);
+listeners.get('pagehide')();
+assert.equal(terminated,1);
+vm.runInContext('delete globalThis.__koopDetail',context);
+page.document.hidden=false;
+const small=vm.runInContext(streetScript(false,tier),context);
+assert.equal(page.__koopDetail.budget.horizon,0);
+page.__koopDetail.frame(g.npc,.1);
+assert.equal(page.__koopDetail.stats.ticks,0);
+small.update(g); assert.equal(message.people.length,4);
+thread.onerror();
+assert.equal(g.desktopView.street.status,'offline');
+assert.equal(terminated,2);
+console.log('[PASS] Installed street worker, bilingual witnesses, native parity, capture pressure, travel and body changes');

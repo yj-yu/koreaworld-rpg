@@ -15,7 +15,7 @@ const ok = new AbortController().signal;
 const get = (fetcher, signal = ok) => download(fetcher, file, spec, signal, n => progress.push(n));
 const response = (body, range) => new Response(body, range ? { status:206, headers:{'content-range':range} } : {});
 const exists = name => fs.stat(name).then(() => true, () => false);
-// The desktop reads only the citizen in front of the player. Their actual
+// The F8 prompt reads only the citizen in front of the player. Their actual
 // plan and needs stay in the game, as they do in the paired PC observer.
 const actor = { x:0, y:0, z:1, npc:{ uuid:'local', displayName:'private', plan:[[0,24,'work_focus']] } };
 const local = { st:{pos:{x:0,y:0,z:0}}, npc:{ active:[actor] }, hour:11.9 };

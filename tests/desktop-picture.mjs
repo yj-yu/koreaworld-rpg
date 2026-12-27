@@ -4,7 +4,13 @@ import { frameGuard } from '../public/lib/frame-guard.js';
 import { desktopPicture } from '../apps/desktop/picture.js';
 import { desktopDetail } from '../apps/desktop/detail.js';
 
-let time = 0, sample, close, busy = 0;
+let time = 0, sample, close, busy = 0, stalls = 0, observed, disconnected;
+class PerformanceObserver {
+  static supportedEntryTypes = ['long-animation-frame'];
+  constructor(callback) { observed = callback; }
+  observe(options) { assert.deepEqual(options, { type:'long-animation-frame' }); }
+  disconnect() { disconnected = true; }
+}
 const renderer = { isWebGLRenderer:true, viewScale:1, worldPass:true, getPixelRatio:() => 1 };
 const sun = new DirectionalLight(), camera = sun.shadow.camera;
 sun.castShadow = true;
@@ -21,7 +27,7 @@ function original() { calls++; }
 const page = { __game:g, __koopStill:{ update:original }, document:{ getElementById:() => cover },
   performance:{ now:() => time }, setInterval(fn, ms) { assert.equal(ms, 1000); sample = fn; },
   clearInterval() {}, addEventListener(name, fn) { if (name === 'pagehide') close = fn; },
-  Event, dispatchEvent(e) { if (e.type === 'koop:busy') busy++; } };
+  Event, PerformanceObserver, dispatchEvent(e) { if (e.type === 'koop:busy') busy++; if (e.type === 'koop:stall') stalls++; } };
 desktopPicture(frameGuard, page);
 function step(n, fps, work = 5) {
   for (let i = 0; i < n; i++) {
@@ -30,6 +36,18 @@ function step(n, fps, work = 5) {
   }
 }
 step(2, 60);
+g.desktopView = {};
+const stall = duration => observed({ getEntries:() => [{ startTime:time-duration, duration }] });
+stall(70);
+assert.equal(stalls,0,'a single late frame is tolerated');
+step(1,60); stall(65);
+assert.equal(stalls,1,'catch a cluster even at 60 fps average');
+assert.equal(g.desktopView.stallUntil,time+3500);
+step(1,60); stall(200);
+assert.equal(stalls,1,'avoid repeated notifications');
+step(5,60); stall(165);
+assert.equal(stalls,2);
+assert.equal(renderer.viewScale,1,'defer optional work before reducing resolution');
 step(1, 12); step(1, 60);
 assert.equal(renderer.viewScale, 1, 'ignore a single slow second');
 g.st.fpsCap = 30; step(10, 30);
@@ -84,6 +102,7 @@ assert.equal(far.shadow.radius, 1);
 step(4, 19);
 renderer.viewScale = .79; page.__koopReflectSlow = 3;
 close();
+assert.equal(disconnected,true);
 assert.equal(renderer.viewScale, .79, 'leave a later renderer decision alone');
 assert.equal(page.__koopReflectSlow, 3);
 assert.equal(sun.shadow.radius, 1.3);
@@ -114,6 +133,9 @@ streamer.pendingUploads = 6;
 budget(18);
 assert.equal(streamer.circle, base);
 streamer.pendingUploads = 0;
+g.desktopView.stallUntil = time + 5500;
+budget(5);
+assert.equal(streamer.circle,base,'do not grow a new ring immediately after a stall');
 budget(9);
 assert.equal(streamer.circle, base);
 budget(5);

@@ -53,6 +53,9 @@ function priority(now = () => performance.now()) {
     street() { until = now() + 6000; },
     shown() { until = 0; },
     busy() { busyUntil = now() + 3500; },
+    // A burst of stalls needs even the last lane briefly. Do not shorten a
+    // longer hold from an in-progress load. Foreground reads bypass both.
+    stall() { until = Math.max(until, now() + 1500); busyUntil = now() + 3500; },
     // Leave one background lane while recording. Yield even that lane
     // under pressure. Foreground game requests still go straight through.
     recording(value) { recording = value; },
@@ -137,7 +140,7 @@ function desktopFiles({ dir, base, request, log, budget = memoryBudget(), grace 
     const revision = current;
     if (files.chosen && await revision && revision === current) return files.sync(lanes);
   }
-  return { files, prime, answer, background, lanes, street:gate.street, shown:gate.shown, busy:gate.busy, recording:gate.recording };
+  return { files, prime, answer, background, lanes, street:gate.street, shown:gate.shown, busy:gate.busy, stall:gate.stall, recording:gate.recording };
 }
 
 module.exports = { desktopFiles, memoryBudget, recent, priority };

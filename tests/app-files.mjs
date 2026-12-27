@@ -142,7 +142,59 @@ async function playCases() {
     const r = await fetch(url);
     return { status:r.status, bytes:Buffer.from(await r.arrayBuffer()) };
   };
-  build(first); down = false; hits = [];
+  // Three addresses share one disk entry. Progress counts each address
+  // exactly once, even across removal, corruption and repair.
+  {
+    build({ ...first, 'data/alias.bin':'seoul', 'north/alias.bin':'seoul' });
+    const cache = createFiles({ dir, base, get:fetchFile });
+    await cache.ready;
+    await cache.refresh();
+    const manifest = cache.list;
+    const shared = manifest.files.get('data/alias.bin').hash;
+    const progress = () => cache.state().packs.filter(p => p.haveFiles).map(p => [p.id, p.haveFiles, p.haveBytes]);
+    const expected = ['base','seoul','north'].map(id => [id,1,5]);
+    await cache.answer(base + 'data/alias.bin');
+    await cache.answer(base + 'north/alias.bin');
+    assert.deepEqual(progress(), expected);
+    await cache.remove('seoul');
+    const values = manifest.files.values;
+    manifest.files.values = () => assert.fail('a progress poll must not scan the catalog');
+    assert.deepEqual(progress(), expected);
+    fs.writeFileSync(path.join(dir,'store',shared.slice(0,2),shared), 'bad');
+    down = true;
+    await assert.rejects(cache.answer(base + 'data/alias.bin'));
+    assert.deepEqual(progress(), []);
+    down = false;
+    await cache.answer(base + 'data/alias.bin');
+    assert.deepEqual(progress(), expected);
+    manifest.files.values = values;
+  }
+  build(first); down = false;
+  {
+    const held = Promise.withResolvers(), go = Promise.withResolvers();
+    const cache = createFiles({ dir:path.join(tmp,'queue'), base, get:fetchFile,
+      waitForPlay:async () => { held.resolve(); await go.promise; } });
+    await cache.refresh();
+    await cache.choose(['seoul']);
+    await cache.prepareProgress();
+    const files = cache.list.files;
+    const iterator = files.values.bind(files);
+    let visited = 0;
+    files.values = function* () { for (const file of iterator()) { visited++; yield file; } };
+    const downloading = cache.sync(1);
+    await held.promise;
+    await cache.country();
+    assert.equal(visited,0,'do not walk the national queue behind a closed foreground gate');
+    assert.equal((await cache.answer(base+'data/a.json')).bytes.toString(),first['data/a.json']);
+    go.resolve();
+    await downloading;
+    assert.ok(visited>0);
+    assert.ok(cache.state().packs.every(p => p.haveFiles===p.files && p.haveBytes===p.bytes));
+    visited = 0;
+    await cache.sync(4);
+    assert.equal(visited,0,'the full country does not need another queue');
+  }
+  hits = [];
   const cold = desktopFiles({ dir, base, request:fetchFile });
   await cold.files.refresh();
   await cold.files.country();
@@ -234,6 +286,13 @@ async function playCases() {
   assert.ok(!gate.held(0) && gate.held(1));
   gate.recording(false);
   assert.ok(!gate.held(9));
+  gate.stall();
+  assert.ok(gate.held(0));
+  await gate.request(async () => { assert.ok(gate.held(0),'foreground street requests still run'); });
+  tick += 1501; assert.ok(!gate.held(0) && gate.held(1));
+  tick += 2000; assert.ok(!gate.held(1));
+  gate.street(); gate.stall(); tick += 3501;
+  assert.ok(gate.held(0),'a stall must not shorten the entry hold');
   console.log('[PASS] Desktop country download, foreground priority, memory, slow update, offline restart');
 }
 await playCases();
