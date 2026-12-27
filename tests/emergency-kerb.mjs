@@ -28,6 +28,13 @@ import { realTraffic } from './helpers/real-traffic.mjs';
 
 let clock = 0; performance.now = () => clock += .01; let q = 7932; Math.random = () => (q = (q * 16807) % 2147483647) / 2147483647;
 const SPOTS = [[1195, -782], [3970, -1722]], { traffic: T, st, run, tick } = await realTraffic(SPOTS, 3, true), { laneRight } = await import('../src/traffic/lanes.js');
+// Start the clock with the same streets, routes and emergency services on
+// every machine. Otherwise loading them during the first drive changes
+// which lanes are occupied, even with the same random seed.
+await Promise.all([T.readyImpacts, T.readyBusStops, T.readyRoadNames, T.readyIntersections]);
+const ready = () => T.alleys && T.dispatch?.rescue && T.dispatch?.roadside && T.dispatch.bases('fire').length;
+for (let i = 0; i < 300 && !ready(); i++) await tick(20);
+assert.ok(ready(), 'street graph, services and stations ready');
 const off = a => Math.min(...[-.5, -.25, 0, .25, .5].map(k => laneRight(a.edge, Math.max(0, Math.min(a.edge.L, a.motion[0] + a.len * k))))) - a.wid / 2 - .3 - a.lo;
 let came = 0, near = 0, mid = 0; const line = [];
 for (const [X, Z] of SPOTS) {
@@ -37,16 +44,20 @@ for (const [X, Z] of SPOTS) {
   for (let t = 0; t < 140; t++) { run(30); await tick(1); if (R.every(r => r.state === 'there' && !r.tuck)) break; }
   for (const r of R) if (r.state === 'there') { // 외길 골목에서는 먼저 온 차들 뒤에 설 수밖에 없을 때가 있어 가운데 남는 차로 세지 않는다
     const d = off(r.ag); came++; if (d < .75) near++; if (d > 2 && !r.ag.edge.ly) mid++; line.push(`${r.ag.kind} ${d.toFixed(2)} m`); if (process.env.SHOW) console.log(r.ag.kind, d.toFixed(2), 's', r.ag.motion[0].toFixed(0), 'of', r.ag.edge.L.toFixed(0), 'lo', r.ag.lo.toFixed(1), 'w', r.ag.edge.w, 'alley', r.ag.edge.ly?.k, 'mouth', r.ag.edge.dead); }
-  for (const r of R) D.release?.(r);
+  for (const r of R) r.release();
+  assert.ok(R.every(r => r.state === 'end' && !D.runs.includes(r)), 'release each dispatch before travelling');
 }
 console.log('from the kerb: ' + line.join(', '));
 assert.ok(came >= 4, 'they come: ' + came); assert.ok(near >= came - 1, `${near} of ${came} stand at the kerb`); assert.equal(mid, 0, 'none stays in the middle of the road');
-// A clear approach can put every arriving vehicle straight at the kerb.
-// In that case also exercise the stopped-vehicle path on a real through
-// lane. Use dispatch.post, as for a police checkpoint. It places a vehicle
-// out of view. The actual driver must then complete the manoeuvre.
-if (!T.dispatch.kerb.stats.tried) {
+assert.ok(T.dispatch.kerb.stats.tried > 0, 'and at least one had to move over');
+console.log(`[PASS] 2. ${near} of ${came} at the kerb`, JSON.stringify(T.dispatch.kerb.stats));
+
+// 3. Exercise the ambulance manoeuvre from a real through lane, even if
+// another vehicle moved over in the two visits. As at a checkpoint, dispatch
+// places a vehicle out of view. Its own driver then has to park it.
+{
   const D = T.dispatch, c = D.open(x => x), point = [0, 0, 0, 0];
+  const { tried, tucked } = D.kerb.stats;
   let van;
   for (const e of c.edges()) {
     if (e.dead || e.ys || e.ly || e.ring || e.cf || e.L < 80 || c.laneCount(e) < 2) continue;
@@ -62,8 +73,10 @@ if (!T.dispatch.kerb.stats.tried) {
   assert.ok(D.kerb.begin(van));
   for (let i = 0; i < 20 * 30 && van.tuck; i++) run(1);
   assert.equal(van.state, 'there');
-  assert.ok(!van.tuck && D.kerb.stats.tucked > 0 && off(van.ag) < .75, 'driver has moved the ambulance to the kerb');
+  assert.ok(D.kerb.stats.tried > tried, 'the ambulance had to move over');
+  assert.ok(!van.tuck && D.kerb.stats.tucked > tucked && Math.abs(off(van.ag)) < .75, 'driver has moved the ambulance to the kerb');
   van.release({ home: false });
+  assert.equal(van.state, 'end');
+  console.log('[PASS] 3. ambulance from the inner lane to the kerb');
 }
-assert.ok(T.dispatch.kerb.stats.tried > 0, 'and at least one had to move over');
-console.log(`[PASS] 2. ${near} of ${came} at the kerb`, JSON.stringify(T.dispatch.kerb.stats)); process.exit(0);
+process.exit(0);
