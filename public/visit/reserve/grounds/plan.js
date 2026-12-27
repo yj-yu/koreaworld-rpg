@@ -30,7 +30,8 @@ export function edge(pts, i) {
   const o = area > 0 ? 1 : -1;
   return { ax, az, bx, bz, L, ux, uz, nx: uz * o, nz: -ux * o };
 }
-const doorAt = (h, s) => { const q = edge(h.pts, h.e), t = q.L * s; return { x: q.ax + q.ux * t + q.nx * 1.6, z: q.az + q.uz * t + q.nz * 1.6, nx: q.nx, nz: q.nz, yaw: Math.atan2(q.nx, q.nz) }; };
+/** Where one stands in front of a hall, s: how far along its entrance edge */
+export const doorAt = (h, s) => { const q = edge(h.pts, h.e), t = q.L * s; return { x: q.ax + q.ux * t + q.nx * 1.6, z: q.az + q.uz * t + q.nz * 1.6, nx: q.nx, nz: q.nz, yaw: Math.atan2(q.nx, q.nz) }; };
 /** Where one stands in front of each door. yaw looks away from the building, nx nz points the same way */
 export const DOORS = { ...Object.fromEntries(HALLS.map(h => [h.id, doorAt(h, h.s)])), cpr: doorAt(HALLS[0], .24), drone: { x: 9272, z: 12779, yaw: Math.PI / 2 } }; // drone: an open spot in the south of the level yard, flying east (the drill ground has parked cars)
 export const GATE = { x: 9261.2, z: 12676.4, ux: .848, uz: .53, half: 3.4, wings: [9, 14] }; // across the way in, wings of fence to the west and east
@@ -95,6 +96,7 @@ export function walls(plan = PLAN) {
         : side === 'w' ? box(town, q.u0, q.v0 + a, q.u0 + T, q.v0 + b, low, high, 'wall') : box(town, q.u1 - T, q.v0 + a, q.u1, q.v0 + b, low, high, 'wall'));
     out.push(box(town, q.u0, q.v0, q.u1, q.v1, FLOOR.h, q.floors * FLOOR.h + .3, 'upper'));
   }
+  for (const h of plan.halls) if (h.own) out.push({ pts: h.pts, low: town.level, top: town.level + h.h, what: 'hall' }); // the others stand on the city map already
   for (const [a, b, c, d] of fence) out.push(box(town, Math.min(a, c) - .05, Math.min(b, d) - .05, Math.max(a, c) + .05, Math.max(b, d) + .05, 0, FENCE_H, 'fence'));
   for (const [u, v] of plan.poles?.at || []) { const r = plan.poles.r * .9; out.push(box(town, u - r, v - r, u + r, v + r, 0, plan.poles.h, 'pole')); }
   for (const q of cover) {

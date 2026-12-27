@@ -56,10 +56,10 @@ function pilot(seed) {
   };
 }
 /** 한 판. each(t)가 참이면 끝낸다 */
-async function chase({ la = 37.5716, lo = 126.9769, lvl, secs, plan, seed = 7, each }) {
+async function chase({ la = 37.5716, lo = 126.9769, lvl, secs, plan, seed = 7, each, warm = 60 }) {
   T.wanted.clear(); T.wanted.takeBust(); T.wanted.takeEscape(); out = false; const [X, Z] = toXZ(la, lo);
   st.mode = 'drive'; fleet.selectVehicle('sedan_c', true); Object.assign(car, { speed: 0, kickX: 0, kickZ: 0, spin: 0, drift: 0, hp: 100, wrecked: false, fuel: 60 }); car.pos.set(X, 0, Z); fleet.reset?.();
-  const P = pilot(seed); T.onTeleport(car.pos); for (let i = 0; i < 60; i++) T.update(dt, st.pos.copy(car.pos), car.pos, null);
+  const P = pilot(seed); T.onTeleport(car.pos); for (let i = 0; i < warm; i++) T.update(dt, st.pos.copy(car.pos), car.pos, null);
   said.length = 0; T.wanted.add(lvl);
   const R = { first: null, calls: [], front: 0, near: 0, peak: lvl, stop: null, bust: 0, halt: null, end: 0, contacts: 0, hits: [], hp: 100 }; let t = 0, hp = 100;
   for (; t < secs; t += dt) {
@@ -103,11 +103,15 @@ for (const [ahead, seed] of [[45, 7], [70, 7], [100, 7]]) {
   console.log(`oncoming patrol ${ahead} m ahead: worst single hit ${lost} %`); assert.ok(put && lost < 12, '정면 충돌 없음');
 }
 
-// 2) 첫 고지 뒤에 선다
+// 2) 첫 고지 뒤에 선다. ★3은 시작 시각마다 둘레의 순찰차가 달라 다섯 번 본다: 선 차를 세게 받아 부수지 않고 체포한다
 for (const lvl of [2, 3]) {
+  if (lvl > WS.talk) {
+    const got = [];
+    for (const warm of [60, 120, 380, 480, 500]) { let halt = 0; const R = await chase({ la: 37.5663, lo: 127.0, lvl, secs: 60, warm, plan: (t, R) => R.calls.length ? -1 : 18, each(t, R, C) { if (C?.halt) halt = 1; } }); assert.ok(!halt, '★3은 이야기로 끝나지 않는다'); got.push(R.bust); assert.ok(R.hp > 60, `선 차를 세게 받지 않는다: 상태 ${R.hp.toFixed(0)}`); }
+    console.log(`★3 stops: arrested with ${got.join(', ')} stars`); assert.ok(got.every(b => b === 3), '★3은 체포: ' + got); continue;
+  }
   let halt = null, behind = 0;
   const R = await chase({ la: 37.5663, lo: 127.0, lvl, secs: 60, plan: (t, R) => R.calls.length ? -1 : 18, each(t, R, C) { if (C?.halt) { halt = C.halt; const m = halt.ag.motion; behind = (m[4] - car.pos.x) * Math.sin(car.yaw) + (m[6] - car.pos.z) * Math.cos(car.yaw); return true; } } });
-  if (lvl > WS.talk) { assert.ok(!halt && R.bust === 3, '★3은 체포'); continue; }
   console.log(`★2 stops after ${R.calls.length} call(s): a patrol parks ${behind.toFixed(1)} m behind at ${R.end.toFixed(0)} s`);
   assert.ok(halt && !R.bust, '체포가 아니라 이야기'); assert.ok(behind > 5 && behind < 18 && halt.ag.motion[1] < .5, '뒤에 선다'); assert.equal(R.calls.length < 3, true);
   for (let i = 0; i < 150; i++) { fleet.update(dt, new Set(), v3); st.pos.copy(car.pos); T.update(dt, st.pos, car.pos, null); } assert.equal(T.wanted.level, 2); assert.equal(T.wanted.takeBust(), 0, '이야기하는 동안 체포 시간이 가지 않는다');
@@ -116,13 +120,16 @@ for (const lvl of [2, 3]) {
   assert.ok(h.over && h.why === 'fled'); assert.equal(T.wanted.level, 3); assert.equal(T.chase.phase, 'box');
 }
 
-// 4) ★4: 특공대가 되풀이해 들이받아 터뜨린다
+// 4) ★4: 특공대가 되풀이해 들이받아 터뜨린다. 열 번에 한 번은 순찰차들이 먼저 차를 부수므로, 그때는 다른 시각에 한 번 더 본다
 for (const [name, la, lo] of [['광화문', 37.5716, 126.9769], ['잠실', 37.5133, 127.1]]) {
-  const seen = new Set(); let turns = 0, was = '';
-  const R = await chase({ la, lo, lvl: 4, secs: 100, plan: () => 18, each(t, R, C) { const s = vans.map(a => C?.ramOf(a) || '').join(); if (s !== was && /charge/.test(s)) turns++; was = s; for (const a of vans) if (C?.ramOf(a)) seen.add(C.ramOf(a)); return out; } });
-  const van = R.hits.filter(h => h[2] === 'swat');
-  console.log(`${name} ★4: hit by the truck ${van.map(h => h[1] + ' % at ' + h[0] + ' s').join(', ')}; states ${[...seen]}, charges ${turns}, wrecked: ${out}`);
-  assert.ok(out && van.length >= 1, '차가 터진다');
+  let van = [];
+  for (const warm of [60, 150]) {
+    const seen = new Set(); let turns = 0, was = '';
+    const R = await chase({ la, lo, lvl: 4, secs: 100, warm, plan: () => 18, each(t, R, C) { const s = vans.map(a => C?.ramOf(a) || '').join(); if (s !== was && /charge/.test(s)) turns++; was = s; for (const a of vans) if (C?.ramOf(a)) seen.add(C.ramOf(a)); return out; } });
+    van = R.hits.filter(h => h[2] === 'swat');
+    console.log(`${name} ★4: hit by the truck ${van.map(h => h[1] + ' % at ' + h[0] + ' s').join(', ')}; states ${[...seen]}, charges ${turns}, wrecked: ${out}`); assert.ok(out, '차가 터진다'); if (van.length) break;
+  }
+  assert.ok(van.length >= 1, '특공대가 들이받는다');
 }
 
 // 4-1) 쫓다가 터진 순찰차: 경찰관이 튕겨 나온 빈 차라 다시 내리지 않는다

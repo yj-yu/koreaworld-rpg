@@ -2702,8 +2702,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
           to?.jb && e===to.jup && e.el<0 && laneCount(to)>=3 && (lights[to.el][6]&1) && !ag.n2)
         ag.n2=chooseNextEdge(ag,to,c=>c.v!==to.u && turnOf(to,c)===1 && !graph.tb?.has(to.id*1048576+c.id));
     }
-    // 정지선 12m 앞까지 회전 차로(좌회전 1차로, 우회전 끝 차로)에 못 들어갔으면 지금 차로에서 갈 수 있는 길로 바꾼다.
-    if (ag.turn && rem < 12 && ag.rc !== e && ag.nf === e && ag.nx?.v !== e.u && !ag.pursuit && !ag.sr && !(ag.isBus && (BS?.keeps(ag, e) || e.L < 60 && e.nbs && ag.krt in e.nbs))) { // 노선버스는 차로를 옮길 틈이 없는 짧은 길에서는 노선대로 돈다
+    // 정지선 12m(서울의 60m보다 짧은 신호 길은 32m) 앞까지 회전 차로(좌회전 1차로, 우회전 끝 차로)에 못 들어갔으면 지금 차로에서 갈 수 있는 길로 바꾼다.
+    if (ag.turn && rem < (e.L < 60 && e.el >= 0 && !krN ? 32 : 12) && ag.rc !== e && ag.nf === e && ag.nx?.v !== e.u && !ag.pursuit && !ag.sr && !(ag.isBus && (BS?.keeps(ag, e) || e.L < 60 && e.nbs && ag.krt in e.nbs))) { // 노선버스는 차로를 옮길 틈이 없는 짧은 길에서는 노선대로 돈다
       ag.rc = e;
       const n = laneCount(e);
       if (!laneFits(e, ag.turn, ag.lane, n)) { const alt = chooseNextEdge(ag, e, c => laneFits(e, turnOf(e, c), ag.lane, n)); if (alt) ag.nx = alt, ag.n2 = alt.L < 60 ? chooseNextEdge(ag, alt) : null, ag.n2e = alt, ag.turn = turnOf(e, alt); }
