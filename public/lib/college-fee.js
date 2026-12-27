@@ -11,6 +11,10 @@
 //   대학에 가는 비율 JOIN: 고등교육기관 취학률 2025년 76.3 %(지표누리). 누가 전문대에 가는지는 재학생 수를 다니는 햇수로 나눈 비(추정).
 //   단순화: 자녀는 한 명이고(god/body.js familyOf) 열아홉 살부터 쉬지 않고 다닌다(4년제 네 해, 전문대 두 해). 휴학과 군 복무, 의대 여섯 해, 입학금,
 //     학자금 대출(재학생의 14 %)은 없다. 등록 기간 대신 월급날에 낸다. 부모와 떨어져 사는 자녀의 집세와 생활비는 세지 않는다.
+//   지방 국립대 신입생 등록금 전액 지원(교육부, 2026-12-03 국회에서 확정된 2027년 예산 2,130억 원, 약 6만 명): 2027학번부터 소득과 관계없이 0원.
+//     의대, 치대, 약대, 수의대는 빠진다. 2030년에 전 학년이 된다는 계획(2026-08-28)을 따라 이 학번들이 졸업할 때까지 받는다고 본다.
+//     다니는 대학의 이름이 없어, 국공립 신입생 가운데 REGIONAL.n 명 몫이 지방 국립대라고 본다. 사는 곳에 따른 차이는 자료가 없어 넣지 않는다(추정).
+//     계열 '의학'에는 간호와 보건도 들어 있지만 나누지 못해 모두 뺀다. 성적 기준과 자퇴할 때 돌려주는 돈은 없다(단순화).
 //   평균 가구의 소비지출에는 등록금이 이미 들어 있다. FEE_IN_SPEND: 자녀가 있는 집의 생활비 가운데 그 몫, 서울 거리 시민으로 잰 값(추정).
 import { propRank } from './kr-paycheck.js';
 
@@ -18,8 +22,14 @@ export const START = 19, MONTHS = [2, 8], JOIN = .763;
 // fee: 한 해 등록금(만 원), n: 재학생 수(두 학기 평균), years: 다니는 햇수
 export const SCHOOLS = [{ id: 'public', fee: 425, n: 303918, years: 4 }, { id: 'private', fee: 823.15, n: 1035695, years: 4 }, { id: 'junior', fee: 665.31, n: 359190, years: 2 }];
 export const FIELDS = [{ id: 'humanities', fee: 643.37, w: .42 }, { id: 'engineering', fee: 767.74, w: .27 }, { id: 'science', fee: 732.33, w: .13 }, { id: 'arts', fee: 833.81, w: .12 }, { id: 'medicine', fee: 1032.59, w: .06 }];
-// 기준 중위소득(보건복지부, 2026년, 만 원, 1 ~ 6인 가구)
-export const MEDIAN = [256.4238, 419.9292, 535.9036, 649.4738, 755.6719, 855.5952];
+// 기준 중위소득(보건복지부 고시, 만 원, 1 ~ 6인 가구). 표에 없는 해는 가장 가까운 해의 값
+export const MEDIANS = {
+  2026: [256.4238, 419.9292, 535.9036, 649.4738, 755.6719, 855.5952],
+  2027: [273.6042, 448.0645, 571.8091, 692.9885, 806.3019, 912.9201],
+};
+export const medianOf = year => MEDIANS[Math.max(2026, Math.min(2027, year))];
+// 지방 국립대 전액 지원: 첫 학번, 한 해 신입생 수
+export const REGIONAL = { from: 2027, n: 60000 };
 // [기준 중위소득 대비 상한, 한 해 지원액(만 원)]
 export const GRANT = [[.7, 600], [1.3, 440], [2, 360], [3, 100]];
 export const ASSET = 1.45, REST = .306, FEE_IN_SPEND = .005;
@@ -39,17 +49,22 @@ export function collegeOf(kid, seed = '') {
 /** 한 해 등록금(만 원). 전문대는 계열별 값이 발표에 없어 평균 그대로 */
 export const yearFee = ({ school, field }) => school.id === 'junior' ? school.fee : school.fee * field.fee / FIELD_MEAN;
 /** 한 해 국가장학금(만 원). incomeMan: 가구의 한 달 세전 소득(만 원), size: 가구원 수 */
-export function grantOf(incomeMan, size, fee) {
-  const rel = Math.max(0, incomeMan) * ASSET / MEDIAN[Math.max(1, Math.min(MEDIAN.length, size)) - 1];
+export function grantOf(incomeMan, size, fee, year = 2026) {
+  const median = medianOf(year), rel = Math.max(0, incomeMan) * ASSET / median[Math.max(1, Math.min(median.length, size)) - 1];
   return Math.min(fee, GRANT.find(([to]) => rel <= to)?.[1] ?? 0);
 }
-/** 한 학기 { fee: 등록금, aid: 장학금, pay: 내는 돈 }(원). 대학생 자녀가 없으면 null. income: 가구의 한 달 세전 소득(원) */
-export function semester(kid, income, size, seed = '') {
+// 전액 지원을 받는 몫: 의학 계열을 뺀 국공립 신입생 가운데 지방 국립대 신입생
+const PUBLIC = SCHOOLS[0], REGIONAL_SHARE = REGIONAL.n / (PUBLIC.n / PUBLIC.years * (1 - FIELDS.find(f => f.id === 'medicine').w));
+/** year년에 kid살인 자녀가 지방 국립대 전액 지원을 받는가. 학번은 열아홉 살이던 해 */
+export const freeTuition = (kid, { school, field }, seed, year) =>
+  school === PUBLIC && field.id !== 'medicine' && year - (kid - START) >= REGIONAL.from && propRank('colR' + seed) < REGIONAL_SHARE;
+/** 한 학기 { fee: 등록금, aid: 장학금, pay: 내는 돈 }(원). 대학생 자녀가 없으면 null. income: 가구의 한 달 세전 소득(원), now: 연도 */
+export function semester(kid, income, size, seed = '', now = 2026) {
   const college = collegeOf(kid, seed);
   if (!college) return null;
-  const year = yearFee(college), grant = grantOf(income / 1e4, size, year), won = man => Math.round(man / 2 * 10) * 1000;
-  const fee = won(year), pay = won((year - grant) * (1 - REST));
+  const year = yearFee(college), grant = grantOf(income / 1e4, size, year, now), won = man => Math.round(man / 2 * 10) * 1000;
+  const fee = won(year), pay = freeTuition(kid, college, seed, now) ? 0 : won((year - grant) * (1 - REST));
   return { fee, aid: fee - pay, pay };
 }
 /** 그 달에 내는 등록금. 등록하는 달이 아니면 null */
-export const feeIn = (month, kid, income, size, seed) => MONTHS.includes(month) ? semester(kid, income, size, seed) : null;
+export const feeIn = (month, kid, income, size, seed, now) => MONTHS.includes(month) ? semester(kid, income, size, seed, now) : null;

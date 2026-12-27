@@ -363,7 +363,7 @@ export function monthOf(n, now = null) {
   // 빌린 돈의 이자(lib/household-debt.js): 가구 살림을 맡은 사람이 달마다 저축에서 낸다
   const home = inc + (sp?.net || 0), debt = share >= .5 && !kept ? debtOf({ age: n.age, tenure: tn, regionId: reg.id, rel: incomeRel(n, home), seed: n.uuid || n.name || '' }) : 0;
   // 자녀의 대학 등록금(lib/college-fee.js): 2월과 8월에 한 학기치를 저축에서 낸다. 생활비에 이미 든 몫은 위에서 덜었다
-  const col = month && share >= .5 && kids ? feeIn(month, kidAge(n), homeGross, fam.length + 1, n.uuid || n.name || '') : null;
+  const col = month && share >= .5 && kids ? feeIn(month, kidAge(n), homeGross, fam.length + 1, n.uuid || n.name || '', kd(now).y) : null;
   // 자동차보험(lib/car-insurance.js): 차가 있는 집이 한 해에 한 번, 저마다 다른 달에 저축에서 낸다. 생활비에 이미 든 몫은 차가 없는 집에서도 덜었다
   const car = month && share >= .5 && !kept ? renewIn(reg.id, +n.age || 35, n.uuid || n.name || '', kd(now).y, month) : null;
   // 모아 둔 돈의 이자(lib/savings-interest.js)도 같은 사람의 저축에 쌓인다
