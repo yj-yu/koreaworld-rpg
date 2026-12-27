@@ -911,6 +911,7 @@ export async function createHome(G) {
   if (G.home) return G.home;
   const THREE = G.THREE, st = G.st;
   const evNight = async pl => {
+    if (cur?.visit) return;                      // a night at a friend's does not charge the car parked at one's own home
     const o = homeEvCharge(st.car, pl); if (!o) return;
     const q = await G.ensureQuests?.().catch(() => null), tr = s => globalThis.__i18n?.tr?.(s) ?? s;
     const ok = !q?.addWon || ((q.stats?.().won ?? Infinity) >= o.w && q.addWon(-o.w) !== false);
@@ -1509,7 +1510,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
         apply('sleep', a[0] + ' ' + a[1]);
         if (h != null) { const r = N.life.n.plan?.find(x => x[0] >= 5 && x[2] !== 'home_rest'); setLights(false); finish(T.done.sleep); N.skipBand(max(5, min(9, r?.[0] ?? 7) - .5)); }
         else { G.env?.applyTod?.(3); setLights(false); envMap(); finish(T.done.sleep); }
-        if (!cur?.visit) evNight(cur?.pl);
+        evNight(cur?.pl);
       } }); return;
       case 'nap': startPose('lie', lie, 5, { done: () => { apply('nap', a[0] + ' ' + a[1]); finish(T.done.nap); } }); return;
       case 'read':
