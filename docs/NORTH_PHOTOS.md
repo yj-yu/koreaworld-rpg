@@ -997,6 +997,18 @@ The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
 
+<a id="bipa-pier"></a>
+
+### 비파 유람선 선착장 / Bipa Sightseeing Pier
+
+- [OpenStreetMap 선착장](https://www.openstreetmap.org/way/453024151)의 두 끝점을 이었다. 게임 좌표로 약 84m다. [관광객의 승선과 선실, 운항 모습](https://sisaweekly.com/news/articleView.html?idxno=48856)을 보고 녹색 판재와 파란 난간, 선실의 연푸른 좌석과 분홍색 휘장, 위 갑판의 구명환을 그렸다.
+- [물범상과 목재 부두가 보이는 사진](https://www.north-korea-travel.com/north-korea-beaches.html)과 [배 앞머리를 가까이서 본 사진](https://www.north-korea-travel.com/rason.html)에는 도색과 창 모양이 다른 배도 보인다. 선착장 전체를 한 시기에 촬영한 자료가 없어 서로 다른 시점의 모습을 함께 썼다.
+- 물범상 주변의 돌과 선착장 아래 철재 버팀대, 선체 높이, 계단과 승선판 위치는 추정했다. 타고 내릴 수 있게 배를 고정했다. 게임의 두 갑판을 잇는 열네 단과 구명조끼 걸이는 창작한 부분이다.
+
+[OpenStreetMap way 453024151](https://www.openstreetmap.org/way/453024151) sets the two ends of the pier, about 84 m apart in the game. [Boarding, cabin and broadside photographs](https://sisaweekly.com/news/articleView.html?idxno=48856) show the green boards, blue rails, pale seats, pink drapes and life rings. A [view past the white seal](https://www.north-korea-travel.com/north-korea-beaches.html) and a [close view from the pier](https://www.north-korea-travel.com/rason.html) show differences in the windows and paint. This scene combines observations from different visits.
+
+The stones at the marker, bracing, hull height and gangway placement are estimates. The boat is fixed to the pier for boarding. The fourteen steps and life jacket rack are original details.
+
 <a id="chongbong-lamps"></a>
 
 ### 청봉거리의 가로등과 봇나무 / Lamps and birches on Chongbong Street
