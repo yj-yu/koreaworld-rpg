@@ -124,15 +124,31 @@ tick(); assert.equal(scene.children.length,0,'no parked light');
 const police=agents.find(a => a.kind==='police'), med=agents.find(a => a.kind==='ambulance');
 const mat = new T.MeshStandardMaterial({ vertexColors:true });
 const props = createProps(T,new T.Scene(),mat,2), coat = mat.color.clone();
-props.at(1,0,2); props.put(0,1,0,-2);
+props.at(1,0,2); props.put(0,1,0,-2); props.put(1,1,0,-6); props.step(.05);
+const paint = props.o.geometry.attributes.color, original = paint.array.slice();
+const white = Array.from({length:paint.count},(_,i)=>i)
+  .filter(i=>Math.min(paint.getX(i),paint.getY(i),paint.getZ(i))>.65);
+assert.ok(white.length);
 dispatch.roadside = { sites:new Set([{ job:{run:{ag:police}}, props, mat }]) };
 police.sr=true; tick(); const light=scene.children[0];
 assert.ok(mat.color.b > coat.b && mat.color.r === coat.r);
+const litBlue = paint.version;
+assert.ok(white.every(i=>paint.getZ(i)>original[3*i+2]));
+assert.ok(paint.getZ(white[0])>paint.getZ(white[white.length/2]), 'nearer tape picks up more light');
+for (let i=0; i<paint.count; i++) if (!white.includes(i))
+  assert.equal(paint.getZ(i),original[3*i+2], 'leave the base and orange paint intact');
+tick(); assert.equal(paint.version,litBlue,'no repeated upload for a steady light');
+props.step(.05,{x:1,z:-2,fx:0,fz:1,half:2.3,wide:1,v:3}); tick();
+assert.ok(paint.version>litBlue,'a moved cone needs new highlights');
 assert.equal(light.count,1); assert.equal(light.material.depthTest,true); assert.equal(light.material.depthWrite,false);
 const {aLens,aEnergy}=light.geometry.attributes;
 assert.ok(aLens.getX(0)<0 && aLens.getY(0)>1.65 && aEnergy.getY(0)===1,'right blue lens');
 police.im.sigA[0]=16.2; tick();
 assert.ok(mat.color.r > coat.r && mat.color.b < coat.b+.01);
+assert.ok(white.every(i=>paint.getX(i)>original[3*i] && paint.getZ(i)<original[3*i+2]+.1));
+props.o.visible=false; tick();
+assert.deepEqual(paint.array,original,'hidden cones release their reflectors');
+props.o.visible=true; tick();
 assert.ok(aLens.getX(0)>0 && aEnergy.getY(0)===0,'left red lens');
 for (const a of agents) { a.sr=true; a.im.sigA[0]=24; }
 g.weather={mode:'rain',wet:.8}; tick(); assert.equal(light.count,6);
@@ -154,10 +170,10 @@ assert.ok(mat.color.equals(coat));
 for (let i=0;i<5;i++) {
   st.pos.x=0; enabled=true; tick(); assert.equal(scene.children.length,1);
   enabled=false; tick(); assert.equal(scene.children.length,0);
-  assert.ok(mat.color.equals(coat));
+  assert.ok(mat.color.equals(coat)); assert.deepEqual(paint.array,original);
 }
 enabled=true; tick(); service.dispose(); tick(); assert.equal(scene.children.length,0);
-assert.ok(mat.color.equals(coat)); props.dispose(); mat.dispose();
+assert.ok(mat.color.equals(coat)); assert.deepEqual(paint.array,original); props.dispose(); mat.dispose();
 // Drive the installed controller with the real frame sampler. F8 and F9
 // change one visual service, leaving the original dispatcher in place.
 {

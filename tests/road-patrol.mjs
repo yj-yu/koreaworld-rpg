@@ -242,7 +242,18 @@ for (const why of ['', 'ill', 'blow', 'alone']) {
   assert.ok(car); assert.equal(a.api.jobs[0].F.by, call.by);
   assert.ok(aid.start <= car.start && car.o.min > 6, 'reserve the stretcher space first');
   assert.equal(a.api.jobs[0].F.to, 119); assert.equal(p.by, a.med.jobs[0].id);
+  const available = (x, z) => car.o.ok(null, 0, x, z);
+  assert.ok(available(0, -5), 'a travelling van leaves no phantom loading area');
+  await a.step(6, () => aid.state === 'there');
+  assert.equal(available(0, -5), false, 'no parking behind an unloading van');
+  assert.ok(available(5, -5) && available(0, 6), 'the far lane and the front stay open');
+  assert.ok(car.o.ok(null, 0, 3.2, -5, 0, 1), 'a parallel lane stays open');
+  assert.ok(!car.o.ok(null, 0, 3.2, -5, 1, 0), 'turning across the door is obstructed');
+  aid.ag.motion[5] += 8;
+  assert.ok(available(0, -5), 'the same location on a bridge is independent');
+  aid.ag.motion[5] -= 8;
   await a.step(120, () => !!aid.end);
+  assert.ok(available(0, -5), 'departure releases the loading area');
   assert.deepEqual(a.log, ['down', 'claimed', 'treating', 'gone']);
   assert.equal(a.peak, 2); assert.equal(aid.siren, true); assert.ok(!car.end);
   assert.ok([...a.sites][0].props.cones.every(q => q.on), 'protected until loaded');

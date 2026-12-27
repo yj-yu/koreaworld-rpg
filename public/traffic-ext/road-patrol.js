@@ -10,11 +10,29 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
   function* until(j, f, s = 1e9) { for (let t = 0; t < s && !j.over; t += j.dt) { if (f()) return true; yield; } return false; }
 
   // ---- 순찰차 한 대와 경찰관 두 사람 ----
+  // A van can already be unloading by the time police reach the kerb.
+  // Keep its rear doors and the space for a bed and handler clear. Check
+  // in the van's axes so that parallel lanes stay usable. Dimensions are
+  // conservative allowances in metres, not an instruction to the medics.
+  function loading(x, y, z, pad, tx, tz) {
+    for (const a of dispatch.rescue?.jobs || []) {
+      const r = a.run;
+      if (a.end || a.done || a.kit || r?.state !== 'there' || !r.ag?.active) continue;
+      const m = r.ag.motion;
+      if (abs(y - m[5]) >= 2.5) continue;
+      const dx = x - m[4], dz = z - m[6], aft = -dx * m[7] - dz * m[8] - (r.ag.len || 5.3) / 2;
+      if (aft < -pad || aft > 3.5 + pad) continue;
+      const side = tx == null ? pad : 1.2 + 1.4 * abs(tx * m[8] - tz * m[7]);
+      if (abs(dx * m[8] - dz * m[7]) < 1.1 + side) return true;
+    }
+    return false;
+  }
   function send(j) {
     const F = j.F; if (j.run || j.over) return; j.asks = (j.asks || 0) + 1;
     const medical = j.kind === 'road' && F.to === 119;
     const run = dispatch.call({
-      kind: 'police', x: F.x, z: F.z, y: F.y, along: medical ? 13 : 7, min: medical ? 9 : 5, reach: 120,
+      kind: 'police', x: F.x, z: F.z, y: F.y, along: medical ? 16 : 7, min: medical ? 12 : 5, reach: 120,
+      ok: medical ? (e, s, x, z, tx, tz) => !loading(x, F.y, z, 2.6, tx, tz) : null,
       early: j.kind !== 'road', onStop: r => land(j, r),
       onEnd: r => { if (j.run === r) { j.run = null; away(j); } },
     });
@@ -190,7 +208,7 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
       const [x, z] = put ? r.place(side, -back) : [tip.x, tip.z];
       const y = c.surf(x, z, M[5]);
       if (!Number.isFinite(y) || abs(y - M[5]) > 1.2 || hypot(x - M[4], z - M[6]) > 14 ||
-          put && (blocked(x, z) || i && first.on && distance(first, { x, z }) < 1.4)) continue;
+          put && (blocked(x, z) || loading(x, y, z, .4) || i && first.on && distance(first, { x, z }) < 1.4)) continue;
       // Approach the cone from the crew member's side, as in wrecks.js.
       const a = Math.atan2(m.x - x, m.z - z);
       for (const turn of [0, 1.25, -1.25, Math.PI]) {
@@ -209,7 +227,7 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
     m.act('pick_up'); yield* wait(j, .6); m.act(null);
     if (j.over || m.down) return;
     if (put) {
-      if (s.handoff || crew.env.test(y, .22, crew.env.cars(x, z, 12))(x, z)) return;
+      if (s.handoff || loading(x, y, z, .4) || crew.env.test(y, .22, crew.env.cars(x, z, 12))(x, z)) return;
       s.props.put(i, x, y, z);
     } else s.props.take(i);
     yield* wait(j, .35);

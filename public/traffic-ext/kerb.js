@@ -21,13 +21,19 @@ const CAR = .25;                  // 다른 차체와 두는 여유(m)
  *  o: { s, lo, len, wid, from, to 설 수 있는 s의 범위, kerb(s) 길가에 붙은 lo, inner(s) 가장 왼쪽 lo, at(s) -> [x, z, tx, tz], cars [[x, z, tx, tz, len, wid]], dots [[x, z, r]], cost(s, x, z) 그 자리의 벌점(Infinity 못 섬) }
  *  -> [{ x, z, tx, tz, d 앞 1 뒤 -1, w: false, s }] 또는 null */
 export function tuckPath(o) {
-  const { s: s0, lo: lo0, len, wid, cars, dots } = o, R = turning(len), goals = [];
+  const { s: s0, lo: lo0, len, wid, cars, dots, rear = 0 } = o, R = turning(len), goals = [];
   const pose = (s, lo, k) => { const [x, z, tx, tz] = o.at(s), n = hypot(1, k); return [x - tz * lo, z + tx * lo, (tx - tz * k) / n, (tz + tx * k) / n]; };
-  const reach = p => { let g = Infinity; for (const q of cars) if (abs(q[0] - p[0]) + abs(q[1] - p[1]) < 24) g = min(g, gap(...p, len, wid, ...q) - CAR);
-    for (const q of dots) { const dx = q[0] - p[0], dz = q[1] - p[1]; g = min(g, hypot(max(0, abs(dx * p[2] + dz * p[3]) - len / 2), max(0, abs(dx * p[3] - dz * p[2]) - wid / 2)) - q[2]); } return g; };
+  const reach = (p, length = len) => { let g = Infinity; for (const q of cars) if (abs(q[0] - p[0]) + abs(q[1] - p[1]) < 24) g = min(g, gap(...p, length, wid, ...q) - CAR);
+    for (const q of dots) { const dx = q[0] - p[0], dz = q[1] - p[1]; g = min(g, hypot(max(0, abs(dx * p[2] + dz * p[3]) - length / 2), max(0, abs(dx * p[3] - dz * p[2]) - wid / 2)) - q[2]); } return g; };
   const start = reach(pose(s0, lo0, 0)); // 이미 가까운 것에는 더 다가가지 않는다
   for (let s = max(o.from, s0 - BEHIND); s <= min(o.to, s0 + AHEAD); s += 1) {
-    const [x, z] = pose(s, o.kerb(s), 0), c = o.cost(s, x, z); if (c < Infinity) { const g = c + abs(s - s0) * .3; goals.push([g, s, 1], [g + 5, s, -1]); } // 뒤로 넣는 것은 앞으로 갈 데가 마땅치 않을 때
+    const [x, z, tx, tz] = pose(s, o.kerb(s), 0), c = o.cost(s, x, z);
+    if (!(c < Infinity)) continue;
+    // Only the final pose needs room to open the doors and roll out a
+    // stretcher. When the entire kerb is full, allow treatment on foot.
+    const tight = rear > 0 && reach([x - tx * rear / 2, z - tz * rear / 2, tx, tz], len + rear) < 0;
+    const g = c + abs(s - s0) * .3 + (tight ? 24 : 0);
+    goals.push([g, s, 1], [g + 5, s, -1]); // 뒤로 넣는 것은 앞으로 갈 데가 마땅치 않을 때
   }
   goals.sort((a, b) => a[0] - b[0]);
   for (const [, s1, dir] of goals) {
@@ -72,7 +78,10 @@ export function createKerb(c, by) {
       const q = at(s), f = (run.x - x) * q[2] + (run.z - z) * q[3];
       return abs(f - along) * .5 + max(0, hypot(run.x - x, run.z - z) - 30) + (e.L - s - h < line ? 8 : 0); // 정지선 너머는 되도록 비운다
     };
-    return tuckPath({ s: m[0], lo: ag.lo, len: ag.len, wid: ag.wid, from: h + 2, to: e.L - h - 2, kerb: s => kerbAt(e, s, ag.len, ag.wid), inner: s => c.laneMin(e, ag.wid, s), at, cars: by.bodies(ag, AHEAD + 14, true), dots: by.around(ag, AHEAD + 8), cost });
+    // Allow for the bed and its handler (metres, estimated). The actual
+    // clearance check in ambulance.js still decides whether to unload.
+    const rear = run.kind === 'ambulance' && !run.carry ? 3.5 : 0;
+    return tuckPath({ s: m[0], lo: ag.lo, len: ag.len, wid: ag.wid, rear, from: h + 2, to: e.L - h - 2, kerb: s => kerbAt(e, s, ag.len, ag.wid), inner: s => c.laneMin(e, ag.wid, s), at, cars: by.bodies(ag, AHEAD + 14, true), dots: by.around(ag, AHEAD + 8), cost });
   }
   /** 길가 줄이 꽉 차 있다: cut보다 앞의 차들은 앞으로, 뒤의 차들은 뒤로 조금씩 붙어 그 사이에 한 대 자리를 낸다 */
   function shuffle(run, dt) {

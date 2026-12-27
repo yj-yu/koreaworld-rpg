@@ -15,6 +15,14 @@ import { realTraffic } from './helpers/real-traffic.mjs';
   const row = []; for (let s = 30; s < 115; s += 6) row.push(car(s)); assert.equal(way(row), null, 'no free place: it stays');
   P = way([], [[70, 4, .3]]); assert.ok(!P || P.every(p => Math.hypot(p.x - 70, p.z - 4) > 1), 'never over somebody on the road');
   assert.equal(way([], [], { cost: () => Infinity }), null);
+  // A patrol has already stopped. A second slot gives the ambulance
+  // space to roll the stretcher out. With only one slot the crew can
+  // still get out and treat on foot.
+  const patrol = [car(74)], two = s => s === 80 ? 0 : s === 85 ? 8 : Infinity;
+  assert.equal(ends(way(patrol, [], { cost: two })).s, 80);
+  assert.equal(ends(way(patrol, [], { cost: two, rear: 3.5 })).s, 85);
+  assert.equal(ends(way(patrol, [], { cost: s => s === 80 ? 0 : Infinity, rear: 3.5 })).s, 80);
+  assert.equal(ends(way([], [[76, 4, .3]], { cost: two, rear: 3.5 })).s, 85);
   console.log('[PASS] 1. finding a way to the kerb');
 }
 
@@ -33,5 +41,29 @@ for (const [X, Z] of SPOTS) {
 }
 console.log('from the kerb: ' + line.join(', '));
 assert.ok(came >= 4, 'they come: ' + came); assert.ok(near >= came - 1, `${near} of ${came} stand at the kerb`); assert.equal(mid, 0, 'none stays in the middle of the road');
+// A clear approach can put every arriving vehicle straight at the kerb.
+// In that case also exercise the stopped-vehicle path on a real through
+// lane. Use dispatch.post, as for a police checkpoint. It places a vehicle
+// out of view. The actual driver must then complete the manoeuvre.
+if (!T.dispatch.kerb.stats.tried) {
+  const D = T.dispatch, c = D.open(x => x), point = [0, 0, 0, 0];
+  let van;
+  for (const e of c.edges()) {
+    if (e.dead || e.ys || e.ly || e.ring || e.cf || e.L < 80 || c.laneCount(e) < 2) continue;
+    const s = e.L / 2;
+    point[0] = s; c.sample(e, point, point);
+    const [x, z] = point, d = Math.hypot(x - st.pos.x, z - st.pos.z);
+    if (d < 310 || d > 680 || c.laneRight(e, s) - c.laneOffset(e, 0, 2, s) < 3.6 ||
+        T.agents.some(a => a.active && Math.hypot(x - a.motion[4], z - a.motion[6]) < 35)) continue;
+    van = D.post({ kind: 'ambulance', e, s, lane: 0 });
+    if (van) break;
+  }
+  assert.ok(van && D.kerb.off(van.ag) > 1, 'ambulance stopped in an inner lane');
+  assert.ok(D.kerb.begin(van));
+  for (let i = 0; i < 20 * 30 && van.tuck; i++) run(1);
+  assert.equal(van.state, 'there');
+  assert.ok(!van.tuck && D.kerb.stats.tucked > 0 && off(van.ag) < .75, 'driver has moved the ambulance to the kerb');
+  van.release({ home: false });
+}
 assert.ok(T.dispatch.kerb.stats.tried > 0, 'and at least one had to move over');
 console.log(`[PASS] 2. ${near} of ${came} at the kerb`, JSON.stringify(T.dispatch.kerb.stats)); process.exit(0);

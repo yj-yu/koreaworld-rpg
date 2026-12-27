@@ -3,7 +3,8 @@
 // Light falloff, wetness and range are visual approximations in metres.
 function sceneLights({ THREE:T, scene, st, agents, night, dispatch, G }, enabled, limit = 4) {
   const anchors = new WeakMap(), near = [], strength = [];
-  const coats = new WeakMap(), lit = [];
+  const coats = new WeakMap(), lit = [], tape = new Map();
+  let cycle = 0;
   const info = { vehicles:0, lamps:0, wet:0 };
   let mesh, scan = 0, mat, geo, lens, energy, stopped = false;
   const live = a => a.active && a.condition !== 0 && (a.sr && !a.wild || a.pursuit) &&
@@ -80,7 +81,9 @@ function sceneLights({ THREE:T, scene, st, agents, night, dispatch, G }, enabled
             float depth=abs(side)*aLens.w+abs(facing)*aEnergy.z+.075;
             vec3 relative=up*aLens.y-eye+toEye*depth;
             vec3 v=mat3(viewMatrix)*relative;
-            v.xy+=position.xy*vec2(.74,.46)*clamp(1.+dist*.012,1.,1.6);
+            float spread=clamp(1.+dist*.012,1.,1.6);
+            v.xy+=position.xy*vec2(.74,.46)*spread;
+            vSlope=vec3(max(.085,abs(facing)*aLens.w+abs(side)*aEnergy.z)/(.74*spread),spread,power);
             gl_Position=projectionMatrix*vec4(v,1.);
             return;
           }
@@ -120,11 +123,21 @@ function sceneLights({ THREE:T, scene, st, agents, night, dispatch, G }, enabled
         }
         void main(){
           vec2 q=vShape.xy;
-          float amount;
+          float amount, glint=0.;
           if(vShape.z<.5){
             float r2=dot(q,q);
             float core=exp2(-15.*q.x*q.x-170.*q.y*q.y);
             amount=(1.45*core+.44*exp2(-6.*r2))*(1.-smoothstep(.48,1.,r2));
+            // Estimate the LED cells inside the existing lens. Blend to a
+            // continuous strip before they become subpixel and shimmer.
+            float along=q.x/vSlope.x, cell=along*3.5;
+            float detail=1.-smoothstep(.19,.47,fwidth(cell));
+            float gap=fract(cell+.5)-.5;
+            float diode=mix(.46,exp2(-22.*gap*gap),detail);
+            float h=q.y*vSlope.y, footprint=fwidth(h);
+            float width=.051+.56*footprint;
+            glint=vSlope.z*diode*(1.-smoothstep(.79,1.,abs(along)))*
+              exp2(-2.*h*h/(width*width))*(.054/width);
           }else if(vShape.z<1.5){
             float side=smoothstep(vSlope.y-.16,vSlope.y+.3,vRoad.x);
             float r2=dot(q,q);
@@ -143,7 +156,7 @@ function sceneLights({ THREE:T, scene, st, agents, night, dispatch, G }, enabled
             float end=1.-smoothstep(.76,1.,s/max(.01,min(.9*d,18.)));
             amount=uWet*road*w*w*end*exp2(-49.*lean*lean)*(.96/(1.+.023*s*s));
           }
-          gl_FragColor=vec4(vTint*amount,1.);
+          gl_FragColor=vec4(vTint*amount+vec3(.92,.85,.8)*glint,1.);
         }`,
     });
     mat.forceSinglePass = true;
@@ -161,6 +174,49 @@ function sceneLights({ THREE:T, scene, st, agents, night, dispatch, G }, enabled
     for (const color of lit) color.copy(coats.get(color));
     lit.length = 0;
   }
+  // The two reflective bands are already part of the shared cone mesh.
+  // Reuse its white vertices and normals, even after a cone falls over.
+  // A steady light on a stationary kit needs no new buffer upload.
+  function bands(o, m, height, red, blue) {
+    const attrs = o.geometry?.attributes, c = attrs?.color, p = attrs?.position, n = attrs?.normal;
+    if (!c || !p || !n || c.count !== p.count || c.count !== n.count || c.count > 4096 ||
+        c.itemSize !== 3 || !(c.array instanceof Float32Array) || c.isInterleavedBufferAttribute) return;
+    let b = tape.get(c);
+    if (!b) {
+      const white = [];
+      for (let i=0; i<c.count; i++)
+        if (Math.min(c.getX(i),c.getY(i),c.getZ(i)) > .65) white.push(i);
+      b = { white, original:c.array.slice(), version:-1 };
+      tape.set(c,b);
+    }
+    b.cycle = cycle;
+    if (!b.white.length || (p.version === b.version && Math.abs(red-b.r) < .01 && Math.abs(blue-b.b) < .01)) return;
+    b.version = p.version; b.r = red; b.b = blue;
+    const x = m[4]-o.position.x, y = m[5]-o.position.y+height, z = m[6]-o.position.z;
+    const a = c.array, base = b.original;
+    for (const i of b.white) {
+      const dx = x-p.getX(i), dy = y-p.getY(i), dz = z-p.getZ(i), d = dx*dx+dy*dy+dz*dz;
+      const facing = Math.max(0,(n.getX(i)*dx+n.getY(i)*dy+n.getZ(i)*dz)/Math.sqrt(Math.max(d,.01)));
+      const k = (3.4+9*facing)/(1+.065*d), j = i*3;
+      a[j] = base[j]*(1+k*red);
+      a[j+1] = base[j+1]*(1+k*(.12*red+.36*blue));
+      a[j+2] = base[j+2]*(1+k*blue);
+    }
+    c.needsUpdate = true;
+  }
+  function clearBands(all) {
+    for (const [c,b] of tape) {
+      if (!all && b.cycle === cycle) continue;
+      if (b.white.length) {
+        for (const i of b.white) {
+          const j = i*3;
+          c.setXYZ(i,b.original[j],b.original[j+1],b.original[j+2]);
+        }
+        c.needsUpdate = true;
+      }
+      tape.delete(c);
+    }
+  }
   function reflect(a, bars, power, dark, eye) {
     const sites = dispatch.roadside?.sites;
     if (a.kind !== 'police' || !sites?.size || !dark) return;
@@ -172,15 +228,17 @@ function sceneLights({ THREE:T, scene, st, agents, night, dispatch, G }, enabled
       if (s.job?.run?.ag !== a || !s.props?.o.visible || !c) continue;
       if (!coats.has(c)) coats.set(c,c.clone());
       lit.push(c);
+      let red = 0, blue = 0;
       for (let k = 0; k < 2; k++) {
         const q = gain*power[k];
-        if (bars[k].blue) { c.b *= 1+1.7*q; c.g *= 1+.38*q; }
-        else { c.r *= 1+1.45*q; c.g *= 1+.08*q; }
+        if (bars[k].blue) { blue += q; c.b *= 1+1.7*q; c.g *= 1+.38*q; }
+        else { red += q; c.r *= 1+1.45*q; c.g *= 1+.08*q; }
       }
+      bands(s.props.o,m,(bars[0].y+bars[1].y)*.5,red,blue);
     }
   }
   function release() {
-    restore();
+    restore(); clearBands(true);
     if (mesh) {
       mesh.removeFromParent(); mesh.dispose(); geo.dispose(); mat.dispose();
       mesh = mat = geo = lens = energy = null;
@@ -215,7 +273,7 @@ function sceneLights({ THREE:T, scene, st, agents, night, dispatch, G }, enabled
     if (!g || !enabled(g)) { if (near.length || mesh) release(); return; }
     const eye = g.camera?.position || st.pos;
     if (!eye || !dt) return;
-    restore();
+    restore(); cycle++;
     if ((scan -= dt) <= 0) { scan = .25; select(eye); }
     if (!near.length) { if (mesh) release(); return; }
     let count = 0, vehicles = 0;
@@ -256,6 +314,7 @@ function sceneLights({ THREE:T, scene, st, agents, night, dispatch, G }, enabled
       }
       reflect(a,bars,strength[i].power,dark,eye);
     }
+    if (tape.size) clearBands(false);
     info.vehicles = vehicles; info.lamps = count; info.wet = wet;
     if (!mesh) return;
     mesh.visible = count > 0; mesh.count = count;
