@@ -138,7 +138,11 @@ try{
     const item=scene.children[0],g=item.geometry;
     assert.ok(item.material.alphaTest>0);
     const rgb=g.attributes.color.array,first=rgb.slice();
-    display.watch(()=>({k:'autumn'}));
+    display.watch((now,lat,y)=>{
+      assert.equal(lat,38.0423);
+      assert.equal(y,taebong.y);
+      return {k:'autumn'};
+    });
     assert.notDeepEqual(rgb,first);
     display.watch(()=>({k:'bare'}));
     const cut=g.drawRange.count;

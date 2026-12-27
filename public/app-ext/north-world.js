@@ -74,7 +74,7 @@ export const chongbongWalk={x:118470.530,z:-469667.173,angle:9.2,y:1355,lat:41.7
 export const haeanGate={x:293284,z:-518945.316,angle:-6.649,y:2.532,
   clear:[[0,0,32.4,11.2],[2.1,49.25,30.5,88.51]]};
 // OSM n6813636348, looking back towards Puyong Pavilion.
-export const taebong={x:-112529.9,z:-52789.42,angle:14.22,y:54.565,
+export const taebong={x:-112529.9,z:-52789.42,angle:14.22,y:54.565,lat:38.0423,
   clear:[[0,0,16.84,12.94]]};
 
 // The two rows along the shore road and beyond the junction.
