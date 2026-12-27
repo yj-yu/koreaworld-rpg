@@ -188,6 +188,22 @@ if (parentPort) {
     go(...inlet); await expect('sorae');
     g.st.metro={}; tick(); gone();
     g.st.metro=null;
+    // Three mills share one packet. The wetland and the old railway
+    // retire before each other, including the margin on the way back.
+    const marsh=[37.409625,126.74714];
+    along(marsh,inlet,371); await expect();
+    along(marsh,inlet,369); await expect('windmills');
+    assert.equal(owner.solids.list[0].parts.length,3);
+    assert.equal(owner.extra.length,12);
+    const tower=scene.children[0];
+    along(marsh,inlet,494); await expect('windmills');
+    assert.equal(scene.children[0],tower);
+    along(marsh,inlet,496); await expect();
+    go(...inlet); await expect('sorae');
+    go(...marsh); await expect('windmills');
+    assert.notEqual(scene.children[0],tower);
+    g.st.metro={}; tick(); gone();
+    g.st.metro=null;
     const pier=[37.3938862015903,126.733752629943];
     // Enter from a tile showing sea. Catch just the quay when it arrives.
     go(...pier);

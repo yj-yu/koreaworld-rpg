@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-taehwa-river-rise-a",
+  "kind": "landmark",
+  "name": "Taehwa Rotary, Ulsan High-rise A (울산 태화로터리 고층동 A)",
+  "files": [
+    "models/heroes/ulsan-taehwa-river-rise-a.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.3098689,
+    35.5483567
+  ],
+  "notes": "Original procedural model from scripts/gen-regional-highrises.mjs. KO-OP regional footprint and encoded height. Estimated facade, entrance, floors, lighting and crown. See audit/regional-landmarks/regional-highrises.md."
+}

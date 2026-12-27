@@ -100,6 +100,7 @@ try{
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
+  points.push([118445,-469603],[118450,-469737]);
   points.push([232738,-443418],[232750,-443520]);
   points.push([234292.11, -442374.66],[48218.16, -247048.16]);
   points.push([migok.x,migok.z],[migok.x-176,migok.z]);
@@ -112,6 +113,37 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // Follow the south side of Chongbong Street to the pin. Also
+  // sample each approach from its own grade, including the uphill one.
+  {
+    const pin=world.north.places.find(p=>p.name==='삼지연 청봉거리');
+    assert.equal(pin?.en,'Chongbong Street, Samjiyon');
+    assert.ok(Math.hypot(pin.x-118455.2,pin.z+469660.08)<.02);
+    const [px,pz,yaw]=world.north.view(pin.name,pin.x,pin.z);
+    assert.ok(Math.hypot(px-118378.7,pz+469672.47)<.02);
+    assert.ok(Math.abs(yaw+99.2*Math.PI/180)<.001);
+    const local=[...collider.byChunk.values()].flat();
+    const clear=(x,z)=>{
+      assert.notEqual(coverAt(x,z),3);
+      assert.ok(!collider.push({x,z},.36,surfaceAt(x,z)+.47));
+    };
+    for(let j=0;j<=500;j++)for(const d of [-.72,0,.72])
+      clear(px+(pin.x-px)*j/500+d*Math.cos(yaw),pz+(pin.z-pz)*j/500-d*Math.sin(yaw));
+    for(const [x,z,h,n,u,v,degrees] of [
+      [118445.16,-469604.95,40.5,288,118444.6,-469615.59,-170.86],
+      [118447.62,-469710.84,31,288,118445.4,-469699.7,8.59],
+      [118486.48,-469739.9,46.5,336,118484.3,-469727.84,8.88],
+    ]){
+      const building=local.find(b=>Math.hypot((b.x0+b.x1)/2-x,(b.z0+b.z1)/2-z)<.52);
+      assert.equal(building?.win,n);
+      assert.ok(Math.abs(building.top-heightAt(x,z)-h)<.24);
+      const a=degrees*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+      for(let i=0;i<120;i++)for(const d of [-.8,0,.8]){
+        const l=.48+i*.08;
+        clear(u+d*c-l*s,v+d*s+l*c);
+      }
+    }
+  }
   // Check the four pairs from the deployed page. A road
   // reaches the steps on only some houses. Keep both aprons passable.
   {

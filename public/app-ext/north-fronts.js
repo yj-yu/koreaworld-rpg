@@ -14,24 +14,29 @@ const names={
   book:'책방', foreign:'외국문책방',
 };
 
-export default Object.assign(draw,homes);
+export default withShops(homes);
 
-function draw(b,wall,detail,coll,base,top,height,box,quad,earcut,ax,az,a0,w0,a1,w1,palette) {
-  const p=b.pts;
-  const row=detail && panels.get(address(round(p[0]*10),round(p[1]*10)));
-  if(!row || row[2]!==round(p[2]*10) || row[3]!==round(p[3]*10))
-    return homes(b,wall,detail,coll,base,top,height,box,quad,earcut,ax,az,a0,w0,a1,w1,palette);
-  // Keep the existing roof, collision and glass paths. A visible entrance
-  // replaces the generic house door only on the chosen street wall.
-  const counter={edge:abs(row[4])-1,ceiling:top-.2};
-  const done=homes(b,wall,detail,coll,base,top,height,box,quad,earcut,ax,az,a0,w0,a1,w1,palette,counter);
-  const width=counter.edge*2<p.length && front(p,row,counter,detail,height,quad,box);
-  // The civic layer can draw a compound wall across the shop. Reserve only
-  // the fitted bay. Structured clone preserves the shared footprint key and
-  // leaves the numbered collision records (including the building) intact.
-  if(width && (b.k===1 || b.k===2))
-    (coll.frontages ||= new Map()).set(p,[counter.edge,width]);
-  return done;
+// A neighbourhood with its own apartment facades can still keep the
+// counters on this cell, including shops below those apartments.
+export function withShops(render){
+  return Object.assign(draw,render);
+  function draw(b,wall,detail,coll,base,top,height,box,quad,earcut,ax,az,a0,w0,a1,w1,palette) {
+    const p=b.pts;
+    const row=detail && panels.get(address(round(p[0]*10),round(p[1]*10)));
+    if(!row || row[2]!==round(p[2]*10) || row[3]!==round(p[3]*10))
+      return render(b,wall,detail,coll,base,top,height,box,quad,earcut,ax,az,a0,w0,a1,w1,palette);
+    // Keep the existing roof, collision and glass paths. A visible entrance
+    // replaces the generic house door only on the chosen street wall.
+    const counter={edge:abs(row[4])-1,ceiling:top-.2};
+    const done=render(b,wall,detail,coll,base,top,height,box,quad,earcut,ax,az,a0,w0,a1,w1,palette,counter);
+    const width=counter.edge*2<p.length && front(p,row,counter,detail,height,quad,box);
+    // The civic layer can draw a compound wall across the shop. Reserve only
+    // the fitted bay. Structured clone preserves the shared footprint key and
+    // leaves the numbered collision records (including the building) intact.
+    if(width && (b.k===1 || b.k===2))
+      (coll.frontages ||= new Map()).set(p,[counter.edge,width]);
+    return done;
+  }
 }
 
 // Original block lettering on an 18 unit grid. Ink is actual geometry in

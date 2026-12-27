@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-cheomdan-rise-a",
+  "kind": "landmark",
+  "name": "Cheomdan, Gwangju High-rise A (광주 첨단지구 고층동 A)",
+  "files": [
+    "models/heroes/gwangju-cheomdan-rise-a.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8533136,
+    35.2170904
+  ],
+  "notes": "Original procedural model from scripts/gen-regional-highrises.mjs. KO-OP regional footprint and encoded height. Estimated facade, entrance, floors, lighting and crown. See audit/regional-landmarks/regional-highrises.md."
+}

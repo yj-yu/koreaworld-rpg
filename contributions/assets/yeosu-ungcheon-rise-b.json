@@ -1,0 +1,19 @@
+{
+  "id": "yeosu-ungcheon-rise-b",
+  "kind": "landmark",
+  "name": "Ungcheon, Yeosu High-rise B (여수 웅천 고층동 B)",
+  "files": [
+    "models/heroes/yeosu-ungcheon-rise-b.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.6754028,
+    34.7448146
+  ],
+  "notes": "Original procedural model from scripts/gen-regional-highrises.mjs. KO-OP regional footprint and encoded height. Estimated facade, entrance, floors, lighting and crown. See audit/regional-landmarks/regional-highrises.md."
+}

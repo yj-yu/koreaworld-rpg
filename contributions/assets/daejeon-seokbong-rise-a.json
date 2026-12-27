@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-seokbong-rise-a",
+  "kind": "landmark",
+  "name": "Geum River, Seokbong, Daejeon High-rise A (대전 석봉동 금강변 고층동 A)",
+  "files": [
+    "models/heroes/daejeon-seokbong-rise-a.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4198082,
+    36.4528722
+  ],
+  "notes": "Original procedural model from scripts/gen-regional-highrises.mjs. KO-OP regional footprint and encoded height. Estimated facade, entrance, floors, lighting and crown. See audit/regional-landmarks/regional-highrises.md."
+}

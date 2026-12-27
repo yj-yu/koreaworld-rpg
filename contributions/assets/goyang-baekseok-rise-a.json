@@ -1,0 +1,19 @@
+{
+  "id": "goyang-baekseok-rise-a",
+  "kind": "landmark",
+  "name": "Baekseok, Goyang High-rise A (고양 백석동 고층동 A)",
+  "files": [
+    "models/heroes/goyang-baekseok-rise-a.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7927044,
+    37.6419214
+  ],
+  "notes": "Original procedural model from scripts/gen-regional-highrises.mjs. KO-OP regional footprint and encoded height. Estimated facade, entrance, floors, lighting and crown. See audit/regional-landmarks/regional-highrises.md."
+}

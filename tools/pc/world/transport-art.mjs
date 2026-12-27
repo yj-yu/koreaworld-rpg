@@ -4,6 +4,7 @@ import * as T from 'three';
 import { createHash } from 'node:crypto';
 import { existsSync,readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
+import { loadStations } from '../../../public/props-ext/small-stations/data.js';
 import { createTrains } from '../../../public/props-ext/trains.js';
 import { MODELS,carGeometry,carMaterial } from '../../../public/props-ext/train-models.js';
 import { decoder } from '../../../public/app-ext/pyongyang.js';
@@ -11,6 +12,18 @@ import { installTransport } from './transport-source.mjs';
 
 const families=['express-cab','express-coach','diesel','coach','container','tank','metro'];
 const digest=data=>createHash('sha256').update(data).digest('hex');
+// The timetable and platform signs resolve their catalogues at construction.
+// Use the same checkout as the mesh export, without requesting file URLs.
+function makeStock() {
+  const create=()=>createTrains({THREE:T,scene:new T.Scene()});
+  if (typeof document!=='undefined') return create();
+  globalThis.document={baseURI:new URL('../../../public/',import.meta.url).href};
+  try {
+    loadStations(async url=>JSON.parse(readFileSync(url,'utf8')));
+    return create();
+  } finally { delete globalThis.document; }
+}
+
 export function stageTransport(save) {
   const shapes=new Map(),groups=[];
   const encode=installTransport('full',true);
@@ -29,7 +42,7 @@ export function stageTransport(save) {
     groups.push({id,category:'actor',transport,variants:[{tier:'base',sourceHash,parts:[base],
       credit:'KO-OP, '+credit,license:'Review LICENSE-DATA.md and docs/ASSETS.md before distribution'}]});
   }
-  const trains=createTrains({THREE:T,scene:new T.Scene()});
+  const trains=makeStock();
   try {
     const {geometry,material}=trains.mesh;
     const parts=[...new Set(geometry.attributes.aPart.array)];

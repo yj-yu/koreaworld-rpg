@@ -62,6 +62,11 @@ function match(mesh,i,rows) {
 const ack=Buffer.alloc(12);
 ack.write('KXA1');ack.writeUInt32LE(987,4);ack.writeUInt32LE(capabilities.transport,8);
 try {
+  // Export the models before installing the browser fixtures used by live trains.
+  assert.equal(typeof document,'undefined');
+  const staged=new Map();
+  const catalogue=stageTransport((part,bytes)=>staged.set(part.sourceNode,bytes));
+  assert.equal(typeof document,'undefined');
   globalThis.__game=game;
   globalThis.document={baseURI:new URL('../../../public/',import.meta.url).href,createElement:()=>({getContext:()=>new Proxy({},{get:(o,k)=>o[k]??(()=>{})})})};
   assert.equal(installTransport('shared'),false);
@@ -91,8 +96,6 @@ try {
   assert.ok(installTransport('ultra'));
   const frame=worldFrame(game);
   const {models,rows}=frame.rides;
-  const staged=new Map();
-  const catalogue=stageTransport((part,bytes)=>staged.set(part.sourceNode,bytes));
   assert.equal(catalogue.length,staged.size);
   const keys=new Set(catalogue.map(group=>group.transport));
   assert.equal(keys.size,catalogue.length);

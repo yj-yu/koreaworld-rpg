@@ -853,6 +853,16 @@ At **Inpung Health Complex, Kanggye**, step through the break in the white raili
 
 The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors can walk as far as the entrance doors. The backs of the wings, their connections, the heights and the dimensions of the stairs are estimates.
 
+### 삼지연 청봉거리 / Chongbong Street, Samjiyon
+
+**삼지연 청봉거리**를 검색하면 다리 동쪽 보도에 선다. 동쪽을 보고 왼편을 올려다보면 짙은 창 사이로 층마다 흰 띠가 보이고 그 위를 큰 곡선이 가로지른다. 가까운 10층 집에는 두 줄의 창 위로 작은 아치가 있다. 길 건너 13층 집에는 나란히 선 발코니가 있다.
+
+[거리와 준공 사진](NORTH_PHOTOS.md#chongbong)을 참고했다. 식당은 기존 업종 표시를 유지했다. 외관만 볼 수 있다.
+
+Search **Chongbong Street, Samjiyon** for the south pavement beyond the bridge. Looking east, find the white curve crossing the horizontal bands on the taller block to the left. Walk towards the smaller arch above two columns of windows. Across the road, two banks of balconies face the street.
+
+The [street and opening photographs](NORTH_PHOTOS.md#chongbong) informed the exteriors. The existing restaurant sign remains. The interiors are closed.
+
 ### 중평 농장마을 / Jungphyong Farm Village
 
 **중평 농장마을**을 검색하면 녹색 지붕이 두 채 이어지는 골목에 선다. 현관 위의 세 환기구와 양쪽에 한 층씩 포개진 발코니를 올려다볼 수 있다. 골목 안쪽에는 붉은 지붕 네 채가 있다. 서쪽 원형 건물은 하얀 아치가 끊어지는 자리에서 푸른 지붕의 이음새가 보인다.

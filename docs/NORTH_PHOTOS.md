@@ -997,6 +997,18 @@ The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
 
+<a id="chongbong"></a>
+
+### 삼지연 청봉거리 / Chongbong Street, Samjiyon
+
+- [준공 무렵 눈 내린 전경](https://noticias.uol.com.br/ultimas-noticias/afp/2019/12/03/kim-jong-un-inaugura-uma-nova-cidade-na-coreia-do-norte.htm)에서 호텔 옆의 세 고층 살림집을 찾았다. [다리에서 거리 쪽을 본 사진](https://varlamov.me/3696950.html)과 대조하면 가장 높은 집 옆면에 흰 곡선과 가로 띠가 보인다. 맞은편 건물은 돌출된 발코니와 계단실, 짧은 옥탑으로 구분했다.
+- [청봉거리의 겨울 원경](https://www.newsis.com/view/NISI20200122_0016005126), [거리의 아치와 출입구](https://www.newsis.com/view/NISI20200122_0016005128), [삼지연시 화보의 살림집 사진](https://kkfonline.com/wp-content/uploads/2020/09/City-Of-Samjiyon.pdf#page=7)을 외벽과 처마, 낮은 층의 마감에 참고했다. 모양이 비슷한 다른 구역의 집도 있어 각 동의 색과 창 배치, 곡선의 정확한 깊이, 현관과 옥상 설비는 추정이다.
+- [거리 선형](https://www.openstreetmap.org/way/232417100)과 [10층](https://www.openstreetmap.org/way/1228111889), [13층](https://www.openstreetmap.org/way/1228111867), [15층](https://www.openstreetmap.org/way/1228111895) 집의 외곽선과 층수는 지도에 따른다. 2025년 9월 18일과 2026년 5월 1일 센티넬 2 자료는 가로와 숲의 위치, 블록 단위의 지붕 색을 보는 데 썼다. 이 해상도에서 개별 발코니나 간판의 형태는 확인할 수 없다.
+
+We used the [aerial view at the opening](https://noticias.uol.com.br/ultimas-noticias/afp/2019/12/03/kim-jong-un-inaugura-uma-nova-cidade-na-coreia-do-norte.htm) and a [view across the bridge](https://varlamov.me/3696950.html) to identify the curved white rib, horizontal bands and stepped balcony stacks. The street photographs and [housing album](https://kkfonline.com/wp-content/uploads/2020/09/City-Of-Samjiyon.pdf#page=7) informed the details. The lobby canopies, vents, rear elevations, balcony depths and assignment of colours to buildings are estimates. The restaurant uses the existing category sign. Its actual lettering is unknown.
+
+The outlines and storey counts are from © OpenStreetMap contributors. Modified Copernicus Sentinel-2 scenes `S2C_52TDM_20250918_0_L2A` and `S2B_52TDM_20260501_0_L2A` helped locate blocks and open spaces.
+
 <a id="jungphyong-village"></a>
 
 ### 중평 농장마을 / Jungphyong Farm Village

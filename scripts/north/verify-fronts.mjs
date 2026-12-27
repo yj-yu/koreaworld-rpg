@@ -9,8 +9,10 @@ const homes=new URL('../../public/app-ext/north-homes.js',import.meta.url).href;
 const shops=new URL('../../public/app-ext/north-fronts.js',import.meta.url).href;
 const pohang=new URL('../../public/app-ext/north-pohang.js',import.meta.url).href;
 const jangchon=new URL('../../public/app-ext/north-jangchon.js',import.meta.url).href;
+const samjiyon=new URL('../../public/app-ext/north-samjiyon.js',import.meta.url).href;
 const seafront=new Set(['497,-937','497,-936','498,-936']);
 export function facade(atlas,tx,tz) {
+  if(tx===236 && tz===-940)return samjiyon;
   if(atlas.fronts.some(([x,z])=>x===tx && z===tz))return shops;
   if(tx===-201 && tz===-316)return jangchon;
   return seafront.has(tx+','+tz)?pohang:homes;
@@ -150,7 +152,8 @@ export async function verifyCounters(w,atlas,manifest) {
     await verifyPohang(w,render);
     await verifyJangchon(w,atlas,render);
     for(const [tx,tz,rows] of counters) {
-      assert.equal(w.north.walls(tx,tz),shops);
+      const walls=w.north.walls(tx,tz);
+      assert.equal(walls,facade(atlas,tx,tz));
       const result=await w.buildChunk(tx,tz);
       const {buildings}=decodeChunk(result.raw);
       const demBuf=await w.buildTerrain(tx>>1,tz>>1);
@@ -167,6 +170,21 @@ export async function verifyCounters(w,atlas,manifest) {
           return out;
         };
         const plain=await build(homes),shop=await build(shops),mid=await build(shops,'mid');
+        // Keep testing the standard shop over its ordinary wall below.
+        // On Chongbong Street the actual worker also draws apartments.
+        // Window counts and shop heights can differ from the generic block.
+        if(walls===samjiyon){
+          const near=await build(walls),far=await build(walls,'mid');
+          assert.deepEqual(near.wall,far.wall);
+          assert(!far.det && !far.coll);
+          assert.equal(near.shop,null);
+          assert.ok(near.det.detail.includes(5000),'painted shop on '+row);
+          assert.ok(near.det.detail.includes(6000),'shop window on '+row);
+          const local=structuredClone(near.coll),ordinary=structuredClone(shop.coll);
+          assert.deepEqual(local[0].pts,ordinary[0].pts);
+          assert.equal(local[0].top,ordinary[0].top);
+          assert.deepEqual(local.frontages?.get(local[0].pts),ordinary.frontages?.get(ordinary[0].pts));
+        }
         assert.equal(shop.shop,null);
         // A structured clone must preserve the association to this exact
         // ring even when multiple buildings share an edge or a cell.

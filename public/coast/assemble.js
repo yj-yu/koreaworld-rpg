@@ -7,6 +7,7 @@ function model(id) {
   if (id === 'line') return import('./wolmi-line.js');
   if (id === 'wolmi') return import('./wolmi.js');
   if (id === 'shrimp') return import('./shrimp.js');
+  if (id === 'windmills') return import('./sorae-windmills.js');
   if (id === 'sorae') return import('./sorae.js');
   if (id === 'oido') return import('./oido.js');
   if (id === 'oasis') return import('./oasis.js');

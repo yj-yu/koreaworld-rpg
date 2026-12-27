@@ -1,0 +1,19 @@
+{
+  "id": "paju-unjeong-rise-b",
+  "kind": "landmark",
+  "name": "Unjeong Station, Paju High-rise B (파주 운정역 고층동 B)",
+  "files": [
+    "models/heroes/paju-unjeong-rise-b.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7654257,
+    37.7271039
+  ],
+  "notes": "Original procedural model from scripts/gen-regional-highrises.mjs. KO-OP regional footprint and encoded height. Estimated facade, entrance, floors, lighting and crown. See audit/regional-landmarks/regional-highrises.md."
+}

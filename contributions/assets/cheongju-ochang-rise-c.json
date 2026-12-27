@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-ochang-rise-c",
+  "kind": "landmark",
+  "name": "Ochang Lake Park, Cheongju High-rise C (청주 오창호수공원 고층동 C)",
+  "files": [
+    "models/heroes/cheongju-ochang-rise-c.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4233555,
+    36.7133499
+  ],
+  "notes": "Original procedural model from scripts/gen-regional-highrises.mjs. KO-OP regional footprint and encoded height. Estimated facade, entrance, floors, lighting and crown. See audit/regional-landmarks/regional-highrises.md."
+}

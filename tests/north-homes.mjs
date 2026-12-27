@@ -287,6 +287,62 @@ assert.equal(field.children.length,0);
   }
   assert.ok(det.idx.length+wall.idx.length<3*1710);
 }
+// A crown and a pair of long ribs on the tall apartment building
+// on Chongbong Street. Their shape must survive the detail switch.
+{
+  const street=new URL('../public/app-ext/north-samjiyon.js',import.meta.url).href;
+  const p=[118475.671875,-469729.234375,118492.90625,-469726.484375,
+    118497.28125,-469750.5625,118480.046875,-469753.3125];
+  const near=await build(true,0,14,p,1,46.5,'near',street);
+  const mid=await build(true,0,14,p,1,46.5,'mid',street);
+  assert.deepEqual(mid.wall,near.wall);
+  assert.ok(!mid.det && !mid.coll);
+  assert.equal(near.coll[0].win,336);
+  assert.equal(near.coll[0].top,46.5);
+  const ribs=[new Set(),new Set()];
+  for(let i=0;i<mid.wall.pos.length;i+=3){
+    const [x,y,z]=mid.wall.pos.subarray(i,i+3);
+    const a=(x-118486.48)*.984+(z+469739.9)*.179;
+    if(Math.abs(a)>9.47 && y>5 && y<44)ribs[+(a>0)].add(y);
+  }
+  for(const levels of ribs)assert.ok(levels.size>20);
+  assert.ok(near.wall.idx.length+near.det.idx.length<3*3200);
+  // A dining room sits under the ten-storey block in the same cell.
+  // Its lettering can disappear with distance but its wall may not.
+  const cafe=[
+    118434.953125,-469706.421875,118440.421875,-469705.59375,118439.53125,-469700.5625,
+    118451.265625,-469698.765625,118452.140625,-469703.8125,118457.796875,-469702.9375,
+    118460.296875,-469717.203125,118452.671875,-469718.359375,118453.25,-469721.71875,
+    118445.46875,-469722.90625,118444.890625,-469719.5625,118437.4375,-469720.6875,
+  ];
+  const low=await build(true,0,6,cafe,1,31,'mid',street);
+  const full=await build(true,0,6,cafe,1,31,'near',street);
+  assert.deepEqual(full.wall,low.wall);
+  assert.equal(full.coll[0].win,288);
+  const copy=structuredClone(full.coll);
+  const [edge,width]=copy.frontages.get(copy[0].pts);
+  assert.equal(edge,8);
+  assert.ok(width>2.63 && width<3.56);
+  const south=[
+    118431.5625,-469598.671875,118434.34375,-469598.21875,118433.8125,-469595.390625,
+    118447.453125,-469593.171875,118447.984375,-469595.96875,118455.84375,-469594.703125,
+    118458.75,-469610.359375,118450.90625,-469611.640625,118451.4375,-469614.484375,
+    118437.78125,-469616.71875,118437.25,-469613.875,118434.46875,-469614.328125,
+  ];
+  const tower=await build(true,0,7,south,1,40.5,'near',street);
+  assert.equal(tower.coll[0].win,288);
+  assert.deepEqual(tower.wall,(await build(true,0,7,south,1,40.5,'mid',street)).wall);
+  assert.ok(!tower.coll.frontages);
+  let tris=0,bytes=0;
+  for(const {wall,det} of [near,tower,full])for(const mesh of [wall,det]){
+    tris+=mesh.idx.length/3;
+    for(const field of Object.values(mesh))bytes+=field.byteLength||0;
+  }
+  assert.ok(tris<10700 && bytes<1170000);
+  for(const [p1,h] of [[p,31],[p.map((a,i)=>i%2?a:a-50),46.5]]){
+    assert.deepEqual(await build(true,0,14,p1,1,h,'near',street),await build(true,0,14,p1,1,h));
+  }
+}
 assert.deepEqual(await build(false),before,'regional worker must not alter the Seoul build');
 delete globalThis.self;
 console.log('[PASS] Regional homes, roof profiles, courtyard, slabs, LOD continuity and KR round trip');
