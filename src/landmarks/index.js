@@ -89,7 +89,7 @@ function installLandmarkStoneAshlar(mat) {
   };
 }
 
-export function createSharedMaterials(glassTex = [null, null]) {
+export function createSharedMaterials(glassTex) {
   const out = {};
   for (const k of BUCKETS) {
     const [em, ei, roughness, metalness, ns, env] = LM.matCfg[k];
@@ -107,7 +107,7 @@ export function createSharedMaterials(glassTex = [null, null]) {
 }
 
 // Keep the near builders and the offline model catalogue on the same finishes.
-export function landmarkFinishes(mats, heritageMaterial = () => mats.heritage.clone()) {
+export function landmarkFinishes(mats, heritageMaterial) {
   // The painted timber and tiles of Bosingak and Daehanmun share one draw. Keep their own
   // colours in the night wash instead of adding flat amber to every surface.
   const bellPaint = heritageMaterial();
@@ -125,7 +125,7 @@ export function landmarkFinishes(mats, heritageMaterial = () => mats.heritage.cl
       [blueRoofMaterial, .32, .14], [mats.glow, 1.85, 1.15, preset.id === 'morning' ? .35 : .18]]) m.emissiveIntensity = lit(...k);
   }
   const heritage = id => id === 'cheongwadae' ? blueRoofMaterial : /^(bosingak|daehanmun)$/.test(id) ? bellPaint : mats.heritage;
-  return { heritage, bellPaint, light };
+  return [heritage, light, bellPaint];
 }
 
 // ── 단일 BufferGeometry 버킷 빌더 (선형 RGB 정점색 + 복합 조형 프리미티브) ──────
@@ -1279,7 +1279,7 @@ export function* landmarkSteps({
   root.name = 'seoul-hero-landmarks'; root.userData.farShadow = 1;
   scene.add(root);
 
-  const finishes = landmarkFinishes(mats, heritageMaterial);
+  const [heritageFor, lightFinishes] = landmarkFinishes(mats, heritageMaterial);
   registerCutaway(allMats);
 
   // Zero-GC 프러스텀 컬링 스크래치
@@ -1354,7 +1354,7 @@ export function* landmarkSteps({
       boundR: Math.max(meta.r, meta.h * 0.55) + 30,
       nearObj: null, // the group, see withGroup
       farMesh,
-      heritageMaterial: finishes.heritage(meta.id),
+      heritageMaterial: heritageFor(meta.id),
       loadRegion,
       nearLoaded: false,
       nearFetched: false, // 한 번이라도 빌더를 받아 조립했는지 (LRU 해제 후에도 유지, 지연 로딩 검증용)
@@ -1711,7 +1711,7 @@ export function* landmarkSteps({
     lastTodId = preset.id || 'noon'; dark = preset.dark || 0; eve = preset.lit ?? 1;
     nightGlowTint.value = lit(1, 0);
     if (LM.skyline) farMat.emissive.setScalar(lit(1, .35));
-    finishes.light(preset, lit);
+    lightFinishes(preset, lit);
     for (const e of entries) syncGlb(e);
     showTrim();
   }

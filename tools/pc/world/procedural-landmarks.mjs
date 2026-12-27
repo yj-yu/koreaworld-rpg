@@ -28,7 +28,8 @@ async function glassPanels() {
 // keep the geometry and vertex tint and leave the glass unlit.
 export async function proceduralModels({paint=canPaint()}={}) {
   const {LandmarkAssembler,heroRegionFor,createSharedMaterials,landmarkFinishes}=await framework();
-  const mats=createSharedMaterials(),finishes=landmarkFinishes(mats);
+  const mats=createSharedMaterials([null,null]);
+  const [heritageFor,lightFinishes,bellPaint]=landmarkFinishes(mats,()=>mats.heritage.clone());
   const panes=paint ? await glassPanels() : [];
   const phases=['noon','sunset','night'].map(name=>WORLD_STATIC.todPresets.find(p=>p.id===name));
   const io=new NodeIO();
@@ -37,7 +38,7 @@ export async function proceduralModels({paint=canPaint()}={}) {
     if (typeof load!=='function' || !/^[\w-]+$/.test(id)) throw Error('Missing landmark builder '+id);
     const assembler=new LandmarkAssembler();
     (await load())[id](assembler);
-    const palette={...mats,heritage:finishes.heritage(id)};
+    const palette={...mats,heritage:heritageFor(id)};
     const group=assembler.buildGroup(palette,id);
     if (!group.children.length) throw Error('Empty landmark '+id);
     const doc=new Document(),buffer=doc.createBuffer(),scene=doc.createScene(id);
@@ -53,10 +54,10 @@ export async function proceduralModels({paint=canPaint()}={}) {
         // Material buckets have individual light levels, whereas each
         // authored GLB uses one schedule for the whole placement.
         const lampRamp=phases.map((preset,i)=>{
-          finishes.light(preset,(night,sunset,day=0)=>[day,sunset,night][i]);
+          lightFinishes(preset,(night,sunset,day=0)=>[day,sunset,night][i]);
           return m.emissiveIntensity;
         });
-        const vertexLight=m===finishes.bellPaint ? 'always' : m===mats.glow ? 'night' : undefined;
+        const vertexLight=m===bellPaint ? 'always' : m===mats.glow ? 'night' : undefined;
         mat.setEmissiveFactor(tint).setExtras({lampRamp,vertexLight});
       }
       const {position,normal,uv,color}=g.attributes;
