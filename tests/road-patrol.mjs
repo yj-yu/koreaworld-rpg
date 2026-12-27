@@ -134,13 +134,24 @@ function town({ count = 3, open = () => true, busy = 0, delay = 4, van, walkers 
 import { createAmbientSim } from '../public/npc/ambient-crowd.js';
 import { createWalkerCallers } from '../public/npc/ambient-callers.js';
 for (const change of ['stay', 'recycle', 'fall']) {
-  const sim = createAmbientSim(1, () => .3), lines = [];
-  sim.ch[0] = {}; sim.seed[0] = 53; sim.fade[0] = 1; sim.st[0] = sim.STATES.WALK;
-  sim.mate[0] = sim.g3[0] = -1;
+  // Twelve nearer walkers on a bridge must not crowd the witness
+  // out of the shortlist or react to the crash in the street below.
+  const sim = createAmbientSim(change === 'stay' ? 13 : 1, () => .3), lines = [];
+  for (let i = 0; i < sim.N; i++) {
+    sim.ch[i] = {}; sim.seed[i] = 53 + i; sim.fade[i] = 1; sim.st[i] = sim.STATES.WALK;
+    sim.mate[i] = sim.g3[i] = -1;
+    if (i) { sim.y[i] = 5; sim.z[i] = -3; sim.x[i] = i * .3 - 2; }
+  }
   sim.callers = createWalkerCallers(sim, (i, line) => lines.push(line));
   const a = town({ count: 0, walkers: sim });
-  a.S.post('crash', 0, -8); await a.step(15, () => a.sent.length);
+  a.S.post('crash', 0, -8);
+  await a.step(2, () => sim.react.phones(0));
+  assert.ok(sim.react.phones(0));
+  sim.react.frame(dt, { street: a.S });
+  assert.ok(!sim.react.act.subarray(1).some(Boolean));
+  await a.step(15, () => a.sent.length);
   assert.equal(a.sent.length, 1); assert.equal(a.api.jobs[0].F.by.key, 'walker-53');
+  assert.ok(lines.some(line => line.includes('112')));
   const w = [...a.sites][0].witness; assert.ok(w?.walker && w.a.on());
   assert.equal(sim.react.phones(0), false); assert.equal(sim.gait[0], 0);
   if (change === 'recycle') sim.seed[0]++;

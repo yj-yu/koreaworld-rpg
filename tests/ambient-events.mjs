@@ -82,6 +82,11 @@ function world(seed, extra = {}, N = 300, TN = 0) {
   let inside = 0; for (let b = 0; b < tl.TN; b++) if (tl.tc[b] && Math.hypot(tl.tx[b] - X, tl.tz[b]) < 30) inside++;
   console.log(`[events] outer ring: ${most} running, ${inside} left within 30 m, jumps ${jump}`);
   assert.ok(most >= 5 && inside <= 3); assert.equal(jump, 0); w.run(60); for (let b = 0; b < tl.TN; b++) if (tl.tc[b]) assert.ok(!tl.tRun[b]);
+  const b = tl.tc.findIndex((c, i) => c && tl.tlead[i] < 0);
+  assert.ok(b >= 0); tl.pos(b);
+  street.post('crash', tl.tx[b], tl.tz[b], { y: tl.ty[b] + 5 });
+  w.run(dt);
+  assert.ok(!tl.tRun.some(Boolean), 'distant walkers do not flee a collision on the bridge above');
 }
 { // nothing happens: exactly the street of before, and the hook does nothing
   const sum = s => { const w = world(7, s); w.run(20); return Array.from(w.sim.x).join(); }, quiet = { any: false, get list() { throw new Error('not read'); }, live() { throw new Error('not read'); } };

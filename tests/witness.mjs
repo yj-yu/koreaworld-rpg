@@ -30,6 +30,26 @@ const phones = S => S.all.filter(a => a.re?.phone);
   assert.equal(c.state, 'phone'); assert.equal(got.length, 0); assert.equal(S.W.call(o), c, 'one call for one id'); S.run(2); assert.equal(phones(S).length, 1); assert.ok(phones(S)[0].gl.includes('112'));
   S.run(12, () => got.length); assert.ok(got[0][0] && got[0][1]); assert.ok(got[0][2] > TALK && got[0][2] < 10, got[0][2].toFixed(1)); S.run(5); assert.equal(got.length, 1, 'told once'); assert.equal(phones(S).length, 0, 'the phone goes down');
 }
+{ // 고가 아래의 군중 때문에 위에서 사고를 본 사람이 신고하지 못하면 안 된다.
+  const S = street({ people: 19 }); S.run(.4);
+  events.post('crash', 0, -8, { y: 5 });
+  assert.equal(events.at(0, -8, 0), null);
+  S.run(1); assert.ok(S.all.every(a => !a.re), 'no false call or assistance from under the bridge');
+  const report = { kind: 'road', to: 112, x: 0, y: 5, z: -8 };
+  assert.equal(S.W.call(report).state, 'none');
+  events.clear();
+  events.post('crash', 0, -8, { y: 0 });
+  const upper = events.post('crash', 0, -8, { y: 5 });
+  const above = S.all[0]; above.y = 5;
+  const c = S.W.call(report);
+  assert.equal(c.who.a, above); assert.equal(above.re.e, upper);
+  S.run(3); assert.ok(above.gl.includes('112'));
+  S.run(10, () => c.state === 'done'); assert.equal(c.by.key, above.npc.uuid);
+  const injury = S.W.call({ ...report, y: -5, kind: 'fallen', to: 119, alone: 14 });
+  assert.equal(injury.state, 'look');
+  S.run(16, () => injury.state === 'done');
+  assert.equal(injury.state, 'done'); assert.equal(injury.by, null, 'unattended rescue still works');
+}
 { // 전화하던 사람이 치이면 다른 사람이 잇는다
   const S = street({ people: 20 }), got = []; S.run(1); const c = S.W.call({ kind: 'hitrun', x: 0, y: 0, z: -3, done: ok => got.push(ok) }); S.run(3); const first = c.who.a; first.kdT = 5; S.run(1.5); assert.ok(c.who && c.who.a !== first); S.run(12); assert.deepEqual(got, [true]); assert.notEqual(c.by.key, first.npc.uuid);
 }

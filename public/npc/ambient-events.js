@@ -3,7 +3,7 @@
 // nobody walks up: they turn back, and the pavement fills again as the closed circle shrinks. Everybody is asked once per event;
 // the answer is kept in typed arrays. While nothing has happened one flag is read per frame.
 // No THREE and no DOM (tests/ambient-events.mjs). All distances, shares and times are estimates.
-import { street, respond, away } from './street-events.js';
+import { street, respond, away, reachesLevel } from './street-events.js';
 import { answer, meant, LINES } from './greet-back.js';
 const { abs, min, max, hypot, atan2, sin, cos } = Math;
 
@@ -68,7 +68,7 @@ export function createCrowdEvents(S) {
       if (e.kind === 'danger') { const m = leadOf(i); if (old === FLEE || old === DUCK || q > e.K.run * .9 || m !== i && act[m] !== FLEE) return; }
       else { if (!seen2[i] && !old && (e.kind === 'crash' || e.kind === 'hit') && q < 13 && st[i] === WALK && leadOf(i) === i) { seen2[i] = 1; start(i, e, GLANCE, 0, 3 + 2 * rand(), 0, 0); } return; }
     }
-    if (q > reach(e) || abs(e.y - y[i]) > 12 || dr[i] || fdir[i] < 0) return;
+    if (q > reach(e) || !reachesLevel(e, y[i]) || dr[i] || fdir[i] < 0) return;
     const L = leadOf(i); if (L !== i && ch[L] === ch[i]) return copy(i, L, e, E);
     if (api.join?.(i, e, q)) { eid[i] = e.id; return; } // steps in between two who fight (ambient-fight.js)
     if (old === WATCH && ev[i]?.ended && st[i] === STOP) tm[i] = min(tm[i], 1.2);

@@ -40,9 +40,9 @@ export function createWalkerCallers(S, say) {
       };
     },
     /** Everybody within `see` metres of p who could ring now: [[metres, caller]]. Who already has the telephone at the ear or stands and looks comes first */
-    near(p, see, tried) {
+    near(p, see, tried, otherDeck) {
       const out = []; for (let i = 0; i < S.N; i++) {
-        if (!S.ch[i]) continue; const d = hypot(S.x[i] - p.x, S.z[i] - p.z); if (d > see || !able(i) || tried?.has('walker-' + (S.seed[i] >>> 0))) continue;
+        if (!S.ch[i]) continue; const d = hypot(S.x[i] - p.x, S.z[i] - p.z); if (d > see || otherDeck?.(S.y[i]) || !able(i) || tried?.has('walker-' + (S.seed[i] >>> 0))) continue;
         out.push([d + (R.act[i] === ACT.CALL ? -20 : R.act[i] === ACT.WATCH || R.act[i] === ACT.FILM ? -6 : 0), i]);
       }
       return out.sort((a, b) => a[0] - b[0]).slice(0, 8).map(([d, i]) => [d, caller(i)]);

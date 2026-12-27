@@ -26,6 +26,7 @@ import { crossingPace } from './crosswalk.js';
 import { kerbDelay, crossLook } from './walk-style.js';
 import { uploadTransforms } from './instance-uploads.js';
 import { createCrowdEvents, GAIT } from './ambient-events.js';
+import { reachesLevel } from './street-events.js';
 import { behind } from '../people/behind.js';
 export { countedPerM, countShape } from './street-counts.js';
 import { hypot } from '../lib/hyp.js'; // Math.hypot와 같은 값, 호출마다 배열을 만들지 않음
@@ -903,7 +904,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
   function tailEvents(E) {
     for (const e of react.list) if (e.id > tLast) for (let b = 0; b < TN; b++) {
       if (!tc[b] || tlead[b] >= 0 || tRun[b] || tfd[b] < 0) continue; tPos(b);
-      const q = hypot(tx[b] - e.x, tz[b] - e.z); if (q > e.K.run * (.6 + .4 * e.power) || abs(ty[b] - e.y) > 12) continue;
+      const q = hypot(tx[b] - e.x, tz[b] - e.z); if (q > e.K.run * (.6 + .4 * e.power) || !reachesLevel(e, ty[b])) continue;
       const f = tfol[b], kid = E.tkid?.(b) || f >= 0 && E.tkid?.(f); tEv[b] = e; tv0[b] = tv[b]; tRun[b] = clk + 5 + 6 * rand() + (e.K.run - q) / 5;
       tv[b] = kid ? 2.8 : tv[b] < 1.15 ? 1.9 : 3 + rand();
       if (tVx[b] * (e.x - tx[b]) + tVz[b] * (e.z - tz[b]) > 0) tBack(b, E); else { const s1 = tsB[b] - td[b] * hypot(tVx[b], tVz[b]) * max(0, tEnd[b] - clk); tCut(b, E); tsB[b] = min(tc[b].l, max(0, s1)); tPiece(b, E, false); }
