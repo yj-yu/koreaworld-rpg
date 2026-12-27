@@ -2,10 +2,17 @@ import {checkCivic} from './helpers/civic-landmark.mjs';
 await checkCivic({
   id:'naju-kepco',x:-17075,z:281817,ry:.1131,h:154,dem:37.22,
   entry:[13,14.52],fallback:28.7,hidden:[4],clearance:68,pathClearance:68,
-  check({wall,floor,roof,walk}){
+  check({wall,floor,roof,walk,sight}){
     // A person can approach from the south under the canopy. The door and
     // the four piers are solid. The service entry on the north has a soffit.
     walk([[13,15],[13,28],[13,92],[13,118.5]],(_,v)=>v<28?.46:v<92?.18+.01*v:1.1-(v-92)*.099);
+    if(sight) {
+      // A close door frame, both sides of the columns, the open forecourt.
+      for(const [u,v] of [[13,15],[13,16.1],[3.91,17],[22.15,22.5]])
+        for(let i=0;i<8;i++)sight(u,v,.46,i*Math.PI/4);
+      if(sight(13,19,.46,0,1.05)>5.1)throw Error('camera above the portico');
+      if(sight(13,15,.46,0)<6.99)throw Error('forecourt view blocked');
+    }
     wall(13,14.04,1.89,true);
     wall(13,23,6.82,true);
     wall(3.03,23.52,2.13,true);

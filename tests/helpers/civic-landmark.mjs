@@ -7,6 +7,7 @@ import {Group,Raycaster,Scene,Vector3} from 'three';
 import {inspectGlb} from '../../public/contribute/asset-checks.mjs';
 import {ChunkCollider} from '../../src/streamer.js';
 import '../../scripts/lib/world-static.mjs';
+import {createWalkCamera} from '../../public/structs/walk-camera.js';
 import {createWalking} from '../../src/walking.js';
 import {heroLandmarkExclusion,heroLandmarkHitsBuilding,overlapsHeroLandmark} from '../../src/districts.js';
 import {createKoreaTiles} from '../../scripts/lib/korea-tiles.mjs';
@@ -144,6 +145,18 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
         assert.ok(Math.hypot(pos.x-p.x,pos.z-p.z)<.015,'obstructed route to '+[u,v]);
       }
     }
+    // Orbit a real walker under the canopy and cast back through the GLB.
+    // Use a separate ray so a near-horizontal view cannot affect a roof probe.
+    function sight(u,v,y,yaw,pitch=.28) {
+      const at=worldPoint(u,v),head=new Vector3(at.x,e.y+y+1.6,at.z);
+      const d=7*Math.cos(pitch),eye=head.clone().add(new Vector3(
+        d*Math.sin(yaw+ry),7*Math.sin(pitch),d*Math.cos(yaw+ry)));
+      createWalkCamera(coll)(eye,head,1/20);
+      const back=head.clone().sub(eye),length=back.length();
+      const [hit]=new Raycaster(eye,back.normalize(),0,length).intersectObject(e.nearGroup,true);
+      assert.ok(length>0&&!hit,'camera inside '+id+' at '+[u,v,y,yaw,pitch,hit?.distance]);
+      return length;
+    }
     function check(probes){
       // Walk in both directions with the previous step as the next
       // height reference. A path can climb higher than one step above
@@ -168,7 +181,7 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
           }
         }
       }
-      inspect({...probes,walk});
+      inspect({...probes,walk,sight:probes.floor?sight:null});
     }
     const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
     const roof=(u,v,y,tolerance=.1)=>{

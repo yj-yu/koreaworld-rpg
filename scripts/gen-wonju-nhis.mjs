@@ -383,7 +383,13 @@ const far=[
   farBox(-55,-10,31,55,skirt,22,'#d8dfe2',ry,-.32),
   farBox(1,-43,79,31,skirt,27,'#93adba',ry,.29),
 ];
+// Step up onto the landing, stopping at the handle instead of the slab behind it.
+const entrance=coll.length;
+coll.push({pts:rect(-7.6,4.6,24.48,25.09),low:.72,h:4.38});
 await writeOffice({id:'wonju-nhis',name:'국민건강보험공단 본부',title:'National Health Insurance Service Headquarters, Wonju',
   gu:'강원 원주시',x,z,top,deck,dem:174.22,ry,plat,treeRadius:26,plan,coll,far,walls:[2,10,0,0,0,2],radius:92,
+  // The gatehouse side door, main glazing and window sill project past the walls.
+  viewColl:[0,3,4,5,6,7,8,9,10,11,12,13,entrance],
+  viewWalls:[[-18,18.5,24.48,24.73,.65,9.8],[-46.87,-44.87,51.29,51.55,1.46,4.99],[-43.68,-38.82,51.29,51.58,2.78,4.1]],
   ...facade,glassShadow:true,
   notes:'Original geometry and textures by scripts/gen-wonju-nhis.mjs. Footprint from OpenStreetMap contributors (ODbL), way 469930255. Dimensions, exterior and lighting estimated. See audit/regional-landmarks/wonju-nhis.md.'});

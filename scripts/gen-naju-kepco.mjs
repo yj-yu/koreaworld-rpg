@@ -445,5 +445,9 @@ const far=[
 ];
 await writeOffice({id:'naju-kepco',name:'한국전력공사 본사',title:'Korea Electric Power Corporation Headquarters, Naju',
   gu:'전남 나주시',x,z,top,deck,dem:37.22,ry,groundOffset:[...toWorld(13,14.52,ry),0],treeRadius:27,
+  // Podium, glazed lobby, both canopies and the piers share their
+  // existing collision faces. The door frames and fascia project further.
+  viewColl:[0,4,5,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26],
+  viewWalls:[[3.56,22.29,14.5,14.75,.25,4.86],[3.57,22.31,14.55,14.99,4.85,6.51]],
   plan,coll,plat,far,walls:[2,1,0,0,2,2],radius:128,...facade,glassShadow:true,
   notes:'Original geometry and window maps by scripts/gen-naju-kepco.mjs. Footprint from OpenStreetMap contributors (ODbL), way 594386007. Details, lighting and landscaping estimated. See audit/regional-landmarks/naju-kepco.md.'});
