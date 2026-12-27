@@ -1009,6 +1009,14 @@ The ten outlines [behind the market](https://www.openstreetmap.org/way/108412085
 
 A [rural home near Nampo](https://www.flickr.com/photos/zaruka/6178394358/) informed the limewash, grey roofs, red replacement tiles and stovepipes. The [village lane](https://www.flickr.com/photos/zaruka/6240871650/) and [homes around Nampo](https://www.travelthewholeworld.com/traveling-north-korea/nampo/) informed the painted frames and open windows. These views cannot identify the individual houses. Door count and location, steps, weathering, joinery and roof details are interpretive.
 
+<a id="jeungak-yards"></a>
+
+### 증악마을 마당과 텃밭 / Jeungak courtyards
+
+[남포 근교 농가](https://www.flickr.com/photos/zaruka/6178394358/)의 얇은 판을 세 단으로 끼운 담장, 자전거와 묶어 둔 줄기를 참고했다. [마을길](https://www.flickr.com/photos/zaruka/6240871650/)의 회칠한 담장과 [남포 주변](https://www.travelthewholeworld.com/traveling-north-korea/nampo/)에서 처마까지 자란 덩굴도 반영했다. 2012년 10월 EU/ECHO의 Devrig Velly가 촬영한 [북한의 텃밭](https://commons.wikimedia.org/wiki/File:North_Korean_garden.jpg)에 배추와 말리는 옥수수가 보인다. 증악마을 개별 마당의 위치와 크기, 농작물과 계절별 모습은 추정했다.
+
+A [farm near Nampo](https://www.flickr.com/photos/zaruka/6178394358/) shows three courses of horizontal panels, parked bicycles and gathered stalks. Other views show [limewashed walls](https://www.flickr.com/photos/zaruka/6240871650/) and [vines growing onto the eaves](https://www.travelthewholeworld.com/traveling-north-korea/nampo/). A [garden photographed in October 2012 by Devrig Velly, EU/ECHO](https://commons.wikimedia.org/wiki/File:North_Korean_garden.jpg) shows cabbage beds and corn hanging to dry. Individual yard boundaries, planting and seasonal timing at Jeungak are estimates.
+
 <a id="jeungak"></a>
 
 ### 증악시장 / Jeungak Market

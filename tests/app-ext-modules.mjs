@@ -147,7 +147,8 @@ for (const f of walk('public/app-ext')) {
     assert.equal(typeof (await import('../public/app-ext/north-salt-bed.js')).evaporationBeds, 'function');
   } else if (f === 'public/app-ext/north-parked-bike.js') {
     assert.deepEqual(imps, ['./north-moorings.js']);
-  } else if (f === 'public/app-ext/north-rajin-yards.js' || f === 'public/app-ext/north-haeju-square.js') {
+  } else if (f === 'public/app-ext/north-rajin-yards.js' || f === 'public/app-ext/north-jeungak-yards.js' ||
+             f === 'public/app-ext/north-haeju-square.js') {
     const parts=['./north-display-kit.js'];
     if(f.endsWith('yards.js'))parts.push('./north-moorings.js');
     assert.deepEqual(imps, [...parts,'./north-parked-bike.js']);

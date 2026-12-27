@@ -28,6 +28,7 @@ import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js'
 import { createScenery as villageYards } from '../public/app-ext/north-rajin-yards.js';
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
+import { createScenery as villageFences } from '../public/app-ext/north-jeungak-yards.js';
 import { createScenery as coveredMarket } from '../public/app-ext/north-jeungak-market.js';
 import { createScenery as saltHarvest } from '../public/app-ext/north-salt-harvest.js';
 import { createScenery as saltFields } from '../public/app-ext/north-salt-pans.js';
@@ -180,6 +181,41 @@ try{
       assert.ok(!collider.push({x,z},.38,h+.62));
       return h;
     };
+    const make=()=>villageFences({T,scene,collider,sites:[jeungakMarket],terrain:n.terrain});
+    const display=make();
+    await display.ready;
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.equal(scene.children.length,1);
+    const yard=scene.getObjectByName('KP Jeungak yards');
+    const g=yard.geometry;
+    assert.ok(tris<20000&&bytes<2000000);
+    // Caps and bicycle spokes use a plain white texel. They disappear
+    // when that texel falls inside the cutout for the sheaves.
+    const {data,width,height}=yard.material.map.image;
+    const uv=g.attributes.uv;
+    let solid=0;
+    for(let j=0;j<g.index.count;j+=3){
+      const a=g.index.getX(j),b=g.index.getX(j+1),c=g.index.getX(j+2);
+      const x=uv.getX(a),y=uv.getY(a);
+      if(uv.getX(b)!==x||uv.getX(c)!==x||uv.getY(b)!==y||uv.getY(c)!==y)continue;
+      const p=Math.floor(x*width)+Math.floor(y*height)*width;
+      assert.equal(data[p*4+3],255);
+      solid++;
+    }
+    assert.ok(solid>1700);
+    const summer=()=>({k:'summer'});
+    display.watch(summer);
+    const {start,count}=g.drawRange;
+    assert.ok(start>0&&start+count===g.index.count);
+    display.watch(()=>({k:'bare'}));
+    assert.equal(g.drawRange.start,0);
+    assert.ok(g.drawRange.count<count&&g.drawRange.count>start);
+    display.watch(()=>({k:'autumn'}));
+    assert.equal(g.drawRange.count,g.index.count);
+    assert.equal(g.drawRange.start,0);
+    display.watch(summer);
+    assert.deepEqual(g.drawRange,{start,count});
+    assert.ok(collider.extra.length>=base+60);
     clear(px,pz);
     let steps=0;
     function walk(u,v,a,b){
@@ -207,7 +243,14 @@ try{
     }
     assert.equal(houses.size,10);
     assert.equal([...houses].reduce((sum,o)=>sum+o.win,0),110);
-    console.log('[PASS] Jeungak Village,',doors.length,'doors,',steps,'steps');
+    display.dispose();display.dispose();
+    assert.equal(getReleased(),3);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const late=make();late.dispose();await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Jeungak yards,',doors.length,'doors,',steps,'steps,',tris,'triangles,',bytes,'bytes');
   }
 
   // Enter from the road at Jeungak. Turn into the back of a row as

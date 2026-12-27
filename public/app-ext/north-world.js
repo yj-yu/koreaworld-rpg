@@ -1419,6 +1419,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const beach=streetDisplays([chongjinBeach],'north-beach.js',503);
   const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
+  const yardsByMarket=streetDisplays([jeungakMarket],'north-jeungak-yards.js',292);
   const coveredMarket=streetDisplays([jeungakMarket],'north-jeungak-market.js',264);
   const saltCrew=streetDisplays([saltPans],'north-salt-harvest.js',329);
   const saltern=streetDisplays([saltPans],'north-salt-pans.js',558);
@@ -1676,6 +1677,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(loop)work.push(loop);
     const lakeside=lakeGarden.refresh(x,z,collider);
     if(lakeside)work.push(lakeside);
+    const nearMarket=yardsByMarket.refresh(x,z,collider);
+    if(nearMarket)work.push(nearMarket);
     const stallsAtJeungak=coveredMarket.refresh(x,z,collider);
     if(stallsAtJeungak)work.push(stallsAtJeungak);
     const pans=saltern.refresh(x,z,collider);
@@ -1852,6 +1855,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       beach.release();
       track.release();
       lakeGarden.release();
+      yardsByMarket.release();
       coveredMarket.release();
       saltCrew.release();
       saltern.release();
@@ -1970,6 +1974,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       lakeGarden.current?.watch(treeSeason);
       shoreFences.current?.watch(pos,treeSeason);
       inshore.current?.watch(pos);
+      yardsByMarket.current?.watch(treeSeason);
       coveredMarket.current?.watch(light,pos);
       saltCrew.current?.watch(pos,treeSeason,light);
       hotelSquare.current?.watch(treeSeason,light);

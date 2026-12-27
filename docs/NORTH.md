@@ -861,6 +861,14 @@ Search **Jeungak Village Houses** for the lanes behind **Jeungak Market**. Walk 
 
 [지도와 농가 사진 / Map and house references](NORTH_PHOTOS.md#jeungak-houses)
 
+### 증악마을 마당과 텃밭 / Jeungak courtyards
+
+**증악마을 기와집**에서 골목을 걸어가면 판을 끼워 세운 담장과 그 옆에 세워 둔 자전거가 보인다. 열린 문으로 들어가면 배추와 옥수수 사이에 덩굴을 올린 덕이 있다. 가을에는 집 세 채의 처마에 옥수수가 걸린다. 겨울에도 매달아 말리는 옥수수와 묶어 놓은 옥수숫대는 남고, 밭고랑과 빈 덕이 드러난다. 작물과 작업 시기는 추정했다.
+
+Walk along the lane at **Jeungak Village Houses**. Look for bicycles outside the concrete panel fences. Through the open gates, vines climb trellises above garden rows of cabbage and maize. In autumn, ears of corn hang from the eaves of three houses. In winter the vines and crops disappear, leaving the furrows, trellises, bundles of stalks and drying corn. Crops and dates are estimates.
+
+[담장과 농작물 사진 / Photos of fences and crops](NORTH_PHOTOS.md#jeungak-yards)
+
 ### 증악시장 / Jeungak Market
 
 남포시 온천군에서 **증악시장**을 찾는다. 길에서 붉은 현판을 지나 안으로 들어가면 양옆으로 매대가 두 줄씩 있다. 가게 뒤의 좁은 통로를 따라가면 물받이와 지붕을 받치는 파란 철골을 볼 수 있다.
