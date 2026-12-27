@@ -267,8 +267,11 @@ for (const why of ['', 'ill', 'blow', 'alone']) {
 }
 // A second casualty is found during treatment. Only one van is available.
 // Keep the original traffic crew in place for both transports.
+await import('../public/life/er-room.js');
 for (const delay of [4, 94]) {
   const a = town({ count: 4, van, delay });
+  const hospital = { kind: 'hospital', name: '시험병원', x: 500, z: 0 };
+  a.dispatch.nearest = kind => kind === 'hospital' ? hospital : null;
   await a.step(.5);
   const hurt = x => a.C.collapse({ who: 'citizen', key: 'v' + x, pos: { x, y: 0, z: -9, yaw: .7 } });
   const first = hurt(2.5);
@@ -288,6 +291,8 @@ for (const delay of [4, 94]) {
   const patrol = a.sent.find(r => r.kind === 'police');
   await a.step(125, () => !!patrol.end);
   assert.equal(second.state, 'gone');
+  assert.deepEqual(a.med.er.ward.map(w => [w.id, w.base]), [[first.key, hospital.name], [second.key, hospital.name]],
+    'the emergency room has both patients once, in transport order');
   assert.equal(a.sent.filter(r => r.kind === 'police').length, 1);
   assert.ok(patrol.end > a.sent.at(-1).end && a.sent.length === 3);
   console.log('Two patients, last transport and patrol departure', delay, a.sent.at(-1).end.toFixed(1), patrol.end.toFixed(1));

@@ -1360,11 +1360,16 @@ export function createNpcManager(
       n3((dx, dz) => tiles.push([tx0 + dx, tz0 + dz]));
       sim.prep(tiles, h, wkEnd);
     }
+    // A shift change or a pavement reload must not replace the person
+    // being treated. Reserve their existing slot, just as for the crowd.
+    const patients = fallen.size && active.filter(a => a.fell && !a.ab && a !== ride?.ag &&
+      !hide.has(a.npc.uuid) && !unavailable?.has(a.npc.uuid) && dpOf(a) < 260);
     if (!allChains.length) {
       audience.cast(null);
       active = ride?.ag?.ab ? [ride.ag] : []; crowd = cr; liveAct.clear();
       for (const id of liveCr.keys()) if (!keptCr.has(id)) liveCr.delete(id);
-      if (ride?.ag?.ab) liveAct.set(ride.n.uuid, ride.ag);
+      if (patients) active.push(...patients.slice(0, coreCap - active.length));
+      for (const a of active) liveAct.set(a.npc.uuid, a);
       return;
     }
 
@@ -1391,7 +1396,7 @@ export function createNpcManager(
         a.afterMeet && !ux?.hasMeeting && a.afterMeet.start <= h && h < a.afterMeet.end && dpOf(a) < 4.5) && canStop(a) ||
         a._np?.meal && a.shared === ux?.life?.lastWalk && dpOf(a) < 4.5) &&
       !hide.has(a.npc.uuid) && a.npc.uuid !== ux?.life?.n?.uuid && planAt(a.npc,h)?.[3] === 'leisure');
-    for (const a of [speaker,caller]) {
+    for (const a of patients ? [...patients, speaker, caller] : [speaker, caller]) {
       if (!a || a.isCrowd || next.length >= coreCap) continue;
       const u = a.npc.uuid;
       if (byId.has(u) || unavailable?.has(u)) continue;
@@ -1401,7 +1406,7 @@ export function createNpcManager(
     // Named citizens too: nobody in view leaves the roster before they are out of sight.
     if (steady) for (const a of active) {
       const u = a.npc.uuid;
-      if (next.length >= coreCap || a.isCrowd || a.rehearsal || trk?.n === a.npc || byId.has(u) || !inSight(a) && !a.fell) continue;
+      if (next.length >= coreCap || a.isCrowd || a.rehearsal || trk?.n === a.npc || byId.has(u) || !inSight(a)) continue;
       next.push(a); byId.set(u,a); liveAct.set(u,a); placed.push([a.x,a.z]);
     }
 
@@ -2863,7 +2868,7 @@ export function createNpcManager(
     // 추적 NPC 1명만 0.5초마다: 계획 행이 바뀌면 목적지 갱신, 실내 행 앵커에 닿으면 사라지고, 다음 실외 행에 그 앵커에서 다시 나온다
     if (trk && (trkT += dt) >= .5) {
       trkT = 0;
-      const a = activeActor(trk.n.uuid), e = stepTrack(trk, h, wKey, ...(a && !a.ab && !talkingHere(a) && !(open && sel === trk.n) ? toLL(a.x, a.z, 6) : []));
+      const a = activeActor(trk.n.uuid), e = a?.fell ? 0 : stepTrack(trk, h, wKey, ...(a && !a.ab && !talkingHere(a) && !(open && sel === trk.n) ? toLL(a.x, a.z, 6) : []));
       if (e & 1) aim(a);
       if (e === 2 && a) { active.splice(active.indexOf(a), 1); liveAct.delete(trk.n.uuid); }
       if (e === 3) refreshActive(px, pz, tod, wMode);
@@ -2874,13 +2879,13 @@ export function createNpcManager(
       // The door is up to 45 m off: whoever is watched walks on and goes in once nobody looks, or at the door itself.
       const goIn = (a, d) => {
         const gone = active.filter(k => k === a || k.npc.guardianUuid === a.npc.uuid);
-        if (d > 5 && camera && gone.some(k => watched(k, px, pz))) return false;
+        if (gone.some(k => k.fell || d > 5 && camera && watched(k, px, pz))) return false;
         for (const k of gone) { active.splice(active.indexOf(k), 1); liveAct.delete(k.npc.uuid); }
         return true;
       };
       for (const a of [...active]) {
         // Finish the crossing before changing route or entering a building.
-        if (a._np?.via || a._np?.meal || talkingHere(a)) continue;
+        if (a.fell || a._np?.via || a._np?.meal || talkingHere(a)) continue;
         const n = a.npc, r = !a.ab && ride?.ag !== a && trk?.n !== n && n.plan && planAt(n, h), hm = r?.[3] === 'home' && n.anchors.home;
         // 목적: 지금 일과의 장소(일터, 여가, 장보기 등)가 1.5 km 안이면 갈림길마다 그쪽 길을 고른다 (한 번만 정함, 매 프레임 비용 없음)
         // 일과가 바뀌면 목적지도 바꾼다. 실내 일과(일, 점심, 카페, 장보기)와 정류장(출근길: 버스를 탄다)은 45m 안에 닿으면 들어가서 그 행 동안 나오지 않는다.
