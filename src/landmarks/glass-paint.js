@@ -5,6 +5,43 @@ const lights = ['...W', 'C...', '..WW', '.W..'];
 // area around it, so leave both neighbouring panes and the one below dark.
 export const WATER_UV = [96 / 256, 1 - 39 / 256];
 
+// Each street texture owns its decoded pixels. Three releases the GPU
+// texture on dispose, while the caller must close the ImageBitmap. A
+// replacement scene may already have installed a new map in the uniform.
+export async function bindStreetImage(texture, uniform, path) {
+  const request = new AbortController();
+  const { signal } = request;
+  texture.flipY = false;
+  function release() {
+    texture.removeEventListener('dispose', release);
+    request.abort();
+    if (uniform.value === texture) uniform.value = null;
+    texture.image?.close?.();
+    texture.image = null;
+  }
+  texture.addEventListener('dispose', release);
+  function use(image) {
+    if (signal.aborted) { image.close?.(); return; }
+    texture.image = image;
+    texture.needsUpdate = true;
+    uniform.value = texture;
+  }
+  try {
+    const response = await fetch(path, { signal });
+    if (response.ok) {
+      const blob = await response.blob();
+      if (signal.aborted) return;
+      const bitmap = await createImageBitmap(blob, { premultiplyAlpha:'none', colorSpaceConversion:'none' });
+      return use(bitmap);
+    }
+  } catch { /* The image element can still handle unsupported bitmap decoders. */ }
+  if (!signal.aborted) {
+    const image = new Image();
+    image.onload = () => use(image);
+    image.src = path;
+  }
+}
+
 // Near glass is a non-indexed list of triangles. Pin the flat tops and
 // undersides to one unlit texel. Leave pitched panes and walls alone.
 export function clearGlassCaps({ pos, uv }) {

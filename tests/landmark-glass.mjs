@@ -1,6 +1,7 @@
 // Check the shared glass textures without a browser or a GPU.
 import assert from 'node:assert/strict';
-import { paintGlass, WATER_UV, clearGlassCaps } from '../src/landmarks/glass-paint.js';
+import { Texture } from 'three';
+import { bindStreetImage, paintGlass, WATER_UV, clearGlassCaps } from '../src/landmarks/glass-paint.js';
 
 const S = 256, before = globalThis.document;
 let day, night;
@@ -71,3 +72,48 @@ for (let n = 0; n < 2; n++) {
   clearGlassCaps({ pos, uv });
   assert.deepEqual(uv, [...dark, ...tex.slice(6, 18), ...dark]);
 }
+
+// A teleported player can unload the frontage while its bitmap is still
+// decoding. Do not overwrite a newer neighbourhood or retain decoded pixels.
+const original = { fetch:globalThis.fetch, createImageBitmap:globalThis.createImageBitmap, Image:globalThis.Image };
+try {
+  const map = { value:null }, first = new Texture(), next = new Texture();
+  let closed = 0;
+  const bitmap = () => ({ close() { closed++; } });
+  const pending = Promise.withResolvers(), entered = Promise.withResolvers();
+  globalThis.fetch = async () => ({ ok:true, blob:async () => ({}) });
+  globalThis.createImageBitmap = (blob, options) => {
+    assert.equal(options.colorSpaceConversion, 'none');
+    entered.resolve();
+    return pending.promise;
+  };
+  const wait = bindStreetImage(first, map, 'first');
+  await entered.promise;
+  first.dispose();
+  globalThis.createImageBitmap = bitmap;
+  await bindStreetImage(next, map, 'next');
+  pending.resolve(bitmap());
+  await wait;
+  assert.equal(first.image, null);
+  assert.equal(next.flipY, false);
+  assert.equal(map.value, next);
+  assert.equal(closed, 1);
+  next.dispose();
+  next.dispose();
+  assert.equal(closed, 2);
+  assert.equal(map.value, null);
+  globalThis.createImageBitmap = () => { throw Error('unsupported decoder'); };
+  globalThis.Image = class { set src(url) { this.url = url; this.onload(); } };
+  const fallback = new Texture();
+  await bindStreetImage(fallback, map, 'frontage');
+  assert.equal(map.value.image.url, 'frontage');
+  map.value = first;
+  fallback.dispose();
+  assert.equal(map.value, first);
+} finally {
+  for (const [key, value] of Object.entries(original)) {
+    if (value === undefined) delete globalThis[key];
+    else globalThis[key] = value;
+  }
+}
+console.log('[PASS] Glass atlas, off-thread facade images, late decode and replacement cleanup');

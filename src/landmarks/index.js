@@ -12,10 +12,11 @@ import { tex } from '../shell-pool.js'; // 멀티 드로우 텍스처 공유(부
 import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE, LANDMARK_DEM_Y } from '../districts.js';
 
 const glassPaint = import('./glass-paint.js'); // starts beside the data below
-const LM = await fetch('data/landmarks-meta.json').then(r => {
-  if (!r.ok) throw new Error('landmarks-meta.json HTTP ' + r.status);
+function readTable(r) {
+  if (!r.ok) throw new Error(r.url + ' HTTP ' + r.status);
   return r.json();
-});
+}
+const LM = await fetch('data/landmarks-meta.json').then(readTable);
 
 const BUCKETS = ['stone', 'glass', 'metal', 'heritage', 'accent', 'glow', 'dark'];
 
@@ -33,11 +34,7 @@ export const SEOUL_TOP15_META = LM.meta.map(({ inline, ...m }) => (inline ? m : 
 // footprints. Share in-flight reads and successful results, never failures.
 const collReads = new Map();
 const collTask = (key, load) => (collReads.has(key) || collReads.set(key, modelTask(load)), collReads.get(key)());
-const collFile = async file => {
-  const r = await fetch('data/lm-coll/' + file + '.json');
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.json();
-};
+const collFile = file => fetch('data/lm-coll/' + file + '.json').then(readTable);
 // Short outlines of one area share a file, by landmark id (collG)
 export const readLandmarkColl = (id, area) => collTask(id, async () => {
   const c = area ? (await collTask(area, () => collFile(area)))[id] : await collFile(id);
@@ -53,7 +50,7 @@ export const GOCHEOK_DOME_OUTLINE = GOCHEOK_DOME_FOOTPRINT.map(([lat, lon]) => [
 ]);
 
 // ── 공유 커튼월 PBR 텍스처 + 야간 오피스 발광 아틀라스 (단 2 텍스처) ──────────
-const { WATER_UV, paintGlass, clearGlassCaps } = await glassPaint;
+const { WATER_UV, paintGlass, clearGlassCaps, bindStreetImage } = await glassPaint;
 export { WATER_UV };
 
 function createGlassFacadeTextures() {
@@ -1193,31 +1190,14 @@ export function* landmarkSteps({
 
   // One shared, lazy elevation atlas for the station blocks only.
   let frontage, probes;
-  function streetTexture(path, uniform, linear = false) {
-    const texture = new THREE.Texture();
-    texture.flipY = false;
-    if (linear) {
-      texture.generateMipmaps = false;
-      texture.minFilter = THREE.LinearFilter;
-    }
-    const use = image => {
-      if (disposed) return;
-      texture.image = image;
-      texture.needsUpdate = true;
-      uniform.value = texture;
-    };
-    // Decoded off the main thread. Sent as an image, the picture was decoded in the frame that first drew it. The same pixels.
-    fetch(path).then(r => r.ok ? r.blob() : Promise.reject()).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(use, () => {
-      const image = new Image();
-      image.onload = () => use(image);
-      image.src = path;
-    });
-    return texture;
-  }
   function gangnamFrontage() {
     if (!frontage && typeof Image !== 'undefined') {
-      frontage = streetTexture('textures/gangnam_frontage.webp', wetFrontage);
-      probes = streetTexture('textures/gangnam_irradiance.webp', streetIrradiance, true);
+      frontage = new THREE.Texture();
+      probes = new THREE.Texture();
+      probes.generateMipmaps = false;
+      probes.minFilter = THREE.LinearFilter;
+      bindStreetImage(frontage, wetFrontage, 'textures/gangnam_frontage.webp');
+      bindStreetImage(probes, streetIrradiance, 'textures/gangnam_irradiance.webp');
     }
     return frontage;
   }
@@ -1900,9 +1880,7 @@ export function* landmarkSteps({
     // 공유 차용한 streamer PBR 텍스처는 소유권이 streamer에 있으므로 슬롯만 분리(dispose 금지)
     for (const detach of borrowedBindings) detach();
     for (const tex of glassTex) tex.dispose?.();
-    if (wetFrontage.value === frontage) wetFrontage.value = null;
     frontage?.dispose();
-    if (streetIrradiance.value === probes) streetIrradiance.value = null;
     probes?.dispose();
     for (const m of allMats) m.dispose();
     if (coll?.extra) {
