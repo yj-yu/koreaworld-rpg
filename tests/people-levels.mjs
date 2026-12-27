@@ -6,12 +6,51 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { Store, chipBuffer, createBatches, inShadow, layoutOf } from '../public/people/batch.js';
 import { SHARE } from '../public/people/parts.js';
-import { QUALITY } from '../public/people/levels.js';
+import { createLevels, QUALITY } from '../public/people/levels.js';
 import { patternPoints } from '../public/people/props.js';
 import { panelsOf } from '../public/people/shape.js';
 import { SLOTS } from '../public/people/parts-layout.js';
 import { createFlock } from '../public/people/flock.js';
 import { arrival, castLooks } from '../public/people/walkers.js';
+
+// The canvas can come back while the worker is opening or while a face
+// pack is in flight. A failed attempt must leave no stale canvas listener.
+{
+  const previous = globalThis.document;
+  const canvas = new THREE.EventDispatcher(), restored = () => canvas.dispatchEvent({ type:'webglcontextrestored' });
+  let allocations = 0, open, stopped = 0, held = 0;
+  const gl = { getExtension() {}, getParameter() {}, bindBuffer() {}, bindVertexArray() {}, bufferData() {},
+    createBuffer() { allocations++; return {}; }, deleteBuffer() {} };
+  const renderer = { domElement:canvas, getContext:() => gl };
+  const pictures = { get() { held++; return { t:new THREE.Texture(), ready:Promise.resolve() }; }, drop() { held--; } };
+  const worker = () => ({
+    postMessage({ id }) { open = () => this.onmessage({ data:{ id, out:[] } }); },
+    terminate() { stopped++; },
+  });
+  const start = Promise.withResolvers(), face = Promise.withResolvers();
+  try {
+    globalThis.document = { baseURI:'https://example.invalid/' };
+    const loading = createLevels({ THREE, renderer, worker, pictures, bank:{ bones:[], clips:new Map() },
+      base:'./', motion:'./', quality:'lite', people:{ pack() { start.resolve(); return face.promise; } } });
+    assert.ok(allocations > 0 && held > 0);
+    assert.doesNotThrow(restored);
+    open();
+    await Promise.race([start.promise, loading]);
+    const before = allocations;
+    assert.doesNotThrow(restored);
+    assert.ok(allocations > before, 'live GPU stores rebuilt during loading');
+    face.reject(new Error('missing face pack'));
+    await assert.rejects(loading, /missing face pack/);
+    assert.equal(stopped, 1);
+    assert.equal(held, 0);
+    const after = allocations;
+    restored();
+    assert.equal(allocations, after, 'failed scene detached');
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+}
 
 // A mesh becoming ready must not dither a nearby pedestrian or defer the
 // switch to a full body. The simulation still owns its separate opacity.
