@@ -526,7 +526,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
     if (!bounce) return 0;
     const gl = renderer.getContext();
     const counts = gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES);
-    return counts.includes(4) ? 4 : counts.includes(2) ? 2 : 0;
+    return counts?.includes(4) ? 4 : counts?.includes(2) ? 2 : 0;
   }
   // Offscreen linear output selects another Three program for each
   // material. Submit the scene variants once and keep drawing the
@@ -663,15 +663,29 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
   // so a size that fits inside one that was already accepted in the same format is not asked again.
   const proven = { width:0, height:0, kind:'' };
   const known = (width, height, kind) => proven.kind === kind && width <= proven.width && height <= proven.height;
+  let store = renderer.properties;
   return {
     render(draw, cinematic = city?.env.quality === 'cinematic', indoor = false) {
+      // A missing framebuffer during a driver reset is temporary. Returning
+      // false here permanently removes the picture pass from the game.
+      const gl = renderer.getContext();
+      if (gl.isContextLost?.()) return true;
+      const restored = store !== renderer.properties;
+      if (restored) {
+        store = renderer.properties;
+        proven.kind = '';
+        warming = hdrSamples = undefined;
+        ready = false;
+        setCinematic(false);
+      }
       const shrink = Math.min(1, renderer.viewScale || 1);
       const width = Math.max(1, Math.floor(renderer.domElement.width*shrink)), height = Math.max(1, Math.floor(renderer.domElement.height*shrink));
       if (cinematic) {
         hdrSamples ??= supportedSamples();
+        if (!hdrSamples && gl.isContextLost?.()) return true;
         if (hdrSamples && !prepareHDR()) cinematic = false;
       }
-      const resized = scene.width !== width || scene.height !== height || cinematic !== !!glow;
+      const resized = restored || scene.width !== width || scene.height !== height || cinematic !== !!glow;
       setCinematic(cinematic);
       scene.setSize(width, height);
       fitDepth(width, height);
@@ -693,6 +707,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
         const kind = hdr + '/' + scene.samples, seen = known(width, height, kind);
         renderer.setRenderTarget(scene);
         if (resized && !seen && !complete()) {
+          if (gl.isContextLost?.()) return true;
           if (!hdr) return false;
           // Retry the original display target before drawing anything.
           renderer.setRenderTarget(null);
@@ -703,7 +718,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
           scene.setSize(width,height);
           fitDepth(width,height);
           renderer.setRenderTarget(scene);
-          if (!complete()) return false;
+          if (!complete()) return !!gl.isContextLost?.();
         }
         // Scale only the lighting gather. The world, resolve and HUD keep
         // their native dimensions. Limit the temporal pass to the pixel
@@ -715,7 +730,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
         if (resized || half.width!==gatherSize.x || half.height!==gatherSize.y) {
           half.setSize(gatherSize.x,gatherSize.y);
           renderer.setRenderTarget(half);
-          if (!seen && !complete()) return false;
+          if (!seen && !complete()) return !!gl.isContextLost?.();
           renderer.setRenderTarget(scene);
         }
         if (!seen) Object.assign(proven, { width, height, kind:hdr + '/' + scene.samples });

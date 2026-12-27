@@ -32,8 +32,8 @@ export function mark(o, was) {
 }
 
 export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 }) {
-  const gl = renderer.getContext?.(), props = renderer.properties, shadow = sun.shadow;
-  if (!props?.get || !gl?.blitFramebuffer || !renderer.shadowMap?.render) return null;
+  const gl = renderer.getContext?.(), shadow = sun.shadow;
+  if (!renderer.properties?.get || !gl?.blitFramebuffer || !renderer.shadowMap?.render) return null;
   const light = new THREE.DirectionalLight(0, 0), kept = light.shadow, dir = new THREE.Vector3(), now3 = new THREE.Vector3();
   const held = { at: new THREE.Vector3(), from: new THREE.Vector3(), dir: new THREE.Vector3(), half: 0, size: 0 };
   let list = [], marks = new Map(), restless = new WeakMap(), changed = new WeakMap(), enabled = true, rest = 0, stale = true, looked = -1e9, drawn = -1e9, failed = false, off = [], count = 0, version;
@@ -98,7 +98,15 @@ export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 
         drawn = now; stale = false; held.good = true; count++;
       }
       if (held.good) {
+        // Three replaces its property store when WebGL restores a context.
+        // A handle from the old store leaves the live map bound on both
+        // sides of the blit. Draw the full street until both maps exist.
+        const props = renderer.properties;
         const from = props.get(kept.map).__webglFramebuffer, to = props.get(shadow.map).__webglFramebuffer, w = shadow.map.width, h = shadow.map.height;
+        if (!from || !to || from === to) {
+          held.good = false; stale = true;
+          return viewport.call(this, face) || box;
+        }
         // three has the sun's map bound for both. Its own bookkeeping does not follow the reading side, so that is lent and given back here.
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
         gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
@@ -112,9 +120,10 @@ export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 
   let asked = shadow.needsUpdate;
   Object.defineProperty(shadow, 'needsUpdate', { configurable: true, get: () => asked, set(v) { asked = v; if (!v) show(); } });
 
-  const lost = () => { held.good = false; stale = true; };
+  const lost = () => { show(); held.good = false; stale = true; rest = 0; drawn = -1e9; };
   renderer.domElement.addEventListener?.('webglcontextrestored', lost);
   return globalThis.__koopStill = {
+    restoredMaps: true,
     get enabled() { return enabled; }, set enabled(v) { enabled = !!v; held.half = rest = 0; held.good = false; stale = true; },
     // Depth bits of the maps (A/B: __koopStill.bits = 24). The maps are made anew with the next update.
     get bits() { return bits; }, set bits(v) { bits = v === 16 ? 16 : 24; kept.map?.dispose(); kept.map = null; held.good = false; stale = true; },
