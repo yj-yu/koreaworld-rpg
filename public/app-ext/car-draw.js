@@ -8,8 +8,8 @@
 // on the WebGPU page, or when the driver refuses the shader, they go on drawing by themselves.
 // Cars outside the picture, and for the player's own camera those behind the houses (src/horizon.js), keep their place in the list
 // with nothing to draw. A/B: __koopViewCull.more = false.
-// A car under TINY pixels high in the picture draws a simple outline of the same shape (outline below) out of the same buffer: the same
-// paint, glass, wheels and lamps, a sixth of the triangles. A/B: __koopCars.tiny = false.
+// A car that stands small in the picture draws a simple outline of the same shape (outline below) out of the same buffer: the same paint,
+// glass, wheels and lamps, half the triangles under 12 pixels high and a third under 6 (STEPS). A/B: __koopCars.tiny = false.
 // A/B: __koopCars.enabled = false.
 import { probe } from './block-watch.js';
 import { sidePlanes } from '../props-ext/view-cull.js';
@@ -48,10 +48,11 @@ function loadKind(text, kind) {
   // uW starts in the second number of its texel, so it fits.
   return [decl + text, read && `vec4 carKind[${KIND_WIDE}];for(int i=0;i<${KIND_WIDE};i++)carKind[i]=texelFetch(tCarKinds,ivec2(i,int(${kind}+.5)),0);\n${read}`];
 }
-// The outline: corners within a CELL (m) of the same finish become one of them, triangles that fall flat go, lamps stay whole. Only
+// The outline: corners within a cell (m) of the same finish become one of them, triangles that fall flat go, lamps stay whole. Only
 // triangles are made, out of the corners the shape already has.
-const TINY = 6, CELL = .4;
-export function outline(position, color, coat, index, cell = CELL) {
+// Pixels high below which a step is drawn, and its cell: about one and a half pixels at that size, so nothing the eye could see goes.
+const STEPS = [[6, .4], [12, .2], [18, .13]];
+export function outline(position, color, coat, index, cell = STEPS[0][1]) {
   const held = new Map(), to = new Uint32Array(position.count), out = [], had = new Set();
   // Every corner's numbers once, since a packed list unfolds at each look at .array (src/fleet/packed-shape.js).
   const read = a => { const v = a.array, w = a.itemSize; return v instanceof Float32Array ? (i, c) => v[i * w + c] : (i, c) => a.getComponent(i, c); };
@@ -117,8 +118,8 @@ export function createCarDraw({ THREE, scene, renderer }) {
   }
   function* build(meshes) {
     const nv = meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0), small = [];
-    for (const m of meshes) { const { position, color, aCoat } = m.geometry.attributes; small.push(outline(position, color, aCoat, m.geometry.index.array)); yield; }
-    const ni = meshes.reduce((n, m, j) => n + m.geometry.index.count + small[j].length, 0);
+    for (const m of meshes) { const { position, color, aCoat } = m.geometry.attributes; const own = []; for (const [, cell] of STEPS) { own.push(outline(position, color, aCoat, m.geometry.index.array, cell)); yield; } small.push(own); }
+    const ni = meshes.reduce((n, m, j) => n + m.geometry.index.count + small[j].reduce((k, t) => k + t.length, 0), 0);
     const g = new THREE.BufferGeometry(), index = new (nv > 65535 ? Uint32Array : Uint16Array)(ni), pieces = [];
     const names = ['position', 'normal', 'color', 'aCoat'].filter(k => meshes[0].geometry.attributes[k]);
     const out = Object.fromEntries(names.map(k => {
@@ -137,8 +138,9 @@ export function createCarDraw({ THREE, scene, renderer }) {
       for (let i = 0; i < idx.length; i++) index[at + i] = idx[i] + v;
       const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], P = a.position, held = P.array; // unfolded once: src/fleet/packed-shape.js
       for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const q = held instanceof Float32Array ? held[i * P.itemSize + c] : P.getComponent(i, c); if (q < b[c]) b[c] = q; if (q > b[c + 3]) b[c + 3] = q; }
-      const t = small[j]; for (let i = 0; i < t.length; i++) index[at + idx.length + i] = t[i] + v;
-      pieces.push([at * index.BYTES_PER_ELEMENT, idx.length, b, t.length, (at + idx.length) * index.BYTES_PER_ELEMENT]); v += n; at += idx.length + t.length; // the outline follows the shape
+      const piece = [at * index.BYTES_PER_ELEMENT, idx.length, b]; at += idx.length;
+      for (const t of small[j]) { for (let i = 0; i < t.length; i++) index[at + i] = t[i] + v; piece.push(at * index.BYTES_PER_ELEMENT, t.length); at += t.length; } // the outlines follow the shape
+      pieces.push(piece); v += n;
       kinds.set(kindNumbers(probe(m.material, renderer).uniforms), j * KIND_WIDE * 4);
       yield;
     }
@@ -208,14 +210,14 @@ export function createCarDraw({ THREE, scene, renderer }) {
   const ROUND = .5, P = new Float64Array(16), box = new Float64Array(8);
   function crop({ mesh, pieces, data }, r, camera) {
     const counts = mesh._multiDrawCounts, starts = mesh._multiDrawStarts, eye = camera.matrixWorld.elements;
-    // half the picture's height in pixels times the lens, over TINY: the distance at which a metre is TINY pixels high
-    const far = tiny && camera.isPerspectiveCamera ? camera.projectionMatrix.elements[5] * (r?.domElement?.height || 1080) / 2 / TINY : Infinity;
+    // half the picture's height in pixels times the lens, the distance at which a metre is one pixel high
+    const far = tiny && camera.isPerspectiveCamera ? camera.projectionMatrix.elements[5] * (r?.domElement?.height || 1080) / 2 : Infinity;
     const n = mesh._multiDrawCount, cull = globalThis.__koopViewCull, W = mesh.matrixWorld.elements;
     const on = cull.enabled && cull.more;
     if (on) sidePlanes(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements, W, P);
     const skyline = on && r?.occluded && camera.userData.main && cull.skyline !== false && W.every((v, k) => v === (k % 5 ? 0 : 1)) && globalThis.__koopHorizon;
     for (let i = 0; i < n; i++) {
-      const o = i * SPAN * 4, [start, count, b, few, simply] = pieces[data[o + 28]];
+      const o = i * SPAN * 4, piece = pieces[data[o + 28]], b = piece[2];
       let show = true;
       if (on) {
         for (let c = 0; c < 3; c++) {
@@ -226,9 +228,12 @@ export function createCarDraw({ THREE, scene, renderer }) {
         for (let p = 0; p < 16 && show; p += 4) show = P[p] * box[P[p] > 0 ? 4 : 0] + P[p + 1] * box[P[p + 1] > 0 ? 5 : 1] + P[p + 2] * box[P[p + 2] > 0 ? 6 : 2] + P[p + 3] >= 0;
         if (show && skyline) show = !(box[5] > camera.matrixWorld.elements[13] - 4 && skyline.run(box, 0));
       }
-      const simple = few && Math.hypot(data[o + 12] - eye[12], data[o + 14] - eye[14]) > far * (b[4] - b[1]);
-      starts[i] = simple ? simply : start;
-      counts[i] = !show ? 0 : simple ? few : count;
+      let at = 0;
+      if (show) {
+        const high = far * (b[4] - b[1]) / Math.hypot(data[o + 12] - eye[12], data[o + 14] - eye[14]); // pixels
+        for (let k = 0; k < STEPS.length && !at; k++) if (high < STEPS[k][0] && piece[4 + k * 2]) at = 3 + k * 2;
+      }
+      starts[i] = piece[at]; counts[i] = show ? piece[at + 1] : 0;
     }
   }
   function free(p) { p.mesh.removeFromParent(); p.mesh.geometry.dispose(); p.mesh.material.dispose(); p.rows.dispose(); p.table.dispose(); }

@@ -359,7 +359,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   let busOrd = 0, riderCap = 0;
   const WHOLE = new Set(['slot', 'order', 'bi', 'kI', 'ci', 'rsv', 'icK', 'sig', 'turn', 'pt', 'blockRecycle', 'headwayMin']); // agent fields that never hold a fraction
   const icLate = [], copLate = [], xLate = [], WS = TM.wanted || {}, aid = [], AID = TM.dispatchFleet || {}; // aid: 출동할 때만 agents에 들어오는 예비 차 (traffic-ext/dispatch.js)
-  const TR_X = { taxi: 3.75, sedan: 3.75, hatch: 3.75, sedan_l: 3.75, suv: 3.75, suv_mid: 3.75, kcar_box: 3.75, ev: 3.75, truck: 3, delivery: 2.25, moto: 2.25, meal: 2.25 };
+  const TR_X = { taxi: 5.5, sedan: 5.5, hatch: 5.5, sedan_l: 5.5, suv: 5.5, suv_mid: 5.5, kcar_box: 5.5, ev: 5.5, truck: 4.4, delivery: 3.3, moto: 3.3, meal: 3.3 };
   const detail = globalThis.__koopDetail;
   for (const [k, model, fin, baseCount, isBus, busCat, pal0, vmax] of TM.agentSpec || []) {
     yield;
@@ -800,8 +800,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   // trK: share of the extra slots (TR_X) in service, from this module's own update time (trMs, EMA; traffic-ext/regional.js extraShare)
   let AH = null, ahP = null; // roads ahead of the camera (traffic-ext/ahead.js)
   // nap: frames a car that nobody can tell apart sleeps through (standing with no lamp blinking, or out of sight), napT: the time it owes
-  const nap = new Uint8Array(2048), napT = new Float32Array(2048), stood = new Float32Array(2048); // stood: s a car has not moved
-  let trK = 0, trF = null, trMs = 0, xSp = false, stepN = 0, dtA = 1 / 30, nearN = 1, hideN = 1, farN = 1, restN = 1, n0 = 0;
+  const nap = new Uint8Array(2048), napT = new Float32Array(2048), stood = new Float32Array(2048), roll = new Uint8Array(2048); // stood: s a car has not moved, roll: frames left before its next full step (coast)
+  let trK = 0, trF = null, trMs = 0, xSp = false, stepN = 0, dtA = 1 / 30, nearN = 1, hideN = 1, farN = 1, restN = 1, lostN = 1, n0 = 0;
   let devK = 1, devF = null; /* 기기 성능 몫(regional.js devTraffic, 단순화) */
   let rush, RX = null, CF = null, FX = null, fxP = null, EM = null, emP = null, EMs = null, emsP = null, wetK = 1, brK = 1, hdK = 1, hbK = 1, jamL = 0, jamK = 0, jamP = false, jamA = false, jamR = false, _jamSp = 0, _jamF = 0, airL = 0;
   let beams, beamsP;
@@ -3605,6 +3605,24 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       c[7] = 1;
     }
   }
+  function lampsAndWheels(ag, m, dt) {
+    const hot = ag.sr && !ag.wild || ag.pursuit, sg = ag.hz ? 3 : ag.sig | ag.lamp & 3; // lamp: hazard blinks and headlight flashes of manners.js
+    const sv = (sg && simTime * 1.5 % 1 < 0.5 ? sg : 0) + (ag.brk || m[2] > 0 && sg !== 3 ? 4 : 0) + (hot ? (simTime * 3 % 1 < 0.5 ? 8 : 16) : ag.lamp & 8);
+    // 소수부 = 바퀴 위상(간 거리 / 바퀴 둘레). 굽은 길에서는 차로를 따라 잰 속도와 차체가 실제로 간 거리가 달라(회전에서 30%까지) 자리 변화로 잰다.
+    let gone = Mhypot(m[4] - ag.wx, m[6] - ag.wz); if (!(gone < Mmax(m[1] * 2, 30) * dt + .02)) gone = m[1] * dt; // 처음이거나 다시 배치된 차
+    ag.wx = m[4]; ag.wz = m[6];
+    if (m[1] > 0) ag.wp = ((ag.wp || 0) + gone / (6.283 * (ag.im.hi?.[1].wR || ag.im.wR))) % 1;
+    // 소수부: 바퀴 회전(64단계) + 앞바퀴 조향(32단계, 0.5rad까지).
+    const sw = sv + (Mfloor((ag.wp || 0) * 64) + (Mround(ag.sa * 30) + 16) / 32) / 64;
+    if (ag.im.sigA[ag.slot] !== sw) ag.im.sigA[ag.slot] = sw, ag.im.sigU = 1;
+  }
+  // An ordinary car between two full steps only rolls on: no service, retirement or driving checks (carTurn makes them at its next step).
+  const coast = (ag, dt) => {
+    const m = ag.motion;
+    ag.honkCd -= dt; ag._hs += dt; m[3] = Mmax(0, m[3] - dt);
+    glide(ag, dt); lampsAndWheels(ag, m, dt);
+  };
+  const plain = ag => !ag.isBus && !ag.hw && !ag.emg && !ag.police && !ag.em && !ag.hl && !ag.fz && !ag.ic && !ag.way && !ag.yard && !ag.fr && !ag.run && !ag.sch;
   function carTurn(ag, i, dt, px, py, pz, dnT, sBus, woke = false) {
     const m = ag.motion, d2 = (m[4] - px) ** 2 + (m[6] - pz) ** 2;
     const edge = ag.active ? ag.edge : null;
@@ -3622,7 +3640,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       if (ag.icN !== ag.spawnN) { ag.icN = ag.spawnN; ag.icHx = m[7]; ag.icHz = m[8]; } else if (m[7] * ag.icHx + m[8] * ag.icHz < -0.5) ag.respawn = 1;
     }
     if (ag.em || ag.yard) ag.off = false;
-    if (ag.off && !ag.active) return;
+    if (ag.off && !ag.active) { if (hideN > 1 && i < 2048 && !ag.police && !ag.emg) nap[i] = 8, napT[i] = 0; return; } // an unused slot looks again after a moment
     // [BLDG-A] V36: a night bus still on a day line moves onto a night line when out of sight (respawn: night-line spawn edge, route pick)
     // an off bus near the player goes too (off agents otherwise leave only beyond 200 m)
     if (nbOn && ag.isBus && ag.active && ag.edge?.kr && (ag.off || !krNR.has(ag.krt)) && !ag.respawn) ag.respawn = 1;
@@ -3670,7 +3688,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     else if (ag.yard) DP.yard(ag, m, dt); // 소방서 앞마당을 드나드는 차
     else if (ag.fr && PU) PU.drive(ag, m, dt);
     else {
-      const n = ag.pursuit || ag.sr || ag === ridingAgent ? 1 : stood[i] > 1 && !ag.isBus && !ag.hl ? restN : d2 > 62500 || d2 > 14400 && hidden(ag) ? farN : d2 > 22500 || d2 > 3600 && hidden(ag) ? hideN : nearN;
+      const n = ag.pursuit || ag.sr || ag === ridingAgent ? 1 : stood[i] > 1 && !ag.isBus && !ag.hl ? restN : d2 > 900 && hidden(ag) ? (d2 > 62500 ? lostN : d2 > 8100 ? farN : hideN) : d2 > 22500 ? farN : d2 > 8100 ? hideN : nearN;
       ag._hs += dt;
       const go = woke || n < 2 || (stepN + i) % n === 0;
       const drawn = go && m[4] === ag._gx && m[6] === ag._gz && m[9] === ag._gw, qx = m[4], qy = m[5], qz = m[6], qw = m[9];
@@ -3685,8 +3703,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         const rx = ag._rx, ry = ag._ry, rz = ag._rz, rw = ag._rw;
         if (nearN > 1 || hideN > 1) glideFrom(ag, sdt);
         ag._sx = m[4]; ag._sy = m[5]; ag._sz = m[6]; ag._sw = m[9]; ag._gx = NaN;
-        if (n > 2 && !ag.isBus && !ag.hw && !ag.emg && !ag.police && !ag.em && !ag.hl && i < 2048 && (stood[i] > 1 && !ag.sig && !(ag.lamp & 3) || d2 > 14400 && nearN < hideN && hidden(ag))) { nap[i] = n - 1; napT[i] = 0; ag._sy = m[5]; }
+        const own = n > 1 && i < 2048 && !ag.respawn && plain(ag);
+        if (own && n > 2 && (stood[i] > 1 && !ag.sig && !(ag.lamp & 3) || d2 > 14400 && nearN < hideN && hidden(ag))) { nap[i] = n - 1; napT[i] = 0; ag._sy = m[5]; }
         else if (drawn && n > 1) easeIn(ag, qx + rx * dt - m[4], qy + ry * dt - m[5], qz + rz * dt - m[6], qw + rw * dt - m[9], sdt, dt, n);
+        if (own && !nap[i] && ag !== ridingAgent) roll[i] = n - 1;
       }
     }
     if (ag.isBus && ag.bi >= 0) displays.update(ag.bi, shNo(ag), shName(ag));
@@ -3698,15 +3718,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         stopped = ag; nearestStop = d;
       }
     }
-    const hot = ag.sr && !ag.wild || ag.pursuit, sg = ag.hz ? 3 : ag.sig | ag.lamp & 3; // lamp: hazard blinks and headlight flashes of manners.js
-    const sv = (sg && simTime * 1.5 % 1 < 0.5 ? sg : 0) + (ag.brk || m[2] > 0 && sg !== 3 ? 4 : 0) + (hot ? (simTime * 3 % 1 < 0.5 ? 8 : 16) : ag.lamp & 8);
-    // 소수부 = 바퀴 위상(간 거리 / 바퀴 둘레). 굽은 길에서는 차로를 따라 잰 속도와 차체가 실제로 간 거리가 달라(회전에서 30%까지) 자리 변화로 잰다.
-    let gone = Mhypot(m[4] - ag.wx, m[6] - ag.wz); if (!(gone < Mmax(m[1] * 2, 20) * dt + .02)) gone = m[1] * dt; // 처음이거나 다시 배치된 차
-    ag.wx = m[4]; ag.wz = m[6];
-    if (m[1] > 0) ag.wp = ((ag.wp || 0) + gone / (6.283 * (ag.im.hi?.[1].wR || ag.im.wR))) % 1;
-    // 소수부: 바퀴 회전(64단계) + 앞바퀴 조향(32단계, 0.5rad까지).
-    const sw = sv + (Mfloor((ag.wp || 0) * 64) + (Mround(ag.sa * 30) + 16) / 32) / 64;
-    if (ag.im.sigA[ag.slot] !== sw) ag.im.sigA[ag.slot] = sw, ag.im.sigU = 1;
+    lampsAndWheels(ag, m, dt);
     if (PU && ag.police && (ag.rb || ag.pursuit)) PU.turn(ag, m, px, pz, d2);
     if (ag === ridingAgent && st) { st.vy = 0; st.onGround = true; if (busTrip.cabin) busTrip.cabin(dt); else { st.pos.set(m[4], m[5] + 1.1, m[6]); st.yaw = m[9]; } }
   }
@@ -3830,23 +3842,29 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     //   도로 위 차의 1 % 아래, 추정. 순찰차는 단속 놀이 때문에 절반 남김). 쫓는 경찰차와 출동 중인 차는 그대로
     // 지방 자리 몫: 길이 적은 시골일수록 차가 적다 (regional.js placeK, 2초마다). 시간표 고속버스와 구역 차(fz)는 빼고, 시골 오토바이는 차와 같이(차 가운데 몫은 그대로)
     if (north || !krN) plK = 1, hwKv = 0; else if (RX?.placeK && (plT -= dt) <= 0) { plT = 2; plK = RX.placeK(edges, px, pz, manifest.origin); hwKv = RX.hwK ? RX.hwK(edges, px, pz) : 0; }
-    // Full steps run at 25 to 30 a second (the traffic tests' own step is 1/30 s) and at 15 to 20 for a car over 150 m away, or
-    //   over 60 m away and outside the picture, each car in its own turn; in between it glides (glide). A slow frame steps every car.
+    // Full steps run at 25 to 30 a second (the traffic tests' own step is 1/30 s), each car in its own turn; in between it rolls on
+    //   (coast, glide). Rarer where nobody can tell: 15 to 20 over 90 m away, or over 30 m away and outside the picture; 10 over
+    //   150 m away, or over 90 m and outside; 5 over 250 m and outside. A slow frame steps every car.
     stepN++; if (dt > 0) dtA += (Mmin(.1, dt) - dtA) * .1;
     hideN = Mmax(1, Mfloor(.0665 / dtA)); nearN = air2 > 784 ? hideN : Mmax(1, Mfloor(.0405 / dtA)); // from a fast flight no car is near for long
-    // Farther off or standing: rarer still, but not at 30 frames a second or less
-    if (hideN > 1) farN = Mfloor(.1005 / dtA), restN = Mfloor(.134 / dtA); else farN = hideN, restN = nearN;
+    // The two rarest and standing cars: not at 30 frames a second or less
+    if (hideN > 1) farN = Mfloor(.1005 / dtA), restN = Mfloor(.134 / dtA), lostN = Mfloor(.2005 / dtA); else farN = lostN = hideN, restN = nearN;
     const sBus = !krN && !BS?.on && RX?.seoulBusShare ? RX.seoulBusShare(sH) : 1;
     if (!krN && !north) {
-      if (!ahP) ahP = trafficExt('ahead.js').then(m => { if (!disposed) AH = m.createAhead({ agents, laneCount, least: .55, pose: sampleEdgeAt, seed: hashSeed, roomy: canRetire, shown: inShot, coverAt, near: (x, z, r, f) => eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => f(edges[id]), Mceil(r / 250)) }); }, () => {});
+      if (!ahP) ahP = trafficExt('ahead.js').then(m => { if (!disposed) AH = m.createAhead({ agents, laneCount, least: .33, pose: sampleEdgeAt, seed: hashSeed, roomy: canRetire, shown: inShot, coverAt, near: (x, z, r, f) => eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => f(edges[id]), Mceil(r / 250)) }); }, () => {});
       if (AH) { AH.frame(dt, px, pz, simTime - viewTime < .5 ? globalThis.__game?.camera : null); const a = AH.recall(); if (a) a.respawn = 1; }
     }
     prevKind = undefined;
-    if (tpFresh || n0 !== agents.length) nap.fill(0), n0 = agents.length;
+    if (tpFresh || n0 !== agents.length) nap.fill(0), roll.fill(0), n0 = agents.length;
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i];
-      if (!nap[i]) carTurn(ag, i, dt, px, py, pz, dnT, sBus);
-      else if (--nap[i] && !ag.respawn && !ag.skid && !ag.pursuit && !ag.em) napT[i] += dt; // taken, hit or called: awake at once
+      const calm = !ag.respawn && !ag.skid && !ag.pursuit && !ag.em; // taken, hit or called: awake at once
+      if (roll[i]) {
+        if (calm && ag.active && !(ag.motion[2] > 0) && ag !== ridingAgent && !ag.hl) { roll[i]--; coast(ag, dt); }
+        else { roll[i] = 0; carTurn(ag, i, dt, px, py, pz, dnT, sBus); }
+      }
+      else if (!nap[i]) carTurn(ag, i, dt, px, py, pz, dnT, sBus);
+      else if (--nap[i] && calm) napT[i] += dt;
       else { nap[i] = 0; carTurn(ag, i, dt + napT[i], px, py, pz, dnT, sBus, true); }
     }
     impacts?.update(car, dt);
