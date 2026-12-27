@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { DirectionalLight, Vector3 } from 'three';
 import { frameGuard } from '../public/lib/frame-guard.js';
 import { desktopPicture } from '../apps/desktop/picture.js';
+import { desktopDetail } from '../apps/desktop/detail.js';
 
 let time = 0, sample, close, busy = 0;
 const renderer = { isWebGLRenderer:true, viewScale:1, worldPass:true, getPixelRatio:() => 1 };
@@ -87,4 +88,74 @@ assert.equal(renderer.viewScale, .79, 'leave a later renderer decision alone');
 assert.equal(page.__koopReflectSlow, 3);
 assert.equal(sun.shadow.radius, 1.3);
 assert.equal(page.__koopStill.update, original);
+
+// PC-only headroom must not stack on a preset change or another
+// implementation's reach, and must put authored defaults back exactly.
+const listeners = new Map();
+page.addEventListener = (key, fn) => listeners.set(key, fn);
+const base = { nearR:1100, midR:2600, evictR:3300, cap:200 };
+const streamer = g.streamer = { circle:base, setReach(o) {
+  const original = this.circle.base || this.circle;
+  this.circle = o ? { ...original, ...o, base:original } : original;
+} };
+const a = { standardCount:10, detailWithin:450 }, b = { standardCount:10 };
+const e = { nearGroup:{visible:true}, nearLoaded:true, detailParts:[{userData:a},{userData:b}] };
+g.landmarks = { entries:[e] };
+renderer.viewScale = 1;
+let detail = desktopDetail(page, true, false);
+function budget(seconds, fps = 60, work = 4) {
+  for (let n = 0; n < seconds; n++) { time += 1000; detail.update(g, fps, work); }
+}
+budget(15);
+assert.equal(g.desktopView.reason, 'memory');
+assert.equal(streamer.circle, base);
+detail = desktopDetail(page, true, true);
+streamer.pendingUploads = 6;
+budget(18);
+assert.equal(streamer.circle, base);
+streamer.pendingUploads = 0;
+budget(9);
+assert.equal(streamer.circle, base);
+budget(5);
+assert.equal(g.desktopView.active, true);
+assert.deepEqual(streamer.circle, { nearR:1250, midR:2900, evictR:3500, cap:230, base });
+assert.equal(a.detailWithin, 630);
+assert.equal(b.detailWithin, 588);
+e.nearGroup.visible = false;
+budget(1);
+assert.equal(a.detailWithin, 450);
+assert.ok(!Object.hasOwn(b, 'detailWithin'));
+e.nearGroup.visible = true;
+budget(1);
+budget(1, 34);
+assert.equal(streamer.circle, base);
+assert.equal(a.detailWithin, 450);
+budget(32);
+assert.equal(g.desktopView.active, false, 'cooldown after a slow sample');
+budget(9);
+assert.equal(g.desktopView.active, true);
+streamer.setReach({nearR:1270});
+a.detailWithin = 300;
+budget(12);
+assert.equal(streamer.circle.nearR, 1270);
+assert.equal(a.detailWithin, 300);
+streamer.setReach(null);
+budget(10);
+assert.ok(g.desktopView.active);
+budget(1, 60, 13);
+assert.equal(streamer.circle, base);
+listeners.get('koop:detail-off')({type:'koop:detail-off'});
+budget(100);
+assert.equal(g.desktopView.reason, 'off');
+listeners.get('koop:detail-on')({type:'koop:detail-on'});
+renderer.ownsPace = true;
+budget(15);
+assert.equal(g.desktopView.reason, 'webgpu');
+renderer.ownsPace = false;
+g.env.quality = 'low';
+budget(12);
+assert.equal(streamer.circle, base);
+assert.equal(g.desktopView.reason, 'preset');
+assert.ok(!Object.hasOwn(b, 'detailWithin'));
+console.log('[PASS] PC reach and fine parts respect memory, uploads, other renderers and frame budget');
 console.log('[PASS] Desktop frame recovery, CPU and GPU limits, fixed near shadow through a 360 degree orbit');

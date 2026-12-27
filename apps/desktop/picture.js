@@ -1,7 +1,7 @@
 // Runs in the game's main world with no Electron or Node capabilities.
 // Use the same frame guard as the current game, including its CPU test,
 // frame cap, 30 Hz detection and backoff after an unsuccessful recovery.
-function desktopPicture(frameGuard, page) {
+function desktopPicture(frameGuard, page, detail) {
   const { document } = page;
   let renderer, guard, previous, unbind, busy = 0;
   const cover = document.getElementById('loading');
@@ -20,6 +20,13 @@ function desktopPicture(frameGuard, page) {
     // hardware filtering, map size, contact bias and all five samples.
     const filteredRadius = Math.min(radius, .9);
     shadow.radius = filteredRadius;
+    // Earlier cached game builds held WebGL handles across a context
+    // reset. Keep all casters visible with their full draw on those builds.
+    const canvas = g.renderer.domElement, originalStore = g.renderer.properties;
+    const restored = () => {
+      if (!still.restoredMaps && originalStore !== g.renderer.properties) still.enabled = false;
+    };
+    canvas?.addEventListener?.('webglcontextrestored', restored);
     function aligned(tiles, now) {
       if (sun.castShadow) {
         const c = shadow.camera, at = target.position;
@@ -48,6 +55,7 @@ function desktopPicture(frameGuard, page) {
     }
     still.update = aligned;
     return () => {
+      canvas?.removeEventListener?.('webglcontextrestored', restored);
       if (still.update === aligned) still.update = saved;
       if (shadow.radius === filteredRadius) shadow.radius = radius;
     };
@@ -55,7 +63,7 @@ function desktopPicture(frameGuard, page) {
 
   function reset() {
     if (guard) while (guard.steps.length) guard.steps.pop()[1]();
-    guard = previous = null;
+    guard = null;
     busy = 0;
   }
   function govern(r) {
@@ -83,16 +91,18 @@ function desktopPicture(frameGuard, page) {
     const g = page.__game, r = g?.renderer;
     if (renderer !== r) {
       reset();
+      previous = null;
+      detail?.release();
       unbind?.();
       renderer = r;
       unbind = r?.isWebGLRenderer && !r.ownsPace ? steadySun(g) : null;
     }
-    if (!r || r.ownsPace || page.__koopLite || g.env?.quality !== 'cinematic' || !r.worldPass) {
-      if (guard) reset();
-      return;
-    }
+    if (!r) return;
+    const cinematic = !r.ownsPace && !page.__koopLite && g.env?.quality === 'cinematic' && r.worldPass;
+    if (!cinematic && guard) reset();
     if (document.hidden || page.__loopHook || !g.worldFrames || cover && cover.style.display !== 'none') {
       previous = null;
+      detail?.release();
       guard?.sample(0, 0);
       busy = 0;
       return;
@@ -103,17 +113,22 @@ function desktopPicture(frameGuard, page) {
     const elapsed = now - last.time;
     const fps = elapsed > 0 && elapsed < 2500 ? (g.worldFrames - last.frames) * 1000 / elapsed : 0;
     const cap = g.st?.fpsCap || 0;
-    guard ||= govern(r);
-    guard.sample(fps, g.workMs || 0, cap);
+    if (cinematic) {
+      guard ||= govern(r);
+      guard.sample(fps, g.workMs || 0, cap);
+    }
+    detail?.update(g, fps, g.workMs || 0);
     // During sustained pressure let only one pack request through.
     // Real requests for the current street never wait on this signal.
-    busy = fps > 0 && fps < Math.min(38, cap ? cap * .9 : Infinity) ? busy + 1 : 0;
+    const held = fps >= 28.5 && fps <= 31.5 && (g.workMs || 0) < 16;
+    busy = !held && fps > 0 && fps < Math.min(38, cap ? cap * .9 : Infinity) ? busy + 1 : 0;
     if (busy >= 2 && busy % 2 === 0) page.dispatchEvent(new page.Event('koop:busy'));
   }
   const timer = page.setInterval(sample, 1000);
   page.addEventListener('pagehide', () => {
     page.clearInterval(timer);
     reset();
+    detail?.release();
     unbind?.();
   }, { once:true });
 }

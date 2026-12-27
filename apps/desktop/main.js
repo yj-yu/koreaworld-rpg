@@ -1,11 +1,14 @@
 // KO-OP 맥/PC 앱. 게임은 웹과 같은 주소로 열지만 파일은 이 컴퓨터에 둔 것을 먼저 쓴다 (files.js). 주소가 같으므로 서버와 저장 기록도 웹과 같다.
 // 새 버전이 배포되면 바뀐 파일만 받고, 인터넷이 없으면 받아 둔 버전으로 연다.
-// 그 밖에 웹보다 나은 점: GPU 차단 목록 무시와 외장 GPU 우선, 최고화질 단계(UA의 KOOPApp 표시를 보고 게임이 켬), 전체 화면 창.
+// 설치판의 그래픽, 내 PC에서 실행하는 대화와 게임 영상 녹화는 앱에만 포함한다.
 const { app, BrowserWindow, shell, ipcMain, Menu, session, net } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { desktopFiles } = require('./play.js');
 const { desktopPicture } = require('./picture.js');
+const { desktopDetail } = require('./detail.js');
+const { desktopPanel } = require('./panel.js');
+const { videos } = require('./video.js');
 
 const GAME = process.env.KOOP_URL || 'https://yj-yu.github.io/koreaworld-rpg/';
 const ORIGIN = new URL(GAME).origin, BASE = new URL('./', GAME).href;
@@ -91,7 +94,11 @@ function showPacks() {
   manager.loadFile(PACKS_PAGE);
 }
 
-let win = null;
+let win = null, recorder, panel;
+function isGame(url) {
+  const page = url.split(/[?#]/, 1)[0];
+  return page === BASE || page === BASE + 'index.html';
+}
 function open() {
   win = new BrowserWindow({
     width: 1600, height: 900, minWidth: 960, minHeight: 540,
@@ -104,6 +111,7 @@ function open() {
     },
   });
   win.once('ready-to-show', () => win.show());
+  recorder.attach(win);
   const ua = `${win.webContents.getUserAgent().replace(/ Electron\/\S+| koop-desktop\/\S+/g, '')} KOOPApp/${app.getVersion()} (desktop; ${process.platform})`;
   win.webContents.setUserAgent(ua);
   // 다른 사이트 링크는 기본 브라우저로 연다
@@ -120,13 +128,15 @@ function open() {
     if (isMainFrame && !isSameDocument && url.startsWith(BASE) && process.env.KOOP_FILES !== '0') play.prime();
   });
   win.webContents.on('did-finish-load', () => {
-    const contents = win.webContents, url = contents.getURL().split(/[?#]/, 1)[0];
-    if (url !== BASE && url !== BASE + 'index.html') return;
+    const contents = win.webContents;
+    if (!isGame(contents.getURL())) return;
     play.background();
     // Fixed app source only, no values from a URL or IPC. Import the same
     // module as ui/menu.js in Chromium, never in the privileged process.
     contents.executeJavaScript(`import(new URL('lib/frame-guard.js', location.href).href)
-      .then(({frameGuard}) => { if (typeof frameGuard === 'function') (${desktopPicture})(frameGuard, window); })`)
+      .then(({frameGuard}) => {
+        if (typeof frameGuard === 'function') (${desktopPicture})(frameGuard, window, (${desktopDetail})(window, ${panel.detail}, ${panel.enough}));
+      })`)
       .catch(error => { if (process.env.KOOP_LOG) console.warn('Desktop graphics:', error.message); });
   });
   // 메모리가 모자라 게임 화면이 죽으면 빈 창만 남았다. 다시 불러오면 게임이 있던 자리에서 잇는다(index.html의 koop.run).
@@ -154,6 +164,8 @@ ipcMain.on('koop:street', (event, shown) => {
 const T = { ko: ['보기', '전체 화면', '다시 불러오기', '개발자 도구', '종료', '게임 파일...'], en: ['View', 'Toggle Full Screen', 'Reload', 'Developer Tools', 'Quit', 'Game Files...'] };
 app.whenReady().then(() => {
   const L = T[app.getLocale().startsWith('ko') ? 'ko' : 'en'];
+  recorder = videos(() => win, isGame, L === T.ko);
+  panel = desktopPanel(() => win, isGame, L === T.ko);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     { role: 'editMenu' },
@@ -161,6 +173,8 @@ app.whenReady().then(() => {
       { label: L[1], accelerator: process.platform === 'darwin' ? 'Ctrl+Cmd+F' : 'F11', click: () => win && win.setFullScreen(!win.isFullScreen()) },
       { label: L[2], accelerator: 'CmdOrCtrl+R', click: () => win && win.loadURL(GAME) },
       { label: L[5], click: showPacks },
+      panel.menu,
+      ...recorder.menu,
       { label: L[3], accelerator: 'CmdOrCtrl+Alt+I', click: () => win && win.webContents.toggleDevTools() },
       ...(process.platform === 'darwin' ? [] : [{ type: 'separator' }, { label: L[4], role: 'quit' }]),
     ] },

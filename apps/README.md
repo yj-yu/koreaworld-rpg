@@ -6,9 +6,31 @@ https://yj-yu.github.io/koreaworld-rpg/, so they use the same server and get eve
 | Folder | Platform | How it works |
 |---|---|---|
 | `android/` | Android 7 and newer | A full screen WebView in plain Java, no libraries. User agent `KOOPApp/x (android; WebView)`. |
-| `desktop/` | Mac, Windows, Linux | Electron. User agent `KOOPApp/x (desktop; ...)`, which unlocks the Ultra quality tier. Ignores the GPU blocklist and prefers the discrete GPU. |
+| `desktop/` | Mac, Windows, Linux | Electron prefers the discrete GPU. The installed app supplies the desktop bridge and the `KOOPApp/x (desktop; ...)` marker for Ultra. |
 | `unreal/` | High-end PC, in development | Unreal Engine 5 project. Not a shell: it draws the shared game data itself. See [its guide](unreal/README.md). |
 | `store/` | Store listing | Listing text (Korean, English), Play icon and feature graphic. |
+
+## PC 설치판 사용법
+
+- **처음 실행**　필요한 지역부터 받거나 전국 받으며 시작을 고릅니다. 플레이 중에는 보기 메뉴의 게임 파일에서 진행 상황을 보고 일시 정지할 수 있습니다. 전국은 현재 약 2.44 GB입니다. 앱과 캐시, 업데이트 여유까지 4~5 GB를 권장합니다. 게임은 웹 배포를 따라가며, 브라우저에서 하던 진행은 게임의 저장 코드로 옮깁니다.
+- **F8 PC 설정**　높음 이상의 화질에서 거리 디테일 자동 확장을 켭니다. WebGL에서 10초 이상 54 FPS와 CPU 작업 8 ms 미만을 유지하고 업로드가 없을 때만 적용합니다. 45 FPS 아래, CPU 작업 11 ms 초과, 절전, 저사양 또는 비행 중에는 기본 거리로 돌아갑니다. WebGPU는 자체 조절을 유지합니다. 카메라를 돌릴 때 걷는 사람 기준으로 가까운 그림자를 고정합니다. 낮음은 동적 그림자를 끕니다.
+- **F8 로컬 AI**　선택 설치입니다. 노트북은 1.7B로 시작하세요. 모델과 실행 파일에 약 1.23 GB 또는 2.62 GB, 추가 여유 공간 512 MiB가 필요합니다. 창을 닫아도 다운로드는 계속됩니다. 일시 정지 후 이어받거나 모델을 선택해 삭제할 수 있습니다. 시민 대화 중 F8을 열면 같은 가상 시민에게, 평소에는 여행 안내자에게 질문합니다. 답변을 기다리며 게임을 계속할 수 있습니다. 게임 진행이나 관계는 변하지 않습니다. 대화 창을 닫으면 기록을 지우고 모델을 메모리에서 내립니다.
+- **F9 게임 영상 녹화**　게임에서 한 번 눌러 시작하고 다시 눌러 저장합니다. 보기 메뉴에서 녹화 폴더를 엽니다. 게임 화면과 소리만 WebM으로 저장합니다. 동영상 폴더 안 `KO-OP`에서 찾으세요. 최대 1080p 30 FPS, 목표 약 46 MB/분입니다. 여유 공간이 512 MiB 아래로 내려가면 멈춥니다. 화면에 나온 채팅이나 이름을 확인한 뒤 공유하세요.
+
+## Desktop controls
+
+- **First launch**　Pick areas or start while downloading the whole country. Open View / Game Files to check or pause without leaving the street. Current country files take about 2.44 GB. Allow 4 to 5 GB including the app, cache and updates. Use the in-game save code to move progress between installations.
+- **F8 PC settings**　Use High or above for adaptive street detail. WebGL waits for ten seconds at 54 FPS or more with under 8 ms of CPU work and an empty upload queue. It restores normal distance below 45 FPS, above 11 ms, on low-end hardware, in battery saving mode or during flight. WebGPU keeps its own controller. Near shadows follow the walker through camera turns. Low switches dynamic shadows off.
+- **F8 Local AI**　Optional. Start with 1.7B on laptops. Allow about 1.23 GB or 2.62 GB for engine and model plus 512 MiB of free space. Closing the window leaves downloads running. You can pause, resume or remove a model. Ask the current fictional resident during a conversation, or talk to a travel guide. Keep playing while waiting. Replies have no effect on relationships or progress. Closing the window clears the conversation and unloads the model.
+- **F9 Record gameplay**　Press while playing, then press again to save. Open View / Open recordings to find WebM videos in Videos / KO-OP. Game picture and game sound only, up to 1080p at 30 FPS, targeting about 46 MB per minute. Recording stops below 512 MiB of free space. Check for chat or names before sharing.
+
+### Desktop development
+
+Keep the native panels and recorder outside `desktop/ui/`, which also ships on Android. The app reads the original game through the same URL and hashed packs. The game receives no model installation, chat, disk or capture API. Keep local chat text separate from shared gameplay commands. See the [PC asset guide](../docs/PC-ASSET-GUIDE.md) for detail tiers.
+
+The optional [llama.cpp b13728 runtime](https://github.com/ggml-org/llama.cpp/releases/tag/b13728) (MIT) and the [1.7B](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF) or [4B](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF) Qwen3 Q4_K_M weights (Apache 2.0) are separate downloads. Windows x64 uses the system tar tool, Linux x64 uses the Ubuntu build and Apple Silicon uses the arm64 build. Keep revisions, archive sizes and SHA-256 digests pinned in `desktop/local-ai.js`. The CPU worker runs on demand at low priority with an authenticated loopback endpoint. It exits after a minute idle.
+
+Run `node tests/desktop-picture.mjs`, `node tests/desktop-ai.mjs` and `node tests/desktop-video.mjs` from the repository root. In a packaged app, verify F8 from the file manager and a resident, then F9 start, stop, seek, sound, close during capture and low storage. Check camera rotation on the same street with Low, Ultra and Cinematic. Test device reset and a second launch offline.
 
 ## Game files on the device
 
