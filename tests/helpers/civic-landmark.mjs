@@ -56,6 +56,16 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
         const p=point(u,v);
         return [p.x,p.z];
       });
+      // Terracing a sloped edge can fold a quad back across itself.
+      // Such a footprint can miss both nearby buildings and the road.
+      for(let i=0;i<pts.length;i++){
+        const [a,b]=pts[i],[c,d]=pts[(i+1)%pts.length];
+        for(let j=i+2;j<pts.length;j++){
+          const [u,v]=pts[j],[s,t]=pts[(j+1)%pts.length];
+          if(side(a,b,c,d,u,v)*side(a,b,c,d,s,t)<0&&side(u,v,s,t,a,b)*side(u,v,s,t,c,d)<0)
+            assert.fail(id+' crossing footprint edges '+[i,j]);
+        }
+      }
       for(const P of kept)assert.ok(!heroLandmarkHitsBuilding({poly},P,P[0],P[1]),'overlap with retained building');
       for(const [a,b,c,d,width] of roads){
         assert.ok(!K.pip(a,b,poly),'road inside footprint');
