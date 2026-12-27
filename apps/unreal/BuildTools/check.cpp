@@ -99,6 +99,11 @@ int main(int argc, char** argv)
         Select(24000,1,true,true) != 0 || Select(300,0,true,false) != 1 ||
         Select(300,0,false,false) != 0 || Select(4500,2,true,true) != 2 ||
         Select(4500,1,true,true) != 1) return 6;
+    if (Select(7999,0,true,true,true) != 2 || Select(8000,0,true,true,true) != 1 ||
+        Select(9399,2,true,true,true) != 2 || Select(9400,2,true,true,true) != 1 ||
+        Select(21999,0,true,false,true) != 1 || Select(22000,0,true,false,true) != 0 ||
+        Select(23999,1,true,false,true) != 1 || Select(24000,1,true,false,true) != 0 ||
+        Select(7900,0,false,false,true) != 0 || Select(7900,0,false,true,true) != 2) return 10;
     std::uint8_t Texture[28]{'K','W','T','1', 1,0,0,0, 1,0,0,0, 2,0,0,0, 0,0,0,0, 1,0,0,0, 255,127,128,255};
     KoopTexture::View Image;
     if (!Image.Open(Texture, sizeof Texture) || Image.Mode != 2 || Image.WrapT != 1 ||

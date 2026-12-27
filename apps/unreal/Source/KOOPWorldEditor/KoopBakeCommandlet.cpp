@@ -142,16 +142,18 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
     for (const TCHAR C : Hash) if (!FChar::IsHexDigit(C)) return false;
     for (const TCHAR C : Kind) if (!FChar::IsAlpha(C)) return false;
 
-    const FString Path = ContentRoot + Name;
+    const FString Revision = KoopSurfaces::MeshRevision(Kind,Part->HasField(TEXT("lampRamp")));
+    const FString PackageName = Name + Revision;
+    const FString Path = ContentRoot + PackageName;
     if (FPackageName::DoesPackageExist(Path))
-        return LoadObject<UStaticMesh>(nullptr, *(Path + TEXT(".") + Name)) != nullptr;
+        return LoadObject<UStaticMesh>(nullptr, *(Path + TEXT(".") + PackageName)) != nullptr;
     TArray<uint8> Data;
     KoopGeometry::View Reader;
     if (!FFileHelper::LoadFileToArray(Data, *FPaths::Combine(Directory, TEXT("Meshes"), Name + TEXT(".kwm"))) ||
         !Reader.Open(Data.GetData(), Data.Num()) ||
         Part->GetNumberField(TEXT("vertices")) != Reader.Vertices ||
         Part->GetNumberField(TEXT("indices")) != Reader.Indices) return false;
-    UMaterial* Material = BakeMaterial(Directory, Part, Suffix);
+    UMaterial* Material = BakeMaterial(Directory, Part, Suffix + Revision);
     if (!Material) return false;
 
     FMeshDescription Desc;
@@ -198,7 +200,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
     if (!Desc.Triangles().Num()) return false;
 
     UPackage* Package = CreatePackage(*Path);
-    auto* Mesh = NewObject<UStaticMesh>(Package, *Name, RF_Public | RF_Standalone);
+    auto* Mesh = NewObject<UStaticMesh>(Package, *PackageName, RF_Public | RF_Standalone);
     Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, SlotName, SlotName));
     auto& Build = Mesh->AddSourceModel().BuildSettings;
     Build.bRecomputeNormals = Part->GetBoolField(TEXT("recalcNormals"));

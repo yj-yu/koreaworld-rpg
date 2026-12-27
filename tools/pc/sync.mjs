@@ -38,6 +38,7 @@ const liveTools=new Set(['tools/pc/studio','tools/pc/source-trace.mjs','tools/pc
   'faces','test-faces','nearby','test-nearby',
   'transport','test-transport','test-cyclists','rider','riders','rider-worker',
   'street','street-source','stop-letters','test-stops','check-street',
+  'link','scene-source','scenes','test-scenes',
   'activities','activity-source','activity-kit','test-activities','test-district-paint',
   'skate-bindings','skate-face','skate-kit','skate-wardrobe','skate-worker','test-skate-kit',
   'scenery','trees','test-trees','landscape-worker','landscape','test-scenery','palette',
@@ -101,7 +102,8 @@ function products(folder,name) {
 // Explicit release sync still checks every source and archive in full.
 export function liveArt(folder=root) {
   const inputs=['world.json','package-lock.json','public/models','public/chunks/bake_5_-8.json',
-    'public/data/landmarks-meta.json','public/data/world-static.json','src/landmarks/glow.js','src/fleet','src/suit.js',
+    'public/data/landmarks-meta.json','public/data/world-static.json','src/landmarks','public/landmarks',
+    'src/surface-highlights.js','src/fleet','src/suit.js',
     'public/npc/gait.js',
     // the crowd is made of the realistic people (world/passer.mjs)
     'public/people','public/people-packs','public/avatar/look.js','public/avatar/motion-clips.js','public/avatar-assets/motion.bin',

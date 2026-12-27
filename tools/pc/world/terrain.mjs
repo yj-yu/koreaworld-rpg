@@ -15,7 +15,7 @@ import { boundary } from '../../../public/app-ext/crossing.js';
 import { possible } from '../../../src/region-travel.js';
 import { createKoreaStreamer } from '../../../src/korea-stream.js';
 import { setHanRiverData } from '../../../src/hanriver.js';
-import { buildTerrainTileMesh, chunkTerrainOffsets, chunkTask, decodeSurfaceTile, lowTiles, sampleTri, settleBankTrees } from '../../../src/streamer.js';
+import { buildTerrainTileMesh, chunkTerrainOffsets, chunkTask, clearChunkTrees, decodeSurfaceTile, lowTiles, sampleTri } from '../../../src/streamer.js';
 import { WORLD_STATIC } from '../../../scripts/lib/world-static.mjs';
 import '../../../scripts/lib/han-river.mjs';
 
@@ -70,7 +70,8 @@ export async function localAsset(url) {
   const relative = name.startsWith(localRoot) ? name.slice(localRoot.length).split('?')[0] : name;
   // Permit original game data only. Never follow a link out of the verified
   // public directory or pass through a URL to a live account / external host.
-  if (!/^(?:korea|data|north|models)\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:json|bin|glb|fmb)$/.test(relative))
+  if (!/^(?:korea|data|north|models)\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:json|bin|glb|fmb)$/.test(relative) &&
+      !/^props\/rest-survey\/tiles\/(?:index\.json|-?\d+_-?\d+\.bin)$/.test(relative))
     return new Response(null, { status: 404 });
   try {
     const path = realpathSync(new URL(relative,root));
@@ -197,8 +198,7 @@ export async function openMap() {
       return bank.cover[j*bank.n+i];
     }
     function clearTrees(chunk) {
-      kr.north?.clearTrees?.(chunk);
-      settleBankTrees(chunk,hasTile,height,cover);
+      clearChunkTrees(kr,chunk,hasTile,height,cover);
     }
     return { mesh, dress, ground, cell, prepare, restore, buildings, korea:kr, clearTrees };
   } catch (e) {

@@ -18,18 +18,19 @@ SHARED = {
     "Wetness": "float", "SnowCover": "float",
 }
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys"}
-PACKED = {"Facade", "Facade normal"}  # float4 outputs of the pixel stage
+PACKED = {"Facade", "Facade normal", "Rain film"}  # float4 outputs of the pixel stage
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
     "Weather motion": {name: "float3" for name in ("NearPhase","FarPhase","Breeze","ViewRay","ViewRise","Fall")},
     "Weather opacity": {"Fall":"float3","Visibility":"float"},
     "Portrait polish": {"SourceFinish": "float"},
-    "Facade": FACADE, "Facade normal": FACADE | {"WallNormal": "float3"},
+    "Facade": FACADE | {"SunRay": "float3"}, "Facade normal": FACADE | {"WallNormal": "float3"},
     "Evening windows": FACADE | {name: "float" for name in ("HomeBase","HomeSpread","OfficeRate","RetailRate")},
-    "Rain film": {"RainRate":"float"},
+    "Rain film": {"RainRate":"float", "SurfaceNormal":"float3", "HighDetail":"float"},
+    "Street light pools": {"HighDetail":"float"},
     "Moving ripple normal": {f"Hit{i}": "float3" for i in range(6)} | {"RainRate":"float"},
     "Lane and crossing paint": {name: "float4" for name in ("Stroke", "Control", "Breaks", "Survey")},
-    "Lens": {"LensR": "float", "LensG": "float", "LensB": "float"},
+    "Lens": {"LensR": "float", "LensG": "float", "LensB": "float", "VertexLight": "float"},
     "District stone": {"Paint": "float3"},
     "District lights": {"Windows": "float3", "Levels": "float3", "TrimR": "float", "TrimG": "float", "TrimB": "float"},
     "District roughness": {"Stone": "float", "Trim": "float"},
@@ -41,7 +42,7 @@ EXTRA = {
     "Occlusion": {"OcclusionMap": "float3", "Amount": "float"},
     "Emission": {"LensRGB": "float3", "GlowMap": "float3"},
 }
-SCALAR = {"District roughness", "District metal", "Weather opacity", "Roughness", "Metalness", "Occlusion", "Wet gravel", "Water roughness", "Rain film",
+SCALAR = {"District roughness", "District metal", "Weather opacity", "Roughness", "Metalness", "Occlusion", "Wet gravel", "Water roughness",
           "Portrait polish", "Portrait reflection", "Portrait jewellery", "Station roughness", "Station metal",
           "Passenger contact"}
 

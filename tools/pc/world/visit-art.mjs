@@ -52,7 +52,9 @@ async function inspectSite({id,x,z,lat,lon}) {
       lm.update(st.pos,camera);
       count=0;
       renderer.render(scene,camera);
-      draws.push({id,count,lights:[...entry.glbMats].filter(m=>m._em).map(m=>[m._em,m.emissiveIntensity])});
+      const buckets=entry.glb?[]:group.children.filter(o=>o.isMesh && !o.isInstancedMesh)
+        .map(o=>[o.geometry.attributes.position.count,o.material.emissiveIntensity]);
+      draws.push({id,count,buckets,lights:[...(entry.glbMats??[])].filter(m=>m._em).map(m=>[m._em,m.emissiveIntensity])});
     }
   } finally {
     for (const [object,callback] of original) object.onBeforeRender=callback;
@@ -64,7 +66,7 @@ async function inspectSite({id,x,z,lat,lon}) {
     position:group.position.toArray(),yaw:group.rotation.y,scale:group.scale.toArray()};
 }
 
-export async function visitSites(targets) {
+export async function visitSites(targets,buckets=new Map()) {
   // Read the same live tiles that feed the desktop scene before starting
   // the browser. The offline map temporarily installs a local fetch provider.
   const {openMap}=await import('./terrain.mjs');
@@ -114,7 +116,8 @@ export async function visitSites(targets) {
       console.log({id,draws:r.draws.map(d=>d.count),lamps:r.draws[0].lights.length,
         height:r.position[1],ground:r.ground,desktop:heights.get(id)});
       assert.equal(r.id,id);
-      assert.equal(new URL(r.path,url).pathname,'/'+row.asset+'.glb');
+      if (site.glb) assert.equal(new URL(r.path,url).pathname,'/'+row.asset+'.glb');
+      else assert.equal(r.path,undefined);
       near(r.position[0],x);
       near(r.position[2],z);
       near(r.yaw,row.ry);
@@ -128,6 +131,14 @@ export async function visitSites(targets) {
       for (const [i,draw] of r.draws.entries()) {
         assert.ok(draw.count>0,id+' was not drawn at '+draw.id);
         for (const [strength,actual] of draw.lights) near(actual,(light.power??strength)*light.ramp[i]);
+        if (!site.glb) {
+          const parts=buckets.get(id);
+          assert.ok(parts?.length,'Missing cooked material buckets '+id);
+          for (const [j,part] of parts.entries()) {
+            assert.equal(draw.buckets[j]?.[0],part.vertices,id+' '+part.sourceNode);
+            if (part.lampRamp) near(draw.buckets[j][1],part.lampRamp[i]);
+          }
+        }
       }
     }
     assert.deepEqual(errors,[]);

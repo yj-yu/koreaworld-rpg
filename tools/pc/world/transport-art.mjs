@@ -4,7 +4,7 @@ import * as T from 'three';
 import { createHash } from 'node:crypto';
 import { existsSync,readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
-import { createTrains } from '../../../public/props-ext/trains.js';
+import { createTrainModel } from '../../../public/props-ext/trains.js';
 import { MODELS,carGeometry,carMaterial } from '../../../public/props-ext/train-models.js';
 import { decoder } from '../../../public/app-ext/pyongyang.js';
 import { installTransport } from './transport-source.mjs';
@@ -29,17 +29,17 @@ export function stageTransport(save) {
     groups.push({id,category:'actor',transport,variants:[{tier:'base',sourceHash,parts:[base],
       credit:'KO-OP, '+credit,license:'Review LICENSE-DATA.md and docs/ASSETS.md before distribution'}]});
   }
-  const trains=createTrains({THREE:T,scene:new T.Scene()});
+  const {mesh,uNight}=createTrainModel(T);
   try {
-    const {geometry,material}=trains.mesh;
+    const {geometry,material}=mesh;
     const parts=[...new Set(geometry.attributes.aPart.array)];
     for (const part of parts) {
       if (!Number.isInteger(part) || part<0) throw Error('Invalid car part');
       add('rail-'+(families[part]??('car-'+part)),geometry,part,material,'public/props-ext/trains.js');
     }
-  } finally { trains.dispose(); }
+  } finally { mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); }
   // The same cars close up. The live page swaps these in near the player.
-  const near=carMaterial(T,{value:0,gain:1.8});
+  const near=carMaterial(T,uNight);
   for (const name of Object.keys(MODELS)) {
     const geometry=carGeometry(T,name,'fine');
     try { add('rail-near-'+name,geometry,0,near,'public/props-ext/train-models.js'); }

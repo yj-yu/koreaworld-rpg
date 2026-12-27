@@ -113,6 +113,19 @@ export async function authoredVariant(rule, tier, base, id) {
 export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('unreal-variants.json', import.meta.url))), profile, extraTiles = []) {
   const national = profile ? await import('./world/landmarks.mjs') : null;
   const manifest = stageScene(out, national?.modelIds(profile,extraTiles));
+  const sites=national?.selectedSites(profile,extraTiles) ?? [];
+  const generated=new Map();
+  const builders=sites.filter(({site})=>!site.glb);
+  if (builders.length) {
+    const {proceduralModels}=await import('./world/procedural-landmarks.mjs');
+    const build=await proceduralModels();
+    for (const {row:{id,asset}} of builders) {
+      if (manifest.assets[asset]) throw Error('Duplicate landmark model '+asset);
+      const {glb,entry}=await build(id);
+      generated.set(asset,glb);
+      manifest.assets[asset]={base:entry};
+    }
+  }
   const pack = join(out, 'Unreal'), geom = join(pack, 'Meshes');
   mkdirSync(geom, { recursive: true });
   const textures = texturePack(pack);
@@ -166,6 +179,12 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
           specular, emission: (mat?.getEmissiveFactor() ?? [0, 0, 0]).map(v => v * strength), twoSided: mat?.getDoubleSided() ?? false,
           nanite: material !== 'water' && alpha !== 'BLEND' && indexCount >= 1536 };
         if (lamps?.has(mat)) Object.assign(part,lamps.get(mat));
+        if (generated.has(id) && mat?.getExtras().lampRamp) {
+          const {lampRamp,vertexLight}=mat.getExtras();
+          part.lampRamp=lampRamp;
+          if (vertexLight) part.vertexLight=vertexLight;
+          part.emission=part.emission.map(c=>c*lampRamp[2]);
+        }
         parts.push(part);
         if (material === 'water') rivers.push({ part, bytes });
         else saveMesh(part, bytes);
@@ -193,21 +212,21 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     const rules = art[id] ?? {};
     if (Object.keys(rules).some(k => !['detail', 'ultra'].includes(k))) throw Error('unknown native art tier for ' + id);
     for (const tier of manifest.tiers) {
-      if (rules[tier]) variants.push(await authoredVariant(rules[tier], tier, read(assets.base),id));
+      if (rules[tier]) variants.push(await authoredVariant(rules[tier], tier, generated.get(id) ?? read(assets.base),id));
       if (assets[tier]) {
         try {
           const cached=cache.get(id,tier,assets[tier]);
           if (cached) {
             for (const part of cached.parts) { triangles+=part.indices/3; ++count; }
             variants.push(cached);
-          } else variants.push(await parts(id,tier,assets[tier],'prop'));
+          } else variants.push(await parts(id,tier,assets[tier],'prop',generated.get(id)));
         }
         catch (error) { throw Error('Could not convert ' + id + ' ' + tier,{ cause:error }); }
       }
     }
     // The browser's grown trees and worn street furniture. The plain model
     // stays in the pack as the way back.
-    if (id !== manifest.light && !variants.some(v => v.tier === 'detail')) {
+    if (id !== manifest.light && !generated.has(id) && !variants.some(v => v.tier === 'detail')) {
       try {
         const made = treeKinds[id] ? await treeModel(id) : await wornProp(id,read(assets.base));
         const cached = made && cache.get(id,'detail',made.entry);
@@ -220,7 +239,8 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
   }
   if (national) {
     product.profile = profile;
-    const placed = national.landmarks.filter(p => manifest.assets[p.asset]);
+    const placed = sites.map(({row})=>row);
+    if (placed.some(row=>!manifest.assets[row.asset])) throw Error('Unresolved landmark model');
     product.landmarks = placed;
     console.log('Landmark placements',placed.length,'of',national.landmarks.length);
     const { stageActors } = await import('./world/models.mjs');

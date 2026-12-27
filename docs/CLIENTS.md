@@ -201,9 +201,8 @@ blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/pc
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/pc/villa-entry.py
 node tools/pc/entry-materials.mjs
 node tools/pc/catalog.mjs
-node tools/pc/convert.mjs pc "$id" ultra
-node tools/pc/convert.mjs web "$id" detail
-node scripts/validate-assets.mjs --file "out/web-staging/$id.glb" --kind prop
+node tools/pc/convert.mjs pc "$id" detail
+node tools/pc/convert.mjs pc models/villa-stair-entry ultra
 node tests/pc-compat.mjs
 ```
 
@@ -215,8 +214,8 @@ node tests/pc-compat.mjs
 - `entry-materials.mjs`는 공동현관의 벽돌, 화강석과 금속에 각각 기본색, 법선, ORM 맵을 만든다. ORM의 빨강은 주변광 차폐, 초록은 거칠기, 파랑은 금속성이다. 언리얼 변환기는 불투명 정적 GLB에 내장된 PNG, JPEG, WebP를 읽는다. UV 변환을 먼저 굽고 UV0 또는 UV1을 쓴다. 접선 공간 법선은 UV0에 두고 초록 채널 반전은 언리얼 변환 시 한 번만 한다. 원본은 유지한다.
 - `entry-materials.mjs` makes base colour, normal and ORM maps for brick, granite and metal on the entrance. ORM stores occlusion in red, roughness in green and metalness in blue. The UE converter reads embedded PNG, JPEG and WebP in opaque static GLBs. Bake texture transforms into UV0 or UV1 first. Use UV0 for tangent-space normals. Conversion flips normal green once for UE and leaves the originals intact.
 
-- 보행등은 `detail`, 공동현관은 `detail`과 `ultra`의 예시다. 기둥과 캐노피, 디지털 로비폰, 우편함은 예시 디자인이다. 실주소, 주민 정보와 연결하지 않는다. 근접 시 기본 교체 거리는 40 m와 110 m, 멀어질 때는 47 m와 120 m다. 모델별로 상위 단계가 없으면 남은 단계로 표시한다. 언리얼 전용 아트는 [별도 등록](../apps/unreal/README.md#art)한다.
-- The path light has a detail variant. The shared entrance has detail and ultra variants. Clay pillars, canopy, interphone and mailboxes are illustrative. They carry no address or resident data. Initial transitions use 40 and 110 m on approach and 47 and 120 m on departure. Missing levels fall back individually. Register [UE-specific art](../apps/unreal/README.md#art) separately.
+- 두 제작기는 기존 `public/<id>-hi.glb`의 형상과 정점색을 읽는다. 보행등은 `detail`, 공동현관은 `detail`과 `ultra`를 만든다. 계단과 창 위치는 원본을 따른다. 하단 계단의 표시선은 기본형의 외곽에 맞춰 1 mm 안으로 옮긴다. 확산판과 벽돌의 요철은 시각적 추정이다. 두 모델에는 정점색이 있으므로 위의 `web` 변환에 쓰지 않는다. 기본 진입 거리는 최고 단계 40 m, 상세형 110 m다. 이탈 거리는 각각 47 m와 120 m다. [언리얼 시네마틱 설정](../apps/unreal/README.md#실사-표현-비교)은 번동 장면에서 두 배의 거리를 쓴다. 없는 단계는 건너뛴다. 언리얼 전용 아트는 [별도 등록](../apps/unreal/README.md#art)한다.
+- Both scripts read the geometry and vertex colours of the existing `public/<id>-hi.glb`. The path light has a detail variant. The shared entrance has detail and ultra variants. Steps and windows keep their original locations. The stripe on the bottom step moves 1 mm inward to respect the base bounds. Diffuser and brick relief are illustrative. Both models have vertex colours, so skip the `web` conversion for them. Ultra and detail enter at 40 and 110 m and leave at 47 and 120 m. The [UE cinematic preset](../apps/unreal/README.md#cinematic-comparison) doubles these distances in the Beon scene. Missing levels fall back individually. Register [UE-specific art](../apps/unreal/README.md#art) separately.
 
 ### Placements
 

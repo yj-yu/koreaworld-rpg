@@ -338,7 +338,8 @@ export function buildRuns(segs, minLen = 600) {
 // 시각표 역 자리 [[run, 설 자리들], ...]: 역 점 목록으로 findStops를 다시 돌린다(run의 stops는 그대로 둔다)
 export const sitesOf = plats => (runs, stations) => { const R = findStops(runs.map(r => ({ pts: r.pts, D: r.D, L: r.L })), plats, stations); return runs.map((r, i) => [r, R[i].stops]); };
 
-export function createTrains({ THREE, scene, service = null }) {
+// 차량 제작과 운행을 분리한다. 형상과 조명만 읽을 때는 시각표나 승강장을 열지 않는다.
+export function createTrainModel(THREE) {
   const G = { p: [], c: [], k: [], e: [] }; for (const f of CARS) f(G);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(G.p, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(G.c, 3));
@@ -358,6 +359,11 @@ export function createTrains({ THREE, scene, service = null }) {
   const mesh = new THREE.InstancedMesh(geo, mat, CAP);
   mesh.name = 'regional-trains'; mesh.count = 0; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.instanceColor = iba(THREE, new Float32Array(CAP * 3).fill(1), 3);
+  return { mesh, geo, mat, CAP, kindA, uNight };
+}
+
+export function createTrains({ THREE, scene, service = null }) {
+  const { mesh, geo, mat, CAP, kindA, uNight } = createTrainModel(THREE);
   scene.add(mesh);
   // 정밀 모델: 이름마다 인스턴스 메시 하나(mesh의 자식). fine(name)은 다 만들어졌으면 메시, 아니면 null
   const nearMat = carMaterial(THREE, uNight), near = new Map(); let maker = null;

@@ -159,7 +159,7 @@ def diagnose(root, pack, profile):
         notes.append("Verify Xcode and its matching Metal toolchain before building.")
     if not info["node"] or not info["rules"]:
         notes.append("Live experiments need the simulation folder and Node. Two sample days remain available.")
-    if profile == "full" and 0 < (info["memoryGiB"] or 0) < 32:
+    if profile in ("full", "cinematic") and 0 < (info["memoryGiB"] or 0) < 32:
         notes.append("Consider --profile mini first for this memory size.")
     return {**info, "notes": notes}
 
@@ -313,12 +313,19 @@ def check_light(record, site=False):
         ensure(isinstance(light, dict), "Missing landmark lighting")
         values, power = light.get("ramp"), light.get("power", 1)
     else:
-        if "lampTint" not in record and "lampPower" not in record:
+        if not any(key in record for key in ("lampTint", "lampPower", "lampRamp", "vertexLight")):
             return
         values, power = record.get("lampTint"), record.get("lampPower")
+        if "vertexLight" in record:
+            ensure("lampRamp" in record and record["vertexLight"] in ("always", "night"), "Invalid vertex lighting")
+        if "lampRamp" in record:
+            check_light({"light": {"ramp": record["lampRamp"], "power": power}}, site=True)
     ensure(isinstance(values, list) and len(values) == 3 and all(light_level(v) for v in values)
            and light_level(power) and all(light_level(v * power) for v in values),
            "Invalid landmark lighting")
+    if not site and "lampRamp" in record:
+        ensure(all(light_level(v * power * k) for v in values for k in record["lampRamp"]),
+               "Invalid landmark lighting")
 
 
 def check_pack(directory):
@@ -535,6 +542,10 @@ def bundle_results(views, report, csv, output):
     safe = ("unreal", "profile", "base", "scene", "language", "system", "architecture",
             "cores", "memoryGiB", "gpuOrChip", "node", "xcode", "metalCompiler")
     common = {key: report[key] for key in safe if key in report}
+    if "graphics" in report:
+        # Keep only numeric observations. A log or an arbitrary report key
+        # must never become part of the local review archive.
+        common["graphics"] = graphics_values(report["graphics"])
     series = {}
     for lang, folder in views.items():
         item = json.loads((folder / "Review.json").read_text())
@@ -553,6 +564,47 @@ def bundle_results(views, report, csv, output):
         ensure(bundle.testzip() is None, "Invalid local result archive")
 
 
+def cinematic():
+    return json.loads((PROJECT / "BuildTools/cinematic.json").read_text(encoding="utf-8"))
+
+
+def graphics_values(values):
+    names = ["width", "height"] + [item.split()[0] for item in cinematic()["commands"]]
+    return {key: values[key] for key in names if type(values.get(key)) in (int, float) and math.isfinite(values[key])}
+
+
+def read_graphics(log):
+    size = re.search(r"KOOP_VIEWPORT (\d+)x(\d+)", log)
+    ensure(size, "No game viewport measurement. Rebuild the cinematic client.")
+    actual = {"width": int(size[1]), "height": int(size[2])}
+    actual.update((name, float(value)) for name, value in
+                  re.findall(r"KOOP_CVAR ([a-zA-Z.]+)=(-?\d+(?:\.\d+)?)", log))
+    preset = cinematic()
+    expected = {key: float(value) for key, value in (item.split() for item in preset["commands"])}
+    for flag in preset["flags"]:
+        if flag.startswith(("-ResX=", "-ResY=")):
+            expected["width" if flag.startswith("-ResX=") else "height"] = int(flag.split("=")[1])
+    # A small display can constrain a window. Keep the measurements usable
+    # but never label the requested dimensions as the observed dimensions.
+    for key, value in expected.items():
+        if actual.get(key) != value:
+            print("Cinematic override", key, "requested", value, "observed", actual.get(key, "unavailable"))
+    return graphics_values(actual)
+
+
+def presentation(profile):
+    preview = ["-windowed"]
+    if profile == "cinematic":
+        preset = cinematic()
+        preview.extend(preset["flags"])
+        preview.append("-ExecCmds=" + ",".join(preset["commands"]))
+    elif profile == "mini":
+        preview.extend(["-KoopCentre", "-ResX=1440", "-ResY=900", "-ExecCmds=sg.ShadowQuality 2,sg.GlobalIlluminationQuality 1,sg.ReflectionQuality 1,r.ScreenPercentage 75"])
+    else:
+        preview.extend(["-ResX=2560", "-ResY=1440", "-ExecCmds=sg.ShadowQuality 3,sg.GlobalIlluminationQuality 3,sg.ReflectionQuality 3,r.ScreenPercentage 100"])
+    return preview
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["doctor", "editor", "verify", "build", "bake", "smoke", "play", "review",
@@ -561,7 +613,7 @@ def main():
     parser.add_argument("--period", choices=["day","evening","night"], default="day")
     parser.add_argument("--engine", type=Path, help="Installed Unreal root containing Engine/")
     parser.add_argument("--scene", type=Path, default=INPUT)
-    parser.add_argument("--profile", choices=["mini", "full"], default="mini" if SYSTEM == "Darwin" else "full")
+    parser.add_argument("--profile", choices=["mini", "full", "cinematic"], default="mini" if SYSTEM == "Darwin" else "full")
     parser.add_argument("--base", action="store_true")
     parser.add_argument("--english", action="store_true")
     args = parser.parse_args()
@@ -601,11 +653,7 @@ def main():
         env.pop("KOOP_NODE", None)
         print("Local runtime unavailable. Two precomputed days remain accessible.")
     flags = ["-nop4", "-nosplash", "-NoLiveCoding", "-NoSound"]
-    preview = ["-windowed"]
-    if args.profile == "mini":
-        preview.extend(["-KoopCentre", "-ResX=1440", "-ResY=900", "-ExecCmds=sg.ShadowQuality 2,sg.GlobalIlluminationQuality 1,sg.ReflectionQuality 1,r.ScreenPercentage 75"])
-    else:
-        preview.extend(["-ResX=2560", "-ResY=1440", "-ExecCmds=sg.ShadowQuality 3,sg.GlobalIlluminationQuality 3,sg.ReflectionQuality 3,r.ScreenPercentage 100"])
+    preview = presentation(args.profile)
     if args.base:
         preview.append("-KoopBase")
     shared = preview.copy()
@@ -626,6 +674,9 @@ def main():
             text = log.read_text(errors="replace")
             ensure(marker in text and "KOOP_FAILED" not in text, "Missing success marker in " + log.name)
             ensure(not re.search(r"Failed to compile Material.*M_V[0-9]+_", text, re.I), "Material compilation failed")
+            if args.profile == "cinematic" and action != "bake":
+                return {"graphics": read_graphics(text)}
+        return {}
     if evaluate or args.action in ("all", "build"):
         run(builder, "KOOPWorldEditor", TARGET, "Development", "-Project=" + str(UPROJECT), "-WaitMutex",
             *(["-MaxParallelActions=2"] if args.profile == "mini" else []))
@@ -654,9 +705,9 @@ def main():
     for lang in (["ko", "en"] if evaluate else [language] if args.action == "review" else []):
         tag = uuid.uuid4().hex
         directory = PROJECT / "Saved" / "KOOP-Review" / tag
-        editor("review", "-game", "-KoopCapture=" + tag, "-unattended", *shared,
-               *(["-KoopEnglish"] if lang == "en" else []))
-        report = {"unreal": version, "profile": args.profile, "base": args.base,
+        measured = editor("review", "-game", "-KoopCapture=" + tag, "-unattended", *shared,
+                          *(["-KoopEnglish"] if lang == "en" else []))
+        report = {**measured, "unreal": version, "profile": args.profile, "base": args.base,
                   "language": lang, "frames": check_capture(directory),
                   "scene": hashlib.sha256(runtime.read_bytes()).hexdigest()}
         (directory / "Review.json").write_text(json.dumps(report, indent=2))
@@ -666,8 +717,10 @@ def main():
         csv = PROJECT / "Saved/KOOP-Frames.csv"
         if csv.is_file():
             csv.replace(csv.with_suffix(".previous.csv"))
-        editor("benchmark", "-game", "-KoopBenchmark", "-unattended", "-NoVSync", *preview)
-        report = {**hardware(), "unreal": version, "profile": args.profile, "base": args.base,
+        if "-NoVSync" not in preview:
+            preview.append("-NoVSync")
+        measured = editor("benchmark", "-game", "-KoopBenchmark", "-unattended", *preview)
+        report = {**hardware(), **measured, "unreal": version, "profile": args.profile, "base": args.base,
                   "scene": hashlib.sha256(runtime.read_bytes()).hexdigest(),
                   "language": "en" if args.english else "ko", **check_stats(csv)}
         (PROJECT / "Saved/KOOP-Benchmark.json").write_text(json.dumps(report, indent=2))

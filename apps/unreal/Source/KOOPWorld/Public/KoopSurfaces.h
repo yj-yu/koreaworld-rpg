@@ -2,6 +2,9 @@
 #include "CoreMinimal.h"
 #include "KoopFrame.h"
 
+class UStaticMesh;
+class FJsonObject;
+
 // The editor and renderer must agree on material names even when an artist
 // changes only a shader. The revision comes from KOOPWorld.Build.cs.
 namespace KoopSurfaces
@@ -29,4 +32,16 @@ inline FString Suffix()
     constexpr uint64 Key=KOOP_SURFACE_KEY;
     return FString::Printf(TEXT("_G%08X%08X"),uint32(Key>>32u),uint32(Key));
 }
+
+// A static mesh retains a reference to its original material. Change
+// both package names together, keeping the input KWM and logical ID intact.
+inline FString MeshRevision(const FString& Kind, bool bBucket)
+{
+    if (bBucket) return Suffix();
+    for (const auto* Style : Styles) if (Kind == Style) return Suffix();
+    return FString();
+}
+
+FString PartPackage(const FJsonObject& Part);
+UStaticMesh* LoadPart(const FJsonObject& Part);
 }

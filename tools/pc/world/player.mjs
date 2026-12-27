@@ -20,7 +20,7 @@ import { driverReferences } from './models.mjs';
 import { regionQueue } from './link.mjs';
 import { places } from './visits.mjs';
 import { locate } from './terrain.mjs';
-import { launchUnreal,unrealClient } from './unreal-client.mjs';
+import { launchUnreal,unrealClient,viewBudget } from './unreal-client.mjs';
 
 export function origin({place,lat,lon}) {
   if (lat!==undefined || lon!==undefined) {
@@ -40,7 +40,7 @@ export async function drive(argv=process.argv.slice(2)) {
     editor:{type:'string'}, client:{type:'string'}, radius:{type:'string',default:'1'}, list:{type:'boolean'},
     vehicle:{type:'string',default:'sedan_c'}, weather:{type:'string',default:'clear'},
     place:{type:'string'}, lat:{type:'string'}, lon:{type:'string'}, at:{type:'string'},
-    model:{type:'string'},profile:{type:'string'},portrait:{type:'string'},look:{type:'string'},empty:{type:'boolean'},slot:{type:'string'},exchange:{type:'string'}
+    model:{type:'string'},profile:{type:'string'},graphics:{type:'string'},portrait:{type:'string'},look:{type:'string'},empty:{type:'boolean'},slot:{type:'string'},exchange:{type:'string'}
   }});
   const {radius,vehicle,weather,at}=values;
   const refs=await driverReferences();
@@ -68,6 +68,7 @@ export async function drive(argv=process.argv.slice(2)) {
   }
   const spawnAt=trip?.start ?? {...origin(values),utcMs:at===undefined?Date.now():Date.parse(at)};
   const budget=profile(values.profile);
+  const view=viewBudget(target,budget);
   if (values.look!==undefined && (save || !/^\d+$/.test(values.look) || !collection[Number(values.look)]))
     throw Error('Use a collection number in a temporary session without --slot');
   console.log('PC 정밀도 / Simulation',budget.name);
@@ -80,7 +81,7 @@ export async function drive(argv=process.argv.slice(2)) {
   process.once('SIGTERM',stop);
   try {
     mkdirSync(regions);
-    queue=withScenery(regionQueue(regions,undefined,Number(radius)),folder,budget);
+    queue=withScenery(regionQueue(regions,undefined,Number(radius)),folder,view);
     session=await openPhysics(args);
     if (!values.empty) session.minds=mindChannel(budget,null,values.model);
     channel=control(session,folder,vehicle);
@@ -99,7 +100,7 @@ export async function drive(argv=process.argv.slice(2)) {
     if (fault) throw fault;
     if (done) return;
     await channel.tick(performance.now());
-    client=launchUnreal(target,folder,radius,budget);
+    client=launchUnreal(target,folder,radius,view);
     client.once('error',fail);
     client.once('exit',(code,signal)=>{
       if (!done && (signal || code!==0)) fail(Error('UE exit '+(signal || code)));

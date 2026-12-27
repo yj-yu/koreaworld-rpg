@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseSync } from 'vite';
-import { chunkTask,chunkInit } from '../src/streamer.js';
+import { chunkTask,chunkInit,clearChunkTrees } from '../src/streamer.js';
 
 function nodes(name) {
   const {program,errors}=parseSync(name,readFileSync(new URL('../'+name,import.meta.url),'utf8'));
@@ -37,6 +37,14 @@ assert.deepEqual(keys(call(pc,'chunkTask').arguments[4]),fixed,
   'Pass the same fields to the browser and PC, including any deliberate defaults');
 call(web,'chunkInit');
 call(nodes('tools/pc/world/local-worker.mjs'),'chunkInit');
+for (const input of [web,pc]) call(input,'clearChunkTrees');
+const exclusions=[];
+const readers={north:{clearTrees:()=>exclusions.push('sites')},clearTrack:()=>exclusions.push('rail'),
+  clearPlazas:()=>exclusions.push('pavement')};
+clearChunkTrees(readers,{});
+assert.deepEqual(exclusions,[]);
+clearChunkTrees(readers,{trees1Mats:new Float32Array(16)});
+assert.deepEqual(exclusions,['sites','rail','pavement']);
 const args=worker.find(n=>n.id?.name==='buildChunkMesh').params[0];
 const original=new ArrayBuffer(4),sent=original.slice(),correct={3:[[1,2],[0]]};
 const district={roofCaps:new WeakMap([[original,correct]]),

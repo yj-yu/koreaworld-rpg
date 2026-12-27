@@ -1,5 +1,6 @@
 // This file is included by the existing CI sweep of tests/*.mjs.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -74,6 +75,15 @@ import { crc32, decode, encode } from '../public/journey/save-code.js';
 }
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url));
+// An optional pack may not exist on CI. Still catch a replaced base
+// model before the next Blender export silently loses all of its tiers.
+const variants = JSON.parse(read('tools/pc/variants.json'));
+for (const [id, levels] of Object.entries(variants)) {
+  const hash = createHash('sha256').update(read('public/' + id + '.glb')).digest('hex');
+  for (const [tier, rule] of Object.entries(levels))
+    assert.equal(rule.baseSha256, hash, 'Review ' + id + ' before upgrading ' + tier);
+}
+
 const input = JSON.parse(read('tools/pc/beon.json'));
 const noon = snapshot(input);
 assert.equal(noon.kst.hour, 12.5);

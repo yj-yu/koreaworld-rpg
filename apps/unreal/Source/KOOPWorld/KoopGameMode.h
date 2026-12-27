@@ -59,6 +59,8 @@ private:
 
     TSharedPtr<FJsonObject> Document;
     TSharedPtr<FKoopLiveView> Live;
+    bool bCinematic = false;
+    uint8 PresentationFrames = 0;
     bool LinkLocalGame();
     void TickLocalGame();
     void DisconnectLocalGame();
@@ -128,6 +130,7 @@ private:
     void Toss(bool bReplay);
     void FollowThrow(float DeltaSeconds);
     void SetupLighting();
+    FLinearColor AimSun(const FRotator& Rotation, float Intensity);
     void UpdateView();
     void TimeChange();
     void ResetView();

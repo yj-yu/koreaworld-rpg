@@ -140,7 +140,7 @@ def surface_inputs(pack, arc, part):
 
 def unreal(arc):
     source = ROOT / "apps/unreal"
-    for name in ("KOOPWorld.uproject", "README.md"):
+    for name in ("KOOPWorld.uproject", "README.md", "BuildTools/cinematic.json"):
         arc.add(source, name)
     for sub in ("BuildTools", "Source", "Config"):
         for file in sorted((source / sub).rglob("*")):

@@ -4,8 +4,11 @@
 // keeps the same mesh when the player rests right on a threshold.
 namespace KoopDetail
 {
-    inline unsigned char Select(double Distance, unsigned char Previous, bool Detail, bool Ultra)
+    inline unsigned char Select(double Distance, unsigned char Previous, bool Detail, bool Ultra,
+                                bool Cinematic = false)
     {
+        // Keep the same hysteresis and incomplete-tier fallback at a longer range.
+        if (Cinematic) Distance *= .5;
         if (Ultra && Distance < (Previous == 2 ? 4700.0 : 4000.0)) return 2;
         if (Detail && Distance < (Previous != 0 ? 12000.0 : 11000.0)) return 1;
         return 0;

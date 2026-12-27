@@ -11,14 +11,14 @@ import { mkdtempSync, mkdirSync, readFileSync, statSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launchUnreal,unrealClient } from './unreal-client.mjs';
+import { launchUnreal,unrealClient,viewBudget } from './unreal-client.mjs';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { playGame } from './session.mjs';
 import { launchLocal } from './checkpoint.mjs';
 import { openPlaySlot } from './exchange.mjs';
 import { worldFrame } from './frame.mjs';
-import { buildRegion, bundle } from './region.mjs';
+import { liveRegions, bundle } from './region.mjs';
 import { installRooms, readRoom } from './rooms.mjs';
 import { installStopLetters } from './stop-letters.mjs';
 import { installStreet } from './street-source.mjs';
@@ -35,8 +35,10 @@ import { inputState, publish } from './protocol.mjs';
 
 // Nearest first. A jump discards any queued work for the old destination.
 // Cache completed map tiles only for the lifetime of this private session.
-export function regionQueue(folder, build = buildRegion, radius = 1) {
+export function regionQueue(folder, build, radius = 1) {
   if (!Number.isSafeInteger(radius) || radius < 0 || radius > 1000) throw Error('Invalid region radius');
+  const live=build===undefined ? liveRegions() : null;
+  const generate=live?.build??build;
   let desired = [], stopped = false, running, centre, priority;
   const ready = new Map();
   function update(frame) {
@@ -65,7 +67,7 @@ export function regionQueue(folder, build = buildRegion, radius = 1) {
       const next = desired.find(e => !ready.has(e.id));
       if (!next) return;
       const { a,b,id } = next;
-      await build(a,b,folder);
+      await generate(a,b,folder);
       ready.set(id,Date.now());
       // Drop only exact files created in this session. A return visit
       // regenerates them from the same source, with no movement boundary.
@@ -79,7 +81,10 @@ export function regionQueue(folder, build = buildRegion, radius = 1) {
       }
     }
   }
-  return { update, ready, async stop() { stopped = true; await running; } };
+  return { update, ready, async stop() {
+    stopped=true;
+    try { await running; } finally { await live?.stop(); }
+  } };
 }
 
 // Look up the current resident inside the game window. Only the render
@@ -127,13 +132,21 @@ export async function installBody() {
   }};
 }
 
-export function connect(page, folder, queue, budget, records,model) {
+// Let the PC spend its own CPU and memory budget. A change in graphics
+// alone must still leave navigation, population and decisions unchanged.
+export function linkBudgets(target,quality,threads,memory) {
+  const simulation=profile(quality,threads,memory);
+  const art=target?.graphics==='cinematic' && simulation.level ? profile('ultra') : simulation;
+  return {simulation,art,view:target && viewBudget(target,art)};
+}
+
+export function connect(page, folder, queue, budget, records,model,art=budget) {
   const session = randomInt(1,0xffffffff);
   const layers=frameWriter(folder,session);
   let rides,requestedTransport=false,activity,requestedActivities=false,wardrobe,riders;
   let scenes,requestedScenes=false,requestedStreet=false,encodeStreet;
   const minds=mindChannel(budget,page,model);
-  const outfits=budget && dresser(folder,session,budget.name);
+  const outfits=art && dresser(folder,session,art.name);
   let residents,tried=false;
   const edits=facialEdits(records);
   let inspectAt=0,inspected=-1,published=0;
@@ -223,12 +236,12 @@ export function connect(page, folder, queue, budget, records,model) {
     }
     if (installed && !requestedActivities && layers.activities) {
       requestedActivities=true;
-      let settings=budget?.name;
+      let settings=art?.name;
       if (settings==='full' || settings==='ultra') try {
         const { skatingWardrobe }=await import('./skate-wardrobe.mjs');
         const { courseSettings }=await import('./skate-bindings.mjs');
-        settings=courseSettings(budget.name);
-        wardrobe=skatingWardrobe(folder,budget.name);
+        settings=courseSettings(art.name);
+        wardrobe=skatingWardrobe(folder,art.name);
       } catch (error) {
         console.warn('경기장 기본 의상 사용 / Original skate fittings',error.message);
       }
@@ -252,7 +265,7 @@ export function connect(page, folder, queue, budget, records,model) {
     }
     if (installed && !requestedTransport && layers.transport) {
       requestedTransport=true;
-      if (await page.evaluate(installTransport,budget?.name).catch(()=>false)) rides=transportFiles(folder);
+      if (await page.evaluate(installTransport,art?.name).catch(()=>false)) rides=transportFiles(folder);
     }
     if (frame && !installed) {
       await page.evaluate(installRooms);
@@ -262,7 +275,7 @@ export function connect(page, folder, queue, budget, records,model) {
     }
     if (installed && !tried && layers.canFit) {
       tried=true;
-      const setup=closeups(folder,session,budget?.name);
+      const setup=closeups(folder,session,art?.name);
       if (setup && await page.evaluate(enableCloseups).catch(()=>false)) residents=setup;
     }
     const nearby=frame && residents && await residents.advance(frame,performance.now(),
@@ -322,14 +335,14 @@ export function connect(page, folder, queue, budget, records,model) {
 }
 
 export async function run(args=process.argv.slice(2)) {
-  const { values: { pack, built, editor, client, radius, web, slot, exchange, profile:quality, model } } = parseArgs({ args,options: { pack: { type:'string' },
+  const { values: { pack, built, editor, client, radius, web, slot, exchange, profile:quality, graphics, model } } = parseArgs({ args,options: { pack: { type:'string' },
     model:{type:'string'},
-    profile:{ type:'string' },web:{type:'boolean'},built:{type:'boolean'},slot:{type:'string'},exchange:{type:'string'},
+    profile:{ type:'string' },graphics:{type:'string'},web:{type:'boolean'},built:{type:'boolean'},slot:{type:'string'},exchange:{type:'string'},
     client:{type:'string'},
     editor: { type:'string' }, radius: { type:'string', default:'1' } } });
   if (web && (quality!==undefined || model!==undefined)) throw Error('The browser uses its original settings');
-  const budget=profile(web?'shared':quality);
-  const target=unrealClient({editor,client,web});
+  const target=unrealClient({editor,client,web,graphics});
+  const {simulation:budget,art,view}=linkBudgets(target,web?'shared':quality);
   if (pack!==undefined && slot!==undefined) throw Error('Slots require the local build');
   if (!/^\d{1,4}$/.test(radius) || +radius > 1000) throw Error('Use a radius in kilometres within the atlas');
   const save=await openPlaySlot(slot,exchange);
@@ -339,7 +352,7 @@ export async function run(args=process.argv.slice(2)) {
   const regions = join(folder,'Regions');
   mkdirSync(regions);
   let browser, native, stream, done = false, fault,session;
-  const queue = withScenery(regionQueue(regions,buildRegion,Number(radius)),folder,target && budget);
+  const queue = withScenery(regionQueue(regions,undefined,Number(radius)),folder,view);
   function stop() { done = true; }
   process.once('SIGINT',stop);
   process.once('SIGTERM',stop);
@@ -352,16 +365,17 @@ export async function run(args=process.argv.slice(2)) {
     if (!web) {
       await attachDetail(page,url,budget);
       console.log('PC 정밀도 / Simulation',budget.name);
+      if (target) console.log('언리얼 화면 / Unreal presentation',graphics??art.name);
     }
     page.once('close',stop);
     await page.goto(session.start, { waitUntil:'domcontentloaded' });
     if (save) console.log('로컬 인물 저장 / Local life slot',slot);
     if (!web) console.log('로컬 임시 세션 / Local temporary session', folder);
     console.log('게임을 시작하세요. / Start the game in the local window.');
-    if (!web) stream = connect(page,folder,queue,budget,save?.rows,model);
+    if (!web) stream = connect(page,folder,queue,budget,save?.rows,model,art);
     if (target) {
-      if (budget.level>0) await stream.layers.prepare();
-      native = launchUnreal(target,folder,radius,budget);
+      if (art.level>0) await stream.layers.prepare();
+      native = launchUnreal(target,folder,radius,view);
       native.once('error',e => { fault = e; stop(); });
       native.once('exit',(code,signal) => {
         if (!done && (signal || code!==0)) fault = Error('Unreal exited ' + (signal||code));

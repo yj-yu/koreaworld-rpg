@@ -1,0 +1,21 @@
+{
+  "flags": ["-KoopCinematic", "-ResX=3840", "-ResY=2160", "-NoVSync", "-DisableFrameRateSmoothing"],
+  "commands": [
+    "sg.ViewDistanceQuality 4",
+    "sg.AntiAliasingQuality 4",
+    "sg.ShadowQuality 4",
+    "sg.GlobalIlluminationQuality 4",
+    "sg.ReflectionQuality 4",
+    "sg.PostProcessQuality 4",
+    "sg.TextureQuality 4",
+    "sg.EffectsQuality 4",
+    "sg.FoliageQuality 4",
+    "sg.ShadingQuality 4",
+    "r.MaxAnisotropy 16",
+    "r.Nanite.MaxPixelsPerEdge 0.5",
+    "r.DynamicRes.OperationMode 0",
+    "r.ScreenPercentage 100",
+    "r.VSync 0",
+    "t.MaxFPS 0"
+  ]
+}

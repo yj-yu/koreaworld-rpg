@@ -8,6 +8,30 @@ namespace KoopScenery
 {
 enum : int { Empty=0, Vista=1, District=2, Streets=3 };
 
+// Stop between whole sections or whole model groups. A late asset may
+// take many ticks. Do not replay the last section or commit partial art.
+struct UploadCursor
+{
+    int Section=0, Group=0;
+
+    template<class Geometry, class Models, class OverBudget>
+    bool Advance(int Sections,int Groups,bool Ready,Geometry AddSection,Models AddGroup,OverBudget Spent)
+    {
+        while (Section<Sections)
+        {
+            AddSection(Section++);
+            if (Spent()) return false;
+        }
+        if (!Ready) return false;
+        while (Group<Groups)
+        {
+            AddGroup(Group++);
+            if (Spent()) return false;
+        }
+        return true;
+    }
+};
+
 struct Range
 {
     int Radius=1, Detail=0, Horizon=0;

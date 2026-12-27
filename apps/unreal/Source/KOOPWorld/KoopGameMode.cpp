@@ -1,5 +1,6 @@
 #include "KoopGameMode.h"
 #include "KoopDetail.h"
+#include "KoopSurfaces.h"
 
 #include "Async/Async.h"
 #include "Components/DirectionalLightComponent.h"
@@ -15,6 +16,7 @@
 #include "GameFramework/DefaultPawn.h"
 #include "GameFramework/FloatingPawnMovement.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
@@ -73,10 +75,31 @@ bool ValidDay(const FKoopJson& Entry)
 
 UStaticMesh* ReadMesh(const FString& Package)
 {
-    if (!FPackageName::DoesPackageExist(Package)) return nullptr;
     const FString Object = Package + TEXT(".") + FPackageName::GetShortName(Package);
+    if (auto* Ready = FindObject<UStaticMesh>(nullptr,*Object))
+        if (!Ready->HasAnyFlags(RF_NeedLoad | RF_NeedPostLoad | RF_NeedPostLoadSubobjects)) return Ready;
+    if (!FPackageName::DoesPackageExist(Package)) return nullptr;
     return LoadObject<UStaticMesh>(nullptr, *Object);
 }
+}
+
+FString KoopSurfaces::PartPackage(const FJsonObject& Part)
+{
+    return AssetRoot + Part.GetStringField(TEXT("name")) +
+        MeshRevision(Part.GetStringField(TEXT("material")),Part.HasField(TEXT("lampRamp")));
+}
+
+UStaticMesh* KoopSurfaces::LoadPart(const FJsonObject& Part)
+{
+    const FString Package = PartPackage(Part);
+    UStaticMesh* Mesh = ReadMesh(Package);
+    // Retain the same fallback for older local inspection bakes in both modes.
+    if (!Mesh)
+    {
+        const FString Legacy = AssetRoot + Part.GetStringField(TEXT("name"));
+        if (Legacy != Package) Mesh = ReadMesh(Legacy);
+    }
+    return Mesh;
 }
 
 AKoopGameMode::AKoopGameMode()
@@ -90,6 +113,7 @@ void AKoopController::BeginPlay()
     Super::BeginPlay();
     if (!IsLocalController()) return;
     SetActorHiddenInGame(false);
+    bCinematic = FParse::Param(FCommandLine::Get(), TEXT("KoopCinematic"));
     if (LinkLocalGame()) return;
     bContext = !FParse::Param(FCommandLine::Get(), TEXT("KoopCentre"));
     bVerify = FParse::Param(FCommandLine::Get(), TEXT("KoopVerify"));
@@ -212,8 +236,7 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
         {
             for (const auto& Part : Parts)
             {
-                const auto Name = Part->AsObject()->GetStringField(TEXT("name"));
-                UStaticMesh* Mesh = ReadMesh(AssetRoot + Name);
+                UStaticMesh* Mesh = KoopSurfaces::LoadPart(*Part->AsObject());
                 if (!Mesh) break;
                 Meshes.Add(Mesh);
             }
@@ -235,7 +258,7 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
             if (ID == TEXT("banks"))
             {
                 Batch->ComponentTags.Add(TEXT("Banks"));
-                Batch->SetCullDistance(30000.f);
+                Batch->SetCullDistance(bCinematic ? 0.f : 30000.f);
             }
             if (!bMap) Batch->ComponentTags.Add(TEXT("Variant"));
             if (bEntry && bShowcase) Batch->ComponentTags.Add(TEXT("Entrance"));
@@ -260,6 +283,8 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
                     Mat->SetScalarParameterValue(TEXT("LensG"), Glow.Y);
                     Mat->SetScalarParameterValue(TEXT("LensB"), Glow.Z);
                 }
+                if (Surface == TEXT("road") && bCinematic)
+                    Mat->SetScalarParameterValue(TEXT("RoadDetail"), 1.f);
                 if (Surface == TEXT("water"))
                 {
                     Batch->SetCastShadow(false);
@@ -303,7 +328,7 @@ void AKoopController::UpdateLevels(bool bForce)
         {
             const double Distance = FVector::Distance(Eye, Poses[I].GetLocation());
             const uint8 Previous = Model.Entries[I].Tier;
-            const uint8 Tier = KoopDetail::Select(Distance, Previous, bDetail, bUltra);
+            const uint8 Tier = KoopDetail::Select(Distance, Previous, bDetail, bUltra, bCinematic);
             if (!bInitial && Tier == Previous) continue;
             const auto Edit = KoopDetail::Reassign(I, Tier, Model.Entries, Model.Owner, Model.Count);
             if (bInitial) continue;
@@ -356,7 +381,7 @@ void AKoopController::SetupLighting()
     Moon->SetMobility(EComponentMobility::Movable);
     Moon->SetAtmosphereSunLight(true);
     Moon->SetAtmosphereSunLightIndex(1);
-    Moon->SetCastShadows(false);
+    Moon->SetCastShadows(bCinematic);
     Moon->SetLightColor(FLinearColor(.57f, .69f, 1.f));
     Moon->RegisterComponent();
     Atmosphere = NewObject<USkyAtmosphereComponent>(this);
@@ -369,12 +394,24 @@ void AKoopController::SetupLighting()
     Haze = NewObject<UExponentialHeightFogComponent>(this);
     Haze->SetMobility(EComponentMobility::Movable);
     Haze->SetFogDensity(.014f);
+    Haze->SetVolumetricFog(bCinematic);
     Haze->RegisterComponent();
 }
 
 FKoopJson AKoopController::Sequence() const
 {
     return Day == 2 ? CustomDay : Document->GetArrayField(TEXT("days"))[Day]->AsObject();
+}
+
+FLinearColor AKoopController::AimSun(const FRotator& Rotation, float Intensity)
+{
+    Sun->SetWorldRotation(Rotation);
+    Sun->SetIntensity(Intensity);
+    // The outward ray carries the strength of this same directional light.
+    // Black selects the original finish, including after sunset.
+    if (!bCinematic || Intensity <= 0.f) return FLinearColor::Black;
+    const FVector Ray = -Rotation.Vector() * FMath::Min(1.f,Intensity/8.f);
+    return FLinearColor(Ray.X,Ray.Y,Ray.Z);
 }
 
 void AKoopController::TimeChange()
@@ -387,16 +424,20 @@ void AKoopController::TimeChange()
     const float Phase = Track->GetNumberField(TEXT("phase"));
     const float Light = FMath::SmoothStep(-6.f, 7.f, Altitude);
     // The light ray travels away from the source. Engine X is true north.
-    Sun->SetWorldRotation(bStudio ? FRotator(-34., -25., 0.) :
-        FRotator(-Altitude, Solar->GetNumberField(TEXT("az")) + 180., 0.));
+    const auto Ray = AimSun(bStudio ? FRotator(-34., -25., 0.) :
+        FRotator(-Altitude, Solar->GetNumberField(TEXT("az")) + 180., 0.),
+        bStudio ? 7.f : 8.f * FMath::SmoothStep(-2.f, 12.f, Altitude));
     Moon->SetWorldRotation(FRotator(-MoonHeight, Lunar->GetNumberField(TEXT("az")) + 180., 0.));
     // Artist exposure for the preview, separate from astronomical directions.
-    Sun->SetIntensity(bStudio ? 7.f : 8.f * FMath::SmoothStep(-2.f, 12.f, Altitude));
     Sun->SetLightColor(FLinearColor::LerpUsingHSV(
         FLinearColor(1.f, .42f, .18f), FLinearColor(1.f, .93f, .78f), FMath::SmoothStep(0.f, 15.f, Altitude)));
     Moon->SetIntensity(bStudio ? 0.f : .45f * Phase * (1.f - Light) * FMath::SmoothStep(0.f, 12.f, MoonHeight));
     Sky->SetIntensity(FMath::Lerp(.14f, .95f, Light));
-    for (const auto& Mat : Dynamic) Mat->SetScalarParameterValue(TEXT("Night"), 1.f - Light);
+    for (const auto& Mat : Dynamic)
+    {
+        Mat->SetScalarParameterValue(TEXT("Night"), 1.f - Light);
+        if (bCinematic) Mat->SetVectorParameterValue(TEXT("RecessSun"),Ray);
+    }
     RefreshText();
 }
 
@@ -599,6 +640,22 @@ void AKoopController::RunChecks()
 void AKoopController::PlayerTick(float DeltaSeconds)
 {
     Super::PlayerTick(DeltaSeconds);
+    // ExecCmds and device profiles can override one another during startup.
+    // Report the viewport and applied values once, after the first frames.
+    if (bCinematic && PresentationFrames < 12 && ++PresentationFrames == 12)
+    {
+        int32 Width = 0, Height = 0;
+        GetViewportSize(Width,Height);
+        UE_LOG(LogTemp,Display,TEXT("KOOP_VIEWPORT %dx%d"),Width,Height);
+        for (const TCHAR* Name : {TEXT("sg.ViewDistanceQuality"),TEXT("sg.AntiAliasingQuality"),
+             TEXT("sg.ShadowQuality"),TEXT("sg.GlobalIlluminationQuality"),TEXT("sg.ReflectionQuality"),
+             TEXT("sg.PostProcessQuality"),TEXT("sg.TextureQuality"),TEXT("sg.EffectsQuality"),
+             TEXT("sg.FoliageQuality"),TEXT("sg.ShadingQuality"),TEXT("r.MaxAnisotropy"),
+             TEXT("r.Nanite.MaxPixelsPerEdge"),TEXT("r.DynamicRes.OperationMode"),
+             TEXT("r.ScreenPercentage"),TEXT("r.VSync"),TEXT("t.MaxFPS")})
+            if (auto* Var = IConsoleManager::Get().FindConsoleVariable(Name))
+                UE_LOG(LogTemp,Display,TEXT("KOOP_CVAR %s=%.6f"),Name,Var->GetFloat());
+    }
     if (Live.IsValid()) { TickLocalGame(); return; }
     if (!bLoaded || !IsLocalController()) return;
     if (bFirstPose) ResetView();

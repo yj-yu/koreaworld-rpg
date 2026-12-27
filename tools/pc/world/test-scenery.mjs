@@ -13,6 +13,8 @@ import { openLandscape,protectedVertices,simplifyTerrain } from './landscape.mjs
 import { aim,distances,landscapePlan,withScenery } from './scenery.mjs';
 import { profile } from './detail.mjs';
 import { locate,validTile } from './terrain.mjs';
+import { buildRegion,liveRegions } from './region.mjs';
+import { createHash } from 'node:crypto';
 
 const folder=mkdtempSync(join(tmpdir(),'ko-op-land-')),args=process.argv.slice(2);
 const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/scenery.cpp',import.meta.url));
@@ -141,6 +143,34 @@ async function compare(source,lat,lon,iEast=0,iSouth=0) {
   }
 }
 
+// Compare the session worker with a fresh game loader, including a return
+// after changing providers. Keep this full-size replay off the fast CI path.
+async function stream() {
+  const source=liveRegions(),first=new Map(),seen=[];
+  const digest=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
+  try {
+    assert.throws(()=>source.build(.5,0,folder),/Invalid region/);
+    for (const [x,z] of [[0,0],[0,-1],[183,267],[-41,449],[-110,-160],[0,0]]) {
+      const stem=join(folder,x+'_'+z);
+      const output=base=>[digest(base+'.kwr'),digest(base+'.json')];
+      if (!first.has(stem)) {
+        const isolated=join(folder,'isolated');
+        await buildRegion(x,z,isolated);
+        first.set(stem,output(join(isolated,x+'_'+z)));
+      }
+      const start=performance.now(),job=source.build(x,z,folder);
+      assert.throws(()=>source.build(x,z,folder),/Invalid region/);
+      const record=await job;
+      assert.deepEqual(record.tile,[x,z]);
+      seen.push([x,z,Math.round(performance.now()-start)]);
+      assert.deepEqual(output(stem),first.get(stem),'Different live output for '+[x,z]);
+    }
+    assert.ok(!readdirSync(folder).some(file=>file.endsWith('.partial')));
+  } finally {await source.stop();}
+  assert.throws(()=>source.build(0,0,folder),/Invalid region/);
+  console.log('[PASS] Same live and isolated regions. Worker wall times in ms',seen);
+}
+
 try {
   const source=await openLandscape();
   try {
@@ -156,4 +186,5 @@ try {
   execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
   execFileSync(bin,packetArgs,{stdio:'inherit'});
   await crossing();
+  if (args.includes('--stream')) await stream();
 } finally {rmSync(folder,{recursive:true,force:true});}

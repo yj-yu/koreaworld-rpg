@@ -1,4 +1,4 @@
-// Native placement of the game's static GLB landmarks. Keep the same
+// Native placement of the game's GLB and procedural landmarks. Keep the same
 // identity and fitted ground datum when swapping the art. One tile owns a
 // landmark even if its geometry crosses into several neighbouring cells.
 import { readFileSync } from './build-inputs.mjs';
@@ -38,9 +38,12 @@ export const propIds = [
   ...data('data/rooftop-props-meta.json').files.map(file => 'models/' + file),
   'models/tree-pine','models/tree-zelkova','models/tree-ginkgo',
 ];
-export function modelIds(profile, extraTiles=[]) {
+export function selectedSites(profile, extraTiles=[]) {
   const tiles = new Set(extraTiles.map(t => t.join('_')));
   if (!['world','atlas'].includes(profile)) throw Error('Unknown native model profile');
-  return [...new Set([...propIds,...landmarks.filter(l => profile === 'atlas' ||
-    tiles.has(l.tile.join('_'))).map(l => l.asset)])];
+  return locations.filter(({row}) => profile === 'atlas' || tiles.has(row.tile.join('_')));
+}
+export function modelIds(profile, extraTiles=[]) {
+  return [...new Set([...propIds,...selectedSites(profile,extraTiles)
+    .filter(({site})=>site.glb).map(({row})=>row.asset)])];
 }

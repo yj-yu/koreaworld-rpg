@@ -60,7 +60,7 @@ function fingerprint(path,temp,chunks,hero) {
 }
 
 export function assets(root,loaded=new Set(),activity,offline=new Set(runtimeFiles(root))) {
-  const metadata=new Map(),images=new Map();
+  const metadata=new Map(),images=new Map(),builders=new Map();
   const rows=[],scripts=new Set(),temp=Buffer.allocUnsafe(512*1024);
   const total={files:0,bytes:0,observed:0,offline:0};
   function visit(file) {
@@ -75,7 +75,12 @@ export function assets(root,loaded=new Set(),activity,offline=new Set(runtimeFil
       }
       return;
     }
-    if (script.test(file)) {scripts.add(file);return;}
+    if (script.test(file)) {
+      scripts.add(file);
+      if (/^public\/landmarks\/|^src\/landmarks\/(?:index|glass-paint)\.js$|^src\/surface-highlights\.js$/.test(file))
+        builders.set(file,fingerprint(path,temp).sha256);
+      return;
+    }
     if (!s.isFile() || !inputPath(file)) throw Error('Unexpected game input '+file);
     // Derive site records from exactly the bytes that were hashed.
     const hero=file.startsWith('public/models/heroes/') && file.endsWith('.glb');
@@ -115,8 +120,14 @@ export function assets(root,loaded=new Set(),activity,offline=new Set(runtimeFil
       const x=Math.floor((row.x+dx)/terrain.tileSize),z=Math.floor((row.z+dz)/terrain.tileSize);
       if (local.has(x+','+z)) return 'public/'+terrain.template.replace('{tx}',x).replace('{tz}',z);
     };
+    // Procedural models share the game's dimensions, lighting and assembler.
+    // A change to an individual builder only invalidates that site's model.
+    const common=[meta.specs,meta.matCfg,world.todPresets,builders.get('public/landmarks/shapes.js'),
+      ...[...builders].filter(([file])=>file.startsWith('src/'))];
     report.sites=resolveSites(meta,world,origin).map(({site,row})=>({
       id:row.id,asset:row.asset,tile:row.tile,ground:ground(row),
+      ...(!site.glb ? {builder:createHash('sha256').update(JSON.stringify(
+        [common,builders.get('public/landmarks/'+row.id+'.js')])).digest('hex')} : {}),
       ...(images.has(row.asset)?{images:images.get(row.asset)}:{}),
       sha256:createHash('sha256').update(JSON.stringify([site,row])).digest('hex')
     }));
@@ -136,6 +147,7 @@ function sites(data) {
         (row.images!==undefined && (!Array.isArray(row.images) || !row.images.every(uri=>heroImages.includes(uri)))) ||
         (row.ground!==undefined && (!inputPath(row.ground) || !row.ground.startsWith('public/chunks/'))) ||
         !Array.isArray(row.tile) || row.tile.length!==2 || !row.tile.every(n=>Number.isSafeInteger(n) && Math.abs(n)<=10000) ||
+        (row.builder!==undefined && (typeof row.builder!=='string' || !/^[a-f0-9]{64}$/.test(row.builder))) ||
         typeof row.sha256!=='string' || !/^[a-f0-9]{64}$/.test(row.sha256))
       throw Error('Invalid landmark inventory row');
     map.set(row.id,row);
@@ -150,7 +162,7 @@ export function siteChanges(before,after,files=assetChanges(before,after)) {
   const manifest=changed.has('public/chunks/manifest.json');
   for (const id of [...new Set([...(a?.keys()??[]),...b.keys()])].sort()) {
     const old=a?.get(id),current=b.get(id),ref=current??old;
-    const model=changed.has('public/'+ref.asset+'.glb') ||
+    const model=!!(old && current && old.builder!==current.builder) || changed.has('public/'+ref.asset+'.glb') ||
       !!current?.images?.some(uri=>changed.has('public/models/heroes/'+uri));
     // Earlier reports still identify changed models, images and local ground files.
     // A manifest can switch to regional terrain while both files remain.

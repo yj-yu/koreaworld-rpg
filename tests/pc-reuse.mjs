@@ -188,7 +188,8 @@ try {
   },refresh({requested}) {
     assert.deepEqual(requested,['unreal']);
     steps.push('models');
-    put(world,readFileSync(join(root,'public/models/home.glb')));
+    put(world,Buffer.concat(['public/models/home.glb','public/landmarks/gate.js','src/landmarks/glass-paint.js']
+      .map(path=>readFileSync(join(root,path)))));
     put(join(out,'Unreal/Skips.kws'));
   }};
   function check(...expected) {
@@ -197,6 +198,8 @@ try {
     assert.deepEqual(steps,expected);
   }
   put(join(root,'public/models/home.glb'));
+  put(join(root,'public/landmarks/gate.js'));
+  put(join(root,'src/landmarks/glass-paint.js'));
   put(join(root,'tools/pc/world/region.mjs'),'baked tile');
   put(join(root,'tools/pc/world/wear.mjs'),'base hair');
   check('models','build','bake');
@@ -207,6 +210,10 @@ try {
   put(join(root,'tools/pc/studio/view.mjs'),'lighting');
   check();
   put(join(root,'public/models/home.glb'),'new facade');
+  check('models','bake');
+  put(join(root,'public/landmarks/gate.js'),'changed roof');
+  check('models','bake');
+  put(join(root,'src/landmarks/glass-paint.js'),'new glazing');
   check('models','bake');
   put(join(app,'Source/Camera.cpp'),'new shading');
   check('build','bake');

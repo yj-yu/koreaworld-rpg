@@ -8,7 +8,7 @@ public class KOOPWorld : ModuleRules
 {
     public KOOPWorld(ReadOnlyTargetRules Target) : base(Target)
     {
-        // Content-address the live graphs independently from static meshes.
+        // Revision key for live graphs and the static meshes that bind them.
         // A checkout on Windows and a bake on Mac can share the revision.
         string Graph = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "KOOPWorldEditor", "KoopMaterials.h"));
         ExternalDependencies.Add(Graph);

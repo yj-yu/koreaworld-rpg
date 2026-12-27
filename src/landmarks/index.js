@@ -6,7 +6,7 @@ import {addBridgePlatforms, schedulePalaceTextures} from './palace-grounds.js';
 import * as THREE from '../three-ns.js';
 import { eveningWall, prepareLandmarkMaterial, measurePanes, wetFrontage, streetIrradiance } from '../surface-highlights.js';
 import { warmObj, registerCutaway } from '../zero-hitch.js';
-import { approachHeight, hasFixedGround } from './ground-reference.js';
+import { approachHeight, usesSourceHeight } from './ground-reference.js';
 import { glowName, prepareGlow, skylineGain } from './glow.js';
 import { tex } from '../shell-pool.js'; // 멀티 드로우 텍스처 공유(부팅 streamer 청크)
 import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE, LANDMARK_DEM_Y } from '../districts.js';
@@ -89,7 +89,7 @@ function installLandmarkStoneAshlar(mat) {
   };
 }
 
-function createSharedMaterials(glassTex) {
+export function createSharedMaterials(glassTex = [null, null]) {
   const out = {};
   for (const k of BUCKETS) {
     const [em, ei, roughness, metalness, ns, env] = LM.matCfg[k];
@@ -104,6 +104,28 @@ function createSharedMaterials(glassTex) {
   }
   installLandmarkStoneAshlar(out.stone);
   return out;
+}
+
+// Keep the near builders and the offline model catalogue on the same finishes.
+export function landmarkFinishes(mats, heritageMaterial = () => mats.heritage.clone()) {
+  // The painted timber and tiles of Bosingak and Daehanmun share one draw. Keep their own
+  // colours in the night wash instead of adding flat amber to every surface.
+  const bellPaint = heritageMaterial();
+  bellPaint.onBeforeCompile = shader => {
+    const tag = '#include <emissivemap_fragment>';
+    shader.fragmentShader = shader.fragmentShader.replace(tag, tag + '\ntotalEmissiveRadiance *= vColor.rgb;');
+  };
+
+  const blueRoofMaterial = heritageMaterial();
+  blueRoofMaterial.emissive.setHex(0x193d78);
+
+  function light(preset, lit) {
+    mats.glass.emissiveIntensity = (preset.glassGlow ?? 0.06) * 1.15;
+    for (const [m, ...k] of [[mats.stone, .14, .04], [mats.metal, .09, .03], [mats.heritage, .24, .12], [bellPaint, .66, .38, .18],
+      [blueRoofMaterial, .32, .14], [mats.glow, 1.85, 1.15, preset.id === 'morning' ? .35 : .18]]) m.emissiveIntensity = lit(...k);
+  }
+  const heritage = id => id === 'cheongwadae' ? blueRoofMaterial : /^(bosingak|daehanmun)$/.test(id) ? bellPaint : mats.heritage;
+  return { heritage, bellPaint, light };
 }
 
 // ── 단일 BufferGeometry 버킷 빌더 (선형 RGB 정점색 + 복합 조형 프리미티브) ──────
@@ -1257,17 +1279,7 @@ export function* landmarkSteps({
   root.name = 'seoul-hero-landmarks'; root.userData.farShadow = 1;
   scene.add(root);
 
-  // The painted timber and tiles of Bosingak and Daehanmun share one draw. Keep their own
-  // colours in the night wash instead of adding flat amber to every surface.
-  const bellPaint = heritageMaterial();
-  bellPaint.onBeforeCompile = shader => {
-    const tag = '#include <emissivemap_fragment>';
-    shader.fragmentShader = shader.fragmentShader.replace(tag, tag + '\ntotalEmissiveRadiance *= vColor.rgb;');
-  };
-
-  const blueRoofMaterial = heritageMaterial();
-  blueRoofMaterial.emissive.setHex(0x193d78);
-
+  const finishes = landmarkFinishes(mats, heritageMaterial);
   registerCutaway(allMats);
 
   // Zero-GC 프러스텀 컬링 스크래치
@@ -1335,14 +1347,14 @@ export function* landmarkSteps({
       y: demY,
       // heights measured from the sea (a bridge over an island): never seated on the ground below
       seaLevel: !!meta.seaLevel,
-      demSynced: !!meta.water || !!meta.seaLevel || hasFixedGround(meta.id),
+      demSynced: usesSourceHeight(meta),
       nearRadius: COVERS.test(meta.id) ? 0 : meta.near ?? 2300,
       pre: COVERS.test(meta.id) ? 0 : meta.pre ?? 700, ev: meta.ev ?? 1500, // 거리 소품 히어로는 짧게 미리 받고 빨리 비운다 (메모리, 로드 몰림 완화)
       farRadius: 24000,
       boundR: Math.max(meta.r, meta.h * 0.55) + 30,
       nearObj: null, // the group, see withGroup
       farMesh,
-      heritageMaterial: meta.id === 'cheongwadae' ? blueRoofMaterial : /^(bosingak|daehanmun)$/.test(meta.id) ? bellPaint : mats.heritage,
+      heritageMaterial: finishes.heritage(meta.id),
       loadRegion,
       nearLoaded: false,
       nearFetched: false, // 한 번이라도 빌더를 받아 조립했는지 (LRU 해제 후에도 유지, 지연 로딩 검증용)
@@ -1699,9 +1711,7 @@ export function* landmarkSteps({
     lastTodId = preset.id || 'noon'; dark = preset.dark || 0; eve = preset.lit ?? 1;
     nightGlowTint.value = lit(1, 0);
     if (LM.skyline) farMat.emissive.setScalar(lit(1, .35));
-    mats.glass.emissiveIntensity = (preset.glassGlow ?? 0.06) * 1.15;
-    for (const [m, ...k] of [[mats.stone, .14, .04], [mats.metal, .09, .03], [mats.heritage, .24, .12], [bellPaint, .66, .38, .18],
-      [blueRoofMaterial, .32, .14], [mats.glow, 1.85, 1.15, lastTodId === 'morning' ? .35 : .18]]) m.emissiveIntensity = lit(...k);
+    finishes.light(preset, lit);
     for (const e of entries) syncGlb(e);
     showTrim();
   }

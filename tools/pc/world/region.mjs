@@ -1,6 +1,6 @@
 // The same terrain and chunk worker as the offline GLB path. Do expensive
 // geometry work off the game and frame delivery threads.
-import { NodeIO } from '@gltf-transform/core';
+import { Document,NodeIO } from '@gltf-transform/core';
 import { Worker } from 'node:worker_threads';
 import * as modules from 'node:module';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -34,7 +34,7 @@ export function bundle(x,z,parts) {
 
 export async function packageRegion(glb, meta) {
   const [x,z] = meta.tile;
-  const doc = await new NodeIO().readBinary(glb);
+  const doc = glb instanceof Document ? glb : await new NodeIO().readBinary(glb);
   const scene = doc.getRoot().getDefaultScene(), source = scene?.getExtras();
   if (source?.world !== 'seoulworld-rpg' || source.schema !== 1 || source.units !== 'm' ||
       String(source.tile) !== String(meta.tile) || String(source.axes) !== 'east,up,south' ||
@@ -50,6 +50,64 @@ export async function packageRegion(glb, meta) {
   return bundle(x,z,parts);
 }
 
+export function publishRegion(x,z,folder,result) {
+  const { packed, meta, trees, landmarks, lighting } = result;
+  if (String(meta.tile) !== String([x,z])) throw Error('Wrong tile in worker response');
+  const name = join(folder, x + '_' + z);
+  const rows = new URL('../../../public/chunks/bake_' + x + '_' + z + '.json', import.meta.url);
+  const props = toEditor(existsSync(rows) ? JSON.parse(readFileSync(rows)) : [],x,z).instances;
+  mkdirSync(folder, { recursive: true });
+  publish(name + '.json', JSON.stringify({ ...meta,
+    layout: { axes: ['north','east','up'], units: 'cm', lights:lighting.lights,
+      instances: [...props,...trees,...landmarks,...lighting.instances] } }) + '\n');
+  publish(name + '.kwr', packed);
+  const inputs=result.inputs?.concat('public/chunks/bake_'+x+'_'+z+'.json');
+  return { tile: [x,z], props: props.length, trees: trees.length, landmarks: landmarks.length,
+    lights:lighting.lights.length,districts:meta.districts?.length??0,bytes: packed.length,inputs };
+}
+
+// A serial producer for the live queue only. Inspection scenes still have
+// an isolated worker so file tracking includes every import of each sample.
+export function liveRegions() {
+  let worker,root,pending,closed=false;
+  function fail(error) {
+    if (pending) pending.reject(error);
+    pending=undefined;
+  }
+  function build(x,z,folder=directory) {
+    if (closed || pending || !validTile(x,z) || (root && root!==folder))
+      throw Error('Invalid region request');
+    if (!worker) {
+      root=folder;
+      const task=worker=new Worker(new URL('../tile.mjs',import.meta.url),
+        {workerData:{stream:true,folder},execArgv:[],argv:[]});
+      task.on('message',record=>{
+        const job=pending;
+        if (!job || String(record?.tile)!==job.key) {
+          fail(Error('Wrong tile in worker response'));
+          return;
+        }
+        pending=undefined;
+        job.resolve(record);
+      });
+      task.once('error',fail);
+      task.once('exit',code=>{
+        if (worker!==task) return;
+        worker=undefined;
+        fail(Error('Region worker stopped '+code));
+      });
+    }
+    return new Promise((resolve,reject)=>{
+      pending={resolve,reject,key:x+','+z};
+      worker.postMessage([x,z]);
+    });
+  }
+  return {build,async stop() {
+    closed=true;
+    if (worker) await worker.terminate();
+  }};
+}
+
 export function buildRegion(x,z,folder = directory,inspection = false) {
   if (!validTile(x,z)) throw Error('Outside the Korea atlas');
   const capture=inspection && typeof modules.registerHooks==='function';
@@ -63,19 +121,7 @@ export function buildRegion(x,z,folder = directory,inspection = false) {
     worker.once('exit', code => {
       if (code || !result) return fail(Error('No geometry for tile ' + x + ',' + z));
       try {
-        const { packed, meta, trees, landmarks, lighting } = result;
-        if (String(meta.tile) !== String([x,z])) throw Error('Wrong tile in worker response');
-        const name = join(folder, x + '_' + z);
-        const rows = new URL('../../../public/chunks/bake_' + x + '_' + z + '.json', import.meta.url);
-        const props = toEditor(existsSync(rows) ? JSON.parse(readFileSync(rows)) : [],x,z).instances;
-        mkdirSync(folder, { recursive: true });
-        publish(name + '.json', JSON.stringify({ ...meta,
-          layout: { axes: ['north','east','up'], units: 'cm', lights:lighting.lights,
-            instances: [...props,...trees,...landmarks,...lighting.instances] } }) + '\n');
-        publish(name + '.kwr', packed);
-        const inputs=result.inputs?.concat('public/chunks/bake_'+x+'_'+z+'.json');
-        ok({ tile: [x,z], props: props.length, trees: trees.length, landmarks: landmarks.length,
-          lights:lighting.lights.length,districts:meta.districts?.length??0,bytes: packed.length,inputs });
+        ok(publishRegion(x,z,folder,result));
       } catch (e) { fail(e); }
     });
   });

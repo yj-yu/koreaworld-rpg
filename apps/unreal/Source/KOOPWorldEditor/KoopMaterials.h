@@ -377,6 +377,14 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         M->PostEditChange();
         return;
     }
+    auto Half=[&](UMaterialExpression* From,bool bLast,int32 Y)
+    {
+        auto* Mask=Node<UMaterialExpressionComponentMask>(M,-170,Y);
+        Mask->Input.Connect(0,From);
+        Mask->R=Mask->G=Mask->B=!bLast;
+        Mask->A=bLast;
+        return Mask;
+    };
     const FString Soil = TEXT(
         "// Tileable snow and damp patches. Derive the pixel footprint before\n"
         "// wrapping. Fixed integer periods keep the field continuous on recenter.\n"
@@ -606,6 +614,23 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "pane=lerp(pane,float3(.075,.080,.085),.45*behind*step(seed.w,.78)*(kind==7?0.:1.)*open);\n"
             "pane*=1.-.5*head; float3 bars=tone*(1.-.55*groove)*lerp(1.,.74,behind)*(1.-.4*head);\n"
             "float3 inset=lerp(lerp(pane,bars,joinery),lining,reveal);\n"
+            "// Project the actual pane or reveal hit back towards the sun.\n"
+            "// Only attenuate this estimate of diffuse light. The glass\n"
+            "// reflection and the room's own light remain independent.\n"
+            "float incident=dot(n,SunRay);\n"
+            "if(incident>0. && depth>.002 && opening>0.){\n"
+            "    float travel=min(depth,stop);\n"
+            "    float2 sunSlope=turn*float2(dot(SunRay,side),SunRay.z)/max(.001,incident);\n"
+            "    float2 exitAt=at+(slope+sunSlope)*travel*per;\n"
+            "    float2 gapToWall=min(exitAt-lo,hi-exitAt)/per;\n"
+            "    // Approximate 0.53 degree solar disc plus pixel footprint.\n"
+            "    float2 penumbra=.5*px+.00465*travel*(1.+sunSlope*sunSlope);\n"
+            "    // The opening already clips the outer edge of a pixel.\n"
+            "    float2 outer=smoothstep(-penumbra,penumbra,rim);\n"
+            "    float2 clearSky=saturate((smoothstep(-penumbra,penumbra,gapToWall)+.00001)/(outer+.00001));\n"
+            "    float shade=(1.-clearSky.x*clearSky.y)*smoothstep(0.,.18,incident);\n"
+            "    inset*=1.-.64*shade*saturate(length(SunRay));\n"
+            "}\n"
             "float3 near=lerp(body,inset,opening);\n"
             "float3 away=lerp(body,lerp(deepTone*1.25+.012,fabric*.55,office?.24:.13),meanPane.x*meanPane.y*facing*.9);\n"
             "float3 facade=lerp(near,away,filtered)*(1.-.13*Wetness*(1.-glass));\n"
@@ -623,14 +648,6 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "return float4(lerp(facade,deck,roof),lerp(gloss,lerp(coating,.94,SnowCover),roof));"), -610);
         // One pass over the opening for colour and roughness, one for normal and shelter.
         Skin->OutputType=CMOT_Float4;
-        auto Half=[&](UMaterialExpression* From,bool bLast,int32 Y)
-        {
-            auto* Mask=Node<UMaterialExpressionComponentMask>(M,-170,Y);
-            Mask->Input.Connect(0,From);
-            Mask->R=Mask->G=Mask->B=!bLast;
-            Mask->A=bLast;
-            return Mask;
-        };
         Data->BaseColor.Connect(0,Half(Skin,false,-610));
         Data->Roughness.Connect(0,Half(Skin,true,130));
         // The reveals face each other, the sill faces up and the head down.
@@ -664,6 +681,11 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "return lerp(close,farLight,filtered)*NightAmount;"), -290);
         auto* Eye=Node<UMaterialExpressionWorldPosition>(M,-850,-1040);
         Eye->WorldPositionShaderOffset=WPT_CameraRelative;
+        auto* Direction=Node<UMaterialExpressionVectorParameter>(M,-850,2800);
+        Direction->ParameterName=TEXT("RecessSun");
+        Direction->DefaultValue=FLinearColor::Black;
+        Direction->UpdateParameterGuid(true,true);
+        Input(Skin,TEXT("SunRay"),Direction);
         auto* WallNormal=Node<UMaterialExpressionVertexNormalWS>(M,-850,-900);
         for (auto* Part : {Skin,Bent,Windows})
         {
@@ -850,17 +872,62 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Input(Markings,TEXT("Breaks"),Breaks);
         Input(Markings,TEXT("Survey"),Survey);
         Data->BaseColor.Connect(0,Markings);
+        // The slope is expressed in world XY, including on sloping ribbons
+        // and at crossings whose UV axes need not match the asphalt below.
+        M->bTangentSpaceNormal=false;
         auto* Film = Custom(TEXT("Rain film"), Soil + Drops + TEXT(
-            "float2 p=Pcm.xy*.01; float d=length(fwidth(p));\n"
             "float pool=smoothstep(.055,.24,mottling);\n"
-            "float cover=Wetness*(.72+.28*pool*(1.-smoothstep(.15,1.4,d)));\n"
-            "return lerp(lerp(.84,.12,cover)+.13*pool*length(puddleSlope),.92,SnowCover);"), 180);
+            "float cover=Wetness*(.72+.28*pool*(1.-smoothstep(.15,1.4,extent)));\n"
+            "float rough=lerp(.84,.12,cover)+.13*pool*length(puddleSlope);\n"
+            "float3 n=dot(SurfaceNormal,SurfaceNormal)>.00001?normalize(SurfaceNormal):float3(0.,0.,1.);\n"
+            "if(HighDetail>.5 && n.z>.5 && SnowCover<1.){\n"
+            "    // Analytic gradient of two smooth fields, 4 cm and 1 cm.\n"
+            "    // Wrap lattice points at 1 km, never the derivatives.\n"
+            "    float2 grit=0.;\n"
+            "    [unroll] for(int layer=0;layer<2;++layer){\n"
+            "        float scale=layer==0?.25:1.;\n"
+            "        float band=1.-smoothstep(.18,.65,extent*100.*scale);\n"
+            "        if(band>0.){\n"
+            "            float2 q=Pcm.xy*scale; float2 f=frac(q);\n"
+            "            float2 t=f*f*(3.-2.*f);\n"
+            "            uint cells=layer==0?25000u:100000u;\n"
+            "            float2 grid=floor(q);\n"
+            "            uint2 a=uint2(grid-floor(grid/float(cells))*float(cells));\n"
+            "            uint2 b=(a+1u)%cells;\n"
+            "            uint4 h=uint4(a.x,b.x,a.x,b.x)*73856093u ^ uint4(a.y,a.y,b.y,b.y)*19349663u;\n"
+            "            h+=uint(layer)*83492791u; h^=h>>16; h*=0x7feb352du; h^=h>>15;\n"
+            "            float4 v=float4(h>>8)*(1./16777216.);\n"
+            "            float2 slope=float2(lerp(v.y-v.x,v.w-v.z,t.y),lerp(v.z-v.x,v.w-v.y,t.x));\n"
+            "            grit+=slope*(6.*f*(1.-f))*band*(layer==0?.058:.105);\n"
+            "        }\n"
+            "    }\n"
+            "    // Flat hollows fill first. Snow covers both grit and moving rings.\n"
+            "    float standing=Wetness*pool*smoothstep(.994,.9998,n.z)*(1.-smoothstep(.15,1.4,extent));\n"
+            "    float2 tilt=grit*(1.-.54*Wetness)*(1.-.96*standing);\n"
+            "    tilt+=puddleSlope*Wetness*(.022+.082*standing);\n"
+            "    float3 delta=float3(tilt,0.);\n"
+            "    n=normalize(n+(delta-n*dot(n,delta))*(1.-SnowCover));\n"
+            "    rough=lerp(.80+.14*mottling,.32+.12*mottling,Wetness);\n"
+            "    rough=lerp(rough,.085+.08*length(puddleSlope),standing);\n"
+            "}\n"
+            "return float4(n,saturate(lerp(rough,.92,SnowCover)));"),180);
+        auto* RoadNormal=Node<UMaterialExpressionVertexInterpolator>(M,-1030,-970);
+        RoadNormal->Input.Connect(0,Node<UMaterialExpressionVertexNormalWS>(M,-1380,-970));
         Input(Film,TEXT("RainRate"),Param(TEXT("RainRate"),0,2110));
-        Film->OutputType = CMOT_Float1;
-        Data->Roughness.Connect(0, Film);
-        Data->EmissiveColor.Connect(0, Custom(TEXT("Street light pools"), TEXT(
+        Input(Film,TEXT("SurfaceNormal"),RoadNormal);
+        auto* RoadDetail=Param(TEXT("RoadDetail"),0,2270);
+        Input(Film,TEXT("HighDetail"),RoadDetail);
+        Film->OutputType=CMOT_Float4;
+        Data->Normal.Connect(0,Half(Film,false,530));
+        Data->Roughness.Connect(0,Half(Film,true,180));
+        // With physical lamps, the asphalt reflects the source instead
+        // of emitting a second row of regularly spaced orange pools.
+        auto* Pools=Custom(TEXT("Street light pools"), TEXT(
+            "if(HighDetail>.5) return 0.;\n"
             "float s=sin(Ribbon.y*.9)*.5+.5;return float3(1.,.59,.25)*NightAmount*"
-            "(.018+.10*s*s)*smoothstep(400.,1100.,RoadTag.x);"), -310));
+            "(.018+.10*s*s)*smoothstep(400.,1100.,RoadTag.x);"), -310);
+        Input(Pools,TEXT("HighDetail"),RoadDetail);
+        Data->EmissiveColor.Connect(0,Pools);
     }
     else if (Style == TEXT("terrain"))
     {
@@ -939,7 +1006,8 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
     else
     {
         Data->BaseColor.Connect(0, Base);
-        Glow = Custom(TEXT("Lens"), TEXT("return float3(LensR,LensG,LensB)*lerp(.12,1.,NightAmount);"), -500);
+        Glow = Custom(TEXT("Lens"), TEXT("return float3(LensR,LensG,LensB)*lerp(.12,1.,NightAmount)*lerp(1.,Tint,VertexLight);"), -500);
+        Input(Glow, TEXT("VertexLight"), Param(TEXT("LensTint"), 0, 1510));
         Input(Glow, TEXT("LensR"), Param(TEXT("LensR"), 0, 760));
         Input(Glow, TEXT("LensG"), Param(TEXT("LensG"), 0, 910));
         Input(Glow, TEXT("LensB"), Param(TEXT("LensB"), 0, 1060));

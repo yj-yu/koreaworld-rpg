@@ -39,7 +39,7 @@ function select(options) {
   return {targets,removed};
 }
 
-function check({targets,removed},all) {
+async function check({targets,removed},all) {
   const world=json(join(out,'Unreal/World.json'));
   assert.equal(world.profile,'atlas','Run npm run pc:sync -- --target unreal');
   const index=rows=>{
@@ -51,33 +51,37 @@ function check({targets,removed},all) {
   if (all) assert.equal(sites.size,locations.length,'Stale placement count');
   for (const id of removed) assert.ok(!sites.has(id),'Retired placement still present '+id);
   const cache=meshCache(out),seen=new Set();
-  let parts=0,triangles=0;
-  for (const {row} of targets) {
+  const buckets=new Map();
+  let parts=0,triangles=0,build;
+  for (const {row,site} of targets) {
     const {id,asset}=row;
     assert.deepEqual(sites.get(id),JSON.parse(JSON.stringify(row)),'Stale placement '+id);
     if (seen.has(asset)) continue;
     seen.add(asset);
     const group=models.get(asset);
     assert.equal(group?.category,'prop','Missing model '+id);
-    const bytes=readFileSync(join(root,'public',asset+'.glb'));
-    const sha256=createHash('sha256').update(bytes).digest('hex');
+    if (!site.glb && !build) build=await (await import('./procedural-landmarks.mjs')).proceduralModels();
+    const sha256=site.glb ? createHash('sha256').update(readFileSync(join(root,'public',site.glb))).digest('hex')
+      : (await build(id)).entry.sha256;
     // The same receipt used by incremental builds checks converter version,
     // World.json, the source hash and all referenced KWM and KWT bytes.
     const base=cache.get(asset,'base',{sha256});
     assert.ok(base,'Rebuild the base model for '+id);
+    if (!site.glb) buckets.set(id,base.parts);
     assert.equal(group.variants.find(v=>v.tier==='base')?.sourceHash,sha256,id);
     for (const part of base.parts) {parts++;triangles+=part.indices/3;}
   }
   console.log('기본 모델과 배치 / Base assets and placements',
     {checked:targets.length,removed:removed.length,models:seen.size,parts,triangles});
+  return buckets;
 }
 
 const {values}=parseArgs({options:{all:{type:'boolean'},from:{type:'string'},
   id:{type:'string',multiple:true},visit:{type:'boolean'}}});
 const selection=select(values);
-check(selection,values.all);
+const buckets=await check(selection,values.all);
 if (values.visit && selection.targets.length) {
   const {visitSites}=await import('./visit-art.mjs');
-  await visitSites(selection.targets);
+  await visitSites(selection.targets,buckets);
   console.log('게임 화면까지 대조한 장소 수 / Sites submitted to the game camera',selection.targets.length);
 }

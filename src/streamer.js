@@ -225,6 +225,16 @@ function blocksEntrance(x,z,mouths) {
   }
   return false;
 }
+// Apply the survey exclusions in the same order for every consumer of a
+// finished chunk. A layer without its regional data keeps the original trees.
+export function clearChunkTrees(region, built, hasTile, elevation, cover, mouths) {
+  if (!built.trees0Mats && !built.trees1Mats) return;
+  region?.north?.clearTrees?.(built);
+  region?.clearTrack?.(built);
+  region?.clearPlazas?.(built);
+  dryTrees(built);
+  settleBankTrees(built,hasTile,elevation,cover,mouths);
+}
 export function settleBankTrees(built, hasTile=getCachedT, elevation=readH, cover=coverAt, mouths) {
   const b = built.treeBs;
   if (!b || (!mouths?.length && Mh(b[0]+3870, b[2]-3320) > b[3]+160)) return;
@@ -2468,9 +2478,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         yield;
       }
       if (built.trees0Mats || built.trees1Mats) {
-        krMod?.north?.clearTrees?.(built); krMod?.clearTrack?.(built); krMod?.clearPlazas?.(built); dryTrees(built);
         const b=built.treeBs;
-        settleBankTrees(built,getCachedT,readH,coverAt,b && entrancesNear(b[0],b[2],b[3]));
+        clearChunkTrees(krMod,built,getCachedT,readH,coverAt,b && entrancesNear(b[0],b[2],b[3]));
         if (near) for (const k of ['trees0Mats', 'trees1Mats']) { const fit = fitTreesToWalls(built[k], built.coll); let s; while (!(s = fit.next()).done) if (sliced) yield; built[k] = s.value; }
         const tk = chunkSpecies(built.tx, built.tz, built.trees1Mats, !near).slice(0, 4);
         // A ginkgo must not carry the mark of a cherry: it would blossom in April and turn orange in autumn.

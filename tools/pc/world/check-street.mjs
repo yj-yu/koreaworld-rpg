@@ -25,8 +25,8 @@ import { encodeFrame } from './protocol.mjs';
 export async function checkFixtures() {
   const meta=JSON.parse(readFileSync(new URL('../../../public/data/traffic-meta.json',import.meta.url)));
   const g=buildShelterGeometry(meta);
-  const original=Array.from({length:9},()=>[]);
   const {aKind,position,normal}=g.attributes;
+  const original=Array.from({length:1+Math.max(...aKind.array)},()=>[]);
   for(let i=0;i<position.count;i++) {
     const kind=aKind.getX(i);
     const rim=kind===6 && Math.abs(normal.getZ(i))<.1;

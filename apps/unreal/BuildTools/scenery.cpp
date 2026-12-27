@@ -128,6 +128,29 @@ int main(int Argc,char** Argv)
     static_assert(!Ultra.Offer(-41,449,5,-8,Streets,Empty));
     static_assert(!Ultra.Wants(0,0,0,std::numeric_limits<int>::min(),Streets));
     static_assert(Range::Rank(5,-8,5,-8,Vista)<Range::Rank(5,-8,5,-7,Streets));
+    // Asset I/O may finish before, during or after a multi-frame upload.
+    // Dropping an in-flight tile must reset both cursors on the next visit.
+    for (int Delay : {0,1,5,50}) for (int Allowance : {1,2,8,100})
+    {
+        UploadCursor Progress;
+        for (int Visit=0;Visit<3;++Visit)
+        {
+            Progress={};
+            int Parts=0,Sets=0;
+            bool Complete=false,Ordered=true;
+            for (int Tick=0;Tick<100 && !Complete;++Tick)
+            {
+                int Work=0;
+                Complete=Progress.Advance(5,8,Tick>=Delay,
+                    [&](int I){ if (I!=Parts++ || Sets) Ordered=false; },
+                    [&](int I){ if (Tick<Delay || Parts!=5 || I!=Sets++) Ordered=false; },
+                    [&](){ return ++Work>=Allowance; });
+                if (!Ordered || Work>Allowance || (Complete && (Parts!=5 || Sets!=8))) return 1;
+                if (!Visit && Tick==0) break;
+            }
+            if (Visit && !Complete) return 1;
+        }
+    }
     // A batch may finish before or after a move. No incoming order can
     // lower a tier that is still in range, even on an exact tile boundary.
     int States=0;

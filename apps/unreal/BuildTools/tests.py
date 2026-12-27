@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -27,6 +28,41 @@ def image(seed, flat=False):
 
 
 class LocalTools(unittest.TestCase):
+    def test_presentation(self):
+        mini, full, movie = map(prepare.presentation, ("mini", "full", "cinematic"))
+        self.assertIn("-KoopCentre", mini)
+        self.assertIn("-ResX=2560", full)
+        for args in (mini, full):
+            self.assertNotIn("-KoopCinematic", args)
+        self.assertIn("-KoopCinematic", movie)
+        self.assertNotIn("-KoopCentre", movie)
+        self.assertIn("-ResY=2160", movie)
+        self.assertIn("-NoVSync", movie)
+        commands, = [arg.split("=", 1)[1] for arg in movie if arg.startswith("-ExecCmds=")]
+        self.assertTrue(all(re.fullmatch(r"[a-zA-Z.]+ [0-9.]+", item) for item in commands.split(",")))
+        settings = dict(item.split() for item in commands.split(","))
+        self.assertEqual(len(settings), len(commands.split(",")))
+        self.assertEqual(settings["t.MaxFPS"], "0")
+        self.assertEqual(settings["r.ScreenPercentage"], "100")
+        self.assertEqual(settings["r.DynamicRes.OperationMode"], "0")
+        for key in ("Shadow", "GlobalIllumination", "Reflection", "Texture", "AntiAliasing"):
+            self.assertEqual(settings["sg." + key + "Quality"], "4")
+
+    def test_cinematic_readback(self):
+        expected = {key: float(value) for key, value in (item.split() for item in prepare.cinematic()["commands"])}
+        runtime = (prepare.PROJECT / "Source/KOOPWorld/KoopGameMode.cpp").read_text(encoding="utf-8")
+        for name in expected:
+            self.assertIn('TEXT("' + name + '")', runtime)
+        log = "KOOP_VIEWPORT 3840x2160\n" + "".join(f"KOOP_CVAR {k}={v:.6f}\n" for k, v in expected.items())
+        self.assertEqual(prepare.read_graphics(log + "KOOP_CVAR secret=1.0\n"),
+                         {"width": 3840, "height": 2160, **expected})
+        with patch("builtins.print") as warnings:
+            result = prepare.read_graphics(log.replace("3840x2160", "2560x1440").replace("t.MaxFPS=0.", "t.MaxFPS=60."))
+            self.assertEqual(warnings.call_count, 3)
+            self.assertEqual((result["width"], result["t.MaxFPS"]), (2560, 60))
+        with self.assertRaisesRegex(ValueError, "viewport"):
+            prepare.read_graphics("")
+
     def test_scene_materials(self):
         # A stale shader can leave valid World.json and mesh files behind.
         table = self.path / "Source/KOOPWorld/Public/KoopSurfaces.h"
@@ -60,6 +96,12 @@ class LocalTools(unittest.TestCase):
         prepare.check_light({"light": {"ramp": [0, .55, 1]}}, site=True)
         prepare.check_light({"light": {"ramp": [.11, .55, 1], "power": 1.23}}, site=True)
         prepare.check_light({"lampTint": [.76, .72, .68], "lampPower": 1})
+        bucket = {"lampTint": [1, .8, .7], "lampPower": 1, "lampRamp": [.18, 1.15, 1.85]}
+        prepare.check_light({**bucket, "vertexLight": "night"})
+        for edit in ({"lampRamp": [0, 1]}, {"lampRamp": [0, -1, 1]}, {"vertexLight": "invalid"},
+                     {"lampRamp": [1, 2, 3], "lampTint": [2e38, 0, 0]}):
+            with self.assertRaises(ValueError):
+                prepare.check_light({**bucket, **edit})
         for record in ({"lampTint": [0, 1, 1]}, {"lampPower": 1},
                        {"lampPower": 1, "lampTint": [1, 1, -1]}):
             with self.assertRaises(ValueError):

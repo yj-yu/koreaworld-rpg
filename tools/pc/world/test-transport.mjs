@@ -62,6 +62,10 @@ function match(mesh,i,rows) {
 const ack=Buffer.alloc(12);
 ack.write('KXA1');ack.writeUInt32LE(987,4);ack.writeUInt32LE(capabilities.transport,8);
 try {
+  // The offline atlas builder runs before a browser or a timetable exists.
+  const staged=new Map();
+  const catalogue=stageTransport((part,bytes)=>staged.set(part.sourceNode,bytes));
+  assert.equal(catalogue.length,staged.size);
   globalThis.__game=game;
   globalThis.document={baseURI:new URL('../../../public/',import.meta.url).href,createElement:()=>({getContext:()=>new Proxy({},{get:(o,k)=>o[k]??(()=>{})})})};
   assert.equal(installTransport('shared'),false);
@@ -91,9 +95,6 @@ try {
   assert.ok(installTransport('ultra'));
   const frame=worldFrame(game);
   const {models,rows}=frame.rides;
-  const staged=new Map();
-  const catalogue=stageTransport((part,bytes)=>staged.set(part.sourceNode,bytes));
-  assert.equal(catalogue.length,staged.size);
   const keys=new Set(catalogue.map(group=>group.transport));
   assert.equal(keys.size,catalogue.length);
   let fitted=0;

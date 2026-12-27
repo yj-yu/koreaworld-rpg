@@ -39,6 +39,29 @@ python3 BuildTools/prepare.py play --profile mini
 - Node 22.23.3을 PATH에 두면 실행 도구가 날짜와 임금 실험을 활성화한다. 로컬 계산기는 같은 JS 규칙을 쓴다. Node 없이도 평일과 공휴일 표본을 재생한다. 기본 저장은 한국 시각 30분 간격이며 연속 세계의 전체 저장과는 범위가 다르다.
 - 원격 셸에서 `doctor`, `verify`, `build`를 수행할 수 있다. 화면 검증에는 실제 그래픽 세션이 필요하다. 헤드리스 검사만으로 렌더링 성공을 판단하지 않는다.
 
+### 실사 표현 비교
+
+저장소 루트에서 같은 게임과 인구 설정을 유지하고 언리얼 화질만 올린다. 두 번째 예시는 같은 시각과 날씨에 노면을 비교하는 임시 주행이다. 비교할 때는 `--graphics cinematic`만 뺀다.
+
+```sh
+npm run pc:dev -- --graphics cinematic
+npm run pc:dev -- --direct --graphics cinematic --place busan --weather rain --at 2026-09-12T19:30:00+09:00
+```
+
+`pc:link`와 `pc:drive`의 에디터 및 Development 실행 파일도 이 옵션을 받는다. `--profile`은 기존 시뮬레이션 설정이다. `shared`는 추가 배경과 군중 등 선택 레이어를 계속 끈다. 그 외에는 원경과 광원, 강수 입자에 기존 최고 단계를 쓴다. 웹 전용 실행에는 적용하지 않는다.
+
+독립 프로젝트는 `KOOPWorld.uproject`가 있는 폴더에서 다음과 같이 실행한다. 첫 줄은 빌드, 굽기와 화면 전환 검사다. 두 번째 줄은 게임을 연다. 세 번째 줄은 양 언어의 화면과 프레임 시간을 기록한다.
+
+```sh
+python3 BuildTools/prepare.py all --profile cinematic
+python3 BuildTools/prepare.py play --profile cinematic
+python3 BuildTools/prepare.py evaluate --profile cinematic
+```
+
+두 경로는 [한 설정 파일](BuildTools/cinematic.json)에서 3840×2160 창과 내부 해상도 100%, 시네마틱 품질을 요청한다. 수직 동기화와 엔진의 FPS 상한, 동적 해상도를 끈다. 화면과 드라이버에 따라 실제 크기와 속도가 달라지므로 캡처 크기와 프레임 기록을 확인한다. 달빛과 가까운 가로등에 그림자를 드리우고 안개에 빛을 산란시킨다. 도로의 미세 요철과 빗방울 반사는 시각적 추정이다. 눈이 쌓이면 줄어들고 타이어 접지력과 이동에는 영향을 주지 않는다.
+
+번동 비교 장면에서 상세형과 최고 단계의 진입 거리는 각각 220 m와 80 m다. 선택 파일이 없으면 기본 모델을 쓴다. [보행등과 공동현관 제작 순서](../../docs/CLIENTS.md#models)에 따라 웹의 `-hi.glb`를 읽어 마감한 뒤 다시 굽는다. 생성한 모델은 배포 웹에 넣지 않는다.
+
 ### 한 번에 기기 확인하기
 
 압축을 푼 폴더에서 아래 한 줄을 실행한다. 일반 사용자 권한으로 작동한다. 엔진, Xcode와 Metal은 직접 설치되어 있어야 한다. 기기 진단은 설치 경로를 보고서에 적지 않는다. 처음에 `doctor`와 `verify`만 확인해도 된다.
@@ -111,6 +134,14 @@ Drag the timeline or use P and the arrow keys. H changes the day sample, V toggl
 - The benchmark warms up for ten seconds and samples four poses for ten seconds each by day and by night. Save `Saved/KOOP-Frames.csv` and `Saved/KOOP-Benchmark.json` before comparing profiles. Check average FPS, the slowest one percent and the 95th and 99th percentiles by pose. Tick intervals require separate GPU and memory profiling in Unreal Insights.
 - Package creates a local Development build for the host OS in `Saved/Evaluation`. Use a Windows toolchain for Win64. The packaged test excludes the external simulation process and Steam SDK.
 - Run `python3 BuildTools/tests.py` to exercise failure handling with synthetic inputs. `python3 BuildTools/shaders.py` examines the material expressions. Set `DXC` to the [official compiler](https://github.com/microsoft/DirectXShaderCompiler/releases) to also compile DXIL and SPIR-V. The editor must still check full material permutations and Metal.
+
+### Cinematic comparison
+
+From the repository root, run `npm run pc:dev -- --graphics cinematic`. For a repeatable wet street, use `npm run pc:dev -- --direct --graphics cinematic --place busan --weather rain --at 2026-09-12T19:30:00+09:00`. Repeat without `--graphics cinematic`. The same option works with the editor and Development clients of `pc:link` and `pc:drive`. Keep the simulation `--profile` fixed. The shared reference retains its original layer exclusions. Other sessions use the highest existing scenery, light, crowd rig and precipitation budgets. Web-only play has no graphics switch.
+
+For a standalone project, run `python3 BuildTools/prepare.py all --profile cinematic` in the project directory. Use `play` to open it or `evaluate` for bilingual captures and frame times. Both launch paths read [one preset](BuildTools/cinematic.json). It requests a 3840×2160 window at 100% internal resolution and cinematic scalability with VSync, dynamic resolution and the engine FPS cap off. Check the actual frame dimensions and timing on the target display and driver.
+
+Inspect moon and nearby streetlight shadows, volumetric fog and the movement of wet road reflections. Surface grain, pooling and rain rings are visual estimates. Snow attenuates them. Traction and movement still come from the original game. In the Beon comparison scene, detail and ultra enter at 220 m and 80 m respectively when installed. Follow the [optional model steps](../../docs/CLIENTS.md#models) to finish the web light and entrance from their `-hi.glb` sources, then bake again. A missing pack falls back to the base. Keep the results out of the web build.
 
 ## Korea
 
@@ -216,7 +247,7 @@ Place authored native static meshes in `Content/KOOP/Art` and register them in t
   "models/villa-stair-entry": {
     "ultra": {
       "package": "/Game/KOOP/Art/Residential/SM_VillaEntry",
-      "baseSha256": "845deac1b2c5fd9171376ce8ea2e07e850984fa8f942453ffe6cddbac4248939",
+      "baseSha256": "41e5700b2baf8875d99dd3403a4c850f304785bd17873cd7025e8ee52e1e9648",
       "license": "REPLACE_WITH_REVIEWED_TERMS",
       "credit": "REPLACE_WITH_CREATOR"
     }

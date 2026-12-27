@@ -2,14 +2,17 @@
 // its matrices and the reduced terrain after conversion to the native mesh.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync,rmSync,writeFileSync } from 'node:fs';
+import { mkdtempSync,rmSync,writeFileSync,readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeSurfaceTile,sampleTri } from '../../../src/streamer.js';
 import { openLandscape } from './landscape.mjs';
 import { localWorker } from './local-worker.mjs';
-import { manifest,locate,openMap } from './terrain.mjs';
+import { manifest,locate,openMap,localAsset } from './terrain.mjs';
+import { decodeGates } from '../../../public/traffic-ext/toll-gates/codec.js';
+import { decodeRests } from '../../../public/props/rest-survey/codec.js';
+import { baysOf } from '../../../public/props/rest-survey/frame.js';
 import { forest,treeAssets } from './trees.mjs';
 import { surfaceAt } from '../surface.mjs';
 import { propIds } from './landmarks.mjs';
@@ -83,11 +86,32 @@ async function checkBank(map,send,lod) {
   console.log('Bamseom',lod,{removed,lowered});
 }
 
+async function checkPavement(map) {
+  const read=name=>readFileSync(new URL('../../../public/'+name,import.meta.url));
+  const gate=decodeGates(read('data/toll-gates.bin')).find(g=>!g.own && g.x>18000 && g.z>40000);
+  const offset=gate.body().lanes[0].o;
+  const rest=decodeRests(read('props/rest-survey/tiles/0_0.bin')).find(s=>s.kind===1 && s.z>45000 && s.runs.length);
+  const bay=baysOf(rest)[0];
+  for (const [x,z] of [[gate.x-Math.cos(gate.angle)*offset,gate.z+Math.sin(gate.angle)*offset],[bay.x,bay.z]]) {
+    const tx=Math.floor(x/500),tz=Math.floor(z/500);
+    await map.cell(tx,tz);
+    const tree=new Float32Array(16);
+    tree[12]=x;tree[14]=z;
+    const row={tx,tz,trees0Mats:tree,trees1Mats:tree.slice()};
+    map.clearTrees(row);
+    assert.ok(!row.trees0Mats && !row.trees1Mats,'Paved ground should reject both tree batches');
+  }
+  for (const name of ['props/rest-areas.json','props/rest-survey/tiles/../store.js','props/rest-survey/tiles/other.bin'])
+    assert.equal((await localAsset(name)).status,404);
+  console.log('[PASS] No trees in a surveyed toll lane or a rest area parking bay.');
+}
+
 async function references() {
   const map=await openMap();
   const rows=new Map();
   try {
     const send=await localWorker(manifest);
+    if (process.argv.includes('--country')) await checkPavement(map);
     for (const lod of ['near','mid']) await checkBank(map,send,lod);
     for(const [tx,tz] of places) {
       await map.prepare(tx,tz);

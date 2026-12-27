@@ -202,6 +202,23 @@ try {
   terrain.tiles.shift();
   write('chunks/manifest.json',{origin:{lat:36,lon:127,kx:90000,kz:110000},terrain});
   assert.deepEqual(siteChanges(shifted,scan()).rows.map(r=>[r.id,r.change]),[['north','ground']]);
+  // Builders have no public GLB. Track source edits per site and keep
+  // bridges at their fixed datum when the terrain below them changes.
+  mkdirSync(fixture('public/landmarks'));
+  const built=['arch','bridge'].map(id=>({id,inline:true,lat:36,lon:127.012,seaLevel:id==='bridge'}));
+  write('data/landmarks-meta.json',{meta:built});
+  write('data/world-static.json',{heroLandmarks:[],landmarkDemY:{arch:8,bridge:18}});
+  for (const {id} of built) write('landmarks/'+id+'.js',1);
+  const originalBuild=scan();
+  assert.deepEqual(originalBuild.sites.map(s=>s.asset),['models/procedural/arch','models/procedural/bridge']);
+  write('landmarks/arch.js',2);
+  const changedBuild=scan();
+  assert.deepEqual(siteChanges(originalBuild,changedBuild).rows.map(r=>[r.id,r.change]),[['arch','model']]);
+  write('chunks/height_1_0.bin',2);
+  assert.deepEqual(siteChanges(changedBuild,scan()).rows.map(r=>[r.id,r.change]),[['arch','ground']]);
+  const beforeShapes=scan();
+  write('landmarks/shapes.js',1);
+  assert.deepEqual(siteChanges(beforeShapes,scan()).rows.map(r=>r.id),['arch','bridge']);
   if (process.platform!=='win32') {
     symlinkSync(fixture('index.html'),fixture(hero));
     assert.throws(scan,/linked/);
