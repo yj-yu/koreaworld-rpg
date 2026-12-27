@@ -1,0 +1,39 @@
+# Streets round Nakwon Arcade
+
+The buildings of Jongno round 낙원악기상가, made recognisable from the street: walls, shapes and shop fronts. No interiors. Four areas, each with its own pull request.
+
+| Area | What | Files that are its own |
+|---|---|---|
+| `nakwon` | Nakwon-dong and Gyeongun-dong: from the first buildings behind the east side of Insadong-gil to both sides of Samil-daero, with Unhyeongung and Tapgol Park (lead) | `data/jongno/nakwon.json`, `data/jongno/fronts/jongno-nakwon.json` |
+| `insadong` | Both sides of Insadong-gil (27 m to the east of its middle), west to Ujeongguk-ro | `insadong.json`, `jongno-insadong.json` |
+| `donhwamun` | Ikseon-dong and Donhwamun-ro: east of the buildings on Samil-daero and of Supyo-ro | `donhwamun.json`, `jongno-donhwamun.json` |
+| `avenue` | Jong-ro 2-ga and Gwancheol-dong: everything south of z -487, both sides of Jong-ro, down to Cheonggyecheon, without Tapgol Park | `avenue.json`, `jongno-avenue.json` |
+
+`areaOf(x, z)` in `areas.mjs` is the exact border, in world metres (x east, z south). A building goes by the mean of its corners, a shop wall by its middle, and `tests/jongno.mjs` refuses anything over the border. North of Yulgok-ro belongs to nobody here.
+
+## Three layers, cheapest first
+
+1. **Walls**, `data/jongno/<area>.json`: real colour, cladding, storeys, window pattern of a mapped building. No draw call, no triangle. Same fields as `scripts/snu-station/README.md`.
+2. **Shop fronts**, `data/jongno/fronts/jongno-<area>.json`: see `scripts/snu-station/FRONTS.md`. No further draw call.
+3. **A model (GLB)** only where the shape matters. Prefix `jongno-`, one GLB of at most 2 draws for all the models of an area where possible, generator `scripts/jongno/gen-<area>.mjs`.
+
+An area may cost at most 2 draws, 20,000 triangles and 2 MB.
+
+```sh
+node scripts/snu-station/build.mjs --list X0 X1 Z0 Z1 [min height]                 # buildings of a box
+node scripts/jongno/build.mjs                                                      # walls -> building-colors.json
+npx vite --port 5199 --host 127.0.0.1 &
+DISTRICT=2 node scripts/snu-station/walls.mjs walls.json                           # all shop walls with their signs. Do not commit it
+node scripts/snu-station/fronts.mjs --draft jongno-AREA walls.json                 # first draft from the names, then set by hand
+node scripts/snu-station/fronts.mjs                                                # fronts -> public/data/storefronts/
+VIEWS=my-views.json node scripts/snu-station/look.mjs OUT                          # pictures
+node tests/jongno.mjs && node tests/storefronts.mjs
+```
+
+## Rules
+
+- Change shared files (`scripts/snu-station/*`, `public/props-ext/storefront*.js`, `scripts/jongno/areas.mjs`, `build.mjs`) only through the lead area.
+- Never edit chunk files (`public/chunks/c_*`) without telling the other areas: building numbers move, and every entry of all four areas hangs on them.
+- `public/data/building-colors.json` and `public/data/storefronts/*.json` are written by the scripts. After a merge take the version of `main` and run the scripts again.
+- After changing wall colours: `node scripts/recolor-hlod.mjs --area jongno` for the far city, once, after the merge of `main`.
+- `source` names what was looked at, with its date. Everything not seen goes into `estimated`. Photographs are looked at, never stored. No logos, no brand names, no copied chain interiors.
