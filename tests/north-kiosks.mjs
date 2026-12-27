@@ -28,13 +28,14 @@ import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js'
 import { createScenery as villageYards } from '../public/app-ext/north-rajin-yards.js';
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
+import { createScenery as coveredMarket } from '../public/app-ext/north-jeungak-market.js';
 import { createScenery as saltHarvest } from '../public/app-ext/north-salt-harvest.js';
 import { createScenery as saltFields } from '../public/app-ext/north-salt-pans.js';
 import { createScenery as squareAtHotel } from '../public/app-ext/north-haeju-square.js';
 import { createScenery as stepsAtHotel } from '../public/app-ext/north-haeju-steps.js';
 import { createScenery as readingWalk } from '../public/app-ext/north-reading-walk.js';
 import { createScenery as pavilion } from '../public/app-ext/north-taebong.js';
-import { saltPans, hotelSteps, taebong, haeanGate, rajinLanding, shoreYards, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { jeungakMarket, saltPans, hotelSteps, taebong, haeanGate, rajinLanding, shoreYards, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -112,6 +113,7 @@ try{
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
+  points.push([-155852.95,-136180.17]);
   points.push([-153510,-138718],[-153351,-138822],[-153470,-138944],[-153258,-138787]);
   points.push([-112124,-52713],[-112068,-52696]);
   points.push([-112530,-52789],[-112518,-52849]);
@@ -132,6 +134,59 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // Enter from the road at Jeungak. Turn into the back of a row as
+  // well as the wider customer aisles. Drainpipes stay by the counters.
+  {
+    const {x,z,angle}=jeungakMarket,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const pt=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+    const pin=world.north.places.find(p=>p.name==='증악시장');
+    assert.equal(pin?.en,'Jeungak Market');
+    const [px,pz,yaw]=world.north.view(pin.name,pin.x,pin.z);
+    assert.ok(Math.hypot(x-pin.x,z-pin.z)<.004);
+    assert.ok(Math.cos(Math.atan2(pin.x-px,pz-pin.z)+yaw)>.9999);
+    const make=()=>coveredMarket({T,scene,collider,sites:[jeungakMarket],terrain:world.north.terrain});
+    const display=make();
+    await display.ready;
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.equal(scene.children.length,1);
+    assert.ok(tris<=20000&&bytes<1800000);
+    const h=(u,v)=>display.surface.floor(...pt(u,v));
+    assert.ok(h(9,2)-h(-9,2)>.8);
+    assert.equal(h(0,9.2),undefined);
+    for(const [u,v]of [[10.179,-6],[-2.438,7.392],[3.777,-1.141],[-6.164,-5.797]]){
+      const [x,z]=pt(u,v);
+      assert.ok(collider.push({x,z},.38,h(u,v)+.503));
+    }
+    const tree=trees.filter(([p,q])=>Math.hypot(x-p,z-q)<28);
+    let steps=0;
+    const walk=(u,v,w,d)=>{
+      const n=Math.ceil(Math.hypot(w-u,d-v)/.122);
+      let last;
+      for(let i=0;i<=n;i++){
+        const l=u+(w-u)*i/n,r=v+(d-v)*i/n,[x,z]=pt(l,r),raw=surfaceAt(x,z);
+        const top=h(l,r),y=top??raw;
+        if(r<8.741)assert.ok(Number.isFinite(top));
+        assert.ok(y>=raw-.002);
+        if(i)assert.ok(Math.abs(y-last)<.147);
+        assert.ok(!collider.push({x,z},.38,y+.529),'Jeungak '+[l,r]);
+        assert.ok(tree.every(([a,b])=>Math.hypot(a-x,b-z)>.85));
+        last=y;steps++;
+      }
+    };
+    for(const x of [-1.544,-.761,0,.761,1.544])walk(x,15.916,x,-7.591);
+    for(const k of [-1,1])for(const t of [-.234,0,.234]){
+      for(const u of [2.264,4.968,8.398])walk(k*(u+t),5.586,k*(u+t),-7.567);
+      for(const v of [6.007,-7.306])walk(0,v+t,9.111*k,v+t);
+    }
+    releaseOwned(display,scene.children[0].geometry);
+    assert.equal(getReleased(),3);
+    assert.equal(h(1.2,-2.154),undefined);
+    assert.equal(collider.extra.length,base);
+    const late=make();late.dispose();await late.ready;
+    assert.equal(collider.extra.length,base);
+    assert.equal(scene.children.length,0);
+    console.log('[PASS] Jeungak Market,',steps,'steps,',tris,'triangles,',bytes,'bytes');
+  }
   // Enter from road 51, cross the feed channels, then walk the outside
   // banks of the working rectangle. Water must remain between the banks.
   {

@@ -997,6 +997,17 @@ The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
 
+<a id="jeungak"></a>
+
+### 증악시장 / Jeungak Market
+
+- [증악시장](https://www.openstreetmap.org/way/1084120853)의 약 21 × 18m 구획과 [길](https://www.openstreetmap.org/way/1084120812)에 면한 방향을 기준으로 삼았다. [온천군 행정구역](https://encykorea.aks.ac.kr/Article/E0038875)에 증악로동자구가 나온다. 위성영상은 한 픽셀이 10m여서 지붕과 출입구를 가려낼 수 없다.
+- [안주 장마당 사진과 매대 배치 그림](https://dprk360.com/inside-north-korea/jangmadang/2265/)에서 둘레 담, 낮은 철판 지붕과 두 줄의 매대 사이 통로를 참고했다. [평양 모란시장](https://www.asiapress.org/rimjin-gang/2012/06/news/public-market/) 사진에는 파란 기둥과 가로로 긴 간판이 보인다. 증악의 출입구, 간판 글씨와 색, 진열대 수, 철골과 배수 구조는 추정이다.
+
+The mapped [market](https://www.openstreetmap.org/way/1084120853) faces the [lane](https://www.openstreetmap.org/way/1084120812). The perimeter wall, low roofs and an aisle between opposing counters draw on a [view of Anju and an account of market layouts](https://dprk360.com/inside-north-korea/jangmadang/2265/). [Moran Market in Pyongyang](https://www.asiapress.org/rimjin-gang/2012/06/news/public-market/) shows a sign over the gate and blue supports. The two ranges, lettering, colours, drainage and stall count are estimates for Jeungak. The satellite data is too coarse to resolve individual features.
+
+Copernicus Sentinel-2 L2A, 10 m, 2025-09-21 `S2C_51SXD_20250921_0_L2A` and 2026-05-04 `S2B_51SXD_20260504_0_L2A`.
+
 <a id="kwangryangman"></a>
 
 ### 광량만염전 / Kwangryangman Salt Pans

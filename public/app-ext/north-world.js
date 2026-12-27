@@ -74,6 +74,11 @@ export const chongbongWalk={x:118470.530,z:-469667.173,angle:9.2,y:1355,lat:41.7
 // through the opening, from the car parks towards the bay.
 export const haeanGate={x:293284,z:-518945.316,angle:-6.649,y:2.532,
   clear:[[0,0,32.4,11.2],[2.1,49.25,30.5,88.51]]};
+// Jeungak Market (w1084120853). The long front edge follows the lane.
+// Two rows of stalls and their orientation are an interpretation.
+export const jeungakMarket={x:-155852.95,z:-136180.17,angle:-42.406,y:18.461,clear:[
+  [0,0,22.42,18.82]
+]};
 // Bend on road 51 (w120273588), between the two crossings. Local x
 // follows the lane towards the south-east, the pans are on its left.
 export const saltPans={x:-153509.95,z:-138718.42,angle:39.034846,clear:[
@@ -1037,7 +1042,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const seomunBank={x:47861.4,z:-260048,angle:-28.58,pads:[[0,0,48,32,10.37,15,0,.044]]};
   const eastBend={x:48800,z:-260620,angle:-48,pads:[[0,0,10,16,11.56,15]]};
   const kiosks=kioskSites.map(p=>({...p,clear:[[0,.19,4.28,3.28]]}));
-  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,chongjinLake,chongbongWalk,ryonphoGardens,bipaPier,shoreYards,rajinLanding,haeanGate,taebong,saltPans,migok,...kiosks,...cycleLots]);
+  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,chongjinLake,chongbongWalk,ryonphoGardens,bipaPier,shoreYards,rajinLanding,haeanGate,taebong,jeungakMarket,saltPans,migok,...kiosks,...cycleLots]);
   // Index only explicitly authored platforms and treads. The same four
   // points drive both floor contact and collision, even after rotation.
   const treads = new Map();
@@ -1137,6 +1142,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     jangchon: [38.98696237,125.843229234,311.113,-0.109],
     chongjinLake: [41.781728235,129.803685313,229.481,-.013],
     chongjinBeach: [41.778657303,129.807562452,103.56,-0.112],
+    jeungakMarket: [38.793795339, 125.211829977, -42.406, 0.051],
     saltPans: [38.817113517, 125.238010416, 39.034846, -0.044],
     haejuHotel: [38.041500256, 125.707663832, -71.0584, -0.203],
     taebong: [38.042164328, 125.702649755, 14.22, -0.124],
@@ -1185,6 +1191,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '장천리 농장마을' ? 'jangchon'
       : name === '청진청년공원 호수' ? 'chongjinLake'
       : name === '청진해수욕장' ? 'chongjinBeach'
+      : name === '증악시장' ? 'jeungakMarket'
       : name === '광량만염전' ? 'saltPans'
       : name === '해주려관' ? 'haejuHotel'
       : name === '해주 태봉각' ? 'taebong'
@@ -1409,6 +1416,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const beach=streetDisplays([chongjinBeach],'north-beach.js',503);
   const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
+  const coveredMarket=streetDisplays([jeungakMarket],'north-jeungak-market.js',264);
   const saltCrew=streetDisplays([saltPans],'north-salt-harvest.js',329);
   const saltern=streetDisplays([saltPans],'north-salt-pans.js',558);
   const hotelSquare=streetDisplays([hotelSteps],'north-haeju-square.js',239);
@@ -1665,6 +1673,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(loop)work.push(loop);
     const lakeside=lakeGarden.refresh(x,z,collider);
     if(lakeside)work.push(lakeside);
+    const stallsAtJeungak=coveredMarket.refresh(x,z,collider);
+    if(stallsAtJeungak)work.push(stallsAtJeungak);
     const pans=saltern.refresh(x,z,collider);
     if(pans)work.push(pans);
     const crew=saltCrew.refresh(x,z,collider);
@@ -1839,6 +1849,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       beach.release();
       track.release();
       lakeGarden.release();
+      coveredMarket.release();
       saltCrew.release();
       saltern.release();
       hotelSquare.release();

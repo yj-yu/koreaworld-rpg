@@ -853,6 +853,14 @@ At **Inpung Health Complex, Kanggye**, step through the break in the white raili
 
 The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors can walk as far as the entrance doors. The backs of the wings, their connections, the heights and the dimensions of the stairs are estimates.
 
+### 증악시장 / Jeungak Market
+
+남포시 온천군에서 **증악시장**을 찾는다. 길에서 붉은 현판을 지나 안으로 들어가면 양옆으로 매대가 두 줄씩 있다. 가게 뒤의 좁은 통로를 따라가면 물받이와 지붕을 받치는 파란 철골을 볼 수 있다.
+
+Find **Jeungak Market** in Onchon, Nampho. Walk under the red sign and turn towards either pair of counters. Follow the narrow passage between them for a look at the blue trusses and gutter outlets.
+
+[시장 사진과 부지 자료 / Market photographs and plot](NORTH_PHOTOS.md#jeungak)
+
 ### 광량만염전 / Kwangryangman Salt Pans
 
 **광량만염전**을 찾으면 남포시 온천군의 51번 도로에서 염전으로 들어서는 흙길이 나온다. 전봇대 옆의 소금밀개와 양동이를 지나 첫 가로둑에서 오른쪽으로 꺾는다. 붉은 손잡이가 달린 수문 너머로 물길이 이어진다. 양쪽에 모아 둔 소금과 둑 위의 나무 기둥을 볼 수 있다.
