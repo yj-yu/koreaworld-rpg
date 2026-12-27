@@ -45,7 +45,9 @@ for (const id of ids) {
   assert.equal(issues.numErrors + issues.numWarnings, 0, `${id}: glTF validator`);
   assert.ok(stats.tris <= 16000 && stats.drawCalls <= 3 && glb.length < 640 * 1024,
     `${id}: ${stats.tris} triangles, ${stats.drawCalls} draws, ${glb.length} bytes`);
-  assert.ok(Math.abs(stats.max[1] - hero.h) < 1.5, `${id}: ${stats.max[1]} m tall, listed as ${hero.h}`);
+  // The listed height counts from the ground. A model whose base is a floor below it (the UECO car park) is set down by yOff.
+  const tall = [stats.max[1], stats.max[1] + (asset.yOff || 0)];
+  assert.ok(tall.some(h => Math.abs(h - hero.h) < 1.5), `${id}: ${tall.join(' or ')} m tall, listed as ${hero.h}`);
   assert.ok(Math.max(-stats.min[0], stats.max[0], -stats.min[2], stats.max[2]) <= asset.r, `${id}: outside culling radius`);
 
   // The part kept at a distance must be a real share of whole triangles.

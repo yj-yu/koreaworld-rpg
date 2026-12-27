@@ -10,3 +10,4 @@ Before on the left, after on the right. 1 August 2026, software renderer.
 | gwangalli-straw-parasols | 73 straw parasols in their rows |
 | haeundae-sand-walk, haeundae-stone-benches | Timber walks and curved stone benches on the sand |
 | songjeong-pier | The timber pier one can walk on |
+| dadaepo-pines-from-sand, dadaepo-pines-path, dadaepo-pines-air | The pine wood of the seaside park of Dadaepo, off its paths. Outlines by eye from an aerial view, heights and spacing are estimates |

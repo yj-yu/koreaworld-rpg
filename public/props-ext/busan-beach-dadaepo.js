@@ -7,6 +7,7 @@
 import { gameNow } from '../lib/game-day.js';
 import { rnd } from './site-kit.js';
 import { boulders, sandFence } from './busan-beach-parts.js';
+import { plantPines } from './busan-beach-pines.js';
 
 const { PI, cos, sin, floor } = Math;
 export const FENCES = [
@@ -57,7 +58,7 @@ export const site = {
     headOf(K, ground);
   },
   after(mesh, THREE) {
-    const ground = globalThis.__game?.heightAt; let jets = null, mode = null, at = 0, gone = false;
+    const g = globalThis.__game, ground = g?.heightAt, fell = plantPines(g, ground); let jets = null, mode = null, at = 0, gone = false;
     // a park path of the map runs through the fountain: the place is pulled forward a little, so that its floor lies over the path
     const own = mesh.material, over = mesh.material = own.clone();
     Object.assign(over, { onBeforeCompile: own.onBeforeCompile, customProgramCacheKey: own.customProgramCacheKey, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -8 });
@@ -69,6 +70,6 @@ export const site = {
       jets = jetField(THREE, mesh.parent, fountainJets(now, ground), 700);
     };
     mesh.onBeforeRender = () => { const t = performance.now(); if (t > at) { at = t + 2000; turn().catch(() => { mode = null; }); } };
-    mesh.geometry.addEventListener('dispose', () => { gone = true; jets?.dispose(); over.dispose(); });
+    mesh.geometry.addEventListener('dispose', () => { gone = true; jets?.dispose(); over.dispose(); fell(); });
   },
 };
