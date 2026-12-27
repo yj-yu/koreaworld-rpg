@@ -79,7 +79,7 @@ export const haeanGate={x:293284,z:-518945.316,angle:-6.649,y:2.532,
 // water samples read as two different levels and flood the park walk.
 // Keep the cover and original water mesh. Match both tiles at the
 // shared southern margin. Heights below the waterline are estimates.
-export const parkPond={x:-105920,z:-162030,y:15.73,angle:0,level:15.29};
+export const parkPond={x:-105920,z:-162030,y:15.73,angle:0,level:15.29,lat:39.027};
 function pondBank(x0,z0,n,h,wet){
   const {x,z,level}=parkPond;
   const rows=[

@@ -166,7 +166,11 @@ try{
     assert.ok(tris<=20000&&bytes<2000000);
     assert.equal(scene.children.length,1);
     const g=scene.children[0].geometry;
-    view.watch(()=>({k:'bare'}));
+    view.watch((now,lat,h)=>{
+      assert.equal(lat,39.027);
+      assert.equal(h,y);
+      return {k:'bare'};
+    });
     assert.ok(g.drawRange.count/3<tris-1500);
     view.watch(()=>({k:'summer'}));
     assert.equal(g.drawRange.count/3,tris);

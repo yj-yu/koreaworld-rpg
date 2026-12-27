@@ -360,7 +360,7 @@ export function createScenery({T,scene,terrain,sites:[site],collider,sampleTri})
     const d=floor((now+32400000)/86400000);
     if(reader===read&&d===day)return;
     reader=read;day=d;
-    const k=read(now,39.027,y).k;
+    const k=read(now,site.lat,y).k;
     if(k!==season){season=k;if(mesh)change();}
   }
   function* build({heights,cover}){
