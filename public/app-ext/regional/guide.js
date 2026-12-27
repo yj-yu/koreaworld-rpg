@@ -33,7 +33,13 @@ export async function regionalGuide(action, options) {
     rows: []
   };
   const index = await loadIndex(signal);
-  const result = await lookup(index, { ...options, kind });
+  let result;
+  if (!kind && /\S\s+\S/.test(query)) {
+    const { parseDistrictQuery, districtSearch } = await import('./district/query.js');
+    const scope = parseDistrictQuery(index, query);
+    if (scope) result = await districtSearch(index, scope, options);
+  }
+  result ??= await lookup(index, { ...options, kind });
   const rows = result.rows.map(row => toRow(row, index.sources, index.areas));
   let note = '';
   if (!rows.length) note = '<p>일치하는 장소가 없습니다. 한글이나 로마자로 이름 앞부분을 입력하세요.</p>';

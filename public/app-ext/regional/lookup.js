@@ -50,7 +50,7 @@ function accept(best, row, score) {
 
 // Search is explicit. No work while walking, no retained decoded leaves,
 // and no fallback to a third party if this optional catalog is offline.
-export async function lookup(index, { kind, query, pos, romanize, signal, area, assetUrl }, get = loadPage) {
+export async function lookup(index, { kind, query, pos, romanize, signal, area, areas, assetUrl }, get = loadPage) {
   const prefix = compact(query);
   const latin = !/[가-힣]/.test(prefix);
   const table = kind ? index.nearby[kind] : latin ? index.en : index.ko;
@@ -74,6 +74,7 @@ export async function lookup(index, { kind, query, pos, romanize, signal, area, 
           !Number.isFinite(x) || !Number.isFinite(z) || !Object.hasOwn(index.sources, type) ||
           (kind && type !== kind)) throw Error('Invalid regional destination');
       if (area && row[4] !== area) continue;
+      if (areas && !areas.has(row[4])) continue;
       let score = distance(row, pos);
       if (!kind) {
         const key = compact(latin ? romanize(name) : name);
