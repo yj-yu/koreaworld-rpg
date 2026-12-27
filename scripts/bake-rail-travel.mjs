@@ -1,10 +1,12 @@
 // 지방 철도 여행 카드,철도 여행자 도장 데이터 굽기 (public/journey/rail-data.js)
-// 정거장: research/nationsim/data/regional_rail.json 의 KTX,SRT 노선(역 순서는 운영사 노선도, 위치는 OSM 정류장 근사).
+// 역 순서는 regional_rail.json을 따른다. 도장과 여행 카드의 좌표는 게임 정문 밖에 둔다.
 // 시간: research/nationsim/data/travel_korea.npz 의 rg_r(역 대 역 철도 시간 초, 기다림,갈아타기 포함, 속도 가정 = 추정).
 // 각 역은 rg_x, rg_z(같은 세계 좌표)에서 가장 가까운 역 노드로 맞춤(50 m 넘으면 실패). numpy 없이 npz(zip)를 직접 읽음.
 // 사용: node scripts/bake-rail-travel.mjs [--check]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
+import { hubPlan, stationPins } from '../public/metro/rail-hubs.js';
+import { shift } from '../public/metro/metro-rail.js';
 
 const root = new URL('../', import.meta.url);
 const read = p => readFileSync(new URL(p, root));
@@ -41,11 +43,19 @@ const lines = rail.lines.filter(l => l.kind === 'ktx');
 for (const l of lines) if (!LINE_NAME[l.id]) throw Error('no display name for ' + l.id);
 const ids = [...new Set(lines.flatMap(l => l.stations))];
 const r5 = v => Math.round(v * 1e5) / 1e5;
-const stations = ids.map(i => {
+const stations = ids.map((i, index) => {
   const s = rail.stations[i], [x, z] = toXZ(s.lat, s.lon);
   let best = -1, bd = Infinity; for (let k = 0; k < N; k++) { const d = Math.hypot(rg_x.a[k] - x, rg_z.a[k] - z); if (d < bd) { bd = d; best = k; } }
   if (bd > 50) throw Error(`${s.name}: no rail node within 50 m (${Math.round(bd)} m)`);
-  return { i, name: s.name, lat: r5(s.lat), lon: r5(s.lon), node: best, lines: lines.filter(l => l.stations.includes(i)).map(l => l.id) };
+  // Keep the original research node for travel times. Its city location
+  // may be kilometres from the boarding platform. A journey card takes
+  // the player to the street, one metre beyond the 2.6 m entrance lip.
+  const [name, , lat, lon] = stationPins[index] ?? [];
+  const expected = s.name === '신경주' ? '경주' : s.name.replace(/역$/, '');
+  if (name !== expected) throw Error('Check express stop ' + index + ' for ' + s.name);
+  const hub = hubPlan(index, ...toXZ(lat, lon), name);
+  const door = shift(hub.front, 0, -3.6);
+  return { name: s.name, lat: r5(O.lat - door.z / O.kz), lon: r5(O.lon + door.x / O.kx), node: best };
 });
 // 분 단위 시간표(행 = 출발, 열 = 도착), 0 = 이을 수 없음
 const min = stations.map(a => stations.map(b => { if (a === b) return 0; const v = rg_r.a[a.node * N + b.node]; return v >= 65535 ? 0 : Math.max(1, Math.round(v / 60)); }));
@@ -56,7 +66,8 @@ const data = {
   min,
 };
 const body = `// 자동 생성: node scripts/bake-rail-travel.mjs (손으로 고치지 말 것)
-// 출처: research/nationsim/data/regional_rail.json(KTX,SRT 역 순서, 위치는 OSM 근사, ODbL-1.0), travel_korea.npz rg_r(속도,기다림 가정 = 추정)
+// 노선은 research/nationsim/data/regional_rail.json(OSM, ODbL-1.0), 시간은 travel_korea.npz rg_r(추정)에서 가져온다.
+// 정문 좌표는 public/metro/rail-hubs.js의 게임 속 출입구를 기준으로 한다.
 // lines: [id, 이름, 역 번호들], stations: [이름, 위도, 경도], min[출발][도착] = 철도 시간(분, 추정, 0 = 없음)
 export const RAIL_DATA = ${JSON.stringify(data)};
 `;

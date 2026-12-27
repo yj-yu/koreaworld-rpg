@@ -26,6 +26,33 @@ assert.ok(RAIL_DATA.min[at('서울역')][at('대전역')] < sb, 'Daejeon is clos
 for (const f of ['public/journey/rail-data.js', 'public/journey/rail-core.js', 'scripts/bake-rail-travel.mjs'])
   assert.ok(!new RegExp('[\\u00b7\\u2013\\u2014]').test(readFileSync(new URL(f, root), 'utf8')), f);
 
+// Every KTX and SRT pin lands outside the street doors. Walking the
+// last metres from a platform must not be required to claim arrival.
+const { railNetwork } = await import('../public/metro/intercity.js');
+const { origin } = JSON.parse(readFileSync(new URL('public/chunks/manifest.json', root), 'utf8'));
+const world = (la, lo) => [(lo - origin.lon) * origin.kx, (origin.lat - la) * origin.kz];
+const network = railNetwork(origin);
+const stations = network.stations.filter(s => s.lines.some(l => /^[KS]/.test(l)));
+assert.equal(stations.length, RAIL_DATA.stations.length);
+for (const [i, stop] of stations.entries()) {
+  const key = RAIL_DATA.stations[i][0];
+  assert.equal(stop.name, key === '신경주' ? '경주' : key.replace(/역$/, ''));
+  const saved = {}, check = createRailCore(RAIL_DATA, world, saved);
+  const mark = check.stations[i];
+  const dx = mark.x - stop.exitX, dz = mark.z - stop.exitZ, yaw = stop.exitYaw;
+  const outside = -(dx * Math.sin(yaw) + dz * Math.cos(yaw));
+  assert.ok(outside > 2.9 && outside < 4.3, key + ' street side');
+  assert.ok(Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) < .7, key + ' door axis');
+  assert.deepEqual(check.stamp(stop.x, stop.z, 31).stamped.map(s => s.name), [key], key + ' platform');
+  const again = createRailCore(RAIL_DATA, world, JSON.parse(JSON.stringify(saved)));
+  assert.deepEqual(again.stamp(stop.exitX, stop.exitZ, 32).stamped, [], key + ' already visited');
+  assert.equal(again.saved[key], 31);
+}
+const firstTrip = createRailCore(RAIL_DATA, world, {});
+const wonju = stations.find(s => s.name === '원주'), jecheon = stations.find(s => s.name === '제천');
+assert.equal(firstTrip.trip(jecheon.x, jecheon.z, wonju.exitX, wonju.exitZ)?.to, '원주');
+assert.deepEqual(firstTrip.stamp(...world(37.3197, 127.959)).stamped, [], 'old Wonju city pin');
+
 // 2. 판정
 const O = { lat: 37.5665, lon: 126.978 }, kx = 111320 * Math.cos(O.lat * Math.PI / 180), kz = 110540;
 const toXZ = (la, lo) => [(lo - O.lon) * kx, -(la - O.lat) * kz];
@@ -79,5 +106,40 @@ assert.equal(rc.length, RAIL_DATA.lines.length); assert.ok(rc[0].title.includes(
 rc[0].go(); assert.equal(tele.length, 1); assert.ok(!cd.rail.saved[tele[0][2]], 'next stop is unstamped');
 assert.deepEqual(cd.railSummary(), { got: 2, n: RAIL_DATA.stations.length });
 assert.ok(JSON.parse(mem.get('koreaCityStamps')).rail['서울역'], 'saved with the other stamps');
+
+// The HUD and 500 ms poll can both see a platform during a stop.
+const via = st('제천'), arrival = st('원주');
+const visited = cd.core.stampCount(), legs = cd.trips.n;
+G.st.metro = { ride: {} };
+G.st.tpFrom = [seoul.x, seoul.z, performance.now()];
+for (const s of [via, arrival]) {
+  G.st.pos = { x: s.x, z: s.z };
+  cd.tick(s.x, s.z);
+  polls[0]();
+}
+assert.equal(cd.railSummary().got, 2);
+assert.equal(cd.core.stampCount(), visited, 'no city stamp in transit');
+assert.equal(cd.trips.n, legs, 'no trip to a station we passed');
+G.st.metro.ride = null;
+polls[0]();
+cd.tick(arrival.x, arrival.z);
+assert.equal(cd.railSummary().got, 3);
+assert.ok(cd.rail.saved['원주']);
+assert.ok(!cd.rail.saved['제천']);
+assert.equal(card.innerHTML, before, 'no teleport card for a train');
+assert.equal(toasts.filter(m => m.includes('철도 여행자 도장: 원주')).length, 1);
+assert.ok(JSON.parse(mem.get('koreaCityStamps')).rail['원주']);
+
+// Urban trains stay in walk mode. This entrance is also a local find.
+const transfer = cd.metro.stations.find(s => s.id === 'busan/연산');
+const [ex, ez] = transfer.ent[0];
+G.st.mode = 'walk';
+G.st.metro.ride = {};
+G.st.pos = { x: ex, z: ez };
+polls[0]();
+assert.ok(!cd.metro.saved[transfer.id] && !cd.legends.saved['busan-yeonsan']);
+G.st.metro.ride = null;
+polls[0]();
+assert.ok(cd.metro.saved[transfer.id] && cd.legends.saved['busan-yeonsan']);
 
 console.log(`[PASS] rail travel: ${RAIL_DATA.lines.length} lines, ${RAIL_DATA.stations.length} stops, Seoul > Busan ${sb} min (estimated), card, stamps`);
