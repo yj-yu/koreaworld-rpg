@@ -6,10 +6,11 @@ export const weakName = name => /intel/i.test(name) && /\bU?HD Graphics/i.test(n
 
 // Installed PCs normally open on Ultra. With no hardware acceleration
 // that can reset the graphics process before the frame guard even runs.
-// Use the same Low default during warm-up and in the menu. A saved
-// quality still wins, and the browser keeps its own default.
-export const startLow = name => weakName(name) || globalThis.__koopApp === 'desktop' &&
+// The lowest WebGL preset uses Low lighting. Keep that lighting even
+// if the preset cannot be loaded. A saved quality still wins.
+export const softwareDesktop = (name, page = globalThis) => page.__koopApp === 'desktop' &&
   /swiftshader|llvmpipe|lavapipe|softpipe|microsoft basic render driver|software rasterizer/i.test(name);
+export const startLow = name => weakName(name) || softwareDesktop(name);
 
 export function chipName(renderer, own = null) {
   const gl = own || renderer?.getContext?.(), e = gl?.getExtension('WEBGL_debug_renderer_info');

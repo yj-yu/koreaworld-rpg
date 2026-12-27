@@ -66,6 +66,27 @@ assert.equal(reopen('lite', W), false, 'a browser that keeps nothing does not op
 const chip = n => ({ isWebGLRenderer: true, r: 1, getPixelRatio() { return this.r; }, setPixelRatio(v) { this.r = v; }, getContext: () => ({ getExtension: () => null, getParameter: () => name(n), shaderSource() {} }) });
 const visit = (saved, n = 'HD Graphics 4000', nav = {}) => { const w = { localStorage: store({ 'seoulworld.ui.v1': saved }), sessionStorage: store({}), navigator: nav, location: { search: '', hash: '', pathname: '/', assign(u) { this.to = u; } } }; begin(chip(n), w); return w.location.to; };
 assert.deepEqual([visit('{}'), visit('{"q":"low"}'), visit('{"lited":2,"q":""}'), visit('{}', 'UHD Graphics 770'), visit('{}', undefined, { webdriver: true })], ['/', undefined, undefined, undefined, undefined]);
+// A software renderer is a reason to choose the lowest preset only in the installed game.
+{
+  const key = 'seoulworld.ui.v1', page = { __koopApp: 'desktop', localStorage: store({}), sessionStorage: store({}), navigator: {},
+    location: { search: '?lang=ko', hash: '', pathname: '/', assign(url) { this.to = url; } } };
+  const soft = { gpuName: 'ANGLE (Google, SwiftShader Device)', getContext() { throw Error('chip already known'); } };
+  assert.equal(begin(soft, { ...page, __koopApp: undefined }), undefined);
+  assert.equal(begin({ gpuName: 'ANGLE (NVIDIA, GeForce RTX 4060)' }, page), undefined);
+  assert.equal(begin(soft, { ...page, location: { search: '?lite=0' } }), undefined);
+  for (const q of ['low', 'high', 'cinematic']) {
+    page.localStorage.setItem(key, JSON.stringify({ q }));
+    assert.equal(begin(soft, page), undefined);
+  }
+  page.localStorage.setItem(key, '{"sens":2}');
+  begin(soft, page);
+  assert.equal(page.location.to, '/?lang=ko');
+  const { q, lited, sens } = JSON.parse(page.localStorage.getItem(key));
+  assert.deepEqual([q, lited, sens], ['lite', 1, 2]);
+  assert.equal(begin(soft, page), undefined, 'no second restart');
+  page.localStorage.setItem(key, '{"q":"","lited":2}');
+  assert.equal(begin(soft, page), undefined, 'a player can switch back to automatic');
+}
 const small = chip('HD Graphics'), V = { __koopLite: 1, innerWidth: 1366, innerHeight: 768, devicePixelRatio: 1 };
 begin(small, V); const full = small.r; small.r *= .8; V.innerWidth = 683; V.__koopLite.refit();
 assert.ok(full === ratio(1366, 768, 1) && Math.abs(small.r - ratio(683, 768, 1) * .8) < 1e-9, 'a new window size keeps the lowered resolution');
