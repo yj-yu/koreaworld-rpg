@@ -149,7 +149,8 @@ export function createSmallParksSeoul({ THREE }, scene) {
     }
     // trees: edge row, then a sparse inner grid
     const bv = (st.boulevardTrees || []).filter(t => t.x > pk.x0 - 4 && t.x < pk.x1 + 4 && t.z > pk.z0 - 4 && t.z < pk.z1 + 4);
-    const treeOk = (x, z) => ok(x, z, 1.2) && ![[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5], [1.8, 1.8], [-1.8, 1.8], [1.8, -1.8], [-1.8, -1.8]].some(([a, b]) => inB(x + a, z + b) || coll.kindAt(x + a * .6, z + b * .6) === 1) && !bv.some(t => (t.x - x) ** 2 + (t.z - z) ** 2 < 9);
+    const bare = (st.treeClear || []).filter(([x, z, r]) => x > pk.x0 - r && x < pk.x1 + r && z > pk.z0 - r && z < pk.z1 + r); // open ground before monuments (landmark-tree-clear.json)
+    const treeOk = (x, z) => ok(x, z, 1.2) && !bare.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r) && ![[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5], [1.8, 1.8], [-1.8, 1.8], [1.8, -1.8], [-1.8, -1.8]].some(([a, b]) => inB(x + a, z + b) || coll.kindAt(x + a * .6, z + b * .6) === 1) && !bv.some(t => (t.x - x) ** 2 + (t.z - z) ** 2 < 9);
     const tree = (x, z) => { const r = hash(Math.round(x * 7), Math.round(z * 7)), pine = r < .3; trees.push([x, H(x, z), z, pine ? 1 : 0, pine ? 6 + r * 6 : 6.5 + (r - .3) * 4, r * 20]); taken.push([x, z, 3]); stats.trees++; };
     for (const [x, z] of edgeWalk(P, 7, 1.8)) { yield; if (treeOk(x, z)) tree(x, z); }
     for (let x = Math.ceil(pk.x0 / 9) * 9; x <= pk.x1; x += 9) for (let z = Math.ceil(pk.z0 / 9) * 9; z <= pk.z1; z += 9) { yield; if (hash(x, z) < .35 && edgeD(x, z, P) > 5 && treeOk(x, z)) tree(x, z); }
