@@ -3,7 +3,8 @@
 blender -b --factory-startup -t 1 -P scripts/blender/build_shop_dining.py
 
 Each scene is one complete table and its four seats, centred at floor height.
-The game selects one mesh, then instantiates it seven times. No texture files.
+The game no longer loads this set (public/interact/rooms/rest.js draws the tables).
+The helpers here still build the home and bakery furniture.
 """
 
 from math import cos, pi, sin, sqrt, tau

@@ -3,7 +3,7 @@
 //   prices or anything else that would be a claim about that shop. About three open shops in five have them.
 //   The letters join the floor signs mesh, so they cost no draw call. Closed shutters and convenience stores (deal posters) get none.
 import { sample } from './facade-relief.js';
-import { shopFronts, shopShut, HEIGHT } from './shop-frames.js';
+import { shopFronts, shopShut, HEIGHT, folds } from './shop-frames.js';
 import { bayKey } from './cafe-fronts.js';
 import { garages, headOf } from './garages.js';
 
@@ -46,6 +46,12 @@ export function panes(width, odd) {
   return [[door + .475, .9], ...cut.map(([p, q]) => [(p + q) / 2, q - p])];
 }
 
+// Leaves of a folding front, as many as there are words: the posts between them would hide a letter. Same leaves as windowParts in shop-frames.js.
+export function leaves(width, odd, words) {
+  const door = odd ? .325 : width - 1.275, a = odd ? door + .97 : .205, b = odd ? width - .205 : door - .02, n = Math.max(2, 2 * Math.round((b - a) / 1.4)), w = (b - a) / n;
+  return Array.from({ length: Math.min(n, words) }, (_, j) => [a + w * (Math.floor((j + .5) * n / Math.min(n, words)) + .5), w - .1]);
+}
+
 // write(x, z, nx, nz, distance, word, width, y, letter height, colour). shops: signInfo of the street signs, [x, z, y, name, cat, nx, nz, floor].
 export function* glassWords(geometry, shops, px, pz, write, { night = 0, rate = 1, open } = {}) {
   const { position, normal, uv } = geometry?.attributes || {};
@@ -69,7 +75,7 @@ export function* glassWords(geometry, shops, px, pz, write, { night = 0, rate = 
       if (sample(seed, bay, 67) > SHARE || shopShut(f, i, night, rate, open)) continue;
       const [words, ink] = wordsOf(s[4], s[3], sample(seed, bay, 71));
       if (!words.length) continue;
-      const [door, ...rest] = panes(width, ((bay % 2) + 2) % 2 === 1);
+      const odd = ((bay % 2) + 2) % 2 === 1, [door, ...whole] = panes(width, odd), rest = folds(width, seed, bay) ? leaves(width, odd, words.length) : whole;
       const put = (m, word, w, at, h, c = ink) => write(x + rx * (i * width + m), z + rz * (i * width + m), nx, nz, OUT, word, w, y + at * k, h * k, c);
       // One word a pane, the last pane takes the others.
       rest.forEach(([m, w], j) => { const word = j < rest.length - 1 ? words[j] : words.slice(j).join(' '); if (word) put(m, word, w * .8, MIDDLE, LETTER); });

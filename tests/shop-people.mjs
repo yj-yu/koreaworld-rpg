@@ -34,10 +34,9 @@ function open(sk, hour, name = '석촌 손칼국수', opts = {}) {
   assert.ok(room.cast.some(c => c.role === 'cook') && room.cast.some(c => c.role === 'staff'), 'restaurant has cook and counter staff');
   assert.equal(room.seats.length, 28, '7 four-seat tables');
   assert.ok(!room.group.children.some(o => o.isInstancedMesh && o.geometry.type === 'SphereGeometry'), 'no sphere-doll people in real mode');
-  assert.ok(room.group.children.some(o => o.isPointLight), 'interior point lights exist');
-  const r2 = buildInterior(THREE, 'cafe', 'y', [], 'cafe', { real: true }), mOf = r => r.group.children.find(o => o.isInstancedMesh).material;
+  assert.ok(!room.group.getObjectByProperty('isPointLight', true), 'lamps are worked into the vertex colours');
+  const r2 = buildInterior(THREE, 'cafe', 'y', [], 'cafe', { real: true }), mOf = r => r.group.getObjectByName('room-matte').material;
   assert.equal(mOf(room), mOf(r2), 'rooms share one material, so re-entering does not recompile shaders'); r2.dispose(); assert.ok(!mOf(room).__disposed, 'shared material kept');
-  assert.ok(!buildInterior(THREE, 'rest', 'z', [], 'food', { real: true, low: true }).group.children.some(o => o.isPointLight), 'phones get no interior point lights');
   const old = buildInterior(THREE, 'rest', 'x', [], 'food');
   assert.ok(old.group.children.some(o => o.isInstancedMesh && o.geometry.type === 'SphereGeometry'), 'fallback dolls kept when NPC models are missing');
 }
@@ -594,8 +593,8 @@ for (const sk of ['food','cafe','conv','meat','bakery','flower']) {
     const a = build(x, true), b = build(x, false);
     assert.deepEqual(a.seats, b.seats);
     assert.deepEqual(a.solid, b.solid);
-    if (a.till) { const kit = []; a.group.traverse(o => { if (o.isMesh) kit.push(o); }); assert.ok(kit.length <= 12, sk + ' is few draws: ' + kit.length); assert.ok(kit.every(o => o.layers.isEnabled(LAYER))); assert.ok(a.group.children[0].userData.triangles < 150000); }
-    else assert.equal(a.group.children.filter(o => o.isMesh).length, { cafe: 6, rest: 8 }[kind]);
+    const kit = []; a.group.traverse(o => { if (o.isMesh) kit.push(o); });
+    assert.ok(kit.length <= 12, sk + ' is few draws: ' + kit.length); assert.ok(kit.every(o => o.layers.isEnabled(LAYER))); assert.ok(a.group.children[0].userData.triangles < (kind === 'rest' || kind === 'cafe' ? 65000 : 150000), sk + ' triangles: ' + a.group.children[0].userData.triangles);
     if (sk==='bakery' || sk==='flower') {
       assert.deepEqual(a.spots,b.spots);
       assert.deepEqual(a.counter,b.counter);

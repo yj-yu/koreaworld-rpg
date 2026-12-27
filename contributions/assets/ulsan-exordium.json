@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-exordium",
+  "kind": "landmark",
+  "name": "Iaan Taehwagang Exordium, Ulsan (울산 이안 태화강 엑소디움)",
+  "files": [
+    "models/heroes/ulsan-exordium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.3225392,
+    35.5531156
+  ],
+  "notes": "Original geometry from scripts/gen-ulsan-exordium.mjs. OpenStreetMap contributors (ODbL). Estimated facade returns and night lighting. See audit/regional-landmarks/ulsan-exordium.md."
+}

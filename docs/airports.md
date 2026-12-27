@@ -51,6 +51,7 @@ The jet slows before turning onto the runway. Each game service has a 120-second
 - 게임적 단순화: 게임의 지도는 한국까지라서 국제선은 바다 위를 한 바퀴 돌고 같은 공항으로 돌아옵니다. 탑승구마다 비행기가 돌아가며 뜨는 간격은 실제보다 짧고, 모든 비행기는 같은 기종입니다. 제1터미널 탑승동(101~132번)과 셔틀트레인은 없습니다.
 - 인천 제2터미널 앞 도로는 지도에서 정문 6m 앞에 있어 그려지는 폭이 도착층 안까지 들어왔습니다. `clearance.js`의 `clearDoors`가 그 도로와 위의 고가도로를 벽 밖으로 옮깁니다(추정).
 - 큰 터미널 내부는 막힌 면과 비치는 면, 메시 두 개로 그립니다. `hub-build.js`의 `aim`이 보이는 40m 타일만 버퍼에 채우고, 6m를 움직이거나 약 11도 돌면 다시 채웁니다. 작은 물건은 70m 밖에서 뺍니다. 주기된 항공기는 가까운 두 대만 온전한 모델입니다.
+- 가구와 장비는 `hub-assets.js`에 한 번씩 만들어 둡니다(가까운 것, 보통, 먼 것 세 단계). 새 물건은 `pieces`에 그리는 함수를 더하고 `hub-build.js`에서 `stand(이름, 틀, s, t, 높이)`로 놓습니다. `aim`이 가까운 순서로 삼각형 9,000개까지 자세히 그리고 나머지는 낮은 단계로 그리므로 메시 수는 늘지 않습니다. 바닥에는 조명과 창의 거울상이 비치고, 금속은 천장과 바닥을 비춥니다. 직원 제복은 `public/people/street.js`의 `AIRPORT`에 자리별로 있습니다. 제복, 장비 모양, 직원 수는 추정이며 실제 회사나 기관의 표시는 쓰지 않습니다.
 - 코드: 배치 `hubs.js`, 만들기 `hub-build.js`와 `hub-kit.js`, 편 `hub-flights.js`, 걷기와 단계 `hub-walk.js`, 화면 `hub-ui.js`, 미니맵 `hub-map.js`, 불러오기와 치우기 `hub-scene.js`. 정문 170m 안에서 만들고 900m 밖에서 지웁니다.
 
 Walk in through the road doors on the arrivals floor and follow the blue arrows on the floor.
@@ -66,6 +67,7 @@ Walk in through the road doors on the arrivals floor and follow the blue arrows 
 - Simplified: the map ends with Korea, so an international flight circles over the sea and returns to the same airport. Flights follow each other faster than in reality and all use one aircraft type. The satellite concourse of Terminal 1 (gates 101 to 132) and its shuttle train are missing.
 - The mapped road in front of Incheon Terminal 2 lies six metres from the doors, so its drawn width reached into the arrivals hall. `clearDoors` in `clearance.js` moves it and the road above it clear of the wall (estimated).
 - The inside of a big terminal is drawn as two meshes, solid and see-through. `aim` in `hub-build.js` fills their buffers with the 40 m tiles in view and refills them after 6 m or a turn of about 11 degrees; small things are left out beyond 70 m. Only the two nearest parked aircraft are drawn in full.
+- Furniture and machines are made once in `hub-assets.js`, at three levels (near, standard, far). To add one, write its drawing function in `pieces` and place it in `hub-build.js` with `stand(name, frame, s, t, height)`. `aim` draws the nearest ones in full up to 9,000 triangles and the rest at a lower level, so the number of meshes stays the same. The floor shows the mirror image of lamps and windows, and metal mirrors ceiling and floor. Staff uniforms are listed by post under `AIRPORT` in `public/people/street.js`. Uniforms, machine shapes and staff numbers are estimates; no real company's or office's mark is used.
 
 ```sh
 node tests/airport-hubs.mjs            # all four terminals, from the road door to the seat and back

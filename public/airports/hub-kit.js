@@ -19,6 +19,10 @@ export function kit(tile = 1e6) {
   /** p, q, r, s run counterclockwise seen from the front. shade is one number, or one for each corner. */
   function quad(p, q, r, s, c, shade = 1, name = 'solid', uv = null) {
     if (tile < 1e6 && (name === 'solid' || name === 'light')) name = hypot(p[0] - r[0], p[1] - r[1], p[2] - r[2]) < 1.3 ? 'fine' : 'solid';
+    if (name === 'shine') { // the depth is kept in 8 bits: move each corner to a depth that they can say
+      const exact = v => { const t = shade + p[1] - v[1], o = max(1, Math.round(t / 20 * 255)) / 255 * 20; return [v[0], v[1] + t - o, v[2]]; }, ground = shade + p[1]; [p, q, r, s] = [p, q, r, s].map(exact); shade = ground - p[1];
+      const g = layer(name, p[0], p[2], p[1] + shade), i = g.pos.length / 3; g.pos.push(...p, ...q, ...r, ...s); for (let j = 0; j < 4; j++) g.col.push(([p, q, r, s][j][1] < p[1] ? shade + p[1] - [p, q, r, s][j][1] : shade) / 20, c[0], c[1]); g.uv.push(...uv); g.idx.push(i, i + 1, i + 2, i, i + 2, i + 3); return; }
+    if (name === 'wall' && !uv) { const L = hypot(q[0] - p[0], q[2] - p[2]) || 1, a = (q[0] - p[0]) / L, b = (q[2] - p[2]) / L; uv = [p, q, r, s].flatMap(v => [v[0] * a + v[2] * b, v[1]]); }
     const g = layer(name, p[0], p[2], tile < 1e6 ? p[1] : 0), i = g.pos.length / 3, k = colour(c), each = shade.length ? shade : null;
     g.pos.push(...p, ...q, ...r, ...s);
     for (let j = 0; j < 4; j++) { const f = each ? each[j] : shade; g.col.push(k[0] * f, k[1] * f, k[2] * f); }

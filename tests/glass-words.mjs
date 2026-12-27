@@ -1,7 +1,7 @@
 // Vinyl letters on shop glass: trade words only for shops whose trade is known, inside their pane, none on closed shutters.
 import assert from 'node:assert/strict';
-import { glassWords, wordsOf, panes, PULL, REACH } from '../public/props-ext/glass-words.js';
-import { shuttered } from '../public/props-ext/shop-frames.js';
+import { glassWords, wordsOf, panes, leaves, PULL, REACH } from '../public/props-ext/glass-words.js';
+import { shuttered, folds, windowParts } from '../public/props-ext/shop-frames.js';
 
 assert.deepEqual(wordsOf(2, '행복약국', 0)[0], ['처방', '조제']);
 for (const name of ['세븐일레븐', 'CU', 'GS25']) assert.equal(wordsOf(0, name, .5)[0].length, 0, 'deal posters cover the glass of a convenience store');
@@ -13,6 +13,11 @@ for (let h = 0; h < 1; h += .05) for (const [cat, name] of [[0, '사랑채'], [4
 for (const width of [2.7, 3.4, 3.8, 4.5, 6]) for (const odd of [true, false]) {
   let last = 0;
   for (const [m, w] of panes(width, odd).sort((a, b) => a[0] - b[0])) { assert.ok(w > .2 && m - w / 2 >= last - .03 && m + w / 2 <= width); last = m + w / 2; }
+}
+// Folding fronts: a post stands between the leaves, so every word stays inside one leaf.
+for (const width of [3.8, 4.5, 6]) for (const odd of [true, false]) for (const n of [1, 2, 3]) {
+  const posts = windowParts(width, odd, 1, [...Array(200).keys()].find(b => folds(width, 1, b)), [0, 0, 0]).filter(p => p[2] === .065 && p[3] === 2.25), at = leaves(width, odd, n);
+  assert.ok(at.length >= Math.min(n, 2) && at.every(([m, w]) => posts.every(([a, b]) => m + w * .4 < a || m - w * .4 > b)), `${width} ${odd} ${n}`);
 }
 // One wall of four bays, 4.5 m each, facing +z, with a restaurant in each bay.
 const seedOf = b => (b * 2 + 1) * 512 + 1;

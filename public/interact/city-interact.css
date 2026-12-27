@@ -58,6 +58,9 @@ body.mb-land .ci-store span { max-width:min(270px, 100vw - 338px); }
 .ci-bowl-bar button { min-width: 44px; min-height: 44px; padding: 6px 12px; border: 1px solid #ffffff3d; border-radius: 10px; background: #10131cd9; color: #fff; font: 700 14px Pretendard Variable, sans-serif; }
 .ci-bowl-bar button:disabled { opacity: .45; }
 .ci-bowl-bar .ci-bowl-go { background: #f5c542; color: #1b1300; border-color: #f5c542; min-width: 110px; }
+/* the close button of the lane sits in the corner (without this it fell below the picture, out of sight, so a phone could not stop a game) */
+.ci-bowl .ci-x { position: absolute; right: 6px; top: 6px; margin: 0; min-height: 36px; padding: 4px 10px; font: 600 13px Pretendard Variable, sans-serif; background: #334155d9; }
+.ci-bowl .ci-game-hud { padding: 0 72px; font-size: clamp(13px, 3.4vw, 18px); line-height: 1.3; }
 body.ci-inside:has(.ci-select) .ci-prompt { bottom: min(176px, 53vh); }
 .ci-panel.ci-song-list, .ci-game.ci-kara { z-index: 95; }
 .ci-song-list ~ .ci-win.on { z-index: 96; }

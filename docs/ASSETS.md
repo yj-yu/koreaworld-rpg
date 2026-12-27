@@ -70,18 +70,14 @@ The models `gwanghwamun-square.glb` and `palace-gyeongbokgung.glb` in `public/mo
 
 ### Neighborhood interiors / 동네 가게와 집
 
-The rooms, furnishings, window views and light maps are original KO-OP artwork (CC-BY-SA-4.0). They depict fictional shops and flats. All generators below are under `scripts/blender/`. Bake the light maps after building the shop meshes.
+The rooms, furnishings, window views and light maps are original KO-OP artwork (CC-BY-SA-4.0). They depict fictional shops and flats. All generators below are under `scripts/blender/`. Shops, restaurants and cafes are drawn at run time by `public/interact/rooms/` and need no file.
 
-실내와 창밖 거리는 특정 상점이나 집을 본뜨지 않은 창작입니다. 가구와 창문을 먼저 만들고 세 가지 가게 배치에 맞춰 채광과 그늘을 구웠습니다.
+실내와 창밖 거리는 특정 상점이나 집을 본뜨지 않은 창작입니다. 가게, 식당, 카페는 `public/interact/rooms/`가 실행 중에 그리므로 파일이 없습니다.
 
 | In `public/` / 파일 | Generator / 생성기 |
 | --- | --- |
-| `zones/interior-cafe-floor.glb`, `zones/interior-cafe-bar.glb` | `build_cafe_floor.py`, `build_cafe_bar.py` |
-| `zones/interior-kitchen.glb`, `zones/interior-dining.glb` | `build_shop_kitchen.py`, `build_shop_dining.py` |
-| `zones/interior-shopfront.glb` | `build_shopfront.py` |
 | `zones/interior-home-dining.glb` | `build_home_dining.py` |
 | `zones/interior-home-cushion.glb`, `zones/interior-home-duvet.glb` | `build_home_softgoods.py` |
-| `textures/interior-bap-light.webp`, `textures/interior-cafe-light.webp`, `textures/interior-grill-light.webp` | `bake_shop_light.py` |
 
 ### Some Sevit / 세빛섬
 

@@ -43,7 +43,7 @@ export const SURFACES = {
     x.fillStyle = 'rgba(30,16,8,.6)'; x.fillRect(0, j * h, s, 1.2); for (let i = 0; i < 2; i++) x.fillRect((o + i * s / 2) % s, j * h, 1.2, h); } }],
   rubber: [1.5, .8, (x, s, r) => { speck(x, s, 2400, r, ['rgba(150,160,170,.45)', 'rgba(0,0,0,.35)', 'rgba(90,130,170,.35)'], .6, 1.8); grid(x, s, 3, 3, 'rgba(0,0,0,.35)', 1.2); }],
   carpet: [1, .97, (x, s, r) => { speck(x, s, 7000, r, ['rgba(0,0,0,.14)', 'rgba(255,255,255,.10)'], .6, 1.6); shades(x, s, 2, 2, r, .09); }],
-  concrete: [3, .6, (x, s, r) => { speck(x, s, 220, r, ['rgba(60,60,60,.045)', 'rgba(255,255,255,.055)'], 10, 60); speck(x, s, 700, r, ['rgba(40,40,40,.18)'], .4, 1.1); }],
+  concrete: [3, .6, (x, s, r) => { for (let k = 1; k <= 5; k++) speck(x, s, 150, r, ['rgba(60,60,60,.014)', 'rgba(255,255,255,.016)'], k * 6, k * 22); speck(x, s, 700, r, ['rgba(40,40,40,.18)'], .4, 1.1); }],
   paint: [3, .9, (x, s, r) => { speck(x, s, 130, r, ['rgba(80,70,60,.008)', 'rgba(255,255,255,.015)'], 14, 70); speck(x, s, 2200, r, ['rgba(0,0,0,.03)', 'rgba(255,255,255,.05)'], .6, 1.4); }],
   paper: [1.06, .92, (x, s, r) => { for (let i = 0; i < 130; i++) { x.fillStyle = `rgba(${r() < .5 ? '0,0,0' : '255,255,255'},${r() * .045})`; x.fillRect(r() * s, 0, 1 + r() * 2, s); } x.fillStyle = 'rgba(0,0,0,.10)'; x.fillRect(0, 0, 1, s); }],
   whitetile: [1.2, .2, (x, s, r) => { shades(x, s, 6, 12, r, .06); grid(x, s, 6, 12, 'rgba(90,90,86,.5)', 2.2, .5); }],
@@ -52,15 +52,15 @@ export const SURFACES = {
   acoustic: [1.2, .95, (x, s, r) => { speck(x, s, 1700, r, ['rgba(70,66,60,.32)'], .5, 1.7); grid(x, s, 2, 4, 'rgba(90,88,84,.55)', 2); }],   // the pinhole ceiling board of Korean offices and shops
 };
 function surface(THREE, [kind, col], seed, low) {
-  const s = low ? 256 : 512, c = canvas(s, s), x = c.getContext('2d'), [size, rough, paint] = SURFACES[kind] || SURFACES.paint;
+  const s = low || kind === 'paint' ? 256 : 512, c = canvas(s, s), x = c.getContext('2d'), [size, rough, paint] = SURFACES[kind] || SURFACES.paint;
   x.fillStyle = '#e4e4e4'; x.fillRect(0, 0, s, s); x.save(); x.scale(s / 512, s / 512); paint(x, 512, random(seed)); x.restore();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = low ? 4 : 8; t.repeat.set(1 / size, 1 / size);
   return { t, rough, col };
 }
 
 // ---- the picture sheet: surfaces above, the goods and signs of this kind of shop below (art paints them)
-function sheet(THREE, art, low, seed) {
-  const s = low ? 1024 : 2048, c = canvas(s, s), x = c.getContext('2d'), q = s / N8, r = random(seed + 7);
+function sheet(THREE, art, low, seed, px = 2048) {
+  const s = low ? 1024 : px, c = canvas(s, s), x = c.getContext('2d'), q = s / N8, r = random(seed + 7);
   x.fillStyle = '#fff'; x.fillRect(0, 0, s, s);
   const at = (cx, cy, w, h, f) => { x.save(); x.beginPath(); x.rect(cx * q, cy * q, w * q, h * q); x.clip(); x.translate(cx * q, cy * q); x.scale(q / 128, q / 128); f(x, w * 128, h * 128); x.restore(); };
   const grain = (dark, k) => (g, w, h) => { g.fillStyle = '#ebe6df'; g.fillRect(0, 0, w, h); for (let i = 0; i < k; i++) { g.strokeStyle = `rgba(${dark},${.05 + r() * .13})`; g.lineWidth = .4 + r() * 1.3; const y = r() * h; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(w * .3, y + r() * 9 - 4.5, w * .6, y + r() * 9 - 4.5, w, y + r() * 4 - 2); g.stroke(); } };
@@ -154,12 +154,16 @@ export function createKit(THREE, o) {
       prev = first;
     });
   }
-  // Free surface: f(u, v) gives [x, y, z] for u, v in 0..1. For cloth, hoods, curtains, bodies. both: seen from behind too.
-  function sheetOf(f, nu, nv, col, tag = 'cloth', { cell, both = false } = {}) {
+  // Free surface: f(u, v) gives [x, y, z] for u, v in 0..1. For cloth, hoods, curtains, bodies. both: seen from behind too. uv(u, v): where on the picture.
+  function sheetOf(f, nu, nv, col, tag = 'cloth', { cell, both = false, uv } = {}) {
     const [name, surf] = look(tag), art = cell || SURF[surf], c = lin(col);
+    const e = 1e-3, normal = (u, v) => { const a = f(min(1, u + e), v), a0 = f(max(0, u - e), v), b = f(u, min(1, v + e)), b0 = f(u, max(0, v - e)), d = [0, 1, 2].map(k => a[k] - a0[k]), q = [0, 1, 2].map(k => b[k] - b0[k]); return [d[1] * q[2] - d[2] * q[1], d[2] * q[0] - d[0] * q[2], d[0] * q[1] - d[1] * q[0]]; };
     for (const s of both ? [1, -1] : [1]) {
-      const g = G(name), first = g.p.length / 3, e = 1e-3;
-      for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = i / nu, v = j / nv, p = f(u, v), a = f(min(1, u + e), v), a0 = f(max(0, u - e), v), b = f(u, min(1, v + e)), b0 = f(u, max(0, v - e)), d = [0, 1, 2].map(k => a[k] - a0[k]), q = [0, 1, 2].map(k => b[k] - b0[k]), n = [d[1] * q[2] - d[2] * q[1], d[2] * q[0] - d[0] * q[2], d[0] * q[1] - d[1] * q[0]], l = (hypot(...n) || 1) * s; g.p.push(...p); g.n.push(n[0] / l, n[1] / l, n[2] / l); g.u.push(...cellUV(art, u, v)); g.c.push(...c); }
+      const g = G(name), first = g.p.length / 3;
+      for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+        const u = i / nu, v = j / nv; let n = normal(u, v), l = hypot(...n); if (l < 1e-13) { n = normal(u, v > .5 ? v - .02 : v + .02); l = hypot(...n) || 1; }   // where a sheet closes to a point the slope comes from just beside it
+        g.p.push(...f(u, v)); g.n.push(...n.map(q => q / l * s)); g.u.push(...(uv ? cellUV(art, ...uv(u, v)) : cellUV(art, u, v))); g.c.push(...c);
+      }
       for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = first + j * (nu + 1) + i, b = a + 1, d = a + nu + 1, q = d + 1; s > 0 ? g.i.push(a, b, q, a, q, d) : g.i.push(a, q, b, a, d, q); }
     }
   }
@@ -316,7 +320,7 @@ export function createKit(THREE, o) {
       };
       for (let k = 0; k < m; k += 3) { const [a, b, c] = [g.i[k], g.i[k + 1], g.i[k + 2]]; if ((before(a) || before(b) || before(c)) && (g === groups.glow || g === groups.glass || shows(g.p, a * 3, b * 3, c * 3) && !hidden(g.p, a * 3, b * 3, c * 3))) g.i.push(again(a), again(c), again(b)); }
     }
-    const group = new THREE.Group(), maps = [], env = mirror(THREE, M, dark), skin = sheet(THREE, art, low, seed); maps.push(skin);
+    const group = new THREE.Group(), maps = [], env = mirror(THREE, M, dark), skin = sheet(THREE, art, low, seed, o.px); maps.push(skin);
     for (const n of ['matte', 'gloss', 'metal']) { M[n].map = skin; M[n].envMap = env; } M.print.map = skin; M.glass.envMap = env;
     M.gloss.envMapIntensity = dark ? .7 : .8; M.metal.envMapIntensity = 1; M.matte.envMapIntensity = .35;
     for (const [n, spec] of [['floor', o.floor], ['wall', o.wall], ['ceil', o.ceil]]) { const f = surface(THREE, spec, seed, low); maps.push(f.t); M[n].map = f.t; M[n].roughness = f.rough; M[n].envMap = env; M[n].envMapIntensity = n === 'floor' ? .75 : .25; }

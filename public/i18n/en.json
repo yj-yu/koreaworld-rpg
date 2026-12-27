@@ -100,6 +100,12 @@
   "비행기를 놓쳤습니다. 다음 편으로 다시 체크인하세요.": "You missed your flight. Check in for the next one.",
   "세관 Customs": "Customs",
   "셀프 수하물 위탁 Self bag drop": "Self bag drop",
+  "수하물을 올려 주세요 Place your bag": "Place your bag",
+  "셀프 수하물": "Self bag drop",
+  "여권 심사 Passport": "Passport control",
+  "미끄럼 주의": "Slippery floor",
+  "차 Tea": "Tea",
+  "빵 Bakery": "Bakery",
   "셀프 체크인": "Self check-in",
   "셀프 체크인 Self check-in": "Self check-in",
   "셀프 체크인 하기": "Use self check-in",
@@ -26641,5 +26647,6 @@
   "경찰관이 밖으로 데려갑니다": "The officer is taking you outside",
   "천안 펜타포트 101동과 102동": "Cheonan Pentaport 101 and 102",
   "천안 펜타포트 103동과 펜타포트몰": "Cheonan Pentaport 103 and Pentaport Mall",
-  "부천 중동 리첸시아 A동과 B동": "Bucheon Richensia Towers A and B"
+  "부천 중동 리첸시아 A동과 B동": "Bucheon Richensia Towers A and B",
+  "울산 이안 태화강 엑소디움": "Iaan Taehwagang Exordium, Ulsan"
 }

@@ -17,12 +17,24 @@ const KEEP = 30; // seconds a person out of the list keeps their shape, in case 
 // What somebody at work in a shop wears over a shirt: the colour of the shop, an apron where food is made or served.
 const APRON = /cook|server|barista|cafe|baker|staff/, WHITE = /doctor|pharm|nurse/;
 const CLOTHES = { pharm: ['shirt #dfe6ee', 'coat #f4f5f3'], doctor: ['shirt #c9d8e6', 'coat #f4f5f3'], nurse: ['shirt-short #a8c4cc'], trainer: ['tee #22252b'] };   // no apron: a white coat, a tunic, a dark tee
+// Airports: whole uniforms by post, plain and without any company's or office's mark (estimated). '*' is the colour of the post.
+const n = (f, m) => ({ f, m }), AIRPORT = {
+  'air-ground': n({ wear: ['skirt-knee *', 'blouse #f3f1ec', 'blazer *'], shoes: 'pumps #1c1d20', props: ['neckerchief #c9a24a', 'name-tag #d9c07a'] }, { wear: ['slacks #23262d', 'shirt-tie #f3f1ec', 'blazer *'], shoes: 'derby #1c1d20', props: ['name-tag #d9c07a'] }),
+  'air-guide': n({ wear: ['slacks #2b2d32', 'blouse #f3f1ec', 'blazer *'], shoes: 'flats #1c1d20', props: ['neckerchief #e8b84a', 'name-tag #f0f0ec'] }, { wear: ['slacks #2b2d32', 'shirt-tie #f3f1ec', 'blazer *'], shoes: 'derby #1c1d20', props: ['name-tag #f0f0ec'] }),
+  'air-security': n({ wear: ['slacks #1b202b', 'police-shirt *'], shoes: 'ankle-boots #17181b', props: ['duty-belt #17181b', 'radio #17181b', 'name-tag #e8e8e4'] }),
+  'air-officer': n({ wear: ['slacks #1b202b', 'police-shirt *'], shoes: 'derby #17181b', props: ['name-tag #d9c07a'] }),
+  'air-patrol': n({ wear: ['cargo #20242c', 'police-shirt #55738c', 'vest-tactical'], shoes: 'ankle-boots #17181b', props: ['duty-cap #1b202b', 'duty-belt #17181b', 'radio #17181b'] }),
+  'air-shop': n({ wear: ['slacks #1f2126', 'blouse #f3f1ec', 'blazer *'], shoes: 'flats #1c1d20', props: ['name-tag #d9c07a'] }, { wear: ['slacks #1f2126', 'shirt-tie #f3f1ec', 'blazer *'], shoes: 'derby #1c1d20', props: ['name-tag #d9c07a'] }),
+  'air-clean': n({ wear: ['slacks #3b4a55', 'shirt-short *'], shoes: 'sneakers #e3e3df', props: ['apron #3b4a55', 'cap #3b4a55'] }),
+  'air-crew': n({ wear: ['skirt-knee #26304a', 'blouse #f3f1ec', 'blazer #26304a'], shoes: 'pumps #1c1d20', props: ['neckerchief #7fb3c9', 'name-tag #d9c07a'] }, { wear: ['slacks #1d2333', 'shirt-tie #f3f1ec', 'blazer #1d2333'], shoes: 'derby #1c1d20', props: ['duty-cap #1d2333', 'name-tag #d9c07a'] }),
+};
 const SLIPPERS = ['#8a8d90', '#4a5568', '#b8a78e', '#5f5148'];
 const indoors = () => { const a = air(); return a.season === 'w' ? { season: 'm', temp: 16 } : { ...a, wet: false }; };
 export function dressFor(a) {
   if (!a.duty) return { ...(a.inside ? indoors() : air()), job: a.arch?.split('-')[1] };          // coats come off indoors
   const c = a.avatar?.colors?.top || '#3f4a55', white = WHITE.test(a.duty), chest = [['name']]; if (!white && APRON.test(a.duty)) chest.unshift(['apron', c]);
   if (a.duty === true) return { gear: { chest }, dye: { top: c, legs: '#23262d', feet: '#1c1d20' } };          // airports: a uniform shirt in the colour of the desk
+  const suit = AIRPORT[a.duty], set = suit && (a.avatar?.body === 'm' && suit.m || suit.f); if (set) return { gear: { outfit: { ...set, wear: set.wear.map(w => w.replace('*', c)) } } };
   const wear = CLOTHES[a.duty]; if (wear) return { gear: { chest, wear }, dye: { legs: a.duty === 'nurse' ? '#a8c4cc' : '#2b2d32', feet: a.duty === 'nurse' ? '#ecebe6' : '#1c1d20' } };
   return { gear: { chest, sleeve: white ? '#f1f1ee' : '#e9e6df' }, dye: { top: '#e9e6df', legs: '#2b2d32', feet: '#1c1d20' } };
 }

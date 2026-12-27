@@ -281,17 +281,20 @@ export function hubs(field, api) {
   const SHUTTING = 12;
 
   // ---- people ----
+  const ROUND = { 5: 'air-crew', 6: 'air-crew', 7: 'air-patrol' }; // who else walks here than travellers
+  const q0 = r => r.duty; // somebody at work is kept a little longer than a traveller
   function people(dt) {
-    const v = api.view(on), out = []; v.records ||= v.people.map((q, i) => { const [x, z] = on.world(q.d, q.k); return { id: `airport/${field.code}/${on.t.label}/${i}`, x, z, y: field.y + q.y, yaw: on.t.ry + q.yaw, age: q.age, sex: q.sex, col: q.col, duty: q.duty, mode: q.mode, seatHeight: q.seatHeight, q }; });
-    const far = []; for (const r of v.records) { if (abs(r.q.y - y) > 2) continue; const l = hypot(r.q.d - d, r.q.k - k); if (l < 60 && l > .7) far.push([l, r]); } far.sort((a, b) => a[0] - b[0]); for (const [, r] of far.slice(0, 34)) out.push(r);
+    const v = api.view(on), out = []; v.records ||= v.people.map((q, i) => { const [x, z] = on.world(q.d, q.k); return { id: `airport/${field.code}/${on.t.label}/${i}`, x, z, y: field.y + q.y, yaw: on.t.ry + q.yaw, age: q.age, sex: q.sex, col: q.col, duty: q.duty, mode: q.mode, seatHeight: q.seatHeight, task: q.task, taskY: q.taskY, q }; });
+    const far = []; for (const r of v.records) { if (abs(r.q.y - y) > 2) continue; const l = hypot(r.q.d - d, r.q.k - k); if (l < 60 && l > .7) far.push([q0(r) ? l * .7 : l, r]); } far.sort((a, b) => a[0] - b[0]); for (const [, r] of far.slice(0, 34)) out.push(r);
     // Travellers on the move: each follows the cells of the net and turns only where it must.
     if (v.way) {
-      walkers ||= Array.from({ length: 9 }, (_, i) => ({ i, r: { id: `airport/${field.code}/${on.t.label}/w${i}`, x: 0, z: 0, y: 0, yaw: 0, age: 20 + i * 7 % 50, sex: i % 2 ? '여자' : '남자', col: null, duty: false, mode: 'walk' }, c: null, a: 0 }));
+      walkers ||= Array.from({ length: 9 }, (_, i) => ({ i, r: { id: `airport/${field.code}/${on.t.label}/w${i}`, x: 0, z: 0, y: 0, yaw: 0, age: 20 + i * 7 % 50, sex: i % 2 ? '여자' : '남자', col: null, duty: ROUND[i] || false, mode: 'walk' }, c: null, a: 0 }));
       for (const w of walkers) {
-        if (!w.c || hypot(w.d - d, w.k - k) > 70 || abs(w.y - y) > 2) { const near = v.way.cells.filter(c => c.i != null && c.near.length > 5 && abs(c.y - y) < 1 && hypot(c.d - d, c.k - k) < 55 && hypot(c.d - d, c.k - k) > 14); if (!near.length) { w.c = null; continue; } w.c = near[(w.i * 97 + floor(now() * 7)) % near.length]; w.d = w.c.d; w.k = w.c.k; w.y = w.c.y; w.a = w.i * 2.4; w.to = w.c; }
-        const L = hypot(w.to.d - w.d, w.to.k - w.k); if (L < .3) { let best = null, score = -2; for (const [c, len] of w.to.near) { const s = ((c.d - w.to.d) * sin(w.a) + (c.k - w.to.k) * cos(w.a)) / len + sin(c.d * 1.3 + c.k + w.i) * .12 + (c.near.length > 6 ? .2 : 0); if (s > score) { score = s; best = c; } } if (!best) { w.c = null; continue; } w.a = atan2(best.d - w.to.d, best.k - w.to.k) * 1; w.to = best; }
+        if (!w.c || hypot(w.d - d, w.k - k) > 70 || abs(w.y - y) > 2) { const near = v.way.cells.filter(c => c.i != null && c.near.length > 5 && abs(c.y - y) < 1 && hypot(c.d - d, c.k - k) < 55 && hypot(c.d - d, c.k - k) > 14); if (!near.length) { w.c = null; v.pull(w.i); continue; } w.c = near[(w.i * 97 + floor(now() * 7)) % near.length]; w.d = w.c.d; w.k = w.c.k; w.y = w.c.y; w.a = w.i * 2.4; w.to = w.c; }
+        const L = hypot(w.to.d - w.d, w.to.k - w.k); if (L < .3) { let best = null, score = -2; for (const [c, len] of w.to.near) { const s = ((c.d - w.to.d) * sin(w.a) + (c.k - w.to.k) * cos(w.a)) / len + sin(c.d * 1.3 + c.k + w.i) * .12 + (c.near.length > 6 ? .2 : 0); if (s > score) { score = s; best = c; } } if (!best) { w.c = null; v.pull(w.i); continue; } w.a = atan2(best.d - w.to.d, best.k - w.to.k) * 1; w.to = best; }
         else { const s = min(L, dt * 1.15); w.d += (w.to.d - w.d) / L * s; w.k += (w.to.k - w.k) / L * s; }
         const [x, z] = on.world(w.d, w.k), t = w.a - (w.r.yaw - on.t.ry), r = w.r; r.x = x; r.z = z; r.y = field.y + w.y; r.yaw += atan2(sin(t), cos(t)) * min(1, dt * 5); out.push(r);
+        if (w.i % 4 !== 1 && (!r.duty || r.duty === 'air-crew')) { const g = r.yaw - on.t.ry; v.pull(w.i, w.d - sin(g) * .46 + cos(g) * -.3, w.k - cos(g) * .46 + sin(g) * .3, w.y, g); }
       }
     }
     return out;
