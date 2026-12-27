@@ -6,18 +6,25 @@ import { goodOf, wearable } from '../people/goods.js';
 import { standsOf, queueOf, tillOf, blocked } from './shop-floor.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, floor, random, PI } = Math, ang = a => atan2(sin(a), cos(a)), rnd = (a, b) => a + random() * (b - a);
-export const CREW = new Set(['conv', 'pharm', 'bakery', 'book', 'flower', 'cafe']); // rooms whose customers come to the counter on their own feet
-const CHORES = { conv: ['shelve', 'text', 'wipe', 'till', ''], cafe: ['brew', 'wipe', 'brew', 'till', ''], bakery: ['shelve', 'wipe', 'till', ''], pharm: ['shelve', 'till', 'text', ''], book: ['shelve', 'till', 'text', ''], flower: ['shelve', 'wipe', ''], rest: ['till', 'wipe', 'text', ''] };
+export const CREW = new Set(['conv', 'pharm', 'bakery', 'book', 'flower', 'cafe', 'ski']); // rooms whose customers come to the counter on their own feet
+const CHORES = { conv: ['shelve', 'text', 'wipe', 'till', ''], cafe: ['brew', 'wipe', 'brew', 'till', ''], ski: ['wipe', 'till', 'brew', ''], bakery: ['shelve', 'wipe', 'till', ''], pharm: ['shelve', 'till', 'text', ''], book: ['shelve', 'till', 'text', ''], flower: ['shelve', 'wipe', ''], rest: ['till', 'wipe', 'text', ''] };
 const NOD = 1.1, ROUND = [0, .9, -.9, 1.6, -1.6];
+
+// What a guest of a ski house does, one desk after the other, and how many of ten do it (estimates): a lift pass and gear, the gear back,
+// something out of a locker, a hot drink from the food court.
+const VISITS = [[3, 'ticket', 'form', 'gear'], [1, 'ticket'], [1, 'form', 'gear'], [2, 'back'], [1, 'locker'], [2, 'food']];
+const visit = () => { let r = random() * 10; for (const [n, ...list] of VISITS) if ((r -= n) < 0) return list; return ['food']; };
+const SKIS = ['#c8352c', '#2f62b8', '#e8e8e4'], hired = () => (random() < .62 ? { id: 'skis', colour: SKIS[floor(random() * 3)], grip: 'cup' } : { id: 'snowboard', colour: ['#2c8f86', '#7d3f8c', '#e0a030'][floor(random() * 3)], grip: 'cup' });
 
 const ME = { me: true, slot: null }; // the player's place in the line, see join
 
 export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, occ, low, inDoor, say }) {
-  const F = tillOf(room), shops = CREW.has(kind), stands = shops && kind !== 'cafe' ? standsOf(room) : [], line = shops ? queueOf(room, 5) : [], Q = [], cap = kind === 'cafe' ? (low ? 2 : 3) : low ? 4 : 7;
+  const cup = kind === 'cafe' || kind === 'ski'; // served as an order that is made and handed over
+  const F = tillOf(room), shops = CREW.has(kind), stands = shops && kind !== 'cafe' ? standsOf(room) : [], line = shops ? queueOf(room, 5) : [], Q = [], cap = kind === 'ski' ? (low ? 4 : 9) : kind === 'cafe' ? (low ? 2 : 3) : low ? 4 : 7;
   const keeper = F?.clerk && P.filter(p => p.role === 'staff').sort((a, b) => hypot(a.x - F.clerk.x, a.z - F.clerk.z) - hypot(b.x - F.clerk.x, b.z - F.clerk.z))[0] || null;
   const world = (x, y, z) => ({ x: O.x + x, y: O.y + y, z: O.z + z }), wares = (J.shelf?.[kind] || []).flatMap(s => s[1].map(r => r[0]));
   const machine = room.machine || (kind === 'cafe' && F ? { x: F.post[0] - F.r[0] * 1.9, z: F.post[1] - F.r[1] * 1.9, yaw: F.yaw + PI, y: 1.12 } : null);
-  let clock = 0, serving = null, chore = { k: '', t: 2, side: 0 }, arrive = rnd(3, 8), aim = 0, aimT = 0, met = false, hello = -99, brewing = 0, player = { x: 0, z: 0, till: false }, shown = null;
+  let clock = 0, serving = null, chore = { k: '', t: 2, side: 0 }, arrive = rnd(3, 8), helping = null, aim = 0, aimT = 0, met = false, hello = -99, brewing = 0, player = { x: 0, z: 0, till: false }, shown = null;
   const crew = {
     F, keeper, stands, line, cmd: null, stop: false, hurry: false,       // cmd: what till.js wants { to, look: [x, z], yaw, task, handAt, scanAt }
     get busy() { return !!serving; }, get waiting() { return Q.length; },
@@ -25,6 +32,8 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
     join() { if (player.till || !Q.length || Q.includes(ME)) return false; ME.slot = null; Q.push(ME); return true; }, quit() { const i = Q.indexOf(ME); if (i >= 0) Q.splice(i, 1); },
     get ahead() { return max(0, Q.indexOf(ME)); }, get spot() { return line[min(line.length - 1, crew.ahead)]; }, onCounter: null,      // onCounter(good or null): draws what a customer has put on the counter
     say: (text, sec) => keeper && say(keeper, text, sec),
+    // The clerk of the desk nearest to the player works for them a moment and hands something over
+    assist(x, z) { const o = P.filter(p => p !== keeper && p.role?.startsWith('ski-') && p.role !== 'ski-guide').sort((a, b) => hypot(a.x - x, a.z - z) - hypot(b.x - x, b.z - z))[0]; if (o) { o.talkT = 3; helping = { o, t: 0, x, z }; } },
     brew(sec) { brewing = sec; }, get brewing() { return brewing; }, update, extra, shoppers: () => P.filter(p => p.shop),
   };
 
@@ -59,7 +68,7 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
   function serve(dt) {
     const s = serving, c = s.p, p = keeper, t = s.t += crew.hurry ? dt * 3 : dt; walk(p, F.post[0], F.post[1], dt, 1.4); turn(p, atan2(c.x - p.x, c.z - p.z), dt); p.look = [c.x, c.z]; c.task = null;
     const give = s.give ||= world(...lift(F.give, .12)), scan = s.scan ||= world(...lift(F.scan, .12)), pay = s.pay ||= world(...lift(F.screen, .16));
-    if (kind === 'cafe') {
+    if (cup) {
       if (t < 2.2) p.task = 'till'; if (t > 1.2 && t < 2.4) { c.task = 'hand'; c.handAt = pay; }
       if (t > 2.6) { done(c); brewing = max(brewing, 6); c.st = 'wait'; const off = aside(c); go(c, off[0], off[1], () => { c.face = F.yaw; c.wait = 7; c.after = () => { c.goods = { id: random() < .6 ? 'cup-iced' : 'cup', grip: 'cup' }; leave(c); }; }); }
       return;
@@ -80,13 +89,33 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
 
   // ---- in front of it
   function leave(p) { p.off = null; p.st = 'out'; p.face = null; p.spot = null; go(p, inDoor[0], inDoor[1], () => { p.gone = true; }); }
+  // to the next desk of their round; a desk with nobody free is waited for, unless the door would be blocked
+  function onward(p) {
+    const what = p.round.shift(); if (!what) return leave(p);
+    if (what === 'food') { p.round = null; return next(p); }
+    const free = stands.filter(s => s.what === what && !s.who && hypot(s.x - player.x, s.z - player.z) > .9), s = free[floor(random() * free.length)];
+    if (!s) { if (hypot(p.x - inDoor[0], p.z - inDoor[1]) > 1.5) p.round.unshift(what); p.wait = 1.5; p.after = () => onward(p); return; }
+    s.who = p; p.st = 'browse'; p.face = p.spot = null; go(p, s.x, s.z, () => atDesk(p, s));
+  }
+  // The clerk across the counter types, then gear goes over it one way or the other.
+  function atDesk(p, s) {
+    p.st = s.what === 'ticket' ? 'pay' : 'browse'; p.face = s.yaw; p.spot = [s.x, s.z];
+    const clerk = s.what === 'form' || s.what === 'locker' ? null : P.filter(o => o.role?.startsWith('ski-') && o.role !== 'ski-guide').sort((a, b) => hypot(a.x - s.x, a.z - s.z) - hypot(b.x - s.x, b.z - s.z))[0], at = world(...s.at);
+    const busy = t => { if (clerk) clerk.task = t; }, reach = on => { p.task = on ? 'hand' : null; p.handAt = on ? at : null; };
+    busy('till'); reach(!clerk); p.wait = rnd(4, 8);
+    p.after = () => {
+      reach(true); if (clerk) { clerk.task = 'hand'; clerk.handAt = at; } p.wait = .9;
+      p.after = () => { reach(false); busy(null); if (clerk) clerk.handAt = null; if (s.what === 'gear') p.goods = hired(); if (s.what === 'back') p.goods = null; p.wait = .5; p.after = () => { s.who = null; onward(p); }; };
+    };
+  }
   function next(p) {
+    if (p.round) return onward(p);
     if (p.picks > 0 && stands.length) {
       const free = stands.filter(s => !s.who && hypot(s.x - player.x, s.z - player.z) > .9), s = free[floor(random() * free.length)];
       if (!s) { p.wait = 1.5; p.after = () => next(p); return; }
       s.who = p; p.st = 'browse'; p.face = p.spot = null; go(p, s.x, s.z, () => look(p, s)); return;
     }
-    if (!p.goods && kind !== 'cafe') return leave(p);
+    if (!p.goods && !cup) return leave(p);
     if (Q.length >= line.length - 1) { p.wait = 2; p.after = () => next(p); return; }
     Q.push(p); p.st = 'queue'; p.slot = null;
   }
@@ -99,9 +128,11 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
     };
   }
   function enter(now) {
-    if (!now && (hypot(player.x - inDoor[0], player.z - inDoor[1]) < 1.3 || P.some(p => p.mode === 'stand' && hypot(p.x - inDoor[0], p.z - inDoor[1]) < .6))) return false; const c = pickCustomer(); if (c === false) return false; const at0 = now && kind === 'cafe' && line[Q.length + 1], s = now && stands.filter(s => !s.who)[0 | random() * stands.length], p = add(c, { x: (s || at0 || 0).x ?? inDoor[0], z: (s || at0 || 0).z ?? inDoor[1], yaw: (s || at0 || 0).yaw ?? PI, role: 'cust', st: 'browse', p: { shop: true, picks: kind === 'cafe' ? 0 : 1 + floor(random() * 2.4) } });
-    if (s) { s.who = p; look(p, s); } else if (at0) next(p); else { p.wait = .4; p.after = () => next(p); if (!now && !crew.cmd && !player.till && clock - hello > 9 && random() < .7) greet(p); } return true;
+    if (!now && (hypot(player.x - inDoor[0], player.z - inDoor[1]) < 1.3 || P.some(p => p.mode === 'stand' && hypot(p.x - inDoor[0], p.z - inDoor[1]) < .6))) return false; const c = pickCustomer(); if (c === false) return false; const round = kind === 'ski' ? visit() : null, at0 = now && cup && round?.[0] !== 'back' && (!round || random() < .4) && line[Q.length + 1], s = now && !round && stands.filter(s => !s.who)[0 | random() * stands.length], p = add(c, { x: (s || at0 || 0).x ?? inDoor[0], z: (s || at0 || 0).z ?? inDoor[1], yaw: (s || at0 || 0).yaw ?? PI, role: 'cust', st: 'browse', p: { shop: true, picks: cup ? 0 : 1 + floor(random() * 2.4), round } });
+    if (s) { s.who = p; look(p, s); } else if (at0) { p.round = null; next(p); } else if (now && round) start(p); else { if (round?.[0] === 'back') p.goods = hired(); p.wait = .4; p.after = () => next(p); if (!now && !crew.cmd && !player.till && clock - hello > 9 && random() < .7) greet(p); } return true;
   }
+  // already on their round when the player comes in: at the first desk that is free
+  function start(p) { const s = stands.find(s => !s.who && s.what === p.round[0]); if (!s) return onward(p); p.round.shift(); s.who = p; p.x = s.x; p.z = s.z; p.yaw = s.yaw; if (s.what === 'back') p.goods = hired(); atDesk(p, s); p.wait *= random(); }
   function greet() { hello = clock; keeper.cue = null; say(keeper, tr(T.hello), 1.7); keeper.nodAt = clock; }
   function customers(dt) {
     if ((aimT -= dt) <= 0) { aimT = 25; aim = min(cap, Math.round(occ() * cap * rnd(.8, 1.4))); }
@@ -132,7 +163,7 @@ export function createCrew({ room, kind, O, P, J, T, tr, add, go, pickCustomer, 
   }
 
   function update(dt, lx, lz) {
-    clock += dt; player.x = lx; player.z = lz; if (!keeper) return chatter(dt);
+    clock += dt; player.x = lx; player.z = lz; if (helping) { const h = helping, o = h.o; h.t += dt; o.task = h.t < 1.6 ? 'till' : h.t < 2.8 ? 'hand' : null; o.handAt = h.t < 1.6 || h.t >= 2.8 ? null : world((o.x + h.x) / 2, F.y + .12, (o.z + h.z) / 2); if (h.t >= 2.8) helping = null; } if (!keeper) return chatter(dt);
     if (!met && clock > .45) { met = true; if ((shops || kind === 'rest') && !(keeper.talkT > 0)) greet(); }
     if (shops) customers(dt); work(dt); for (const p of P) if (p !== keeper) { p.go = false; if (!p.pts && !(p.wait > 0)) p.look = null; room_(p, dt); if (p.shop && p.mode === 'stand' && p.face != null) turn(p, p.face, dt, 6); } chatter(dt);
   }

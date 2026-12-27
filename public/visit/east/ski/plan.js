@@ -200,7 +200,7 @@ export function classes(runs, n = 2) {
 /** Doors of the ski houses: [lat, lon, outward x, outward z]. Nothing that stands beside the runs is put within `reach` metres of the place before one */
 export const DOORS = {
   yongpyong: [[37.644348, 128.67978, .857, .514]], phoenix: [[37.583105, 128.326216, .296, .957]], vivaldi: [[37.64469, 127.681819, .765, .644]], high1: [[37.207877, 128.82556, -.268, .963]],
-  muju: [[35.889007, 127.744933, .132, .991], [35.890732, 127.737055, 0, 1]], edenvalley: [[35.428922, 128.984004, .067, .998]], konjiam: [[37.33715, 127.293034, -.966, -.258]], elysian: [[37.819834, 127.589951, -.999, -.033]],
+  muju: [[35.889007, 127.744933, .132, .991], [35.890732, 127.737116, 0, 1]], edenvalley: [[35.428922, 128.984004, .067, .998]], konjiam: [[37.33715, 127.293034, -.966, -.258]], elysian: [[37.819834, 127.589951, -.999, -.033]],
   jisan: [[37.216889, 127.343566, .776, .63]], oakvalley: [[37.407651, 127.809134, -.406, .914]], alpensia: [[37.656121, 128.67366, -.067, .998]], wellihilli: [[37.490241, 128.249036, -.441, .898]],
 };
 export const clearOf = (list, doors, reach = 5) => list.filter(o => !doors.some(d => hypot(o.x - d.x, o.z - d.z) < reach));

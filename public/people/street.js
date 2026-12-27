@@ -28,10 +28,18 @@ const n = (f, m) => ({ f, m }), AIRPORT = {
   'air-shop': n({ wear: ['slacks #1f2126', 'blouse #f3f1ec', 'blazer *'], shoes: 'flats #1c1d20', props: ['name-tag #d9c07a'] }, { wear: ['slacks #1f2126', 'shirt-tie #f3f1ec', 'blazer *'], shoes: 'derby #1c1d20', props: ['name-tag #d9c07a'] }),
   'air-clean': n({ wear: ['slacks #3b4a55', 'shirt-short *'], shoes: 'sneakers #e3e3df', props: ['apron #3b4a55', 'cap #3b4a55'] }),
   'air-crew': n({ wear: ['skirt-knee #26304a', 'blouse #f3f1ec', 'blazer #26304a'], shoes: 'pumps #1c1d20', props: ['neckerchief #7fb3c9', 'name-tag #d9c07a'] }, { wear: ['slacks #1d2333', 'shirt-tie #f3f1ec', 'blazer #1d2333'], shoes: 'derby #1c1d20', props: ['duty-cap #1d2333', 'name-tag #d9c07a'] }),
+  // a ski house: the ticket desk in fleece, rental and guides in the jacket of the resort. Every resort has its own; this is a plain one (estimate)
+  'ski-desk': n({ wear: ['slacks #23262d', 'shirt #f3f1ec', 'fleece *'], shoes: 'sneakers #2a2c30', props: ['name-tag #f0f0ec'] }),
+  'ski-rent': n({ wear: ['cargo #24272d', 'sweater #d9d8d3', 'puffer-light *'], shoes: 'winter-boots #24262a', props: ['name-tag #f0f0ec'] }),
+  'ski-guide': n({ wear: ['cargo #24272d', 'sweater #d9d8d3', 'puffer *'], shoes: 'winter-boots #24262a', props: ['name-tag #f0f0ec', 'radio #17181b'] }),
 };
+// Guests of a ski house keep their snow clothes on indoors: a padded jacket, wide trousers, boots. Colours are a guess at an ordinary day.
+const SNOW = { over: ['#26292e', '#d9d7d0', '#2c3a52', '#8f3a36', '#6d7378', '#3f6f8a', '#26292e', '#b98f45', '#4d6654', '#c9a0a6', '#5b5268'], legs: ['#22252b', '#2f3a4e', '#d8d6cf', '#4a4d52', '#5d5a44'] };
+const snowWear = id => { const q = seedOf('snow:' + id) >>> 0, at = (l, k) => l[(q >>> k) % l.length]; return { gear: { outfit: { wear: ['cargo ' + at(SNOW.legs, 3), 'sweater #cfcdc6', 'puffer ' + at(SNOW.over, 8)], shoes: 'winter-boots ' + at(['#2a2c30', '#e4e2dc', '#6b6f76'], 14), props: (q >>> 18) % 3 ? ['beanie ' + at(SNOW.over, 21)] : [] } } }; };
 const SLIPPERS = ['#8a8d90', '#4a5568', '#b8a78e', '#5f5148'];
 const indoors = () => { const a = air(); return a.season === 'w' ? { season: 'm', temp: 16 } : { ...a, wet: false }; };
 export function dressFor(a) {
+  if (!a.duty && a.sport === 'snow') return snowWear(a.npc?.uuid || a.id || '');
   if (!a.duty) return { ...(a.inside ? indoors() : air()), job: a.arch?.split('-')[1] };          // coats come off indoors
   const c = a.avatar?.colors?.top || '#3f4a55', white = WHITE.test(a.duty), chest = [['name']]; if (!white && APRON.test(a.duty)) chest.unshift(['apron', c]);
   if (a.duty === true) return { gear: { chest }, dye: { top: c, legs: '#23262d', feet: '#1c1d20' } };          // airports: a uniform shirt in the colour of the desk
