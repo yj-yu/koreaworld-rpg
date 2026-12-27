@@ -1042,6 +1042,10 @@ A [cart near Nampho](https://www.flickr.com/photos/zaruka/6178241796/) shows the
 
 Dan Chung's [2014 gallery](https://www.theguardian.com/world/gallery/2014/apr/22/inside-north-korea-in-pictures) shows a low bank, rectangular paving and floating greenery next to a game of janggi near the monument. A [wider view](https://commons.wikimedia.org/wiki/File:Monument_to_Party_Foundation_-_Pyongyang.jpg) shows the trimmed shrubs. The pond and three footpaths follow OpenStreetMap. Copernicus Sentinel-2 tile 51SYD (21 September 2025 and 14 May 2026, 10 m) shows the larger park. The exact spot in the photograph, water depth, bank height and planting are estimates.
 
+- 장기판은 같은 사진에 보이는 접힌 자국과 가장자리의 둥근 나무 말을 참고했다. 두 사람은 가공 인물이다. 갈색 웃옷의 가슴 주머니, 손목시계, 턱을 괸 자세를 옮겼다. [장기판과 차림](https://janggi.gg/en/wiki/board-and-setup)을 참고해 세로 아홉 줄과 가로 열 줄이 만나는 교차점에 말을 놓았다. 가려진 부분이 많아 대국 상황은 따로 구성했고 글자는 직접 그렸다.
+
+The folds, round wooden pieces, breast pockets, wristwatch and gestures draw on the same photograph. Both figures are fictional. The [board and starting layout](https://janggi.gg/en/wiki/board-and-setup) informed the nine files and ten ranks. The position is an original midgame because the photograph hides part of the board. The characters are drawn by hand in code.
+
 <a id="jeungak"></a>
 
 ### 증악시장 / Jeungak Market

@@ -29,6 +29,7 @@ import { createScenery as villageYards } from '../public/app-ext/north-rajin-yar
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
 import { createScenery as villageFences } from '../public/app-ext/north-jeungak-yards.js';
+import { createScenery as janggi } from '../public/app-ext/north-janggi.js';
 import { createScenery as pondWalk } from '../public/app-ext/north-pond-walk.js';
 import { sampleTri } from '../src/streamer.js';
 import { createScenery as oxCart } from '../public/app-ext/north-jeungak-cart.js';
@@ -141,6 +142,92 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // Played on a flexible mat beside the pond. Enforce the three
+  // footprints and the separation between the fingertip and the cannon.
+  {
+    const make=()=>janggi({T,scene,sites:[parkPond],collider});
+    const old=globalThis.matchMedia,motion={matches:false};
+    let view;
+    try{
+      globalThis.matchMedia=()=>motion;
+      view=make();await view.ready;
+    }finally{
+      if(old===undefined)delete globalThis.matchMedia;
+      else globalThis.matchMedia=old;
+    }
+    const {tris,bytes,getReleased}=measure(scene);
+    const table=scene.getObjectByName('KP Janggi by the pond');
+    const hand=scene.getObjectByName('KP Janggi pointing hand');
+    assert.equal(scene.children.length,2);
+    const {x,y,z}=table.position,c=Math.cos(-table.rotation.y),s=Math.sin(-table.rotation.y);
+    const worldAt=(u,v)=>({x:x+u*c-v*s,z:z+v*c+u*s});
+    const hit=(u,v)=>collider.push(worldAt(u,v),.38,y+.02);
+    assert.equal(collider.extra.length,base+3);
+    for(const u of [-.76,0,.76])assert.ok(hit(u,0));
+    for(const k of [-1,1]){
+      for(let t=-1.65;t<=1.65;t+=.084)assert.ok(!hit(t,k*1.08));
+      for(let t=-1.1;t<=1.1;t+=.084)assert.ok(!hit(k*1.65,t));
+    }
+    const g=hand.geometry,p=g.attributes.position;
+    assert.equal(g.morphAttributes.position.length,1);
+    const d=g.morphAttributes.position[0];
+    assert.equal(d.count,p.count);
+    assert.ok(d.array.every(Number.isFinite));
+    const cost=bytes+d.array.byteLength+Math.ceil(d.count/2048)*2048*16;
+    assert.ok(tris<20000&&cost<2000000);
+    const fingertip=t=>{
+      let gap=1;
+      for(let i=0;i<p.count;i++){
+        const x=p.getX(i)+d.getX(i)*t,z=p.getZ(i)+d.getZ(i)*t,y=p.getY(i)+d.getY(i)*t;
+        assert.ok(y>.036);
+        gap=Math.min(gap,Math.hypot(x+.14,z+.165,y-.034));
+      }
+      return gap;
+    };
+    const near=worldAt(2,1),weights=hand.morphTargetInfluences;
+    view.watch(12,near,0);
+    assert.equal(weights[0],1);
+    const gap=fingertip(weights[0]);
+    assert.ok(gap>.005&&gap<.023);
+    view.watch(12,near,2805);
+    assert.ok(fingertip(weights[0])>.11);
+    motion.matches=true;
+    view.watch(8,near,0);
+    const still=weights[0];
+    assert.ok(still>0&&still<1);
+    view.watch(8,near,2805);assert.equal(weights[0],still);
+    motion.matches=false;
+    view.watch(8,worldAt(60,0),0);assert.equal(weights[0],still);
+    view.watch(18,near);
+    assert.ok(!table.visible&&!hand.visible&&!hit(0,0));
+    assert.equal(collider.extra.length,base);
+    view.watch(8,table.position);assert.ok(!table.visible);
+    view.watch(8,near);assert.ok(table.visible&&hand.visible);
+    const game=globalThis.__game;
+    try{
+      for(const mode of ['rain','storm','snow']){
+        globalThis.__game={weather:{mode}};
+        view.watch(12,near);
+        assert.ok(!table.visible&&!hand.visible);
+        assert.equal(collider.extra.length,base);
+        globalThis.__game.weather.mode='clear';
+        view.watch(12,near);
+        assert.equal(collider.extra.length,base+3);
+      }
+    }finally{
+      if(game===undefined)delete globalThis.__game;
+      else globalThis.__game=game;
+    }
+    releaseOwned(view,table.geometry,g);
+    assert.equal(getReleased(),4);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const late=make();late.dispose();await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Pyongyang janggi,',tris,'triangles,',cost,'bytes, hands and hours');
+  }
+
   // The whole pond must be level, including the shared margin of the
   // next DEM tile. The three park paths stay open on either side.
   {

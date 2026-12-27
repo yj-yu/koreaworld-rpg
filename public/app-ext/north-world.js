@@ -1447,6 +1447,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
   const yardsByMarket=streetDisplays([jeungakMarket],'north-jeungak-yards.js',292);
+  const janggi=streetDisplays([parkPond],'north-janggi.js',132);
   const pondWalk=streetDisplays([parkPond],'north-pond-walk.js',234);
   const marketCart=streetDisplays([jeungakMarket],'north-jeungak-cart.js',173);
   const coveredMarket=streetDisplays([jeungakMarket],'north-jeungak-market.js',264);
@@ -1708,6 +1709,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(lakeside)work.push(lakeside);
     const nearMarket=yardsByMarket.refresh(x,z,collider);
     if(nearMarket)work.push(nearMarket);
+    const gameByPond=janggi.refresh(x,z,collider);
+    if(gameByPond)work.push(gameByPond);
     const nearPond=pondWalk.refresh(x,z,collider);
     if(nearPond)work.push(nearPond);
     const nearCart=marketCart.refresh(x,z,collider);
@@ -1889,6 +1892,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       track.release();
       lakeGarden.release();
       yardsByMarket.release();
+      janggi.release();
       pondWalk.release();
       marketCart.release();
       coveredMarket.release();
@@ -2015,6 +2019,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       saltCrew.current?.watch(pos,treeSeason,light);
       hotelSquare.current?.watch(treeSeason,light);
       bookWalk.current?.watch(treeSeason);
+      janggi.current?.watch(light,pos);
       pondWalk.current?.watch(treeSeason);
       parkGate.current?.watch(treeSeason);
       smallPlots.current?.watch(treeSeason);

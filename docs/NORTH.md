@@ -891,6 +891,10 @@ Face **Jeungak Market** and take the dirt track on the right. A driver sits with
 
 Search for **Pond by the Party Foundation Monument** in Pyongyang. Follow the paved bank between the two willows to the fork in the path. Look for duckweed at the foot of the wall in the growing season. Paver sizes, planting and depths are estimates.
 
+**물가의 장기판** • 오전 8시부터 오후 6시 전까지 비나 눈이 오지 않으면 연못가에서 두 사람이 장기를 둔다. 한 사람이 포를 가리키면 맞은편 사람은 손으로 턱을 괴고 판을 살핀다. 판 양쪽에는 잡은 말이 석 점씩 놓여 있다. 기기의 동작 줄이기 설정을 켜면 손이 멈춘다.
+
+**Janggi by the water** • Between 8 am and 6 pm in dry weather, look for two players on the paving. One points to a cannon while his opponent rests his chin on his hand. Each has captured three pieces. The gesture pauses with reduced motion enabled.
+
 [공원 사진과 산책로 위치 / Park photographs and mapped paths](NORTH_PHOTOS.md#pond-walk)
 
 ### 증악시장 / Jeungak Market

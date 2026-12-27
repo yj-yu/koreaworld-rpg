@@ -132,6 +132,10 @@ for (const f of walk('public/app-ext')) {
     const kit=await import('../public/app-ext/north-moorings.js');
     assert.equal(typeof kit.rod, 'function');
     assert.equal(typeof kit.ring, 'function');
+  } else if (f === 'public/app-ext/north-janggi.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-janggi-coats.js']);
+  } else if (f === 'public/app-ext/north-janggi-coats.js') {
+    assert.deepEqual(imps, ['./north-arm-poses.js', './north-moorings.js']);
   } else if (f === 'public/app-ext/north-jeungak-market.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-jeungak-stalls.js', './north-jeungak-vendors.js', './north-moorings.js']);
   } else if (f === 'public/app-ext/north-jeungak-vendors.js' || f === 'public/app-ext/north-jeungak-cart.js') {
