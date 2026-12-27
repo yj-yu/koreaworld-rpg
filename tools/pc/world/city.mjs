@@ -11,6 +11,8 @@ import { loadGlbGeometries } from '../../../src/glb-lite.js';
 import { wanted, lifeText } from '../../../src/traffic/street-life.js';
 import { FleetSpecs } from '../../../src/fleet/specs.js';
 import { SEOUL_DONGS, detectSeoulDistrictStrict } from '../../../src/districts.js';
+import { stepWalkPhase } from '../../../public/npc/core.js';
+import { crowdPerson, strideOf } from '../../../public/npc/walk-style.js';
 import { WORLD_STATIC } from '../../../scripts/lib/world-static.mjs';
 
 const root=pathToFileURL(realpathSync(new URL('../../../public/',import.meta.url))).href+'/';
@@ -31,8 +33,11 @@ export function roadInputs(manifest) {
 // Legacy NPC modules read menu hooks at startup. This adapter never accepts
 // events. Storage is memory-only and lasts exactly one temporary city.
 function menuHooks() {
+  // The shared vehicle wear module can also open a two-part status
+  // label on impact. Keep just its endpoints, never a document tree.
   const element=()=>({style:{},classList:{toggle(){},contains:()=>false,add(){},remove(){}},
-    appendChild(){},querySelector:element,remove(){},addEventListener(){},removeEventListener(){},blur(){}});
+    append(...nodes){this.firstChild=nodes[0];this.lastChild=nodes.at(-1);},
+    setAttribute(){},appendChild(){},querySelector:element,remove(){},addEventListener(){},removeEventListener(){},blur(){}});
   const { DataTexture,RGBAFormat,FloatType,NearestFilter,MeshDepthMaterial }=THREE;
   const hooks={
     document:{ body:element(),createElement:element,getElementById:()=>element(),baseURI:root,activeElement:null },
@@ -52,6 +57,32 @@ function menuHooks() {
   };
 }
 
+// Bind the street manager's renderer socket to the existing citizen pack.
+// Pavement paths, density, clock, distance travelled, handoffs and visibility
+// come from ambient-crowd.js. Never start its WebGL stage in the Node host.
+export function streetCrowd(visible) {
+  const clear=()=>{visible.length=0;};
+  return async()=>({createWalkers:()=>({
+    person(_index,seed,arch) {
+      const {age,male}=crowdPerson(arch,seed);
+      return {arch,seed,m:{age,female:!male}};
+    },
+    phase(a,p,d,style,running) {
+      return stepWalkPhase(p,running?d*.6:d,a.arch,running?1:strideOf(style));
+    },
+    begin:clear,hide:clear,dispose:clear,
+    add(a,x,y,z,yaw,phase,gait,_style,opacity,view) {
+      if (!view.seen || !(opacity>0)) return;
+      // The baked pack has walk, run, idle and wave rows. Leave special
+      // gestures and held props to a renderer that has the relevant rig.
+      a.gaitMode=gait===1 || gait===2 || gait===-3 ? gait : 0;
+      a.x=x; a.y=y; a.z=z; a.yaw=yaw; a.p=phase; a.idlePhase=phase;
+      visible.push(a);
+    },
+    end(){},thing:()=>false,stats:()=>({seen:visible.length})
+  })});
+}
+
 export async function openCity(game,ground,scene,toast) {
   const {camera,st,env,manifest}=game;
   const {observerHeight:heightAt,coverAt,collider:coll,streamer}=ground;
@@ -68,6 +99,7 @@ export async function openCity(game,ground,scene,toast) {
       try { traffic?.dispose(); } finally {
         delete game.traffic;
         delete game.npc;
+        delete game.streetCrowd;
         undo?.();
       }
     }
@@ -81,8 +113,9 @@ export async function openCity(game,ground,scene,toast) {
     undo=menuHooks();
     const {createNpcManager}=await import('../../../public/npc/npc.js');
     camera.updateMatrixWorld();
+    game.streetCrowd=[];
     npc=game.npc=createNpcManager(scene,camera,detectSeoulDistrictStrict,manifest,
-      heightAt,coverAt,streamer,coll,st,env,game.weather,()=>false,toast);
+      heightAt,coverAt,streamer,coll,st,env,game.weather,()=>false,toast,streetCrowd(game.streetCrowd));
     await npc.readyPromise;
     function advance(dt) {
       traffic.update(dt,st.pos,st.car.pos,npc);

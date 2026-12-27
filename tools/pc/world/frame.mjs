@@ -60,6 +60,7 @@ export function worldFrame(g = globalThis.__game) {
   const people=isolated?[]:[g.npc?.active,g.npc?.crowd];
   const guests=secondary && globalThis.__koopScenes.guests;
   if (guests) people.push(guests);
+  if (!inside && !isolated && g.streetCrowd?.length) people.push(g.streetCrowd);
   for (const group of people) for (const a of group?.[Symbol.iterator] ? group : []) {
     if (!a || a.ab || (person?.uuid && a.npc?.uuid===person.uuid)) continue;
     // Keep the ordinary 48-row model key as the fallback. The optional
@@ -73,6 +74,9 @@ export function worldFrame(g = globalThis.__game) {
     // collision foot and the original route in the simulation untouched.
     const y=passenger || (a.buskLift>0 && Number.isFinite(a._gy)) ? a._gy : a.y;
     const k=actor(a, 'citizen', arch + '_' + row, a.x, y, a.z, a.yaw, a.spd, a.hs);
+    // Anonymous street silhouettes have no resident ID, conversation, or
+    // facial record. They follow the same world axes and baked pose rows.
+    if (group===g.streetCrowd) continue;
     if (k && row>=0 && row<48 && Number.isFinite(phase)) {
       street?.consider(a,k-1,camera.position,candidates,y);
       const p=(phase-Math.floor(phase))*(mode>0?16:4);

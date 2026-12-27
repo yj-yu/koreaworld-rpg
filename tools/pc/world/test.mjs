@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { worldFrame } from './frame.mjs';
+import { streetCrowd } from './city.mjs';
 import { control } from './control.mjs';
 import { encodeFrame, frameSize, actorSize, inputState, keys, publish } from './protocol.mjs';
 import { locate, manifest, targets, validTile } from './terrain.mjs';
@@ -58,6 +59,24 @@ for (const scale of [0,1.46,NaN,Infinity])
   assert.throws(()=>encodeFrame({...live,player:{...live.player,scale}},1,4),/height/);
 assert.equal(frame.actors.length,2);
 assert.equal(frame.actors[1][2],'kr-office-f_12');
+{
+  const visible=[],renderer=(await streetCrowd(visible)()).createWalkers();
+  const passer=renderer.person(0,125,'kr-youth-m');
+  const sample=()=>worldFrame({...game,streetCrowd:visible});
+  const step=renderer.phase(passer,.2,.3,0,false);
+  assert.ok(step>.2 && step<1);
+  renderer.begin();
+  renderer.add(passer,-7,2,3,0,step,1,0,1,{seen:false});
+  assert.equal(sample().actors.length,2);
+  renderer.add(passer,-7,2,3,0,.25,2,0,1,{seen:true});
+  const far=sample();
+  assert.equal(far.actors.length,3);
+  assert.equal(far.actors[2][2],'kr-youth-m_36');
+  assert.deepEqual(far.faces,frame.faces);
+  assert.equal(encodeFrame(far,1,3).length,frameSize+actorSize*3);
+  renderer.hide();
+  assert.equal(sample().actors.length,2);
+}
 const crossing = worldFrame({...game,npc:{active:[person],crowd:[person,{...person}]}});
 assert.equal(crossing.actors.length,3);
 assert.equal(crossing.actors[1][0],frame.actors[1][0]);

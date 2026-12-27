@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { openPhysics } from './physics.mjs';
+import { createWear } from '../../../public/traffic-ext/vehicle-wear.js';
+import { sense } from './mind-scene.mjs';
 import { profile } from './detail.mjs';
 import { mindChannel } from './mind-channel.mjs';
 import { origin } from './player.mjs';
@@ -77,6 +79,13 @@ const onStep=npc.update;
 npc.update=function(...args){onStep.apply(this,args);sample();};
 const start=performance.now();
 try {
+  // A contact displays a temporary wear label in the browser. Exercise
+  // the same callback with the native host's menu hooks and an isolated prop.
+  const wear=createWear();
+  const {x,y,z}=play.st.pos;
+  assert.ok(wear.collide({id:'sample',craft:'airliner',x,y,z:z-30,fx:0,fz:1},4)>0);
+  wear.tick(1/60);
+  wear.tick(1/60);
   const limit=crossings?360:40;
   for (let i=1;i<=limit;i++) {
     const frame=await play.step(30);
@@ -104,9 +113,24 @@ try {
     // Let pending capacity and walkway jobs resolve between frames.
     await delay(4);
     if (batchReady() && (!crossings || lit>=2)) break;
+    // A landmark's closest road can face an empty park. Approach a real
+    // resident on foot before sampling. Keep the manager's 160 m limit.
+    if (minds && launch.faceLandmark && !crossings && !sense(1)?.people.length) {
+      const p=play.st.pos;
+      const distance=a=>Math.hypot(p.x-a.x,p.z-a.z);
+      const next=[...npc.active,...npc.crowd].filter(a=>a.npc && !a.ab).sort((a,b)=>distance(a)-distance(b))[0];
+      if (next && distance(next)>160) {
+        play.look((play.st.camYaw-Math.atan2(p.x-next.x,p.z-next.z))/.004,0);
+        play.keys.add('KeyW');
+        play.keys.add('ShiftLeft');
+      }
+    }
   }
   function batchReady() {
-    return maxTiles>=1 && moving.citizen.size>0 && moving.traffic.size>0 && poses>0;
+    // The anonymous, distant crowd may start walking before the first
+    // resident schedule arrives. Exercise both layers on PC profiles.
+    return maxTiles>=1 && moving.citizen.size>0 && moving.traffic.size>0 && poses>0 &&
+      (!minds || sense(1)?.people.length>0);
   }
   const frame=play.frame();
   if (minds) {
