@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3405,
-  "layer2Assets": 3300,
+  "totalAssets": 3407,
+  "layer2Assets": 3302,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -40898,6 +40898,35 @@
       ]
     },
     {
+      "path": "models/heroes/jongno-tapgol.glb",
+      "watermarkId": "models/heroes/jongno-tapgol.glb",
+      "sha256": "8ed371f7e457bf375df8088df3db5f27610f01ea7bff87c16fe21d08ea9a46d1",
+      "bytes": 167388,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 0,
+      "geomBits": 1467,
+      "matchedBits": 1304,
+      "matchRate": 0.888889,
+      "zScore": 29.79,
+      "tris": 1986,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0033333333333333335,
+            0.0033333333333333335,
+            0.0033333333333333335
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/jongno-tower.glb",
       "watermarkId": "models/heroes/jongno-tower.glb",
       "sha256": "4a25bbb039ceadf24f810bcb758128592291bbb6d19710a4c594b35e959f0311",
@@ -40946,6 +40975,35 @@
             0.11999893188476562,
             68.41353857517242,
             -0.0064754486083984375
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/jongno-yanggwan.glb",
+      "watermarkId": "models/heroes/jongno-yanggwan.glb",
+      "sha256": "07316677df3902016d3996a9f8159adf66e4b8252242ff42d7e31e6dac59ea3d",
+      "bytes": 256460,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 589,
+      "matchedBits": 527,
+      "matchRate": 0.894737,
+      "zScore": 19.16,
+      "tris": 5084,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0033333333333333335,
+            0.0033333333333333335,
+            0.0033333333333333335
+          ],
+          "t": [
+            0,
+            0,
+            0
           ]
         }
       ]
