@@ -19,24 +19,26 @@ export const bays = () => STRETCHES.flatMap(([a, b]) => { const n = Math.round((
 function builder() {
   const o = { P: [], N: [], C: [], U: [], I: [] };
   const quad = (p, n, c, uv) => { const s = o.P.length / 3; p.forEach((q, i) => { o.P.push(...q); o.N.push(...(Array.isArray(n[0]) ? n[i] : n)); o.C.push(...c); o.U.push(...(Array.isArray(uv?.[0]) ? uv[i] : uv || PLAIN)); }); o.I.push(s, s + 1, s + 2, s, s + 2, s + 3); };
-  const box = (x, y, z, w, h, d, c, uv) => {
+  // ends: 2 = top and bottom, 1 = top only, 0 = neither (a post under a roof)
+  const box = (x, y, z, w, h, d, c, uv, ends = 1) => {
     const [a, b, e, f, k, t] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2, y, y + h];
     quad([[a, k, f], [b, k, f], [b, t, f], [a, t, f]], [0, 0, 1], c, uv); quad([[b, k, e], [a, k, e], [a, t, e], [b, t, e]], [0, 0, -1], c, uv);
     quad([[b, k, f], [b, k, e], [b, t, e], [b, t, f]], [1, 0, 0], c, uv); quad([[a, k, e], [a, k, f], [a, t, f], [a, t, e]], [-1, 0, 0], c, uv);
-    quad([[a, t, f], [b, t, f], [b, t, e], [a, t, e]], [0, 1, 0], c, uv); quad([[a, k, e], [b, k, e], [b, k, f], [a, k, f]], [0, -1, 0], c, uv);
+    if (ends) quad([[a, t, f], [b, t, f], [b, t, e], [a, t, e]], [0, 1, 0], c, uv);
+    if (ends > 1) quad([[a, k, e], [b, k, e], [b, k, f], [a, k, f]], [0, -1, 0], c, uv);
   };
-  // flat bar in the plane z = const from one point to another, both given as x, y
-  const bar = (x0, y0, x1, y1, z, w, d, c, uv) => {
+  // flat bar in the plane z = const from one point to another, both given as x, y. Without closed its two ends stay open
+  const bar = (x0, y0, x1, y1, z, w, d, c, uv, closed) => {
     const l = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / l * w / 2, ny = (x1 - x0) / l * w / 2, q = [[x0 + nx, y0 + ny], [x0 - nx, y0 - ny], [x1 - nx, y1 - ny], [x1 + nx, y1 + ny]], at = (i, s) => [...q[i], z + s * d / 2];
     quad([at(0, 1), at(1, 1), at(2, 1), at(3, 1)], [0, 0, 1], c, uv); quad([at(3, -1), at(2, -1), at(1, -1), at(0, -1)], [0, 0, -1], c, uv);
-    for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0]]) { const mx = (q[i][0] + q[j][0]) / 2 - (x0 + x1) / 2, my = (q[i][1] + q[j][1]) / 2 - (y0 + y1) / 2, m = Math.hypot(mx, my); quad([at(j, 1), at(i, 1), at(i, -1), at(j, -1)], [mx / m, my / m, 0], c, uv); }
+    for (const [i, j] of closed ? [[0, 1], [1, 2], [2, 3], [3, 0]] : [[1, 2], [3, 0]]) { const mx = (q[i][0] + q[j][0]) / 2 - (x0 + x1) / 2, my = (q[i][1] + q[j][1]) / 2 - (y0 + y1) / 2, m = Math.hypot(mx, my); quad([at(j, 1), at(i, 1), at(i, -1), at(j, -1)], [mx / m, my / m, 0], c, uv); }
   };
   return { o, quad, box, bar };
 }
 
 /** the canopy and its stalls. ground(x, z) -> height, free(x, z, r) -> nothing stands there. Returns the mesh arrays and solids */
 export function canopy({ o, quad, box, bar }, ground, free) {
-  const solids = [], SEG = 6, arc = t => [LINE - HALF - .3 + t * (2 * HALF + .6), 2.75 + .62 * Math.sin(Math.PI * (.12 + .76 * t))];
+  const solids = [], SEG = 5, arc = t => [LINE - HALF - .3 + t * (2 * HALF + .6), 2.75 + .62 * Math.sin(Math.PI * (.12 + .76 * t))];
   let built = 0, end = null;
   // name board over each end of the canopy, s = -1 north, 1 south
   const board = (s, z, len, y) => {
@@ -50,20 +52,20 @@ export function canopy({ o, quad, box, bar }, ground, free) {
     for (const e of [-1, 1]) {
       if (e > 0 && !last) continue; // the next bay has this frame
       const ez = z + e * len / 2;
-      for (const s of [-1, 1]) { box(LINE + s * HALF, y - .3, ez, .12, 3.2, .12, STEEL); box(LINE + s * HALF, y, ez, .26, .06, .26, STEEL); }
+      for (const s of [-1, 1]) box(LINE + s * HALF, y - .3, ez, .12, 3.2, .12, STEEL, PLAIN, 0);
       for (let i = 0; i < SEG; i++) { const [a, b] = arc(i / SEG), [c, d] = arc((i + 1) / SEG); bar(a, y + b, c, y + d, ez, .11, .08, STEEL); }
     }
     for (let i = 0; i < SEG; i++) {
       const [a, b] = arc(i / SEG), [c, d] = arc((i + 1) / SEG), l = Math.hypot(c - a, d - b), n = [-(d - b) / l, (c - a) / l, 0], z0 = z - len / 2, z1 = z + len / 2, p = [[a, y + b + .06, z1], [c, y + d + .06, z1], [c, y + d + .06, z0], [a, y + b + .06, z0]];
       quad(p, n, GLASS); quad([...p].reverse().map(([u, v, w]) => [u, v - .02, w]), n.map(v => -v), GLASS);
     }
-    for (const t of [0, .5, 1]) { const [a, b] = arc(t); box(a, y + b - .02, z, .07, .1, len, STEEL); }
+    for (const t of [0, .5, 1]) { const [a, b] = arc(t); box(a, y + b - .02, z, .07, .1, len, STEEL, PLAIN, 0); }
     end = [z, len, y]; if (built === 1) board(-1, ...end);
     // a stall in every bay: cart, counter, canvas roof on four posts
     const w = 1.5, d = Math.min(2.5, len - 1);
     box(LINE, y + .1, z, w, .82, d, ORANGE); box(LINE, y, z, w - .2, .1, d - .2, STEEL); box(LINE, y + .92, z, w + .16, .05, d + .1, METAL);
-    for (const a of [-1, 1]) for (const b of [-1, 1]) box(LINE + a * (w / 2 - .05), y + .97, z + b * (d / 2 - .05), .04, 1.1, .04, METAL);
-    box(LINE, y + 2.05, z, w + .5, .06, d + .3, CANVAS); for (const a of [-1, 1]) box(LINE + a * (w / 2 + .24), y + 1.84, z, .03, .24, d + .3, ORANGE);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) box(LINE + a * (w / 2 - .05), y + .97, z + b * (d / 2 - .05), .04, 1.1, .04, METAL, PLAIN, 0);
+    box(LINE, y + 2.05, z, w + .5, .06, d + .3, CANVAS, PLAIN, 2); for (const a of [-1, 1]) box(LINE + a * (w / 2 + .24), y + 1.84, z, .03, .24, d + .3, ORANGE);
     box(LINE + .28, y + .97, z - d * .22, .7, .3, d * .36, METAL); box(LINE + .3, y + .97, z + d * .24, .6, .42, d * .3, PALE);
     solids.push(solid([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [LINE + u * (w / 2 + .05), z + v * (d / 2 + .05)]), y + 1));
   }
@@ -82,7 +84,7 @@ export function vault({ quad, box }, y) {
 }
 /** red letters in front of the parapet over Jong-ro; y = top of the walls */
 export function letters({ box, bar }, y) {
-  const S = .38, H = 2.1, z = YMCA.z, k = y - .8, red = (a, b, c, d) => bar(YMCA.x + a, k + b * H, YMCA.x + c, k + d * H, z, S, .22, WHITE, RED);
+  const S = .38, H = 2.1, z = YMCA.z, k = y - .8, red = (a, b, c, d) => bar(YMCA.x + a, k + b * H, YMCA.x + c, k + d * H, z, S, .22, WHITE, RED, true);
   red(-4.9, 1, -4.25, .5); red(-3.6, 1, -4.25, .5); red(-4.25, .56, -4.25, 0);
   red(-2.3, 0, -2.3, 1); red(-.7, 0, -.7, 1); red(-2.3, 1, -1.5, .35); red(-.7, 1, -1.5, .35);
   red(2, .92, .8, .92); red(.8, 1, .8, 0); red(.8, .08, 2, .08);
