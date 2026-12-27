@@ -360,6 +360,10 @@ At the `Ryanggang Provincial Art Theatre`, climb the steps and walk between the 
 
 Search for `Hyesan Chongnyon Station`. Cross the square toward the red roof. Walk past the ticket windows and carts, then around the end of the building to the platform. Look across the tracks for the name boards and benches under the blue canopy. Trains here do not take passengers. [Sources and estimates](NORTH_PHOTOS.md#hyesan-station)
 
+파란 차양의 가운데 기둥 옆을 보자. 2013년 혜산역 사진에서 착안한 승객이 한쪽은 둥글고 다른 쪽은 길쭉한 짐을 들고 있다. 선로 양쪽을 번갈아 보다가, 허리를 살짝 굽히고 봉지 손잡이를 고쳐 쥔다. 오전 6시부터 오후 7시 전까지 볼 수 있다.
+
+Look beside the central pillar under the blue platform canopy. A traveller with a heavy canvas pack glances along the tracks, leans forward and lifts the two bags in her hands. One bag bulges out and the other hangs in a long fold. Look for her between 06:00 and 19:00. [The October 2013 scene](NORTH_PHOTOS.md#hyesan-baggage)
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)

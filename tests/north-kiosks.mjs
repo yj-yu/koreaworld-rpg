@@ -17,6 +17,7 @@ import { createScenery as waterfront } from '../public/app-ext/north-chongjin-la
 import { createScenery as beach } from '../public/app-ext/north-beach.js';
 import { roadDepth } from '../src/surface-highlights.js';
 import { createScenery as rice } from '../public/app-ext/north-migok.js';
+import { createScenery as traveller } from '../public/app-ext/north-hyesan-traveller.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
 import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-gardens.js';
@@ -115,6 +116,8 @@ try{
   points.push([234292.11, -442374.66],[48218.16, -247048.16]);
   points.push([migok.x,migok.z],[migok.x-176,migok.z]);
   points.push([chimchon.x,chimchon.z+120]);
+  const hyStation=world.north.sites.find(site=>site.key==='hyesanStation');
+  points.push([hyStation.x,hyStation.z],[hyStation.x-43,hyStation.z+43]);
   const {collider,surfaceAt,heightAt,coverAt,trees,roadsOfChunk}=await streetSampler(world,manifest,points);
   const context={
     beginPath(){},moveTo(){},lineTo(){},stroke(){},arc(){},fill(){},fillRect(){},
@@ -123,6 +126,107 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  {
+    const site=hyStation;
+    const open=(terrain=world.north.terrain)=>traveller({T,scene,terrain,sites:[site],collider});
+    const pref=globalThis.matchMedia,game=globalThis.__game;
+    const reduce={matches:false},weather={mode:'clear'};
+    let hour=5;
+    try{
+      globalThis.matchMedia=()=>reduce;
+      globalThis.__game={weather,clockH:()=>hour};
+      const worker=open();
+      await worker.ready;
+      const mesh=scene.getObjectByName('KP Hyesan traveller');
+      assert.ok(mesh?.isSkinnedMesh&&!mesh.visible);
+      const shade=mesh.children[0],here=mesh.position;
+      const {width,height}=mesh.material.map.image;
+      const bones=mesh.skeleton.bones;
+      let bytes=Math.ceil(width*height*4*4/3)+bones.length*16*4,tris=0;
+      for(const owner of [mesh,shade]){
+        const g=owner.geometry;
+        tris+=g.index.count/3;
+        for(const a of [g.index,...Object.values(g.attributes)])bytes+=a.array.byteLength;
+        assert.ok(g.attributes.position.array.every(Number.isFinite));
+      }
+      assert.ok(tris<20000&&bytes<2e6);
+      const {x,y,z}=here;
+      const a=site.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+      assert.ok(Math.abs(y-surfaceAt(x,z))<.002);
+      assert.ok(Math.abs(x-site.x-c*21.46-s*36)<.001);
+      assert.ok(Math.abs(z-site.z-s*21.46+c*36)<.001);
+      const near={x:x-2,z:z+1};
+      worker.watch(undefined,near,0);
+      assert.ok(!mesh.visible);
+      hour=8;
+      worker.watch(undefined,here,0);
+      assert.ok(!mesh.visible,'No overlapping arrival');
+      worker.watch(undefined,near,0);
+      assert.ok(mesh.visible);
+      assert.equal(collider.extra.length,base+4);
+      assert.ok(collider.push({x,z},.31,y+.5));
+      // Walk past the central pillar and luggage along the track side.
+      for(let n=0;n<169;n++){
+        const u=17.3+n*.05,v=-37.33;
+        const x=site.x+c*u-s*v,z=site.z+s*u+c*v;
+        assert.ok(!collider.push({x,z},.42,surfaceAt(x,z)+.017));
+      }
+      const bone=n=>mesh.skeleton.getBoneByName(n);
+      const first=bone('load1').position.clone();
+      const end=new T.Vector3(),dir=new T.Vector3();
+      for(let t=0;t<=12000;t+=50){
+        worker.watch(undefined,near,t);
+        for(const k of [-1,1]){
+          const arm=bone('arm'+k),fore=bone('fore'+k),hand=bone('load'+k);
+          end.copy(arm.position).add(dir.set(0,-.321,0).applyQuaternion(arm.quaternion));
+          assert.ok(end.distanceTo(fore.position)<.0001);
+          end.copy(fore.position).add(dir.set(0,-.275,0).applyQuaternion(fore.quaternion));
+          assert.ok(end.distanceTo(hand.position)<.0001);
+          assert.ok(hand.position.y>.77);
+        }
+        if(t===5600)assert.ok(bone('load1').position.y>first.y+.1);
+        if(t===2500)assert.ok(bone('head').rotation.y>.71);
+        if(t===9400)assert.ok(bone('head').rotation.y<-.61);
+      }
+      assert.ok(bone('load1').position.distanceTo(first)<.001);
+      reduce.matches=true;
+      worker.watch(9,near,0);
+      const fixed=bone('load1').position.clone();
+      worker.watch(9,near,5600);
+      assert.ok(fixed.equals(bone('load1').position));
+      assert.ok(bone('head').rotation.y>.71);
+      reduce.matches=false;
+      worker.watch(9,{x:x+51,z},9500);
+      assert.ok(fixed.equals(bone('load1').position));
+      worker.watch(9,near,9500);
+      assert.ok(bone('head').rotation.y<-.61);
+      // The canopy shelters the passenger from ordinary rain or snow.
+      for(const [sky,show] of [['rain',true],['storm',false],['snow',true]]){
+        weather.mode=sky;worker.watch(10,near,0);
+        assert.equal(mesh.visible,show);
+        assert.equal(collider.extra.length,base+(show?4:0));
+      }
+      worker.watch(19,near,0);
+      assert.ok(!mesh.visible);
+      assert.equal(collider.extra.length,base);
+      worker.watch(12,near,0);
+      let released=0;
+      for(const part of [mesh.geometry,mesh.material,mesh.material.map,shade.geometry,shade.material])
+        part.addEventListener('dispose',()=>released++);
+      worker.dispose();worker.dispose();
+      assert.equal(released,5);
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      let finish;
+      const late=open(()=>new Promise(r=>{finish=r;}));
+      late.dispose();finish(null);await late.ready;
+      assert.equal(scene.children.length,0);
+      console.log('[PASS] Hyesan traveller',tris,'triangles',bytes,'bytes, bags, clock and release');
+    }finally{
+      if(game===undefined)delete globalThis.__game;else globalThis.__game=game;
+      if(pref===undefined)delete globalThis.matchMedia;else globalThis.matchMedia=pref;
+    }
+  }
   // Both sides of w1283011338, including the two pairs uphill from the
   // junction. Test the packed worker, the spawn and each front path.
   {

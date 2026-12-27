@@ -1392,6 +1392,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const gates=streetDisplays([chimchon],'north-chimchon.js',355);
   const pens=streetDisplays([stockyard],'north-yard.js',186);
   const guide=streetDisplays(museumPlan,'north-koryo-map.js',194);
+  const platformSites=sites.filter(p=>p.key==='hyesanStation');
+  const traveller=streetDisplays(platformSites,'north-hyesan-traveller.js',113);
   const mail=streetDisplays(postBoxes,'north-postboxes.js',172);
   const stalls=streetDisplays(kiosks,'north-kiosks.js');
   const posters=streetDisplays(posterSites,'north-posters.js');
@@ -1655,6 +1657,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(animals)work.push(animals);
     const plan=guide.refresh(x,z,collider);
     if(plan)work.push(plan);
+    const baggage=traveller.refresh(x,z,collider);
+    if(baggage)work.push(baggage);
     const letters=mail.refresh(x,z,collider);
     if(letters)work.push(letters);
     const lane=stalls.refresh(x,z,collider);
@@ -1804,6 +1808,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       gates.release();
       pens.release();
       guide.release();
+      traveller.release();
       mail.release();
       stalls.release();posters.release();parking.release();
       releaseSeats();
@@ -1893,6 +1898,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       else shelters?.rebuild(pos.x,pos.z);
       const light=lightHour();
       gates.current?.watch(light);
+      traveller.current?.watch(light,pos);
       pens.current?.watch(treeSeason);
       farmBank.current?.watch(treeSeason);
       vegetables.current?.watch(treeSeason);

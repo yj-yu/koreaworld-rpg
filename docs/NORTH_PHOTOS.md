@@ -704,6 +704,14 @@ The station point sits on the tracks. The passenger hall follows its own outline
 
 Copernicus Sentinel-2 L2A imagery from 18 September 2025 (52TDL) shows a long reddish strip. The 10 m pixels cannot establish roof profiles. We estimated a 13.5 m central ridge and 10 m wings from the photographic context and contrast around the roof. The 37.7 m height match for the station seemed too high. The adjacent footprint has a 3D-GloBFP estimate of 19.3 m. We used five storeys and drew on a street photograph of Hyesan for the paint scheme. The use of that building is unknown. Elevations, floor counts, roofing, canopy length, signs, steps, counters, bicycles and handcarts are interpretations. The models and surface artwork are original. There is no station interior or boarding.
 
+<a id="hyesan-baggage"></a>
+
+#### 차양 아래의 승객 / A traveller under the canopy
+
+[아시아프레스의 2024년 보도](https://www.asiapress.org/apn/2024/07/north-korea/train/)에 실린 첫 사진은 2013년 10월 혜산역에서 찍었다. 등 대부분을 덮는 카키색 배낭과 양손에 나누어 든 밝은 봉지, 갈색 겉옷과 어두운 바지에서 색과 비례를 따왔다. [승강장 지붕](https://www.openstreetmap.org/way/425968859)의 기존 가운데 기둥 옆에 세웠다. 얼굴, 바느질, 봉지의 무늬, 기다리며 짐을 들어 올리는 동작은 창작이다. 기사에서는 이런 모습이 이후 드물어졌다고 전한다. 현재의 여객 수나 거래량으로 환산하지 않는다.
+
+The first photograph in the Asia Press report was taken at Hyesan station in October 2013. It informed the proportions of the pack, the two pale bags and the colours of the jacket and trousers. The fictional passenger stands by the middle pillar of the existing platform roof. Her face, the stitching, the print on the bag, the wait and the lifting gesture are interpretations. The report describes a later decline in this kind of travel. The scene contributes no population or traffic data.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 
