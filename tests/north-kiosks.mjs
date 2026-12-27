@@ -23,7 +23,9 @@ import { createScenery as yard } from '../public/app-ext/north-yard.js';
 import { createScenery as hut } from '../public/app-ext/north-chimchon.js';
 import { createCrossings } from '../public/props-ext/level-crossings.js';
 import { createScenery as avenue } from '../public/app-ext/north-chongbong.js';
-import { chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { createScenery as gardenWalls, plots as gardens, lanes, rows } from '../public/app-ext/north-ryonpho-gardens.js';
+import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js';
+import { bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -101,6 +103,7 @@ try{
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
+  points.push([301450,-525369],[301534,-525358]);
   points.push([118445,-469603],[118450,-469737],[118556,-469692]);
   points.push([48766,-248006],[48842,-247970]);
   points.push([232738,-443418],[232750,-443520]);
@@ -115,6 +118,124 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // Cross the Bipa jetty, turn at the gangway, go up and back down
+  // the companionway. Sample both shoulders as well as the centre.
+  {
+    const make=()=>boatPier({T,scene,collider,sites:[bipaPier]});
+    const pin=world.north.places.find(p=>p.name==='비파 유람선 선착장');
+    assert.equal(pin?.en,'Bipa Sightseeing Pier');
+    const [x0,z0,yaw]=world.north.view(pin.name,pin.x,pin.z);
+    assert.ok(Math.abs(Math.atan2(pin.x-x0,z0-pin.z)+yaw)<.001);
+    const display=make();
+    await display.ready;
+    assert.equal(scene.children.length,1);
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(tris<19500&&bytes<=1.5e6);
+    const {x,z,angle}=bipaPier,t=angle*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
+    const pt=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+    const deck=(u,v)=>display.surface.floor(...pt(u,v));
+    const near=trees.filter(([a,b])=>Math.hypot(a-x,b-z)<140);
+    let steps=0;
+    function walk(way){
+      let prev;
+      for(let i=1;i<way.length;i++){
+        const [u,v]=way[i-1],[a,b]=way[i];
+        const n=Math.ceil(Math.hypot(u-a,v-b)/.064);
+        for(let k=0;k<=n;k++){
+          const [x,z]=pt(u+(a-u)*k/n,v+(b-v)*k/n);
+          const y=display.surface.floor(x,z),h=y??surfaceAt(x,z);
+          if(y==null)assert.notEqual(coverAt(x,z),3);
+          assert.ok(!collider.push({x,z},.38,h+.65),'Bipa '+[x,z]);
+          if(prev!=null)assert.ok(Math.abs(prev-h)<.195,'Bipa step '+[prev,h]);
+          assert.ok(near.every(([a,b])=>Math.hypot(a-x,b-z)>.81));
+          prev=h;steps++;
+        }
+      }
+    }
+    for(const d of [-.28,0,.28]){
+      walk([[-18,d*2.3],[83.06,d*2.3]]);
+      const way=[[-13.78,d],[69.25+d,d],[69.25+d,4.37+d],[57.64,4.37+d]];
+      walk(way);
+      walk(way.reverse());
+      walk([[69.25+d,4.37+d],[73.981,4.37+d],[73.981,5.617]]);
+    }
+    assert.ok(deck(58,4.37)-deck(58,0)>2.3);
+    for(const [u,v] of [[64,1.712],[63,7],[85,0],[10,-2]]){
+      assert.equal(deck(u,v),undefined);
+      assert.equal(coverAt(...pt(u,v)),3);
+    }
+    for(const [u,v] of [[34,.962],[83.513,0],[67.86,3.826],[60,6.12]]){
+      const [x,z]=pt(u,v);
+      assert.ok(collider.push({x,z},.38,deck(u,v)+.62),'Rail '+[u,v]);
+    }
+    display.dispose();display.dispose();
+    assert.equal(deck(69,3),undefined);
+    assert.equal(getReleased(),3);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const late=make();late.dispose();await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Bipa pier,',steps,'steps,',tris,'triangles,',bytes,'bytes');
+  }
+  // Ryonpho, from both sides of the lane through each pair of gates.
+  {
+    const create=(terrain=world.north.terrain)=>gardenWalls({T,scene,terrain,sites:[ryonphoGardens],collider});
+    const display=create();
+    await display.ready;
+    assert.equal(scene.children.length,1);
+    const {tris,bytes,getReleased}=measure(scene);
+    const {geometry:g}=scene.children[0];
+    assert.ok(tris<19500&&bytes<1.45e6);
+    display.watch(()=>({k:'bare'}));
+    const cut=g.drawRange.count;
+    assert.ok(cut>0&&cut<g.index.count);
+    display.watch(()=>({k:'summer'}));
+    assert.equal(g.drawRange.count,g.index.count);
+    assert.equal(gardens.length,20);
+    assert.equal(collider.extra.length,base+110);
+    const {x,z,angle}=ryonphoGardens,t=angle*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
+    const pt=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+    const hit=([x,z])=>collider.push({x,z},.377,surfaceAt(x,z)+.67);
+    const near=trees.filter(([a,b])=>Math.hypot(x-a,z-b)<160);
+    let steps=0,doors=0;
+    function walk(path){
+      let last;
+      for(let j=1;j<path.length;j++){
+        const [u,v]=path[j-1],[a,b]=path[j];
+        const n=Math.max(1,Math.ceil(Math.hypot(u-a,v-b)/.127));
+        for(let k=0;k<=n;k++){
+          const p=pt(u+(a-u)*k/n,v+(b-v)*k/n),h=surfaceAt(...p);
+          assert.ok(!hit(p),'Ryonpho lane '+p);
+          assert.notEqual(coverAt(...p),3);
+          assert.ok(near.every(([x,z])=>Math.hypot(p[0]-x,p[1]-z)>.77));
+          if(last!=null)assert.ok(Math.abs(h-last)<.26,'Kerb '+p);
+          last=h;steps++;
+        }
+      }
+    }
+    for(const [i,[a,e,rear,west,east,...feet]] of gardens.entries()){
+      const [l,r]=lanes[i%lanes.length],[,,front]=rows[Math.floor(i/lanes.length)];
+      doors+=feet.length;
+      for(const [out,gate,u,side] of [[l-1.39,west,a,l],[r+1.39,east,e,r]]){
+        assert.ok(hit(pt(side,gate-1.54))&&hit(pt(side,gate+1.54)));
+        const start=[[out,gate],[u,gate]];
+        for(const [x,v] of feet)walk([...start,[u,front],[x,front],[x,v]]);
+        if(i!==16||side===r)walk([...start,[u,rear],[(a+e)/2,rear]]);
+        for(const d of [-.48,.48])walk([[out,gate+d],[u,gate+d]]);
+      }
+    }
+    assert.equal(doors,35);
+    display.dispose();display.dispose();
+    assert.equal(getReleased(),3);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const late=create();
+    late.dispose();await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Ryonpho, 40 gates,',steps,'steps,',tris,'triangles,',bytes,'bytes');
+  }
   // Follow the south side of Chongbong Street to the pin. Also
   // sample each approach from its own grade, including the uphill one.
   {

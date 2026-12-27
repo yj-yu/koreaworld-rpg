@@ -490,6 +490,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const {yaw,station}=t;
     ui();
     trip=st.metro=t;
+    t.indoor=()=>trip===t ? indoor(t) : null;
     document.body.classList.add('metro-inside');
     import('../ui/indoor-map.js').catch(()=>{});
     st.vy=0; st.onGround=true; st.camYaw=t.yaw+(ticket?0:PI); st.camPitch=ticket ? .13 : .32;
@@ -875,6 +876,27 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     cancel();
     if(dest.intercity) portals.update(dest);
     enter(primary(dest),null,ticket,incoming);
+  }
+  // Paramedics and officers who come down here: npc/room-help.js. The hall,
+  // the platform and the coach each have axes of their own.
+  function indoor(t) {
+    const {path}=t, scene=citizens?.()?.metroGroup;
+    if(!scene || t.cross || t.lift) return null;
+    const now=()=>({at:{...t.ride.pose,yaw:t.yaw},turned:!!t.run.platforms[t.shown].island,
+      open:t.ride.doors===1 && t.ride.age<DWELL-1.2});
+    if(t.ride) return t.ride.inside ? {kind:'train',scene,now,door:x=>door(clamp(x,-9.6,9.6),t.line.brand),
+      out() { arrive(t,t.ride.index); if(trip) leave(trip); }} : null;
+    const out=()=>leave(t);
+    if(t.z>=path.platform-.4) {
+      const at=path.frame(path.platform+.01), deep=path.edge-path.platform-.62;
+      return {kind:'platform',scene,at,wide:WALK,deep,out,
+        seats:[-9.6,t.opposite?9.6:4.8].map(x=>[x-1.5,0,x+1.5,.8])};
+    }
+    if(t.z<path.hall) return null;
+    const m=path.mouth, gate=path.gate-path.hall;
+    return {kind:'gates',scene,at:path.frame(path.hall+.01),half:t.room.half,gate,landing:path.landing-path.hall,out,
+      mouth:{x:m.x,z:m.side===2?gate-1.3:m.z-path.hall,side:m.side},
+      benches:t.room.layout?.solids ?? []};
   }
   function place(t,x,z,height,out) {
     const frame=t.ride ? shift({...t.ride.pose,yaw:t.yaw},0,z-t.path.edge-1.7) : t.path.frame(z);
@@ -1520,6 +1542,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     updateView(t,dt,now,train);
   }
   let sky;
+  const lens=new T.Vector3(),gaze=new T.Vector3();
   function draw() {
     finishes.update();
     const t=trip, p=getPerson(), parent=p.parent, visible=p.visible;
@@ -1538,6 +1561,12 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     }
     view.view(camera.position,!!trip?.ride?.cab);
     view.other?.view(camera.position);
+    if(view.aim && view.root.visible) {
+      const yaw=view.root.rotation.y, d=camera.getWorldDirection(gaze), long=Math.hypot(d.x,d.z);
+      // Looking steeply up or down there is no clear behind.
+      if(long<.5) d.set(0,0,0); else d.set((d.x*cos(yaw)-d.z*sin(yaw))/long,0,(d.x*sin(yaw)+d.z*cos(yaw))/long);
+      view.aim(view.root.worldToLocal(lens.copy(camera.position)),d);
+    }
     view.crowd.collect(commuters,camera.position);
     view.other?.crowd.collect(commuters,camera.position);
     if (!commuters.length) npc?.endMetro();

@@ -12,9 +12,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 O = json.load(open(ROOT + '/public/chunks/manifest.json'))['origin']
 NOTE = '스키 슬로프 (OSM 선, 폭 추정)'
 CLEAR, STEP = 24, 34                                  # radius of a circle and metres between two along a run
+B = lambda lat, lon: (lon - .05, lon + .05, lat - .04, lat + .04)
 RESORTS = {
-    # box: lon0, lon1, lat0, lat1. area: name of the mapped resort ground, runs and lifts outside it are another resort
-    'yongpyong': dict(name='용평리조트', box=(128.64, 128.73, 37.59, 37.67), area='용평리조트'),
+    # box: lon0, lon1, lat0, lat1. area: name of the mapped resort ground, runs and lifts outside it are another resort (None: all in the box)
+    # base: where the notice board of the resort is looked for (the ski house); without it the lowest lower station of a lift
+    'yongpyong': dict(name='용평리조트', box=(128.64, 128.73, 37.59, 37.67), area='용평리조트', base=(37.6442, 128.6805)),
+    'phoenix': dict(name='휘닉스 평창', box=B(37.58, 128.32), area='휘닉스 평창'),
+    'vivaldi': dict(name='비발디파크', box=B(37.645, 127.685), area='비발디파크'),
+    'high1': dict(name='하이원 스키장', box=B(37.207, 128.83), area='하이원스키장'),
+    'edenvalley': dict(name='에덴밸리 스키장', box=B(35.427, 128.985), area='에덴벨리스키장'),
+    'konjiam': dict(name='곤지암 스키장', box=B(37.337, 127.294), area='곤지암스키장'),
+    'elysian': dict(name='엘리시안 강촌', box=B(37.817, 127.59), area='엘리시안 강촌'),
+    'muju': dict(name='무주 덕유산리조트', box=B(35.89, 127.737), area=None),
+    'oakvalley': dict(name='오크밸리 스키장', box=B(37.405, 127.81), area=None),
+    'jisan': dict(name='지산 포레스트리조트', box=B(37.217, 127.345), area='지산포레스트리조트'),
 }
 
 def fetch(box):
@@ -48,7 +59,8 @@ def main(key):
     ky = math.cos(math.radians((R['box'][2] + R['box'][3]) / 2)); D = lambda a, b: math.hypot((a[0] - b[0]) * ky, a[1] - b[1]) * 111320
     XZ = lambda p: [round((p[0] - O['lon']) * O['kx'], 1), round(-(p[1] - O['lat']) * O['kz'], 1)]
     area = [shapely.from_wkb(q['geometry']) for q in o['land_use'] if q['subtype'] == 'winter_sports' and q['class'] == 'winter_sports' and nm(q) == R['area']]
-    area = shapely.union_all(area).buffer(.0006); inside = lambda g: area.contains(g.centroid) or g.intersection(area).length > g.length * .5
+    area = shapely.union_all(area).buffer(.0006) if R['area'] else shapely.box(R['box'][0], R['box'][2], R['box'][1], R['box'][3])
+    assert not area.is_empty, key; inside = lambda g: area.contains(g.centroid) or g.intersection(area).length > g.length * .5
     def line(q):
         g = shapely.from_wkb(q['geometry']); return g if g.geom_type == 'LineString' and inside(g) else None
     def row(g, up):
@@ -66,23 +78,28 @@ def main(key):
         L = shapely.LineString(c); n = max(1, round(length / STEP))
         for i in range(n + 1):
             p = L.interpolate(i / n, normalized=True); circles.append([round(p.y, 6), round(p.x, 6), CLEAR, NOTE])
-    wires = []
+    wires, ends = [], []
     for q in o['infrastructure']:
         if q['subtype'] != 'aerialway' or q['class'] not in ('chair_lift', 'gondola'): continue
         g = line(q)
         if not g: continue
         c, length, low, top = row(g, True); wires.append(g)
-        lifts.append(dict(name=nm(q), kind=q['class'], length=length, low=low, top=top, pts=[v for p in c for v in XZ(p)]))
+        lifts.append(dict(name=nm(q), kind=q['class'], length=length, low=low, top=top, pts=[v for p in c for v in XZ(p)])); ends.append((low, c[0]))
     for q in o['infrastructure']:
         if q['subtype'] == 'aerialway' and q['class'] == 'pylon':
             g = shapely.from_wkb(q['geometry'])
             if g.geom_type == 'Point' and any(w.distance(g) < .00008 for w in wires): pylons += XZ(g.coords[0])
     runs.sort(key=lambda r: (-r['length'], r['pts'][0])); lifts.sort(key=lambda r: (-r['length'], r['pts'][0]))
+    # where the module stands and how far it reaches: all runs and lifts, seen from their middle
+    P = [(r['pts'][i], r['pts'][i + 1]) for r in runs + lifts for i in range(0, len(r['pts']), 2)]; cx, cz = (min(p[0] for p in P) + max(p[0] for p in P)) / 2, (min(p[1] for p in P) + max(p[1] for p in P)) / 2
+    reach = math.ceil((max(math.hypot(p[0] - cx, p[1] - cz) for p in P) + 700) / 100) * 100; mid = [round(O['lat'] - cz / O['kz'], 5), round(O['lon'] + cx / O['kx'], 5)]
+    b = min(ends)[1]; base = list(R['base']) if R.get('base') else [round(b[1], 5), round(b[0], 5)]
     out = dict(src=f"OpenStreetMap contributors (ODbL) through Overture Maps {o['release']}; heights: Mapzen Terrarium tiles", id=key, name=R['name'],
-               note='length: true metres on the map; top and low: metres above the sea from 15 m height tiles (estimate for short runs)', runs=runs, lifts=lifts, pylons=pylons)
+               note='length: true metres on the map; top and low: metres above the sea from 15 m height tiles (estimate for short runs)', base=base, mid=mid, reach=reach, runs=runs, lifts=lifts, pylons=pylons)
     os.makedirs(ROOT + '/public/data/ski', exist_ok=True)
     json.dump(out, open(f'{ROOT}/public/data/ski/{key}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
     print(key, len(runs), 'runs', sum(r['length'] for r in runs), 'm;', len(lifts), 'lifts;', len(pylons) // 2, 'pylons;', os.path.getsize(f'{ROOT}/public/data/ski/{key}.json'), 'bytes')
+    print(f"  ['ski-{key}', {mid[0]}, {mid[1]}, {reach}, ...]  base {base}")
     return circles
     for r in runs + lifts: print(' ', r.get('kind', 'run'), r['name'] or '-', r['length'], 'm', r['top'], r['low'])
 

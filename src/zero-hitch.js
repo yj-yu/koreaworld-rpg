@@ -22,7 +22,7 @@ export function disposeObject3D(root) {
 // 다시 읽거나 needsUpdate 하지 않는 메시에만 쓴다(경계 구는 미리 계산되어 있어야 함).
 // The old arrays are emptied at once (spent.js), so nobody else may hold them.
 // Only for shapes that are made again after a lost graphics context (chunk signs). Others: public/lib/geometry-rest.js.
-export const dropCpu = (g, ix) => { if (!g?.attributes) return g; for (const a of [...Object.values(g.attributes), ...(ix && g.index ? [g.index] : [])]) a.onUpload(function () { const old = this.array; this.array = new old.constructor(0); spent(old); }); return g; };
+export const dropCpu = (g, ix) => { if (!g?.attributes) return g; for (const a of [...Object.values(g.attributes), ...(ix && g.index ? [g.index] : [])]) (a.data || a).onUpload(function () { const old = this.array; this.array = new old.constructor(0); spent(old); }); return g; };
 
 // 늦게 불러오는 GLB는 화면에 넣기 전에 병렬 컴파일(KHR_parallel_shader_compile)로 셰이더를 미리 만들어 첫 프레임 끊김을 없앤다
 // 그림자가 아직 꺼져 있고 곧 켜질 수 있으면(폰) 켬,끔 두 변형을 모두 만든다. Shadows that are already on go off only with a switch to Low,

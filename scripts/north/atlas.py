@@ -125,6 +125,7 @@ def main():
                  ['계남리 물가놀이터', 'Gyenam-ri Riverside Playground', 38.166387652, 125.625894032, 'l'],
                  ['청진청년공원 호수', 'Chongjin Youth Park Lake', 41.781728235, 129.803685313, 'l'],
                  ['청진해수욕장', 'Chongjin Beach', 41.779218773, 129.809121327, 'l'],
+                 ['비파 유람선 선착장', 'Bipa Sightseeing Pier', 42.301578082, 130.395047606, 'l'],
                  ['삼지연 청봉거리', 'Chongbong Street, Samjiyon', 41.799578708, 128.320460514, 'l'],
                  ['중평 농장마을', 'Jungphyong Farm Village', 41.564075654, 129.615878443, 'l'],
                  ['중평남새온실농장', 'Jungphyong Vegetable Greenhouse Farm', 41.553653312, 129.633247791, 'l'],

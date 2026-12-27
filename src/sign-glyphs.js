@@ -78,9 +78,10 @@ function makeAtlas() {
       c.clearRect(0, 0, sw, GLYPH_CELL);
       for (let k = 0; k < n; k++) {
         // 글꼴은 save 밖에서 정해야 restore 뒤에도 남는다
-        const ink = use(todo[k][0]);
+        const part = todo[k][2], ink = part === undefined ? use(todo[k][0]) : todo[k][0]; // part: cell of a line drawn over four of them
+        if (part !== undefined) { set = -1; g.font = `700 ${todo[k][3]}px ${FONT_FAM}`; }
         c.save(); c.beginPath(); c.rect(k * GLYPH_CELL, 0, GLYPH_CELL, GLYPH_CELL); c.clip();
-        c.fillText(ink, k * GLYPH_CELL + GLYPH_CELL / 2, GLYPH_CELL / 2 + 2);
+        c.fillText(ink, (part === undefined ? k + .5 : k + 2 - part) * GLYPH_CELL, GLYPH_CELL / 2 + 2);
         c.restore();
       }
       const img = c.getImageData(0, 0, sw, GLYPH_CELL).data;
@@ -124,6 +125,28 @@ function makeAtlas() {
       dirty = true;
       return s;
     },
+    // A short line of plain letters over four cells of one row: one quad instead of one a letter. Returns [slot, width / height] or null.
+    word(text) {
+      const key = 'w:' + text;
+      let e = map.get(key);
+      if (e) return e;
+      const c = ensureCanvas();
+      while (next % COLS > COLS - 4) next++;
+      if (next + 4 > rows * COLS) { if (rows >= MAX_ROWS) return null; grow(); while (next % COLS > COLS - 4) next++; }
+      set = -1; if (c) c.font = `700 ${INK - 4}px ${FONT_FAM}`;
+      const w = c && c.measureText?.(text)?.width || text.length * 24, size = Math.min(INK - 4, (INK - 4) * 244 / w), slot = next;
+      for (let k = 0; k < 4; k++, next++) if (c) pend.push([text, next, k, size]);
+      map.set(key, e = [slot, w * size / (INK - 4), size]);
+      dirty = true;
+      return e;
+    },
+    wordUv(e, out) {
+      this.uv(e[0], out);
+      const mid = out[0] + 2 * GLYPH_CELL / W, half = Math.min(127, e[1] / 2 + 3) / W;
+      out[0] = mid - half; out[2] = mid + half;
+      return out;
+    },
+    has: ch => map.has(ch),
     adv: s => adv[s] ?? .9,
     // 칸의 UV 사각형 [u0, v0, u1, v1] (v는 아래->위)
     // v 는 최대 높이(64줄) 기준이라 아틀라스가 커져도 이미 구운 간판 UV가 그대로 맞습니다(셰이더가 uSgVScale로 보정)

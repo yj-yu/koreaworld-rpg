@@ -55,6 +55,11 @@ for (let q = 0; q < N * N * 4; q += 997) assert.equal(plain.data[q], strait.data
 const day = Date.parse('2026-12-25T09:30:00+09:00');
 assert.equal(moment({ hour: 11.65 }, day), Date.parse('2026-12-25T11:39:00+09:00'), 'the clock of the game');
 assert.equal(moment(null, day), day);
+assert.equal(moment({ clockH: () => 0 }, day), Date.parse('2026-12-25T00:00:00+09:00'));
+assert.equal(moment({ clockH: () => 19.5 }, day), Date.parse('2026-12-25T19:30:00+09:00'));
+assert.equal(moment({ clockH: () => NaN }, day), day);
+assert.equal(moment({ clockH: 6 }, day), Date.parse('2026-12-25T06:00:00+09:00'));
+assert.equal(moment({ hour: 0, clockH: () => 17 }, day), Date.parse('2026-12-25T00:00:00+09:00'));
 const origin = { lat: 37.5665, lon: 126.978, kx: 88237.38, kz: 110950 };
 const xz = (lat, lon) => [(lon - origin.lon) * origin.kx, (origin.lat - lat) * origin.kz];
 const flats = createTidalFlats({ json: async f => JSON.parse(readFileSync('public/data/' + f, 'utf8')) });

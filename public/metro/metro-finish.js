@@ -77,7 +77,21 @@ const surface=/* glsl */`
   float h=0.;
   float baseShade=1.;
   float kind=finish;
-  if(kind>.5 && kind<2.5) {
+  if(kind>19.5 && kind<29.5) {
+    // Loose furniture of the mainline halls. 20 is oiled timber with its grain upright, 21 satin plastic and lacquer.
+    float up=clamp(ray.y,0.,1.);
+    if(kind<20.5) {
+      float grainLine=texture2D(metroGrain,vec2(p.y*.21,p.x*1.7)).g-.5, wave=texture2D(metroGrain,vec2(p.y*.09,p.x*.31)).a-.5;
+      diffuseColor.rgb*=1.+.34*grainLine+.3*wave+.06*micro;
+      roughnessFactor=.5+.1*grainLine;
+      h=grainLine*.00016;
+      totalEmissiveRadiance+=vec3(.9,.86,.78)*(.012+.1*grazing)*up;
+    } else {
+      diffuseColor.rgb*=1.+.035*micro;
+      roughnessFactor=.4+.05*micro;
+      totalEmissiveRadiance+=vec3(.9,.95,1.)*(.016+.2*grazing)*smoothstep(.05,.9,up);
+    }
+  } else if(kind>.5 && kind<2.5) {
     bool floorStone=kind<1.5;
     vec2 size=floorStone?vec2(.62):vec2(.455,.228);
     float grout=joints(p,size,.003);
@@ -295,7 +309,7 @@ export function createFinishes(T,tracePass={value:0},quality=()=>'low') {
   update();
   function coat(material,centre) {
     material.userData.metroPlatform={value:new Float32Array([1,3.125,1.1,1.87])};
-    material.customProgramCacheKey=()=>'metro-interior-2';
+    material.customProgramCacheKey=()=>'metro-interior-3';
     material.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,uniforms,{metroCentre:{value:centre},metroPlatform:material.userData.metroPlatform});
       shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>

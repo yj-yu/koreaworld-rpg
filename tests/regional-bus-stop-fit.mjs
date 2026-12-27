@@ -4,7 +4,7 @@
 //     마을 정류장(v) 건너뜀, 지형 없음(ready false) 건너뜀, 차도에 걸리면 밈, 결정적
 //  2. 실제 자료(public/korea bs_ 정류장 + 건물 윤곽,도로 scripts/lib/korea-cells.mjs, 읽기만): 도시 가운데 1.2 km 안 비마을 정류장마다
 //     지금(빌드 자리 그대로) 쉘터 발자국이 건물에 걸리는 수, 맞춘 뒤 세운 쉘터 발자국은 건물,차도에 0, 세운 쉘터끼리 안 겹침,
-//     작은 쉘터는 세운 쉘터와 안 겹침, 세움 + 작은 쉘터 + 겹쳐 뺌 = 전체, 세운 쉘터는 정류장 자리에서 6 m 안(길 방향)
+//     작은 쉘터는 세운 쉘터와 안 겹침, 세움 + 작은 쉘터 + 겹치거나 자리가 없어 뺌 = 전체, 세운 쉘터는 정류장 자리에서 6 m 안(길 방향)
 //  3. 런타임: createBusStops(지방 자리 xs, 건물 충돌체) 쉘터 수 = 맞춘 수, scene.userData.xsK,xsKV, rural-stops가 xsK 정류장에 작은 쉘터(15 상자) / 기둥(3 상자), dispose가 xsK 비움
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -20,6 +20,7 @@ for (let i = 0; i <= 16; i++) for (let j = 0; j <= 4; j++) FP.push([3.95 * (i / 
 for (const u of [4.19, 4.5, 4.81]) for (const v of [-0.515, -0.45, -0.385]) FP.push([u, v]);
 const pts = (x, z, ux, uz, fp = FP) => fp.map(([u, v]) => [x + ux * u - uz * v, z + uz * u + ux * v]);
 const square = (x, z, h) => [x - h, z - h, x + h, z - h, x + h, z + h, x - h, z + h];
+const { placeStop } = (await import('../public/props/rural-stops.js')).make({ THREE });
 // 1
 {
   const st = { x: 0, z: 0, tx: 1, tz: 0 };
@@ -31,6 +32,21 @@ const square = (x, z, h) => [x - h, z - h, x + h, z - h, x + h, z + h, x - h, z 
   // 길 따라 30 m 막힘(뒤 0.3 m부터): 작은 쉘터(깊이 −1.15 ~ 1.15)도 걸림 = 기둥만
   r = fitFixedStops([st], { cx: 0, cz: 0, R: 100, isBlocked: box([-15, 0.3, 15, 0.3, 15, 3, -15, 3]) });
   assert.deepEqual(r.compact.map(c => c.k), [2], 'nothing fits: sign pole only');
+  // The renderer offsets the sign from the stop centre, including after a turn.
+  const opts = { cx: 0, cz: 0, R: 100, isBlocked: (x, z) => x < -0.25 || (x > 0.8 && Ma(z + 2.3) < 0.1) };
+  const turn = Object.freeze({ ...st, tx: 0, tz: 2 });
+  r = fitFixedStops([turn], opts);
+  assert.equal(r.compact[0].k, 2);
+  const pole = placeStop(r.compact[0], () => 0)[0];
+  assert.ok(!opts.isBlocked(pole.x, pole.z), 'move the rendered pole clear of the obstruction');
+  assert.equal(r.compact[0].z, -1.5, 'nearest usable offset in slide order');
+  const kerb = { ...opts, coverAt: x => x > 0.8 ? 3 : 0 };
+  r = fitFixedStops([turn], kerb);
+  assert.equal(placeStop(r.compact[0], () => 0)[0].x, 0, 'retreat to the stop centreline if the entire kerb is blocked');
+  const flooded = { ...opts, coverAt: x => x > -0.25 ? 3 : 0 };
+  assert.deepEqual(fitFixedStops([turn], flooded), { placed: [], compact: [] }, 'no sign in water when every offset fails');
+  assert.deepEqual(fitFixedStops([st], { cx: 0, cz: 0, R: 100, roads: [{ c: 3, w: 4, pts: [[-20, 0], [20, 0]] }] }),
+    { placed: [], compact: [] }, 'no sign on a continuous carriageway');
   // 뒤 1.3 m부터 막힘: 서울식(뒤 0.88)은 맞음
   r = fitFixedStops([st], { cx: 0, cz: 0, R: 100, isBlocked: box([-15, 1.3, 15, 1.3, 15, 3, -15, 3]) });
   assert.equal(r.placed.length, 1, 'shallow building gap still fits the city shelter');
@@ -91,10 +107,16 @@ for (const [city, [lo, la]] of Object.entries(CITIES)) {
     const a = P[i], b = P[j], dx = b.x - a.x, dz = b.z - a.z;
     assert.ok(!(Mh(dx, dz) < 3 || (Ma(dx * a.ux + dz * a.uz) < SHELTER_LEN + 0.6 && Ma(-dx * a.uz + dz * a.ux) < SHELTER_DEPTH + 0.6)), `${city}: shelters do not overlap`);
   }
-  for (const c of fit.compact) assert.ok(!P.some(p => Mh(p.x - c.x, p.z - c.z) < 3), `${city}: compact stop clear of city shelters`);
+  for (const c of fit.compact) {
+    assert.ok(!P.some(p => Mh(p.x - c.x, p.z - c.z) < 3), `${city}: compact stop clear of city shelters`);
+    if (c.k === 2) {
+      const { x, z } = placeStop(c, () => 0)[0];
+      assert.ok(!blockedAt(x, z) && !onRoad(x, z), `${city}: rendered sign clear of buildings and carriageway`);
+    }
+  }
   const dropped = cand.length - fit.placed.length - fit.compact.length;
   assert.ok(dropped >= 0);
-  res[city] = { stops: cand.length, hitBefore: before, placed: fit.placed.length, slid: fit.placed.filter(p => p.x !== p.f.x || p.z !== p.f.z).length, compact: fit.compact.filter(c => c.k === 1).length, pole: fit.compact.filter(c => c.k === 2).length, dup: dropped, ms: +ms.toFixed(0) };
+  res[city] = { stops: cand.length, hitBefore: before, placed: fit.placed.length, slid: fit.placed.filter(p => p.x !== p.f.x || p.z !== p.f.z).length, compact: fit.compact.filter(c => c.k === 1).length, pole: fit.compact.filter(c => c.k === 2).length, dropped, ms: +ms.toFixed(0) };
   if (city === 'daegu') runtimeCity = { cx, cz, xs, roads, fit };
 }
 const sum = k => Object.values(res).reduce((a, r) => a + r[k], 0);
@@ -132,4 +154,4 @@ assert.ok(sum('placed') >= 0.7 * sum('stops'), `most stops keep the city shelter
   res.runtime = { shelters: bs.stops?.length ?? 0, compact: k1, pole: k2 };
   void fit;
 }
-console.log(`[PASS] regional-bus-stop-fit | ${Object.entries(res).filter(([k]) => k !== 'runtime').map(([k, r]) => `${k}: ${r.stops} stops, hit before ${r.hitBefore}, city shelters ${r.placed} (slid ${r.slid}), compact ${r.compact}, pole ${r.pole}, duplicates ${r.dup}, ${r.ms} ms`).join(' | ')} | runtime Daegu compact ${res.runtime.compact} pole ${res.runtime.pole}`);
+console.log(`[PASS] regional-bus-stop-fit | ${Object.entries(res).filter(([k]) => k !== 'runtime').map(([k, r]) => `${k}: ${r.stops} stops, hit before ${r.hitBefore}, city shelters ${r.placed} (slid ${r.slid}), compact ${r.compact}, pole ${r.pole}, omitted ${r.dropped}, ${r.ms} ms`).join(' | ')} | runtime Daegu compact ${res.runtime.compact} pole ${res.runtime.pole}`);

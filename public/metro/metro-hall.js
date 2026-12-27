@@ -385,10 +385,10 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   kiosks.rotation.y=Math.PI;
   kiosks.position.z=2*(back-.34);
   const departures=station.intercity ? furnishTerminal({T,root,face,station,path,shell,lights,H,mid,back,half,
-    glazed:specs=>mesh(root,specs,glass)}) : null;
+    material:standard,glazed:specs=>mesh(root,specs,glass)}) : null;
   // Mainline stations took their gates out in 2009. rail-fittings.js draws the line of the paid area.
   const readers=atrium ? {types:['open','open','open','open','open'],update(){}} : createReaders({T,root,mesh,shell,lights,station,line,H,gate});
-  const luggage=atrium ? createLuggage(T,boxes,scene) : null;
+  const luggage=atrium ? createLuggage(T,scene) : null;
   const elevator=path.levelGate ? {update(){}} : buildElevator({T,root,mesh,face,shell,lights,lamps,path});
   if(path.levelGate) shell.push([2.84,3.78,.18,3.13,H+1.85,landing,tile]);
   // Common lower landing with the return passage from the elevator on +X.
@@ -655,7 +655,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     return part;
   }
   return {
-    scene,root,train,luggage,tunnels,follow,entrance,sideDoors,departures,architecture,interior,platformRoom,readers,elevator,crowd,shadows,dashboard:coach.dashboard,view:coach.view,cabEye:coach.eye,
+    scene,root,train,luggage,aim:departures?.aim,tunnels,follow,entrance,sideDoors,departures,architecture,interior,platformRoom,readers,elevator,crowd,shadows,dashboard:coach.dashboard,view:coach.view,cabEye:coach.eye,
     pair(p) {
       if(!p.island) wall.visible=daylight.visible=false;
     },

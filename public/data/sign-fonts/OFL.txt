@@ -1,11 +1,15 @@
 The files in this folder are Modified Versions with a small set of letters, made by scripts/build-sign-faces.py:
-heavy.woff2 from Black Han Sans, round.woff2 from Jua, brush.woff2 from East Sea Dokdo, serif.woff2 from Song Myung
+heavy.woff2 from Black Han Sans, round.woff2 from Jua, brush.woff2 from East Sea Dokdo, serif.woff2 from Song Myung,
+square.woff2 from Do Hyeon, pen.woff2 from Nanum Pen Script, icons.woff2 (pictures of trades) from Noto Emoji
 (https://github.com/google/fonts/tree/main/ofl).
 
 Copyright 2015 The Black Han Sans Project Authors (https://github.com/zesstype/Black-Han-Sans)
 Copyright 2018 The Jua Project Authors
 Copyright (c) YoonDesign Inc. All Rights Reserved.
 Copyright 2018 The SongMyung Project Authors
+Copyright 2018 The Do Hyeon Project Authors
+Copyright © 2010 NHN Corporation. All rights reserved. Font designed by Sandoll Communications Inc.
+Copyright 2013-2026 Google LLC
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

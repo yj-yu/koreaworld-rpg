@@ -4,7 +4,7 @@
 import { boatAt, corners, lamps } from './work-boats-plan.js';
 import { HEAD, PLACE, boats } from './work-boats-shapes.js';
 import { today } from './farmland.js';
-import { moment } from './tidal-flats.js';
+import { fieldHour, moment } from './tidal-flats.js';
 
 const { hypot, round, cos, sin } = Math;
 export const MOST = 8;
@@ -93,8 +93,9 @@ export function createWorkBoats(env, scene, farms) {
       // nobody goes out in a storm
       if (game.weather?.mode !== 'storm') {
         const day = Math.floor((moment(game) + 324e5) / 864e5);
+        const hour = fieldHour(game) ?? 12;
         for (const [i, j, farm, pieces] of farms.farms()) {
-          const b = boatAt(i, j, farm, pieces, season, day, game.hour ?? 12);
+          const b = boatAt(i, j, farm, pieces, season, day, hour);
           if (b && afloat(b)) wanted.set(i + ',' + j, b);
         }
       }

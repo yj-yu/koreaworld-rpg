@@ -853,6 +853,14 @@ At **Inpung Health Complex, Kanggye**, step through the break in the white raili
 
 The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors can walk as far as the entrance doors. The backs of the wings, their connections, the heights and the dimensions of the stairs are estimates.
 
+### 라선 비파 유람선 선착장 / Bipa Sightseeing Pier, Rason
+
+**비파 유람선 선착장**을 검색하면 비파도다리 북쪽에 도착한다. 흰 물범상 옆에서 초록색 판자 길로 들어서자. 오른쪽 파란 난간이 끊긴 자리로 건너가 구명조끼 옆 계단으로 올라가면 바다와 다리가 보인다. 배는 매어 둔 상태로 선실 안에는 들어갈 수 없다.
+
+Search **Bipa Sightseeing Pier** to arrive north of the causeway. Follow the green boards past the white seal. Step through the gap in the right rail, turn by the rack of life jackets and climb to the open deck overlooking the water. The boat stays moored and the cabin is closed.
+
+[사진과 위치 자료 / Photographs and location](NORTH_PHOTOS.md#bipa-pier)
+
 ### 삼지연 청봉거리 / Chongbong Street, Samjiyon
 
 **삼지연 청봉거리**를 검색하면 다리 동쪽 보도에 선다. 동쪽을 보고 왼편을 올려다보면 짙은 창 사이로 층마다 흰 띠가 보이고 그 위를 큰 곡선이 가로지른다. 가까운 10층 집에는 두 줄의 창 위로 작은 아치가 있다. 길 건너 13층 집에는 나란히 선 발코니가 있다.

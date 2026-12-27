@@ -1,6 +1,8 @@
 import { railLines } from './intercity.js';
 import { platformTrain } from './metro-rail.js';
 import { furnish, signSheet } from './rail-fittings.js';
+import { softShapes } from './soft-shapes.js';
+import { SATIN, STEEL, TIMBER } from './rail-objects.js';
 
 // A consistent pair of faces per service in the game, including terminal
 // arrivals. These identifiers are not live operator track assignments.
@@ -11,21 +13,34 @@ export function platformNumber(station,line,run) {
 
 // Structure above the street doors and the transfer openings. Keep the
 // central aisle, door axes and transverse transfer path free of fittings.
-function buildRoom(p,shell,lights,H,half,hall,mid,back,accent) {
+// What comes in through the high windows: pale above the platforms by day, blue at dusk, dark at night. Lower and upper edge.
+// A visit is short, so the light of the moment of arrival stays.
+function daylight(hour=12) {
+  const day=Math.max(0,Math.min(1,(hour-5.6)/1.4,(19.6-hour)/1.4)), dusk=1-Math.abs(day*2-1);
+  const mix=(a,b)=>[16,8,0].reduce((s,k)=>s|Math.round((a>>k&255)+((b>>k&255)-(a>>k&255))*day)<<k,0);
+  return [mix(0x1b2836,dusk>.3&&day<.6?0xe0b08a:0xe9f0f1),mix(0x0d1622,0xa3c4db)];
+}
+function buildRoom(p,shell,lights,soft,H,half,hall,mid,back,accent) {
   const {height:h,ceiling:mode,depth}=p;
   const steel=0xa9b4bc,ink=0x314456,oak=0x986440,tile=0xdfdcd3;
   const wood=mode==='timber'||mode==='slats';
   const truss=mode==='truss',ring=mode==='ring',gallery=mode==='gallery';
   const top=H+h;
-  shell.push([half*2,.19,depth,0,top+.09,mid,wood?0x664435:0x939da2]);
+  const [low,sky]=daylight(globalThis.__game?.hour);
+  // Boarded or profiled soffit
+  shell.push([half*2,.19,depth,0,top+.09,mid,wood?0x7d5740:0xaab3b6,0,0,0,wood?TIMBER:6]);
   for(const side of [-1,1]) {
     shell.push([.24,h-3.6,depth,side*half,H+(h+3.6)/2,mid,tile],
       [half,h-3.6,.27,side*half/2,H+(h+3.6)/2,back,tile]);
+    // Tall wall panels over the tiles, brighter towards the lamps
+    soft.object(side*half,mid,Infinity);
+    soft.plane(depth,h-3.6,side*(half-.135),H+(h+3.6)/2,mid,tile,{ry:-side*Math.PI/2,light:[.86,.86,1.08,1.08],k:13});
     for(let u=0;u<half;u+=2.5) {
       const w=Math.min(2.5,half-u),x=side*(u+w/2);
       const window=gallery||truss||mode==='clerestory'||ring;
-      shell.push([w-.054,h-4,.13,x,H+(h+3.79)/2,back-.16,window?0x476577:wood?oak:0xc1c1b8],
-        [.095,h-3.7,.27,side*u,H+(h+3.7)/2,back-.2,steel]);
+      if(window) soft.plane(w,h-4,x,H+(h+3.79)/2,back-.2,low,{ry:Math.PI,top:sky,light:[1.36,1.36,1.3,1.3]});
+      else shell.push([w-.054,h-4,.13,x,H+(h+3.79)/2,back-.16,wood?oak:0xc1c1b8,0,0,0,wood?TIMBER:13]);
+      shell.push([.07,h-3.7,.27,side*u,H+(h+3.7)/2,back-.2,steel]);
       if(window) shell.push([w,.085,.25,x,H+3.8+(h-4)*.61,back-.19,steel]);
       if(gallery||ring) {
         const deck=H+h*.61;
@@ -37,15 +52,17 @@ function buildRoom(p,shell,lights,H,half,hall,mid,back,accent) {
     const lane=half-.65;
     shell.push([.16,.014,depth,side*lane,H+.01,mid,accent]);
   }
+  soft.object(0,mid,Infinity);
   for(let z=hall+.6;z<back-.1;z+=2.7) {
-    shell.push([half*2,.22,.17,0,top-.12,z,wood?oak:steel]);
+    shell.push([half*2,.22,.17,0,top-.12,z,wood?oak:steel,0,0,0,wood?TIMBER:0]);
     if(wood) {
       for(let k=1;k<6 && z+.43*k<back;k++)
         shell.push([half*2,.11,.096,0,top-.16,z+.43*k,0xbe946a]);
     }
     if(truss) {
-      shell.push([half*2,.14,.19,0,top-1,z,steel]);
-      for(let i=-half;i<half;i+=2) shell.push([2.17,.11,.09,i+1,top-.57,z,0xe3e3da,0,0,(i+half)%4<2?.38:-.38]);
+      // Round steel tubes welded into a girder
+      soft.tube([[-half,top-1,z],[half,top-1,z]],.085,0xd5dadb,{n:7});
+      for(let i=-half,k=0;i<half-.1;i+=2,k++) soft.tube([[i,top-(k%2?.2:.98),z],[i+2,top-(k%2?.98:.2),z]],.048,0xe3e3da,{n:5});
     }
     for(let x=-half+1.5;x<half;x+=3) {
       if(mode==='coffer'||mode==='grid') {
@@ -79,18 +96,20 @@ function buildRoom(p,shell,lights,H,half,hall,mid,back,accent) {
 const granite=(shell,H,half,hall,back,tone)=>
   shell.push([half*2-.3,.012,back-hall,0,H-.004,(hall+back)/2,tone,0,0,0,1]);
 
-export function furnishTerminal({T,root,face,station,path,shell,lights,H,mid,back,half,glazed}) {
+export function furnishTerminal({T,root,face,station,path,shell,lights,H,mid,back,half,material,glazed}) {
   const {style,plan}=station.hub;
   const dark=0x253647,steel=0xa6b1b9,warm=0xad7649;
   const seoul=style==='seoul';
   const timber=plan?.ceiling==='timber'||plan?.ceiling==='slats';
   const accent=timber?warm:style==='srt'?0x613651:plan?parseInt(station.primaryColor.slice(1),16):0x164d83;
   const {hall}=path;
-  granite(shell,H,half,hall,back,
-    ['wood','sand','pine','brick','clay','rose','vermilion'].includes(plan?.cladding)?0xcdc3b0:0xc9c7c0);
-  if(plan) buildRoom(plan,shell,lights,H,half,hall,mid,back,accent);
+  const floor=
+    ['wood','sand','pine','brick','clay','rose','vermilion'].includes(plan?.cladding)?0xcdc3b0:0xc9c7c0;
+  granite(shell,H,half,hall,back,floor);
+  const soft=softShapes(T,{base:H,name:'rail-furniture'});
+  if(plan) buildRoom(plan,shell,lights,soft,H,half,hall,mid,back,accent);
   const layout=path.room.layout, sheet=signSheet(T,root), panes=[];
-  furnish({T,layout,sheet,shell,lights,panes,H,hall,back,half,height:seoul?15.6:plan.height,accent,wood:timber,station});
+  furnish({T,layout,sheet,shell,soft,floor,lights,panes,H,hall,back,half,height:seoul?15.6:plan.height,accent,wood:timber,station});
   // Hold the display off the transfer aisle. In a low hall it hangs
   // beside the central aisle, large stations hang it over the concourse.
   if(plan) {
@@ -110,9 +129,9 @@ export function furnishTerminal({T,root,face,station,path,shell,lights,H,mid,bac
       if(upper && ['gallery','truss','clerestory'].includes(ceiling)) {
         const offset=half*.62;
         const y=H+h*.65,high=Math.min(h*.39,4.5),z=back-plan.depth*.33;
-        shell.push([2.71,high,.13,k*offset,y,z,edging]);
+        soft.object(k*offset,z,Infinity); soft.box(2.73,high+.04,.13,k*offset,y,z,edging,{r:.035,k:SATIN});
         const drop=h*.35-high/2;
-        for(const dx of [-.9,.9]) shell.push([.042,drop,.042,k*offset+dx,H+h-drop/2,z,steel]);
+        for(const dx of [-.9,.9]) soft.tube([[k*offset+dx,H+h-drop,z],[k*offset+dx,H+h,z]],.014,steel,{n:5});
         face(root,'banner',2.67,high-.03,k*offset,y,z-.078,Math.PI)
           .paint(station.name+'역',station.signEn,{color:station.primaryColor});
       }
@@ -124,8 +143,8 @@ export function furnishTerminal({T,root,face,station,path,shell,lights,H,mid,bac
   const width=seoul?10.7:centre?8.4:high?6.25:4.72,height=width*.265;
   const y=H+(seoul?5.29:high?4.49:Math.min(3.35,plan.height-.95));
   const drop=seoul?8.9:H+plan.height-y-height/2;
-  shell.push([width+.16,height+.11,.17,x,y,z,0x172a3a]);
-  for(const side of [-1,1]) shell.push([.065,drop,.065,x+side*width*.46,y+(height+drop)/2,z,steel]);
+  soft.object(x,z,Infinity); soft.box(width+.18,height+.13,.17,x,y,z,0x172a3a,{r:.045,k:SATIN});
+  for(const side of [-1,1]) soft.tube([[x+side*width*.46,y+height/2,z],[x+side*width*.46,y+height/2+drop,z]],.036,steel,{n:8,k:STEEL});
   if(!seoul) {
     const lintel=high?1.11:.57;
     const u=high?H+3.96:H+3.37;
@@ -140,11 +159,19 @@ export function furnishTerminal({T,root,face,station,path,shell,lights,H,mid,bac
     // Inlaid granite seams and bronze perimeter strips on the main floor.
     for(let u=-39;u<40;u+=2) shell.push([.018,.008,back-hall,u,H+.003,(hall+back)/2,0x99968d]);
     for(let v=hall+1;v<back;v+=2) shell.push([80,.008,.018,0,H+.003,v,0x99968d]);
+    // The two great shafts, clad in enamel over a steel foot.
+    const columnAt=(x,z)=>{
+      soft.place(x,H,z,0,18);
+      soft.shade(1,1,0,.0045,0,floor,{dark:.5,spread:.7,fill:false});
+      for(const o of [{n:30,far:false},{n:14,only:'far'}]) {
+        soft.turn([[.5,.86],[.5,15.5]],0,0,0,0xd3d6d6,{k:16,...o});
+        soft.turn([[.58,0],[.58,.8],[.52,.86],[.5,.86]],0,0,0,steel,{k:STEEL,...o});
+      }
+    };
     for(const side of [-1,1]) {
       const u=side*11;
-      shell.push([.25,.009,back-hall,u,H+.005,(hall+back)/2,0x887358],
-        [1.04,15.58,.98,u,H+7.75,mid+4,0xd3d6d6],
-        [1.18,.98,1.12,u,H+.49,mid+4,steel]);
+      shell.push([.25,.009,back-hall,u,H+.005,(hall+back)/2,0x887358]);
+      columnAt(u,mid+4);
       for(const z of [mid-2,mid+7]) {
         shell.push([3.65,6,.125,u,H+9.3,z,side<0?0x10496a:0x4f807d]);
         for(const dx of [-1.4,1.4]) shell.push([.039,3.42,.039,u+dx,H+13.98,z,steel]);
@@ -153,9 +180,10 @@ export function furnishTerminal({T,root,face,station,path,shell,lights,H,mid,bac
     }
   }
   sheet.build();
+  soft.build(material,root);
   if(panes.length) glazed(panes);
   let second,services;
-  return (table,now)=>{
+  const update=(table,now)=>{
     if(second===Math.floor(now/1000)) return;
     second=Math.floor(now/1000);
     services ||= station.lines.flatMap(id=>table.platforms(station,id).map(p=>{
@@ -170,4 +198,6 @@ export function furnishTerminal({T,root,face,station,path,shell,lights,H,mid,bac
     const hour=globalThis.__game?.hour, minute=Math.floor(hour*60)%1440;
     board.paint(rows.slice(0,6),hour>=0?String(minute/60|0).padStart(2,'0')+':'+String(minute%60).padStart(2,'0'):'');
   };
+  // Fine shapes near the camera, simple ones further off.
+  return Object.assign(update,{aim:(p,d)=>soft.aim(p.x,p.z,d.x,d.z)});
 }

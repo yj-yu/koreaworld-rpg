@@ -38,7 +38,7 @@ const progress=t=>Math.max(0,Math.min(1,t));
 export const ridersAt=(h,rest)=>!rest && (h>=7 && h<10 || h>=17 && h<20) ? 5 : h>=22 || h<6 ? 1 : 3;
 
 export function createCrowd(train,platform,edge,y) {
-  const guests=new Map();
+  const guests=new Map(), kept=new Map(), other=new Set();
   let intercity,hour,rest,age,closed,route,stop,previous,mine;
   const riders=()=>ridersAt(hour,rest);
   const seatOf=i=>{const [x,s]=(intercity?coachSeats:seats)[i];return [x,intercity?s:s*1.063];};
@@ -60,8 +60,13 @@ export function createCrowd(train,platform,edge,y) {
       const from=run.order[index-1] ?? (run.lap && run.order.at(-2));
       previous=from ? route+'/'+from.id+'/in/' : stop+'/out/';
       // Keep the actual pose and clothing records of everyone on board.
-      for (const id of guests.keys()) {
-        if (!id.startsWith(route+'/seat/') && !id.startsWith(previous)) guests.delete(id);
+      other.clear();
+      for (const [id,q] of kept) if (!q.held) kept.delete(id);
+      for (const [id,q] of guests) {
+        if (id.startsWith(route+'/seat/') || id.startsWith(previous)) continue;
+        guests.delete(id);
+        // Whoever was beaten down on board lies there until somebody carries them off.
+        if (q.held && q.at?.frame===train) kept.set(id,q);
       }
     }
   }
@@ -79,6 +84,14 @@ export function createCrowd(train,platform,edge,y) {
       }
       const at=q.at??={};
       at.frame=frame; at.x=x; at.z=z; at.turn=turn;
+      put(q,frame,x,z,turn,mode);
+    }
+    function lying(x) {
+      for(const m of [guests,kept]) for(const q of m.values())
+        if(q.held && !q.lifted && q.at.frame===train && Math.abs(q.at.x-x)<1.5 && q.at.z<.4) return true;
+      return false;
+    }
+    function put(q,frame,x,z,turn,mode) {
       const yaw=frame.rotation.y, c=Math.cos(yaw), s=Math.sin(yaw);
       const origin=frame.position;
       q.x=origin.x+c*x+s*z;
@@ -92,6 +105,7 @@ export function createCrowd(train,platform,edge,y) {
       q.mode=mode;
       out.push(q);
     }
+    if(train.visible) for(const q of kept.values()) put(q,train,q.at.x,q.at.z,q.at.turn,'stand');
     for(let i=0;i<count*2;i++) {
       const [x,z]=seatOf(i);
       if(mine && same(mine,x,z)) continue;
@@ -108,7 +122,10 @@ export function createCrowd(train,platform,edge,y) {
       // Turn to the door as it opens, then pass the boarding queue.
       if(leave===0) add(outgoing,train,x+.43,-.8,Math.PI*progress(age/.8),'stand');
       else add(outgoing,platform,x+.43-.8*progress(leave*4),edge+.9-leave*6,Math.PI,leave<1?'walk':'stand');
-      if(board===1) add(incoming,train,x+.43,-.8,0,'stand');
+      // nobody boards onto somebody who lies there
+      if(!guests.has(incoming) && lying(x+.43)) other.add(incoming);
+      if(other.has(incoming)) {} // took another door
+      else if(board===1) add(incoming,train,x+.43,-.8,0,'stand');
       else add(incoming,platform,x+.43,edge-4.3+board*5.2,0,board>0?'walk':'stand');
       add(stop+'/wait/'+i,platform,x+1.58,edge-2.44,0,'stand');
     }
@@ -180,6 +197,7 @@ export function footShadows(T,scene) {
     batch.count=0;
     if(crowd) for(const q of crowd) {
       if(batch.count===SHADOWS) break;
+      if(q.lifted) continue; // on a stretcher, or taken away on it
       if(q.lk?._av===0) continue; // still loading, or beyond the number this device draws
       add(q.x,q.y+(q.platform ? .037 : .009),q.z,q.yaw,q.mode==='sit' ? .392 : .034);
     }

@@ -191,8 +191,11 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
         for(let i=0;i<=15;i++) c.lineTo(W*i/15,H*(.66+j*.105+.042*Math.cos(.7*i+j*3)+.012*Math.sin(i*17)));
         c.lineTo(W,H);c.closePath();c.fill();
       }
-      box(.314,.435,.014,.24,paper);box(.29,.51,.062,.038,paper);
-      box(.307,.54,.028,.135,paper);
+      // The tower on Namsan belongs to the capital only.
+      if(['서울역','용산역','영등포역','청량리역','수서역'].includes(main)) {
+        box(.314,.435,.014,.24,paper);box(.29,.51,.062,.038,paper);
+        box(.307,.54,.028,.135,paper);
+      }
     } else if(kind==='departures') {
       // main: up to six trains, sub: the time of day in the game.
       box(0,0,1,1,'#2a3238'); box(.006,.02,.988,.96,'#080d12');

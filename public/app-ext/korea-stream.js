@@ -54,6 +54,8 @@ const COAST_DROP = [
   // Both tiles of the keeper's house at Udo have this point inside.
   [-1078, 451999],
   [-25635.55, 24505.98], [-25630.69, 24512.82], [-25592.52, 25075.58],
+  // Replace just the octagonal statue outline and the stacked hulls.
+  [145633.15, -62130.89], [-54599, 309392],
   [-31892, 10105], [-32884.1, 10022.3], [-32809.33, 10019.38], [-33423.6, 9890.2], [-33578.2, 10665.4],
   [-32539.5, 28128.72], [-32528.87, 28179.8], [-32535.86, 28146.79],
   // The Deokjin island. The centroid of the bent wing is in its court.

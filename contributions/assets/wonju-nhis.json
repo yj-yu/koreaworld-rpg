@@ -1,0 +1,19 @@
+{
+  "id": "wonju-nhis",
+  "kind": "landmark",
+  "name": "National Health Insurance Service Headquarters, Wonju (국민건강보험공단 본부)",
+  "files": [
+    "models/heroes/wonju-nhis.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.9864388,
+    37.3246253
+  ],
+  "notes": "Original geometry and textures by scripts/gen-wonju-nhis.mjs. Footprint from OpenStreetMap contributors (ODbL), way 469930255. Dimensions, exterior and lighting estimated. See audit/regional-landmarks/wonju-nhis.md."
+}

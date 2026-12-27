@@ -1,4 +1,4 @@
-// Skiing at Yongpyong: the mapped runs and lifts, the calendar, how a ski glides, and the module itself in a world without a page.
+// Skiing at Yongpyong and the other mapped resorts: the mapped runs and lifts, the calendar, how a ski glides, and the module itself in a world without a page.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { visit } from './helpers/east-world.mjs';
@@ -21,7 +21,17 @@ for (const l of lifts) { assert.ok(l.name, 'a lift takes the name of its run'); 
 assert.ok(lifts.reduce((n, l) => n + l.posts.filter(p => !p.est).length, 0) > 100, 'mapped pylons');
 { const red = runs.find(r => r.name === '레드'), p = red.line.at(300); assert.equal(R.runAt(runs, p.x + 10, p.z).name.slice(0, 1), '레'); assert.equal(R.runAt(runs, p.x + 4000, p.z), null); assert.ok(['중급', '상급'].includes(R.gradeOf(red))); assert.equal(R.gradeOf(runs.find(r => r.name === '옐로우')), '초급'); }
 // the circles that keep the forest off the runs are in the list of the worker
-{ const T = JSON.parse(fs.readFileSync(new URL('../public/data/landmark-tree-clear.json', import.meta.url), 'utf8')), mine = T.circles.filter(c => /스키 슬로프/.test(c[3])); assert.ok(mine.length > 500 && mine.length < 900, `${mine.length} circles`); }
+{ const T = JSON.parse(fs.readFileSync(new URL('../public/data/landmark-tree-clear.json', import.meta.url), 'utf8')), mine = T.circles.filter(c => /스키 슬로프/.test(c[3])); assert.ok(mine.length > 3000 && mine.length < 4000, `${mine.length} circles`); }
+// ---- the other resorts: one data file and one place each, mapped runs that fall and lifts that climb, a base and a reach inside the place
+const OTHER = fs.readdirSync(new URL('../public/data/ski/', import.meta.url)).map(f => f.slice(0, -5)).filter(id => id !== R.HOME);
+assert.deepEqual(EAST.filter(e => e[0].startsWith('ski-')).map(e => e[0].slice(4)).sort(), OTHER.sort()); assert.ok(OTHER.length >= 9);
+for (const id of OTHER) {
+  const d = JSON.parse(fs.readFileSync(new URL(`../public/data/ski/${id}.json`, import.meta.url), 'utf8')), [, lat, lon, reach] = EAST.find(e => e[0] === 'ski-' + id), L = R.layout(d);
+  assert.ok(d.id === id && d.name && d.runs.length >= 5 && d.lifts.length >= 3 && /OpenStreetMap/.test(d.src), id); assert.ok(Math.abs(lat - d.mid[0]) < 1e-4 && Math.abs(lon - d.mid[1]) < 1e-4 && reach >= d.reach + 2000, id + ' place');
+  assert.ok(Math.hypot((d.base[0] - lat) * 110950, (d.base[1] - lon) * 88237) < d.reach, id + ' base'); for (const r of d.runs) assert.ok(r.top >= r.low && r.length >= 60, id); for (const l of d.lifts) assert.ok(l.top > l.low && R.LIFT[l.kind], id);
+  for (const l of L.lifts) assert.ok(l.name && l.posts.length >= 2 && l.posts.every((p, i) => !i || p.s > l.posts[i - 1].s), id + ' ' + l.name);
+  assert.equal(R.first(2026, id), W.dayNumber(2026, 11, 27), 'the announced day is that of Yongpyong only');
+}
 
 // ---- the season as announced, the hours of the day and of the night
 assert.ok(!R.inSeason(day(2026, 11, 21)) && R.inSeason(day(2026, 11, 22)) && R.inSeason(day(2027, 3, 31)) && !R.inSeason(day(2027, 4, 1)) && !R.inSeason(day(2026, 7, 15)));
@@ -48,7 +58,7 @@ for (const kind of ['ski', 'board']) {
 
 // ---- the module: built in season and out of it, light, and put away
 const real = { fetch: globalThis.fetch, make: document.createElement, base: document.baseURI }, ctx = new Proxy({}, { get: (t, k) => (k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : typeof k === 'string' && /^[a-z]/.test(k) ? () => {} : undefined), set: () => true });
-globalThis.fetch = async () => ({ ok: true, json: async () => structuredClone(D) }); document.baseURI = 'http://x/'; document.createElement = t => (t === 'canvas' ? { width: 0, height: 0, getContext: () => ctx } : real.make(t));
+globalThis.fetch = async u => ({ ok: true, json: async () => JSON.parse(fs.readFileSync(new URL('../public/data/ski/' + String(u).split('/').pop(), import.meta.url), 'utf8')) }); document.baseURI = 'http://x/'; document.createElement = t => (t === 'canvas' ? { width: 0, height: 0, getContext: () => ctx } : real.make(t));
 const [, lat, lon, reach, load] = EAST.find(e => e[0] === 'ski');
 for (const at of [[2026, 12, 27, 13], [2026, 7, 15, 13]]) {
   const w = await visit('ski', load, lat, lon, { at: W.xz ? undefined : null }), [bx, bz] = w.K.xz(R.LAT, R.LON), winter = at[1] === 12; w.go(bx + 40, bz + 40).set(...at).run(8);
@@ -70,6 +80,15 @@ for (const at of [[2026, 12, 27, 13], [2026, 7, 15, 13]]) {
     assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones'); assert.equal(R.session(day(2026, 12, 27, 3)), ''); w.set(2026, 12, 27, 3).run(1); w.P.lift1(l); assert.equal(w.P.lift, null, 'no lift at night');
   }
   w.go(w.pos.x + 9000, w.pos.z).run(1); assert.equal(w.shown.size, 0, 'put away'); assert.equal(w.G.streamer.collider.extra.length, 0); assert.equal(w.P.snow, null); w.P.dispose();
+}
+// every other resort: wakes at its own base, sells and rents, carries up its first lift, sets down on open ground, and is put away
+for (const id of OTHER) {
+  const [, lat, lon, , load] = EAST.find(e => e[0] === 'ski-' + id), d = JSON.parse(fs.readFileSync(new URL(`../public/data/ski/${id}.json`, import.meta.url), 'utf8'));
+  const w = await visit('ski-' + id, load, lat, lon, { at: W.xz ? undefined : null }), [bx, bz] = w.K.xz(...d.base); w.go(bx + 30, bz + 30).set(2026, 12, 27, 13).run(8);
+  assert.ok(w.mesh() && w.P.snow, id + ' built'); assert.equal(w.shown.size, 2); w.go(w.P.spot.board.x + 1, w.P.spot.board.z); assert.ok(w.offers().some(o => o.icon === '🎫'), id + ' sells a pass at the board');
+  const l = w.P.lifts[w.P.lifts.length - 1], a = l.line.at(1); await w.P.pass(); await w.P.rent('ski'); w.go(a.x, a.z); w.P.lift1(l); assert.ok(w.P.lift, id + ' lift');
+  for (let t = 0; t < l.length / l.rule.v + 6; t += .05) { w.G.st.seat?.(.05); w.run(.05); } await new Promise(r => setTimeout(r, 5)); assert.equal(w.P.lift, null, id + ' arrives'); assert.equal(w.P.glide?.kind, 'ski', id + ' skis on at the top');
+  assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), id + ' bones'); w.G.st.seat = null; w.go(w.pos.x + 9000, w.pos.z).run(1); assert.equal(w.shown.size, 0, id + ' put away'); w.P.dispose();
 }
 globalThis.fetch = real.fetch; document.createElement = real.make;
 console.log('visit-east-ski ok:', runs.length, 'runs', lifts.length, 'lifts');

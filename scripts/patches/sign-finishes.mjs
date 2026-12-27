@@ -41,6 +41,9 @@ vec2 sx=dFdx(vMapUv), sy=dFdy(vMapUv);
 float span=max(length(sx*texels),length(sy*texels));
 bool letter=span>.001;
 bool guide=abs(vSgEm-.7)<.001;
+bool outline=vSgEm<-.5, pole=abs(vSgEm-.55)<.001;
+int sheet=abs(vSgEm-.461)<.002?1:abs(vSgEm-.472)<.002?2:0;
+float lamp=0.;
 float coating=1., coverage=1., rimLight=0.;
 vec2 bevel=vec2(0.);
 // Boards that spread the white cell of the atlas: an aluminium extrusion runs round the
@@ -56,7 +59,24 @@ if(letter && max(cellAt.x,cellAt.y)<64.){
   vec2 p=clamp((cellAt-17.)/30.,0.,1.)*board, e=min(p,board-p);
   float edge=min(e.x,e.y), soft=max(max(length(px),length(py))*.7,.002);
   float seen=min(1.,.045/soft);
-  rim=(1.-smoothstep(.028-soft,.028+soft,edge))*seen;
+  rim=(1.-smoothstep(.028-soft,.028+soft,edge))*seen*float(sheet==0&&!pole);
+  if(pole){ // red, white and blue stripes that climb a turning pole
+    float s=fract((cellAt.x-17.)/30.+p.y*2.6-uSgT*.35)*4.;
+    diffuseColor.rgb=s<1.?vec3(.62,.03,.04):s<2.||s>=3.?vec3(.86,.85,.82):vec3(.03,.09,.42);
+  }
+  float near=1.-smoothstep(.012,.05,soft);
+  if(sheet==1){ // upright ribs of a folded steel sheet, 9 cm apart
+    float r=abs(fract(p.x/.09)-.5)*2.;
+    diffuseColor.rgb*=mix(.86,.62+.5*smoothstep(.18,.42,r)-.12*smoothstep(.8,.98,r),near);
+  }
+  if(sheet==2){ // planks 17 cm high, each with its own tone and a grain
+    float n=p.y/.17, i=floor(n), g=inkNoise(vec2(p.x*2.2+i*7.,p.y*46.));
+    diffuseColor.rgb*=(.84+.3*inkHash(vec2(i,floor(board.x*9.))))*mix(1.,(.8+.36*g)*smoothstep(.0,.07,.5-abs(fract(n)-.5)),near);
+  }
+  if(sheet>0){
+    diffuseColor.rgb*=1.-.35*(1.-smoothstep(.0,.03+soft,edge));
+    lamp=exp(-p.y*1.5);
+  }
   // A dark gap under the extrusion, then dust that rain has drawn down from it.
   grime=.5*(1.-smoothstep(.03,.05+soft,edge))*seen;
   grime+=.30*exp(-p.y*3.2)*smoothstep(.3,.75,streak)+.22*exp(-(board.y-p.y)*9.);
@@ -75,6 +95,10 @@ if(letter){
   float b=textureGrad(map,vMapUv-y,gx,gy).r, t=textureGrad(map,vMapUv+y,gx,gy).r;
   float core=textureGrad(map,vMapUv,gx,gy).r;
   coverage=mix(core,(l+h+b+t)*.25,guide?.34:.61);
+  if(outline){ // a printed edge, 3 texels round the letter
+    vec2 o=min(vec2(3.),max(inset-1.,vec2(0.)))*texel;
+    for(int i=0;i<8;i++){ float a=float(i)*.785398; coverage=max(coverage,textureGrad(map,vMapUv+vec2(cos(a),sin(a))*o,gx,gy).r); }
+  }
   bevel=vec2(h-l,b-t)*(1.-smoothstep(.8,3.,span));
   // The top acrylic layer has a rolled lip. Its inner falloff extends a
   // little farther than the bevel normal, without widening the silhouette.
@@ -89,7 +113,7 @@ if(letter){
 }
 float inkFace=float(letter && vSgEm>0.);
 float chalk=mix(.022,.095,aged);
-vec3 paint=mix(vColor.rgb,vec3(.32,.30,.263),chalk);
+vec3 paint=mix(pole?diffuseColor.rgb:sheet>0?vColor.rgb*diffuseColor.rgb:vColor.rgb,vec3(.32,.30,.263),chalk);
 paint*=vec3(1.,.986,.95)*(.965-.14*aged+.088*grain+.087*dust);
 paint*=mix(1.,coating*(guide?1.:.88),inkFace);
 paint*=1.-min(grime,.6);
@@ -111,7 +135,7 @@ if(letter && !guide){
 roughnessFactor=mix(roughnessFactor,.42,rim);
 // Dark letters are matt film: a glossy face in full sun turned them as pale as the board (sheen by eye).
 roughnessFactor=mix(roughnessFactor,.74,inkFace*(1.-smoothstep(.04,.14,dot(diffuseColor.rgb,vec3(.3,.59,.11)))));
-float sgE=vSgEm*(1.-rim);
+float sgE=sheet>0?0.:max(vSgEm,0.)*(1.-rim);
 if(sgE>1.5)sgE=(sgE-1.)*(.3+.7*step(.28,fract(uSgT*.55+vSgPh)));
 float night=smoothstep(.12,.79,emissive.r);
 float diffuser=.92+.18*inkNoise(panel*vec2(4.,3.))-.22*aged;
@@ -129,6 +153,8 @@ totalEmissiveRadiance=paint*sgE*emissive.r*gain*diffuser;
 if(!letter && !guide && sgE>.1)totalEmissiveRadiance+=(paint*1.1+vec3(.019,.018,.015))*(1.-rim)*night*max(0.,1.-3.*max(paint.r,max(paint.g,paint.b)));
 // A small amount of light escapes through the two existing return faces.
 if(letter && sgE==0.)totalEmissiveRadiance+=paint*night*(.12+.37*rimLight);
+// Sheet and planks have no light inside: the small lamps above them do that.
+if(sheet>0)totalEmissiveRadiance=paint*vec3(1.,.8,.54)*lamp*night*1.5;
 `;
 
 // Negative aCoat codes reserve four corners per plate colour. Collapse the
