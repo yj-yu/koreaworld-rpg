@@ -44,7 +44,9 @@ For a change spanning several systems, record a local baseline with `npm run pc:
 
 Start in the existing web source and read [PC layers](docs/PC-LAYERS.md#english). Use `npm run pc:dev -- --web` and `npm run pc:dev` from one checkout. Trace the feature with `npm run pc:coverage` and exercise it in `npm run pc:source:check`. When extending the game, include the real action in a replay. A module response alone does not prove native feature parity. Keep model inference, close-up rigs, editor code and desktop budgets out of production web imports. Verify base and optional tiers, actor changes and old slots. Record which hardware and engine actually ran.
 
-One game, interchangeable renderers. Own each feature, interaction, menu action, AI decision, physics and economy rule, save and source asset once. Device input, visual and audio presentation can be engine-specific. [Run the same source](docs/PC-WORLD.md#development) with `npm run pc:dev -- --web` and `npm run pc:dev`. Higher tiers preserve asset identity and gameplay. Keep unported actions accessible in the original window and document gaps. Never add PC modules or payloads to the deployed browser client.
+One game, interchangeable renderers. Own each feature, interaction, menu action, AI decision, physics and economy rule, save and source asset once. PC code can spend more CPU and memory on simulation, prediction and streaming through the original managers. Device input, visual and audio presentation can be engine-specific. [Run the same source](docs/PC-WORLD.md#development) with `npm run pc:dev -- --web` and `npm run pc:dev`. Keep unported actions accessible in the original window and document gaps. Never add PC modules or payloads to the deployed browser client.
+
+For [PC landmarks](docs/PC-LAYERS.md#pc-landmarks), edit the existing browser site and base model first. Preserve authored PC work. Attach refinements to the same asset ID. Resolve one complete tier in order `ultra → detail → base`. Never duplicate a placement, move its entrance, fork its collision or edit a generated copy. Check both the preferred and missing-tier cases. Keep the simulation profile independent of the graphics preset.
 
 For paired local builds use `npm run pc:sync`. Check existing inputs without writing with `npm run pc:sync -- --check`. Fix changes in the original rule or asset and run the command again. Never patch an exported copy. A build receipt covers local files only. It cannot certify engine rendering or synchronize player saves.
 
@@ -197,7 +199,9 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 
 먼저 기존 웹 원본과 [PC 확장 규칙](docs/PC-LAYERS.md#한국어)을 확인합니다. 같은 작업 폴더에서 `npm run pc:dev -- --web`과 `npm run pc:dev`를 사용합니다. `npm run pc:coverage`로 경로를 찾고 `npm run pc:source:check`로 실행합니다. 기능을 늘리면 해당 행동을 실제로 재생합니다. 모듈 로드 수만으로 네이티브 구현 범위를 판단하지 않습니다. 추론, 근접 리그, 편집기와 PC용 처리량 설정은 웹 배포에서 제외합니다. 기본과 상세 단계, 시민 전환과 예전 저장을 검증하고 실제로 구동한 기기와 엔진을 기록합니다.
 
-게임은 하나이고 렌더러만 다릅니다. 기능, 상호작용과 메뉴의 의미, AI, 물리, 경제, 저장과 에셋 원본을 한 곳에서 관리합니다. 엔진별 구현은 입력 장치와 화면, 그래픽과 음향으로 한정합니다. 웹 변경은 [같은 원본으로 실행](docs/PC-WORLD.md#development)해 확인합니다. `npm run pc:dev -- --web`과 `npm run pc:dev`는 같은 게임을 엽니다. 고급 에셋을 추가할 때는 원본 ID와 게임 판정을 유지합니다. 포팅되지 않은 표시는 원래 화면에 남겨 두고 미완료 항목으로 기록합니다. 배포 웹은 PC 모듈을 호출하거나 PC용 파일을 받지 않습니다.
+기능, 상호작용과 메뉴의 의미, AI, 물리, 경제, 저장과 에셋 원본을 한 곳에서 관리합니다. PC에서는 원본 관리자를 통해 CPU와 메모리를 더 쓰는 연산, 예측과 지역 로딩을 추가할 수 있습니다. 입력 장치, 그래픽과 음향은 엔진별로 구현합니다. 웹 변경은 [같은 원본으로 실행](docs/PC-WORLD.md#development)해 확인합니다. `npm run pc:dev -- --web`과 `npm run pc:dev`는 같은 게임을 엽니다. 포팅되지 않은 표시는 원래 화면에 남겨 두고 미완료 항목으로 기록합니다. 배포 웹은 PC 모듈을 호출하거나 PC용 파일을 받지 않습니다.
+
+[PC 랜드마크](docs/PC-LAYERS.md#pc-랜드마크)는 기존 웹 장소와 기본 모델에서 시작합니다. 기존 PC 전용 작품을 보존하고 같은 에셋 ID에 세부 묘사를 더합니다. `ultra → detail → base` 순서로 완전한 한 단계만 표시합니다. 장소를 중복 등록하거나 입구와 충돌을 따로 만들지 않습니다. 내보낸 사본은 직접 수정하지 않습니다. 우선 모델을 쓸 때와 빠졌을 때를 모두 확인합니다. PC 연산 단계와 그래픽 설정은 따로 조절합니다.
 
 웹과 PC의 로컬 빌드를 함께 갱신할 때는 `npm run pc:sync`를 사용합니다. `npm run pc:sync -- --check`는 읽기만 합니다. 원본 규칙이나 모델을 고친 뒤 다시 실행하고 내보낸 사본을 따로 고치지 않습니다. 확인 기록은 로컬 파일만 다룹니다. 엔진 렌더링과 기기 간 저장 동기화는 별도로 검증합니다.
 

@@ -54,6 +54,27 @@
 
 이 검사는 개발용 명령을 실행할 때만 파일을 읽는다. 에디터 코드, 선택형 PC 아트, 빌드 스크립트와 패키지 상태는 `pc:sync -- --check`와 해당 검사에서도 확인한다.
 
+### PC 랜드마크
+
+**한 장소에 배치 하나, 모델은 여러 단계로 관리한다.** 위치를 고칠 때는 웹 원본부터 바꾼다. PC만의 모델, 연산과 렌더링을 추가해도 게임이 읽는 장소와 저장 항목은 같다.
+
+1. `public/data/landmarks-meta.json`에서 장소 ID를 찾는다. `public/data/world-static.json`의 위치와 지면 높이, 원본 GLB 또는 `public/landmarks/`의 조립 함수를 확인한다. 위치, 입구, 충돌, 회전과 크기는 여기서 한 번 정한다. 해수면 기준과 고정 높이는 공용 `src/landmarks/ground-reference.js`를 따른다.
+2. [장소 연결 코드](../tools/pc/world/landmark-rows.mjs)가 장소 ID를 에셋 ID에 연결한다. GLB는 경로에서 확장자만 뺀다. 조립형은 `models/procedural/<장소 ID>`로 원래 빌더와 재질을 재사용한다. 여러 장소가 모델을 공유할 수 있다. PC용 위치 목록이나 같은 자리에 두 번째 건물을 만들지 않는다.
+3. **기존 PC 전용 모델을 보존한다.** 예를 들어 `models/heroes/songdo-campustown-rise-a`의 상세 파일은 `out/pc/detail/models/heroes/songdo-campustown-rise-a.glb`다. [교체 모델 등록 절차](CLIENTS.md#models)에 따라 `tools/pc/variants.json`에 기본 파일의 `baseSha256`, `license`, `credit`을 넣는다. 언리얼 정적 메시는 [UE 등록 예시](../apps/unreal/README.md#art)에 따라 `tools/pc/unreal-variants.json`에 연결한다. 축, 원점, 단위, 입구와 외곽을 유지한다. 외곽 오차 한도는 좌표별 2 mm다. 원본이 바뀌면 정합성을 검토한 뒤 해시를 갱신한다.
+4. PC는 **`ultra → detail → base`** 순으로 완전한 모델 한 벌을 고른다. 같은 단계의 등록된 언리얼 메시를 GLB보다 먼저 시도한다. 직접 만든 `detail`이 없고 원본 창문 배열을 읽을 수 있으면 [창틀 생성기](../tools/pc/world/landmark-art.mjs)가 원본 부품과 낮밤 텍스처를 참조하고 금속 창틀과 창턱 메시 하나만 더한다. 두께와 돌출은 시각적 추정이며 충돌에 쓰지 않는다. 판독할 수 없는 외벽은 원형을 유지한다.
+5. 실행 중 파일이 없거나 일부 부품을 불러오지 못하면 다음 단계로 내려간다. 제작 검사에서 해시, 권리나 외곽이 맞지 않으면 해당 파일을 고치거나 선택 폴더 밖으로 옮기고 다시 준비한다. 기본 모델을 삭제하거나 생성된 `World.json`을 편집하지 않는다.
+
+저장소 루트에서 같은 장소를 비교한다. `--place`에는 17개 지역 별칭과 웹 장소 ID를 쓸 수 있다. 아래 명령은 임시 이동 세션을 열어 원본 도로 근처에서 시작한다. `--base`는 선택 레이어도 끄므로 모델과 동선 확인에 쓴다. 날씨와 시각을 고정하고 가까이에서 창틀, 출입구와 지면을 확인한 뒤 밤에 창문 불빛도 비교한다.
+
+```sh
+npm run pc:dev -- --direct --place songdo-campustown-rise-a --at 2026-09-12T18:00:00+09:00 --graphics cinematic
+npm run pc:dev -- --direct --place songdo-campustown-rise-a --at 2026-09-12T18:00:00+09:00 --graphics cinematic --base
+```
+
+평소 플레이는 `npm run pc:dev -- --graphics cinematic`으로 원본 게임과 언리얼을 함께 연다. `--profile auto`가 PC 연산 기본값이다. `--profile ultra`로 직접 높이거나 `--profile shared`로 원래 처리량과 비교한다. `--graphics cinematic`은 그래픽만 높인다. [실행 설정](../apps/unreal/README.md#실사-표현-비교)에서 연산 단계와 화면 품질을 구분한다.
+
+PC 변경은 `npm run test:pc-world`로 연결과 기본형을 확인한다. 특정 장소의 이동 검사는 `npm run test:pc-player -- songdo-campustown-rise-a`처럼 한 곳만 지정한다. 전국 입력을 갱신할 때는 `npm run pc:sync -- --target unreal`을 쓰고, 갱신 여부만 보려면 끝에 `--check`를 붙인다. `Landmark placements`의 두 수는 전국 입력에서 같아야 한다. 등록 수와 모델 수, 17개 표본 수는 서로 다른 값이다. 실제 엔진의 화질과 프레임 시간은 별도로 확인한다.
+
 ### 바뀐 장소 검사
 
 건물 모델, 위치, 지면 기준, 크기, 조명이 바뀌면 `pc:impact`의 장소 목록을 확인한다. `assets.sites`는 웹의 장소 정보와 PC 배치 값을 함께 기록한 지문이다. 모형이나 공용 이미지를 고치면 이를 쓰는 모든 장소를 방문한다. 이전 기록에 지문이 없으면 파일 변경만 찾을 수 있다. 이때 위치를 고친 곳은 `--id`로 지정한다. 서울 지형 타일을 수정하면 그곳의 높이를 참조하는 건물을 다시 확인한다. 전국 지형은 `--id`로 고른다.
@@ -184,6 +205,20 @@ Before editing, run `npm run pc:source:check -- --trace`. It starts the actual l
 3. `observed` records a successful local response. For assets, `phases` and `requestedBy` describe observed delivery times and callers. Cache hits, workers and overlapping phases can leave gaps. Check the result in both clients. For a schedule change, compare activity at the same clock time. For a higher model tier, verify registration and collision boundaries.
 
 The scan runs only in development commands. Also check editor code, optional desktop art, build scripts and package state with `pc:sync -- --check` and the applicable tests.
+
+### PC landmarks
+
+**Keep one placement per site and multiple art tiers.** Change the browser source first. PC rendering, simulation budgets and detailed models retain the original site and save identity.
+
+1. Find the site ID in `public/data/landmarks-meta.json`. Follow its position and ground height in `public/data/world-static.json` and its GLB or builder in `public/landmarks/`. Set the entrance, collision, rotation and scale once. Both clients follow `src/landmarks/ground-reference.js` for fixed and sea-level heights.
+2. [Site resolution](../tools/pc/world/landmark-rows.mjs) maps each site to an asset ID. Drop the GLB extension or use `models/procedural/<site ID>` for the original builder and finishes. Several sites may share a model. Never add a duplicate building or a second set of placements for PC.
+3. **Keep authored PC buildings.** For example, put a refinement of `models/heroes/songdo-campustown-rise-a` at `out/pc/detail/models/heroes/songdo-campustown-rise-a.glb`. Register `baseSha256`, `license` and `credit` in `tools/pc/variants.json` following the [model workflow](CLIENTS.md#models). Register native static meshes in `tools/pc/unreal-variants.json` using the [UE example](../apps/unreal/README.md#art). Preserve axes, pivot, metre scale, entrances and bounds within 2 mm per coordinate. Review alignment before updating a changed source digest.
+4. Resolve one complete model in order **`ultra → detail → base`**. At the same tier try registered UE art first, then a replacement GLB. With no authored detail, the [frame generator](../tools/pc/world/landmark-art.mjs) reads compatible window grids. It references the original parts and day and night textures and adds one mesh for metal mullions and sills. Depth and finish are visual estimates. Collision is unchanged. Unsupported facades keep their original geometry.
+5. A missing runtime mesh or incomplete tier falls through to the next choice. If import rejects stale, uncredited or misaligned art, repair it or move it outside the optional pack and prepare again. Keep the base and never edit generated `World.json`.
+
+Run the [paired commands above](#pc-랜드마크) from the repository root. In a temporary `--direct` session, `--place` accepts regional aliases and browser site IDs. Check the same street, entrance, ground contact, window grid and night lighting with and without `--base`. This switch also disables optional presentation layers. For regular play, use `npm run pc:dev -- --graphics cinematic` with the original game. PC computation defaults to `--profile auto`. Choose `ultra` for a higher simulation budget or `shared` for reference. The [graphics preset](../apps/unreal/README.md#cinematic-comparison) leaves these decisions independent.
+
+Use `npm run test:pc-world` for focused checks and `npm run test:pc-player -- songdo-campustown-rise-a` for a single-site movement replay. Update national inputs with `npm run pc:sync -- --target unreal` or append `--check` for a read-only check. Both numbers in `Landmark placements` should match for a national build. Distinguish site count, distinct models and the 17 inspection scenes. Measure visual quality and frame times in the actual engine.
 
 ### Check changed places
 

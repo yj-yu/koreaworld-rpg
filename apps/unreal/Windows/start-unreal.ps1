@@ -1,6 +1,6 @@
 ﻿# Prepares and opens the Unreal version of KO-OP on Windows 10 or 11.
 # start-unreal.cmd runs this. Nothing is installed or downloaded before you agree.
-param([switch]$Check,[string]$Folder=(Join-Path $HOME 'KO-OP'),[string]$Engine=$env:UE_ROOT)
+param([switch]$Check,[string]$Folder=(Join-Path $HOME 'KO-OP'),[string]$Engine=$env:UE_ROOT,[switch]$Cinematic)
 $ErrorActionPreference='Stop'
 $source='https://github.com/yj-yu/koreaworld-rpg.git'
 
@@ -126,6 +126,17 @@ function Get-Game {
 
 try {
   Say 'KO-OP 언리얼 PC판을 준비합니다.' 'Preparing the Unreal version of KO-OP.' 'Cyan'
+  # Cinematic runs this checkout, including local changes and optional packs.
+  # It must never fetch main, reset a worktree or install a second copy.
+  if ($Cinematic) {
+    $game=[System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
+    foreach ($item in @('package-lock.json','tools/pc/develop.mjs','apps/unreal/BuildTools/cinematic.json')) {
+      if (-not (Test-Path -LiteralPath (Join-Path $game $item) -PathType Leaf)) {
+        throw '저장소의 apps/unreal/Windows에서 실행하세요. / Run this from apps/unreal/Windows in the checkout.'
+      }
+    }
+    Say "현재 게임 원본을 사용합니다. $game" 'Using this checkout for the game and PC models.' 'Cyan'
+  }
   $state=Get-State
   Show-State $state
   if ($Check) { return }
@@ -144,19 +155,30 @@ try {
     Start-Process 'https://www.unrealengine.com/download'
     return
   }
-  $free=[math]::Round((Get-Item $HOME).PSDrive.Free/1GB)
-  if (-not (Agree "게임 원본(약 4 GB)을 $Folder 에 받고 언리얼로 빌드할까요? 남은 공간 $free GB, 40 GB 이상을 권합니다. 처음에는 오래 걸립니다." `
-    'Download the game source (about 4 GB) and build it? 40 GB free is advised. The first time takes long.')) { return }
-  $game=@(Get-Game)[-1]
+  if ($Cinematic) {
+    if (-not (Agree '현재 폴더에서 필요한 도구와 모델을 준비하고 실사 설정으로 열까요?' `
+      'Prepare dependencies and models in this checkout and launch cinematic graphics?')) { return }
+  } else {
+    $free=[math]::Round((Get-Item $HOME).PSDrive.Free/1GB)
+    if (-not (Agree "게임 원본(약 4 GB)을 $Folder 에 받고 언리얼로 빌드할까요? 남은 공간 $free GB, 40 GB 이상을 권합니다. 처음에는 오래 걸립니다." `
+      'Download the game source (about 4 GB) and build it? 40 GB free is advised. The first time takes long.')) { return }
+    $game=@(Get-Game)[-1]
+  }
   $env:PYTHON=$state.python
   $env:UE_ROOT=$state.engine.root
-  Push-Location $game
+  Push-Location -LiteralPath $game
   try {
-    Run 'npm.cmd' @('ci','--no-audit','--no-fund')
-    Run 'npx.cmd' @('playwright','install','chromium')
+    if (-not $Cinematic -or -not (Test-Path -LiteralPath 'node_modules')) {
+      Run 'npm.cmd' @('ci','--no-audit','--no-fund')
+    }
+    if (-not $Cinematic -or -not $env:CHROME_PATH) {
+      Run 'npx.cmd' @('--no-install','playwright','install','chromium')
+    }
     Say '게임 창과 언리얼 창이 함께 열립니다. 게임 창에서 시작을 누르고, 언리얼 창에서 WASD와 마우스로 움직입니다. G는 비행 슈트, F는 차입니다.' `
       'The game window and the Unreal window open together. Press Start in the first, then move in the second with WASD and the mouse. G is the flight suit, F a car.' 'Cyan'
-    Run 'npm.cmd' @('run','pc:dev')
+    $launch=@('run','pc:dev')
+    if ($Cinematic) { $launch+=@('--','--graphics','cinematic') }
+    Run 'npm.cmd' $launch
   } finally { Pop-Location }
 } catch {
   Write-Host ''

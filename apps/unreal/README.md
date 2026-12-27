@@ -30,6 +30,8 @@ python3 BuildTools/prepare.py play --profile mini
 
 ### 윈도우에서 한 번에 시작하기
 
+**이미 저장소를 받았다면** 현재 작업 폴더 안의 [`Windows/start-cinematic.cmd`](Windows/start-cinematic.cmd)를 두 번 누른다. 같은 폴더의 실행 도구로 설치 상태를 확인하고, 현재 브랜치와 PC 전용 모델을 사용해 `pc:dev -- --graphics cinematic`을 연다. 다른 사본을 받거나 브랜치를 바꾸지 않는다. 의존성이 없을 때만 처음 설치한다. 잠금 파일 변경 후에는 저장소 루트에서 `npm ci`로 의존성을 맞춘다. `start-cinematic.cmd -Check`로 설치 상태만 볼 수도 있다.
+
 [`Windows/start-unreal.cmd`](Windows/start-unreal.cmd)를 [`start-unreal.ps1`](Windows/start-unreal.ps1)과 같은 폴더에 두고 두 번 누른다. 빠진 도구를 보여 주고, 동의하면 설치한 뒤 새 폴더에 게임을 받아 빌드하고 연다. 언리얼 엔진은 Epic Games Launcher에서 직접 설치한다. `-Check`를 붙이면 확인만 한다. 실제 윈도우에서 끝까지 실행한 기록은 아직 없다.
 
 ### 맥 미니와 워크스테이션
@@ -41,14 +43,25 @@ python3 BuildTools/prepare.py play --profile mini
 
 ### 실사 표현 비교
 
-저장소 루트에서 같은 게임과 인구 설정을 유지하고 언리얼 화질만 올린다. 두 번째 예시는 같은 시각과 날씨에 노면을 비교하는 임시 주행이다. 비교할 때는 `--graphics cinematic`만 뺀다.
+저장소 루트에서 실행한다. 첫 줄은 브라우저의 게임 세션에 실사 설정의 언리얼 화면을 연결한다. 두 번째 줄은 같은 시각과 날씨에 노면을 비교하는 임시 주행이다. 화질 차이를 볼 때는 `--profile`을 고정하고 `--graphics cinematic`만 뺀다.
 
 ```sh
 npm run pc:dev -- --graphics cinematic
 npm run pc:dev -- --direct --graphics cinematic --place busan --weather rain --at 2026-09-12T19:30:00+09:00
 ```
 
-`pc:link`와 `pc:drive`의 에디터 및 Development 실행 파일도 이 옵션을 받는다. `--profile`은 기존 시뮬레이션 설정이다. `shared`는 추가 배경과 군중 등 선택 레이어를 계속 끈다. 그 외에는 원경과 광원, 강수 입자에 기존 최고 단계를 쓴다. 웹 전용 실행에는 적용하지 않는다.
+`pc:link`와 `pc:drive`의 에디터 및 Development 실행 파일도 이 옵션을 받는다. `--graphics cinematic`은 원경, 광원, 군중 리그와 강수 입자에 최고 단계를 요청한다. 웹 전용 실행에는 적용하지 않는다.
+
+**PC 연산은 자동으로 조절한다.** 로컬 플레이의 `--profile auto`는 사용 가능한 CPU 스레드와 시스템 메모리 한도로 단계를 고른다. 원본의 시민, 신호와 도로 관리자를 사용한다. 아래 수치는 처리 한도이며 실제 등장 수는 시간과 장소에 따라 달라진다.
+
+| 단계 | 자동 선택 조건 | 시민 / 일반 차량 한도 배율 | 경로 탐색 / 위험 예측 | 근거리 지형 작업자 상한 |
+|---|---|---|---|---|
+| `ultra` | 16스레드와 48 GiB 이상 | 4 / 3 | 5 ms / 4초 | 4 |
+| `full` | 8스레드와 24 GiB 이상 | 2 / 2 | 3 ms / 3초 | 2 |
+| `mini` | 그 외 | 1.25 / 1.25 | 2 ms / 2초 | 1 |
+| `shared` | 직접 지정하는 비교용 | 1 / 1 | 원본 | 1 |
+
+`npm run pc:dev -- --profile ultra --graphics cinematic`으로 연산과 렌더링을 함께 높인다. `shared`에서는 선택 레이어를 끈다. 주행과 비행 중에는 현재 타일을 먼저 요청하고 실제 이동 방향으로 이웃 순서를 정한다. 작업자 수는 시작 시 여유 메모리와 CPU에 맞춰 제한한다. 순간 이동하면 아직 시작하지 않은 옛 목적지의 작업을 버린다. 원격 서비스의 계정이나 저장이 자동 동기화되지는 않는다.
 
 독립 프로젝트는 `KOOPWorld.uproject`가 있는 폴더에서 다음과 같이 실행한다. 첫 줄은 빌드, 굽기와 화면 전환 검사다. 두 번째 줄은 게임을 연다. 세 번째 줄은 양 언어의 화면과 프레임 시간을 기록한다.
 
@@ -61,6 +74,10 @@ python3 BuildTools/prepare.py evaluate --profile cinematic
 두 경로는 [한 설정 파일](BuildTools/cinematic.json)에서 3840×2160 창과 내부 해상도 100%, 시네마틱 품질을 요청한다. 수직 동기화와 엔진의 FPS 상한, 동적 해상도를 끈다. 화면과 드라이버에 따라 실제 크기와 속도가 달라지므로 캡처 크기와 프레임 기록을 확인한다. 달빛과 가까운 가로등에 그림자를 드리우고 안개에 빛을 산란시킨다. 도로의 미세 요철과 빗방울 반사는 시각적 추정이다. 눈이 쌓이면 줄어들고 타이어 접지력과 이동에는 영향을 주지 않는다.
 
 번동 비교 장면에서 상세형과 최고 단계의 진입 거리는 각각 220 m와 80 m다. 선택 파일이 없으면 기본 모델을 쓴다. [보행등과 공동현관 제작 순서](../../docs/CLIENTS.md#models)에 따라 웹의 `-hi.glb`를 읽어 마감한 뒤 다시 굽는다. 생성한 모델은 배포 웹에 넣지 않는다.
+
+**PC 전용 건물은 같은 장소에서 우선 표시한다.** [공유 원본과 교체 절차](../../docs/PC-LAYERS.md#pc-랜드마크)에 따라 `ultra → detail → base` 순으로 사용 가능한 모델 하나를 고른다. `npm run pc:dev -- --direct --place songdo-campustown-rise-a --graphics cinematic`으로 웹 ID를 지정한다. `--base`를 추가하면 기본형으로 비교할 수 있다. 등록된 상세형이 있는 건물은 그대로 두고, 지원하는 창문 배열에 한해 기존 메시와 재질 위에 창틀 한 벌을 더한다.
+
+실사 모드의 `KOOP_TILE` 로그에서 파일을 읽고 해석한 시간은 `readMs`, 표시 준비에 걸린 전체 시간은 `stageMs`, 한 틱에서 가장 오래 걸린 준비 시간은 `peakMs`다. `ticks`와 `groups`는 준비에 쓴 틱 수와 모델 그룹 수다. 프레임당 약 2 ms를 목표로 나눠 처리한다. 큰 부품 하나를 처리하거나 컴포넌트를 등록하는 동안에는 목표를 넘을 수 있다. 이 값과 실제 GPU 프레임 시간을 구분한다.
 
 ### 한 번에 기기 확인하기
 
@@ -93,6 +110,8 @@ python3 BuildTools/prepare.py package
 - `python3 BuildTools/tests.py`는 가상 자료로 검사 도구의 오류 처리를 확인한다. `python3 BuildTools/shaders.py`는 재질식 검사를 한다. `DXC`를 [공식 컴파일러](https://github.com/microsoft/DirectXShaderCompiler/releases) 경로로 지정하면 DXIL과 SPIR-V로도 컴파일한다. 언리얼의 재질 조합과 Mac Metal 검사는 에디터에서 진행한다.
 
 ## English
+
+**Already have the repository on Windows?** Double-click [`Windows/start-cinematic.cmd`](Windows/start-cinematic.cmd) inside this checkout. It shares the setup checks and opens `pc:dev -- --graphics cinematic` using this branch and its existing PC art, without cloning, fetching or switching branches. It installs dependencies if `node_modules` is absent. After a lockfile change run `npm ci` from the root. Use `start-cinematic.cmd -Check` for a tool check only.
 
 This C++ project targets the full game. The [national pack](#korea) includes 17 inspection areas, vehicles, crowds and landmarks. Use the compact Beon scene for regression testing. UE5 is the first high-end target. Validate compilation, materials, the rendered scene and packaging in a locally licensed engine. Steam publication remains a future step.
 
@@ -137,11 +156,19 @@ Drag the timeline or use P and the arrow keys. H changes the day sample, V toggl
 
 ### Cinematic comparison
 
+**PC computation scales independently.** Local play defaults to `--profile auto`. At 16 available threads and 48 GiB it selects `ultra`, at 8 threads and 24 GiB it selects `full`, otherwise `mini`. In ascending order these allow 1.25/2/4 times the active population and 1.25/2/3 times ordinary traffic, with 2/3/5 ms for navigation and 2/3/4 seconds of prediction. These are capacities. Schedules and roads decide who appears. The near terrain queue uses up to 1/2/4 workers, capped again by available CPU and memory at launch. It requests the centre first, then favours actual travel during driving and flight. A jump discards pending requests for the previous destination.
+
+Use `npm run pc:dev -- --profile ultra --graphics cinematic` for both budgets. `shared` is an explicit reference with optional layers disabled. The local source link does not transfer accounts or hosted saves.
+
 From the repository root, run `npm run pc:dev -- --graphics cinematic`. For a repeatable wet street, use `npm run pc:dev -- --direct --graphics cinematic --place busan --weather rain --at 2026-09-12T19:30:00+09:00`. Repeat without `--graphics cinematic`. The same option works with the editor and Development clients of `pc:link` and `pc:drive`. Keep the simulation `--profile` fixed. The shared reference retains its original layer exclusions. Other sessions use the highest existing scenery, light, crowd rig and precipitation budgets. Web-only play has no graphics switch.
 
 For a standalone project, run `python3 BuildTools/prepare.py all --profile cinematic` in the project directory. Use `play` to open it or `evaluate` for bilingual captures and frame times. Both launch paths read [one preset](BuildTools/cinematic.json). It requests a 3840×2160 window at 100% internal resolution and cinematic scalability with VSync, dynamic resolution and the engine FPS cap off. Check the actual frame dimensions and timing on the target display and driver.
 
 Inspect moon and nearby streetlight shadows, volumetric fog and the movement of wet road reflections. Surface grain, pooling and rain rings are visual estimates. Snow attenuates them. Traction and movement still come from the original game. In the Beon comparison scene, detail and ultra enter at 220 m and 80 m respectively when installed. Follow the [optional model steps](../../docs/CLIENTS.md#models) to finish the web light and entrance from their `-hi.glb` sources, then bake again. A missing pack falls back to the base. Keep the results out of the web build.
+
+**Keep authored PC buildings on the original site.** Follow the [landmark workflow](../../docs/PC-LAYERS.md#pc-landmarks). Live loading selects one complete tier in order `ultra → detail → base`. Try `npm run pc:dev -- --direct --place songdo-campustown-rise-a --graphics cinematic` using the browser ID, then add `--base` for comparison. Compatible window grids can add one frame mesh over the original parts and materials if no authored detail exists.
+
+For cinematic street uploads, `KOOP_TILE` reports file reading and parsing in `readMs`, elapsed preparation in `stageMs`, the largest game-thread slice in `peakMs`, and counts in `ticks` and `groups`. The 2 ms scheduling target is soft. A large section or final registration can exceed it. Measure actual GPU frame times separately.
 
 ## Korea
 
