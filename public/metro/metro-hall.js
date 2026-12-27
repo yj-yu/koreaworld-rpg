@@ -21,17 +21,18 @@ import { shift, HALF_TRACKS } from './metro-rail.js';
 import { softShapes } from './soft-shapes.js';
 import { dressHall, footShade, hallStyle, lampRows, ring, thrifty } from './metro-hall-look.js';
 
-function tread(specs,f,i) {
-  const b=f.y-(i+1)*f.step,z=f.z+i*.30;
-  specs.push([3.5,Math.abs(f.step)+.015,.303,0,b-Math.abs(f.step)/2,z+.15,i%2?0x9da6ac:0xa3afb8],
-    [3.47,.012,.046,0,b+.008,z+.266,i===0||i===f.count-1?0xffc32c:0x434e59]);
+function tread(specs,f,i,stone) {
+  const b=f.y-(i+1)*f.step,z=f.z+i*.30, front=f.step>0?.30:0, back=f.step>0?-1:1;
+  specs.push([3.5,Math.abs(f.step)+.015,.303,0,b-Math.abs(f.step)/2,z+.15,stone,0,0,0,34.25],
+    // Ribbed nosing that stands a little proud, yellow on the first and the last step.
+    [3.47,.014,.058,0,b+.007,z+front+back*.03,i===0||i===f.count-1?0xffc32c:0x71777a],
+    [3.47,.03,.012,0,b-.012,z+front-back*.002,i===0||i===f.count-1?0xe0aa24:0x8a9093]);
 }
 
 // Only the occupied station is built. The street stays loaded behind this
 // scene so a cut in the terrain never exposes the backs of road meshes.
 export function createHall(T, boxes, path, station, line, finishes,exitNumber=1) {
   const scene=new T.Scene(), root=new T.Group(), platformRoom=new T.Group(), train=new T.Group();
-  const tunnels=createTunnels(T,scene,finishes);
   let building=root;
   train.name='metro-carriage';
   scene.add(root,platformRoom,train);
@@ -54,6 +55,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   const y = -bottom, H = -5.1;
   // Rounded shapes of the fare hall, one mesh with the finishes of the boxes.
   const soft=thrifty(softShapes(T,{base:H,near:8,name:'metro-hall-shapes'})), style=hallStyle(station,line);
+  const look={...style,accent:stripe}, tunnels=createTunnels(T,scene,finishes,look);
   const mesh = (parent, specs, mat = standard, screenPane=false) => {
     const geo=boxes(specs);
     if (mat===standard || mat===glass) {
@@ -104,19 +106,23 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   function corridor(z,end,b,rise=0,x=0) {
     const first=shell.length, lamp=lights.length;
     const span=end-z, a=Math.atan2(rise,span), len=Math.hypot(span,rise), mid=(z+end)/2, cy=b-rise/2;
-    if (!rise) shell.push([3.6,.2,span,0,b-.1,mid,floor]);
+    if (!rise) shell.push([3.6,.2,span,0,b-.1,mid,style.floor,0,0,0,34.25]);
     for (const s of [-1,1]) {
-      shell.push([.16,5.6,span,s*1.8,cy+1.75,mid,tile],
-        [.06,.2,len,s*1.71,cy+1.51,mid,stripe,a],
-        [.05,.12,len,s*1.7,cy+.14,mid,steel,a],
-        [.065,.075,len,s*1.56,cy+.91,mid,steel,a]);
-      for (let u=.14;u<span;u+=1.18) {
-        const v=b-rise*u/span;
-        shell.push([.2,.055,.055,s*1.63,v+.86,z+u,steel],[.012,3.9,.018,s*1.714,v+1.7,z+u,0xa8b1b9]);
-      }
-      lights.push([.15,.035,len,s*.94,cy+3.25,mid,white,a]);
+      shell.push([.16,5.6,span,s*1.8,cy+1.75,mid,style.wall,0,0,0,style.kind+.25],
+        [.06,.1/Math.cos(a),len,s*1.71,cy+2.33,mid,stripe,a],
+        [.05,.14,len,s*1.7,cy+.14,mid,steel,a],
+        [.05,.05,len,s*1.7,cy+3.265,mid,0xc9cdcc,a]);
     }
-    shell.push([3.64,.18,len+.06,0,cy+3.38,mid,0x6e7d87,a]);
+    // White panels with two rows of flush lamps, as in the passages from the street.
+    shell.push([3.64,.18,len+.06,0,cy+3.38,mid,style.tint,a,0,0,30.25]);
+    const lamps=Math.max(1,Math.round(len/2.4));
+    for(let i=0;i<lamps;i++) {
+      const u=(i+.5)*span/lamps, v=b-rise*u/span+3.38-.09/Math.cos(a);
+      for(const s of [-1,1]) {
+        shell.push([.30,.014,1.22,s*.62,v-.002,z+u,0xc9cdcc,a]);
+        lights.push([.24,.014,1.16,s*.62,v-.01,z+u,white,a]);
+      }
+    }
     if(x) {
       for(let i=first;i<shell.length;i++) shell[i][3]+=x;
       for(let i=lamp;i<lights.length;i++) lights[i][3]+=x;
@@ -126,8 +132,29 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   for (const f of flights.slice(2)) {
     if (f.z>last) corridor(last,f.z,f.y);
     corridor(f.z,f.z+f.length,f.y,f.count*f.step);
-    for (let i=0;i<f.count;i++) tread(shell,f,i);
+    for (let i=0;i<f.count;i++) tread(shell,f,i,style.floor);
     last=f.z+f.length;
+  }
+  if(last>landing) handrails(landing,last);
+  // One round rail on each side runs down over every flight and landing.
+  function handrails(from,to) {
+    const at=z=>{ // height of the nosings
+      let v=H;
+      for(const f of flights.slice(2)) {
+        if(z<=f.z) return f.y;
+        if(z<f.z+f.length) return f.y-f.count*f.step*(z-f.z)/f.length;
+        v=f.y-f.count*f.step;
+      }
+      return v;
+    };
+    const stops=[from,...flights.slice(2).flatMap(f=>[f.z,f.z+f.length]),to].filter((z,i,all)=>!i || z-all[i-1]>.02);
+    soft.object(0,(from+to)/2,Infinity);
+    for(const s of [-1,1]) {
+      const x=s*1.62, pts=stops.map(z=>[x,at(z)+.9,z]);
+      const [first]=pts,last=pts.at(-1);
+      soft.tube([[s*1.72,first[1],from],...pts,[s*1.72,last[1],to]],.024,0x8394a0,{k:3,n:8});
+      for(let z=from+.5;z<to-.2;z+=1.3) shell.push([.1,.018,.03,s*1.67,at(z)+.855,z,0x8394a0]);
+    }
   }
   function room(start,end,b,half) {
     const mid=(start+end)/2, span=end-start, paid=end!==edge;
@@ -397,15 +424,18 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   // Mainline stations took their gates out in 2009. rail-fittings.js draws the line of the paid area.
   const readers=atrium ? {types:['open','open','open','open','open'],update(){}} : createReaders({T,root,soft,lights,station,line,H,gate,floor:style.floor,material:standard});
   const luggage=atrium ? createLuggage(T,scene) : null;
-  const elevator=path.levelGate ? {update(){}} : buildElevator({T,root,mesh,face,shell,lights,lamps,path});
+  const elevator=path.levelGate ? {update(){}} : buildElevator({T,root,mesh,face,shell,lights,lamps,path,style});
   if(path.levelGate) shell.push([2.84,3.78,.18,3.13,H+1.85,landing,tile]);
   // Common lower landing with the return passage from the elevator on +X.
-  shell.push([6.19,.23,2.64,1.31,y-.115,platform-1.32,floor],
-    [6.19,.2,2.64,1.31,y+3.36,platform-1.32,0x6e7d87],
-    [.15,3.39,2.64,-1.8,y+1.68,platform-1.32,tile]);
-  if(path.levelGate) shell.push([.15,3.39,2.64,1.8,y+1.68,platform-1.32,tile]);
+  shell.push([6.19,.23,2.64,1.31,y-.115,platform-1.32,style.floor,0,0,0,34.25],
+    [6.19,.2,2.64,1.31,y+3.36,platform-1.32,style.tint,0,0,0,30.25],
+    [.15,3.39,2.64,-1.8,y+1.68,platform-1.32,style.wall,0,0,0,style.kind+.25]);
+  if(path.levelGate) shell.push([.15,3.39,2.64,1.8,y+1.68,platform-1.32,style.wall,0,0,0,style.kind+.25]);
   tactile(0,y,platform-1.32,2.64,true);
-  lights.push([5.84,.04,.2,1.31,y+3.21,platform-1.32,white]);
+  for(const x of path.levelGate?[-.62,.62]:[-.62,.62,2.4,3.6]) {
+    shell.push([.30,.014,1.22,x,y+3.255,platform-1.32,0xc9cdcc]);
+    lights.push([.24,.014,1.16,x,y+3.247,platform-1.32,white]);
+  }
   mesh(building,shell); mesh(building,lights,lamps);
   soft.build(standard,root);
   shell.length=lights.length=0;
@@ -571,7 +601,8 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   }
   // End walls are generated for the actual interchange. Leave a clear
   // opening at each signed threshold, including branch-to-branch changes.
-  const ends=new T.Group(),previews=new T.Group();
+  const ends=new T.Group(),previews=new T.Group(), eye=new T.Vector3(), ahead=new T.Vector3();
+  let fittings;
   platformRoom.add(ends);
   scene.add(previews);
   function clearEnds() {
@@ -589,26 +620,22 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   }
   function sideDoors(deck,doors) {
     clearEnds();
-    const walls=[], trim=[];
+    const walls=[];
     for (const side of [-1,1]) {
       const x=side*WALL;
       let last=0;
       function wall(to) {
         const d=to-last;
         if (d>.001) walls.push(architecture.endPanel(.15,4,d,x,y+1.85,edge-last-d/2),
-          [.18,.3,d,x,y+1.55,edge-last-d/2,stripe],[.19,.17,d,x,y+.1,edge-last-d/2,steel]);
+          [.172,.132,d,x,y+1.678,edge-last-d/2,stripe],[.17,.023,d,x,y+1.79,edge-last-d/2,stripe],
+          [.19,.16,d,x,y+.08,edge-last-d/2,0x40494c],[.2,.024,d,x,y+.174,edge-last-d/2,steel]);
       }
       const openings=doors.filter(p=>p.side===side).sort((a,b)=>a.inset-b.inset);
       for (const p of openings) {
-        const half=p.half,z=edge-p.inset, accent=Number.parseInt(p.line.color.slice(1),16);
+        const half=p.half,z=edge-p.inset;
         wall(p.inset-half);
         last=p.inset+half;
-        walls.push([.26,1.05,half*2,x,y+3.22,z,navy]);
-        for(const k of [-1,1]) {
-          walls.push([.22,2.76,.095,x,y+1.38,z+k*half,steel]);
-          trim.push([.045,2.64,.074,x-side*.13,y+1.32,z+k*half,accent]);
-        }
-        trim.push([.3,.06,2*half-.02,x,y+2.68,z,white]);
+        walls.push(architecture.endPanel(.15,1.12,half*2,x,y+3.29,z));
         const next=p.platform.next;
         const main=p.hint || p.line.name;
         const english=p.hint && next?.signEn ? next.signEn : p.hint ? '' : 'Transfer';
@@ -621,7 +648,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       wall(PLATFORM_SPAN);
     }
     mesh(ends,walls);
-    if (trim.length) mesh(ends,trim,lit);
+    fittings=architecture.fit(doors,ends,!!exitPost);
   }
   const branchStairs=path.branches.map(branch=>{
     const {link}=branch;
@@ -636,8 +663,9 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   });
   const fromHall=doorReach(path.link),fromDeck=doorReach(path.link,true);
   // A level gate can see the platform access right through the readers.
-  const accessStart=path.levelGate ? path.hall : path.landing;
-  const deckStart=fromDeck===path.link.length ? accessStart : path.platform-fromDeck;
+  // Down the stairs the passage at their foot shows from the readers on.
+  const accessStart=path.levelGate ? path.hall : path.gate-2;
+  const deckStart=fromDeck===path.link.length ? (path.levelGate ? path.hall : path.landing) : path.platform-fromDeck;
   let lastStop,lastDeck,outer,selected;
   function entrance(route) {
     if(outer) {
@@ -658,13 +686,21 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     const start=points[0].d;
     const curve={accent:stripe,points:points.map(p=>({...p,d:p.d-start})),
       at:d=>route.at(start+d),length:points.at(-1).d-start};
-    const part=transferMesh(T,curve,null,finishes);
+    const part=transferMesh(T,curve,null,finishes,null,look);
     part.name='metro-stair-link';
     scene.add(part);
     return part;
   }
   return {
-    scene,root,train,luggage,aim:departures?.aim || ((p,d)=>soft.aim(p.x,p.z,d.x,d.z)),tunnels,follow,entrance,sideDoors,departures,architecture,interior,platformRoom,readers,elevator,crowd,shadows,dashboard:coach.dashboard,view:coach.view,cabEye:coach.eye,
+    scene,root,train,luggage,aim:departures?.aim || ((p,d)=>soft.aim(p.x,p.z,d.x,d.z)),tunnels,follow,entrance,sideDoors,departures,architecture,interior,platformRoom,
+    // Lists the fittings near the eye in full. Both vectors are in the space of the world.
+    aimPlatform(from,to) {
+      if(!fittings || !platformRoom.visible) return;
+      platformRoom.worldToLocal(eye.copy(from));
+      ahead.copy(to).applyAxisAngle(platformRoom.up,-platformRoom.rotation.y);
+      fittings.aim(eye.x,eye.z,ahead.x,ahead.z);
+    },
+    readers,elevator,crowd,shadows,dashboard:coach.dashboard,view:coach.view,cabEye:coach.eye,
     pair(p) {
       if(!p.island) wall.visible=daylight.visible=false;
     },

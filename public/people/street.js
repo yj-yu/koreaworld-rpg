@@ -1,5 +1,6 @@
 // Everybody npc.js puts in the street, a shop, a station or a home, drawn with the realistic people. _av on a citizen says that a body
 // shows them, _held what npc-places.js leaves out. Without a body, or while its files are on their way, nobody is drawn and the citizen lives on.
+import { friends, here } from '../online/place.js';
 import { citizenAvatar, NOBODY } from '../npc/citizen-avatar.js';
 import { createDriver, inSkirt, seedOf } from './actor.js';
 import { createHabits, DRAWN } from './habits.js';
@@ -110,9 +111,11 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
   const REST = 4, ASIDE = 25, SMALL = 45; let turn = 0, soft = 1;
   const aside = (e, a) => (turn + e.turn) % (e.body.seen ? 2 : REST) !== 0 && e.body.ready && e.body.row < 0 && e.body.distance > (e.body.seen ? SMALL : ASIDE) && !e.deep && !a.deep && a.activity !== 'dog_walk';
 
+  // A room without people of its own still has to be drawn for the friends in it (online/place.js). The street's citizens are put away meanwhile.
+  const NOBODIES = [], company = () => friends().length ? here() : null;
   // One frame of the listed citizens. finish() has to follow before the scene is drawn.
   function step(dt, all, speaker) {
-    if (off || !levels) return; clock += dt; turn++; if (stage.guest) return hideAll(); /* a stay room stands on the street: nobody walking there shows inside */ stage.room(all[0]?.guestScene || scene, all[0]?.guestLayer);
+    if (off || !levels) return; clock += dt; turn++; if (stage.guest) return hideAll(); /* a stay room stands on the street: nobody walking there shows inside */ const inn = all[0]?.guestScene ? null : company(); if (inn) all = NOBODIES; stage.room(all[0]?.guestScene || inn?.scene || scene, all[0]?.guestLayer ?? inn?.layer);
     for (const e of cast.values()) e.listed = false; shown = 0; stage.dogs.begin();
     for (const a of all) {
       if (!a.npc?.uuid || a.ab || !Number.isFinite(a._gy)) continue; const id = a.npc.uuid; let e = cast.get(id), same = false;
@@ -146,7 +149,7 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
     stage.dogs.end();
     for (const [id, e] of cast) if (!e.listed) { const b = e.body; if (b.visible && b.ready && b.seen && b.distance > NEAR && (e.k -= dt / OUT) > .02) { gone(e); fade(e); } else rest(e); if (clock - e.at > KEEP) leave(id, e); }
   }
-  function hideAll() { for (const e of cast.values()) rest(e); shown = 0; stage?.dogs.begin(); stage?.dogs.end(); stage?.room(stage.guest || scene); }
+  function hideAll() { for (const e of cast.values()) rest(e); shown = 0; stage?.dogs.begin(); stage?.dogs.end(); const inn = company(); stage?.room(stage.guest || inn?.scene || scene, inn?.layer); }
   function dispose() { off = true; if (stage?.makeRoom === makeRoom) stage.makeRoom = null; riders?.dispose(); if (levels) for (const [id, e] of cast) leave(id, e); }
   return { step, set soft(k) { soft = k; }, finish: () => { if (stage && !off) { riders?.step(); stage.finish(); } }, hideAll, dispose, ready, ownShade: true, get levels() { return levels; }, get busy() { return !levels || levels.pending > 0; }, get count() { return shown; }, get built() { return cast.size; } };
 }

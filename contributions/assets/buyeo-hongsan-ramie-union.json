@@ -1,0 +1,19 @@
+{
+  "id": "buyeo-hongsan-ramie-union",
+  "kind": "landmark",
+  "name": "Former Hongsan Ramie Cloth Union Head Office, Buyeo (부여 구 홍산저포조합 본점)",
+  "files": [
+    "models/heroes/buyeo-hongsan-ramie-union.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.756744,
+    36.214975
+  ],
+  "notes": "Two storey brick building of the 1920s of a ramie cloth union, 79.3 m2 on the ground, 158.6 m2 in all, rendered later. Bays, bands, keystones, the later porch, pines and the low store at its side follow the photographs; outline and heading of the main building from the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0003640000000-34; official photographs were compared by eye only. Estimated: that the front faces the street in the north (the only street beside the outline), heights, rear and left side, the pitch of the roof, the length of the store, which the map does not show."
+}

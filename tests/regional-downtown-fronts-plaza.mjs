@@ -90,14 +90,14 @@ for (const [id, x, z, TX, TZ] of SPOTS) {
     const cy = Math.cos(it.yaw), sy = Math.sin(it.yaw), hx = Math.abs(it.s[0]) / 2, hz = it.s[2] * Math.cos(it.p || 0) / 2;
     for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const px = it.x + cy * p * hx + sy * q * hz, pz = it.z - sy * p * hx + cy * q * hz; assert.ok(!inO(e.b, px, pz), `${id}: box corner not in another building`); }
     if (it.p) for (const p of [-1, 1]) { const ox = it.x + cy * p * hx + sy * hz, oz = it.z - sy * p * hx + cy * hz; assert.ok(!rd(ox, oz, -0.3, 5, 0, 1), `${id}: awning outer edge off the carriageway`); }
-    if (it.ph === 0 && Math.abs(it.s[1] - 2.5) < 1e-9 && Math.abs(it.s[2] - 0.06) < 1e-9) vac++;
+    if (it.t === 2 && it.v1 < 1) vac++;
   }
   // 2
   const town = TF.place(ctx);
   // 읍내 항목 가운데가 도심 변 안쪽(양 끝 0.3 m 안쪽, 벽 앞 1.3 m 안)이면 안 됨(이웃 저층 건물이 같은 줄이면 끝에서 닿을 수 있어 끝은 뺌)
   const inside = it => edges.filter(e => e.clear).some(e => { const px = it.x - e.ax, pz = it.z - e.az, a = px * e.ux + pz * e.uz, d = px * e.nx + pz * e.nz; return a > 0.3 && a < e.l - 0.3 && d > -0.1 && d < 1.3; });
   // 가게 전면(틀,셔터: 높이 2.5 m 상자)만 본다. 읍내 돌출 세로 간판,철물은 이웃 저층 건물 끝 0.8 m 안에 서서 맞벽 높은 건물 앞까지 나올 수 있음(가게 둘이 겹치는 것은 아님)
-  assert.ok(!town.filter(it => it.t === 0 && Math.abs(it.s[1] - 2.5) < 1e-9).some(inside), `${id}: the town rule puts no shop front on downtown edges`);
+  assert.ok(!town.filter(it => it.t === 2).some(inside), `${id}: the town rule puts no shop front on downtown edges`);
   const all = sp.run(TF.placeSteps({ ...ctx, mode: 'all' }));
   assert.equal(all.length, town.length + dt.length, 'runtime layer = town + downtown');
   // 3
@@ -105,7 +105,7 @@ for (const [id, x, z, TX, TZ] of SPOTS) {
   for (const s0 of CS.placeSteps.last.stores || []) assert.ok(!edges.filter(e => e.clear).some(e => { const px = s0.x - e.ax, pz = s0.z - e.az, a = px * e.ux + pz * e.uz, d = px * e.nx + pz * e.nz; return a > 0.3 && a < e.l - 0.3 && d > -0.1 && d < 1.3; }), `${id}: no corner store on a downtown edge`);
   const plazaEdges = edges.filter(e => e.clear && e.plaza && dt.some(it => { const px = it.x - e.ax, pz = it.z - e.az, a = px * e.ux + pz * e.uz, d = px * e.nx + pz * e.nz; return a > 0 && a < e.l && d > -0.1 && d < 1.3; })).length;
   assert.ok(plazaEdges >= 5, `${id}: shops facing the block yard (${plazaEdges})`);
-  assert.ok(!town.filter(it => it.t === 0 && Math.abs(it.s[1] - 2.5) < 1e-9).some(it => edges.some(e => e.clear && e.plaza && (() => { const px = it.x - e.ax, pz = it.z - e.az, a = px * e.ux + pz * e.uz, d = px * e.nx + pz * e.nz; return a > 0.3 && a < e.l - 0.3 && d > -0.1 && d < 1.3; })())), `${id}: the town rule puts no shop front on yard edges`);
+  assert.ok(!town.filter(it => it.t === 2).some(it => edges.some(e => e.clear && e.plaza && (() => { const px = it.x - e.ax, pz = it.z - e.az, a = px * e.ux + pz * e.uz, d = px * e.nx + pz * e.nz; return a > 0.3 && a < e.l - 0.3 && d > -0.1 && d < 1.3; })())), `${id}: the town rule puts no shop front on yard edges`);
   res[id] = { plazaEdges, edges: rec.dtEdges, cells: rec.dtCells, vacant: rec.dtVacant, words, boxes: dt.length - words, town: town.length };
   if (id === 'samsan') seo = { TX, TZ, onEdge, dtN: dt.length };
 }
@@ -124,12 +124,14 @@ for (const [id, x, z, TX, TZ] of SPOTS) {
   const p = { x: cx + 250, y: 0, z: cz + 250 };
   for (let f = 0; f < 4000 && (f < 5 || layer.busy || (!layer.items.length && f < 400)); f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
   const n0 = layer.items.filter(i => i.t === 0).length, n1 = layer.items.filter(i => i.t === 1).length;
-  const day = layer.meshes.map(m => m.count), dayGlass = layer.items.filter(it => it.ph === 2).length;
+  const counts = () => [layer.mesh.count, (scene.getObjectByName('town-fronts-rooms')?.geometry.index.count || 0) / 6]; // boxes, shop fronts
+  const day = counts(), dayGlass = layer.items.filter(it => it.ph === 2).length;
   shopMat.emissiveIntensity = 1.15; layer.update(1 / 60, p);
-  const night = layer.meshes.map(m => m.count), nightShut = layer.items.filter(it => it.ph === 1).length;
-  assert.equal(day[1], n1, 'every letter plate drawn (no cap)');
+  const night = counts(), nightShut = layer.items.filter(it => it.ph === 1).length;
+  assert.equal(day[1], layer.items.filter(it => it.t === 2 && it.ph !== 1).length, 'every shop front drawn');
+  assert.ok(n1 > 0, 'places for boards');
   assert.equal(day[0], n0 - layer.items.filter(it => it.t === 0 && it.ph === 1).length, 'every day box drawn (no cap)');
-  assert.equal(day[0] - dayGlass, night[0] - nightShut, 'day glass swapped for night shutters');
+  assert.equal(day[0] + day[1] - dayGlass, night[0] + night[1] - nightShut, 'day glass swapped for night shutters');
   // 도심 항목이 실제 런타임 층에 들어감(서면 가운데 청크 도심 변 위 항목)
   const onDt = layer.items.filter(it => onEdge(it)).length;
   assert.ok(onDt >= 50, `runtime draws the downtown fronts (${onDt})`);

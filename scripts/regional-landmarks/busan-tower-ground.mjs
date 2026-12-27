@@ -13,12 +13,20 @@ import { CHUNK_SIZE, TERRAIN_TILE_SIZE } from '../../src/chunk-decode.js';
 const id = 'busan-tower';
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
 
+// Production builds split large outlines by id and smaller ones by region.
+export function collisionOutline(meta, read) {
+  const coll = meta.coll ?? (meta.collG ? read(meta.collG)[meta.id] : meta.collF && read(meta.id));
+  assert.ok(coll?.[1]?.pts?.length >= 3, 'Missing plaza outline');
+  return coll;
+}
+
 // The first collision box is the shaft. Read the lowest vertices of the model,
 // which are the buried foot of the plaza wall.
 export async function towerPlan(root) {
   const world = json(join(root, 'data/world-static.json'));
   const hero = world.heroLandmarks.find(h => h.id === id);
   const meta = json(join(root, 'data/landmarks-meta.json')).meta.find(m => m.id === id);
+  const coll = collisionOutline(meta, key => json(join(root, 'data/lm-coll', key + '.json')));
   const path = join(root, meta.glb);
   const { min, max, tris, bytes, drawCalls } = inspectGlb(readFileSync(path));
   const doc = await new NodeIO().registerExtensions([KHRMeshQuantization]).read(path);
@@ -34,10 +42,11 @@ export async function towerPlan(root) {
     }
   }
   assert.ok(rim.size >= 3);
-  const [west, east, north, south, , angle] = meta.coll[0];
+  const [west, east, north, south, , angle] = coll[0];
   assert.equal(angle ?? meta.ry, meta.ry, 'Independent collision bearing needs a separate transform');
   return {
     id, lat: hero.lat, lon: hero.lon, height: hero.h, baked: world.landmarkDemY[id],
+    plaza: coll[1].pts,
     exclusionRadius: hero.exclusionRadius, yOff: meta.yOff || 0, min, max, tris, bytes, drawCalls,
     points: [
       ['center', 0, 0], ['NW', west, north], ['NE', east, north], ['SE', east, south], ['SW', west, south],
@@ -84,16 +93,35 @@ export function sampleSite({ plan, chunkSize, tileSize, g = globalThis.__game })
     return row;
   }
   const points = plan.points.map(a => sample(...a));
-  // Stay outside the current collision box even on a diagonal. Each probe
-  // starts at its own point so a previous push cannot move a later sample.
+  // Preserve the original distance grid for comparisons. A blocked probe
+  // touching the tower's own plaza cannot establish an external obstruction.
+  const radius = .4;
+  const outline = plan.plaza.map(([x, z]) => base.localToWorld(new g.THREE.Vector3(x, 0, z)));
+  function touchesPlaza(x, z) {
+    let inside = false;
+    for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+      const a = outline[j], b = outline[i], dx = b.x - a.x, dz = b.z - a.z;
+      const len2 = dx * dx + dz * dz;
+      if (!len2) continue;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / len2));
+      if (Math.hypot(x - a.x - t * dx, z - a.z - t * dz) <= radius) return true;
+      if ((a.z > z) !== (b.z > z) && x < a.x + (z - a.z) * dx / dz) inside = !inside;
+    }
+    return inside;
+  }
   const approaches = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((bearing, i) => {
-    const a = i * Math.PI / 4, blocked = [];
+    const a = i * Math.PI / 4, blocked = [], plaza = [], blockedOutside = [];
     for (let d = 16; d <= 52; d++) {
       const x = e.x + d * Math.sin(a), z = e.z - d * Math.cos(a);
       const y = g.heightAt(x, z), p = new g.THREE.Vector3(x, y, z);
-      if (c.push(p, .4, y + .5)) blocked.push(d);
+      const own = touchesPlaza(x, z);
+      if (own) plaza.push(d);
+      if (c.push(p, radius, y + .5)) {
+        blocked.push(d);
+        if (!own) blockedOutside.push(d);
+      }
     }
-    return { bearing, blocked };
+    return { bearing, blocked, plaza, blockedOutside };
   });
   return {
     eyePosition: g.camera.position.toArray(), bearingY: base.rotation.y,
@@ -116,7 +144,7 @@ async function main() {
   const server = await preview({ configFile: false, build: { outDir: root }, preview: { host: '127.0.0.1', port: 0 } });
   let browser;
   try {
-    browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+    browser = await chromium.launch(process.env.UI_BROWSER_CHANNEL ? { channel: process.env.UI_BROWSER_CHANNEL } : { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
     const page = await browser.newPage({ viewport: { width: 960, height: 540 }, reducedMotion: 'reduce' });
     const errors = [], dem = new Set(), shots = [];
     page.on('pageerror', err => errors.push(err.message));
@@ -125,11 +153,13 @@ async function main() {
       if (m && r.ok()) dem.add(m[1]);
     });
     await page.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
-    await page.goto(server.resolvedUrls.local[0], { waitUntil: 'domcontentloaded' });
+    const url = new URL(server.resolvedUrls.local[0]);
+    url.search = new URLSearchParams({ server: 'off', lat: plan.lat, lon: plan.lon });
+    await page.goto(url.href, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__game && document.getElementById('start').style.display === 'block', null, { timeout: 60000 });
     await page.evaluate(() => window.__game.renderer.setPixelRatio(.4));
     await page.click('#start');
-    await page.waitForFunction(() => window.__game.worldFrames >= 2 && getComputedStyle(document.getElementById('loading')).display === 'none', null, { timeout: 45000 });
+    await page.waitForFunction(() => window.__game.worldFrames >= 2 && getComputedStyle(document.getElementById('loading')).display === 'none', null, { timeout: 180000 });
     await page.evaluate(() => window.__game.renderer.domElement.setAttribute('data-world-view', ''));
     await page.addStyleTag({ content: 'body * {visibility:hidden !important} canvas[data-world-view] {visibility:visible !important}' });
     for (const [name, east, south, eye, pitch] of [['plaza', 53, 76, 1.7, 24], ['overview', 100, 135, 174, -39], ['north', -15, -53, 1.7, 36]]) {

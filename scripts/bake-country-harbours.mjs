@@ -14,6 +14,7 @@ import { MOLE, OPEN, PORT, encodeSpots } from '../public/countryside/harbour/spo
 import { landAt } from './bake-salt-pans.mjs';
 import { clear } from './lib/country/ground.mjs';
 import { createTowns } from './lib/country/towns.mjs';
+import { onBeach } from './lib/bathing-beaches.mjs';
 import { O, korea, segD } from './lib/korea-cells.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -26,6 +27,7 @@ const MOST = 8;        // places of a village
 const MOLES = 2;       // places on the breakwaters of a harbour
 const BOATS = 180;     // metres to a moored fishing boat at a harbour quay
 const FETCH = 3000;    // metres of open water before a shore that takes the waves
+const SAND = 25;       // metres round a bathing beach kept free
 const BARE = 5;        // metres of free ground round a place
 const COAST = 40;      // metres from a cell of the shore to the sea before it
 const NO_GROUND = new Set([1, 10, 13, 255]); // woods, wetland, water, unknown
@@ -144,7 +146,7 @@ export function bake(places, moored, { busy = () => false } = {}) {
         const cz = (j + .5) * CELL;
         const d = Math.hypot(cx - place.x, cz - place.z);
         const spot = d < reach && Math.hypot(cx, cz) > HOME ? placeAt(cx, cz) : null;
-        if (!spot || busy(spot.x, spot.z)) continue;
+        if (!spot || busy(spot.x, spot.z) || onBeach(spot.x, spot.z, SAND)) continue;
         if (fleet.near(spot.x, spot.z, BOATS)) spot.flags |= PORT;
         found.push({ ...spot, rank: d - (spot.flags & PORT ? 80 : 0) });
       }

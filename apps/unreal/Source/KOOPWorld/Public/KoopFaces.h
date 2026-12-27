@@ -126,6 +126,48 @@ inline void Tint(const Rig& R,const Vertex& V,const Face& F,float* Out)
         { Out[0]=Out[0]*.7f+.29f; Out[1]=Out[1]*.7f+.1f; Out[2]=Out[2]*.7f+.11f; }
 }
 
+// The simplified face is a subset of the high-detail head. Attach curves
+// only to those surviving vertices, never accessories or the neck seam.
+inline bool AddMotion(Collection& C,const Byte* Data,std::size_t Size)
+{
+    if (!Data || !C.Session || Size<16 || Size>FaceBudget || !KoopLive::Setup(Data,Size,"KGM1")) return false;
+    U32 Info[4];
+    std::memcpy(Info,Data,16);
+    if (Info[1]!=C.Session || !Info[2] || Info[2]!=C.Rigs.size() || Info[3]) return false;
+    std::size_t At=16;
+    // First validate the complete collection, then publish it as one unit.
+    for (const auto& R:C.Rigs)
+    {
+        if (!R.Detailed || Size-At<44 || std::memcmp(R.Name,Data+At,32)) return false;
+        U32 Count[3];
+        std::memcpy(Count,Data+At+32,12);
+        const auto Total=Count[0],First=Count[1],N=Count[2];
+        At+=44;
+        if (Total!=R.Rest.size() || !N || N>2048 || N>Total || First>Total-N ||
+            Size-At<N*sizeof(Morph)) return false;
+        for (U32 J=0;J<N;++J)
+        {
+            const auto& V=R.Rest[First+J];
+            if (V.UV[0]!=5*257 || V.Tags[0]!=0) return false;
+            const auto Track=KoopOutfit::Read<Morph>(Data+At);
+            for (const auto& Row:Track.D) for (const auto X:Row)
+                if (std::abs(int(X))>4*4096) return false;
+            At+=sizeof(Morph);
+        }
+    }
+    if (At!=Size) return false;
+    At=16;
+    for (auto& R:C.Rigs)
+    {
+        R.First=KoopOutfit::Read<U32>(Data+At+36);
+        R.Tracks.resize(KoopOutfit::Read<U32>(Data+At+40));
+        const auto Bytes=R.Tracks.size()*sizeof(Morph);
+        std::memcpy(R.Tracks.data(),Data+At+44,Bytes);
+        At+=44+Bytes;
+    }
+    return true;
+}
+
 // Evaluate facial motion once per actor. Blink timing stays with the
 // session-local actor through changes of instance slot and render distance.
 struct Expression
@@ -136,14 +178,15 @@ struct Expression
         void Set(float Angle) { C=std::cos(Angle); S=std::sin(Angle); }
     };
     Rotation Head,Spine[4];
-    float Openness=1,Gaze=0,Bend=0;
+    float Openness=1,Gaze=0,Bend=0,Jaw=0,Frown=0;
+    KoopExpression::Weights Curves{};
     static float Fract(float X) { return X-std::floor(X); }
     static float Close(float X,float W)
     {
         X=std::abs(X)/W;
         return X>=1 ? 0 : 1-X*X*(3-2*X);
     }
-    Expression(const Face& F,U32 Id)
+    Expression(const Face& F,U32 Id,const KoopSocial::Gesture* Cue=nullptr)
     {
         Head.Set(F.Yaw);
         Bend=F.Posture<.5f ? -F.Posture*.14f : (F.Posture-.5f)*.44f;
@@ -163,6 +206,30 @@ struct Expression
         const float Idle=(Fract(std::sin(std::floor(F.Time/(1.3f+Seed*1.7f))*7.13f+Seed*31)*4375)-.5f)*.4f;
         const float Focus=Close(F.Yaw,.32f);
         Gaze=Idle*Focus+(F.Yaw>0 ? .45f : -.45f)*(1-Focus);
+        const float Joy=F.Smile>0 ? F.Smile : 0;
+        const float Raw=Blink+.105f*Joy*(1-Blink);
+        const float Lid=Raw>1 ? 1 : (Raw<0 ? 0 : Raw);
+        const bool Masked=(F.Flags&FaceMask)!=0;
+        Curves={{1-std::abs(2*Lid-1),Lid>.5f ? 2*Lid-1 : 0,Gaze,Masked?0:Joy,Cue?Cue->H.Brow:0}};
+        Jaw=Cue && !Masked?Cue->H.Jaw:0;
+        Frown=F.Smile<0 && !Masked?-F.Smile:0;
+    }
+    Vertex Animate(const Rig& R,U32 Index) const
+    {
+        Vertex V=R.Rest[Index];
+        if (Index<R.First || Index-R.First>=R.Tracks.size()) return V;
+        const auto& T=R.Tracks[Index-R.First];
+        for (U32 J=0;J<7;++J)
+        {
+            const float W=(J<5?Curves.W[J]:J==5?Jaw:Frown)/4096.f;
+            if (!W) continue;
+            for (U32 K=0;K<3;++K)
+            {
+                V.P[K]+=W*float(T.D[J][K]);
+                V.N[K]+=W*float(T.D[J][K+3]);
+            }
+        }
+        return V;
     }
     static U32 Group(U32 Joint)
     {

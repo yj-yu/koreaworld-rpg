@@ -1,0 +1,19 @@
+{
+  "id": "wando-gaeksa",
+  "kind": "landmark",
+  "name": "Wando Guesthouse (완도객사)",
+  "files": [
+    "models/heroes/wando-gaeksa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.755047,
+    34.312896
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 31-0001090000000-36. Documented there and shown: a hall of 1722, rebuilt in 1869, 5 by 2 bays, hip and gable roof, with a board of 1854 that praises the first garrison of Honam. Read by eye from the official photographs: dark red frames with white papered panels in two rows, a blue glazed window in each end bay, coloured heads and small boards under double eaves, the garden with granite seats, hedges and thin trees. Estimated: place and heading (no outline is mapped, the heading follows the street grid with the front to the low side), bay widths, heights, sides and rear, the place and strokes of the board, trees and planting. Left out: a dark opening at the right end of the front, whose use the photograph does not show."
+}

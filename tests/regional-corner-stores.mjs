@@ -62,7 +62,7 @@ const makeGeo = p => { const g = new THREE.BufferGeometry(); g.setAttribute('pos
 // 1
 CS.drawPalette(ctx2);
 assert.equal(drawn.length, 0, 'palette draws no text');
-assert.ok(calls.fillRect >= 8 && calls.arc >= 6, 'palette cells and dots');
+assert.ok(calls.fillRect >= 16, 'palette cells and stripes');
 {
   const G = CS.buildFaceGeometry(), M = G.morphAttributes.position, U = G.attributes.uv;
   assert.equal(M.length, CS.NC); assert.equal(G.attributes.position.count, CS.NC * 4);
@@ -84,7 +84,7 @@ for (const c of built) {
   for (const it of out) assert.ok([it.x, it.y, it.z, it.yaw, ...it.s, ...it.col].every(Number.isFinite), 'finite');
   const bf = [];
   if (shop) { const P = shop.attributes.position.array, N = shop.attributes.normal.array; for (let v = 0; v + 3 < P.length / 3; v += 4) bf.push([(P[v * 3] + P[v * 3 + 3]) / 2, (P[v * 3 + 2] + P[v * 3 + 5]) / 2, N[v * 3], N[v * 3 + 2]]); }
-  const cells = new Set(), tf = TF.place(ctx).filter(it => it.t === 0 && it.s[1] === 2.5 && it.s[2] === 0.05);
+  const cells = new Set(), tf = TF.place(ctx).filter(it => it.t === 2);
   for (const s of st.stores) {
     const ck = Math.floor(s.x / 125) + ',' + Math.floor(s.z / 125);
     assert.ok(!cells.has(ck), `${c.label}: one store per 125 m cell`); cells.add(ck);

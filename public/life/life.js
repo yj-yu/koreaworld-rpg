@@ -220,10 +220,15 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
   let homeP = null, retryHome = '';
   G.enterHome = async () => {
     const h = home(); if (!h) { toast(T.homeNone); return false; }
-    if (G.home?.active) return true;
+    if (G.home?.active) { if (!G.home.room?.visit) return true; G.home.exit(true); }
+    return goHome(h, '우리 집');
+  };
+  // A friend of the same channel is at home (public/online): f { id, name, x, z } as online/place.js has it
+  G.visitHome = f => { if (G.home?.active) G.home.exit(true); return goHome(f, '친구 집', f); };
+  async function goHome(h, title, visit) {
     G.interact?.exitRoom?.(); // leave the shop (the phone works in there) or the bench first
     try {
-      return await loadRoom('home', '우리 집', async live => {
+      return await loadRoom('home', title, async live => {
         if (hypot(h.x - st.pos.x, h.z - st.pos.z) > 30) {
           await G.teleport?.(h.x, h.z);
           await new Promise(r => setTimeout(r, 1500));
@@ -233,7 +238,7 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
           return m.createHome(G);
         });
         const room = await p;
-        return room.enter({ loading: true, live });
+        return room.enter({ loading: true, live, visit });
       });
     } catch (error) {
       homeP = null;
@@ -242,8 +247,9 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
       console.warn('[home]', error);
       return false;
     }
-  };
+  }
   G.ensureInteract?.().then(ci => ci?.register?.({ near(x, z, out) {
+    if (!G.home?.active && st.mode === 'walk') for (const f of G.online?._live?.()?.atHome?.() || []) { const d = hypot(f.x - x, f.z - z); if (d < 25) out.push({ kind: 'home', d, r: 25, low: 1, icon: '🏠', label: fill(globalThis.__i18n?.tr?.('{n}님 집에 놀러 가기') ?? '{n}님 집에 놀러 가기', { n: f.name }), run: () => G.visitHome(f) }); }
     const h = home(); if (!h || G.home?.active || st.mode !== 'walk') return;
     const d = hypot(h.x - x, h.z - z); if (d < 30) out.push({ kind: 'home', d, r: 30, low: 1, icon: '🏠', label: T.homeIn, run: () => G.enterHome() });
   } }), () => {});

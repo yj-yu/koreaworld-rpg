@@ -70,14 +70,18 @@ The models `gwanghwamun-square.glb` and `palace-gyeongbokgung.glb` in `public/mo
 
 ### Neighborhood interiors / 동네 가게와 집
 
-The rooms, furnishings, window views and light maps are original KO-OP artwork (CC-BY-SA-4.0). They depict fictional shops and flats. All generators below are under `scripts/blender/`. Shops, restaurants and cafes are drawn at run time by `public/interact/rooms/` and need no file.
+The rooms, furnishings, window views and light maps are original KO-OP artwork (CC-BY-SA-4.0). They depict fictional shops and flats. All generators below are under `scripts/blender/`. Shops, restaurants and cafes are drawn at run time by `public/interact/rooms/`, except for the chairs and baked goods below.
 
-실내와 창밖 거리는 특정 상점이나 집을 본뜨지 않은 창작입니다. 가게, 식당, 카페는 `public/interact/rooms/`가 실행 중에 그리므로 파일이 없습니다.
+실내와 창밖 거리는 특정 상점이나 집을 본뜨지 않은 창작입니다. 가게, 식당, 카페는 `public/interact/rooms/`가 실행 중에 그리며, 아래 의자와 빵만 파일을 씁니다.
 
 | In `public/` / 파일 | Generator / 생성기 |
 | --- | --- |
 | `zones/interior-home-dining.glb` | `build_home_dining.py` |
 | `zones/interior-home-cushion.glb`, `zones/interior-home-duvet.glb` | `build_home_softgoods.py` |
+
+`zones/interior-goods.glb` and `textures/interior-goods.webp` (bentwood chair, wooden stool, chocolate cake slice, croissant, bagel, donut in cafes, western restaurants and bakeries) are not KO-OP originals. They come from the [NVIDIA SimReady assets](https://huggingface.co/datasets/nvidia/simready-assets), (c) NVIDIA, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): `furniture_chair_wooden_old_a01`, `furniture_stool_woodenOld_b01`, `food_prepared_cake_a01`, `food_prepared_croissant_a01`, `food_prepared_bagel_b01`, `food_prepared_donut_a01`. KO-OP cut them down to 120 to 1,000 triangles, kept only the colour picture at 256 px and changed their size and tint, with `scripts/bake-room-goods.mjs`. NVIDIA does not endorse this project.
+
+카페, 양식당, 빵집의 곡목 의자, 나무 스툴, 초코 케이크 조각, 크루아상, 베이글, 도넛은 NVIDIA SimReady 에셋(CC BY 4.0)을 KO-OP가 삼각형 120~1,000개로 줄이고 색 그림만 남겨 크기와 색을 조정한 것입니다. NVIDIA가 이 프로젝트를 보증하지 않습니다.
 
 ### Some Sevit / 세빛섬
 
@@ -1226,6 +1230,7 @@ before watermarking. The bake keeps the street outlines and follows the terrain 
 | Winter flocks (`public/nature/winter-birds-plan.js`) | Birds counted by lake: winter bird census of the National Institute of Biological Resources (January 2019, January 2021, December 2023). Cranes of Suncheon Bay: Suncheon city, November 2026. Evening flights: Seoul Shinmun 2007-11-22, Weekly Kyunghyang 2010-11-30. Fields, numbers drawn and minutes are estimated, shapes are our own | Facts |
 | Lake ice (`public/nature/ice-plan.js`) | Monthly mean temperatures 1991 to 2020 of eight stations of the Korea Meteorological Administration, as listed on Wikipedia. First ice in Chuncheon: Gangwon weather office, December 2022. Thickness is estimated from them for a normal winter | Facts |
 | Boats at work on the sea farms (`public/nature/work-boats-plan.js`) | Raft towed by a boat of 4.95 tons and its return in the morning: Segye Ilbo 2025-11-25. Oyster season October to June: Sidae 2026-10-22. Hours of the other boats, how many work and the boats themselves are estimated, shapes are our own | Facts |
+| Smelt fishing on the ice (`public/nature/ice-fishing-plan.js`) | People and thickness at Sinpo-ri and Wonpyeong-ri: Kyunghyang Shinmun 2026-02-27. Safe thickness, holes, off the ice after sunset: Seoul Shinmun 1995-01-05. Lakes with smelt: Maeil Shinmun 2011-01-19, Seoul Shinmun 2003-01-30. Exact places, hours, parties and the crowd elsewhere are estimated, shapes are our own | Facts |
 | Farm regions (`data/farm/`, `public/data/nature/farmland.json`, `scripts/bake-farm-regions.mjs`) | Hectares by province: Statistics Korea 2018 and Gangwon province (greenhouses), Ministry of Agriculture 2016 (ginseng). Which county is known for what follows its specialities; the shares and every single field are estimated | Facts |
 | Villages outside Seoul (`public/data/country/v_*.bin`, `scripts/bake-villages.mjs`) | Groups of houses in the building and road tiles of the game: V-World (KOGL Type 1), Overture Maps and OpenStreetMap (ODbL). Which group is one village, its entrance and its yards are estimated | ODbL 1.0, KOGL Type 1 |
 | Village entrances (`public/countryside/village/`) | Tree species: Korean Institute of Traditional Landscape Architecture 2010, 2012. Mojeong: survey of 162 in Jeonnam, 1994. Jangseung, sotdae, cairns: Encyclopedia of Korean Culture. Flags: Ministry of the Interior and Safety. Which village has what, sizes, colours and shapes are estimated | Facts |
@@ -1255,6 +1260,7 @@ before watermarking. The bake keeps the street outlines and follows the terrain 
 | Road signals outside Seoul, `public/data/regional-signals/` | National Geographic Information Institute (국토지리정보원), HD road map C1, A2 and B2, 2026-12-13. All signal timings are estimates. [Method / 만드는 법](../data/ngii/README.md#signals-outside-seoul) | [KOGL Type 1](https://www.kogl.or.kr/info/licenseType1.do) |
 | Roundabouts and painted safety zones outside Seoul, `public/data/regional-roundabouts.bin` and `public/data/safety-zones/` | National Geographic Information Institute (국토지리정보원), HD road map A1, A2 and B2, 2026-12-13. Matched to the national road tiles above (OpenStreetMap contributors). [Method / 만드는 법](../data/ngii/README.md#roundabouts-and-safety-zones-outside-seoul) | [KOGL Type 1](https://www.kogl.or.kr/info/licenseType1.do) and ODbL-1.0 |
 | Pavement and cycle track widths outside Seoul, `public/data/regional-footways/` | National Geographic Information Institute (국토지리정보원), HD road map A4, 2026-12-13. Matched to the national road tiles above (OpenStreetMap contributors). [Method / 만드는 법](../data/ngii/README.md#footways-and-cycle-tracks-outside-seoul) | [KOGL Type 1](https://www.kogl.or.kr/info/licenseType1.do) and ODbL-1.0 |
+| More shop names in busy streets outside Seoul, `public/korea/ps_*.json`, `scripts/build-regional-shops.mjs` | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/) places release 2026-11-18.0. Names, kinds and positions; trades are mapped to six kinds | CDLA Permissive 2.0, some ODbL |
 | Regional mid-block crossing positions, `public/korea/xw_*.bin` | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Geofabrik South Korea extract 2026-12-19; positions fitted to the regional road network by `scripts/build-korea-crossings.mjs` | ODbL-1.0 |
 | Building completion year and structure (era facade palettes, `public/data/bldg-era.bin`) | V-World GIS building integrated data (AL_D010, approval date and structure from the building register), baked by scripts/bake-building-eras.mjs | KOGL Type 1 |
 | Elevation | AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1) | public domain and open |

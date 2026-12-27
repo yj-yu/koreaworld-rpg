@@ -68,9 +68,9 @@ The table records which exits lead to the elevated and underground halls. Each h
 
 ### 대합실의 모습 / Look of the halls
 
-천장 마감, 벽, 기둥은 같은 역 승강장의 관찰 코드에서 가져온다. 관찰이 없는 역은 노선의 흔한 마감을 쓴다. 바닥 색, 조명 간격, 보관함과 자판기와 의자의 수와 자리, 역무실 창구 모양은 추정이며 실측이 아니다. 코드는 `public/metro/metro-hall-look.js`(마감, 조명, 기둥)와 `metro-fittings.js`(벽 시설)에 있다. 가까운 물건만 둥근 모서리로 그리고 먼 물건은 단순한 모양으로 바꾼다.
+천장 마감, 벽, 기둥은 같은 역 승강장의 관찰 코드에서 가져온다. 관찰이 없는 역은 노선의 흔한 마감을 쓴다. 바닥 색, 조명 간격, 보관함과 자판기와 의자의 수와 자리, 역무실 창구 모양은 추정이며 실측이 아니다. 코드는 `public/metro/metro-hall-look.js`(마감, 조명, 기둥)와 `metro-fittings.js`(벽 시설)에 있다. 가까운 물건만 둥근 모서리로 그리고 먼 물건은 단순한 모양으로 바꾼다. 출구 통로와 승강장 계단, 승강기도 대합실의 벽, 천장, 바닥 마감을 이어 쓰며 등 간격과 손잡이 높이는 추정이다. 승강장의 직원용 문, 소화기, 비상용품함, 비상 통화기, 카메라와 스피커의 자리도 추정이다(`platform-fittings.js`).
 
-Ceiling, wall and column finishes follow the observed platform codes of the same station, or the common finish of its line when nothing was observed. Floor tone, lamp spacing, the number and place of lockers, vending machines and benches, and the shape of the office window are estimates, not measurements. Rounded shapes are drawn up close and plain ones from afar.
+Ceiling, wall and column finishes follow the observed platform codes of the same station, or the common finish of its line when nothing was observed. Floor tone, lamp spacing, the number and place of lockers, vending machines and benches, and the shape of the office window are estimates, not measurements. Rounded shapes are drawn up close and plain ones from afar. Exit passages, platform stairs and lifts carry on the hall's finishes. Their lamp spacing and handrail height are estimates. So are the places of the service door, extinguisher, emergency cabinet, help point, cameras and loudspeakers on the platforms.
 
 ### 지상역과 환승 분기 / Surface entrances and paid connections
 

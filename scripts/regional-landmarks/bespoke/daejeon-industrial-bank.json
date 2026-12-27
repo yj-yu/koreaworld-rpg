@@ -1,0 +1,88 @@
+{
+ "hero": {
+  "id": "daejeon-industrial-bank",
+  "name": "구 산업은행 대전지점",
+  "gu": "대전 동구",
+  "lat": 36.330385,
+  "lon": 127.431118,
+  "h": 16.9,
+  "exclusionRadius": 28,
+  "exclusionOutline": [
+   [
+    23.64,
+    14.09
+   ],
+   [
+    12.65,
+    19.61
+   ],
+   [
+    6.77,
+    7.9
+   ],
+   [
+    -6.37,
+    14.5
+   ],
+   [
+    -15.53,
+    -3.73
+   ],
+   [
+    6.28,
+    -14.68
+   ],
+   [
+    12.88,
+    -1.55
+   ],
+   [
+    15.2,
+    -2.71
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 55.76,
+ "meta": {
+  "id": "daejeon-industrial-bank",
+  "r": 28,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/daejeon-industrial-bank.glb",
+  "ry": -2.676,
+  "coll": [
+   [
+    -11.95,
+    11.95,
+    -9.85,
+    9.85,
+    12.3
+   ],
+   [
+    -14.55,
+    -2.75,
+    -23,
+    -4.65,
+    8.9
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.330385,
+  127.431118,
+  31,
+  "실제 건물 구 산업은행 대전지점"
+ ],
+ "i18n": {
+  "구 산업은행 대전지점": "Former Korea Development Bank, Daejeon Branch",
+  "대전 동구": "Dong-gu, Daejeon"
+ }
+}

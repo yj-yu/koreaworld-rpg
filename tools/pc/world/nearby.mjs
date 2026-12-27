@@ -71,8 +71,8 @@ export async function enableCloseups() {
 
 // The camera may move faster than an outfit can be fitted. Only the
 // latest occupants own slots. There is one active bake and no work queue.
-// A release invalidates all three companion files by revision immediately.
-export function closeups(folder,session,quality,make=dresser) {
+// A release invalidates all companion files by revision immediately.
+export function closeups(folder,session,quality,make=dresser,social=false) {
   const limit=quality==='ultra'?3:quality==='full'?1:0;
   if (!limit) return;
   const slots=Array.from({length:limit},(_,i)=>({folder:join(folder,'Close'+i)}));
@@ -108,7 +108,7 @@ export function closeups(folder,session,quality,make=dresser) {
               if (!look) { s.started=false;s.when=now;break; }
               if (!s.worker) {
                 mkdirSync(s.folder,{recursive:true,mode:0o700});
-                s.worker=make(s.folder,session,'full');
+                s.worker=make(s.folder,session,'full',social);
               }
               s.worker.follow(look.base,{},look.look);
             } catch {
@@ -131,6 +131,10 @@ export function closeups(folder,session,quality,make=dresser) {
       const changed=signature!==previous;
       previous=signature;
       return changed;
+    },
+    motion(slot,revision) {
+      const worker=slots[slot]?.worker;
+      return worker?.ready===revision?worker.motion:undefined;
     },
     async idle(){await Promise.all(slots.map(s=>s.worker?.idle()));},
     async close(){closed=true;await Promise.all(slots.map(s=>s.worker?.close()));}

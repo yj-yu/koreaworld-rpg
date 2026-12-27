@@ -1,4 +1,5 @@
-import {seatPeer,standPeer} from './seated.js';
+import {seatPeer,standPeer,fold} from './seated.js';
+import { here as inside, watch, lend, FAR, pack, unpack, isHome } from './place.js';
 import {aircrew,flightPose,attitude} from './aircrew.js';
 // 함께하기(멀티플레이) 본체. Vite 번들 밖 모듈이라 온라인 버튼을 처음 누를 때 한 번 받습니다(400KB JS 가드에 안 셈).
 // 움직임은 gwanak-rpg net.js(MIT, 같은 저자) 방식을 옮겼습니다: 받은 자리 사이 속도를 추정해 다음 소식까지 앞을 내다보고(데드 레코닝, 최대 0.22초),
@@ -110,6 +111,11 @@ export function createOnline(g) {
   // ───────── 연결 상태 ─────────
   let joined = false, failT = 0, attempt = 0, socket = null, chat = null, state = 'offline', myId = null, token = null, roomKey = CHANNELS[0], myName = '', retry = 0, retryT = null, chatRetryT = null, panelT = 0, heard = 0;
   const peers = new Map(), group = new THREE.Group(); group.name = 'mp-peers'; scene.add(group);
+  // Friends in the same room (place.js) stand in the room's own scene. Before a room is thrown away they go back to the street's group.
+  const seen = o => o.traverse(x => x.layers.enable(5));          // rooms of shops and halls are drawn on layer 5
+  const roomed = (e, p = inside()) => !!p && e.room === p.id && Math.hypot(e.tx - p.at.x, e.tz - p.at.z) < FAR;
+  watch(p => { for (const e of peers.values()) { const to = p && roomed(e, p) ? p.scene : group; if (e.root.parent !== to) to.add(e.root); e.root.visible = false; } if (myBub) (p?.scene || group).add(myBub); if (state === 'online') poseT = 1; });
+  lend(p => { const list = []; for (const e of peers.values()) if (e.has && roomed(e, p)) list.push({ id: e.id, name: e.name, x: e.tx - p.at.x, y: e.ty, z: e.tz - p.at.z, sit: e.act?.sit || 0, lie: e.act?.lie ?? null, dish: e.act?.dish || 0, first: e.id < String(myId) }); return list; });
   const updateBtn = () => {
     chatBox.hidden = state !== 'online';
     if (chatBox.hidden && chatBox.classList.contains?.('open')) closeChat();
@@ -151,7 +157,7 @@ export function createOnline(g) {
     const person = makePerson(); person.traverse(m => { if (m.isMesh) m.castShadow = false; });
     const shirt = person.children.find(m => m.isMesh && m.material?.color && Math.abs(m.position.y - 1.15) < .2)?.material;
     shirt?.color.set(color);
-    root.add(person); group.add(root);
+    root.add(person); group.add(root); seen(root);
     const e = { id: o.id, color, root, person, legs: person.userData, suit: null, car: null, carId: '', carLoading: '', label: null, labelKey: '', bub: null, bubT: 0,
       av: null, avTok: '', avExtra: '', avSeen: 0, line: '', lineT: 0, has: false, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, vx: 0, vy: 0, vz: 0, pAt: 0, yaw: 0, tyaw: 0, mode: 'w', cellKey: '', phase: 0, name: '', dist: 0 };
     peers.set(o.id, e); return e;
@@ -162,15 +168,15 @@ export function createOnline(g) {
     if (!e.car || e.mode !== 'd' || e.carId !== 'fishingboat') { S.remove(e.deck); e.deck = null; return; }
     S.move(e.deck ||= S.add(decks.SHAPES.fishingBoat), x, y, z, Math.sin(e.yaw), Math.cos(e.yaw));
   }
-  function dropPeer(e) { if (e.deck) decks.solidsOf()?.remove(e.deck); e.avTok = ''; e.av?.dispose(); e.av = null; group.remove(e.root); dropSprite(e.label); dropSprite(e.bub); dispose(e.person); dispose(e.suit); peers.delete(e.id); }   // 차 모형은 차고 캐시와 지오메트리를 같이 써서 버리지 않는다
+  function dropPeer(e) { if (e.deck) decks.solidsOf()?.remove(e.deck); e.avTok = ''; e.av?.dispose(); e.av = null; e.root.removeFromParent(); dropSprite(e.label); dropSprite(e.bub); dispose(e.person); dispose(e.suit); peers.delete(e.id); }   // 차 모형은 차고 캐시와 지오메트리를 같이 써서 버리지 않는다
   function setLabel(e) {
     const key = e.name + '|' + e.mode;
     if (key === e.labelKey) return;
     e.labelKey = key; dropSprite(e.label);
-    e.label = sprite(`${MODE_ICO[e.mode] || ''} ${e.name}`.trim(), 'rgba(15,23,42,.82)'); e.root.add(e.label);
+    e.label = sprite(`${MODE_ICO[e.mode] || ''} ${e.name}`.trim(), 'rgba(15,23,42,.82)'); e.root.add(e.label); seen(e.label);
   }
   function bubble(e, text) {
-    dropSprite(e.bub); e.bub = sprite(text.length > 26 ? text.slice(0, 25) + '…' : text, 'rgba(37,99,235,.92)', .001); e.root.add(e.bub); e.bubT = 6;
+    dropSprite(e.bub); e.bub = sprite(text.length > 26 ? text.slice(0, 25) + '…' : text, 'rgba(37,99,235,.92)', .001); e.root.add(e.bub); seen(e.bub); e.bubT = 6;
     e.line = text; e.lineT = Math.min(5, .8 + text.length * .13);          // the realistic people move their mouths about as long as saying it takes
   }
   // 보낼 때 밑줄을 뺀 차종(suvmid)을 차고의 이름(suv_mid)으로 되돌린다
@@ -234,7 +240,7 @@ export function createOnline(g) {
       const d = await m.makeDouble(p, { seed: e.id });
       if (!d) return retry();
       if (!current()) { d.dispose(); return; }
-      e.av?.dispose(); e.av?.obj.removeFromParent(); e.av = d; e.air = ''; e.avOk = t; e.root.add(d.obj);
+      e.av?.dispose(); e.av?.obj.removeFromParent(); e.av = d; e.air = ''; e.avOk = t; e.did = ''; e.root.add(d.obj); seen(d.obj);
       e.person.traverse(o => { if (o.isMesh) o.visible = false; });   // 캡슐은 자리 잡기와 몸짓 기준으로만 남긴다
     } catch { retry(); } finally { avBusy = false; }
   }
@@ -271,6 +277,7 @@ export function createOnline(g) {
         e.attitude = attitude(o.speed);
         e.received = now;
       }
+      e.act = mode === 'w' && !e.down ? unpack(o.speed) : null;       // sitting, lying, eating: place.js
       if (!e.has) { e.has = true; e.x = e.tx = x; e.y = e.ty = y; e.z = e.tz = z; e.yaw = e.tyaw; e.pAt = now; continue; }
       if (x === e.tx && y === e.ty && z === e.tz) continue;
       const jump = Math.hypot(x - e.tx, z - e.tz), dtp = (now - e.pAt) / 1000;
@@ -290,7 +297,12 @@ export function createOnline(g) {
   // ───────── 보내기: 10Hz, 바뀔 때만. 큰 좌표는 칸 번호(look) + 칸 안 좌표(pose) ─────────
   let cx = 0, cz = 0, yb = 0, lookSent = '', lookAt = -1e9, poseT = 0, lastPose = '', prevX = NaN, prevZ = NaN, mySpeed = 0;
   const cabin = () => st.airRide?.seats || st.airCabin || st.airPilot?.seats;
-  const netPose = () => st.airRide?.net || (st.airCabin?.mine && st.airCabin.net) || st.metro?.net || st.pos;
+  // Indoors: metres in the room, laid around a spot of the map that every device knows. So friends meet inside although each device
+  // has the room elsewhere, and the distance from the street still leads to the right door.
+  const roomNet = {};
+  function roomPose() { const p = inside(); if (!p || st.mode !== 'walk') return null; return Object.assign(roomNet, { room: p.id, x: p.at.x + st.pos.x - p.o.x, y: (st.seat?.netPose?.()?.y ?? st.pos.y) - p.o.y, z: p.at.z + st.pos.z - p.o.z, yaw: st.yaw }); }
+  const netPose = () => st.airRide?.net || (st.airCabin?.mine && st.airCabin.net) || st.metro?.net || roomPose() || st.pos;
+  const doing = () => st.mode !== 'walk' || ride || flight() || st.airCabin ? null : st.metro ? st.metro.net.sit ? { sit: st.metro.net.sit } : null : st.seat?.netPose ? st.seat.netPose() : st.seat?.doing;
   const flight = () => st.airRide || st.airPilot;
   const inFlight = e => e.flight || e.room?.startsWith('jet');
   let extraOf = '', extraIs = '', extraT = 0;
@@ -315,6 +327,7 @@ export function createOnline(g) {
     if (dt > 0 && Number.isFinite(prevX)) mySpeed += (Math.hypot(p.x - prevX, p.z - prevZ) / dt - mySpeed) * .5;
     prevX = p.x; prevZ = p.z;
     const msg = { t: 'pose', x: r2(p.x - cx * CELL), y: r2(clamp(p.y - yb * YB, -199, 999)), z: r2(p.z - cz * CELL), yaw: r2(Math.atan2(Math.sin(p.yaw ?? st.yaw), Math.cos(p.yaw ?? st.yaw))), speed: Math.round(clamp(mySpeed, 0, 99) * 10) / 10 };
+    const act = doing(); if (act && (act.sit || act.lie != null || mySpeed < .3)) msg.speed = pack(act) || msg.speed;
     if (st.airPilot) {
       msg.speed = flightPose(st.car, st.airPilot.gear, st.airPilot.seats?.net.x);
       msg.yaw = Math.atan2(Math.sin(st.yaw), Math.cos(st.yaw));
@@ -450,10 +463,16 @@ export function createOnline(g) {
         el('span', 'sub', same ? '✈️ '+flight().run.number : inFlight(e) ? MODE_TXT.a : MODE_TXT[e.mode], li);
         continue;
       }
-      el('span', 'sub', `${MODE_ICO[e.mode] || ''} ${e.dist < 1000 ? Math.round(e.dist) + 'm' : (e.dist / 1000).toFixed(1) + 'km'}`, li);
+      // Stations and trains count their metres from their own platform: no distance and no way there from the map
+      if (/^[sr]/.test(e.room || '')) { el('span', 'sub', st.metro && e.room === st.metro.net.room ? Math.round(e.dist) + 'm' : e.room[0] === 's' ? '지하철역 안' : '지하철 안', li); continue; }
+      const house = isHome(e.room), same = !!inside() && roomed(e);
+      const far = e.dist < 1000 ? Math.round(e.dist) + 'm' : (e.dist / 1000).toFixed(1) + 'km';
+      el('span', 'sub', e.room ? `실내, ${far}` : `${MODE_ICO[e.mode] || ''} ${far}`, li);
       if (e.mode === 'd' && ride?.id !== e.id) { const rb = el('button', 'b go', '같이 타기', li); rb.onclick = () => rideWith(e); }
+      if (same) continue;
+      if (house && globalThis.__game?.visitHome) { const b = el('button', 'b go', '집에 놀러 가기', li); b.onclick = () => { if (flight() || !peers.has(e.id)) return; stopRide(); panel.hidden = true; globalThis.__game.visitHome({ id: e.room, name: e.name, x: e.tx, z: e.tz }); }; continue; }
       const go = el('button', 'b', '만나러 가기', li);
-      go.onclick = () => { if (flight() || inFlight(e)) return; stopRide(); const a = st.yaw + PI; teleport?.(e.x + Math.sin(a) * 3, e.z + Math.cos(a) * 3); toast?.(`🚀 ${e.name}님 곁으로 이동!`); };
+      go.onclick = () => { if (flight() || inFlight(e)) return; stopRide(); const a = st.yaw + PI; teleport?.(e.x + Math.sin(a) * 3, e.z + Math.cos(a) * 3); toast?.(e.room ? `${e.name}님이 있는 건물 앞이에요. 문으로 들어가면 만날 수 있어요` : `🚀 ${e.name}님 곁으로 이동!`); };
     }
 
     rideOff.hidden = !ride; raceB.disabled = !on || !list.length;
@@ -480,11 +499,33 @@ export function createOnline(g) {
     }
     if (manifest) manifest.position.set(st.pos.x,st.pos.y+14,st.pos.z);
   }
+  // A friend who sits, lies or works at something on the spot (e.act). Their seat, bed or table is the same one in this room.
+  function settle(e, dt) {
+    const a = e.mode === 'w' ? e.act : null, low = !!a && (a.sit > 0 || a.lie != null), key = a ? a.do : '';
+    if (e.did !== key) { const A = e.av?.acts; if (A) { if (e.did) A.stop(e.did); e.doing = key ? A.start(key, { seconds: 1e9, out: .15 }) : null; e.did = key; } }
+    if (e.low !== low) { e.low = e.root.userData.sit = low; fold(e, low && a.sit > 0); if (e.av) e.av.obj.position.set(0, 0, 0); }
+    if (!a) return false;
+    const flat = a.lie != null, turned = flat && a.do !== 'on_stretcher';        // that movement lies down by itself
+    if (e.lineT > 0) e.lineT -= dt;
+    if (e.anim && (e.anim.t -= dt) <= 0) e.anim = null;
+    if (e.anim && !e.anim.shown) { e.anim.shown = true; if (!flat) e.av?.acts.start(EMOTE_GESTURES[e.anim.k] || 'wave'); }
+    const raised = flat ? a.lie : 0;
+    if (e.av) {
+      const o = e.av.obj; o.visible = true; o.position.set(0, raised, 0); o.rotation.set(turned ? -PI / 2 : 0, e.yaw, 0, 'YXZ');
+      const pose = a.sit ? e.sitting ||= { sit: true, gaitMode: -2, yaw: 0, _gy: 0, st: { seatHeight: .45 } } : undefined; if (pose) { pose.st.seatHeight = a.sit; pose.st.table = a.dish || /^(eat|type|table)$/.test(key) ? .75 : undefined; }
+      e.av.step(dt, 0, undefined, pose, e.lineT > 0 ? e.line : '');
+      const g = e.doing; if (g?.g.seconds && g.t > g.g.seconds) g.t -= g.g.seconds;       // over and over, as for the player (people/player.js)
+    }
+    e.person.rotation.set(flat ? -PI / 2 : 0, e.yaw, 0, 'YXZ'); e.person.position.y = flat ? raised : a.sit ? a.sit - .79 : 0;
+    const top = flat ? raised + .75 : a.sit ? a.sit + 1.2 : 2.25;
+    if (e.label) e.label.position.y = top; if (e.bub) { e.bub.position.y = top + .42; if ((e.bubT -= dt) <= 0) { dropSprite(e.bub); e.bub = null; } }
+    return true;
+  }
   const camP = new THREE.Vector3(), crew = createCrew({ THREE, st, peers, getPerson, myId: () => myId, riding: () => ride?.id });
   function update(dt) {
     if (st.airPilot && (st.mode !== 'drive' || st.airPilot.ticket !== st.tpFrom || st.car.id !== 'airliner')) st.airPilot = null;
     if (state === 'online' && (poseT += dt) >= .1) { publish(poseT); poseT = 0; }
-    const here=st.metro?.net || st.pos;
+    const here=st.metro?.net || st.pos, room = inside();
     if (myBub) { myBub.position.set(here.x, here.y + (st.mode === 'drive' ? 2.9 : 2.5), here.z); if ((myBubT -= dt) <= 0) { dropSprite(myBub); myBub = null; } }
     if (race) raceTick();
     if (!panel.hidden && (panelT += dt) > 1) { panelT = 0; renderPanel(); }   // before the return below, or the last friend to leave stays in the list
@@ -506,7 +547,11 @@ export function createOnline(g) {
       if(e.seated)standPeer(e);
       const adjacent=st.metro?.adjacent;
       const across=adjacent && e.room===adjacent.room;
-      if (st.airRide || !e.has || (!across && (e.room || '') !== (st.metro?.net.room || ''))) { e.root.visible = false; continue; }
+      const same = !st.metro && e.has && roomed(e, room), window = !!room && !!st.window && !e.room;       // window: the street is drawn behind the glass of this shop
+      const parent = same ? room.scene : group; if (e.root.parent !== parent) parent.add(e.root);
+      if (e.av?.body) e.av.body.outside = window;
+      if (!same && e.has && !across) e.dist = room ? Math.hypot(e.tx - room.at.x, e.tz - room.at.z) : Math.hypot(e.tx - here.x, e.tz - here.z);
+      if (st.airRide || !e.has || (!across && !same && !window && (!!room || (e.room || '') !== (st.metro?.net.room || '')))) { e.root.visible = false; continue; }
       const age = (now - e.pAt) / 1000, lead = age < .22 ? age : Math.max(0, .22 - (age - .22) * .9);   // 소식이 끊기면 내다본 만큼 되돌아온다(멈춤)
       const gx = e.tx + e.vx * lead, gz = e.tz + e.vz * lead, gy = e.ty + e.vy * lead;
       if (Math.abs(gx - e.x) + Math.abs(gz - e.z) > 80) { e.x = gx; e.z = gz; e.y = gy; }
@@ -514,6 +559,7 @@ export function createOnline(g) {
       e.x += (gx - e.x) * k; e.z += (gz - e.z) * k; e.y += (gy - e.y) * ky;
       let dy = e.tyaw - e.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); e.yaw += dy * kr;
       let x=e.x,y=e.y,z=e.z,rotation=0;
+      if (same) { x += room.o.x - room.at.x; y += room.o.y; z += room.o.z - room.at.z; }
       if (across) {
         // The shared parent is the train for riders, the station for walkers.
         const p=adjacent.pose;
@@ -525,9 +571,9 @@ export function createOnline(g) {
       }
       e.root.rotation.y=rotation;
       e.dist = Math.hypot(x - here.x, z - here.z);
-      const far = across ? e.dist>46 || Math.abs(y-here.y)>4 : !st.metro && Math.hypot(e.x - camP.x, e.z - camP.z) > 700;
+      const far = same ? false : across ? e.dist>46 || Math.abs(y-here.y)>4 : !st.metro && Math.hypot(e.x - camP.x, e.z - camP.z) > 700;
       // In the narrow aisle, two people can occupy the same doorway.
-      e.root.visible = !far && !(st.hallEye && e.dist < .55 && Math.abs(y-here.y)<1.9);
+      e.root.visible = !far && !((st.hallEye || same && globalThis.__game?.cj?.fp) && e.dist < .55 && Math.abs(y-here.y)<1.9);
       if (!e.root.visible) continue;
       // A pair walking straight through the same door would otherwise put
       // the other passenger inside the local first-person camera.
@@ -535,6 +581,7 @@ export function createOnline(g) {
       const offset=sharedDoor ? (here.x<=-9 ? 1 : -1)*(1.75+.85*passengers++) : 0;
       e.root.position.set(x+offset, y, z);
       const sp = dt > 0 ? Math.hypot(e.x - ox, e.z - oz) / dt : 0;
+      if (settle(e, dt)) { if (e.dist < 120) requestAv(e, now); continue; }
       if (e.mode === 'w') {
         e.person.rotation.set(e.down ? -PI / 2 : 0, e.yaw, 0, 'YXZ');
         e.phase += dt * clamp(sp, 0, 12) * 2.1;
@@ -579,7 +626,7 @@ export function createOnline(g) {
     if (state !== 'online' || !EMOTES[i]) return;
     const now = performance.now(); if (now - emoAt < 750) return; emoAt = now;
     send({ t: 'social', kind: 'emote', e: i }); if (st.mode === 'walk') { globalThis.__game?.avatar?.gesture?.(EMOTE_GESTURES[i]); globalThis.__koopHello?.tell(i); } // 시민도 답한다(life/greet.js)
-    dropSprite(myBub); myBub = sprite(EMOTES[i][0] + ' ' + EMOTES[i][1], 'rgba(37,99,235,.92)', .001); group.add(myBub); myBubT = 2.6;
+    dropSprite(myBub); myBub = sprite(EMOTES[i][0] + ' ' + EMOTES[i][1], 'rgba(37,99,235,.92)', .001); (inside()?.scene || group).add(myBub); seen(myBub); myBubT = 2.6;
   }
   function onSocial(m) {
     if (m.kind === 'emote') { const e = peers.get(m.id), em = EMOTES[m.e]; if (!e || !em) return; bubble(e, em[0] + ' ' + em[1]); e.lineT = 0; e.bubT = 2.6; e.anim = { k: m.e, t: 2.4 }; }
@@ -683,8 +730,9 @@ export function createOnline(g) {
   return {
     join, leave, button, inviteUrl, say, openChat, emote, rideWith: id => rideWith(peers.get(id)), stopRide, startRace,
     update,
-    peers: () => [...peers.values()].map(e => ({ id: e.id, name: e.name, mode: e.mode, aboard: !!flight() && (e.flight || e.room) === flight().net.room, car: !!e.car, carId: e.carId, shown: e.root.visible, seat:e.seated, x: e.x, y: e.y, z: e.z, tx: e.tx, tz: e.tz, vx: e.vx, vz: e.vz, av: !!e.av, avTok: e.avTok })),
+    peers: () => [...peers.values()].map(e => ({ id: e.id, room: e.room, act: e.act, at: e.root.position.toArray(), name: e.name, mode: e.mode, aboard: !!flight() && (e.flight || e.room) === flight().net.room, car: !!e.car, carId: e.carId, shown: e.root.visible, seat:e.seated, x: e.x, y: e.y, z: e.z, tx: e.tx, tz: e.tz, vx: e.vx, vz: e.vz, av: !!e.av, avTok: e.avTok })),
     // 27차 비평: 연결 중(conn)에 벌써 시계가 실제 시각으로 바뀌어 깃든 시민의 하루가 건너뛰어졌다. 실제로 방에 들어간 뒤부터 나갈 때까지만 (다시 붙는 중은 포함)
+    atHome: () => { const list = []; for (const e of peers.values()) if (e.has && isHome(e.room)) list.push({ id: e.room, name: e.name, x: e.tx, z: e.tz }); return list; },
     duties: () => [...peers.values()].filter(e => e.duty).map(e => ({ name: e.name, text: e.duty })),
     get inSession() { return joined && state !== 'offline'; },
     status: () => ({ state, room: roomKey, count: state === 'online' ? peers.size + 1 : 0, endpoint: SERVER, id: myId, name: myName }),

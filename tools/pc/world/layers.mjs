@@ -6,12 +6,14 @@ import { join } from 'node:path';
 import { windowBlock } from './windows.mjs';
 import { faceBlock,faceTable } from './faces.mjs';
 import { passerFace } from './passer.mjs';
+import { kit } from './person.mjs';
+import { armJoints,gestureBlock } from './social-motion.mjs';
 import { writeFade } from '../../../public/npc/gait.js';
 import { encodeFrame,publish } from './protocol.mjs';
 import { limbs,limbTurn,unrealTurn } from './suit-pose.mjs';
 
 export const capabilities=Object.freeze({gait:1,windows:2,atmosphere:4,faces:8,near:16,transport:32,paint:64,
-  activities:128,districts:256,landmarks:512,scene:1024,street:2048,flight:4096,pose:8192});
+  activities:128,districts:256,landmarks:512,scene:1024,street:2048,flight:4096,pose:8192,social:16384});
 export const maxResidents=4;
 export function nearBlock(frame) {
   if (!frame.near?.length) return;
@@ -31,13 +33,13 @@ export function nearBlock(frame) {
   return out;
 }
 const rowBytes=48*20*12*2;
-export async function rigTable(session,faces) {
+export async function rigTable(session,faces,rigs,tracks) {
   const [{citizenRigs},{encodeMesh}]=await Promise.all([import('./models.mjs'),import('../unreal.mjs')]);
   const head=Buffer.alloc(16),records=[head],names=new Set();
   head.write('KGC1');
   head.writeUInt32LE(session,4);
   if (!session || !Number.isInteger(session)) throw Error('Missing session');
-  for await (const {body,bones,poses,index,node,prim,person} of citizenRigs()) {
+  for await (const {body,bones,poses,index,node,prim,person} of citizenRigs(!!rigs)) {
     if (!/^kr-[a-z-]{1,22}$/.test(body.id) || names.has(body.id) || names.size>=32 ||
         bones.quantScale!==2048 || node.getWorldMatrix().some((v,i)=>v!==Number(i%5===0)))
       throw Error('Unexpected crowd rig');
@@ -52,6 +54,12 @@ export async function rigTable(session,faces) {
       try {
         if (bones.boneNames?.[5]!=='Head') throw Error('Unexpected head joint');
         faces.push(passerFace(body.id,person));
+        if (rigs && armJoints.every((name,i)=>bones.boneNames[6+i]===name))
+          rigs.set(body.id,person.motion);
+        if (tracks?.length===index) {
+          try { tracks.push(person.faceMotion()); }
+          catch { console.warn('기본 군중 표정 유지 / Keeping the original street faces'); }
+        }
       } catch (error) {
         console.warn('기본 군중 얼굴 유지 / Keeping source crowd faces',error.message);
       }
@@ -168,21 +176,30 @@ export function withLayers(base,blocks) {
   return Buffer.concat(parts);
 }
 
-export function frameWriter(folder,session,now=()=>performance.now()) {
+export function frameWriter(folder,session,now=()=>performance.now(),social=false) {
   const ready=join(folder,'Features.kxl');
-  let enabled=0,advertised=0,next=0;
+  const rigs=new Map();
+  let enabled=0,advertised=0,next=0,bank;
   async function prepare() {
     enabled|=capabilities.windows|capabilities.atmosphere|capabilities.transport|capabilities.paint|
       capabilities.activities|capabilities.districts|capabilities.landmarks|capabilities.scene|capabilities.street|capabilities.flight|capabilities.pose;
     try {
-      const faces=[];
-      const table=await rigTable(session,faces);
+      const faces=[],tracks=[];
+      const table=await rigTable(session,faces,social?rigs:null,social?tracks:null);
       publish(join(folder,'Citizens.kgc'),table);
       enabled|=capabilities.gait;
       if (faces.length===table.readUInt32LE(8)) {
         try {
           publish(join(folder,'Faces.kgf'),faceTable(session,faces));
           enabled|=capabilities.faces|capabilities.near;
+          if (rigs.size===faces.length) {
+            bank=(await kit()).bank;
+            enabled|=capabilities.social;
+            if (tracks.length===faces.length) {
+              try { publish(join(folder,'Motion.kgm'),faceTable(session,tracks,'KGM1')); }
+              catch { console.warn('기본 군중 표정 유지 / Keeping the original street faces'); }
+            }
+          }
         } catch (error) {
           console.warn('기본 군중 얼굴 유지 / Keeping source crowd faces',error.message);
         }
@@ -191,7 +208,7 @@ export function frameWriter(folder,session,now=()=>performance.now()) {
       console.warn('기본 보행 자세 유지 / Keeping the original poses',error.message);
     }
   }
-  function write(frame,serial) {
+  function write(frame,serial,readFit) {
     const base=encodeFrame(frame,session,serial);
     if (!enabled) return base;
     if (!advertised && now()>=next) {
@@ -209,6 +226,10 @@ export function frameWriter(folder,session,now=()=>performance.now()) {
     if ((advertised&capabilities.gait) && frame.gait?.length && frame.actors.length) blocks.GAI1=gaitBlock(frame);
     if ((advertised&capabilities.faces) && blocks.GAI1 && !frame.player.inside) blocks.FAC1=faceBlock(frame);
     if ((advertised&capabilities.near) && blocks.FAC1) blocks.NAR1=nearBlock(frame);
+    if ((advertised&capabilities.social) && blocks.FAC1 && frame.gestures) {
+      try { blocks.GST1=gestureBlock(frame,bank,rigs,blocks.NAR1?readFit:null); }
+      catch { console.warn('기본 동작 유지 / Keeping the original crowd pose'); }
+    }
     if ((advertised&capabilities.windows) && !frame.player.inside) blocks.WIN1=windowBlock(frame,
       !!(advertised&capabilities.districts),!!(advertised&capabilities.landmarks));
     if (advertised&capabilities.flight) blocks.FLT1=flightBlock(frame);
@@ -224,6 +245,7 @@ export function frameWriter(folder,session,now=()=>performance.now()) {
   }
   const required=capabilities.gait|capabilities.faces|capabilities.near;
   return {prepare,write,get canFit(){return (advertised&required)===required;},
+    get social(){return !!(advertised&capabilities.social);},
     get transport(){return !!(advertised&capabilities.transport);},
     get street(){return !!(advertised&capabilities.street);},
     get scene(){return !!(advertised&capabilities.scene);},

@@ -104,7 +104,13 @@ try {
   await move(48,'KeyW');
   await move(4);
   play.keys.clear();
-  await page.evaluate(()=>{ window.__game.keys.clear();window.__game.toggleCar(true); });
+  // A fresh character can now start with a scooter. Select the same
+  // sedan explicitly on both sides for the original handling replay.
+  const initial=await page.evaluate(()=>{
+    const g=window.__game,first=g.fleet.currentId;
+    g.keys.clear();g.fleet.selectVehicle('sedan_c',true);g.toggleCar(true);
+    return first;
+  });
   assert.ok(play.drive('sedan_c'));
   await move(1,'KeyW');
   await move(11,'KeyW');
@@ -136,6 +142,19 @@ try {
   await page.evaluate(()=>window.__game.setMode('walk'));
   play.suit(false);
   await move(4);
+  if (initial!=='sedan_c') {
+    await page.evaluate(id=>{
+      const g=window.__game;
+      g.keys.clear();g.fleet.selectVehicle(id,true);g.toggleCar(true);
+    },initial);
+    assert.ok(play.drive(initial));
+    await move(12,'KeyW');
+    await move(8,'KeyA','Space');
+    await move(12,'KeyS');
+    await page.evaluate(()=>window.__game.setMode('walk'));
+    play.park();
+    await move(4);
+  }
   assert.deepEqual(issues,[]);
   assert.deepEqual(external,[]);
   console.log('Maximum difference',errors);

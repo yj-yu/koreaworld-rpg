@@ -43,7 +43,7 @@ export function create(c, D) {
   async function go() { for (let i = 0; i < 2; i++) { const [x, z] = spot(); if (i && hypot(x - st.pos.x, z - st.pos.z) < 8) break; await G().teleport(x, z); await G().streamer?.ensureInitial?.(x, z); } } // 길은 가까이 가야 받는다: 받고 나서 병원 앞 길가로 옮긴다
   async function enter() {
     if (busy || S || st.mode !== 'walk') return; busy = true; ask('', null);
-    const R = buildEr(G().THREE, { full: [0, 1, 2, 4, 5, 6], name: base.name, rank: rankOf(base.grade) }), s = await openStay({ kind: 'er', name: base.name, room: R, hemi: 3.1, sun: .9, start: { x: DOOR[0], z: DOOR[1] - .3, yaw: PI }, lights: [], ready: setup, onGone: () => { reset(); } }).catch(e => { console.warn('[doctor]', e); return null; });
+    const R = buildEr(G().THREE, { full: [0, 1, 2, 4, 5, 6], name: base.name, rank: rankOf(base.grade) }), s = await openStay({ kind: 'er', name: base.name, site: base, room: R, hemi: 3.1, sun: .9, start: { x: DOOR[0], z: DOOR[1] - .3, yaw: PI }, lights: [], ready: setup, onGone: () => { reset(); } }).catch(e => { console.warn('[doctor]', e); return null; });
     busy = false; if (!s) return R.dispose(); if (over) s.close();
   }
   function reset() { S = null; P = []; A = null; el?.remove(); el = null; }

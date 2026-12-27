@@ -78,7 +78,7 @@ export async function create(K, id = R.HOME) {
   /** the wing and the pilot follow the passenger; the small gauge says height, speed and climb twice a second */
   function show(dt) {
     const f = flight, Rg = S.R, x = f.x - at[0], y = f.y - y0, z = f.z - at[1];
-    Rg.put(WING, x, y + .25, z, f.yaw, .06, -f.bank * .8); Rg.put(PILOT, x, y - .1, z, f.yaw, 0, -f.bank * .5);
+    Rg.put(WING, x, y + .25, z, f.yaw, .06, -f.bank * .8); Rg.put(PILOT, x, y - .45, z, f.yaw, 0, -f.bank * .5);
     if ((shown -= dt) <= 0 && gauge) { shown = .5; const v = f.vs; gauge.textContent = K.L('고도 {h}m  시속 {v}km  {a} {c}m/s', { h: round(f.y), v: round(f.speed * 3.6), a: v >= 0 ? '▲' : '▼', c: Math.abs(v).toFixed(1) }); }
   }
   function told(f) {

@@ -1,0 +1,16 @@
+{
+  "id": "interior-goods-picture",
+  "kind": "texture",
+  "name": "Colour picture of the cafe chair, stool and baked goods",
+  "files": [
+    "textures/interior-goods.webp"
+  ],
+  "license": "CC-BY-4.0",
+  "author": "NVIDIA",
+  "attribution": "NVIDIA SimReady assets, CC BY 4.0, simplified by KO-OP",
+  "ownWork": false,
+  "noBrands": true,
+  "aiAssisted": true,
+  "notes": "The 256 px colour tiles of zones/interior-goods.glb. Changed by KO-OP with scripts/bake-room-goods.mjs: fewer triangles (120 to 1,000, two versions each), pictures cut to 256 px tiles in one sheet, no slope or roughness pictures. Assets: furniture_chair_wooden_old_a01, furniture_stool_woodenOld_b01, food_prepared_cake_a01, food_prepared_croissant_a01, food_prepared_bagel_b01, food_prepared_donut_a01. NVIDIA does not endorse this project.",
+  "sourceUrl": "https://huggingface.co/datasets/nvidia/simready-assets"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "mokpo-muntae-high-school-main-hall",
+  "kind": "landmark",
+  "name": "Muntae High School Main Hall, Mokpo (목포 문태고등학교 본관)",
+  "files": [
+    "models/heroes/mokpo-muntae-high-school-main-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.403044,
+    34.800563
+  ],
+  "notes": "E shaped plan whose middle and both ends run back, each with a triangular gable on the front; walls of stone quarried nearby, large rock-faced blocks below and finely tooled ones above; 1,182 m2. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0006400000000-36; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the number of bays and windows, the shape of the roof behind the gables, the number of entrance steps (as the terrain of the game needs), the rear outside the photographed court, and the round windows of the end gables. The entrance canopy with white columns and the court furniture are recent additions seen in the photographs."
+}

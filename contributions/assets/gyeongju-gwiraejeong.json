@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-gwiraejeong",
+  "kind": "landmark",
+  "name": "Gwiraejeong Pavilion, Gyeongju (경주 귀래정)",
+  "files": [
+    "models/heroes/gyeongju-gwiraejeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.246141,
+    36.048946
+  ],
+  "notes": "Pavilion modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 2052, 12-0020520000000-37: hexagonal plan shared out between hall, heated rooms and closets, round and square columns, floors of different height, hip and gable roof over the hexagon. Date of 1755 and the L shaped pond follow the heritage wiki of the Academy of Korean Studies (dh.aks.ac.kr); the split into two trapezes, the two square rooms, the corners left over and the brackets that are blunt outside and carved inside follow the Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0002836). Two bays of the front side, railing, doors with a framed lattice, base stones, slab bridge, standing rocks, garden wall and flowering tree are read from the one official photograph. No outline is mapped: the model stands on the official point and faces the road to the south. Estimated: side of 3.35 m, all heights, slopes of the roof, walls behind, ceiling, size of yard and pond, strokes on the board. The game's ground cannot be dug, so the yard stands 0.8 m above it."
+}

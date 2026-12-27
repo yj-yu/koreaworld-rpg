@@ -1,0 +1,95 @@
+{
+ "hero": {
+  "id": "gimje-baekgu-cooperative",
+  "name": "김제 구 백구금융조합",
+  "gu": "김제",
+  "lat": 35.878927,
+  "lon": 126.944128,
+  "h": 7.23,
+  "exclusionRadius": 9,
+  "exclusionOutline": [
+   [
+    -2.81,
+    8.37
+   ],
+   [
+    -5.99,
+    -6.49
+   ],
+   [
+    2.9,
+    -8.4
+   ],
+   [
+    4.46,
+    -1.16
+   ],
+   [
+    6.02,
+    -1.5
+   ],
+   [
+    7.01,
+    3.1
+   ],
+   [
+    5.44,
+    3.44
+   ],
+   [
+    6.09,
+    6.47
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 6.01,
+ "meta": {
+  "id": "gimje-baekgu-cooperative",
+  "r": 11,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/gimje-baekgu-cooperative.glb",
+  "ry": 1.782,
+  "coll": [
+   [
+    -7,
+    7,
+    -3.95,
+    3.95,
+    6
+   ],
+   [
+    -4,
+    -0.3,
+    3.95,
+    5.6,
+    6
+   ],
+   [
+    -7.75,
+    -7.3,
+    3.85,
+    4.3,
+    1.9
+   ]
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.878927,
+  126.944128,
+  12,
+  "실제 건물 김제 구 백구금융조합"
+ ],
+ "i18n": {
+  "김제 구 백구금융조합": "Former Baekgu Financial Cooperative, Gimje",
+  "김제": "Gimje"
+ }
+}

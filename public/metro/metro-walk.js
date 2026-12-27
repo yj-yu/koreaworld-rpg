@@ -10,6 +10,7 @@ import { streetStations } from './metro-exterior.js';
 import { streetTraffic } from './metro-street.js';
 import { aimSeat, benches, concourseGuests } from './metro-passengers.js';
 import { exitProfile } from './metro-entrance.js';
+import { LOCKER } from './platform-fittings.js';
 import { aimBench, blocked, busyAt, railLayout, slide, turnAt } from './rail-layout.js';
 import { laneAt, pitch as lanePitch } from './metro-readers.js';
 import { liftRide } from './metro-elevator.js';
@@ -382,7 +383,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     st.pos.set(pos.x,pos.y,pos.z);
     posePerson(st.pos);
     const networkRoom=c.public && !t.station.intercity ? to.station : t.station;
-    Object.assign(t.net,{room:roomFor(networkRoom),x:pos.x,y:pos.y,z:pos.z,yaw:st.yaw});
+    Object.assign(t.net,{room:roomFor(networkRoom),x:pos.x,y:pos.y,z:pos.z,yaw:st.yaw,sit:0});
     const a=st.camYaw-t.yaw;
     const own=first();
     let d=own ? 0 : Math.min(2.6,st.camDist);
@@ -677,7 +678,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const s=heading(t), a=st.camYaw-t.yaw;
     const peers=scene.children.find(c=>c.name==='mp-peers')?.children || [];
     return aimSeat(!!t.line.brand,s*t.x,s*(t.z-t.path.edge-1.7),-s*sin(a),-s*cos(a),st.camPitch,
-      q=>t.view.crowd.taken(q) || peers.some(({visible,position:p})=>visible && p.y<-.2 && Math.hypot(p.x-q.x,p.z-q.z)<.35));
+      q=>t.view.crowd.taken(q) || peers.some(({visible,position:p,userData:u})=>visible && (u.sit || p.y<-.2) && Math.hypot(p.x-q.x,p.z-q.z)<.35));
   }
   function stand(t) {
     if(!t.ride.seated) return;
@@ -1253,10 +1254,10 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     t.hideSelf=hidden;
     if (ride) {
       const sign=at.island?-1:1;
-      Object.assign(t.net,{room:ride.room,x:sign*t.x,y:ride.seated?-.4:0,z:sign*(t.z-path.edge-1.7),
+      Object.assign(t.net,{room:ride.room,x:sign*t.x,y:0,sit:ride.seated?.45:0,z:sign*(t.z-path.edge-1.7),
         yaw:st.yaw-(ride.pose.axis?.yaw ?? ride.pose.yaw)});
     }
-    else Object.assign(t.net,{room:roomFor(t.station),x:passenger.x,y:passenger.y,z:passenger.z,yaw:st.yaw});
+    else Object.assign(t.net,{room:roomFor(t.station),x:passenger.x,y:passenger.y,z:passenger.z,yaw:st.yaw,sit:t.rest?.45:0});
   }
   // people who stand in the way slow the walk (npc/room-reacts.js)
   const squeeze=angle=>citizens?.()?.room?.ease(sin(angle),cos(angle)) ?? 1;
@@ -1456,7 +1457,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
         const seat=abs(x+9.6)<1.8 || abs(x-(t.opposite?9.6:4.8))<1.8;
         const pier=abs(x)<14 && abs(abs(x)%4.8-2.4)<t.view.architecture.pierWidth;
         const cabinet=!t.opposite && abs(x+4.8)<.68;
-        const limit=path.platform+(seat ? 1.09 : pier ? .98 : cabinet ? .62 : 0);
+        const locker=abs(x-LOCKER.x)<LOCKER.half;
+        const limit=path.platform+(seat ? 1.09 : pier ? .98 : cabinet ? .62 : locker ? LOCKER.depth : 0);
         if(z<limit) {
           if(t.z>=limit) z=limit;
           else x=t.x;
@@ -1561,10 +1563,14 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     }
     view.view(camera.position,!!trip?.ride?.cab);
     view.other?.view(camera.position);
+    const looking=camera.getWorldDirection(gaze), flat=Math.hypot(looking.x,looking.z);
+    // Looking steeply up or down there is no clear behind.
+    if(flat<.5) looking.set(0,0,0); else looking.set(looking.x/flat,0,looking.z/flat);
+    view.aimPlatform(camera.position,looking);
+    view.other?.aimPlatform(camera.position,looking);
     if(view.aim && view.root.visible) {
-      const yaw=view.root.rotation.y, d=camera.getWorldDirection(gaze), long=Math.hypot(d.x,d.z);
-      // Looking steeply up or down there is no clear behind.
-      if(long<.5) d.set(0,0,0); else d.set((d.x*cos(yaw)-d.z*sin(yaw))/long,0,(d.x*sin(yaw)+d.z*cos(yaw))/long);
+      const yaw=view.root.rotation.y, d=looking;
+      d.set(d.x*cos(yaw)-d.z*sin(yaw),0,d.x*sin(yaw)+d.z*cos(yaw));
       view.aim(view.root.worldToLocal(lens.copy(camera.position)),d);
     }
     view.crowd.collect(commuters,camera.position);

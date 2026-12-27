@@ -448,6 +448,17 @@ try {
     await traffic.prepareAutopilot();
     const X = traffic.apm.X, suv = FleetSpecs.suv_mid;
     piers.length = 0;
+    // A pedestrian on the carriageway has no vehicle motion array. Keep braking for them.
+    const walker = { kind: 1, x: 118, y: 0, z: 5.25, r: .45, ref: {} };
+    const straight = Object.assign(X.mkEdge(1, 14, [0, 0, 400, 0]), { id: 0, u: 0, v: 1, ow: 1 });
+    const car = { id: 'sedan_c', pos: new THREE.Vector3(105, 0, 5.25), yaw: -Math.PI / 2, speed: 10, steer: 0 };
+    const pilot = createAutopilot({ ...X, st: { mode: 'drive', car }, edges: [straight], nodes: [], tb: () => null,
+      edgesNear: (x, z, add) => add(0), laneOff: (e, l) => 3.5 * (l - 1.5),
+      road: () => true, hit: () => false, obs(x, z, r, add) { add(walker); } });
+    assert.ok(pilot.set(true, 390, 0));
+    pilot.update(1 / 60);
+    assert.equal(pilot.AP.why?.[3], walker);
+    assert.ok(pilot.AP.aD < 0, '차도 위 보행자 앞에서 감속');
     for (const hz of [30, 60]) for (const merge of [true, false]) {
       const edges = [0, 1, 2].map(id => Object.assign(X.mkEdge(1, merge && id ? 10.5 : 14, [140 * id, 0, 140 * (id + 1), 0]),
         { id, u: id, v: id + 1, ow: 1 }));

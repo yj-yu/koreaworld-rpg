@@ -256,6 +256,22 @@ await test('a first appearance after an old GPU signal reads uniforms before a l
   zh.dispose();
 });
 
+await test('even a clear previous fence cannot cover a new program linked during this draw', () => {
+  const gl = { UNSIGNALED: 1, fenceSync: () => ({}), getSyncParameter: () => 0, deleteSync() {} };
+  const { renderer, zh, log } = rig({ gl });
+  zh.renderFrame();
+  let polls = 0, reads = 0;
+  const fresh = { program: {}, isReady() { polls++; return true; }, getUniforms() { reads++; } };
+  renderer.list = [['scene', { name: 'new-window', fresh }]];
+  zh.renderFrame();
+  assert.deepEqual([polls, reads], [0, 0]);
+  zh.beginFrame();
+  assert.deepEqual([polls, reads], [1, 1]);
+  zh.renderFrame();
+  assert.deepEqual(log.drawn, ['new-window']);
+  zh.dispose();
+});
+
 await test('a new reflection program waits until a later frame before checking uniforms', () => {
   const { renderer, scene, camera, zh } = rig({ gl: { fenceSync() {} } });
   let polls = 0, reads = 0;

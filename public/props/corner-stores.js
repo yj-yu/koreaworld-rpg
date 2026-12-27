@@ -1,5 +1,5 @@
 // 지방 주택가 골목 편의점,24시간 가게 앞(밤에도 켜진 가게): 알루미늄 틀 유리 전면, 가로 간판 함, 낮,밤 늘 켜진 실내 빛과 간판 면, 편의점 앞 냉동고.
-//   절차적 추정(실측 아님: 업종,상호,영업시간 데이터 없음). 상호,상표,글자 없음: 간판 면은 일반 두 색 띠/점 무늬(어느 회사 색 조합도 본뜨지 않은 추상 무늬)
+//   절차적 추정(실측 아님: 업종,상호,영업시간 데이터 없음). 상호,상표 없음: 간판 면은 일반 두 색 띠(어느 회사 색 조합도 본뜨지 않은 추상 무늬), 그 위 글자는 props-ext/town-signs.js와 floor-signs.js가 씀(자료에 있는 실제 상호, 없으면 편의점 같은 업종 낱말)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
 // 지금: 지방 상가 띠 면은 shop-fronts(편의점 12 % 칸, 밤 탁자), 읍내 큰길(등급 1~4)은 town-fronts(밤 셔터 85 %, 켜진 실내 없음), 4~6층 다세대 1층과 town-fronts가 비운 골목 집엔 가게 앞이 없고 밤에 켜진 가게도 없음
 // 대상(지방 청크 = manifest에 없는 청크, Near 충돌체): 용도 k=2 다세대,주택, k=3 상업,미분류(필로티 주차층 b.pil, 경사 지붕 b.ridge, 유리 b.gw 제외), 높이(옥상 − 벽 앞 지반) 3.6~20m 건물의 5m 이상 변 중
@@ -9,19 +9,20 @@
 // 가게 앞(변 가운데, 로컬 a = 변 방향, d = 벽 앞): 폭 W = min(변 − 1, 편의점 9 / 작은 가게 4.5)m
 //   틀(벽 앞 0.03m, 지반 ~ 2.7m), 유리 기둥(1.5m 간격), 간판 함(W + 0.2, 0.75 × 0.32m, 지반 + 2.7 ~ 3.45m, 처마가 낮으면 옥상 − 0.1까지 줄이고 0.5m 못 되면 간판 없음)
 //   바닥 판(앞 0.8m, 높이 0.12m), 편의점 60 %: 냉동고(1.2 × 0.85 × 0.7m, 가게 한쪽 끝 앞 0.5m). 바닥 판,냉동고 바닥 점이 차도(등급 ≤ 6) 안이거나 다른 건물 안이면 생략
-// 면(메시 1, 단위 사각형 8장을 원점에 접고 per-instance morph k가 k번만 펼침, town-fronts 글자 판 방식): 0 실내 빛(따뜻한 흰색, 유리 뒤), 1~4 편의점 간판 두 색 띠, 5~6 작은 가게 점 무늬
+// 면(메시 1, 단위 사각형 8장을 원점에 접고 per-instance morph k가 k번만 펼침, town-fronts 글자 판 방식): 0 실내 빛(따뜻한 흰색, 유리 뒤), 1~4 편의점 간판 두 색 띠, 5~6 작은 가게 한 색 바탕과 아래 띠
 //   재질: Lambert map = emissiveMap = 같은 팔레트 캔버스(512 × 64, 8칸), emissive = 상가 재질 발광(environment shopGlow: 낮 0.04, 노을 0.52, 밤 1.15, 최대 1.4) → 낮엔 보통 간판, 밤엔 야간 창,간판과 같이 빛남
 //   실내 빛 낮 instanceColor 0.55(유리 너머로 어둡게), 간판 1
 // 메시 2개(DC +2, 빈 동안 숨김): 0 단위 상자(틀,기둥,간판 함,바닥,냉동고, instanceColor), 1 면. 충돌체 없음. 셰이더 고침 없음
 // 올린 뒤에는 캔버스 픽셀을 놓는다(다시 그리지 않는 고정 아틀라스, iOS에서는 캔버스가 GPU 메모리를 따로 잡는다)
 import { restCanvas } from '../lib/canvas-rest.js';
 import { isDowntownEdgeX } from './town-fronts.js';
+import { places } from '../props-ext/town-signs.js';
 export function make(L) {
   const { THREE, createStreetProps, pip, hash, isBldg, mergeParts, warm, run } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, atan2: Matan2, floor: Mfloor } = Math;
   const lin = c => c.map(v => v ** 2.2);
   const ALU = lin([0.6, 0.62, 0.63]), DARK = lin([0.18, 0.2, 0.22]), WHITE = lin([0.9, 0.9, 0.88]), PAVE = lin([0.55, 0.55, 0.53]), FRZ = lin([0.92, 0.93, 0.94]);
-  // 팔레트 칸(캔버스 sRGB): 0 실내 빛, 1~4 [위 흰 띠, 가운데 색, 아래 둘째 색] 두 색 띠, 5~6 [바탕, 점]
+  // 팔레트 칸(캔버스 sRGB): 0 실내 빛, 1~4 [위 흰 띠, 가운데 색, 아래 둘째 색] 두 색 띠, 5~6 [바탕, 아래 띠]
   const CELLS = [null, ['#f4f4ef', '#2f8f5a', '#e3a92c'], ['#f4f4ef', '#2b5fae', '#d94a3a'], ['#f4f4ef', '#7a3fa0', '#4bb3c8'], ['#f4f4ef', '#d2672a', '#3f8f3f'], ['#2c6fb8', '#f6f2e6'], ['#3d9a6e', '#f6f2e6']];
   const NC = 8;
   const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
@@ -82,7 +83,7 @@ export function make(L) {
       const hasSign = y1 - y0 >= 0.5;
       if (hasSign) {
         put(0, a0, 0.16, (y0 + y1) / 2, [W + 0.2, y1 - y0, 0.32], WHITE);
-        put(1, a0, 0.325, (y0 + y1) / 2, [W + 0.1, (y1 - y0) - 0.12, 1], [1, 1, 1], { g: sign });
+        put(1, a0, 0.325, (y0 + y1) / 2, [W + 0.1, (y1 - y0) - 0.12, 1], [1, 1, 1], { g: sign, word: cvs ? '편의점' : hc(6) < 0.6 ? '빨래방' : '무인 아이스크림' });
       }
       if (!blocked(a0, 0.45, W / 2, 0.4)) put(0, a0, 0.45, g + 0.06, [W, 0.12, 0.8], PAVE);
       if (cvs && hc(4) < 0.6) { const af = a0 + (hc(5) < 0.5 ? -1 : 1) * (W / 2 - 0.8); if (!blocked(af, 0.85, 0.6, 0.35)) put(0, af, 0.85, g + 0.12 + 0.425, [1.2, 0.85, 0.7], FRZ); }
@@ -117,7 +118,7 @@ export function make(L) {
       if (k === 0) { gx.fillStyle = '#fff4dc'; gx.fillRect(x0, 0, cw, H0); gx.fillStyle = '#fffbf0'; gx.fillRect(x0, 0, cw, H0 * 0.45); continue; }
       if (!c) { gx.fillStyle = '#888'; gx.fillRect(x0, 0, cw, H0); continue; }
       if (c.length === 3) { gx.fillStyle = c[0]; gx.fillRect(x0, 0, cw, H0); gx.fillStyle = c[1]; gx.fillRect(x0, H0 * 0.3, cw, H0 * 0.45); gx.fillStyle = c[2]; gx.fillRect(x0, H0 * 0.8, cw, H0 * 0.12); }
-      else { gx.fillStyle = c[0]; gx.fillRect(x0, 0, cw, H0); gx.fillStyle = c[1]; for (let d = 0; d < 3; d++) { gx.beginPath(); gx.arc(x0 + cw * (0.2 + d * 0.3), H0 / 2, H0 * 0.13, 0, 2 * Math.PI); gx.fill(); } }
+      else { gx.fillStyle = c[0]; gx.fillRect(x0, 0, cw, H0); gx.fillStyle = c[1]; gx.fillRect(x0, H0 * 0.9, cw, H0 * 0.05); }
     }
   };
   const MAX = [3000, 600];
@@ -138,6 +139,7 @@ export function make(L) {
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX[0], radius: [480, 300], move: 60, target: 'coll', withShop: true, col: true,
       compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps(ctx) : []; }, write: () => {},
       onRebuild: placed => {
+        places.set('corner', placed.filter(it => it.word).map(it => ({ x: it.x, z: it.z, nx: Math.sin(it.yaw), nz: Math.cos(it.yaw), d: 0.012, w: it.s[0], y: it.y - (it.g < 5 ? it.s[1] * 0.025 : 0), h: it.s[1], word: it.word, letters: it.s[1] * (it.g < 5 ? 0.42 : 0.55) })));
         const n = [0, 0];
         for (const it of placed) {
           if (n[it.t] >= MAX[it.t]) continue;
@@ -148,7 +150,7 @@ export function make(L) {
         }
         all.forEach((m, t) => { m.count = n[t]; m.visible = n[t] > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (m.morphTexture) m.morphTexture.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); });
       },
-      onDispose: () => { o.scene.remove(face); face.dispose(); face.geometry.dispose(); fmat.dispose(); tex?.dispose(); },
+      onDispose: () => { places.set('corner', []); o.scene.remove(face); face.dispose(); face.geometry.dispose(); fmat.dispose(); tex?.dispose(); },
     });
     const up = api.update;
     api.update = (dt, p) => { up(dt, p); fmat.emissiveIntensity = glow(); };

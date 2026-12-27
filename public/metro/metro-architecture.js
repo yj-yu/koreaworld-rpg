@@ -1,6 +1,7 @@
 import { platformFinishes } from './platform-finishes.js';
 import { PLATFORM_SPAN } from './metro-path.js';
 import { WALL } from './metro-transfer.js';
+import { fitPlatform } from './platform-fittings.js';
 
 // Profiles are keyed by station and line. A dash means the photograph
 // does not show that component. These defaults are rendering estimates.
@@ -182,8 +183,6 @@ function cladding(parts,from,to,y,z,profile,band) {
       parts.push([w,.049,.049,x,y+.91,z+.196,steel]);
       for(let u=from+.34;u<to;u+=1.32) parts.push([.043,.043,.12,u,y+.91,z+.135,iron]);
     }
-    for(let u=from+1.25;u<to;u+=1.25) parts.push([.013,3.15,.016,u,y+1.755,z+.072,0x656b70]);
-    for(const h of [1.09,2.16]) parts.push([w,.013,.013,x,y+h,z+.072,0x6d7478]);
   } else {
     parts.push([w,.132,.155,x,y+1.678,z,band],[w,.023,.154,x,y+1.79,z,band]);
     if(profile.key==='ov-114/2') parts.push([w,.17,.158,x,y+.81,z,0x589339]);
@@ -222,20 +221,22 @@ function underStair(parts,y,z) {
   for(let i=0;i<12;i++) parts.push([1.25,.018,.023,9.655,y+1.08+i*.042,z+.564,iron]);
 }
 
+// Height of the interior skin, the transverse ribs and the lamp hangers
+// d metres from the middle of the platform.
+function soffit(roof,d) {
+  const u=Math.abs(d)/(PLATFORM_SPAN/2);
+  if(roof==='4') return 3.46+1.26*(1-u);
+  if(roof==='5') return 3.43+1.012*(1-u*u);
+  if(roof==='6') return u<.39?3.973:3.573;
+  return '238'.includes(roof)?4.046:3.62;
+}
+
 function roofStructure(parts,lamps,profile,y,z,band) {
-  const {roof,light}=profile;
+  const {roof,light}=profile, height=d=>soffit(roof,d);
   const length=2*WALL, span=PLATFORM_SPAN, mid=z+span/2;
   const open='238'.includes(roof), curved=roof==='5', pitched=roof==='4';
   const skin=walls[profile.tint] ?? (open?0x343b40:roof==='1'?0xe0dccd:roof==='9'?0x9da6aa:0xd9dcda);
   const rib=profile.key.startsWith('hoegi/')?0x38795a:open?0x59636b:0xaeb2b1;
-  // Height is shared by the interior skin, transverse ribs and lamp hangers.
-  function height(d) {
-    const u=Math.abs(d)/(span/2);
-    if(pitched) return 3.46+1.26*(1-u);
-    if(curved) return 3.43+1.012*(1-u*u);
-    if(roof==='6') return u<.39?3.973:3.573;
-    return open?4.046:3.62;
-  }
   // Extend sign hangers to the actual soffit, even on deep vaults.
   for(const [x,d,offset] of [[-2.4,span/2-2.16+.081,2.62*.37],[0,-span/2+.36-.081,2.69*.37]]) {
     const extra=height(d)-3.55;
@@ -318,30 +319,25 @@ function roofStructure(parts,lamps,profile,y,z,band) {
 }
 
 const shafts=[-12,-7.2,-2.4,2.4,7.2,12];
+const pierSize=type=>type==='w'?.82:type==='i'?.272:.538;
+// Rolled steel columns. Clad pillars have bevelled edges (platform-fittings.js).
 function piers(parts,y,z,profile,band) {
   const type=profile.column;
-  const w=type==='w'?.82:type==='i'?.272:.538;
+  const w=pierSize(type);
   for(const x of shafts) {
     parts.push([w,4.04,.44,x,y+2.02,z,posts[type]],
       [w+.037,.186,.478,x,y+.093,z,steel],
       [w+.026,.038,.464,x,y+.207,z,iron],
       [w+.069,.153,.493,x,y+3.388,z,iron]);
-    if(profile.key.startsWith('cheongnyangni/'))
-      parts.push([w+.008,1.28,.451,x,y+.86,z,0x9c7158,0,0,0,8]);
-    if(type==='y') parts.push([w+.005,.64,.45,x,y+2.858,z,0xffbd32]);
-    if(type==='i') {
-      for(const s of [-1,1]) parts.push([.047,3.34,.536,x+s*w/2,y+1.67,z,steel]);
-      parts.push([w+.008,.129,.45,x,y+1.62,z,band]);
-    } else {
-      for(const s of [-1,1]) parts.push([.031,3.101,.026,x+s*(w/2-.03),y+1.765,z+.223,steel]);
-      for(const h of [.98,1.75,2.52]) parts.push([w+.005,.012,.445,x,y+h,z,iron]);
-    }
+    for(const s of [-1,1]) parts.push([.047,3.34,.536,x+s*w/2,y+1.67,z,steel]);
+    parts.push([w+.008,.129,.45,x,y+1.62,z,band]);
   }
 }
 
 function wallFinish(kind) {
   if(kind==='S') return 12;
-  if('QPIDO'.includes(kind)) return 8;
+  if('QPID'.includes(kind)) return 32;
+  if(kind==='O') return 8;
   if(kind==='E') return 10;
   return 17;
 }
@@ -368,7 +364,14 @@ export function createArchitecture({T,parent,standard,mesh,lamps,y,platform,line
     get boards() {return group.userData.boards;},
     endPanel(w,h,d,x,b,z) {
       const kind=group.userData.profile.wall;
-      return [w,h,d,x,b,z,walls[kind],0,0,0,wallFinish(kind)];
+      return [w,h,d,x,b,z,walls[kind],0,0,0,kind==='O'?32:wallFinish(kind)];
+    },
+    // Rounded fittings, made anew for every stop together with its end walls.
+    fit(openings,room,exitPost) {
+      const {profile,island}=group.userData, type=profile.column;
+      const round='abcghjknruv'.includes(type) || type==='x' || type==='i';
+      return fitPlatform({T,parent:room,material:standard,profile,soffit:d=>soffit(profile.roof,d),shafts,y,platform,
+        piers:round?null:{w:pierSize(type),colour:posts[type]},openings,island,accent:stripe,exitPost});
     },
     dock(station,p,furniture=[]) {
       const profile=architectureFor(station,line,p.openAir);
@@ -376,7 +379,7 @@ export function createArchitecture({T,parent,standard,mesh,lamps,y,platform,line
       if(group.userData.signature===signature) return;
       group.traverse(o=>{if(o.isMesh) o.geometry.dispose();});
       group.clear();
-      group.userData={profile,signature};
+      group.userData={profile,signature,island:!!p.island};
       const parts=[...furniture],lights=[],{column}=profile;
       // Stainless surround of the wall boards, under the printed sheet.
       const boards=station.exits?.some(e=>e[3])?boardBays(profile,p):[];
@@ -399,7 +402,7 @@ export function createArchitecture({T,parent,standard,mesh,lamps,y,platform,line
         profile.light==='s' || (profile.light==='h' && profile.key!=='ddp/5')?1.16:profile.light==='p'?.68:.175,profile.lampOffset]);
       if('abcghjknruv'.includes(column))
         columns(T,group,standard,shafts,platform+.46,y,profile,stripe);
-      else if(column!=='x') piers(parts,y,platform+.46,profile,stripe);
+      else if(column==='i') piers(parts,y,platform+.46,profile,stripe);
       mesh(group,parts);
       mesh(group,lights,lamps);
     }
