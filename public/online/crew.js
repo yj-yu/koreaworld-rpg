@@ -19,6 +19,16 @@ export function createCrew({ THREE, st, peers, getPerson, myId, riding, tagOf = 
     return null;
   }
   function stand() { const d = own?.av; own = null; if (d) { d.obj.removeFromParent(); d.dispose(); } }
+  // A taxi or a police car somebody is carried in has its own driver: a citizen, the same one on every device
+  const helms = new Map();
+  function helm(e) {
+    const h = helms.get(e.id), mgr = G().avatar; if (h || !mgr?.makeDouble) return h?.av ? h : null;
+    const n = { av: null }; helms.set(e.id, n);
+    import(new URL('../avatar/collection.js', import.meta.url).href).then(m => mgr.makeDouble(m.collection[parseInt(tagOf(e.id), 36) % m.collection.length || 0]))
+      .then(d => { if (!d) { if (helms.get(e.id) === n) helms.delete(e.id); } else if (helms.get(e.id) !== n) d.dispose(); else { n.av = d; d.obj.visible = false; G().scene.add(d.obj); } }).catch(() => {});
+    return null;
+  }
+  function dismiss(id) { const d = helms.get(id)?.av; helms.delete(id); if (d) { hop(id + '/helm'); d.obj.removeFromParent(); d.dispose(); } }
   const modelOf = root => root?.children.find(o => o.userData.fleetId);
   // 오토바이는 앞이 운전자, 뒤가 같이 탄 사람이다. 뒷사람 손은 앞사람 허리께에 온다
   function mount(n, model, i) {
@@ -65,10 +75,11 @@ export function createCrew({ THREE, st, peers, getPerson, myId, riding, tagOf = 
         const model = modelOf(e.car), id = model?.userData.fleetId, sp = specs[id];
         if (!model || !sp || !e.car.visible || !e.root.visible || Math.hypot(e.root.position.x - cam.x, e.root.position.y - cam.y, e.root.position.z - cam.z) > NEAR) continue;
         const spec = { ...sp, id };
-        let some = place(e.id, e, model, spec, 0, dt); if (some) sat.add(e.id);
+        let some = place(e.id, e, model, spec, e.led ? 2 : 0, dt); if (some) sat.add(e.id);
+        if (e.led) { const h = helm(e); if (h && place(e.id + '/helm', h, model, spec, 0, dt)) sat.add(e.id + '/helm'); }
         order(e.id).forEach(([who, p], k) => {
           p ||= cam.distanceTo(e.root.position) > 2.6 && self(); // 내 자리. 눈이 차 안에 있으면 그리지 않는다
-          if (p && place(who, p, model, spec, k + 1, dt)) { some = true; sat.add(who); }
+          if (p && place(who, p, model, spec, e.led && k ? k + 2 : k + 1, dt)) { some = true; sat.add(who); }
         });
         if (some && sp.kind !== 'moto') { let g = cars.get(e.id); if (!g) cars.set(e.id, g = oc.createPanes(THREE)); g.show(model, id); seen.add(e.id); }
       }
@@ -77,13 +88,14 @@ export function createCrew({ THREE, st, peers, getPerson, myId, riding, tagOf = 
         if (model && sp && cam.distanceTo(st.car.pos) < NEAR) order('me').forEach(([id, p], k) => { if (place(id, p, model, { ...sp, id: F.currentId }, k + 1, dt)) sat.add(id); });
       }
     }
-    for (const id of people.keys()) if (!sat.has(id)) { const n = people.get(id), e = peers.get(id); hop(id); if (own?.av === n.d) n.o.visible = false; else if (e?.av === n.d && e.mode !== 'w' && e.mode !== 'f') n.o.visible = false; }
+    for (const id of people.keys()) if (!sat.has(id)) { const n = people.get(id), e = peers.get(id); hop(id); if (own?.av === n.d || id.endsWith?.('/helm')) n.o.visible = false; else if (e?.av === n.d && e.mode !== 'w' && e.mode !== 'f') n.o.visible = false; }
     if (own && !riding()) stand();
+    for (const id of helms.keys()) if (!peers.get(id)?.led) dismiss(id);
     for (const [id, g] of cars) if (!seen.has(id)) { g.hide(); cars.delete(id); }
   }
   /** 그 사람 차에 남은 자리. 좌석을 모르는 차는 운전석과 옆자리 하나로 본다(추정) */
   function free(e, spec) {
-    const model = modelOf(e.car), id = model?.userData.fleetId; let used = 1; for (const p of peers.values()) if (p.mode === 'p' && (p.with ? p.with === tagOf(e.id) : p.aboard === e.id)) used++;
+    const model = modelOf(e.car), id = model?.userData.fleetId; let used = e.led ? 2 : 1; for (const p of peers.values()) if (p.mode === 'p' && (p.with ? p.with === tagOf(e.id) : p.aboard === e.id)) used++;
     return (spec?.seats || model?.userData.seats?.length || oc?.cabinOf(id, model, spec || {})?.seats.length || 2) - used;
   }
   return { step, free, get seated() { return [...people.keys()]; } };

@@ -35,9 +35,10 @@ export function createCompany(seed, fill, K = CITY) {
     const id = `bus/${seed}/${++n}`, r = roll(), age = r < .1 ? 13 + floor(roll() * 6) : r < .72 ? 20 + floor(roll() * 35) : 56 + floor(roll() * 26);
     return { id, uid: id, age, sex: roll() < .52 ? '여자' : '남자', seatHeight: SEAT_TOP, went: 0, path: [], wait: 0, stuck: 0, seat: null };
   }
+  let others = [];                                                          // players of the channel on the same bus
   const seatFor = age => {
     let best = null, score = -1;
-    for (const s of SEATS) if (!taken.has(s.i) && s !== held) { const v = roll() + (s.kind === 'priority' ? (age >= 65 ? .8 : -.9) : 0) + (s.kind === 'high' ? (age >= 65 ? -.8 : -.1) : 0) + (s.y > .5 && age >= 65 ? -.3 : 0); if (!best || v > score) { best = s; score = v; } }
+    for (const s of SEATS) if (!taken.has(s.i) && s !== held && !others.some(o => o.s === s)) { const v = roll() + (s.kind === 'priority' ? (age >= 65 ? .8 : -.9) : 0) + (s.kind === 'high' ? (age >= 65 ? -.8 : -.1) : 0) + (s.y > .5 && age >= 65 ? -.3 : 0); if (!best || v > score) { best = s; score = v; } }
     return best;
   };
   const settle = (q, s) => { Object.assign(q, { lx: s.x, lz: s.z, ly: s.y, deck: s.deck | 0, turn: 0, mode: 'sit', an: rnd(q.age * 3.7 + s.i) < .45 ? -1 : 0 }); };
@@ -93,7 +94,17 @@ export function createCompany(seed, fill, K = CITY) {
       q.coming = false; if (q.seat) settle(q, q.seat); else { stand(q, q.spot); if (q.elder && held) { q.turn = held.x > 0 ? PI / 2 : -PI / 2; q.an = -1; } }
     }
   }
-  return { list, taken: s => taken.has(s.i), step,
+  /** Where the other players on this bus are: [{ x, z, y, seated, deck }]. Whoever sits in a seat of theirs on this device moves to another one */
+  function share(L) {
+    others = L.map(o => ({ ...o, s: o.seated ? SEATS.find(s => hypot(s.x - o.x, s.z - o.z) < .2 && abs(s.y - (o.y || 0)) < .5) : null }));
+    for (const { s } of others) {
+      const q = s && taken.get(s.i); if (!q) continue;
+      rise(q); const to = q.coming ? null : seatFor(q.age); q.path = [];
+      if (!to || (to.deck | 0) !== (s.deck | 0)) { list.splice(list.indexOf(q), 1); continue; }
+      const at = standBy(to); q.seat = to; taken.set(to.i, q); q.mode = 'walk'; q.path = [[mid, q.lz], [mid, at.z], [at.x, at.z]];
+    }
+  }
+  return { list, taken: s => taken.has(s.i) || others.some(o => o.s === s), step, share,
     /** the seat the player sits on, or null: nobody else takes it */
     hold(s) { held = s; },
     /** at the next stop somebody old gets on and stands beside the player, if no better seat is left */
@@ -104,7 +115,7 @@ export function createCompany(seed, fill, K = CITY) {
     settle(q, s) { q.spot = null; q.seat = s; taken.set(s.i, q); q.path = [[s.x, s.z]]; },
     /** the player gives this seat to somebody */
     give(s, who) { const q = { ...person(), ...who, seat: s }; taken.set(s.i, q); settle(q, s); list.push(q); },
-    inWay: (x, z, deck = 0) => list.some(q => q.mode === 'stand' && !q.hidden && (q.deck | 0) === deck && hypot(q.lx - x, q.lz - z) < .34) };
+    inWay: (x, z, deck = 0) => others.some(o => !o.seated && abs((o.y > 1.2) - deck) < .5 && hypot(o.x - x, o.z - z) < .34) || list.some(q => q.mode === 'stand' && !q.hidden && (q.deck | 0) === deck && hypot(q.lx - x, q.lz - z) < .34) };
 }
 
 // ---- pictures: stickers and notices, drawn once for a ride, and the display over the windscreen ----
@@ -162,7 +173,8 @@ function createRide(G, toast, traffic, trip) {
   const doorAt = (x, z) => K.doorAt(x, z, me), elsewhere = s => (s.deck | 0) !== (me.deck | 0) || crew.taken(s); // only seats on the floor the player stands on
   const { THREE, st, scene, camera, keys } = G, D = document, M = new THREE.Matrix4(), V = new THREE.Vector3(), U = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), L = new THREE.Matrix4();
   const seoul = new Date(Date.now() + 324e5), no = traffic.riding?.showNo || (coach ? traffic.riding?.showName || '' : ''), hour = () => G.hour ?? G.clockH?.() ?? seoul.getUTCHours();
-  const crew = createCompany(trip.spawn * 31 + bus.slot * 7 + (bus.kind === 'greenBus' ? 3 : 0), min(form ? CROWD / SEATS.length : 1, (coach ? shareCoach : share)(hour(), isRestDay())), K), me = { ...K.start, ...(coach || form ? null : trip.start || (trip.x != null ? { x: trip.x, z: trip.z } : null)) };
+  const joint = traffic.boarding?.shared?.(bus);                             // with others of the channel: the same passengers for everybody (traffic-ext/shared-bus.js)
+  const crew = createCompany(joint ? parseInt(joint.tag, 36) % 99991 : trip.spawn * 31 + bus.slot * 7 + (bus.kind === 'greenBus' ? 3 : 0), min(form ? CROWD / SEATS.length : 1, (coach ? shareCoach : share)(hour(), isRestDay())), K), me = { ...K.start, ...(coach || form ? null : trip.start || (trip.x != null ? { x: trip.x, z: trip.z } : null)) };
   let seated = null, outside = false, over = false, sent = false, yaw = NaN, doors = 0, swing = 0, aim = null, signT = 0, shown = '', bar = '', given = null, guests = null, talk = null, satT = 0, asked = false;
 
   // ---- drawing ----
@@ -204,7 +216,7 @@ function createRide(G, toast, traffic, trip) {
     if (s === marked) return; marked = s;
     [[-1, -1], [-1, 1], [1, 1], [-1, -1], [1, 1], [1, -1]].forEach(([x, z], j) => s ? spos.setXYZ(markAt + j, s.x + x * .18, s.y + SEAT_TOP + .006, s.z + z * .17) : spos.setXYZ(markAt + j, 0, 0, 0)); spos.needsUpdate = true;
   }
-  hang(0); place(); scene.add(group);
+  hang(0); place(); scene.add(group); trip.room = group; trip.share = crew.share;
   function place() {
     const a = bus.im.instanceMatrix.array, o = bus.slot * 16; for (let i = 0; i < 16; i++) M.elements[i] = a[o + i];
     group.matrix.copy(M).multiply(L.makeTranslation(0, FLOOR, 0)); group.matrixWorld.copy(group.matrix); group.matrixWorldNeedsUpdate = true;
@@ -275,7 +287,7 @@ function createRide(G, toast, traffic, trip) {
     const level = foot + tall + (go && !seated ? sin(st.walkPhase) * .018 : 0); eye.y = eye.y ? eye.y + (level - eye.y) * min(1, dt * 9) : level;
     const cp = cos(st.camPitch); look.x = -sin(a) * cp; look.y = -sin(st.camPitch); look.z = -cos(a) * cp;
     V.set(me.x, foot, me.z).applyMatrix4(group.matrix); st.pos.set(V.x, V.y, V.z); st.yaw = seated ? yaw : st.camYaw + PI;
-    trip.spot = { x: me.x, z: me.z, seated: !!seated, door: seated ? null : doorAt(me.x, me.z)?.id || null, out };
+    trip.spot = { x: me.x, z: me.z, y: foot, seated: !!seated, door: seated ? null : doorAt(me.x, me.z)?.id || null, out };
 
     const n0 = G.npc, N = typeof n0 === 'function' ? n0() : n0, g = N?.busSeat;
     // "자리 양보하기" on the ride card: the passenger takes the seat the player was on
@@ -299,7 +311,7 @@ function createRide(G, toast, traffic, trip) {
   }
   function end() {
     if (over) return; over = true; talk?.end(); if (ride?.trip === trip) ride = null;
-    trip.cabin = trip.indoor = null; trip.cabinInside = false; globalThis.__keyClaims?.delete(mine); removeEventListener('keydown', press); panel.remove(); D.body.classList.remove('bus-inside');
+    trip.cabin = trip.indoor = trip.room = trip.share = null; trip.cabinInside = false; globalThis.__keyClaims?.delete(mine); removeEventListener('keydown', press); panel.remove(); D.body.classList.remove('bus-inside');
     if (st.airView === view) st.airView = null; const n0 = G.npc, N = typeof n0 === 'function' ? n0() : n0; if (N && guests && N.guests === guests) N.guests = [];
     scene.remove(group); for (const t of trash) t.dispose?.();
     if (traffic.busTrip !== trip) { const p = G.getPerson?.(); if (p) p.visible = st.mode !== 'drive'; st.camPitch = max(-.6, min(.5, st.camPitch)); }
