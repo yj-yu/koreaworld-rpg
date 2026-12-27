@@ -34,8 +34,14 @@ assert.deepEqual([{ hs: 1, ktx: 1 }, { ktx: 1 }, { stops: [{ k: 0 }] }, {}].map(
 assert.equal(hsWx(null), HS_V); assert.equal(Math.round(hsWx({ mode: 'snow', snowCover: 0 }) * 3.6), 230); assert.equal(Math.round(hsWx({ mode: 'snow', snowCover: 1 }) * 3.6), 170);
 assert.equal(Math.round(hsWx({ mode: 'clear', liveOn: true, liveData: { windSpeedMs: 16 } }) * 3.6), 170); assert.equal(hsWx({ mode: 'rain', liveOn: true, liveData: { windSpeedMs: 5 } }), HS_V);
 console.log('[PASS] 1. curve radius along a run; KTX slows to 230 in snow, 170 in deep snow or a gale');
+// Delays use the date as well as the timetable weekday. A wall-clock date
+// can leave only stopping services inside a ten-minute sample. Replay a
+// Wednesday with a stop at Cheonan-Asan and a through train (320).
+const realNow = Date.now;
+const wednesday = Date.parse('2026-12-23T12:03:00+09:00');
+Date.now = () => wednesday;
 async function load(la, lo) {
-  const px = (lo - O.lon) * O.kx, pz = (O.lat - la) * O.kz, scene = new THREE.Scene(); globalThis.__game = { env: { tod: 'noon' }, hour: 12, weekday: 3 };
+  const px = (lo - O.lon) * O.kx, pz = (O.lat - la) * O.kz, scene = new THREE.Scene(); globalThis.__game = { env: { tod: 'noon' }, hour: 12 + 3 / 60, weekday: 3 };
   rafOn = true; const rw = createRailways({ THREE }, scene, hAt);
   for (let k = 0; k < 400 && !rw.trains?.runs?.length; k++) { rw.update(px, pz); await sleep(10); }
   const sig = () => (rw.trains?.runs || []).map(r => r.L.toFixed(1)).join();
@@ -47,10 +53,20 @@ const hs = rw => rw.trains.runs.filter(r => r.hs).length;
 console.log(`[info] high-speed runs: Cheonan-Asan ${hs(A)} of ${A.trains.runs.length}, Cheonan (Gyeongbu line) ${hs(B)}, Donghae ${hs(C)}`);
 assert.ok(hs(A) >= 2 && hs(C) === 0, 'the high-speed line found, not the Yeongdong line');
 console.log('[PASS] 2. high-speed line runs');
-const TR = A.trains; TR.reset(); let vmax = 0, onHs = { ktx: 0, other: 0 };
-for (let f = 0; f < 6000; f++) { TR.tick(0.1); for (const t of TR.trains) { if (t.r.hs) { onHs[t.kind === 'ktx' ? 'ktx' : 'other']++; vmax = Math.max(vmax, t.v); } } }
+const TR = A.trains; TR.reset(); let vmax = 0, through = 0, stopping = 0, onHs = { ktx: 0, other: 0 };
+for (let f = 0; f < 6000; f++) {
+  TR.tick(0.1);
+  for (const t of TR.trains) if (t.r.hs) {
+    onHs[t.kind === 'ktx' ? 'ktx' : 'other']++;
+    vmax = Math.max(vmax, t.v);
+    if (t.plan.length) stopping++;
+    else through = Math.max(through, t.v);
+  }
+}
+Date.now = realNow;
 console.log(`[info] Cheonan-Asan 10 min: on the high-speed line ${onHs.ktx} KTX samples, ${onHs.other} other, top speed ${(vmax * 3.6).toFixed(0)} km/h`);
 assert.ok(onHs.ktx > 0 && onHs.other === 0 && vmax * 3.6 > 250 && vmax <= HS_V + 1e-6, 'only KTX on the high-speed line, up to 300 km/h');
+assert.ok(stopping > 0 && through * 3.6 > 250, 'observe a stop and a fast non-stop service on the same line');
 const sp = TR.stats.spawned; console.log(`[info] trains in 10 min near Cheonan-Asan: ${JSON.stringify(sp)} (was a train every 15 to 45 s)`);
 assert.ok(sp.ktx + sp.mugunghwa + sp.freight <= 20, 'a realistic number of trains');
 console.log('[PASS] 3. KTX at 300 km/h on the high-speed line');
