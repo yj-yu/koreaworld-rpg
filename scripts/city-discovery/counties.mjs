@@ -57,7 +57,7 @@ export function candidates(register, missing, distance) {
     const lat = +r.lat, lon = +r.lon;
     if (!inBounds(lat, lon)) continue;
     const form = classify(r.name, r.class);
-    if (!form || /[·–—]|[<>]|삽살개|필적|일괄|소장|출토|소재지/.test(r.name)) continue;
+    if (!form || /[\u00b7\u2013\u2014]|[<>]|삽살개|필적|일괄|소장|출토|소재지/.test(r.name)) continue;
     const name = r.name.trim();
     if (!name || name.length > 32) continue;
     const d = distance(city.lat, city.lon, lat, lon);
