@@ -22,5 +22,4 @@ s.at(27, .6, -8, .1, () => {
   for (let i = 0; i < 8; i++) s.at(0, 0, 0, i * Math.PI / 4 + Math.PI / 8, () => { for (const y of [6, 10, 14]) s.pane(-.8, .8, y, y + 2.2, 3.9, .35); });
 });
 s.at(66, .7, -3.4, -.13, () => { s.at(0, 0, 6, 0, () => s.terrace(56, 12, { racks: 1, tables: 2 })); s.glazing(-24, 24, .2, 3.6, 7, 1, { z: 1.2, lit: .55, frame: wood }); s.box(0, 3.7, 2.4, 52, 4, 3.6, wood, { bottom: true, skip: 'b' }); range(6, i => s.box(-25 + i * 10, 0, 4, .34, 3.7, .34, wood, { top: false })); });
-s.lift([-20, 60], [-5, 270], ground, { pylons: 3, seats: 5, stripe: '#a5583a' });
 await s.save(); console.log(JSON.stringify(s.colliders()));

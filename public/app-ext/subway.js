@@ -448,6 +448,8 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   // 지상 2km 안 출구 중 화면에 닿는 것만 GPU로 넘긴다. 캐노피와 유리, 기둥과
   // 배지는 한 쌍이다. 제자리 회전만 하므로 네 모서리와 부속을 모두 포함한 구로 검사한다.
   const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), bound = new THREE.Sphere();
+  // Of the exits inside the picture most stand behind the next block (Gangnam: up to 90,000 triangles a frame).
+  let sight = null;
   function groupView(a, b, fields) {
     const slots = new Uint32Array(a.instanceMatrix.count);
     const attrs = [a.instanceMatrix, b.instanceMatrix, a.instanceColor, b.instanceColor, ...fields].filter(Boolean).map(attr => ({
@@ -466,6 +468,8 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
           if (cull) {
             bound.center.fromArray(mat, i * 16 + 12);
             if (!frustum.intersectsSphere(bound)) continue;
+            const { x, y, z } = bound.center;
+            if (sight?.box(x - radius, y, z - radius, x + radius, y + radius, z + radius)) continue;
           }
           if (slots[n] !== i) changed = true;
           slots[n++] = i;
@@ -506,6 +510,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     if (disposed || !root.visible) return;
     const cull = camera.isCamera && !camera.isArrayCamera;
     if (cull) frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrixWorld));
+    sight = cull && camera.userData.main ? globalThis.__koopHorizon : null; // up to date: the tiles asked it just before
     covers.draw(cull); markers.draw(cull);
   }
   function restore() {

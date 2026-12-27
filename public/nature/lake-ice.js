@@ -104,6 +104,8 @@ export function createLakeIce({ THREE, H }, sea) {
       if (dead || !U || day > 150) return;
       // the sea comes first where there is one
       if (sea.stats.on) return void (stats.on = false);
+      // and at a ski resort the map holds the prepared snow (visit/east/ski/slopes.js)
+      if (U.slopes) return void (stats.on = false);
       if (map?.wet && map.most >= .5) show();
       else off();
       warn(x, z);

@@ -723,7 +723,7 @@ try {
   assert.equal(packed.treeClear.length, treeClear.circles.length);
   assert.ok(eqDeep(packed.tables, WORKER_TABLES), 'packed.tables matches WORKER_TABLES within 1e-12');
   assert.ok(packed.bldgColors.every(row => tuple(row, 14)));
-  assert.ok(packed.treeClear.every(row => tuple(row, 3)));
+  assert.ok(packed.treeClear.every(row => tuple(row.slice(0, 3), 3) && row.length === 4));
   const fallback = await loadWorkerFixtures({
     'data/building-colors.json': { buildings: {} },
     'data/landmark-tree-clear.json': { circles: {} },

@@ -521,7 +521,7 @@ wFo=uNight*(vec3(.05,.055,.06)*fo+wM*(1.-fo)*min(wF,.85)*(uSkyTint*1.2+vec3(.018
 }\
 /* ice */
 // Ice on inland water (public/nature/lake-ice.js). The map of the sea is free there: uSea[0] holds the corner and 1 / width of the ice map, below 0 for on.
-if(uSea[0].w<0.&&wM>.001){
+if(uSea[0].w<0.&&uSea[0].w>-1.5&&wM>.001){
   vec2 iq=(vTrW.xz-uSea[0].xy)*uSea[0].z+.5/192.,ie=abs(iq-.5);
   float inMap=1.-S(.44,.49,max(ie.x,ie.y));
   if(inMap>0.){
@@ -703,6 +703,29 @@ if(padK>0.){
   }
 }
 /* /paddy */
+/* slopes */
+// Prepared snow of a ski resort (public/visit/east/ski/slopes.js). Its map takes the place of the one of the sea as the ice does: uSea[0] holds
+// the corner and 1 / width, -2 for on, uSea[1] the floodlights and width / depth. Red is the snow, green the light of the masts on it.
+if(uSea[0].w<-1.5){
+  vec2 sq=(vTrW.xz-uSea[0].xy)*uSea[0].z*vec2(1.,uSea[1].y),sr=abs(sq-.5);
+  if(max(sr.x,sr.y)<.498){
+    vec4 sl=textureGrad(tSea,sq,vec2(0.),vec2(0.));
+    float px=length(fwidth(vTrL.xz)),near=1.-S(.06,.3,px);
+    float rag=(trN(r03(vTrL.xz,.31,1024.))-.5)*.34+(trN(r03(vTrL.xz,1.7,1024.)+5.3)-.5)*.2*near;
+    float made=S(.4,.6,sl.r+rag*(1.-abs(2.*sl.r-1.)));
+    if(made>.002){
+      // Edges have turned the packed surface over: soft ridges and scraped, slightly bluer patches (by eye, ESTIMATE)
+      float turned=trN(r03(vTrL.xz,.09,1024.)+1.9),grain=trN(r03(vTrL.xz,3.1,1024.)+8.3);
+      vec3 packed=WSN*(.965+.05*turned+(grain-.5)*.07*near)*mix(vec3(1.),vec3(.93,.965,1.),S(.6,.8,turned)*.6);
+      tL=mix(tL,packed,made);
+      trSn=max(trSn,made);canopyK*=1.-made;crownN*=1.-made;wM*=1.-made;wFo*=1.-made;
+      // Near the player the light map of the street carries the floodlights. Farther off they are added here.
+      float lit=sl.g*uSea[1].x*made*S(.3,.92,uNight)*S(120.,175.,distance(vTrW,cameraPosition));
+      reflectedLight.indirectDiffuse+=vec3(1.35,1.33,1.27)*tL*lit;
+    }
+  }
+}
+/* /slopes */
 diffuseColor.rgb=tL;
 if(uNight>.3){
   vec2 st=(vTrL.xz+uR01O.xz+vec2(20992.,19968.))/40960.;

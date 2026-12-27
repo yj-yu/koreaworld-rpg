@@ -1,31 +1,62 @@
 // Skiing and snowboarding at Yongpyong: the season, the hours, what it costs, how a ski glides, where the runs and lifts are. Pure: no page, no THREE.
-//   Runs, lifts and pylons: public/data/ski/yongpyong.json (OpenStreetMap contributors, ODbL; scripts/ski/resort.py).
+//   Runs, lifts and pylons: public/data/ski/yongpyong.json (OpenStreetMap contributors, ODbL; scripts/ski/resort.py). Prepared snow and widths: measured
+//   on Sentinel-2 pictures of three winters (Copernicus), same file.
 //   The 2026/27 season opened on 22 November 2026 with the Pink run; day 08:30 to 16:30, night 18:00 to 22:00 from 4 December; 28 runs and
 //   14 lifts; lift tickets of 4, 6 and 8 hours (gukjenews.com 3755653, 18 November 2026; patchadm.com/ski-resort/resorts/yongpyong, 23 December 2026).
-//   ESTIMATES: the first day of other seasons (the fourth Friday of November), the last day (31 March), the prices (those of 2026/27 were
-//   not found in the press), which runs are open on a day (all of them), the speed of the lifts, the height of the cable, and every number
-//   of the glide below (friction of a waxed base on packed snow, drag of a standing and of a crouching body, how hard an edge holds).
+//   The other resorts: the opening days of 2026 as announced (wikitree.co.kr 1176293, foxcg.com/ski-resort-opening-schedule, both November and
+//   December 2026; Wellihilli and its hours: sports.khan.co.kr 202612021049013; Konjiam and its hours: biz.heraldcorp.com 10979445; High1:
+//   khan.co.kr 202612231154011), lift tickets and rental of 2025/26 as listed by 23expo.com/ski-resort-price-2026 (those of 2026/27 were not out).
+//   ESTIMATES: the first day of other seasons (as many days after 1 November, moved to the same day of the week), the last day (31 March), every number
+//   marked est below, which runs are open on a day (all that had prepared snow in the last three winters, see scripts/ski/resort.py), the
+//   speed of the lifts, the height of the cable, and every number of the glide below (friction of a waxed base on packed snow, drag of a standing
+//   and of a crouching body, how hard an edge holds).
 //   How a turn is held on the edge instead of steering the speed itself follows the idea of SnowGlider (github.com/den-run-ai/snowglider, MIT);
 //   no code of it is used.
 import { dayNumber, dateOf } from '../when.js';
 
 export const LAT = 37.6442, LON = 128.6805;
-/** The other resorts read the same rules. Their runs, lifts and pylons are mapped (public/data/ski/<id>.json); their calendar, hours and
- *  prices are those of Yongpyong and so ESTIMATES, and the announced opening day of 2026 is used at Yongpyong only. */
+/** The other resorts read the same rules. Their runs, lifts and pylons are mapped (public/data/ski/<id>.json) */
 export const HOME = 'yongpyong';
-/** day number of the first day of the season that begins in November of year y */
-export function first(y, id = HOME) { if (y === 2026 && id === HOME) return dayNumber(2026, 11, 22); const d = dateOf(dayNumber(y, 11, 1)); return d.n + (5 - d.dow + 7) % 7 + 21; }
+// first: month and day of the first day in 2026. day, night: hours of the clock. pass: won for four hours (or the half day that is sold instead) on
+// a weekday and at the weekend. rent: won for skis or a board with boots. est: what no source gave
+const DAY = [8.5, 16.5], NIGHT = [18, 22];
+export const RESORT = {
+  yongpyong: { first: [11, 22], pass: [68000, 68000], rent: 40000 },
+  phoenix: { first: [11, 22], pass: [89000, 89000], rent: 40000 },
+  high1: { first: [11, 24], day: [9, 16], pass: [68000, 68000], rent: 54000 },
+  muju: { first: [11, 27], pass: [75000, 85000], rent: 40000, est: 'pass rent' },
+  vivaldi: { first: [11, 27], pass: [70000, 86000], rent: 40000, est: 'pass rent' },          // between the tickets for three and for five hours
+  alpensia: { first: [11, 28], pass: [54000, 54000], rent: 35000, est: 'rent' },
+  elysian: { first: [12, 4], pass: [70000, 79000], rent: 46000 },
+  wellihilli: { first: [12, 4], day: [9, 16.5], night: [18.5, 22], pass: [74000, 74000], rent: 48000 },
+  oakvalley: { first: [12, 11], pass: [58000, 58000], rent: 26000 },
+  jisan: { first: [12, 12], pass: [75000, 92000], rent: 31000, est: 'first' },          // the day of the season before
+  edenvalley: { first: [12, 19], pass: [50000, 50000], rent: 29000, est: 'first' },
+  konjiam: { first: [12, 26], day: [8, 18], night: [19, 23], pass: [81000, 96000], rent: 36000, est: 'end of the night' },
+};
+const ruleOf = id => RESORT[id] || RESORT[HOME];
+/** opening hours: { day: [from, to], night: [from, to] } */
+export const hours = (id = HOME) => ({ day: ruleOf(id).day || DAY, night: ruleOf(id).night || NIGHT });
+/** the hours as words for a message: { a, b, c, d } like '8:30' */
+export const hoursSaid = id => { const { day, night } = hours(id), t = h => `${Math.floor(h)}:${String(Math.round(h % 1 * 60)).padStart(2, '0')}`; return { a: t(day[0]), b: t(day[1]), c: t(night[0]), d: t(night[1]) }; };
+/** won for { pass, rent } on day d */
+export const price = (id, d) => { const r = ruleOf(id), dow = dateOf(d.n).dow; return { pass: r.pass[dow === 0 || dow === 6 ? 1 : 0], rent: r.rent }; };
+/** day number of the first day of the season that begins in the winter of year y */
+export function first(y, id = HOME) { const [m, a] = ruleOf(id).first, n = dayNumber(y, m, a); return n + (dateOf(dayNumber(2026, m, a)).dow - dateOf(n).dow + 10) % 7 - 3; }
 export const last = y => dayNumber(y, 3, 31);
 export const inSeason = (d, id) => d.n >= first(d.y, id) || d.n <= last(d.y);
-const nightFrom = (y, id) => first(y, id) + 12;
+const nightFrom = (y, id) => Math.max(first(y, id), dayNumber(y, 12, 4));
 /** 'day', 'night' or '' at hour d.h */
 export function session(d, id) {
-  if (!inSeason(d, id)) return '';
-  if (d.h >= 8.5 && d.h < 16.5) return 'day';
-  const lit = d.n <= last(d.y) || d.n >= nightFrom(d.y, id); return lit && d.h >= 18 && d.h < 22 ? 'night' : '';
+  if (!inSeason(d, id)) return ''; const { day, night } = hours(id);
+  if (d.h >= day[0] && d.h < day[1]) return 'day';
+  const lit = d.n <= last(d.y) || d.n >= nightFrom(d.y, id); return lit && d.h >= night[0] && d.h < night[1] ? 'night' : '';
 }
 
-export const PRICE = { pass: 70000, rent: 35000 }, PASS_HOURS = 4;
+/** the floodlights: on through the night session and while the runs are closed for grooming before it, once the sun is down */
+export const lights = (d, id) => { if (!inSeason(d, id)) return false; const { night } = hours(id); return d.h >= 17 && d.h < night[1] + .25 && (d.n <= last(d.y) || d.n >= nightFrom(d.y, id)); };
+
+export const PASS_HOURS = 4;
 /** hours since 1970 on the clock of the sight */
 export const clock = d => d.n * 24 + d.h;
 
@@ -97,7 +128,9 @@ export function createLine(pts) {
   };
   return L;
 }
-export const LIFT = { chair_lift: { v: 4, gap: 14, high: 9.5, hang: 3.1 }, gondola: { v: 6, gap: 60, high: 13, hang: 4.4 } }, GAUGE = 2.2, HURRY = 3;
+// A chair every six seconds. Long lifts let go of the rope in the stations and run fast, short ones hang on it for good and run slowly: ESTIMATE by length,
+// the map does not say which is which.
+export const LIFT = { chair_lift: { v: 4.5, gap: 27, high: 9.5, hang: 3.1, seats: 4 }, gondola: { v: 6, gap: 60, high: 13, hang: 4.4, seats: 8 } }, SLOW = { ...LIFT.chair_lift, v: 2.3, gap: 14 }, GAUGE = 2.2, HURRY = 3;
 
 /** grade names of a run by its mean fall in percent */
 export const gradeOf = r => { const g = (r.top - r.low) / r.length * 100; return g < 14 ? '초급' : g < 24 ? '중급' : g < 36 ? '상급' : '최상급'; };
@@ -105,9 +138,9 @@ export const gradeOf = r => { const g = (r.top - r.low) / r.length * 100; return
 export function layout(D) {
   const runs = D.runs.map(r => ({ ...r, line: createLine(r.pts) })), named = runs.filter(r => r.name);
   const lifts = D.lifts.map(r => {
-    const line = createLine(r.pts), e = line.at(line.length); let name = r.name;
+    const line = createLine(r.pts), e = line.at(line.length), rule = r.kind === 'chair_lift' && line.length < 800 ? SLOW : LIFT[r.kind]; let name = r.name;
     if (!name) { let best = 400; for (const q of named) { const d = hypot(q.pts[0] - e.x, q.pts[1] - e.z); if (d < best) { best = d; name = q.name; } } }
-    return { ...r, name, line, rule: LIFT[r.kind], posts: [] };
+    return { ...r, name, line, rule, gauge: GAUGE * rule.high / 9.5, posts: [] };
   });
   // neither the lift nor a run at its top has a name on the map: a number, the longest first (the real number of that lift is not known)
   let n = 0; for (const l of lifts) if (!l.name) l.name = ++n + '번';
@@ -121,3 +154,53 @@ export function layout(D) {
 }
 /** the named run within `reach` metres */
 export function runAt(runs, x, z, reach = 60) { let best = reach, hit = null; for (const r of runs) { if (!r.name) continue; const q = r.line.near(x, z); if (q.d < best) { best = q.d; hit = r; } } return hit; }
+
+/** width of a run at s metres from its top: [free snow to the left, to the right], metres, as seen downhill (measured every 25 m) */
+export function sides(r, s) { const w = r.wide, n = w ? w.length / 2 - 1 : 0; if (!w) return [15, 15]; const t = max(0, min(n, s / (r.line?.length || r.length) * n)), i = min(n - 1, Math.floor(t)), f = n ? t - i : 0; return n < 1 ? [w[0], w[1]] : [w[2 * i] + (w[2 * i + 2] - w[2 * i]) * f, w[2 * i + 1] + (w[2 * i + 3] - w[2 * i + 1]) * f]; }
+export const SIDE = 60;          // metres to a side that were looked at: more is open snow, another run
+/** Runs under floodlights. No resort publishes them as data: ESTIMATE, the covered runs of easy and middle grade that end near the base,
+ *  as the night runs that the resorts name are the lower, wide ones */
+export function nightRuns(runs) { const snow = runs.filter(r => !r.bare); if (!snow.length) return []; const low = min(...snow.map(r => r.low)); return snow.filter(r => (r.top - r.low) / r.length < .3 && r.low < low + 90 && r.length > 100 && r.length < 1800); }
+const MAST = 45;          // metres between two masts of one side: ESTIMATE, about four times their height
+/** Masts at the edge of the snow of those runs, in turn on both sides, and one on every pylon of the lifts beside them. u, v: the way the lamps look.
+ *  Where the snow goes on beyond the measured side (another run beside it) no mast stands: it would stand in the way. */
+export function masts(runs, lifts) {
+  const out = [], q = {}, lit = nightRuns(runs), add = (x, z, u, v, post) => { if (!out.some(o => hypot(o.x - x, o.z - z) < 26)) out.push({ x, z, u, v, post }); };
+  for (const l of lifts) for (const p of l.posts) { const near = lit.some(r => { const n = r.line.near(p.x, p.z); if (n.d > 70) return false; const e = r.line.at(n.s, q); q.d = n.d; return true; }); if (near) { const dx = q.x - p.x, dz = q.z - p.z, d = hypot(dx, dz) || 1; add(p.x, p.z, dx / d, dz / d, true); } }
+  for (const r of lit) for (let s = 15, i = 0; s < r.line.length; s += MAST / 2, i++) {
+    const e = r.line.at(s, q), side = i & 1 ? 1 : -1, w = sides(r, s)[side < 0 ? 0 : 1]; if (w < 4 || w >= SIDE - 6) continue;
+    // left of the way down is (v, -u) in this frame of x east and z south
+    const lx = side < 0 ? e.v : -e.v, lz = side < 0 ? -e.u : e.u, x = e.x + lx * (w + 1.5), z = e.z + lz * (w + 1.5);
+    if (!runs.some(o => !o.bare && o !== r && o.line.near(x, z).d < 6)) add(x, z, -lx, -lz, false);
+  }
+  return out;
+}
+
+/** a point at the edge of the snow of a run, `out` metres beyond it. side: -1 left, 1 right as seen downhill. Null where the snow goes on to the next run or other snow is close */
+function rim(runs, r, s, side, out, q) {
+  const e = r.line.at(s, q), w = sides(r, s)[side < 0 ? 0 : 1]; if (w < 4 || w >= SIDE - 6) return null; const lx = side < 0 ? e.v : -e.v, lz = side < 0 ? -e.u : e.u, x = e.x + lx * (w + out), z = e.z + lz * (w + out);
+  return runs.some(o => !o.bare && o !== r && o.line.near(x, z).d < 8) ? null : { x, z, u: -lx, v: -lz, w };
+}
+/** Fan guns at the rim, about 120 m apart on one side: ESTIMATE, resorts do not publish theirs. They look across and down the run */
+export function guns(runs) { const out = [], q = {}; for (const r of runs) if (!r.bare) for (let s = 60, i = 0; s < r.line.length - 30; s += 120, i++) { const p = rim(runs, r, s, i % 2 ? 1 : -1, 1, q); if (p && !out.some(o => hypot(o.x - p.x, o.z - p.z) < 60)) out.push({ ...p, u: p.u * .7 + q.u * .7, v: p.v * .7 + q.v * .7 }); } return out; }
+/** Safety nets: three to six panels of 10 m along the rim of the steeper and of the narrow stretches. ESTIMATE */
+export function nets(runs) {
+  const out = [], q = {}; for (const r of runs) { if (r.bare) continue; const grade = (r.top - r.low) / r.length; for (const side of [-1, 1]) for (let s = 30; s < r.line.length - 40; s += 10) {
+    const block = Math.floor((s + (side > 0 ? 45 : 0)) / 70), narrow = sides(r, s)[0] + sides(r, s)[1] < 34; if (!(grade > .24 ? block % 2 : narrow && block % 3 === 0)) continue;
+    const a = rim(runs, r, s, side, -.6, q), b = rim(runs, r, s + 10, side, -.6, q); if (a && b && hypot(a.x - b.x, a.z - b.z) < 16) out.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, a, b });
+  } } return out;
+}
+/** Where beginners are taught: beside the way down, near the foot of the gentlest covered runs */
+export function classes(runs, n = 2) {
+  const q = {}, out = [], snow = runs.filter(r => !r.bare && r.length > 150), low = min(...snow.map(r => r.low)); for (const r of snow.filter(r => r.low < low + 60).sort((a, b) => (a.top - a.low) / a.length - (b.top - b.low) / b.length)) {
+    if (out.length >= n) break; const s = r.line.length - 75, [l, w] = sides(r, s), side = l > w ? -1 : 1, off = Math.min(26, max(l, w) - 8); if (off < 6) continue; r.line.at(s, q); const p = { x: q.x - q.v * side * off, z: q.z + q.u * side * off, u: q.u, v: q.v }; if (!out.some(o => hypot(o.x - p.x, o.z - p.z) < 70)) out.push(p);
+  } return out;
+}
+
+/** Doors of the ski houses: [lat, lon, outward x, outward z]. Nothing that stands beside the runs is put within `reach` metres of the place before one */
+export const DOORS = {
+  yongpyong: [[37.644348, 128.67978, .857, .514]], phoenix: [[37.583105, 128.326216, .296, .957]], vivaldi: [[37.64469, 127.681819, .765, .644]], high1: [[37.207877, 128.82556, -.268, .963]],
+  muju: [[35.889007, 127.744933, .132, .991], [35.890732, 127.737055, 0, 1]], edenvalley: [[35.428922, 128.984004, .067, .998]], konjiam: [[37.33715, 127.293034, -.966, -.258]], elysian: [[37.819834, 127.589951, -.999, -.033]],
+  jisan: [[37.216889, 127.343566, .776, .63]], oakvalley: [[37.407651, 127.809134, -.406, .914]], alpensia: [[37.656121, 128.67366, -.067, .998]], wellihilli: [[37.490241, 128.249036, -.441, .898]],
+};
+export const clearOf = (list, doors, reach = 5) => list.filter(o => !doors.some(d => hypot(o.x - d.x, o.z - d.z) < reach));

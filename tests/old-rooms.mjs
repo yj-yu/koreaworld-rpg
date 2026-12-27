@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { buildInterior, LAYER } from '../public/interact/interiors.js';
+import { dishesOf } from '../public/props-ext/glass-words.js';
+import { doorOf, sashes } from '../public/props-ext/storefront-kit.js';
 import { isOld, listed, LIST, STREETS } from '../public/interact/rooms/old-list.js';
 
 const ctx = new Proxy({ measureText: () => ({ width: 30 }) }, { get: (o, k) => o[k] ?? (() => {}) });
@@ -52,4 +54,17 @@ for (const [kind, sk, name] of [['rest', 'food', '이문설농탕'], ['rest', 'm
   r.dispose(); l.dispose();
 }
 assert.ok(looks.size >= 3, 'different rooms ' + looks.size);
+
+// The street side: an old front stands exactly where an old room is behind it, and its papers name dishes of the game's own menu.
+const read = p => JSON.parse(fs.readFileSync(new URL('../' + p, import.meta.url)));
+const OLD = ['nopo', 'nopotile', 'nopowood', 'daepo', 'dabang'], fronts = read('data/jongno/fronts/jongno-euljiro.json').walls.flatMap(w => w.bays).filter(Boolean);
+assert.ok(fronts.filter(o => OLD.includes(o.k)).length > 150, 'old fronts in Euljiro');
+for (const o of OLD) assert.ok(fronts.some(f => f.k === o), o);
+const menu = new Set(); for (const board of [...Object.values(J.board), ...Object.values(J.specialties).filter(Array.isArray).flatMap(l => l.map(r => r.items))]) for (const [dish] of board) menu.add(dish.replace(/[^가-힣]/g, ''));
+for (const name of ['이문설농탕', '우래옥', '안동장', '평래옥', '열차집', '태조감자국', '한일관']) for (const dish of dishesOf(name)) assert.ok([...menu].some(m => m.startsWith(dish) || m.includes(dish)), name + ' ' + dish);
+for (const w of [2.7, 3.6, 5.2]) for (const bay of [0, 1]) {
+  const [a, b] = doorOf(w, bay), list = sashes({ k: 'nopo' }, w, bay);
+  assert.ok(list.length && list.some(l => l[2]) && list.every(([m, q]) => m - q / 2 > 0 && m + q / 2 < w && (m + q / 2 <= a || m - q / 2 >= b)), 'papers beside the door');
+}
+assert.deepEqual(sashes({ k: 'cafe' }, 4, 0), []);
 console.log('old rooms ok');

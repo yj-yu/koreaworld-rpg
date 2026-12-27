@@ -36,6 +36,7 @@ const td = new TextDecoder();
 const walls=new URL('north-homes.js',import.meta.url).href;
 const shops=new URL('north-fronts.js',import.meta.url).href;
 const pohangHomes=new URL('./north-pohang.js',import.meta.url).href;
+const shoreHomes=new URL('./north-rajin-homes.js',import.meta.url).href;
 const samjiyonHomes=new URL('./north-samjiyon.js',import.meta.url).href;
 const ryonphoHomes=new URL('./north-ryonpho.js',import.meta.url).href;
 const jungphyongHomes=new URL('./north-jungphyong.js',import.meta.url).href;
@@ -1113,6 +1114,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     chongjinLake: [41.781728235,129.803685313,229.481,-.013],
     chongjinBeach: [41.778657303,129.807562452,103.56,-0.112],
     haeanGate: [42.244025588, 130.301780519, 174.94, -0.135],
+    shoreLane: [42.201138892, 130.313498937, 114.5234, 0.006],
     rajinLanding: [42.19929712, 130.310624805, 318.8309, -0.012],
     bipaPier: [42.301702275, 130.394202967, 100.4749, -0.027],
     chongbong: [41.799690387, 128.319593499, 99.2, -0.201],
@@ -1157,6 +1159,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '청진청년공원 호수' ? 'chongjinLake'
       : name === '청진해수욕장' ? 'chongjinBeach'
       : name === '라진 해안공원' ? 'haeanGate'
+      : name === '라진 어촌길' ? 'shoreLane'
       : name === '라진 바닷가 부두' ? 'rajinLanding'
       : name === '비파 유람선 선착장' ? 'bipaPier'
       : name === '삼지연 청봉거리' ? 'chongbong'
@@ -1849,6 +1852,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       if((tx===236 || tx===237) && tz===-940)return samjiyonHomes;
       if(shopCells.has(tx*65536+tz))return shops;
       if(tx===97 && (tz===-496 || tz===-497))return ryonphoHomes;
+      if(tx===588 && tz===-1029)return shoreHomes;
       if(tx===465 && (tz===-887 || tz===-888))return jungphyongHomes;
       if(tx===-201 && tz===-316)return jangchonHomes;
       if((tx===497 && (tz===-937 || tz===-936)) || (tx===498 && tz===-936))return pohangHomes;

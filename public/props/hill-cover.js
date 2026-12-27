@@ -8,6 +8,7 @@
 // One instanced batch per kind, without colliders or shadows. Only the instances in view are drawn (hill-view.js).
 import { restCanvas } from '../lib/canvas-rest.js';
 import { onlyInView } from './hill-view.js';
+import { isRun } from '../lib/ski-ground.js';
 export const STEP = 5, CL = 36, SLOPE0 = 0.3, PATH_CLR = 0.8, R_HI = 380, R_LO = 260, ROCK_R = 380, TUFT_R = 200, C0 = 500, SAP_R = 170, LOG_R = 120, PATCHES = 1800, LITTER = 2600, LITTER_R = 56, LITTER_FADE = [28, 38];
 export const MAX = [10000, 4000, 14000, 5000, 1200];
 // 덮개별 [덤불, 바위 바탕, 풀 포기] 밀도(STEP 칸 하나에 나올 확률, 무리 잡음,기울기 곱하기 전)
@@ -361,6 +362,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
         mine.push(ring.flatMap(([x,z]) => [yard.x+x, yard.z+z]));
     }
     // A landmark's mown or paved ground (landmark-tree-clear.json) grows grass at most, in Seoul, where most of it is paved, nothing.
+    // A ski run is mown short and lies under prepared snow in winter: nothing there either (the fourth number of its circles).
     const open = clear.filter(c => c[0] > X0 - c[2] && c[0] < X0 + C0 + c[2] && c[1] > Z0 - c[2] && c[1] < Z0 + C0 + c[2]);
     const inCampus = (x, z) => mine.some(p => pip(x, z, p));
     for (let gz = Z0; gz < Z0 + C0; gz += STEP, yield) for (let gx = X0; gx < X0 + C0; gx += STEP) {
@@ -380,7 +382,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
       if (seoul && t < 0) t = 2;
       // Little grass grows in the shade of a closed canopy.
       if (cv === 1 && t === 2) { const q = hash(x * .71, z * 1.9 + 4.4); if (q > .36) t = q > .92 ? 4 : 3; }
-      if (t < 0 || (seoul || t !== 2) && open.some(c => (x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2] * c[2])) continue;
+      if (t < 0 || open.some(c => (seoul || t !== 2 || isRun(c)) && (x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2] * c[2])) continue;
       const big = t === 3 ? 1.6 + 2.2 * k * k : t === 4 ? .7 + 1.1 * k : t === 1 ? (0.4 + 1.8 * k * k * (0.6 + 0.4 * steep)) * (cv === 1 ? 1.25 : 1)
         : t === 0 ? (0.9 + 1.5 * k) * (seoul ? .78 : 1) : 0.45 + 0.5 * k;
       // The shared road index is padded by 30 cm. Probe the rim as well

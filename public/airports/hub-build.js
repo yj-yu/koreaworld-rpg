@@ -5,6 +5,7 @@
 import { kit, atlas } from './hub-kit.js';
 import { assets } from './hub-assets.js';
 import { GROUND, MIDDLE, UPPER, DEPTH, gap, within } from './hubs.js';
+const MAIN = /void\s+main\s*\(\s*\)\s*\{/; // the build takes the spaces out of the shaders (scripts/vite-glsl-minify.mjs)
 const TILE = 40;
 const { min, max, abs, floor, ceil, round, hypot, cos, sin, PI } = Math;
 const steel = 0xaab4ba, dark = 0x23282d, ink = 0x14181c, glassy = 0xa9cdd6, warm = 0xfff3dc, cool = 0xf2fbff, belt = 0x2f3439;
@@ -435,7 +436,7 @@ export function buildHub(T, t, plan, root) {
     const m = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, map, ...options });
     m.onBeforeCompile = shader => {
       others.forEach((t, i) => { shader.uniforms['more' + i] = { value: t }; });
-      let v = shader.vertexShader.replace('void main() {', 'varying float vKind; varying vec3 vEye;\nvoid main() { vKind = floor(color.a * 255. + .5);').replace('#include <project_vertex>', '#include <project_vertex>\nvEye = mvPosition.xyz;')
+      let v = shader.vertexShader.replace(MAIN, 'varying float vKind; varying vec3 vEye;\nvoid main() { vKind = floor(color.a * 255. + .5);').replace('#include <project_vertex>', '#include <project_vertex>\nvEye = mvPosition.xyz;')
         .replace('#include <uv_vertex>', clear ? 'vMapUv = uv;' : 'vMapUv = vKind < 2.5 || vKind > 4.5 ? uv * 128. : uv;');
       // The mirror image of a lamp or a window hangs under the floor (red: how far, in 20 m); each corner is drawn where the line from the eye to it goes through the floor.
       v = clear ? v.replace('#include <color_vertex>', 'vColor = vKind < .5 ? vec4(color.rgb * color.rgb, .2) : vec4(0., 0., 0., .5);').replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -444,7 +445,7 @@ export function buildHub(T, t, plan, root) {
         : v.replace('#include <color_vertex>', 'vColor = vec4(color.rgb * color.rgb, 1.);');
       shader.vertexShader = v;
       const eye = 'vec3 e = normalize(vEye), n = normalize(cross(dFdx(vEye), dFdy(vEye))); if (dot(n, e) > 0.) n = -n; float rim = 1. + dot(n, e);';
-      shader.fragmentShader = shader.fragmentShader.replace('void main() {', others.map((t, i) => `uniform sampler2D more${i};`).join(' ') + ' varying float vKind; varying vec3 vEye;\n' + mirror + '\nvoid main() {')
+      shader.fragmentShader = shader.fragmentShader.replace(MAIN, others.map((t, i) => `uniform sampler2D more${i};`).join(' ') + ' varying float vKind; varying vec3 vEye;\n' + mirror + '\nvoid main() {')
         .replace('#include <map_fragment>', clear ? `if (vKind < .5) { ${eye} diffuseColor.a = .1 + .5 * rim * rim * rim; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .92, .95), rim); } else { vec2 q = abs(vMapUv * 2. - 1.); diffuseColor.a *= (1. - smoothstep(.25, 1., q.x)) * (1. - smoothstep(.25, 1., q.y)); }`
           : `vec2 gx = dFdx(vMapUv), gy = dFdy(vMapUv); ${eye}
         if (vKind > .5 && vKind < 1.5) { diffuseColor *= textureGrad(map, vMapUv, gx, gy); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.7), ${(look.shine * .5).toFixed(2)} * rim * rim * rim * rim); }` + others.map((t, i) => ` else if (vKind > .5 && vKind < ${i + 2}.5) diffuseColor *= textureGrad(more${i}, vMapUv, gx, gy);`).join('') + `

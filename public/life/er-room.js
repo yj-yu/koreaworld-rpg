@@ -108,6 +108,8 @@ export function createEr({ dispatch = null, toast = null } = {}) {
     }
     async function setup(s) {
     S = s;
+    // who comes in for the player: the guards an emergency centre has day and night, then the police (npc/room-help.js)
+    s.indoor = () => s.over || J && J.phase !== 'free' ? null : { kind: 'shop', where: { type: 'hospital' }, nurse: WEAR.nurse, o: s.group.position, W: s.W, D: s.D, solid: s.solid, door: s.door, scene: s.scene, call: s.from, out: () => exit() };
 
     if (sick) { const v = g.st; v.camYaw = atan2(-bed.head, .55); v.camPitch = .42; } // 발치에서 침대를 내려다본다
     // ---- 사람들 ----

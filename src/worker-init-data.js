@@ -64,7 +64,7 @@ export function loadWorkerData(assetUrl) {
       return rows;
     });
     const bldgColors = [...cmRows, ...baseRows, ...estateRows];
-    const treeClear = (Array.isArray(tc?.circles) ? tc.circles : []).map(([la, lo, r]) => [(lo - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, (SEOUL_ORIGIN.lat - la) * SEOUL_ORIGIN.kz, r * r]);
+    const treeClear = (Array.isArray(tc?.circles) ? tc.circles : []).map(([la, lo, r, run]) => [(lo - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, (SEOUL_ORIGIN.lat - la) * SEOUL_ORIGIN.kz, r * r, run]);
     const commSigns = new Map();
     for (const s of (Array.isArray(cm?.signs) ? cm.signs : [])) {
       const wx = Math.round((s[2] - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx * 10) * .1, wz = Math.round((SEOUL_ORIGIN.lat - s[1]) * SEOUL_ORIGIN.kz * 10) * .1;

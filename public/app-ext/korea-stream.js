@@ -18,6 +18,22 @@ import { createRounds } from '../structs/roundabouts/index.js';
 import { createWalkSurvey } from '../structs/footways/page.js';
 import { openShops } from './region-shops.js';
 import { decodeTunnels, tunnelIndex, cutBores, gradeMouths } from '../structs/korea-tunnels.js';
+// Sapgyo Sea Park, Dangjin. The surveyed deck replaces the two bridge
+// lines and central loop at water level. Require every point on the deck
+// so the inland bridge, ordinary paths and neighbouring piers remain.
+export function underSapgyoDeck(pts) {
+  if (pts.length < 4) return false;
+  for (let i=0;i<pts.length;i+=2) {
+    const x=pts[i]+13643.29, z=pts[i+1]-74715.92;
+    if (x*x+z*z <= 7*7) continue;
+    if (z>0 && z<59 && Math.abs(x+.2776*z)<1.6) continue;
+    if (z<0 && z>-68 && Math.abs(x+.814*z)<1.6) continue;
+    if ((x-49.2)**2+(z+64.3)**2<=11**2) continue;
+    return false;
+  }
+  return true;
+}
+
 export default function make(__lib) {
 const { MOUNTAIN_DROP, MOUNTAIN_LOWER, DataTexture, CHUNK_SIZE, TERRAIN_TILE_SIZE, chunkOrigin, chunkCoord, rnd, COVER_COL, encodeChunk, decodeChunk, encodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE, REGIONAL_ROUTED, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex, regionPack, crossedRoof, tileFiles, waitForMap, firstFile, crossingIndex, crossingSlot, nearDMZ, pip, segProj, sampleTri, heightAt, coverAt, getCachedT, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS, Dist, decodeDemPatches, patchHeight } = __lib;
 const { detectSeoulDistrictStrict, heroLandmarkExclusion, overlapsHeroLandmark } = Dist;
@@ -2031,6 +2047,12 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
         const ax = ar[i], az = ar[i + 1], bx = ar[i + 2], bz = ar[i + 3];
         if (Mx(ax, bx) < cx0 - 60 || Mn(ax, bx) > cx1 + 60 || Mx(az, bz) < cz0 - 60 || Mn(az, bz) > cz1 + 60) continue;
         roads.push({ c: ar[0], w: ar[1], flags: 0, pts: [Mn(cx1 + 120, Mx(cx0 - 120, ax)), Mn(cz1 + 120, Mx(cz0 - 120, az)), Mn(cx1 + 120, Mx(cx0 - 120, bx)), Mn(cz1 + 120, Mx(cz0 - 120, bz))] });
+      }
+    }
+    if (tx===-28 && tz===149) {
+      for (let i=roads.length-1;i>=0;i--) {
+        const {c,flags,pts}=roads[i];
+        if (c===7 && flags & RFLAG_BRIDGE && underSapgyoDeck(pts)) roads.splice(i,1);
       }
     }
     const hitsRoad = (b, maxCls, coreOnly) => {

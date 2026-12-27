@@ -20,6 +20,7 @@ export const EAST = [
   ['ski', 37.6274, 128.6771, 4800, () => import('./ski/index.js')],                    // Pyeongchang Yongpyong: skis or a board, lifts, the mapped runs
   // the same module at the other ski resorts, some of them outside these two regions (middle and reach: scripts/ski/resort.py)
   ...[['phoenix', 37.57905, 128.3159, 1700], ['vivaldi', 37.64156, 127.68597, 1400], ['high1', 37.19111, 128.82958, 2900], ['edenvalley', 35.42404, 128.98491, 1300], ['konjiam', 37.33403, 127.28646, 1500],
-    ['elysian', 37.8177, 127.58713, 1300], ['muju', 35.87702, 127.74106, 2400], ['oakvalley', 37.40509, 127.81537, 1300], ['jisan', 37.21372, 127.34316, 1200]]
+    ['elysian', 37.8177, 127.58713, 1300], ['muju', 35.87702, 127.74106, 2400], ['oakvalley', 37.40509, 127.81537, 1300], ['jisan', 37.21372, 127.34316, 1200],
+    ['alpensia', 37.65279, 128.67254, 1200], ['wellihilli', 37.48524, 128.24666, 1500]]
     .map(([id, lat, lon, reach]) => ['ski-' + id, lat, lon, reach + 2200, () => import('./ski/index.js').then(m => m.resort(id))]),
 ];

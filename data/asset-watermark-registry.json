@@ -55575,28 +55575,28 @@
     {
       "path": "models/heroes/resort-ski-alpensia.glb",
       "watermarkId": "models/heroes/resort-ski-alpensia.glb",
-      "sha256": "e57d4fc5e5aff56e26ecb8d29dc71071c7666e4cdee794249a9782361dd5082f",
-      "bytes": 267692,
+      "sha256": "97e6f9e7c8285c781bf9ab66621ea9ebbf6057a8bdadd2f4ba236181039e88ad",
+      "bytes": 231748,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1049,
-      "matchedBits": 963,
-      "matchRate": 0.918017,
-      "zScore": 27.0777,
-      "tris": 7194,
+      "geomBits": 981,
+      "matchedBits": 939,
+      "matchRate": 0.957187,
+      "zScore": 28.639,
+      "tris": 6106,
       "quantTransforms": [
         {
           "s": [
-            0.006383906293512718,
-            0.006383906293512718,
-            0.006383906293512718
+            0.004594837840317145,
+            0.004594837840317145,
+            0.004594837840317145
           ],
           "t": [
             -30.487346649169922,
-            12.065274238586426,
-            68.6058349609375
+            8.831366539001465,
+            9.983428955078125
           ]
         },
         {
@@ -55715,17 +55715,17 @@
     {
       "path": "models/heroes/resort-ski-phoenix.glb",
       "watermarkId": "models/heroes/resort-ski-phoenix.glb",
-      "sha256": "efa4e2841284e04ca65dd130f4368856d08865319657d90243a5b3e0b092e5ab",
-      "bytes": 308388,
+      "sha256": "28506fc432c630959cd4e399795d8e0fbaf3c4a489e58279bf8b212b5d23a9d8",
+      "bytes": 257028,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1422,
-      "matchedBits": 1388,
-      "matchRate": 0.97609,
-      "zScore": 35.9062,
-      "tris": 8302,
+      "geomBits": 1265,
+      "matchedBits": 1265,
+      "matchRate": 1,
+      "zScore": 35.5668,
+      "tris": 6778,
       "quantTransforms": [
         {
           "s": [
@@ -55734,7 +55734,7 @@
             0.006289986064902856
           ],
           "t": [
-            -19.41766357421875,
+            -0.2738800048828125,
             50.29999923706055,
             48.460235595703125
           ]
@@ -55797,28 +55797,28 @@
     {
       "path": "models/heroes/resort-ski-wellihilli.glb",
       "watermarkId": "models/heroes/resort-ski-wellihilli.glb",
-      "sha256": "6d31dbce36db81d9392412be3a32b1c4bc28545bc3d2cdbb99f491e42882d343",
-      "bytes": 339856,
+      "sha256": "1598d9b58965e43c1166d3a2fc9de8a11db6cb5e8b79ee8f20f20205df7b03a3",
+      "bytes": 296648,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1599,
-      "matchedBits": 1558,
-      "matchRate": 0.974359,
-      "zScore": 37.9369,
-      "tris": 9075,
+      "geomBits": 1469,
+      "matchedBits": 1445,
+      "matchRate": 0.983662,
+      "zScore": 37.0752,
+      "tris": 7767,
       "quantTransforms": [
         {
           "s": [
-            0.004714693516564696,
-            0.004714693516564696,
-            0.004714693516564696
+            0.004274848222943553,
+            0.004274848222943553,
+            0.004274848222943553
           ],
           "t": [
-            12.635238647460938,
-            23.52700138092041,
-            89.02825546264648
+            16.788246154785156,
+            23.600001335144043,
+            -0.00936126708984375
           ]
         },
         {
@@ -55829,7 +55829,7 @@
           ],
           "t": [
             20.963375091552734,
-            21.97700023651123,
+            24.894999980926514,
             0.399322509765625
           ]
         }
@@ -55838,17 +55838,17 @@
     {
       "path": "models/heroes/resort-ski-yongpyong.glb",
       "watermarkId": "models/heroes/resort-ski-yongpyong.glb",
-      "sha256": "39f350ee6f4d8a9bda8bb6cabd6056338d764b6f300b366ece602c5629577b09",
-      "bytes": 371728,
+      "sha256": "98bcad8e16ed5c529e15a02ac345d937a484989d3d806d92f40144325bd1efb8",
+      "bytes": 325092,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1568,
-      "matchedBits": 1494,
-      "matchRate": 0.952806,
-      "zScore": 35.8604,
-      "tris": 9943,
+      "geomBits": 1493,
+      "matchedBits": 1438,
+      "matchRate": 0.963161,
+      "zScore": 35.7925,
+      "tris": 8545,
       "quantTransforms": [
         {
           "s": [
@@ -55859,7 +55859,7 @@
           "t": [
             -0.11700439453125,
             40.654998779296875,
-            65.12139129638672
+            58.58214569091797
           ]
         },
         {

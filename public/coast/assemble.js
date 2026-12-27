@@ -11,6 +11,8 @@ function model(id) {
   if (id === 'nodeul-hall') return import('./nodeul-hall.js');
   if (id === 'shrimp') return import('./shrimp.js');
   if (id === 'nodeul-east') return import('./nodeul-east.js');
+  if (id === 'yangnim') return import('./yangnim.js');
+  if (id === 'sapgyo-deck') return import('./sapgyo-deck.js');
   if (id === 'windmills') return import('./sorae-windmills.js');
   if (id === 'jangtae') return import('./jangtae.js');
   if (id === 'darang') return import('./darang.js');

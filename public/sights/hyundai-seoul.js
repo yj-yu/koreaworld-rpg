@@ -151,7 +151,7 @@ export async function create(ctx) {
     else if (c.ride) ride(c, dt, go);
     else if (c.seat) { if (go) stand(c); }
     else if (go) {
-      const v = k.has('ShiftLeft') || k.has('ShiftRight') ? 4.4 : 2.3, a = s.camYaw + PI - atan2(e, f), n = max(1, Math.ceil(v * dt / .1)), x0 = c.x, z0 = c.z;
+      const pace = k.has('ShiftLeft') || k.has('ShiftRight') ? 4.4 : 2.3, a = s.camYaw + PI - atan2(e, f), v = pace * (g.npc?.room?.ease(sin(a), cos(a)) ?? 1), n = max(1, Math.ceil(v * dt / .1)), x0 = c.x, z0 = c.z;
       for (let i = 0; i < n; i++) { const nx = c.x + sin(a) * v * dt / n, nz = c.z + cos(a) * v * dt / n; if (free(c.list, c.level, nx, c.z)) c.x = nx; if (free(c.list, c.level, c.x, nz)) c.z = nz; }
       vx = (c.x - x0) / dt; vz = (c.z - z0) / dt; c.yaw += wrap(a - c.yaw) * min(1, dt * 12); board(c, sin(a));
     }
@@ -160,6 +160,10 @@ export async function create(ctx) {
   }
   // a body on the steps, on a bench, before the camera or with a cup in the hand
   control.walks = () => !!cur && !cur.photo && !cur.ride && !cur.seat; // npc/room-reacts.js
+  // who comes in: npc/room-help.js. The store has guards of its own
+  control.indoor = () => { const c = cur; if (!live(c) || c.ride) return null; const lv = y => Y.findIndex(q => abs(q - y) < .6);
+    return { kind: 'terminal', where: { type: 'store' }, scene: c.scene, at: { x: c.O.x, y: c.O.y, z: c.O.z, yaw: 0 }, call: c.from, hit: (x, z, y) => !free(c.list, lv(y), x, z), level: (x, z, y) => { const l = lv(y); return l < 0 ? null : Y[l]; },
+      me: () => ({ y: c.y, look: [-sin(ctx.st.camYaw), -cos(ctx.st.camYaw)] }), out: () => { if (cur === c) leave(); } }; };
   Object.defineProperties(control, { indoors: { get: () => !!cur }, focusY: { get: () => 1.5 },
     doing: { get() { const c = cur; if (!c) return null; if (c.photo) return POSE; if (c.cup > 0) return c.seat ? (c.sip < 4.2 ? SIPS : CUPS) : c.sip < 4.2 ? SIP : CUP; return c.seat ? SIT : null; } } });
   const POSE = { do: 'wave', side: 'R' }, CUP = { do: 'cup', side: 'R', over: true }, SIP = { do: 'sip', side: 'R', over: true }, SIT = { sit: .46 }, CUPS = { do: 'cup', side: 'R', sit: .46 }, SIPS = { do: 'sip', side: 'R', sit: .46 };
