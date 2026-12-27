@@ -976,3 +976,7 @@ Search for **Kosan Combined Fruit Farm**. Go past the blue walking tractor to th
 나무에 더 다가가면 낮은 가지에서 자란 사과가 보인다. 여름의 연둣빛 껍질과 붉게 익은 사과는 같은 자리에 달린다. 손에 올려 놓은 열매도 꼭지와 짧은 가지로 나무에 이어져 있다.
 
 Closer to the lane, the apples hang on short, forked spurs. The green fruit of summer ripens in place, including the apple resting on the worker's hand.
+
+경운기 앞 세 줄은 나뭇잎 사이로 철사와 흰 기둥이 비친다. 봄에는 옅은 꽃잎과 노란 꽃술이 보이고, 수확철이 지나면 잎이 누렇게 변하다가 겨울에는 잔가지가 드러난다.
+
+Look between the leaves of the first three rows to see the wire and white supports. Pale blossoms with yellow centres appear in spring. After the harvest the foliage turns gold, leaving a tracery of twigs in winter.

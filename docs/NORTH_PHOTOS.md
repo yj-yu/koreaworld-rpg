@@ -959,6 +959,10 @@ The visible bands in Sentinel-2 L2A scenes from 12 August 2025, 14 May and 11 an
 
 The row and harvest views informed the colour of the skins and the low growth. At the head of three rows, each of four trees carries five fruiting branches with three apples apiece. The number of apples, their positions and the bends of the stems are estimates.
 
+[기둥 옆 과수 사진](https://bannedthought.net/Korea-DPRK/PictorialKorea/2016/PK2016-11-OCR.pdf#page=3)을 참고해 낮은 곁가지가 나무 가운데로 이어지는 모습을 만들었다. 가까운 열두 그루는 먼저 심어 둔 나무의 방향과 줄기 높이를 따랐다. 잎맥과 꽃잎은 직접 그렸다. 사람 손이 드나드는 틈과 사철 변하는 나무 모습은 게임에서 정했다.
+
+The trees beside the posts in the 2016 farm view informed the spread of the lower branches. Each close tree uses the trunk and orientation of the original planting. The veins and petals were drawn for the game. The pruning at the worker's reach and the changes across seasons are interpretations.
+
 <a id="chongjin-walk"></a>
 
 ### 청진청년공원 남쪽 정원길 / Gardens south of Chongjin Youth Park

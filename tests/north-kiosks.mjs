@@ -18,6 +18,7 @@ import { createScenery as beach } from '../public/app-ext/north-beach.js';
 import { roadDepth } from '../src/surface-highlights.js';
 import { createScenery as rice } from '../public/app-ext/north-migok.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
+import { createScenery as boughs } from '../public/app-ext/north-apple-boughs.js';
 import { createScenery as spurs } from '../public/app-ext/north-apple-spurs.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
 import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-gardens.js';
@@ -1415,6 +1416,67 @@ try{
       if(work===undefined)delete globalThis.__koopWork;else globalThis.__koopWork=work;
     }
     console.log('[PASS] Kosan spurs',len,'fruit',nr.tris,'triangles',nr.bytes,'bytes');
+    {
+      const stems=new T.Scene();
+      const close=()=>boughs({T,scene:stems,sites:[kosan]});
+      const canopies=close();
+      assert.equal(grove.boughs.length,12);
+      canopies.watch(grove);
+      await canopies.ready;
+      const branch=stems.children[0],sheet=branch.material.map;
+      const cost=measure(stems);
+      assert.ok(cost.tris<20000&&cost.bytes<2e6);
+      assert.equal(geometry.drawRange.start,0,'Keep all the flat fruit until the round apples arrive');
+      assert.ok(!branch.visible);
+      const again=makeSpurs();
+      again.watch(grove);
+      await again.ready;
+      canopies.watch(grove);
+      const edge=(len+grove.boughs.length*8)*6;
+      assert.equal(geometry.drawRange.start,edge);
+      assert.equal(geometry.drawRange.count,order.count-edge);
+      assert.ok(branch.visible);
+      const colors=[sheet.image.data.slice()];
+      const painted=sheet.version;
+      canopies.watch(grove);canopies.watch(grove);
+      assert.equal(sheet.version,painted);
+      for(const k of ['bare','spring','summer','autumn']){
+        grove.watch(()=>({k,a:.84}),Date.UTC(2026,6,9));
+        again.watch(grove);canopies.watch(grove);
+        assert.equal(geometry.drawRange.start,edge);
+        assert.equal(geometry.drawRange.count,winter*3-edge);
+        assert.ok(branch.visible);
+        for(const pixels of colors)assert.notDeepEqual(sheet.image.data,pixels);
+        colors.push(sheet.image.data.slice());
+      }
+      again.dispose();
+      canopies.watch(grove);
+      assert.ok(branch.visible);
+      grove.watch(season);canopies.watch(grove);
+      assert.ok(!branch.visible);
+      assert.equal(geometry.drawRange.count,order.count);
+      canopies.dispose();canopies.dispose();
+      assert.equal(stems.children.length,0);
+      assert.equal(cost.getReleased(),3);
+      try{
+        let resume;
+        globalThis.__koopWork={async run(it){
+          assert.ok(!it.next().done);
+          await new Promise(r=>{resume=r;});
+          assert.ok(it.next().done);
+        }};
+        const partial=close();
+        partial.watch(grove);
+        const pending=partial.ready;
+        partial.dispose();resume();await pending;
+        assert.equal(stems.children.length,0);
+        assert.equal(geometry.drawRange.count,order.count);
+        assert.equal(collider.extra.length,base+67);
+      }finally{
+        if(work===undefined)delete globalThis.__koopWork;else globalThis.__koopWork=work;
+      }
+      console.log('[PASS] Kosan boughs',grove.boughs.length,'trees',cost.tris,'triangles',cost.bytes,'bytes');
+    }
     grove.dispose();grove.dispose();
     assert.equal(getReleased(),3);
     assert.equal(scene.children.length,0);

@@ -121,6 +121,8 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, []);
   } else if (f === 'public/app-ext/north-pedestrian.js') {
     assert.deepEqual(imps, ['./north-moorings.js', './north-arm-poses.js']);
+  } else if (f === 'public/app-ext/north-apple-boughs.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js']);
   } else if (f === 'public/app-ext/north-apple-spurs.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js']);
   } else if (f === 'public/app-ext/north-apple-picker.js') {

@@ -170,19 +170,24 @@ function sprig({face},x,z,y,t,width,h,art,c=white){
 
 // Closest trees have a round leader and real spurs carrying the fruit.
 // Further up each row use two or three intersecting leafy profiles.
-function tree(kit,x,z,y,rnd,detail,spurs){
+function tree(kit,x,z,y,rnd,detail,frames){
   const w=2.64+rnd()*.58,h=2.62+rnd()*.57;
   const t=rnd()*PI,colours=[0xf3f7ec,white,0xebeada,0xe4f2df];
   const c=colours[floor(4*rnd())],art=rnd()>.5?orchardA:orchardB;
   const step=detail?PI/3:PI*.5;
-  for(let i=0;i<(detail?3:2);i++)sprig(kit,x,z,y-.059,t+step*i,w,h,i%2?orchardB:art,c);
-  if(detail<2)return;
+  if(detail<2){
+    for(let i=0;i<(detail?3:2);i++)sprig(kit,x,z,y-.059,t+step*i,w,h,i%2?orchardB:art,c);
+    return;
+  }
+  const {boughs,planes,spurs}=frames;
+  boughs.push([x,y,z,h,t]);
+  for(let i=0;i<3;i++)planes.push([x,z,y-.059,t+step*i,w,h,i%2?orchardB:art,c]);
   rod(kit,[x,y-.06,z],[x+.031,y+h*.76,z],.062,bark,5);
   for(let i=0;i<5;i++){
     const a=t+i*2.38,b=y+.54+i*.279,r=.87-i*.058;
     const u=x+cos(a)*r,v=z+sin(a)*r;
     rod(kit,[x,b,z],[u,b+.34,v],.029,bark,3);
-    sprig(kit,u,v,b+.25,a+1.4,.936,.7,twig);
+    planes.push([u,v,b+.25,a+1.4,.936,.7,twig]);
     for(let j=0;j<3;j++){
       const ax=u+cos(a+j*1.97)*.213,az=v+sin(a+j*1.97)*.213;
       const s=.136+rnd()*.054;
@@ -207,7 +212,7 @@ function stake(kit,x,z,y,close){
 
 // Keep all four mouths of the junction open. Cut the beds back a
 // little further at the corner where the hand tractor turns in.
-function row(kit,level,f,g,j,rnd,bounds,spurs){
+function row(kit,level,f,g,j,rnd,bounds,frames){
   const x=f*(11.46+4.47*j),near=g>0&&f>0;
   const start=near&&j<3?14.2:10.31+.74*rnd();
   const step=3.02+.11*rnd(),n=29-(j%4);
@@ -220,7 +225,7 @@ function row(kit,level,f,g,j,rnd,bounds,spurs){
   for(let i=0;i<n;i++){
     const v=zAt(i),z=v*g,y=yAt(v);
     const close=detail&&i<4;
-    tree(kit,x+(rnd()-.5)*.13,z,y,rnd,close?2:j<=8&&i<7?1:0,spurs);
+    tree(kit,x+(rnd()-.5)*.13,z,y,rnd,close?2:j<=8&&i<7?1:0,frames);
     if(i%5===0 || i===n-1){
       const h=level(x+.16,z);
       stake(kit,x+.16,z,h,i===0&&j<4);
@@ -399,10 +404,22 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
   const {x,z,angle:a}=origin,c=cos(angle*a),s=sin(angle*a);
   const tx=floor(x/1000),tz=floor(z/1000),blocks=[];
   let job,mesh,cut,stopped=false,stage='summer',season,day;
-  const spurs=[];
+  const spurs=[],boughs=[];
+  let first=0,roundFruit=false,pruned=false;
   function detail(active){
+    roundFruit=active;
+    range();
+  }
+  function prune(active){
+    pruned=active;
+    range();
+  }
+  function canPrune(){
+    return !!mesh&&(roundFruit||stage!=='ripe'&&stage!=='summer');
+  }
+  function range(){
     if(!mesh)return;
-    const g=mesh.geometry,skip=active?spurs.length*6:0;
+    const g=mesh.geometry,skip=pruned&&canPrune()?first:roundFruit?spurs.length*6:0;
     g.setDrawRange(skip,(stage==='ripe'?g.index.count:cut)-skip);
   }
   function watch(read,now=Date.now()){
@@ -418,7 +435,7 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
     stage=next;
     if(mesh){
       paint(mesh.material.map,next);
-      detail(mesh.geometry.drawRange.start>0);
+      range();
     }
   }
   function* assemble(level){
@@ -433,10 +450,11 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
     }
     kit.place(0,0,0,a);
     const full=[];
+    const frames={spurs,boughs,planes:[]};
     harvest(kit,level,bounds,full);
     yield;
     for(const f of signs)for(const g of signs)for(let j=0;j<16;j++){
-      row(kit,level,f,g,j,rnd,bounds,spurs);
+      row(kit,level,f,g,j,rnd,bounds,frames);
       if(j%4===3)yield;
     }
     const start=kit.count;
@@ -444,10 +462,12 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
     for(const [x,y,z,s,t] of spurs){
       sprig(kit,x+s*cos(t)/102,z+s*sin(t)/102,y-s*21/48,t,s,s,fruit);
     }
+    for(const args of frames.planes)sprig(kit,...args);
     const geo=kit.finish(),map=sheet(T);
-    // Keep the flat apples first and the full crates last. Either end
-    // can be hidden without repainting the texture or adding a draw.
-    const indices=geo.index.array,n=spurs.length*6;
+    // Flat apples, flat canopies, permanent geometry and full crates.
+    // The canopy only replaces the flat fruit after the spurs are ready.
+    const indices=geo.index.array,n=(spurs.length+frames.planes.length)*6;
+    first=n;
     if(n){
       const cards=indices.slice(-n);
       indices.copyWithin(n,0,indices.length-n);
@@ -479,7 +499,10 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
     mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose();
     mesh=job=null;
   }
-  return {ready,watch,detail,dispose,
+  return {ready,watch,detail,prune,dispose,
+    get boughs(){return mesh?boughs:null;},
+    get canPrune(){return canPrune();},
+    get stage(){return stage;},
     get ripe(){return !!mesh&&stage==='ripe';},
     get spurs(){return mesh?spurs:null;},
     get fruit(){return !!mesh&&(stage==='summer'||stage==='ripe');}
