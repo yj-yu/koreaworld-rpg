@@ -14,7 +14,7 @@ import { loadTrafficPack } from '../src/fleet/models.js';
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
 
-const LIMIT = { cars: 165, weekend: 178, update: .5 }; // 2026-12-23 cloud: 157 cars, update 0.28 to 0.35 reference loops (0.09 to 0.25 on a busy machine); before PR 797 and 805 0.52 to 0.68
+const LIMIT = { cars: 235, weekend: 257, update: .5 }; // 2026-12-27 cloud: 225 cars, update 0.35 (standing and unseen cars take fewer full steps); 2026-12-23 cloud: 157 cars, update 0.28 to 0.35 reference loops (0.09 to 0.25 on a busy machine); before PR 797 and 805 0.52 to 0.68
 
 const rd = f => fs.readFileSync(f), js = f => JSON.parse(rd(f));
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
