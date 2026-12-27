@@ -48761,17 +48761,17 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-4.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-4.glb",
-      "sha256": "b9a2c163bd5d518629d1b2b096db43eb2563f59e687078b73935d924e6566644",
-      "bytes": 1803036,
+      "sha256": "8a554a5e1050ad2aab6c5271ab63c920ce5cba4d1ef732d927fd14493d8adf39",
+      "bytes": 2160328,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 16268,
-      "matchedBits": 11087,
-      "matchRate": 0.681522,
-      "zScore": 46.3048,
-      "tris": 229378,
+      "geomBits": 21130,
+      "matchedBits": 14477,
+      "matchRate": 0.68514,
+      "zScore": 53.8244,
+      "tris": 267651,
       "quantTransforms": [
         {
           "s": [
@@ -48790,17 +48790,17 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-5.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-5.glb",
-      "sha256": "fda935e4708c217164658676f7303cb283db8da22d30a88aa2520032595feda9",
-      "bytes": 1157888,
+      "sha256": "10b5198528d9447aaa2e88b6be658d7db18c987de4c2ed36e84a87f76fa18a59",
+      "bytes": 1162560,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
       "geomBits": 10447,
-      "matchedBits": 8050,
-      "matchRate": 0.770556,
-      "zScore": 55.3074,
-      "tris": 137774,
+      "matchedBits": 7988,
+      "matchRate": 0.764621,
+      "zScore": 54.0942,
+      "tris": 139713,
       "quantTransforms": [
         {
           "s": [

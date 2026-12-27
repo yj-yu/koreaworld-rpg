@@ -39,6 +39,7 @@ The files are in `data/palaces/bukchon/`. They hold estimates, made from outline
 | `floor` | metres | Raises the floor, for a stone platform |
 | `storeys` | `2` | A second storey over the first, for houses the map gives 7.8 m or more |
 | `hw`, `pitch`, `eave` | metres, factor, metres | Wall height, roof slope, eaves beyond the outline |
+| `full` | `true` | Real depth near the camera for a public building: posts, beams, door frames, lattice, round rafters, cover tiles, gable timbers. About 4,000 triangles for each 10 x 6 m wing, so keep it to a few buildings and check the 20,000 limit of a PR |
 | `lanes` | `map` | Gives way to the lanes of the map in an area file that has `lanes` of its own (`ikseon.json`) |
 | `kind` | `hall` | A government hall from `shapes-west.mjs` instead of a home, with `size` `big` (7 x 5 bays) or `small` (5 x 3). `front` picks the long side with the doors. Other options do not apply |
 

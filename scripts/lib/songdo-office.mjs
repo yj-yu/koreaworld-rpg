@@ -31,7 +31,7 @@ export async function writeOffice(site){
 }
 
 export function registerTower({id,name,title,x,z,top,plan,coll,far,walls,radius,notes,
-  gu='인천 연수구',dem=3,treeRadius=27}){
+  gu='인천 연수구',dem=3,treeRadius=27,ry=0,plat}){
   const glb='models/heroes/'+id+'.glb';
   const read=path=>JSON.parse(fs.readFileSync('public/'+path+'.json'));
   const world=read('data/world-static'),catalog=read('data/landmarks-meta'),trees=read('data/landmark-tree-clear');
@@ -44,7 +44,7 @@ export function registerTower({id,name,title,x,z,top,plan,coll,far,walls,radius,
   const names=read('i18n/en');
   const [lat,lon]=ll(x,z);
   put(catalog.meta,{id,r:radius,far:true,near:2450,pre:300,ev:650,approxDims:true,approxFacade:true,
-    emissiveNight:1,glb,ry:0,coll,yOff:0});
+    emissiveNight:1,glb,ry,coll,...(plat?.length?{plat,walkSlope:true}:{}),yOff:0});
   catalog.farShapes[id]=far;
   catalog.skyline.walls[id]=walls;
   put(world.heroLandmarks,{id,name,gu,lat,lon,h:top,exclusionRadius:radius,

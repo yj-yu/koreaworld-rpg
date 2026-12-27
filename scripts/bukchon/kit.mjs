@@ -111,7 +111,7 @@ const TILE = 1.35;                                      // metres of roof in one
  * y: eave height, rise: ridge above the eaves, wallIn: eaves to wall, for the underside. foot: wall top below the eaves, where a gable starts.
  * lite: a small roof over a gate.
  */
-export function roof(M, F, { U0, U1, V0, V1, y, rise, ends = ['gable', 'gable'], cut = [null, null], wallIn = .7, lift = .26, thick = .17, lite = false, foot = .2, raft = 'raft', gable = 'brick' }) {
+export function roof(M, F, { U0, U1, V0, V1, y, rise, ends = ['gable', 'gable'], cut = [null, null], wallIn = .7, lift = .26, thick = .17, lite = false, foot = .2, raft = 'raft', gable = 'brick', full = false }) {
   const vc = (V0 + V1) / 2, hd = (V1 - V0) / 2, tg = .52, over = .3, W = U1 - U0;
   const hip = ends.map(e => e === 'hip'), gi = Math.min(tg * hd * .92, W / 2 - .35);
   const xg = [U0 + (hip[0] ? gi : 0), U1 - (hip[1] ? gi : 0)];        // ends of the upper roof
@@ -122,7 +122,8 @@ export function roof(M, F, { U0, U1, V0, V1, y, rise, ends = ['gable', 'gable'],
     return q * (1 - t) ** 2;
   };
   const Y = (u, t) => y + rise * G(t) + raise(u, t), giwa = (a, b) => [a / TILE, b / TILE], SL = Math.hypot(hd, rise);
-  const nu = lite ? 1 : Math.max(2, Math.min(4, Math.round(W / 4)));
+  // `full` roofs carry real tiles and rafters, so their surface follows the curve in smaller steps
+  const nu = lite ? 1 : full ? Math.max(4, Math.round(W / 1.5)) : Math.max(2, Math.min(4, Math.round(W / 4)));
   const any = hip[0] || hip[1];
   for (const sg of [1, -1]) {
     const row = (t, a, b) => Array.from({ length: nu + 1 }, (_, i) => { const u = a + (b - a) * i / nu; return [u, t]; });
@@ -137,8 +138,8 @@ export function roof(M, F, { U0, U1, V0, V1, y, rise, ends = ['gable', 'gable'],
       const a = c0 + (c1 - c0) * i / ne, b = c0 + (c1 - c0) * (i + 1) / ne, v = vc + sg * hd, w = v - sg * wallIn, ya = Y(a, 0), yb = Y(b, 0), k = rise * G(wallIn / hd) * .8;
       const ua = Math.max(U0 + (ends[0] === 'join' ? 0 : wallIn), Math.min(U1 - (ends[1] === 'join' ? 0 : wallIn), a)), ub = Math.max(U0 + (ends[0] === 'join' ? 0 : wallIn), Math.min(U1 - (ends[1] === 'join' ? 0 : wallIn), b));
       M.fine = true;
-      M.face('atlas', [F.p(a, ya - thick, v), F.p(b, yb - thick, v), F.p(b, yb + .02, v), F.p(a, ya + .02, v)], [at('tile', a, 0), at('tile', b, 0), at('tile', b, 1), at('tile', a, 1)], COL.white, F.d(0, sg));
-      M.face('atlas', [F.p(a, ya - thick, v), F.p(b, yb - thick, v), F.p(hip[1] || ends[1] === 'gable' ? ub : b, y - thick + k, w), F.p(hip[0] || ends[0] === 'gable' ? ua : a, y - thick + k, w)], [at(raft, a, 0), at(raft, b, 0), at(raft, ub, 1), at(raft, ua, 1)], COL.white, [0, -1, 0]); M.fine = false;
+      M.face('atlas', [F.p(a, ya - thick, v), F.p(b, yb - thick, v), F.p(b, yb + .02, v), F.p(a, ya + .02, v)], full ? BARE : [at('tile', a, 0), at('tile', b, 0), at('tile', b, 1), at('tile', a, 1)], full ? COL.ridge : COL.white, F.d(0, sg));
+      M.face('atlas', [F.p(a, ya - thick, v), F.p(b, yb - thick, v), F.p(hip[1] || ends[1] === 'gable' ? ub : b, y - thick + k, w), F.p(hip[0] || ends[0] === 'gable' ? ua : a, y - thick + k, w)], full ? BARE : [at(raft, a, 0), at(raft, b, 0), at(raft, ub, 1), at(raft, ua, 1)], full ? 0xddd5c4 : COL.white, [0, -1, 0]); M.fine = false;
     }
   }
   for (const [e, sg] of [[0, -1], [1, 1]]) {
@@ -146,14 +147,14 @@ export function roof(M, F, { U0, U1, V0, V1, y, rise, ends = ['gable', 'gable'],
     const ue = e ? U1 : U0, ug = xg[e];
     if (hip[e]) {
       const pt = (s, t) => { const k = t / tg, u = ue + (ug - ue) * k; return F.p(u, y + rise * G(t) + lift * Math.abs(s) ** 2.4 * (1 - t) ** 2, vc + s * hd * (1 - t)); };
-      const S = [-1, -.35, .35, 1];
-      M.grid('giwa', [0, tg].map(t => S.map(s => pt(s, t))), [0, tg].map(t => S.map(s => giwa(s * hd * (1 - t), t * SL))));
+      const S = full ? [-1, -.8, -.55, -.2, .2, .55, .8, 1] : [-1, -.35, .35, 1], T = [0, tg];
+      M.grid('giwa', T.map(t => S.map(s => pt(s, t))), T.map(t => S.map(s => giwa(s * hd * (1 - t), t * SL))));
       const wu = ue - sg * wallIn, k = rise * G(wallIn / hd) * .8;
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i + 1 < S.length; i++) {
         const [a, b] = [S[i], S[i + 1]], A = pt(a, 0), B = pt(b, 0), dn = (p, o) => [p[0], p[1] + o, p[2]], va = a * hd, vb = b * hd, ia = Math.max(-hd + wallIn, Math.min(hd - wallIn, va)), ib = Math.max(-hd + wallIn, Math.min(hd - wallIn, vb));
         M.fine = true;
-        M.face('atlas', [dn(A, -thick), dn(B, -thick), dn(B, .02), dn(A, .02)], [at('tile', va, 0), at('tile', vb, 0), at('tile', vb, 1), at('tile', va, 1)], COL.white, F.d(sg, 0));
-        M.face('atlas', [dn(A, -thick), dn(B, -thick), F.p(wu, y - thick + k, vc + ib), F.p(wu, y - thick + k, vc + ia)], [at(raft, va, 0), at(raft, vb, 0), at(raft, ib, 1), at(raft, ia, 1)], COL.white, [0, -1, 0]); M.fine = false;
+        M.face('atlas', [dn(A, -thick), dn(B, -thick), dn(B, .02), dn(A, .02)], full ? BARE : [at('tile', va, 0), at('tile', vb, 0), at('tile', vb, 1), at('tile', va, 1)], full ? COL.ridge : COL.white, F.d(sg, 0));
+        M.face('atlas', [dn(A, -thick), dn(B, -thick), F.p(wu, y - thick + k, vc + ib), F.p(wu, y - thick + k, vc + ia)], full ? BARE : [at(raft, va, 0), at(raft, vb, 0), at(raft, ib, 1), at(raft, ia, 1)], full ? 0xddd5c4 : COL.white, [0, -1, 0]); M.fine = false;
       }
     }
     // Gable: plaster panel set back under the verge, with a bargeboard
@@ -162,6 +163,11 @@ export function roof(M, F, { U0, U1, V0, V1, y, rise, ends = ['gable', 'gable'],
     // Tile or brick pattern in the gable, plaster in the plain one
     M.face('atlas', P, P.map((_, i) => hip[e] ? at(gable, [-zb / 2, -zb, zb, zb / 2, 0][i], [.5, .05, .05, .5, .95][i]) : PLAIN), 0xe4ddcd, F.d(sg, 0));
     M.fine = true;
+    if (full && !hip[e]) {
+      // Timber in the plain gable: tie beam, purlin beam and king post
+      const span = zb - .02, tall = rise * G((tb + 1) / 2);
+      for (const [a, b, h0, h1, t] of [[-span, span, -foot + .02, .16, .13], [-span * .5, span * .5, tall * .62, tall * .62 + .15, .1], [-.09, .09, .16, tall * .62, .08], [-.08, .08, tall * .62 + .15, rise - .22, .08]]) if (h1 - h0 > .05) slab(M, F, [ui, vc + a], [ui, vc + b], y + h0, y + h1, [sg, 0], t, null, COL.wood);
+    }
     for (const s of [-1, 1]) {
       const v = t => vc + s * hd * (1 - t), Q = t => Y(uo, t);
       for (const [a, b] of hip[e] || lite ? [[t0, 1]] : [[0, .5], [.5, 1]]) {
@@ -171,6 +177,7 @@ export function roof(M, F, { U0, U1, V0, V1, y, rise, ends = ['gable', 'gable'],
     }
     M.fine = false;
   }
+  if (full) solidRoof(M, F, { U0, U1, V0, V1, y, rise, ends, cut, wallIn, lift, thick, hd, vc, tg, over, hip, xg, Y });
   // Ridges follow the real roof surface point by point
   const r0 = ends[0] === 'join' ? U0 : hip[0] ? xg[0] - over : U0, r1 = ends[1] === 'join' ? U1 : hip[1] ? xg[1] + over : U1, sway = u => { const k = (2 * u - r0 - r1) / (r1 - r0); return .1 * k * k; };
   const main = [0, .5, 1].map(k => { const u = r0 + (r1 - r0) * k; return [u, y + rise + (ends.includes('join') ? 0 : sway(u)), vc]; });
@@ -190,6 +197,84 @@ export function roof(M, F, { U0, U1, V0, V1, y, rise, ends = ['gable', 'gable'],
   return y + rise + .26;
 }
 
+const BARE = [PLAIN, PLAIN, PLAIN, PLAIN], RIB = TILE / 4, RAFTER = .4;
+/** Fine parts of a `full` roof: a round cover tile on every row of the tile picture with its end disc, and round rafters below the eaves. */
+function solidRoof(M, F, { U0, U1, y, rise, ends, cut, wallIn, lift, thick, hd, vc, tg, over, hip, xg, Y }) {
+  const was = M.fine; M.fine = true;
+  // Disc of the eaves row of the picture, 6 corners round its middle
+  const disc = (c, a, up, out, r) => M.face('atlas', Array.from({ length: 6 }, (_, i) => { const w = i * Math.PI / 3, k = Math.cos(w) * r, h = Math.sin(w) * r; return [c[0] + a[0] * k, c[1] + h, c[2] + a[2] * k]; }), Array.from({ length: 6 }, (_, i) => [(32 + 14 * Math.cos(i * Math.PI / 3)) / AW, (445 - 8 * Math.sin(i * Math.PI / 3)) / AH]), COL.white, out);
+  // Cover tiles: three faces over the points of one row. a: direction across the row
+  const rib = (pts, a, u, foot) => {
+    const w = .078, h = .062, Q = pts.map(p => [[-w, -.02], [-w * .55, h], [w * .55, h], [w, -.02]].map(([k, e]) => [p[0] + a[0] * k, p[1] + e, p[2] + a[2] * k]));
+    let run = 0; const uv = (j, r) => [(u + [-.075, -.04, .04, .075][j]) / TILE, r / TILE];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const A = Q[i], B = Q[i + 1], l = Math.hypot(...sub(pts[i + 1], pts[i])); if (l < .12) continue;
+      for (const [j, hint] of [[0, [-a[0], .6, -a[2]]], [1, [0, 1, 0]], [2, [a[0], .6, a[2]]]]) M.face('giwa', [A[j], A[j + 1], B[j + 1], B[j]], [uv(j, run), uv(j + 1, run), uv(j + 1, run + l), uv(j, run + l)], COL.white, hint);
+      run += l;
+    }
+    if (foot) disc([pts[0][0] + foot[0] * .015, pts[0][1] - .015, pts[0][2] + foot[2] * .015], a, 0, foot, .088);
+  };
+  const rafter = (p, q, a, out) => {
+    const r = .055, ring = c => [[-r, .02], [-r * .6, -r * 1.5], [r * .6, -r * 1.5], [r, .02]].map(([k, e]) => [c[0] + a[0] * k, c[1] + e, c[2] + a[2] * k]), A = ring(p), B = ring(q);
+    for (const [j, hint] of [[0, [-a[0], -.3, -a[2]]], [1, [0, -1, 0]], [2, [a[0], -.3, a[2]]]]) M.face('atlas', [A[j], A[j + 1], B[j + 1], B[j]], BARE, COL.wood, hint);
+    M.face('atlas', A, BARE, COL.wood, out);
+  };
+  const k = rise * G(wallIn / hd) * .8, rows = (lo, hi, step) => { const o = []; for (let i = Math.ceil(lo / step - .5); (i + .5) * step < hi; i++) o.push((i + .5) * step); return o; };
+  for (const sg of [1, -1]) {
+    const P = (u, t) => F.p(u, Y(u, t), vc + sg * hd * (1 - t)), a = F.d(1, 0), out = F.d(0, sg), c0 = cut[0] ?? U0, c1 = cut[1] ?? U1;
+    for (const u of rows(U0 + .06, U1 - .06, RIB)) {
+      const top = (hip[0] && u < xg[0] ? (u - U0) / (xg[0] - U0) : hip[1] && u > xg[1] ? (U1 - u) / (U1 - xg[1]) : 1) * tg, whole = top >= tg - 1e-6;
+      // Where another roof runs in, only the part above its eaves shows; the rest lies inside it
+      const eaves = u > c0 && u < c1;
+      const T = whole ? [0, tg, .99] : top > .08 ? [0, top * .96] : null;
+      if (T) rib(T.map(t => P(u, t)), a, u, eaves && out);
+      if (!whole && u > xg[0] - over && u < xg[1] + over) rib([tg, .99].map(t => P(u, t)), a, u, null);
+    }
+    const lo = ends[0] === 'join' ? c0 : U0 + wallIn, hi = ends[1] === 'join' ? c1 : U1 - wallIn;
+    for (const u of rows(c0 + .1, c1 - .1, RAFTER)) { const e = P(u, 0), n = F.p(Math.max(lo, Math.min(hi, u)), y - thick + k, vc + sg * (hd - wallIn)); rafter([e[0] - out[0] * .1, e[1] - thick + .01, e[2] - out[2] * .1], n, a, out); }
+  }
+  for (const [e, sg] of [[0, -1], [1, 1]]) if (hip[e]) {
+    const ue = e ? U1 : U0, a = F.d(0, 1), out = F.d(sg, 0), pt = (v, t) => { const s = Math.min(1, Math.abs(v) / (hd * (1 - t))); return F.p(ue + (xg[e] - ue) * t / tg, y + rise * G(t) + lift * s ** 2.4 * (1 - t) ** 2, vc + v); };
+    for (const v of rows(-hd + .06, hd - .06, RIB)) { const top = Math.min(tg, (1 - Math.abs(v) / hd)); if (top > .08) rib([0, top * .97].map(t => pt(v, t)), a, v, out); }
+    for (const v of rows(-hd + .1, hd - .1, RAFTER)) { const q = pt(v, 0), n = F.p(ue - sg * wallIn, y - thick + k, vc + Math.max(-hd + wallIn, Math.min(hd - wallIn, v))); rafter([q[0] - out[0] * .1, q[1] - thick + .01, q[2] - out[2] * .1], n, a, out); }
+  }
+  M.fine = was;
+}
+
+/** Raised parts of one bay (512 pixels, 2 m) of a wall picture: [x0, x1, y0, y1, depth in metres], pixels from the top of the row. */
+const bars = (x0, x1, y0, y1, step, cross) => [...Array.from({ length: Math.floor((x1 - x0) / step) }, (_, i) => [x0 + (step >> 1) + i * step, x0 + (step >> 1) + i * step + 2, y0, y1, .022]), ...cross.map(f => [x0, x1, y0 + (y1 - y0) * f - 3, y0 + (y1 - y0) * f + 3, .03])];
+const RAISED = {
+  doors: [0, 1].map(odd => [[0, 512, 0, 9, .1], [0, 512, 100, 104, .12], [0, 12, 9, 104, .13], [498, 512, 9, 104, .13], ...[0, 1, 2, 3].flatMap(i => {
+    const x0 = 14 + i * 122, x1 = x0 + 116, paper = (i === 0 || i === 3) === !odd;
+    return [[x0, x0 + 8, 12, 100, .06], [x1 - 8, x1, 12, 100, .06], [x0 + 8, x1 - 8, 12, 18, .06], [x0 + 8, x1 - 8, 70, 77, .06], [x0 + 8, x1 - 8, 94, 100, .06],
+      ...(paper ? bars(x0 + 8, x1 - 8, 18, 70, 10, [.12, .5, .88]) : [[(x0 + x1) / 2 - 2, (x0 + x1) / 2 + 2, 18, 70, .035], [x0 + 8, x1 - 8, 44, 46, .035]])];
+  })]),
+  street: [[[150, 162, 40, 103, .07], [350, 362, 40, 103, .07], [252, 260, 47, 92, .05], [162, 350, 40, 47, .07], [162, 350, 92, 103, .09], [20, 492, 34, 40, .08], ...bars(162, 252, 47, 92, 9, [.12, .5, .88]), ...bars(260, 350, 47, 92, 9, [.12, .5, .88])],
+    [[20, 492, 60, 66, .08], [250, 262, 18, 103, .08]]].map(v => [[0, 512, 0, 16, .1], [0, 512, 103, 112, .1], [0, 20, 16, 103, .13], [492, 512, 16, 103, .13], ...v]),
+};
+/** Real depth on a wall that otherwise has only its picture. The front of each part keeps its place in the picture. */
+function raised(M, F, [u0, v0], [u1, v1], y0, y1, out, row, { scale = 1, m0 = 0 }) {
+  const L = Math.hypot(u1 - u0, v1 - v0), d = [(u1 - u0) / L, (v1 - v0) / L], [r0, r1] = ROWS[row], H = r1 - r0, was = M.fine; M.fine = true;
+  for (let b = 0; b * 512 / AW * SPAN < L * scale - .3; b++) for (const [x0, x1, q0, q1, t] of RAISED[row][(b + Math.round(m0 / 2)) % 2]) {
+    let s0 = (b * 512 + x0) / AW * SPAN / scale, s1 = Math.min(L, (b * 512 + x1) / AW * SPAN / scale); if (s1 - s0 < .005) continue;
+    const m = [m0 + s0 * scale, m0 + s1 * scale], f = [1 - q1 / H, 1 - q0 / H], h = f.map(v => y0 + (y1 - y0) * v), side = x1 - x0 > 5 ? COL.wood : COL.woodDark;
+    // At a corner both walls grow outwards: the parts meet there
+    if (s0 < .01) s0 = -t; if (s1 > L - .01) s1 = L + t;
+    slab(M, F, [u0 + d[0] * s0, v0 + d[1] * s0], [u0 + d[0] * s1, v0 + d[1] * s1], h[0], h[1], out, t, [at(row, m[0], f[0]), at(row, m[1], f[0]), at(row, m[1], f[1]), at(row, m[0], f[1])], side, COL.white, t < .04 ? 'all' : x1 - x0 < 24 ? 'tb' : x1 - x0 < 200 ? 'lr' : q1 >= H ? 'b' : '');
+  }
+  M.fine = was;
+}
+/** A board of depth t on a wall: front, two ends, top and bottom, no back. `skip` names faces to leave out (l r t b), 'all' keeps the front only. */
+export function slab(M, F, [u0, v0], [u1, v1], y0, y1, out, t, uv, side, front = side, skip = '') {
+  const o = [out[0] * t, out[1] * t], A = [u0, v0], B = [u1, v1], A1 = [u0 + o[0], v0 + o[1]], B1 = [u1 + o[0], v1 + o[1]], P = (q, y) => F.p(q[0], y, q[1]), l = Math.hypot(u1 - u0, v1 - v0), d = [(u1 - u0) / l, (v1 - v0) / l];
+  M.face('atlas', [P(A1, y0), P(B1, y0), P(B1, y1), P(A1, y1)], uv ?? BARE, front, F.d(...out));
+  if (skip === 'all') return; // a lattice bar: thin, seen from the front only
+  if (!skip.includes('l')) M.face('atlas', [P(A, y0), P(A1, y0), P(A1, y1), P(A, y1)], BARE, side, F.d(-d[0], -d[1]));
+  if (!skip.includes('r')) M.face('atlas', [P(B, y0), P(B1, y0), P(B1, y1), P(B, y1)], BARE, side, F.d(...d));
+  if (!skip.includes('t')) M.face('atlas', [P(A, y1), P(B, y1), P(B1, y1), P(A1, y1)], BARE, side, [0, 1, 0]);
+  if (!skip.includes('b')) M.face('atlas', [P(A, y0), P(B, y0), P(B1, y0), P(A1, y0)], BARE, side, [0, -1, 0]);
+}
+
 /** Heights inside a hanok wall, from the floor. */
 export const HW = 2.35, LOW = 1;
 
@@ -198,18 +283,26 @@ export const HW = 2.35, LOW = 1;
  * style: 'street' (stone or brick to 1 m, plaster and a high window above), 'court' (glazed and latticed doors),
  *        'shop' (wide glass), 'plain' (plaster only, for sides nobody sees).
  */
-export function side(M, F, a, b, out, y, { style = 'street', base = 'sago', seed = 0, hw = HW }) {
+export function side(M, F, a, b, out, y, { style = 'street', base = 'sago', seed = 0, hw = HW, full = false }) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < .12) return;
   const m0 = (seed % 7) * .5, P = k => [a[0] + (b[0] - a[0]) * k / L, a[1] + (b[1] - a[1]) * k / L], top = y + hw;
   // Whole bays: the picture is stretched a little so that a post stands on each corner.
   const run = (s0, s1, fn) => { const n = Math.max(1, Math.round((s1 - s0) / 2)), sc = (s1 - s0) < 1.2 ? 1 : n * 2 / (s1 - s0); fn(P(s0), P(s1), { scale: sc, m0: 2 * (seed % 2) }); };
-  if (style === 'court') return run(0, L, (p, q, o) => wall(M, F, p, q, y, top, out, 'doors', o));
+  if (style === 'court') return run(0, L, (p, q, o) => { wall(M, F, p, q, y, top, out, 'doors', o); if (full) raised(M, F, p, q, y, top, out, 'doors', o); });
   if (style === 'shop') return run(0, L, (p, q, o) => { wall(M, F, p, q, y, top - .3, out, 'shop', o); wall(M, F, p, q, top - .3, top, out, 'plank', { m0: 2 }); });
   if (style === 'plain') return wall(M, F, a, b, y, top, out, 'plain', { hex: 0xddd5c4 });
   const solid = (s0, s1) => {
     if (s1 - s0 < .05) return;
     wall(M, F, P(s0), P(s1), y, y + LOW, out, base, { m0, ...(base === 'plain' && { hex: 0xe4ddcd }) });
-    run(s0, s1, (p, q, o) => wall(M, F, p, q, y + LOW, top, out, 'street', o));
+    run(s0, s1, (p, q, o) => {
+      wall(M, F, p, q, y + LOW, top, out, 'street', o); if (!full) return;
+      raised(M, F, p, q, y + LOW, top, out, 'street', o);
+      // The stone foot stands proud of the plaster between posts that go down to the floor
+      const was = M.fine, l = Math.hypot(q[0] - p[0], q[1] - p[1]), d = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], n = Math.max(1, Math.round(l / 2)); M.fine = true;
+      slab(M, F, [p[0] - d[0] * .07, p[1] - d[1] * .07], [q[0] + d[0] * .07, q[1] + d[1] * .07], y, y + LOW, out, .07, [at(base, m0, 0), at(base, m0 + l, 0), at(base, m0 + l, 1), at(base, m0, 1)], COL.stone, COL.white, 'b');
+      for (let i = 0; i <= n; i++) { const c = l * i / n, e = i === 0 ? [-.13, .08] : i === n ? [-.08, .13] : [-.08, .08]; slab(M, F, [p[0] + d[0] * (c + e[0]), p[1] + d[1] * (c + e[0])], [p[0] + d[0] * (c + e[1]), p[1] + d[1] * (c + e[1])], y, y + LOW, out, .13, null, COL.wood, COL.wood, 'tb'); }
+      M.fine = was;
+    });
   };
   solid(0, L);
 }
