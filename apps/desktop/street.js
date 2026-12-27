@@ -40,6 +40,38 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
   const view = { horizon:budget.horizon, limit:0, samples:0, people:0, status:'idle' };
   let worker, pending, generation = 0, failed = false, calendar = false, recording = false;
   let next = 0, stable = 0, previous, partner, owner;
+  // The game has already fetched the character and car packs at the
+  // title. On PCs with memory to spare, use its own memoized traffic
+  // task while the player chooses a start. Never wait for it on input,
+  // build another graph, start a simulation clock or run a second loop.
+  let first, preparing = false, requested = !budget.horizon, closed = false;
+  function canPrepare(g) {
+    return page.__koopApp === 'desktop' && page.__game === g && !g.worldFrames &&
+      !page.document.hidden && !page.__loopHook && !page.navigator?.connection?.saveData &&
+      !page.__koopWork?.pending && page.document.getElementById('loading')?.classList.contains('ld-ready') &&
+      g.renderer?.isWebGLRenderer && !g.renderer.ownsPace && !g.made('traffic');
+  }
+  async function prepare(g, read = href => import(href)) {
+    if (requested || preparing || !page.__koopWhen || !page.requestIdleCallback ||
+        typeof g.made !== 'function' || typeof g.ensureTraffic !== 'function') return;
+    preparing = true;
+    try {
+      if (!canPrepare(g)) return;
+      first ??= await read(new URL('app-ext/first-files.js', page.location.href).href);
+      // Use the exact module already running in this pack. An older
+      // copy or a new release in flight keeps the original startup.
+      if (first.when !== page.__koopWhen || !first.arrived('cars')) return;
+      const idle = await new Promise(done => page.requestIdleCallback(done));
+      if (requested || idle.timeRemaining() < 6 || !canPrepare(g)) return;
+      requested = true;
+      await g.ensureTraffic();
+      // Initialize the empty worker before a long first draw, if still
+      // on the title screen. No observation is made before entry.
+      if (!closed && !worker && !failed && !g.worldFrames && page.__game === g &&
+          page.document.getElementById('loading')?.classList.contains('ld-ready') && !page.document.hidden) start();
+    } catch { requested = true; } // shared modelTask retries on normal entry
+    finally { preparing = false; }
+  }
   function pause() {
     if (view.people) present([]);
     view.people = view.limit = stable = next = 0;
@@ -48,17 +80,30 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
   }
   function close() {
     pause();
-    worker?.terminate();
+    if (worker) {
+      worker.onmessage = worker.onerror = worker.onmessageerror = null;
+      worker.terminate();
+    }
     worker = pending = undefined;
   }
-  function stop() { failed = true; close(); }
+  function stop(reason) { view.error = reason; failed = true; close(); }
   const body = g => g.residentBody?.person?.uuid ?? g.npc?.life?.n?.uuid;
+  // A single shader upload can hold the renderer after a worker has
+  // already answered. Accept that reply only in the same, nearly still
+  // scene. The position stays on this side of the worker boundary.
+  function unchanged(g, sent, age) {
+    const p = g.st?.pos, frames = g.worldFrames - sent.frame;
+    return age < 60000 && frames >= 0 && frames < 8 && p &&
+      (p.x - sent.x) ** 2 + (p.y - sent.y) ** 2 + (p.z - sent.z) ** 2 < 16;
+  }
   function receive({ data }) {
     const sent = pending, g = page.__game;
     pending = null;
-    if (!sent || !data) return stop();
+    if (!sent || !data) return stop('reply');
+    const age = page.performance.now() - sent.at;
     if (sent.generation !== generation || !g || g.npc !== sent.npc || body(g) !== sent.owner ||
-        page.document.hidden || page.performance.now() - sent.at > 4500) return pause();
+        page.document.hidden || g.st?.mode !== sent.mode || g.st?.metro ||
+        age > 4500 && !unchanged(g, sent, age)) return pause();
     view.people = present(data.rows);
     view.samples++;
     view.memory = data.stats;
@@ -68,7 +113,7 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     try {
       worker = new page.Worker(url, { name:'KO-OP residents' });
       worker.onmessage = receive;
-      worker.onerror = worker.onmessageerror = stop;
+      worker.onerror = worker.onmessageerror = () => stop('worker');
     } finally { page.URL.revokeObjectURL(url); }
   }
   async function readCalendar() {
@@ -91,8 +136,14 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     }
     if (!npc?.active || !g.st?.pos || g.st.mode === 'fly' || g.st.metro || page.document.hidden) return pause();
     if (pending) {
-      // At most one sample in transit. A wedged worker never blocks play.
-      if (now - pending.at > 10000) stop();
+      // A stalled compositor can take seconds to deliver even the first
+      // message. Discard stale observations in receive, independently of
+      // the longer watchdog for a worker that never answers.
+      const age = now - pending.at;
+      if (age >= 60000 || age > 10000 && g.worldFrames - pending.frame >= 120) {
+        if (view.restarts) stop('timeout');
+        else { view.restarts = 1; close(); }
+      }
       return;
     }
     const pressure = load(page);
@@ -114,13 +165,14 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     }
     if (!worker) start();
     if (!calendar) { calendar = true; void readCalendar(); }
-    pending = { at:now, generation, npc, owner:who };
+    const { x, y, z } = g.st.pos;
+    pending = { at:now, generation, npc, owner:who, mode:g.st.mode, frame:g.worldFrames, x, y, z };
     worker.postMessage(scene);
   }
   page.addEventListener('koop:recording-on', () => { recording = true; stable = 0; });
   page.addEventListener('koop:recording-off', () => { recording = false; });
-  page.addEventListener('pagehide', close, { once:true });
-  return { pause, update(g) { try { sample(g); } catch { stop(); } } };
+  page.addEventListener('pagehide', () => { closed = requested = true; close(); }, { once:true });
+  return { prepare, pause, update(g) { try { sample(g); } catch { stop('sample'); } } };
 }
 
 module.exports = { streetScript, desktopStreet, sense };

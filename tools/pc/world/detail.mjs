@@ -501,6 +501,14 @@ export function installDetail({budget,origin,early}) {
     // Answer only specific questions from firsthand observations. Leave
     // all other turns, promises and transactions with the original game.
     const question=text.trim();
+    if (/^(?:그\s*전에(?:는)?\s*무슨\s*일(?:이)?\s*(?:있었|났)(?:어|어요|나요)|what happened before that)[?？!. ]*$/i.test(question))
+      return row.before?.report?.[+!!english];
+    if (/^(?:그\s*전에(?:는)?\s*(?:누가\s*)?신고했(?:어|어요|나요)|who (?:called|reported it) before that)[?？!. ]*$/i.test(question))
+      return row.before?.call?.[+!!english];
+    if (/^(?:그\s*전에(?:는)?\s*(?:누가\s*)?도와줬(?:어|어요|나요)|who helped before that)[?？!. ]*$/i.test(question))
+      return row.before?.help?.[+!!english];
+    if (/^(?:그때\s*(?:뭐|어떻게)\s*(?:하셨어요|했어요|했어)|what did you do then)[?？!. ]*$/i.test(question))
+      return row.action?.[+!!english];
     if (/^(?:(?:아까\s*|방금\s*)?무슨\s*일(?:이)?\s*(?:있었(?:어|어요|나요)|났(?:어|어요|나요)|이에요)|what happened(?: here| earlier)?)[?？!. ]*$/i.test(question))
       return row.report?.[+!!english];
     if (/^(?:(?:누가\s*)?신고했(?:어|어요|나요)|(?:who (?:called|reported)|did anyone (?:call|report))(?: it| for help)?)[?？!. ]*$/i.test(question))

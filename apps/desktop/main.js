@@ -5,7 +5,7 @@ const { app, BrowserWindow, shell, ipcMain, Menu, session, net } = require('elec
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { desktopFiles } = require('./play.js');
-const { desktopPicture } = require('./picture.js');
+const { desktopPicture, startScript } = require('./picture.js');
 const { desktopDetail } = require('./detail.js');
 const { streetScript } = require('./street.js');
 const { desktopPanel } = require('./panel.js');
@@ -140,6 +140,7 @@ function open() {
     contents.executeJavaScript(`(() => {
       let street;
       try { street = ${streetScript(enough)}; } catch {}
+      try { ${startScript(app.getGPUFeatureStatus().webgl)} } catch {}
       return import(new URL('lib/frame-guard.js', location.href).href)
         .then(({frameGuard}) => {
           if (typeof frameGuard === 'function') (${desktopPicture})(frameGuard, window, (${desktopDetail})(window, ${panel.detail}, ${enough}), street);

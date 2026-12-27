@@ -1,3 +1,53 @@
+const { existsSync } = require('node:fs');
+const { join } = require('node:path');
+
+// Older installed packs have the lowest preset but only choose it on
+// certain Intel chips. Use the same detector as newer games. Do not
+// create a probe context or take over the canvas before Three owns it.
+function startScript(webgl) {
+  if (!/^(disabled|unavailable)|software/.test(webgl)) return '';
+  const bundled = join(__dirname, 'world', 'weak-chip.js');
+  const { softwareDesktop, chipName } = require(existsSync(bundled) ? bundled : '../../public/lib/weak-chip.js');
+  return '(' + desktopStart + ')(window,' + softwareDesktop + ',' + chipName + ');';
+}
+
+function desktopStart(page, software, chip, load = href => import(href)) {
+  const { document, location } = page, canvas = document.getElementById('c');
+  const cover = document.getElementById('loading'), start = document.getElementById('start');
+  const params = new URLSearchParams(location.search);
+  let observer, cancelled = false;
+  function cancel() { cancelled = true; observer?.disconnect(); }
+  function eligible() {
+    if (cancelled || !canvas || !cover || !start || cover.style.display === 'none' ||
+        cover.classList.contains('ld-go') || page.__game?.worldFrames || page.__koopLite ||
+        page.__koopRenderer || page.__koopApp !== 'desktop' || page.__koopResume || page.__koopBack ||
+        ['lite','lean','gl','gpu','time','tier'].some(k => params.has(k))) return false;
+    try {
+      const ui = JSON.parse(page.localStorage.getItem('seoulworld.ui.v1') || '{}');
+      const wish = page.localStorage.getItem('seoulworld-rpg.graphics.v1');
+      return ui && typeof ui === 'object' && !Array.isArray(ui) && !ui.q && !ui.lited && (!wish || wish === '"old"');
+    } catch { return false; }
+  }
+  async function check() {
+    try {
+      if (!canvas.getAttribute('data-engine')?.startsWith('three.js')) return;
+      observer?.disconnect();
+      if (!eligible()) return;
+      const name = page.__game?.renderer?.gpuName || chip(null, canvas.getContext('webgl2'));
+      if (!software(name, page)) return;
+      const { reopen } = await load(new URL('lib/lite.js', location.href).href);
+      // The game itself, or the player, may have acted during the import.
+      if (eligible() && typeof reopen === 'function') reopen('lite', page);
+    } catch { /* Keep older, offline and incomplete copies playable. */ }
+  }
+  if (!eligible()) return;
+  start.addEventListener('click', cancel, { once:true, capture:true });
+  page.addEventListener('pagehide', cancel, { once:true });
+  observer = new page.MutationObserver(check);
+  observer.observe(canvas, { attributes:true, attributeFilter:['data-engine'] });
+  return check();
+}
+
 // Runs in the game's main world with no Electron or Node capabilities.
 // Use the same frame guard as the current game, including its CPU test,
 // frame cap, 30 Hz detection and backoff after an unsuccessful recovery.
@@ -122,6 +172,7 @@ function desktopPicture(frameGuard, page, detail, street) {
       unbind = r?.isWebGLRenderer && !r.ownsPace ? steadySun(g) : null;
     }
     if (!r) return;
+    if (!g.worldFrames && street && !document.hidden && !page.__loopHook) void street.prepare?.(g);
     const cinematic = !r.ownsPace && !page.__koopLite && g.env?.quality === 'cinematic' && r.worldPass;
     if (!cinematic && guard) reset();
     if (document.hidden || page.__loopHook || !g.worldFrames || cover && cover.style.display !== 'none') {
@@ -160,4 +211,4 @@ function desktopPicture(frameGuard, page, detail, street) {
   }, { once:true });
 }
 
-module.exports = { desktopPicture };
+module.exports = { desktopPicture, desktopStart, startScript };

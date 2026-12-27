@@ -75,8 +75,13 @@ export function streetMemory(config,city,engine) {
   const stats=()=>({...city?.stats(),updates,meetings,memories,plans,incidents,tracked:records.size});
   function incidentFor(record,id,event) {
     if (!Number.isSafeInteger(event?.event) || event.event<=0 || !Object.hasOwn(events,event.kind)) return false;
-    const old=record.event;
+    // The game's street-events.js renews a live incident with its original
+    // serial. Seeing an older response again must never reverse the order
+    // or attribute a call at one scene to another. Keep two accounts only.
+    const earlier=event.event<record.event?.serial;
+    const old=earlier?record.before:record.event;
     const same=old?.serial===event.event && old.kind===event.kind;
+    if (earlier && !same) return false;
     // One memory per incident. A later call or helping hand enriches the
     // same account. Repeated samples cannot make an old event fresh again.
     const prior=same?old.role:'';
@@ -85,7 +90,8 @@ export function streetMemory(config,city,engine) {
     const help=role==='help'?actions.help:event.sawHelp===true?otherHelp:same?old.help:undefined;
     if (same && role===prior && call===old.call && help===old.help) return false;
     const lines=events[event.kind].map((line,i)=>role?line+' '+actions[role][i]:line);
-    record.event={serial:event.event,kind:event.kind,at:same?old.at:tick,role,lines,call,help};
+    if (!same) record.before=old;
+    record[earlier?'before':'event']={serial:event.event,kind:event.kind,at:same?old.at:tick,role,lines,call,help};
     if (!same) {
       city?.observe(id,tick,lines[0],'obs',[],7);
       memories++;
@@ -165,6 +171,7 @@ export function streetMemory(config,city,engine) {
       // Let the immediate reaction settle. A direct question can still
       // bring the event back for two game hours, including across midnight.
       const report=r.event && tick-r.event.at<2 && r.event.lines;
+      const before=report && r.before && tick-r.before.at<2 && r.before;
       const fresh=report && tick-r.event.at<.25;
       const cue=fresh?'witness':r.waiting?'wait':met || r.intent || (conditions.has(weather)?weather:r.activity);
       const [line,en]=fresh?report:notes[cue];
@@ -172,7 +179,10 @@ export function streetMemory(config,city,engine) {
       // Declarative replies are sourced solely from witnessed events.
       // A model can suggest inner thoughts. It never writes dialogue,
       // awards, scheduled actions, identity, or a persisted preference.
-      result.push({...m,id,thought,en,line,cue,...(report && {report,call:r.event.call,help:r.event.help}),...(met && {meeting:meetingsByRole[met]})});
+      result.push({...m,id,thought,en,line,cue,
+        ...(report && {report,action:actions[r.event.role],call:r.event.call,help:r.event.help}),
+        ...(before && {before:{report:before.lines,call:before.call,help:before.help}}),
+        ...(met && {meeting:meetingsByRole[met]})});
     }
     return result;
   }

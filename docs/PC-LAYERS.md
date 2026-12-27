@@ -85,10 +85,13 @@
 
 **Electron 설치판 1.4**도 `tools/pc/world/detail.mjs`, `mind-scene.mjs`, `street-memory.mjs`를 그대로 묶는다. 차량과 시민의 수, 길 찾기 예산은 웹과 같은 값을 쓴다. 웹에 별도 도시나 PC 전용 파일을 배포하지 않는다. 첫 로드 직후 생성된 차량도 같은 객체를 참조하게 한다.
 
+- 시작 화면에서 게임의 `first-files.js`가 시민과 차량 파일을 받은 뒤, 여유 메모리가 있고 공용 작업 대기열이 비었을 때만 `ensureTraffic()`을 앞당긴다. 게임에서 같은 작업을 공유한다. 데이터 절약 모드나 숨겨진 창에서는 건너뛴다. 입력을 기다리게 하거나 별도의 길 찾기 그래프를 만들지 않는다.
+
 - 운전자는 현재 차로와 원본이 결정한 회전 곡선만 따른다. 12 m 격자에 보행자의 예상 이동 범위를 넣고 같은 사람은 차마다 한 번만 검사한다. 실제 신호와 제동, 버스 정원과 출동은 원본이 결정한다. PC에서는 목표 속도를 낮출 수만 있다. 탑승, 수영, 다른 층, 순간 이동과 몸 전환은 보행 기록으로 잇지 않는다.
 - 시작 시 논리 CPU 4개, RAM 7.5 GiB 이상, 가용 RAM 1 GiB 초과가 기준이다. 예측은 기본 2초, CPU 8개와 RAM 24 GiB부터 3초, 16개와 48 GiB부터 4초다. 기준 아래에서는 추가 예측을 끈다. 녹화나 화질 설정으로 제동 기준을 바꾸지 않는다.
 - `apps/desktop/street.js`는 전용 워커 하나에 한 번에 표본 한 개만 보낸다. 저부하 모드 4명, 평시 12명부터 시작해 여유가 지속될 때만 사양에 따라 32명, 72명까지 살핀다. 대화 상대와 사건 반응을 우선한다. 원본의 계획과 좌표, 이름, 지갑과 대화는 전달하지 않는다. 녹화와 긴 프레임이 겹쳐도 현재 거리의 파일 요청이 먼저다.
 - `street-reacts.js`의 실제 반응만 쓴다. 직접 만난 사람에게 “무슨 일이 있었어요?”, “누가 신고했어요?”, “누가 도와줬어요?”, “누구 만났어요?”라고 묻는다. 다른 사람의 행동은 같은 사건, 같은 시점, 전방 120도, 6 m 이내, 높이 차 1.65 m 이하일 때만 남긴다. 공통 충돌 관리자가 있으면 두 사람 사이의 건물 윤곽도 검사한다. 한 표본당 최대 96회이며 예산이 바닥나면 다른 사람에 대한 추가 증언은 생략한다. 전화한 사람만 신고 의도를 말한다. 첫 15분은 바로 떠오르는 생각에 반영하고 두 시간 뒤에는 직접 물어도 이 기록에서 답하지 않는다. 모두 게임 시간이다.
+- 한 사람의 최근 두 사건만 구분한다. “그때 뭐 하셨어요?”는 확인된 본인 행동, “그 전에는 무슨 일이 있었어요?”는 바로 전 사건을 묻는다. 신고와 도움은 해당 사건에만 연결한다. 같은 번호의 사건이 다시 보이면 기존 증언만 보완하며 최초 관찰 시각은 그대로 둔다.
 - 저장 필드를 추가하지 않는다. 설치판 워커는 모델 없이 규칙만 사용한다. 원본의 약속, 관계, 보호 규칙과 서버의 생각이 우선한다. `node tests/desktop-street.mjs`와 `npm run test:pc-detail`로 몸 전환, 응답 지연, 회전과 진입을 재생한다.
 
 `shared`는 기준 실행이다. `mini`, `full`, `ultra`는 시민 활동 한도, 일반 차량 수, 길 찾기 시간과 예측 거리를 단계별로 늘린다. 한도는 실제 인원과 다르다. 길과 일과가 허용해야 사람이 나타난다. 결과에 영향을 주는 변경을 검증할 때는 기본값과 확대된 표본을 구분해 기록한다. 버스와 긴급 차량, 배송 같은 서비스 공급량은 그대로다. 고속 이동이나 복층 도로에서 보행자의 좌표가 갑자기 달라지면 이전 속도를 버린다.
@@ -227,10 +230,13 @@ Keep ordinary source checks short. Run the following manually for delayed locati
 
 **Installed Electron game from 1.4**. Ship the same `tools/pc/world/detail.mjs`, `mind-scene.mjs` and `street-memory.mjs`. Keep the shared population, fleet and navigation budget. The desktop layer stays outside the browser distribution. Preserve the object captured by traffic on a fast local restart.
 
+- On the title screen, wait for the game's `first-files.js` to finish the body and vehicle stages. Only request the shared `ensureTraffic()` task with spare memory, an empty work queue and idle time. Skip hidden windows and data savers. Keep input independent of this request, and leave graph construction and placement to the game.
+
 - Read the game's own lane and committed turn. Index each predicted walking track in 12 m cells and check it once per vehicle. Only reduce a speed target. Leave signals, brakes, service capacity and dispatch to the shared game. Break tracks on boarding, swimming, deck changes, teleports and body changes.
 - Require four logical CPUs, at least 7.5 GiB of RAM and over 1 GiB free at startup for additional prediction. Look ahead 2 seconds, 3 at 8 CPUs and 24 GiB, or 4 at 16 CPUs and 48 GiB. Recording and quality changes do not change this horizon.
 - `apps/desktop/street.js` sends one sample at a time to one worker. Reserve four places on constrained devices. Start at 12 otherwise and expand to 32 or 72 only with sustained headroom. Prioritize the conversation partner and actual reactions. Keep plans, coordinates, names, wallet and chat in the game. Give current street requests priority over pack downloads.
 - Use reactions from `street-reacts.js`. In person, ask “What happened?”, “Who called?”, “Who helped?” or “Who did you meet?” For another person's actions require the same incident and sample, a 120 degree forward arc, distance within 6 m and height difference within 1.65 m. Use the shared collider when available to test intervening building footprints. Cap each sample at 96 probes and omit an additional account when the budget runs out. Only callers know their own intent. Use the reaction as a thought for 15 game minutes. Direct recall expires after two game hours.
+- Distinguish the last two incidents per witness. “What did you do then?” asks about a confirmed action. “What happened before that?” refers to the preceding incident. Calls and help belong to one incident. A renewed serial can enrich the original account without changing its time or order.
 - Add no save fields. The installed worker runs rules offline. Preserve promises, relationships, dialogue safeguards and server thoughts. Exercise body changes, late replies, junctions and walking into traffic with `node tests/desktop-street.mjs` and `npm run test:pc-detail`.
 
 - `shared` runs the original settings. `mini`, `full` and `ultra` extend the active population, ordinary traffic, path planning and driver look-ahead. Service vehicle capacity stays with the original managers. A larger population can change nearby reactions. Do not assume identical frames. Record the budget used in comparisons.

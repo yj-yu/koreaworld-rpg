@@ -713,7 +713,7 @@ const owners = [
   [/^apps\/desktop\/(?:main\.js|package\.json)$/, ['app-files','desktop-picture','desktop-ai','desktop-video']],
   [/^(?:apps\/desktop\/(?:main|street|picture|capture)\.js|apps\/desktop\/package\.json|tools\/pc\/world\/(?:detail|street-memory|mind-scene)\.mjs)$/, ['desktop-street']],
   [/^apps\/desktop\/(?:play\.js|files\.js|ui\/packs\.html)$/, ['app-files']],
-  [/^apps\/desktop\/(?:picture|detail|preload)\.js$/, ['desktop-picture']],
+  [/^(?:apps\/desktop\/(?:picture|detail|preload)|public\/lib\/weak-chip)\.js$/, ['desktop-picture']],
   [/^apps\/desktop\/(?:(?:local-ai|panel|panel-preload)\.js|pc\.(?:html|js))$/, ['desktop-ai']],
   [/^apps\/desktop\/(?:(?:capture|video|webm|recorder)\.js|recorder\.html|preload\.js)$/, ['desktop-video']],
   [/^tools\/pc\/(?:source-trace|storage-index|asset-index|coverage|impact|runtime-index|world\/(?:check|check-art|visit-art|landmark-rows|check-services|check-tour|work-trip|metro-trip))\.mjs$/, ['pc-source']],

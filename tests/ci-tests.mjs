@@ -294,6 +294,7 @@ assert.ok(names(['apps/desktop/recorder.html']).includes('desktop-video.mjs'));
 assert.ok(names(['apps/desktop/panel-preload.js']).includes('desktop-ai.mjs'));
 assert.ok(names(['apps/desktop/play.js']).includes('app-files.mjs'));
 assert.ok(names(['apps/desktop/main.js']).includes('desktop-picture.mjs'));
+assert.ok(names(['public/lib/weak-chip.js']).includes('desktop-picture.mjs'));
 assert.ok(names(['tools/pc/world/street-memory.mjs']).includes('desktop-street.mjs'));
 assert.ok(names(['apps/desktop/street.js']).includes('desktop-street.mjs'));
 assert.ok(!names(['apps/desktop/panel.js']).includes('desktop-video.mjs'));

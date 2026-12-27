@@ -1,8 +1,50 @@
 import assert from 'node:assert/strict';
 import { DirectionalLight, Vector3 } from 'three';
 import { frameGuard } from '../public/lib/frame-guard.js';
-import { desktopPicture } from '../apps/desktop/picture.js';
+import { desktopPicture, desktopStart, startScript } from '../apps/desktop/picture.js';
+import { chipName, softwareDesktop } from '../public/lib/weak-chip.js';
 import { desktopDetail } from '../apps/desktop/detail.js';
+
+// The legacy pack can finish loading before or after Three. Never claim
+// its canvas, override a preset, or navigate after play has begun.
+assert.equal(startScript('enabled'), '');
+assert.equal(startScript('enabled_force'), '');
+assert.ok(startScript('unavailable_software').includes(softwareDesktop.toString()));
+async function boot({ name='SwiftShader', ui, wish, search='', ready=true, during, advanced=false } = {}) {
+  let mark = ready, probes = 0, imports = 0, opened = 0, check;
+  const events = {};
+  const listen = (type, fn) => { events[type] = fn; };
+  const gl = { getExtension:() => null, getParameter:() => name };
+  const c = { getAttribute:() => mark ? 'three.js r184' : null,
+    getContext(k) { assert.ok(mark); assert.equal(k,'webgl2'); probes++; return gl; } };
+  const loading = { style:{}, classList:{contains:() => advanced} };
+  const elements = { c, loading, start:{addEventListener:listen} };
+  const w = { __koopApp:'desktop', document:{getElementById:id => elements[id]}, addEventListener:listen,
+    location:{href:'https://example.invalid/world/' + search, search},
+    localStorage:{ getItem:key => key === 'seoulworld.ui.v1' ? ui : wish },
+    MutationObserver:class {
+      constructor(fn) { check = fn; }
+      observe(target) { assert.equal(target,c); }
+      disconnect() { check = undefined; }
+    } };
+  await desktopStart(w, softwareDesktop, chipName, async href => {
+    assert.equal(href, 'https://example.invalid/world/lib/lite.js');
+    imports++;
+    if (during === 'chosen') ui = '{"q":"low"}';
+    else if (during === 'frames') w.__game = {worldFrames:1};
+    else if (during) events[during]();
+    return { reopen(mode, page) { assert.equal(mode,'lite'); assert.equal(page,w); opened++; } };
+  });
+  if (!ready) { assert.equal(probes,0); mark = true; await check(); }
+  assert.equal(check,undefined);
+  return [probes, imports, opened];
+}
+assert.deepEqual(await boot(),[1,1,1]);
+assert.deepEqual(await boot({ready:false,name:'ANGLE (Microsoft Basic Render Driver)'}),[1,1,1]);
+assert.deepEqual(await boot({name:'Intel(R) Iris Xe Graphics'}),[1,0,0]);
+for (const opts of [{ui:'{"q":"high"}'}, {ui:'{"lited":1}'}, {ui:'bad'}, {wish:'"new"'},
+    {advanced:true},{search:'?lite=0'},{search:'?gpu=1'}]) assert.deepEqual(await boot(opts),[0,0,0]);
+for (const during of ['click','pagehide','chosen','frames']) assert.deepEqual(await boot({during}),[1,1,0]);
 
 let time = 0, sample, close, busy = 0, stalls = 0, observed, disconnected;
 class PerformanceObserver {
