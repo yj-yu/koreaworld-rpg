@@ -895,6 +895,10 @@ Search for **Folk Street Courtyard, Sariwon**. In dry weather the costumes hang 
 
 **In the shade**　Follow the pennants past the tree grates and the box of folded clothes. On the other side of the lane, look for the low table with the pale hem around its floral cloth. The leaves change colour in autumn and fall away in winter.
 
+**표주박 한 잔**　맑은 날 아침 9시부터 오후 6시 사이에는 나무 그늘에서 두 사람을 만날 수 있다. 한 사람이 그림이 실린 신문을 읽는 동안 다른 사람은 흰 항아리에 표주박을 담가 음료를 뜬다. 탁자 위에는 말려 둔 바가지와 여분의 병이 놓여 있다.
+
+**A gourd cup**　On dry days between 9 am and 6 pm, two people sit in the shade. One reads an illustrated paper while the other lifts a dipper from a white jar. Look for the spare bottle and the split gourds on the tray.
+
 [현장 사진과 위치 추정 / Photographs and placement](NORTH_PHOTOS.md#sariwon-court)
 
 ### 당창건기념탑 연못 / Pond by the Party Foundation Monument

@@ -1454,6 +1454,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
   const yardsByMarket=streetDisplays([jeungakMarket],'north-jeungak-yards.js',292);
   const folkTrees=streetDisplays([folkCourt],'north-sariwon-court.js',188);
+  const dippers=streetDisplays([folkCourt],'north-sariwon-drinks.js',106);
   const folkDress=streetDisplays([folkCourt],'north-sariwon-dress.js',134);
   const janggi=streetDisplays([parkPond],'north-janggi.js',132);
   const pondWalk=streetDisplays([parkPond],'north-pond-walk.js',234);
@@ -1719,6 +1720,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(nearMarket)work.push(nearMarket);
     const nearTrees=folkTrees.refresh(x,z,collider);
     if(nearTrees)work.push(nearTrees);
+    const nearDippers=dippers.refresh(x,z,collider);
+    if(nearDippers)work.push(nearDippers);
     const nearDress=folkDress.refresh(x,z,collider);
     if(nearDress)work.push(nearDress);
     const gameByPond=janggi.refresh(x,z,collider);
@@ -1905,6 +1908,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       lakeGarden.release();
       yardsByMarket.release();
       folkTrees.release();
+      dippers.release();
       folkDress.release();
       janggi.release();
       pondWalk.release();
@@ -2034,6 +2038,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       hotelSquare.current?.watch(treeSeason,light);
       bookWalk.current?.watch(treeSeason);
       folkTrees.current?.watch(treeSeason);
+      dippers.current?.watch(folkTrees.current?.furnished?light:0,pos);
       folkDress.current?.watch(light);
       janggi.current?.watch(light,pos);
       pondWalk.current?.watch(treeSeason);

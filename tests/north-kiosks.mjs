@@ -29,6 +29,7 @@ import { createScenery as villageYards } from '../public/app-ext/north-rajin-yar
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
 import { createScenery as villageFences } from '../public/app-ext/north-jeungak-yards.js';
+import { createScenery as dippers } from '../public/app-ext/north-sariwon-drinks.js';
 import { createScenery as folkTrees } from '../public/app-ext/north-sariwon-court.js';
 import { createScenery as folkDress } from '../public/app-ext/north-sariwon-dress.js';
 import { createScenery as janggi } from '../public/app-ext/north-janggi.js';
@@ -145,12 +146,104 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // The gourd dips below the drink, then clears the jar before it
+  // swings inwards. Leave enough room in the lane behind both seats.
+  {
+    const make=()=>dippers({T,scene,sites:[folkCourt],collider});
+    const old=globalThis.matchMedia,motion={matches:false};
+    let view;
+    try{
+      globalThis.matchMedia=()=>motion;
+      view=make();await view.ready;
+    }finally{
+      if(old===undefined)delete globalThis.matchMedia;
+      else globalThis.matchMedia=old;
+    }
+    const {tris,bytes,getReleased}=measure(scene);
+    const pair=scene.getObjectByName('KP Sariwon by the table');
+    const hand=scene.getObjectByName('KP Sariwon gourd dipper');
+    const g=hand.geometry,p=g.attributes.position;
+    const {x,y,z,angle}=folkCourt,t=angle*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
+    const at=(u,v)=>({x:x+c*u-s*v,z:z+s*u+c*v});
+    const hit=(u,v)=>!!collider.push(at(u,v),.38,y+.31);
+    const near=at(3.5,4.21);
+    assert.equal(scene.children.length,2);
+    assert.ok(!pair.visible&&!hand.visible);
+    view.watch(9,at(3.94,2.4));
+    assert.ok(!pair.visible);
+    view.watch(9,near,0);
+    assert.ok(pair.visible&&hand.visible);
+    for(const u of [2.62,3.95])assert.ok(hit(u,2.5));
+    for(let j=0;j<=105;j++)for(const v of [1.2,1.598,4.18])assert.ok(!hit(1+j*.04,v));
+    assert.equal(collider.extra.length,base+2);
+    const {position,normal}=g.morphAttributes;
+    assert.equal(position.length,2);
+    assert.equal(normal.length,2);
+    let extra=0;
+    for(const row of [...position,...normal]){
+      assert.equal(row.count,p.count);
+      assert.ok(row.array.every(Number.isFinite));
+      extra+=row.array.byteLength+Math.ceil(row.count/2048)*2048*16;
+    }
+    const cost=bytes+extra;
+    assert.ok(tris<20000&&cost<2000000);
+    const weights=hand.morphTargetInfluences;
+    const dip=()=>{
+      // Minimum inside a cylinder over the wide mouth.
+      let low=2;
+      for(let i=0;i<p.count;i++){
+        const k=weights[0],l=weights[1];
+        const u=p.getX(i)+position[0].getX(i)*k+position[1].getX(i)*l;
+        const v=p.getZ(i)+position[0].getZ(i)*k+position[1].getZ(i)*l;
+        const h=p.getY(i)+position[0].getY(i)*k+position[1].getY(i)*l;
+        assert.ok(h>.755);
+        if((u-3.674)**2+(v-2.827)**2<.102**2)low=Math.min(low,h);
+      }
+      return low;
+    };
+    assert.ok(dip()<.91);
+    view.watch(12,near,1200);assert.ok(dip()>.975);
+    view.watch(12,near,2420);assert.ok(dip()>1.022);
+    motion.matches=true;
+    view.watch(12,near,0);
+    const rest=[...weights];
+    assert.ok(rest[0]>0&&rest[1]>0);
+    view.watch(12,near,2400);assert.deepEqual(weights,rest);
+    motion.matches=false;
+    view.watch(12,at(40,0),0);assert.deepEqual(weights,rest);
+    view.watch(18,near);
+    assert.ok(!pair.visible&&!hand.visible&&!hit(2.62,2.5));
+    assert.equal(collider.extra.length,base);
+    const game=globalThis.__game;
+    try{
+      for(const mode of ['rain','storm','snow']){
+        globalThis.__game={weather:{mode:'clear'}};
+        view.watch(12,near);assert.equal(collider.extra.length,base+2);
+        globalThis.__game.weather.mode=mode;
+        view.watch(12,near);
+        assert.ok(!pair.visible&&!hand.visible);
+        assert.equal(collider.extra.length,base);
+      }
+    }finally{
+      if(game===undefined)delete globalThis.__game;
+      else globalThis.__game=game;
+    }
+    view.watch(9,near);
+    releaseOwned(view,pair.geometry,g);
+    assert.equal(getReleased(),4);
+    const late=make();late.dispose();await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Sariwon gourd,',tris,'triangles,',cost,'bytes, seats, lift and hours');
+  }
+
   // The clothes box and shade trees must not narrow the passage from
   // the main square or the lane behind the bench by the clothes.
   {
     const {x,z,y,angle}=folkCourt,t=angle*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
     const make=()=>folkTrees({T,scene,sites:[folkCourt],collider});
-    const garden=make();await garden.ready;
+    const garden=make();assert.ok(!garden.furnished);await garden.ready;
+    assert.ok(garden.furnished);
     const {tris,bytes,getReleased}=measure(scene);
     assert.ok(tris<=20000&&bytes<2000000);
     assert.equal(collider.extra.length,base+6);
@@ -186,6 +279,7 @@ try{
     }
     clothes.dispose();
     releaseOwned(garden,g);
+    assert.ok(!garden.furnished);
     assert.equal(getReleased(),3);
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);

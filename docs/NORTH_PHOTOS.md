@@ -1046,6 +1046,10 @@ A [cart near Nampho](https://www.flickr.com/photos/zaruka/6178241796/) shows the
 
 A [close view](https://www.youngpioneertours.com/sariwon-city-guide/) shows the tablecloth and red bench. A [group photograph](https://www.youngpioneertours.com/sariwon-folklore-village-dprk-guide/) shows pennants and a tree rising through a round opening in the paving. The layout leaves room on both sides of the lane. The tree grates, folding legs and seasonal changes are interpretations.
 
+[사리원에서 음료를 뜨는 모습](https://www.youngpioneertours.com/sariwon-city-guide/)에서 흰 항아리의 둥근 어깨와 나무색 국자, 가운데가 잘록한 그릇과 꽃무늬 머리수건을 참고했다. [체험마당 사진](https://www.youngpioneertours.com/sariwon-folklore-village-dprk-guide/)에는 흰 병과 넥타이를 맨 주민이 보인다. 게임의 두 사람은 가상 인물이다. 앉은 자리와 동작, 만날 수 있는 시간은 추정했다. 신문 속 풍경은 게임을 위해 그렸다.
+
+A [picture of a drink being served](https://www.youngpioneertours.com/sariwon-city-guide/) shows the rounded shoulder of the jar, a wooden dipper, a narrow-waisted cup and a floral headscarf. A [courtyard photograph](https://www.youngpioneertours.com/sariwon-folklore-village-dprk-guide/) shows a white bottle and a visitor in a tie. Both characters are fictional. Seating, movement and hours are interpretations. The printed landscape was drawn for this scene.
+
 <a id="pond-walk"></a>
 
 ### 당창건기념탑 연못 / Pond by the Party Foundation Monument

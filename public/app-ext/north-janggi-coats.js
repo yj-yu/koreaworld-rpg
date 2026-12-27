@@ -1,4 +1,4 @@
-// Anonymous visitors in the pond-side scene. Each figure faces +X.
+// The seated visitors at the pond and shared figure details face +X.
 // The measured lengths in the pose builder are model dimensions.
 import { rings } from './north-arm-poses.js';
 import { rod } from './north-moorings.js';
@@ -46,7 +46,7 @@ function oval(kit,[x,y,z],w,h,d,col,n=8){
     [x,y+h,z,w*.111,d*.111,col]],n);
 }
 
-export { add, mix, oval, joint, taper, portrait };
+export { add, mix, oval, joint, taper, portrait, sleeve };
 
 function portrait(kit,base,pitch,{skin,hair,fringe,temples},age){
   const c=cos(pitch),s=sin(pitch);
