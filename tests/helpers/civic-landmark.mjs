@@ -3,16 +3,17 @@ import {readFileSync} from 'node:fs';
 import {NodeIO} from '@gltf-transform/core';
 import {validateBytes} from 'gltf-validator';
 import {PNG} from 'pngjs';
-import {Raycaster,Scene,Vector3} from 'three';
+import {Group,Raycaster,Scene,Vector3} from 'three';
 import {inspectGlb} from '../../public/contribute/asset-checks.mjs';
 import {ChunkCollider} from '../../src/streamer.js';
 import '../../scripts/lib/world-static.mjs';
+import {createWalking} from '../../src/walking.js';
 import {heroLandmarkExclusion,heroLandmarkHitsBuilding,overlapsHeroLandmark} from '../../src/districts.js';
 import {createKoreaTiles} from '../../scripts/lib/korea-tiles.mjs';
 import {localLandmarkFiles} from './landmark-meshes.mjs';
 
 // Exercise the same GLB, tile data, yaw and collision code the game loads.
-export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance=clearance,clearWalk=[],check,entry=[0,0],fallback=dem+14.44}){
+export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance=clearance,clearWalk=[],check:inspect,entry=[0,0],fallback=dem+14.44}){
   const read=file=>JSON.parse(readFileSync('public/'+file+'.json'));
   const world=read('data/world-static'),catalog=read('data/landmarks-meta');
   const {origin}=read('chunks/manifest'),K=createKoreaTiles('.');
@@ -118,6 +119,57 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
       assert.ok(Math.abs(level-e.y-y)<.012,'floor at '+[u,v,y].join(','));
       return level-e.y;
     };
+    // Drive the actual walker in addition to checking individual samples.
+    // Its collision radius, shin height and permitted rise differ from a
+    // point probe. Keep the test ground below the deck so a missing stair
+    // cannot be hidden by the deliberately high anchoring fixture above.
+    function play(line,start){
+      const a=worldPoint(...line[0]),pos=new Vector3(a.x,e.y+start,a.z),person=new Group();
+      for(const key of ['la','ra','ll','rl'])person.userData[key]=new Group();
+      const st={pos,vy:0,yaw:0,camYaw:0,walkPhase:0,onGround:true,mode:'walk'};
+      const ground=()=>e.y-20,noop=()=>{};
+      const surface=(x,z,cur,step)=>Math.max(ground(),manager.platformAt(x,z,cur,step));
+      const {updateWalk}=createWalking([coll,st,{},{},new Set(),new Vector3()],
+        [ground,surface,noop,()=>person,noop,noop,noop],{t:[],lsK:[]});
+      for(const [u,v] of line.slice(1)){
+        const p=worldPoint(u,v),dx=p.x-pos.x,dz=p.z-pos.z;
+        st.camYaw=Math.atan2(dx,dz)-Math.PI;
+        const duration=Math.hypot(dx,dz)/1.4,n=Math.ceil(duration*15);
+        for(let i=0;i<n;i++){
+          const y=pos.y;
+          updateWalk(duration/n,true);
+          assert.ok(st.onGround&&Math.abs(pos.y-y)<.201,'discontinuity approaching '+[u,v]);
+          assert.ok(Math.abs(pos.y-surface(pos.x,pos.z,y,1.2))<.012,'lost paving before '+[u,v]);
+        }
+        assert.ok(Math.hypot(pos.x-p.x,pos.z-p.z)<.015,'obstructed route to '+[u,v]);
+      }
+    }
+    function check(probes){
+      // Walk in both directions with the previous step as the next
+      // height reference. A path can climb higher than one step above
+      // the entrance. Sample the corners as well as each half metre.
+      function walk(points,grade){
+        assert.ok(points.length>=2,'walk needs two points');
+        for(const line of [points,[...points].reverse()]){
+          const [u,v,h]=line[0];
+          let last=grade?grade(u,v):h;
+          if(probes.floor)play(line,last);
+          for(let j=1;j<line.length;j++){
+            const [a,c,y]=line[j-1],[d,k,Y]=line[j];
+            const n=Math.ceil(Math.hypot(d-a,k-c)*2);
+            assert.ok(n>0,'empty walk segment');
+            for(let i=j===1?0:1;i<=n;i++){
+              const x=a+(d-a)*i/n,z=c+(k-c)*i/n;
+              const expected=grade?grade(x,z):y+(Y-y)*i/n;
+              assert.ok(Math.abs(expected-last)<.31,'step at '+[x,z]);
+              probes.wall(x,z,last+1.6,false);
+              last=probes.floor?.(x,z,expected,last)??expected;
+            }
+          }
+        }
+      }
+      inspect({...probes,walk});
+    }
     const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
     const roof=(u,v,y,tolerance=.1)=>{
       const p=worldPoint(u,v);
