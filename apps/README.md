@@ -12,6 +12,7 @@ https://yj-yu.github.io/koreaworld-rpg/, so they use the same server and get eve
 
 ## PC 설치판 사용법
 
+- **시작 화질**　일반 PC는 최고로 시작합니다. Intel HD 또는 UHD 내장 그래픽과 그래픽 처리를 CPU가 대신하는 PC는 낮음으로 시작합니다. 메뉴에서 직접 고른 화질이 있으면 그 선택을 우선합니다. F8에서 사용 중인 그래픽 장치를 확인하세요.
 - **처음 실행**　필요한 지역부터 받거나 전국 받으며 시작을 고릅니다. 플레이 중에는 보기 메뉴의 게임 파일에서 진행 상황을 보고 일시 정지할 수 있습니다. 전국은 현재 약 2.44 GB입니다. 앱과 캐시, 업데이트 여유까지 4~5 GB를 권장합니다. 게임은 웹 배포를 따라가며, 브라우저에서 하던 진행은 게임의 저장 코드로 옮깁니다.
 - **F8 PC 설정**　높음 이상의 화질에서 거리 디테일 자동 확장을 켭니다. WebGL에서 10초 이상 54 FPS와 CPU 작업 8 ms 미만을 유지하고 업로드가 없을 때만 적용합니다. 45 FPS 아래, CPU 작업 11 ms 초과, 절전, 저사양 또는 비행 중에는 기본 거리로 돌아갑니다. WebGPU는 자체 조절을 유지합니다. 카메라를 돌릴 때 걷는 사람 기준으로 가까운 그림자를 고정합니다. 낮음은 동적 그림자를 끕니다.
 - **F8 로컬 AI**　선택 설치입니다. 노트북은 1.7B로 시작하세요. 모델과 실행 파일에 약 1.23 GB 또는 2.62 GB, 추가 여유 공간 512 MiB가 필요합니다. 창을 닫아도 다운로드는 계속됩니다. 일시 정지 후 이어받거나 모델을 선택해 삭제할 수 있습니다. 시민 대화 중 F8을 열면 같은 가상 시민에게, 평소에는 여행 안내자에게 질문합니다. 답변을 기다리며 게임을 계속할 수 있습니다. 게임 진행이나 관계는 변하지 않습니다. 대화 창을 닫으면 기록을 지우고 모델을 메모리에서 내립니다.
@@ -19,6 +20,7 @@ https://yj-yu.github.io/koreaworld-rpg/, so they use the same server and get eve
 
 ## Desktop controls
 
+- **Starting quality**　The app normally opens on Ultra. Intel HD and UHD graphics and PCs running a software renderer open on Low. A saved preset takes priority. Check the current renderer with F8.
 - **First launch**　Pick areas or start while downloading the whole country. Open View / Game Files to check or pause without leaving the street. Current country files take about 2.44 GB. Allow 4 to 5 GB including the app, cache and updates. Use the in-game save code to move progress between installations.
 - **F8 PC settings**　Use High or above for adaptive street detail. WebGL waits for ten seconds at 54 FPS or more with under 8 ms of CPU work and an empty upload queue. It restores normal distance below 45 FPS, above 11 ms, on low-end hardware, in battery saving mode or during flight. WebGPU keeps its own controller. Near shadows follow the walker through camera turns. Low switches dynamic shadows off.
 - **F8 Local AI**　Optional. Start with 1.7B on laptops. Allow about 1.23 GB or 2.62 GB for engine and model plus 512 MiB of free space. Closing the window leaves downloads running. You can pause, resume or remove a model. Ask the current fictional resident during a conversation, or talk to a travel guide. Keep playing while waiting. Replies have no effect on relationships or progress. Closing the window clears the conversation and unloads the model.

@@ -4,20 +4,29 @@
 // draws WebGPU on that one: then the maker differs and the name of the first chip says nothing.
 export const weakName = name => /intel/i.test(name) && /\bU?HD Graphics/i.test(name) && !/iris|arc/i.test(name);
 
+// Installed PCs normally open on Ultra. With no hardware acceleration
+// that can reset the graphics process before the frame guard even runs.
+// Use the same Low default during warm-up and in the menu. A saved
+// quality still wins, and the browser keeps its own default.
+const startLow = name => weakName(name) || globalThis.__koopApp === 'desktop' &&
+  /swiftshader|llvmpipe|lavapipe|softpipe|microsoft basic render driver|software rasterizer/i.test(name);
+
 export function chipName(renderer, own = null) {
   const gl = own || renderer?.getContext?.(), e = gl?.getExtension('WEBGL_debug_renderer_info');
   return String(gl ? gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : '');
 }
 
 export function weakChip(renderer, doc = globalThis.document) {
-  if (renderer?.gpuName && !renderer.ownsPace) return weakName(renderer.gpuName); // asked by main.js while the card was idle
+  if (renderer?.gpuName && !renderer.ownsPace) return startLow(renderer.gpuName); // asked by main.js while the card was idle
   let own = null;
   try {
     if (renderer?.ownsPace) {
-      const maker = renderer.backend?.device?.adapterInfo?.vendor;
+      const info = renderer.backend?.device?.adapterInfo;
+      if (globalThis.__koopApp === 'desktop' && info?.isFallbackAdapter) return true;
+      const maker = info?.vendor;
       if (maker && maker !== 'intel') return false;
       own = doc.createElement('canvas').getContext('webgl2');
     }
-    return weakName(chipName(renderer, own));
+    return startLow(chipName(renderer, own));
   } catch { return false; } finally { own?.getExtension('WEBGL_lose_context')?.loseContext(); }
 }
