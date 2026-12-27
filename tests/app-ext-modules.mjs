@@ -120,13 +120,18 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/vehicle-fx.js') {
     // Effects and sounds read the positions of moving things from one public sibling.
     assert.deepEqual(imps, ['./scene-movers.js']);
-  } else if (/^public\/app-ext\/north-(kiosks|posters|cycle-parking|postboxes|koryo-map|chimchon|furrows|gyenam|yard|kitchen-gardens|kosan|beach|migok|chongjin-lake|jungphyong-green|chongbong|ryonpho-gardens|bipa-pier)\.js$/.test(f)) {
+  } else if (/^public\/app-ext\/north-(kiosks|posters|cycle-parking|postboxes|koryo-map|chimchon|furrows|gyenam|yard|kitchen-gardens|kosan|beach|migok|chongjin-lake|jungphyong-green|chongbong|ryonpho-gardens)\.js$/.test(f)) {
     // Share the compact geometry and rotated footprint builders.
     assert.deepEqual(imps, ['./north-display-kit.js']);
     const kit = await import('../public/app-ext/north-display-kit.js');
     assert.equal(typeof kit.workshop, 'function');
     assert.equal(typeof kit.plotHeight, 'function');
     assert.equal(typeof kit.footprint, 'function');
+  } else if (/^public\/app-ext\/north-(bipa-pier|rajin-landing)\.js$/.test(f)) {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js']);
+    const kit=await import('../public/app-ext/north-moorings.js');
+    assert.equal(typeof kit.rod, 'function');
+    assert.equal(typeof kit.ring, 'function');
   } else if (f === 'public/app-ext/north-seafood.js') {
     // The counter uses the two-person stall format and a rotated footprint.
     assert.deepEqual(imps, ['./north-fair.js', './north-display-kit.js']);

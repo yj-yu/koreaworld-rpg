@@ -58,6 +58,17 @@ float joints(vec2 p, vec2 period,float width){
   return max(mark.x,mark.y);
 }
 `;
+// Rows of lamps in a fare hall (metro-hall-look.js): middle, pitch, rows on
+// each side of the middle, and 1 where the lamps hang below open services.
+const hallLamps=/* glsl */`
+uniform vec4 metroHall;
+// x: how far along the bay a point is from the lamp, y: across the row.
+vec2 lampOffset(vec2 q){
+  float r=q.y-metroHall.x;
+  float k=clamp(floor(r/metroHall.y),-metroHall.z,metroHall.z-1.)+.5;
+  return vec2(abs(mod(q.x+1.2,2.4)-1.2),abs(r-k*metroHall.y));
+}
+`;
 const vary=/* glsl */`
 varying vec3 localPoint;
 varying vec3 localEye;
@@ -90,6 +101,69 @@ const surface=/* glsl */`
       diffuseColor.rgb*=1.+.035*micro;
       roughnessFactor=.4+.05*micro;
       totalEmissiveRadiance+=vec3(.9,.95,1.)*(.016+.2*grazing)*smoothstep(.05,.9,up);
+    }
+  } else if(kind>29.5) {
+    // Fare halls. Light falls off between the rows, corners stay darker.
+    vec2 near=lampOffset(localPoint.xz);
+    float glow=exp(-near.y*near.y*.62)*(1.-.24*smoothstep(.5,1.2,near.x));
+    if(kind>33.5) {
+      // Polished granite. Each slab has a tone and grain of its own.
+      vec2 size=vec2(.6);
+      vec2 cell=floor(p/size);
+      float grout=joints(p,size,.0022);
+      vec4 slab=texture2D(metroGrain,(cell+.5)/256.);
+      vec2 q=p+floor(slab.xy*7.)*.37;
+      float cloud=texture2D(metroGrain,q*.055).a+texture2D(metroGrain,q*.021).r-1.;
+      float speck=texture2D(metroGrain,q*2.3).b-.5;
+      float soft=1.-smoothstep(.002,.012,length(fwidth(p)));
+      diffuseColor.rgb*=(1.+.10*(slab.a-.5)+.10*cloud+soft*(.17*micro+.42*fleck+.3*speck))*(1.-.42*grout);
+      // Wear: walked lines are duller than the edges of the room.
+      float wear=texture2D(metroGrain,p*.0137).a;
+      roughnessFactor=.22+.13*wear+.06*micro+.4*grout;
+      diffuseColor.rgb*=.90+.17*glow;
+      h=(micro*.0002-grout*.0011);
+      traceWeight=(.16-.05*wear)*(1.-grout);
+      // The lamps mirrored in the polish, drawn out towards the eye.
+      float t=(3.6-y)/max(.02,ray.y);
+      vec2 up=lampOffset(localPoint.xz+ray.xz*t);
+      float blur=.10+roughnessFactor*(.32+.085*t);
+      float lobe=(1.-smoothstep(.10,.12+blur,up.y))*(1.-smoothstep(.42,.62+blur,up.x));
+      float fres=.055+.62*pow(1.-clamp(dot(eye,localAxis),0.,1.),4.2);
+      totalEmissiveRadiance+=vec3(1.,.985,.95)*lobe*fres*step(.5,metroHall.z)/(1.+1.7*blur)*(1.-.8*grout)*1.25;
+      // Pale walls and soffit reflected at a flat angle.
+      totalEmissiveRadiance+=vec3(.30,.30,.29)*fres*(1.-.6*metroHall.w)*(1.-grout)*.55;
+    } else if(kind>32.5) {
+      vec2 size=vec2(.11,.11);
+      float joint=joints(p,size,.0032);
+      float glaze=texture2D(metroGrain,(floor(p/size)+.5)/256.).a-.5;
+      diffuseColor.rgb*=mix(1.+.09*glaze+.07*micro,.45,joint);
+      roughnessFactor=.2+.5*joint;
+      h=-.0014*joint;
+      traceWeight=.09*(1.-joint);
+      baseShade=.66+.34*smoothstep(.1,.75,y)-.13*smoothstep(3.,3.6,y);
+    } else if(kind>31.5) {
+      // Enamelled steel cladding with shadow gaps.
+      vec2 size=vec2(1.2,.90);
+      float gap=joints(p+vec2(0.,.12),size,.0045);
+      float tint=texture2D(metroGrain,(floor((p+vec2(0.,.12))/size)+.5)/256.).a-.5;
+      diffuseColor.rgb*=mix(1.+.045*tint+.03*micro,.34,gap);
+      roughnessFactor=.33+.3*gap;
+      metalnessFactor=.08;
+      h=-.0022*gap;
+      traceWeight=.07;
+      baseShade=.70+.30*smoothstep(.0,.9,y)-.12*smoothstep(2.9,3.6,y);
+      totalEmissiveRadiance+=vec3(.05,.052,.053)*(1.-gap)*grazing;
+    } else {
+      bool slat=kind>30.5;
+      vec2 size=slat?vec2(3.6,.15):vec2(.6,.6);
+      float gap=joints(slat?p:p+vec2(.3,0.),size,slat?.017:.0028);
+      float tint=texture2D(metroGrain,(floor(p/size)+.5)/256.).a-.5;
+      float halo=exp(-near.y*3.4)*(1.-smoothstep(.55,1.0,near.x));
+      // Lit from the floor and the walls. The frame of a lamp glows a little.
+      totalEmissiveRadiance+=diffuseColor.rgb*(.30+.10*glow+.16*halo)*(1.-(slat?.86:.5)*gap);
+      diffuseColor.rgb*=(.92+.03*tint+.05*micro)*(1.-(slat?.8:.45)*gap);
+      roughnessFactor=.62;
+      h=-.002*gap;
     }
   } else if(kind>.5 && kind<2.5) {
     bool floorStone=kind<1.5;
@@ -263,7 +337,7 @@ const surface=/* glsl */`
     }
     diffuseColor.rgb*=.9+.18*micro;
   }
-  if(metroCentre>5. && y<3.62 && (abs(kind-2.)<.5 || abs(kind-8.)<.5 || (kind>=10. && kind<13.) || kind>14.5)) {
+  if(metroCentre>5. && y<3.62 && (abs(kind-2.)<.5 || abs(kind-8.)<.5 || (kind>=10. && kind<13.) || (kind>14.5 && kind<20.))) {
     float rear=localPoint.z-metroCentre+4.7;
     if(rear<.17 && rear>-.14 && abs(localAxis.z)>.9) {
       float post=1.-smoothstep(.14,.88,abs(mod(localPoint.x,4.8)-2.4));
@@ -309,9 +383,10 @@ export function createFinishes(T,tracePass={value:0},quality=()=>'low') {
   update();
   function coat(material,centre) {
     material.userData.metroPlatform={value:new Float32Array([1,3.125,1.1,1.87])};
-    material.customProgramCacheKey=()=>'metro-interior-3';
+    material.userData.metroHall={value:new Float32Array([0,3,0,0])};
+    material.customProgramCacheKey=()=>'metro-interior-4';
     material.onBeforeCompile=shader=>{
-      Object.assign(shader.uniforms,uniforms,{metroCentre:{value:centre},metroPlatform:material.userData.metroPlatform});
+      Object.assign(shader.uniforms,uniforms,{metroCentre:{value:centre},metroPlatform:material.userData.metroPlatform,metroHall:material.userData.metroHall});
       shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
         varying vec2 grainUV;
         ${vary}`).replace('#include <project_vertex>',`#include <project_vertex>
@@ -323,6 +398,7 @@ export function createFinishes(T,tracePass={value:0},quality=()=>'low') {
         finish=uv.x;`);
       shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
         ${common}
+        ${hallLamps}
         ${vary}
         uniform float metroCentre;
         uniform vec4 metroPlatform;

@@ -25,7 +25,7 @@ inline Step FittedStep(U32 Row,float Phase)
 struct Closeup
 {
     Step Current,Previous;
-    float Weight=0,Yaw=0;
+    float Weight=0,Yaw=0,Pitch=0;
     KoopExpression::Weights Curves{};
 
     bool Set(U32 Row,const Gait& G,const Face& F,U32 Id)
@@ -44,6 +44,9 @@ struct Closeup
         const float Lid=Raw>1 ? 1 : (Raw<0 ? 0 : Raw);
         Curves={{1-std::abs(2*Lid-1),Lid>.5f ? 2*Lid-1 : 0,E.Gaze,Joy,0}};
         Yaw=-F.Yaw;
+        // The fitted head rotates at the neck. Keep the gentle nod
+        // from the crowd pose when the portrait takes its place.
+        Pitch=-1.25f*E.Bend;
         return true;
     }
 };

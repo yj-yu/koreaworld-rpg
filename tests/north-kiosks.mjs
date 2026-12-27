@@ -25,7 +25,8 @@ import { createCrossings } from '../public/props-ext/level-crossings.js';
 import { createScenery as avenue } from '../public/app-ext/north-chongbong.js';
 import { createScenery as gardenWalls, plots as gardens, lanes, rows } from '../public/app-ext/north-ryonpho-gardens.js';
 import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js';
-import { bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
+import { rajinLanding, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -103,6 +104,7 @@ try{
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
+  points.push([294032,-514039],[293998,-514072]);
   points.push([301450,-525369],[301534,-525358]);
   points.push([118445,-469603],[118450,-469737],[118556,-469692]);
   points.push([48766,-248006],[48842,-247970]);
@@ -118,6 +120,71 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // Rajin, from the surveyed dry street over the missing coast cells.
+  // The skiff rolls at the mooring but the footway stays still.
+  {
+    const make=()=>fishing({T,scene,collider,sites:[rajinLanding]});
+    const media=globalThis.matchMedia,steady={matches:false};
+    let display;
+    try{
+      globalThis.matchMedia=()=>steady;
+      display=make();
+      await display.ready;
+    }finally{
+      if(media===undefined)delete globalThis.matchMedia;
+      else globalThis.matchMedia=media;
+    }
+    const pin=world.north.places.find(p=>p.name==='라진 바닷가 부두');
+    assert.equal(pin?.en,'Rajin Waterfront Landing');
+    const [px,pz,yaw]=world.north.view(pin.name,pin.x,pin.z);
+    assert.ok(Math.cos(Math.atan2(pin.x-px,pz-pin.z)+yaw)>.999);
+    assert.equal(scene.children.length,2);
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(tris<14700&&bytes<1.25e6);
+    const hull=scene.getObjectByName('KP Rajin skiff');
+    const dock=scene.getObjectByName('KP Rajin waterfront');
+    const fixed=dock.matrix.clone();
+    display.watch(pin,1000);
+    const afloat=hull.matrix.clone();
+    display.watch(pin,3400);
+    assert.ok(!afloat.equals(hull.matrix));
+    assert.ok(fixed.equals(dock.matrix));
+    steady.matches=true;
+    display.watch(pin,1000);
+    const quiet=hull.matrix.clone();
+    display.watch(pin,3400);
+    assert.ok(quiet.equals(hull.matrix));
+    assert.equal(hull.position.y,0);
+    assert.equal(display.surface.floor(pin.x,pin.z),undefined);
+    const {x,z,angle}=rajinLanding,t=angle*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
+    const pt=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+    const near=trees.filter(([a,b])=>Math.hypot(a-x,b-z)<110);
+    for(const d of [-.88,0,.88]){
+      let last;
+      for(let i=0;i<=950;i++){
+        const [a,b]=pt(-48+i*.1,d),floor=display.surface.floor(a,b);
+        if(floor==null)assert.notEqual(coverAt(a,b),3);
+        const y=floor??surfaceAt(a,b);
+        assert.ok(!collider.push({x:a,z:b},.38,y+.56),'Wharf '+[a,b]);
+        assert.ok(near.every(([x,z])=>Math.hypot(x-a,z-b)>.81));
+        if(last!=null)assert.ok(Math.abs(last-y)<.19);
+        last=y;
+      }
+    }
+    for(const [u,v] of [[4.62,1.609],[25.74,-2.32],[47.39,0]]){
+      const [x,z]=pt(u,v);
+      assert.ok(collider.push({x,z},.38,display.surface.floor(x,z)+.17));
+    }
+    display.dispose();display.dispose();
+    assert.equal(display.surface.floor(...pt(17,0)),undefined);
+    assert.equal(collider.extra.length,base);
+    assert.equal(scene.children.length,0);
+    assert.equal(getReleased(),4);
+    const late=make();late.dispose();await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Rajin landing and skiff,',tris,'triangles,',bytes,'bytes');
+  }
   // Cross the Bipa jetty, turn at the gangway, go up and back down
   // the companionway. Sample both shoulders as well as the centre.
   {

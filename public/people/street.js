@@ -17,12 +17,24 @@ const KEEP = 30; // seconds a person out of the list keeps their shape, in case 
 // What somebody at work in a shop wears over a shirt: the colour of the shop, an apron where food is made or served.
 const APRON = /cook|server|barista|cafe|baker|staff/, WHITE = /doctor|pharm|nurse/;
 const CLOTHES = { pharm: ['shirt #dfe6ee', 'coat #f4f5f3'], doctor: ['shirt #c9d8e6', 'coat #f4f5f3'], nurse: ['shirt-short #a8c4cc'], trainer: ['tee #22252b'] };   // no apron: a white coat, a tunic, a dark tee
+// Airports: whole uniforms by post, plain and without any company's or office's mark (estimated). '*' is the colour of the post.
+const n = (f, m) => ({ f, m }), AIRPORT = {
+  'air-ground': n({ wear: ['skirt-knee *', 'blouse #f3f1ec', 'blazer *'], shoes: 'pumps #1c1d20', props: ['neckerchief #c9a24a', 'name-tag #d9c07a'] }, { wear: ['slacks #23262d', 'shirt-tie #f3f1ec', 'blazer *'], shoes: 'derby #1c1d20', props: ['name-tag #d9c07a'] }),
+  'air-guide': n({ wear: ['slacks #2b2d32', 'blouse #f3f1ec', 'blazer *'], shoes: 'flats #1c1d20', props: ['neckerchief #e8b84a', 'name-tag #f0f0ec'] }, { wear: ['slacks #2b2d32', 'shirt-tie #f3f1ec', 'blazer *'], shoes: 'derby #1c1d20', props: ['name-tag #f0f0ec'] }),
+  'air-security': n({ wear: ['slacks #1b202b', 'police-shirt *'], shoes: 'ankle-boots #17181b', props: ['duty-belt #17181b', 'radio #17181b', 'name-tag #e8e8e4'] }),
+  'air-officer': n({ wear: ['slacks #1b202b', 'police-shirt *'], shoes: 'derby #17181b', props: ['name-tag #d9c07a'] }),
+  'air-patrol': n({ wear: ['cargo #20242c', 'police-shirt #55738c', 'vest-tactical'], shoes: 'ankle-boots #17181b', props: ['duty-cap #1b202b', 'duty-belt #17181b', 'radio #17181b'] }),
+  'air-shop': n({ wear: ['slacks #1f2126', 'blouse #f3f1ec', 'blazer *'], shoes: 'flats #1c1d20', props: ['name-tag #d9c07a'] }, { wear: ['slacks #1f2126', 'shirt-tie #f3f1ec', 'blazer *'], shoes: 'derby #1c1d20', props: ['name-tag #d9c07a'] }),
+  'air-clean': n({ wear: ['slacks #3b4a55', 'shirt-short *'], shoes: 'sneakers #e3e3df', props: ['apron #3b4a55', 'cap #3b4a55'] }),
+  'air-crew': n({ wear: ['skirt-knee #26304a', 'blouse #f3f1ec', 'blazer #26304a'], shoes: 'pumps #1c1d20', props: ['neckerchief #7fb3c9', 'name-tag #d9c07a'] }, { wear: ['slacks #1d2333', 'shirt-tie #f3f1ec', 'blazer #1d2333'], shoes: 'derby #1c1d20', props: ['duty-cap #1d2333', 'name-tag #d9c07a'] }),
+};
 const SLIPPERS = ['#8a8d90', '#4a5568', '#b8a78e', '#5f5148'];
 const indoors = () => { const a = air(); return a.season === 'w' ? { season: 'm', temp: 16 } : { ...a, wet: false }; };
 export function dressFor(a) {
   if (!a.duty) return { ...(a.inside ? indoors() : air()), job: a.arch?.split('-')[1] };          // coats come off indoors
   const c = a.avatar?.colors?.top || '#3f4a55', white = WHITE.test(a.duty), chest = [['name']]; if (!white && APRON.test(a.duty)) chest.unshift(['apron', c]);
   if (a.duty === true) return { gear: { chest }, dye: { top: c, legs: '#23262d', feet: '#1c1d20' } };          // airports: a uniform shirt in the colour of the desk
+  const suit = AIRPORT[a.duty], set = suit && (a.avatar?.body === 'm' && suit.m || suit.f); if (set) return { gear: { outfit: { ...set, wear: set.wear.map(w => w.replace('*', c)) } } };
   const wear = CLOTHES[a.duty]; if (wear) return { gear: { chest, wear }, dye: { legs: a.duty === 'nurse' ? '#a8c4cc' : '#2b2d32', feet: a.duty === 'nurse' ? '#ecebe6' : '#1c1d20' } };
   return { gear: { chest, sleeve: white ? '#f1f1ee' : '#e9e6df' }, dye: { top: '#e9e6df', legs: '#2b2d32', feet: '#1c1d20' } };
 }
@@ -50,9 +62,26 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
     let body = levels.add(look, id); if (!body && forget()) body = levels.add(look, id); if (!body) return null;
     const e = { id, body, raw, duty: a.duty, inside: a.inside || false, size: look.scale || 1, driver: createDriver(stage.bank, look, seedOf(id)), a: null, at: clock, dt: 0, deep: a.deep || 0, hands: null, posed: false, turn: seedOf(id) % REST, owed: 0, k: 0, weight: createWeight() };
     body.visible = false; e.habits = createHabits(e.driver.acts, { seed: seedOf(id), skirt: inSkirt(look) }); const list = () => body.info.bones;
+    let held = null;
     body.onPose = bones => {
+      held = null;
       e.mood = e.driver.pose({ bones, list: list(), leg: body.leg, bodyY: body.bodyY, look, lap: body.info?.lap }, e.dt, true); const needs = e.driver.acts.needs(), down = e.habits.parked; body.falls = e.driver.acts.playing('knocked_down');
       if (needs.length || down.length || e.hands) (e.hands ||= stage.held.owner({ bones, list: list(), marks: e.driver.marks })).show(needs, down, body.position, body.yaw, body.size, e.dt); if (e.a) table(e); if (body.tip) { const b = bones.Body; tipped.fromArray(body.tip); b.position.applyQuaternion(tipped); b.quaternion.premultiply(tipped); } e.dt = 0; e.posed = true;
+    };
+    // The prop batch starts empty every frame. Decide which hands to use
+    // after this frame's visibility and joint rows are known. On a skipped
+    // animation tick keep the grip, but place it at the new world position.
+    body.onFar = () => {
+      const { acts } = e.driver;
+      if (!e.owed || !held) {
+        acts.advance(e.dt); e.dt = 0;
+        if (acts.busy || e.habits.parked.length) {
+          held ||= {};
+          held.on = acts.active(); held.needs = acts.needs();
+        } else held = null;
+      }
+      body.farClip = held ? stage.far.show(body, body.clip, held.on, held.needs, e.habits.parked) : null;
+      if (e.a) e.a._held = (e.a._held & DRAWN.dog) | (held && stage.far.drew ? e.habits.drawn : 0);
     };
     cast.set(id, e); return e;
   }
@@ -82,7 +111,7 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
   const aside = (e, a) => (turn + e.turn) % (e.body.seen ? 2 : REST) !== 0 && e.body.ready && e.body.row < 0 && e.body.distance > (e.body.seen ? SMALL : ASIDE) && !e.deep && !a.deep && a.activity !== 'dog_walk';
 
   // One frame of the listed citizens. finish() has to follow before the scene is drawn.
-  function step(dt, all, px, pz, selected, lowNow, speaker) {
+  function step(dt, all, speaker) {
     if (off || !levels) return; clock += dt; turn++; if (stage.guest) return hideAll(); /* a stay room stands on the street: nobody walking there shows inside */ stage.room(all[0]?.guestScene || scene, all[0]?.guestLayer);
     for (const e of cast.values()) e.listed = false; shown = 0; stage.dogs.begin();
     for (const a of all) {
@@ -96,6 +125,9 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
       body.visible = soft > .02; fade(e);
       body.tip = a.tip || null; // a seat of a ride carries them along
       if (aside(e, a)) { e.owed += dt; e.weight.set(a.x, a.z, a.yaw); if (body.footing) { body.footing.reset(); body.footing = null; } body.position.set(a.x, a._gy, a.z); body.yaw = a.yaw; a._av = 1; a._size = e.size; shown++; continue; }
+      // Outside the shadow range neither pose callback runs. Age old
+      // gestures before starting a new one when the person comes back.
+      if (!body.seen && e.dt > dt) { driver.acts.advance(e.dt - dt); e.dt = dt; }
       if (a.tip) e.weight.set(a.x, a.z, a.yaw); const since = dt + e.owed; e.owed = 0; driver.mind.close = body.row >= 0; const line = a === speaker ? a._bt || '' : a.murmur || ''; /* people in a shop talk among themselves */ const on = e.weight.step(dt, a.x, a.z, a.yaw); body.grounded = !a.sit && !a.transfer && !(a.kdT > 0); driver.think(since, !(a.kdT > 0) && (a.gaitMode > 0 || on.speed > .3) ? Math.max(.05, on.speed) : 0, undefined, a, line, body.leg * e.size); a._size = e.size; e.habits.step(a, since, driver.mind.clip, line);
       body.clip = driver.mind.clip.name; body.phase = driver.mind.phase; let y = a._gy;
       // Somebody drawn with joints of their own stands on the slope, step or kerb under each foot. Only those the street puts on the ground: _syT.
@@ -108,7 +140,7 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
       // No umbrella without anybody while the shape is on its way.
       if (!body.ready) { a._av = 0; a._held = NOBODY; continue; }
       a._av = 1; // far away the arms come out of the baked walks
-      let mine = e.posed || !body.seen; body.farClip = null; if (body.row < 0) { e.driver.acts.step(e.dt); e.dt = 0; body.farClip = stage.far.show(body, body.clip, e.driver.acts.active(), e.driver.acts.needs(), e.habits.parked); mine = stage.far.drew; }
+      const mine = e.posed || !body.seen;
       const dog = a.activity === 'dog_walk' && !a.sit && !(a.kdT > 0) && stage.dogs.walk(id, a, seedOf(id), dt, a.guestScene ? null : ground); a._held = (mine ? e.habits.drawn : 0) | (dog ? DRAWN.dog : 0); e.posed = false; shown++;
     }
     stage.dogs.end();

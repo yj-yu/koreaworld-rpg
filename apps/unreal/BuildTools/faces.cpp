@@ -83,6 +83,18 @@ int main(int Argc,char** Argv)
         const auto& R=*Model;
         assert(R.Detailed && R.Rest.size()>C.Rigs[I].Rest.size());
         const Expression E(F,A.Id);
+        // Look through the centre with no snap of the eyes, even when
+        // the incoming head angle oscillates around zero.
+        Face Turn=F;
+        Turn.Yaw=-.4f;
+        float Last=Expression(Turn,A.Id).Gaze;
+        for (int K=-399;K<=400;++K)
+        {
+            Turn.Yaw=K*.001f;
+            const float Now=Expression(Turn,A.Id).Gaze;
+            assert(std::abs(Now-Last)<.005f && std::abs(Now)<=.451f);
+            Last=Now;
+        }
         const auto P=R.Sample(Row,G);
         const U32 N=U32(R.Rest.size());
         Write(Dump,&N,4);

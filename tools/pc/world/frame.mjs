@@ -57,6 +57,7 @@ export function worldFrame(g = globalThis.__game) {
   if (inside || secondary) globalThis.__koopActivities?.clear?.();
   body?.street?.begin();
   const street=st.mode==='walk' && !inside ? body?.street : null,candidates=[];
+  const viewer=st.mode==='walk' && !inside && !secondary ? pos : null;
   const people=isolated?[]:[g.npc?.active,g.npc?.crowd];
   const guests=secondary && globalThis.__koopScenes.guests;
   if (guests) people.push(guests);
@@ -88,7 +89,7 @@ export function worldFrame(g = globalThis.__game) {
       const dressed=[skin,hair,legs,a.c].every(c=>Number.isInteger(c)&&Math.abs(c)<=0xffffff) && a.c>=0;
       const seconds=bounded(time??g.worldFrames/60%10000,0,10000);
       const head=bounded(a.hdY,-1.2,1.2),pose=bounded(q,0,1),mouth=bounded(smile,-1,1);
-      const reaction=globalThis.__koopDetail?.react?.(a,seconds,head,pose,mouth);
+      const reaction=globalThis.__koopDetail?.react?.(a,seconds,head,pose,mouth,viewer,person?.uuid);
       faces.push([k-1,reaction?.[0]??head,reaction?.[1]??pose,reaction?.[2]??mouth,
         seconds,bounded(a.wf??1,.5,1.5),
         dressed?skin:0,dressed?hair:0,dressed?a.c:0,dressed?legs:0,weather??0]);

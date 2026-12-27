@@ -70,18 +70,14 @@ The models `gwanghwamun-square.glb` and `palace-gyeongbokgung.glb` in `public/mo
 
 ### Neighborhood interiors / 동네 가게와 집
 
-The rooms, furnishings, window views and light maps are original KO-OP artwork (CC-BY-SA-4.0). They depict fictional shops and flats. All generators below are under `scripts/blender/`. Bake the light maps after building the shop meshes.
+The rooms, furnishings, window views and light maps are original KO-OP artwork (CC-BY-SA-4.0). They depict fictional shops and flats. All generators below are under `scripts/blender/`. Shops, restaurants and cafes are drawn at run time by `public/interact/rooms/` and need no file.
 
-실내와 창밖 거리는 특정 상점이나 집을 본뜨지 않은 창작입니다. 가구와 창문을 먼저 만들고 세 가지 가게 배치에 맞춰 채광과 그늘을 구웠습니다.
+실내와 창밖 거리는 특정 상점이나 집을 본뜨지 않은 창작입니다. 가게, 식당, 카페는 `public/interact/rooms/`가 실행 중에 그리므로 파일이 없습니다.
 
 | In `public/` / 파일 | Generator / 생성기 |
 | --- | --- |
-| `zones/interior-cafe-floor.glb`, `zones/interior-cafe-bar.glb` | `build_cafe_floor.py`, `build_cafe_bar.py` |
-| `zones/interior-kitchen.glb`, `zones/interior-dining.glb` | `build_shop_kitchen.py`, `build_shop_dining.py` |
-| `zones/interior-shopfront.glb` | `build_shopfront.py` |
 | `zones/interior-home-dining.glb` | `build_home_dining.py` |
 | `zones/interior-home-cushion.glb`, `zones/interior-home-duvet.glb` | `build_home_softgoods.py` |
-| `textures/interior-bap-light.webp`, `textures/interior-cafe-light.webp`, `textures/interior-grill-light.webp` | `bake_shop_light.py` |
 
 ### Some Sevit / 세빛섬
 
@@ -196,9 +192,9 @@ The detailed sun shadow covers about 210 m ahead at street level. A second 2048 
 
 ### Lamp light / 가로등과 가게 불빛
 
-Where shadows are on, street lamps, alley lights, bus shelters and ground floor shops add their light to one 1024 px map, 880 m wide, around the viewer (`public/app-ext/street-glow.js`). Roads, walls, people, cars and trees read it once, so the cost does not grow with the number of lamps. Lamps reach full output about 15 minutes after the real sunset. Strength, spread, colour and shop closing hours are estimates. Phones and low quality use a smaller map (448 px). By day, where no shadow map is drawn, the same slot carries the shade of buildings (`public/app-ext/block-shade.js`): the outlines and roof heights of the collision grid, pulled out along the light. Trees, landmarks, bridges and vehicles cast none there.
+Where shadows are on, street lamps, alley lights, bus shelters, ground floor shops and the lit boards above them add their light to one 1024 px map, 880 m wide, around the viewer (`public/app-ext/street-glow.js`). Roads, walls, people, cars and trees read it once, so the cost does not grow with the number of lamps. Lamps reach full output about 15 minutes after the real sunset. Strength, spread, colour and shop closing hours are estimates. Phones and low quality use a smaller map (448 px). By day, where no shadow map is drawn, the same slot carries the shade of buildings (`public/app-ext/block-shade.js`): the outlines and roof heights of the collision grid, pulled out along the light. Trees, landmarks, bridges and vehicles cast none there.
 
-그림자를 쓰는 화질에서는 가로등, 골목 보안등, 정류장, 1층 가게 불빛을 폭 880 m의 빛 지도 한 장에 모아 도로, 벽, 사람, 차, 나무를 함께 비춥니다. 가로등은 실제 해가 지고 약 15분 뒤에 완전히 켜집니다. 밝기, 퍼짐, 색, 가게가 닫는 시각은 추정입니다. 휴대폰과 낮은 화질은 더 작은 지도(448 px)를 씁니다. 그림자 지도를 그리지 않는 기기에서는 낮에 같은 자리가 건물 그늘을 나릅니다(`public/app-ext/block-shade.js`). 충돌 판정에 쓰는 건물 윤곽과 지붕 높이를 빛 방향으로 늘여 만듭니다. 나무, 랜드마크, 다리, 차의 그늘은 없습니다.
+그림자를 쓰는 화질에서는 가로등, 골목 보안등, 정류장, 1층 가게와 그 위 간판 불빛을 폭 880 m의 빛 지도 한 장에 모아 도로, 벽, 사람, 차, 나무를 함께 비춥니다. 가로등은 실제 해가 지고 약 15분 뒤에 완전히 켜집니다. 밝기, 퍼짐, 색, 가게가 닫는 시각은 추정입니다. 휴대폰과 낮은 화질은 더 작은 지도(448 px)를 씁니다. 그림자 지도를 그리지 않는 기기에서는 낮에 같은 자리가 건물 그늘을 나릅니다(`public/app-ext/block-shade.js`). 충돌 판정에 쓰는 건물 윤곽과 지붕 높이를 빛 방향으로 늘여 만듭니다. 나무, 랜드마크, 다리, 차의 그늘은 없습니다.
 
 ### Cinematic lighting / 시네마틱 조명
 

@@ -14,6 +14,7 @@ import { CORE, MAST, POOL, SPREAD, WANTED, drivingCars, movingLamps, screens, st
 
 const UP = 1000; // metres from the glow light to the ground under the viewer, as in street-glow.js
 const WALK = 16, SIGHT = 165, FADE = 35; // metres: walk before still lamps are sorted again, reach of single lamps, hand-over to the map
+const BOUNCE = .6, RISE = 25; // as in street-glow.js
 const STRENGTH = 4.5; // as in street-glow.js: the light of one street lamp on the pavement below it
 const STORAGE = 3; // AttributeType.STORAGE of Three, which it does not export
 
@@ -139,7 +140,9 @@ export class CityLightNode extends DirectionalLightNode {
       const spot = texture(light.map, vec2(at.x, at.y.oneMinus())).level(0).toVar();
       const sum = max(spot.r, 1e-5).toVar();
       const over = float(UP).sub(this.level.sub(positionWorld.y)).sub(spot.a.div(sum)).toVar();
-      const lit = smoothstep(6, 13, over).oneMinus().mul(smoothstep(-6, -2.5, over));
+      const above = smoothstep(-6, -2.5, over).toVar();
+      // Above the lamp heads the street shines back on the walls, BOUNCE and RISE of street-glow.js. Roofs get none.
+      const lit = max(smoothstep(6, 13, over).oneMinus(), max(over, 0).div(-RISE).exp().mul(BOUNCE).mul(smoothstep(.2, .6, normalWorld.y).oneMinus())).mul(above);
       const all = mix(float(.3), 1, smoothstep(-.5, 1, normalWorld.y));
       // Lit pavement and walls shine back on each other. Walls and undersides get most of it (estimate).
       const back = mix(float(.24), .07, smoothstep(-.2, 1, normalWorld.y));

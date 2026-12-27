@@ -4,6 +4,7 @@ blender -b --factory-startup -t 1 -P scripts/blender/build_shop_kitchen.py
 
 Dimensions follow buildInterior's 9 x 10 m room, not an as-built survey.
 The serving side faces +Z. One indexed colour mesh, without labels or textures.
+The game no longer loads it. Its Kitchen class still builds the home and bakery furniture.
 """
 
 from functools import lru_cache

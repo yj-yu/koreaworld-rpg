@@ -108,6 +108,14 @@ export function applyShopRooms({ shop, ui }) {
     shFc=mix(mix(surC,frmC,shFrm),bc*louver*vSeam*inShd,shPan);
     shAcc=step(.36,h8)*shPan*S(-fwX,fwX,dEx-.20)*shStrip(py-.238,.013,fwY);
     shFc=mix(shFc,shAccC*(.78+.22*shSv),shAcc*.85);
+    { // years over the shops: dust that bleaches the paint, runs from the cap, dirt along the foot (estimate)
+    float a=px*7.+h5*91.,b=px*31.+h5*47.,ra=mix(trH(vec2(floor(a),h8)),trH(vec2(floor(a)+1.,h8)),fract(a)),rb=mix(trH(vec2(floor(b),h8)),trH(vec2(floor(b)+1.,h8)),fract(b));
+    float down=1.-shSv,wear=.35+.65*fract(h5*53.7),pale=S(.10,.34,dot(shFc,vec3(.3,.59,.11)));
+    rb=mix(rb,.5,S(.01,.04,fwX));
+    float dirt=S(.40,.92,ra*.65+rb*.5)*(1.-S(.15+.8*ra,.45+.85*ra,down));
+    dirt=(.12+mix(.24,.42,pale)*dirt+.26*(1.-S(0.,.12,py-py0))*(.4+rb))*wear;
+    shFc=mix(shFc,mix(shFc*1.6+vec3(.026,.025,.022),vec3(.175,.163,.14),pale),shPan*min(dirt,.75));
+    }
     shLvN=shPan*cos(lvPh)*.26*lvAa;
 
     float h7=t45Sample(shCl.x,shCl.y,29);

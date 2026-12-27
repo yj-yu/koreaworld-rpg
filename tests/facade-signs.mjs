@@ -111,6 +111,7 @@ for (const c of builtChunks) {
   let realCount = 0;
   let fallbackCount = 0;
   let maxWallGap = 0;
+  let windowed = 0;
   const byFaceFloor = new Map(), vCols = new Map();
 
   for (const it of placed) {
@@ -154,6 +155,13 @@ for (const c of builtChunks) {
       }
     }
 
+    // A board set over its own window never runs across the pillar into the next shop.
+    if (it[14]) {
+      const bay = L / Math.max(1, Math.round(L / 4.5));
+      assert.equal(Math.floor((t - hw) / bay), Math.floor((t + hw) / bay), `${c.label}: ${name} runs into the next shop`);
+      windowed++;
+    }
+
     // 5) 동일 외벽,층 겹침 0건 수집
     // 세로 돌출 간판(fl 5)은 같은 모서리에 층층이 쌓일 수 있으므로 높이 구간도 키에 넣고, 같은 기둥끼리 세로 겹침을 따로 검사
     const ffKey = `${ax.toFixed(2)},${az.toFixed(2)},${bx.toFixed(2)},${bz.toFixed(2)}:${floor}${floor === 5 ? '@' + yBot.toFixed(2) : ''}`;
@@ -177,6 +185,7 @@ for (const c of builtChunks) {
     }
   }
 
+  if (!c.expectFallbackOnly) assert.ok(windowed > 40, `${c.label}: only ${windowed} boards over their windows`);
   if (c.expectFallbackOnly) {
     assert.equal(realCount, 0, `${c.label}: expected 0 real shops`);
     assert.ok(fallbackCount >= 20, `${c.label}: expected >=20 Seoul-guideline fallback signs, got ${fallbackCount}`);
@@ -192,6 +201,8 @@ for (const c of builtChunks) {
   const [nvAll, niAll] = countSignVerts(placed);
   assert.equal(pos.length, nvAll * 3, `${c.label}: unexpected vertex count`);
   assert.equal(mesh.geometry.index.count, niAll, `${c.label}: unexpected index count`);
+  const years = mesh.geometry.attributes.aSgAge;
+  if (c.minReal > 1) { let lo = 1, hi = 0; for (let i = 0; i < nvAll; i++) { const y = years.getX(i); lo = Math.min(lo, y); hi = Math.max(hi, y); } assert.ok(lo > 0 && lo < .3 && hi > .8 && hi <= 1, `${c.label}: signs of all ages, ${lo} to ${hi}`); }
   for (const k of ['color', 'uv', 'aSgEm']) assert.equal(mesh.geometry.attributes[k].count, nvAll, `${c.label}: ${k} count`);
   assert.deepEqual(mesh.userData.signInfo.map(s => s[7]), placed.filter(it => it[6] < 5).map(it => it[6]), 'retain the visible floor of each tenant');
   const lg = c.tx === -10 && gBlds.find(b => pip(-4813.4, 1153.2, b.pts));

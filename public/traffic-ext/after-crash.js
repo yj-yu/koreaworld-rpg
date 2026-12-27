@@ -17,7 +17,7 @@ import { casualties as CA, harmOf, STREET } from '../life/casualties.js';
 
 const { min, max, abs, sin, cos, atan2, hypot, sqrt, floor, PI, exp, imul } = Math;
 export const TAP = 2.3, HARD = 6.5;       // m/s of closing speed: below TAP a knock, above HARD nobody moves the car first
-export const CLEAR = 15, NEAR = 45, BODIES = 2, LONGEST = 62; // m kept from a fire, m within which a driver gets out, drivers outside at once, s for the whole scene
+export const CLEAR = 15, NEAR = 45, BODIES = 2, LONGEST = 62, LAW = 190; // m kept from a fire, m within which a driver gets out, drivers outside at once, s for the whole scene, and for one that waits for the police
 const PASS = 5.5, WALK = 1.35, RUN = 3.6;
 const HEAVY = new Set(['container', 'mixer', 'dump', 'crane', 'excav', 'garbage', 'sweeper', 'coach']);
 const rnd = (a, b, k = 0) => { let h = imul(a + 1 | 0, 73856093) ^ imul(b + 7 | 0, 19349663) ^ imul(k + 3, 83492791); h = imul(h ^ h >>> 16, 0x7feb352d); return ((h ^ h >>> 15) >>> 0) / 4294967296; };
@@ -53,6 +53,8 @@ export const LINES = {
   scared: ['저는 그냥 차 안에 있을게요...', '문 잠갔어요, 오지 마세요!'],
   run: ['살려 주세요!', '왜 이러세요, 진짜!'],
   fire: ['불났어요! 다들 떨어지세요!', '119죠? 차에 불이 났어요!'],
+  hitrun: '112죠? 뺑소니를 당했어요!',
+  fell: ['아야... 무릎이야...', '바닥이 미끄러웠어요...'], smoke: '어? 보닛에서 연기가 나는데?',
   taken: ['어어, 그거 제 차예요!', '저기요! 내 차 어디 가져가요!'],
 };
 
@@ -174,6 +176,8 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     const K = ag.skid;
     if (c.sayT > 0) { c.sayT -= dt; const p = player(); bubble(c, p && hypot(p.x - m[4], p.z - m[6]) < 40 ? { x: m[4], y: m[5] + 2, z: m[6] } : null); }
     if (K && c.ph !== 'go' && c.ph !== 'pull') { if (!K.tip) K.hold = 1; m[2] = max(m[2], .6); lamps(ag, c.t > .6); }
+    if (c.ph === 'ride') { if (c.t > 12) end(c); return; }             // about to fall (spill), its rider being dressed
+    if (c.ph === 'fell') { if (c.b) return; if (c.away) ag.respawn ||= 1; else go(c); return; } // back in the saddle, or taken away by the ambulance
     if (c.ph === 'skid') {
       if (!K) stay(c);
       if (K && (hypot(K.vx, K.vz) > .25 || K.height > 0 || abs(K.spin) > .1 || K.tip) && c.t < 7) return;
@@ -183,9 +187,10 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
       const p = player(), h = rnd(ag.slot | 0, ag.spawnN | 0, 1), dp = p ? hypot(p.x - m[4], p.z - m[6]) : 1e9;
       c.how = reaction({ f: c.f, mine: c.mine, wanted: +(G().traffic?.wanted?.level) || 0, kind: ag.kind, bus: ag.isBus, wid: ag.wid, condition: ag.condition ?? 100,
         near: dp < NEAR && !!THREE && bodies.length < BODIES, c: ag.edge.c, h, h2: rnd(ag.slot | 0, ag.spawnN | 0, 2) });
-      c.stood = 0;
+      c.stood = 0; if (c.pair?.flee && c.pair.mine) c.how = 'flee';
       if (c.how === 'go' || c.how === 'away') { if (c.how === 'away') { stats.away++; c.fast = 8; } else if (c.mine && h < .5) talk(c, pick(LINES.tap, ag.slot)); return go(c); }
-      if (c.how === 'wait') { if (c.mine) talk(c, pick(LINES.tap, ag.slot)); c.stand = 3 + 4 * h; }
+      if (c.how === 'flee') c.stand = 1.6 + 2 * h;
+      else if (c.how === 'wait') { if (c.mine) talk(c, pick(LINES.tap, ag.slot)); c.stand = 3 + 4 * h; }
       else if (c.how === 'stay') { c.stand = 8 + 7 * h; if (c.mine && c.f > 7 && !ag.isBus && G().traffic?.wanted?.level > 0) talk(c, pick(LINES.scared, ag.slot)); }
       else { c.stand = 0; out(c); }
       if (c.how !== 'run' && !c.pair /* first the pictures, then the kerb */ && c.f < HARD && (ag.condition ?? 100) > 30 && room(ag)) { c.ph = 'pull'; c.t = 0; c.still = 0; if (K) K.hold = 0; ag.hz = 1; }
@@ -194,15 +199,16 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     }
     if (c.ph === 'pull') { // roll to the kerb. hl is how the manager's own kerb stops keep the car at the kerb line
       if (K) { if (K.hold) K.hold = 0; if (c.t > 9) { K.hold = 1; c.ph = 'stand'; c.t = 0; ag.hz = 0; } return; }
-      if (c.at == null) { c.at = m[0] + 17; c.e = ag.edge; c.t0 = c.t; ag.hl = { a: null, s: c.at, t: 0 }; c.own = true; m[2] = min(m[2], .1); }
-      if (!ag.hl) { ag.hl = { a: null, s: c.at, t: 0 }; }
-      ag.hl.s = m[0] + 30;
-      ag.maxSpeed = min(ag.maxSpeed, 4.2, ag.edge === c.e ? slowTo(0, c.at - m[0]) : 0);
-      if (ag.edge !== c.e || m[0] > c.at - .6 || c.t - c.t0 > 11) { if (m[1] > .4) return; c.ph = 'stand'; c.t = 0; ag.hz = 0; stats.pulled++; stay(c); }
+      if (c.at == null) { c.at = m[0] + max(17, m[1] * m[1] / 4 + 8); c.e = ag.edge; c.t0 = c.t; if (!c.lane) { ag.hl = { a: null, s: c.at, t: 0 }; c.own = true; } m[2] = min(m[2], .1); }
+      if (!c.lane) { ag.hl ||= { a: null, s: c.at, t: 0 }; ag.hl.s = m[0] + 30; }
+      ag.maxSpeed = min(ag.maxSpeed, c.smoke ? 99 : 4.2, ag.edge === c.e ? slowTo(0, c.at - m[0]) : 0);
+      if (ag.edge !== c.e || m[0] > c.at - .6 || c.t - c.t0 > 11) { if (m[1] > .4) return; c.ph = 'stand'; c.t = 0; ag.hz = c.smoke ? 1 : 0; stats.pulled++; stay(c); }
       return;
     }
     if (c.ph === 'stand') {
       if (!K) { stay(c); if (c.own && ag.hl) ag.hl.s = m[0] + 30; }
+      if (c.smoke && !c.b) return;
+      if (c.how === 'flee' && c.t > c.stand) { stats.away++; c.fast = 12; return go(c); }
       if (c.b ? false : c.how === 'out' || c.how === 'run' || c.how === 'parcel' ? c.t > 7 : c.t > c.stand) go(c); // body gone back in, never arrived, or nobody got out
       return;
     }
@@ -213,6 +219,22 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
       if (!c.off) { if (m[1] < .3 && c.t < 25 && !free(ag)) { stay(c); return; } c.off = true; if (c.own) ag.hl = null; c.own = false; if (!c.fast && m[2] > 0) { m[2] = 1.4; ag.sig = 3; } c.t = 0; }
       if (!(c.fast > 0) && c.t > 2 && !(c.sayT > 0) || c.t > 12) end(c);
     }
+  }
+  // ---- without a crash (incidents.js)
+  const alone = (ag, o) => { if (!THREE || cases.has(ag) || held.has(ag) || bodies.length >= BODIES) return null; const c = { ag, n: ag.spawnN, f: 0, mine: false, side: [ag.len / 2, 0, true], t: 0, all: 0, stood: 0, say: '', sayT: 0, honked: true, b: null, pair: null, ...o }; cases.set(ag, c); out(c); return c; };
+  // Smoke from under the bonnet: to the kerb, or straight to a halt, and everybody away from it
+  const smoke = ag => { const c = alone(ag, { how: 'run', ph: 'pull', smoke: true, lane: !room(ag) }); if (c) { ag.hz = 1; talk(c, LINES.smoke); } return c; };
+  // The rider of a two-wheeler, dressed before they fall: ready once c.b.n.d is there. Then impacts.js slip() and spill() in the same frame
+  const rider = ag => alone(ag, { how: 'fell', ph: 'ride', bike: true });
+  // Off the saddle and along the ground at v m/s. harm: health it costs; with none left they wait for the ambulance
+  function spill(c, v, side, harm) {
+    const { ag, b } = c, m = ag.motion; c.ph = 'fell'; c.t = 0; saddle(c, false); b.o.visible = true; b.seat = 0; b.home = 1; b.q = []; [b.x, b.z] = local(ag, -.2, -side * .5); b.y = m[5] + .3; b.yaw = m[9];
+    b.down = { vx: m[7] * v * .8 + m[8] * -side * 1.6, vy: .2, vz: m[8] * v * .8 - m[7] * -side * 1.6, t: 0, slide: 6.5 }; // clear of the machine, on the side it lies to
+    if (CA.hurt(b.key ||= 'out-' + ++struckN, harm) <= 0) layDown(b);
+  }
+  function rise(b) {
+    const { c } = b, ok = places(c.ag); b.door = ok[0] ? 0 : ok[4] ? 4 : 0; b.node = b.door; b.path = null; b.dumb = 0; b.t = 0;
+    b.q = [{ k: 'do', t: 2.4, act: 'lean_knees', face: 'car', line: pick(LINES.fell, b.h * 97 | 0) }, { k: 'go', i: b.door, home: 1 }, { k: 'do', t: 1.6, act: 'pick_up', face: 'car', lift: 1 }, { k: 'do', t: 2.4, act: 'look', face: 'car' }, { k: 'in', t: 1.6 }];
   }
   // ---- a parcel
   // The nearest wall straight across the pavement from the back of the car, or null: nothing in the way, no steps higher than a kerb
@@ -279,7 +301,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
   function drop(b) {
     const i = bodies.indexOf(b); if (i < 0) return;
     bodies.splice(i, 1); if (b.down?.ca) CA.drop(b.down.ca.key); if (b.box) { if (b.box.parent) left.push(b.box); else clearBox(b.box); b.box = null; } keepDoing(b.n, null); releaseCitizen(b.n); b.o.removeFromParent(); bubble(b, null);
-    if (b.c) saddle(b.c, true);
+    if (b.c && !b.c.away) saddle(b.c, true);
     if (b.c?.b === b) b.c.b = null;
   }
   // Their car is gone (taken, towed, burnt out). They stay in the street and ring somebody until nobody looks.
@@ -287,6 +309,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     const c = b.c; b.c = null; if (c) { c.b = null; saddle(c, true); }
     if (!b.o.visible) return drop(b);
     b.lost = 1; b.q = [{ k: 'do', t: 3, act: 'surprise', face: 'car', line: taken ? pick(LINES.taken, b.h * 99 | 0) : null }, { k: 'do', t: 16, act: 'call', line: taken ? null : LINES.fire[1] }, { k: 'do', t: 1e9, act: null }]; b.t = 0;
+    if (c?.smoke) b.q = [{ k: 'do', t: 6, act: 'hips', face: 'car' }, { k: 'do', t: 16, act: 'call', face: 'car', line: LINES.insurer[1] }, { k: 'do', t: 1e9, act: null }]; // the fire is out
     b.look = { x: b.x + sin(b.yaw) * 4, z: b.z + cos(b.yaw) * 4 };
   }
   // Somebody thrown out of a car who has health left (road-effects.js): lies for a moment, gets up, walks to the pavement and rings somebody
@@ -353,7 +376,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
       stats.parcels++; back(b); return true;
     }
     if (c.how === 'run') {
-      const p = player() || b, m = ag.motion, burns = (ag.condition ?? 100) < 15, coll = G().streamer?.collider; let best = null;
+      const p = player() || b, m = ag.motion, burns = c.smoke || (ag.condition ?? 100) < 15, coll = G().streamer?.collider; let best = null;
       // along or beside the road, away from the player or the flames, on the pavement if it can be reached in a straight line
       for (let i = 0; i < 16; i++) {
         const u = i / 16 * 2 * PI, R = burns ? 19 : 14, x = m[4] + sin(u) * R, z = m[6] + cos(u) * R; let clear = true;
@@ -365,6 +388,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
       if (!best) return false;
       b.q = [{ k: 'out', t: 1.05, left: 1 }, { k: 'run', x: best.x, z: best.z, line: burns ? LINES.fire[0] : pick(LINES.run, K) }];
       b.q.push(burns ? { k: 'do', t: 20, act: 'call', face: 'car', line: LINES.fire[1] } : { k: 'do', t: 9, act: 'surprise', face: 'me' });
+      if (c.smoke) { b.q.push({ k: 'do', t: 1e9, act: null, face: 'car' }); return true; } // it burns out, they stay
       back(b); // a burning car blows up long before that, and then they stay outside
       return true;
     }
@@ -385,6 +409,8 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
   // Two citizens: whoever was to blame bows and says so, the other one is cross for a moment. Both look, photograph, ring the insurer and drive on
   function settle(b, i, ok, K) {
     const { c } = b, me = c.pair.mine, q = b.q = [{ k: 'out', t: me ? 1.7 : 2.1 }, { k: 'go', i }];
+    // the other one has driven off: 112, and beside the car until the police have been (incidents.js sets c.free)
+    if (c.pair.flee) { q.push({ k: 'do', t: 2.4, act: 'point', face: 'peer', line: LINES.gone[1] }, { k: 'do', t: 3.6, act: 'photo', face: 'hit' }, { k: 'do', t: 5, act: 'call', face: 'hit', line: LINES.hitrun, tell: 1 }, { k: 'do', t: LAW - 60, act: null, face: 'cop', wait: 1 }); back(b); return true; }
     if (me) q.push({ k: 'do', t: 2.6, act: 'bow', face: 'peer', line: pick(LINES.sorry, K) }, { k: 'do', t: 3.2, act: null, face: 'peer' }, { k: 'do', t: 4.3, act: 'photo', face: 'hit' }, { k: 'do', t: 3, act: 'talk_hand', face: 'peer', line: pick(LINES.agree, K) }, { k: 'do', t: 8 + 5 * b.h, act: 'call', face: 'hit' }, { k: 'do', t: 1.8, act: 'bow', face: 'peer' });
     else q.push({ k: 'do', t: 1.6, act: 'hips', face: 'hit' }, { k: 'do', t: 3, act: b.heat ? 'talk_both' : 'talk_hand', face: 'peer', line: pick(LINES.struck, K) }, { k: 'do', t: 4.3, act: 'photo', face: 'hit' }, { k: 'do', t: 3, act: 'nod', face: 'peer', line: pick(LINES.fine, K) }, { k: 'do', t: 6 + 5 * b.h, act: 'call', face: 'hit' }, { k: 'do', t: 1.8, act: 'nod', face: 'peer' });
     back(b); return true;
@@ -406,6 +432,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     if (!b.q) { // still in the car: waiting for the car to stand and for the body to load
       if (c.ph === 'stand' && (n.failed || c.t > 5 && !n.d || p && hypot(p.x - m[4], p.z - m[6]) > NEAR + 10)) return drop(b);
       if (c.ph !== 'stand' || !n.d) return;
+      if (c.pair?.flee) { const w = c.pair.ag, q = w.motion; if (c.t < 25 && w.active && hypot(q[4] - m[4], q[6] - m[6]) < 30 && (q[4] - m[4]) * m[7] + (q[6] - m[6]) * m[8] < (ag.len + w.len) / 2 + 1) return; } // not out in front of somebody who is driving off
       if (!plan(b)) { if (c.mine) talk(c, pick(LINES.insurer, ag.slot)); c.how = 'stay'; c.stand = c.t + 8; return drop(b); }
       stats.out++; b.y = m[5]; b.yaw = m[9]; [b.x, b.z] = local(ag, .02 * ag.len, ag.wid * .21);
     }
@@ -420,18 +447,18 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     }
     let real = true;
     if (b.down) {
-      const d = b.down, bed = d.ca?.bed, lie = 3.6; d.t = d.ca ? min(d.t + dt, lie - .1) : d.t + dt; b.speed = 0; if (d.away) return drop(b);
+      const d = b.down, bed = d.ca?.bed, lie = 3.6; d.t = d.ca ? min(d.t + dt, lie - .1) : d.t + dt; b.speed = 0; if (d.away) { if (c?.ph === 'fell') c.away = true; return drop(b); }
       if (bed) { b.x = bed.x; b.y = bed.y; b.z = bed.z; b.yaw = bed.yaw; d.vx = d.vy = d.vz = 0; }
-      else if (d.vy || b.y > ground(b.x, b.z, b.y) + .02) { b.x += d.vx * dt; b.z += d.vz * dt; d.vy -= 9.8 * dt; b.y += d.vy * dt; const g = ground(b.x, b.z, b.y); if (b.y <= g) { b.y = g; d.vy = 0; d.vx *= .4; d.vz *= .4; } }
-      else { d.vx *= .9; d.vz *= .9; b.x += d.vx * dt; b.z += d.vz * dt; }
+      else if (d.vy || b.y > ground(b.x, b.z, b.y) + .02) { b.x += d.vx * dt; b.z += d.vz * dt; d.vy -= 9.8 * dt; b.y += d.vy * dt; const g = ground(b.x, b.z, b.y); if (b.y <= g) { b.y = g; d.vy = 0; if (!d.slide) { d.vx *= .4; d.vz *= .4; } } }
+      else { const k = d.slide ? max(0, 1 - d.slide * dt / (hypot(d.vx, d.vz) || 1)) : .9; d.vx *= k; d.vz *= k; b.x += d.vx * dt; b.z += d.vz * dt; }
       if (!bed) { probe.x = b.x; probe.z = b.z; if (G().streamer?.collider?.push?.(probe, .3, b.y + .5)) { b.x = probe.x; b.z = probe.z; } }
       b.act = bed ? 'on_stretcher' : d.t < lie ? 'knocked_down' : null; real = keepDoing(n, b.act);
       o.rotation.set(real ? 0 : -min(1.5, d.t * 4 + .6) * (d.t < lie ? 1 : 0), b.yaw, 0, 'YXZ');
-      if (d.t > lie + 1.6) { b.down = null; b.act = null; if (!b.lost) { b.home = 0; b.path = null; goHome(b); } }
+      if (d.t > lie + 1.6) { b.down = null; b.act = null; if (c?.ph === 'fell') rise(b); else if (!b.lost) { b.home = 0; b.path = null; goHome(b); } }
     } else {
       const q = b.q[0]; b.t += dt;
       if (!q) { if (b.lost) b.q.push({ k: 'do', t: 1e9 }); else return drop(b); return; }
-      if (!q.on) { q.on = 1; b.t = 0; if (q.line) talk(b, q.line, max(2.4, min(4, q.t || 3))); if (q.act === 'photo') stats.photos++; }
+      if (!q.on) { q.on = 1; b.t = 0; if (q.line) talk(b, q.line, max(2.4, min(4, q.t || 3))); if (q.act === 'photo') stats.photos++; if (q.lift && ag?.skid) ag.skid.lies = false; }
       if (c?.bike && (q.k === 'out' || q.k === 'in')) { // off the saddle and on again, facing ahead all the time
         const f = ease(min(1, b.t / q.t)), k = b.seat = q.k === 'in' ? f : 1 - f, s = b.door === 4 ? -1 : 1, R = round(ag)[b.door], u = 1 - ease((k - .1) / .75), a = -.05 + (R[0] + .05) * u, S = R[1] * u;
         const ready = q.k === 'out' || abs(wrap(m[9] - b.yaw)) < .15 || b.t > 1.5; if (!ready) b.t = 0; b.turnT = ready ? 0 : (b.turnT || 0) + dt; if (b.turnT > 1.5) b.yaw = m[9];
@@ -469,16 +496,17 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
       } else if (q.k === 'run') {
         b.act = null; if (walk(b, q.x, q.z, q.v || RUN, dt) || b.t > (q.v ? 20 : 9)) b.q.shift(); b.y = ground(b.x, b.z, b.y);
       } else {
-        b.speed = 0; b.act = q.act || null;
-        let f = null; if (q.face === 'me') f = p; else if (q.face === 'peer') { const o = cases.get(c?.pair?.ag), w = c?.pair?.ag.motion; f = o?.b?.o.visible ? o.b : w && { x: w[4], z: w[6] }; } else if (q.face === 'hit' && m) { const [x, z] = local(ag, c.side[0], c.side[1]); f = { x, z }; } else if (q.face === 'car') f = m ? { x: m[4], z: m[6] } : b.look;
+        b.speed = 0; b.act = q.act || null; if (q.tell && b.t > q.t - .2) c.called = true;
+        let f = null; if (q.face === 'cop') f = c?.cop || null; else if (q.face === 'me') f = p; else if (q.face === 'peer') { const o = cases.get(c?.pair?.ag), w = c?.pair?.ag.motion; f = o?.b?.o.visible ? o.b : w && { x: w[4], z: w[6] }; } else if (q.face === 'hit' && m) { const [x, z] = local(ag, c.side[0], c.side[1]); f = { x, z }; } else if (q.face === 'car') f = m ? { x: m[4], z: m[6] } : b.look;
         if (f) turn(b, atan2(f.x - b.x, f.z - b.z), dt); else if (q.yaw != null) turn(b, q.yaw, dt);
-        if (b.t > q.t) b.q.shift();
+        if (b.t > q.t || q.wait && c?.free) b.q.shift();
       }
+      const longest = c?.pair?.flee ? LAW : LONGEST;
       if (c && !b.home && b.seat < .1 && c.how !== 'run' && c.how !== 'parcel') { // the player drives off, or it has taken long enough
-        b.goneT = dP > 16 && (st?.mode === 'drive' && abs(st.car?.speed || 0) > 3 || dP > 32) ? (b.goneT || 0) + dt : 0;
-        if (b.goneT > .7) goHome(b, c.mine ? pick(LINES.gone, b.h * 97 | 0) : null); else if (c.t > LONGEST - 14) goHome(b);
+        b.goneT = dP > 16 && (st?.mode === 'drive' && abs(st.car?.speed || 0) > 3 || dP > (c.pair?.flee ? 48 : 32)) ? (b.goneT || 0) + dt : 0;
+        if (b.goneT > .7) goHome(b, c.mine ? pick(LINES.gone, b.h * 97 | 0) : null); else if (c.t > longest - 14) goHome(b);
       }
-      if (c && c.t > LONGEST) b.hurry = 1;
+      if (c && c.t > longest) b.hurry = 1;
       let act = b.act, arg = act === 'car_seat' ? { k: b.seat } : act === 'saddle' ? b.on : undefined;
       if (q.box === 'take' && c?.bike) c.lidUp = b.t > .1 && b.t < 1.9;
       if (q.box) { const L = b.load, HOLD = { two: 1, wide: L.w / 2, deep: L.d, hold: 'carry_box' }; // the box goes from the load bed to the hands to the ground
@@ -597,7 +625,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
   }
 
   const api = {
-    hit, adopt, doorstep, stats, cases, bodies, near, held,
+    hit, adopt, smoke, rider, spill, talk, doorstep, stats, cases, bodies, near, held,
     // carjack.js: the player takes this car. true if its driver is standing outside
     take(ag) { const c = cases.get(ag); if (!c) return false; c.ph = 'taken'; ag.hz = 0; if (ag.skid) ag.skid.hold = 0; if (c.own) ag.hl = null; bubble(c, null); const b = c.b, was = !!b?.o.visible; if (b) orphan(b, true); cases.delete(ag); return was; },
     update(dt) {

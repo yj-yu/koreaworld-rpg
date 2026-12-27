@@ -70,7 +70,7 @@ export function buildArea(name) {
 
   for (const [key, set] of H0) {
     if (set.hide) continue;
-    M.bare = !!set.bare; open = !!A.houses[key].parts;
+    const relief = !set.full && (set.relief ?? A.relief); M.bare = !!set.bare; M.close = !!relief; open = !!A.houses[key].parts;
     const b = { ...building(key) }; if (set.outline) b.pts = set.outline.map(toXZ);
     if (set.kind === 'hall') {
       for (const q of hall(M, b.pts, set)) { const { low, c } = solid(q.f, q.u0, q.u1, q.v0, q.v1, q.top); if (!q.body) { anchor(q.f, 0, 0, low); continue; }
@@ -88,7 +88,7 @@ export function buildArea(name) {
       report.wings++;
       const J = along(F, w), D = J.V1 - J.V0, ends = w.ends, cut = w.cut.map((c, n) => c == null ? null : c), U0 = ends[0] === 'join' ? w.reach[J.lo] : J.U0 - eave, U1 = ends[1] === 'join' ? w.reach[J.hi] : J.U1 + eave;
       const inV = J.f === F ? w.w.v0 - w.v0 : w.w.u0 - w.u0, wallIn = Math.max(.2, Math.min(D * .13, .45)) + eave;
-      const top = roof(M, J.f, { U0, U1, V0: J.V0 - eave, V1: J.V1 + eave, y: y1 + .2 - i * .02, rise: w.rise, ends, cut, wallIn, lift: D < 3 ? .14 : .26, foot: .22 - i * .02, full: set.full });
+      const top = roof(M, J.f, { U0, U1, V0: J.V0 - eave, V1: J.V1 + eave, y: y1 + .2 - i * .02, rise: w.rise, ends, cut, wallIn, lift: D < 3 ? .14 : .26, foot: .22 - i * .02, full: set.full, rafters: !!(set.full || relief) });
       void inV;
       const { low, c } = solid(F, w.w.u0 - .06, w.w.u1 + .06, w.w.v0 - .06, w.w.v1 + .06); c.set(top); anchor(F, (w.w.u0 + w.w.u1) / 2, (w.w.v0 + w.w.v1) / 2, low);
       if (set.terrace) {
@@ -103,11 +103,11 @@ export function buildArea(name) {
         const L = s.len, P = k => [s.a[0] + (s.b[0] - s.a[0]) * k / L, s.a[1] + (s.b[1] - s.a[1]) * k / L], seed = p.H + i;
         const part = (s0, s1) => { if (s1 - s0 < .1) return; stone(M, F, P(s0), P(s1), low - .4, floor, s.d); 
           // A hall of a public building: doors in the middle, a bay of plaster with a window at both ends
-          const cut = set.full && s.style === 'court' && s1 - s0 > 7.5 ? 2 : 0, opt = { base: p.base, seed, hw: one, full: set.full };
+          const cut = set.full && s.style === 'court' && s1 - s0 > 7.5 ? 2 : 0, opt = { base: p.base, seed, hw: one, full: set.full || (relief && 'light'), ...(relief && { ground: low - .4 }) };
           if (cut) for (const [a, b] of [[s0, s0 + cut], [s1 - cut, s1]]) side(M, F, P(a), P(b), s.d, floor, { ...opt, seed: 0, style: 'street' });
           side(M, F, P(s0 + cut), P(s1 - cut), s.d, floor, { ...opt, style: s.style }); };
         // Upper storey: a timber band at the floor, then the same bays again
-        if (hw > one) { wall(M, F, s.a, s.b, floor + one, floor + one + BAND, s.d, 'plank', { m0: 2 }); side(M, F, s.a, s.b, s.d, floor + one + BAND, { style: s.style === 'shop' ? 'court' : s.style, base: 'plain', seed: seed + 3, hw: one }); }
+        if (hw > one) { wall(M, F, s.a, s.b, floor + one, floor + one + BAND, s.d, 'plank', { m0: 2 }); side(M, F, s.a, s.b, s.d, floor + one + BAND, { style: s.style === 'shop' ? 'court' : s.style, base: 'plain', seed: seed + 3, hw: one, full: relief && 'light' }); }
         if (!s.gate) { part(0, L); continue; }
         const at = Math.min(L - 1, Math.max(1, L * (p.H % 2 ? .3 : .7))), a = P(at - .85), e = P(at + .85), m = F.p((a[0] + e[0]) / 2 + s.d[0] * .6, 0, (a[1] + e[1]) / 2 + s.d[1] * .6), y = Math.min(floor, Math.max(low - .1, heightAt(m[0], m[2]) + .12));
         part(0, at - .85); part(at + .85, L); stone(M, F, a, e, low - .4, y, s.d); doorway(M, F, a, e, s.d, y, floor + one); report.gates++;
@@ -129,7 +129,7 @@ export function buildArea(name) {
       const g = P(mid), out = Math.atan2(-q.d[0], q.d[1]), G = new Frame(F.p(g[0], 0, g[1])[0], F.p(g[0], 0, g[1])[2], F.a + out); gateAt(G, 0, 0, { kind: q.gate, w: Math.min(1.8, ln - .5) });
     }
   }
-  M.bare = false;
+  M.bare = M.close = false;
   if (A.village) village(M, A.village, { solid, anchor, tiled, toXZ, heightAt, report });
   // Walls and gates that the area file draws by hand
   for (const q of A.walls ?? []) {

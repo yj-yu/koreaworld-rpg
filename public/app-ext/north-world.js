@@ -68,6 +68,9 @@ export const kitchenGardens={x:-100164,z:-157604};
 // Crossroads of the orchard access lanes southeast of the reservoir.
 export const chongbongWalk={x:118470.530,z:-469667.173,angle:9.2,y:1355,lat:41.7996,
   clear:[[0,-9.4,187,5.8],[0,9.4,187,5.8]]};
+// Mean of the inner corners of w1283011346. Leave the adjacent
+// warehouse yards alone and open a narrow passage to the landing.
+export const rajinLanding={x:294031.835,z:-514038.695,angle:-135.510341,clear:[[-23,0,46,9.5]]};
 // Landward node of pier w453024151. The eastern end is 83.74 m away.
 export const bipaPier={x:301450.48,z:-525369.02,angle:7.361792,clear:[[-6.1,0,18.1,10.6]]};
 export const ryonphoGardens={x:48804,z:-248020.42,angle:-.67,lat:39.8,y:3,clear:
@@ -1005,7 +1008,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const seomunBank={x:47861.4,z:-260048,angle:-28.58,pads:[[0,0,48,32,10.37,15,0,.044]]};
   const eastBend={x:48800,z:-260620,angle:-48,pads:[[0,0,10,16,11.56,15]]};
   const kiosks=kioskSites.map(p=>({...p,clear:[[0,.19,4.28,3.28]]}));
-  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,chongjinLake,chongbongWalk,ryonphoGardens,bipaPier,migok,...kiosks,...cycleLots]);
+  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,chongjinLake,chongbongWalk,ryonphoGardens,bipaPier,rajinLanding,migok,...kiosks,...cycleLots]);
   // Index only explicitly authored platforms and treads. The same four
   // points drive both floor contact and collision, even after rotation.
   const treads = new Map();
@@ -1105,6 +1108,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     jangchon: [38.98696237,125.843229234,311.113,-0.109],
     chongjinLake: [41.781728235,129.803685313,229.481,-.013],
     chongjinBeach: [41.778657303,129.807562452,103.56,-0.112],
+    rajinLanding: [42.19929712, 130.310624805, 318.8309, -0.012],
     bipaPier: [42.301702275, 130.394202967, 100.4749, -0.027],
     chongbong: [41.799690387, 128.319593499, 99.2, -0.201],
     ryonphoVillage: [39.801930904, 127.530554985, 128.519, -.094],
@@ -1147,6 +1151,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '장천리 농장마을' ? 'jangchon'
       : name === '청진청년공원 호수' ? 'chongjinLake'
       : name === '청진해수욕장' ? 'chongjinBeach'
+      : name === '라진 바닷가 부두' ? 'rajinLanding'
       : name === '비파 유람선 선착장' ? 'bipaPier'
       : name === '삼지연 청봉거리' ? 'chongbong'
       : name === '련포 농장마을' ? 'ryonphoVillage'
@@ -1365,6 +1370,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const beach=streetDisplays([chongjinBeach],'north-beach.js',503);
   const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
+  const inshore=streetDisplays([rajinLanding],'north-rajin-landing.js',265);
   const jetty=streetDisplays([bipaPier],'north-bipa-pier.js',334);
   const smallPlots=streetDisplays([ryonphoGardens],'north-ryonpho-gardens.js',254);
   const birches=streetDisplays([chongbongWalk],'north-chongbong.js',297);
@@ -1612,6 +1618,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(loop)work.push(loop);
     const lakeside=lakeGarden.refresh(x,z,collider);
     if(lakeside)work.push(lakeside);
+    const nets=inshore.refresh(x,z,collider);
+    if(nets)work.push(nets);
     const launch=jetty.refresh(x,z,collider);
     if(launch)work.push(launch);
     const lowWalls=smallPlots.refresh(x,z,collider);
@@ -1768,6 +1776,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       beach.release();
       track.release();
       lakeGarden.release();
+      inshore.release();
       jetty.release();
       smallPlots.release();
       birches.release();
@@ -1871,6 +1880,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       vegetables.current?.watch(treeSeason);
       beach.current?.watch();
       lakeGarden.current?.watch(treeSeason);
+      inshore.current?.watch(pos);
       smallPlots.current?.watch(treeSeason);
       birches.current?.watch(treeSeason,light);
       harvest.current?.watch();

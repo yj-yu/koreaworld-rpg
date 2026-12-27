@@ -167,6 +167,7 @@ metro/metro-finish.js
 metro/metro-fittings.js
 metro/metro-grades.js
 metro/metro-hall-fits.js
+metro/metro-hall-look.js
 metro/metro-hall.js
 metro/metro-passengers.js
 metro/metro-path.js

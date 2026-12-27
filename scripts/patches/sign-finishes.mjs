@@ -49,6 +49,8 @@ vec2 bevel=vec2(0.);
 // Boards that spread the white cell of the atlas: an aluminium extrusion runs round the
 // face. The view position gives metres here, since world coordinates are too coarse.
 float rim=0., grime=0.;
+// Years on the wall, 0 to 1, one number a sign (src/signs.js). 0 for guide signs and boards of other makers.
+float old=guide||pole?0.:vSgAge, wet=0., rust=0., worn=0.;
 vec2 cellAt=vMapUv*texels;
 if(letter && max(cellAt.x,cellAt.y)<64.){
   letter=false;
@@ -73,6 +75,13 @@ if(letter && max(cellAt.x,cellAt.y)<64.){
     float n=p.y/.17, i=floor(n), g=inkNoise(vec2(p.x*2.2+i*7.,p.y*46.));
     diffuseColor.rgb*=(.84+.3*inkHash(vec2(i,floor(board.x*9.))))*mix(1.,(.8+.36*g)*smoothstep(.0,.07,.5-abs(fract(n)-.5)),near);
   }
+  // Water runs down from the top edge, screws and the frame rust, film lifts at the edges first.
+  float runs=inkNoise(vec2(p.x*13.+vSgPh*50.,p.y*.55)), low=board.y-p.y;
+  wet=smoothstep(.60-.38*old,.92-.30*old,runs)*(.35+.65*exp(-low*2.2));
+  float spot=inkNoise(panel*vec2(9.,5.)+31.)*.6+inkNoise(panel*vec2(27.,9.))*.4;
+  rust=smoothstep(.66-.16*old,.80-.10*old,spot)*exp(-edge*(sheet==1?2.5:15.))*smoothstep(.35,.8,old)*float(sheet!=2);
+  rust=max(rust,.8*smoothstep(.75,.95,inkNoise(vec2(p.x*7.+3.,1.)))*exp(-low*3.2)*(.4+.6*runs)*smoothstep(.45,.9,old)*float(sheet!=2));
+  worn=(inkNoise(panel*4.1+7.)*.62+inkNoise(panel*17.)*.38)+.16*exp(-edge*9.);
   if(sheet>0){
     diffuseColor.rgb*=1.-.35*(1.-smoothstep(.0,.03+soft,edge));
     lamp=exp(-p.y*1.5);
@@ -109,6 +118,10 @@ if(letter){
     rimLight=(1.-smoothstep(.22,.92,fill))*(1.-smoothstep(.65,2.25,span));
     coating=mix(.42,1.,smoothstep(.20,.99,coverage))*(1.-.21*rimLight);
   }
+  // Chips and scratches in old letters, more of them low down where water stands.
+  float chip=inkNoise(panel*9.+5.)*.62+inkNoise(panel*31.)*.38;
+  coverage*=1.-.9*smoothstep(.88-.17*old,.91-.17*old,chip)*smoothstep(.5,.7,old)*(1.-smoothstep(.012,.04,footprint));
+  wet=.42*smoothstep(.72-.35*old,.98-.25*old,inkNoise(vec2(panel.x*15.,panel.y*.8)));
   diffuseColor.a*=coverage;
 }
 float inkFace=float(letter && vSgEm>0.);
@@ -116,8 +129,31 @@ float chalk=mix(.022,.095,aged);
 vec3 paint=mix(pole?diffuseColor.rgb:sheet>0?vColor.rgb*diffuseColor.rgb:vColor.rgb,vec3(.32,.30,.263),chalk);
 paint*=vec3(1.,.986,.95)*(.965-.14*aged+.088*grain+.087*dust);
 paint*=mix(1.,coating*(guide?1.:.88),inkFace);
-paint*=1.-min(grime,.6);
-paint=mix(paint,vec3(.40,.415,.43)*(.86+.2*patina),rim);
+// Sun takes the colour out, reds and greens first. White plastic yellows, dark film turns grey.
+if(old>0.){
+  if(!letter && rim==0. && wet==0. && worn==0.){ // plates cut to a shape have no edges to go by
+    wet=smoothstep(.62-.40*old,.98-.30*old,inkNoise(vec2(panel.x*15.+vSgPh*50.,panel.y*.7)))*(.6+.4*patina);
+    worn=inkNoise(panel*4.1+7.)*.62+inkNoise(panel*17.)*.38;
+    rust=smoothstep(.62,.82,inkNoise(panel*vec2(8.,3.)+31.)*.7+inkNoise(panel*31.)*.3)*smoothstep(.6,.95,old)*.6;
+  }
+  float tone=dot(paint,vec3(.3,.59,.11)), bleach=old*(.36+.34*patina);
+  paint=mix(paint,vec3(tone)*vec3(1.04,1.,.93)+.035,bleach*(paint.b>max(paint.r,paint.g)?.85:1.));
+  paint=mix(paint,vec3(.21,.195,.165),old*(.16+.30*smoothstep(.35,.75,.6*patina+.4*streak))); // a film of dust, thicker in places
+  paint*=mix(vec3(1.),vec3(.90,.81,.62),old*smoothstep(.25,.6,tone)*(.55+.45*patina));
+  if(!letter && sheet==0){ // film that has peeled to the sheet behind, with a lifted dark edge
+    float gone=.90-.20*smoothstep(.55,1.,old), aa=.02+footprint*3.;
+    float bared=smoothstep(gone-aa,gone+aa,worn);
+    paint*=1.-.5*smoothstep(gone-.05-aa,gone,worn)*(1.-bared);
+    paint=mix(paint,vec3(.34,.33,.30)*(.8+.4*streak),bared);
+    float crack=abs(inkNoise(panel*2.3+19.)-.5);
+    paint*=1.-.55*(1.-smoothstep(.004,.010+footprint,crack))*smoothstep(.55,.9,old)*step(.45,patina)*detail;
+  }
+  paint=mix(paint,vec3(.085,.078,.066),min(.82,wet*(.32+.62*old)));
+  paint=mix(paint,vec3(.17,.066,.026)*(.7+.6*streak),min(.85,rust));
+  grime*=1.+1.6*old;
+}
+paint*=1.-min(grime,.72);
+paint=mix(paint,mix(vec3(.40,.415,.43)*(.86+.2*patina),vec3(.20,.10,.055),smoothstep(.55,.8,.5*streak+.5*patina+.3*old-.12)*smoothstep(.4,.9,old)),rim);
 diffuseColor.rgb=paint;
 `;
 
@@ -138,6 +174,14 @@ roughnessFactor=mix(roughnessFactor,.74,inkFace*(1.-smoothstep(.04,.14,dot(diffu
 float sgE=sheet>0?0.:max(vSgEm,0.)*(1.-rim);
 if(sgE>1.5)sgE=(sgE-1.)*(.3+.7*step(.28,fract(uSgT*.55+vSgPh)));
 float night=smoothstep(.12,.79,emissive.r);
+roughnessFactor=mix(roughnessFactor,.86,.75*old);
+// Old light boxes: tubes that have grown dim or gone out, and single letters that no longer light.
+if(old>.3){
+  float tube=inkNoise(vec2(panel.x*1.5+vSgPh*40.,3.));
+  if(letter)sgE*=1.-.92*step(inkHash(floor(vMapUv*texels/64.)+floor(vSgPh*90.)),.16*old);
+  else sgE*=1.-old*.85*smoothstep(.45,.75,tube);
+  sgE*=1.-.35*old;
+}
 float diffuser=.92+.18*inkNoise(panel*vec2(4.,3.))-.22*aged;
 if(letter && !guide){
   float scatter=inkNoise(panel*32.);

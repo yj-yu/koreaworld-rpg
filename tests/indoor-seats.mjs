@@ -60,7 +60,7 @@ const city = await createCityInteract({ st, keys, getPerson, velVec, avatar: () 
 const J = JSON.parse(read('data/city-interact.json')), seats = {};
 const ray = new THREE.Raycaster(undefined, new THREE.Vector3(0, -1, 0));
 ray.layers.set(LAYER);
-const seated = ['food', 'meat', 'cafe', 'kara', 'pc', 'hair', 'conv', 'bank', 'laundry', 'book', 'hosp'];
+const seated = ['food', 'noodle', 'snack', 'meat', 'chicken', 'pub', 'burger', 'cafe', 'kara', 'pc', 'hair', 'conv', 'bank', 'laundry', 'book', 'hosp'];
 for (const sk of new Set([...seated, ...Object.keys(J.rooms)])) {
   const kind = J.rooms[sk], room = buildInterior(THREE, kind, '가게', J.menu[kind], sk, { real: true, low: true });
   // Check every floor plan, including shops with no seats. The flower shop used
@@ -78,7 +78,7 @@ for (const sk of new Set([...seated, ...Object.keys(J.rooms)])) {
   assert.ok(room.seats.length > 0, sk);
   room.group.updateMatrixWorld(true);
   for (const [x, z, , h] of room.seats) {
-    ray.ray.origin.set(x, .82, z);
+    ray.ray.origin.set(x + .003, .82, z + .002);   // beside the point where the faces of a round seat meet
     const top = ray.intersectObject(room.group)[0]?.point.y;
     assert.ok(h > .3 && Math.abs(top - h) < .001, `${sk} seat at ${x},${z}: mesh ${top}, action ${h}`);
   }

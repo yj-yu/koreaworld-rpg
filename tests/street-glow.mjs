@@ -1,7 +1,7 @@
 // Lamp light as one map: shader patch, sources, falloff, when it is drawn again.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createStreetGlow, FRONT, MAST, falloff, frontLight, unsigned, glowSources, lampLevel, openShare, patchGlow } from '../public/app-ext/street-glow.js';
+import { createStreetGlow, FRONT, MAST, falloff, frontLight, unsigned, glowSources, lampLevel, openShare, patchGlow, signGroups, signLights } from '../public/app-ext/street-glow.js';
 import { patchChunks } from '../public/app-ext/far-shadow.js';
 
 const squeeze = s => s.replace(/[ \t]+/g, ' ').replace(/ ?([=+*?:,;(){}<>&-]) ?/g, '$1');
@@ -57,6 +57,20 @@ assert.notEqual(frontLight([[0, 0, 3, '', 0, 0, 1, 1, .5]]), frontLight([[0, 0, 
   assert.ok(light(4.5) > .4 * light(1.4) && light(9) < .15 * light(1.4), 'reaches the kerb and ends on the road');
 }
 
+{ // Boards above the shop fronts light the street in front of their wall. Two on one wall shine as one, low ones belong to the front.
+  const board = (x, y, nz = 1, hw = 1.5) => [x, 0, y, y + 1, hw, 0, nz], ground = () => 10;
+  const lit = (...rows) => signLights(signGroups([rows.flat()], [], 0, 0), ground);
+  assert.equal(lit(board(1, 12.5)).length, 0, 'the board of the ground floor');
+  const [one] = lit(board(1, 16)), [two] = lit(board(1, 16), board(3, 16)), [high] = lit(board(1, 24));
+  assert.ok(one.z > 2 && one.y === 10 && one.k > .1 && one.k < .4, 'in front of the wall, weaker than a street lamp');
+  assert.ok(Math.abs(two.k - 2 * one.k) < 1e-9 && lit(board(1, 16), board(3, 16)).length === 1);
+  assert.ok(high.k < one.k / 4 && lit(board(1, 60)).length === 0, 'fades with height');
+  assert.equal(lit(board(1, 16), board(1, 16, -1)).length, 2, 'two walls, two lights');
+  assert.equal(lit(board(400, 16)).length, 0, 'far away');
+  const [edge] = signLights(signGroups([], [[0, 0, 15, 17]], 0, 0), ground);
+  assert.deepEqual([edge.x, edge.z], [0, 0], 'a board on edge shines both ways');
+}
+
 const scene = new THREE.Scene(), sun = new THREE.DirectionalLight();
 sun.castShadow = true;
 let drawn = 0;
@@ -73,6 +87,8 @@ assert.equal(step(0), true); assert.ok(glow.light.intensity > 1);
 assert.equal(step(20), false, 'a short walk keeps the map'); assert.equal(step(60), true);
 lights.version++; assert.equal(step(60), true, 'lamps were placed again');
 assert.equal(drawn, 3);
+lights.areaSigns = new Map([['street', [60, 0, 11, 12, 1.5, 0, 1]]]);
+assert.equal(glow.update(60, 5, 0, now += 4000, game), true, 'boards that arrive later'); assert.equal(glow.update(60, 5, 0, now += 4000, game), false);
 // The viewer stands in the middle of the map, north up.
 const at = new THREE.Vector4(60, 5, -44, 1).applyMatrix4(glow.light.shadow.matrix);
 assert.ok(Math.abs(at.x - .5) < 1e-6 && Math.abs(at.y - .55) < 1e-6);

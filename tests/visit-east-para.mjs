@@ -1,0 +1,54 @@
+// Paragliding from Yangbangsan in Danyang: when it flies, how a wing glides, turns, climbs on a slope and lands, and the module itself in a world without a page.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { visit } from './helpers/east-world.mjs';
+import { EAST } from '../public/visit/east/list.js';
+import { PLACES } from '../public/visit/places.js';
+import * as R from '../public/visit/east/para/plan.js';
+
+assert.equal(PLACES.filter(p => p.id === 'para').length, 1);
+const flat = () => 0, calm = { x: 0, z: 0 }, fly = (f, s, steer = 0, pedal = 0) => { for (let t = 0; t < s && !f.landed; t += .05) f.step(.05, steer, pedal); return f; };
+// ---- the day: 9 to 17, never in rain, snow or a storm
+assert.ok(R.flying(9, false, false) && R.flying(16.9, false, false) && !R.flying(8.9, false, false) && !R.flying(17, false, false) && !R.flying(12, true, false) && !R.flying(12, false, true));
+// ---- the wing in still air: hands up it glides about 9 to 1 at 36 km/h; brakes are slower and flatter in time, the bar faster and steeper
+{ const g = [-1, 0, 1].map(p => fly(R.createFlight(0, 500, 0, 0, flat, calm), 900, 0, p)); for (const f of g) assert.ok(f.landed && Math.abs(f.x) < 1e-6);
+  assert.ok(g[1].far / 500 > 8 && g[1].far / 500 < 10, `glide ${(g[1].far / 500).toFixed(1)}`); assert.ok(Math.abs(g[1].speed * 3.6 - 36) < 1); assert.ok(g[0].far < g[1].far && g[2].far < g[1].far, 'best glide at trim');
+  assert.ok(g[2].t < g[1].t * .6 && g[0].speed < g[1].speed && g[2].speed > g[1].speed); for (const p of [-1, -.5, 0, .5, 1]) { const q = R.polar(p); assert.ok(q.v >= R.WING.slow && q.v <= R.WING.fast && q.sink >= R.WING.sinkTrim); } }
+// a turn: a full circle in 10 to 20 s, and it costs more height than flying straight
+{ const f = R.createFlight(0, 500, 0, 0, flat, calm), s = R.createFlight(0, 500, 0, 0, flat, calm); fly(f, 14, 1); fly(s, 14); assert.ok(f.yaw > 4.4 && f.yaw < 8.8, `${(f.yaw * 57.3).toFixed(0)} degrees in 14 s`); assert.ok(f.y < s.y - 1, 'height lost in the turn'); assert.ok(fly(R.createFlight(0, 500, 0, 0, flat, calm), 5, -1).yaw < 0); }
+// wind: a head wind shortens the way over the ground, a tail wind lengthens it
+{ const head = fly(R.createFlight(0, 300, 0, 0, flat, { x: 0, z: -3.5 }), 900), tail = fly(R.createFlight(0, 300, 0, 0, flat, { x: 0, z: 3.5 }), 900); assert.ok(head.z < 300 * 9 * .75 && tail.z > 300 * 9 * 1.2); }
+// ---- the slope: wind that meets it rises, most near the ground; behind the hill it sinks; a wing that stays in front of the slope climbs
+{ const hill = (x, z) => Math.max(0, Math.min(400, z * .5)), w = { x: 0, z: R.WIND }, a = R.air(w, hill, 0, 210, 400), b = R.air(w, hill, 0, 400, 400), lee = R.air({ x: 0, z: -R.WIND }, hill, 0, 210, 400), off = R.air(w, hill, 0, 100, -300);
+  assert.ok(a.up > R.WING.sinkTrim && a.up <= 3, `lift ${a.up.toFixed(2)} m/s`); assert.ok(b.up < a.up * .4 && b.up > 0); assert.ok(lee.up < -1); assert.equal(off.up, 0, 'no lift over the plain');
+  // along the slope, crabbing into the wind (heading turned so that the track stays on the contour)
+  const f = R.createFlight(0, 215, 400, Math.PI / 2 + Math.asin(R.WIND / R.WING.trim), hill, w); fly(f, 40); assert.ok(!f.landed && f.y > 225 && f.gain > 10 && f.lift > 0, `soaring: ${f.y.toFixed(0)} m after 40 s`);
+  const still = R.createFlight(0, 215, 400, Math.PI / 2, hill, calm); fly(still, 40); assert.ok(still.landed || still.y < 215, 'no wind, no climb'); }
+// ---- landing: hands up it arrives fast and rolls; a flare makes it soft; flying into a slope is rough
+{ const fast = fly(R.createFlight(0, 60, 0, 0, flat, calm), 200); assert.ok(fast.landed && fast.rough);
+  const f = R.createFlight(0, 60, 0, 0, flat, calm); while (f.agl > 5) f.step(.05); fly(f, 60, 0, -1); assert.ok(f.landed && !f.rough && -f.vs < R.LAND.soft && f.speed < R.LAND.fast, `flare: sink ${(-f.vs).toFixed(1)}, speed ${f.speed.toFixed(1)}`);
+  const y = f.y, t = f.t; f.step(.05, 1, 1); assert.ok(f.y === y && f.t === t, 'nothing moves after landing');
+  const wall = fly(R.createFlight(0, 20, 0, 0, (x, z) => (z > 40 ? (z - 40) * 3 : 0), calm, 0), 60, 0, 1); assert.ok(wall.landed && wall.rough); }
+// the running take off: the feet stay over the slope for the first seconds, then the wing flies or sets down again
+{ const f = R.createFlight(0, 0, 0, 0, (x, z) => -Math.max(0, z - 25) * .6, calm, 3); fly(f, 2.5); assert.ok(!f.landed && f.agl >= .39); fly(f, 20); assert.ok(!f.landed && f.agl > 10, 'off the edge and away'); }
+assert.deepEqual(R.clock(605), [10, 5]); { const w = R.windOf([0, 0], [300, 400]); assert.ok(Math.abs(Math.hypot(w.x, w.z) - R.WIND) < 1e-9 && w.x < 0 && w.z < 0); const face = R.facing(w); assert.ok(Math.sin(face) > 0 && Math.cos(face) > 0, 'facing the field, into the wind'); }
+// the site: on the summit over the town, the field lower and within an easy glide
+{ const S = R.SITES[R.HOME], d = Math.hypot((S.launch[0] - S.land[0]) * 110950, (S.launch[1] - S.land[1]) * 88900); assert.ok(d > 1200 && d < 2600, `${d.toFixed(0)} m to the field`); assert.ok(R.PRICE >= 80000 && R.PRICE <= 150000); const e = EAST.find(e => e[0] === 'para'); assert.ok(Math.abs(e[1] - S.launch[0]) < 1e-6 && Math.abs(e[2] - S.launch[1]) < 1e-6 && e[3] >= d + 2000); }
+
+// ---- the module: built, light, sold at the board, flown to the ground, and put away
+const [, lat, lon, , load] = EAST.find(e => e[0] === 'para'), w = await visit('para', load, lat, lon, {}), [bx, bz] = w.K.xz(lat, lon); w.go(bx + 20, bz + 20).set(2026, 12, 27, 13).run(8);
+assert.ok(w.mesh(), 'built'); const tri = [...w.shown].reduce((n, o) => n + (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3, 0), mb = [...w.shown].reduce((n, o) => n + Object.values(o.geometry.attributes).reduce((a, b) => a + b.array.byteLength, 0) + (o.geometry.index?.array.byteLength || 0), 0) / 1e6;
+assert.equal(w.shown.size, 1, 'one mesh'); assert.ok(tri <= 2500, `${tri} triangles`); assert.ok(mb <= .3, `${mb} MB`); if (process.env.SHOW) console.log(tri, mb.toFixed(3));
+const icons = () => w.offers().map(o => o.icon).join(''); w.go(w.P.spot.board.x + 1, w.P.spot.board.z); assert.ok(icons().includes('🪂') && icons().includes('🎫'), 'the board sells the flight');
+w.go(w.P.spot.go.x, w.P.spot.go.z); assert.ok(!w.offers().some(o => o.label.includes('이륙')), 'no take off without a flight paid'); w.P.takeOff(); assert.equal(w.P.flight, null, 'no flight without paying'); assert.ok(/신청하세요/.test(w.said.at(-1)));
+await w.P.pay(); assert.equal(w.won, 1e6 - R.PRICE); assert.ok(w.offers().some(o => o.label.includes('이륙'))); 
+const real = document.createElement, made = []; document.createElement = t => { const e = { style: {}, textContent: '', remove() { e.gone = true; } }; made.push(e); return e; };
+w.P.takeOff(); assert.ok(w.P.flight && w.G.st.seat, 'in the air'); const f = w.P.flight, sit = s => { for (let t = 0; t < s && w.G.st.seat; t += .05) { w.G.st.seat(.05); w.run(.05); } };
+sit(2); assert.ok(!f.landed && f.far > 8 && f.speed > 5, `flying: ${f.far.toFixed(0)} m`); // the ground of this test world is flat, so a flight here is short assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones'); assert.ok(made[0] && /\d/.test(made[0].textContent), 'the gauge shows numbers'); assert.ok(!w.offers().length, 'no prompts in the air');
+// a jump on the map during the flight: it lets go
+const far = w.pos.x + 800; w.G.st.pos.x = far; w.G.st.seat?.(.05); assert.equal(w.P.flight, null, 'let go'); assert.equal(w.G.st.pos.x, far); assert.equal(w.G.st.seat, null); assert.ok(made[0].gone, 'the gauge is taken away');
+// paid again: down to the ground
+w.go(w.P.spot.go.x, w.P.spot.go.z); await w.P.pay(); w.P.takeOff(); const g = w.P.flight; assert.ok(g); sit(1200); assert.ok(g.landed, `landed after ${g.t.toFixed(0)} s`); assert.equal(w.P.flight, null); assert.equal(w.G.st.seat, null); assert.ok(/날았습니다/.test(w.said.at(-1)), w.said.at(-1));
+w.set(2026, 12, 27, 20).run(1); w.go(w.P.spot.go.x, w.P.spot.go.z); await w.P.pay(); assert.ok(/지금은 비행하지 않습니다/.test(w.said.at(-1)), 'closed in the evening'); w.P.takeOff(); assert.equal(w.P.flight, null);
+w.go(w.pos.x + 9000, w.pos.z).run(1); assert.equal(w.shown.size, 0, 'put away'); assert.equal(w.G.streamer.collider.extra.length, 0); w.P.dispose(); document.createElement = real;
+console.log('visit-east-para ok:', tri, 'triangles');

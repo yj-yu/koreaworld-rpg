@@ -92,7 +92,8 @@ function faceThings(mesh,skins,eyes) {
   const p=mesh.position,front=(x,y)=>{
     let z=-9;
     for (let i=skins[1];i<skins[2];i+=3) {
-      const [a,b,c]=[0,1,2].map(k=>mesh.index[i+k]*3),d=(p[b+1]-p[c+1])*(p[a]-p[c])+(p[c]-p[b])*(p[a+1]-p[c+1]);
+      const a=mesh.index[i]*3,b=mesh.index[i+1]*3,c=mesh.index[i+2]*3;
+      const d=(p[b+1]-p[c+1])*(p[a]-p[c])+(p[c]-p[b])*(p[a+1]-p[c+1]);
       if (Math.abs(d)<1e-12) continue;
       const u=((p[b+1]-p[c+1])*(x-p[c])+(p[c]-p[b])*(y-p[c+1]))/d,v=((p[c+1]-p[a+1])*(x-p[c])+(p[a]-p[c])*(y-p[c+1]))/d;
       if (u>=-1e-6 && v>=-1e-6 && u+v<=1+1e-6) z=Math.max(z,u*p[a+2]+v*p[b+2]+(1-u-v)*p[c+2]);
@@ -148,14 +149,14 @@ function weld(list) {
   }
   return {position:Float32Array.from(o.position),normal:Float32Array.from(o.normal),colours:Float32Array.from(o.colours),index:Uint32Array.from(index)};
 }
-async function fineHead(look,parts) {
-  const {head,h}=await fitPerson(look,'crowd'),by=(...names)=>weld(head.filter(m=>names.includes(m.name))),out=[];
+function fineHead({head,h},parts) {
+  const by=(...names)=>weld(head.filter(m=>names.includes(m.name))),out=[];
   for (const [kind,m] of [['skin',by('skin','lips','waterline')],['eyes',by('eyes')],['brows',by('brows')]])
     if (m.index.length) out.push({...m,index:lighter(m,m.index,HEAD[kind]),kind:PAINT});
   if (h.kinds.hair) {
     const m=parts.shell(h.kinds.hair,...SHELL),bone=h.bones.find(b=>b.name==='Head'),ink=h.slots[h.kinds.hair.slot[0]].uHair;
-    const q=new THREE.Quaternion(...bone.bindQ).invert(),v=new THREE.Vector3(),n=m.position.length/3;
-    const turn=(from,move)=>{ const o=new Float32Array(n*3);for (let i=0;i<n;i++) { v.fromArray(from,i*3);if (move) v.sub(new THREE.Vector3(...bone.bindP));v.applyQuaternion(q).toArray(o,i*3); }return o; };
+    const q=new THREE.Quaternion(...bone.bindQ).invert(),origin=new THREE.Vector3(...bone.bindP),v=new THREE.Vector3(),n=m.position.length/3;
+    const turn=(from,move)=>{ const o=new Float32Array(n*3);for (let i=0;i<n;i++) { v.fromArray(from,i*3);if (move) v.sub(origin);v.applyQuaternion(q).toArray(o,i*3); }return o; };
     out.push({position:turn(m.position,true),normal:turn(m.normal),colours:Float32Array.from({length:n*3},(_,i)=>ink[i%3]*.75),index:m.index,kind:HAIR});
   }
   return out;
@@ -166,7 +167,10 @@ async function fineHead(look,parts) {
 // + second, and how much of the first. The poses are a table of its own.
 export async function fitPasser(arch,boneNames) {
   const {look,clips}=person(arch),{bank,parts,rigs}=await kit(),bodies=await rigs();
-  const {rig,scale,mesh,spans}=await parts.far(await parts.harvest(look),look.sex);
+  // Fit once. The detailed head already has the exact body, clothing
+  // and joint data that the street mesh needs.
+  const fitted=await fitPerson(look,'crowd'),fine=fineHead(fitted,parts);
+  const {rig,scale,mesh,spans}=await parts.far(fitted.h,look.sex);
   const n=mesh.position.length/3,size=scale*(look.scale||1),bones=bodies[rig].bones;
   const near=x=>x==='Body'?'Hips':x.startsWith('Toe.')?'Foot'+x.slice(3):x.startsWith('Skirt.')?'UpperLeg.'+x.at(-1):x;
   const joint=farNames(bank,bones.map(b=>b.name)).map(x=>boneNames.indexOf(near(x)));
@@ -196,12 +200,12 @@ export async function fitPasser(arch,boneNames) {
     kept.push(...t);
   }
   const all={position:[...mesh.position],normal:[...normal],colour:[...colour],pair:[...pair],share:[...share],classes:[...classes]};
-  const seat=bones.find(b=>b.name==='Head'),turn=new THREE.Quaternion(...seat.bindQ),v=new THREE.Vector3(),fine=await fineHead(look,parts);
+  const seat=bones.find(b=>b.name==='Head'),turn=new THREE.Quaternion(...seat.bindQ),origin=new THREE.Vector3(...seat.bindP),v=new THREE.Vector3();
   let eyes;
   fine.forEach((m,part)=>{
     const start=all.pair.length,box=new THREE.Box3();
     for (let i=0;i<m.position.length/3;i++) {
-      v.fromArray(m.position,i*3).divideScalar(scale).applyQuaternion(turn).add(new THREE.Vector3(...seat.bindP));
+      v.fromArray(m.position,i*3).divideScalar(scale).applyQuaternion(turn).add(origin);
       box.expandByPoint(v);
       all.position.push(...v.toArray());all.normal.push(...v.fromArray(m.normal,i*3).applyQuaternion(turn).normalize().toArray());
       all.colour.push(...m.colours.subarray(i*3,i*3+3));all.pair.push(head*257);all.share.push(1);all.classes.push(m.kind);

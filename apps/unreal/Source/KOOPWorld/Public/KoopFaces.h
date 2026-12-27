@@ -158,8 +158,11 @@ struct Expression
         }
         Openness=1-.92f*Blink;
         // Small saccades between glances, as in npc-geo.js.
-        Gaze=std::abs(F.Yaw)>.01f ? (F.Yaw>0 ? .45f : -.45f) :
-            (Fract(std::sin(std::floor(F.Time/(1.3f+Seed*1.7f))*7.13f+Seed*31)*4375)-.5f)*.4f;
+        // Ease through centre. A tiny change in the sign of the head
+        // angle must not move the pupils from one side to the other.
+        const float Idle=(Fract(std::sin(std::floor(F.Time/(1.3f+Seed*1.7f))*7.13f+Seed*31)*4375)-.5f)*.4f;
+        const float Focus=Close(F.Yaw,.32f);
+        Gaze=Idle*Focus+(F.Yaw>0 ? .45f : -.45f)*(1-Focus);
     }
     static U32 Group(U32 Joint)
     {

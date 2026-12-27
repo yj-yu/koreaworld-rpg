@@ -28,7 +28,11 @@ export function installDetail({budget,origin}) {
   const history=new WeakMap(), cells=new Map(), bins=[];
   const span=12, key=(x,z)=>x*1048576+z;
   let used=0, epoch=0,west,east,north,south,reachPad;
+  // One recent fall during player contact. Read it on the existing
+  // pedestrian pass, even though the fallen person has no traffic track.
+  let fallen=null,contact=null;
   function frame(npc,dt,sample,offset) {
+    fallen=contact=null;
     stats.ticks++;
     sampleEdge=sample;
     ownOffset=offset;
@@ -40,7 +44,14 @@ export function installDetail({budget,origin}) {
     east=south=-Infinity;
     let tracks=0,fastest=0;
     for (const group of [npc.active,npc.crowd]) for (const a of group||[]) {
-      if (!a || a.ab || a.sit || a.kdT>0 || !Number.isFinite(a.x+a.y+a.z)) continue;
+      if (!a || a.ab || a.sit || !Number.isFinite(a.x+a.y+a.z)) continue;
+      if (a.kdT>0) {
+        if (budget.level>=2 && a.shv?.fall && Number.isFinite(a.shv.t) && a.npc?.uuid && (!contact || a.shv.t<contact.t)) {
+          fallen=a;
+          contact=a.shv;
+        }
+        continue;
+      }
       let t=history.get(a);
       if (!t) history.set(a,t={});
       if (t.epoch===epoch) continue;
@@ -232,21 +243,128 @@ export function installDetail({budget,origin}) {
   // a neutral expression for a moment. Never accumulate changes on the
   // actor, and never redirect a turn, a greeting or a held conversation.
   const gestures=new WeakMap();
-  function react(actor,time,head,posture,smile) {
+  // Read only the partner already selected by the game. Keep all timing
+  // here, outside citizen records, and never sample the content of a line.
+  const exchanges=new WeakMap();
+  const reach2=budget.level===3 ? 24*24 : 12*12;
+  const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+  const pulse=(age,start,len)=>smooth(1-Math.abs((age-start)*2/len-1));
+  const occupied=a=>a.ab || a.kdT>0 || a.sit || a.wv>0 || a.gaitMode<0 || a.grT>0 ||
+    a.gesture && a.gesture!=='none' || a.wsPh || a.re || a._crossWalk || a.act;
+  function exchange(a,time,head,posture,smile,viewer,owner) {
+    const id=a.npc?.uuid;
+    const talking=a.talkT>0 && a.w;
+    const free=!(a.talkT>0) && !a.chat && !a.say && !a.shv;
+    const yielding=free && (a.ntX||0)**2+(a.ntZ||0)**2>.025;
+    const witness=free && !yielding && fallen && !fallen.ab && fallen.kdT>0 &&
+      fallen.shv===contact && !!fallen.npc?.uuid;
+    const peer=talking || (yielding && viewer) || (witness && fallen);
+    const other=talking && peer!==viewer;
+    let last=exchanges.get(a);
+    if (!peer && !last) return;
+    const dx=a.x-viewer.x,dz=a.z-viewer.z;
+    if (!id || id===owner || !(dx*dx+dz*dz<reach2) || Math.abs(a.y-viewer.y)>2 ||
+        occupied(a) || a.xg || a.gaitMode===2 || a.st?.peer || !Number.isFinite(a.yaw) ||
+        (other && (peer===a || !peer.npc?.uuid || peer.w!==a || !(peer.talkT>0) || occupied(peer)))) {
+      if (last) exchanges.delete(a);
+      return;
+    }
+    // Identities may change in place during a body switch. A new session,
+    // a time wrap or a gap in sampling must not replay a stranger's reply.
+    if (last && (last.id!==id || last.owner!==owner || time<last.at || time-last.at>1)) {
+      exchanges.delete(a);
+      if (!peer) return;
+      last=null;
+    }
+    let yaw=0,bend=0,joy=0;
+    if (peer) {
+      const x=peer.x-a.x,z=peer.z-a.z,d2=x*x+z*z;
+      const range=witness ? 3.5 : yielding ? 4 : 5;
+      if (!(d2>.04 && d2<range*range && Math.abs(peer.y-a.y)<(witness ? .85 : 1.35))) {
+        if (last) exchanges.delete(a);
+        return;
+      }
+      const angle=Math.atan2(x,z)-a.yaw,turn=Math.atan2(Math.sin(angle),Math.cos(angle));
+      if (Math.abs(turn)>(witness ? 1.4 : 1.9)) {
+        exchanges.delete(a);
+        return;
+      }
+      const key=peer===viewer ? null : peer.npc.uuid;
+      const role=witness ? (peer.shv.held ? 'help' : 'fall') : yielding ? 'pass' : a.say ? 'speak' : 'listen';
+      if (!last || last.peer!==key) {
+        last={id,owner,peer:key,start:time,at:time,yaw:0,bend:0,joy:0};
+        exchanges.set(a,last);
+      }
+      if (last.role!==role) { last.role=role; last.start=time; last.reply=-Infinity; }
+      const age=time-last.start, seed=(a.hs0>>>0)%13/13;
+      // A short look at a passer they actually make room for. In a
+      // conversation look aside briefly to think, then meet the other
+      // person's eyes again. Timing and amplitudes are estimates.
+      const target=Math.max(-.87,Math.min(.87,turn));
+      if (witness) {
+        // Only the actual helping hand releases the concerned look.
+        // Use contact time so arriving late never replays the fall.
+        const helped=role==='help';
+        const k=helped ? pulse(age,0,.95) : pulse(peer.shv.t,.07+seed*.22,2.3);
+        yaw=(target-head)*(helped ? .42 : .8)*k;
+        bend=(helped ? .035 : .085)*k;
+        if (!helped) joy=-.32*k;
+      } else if (yielding) {
+        const k=pulse(age,.04,1.15);
+        yaw=(target-head)*.66*k;
+        bend=-.036*k;
+      } else {
+        const speaking=role==='speak';
+        const beat=pulse(age,speaking ? .08 : .42+seed*.25,speaking ? .54 : .72);
+        const glance=pulse(age,1.1+seed*.6,.85);
+        yaw=(target-head)*(speaking ? .32 : .48)+(seed<.5?-1:1)*glance*(speaking ? .18 : .065);
+        bend=(speaking ? .029 : .055)*beat;
+        // A listener can return a smile or a laugh, never force one
+        // during an argument. The speaker sees a quieter response.
+        const laughing=other && peer.lauW>.05;
+        if (laughing && !last.laughing) last.reply=time;
+        last.laughing=laughing;
+        const reply=pulse(time-last.reply,.18+seed*.16,1.1);
+        const friendly=other && (peer.mo>0 || peer.nodWeight>.05);
+        if (smile>=0 && !(other && peer.mo<0)) joy=Math.max((friendly ? .18 : .08)*beat,.28*reply);
+      }
+    } else last.role=null;
+    const follow=1-Math.exp(-(time-last.at)*(peer?10:6));
+    last.at=time;
+    last.yaw+=(yaw-last.yaw)*follow;
+    last.bend+=(bend-last.bend)*follow;
+    last.joy+=(joy-last.joy)*follow;
+    if (!peer && Math.abs(last.yaw)+Math.abs(last.bend)+Math.abs(last.joy)<.002) {
+      exchanges.delete(a);
+      return;
+    }
+    // Apply the small lean in radians. Posture has separate encodings
+    // for bending forward and back. Preserve authored nods and laughter.
+    if (a.nodWeight>0 || a.lauW>0 || Math.abs(head)>.95 || Math.abs(smile)>=.65) return;
+    const lean=posture<.5?-posture*.14:(posture-.5)*.44;
+    const tilt=lean+last.bend;
+    const q=last.bend===0?posture:tilt<0?Math.min(.49,-tilt/.14):Math.min(.99,.5+tilt/.44);
+    return [head+last.yaw*(1-Math.abs(head)/.95),q,smile+last.joy*(1-Math.abs(smile)/.65)];
+  }
+  function react(actor,time,head,posture,smile,viewer,owner) {
     const id=actor.npc?.uuid,row=minds.get(id);
+    const t=history.get(actor);
+    const alert=t?.epoch===epoch && t.id===id && (Math.abs(t.look)>.006 || t.cross>0);
+    if (budget.level>=2 && viewer && Number.isFinite(time) && !alert) {
+      const answer=exchange(actor,time,head,posture,smile,viewer,owner);
+      if (answer) { gestures.delete(actor); return answer; }
+    } else exchanges.delete(actor);
     if (!Number.isFinite(time) || actor.ab || actor.kdT>0 || actor.sit ||
         actor.wv>0 || actor.say || actor.chat || actor.nodWeight>0 || actor.gaitMode<0 ||
         Math.abs(smile)>=.65 || Math.abs(head)>.32) {
       gestures.delete(actor);
       return;
     }
-    const t=history.get(actor);
-    if (t?.epoch===epoch && t.id===id && Math.abs(t.look)>.006 && !t.cross &&
-        !actor.gesture && !actor.wsPh && !actor.st?.peer) {
+    if (alert && !t.cross && !occupied(actor) && !actor.xg && !actor.st?.peer) {
       const weight=(1-Math.abs(head)/.32)*(1-Math.abs(smile)/.65);
       return [head+t.look*weight,posture,smile];
     }
-    if (!row) { gestures.delete(actor); return; }
+    if (!row || occupied(actor) || actor.talkT>0 || actor.lauW>0) { gestures.delete(actor); return; }
     let ref=gestures.get(actor);
     if (!ref || ref.id!==id || ref.cue!==row.cue || time<ref.start) {
       ref={id,cue:row.cue,start:time};
@@ -254,8 +372,7 @@ export function installDetail({budget,origin}) {
     }
     const age=time-ref.start;
     if (age>=3.6) return;
-    const fade=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-    const weight=fade(age/.5)*fade((3.6-age)/1.4);
+    const weight=smooth(age/.5)*smooth((3.6-age)/1.4);
     const q=posture;
     let yaw=0,bend=0,expression=0;
     switch(row.cue) {
