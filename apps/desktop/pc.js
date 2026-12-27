@@ -57,6 +57,23 @@ function reset() {
   $('transcript').replaceChildren($('hint'));
   line = null;
 }
+function historyGraph(s) {
+  const samples = s.samples;
+  show('history', samples?.length);
+  if (!samples?.length) return;
+  const graph = $('graph'), ctx = graph.getContext('2d');
+  const max = Math.max(60, ...samples);
+  set('trend', text('최근 ' + samples.length + '초', 'Last ' + samples.length + ' s'));
+  set('cpu', 'CPU   ' + Number(s.work).toFixed(1) + ' ms');
+  ctx.clearRect(0, 0, 600, 90);
+  ctx.fillStyle = '#405674';
+  ctx.fillRect(0, 89 - 88 * 45 / max, 600, 2);
+  samples.forEach((value, i) => {
+    const h = Math.max(2, value / max * 88);
+    ctx.fillStyle = value >= 45 ? '#75b2ff' : '#ffb688';
+    ctx.fillRect(2 + (30 - samples.length + i) * 20, 90 - h, 16, h);
+  });
+}
 function render({ enabled, scene:s, ai:a }) {
   if (!lang) {
     label();
@@ -72,6 +89,7 @@ function render({ enabled, scene:s, ai:a }) {
   set('quality', s.quality ? ko && presets[s.quality] || s.quality[0].toUpperCase() + s.quality.slice(1) : '-');
   set('scale', s.scale ? s.scale + '%' : '-');
   set('gpu', s.gpu || ''); show('gpu', !!s.gpu);
+  historyGraph(s);
   set('disk', gb(a.free) + text(' 사용 가능', ' free'));
   const m = a.list.find(item => item.id === $('model').value);
   const ready = a.engine && m.installed && a.supported;
@@ -94,11 +112,18 @@ function render({ enabled, scene:s, ai:a }) {
   else if (!ready) message(m.partial ? gb(m.partial) + text(' 받음', ' downloaded') :
     text('필요 공간 ', 'Allow ') + gb((m.installed ? 0 : m.size) + (a.engine ? 0 : 120000000)));
   else message('');
-  if (!speaking && (s.actor || '') !== actor) { actor = s.actor || ''; reset(); }
+  if (!speaking && (s.actor || '') !== actor) {
+    // If the player walked away while a response was streaming, leave
+    // that reply visible until the next question. Never reuse it with
+    // another character.
+    if (s.actor || !line) reset();
+    actor = s.actor || '';
+  }
   if (!speaking) {
     set('who', s.name ? text(s.name, 'Resident (' + s.name + ')') : text('여행 안내자', 'Travel guide'));
     set('hint', s.name ? text('이 시민에게 궁금한 것을 물어보세요.', 'Ask this resident a question.') :
-      text('시민 대화 중에 F8을 열면 그 시민과 이야기할 수 있습니다.', 'Open F8 during a conversation to talk to that resident.'));
+      line?.dataset.resident ? text('이전 시민과의 대화입니다. 다음 질문은 안내자가 받습니다.', 'This was your last conversation. The guide will take the next question.') :
+        text('시민 대화 중에 F8을 열면 그 시민과 이야기할 수 있습니다.', 'Open F8 during a conversation to talk to that resident.'));
   }
   show('send', !speaking); show('cancel', speaking);
   $('reset').disabled = $('input').disabled = $('send').disabled = locked;
@@ -152,14 +177,21 @@ $('chat').onsubmit = async e => {
   e.preventDefault();
   const value = $('input').value.trim();
   if (!value || speaking) return;
+  if (!actor && line?.dataset.resident) reset();
   speaking = true;
   $('input').value = ''; render(state);
   append('user', value);
   line = append('reply', text('생각 중입니다. 게임을 계속하셔도 됩니다.', 'Thinking. You can keep playing.'));
   const reply = await perform('chat', $('model').value, value);
-  if (line) line.textContent = reply?.text || text('대화가 중단되었습니다.', 'Chat stopped.');
+  if (line) {
+    line.textContent = reply?.text || text('대화가 중단되었습니다.', 'Chat stopped.');
+    if (reply?.actor) line.dataset.resident = '1';
+  }
   speaking = false; await refresh();
   $('input').focus();
 };
 refresh();
+addEventListener('keydown', event => {
+  if (!event.isComposing && (event.key === 'Escape' || event.key === 'F8')) window.close();
+});
 setInterval(() => { if (!document.hidden) refresh(); }, 1500);

@@ -156,6 +156,7 @@ g.env.quality = 'low';
 budget(12);
 assert.equal(streamer.circle, base);
 assert.equal(g.desktopView.reason, 'preset');
+assert.equal(g.desktopView.samples.length, 30);
 assert.ok(!Object.hasOwn(b, 'detailWithin'));
 console.log('[PASS] PC reach and fine parts respect memory, uploads, other renderers and frame budget');
 console.log('[PASS] Desktop frame recovery, CPU and GPU limits, fixed near shadow through a 360 degree orbit');

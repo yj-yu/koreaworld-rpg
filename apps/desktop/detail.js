@@ -2,7 +2,7 @@
 // and existing building detail ranges. Never write to a player record.
 function desktopDetail(page, enabled, enoughMemory) {
   let current, extended, stable = 0, next = 0, wait = 30, fine = new Map();
-  const info = { enabled, active:false, reason:'waiting', fps:0 };
+  const info = { enabled, active:false, reason:'waiting', fps:0, samples:[] };
   function release() {
     if (extended && current?.circle === extended) current.setReach(null);
     extended = null;
@@ -22,6 +22,8 @@ function desktopDetail(page, enabled, enoughMemory) {
   function update(g, fps, work) {
     const r = g.renderer, s = g.streamer, now = page.performance.now();
     info.fps = Math.round(fps || 0);
+    if (info.samples.length >= 30) info.samples.shift();
+    info.samples.push(info.fps);
     g.desktopView = info;
     const limited = !enoughMemory || page.__koopLean || page.__koopLeaner || page.__koopLite || g.mobile?.lowSpecActive;
     const state = !info.enabled ? 'off' : limited ? 'memory' : r.ownsPace ? 'webgpu' :

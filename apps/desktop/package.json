@@ -40,7 +40,12 @@
       "ui/**",
       "preload.js",
       "offline.html",
-      "build/icon.png"
+      "build/icon.png",
+      {
+        "from": "../../tools/pc/world",
+        "to": "world",
+        "filter": ["mind-scene.mjs"]
+      }
     ],
     "directories": {
       "output": "release",

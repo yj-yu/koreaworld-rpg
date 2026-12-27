@@ -16,7 +16,7 @@ function size(n) { const bytes = uint(n); bytes[0] = 1; return bytes; }
 
 function webmWriter(out) {
   let written = 0, base, durationAt, carry, clusterAt, start, clock = 0, last = 0;
-  let skip = 0, indexing = false;
+  let skip = 0, indexing = false, prefix;
   const cues = [];
   function reserve(bytes) {
     const offset = bytes.indexOf(segment);
@@ -76,14 +76,22 @@ function webmWriter(out) {
     if (i < bytes.length) carry = Buffer.from(bytes.subarray(i));
     skip = Math.max(0, i - bytes.length);
   }
-  async function write(data) {
-    const bytes = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  async function write(data, final = false) {
+    let bytes = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+    if (prefix) { bytes = Buffer.concat([prefix, bytes]); prefix = null; }
+    // MediaRecorder can emit its magic number and tracks as several
+    // short blobs while a slow first video frame is being encoded.
+    if (!written && !final && bytes.length < 4096 && !bytes.includes(cluster)) {
+      prefix = Buffer.from(bytes);
+      return;
+    }
     const chunk = written ? bytes : reserve(bytes);
     if (indexing) scan(chunk);
     await out.writeFile(chunk);
     written += chunk.length;
   }
   async function finish(ms) {
+    if (prefix) await write(Buffer.alloc(0), true);
     if (!base) return;
     const duration = hex('4489880000000000000000');
     const length = indexing && last > 0 ? last : ms;

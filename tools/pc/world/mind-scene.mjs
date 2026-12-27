@@ -1,8 +1,10 @@
 // Values crossing this boundary are chosen explicitly. Names, chat,
 // account data, wallet and coordinates never go to an inference engine.
 // This function can also run in an isolated Playwright page.
-export function sense(limit,calendar=globalThis.__koopDetail?.calendar) {
-  const g=globalThis.__game, s=globalThis.__seoulsim;
+// Desktop dialogue supplies a view of just the resident in the current
+// conversation. The full street observer keeps its original defaults.
+export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
+                      g=globalThis.__game,s=globalThis.__seoulsim) {
   if (!g?.npc || !g.st?.pos || !Number.isSafeInteger(limit) || limit<1) return null;
   const me=g.residentBody?.person?.uuid ?? g.npc.life?.n?.uuid;
   const visible=new Map(), p=g.st.pos;

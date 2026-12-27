@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { download, localAi } from '../apps/desktop/local-ai.js';
+import { sense } from '../tools/pc/world/mind-scene.mjs';
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'koop-local-ai-'));
 const file = path.join(dir, 'model.gguf'), part = file + '.part';
@@ -14,6 +15,17 @@ const ok = new AbortController().signal;
 const get = (fetcher, signal = ok) => download(fetcher, file, spec, signal, n => progress.push(n));
 const response = (body, range) => new Response(body, range ? { status:206, headers:{'content-range':range} } : {});
 const exists = name => fs.stat(name).then(() => true, () => false);
+// The desktop reads only the citizen in front of the player. Their actual
+// plan and needs stay in the game, as they do in the paired PC observer.
+const actor = { x:0, y:0, z:1, npc:{ uuid:'local', displayName:'private', plan:[[0,24,'work_focus']] } };
+const local = { st:{pos:{x:0,y:0,z:0}}, npc:{ active:[actor] }, hour:11.9 };
+const calendar = { planAt:(_, h) => [0, 24, h < 12 ? 'work_focus' : 'lunch_local'], isMealActivity:a => a === 'lunch_local' };
+const sample = sense(1, calendar, local, null);
+assert.equal(sample.people[0].cue, 'meal');
+assert.deepEqual(sample.encounters, []);
+assert.ok(!JSON.stringify(sample).includes('private'));
+actor.z = 200;
+assert.deepEqual(sense(1, calendar, local, null).people, []);
 try {
   const ai = localAi(dir, () => assert.fail('unexpected network access'));
   await ai.run('install', '../file');

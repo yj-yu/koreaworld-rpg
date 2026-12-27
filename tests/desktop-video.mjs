@@ -12,7 +12,7 @@ const next = hex('a385 81 0012 00 40');
 const frames = Buffer.concat([cluster, hex('e78100'), video, sound, next, cluster, hex('e78207d0'), sound, video, next]);
 const data = Buffer.concat([header, frames]);
 const base = data.indexOf(hex('18538067')) + 12;
-async function record(movie, step) {
+async function record(movie, step, first = header.length + 12) {
   let bytes = Buffer.alloc(0);
   const writer = webmWriter({
     async writeFile(b) { bytes = Buffer.concat([bytes, b]); },
@@ -21,8 +21,8 @@ async function record(movie, step) {
       b.copy(bytes, pos, start, start + size);
     },
   });
-  await writer.write(movie.subarray(0, header.length + 12));
-  for (let i = header.length + 12; i < movie.length; i += step) await writer.write(movie.subarray(i, i + step));
+  await writer.write(movie.subarray(0, first));
+  for (let i = first; i < movie.length; i += step) await writer.write(movie.subarray(i, i + step));
   const live = Buffer.from(bytes);
   await writer.finish(8000);
   return { live, bytes };
@@ -48,6 +48,7 @@ for (const i of [0, 1]) {
   assert.ok(bytes.subarray(block, block + video.length).equals(video));
 }
 for (const step of [3, 7, 12, 23, data.length]) assert.ok((await record(data, step)).bytes.equals(bytes));
+for (const first of [1, header.length, header.length + 11]) assert.ok((await record(data, 1, first)).bytes.equals(bytes));
 const other = Buffer.from('unrecognized movie layout'.repeat(7));
 assert.ok((await record(other, 6)).bytes.equals(other));
 console.log('[PASS] Game capture preserves frames, indexes only video keyframes and handles split writes');

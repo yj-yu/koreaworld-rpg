@@ -1,7 +1,7 @@
 // This window and its bridge are installed files. A page served by the
 // game can supply scene descriptions, never install or start a model.
 const { app, BrowserWindow, ipcMain } = require('electron');
-const { readFileSync } = require('node:fs');
+const { existsSync, readFileSync } = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
@@ -9,10 +9,12 @@ const { pathToFileURL } = require('node:url');
 const { localAi } = require('./local-ai.js');
 const file = path.join(__dirname, 'pc.html');
 const url = pathToFileURL(file).href;
+const shared = path.join(__dirname, 'world', 'mind-scene.mjs');
+const { sense } = require(existsSync(shared) ? shared : '../../tools/pc/world/mind-scene.mjs');
 
 // Runs in the unprivileged game page. Do not read player identity, chat
 // logs, coordinates or saves. NPC text is additional, with no game effects.
-async function scene(prompt) {
+async function scene(observe) {
   const g = window.__game, r = g?.renderer, pos = g?.st?.pos;
   if (!g || !r) return {};
   const area = pos && g.areaAt?.(pos.x, pos.z);
@@ -25,12 +27,27 @@ async function scene(prompt) {
   const weather = String(g.weather?.mode || 'clear').slice(0, 20);
   const result = { gpu:String(r.gpuName || '').slice(0, 128), quality:String(g.env?.quality || '').slice(0, 24),
     scale:Math.round((r.viewScale || 1) * 100), fps:g.desktopView?.fps, reason:g.desktopView?.reason,
+    work:Math.round((g.workMs || 0) * 10) / 10, samples:g.desktopView?.samples?.slice(-30),
     actor:person ? String(id).slice(0, 64) : '', name, region, hour, weather };
-  if (prompt && person) {
-    const { buildCitizenPrompt } = await import(new URL('llm/npc-llm.js', location.href).href);
+  if (observe && person) {
+    const load = name => import(new URL(name, location.href).href);
+    const { buildCitizenPrompt } = await load('llm/npc-llm.js');
     const occupation = npc.occ?.(person) || person.occupation;
     result.prompt = buildCitizenPrompt({ name, region, hour, weather, age:person.age, occupation,
       register:npc.aff?.(id) >= .6 && person.age >= 19 ? 'banmal' : 'haeyo' }).slice(0, 512);
+    const nearby = npc.active?.find(a => a.npc?.uuid === id) || npc.crowd?.find(a => a.npc?.uuid === id);
+    if (nearby && pos) try {
+      // Ask the existing PC observer for a single cue, never the resident's
+      // itinerary, address or contacts. A missing calendar on an old game
+      // build still leaves the original dialogue available.
+      const calendar = {};
+      if (person.plan?.length) {
+        const parts = await Promise.all(['daily-life','core','npc-story','work-day'].map(n => load('npc/' + n + '.js')));
+        Object.assign(calendar, ...parts);
+      }
+      const row = observe(1, calendar, { npc:{ active:[nearby] }, st:{pos}, hour:h ?? hour }, null)?.people[0];
+      if (row) result.cue = row.waiting ? 'wait' : row.cue || row.activity;
+    } catch {}
   }
   return result;
 }
@@ -48,7 +65,7 @@ function desktopPanel(game, isGame, ko) {
   async function readScene(prompt = false) {
     const wc = page();
     if (!wc) return {};
-    return wc.executeJavaScript('(' + scene + ')(' + prompt + ')').catch(() => ({}));
+    return wc.executeJavaScript('(' + scene + ')(' + (prompt ? sense : 'null') + ')').catch(() => ({}));
   }
   function clear() {
     actor = undefined;
@@ -68,8 +85,21 @@ function desktopPanel(game, isGame, ko) {
       const system = s.prompt || (ko ? '한국을 여행하는 KO-OP 게임의 안내자입니다. 모르는 장소나 게임 규칙은 추측하지 마세요.' :
         'You are the in-game travel guide for KO-OP in Korea. Do not invent places or game rules.') +
         (s.region ? ' ' + s.region + ', ' + s.hour + 'h, ' + s.weather : '');
+      const thoughts = {
+        meal:'곧 식사할 시간입니다.', shift:'곧 일을 시작합니다.', class:'곧 수업이 있습니다.', leave:'곧 이동할 예정입니다.',
+        rest:'곧 집에서 쉴 예정입니다.', hungry:'조금 배가 고픕니다.', tired:'지금 피곤합니다.', talk:'누군가와 이야기하고 싶습니다.',
+        break:'잠깐 쉬고 싶습니다.', wait:'길을 건너려고 기다립니다.', home:'집에서 쉽니다.', transit:'지금 이동 중입니다.',
+        work:'지금 근무 중입니다.', school:'공부 중입니다.',
+      };
+      const cues = ko ? thoughts : {
+        meal:'A meal is coming up.', shift:'Your shift is about to start.', class:'Class starts soon.', leave:'You need to leave soon.',
+        rest:'You will rest at home soon.', hungry:'You feel hungry.', tired:'You feel tired.', talk:'You want company.',
+        break:'You could use a break.', wait:'You are waiting to cross.', home:'You are resting at home.', transit:'You are in transit.',
+        work:'You are at work.', school:'You are studying.',
+      };
+      const cue = Object.hasOwn(cues, s.cue) ? ' ' + cues[s.cue] : '';
       const user = { role:'user', content:input.trim() };
-      const messages = [{ role:'system', content:system + (ko ? ' 한국어 한두 문장으로 짧게 대답하세요.' : ' Answer only in English in one or two short sentences.') },
+      const messages = [{ role:'system', content:system + cue + (ko ? ' 한국어 한두 문장으로 짧게 대답하세요.' : ' Answer only in English in one or two short sentences.') },
         ...history, user];
       const text = await ai.run('chat', id, messages, line => {
         if (serial === ticket && !sender.isDestroyed()) sender.send('koop:words', line);
