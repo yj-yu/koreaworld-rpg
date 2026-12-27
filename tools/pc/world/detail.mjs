@@ -511,6 +511,10 @@ export function installDetail({budget,origin,early}) {
       return row.action?.[+!!english];
     if (/^(?:(?:아까\s*|방금\s*)?무슨\s*일(?:이)?\s*(?:있었(?:어|어요|나요)|났(?:어|어요|나요)|이에요)|what happened(?: here| earlier)?)[?？!. ]*$/i.test(question))
       return row.report?.[+!!english];
+    if (/^(?:(?:경찰(?:차)?|순찰차)(?:은|는|가|이)?\s*(?:왔|도착했)(?:어|어요|나요)|did (?:(?:the )?police|(?:the|a) patrol car) (?:arrive|come))[?？!. ]*$/i.test(question))
+      return row.police?.[+!!english];
+    if (/^(?:구급차(?:는|가)?\s*(?:왔|도착했)(?:어|어요|나요)|did (?:an|the) ambulance (?:arrive|come))[?？!. ]*$/i.test(question))
+      return row.ambulance?.[+!!english];
     if (/^(?:(?:누가\s*)?신고했(?:어|어요|나요)|(?:who (?:called|reported)|did anyone (?:call|report))(?: it| for help)?)[?？!. ]*$/i.test(question))
       return row.call?.[+!!english];
     if (/^(?:(?:누가\s*)?도와줬(?:어|어요|나요)|who helped|did anyone help)[?？!. ]*$/i.test(question))

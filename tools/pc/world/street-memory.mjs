@@ -64,6 +64,12 @@ export function streetMemory(config,city,engine) {
     duck:['저도 모르게 몸을 숙였어요.','I ducked without thinking.'],
     away:['놀라서 자리를 피했어요.','I got a fright and moved away.']
   };
+  const reported={
+    112:['제가 112에 신고했어요.','I called 112 to report it.'],
+    119:['제가 119에 신고했어요.','I called 119 to report it.']
+  };
+  const patrol=['현장에 순찰차가 서 있는 걸 봤어요.','I saw a patrol car stopped at the scene.'];
+  const medical=['사고 현장에 구급차가 와 있는 걸 봤어요.','I saw an ambulance at the scene.'];
   const otherHelp=['옆에 있던 분이 몸을 낮추고 다친 사람을 살피는 걸 봤어요.','I saw someone kneel down to check on the injured person.'];
   const otherCall=['근처에서 한 분이 전화하는 걸 봤어요. 어디로 걸었는지는 모르겠어요.','I saw someone on the phone nearby. I don’t know who they called.'];
   const isActor=id=>typeof id==='string' && id.length>0 && id.length<=160 && !(id in Object.prototype);
@@ -86,12 +92,15 @@ export function streetMemory(config,city,engine) {
     // same account. Repeated samples cannot make an old event fresh again.
     const prior=same?old.role:'';
     const role=prior==='help' || prior==='call'?prior:Object.hasOwn(actions,event.role)?event.role:prior;
-    const call=role==='call'?actions.call:event.sawCall===true?otherCall:same?old.call:undefined;
+    const own=event.role==='call' && (event.reported===112 || event.reported===119) ? reported[event.reported] : same && old.own;
+    const call=own || (role==='call'?actions.call:event.sawCall===true?otherCall:same?old.call:undefined);
+    const police=event.sawPolice===true?patrol:same?old.police:undefined;
+    const ambulance=event.sawAmbulance===true?medical:same?old.ambulance:undefined;
     const help=role==='help'?actions.help:event.sawHelp===true?otherHelp:same?old.help:undefined;
-    if (same && role===prior && call===old.call && help===old.help) return false;
+    if (same && role===prior && call===old.call && help===old.help && police===old.police && ambulance===old.ambulance) return false;
     const lines=events[event.kind].map((line,i)=>role?line+' '+actions[role][i]:line);
     if (!same) record.before=old;
-    record[earlier?'before':'event']={serial:event.event,kind:event.kind,at:same?old.at:tick,role,lines,call,help};
+    record[earlier?'before':'event']={serial:event.event,kind:event.kind,at:same?old.at:tick,role,lines,call,help,own,police,ambulance};
     if (!same) {
       city?.observe(id,tick,lines[0],'obs',[],7);
       memories++;
@@ -180,7 +189,8 @@ export function streetMemory(config,city,engine) {
       // A model can suggest inner thoughts. It never writes dialogue,
       // awards, scheduled actions, identity, or a persisted preference.
       result.push({...m,id,thought,en,line,cue,
-        ...(report && {report,action:actions[r.event.role],call:r.event.call,help:r.event.help}),
+        ...(report && {report,action:actions[r.event.role],call:r.event.call,help:r.event.help,
+          police:r.event.police,ambulance:r.event.ambulance}),
         ...(before && {before:{report:before.lines,call:before.call,help:before.help}}),
         ...(met && {meeting:meetingsByRole[met]})});
     }

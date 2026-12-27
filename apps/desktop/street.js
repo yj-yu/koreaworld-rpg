@@ -7,6 +7,9 @@ const root = existsSync(path.join(__dirname, 'world', 'detail.mjs')) ?
 const { profile, installDetail } = require(path.join(root, 'detail.mjs'));
 const { sense, showMinds } = require(path.join(root, 'mind-scene.mjs'));
 const { streetMemory, mindBudget } = require(path.join(root, 'street-memory.mjs'));
+const patrolPath = path.join(__dirname, 'world', 'road-patrol.js');
+const { createRoadPatrol } = require(existsSync(patrolPath) ? patrolPath : '../../public/traffic-ext/road-patrol.js');
+const { sceneLights } = require('./scene-lights.js');
 const { captureLoad } = require('./capture.js');
 
 function workerMain(memory, limits) {
@@ -19,6 +22,41 @@ function workerMain(memory, limits) {
   };
 }
 
+// Installed copies may open an earlier web pack. Join its dispatcher once,
+// only at a collision and only while the same incidents service still owns
+// the crew. When the web pack supplies this rule there are no extra imports.
+function roadBridge(page, make, read = href => import(href)) {
+  let owner, added, remove, pending, retry = 0, closed = false;
+  function reset() {
+    pending = null; remove?.(); added?.dispose();
+    owner = added = remove = null; retry = 0;
+  }
+  page.addEventListener('pagehide', () => { closed = true; reset(); }, { once:true });
+  return async function update(g) {
+    const d = g.traffic?.dispatch, incidents = page.__koopIncidents, events = page.__koopStreetEvents;
+    if (owner && owner !== d) reset();
+    if (closed || page.__koopApp !== 'desktop' || page.__game !== g || !d?.open || !d.add ||
+        !incidents?.crew || !incidents.jobs || !incidents.stats || !d.services?.includes(incidents) ||
+        d.roadside || incidents.roadside || pending || !events?.any || page.performance.now() < retry) return;
+    const relevant = () => events.live().some(e => (e.kind === 'crash' || e.kind === 'hit') &&
+      Math.hypot(e.x - g.st.pos.x, e.z - g.st.pos.z) < 150);
+    if (!g.st?.pos || !relevant()) return;
+    owner = d;
+    const load = pending = {};
+    try {
+      const [people, kit] = await Promise.all(['npc/citizen-double.js','traffic-ext/tow-kit.js']
+        .map(file => read(new URL(file, page.location.href).href)));
+      if (closed || pending !== load || page.__game !== g || page.__koopIncidents !== incidents ||
+          d !== g.traffic?.dispatch || !d.services.includes(incidents) || d.roadside || incidents.roadside ||
+          !relevant() || typeof people.officerWear !== 'function' || typeof kit.createProps !== 'function') return;
+      added = d.open(c => make(c, incidents, { officerWear:people.officerWear, createProps:kit.createProps }));
+      remove = d.add(added);
+    } catch {
+      if (pending === load) { reset(); retry = page.performance.now() + 5000; }
+    } finally { if (pending === load) pending = null; }
+  };
+}
+
 // Keep the public game's population, fleet, services and navigation slice.
 // A fixed prediction horizon must not fluctuate with rendering or recording.
 function streetScript(enough, hardware = profile()) {
@@ -28,18 +66,46 @@ function streetScript(enough, hardware = profile()) {
   const budget = { ...profile('shared'), level:tier.level, name:tier.name, horizon:enough ? tier.horizon : 0 };
   const worker = '(' + workerMain + ')(' + streetMemory + ',' + JSON.stringify(limits) + ')';
   return '(' + desktopStreet + ')(window,' + [installDetail, sense, showMinds, captureLoad,
-    JSON.stringify(budget), JSON.stringify(worker), JSON.stringify(counts)].join(',') + ')';
+    JSON.stringify(budget), JSON.stringify(worker), JSON.stringify(counts), roadBridge, createRoadPatrol, sceneLights].join(',') + ')';
 }
 
-function desktopStreet(page, install, observe, present, load, budget, source, counts) {
+function desktopStreet(page, install, observe, present, load, budget, source, counts, bridge, patrol, lighting) {
   const early = page.__koopDetail;
   if (page !== page.top || early && !early.desktopPending) return;
   install({ budget:Object.freeze(budget), early });
   const layer = page.__koopDetail;
   if (!layer) return;
+  const roads = bridge?.(page, patrol);
   const view = { horizon:budget.horizon, limit:0, samples:0, people:0, status:'idle' };
   let worker, pending, generation = 0, failed = false, calendar = false, recording = false;
   let next = 0, stable = 0, previous, partner, owner;
+  // The scene owns the GPU buffers. No independent animation loop and no
+  // effect on call eligibility or driving at any graphics setting.
+  const reduced = page.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let ownerDispatch, lights, removeLights, headroom = false;
+  function allow(g) {
+    return headroom && !closed && page.__game === g && page.__koopApp === 'desktop' &&
+      g.desktopView?.active && !g.st.metro && g.st.mode !== 'fly' && !g.interact?.inside &&
+      !g.st.home?.active && !page.__loopHook && !page.document.hidden && !recording && !reduced?.matches;
+  }
+  function detach() {
+    removeLights?.(); lights?.dispose();
+    ownerDispatch = lights = removeLights = null;
+  }
+  function shine(g) {
+    const d = g.traffic?.dispatch;
+    if (ownerDispatch && ownerDispatch !== d) detach();
+    const pressure = g.desktopView?.active && load(page);
+    headroom = pressure === 'fast' || pressure === 'normal';
+    if (!lighting || !allow(g)) { lights?.release(); return; }
+    if (lights || !d?.add || !d.open) return;
+    const layer = d.open(c => c.THREE?.InstancedBufferAttribute && c.scene && c.agents &&
+      lighting(c,allow,Math.min(4,budget.level+1)));
+    if (layer) {
+      ownerDispatch = d; lights = layer; removeLights = d.add(layer);
+      g.desktopView.emergency = layer.info;
+    }
+  }
   // The game has already fetched the character and car packs at the
   // title. On PCs with memory to spare, use its own memoized traffic
   // task while the player chooses a start. Never wait for it on input,
@@ -73,6 +139,7 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     finally { preparing = false; }
   }
   function pause() {
+    headroom = false; lights?.release();
     if (view.people) present([]);
     view.people = view.limit = stable = next = 0;
     view.status = failed ? 'offline' : 'idle';
@@ -169,10 +236,14 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     pending = { at:now, generation, npc, owner:who, mode:g.st.mode, frame:g.worldFrames, x, y, z };
     worker.postMessage(scene);
   }
-  page.addEventListener('koop:recording-on', () => { recording = true; stable = 0; });
+  page.addEventListener('koop:recording-on', () => { recording = true; stable = 0; lights?.release(); });
   page.addEventListener('koop:recording-off', () => { recording = false; });
-  page.addEventListener('pagehide', () => { closed = requested = true; close(); }, { once:true });
-  return { prepare, pause, update(g) { try { sample(g); } catch { stop('sample'); } } };
+  page.addEventListener('pagehide', () => { closed = requested = true; detach(); close(); }, { once:true });
+  return { prepare, pause, update(g) {
+    roads?.(g).catch(() => {});
+    try { sample(g); } catch { stop('sample'); }
+    try { shine(g); } catch { detach(); }
+  } };
 }
 
-module.exports = { streetScript, desktopStreet, sense };
+module.exports = { streetScript, desktopStreet, sense, roadBridge };

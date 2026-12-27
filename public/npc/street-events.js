@@ -30,7 +30,8 @@ export function createStreetEvents(clock = () => performance.now() / 1000) {
   function post(kind, x, z, { y = 0, power = 1, vx = 0, vz = 0, who = null } = {}) {
     const K = KINDS[kind]; if (!K || !Number.isFinite(x) || !Number.isFinite(z)) return null;
     const t = clock(); live(t);
-    let e = list.find(q => q.kind === kind && (who ? q.who === who : hypot(q.x - x, q.z - z) < 6));
+    const road = kind === 'hit' || kind === 'crash';
+    let e = list.find(q => q.kind === kind && (!road || Math.abs(q.y - y) < 2.5) && (who ? q.who === who : hypot(q.x - x, q.z - z) < 6));
     if (e) { e.x = x; e.z = z; e.y = y; e.vx = vx; e.vz = vz; e.last = t; e.power = max(e.power, power); return e; }
     if (list.length >= MAX) list.splice(list.reduce((o, q, i) => q.last < list[o].last ? i : o, 0), 1);
     e = { id: nextId++, kind, x, y, z, vx, vz, who, power: min(1, max(.1, power)), at: t, last: t, K };

@@ -540,6 +540,8 @@ const owners = [
   [/^public\/(?:life\/(?:fight|rights)|people\/fight-moves|traffic-ext\/(?:police-standoff|police-foot)|npc\/street-reacts)\.js$/, ['fist-fight']],
   // 이름 없는 행인과 그 밖의 거리 사람들도 주먹에 맞는다
   [/^public\/(?:life\/blow|people\/fight-moves|npc\/(?:ambient-(?:fight|crowd|events|voice|callers)|step-in|dread|greet-back|street-(?:reacts|events))|life\/callers)\.js$/, ['ambient-fight']],
+  [/^public\/(?:traffic-ext\/(?:road-patrol|incidents|tow-kit|ambulance|dispatch)|life\/(?:witness|callers|casualties)|npc\/(?:street-events|street-reacts))\.js$/, ['road-patrol']],
+  [/^public\/traffic-ext\/road-patrol\.js$/, ['street-incidents']],
   [/^public\/(?:npc\/(?:incident-scenes|street-scenes|street-reacts|npc)|traffic-ext\/(?:incidents|impacts|after-crash|dispatch)|life\/(?:callers|casualties))\.js$/, ['street-incidents']],
   [/^public\/npc\/step-in\.js$/, ['street-reacts']],
   // 가게, 역, 열차, 버스 안으로 들어오는 구급대와 경찰
@@ -711,6 +713,7 @@ const owners = [
   [/^src\/landmarks\/ground-reference\.js$/, ['pc-source']],
   // The installed app also loads native panels and capture preloads by path.
   [/^apps\/desktop\/(?:main\.js|package\.json)$/, ['app-files','desktop-picture','desktop-ai','desktop-video']],
+  [/^(?:apps\/desktop\/(?:street\.js|scene-lights\.js|package\.json)|public\/(?:traffic-ext\/road-patrol\.js|models\/traffic-pack\.fmb))$/, ['desktop-response']],
   [/^(?:apps\/desktop\/(?:main|street|picture|capture)\.js|apps\/desktop\/package\.json|tools\/pc\/world\/(?:detail|street-memory|mind-scene)\.mjs)$/, ['desktop-street']],
   [/^apps\/desktop\/(?:play\.js|files\.js|ui\/packs\.html)$/, ['app-files']],
   [/^(?:apps\/desktop\/(?:picture|detail|preload)|public\/lib\/weak-chip)\.js$/, ['desktop-picture']],

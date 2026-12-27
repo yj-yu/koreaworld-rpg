@@ -9,6 +9,8 @@
 //   앞의 셋을 그대로 쓰면 싸움이 거의 안 보이므로 눌러 폈다(추정).
 //   2024년 112 주취자 신고 418,778건, 실종 신고 49,624건(아동 25,692건, 치매 15,502건), 오토바이 사고 15,290건, 차에 난 불은 휘발유차와 경유차를 더해 1년 2천 건쯤이라 가장 드물다.
 //   물건 훔치기, 뺑소니, 넘어짐의 비율은 맞는 수치를 찾지 못해 어림했다(추정).
+import { createRoadPatrol } from './road-patrol.js';
+import { createProps } from './tow-kit.js';
 import { createCrew } from './emergency-crew.js';
 import { officerWear } from '../npc/citizen-double.js';
 import { witness } from '../life/witness.js';
@@ -144,32 +146,8 @@ export function createService(c) {
     if (a.active && a.spawnN === k.n && a.condition) { impacts().ignite(a, 14); j.lit = true; yield* until(j, () => !a.active || !a.condition, 230); }
   }
 
-  // ---- 이야기 도구 ----
-  function* wait(j, s) { for (let t = 0; t < s && !j.over; t += j.dt) yield; }
-  function* until(j, f, s = 1e9) { for (let t = 0; t < s && !j.over; t += j.dt) { if (f()) return true; yield; } return false; }
-
-  // ---- 순찰차 한 대와 경찰관 두 사람 ----
-  function send(j) {
-    const F = j.F; if (j.run || j.over) return; j.asks = (j.asks || 0) + 1;
-    const run = dispatch.call({ kind: 'police', x: F.x, z: F.z, y: F.y, along: 7, min: 5, reach: 120, early: true, onStop: r => land(j, r), onEnd: r => { if (j.run === r) { j.run = null; away(j); } } });
-    if (run) { j.run = run; F.coming = true; stats.police++; } else if (j.asks < 4) j.again = clock + 5; else F.coming = false;
-  }
-  function land(j, r) {
-    if (j.cops.length) return; if (j.over || !live(j)) return void leave(j);
-    const m = r.ag.motion; for (const s of [1, -1]) { const [x, z] = r.place(s * 1.5, .3); const q = crew.add({ id: `police-foot-${r.ag.slot}${s > 0 ? 'l' : 'r'}`, dress: officerWear, x, z, y: m[5], yaw: m[9] }); q.mortal = 'officer'; j.cops.push(q); }
-    globalThis.__koopSfx?.cue?.('door_open', .35, m[4], m[6]);
-  }
-  function away(j) { for (const m of j.cops) m.remove(); j.cops.length = 0; if (j.F) { j.F.coming = false; if (j.F.law) j.F.law = 'end'; } j.over = true; }
-  function leave(j) { const r = j.run; j.run = null; away(j); r?.release({ siren: false }); }
-  const live = j => j.alive ? j.alive() : j.S.live.includes(j.s);
-  const up = j => j.cops.filter(m => m.ready && !m.down);
-  // 두 경찰관이 차로 돌아가 타고 떠난다
-  function* home(j) {
-    const r = j.run; if (!r) return;
-    for (const m of j.cops) { m.act(null); m.hold = null; }
-    yield* until(j, () => up(j).map((m, i) => m.go(...r.place(i ? -1.5 : 1.5, .3), { speed: 1.5, near: .45 })).every(Boolean), 30);
-    globalThis.__koopSfx?.cue?.('door_close', .35, r.ag.motion[4], r.ag.motion[6]); leave(j);
-  }
+  const roadside = createRoadPatrol(c, { crew, stats, jobs }, { officerWear, createProps }, () => clock);
+  const { wait, until, send, leave, up, live, home } = roadside;
   const front = (m, a, d = 1.05) => { const u = Math.atan2(m.x - a.x, m.z - a.z); return [a.x + sin(u) * d, a.z + cos(u) * d]; };
 
   // 한 사람을 순찰차까지 데려간다. 앞서 길을 찾는 것은 경찰관이고, 그 사람은 한 걸음 뒤를 따른다
@@ -261,11 +239,11 @@ export function createService(c) {
   function end(j) { const i = jobs.indexOf(j); if (i < 0) return; jobs.splice(i, 1); if (j.id) witness.drop(j.id); if (j.run) leave(j); else j.over = true; if (j.F?.law) j.F.law = 'end'; j.tale.return?.(); }
 
   const api = {
-    crew, stats, jobs, get due() { return due; }, get kind() { return kind; },
+    crew, stats, jobs, roadside, get due() { return due; }, get kind() { return kind; },
     /** 지금 바로 (시험과 사진용). 둘레에 맞는 사람이나 차가 없으면 false */
     start,
     frame(dt, now, addOb) {
-      if (!dt) return; clock += dt;
+      if (!dt) return; clock += dt; roadside.frame(dt, now, addOb);
       due ??= clock + FIRST + gap(roll(), weights(hour()));
       for (const j of [...jobs]) { j.dt = dt; j.t += dt; if (j.again && clock > j.again) { j.again = 0; send(j); } try { if (j.tale.next().done || j.over || j.t > 260) end(j); } catch (e) { console.warn('[incidents]', e); end(j); } }
       if (crew.list.length) crew.frame(dt, addOb);
@@ -274,7 +252,7 @@ export function createService(c) {
       const w = now_(); if (!kind || clock - since > GIVE) { const was = kind; kind = pick(was ? { ...w, [was]: 0 } : w); since = clock; } // 맞는 자리가 없으면 다른 일
       stats.tried++; if (start(kind, clock - since > GIVE / 2)) { kind = null; due = clock + gap(roll(), weights(hour(), wet())); }
     },
-    dispose() { for (const j of [...jobs]) end(j); crew.dispose(); if (globalThis.__koopIncidents === api) globalThis.__koopIncidents = null; },
+    dispose() { for (const j of [...jobs]) end(j); roadside.dispose(); crew.dispose(); if (globalThis.__koopIncidents === api) globalThis.__koopIncidents = null; },
   };
   return globalThis.__koopIncidents = api;
 }
