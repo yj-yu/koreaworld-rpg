@@ -58,6 +58,17 @@ float joints(vec2 p, vec2 period,float width){
   return max(mark.x,mark.y);
 }
 `;
+// Rows of lamps in a fare hall (metro-hall-look.js): middle, pitch, rows on
+// each side of the middle, and 1 where the lamps hang below open services.
+const hallLamps=/* glsl */`
+uniform vec4 metroHall;
+// x: how far along the bay a point is from the lamp, y: across the row.
+vec2 lampOffset(vec2 q){
+  float r=q.y-metroHall.x;
+  float k=clamp(floor(r/metroHall.y),-metroHall.z,metroHall.z-1.)+.5;
+  return vec2(abs(mod(q.x+1.2,2.4)-1.2),abs(r-k*metroHall.y));
+}
+`;
 const vary=/* glsl */`
 varying vec3 localPoint;
 varying vec3 localEye;
@@ -77,6 +88,9 @@ const surface=/* glsl */`
   float h=0.;
   float baseShade=1.;
   float kind=finish;
+  // A quarter more than the number of a finish: stairs and landings under the hall,
+  // out of reach of its lamps and with no floor at the height of the hall.
+  bool below=fract(kind)>.2 && fract(kind)<.3;
   if(kind>19.5 && kind<29.5) {
     // Loose furniture of the mainline halls. 20 is oiled timber with its grain upright, 21 satin plastic and lacquer.
     float up=clamp(ray.y,0.,1.);
@@ -90,6 +104,70 @@ const surface=/* glsl */`
       diffuseColor.rgb*=1.+.035*micro;
       roughnessFactor=.4+.05*micro;
       totalEmissiveRadiance+=vec3(.9,.95,1.)*(.016+.2*grazing)*smoothstep(.05,.9,up);
+    }
+  } else if(kind>29.5) {
+    // Fare halls. Light falls off between the rows, corners stay darker.
+    vec2 near=lampOffset(localPoint.xz);
+    float glow=exp(-near.y*near.y*.62)*(1.-.24*smoothstep(.5,1.2,near.x));
+    if(below) glow=.75;
+    if(kind>33.5) {
+      // Polished granite. Each slab has a tone and grain of its own.
+      vec2 size=vec2(.6);
+      vec2 cell=floor(p/size);
+      float grout=joints(p,size,.0022);
+      vec4 slab=texture2D(metroGrain,(cell+.5)/256.);
+      vec2 q=p+floor(slab.xy*7.)*.37;
+      float cloud=texture2D(metroGrain,q*.055).a+texture2D(metroGrain,q*.021).r-1.;
+      float speck=texture2D(metroGrain,q*2.3).b-.5;
+      float soft=1.-smoothstep(.002,.012,length(fwidth(p)));
+      diffuseColor.rgb*=(1.+.10*(slab.a-.5)+.10*cloud+soft*(.17*micro+.42*fleck+.3*speck))*(1.-.42*grout);
+      // Wear: walked lines are duller than the edges of the room.
+      float wear=texture2D(metroGrain,p*.0137).a;
+      roughnessFactor=.22+.13*wear+.06*micro+.4*grout;
+      diffuseColor.rgb*=.90+.17*glow;
+      h=(micro*.0002-grout*.0011);
+      traceWeight=(.16-.05*wear)*(1.-grout);
+      // The lamps mirrored in the polish, drawn out towards the eye.
+      float t=(3.6-y)/max(.02,ray.y);
+      vec2 up=lampOffset(localPoint.xz+ray.xz*t);
+      float blur=.10+roughnessFactor*(.32+.085*t);
+      float lobe=(1.-smoothstep(.10,.12+blur,up.y))*(1.-smoothstep(.42,.62+blur,up.x));
+      float fres=.055+.62*pow(1.-clamp(dot(eye,localAxis),0.,1.),4.2);
+      totalEmissiveRadiance+=vec3(1.,.985,.95)*lobe*fres*(below?0.:step(.5,metroHall.z))/(1.+1.7*blur)*(1.-.8*grout)*1.25;
+      // Pale walls and soffit reflected at a flat angle.
+      totalEmissiveRadiance+=vec3(.30,.30,.29)*fres*(1.-.6*metroHall.w)*(1.-grout)*.55;
+    } else if(kind>32.5) {
+      vec2 size=vec2(.11,.11);
+      float joint=joints(p,size,.0032);
+      float glaze=texture2D(metroGrain,(floor(p/size)+.5)/256.).a-.5;
+      diffuseColor.rgb*=mix(1.+.09*glaze+.07*micro,.45,joint);
+      roughnessFactor=.2+.5*joint;
+      h=-.0014*joint;
+      traceWeight=.09*(1.-joint);
+      baseShade=.66+.34*smoothstep(.1,.75,y)-.13*smoothstep(3.,3.6,y);
+    } else if(kind>31.5) {
+      // Enamelled steel cladding with shadow gaps.
+      vec2 size=vec2(1.2,.90);
+      float gap=joints(p+vec2(0.,.12),size,.0045);
+      float tint=texture2D(metroGrain,(floor((p+vec2(0.,.12))/size)+.5)/256.).a-.5;
+      diffuseColor.rgb*=mix(1.+.045*tint+.03*micro,.34,gap);
+      roughnessFactor=.33+.3*gap;
+      metalnessFactor=.08;
+      h=-.0022*gap;
+      traceWeight=.07;
+      baseShade=.70+.30*smoothstep(.0,.9,y)-.12*smoothstep(2.9,3.6,y);
+      totalEmissiveRadiance+=vec3(.05,.052,.053)*(1.-gap)*grazing;
+    } else {
+      bool slat=kind>30.5;
+      vec2 size=slat?vec2(3.6,.15):vec2(.6,.6);
+      float gap=joints(slat?p:p+vec2(.3,0.),size,slat?.017:.0028);
+      float tint=texture2D(metroGrain,(floor(p/size)+.5)/256.).a-.5;
+      float halo=below?0.:exp(-near.y*3.4)*(1.-smoothstep(.55,1.0,near.x));
+      // Lit from the floor and the walls. The frame of a lamp glows a little.
+      totalEmissiveRadiance+=diffuseColor.rgb*(.30+.10*glow+.16*halo)*(1.-(slat?.86:.5)*gap);
+      diffuseColor.rgb*=(.92+.03*tint+.05*micro)*(1.-(slat?.8:.45)*gap);
+      roughnessFactor=.62;
+      h=-.002*gap;
     }
   } else if(kind>.5 && kind<2.5) {
     bool floorStone=kind<1.5;
@@ -263,7 +341,7 @@ const surface=/* glsl */`
     }
     diffuseColor.rgb*=.9+.18*micro;
   }
-  if(metroCentre>5. && y<3.62 && (abs(kind-2.)<.5 || abs(kind-8.)<.5 || (kind>=10. && kind<13.) || kind>14.5)) {
+  if(metroCentre>5. && y<3.62 && (abs(kind-2.)<.5 || abs(kind-8.)<.5 || (kind>=10. && kind<13.) || (kind>14.5 && kind<20.))) {
     float rear=localPoint.z-metroCentre+4.7;
     if(rear<.17 && rear>-.14 && abs(localAxis.z)>.9) {
       float post=1.-smoothstep(.14,.88,abs(mod(localPoint.x,4.8)-2.4));
@@ -287,7 +365,7 @@ const surface=/* glsl */`
     }
     totalEmissiveRadiance+=vec3(.94,.97,1.)*lobe*traceWeight*(.45+grazing);
   }
-  diffuseColor.rgb*=baseShade;
+  diffuseColor.rgb*=below?.93:baseShade;
   // Perturb the shading normal only. The floor, stairs and collision
   // surface still use the same positions as the walking controller.
   if(metroDetail>.5) {
@@ -309,9 +387,10 @@ export function createFinishes(T,tracePass={value:0},quality=()=>'low') {
   update();
   function coat(material,centre) {
     material.userData.metroPlatform={value:new Float32Array([1,3.125,1.1,1.87])};
-    material.customProgramCacheKey=()=>'metro-interior-3';
+    material.userData.metroHall={value:new Float32Array([0,3,0,0])};
+    material.customProgramCacheKey=()=>'metro-interior-4';
     material.onBeforeCompile=shader=>{
-      Object.assign(shader.uniforms,uniforms,{metroCentre:{value:centre},metroPlatform:material.userData.metroPlatform});
+      Object.assign(shader.uniforms,uniforms,{metroCentre:{value:centre},metroPlatform:material.userData.metroPlatform,metroHall:material.userData.metroHall});
       shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
         varying vec2 grainUV;
         ${vary}`).replace('#include <project_vertex>',`#include <project_vertex>
@@ -323,6 +402,7 @@ export function createFinishes(T,tracePass={value:0},quality=()=>'low') {
         finish=uv.x;`);
       shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
         ${common}
+        ${hallLamps}
         ${vary}
         uniform float metroCentre;
         uniform vec4 metroPlatform;
@@ -340,10 +420,10 @@ export function createFinishes(T,tracePass={value:0},quality=()=>'low') {
 
 // Unwrap the sweep with arc length rather than projecting on a world axis.
 // Merge both walls, the roof and the floor into one draw per section.
-export function lineBore(material,finishes,walk,detail) {
-  material.customProgramCacheKey=()=>detail?'metro-change-'+detail:walk?'metro-passage':'metro-bore';
+export function lineBore(material,finishes,walk,detail,tile=[.455,.228,0]) {
+  material.customProgramCacheKey=()=>detail?'metro-change-'+detail:walk?'metro-passage-2':'metro-bore';
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,finishes.uniforms);
+    Object.assign(shader.uniforms,finishes.uniforms,{passTile:{value:tile}});
     if(walk && !detail) glideShader(shader);
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute vec3 section;
@@ -351,7 +431,11 @@ export function lineBore(material,finishes,walk,detail) {
       varying vec3 vSection;
       varying float vDay;
       varying vec2 grainUV;
+      varying vec3 vFloor;
+      varying vec2 vHeading;
       varying float vRange;`).replace('#include <project_vertex>',`#include <project_vertex>
+      vFloor=(modelMatrix*vec4(transformed,1.)).xyz;
+      vHeading=vec2(sin(daylight),cos(daylight));
       vDay=daylight;
       vSection=section;
       grainUV=vec2(section.x,section.y+section.z);
@@ -360,6 +444,9 @@ export function lineBore(material,finishes,walk,detail) {
       ${common}
       varying vec3 vSection;
       varying float vDay;
+      varying vec3 vFloor;
+      varying vec2 vHeading;
+      uniform vec3 passTile;
       varying float vRange;`).replace('#include <color_fragment>',`#include <color_fragment>
       vec4 grain=texture2D(metroGrain,grainUV/.84);
       float d=vSection.x, u=abs(vSection.y), h=vSection.z;
@@ -402,22 +489,61 @@ function gallery(detail) {
     }
   `;
 }
+// The passage from the street carries on the finish of its hall. The material is
+// unlit: lamps, their glow and their mirror image in the floor are worked out here.
 const passage=/* glsl */`
+  float nap=noise;
+  float along=abs(mod(d,2.4)-1.2);
+  // Two rows of flush lamps, one panel in every bay.
+  float glow=exp(-pow(max(0.,along-.5),2.)*1.1);
   if(h< -7.) {
     // Cleats run along the steps. Fade them out before they alias.
     float cleat=vSection.y*36., soft=1.-smoothstep(.15,.6,fwidth(cleat));
     float groove=smoothstep(.2,.35,abs(fract(cleat)-.5))*soft;
-    diffuseColor.rgb*=(h< -8.5?.92-.42*groove:.75)+noise*.4;
-  } else {
-  float wall=smoothstep(.25,.7,h)*(1.-smoothstep(3.1,3.25,h));
-  float seam=joints(grainUV,vec2(.60,mix(.6,.3,wall)),.004);
-  float lamp=1.-smoothstep(.0,1.35,abs(mod(d,2.2)-1.1));
-  float corner=1.-.34*(1.-smoothstep(0.,.43,h))*smoothstep(.73,1.18,u);
-  float bright=step(.93,diffuseColor.g);
-  diffuseColor.rgb*=mix((.75+.29*lamp+noise*.55-.38*seam)*corner,2.45,bright);
-  if(h>3.21 && bright<.5) diffuseColor.rgb*=.7;
-  if(h<.03 && u<.18) diffuseColor.rgb*=1.-.23*step(.6,fract(u*28.));
-  }
+    diffuseColor.rgb*=(h< -8.5?.92-.42*groove:.75)+nap*.4;
+  } else if(diffuseColor.g>.93) diffuseColor.rgb*=2.45;
+  else if(h>3.2 && u<1.7) {
+    vec2 q=vec2(d+.3,vSection.y);
+    float gap=joints(q,vec2(.6),.0028);
+    float lampX=abs(u-.62);
+    float frame=step(along,.61)*step(lampX,.15), lit=step(along,.58)*step(lampX,.12);
+    float halo=exp(-max(0.,lampX-.12)*3.4)*(1.-smoothstep(.55,1.,along));
+    diffuseColor.rgb*=(.80+.06*glow+.14*halo+.04*nap)*(1.-.42*gap)*(1.-.17*smoothstep(1.2,1.74,u));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55),frame);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(2.2,2.28,2.3),lit);
+  } else if(u>1.7355 && h>.03) {
+    vec2 q=vec2(d,h+passTile.z);
+    float gap=joints(q,passTile.xy,.003);
+    float tint=texture2D(metroGrain,(floor(q/passTile.xy)+.5)/256.).a-.5;
+    float shade=(.56+.44*smoothstep(.0,.8,h))*(1.-.16*smoothstep(2.6,3.26,h));
+    diffuseColor.rgb*=(.90+.13*glow*smoothstep(.2,2.4,h)+.07*tint+.32*nap)*shade*(1.-.5*gap);
+  } else if(h<.03 && h>-.03 && u<1.76) {
+    if(u<.19 && h>.012) diffuseColor.rgb*=1.-.23*step(.6,fract(u*28.));
+    else {
+      vec2 q=vec2(d,vSection.y), cell=floor(q/.6);
+      float gap=joints(q,vec2(.6),.0022);
+      vec4 slab=texture2D(metroGrain,(cell+.5)/256.);
+      float cloud=texture2D(metroGrain,(q+slab.xy*3.)*.055).a+texture2D(metroGrain,q*.021).r-1.;
+      float edge=.66+.34*smoothstep(.0,.62,1.74-u);
+      diffuseColor.rgb*=(.80+.13*glow+.10*(slab.a-.5)+.10*cloud+.62*nap)*edge*(1.-.4*gap)*vec3(1.13,1.09,1.03);
+      // Where the mirrored ray meets the ceiling, in metres along and across the passage.
+      vec3 n=normalize(cross(dFdx(vFloor),dFdy(vFloor)));
+      if(abs(n.y)>.9) {
+        vec3 ray=vFloor-cameraPosition;
+        vec2 hit=ray.xz*3.26/max(.05,-ray.y);
+        vec2 way=normalize(vHeading);
+        vec2 up=vSection.xy+vec2(dot(hit,way),dot(hit,vec2(way.y,-way.x)));
+        float far=length(ray), blur=.10+.028*far;
+        float lobe=(1.-smoothstep(.09,.13+blur,abs(abs(up.y)-.62)))*(1.-smoothstep(.45,.62+blur,abs(mod(up.x,2.4)-1.2)));
+        float fres=.05+.55*pow(1.-clamp(-ray.y/max(.01,far),0.,1.),4.2);
+        diffuseColor.rgb+=(vec3(1.,.985,.95)*lobe/(1.+1.7*blur)*1.15+vec3(.16))*fres*(1.-.8*gap);
+      }
+    }
+  } else if(abs(u-1.655)<.03 && abs(h-.88)<.03) {
+    // The round rail: a bright line above, dark below, a glint in between.
+    float up=(h-.88)/.024;
+    diffuseColor.rgb*=.42+.34*up+.95*exp(-pow((up-.55)*3.4,2.))+.12*nap;
+  } else diffuseColor.rgb*=.80+.12*glow+nap*.4;
 `;
 const tunnel=/* glsl */`
   if(vDay>.5) {

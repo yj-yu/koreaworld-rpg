@@ -997,6 +997,34 @@ The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
 
+<a id="haean-gate"></a>
+
+### 라진 해안공원 입구 / Haean Park entrance, Rajin
+
+- [공원에서 바라본 북문](https://www.qsl.net/ah6hy/Rason18.JPG)과 [라선 사진 모음](https://www.qsl.net/ah6hy/rason.html)의 정면을 보고 세 지붕의 높이 차, 푸른 기와와 밝은 추녀, 끝이 들린 용마루, 미색 기둥과 나무 공포를 그렸다. 사진에 보이지 않는 안쪽 천장, 뒤쪽 기둥의 위치, 장식의 간격과 색은 추정이다.
+- [공원 소개와 사진](https://koryogroup.com/travel-guide/hae-an-park-rason-north-korea-travel-guide), [공원 경계](https://www.openstreetmap.org/way/388719119), 센티넬 영상 두 장에서 강과 경기장 사이의 산책로 방향을 확인했다. [건물](https://www.openstreetmap.org/way/1159666901)의 지붕 윤곽이 [지붕 아래 보행로](https://www.openstreetmap.org/way/1159666819)를 가로지른다. 길을 막던 일반 건물 한 동을 빼고 기둥 여덟 곳에만 충돌을 넣었다.
+- 같은 입구 사진에서 연한 벽돌 포장과 흰 화단 턱, 낮게 다듬은 관목과 바위, 문 옆의 키 큰 나무 두 그루, 팔이 위로 살짝 뻗은 가로등을 확인했다. [연속된 마름모 모양의 화단](https://www.openstreetmap.org/way/1159666850)과 [산책로](https://www.openstreetmap.org/way/1159666878)를 기준으로 길의 갈림과 화단의 폭을 정했다. 바위 배치, 나무와 꽃의 종류, 계절별 색과 개화 시기, 등 사이 간격은 추정이다.
+
+The [gate as seen from the park](https://www.qsl.net/ah6hy/Rason18.JPG) in the [Rason gallery](https://www.qsl.net/ah6hy/rason.html) shows three roofs with blue glazed tiles, pale lifted eaves, curled ridge ends and timber brackets over light columns. The soffit, position of the rear posts, proportions and colours of the trim are estimates. The [park guide](https://koryogroup.com/travel-guide/hae-an-park-rason-north-korea-travel-guide), [park outline](https://www.openstreetmap.org/way/388719119) and two satellite scenes place the walk between the river and the stadium. The [mapped roof](https://www.openstreetmap.org/way/1159666901) spans a [covered path](https://www.openstreetmap.org/way/1159666819). Eight columns replace the solid volume on this path.
+
+Pale pavers, kerbs, clipped bushes, boulders, two conifers and lamps with slightly rising arms are visible in the entrance photograph. The [linked diamonds](https://www.openstreetmap.org/way/1159666850) and [path](https://www.openstreetmap.org/way/1159666878) guide the fork and the width of the beds. Rock placement, plant species, bloom dates, seasonal colours and lamp spacing are estimates.
+
+Copernicus Sentinel-2 L2A, 10 m, 2026-06-02 `S2C_52TFM_20260602_0_L2A` and 2026-09-12 `S2A_52TFM_20260912_0_L2A`.
+
+<a id="rajin-landing"></a>
+
+### 라진 바닷가 부두 / Rajin Waterfront Landing
+
+- [부두 외곽선](https://www.openstreetmap.org/way/1283011346)은 게임 좌표로 길이 47.63m, 폭 약 6.8m다. 코페르니쿠스 센티넬 2 영상 두 장에서 바닷가의 굽은 선과 마을, 부두가 뻗은 방향을 대조했다. 게임 해안선이 육지 쪽으로 들어온 구간을 잇기 위해 안쪽에 진입로를 더했다.
+- 레이 커닝햄이 2013년 6월 22일 가까운 해상에서 찍은 [라선의 어선](https://www.flickr.com/photos/zaruka/9247160191/)에서 들린 뱃머리와 어두운 목재 선체, 낮은 돛대와 녹색 덮개를 참고했다. [라선의 다른 부두에서 그물을 손질하는 사람들](https://koryogroup.com/travel-guide/daehung-trading-company-rason-north-korea-travel-guide)을 보고 흰 그물과 장화, 플라스틱 상자를 그렸다.
+- 배가 여기에 정박했다는 기록은 없다. 사람 수와 자세, 배 크기, 생선과 바구니, 밧줄, 방현재는 추정이다. 부두에는 고정된 보행면을 두고 배에만 작은 움직임을 적용했다.
+
+The [mapped outline](https://www.openstreetmap.org/way/1283011346) measures 47.63 by about 6.8 m in game coordinates. Two Copernicus Sentinel-2 images show the curve of the bay, the settlement and the direction of the pier. An added approach connects it to dry land on the game's coarser coastline.
+
+Ray Cunningham's [photograph of a fishing boat off Rason](https://www.flickr.com/photos/zaruka/9247160191/) on 22 June 2013 shows a raised bow, dark hull, short mast and green cover. A [view of a different landing in Rason](https://koryogroup.com/travel-guide/daehung-trading-company-rason-north-korea-travel-guide) informed the net, boots and crates. The mooring, number and poses of people, boat dimensions, baskets, fish, lines and fenders are estimates. Only the skiff moves.
+
+Copernicus Sentinel-2 L2A, 10 m, 2026-06-02 `S2C_52TFM_20260602_0_L2A` and 2026-09-12 `S2A_52TFM_20260912_0_L2A`.
+
 <a id="bipa-pier"></a>
 
 ### 비파 유람선 선착장 / Bipa Sightseeing Pier

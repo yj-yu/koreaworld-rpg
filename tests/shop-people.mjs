@@ -14,7 +14,7 @@ THREE.CanvasTexture.prototype.dispose = () => {};
 
 const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url)));
 const { buildInterior, LAYER } = await import('../public/interact/interiors.js');
-const { shopPeople } = await import('../public/interact/shop-people.js');
+const { shopPeople, shopGrid, seatApproach, partyCanEnter } = await import('../public/interact/shop-people.js');
 const { sharedOrder } = await import('../public/npc/bond-greeting.js');
 
 // 가짜 시민 명단: 나이 고르게, 절반은 지금(12~13시) 점심 일과
@@ -504,6 +504,16 @@ for (const sk of ['cafe','food']) {
   assert.ok(glance>.10,'pair treated as two isolated diners');
   sp.dispose(); room.dispose();
 }
+// A paid table is already free while diners are still headed to the door.
+{
+  const paying = { st: 'pay', q: {} }, leaving = { st: 'out', q: {} };
+  assert.ok(partyCanEnter([paying], 0));
+  assert.ok(!partyCanEnter([paying, leaving], 0));
+  assert.ok(partyCanEnter([leaving], 10.1), 'arrival cannot starve');
+  leaving.q.held = true;
+  assert.ok(partyCanEnter([leaving], 0), 'an interrupted exit is no longer moving');
+}
+
 // Check the real indoor A* grid in both directions. The usual HTTP fixture
 // falls back to a direct segment in Node, even if a chair blocks that line.
 {
@@ -584,8 +594,40 @@ function displayRoute(room) {
   return triangles-mirrored;
 }
 
+// A party can pick any chair. Cover every end of an aisle, including
+// payment on the way out. A partial A* result leaves the last leg to
+// straight-line steering, even where that line runs through a table.
+async function checkAisles(room, kind) {
+  const { plan } = await import('../public/nav/nav.js');
+  const { blocked } = await import('../public/interact/shop-floor.js');
+  const grid = shopGrid(room, kind), door = [room.door[0], room.door[1] - .3];
+  const seats = room.seats.map(([x, z, yaw, h], i) => ({ x, z, yaw, h, table: room.seatTables[i] }));
+  for (const [i, seat] of seats.entries()) {
+    const table = seats.filter(other => other.table === seat.table);
+    for (const [entering, to] of [[true, door], [false, door], [false, room.counter]]) {
+      const [dx, dz] = seatApproach(kind, seat, table, to[1]);
+      const stand = [seat.x + dx, seat.z + dz];
+      const [start, end] = entering ? [door, stand] : [stand, to];
+      const path = await plan({}, ...start, ...end, { grid, goalR: 8 });
+      const at = kind + ' chair ' + i + ' via ' + start + ' to ' + end;
+      assert.ok(path.ok && !path.part, 'incomplete route ' + at);
+      assert.ok(Math.hypot(dx, dz) > .44 && !blocked(room, ...stand, .2), 'no room to stand ' + at);
+      const pts = [...path.pts, end];
+      for (let j = 1; j < pts.length; j++) {
+        const [x, z] = pts[j - 1], u = pts[j][0] - x, v = pts[j][1] - z;
+        const steps = Math.ceil(Math.hypot(u, v) / .05);
+        for (let k = 1; k <= steps; k++) {
+          const a = x + u * k / steps, b = z + v * k / steps;
+          assert.ok(!blocked(room, a, b, .14), 'walks through furniture ' + at);
+          for (const s of seats) assert.ok((s.x - a) ** 2 + (s.z - b) ** 2 > .36 ** 2, 'walks through a chair ' + at);
+        }
+      }
+    }
+  }
+}
+
 // Storefront coordinates, not the visitor's position or device, select the fit-out.
-for (const sk of ['food','cafe','conv','meat','bakery','flower']) {
+for (const sk of ['food','cafe','conv','meat','burger','bakery','flower']) {
   const kind = J.rooms[sk], build = (x, low) => buildInterior(THREE, kind, '단골집', J.menu[kind], sk,
     { shop: { x, z: 125 }, real: true, low });
   const layouts = new Set();
@@ -605,7 +647,9 @@ for (const sk of ['food','cafe','conv','meat','bakery','flower']) {
       const [mobileCap, desktopCap] = [100000,150000];
       assert.ok(mobile < mobileCap && desktop < desktopCap && mobile < desktop, [mobile,desktop].join('/'));
     }
-    layouts.add(JSON.stringify(a.solid));
+    const layout = JSON.stringify(a.solid);
+    if (!layouts.has(layout) && (kind === 'rest' || kind === 'cafe')) await checkAisles(a, kind);
+    layouts.add(layout);
     for (const [px, pz] of [a.door, a.counter, ...a.seats]) {
       assert.ok(!a.solid.some(([l,t,r,d]) => px > l && px < r && pz > t && pz < d), sk+' blocked interaction');
     }

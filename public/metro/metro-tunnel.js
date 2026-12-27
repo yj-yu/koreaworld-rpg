@@ -105,10 +105,12 @@ export function doorway(link,reverse=false) {
 }
 
 const still=[0,0,0];
+// Exit passages carry on the finish of the hall they lead to (metro-hall-look.js).
+const plain={wall:0xe6e4dc,tint:0xeef0ed,floor:0xb9b7b0,accent:0x35647b};
 
 // Sweep a cross-section along the very same centreline the player uses.
 // One indexed mesh per visible section, no draw call per sleeper or light.
-function sweep(T,curve,walk,stripe,style,range) {
+function sweep(T,curve,walk,stripe,style,range,look=plain) {
   const [wall,roof,detail,left,right]=style || [0xc5d1d8,0x566776];
   const plinth=stripe && new T.Color(wall).multiplyScalar(.72).getHex();
   const twin=!walk && !curve.single;
@@ -122,8 +124,8 @@ function sweep(T,curve,walk,stripe,style,range) {
     for (const p of [a,b,c,d]) {
       vertices.push(p.x,p.y,p.z);
       sections.push(p.d,p.u,p.h);
-      daylight.push(p.day?1:0);
-      colors.push(color.r,color.g,color.b);
+      daylight.push(walk?p.day || 0:p.day?1:0);
+      colors.push(color.r*255,color.g*255,color.b*255,255);
       if(escalators) glides.push(...(p.glide || still));
     }
     indices.push(i,i+1,i+2,i+2,i+3,i);
@@ -139,7 +141,8 @@ function sweep(T,curve,walk,stripe,style,range) {
       v.z=p.z+(p.farZ-p.z)*f;
     }
     v.y+=y;
-    v.day=p.kind; v.d=p.d; v.u=u; v.h=y;
+    // A passage stores its heading here for the mirror image in the floor.
+    v.day=walk?p.yaw:p.kind; v.d=p.d; v.u=u; v.h=y;
     return v;
   }
   const bottom=curve.shallow?-1.7:-3.03;
@@ -153,19 +156,19 @@ function sweep(T,curve,walk,stripe,style,range) {
       if (b.belt) for(const strut of balustrade) strip(...strut);
       else if (step) {
         const c={...b,y:a.y};
-        quad(point(a,-w,0),point(a,w,0),point(c,w,0),point(c,-w,0),0x9aa7ae);
-        quad(point(c,-w,0),point(c,w,0),point(b,w,0),point(b,-w,0),0x526473);
+        quad(point(a,-w,0),point(a,w,0),point(c,w,0),point(c,-w,0),stripe?0x9aa7ae:look.floor);
+        quad(point(c,-w,0),point(c,w,0),point(b,w,0),point(b,-w,0),stripe?0x526473:0x7d7c77);
         const nose=shift(c,0,-.045);
         nose.d=c.d-.045;
         quad(point(c,-w,.009),point(c,w,.009),point(nose,w,.009),point(nose,-w,.009),0xf2c253);
       } else {
-        strip(-w-.01,0,w+.01,0,0x929fa8);
+        strip(-w-.01,0,w+.01,0,stripe?0x929fa8:look.floor);
         strip(-.18,.017,.18,.017,0xe4ac28);
       }
-      strip(-w-.01,3.26,w+.01,3.26,roof);
+      strip(-w-.01,3.26,w+.01,3.26,stripe?roof:look.tint);
       for (const s of [-1,1]) {
         const x=s*w;
-        strip(x,-.21,x,3.29,wall);
+        strip(x,-.21,x,3.29,stripe?wall:look.wall);
         if(stripe) {
           const band=s<0?left:right;
           if(band) strip(x-s*.012,1.85,x-s*.012,2.01,band);
@@ -184,14 +187,18 @@ function sweep(T,curve,walk,stripe,style,range) {
           strip(x-s*.139,.956,x-s*.119,.892,0x68747b);
           if(!step) strip(s*.38,.009,s*.46,.009,s===1?stripe:0x707a80);
         } else {
-          strip(x-s*.015,1.44,x-s*.015,1.65,curve.accent || 0x35647b);
-          if(step && !b.belt) {
-            strip(x-s*.14,.89,x-s*.14,.95,0x566676);
-            strip(x-s*.14,.95,x-s*.04,.95,0xe4e9f1);
+          strip(x-s*.012,2.28,x-s*.012,2.38,look.accent);
+          // A round steel rail. The finish shades it from u and h.
+          if(!b.belt) for(let i=0;i<4;i++) {
+            const [m,n]=[i,i+1].map(k=>k*Math.PI/2);
+            strip(x-s*(.085+.024*Math.cos(m)),.88+.024*Math.sin(m),x-s*(.085+.024*Math.cos(n)),.88+.024*Math.sin(n),0xb9c0c3);
           }
-          strip(x*.66,3.24,x*.55,3.24,0xf8ffff);
+          // Aluminium angle under the ceiling, steel skirting with a lip.
+          strip(x-s*.004,3.205,x-s*.05,3.205,0xaab0b1);
+          strip(x-s*.05,3.205,x-s*.05,3.26,0xc9cdcc);
+          strip(x-s*.022,.15,x,.15,0xb4bcc0);
         }
-        strip(x-s*.03,.02,x-s*.03,.16,0x4e5c65);
+        strip(x-s*(stripe?.03:.022),stripe?.02:0,x-s*(stripe?.03:.022),stripe?.16:.15,stripe?0x4e5c65:0x8f999e);
       }
       return;
     }
@@ -318,16 +325,19 @@ function sweep(T,curve,walk,stripe,style,range) {
           quad(point(q,l,b),point(q,r,b),point(q,r,t),point(q,l,t),hex);
         };
         // The rails close over the end of each balustrade.
-        face(-.35,.35,0,.86,0xb7c1c5); face(-.39,.39,.82,.94,0x1c2226);
+        // Where there is floor in front they bend down round a half disc.
+        const reach=p.d+out*.42, floor=reach>0 && reach<curve.length;
+        if(floor) newels(p,out);
+        else { face(-.35,.35,0,.86,0xb7c1c5); face(-.39,.39,.82,.94,0x1c2226); }
         for(const s of [-1,1]) {
-          face(s*1.39,s*1.74,0,.86,0xb7c1c5); face(s*1.35,s*1.74,.82,.94,0x1c2226);
+          if(!floor) { face(s*1.39,s*1.74,0,.86,0xb7c1c5); face(s*1.35,s*1.74,.82,.94,0x1c2226); }
           // Green for the belt that leaves from this end, red for the other.
-          const go=s===out, x=s*.19;
-          face(x-.1,x+.1,.56,.76,0x10171b,.004);
+          const go=s===out, x=s*.17, low=floor?.15:0, off=floor?.362:0;
+          face(x-.09,x+.09,.57-low,.75-low,0x10171b,off+.004);
           if(go) for(const k of [-1,1]) {
-            const q={...shift(p,0,out*.008),d:p.d};
-            quad(point(q,x,.73),point(q,x,.68),point(q,x+k*.07,.61),point(q,x+k*.07,.66),0x3dff9a);
-          } else face(x-.065,x+.065,.64,.68,0xff4a35,.008);
+            const q={...shift(p,0,out*(off+.008)),d:p.d};
+            quad(point(q,x,.73-low),point(q,x,.68-low),point(q,x+k*.07,.61-low),point(q,x+k*.07,.66-low),0x3dff9a);
+          } else face(x-.065,x+.065,.64-low,.68-low,0xff4a35,off+.008);
           // Comb plate in front of the steps. The street lip has its own.
           const a=p.d+out*.42;
           if(a>0 && a<curve.length) {
@@ -339,6 +349,27 @@ function sweep(T,curve,walk,stripe,style,range) {
       }
     }
   }
+  function newels(p,out) {
+    const steps=6, arc=[];
+    for(let i=0;i<=steps;i++) {
+      const a=Math.PI*(.5-.86*i/steps);
+      arc.push([.36*Math.cos(a),.50+.43*Math.sin(a)]);
+    }
+    arc.push([.17,0]);
+    const at=(u,[z,h])=>point({...shift(p,0,out*z),d:p.d},u,h);
+    for(let i=0;i<arc.length-1;i++) {
+      const a=arc[i],b=arc[i+1], rail=i<steps;
+      const front=(l,r,hex)=>quad(at(l,a),at(r,a),at(r,b),at(l,b),hex);
+      // The light catches the top of the bend.
+      const black=rail?[0x3a4146,0x30363a,0x252a2d,0x1d2225,0x191d20,0x161a1c][i]:0x59656d;
+      front(-.30,.30,rail?0xaab4b8:0x59656d);
+      for(const s of [-1,1]) {
+        front(s*.30,s*.39,black); front(s*1.35,s*1.44,black);
+        front(s*1.44,s*1.74,rail?0xaab4b8:0x59656d);
+        for(const u of [s*.385,s*1.355]) quad(at(u,[0,a[1]]),at(u,a),at(u,b),at(u,[0,b[1]]),i===steps?0x59656d:0xb7c1c5);
+      }
+    }
+  }
   const onBelt=d=>curve.points.some((p,i)=>p.belt && d<p.d+.02 && d>curve.points[i-1]?.d-.02);
   // Keep the phase of sleepers, piers and truss diagonals across cuts.
   function firstAt(base,pitch) {
@@ -346,15 +377,12 @@ function sweep(T,curve,walk,stripe,style,range) {
     return base+i*pitch<start ? i+1 : i;
   }
   function fittings() {
-    const pitch=walk?2.2:1.35, span=walk?2.2:5.4;
-    for(let j=firstAt(origin+.4,pitch);!stripe;j++) {
+    const pitch=1.35, span=walk?1.2:5.4;
+    for(let j=firstAt(origin+.4,pitch);!walk;j++) {
       const d=origin+.4+j*pitch;
       if(d>=end) break;
-      if(walk && onBelt(d)) continue;
-      const u=walk?1.72:1.18, h=walk ? .008:-1.11;
-      const len=walk ? .012:.13;
-      const a=sample(d-len), b=sample(d+len);
-      quad(point(a,-u,h),point(a,u,h),point(b,u,h),point(b,-u,h),walk?0x748291:0x555656);
+      const u=1.18, h=-1.11, a=sample(d-.13), b=sample(d+.13);
+      quad(point(a,-u,h),point(a,u,h),point(b,u,h),point(b,-u,h),0x555656);
     }
     for(let j=firstAt(origin+1,span);;j++) {
       const d=origin+1+j*span;
@@ -405,10 +433,17 @@ function sweep(T,curve,walk,stripe,style,range) {
           quad(point(a,s*1.13,.78),point(b,s*1.13,.78),point(b,s*.99,.90),point(a,s*.99,.90),0x687479);
           continue;
         }
-        const width=walk?1.725:2.74;
+        if(walk) {
+          // Brackets hold the hand rail off the wall.
+          if(onBelt(d)) continue;
+          const a=sample(d-.014),b=sample(d+.014);
+          quad(point(a,s*1.735,.80),point(b,s*1.735,.80),point(b,s*1.655,.858),point(a,s*1.655,.858),0x9aa3a7);
+          continue;
+        }
+        const width=2.74;
         const a=sample(d-.045), b=sample(d+.045);
-        quad(point(a,s*width,0),point(b,s*width,0),point(b,s*width,2.9),point(a,s*width,2.9),walk?0xacb7be:0x59697b);
-        if (!walk) {
+        quad(point(a,s*width,0),point(b,s*width,0),point(b,s*width,2.9),point(a,s*width,2.9),0x59697b);
+        {
           const a=sample(d-.56), b=sample(d+.56);
           quad(point(a,s*2.65,1.9),point(b,s*2.65,1.9),point(b,s*2.65,2.09),point(a,s*2.65,2.09),0xe0f4ff);
         }
@@ -419,7 +454,7 @@ function sweep(T,curve,walk,stripe,style,range) {
   if(twin) { far=true; fittings(); }
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geometry.setAttribute('color',new T.BufferAttribute(Uint8Array.from(colors,Math.round),4,true));
   geometry.setAttribute('section',new T.Float32BufferAttribute(sections,3));
   geometry.setAttribute('daylight',new T.Float32BufferAttribute(daylight,1));
   if(escalators) geometry.setAttribute('glide',new T.Float32BufferAttribute(glides,3));
@@ -446,15 +481,15 @@ function sections(curve) {
   return ranges;
 }
 
-export function createTunnels(T,scene,finishes) {
-  const material=walk=>lineBore(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),finishes,walk);
+export function createTunnels(T,scene,finishes,look) {
+  const material=walk=>lineBore(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),finishes,walk,null,look?.tile);
   const bore=material(false), hall=material(true);
   const meshes=new Map();
   let centre=Infinity;
   function add(curve,name,range) {
     const key=range || curve;
     if(!curve || meshes.has(key)) return;
-    const m=new T.Mesh(sweep(T,curve,!range,null,null,range),range?bore:hall);
+    const m=new T.Mesh(sweep(T,curve,!range,null,null,range,look),range?bore:hall);
     m.name=name;
     scene.add(m);
     meshes.set(key,m);
@@ -512,11 +547,11 @@ export function createTunnels(T,scene,finishes) {
   }};
 }
 
-export function transferMesh(T,curve,color,finishes,station) {
+export function transferMesh(T,curve,color,finishes,station,look) {
   const style=color && ((station?.intercity && terminals[station.name]) || galleries[station?.name] || (station && landingFinish(station)) ||
     [stone,white,'panel']);
-  const mesh=new T.Mesh(sweep(T,curve,true,color && Number.parseInt(color.slice(1),16),style),
-    lineBore(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),finishes,true,style?.[2]));
+  const mesh=new T.Mesh(sweep(T,curve,true,color && Number.parseInt(color.slice(1),16),style,undefined,look),
+    lineBore(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),finishes,true,style?.[2],look?.tile));
   mesh.name='metro-transfer';
   return mesh;
 }

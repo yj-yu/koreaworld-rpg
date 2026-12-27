@@ -1,0 +1,19 @@
+{
+  "id": "hampyeong-gomakcheon-bridge",
+  "kind": "landmark",
+  "name": "Gomakcheon Stone Bridge, Hampyeong (함평 고막천 석교)",
+  "files": [
+    "models/heroes/hampyeong-gomakcheon-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.593301,
+    35.033124
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 12|0013720000000|36): slab bridge 20 m long, 3.5 m wide, 2.5 m high on five piers, bearing blocks as in timber framing, a deck of slabs let in between long stones, the westernmost bay laid with stone planks, a floor of large rectangular slabs under the piers, a causeway of 7 to 8 m on the east side and a recent concrete deck beyond it. Estimated from the official photographs: posts per pier, sizes of the stones, length and piers of the concrete deck, planting. The heading (west to east, across the stream) follows the text; the wooden piles under the bed are not modelled. The game cuts the river itself where its map tiles show it, so the depth of the water can differ from the model."
+}

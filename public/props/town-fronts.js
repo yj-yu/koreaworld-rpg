@@ -1,21 +1,16 @@
-// 지방 읍내 큰길 저층 가게 앞(김제,화순,홍성 같은 읍 중심가): 알루미늄 틀 가게 전면(낮 유리 / 밤 셔터), 기울어진 천 차양, 옛날식 간판. 절차적 추정(실측 아님: 업종,상호,간판 위치 데이터 없음)
+// 지방 읍내 큰길 저층 가게 앞(김제,화순,홍성 같은 읍 중심가): 알루미늄 틀 가게 전면(낮 유리 / 밤 셔터), 기울어진 천 차양, 간판 자리. 절차적 추정(실측 아님: 업종,상호,간판 위치 데이터 없음)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
 // 대상(지방 청크 = manifest에 없는 청크, Near 충돌체): 용도 k=2,3, 높이(옥상 − 벽 앞 지반) 2.8~8.5m 건물의 4m 이상 변 중
 //   바깥 1.5/3/4.5/6m 중 한 점이 큰길(지방 도로 등급 1 간선 ~ 4 이면도로, 다리 제외) 위이고, 워커 1층 상가 띠 면이 없는 변(띠 있는 면은 shop-fronts,projecting-signs 몫)
 //   변 해시 75%만(나머지는 그냥 집). 바깥 0.5m가 다른 건물 안이면 생략
 // 칸 = 변 길이 / round(길이 / 4.5)(shop-fronts 칸과 같은 식), 칸마다 가게 하나:
-//   전면: 알루미늄 틀(칸 폭 −0.3, 지반 ~ 2.5m, 벽 앞 0.05m) + 낮 유리(밤에 여는 15%는 늘 유리) / 밤 셔터(85%)
+//   전면: 서울 가게와 같은 상가 재질 면(안쪽,문,밤 불빛). 닫은 시각(85%)과 빈 가게는 같은 재질의 셔터. 큰 상자 상가는 알루미늄 틀 + 밝은 유리
 //   차양: 칸 폭 −0.4m, 깊이 1.1m(바깥 끝이 차도 안이면 0.6m, 그래도 안이면 없음), 벽 쪽 2.75m에서 20° 아래로, 앞 드림 0.25m. 5색 중 하나
-//   1층 건물(높이 < 4.5m): 칸마다 가로 간판(차양 위 2.8m ~ min(옥상 − 0.15, 3.6)m, 벽 앞 0.12m), 글자 판(가로 칸)
-//   2층 건물: 칸마다 층 사이 가로 간판(2.8 ~ 3.5m), 변 한쪽 끝(해시) 0.8m 안쪽에 벽에서 직각으로 튀어나온 세로 간판 하나(0.6 × 2.2m, 두께 0.14m, 벽에서 0.15m 띄움, 위아래 철물), 양면 세로 글자 판.
-//     돌출 간판이 차도,이웃 건물에 걸리면 같은 자리 벽에 붙인 세로 간판(3.7 ~ 5.7m)
-//     간판 바깥 끝,차양 바깥 끝이 차도(등급 ≤ 5) 가장자리 0.3m 안으로 들어가거나 다른 건물 안이면 그 부품 생략
-// 글자: 업종 일반 낱말 16개(약국, 철물 등, 상호,상표 아님), 런타임 캔버스 아틀라스 1장(가로 칸 16 + 세로 칸 16), 글자 판은 per-instance morph로 32개 사각형 중 하나만 펼침(apt-numbers 방식)
-// 메시 2개(DC +2): 0 단위 상자(틀,유리,셔터,차양,간판,철물, instanceColor), 1 글자 판(아틀라스, alphaTest, instanceColor = 글자색). 서울 청크는 빈 배치
+//   간판: 자리만 정하고(t 1) 글자와 판은 props-ext/town-signs.js와 floor-signs.js가 서울 가게와 같은 간판으로 그림: 자료에 있는 실제 상호가 먼저, 없으면 업종 낱말(추정)
+//   길이 이면도로(등급 4)뿐이고 자료에 가게가 없는 용도 k=2 낮은 집은 살림집(담장은 civic-props.js)
+// 메시 2개: 단위 상자(틀,셔터,차양, instanceColor)와 가게 앞 면(상가 재질). 서울 청크는 빈 배치
 // 낮,밤 = 상가 재질 발광 > 0.8(shop-fronts와 같은 판정), 바뀌면 같은 배치로 다시 그림
-// 올린 뒤에는 캔버스 픽셀을 놓는다(다시 그리지 않는 고정 아틀라스, iOS에서는 캔버스가 GPU 메모리를 따로 잡는다)
 // [BLDG-D 91] 제주 가게 앞(public/props/jeju-data.js JEJU_BOX 안 건물 변): 차양색 = JEJU_AWN 4색, 틀 앞 바닥에 현무암 받침(칸 폭 − 0.3, 0.5 m, 벽 앞 0.08 m). 추정
-import { restCanvas } from '../lib/canvas-rest.js';
 import { JEJU_AWN, BASALT, jejuBoxXZ } from './jeju-data.js';
 export const WORDS = ['약국', '철물', '식당', '다방', '이용원', '미용실', '상회', '정육점', '양품점', '문구', '사진관', '방앗간', '농약사', '종묘사', '수선', '전파사'];
 // 도심 상가 거리 1층(서면, 동성로, 은행동, 충장로 같은 지방 도심): 워커 상가 띠가 빠져 1층이 맨 벽인 높은 상업 건물 변
@@ -24,7 +19,13 @@ export const WORDS = ['약국', '철물', '식당', '다방', '이용원', '미�
 //   public/props/corner-stores.js도 이 판정으로 같은 변을 건너뜀(한 변에 가게 둘 안 겹침)
 //   bf = [[x, z, 법선 x, 법선 z, 길이]](워커 상가 띠 면), H(x, z) 지반, hash = street-props hash
 // PLAZA: 길 없는 도심 변이 볼 마당 깊이(m)
-export const PLAZA = 12, DT_N2 = 8, DT_K2MAX = 20, DT_P = 0.9, DT_R = 40, DT_N = 3, DT_HMIN = 8.5, DT_HMAX = 80, LANE = [1.5, 3, 4.5, 6, 7.5, 9];
+// 상가 셰이더(shop.1.1.glsl)는 칸 번호와 건물 씨앗으로 셔터를 정함: 표본 29가 0.05 미만이면 늘 닫힘, 0.22보다 크고 표본 0이 0.78보다 작으면 밤에도 안 닫음.
+//   그런 칸 번호를 골라 여닫는 시각은 shop-hours.js만 정하게 함
+export function bayFor(seed, bay, shut) {
+  while (shut ? sample(seed, bay, 29) >= 0.05 : sample(seed, bay, 29) < 0.25 || sample(seed, bay, 0) > 0.7) bay++;
+  return bay;
+}
+export const FRONT = 0.12, BARE = 0.71, PLAZA = 12, DT_N2 = 8, DT_K2MAX = 20, DT_P = 0.9, DT_R = 40, DT_N = 3, DT_HMIN = 8.5, DT_HMAX = 80, LANE = [1.5, 3, 4.5, 6, 7.5, 9];
 export function isDowntownEdge(b, hh, mx, mz, bf, hash) {
   if (b.k !== 3 || b.pil || b.ridge || b.gw || !(hh > DT_HMIN && hh <= DT_HMAX)) return false;
   if (hash(mx * 1.37 + 3, mz * 1.91 - 5) >= DT_P) return false;
@@ -37,7 +38,7 @@ export function isDowntownEdge(b, hh, mx, mz, bf, hash) {
 // [gpu-a shots-1213-v 송도 5] 신도시 고층 사무동(송도 37.3900,126.6380): 워커 상가 띠가 둘레에 하나도 없어 1층이 위층과 같은 유리였음.
 //   상업(k 3) 탑 높이 DT_TH ~ DT_THMAX m, 바닥 상자 DT_TA m² 이상이면 띠 면 수와 상관없이 도심 변(저층부 가게, 추정)
 //   [gpu-a shots-1213-w 부산 센텀 4] 높고 가는 동(k 1)도 바닥 상자 DT_TA1 m² 이상(아파트 한 동보다 훨씬 큰 주상복합 저층부, 35.1705,129.1325)이면 같음
-export const BB_H = 6, BB_A = 8000, BB_L = 40, BB_P = 0.8, BB_SIGN = 4.1, DT_TH = 25, DT_THMAX = 250, DT_TA = 1500, KA = 150, KH = 9, KR = 12, DT_TA1 = 8000, SIGN_GLOW = 1.4, SIGN_LED = [1, 0.9, 0.72];
+export const BB_H = 6, BB_A = 8000, BB_L = 40, BB_P = 0.8, BB_SIGN = 4.1, DT_TH = 25, DT_THMAX = 250, DT_TA = 1500, KA = 150, KH = 9, KR = 12, DT_TA1 = 8000;
 export function isDowntownEdgeX(b, hh, mx, mz, bf, hash) {
   if (isDowntownEdge(b, hh, mx, mz, bf, hash)) return true;
   const fa = (b.x1 - b.x0) * (b.z1 - b.z0);
@@ -50,26 +51,12 @@ export function isDowntownEdgeX(b, hh, mx, mz, bf, hash) {
 }
 // 도심 가게 간판 낱말(WORDS 번호): 약국, 식당, 미용실, 문구, 사진관, 수선(읍내 옛 업종 방앗간,농약사 등은 뺌)
 const DT_WORDS = [0, 2, 5, 9, 10, 14];
-// [BLDG-D 86] gpu-a shots-1214-u 익산 ik3: 같은 일반 낱말 띠(미용실,수선,문구,사진관,식당)가 실제 가게 이름 간판(청크 POI 이름, src/signs.js 채널 간판) 옆에 되풀이.
-//   런타임만(placeSteps 그대로): 글자 판(t 1) 중 실제 POI 표지점 SIGN_R m 안이면 글자를 뺌(판은 남음, 그 면은 실제 간판 몫),
-//   남은 글자 중 같은 낱말이 같은 청크 앞 항목에서 REP_R m 안에 이미 있으면 뺌. POI = streamer.korea.buildChunk(3 × 3 청크).signs, POI_WAIT ms까지 기다림
-export const SIGN_R = 20, REP_R = 30, POI_WAIT = 3000;
 import { make as makeShopFronts } from './shop-fronts.js';
 // 원도심 구역(public/props/old-town.js: 목포,군산): 그 안은 old-town 근대 입면 껍질이 1층 가게 창까지 그려 이 층(일반 가게 띠,간판 낱말) 항목을 뺌
 import { oldTownZones } from './old-town.js';
 import { clockHour, closesAt, closingTimes, shopKey, isOpen } from './shop-hours.js';
-// 글자 판 거르기(위 SIGN_R, REP_R): a = 항목, P = POI [[x, z, ...], ...]. 순서,다른 항목 그대로
-export function dropWords(a, P) {
-  const keep = [];
-  return a.filter(it => {
-    if (it.t !== 1) return true;
-    if (P.some(s => (s[0] - it.x) ** 2 + (s[1] - it.z) ** 2 < SIGN_R * SIGN_R)) return false;
-    // 1 m 안 같은 낱말 = 같은 간판(돌출 간판 양면)이라 같이 남김
-    if (keep.some(k => { const d2 = (k.x - it.x) ** 2 + (k.z - it.z) ** 2; return k.g === it.g && d2 >= 1 && d2 < REP_R * REP_R; })) return false;
-    keep.push(it);
-    return true;
-  });
-}
+import { places } from '../props-ext/town-signs.js';
+import { sample } from '../props-ext/facade-relief.js';
 export function make(L) {
   const { THREE, createStreetProps, pip, hash, isBldg, mergeParts, warm, run } = L;
   // shop-fronts 칸 배치(셔터 함,유리문 자리)를 같은 식으로 다시 셈: L에 facesFromShop,placeBoardsSteps,groundIndex가 있을 때만(번들 L, 노드 검사 L은 넘길 때만)
@@ -81,10 +68,8 @@ export function make(L) {
   const { max: Mmax, min: Mmin, round: Mround, hypot: Mhypot, atan2: Matan2, sin: Msin, cos: Mcos, floor: Mfloor, PI } = Math;
   const lin = c => c.map(v => v ** 2.2);
   const BBGLASS = lin([0.52, 0.6, 0.62]), BBFASCIA = lin([0.9, 0.9, 0.87]);
-  const ALU = lin([0.55, 0.57, 0.58]), GLASS = lin([0.2, 0.26, 0.3]), SHUT = lin([0.6, 0.61, 0.6]), IRON = lin([0.15, 0.15, 0.16]);
+  const ALU = lin([0.55, 0.57, 0.58]), SHUT = lin([0.6, 0.61, 0.6]);
   const AWN = [[0.2, 0.45, 0.3], [0.2, 0.32, 0.6], [0.7, 0.2, 0.18], [0.85, 0.5, 0.15], [0.86, 0.82, 0.7]].map(lin);
-  // 간판 [바탕, 글자]: 흰 바탕 빨간 글자, 파랑 바탕 흰 글자, 빨강 바탕 흰 글자, 노랑 바탕 검정 글자, 초록 바탕 흰 글자
-  const BOARD = [[[0.92, 0.92, 0.88], [0.75, 0.1, 0.08]], [[0.12, 0.28, 0.6], [0.95, 0.95, 0.95]], [[0.68, 0.12, 0.1], [0.96, 0.96, 0.94]], [[0.95, 0.8, 0.2], [0.08, 0.08, 0.08]], [[0.15, 0.42, 0.25], [0.95, 0.95, 0.95]]].map(p => p.map(lin));
   const NW = WORDS.length;
   const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   // 상가 띠 면(워커 shop 메시, 정점 4개 = 한 면): 가운데,법선
@@ -94,7 +79,7 @@ export function make(L) {
     for (let v = 0; v + 3 < P.length / 3; v += 4) out.push([(P[v * 3] + P[v * 3 + 3]) / 2, (P[v * 3 + 2] + P[v * 3 + 5]) / 2, N[v * 3], N[v * 3 + 2], Mhypot(P[v * 3 + 3] - P[v * 3], P[v * 3 + 5] - P[v * 3 + 2])]);
     return out;
   };
-  // 반환 [{ t: 0 상자 / 1 글자, ph: 0 늘 / 1 밤 / 2 낮, x, y(가운데), z, yaw, p(앞으로 숙임), s, col, g(글자 칸) }]
+  // 반환 [{ t: 0 상자 / 1 간판 자리 / 2 가게 앞 면(bay 칸 번호, seed 건물 씨앗; 여는 칸은 유리(ph 2)와 셔터(ph 1) 면이 번갈아 보임), ph: 0 늘 / 1 밤 / 2 낮, x, y(가운데), z, yaw, p(앞으로 숙임), s, col, g(WORDS 번호) }]
   // 기록 placeSteps.last = { dtEdges, dtCells, dtVacant }(도심 변,칸,빈 가게 수)
   // mode: 'town'(기본, 읍내 규칙만: 예전과 같음) / 'dt'(도심 상가 거리 1층만) / 'all'(읍내 + 도심, 예전 런타임 층 그대로)
   //   / 'dtx'(넓힌 도심: dt + 골목 변 lane + 밀집 k 2 중층, gpu-a shots-1213-t) / 'strip'(띠 칸 아래 전면만) / 'full'(읍내 + dtx + strip)
@@ -162,63 +147,53 @@ export function make(L) {
         if (!dt && BBM && b.k === 3 && hh >= BB_H && hh < DT_TH && L0 >= BB_L && (b.x1 - b.x0) * (b.z1 - b.z0) >= BB_A && hash(mx * 0.83 - 7, mz * 1.29 + 2) < BB_P && clearBB(b, mx, mz, nx, nz)) dt = bbE = true;
         if (!dt && !onRoad) continue;
         if (dt ? mode === 'town' : mode === 'dt' || mode === 'dtx' || mode === 'kiosk' || mode === 'bigbox' || hash(mx * 1.37 + 3, mz * 1.91 - 5) >= 0.75 || hh < 2.8 || hh > 8.5) continue;
+        // A low house in a back lane without a registered shop (app-ext/region-shops.js) is a home behind its garden wall (civic-props.js)
+        if (!dt && b.k === 2 && !b.open && ![1.5, 3, 4.5, 6].some(d => rd(mx + nx * d, mz + nz * d, 0, 3, 1, 1))) continue;
         if (dt) dtEdges++;
-        const yaw = Matan2(nx, nz), sb = Mmax(1, Mround(L0 / 4.5)), w = L0 / sb;
+        const g0 = g, yaw = Matan2(nx, nz), sb = Mmax(1, Mround(L0 / 4.5)), w = L0 / sb;
         // 로컬 (a: 변 방향, d: 벽 앞, y) → 항목. 상자 로컬 x = (nz, −nx)(정면에서 본 오른쪽), z = 바깥. 글자 판도 같은 축이라 x 배율은 늘 양수(거울 없음)
         const put = (t, ph, a, d, y, s, col, o = {}) => out.push({ t, ph, x: ax + ux * a + nx * d, y, z: az + uz * a + nz * d, yaw, s, col, ...o });
-        const h = q => hash(mx * (0.61 + q * 0.17) + q, mz * (0.43 + q * 0.11) - q);
         for (let c = 0; c < sb; c++) {
-          const t = (c + 0.5) * w, hc = q => hash((ax + ux * t) * (0.71 + q * 0.13) + q, (az + uz * t) * (0.53 + q * 0.07) - q);
+          // 비탈: 칸마다 제 앞 지반에 섬(변 하나로 재면 윗쪽 칸이 땅에 묻힘)
+          const t = (c + 0.5) * w, g = bbE ? g0 : Mmax(g0, Mmin(...[-0.45, 0, 0.45].map(e => H(ax + ux * (t + e * w) + nx * 0.6, az + uz * (t + e * w) + nz * 0.6))));
+          const hc = q => hash((ax + ux * t) * (0.71 + q * 0.13) + q, (az + uz * t) * (0.53 + q * 0.07) - q);
           // 도심: 맞벽 건물이 많아 칸 끝이 이웃 건물에 들어가면 그 칸 전체 생략(틀,유리,셔터,간판 바닥 네 모서리, 벽 뒤 0.01, 벽 선 0(이웃 건물 변과 겹친 선), 앞 0.13 m)
-          if (dt && [-1, 1].some(e => [-0.01, 0, 0.13].some(d => inO(b, ax + ux * (t + e * (w - 0.3) / 2) + nx * d, az + uz * (t + e * (w - 0.3) / 2) + nz * d)))) continue;
+          if (dt && [-1, 1].some(e => [-0.01, 0, 0.13, FRONT + 0.06].some(d => inO(b, ax + ux * (t + e * (w - 0.3) / 2) + nx * d, az + uz * (t + e * (w - 0.3) / 2) + nz * d)))) continue;
           // 도심(dt): 밤에 여는 가게 45 %, 빈 가게 10 %(낮,밤 셔터, 유리,차양 없음), 차양 30 %, 낱말 = DT_WORDS
-          const vac = dt && !bbE && hc(5) < 0.1, open = !vac && hc(1) < (dt ? 0.45 : 0.15), word = dt ? DT_WORDS[Mround(hc(2) * (DT_WORDS.length - 1))] : Mround(hc(2) * (NW - 1)), bc = BOARD[Mround(hc(3) * 4)];
-          put(0, 0, t, 0.025, g + 1.25, [w - 0.3, 2.5, 0.05], ALU);
-          if (!vac) put(0, open ? 0 : 2, t, 0.055, g + 1.2, [w - 0.5, 2.2, 0.04], bbE ? BBGLASS : GLASS);
-          if (!open) put(0, vac ? 0 : 1, t, 0.065, g + 1.25, [w - 0.32, 2.5, 0.06], SHUT);
+          const vac = dt && !bbE && hc(5) < 0.1, open = !vac && hc(1) < (dt ? 0.45 : 0.15), word = dt ? DT_WORDS[Mround(hc(2) * (DT_WORDS.length - 1))] : Mround(hc(2) * (NW - 1));
+          // 간판 띠: 1층 건물은 처마 밑까지, 2층 건물은 층 사이 띠(3.5m까지), 도심은 1층 위 띠 2.8 ~ 3.7 m
+          const y0 = g + 2.8, y1 = Mmin(b.top - 0.15, g + (bbE ? BB_SIGN : dt ? 3.7 : hh < 4.5 ? 3.6 : 3.5));
+          if (y1 < g + 2.5) continue;
+          // 가게 앞(t 2): 서울 가게와 같은 상가 재질 면. 벽에서 FRONT만큼 나와 1층 창과 방범창을 덮고, 뒤의 틀 상자가 옆을 막음
+          const f = bbE ? 0 : FRONT;
+          if (!bbE) {
+            const seed = Mfloor((b.x0 + b.x1) * 6.85 + (b.z0 + b.z1) * 8.65) & 31, bay = Mround(hc(8) * 200) * 2 + c;
+            const v1 = vac ? BARE : 1, h = (y1 - g) * v1; // 빈 가게: 빈 간판 판을 남기지 않게 판 아래까지만
+            const face = (ph, bay) => put(2, ph, t, f, g + h / 2, [w - 0.36, h, 0], null, { bay, seed, v1 });
+            put(0, 0, t, f / 2 - 0.02, g + h / 2 - 0.1, [w - 0.3, h + 0.2, f - 0.04], ALU);
+            if (!vac) face(open ? 0 : 2, bayFor(seed, bay, false));
+            if (!open) face(vac ? 0 : 1, bayFor(seed, bay, true));
+          } else {
+            put(0, 0, t, 0.025, g + 1.25, [w - 0.3, 2.5, 0.05], ALU);
+            put(0, open ? 0 : 2, t, 0.055, g + 1.2, [w - 0.5, 2.2, 0.04], BBGLASS);
+            if (!open) put(0, 1, t, 0.065, g + 1.25, [w - 0.32, 2.5, 0.06], SHUT);
+          }
           if (dt) dtCells++, vac && dtVacant++;
           // 차양: 깊이 1.1 → 0.6 → 없음
           const jj = jeju && mx >= jeju[0] && mx <= jeju[2] && mz >= jeju[1] && mz <= jeju[3];
           const ac = jj ? JEJU_AWN[Mround(hc(4) * 3)] : AWN[Mround(hc(4) * 4)], th = 0.35;
-          if (jj) put(0, 0, t, 0.08, g + 0.25, [w - 0.3, 0.5, 0.06], BASALT[Mround(hc(7) * 2)]);
+          if (jj) put(0, 0, t, f + 0.04, g + 0.25, [w - 0.3, 0.5, 0.06], BASALT[Mround(hc(7) * 2)]);
           for (const dp of dt && !bbE && (vac || hc(6) >= 0.3) ? [] : [1.1, 0.6]) {
-            const fy = g + 2.75 - dp * Msin(th), ends = [-1, 1].map(e => [ax + ux * (t + e * (w - 0.4) / 2) + nx * (dp + 0.05), az + uz * (t + e * (w - 0.4) / 2) + nz * (dp + 0.05)]);
+            const fy = g + 2.75 - dp * Msin(th), ends = [-1, 1].map(e => [ax + ux * (t + e * (w - 0.4) / 2) + nx * (f + dp + 0.05), az + uz * (t + e * (w - 0.4) / 2) + nz * (f + dp + 0.05)]);
             if (ends.some(([x, z]) => onCarr(x, z) || inO(b, x, z)) || fy - 0.25 < g + 2.1) continue;
-            put(0, 0, t, dp / 2 * Mcos(th) + 0.02, g + 2.75 - dp / 2 * Msin(th), [w - 0.4, 0.05, dp], ac, { p: th });
-            put(0, 0, t, dp * Mcos(th) + 0.02, fy - 0.125, [w - 0.4, 0.25, 0.03], ac);
+            put(0, 0, t, f + dp / 2 * Mcos(th) + 0.02, g + 2.75 - dp / 2 * Msin(th), [w - 0.4, 0.05, dp], ac, { p: th });
+            put(0, 0, t, f + dp * Mcos(th) + 0.02, fy - 0.125, [w - 0.4, 0.25, 0.03], ac);
             break;
           }
-          // 가로 간판 + 글자(가로 칸 word, 판 비율 4:1): 1층 건물은 처마 밑까지, 2층 건물은 층 사이 띠(3.5m까지)
-          // 도심: 1층 위 띠 간판 2.8 ~ 3.7 m
-          const y0 = g + 2.8, y1 = Mmin(b.top - 0.15, g + (bbE ? BB_SIGN : dt ? 3.7 : hh < 4.5 ? 3.6 : 3.5));
-          if (y1 - y0 >= 0.5) {
-            put(0, 0, t, 0.06, (y0 + y1) / 2, [w - 0.3, y1 - y0, 0.12], bc[0]);
-            const th2 = (y1 - y0) * 0.7, tw = Mmin(w - 0.6, th2 * 4);
-            put(1, 0, t, 0.125, (y0 + y1) / 2, [tw, th2, 1], bc[1], { g: word });
-          }
+          // 간판 자리(t 1, 판 가운데와 크기). 빈 가게는 간판을 뗀 채로 둠
+          if (!vac && y1 - y0 >= 0.5) put(1, 0, t, f + 0.02, (y0 + y1) / 2, [w - 0.3, y1 - y0, 0], null, { g: word });
         }
         if (bbE && b.top - g > BB_SIGN + 0.8) put(0, 0, L0 / 2, 0.09, g + BB_SIGN + 0.25, [L0 - 0.4, 0.5, 0.16], BBFASCIA);
-        // 2층 건물: 세로 간판 하나(변 한쪽 끝 0.8m 안), 판 가운데 = 벽 앞 0.45m
-        if (hh >= 4.5 && !dt) {
-          const a = h(1) < 0.5 ? 0.8 : L0 - 0.8, word = Mround(h(2) * (NW - 1)), bc = BOARD[Mround(h(3) * 4)];
-          const yb = g + 2.95, ytop = Mmin(b.top - 0.4, yb + 2.2), bh = ytop - yb;
-          const pts = [0.15, 0.45, 0.78].map(d => [ax + ux * a + nx * d, az + uz * a + nz * d]);
-          // 돌출이 차도,이웃 건물에 걸리면 벽에 붙인 세로 간판(가로 간판 위 3.7m ~ min(옥상 − 0.3, 5.7)m, 폭 0.6m, 벽 앞 0.06m)
-          const fb = Mmin(b.top - 0.3, g + 5.7) - (g + 3.7);
-          if (bh >= 1.4 && pts.some(([x, z]) => onCarr(x, z) || inO(b, x, z))) {
-            if (fb >= 1.2) { const a2 = Mmin(Mmax(a, 0.5), L0 - 0.5); put(0, 0, a2, 0.06, g + 3.7 + fb / 2, [0.6, fb, 0.1], bc[0]); put(1, 0, a2, 0.115, g + 3.7 + fb / 2, [0.42, fb * 0.85, 1], bc[1], { g: NW + word }); }
-          } else if (bh >= 1.4) {
-            const vy = yaw + PI / 2; // 판 로컬 x = 바깥(n), z = 변 방향
-            const pv = (t, d, y, s, col, o = {}) => out.push({ t, ph: 0, x: ax + ux * a + nx * d, y, z: az + uz * a + nz * d, yaw: vy, s, col, ...o });
-            pv(0, 0.45, yb + bh / 2, [0.6, bh, 0.14], bc[0]);
-            for (const fy of [yb + 0.15, ytop - 0.15]) put(0, 0, a, 0.08, fy, [0.04, 0.04, 0.16], IRON);
-            // 글자 판 양면: 판 면 법선 = ±변 방향(판 두께 0.14 / 2 + 5mm 앞)
-            for (const e of [1, -1]) {
-              const fyaw = Matan2(ux * e, uz * e);
-              out.push({ t: 1, ph: 0, x: ax + ux * (a + e * 0.075) + nx * 0.45, y: yb + bh / 2, z: az + uz * (a + e * 0.075) + nz * 0.45, yaw: fyaw, s: [0.42, bh * 0.85, 1], col: bc[1], g: NW + word });
-            }
-          }
-        }
       }
     }
     // [gpu-a shots-1213-t 광주 5] 띠 칸 아래 전면(mode 'strip','full'): 지방 워커 상가 띠는 칸마다 같은 회색 셔터,유리 무늬라 블록마다 똑같았음.
@@ -272,97 +247,85 @@ export function make(L) {
     return out;
   }
 
+  // 간판 자리 → props-ext/town-signs.js가 읽는 모양
+  const boardOf = it => ({ x: it.x, z: it.z, nx: Msin(it.yaw), nz: Mcos(it.yaw), d: 0, w: it.s[0], y: it.y, h: it.s[1], word: WORDS[it.g] });
   const buildGeometry = () => mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]);
-  // 글자 판 32장(가로 칸 0~15: 아틀라스 위 1/3, 세로 칸 16~31: 아래 2/3), 크기 1 × 1, 원점에 접고 morph k가 k번 판만 펼침(상대값)
-  const AW = 1536, AH = 288;
-  function buildTextGeometry() {
-    const G = [];
-    for (let k = 0; k < NW * 2; k++) G.push([new THREE.PlaneGeometry(1, 1), [1, 1, 1]]);
-    const m = mergeParts(G);
-    // mergeParts가 uv를 지우므로 판마다 아틀라스 칸 uv를 붙임(판마다 정점 4개: 왼위, 오른위, 왼아래, 오른아래)
-    const U = new Float32Array(m.attributes.position.count * 2);
-    for (let k = 0; k < NW * 2; k++) for (let i = 0; i < 4; i++) {
-      const v = k < NW, x = i & 1, y = i < 2 ? 1 : 0;
-      const u0 = v ? (k % 8) * 192 / AW : (k - NW) * 48 / AW, cw = v ? 192 / AW : 48 / AW, v0 = v ? 1 - (Math.floor(k / 8) + 1) * 48 / AH : 0, ch = v ? 48 / AH : 192 / AH;
-      U[(k * 4 + i) * 2] = u0 + x * cw; U[(k * 4 + i) * 2 + 1] = v0 + y * ch;
-    }
-    m.setAttribute('uv', new THREE.BufferAttribute(U, 2));
-    const p = m.attributes.position;
-    m.morphAttributes.position = [...Array(NW * 2)].map((_, k) => { const a = p.clone(); for (let i = 0; i < a.count; i++) if ((i >> 2) !== k) a.setXYZ(i, 0, 0, 0); return a; });
-    p.array.fill(0); m.morphTargetsRelative = true;
-    return m;
-  }
-  function atlas() {
-    const cv = document.createElement('canvas'), c = cv.getContext('2d');
-    cv.width = AW; cv.height = AH;
-    c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    const F = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
-    WORDS.forEach((wd, k) => {
-      c.font = `bold 38px ${F}`; c.fillText(wd, (k % 8) * 192 + 96, Math.floor(k / 8) * 48 + 25, 180);
-      c.font = `bold 40px ${F}`; [...wd].forEach((ch, i, A) => c.fillText(ch, k * 48 + 24, 96 + 96 + (i - (A.length - 1) / 2) * Mmin(46, 180 / A.length), 44));
+  // 가게 앞 면들의 속성: 배치는 워커 상가 띠와 같음(src/chunk-worker.js shopB). u 정수 = 칸 번호, v = 건물 씨앗 블록 + 0 ~ v1, 법선 y = 칸 폭 / 500.
+  //   색 r = −1 − 칸 번호, g = 15: 업종 그림이 없는 가게(src/signs.js roomKind와 같은 약속), 로비나 계단실로 그리지 않음
+  const roomArrays = list => {
+    const n = list.length, pos = new Float32Array(n * 12), norm = new Float32Array(n * 12), col = new Float32Array(n * 12), uv = new Float32Array(n * 8), idx = new Uint32Array(n * 6);
+    list.forEach((it, i) => {
+      const rx = Mcos(it.yaw) * it.s[0] / 2, rz = -Msin(it.yaw) * it.s[0] / 2, v0 = (2 + it.seed * 2) * 512 + 16;
+      [[-1, 0], [1, 0], [1, 1], [-1, 1]].forEach(([e, up], k) => {
+        const a = i * 12 + k * 3;
+        pos.set([it.x + rx * e, it.y + (up - 0.5) * it.s[1], it.z + rz * e], a);
+        norm.set([Msin(it.yaw), it.s[0] / 500, Mcos(it.yaw)], a); col.set([-1 - it.bay, 15, 0], a);
+        uv.set([it.bay + (e + 1) / 2, v0 + up * it.v1], i * 8 + k * 2);
+      });
+      idx.set([0, 1, 2, 0, 2, 3].map(k => i * 4 + k), i * 6);
     });
-    return restCanvas(new THREE.CanvasTexture(cv));
-  }
-
-  const MAX = [8000, 1200];
+    return { pos, norm, col, uv, idx };
+  };
+  const MAX = 8000;
   const create = o => {
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
-    const mo = { morphTargetInfluences: Array(NW * 2).fill(0) };
-    // [gpu-a shots-1213-y 충장로 2, 동성로 2] 밤 간판 글자 발광: 같은 Lambert 재질의 emissive(글자 아틀라스 = emissiveMap, 흰 글자만 빛남, 새 재질,셔이더 문자열 없음)
-    //   세기 = SIGN_GLOW × 밤 정도(상가 재질 발광 0.3 ~ 1.15를 0 ~ 1로: environment shopGlow 낮 0.04, 노을 0.52, 밤 1.15)
-    const tex = atlas();
-    const txt = new THREE.InstancedMesh(buildTextGeometry(), new THREE.MeshLambertMaterial({ map: tex, emissiveMap: tex, emissive: new THREE.Color(...SIGN_LED), emissiveIntensity: 0, alphaTest: 0.5 }), MAX[1]);
-    txt.setColorAt(0, C.set(1, 1, 1)); txt.setMorphAt(0, mo); txt.morphTexture.needsUpdate = true; txt.count = 0;
-    txt.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.scene.add(txt); warm(txt);
-    let all, night = -1, last = [];
+    let night = -1, last = [];
     const isNight = () => +(o.streamer.mats?.shop?.emissiveIntensity > 0.8);
-    const glow = () => Mmin(1, Mmax(0, ((o.streamer.mats?.shop?.emissiveIntensity || 0) - 0.3) / 0.85));
     // 게임 시계가 있으면 낮 유리(ph 2)는 연 시각, 셔터(ph 1)는 닫힌 시각에(public/props/shop-hours.js: 이 층 칸은 60 m 안 가게 칸 수로 도심,읍내 시각,
     //   띠 칸 부품 st는 shop-fronts와 같은 도심 시각), 없으면 예전처럼 낮,밤. 시계 15분 단위가 바뀌면 다시 그림
     // 도심 판정 흔적: 가게 칸 틀(t 0, 높이 2.5 m 알루미늄 틀,셔터,유리; 밤에 여는 칸 포함)과 띠 칸 부품(st)
     const OZ = o.manifest?.origin ? oldTownZones(o.manifest.origin) : [], JB = o.manifest?.origin ? jejuBoxXZ(o.manifest.origin) : null;
-    const realSigns = function* ({ tx, tz }, a) {
-      const kr = o.streamer?.korea;
-      if (!kr?.buildChunk || !a.some(it => it.t === 1)) return a;
-      const P = [];
-      let left = 9;
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) Promise.resolve(kr.buildChunk(tx + dx, tz + dz)).then(r => { for (const s of r?.signs || []) P.push(s); left--; }, () => { left--; });
-      const t0 = performance.now();
-      while (left > 0 && performance.now() - t0 < POI_WAIT) yield 'wait';
-      return dropWords(a, P);
-    };
-    const DENSE_PICK = it => it.t === 0 && (it.st || Math.abs(it.s[1] - 2.5) < 1e-9);
+    const DENSE_PICK = it => it.t === 2 && it.ph !== 1 || it.t === 0 && (it.st || Math.abs(it.s[1] - 2.5) < 1e-9);
     let hb = -1;
     const hbNow = () => { const h = clockHour(); return h === null ? -1 : Mfloor(h * 4); };
     const draw = placed => {
-      const n = [0, 0];
+      const m = api.mesh;
+      let n = 0;
+      const faces = [];
       night = isNight(); last = placed; hb = hbNow();
       const h = clockHour(), CL = h === null ? null : closingTimes(placed, it => !it.st && (it.ph === 1 || it.ph === 2), DENSE_PICK);
       for (const it of placed) {
+        if (it.t === 1 || !it.t && n >= MAX) continue;
         if (it.ph) {
           if (h === null) { if (it.ph !== 2 - night) continue; }
           else { const op = isOpen(h, it.st ? closesAt(shopKey(it), true) : CL.get(it)); if (it.ph === 1 ? op : !op) continue; }
         }
-        if (n[it.t] >= MAX[it.t]) continue;
-        const m = all[it.t], i = n[it.t]++;
+        if (it.t) { faces.push(it); continue; }
         Q.setFromAxisAngle(UP, it.yaw); if (it.p) Q.multiply(QP.setFromAxisAngle(RX, it.p));
-        m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)));
-        m.setColorAt(i, C.setRGB(...it.col));
-        if (it.t) { mo.morphTargetInfluences.fill(0)[it.g] = 1; m.setMorphAt(i, mo); }
+        m.setMatrixAt(n, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)));
+        m.setColorAt(n++, C.setRGB(...it.col));
       }
-      all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; if (m.morphTexture) m.morphTexture.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (t) m.visible = n[t] > 0 || !m.frustumCulled; });
+      m.count = n; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+      if (n) m.computeBoundingSphere();
+      drawRooms(faces);
+    };
+    // 가게 앞: 서울 상가 띠와 같은 재질(안이 들여다보이는 유리, 문, 밤 불빛)
+    let rooms = null;
+    const drawRooms = list => {
+      rooms?.removeFromParent(); rooms?.geometry.dispose(); rooms = null;
+      const mat = o.streamer.mats?.shop;
+      if (!list.length || !mat) return;
+      const g = new THREE.BufferGeometry(), A = roomArrays(list);
+      for (const [k, a, n] of [['position', A.pos, 3], ['normal', A.norm, 3], ['color', A.col, 3], ['uv', A.uv, 2]]) g.setAttribute(k, new THREE.BufferAttribute(a, n));
+      g.setIndex(new THREE.BufferAttribute(A.idx, 1)); g.computeBoundingSphere();
+      rooms = new THREE.Mesh(g, mat); rooms.name = 'town-fronts-rooms'; rooms.receiveShadow = true; rooms.matrixAutoUpdate = false;
+      o.scene.add(rooms);
     };
     const api = createStreetProps({
-      ...o, geometry: buildGeometry(), maxCount: MAX[0], radius: [220, 140], move: 40, target: 'coll', withShop: true, col: true,
-      compute: function* (ctx) { if (!isKr(o, ctx)) return []; const a = yield* placeSteps({ ...ctx, mode: 'fullb', cover: o.coverAt, jeju: JB }); return yield* realSigns(ctx, OZ.length ? a.filter(it => !OZ.some(q => it.x >= q.x0 && it.x <= q.x1 && it.z >= q.z0 && it.z <= q.z1 && pip(it.x, it.z, q.P))) : a); }, write: () => {}, onRebuild: draw,
-      onDispose: () => { o.scene.remove(txt); txt.dispose(); txt.geometry.dispose(); txt.material.map.dispose(); txt.material.dispose(); },
+      ...o, geometry: buildGeometry(), maxCount: MAX, radius: [220, 140], move: 40, target: 'coll', withShop: true, col: true,
+      compute: function* (ctx) {
+        if (!isKr(o, ctx)) return [];
+        const a = yield* placeSteps({ ...ctx, mode: 'fullb', cover: o.coverAt, jeju: JB });
+        return OZ.length ? a.filter(it => !OZ.some(q => it.x >= q.x0 && it.x <= q.x1 && it.z >= q.z0 && it.z <= q.z1 && pip(it.x, it.z, q.P))) : a;
+      }, write: () => {},
+      onRebuild: placed => { draw(placed); places.set('town', placed.filter(it => it.t === 1).map(boardOf)); },
+      onDispose: () => { places.set('town', []); drawRooms([]); },
     });
     const up = api.update;
-    api.update = (dt, p) => { up(dt, p); txt.material.emissiveIntensity = SIGN_GLOW * glow(); if (night >= 0 && (isNight() !== night || hbNow() !== hb)) draw(last); };
-    api.meshes = all = [api.mesh, txt];
-    // 메시 이름(gpu-a 촬영,__game 장면 검색용): town-fronts = 간판,차양 상자, town-fronts-text = 간판 글자
-    api.mesh.name = 'town-fronts'; txt.name = 'town-fronts-text';
+    api.update = (dt, p) => { up(dt, p); if (night >= 0 && (isNight() !== night || hbNow() !== hb)) draw(last); };
+    // 메시 이름(gpu-a 촬영,__game 장면 검색용): 틀, 유리, 셔터, 차양 상자. 간판은 floor-signs 메시
+    api.mesh.name = 'town-fronts';
     return api;
   };
-  return { placeSteps, place: o => run(placeSteps(o)), placeDowntown: o => run(placeSteps({ ...o, mode: 'dt' })), placeDowntownX: o => run(placeSteps({ ...o, mode: 'dtx' })), buildGeometry, buildTextGeometry, create };
+  return { placeSteps, place: o => run(placeSteps(o)), placeDowntown: o => run(placeSteps({ ...o, mode: 'dt' })), placeDowntownX: o => run(placeSteps({ ...o, mode: 'dtx' })), buildGeometry, roomArrays, create };
 }

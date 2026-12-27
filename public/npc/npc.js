@@ -1268,8 +1268,8 @@ export function createNpcManager(
       (unavailable ||= new Set()).add(speaker.npc.uuid);
       cr.push(speaker); keptCr.add(speaker._cid);
     }
-    // 쓰러져 구급차를 기다리는 사람은 보이지 않아도 그 자리에 남는다
-    for (const a of fallen) if (a.isCrowd && !keptCr.has(a._cid) && liveCr.get(a._cid) === a && dpOf(a) < 260) { (unavailable ||= new Set()).add(a.npc.uuid); cr.push(a); keptCr.add(a._cid); }
+    // 쓰러져 구급차를 기다리는 사람과 사건을 겪는 사람(incidents.js)은 보이지 않아도 그 자리에 남는다
+    for (const a of [...fallen, ...held.loud()]) if (a.isCrowd && !keptCr.has(a._cid) && liveCr.get(a._cid) === a && dpOf(a) < 260) { (unavailable ||= new Set()).add(a.npc.uuid); cr.push(a); keptCr.add(a._cid); }
     if (busFlow && (busFlow.pool || busFlow.pending || busFlow.walking || busFlow.homing)) {
       busFlow.travelers(px, pz, busFleet(), a => {
         const u = a.npc?.uuid;
@@ -2182,6 +2182,8 @@ export function createNpcManager(
   };
   // steps built on a square (coll.steps, red-road.js): few of them, so asking is cheap
   const onSteps = (x, z, y) => { const L = coll.steps; if (L) for (const s of L) if (abs(x - s.x) < s.r && abs(z - s.z) < s.r) y = max(y, s.top(x, z, y + .9)); return y; };
+  // where there is no kerbed pavement: an alley, a street for walkers, a crossing. Their paving lies .07 to .25 m over the terrain.
+  const laid = (x, z) => { const h = heightAt(x, z), r = coll.roadAt?.(x, z, h + .6, h + .6); return r > h ? r : h; };
   const groundAt = (a, gy) => {
     const wy = wallY(a); if (wy != null) return wy;
     const { x, z } = a, sy = swA(x, z, 2);
@@ -2203,6 +2205,7 @@ export function createNpcManager(
   const groundNear = (a, x, z, y) => { const X = a.x, Z = a.z, l = a._wyL; a.x = x; a.z = z; const g = groundAt(a, y); a.x = X; a.z = Z; a._wyL = l; return g; };
   // 다치고(life/casualties.js), 체력이 바닥나면 구급대원이 올 때까지 누워 있는다. a.fell: 목록에 올라 있는 동안
   const fallen = new Set(); let blastN = CA.blasts.at(-1)?.n || 0;
+  const held = { scenes: null, loud() { return this.scenes ? this.scenes.live.flatMap(s => s.loud ? s.cast : []) : []; } };
   function injure(a, amount, why = '') {
     const key = a.npc?.uuid; if (!key || CA.hurt(key, amount) > 0) return;
     a.kdT = 9; a.shv = undefined; fallen.add(a);          // 부딪혀 넘어진 몸짓(interact/contact.js)이 아니라 쓰러진 자세다: 손을 내밀어 일으킬 수 없다
@@ -2225,7 +2228,7 @@ export function createNpcManager(
     injure(a, harm, 'blow'); if (a.fell) { throwDown(a, nx * 1.3, nz * 1.3, .3, .5); a.kdT = 9; return 'down'; }
     a.shv = { t: 0, x, z, hard: min(1, .3 + harm / 36), fall: false, front: z > .35, k: 0, rise: false, fresh: false }; return 'hit';
   }
-  function faint(a) { if (!a.npc?.uuid || a.kdT > 0) return false; injure(a, 100, 'ill'); if (!a.fell) return false; throwDown(a, sin(a.yaw) * .35, Math.cos(a.yaw) * .35, 0, .3); a.kdT = 9; return true; }
+  function faint(a, why = 'ill') { if (!a.npc?.uuid || a.kdT > 0) return false; injure(a, 100, why); if (!a.fell) return false; throwDown(a, sin(a.yaw) * .35, Math.cos(a.yaw) * .35, 0, .3); a.kdT = 9; return true; }
   // Sirens (sirens.js), people who are afraid of the player (dread.js), and the answer to a greeting of the player (greet-back.js)
   const sirenCar = { x: 0, z: 0, fx: 0, fz: 1, v: 0 };
   const sirens = createSirens({ agents: () => globalThis.__game?.traffic?.agents, own() {
@@ -2571,7 +2574,7 @@ export function createNpcManager(
     // Paving a landmark lays over the ground counts too (plaza flagstones, meta.plat d, and walkable steps), as it does for the player
     // and the near citizens (groundAt): a square has no kerbed pavement, so the far crowd stood on the terrain under the paving, shoes
     // and contact shade hidden (Gwanghwamun Square .13 m). Only a top within .6 m above the pavement or terrain: no terrace, no deck.
-    ground: (x, z) => { const s = swA(x, z), y = onSteps(x, z, s > -1e8 ? s : heightAt(x, z)), f = globalThis.__game?.landmarks?.platformAt?.(x, z, y, .6, true); return f > y ? f : y; },
+    ground: (x, z) => { const s = swA(x, z), y = onSteps(x, z, s > -1e8 ? s : laid(x, z)), f = globalThis.__game?.landmarks?.platformAt?.(x, z, y, .6, true); return f > y ? f : y; },
     groundLow: lowY, // walkways below street level (stream-walks.js): not a pavement that overhangs the channel
     walk: (mx, mz, dx, dz, x, z, y, via, speed) => {
       if (!walkSignal(mx, mz, dx, dz) || sirens.on && sirens.near(mx, mz)) return false;
@@ -3879,7 +3882,7 @@ export function createNpcManager(
   const stallUnseen = a => !Number.isFinite(a._gy) || ridersUnseen(a.x,a.z,a._gy);
   // little scenes among the people walking past (street-scenes.js)
   const binAt = {}, binMesh = name => (binAt[name]?.parent ? binAt[name] : binAt[name] = scene.getObjectByName(name));
-  const scenes = createStreetScenes({ blow, faint, hp: a => CA.hp(a.npc?.uuid), male: a => a.npc?.sex === T.ch.sx[0], stairs: (x, z) => !!mxSN?.some(m => hy(m.x - x, m.z - z) < 4.5), ok: (x, z, y) => swOk(x, z) && seatClear(x, z, y), lot: (x, z, y) => okW(x, z) && seatClear(x, z, y), wall: (x, z) => rfA(x, z) > -1e8, unseen: (x, z, y) => ridersUnseen(x, z, y), hidden: (x, z, y) => ridersUnseen(x, z, y) || behindWall(x, z, y),
+  const scenes = held.scenes = createStreetScenes({ blow, faint, hp: a => CA.hp(a.npc?.uuid), male: a => a.npc?.sex === T.ch.sx[0], stairs: (x, z) => !!mxSN?.some(m => hy(m.x - x, m.z - z) < 4.5), ok: (x, z, y) => swOk(x, z) && seatClear(x, z, y), lot: (x, z, y) => okW(x, z) && seatClear(x, z, y), wall: (x, z) => rfA(x, z) > -1e8, unseen: (x, z, y) => ridersUnseen(x, z, y), hidden: (x, z, y) => ridersUnseen(x, z, y) || behindWall(x, z, y),
     weekend: isWeekend, wx: () => effW() === NK[26] ? 'rain' : weather?.mode, harsh: () => { const c = weather?.feelsC; return c < -12 || c > 33; }, quiet: () => quietMode, street, leaf: createShopDoor({ THREE }), bins: (x, z, r) => openings(binMesh, x, z, r), shop: (x, z, y) => globalThis.__game?.openShop?.(x, z, y),
     // some places on the pavements within 60 m, as walkers start on them
     // want: the caller takes only the first spot that passes it, so the search stops there (a shop door asked 260 samples: 28 ms in one frame)

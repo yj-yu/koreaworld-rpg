@@ -73,9 +73,12 @@ int main(int Argc,char** Argv)
             Look.Time=J*.145f;
             Look.Yaw=J/128.f-1;
             Look.Smile=-Look.Yaw;
+            Look.Posture=J/256.f;
             const Gait G{0,J/256.f,0,0,0};
             if (Row>=20 && Row<32) { assert(!Guest.Set(Row,G,Look,7));continue; }
             assert(Guest.Set(Row,G,Look,7));
+            const float Tilt=Look.Posture<.5f ? -.14f*Look.Posture : .44f*(Look.Posture-.5f);
+            assert(std::abs(Guest.Pitch+Tilt*1.25f)<1.e-6f);
             const Step& S=Guest.Current;
             assert(S.A<48 && S.B<48 && S.Alpha>=0 && S.Alpha<1);
             const U32 Base=Row>=32?32:Row>=16?16:0;

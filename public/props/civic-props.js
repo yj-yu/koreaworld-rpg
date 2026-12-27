@@ -106,7 +106,8 @@ export function make({ createStreetProps, pip, run, ring, edge, roadIndex, rnd, 
           if (k > 4) for (let f = 3; f < 6; f++) { const px = qx + ux * f * 1.1 + nx * 1.5, pz = qz + uz * f * 1.1 + nz * 1.5, R = rect4(px, pz, 0.075, 0.075, 1, 0); if (free(R)) add(px, Mmax(...R.slice(0, 4).map(p => heightAt(...p))), pz, 0.15, 9, 0.15, AC); }
         }
         // 담은 캐노피 판정 뒤로: 캐노피(T) 반폭 + 양쪽 0.5m 안에 걸치는 조각은 생략(A5at important, 담이 현관 캐노피 밑을 지나 입구를 막던 8.7%)
-        if (k < 5 && !block && f) {
+        // tops: a shop front stands on this wall (src/chunk-worker.js)
+        if (k < 5 && !block && f && !(b.tops?.[i] > -1e8)) {
           const W = L - 3.4, a = Mabs(heightAt(xj, zj) - heightAt(xi, zi)), g = t => heightAt(xi + ux * t + nx * 1.5, zi + uz * t + nz * 1.5), Q = [];
           // 위 조각 수에서 시작해, 어느 조각이든 양끝 지반이 중심 지반과 0.3m 넘게 다르면 조각을 하나씩 늘림(조각 ≥ 1m), 변 양끝 차만 보던 C47은 변 가운데 둔덕,골에서 담이 0.6m 넘게 묻히거나(B93 감사 2,055) 밑이 뜸(58)
           // 조각 수를 변 양끝 지면 차에 비례(조각당 차 ≤ 약 0.6m → 끝마다 ≤ 0.3m, 매립 0.6 안, 급경사 뜸 81 → 0, bldg-c 실측)

@@ -5,7 +5,7 @@ import { createHeritageBuilder, mulberry32, BUCKET } from './heritage-park-kit.m
 import { exportLandmarkAtlas } from './landmark-atlas.mjs';
 import { registerTower } from './songdo-office.mjs';
 
-export function highriseAtlas(seed,{glass=[80,113,139],trim=[172,199,223],occupancy=.19}={}){
+export function highriseAtlas(seed,{glass=[80,113,139],trim=[172,199,223],occupancy=.19,paint}={}){
   const b=createHeritageBuilder({waterOpts:{rough:.36,metal:.17}});
   const random=mulberry32(seed);
   const uv=[],width=256,height=512;
@@ -23,7 +23,9 @@ export function highriseAtlas(seed,{glass=[80,113,139],trim=[172,199,223],occupa
   for(let x=0;x<width;x++)for(let y=0;y<128;y++)put(x,y,...swatches[(x>>6)+4*(y>>6)]);
   // A unit spans four panes. Tint, curtains and whether the lights are on
   // belong to the unit. Adjacent bays need not all be open.
-  for(let j=0;j<64;j++)for(let k=0;k<32;k+=4){
+  if(paint){
+    for(let y=128;y<height;y++)for(let x=0;x<width;x++)put(x,y,...paint(x,y-128));
+  }else for(let j=0;j<64;j++)for(let k=0;k<32;k+=4){
     const active=random()<occupancy,tint=12*random()+.34*j;
     const warm=random()<.72?[250,211,152]:[181,217,233];
     for(let i=k;i<k+4;i++){
@@ -47,6 +49,14 @@ export function highriseAtlas(seed,{glass=[80,113,139],trim=[172,199,223],occupa
     band(0,1,y,h,d,0xffffff,BUCKET.WATER);
     uv.push(l,v,l,w,r,w,r,v);
     return count;
+  }
+  // Custom cladding uses the lower 256 by 384 pixels instead of apartment windows.
+  // Points run from the lower left up, across and down, like panes().
+  function face(points,x,y,w,h){
+    if(!paint||x<0||y<0||x+w>width||y+h>height-128||w<1||h<1)throw Error('Cladding outside atlas');
+    const l=(x+.5)/width,r=(x+w-.5)/width,t=(128+y+.5)/height,v=(128+y+h-.5)/height;
+    b.pushQuad(BUCKET.WATER,...points,0xffffff);
+    uv.push(l,v,l,t,r,t,r,v);
   }
   function swatch(kind){
     const i={lobby:1,trim:2,red:3,steel:4,glass:5,shop:6}[kind];
@@ -77,5 +87,5 @@ export function highriseAtlas(seed,{glass=[80,113,139],trim=[172,199,223],occupa
     registerTower(site);
     console.log(site.id,stats.triangles,stats.maxY);
   }
-  return {b,panes,lamp,litQuad,write};
+  return {b,panes,lamp,litQuad,face,write};
 }

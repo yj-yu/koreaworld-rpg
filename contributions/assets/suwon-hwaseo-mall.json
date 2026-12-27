@@ -1,0 +1,19 @@
+{
+  "id": "suwon-hwaseo-mall",
+  "kind": "landmark",
+  "name": "Starfield Suwon (스타필드 수원)",
+  "files": [
+    "models/heroes/suwon-hwaseo-mall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.9915317,
+    37.2874283
+  ],
+  "notes": "Original geometry from scripts/gen-suwon-hwaseo-mall.mjs. OpenStreetMap contributors (ODbL). Estimated height, facade, roof garden and night lighting. See audit/regional-landmarks/suwon-hwaseo-mall.md."
+}

@@ -305,10 +305,12 @@ export function groundAt(pts, town = true) {
  */
 export async function finishSite(b, site) {
   const { id, name, en, gu, enGu, lat, lon, ry = 0, footprint, coll: walls, yOff = 0, notes, near = 1800, night = 1.2, treePts, maxTris = 18000, clear = 3, town = true, lines = false, farShapes } = site;
-  // The runtime reads corner pairs. A flat list of numbers is accepted here for convenience. Steps below the origin need no wall.
+  // The runtime reads corner pairs. A flat list of numbers is accepted here for convenience. Steps below the origin need no wall:
+  // they become floors to walk on, for the smooth terrain does not follow a terraced yard.
   const cm = v => (v == null ? v : round(v * 100) / 100);
-  const coll = walls?.map(c => (Array.isArray(c) ? c.map(cm) : { ...c, h: cm(c.h), pts: (Array.isArray(c.pts[0]) ? c.pts : Array.from({ length: c.pts.length / 2 }, (_, i) => c.pts.slice(i * 2, i * 2 + 2))).map(p => p.map(cm)) }))
-    .filter(c => (Array.isArray(c) ? c[4] : c.h) > .15);
+  const tops = walls?.map(c => (Array.isArray(c) ? c.map(cm) : { ...c, h: cm(c.h), pts: (Array.isArray(c.pts[0]) ? c.pts : Array.from({ length: c.pts.length / 2 }, (_, i) => c.pts.slice(i * 2, i * 2 + 2))).map(p => p.map(cm)) }));
+  const topOf = c => (Array.isArray(c) ? c[4] : c.h), coll = tops?.filter(c => topOf(c) > .15);
+  const plat = tops?.filter(c => topOf(c) <= .15).map(c => ({ pts: (Array.isArray(c) ? rect(c[0], c[1], c[2], c[3]) : c.pts).map(([x, z]) => toWorld(x, z, ry).map(cm)), h: topOf(c) }));
   const bad = [];
   for (const k of ['id', 'name', 'en', 'gu', 'enGu', 'lat', 'lon', 'footprint', 'coll', 'notes']) if (site[k] == null) bad.push('missing ' + k);
   if (bad.length) throw new Error(id + ': ' + bad.join(', '));
@@ -342,7 +344,7 @@ export async function finishSite(b, site) {
   const entry = {
     hero: { id, name, gu, lat: r2(lat), lon: r2(lon), h, exclusionRadius: Math.ceil(rMax), exclusionOutline: pts.slice(1).map(([x, z]) => [r2(x - X, 2), r2(z - Z, 2)]), kr: 1, est: 1 },
     demY: r2(dem[0], 2),
-    meta: { id, r: Math.ceil(max(rMax, hypot(s.spanX, s.spanZ) / 2)), far: !!farShapes, near: reach, pre: 300, ev: 600, approxFacade: true, approxDims: true, ...(lamps && { emissiveNight: night }), glb, ry: r2(ry, 4), coll, yOff, ...(treePts && { treePts }) },
+    meta: { id, r: Math.ceil(max(rMax, hypot(s.spanX, s.spanZ) / 2)), far: !!farShapes, near: reach, pre: 300, ev: 600, approxFacade: true, approxDims: true, ...(lamps && { emissiveNight: night }), glb, ry: r2(ry, 4), coll, ...(plat.length && { plat }), yOff, ...(treePts && { treePts }) },
     ...(farShapes && { farShapes }),
     treeClear: [r2(lat), r2(lon), Math.ceil(rMax + clear), `실제 건물 ${name}`],
     i18n: { [name]: en, [gu]: enGu },

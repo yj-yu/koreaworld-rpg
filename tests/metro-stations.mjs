@@ -990,9 +990,13 @@ try {
   assert.equal(gate.gateLane,-1);
   for(let j=0;j<6;j++) gate.step(.05,[0,1,true]);
   assert.ok(Math.abs(gate.x+pitch)<.24);
-  const leaves=gate.view.root.children.filter(o=>o.name.startsWith('metro-reader-'));
-  assert.equal(leaves.length,5);
-  leaves.forEach((o,i)=>assert.equal(o.children[0].scale.x<.05,i===1));
+  // Two flaps to a lane, all in one instanced mesh.
+  const leaves=gate.view.root.getObjectByName('metro-reader-flaps'), leaf=new THREE.Matrix4();
+  assert.equal(leaves.count,10);
+  for(let i=0;i<10;i++) {
+    leaves.getMatrixAt(i,leaf);
+    assert.equal(new THREE.Vector3().setFromMatrixColumn(leaf,0).length()<.05,i>>1===1);
+  }
   forward(10);
   assert.equal(entries,n+1);
   assert.ok(gate.canLift);

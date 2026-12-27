@@ -1,6 +1,6 @@
 // Building shade past the edge of the detailed sun shadow.
 //
-// The detailed map follows the view and ends about 210 m ahead at street
+// The detailed map surrounds the player and ends about 140 m away at street
 // level. Streets beyond that edge used to be fully sunlit. A second, wide map
 // holds only what stands still (tower shells, instanced blocks, landmarks), so
 // it is drawn again only after the viewer, the sun or the loaded city moved.
@@ -68,7 +68,7 @@ ${direct}
 }
 
 // Half width of the wide map. A wider one would only be blurrier.
-export const reach = altitude => altitude < 100 ? 768 : 1400;
+export const reach = (altitude, last) => altitude < (last === 768 ? 104 : last === 1400 ? 96 : 100) ? 768 : 1400;
 
 export function createFarShadow({ THREE, scene, sun, renderer, version }) {
   let glow;
@@ -119,7 +119,7 @@ export function createFarShadow({ THREE, scene, sun, renderer, version }) {
       still?.update(version(), now);
       shadow.intensity = sun.shadow.intensity;
       if (!light.castShadow) { half = 0; return false; }
-      const S = reach(altitude), v = version(), age = now - last;
+      const S = reach(altitude, half), v = version(), age = now - last;
       const moved = S !== half || Math.hypot(x - cx, z - cz) > S * .1 || from.dot(dir) < .99999;
       // New tiles arrive in bursts. Landmarks have no counter, so look again
       // now and then even when nothing is known to have changed.

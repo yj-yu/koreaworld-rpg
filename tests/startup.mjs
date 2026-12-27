@@ -166,6 +166,43 @@ assert.equal(opens, 4, 'late response cannot start a second game loop');
     lead.reset(true); lead.beforeDraw();
     assert.deepEqual(reads, [1, 2, 3, 4], 'poll can resolve a lost context');
     assert.equal(timers.size, 0);
+
+    const base = id;
+    deleted.length = 0;
+    lead.submitted();
+    // Simulate a GPU that stays busy for ten ms. Keep the immediate
+    // probe, skip only one early retry and recover on a fast frame.
+    function frame(duration) {
+      lead.submitted();
+      const start = clock, delays = [];
+      do {
+        busy = clock - start < duration;
+        if (!resume()) return delays;
+        const delay = timers.get(resume);
+        timers.delete(resume);
+        delays.push(delay);
+        clock += delay;
+        assert.ok(clock - start <= 16);
+      } while (true);
+    }
+    assert.deepEqual(frame(10), [2, 2, 2, 2, 2]);
+    assert.deepEqual(frame(10), [4, 2, 2, 2]);
+    assert.deepEqual(frame(0), []);
+    assert.deepEqual(frame(10), [2, 2, 2, 2, 2]);
+    assert.deepEqual(frame(2), [4]);
+    assert.deepEqual(frame(2), [2]);
+    assert.deepEqual(frame(10), [2, 2, 2, 2, 2]);
+    lead.reset();
+    lead.submitted();
+    assert.deepEqual(frame(2), [2]);
+    assert.deepEqual(frame(10), [2, 2, 2, 2, 2]);
+    assert.ok(lead.deferReadback(() => reads.push(5)));
+    assert.deepEqual(frame(10), [2, 2, 2, 2, 2], 'readback keeps its own cadence');
+    lead.beforeDraw();
+    assert.equal(reads.at(-1), 5);
+    assert.deepEqual(frame(2), [2]);
+    lead.reset();
+    assert.deepEqual(deleted, Array.from({ length: id - base }, (_, i) => base + i + 1));
   } finally { Object.assign(globalThis, { setTimeout, clearTimeout, performance }); }
 }
 

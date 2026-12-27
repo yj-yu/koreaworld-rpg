@@ -19,11 +19,11 @@ From the gate, the first draft's dark glass merged into a single surface and the
 ## 지면과 통행 / Ground and access
 
 - [OpenStreetMap 기여자, ODbL, way 469930255](https://www.openstreetmap.org/way/469930255)의 윤곽을 사용했다. 북쪽 끝은 실제 모델의 벽선에 맞춰 좁혔다. 반경 약 142m의 지역 타일 검색 범위에서 115m짜리 한 동과 내부의 작은 두 동을 교체하고, 북쪽 작은 건물 등 나머지 17동을 유지한다.
-- 지형이 바뀌면 본동, 경비실, 연결부 아래 통행 높이와 광장 보행면이 함께 이동한다. 부지 중앙의 상세 지형 높이는 176m, 오프라인 개략 지형 높이는 190.44m다. 정문 쪽 바닥은 약 1.8% 경사로 만들었다. 건물과 소품의 충돌선에서 차도 가장자리까지 최소 약 18.5m가 남는다.
+- 지형이 바뀌면 본동, 경비실, 연결부 아래 통행 높이와 광장 보행면이 함께 이동한다. 부지 중앙의 상세 지형 높이는 176m, 오프라인 개략 지형 높이는 190.44m다. 정문 쪽 바닥은 약 1.8% 경사로 만들었다. 건물과 소품의 충돌선에서 차도 가장자리까지 최소 약 18.5m, 보행면에서 차도 가장자리까지 약 14.3m가 남는다.
 - 115m는 게임의 기존 추정 높이다. 층별 높이, 외장, 배면, 경비실 위치, 조경과 조명은 추정이다. 실내는 모델링하지 않았다.
 
 - The footprint follows [OpenStreetMap contributors, ODbL, way 469930255](https://www.openstreetmap.org/way/469930255). Trimming its north return to the model wall preserves a small adjacent structure. Of 20 footprints returned by the local tile search, the model replaces the tall proxy and two small footprints inside the complex. It retains 17.
-- The tower, gatehouse, clearances below the link and plaza platforms follow the same terrain update. The high-detail ground is 176 m at the origin, compared with 190.44 m on the offline overview. The apron rises about 1.8% toward the gate. Sampled collision edges, including the lights, stay at least 18.5 m from the carriageways.
+- The tower, gatehouse, clearances below the link and plaza platforms follow the same terrain update. The high-detail ground is 176 m at the origin, compared with 190.44 m on the offline overview. The apron rises about 1.8% toward the gate. Sampled collision edges, including the lights, stay at least 18.5 m from the carriageways. The edge of the walk is about 14.3 m from the nearest carriageway.
 - The 115 m height comes from the existing game estimate. Floor dimensions, facade, rear elevations, gatehouse position, planting and lighting are interpretations. This is an exterior model.
 
 | 재현 / Reproduce | 명령 / Command |

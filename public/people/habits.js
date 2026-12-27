@@ -19,19 +19,19 @@ export const carriesCane = c => !!c?.carry && !c.carry.w;
 // acts: createActor(). step() once a frame; afterwards `parked` lists what stands beside a seated person, [name, colour, x, z, yaw,
 // height] in metres from their feet, and `drawn` the DRAWN bits.
 export function createHabits(acts, { seed = 0, skirt = false } = {}) {
-  const kept = new Map(), free = { L: true, R: true }; let cue = 'none', asked = null, nodAt = 0, laughed = false, bowed = false, nodded = false, sip = 9 + seed % 17;
+  const kept = new Map(), now = new Set(), free = { L: true, R: true }; let cue = 'none', asked = null, waving = false, wave = null, laughed = false, bowed = false, nodded = false, sip = 9 + seed % 17;
   const pick = (want = 'R') => (free[want] ? want : free[want === 'R' ? 'L' : 'R'] ? (want === 'R' ? 'L' : 'R') : null);
   const habits = {
     parked: [], drawn: 0, free, get(key) { const a = kept.get(key); return a && !a.ending ? a : null; },
     step(c, dt, clip = null, line = '') {
-      const now = new Set(), sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), sitting = !!c.sit, moving = c.gaitMode > 0; free.L = free.R = true; habits.parked.length = 0; habits.drawn = 0;
+      now.clear(); const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), sitting = !!c.sit, moving = c.gaitMode > 0; free.L = free.R = true; habits.parked.length = 0; habits.drawn = 0;
       // keeps a gesture up for as long as it is asked for, in the hand it began with
       const keep = (key, name, side, options = {}) => {
         let a = kept.get(key); if (a && (a.g.name !== name || a.ending)) { a.ending = true; a = null; }
         if (!a) { const s = side === 'both' || !side ? 'R' : pick(side); if (!s) return null; a = acts.start(name, { key, side: s, ...options }); kept.set(key, a); } else Object.assign(a, options);
         now.add(key); if (side === 'both') free.L = free.R = false; else if (side) free[a.side] = false; return a;
       };
-      const once = (name, hands = 1, options = {}) => { const side = hands ? pick() : 'R'; if (side && (hands < 2 || free.L && free.R) && !acts.playing(name)) acts.start(name, { side, ...options }); };
+      const once = (name, hands = 1, options = {}) => { const side = hands ? pick() : 'R'; if (side && (hands < 2 || free.L && free.R) && !acts.playing(name)) return acts.start(name, { side, ...options }); };
       const near = p => { const x = p.x - c.x, z = p.z - c.z, k = 1 / (c._size || 1); return [(x * cy - z * sy) * k, (p.y - (c._gy ?? c.y)) * k, (x * sy + z * cy) * k]; };
 
       // met by the player (public/interact/contact.js): pushed aside, off the feet, or taking the hand that helps up
@@ -118,11 +118,22 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
           else if (does === 'call' && side) keep('react', 'call', side);
         }
         // short ones, once each time npc.js asks
-        if (c.wv > 0 && !acts.playing('wave')) once('wave');
+        // A greeting can last longer than the arm swing. Give it one free
+        // hand, or acknowledge it with a nod when both hands are occupied.
+        if (c.wv > 0 && !waving) {
+          if (free.L || free.R) wave = once('wave');
+          else once('nod', 0);
+        }
+        waving = c.wv > 0;
+        if (wave && !free[wave.side]) wave.ending = true;
+        if (wave?.ending && !wave.k) wave = null;
+        if (wave) free[wave.side] = false;
         const greet = c.grT > 0 && !!c.grW; if (greet && !bowed) once('bow', 0, { weight: +c.npc?.age < 13 ? .35 : .6 }); bowed = greet;
-        const nod = c.nodWeight > .05; if (nod && !nodded || c.nodAt > nodAt + .3) once('nod', 0); nodded = nod; nodAt = c.nodAt || 0;
+        // nodAt may be in the future. Both guests and residents supply the current weight.
+        const nod = c.nodWeight > .05; if (nod && !nodded) once('nod', 0); nodded = nod;
         const laugh = c.lauW > .05; if (laugh && !laughed) once('laugh', 1); laughed = laugh;
-        if (line && !moving && (free.L || free.R)) keep('say', 'talk_hand', 'R');
+        const speech = kept.get('say');
+        if (line && !moving && !wave && !greet && !laugh && (speech ? free[speech.side] : free.L || free.R)) keep('say', 'talk_hand', 'R');
         const g = c.gesture || 'none'; if (g !== cue && g !== 'none' && !moving && !sitting) once(g, HANDS[g] ?? 1); cue = g;
       }
       for (const [key, a] of kept) if (!now.has(key)) { a.ending = true; kept.delete(key); }

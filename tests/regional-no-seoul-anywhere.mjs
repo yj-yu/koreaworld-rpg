@@ -1,6 +1,6 @@
 // [BLDG-D 92] 서울 밖 간판에 '서울' 상호 없음: 하나의 전국 규칙 검사 (node tests/regional-no-seoul-anywhere.mjs)
 //   gpu-a shots-1215-k: 87(streamer signC krSigns) 뒤에도 여수 이순신광장 ys2 '서울카페' 2곳, 대구 서문시장 sm1 '서울약국', sm4 '서울…'
-//   -> public/props/town-fronts.js가 상호를 streamer.korea.buildChunk().signs에서 바로 읽음(signC 밖). 이제 streamer.korea = krPublic(krMod)
+//   -> public/props/church-lights.js 같은 층이 상호를 streamer.korea.buildChunk().signs에서 바로 읽음(signC 밖). 이제 streamer.korea = krPublic(krMod)
 //  1. 지방 간판 이름을 읽는 모든 곳: src,public/props의 .buildChunk( 부르는 파일은 korea-stream.js 자신, streamer.js(받자마자 krSigns),
 //     아니면 public/props 층으로 streamer.korea에서만 받음(korea-stream.js를 직접 import 안 함)
 //  2. streamer.korea 게터가 krPublic(krMod)를 내줌
@@ -27,7 +27,7 @@ for (const f of files) {
   assert.ok(!/korea-stream\.js/.test(s), `${f}: reads sign names through streamer.korea, never the raw korea-stream module`);
   assert.ok(/streamer\??\.korea/.test(s), `${f}: takes kr from streamer.korea`);
 }
-assert.ok(readers.length >= 4, 'sign readers found: ' + readers.join(', '));
+assert.ok(readers.length >= 3, 'sign readers found: ' + readers.join(', '));
 // 2
 const srcS = fs.readFileSync('src/streamer.js', 'utf8');
 assert.ok(/get korea\(\) \{ return krMod === krPubOf \? krPub : \(krPubOf = krMod, krPub = krMod\?\.krPublic \? krMod\.krPublic\(krMod\) : krMod\); \}/.test(srcS), 'streamer.korea serves krPublic(krMod)');

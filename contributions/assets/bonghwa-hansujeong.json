@@ -1,0 +1,19 @@
+{
+  "id": "bonghwa-hansujeong",
+  "kind": "landmark",
+  "name": "Hansujeong Pavilion, Bonghwa (봉화 한수정)",
+  "files": [
+    "models/heroes/bonghwa-hansujeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.91654,
+    36.938732
+  ],
+  "notes": "Pavilion modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 2048, 12-0020480000000-37, its text and four official photographs: pavilion of the Andong Gwon family with the pond Waryongyeon and the rock Choyeondae, parts of different rank in plan and frame. T plan, hall of four bays between two rooms of two bays, the higher left room with floors on three sides, natural stones, round columns and plain column heads follow the Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0024062). Board gables, plaster, windows, railing, stone stands, hearth holes, rubble wall and the pond edge are read from the photographs. Place and heading follow the mapped T outline, whose arms fit this plan with the front to the east north east. Estimated: bay width of 2.1 m, heights, side views, strokes on the board, shape and size of the pond (shown on two sides only), the tree. The game's ground cannot be dug, so terrace and water stand higher than they do in reality."
+}

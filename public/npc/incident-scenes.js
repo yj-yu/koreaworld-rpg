@@ -3,6 +3,7 @@
 // Every scene leaves an object for that file in s.F.
 // How long a quarrel lasts, how often a fist lands and who gives in are estimates.
 import { LAND, LENGTH } from '../people/fight-moves.js';
+import { peopleScenes } from './incident-people.js';
 
 const { sin, cos, hypot, min, max, PI } = Math;
 const GUARD = { name: 'guard', hold: true, two: true, side: 'R', arg: { k: 0 }, fight: true };
@@ -27,6 +28,7 @@ export const incidentScenes = t => {
   // a straight way for the thief, past the owner of the bag
   const away = (a, b) => { if (o.stairs?.(a.x, a.z)) return null; for (const q of [0, .15, -.15, .35, -.35, .7, -.7]) { const u = toward(b, a) + q, x = a.x + sin(u) * 9, z = a.z + cos(u) * 9; if (clear({ x: a.x + sin(u), z: a.z + cos(u), y: a.y }, x, z)) return { cast: [a, b], x, z, u }; } return null; };
   return {
+    ...peopleScenes(t),
     // Words, then fists, until somebody holds them apart, one has had enough or lies on the ground, or the police come
     brawl: {
       loud: true,

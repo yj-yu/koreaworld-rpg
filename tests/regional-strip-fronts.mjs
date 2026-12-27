@@ -106,9 +106,9 @@ assert.ok(combos.size >= 12, `colour combinations ${combos.size}`);
   delete globalThis.document;
   const p = { x: cx + 250, y: 0, z: cz + 250 };
   for (let f = 0; f < 4000 && (f < 5 || layer.busy || (!layer.items.length && f < 400)); f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
-  const n = layer.items.filter(it => it.st).length, day = layer.meshes[0].count;
+  const n = layer.items.filter(it => it.st).length, day = layer.mesh.count;
   shopMat.emissiveIntensity = 1.15; layer.update(1 / 60, p);
-  const night = layer.meshes[0].count;
+  const night = layer.mesh.count;
   assert.ok(n >= 300, `runtime draws strip parts (${n} within the 220 m radius, ${rt.n} in the whole chunk)`);
   assert.ok(day <= 8000 && layer.items.filter(it => it.t === 0).length <= 8000, 'within the box budget');
   res.runtime = { strip: n, day, night };

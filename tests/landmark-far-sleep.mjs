@@ -34,5 +34,6 @@ try {
     assert.deepEqual([...batch._indirectTexture.image.data.subarray(0, list.length)], list);
   }
   assert.ok(shown > 1000 && hidden > 1000);
+  lm.dispose();
   console.log('landmark-far-sleep ok', far.length, 'silhouettes');
 } finally { console.warn = warn; restore(); }

@@ -57,6 +57,10 @@ step(500); const a = far.light.target.position.dot(right); step(813.3); const b 
 assert.ok(Math.abs((b - a) / texel - Math.round((b - a) / texel)) < 1e-6);
 // From the air the avenue is seen for more than a kilometre. A line where all shade stops crossed it at 800 m.
 assert.ok(reach(230) * .72 >= 1000, 'full shade reaches a kilometre from the air');
+let span = reach(97);
+for (const h of [99, 101, 98, 102, 103]) assert.equal(span = reach(h, span), 768, 'climbing over a bump');
+for (const h of [106, 100, 99, 101, 97]) assert.equal(span = reach(h, span), 1400, 'hovering at the far boundary');
+assert.equal(reach(95, span), 768);
 sun.castShadow = false;
 assert.equal(far.light.visible, false, 'no second light where shadows are off');
 assert.equal(step(5000), false);

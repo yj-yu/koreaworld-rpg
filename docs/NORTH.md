@@ -853,6 +853,26 @@ At **Inpung Health Complex, Kanggye**, step through the break in the white raili
 
 The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors can walk as far as the entrance doors. The backs of the wings, their connections, the heights and the dimensions of the stairs are estimates.
 
+### 라진 해안공원 북문 / North entrance to Haean Park in Rajin
+
+**라진 해안공원**을 검색하면 라진광장에서 바다로 가는 길에 선다. 푸른 기와지붕 세 채 아래로 걸어 들어가면 두 줄의 기둥 사이로도 지날 수 있다. 공원 쪽에서 돌아보면 양옆 처마 위로 솟은 가운데 용마루가 보인다.
+
+북문에서 바다 쪽으로 걷다 보면 길이 바위 정원을 끼고 갈라진다. 양쪽 가로등을 따라 마름모꼴 화단 세 곳을 지날 수 있다. 봄부터 가을까지는 가장자리에 꽃이 피고, 겨울에는 돌로 두른 테두리와 키 낮은 울타리가 남는다.
+
+Search **Haean Park, Rajin** to start on the approach from the square. Walk through any of the three openings or cross between the two rows of columns. Look back from the park to see the taller ridge rising above the two flanking roofs.
+
+The path towards the sea forks around a rock garden. Both branches pass three diamond beds between rows of lamps. Flowers line the edges from spring to autumn. In winter look for the clipped hedges inside the pale kerbs.
+
+[사진과 위치 자료 / Photographs and location](NORTH_PHOTOS.md#haean-gate)
+
+### 라진 바닷가 부두 / Rajin Waterfront Landing
+
+**라진 바닷가 부두**를 검색해 바다 쪽으로 걸어가면 두 사람이 낮게 드리운 흰 그물을 손질한다. 바구니 너머 부두 오른쪽에는 녹색 그물을 씌운 작은 배가 떠 있다. 부두 끝까지 걸어갈 수 있다. 배는 탈 수 없다. 기기의 동작 줄이기 설정을 켜면 배가 멈춘다.
+
+Search **Rajin Waterfront Landing**. Follow the path past two people spreading a pale fishing net. Look to the right of the baskets for an open boat with a green net over its hatch. You can walk to the end of the pier. The skiff stays offshore. The system setting for reduced motion stops the roll of the boat.
+
+[어선과 부두 사진 / Fishing boat and pier photographs](NORTH_PHOTOS.md#rajin-landing)
+
 ### 라선 비파 유람선 선착장 / Bipa Sightseeing Pier, Rason
 
 **비파 유람선 선착장**을 검색하면 비파도다리 북쪽에 도착한다. 흰 물범상 옆에서 초록색 판자 길로 들어서자. 오른쪽 파란 난간이 끊긴 자리로 건너가 구명조끼 옆 계단으로 올라가면 바다와 다리가 보인다. 배는 매어 둔 상태로 선실 안에는 들어갈 수 없다.

@@ -20,7 +20,7 @@ export const STRENGTH = 4.5;
 import { createBlockShade } from './block-shade.js';
 
 // Without shadows (phones and Low) the map is 2 m a texel and 1.5 MB instead of 8.
-const LED = 9.7, SIZE = 1024, SMALL = 448, HALF = 440, UP = 1000, MAX = 1500;
+const LED = 9.7, SIZE = 1024, SMALL = 448, HALF = 440, UP = 1000, MAX = 3000;
 
 const INFO = /getSpotLightInfo\s*\(\s*spotLight\s*,\s*geometryPosition\s*,\s*directLight\s*\)\s*;/;
 const DIRECT = /(getSpotLightInfo\s*\([^;]*;)([\s\S]*?RE_Direct\s*\([^;]*;)/;
@@ -84,6 +84,8 @@ if (spotLight.decay < 0.) {
   // Nothing above the lamp heads, and nothing on a road passing underneath.
   float lit = (1. - smoothstep(6., 13., over)) * smoothstep(-6., -2.5, over);
   float up = dot(geometryNormal, spotLight.direction);
+  // Paving, walls and signs shine on each other, so above the lamp heads a wall is dim but not black (BOUNCE). Roofs get none.
+  lit = max(lit, ${BOUNCE} * exp(-max(over, 0.) / ${RISE}.) * smoothstep(-6., -2.5, over) * (1. - smoothstep(.2, .6, up)));
   // Lamps stand all around, so a wall gets a good part of the light from the
   // side. Soffits only see what the pavement returns.
   directLight.direction = normalize(spotLight.direction * 1.2 + geometryNormal);
@@ -191,6 +193,41 @@ export const frontLight = fronts => fronts.reduce((sum, s) => sum + (s[7] === 1 
 // the wattages are typical LED fittings, no public inventory; 2.4 times the dim of .42 (ALLEY_LAMP in src/props/streetlights.js)
 // gives 1 at the foot.
 export const ALLEY = 2.4;
+// Boards above the ground floor and boards on edge. A lit plate of area A and luminance L hanging y metres up gives the ground
+// most light y / sqrt(3) in front of its wall: .325 L A / y^2 lux. With L = 400 cd/m2 for a lit board (추정: within what light boxes
+// of shopping streets give, no Seoul survey was at hand), 30 lux below a street lamp as 1 and SHARE of the boards lit (추정),
+// k = 4.3 SHARE A / y^2. Boards within CELL metres on one wall shine as one. LOW: what hangs lower belongs to the shop front (FRONT).
+const PLATE = 4.3, SHARE = .7, CELL = 8, LOW = 4.2, BIG = 14;
+// boards: flat lists of seven [x, z, bottom, top, half width, nx, nz] (userData.rects of src/signs.js, __floorSigns.rects), blades: flat
+// lists of four [x, z, bottom, top], .6 m wide and lit on both sides. ground(x, z): height of the pavement.
+export function signGroups(boards, blades, x, z, reach = 170) {
+  const groups = new Map();
+  const add = (px, pz, y0, y1, area, nx, nz) => {
+    if (!(area > 0) || Math.abs(px - x) > reach || Math.abs(pz - z) > reach) return;
+    const y = (y0 + y1) / 2, way = nx || nz ? Math.round(Math.atan2(nz, nx) * 4 / Math.PI) & 7 : 8;
+    const id = [Math.floor(px / CELL), Math.floor(pz / CELL), Math.floor(y / 4), way].join();
+    let g = groups.get(id);
+    if (!g) groups.set(id, g = { x: 0, z: 0, y: 0, nx, nz, area: 0 });
+    area = Math.min(area, BIG); g.x += px * area; g.z += pz * area; g.y += y * area; g.area += area;
+  };
+  for (const r of boards) for (let i = 0; i + 6 < r.length; i += 7) add(r[i], r[i + 1], r[i + 2], r[i + 3], 2 * r[i + 4] * (r[i + 3] - r[i + 2]), r[i + 5], r[i + 6]);
+  for (const r of blades) for (let i = 0; i + 3 < r.length; i += 4) add(r[i], r[i + 1], r[i + 2], r[i + 3], 1.2 * (r[i + 3] - r[i + 2]), 0, 0);
+  for (const g of groups.values()) { g.x /= g.area; g.z /= g.area; g.y /= g.area; }
+  return [...groups.values()];
+}
+export function signLights(groups, ground, out = []) {
+  for (const g of groups) {
+    const foot = ground(g.x, g.z), y = g.y - foot, off = y / 1.732, k = PLATE * SHARE * g.area / (y * y);
+    if (y < LOW || y > 40 || k < .03) continue;
+    // White and coloured diodes: a little cooler than the lamps of the shop window (추정).
+    out.push({ x: g.x + g.nx * off, z: g.z + g.nz * off, y: foot, h: y, r: Math.min(45, y * 3.2), k, w: 1.375 });
+  }
+  return out;
+}
+// BOUNCE: share of the street's light on a wall above the lamp heads, RISE: metres in which it falls to a third. It stands for what
+// paving, facing walls, boards, screens and cars throw upwards. A wall takes about half of BOUNCE (the last factor of
+// directLight.color in patchGlow). Both by eye (추정): the upper floors of Gangnam-daero should be dim, not black.
+export const BOUNCE = .6, RISE = 25;
 // A mast that the placement put under a rail viaduct: the deck is within DECK m of the lamp head and its underside (rail level
 // less the 1.9 m of viaduct-lights.js) is less than ROOM m above the head. Such a street has no 10 m masts; the lamps under the
 // deck light it (viaduct-lights.js), so the mast gives no light to the map. Under Seongsu station the road took 1.0 to 1.4 from
@@ -301,7 +338,7 @@ void main() {
   const mesh = new THREE.Mesh(geometry, material), stage = new THREE.Scene(), camera = new THREE.OrthographicCamera(), sources = [], black = new THREE.Color(0), clear = new THREE.Color();
   mesh.frustumCulled = false; stage.add(mesh);
   const shade = scene.userData.blockShade = createBlockShade({ THREE, renderer });
-  let cx = 1e9, cz = 1e9, cy = 0, drawn = sun.castShadow, version, low = [], fronts = [], shine = 0, open = 1, looked = -1e9;
+  let cx = 1e9, cz = 1e9, cy = 0, drawn = sun.castShadow, version, low = [], fronts = [], shine = 0, open = 1, boards = 0, looked = -1e9;
   renderer.domElement.addEventListener?.('webglcontextrestored', () => { cx = 1e9; });
 
   function shopFronts(x, z) {
@@ -316,9 +353,22 @@ void main() {
     return near.concat(painted);
   }
 
-  function draw(lamps, lowLamps, fronts, open, x, y, z, screens, inner) {
+  // Boards of the street signs, the upper floors and the street modules (areaSigns: Map of lists of seven).
+  function signLists(game) {
+    const boards = [globalThis.__floorSigns?.rects || NONE, ...game?.streetlights?.areaSigns?.values() || []], blades = [];
+    for (const tile of game?.streamer?.root?.children || []) for (const { userData: u } of tile.children) if (u.rects) { boards.push(u.rects); blades.push(u.blades || NONE); }
+    return [boards, blades];
+  }
+  const signCount = game => signLists(game).reduce((sum, lists) => lists.reduce((n, l) => n + l.length, sum), 0);
+  function upperSigns(game, x, z) {
+    return game?.heightAt ? signLights(signGroups(...signLists(game), x, z), game.heightAt) : NONE;
+  }
+
+  function draw(lamps, lowLamps, fronts, open, x, y, z, screens, inner, game) {
     let n = 0;
-    for (const s of glowSources(lamps, lowLamps, fronts, open, sources, screens, inner, scene.userData.railNear?.deck)) {
+    glowSources(lamps, lowLamps, fronts, open, sources, screens, inner, scene.userData.railNear?.deck);
+    for (const s of upperSigns(game, x, z)) sources.push({ ...s, k: s.k * open });
+    for (const s of sources) {
       const dx = s.x - x, dz = s.z - z;
       if (n === MAX || Math.abs(dx) > HALF + s.r || Math.abs(dz) > HALF + s.r) continue;
       for (let v = 0; v < 4; v++) { spot.setXYZ(n * 4 + v, dx, -dz, v + 4 * Math.round(s.w * 8)); lamp.setXYZW(n * 4 + v, s.r, s.h, s.k, s.y - y); }
@@ -366,8 +416,9 @@ void main() {
       let shops = false;
       if (now - looked > 3000) {
         const found = shopFronts(cx, cz), share = openShare(game.clockH?.()), sum = frontLight(found) + (lights.screens?.length || 0);
-        shops = Math.abs(sum - shine) > .01 || Math.abs(share - open) > .05;
-        looked = now; open = share; shine = sum;
+        const count = signCount(game);
+        shops = Math.abs(sum - shine) > .01 || Math.abs(share - open) > .05 || count !== boards;
+        looked = now; open = share; shine = sum; boards = count;
       }
       if (!shops && drawn === sun.castShadow && Math.hypot(x - cx, z - cz) < 40 && version === lights.version && next[0] === low[0] && next[1] === low[1] && next[2] === low[2] && next[3] === low[3]) return false;
       cx = Math.round(x); cz = Math.round(z); cy = Math.round(y); version = lights.version; low = [...next]; drawn = sun.castShadow;
@@ -377,8 +428,8 @@ void main() {
       // Where the map lies, not where the sun was last worked out (that follows the player only every 30 km).
       const o = game.manifest?.origin, inner = !!o && innerCity(o.lat - cz / o.kz, o.lon + cx / o.kx);
       heads.set(lampHeads(lights.lamps, low.slice(0, 3), [], inner));
-      fronts = shopFronts(cx, cz); shine = frontLight(fronts) + (lights.screens?.length || 0);
-      draw(lights.lamps, low, fronts, open, cx, cy, cz, lights.screens, inner);
+      fronts = shopFronts(cx, cz); boards = signCount(game); shine = frontLight(fronts) + (lights.screens?.length || 0);
+      draw(lights.lamps, low, fronts, open, cx, cy, cz, lights.screens, inner, game);
       return true;
     },
   };

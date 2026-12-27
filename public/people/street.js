@@ -62,9 +62,26 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
     let body = levels.add(look, id); if (!body && forget()) body = levels.add(look, id); if (!body) return null;
     const e = { id, body, raw, duty: a.duty, inside: a.inside || false, size: look.scale || 1, driver: createDriver(stage.bank, look, seedOf(id)), a: null, at: clock, dt: 0, deep: a.deep || 0, hands: null, posed: false, turn: seedOf(id) % REST, owed: 0, k: 0, weight: createWeight() };
     body.visible = false; e.habits = createHabits(e.driver.acts, { seed: seedOf(id), skirt: inSkirt(look) }); const list = () => body.info.bones;
+    let held = null;
     body.onPose = bones => {
+      held = null;
       e.mood = e.driver.pose({ bones, list: list(), leg: body.leg, bodyY: body.bodyY, look, lap: body.info?.lap }, e.dt, true); const needs = e.driver.acts.needs(), down = e.habits.parked; body.falls = e.driver.acts.playing('knocked_down');
       if (needs.length || down.length || e.hands) (e.hands ||= stage.held.owner({ bones, list: list(), marks: e.driver.marks })).show(needs, down, body.position, body.yaw, body.size, e.dt); if (e.a) table(e); if (body.tip) { const b = bones.Body; tipped.fromArray(body.tip); b.position.applyQuaternion(tipped); b.quaternion.premultiply(tipped); } e.dt = 0; e.posed = true;
+    };
+    // The prop batch starts empty every frame. Decide which hands to use
+    // after this frame's visibility and joint rows are known. On a skipped
+    // animation tick keep the grip, but place it at the new world position.
+    body.onFar = () => {
+      const { acts } = e.driver;
+      if (!e.owed || !held) {
+        acts.advance(e.dt); e.dt = 0;
+        if (acts.busy || e.habits.parked.length) {
+          held ||= {};
+          held.on = acts.active(); held.needs = acts.needs();
+        } else held = null;
+      }
+      body.farClip = held ? stage.far.show(body, body.clip, held.on, held.needs, e.habits.parked) : null;
+      if (e.a) e.a._held = (e.a._held & DRAWN.dog) | (held && stage.far.drew ? e.habits.drawn : 0);
     };
     cast.set(id, e); return e;
   }
@@ -94,7 +111,7 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
   const aside = (e, a) => (turn + e.turn) % (e.body.seen ? 2 : REST) !== 0 && e.body.ready && e.body.row < 0 && e.body.distance > (e.body.seen ? SMALL : ASIDE) && !e.deep && !a.deep && a.activity !== 'dog_walk';
 
   // One frame of the listed citizens. finish() has to follow before the scene is drawn.
-  function step(dt, all, px, pz, selected, lowNow, speaker) {
+  function step(dt, all, speaker) {
     if (off || !levels) return; clock += dt; turn++; if (stage.guest) return hideAll(); /* a stay room stands on the street: nobody walking there shows inside */ stage.room(all[0]?.guestScene || scene, all[0]?.guestLayer);
     for (const e of cast.values()) e.listed = false; shown = 0; stage.dogs.begin();
     for (const a of all) {
@@ -108,6 +125,9 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
       body.visible = soft > .02; fade(e);
       body.tip = a.tip || null; // a seat of a ride carries them along
       if (aside(e, a)) { e.owed += dt; e.weight.set(a.x, a.z, a.yaw); if (body.footing) { body.footing.reset(); body.footing = null; } body.position.set(a.x, a._gy, a.z); body.yaw = a.yaw; a._av = 1; a._size = e.size; shown++; continue; }
+      // Outside the shadow range neither pose callback runs. Age old
+      // gestures before starting a new one when the person comes back.
+      if (!body.seen && e.dt > dt) { driver.acts.advance(e.dt - dt); e.dt = dt; }
       if (a.tip) e.weight.set(a.x, a.z, a.yaw); const since = dt + e.owed; e.owed = 0; driver.mind.close = body.row >= 0; const line = a === speaker ? a._bt || '' : a.murmur || ''; /* people in a shop talk among themselves */ const on = e.weight.step(dt, a.x, a.z, a.yaw); body.grounded = !a.sit && !a.transfer && !(a.kdT > 0); driver.think(since, !(a.kdT > 0) && (a.gaitMode > 0 || on.speed > .3) ? Math.max(.05, on.speed) : 0, undefined, a, line, body.leg * e.size); a._size = e.size; e.habits.step(a, since, driver.mind.clip, line);
       body.clip = driver.mind.clip.name; body.phase = driver.mind.phase; let y = a._gy;
       // Somebody drawn with joints of their own stands on the slope, step or kerb under each foot. Only those the street puts on the ground: _syT.
@@ -120,7 +140,7 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
       // No umbrella without anybody while the shape is on its way.
       if (!body.ready) { a._av = 0; a._held = NOBODY; continue; }
       a._av = 1; // far away the arms come out of the baked walks
-      let mine = e.posed || !body.seen; body.farClip = null; if (body.row < 0) { e.driver.acts.step(e.dt); e.dt = 0; body.farClip = stage.far.show(body, body.clip, e.driver.acts.active(), e.driver.acts.needs(), e.habits.parked); mine = stage.far.drew; }
+      const mine = e.posed || !body.seen;
       const dog = a.activity === 'dog_walk' && !a.sit && !(a.kdT > 0) && stage.dogs.walk(id, a, seedOf(id), dt, a.guestScene ? null : ground); a._held = (mine ? e.habits.drawn : 0) | (dog ? DRAWN.dog : 0); e.posed = false; shown++;
     }
     stage.dogs.end();

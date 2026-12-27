@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Scene, ShaderLib } from 'three';
 import '../scripts/lib/world-static.mjs';
+import { yongsanFarShapes } from '../scripts/patches/yongsan-silhouette.mjs';
 import { nightTowers } from '../scripts/patches/han-towers.mjs';
 
 const data = JSON.parse(readFileSync(new URL('../public/data/landmarks-meta.json', import.meta.url)));
@@ -26,9 +27,11 @@ if (data.farShapes['yeongdeungpo-times-square']) {
   assert.deepEqual(walls['yeongdeungpo-times-square'].slice(2), [2, 0, 0, 0, 9, 0],
     'The cinema, retail walls and skylight should stay unlit');
 }
-if (data.farShapes['yongsan-station'].length === 15) {
-  assert.deepEqual(walls['yongsan-station'].slice(1, 4), [0, 0, 0], 'No office lights on the curved roof');
-}
+const yongsan = data.farShapes['yongsan-station'];
+assert.equal(yongsan.length, 25);
+assert.deepEqual(yongsanFarShapes(yongsan), yongsan, 'Rebuild the Yongsan silhouette');
+assert.deepEqual(walls['yongsan-station'].slice(1, 4), [0, 0, 0], 'No office lights on the curved roof');
+assert.deepEqual(walls['yongsan-station'].slice(15), Array(10).fill(0), 'Unlit decks and walkways');
 // The fitted towers can remain visible after their 6.5 m street tiles
 // have gone. Check the entire height range of the standalone silhouette.
 const fitted = data.meta.filter(m => m.walkableRoof && m.far && m.near === 1250 && m.pre === 330 && m.ev === 750);
@@ -89,8 +92,8 @@ function checkYongsan(parts, { position, normal }) {
     [8.2, 9.25], [8.2, 9.25], [9.25, 33, false], [15, 21.8], [10, 19.6],
     [10, 18.7], [21, 22], [8.15, 9.25], [-4, 9], [-4, 8],
   ]) {
-    const from = parts.at(-1).to;
-    parts.push({ from, to: from + (cap ? 36 : 30), t: 0, top });
+    const part = parts[bases.length];
+    assert.deepEqual([part.to - part.from, part.t, part.top], [cap ? 36 : 30, 0, top]);
     bases.push(base);
   }
   for (let i = 0; i < 22; i++) {
@@ -203,7 +206,7 @@ try {
       assert.equal(walls[id].length, data.farShapes[id].length, id);
       for (const [i, t] of walls[id].entries()) {
         const [op, ...args] = data.farShapes[id][i];
-        if (id === 'yongsan-station' && [6, 7, 9, 13, 14].includes(i)) args[10] = true;
+        if (id === 'yongsan-station' && [6, 7, 9, 13, 14].includes(i)) assert.equal(args[10], true);
         const a = new now.LandmarkAssembler();
         a[{ b: 'box', f: 'frustum', r: 'ringShell' }[op]]('glass', ...args);
         const from = parts.at(-1)?.to ?? offset;

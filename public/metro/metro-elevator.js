@@ -1,13 +1,9 @@
-import { fitHall } from './metro-fittings.js';
-
 // The car has opposite doors. Below the paid hall a level passage runs
 // beside the staircase to a shared landing, clear of every stair tread.
 const X=3.05, top=-5.1;
-export function buildElevator({T,root,mesh,face,shell,lights,lamps,path}) {
-  // The hall wall fittings share this batch. Mainline halls have their own.
-  if(!path.room?.terminal) fitHall({T,root,shell,lights,path});
+export function buildElevator({T,root,mesh,face,shell,lights,lamps,path,style}) {
   const {landing,stairEnd,bottom}=path, lower=-bottom, end=stairEnd-1.32;
-  const steel=0x8394a0, edge=0x3a464e, wall=0xdbe1e3, white=0xf7fbff;
+  const steel=0x8394a0, edge=0x3a464e, wall=style.wall, clad=[0,0,0,style.kind+.25], white=0xf7fbff;
   const car=new T.Group();
   car.name='metro-elevator';
   root.add(car);
@@ -20,16 +16,17 @@ export function buildElevator({T,root,mesh,face,shell,lights,lamps,path}) {
       const z=upper?landing:landing+2.4, b=upper?top:lower;
       const sg=upper?-1:1;
       shell.push([.21,2.23,.21,x,b+1.115,z,steel],[.038,2.22,.235,X+s*.67,b+1.11,z,edge],
-        [.51,3.64,.16,X+s*1.124,b+1.82,z,wall]);
-      const door=mesh(root,[[.662,2.17,.045,0,0,0,steel],[.012,2.17,.054,-s*.322,0,0,edge],
-        [.661,.051,.05,0,-1.04,0,edge]]);
+        [.51,3.64,.16,X+s*1.124,b+1.82,z,wall,...clad]);
+      // Steel frame round a tall safety glass, with a yellow line at eye height.
+      const leaf=(depth,extra=[])=>[[.09,2.17,depth,-s*.286,0,0,steel],[.09,2.17,depth,s*.286,0,0,steel],
+        [.49,.16,depth,0,1.005,0,steel],[.49,.34,depth,0,-.915,0,steel],
+        [.49,1.70,depth*.5,0,.095,0,0x4b606a],[.49,.045,depth*.62,0,.36,0,0xeab638],
+        [.012,2.17,depth+.009,-s*.326,0,0,edge],...extra];
+      const door=mesh(root,leaf(.045));
       door.position.set(X+s*.331,b+1.085,z);
       // Car doors travel with the passenger. Landing doors remain on
       // their own floor and release only when the cabin is level.
-      const inside=mesh(car,[[.666,2.193,.041,0,0,0,steel],
-        [.013,2.19,.05,-s*.326,0,0,edge],[.624,.038,.05,0,-1.066,0,edge],
-        [.319,.471,.053,0,.345,0,edge],[.286,.438,.056,0,.345,0,0x304553],
-        [.16,.047,.059,0,-.041,0,0xeab638]]);
+      const inside=mesh(car,leaf(.041,[[.624,.038,.05,0,-1.066,0,edge]]));
       inside.position.set(s*.334,1.095,sg*1.098);
       doors.push({door,inside,s,upper});
       if(s<0) continue;
@@ -40,7 +37,7 @@ export function buildElevator({T,root,mesh,face,shell,lights,lamps,path}) {
       const arrow=mesh(car,[-1,1].map(d=>[.114,.027,.029,d*.043,0,0,0x47f490,0,0,d*.61]),lamps);
       arrow.position.set(0,2.283,sg*1.019);
       arrows.push(arrow);
-      shell.push([1.78,1.47,.16,X,b+2.905,z,wall],[1.73,.142,.245,X,b+2.207,z,steel],
+      shell.push([1.78,1.47,.16,X,b+2.905,z,wall,...clad],[1.73,.142,.245,X,b+2.207,z,steel],
         [1.32,.037,.26,X,b+.014,z,edge],[.154,.37,.057,X+.994,b+1.13,z+sg*.1,edge]);
       lights.push([.067,.067,.012,X+.994,b+1.12,z+sg*.136,0xfdc543]);
       face(root,'elevator',1.32,.402,X,b+2.59,z+sg*.102,upper?Math.PI:0).paint('승강기','Elevator');
@@ -51,20 +48,24 @@ export function buildElevator({T,root,mesh,face,shell,lights,lamps,path}) {
   }
   // Shaft backing stops at the door openings.
   const rise=top-lower;
-  shell.push([2.4,Math.abs(rise),.1,X,lower+rise/2,landing-.12,edge],
-    [2.4,Math.abs(rise),.1,X,lower+2.44+rise/2,landing+2.52,edge]);
+  // The upper door is at the top of the shaft when the platforms are below the hall, at its foot when they are above.
+  const down=rise>0;
+  shell.push([2.4,Math.abs(rise),.1,X,lower+rise/2+(down?0:2.44),landing-.12,edge],
+    [2.4,Math.abs(rise),.1,X,lower+rise/2+(down?2.44:0),landing+2.52,edge]);
   mesh(car,cabin);
   mesh(car,[[1.95,.04,.41,0,2.38,0,white]],lamps);
   const run=end-landing-2.4, mid=end-run/2;
-  shell.push([.14,3.46,run,X-1.24,lower+1.63,mid,wall],
-    [2.62,.19,run,X,lower-.096,mid,0x969fa5],
-    [2.65,.14,run,X,lower+3.3,mid,edge],
-    [.14,3.46,run+1.32,4.39,lower+1.63,mid+.66,wall],
-    [2.66,3.46,.15,X,lower+1.63,stairEnd,wall],
+  shell.push([.14,3.46,run,X-1.24,lower+1.63,mid,wall,...clad],
+    [2.62,.19,run,X,lower-.096,mid,style.floor,0,0,0,34.25],
+    [2.65,.14,run,X,lower+3.3,mid,style.tint,0,0,0,30.25],
+    [.14,3.46,run+1.32,4.39,lower+1.63,mid+.66,wall,...clad],
+    [2.66,3.46,.15,X,lower+1.63,stairEnd,wall,...clad],
     [1.18,.023,.39,X,top+.016,landing-.5,0xf9bc33]);
-  for(const s of [-1,1]) {
-    shell.push([.062,.07,run,s*1.12+X,lower+.932,mid,steel]);
-    lights.push([.13,.032,run,X+s*.86,lower+3.2,mid,white]);
+  for(const s of [-1,1]) shell.push([.045,.045,run,s*1.12+X,lower+.88,mid,steel]);
+  for(let i=0,n=Math.max(1,Math.round(run/2.4));i<n;i++) {
+    const z=end-run+(i+.5)*run/n;
+    shell.push([.30,.014,1.22,X,lower+3.224,z,0xc9cdcc]);
+    lights.push([.24,.014,1.16,X,lower+3.216,z,white]);
   }
   function update(state) {
     car.visible=!!state;

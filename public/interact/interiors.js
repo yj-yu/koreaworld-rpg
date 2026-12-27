@@ -18,11 +18,14 @@ import { pc } from './rooms/pc.js';
 import { kara } from './rooms/kara.js';
 import { rest } from './rooms/rest.js';
 import { cafe } from './rooms/cafe.js';
+import { loadGoods } from './rooms/real-goods.js';
 // 가게 실내는 레이어 5만 그린다. 카페와 식당의 정적 가구는 입장 후에만 받아 간이 모형을 교체한다.
 // 치수,배치는 서울 일반 편의점(약 8 x 11m),동네 카페를 참고한 예시이며 특정 가게의 실제 내부가 아닙니다. 식당과 카페의 간접광만 미리 구웠고 글자는 캔버스로 그립니다.
 export const LAYER = 5;
 
 // Rooms built with room-kit.js, one file each. The others are still lists of simple parts below.
+// Files a room is drawn with. Whoever opens a door waits a little for them; without them the room draws its own shapes.
+export const ready = kind => (['rest', 'cafe', 'bakery'].includes(kind) ? loadGoods() : undefined);
 const ROOMS = { conv, bakery, flower, book, pharm, hair, cloth, photo, bank, hosp, laundry, gym, pc, kara, rest, cafe };
 
 // 상차림은 실제 가게 실측이 아닌 주문별 예시. 건물 밖에서는 로드하지 않는다.

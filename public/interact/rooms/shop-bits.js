@@ -12,6 +12,7 @@ export function flip(K, s) {
   F.cyl = (x, y, z, r, h, col, tag, o) => F.lathe(x, y, z, [[r, -h / 2], [r, h / 2]], col, tag, o);
   F.tube = (pts, ...r) => K.tube(pts.map(([x, y, z]) => [-x, y, z]), ...r);
   F.sheet = (f, ...r) => K.sheet((u, v) => { const p = f(1 - u, v); return [-p[0], p[1], p[2]]; }, ...r);
+  F.mesh = (m, x, y, z, o = {}) => K.mesh(m, -x, y, z, { ...o, ry: -(o.ry || 0) });   // moved over, not mirrored
   F.print = (x, y, z, w, h, yaw, ...r) => K.print(-x, y, z, w, h, -yaw, ...r);
   F.glow = (x, ...r) => K.glow(-x, ...r);
   F.glass = (x, y, z, w, h, yaw = 0, rx = 0) => K.glass(-x, y, z, w, h, -yaw, rx);

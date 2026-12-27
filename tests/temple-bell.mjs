@@ -20,7 +20,10 @@ const BEAT = 1000 / BEAT_HZ;
   for (const n of ['안성 봉업사지 오층석탑', '김포국제공항 청사 & 관제탑', '곡성역사', '부산역 KTX 역사', '팽성읍객사', '사육신묘 의절사', '칠궁 사당', '서울역사박물관', '국회의사당', null, 3]) assert.equal(templeName(n), null, String(n));
   const S = templeSites(WS.heroLandmarks, toXZ), names = new Set(S.map(t => t.name));
   assert.equal(templeName('아산 현충사 본전'), null, 'Hyeonchungsa is a shrine without a temple bell');
-  for (const id of ['sejong-sanil-silk-mill', 'mokpo-dongbonwonsa', 'busan-chungnyeolsa', 'tongyeong-chungnyeolsa']) {
+  for (const name of ['울산 한국석유공사 본사', '한국전력공사 본관', '한국가스공사 사옥', '한국도로공사 본부']) {
+    assert.equal(templeName(name), null, name);
+  }
+  for (const id of ['ulsan-knoc', 'sejong-sanil-silk-mill', 'mokpo-dongbonwonsa', 'busan-chungnyeolsa', 'tongyeong-chungnyeolsa']) {
     const place = WS.heroLandmarks.find(l => l.id === id);
     assert.ok(place, id);
     assert.equal(templeName(place.name), null, place.name);

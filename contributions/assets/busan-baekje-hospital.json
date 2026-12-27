@@ -1,0 +1,19 @@
+{
+  "id": "busan-baekje-hospital",
+  "kind": "landmark",
+  "name": "Former Baekje Hospital, Busan (부산 구 백제병원)",
+  "files": [
+    "models/heroes/busan-baekje-hospital.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.039152,
+    35.116353
+  ],
+  "notes": "First modern private general hospital of Busan: two buildings finished in February and December 1927 and joined into one. The crooked plan follows the mapped outline, the brick building with corner room and terrace, the ochre block with its bay, pointed window heads and cement rear follow the photographs. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0006470000000-21; official photographs were compared by eye only. Estimated: heights, the wall towards the eastern neighbour, the exact place of the windows at the back. The low shops built against the western side, signs and the interior with its timber stairs are left out."
+}
