@@ -29,6 +29,8 @@
       "picture.js",
       "detail.js",
       "street.js",
+      "residents.js",
+      "footsteps.js",
       "scene-lights.js",
       "local-ai.js",
       "dialogue.js",

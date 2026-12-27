@@ -746,7 +746,7 @@ const owners = [
   // The installed app also loads native panels and capture preloads by path.
   [/^apps\/desktop\/(?:main\.js|package\.json)$/, ['app-files','desktop-picture','desktop-ai','desktop-video']],
   [/^(?:apps\/desktop\/(?:street\.js|scene-lights\.js|package\.json)|public\/(?:traffic-ext\/road-patrol\.js|models\/traffic-pack\.fmb))$/, ['desktop-response']],
-  [/^(?:apps\/desktop\/(?:main|street|picture|capture)\.js|apps\/desktop\/package\.json|tools\/pc\/world\/(?:detail|street-memory|mind-scene)\.mjs)$/, ['desktop-street']],
+  [/^(?:apps\/desktop\/(?:main|street|picture|capture|residents|footsteps)\.js|apps\/desktop\/package\.json|tools\/pc\/world\/(?:detail|street-memory|mind-scene)\.mjs)$/, ['desktop-street']],
   [/^apps\/desktop\/(?:play\.js|files\.js|ui\/packs\.html)$/, ['app-files']],
   [/^(?:apps\/desktop\/(?:picture|detail|preload)|public\/lib\/weak-chip)\.js$/, ['desktop-picture']],
   [/^(?:apps\/desktop\/(?:(?:local-ai|panel|panel-preload|dialogue)\.js|pc\.(?:html|js))|public\/llm\/npc-llm\.js|tools\/pc\/world\/(?:detail|street-memory|mind-scene)\.mjs)$/, ['desktop-ai']],

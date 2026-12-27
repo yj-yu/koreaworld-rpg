@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { download, localAi } from '../apps/desktop/local-ai.js';
 import { conversation, scene, turn } from '../apps/desktop/dialogue.js';
-import { streetMemory } from '../tools/pc/world/street-memory.mjs';
+import { streetMemory,residentVoice } from '../tools/pc/world/street-memory.mjs';
+import { npkTrait,getNpcTemplates,setNpcTemplates } from '../public/npc/core.js';
 import { residentReply } from '../tools/pc/world/detail.mjs';
 import { sense } from '../tools/pc/world/mind-scene.mjs';
 
@@ -18,6 +19,40 @@ const ok = new AbortController().signal;
 const get = (fetcher, signal = ok) => download(fetcher, file, spec, signal, n => progress.push(n));
 const response = (body, range) => new Response(body, range ? { status:206, headers:{'content-range':range} } : {});
 const exists = name => fs.stat(name).then(() => true, () => false);
+// Match the actual conversation card. Future categories cannot introduce
+// free-form content into a system message, even from an older game pack.
+{
+  const book=JSON.parse(await fs.readFile(new URL('../public/data/npc/templates.json',import.meta.url),'utf8'));
+  setNpcTemplates(book);
+  const voice=residentVoice();
+  for (const hobby of [...book.npk.map(x=>x[1]),book.pr.d.hobby,book.ch.hobby]) {
+    const facts={activity:'out',hobby}, s={actor:'1',facts};
+    const [ko,en]=voice.describe(facts).hobby;
+    assert.equal(turn(s,'요즘은 뭘 할 때 가장 즐거워요?',true).direct,ko);
+    assert.equal(turn(s,'What do you do for fun?',false).direct,en);
+    assert.ok(turn(s,'같이 해 볼까요?',true).system.includes(ko));
+  }
+  const p={x:0,y:0,z:0,npc:{uuid:'1',hobbies_and_interests:'카메라 SECRET'}};
+  const g={st:{pos:p},npc:{active:[p]}},cal={npkTrait,getNpcTemplates};
+  const read=()=>sense(1,cal,g,null).people[0];
+  assert.equal(read().hobby,undefined,'skip hobbies in ambient crowds');
+  g.npc.talkingTo='1';
+  const row=read();
+  assert.equal(row.hobby,npkTrait(p.npc)[0]);
+  const memory=streetMemory({count:1,hot:2,cold:2});
+  const reply=async()=> (await memory.sample(sense(1,cal,g,null)))[0];
+  assert.match(residentReply(await reply(),'취미가 뭐예요?',false),/카메라/);
+  assert.doesNotMatch(JSON.stringify(row),/SECRET/);
+  g.npc.talkingTo=null;
+  assert.equal((await reply()).hobby,undefined);
+  g.npc.talkingTo='1';
+  cal.npkTrait=()=>['UNTRUSTED'];
+  assert.equal(read().hobby,undefined);
+  assert.doesNotMatch(turn({actor:'1',facts:{...row,hobby:'UNTRUSTED'}},'Hello',false).system,/UNTRUSTED/);
+  cal.npkTrait=()=>{throw Error('older profile');};
+  assert.equal(read().hobby,undefined);
+  console.log('[PASS] Conversation card hobby selector, bilingual interests, changing partners and older packs');
+}
 // The F8 prompt reads only the citizen in front of the player. Their actual
 // plan and needs stay in the game, as they do in the paired PC observer.
 const actor = { x:0, y:0, z:1, npc:{ uuid:'local', displayName:'private', plan:[[0,24,'work_focus']] } };
@@ -91,7 +126,9 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   assert.equal(closed,1);
   release();called=null;
   assert.equal(await pending,undefined,'discard a response after a body switch');
-  assert.equal(words.at(-1),'잠깐','late partials are also discarded');
+  assert.equal(words.length,2);
+  assert.match(words[0],/119/);
+  assert.equal(words[1],'대답','neither an unchecked draft nor a late response reaches the resident window');
   assert.equal(await ask('wrong actor',prior),undefined);
   await ask('반가워요.');
   assert.equal(runs.at(-1).length,2);
@@ -100,6 +137,27 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   await ask('안녕하세요.');
   assert.equal(runs.at(-1).length,2,'different resident, same body');
   assert.doesNotMatch(JSON.stringify(runs.at(-1)),/순찰차|119|반가워요/);
+  ai.run=async (_,id,messages,partial,sentence)=>{
+    partial('어제는');
+    assert.equal(sentence('<think>hidden.</think>생각'),undefined);
+    assert.equal(sentence('좋아요. 어제는 아니었어요.'),'좋아요.');
+    return '어제는 빵을 먹었어요. 괜찮죠?';
+  };
+  assert.match((await ask('어떤 음식 좋아하세요?')).text,/모르겠/);
+  assert.doesNotMatch(words.join(' '),/어제|빵|늦은 답변|잠깐/);
+  ai.run=async()=> '119에 신고했어요.';
+  assert.match((await ask('기분은 어때요?')).text,/모르겠/);
+  ai.run=async()=> '산책이 좋아요. 어제는 빵을 먹었어요.';
+  assert.equal((await ask('뭐가 즐거워요?')).text,'산책이 좋아요.');
+  s={...s,actor:''};
+  words.length=0;
+  ai.run=async (_,id,messages,partial,sentence)=>{
+    assert.equal(sentence,undefined);
+    partial('안녕');
+    return '안녕하세요. 반가워요.';
+  };
+  assert.equal((await ask('안녕하세요!')).text,'안녕하세요. 반가워요.');
+  assert.deepEqual(words,['안녕'],'the guide retains streaming');
   console.log('[PASS] F8 and street facts, no model on direct questions, private character sessions and late answers');
 }
 try {

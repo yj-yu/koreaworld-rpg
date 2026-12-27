@@ -122,7 +122,7 @@ function inference() {
     });
     return unit;
   }
-  async function chat(executable, model, messages, signal, partial) {
+  async function chat(executable, model, messages, signal, partial, sentence) {
     const unit = active || launch(executable, model);
     clearTimeout(unit.idle);
     const limit = AbortSignal.any([signal, unit.stop.signal, AbortSignal.timeout(120000)]);
@@ -132,7 +132,8 @@ function inference() {
       const url = await unit.ready;
       const headers = { Authorization:'Bearer ' + unit.key, 'Content-Type':'application/json' };
       const request = { method:'POST', headers, signal:limit, redirect:'error',
-        body:JSON.stringify({ model:'koop', messages, max_tokens:128, temperature:.55, stream:true }) };
+        body:JSON.stringify({ model:'koop', messages, max_tokens:sentence ? 64 : 128,
+          temperature:sentence ? .45 : .55, stream:true }) };
       let response;
       for (;;) {
         response = await fetch(url + '/v1/chat/completions', request);
@@ -145,7 +146,7 @@ function inference() {
       // remain immediate. Each intermediate IPC otherwise scrolls the UI.
       let buffer = '', reply = '', next = 0, sent = 0;
       const decoder = new TextDecoder();
-      for await (const chunk of response.body) {
+      stream: for await (const chunk of response.body) {
         const lines = (buffer + decoder.decode(chunk, {stream:true})).split('\n');
         buffer = lines.pop();
         for (const line of lines) {
@@ -153,6 +154,14 @@ function inference() {
           const text = JSON.parse(line.slice(6)).choices?.[0]?.delta?.content;
           if (typeof text !== 'string' || !text) continue;
           reply += text;
+          // The resident window reviews a whole sentence before showing
+          // it. Close only this HTTP stream once that sentence is complete.
+          // Leave the model available for the next turn on this machine.
+          if (sentence) {
+            const complete = sentence(reply);
+            if (complete) { reply = complete; break stream; }
+            continue;
+          }
           const now = performance.now();
           if (now >= next) {
             partial(reply);
@@ -162,7 +171,7 @@ function inference() {
         }
       }
       if (!reply.trim()) throw Error('empty');
-      if (reply.length > sent) partial(reply);
+      if (!sentence && reply.length > sent) partial(reply);
       return reply.trim();
     } finally {
       limit.removeEventListener('abort', cancel);
@@ -213,7 +222,7 @@ function localAi(dir, fetcher = fetch) {
       await fs.unlink(file);
     } finally { await fs.rm(stage, { force:true, recursive:true }); }
   }
-  async function run(action, id, messages, partial) {
+  async function run(action, id, messages, partial, sentence) {
     if (!runtime || op || !Object.hasOwn(models, id)) return;
     op = new AbortController();
     const { signal } = op, spec = models[id], file = modelPath(spec);
@@ -253,7 +262,7 @@ function localAi(dir, fetcher = fetch) {
       }
       signal.throwIfAborted();
       task = 'chat';
-      return await runner.chat(exe, file, messages, signal, partial);
+      return await runner.chat(exe, file, messages, signal, partial, sentence);
     } catch (err) {
       problem = signal.aborted ? '' : err.code === 'ENOSPC' ? 'space' :
         ['engine','missing','empty','space','integrity'].includes(err.message) ? err.message : task === 'chat' ? 'engine' : 'network';

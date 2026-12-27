@@ -34,7 +34,7 @@ async function scene(observe) {
   const calendar = window.__koopDetail?.calendar || {};
   // Reuse this pack's own selectors on older releases and on the first
   // conversation, even before the street worker has delivered its reply.
-  if (person.plan?.length && !calendar.planAt) try {
+  if (!calendar.planAt) try {
     const parts = await Promise.all(['daily-life','core','npc-story','work-day'].map(n =>
       import(new URL('npc/' + n + '.js', location.href).href)));
     Object.assign(calendar, ...parts);
@@ -57,8 +57,8 @@ async function scene(observe) {
       const last = f && current !== f.doing ? f.doing : f?.last;
       const fresh = f?.cue === 'witness' && f?.event;
       result.facts = { activity:row.activity, doing:current, waiting:row.waiting, last,
-        next:row.next, need:row.need, met:f?.met, event:f?.event, before:f?.before,
-        cue:fresh ? 'witness' : row.waiting ? 'wait' : f?.met || row.cue || row.activity };
+        next:row.next, need:row.need, hobby:row.hobby, met:f?.met, event:f?.event, before:f?.before,
+        cue:fresh ? 'witness' : f?.met || row.cue || sample.weather };
     }
   }
   return result;
@@ -79,7 +79,7 @@ function turn(s, question, ko) {
   }
   const row = voice.describe(s.facts);
   const unknown = ko ? '그건 제가 확실히 말씀드리기 어려워요.' : 'I can’t say for sure.';
-  const direct = residentReply(row || {}, question, !ko, unknown);
+  const direct = residentReply(row ? { ...row,facts:s.facts } : {}, question, !ko, unknown);
   if (direct) return { direct };
   // A lunch slot or a walk past a restaurant is not a receipt.
   if (/^(?:(?:오늘\s*|아까\s*)?(?:(?:아침|저녁|점심|밥|식사)(?:으로|은|는|을|를)?\s*)?(?:뭐\s*)?(?:드셨어요|먹었어(?:요)?|식사하셨어요)|(?:what did you eat|have you eaten|did you eat)(?: (?:for )?(?:breakfast|lunch|dinner))?(?: today)?)[?？!. ]*$/i.test(question))
@@ -90,12 +90,33 @@ function turn(s, question, ko) {
   const tone = typeof s.tone === 'string' && Object.hasOwn(tones,s.tone) ? tones[s.tone] + ' ' : '';
   const context = buildCitizenPrompt({ name:'한 사람', age:s.age, occupation:tone + occupation, region, hour, weather,
     register:s.familiar === true ? 'banmal' : 'haeyo' });
-  const facts = row ? [row.previous, row.current, row.upcoming, row.condition, row.meeting,
+  const facts = row ? [row.hobby, row.previous, row.current, row.upcoming, row.condition, row.meeting,
     row.report, row.call !== row.action && row.call, row.help !== row.action && row.help, row.police, row.ambulance]
     .filter(Boolean).map(pair => pair[i]).join(' ') : '';
-  const grounding = ko ? ' 질문을 반복하지 말고 한국어로 답하세요. 계획은 아직 안 한 일입니다. 내 상황은 이래요. ' :
-    ' Use these facts about yourself. A plan is not a completed act. Say when you do not know. ';
-  return { system:context + grounding + facts + (ko ? '' : style) };
+  const grounding = ko ? ' 과거 경험이나 가게 이름을 만들지 마세요. 계획은 아직 안 한 일입니다. 내 상황은 이래요. ' :
+    ' Use these facts about yourself. A plan is not a completed act. Do not invent past events or names. ';
+  const instruction = ko ? ' 지금 느끼는 점이나 바람을 짧은 한국어 한 문장으로만 답하세요.' :
+    ' Answer in one short English sentence about your feelings or wishes right now.';
+  return { system:context + grounding + facts + instruction };
+}
+
+// Only the guide streams unreviewed tokens. On the small model the next
+// sentence often contradicts the first or invents a new event. Keep model
+// conversation separate from the observer's answers and the game log.
+function sentence(text) {
+  return sanitizeLlmReply(text).match(/^.*?[^.\d\s][.!?。！？]/u)?.[0];
+}
+function opinion(text,s,ko) {
+  const line = sentence(text) || sanitizeLlmReply(text);
+  const row = voice.describe(s.facts);
+  const i = ko ? 0 : 1;
+  const unsure = ko ? '그건 잘 모르겠어요.' : 'I’m not sure about that.';
+  if (/112|119|신고|출동|순찰차|구급차|경찰|경관|ambulance|police|called for help/i.test(line))
+    return row?.report?.[i] || unsure;
+  if (/그저께|어제|지난(주|달|번|해|밤)|작년|예전|방금|아까|(?:먹었|마셨|했|샀|다녀왔|갔|받았|보냈|만났|줬)(?:어요|습니다|어[.!?])|\b(?:yesterday|last (?:night|week|year)|earlier|ago|ate|bought|visited|paid|sent|met|went)\b/i.test(line) ||
+      /(?:\d|만|천)\s*원|[₩$]|계좌|송금|예약|결제|\b(?:account number|transfer|payment|reservation)\b/i.test(line))
+    return row?.condition?.[i] || row?.current?.[i] || unsure;
+  return line;
 }
 
 // The only history is a bounded pair of turns in this panel. A new
@@ -138,14 +159,17 @@ function conversation(ai, read, ko) {
       if (!text) {
         const messages = [{ role:'system', content:system }, ...history, user];
         text = await ai.run('chat', id, messages, line => {
-          if (alive()) sender.send('koop:words', sanitizeLlmReply(line));
-        });
+          if (!s.actor && alive()) sender.send('koop:words', sanitizeLlmReply(line));
+        }, s.actor ? sentence : undefined);
         if (!text || !alive()) return;
-        text = sanitizeLlmReply(text);
+        text = s.actor ? opinion(text,s,ko) : sanitizeLlmReply(text);
         const now = await read();
         if (!alive() || sync(now).revision !== input.revision) return;
       }
       if (!text || !alive()) return;
+      // Use the existing transcript's scroll-to-latest path for the final
+      // reviewed sentence too, including a long answer from the calendar.
+      if (s.actor) sender.send('koop:words', text);
       // The current facts are already in the next system message. Don't
       // prefill them again or let a prior plan outweigh a new observation.
       if (!direct) history = [...history, user, { role:'assistant', content:text }].slice(-4);

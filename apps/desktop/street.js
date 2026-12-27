@@ -10,6 +10,8 @@ const { streetMemory, mindBudget, residentVoice } = require(path.join(root, 'str
 const patrolPath = path.join(__dirname, 'world', 'road-patrol.js');
 const { createRoadPatrol } = require(existsSync(patrolPath) ? patrolPath : '../../public/traffic-ext/road-patrol.js');
 const { sceneLights } = require('./scene-lights.js');
+const { residentDetail } = require('./residents.js');
+const { footMarks } = require('./footsteps.js');
 const { captureLoad } = require('./capture.js');
 
 function workerMain(memory, limits, voice) {
@@ -66,10 +68,11 @@ function streetScript(enough, hardware = profile()) {
   const budget = { ...profile('shared'), level:tier.level, name:tier.name, horizon:enough ? tier.horizon : 0 };
   const worker = '(' + workerMain + ')(' + streetMemory + ',' + JSON.stringify(limits) + ',' + residentVoice + ')';
   return '(' + desktopStreet + ')(window,' + [installDetail, sense, showMinds, captureLoad,
-    JSON.stringify(budget), JSON.stringify(worker), JSON.stringify(counts), roadBridge, createRoadPatrol, sceneLights, residentReply].join(',') + ')';
+    JSON.stringify(budget), JSON.stringify(worker), JSON.stringify(counts), roadBridge, createRoadPatrol,
+    sceneLights, residentReply, residentDetail, footMarks].join(',') + ')';
 }
 
-function desktopStreet(page, install, observe, present, load, budget, source, counts, bridge, patrol, lighting, reply) {
+function desktopStreet(page, install, observe, present, load, budget, source, counts, bridge, patrol, lighting, reply, faces, steps) {
   const early = page.__koopDetail;
   if (page !== page.top || early && !early.desktopPending) return;
   install({ budget:Object.freeze(budget), early }, reply);
@@ -82,6 +85,7 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
   // The scene owns the GPU buffers. No independent animation loop and no
   // effect on call eligibility or driving at any graphics setting.
   const reduced = page.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const actors = new Map(), residents = faces?.(layer,allow,budget.level,steps);
   let ownerDispatch, lights, removeLights, headroom = false;
   function allow(g) {
     return headroom && !closed && page.__game === g && page.__koopApp === 'desktop' &&
@@ -89,6 +93,7 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
       !g.st.home?.active && !page.__loopHook && !page.document.hidden && !recording && !reduced?.matches;
   }
   function detach() {
+    residents?.release();
     removeLights?.(); lights?.dispose();
     ownerDispatch = lights = removeLights = null;
   }
@@ -97,6 +102,7 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     if (ownerDispatch && ownerDispatch !== d) detach();
     const pressure = g.desktopView?.active && load(page);
     headroom = pressure === 'fast' || pressure === 'normal';
+    residents?.update(g,actors);
     if (!lighting || !allow(g)) { lights?.release(); return; }
     if (lights || !d?.add || !d.open) return;
     const layer = d.open(c => c.THREE?.InstancedBufferAttribute && c.scene && c.agents &&
@@ -139,8 +145,8 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     finally { preparing = false; }
   }
   function pause() {
-    headroom = false; lights?.release();
-    if (view.people) present([]);
+    headroom = false; lights?.release(); residents?.release();
+    if (view.people) present([],actors);
     view.people = view.limit = stable = next = 0;
     view.status = failed ? 'offline' : 'idle';
     generation++;
@@ -171,7 +177,7 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     if (sent.generation !== generation || !g || g.npc !== sent.npc || body(g) !== sent.owner ||
         page.document.hidden || g.st?.mode !== sent.mode || g.st?.metro ||
         age > 4500 && !unchanged(g, sent, age)) return pause();
-    view.people = present(data.rows);
+    view.people = present(data.rows,actors);
     view.samples++;
     view.memory = data.stats;
   }
@@ -190,7 +196,8 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
       const [daily, core, story, day] = await Promise.all(['daily-life','core','npc-story','work-day']
         .map(name => import(new URL('npc/' + name + '.js', page.location.href).href)));
       Object.assign(layer.calendar, { cache:new WeakMap(), dailyNeeds:daily.dailyNeeds, sleepPeriod:daily.sleepPeriod,
-        planAt:core.planAt, storyRole:story.storyRole, isMealActivity:day.isMealActivity });
+        planAt:core.planAt, storyRole:story.storyRole, isMealActivity:day.isMealActivity,
+        npkTrait:core.npkTrait, getNpcTemplates:core.getNpcTemplates });
     } catch {}
   }
   function sample(g) {
@@ -228,7 +235,7 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     next = now + (slow ? 4000 : constrained ? 3000 : 1500);
     const scene = observe(view.limit);
     if (!scene?.people.length) {
-      if (view.people) present([]);
+      if (view.people) present([],actors);
       view.people = 0;
       return;
     }
@@ -238,7 +245,7 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     pending = { at:now, generation, npc, owner:who, mode:g.st.mode, frame:g.worldFrames, x, y, z };
     worker.postMessage(scene);
   }
-  page.addEventListener('koop:recording-on', () => { recording = true; stable = 0; lights?.release(); });
+  page.addEventListener('koop:recording-on', () => { recording = true; stable = 0; lights?.release(); residents?.release(); });
   page.addEventListener('koop:recording-off', () => { recording = false; });
   page.addEventListener('pagehide', () => { closed = requested = true; detach(); close(); }, { once:true });
   return { prepare, pause, update(g) {

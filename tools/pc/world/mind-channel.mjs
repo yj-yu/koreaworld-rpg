@@ -2,7 +2,7 @@ import { Worker } from 'node:worker_threads';
 import { mindBudget } from './street-brain.mjs';
 import { sense,showMinds } from './mind-scene.mjs';
 import { dailyNeeds,sleepPeriod } from '../../../public/npc/daily-life.js';
-import { planAt } from '../../../public/npc/core.js';
+import { planAt,npkTrait,getNpcTemplates } from '../../../public/npc/core.js';
 import { storyRole } from '../../../public/npc/npc-story.js';
 import { isMealActivity } from '../../../public/npc/work-day.js';
 
@@ -15,9 +15,10 @@ async function attachCalendar() {
     import('/npc/daily-life.js'),import('/npc/core.js'),import('/npc/npc-story.js'),import('/npc/work-day.js')
   ]);
   Object.assign(local,{cache:new WeakMap(),dailyNeeds:daily.dailyNeeds,sleepPeriod:daily.sleepPeriod,
-    planAt:core.planAt,storyRole:story.storyRole,isMealActivity:day.isMealActivity});
+    planAt:core.planAt,storyRole:story.storyRole,isMealActivity:day.isMealActivity,
+    npkTrait:core.npkTrait,getNpcTemplates:core.getNpcTemplates});
 }
-const calendar={cache:new WeakMap(),dailyNeeds,sleepPeriod,planAt,storyRole,isMealActivity};
+const calendar={cache:new WeakMap(),dailyNeeds,sleepPeriod,planAt,storyRole,isMealActivity,npkTrait,getNpcTemplates};
 
 export function mindChannel(budget,page,model,warning=console.warn) {
   if (!budget?.level) {

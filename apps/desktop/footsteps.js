@@ -1,0 +1,198 @@
+// Local presentation only. A step is a transition in the original foot
+// lock, never a timer or a second walk cycle. Lengths and decay are estimates.
+function footMarks(g, tier) {
+  const T = g.THREE, capacity = [0,24,48,96][tier];
+  const clock = { value:0 }, cover = { value:0 }, life = { value:1 };
+  let contacts = new WeakMap(), body, own, mesh, stamps;
+  let snow, at = -1, last = -1, index = 0, alive = 0, x0, y0, z0;
+  function create() {
+    const geometry = new T.PlaneGeometry(2,2);
+    stamps = new T.InstancedBufferAttribute(new Float32Array(4*capacity),4).setUsage(T.DynamicDrawUsage);
+    geometry.setAttribute('aStep', stamps);
+    const material = new T.ShaderMaterial({
+      transparent:true, depthWrite:false, depthTest:true, toneMapped:false,
+      polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1,
+      uniforms:{ uNow:clock, uCover:cover, uLife:life },
+      vertexShader:`
+        attribute vec4 aStep;
+        uniform float uNow, uCover, uLife;
+        varying vec2 vPoint;
+        varying vec3 vStep;
+        void main() {
+          float t = (uNow - aStep.x) / uLife;
+          vec4 view = modelViewMatrix * instanceMatrix * vec4(position,1.);
+          float gain = min(uCover,aStep.z) * (1.-smoothstep(8.,16.,length(view.xyz)));
+          vPoint = vec2(position.x*aStep.y,-position.y);
+          vStep = vec3(t,gain,aStep.w);
+          gl_Position = t<0. || t>=1. || gain<=0. ? vec4(2.,0.,0.,1.) : projectionMatrix*view;
+        }`,
+      fragmentShader:`
+        varying vec2 vPoint;
+        varying vec3 vStep;
+        float rubber(vec2 p,vec2 r,float k) {
+          vec2 q=abs(p)-r+k;
+          return length(max(q,0.))+min(max(q.x,q.y),0.)-k;
+        }
+        void main() {
+          vec2 p=vPoint;
+          float age=vStep.x, gain=vStep.y;
+          if(vStep.z>.5) {
+            // Curved toe, arch, separate heel and shallow chevron tread.
+            // Blend tread to solid pressure once the ridges go subpixel.
+            p.x+=.095*p.y;
+            float arch=.105*exp2(-26.*(p.y+.13)*(p.y+.13));
+            float toe=rubber(vec2(p.x+arch,p.y-.30),vec2(.63-arch,.51),.39);
+            float heel=rubber(vec2(p.x-.02,p.y+.55),vec2(.49,.297),.21);
+            float d=min(toe,heel), aa=clamp(fwidth(d),.012,.6);
+            float edge=1.-smoothstep(.0,.13+aa,abs(d));
+            float pressed=1.-smoothstep(-aa,.04+aa,d);
+            float row=(p.y+.13*abs(p.x))*6.;
+            float detail=1.-smoothstep(.14,.48,fwidth(row));
+            float lug=mix(.77,smoothstep(.055,.18,abs(fract(row)-.5)),detail);
+            float ink=pressed*(.43+.51*lug)+.17*edge;
+            float rim=edge*(1.-pressed);
+            vec3 colour=mix(vec3(.105,.155,.216),vec3(.88,.95,1.),rim);
+            float fade=1.-smoothstep(.18,1.,age);
+            gl_FragColor=vec4(colour,clamp(ink*gain*fade*.62,0.,.7));
+          } else {
+            // Two wave fronts expand at a planted foot. A dim trough
+            // follows the specular rim. No animated noise or camera jitter.
+            float r=length(p*vec2(1.,.86));
+            float wave=r-(.12+.78*age);
+            float w=.031+min(.2,fwidth(r))*.6;
+            vec2 a=(wave+vec2(0.,.17))/w;
+            vec2 b=a-vec2(1.12);
+            vec2 bands=vec2(.91,.56*smoothstep(.12,.3,age));
+            float crest=dot(exp2(-a*a),bands);
+            float trough=dot(exp2(-b*b),bands)*.62;
+            float light=clamp(.6+.38*p.y+.2*abs(p.x),.2,1.);
+            float fade=(1.-smoothstep(.2,1.,age))*(1.-smoothstep(.83,1.,length(p)));
+            vec3 colour=mix(vec3(.024,.042,.065),vec3(.72,.87,1.),crest/max(.001,crest+trough));
+            gl_FragColor=vec4(colour,min(.65,(crest+trough)*gain*fade*light*.027/w));
+          }
+        }`
+    });
+    mesh = new T.InstancedMesh(geometry,material,capacity);
+    mesh.name = 'desktop-foot-marks';
+    mesh.frustumCulled = mesh.visible = false;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.count = 0;
+    g.scene.add(mesh);
+  }
+  function clear() {
+    if (mesh) { mesh.count = 0; mesh.visible = false; }
+    body = own = undefined;
+    contacts = new WeakMap();
+    index = alive = 0;
+    last = -1;
+  }
+  function release() {
+    clear();
+    if (!mesh) return;
+    mesh.removeFromParent();
+    mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose();
+    mesh = stamps = null;
+  }
+  function mark(x,y,z,yaw,grade,size,side) {
+    if (!Number.isFinite(x+y+z+yaw+grade+size) || Math.abs(grade) > .35 || size < .35 || size > 2) return;
+    const eye = g.camera?.position || g.st.pos;
+    if ((eye.x-x)**2 + (eye.y-y)**2 + (eye.z-z)**2 > 16*16) return;
+    if (!mesh) create();
+    // A nearby origin preserves centimetre detail far from Seoul.
+    if (!mesh.count) { x0 = x; y0 = y; z0 = z; mesh.position.set(x0,y0,z0); }
+    const s = Math.sin(yaw), c = Math.cos(yaw), back = .064*size;
+    const w = size * (snow ? .092 : .31), h = size * (snow ? .16 : .34);
+    const m = mesh.instanceMatrix.array, k = 16*index;
+    m[k] = c*w; m[k+1] = 0; m[k+2] = -s*w; m[k+3] = 0;
+    m[k+4] = -s*h; m[k+5] = -grade*h; m[k+6] = -c*h; m[k+7] = 0;
+    m[k+8] = 0; m[k+9] = 1; m[k+10] = 0; m[k+11] = 0;
+    m[k+12] = x-x0-s*back; m[k+13] = y-y0+.009-grade*back; m[k+14] = z-z0-c*back; m[k+15] = 1;
+    stamps.setXYZW(index,at,side,cover.value,+snow);
+    mesh.count = Math.min(capacity,mesh.count+1);
+    mesh.visible = true;
+    index = (index+1)%capacity;
+    alive = Math.min(capacity,alive+1);
+    last = at;
+  }
+  function contact(pair,i,down,x,y,z,yaw,grade,size) {
+    const was = pair[i];
+    const hit = !was.down && down;
+    was.down = down;
+    if (!hit || at-was.at < .2 || (x-was.x)**2+(z-was.z)**2 < .0324) return;
+    was.at = at; was.x = x; was.z = z;
+    mark(x,y,z,yaw,grade,size,i ? -1 : 1);
+  }
+  const lock = (down,x,z) => ({ down,x,z,at:-1 });
+  function pedestrian(p) {
+    const legs = p.feet?.legs;
+    if (!p.visible || !p.seen || !p.grounded || p.row < 0 || !p.footing?.on ||
+        !legs || legs.length !== 2 || p.distance >= 16) { contacts.delete(p); return; }
+    let pair = contacts.get(p);
+    if (!pair) {
+      pair = legs.map(f=>lock(f.down,f.x,f.z));
+      contacts.set(p,pair);
+      return;
+    }
+    for (let i=0;i<2;i++) {
+      const f = legs[i];
+      const planted = f.down && f.held && !f.step && Math.abs(f.tread || 0) < .01;
+      contact(pair,i,planted,f.x,f.base,f.z,f.yaw,f.tilt || 0,p.size);
+    }
+  }
+  function player() {
+    // The player's solo figure exposes the actual toe and ankle matrices
+    // from the last draw. The foot solver of the crowd is private to it.
+    const st = g.st, host = g.getPerson?.();
+    if (!host?.visible || st.mode !== 'walk' || !st.onGround || st.inCar || st.bike || st.seat ||
+        st.mud || g.traffic?.riding) { own = null; return; }
+    if (body?.parent !== host || !body?.visible) {
+      body = host.children.find(o=>o.visible && o.userData?.person?.bones);
+      own = null;
+    }
+    const bones = body?.userData?.person?.bones;
+    if (!bones) return;
+    const size = body.scale.y*host.scale.y, root = host.matrixWorld.elements;
+    for (let i=0;i<2;i++) {
+      const toe = bones[i?'Toe.R':'Toe.L']?.matrixWorld?.elements;
+      const foot = bones[i?'Foot.R':'Foot.L']?.matrixWorld?.elements;
+      if (!toe || !foot) { own = null; return; }
+      const x = toe[12], z = toe[14], y = root[13];
+      const down = Math.abs(toe[13]-y) < .084*size && Math.abs(foot[13]-y) < .16*size &&
+        (x-st.pos.x)**2 + (z-st.pos.z)**2 < 1.45;
+      if (!own) own = [];
+      if (!own[i]) { own[i] = lock(down,x,z); continue; }
+      if (!down || own[i].down) { own[i].down = down; continue; }
+      const yaw = Math.atan2(x-foot[12],z-foot[14]);
+      const floor = g.surfaceAt?.(x,z,y,1.2) ?? y;
+      if (Math.abs(floor-y) < .1) contact(own,i,true,x,floor,z,yaw,0,size);
+      else own[i].down = true;
+    }
+  }
+  function frame(time, actors) {
+    const w = g.weather, feet = g.st.pos;
+    const white = w?.lying ?? w?.snowCover ?? 0, wet = w?.groundWet ?? w?.wetCover ?? w?.wet ?? 0;
+    const powder = white > .18;
+    if (!Number.isFinite(time) || !(powder || wet > .42) || !feet || g.st.mode !== 'walk') {
+      if (mesh || at >= 0) { release(); at = -1; }
+      return 0;
+    }
+    if (time === at) return alive;
+    if (snow !== powder || at > time || time-at > .5 || mesh && (feet.x-x0)**2 + (feet.z-z0)**2 > 48*48) clear();
+    snow = powder; clock.value = at = time;
+    cover.value = Math.min(1,snow ? (white-.18)*2.2 : (wet-.42)*2.4);
+    life.value = snow ? 9 : .68;
+    // Once all marks have faded the next draw starts at instance zero.
+    // A retained cursor would write the first new splash outside mesh.count.
+    if (mesh && last >= 0 && at-last >= life.value) {
+      mesh.count = alive = index = 0; mesh.visible = false; last = -1;
+    }
+    const old = index;
+    for (const {p} of actors.values()) pedestrian(p);
+    player();
+    if (mesh && old !== index) mesh.instanceMatrix.needsUpdate = stamps.needsUpdate = true;
+    while (alive && at-stamps.array[4*((index+capacity-alive)%capacity)] >= life.value) alive--;
+    return alive;
+  }
+  return { frame, release };
+}
+module.exports = { footMarks };

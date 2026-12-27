@@ -22,8 +22,13 @@ export function residentReply(row,text,english,missing) {
   // all other turns, promises and transactions with the original game.
   const question=text.trim();
   const i=+!!english;
+  if (/^(?:(?:요즘(?:은)?\s*)?(?:취미(?:가|는)?\s*(?:뭐예요|뭐야|어떻게\s*되세요)|(?:뭘|뭐|무엇을)\s*할\s*때(?:가)?\s*(?:(?:가장|제일)\s*)?(?:즐거워요|좋아요|재밌어요)|쉬는\s*날(?:엔|에는)?\s*뭐\s*(?:하세요|해요))|what (?:do you (?:like to do|do) for fun|are your hobbies|is your hobby|makes you (?:happy|happiest)))[?？!. ]*$/i.test(question))
+    return row.hobby?.[i]??missing;
   if (/^(?:(?:지금\s*)?(?:뭐|무엇을)\s*(?:하세요|하고\s*(?:있어|있어요|계세요)|해요|해)|what are you (?:doing|up to)(?: (?:now|right now))?)[?？!. ]*$/i.test(question))
     return row.current?.[i]??missing;
+  if (/^(?:(?:지금\s*)?어디(?:로)?\s*(?:가세요|가(?:시)?는\s*(?:길이에요|중이에요|거예요)|가요|가)|where are you (?:going|headed|heading)(?: now)?)[?？!. ]*$/i.test(question))
+    return ['food','toward','dog','hike','run','walk','errand','visit','cafe','transit'].includes(row.facts?.doing)
+      ? row.current?.[i]??missing : missing;
   if (/^(?:(?:(?:아까|방금|좀\s*전(?:에)?|그\s*전에(?:는)?)\s*)?(?:뭐|무엇을)\s*(?:하다(?:가)?\s*(?:오셨어요|왔어요|왔어)|하고\s*(?:계셨어요|있었어요|있었어))|what were you doing (?:earlier|before(?: this)?|just now))[?？!. ]*$/i.test(question))
     return row.previous?.[i]??missing;
   if (/^(?:(?:다음|이따|이따가|이제)(?:엔|에는|에)?\s*(?:일정(?:이|은)?\s*뭐예요|뭐\s*(?:하실\s*거예요|할\s*거야|할\s*거예요|하세요))|what(?:'s| is) next(?: for you)?|what (?:will you do|are you doing) next)[?？!. ]*$/i.test(question))
@@ -517,7 +522,19 @@ export function installDetail({budget,origin,early},reply=residentReply) {
       case 'fam': case 'sch': case 'nb': case 'cow':
         expression=.26;
         break;
-      case 'meal': case 'rest': expression=.11;break;
+      case 'meal': case 'rest': case 'food': case 'cafe':
+        expression=.11;break;
+      case 'walk': case 'hike': case 'dog': case 'visit':
+        expression=.14;
+        yaw=.09*Math.sin(1.65*age);
+        break;
+      case 'toward': case 'errand': case 'door':
+        yaw=.1*Math.sin(2.3*age);break;
+      case 'snow': case 'rain': case 'shelter':
+        // Briefly check the footing. Stay within the same half of the
+        // native posture encoding and yield to the umbrella animation.
+        if (q>=.5 && !actor.umbrella) bend=Math.min(.085,1-q);
+        break;
       case 'shift': case 'class': case 'leave':
         yaw=.11*Math.sin(3.1*age);
         break;

@@ -57,6 +57,16 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
       case 'hike': return 'hike';
     }
   }
+  // The conversation card selects hobbies from the game's templates.
+  // Only run the selector for that partner. No biography, free-form field,
+  // response history or set of interests belongs in the ambient sample.
+  function interest(n) {
+    const book=calendar?.getNpcTemplates?.();
+    if (!book || !calendar.npkTrait) return;
+    const name=calendar.npkTrait(n)?.[0];
+    if (typeof name==='string' && name.length<64 &&
+        (book.npk?.some(item=>item[1]===name) || book.ch?.hobby===name || book.pr?.d?.hobby===name)) return name;
+  }
   function intention(n,now,soon) {
     if (!soon || soon[2]===now[2]) return;
     if (calendar.isMealActivity?.(soon[2])) return 'meal';
@@ -137,6 +147,12 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
     const row={id,activity,waiting}, action=doing(a);
     if (action) row.doing=action;
     if (observe(n,row)==='asleep') {sleeping++;continue;}
+    if (id===g.npc.talkingTo) {
+      try {
+        const hobby=interest(n);
+        if (hobby) row.hobby=hobby;
+      } catch { /* Older profiles can lack a hobby or the template data. */ }
+    }
     if (incident?.role==='call' || incident?.role==='help') actions.push(a);
     if (incident) row.incident=incident;
     people.push(row);
@@ -220,7 +236,10 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
 
 // A line belongs to this exact session. The board is a view, never an
 // additional save slot. The caller only merges reports with matching IDs.
-export function showMinds(rows) {
+export function showMinds(rows,actors) {
+  // Only the installed renderer needs references to the current bodies.
+  // Keep them out of the worker, the public board and the native wire.
+  actors?.clear();
   const view=globalThis.__koopDetail?.minds;
   if (!view) return 0;
   const s=globalThis.__seoulsim;
@@ -232,14 +251,19 @@ export function showMinds(rows) {
   // The user can change bodies while a model is running. Only present
   // results to citizens still on screen who are not the current body.
   const g=globalThis.__game,me=g?.residentBody?.person?.uuid??g?.npc?.life?.n?.uuid;
-  const ids=new Set();
+  const ids=new Map();
+  for (const row of rows) ids.set(row.id,null);
   for (const list of [g?.npc?.active,g?.npc?.crowd]) for(const a of list??[]) {
+    const id=a?.npc?.uuid;
+    if (id===me || ids.get(id)!==null || a.ab || a.kdT>0) continue;
     const p=g?.st?.pos;
     if (p && a && !((a.x-p.x)**2+(a.y-p.y)**2+(a.z-p.z)**2<=160*160)) continue;
-    if (a?.npc && !a.ab && !(a.kdT>0) && a.npc.uuid!==me) ids.add(a.npc.uuid);
+    ids.set(id,a);
   }
   for(const row of rows) {
-    if (!ids.has(row.id)) continue;
+    const who=ids.get(row.id);
+    if (!who) continue;
+    actors?.set(row.id,who);
     const item={...row,thought:english?row.en:row.thought};
     view.set(row.id,item);
     if (board instanceof Map && !board.has(row.id)) board.set(row.id,item);

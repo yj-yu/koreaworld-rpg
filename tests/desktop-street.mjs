@@ -2,6 +2,9 @@
 // Deliberately hold messages to exercise travel and a change of body in flight.
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import * as T from '../src/three-ns.js';
+import { residentDetail } from '../apps/desktop/residents.js';
+import { footMarks } from '../apps/desktop/footsteps.js';
 import { streetScript } from '../apps/desktop/street.js';
 import { profile } from '../tools/pc/world/detail.mjs';
 import { mindBudget, neighbours } from '../tools/pc/world/street-brain.mjs';
@@ -279,3 +282,92 @@ thread.onerror();
 assert.equal(g.desktopView.street.status,'offline');
 assert.equal(terminated,3);
 console.log('[PASS] Installed street worker, bilingual witnesses, native parity, capture pressure, travel and body changes');
+
+// Real Three transforms and the serialized bridge. Releasing a character
+// must leave the original clip, face values and the game's callback intact.
+{
+  const script = streetScript(true,tier);
+  assert.ok(script.includes(String(residentDetail)) && script.includes(String(footMarks)));
+  const scene = new T.Scene(), pos = new T.Vector3(183639.63,41.283,267245.26);
+  const actor = { npc:{ uuid:'walker' }, x:pos.x,y:pos.y,z:pos.z,yaw:0,hdY:0 };
+  const before = structuredClone(actor);
+  const face = { uMood:[0,0,0,0], uMood2:[0,0,0,0] };
+  const bones = { Neck:new T.Group(), Head:new T.Group() };
+  const pose = () => { bones.Head.quaternion.identity(); bones.Neck.quaternion.identity(); };
+  let smile, allowed = true;
+  const foot = x => ({down:false,held:false,base:pos.y,x,yaw:.13,z:pos.z,tilt:.04});
+  const legs = [foot(pos.x-.1),foot(pos.x+.1)];
+  const id = actor.npc.uuid;
+  const p = { id, position:pos.clone(), seen:true,visible:true,grounded:true,row:0,distance:2,size:1,
+    info:{slots:[face]}, onPose:pose, tell:()=>{smile=face.uMood[0];}, feet:{legs},footing:{on:true} };
+  const clock = { value:0 }, people = new Map([[id,p]]);
+  const finish = () => p.onPose(bones,p);
+  const av = {levels:{clock,people},finish};
+  const city = { scene,THREE:T,npc:{nearAv:av},desktopView:{},st:{mode:'walk',pos},weather:{groundWet:0} };
+  const actors = new Map([[id,actor]]);
+  detail.minds.set(id,{cue:'fam'});
+  const extra = residentDetail(detail,()=>allowed,3,footMarks);
+  const advance = (dt=.05) => { clock.value += dt; av.finish(); };
+  extra.update(city,actors); advance();advance(.45);
+  assert.ok(smile>.15 && smile<.3);
+  assert.deepEqual(face.uMood,[0,0,0,0]);
+  assert.deepEqual(actor,before);
+  assert.equal(scene.children.length,0);
+  detail.minds.set(id,{cue:'shift'});
+  advance();advance(.4);
+  assert.ok(Math.abs(bones.Head.quaternion.y)>.01);
+  assert.ok(Math.abs(bones.Head.quaternion.length()-1)<1e-9);
+  actor.snack=1;advance();
+  assert.equal(bones.Head.quaternion.y,0,'keep the hand at the mouth');
+  delete actor.snack;
+  city.weather.lying = .85;advance();
+  assert.equal(scene.children.length,0,'no prints on entry');
+  const step = (i,dz) => {
+    const leg=legs[i]; leg.down=leg.held=false;advance(.12);
+    leg.z+=dz; leg.down=leg.held=true;advance(.12);
+  };
+  step(0,.44);
+  const print=scene.getObjectByName('desktop-foot-marks');
+  assert.equal(print.count,1);
+  assert.equal(print.castShadow,false);
+  assert.ok(Math.abs(print.position.z-legs[0].z)<1e-6);
+  assert.equal(print.geometry.getAttribute('aStep').array[3],1);
+  const version=print.instanceMatrix.version;
+  for(let i=0;i<20;i++) advance();
+  assert.equal(print.instanceMatrix.version,version,'no uploads while standing');
+  step(1,.73);
+  assert.equal(extra.info.marks,2);
+  assert.equal(print.geometry.getAttribute('aStep').array[5],-1,'alternate soles');
+  for(let i=0;i<120;i++) step(i%2,i%4<2?.3:-.3);
+  assert.ok(print.count<=96 && extra.info.marks<print.count,'bounded ring with age retirement');
+  city.weather.lying=0;city.weather.groundWet=.9;
+  advance();
+  assert.equal(print.visible,false,'no snow track after a weather change');
+  step(1,.45);
+  assert.equal(print.geometry.getAttribute('aStep').array[3],0);
+  advance(.38);advance(.38);
+  assert.equal(print.visible,false,'ripples die away');
+  legs[0].tread=.14;step(0,.38);
+  assert.equal(print.visible,false,'skip stair risers');
+  legs[0].tread=0; step(0,.38);
+  assert.ok(print.visible);
+  assert.equal(print.count,1);
+  assert.ok(Math.abs(print.geometry.getAttribute('aStep').array[0]-clock.value)<1e-5,
+    'first new splash starts at the first visible GPU slot');
+  let disposed = 0;
+  for(const item of [print.geometry,print.material,print]) item.addEventListener('dispose',()=>disposed++);
+  allowed=false;advance();
+  assert.equal(scene.children.length,0,'release in the next frame, even between ambient samples');
+  extra.update(city,actors);
+  assert.equal(disposed,3);
+  assert.equal(scene.children.length,0);
+  assert.equal(p.onPose,pose);
+  assert.equal(av.finish,finish);
+  allowed=true;extra.update(city,actors);
+  const later=()=>{};
+  p.onPose=later;extra.release();
+  assert.equal(p.onPose,later,'do not replace another owner’s animation');
+  assert.deepEqual(actor,before);
+  detail.minds.clear();
+  console.log('[PASS] PC resident joints, face ownership, actual foot locks, weather, age and GPU release');
+}
