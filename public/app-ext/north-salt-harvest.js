@@ -126,9 +126,9 @@ function crystals(kit,x,lift){
 // fixed. Two grips and both diagonal stays share the same handle.
 function rake(kit,i,p,lift){
   const {box}=kit;
-  const trousers=[0x4d4937,0x63594e,0x414854][i],jacket=[0x58513c,0xb4432d,0xb4c8cf][i];
-  const cap=i===0?0x293139:i===1?0xe7ce92:teal;
-  const seam=[0x323629,0x772916,0x889897][i],skin=0xb97f59;
+  const trousers=[0x756a54,0x827366,0x606b77][i],jacket=[0xa39870,0xcc5b42,0xc0d6da][i];
+  const cap=i===0?0x5a7281:i===1?0xe7ce92:0x548274;
+  const seam=[0x625e47,0x983f27,0x8da2a2][i],skin=[0xe0a47e,0xd8996b,0xd89d79][i];
   const glove=i===0?cream:i===1?0x833c21:ochre;
   const hip=-.043+.081*p;
   for(const s of sides){
@@ -153,24 +153,40 @@ function rake(kit,i,p,lift){
     [head+.036,y+.103,0,.078,.072,skin],[head+.028,y+.168,0,.11,.103,skin],
     [head+.007,y+.232,0,.109,.098,skin],[head-.016,y+.251,0,.105,.092,black]],9);
   for(const s of sides){
-    box(head+.117,y+.171,s*.049,.021,.012,.019,black);
-    box(head+.113,y+.19,s*.048,.019,.008,.032,brown);
+    // The brim shades the brow. Follow the curve of the cheek
+    // with a sliver of reflected light under each eyelid.
+    const eye=(h,d,u)=>[head+.134-d*.32+u,y+h,s*d];
+    kit.face(eye(.171,.017,0),eye(.178,.039,0),eye(.171,.058,-.002),null,0xf3d6b2);
+    kit.face(eye(.171,.017,0),eye(.167,.039,0),eye(.171,.058,-.002),null,0xeec29b);
+    kit.face(eye(.175,.03,.002),eye(.175,.045,.002),eye(.166,.043,.002),eye(.166,.032,.002),black);
+    rod(kit,eye(.19,.022,-.002),eye(.187,.058,-.003),.0035,brown);
     box(head-.04,y+.212,s*.077,.044,.042,.033,black);
     rod(kit,[lean-.006,y+.06,s*.109],[lean+.134,y+.003,s*.043],.017,seam);
     box(head+.017,y+.178,s*.098,.049,.06,.022,skin);
-    box(lean+.128,y-.078,s*.074,.014,.093,.103,jacket);
-    box(lean+.139,y-.035,s*.074,.025,.017,.107,seam);
+    const hem=(z,q)=>[lean*(1-q*.978)+.147-.23*z,y-q,s*z];
+    kit.face(hem(.027,.128),hem(.118,.128),hem(.118,.033),hem(.027,.033),jacket,null,.77);
+    kit.face(hem(.027,.033),hem(.118,.033),hem(.071,.059),null,seam);
+    box(lean*.951+.14,y-.05,s*.067,.011,.013,.01,cream);
+    rod(kit,[lean+.004,y+.052,s*.145],[lean+.017,y+.036,s*.19],.009,seam);
   }
-  box(head+.136,y+.15,0,.026,.026,.033,skin);
-  box(head+.122,y+.129,0,.012,.006,.037,brown);
+  const tip=[head+.152,y+.15,0];
+  for(const s of sides){
+    const cheek=[head+.131,y+.146,s*.016];
+    kit.face([head+.132,y+.18,0],tip,cheek,null,skin);
+    kit.face([head+.126,y+.14,0],tip,cheek,null,0xb47557);
+    rod(kit,[head+.126,y+.124,0],[head+.121,y+.126,s*.024],.003,0x7e4637);
+  }
   for(const q of [.114,.22,.324])box(lean*(1-q*2)+.143,y-q,0,.013,.013,.015,cream);
   if(i===1){
     rings(kit,[[head,y+.219,0,.229,.214],[head,y+.248,0,.222,.216,flax],
-      [head-.003,y+.277,0,.134,.118,timber],[head-.009,y+.347,0,.115,.103,cap],
+      [head-.003,y+.277,0,.134,.118,timber],[head+.001,y+.301,0,.133,.118,0x82452c],
+      [head-.009,y+.347,0,.115,.103,cap],
       [head-.046,y+.363,0,.077,.071,cap]],12);
   }else{
-    box(head+.145,y+.221,0,.14,.024,.207,cap);
-    rings(kit,[[head,y+.219,0,.114,.108],[head,y+.255,0,.129,.12,cap],
+    box(head+.145,y+.221,0,.14,.017,.207,cap);
+    box(head+.145,y+.214,0,.142,.006,.211,0x434c4e);
+    rings(kit,[[head,y+.219,0,.114,.108],[head,y+.247,0,.129,.12,cap],
+      [head,y+.258,0,.13,.12,0x899688],
       [head-.02,y+.342,0,.123,.11,cap],[head-.039,y+.364,0,.083,.076,cap]],10);
   }
   const height=water-bed+.023+lift,blade=1.859+.281*p;
@@ -384,7 +400,9 @@ export function createScenery({T,scene,sites:[origin],collider}){
     for(const [u,v]of crew)people.push(footprint(point(u,v),.281,-.239,.239,1.673));
     yield;
     const workers=yield* stroke(T,c,s,angle);
-    const mat=new T.MeshLambertMaterial({vertexColors:true,map:sheet(T),side:T.DoubleSide});
+    // Retain the woven texture and shaded faces against white salt
+    // in the midday sun. The scene lights still determine brightness.
+    const mat=new T.MeshLambertMaterial({vertexColors:true,map:sheet(T),side:T.DoubleSide,toneMapped:false});
     function place(geo,name){
       const m=new T.Mesh(geo,mat);
       m.position.set(x,0,z);m.name=name;m.receiveShadow=true;m.castShadow=true;
