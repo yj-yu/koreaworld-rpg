@@ -29,6 +29,8 @@ import { createScenery as villageYards } from '../public/app-ext/north-rajin-yar
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
 import { createScenery as villageFences } from '../public/app-ext/north-jeungak-yards.js';
+import { createScenery as pondWalk } from '../public/app-ext/north-pond-walk.js';
+import { sampleTri } from '../src/streamer.js';
 import { createScenery as oxCart } from '../public/app-ext/north-jeungak-cart.js';
 import { createScenery as coveredMarket } from '../public/app-ext/north-jeungak-market.js';
 import { createScenery as saltHarvest } from '../public/app-ext/north-salt-harvest.js';
@@ -37,7 +39,7 @@ import { createScenery as squareAtHotel } from '../public/app-ext/north-haeju-sq
 import { createScenery as stepsAtHotel } from '../public/app-ext/north-haeju-steps.js';
 import { createScenery as readingWalk } from '../public/app-ext/north-reading-walk.js';
 import { createScenery as pavilion } from '../public/app-ext/north-taebong.js';
-import { jeungakMarket, saltPans, hotelSteps, taebong, haeanGate, rajinLanding, shoreYards, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { parkPond, jeungakMarket, saltPans, hotelSteps, taebong, haeanGate, rajinLanding, shoreYards, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -117,6 +119,7 @@ try{
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
+  points.push([parkPond.x,parkPond.z]);
   points.push([-155852.95,-136180.17]);
   points.push([-153510,-138718],[-153351,-138822],[-153470,-138944],[-153258,-138787]);
   points.push([-112124,-52713],[-112068,-52696]);
@@ -138,6 +141,71 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // The whole pond must be level, including the shared margin of the
+  // next DEM tile. The three park paths stay open on either side.
+  {
+    const {x,z,y,level}=parkPond;
+    const pin=world.north.places.find(p=>p.name==='당창건기념탑 연못');
+    assert.equal(pin?.en,'Pond by the Party Foundation Monument');
+    assert.ok(Math.hypot(pin.x-x,pin.z-z)<.005);
+    const [px,pz,yaw]=world.north.view(pin.name,pin.x,pin.z);
+    assert.ok(Math.cos(Math.atan2(x+11.65-px,pz-z+14.04)+yaw)>.9999);
+    const a=await world.north.terrain(-106,-163),b=await world.north.terrain(-106,-162);
+    for(const key of ['cover','heights'])assert.deepEqual(a[key].slice(100*105),b[key].slice(0,5*105));
+    let found=0;
+    const p=a.lake.pos;
+    for(let i=0;i<p.length;i+=3)if(Math.abs(p[i]-x)<=20&&Math.abs(p[i+2]-z)<=20){
+      assert.ok(Math.abs(p[i+1]-level)<.0001);
+      found++;
+    }
+    assert.equal(found,23);
+    const make=()=>pondWalk({T,scene,collider,sites:[parkPond],terrain:world.north.terrain,sampleTri});
+    const view=make();
+    await view.ready;
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(tris<=20000&&bytes<2000000);
+    assert.equal(scene.children.length,1);
+    const g=scene.children[0].geometry;
+    view.watch(()=>({k:'bare'}));
+    assert.ok(g.drawRange.count/3<tris-1500);
+    view.watch(()=>({k:'summer'}));
+    assert.equal(g.drawRange.count/3,tris);
+    const deck=(u,v)=>view.surface.floor(x+u,z+v);
+    assert.equal(deck(0,0),undefined);
+    assert.equal(deck(11.65,-14.04),y);
+    assert.equal(deck(px-x,pz-z),y);
+    let steps=0;
+    function walk(u,v,a,b){
+      const d=Math.hypot(a-u,b-v),n=Math.ceil(d/.118);
+      for(const l of [-.88,0,.88]){
+        let last;
+        for(let i=0;i<=n;i++){
+          const m=u+(a-u)*i/n-(b-v)*l/d,r=v+(b-v)*i/n+(a-u)*l/d;
+          const h=deck(m,r)??surfaceAt(x+m,z+r);
+          assert.ok(h>level&&!(Math.abs(h-last)>.22));
+          assert.ok(!collider.push({x:x+m,z:z+r},.38,h+.31));
+          last=h;steps++;
+        }
+      }
+    }
+    for(const path of [
+      [[-29,14.23],[-19.5,13],[-17.9,11.3],[-17.5,4.91],[-15.5,-.5],[-15.9,-4.5],[-1,-17.7],[6.5,-18.2],[15.7,-16.7],[20.6,-19.8]],
+      [[-14.02,-29.75],[-1,-17.7]],
+      [[15.9,-16.83],[11.65,-14.04],[8.21,-15.67],[4.46,-16.85],[-1.03,-15.25],[-6.51,-11.5]]
+    ])for(let i=1;i<path.length;i++)walk(...path[i-1],...path[i]);
+    for(const [u,v] of [[-11.77,-3.83],[21.38,-10.09],[10.9,-20.06]]){
+      assert.ok(collider.push({x:x+u,z:z+v},.38,heightAt(x+u,z+v)+.35));
+    }
+    releaseOwned(view,g);
+    assert.equal(getReleased(),3);
+    assert.equal(collider.extra.length,base);
+    assert.equal(deck(11.65,-14.04),undefined);
+    const late=make();late.dispose();await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Pyongyang pond,',steps,'steps,',tris,'triangles,',bytes,'bytes');
+  }
+
   // An ox cart on the verge between the market and the southern
   // approach. Check each split hoof, each wheel and access on all sides.
   {

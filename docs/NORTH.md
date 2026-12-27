@@ -885,6 +885,14 @@ Face **Jeungak Market** and take the dirt track on the right. A driver sits with
 
 [남포 근교와 여러 지방의 소달구지 / Carts around Nampho and other towns](NORTH_PHOTOS.md#jeungak-cart)
 
+### 당창건기념탑 연못 / Pond by the Party Foundation Monument
+
+평양에서 **당창건기념탑 연못**을 찾으면 북동쪽 산책로에 선다. 버드나무 아래로 돌아 돌을 깐 물가를 따라가면 세 갈래 길이 만난다. 나무에 잎이 있을 때는 돌 가장자리 밑으로 개구리밥이 모인다. 수면은 주변 산책로보다 낮게 맞췄다. 돌의 크기와 나무의 위치, 수심은 추정했다.
+
+Search for **Pond by the Party Foundation Monument** in Pyongyang. Follow the paved bank between the two willows to the fork in the path. Look for duckweed at the foot of the wall in the growing season. Paver sizes, planting and depths are estimates.
+
+[공원 사진과 산책로 위치 / Park photographs and mapped paths](NORTH_PHOTOS.md#pond-walk)
+
 ### 증악시장 / Jeungak Market
 
 남포시 온천군에서 **증악시장**을 찾는다. 길에서 붉은 현판을 지나 안으로 들어가면 양옆으로 매대가 두 줄씩 있다. 가게 뒤의 좁은 통로를 따라가면 물받이와 지붕을 받치는 파란 철골을 볼 수 있다.

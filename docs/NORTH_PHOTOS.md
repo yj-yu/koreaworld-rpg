@@ -1033,6 +1033,15 @@ Ray Cunningham photographed [people on foot and on bicycles](https://www.flickr.
 
 A [cart near Nampho](https://www.flickr.com/photos/zaruka/6178241796/) shows the dark coat, horns, nose ring, shafts lashed to a wooden yoke, green boards, sacks and folded clothing. The [empty cart in Kumya](https://www.flickr.com/photos/zaruka/4963614693/) and a [side view at Tongbong Cooperative Farm](https://www.flickr.com/photos/zaruka/4918795684/) show spokes and axles. [Another cart in Nampho](https://www.flickr.com/photos/zaruka/6178748456/) uses smaller wheels with tyres. The large wheels here follow the first examples. The dimensions, load, anonymous driver and stopping place are illustrative. Photographs by Ray Cunningham.
 
+<a id="pond-walk"></a>
+
+### 당창건기념탑 연못 / Pond by the Party Foundation Monument
+
+- [댄 정의 2014년 사진 모음](https://www.theguardian.com/world/gallery/2014/apr/22/inside-north-korea-in-pictures)에서 기념탑 근처 장기판 옆의 낮은 물가, 밝은 직사각형 포석, 물 위의 녹색 잎을 참고했다. [공원 전경](https://commons.wikimedia.org/wiki/File:Monument_to_Party_Foundation_-_Pyongyang.jpg)에서는 길 옆에 다듬어 놓은 관목을 볼 수 있다.
+- [연못](https://www.openstreetmap.org/way/609707377)과 [서쪽](https://www.openstreetmap.org/way/1110815554), [북쪽](https://www.openstreetmap.org/way/1110815555), [북서쪽](https://www.openstreetmap.org/way/1110815560) 산책로의 위치는 지도를 따랐다. 2025년 9월 21일과 2026년 5월 14일의 Copernicus Sentinel-2 영상(51SYD, 10m)에서는 기념탑과 공원의 윤곽을 확인했다. 사진을 찍은 정확한 자리, 물가의 높이, 나무의 종류와 위치는 추정했다.
+
+Dan Chung's [2014 gallery](https://www.theguardian.com/world/gallery/2014/apr/22/inside-north-korea-in-pictures) shows a low bank, rectangular paving and floating greenery next to a game of janggi near the monument. A [wider view](https://commons.wikimedia.org/wiki/File:Monument_to_Party_Foundation_-_Pyongyang.jpg) shows the trimmed shrubs. The pond and three footpaths follow OpenStreetMap. Copernicus Sentinel-2 tile 51SYD (21 September 2025 and 14 May 2026, 10 m) shows the larger park. The exact spot in the photograph, water depth, bank height and planting are estimates.
+
 <a id="jeungak"></a>
 
 ### 증악시장 / Jeungak Market

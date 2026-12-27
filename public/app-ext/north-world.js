@@ -75,6 +75,30 @@ export const chongbongWalk={x:118470.530,z:-469667.173,angle:9.2,y:1355,lat:41.7
 // through the opening, from the car parks towards the bay.
 export const haeanGate={x:293284,z:-518945.316,angle:-6.649,y:2.532,
   clear:[[0,0,32.4,11.2],[2.1,49.25,30.5,88.51]]};
+// Pond at the Party Foundation Monument (w609707377). The seven
+// water samples read as two different levels and flood the park walk.
+// Keep the cover and original water mesh. Match both tiles at the
+// shared southern margin. Heights below the waterline are estimates.
+export const parkPond={x:-105920,z:-162030,y:15.73,angle:0,level:15.29};
+function pondBank(x0,z0,n,h,wet){
+  const {x,z,level}=parkPond;
+  const rows=[
+    [-10,-20,15.5,15.6,15.6,15.6],
+    [-20,-10,15.5,15.6,14.9,15,15.6],
+    [-20,  0,15.5,15.2,14.4,14.9],
+    [-10, 10,14.7,14.4],
+  ];
+  for(const [u,v,...values] of rows){
+    const j=(z+v-z0)/10;
+    if(j<0||j>=n)continue;
+    let i=j*n+(x+u-x0)/10;
+    for(const height of values){
+      if(wet[i])wet[i]=level;
+      h[i++]=height;
+    }
+  }
+}
+
 // Jeungak Market (w1084120853). The long front edge follows the lane.
 // Two rows of stalls and their orientation are an interpretation.
 export const jeungakMarket={x:-155852.95,z:-136180.17,angle:-42.406,y:18.461,clear:[
@@ -785,6 +809,7 @@ function terrainReader(tile, bank, grade) {
       lakebed(n,heights,cover,wet,chongjinLake);
       anyWet=true;
     }
+    if(tx===-106&&(tz===-163||tz===-162))pondBank(x0,z0,n,heights,wet);
     if(tx===-154&&tz===-139){
       const {evaporationBeds}=await import('./north-salt-bed.js');
       evaporationBeds(x0,z0,n,heights,cover,wet,saltPans);
@@ -1144,6 +1169,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     chongjinLake: [41.781728235,129.803685313,229.481,-.013],
     chongjinBeach: [41.778657303,129.807562452,103.56,-0.112],
     jeungakHouses: [38.794268529, 125.211459079, 25.1475, 0.018],
+    pondWalk: [39.027039432, 125.777784182, -122.271, -0.201],
     jeungakMarket: [38.793795339, 125.211829977, -42.406, 0.051],
     saltPans: [38.817113517, 125.238010416, 39.034846, -0.044],
     haejuHotel: [38.041500256, 125.707663832, -71.0584, -0.203],
@@ -1194,6 +1220,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '청진청년공원 호수' ? 'chongjinLake'
       : name === '청진해수욕장' ? 'chongjinBeach'
       : name === '증악마을 기와집' ? 'jeungakHouses'
+      : name === '당창건기념탑 연못' ? 'pondWalk'
       : name === '증악시장' ? 'jeungakMarket'
       : name === '광량만염전' ? 'saltPans'
       : name === '해주려관' ? 'haejuHotel'
@@ -1420,6 +1447,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
   const yardsByMarket=streetDisplays([jeungakMarket],'north-jeungak-yards.js',292);
+  const pondWalk=streetDisplays([parkPond],'north-pond-walk.js',234);
   const marketCart=streetDisplays([jeungakMarket],'north-jeungak-cart.js',173);
   const coveredMarket=streetDisplays([jeungakMarket],'north-jeungak-market.js',264);
   const saltCrew=streetDisplays([saltPans],'north-salt-harvest.js',329);
@@ -1680,6 +1708,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(lakeside)work.push(lakeside);
     const nearMarket=yardsByMarket.refresh(x,z,collider);
     if(nearMarket)work.push(nearMarket);
+    const nearPond=pondWalk.refresh(x,z,collider);
+    if(nearPond)work.push(nearPond);
     const nearCart=marketCart.refresh(x,z,collider);
     if(nearCart)work.push(nearCart);
     const stallsAtJeungak=coveredMarket.refresh(x,z,collider);
@@ -1859,6 +1889,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       track.release();
       lakeGarden.release();
       yardsByMarket.release();
+      pondWalk.release();
       marketCart.release();
       coveredMarket.release();
       saltCrew.release();
@@ -1984,6 +2015,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       saltCrew.current?.watch(pos,treeSeason,light);
       hotelSquare.current?.watch(treeSeason,light);
       bookWalk.current?.watch(treeSeason);
+      pondWalk.current?.watch(treeSeason);
       parkGate.current?.watch(treeSeason);
       smallPlots.current?.watch(treeSeason);
       birches.current?.watch(treeSeason,light);
