@@ -885,6 +885,14 @@ Face **Jeungak Market** and take the dirt track on the right. A driver sits with
 
 [남포 근교와 여러 지방의 소달구지 / Carts around Nampho and other towns](NORTH_PHOTOS.md#jeungak-cart)
 
+### 사리원 민속거리 체험마당 / Folk Street Courtyard, Sariwon
+
+**사리원 민속거리 체험마당**을 검색하면 입구에서 안쪽으로 들어온 돌마당에 선다. 날이 맑거나 흐린 날에는 오전 9시부터 오후 6시까지 담에 옷을 내건다. 오른쪽 끝에는 짧은 색동저고리, 그 옆은 청록색 소매와 남색 앞자락을 단 긴 겉옷이다. 가까이 가면 치맛단의 꽃무늬와 깃 위의 흰 동정, 매듭에서 길이가 다르게 늘어진 옷고름이 보인다.
+
+Search for **Folk Street Courtyard, Sariwon**. In dry weather the costumes hang on the stone wall from 09:00 until 18:00. Look to the right for a small jacket with striped sleeves beside a long blue coat. A closer look shows the woven flowers on the hems, white collars and the two uneven ends of each knotted tie.
+
+[현장 사진과 위치 추정 / Photographs and placement](NORTH_PHOTOS.md#sariwon-court)
+
 ### 당창건기념탑 연못 / Pond by the Party Foundation Monument
 
 평양에서 **당창건기념탑 연못**을 찾으면 북동쪽 산책로에 선다. 버드나무 아래로 돌아 돌을 깐 물가를 따라가면 세 갈래 길이 만난다. 나무에 잎이 있을 때는 돌 가장자리 밑으로 개구리밥이 모인다. 수면은 주변 산책로보다 낮게 맞췄다. 돌의 크기와 나무의 위치, 수심은 추정했다.

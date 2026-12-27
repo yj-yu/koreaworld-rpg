@@ -29,6 +29,7 @@ import { createScenery as villageYards } from '../public/app-ext/north-rajin-yar
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
 import { createScenery as villageFences } from '../public/app-ext/north-jeungak-yards.js';
+import { createScenery as folkDress } from '../public/app-ext/north-sariwon-dress.js';
 import { createScenery as janggi } from '../public/app-ext/north-janggi.js';
 import { createScenery as pondWalk } from '../public/app-ext/north-pond-walk.js';
 import { sampleTri } from '../src/streamer.js';
@@ -40,7 +41,7 @@ import { createScenery as squareAtHotel } from '../public/app-ext/north-haeju-sq
 import { createScenery as stepsAtHotel } from '../public/app-ext/north-haeju-steps.js';
 import { createScenery as readingWalk } from '../public/app-ext/north-reading-walk.js';
 import { createScenery as pavilion } from '../public/app-ext/north-taebong.js';
-import { parkPond, jeungakMarket, saltPans, hotelSteps, taebong, haeanGate, rajinLanding, shoreYards, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { folkCourt, parkPond, jeungakMarket, saltPans, hotelSteps, taebong, haeanGate, rajinLanding, shoreYards, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -120,6 +121,7 @@ try{
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
+  points.push([folkCourt.x,folkCourt.z]);
   points.push([parkPond.x,parkPond.z]);
   points.push([-155852.95,-136180.17]);
   points.push([-153510,-138718],[-153351,-138822],[-153470,-138944],[-153258,-138787]);
@@ -142,6 +144,66 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // Front of the Sariwon Folk Street display, alongside the pre-existing
+  // exhibition court. Its central crossing, steps and both paths stay open.
+  {
+    const {x,z,y,angle}=folkCourt,t=angle*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
+    const place=world.north.places.find(p=>p.name==='사리원 민속거리 체험마당');
+    assert.equal(place?.en,'Folk Street Courtyard, Sariwon');
+    assert.ok(Math.hypot(place.x-x,place.z-z)<.005);
+    const [a,b,yaw]=world.north.view(place.name,x,z);
+    assert.ok(Math.abs(Math.hypot(x-a,z-b)-7.55)<.004);
+    assert.ok(Math.cos(Math.atan2(x-a,b-z)+yaw)>.9999);
+    const make=()=>folkDress({T,scene,sites:[folkCourt],collider});
+    const view=make();await view.ready;
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(tris<=20000&&bytes<2000000);
+    assert.equal(scene.children.length,1);
+    const g=scene.children[0].geometry;
+    const test=(u,v)=>!!collider.push({x:x+c*u-s*v,z:z+s*u+c*v},.38,y+.31);
+    const game=globalThis.__game;
+    let steps=0;
+    try{
+      globalThis.__game={weather:{mode:'clear'}};
+      view.watch(8.99);
+      const wall=g.drawRange.count/3;
+      assert.ok(wall>1000&&wall+9000<tris);
+      for(const hour of [9,17.99,18,9,22]){
+        view.watch(hour);
+        assert.equal(g.drawRange.count/3,hour>=9&&hour<18?tris:wall);
+        assert.equal(collider.extra.length,base+1);
+        assert.ok(test(-5,0)&&test(0,.26)&&test(5,0));
+        assert.ok(!collider.push({x:a,z:b},.38,y+.32));
+        for(const v of [1.09,4.58,7.55])
+          for(let i=-80;i<=80;i++){
+            assert.ok(!test(i*.1,v));
+            steps++;
+          }
+        for(const u of [-7.6,7.9])
+          for(let i=-24;i<=105;i++){
+            assert.ok(!test(u,i*.1));
+            steps++;
+          }
+      }
+      for(const mode of ['rain','storm','snow','clear']){
+        globalThis.__game.weather.mode=mode;
+        view.watch(12);
+        assert.equal(g.drawRange.count/3,mode==='clear'?tris:wall);
+      }
+    }finally{
+      if(game===undefined)delete globalThis.__game;
+      else globalThis.__game=game;
+    }
+    releaseOwned(view,g);
+    assert.equal(getReleased(),3);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const late=make();late.dispose();await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Sariwon courtyard dress,',steps,'steps,',tris,'triangles,',bytes,'bytes');
+  }
+
   // Played on a flexible mat beside the pond. Check the onlookers, the route
   // around the game and the separation between the fingertip and the cannon.
   {

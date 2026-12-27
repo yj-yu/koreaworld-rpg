@@ -1033,6 +1033,15 @@ Ray Cunningham photographed [people on foot and on bicycles](https://www.flickr.
 
 A [cart near Nampho](https://www.flickr.com/photos/zaruka/6178241796/) shows the dark coat, horns, nose ring, shafts lashed to a wooden yoke, green boards, sacks and folded clothing. The [empty cart in Kumya](https://www.flickr.com/photos/zaruka/4963614693/) and a [side view at Tongbong Cooperative Farm](https://www.flickr.com/photos/zaruka/4918795684/) show spokes and axles. [Another cart in Nampho](https://www.flickr.com/photos/zaruka/6178748456/) uses smaller wheels with tyres. The large wheels here follow the first examples. The dimensions, load, anonymous driver and stopping place are illustrative. Photographs by Ray Cunningham.
 
+<a id="sariwon-court"></a>
+
+### 사리원 민속거리 체험마당 / Folk Street Courtyard, Sariwon
+
+- [민속거리 방문 사진](https://www.youngpioneertours.com/sariwon-folklore-village-dprk-guide/)과 [사리원 거리 사진](https://koryogroup.com/travel-guide/sariwon-north-korea-north-korea-travel-guide)에서 줄지어 걸어 둔 옷, 검은 갓, 담 윗부분의 마름모 장식과 돌쌓기를 참고했다. 소매·주름·깃·고름·갓끈을 입체로 만들고 옷감 무늬와 돌의 결은 새로 그렸다.
+- 기존 [입구 다리](https://www.openstreetmap.org/way/443997090) 안쪽 [보행 구역](https://www.openstreetmap.org/way/443997134)을 기준으로 잡았다. 2026년 5월 14일과 9월 16일의 Copernicus Sentinel-2 영상(51SYC, 10m)에서는 마을과 산자락의 배치만 참고했다. 돌담과 옷을 건 정확한 위치, 색상 조합, 수량과 운영 시간은 추정이다.
+
+[Young Pioneer Tours](https://www.youngpioneertours.com/sariwon-folklore-village-dprk-guide/) and [Koryo Tours](https://koryogroup.com/travel-guide/sariwon-north-korea-north-korea-travel-guide) show the hanging costumes, black hats and diamond detail along the wall. The fabric and stone patterns were drawn for this scene. The mapped entrance bridge and pedestrian area locate the courtyard. Copernicus Sentinel-2 imagery from 14 May and 16 September 2026 provides the wider setting. The exact wall position, outfits, counts and opening hours are estimates.
+
 <a id="pond-walk"></a>
 
 ### 당창건기념탑 연못 / Pond by the Party Foundation Monument

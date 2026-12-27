@@ -75,6 +75,10 @@ export const chongbongWalk={x:118470.530,z:-469667.173,angle:9.2,y:1355,lat:41.7
 // through the opening, from the car parks towards the bay.
 export const haeanGate={x:293284,z:-518945.316,angle:-6.649,y:2.532,
   clear:[[0,0,32.4,11.2],[2.1,49.25,30.5,88.51]]};
+// Sariwon Folk Street, on the south side of the existing paved court.
+// Same orientation and top tread as sariwon.mjs, facing the front gate.
+export const folkCourt={x:-108154.49634,z:-104049.55249,y:11.909,angle:196.16};
+
 // Pond at the Party Foundation Monument (w609707377). The seven
 // water samples read as two different levels and flood the park walk.
 // Keep the cover and original water mesh. Match both tiles at the
@@ -1169,6 +1173,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     chongjinLake: [41.781728235,129.803685313,229.481,-.013],
     chongjinBeach: [41.778657303,129.807562452,103.56,-0.112],
     jeungakHouses: [38.794268529, 125.211459079, 25.1475, 0.018],
+    folkCourt: [38.504371151, 125.752301841, -163.84, -0.072],
     pondWalk: [39.027039432, 125.777784182, -122.271, -0.201],
     jeungakMarket: [38.793795339, 125.211829977, -42.406, 0.051],
     saltPans: [38.817113517, 125.238010416, 39.034846, -0.044],
@@ -1220,6 +1225,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '청진청년공원 호수' ? 'chongjinLake'
       : name === '청진해수욕장' ? 'chongjinBeach'
       : name === '증악마을 기와집' ? 'jeungakHouses'
+      : name === '사리원 민속거리 체험마당' ? 'folkCourt'
       : name === '당창건기념탑 연못' ? 'pondWalk'
       : name === '증악시장' ? 'jeungakMarket'
       : name === '광량만염전' ? 'saltPans'
@@ -1447,6 +1453,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
   const yardsByMarket=streetDisplays([jeungakMarket],'north-jeungak-yards.js',292);
+  const folkDress=streetDisplays([folkCourt],'north-sariwon-dress.js',134);
   const janggi=streetDisplays([parkPond],'north-janggi.js',132);
   const pondWalk=streetDisplays([parkPond],'north-pond-walk.js',234);
   const marketCart=streetDisplays([jeungakMarket],'north-jeungak-cart.js',173);
@@ -1709,6 +1716,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(lakeside)work.push(lakeside);
     const nearMarket=yardsByMarket.refresh(x,z,collider);
     if(nearMarket)work.push(nearMarket);
+    const nearDress=folkDress.refresh(x,z,collider);
+    if(nearDress)work.push(nearDress);
     const gameByPond=janggi.refresh(x,z,collider);
     if(gameByPond)work.push(gameByPond);
     const nearPond=pondWalk.refresh(x,z,collider);
@@ -1892,6 +1901,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       track.release();
       lakeGarden.release();
       yardsByMarket.release();
+      folkDress.release();
       janggi.release();
       pondWalk.release();
       marketCart.release();
@@ -2019,6 +2029,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       saltCrew.current?.watch(pos,treeSeason,light);
       hotelSquare.current?.watch(treeSeason,light);
       bookWalk.current?.watch(treeSeason);
+      folkDress.current?.watch(light);
       janggi.current?.watch(light,pos);
       pondWalk.current?.watch(treeSeason);
       parkGate.current?.watch(treeSeason);
