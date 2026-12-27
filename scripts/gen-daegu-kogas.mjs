@@ -268,12 +268,12 @@ cap(porch,5.9,6.43,ink);
 coll.push({pts:porch,h:6.43});
 for(const u of [42.58,48,53.42]){
   box(u-1.96,u+1.96,.36,4.27,22.44,22.61,ink);
-  lit(front(u-1.86,u+1.86,.55,3.97,22.62),'lobby');
+  lit(front(u-1.86,u+1.86,.975,3.97,22.62),'lobby');
   for(let i=0;i<4;i++){
     const a=u-1.84+i*.935;
-    glass(front(a,a+.88,.58,3.91,22.64),1,1,43+i,32);
-    if(i===1||i===2)box(a+.41,a+.45,1.29,2,22.64,22.77,silver);
-    box(a,a+.87,1.51,1.61,22.655,22.68,pearl);
+    glass(front(a,a+.88,.99,3.91,22.64),1,1,43+i,32);
+    if(i===1||i===2)box(a+.41,a+.45,1.754,2.464,22.64,22.77,silver);
+    box(a,a+.87,1.974,2.074,22.655,22.68,pearl);
   }
   box(u-1.86,u+1.86,4.16,4.32,22.45,22.86,steel);
   lit(front(u-1.76,u+1.76,4.18,4.27,22.87),'warm');
@@ -303,7 +303,8 @@ lit(front(35.57,60.61,6.42,6.59,34.866),'sky');
 
 // Match the walking surface to the ramp. In local space the paving falls
 // to the south, so both world axes contribute to its height at this yaw.
-const level=v=>v<24?.45:v<53?.45-(v-24)*.046:-.884-(v-53)*.098;
+// The western jamb is 76 cm above the central ground reference.
+const level=v=>v<24?.914:v<53?.914-(v-24)*.062:-.884-(v-53)*.098;
 function pave(a,c,v,A,C,w,color){
   const poly=[[a,v],[c,v],[C,w],[A,w]],h=level(v),s=(level(w)-h)/(w-v);
   const [du,dv]=toWorld(0,s,ry);
@@ -336,6 +337,33 @@ for(const u of [39.04,57.04])for(const v of [33,42,51,60]){
   box(u-.229,u+.229,y-.063,y+1.27,v-.229,v+.229,ink);
   for(const k of [-1,1])lit(front(u-k*.197,u+k*.197,y+.81,y+1.16,v+.238*k),'warm');
   coll.push({pts:rect(u-.23,u+.23,v-.23,v+.23),h:y+1.27});
+}
+
+// Drainage channel, tactile surfaces and balustrades on the exposed
+// sides of the ramp. Keep the bottom landing open across all three axes.
+stripe(40.12,55.88,23.064,40.12,55.88,23.3,ink,.023);
+for(let i=0;i<54;i++){
+  const u=40.21+i*.292;
+  stripe(u,u+.052,23.078,u,u+.052,23.284,steel,.04);
+}
+for(const u of [42.58,48,53.42]){
+  for(let i=-3;i<=3;i++){
+    const x=u+i*.328;
+    stripe(x-.156,x+.156,23.43,x-.156,x+.156,23.829,0xd6a14a,.03);
+  }
+}
+for(const d of [-1,1]){
+  const u=d<0?34.24:62.61,U=d<0?34.24:63.85;
+  for(const [a,c,v,w,n] of [[u,U,24,53,13],[U,U-d*1.43,53,60.34,4]]){
+    for(const k of [.16,.65,1.09])
+      beam([a,level(v)+k,v],[c,level(w)+k,w],k===1.09?.071:.047,k<1?steel:silver);
+    for(let i=0;i<=n;i++){
+      if(i===0&&v===53)continue;
+      const x=a+(c-a)*i/n,z=v+(w-v)*i/n,h=level(z);
+      beam([x,h-.05,z],[x,h+1.09,z],.069,steel);
+    }
+    coll.push({pts:[[a-.08,v],[a+.08,v],[c+.08,w],[c-.08,w]],h:level(v)+1.16});
+  }
 }
 
 // A round garden between the entrance and the parking shade. Three

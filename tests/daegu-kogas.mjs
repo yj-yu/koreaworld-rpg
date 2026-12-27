@@ -6,9 +6,17 @@ await checkCivic({
   check({wall,floor,roof,walk}){
     // Both building and plaza face east of south. A half metre walk down
     // the driveway crosses the two grades and ends below the lobby datum.
-    const grade=v=>v<24?.45:v<53?.45-(v-24)*.046:-.884-(v-53)*.098;
+    const grade=v=>v<24?.914:v<53?.914-(v-24)*.062:-.884-(v-53)*.098;
     for(const u of [42.58,48,53.42])walk([[u,23],[u,24],[u,53],[u,88]],(_,v)=>grade(v));
     for(const v of [36,51,65,81,88])roof?.(48,v,grade(v),.081);
+    // The far left jamb is uphill from the central door. Check both
+    // jambs as well as the three centrelines under the projecting roof.
+    for(const u of [40.62,44.54,46.04,49.96,51.46,55.38]){
+      floor?.(u,22.98,.914);
+      roof?.(u,22.98,.914,.044,3);
+    }
+    wall(34.24,43,1.12,true);
+    wall(63.423,43,.44,true);
     wall(48,22.22,1.6,true);
     wall(48,30,6.69,true);
     wall(48,30,4.07,false);
