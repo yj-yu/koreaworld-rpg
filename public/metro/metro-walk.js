@@ -383,7 +383,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     st.pos.set(pos.x,pos.y,pos.z);
     posePerson(st.pos);
     const networkRoom=c.public && !t.station.intercity ? to.station : t.station;
-    Object.assign(t.net,{room:roomFor(networkRoom),x:pos.x,y:pos.y,z:pos.z,yaw:st.yaw});
+    Object.assign(t.net,{room:roomFor(networkRoom),x:pos.x,y:pos.y,z:pos.z,yaw:st.yaw,sit:0});
     const a=st.camYaw-t.yaw;
     const own=first();
     let d=own ? 0 : Math.min(2.6,st.camDist);
@@ -678,7 +678,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const s=heading(t), a=st.camYaw-t.yaw;
     const peers=scene.children.find(c=>c.name==='mp-peers')?.children || [];
     return aimSeat(!!t.line.brand,s*t.x,s*(t.z-t.path.edge-1.7),-s*sin(a),-s*cos(a),st.camPitch,
-      q=>t.view.crowd.taken(q) || peers.some(({visible,position:p})=>visible && p.y<-.2 && Math.hypot(p.x-q.x,p.z-q.z)<.35));
+      q=>t.view.crowd.taken(q) || peers.some(({visible,position:p,userData:u})=>visible && (u.sit || p.y<-.2) && Math.hypot(p.x-q.x,p.z-q.z)<.35));
   }
   function stand(t) {
     if(!t.ride.seated) return;
@@ -1257,10 +1257,10 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     t.hideSelf=hidden;
     if (ride) {
       const sign=at.island?-1:1;
-      Object.assign(t.net,{room:ride.room,x:sign*t.x,y:ride.seated?-.4:0,z:sign*(t.z-path.edge-1.7),
+      Object.assign(t.net,{room:ride.room,x:sign*t.x,y:0,sit:ride.seated?.45:0,z:sign*(t.z-path.edge-1.7),
         yaw:st.yaw-(ride.pose.axis?.yaw ?? ride.pose.yaw)});
     }
-    else Object.assign(t.net,{room:roomFor(t.station),x:passenger.x,y:passenger.y,z:passenger.z,yaw:st.yaw});
+    else Object.assign(t.net,{room:roomFor(t.station),x:passenger.x,y:passenger.y,z:passenger.z,yaw:st.yaw,sit:t.rest?.45:0});
   }
   // people who stand in the way slow the walk (npc/room-reacts.js)
   const squeeze=angle=>citizens?.()?.room?.ease(sin(angle),cos(angle)) ?? 1;

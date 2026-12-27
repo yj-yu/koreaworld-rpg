@@ -18,6 +18,8 @@ import { pc } from './rooms/pc.js';
 import { kara } from './rooms/kara.js';
 import { rest } from './rooms/rest.js';
 import { cafe } from './rooms/cafe.js';
+import { oldRest, dabang } from './rooms/old.js';
+import { isOld } from './rooms/old-list.js';
 import { loadGoods } from './rooms/real-goods.js';
 // 가게 실내는 레이어 5만 그린다. 카페와 식당의 정적 가구는 입장 후에만 받아 간이 모형을 교체한다.
 // 치수,배치는 서울 일반 편의점(약 8 x 11m),동네 카페를 참고한 예시이며 특정 가게의 실제 내부가 아닙니다. 식당과 카페의 간접광만 미리 구웠고 글자는 캔버스로 그립니다.
@@ -517,7 +519,8 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     ST[5] = accent;
   }
   if (kind === 'conv') ST[5] = ['#276354', '#275978', '#9d432a'][variant];
-  const built = ROOMS[kind]?.({ THREE, name, sk, fit, variant, opt, menu });
+  const old = (kind === 'rest' || kind === 'cafe') && isOld(kind, sk, name, opt.shop, fit.seed);
+  const built = (old ? kind === 'rest' ? oldRest : dabang : ROOMS[kind])?.({ THREE, name, sk, fit, variant, opt, menu });
   if (built) { ST[0] = built.W; ST[1] = built.D; ST[5] = built.c1; }
   const W = ST[0], Dp = ST[1], H = built ? built.H : kind === 'kara' ? 2.8 : 3.2;
   // 실제 체인 상호가 같아도 그 브랜드 색과 실내 디자인(트레이드 드레스)은 흉내 내지 않고 업종 기본 색만 씁니다.
@@ -1913,7 +1916,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
   }
   return {
     group: g, W, D: Dp, H, update, serve, trays, kind, door: [0, Dp / 2 - 0.6], counter, seats, seatTables, spots, solid, cast, c1,
-    till: built?.till, machine: built?.machine, shelves: built?.shelves, mirror: built?.kit.mirror, openFront: shell?.openFront, light: shell?.light,
+    old, till: built?.till, machine: built?.machine, shelves: built?.shelves, mirror: built?.kit.mirror, openFront: shell?.openFront, light: shell?.light,
     dispose() {
       if (closed) return;
       closed = true;

@@ -22,7 +22,37 @@ One exterior landmark in Yongdusan Park, Jung-gu, Busan. Baseline `6869f5e4` con
 - Blender 5.3 exported one mesh with five material primitives. The first GLB was 121 KiB with 2,420 triangles and zero images. It spanned 21.58 × 120 × 21.58 m with its base centered at local Y=0. Local +Z is a flat crown face for preview. No geographic bearing is assigned.
 - The landmark-only validator and manifest checker both passed with zero warnings. Two CPU Cycles previews of the reimported GLB checked the low-view silhouette and the crown close-up against the source views qualitatively. Camera poses were illustrative. The elevation coverage is partial at podium level.
 
-## Current placement, 2026-12-20
+## Plaza wall and approaches, model at 6c11086b76
+
+The model now includes a hall and plaza. Its [builder](../../scripts/lib/nampo/tower.mjs) estimates the shaft position from an aerial view. The registry uses 129.0322959 E, 35.1011458 N, a baked height of 44.70 m, a 56 m exclusion radius and a polygon. The lowest 15 vertices in plan belong to the buried wall foot at local Y = -11 m. Measuring that ring tests wall coverage. It cannot verify the elevation of the walking surface.
+
+Run `node tests/busan-tower-ground.mjs` for the offline checks. Build with `npm run build`, then run `UI_BROWSER_CHANNEL=chrome node scripts/regional-landmarks/busan-tower-ground.mjs` with Chrome installed. Omit the variable for Playwright Chromium with SwiftShader. Keep the three views and samples.json together. Check the terrain tile flags before comparing runs.
+
+The plaza, overhead and north views agreed in Chrome. The game reported 44.58 m at the centre and no ordinary roof at the centre or the 15 foot samples. The foot was 6.02 to 15.29 m below terrain. The sampled terrain tile reported no fallback. These are game measurements. A surveyed ground control point with a vertical datum is still needed.
+
+Each ray retains the original 37 independent probes from 16 to 52 m. The `blocked` field includes all collisions. The `plaza` field lists distances inside the transformed polygon or within the player's 0.4 m radius of its edges. Only hits outside that mask appear in `blockedOutside`. The mask is horizontal and does not identify the object responsible for a collision. A clear sample does not prove a continuous walkable route.
+
+| Direction / 방향 | Plaza / 광장 | Outside / 외부 | Blocked outside / 외부 충돌 |
+| --- | ---: | ---: | ---: |
+| N | 8 | 29 | 0 |
+| NE | 28 | 9 | 0 |
+| E | 35 | 2 | 0 |
+| SE | 25 | 12 | 0 |
+| S | 26 | 11 | 0 |
+| SW | 8 | 29 | 0 |
+| W | 2 | 35 | 0 |
+| NW | 6 | 31 | 0 |
+| Total / 합계 | 138 | 158 | 0 |
+
+## 광장 옹벽과 접근로, 6c11086b76 모델
+
+항공 사진으로 추정한 탑 중심은 동경 129.0322959도, 북위 35.1011458도다. 등록 지형 높이는 44.70 m이며 주변 건물 제외 반경은 56 m이고 다각형도 있다. 새 모델의 최하단 15점은 광장 옹벽의 매립부다. 이 점들로 보행면의 실제 표고를 판단할 수 없다.
+
+오프라인 검사는 `node tests/busan-tower-ground.mjs`로 실행한다. `npm run build` 후 위 Chrome 명령으로 광장, 상공, 북쪽을 촬영한다. 세 시점의 게임 측정값이 일치했다. 중심 높이는 44.58 m이고 중심과 옹벽 하단 15점에 일반 건물 지붕이 없었다. 옹벽 하단은 지형 아래 6.02~15.29 m였다. 표본 타일에서 대체 지형 사용 기록은 없었다. 실제 표고 검증에는 수직 기준면이 알려진 측량점이 필요하다.
+
+각 방향 16~52 m를 1 m 간격으로 검사한다. 전체 충돌 기록을 유지하면서 회전과 이동을 적용한 광장 내부와 경계에서 0.4 m 이내인 표본을 따로 분류한다. 외부 158점에서는 충돌이 없었다. 평면 분류만으로 충돌 원인이나 연속 보행 가능 여부를 단정할 수 없다.
+
+## Historical placement, 2026-12-20
 
 The tower is **provisionally placed**. The earlier export figures above describe the original shell. The shipped asset is 101,248 bytes with 2,328 triangles, five material primitives and no images. Its local base and top are 0 and 120 m. The [world registry](../../public/data/world-static.json) uses the estimated WGS84 anchor, `est=1`, a 12 m exclusion radius and a baked height of 42.38 m. The [model record](../../public/data/landmarks-meta.json) has `approxDims=true`, `ry=0`, `yOff=-2` and a nominal 1,840 m near range. The bearing and the site elevation still need independent verification.
 
@@ -51,7 +81,7 @@ The [city article](https://www.busan.go.kr/news/storyreport/view?dataNo=58861) r
 
 I inspected the two revised drawings issued by Busan Metropolitan City on 2024-10-23. The 1:1,000 overall plan places facility 6-1 north of the central plaza, with a path around it. The octagonal outline spans about one fifth of the 100 m scale bar, roughly 19 to 20 m. The plan does not identify that outline as the base of the tower. The 21.58 m model podium remains an estimate. The sheet labelled 1:300 covers the southern entry, wall fountain and stairs. It omits the tower. Neither drawing establishes the shaft or corner elevations with a vertical datum. The drawings were consulted visually only. Check reuse terms separately before any redistribution.
 
-## 현재 배치와 검증 방법
+## 이전 모델의 배치와 검증 방법, 2026-12-20
 
 부산타워는 용두산공원에 **추정 배치**돼 있다. 위의 초기 제작 기록과 달리 배포 모델은 101,248바이트, 삼각형 2,328개, 재질 5개다. 높이는 120 m다. 등록 위치는 동경 129.03223도, 북위 35.10129도다. 등록 지형은 42.38 m, 모델 높이 보정은 -2 m, 회전은 0이다. 실제 기단의 높이와 방위는 아직 확인되지 않았다.
 

@@ -202,6 +202,7 @@ nature/index.js
 nav/nav.js
 npc/ambient-crowd.js
 npc/ambient-events.js
+npc/anybody.js
 npc/audience-wave.js
 npc/bond-greeting.js
 npc/bridge-walks.js

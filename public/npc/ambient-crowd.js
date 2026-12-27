@@ -326,7 +326,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     x[i] = P.x - P.tz * lat[i]; z[i] = P.z + P.tx * lat[i];
     yaw[i] = atan2(P.tx * dir, P.tz * dir);
     const g = gAt(E, c, x[i], z[i]); y[i] = yG[i] = Number.isFinite(g) ? g : (dir > 0 ? c.y0 : c.y1) ?? 0;
-    yT[i] = rand() * .35; st[i] = WALK; v[i] = v0[i];
+    yT[i] = rand() * (c.groundDelay ?? .35); st[i] = WALK; v[i] = v0[i];
     ev[i] = 5 + rand() * 40; hd[i] = hdA[i] = 0; hdT[i] = 2 + rand() * 6; sd[i] = 0; sdT[i] = 0;
     if (px[i]) { const o = px[i]; o._cx = o._cz = o._sd = o._sdT = o._avT = o._avX = o._avZ = o._esc = undefined; }
   }
@@ -1265,10 +1265,23 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
         if (abs(rr2) < 1.6 && ((seed[i] >>> 5) % 10) < 6) ht = max(-1, min(1, rr2));
       }
       hd[i] += (ht - hd[i]) * min(1, dl * 3.5);
-      yT[i] -= dl;
-      y[i] += max(-2 * dl, min(2 * dl, yG[i] - y[i])); if (abs(yG[i] - y[i]) > 1.5) y[i] = yG[i];
+      // A two-frame stride must not turn an old half-second timer into
+      // a short, apparently fresh one when we come close to steps.
+      const delay = ch[i]?.groundDelay;
+      if (delay && dist2 < 55 * 55 && (yT[i] > Math.fround(delay) || yT[i] <= dl)) {
+        // Carry this stride to the round-robin pass, to take the step on
+        // the same frame the new height arrives, not another stride later.
+        yT[i] = -dl;
+        continue;
+      }
+      yT[i] = max(0, yT[i] - dl);
+      followGround(i, dl);
     }
     groundPass(dt, E);
+  }
+  function followGround(i, dl) {
+    y[i] += max(-2 * dl, min(2 * dl, yG[i] - y[i]));
+    if (abs(yG[i] - y[i]) > 1.5) y[i] = yG[i];
   }
   // The ground under the walkers. Asking for it is the dear part, so each walker asks twice a second (somebody standing every 2 s) and
   // a frame answers only its share. The round goes on where the last frame stopped: when it began with the first walker every time, a
@@ -1280,7 +1293,10 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       if (!ch[i] || yT[i] > 0 && !(v[i] > .05 && yT[i] > GROUND_T)) continue;
       if (left-- <= 0) { gNext = i; return; }
       const g = gAt(E, ch[i], x[i], z[i]); if (Number.isFinite(g)) yG[i] = g;
-      yT[i] = st[i] === CROSS ? .2 : v[i] > .05 ? GROUND_T : 2; // off the kerb and up the other one
+      if (yT[i] < 0 && ch[i].groundDelay) {
+        if (!falls.has(i)) followGround(i, -yT[i]);
+        yT[i] = ch[i].groundDelay;
+      } else yT[i] = st[i] === CROSS ? .2 : v[i] > .05 ? GROUND_T : 2; // off the kerb and up the other one
     }
   }
 

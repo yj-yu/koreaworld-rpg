@@ -9,6 +9,7 @@ import earcut from './earcut.js';
 import { hillHome, hillTile, hillView } from '../structs/hill-paint.js';
 import { groundOf, coverGround, dressTile, lotOf } from './campus-ground.js';
 import { beachGround, MARGIN as BEACH_M } from './beach-ground.js';
+import { BEACHES as SHORE_BEACHES, OVER_SEA, overSea } from './shore-edits.js';
 import { tablesFor, indexRows, freshIn, fitBases } from '../traffic-ext/base-rows.js';
 import { createDeckSurvey } from '../structs/deck-survey/page.js';
 import { createPlazaGround } from './plaza-ground.js';
@@ -1765,6 +1766,8 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     }
     await brk();
     const bltM = new Uint8Array(n * n);
+    // piers and a pavilion on piles: no land under them
+    if (OVER_SEA.some(([a, b, r]) => a + r > x0 && a - r < x1 && b + r > z0 && b - r < z1)) for (let q = 0; q < n * n; q++) if (cover[q] === 3 && !inlandW[q] && overSea(x0 + q % n * cell, z0 + Mf(q / n) * cell)) seaDem[q] = 1;
     // Reclaim coastal sea/tidal land under buildings (+25m) and non-bridge Juso roads (+30m) without erasing inland MVT lakes.
     // Buildings just over the edge count too, or a quay ends in a 2.6 m step at the tile seam (Gyeongpo, Hyeopjae).
     if (land && mvts.length && heights.some((h, q) => h < 2.6 && !inlandW[q])) for (let b = -1; b <= 2; b++) for (let a = -1; a <= 2; a++)
@@ -1855,7 +1858,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     }
     await brk();
     shoreSand(n, cover, heights, inlandW, lakeYG, bltM, lcW);
-    if (mvts.length && await nearSea(x0, z0, x1, z1, getLc)) await beachGround({ n, cell, x0, z0, heights, cover, inlandW, open: openG, wood: (x, z) => lcRaw(Mf(x / lcCell), Mf(z / lcCell)) === 1, ground: lcAt, scanInside, ringRow, brk,
+    if (mvts.length && await nearSea(x0, z0, x1, z1, getLc)) await beachGround({ n, cell, x0, z0, heights, cover, inlandW, open: openG, wood: (x, z) => lcRaw(Mf(x / lcCell), Mf(z / lcCell)) === 1, ground: lcAt, scanInside, ringRow, brk, outlines: SHORE_BEACHES,
       mvts: await waitForMap(sig, () => vectorMap.box(x0 - BEACH_M, z0 - BEACH_M, x1 + BEACH_M, z1 + BEACH_M, missing, sig)) });
     folkGround(n, cell, x0, z0, cover, folkEx());
     folkYards(n, cell, x0, z0, cover, folkEx());

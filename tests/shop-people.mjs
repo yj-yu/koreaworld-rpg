@@ -630,7 +630,7 @@ async function checkAisles(room, kind) {
 for (const sk of ['food','cafe','conv','meat','burger','bakery','flower']) {
   const kind = J.rooms[sk], build = (x, low) => buildInterior(THREE, kind, '단골집', J.menu[kind], sk,
     { shop: { x, z: 125 }, real: true, low });
-  const layouts = new Set();
+  const layouts = new Set(), old = new Set();
   for (let x = 0; x < 24; x++) {
     const a = build(x, true), b = build(x, false);
     assert.deepEqual(a.seats, b.seats);
@@ -648,14 +648,19 @@ for (const sk of ['food','cafe','conv','meat','burger','bakery','flower']) {
       assert.ok(mobile < mobileCap && desktop < desktopCap && mobile < desktop, [mobile,desktop].join('/'));
     }
     const layout = JSON.stringify(a.solid);
-    if (!layouts.has(layout) && (kind === 'rest' || kind === 'cafe')) await checkAisles(a, kind);
-    layouts.add(layout);
+    if (!layouts.has(layout) && !old.has(layout) && (kind === 'rest' || kind === 'cafe')) await checkAisles(a, kind);
+    (a.old ? old : layouts).add(layout);   // rooms of old eating places come on top: old-rooms.mjs
     for (const [px, pz] of [a.door, a.counter, ...a.seats]) {
       assert.ok(!a.solid.some(([l,t,r,d]) => px > l && px < r && pz > t && pz < d), sk+' blocked interaction');
     }
     a.dispose(); b.dispose();
   }
   assert.equal(layouts.size, 3, sk+' distinct furniture layouts');
+}
+// The rooms of documented old eating places and tea rooms keep the same aisles.
+for (const [sk, name, x, z] of [['food','이문설농탕',521,-695], ['food','진아춘',1976,-1816], ['meat','마포진짜원조최대포',-2296,2434], ['cafe','학림다방',2088,-1710]]) {
+  const kind = J.rooms[sk], room = buildInterior(THREE, kind, name, J.menu[kind], sk, { shop: { x, z }, real: true, low: true });
+  assert.ok(room.old, name); await checkAisles(room, kind); room.dispose();
 }
 // Check both sides of the entrance and every machine with live sign
 // classification. A repair counter must never pay for a self-service wash.

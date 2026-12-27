@@ -44,7 +44,7 @@ const LIST = {
   snowboard: [0, (o) => { const a = o.arg || {}, d = a.down || 0, up = a.air || 0, turn = 1.25 - .9 * (a.plough || 0); crouch(o, .24 + .2 * (a.tuck || 0) + .5 * d - .08 * up, .16); o.tilt(0, -turn, 0); o.spine(.06, .35 * turn, (a.lean || 0) * .6); o.head(0, .5 * turn); both(o, (s, k) => { o.knee(s, .1, .16, .2); o.hand(s, { off: [.34 + .14 * up, -.72 + .2 * up, .12 * k], palm: [0, -1, 0], fingers: [.8, -.2, .3], pole: [.6, -.4, -1], hand: 'loose' }); }); }, { ease: .3 }],
 
   // ---- frightened, and looking after somebody. arg.one: only the hand on `side`, arg.none: neither, when they hold something
-  cover_head: [0, (o, t) => { const y = .008 * sin(t * 17); crouch(o, .80, .72); o.shoulders(.22); o.head(.42); if (!o.arg?.none) both(o, (s, k) => (!o.arg?.one || s === o.side) && o.hand(s, { at: 'nape', off: [.030 + (k > 0 ? 0 : .012), .055 + y + (k > 0 ? .012 : 0), .010], palm: [-.35, -.35, .85], fingers: [-.85, .35, -.30], pole: [.75, -.25, .85], hand: 'flat', via: 'palm' })); o.mood({ blink: .75, sad: .5, open: .15 }); }, { ease: .2 }],
+  cover_head: [0, (o, t) => { const y = .008 * sin(t * 17); o.arg?.sit ? crouch(o, onSeat(o) ? 0 : 1, .30) : crouch(o, .80, .72); o.shoulders(.22); o.head(.42); if (!o.arg?.none) both(o, (s, k) => (!o.arg?.one || s === o.side) && o.hand(s, { at: 'nape', off: [.030 + (k > 0 ? 0 : .012), .055 + y + (k > 0 ? .012 : 0), .010], palm: [-.35, -.35, .85], fingers: [-.85, .35, -.30], pole: [.75, -.25, .85], hand: 'flat', via: 'palm' })); o.mood({ blink: .75, sad: .5, open: .15 }); }, { ease: .2 }],
   // both palms out to people who fight, pressing down a little: leave off. arg.one: the other hand is full
   calm_down: [0, (o, t) => { const k = .5 + .5 * sin(t * 5.2); o.spine(.07); o.head(.03); if (!o.arg?.none) both(o, (s, z) => (!o.arg?.one || s === o.side) && o.hand(s, { off: [.05, -.10 - .07 * k, .74 + .03 * z * sin(t * 2.6)], palm: [-.1, -.35, .9], fingers: [0, .95, .3], pole: [.7, -1, 0] })); }],
   by_fallen: [0, (o, t) => { crouch(o, 1.0, .62); o.head(.12 + .05 * sin(t * 1.4), .10 * sin(t * .8)); const pat = .02 * max(0, sin(t * 5)) * max(0, sin(t * .9)); o.hand(o.side, { off: [-.22, -.62 + pat, .74], palm: [0, -1, .1], fingers: [-.25, -.35, .9], pole: [.8, -.4, -.4], hand: 'flat' }); o.hand(o.other, { off: [-.08, -.66, .52], palm: [-.2, -1, 0], fingers: [-.2, -.35, .9], pole: [.9, -.3, -.4], hand: 'loose' }); o.mood({ sad: .35, brows: .4, talk: .5 }); }, { ease: .5 }],
@@ -239,6 +239,8 @@ const GRASP = { // palm, fingers, shape of the hand, what touches, elbow
 };
 // both wrists crossed behind the waist, as handcuffs hold them
 function behind(o, k = 1) { both(o, (s, z) => o.hand(s, { off: [-.31, -.70 + z * .025, -.33], palm: [.15, 0, -1], fingers: [-.80, -.55, -.10], pole: [1, -.1, -.9], hand: 'loose', via: 'wrist', k })); }
+// a sitting clip has the hips on the seat already; bodies put on a seat by their own scene start from a standing one
+const onSeat = o => o.joint('Hips')[1] - o.floor < .8 * o.leg;
 function crouch(o, down_, lean) { o.hips(0, -down_ * .62 * o.leg, -.10 * down_ * o.scale); o.spine(lean); o.head(-.25 * lean); }
 // both knees on the ground, thighs leaning back by `sit`, shins flat behind
 function kneel(o, sit = .4) { const h = o.joint('Hips')[1], a = o.joint('UpperLeg.L'), b = o.joint('LowerLeg.L'), len = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); o.height(o.floor + .055 * o.scale + len * cos(sit) + h - a[1]); for (const s of ['L', 'R']) o.knee(s, sit, sit + PI / 2, .10); }
@@ -273,16 +275,19 @@ export const inPockets = clip => clip === 'pocket' || clip === 'standPocket';
 export function createActor() {
   const on = [];
   return {
+    // mute(key): gestures laid aside for as long as somebody else leads this body (npc/anybody.js). They come back afterwards.
+    mute: null,
+    end(key) { for (const a of on) if (a.key === key) a.ending = true; },
     // needs(): the props to hold, for createProps().attach(person).hold(). options: { side: 'L' | 'R', arg, weight, seconds }. Starting the same gesture again keeps it going; with a `key` of its own it can run twice, one in each hand. need, colour, fold, wide, to: what is held instead of the usual thing, and how.
     start(name, options = {}) { const g = GESTURES[name]; if (!g) return null; let a = on.find(x => x.g === g && !x.ending && x.key === options.key); if (a) Object.assign(a, options); else on.push(a = { g, t: 0, k: 0, side: 'R', weight: 1, ...options }); return a; },
     stop(name) { for (const a of on) if (!name || a.g.name === name) a.ending = true; },
     playing: name => on.some(a => a.g.name === name && !a.ending),
     active: () => on.map(a => ({ name: a.g.name, side: a.side, arg: a.arg, ending: a.ending })),
-    needs: () => on.filter(a => a.need || a.g.need).map(a => ({ name: a.need || a.g.need, side: a.side, colour: a.colour, fold: a.fold, wide: a.wide, to: a.to })),
+    needs() { return on.filter(a => (a.need || a.g.need) && !this.mute?.(a.key)).map(a => ({ name: a.need || a.g.need, side: a.side, colour: a.colour, fold: a.fold, wide: a.wide, to: a.to })); },
     // Baked poses only need the gesture clock, not a list of joint overrides.
     get busy() { return on.length > 0; },
     advance(dt) {
-      for (let i = on.length - 1; i >= 0; i--) { const a = on[i], len = a.seconds ?? a.g.seconds; a.t += dt; if (len && a.t > len - a.g.ease) a.ending = true; a.k = Math.max(0, Math.min(1, a.k + (a.ending ? -dt / (a.out ?? a.g.out ?? a.g.ease) : dt / a.g.ease))); if (a.ending && !a.k) on.splice(i, 1); }
+      for (let i = on.length - 1; i >= 0; i--) { const a = on[i], len = a.seconds ?? a.g.seconds; a.t += dt; if (len && a.t > len - a.g.ease) a.ending = true; a.k = Math.max(0, Math.min(1, a.k + (a.ending || this.mute?.(a.key) ? -dt / (a.out ?? a.g.out ?? a.g.ease) : dt / a.g.ease))); if (a.ending && !a.k) on.splice(i, 1); }
     },
     step(dt) {
       this.advance(dt);

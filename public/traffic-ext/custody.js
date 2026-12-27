@@ -18,6 +18,7 @@ import { openPatrol, SIT } from './patrol-cabin.js';
 import { carry, card, lock } from '../life/carried.js';
 import { officerWear, releaseCitizen } from '../npc/citizen-double.js';
 import { doorway } from '../life/building-door.js';
+import { friends } from '../online/place.js';
 import { casualties as CA, HIPS, ALONE } from '../life/casualties.js';
 import { createDowned } from './custody-ambulance.js';
 import { wayIn } from './drive-in.js';
@@ -291,10 +292,10 @@ export function createService(c) {
   function* cell(j) {
     const free0 = () => { letGo(j); j.trail = false; card.hide(); }; if (!j.held) free0(); const { base } = j; let S = null, done = false; j.front = null;
     j.room = (async () => {
-      const [R, { openStay }] = await Promise.all([import('../life/custody-room.js'), import('../life/stay-room.js')]); if (j.end) return;
+      const [R, { openStay, stayId }] = await Promise.all([import('../life/custody-room.js'), import('../life/stay-room.js')]); if (j.end) return;
       if (hypot(base.x - st.pos.x, base.z - st.pos.z) > MOVE) { const far = st.camDist; await g()?.teleport?.(base.x, base.z); st.camDist = far; /* 처음 온 도시의 소개 카메라가 멀리 빼 둔다 */ if (j.end) return; } // 멀리서 건너뛰었다: 그곳 땅과 길을 먼저 받는다
       j.front = outside(base);
-      const room = R.custodyRoom(THREE), [x, z, yaw] = R.SPOT.cell;
+      const room = R.custodyRoom(THREE), [x0, z, yaw] = R.SPOT.cell, mates = friends({ id: stayId('custody', base.name, base), at: base }), x = [x0, x0 + .8, x0 - .8].find(a => !mates.some(f => hypot(f.x - a, f.z - z) < .6)) ?? x0; // 먼저 온 친구 옆에 선다
       S = await openStay({ kind: 'custody', name: base.name, room, start: { x, z, yaw }, lights: R.LIGHTS, at: base, covered: free0, onGone: () => over(j, 'lost'),
         async ready(s) { clear(j); const at = (k, id) => { const [px, pz, py] = R.SPOT[k], [wx, wz] = s.at(px, pz); return s.crew.add({ id: id + base.name, dress: officerWear, x: wx, z: wz, y: s.y, yaw: py }); };
           j.desk = at('officer', 'police-desk-'); j.guard = at('escort', 'police-cell-'); for (let t = 0; t < 60 && !(j.desk.ready && j.guard.ready); t++) await new Promise(r => setTimeout(r, 50)); } });

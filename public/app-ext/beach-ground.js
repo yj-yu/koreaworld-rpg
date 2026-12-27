@@ -40,8 +40,9 @@ export function sandHeight(s, w) {
   return back * t ** .9;
 }
 /** mvts: map tiles covering the tile and MARGIN around it. open(i, j): ground opened over 180 m at a cell, or null without elevation. wood(x, z): baked woods. ground(x, z): baked land cover class (12 bare, 14 sea).
+ *  outlines: beaches the map tiles leave out (shore-edits.js), dry: a sand bar where the map has sea.
  *  Changes heights, and the cover of wet sand, in place. Returns the number of cells changed. */
-export async function beachGround({ n, cell, x0, z0, heights, cover, inlandW, mvts, open, wood, ground, scanInside, ringRow, brk }) {
+export async function beachGround({ n, cell, x0, z0, heights, cover, inlandW, mvts, open, wood, ground, scanInside, ringRow, brk, outlines = [] }) {
   const m = MARGIN / cell, N = n + 2 * m, X = x0 - MARGIN, Z = z0 - MARGIN, X1 = X + (N - 1) * cell, Z1 = Z + (N - 1) * cell;
   const over = o => o.x1 >= X && o.x0 <= X1 && o.z1 >= Z && o.z0 <= Z1;
   const sand = new Uint8Array(N * N), sea = new Uint8Array(N * N), works = new Uint8Array(N * N);
@@ -56,9 +57,11 @@ export async function beachGround({ n, cell, x0, z0, heights, cover, inlandW, mv
   }
   if (!any) return 0;
   const gap = (q, s) => s < 0 ? 1e4 : hypot(q % N - s % N, floor(q / N) - floor(s / N)) * cell;
+  const own = outlines.filter(over), bar = new Uint8Array(N * N);
+  for (const o of own) if (o.dry) scanInside(o, o.pts, X, Z, N, cell, q => { if (sea[q]) { sea[q] = 0; bar[q] = 1; } });
   const toSea = nearest(N, sea);
   await brk();
-  for (const v of mvts) for (const z of v.z) if ((z.zk === 8 || z.zk === 6) && over(z)) scanInside(z, z.pts, X, Z, N, cell, z.zk === 8 ? q => { sand[q] = 1; } : q => { works[q] = 1; });
+  for (const v of [...mvts, { z: own }]) for (const z of v.z) if ((z.zk === 8 || z.zk === 6) && over(z)) scanInside(z, z.pts, X, Z, N, cell, z.zk === 8 ? q => { sand[q] = 1; } : q => { works[q] = 1; });
   // Many beaches have no outline on the map (Hyeopjae): bare ground beside the sea in the satellite land cover counts, except in ports and works
   for (let q = 0; q < N * N; q++) if (!sand[q] && !sea[q] && !works[q] && gap(q, toSea[q]) <= BARE && ground(X + q % N * cell, Z + floor(q / N) * cell) === 12) sand[q] = 1;
   if (!sand.includes(1)) return 0;
@@ -87,12 +90,14 @@ export async function beachGround({ n, cell, x0, z0, heights, cover, inlandW, mv
   for (let q = 0; q < N * N; q++) F[q] = toSand[q] < 0 ? 0 : E[toSand[q]];
   for (const [A, B, st] of [[F, T, 1], [T, F, N]]) for (let l = 0; l < N; l++) { const o = st === 1 ? l * N : l; for (let k = 3; k < N - 3; k++) { let v = 0; for (let d = -3; d <= 3; d++) v += A[o + (k + d) * st]; B[o + k * st] = v / 7; } }
   await brk();
+  const inRing = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if ((P[i + 1] > z) !== (P[j + 1] > z) && x < (P[j] - P[i]) * (z - P[i + 1]) / (P[j + 1] - P[i + 1]) + P[i]) c = !c; return c; };
+  const outlined = (x, z) => own.some(o => inRing(o.pts, x, z));
   let changed = 0;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const q = j * n + i, p = (j + m) * N + i + m, s = toSand[p]; if (s < 0 || cover[q] === 3 || inlandW[q]) continue;
+    const q = j * n + i, p = (j + m) * N + i + m, s = toSand[p]; if (s < 0 || cover[q] === 3 && !bar[p] || inlandW[q]) continue;
     const h = heights[q], d = gap(p, s); let y;
     if (sand[p]) {
-      if (cover[q] === 1 || cover[q] === 2) cover[q] = 8;
+      if (cover[q] === 1 || cover[q] === 2 || bar[p] || cover[q] !== 8 && own.length && outlined(x0 + i * cell, z0 + j * cell)) cover[q] = 8;
       // far from the water a dune field may stand above the crest
       const far = gap(p, toSea[p]) - WIDE;
       y = far > 0 ? max(E[p], min(h, E[p] + far * .06)) : E[p];

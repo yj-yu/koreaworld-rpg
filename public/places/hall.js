@@ -15,6 +15,7 @@
 //   lights         array of lights in room metres, sky: [skyColour, groundColour, strength], back: background colour
 //   dispose()      extra clean up; geometry and materials of the group are freed here
 import { indoorUi } from '../interact/indoor-ui.js';
+import { friends, open as openPlace, roomId } from '../online/place.js';
 const { hypot, sin, cos, atan2, min, max, abs, PI, ceil } = Math;
 const D = document, LAYER = 5;
 let ui = null, cur = null;
@@ -75,7 +76,7 @@ export async function openHall(K, o) {
     }
     N.guests = guests; N.guestOnly = true; return guests;
   };
-  H.offer = (out, q) => { const d = hypot(q.x - x, q.z - z); if (d < q.r && abs((q.y ?? y) - y) < 1.6) out.push(Object.assign(q, { kind: 'home', s: q, d, label: K.tr(q.label) })); };
+  H.offer = (out, q) => { const d = hypot(q.x - x, q.z - z); if (d < q.r && abs((q.y ?? y) - y) < 1.6 && !friends().some(f => (f.sit || f.do) && hypot(f.x - q.x, f.z - q.z) < .45)) out.push(Object.assign(q, { kind: 'home', s: q, d, label: K.tr(q.label) })); };
   /** Holds the player at a room spot: at { x, z, y?, yaw }, seat height or undefined, doing: movement name. Ends with a movement key, then onEnd() */
   H.pose = (at, p = {}) => { pose?.onEnd?.(); pose = { at, t: 0, ...p }; return pose; };
   H.stand = () => { const p = pose; pose = null; p?.onEnd?.(); };
@@ -109,6 +110,7 @@ export async function openHall(K, o) {
     if (plan.floor) { const t = plan.floor(x, z, y); y = abs(t - y) < .02 ? t : y + (t - y) * min(1, dt * 14); }
     place(); return true;
   };
+  control.netPose = () => (pose ? { sit: pose.seat, do: pose.doing } : null); // for friends: online/place.js
   control.walks = () => !pose; // on their own feet: npc/room-reacts.js
   control.indoor = () => cur === H ? { kind: 'hall', where: o.guards ? { type: 'store' } : null, o: O, y, hit: (a, b, c) => plan.hit?.(a, b, c) || false, level: (a, b, c) => plan.floor?.(a, b, c) ?? 0, exits: plan.exits || [plan.start], call: ent, scene, layer: LAYER, out: () => H.exit() } : null; // who comes in: npc/room-help.js
   Object.defineProperties(control, { doing: { get: () => pose?.doing ? { do: pose.doing, arg: pose.arg } : null }, focusY: { get: () => pose?.seat ? 1.15 : undefined } });
@@ -140,8 +142,10 @@ export async function openHall(K, o) {
     plan.near?.(H.at, out);
     for (const e of plan.exits || [plan.start]) H.offer(out, Object.assign(e, { r: e.r || 1.6, icon: e.icon || '🚪', label: e.label || '밖으로 나가기', run: e.run || (() => H.exit()) }));
   };
+  let company = null;
   H.exit = (quick, keep) => {
     if (cur !== H) return;
+    company?.();
     signal?.removeEventListener('abort', leave);
     const p = pose; pose = null; p?.onEnd?.(); cur = null; H.active = false; H.closed = true;
     if (N && N.guests === guests) { N.guests = []; N.guestOnly = false; }
@@ -153,6 +157,7 @@ export async function openHall(K, o) {
   };
   person()?.traverse(q => q.layers.enable(LAYER)); cam.layers.set(LAYER);
   R.render = render; st.home = H; st.seat = control; st.camYaw = yaw + PI; st.camPitch = .16; st.camDist = min(st.camDist, plan.camMax || 4.5); place();
+  if (K.site) company = openPlace({ id: roomId('hall', K.site.id + o.name, K.x, K.z), scene, layer: LAYER, o: O, at: { x: K.x, z: K.z } });
   if (plan.people?.length) H.people(plan.people);
   D.body.classList.add('hm-in', 'pl-in');
   if (!ui) { ui = indoorUi({ cls: 'hm-in', id: 'pl-ui', active: () => !!cur, toast: t => g.toast?.(t), noOut: K.tr('안에서는 쓸 수 없어요') }); const c = D.createElement('style'); c.textContent = 'body.pl-in #pl-ui{display:flex}body.pl-in #hm-ui{display:none!important}'; D.head.append(c); }

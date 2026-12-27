@@ -3,6 +3,7 @@
 //   손님은 지금 시각의 일과(routines plan)가 밥, 카페, 여가인 사람을 더 자주 고른다. 말을 걸면 거리에서처럼 시민 대화 창이 열린다.
 //   붐비는 정도는 업종별 시간대 곡선(city-interact.json crowd, 추정)을 따르고, 손님은 문으로 들어와 자리에 앉고, 음식을 받고, 계산하고 나간다.
 //   머무는 시간은 실제(식사 30~60분)보다 짧게 줄였다(단순화: 가게 안에 몇 분 있는 동안 드나듦이 보이도록).
+import { friends, seatedAt } from '../online/place.js';
 import { createCrew, CREW } from './shop-crew.js'; // greeting, small work, browsing, the queue, talk at the tables
 import { blocked } from './shop-floor.js';
 const { sin, cos, atan2, hypot, min, max, floor, random, PI, abs, round } = Math;
@@ -44,6 +45,11 @@ export function seatApproach(kind, seat, table, towardZ) {
   if (kind === 'rest') {
     const mate = table.find(s => s !== seat && s.z === seat.z);
     if (mate) return [seat.x < mate.x ? -.60 : .60, -.035 * cos(seat.yaw)];
+  }
+  if (kind === 'cafe') {
+    // two on one sofa of an old tea room: each leaves by the own end
+    const mate = table.find(s => s !== seat && s.z === seat.z && s.yaw === seat.yaw && abs(s.x - seat.x) < .8);
+    if (mate && abs(cos(seat.yaw)) > .9) return [seat.x < mate.x ? -.60 : .60, 0];
   }
   if (seat.h > .6) return [-.54, .08];
   if (kind === 'cafe' && abs(cos(seat.yaw)) > .9) return [seat.x > 0 ? -.60 : .60, 0];
@@ -135,7 +141,9 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
   const tableOf = s => groups.get(root(s.i));
   const door = room.door, inDoor = [door[0], door[1] - 0.3];
   // 좌석을 배정하는 손님과 같은 장부. 탭 직전 들어온 일행, 일어났다가 다시 앉은 경우를 구별한다.
-  const taken = (x, z) => seats.some(s => s.who && hypot(s.x - x, s.z - z) < 0.2) || P.some(p => p.mode !== 'sit' && hypot(p.x - x, p.z - z) < 0.35);
+  // A chair of a friend playing together (online/place.js) is taken too, and their table is left to them and the player.
+  const mate = s => !!seatedAt(s.x, s.z), ours = t => friends().length > 0 && t.some(s => s === mine?.seat || mate(s));
+  const taken = (x, z) => !!seatedAt(x, z) || seats.some(s => s.who && hypot(s.x - x, s.z - z) < 0.2) || P.some(p => p.mode !== 'sit' && hypot(p.x - x, p.z - z) < 0.35);
   const owner = N.life, sv = G.life?.state, world = G.manifest?.worldId;
   const key = me && sv && (kind === 'cafe' || kind === 'rest') && Number.isFinite(shop?.x) && Number.isFinite(shop?.z)
     ? JSON.stringify([world, me, sk, round(shop.x * 10), round(shop.z * 10), name]) : null;
@@ -337,8 +345,8 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
   const occ = h => { for (const [a, b, v] of curve) if (h >= a && h < b) return min(0.95, v * dayMul); return 0; }; // dayMul: 요일 배율 (lib/shop-hours.js crowdDayMul)
   const pickN = () => { let r = random(), s = 0; for (let i = 0; i < party.length; i++) if ((s += party[i]) >= r) return i + 1; return 1; };
   function freeTable(n, initial) {
-    const tbs = [...groups.values()].filter(t => t.every(s => !s.who && !s.held) && t.length >= n);
-    const any = tbs.length ? tbs : [...groups.values()].filter(t => t.filter(s => !s.who).length >= n && t.length > 3);
+    const open = [...groups.values()].filter(t => !ours(t)), tbs = open.filter(t => t.every(s => !s.who && !s.held) && t.length >= n);
+    const any = tbs.length ? tbs : open.filter(t => t.filter(s => !s.who).length >= n && t.length > 3);
     if (!any.length) return null;
     const i = floor(random() * any.length);
     // 입장 시에만 같은 조건의 다른 빈 탁자를 먼저 쓴다. 이후 들어오는 손님에게는 평범한 빈자리다.
@@ -570,7 +578,16 @@ export function shopPeople({ occupied, G, N, room, O, name, kind, sk, J, hourNow
     p.handAt = { x: O.x + seat.x + sin(t * .7) * .1 * k + (p.x - seat.x) * .1, y: O.y + seat.h + .77 + sin(t * 1.7) * .06 * k, z: O.z + seat.z + cos(t) * .09 * k + (p.z - seat.z) * .1 };
   }
 
+  // Every device seats its own guests, so a friend may sit down where somebody sits here: that party goes to a free table at once.
+  let lookT = 0;
+  function makeWay(s) {
+    const own = q => q.who && q.who !== true && q.who !== guest && q.who.mode === 'sit' && !q.who.q.transfer && !q.who.q.held, party = tableOf(s).filter(own); if (!own(s)) return;
+    const to = [...groups.values()].find(t => t.length >= party.length && !ours(t) && t.every(q => !q.who && !q.held)); if (!to) return party.forEach(q => leave(q.who)); // full house: they get up and go
+    const people = party.map(q => { const p = q.who; q.who = null; return p; });
+    people.forEach((p, i) => { const q = to[i]; q.who = p; p.seat = q; p.x = q.x; p.z = q.z; p.yaw = q.yaw; p.glance = 0; if (p.grp) p.grp.tb = to; }); foodDirty = true;
+  }
   function update(dt, lx, lz) {
+    if ((lookT -= dt) <= 0) { lookT = .5; if (friends().length) for (const s of seats) if (s.who && s.who !== true && mate(s)) makeWay(s); }
     if (dresser) dressing(dresser); own ??= pairUp(); if (own.p && dresser?.p !== own.p && own.p.mode === 'stand') dressing({ ...own, working: sin(clock * .5) > -.6 });
     clock += dt; crew.update(dt, lx, lz); if (said) { const on = clock < said.end; said.p.q.murmur = on ? '.' : ''; if (!on) said = null; }
     if (porder?.stage === 'cook' && (porder.t -= dt) <= 0) porder.stage = 'ready';

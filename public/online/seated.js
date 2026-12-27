@@ -32,7 +32,12 @@ export function seatPeer(e,place,view,dt){
   // available and articulate the lightweight fallback at hips and knees.
   person.rotation.set(0,0,0);
   person.position.y=-.34;
-  if(!e.av&&!e.knees){
+  if(!e.av&&!e.knees)fold(e,true);
+}
+// The lightweight body on a chair: thighs forward, shins down. Undone with on = false.
+export function fold(e,on){
+  const {person,legs}=e;
+  if(on&&!e.knees){
     e.knees=[];
     for(const hip of [legs.ll,legs.rl]){
       const thigh=hip?.children[0];
@@ -47,6 +52,16 @@ export function seatPeer(e,place,view,dt){
       e.knees.push({hip,thigh,shin});
     }
     for(const arm of [legs.la,legs.ra])if(arm)arm.rotation.x=-.46;
+  }else if(!on){
+    for(const {hip,thigh,shin} of e.knees||[]){
+      hip.rotation.x=0;
+      thigh.scale.y=1;
+      thigh.position.y/=.43;
+      shin.removeFromParent();
+    }
+    e.knees=null;
+    person.position.y=0;
+    for(const arm of [legs.la,legs.ra])if(arm)arm.rotation.x=0;
   }
 }
 export function standPeer(e){
@@ -57,12 +72,5 @@ export function standPeer(e){
   e.person.position.y=0;
   e.label.visible=true;
   if(e.bub)e.bub.visible=true;
-  for(const {hip,thigh,shin} of e.knees||[]){
-    hip.rotation.x=0;
-    thigh.scale.y=1;
-    thigh.position.y/=.43;
-    shin.removeFromParent();
-  }
-  e.knees=null;
-  for(const arm of [e.legs.la,e.legs.ra])if(arm)arm.rotation.x=0;
+  fold(e,false);
 }

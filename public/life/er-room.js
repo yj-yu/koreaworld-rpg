@@ -7,7 +7,8 @@
 // 내지 않고 그냥 나갈 수도 있다: 범죄라 수배 ★ 하나가 붙고, 안 낸 돈은 밀린 병원비로 남는다. 돈이 모자란 사람은 해당하지 않는다(위처럼 창구에서 처리하고 나간다).
 // 치료 시간과 회복은 놀이를 위해 몇십 초로 줄였다(실제 응급실에는 보통 몇 시간 머문다).
 import { buildEr, BEDS, BED_Y, DOOR, DESK, TRIAGE, HUB, SEATS } from './er-build.js';
-import { openStay } from './stay-room.js';
+import { openStay, stayId } from './stay-room.js';
+import { friends } from '../online/place.js';
 import { doorway } from './building-door.js';
 import { citizenAvatar } from '../npc/citizen-avatar.js';
 import { logSpend } from '../lib/spend-log.js';
@@ -88,13 +89,14 @@ export function createEr({ dispatch = null, toast = null } = {}) {
   }
 
   async function room(base, by, covered) {
-    const g = G(), patients = here(base).slice(-3), mine = 1, taken = [4, 6, 2]; // 내 침대는 언제나 비어 있다
+    const g = G(), patients = here(base).slice(-3), taken = [4, 6, 2]; // 내 침대는 언제나 비어 있다
+    const others = friends({ id: stayId('er', base.name, base), at: base }), mine = [1, 5, 3, 7, 0].find(i => !others.some(f => hypot(f.x - BEDS[i].x, f.z - BEDS[i].z) < 1.3)) ?? 1; // 친구가 누운 침대는 비켜 간다
     const seedOf = s => { let h = 7; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; }, seed = seedOf(base.name);
     while (patients.length < 2) patients.push({ id: `er-${seed}-${patients.length}`, name: '' });
     const R = buildEr(g.THREE, { full: taken.slice(0, patients.length), mine, name: base.name, rank: rankOf(base.grade) });
     const bed = BEDS[mine], sick = by !== 'walk', lie = lying(bed);
     let J = null;
-    const s = await openStay({ kind: 'er', name: base.name, room: R, hemi: 3.1, sun: .9, start: sick ? { x: lie.x, z: lie.z, yaw: lie.yaw } : { x: DOOR[0], z: DOOR[1] - .3, yaw: PI }, lights: [], covered, onGone: () => done(), ready: setup });
+    const s = await openStay({ kind: 'er', name: base.name, site: base, room: R, hemi: 3.1, sun: .9, start: sick ? { x: lie.x, z: lie.z, yaw: lie.yaw } : { x: DOOR[0], z: DOOR[1] - .3, yaw: PI }, lights: [], covered, onGone: () => done(), ready: setup });
     if (!s) R.dispose();
     return !!s;
     // 나가면 병원 건물의 문 앞이다: 구급차가 내려 준 길가가 아니라

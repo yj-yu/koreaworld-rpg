@@ -8,6 +8,7 @@
 //   month: they are not known here, so those Mondays are open. Number of shoppers by eye. Escalator .5 m/s, lift faster than the real one (12 s to 5F).
 // Drawing: the world is not drawn while inside. The room is a scene of its own with two meshes (stone and leaves, glass and water) and one 256 px picture drawn here (leaves, stone, signs), its
 //   light is painted into the corners. The people are those of the street (public/npc/npc.js guests).
+import { open as openPlace, roomId, seatedAt } from '../online/place.js';
 import { visitor } from '../lib/visitor.js';
 import { model, solids, free, open, hits, inVoid, wallD, escY, xmasAt, Y, W, D, DOOR, LIFT, ESC, CAFE, PHOTO, SEATS, TREE, BEDS, EAVE, POOL } from './hyundai-seoul-room.js';
 const { hypot, sin, cos, atan2, PI, min, max, abs, round, floor, exp } = Math;
@@ -219,7 +220,7 @@ export async function create(ctx) {
     if (L === 0 && at(ESC.x0 - 1.4, ESC.z[0]) < 1.8) add(at(ESC.x0 - 1.4, ESC.z[0]), 1.8, '⤴️', '에스컬레이터로 2층 올라가기', () => step(c, 0));
     if (L === 1 && at(ESC.x1 + 1.5, ESC.z[1]) < 1.8) add(at(ESC.x1 + 1.5, ESC.z[1]), 1.8, '⤵️', '에스컬레이터로 1층 내려가기', () => step(c, 1));
     if (L === 4) { const d = cafeDistance(c); if (d < 1.1) add(d, 1.1, '☕', ctx.tr('커피 한 잔 사기 ({n}원)', { n: COFFEE.toLocaleString('en-US') }), () => coffee(c)); if (at(PHOTO.x, PHOTO.z) < 1.7) add(at(PHOTO.x, PHOTO.z), 1.7, '📸', c.xmas ? '크리스마스 마을 앞에서 사진 찍기' : '실내 숲에서 사진 찍기', () => photo(c)); }
-    let b = -1, bd = 1.15; SEATS.forEach((s, i) => { if (s.l === L && !c.taken.has(i)) { const d = at(s.x, s.z); if (d < bd) { bd = d; b = i; } } }); if (b >= 0) add(bd, 1.15, '🪑', '벤치에 앉기', () => sit(c, b));
+    let b = -1, bd = 1.15; SEATS.forEach((s, i) => { if (s.l === L && !c.taken.has(i) && !seatedAt(s.x, s.z)) { const d = at(s.x, s.z); if (d < bd) { bd = d; b = i; } } }); if (b >= 0) add(bd, 1.15, '🪑', '벤치에 앉기', () => sit(c, b));
   }
   // floor plan of the minimap (public/ui/indoor-map.js reads built.ext, walls and solid): the void and round things as strips
   function plans(list, O) {
@@ -250,6 +251,7 @@ export async function create(ctx) {
       prepared = null;
       dress(c, g.env?.tod || 'noon'); part(B, 0); place(c); s.camYaw = 0; s.camPitch = .1; s.camDist = 4.2;
       c.home = { active: true, room: c.rooms[0], near: o => { if (cur === c) inner(o); }, exit: stay => { if (cur === c) leave(stay); } }; s.home = c.home; s.seat = control; g.velVec?.set(0, 0, 0);
+      c.company = openPlace({ id: roomId('sight', 'hyundai', O.x, O.z), scene, o: O, at: { x: O.x, z: O.z } });
       const load = npc() || (!/[?&]npc=0(?:&|$)/.test(location.search) && g.ensureNpc?.().catch?.(() => null));
       // 방문이 끝나면 주민 준비나 다음 점검을 기다리지 않고 실내 참조를 놓는다.
       const stopped = new Promise(done => { c.stopGuests = done; });
@@ -273,7 +275,7 @@ export async function create(ctx) {
     cancel();
     const c = cur; if (!c) return;
     const back = stay !== true && live(c), { g, s, R, npc: N } = c;
-    cur = null; c.stopGuests?.(); clearTimeout(c.shutter); clearTimeout(c.flashing);
+    cur = null; c.company?.(); c.stopGuests?.(); clearTimeout(c.shutter); clearTimeout(c.flashing);
     if (c.render && R.render === c.render) R.render = c.draw0;
     if (N && N.guests === c.guests) { N.guests = []; N.guestOnly = false; }
     for (const src of [c.src, c.prev]) try { src?.stop?.(); } catch { /* already silent */ }

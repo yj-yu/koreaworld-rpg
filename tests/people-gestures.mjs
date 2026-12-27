@@ -51,6 +51,13 @@ for (const [i, p] of people.entries()) {
   const foot = () => where(p, 'Foot.L'); run('phone'); const f0 = foot(); run('talk_both'); assert.ok(dist(f0, foot()) < .02, 'feet slide while the hands talk');
 }
 
+// somebody on a seat covers their head without sinking through it, from a sitting clip as well as from a standing one (seats whose scene poses the body)
+for (const [i, p] of people.entries()) {
+  const hips = (clip, arg) => { actors[i].apply({ clip, phase: .3 }, arg ? [at('cover_head', 1, { side: 'R', arg })] : []); return where(p, 'Hips')[1]; }, seat = hips('sit'), high = hips('stand');
+  assert.ok(seat < high * .75, `the ${p.name} does not sit`); assert.ok(Math.abs(hips('sit', { sit: true }) - seat) < .02, `the ${p.name} sinks through the seat`);
+  assert.ok(hips('stand', { sit: true }) < high * .75, `the ${p.name} stands up on the seat`);
+}
+
 // 4. hands never jump between frames while an actor starts, changes and stops gestures
 { // a blow counts no further than the drawn arm goes: hand to body centre, plus knuckles and the other one's chest (.17) and one small step (life/blow.js)
   const p = people.find(p => p.name === 'man'), poser = createPoser(bank, p), far = (n, side, arg) => { let b = 0; for (let t = 0; t < .7; t += 1 / 60) { poser.apply({ clip: 'stand', phase: .3 }, [at(n, t, { side, arg })]); for (const k in p.bones) if (/^(Middle|Index|Wrist)/.test(k) && k.endsWith('.' + side)) { const v = where(p, k); if (v[2] > 0) b = Math.max(b, Math.hypot(v[0], v[2])); } } return b; };

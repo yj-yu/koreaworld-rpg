@@ -8,6 +8,7 @@
 // ESTIMATE and play: the wrestling match and its rhythm, that visitors may hand the tortoise a leaf and lift a beetle (a keeper stands by), speed of the animals
 //   (the tortoise walks a little faster than in life), kinds and number of butterflies, number of visitors. Holidays that fall on a Monday are not known: closed.
 // Drawing: while inside the city is not drawn. The room is a scene with two meshes and one 256 px picture drawn here, its light is painted into the corners.
+import { open as openPlace, roomId } from '../online/place.js';
 import { visitor } from '../lib/visitor.js';
 import { model, step, open, SOLIDS, CELL, SIGNS, signCell, X0, X1, D, PART, UP, DECK, DOOR, POND, BRIDGE, PEN, LOG, CHAIRS, STAIR } from './insecthouse-room.js';
 import { HOUSE, GARDEN, GATE, DOOR as PORCH, BEDS, world, butterflies } from '../nature/insecthouse.js';
@@ -251,6 +252,7 @@ export async function create(ctx) {
       const c = cur = { g, s, R, valid, camera: g.camera, B, O, scene, hemi, sun, from, x: DOOR[0], y: 0, z: D - 1.5, yaw: PI, t: 0, snd: 3, still: 0, tor: newTortoise(), fish: newCarp(B.m.FISH), hand: new T.Vector3(), at: null, bug: null, leaf: null, photo: null, call: null, crew: [], guests: null, meshes: [], px: 0, pz: 0, back: { camPitch: s.camPitch, camDist: s.camDist, near: g.camera.near }, rooms: plans(O) };
       prepared = null;
       dress(c, g.env?.tod || 'noon'); put(B, 'green', 0, -5, 0, 0); place(c); s.camYaw = .25; s.camPitch = .12; s.camDist = 3.8; c.home = { active: true, room: c.rooms[0], near: o => { if (cur === c) inner(o); }, exit: stay => { if (cur === c) leave(stay); } }; s.home = c.home; s.seat = control; g.velVec?.set(0, 0, 0);
+      c.company = openPlace({ id: roomId('sight', 'insecthouse', O.x, O.z), scene, o: O, at: { x: O.x, z: O.z } });
       const load = npc() || (!/[?&]npc=0(?:&|$)/.test(location.search) && g.ensureNpc?.().catch?.(() => null));
       // 방문이 끝나면 주민 준비나 다음 점검을 기다리지 않고 실내 참조를 놓는다.
       const stopped = new Promise(done => { c.stopGuests = done; });
@@ -271,7 +273,7 @@ export async function create(ctx) {
     cancel();
     const c = cur; if (!c) return;
     const back = stay !== true && live(c), { g, s, R, npc: N } = c;
-    cur = null; c.stopGuests?.(); clearTimeout(c.shutter); clearTimeout(c.flashing);
+    cur = null; c.company?.(); c.stopGuests?.(); clearTimeout(c.shutter); clearTimeout(c.flashing);
     if (c.render && R.render === c.render) R.render = c.draw0;
     if (N && N.guests === c.guests) { N.guests = []; N.guestOnly = false; }
     const own = s.home === c.home && s.seat === control && G() === g && g.st === s;
