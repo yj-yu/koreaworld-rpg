@@ -31,7 +31,7 @@ export async function writeOffice(site){
   registerTower(site);
 }
 
-export function registerTower({id,name,title,x,z,top,plan,coll,far,walls,radius,notes,
+export function registerTower({id,name,title,assetName,x,z,top,plan,coll,far,walls,radius,notes,
   gu='인천 연수구',dem=3,treeRadius=27,treeOffset=[0,0],ry=0,plat,groundOffset}){
   const glb='models/heroes/'+id+'.glb';
   // Keep other sites' numeric literals (including -0 and trailing .0) intact.
@@ -62,7 +62,9 @@ export function registerTower({id,name,title,x,z,top,plan,coll,far,walls,radius,
     const path='public/i18n/en.json';
     fs.writeFileSync(path,fs.readFileSync(path,'utf8').trimEnd().slice(0,-1).trimEnd()+',\n  '+JSON.stringify(name)+': '+JSON.stringify(title)+'\n}\n');
   }
-  fs.writeFileSync('contributions/assets/'+id+'.json',JSON.stringify({id,kind:'landmark',name:title+' ('+name+')',files:[glb],
+  // The map carries the public place name. A contribution can instead
+  // describe the unbranded model by its location and use.
+  fs.writeFileSync('contributions/assets/'+id+'.json',JSON.stringify({id,kind:'landmark',name:assetName??title+' ('+name+')',files:[glb],
     license:'CC-BY-SA-4.0',attribution:'KO-OP (yj-yu/koreaworld-rpg)',author:'yj-yu',ownWork:true,noBrands:true,aiAssisted:true,
     origin:[lon,lat],notes},null,2)+'\n');
   for(const [key,data] of [['world-static',world],['landmark-tree-clear',trees]])fs.writeFileSync('public/data/'+key+'.json',JSON.stringify(data,null,key==='world-static'?0:2)+'\n');

@@ -20467,8 +20467,8 @@
     {
       "path": "models/heroes/daejeon-expo-tower.glb",
       "watermarkId": "models/heroes/daejeon-expo-tower.glb",
-      "sha256": "5c5404630b5dac9af381ab92f1f5afe646254d3da3476fb5a251c3281645a258",
-      "bytes": 177232,
+      "sha256": "fcaa7e4a45f6fad8dbb8723a8c90a2c85742747388ac69fa7e2c88b7dd2285db",
+      "bytes": 177240,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,

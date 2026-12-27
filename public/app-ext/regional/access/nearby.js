@@ -7,7 +7,8 @@ import { copyStop, RADII } from './plan.js';
 // already ranked destinations. No country-wide pool or player GPS is used.
 export const categories = [
   'bus', 'attraction', 'traditional', 'touristinfo', 'village', 'forest', 'library', 'market', 'bookstore', 'park', 'museum', 'temple', 'heritage',
-  'waterfall', 'mountain', 'island', 'lighthouse', 'school', 'pharmacy', 'clinic', 'rail', 'monument', 'fishery', 'restroom'
+  'waterfall', 'mountain', 'island', 'lighthouse', 'school', 'pharmacy', 'clinic', 'rail', 'monument', 'tree', 'fishery', 'restroom',
+  'board', 'machinery', 'hamlet', 'mill', 'fuel'
 ];
 
 export async function nearby(anchor, kind, { signal, labels, assetUrl }) {

@@ -104,6 +104,59 @@ sites['daejeon-station-ktx'] = async () => {
 };
 
 // ---- Expo tower -----------------------------------------------------------------------------------------------------
+// The one-draw material has a horizontal palette for surface and gloss.
+// Use its spare vertical coordinate to dim the rooms, keep the
+// front doors warm, and separate the amber and blue floor edges.
+async function expoLights() {
+  const { NodeIO } = await import('@gltf-transform/core');
+  const { KHRMeshQuantization } = await import('@gltf-transform/extensions');
+  const { PNG } = await import('pngjs');
+  const { Color } = await import('three');
+  const file = fileURLToPath(new URL('../../../public/models/heroes/daejeon-expo-tower.glb', import.meta.url));
+  const io = new NodeIO().registerExtensions([KHRMeshQuantization]);
+  const doc = await io.read(file), root = doc.getRoot();
+  const prim = root.listMeshes()[0].listPrimitives()[0], mat = prim.getMaterial();
+  const colour = prim.getAttribute('COLOR_0'), uv = prim.getAttribute('TEXCOORD_0');
+  const texture = mat.getEmissiveTexture(), src = PNG.sync.read(Buffer.from(texture.getImage()));
+  if (src.height !== 1 || uv.getCount() !== colour.getCount()) throw Error('Unexpected Expo tower palette');
+  const image = new PNG({ width: src.width, height: 4 });
+  const room = new Color(...mat.getEmissiveFactor()).convertLinearToSRGB().toArray().map(c => Math.round(c * 255));
+  const colours = [[87, 75, 66], [255, 192, 103], [88, 198, 255], room];
+  for (let j = 0; j < 4; j++) for (let i = 0; i < src.width; i++) {
+    const pixel = src.data[4 * i] ? colours[j] : [0, 0, 0];
+    image.data.set([...pixel, 255], 4 * (j * src.width + i));
+  }
+  // Each tint is unique to one type of fitting. No triangle crosses a
+  // seam in the night palette.
+  const tinted = [goldLedge, blueLedge, '#ffe6b8'].map(c => new Color(c).toArray().map(v => Math.round(v * 255)));
+  const rgb = colour.getArray(), rows = uv.getArray(), used = [0, 0, 0];
+  for (let j = 0; j < colour.getCount(); j++) {
+    const zone = tinted.findIndex(t => t.every((c, k) => c === rgb[j * 3 + k]));
+    if (zone >= 0) used[zone]++;
+    rows[2 * j + 1] = Math.round((zone + 1.5) * 255 / 4);
+  }
+  if (!used.every(Boolean)) throw Error('Missing band of Expo tower lights');
+  // The automatic reduction can omit narrow surfaces at 339 m. Use the
+  // same four edges at both distances so the outline stays lit on the river.
+  const far = root.listAccessors().find(a => a.getName() === 'far');
+  if (far) {
+    const indices = [];
+    for (const source of [far, prim.getIndices()]) {
+      const I = source.getArray();
+      for (let j = 0; j < I.length; j += 3) {
+        const row = rows[I[j] * 2 + 1], strip = row > 64 && row < 192;
+        if (strip !== (source === far)) indices.push(I[j], I[j + 1], I[j + 2]);
+      }
+    }
+    far.setArray(far.getArray().constructor.from(indices));
+  }
+  texture.setImage(PNG.sync.write(image));
+  mat.setEmissiveFactor([1, 1, 1]);
+  await io.write(file, doc);
+  const bytes = markHeritageGlb('daejeon-expo-tower', file);
+  console.log('Expo tower with amber and blue ledges', far?.getCount() / 3, 'triangles from afar,', bytes, 'bytes');
+}
+const goldLedge = '#cac5b3', blueLedge = '#b7c6d9';
 sites['daejeon-expo-tower'] = async () => {
   const b = mk(47), coll = [], H = 190, N = 43, fh = H / N, E = 23.2, W0 = -27.5, W1 = -4.8, Z0 = -18.4, Z1 = 19;
   const X = y => lerp(W0, W1, max(0, y) / H), champ = '#c9b299', pale = '#d8d0c4', bronze = ['#4a3d30', '#5a4a38', '#3b332b', '#66543e'];
@@ -120,7 +173,11 @@ sites['daejeon-expo-tower'] = async () => {
       const y = .4 + i * (H - .4) / N, t = y + (H - .4) / N, plant = i > 19 && i < 25 && !side, low = i < 7 && k === 'w';
       const tones = plant ? (k === 'w' ? ['#4b3e35', '#584a3f'] : ['#b4b6b4', '#a4a8a8']) : low ? bronze : side ? warm : sky, m = plant ? 1 : 5;
       for (let j = 0; j < m; j++) { const c = f.L / m, s = m > 1 && j && j < m ? (b.rng() - .5) * 4 : 0; pane(b, f, j * c, (j + 1) * c + (j + 1 < m ? 0 : 0) + s * 0, y, t, .03, pick(b, tones), plant ? WALL : b.rng() < (i ? .24 : .8) ? LIT : GLASS); }
-      rib(b, f, 0, f.L, t - .5, t, 0, .55, side ? champ : pale, { ends: false }); // ledge at every floor
+      // The light is the outer face of the ledge, without a second skin.
+      const h = t - .5, metal = side ? champ : pale;
+      pane(b, f, 0, f.L, h, t, .55, i >= 35 ? blueLedge : goldLedge, LIT);
+      b.pushQuad(WALL, f.at(f.L, t, .55), f.at(0, t, .55), f.at(0, t), f.at(f.L, t), metal);
+      b.pushQuad(WALL, f.at(0, h, .55), f.at(f.L, h, .55), f.at(f.L, h), f.at(0, h), metal);
       if (side) pane(b, f, 0, f.L, t - 1.25, t - .5, .07, champ);
     }
     const n = side ? 30 : 24;
@@ -138,10 +195,11 @@ sites['daejeon-expo-tower'] = async () => {
     pane(b, f, E - 9.4, E - 1.4, .4, 3.6, .4, '#ffe6b8', LIT); for (let i = 0; i <= 6; i++) pane(b, f, E - 9.4 + i * 1.33, E - 9.3 + i * 1.33, .4, 3.6, .45, '#5b5046');
     box(b, 0, 10.8, Z1, 25.6, -3, .14, '#c9c4b9'); for (const [a, c] of [[-25, -1.6], [12.4, 23.2]]) { box(b, a, c, 21.6, 24.6, -3, .55, '#b7b1a5'); box(b, a + .25, c - .25, 21.85, 24.35, .55, 1.15, '#4f6d3a'); } }
   for (let i = 0; i < 6; i++) coll.push([+X(H * i / 6).toFixed(2), E, Z0, Z1, i < 5 ? +(H * (i + 1) / 6).toFixed(1) : H]);
-  await finishSite(b, { id: 'daejeon-expo-tower', name: '대전 엑스포 타워', en: 'Daejeon Expo Tower', gu: '대전 유성구', enGu: 'Yuseong-gu, Daejeon', lat: 36.37497, lon: 127.38332, ry: 0, h: 193, near: 2200, coll,
+  await finishSite(b, { id: 'daejeon-expo-tower', name: '대전 엑스포 타워', en: 'Daejeon Expo Tower', gu: '대전 유성구', enGu: 'Yuseong-gu, Daejeon', lat: 36.37497, lon: 127.38332, ry: 0, h: 193, demY: 49.75, near: 2200, coll,
     farShapes: [['b', -11, -2, 1, 22, 195, 34, 0, 6389649], ['b', 11, -2, -1, 22, 195, 34, 0, 6455443]],
     footprint: [[-22.4, -18.5], [23.8, -18.5], [23.8, 26], [-28, 26], [-28, 14], [-22.4, 14]],
-    notes: 'Original model by scripts/regional-landmarks/chungcheong/big-buildings.mjs. Anchor and foot from OpenStreetMap contributors (way 923326998, ODbL). HanmiGlobal project 121 gives the 193 m height and 43 floors above ground. Position, foot, roof size (about 28 by 38 m over a foot of about 51 by 37 m) and landing pad compared with satellite imagery. Fronts compared with a public photograph at korean.visitkorea.or.kr (hotel page): a ledge at every floor, fine posts, warm metal on the river side, grey glass and a dark band of plant floors on the west side. That the whole taper lies on the west side is read from the lean of the satellite picture and stays an estimate, as do the north side, floor heights, post spacing, roof plant, door group and night lighting. The adjoining department store is a separate building.' });
+    notes: 'Original model by scripts/regional-landmarks/chungcheong/big-buildings.mjs. Anchor and foot from OpenStreetMap contributors (way 923326998, ODbL). HanmiGlobal project 121 gives the 193 m height and 43 floors above ground. Position, foot, roof size (about 28 by 38 m over a foot of about 51 by 37 m) and landing pad compared with satellite imagery. Fronts compared with a public photograph at korean.visitkorea.or.kr (hotel page): a ledge at every floor, fine posts, warm metal on the river side, grey glass and a dark band of plant floors on the west side. That the whole taper lies on the west side is read from the lean of the satellite picture and stays an estimate, as do the north side, floor heights, post spacing, roof plant, door group and night lighting. The amber and blue edge lights follow the river view at night. See audit/regional-landmarks/daejeon-expo-store.md for sources.' });
+  await expoLights();
 };
 
 // ---- Culture Factory, main hall --------------------------------------------------------------------------------------

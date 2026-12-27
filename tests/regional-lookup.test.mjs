@@ -92,6 +92,41 @@ test('cancellation drops an in-flight reply and blocks the next page', async () 
   }), { name: 'AbortError' });
 });
 
+test('a romanized rural name seeks within its page without transliterating every row', async () => {
+  const rows = Array.from({ length: MAX_ROWS }, (_, i) =>
+    ['신안분교' + String(i).padStart(3, '0'), i, -i, 'school']);
+  const { query } = fixture(rows);
+  for (const n of [0, 8, 319, 638, 639]) {
+    let calls = 0;
+    const result = await query({
+      query: romanizeKo(rows[n][0]),
+      romanize: name => { calls++; return romanizeKo(name); }
+    });
+    assert.deepEqual(result.rows, [rows[n]]);
+    assert.equal(result.count, 1);
+    assert(calls <= Math.ceil(Math.log2(MAX_ROWS)) + 2, String(calls));
+  }
+});
+
+test('both indexes agree with exhaustive prefix ranking across a page split', async () => {
+  const rows = Array.from({ length: 2 * MAX_ROWS }, (_, i) =>
+    ['신안' + String(i).padStart(4, '0'), i, 0, 'school']);
+  for (let i = 632; i < 650; i++) rows[i][0] = '신안0632';
+  const { query } = fixture(rows);
+  for (const name of ['신안0632', '신안06', '신안000', '신안127', '신안0642']) {
+    for (const convert of [s => s, romanizeKo]) {
+      const prefix = compact(convert(name));
+      const key = row => compact(convert(row[0]));
+      const score = row => Math.abs(647 - row[1]) + (key(row) === prefix ? 0 : 1e6);
+      const expected = rows.filter(row => key(row).startsWith(prefix))
+        .sort((a, b) => score(a) - score(b)).slice(0, 14);
+      const result = await query({ query: convert(name), pos: { x: 647, z: 0 } });
+      assert.deepEqual(result.rows, expected);
+      assert.equal(result.partial, false);
+    }
+  }
+});
+
 test('malformed destinations never reach a preview or history entry', async () => {
   const { query } = fixture([['학교', 0, 0, 'school']]);
   for (const bad of [['<img>', 1, 2, 'school'], ['학교', null, 2, 'school'], ['학교', 1, 2, 'unknown']]) {
@@ -110,4 +145,25 @@ test('network failures and version changes are recoverable', async t => {
   await assert.rejects(loadIndex(), /Oversize/);
   globalThis.fetch = async () => Response.json({ version: 1 });
   assert.deepEqual(await loadIndex(), { version: 1 });
+});
+
+test('validation still rejects hidden controls outside the shortlist and district', async () => {
+  const rows = Array.from({ length: 14 }, (_, i) => ['학교 ' + i, i, 0, 'school', 1]);
+  const index = { nearby: { school: [[0, 0, 1000, 1000, 0]] }, sources: { school: 'local' } };
+  const options = { kind: 'school', pos: { x: 0, z: 0 }, query: '', signal: new AbortController().signal };
+  for (const bad of ['<', '>', '\n', '\x00', '\x85', '\u200d', '\u202e', '\u{e0001}']) {
+    const get = async () => [...rows, ['다른 학교' + bad, 1000, 1000, 'school', 2]];
+    await assert.rejects(lookup(index, options, get), /Invalid regional destination/);
+    await assert.rejects(lookup(index, { ...options, area: 1 }, get), /Invalid regional destination/);
+  }
+});
+
+test('axis bounds preserve equal-distance order and valid mixed-script labels', async () => {
+  const rows = Array.from({ length: 14 }, (_, i) => ['학교-' + i, 3, 4, 'school']);
+  rows.push(['東海·é', 0, -5, 'school'], ['분교(1)', 5, 0, 'school'], ['漢字 별관', 0, 4.999, 'school']);
+  const index = { nearby: { school: [[0, -5, 5, 5, 0]] }, sources: { school: 'local' } };
+  const result = await lookup(index, {
+    kind: 'school', query: '', pos: { x: 0, z: 0 }, signal: new AbortController().signal
+  }, async () => rows);
+  assert.deepEqual(result.rows, [rows.at(-1), ...rows.slice(0, 13)]);
 });

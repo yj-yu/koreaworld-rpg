@@ -103,7 +103,14 @@ export function createBusService({ origin, get }) {
   }
 
   // ---- 길 위에 놓기 ----
-  function clear() { for (const p of passes) for (const e of p.seq) if (e.nbs) { e.nbs = null; e.rt = -1; } passes = []; cand = []; }
+  function clear() {
+    for (const p of passes) for (const e of p.seq) if (e.nbs) { e.nbs = null; e.rt = -1; }
+    passes = []; cand = [];
+    // These caches otherwise keep the retired route array until a rider
+    // enables frequent mode or picks another coach destination.
+    beatOf = beatAt = wishOf = null;
+    bound.clear();
+  }
   // 큰길에서 갈 수 있고 큰길로 돌아올 수도 있는 교차점들. 끊긴 골목이나 옆 도로 조각에 정류장을 붙이면 노선이 거기서 끊긴다
   let core = null;
   function* throughRoads({ edges, nodes }, lo, hi) {
@@ -135,6 +142,9 @@ export function createBusService({ origin, get }) {
   }
   /** 같은 일을 조금씩: 다 되기 전까지는 앞의 노선이 그대로 다닌다. 서울 도심은 한 번에 하면 40 ms가 넘는다 */
   const rideId = () => { const q = ride && runs.get(ride); return q ? q.key.slice(0, q.key.indexOf('|')) : ''; };
+  // A getter created inside planSteps can keep the whole search alive
+  // through one displayed route, including the reverse graph and leg cache.
+  function passHeadway() { return headway(this.r); }
   function* planSteps(graph, lo, hi, x, z, reach, wipe) {
     const { edges, nodes, edgeBuckets } = graph, T = [...tiles].filter(([, t]) => t), ix = lists.get('coach')?.ix, near = [], alike = new Map(), my = rideId();
     // 탄 고속버스의 노선은 멀리까지 놓는다: 지나는 점이 1.4 km마다 있어 좁게 놓으면 빠르게 달리다 노선 밖으로 나간다
@@ -217,7 +227,7 @@ export function createBusService({ origin, get }) {
       p.end = !nx ? 1 : inside(nx, r) && hasRoad(nx) && !r.coach ? 2 : 0; // 고속버스는 여기서 못 이어도 다음 지나는 점들 쪽으로 가다가 다시 노선에 오른다
       // 번호가 없는 농어촌 노선(위안리 방면)은 번호 자리를 비우고 가는 곳을 이름으로 보인다
       const numbered = /\d/.test(p.no); p.showNo = numbered ? p.no : ''; p.showName = numbered ? p.name : p.no;
-      Object.defineProperty(p, 'headwayMin', { get: () => headway(p.r) });
+      Object.defineProperty(p, 'headwayMin', { get: passHeadway });
       routes.push(p);
     }
     clear();
