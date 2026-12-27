@@ -50,6 +50,7 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
   const roadInjury = p => !p.why && p.felled !== 'police';
   const active = (s, p) => roadInjury(p) && close(s, p, 17);
   const caller = (s, key) => {
+    if (s.witness?.walker) return s.witness.a.on() ? s.witness.a : null;
     const npc = G()?.npc;
     for (const group of [npc?.active, npc?.crowd]) for (const a of group || []) {
       if (key ? a.npc?.uuid === key && !a.ab && !a.kdT && close(s, a, 16)
@@ -68,7 +69,10 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
   // The person who made the call may stay to speak to the crew. Reuse the
   // post-startle pause. It can be interrupted by new danger, a conversation or
   // another call. Leave people who are crossing the road, and the rest of the crowd, free.
-  function stay(s, key) {
+  function stay(s, q) {
+    const key = q.by.key;
+    const walker = G()?.npc?.ambient?.sim?.callers?.stay?.(key, s, 82, q.at?.()?.id ?? q.id);
+    if (walker) { s.witness = { a: walker, walker: true }; return; }
     const a = key && caller(s, key), r = a?.re;
     if (!r || !s.events.has(r.e) || r.ph !== 'watch' || r.phone || r.act2 !== 'watch' ||
         a.xg || a._crossWalk || a.sit || a.talkT > 0 || r.stay || r.kid || distance(a, s) < 4) return;
@@ -78,21 +82,25 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
   function resume(s) {
     const w = s.witness;
     if (!w) return;
-    if (w.a.re === w.r && w.r.ph === 'calm' && w.r.dur === w.until) w.r.dur = Math.min(w.r.dur, w.r.t + 1.2);
+    if (w.walker) w.a.release();
+    else if (w.a.re === w.r && w.r.ph === 'calm' && w.r.dur === w.until) w.r.dur = Math.min(w.r.dur, w.r.t + 1.2);
     s.witness = null;
   }
   function waiting(s, w) {
     const { a, r } = w;
-    if (a.re !== r || a.ab || a.kdT > 0 || a.talkT > 0 || a.xg || a._crossWalk ||
-        r.ph !== 'calm' || r.dur !== w.until || r.t >= w.until || !close(s, a, 17)) return resume(s);
+    if (!close(s, a, 17)) return resume(s);
+    if (w.walker ? !a.on() : a.re !== r || a.ab || a.kdT > 0 || a.talkT > 0 || a.xg ||
+        a._crossWalk || r.ph !== 'calm' || r.dur !== w.until || r.t >= w.until) return resume(s);
     // A patrol can be audible on the approach long before it finishes
     // parking. Let a willing caller wait once more for that car. A route
     // estimate, an unrelated siren or a car on an overpass won't do.
-    if (w.extended || w.until - r.t > 12) return;
+    if (w.extended || (w.walker ? a.left : w.until - r.t) > 12) return;
     const run = s.job?.run, car = run?.ag, m = car?.motion;
     if (car?.active && (car.sr || run.state === 'there') && abs(m[5] - a.y) < 2.5 &&
         hypot(m[4] - a.x, m[6] - a.z) < 45) {
-      w.extended = true; w.until += 42; r.dur = w.until;
+      w.extended = true;
+      if (w.walker) a.extend(42);
+      else { w.until += 42; r.dur = w.until; }
     }
   }
   function hangUp(s) {
@@ -131,7 +139,15 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
     for (const e of events) {
       if (!W || seen.has(e) || (e.kind !== 'crash' && e.kind !== 'hit') || !Number.isFinite(e.y) || !local(e, 150)) continue;
       // witness.gather also posts 'hit' for illnesses, fights and people on stretchers.
-      if (e.kind === 'hit' && !e.player && !injured().some(p => active(e, p) && !p.bed)) continue;
+      if (e.kind === 'hit' && !e.player) {
+        if (!injured().some(p => active(e, p) && !p.bed)) continue;
+        // A person struck by the player can have no 'why'. fight.js
+        // already owns that 112 call, even if an officer saw it directly.
+        // Exclude just the generic fall. An actual crash still stands.
+        if (events.some(q => q.kind === 'shock' && q.who === 'fist-fight' && close(e, q, 6))) {
+          seen.add(e); continue;
+        }
+      }
       if (e.kind === 'crash' && e.power < .3 && !caller(e)) continue;
       let shared = false;
       for (const s of sites) if (close(s, e)) { s.events.add(e); shared = true; break; }
@@ -154,7 +170,7 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
       if (!q) continue;
       if (handled.has(q)) { retire(s); continue; }
       if (jobs.filter(a => a.kind === 'road').length >= 2) continue;
-      handled.add(q); stay(s, q.by.key);
+      handled.add(q); stay(s, q);
       const F = { x: s.x, y: s.y, z: s.z, by: q.by, to: q.to, coming: false };
       const job = s.job = { kind: 'road', F, cops: [], dt: 0, t: 0, phase: 'reported', alive: () => sites.has(s) };
       job.tale = respond(job, s); jobs.push(job); stats.by.road = (stats.by.road || 0) + 1;
@@ -163,18 +179,39 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
 
   // Work in parallel. Keep both the stretcher path and the officer's own lane
   // free. Only put down a cone when the officer has actually reached the spot.
+  function beside(r, s, m, i, put) {
+    const M = r.ag.motion, { env } = crew, blocked = env.test(M[5], .3, env.cars(M[4], M[6], 16));
+    const tip = s.props.cones[i], first = s.props.cones[0];
+    // A car waiting behind the patrol can occupy either point. Stay
+    // alongside the patrol lane and try the nearer end of the taper.
+    const rear = (r.ag.len || 4.6) / 2 + (i ? 3.5 : 1.2);
+    for (const [side, back] of put ? [[i ? .25 : .85, rear], [1.45, rear], [-.55, rear],
+      [1.15, rear - .6], [1.65, rear - .6]] : [[0, 0]]) {
+      const [x, z] = put ? r.place(side, -back) : [tip.x, tip.z];
+      const y = c.surf(x, z, M[5]);
+      if (!Number.isFinite(y) || abs(y - M[5]) > 1.2 || hypot(x - M[4], z - M[6]) > 14 ||
+          put && (blocked(x, z) || i && first.on && distance(first, { x, z }) < 1.4)) continue;
+      // Approach the cone from the crew member's side, as in wrecks.js.
+      const a = Math.atan2(m.x - x, m.z - z);
+      for (const turn of [0, 1.25, -1.25, Math.PI]) {
+        const ax = x + .5 * Math.sin(a + turn), az = z + .5 * Math.cos(a + turn);
+        if (!blocked(ax, az)) return { x, y, z, ax, az };
+      }
+    }
+  }
   function* cone(j, s, m, i, put) {
-    const r = j.run, M = r.ag.motion;
-    const [x, z] = put ? r.place(i ? .25 : .85, -(r.ag.len || 4.6) / 2 - (i ? 3.5 : 1.2))
-      : [s.props.cones[i].x, s.props.cones[i].z];
-    const y = c.surf(x, z, M[5]);
-    if (!Number.isFinite(y) || abs(y - M[5]) > 1.2 || hypot(x - M[4], z - M[6]) > 14) return;
-    m.act(null); m.go(x - M[8] * .5, z + M[7] * .5, { speed: 2.4, near: .35, face: [x, z] });
+    const p = beside(j.run, s, m, i, put); if (!p) return;
+    const { x, y, z, ax, az } = p;
+    m.act(null); m.go(ax, az, { speed: 2.4, near: .35, face: [x, z] });
     yield* until(j, () => m.at || m.down || (put && s.handoff), 9);
-    if (j.over || m.down || (put && s.handoff) || hypot(m.x - x, m.z - z) > 1.05) return;
+    if (j.over || m.down || (put && s.handoff) || distance(m, p) > 1.05 || !crew.env.open([m.x, m.z], [x, z], y)) return;
+    m.stop(); m.face([x, z]);
     m.act('pick_up'); yield* wait(j, .6); m.act(null);
     if (j.over || m.down) return;
-    if (put) s.props.put(i, x, y, z); else s.props.take(i);
+    if (put) {
+      if (s.handoff || crew.env.test(y, .22, crew.env.cars(x, z, 12))(x, z)) return;
+      s.props.put(i, x, y, z);
+    } else s.props.take(i);
     yield* wait(j, .35);
   }
   function* guide(j, s, m) {
@@ -197,6 +234,7 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
     const near = m.at && close(m, a, 3.4);
     if (near && (patient ? !patient.bed && injured().includes(patient) : by && caller(s, j.F.by.key) === by)) {
       m.face([a.x, a.z]); m.act('talk_hand');
+      if (!patient && s.witness?.walker) by.face(m);
       const van = patient && dispatch.rescue?.jobs.some(q => q.e === patient && !q.kit && q.run?.state === 'drive');
       m.say = van ? '구급차가 오고 있습니다. 잠시만요.' : '경찰입니다. 다치신 데는 없으세요?';
       m.sayT = 3;
@@ -204,10 +242,15 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
       // Use street-reacts' own conversation and return to the previous
       // walk. Never speak for somebody who left, fell or began a new task.
       const w = s.witness;
-      if (!patient && !j.over && !m.down && !s.handoff && w && w.a === by && w.r === by.re &&
-          w.r.ph === 'calm' && !by.kdT && !by.ab && !(by.talkT > 0) && close(m, by, 2.7)) {
-        Object.assign(w.r, { ph: 'talk', pose: null, t: 0, at: .2, dur: 3, told: 0, mate: null, line: '괜찮아요, 고맙습니다!' });
-        s.witness = null; m.act(null);
+      if (!patient && !j.over && !m.down && !s.handoff && w && w.a === by && close(m, by, 2.7) &&
+          (w.walker ? by.on() : w.r === by.re && w.r.ph === 'calm' && !by.kdT && !by.ab && !(by.talkT > 0))) {
+        const line = '괜찮아요, 고맙습니다!';
+        if (w.walker) by.answer(line);
+        else {
+          Object.assign(w.r, { ph: 'talk', pose: null, t: 0, at: .2, dur: 3, told: 0, mate: null, line });
+          s.witness = null;
+        }
+        m.act(null);
         yield* wait(j, 2.8);
       }
     }
@@ -229,7 +272,9 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
       if (!j.run) return;
       j.phase = 'enroute';
       if (!(yield* until(j, () => j.run?.state === 'there' && up(j).length === 2 && j.run.settle(), 150))) return;
-      const [m, n] = up(j), M = j.run.ag.motion;
+      // The road-side officer directs traffic. The kerb-side officer
+      // can reach a witness without first walking around the patrol car.
+      const [n, m] = up(j), M = j.run.ag.motion;
       if (s.handoff || abs(M[5] - s.y) > 3 || hypot(M[4] - s.x, M[6] - s.z) > 48) return yield* home(j);
       s.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 });
       s.props = createProps(THREE, scene, s.mat, 2);
@@ -245,10 +290,21 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
       resume(s); j.phase = 'assist';
       // The 119 team remains responsible through treatment, loading and departure.
       // Wait for the last person, including a second one found during the visit.
+      const progress = new WeakMap();
       let clear = 0;
       while (!j.over && !s.handoff && j.t < 215 && clear < 4) {
-        const busy = injured().some(p => active(s, p)) || dispatch.rescue?.jobs.some(q =>
-          !q.end && q.run?.state === 'there' && close(s, q.run, 22));
+        let busy = injured().some(p => active(s, p));
+        for (const q of dispatch.rescue?.jobs || []) {
+          // The original ambulance pickup stays put even when its stretcher
+          // leaves the radius. Don't follow a patient on to the hospital.
+          if (q.end || q.done || !q.e || !roadInjury(q.e) || !close(s, q, 17)) continue;
+          busy = true;
+          // incidents.js times out a stalled job. A new patient, arrival,
+          // treatment and loading are real progress, once per patient.
+          // Repeated retries for one casualty cannot hold a patrol forever.
+          const phase = q.e.bed ? 4 : q.e.state === 'treating' ? 3 : q.run?.state === 'there' ? 2 : 1;
+          if (phase > (progress.get(q.e) || 0)) { progress.set(q.e, phase); j.t = 0; }
+        }
         clear = busy ? 0 : clear + .5;
         yield* wait(j, .5);
       }

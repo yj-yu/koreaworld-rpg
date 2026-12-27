@@ -71,6 +71,7 @@ export function createCrowdEvents(S) {
     if (q > reach(e) || abs(e.y - y[i]) > 12 || dr[i] || fdir[i] < 0) return;
     const L = leadOf(i); if (L !== i && ch[L] === ch[i]) return copy(i, L, e, E);
     if (api.join?.(i, e, q)) { eid[i] = e.id; return; } // steps in between two who fight (ambient-fight.js)
+    if (old === WATCH && ev[i]?.ended && st[i] === STOP) tm[i] = min(tm[i], 1.2);
     eid[i] = e.id; if (!phones(i)) ev[i] = e; seen2[i] = 0;
     // whoever walks with a child acts as the grown-up
     const paired = mate[i] >= 0, own = E.age?.(i) ?? 35, r = respond(e, seed[i], q, paired ? max(own, 25) : own, null); if (!r) return;
@@ -210,9 +211,25 @@ export function createCrowdEvents(S) {
   function scare(i, e, len, sp) { eid[i] = max(eid[i], e.id); start(i, e, FLEE, 0, len, e.K.run + 26, sp); }
   // they ring 119 or 112 about something at p (ambient-callers.js): they stand and stay on the telephone until hangUp()
   function phone(i, p) { const e = { id: 0, kind: 'call', x: p.x, y: p.y ?? 0, z: p.z, vx: 0, vz: 0, K: { life: 60 } }; start(i, e, CALL, .3, 60, 999, 0); return e; }
-  const phones = i => act[i] === CALL && ev[i]?.kind === 'call', hangUp = i => { if (st[i] === STOP) tm[i] = min(tm[i], 1.5 + rand()); else set(i, NONE); };
+  const phones = i => act[i] === CALL && ev[i]?.kind === 'call', hangUp = i => {
+    if (phones(i)) ev[i].ended = true;
+    if (st[i] === STOP) tm[i] = min(tm[i], 1.5 + rand()); else set(i, NONE);
+  };
+  // After a completed call the same walker can lower the telephone and
+  // stay on the pavement. A new reaction always owns its own stop.
+  function stay(i, seconds) {
+    if (!phones(i) || !ev[i].ended || st[i] !== STOP || go[i] !== 2) return;
+    const e = ev[i], on = () => ev[i] === e && act[i] === WATCH && st[i] === STOP;
+    set(i, WATCH); go[i] = 2; tm[i] = seconds; gait[i] = 0;
+    return {
+      on, get left() { return tm[i]; },
+      extend(n) { if (on()) tm[i] += n; },
+      face(p) { if (on()) { e.x = p.x; e.z = p.z; } },
+      release() { if (on()) tm[i] = min(tm[i], 1.2); },
+    };
+  }
   // from the outer ring, running already
   function adopt(i, e, len, sp) { eid[i] = e.id; start(i, e, FLEE, 0, len, e.K.run + 16, sp); go[i] = 1; tA[i] = .5; }
-  const api = { join: null, say: null, frighten: null, phone, phones, hangUp, follows: i => leadOf(i) !== i, act, ev, frame, tick, reset, turned, gazes, want, flees, way, corner, closed, into, adopt, scare, greet, siren, age, get on() { return on; }, get busy() { return busy; }, get lookers() { return lookers; }, get list() { return list; } };
+  const api = { join: null, say: null, frighten: null, phone, phones, hangUp, stay, follows: i => leadOf(i) !== i, act, ev, frame, tick, reset, turned, gazes, want, flees, way, corner, closed, into, adopt, scare, greet, siren, age, get on() { return on; }, get busy() { return busy; }, get lookers() { return lookers; }, get list() { return list; } };
   return api;
 }

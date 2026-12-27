@@ -13,7 +13,7 @@ import { createService } from '../public/traffic-ext/incidents.js';
 import { createService as ambulance } from '../public/traffic-ext/ambulance.js';
 
 const dt = .05;
-function town({ count = 3, open = () => true, busy = 0, delay = 4, van } = {}) {
+function town({ count = 3, open = () => true, busy = 0, delay = 4, van, walkers } = {}) {
   let t = 0, peak = 0, blocked = 0, attempts = 0, disposed = 0;
   const S = globalThis.__koopStreetEvents = createStreetEvents(() => t);
   const C = globalThis.__koopCasualties = createCasualties(), log = [], acts = new Set();
@@ -21,10 +21,10 @@ function town({ count = 3, open = () => true, busy = 0, delay = 4, van } = {}) {
   const all = [], road = { p: [-90, 0, 90, 0], c: 2 };
   for (let i = 0; i < count; i++) all.push({ npc: { uuid: 'p' + i, age: 36 }, hs0: 103 * (i + 1), x: i * 1.6, y: 0, z: 0, ch: road, pts: road.p, d: 1, vi: 1, wt: 0, yaw: 0, spd: 1.2, gaitMode: 1, gaitSpeed: 1.2 });
   const R = createReacts(S, { ok: (x, z) => z > -1 && z < 4, solid: () => false, turn: () => 1, free() {}, join() {} }, () => t);
-  const callers = createCallers({ witness: W, reacts: R, open });
+  const callers = createCallers({ witness: W, reacts: R, open, walkers: () => walkers?.callers });
   const st = { mode: 'walk', pos: { x: 0, y: 0, z: 0 } };
   const G = globalThis.__game = {
-    st, npc: { active: all }, traffic: {}, avatar: { makeDouble: async () => ({
+    st, npc: { active: all, ambient: { sim: walkers } }, traffic: {}, avatar: { makeDouble: async () => ({
       size: 1, obj: new THREE.Object3D(), body: { size: 1, row: 0, level: 3 }, step() {}, dispose() {},
       acts: { start(name) { acts.add(name); return { g: { name } }; }, stop() {} },
     }) },
@@ -55,6 +55,7 @@ function town({ count = 3, open = () => true, busy = 0, delay = 4, van } = {}) {
   const step = async (seconds, stop) => {
     for (let i = 0; i < seconds / dt && !stop?.(); i++) {
       t += dt; C.step(dt); W.step(dt); R.frame(all, t); callers.frame(all);
+      if (walkers?.react.act[0]) walkers.react.tick(0, dt);
       for (const a of all) if (!a.kdT) R.step(a, dt, null, 0, 0);
       for (const a of all) if (a.re?.ph === 'talk' && a.gl === '괜찮아요, 고맙습니다!' && !replies.includes(a.npc.uuid)) replies.push(a.npc.uuid);
       for (const r of runs) if (r.state === 'drive' && t - r.start > delay) { r.state = 'there'; r.left = 0; r.o.onStop(r); }
@@ -114,6 +115,39 @@ function town({ count = 3, open = () => true, busy = 0, delay = 4, van } = {}) {
   const a = town({ open: () => false });
   a.S.post('crash', 0, -18); await a.step(13); assert.equal(a.sent.length, 0); assert.equal(a.sites.size, 0);
   a.close();
+}
+// A stopped car covers both nominal cone positions. Approach from the
+// free side without leaving props under the car or reaching through it.
+{
+  const a = town();
+  a.st.car = { pos: new THREE.Vector3(5.1, 0, -10), speed: 0, yaw: 0 };
+  a.S.post('crash', 0, -8);
+  await a.step(42, () => a.peak === 2);
+  assert.equal(a.peak, 2);
+  const props = [...a.sites][0].props;
+  assert.ok(props.cones.every(q => q.on && Math.abs(q.x - 5.1) >= 1.2));
+  await a.step(70, () => a.sent[0].end);
+  assert.ok(props.cones.every(q => !q.on)); a.close();
+}
+// The far crowd and the named citizens use the same witness service.
+// Only the original caller may reply. A recycled slot is a new person.
+import { createAmbientSim } from '../public/npc/ambient-crowd.js';
+import { createWalkerCallers } from '../public/npc/ambient-callers.js';
+for (const change of ['stay', 'recycle', 'fall']) {
+  const sim = createAmbientSim(1, () => .3), lines = [];
+  sim.ch[0] = {}; sim.seed[0] = 53; sim.fade[0] = 1; sim.st[0] = sim.STATES.WALK;
+  sim.mate[0] = sim.g3[0] = -1;
+  sim.callers = createWalkerCallers(sim, (i, line) => lines.push(line));
+  const a = town({ count: 0, walkers: sim });
+  a.S.post('crash', 0, -8); await a.step(15, () => a.sent.length);
+  assert.equal(a.sent.length, 1); assert.equal(a.api.jobs[0].F.by.key, 'walker-53');
+  const w = [...a.sites][0].witness; assert.ok(w?.walker && w.a.on());
+  assert.equal(sim.react.phones(0), false); assert.equal(sim.gait[0], 0);
+  if (change === 'recycle') sim.seed[0]++;
+  if (change === 'fall') sim.falls.set(0, {});
+  await a.step(65, () => !!a.sent[0].end);
+  assert.equal(lines.includes('괜찮아요, 고맙습니다!'), change === 'stay');
+  assert.equal(a.sites.size, 0); a.close();
 }
 // A patrol spending time at the kerb may arrive after the usual wait.
 // The caller can still talk, but only a car on this street buys more time.
@@ -175,6 +209,19 @@ const g = fleet.parkedGeometry('suv_mid', 'amb').clone();
 g.setAttribute('aSig', new THREE.InstancedBufferAttribute(new Float32Array(4), 1));
 const van = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial(), 4);
 van.rIM = van; van.sigA = new Float32Array(4);
+// fight.js also emits a shock when a person falls without a cause tag.
+// Leave the 112 response to that service. A fight on another deck is unrelated.
+for (const y of [0, 8]) {
+  const a = town({ count: 5, van }); await a.step(.5);
+  a.C.collapse({ who: 'citizen', key: 'fallen', pos: { x: 1, y: 0, z: -9, yaw: 0 } });
+  a.S.post('shock', 1, -8, { y, who: 'fist-fight' });
+  const assault = W.call({ id: 'assault:9', kind: 'assault', to: 112, x: 0, y, z: -9, see: 40, alone: 30 });
+  await a.step(20);
+  assert.equal(a.sent.filter(r => r.kind === 'police').length, +!!y);
+  assert.equal(a.sent.filter(r => r.kind === 'ambulance').length, 1);
+  assert.equal(W.calls.get('assault:9'), assault);
+  a.sent.find(r => r.kind === 'ambulance').cancel(); a.close();
+}
 for (const why of ['', 'ill', 'blow', 'alone']) {
   const alone = why === 'alone', a = town({ count: alone ? 0 : 4, van });
   await a.step(.5);
@@ -209,23 +256,30 @@ for (const why of ['', 'ill', 'blow', 'alone']) {
 }
 // A second casualty is found during treatment. Only one van is available.
 // Keep the original traffic crew in place for both transports.
-{
-  const a = town({ count: 4, van });
+for (const delay of [4, 94]) {
+  const a = town({ count: 4, van, delay });
   await a.step(.5);
   const hurt = x => a.C.collapse({ who: 'citizen', key: 'v' + x, pos: { x, y: 0, z: -9, yaw: .7 } });
   const first = hurt(2.5);
-  await a.step(45, () => first.state === 'treating' && a.peak === 2);
+  await a.step(41 + delay, () => first.state === 'treating' && a.peak === 2);
   assert.equal(first.state, 'treating');
   const second = hurt(-2.5);
   await a.step(72, () => second.state === 'claimed');
   assert.equal(first.state, 'gone'); assert.equal(second.state, 'claimed');
   assert.ok([...a.sites][0].props.cones.every(q => q.on));
-  assert.equal(W.calls.get('fallen:' + first.id), W.calls.get('fallen:' + second.id));
+  if (delay === 4) assert.equal(W.calls.get('fallen:' + first.id), W.calls.get('fallen:' + second.id));
+  else { // First call aged out. Do not send another patrol with the second ambulance.
+    assert.equal(W.calls.get('fallen:' + first.id), undefined);
+    await a.step(130, () => second.state === 'treating');
+    assert.equal(second.state, 'treating'); assert.ok(a.t > 230);
+    assert.ok([...a.sites][0].props.cones.every(q => q.on));
+  }
   const patrol = a.sent.find(r => r.kind === 'police');
   await a.step(125, () => !!patrol.end);
   assert.equal(second.state, 'gone');
   assert.equal(a.sent.filter(r => r.kind === 'police').length, 1);
   assert.ok(patrol.end > a.sent.at(-1).end && a.sent.length === 3);
+  console.log('Two patients, last transport and patrol departure', delay, a.sent.at(-1).end.toFixed(1), patrol.end.toFixed(1));
   assert.equal(a.disposed, 2); a.close();
 }
 van.dispose(); g.dispose(); van.material.dispose();
