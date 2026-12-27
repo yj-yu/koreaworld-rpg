@@ -11,11 +11,13 @@ const pohang=new URL('../../public/app-ext/north-pohang.js',import.meta.url).hre
 const jangchon=new URL('../../public/app-ext/north-jangchon.js',import.meta.url).href;
 const samjiyon=new URL('../../public/app-ext/north-samjiyon.js',import.meta.url).href;
 const haeju=new URL('../../public/app-ext/north-haeju-hotel.js',import.meta.url).href;
+const jeungak=new URL('../../public/app-ext/north-jeungak-homes.js',import.meta.url).href;
 const seafront=new Set(['497,-937','497,-936','498,-936']);
 export function facade(atlas,tx,tz) {
   if((tx===236 || tx===237) && tz===-940)return samjiyon;
   if(atlas.fronts.some(([x,z])=>x===tx && z===tz))return shops;
   if(tx===-225 && tz===-106)return haeju;
+  if(tx===-312 && tz===-273)return jeungak;
   if(tx===-201 && tz===-316)return jangchon;
   return seafront.has(tx+','+tz)?pohang:homes;
 }
@@ -44,6 +46,36 @@ async function verifyHotel(w,atlas,build,tx,tz,url,x,z,height,windows){
   assert.equal(near.wall.detail.filter(n=>n===7020).length,windows*4);
   assert.ok(!mid.coll&&!mid.det);
   console.log('Hotel windows',tx,tz,windows);
+}
+
+// Verify the ten mapped plans in the packed village, including the
+// double casements and the roof ridges recorded for collision.
+async function verifyJeungak(w,atlas,build){
+  const tx=-312,tz=-273;
+  assert.equal(w.north.walls(tx,tz),jeungak);
+  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    const wall=w.north.walls(tx+dx,tz+dz);
+    assert.equal(wall,facade(atlas,tx+dx,tz+dz));
+    assert.notEqual(wall,jeungak);
+  }
+  const {buildings}=decodeChunk((await w.buildChunk(tx,tz)).raw);
+  const plans=buildings.filter(b=>b.hEst&&b.k===2&&b.flags===76&&b.h===4.5&&b.pts.length===8);
+  assert.equal(plans.length,10);
+  const raw=encodeChunk(tx,tz,plans,[]);
+  const dem=await w.buildTerrain(tx>>1,tz>>1);
+  const near=await build(raw,dem,jeungak,'near'),mid=await build(raw,dem,jeungak,'mid');
+  assert.deepEqual(near.wall,mid.wall);
+  assert.ok(!mid.coll&&!mid.det);
+  assert.equal(near.coll.length,10);
+  const windows=near.coll.reduce((n,b)=>{
+    assert.equal(b.proceduralFacade,2);
+    assert.ok(b.ridge?.[5]>2.79&&b.ridge[5]<3.54);
+    assert.ok(b.win===10||b.win===12);
+    return n+b.win;
+  },0);
+  assert.equal(windows,110);
+  assert.equal(near.wall.detail.filter(n=>n===7020).length,windows*4);
+  console.log('Jeungak homes',plans.length,'windows',windows);
 }
 
 // Keep the separate seafront finish on its three actual cells. Compare
@@ -178,6 +210,7 @@ export async function verifyCounters(w,atlas,manifest) {
       return out;
     };
     await verifyHotel(w,atlas,render,-225,-106,haeju,-112141,-52683.4,18,175);
+    await verifyJeungak(w,atlas,render);
     await verifyPohang(w,render);
     await verifyJangchon(w,atlas,render);
     for(const [tx,tz,rows] of counters) {
