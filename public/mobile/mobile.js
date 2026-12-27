@@ -263,6 +263,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     lab(btnJump, dr ? (air ? '⬆️ 상승' : wheel && !vehicles?.isBoat ? '🅿️ 핸드브레이크' : '🛑 브레이크') : fl ? '⬆️ 상승' : '⬆️ 점프');
     btnDescend.hidden = dr ? !air : !fl;
     (fl ? actionsEl : ctxEl).append(btnDescend); btnCar.hidden = fl; // up and down side by side under the thumb
+    btnFly.hidden = !fl; // put on from the menu or the phone, taken off here
     lab(btnFly, fl ? '🚶 착지' : '🦾 변신');
     btnFly.classList.toggle('accent-fly', fl);
   }

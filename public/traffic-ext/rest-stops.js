@@ -1,6 +1,7 @@
 import { weekday } from './nightlife.js';
 import { lunarPhase } from '../lib/kr-holidays.js';
 import { snowRoads } from './regional.js';
+import { near, restNet, smooth } from './rest-net.js';
 // [BLDG-B] Regional expressway rest area traffic: cars and coaches pull into the rest area lots, stand a while and drive off again; a few
 // trucks stay overnight. ESTIMATED throughout: there are no visit counts, dwell times or truck parking data in the repo, so every number
 // below is a guess shaped like a usual Korean expressway rest area (busy by day, quiet at night, coaches 07:00 to 21:00, trucks parked
@@ -59,28 +60,7 @@ const inBand = (h, a, b) => (a <= b ? h >= a && h < b : h >= a || h < b);
 // a truck's night: [arrive, leave] hours
 const truckNight = (lot, k) => [TRUCK_IN[0] + rh(lot.id, k, 1) * (TRUCK_IN[1] - TRUCK_IN[0]), TRUCK_OUT[0] + rh(lot.id, k, 2) * (TRUCK_OUT[1] - TRUCK_OUT[0])];
 
-// smooth a polyline (Chaikin, ends kept)
-const smooth = (P, it = 3) => {
-  for (let k = 0; k < it; k++) {
-    const Q = [P[0]];
-    for (let i = 0; i + 1 < P.length; i++) { const [a, b] = [P[i], P[i + 1]]; Q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); }
-    Q.push(P.at(-1)); P = Q;
-  }
-  return P;
-};
 // a way: pieces [{ P: world points, S: running lengths, rev, big }]; local (u, n) points to world
-// corners are rounded within rc m: points are added rc m either side of each corner before smoothing (long legs keep straight)
-const near = (P, rc) => {
-  const Q = [P[0]];
-  for (let i = 1; i < P.length - 1; i++) {
-    const [a, b, c] = [P[i - 1], P[i], P[i + 1]], l0 = Mhypot(b[0] - a[0], b[1] - a[1]), l1 = Mhypot(c[0] - b[0], c[1] - b[1]);
-    if (l0 > 2 * rc) Q.push([b[0] + (a[0] - b[0]) * rc / l0, b[1] + (a[1] - b[1]) * rc / l0]);
-    Q.push(b);
-    if (l1 > 2 * rc) Q.push([b[0] + (c[0] - b[0]) * rc / l1, b[1] + (c[1] - b[1]) * rc / l1]);
-  }
-  Q.push(P.at(-1));
-  return Q;
-};
 // points beyond the ramp legs (more than 34 m past a lot end) are on the road edge: n is kept at the edge (a traced road edge curves
 // away from the lot frame, its geometric n is not the lateral place any more)
 const mkWay = (lot, parts) => parts.map(({ pts, rev, rc = 4 }) => {
@@ -129,7 +109,10 @@ export function traceEdge(lot, u0, dir, segs) {
   }
   return out;
 }
+// A lot of the survey (props/rest-survey) has lanes of its own: rest-net.js.
+const netOf = lot => lot.route ??= restNet(lot.net);
 export function wayIn(lot, st, up) {
+  if (lot.net) return netOf(lot).wayIn(st);
   const { sg, uIn, nR, nF } = lotFrame(lot), S = stallOf(lot, st), r = S.big ? 9 : 4.5;
   const pts = [...(up?.length ? up.slice().reverse() : [[uIn - sg * APPROACH, nR]]), [uIn - sg * 35, nR], [uIn - sg * END, nF]];
   if (Mabs(S.nK - nF) > 0.1) pts.push([uIn - sg * END, S.nK]);
@@ -138,6 +121,7 @@ export function wayIn(lot, st, up) {
   return mkWay(lot, [{ pts, rc: S.big ? 5 : 3 }]);
 }
 export function wayOut(lot, st, down) {
+  if (lot.net) return netOf(lot).wayOut(st);
   const { sg, uOut, nR, nF } = lotFrame(lot), S = stallOf(lot, st), r = S.big ? 10 : 5;
   // back out, tail swinging towards the entry end, so the nose faces the exit
   const back = [[S.u, S.nS], [S.u, S.edge - S.dn * (S.big ? 2.5 : 1.5)], [S.u - sg * r, S.nK]], fwd = [[S.u - sg * r, S.nK], [S.u + sg * 4, S.nK]];
@@ -197,9 +181,11 @@ export function createRestStops() {
   function addLot(lot, now, hour) {
     const A = [], take = new Set();
     const mk = (cls, j, k) => ({ lot, cls, j, k, st: 'away', next: 0, way: null, s: 0, v: 0, stall: null, x: 0, z: 0, yaw: 0, n: 0, show: false, big: cls !== 'car', im: null, i: -1 });
-    CAR_KINDS.forEach((j, k) => A.push(mk('car', j, k)));
-    for (let k = 0; k < COACH_N; k++) A.push(mk('coach', 11, k));
-    TRUCK_KINDS.forEach((j, k) => A.push(mk('truck', j, k)));
+    // A rest stop (lot.small) has a handful of bays along its lane: a few cars, and lorries only where they have a bay of their size.
+    const S = lot.net && netOf(lot).stalls, cars = S ? Mmin(CAR_KINDS.length, Mfloor(S.filter(t => !t.big).length / 3)) : CAR_KINDS.length, big = S ? S.filter(t => t.big).length : 9;
+    CAR_KINDS.slice(0, cars).forEach((j, k) => A.push(mk('car', j, k)));
+    for (let k = 0; k < Mmin(COACH_N, Mfloor(big / 2)); k++) A.push(mk('coach', 11, k));
+    TRUCK_KINDS.slice(0, Mfloor(big / 2)).forEach((j, k) => A.push(mk('truck', j, k)));
     const L = { lot, A, take, clr: new Map(), up: null, down: null, edT: -1e9 };
     // steady state when the lot comes near: an actor is parked now with the chance its visits fill (dwell / (dwell + gap)), by a hash
     for (const a of A) {
@@ -218,6 +204,7 @@ export function createRestStops() {
   const dwellOf = (a, u) => (a.cls === 'coach' ? COACH_DWELL[0] + u * (COACH_DWELL[1] - COACH_DWELL[0]) : CAR_DWELL[0] + u * (CAR_DWELL[1] - CAR_DWELL[0]));
   // a free stall (not taken by another actor of the lot), picked by u; sets the actor at its parked pose
   function pickStall(L, a, u) {
+    if (L.lot.net) { const l = netOf(L.lot).stalls.filter(t => t.big === a.big && !L.take.has(t.key) && clear(L, a, t)); if (!l.length) return null; const t = l[Mfloor(u * l.length) % l.length]; L.take.add(t.key); return t; }
     const list = a.big ? L.lot.bus.map(b => ({ bus: b, key: 'b' + b })) : L.lot.car.map(c => ({ car: c, key: 'c' + c[0] + ',' + c[1] }));
     // both neighbours in the row (2.5 m, bus row 4 m) empty too: room to swing in and out, and actors never side by side
     const has = new Set(list.map(s => s.key)), nb = (s, d) => (a.big ? 'b' + (s.bus + d * 4) : 'c' + (s.car[0] + d * 2.5) + ',' + s.car[1]);
@@ -229,7 +216,7 @@ export function createRestStops() {
   function clear(L, a, st) {
     const ok = L.lot.ok; if (!ok) return true;
     const key = st.key + ':' + a.j; if (L.clr.has(key)) return L.clr.get(key);
-    const nR = lotFrame(L.lot).nR + 0.5;
+    const nR = L.lot.net ? 1 : lotFrame(L.lot).nR + 0.5;
     let good = true;
     for (const w of [wayIn(L.lot, st), wayOut(L.lot, st)]) for (let t = 0, T = wayLen(w); good && t <= T; t += 1) {
       const p = poseAt(w, t); if (p[3] < nR) continue;
@@ -260,7 +247,7 @@ export function createRestStops() {
   // the traced road edges of a lot (ctx.roads(x, z, r): road segments of class 0), again every 20 s while shorter than 80 % of ROAD_LEN
   // (roads still streaming in)
   function edges(L, now, ctx) {
-    if (!ctx.roads || L.up && L.up.length * ROAD_STEP >= ROAD_LEN * 0.8 && L.down.length * ROAD_STEP >= ROAD_LEN * 0.8 || now - L.edT < 20) return;
+    if (L.lot.net || !ctx.roads || L.up && L.up.length * ROAD_STEP >= ROAD_LEN * 0.8 && L.down.length * ROAD_STEP >= ROAD_LEN * 0.8 || now - L.edT < 20) return;
     const lot = L.lot, { sg, uIn, uOut } = lotFrame(lot), segs = ctx.roads(lot.cx, lot.cz, ROAD_LEN + 250) || [];
     L.edT = now; L.up = traceEdge(lot, uIn - sg * 35, -1, segs); L.down = traceEdge(lot, uOut + sg * 35, 1, segs);
   }
@@ -278,7 +265,7 @@ export function createRestStops() {
           // the start: on a traced edge the point nearest the ramp (where the straight leg started, APPROACH m before the lot end, at the nearest) that is out of view
           // and 100 m away, going back START_STEP m at a time; on the straight leg its start only
           let s0 = -1, p = poseAt(w, 0);
-          if (L.up?.length) { const sR = wayLen(w) - wayLen(wayIn(lot, s)); for (let t = Mmax(0, sR); t >= 0; t -= START_STEP) { const q = poseAt(w, t); if (ok(q)) { s0 = t; p = q; break; } } if (s0 < 0 && ok(p = poseAt(w, 0))) s0 = 0; }
+          if (lot.net || L.up?.length) { const sR = lot.net ? w.lead : wayLen(w) - wayLen(wayIn(lot, s)); for (let t = Mmax(0, sR); t >= 0; t -= START_STEP) { const q = poseAt(w, t); if (ok(q)) { s0 = t; p = q; break; } } if (s0 < 0 && ok(p = poseAt(w, 0))) s0 = 0; }
           else if (ok(p)) s0 = 0;
           if (s0 < 0) { L.take.delete(s.key); a.next = now + 5; stats.waits++; continue; }
           a.stall = s; a.way = w; a.L = wayLen(w); a.s = s0; a.v = V_ROAD; a.st = 'in'; a.show = true; a.x = p[0]; a.z = p[1]; a.yaw = p[2]; a.n = p[3]; a.foot = foot(p, a.j); stats.arrivals++;
