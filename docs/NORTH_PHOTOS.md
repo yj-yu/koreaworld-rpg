@@ -1008,6 +1008,15 @@ The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134
 
 Copernicus Sentinel-2 L2A, 10 m, 2025-09-21 `S2C_51SXD_20250921_0_L2A` and 2026-05-04 `S2B_51SXD_20260504_0_L2A`.
 
+<a id="salt-harvest"></a>
+
+### 광량만에서 소금을 거두는 사람들 / Gathering salt
+
+- 남포 일대의 [소금밀개와 작업복](https://www.flickr.com/photos/mytripsmypics/26018185448/)과 [자전거와 장화](https://www.flickr.com/photos/mytripsmypics/54644440897/) 사진에서 도구의 지지대와 복장을 참고했다. [《조선》 화보 2016년 9월호 12–13쪽](https://bannedthought.net/Korea-DPRK/PictorialKorea/2016/PK2016-09-OCR.pdf#page=8)의 온천군 귀성제염소 사진에는 빨간 옷, 넓은 밀개 날과 큰 소금 더미가 보인다. [한국민족문화대백과사전](https://encykorea.aks.ac.kr/Article/E0038875)은 귀성제염소와 광량만제염소를 별개로 기록한다. 두 작업장의 구체적인 배치는 다를 수 있다.
+- [위성영상에서 보이는 밝은 두 지점](#kwangryangman)을 참고해 둑 가장자리에 소금을 쌓았다. 쌓인 물질과 높이는 확인되지 않았다. 사람 세 명, 계절과 근무 시간, 수레와 소금 자루의 배치는 게임을 위해 정했다. 사진 속 특정 인물을 재현하지 않았다.
+
+The [rake and work clothes](https://www.flickr.com/photos/mytripsmypics/26018185448/) and [a bicycle and boots](https://www.flickr.com/photos/mytripsmypics/54644440897/) come from photographs of salt production around Nampho. The [September 2016 issue of *Pictorial Korea*, pp. 12–13](https://bannedthought.net/Korea-DPRK/PictorialKorea/2016/PK2016-09-OCR.pdf#page=8) shows wide wooden blades, a red shirt and large heaps at Kwisong Salt Works in the same county. The two bright spots in the [satellite views](#kwangryangman) suggest where to set the heaps. Their contents and height are unverified. The workers, shifts, cart and loads are illustrative.
+
 <a id="haeju-hotel"></a>
 
 ### 해주려관과 광장 / Haeju Hotel and the square

@@ -861,6 +861,14 @@ Search for **Kwangryangman Salt Pans** by road 51 in Onchon, Nampho. Pass the wo
 
 [사진과 위치 자료 / Photographs and location](NORTH_PHOTOS.md#kwangryangman)
 
+### 광량만에서 소금을 거두는 사람들 / Gathering salt
+
+광량만염전의 가로둑에서 자전거 쪽으로 간다. 날이 밝을 때 염판을 보면 장화를 신은 사람들이 긴 밀대로 소금을 긁어모은다. 손수레에는 가득 찬 자루가 실려 있다. 겨울과 밤에는 일을 멈추고, 기기에서 동작 줄이기를 켜면 인물의 자세를 고정한다.
+
+Follow the cross bank towards the parked bicycle. Look for three people working the shallow brine with long wooden rakes, then turn towards the handcart loaded with sacks. The workers leave the pans at night and in winter. Reduced motion keeps their poses still.
+
+[작업 사진과 추정한 부분 / Photographs and estimates](NORTH_PHOTOS.md#salt-harvest)
+
 ### 해주려관 / Haeju Hotel
 
 **해주려관**을 검색하면 광장에서 건물을 바라본다. 지붕 글자 뒤로 한 층 높은 부분이 보인다. 유리 계단실에서부터 빗물관과 실외기를 따라 걷다 보면 낮은 차양과 세 현관이 나온다. 경사진 광장 쪽에서는 계단 왼쪽에 드러난 단이 오른쪽보다 많다. 광장에는 붉은 보도블록과 회색 차도가 교차한다. 검고 흰 경계석을 따라가면 자전거와 신문 게시대가 보인다. 저녁이면 광장에 가로등 네 개가 켜진다.

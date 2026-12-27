@@ -28,6 +28,7 @@ import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js'
 import { createScenery as villageYards } from '../public/app-ext/north-rajin-yards.js';
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
+import { createScenery as saltHarvest } from '../public/app-ext/north-salt-harvest.js';
 import { createScenery as saltFields } from '../public/app-ext/north-salt-pans.js';
 import { createScenery as squareAtHotel } from '../public/app-ext/north-haeju-square.js';
 import { createScenery as stepsAtHotel } from '../public/app-ext/north-haeju-steps.js';
@@ -199,6 +200,77 @@ try{
     assert.equal(collider.extra.length,base);
     assert.equal(scene.children.length,0);
     console.log('[PASS] Kwangryangman,',steps,'footsteps,',tris,'triangles,',bytes,'bytes');
+  }
+  // Step up to the cart and bike on the main levee. The boots remain
+  // planted in the pan, even as the handles move back and forth.
+  {
+    const {x,z,angle}=saltPans,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const pt=(u,v)=>({x:x+c*u-s*v,z:z+s*u+c*v});
+    const make=()=>saltHarvest({T,scene,collider,sites:[saltPans]});
+    const media=globalThis.matchMedia,still={matches:false};
+    let view;
+    try{
+      globalThis.matchMedia=()=>still;
+      view=make();
+      await view.ready;
+    }finally{
+      if(media===undefined)delete globalThis.matchMedia;
+      else globalThis.matchMedia=media;
+    }
+    assert.equal(scene.children.length,2);
+    const {tris,bytes,getReleased}=measure(scene);
+    const team=scene.getObjectByName('KP Salt harvest');
+    const g=team.geometry,weights=team.morphTargetInfluences;
+    assert.ok(g.morphTargetsRelative);
+    assert.equal(weights.length,2);
+    let size=bytes;
+    for(const p of g.morphAttributes.position){
+      assert.equal(p.count,g.attributes.position.count);
+      assert.ok(p.array.every(Number.isFinite));
+      size+=p.array.byteLength+Math.ceil(p.count/2048)*2048*16;
+      for(let i=0;i<p.count;i++)if(g.attributes.position.getY(i)<1.846)
+        assert.equal(Math.hypot(p.getX(i),p.getY(i),p.getZ(i)),0);
+    }
+    assert.ok(size<1800000&&tris<16000);
+    const worker=()=>collider.push(pt(-56.237,-89.463),.38,2.45);
+    const pos=pt(-40.62,-97.461);
+    const watch=(ms,h=12,k='summer')=>view.watch(pos,()=>({k}),h,ms);
+    watch(0);
+    assert.ok(team.visible&&worker());
+    assert.equal(collider.extra.length,base+7);
+    const rest=weights.slice();
+    watch(1231);
+    assert.notDeepEqual(weights,rest);
+    assert.ok(weights.every(k=>k>0&&k<1));
+    view.watch(saltPans,null,12,400);
+    assert.deepEqual(weights,[.5,0]);
+    still.matches=true;
+    watch(2005);
+    assert.deepEqual(weights,[.5,0]);
+    watch(2341,22);
+    assert.ok(!team.visible&&!worker());
+    watch(2448,12,'bare');
+    assert.ok(!team.visible&&!worker());
+    assert.equal(collider.extra.length,base+4);
+    watch(3101,7,'spring');
+    assert.ok(team.visible&&worker());
+    for(const [u,v]of [[-33.71,-101.62],[-48.97,-95.024],[-71.693,-91.229],[-23.37,-104.164]])
+      assert.ok(collider.push(pt(u,v),.38,2.65));
+    for(const k of [-1.571,0,1.571])for(let j=0;j<=600;j++){
+      assert.ok(!collider.push(pt(-99+.322*j,-97.461+k),.38,2.65));
+      assert.ok(!collider.push(pt(-40.62+k,-198+.289*j),.38,2.65));
+    }
+    view.dispose();view.dispose();
+    assert.equal(getReleased(),4);
+    assert.equal(collider.extra.length,base);
+    const winter=make();await winter.ready;
+    winter.watch(pos,()=>({k:'bare'}),12);
+    winter.dispose();
+    assert.equal(collider.extra.length,base);
+    const late=make();late.dispose();await late.ready;
+    assert.equal(collider.extra.length,base);
+    assert.equal(scene.children.length,0);
+    console.log('[PASS] Salt harvest, 3606 steps,',tris,'triangles,',size,'bytes');
   }
   // Read the papers and cross the sloping square to the front steps.
   {
