@@ -155,7 +155,11 @@ try{
     assert.ok(tris<=20000&&bytes<2000000);
     assert.equal(collider.extra.length,base+6);
     const g=scene.children[0].geometry;
-    garden.watch(()=>({k:'bare'}));
+    garden.watch((now,lat,h)=>{
+      assert.equal(lat,38.5043);
+      assert.equal(h,y);
+      return {k:'bare'};
+    });
     const cut=g.drawRange.count;
     assert.ok(cut>0&&cut/3<tris-1500);
     const i=g.index.getX(cut),color=g.attributes.color;

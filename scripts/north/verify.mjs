@@ -19,7 +19,7 @@ import { streetSampler } from './street-sampler.mjs';
 import { checkCrossings } from './verify-crossings.mjs';
 import { verifyTrolley, verifyTrolleySwitch } from './verify-trolley.mjs';
 import { facade, verifyCounters } from './verify-fronts.mjs';
-import { loadNorth, unpackCars, unpackDetail, vectorSlots, unpackField, chongjinLake, chongbongWalk, ryonphoGardens, taebong, hotelSteps, parkPond } from '../../public/app-ext/north-world.js';
+import { loadNorth, unpackCars, unpackDetail, vectorSlots, unpackField, chongjinLake, chongbongWalk, ryonphoGardens, taebong, hotelSteps, parkPond, folkCourt } from '../../public/app-ext/north-world.js';
 import { modelGroups } from './models.mjs';
 import { detailPlanes, Model } from './model-kit.mjs';
 import { plazaTrips } from '../../public/app-ext/north-plaza.js';
@@ -1452,7 +1452,8 @@ const seasonalSites=Object.values(sites).filter(s=>crowns.has(s.key)||grassRange
 // Nearby street scenes can share one season update with a landmark.
 seasonalSites.push({...chongjinLake,key:'chongjinLake'},{...chongbongWalk,key:'chongbongWalk'},
   {...ryonphoGardens,key:'ryonphoGardens'},{...taebong,key:'taebong'},
-  {...hotelSteps,key:'hotelSteps'},{...parkPond,key:'parkPond'});
+  {...hotelSteps,key:'hotelSteps'},{...parkPond,key:'parkPond'},
+  {...folkCourt,key:'folkCourt'});
 function checkSeasons(p,x,z,obj) {
   const leaves=crowns.get(p.key)?.[1];
   const turf=grassRanges.get(p.key)?.[1];

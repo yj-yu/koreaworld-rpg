@@ -424,7 +424,7 @@ export function createScenery({T,scene,collider,sites:[site]}){
     const d=floor((now+32400000)/86400000);
     if(day===d&&read===reader)return;
     reader=read;day=d;
-    const k=read(now,38.5043,y).k;
+    const k=read(now,site.lat,y).k;
     if(k!==season){season=k;if(mesh)change();}
   }
   function* build(){

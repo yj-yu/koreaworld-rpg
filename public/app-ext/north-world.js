@@ -77,7 +77,7 @@ export const haeanGate={x:293284,z:-518945.316,angle:-6.649,y:2.532,
   clear:[[0,0,32.4,11.2],[2.1,49.25,30.5,88.51]]};
 // Sariwon Folk Street, on the south side of the existing paved court.
 // Same orientation and top tread as sariwon.mjs, facing the front gate.
-export const folkCourt={x:-108154.49634,z:-104049.55249,y:11.909,angle:196.16};
+export const folkCourt={x:-108154.49634,z:-104049.55249,y:11.909,angle:196.16,lat:38.5043};
 
 // Pond at the Party Foundation Monument (w609707377). The seven
 // water samples read as two different levels and flood the park walk.
