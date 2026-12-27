@@ -78,7 +78,7 @@ async function motionSource(id,mesh) {
   const { suitId,skySuit } = await import('./suit.mjs');
   if (id!==suitId && !/^(?:fleet|traffic)\//.test(id)) throw Error('Select the sky suit or a vehicle for --detail');
   const stage = id===suitId ? skySuit : (await import('./models.mjs')).cars;
-  const { encodeMesh } = await import('../unreal.mjs');
+  const { encodeMesh } = await import('../ue-mesh.mjs');
   const drafts = new Map();
   let source;
   await stage((key,hash,license,node,prim) => {

@@ -369,6 +369,8 @@ def check_pack(directory):
         check_lenses(group)
         variants = group["variants"]
         ensure(variants and variants[-1]["tier"] == "base", "The model requires a fallback")
+        ranks = [{"ultra": 0, "detail": 1, "base": 2}.get(v["tier"], -1) for v in variants]
+        ensure(ranks == sorted(ranks) and ranks.count(2) == 1, "Incorrect model priority")
         transport = group.get("transport")
         if name.startswith("transport/") or transport is not None:
             ensure(name.startswith("transport/") and group["category"] == "actor"
@@ -378,6 +380,11 @@ def check_pack(directory):
             transport_keys.add(transport)
         for variant in variants:
             ensure(variant["tier"] in data["tiers"], "Unknown tier")
+            if "baseHash" in variant:
+                base = variants[-1]
+                ensure(name.startswith("models/heroes/") and variant["tier"] == "detail" and
+                       variant["baseHash"] == base["sourceHash"] and variant["parts"][:-1] == base["parts"] and
+                       variant["parts"][-1] not in base["parts"], "Stale or duplicated landmark detail")
             if "package" in variant:
                 ensure(variant["tier"] != "base" and re.fullmatch(r"/Game/KOOP/Art/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+", variant["package"])
                        and variant["sourceHash"] == variants[-1]["sourceHash"] and variant["credit"] and variant["license"],

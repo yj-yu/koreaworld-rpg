@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 
 const project=fileURLToPath(new URL('../../../apps/unreal/KOOPWorld.uproject',import.meta.url));
 
-export function unrealClient({editor,client,web,graphics}) {
+export function unrealClient({editor,client,web,graphics,base}) {
+  if (base && (web || (editor===undefined && client===undefined)))
+    throw Error('Use --base with an Unreal editor or Development client');
   if (graphics!==undefined && (graphics!=='cinematic' || web || (editor===undefined && client===undefined)))
     throw Error('Use --graphics cinematic with an Unreal editor or Development client');
   if (editor===undefined && client===undefined) return null;
@@ -29,6 +31,7 @@ export function unrealClient({editor,client,web,graphics}) {
     throw Error(game?'Pass --client with the KOOPWorld Development executable':'Pass --editor with the path to UnrealEditor');
   const args=game?[]:[project,'-game'];
   args.push('-KoopLink','-windowed');
+  if (base) args.push('-KoopBase');
   return graphics ? {exe,args,graphics} : {exe,args};
 }
 

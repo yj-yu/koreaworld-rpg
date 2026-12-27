@@ -32,7 +32,7 @@ export function nearBlock(frame) {
 }
 const rowBytes=48*20*12*2;
 export async function rigTable(session,faces) {
-  const [{citizenRigs},{encodeMesh}]=await Promise.all([import('./models.mjs'),import('../unreal.mjs')]);
+  const [{citizenRigs},{encodeMesh}]=await Promise.all([import('./models.mjs'),import('../ue-mesh.mjs')]);
   const head=Buffer.alloc(16),records=[head],names=new Set();
   head.write('KGC1');
   head.writeUInt32LE(session,4);

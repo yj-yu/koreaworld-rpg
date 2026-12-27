@@ -53,7 +53,7 @@ function fleetAdapter(pack,context) {
   }
 }
 
-export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=false,city=false,flight,body,
+export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=false,faceLandmark=false,city=false,flight,body,
   energy=fleetStorage(),airC,wind,quality='shared' }) {
   if (globalThis.__koopDetail || globalThis.__game || globalThis.document)
     throw Error('Use a dedicated Node worker for one simulation');
@@ -99,6 +99,10 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
     const car={pos:pos.clone(), yaw, id:'sedan_c', speed:0,steer:0,pitch:0,roll:0,vy:0};
     detach=energy.attach(car);
     const st={mode:'walk',pos,vy:0,yaw,onGround:true,walkPhase:0,car,camYaw:street?yaw-pi:pi*.95,camPitch:.28,flyVel:new Vector3()};
+    if (faceLandmark && street && Math.hypot(pos.x-x,pos.z-z)>1) {
+      st.camYaw=Math.atan2(pos.x-x,pos.z-z);
+      st.camPitch=-.08;
+    }
     const person=new Object3D(), keys=new Set(), vel=new Vector3();
     for(const limb of ['la','ra','ll','rl']) person.userData[limb]=new Object3D();
     const camera=new PerspectiveCamera(65,16/9,.08,20000);

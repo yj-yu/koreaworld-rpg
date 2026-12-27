@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join,resolve } from 'node:path';
 import { Worker,isMainThread,parentPort,workerData } from 'node:worker_threads';
 import { places } from './visits.mjs';
+import { landmarks } from './landmarks.mjs';
 import { origin } from './player.mjs';
 import { openPhysics } from './physics.mjs';
 import { driverReferences } from './models.mjs';
@@ -40,6 +41,11 @@ async function visit({place,vehicle,weather,index,capture}) {
     }
     const first=await game.tick(now);
     const before=play.st.pos.clone();
+    if (start.faceLandmark) {
+      const east=before.x-start.x,south=before.z-start.z;
+      assert.ok(Math.hypot(east,south)>1);
+      assert.ok(Math.abs(play.st.camYaw-Math.atan2(east,south))<1e-6);
+    }
     packet.writeUInt32LE(122,16);
     const yaw=play.st.camYaw;
     await step(10,'KeyW');
@@ -111,11 +117,22 @@ else {
   assert.throws(()=>origin({place:'bad'}));
   assert.throws(()=>origin({place:'busan',lat:'35',lon:'129'}));
   assert.throws(()=>origin({lat:'0',lon:'0'}));
+  for (const id of ['songdo-campustown-rise-a','bosingak']) {
+    const {x,z}=landmarks.find(row=>row.id===id);
+    assert.deepEqual(origin({place:id}),{x,z,street:true,faceLandmark:true});
+    assert.throws(()=>origin({place:id,lat:'35',lon:'129'}));
+  }
   const cars=Object.keys(await driverReferences()).sort();
   const all=process.argv.includes('--all');
   const capture=process.argv.includes('--capture') ? resolve('out/pc-motion') : null;
   if (capture) mkdirSync(capture,{recursive:true});
   const routes=['campus',...places.map(p=>p.key)];
+  // Explicit identifiers exercise one actual site. Keep --all limited to
+  // the existing inspection route unless a site was requested by name.
+  for (const key of process.argv.slice(2)) if (!key.startsWith('--') && !routes.includes(key)) {
+    assert.ok(landmarks.some(row=>row.id===key),'Unknown browser landmark '+key);
+    routes.push(key);
+  }
   const selected=all?routes:routes.filter(k=>process.argv.slice(2).includes(k));
   if (!selected.length) selected.push('campus');
   const failed=[];

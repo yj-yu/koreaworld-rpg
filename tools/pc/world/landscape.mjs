@@ -7,7 +7,7 @@ import { initTerrainOverview,getTerrainOverview,buildHLODMesh,buildOvMesh,
   fillGridIdx,tCol } from '../../../src/streamer.js';
 import { TERRAIN_TILE_SIZE as side,quadFlip } from '../../../src/chunk-format.js';
 import { windowBuildingSeed,windowUvOffset } from '../../../src/night-windows.js';
-import { encodeMesh } from '../unreal.mjs';
+import { encodeMesh } from '../ue-mesh.mjs';
 import { shoreChannels } from '../surface.mjs';
 import { writeCurrents } from '../current.mjs';
 import { openMap,manifest,validTile } from './terrain.mjs';

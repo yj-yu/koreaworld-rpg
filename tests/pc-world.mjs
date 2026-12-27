@@ -38,3 +38,27 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
   await assert.rejects(build('no-such-builder'),/Missing landmark builder/);
   console.log('[PASS] Atlas source coverage, sea-level heights and on-approach heritage lighting');
 }
+
+// A facade derivative contributes only the missing geometry. Two different
+// window atlases protect against a floor count or size hard-coded per site.
+{
+  const {default:assert}=await import('node:assert/strict');
+  const {readFileSync}=await import('node:fs');
+  const {landmarkDetail}=await import('../tools/pc/world/landmark-art.mjs');
+  const {inspect}=await import('../tools/pc/catalog.mjs');
+  const {readModel}=await import('../tools/pc/gltf.mjs');
+  for (const name of ['songdo-campustown-rise-a','yongho-w']) {
+    const id='models/heroes/'+name;
+    const raw=readFileSync(new URL('../public/'+id+'.glb',import.meta.url));
+    const model=await landmarkDetail(id,raw);
+    const base=await inspect(raw,id),addition=await inspect(model.glb,id);
+    assert.ok(addition.triangles>0 && addition.triangles%6===0);
+    assert.ok(addition.bounds.every((x,i)=>i<3 ? x>=base.bounds[i] : x<=base.bounds[i]));
+    const root=(await readModel(model.glb,id)).getRoot();
+    assert.equal(root.listMeshes().length,1);
+    assert.equal(root.listTextures().length,0);
+    assert.equal(await landmarkDetail(id,model.glb),undefined);
+    assert.equal(await landmarkDetail(id+'-unrelated',raw),undefined);
+  }
+  console.log('[PASS] Original window grids, one extra mesh and no duplicated texture or placement');
+}

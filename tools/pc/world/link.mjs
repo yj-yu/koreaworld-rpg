@@ -357,13 +357,13 @@ export function connect(page, folder, queue, budget, records,model,art=budget) {
 }
 
 export async function run(args=process.argv.slice(2)) {
-  const { values: { pack, built, editor, client, radius, web, slot, exchange, profile:quality, graphics, model } } = parseArgs({ args,options: { pack: { type:'string' },
-    model:{type:'string'},
+  const { values: { pack, built, editor, client, radius, web, slot, exchange, profile:quality, graphics, base, model } } = parseArgs({ args,options: { pack: { type:'string' },
+    model:{type:'string'},base:{type:'boolean'},
     profile:{ type:'string' },graphics:{type:'string'},web:{type:'boolean'},built:{type:'boolean'},slot:{type:'string'},exchange:{type:'string'},
     client:{type:'string'},
     editor: { type:'string' }, radius: { type:'string', default:'1' } } });
   if (web && (quality!==undefined || model!==undefined)) throw Error('The browser uses its original settings');
-  const target=unrealClient({editor,client,web,graphics});
+  const target=unrealClient({editor,client,web,graphics,base});
   const {simulation:budget,art,view}=linkBudgets(target,web?'shared':quality);
   if (pack!==undefined && slot!==undefined) throw Error('Slots require the local build');
   if (!/^\d{1,4}$/.test(radius) || +radius > 1000) throw Error('Use a radius in kilometres within the atlas');

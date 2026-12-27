@@ -1,7 +1,7 @@
 // Fixed, little-endian rendering records for a local, opt-in second view.
 // No script, file path, saved data, user identifier or message can be sent.
 import { Quaternion, Vector3 } from 'three';
-import { toUE } from '../unreal.mjs';
+import { toUE } from '../ue-mesh.mjs';
 import { renameSync, writeFileSync } from 'node:fs';
 
 const modes = ['walk', 'drive', 'fly'];

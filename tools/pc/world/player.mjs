@@ -19,6 +19,7 @@ import { openPhysics } from './physics.mjs';
 import { driverReferences } from './models.mjs';
 import { regionQueue } from './link.mjs';
 import { places } from './visits.mjs';
+import { landmarks } from './landmarks.mjs';
 import { locate } from './terrain.mjs';
 import { launchUnreal,unrealClient,viewBudget } from './unreal-client.mjs';
 
@@ -30,14 +31,18 @@ export function origin({place,lat,lon}) {
   }
   // The fixed release smoke coordinate is independent of saved games.
   if (!place || place==='campus') return {x:-2213.1,z:9467.5};
-  const site=places.find(p=>p.key===place)?.site;
+  const preset=places.find(p=>p.key===place);
+  if (preset) return {x:preset.site.x,z:preset.site.z,street:true};
+  // Keep the province aliases. A browser landmark ID goes straight to
+  // the existing street spawn, without a second list of coordinates.
+  const site=landmarks.find(row=>row.id===place);
   if (!site) throw Error('Unknown place');
-  return {x:site.x,z:site.z,street:true};
+  return {x:site.x,z:site.z,street:true,faceLandmark:true};
 }
 
 export async function drive(argv=process.argv.slice(2)) {
   const { values }=parseArgs({ args:argv,options:{
-    editor:{type:'string'}, client:{type:'string'}, radius:{type:'string',default:'1'}, list:{type:'boolean'},
+    editor:{type:'string'}, client:{type:'string'}, radius:{type:'string',default:'1'}, list:{type:'boolean'},base:{type:'boolean'},
     vehicle:{type:'string',default:'sedan_c'}, weather:{type:'string',default:'clear'},
     place:{type:'string'}, lat:{type:'string'}, lon:{type:'string'}, at:{type:'string'},
     model:{type:'string'},profile:{type:'string'},graphics:{type:'string'},portrait:{type:'string'},look:{type:'string'},empty:{type:'boolean'},slot:{type:'string'},exchange:{type:'string'}
@@ -46,6 +51,7 @@ export async function drive(argv=process.argv.slice(2)) {
   const refs=await driverReferences();
   if (values.list) {
     console.log('장소 / Places', ['campus',...places.map(p=>p.key)].join(' '));
+    console.log('웹 랜드마크 ID도 사용 가능 / Also accepts browser landmark IDs',landmarks.length);
     console.log('차량 / Vehicles',Object.keys(refs).join(' '));
     return;
   }

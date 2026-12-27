@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 import { locate, validTile } from './terrain.mjs';
-import { encodeMesh } from '../unreal.mjs';
+import { encodeMesh } from '../ue-mesh.mjs';
 import { writeCurrents } from '../current.mjs';
 import { publish } from './protocol.mjs';
 import { toEditor } from '../layout.mjs';
