@@ -38,8 +38,8 @@ for(const [north,rear,missing,anchor] of [[35.1,35.9,0,34.064],[35.2,36.1,0,34.2
 
 await checkCivic({
   id:'jeonju-nps',x:8270,z:191853,ry:-.4743,h:47.18,dem:34.07,entry:[8.2,-17.63],
-  fallback:40.164,hidden:[14],clearance:17.6,pathClearance:18,
-  clearWalk:[[6.72,-16.43],[9.68,-16.43],[23.54,31],[31.01,64]],
+  fallback:40.164,hidden:[14],clearance:15.15,pathClearance:18,
+  clearWalk:[[6.72,-16.43],[9.68,-16.43],[23.54,31],[31.01,64],[26.02,2.24]],
   check({wall,floor,roof,walk}){
     // Three parallel lines bend towards the east wing, preserving
     // the field between the two halls.
@@ -101,10 +101,32 @@ await checkCivic({
     walk(turn,(_,v)=>v< -9.11?.96:v>7.49?7.92:1.134+.174*Math.floor((v+9.11)/.415));
     walk([[24.16,9.05],[33.05,9.05],[46.82,6.39],[48.26,9.48],
       [51.51,24.55],[56.83,48.32]],()=>7.92);
+    // The lower entrance sits between the columns beneath
+    // the upper flight. Neither of the railings reaches the ground.
+    for(const u of [23.01,24.16,25.31]){
+      wall(u,2.24,.48,false);
+      wall(u,2.24,1.13,false);
+      wall(u,1.23,5.07,true);
+    }
+    const side=.96-.091*(2.24+4.91);
+    for(const v of [1.94,2.24,2.54]){
+      const y=.96-.091*(v+4.91);
+      const flight=Array.from({length:6},(_,i)=>[22.94+.392*(i+.5),v,side-.119-i*.1574]);
+      walk([[18.93,v,y],[22.54,v,y],[22.83,v,y],
+        ...flight,[25.64,v,side-.906],[26.02,v,side-.906]]);
+    }
+    wall(26.54,2.24,.93,true);
+    wall(24.12,3,.41,true);
+    wall(24.16,4.31,-.48,true);
     wall(23.01,1.23,6.24,true);
     wall(24.16,1.23,6.24,false);
     wall(49.01,6.64,8.71,false);
-    for(let i=0;i<40;i+=3)roof?.(...climb[i],1.134+i*.174,.029);
+    // From the preceding tread the next riser must clear a shin. Allow
+    // 2 cm for rounding. This also catches a solid spanning too many steps.
+    for(const [i,[u,v]] of climb.entries()){
+      wall(u,v,.96+i*.174+.48,false);
+      if(i%3===0)roof?.(u,v,1.134+i*.174,.029);
+    }
     roof?.(24.16,9.66,7.92,.06);
     roof?.(51.51,24.55,7.95,.08);
     wall(4.02,-16.42,1.81,true);
@@ -114,7 +136,12 @@ await checkCivic({
     wall(11,-16.67,11,false);
     wall(-48,48,9.62,true);
     wall(45.73,26,5.79,true);
+    // The final tree along the eastern wall is the closest planter to
+    // the avenue. The low edge of the pool reaches the lawn in two tiers.
+    wall(61.82,34.82,1.03,true);
     wall(8.2,40,1.06,false);
+    wall(45,63.25,-3.86,true);
+    wall(45,63.25,-3.44,false);
     floor?.(8.2,-13,.96);
     roof?.(-32.1,-40.14,47.14,.11);
     roof?.(-47,60,14.1,.12);

@@ -80,7 +80,7 @@ function slotRun(x0,x1,v,row,run){
     const l=m-(d-x)*w,r=m+(d-x)*w;
     const h=s==='v'?3.14:s==='x'?1.88:1.31;
     const low=y+2.09-h/2,high=low+h;
-    const hue=(k+row)%5===0?0x555e67:(row+k)%7===1?0x49525b:iron;
+    const hue=(k+row)%5===0?0x616c75:(row+k)%7===1?0x535e69:0x5b656e;
     face(front(x,l,y,y+4.16,rim),hue);
     face(front(r,d,y,y+4.16,rim),hue);
     face(front(l,r,y,low,rim),hue);
@@ -114,7 +114,7 @@ for(let i=0;i<7;i++){
   box(36.04,47.12,y+.86,y+1.15,-15.31,-14.68,i%2?leaf:moss);
   for(const u of [38.44,41.55,44.66])box(u-.046,u+.046,y+.33,y+4.16,-15.6,-15.47,white);
   for(const h of [y+.46,y+1.29])box(35.7,47.46,h,h+.07,-14.48,-14.32,silver);
-  if(i%3!==1)lit(front(35.91,47.18,y+.33,y+.4,-14.34),'warm');
+  if(i%3!==1)lit(front(35.91,47.18,y+.17,y+.291,-14.34),'warm');
 }
 cap(loggia,eaves,eaves+.48,white);
 
@@ -149,6 +149,9 @@ function sail(a,d,l,r){
 }
 for(let i=0;i<24;i++){
   const a=-32.4+i*3.4,d=-32.4+(i+1)*3.4;
+  // Small lights recessed in the lower lip show the upward sweep at night.
+  const L=lift(a),R=lift(d);
+  lit([[a,L-.36,-14.009],[d,R-.36,-14.009],[d,R-.247,-14.009],[a,L-.247,-14.009]],'sky');
   sail(a,d,-43.34,-29.72);
   if(i<8||i===23)sail(a,d,-29.72,-14.03);
   else{
@@ -220,7 +223,17 @@ for(let i=0;i<9;i++){
   const a=mix(p,q,.26),d=mix(p,q,.675);
   const P=[a,d,[d[0]+.39,d[1]+1.58],[a[0]+.39,a[1]+1.58]];
   const h=lowEast+.19+(.52-Math.abs(i-4)*.12);
+  // Wide wooden seats across the roof garden. Each row follows the
+  // bend of the walls. Only the leading edge carries a recessed light.
   prism(b,P,lowEast,h,i%2?0xb99170:0xa8805d);
+  for(let j=1;j<7;j++){
+    const t=j/7;
+    const seam=[mix(a,P[3],t),mix(d,P[2],t),mix(d,P[2],t+.012),mix(a,P[3],t+.012)];
+    flat(b,seam,h+.012,0x73523b);
+  }
+  const [l,r]=[.07,.93].map(t=>mix(P[3],P[2],t));
+  lit([xyz(l,h-.087),xyz(r,h-.087),xyz(r,h-.046),xyz(l,h-.046)]
+    .map(([x,y,z])=>[x,y,z+.014]),'warm');
   coll.push({pts:P,low:lowEast,h});
 }
 const strip=[[48.98,8.98],[52.4,24.42],[57.94,48.15],[55.74,48.61],[50.35,24.88],[46.99,9.38]];
@@ -421,9 +434,11 @@ for(let i=0;i<count;i++){
   box(left,right,y-.63,y,z,z+going,cream);
   flat(b,rect(left+.06,right-.06,z+.018,z+.094),y+.012,steel);
   if(i%5===0)lit([[23.47,y-.129,z-.01],[23.47,y-.07,z-.01],[24.83,y-.07,z-.01],[24.83,y-.129,z-.01]],'warm');
-  if(i%4===0){
-    const low=i<12?skirt:y-.64,top=y+rise*3-.37;
-    coll.push({pts:rect(left,right,z,z+going*4),low,h:top});
+  // A walker on the previous tread can touch the next solid .35 m
+  // ahead. Keep its top below the .50 m shin probe, even at full stride.
+  if(i%2===0){
+    const low=i<12?skirt:y-.63;
+    coll.push({pts:rect(left,right,z,z+going*2),low,h:y});
   }
 }
 for(const u of [left+.076,right-.076]){
@@ -433,8 +448,12 @@ for(const u of [left+.076,right-.076]){
   }
   for(const h of [.51,.86,1.22])
     beam([u,.96+h,start],[u,greenY+h,end],.047,silver);
-  const side=rect(u-.057,u+.057,start,end);
-  coll.push({pts:side,h:greenY+1.22});
+  // A full-height wall along the rail would close off the passage
+  // beneath the stair. Follow the supports in short sections instead.
+  for(let i=0;i<count;i+=4){
+    const z=start+i*going,y=.96+i*rise;
+    coll.push({pts:rect(u-.057,u+.057,z,z+4*going),low:y-.23,h:y+4*rise+1.22});
+  }
 }
 for(const [z,y] of [[-6.18,1.62],[-.95,3.66],[4.31,5.94],[8.97,7.85]]){
   box(23.97,24.38,skirt,y,z-.37,z+.37,hard);
@@ -444,6 +463,50 @@ for(const [a,d,h] of [[21.69,25.39,-14.41],[22.94,24.94,10.48]]){
   const y=h<0?.96:greenY;
   box(a,d,y,y+1.03,h-.067,h+.067,cream);
   coll.push({pts:rect(a,d,h-.067,h+.067),low:y,h:y+1.03});
+}
+
+// A short flight under the high stair links the sloped approach to
+// the glass hall. Its lower door, paving and lamps are interpretations.
+// Fit the first landing to both the diagonal edge and the crossfall.
+{
+  const a=1.42,d=3.06,westEdge=v=>21.62+.88*(v+4.91)/8.03;
+  const height=v=>.96-.091*(v+4.91),start=22.94,run=.392;
+  const left=[[westEdge(a),a],[start,a],[start,d],[westEdge(d),d]];
+  const grade=(_,v)=>height(v);
+  const [sx,sz]=toWorld(0,-.091,ry);
+  prism(b,left,skirt,grade,hard);
+  face(left.slice().reverse().map(([u,v])=>[u,height(v),v]),pale);
+  plat.push({pts:projected(left),slope:[height(0),sz,0,sx]});
+  // Allow for the .15 m crossfall of the sloped landing. The first
+  // riser stays under .20 m across the full width, even at its high end.
+  const head=height(2.24),first=.119,rise=.1574,drop=first+5*rise,threshold=head-drop;
+  for(let i=0;i<6;i++){
+    const u=start+i*run,y=head-first-i*rise;
+    landing(rect(u,u+run,a,d),y,i%2?cream:light);
+    flat(b,rect(u+run-.092,u+run-.024,a+.01,d-.01),y+.016,slate);
+  }
+  const end=start+6*run;
+  const landingEdge=rect(end,26.54,a,d);
+  landing(landingEdge,threshold,pale);
+  for(const v of [a+.06,d-.06]){
+    const y=head+1.02;
+    beam([start-.28,y,v],[start,y,v],.041,steel);
+    beam([start,y,v],[end,y-drop,v],.043,silver);
+    beam([end,y-drop,v],[end+.22,y-drop,v],.041,steel);
+    for(const [u,h] of [[start-.28,y],[end+.22,y-drop]])beam([u,h-1.11,v],[u,h,v],.043,steel);
+    coll.push({pts:rect(start-.32,end+.27,v-.053,v+.053),h:y+.04});
+  }
+  // The concrete reveals meet the skewed wall, without projecting
+  // into the clear path of the automatic door.
+  const edge=v=>24.38+6.74*(13.91-v)/31.55;
+  const door=[[26.54,a],[edge(a),a],[edge(d),d],[26.54,d]];
+  cap(door,skirt,threshold+3.28,slate);
+  coll.push({pts:door,h:threshold+3.28});
+  const pane=(l,r,y,h,x)=>[[x,y,l],[x,y,r],[x,h,r],[x,h,l]];
+  for(const v of [a+.094,2.27])lit(pane(v,v+.72,threshold+.06,threshold+2.58,26.515),'lobby');
+  lit(pane(a+.094,d-.094,threshold+2.67,threshold+2.96,26.51),'frost');
+  for(const v of [2.16,2.32])beam([26.46,threshold+.86,v],[26.46,threshold+1.64,v],.021,silver);
+  lit(pane(a+.36,d-.36,threshold+3.03,threshold+3.12,26.513),'warm');
 }
 
 // Sitting terraces on the eastern roof. A stone route from the stair
@@ -575,6 +638,81 @@ const longHall=wallFrame(west[0],west[1]);
     if(i%5!==1)lit([at(u+1.69,y,.51),at(u,y,.51),at(u,y+.073,.51),at(u+1.69,y+.073,.51)],'warm');
     beam(at(u,.91,.31),at(u,1.56,.54),.044,steel);
   }
+}
+
+// Low planted plinths take up the change of level under the western hall.
+// Keep a break at the end of the path across the lawn. The narrow ribs
+// run all the way to the soffit with a row of amber lights below.
+function planting(P,y,colour=0x656b42){
+  prism(b,P,skirt,y,0x716e62,{roofHex:colour});
+  flat(b,P,y+.014,stone,{holes:[inset(P,-.14)]});
+  coll.push({pts:P,h:y+.014});
+}
+function tuft([x,z],y,scale,seed){
+  addBlob(b,{x,z,y:y+.31*scale,rx:.73*scale,ry:.56*scale,rz:.68*scale,
+    hex:[0x728047,0x526039,0x837e4d,0x4c6647,0x9d663d][seed%5],seed,sub:0});
+}
+{
+  const {at}=longHall;
+  const wallPt=(u,v)=>at(u,0,v).filter((_,i)=>i!==1);
+  for(const [j,[a,d,y]] of [
+    [6.9,13.7,-.93],[13.74,20.54,-1.48],[20.58,27.38,-2.08],
+    [27.42,34.22,-2.64],[34.26,41.06,-3.25],[41.1,47.9,-3.94],[47.94,54.74,-4.71],
+    [65.2,72,-5.95],[72.04,78.84,-6.09],[78.88,84.94,-5.76],
+  ].entries()){
+    const P=[wallPt(a,.15),wallPt(a,1.85),wallPt(d,1.85),wallPt(d,.15)];
+    planting(P,y);
+    for(let k=0;k<5;k++){
+      const u=a+(d-a)*(.1+k*.2);
+      tuft(wallPt(u,1.04+(k%2)*.21),y,.76+.17*((j+k)%3),17*j+k);
+    }
+    const ledge=h=>[at(d,h,.061),at(a,h,.061),at(a,h+.07,.061),at(d,h+.07,.061)];
+    face(ledge(y+1.23),steel);
+    if(j%2===1)lit(ledge(y+.71),'warm');
+  }
+  for(const y of [-6.45,-5.58,-4.72]){
+    face([at(85.21,y,.012),at(46,y,.012),at(46,y+.041,.012),at(85.21,y+.041,.012)],slate);
+  }
+}
+
+// The retaining wall below the reflecting pool was over two metres high
+// from the lawn. Break it into two planted shelves and a lit stone edge.
+{
+  const ledge=(t,k)=>[40.34+16.51*t+1.89*k,63.42-4.156*t+7.47*k];
+  for(const [j,[a,d,l,r,y,n]] of [
+    [.004,.923,0,.225,-3.56,12],[.047,.676,.225,.445,-4.32,8],
+  ].entries()){
+    planting([ledge(a,l),ledge(d,l),ledge(d,r),ledge(a,r)],y);
+    for(let i=0;i<n;i++){
+      const s=a+(i+.5)*(d-a)/n;
+      tuft(ledge(s,(l+r)/2),y,.86+.16*((i+2*j)%3),i+21*j);
+    }
+  }
+  for(let i=0;i<7;i++){
+    const t=.033+i*.132,a=ledge(t,.226),d=ledge(t+.082,.226);
+    lit([xyz(a,-3.74),xyz(d,-3.74),xyz(d,-3.68),xyz(a,-3.68)],'warm');
+  }
+  const edge=wallFrame(pond[2],pond[3]);
+  for(let i=0;i<=14;i++){
+    const u=i*edge.L/14;
+    beam(edge.at(u,-3.62,.012),edge.at(u,-2.97,.012),.018,cream);
+  }
+  for(const [a,d]of [[pond[0],pond[3]],[pond[2],pond[1]]]){
+    for(let i=0;i<=7;i++){
+      const [x,z]=mix(a,d,i/7);
+      beam([x,-6.92,z],[x,-2.903,z],.021,stone);
+    }
+  }
+}
+for(const [i,[x,z,y,k]] of [
+  [16.8,35,-2.09,.92],[18.8,43,-2.96,.79],[20.6,50,-3.62,.96],
+  [39.02,66,-4.94,.78],[51.44,65.7,-3.72,.81],
+  [56.97,8.04,.27,.89],[58.74,17.72,-.14,1.1],[60.98,27.38,-.49,.84],[61.82,34.82,-.63,.83],
+].entries()){
+  const P=ellipse(x,z,1.67,1.67,12);
+  planting(P,y,grass);
+  coll.push({pts:ellipse(x,z,.39*k,.39*k,8),h:y+3.26*k});
+  addZelkovaTree(b,{x,z,y,scale:k,seed:860+i,detail:'low'});
 }
 // The 2 km overview slopes up to the south east. In both DEMs the
 // entrance stands above the lawn. Shape only the inside of this parcel
