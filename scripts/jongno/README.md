@@ -22,6 +22,7 @@ An area may cost at most 2 draws, 20,000 triangles and 2 MB.
 ```sh
 node scripts/snu-station/build.mjs --list X0 X1 Z0 Z1 [min height]                 # buildings of a box
 node scripts/jongno/build.mjs                                                      # walls -> building-colors.json
+node scripts/jongno/heights.mjs                                                    # buildings that stand too low -> city tiles
 npx vite --port 5199 --host 127.0.0.1 &
 DISTRICT=2 node scripts/snu-station/walls.mjs walls.json                           # all shop walls with their signs. Do not commit it
 node scripts/snu-station/fronts.mjs --draft jongno-AREA walls.json                 # first draft from the names, then set by hand
