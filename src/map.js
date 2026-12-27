@@ -269,7 +269,7 @@ export function makeMap(manifest, streamer = null, cfg) {
         sets: [{ roads: manifest.mapRoads || [], ow: manifest.mapOW }, ...linkSets, { roads: krRoads, reach: 600 }] };
       return net;
     },
-    dest: null, clearDest() { api.dest = null; },
+    aim: null, dest: null, clearDest() { api.dest = null; },
     searchPlaces(q) {
       // 지도를 닫기 전에 목적지 선택을 검색창으로 넘긴다.
       const resolve = pickRes;

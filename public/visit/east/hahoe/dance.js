@@ -5,17 +5,17 @@ import { CAST, WHO } from './masks.js';
 import { BAR, sceneAt } from './plan.js';
 
 const { sin, cos, PI, abs, max, min } = Math, TAU = 2 * PI, SEATS = [['gong', -5.0, -1.2], ['drum', -5.2, .6], ['jing', -4.7, 2.3]];
-const smooth = x => { const t = max(0, min(1, x)); return t * t * (3 - 2 * t); }, hump = x => (x > 0 && x < 1 ? sin(x * PI) : 0);
+export const smooth = x => { const t = max(0, min(1, x)); return t * t * (3 - 2 * t); }, hump = x => (x > 0 && x < 1 ? sin(x * PI) : 0);
 export const createCast = () => CAST.map(id => ({ id, on: false, x: 0, y: 0, z: 0, yaw: 0, lean: 0, tilt: 0, dip: 0, nod: [0, 0, 0], arms: [[0, 0], [0, 0]], legs: [0, 0] }));
 
-function at(p, x, z, yaw, y = 0) { p.on = true; p.x = x; p.z = z; p.y = y; p.yaw = yaw; p.lean = p.tilt = 0; p.nod[0] = p.nod[1] = p.nod[2] = 0; }
+export function at(p, x, z, yaw, y = 0) { p.on = true; p.x = x; p.z = z; p.y = y; p.yaw = yaw; p.lean = p.tilt = 0; p.nod[0] = p.nod[1] = p.nod[2] = 0; }
 /** the common step: big 0 to 1 how high the arms go, lag in bars */
-function step(p, k, big = .7, lag = 0) {
+export function step(p, k, big = .7, lag = 0) {
   const q = k + lag, beat = q * 3 * PI, rise = (1 - cos(q * TAU)) / 2; p.dip = .03 + .06 * abs(sin(beat)) * (.5 + big / 2); p.tilt = .07 * sin(q * PI);
   p.arms[0][0] = -.25 - .3 * rise; p.arms[1][0] = -.25 - .3 * (1 - rise); p.arms[0][1] = .35 + big * (.9 + .75 * sin(q * PI)); p.arms[1][1] = -.35 - big * (.9 - .75 * sin(q * PI)); p.legs[0] = .32 * sin(beat / 1.5); p.legs[1] = -.32 * sin(beat / 1.5); p.nod[2] = .09 * sin(q * TAU); p.nod[0] = -.05 + .06 * sin(beat);
 }
-function stand(p, k) { p.dip = 0; p.arms[0][0] = p.arms[1][0] = -.12; p.arms[0][1] = .1; p.arms[1][1] = -.1; p.legs[0] = p.legs[1] = 0; p.nod[1] = .25 * sin(k * 1.1 + p.x); }
-const round = (p, a, r, way = 1) => at(p, sin(a) * r, cos(a) * r, a + way * PI / 2);          // walks round the ring, looks ahead
+export function stand(p, k) { p.dip = 0; p.arms[0][0] = p.arms[1][0] = -.12; p.arms[0][1] = .1; p.arms[1][1] = -.1; p.legs[0] = p.legs[1] = 0; p.nod[1] = .25 * sin(k * 1.1 + p.x); }
+export const round = (p, a, r, way = 1) => at(p, sin(a) * r, cos(a) * r, a + way * PI / 2);          // walks round the ring, looks ahead
 
 const SCENE = {
   mudong(c, t, k) { const m = c[WHO.bearer], g = c[WHO.gaksi]; round(m, t * .24, 3.7); step(m, k, .1); m.arms[0][0] = m.arms[1][0] = -2.4; m.arms[0][1] = .25; m.arms[1][1] = -.25; at(g, m.x, m.z, m.yaw, 1.42); step(g, k, 1); g.y -= m.dip; g.dip = 0; g.legs[0] = g.legs[1] = -.1; },

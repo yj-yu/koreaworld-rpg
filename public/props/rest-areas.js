@@ -136,7 +136,7 @@ export function make(L) {
   }
   const MAX = 12000;
   const create = (o, data) => {
-    let inner = null, dead = false, loading = !data;
+    let inner = null, dead = false, loading = !data, survey = null;
     // [BLDG-B] lots of the placed rest areas for the traffic (public/traffic-ext/rest-stops.js), handed over like the stops (scene.userData.xs)
     const lots = new Map();
     if (o.scene) { o.scene.userData.restLots = lots; }
@@ -146,7 +146,13 @@ export function make(L) {
       const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QT = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), NV = new THREE.Vector3(), V = new THREE.Vector3(), SC = new THREE.Vector3(), C = new THREE.Color();
       inner = createStreetProps({
         ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [600, 360], move: 60, target: 'coll', col: true,
-        compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, cover: o.coverAt, chunks, lots }) : []; },
+        // 정밀도로지도에 있는 휴게소, 졸음쉼터(rest-survey/)는 실측 윤곽과 길로 그리고, 같은 자리(id)의 추정 배치는 뺀다. 자료를 못 받으면 추정 배치 그대로
+        compute: function* (ctx) {
+          if (!isKr(o, ctx)) return [];
+          const bld = (x, z) => ctx.bAt(x, z).some(q => isBldg(q) && pip(x, z, q.pts)), sv = survey && (yield* survey.chunk({ ...ctx, ok: (x, z) => !bld(x, z) && o.coverAt?.(x, z) !== 3 }));
+          const k = ctx.tx + ',' + ctx.tz, own = sv && chunks.has(k) ? new Map([[k, chunks.get(k).filter(s => !sv.ids.has(s.id) && !s.survey)]]) : chunks, est = yield* placeSteps({ ...ctx, cover: o.coverAt, chunks: own, lots });
+          return sv ? est.concat(sv.items) : est;
+        },
         // g = 세계 x, z 방향 기울기: 지반 법선으로 눕힘
         write: (it, i, m) => {
           Q.setFromAxisAngle(UP, it.yaw);
@@ -158,10 +164,10 @@ export function make(L) {
       inner.sites = sites;
     };
     if (data) build(data);
-    else fetch(new URL('./rest-areas.json', import.meta.url).href).then(r => (r.ok ? r.json() : null)).then(j => j && build(j)).catch(() => {}).finally(() => { loading = false; });
+    else Promise.all([fetch(new URL('./rest-areas.json', import.meta.url).href).then(r => (r.ok ? r.json() : null)), import('./rest-survey/index.js').catch(() => null)]).then(([j, m]) => { if (m && j && !dead) survey = m.createRestSurvey({ THREE, scene: o.scene, heightAt: o.heightAt, lots }); if (j) build(j); }).catch(() => {}).finally(() => { loading = false; });
     return {
       get items() { return inner?.items || []; }, get busy() { return loading || !!inner?.busy; }, get mesh() { return inner?.mesh; }, get sites() { return inner?.sites || []; },
-      update(t, p) { inner?.update(t, p); }, dispose() { dead = true; inner?.dispose(); },
+      update(t, p) { inner?.update(t, p); survey?.update(p); }, dispose() { dead = true; inner?.dispose(); survey?.dispose(); },
     };
   };
   return { sitesOf, byChunk, placeSteps, place: o => run(placeSteps(o)), create };

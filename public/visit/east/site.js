@@ -13,7 +13,7 @@ export function createSite(K, site) {
   let job = null, T = null, phase = '', tick = 0, lastH = null, lastT = 0, lamp = null, dead = false, faulty = false;
   const S = {
     // slow: true in one frame every half second, for whatever need not be asked each time
-    K, THREE, G, on: false, slow: true, R: null, busy: null, t: 0, far: 1e9, day: null, wet: false, wind: false, night, crowd: null, extra: [],
+    K, THREE, G, on: false, slow: true, R: null, busy: null, ride: null, t: 0, far: 1e9, day: null, wet: false, wind: false, night, crowd: null, extra: [],
     /** hours of the clock that pass in a real second: 1/90 when one plays alone, 1/3600 together with others */
     rate: 1 / 90,
     get P() { return G().st.pos; },
@@ -56,7 +56,7 @@ export function createSite(K, site) {
     return st.collider.warmAt?.(ax, az, 3) !== false && (site.ready?.(S) ?? true);
   };
   function takeDown() {
-    if (!S.on && !job) return; site.leave?.(S); for (const k of [...people.keys()]) S.dismiss(k);
+    if (!S.on && !job) return; S.ride?.stop(); site.leave?.(S); for (const k of [...people.keys()]) S.dismiss(k);
     const ex = G().streamer?.collider?.extra; if (ex) for (const w of solids) { const i = ex.indexOf(w); if (i >= 0) ex.splice(i, 1); }
     solids.length = 0; for (const o of S.extra) K.drop(o); S.extra.length = 0; if (S.R) { K.drop(S.R.mesh); S.R.free(); S.R = null; }
     S.on = false; S.busy = null; S.crowd = null; job = T = null;
@@ -67,13 +67,13 @@ export function createSite(K, site) {
     if (lastH === null) { lastH = h; lastT = S.t; }
     const w = G().weather, m = w?.mode; S.wet = m === 'rain' || m === 'snow' || m === 'storm'; S.wind = m === 'storm';
     lamp ||= K.scene.getObjectByName('streetlight-pools')?.material?.uniforms?.uGlow || null; if (lamp) night.value = lamp.value;
-    if (S.on && !S.busy && site.phase && site.phase(S) !== phase) takeDown();
+    if (S.on && !S.busy && !S.ride && site.phase && site.phase(S) !== phase) takeDown();
     if (!S.on && !job && !faulty && S.far < site.seen && loaded()) { T = shapes(THREE); phase = site.phase?.(S) ?? ''; job = site.build(S, T); }
     if (S.far > site.seen * 1.2) takeDown();
   }
   return Object.assign(S, {
     near(x, z, out) {
-      if (!S.on || !K.onFoot()) return;
+      if (!S.on || !(K.onFoot() || S.ride)) return;
       nearby.length = 0; site.offers(S, (px, pz, r, icon, label, run, slots) => { const d = Math.hypot(px - x, pz - z); if (d < r) nearby.push({ kind: 'visit', x: px, z: pz, d, r, low: -2, icon, label: K.L(label, slots), run }); });
       out.push(...nearby);
     },

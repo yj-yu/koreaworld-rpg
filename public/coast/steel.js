@@ -2,6 +2,9 @@
 // linear vertex colours and no atlas. u,v is the forward direction.
 export const at = ({ x, z, u, v }, s, w) => [x + s * u - w * v, z + s * v + w * u];
 
+// Faces in block coordinates. Omitting buried faces never changes the collision prism.
+export const hidden = { left: 1, right: 2, start: 4, end: 8, bottom: 16, top: 32 };
+
 export function model(THREE, x, z) {
   const positions = [], normals = [], colors = [], indices = [], solids = [];
   const palette = new Map();
@@ -54,13 +57,16 @@ export function model(THREE, x, z) {
     return part;
   }
   // Two lateral intervals allow both straight piers and their flaring branches.
-  function block(f, s, t, l, r, low, high, color, collide = false, L = l, R = r, open = false) {
+  function block(f, s, t, l, r, low, high, color, collide = false, L = l, R = r, open = false, omit = 0) {
     const p = (a, b, y) => [f.x + a * f.u - b * f.v, y, f.z + a * f.v + b * f.u];
     const a = p(s, l, low), b = p(t, l, low), c = p(t, r, low), d = p(s, r, low);
     const A = p(s, L, high), B = p(t, L, high), C = p(t, R, high), D = p(s, R, high);
-    face(a, A, B, b, color); face(d, c, C, D, color);
-    face(a, d, D, A, color); face(b, B, C, c, color);
-    if (!open) { face(a, b, c, d, color); face(A, D, C, B, color); }
+    if (!(omit & hidden.left)) face(a, A, B, b, color);
+    if (!(omit & hidden.right)) face(d, c, C, D, color);
+    if (!(omit & hidden.start)) face(a, d, D, A, color);
+    if (!(omit & hidden.end)) face(b, B, C, c, color);
+    if (!open && !(omit & hidden.bottom)) face(a, b, c, d, color);
+    if (!open && !(omit & hidden.top)) face(A, D, C, B, color);
     if (collide) solid([at(f, s, l), at(f, t, l), at(f, t, r), at(f, s, r)], low, high);
   }
   return { face, block, solid, finish };

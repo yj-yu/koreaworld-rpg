@@ -66,8 +66,6 @@ export async function checkServices(page,probe) {
   const result=page.locator('#map-chips button').filter({hasText:'서울역'}).first();
   await result.click({timeout:30000});
   await show('#map-place #mp-taxi');
-  await press('#map-place #mp-clear');
-  await show('#bigmap .map-tip');
   await press('#bigmap .map-x');
   await close('#bigmap[open]');
   console.log('Places, Seoul Station search and return to map');
