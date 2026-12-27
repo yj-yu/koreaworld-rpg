@@ -146,7 +146,11 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, ['./north-arm-poses.js', './north-moorings.js']);
   } else if (f === 'public/app-ext/north-jeungak-market.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-jeungak-stalls.js', './north-jeungak-vendors.js', './north-moorings.js']);
-  } else if (f === 'public/app-ext/north-jeungak-vendors.js' || f === 'public/app-ext/north-jeungak-cart.js') {
+  } else if (f === 'public/app-ext/north-jeungak-cart.js') {
+    assert.deepEqual(imps, ['./north-ox.js', './north-arm-poses.js', './north-moorings.js']);
+  } else if (f === 'public/app-ext/north-migok-cart.js') {
+    assert.deepEqual(imps, ['./north-ox.js', './north-migok.js', './north-arm-poses.js', './north-janggi-coats.js', './north-moorings.js']);
+  } else if (f === 'public/app-ext/north-jeungak-vendors.js' || f === 'public/app-ext/north-ox.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-arm-poses.js', './north-moorings.js']);
   } else if (f === 'public/app-ext/north-arm-poses.js') {
     assert.deepEqual(imps, []);

@@ -19,7 +19,7 @@ import { roadDepth } from '../src/surface-highlights.js';
 import { createScenery as harvestTeam } from '../public/app-ext/north-migok-harvest.js';
 import { plotHeight } from '../public/app-ext/north-display-kit.js';
 import { createScenery as cutRows } from '../public/app-ext/north-migok-rows.js';
-import { createScenery as rice, vegetableBed } from '../public/app-ext/north-migok.js';
+import { createScenery as rice, vegetableBed, farmShoulder } from '../public/app-ext/north-migok.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-gardens.js';
 import { createScenery as yard } from '../public/app-ext/north-yard.js';
@@ -38,6 +38,7 @@ import { createScenery as folkDress } from '../public/app-ext/north-sariwon-dres
 import { createScenery as janggi } from '../public/app-ext/north-janggi.js';
 import { createScenery as pondWalk } from '../public/app-ext/north-pond-walk.js';
 import { sampleTri } from '../src/streamer.js';
+import { createScenery as farmCart } from '../public/app-ext/north-migok-cart.js';
 import { createScenery as oxCart } from '../public/app-ext/north-jeungak-cart.js';
 import { createScenery as coveredMarket } from '../public/app-ext/north-jeungak-market.js';
 import { createScenery as saltHarvest } from '../public/app-ext/north-salt-harvest.js';
@@ -523,10 +524,11 @@ try{
     console.log('[PASS] Pyongyang pond,',steps,'steps,',tris,'triangles,',bytes,'bytes');
   }
 
-  // An ox cart on the verge between the market and the southern
-  // approach. Check each split hoof, each wheel and access on all sides.
-  {
-    const make=()=>oxCart({T,scene,sites:[jeungakMarket],collider,terrain:world.north.terrain});
+  // Check the loaded cart at the market and the open cart on the farm
+  // shoulder. Each hoof and each wheel has to rest on the visible ground.
+  for(const [site,create,prefix] of [[jeungakMarket,oxCart,'KP Jeungak'],
+    [migok,farmCart,'KP Migok']]){
+    const make=()=>create({T,scene,sites:[site],collider,terrain:world.north.terrain});
     const old=globalThis.matchMedia,motion={matches:false};
     let view;
     try{
@@ -539,17 +541,45 @@ try{
     }
     const {tris,bytes,getReleased}=measure(scene);
     assert.equal(scene.children.length,2);
-    const cart=scene.getObjectByName('KP Jeungak ox cart');
-    const ox=scene.getObjectByName('KP Jeungak ox at rest');
+    const cart=scene.getObjectByName(prefix+' ox cart');
+    const ox=scene.getObjectByName(prefix+' ox at rest');
     const {x,y,z}=cart.position,c=Math.cos(-cart.rotation.y),s=Math.sin(-cart.rotation.y);
     const pos=cart.geometry.attributes.position;
     const worldAt=(u,v)=>[x+u*c-v*s,z+v*c+u*s];
+    let grade=(a,b)=>heightAt(...worldAt(a,b));
+    if(site===migok){
+      assert.equal(collider.extra.length,base);
+      assert.ok(!cart.visible&&!ox.visible);
+      const {x,z,angle}=migok,phi=angle*Math.PI/180;
+      const co=Math.cos(phi),si=Math.sin(phi);
+      const tx=Math.floor(x/1000),tz=Math.floor(z/1000);
+      const at=plotHeight(tx,tz,await world.north.terrain(tx,tz));
+      const level=(u,v)=>at(x+u*co-v*si,z+u*si+v*co);
+      const u=(cart.position.x-x)*co+(cart.position.z-z)*si;
+      const v=(cart.position.z-z)*co-(cart.position.x-x)*si;
+      grade=(a,b)=>farmShoulder(level,u-a,v-b);
+      const oldTime=Date.now;
+      try{
+        const g=cart.geometry,total=g.index.count;
+        const show=month=>{
+          Date.now=()=>Date.UTC(2026,month,9);
+          view.watch(12,migok);
+          return {...g.drawRange};
+        };
+        const warm=show(6),cold=show(11);
+        assert.equal(warm.start,0);
+        assert.ok(warm.count<total&&warm.count>cold.start);
+        assert.ok(cold.start>0&&cold.start+cold.count===total);
+        assert.deepEqual(show(4),warm);
+        assert.deepEqual(show(9),cold);
+      }finally{ Date.now=oldTime; }
+    }
     function contact(u,v,r){
       let gap=Infinity;
       for(let j=0;j<pos.count;j++){
         const a=pos.getX(j),b=pos.getZ(j);
         if(Math.abs(u-a)>r||Math.abs(v-b)>r)continue;
-        gap=Math.min(gap,pos.getY(j)+y-heightAt(...worldAt(a,b)));
+        gap=Math.min(gap,pos.getY(j)+y-grade(a,b));
       }
       assert.ok(gap>-.014&&gap<.005);
     }
@@ -604,7 +634,7 @@ try{
     const late=make();late.dispose();await late.ready;
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
-    console.log('[PASS] Jeungak ox cart,',tris,'triangles,',cost,'bytes, hoof and wheel contact');
+    console.log('[PASS]',prefix,'ox cart,',tris,'triangles,',cost,'bytes, hoof and wheel contact');
   }
 
   // From the market road to each of the ten gabled houses. Use the
@@ -3148,6 +3178,13 @@ try{
     await crossing.ready;
     for(let i=0;i<7;i++)assert.ok(!task.next().done);
     crossing.dispose();
+    assert.ok(task.next().done);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const cartView=farmCart({T,scene,collider,terrain:world.north.terrain,sites:[migok]});
+    await cartView.ready;
+    for(let i=0;i<8;i++)assert.ok(!task.next().done);
+    cartView.dispose();
     assert.ok(task.next().done);
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);

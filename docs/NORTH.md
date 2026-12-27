@@ -1087,6 +1087,10 @@ Just beyond the bicycle, look for two open bamboo scoops on the right. On dry da
 
 The cut strip has stumps and loose leaves. Maize stands behind the scoops, with rows of uncut cabbages farther into the field. The blue canister and pail beside the straw leave with the workers.
 
+농로를 따라 조금 더 가면 멍에를 맨 누렁소와 달구지가 나온다. 귀를 움직이고 꼬리를 치는 동안 마부가 고삐를 양손에 나눠 쥐고 있다. 널판 사이로 짚이 남은 짐칸이 보인다. 5월부터 9월까지는 마부가 반소매 차림이다. 날이 추워지면 솜옷에 방한모와 장갑을 착용한다.
+
+A little farther along the lane, a golden ox flicks its ears and swishes its tail. The driver holds the reins in both hands. Straw shows through the boards of the empty cart. The driver wears a short-sleeved shirt from May to September and a padded jacket, gloves and a cap through the colder months.
+
 ### 고산과수종합농장 / Kosan Combined Fruit Farm
 
 **고산과수종합농장**을 찾으면 저수지 남동쪽의 농로가 만나는 곳에 도착한다. 붉은 엔진을 얹은 파란 경운기 뒤에는 녹색 짐칸이 달려 있다. 흰 지주 옆을 지나 나무 사이로 들어가면 키 낮은 가지에 달린 사과를 볼 수 있다. 봄에는 흰 꽃이 피고 여름에는 풋사과가 열린다. 9월부터 단풍이 들 무렵까지 길가에 쌓인 상자에 사과가 담긴다. 겨울에는 빈 상자 너머로 가지와 지지선이 드러난다.

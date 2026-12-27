@@ -416,11 +416,14 @@ function verge(kit,rng){
         const v=z+(leaning()-.5)*.66*f;
         const l=kit.level(x,z)+.214,r=kit.level(u,v)+.214,h=tall*(.781+rng()*.32);
         const m=x-.346*leaning(),q=u+.417*leaning(),lean=(leaning()-.5)*.45;
-        kit.face([m,l-.064,z],[q,r-.048,v],[q+.186,r+h,v+lean],[m+.186,l+h,z+lean],white,art,.741);
+        // Keep a cart bay on the north shoulder. Sample both rows even
+        // in the bay so the rest of the lane keeps the same flowers.
+        const bay=f>0&&x>=25&&x<30;
+        if(!bay)kit.face([m,l-.064,z],[q,r-.048,v],[q+.186,r+h,v+lean],[m+.186,l+h,z+lean],white,art,.741);
         if(i%2===0||art===cosmos){
           const y=kit.level(u,z)+.211;
           const c=u-.255-.671*leaning(),d=c-.711*f,q=z-.126*f,w=z+.991*f;
-          kit.face([c,y-.092,q],[d,y-.092,w],[d+.176,y+h,w-.142],[c+.176,y+h,q-.142],white,art,.78);
+          if(!bay)kit.face([c,y-.092,q],[d,y-.092,w],[d+.176,y+h,w-.142],[c+.176,y+h,q-.142],white,art,.78);
         }
       }
     }
@@ -474,6 +477,21 @@ function lane(kit){
       kit.face(at(a,w,.272),at(b,y,.272),at(b,y+f*.476,-.032),at(a,w+f*.476,-.032),0x98814c);
     }
   }
+}
+
+// Height on the short shoulder where the cart stands. The outer edge
+// is uneven. Use the two triangles actually laid down by lane().
+export function farmShoulder(level,u,v){
+  const j=floor((u+38.46)/5),a=-38.46+5*j,b=a+5;
+  const w=4.777+.108*cos(j*1.726),r=4.777+.108*cos((j+1)*1.726);
+  const inner=2.762,t=(u-a)/5,d=v-inner;
+  const p=level(a,inner)+.275,q=level(b,r)+.272;
+  if(d<=t*(r-inner)){
+    const h=d/(r-inner);
+    return p*(1-t)+(level(b,inner)+.275)*(t-h)+q*h;
+  }
+  const h=(d-t*(r-inner))/(w-inner);
+  return p*(1-t-h)+q*t+(level(a,w)+.272)*h;
 }
 
 // Plot divisions are read from May and September imagery. The individual

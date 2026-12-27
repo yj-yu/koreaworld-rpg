@@ -993,6 +993,10 @@ Photographs of [scoops and straw by the road](https://commons.wikimedia.org/wiki
 
 A [view from the lane](https://commons.wikimedia.org/wiki/File:Migok_Farm._Sariw%C5%8Fn%2C_North_Korea._%282604215957%29.jpg) shows maize stems, leaves on cut ground, a white marker, straw on its side, a blue canister and a dark pail. A [view across the field](https://commons.wikimedia.org/wiki/File:Migok_Farm._Sariw%C5%8Fn%2C_North_Korea._%282604211579%29.jpg) helped with the spacing and direction of uncut rows. The purpose of the canister and the wording on the marker are unclear. The number of plants, their shapes, the row positions and seasonal changes are estimates.
 
+[미곡농장 소달구지 사진](https://commons.wikimedia.org/wiki/File:North_Korea-Sariwon_Migok_Farm-02.jpg)에서 누런 소와 나무 멍에, 살이 긴 두 바퀴, 옆판 사이의 틈, 검은 물통과 마부의 여름옷을 살폈다. [겨울철 다른 농장의 사진](https://www.rfa.org/english/news/korea/cows-12282022181455.html)에는 솜옷과 장갑, 접어 올린 귀덮개가 보인다. 마부의 얼굴은 창작했다. 수레를 세운 위치와 운행 시간대, 옷을 바꿔 입는 달은 추정이다.
+
+The [Migok cart photograph](https://commons.wikimedia.org/wiki/File:North_Korea-Sariwon_Migok_Farm-02.jpg) informed the dun coat, timber yoke, slim spokes, open boards, dark pail and short sleeves. A [winter photograph from another farm](https://www.rfa.org/english/news/korea/cows-12282022181455.html) shows a padded jacket, gloves and folded ear flaps. The driver is fictional. The stopping place, hours and changes of clothing are estimates.
+
 <a id="chongjin-lake"></a>
 
 ### 청진청년공원 호수 / Chongjin Youth Park Lake

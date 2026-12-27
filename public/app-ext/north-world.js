@@ -1473,6 +1473,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const smallPlots=streetDisplays([ryonphoGardens],'north-ryonpho-gardens.js',254);
   const birches=streetDisplays([chongbongWalk],'north-chongbong.js',297);
   const pergola=streetDisplays([jungphyongGreen],'north-jungphyong-green.js',245);
+  const emptyCart=streetDisplays([migok],'north-migok-cart.js',163);
   const cutRows=streetDisplays([migok],'north-migok-rows.js',155);
   const cabbageTeam=streetDisplays([migok],'north-migok-harvest.js',132);
   const harvest=streetDisplays([migok],'north-migok.js',382);
@@ -1760,6 +1761,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(streetLights)work.push(streetLights);
     const green=pergola.refresh(x,z,collider);
     if(green)work.push(green);
+    const cartAtFarm=emptyCart.refresh(x,z,collider);
+    if(cartAtFarm)work.push(cartAtFarm);
     const rowsAtFarm=cutRows.refresh(x,z,collider);
     if(rowsAtFarm)work.push(rowsAtFarm);
     const leaves=cabbageTeam.refresh(x,z,collider);
@@ -1933,6 +1936,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       smallPlots.release();
       birches.release();
       pergola.release();
+      emptyCart.release();
       cutRows.release();
       cabbageTeam.release();
       harvest.release();
@@ -2055,6 +2059,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       birches.current?.watch(treeSeason,light);
       harvest.current?.watch();
       cabbageTeam.current?.watch(harvest.current?.planted?light:0,pos);
+      emptyCart.current?.watch(harvest.current?.planted?light:0,pos);
       cutRows.current?.watch(harvest.current?.planted,cabbageTeam.current?.working,pos);
       orchard.current?.watch(treeSeason);
       fields.current?.watch(treeSeason);
