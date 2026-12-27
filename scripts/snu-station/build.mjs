@@ -18,7 +18,7 @@ export const centre = p => { let x = 0, z = 0; for (let i = 0; i < p.length; i +
 const inside = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
 
 // one area entry -> one registry entry. The id is checked against the centre written beside it, because ids move when chunks are rebuilt
-export function entry(e, area) {
+export function entry(e, area, district = 'snu-station') {
   const [chunk, i] = e.id.split('/'), b = buildingsOf(chunk)[+i];
   if (!b) throw new Error(`${area} ${e.id}: no such building`);
   const [x, z] = centre(b.pts);
@@ -28,19 +28,21 @@ export function entry(e, area) {
   out.style = e.style; out.detail = e.detail || [];
   for (const k of ['floors', 'bayWidth', 'windows', 'frontage']) if (e[k]) out[k] = e[k];
   if (e.estimated?.length) out.estimated = e.estimated;
-  out.area = 'snu-station/' + area;
+  out.area = district + '/' + area;
   return out;
 }
-// The registry text with one line for each of our entries at the end of its list. Every other line stays as it was written.
-export function merged() {
+// The registry text with one line for each of our entries. Every other line stays as it was written.
+export function merged(district = 'snu-station', areas = AREAS, dir = DIR) {
   const rows = [];
-  for (const a of AREAS) if (fs.existsSync(at(`${DIR}${a}.json`))) for (const e of json(`${DIR}${a}.json`).buildings) rows.push(entry(e, a));
+  for (const a of areas) if (fs.existsSync(at(`${dir}${a}.json`))) for (const e of json(`${dir}${a}.json`).buildings) rows.push(entry(e, a, district));
   const twice = rows.find((r, i) => rows.some((q, j) => j < i && q.lat === r.lat && q.lon === r.lon));
   if (twice) throw new Error(`${twice.n}: listed twice`);
-  const lines = fs.readFileSync(at(FILE), 'utf8').split('\n').filter(l => !l.includes('"area":"snu-station/')), end = lines.findLastIndex(l => l === '  ]');
+  // Several districts share the list, so each one keeps the spot it has. A new district starts at the end.
+  const own = l => l.includes(`"area":"${district}/`), all = fs.readFileSync(at(FILE), 'utf8').split('\n'), first = all.findIndex(own);
+  const lines = all.filter(l => !own(l)), end = lines.findLastIndex(l => l === '  ]'), spot = first < 0 ? end : first;
   if (end < 1) throw new Error('building-colors.json: end of the list not found');
-  lines[end - 1] = lines[end - 1].replace(/,$/, '') + (rows.length ? ',' : '');
-  lines.splice(end, 0, ...rows.map((r, i) => '    ' + JSON.stringify(r) + (i < rows.length - 1 ? ',' : '')));
+  lines[end - 1] = lines[end - 1].replace(/,$/, '') + ','; lines.splice(spot, 0, ...rows.map(r => '    ' + JSON.stringify(r) + ','));
+  const last = end + rows.length - 1; lines[last] = lines[last].replace(/,$/, '');
   return { text: lines.join('\n'), n: rows.length };
 }
 if (process.argv[1]?.endsWith('snu-station/build.mjs')) {
