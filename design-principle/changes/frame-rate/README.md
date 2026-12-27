@@ -4,7 +4,7 @@
 
 Settings → Graphics and sound now offers 30 FPS and 60 FPS in place of the battery switch. Fresh profiles default to 30 on mobile and 60 on desktop. The Korean Chrome captures show the bottom of the settings list at 1280×720 and 390×844 (touch emulation), both at 1×. The dynamic preview is masked. Phone temperature and power use were not measured.
 
-- Before `3a56e4322e` · After `1fd0f63d7a`
+- Before `3a56e4322e` / After `1fd0f63d7a`
 - `npm run ui:visual -- --before http://127.0.0.1:5218 --after http://127.0.0.1:5217 --out design-principle/changes/frame-rate --scenario design-principle/frame-rate.mjs`
 
 | | 이전 / Before | 이후 / After | 차이 / Diff |
