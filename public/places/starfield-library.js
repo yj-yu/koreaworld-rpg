@@ -187,7 +187,7 @@ async function visit(K) {
     inHand.visible = !!held && !rd; if (inHand.visible) { const y = g.st.yaw; inHand.position.set(P.x - cos(y) * .27 + sin(y) * .05, P.y + .78, P.z + sin(y) * .27 + cos(y) * .05); inHand.rotation.set(.25, y, 0, 'YXZ'); }
     if (!helped && !want && !busy && P.y < -3 && hypot(P.x - 8.3, P.z + 6.3) < 6.5 && clock > gave) { gave = clock + 16; speak('asker', T('저기요, 책 한 권만 골라 주실래요?'), 5); const p = of('asker'); if (p) { p.yaw = atan2(P.x - p.x, P.z - p.z); gest(p, 'wave_small'); } }
   }
-  H = await openHall(K, {
+  H = await openHall(K, { guards: true,
     name: '별마당 도서관',
     build(THREE, o) { plan = buildHall(THREE, { ...o, show }); people = cast(); Object.assign(plan, { people, tick, near, exits: [{ x: 0, z: 19.7, y: 0, r: 1.7, label: '광장으로 나가기' }] }); shelfQ = Q.shelf(plan); seatQ = plan.seats.filter(s => !taken.has(s)).map(s => ({ seat: s, x: s.x - (s.table ? sin(s.yaw) * .3 : -sin(s.yaw) * .35), z: s.z - (s.table ? cos(s.yaw) * .3 : -cos(s.yaw) * .35), y: s.y, r: .95, run: () => use(s) })); plan.group.add(inHand); const end = plan.dispose; plan.dispose = () => { end(); tale?.dispose(); hush(); D.getElementById('sl-pic')?.remove(); au?.close(); au = null; }; return plan; },
     onEnter(h) { h.near0 = h.near; h.near = out => { if (rd) { if (!tale.busy && shotT?.k >= 1) out.push(Object.assign(turnQ, { s: turnQ, label: T(tale.last ? '책 덮기' : '책장 넘기기') })); return; } h.near0(out); }; guests = (typeof g.npc === 'function' ? g.npc() : g.npc)?.guests || []; au = sound(); K.reward('enter', 20, { icon: '📚' }); if (!open) K.toast('문 닫은 뒤의 서가예요. 조용히 둘러보세요'); },

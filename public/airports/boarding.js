@@ -370,6 +370,23 @@ export function boarding(field,stands,ready,detach,time=clock) {
       if(!inside || inside.hub || cabin(passenger))return;
       return inside.people??=occupants(field,inside.t);
     },
+    // Who comes in for somebody on the floor or for the player (npc/room-help.js): the hall of a smaller terminal, not the bridge or the cabin.
+    indoor(){
+      const at=inside, who=passenger;
+      if(!at || at.hub || cabin(who))return null;
+      const {t}=at, [,k]=local(t,who.pos.x,who.pos.z), [x,z]=point(t,t.door,0);
+      if(k<-17.9 || k>19)return null;
+      const look=()=>{const a=-Math.sin(who.camYaw),b=-Math.cos(who.camYaw);return [a*t.u+b*t.v,b*t.u-a*t.v];};
+      return {kind:'terminal',where:{type:'airport',code:field.code},scene:globalThis.__game?.scene,at:{x,y:field.y,z,yaw:Math.atan2(-t.v,t.u)},
+        call:(([x,z])=>({x,y:field.y,z}))(point(t,t.door,24)),
+        hit:(x,z)=>z<-17.9 || !allowed(x,z,false),level:(x,z,y)=>{const h=floorAt(z,x);return Math.abs(h-y)<.6?h:null;},
+        me:()=>({y:who.pos.y-field.y,look:look()}),
+        out(){
+          if(inside!==at)return;
+          const [x,z]=point(t,t.door,27);clear();
+          who.pos.set(x,field.y,z);who.vy=0;
+        }};
+    },
     get inside(){return !!inside;},get occupied(){return occupied();},get manual(){return !!pilot;},
     get screened(){return screened;},get booking(){return run;}};
 }

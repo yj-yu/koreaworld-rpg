@@ -7,6 +7,7 @@
 //   floor(x, z, y) height of the floor there, y = height the player is at now (stairs, balconies, escalators). Optional: 0
 //   hit(x, z, y)   true where a wall or furniture stops a body of .3 m
 //   block(x, y, z) true where the camera may not be. Optional: hit
+//   openHall(K, { guards: true }) for a place with security staff of its own (npc/place-police.js)
 //   exits          [{ x, z, y?, r?, label?, run? }]; run instead of leaving
 //   near(p, out)   prompts, p = { x, y, z } in room metres. Use hall.offer(out, { x, z, y?, r, icon, label, run })
 //   tick(dt, p)    every frame; people: list for hall.people, see there
@@ -109,7 +110,7 @@ export async function openHall(K, o) {
     place(); return true;
   };
   control.walks = () => !pose; // on their own feet: npc/room-reacts.js
-  control.indoor = () => cur === H ? { kind: 'hall', o: O, y, hit: (a, b, c) => plan.hit?.(a, b, c) || false, level: (a, b, c) => plan.floor?.(a, b, c) ?? 0, exits: plan.exits || [plan.start], call: ent, scene, layer: LAYER, out: () => H.exit() } : null; // who comes in: npc/room-help.js
+  control.indoor = () => cur === H ? { kind: 'hall', where: o.guards ? { type: 'store' } : null, o: O, y, hit: (a, b, c) => plan.hit?.(a, b, c) || false, level: (a, b, c) => plan.floor?.(a, b, c) ?? 0, exits: plan.exits || [plan.start], call: ent, scene, layer: LAYER, out: () => H.exit() } : null; // who comes in: npc/room-help.js
   Object.defineProperties(control, { doing: { get: () => pose?.doing ? { do: pose.doing, arg: pose.arg } : null }, focusY: { get: () => pose?.seat ? 1.15 : undefined } });
 
   let lastT = 0;

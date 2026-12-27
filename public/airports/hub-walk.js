@@ -303,6 +303,15 @@ export function hubs(field, api) {
   return {
     list, walk, leave, get on() { return on; }, get trip() { return st?.airTrip; }, get at() { return { d, k, y }; }, get path() { return path; }, get next() { return on && next(); }, get offer() { return near; },
     visitors(t) { const e = min(.1, max(0, t - crowdT)); crowdT = t; crowd = people(e); return crowd; },
+    /** Who comes in for somebody on the floor or for the player: npc/room-help.js. In the axes of the terminal, metres from its middle. */
+    indoor() {
+      const H = on, who = st; if (!H) return null; const G = api.view(H).G, t = H.t;
+      return { kind: 'terminal', where: { type: 'airport', code: field.code }, scene: globalThis.__game?.scene, at: { x: t.x, y: field.y, z: t.z, yaw: atan2(-t.v, t.u) },
+        hit: (e, g, h) => G.open(e, g, h) == null, level: (e, g, h) => G.floorAt(e, g, h, 0),
+        me: () => { const x = -sin(who.camYaw), z = -cos(who.camYaw); return { y, look: [x * t.u + z * t.v, z * t.u - x * t.v] }; },
+        // led out by the road doors
+        out() { if (on !== H) return; const [x, z] = H.world(...H.plan.door.to(0, -4.6)); leave(); who.airTrip = null; who.pos.set(x, field.y, z); who.vy = 0; } };
+    },
     /** For tests and the pilot job: put the walker at a point of the terminal. */
     place(e, g, h) { [d, k, y] = [e, g, h]; const [x, z] = on.world(e, g); st.pos.x = x; st.pos.z = z; st.pos.y = field.y + h; aimKey = ''; },
   };
