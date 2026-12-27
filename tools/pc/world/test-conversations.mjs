@@ -41,7 +41,8 @@ const attach=async name=>{
   // Match Playwright's serialization boundary, including origin checks.
   const page={addInitScript(fn,data) {
     const page={};
-    Function('window','location','data','('+fn+')(data)')(Object.assign(page,{top:page}),{origin:url.slice(0,-1)},structuredClone(data));
+    const source=typeof fn==='function'?'('+fn+')(data)':fn.content;
+    Function('window','location','data',source)(Object.assign(page,{top:page}),{origin:url.slice(0,-1)},structuredClone(data));
   }};
   await attachDetail(page,url,profile(name));
 };

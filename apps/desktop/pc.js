@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const { call } = window.pc;
 const gb = n => (n / 1e9).toFixed(2) + ' GB';
-let ko, lang, state, actor, speaking = false, busy = false, removing = false, line, updating;
+let ko, lang, state, actor, session, speaking = false, busy = false, removing = false, line, updating;
 const text = (a, b) => ko ? a : b;
 const set = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
 const show = (id, visible) => { $(id).hidden = !visible; };
@@ -112,6 +112,8 @@ function render({ enabled, scene:s, ai:a }) {
   else if (!ready) message(m.partial ? gb(m.partial) + text(' 받음', ' downloaded') :
     text('필요 공간 ', 'Allow ') + gb((m.installed ? 0 : m.size) + (a.engine ? 0 : 120000000)));
   else message('');
+  if (session !== s.session || speaking && (s.actor || '') !== actor) reset();
+  session = s.session;
   if (!speaking && (s.actor || '') !== actor) {
     // If the player walked away while a response was streaming, leave
     // that reply visible until the next question. Never reuse it with
@@ -147,8 +149,9 @@ $('enabled').onchange = async () => {
   $('enabled').disabled = false;
   await refresh();
 };
-$('model').onchange = () => { removing = false; reset(); perform('reset'); render(state); };
-$('reset').onclick = () => { reset(); perform('reset'); };
+$('model').onchange = $('reset').onclick = async () => {
+  removing = false; reset(); await perform('reset'); await refresh();
+};
 for (const id of ['pause', 'cancel']) $(id).onclick = () => perform('cancel');
 for (const id of ['install', 'remove']) $(id).onclick = async () => {
   if (id === 'remove' && !removing) {
@@ -182,7 +185,7 @@ $('chat').onsubmit = async e => {
   $('input').value = ''; render(state);
   append('user', value);
   line = append('reply', text('생각 중입니다. 게임을 계속하셔도 됩니다.', 'Thinking. You can keep playing.'));
-  const reply = await perform('chat', $('model').value, value);
+  const reply = await perform('chat', $('model').value, {text:value, revision:state.scene.revision});
   if (line) {
     line.textContent = reply?.text || text('대화가 중단되었습니다.', 'Chat stopped.');
     if (reply?.actor) line.dataset.resident = '1';

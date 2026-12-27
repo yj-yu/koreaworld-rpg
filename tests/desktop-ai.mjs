@@ -4,6 +4,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { download, localAi } from '../apps/desktop/local-ai.js';
+import { conversation, scene, turn } from '../apps/desktop/dialogue.js';
+import { streetMemory } from '../tools/pc/world/street-memory.mjs';
+import { residentReply } from '../tools/pc/world/detail.mjs';
 import { sense } from '../tools/pc/world/mind-scene.mjs';
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'koop-local-ai-'));
@@ -26,6 +29,79 @@ assert.deepEqual(sample.encounters, []);
 assert.ok(!JSON.stringify(sample).includes('private'));
 actor.z = 200;
 assert.deepEqual(sense(1, calendar, local, null).people, []);
+// A single read for F8 must match the street observer. The page never
+// receives the question and the model never receives the actor's key.
+{
+  const memory = streetMemory({ count:4,hot:8,cold:12 });
+  actor.z = 1;actor.activity = 'commute_transit';
+  local.npc.talkingTo = 'local';
+  local.renderer = {};
+  local.desktopView = { street:{ session:1 } };
+  const read = () => sense(1,calendar,local,null);
+  actor.activity = 'work_focus';
+  await memory.sample(read());
+  actor.activity = 'commute_transit';
+  const sample = read();
+  sample.people[0].incident = { event:5,kind:'hit',role:'call',reported:119,sawPolice:true };
+  sample.encounters = [{stamp:'now',a:'local',b:'other',kind:'cow',age:0}];
+  const [row] = await memory.sample(sample);
+  globalThis.window = { __game:local, __koopDetail:{calendar,minds:new Map([['local',row]])} };
+  let s;
+  try { s = await scene(sense); } finally { delete globalThis.window; }
+  assert.equal(s.name,'private');
+  for (const q of ['지금 뭐 하세요?', '방금 뭐 하고 계셨어요?', '다음 일정은 뭐예요?', '누가 신고했어요?', '경찰차 왔어요?', '누구 만났어요?']) {
+    const line=residentReply(row,q,false);
+    assert.ok(line,q);
+    assert.equal(turn(s,q,true).direct,line);
+  }
+  assert.match(turn(s,'구급차 왔어요?',true).direct,/확실히/,'a call is not evidence of arrival');
+  assert.match(turn(s,'What is next for you?',false).direct,/planning to eat/);
+  assert.match(turn(s,'오늘 점심 뭐 드셨어요?',true).direct,/생각/);
+  s.prompt = s.role = s.region = s.facts.text = 'UNTRUSTED';
+  s.facts.event.who = 'UNTRUSTED';
+  const {system} = turn(s,'어떻게 지내세요?',true);
+  for (const re of [/아까는 일/,/이동 중/,/밥을 먹을 생각/,/동료/,/119/,/순찰차/]) assert.match(system,re);
+  assert.doesNotMatch(system,/local|private|UNTRUSTED|other|work_focus|11\.9/);
+  const bad = { ...s, facts:{ activity:'__proto__', doing:'constructor', next:'UNTRUSTED', met:'__proto__' } };
+  assert.doesNotMatch(turn(bad,'Hello!',false).system,/UNTRUSTED|private/);
+  const runs=[],words=[];
+  let release,called,closed=0;
+  const ai = {async run(action,id,messages,partial) {
+    runs.push(messages);
+    partial('잠깐');
+    if (called) { called(); await new Promise(done => { release=done; }); }
+    partial('늦은 답변');
+    return '<think>hidden</think>대답';
+  },close(){ closed++; }};
+  const sender={isDestroyed:()=>false,send:(_,line)=>words.push(line)};
+  const chat=conversation(ai,async()=>s,true);
+  const ask=(text,revision=chat.sync(s).revision)=>chat.ask(sender,'small',{text,revision});
+  assert.match((await ask('누가 신고했어요?')).text,/119/);
+  assert.equal(runs.length,0,'no model start on a verifiable question');
+  assert.equal((await ask('잘 지내세요?')).text,'대답');
+  assert.equal(runs.length,1);
+  const start=new Promise(done=>{called=done;});
+  const pending=ask('기다리던 말');
+  await start;
+  const prior=chat.sync(s).revision;
+  s={...s,session:2};
+  const next=chat.sync(s);
+  assert.notEqual(next.revision,prior);
+  assert.notEqual(next.actor,s.actor);
+  assert.equal(closed,1);
+  release();called=null;
+  assert.equal(await pending,undefined,'discard a response after a body switch');
+  assert.equal(words.at(-1),'잠깐','late partials are also discarded');
+  assert.equal(await ask('wrong actor',prior),undefined);
+  await ask('반가워요.');
+  assert.equal(runs.at(-1).length,2);
+  assert.doesNotMatch(JSON.stringify(runs.at(-1)),/기다리던|지내세요|wrong actor|UNTRUSTED/);
+  s={ ...s,actor:'other',facts:null };
+  await ask('안녕하세요.');
+  assert.equal(runs.at(-1).length,2,'different resident, same body');
+  assert.doesNotMatch(JSON.stringify(runs.at(-1)),/순찰차|119|반가워요/);
+  console.log('[PASS] F8 and street facts, no model on direct questions, private character sessions and late answers');
+}
 try {
   const ai = localAi(dir, () => assert.fail('unexpected network access'));
   await ai.run('install', '../file');

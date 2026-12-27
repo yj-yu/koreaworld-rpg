@@ -128,6 +128,7 @@ function open() {
     if (main && code !== -3) win.loadFile(path.join(__dirname, 'offline.html'), { query: { u: GAME } });
   });
   win.webContents.on('did-start-navigation', ({url, isMainFrame, isSameDocument}) => {
+    if (isMainFrame && !isSameDocument) panel?.reset();
     if (isMainFrame && !isSameDocument && url.startsWith(BASE) && process.env.KOOP_FILES !== '0') play.prime();
   });
   win.webContents.on('did-finish-load', () => {

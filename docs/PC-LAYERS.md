@@ -94,6 +94,13 @@
 - 한 사람의 최근 두 사건만 구분한다. “그때 뭐 하셨어요?”는 확인된 본인 행동, “그 전에는 무슨 일이 있었어요?”는 바로 전 사건을 묻는다. 신고와 도움은 해당 사건에만 연결한다. 같은 번호의 사건이 다시 보이면 기존 증언만 보완하며 최초 관찰 시각은 그대로 둔다.
 - 저장 필드를 추가하지 않는다. 설치판 워커는 모델 없이 규칙만 사용한다. 원본의 약속, 관계, 보호 규칙과 서버의 생각이 우선한다. `node tests/desktop-street.mjs`와 `npm run test:pc-detail`로 몸 전환, 응답 지연, 회전과 진입을 재생한다.
 
+**1.6 시민의 하루와 로컬 대화**
+
+- 길에서 “지금 뭐 하세요?”, “방금 뭐 하고 계셨어요?”, “다음 일정은 뭐예요?”, “오늘 컨디션 어때요?”라고 물어본다. 일반 대화에는 모델 설치가 필요 없다. 약속, 주문, 보호 규칙이 먼저다. 아는 내용이 없으면 기존 대화가 이어진다.
+- `sense`는 게임의 시계, `planAt`, `sleepPeriod`, `dailyNeeds`와 실제 동작을 읽는다. 다음 90분 안에 시작하는 첫 구간만 계획으로 표시한다. 식사하러 가는 길, 가게 앞 정지, 간식을 먹는 동작을 따로 구분한다. 본 적 없는 식사, 결제, 새벽의 다음 날 일과를 만들지 않는다.
+- 직전 행동은 연속으로 관찰한 사람마다 하나만, 게임 시간 한 시간 미만 보관한다. 주변 사람의 욕구 단서는 같은 일과와 같은 게임 분 안에서 재사용한다. 대화 상대는 매번 새로 읽는다. 일과표와 주소는 게임 안에 남는다.
+- F8은 같은 `residentReply`로 사실 질문을 먼저 처리한다. 자유 대화에는 설치 파일의 `buildCitizenPrompt`와 확인된 문장, 해당 대화의 최근 두 차례만 쓴다. 모델은 창에서 질문을 보낼 때만 실행한다. 시민, 몸, 문서, 모델이 바뀌면 대화 이력을 비운다. `node tests/desktop-ai.mjs`와 `npm run test:pc-minds`로 확인한다.
+
 **1.5 교통사고와 출동**
 
 - 충돌은 원래의 `street-events.js`, 신고자는 `life/callers.js`, 통화 완료는 `life/witness.js`에서 읽는다. `traffic-ext/road-patrol.js`는 실제 신고자가 있는 112 통화나 교통 부상자의 기존 119 통화를 한 번만 받아 `incidents.js`의 순찰차와 경찰관을 쓴다. 신고자가 없는 119 구조, 화재, 견인과 뺑소니는 각각 원래 담당에 맡긴다. 환자와 이송의 주인은 계속 `ambulance.js`다.
@@ -251,6 +258,13 @@ Keep ordinary source checks short. Run the following manually for delayed locati
 - Use reactions from `street-reacts.js`. In person, ask “What happened?”, “Who called?”, “Who helped?” or “Who did you meet?” For another person's actions require the same incident and sample, a 120 degree forward arc, distance within 6 m and height difference within 1.65 m. Use the shared collider when available to test intervening building footprints. Cap each sample at 96 probes and omit an additional account when the budget runs out. Only callers know their own intent. Use the reaction as a thought for 15 game minutes. Direct recall expires after two game hours.
 - Distinguish the last two incidents per witness. “What did you do then?” asks about a confirmed action. “What happened before that?” refers to the preceding incident. Calls and help belong to one incident. A renewed serial can enrich the original account without changing its time or order.
 - Add no save fields. The installed worker runs rules offline. Preserve promises, relationships, dialogue safeguards and server thoughts. Exercise body changes, late replies, junctions and walking into traffic with `node tests/desktop-street.mjs` and `npm run test:pc-detail`.
+
+**A resident's day and local dialogue in 1.6**
+
+- Ask “What are you doing?”, “What were you doing earlier?”, “What is next for you?” or “How are you feeling?” in the street without installing a model. Promises, orders and safety rules have priority. When there is no observation, the original dialogue continues.
+- Use the street clock and the game's own `planAt`, `sleepPeriod` and `dailyNeeds`. Only the immediate next interval starting within 90 minutes can be a plan. Distinguish walking to eat, stopping outside a shop and visibly having a snack. Never infer a purchase, completed meal or tomorrow's schedule.
+- Keep one previous observed activity for less than a game hour per continuously observed resident. Reuse ambient needs within the same schedule interval and game minute. Always resample the conversation partner. The calendar and addresses stay in the game.
+- F8 handles exact questions with the same `residentReply` first. For open questions use the installed `buildCitizenPrompt`, confirmed lines and up to two recent exchanges from that conversation. Run the optional model only on an explicit request from the local panel. Clear context on changes of resident, player body, document and model. Test with `node tests/desktop-ai.mjs` and `npm run test:pc-minds`.
 
 **Road response in 1.5**
 

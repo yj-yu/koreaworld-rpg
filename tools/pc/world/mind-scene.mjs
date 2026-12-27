@@ -8,7 +8,9 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
   if (!g?.npc || !g.st?.pos || !Number.isSafeInteger(limit) || limit<1) return null;
   const me=g.residentBody?.person?.uuid ?? g.npc.life?.n?.uuid;
   const visible=new Map(), p=g.st.pos;
-  const h=g.hour??g.clockH?.()??12;
+  // Match the street clock (including a fast-forwarded resident). A
+  // negative hour means the ambient lighting override is inactive.
+  const h=g.hour!=null && +g.hour>=0?+g.hour:g.npc.simH??g.clockH?.()??12;
   const hour=Number.isFinite(h) && h>=0?h%24:12;
   const time=(Number.isInteger(s?.day)?s.day:0)*24+hour;
   const weather=['rain','snow','fog'].includes(g.weather?.mode)?g.weather.mode:'other';
@@ -33,32 +35,87 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
     const role=calendar?.storyRole?.(n);
     return role===undefined?n.age<20:role==='c'||role==='t';
   }
-  function observe(n,activity) {
+  // Street activities describe an outing. Only visible actions prove a
+  // stop. A meal route, a stop at a door and eating are different facts.
+  function doing(a) {
+    if (a.snack>0) return 'snack';
+    if (a.sit && a.st?.rest) return 'bench';
+    const meal=a._np?.meal;
+    if (meal && !meal.arrived) return 'toward';
+    if (meal?.arrived && a.wt>0 && a.vi===meal.turn+1) return 'door';
+    if (a._crossWalk && !a.xg) return 'cross';
+    if (a.gesture==='phone' && !a.re) return 'phone';
+    switch (a.activity) {
+      case 'lunch_local': case 'dinner_local': case 'breakfast_local': return 'food';
+      case 'errand_shop': return 'errand';
+      case 'cafe_break': return 'cafe';
+      case 'social_chat': return 'visit';
+      case 'night_fountain': case 'park_leisure': return 'walk';
+      case 'rain_shelter': return 'shelter';
+      case 'exercise_run': return 'run';
+      case 'dog_walk': return 'dog';
+      case 'hike': return 'hike';
+    }
+  }
+  function intention(n,now,soon) {
+    if (!soon || soon[2]===now[2]) return;
+    if (calendar.isMealActivity?.(soon[2])) return 'meal';
+    switch (soon[2]) {
+      case 'work_focus':return school(n)?'class':'shift';
+      case 'commute_transit':return 'leave';
+      case 'home_rest':return now[3]!=='home'?'rest':undefined;
+      case 'cafe_break':return 'cafe';
+      case 'errand_shop':return 'errand';
+      case 'social_chat':return 'visit';
+      case 'park_leisure':return 'walk';
+      case 'exercise_run':return 'run';
+    }
+  }
+  function condition(n,person,now) {
+    // dailyNeeds integrates the whole day in quarter-hour steps. Reuse
+    // just the ambient cue within a game minute. Never round a transition,
+    // sleep, or an answer for the current conversation.
+    const cache=n.uuid!==g.npc.talkingTo && calendar.cache;
+    const minute=Math.floor(time*60);
+    let met=0;
+    if (cache && n.met) for (const count of Object.values(n.met)) met+=count;
+    const old=cache?.get?.(n);
+    if (old && old.minute===minute && old.plan===n.plan && old.row===now && old.action===now[2] &&
+        old.age===n.age && old.ties===n.ties?.length && old.met===met) return old.need;
+    const {ene,hun,soc,fun}=calendar.dailyNeeds(person,hour);
+    const low=Math.min(ene,hun,soc,fun);
+    let need;
+    if (Number.isFinite(low) && low<.32) {
+      if (low===hun && calendar.isMealActivity?.(now[2])===false) need='hungry';
+      else if (low===ene && now[2]!=='cafe_break') need='tired';
+      else if (low===soc && now[2]!=='social_chat') need='talk';
+      else if (low===fun && now[2]!=='park_leisure') need='break';
+    }
+    if (cache) cache.set(n,{minute,plan:n.plan,row:now,action:now[2],age:n.age,ties:n.ties?.length,met,need});
+    return need;
+  }
+  function observe(n,row) {
     if (!calendar?.planAt || !Array.isArray(n.plan) || !n.plan.length) return;
     try {
       // bedHour caches a non-enumerable value. Keep that off the actor.
       const person=Object.create(n),now=calendar.planAt(person,hour);
       if (!now) return;
       scheduled++;
-      if (activity==='home' && calendar.sleepPeriod(person,now,hour)) return 'asleep';
-      if (hour<23.75) {
-        const soon=calendar.planAt(person,hour+.25);
-        if (soon && soon[2]!==now[2]) {
-          if (calendar.isMealActivity?.(soon[2])) return 'meal';
-          if (soon[2]==='work_focus') return school(n)?'class':'shift';
-          if (soon[2]==='commute_transit') return 'leave';
-          if (soon[2]==='home_rest' && now[3]!=='home') return 'rest';
-        }
+      if (row.activity==='home' && calendar.sleepPeriod?.(person,now,hour)) return 'asleep';
+      // Ask for the very next interval, even when a short stop would
+      // otherwise be skipped. Tomorrow's plan is not known tonight.
+      const end=now[1], boundary=end>hour && end<24 && end-hour<=1.5;
+      const at=boundary?end:hour+.25;
+      const next=at<24 && intention(n,now,calendar.planAt(person,at));
+      if (next) {
+        row.next=next;
+        if (at-hour<=.25 && ['meal','shift','class','leave','rest'].includes(next)) row.cue=next;
       }
-      const {ene,hun,soc,fun}=calendar.dailyNeeds(person,hour);
-      // Only the strongest low need earns a passing thought. Never
-      // describe a missed meal while the person is already eating.
-      const low=Math.min(ene,hun,soc,fun);
-      if (!Number.isFinite(low) || low>=.32) return;
-      if (low===hun && calendar.isMealActivity?.(now[2])===false) return 'hungry';
-      if (low===ene && now[2]!=='cafe_break') return 'tired';
-      if (low===soc && now[2]!=='social_chat') return 'talk';
-      if (low===fun && now[2]!=='park_leisure') return 'break';
+      const need=calendar.dailyNeeds && condition(n,person,now);
+      if (need && !(need==='hungry' && row.doing==='snack') && !(need==='tired' && row.doing==='bench')) {
+        row.need=need;
+        row.cue??=need;
+      }
     } catch { /* Keep the visible action when a transient plan is incomplete. */ }
   }
   for (const group of [g.npc.active,g.npc.crowd]) for (const a of group??[]) {
@@ -77,10 +134,12 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
   const people=[], actions=[];
   for (const {id,activity,waiting,n,incident,a} of [...visible.values()].sort((a,b)=>a.priority-b.priority||a.d-b.d)) {
     if (people.length>=limit) break;
-    const cue=observe(n,activity);
-    if (cue==='asleep') {sleeping++;continue;}
+    const row={id,activity,waiting}, action=doing(a);
+    if (action) row.doing=action;
+    if (observe(n,row)==='asleep') {sleeping++;continue;}
     if (incident?.role==='call' || incident?.role==='help') actions.push(a);
-    people.push({id,activity,waiting,...(cue && {cue}),...(incident && {incident})});
+    if (incident) row.incident=incident;
+    people.push(row);
   }
   // A witness can answer about another person's actions only when both
   // reacted to the same incident at the same time. Check the observer's

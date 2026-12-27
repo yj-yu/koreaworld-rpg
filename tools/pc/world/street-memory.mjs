@@ -12,7 +12,68 @@ export function mindBudget(profile,model) {
   return {count,hot:count*4,cold:count*32,local:model?[0,2,5,10][profile.level]:0,model};
 }
 
-export function streetMemory(config,city,engine) {
+// Installed code rebuilds every factual line from small, known codes.
+// In particular no page-supplied sentence becomes a model instruction.
+export function residentVoice() {
+  const present={
+    home:['집에서 쉬고 있어요.','I’m resting at home.'],
+    work:['지금은 일하는 중이에요.','I’m working right now.'],
+    school:['지금은 공부할 시간이에요.','I’m studying.'],
+    transit:['지금 이동 중이에요.','I’m on my way.'],
+    out:['잠깐 밖에 나와 있어요.','I’m out for a bit.'],
+    wait:['길을 건너려고 기다리고 있어요.','I’m waiting to cross the street.'],
+    cross:['길을 건너는 중이에요.','I’m crossing the road.'],
+    food:['밥 먹으러 가는 길이에요.','I’m on my way to get something to eat.'],
+    errand:['볼일이 있어서 나왔어요.','I’m running an errand.'],
+    cafe:['카페에서 잠깐 쉬려고요.','I’m taking a coffee break.'],
+    visit:['사람 좀 만나려고 나왔어요.','I’m out to meet someone.'],
+    walk:['동네 한 바퀴 걷고 있어요.','I’m taking a walk around the neighbourhood.'],
+    shelter:['비가 좀 잦아들 때까지 여기 있으려고요.','I’m taking shelter from the rain.'],
+    run:['운동하러 나왔어요.','I’m out to exercise.'],
+    dog:['강아지랑 산책 나왔어요.','I’m walking the dog.'],
+    hike:['등산 가는 길이에요.','I’m heading out for a hike.'],
+    toward:['가게 앞에 잠깐 들르려고요.','I’m on my way to stop by a shop.'],
+    door:['가게 앞에서 잠깐 쉬고 있어요.','I’ve stopped outside the shop for a bit.'],
+    snack:['간식 좀 먹고 있어요.','I’m having a snack.'],
+    bench:['잠깐 앉아서 다리 좀 쉬고 있어요.','I’m sitting down to rest my legs.'],
+    phone:['휴대폰 좀 보고 있었어요.','I’m checking my phone.']
+  };
+  // No purchase, completed meal, destination or identity follows from
+  // an activity label. Past answers describe what was actually seen.
+  const past={
+    home:['아까는 집에서 쉬고 있었어요.','I was resting at home earlier.'],
+    work:['아까는 일하고 있었어요.','I was working earlier.'],
+    school:['아까는 공부하고 있었어요.','I was studying earlier.'],
+    transit:['아까는 이동 중이었어요.','I was in transit earlier.'],
+    errand:['아까는 볼일을 보고 있었어요.','I was out on an errand earlier.'],
+    walk:['아까 동네를 좀 걸었어요.','I was out for a walk.'],
+    shelter:['아까는 비를 피하고 있었어요.','I was sheltering from the rain.'],
+    run:['아까는 운동하러 나왔어요.','I was out to exercise.'],
+    dog:['아까 강아지랑 산책하고 있었어요.','I was walking the dog.'],
+    door:['아까 가게 앞에 잠깐 멈췄어요.','I stopped outside a shop earlier.'],
+    snack:['아까 간식 좀 먹었어요.','I had a snack earlier.'],
+    bench:['아까 잠깐 앉아서 쉬었어요.','I sat down for a short rest earlier.'],
+    cross:['아까 길을 건너고 있었어요.','I was crossing the street earlier.'],
+    phone:['아까 휴대폰 좀 봤어요.','I was checking my phone earlier.']
+  };
+  const next={
+    meal:['다음엔 밥을 먹을 생각이에요.','I’m planning to eat next.'],
+    shift:['이따 일을 시작할 예정이에요.','My shift is coming up.'],
+    class:['다음엔 수업이 있어요.','I have class next.'],
+    leave:['이따 이동할 예정이에요.','I’m planning to head out next.'],
+    rest:['이따 집에 가서 좀 쉬려고요.','I plan to go home and rest.'],
+    cafe:['이따 카페에 들를까 해요.','I may stop by a café next.'],
+    errand:['이따 볼일을 좀 보려고요.','I’m planning to run an errand.'],
+    visit:['이따 사람 좀 만나려고요.','I’m planning to meet up with someone.'],
+    walk:['이따 산책 좀 할까 해요.','I may go for a walk next.'],
+    run:['이따 운동하러 갈 생각이에요.','I’m planning to go exercise.']
+  };
+  const needs={
+    hungry:['슬슬 배가 고파요.','I’m getting hungry.'],
+    tired:['좀 피곤해서 쉬고 싶어요.','I’m tired and could use a rest.'],
+    talk:['오늘은 누군가랑 얘기 좀 나누고 싶네요.','I could use some company today.'],
+    break:['잠깐 기분 전환을 하고 싶어요.','I could use a change of scenery.']
+  };
   const notes={
     home:['잠깐 쉬면서 다음 일을 생각해야지','A quiet moment would be nice.'],
     transit:['도착하면 잠깐 숨을 돌려야지','I could use a break when I get there.'],
@@ -72,6 +133,34 @@ export function streetMemory(config,city,engine) {
   const medical=['사고 현장에 구급차가 와 있는 걸 봤어요.','I saw an ambulance at the scene.'];
   const otherHelp=['옆에 있던 분이 몸을 낮추고 다친 사람을 살피는 걸 봤어요.','I saw someone kneel down to check on the injured person.'];
   const otherCall=['근처에서 한 분이 전화하는 걸 봤어요. 어디로 걸었는지는 모르겠어요.','I saw someone on the phone nearby. I don’t know who they called.'];
+  const lookup=(map,key)=>typeof key==='string' && Object.hasOwn(map,key)?map[key]:undefined;
+  function account(e) {
+    const seen=lookup(events,e?.kind);
+    if (!seen) return;
+    const own=e.role==='call' && (e.to===112 || e.to===119) && reported[e.to];
+    const action=own || lookup(actions,e.role);
+    const report=action?seen.map((line,i)=>line+' '+action[i]):seen;
+    return {report,action,
+      call:e.role==='call'?action:e.sawCall===true?otherCall:undefined,
+      help:e.role==='help'?action:e.sawHelp===true?otherHelp:undefined,
+      police:e.sawPolice===true?patrol:undefined,ambulance:e.sawAmbulance===true?medical:undefined};
+  }
+  function describe(facts) {
+    if (!lookup(present,facts?.activity)) return;
+    const incident=account(facts.event), before=incident && account(facts.before);
+    const recent=incident && facts.cue==='witness';
+    const cue=recent?'witness':lookup(notes,facts.cue)?facts.cue:facts.activity;
+    const [line,en]=recent?incident.report:notes[cue] || notes.out;
+    const current=lookup(present,facts.waiting===true?'wait':facts.doing) || present[facts.activity];
+    const previous=lookup(past,facts.last),upcoming=lookup(next,facts.next),condition=lookup(needs,facts.need);
+    const meeting=lookup(meetingsByRole,facts.met);
+    return {line,en,cue,current,previous,upcoming,condition,...incident,...(before && {before}),...(meeting && {meeting})};
+  }
+  return {notes,roles,events,actions,present,past,next,needs,describe,account};
+}
+
+export function streetMemory(config,city,engine,voice=residentVoice()) {
+  const {notes,roles,events,actions,present,past,next,needs,describe,account}=voice;
   const isActor=id=>typeof id==='string' && id.length>0 && id.length<=160 && !(id in Object.prototype);
   const activities=new Set(['home','transit','school','work','out']);
   const conditions=new Set(['rain','snow','fog']);
@@ -90,19 +179,17 @@ export function streetMemory(config,city,engine) {
     if (earlier && !same) return false;
     // One memory per incident. A later call or helping hand enriches the
     // same account. Repeated samples cannot make an old event fresh again.
-    const prior=same?old.role:'';
-    const role=prior==='help' || prior==='call'?prior:Object.hasOwn(actions,event.role)?event.role:prior;
-    const own=event.role==='call' && (event.reported===112 || event.reported===119) ? reported[event.reported] : same && old.own;
-    const call=own || (role==='call'?actions.call:event.sawCall===true?otherCall:same?old.call:undefined);
-    const police=event.sawPolice===true?patrol:same?old.police:undefined;
-    const ambulance=event.sawAmbulance===true?medical:same?old.ambulance:undefined;
-    const help=role==='help'?actions.help:event.sawHelp===true?otherHelp:same?old.help:undefined;
-    if (same && role===prior && call===old.call && help===old.help && police===old.police && ambulance===old.ambulance) return false;
-    const lines=events[event.kind].map((line,i)=>role?line+' '+actions[role][i]:line);
+    const prior=same?old.facts:{};
+    const role=prior.role==='help' || prior.role==='call'?prior.role:Object.hasOwn(actions,event.role)?event.role:prior.role;
+    const to=event.role==='call' && (event.reported===112 || event.reported===119) ? event.reported : prior.to;
+    const facts={kind:event.kind,role,to};
+    for (const key of ['sawCall','sawHelp','sawPolice','sawAmbulance'])
+      if (prior[key] || event[key]===true) facts[key]=true;
+    if (same && Object.keys(facts).every(k=>prior[k]===facts[k])) return false;
     if (!same) record.before=old;
-    record[earlier?'before':'event']={serial:event.event,kind:event.kind,at:same?old.at:tick,role,lines,call,help,own,police,ambulance};
+    record[earlier?'before':'event']={serial:event.event,kind:event.kind,at:same?old.at:tick,facts};
     if (!same) {
-      city?.observe(id,tick,lines[0],'obs',[],7);
+      city?.observe(id,tick,account(facts).report[0],'obs',[],7);
       memories++;
       incidents++;
     }
@@ -122,7 +209,8 @@ export function streetMemory(config,city,engine) {
     turn++;
     if (engine) engine.quota=config.local;
     const active=new Map(),input=Object.create(null),due=[];
-    for (const {id,activity,waiting,cue,incident} of people.slice(0,config.count)) {
+    for (const person of people.slice(0,config.count)) {
+      const {id,activity,waiting,cue,incident}=person;
       if (!isActor(id) || !activities.has(activity) || active.has(id)) continue;
       const m=city?.mind(id,{activity});
       if (m?.mem.items.length>=64) {
@@ -130,6 +218,19 @@ export function streetMemory(config,city,engine) {
         city.mind(id,{activity});
       }
       const record=records.get(id)??{turn:0,when:-1,met:-24};
+      // Keep a single observed transition. An unobserved interval, an old
+      // activity label or a future plan cannot become a completed stop.
+      const doing=Object.hasOwn(present,person.doing)?person.doing:activity;
+      if (tick-record.seen>.5 || record.turn!==turn-1) record.last=undefined;
+      else if (doing!==record.doing && Object.hasOwn(past,record.doing)) {
+        record.last=record.doing;
+        record.left=record.seen;
+      }
+      if (record.last===doing || tick-record.left>=1) record.last=undefined;
+      record.doing=doing;
+      record.seen=tick;
+      record.next=Object.hasOwn(next,person.next)?person.next:undefined;
+      record.need=Object.hasOwn(needs,person.need)?person.need:undefined;
       if (record.activity!==activity) remember(id,null,activity,3);
       const intent=routine.has(cue)?cue:undefined;
       if (intent && record.intent!==intent) {
@@ -179,20 +280,19 @@ export function streetMemory(config,city,engine) {
       const met=tick-r.met<2 && r.role;
       // Let the immediate reaction settle. A direct question can still
       // bring the event back for two game hours, including across midnight.
-      const report=r.event && tick-r.event.at<2 && r.event.lines;
+      const report=r.event && tick-r.event.at<2 && r.event.facts;
       const before=report && r.before && tick-r.before.at<2 && r.before;
       const fresh=report && tick-r.event.at<.25;
       const cue=fresh?'witness':r.waiting?'wait':met || r.intent || (conditions.has(weather)?weather:r.activity);
-      const [line,en]=fresh?report:notes[cue];
-      const thought=cue!==r.activity || !m?.thought?line:m.thought;
+      const facts={activity:r.activity,doing:r.doing,waiting:r.waiting,cue,
+        ...(r.last && {last:r.last}),...(r.next && {next:r.next}),...(r.need && {need:r.need}),
+        ...(report && {event:report}),...(before && {before:before.facts}),...(met && {met})};
+      const row=describe(facts);
+      const thought=cue!==r.activity || !m?.thought?row.line:m.thought;
       // Declarative replies are sourced solely from witnessed events.
       // A model can suggest inner thoughts. It never writes dialogue,
       // awards, scheduled actions, identity, or a persisted preference.
-      result.push({...m,id,thought,en,line,cue,
-        ...(report && {report,action:actions[r.event.role],call:r.event.call,help:r.event.help,
-          police:r.event.police,ambulance:r.event.ambulance}),
-        ...(before && {before:{report:before.lines,call:before.call,help:before.help}}),
-        ...(met && {meeting:meetingsByRole[met]})});
+      result.push({...m,id,thought,...row,facts});
     }
     return result;
   }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { profile,installDetail } from './detail.mjs';
+import { profile,installDetail,residentReply } from './detail.mjs';
 import { mindChannel } from './mind-channel.mjs';
 import { neighbours,mindBudget } from './street-brain.mjs';
 import { sense,showMinds } from './mind-scene.mjs';
@@ -11,6 +11,67 @@ import { worldFrame } from './frame.mjs';
 import { faceBlock } from './faces.mjs';
 
 const mini=profile('mini'),config=mindBudget(mini);
+// A scheduled lunch, a walk to the shop, a pause at the entrance and
+// the first actual bite must not become four meals. Use the live selectors.
+{
+  const plan=[[0,7,'home_rest','home',0,0,'sleep'],[7,12,'work_focus','office'],
+    [12,12.08,'lunch_local','restaurant'],[12.08,13,'commute_transit'],[13,24,'work_focus']];
+  const person={uuid:'shift',age:37,plan};
+  const a={x:0,y:0,z:0,npc:person,activity:'work_focus'};
+  const game={hour:-1,clockH:()=>1,npc:{active:[a],simH:11.95},st:{pos:{x:0,y:0,z:0}}};
+  let calls=0;
+  const cal={planAt,sleepPeriod,storyRole,isMealActivity,cache:new WeakMap(),
+    dailyNeeds(n,h) { calls++;return dailyNeeds(n,h); }};
+  const read=()=>sense(1,cal,game,null);
+  const worker=neighbours(config);
+  const sample=async()=> (await worker.sample(read()))[0];
+  const before=structuredClone(person);
+  assert.equal(read().time,11.95);
+  assert.equal(read().people[0].next,'meal','do not skip a short break to see the next journey');
+  assert.equal(calls,1);
+  const working=await sample();
+  assert.match(residentReply(working,'다음 일정은 뭐예요?',false),/밥을 먹을 생각/);
+  assert.equal(residentReply(working,'방금 뭐하고 계셨어요?',false),undefined);
+  game.npc.simH+=.001;
+  assert.equal(read().people[0].activity,'work');
+  assert.equal(calls,1,'ambient needs stay cached in the same game minute');
+  game.npc.talkingTo=person.uuid;
+  read();read();
+  assert.equal(calls,3,'fresh needs for every request from a conversation');
+  game.npc.talkingTo=null;
+  game.npc.simH=12.01;
+  a.activity='lunch_local';
+  let row=await sample();
+  assert.match(residentReply(row,'지금 뭐 하세요?',false),/먹으러/);
+  assert.match(residentReply(row,'뭐 하다 오셨어요?',false),/일하고/);
+  assert.match(residentReply(row,'What were you doing earlier?',true),/working/);
+  assert.match(residentReply(row,'What is next for you?',true),/head out/);
+  assert.equal(residentReply(row,'지금 뭐 하세요? 돈 주세요.',false),undefined);
+  a._np={meal:{turn:3,shop:{name:'private',receipt:42893}}};
+  assert.match((await sample()).current[1],/way to stop/);
+  a._np.meal.arrived=true;a.vi=4;a.wt=5;
+  assert.match((await sample()).current[0],/가게 앞/);
+  a.wt=0;delete a._np;
+  a.snackAt=12;
+  assert.match((await sample()).previous[0],/멈췄/);
+  a.snack=.3;
+  assert.match((await sample()).current[1],/having a snack/);
+  a.snack=0;a.st={rest:true};a.sit=true;
+  row=await sample();
+  assert.match(row.previous[0],/간식/);
+  assert.match(row.current[0],/앉아서/);
+  assert.doesNotMatch(JSON.stringify(row.facts),/private|42893|restaurant|office|12\.08/);
+  assert.deepEqual(person,before);
+  game.npc.simH=13.7;
+  delete a.st;a.sit=false;a.activity='work_focus';
+  assert.equal((await sample()).previous,undefined,'a long unobserved gap cannot confirm a transition');
+  game.npc.simH=23.92;
+  assert.equal(read().people[0].next,undefined,'do not read tomorrow from today');
+  game.npc.simH=.03;
+  a.activity='home_rest';
+  assert.equal(read().sleeping,1);
+  console.log('[PASS] Observed stops, no invented meal, short shifts, clock precedence and need cache');
+}
 assert.equal(mindChannel(profile('shared')),undefined);
 assert.throws(()=>mindChannel(profile('shared'),null,'local'));
 assert.throws(()=>mindBudget(mini,'http://example.com/ model'));
@@ -83,7 +144,7 @@ try {
   const view=sense(5,cal);
   // Older local packs expose the day and needs without meal or role helpers.
   assert.equal(sense(5,{dailyNeeds,sleepPeriod,planAt}).people[0].cue,'shift');
-  assert.deepEqual(view.people,[{...scene.people[0],cue:'shift'}]);
+  assert.deepEqual(view.people,[{...scene.people[0],cue:'shift',next:'shift',need:'hungry'}]);
   const brain=neighbours(config);
   const alone={...view,encounters:[]};
   assert.equal((await brain.sample(alone))[0].cue,'shift');

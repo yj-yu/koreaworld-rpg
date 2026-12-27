@@ -15,9 +15,49 @@ export function profile(name='auto',threads=availableParallelism(),memory=totalm
     navMs:[1.5,2,3,5][level],horizon:[0,2,3,4][level]});
 }
 
+// Same exact questions in the street and the local settings window.
+export function residentReply(row,text,english,missing) {
+  if (!row || typeof text!=='string' || text.length>56) return;
+  // Answer only specific questions from firsthand observations. Leave
+  // all other turns, promises and transactions with the original game.
+  const question=text.trim();
+  const i=+!!english;
+  if (/^(?:(?:지금\s*)?(?:뭐|무엇을)\s*(?:하세요|하고\s*(?:있어|있어요|계세요)|해요|해)|what are you (?:doing|up to)(?: (?:now|right now))?)[?？!. ]*$/i.test(question))
+    return row.current?.[i]??missing;
+  if (/^(?:(?:(?:아까|방금|좀\s*전(?:에)?|그\s*전에(?:는)?)\s*)?(?:뭐|무엇을)\s*(?:하다(?:가)?\s*(?:오셨어요|왔어요|왔어)|하고\s*(?:계셨어요|있었어요|있었어))|what were you doing (?:earlier|before(?: this)?|just now))[?？!. ]*$/i.test(question))
+    return row.previous?.[i]??missing;
+  if (/^(?:(?:다음|이따|이따가|이제)(?:엔|에는|에)?\s*(?:일정(?:이|은)?\s*뭐예요|뭐\s*(?:하실\s*거예요|할\s*거야|할\s*거예요|하세요))|what(?:'s| is) next(?: for you)?|what (?:will you do|are you doing) next)[?？!. ]*$/i.test(question))
+    return row.upcoming?.[i]??missing;
+  if (/^(?:(?:(?:지금|오늘)\s*)?컨디션(?:은|이)?\s*어때(?:요)?|how (?:do you feel|are you feeling)(?: (?:today|now))?)[?？!. ]*$/i.test(question))
+    return row.condition?.[i]??missing;
+  if (/^(?:그\s*전에(?:는)?\s*무슨\s*일(?:이)?\s*(?:있었|났)(?:어|어요|나요)|what happened before that)[?？!. ]*$/i.test(question))
+    return row.before?.report?.[i]??missing;
+  if (/^(?:그\s*전에(?:는)?\s*(?:누가\s*)?신고했(?:어|어요|나요)|who (?:called|reported it) before that)[?？!. ]*$/i.test(question))
+    return row.before?.call?.[i]??missing;
+  if (/^(?:그\s*전에(?:는)?\s*(?:누가\s*)?도와줬(?:어|어요|나요)|who helped before that)[?？!. ]*$/i.test(question))
+    return row.before?.help?.[i]??missing;
+  if (/^(?:그때\s*(?:뭐|어떻게)\s*(?:하셨어요|했어요|했어)|what did you do then)[?？!. ]*$/i.test(question))
+    return row.action?.[i]??missing;
+  if (/^(?:(?:아까\s*|방금\s*)?무슨\s*일(?:이)?\s*(?:있었(?:어|어요|나요)|났(?:어|어요|나요)|이에요)|what happened(?: here| earlier)?)[?？!. ]*$/i.test(question))
+    return row.report?.[i]??missing;
+  if (/^(?:(?:경찰(?:차)?|순찰차)(?:은|는|가|이)?\s*(?:왔|도착했)(?:어|어요|나요)|did (?:(?:the )?police|(?:the|a) patrol car) (?:arrive|come))[?？!. ]*$/i.test(question))
+    return row.police?.[i]??missing;
+  if (/^(?:구급차(?:는|가)?\s*(?:왔|도착했)(?:어|어요|나요)|did (?:an|the) ambulance (?:arrive|come))[?？!. ]*$/i.test(question))
+    return row.ambulance?.[i]??missing;
+  if (/^(?:(?:누가\s*)?신고했(?:어|어요|나요)|(?:who (?:called|reported)|did anyone (?:call|report))(?: it| for help)?)[?？!. ]*$/i.test(question))
+    return row.call?.[i]??missing;
+  if (/^(?:(?:누가\s*)?도와줬(?:어|어요|나요)|who helped|did anyone help)[?？!. ]*$/i.test(question))
+    return row.help?.[i]??missing;
+  if (/^(?:(?:아까\s*)?(?:누구|누굴)\s*만났(?:어|어요|나요)|who did you (?:meet|see)(?: earlier)?)[?？!. ]*$/i.test(question))
+    return row.meeting?.[i]??missing;
+  if (!/^(?:(?:지금\s*)?(?:무슨|어떤)\s*생각\s*(?:중|해|하세요|중이에|하고\s*(?:있어|계세요))?(?:요|세요)?|what(?:'s| is) on your mind|what are you thinking(?: about)?)[?!. ]*$/i.test(text.trim())) return;
+  if (!row.line) return missing;
+  return english?row.en:row.cue==='witness'?row.line:'“'+row.line+'” 하는 생각이 들었어요.';
+}
+
 // Also installed before the first script on the private loopback page.
 // Must remain self-contained for Playwright. Never attach to the public game.
-export function installDetail({budget,origin,early}) {
+export function installDetail({budget,origin,early},reply=residentReply) {
   if (origin && (location.origin!==origin || window!==window.top)) return;
   if (!budget.level) return;
   if (globalThis.__koopDetail && !(early?.desktopPending && globalThis.__koopDetail===early))
@@ -495,34 +535,9 @@ export function installDetail({budget,origin,early}) {
   }
   function recall(id,text,english) {
     const row=minds.get(id);
-    if (!row || typeof text!=='string' || text.length>56) return;
     const g=globalThis.__game;
     if (id===(g?.residentBody?.person?.uuid??g?.npc?.life?.n?.uuid)) return;
-    // Answer only specific questions from firsthand observations. Leave
-    // all other turns, promises and transactions with the original game.
-    const question=text.trim();
-    if (/^(?:그\s*전에(?:는)?\s*무슨\s*일(?:이)?\s*(?:있었|났)(?:어|어요|나요)|what happened before that)[?？!. ]*$/i.test(question))
-      return row.before?.report?.[+!!english];
-    if (/^(?:그\s*전에(?:는)?\s*(?:누가\s*)?신고했(?:어|어요|나요)|who (?:called|reported it) before that)[?？!. ]*$/i.test(question))
-      return row.before?.call?.[+!!english];
-    if (/^(?:그\s*전에(?:는)?\s*(?:누가\s*)?도와줬(?:어|어요|나요)|who helped before that)[?？!. ]*$/i.test(question))
-      return row.before?.help?.[+!!english];
-    if (/^(?:그때\s*(?:뭐|어떻게)\s*(?:하셨어요|했어요|했어)|what did you do then)[?？!. ]*$/i.test(question))
-      return row.action?.[+!!english];
-    if (/^(?:(?:아까\s*|방금\s*)?무슨\s*일(?:이)?\s*(?:있었(?:어|어요|나요)|났(?:어|어요|나요)|이에요)|what happened(?: here| earlier)?)[?？!. ]*$/i.test(question))
-      return row.report?.[+!!english];
-    if (/^(?:(?:경찰(?:차)?|순찰차)(?:은|는|가|이)?\s*(?:왔|도착했)(?:어|어요|나요)|did (?:(?:the )?police|(?:the|a) patrol car) (?:arrive|come))[?？!. ]*$/i.test(question))
-      return row.police?.[+!!english];
-    if (/^(?:구급차(?:는|가)?\s*(?:왔|도착했)(?:어|어요|나요)|did (?:an|the) ambulance (?:arrive|come))[?？!. ]*$/i.test(question))
-      return row.ambulance?.[+!!english];
-    if (/^(?:(?:누가\s*)?신고했(?:어|어요|나요)|(?:who (?:called|reported)|did anyone (?:call|report))(?: it| for help)?)[?？!. ]*$/i.test(question))
-      return row.call?.[+!!english];
-    if (/^(?:(?:누가\s*)?도와줬(?:어|어요|나요)|who helped|did anyone help)[?？!. ]*$/i.test(question))
-      return row.help?.[+!!english];
-    if (/^(?:(?:아까\s*)?(?:누구|누굴)\s*만났(?:어|어요|나요)|who did you (?:meet|see)(?: earlier)?)[?？!. ]*$/i.test(question))
-      return row.meeting?.[+!!english];
-    if (!/^(?:(?:지금\s*)?(?:무슨|어떤)\s*생각\s*(?:중|해|하세요|중이에|하고\s*(?:있어|계세요))?(?:요|세요)?|what(?:'s| is) on your mind|what are you thinking(?: about)?)[?!. ]*$/i.test(text.trim())) return;
-    return english?row.en:row.cue==='witness'?row.line:'“'+row.line+'” 하는 생각이 들었어요.';
+    return reply(row,text,english);
   }
   const layer=early??{};
   delete layer.desktopPending;
@@ -534,7 +549,7 @@ export async function attachDetail(page,url,budget) {
   if (!budget.level) return;
   if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(url)) throw Error('Expected loopback');
   const origin=new URL(url).origin;
-  await page.addInitScript(installDetail,{origin,budget});
+  await page.addInitScript({content:'('+installDetail+')('+JSON.stringify({origin,budget})+','+residentReply+')'});
   if (budget.level>=2) {
     // Only the native pose reader needs the full gesture and wardrobe graph.
     const {installConversations,cues}=await import('./conversations.mjs');

@@ -14,10 +14,10 @@ async function attachCalendar() {
   const [daily,core,story,day]=await Promise.all([
     import('/npc/daily-life.js'),import('/npc/core.js'),import('/npc/npc-story.js'),import('/npc/work-day.js')
   ]);
-  Object.assign(local,{dailyNeeds:daily.dailyNeeds,sleepPeriod:daily.sleepPeriod,
+  Object.assign(local,{cache:new WeakMap(),dailyNeeds:daily.dailyNeeds,sleepPeriod:daily.sleepPeriod,
     planAt:core.planAt,storyRole:story.storyRole,isMealActivity:day.isMealActivity});
 }
-const calendar={dailyNeeds,sleepPeriod,planAt,storyRole,isMealActivity};
+const calendar={cache:new WeakMap(),dailyNeeds,sleepPeriod,planAt,storyRole,isMealActivity};
 
 export function mindChannel(budget,page,model,warning=console.warn) {
   if (!budget?.level) {

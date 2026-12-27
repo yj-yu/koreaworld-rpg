@@ -4,16 +4,16 @@ const { existsSync } = require('node:fs');
 const path = require('node:path');
 const root = existsSync(path.join(__dirname, 'world', 'detail.mjs')) ?
   path.join(__dirname, 'world') : path.resolve(__dirname, '../../tools/pc/world');
-const { profile, installDetail } = require(path.join(root, 'detail.mjs'));
+const { profile, installDetail, residentReply } = require(path.join(root, 'detail.mjs'));
 const { sense, showMinds } = require(path.join(root, 'mind-scene.mjs'));
-const { streetMemory, mindBudget } = require(path.join(root, 'street-memory.mjs'));
+const { streetMemory, mindBudget, residentVoice } = require(path.join(root, 'street-memory.mjs'));
 const patrolPath = path.join(__dirname, 'world', 'road-patrol.js');
 const { createRoadPatrol } = require(existsSync(patrolPath) ? patrolPath : '../../public/traffic-ext/road-patrol.js');
 const { sceneLights } = require('./scene-lights.js');
 const { captureLoad } = require('./capture.js');
 
-function workerMain(memory, limits) {
-  const city = memory(limits);
+function workerMain(memory, limits, voice) {
+  const city = memory(limits, undefined, undefined, voice());
   self.onmessage = async ({ data }) => {
     try {
       const rows = await city.sample(data);
@@ -64,19 +64,19 @@ function streetScript(enough, hardware = profile()) {
   const limits = mindBudget(tier);
   const counts = [4, ...['mini','full','ultra'].map(name => mindBudget(profile(name)).count)];
   const budget = { ...profile('shared'), level:tier.level, name:tier.name, horizon:enough ? tier.horizon : 0 };
-  const worker = '(' + workerMain + ')(' + streetMemory + ',' + JSON.stringify(limits) + ')';
+  const worker = '(' + workerMain + ')(' + streetMemory + ',' + JSON.stringify(limits) + ',' + residentVoice + ')';
   return '(' + desktopStreet + ')(window,' + [installDetail, sense, showMinds, captureLoad,
-    JSON.stringify(budget), JSON.stringify(worker), JSON.stringify(counts), roadBridge, createRoadPatrol, sceneLights].join(',') + ')';
+    JSON.stringify(budget), JSON.stringify(worker), JSON.stringify(counts), roadBridge, createRoadPatrol, sceneLights, residentReply].join(',') + ')';
 }
 
-function desktopStreet(page, install, observe, present, load, budget, source, counts, bridge, patrol, lighting) {
+function desktopStreet(page, install, observe, present, load, budget, source, counts, bridge, patrol, lighting, reply) {
   const early = page.__koopDetail;
   if (page !== page.top || early && !early.desktopPending) return;
-  install({ budget:Object.freeze(budget), early });
+  install({ budget:Object.freeze(budget), early }, reply);
   const layer = page.__koopDetail;
   if (!layer) return;
   const roads = bridge?.(page, patrol);
-  const view = { horizon:budget.horizon, limit:0, samples:0, people:0, status:'idle' };
+  const view = { horizon:budget.horizon, session:0, limit:0, samples:0, people:0, status:'idle' };
   let worker, pending, generation = 0, failed = false, calendar = false, recording = false;
   let next = 0, stable = 0, previous, partner, owner;
   // The scene owns the GPU buffers. No independent animation loop and no
@@ -189,7 +189,7 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     try {
       const [daily, core, story, day] = await Promise.all(['daily-life','core','npc-story','work-day']
         .map(name => import(new URL('npc/' + name + '.js', page.location.href).href)));
-      Object.assign(layer.calendar, { dailyNeeds:daily.dailyNeeds, sleepPeriod:daily.sleepPeriod,
+      Object.assign(layer.calendar, { cache:new WeakMap(), dailyNeeds:daily.dailyNeeds, sleepPeriod:daily.sleepPeriod,
         planAt:core.planAt, storyRole:story.storyRole, isMealActivity:day.isMealActivity });
     } catch {}
   }
@@ -198,7 +198,9 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     if (failed) return;
     const npc = g.npc, now = page.performance.now(), who = body(g);
     if (npc !== previous || owner !== who) {
-      pause();
+      if (previous && npc !== previous) close();
+      else pause();
+      view.session++;
       previous = npc; owner = who;
     }
     if (!npc?.active || !g.st?.pos || g.st.mode === 'fly' || g.st.metro || page.document.hidden) return pause();
@@ -246,4 +248,4 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
   } };
 }
 
-module.exports = { streetScript, desktopStreet, sense, roadBridge };
+module.exports = { streetScript, desktopStreet, sense, roadBridge, residentReply, residentVoice };

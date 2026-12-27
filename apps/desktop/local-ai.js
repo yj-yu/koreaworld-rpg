@@ -141,7 +141,9 @@ function inference() {
         await delay(250, undefined, { signal:limit });
       }
       if (!response.ok) throw Error('engine');
-      let buffer = '', reply = '';
+      // Coalesce fast token bursts. The first token and the final reply
+      // remain immediate. Each intermediate IPC otherwise scrolls the UI.
+      let buffer = '', reply = '', next = 0, sent = 0;
       const decoder = new TextDecoder();
       for await (const chunk of response.body) {
         const lines = (buffer + decoder.decode(chunk, {stream:true})).split('\n');
@@ -149,10 +151,18 @@ function inference() {
         for (const line of lines) {
           if (!line.startsWith('data: ') || line.includes('[DONE]')) continue;
           const text = JSON.parse(line.slice(6)).choices?.[0]?.delta?.content;
-          if (typeof text === 'string' && text) partial(reply += text);
+          if (typeof text !== 'string' || !text) continue;
+          reply += text;
+          const now = performance.now();
+          if (now >= next) {
+            partial(reply);
+            sent = reply.length;
+            next = now + 80;
+          }
         }
       }
       if (!reply.trim()) throw Error('empty');
+      if (reply.length > sent) partial(reply);
       return reply.trim();
     } finally {
       limit.removeEventListener('abort', cancel);
