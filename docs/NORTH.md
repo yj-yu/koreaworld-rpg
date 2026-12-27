@@ -891,6 +891,10 @@ Face **Jeungak Market** and take the dirt track on the right. A driver sits with
 
 Search for **Folk Street Courtyard, Sariwon**. In dry weather the costumes hang on the stone wall from 09:00 until 18:00. Look to the right for a small jacket with striped sleeves beside a long blue coat. A closer look shows the woven flowers on the hems, white collars and the two uneven ends of each knotted tie.
 
+**나무 그늘**　깃발을 따라 걸으면 나무 밑의 쇠테와 긴 의자, 옷을 개어 둔 종이 상자가 보인다. 반대편 둥근 탁자에는 가장자리를 밝게 두른 꽃무늬 보를 씌웠다. 가을에 잎이 물들고 겨울에는 잔가지 사이로 담장이 드러난다.
+
+**In the shade**　Follow the pennants past the tree grates and the box of folded clothes. On the other side of the lane, look for the low table with the pale hem around its floral cloth. The leaves change colour in autumn and fall away in winter.
+
 [현장 사진과 위치 추정 / Photographs and placement](NORTH_PHOTOS.md#sariwon-court)
 
 ### 당창건기념탑 연못 / Pond by the Party Foundation Monument

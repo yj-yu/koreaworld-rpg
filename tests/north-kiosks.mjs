@@ -29,6 +29,7 @@ import { createScenery as villageYards } from '../public/app-ext/north-rajin-yar
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
 import { createScenery as villageFences } from '../public/app-ext/north-jeungak-yards.js';
+import { createScenery as folkTrees } from '../public/app-ext/north-sariwon-court.js';
 import { createScenery as folkDress } from '../public/app-ext/north-sariwon-dress.js';
 import { createScenery as janggi } from '../public/app-ext/north-janggi.js';
 import { createScenery as pondWalk } from '../public/app-ext/north-pond-walk.js';
@@ -144,6 +145,52 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // The clothes box and shade trees must not narrow the passage from
+  // the main square or the lane behind the bench by the clothes.
+  {
+    const {x,z,y,angle}=folkCourt,t=angle*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
+    const make=()=>folkTrees({T,scene,sites:[folkCourt],collider});
+    const garden=make();await garden.ready;
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(tris<=20000&&bytes<2000000);
+    assert.equal(collider.extra.length,base+6);
+    const g=scene.children[0].geometry;
+    garden.watch(()=>({k:'bare'}));
+    const cut=g.drawRange.count;
+    assert.ok(cut>0&&cut/3<tris-1500);
+    const i=g.index.getX(cut),color=g.attributes.color;
+    for(const k of ['summer','autumn','spring','bare']){
+      garden.watch(()=>({k}));
+      assert.equal(g.drawRange.count,k==='bare'?cut:g.index.count);
+      if(k==='autumn')assert.ok(color.getX(i)>color.getY(i));
+      if(k==='summer'||k==='spring')assert.ok(color.getY(i)>color.getX(i));
+    }
+    const clothes=folkDress({T,scene,sites:[folkCourt],collider});
+    await clothes.ready;
+    const hit=(u,v)=>!!collider.push({x:x+c*u-s*v,z:z+s*u+c*v},.38,y+.31);
+    for(const [u,v] of [[3.43,2.912],[3.3,2.23],[-3.4,2.615],[-1.7,2.68],[-5.98,2.8],[6.14,2.83]])
+      assert.ok(hit(u,v));
+    let steps=0;
+    function check(u,v){assert.ok(!hit(u,v),[u,v]);steps++;}
+    for(const v of [1,1.29,1.59,4.18,4.58,5,7.55])
+      for(let j=-179;j<=179;j++)check(j*.05,v);
+    for(const u of [-7.6,-5.047,0,1.183,4.989,7.9])
+      for(let j=25;j<=230;j++)check(u,j*.05);
+    for(const r of [-.28,0,.28])for(let j=0;j<=80;j++){
+      const f=j/80;
+      check(r+3.43*f,7.55-3.38*f+r);
+    }
+    clothes.dispose();
+    releaseOwned(garden,g);
+    assert.equal(getReleased(),3);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const late=make();late.dispose();await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Sariwon court,',steps,'steps,',tris,'triangles,',bytes,'bytes');
+  }
+
   // Front of the Sariwon Folk Street display, alongside the pre-existing
   // exhibition court. Its central crossing, steps and both paths stay open.
   {

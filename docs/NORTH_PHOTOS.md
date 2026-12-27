@@ -1042,6 +1042,10 @@ A [cart near Nampho](https://www.flickr.com/photos/zaruka/6178241796/) shows the
 
 [Young Pioneer Tours](https://www.youngpioneertours.com/sariwon-folklore-village-dprk-guide/) and [Koryo Tours](https://koryogroup.com/travel-guide/sariwon-north-korea-north-korea-travel-guide) show the hanging costumes, black hats and diamond detail along the wall. The fabric and stone patterns were drawn for this scene. The mapped entrance bridge and pedestrian area locate the courtyard. Copernicus Sentinel-2 imagery from 14 May and 16 September 2026 provides the wider setting. The exact wall position, outfits, counts and opening hours are estimates.
 
+[마당 탁자를 가까이서 찍은 사진](https://www.youngpioneertours.com/sariwon-city-guide/)에서는 보의 꽃무늬와 붉은 의자를, [단체 사진](https://www.youngpioneertours.com/sariwon-folklore-village-dprk-guide/)에서는 나무를 둘러싼 작은 구멍과 줄에 매단 천 조각을 참고했다. 길 양쪽을 걸어 다닐 수 있게 나무와 의자는 옮겨 놓았다. 계절별 잎과 나무 보호대, 탁자 아래 접이식 다리는 추정했다.
+
+A [close view](https://www.youngpioneertours.com/sariwon-city-guide/) shows the tablecloth and red bench. A [group photograph](https://www.youngpioneertours.com/sariwon-folklore-village-dprk-guide/) shows pennants and a tree rising through a round opening in the paving. The layout leaves room on both sides of the lane. The tree grates, folding legs and seasonal changes are interpretations.
+
 <a id="pond-walk"></a>
 
 ### 당창건기념탑 연못 / Pond by the Party Foundation Monument

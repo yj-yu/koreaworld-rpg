@@ -127,7 +127,7 @@ for (const f of walk('public/app-ext')) {
     assert.equal(typeof kit.workshop, 'function');
     assert.equal(typeof kit.plotHeight, 'function');
     assert.equal(typeof kit.footprint, 'function');
-  } else if (/^public\/app-ext\/north-(bipa-pier|rajin-landing|sariwon-dress)\.js$/.test(f)) {
+  } else if (/^public\/app-ext\/north-(bipa-pier|rajin-landing|sariwon-dress|sariwon-court)\.js$/.test(f)) {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js']);
     const kit=await import('../public/app-ext/north-moorings.js');
     assert.equal(typeof kit.rod, 'function');
