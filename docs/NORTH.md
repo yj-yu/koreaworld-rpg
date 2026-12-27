@@ -853,6 +853,14 @@ At **Inpung Health Complex, Kanggye**, step through the break in the white raili
 
 The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors can walk as far as the entrance doors. The backs of the wings, their connections, the heights and the dimensions of the stairs are estimates.
 
+### 해주려관 / Haeju Hotel
+
+**해주려관**을 검색하면 광장에서 건물을 바라본다. 지붕 글자 뒤로 한 층 높은 부분이 보인다. 유리 계단실에서부터 빗물관과 실외기를 따라 걷다 보면 낮은 차양과 세 현관이 나온다. 경사진 광장 쪽에서는 계단 왼쪽에 드러난 단이 오른쪽보다 많다.
+
+Search for **Haeju Hotel** to start on the square. Look past the letters on the roof for a partial upper storey. Follow the drainpipes and air conditioners from the glazed stairwell to the low canopy above three entrance doors. Count the steps on either side. More are visible on the lower side of the square.
+
+[사진과 위치 자료 / Photographs and location](NORTH_PHOTOS.md#haeju-hotel)
+
 ### 해주 태봉각 / Taebong Pavilion, Haeju
 
 **해주 태봉각**을 검색하면 부용당에서 이어지는 길에 선다. 돌바닥으로 올라가서 나무 난간 안쪽을 보면 거북이 등에 비석이 서 있다. 비석 양쪽으로 걸어가며 두 겹 처마 밑에 겹쳐진 공포와 비석 위의 두 용을 살펴볼 수 있다. 길가 나무에 비스듬히 세운 책장에는 그림책이 꽂혀 있다. 맞은편 나무 벤치에 펼쳐 둔 책도 찾아보자.

@@ -997,6 +997,20 @@ The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
 
+<a id="haeju-hotel"></a>
+
+### 해주려관과 광장 / Haeju Hotel and the square
+
+- [광장 건너편에서 본 해주려관](https://commons.wikimedia.org/wiki/File:Haeju_Hotel_%285063726586%29.jpg)과 [고려투어스의 정면 사진과 설명](https://koryogroup.com/travel-guide/haeju-hotel-north-korea-travel-guide)에서 본관 네 층과 그 위로 이어진 유리 계단실, 창 열여덟 줄과 들쭉날쭉한 실외기 위치, 옥상 글자의 비율을 잡았다. [현관 근접 사진](https://res.cloudinary.com/korea-konsult-ab/image/upload/w_250,h_190,c_fill/haeju/IMG_3773.jpg)에서 금색 두 줄 간판과 유리문을 확인했다. 촬영 시기에 따라 다른 부분이 있다. 이 장면은 여러 시기 사진을 참고했다.
+- [지도 건물 윤곽](https://www.openstreetmap.org/way/1024098227)은 길이 약 66m, 폭 약 15m다. 계단실의 높은 부분까지 18m로 추정했다. 실제 높이와 층수 태그를 우선한다. 위층 깊이, 보이지 않는 두 옆면과 뒷면, 실외기 배관, 계단 치수와 창 안쪽 색은 추정이다.
+- 위성 영상에서는 건물 앞과 [도로](https://www.openstreetmap.org/way/104673734) 사이에 빈 터가 이어진다. 정면 사진과 맞춰 건물 앞 약 70m × 60m를 자동 주택 배치에서 뺐다. 광장에 겹친 추정 건물 한 동만 비우고 지도에 있는 건물은 남겼다.
+
+The [view across the square](https://commons.wikimedia.org/wiki/File:Haeju_Hotel_%285063726586%29.jpg) and [Koryo Tours photographs and description](https://koryogroup.com/travel-guide/haeju-hotel-north-korea-travel-guide) show four full storeys, a taller glazed end, eighteen bays, irregularly spaced exterior compressors and lettering on the roof. The two rows of gold letters and three glass entrances follow a [closer view](https://res.cloudinary.com/korea-konsult-ab/image/upload/w_250,h_190,c_fill/haeju/IMG_3773.jpg). The photographs are from different dates.
+
+The [building footprint](https://www.openstreetmap.org/way/1024098227) measures about 66 by 15 m. Height to the upper roof is estimated at 18 m. Mapped heights and floor counts have priority. The depth of the upper level, sides and rear, pipework, steps and curtain colours are estimates. Aerial views and photographs show open ground leading to the [street](https://www.openstreetmap.org/way/104673734). The estimated 70 by 60 m apron excludes a single inferred volume. All mapped building outlines remain.
+
+Copernicus Sentinel-2 L2A, 10 m, 2025-09-21 `S2C_51SYC_20250921_0_L2A` and 2026-09-16 `S2C_51SYC_20260916_0_L2A`.
+
 <a id="haeju-books"></a>
 
 ### 해주 야외 책장 / Open-air lending shelf, Haeju

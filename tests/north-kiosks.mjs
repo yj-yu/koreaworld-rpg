@@ -28,9 +28,10 @@ import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js'
 import { createScenery as villageYards } from '../public/app-ext/north-rajin-yards.js';
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
+import { createScenery as stepsAtHotel } from '../public/app-ext/north-haeju-steps.js';
 import { createScenery as readingWalk } from '../public/app-ext/north-reading-walk.js';
 import { createScenery as pavilion } from '../public/app-ext/north-taebong.js';
-import { taebong, haeanGate, rajinLanding, shoreYards, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { hotelSteps, taebong, haeanGate, rajinLanding, shoreYards, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -108,6 +109,7 @@ try{
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
+  points.push([-112124,-52713],[-112068,-52696]);
   points.push([-112530,-52789],[-112518,-52849]);
   points.push([293284,-518945],[293288,-518914]);
   points.push([294032,-514039],[293998,-514072]);
@@ -126,6 +128,57 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // Cross the square and go up the stairs to each of the three doors.
+  {
+    const pin=world.north.places.find(p=>p.name==='해주려관');
+    assert.equal(pin?.en,'Haeju Hotel');
+    const [px,pz,yaw]=world.north.view(pin.name,pin.x,pin.z);
+    assert.ok(Math.cos(Math.atan2(pin.x-px,pz-pin.z)+yaw)>.9999);
+    const {x,z,y,angle}=hotelSteps,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const pt=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+    const front=[...collider.byChunk.values()].flat().find(p=>Math.hypot((p.x0+p.x1)/2-x,(p.z0+p.z1)/2-z)<.4);
+    assert.equal(front?.win,175);
+    assert.ok(Math.abs(front.top-18-y)<.009);
+    const make=()=>stepsAtHotel({T,scene,collider,sites:[hotelSteps],terrain:world.north.terrain});
+    const entry=make();
+    await entry.ready;
+    const {tris,bytes,getReleased}=measure(scene,false);
+    assert.equal(scene.children.length,1);
+    assert.equal(collider.extra.length-base,2);
+    assert.ok(tris<=3000&&bytes<=200000);
+    const near=trees.filter(p=>Math.hypot(x-p[0],z-p[1])<84);
+    let steps=0;
+    function walk(u,v,w,d){
+      const n=Math.ceil(Math.hypot(w-u,d-v)/.158);
+      let last;
+      for(let i=0;i<=n;i++){
+        const [x,z]=pt(u+(w-u)*i/n,v+(d-v)*i/n);
+        const h=entry.surface.floor(x,z)??surfaceAt(x,z);
+        if(i)assert.ok(Math.abs(h-last)<.181);
+        assert.ok(!collider.push({x,z},.38,h+.53));
+        assert.notEqual(coverAt(x,z),3);
+        assert.ok(near.every(([p,q])=>Math.hypot(p-x,q-z)>.86));
+        steps++;last=h;
+      }
+    }
+    for(const k of [-1,0,1]){
+      walk(-32,21+k,32,21+k);
+      walk(-32,41+k,32,41+k);
+      walk(-7.312,8.873+k*.29,3.162,8.873+k*.29);
+      const u=-2.143+k*3.907;
+      for(const d of [-.37,0,.37])walk(u+d,69,u+d,8.243);
+      assert.ok(Math.abs(entry.surface.floor(...pt(u,8.416))-y-.546)<.001);
+    }
+    assert.equal(entry.surface.floor(...pt(0,13)),undefined);
+    entry.dispose();entry.dispose();
+    assert.equal(entry.surface.floor(...pt(0,8.416)),undefined);
+    assert.equal(getReleased(),2);
+    assert.equal(collider.extra.length,base);
+    const late=make();late.dispose();await late.ready;
+    assert.equal(collider.extra.length,base);
+    assert.equal(scene.children.length,0);
+    console.log('[PASS] Haeju steps,',steps,'samples,',tris,'triangles,',bytes,'bytes');
+  }
   // Books and seats stay clear of the walking line through Taebong.
   {
     const make=(terrain=world.north.terrain)=>readingWalk({T,scene,collider,sites:[taebong],terrain});

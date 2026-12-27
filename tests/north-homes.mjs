@@ -267,6 +267,40 @@ for(const resource of [m.geometry,m.material])resource.addEventListener('dispose
 film.dispose();
 assert.equal(releases,2);
 assert.equal(field.children.length,0);
+// Haeju Hotel and the partial storey at the glazed end. Use the
+// worker's decoded corners to fit the short flight of front steps.
+{
+  const path=new URL('../public/app-ext/north-haeju-hotel.js',import.meta.url).href;
+  const pts=[-112141,-52683.3984375,-112126.5,-52679,
+    -112107.1015625,-52741.80078125,-112121.6015625,-52746.19921875];
+  const near=await build(true,0,7,pts,3,18,'near',path);
+  const mid=await build(true,0,7,pts,3,18,'mid',path);
+  assert.deepEqual(mid.wall,near.wall);
+  assert(!mid.coll&&!mid.det);
+  assert.equal(near.coll.length,1);
+  const [hotel]=near.coll;
+  assert.deepEqual(Array.from(hotel.pts),pts);
+  assert.equal(hotel.win,175);
+  assert.equal(hotel.top,18);
+  assert.equal(hotel.proceduralFacade,0);
+  assert.equal(near.wall.detail.filter(v=>v===7020).length,175*4);
+  const volume=near.wall.pos;
+  let highest=-Infinity;
+  for(let j=1;j<volume.length;j+=3)highest=Math.max(highest,volume[j]);
+  assert.ok(Math.abs(highest-18)<.032);
+  for(const [p,h]of [[pts.map((x,i)=>i%2?x:x+132),18],[pts,13]]){
+    assert.deepEqual(await build(true,0,7,p,3,h,'near',path),
+      await build(true,0,7,p,3,h));
+  }
+  let tris=0,bytes=0;
+  for(const m of [near.wall,near.det]){
+    tris+=m.idx.length/3;
+    for(const buf of Object.values(m))if(buf?.byteLength)bytes+=buf.byteLength;
+  }
+  assert.ok(tris<=17000&&bytes<=1800000);
+  console.log('[PASS] Haeju Hotel,',tris,'triangles,',bytes,'bytes');
+}
+
 // The two widths of east wing along the waterfront lane south of
 // Rajin. Keep the lit panes fixed while loading the individual eaves.
 {
