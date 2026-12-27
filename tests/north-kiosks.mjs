@@ -19,6 +19,8 @@ import { roadDepth } from '../src/surface-highlights.js';
 import { createScenery as rice } from '../public/app-ext/north-migok.js';
 import { createScenery as stationCarts } from '../public/app-ext/north-hyesan-handcarts.js';
 import { createScenery as barrow } from '../public/app-ext/north-hyesan-shopfront.js';
+import { decoder, landmarkContacts } from '../public/app-ext/pyongyang.js';
+import { island } from '../public/app-ext/north-hyesan-station.js';
 import { createScenery as traveller } from '../public/app-ext/north-hyesan-traveller.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
@@ -292,6 +294,36 @@ try{
   }
   {
     const site=hyStation;
+    const hall=decoder(T,inflateRawSync(read('north/hyesan-station.bin')).buffer);
+    const owner={},deck=hall.directory.get(site.key);
+    assert.equal(deck.inclines.length,24);
+    const walls=landmarkContacts(site,deck,(b,rise)=>world.north.registerTread(b,owner,rise));
+    const a=site.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const pt=(u,v)=>[site.x+c*u-s*v,site.z+s*u+c*v];
+    collider.addExtra(walls);
+    const base=collider.extra.length;
+    // Follow both edges through all changes of grade and walk past the
+    // four sets of bench legs. Sample just off the slab joints as well.
+    for(let i=1;i<island.length;i++){
+      const [l,y,f,g]=island[i-1],[r,h,p,q]=island[i];
+      for(const t of [.001,.25,.5,.75,.999]){
+        const u=l+(r-l)*t;
+        const left=f+t*(p-f),right=g+t*(q-g);
+        const level=site.y+y+t*(h-y);
+        for(const v of [left+.58,left+2.78,right-2.31,right-.58]){
+          const [x,z]=pt(u,v);
+          assert.ok(Math.abs(surfaceAt(x,z)-level)<.002);
+          assert.ok(!collider.push({x,z},.4,level+.04));
+        }
+        for(const v of [left-1,right+1])assert.equal(world.north.railPlatform(...pt(u,v)),undefined);
+      }
+    }
+    for(const k of [-4,-2,1,4]){
+      const u=19.2+8.84*k+4.18,[x,z]=pt(u,-35.31);
+      const level=world.north.railPlatform(x,z);
+      const hit=collider.push({x,z},.38,level+.45);
+      assert.ok(hit&&Math.abs(hit.b.top-level-.957)<.002);
+    }
     const open=(terrain=world.north.terrain)=>traveller({T,scene,terrain,sites:[site],collider});
     const pref=globalThis.matchMedia,game=globalThis.__game;
     const reduce={matches:false},weather={mode:'clear'};
@@ -315,7 +347,6 @@ try{
       }
       assert.ok(tris<20000&&bytes<2e6);
       const {x,y,z}=here;
-      const a=site.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
       assert.ok(Math.abs(y-surfaceAt(x,z))<.002);
       assert.ok(Math.abs(x-site.x-c*21.46-s*36)<.001);
       assert.ok(Math.abs(z-site.z-s*21.46+c*36)<.001);
@@ -387,6 +418,9 @@ try{
       assert.equal(scene.children.length,0);
       console.log('[PASS] Hyesan traveller',tris,'triangles',bytes,'bytes, bags, clock and release');
     }finally{
+      collider.removeExtra(walls);
+      world.north.releaseTreads(owner);
+      assert.equal(world.north.railPlatform(...pt(21.46,-36)),undefined);
       if(game===undefined)delete globalThis.__game;else globalThis.__game=game;
       if(pref===undefined)delete globalThis.matchMedia;else globalThis.matchMedia=pref;
     }

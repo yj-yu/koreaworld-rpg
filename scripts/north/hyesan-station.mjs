@@ -3,6 +3,7 @@
 // comes from Sentinel-2. The structure of the public entrance is inferred.
 import { PI, TAU, sin, cos, tint } from './model-kit.mjs';
 import { pair, panel, patch, stairs, door, sconce, white, dark, steel } from './sport-kit.mjs';
+import { island, islandLevel } from '../../public/app-ext/north-hyesan-station.js';
 
 const pearl=0xefece0, mint=0xabcdd1, turquoise=0x74c6c7, shade=0x6f9199;
 const concrete=0xbdb6a9, slate=0x697778, oxide=0xcd5038, iron=0x37474d;
@@ -221,6 +222,151 @@ function rest(m,x,z,turn){
   });
 }
 
+// The two tracks approach one another at the west end. Use the sides
+// of the mapped island here instead of extruding the shelter's roof.
+function platform(m){
+  if(!m.near)return;
+  const end=([x,y,a,b])=>m.face([x,y-.42,a],[x,y-.42,b],[x,y,b],[x,y,a],0x918e85);
+  end(island[0]);end(island.at(-1));
+  const vary=[0xd5d0bf,0xd1cdbf,0xcccabe,0xccc8ba,0xd4cfc4,0xd3cfc3,0xd0cbbd];
+  let slab=0;
+  for(let i=1;i<island.length;i++){
+    const [x,h,a,b]=island[i-1],[u,y,c,d]=island[i];
+    m.incline([[x,a],[x,b],[u,d],[u,c]],h,y);
+    const n=Math.ceil((u-x)/2.52);
+    const row=j=>{
+      const t=j/n;
+      const left=a+(c-a)*t,right=b+(d-b)*t;
+      const centre=(left+right)*.5,span=right-left-1.26;
+      const at=(v,dy=0)=>[x+(u-x)*t,h+(y-h)*t+dy,v];
+      return {
+        top:k=>at(centre+span*(k/4-.5)),
+        rim:(s,w,dy)=>at((s>0?right:left)-s*w,dy)
+      };
+    };
+    for(let j=0;j<n;j++,slab++){
+      const p=row(j),q=row(j+1);
+      for(let k=0;k<4;k++){
+        const f=slab*37+k*17+slab*k*31;
+        const col=vary[f%vary.length],tile=f%5===3?14:13;
+        const uv=(f>>1)%2?[[1,1],[1,0],[0,0],[0,1]]:[[0,0],[0,1],[1,1],[1,0]];
+        if(k===3&&slab%4===0&&slab>=16&&slab<=56){
+          grate(m,p.top(k),p.top(k+1),q.top(k+1),q.top(k),col,13,uv);
+        }else{
+          if(tile===14)for(const v of uv)v[1]=.276+.724*v[1];
+          m.face(p.top(k),p.top(k+1),q.top(k+1),q.top(k),col,tile,uv);
+        }
+      }
+      for(const s of pair){
+        const e=(w,dy)=>p.rim(s,w,dy),f=(w,dy)=>q.rim(s,w,dy);
+        const lip=(w,h,d,y,col,tile=0)=>{
+          const a=e(w,h),b=e(d,y),c=f(d,y),v=f(w,h);
+          // Carry the same white edge stripe along both faces.
+          const uv=[[0,0],[0,1],[1,1],[1,0]];
+          if(s<0)m.face(a,b,c,v,col,tile,uv);
+          else m.face(v,c,b,a,col,tile,uv);
+        };
+        lip(0,-.43,0,-.11,slab%3?0x89867c:0x777669);
+        lip(0,-.11,.06,-.086,0x625e56);
+        lip(.06,-.086,0,-.06,0xc2c0b3);
+        lip(0,-.06,.064,0,0xede7d2);
+        lip(.064,0,.588,0,0xe6e3d8,15);
+        lip(.588,0,.63,0,slab%7?0x716f61:0x797768);
+      }
+    }
+  }
+}
+
+// Cut a single cast-iron grille into the slab. Its bars share the
+// slope and height of the footway, with the slots recessed below it.
+function grate(m,a,b,c,d,col,tile,uv){
+  const x=(a[0]+c[0])/2,z=(a[2]+b[2]+c[2]+d[2])/4;
+  const at=(u,v,h=0)=>[x+u,islandLevel(x+u)+h,z+v];
+  const pts=[a,b,c,d],corners=[at(-.44,-.22),at(-.44,.22),at(.44,.22),at(.44,-.22)];
+  const inner=corners.map(([x,,z])=>{
+    const i=(x-a[0])/(c[0]-a[0]);
+    const e=a[2]+i*(d[2]-a[2]),f=b[2]+i*(c[2]-b[2]);
+    const j=(z-e)/(f-e);
+    return uv[0][0]?[1-i,1-j]:[i,j];
+  });
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    m.face(pts[i],pts[j],corners[j],corners[i],col,tile,[uv[i],uv[j],inner[j],inner[i]]);
+  }
+  const bar=(l,r,w,g,colour,h=0)=>{
+    m.face(at(l,w,h),at(l,g,h),at(r,g,h),at(r,w,h),colour);
+  };
+  const side=(p,q,u,v)=>{
+    m.face(at(p,q),at(p,q,-.06),at(u,v,-.06),at(u,v),0x534f45);
+  };
+  bar(-.38,.38,-.16,.16,0x353b38,-.06);
+  bar(-.44,-.38,-.22,.22,0x746f61);
+  bar(.38,.44,-.22,.22,0x787062);
+  bar(-.38,.38,-.22,-.16,0x868274);
+  bar(-.38,.38,.16,.22,0x787465);
+  for(const s of pair){
+    side(s*.38,-.16,s*.38,.16);
+    side(-.38,s*.16,.38,s*.16);
+  }
+  for(let j=-4;j<=4;j++){
+    const u=j*.08,l=u-.02,r=u+.02;
+    bar(l,r,-.16,.16,j%3?0x817e73:0x756e61);
+    side(l,.16,l,-.16);side(r,-.16,r,.16);
+  }
+}
+
+// The timber slats have rounded front arrises. Use the long direction
+// of the painted grain for each section of the seat and the back.
+function plank(m,z,y,d,h,lean,colour,index){
+  const edge=.02;
+  const cut=[[0,0],[0,h-edge],[-edge,h],[-d,h],[-d,0]];
+  const points=x=>cut.map(([u,v])=>[x,y+v,z+d/2+u-v*lean]);
+  const a=points(-1.34),b=points(1.34);
+  for(let j=0;j<a.length;j++){
+    const k=(j+1)%a.length;
+    const v=.012+.031*((index*3+j)%6);
+    const uv=[[.01,v],[.99,v],[.99,v+.045],[.01,v+.045]];
+    if(index%2)for(const p of uv)p[0]=1-p[0];
+    m.face(a[j],b[j],b[k],a[k],colour,14,uv);
+  }
+  for(let j=2;j<a.length;j++){
+    m.tri(a[0],a[j-1],a[j],0x845a39);
+    m.tri(b[0],b[j],b[j-1],0x845a39);
+  }
+}
+
+function islandSeat(m,x,z,turn){
+  if(!m.near)return;
+  const y=islandLevel(19.2+x);
+  m.frame(x,z,turn,()=>{
+    for(const s of pair){
+      const u=s*1.07;
+      m.box(u,0,.23,.662,y-.075,y+.067,0x858376);
+      m.box(u,0,.184,.61,y+.052,y+.359,concrete);
+      m.box(u,0,.247,.628,y+.333,y+.392,iron);
+      m.beam([u,y+.31,-.174],[u,y+.919,-.31],.072,iron);
+      m.beam([u,y+.35,.033],[u,y+.645,-.244],.046,steel);
+    }
+    for(let i=0;i<4;i++){
+      const w=.217-i*.142;
+      plank(m,w,y+.39,.12,.064,0,i%2?0xa97856:0xc99364,i);
+      for(const s of pair){
+        m.box(1.083*s,w,.039,.039,y+.442,y+.474,steel);
+        m.box(1.276*s,w,.039,.10,y+.44,y+.469,0x895235);
+      }
+    }
+    for(let i=0;i<3;i++){
+      const h=y+.55+i*.132,a=-.211-i*.033;
+      plank(m,a,h,.064,.104,.2,i%2?0xaa724d:0xbe8457,i+4);
+      for(const s of pair){
+        m.box(s*1.061,a+.029,.048,.055,h+.029,h+.073,steel);
+        m.box(s*1.304,a+.031,.043,.039,h+.04,h+.08,0xb3835b);
+      }
+    }
+    m.rect(0,-.034,2.69,.648,y+.957);
+  });
+}
+
 // The sheltered island is centred on the usable width of w425968859.
 // Leave the two running rails and the path along the platform edge clear.
 function canopy(m){
@@ -257,7 +403,7 @@ function canopy(m){
       }
     }
     for(const k of [-4,-2,1,4]){
-      rest(m,8.84*k+4.18,0,k%2?PI:0);
+      islandSeat(m,8.84*k+4.18,0,k%2?PI:0);
     }
   });
 }
@@ -379,4 +525,5 @@ export function hyesanStation(m){
   cart(m,29.12,11.16,-1.19,true);
   cart(m,34.77,10.09,-.36,false);
   cart(m,-26.47,12.73,.9,true);
+  platform(m);
 }

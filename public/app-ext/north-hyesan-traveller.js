@@ -2,6 +2,7 @@
 // central pillar. The traveller and luggage are fictional. See
 // docs/NORTH_PHOTOS.md#hyesan-baggage for the photographs.
 import { workshop, footprint, plotHeight } from './north-display-kit.js';
+import { islandLevel } from './north-hyesan-station.js';
 import { rod } from './north-moorings.js';
 import { rings } from './north-arm-poses.js';
 import { skinned, reach, features, contacts, pavement } from './north-pedestrian.js';
@@ -456,7 +457,13 @@ export function createScenery({T,scene,sites:[site],terrain,collider}){
   const ready=terrain(tx,tz).then(tile=>{
     if(stopped)return;
     const height=plotHeight(tx,tz,tile);
-    const at=(a,b)=>height(x+f*a-g*b,z+g*a+f*b);
+    // Project the passenger's shoe and bag shadows onto the same slope
+    // as the island, including the turn relative to the hall.
+    const at=(a,b)=>{
+      const dx=f*a-g*b,dz=g*a+f*b;
+      const platform=site.y+islandLevel(u+dx*c+dz*s);
+      return max(platform,height(x+dx,z+dz));
+    };
     const y=at(0,0),actor={x,y,z,angle,at,blocks,collider};
     const shift=d=>({x:x+f*d,z:z+g*d,angle,y});
     blocks.push(footprint(actor,.217,-.237,.247,1.679),

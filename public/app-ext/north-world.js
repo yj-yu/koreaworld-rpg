@@ -1045,7 +1045,21 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     // narrow 300 m deck to centimetres would displace its far end.
     const ux=w>=h?(a-x)/w:(e-z)/h, uz=w>=h?(c-z)/w:(x-d)/h;
     const t={owner,x,z,ux,uz,vx:-uz,vz:ux,w,h,top:b.top};
-    if(rise!=null)t.floor=rampFloor(b,rise);
+    if(rise!=null){
+      t.floor=rampFloor(b,rise);
+      if(rise){
+        // If both level edges are parallel, a single plane describes
+        // this whole slab. Let low contact probes follow the same slope
+        // as feet do. Keep the two-triangle floor on bends.
+        const u=b.pts[4],v=b.pts[5];
+        const span=((a-x)*(e-z)-(c-z)*(d-x))/w;
+        const across=((a-x)*(v-z)-(c-z)*(u-x))/w;
+        if(Math.abs(span)>1e-5&&Math.abs(across-span)<1e-6){
+          const high=rise>0?[u,v,d,e]:[x,z,a,c];
+          b.ridge=[...high,Math.abs(rise),Math.abs(span),0];
+        }
+      }
+    }
     indexTread(b,t);
   }
   function indexTread(b,t){

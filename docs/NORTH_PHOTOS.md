@@ -708,7 +708,7 @@ Copernicus Sentinel-2 L2A imagery from 18 September 2025 (52TDL) shows a long re
 
 #### 차양 아래의 승객 / A traveller under the canopy
 
-[아시아프레스의 2024년 보도](https://www.asiapress.org/apn/2024/07/north-korea/train/)에 실린 첫 사진은 2013년 10월 혜산역에서 찍었다. 등 대부분을 덮는 카키색 배낭과 양손에 나누어 든 밝은 봉지, 갈색 겉옷과 어두운 바지에서 색과 비례를 따왔다. [승강장 지붕](https://www.openstreetmap.org/way/425968859)의 기존 가운데 기둥 옆에 세웠다. 얼굴, 바느질, 봉지의 무늬, 기다리며 짐을 들어 올리는 동작은 창작이다. 기사에서는 이런 모습이 이후 드물어졌다고 전한다. 현재의 여객 수나 거래량으로 환산하지 않는다.
+[아시아프레스의 2024년 보도](https://www.asiapress.org/apn/2024/07/north-korea/train/)에 실린 첫 사진은 2013년 10월 혜산역에서 찍었다. 등 대부분을 덮는 카키색 배낭과 양손에 나누어 든 밝은 봉지, 갈색 겉옷과 어두운 바지에서 색과 비례를 따왔다. [섬식 승강장](https://www.openstreetmap.org/way/425968859)의 기존 가운데 기둥 옆에 세웠다. 얼굴, 바느질, 봉지의 무늬, 기다리며 짐을 들어 올리는 동작은 창작이다. 기사에서는 이런 모습이 이후 드물어졌다고 전한다. 현재의 여객 수나 거래량으로 환산하지 않는다.
 
 The first photograph in the Asia Press report was taken at Hyesan station in October 2013. It informed the proportions of the pack, the two pale bags and the colours of the jacket and trousers. The fictional passenger stands by the middle pillar of the existing platform roof. Her face, the stitching, the print on the bag, the wait and the lifting gesture are interpretations. The report describes a later decline in this kind of travel. The scene contributes no population or traffic data.
 
@@ -719,6 +719,10 @@ The second photograph was taken in Hyesan in October 2013. It shows the sacks st
 [혜산의 손수레 사진](https://www.asiapress.org/apn/wp-content/uploads/2024/07/010_solarpanel-1-1.jpg)에서 앞쪽으로 기울인 상체와 길게 뻗은 다리, 자줏빛 웃옷과 갈색 바지, 짐을 두른 붉은 띠를 읽을 수 있다. [시드니공과대학 기사](https://www.uts.edu.au/news/2023/12/how-women-are-changing-north-korea)에 실린 북한 남부 농촌 사진은 손잡이를 뒤에서 잡는 자세를 비교하는 데만 썼다. 광장상점 앞을 걷는 길과 시간대, 얼굴, 머리 모양, 소매와 바퀴의 세부는 게임을 위해 그렸다.
 
 The Hyesan photograph shows the long stride, forward lean, plum top, brown trousers and red strap around the sacks. A photograph from the south of the country in the University of Technology Sydney article provided a second view of the grip. The pavement in front of the shop, schedule, face, hair, cuffs and wheel details are artistic choices.
+
+[혜산청년역 섬식 승강장](https://www.openstreetmap.org/way/425968859)의 양쪽 가장자리와 [2013년 10월 역 사진](https://www.asiapress.org/apn/wp-content/uploads/2024/07/009_train.jpg)을 참고했다. 차양을 중심으로 140m를 게임 지면에 맞췄다. 이 사진으로 확인할 수 없는 포장 이음매, 가장자리의 흰 줄, 배수구와 나무 의자는 창작이다. 실제 승강장의 전체 길이나 높이를 재현한 것은 아니다.
+
+The two edges follow the mapped island at Hyesan. A photograph taken at the station in October 2013 informed the scene. We fitted a 140 m section around the shelter to the game terrain. Slab joints, the edge stripe, drains and bench construction are interpretations. The model covers part of the island and its elevations are estimates.
 
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
