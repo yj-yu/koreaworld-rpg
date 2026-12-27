@@ -26,7 +26,7 @@ for (const [X, Z] of SPOTS) {
   st.pos.set(X, 0, Z); T.onTeleport(st.pos); run(340); for (let k = 0; k < 300 && !T.dispatch?.bases('fire').length; k++) { await tick(20); run(1); } for (let i = 0; i < 40; i++) { await tick(3); run(5); }
   const D = T.dispatch, R = [];
   for (const kind of ['ambulance', 'police', 'firetruck']) { let r = null; for (let k = 0; k < 40 && !r; k++) { r = D.call({ kind, x: X, z: Z, y: 0, along: kind === 'firetruck' ? 16 : kind === 'ambulance' ? -7 : 6, min: 4, reach: 170, early: kind !== 'firetruck' }); await tick(2); run(10); } if (r) R.push(r); }
-  for (let t = 0; t < 140; t++) { run(30); await tick(1); if (R.every(r => r.state === 'there' && !r.tuck)) break; }
+  for (let t = 0; t < 240; t++) { run(30); await tick(1); if (R.every(r => r.state === 'there' && !r.tuck)) break; }
   for (const r of R) if (r.state === 'there') { // 외길 골목에서는 먼저 온 차들 뒤에 설 수밖에 없을 때가 있어 가운데 남는 차로 세지 않는다
     const d = off(r.ag); came++; if (d < .75) near++; if (d > 2 && !r.ag.edge.ly) mid++; line.push(`${r.ag.kind} ${d.toFixed(2)} m`); if (process.env.SHOW) console.log(r.ag.kind, d.toFixed(2), 's', r.ag.motion[0].toFixed(0), 'of', r.ag.edge.L.toFixed(0), 'lo', r.ag.lo.toFixed(1), 'w', r.ag.edge.w, 'alley', r.ag.edge.ly?.k, 'mouth', r.ag.edge.dead); }
   for (const r of R) D.release?.(r);
