@@ -1,28 +1,37 @@
 // 노들섬 복합문화공간 ([JS-DIET-8] 스펙 박스/지반 테이블 이관)
 
-import { make as shapes } from './shapes.js';
-
 export const make = lib => {
-  const { NODEUL_SPEC, localFrame, nodeulSteps } = lib, { gridGround } = shapes(lib);
+  const { NODEUL_SPEC, localFrame, nodeulSteps } = lib;
 
   function buildNodeulIsland(A) {
     const o = NODEUL_SPEC, { V, R } = localFrame(A, o.ry);
     const box = (m, x, y, z, w, h, d, c, u, v, cap) => A.box(m, ...V(x, y, z), w, h, d, o.ry, c, u, v, cap);
-    const WOOD = 0xba8856, DECK = 0xb08052, STL = 0x3f4750, PAVE = 0xd4cdc0, LAMP = 0xffd892;
+    const WOOD = 0xba8856, STL = 0x3f4750, PAVE = 0xd4cdc0, LAMP = 0xffd892;
+    // 2019년 준공 외장의 시멘트 패널, 노출콘크리트와 라이브하우스의 U글라스.
+    // https://vmspace.com/project/project_view.html?base_seq=OTA4
+    const PANEL = 0xd6d2c9, EDGE = 0xbfbeb6, FROST = 0xb6c7bd;
     const row = (k, n, x, y, z, w, h, d, c, dx, dz) => {
       for (let i = 0; i < n; i++) box(k, x + dx * i, y, z + dz * i, w, h, d, c);
     };
-    box('stone', -2, -1.6, -2.5, 12.2, 1.68, 33.6, PAVE);
     // Close the soffits and long inset lights seen from the public passage.
     for (const list of [o.staticBoxes, o.eastTop, o.eastRoof, o.westBoxes, o.tailGlows, o.southGlows]) {
       for (const [m, x, y, z, w, h, d, c, u, v] of list) {
-        // Recess the lamp strip flush with the first lawn step.
-        box(m, x, list === o.southGlows && y < 1 ? .182 : y, z, w, h, d, c, u, v, y > 4 && m !== 'glass');
+        // 기단 끝을 충돌 외곽과 맞춰 통로 쪽 반 미터를 덮지 않는다.
+        if (m === 'stone') {
+          const wing = list === o.staticBoxes ? o.east : o.west;
+          box(m, x, y, z, wing.x1 - wing.x0, h, wing.z1 - wing.z0, c);
+          continue;
+        }
+        // 서가 서쪽 1층 유리를 벽체 안쪽에서 기존 충돌선까지 꺼낸다.
+        const west = list === o.westBoxes && m === 'glass' && x < -37;
+        const tint = m !== 'accent' ? c : h < 1 ? EDGE : list === o.eastTop ? FROST : PANEL;
+        box(m, west ? o.west.x0 + w / 2 : x, list === o.southGlows && y < 1 ? .182 : y,
+          z, w, h, d, tint, u, v, y > 4 && m !== 'glass');
       }
     }
-    for (const z of [12.68, -18.68]) row('accent', 5, 7, .48, z, .68, 6.22, .6, 0x964432, 5.4, 0);
-    row('accent', 11, 11.4, 7.02, 11.12, .22, 5.5, .42, WOOD, 1.9, 0);
-    row('accent', 12, 9.92, 7.02, -15.4, .42, 5.5, .22, WOOD, 0, 2.2);
+    for (const z of [12.68, -18.68]) row('accent', 5, 7, .48, z, .68, 6.22, .6, EDGE, 5.4, 0);
+    row('accent', 11, 11.4, 7.02, 11.12, .22, 5.5, .42, 0xc0cfc7, 1.9, 0);
+    row('accent', 12, 9.92, 7.02, -15.4, .42, 5.5, .22, 0xc0cfc7, 0, 2.2);
     row('metal', 10, 3.75, 7.02, -18.6, .1, .94, .1, STL, 0, 3.46);
     // 두 동 사이로 난 유리의 후면을 구조체까지 잇는다. 두께와 색은 추정.
     box('metal', 4.38, .48, -3, .7, 5.52, 26.2, STL);
@@ -76,34 +85,13 @@ export const make = lib => {
     for (const x of [-8, 8]) row('metal', 2, x, .36, 14, .28, 4.4, .28, STL, 0, 4.2);
     box('metal', 0, 4.72, 16.1, 17.4, .28, 5.2, STL, 0, 0, true);
     box('accent', 0, 4.56, 16.1, 16.6, .18, 4.6, WOOD, 0, 0, true);
-    const ground = gridGround(o.lawn.xs, o.lawn.zs, o.lawn.gH);
-    for (let x = -33; x < 30; x += 10.5) {
-      for (let i = 0; i < 4; i++) surface(x, 25 + i * 7, 10.5, 7, (u, v) => ground(u, v) + .14, i % 2 ? 0x5c8e46 : 0x62964c);
-    }
-    for (let x = -27.75; x < 30; x += 10.5) {
-      const gy = ground(x, 53.5);
-      box('stone', x, gy - 1.2, 53.5, 10.48, 1.44, 1.8, PAVE);
-      box('glow', x, gy + .24, 52.8, .32, .68, .32, LAMP);
-    }
-    for (const s of [-1, 1]) {
-      const bx = -1.5 + s * 32.7;
-      for (let lz = 28.5; lz < 49; lz += 6.8) {
-        const gy = ground(bx, lz);
-        box('stone', bx, gy - 1.2, lz, 2, 1.46, 6.8, PAVE);
-        box('accent', bx + s * 1.5, gy - 1.2, lz, 1.4, 1.82, 6.7, DECK);
-        box('accent', bx + s * 2.9, gy - 1.2, lz, 1.4, 2.22, 6.5, WOOD);
-        box('glow', bx + s * .82, gy + .38, lz, .12, .12, 5.8, LAMP);
-      }
-    }
-    box('accent', -2, -2.2, -24, 77, 2.42, 10, DECK);
-    box('accent', -2, -2.2, -31.2, 24, 2.44, 4.6, WOOD);
-    box('accent', -41.6, -2.2, -6, 7.6, 2.44, 45, WOOD);
     row('glow', 9, -38, .22, -27.6, .32, .72, .32, LAMP, 9, 0);
     row('glow', 5, -43.8, .24, -24, .32, .72, .32, LAMP, 0, 9);
     rail(-45, -28.8, 31, 0, 9, .22);
     rail(-14, -33.3, 24, 0, 7, .22);
     rail(10, -28.8, 26, 0, 8, .22);
-    rail(-45.2, -28.5, 0, 45, 14, .22);
+    // 1층 Gate 4 방향 보행로 끝 4m를 열어 두고 등주 앞에서 마친다.
+    rail(-45.2, -28.5, 0, 41, 13, .22);
   }
 
   return buildNodeulIsland;

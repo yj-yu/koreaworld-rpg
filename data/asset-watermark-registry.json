@@ -6681,23 +6681,23 @@
     {
       "path": "models/heroes/beach-busan-gwangalli.glb",
       "watermarkId": "models/heroes/beach-busan-gwangalli.glb",
-      "sha256": "d40ede2da056fb1b1675c5935e85984390c1dcce659612111776e5743e1cf354",
-      "bytes": 77172,
+      "sha256": "bbaafe4d97a2e31882a3452fcc04d044772c8e34e6a6dda874d9c067c61148bd",
+      "bytes": 46512,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
-      "geomMask": 7,
-      "geomBits": 335,
-      "matchedBits": 276,
-      "matchRate": 0.823881,
-      "zScore": 11.856,
-      "tris": 2256,
+      "geomMask": 0,
+      "geomBits": 948,
+      "matchedBits": 948,
+      "matchRate": 1,
+      "zScore": 30.7896,
+      "tris": 1480,
       "quantTransforms": [
         {
           "s": [
-            0.00390625,
-            0.00390625,
-            0.00390625
+            0.000244140625,
+            0.000244140625,
+            0.000244140625
           ],
           "t": [
             0,

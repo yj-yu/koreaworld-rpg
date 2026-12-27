@@ -628,6 +628,11 @@ if (BOSINGAK_SPEC?.roof1 && !BOSINGAK_SPEC.roof) {
 // The treads and both decks are also the walk surfaces before the model loads.
 export function nodeulSteps() {
   const slabs = [
+    // 처마 아래 통로는 남쪽 플랫폼과 같은 높이로, 뒤편과 서측 데크는 서로 맞물린다.
+    ['stone', -2, -1.6, -3, 12.2, 1.96, 32, 0xd4cdc0],
+    ['accent', -2, -2.2, -23.5, 77, 2.42, 11, 0xb08052],
+    ['accent', -2, -2.2, -31.2, 24, 2.44, 4.6, 0xba8856],
+    ['accent', -41.6, -2.2, -6.25, 7.6, 2.44, 45.5, 0xba8856],
     ['accent', -2, 5.88, 0, 12.6, .18, 6.4, 0xb08052, 0, 0, true],
     ['accent', -2, -1.2, 17.4, 72.96, 1.56, 8.8, 0xb08052],
   ];

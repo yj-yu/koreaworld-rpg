@@ -5,6 +5,8 @@ import { createSite, X, Z } from './site-kit.js';
 export const PLACES = [
   ['gamcheon', 129.0088, 35.0969, 1300, () => import('./gamcheon.js')],
   ['yonggungsa', 129.2230, 35.1886, 1300, () => import('./yonggungsa.js')],
+  ['songjeong', 129.1985, 35.1744, 1000, () => import('./busan-beach-songjeong.js')],
+  ['dadaepo', 128.9670, 35.0461, 1000, () => import('./busan-beach-dadaepo.js')],
   ['blueline', 129.1830, 35.1585, 1700, () => import('./blueline.js')],
   ['jagalchi', 129.0296, 35.0979, 850, () => import('./jagalchi.js')],
   ['haeundae', 129.1615, 35.1588, 1500, () => import('./seaside.js').then(m => ({ site: m.haeundae }))],

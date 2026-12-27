@@ -66,7 +66,7 @@ async function enter(g, st, { kind = 'custody', room, start, lights = [], at = n
   const stage = await import('../people/stage.js').then(m => g.avatar?.realistic ? m.getStage() : null).catch(() => null);
   if (st.mode !== 'walk') return null;
 
-  let lx = start.x, lz = start.z, over = false, company = null, lead = null, last = null, doing = null;
+  let lx = start.x, lz = start.z, over = false, company = null, lead = null, led = false, asks = false, last = null, doing = null;
   const probe = { x: 0, z: 0 };
   // 방 안 사람들의 벽: 같은 상자들
   const coll = { push(p, r) { probe.x = p.x - ox; probe.z = p.z - oz; const hit = pushOut(room, probe, r); if (hit) { p.x = probe.x + ox; p.z = probe.z + oz; } return hit; } };
@@ -98,7 +98,7 @@ async function enter(g, st, { kind = 'custody', room, start, lights = [], at = n
         g.velVec.set((probe.x - lx) / max(dt, 1e-3), 0, (probe.z - lz) / max(dt, 1e-3)); lx = probe.x; lz = probe.z;
         st.yaw += wrap(a - st.yaw) * min(1, dt * 12); st.walkPhase += dt * v * 1.7;
       }
-      lead = null;
+      led = !!lead; lead = null;
     }
     P.set(ox + lx, y + h, oz + lz); last = [P.x, P.z]; st.vy = 0; st.onGround = true;
     const p = person(); p.position.copy(P); p.rotation.set(0, st.yaw, 0, 'YXZ'); p.visible = true;
@@ -127,8 +127,12 @@ async function enter(g, st, { kind = 'custody', room, start, lights = [], at = n
     y, room, scene, crew, name, tick: null, pose: null, dist: 3.2, get over() { return over; }, get lx() { return lx; }, get lz() { return lz; }, seat,
     group: { position: { x: ox, y, z: oz } }, W: room.W, D: room.D, solid: room.solid, door: room.door, counter: room.counter,   // 미니맵(ui/indoor-map.js)이 읽는다
     at: (x, z) => [ox + x, oz + z], near: (x, z, r = 1.1) => hypot(lx - x, lz - z) < r,
+    /** 제 발로 자유롭게 서 있다: 이때는 방 안 사람과 부딪히고 싸울 수 있다(npc/room-reacts.js). Q를 카드의 둘째 버튼이 쓰면 주먹은 쉰다 */
+    get free() { return !S.pose && !led && !asks; }, get led() { return led; },
+    /** 두 사람 사이에 창살이 있나: room.bars() 상자들 */
+    barred(a, b) { const L = room.bars?.(); if (L) for (let k = 0; k <= 1; k += .04) if (inside(L, a.x + (b.x - a.x) * k - ox, a.z + (b.z - a.z) * k - oz, .02)) return true; return false; },
     walk(x, z, { speed = 1.3, yaw = null } = {}) { lead = { x, z, speed, yaw }; return hypot(lx - x, lz - z) < .1 && (yaw == null || abs(wrap(yaw - st.yaw)) < .15); },
-    offer(q) { const k = q ? q.title + '|' + (q.button || '') : ''; if (q && k === shown) return card.text(q.title, q.line || ''); shown = k; q ? card.show({ title: q.title, line: q.line, button: q.button, onPress: q.run || null, alt: q.alt || null }) : card.hide(); },
+    offer(q) { asks = !!q?.alt; const k = q ? q.title + '|' + (q.button || '') : ''; if (q && k === shown) return card.text(q.title, q.line || ''); shown = k; q ? card.show({ title: q.title, line: q.line, button: q.button, onPress: q.run || null, alt: q.alt || null }) : card.hide(); },
     focus(h) { seat.focusY = h; },
     /** 매 프레임: 다른 것이 몸을 가져갔으면(비행, 순간이동, 차) 방을 닫는다 */
     check() { if (!over && (st.mode !== 'walk' || st.seat !== seat)) gone('left'); return !over; },

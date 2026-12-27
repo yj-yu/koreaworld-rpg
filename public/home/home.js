@@ -1404,6 +1404,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const c = cur; if (!c?.fam?.length) return;
     const seats = c.built.spots.filter(sp => sp.seat), kitchen = c.built.spots.filter(sp => /^(fridge|sink|stove)/.test(sp.id));
     for (const f of c.fam) {
+      if (f.q.held) { if (f.mode === 'walk') { f.mode = 'stand'; f.goal = null; f.wait = 2; } poseFamily(f); continue; } // hit, or on the floor: npc/room-reacts.js
       if (f.mode === 'walk') {
         const g = f.goal; if (!g.pts) { poseFamily(f); continue; }
         const last = g.k >= g.pts.length - 1, T = g.pts[min(g.k, g.pts.length - 1)], dx = T[0] - f.x, dz = T[1] - f.z, d = hypot(dx, dz);
@@ -1629,6 +1630,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     return true;
   }
   // 지금 하는 활동과 집 안이라는 사실. 실제 비율 몸(public/people/player.js)만 읽어 손동작과 실내화를 정한다
+  control.walks = () => !!cur && !cur.act; // on their own feet: npc/room-reacts.js
   let DO = {}; import(U('people/player-moves.js')).then(m => { DO = m.HOME; }, () => {});
   control.netPose = () => { const a = cur?.act; return a && { sit: a.pose === 'sit' ? a.at.h ?? .45 : 0, lie: a.pose === 'lie' ? (a.at.h ?? .5) + .13 : null, do: DO[a.k]?.do }; }; // for friends: online/place.js
   Object.defineProperties(control, { doing: { get: () => cur?.act || null }, indoors: { get: () => !!cur } });

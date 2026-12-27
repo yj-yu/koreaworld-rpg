@@ -18,14 +18,16 @@ export const SITES = [
   ['ddp-visit', 37.5669, 127.0095, 400, () => import('./ddp-visit.js')],
   ['dongdaemun-malls', 37.568, 127.0076, 400, () => import('./dongdaemun-malls.js')],
   ['dongdaemun-night', 37.5665, 127.01021, 480, () => import('./dongdaemun-night.js')],
+  // the street stalls stand in many places: instead of one place, how far the nearest open one is (props-ext/stall-field.js)
+  ['street-food', 0, 0, 40, () => import('./street-food.js'), (g, x, z) => g.scene.userData.streetStalls?.nearest(x, z) ?? Infinity],
   ['heunginjimun-park', 37.57227, 127.00928, 420, () => import('./dongdaemun-night-park.js')],
 ];
 
 export function createSites(g, api, list = SITES) {
-  const kit = createKit(g, api), all = list.map(([id, lat, lon, range, load]) => ({ id, at: g.toXZ(lat, lon), range, load, on: null, busy: false, fails: 0 }));
+  const kit = createKit(g, api), all = list.map(([id, lat, lon, range, load, away]) => ({ id, away, at: g.toXZ(lat, lon), range, load, on: null, busy: false, fails: 0 }));
   let wait = 0;
   const drop = s => { try { s.on?.dispose?.(); } catch (e) { console.warn('[site]', s.id, e); } s.on = null; };
-  const far = s => Math.hypot(g.st.pos.x - s.at[0], g.st.pos.z - s.at[1]);
+  const far = s => s.away ? s.away(g, g.st.pos.x, g.st.pos.z) : Math.hypot(g.st.pos.x - s.at[0], g.st.pos.z - s.at[1]);
   async function start(s) {
     s.busy = true;
     try {

@@ -178,12 +178,12 @@ export function createWalker(env, o = {}) {
   return w;
 }
 
-/** blows(m): whether the player's fists reach member m (life/blow.js): 'citizen', 'driver', 'officer' (obstruction of duty) or ''. A module whose scene has no answer to it leaves this out */
-export function createCrew(c, { blows = null } = {}) {
+/** blows(m): whether the player's fists reach member m (life/blow.js): 'citizen', 'driver', 'officer' (obstruction of duty) or ''. Without it they are hit like anybody else (npc/anybody.js), and this module knows nothing of it. own: a module that answers for its people in its own way */
+export function createCrew(c, { blows = null, own = false } = {}) {
   const { THREE, scene } = c, env = groundFor(c), list = [], bubble = createBubble(); let assaults = 0;
   const unlist = blows ? reachable((add, P) => { for (const m of list) { const kind = m.ready && !m.down && m.n.d && m.o.visible && hypot(m.x - P.x, m.z - P.z) < 4 && blows(m); if (kind) add({ ref: m, kind, x: m.x, y: m.y, z: m.z, hit: (h, x, z) => punched(m, kind, h, x, z) }); } }) : null;
   function add({ id, dress, x, z, y = 0, yaw = 0, r = .28 }) {
-    const o = new THREE.Group(), n = { o, keep: true, pose: { gesture: 'none', yaw } };
+    const o = new THREE.Group(), n = { o, keep: true, own: !!blows || own, pose: { gesture: 'none', yaw } };
     o.name = 'emergency-crew'; o.position.set(x, y, z); o.rotation.y = yaw;
     const m = member(id, n, { x, y, z, yaw, r });
     // 몸을 못 받아도 인형을 대신 세우지 않는다. 일은 LATE초 안에 시작하고, 몸은 받는 대로 그 자리에 나타난다(n.keep)
@@ -213,7 +213,7 @@ export function createCrew(c, { blows = null } = {}) {
   }
   /** 이미 서 있는 사람(쫓던 경찰관)을 그 몸 그대로 이어받는다. n: { o, d, pose } */
   function adopt(n, { id = '', x = n.o.position.x, y = n.o.position.y, z = n.o.position.z, yaw = n.o.rotation.y, r = .28 } = {}) {
-    n.pose = { gesture: 'none', yaw }; const m = member(id, n, { x, y, z, yaw, r }); m.ready = true; if (!n.o.parent) scene.add(n.o); return m;
+    n.own = !!blows || own; n.pose = { gesture: 'none', yaw }; const m = member(id, n, { x, y, z, yaw, r }); m.ready = true; if (!n.o.parent) scene.add(n.o); return m;
   }
   /** 몸은 남기고 명단에서만 뺀다(차에 앉은 사람은 차가 움직인다). 돌려받은 n은 부른 쪽이 releaseCitizen으로 치운다 */
   function give(m) { const i = list.indexOf(m); if (i >= 0) list.splice(i, 1); m.gone = true; m.act(null); return m.n; }

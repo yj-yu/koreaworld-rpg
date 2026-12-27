@@ -150,7 +150,7 @@ export function createNpcManager(
   let ambRefresh = 0, ambMx = null, ambHubMx = false; const ambHub = new Map();
   let citizens = [], active = [], crowd = [], nearest = null, sel = null, open = false, ready = false, disposed = false, curGu = '';
   let rosterHour = -1;
-  let lastBody, lastPX = 1e9, lastPZ = 1e9, lastKey = '', warmed = false, simT = 0, unread = 0, ride = null, trk = null, trkT = 0, hmT = 0;
+  let lastBody, lastStalls, lastPX = 1e9, lastPZ = 1e9, lastKey = '', warmed = false, simT = 0, unread = 0, ride = null, trk = null, trkT = 0, hmT = 0;
   const homeIn = new Map();
   const atHome = (n, h) => {
     const start = homeIn.get(n.uuid);
@@ -1351,7 +1351,7 @@ export function createNpcManager(
     };
     // 첫 길망을 기다리는 동안 최초 배치의 7 m 반경을 소진하지 않는다.
     if (hRd(tx0, tz0) && allChains.length) warmed = true;
-    lastPX = px; lastPZ = pz; lastKey = key;
+    lastPX = px; lastPZ = pz; lastKey = key; lastStalls = scene.userData.streetStalls?.ver; // stalls that open later get their sellers at once
 
     // Start the worker alongside geometry. Keep the same local request as
     // each path becomes ready, so new tiles do not restart the census.
@@ -2777,7 +2777,7 @@ export function createNpcManager(
     dressForWeather();
     const routesChanged = coll.sidewalkAt && sidewalks.tick(tx0, tz0, low);
     sim?.warm(tx0, tz0, isWeekend());
-    if (routesChanged || low !== lastLow || key !== lastKey || marketChanged(px,pz) || lastBody !== ux?.life?.n || d2(px, pz, lastPX, lastPZ) > 55) refreshActive(px, pz, tod, wMode);
+    if (routesChanged || low !== lastLow || key !== lastKey || marketChanged(px,pz) || lastBody !== ux?.life?.n || lastStalls !== scene.userData.streetStalls?.ver || d2(px, pz, lastPX, lastPZ) > 55) refreshActive(px, pz, tod, wMode);
     // Give walkers time to leave the view. Reuse the same crowd without rebuilding it.
     else if (simT >= nextGardenWalk) offerGarden(crowd,px,pz,h,low,wKey,false);
     simT += dt; socClk += sdt; if (bubCd > 0) bubCd = max(0, bubCd - dt);

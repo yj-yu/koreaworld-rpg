@@ -52,8 +52,10 @@ for (const drive of [false, true]) {
   const w = world('bus', { drive: true }), q = w.add(.8, .4, { mode: 'sit', hs0: seedOf(true) }), by = w.add(0, 2); w.run(.1); let r, n = 0; while ((r = w.punch(q, 14)) === 'hit') { n++; w.run(.5); assert.equal(q.lk.act.name, 'cover_head'); } assert.equal(r, 'down'); assert.ok(n > 4 && n < 9); w.run(20); assert.ok(q.held && q.lk.kdT > 1 && !q.lk.sit && !q.lk.st);
   assert.ok(hy(q.lk.x - q.x, q.lk.z - q.z) < .8); assert.equal(w.punch(q), false, 'not somebody on the floor'); assert.ok(w.deeds.some(d => d[1] === 'x')); assert.ok(w.said.some(l => /쓰러|괜찮으|못 일어/.test(l)), w.said.join()); assert.ok(by);
 }
-// 8. the driver at the wheel is left alone
-{ const w = world('bus'), q = w.add(0, 1, { driver: true, duty: true, mode: 'sit' }); w.run(.1); assert.equal(w.punch(q), false); }
+// 8. the driver at the wheel is hit like anybody else, never hits back, and the bus is told to brake (q.held). It counts as a graver crime
+{ const w = world('bus', { drive: true }), q = w.add(0, 1, { driver: true, duty: true, mode: 'sit', hs0: seedOf(true) }); w.run(.1); assert.ok(w.room.strikables()[0].grave); assert.equal(w.punch(q), 'hit'); w.run(.2); assert.equal(q.held, true); assert.equal(q.lk.act.name, 'cover_head'); assert.ok(w.said.some(l => /운전|세웁/.test(l)), w.said.join()); w.run(8); assert.ok(!q.held && !q.lk.act, 'and back at the wheel'); }
+// 8b. behind bars nobody is reached. At home the grown-ups are hit too, and never hit back
+{ const w = world('home'), q = w.add(0, 1, { hs0: seedOf(true) }), kid = w.add(.5, 1, { age: 12 }); w.run(.1); assert.equal(w.punch(kid), false); assert.equal(w.punch(q), 'hit'); w.run(.2); assert.equal(q.lk.act.name, 'cover_head'); }
 // 9. the report: somebody of the room rings 112 and stays on the telephone, and it counts only when they have finished. Alone with the victim nobody does
 {
   const W = createWitness({ casualties: () => null, wear: () => null, events: () => null, fires: () => [] }), w = world('train'), v = w.add(0, 1, { hs0: seedOf(false) }); w.add(1, 4, { hs0: 9 }); w.add(-1, 5, { hs0: 14 }); w.run(.1); w.punch(v); let done = null, phones = 0, t = 0;
@@ -64,11 +66,14 @@ for (const drive of [false, true]) {
 }
 // 10. leaving ends it: no bubble stays behind. The street is no room, a home neither
 {
-  const shown = new Set(), st = { pos: { x: 0, y: 0, z: 0 }, mode: 'walk', seat: Object.assign(() => true, { walks: () => true }) }, ids = [];
-  const H = createRoomHost({ st, CA: { of: () => null, hp: () => 100 }, G: () => ({ cj: { pace: 2 } }), bubble: (o, at) => { at ? shown.add(o) : shown.delete(o); }, deed() {}, witness: { watch: f => ids.push(f) }, find: () => null });
+  let air; const shown = new Set(), st = { pos: { x: 0, y: 0, z: 0 }, mode: 'walk', seat: Object.assign(() => true, { walks: () => true }) }, ids = [];
+  const H = createRoomHost({ st, CA: { of: () => null, hp: () => 100 }, G: () => ({ cj: { pace: 2 }, streamer: { collider: { airport: air } } }), bubble: (o, at) => { at ? shown.add(o) : shown.delete(o); }, deed() {}, witness: { watch: f => ids.push(f) }, find: () => null });
   const q = { id: 'a', npc: { uuid: 'a', age: 30 }, mode: 'stand' }, a = { npc: q.npc, hs0: 3, hM: 1.7 }, frame = (indoors, z) => { Object.assign(a, { x: 0, z: z ?? 1, yaw: 0, _gy: 0, hdY: 0 }); H.frame(dt, null, indoors, [q, a]); };
   frame(true); assert.equal(H.kind, 'shop'); assert.ok(H.fists()); assert.equal(H.strikables().length, 1); for (let z = 1; z > .3; z -= .03) frame(true, z); assert.equal(shown.size, 1); st.seat.walks = () => false; frame(true); assert.ok(!H.fists(), 'not from a chair');
-  frame(false); assert.equal(H.kind, ''); assert.equal(shown.size, 0); q.inside = 'home'; frame(true); assert.equal(H.kind, '', 'the family at home is left alone'); assert.ok(!H.fists());
+  frame(false); assert.equal(H.kind, ''); assert.equal(shown.size, 0); q.inside = 'home'; st.seat.walks = () => true; frame(true); assert.equal(H.kind, 'home'); assert.ok(H.fists());
+  // an airport is a room of its own; an emergency room too, once the player is out of bed
+  q.inside = ''; st.seat = null; st.hallEye = true; air = { inside: true }; frame(false); assert.equal(H.kind, 'airport'); assert.ok(H.fists()); st.hallEye = false; frame(false); assert.equal(H.kind, '');
+  st.stay = { crew: {}, pose: () => ({}) }; frame(false); assert.equal(H.kind, 'stay'); assert.ok(!H.fists(), 'not from the bed'); st.stay.pose = null; frame(false); assert.ok(H.fists()); st.stay.barred = () => true; assert.equal(H.strikables().length, 0);
 }
 // 11. out of doors: the seller of a stall and the queue of a shop (collider.outdoorVisitors). Hit across the counter, down until the ambulance takes them; nobody minds running there
 {

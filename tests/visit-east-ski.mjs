@@ -9,7 +9,7 @@ import * as R from '../public/visit/east/ski/plan.js';
 import * as C from '../public/visit/east/ski/crowd.js';
 import { MOST, boxOf, paint } from '../public/visit/east/ski/slopes.js';
 import { BONES, FAR, SLOTS } from '../public/visit/east/ski/skiers.js';
-import { onSkiRun } from '../public/nature/ski-ground.js';
+import { onSkiRun } from '../public/lib/ski-ground.js';
 
 const day = (y, m, d, h = 12) => ({ ...W.dateOf(W.dayNumber(y, m, d)), h }), D = JSON.parse(fs.readFileSync(new URL('../public/data/ski/yongpyong.json', import.meta.url), 'utf8'));
 assert.equal(PLACES.filter(p => p.id === 'ski').length, 1);
@@ -121,6 +121,13 @@ for (const id of OTHER) {
   const l = w.P.lifts[w.P.lifts.length - 1], a = l.line.at(1); await w.P.pass(); await w.P.rent('ski'); w.go(a.x, a.z); w.P.lift1(l); assert.ok(w.P.lift, id + ' lift');
   for (let t = 0; t < l.length / l.rule.v + 6; t += .05) { w.G.st.seat?.(.05); w.run(.05); } await new Promise(r => setTimeout(r, 5)); assert.equal(w.P.lift, null, id + ' arrives'); assert.equal(w.P.glide?.kind, 'ski', id + ' skis on at the top');
   assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), id + ' bones'); for (let k = 0; k < 400; k++) { w.run(.05); assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), id + ' bones while people get on and off'); } w.G.st.seat = null; w.go(w.pos.x + 9000, w.pos.z).run(1); assert.equal(w.shown.size, 0, id + ' put away'); w.P.dispose();
+}
+// Yongpyong and Alpensia are neighbours with one map of snow between them: the nearer one is open, and it stays open near the middle
+{
+  const both = []; for (const key of ['ski', 'ski-alpensia']) { const [, lat, lon, , load] = EAST.find(e => e[0] === key); both.push((await visit(key, load, lat, lon, {})).set(2026, 12, 27, 13)); }
+  const [y, a] = both, Y = y.K.xz(R.LAT, R.LON), A = y.K.xz(37.65618, 128.67315), at = (k, s = 8) => { for (let t = 0; t < s; t += .5) for (const w of both) w.go(Y[0] + (A[0] - Y[0]) * k, Y[1] + (A[1] - Y[1]) * k).run(.5); return both.map(w => w.shown.size > 0).join(); };
+  assert.equal(at(0), 'true,false', 'at Yongpyong'); assert.equal(at(.55), 'true,false', 'just past the middle'); assert.equal(at(1), 'false,true', 'at Alpensia');
+  assert.equal(globalThis.__koopSea.tSea.value.image.width, a.P.slopes.box.n, 'its own snow'); assert.equal(at(.45), 'false,true', 'and back past the middle'); a.P.dispose(); assert.equal(at(.45), 'true,false', 'the other one takes over'); y.P.dispose();
 }
 globalThis.fetch = real.fetch; document.createElement = real.make;
 console.log('visit-east-ski ok:', runs.length, 'runs', lifts.length, 'lifts');

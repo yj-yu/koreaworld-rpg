@@ -22,6 +22,11 @@ const { sin, cos, PI, hypot, atan2, min, max, floor, round, abs } = Math, LEFT =
 /** the same module at another resort: list.js names it */
 export const resort = id => ({ create: K => create(K, id) });
 
+// Two resorts can lie side by side (Yongpyong and Alpensia, 1.5 km) and there is one map of snow: only the nearer one is open. The other has to be
+// clearly nearer before it takes over, and never while somebody rides
+let open = null; const AHEAD = 250;
+const turn = S => { if (!open || open !== S && !open.ride && !open.glide && !open.lift && S.far + AHEAD < open.far) open = S; return open === S; };
+
 export async function create(K, id = R.HOME) {
   const { G } = K, D = await fetch(new URL(`data/ski/${id}.json`, document.baseURI), { signal: K.signal }).then(r => { if (!r.ok) throw new Error('ski ' + r.status); return r.json(); });
   const { runs, lifts } = R.layout(D), at = K.xz(...(D.base || [R.LAT, R.LON])), name = D.name || '', doors = doorsOf(id, K.xz), COUNT = PORCH + doors.length, spot = {}, q = {}, w = {}, wrist = { L: null, R: null, of: null };
@@ -30,7 +35,7 @@ export async function create(K, id = R.HOME) {
   const high = (x, z) => G().heightAt(x, z), down = k => k.some(c => G().keys?.has(c)), gauge = l => l.gauge;
   let y0 = 0, season = false, slopes = null, crowd = null, skiers = null, side = null, was = null, mist = null; const shown = []; let glide = null, lift = null, clockL = 0, tick = 0, look = 0, near = null, swish = 0, onRun = true, lastRun = null, bones = null, last = null;
   const S = createSite(K, {
-    at, r: 70, seen: (D.reach || 2600) + 2600, phase: S => (R.inSeason(S.day, id) ? 1 : 0),
+    at, r: 70, get seen() { return turn(S) ? (D.reach || 2600) + 2600 : -1; }, phase: S => (R.inSeason(S.day, id) ? 1 : 0),
     *build(S, T) {
       season = R.inSeason(S.day, id); y0 = S.ground(...at);
       // on the snow before the ski house: beside the lower station of the lift that starts nearest to it
@@ -252,5 +257,6 @@ export async function create(K, id = R.HOME) {
     const b = body.position, mx = last ? b.x - last.x : 0, my = last ? b.y - last.y : 0, mz = last ? b.z - last.z : 0; last ||= { x: 0, y: 0, z: 0 }; last.x = b.x; last.y = b.y; last.z = b.z;
     ['L', 'R'].forEach((k, i) => { const o = wrist[k]; if (!o) return Rg.hide(POLE + i); const e = o.matrixWorld.elements; Rg.put(POLE + i, e[12] + mx - at[0], e[13] + my - y0 - .03, e[14] + mz - at[1], g.yaw, .85 + .4 * g.tuck, (i ? -1 : 1) * .12); });
   }
+  const end = S.dispose; S.dispose = () => { if (open === S) open = null; end(); };
   return S.expose({ spot, doors, goIn, runs, lifts, get glide() { return glide; }, GROOM, get folk() { return crowd; }, get skiers() { return skiers; }, get side() { return side; }, get lift() { return lift; }, get slopes() { return slopes; }, get nearLift() { return near; }, wear, lift1: ride, rent, pass });
 }

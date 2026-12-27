@@ -11,7 +11,7 @@
 //   Only yield between small steps: work is cut at 2 ms a frame. Nothing is built before the ground and roads round the site are loaded.
 // env: { THREE, H(x, z) ground height, cover(x, z) land cover (3 = water), free(x, z, r) no building, road, water or solid prop within r,
 //   road(x, z, r) nearest way within r or null, bare (no leaves now), winter, xz(lat, lon), json(file in public/data), low }
-import { onSkiRun } from './ski-ground.js';
+import { onSkiRun } from '../lib/ski-ground.js';
 import { createSilver } from './silver-field.js';
 import { createDomes, MAISAN, SANBANG, HALLA, ULSAN } from './rock-domes.js';
 import { createFalls } from './hongje-falls.js';

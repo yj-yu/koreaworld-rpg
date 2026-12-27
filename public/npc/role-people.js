@@ -207,7 +207,7 @@ function leave(s) {
 }
 const worn = (s, lite) => look => { const w = WEAR[s.role](look, s.key, s.color); return { ...w, opts: { ...w.opts, lite } }; };
 function refine(s) {
-  const n = s.n, m = { o: new (lib().Group)() }; n.lite = false;
+  const n = s.n, m = { o: new (lib().Group)(), own: true }; n.lite = false;
   loadPerson(m, worn(s, false)).then(() => {
     if (!m.d || n.closed) return releaseCitizen(m); // 못 받으면 일반 버전을 계속 쓴다
     n.d.obj.removeFromParent(); n.d.dispose();
@@ -216,7 +216,7 @@ function refine(s) {
   });
 }
 function enter(s) {
-  const T = lib(), n = s.n = { o: new T.Group(), role: s.role, t: s.key.length };
+  const T = lib(), n = s.n = { o: new T.Group(), own: true, role: s.role, t: s.key.length };
   n.o.name = 'role-person'; n.o.position.set(s.x, s.y, s.z); n.o.rotation.y = s.yaw;
   n.lite = !realistic(); // 다가올 때는 일반 버전, 8 m 안쪽에서 디테일 버전으로 바꾼다
   loadPerson(n, worn(s, n.lite)).then(() => {

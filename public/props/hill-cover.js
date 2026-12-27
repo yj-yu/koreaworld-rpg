@@ -8,7 +8,7 @@
 // One instanced batch per kind, without colliders or shadows. Only the instances in view are drawn (hill-view.js).
 import { restCanvas } from '../lib/canvas-rest.js';
 import { onlyInView } from './hill-view.js';
-import { isRun } from '../nature/ski-ground.js';
+import { isRun } from '../lib/ski-ground.js';
 export const STEP = 5, CL = 36, SLOPE0 = 0.3, PATH_CLR = 0.8, R_HI = 380, R_LO = 260, ROCK_R = 380, TUFT_R = 200, C0 = 500, SAP_R = 170, LOG_R = 120, PATCHES = 1800, LITTER = 2600, LITTER_R = 56, LITTER_FADE = [28, 38];
 export const MAX = [10000, 4000, 14000, 5000, 1200];
 // 덮개별 [덤불, 바위 바탕, 풀 포기] 밀도(STEP 칸 하나에 나올 확률, 무리 잡음,기울기 곱하기 전)

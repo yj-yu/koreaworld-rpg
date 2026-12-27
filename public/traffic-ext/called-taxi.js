@@ -125,7 +125,7 @@ export function createService(c) {
     let opened = false; openPatrol({ THREE, scene, g: g(), ag, veil: c.veil, id: 'sedan_mid', paint }).then(k => { if (j.end) k?.dispose(); else j.car = k; }, e => console.warn('[taxi]', e)).finally(() => { opened = true; });
     yield* until(j, () => opened || gone(j), 20); if (gone(j) || !j.car) return over(j, 'none');
     const { car } = j; j.spawn = ag.spawnN;
-    j.driver = { o: new THREE.Group() }; loadCitizen(j.driver, 'called-taxi-' + (j.o.plate || ag.slot)); scene.add(j.driver.o); car.board(j.driver, 0, { drives: true, seated: true });
+    j.driver = { o: new THREE.Group(), own: true }; loadCitizen(j.driver, 'called-taxi-' + (j.o.plate || ag.slot)); scene.add(j.driver.o); car.board(j.driver, 0, { drives: true, seated: true });
     j.state = 'waiting'; toast?.('🚕 택시가 도착했어요. 걸어가서 오른쪽 뒷문으로 타세요', 'must');
     // 3. 기다린다. 가까이 오면 문을 열 수 있다
     for (let t = 0; ;) {
