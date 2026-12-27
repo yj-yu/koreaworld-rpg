@@ -12,7 +12,7 @@ const carts=[[29.12,11.16,-1.19,true],[34.77,10.09,-0.36,false],[-26.47,12.73,0.
 
 // The 18 flats follow the original tyre. A second set of spokes
 // crosses the first and leaves a space for the valve.
-function rolling(k,s){
+export function rolling(k,s){
   const at=(i,r,d)=>{
     const a=tau*i/18;
     return [s*(.575+d),.351+r*sin(a),r*cos(a)];
@@ -46,7 +46,7 @@ function rolling(k,s){
   rod(k,at(6.4,.224,.039),at(6.4,.216,.039),.0056,bolt);
 }
 
-function chassis(k,filled){
+export function chassis(k,filled){
   for(const s of pair){
     const at=(x,y,z)=>[s*x,y,z];
     const bar=(x,y,z,a,b,c,r,tone)=>rod(k,at(x,y,z),at(a,b,c),r,tone);
@@ -229,7 +229,7 @@ function coil(k){
   }
 }
 
-function* cargo(k,which,full){
+export function* cargo(k,which,full){
   boards(k,which,full);
   if(!full){
     coil(k);

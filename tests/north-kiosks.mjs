@@ -18,6 +18,7 @@ import { createScenery as beach } from '../public/app-ext/north-beach.js';
 import { roadDepth } from '../src/surface-highlights.js';
 import { createScenery as rice } from '../public/app-ext/north-migok.js';
 import { createScenery as stationCarts } from '../public/app-ext/north-hyesan-handcarts.js';
+import { createScenery as barrow } from '../public/app-ext/north-hyesan-shopfront.js';
 import { createScenery as traveller } from '../public/app-ext/north-hyesan-traveller.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
@@ -119,6 +120,8 @@ try{
   points.push([chimchon.x,chimchon.z+120]);
   const hyStation=world.north.sites.find(site=>site.key==='hyesanStation');
   points.push([hyStation.x,hyStation.z],[hyStation.x-43,hyStation.z+43]);
+  const shop=world.north.sites.find(site=>site.key==='kwangjangStore');
+  points.push([shop.x,shop.z],[shop.x-50,shop.z-50],[shop.x+50,shop.z+50]);
   const {collider,surfaceAt,heightAt,coverAt,trees,roadsOfChunk}=await streetSampler(world,manifest,points);
   const context={
     beginPath(){},moveTo(){},lineTo(){},stroke(){},arc(){},fill(){},fillRect(){},
@@ -127,6 +130,110 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  {
+    const site=shop;
+    const pref=globalThis.matchMedia,game=globalThis.__game;
+    const reduce={matches:false},weather={mode:'clear'};
+    let hour=6.999,now=0;
+    try{
+      globalThis.matchMedia=()=>reduce;
+      globalThis.__game={weather,clockH:()=>hour};
+      const cart=barrow({T,scene,sites:[site],collider});
+      await cart.ready;
+      const mesh=scene.getObjectByName('KP Hyesan shopfront barrow');
+      assert.ok(mesh?.isSkinnedMesh&&!mesh.visible);
+      const joint=k=>mesh.skeleton.getBoneByName(k);
+      const count=mesh.skeleton.bones.length;
+      const {width,height}=mesh.material.map.image;
+      let bytes=Math.ceil(width*height*4*4/3)+count*64,tris=0,released=0;
+      const shade=mesh.children[0];
+      for(const part of [mesh,shade]){
+        const g=part.geometry;
+        tris+=g.index.count/3;
+        for(const attr of [g.index,...Object.values(g.attributes)]){
+          bytes+=attr.array.byteLength;
+          assert.ok(attr.array.every(Number.isFinite));
+        }
+      }
+      for(const part of [mesh.material.map,mesh.material,mesh.geometry,shade.geometry,shade.material]){
+        part.addEventListener('dispose',()=>released++);
+      }
+      assert.ok(tris<20000&&bytes<2e6);
+      const angle=site.angle*Math.PI/180;
+      const bearing=angle+Math.atan(-.01762),c=Math.cos(bearing),s=Math.sin(bearing);
+      const here=mesh.position;
+      const at=(u,v)=>({x:here.x+c*u-s*v,z:here.z+s*u+c*v});
+      const ticks=(n,pos=site,light)=>{
+        for(let i=0;i<n;i++)cart.frame(now+=40,pos,light);
+        return mesh.visible;
+      };
+      assert.equal(ticks(1),false);
+      hour=7;
+      assert.equal(ticks(1),true);
+      const home=here.clone();
+      const offset=new T.Vector3();
+      const ground=(b,x,h)=>{
+        offset.set(x,h,0).applyQuaternion(b.quaternion).add(b.position);
+        const q=at(offset.x,offset.z);
+        return here.y+offset.y-surfaceAt(q.x,q.z);
+      };
+      const previous=here.clone();
+      let stopped=0,steps=0;
+      for(let i=0;i<2030;i++){
+        if(!ticks(1))break;
+        const u=(here.x-site.x)*Math.cos(angle)+(here.z-site.z)*Math.sin(angle);
+        const v=(here.z-site.z)*Math.cos(angle)-(here.x-site.x)*Math.sin(angle);
+        assert.ok(Math.abs(v-9.784+.01762*u)<.001&&here.distanceTo(previous)<.044);
+        if(previous.distanceTo(here)<.001)stopped++;
+        previous.copy(here);
+        let gap=1;
+        for(const d of [-1,1]){
+          assert.ok(Math.abs(ground(joint('hub'+d),0,0)-.351)<.003);
+          const shoe=joint('shoe'+d);
+          const foot=Math.min(ground(shoe,-.09,-.115),ground(shoe,.183,-.115));
+          assert.ok(foot>-.002&&foot<.094);
+          gap=Math.min(gap,foot);
+          const p=at(.01,d*.704);
+          assert.equal(!!collider.push(p,.117,here.y+.128),false);
+        }
+        assert.ok(gap<.006);
+        steps++;
+      }
+      assert.ok(steps>1250&&stopped>120&&!mesh.visible);
+      for(let i=0;i<1000&&(!mesh.visible||mesh.material.opacity<1);i++)ticks(1);
+      assert.ok(mesh.visible&&mesh.material.opacity===1);
+      const ahead=at(4,0),start=here.clone();
+      ticks(30,ahead);
+      const pause=here.clone();
+      assert.ok(pause.distanceTo(start)<.54);
+      ticks(20,ahead);
+      assert.ok(pause.distanceTo(here)<.001);
+      for(const d of [-1,1])assert.ok(ground(joint('shoe'+d),.18,-.115)<.006);
+      ticks(50);
+      assert.ok(here.distanceTo(pause)>1.4);
+      reduce.matches=true;
+      ticks(40);
+      assert.ok(here.distanceTo(home)<.001);
+      const head=joint('head').quaternion.clone();
+      ticks(25);
+      assert.ok(head.equals(joint('head').quaternion));
+      hour=18;
+      assert.equal(ticks(1),false);
+      assert.equal(ticks(1,site,12),true);
+      for(weather.mode of ['storm','rain','snow'])assert.equal(ticks(1,site,12),false);
+      cart.dispose();cart.dispose();
+      assert.equal(released,5);
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      const missing=barrow({T,scene,sites:[site]});
+      await missing.ready;
+      missing.frame(0,site,12);
+      assert.equal(scene.children[0].visible,false);
+      missing.dispose();
+      assert.equal(scene.children.length,0);
+      console.log('[PASS] Hyesan shopfront',tris,'triangles',bytes,'bytes, sloped pavement and yields');
+    }finally{globalThis.matchMedia=pref;globalThis.__game=game;}
+  }
   {
     const site=hyStation;
     const open=()=>stationCarts({T,scene,sites:[site]});

@@ -1395,6 +1395,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const platformSites=sites.filter(p=>p.key==='hyesanStation');
   const traveller=streetDisplays(platformSites,'north-hyesan-traveller.js',113);
   const handcarts=streetDisplays(platformSites,'north-hyesan-handcarts.js',96);
+  const streetBarrow=streetDisplays(sites.filter(p=>p.key==='kwangjangStore'),'north-hyesan-shopfront.js',167);
   const mail=streetDisplays(postBoxes,'north-postboxes.js',172);
   const stalls=streetDisplays(kiosks,'north-kiosks.js');
   const posters=streetDisplays(posterSites,'north-posters.js');
@@ -1612,6 +1613,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     gliders?.frame?.(now,pos);
     rollers?.frame?.(now,pos);
     pens.current?.frame(now,pos,light);
+    streetBarrow.current?.frame(now,pos,light);
   }};
   // A trip can put several independently loaded districts in sight. Wait for
   // all of them at spawn, reuse neighbouring paints and release old geometry,
@@ -1662,6 +1664,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(baggage)work.push(baggage);
     const freight=handcarts.refresh(x,z,collider);
     if(freight)work.push(freight);
+    const delivery=streetBarrow.refresh(x,z,collider);
+    if(delivery)work.push(delivery);
     const letters=mail.refresh(x,z,collider);
     if(letters)work.push(letters);
     const lane=stalls.refresh(x,z,collider);
@@ -1813,6 +1817,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       guide.release();
       traveller.release();
       handcarts.release();
+      streetBarrow.release();
       mail.release();
       stalls.release();posters.release();parking.release();
       releaseSeats();
@@ -1839,7 +1844,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     },
     tramGrade,
     tramTracks,
-    get vehicles() { return bus||cycles||plaza?.frame||gliders?.frame||rollers?.frame||pens.current?fleet:vehicles; },
+    get vehicles() { return bus||cycles||plaza?.frame||gliders?.frame||rollers?.frame||pens.current||streetBarrow.current?fleet:vehicles; },
     ...(!scene && {registerTread,releaseTreads}),
     ...surf, regions, places, sites, routes: meta.roads, relief, detect, view, water, seaMap:beachMap,
     async warm(x,z) {

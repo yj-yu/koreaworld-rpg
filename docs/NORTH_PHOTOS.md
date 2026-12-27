@@ -716,6 +716,10 @@ The first photograph in the Asia Press report was taken at Hyesan station in Oct
 
 The second photograph was taken in Hyesan in October 2013. It shows the sacks standing at different heights, white ties and a strap across the load. The street is unidentified. The three barrows retain their earlier positions outside the station. The folds, knots, coil, spokes and wear on the handles are interpretations.
 
+[혜산의 손수레 사진](https://www.asiapress.org/apn/wp-content/uploads/2024/07/010_solarpanel-1-1.jpg)에서 앞쪽으로 기울인 상체와 길게 뻗은 다리, 자줏빛 웃옷과 갈색 바지, 짐을 두른 붉은 띠를 읽을 수 있다. [시드니공과대학 기사](https://www.uts.edu.au/news/2023/12/how-women-are-changing-north-korea)에 실린 북한 남부 농촌 사진은 손잡이를 뒤에서 잡는 자세를 비교하는 데만 썼다. 광장상점 앞을 걷는 길과 시간대, 얼굴, 머리 모양, 소매와 바퀴의 세부는 게임을 위해 그렸다.
+
+The Hyesan photograph shows the long stride, forward lean, plum top, brown trousers and red strap around the sacks. A photograph from the south of the country in the University of Technology Sydney article provided a second view of the grip. The pavement in front of the shop, schedule, face, hair, cuffs and wheel details are artistic choices.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 

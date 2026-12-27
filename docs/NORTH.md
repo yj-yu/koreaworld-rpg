@@ -368,6 +368,10 @@ Look beside the central pillar under the blue platform canopy. A traveller with 
 
 On the square, ropes hold red and yellow sacks on two of the handcarts. Follow the crossed spokes out to the valve at the rim. A coil of rope rests on the slats of the empty cart.
 
+광장상점 앞에서는 자줏빛 웃옷을 입은 사람이 포대 여섯 개를 실은 손수레를 끈다. 보도 가장자리에 서면 손잡이를 감싼 손과 바퀴에 달린 공기 주입구가 지나가는 모습을 볼 수 있다. 앞을 가로막으면 발을 딛고 기다린다. 비나 눈이 오지 않는 날 아침 7시부터 저녁 6시까지 만날 수 있다.
+
+Outside the Square Store, a woman in a plum jacket pulls a handcart laden with six sacks. Stand to one side to watch her grip and follow the valve round the rim. She sets her foot down and waits if you step in front of her. Look for her in dry weather between 07:00 and 18:00.
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)
