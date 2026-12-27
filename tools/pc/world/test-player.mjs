@@ -7,7 +7,7 @@ import { join,resolve } from 'node:path';
 import { Worker,isMainThread,parentPort,workerData } from 'node:worker_threads';
 import { places } from './visits.mjs';
 import { landmarks } from './landmarks.mjs';
-import { origin } from './player.mjs';
+import { origin,previewClient } from './player.mjs';
 import { openPhysics } from './physics.mjs';
 import { driverReferences } from './models.mjs';
 import { control } from './control.mjs';
@@ -114,6 +114,10 @@ async function visit({place,vehicle,weather,index,capture}) {
 
 if (!isMainThread) parentPort.postMessage(await visit(workerData));
 else {
+  assert.equal(previewClient({editor:'UE'}),undefined);
+  for (const key of ['editor','client','graphics'])
+    assert.throws(()=>previewClient({godot:true,[key]:'UE'}),/Choose --godot or Unreal/);
+  assert.throws(()=>previewClient({godot:true},import.meta.dirname),/pc:sync/);
   assert.throws(()=>origin({place:'bad'}));
   assert.throws(()=>origin({place:'busan',lat:'35',lon:'129'}));
   assert.throws(()=>origin({lat:'0',lon:'0'}));

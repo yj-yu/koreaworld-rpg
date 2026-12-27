@@ -210,6 +210,30 @@ Before adding a record, check who owns it and when the web game writes it. Test 
 - For a second device, export to a new private file and transfer it yourself. Import there. Use a fresh file and reverse the process on the way back. Only a matching history advances an existing slot. When both devices have changed, use another empty slot. Never add two wallet balances or paid intervals together. Files have integrity checks and carry up to 128 prior session identifiers. Only use your own trusted files.
 - A concurrent local writer keeps a separate conflict file that can be imported to an empty slot. Each slot retains four previous generations. Use `status` to find the current file. The files can contain private locations and conversations in plain text. Keep them out of builds, logs, repositories and public folders. There is no account or cloud service. The deployed website never accesses these files.
 
+## Godot
+
+**언리얼과 같은 입력으로 PC에서 이동하기**
+
+리눅스의 Godot 4.7 창에서 송도 캠퍼스타운역 고층동 A로 이동하는 예다. 저장소 루트에서 시작한다. Node.js 22.18 이상과 프로젝트 의존성이 필요하다. 실행 파일 이름이 `godot`이 아니면 `GODOT`에 절대 경로를 지정한다.
+
+```sh
+npm run pc:sync -- --target unreal
+npm run pc:drive -- --godot --place songdo-campustown-rise-a --profile mini --at 2026-09-12T16:20:00+09:00
+```
+
+- 첫 줄은 최초 준비와 원본 변경 때 실행한다. 이미 준비됐으면 둘째 줄만 실행한다. `out/pc-ue/Unreal`의 모델을 그대로 읽는다. 지형과 배치는 같은 지역 생성기가 현재 위치에서 준비한다. `--place`에 웹 랜드마크 ID를 주고, 기본형과 비교할 때만 `--base`를 붙인다.
+- 창에 WALK가 표시되면 WASD로 걷고 Shift로 달린다. 방향키 또는 마우스 드래그로 시점을 돌린다. F로 승하차하고 Space로 제동한다. G로 슈트를 전환하고 Space로 올라가며 Ctrl로 내려온다. 창을 닫으면 임시 세션을 정리한다. 위 예시는 저장하지 않는다.
+- `player.mjs`가 입력 KWI2를 받아 보행, 차량, 시민, 충돌을 한 번만 계산한다. `play.gd`는 KWF4 프레임을 그리고 `review.gd`의 판독기를 공유한다. 거리 군중의 경로와 속도는 원래 시민 관리자가 정한다. 멀리 있는 익명 보행자에게 별도 인물이나 대화 기록을 만들지 않는다.
+- 이 창은 이동 검사용이다. UE의 시네마틱 조명, 원경, 맞춤 의상과 얼굴, 실내 및 생활 메뉴는 포함하지 않는다. GPU가 없는 llvmpipe에서는 기본 슈트와 교통 모델을 쓰고 시야 밖 도로와 먼 수목을 생략한다. 건물은 완전한 PC 정밀형부터 선택한다. 실사 설정은 [윈도우 UE5 실행](../apps/unreal/README.md#윈도우에서-한-번에-시작하기)을 따른다.
+
+**Native motion preview on Linux**
+
+Run the commands above from a checkout with Node.js 22.18+, dependencies and Godot 4.7. Set `GODOT` to an absolute executable path if needed. Repeat the first command after source changes. For subsequent launches use only the second command. Change `--place` to any browser landmark ID. Add `--base` to compare the original models. This example uses a temporary session.
+
+When the window says WALK, use WASD, Shift, the arrow keys or a mouse drag, F for the car and G for the suit. Space brakes in a car and ascends in the suit. Ctrl descends. Close the window to exit.
+
+One Node process runs the shared scene, movement, traffic and collision rules. The renderer uses KWI2 controls, KWF4 frames, the same live regions and the staged Unreal model index. The street manager owns pedestrian paths and speeds. Anonymous walkers have no resident or conversation record. This preview omits UE cinematic lighting, the far horizon, custom faces and outfits, interiors and life menus. Software rendering on llvmpipe uses the base suit and traffic meshes and culls distant vegetation and off-screen road sections. Buildings still select the best complete tier. Use [Unreal on Windows](../apps/unreal/README.md#english) for cinematic evaluation.
+
 ## Motion
 
 ### PC에서 직접 조작하기

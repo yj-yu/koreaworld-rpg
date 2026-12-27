@@ -8,7 +8,8 @@ import { collection } from '../../../public/avatar/collection.js';
 import { ACTIVE } from '../life-state.mjs';
 // Launch an existing UE development bake with the renderer-free game process.
 // Full sessions with shops and menus still use link.mjs.
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +23,20 @@ import { places } from './visits.mjs';
 import { landmarks } from './landmarks.mjs';
 import { locate } from './terrain.mjs';
 import { launchUnreal,unrealClient,viewBudget } from './unreal-client.mjs';
+
+// The local inspection renderer consumes the same KWF4 frames and KWI2
+// controls as Unreal. Never run a second player, city or save writer.
+export function previewClient({godot,editor,client,graphics,base},folder=fileURLToPath(new URL('../../../',import.meta.url))) {
+  if (!godot) return;
+  if (editor!==undefined || client!==undefined || graphics!==undefined)
+    throw Error('Choose --godot or Unreal, cinematic graphics require Unreal');
+  const pack=join(folder,'out/pc-ue/Unreal');
+  if (!existsSync(join(pack,'World.json')))
+    throw Error('Prepare the shared models first: npm run pc:sync -- --target unreal');
+  return session=>spawn(process.env.GODOT || 'godot',[
+    '--path',join(folder,'tools/pc/native'),'--script',join(folder,'tools/pc/world/play.gd'),
+    '--',pack,session,...(base?['base']:[])],{stdio:'inherit',shell:false});
+}
 
 export function origin({place,lat,lon}) {
   if (lat!==undefined || lon!==undefined) {
@@ -42,7 +57,7 @@ export function origin({place,lat,lon}) {
 
 export async function drive(argv=process.argv.slice(2)) {
   const { values }=parseArgs({ args:argv,options:{
-    editor:{type:'string'}, client:{type:'string'}, radius:{type:'string',default:'1'}, list:{type:'boolean'},base:{type:'boolean'},
+    editor:{type:'string'}, client:{type:'string'}, godot:{type:'boolean'}, radius:{type:'string',default:'1'}, list:{type:'boolean'},base:{type:'boolean'},
     vehicle:{type:'string',default:'sedan_c'}, weather:{type:'string',default:'clear'},
     place:{type:'string'}, lat:{type:'string'}, lon:{type:'string'}, at:{type:'string'},
     model:{type:'string'},profile:{type:'string'},graphics:{type:'string'},portrait:{type:'string'},look:{type:'string'},empty:{type:'boolean'},slot:{type:'string'},exchange:{type:'string'}
@@ -58,8 +73,11 @@ export async function drive(argv=process.argv.slice(2)) {
   if (values.portrait && (values.slot || values.profile==='shared'))
     throw Error('Use --portrait for a temporary PC session or pc:appearance for a slot');
   const sculpt=values.portrait?loadPortrait(values.portrait):undefined;
-  const target=unrealClient(values);
-  if (!target) throw Error('Select a baked --editor or a Development --client');
+  const preview=previewClient(values);
+  const target=preview ? null : unrealClient(values);
+  if (!target && !preview) throw Error('Select a baked --editor, a Development --client or --godot');
+  if (preview && (values.portrait || values.look!==undefined))
+    throw Error('Use Unreal for a custom outfit or portrait');
   if (!/^\d{1,4}$/.test(radius) || Number(radius)>1000 || !Object.hasOwn(refs,vehicle)) throw Error('Bad radius or vehicle');
   if (at!==undefined && !/(?:Z|[+-]\d\d:\d\d)$/.test(at)) throw Error('Use ISO time with a zone offset');
   let trip,save;
@@ -84,20 +102,36 @@ export async function drive(argv=process.argv.slice(2)) {
   let session,client,queue,channel,fault,lastBuild,done=false;
   function stop() { done=true; }
   function fail(error) { fault=error;stop(); }
+  function watch(child) {
+    client=child;
+    client.once('error',fail);
+    client.once('exit',(code,signal)=>{
+      if (!done && (signal || code!==0)) fail(Error((preview?'Godot':'UE')+' exit '+(signal || code)));
+      stop();
+    });
+  }
   process.once('SIGINT',stop);
   process.once('SIGTERM',stop);
   try {
     mkdirSync(regions);
-    queue=withScenery(regionQueue(regions,undefined,Number(radius),plan),folder,view);
+    // Let the lightweight preview open and read the same model index
+    // while the game loads the initial collision cells and traffic.
+    if (preview) watch(preview(folder));
+    const nearby=regionQueue(regions,undefined,Number(radius),plan);
+    queue=preview ? nearby : withScenery(nearby,folder,view);
     session=await openPhysics(args);
+    if (fault) throw fault;
+    if (done) return;
     if (!values.empty) session.minds=mindChannel(budget,null,values.model);
     channel=control(session,folder,vehicle);
-    if (budget.level>0 && !values.empty) await channel.layers.prepare();
-    const outfits=session.outfits=dresser(folder,channel.session,budget.name);
-    const month=new Date(spawnAt.utcMs+9*36e5).getUTCMonth()+1;
-    const {label,...outfit}=collection[Number(values.look??(month>=5 && month<=9?2:0))];
-    const rows=save?.rows;
-    outfits.set(args.body?.profile??outfit,sculpt??facialEdits(rows)[rows?.[ACTIVE]??'me']);
+    if (!preview) {
+      if (budget.level>0 && !values.empty) await channel.layers.prepare();
+      const outfits=session.outfits=dresser(folder,channel.session,budget.name);
+      const month=new Date(spawnAt.utcMs+9*36e5).getUTCMonth()+1;
+      const {label,...outfit}=collection[Number(values.look??(month>=5 && month<=9?2:0))];
+      const rows=save?.rows;
+      outfits.set(args.body?.profile??outfit,sculpt??facialEdits(rows)[rows?.[ACTIVE]??'me']);
+    }
     const frame=session.frame();
     const centre=frame.tile.join('_');
     lastBuild=queue.update(frame);
@@ -107,12 +141,7 @@ export async function drive(argv=process.argv.slice(2)) {
     if (fault) throw fault;
     if (done) return;
     await channel.tick(performance.now());
-    client=launchUnreal(target,folder,radius,view);
-    client.once('error',fail);
-    client.once('exit',(code,signal)=>{
-      if (!done && (signal || code!==0)) fail(Error('UE exit '+(signal || code)));
-      stop();
-    });
+    if (!preview) watch(launchUnreal(target,folder,radius,view));
     console.log(trip?'로컬 기록 이어하기 / Local continuation':'임시 주행 검사 / Local movement lab',vehicle,weather);
     console.log('G 스카이 슈트 / Sky suit, Space 상승 / Ascend, Ctrl 하강 / Descend');
     console.log('WASD 이동 / Move, F 승하차 / Enter or exit, Space 점프 또는 제동 / Jump or brake');

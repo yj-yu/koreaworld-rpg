@@ -45,7 +45,7 @@ const liveTools=new Set(['tools/pc/studio','tools/pc/source-trace.mjs','tools/pc
   'scenery','trees','test-trees','landscape-worker','landscape','test-scenery','palette',
   'appearance','dress-worker','dresser','expression','fitting','portrait',
   'portrait-file','portrait-slot','wardrobe','wear','layers','test-expression','test-outfit','test-wardrobe','test-layers','test-windows'
-].map(name=>'tools/pc/world/'+name+'.mjs')]);
+].map(name=>'tools/pc/world/'+name+'.mjs'),'tools/pc/world/play.gd','tools/pc/world/review.gd']);
 function digest(file) {
   const fd=openSync(file,'r'), hash=createHash('sha256');
   try {
