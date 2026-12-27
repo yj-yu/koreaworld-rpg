@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3405,
-  "layer2Assets": 3300,
+  "totalAssets": 3406,
+  "layer2Assets": 3301,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -9517,17 +9517,17 @@
     {
       "path": "models/heroes/busan-station-ktx.glb",
       "watermarkId": "models/heroes/busan-station-ktx.glb",
-      "sha256": "f913602948d3826e0d604ecb2617c8edbbe69e0f0b5662dfd18242cd27fdee3a",
-      "bytes": 33340,
+      "sha256": "c8e8168f7f09402b42b6affb7ee5de90b36ccf86876099777cf19b30ebfe1db9",
+      "bytes": 34896,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 275,
-      "matchedBits": 275,
-      "matchRate": 1,
-      "zScore": 16.5831,
-      "tris": 1938,
+      "geomBits": 341,
+      "matchedBits": 340,
+      "matchRate": 0.997067,
+      "zScore": 18.3579,
+      "tris": 2356,
       "quantTransforms": [
         {
           "s": [
@@ -9543,13 +9543,13 @@
         },
         {
           "s": [
-            0.0024414807580797754,
-            0.0024414807580797754,
-            0.0024414807580797754
+            0.002631305807855643,
+            0.002631305807855643,
+            0.002631305807855643
           ],
           "t": [
-            -12.025999069213867,
-            16.259690523147583,
+            0.22999954223632812,
+            16.12504005432129,
             36
           ]
         }
@@ -31080,17 +31080,17 @@
     {
       "path": "models/heroes/gwangju-chosun-university-hall.glb",
       "watermarkId": "models/heroes/gwangju-chosun-university-hall.glb",
-      "sha256": "6d99078801e1ff327298b07d9c2d32c903761ac2d5373bdede03df84c761cb63",
-      "bytes": 398552,
+      "sha256": "dabc42777696c94df3d0ff5bab087c43e8e9c4b72d1574720caf5947f5683158",
+      "bytes": 638108,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1312,
-      "matchedBits": 1221,
-      "matchRate": 0.93064,
-      "zScore": 31.1969,
-      "tris": 8222,
+      "geomBits": 2179,
+      "matchedBits": 2139,
+      "matchRate": 0.981643,
+      "zScore": 44.966,
+      "tris": 14506,
       "quantTransforms": [
         {
           "s": [
@@ -40898,6 +40898,35 @@
       ]
     },
     {
+      "path": "models/heroes/jongno-insadong-fronts.glb",
+      "watermarkId": "models/heroes/jongno-insadong-fronts.glb",
+      "sha256": "69818ac584da58fabde34eb0cdca87394aae80862c9d17698ac2fc6615b32c19",
+      "bytes": 379544,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 1614,
+      "matchedBits": 1132,
+      "matchRate": 0.701363,
+      "zScore": 16.1794,
+      "tris": 9968,
+      "quantTransforms": [
+        {
+          "s": [
+            0.015625,
+            0.015625,
+            0.015625
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/jongno-tower.glb",
       "watermarkId": "models/heroes/jongno-tower.glb",
       "sha256": "4a25bbb039ceadf24f810bcb758128592291bbb6d19710a4c594b35e959f0311",
@@ -43052,28 +43081,28 @@
     {
       "path": "models/heroes/lib-national-sejong.glb",
       "watermarkId": "models/heroes/lib-national-sejong.glb",
-      "sha256": "459aea7d7f013655aeabf29565477a51b6d06fdea3ae5da8e839ec965b1b314c",
-      "bytes": 162280,
+      "sha256": "202f60201755623d9f4916498d97fe182cabcd9b4695dafa31320d95cf6c6a89",
+      "bytes": 571128,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 401,
-      "matchedBits": 389,
-      "matchRate": 0.970075,
-      "zScore": 18.8265,
-      "tris": 3554,
+      "geomBits": 1621,
+      "matchedBits": 1592,
+      "matchRate": 0.98211,
+      "zScore": 38.8211,
+      "tris": 12689,
       "quantTransforms": [
         {
           "s": [
-            0.002,
-            0.002,
-            0.002
+            0.0014311350141019952,
+            0.0014311350141019952,
+            0.0014311350141019952
           ],
           "t": [
             0,
-            0,
-            0
+            8.767499923706055,
+            3.0000009536743164
           ]
         }
       ]
@@ -48674,35 +48703,23 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-4.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-4.glb",
-      "sha256": "6d635009dae97bd38820b33f8d43f2d1a0a2989f9e5abb547ad9d5b6b6dfd7a9",
-      "bytes": 1675084,
+      "sha256": "b9a2c163bd5d518629d1b2b096db43eb2563f59e687078b73935d924e6566644",
+      "bytes": 1803036,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 15289,
-      "matchedBits": 10575,
-      "matchRate": 0.691674,
-      "zScore": 47.4004,
-      "tris": 212597,
+      "geomBits": 16268,
+      "matchedBits": 11087,
+      "matchRate": 0.681522,
+      "zScore": 46.3048,
+      "tris": 229378,
       "quantTransforms": [
         {
           "s": [
-            0.014397236540220914,
-            0.014397236540220914,
-            0.014397236540220914
-          ],
-          "t": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "s": [
-            0.014396189053398286,
-            0.014396189053398286,
-            0.014396189053398286
+            0.015469736613708134,
+            0.015469736613708134,
+            0.015469736613708134
           ],
           "t": [
             0,
@@ -48715,23 +48732,23 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-5.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-5.glb",
-      "sha256": "1abfdf7973ba286727da15d46090cdd8762a6a413e85fd18316aa6ac22394f75",
-      "bytes": 811936,
+      "sha256": "fda935e4708c217164658676f7303cb283db8da22d30a88aa2520032595feda9",
+      "bytes": 1157888,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 6926,
-      "matchedBits": 5545,
-      "matchRate": 0.800606,
-      "zScore": 50.0345,
-      "tris": 92853,
+      "geomBits": 10447,
+      "matchedBits": 8050,
+      "matchRate": 0.770556,
+      "zScore": 55.3074,
+      "tris": 137774,
       "quantTransforms": [
         {
           "s": [
-            0.0026907198168238267,
-            0.0026907198168238267,
-            0.0026907198168238267
+            0.007146214073296215,
+            0.007146214073296215,
+            0.007146214073296215
           ],
           "t": [
             0,

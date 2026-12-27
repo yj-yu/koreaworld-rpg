@@ -120,3 +120,103 @@ assert(F.index.every(v => v < 200) && TEAL * 4 < 65536);
 assert(new Set(Array.from({ length: 50 }, (_, k) => F.bird[k * 16])).size > 45, 'every bird has a place of its own');
 for (const name of ['aBird', 'aSlot']) assert(FLOCK_HEAD.includes(name) && (FLOCK_HEAD + FLOCK_PLACE).split(name).length > 2);
 console.log(`[OK] ${SITES.length} sites, Suncheon ${full.join('/')}, ${dayCost} triangles by day, ${duskCost} at dusk`);
+
+// Reproduce the whole visit. The last tick in Gunsan used to call teal(0)
+// without a flight plan and fail before removing either flock.
+{
+  const { createWinterBirds } = await import('../public/nature/winter-birds.js');
+  const THREE = await import('../src/three-ns.js');
+  const saved = ['__game', 'requestAnimationFrame', 'cancelAnimationFrame'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis,k)]);
+  const realNow = Date.now;
+  const pos = { x: 0, z: 0 }, scene = new THREE.Scene(), frames = new Map(), live = new Set();
+  const game = { st: { mode: 'walk', pos }, hour: 13 };
+  let reads = 0, sequence = 0, releases = 0;
+  scene.addEventListener('childadded', ({ child }) => {
+    for (const a of [child.geometry, child.material, ...(child.isInstancedMesh ? [child] : [])]) {
+      if (live.has(a)) continue;
+      live.add(a);
+      a.addEventListener('dispose', () => { assert(live.delete(a)); releases++; });
+    }
+  });
+  const env = { THREE, xz, H() { reads++; return 3; }, cover: () => 11, free: () => true };
+  const near = xz(35.9813332,126.73647318), far = xz(34.72738328,127.895978292);
+  try {
+    globalThis.__game = game;
+    globalThis.requestAnimationFrame = f => { frames.set(++sequence, f); return sequence; };
+    globalThis.cancelAnimationFrame = id => frames.delete(id);
+    Date.now = () => Date.parse('2026-12-26T13:00:00+09:00');
+    const birds = createWinterBirds(env,scene);
+    const stats = birds.stats.fields;
+    const move = ([x,z]) => { Object.assign(pos,{x,z}); birds.tick(x,z); };
+    const empty = () => {
+      assert.deepEqual([scene.children.length,live.size,frames.size],[0,0,0]);
+      assert.deepEqual([birds.stats.site,birds.stats.teal,birds.stats.lines,birds.stats.fly],['',0,0,0]);
+      assert.equal(stats,birds.stats.fields);
+      assert.deepEqual(stats,{birds:0,groups:0,flying:0});
+    };
+    for (let i=0; i<24; i++) move(far);
+    empty();
+    assert.equal(reads,0);
+    move(near);
+    move(far);
+    await Promise.all([import('../public/nature/bird-flocks.js'),import('../public/nature/field-birds.js')]);
+    await new Promise(resolve => setImmediate(resolve));
+    empty();
+    const idle=(await import('../public/nature/bird-flocks.js')).createBirdFlocks(env,scene);
+    idle.teal(0);
+    idle.lines(0);
+    idle.dispose();
+    assert.equal(reads,0,'the import alone does no work at a site already left');
+    for (let i=0; i<3; i++) {
+      move(near);
+      const raft = scene.getObjectByName('teal-flock');
+      assert.equal(birds.stats.site,'Geumgang Lake');
+      assert(raft && birds.stats.teal === TEAL);
+      move(near);
+      assert.equal(scene.getObjectByName('teal-flock'),raft);
+      move(far);
+      empty();
+    }
+    assert.equal(releases,6);
+    for (const s of SITES) {
+      const field=xz(...s.field);
+      game.hour=sunHours(s.field,Date.now()).set;
+      move(field);
+      assert.equal(birds.stats.site,s.name);
+      assert(scene.getObjectByName('bird-lines'));
+      game.hour=13;
+      move(field);
+      assert.equal(frames.size,1,s.name);
+      const [[id,frame]]=frames;
+      frames.delete(id);
+      frame(1000);
+      assert(stats.birds && scene.getObjectByName('field-birds'));
+      game.st.metro={};
+      move(field);
+      empty();
+      game.st.metro=null;
+    }
+    move(near);
+    move(centre);
+    assert.equal(birds.stats.site,suncheon.name);
+    assert.equal(frames.size,1);
+    birds.dispose();
+    birds.dispose();
+    move(near);
+    empty();
+    Date.now = () => Date.parse('2026-07-01T13:00:00+09:00');
+    const summer=createWinterBirds(env,scene);
+    const before=reads;
+    summer.tick(...near);
+    summer.dispose();
+    assert.equal(reads,before);
+    empty();
+    console.log('[PASS] Gunsan departures, late import, fields, metro and summer',releases);
+  } finally {
+    Date.now=realNow;
+    for (const [name,old] of saved) {
+      if (old) Object.defineProperty(globalThis,name,old);
+      else delete globalThis[name];
+    }
+  }
+}

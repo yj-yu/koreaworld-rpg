@@ -374,19 +374,3 @@ export function calcDeliveryTip(distM = 800, region = REGIONS.seoul, wx = '') {
   return Math.max(1500, Math.round(base * (reg.mealIdx || 1) / 500) * 500) + (DELIV_WX[wx]?.tip || 0);
 }
 
-/** 지역별 게임용 부동산 보증금 추정 (1,000원 단위) */
-export function calcHomeDeposit(heightM = 20, region = REGIONS.seoul) {
-  const reg = typeof region === 'string' ? (REGIONS[region] || REGIONS.seoul) : (region || REGIONS.seoul);
-  const base = 30000 + Math.round(Math.max(5, +heightM || 20) / 10) * 2000;
-  return Math.max(15000, Math.round(base * (reg.rentIdx || 1) / 1000) * 1000);
-}
-
-/**
- * 오피스텔, 아파트 한 채의 보증금과 월세 어림 (원, 추정): 전국 소형 오피스텔 보증금 약 700만원, 월세 약 48만원을
- * 지역 임대 지수(rentIdx, 서울 1.45)와 건물 높이(높을수록 신축, 큰 단지로 보고 조금 비싸게)로 맞춘 값.
- * 실거래가(국토교통부 전월세 실거래) 표가 저장소에 없어 어림이며, 화면에는 추정이라고 밝힌다 (19차 비평: 입주비 4만원)
- */
-export function homeRentEstimate(heightM = 20, region = REGIONS.seoul) {
-  const reg = typeof region === 'string' ? (REGIONS[region] || REGIONS.seoul) : (region || REGIONS.seoul), k = reg.rentIdx || 1, f = 1 + Math.min(60, Math.max(5, +heightM || 20)) / 200;
-  return { deposit: Math.max(1e6, Math.round(7e6 * k * f / 1e6) * 1e6), monthly: Math.max(2e5, Math.round(48e4 * k * f / 1e4) * 1e4) };
-}

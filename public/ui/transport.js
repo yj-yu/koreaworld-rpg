@@ -16,21 +16,25 @@ function mark(list,item) {
   item.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 
-function garagePicker(panel,list,specs,apply,load,dispose) {
+// 두 가지로 열린다. 보통: 가진 차와 파는 차 (market, public/life/own.js). free: 놀이로 아무 차나 고르는 차고, 항공기 포함.
+function garagePicker(panel,list,specs,apply,load,dispose,market) {
   const tabs=el('div','tr-tabs'), stage=el('div','tr-stage'), info=el('div','tr-info');
   const canvas=el('canvas'), preview=el('img'), logo=el('div','tr-logo');
-  const body=el('div','tr-garage'), foot=el('div','tr-foot');
-  const cards=[...list.querySelectorAll('[data-veh]')], labels=['자동차','이륜차','항공기'];
-  const group=id=>['plane','heli'].includes(specs[id].kind)?2:specs[id].kind==='moto'?1:0;
-  let current, chosen, clear, revision=0;
-  const confirm=button('tr-btn tr-primary','차량 선택',()=>apply(chosen));
+  const body=el('div','tr-garage'), foot=el('div','tr-foot'), deal=el('div','tr-deal'), title=panel.querySelector('.ghdr span');
+  const cards=[...list.querySelectorAll('[data-veh]')], order=cards.map(c=>c.dataset.veh);
+  const kind=id=>['plane','heli'].includes(specs[id].kind)?2:specs[id].kind==='moto'?1:0;
+  const inTab=(id,i)=>free?kind(id)===i:i?market.sold(id)&&kind(id)===i-1:market.has(id);
+  const tr=s=>globalThis.__i18n?.tr?.(s)??s;
+  let current, chosen, clear, revision=0, free=false, tab=0, used=true, loan=false, sure=0;
+  const confirm=button('tr-btn tr-primary','차량 선택',()=>act()), sell=button('tr-btn','팔기',()=>twice(sell,()=>market.sell(chosen,name(chosen)).then(ok=>ok&&open(current))));
+  const here=button('tr-btn','현재 차량',()=>open(current)), purse=el('span','tr-purse');
+  const name=id=>tr(specs[id].name), labels=()=>free?['자동차','이륜차','항공기']:['내 차','자동차','이륜차'];
   canvas.tabIndex=0;
   canvas.setAttribute('aria-label','차량 회전, 드래그 또는 좌우 방향키');
   stage.append(logo,preview,canvas,el('small','','드래그해서 회전'));
-  foot.append(button('tr-btn','현재 차량',()=>pick(current)),confirm);
+  foot.append(purse,here,sell,confirm);
   body.append(stage,info);
   panel.append(tabs,body,list,foot);
-  panel.querySelector('.ghdr span').textContent='차고';
   panel.querySelector('#garage-close').textContent='닫기';
   function hide() {
     revision++;
@@ -38,24 +42,68 @@ function garagePicker(panel,list,specs,apply,load,dispose) {
     clear=null;
     canvas.hidden=true;
   }
+  // 큰돈이 오가는 단추는 두 번 눌러야 한다. 4초가 지나거나 다른 차를 고르면 처음으로
+  function twice(b,run) {
+    if (sure!==b) {sure=b;b.textContent='한 번 더 누르세요';const v=revision;setTimeout(()=>{if (sure===b&&v===revision) {sure=0;offer();}},4000);return;}
+    sure=0; b.disabled=true;
+    Promise.resolve(run()).catch(()=>false).finally(()=>{b.disabled=false;offer();});
+  }
+  function act() {
+    if (free||market.has(chosen)) return apply(chosen,free);
+    twice(confirm,()=>market.buy(chosen,used,loan,name(chosen)).then(ok=>{if (ok) {tab=0;pick(chosen);}}));
+  }
+  const seg=(pairs,now,set)=>{
+    const s=el('div','tr-seg');
+    for (const [v,t] of pairs) {const b=button('',t,()=>{set(v);sure=0;offer();});b.setAttribute('aria-pressed',String(v===now));s.append(b);}
+    return s;
+  };
+  const row=(k,v,big)=>{const d=el('div',big?'tr-sum':'');d.append(el('span','',k),el('b','',v));return d;};
+  /** 고른 차의 값과 단추 */
+  function offer() {
+    const own=!free&&market.has(chosen), {won,fill}=market;
+    purse.hidden=free; sell.hidden=!own||!market.worth(chosen); here.hidden=!free;
+    confirm.disabled=false; deal.replaceChildren();
+    if (!free) purse.textContent=fill('지갑 {a}',{a:won(market.cash())});
+    if (free) {confirm.textContent=kind(chosen)===2?'항공기 선택':'차량 선택';return;}
+    sell.textContent='팔기';
+    if (own) {
+      const w=market.worth(chosen); confirm.textContent='이 차 타기'; if (!w) return;
+      deal.append(row('차령',fill('{a}년',{a:w.age})),row('지금 팔면',won(w.price)));
+      if (w.loan) deal.append(row('남은 할부',won(w.debt)),row('월 할부금',won(w.loan.m)));
+      return;
+    }
+    const f=market.offer(chosen,used), why=market.why(chosen,used,loan);
+    deal.append(seg([[true,'중고차 (7년)'],[false,'새 차']],used,v=>used=v),seg([[false,'한 번에'],[true,'할부 36개월']],loan,v=>loan=v),
+      row('차값',won(f.price)),row('취득세',won(f.tax)),...(loan?[row('월 할부금',won(f.monthly))]:[]),row('지금 낼 돈',won(loan?f.down:f.total),1),
+      el('small','','값은 2026년 시세로 어림한 추정'));
+    if (why) purse.append(el('small','',why));
+    confirm.textContent='사기'; confirm.disabled=!!why;
+  }
   function pick(id) {
     hide();
-    chosen=id;
-    const s=specs[id], i=group(id), version=revision;
-    for (const card of cards) card.hidden=group(card.dataset.veh)!==i;
-    mark(tabs,tabs.children[i]);
+    chosen=id; sure=0;
+    const s=specs[id], version=revision;
+    cards.forEach(card=>{card.hidden=!inTab(card.dataset.veh,tab);});
+    mark(tabs,tabs.children[tab]);
     mark(list,cards.find(b=>b.dataset.veh===id));
-    logo.textContent=['DRIVE','RIDE','FLIGHT'][i];
+    logo.textContent=['DRIVE','RIDE','FLIGHT'][kind(id)];
     preview.src=image(id).src;
     preview.alt=s.name;
-    confirm.textContent=i===2?'항공기 선택':'차량 선택';
-    info.replaceChildren(el('small','tr-gold',id===current?'현재 차량':labels[i]),el('h2','',s.name),el('p','',s.desc),
-      stats([['최고 속도',Math.round(s.maxSpeed*3.6)+' km/h'],['정원',s.seats+'인'],['전장',s.length+' m']]));
+    info.replaceChildren(el('small','tr-gold',id===current?'현재 차량':!free&&market.has(id)?'내 차':labels()[free?tab:kind(id)+1]),el('h2','',s.name),el('p','',s.desc),
+      stats([['최고 속도',Math.round(s.maxSpeed*3.6)+' km/h'],['정원',s.seats+'인'],['전장',s.length+' m']]),deal);
+    offer();
     Promise.all([load(id),import('./turntable.js')]).then(([,mod])=>{
       if (version===revision) clear=mod.turntable(canvas,id,dispose);
     }).catch(()=>{}); // Keep the still if the full vehicle pack is unavailable.
   }
-  labels.forEach((label,i)=>tabs.append(button('',label,()=>pick(cards.find(c=>group(c.dataset.veh)===i).dataset.veh))));
+  /** 칸을 골라 연다. 그 칸이 비었으면(차를 다 팔았으면) 다음 칸 */
+  function open(id) {
+    const n=labels().length;
+    let i=[...Array(n).keys()].find(j=>inTab(id,j)) ?? 0;
+    for (let k=0;k<n&&!order.some(v=>inTab(v,i));k++) i=(i+1)%n;
+    tab=i;
+    pick(inTab(id,i)?id:order.find(v=>inTab(v,i)));
+  }
   for (const card of cards) {
     const id=card.dataset.veh;
     card.title=specs[id].desc;
@@ -68,7 +116,12 @@ function garagePicker(panel,list,specs,apply,load,dispose) {
       e.preventDefault();
     }
   };
-  return {show(id){current=id;pick(id);},hide};
+  return {show(id,all=false){
+    free=all; current=id;
+    title.textContent=free?'자유 차고 (놀이)':'내 차, 자동차 매장';
+    tabs.replaceChildren(...labels().map((label,i)=>button('',label,()=>{const v=order.find(v=>inTab(v,i));if (v) {tab=i;pick(v);}})));
+    open(id);
+  },hide};
 }
 
 // Fit actual checkpoints to the viewport without distorting the course.

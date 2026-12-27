@@ -190,6 +190,9 @@ export class Shape {
       if (hit < 0) { table[s] = hit = n; src[n] = i; T[n++] = tag; }
       idx[q] = hit;
     }
+    // Only the vertex selection and triangle indices leave this pass.
+    R.buffer.transfer?.(0);
+    table.buffer.transfer?.(0);
     return { src: src.subarray(0, n), idx };
   }
 }

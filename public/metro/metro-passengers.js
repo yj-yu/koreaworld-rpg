@@ -119,30 +119,20 @@ export function createCrowd(train,platform,edge,y) {
 // Reuse the city people and their poses at the ticket machines and
 // station guides. Keep the walking lane and the readers free.
 export function concourseGuests(room,station,hall) {
-  const {half,origin}=room;
+  const {half,origin,layout}=room;
   const visitors=[];
-  function visitor(x,z,turn) {
+  function visitor(x,z,turn,more) {
     const c=Math.cos(origin.yaw),s=Math.sin(origin.yaw);
     visitors.push({id:'metro/'+station.id+'/hall/'+visitors.length,mode:'stand',
       x:origin.x+c*x+s*(hall+z),z:origin.z-s*x+c*(hall+z),
-      y:origin.y-5.1,yaw:origin.yaw+turn,platform:true});
+      y:origin.y-5.1,yaw:origin.yaw+turn,platform:true,...more});
   }
-  const plan=station.hub?.plan;
-  if(plan) {
-    const z=plan.depth;
-    // Queue at the staffed end, outside the seats and transfer aisle.
-    visitor(plan.tickets*(half-3.3),z-1.62,.03);
-    visitor(-half+1.62,z*.32,.25);
-    if(half>14) visitor(-plan.tickets*(half-3.5),z-1.85,-.12);
-    if(half>16) for(const k of [-1,1]) {
-      visitor(k*4.3,z*.34,.16);
-      visitor(k*11.4,z-1.85,-.17);
-    }
-    if(half>22) for(const k of [-1,1]) {
-      visitor(k*13.6,z*.64,2.7);
-      visitor(k*14.3,z*.65,-2.81);
-      visitor(k*(half-4),z*.73,-.27);
-    }
+  if(layout) {
+    // rail-layout.js: staff stay, everyone else comes and goes with the hour.
+    const {staff,guests}=layout.people;
+    for(const p of staff) visitor(p.x,p.v,p.turn,{duty:p.duty,share:.1});
+    guests.forEach((p,i)=>visitor(p.x,p.v,p.turn,{share:(i+.5)/guests.length,bag:p.bag ? 1+i*5%7 : 0,
+      ...(p.seat==null?{}:{mode:'sit',seatHeight:.462,seat:p.seat})}));
     return visitors;
   }
   visitor(-half+1.41,7.48,.06);
@@ -150,21 +140,12 @@ export function concourseGuests(room,station,hall) {
   if(half>13) visitor(-6.7,7.46,.3);
   if(half>16) visitor(half-1.2,7.49,-.05);
   if(half>20) visitor(-15.25,7.41,.14);
-  if(station.hub?.style==='seoul') {
-    for(const side of [-1,1]) {
-      visitor(side*4.8,10.8,.15);
-      visitor(side*8.6,18.2,-.36);
-      visitor(side*13.3,21.6,2.9);
-      visitor(side*13.9,22,-2.4);
-      visitor(side*11.5,28.3,.07);
-      visitor(side*16.1,11,-.7);
-    }
-  }
   return visitors;
 }
 
 // One transparent batch under the feet. The platform markings are raised
 // slightly, so keep the shadow on top of the ribs, clear of the door sill.
+const SHADOWS=72;
 export function footShadows(T,scene) {
   const geometry=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
   const material=new T.ShaderMaterial({
@@ -184,7 +165,7 @@ export function footShadows(T,scene) {
         gl_FragColor=vec4(.046,.06,.074,.28*shade+.32*shoe);
       }`
   });
-  const batch=new T.InstancedMesh(geometry,material,51);
+  const batch=new T.InstancedMesh(geometry,material,SHADOWS+1);
   batch.name='metro-foot-shadows';
   batch.frustumCulled=false;
   batch.count=0;
@@ -198,6 +179,8 @@ export function footShadows(T,scene) {
   function update(crowd,player,yaw) {
     batch.count=0;
     if(crowd) for(const q of crowd) {
+      if(batch.count===SHADOWS) break;
+      if(q.lk?._av===0) continue; // still loading, or beyond the number this device draws
       add(q.x,q.y+(q.platform ? .037 : .009),q.z,q.yaw,q.mode==='sit' ? .392 : .034);
     }
     if(player) add(player.x,player.y+.037,player.z,yaw,.04);

@@ -339,6 +339,40 @@ assert.equal(field.children.length,0);
     for(const field of Object.values(mesh))bytes+=field.byteLength||0;
   }
   assert.ok(tris<10700 && bytes<1170000);
+  // The corner building, one of the four-storey houses and the low
+  // restaurant each use a different roof and retain the mapped perimeter.
+  const octagon=[
+    118384.515625,-469706.078125,118387.359375,-469701.53125,118392.796875,-469700.203125,
+    118397.640625,-469702.859375,118399.0625,-469707.953125,118396.21875,-469712.5,
+    118390.78125,-469713.84375,118385.9375,-469711.171875,
+  ];
+  const flats=[
+    118517.546875,-469682.515625,118521.453125,-469682,118521.296875,-469680.9375,
+    118534.484375,-469679.21875,118534.640625,-469680.296875,118538.078125,-469679.859375,
+    118540.578125,-469696.796875,118537.140625,-469697.234375,118537.28125,-469698.1875,
+    118524.09375,-469699.890625,118523.96875,-469698.953125,118520.046875,-469699.453125,
+  ];
+  const meal=[
+    118544.96875,-469688.21875,118550.390625,-469687.546875,118550.203125,-469686.203125,
+    118560.90625,-469684.875,118561.09375,-469686.203125,118566.671875,-469685.515625,
+    118568.140625,-469695.734375,118562.546875,-469696.421875,118562.90625,-469698.921875,
+    118552.203125,-469700.25,118551.84375,-469697.765625,118546.421875,-469698.453125,
+  ];
+  for(const [outline,kind,h,count,roof] of [[octagon,2,6.5,16,1],[flats,0,12.5,81,2],[meal,2,6.5,23,1]]){
+    const close=await build(true,roof,6,outline,kind,h,'near',street);
+    const far=await build(true,roof,6,outline,kind,h,'mid',street);
+    assert.deepEqual(close.wall,far.wall);
+    assert.ok(!far.det && !far.coll);
+    const home=close.coll[0];
+    assert.equal(home.win,count);
+    assert.equal(home.top,h);
+    const original=await build(true,roof,6,outline,kind,h);
+    assert.deepEqual(home.pts,original.coll[0].pts);
+    assert.ok(home.ridge[4]>1 && home.ridge[4]<1.8 && home.ridge[6]>4);
+    assert.ok(close.wall.idx.length+close.det.idx.length<3*2360);
+    if(outline===meal)assert.equal(close.coll.frontages.get(home.pts)[0],8);
+    else assert.ok(!close.coll.frontages);
+  }
   for(const [p1,h] of [[p,31],[p.map((a,i)=>i%2?a:a-50),46.5]]){
     assert.deepEqual(await build(true,0,14,p1,1,h,'near',street),await build(true,0,14,p1,1,h));
   }

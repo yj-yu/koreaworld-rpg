@@ -85,11 +85,13 @@ export function hallPlan(t) {
     poly(plan.walls,[[side*neck,landing],[side*ROUTE,landing]]);
     for(const p of branches) plan.marks.push({...lineMark(p.line),p:at(side*(neck+1.4),p.z)});
   }
+  const {layout}=room;
+  if(layout) {
+    // Furniture and shop units of a mainline hall, and the line of the paid area across the neck.
+    for(const [x0,v0,x1,v1] of layout.solids) poly(plan.blocks,rect(x0,hall+v0,x1,hall+v1));
+    poly(plan.blocks,rect(-neck,gate-.14,neck,gate+.14));
   // The reader cabinets stand between the lanes.
-  for(let i=0;i<6;i++) { const x=(i-2.5)*pitch; poly(plan.blocks,rect(x-.16,gate-.9,x+.16,gate+.9)); }
-  const rows=t.station.hub?.plan?.rows;
-  if(t.station.intercity) for(const side of [-1,1])
-    poly(plan.blocks,rect(side*4.82,gate-3.84-((rows ?? 1)-1)*1.31,side*9.6,gate-2.7));
+  } else for(let i=0;i<6;i++) { const x=(i-2.5)*pitch; poly(plan.blocks,rect(x-.16,gate-.9,x+.16,gate+.9)); }
   for(const m of room.mouths) plan.marks.push({kind:'exit',text:String(m.exit.number),on:m.exit===t.exit,
     p:m.side===2?at(m.x,m.z+1.6):at(m.x+(m.side || 0)*1.6,m.z-(m.side?0:1.6))});
   if(port) plan.marks.push({...lineMark(port.line),p:at(port.x+port.side*1.6,port.z-(port.side?0:1.6))});

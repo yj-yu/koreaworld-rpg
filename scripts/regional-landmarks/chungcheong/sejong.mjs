@@ -2,7 +2,12 @@
 // Outlines and headings come from the map, forms from published descriptions, heights and facade details are estimates.
 // Run: node scripts/regional-landmarks/chungcheong/sejong.mjs [id ...]
 import { ShapeUtils, Vector2 } from 'three';
-import { createHeritageBuilder } from '../../lib/heritage-park-kit.mjs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { NodeIO } from '@gltf-transform/core';
+import { KHRMeshQuantization } from '@gltf-transform/extensions';
+import { markHeritageGlb } from '../../lib/heritage-watermark.mjs';
+import { createHeritageBuilder, farIndex } from '../../lib/heritage-park-kit.mjs';
 import { WALL, GLASS, LIT, rect, ellipse, inset, flat, prism, parapet, lathe, outward, wallFrame, pane, rib, windows, windowsAll, tube, sheet, letters, stairs, flagpole, toLocal, finishSite } from '../../lib/modern-kit.mjs';
 import { farFrom } from './far-from.mjs';
 
@@ -29,56 +34,30 @@ function curvedWall(b, p, q, { top, bot = () => 0, fh = 4.5, bay = 2.6, y0 = 0, 
 const doors = (b, x, z, n, h = 2.6) => { for (let i = 0; i < n; i++) { const u = x + (i - n / 2) * 1.7, f = wallFrame([u + 1.6, z], [u, z]); pane(b, f, .05, 1.55, .1, h, .06, '#7f97a0', LIT); } };
 
 // ---------------------------------------------------------------------------------------------------------------------
-// National Library: an open book, the roof sheet sags in the middle and curls up at both ends, glass between.
+// The footprint and stone sign keep the original library plaza pivot.
+// Leave fine window seams out of the distant view, including on low quality.
 sites['lib-national-sejong'] = async () => {
-  const b = createHeritageBuilder({ seed: 21, emissive: [.8, .7, .5], waterOpts: { rough: .1, metal: .35 } });
-  const white = '#dedad0', shade = '#aaa598', grey = '#a9adab', X = 43.4, Zf = 30.4, H = 26.5, E = X + 3, gx = 35, gz = 21.8;
-  const roof = x => 17.5 + (H - 17.5) * (abs(x) / X) ** 2.1;                 // top of the page
-  const low = x => 2.5 + 11 * (abs(x) / E) ** 2.1;                            // the lower page: near the ground in the middle, high at the ends
-  const zf = 27.4, cx = [-14.8, 18.9], cz = [-11.2, 11.4], deckY = 11;     // the open court in the middle of the roof
-  // roof sheet in four fields around the court
-  for (const [x0, x1, z0, z1, n] of [[-X, cx[0], -Zf, Zf, 14], [cx[1], X, -Zf, Zf, 13], [...cx, -Zf, cz[0], 8], [...cx, cz[1], Zf, 8]])
-    sheet(b, (u, v) => { const x = lerp(x0, x1, u); return [x, roof(x), lerp(z0, z1, v)]; }, n, 1, white, { thick: 1.3, underHex: shade });
-  // lower page, its stone underside open to the plaza, and the leaning end walls between the two pages
-  sheet(b, (u, v) => { const x = lerp(-E, E, u); return [x, low(x), lerp(-Zf, Zf, v)]; }, 20, 1, white, { thick: 1.1, underHex: '#b3ada0' });
-  for (const s of [-1, 1]) sheet(b, (u, v) => [s * lerp(E, X + .5, u), lerp(low(E) - .9, H + .02, u), lerp(-Zf, Zf, s > 0 ? 1 - v : v)], 1, 1, white, { thick: 1.2, underHex: shade });
-  // tall narrow panes with joints at uneven heights between slim fins, a dark strip under the roof
-  for (const s of [-1, 1]) {
-    const e = X + .4, f = wallFrame([-s * e, s * zf], [s * e, s * zf]), n = 48, w = f.L / n, xa = u => abs(u - e), T = u => roof(min(X, xa(u))) - 1.2, B = u => low(xa(u)) - .1;
-    const q = (u0, u1, a0, a1, c0, c1, hex, m) => b.pushQuad(m, f.at(u0, a0, 0), f.at(u1, a1, 0), f.at(u1, c1, 0), f.at(u0, c0, 0), hex);
-    for (let i = 0; i < n; i++) { const u0 = i * w, u1 = u0 + w, d0 = T(u0) - 1.7, d1 = T(u1) - 1.7, k = .3 + .42 * b.rng(), g = (u, d) => lerp(B(u), d, k), G = ['#8c9da5', '#98a8ae', '#7d9099', '#a3b0b4', '#6d808a'];
-      q(u0, u1, B(u0), B(u1), g(u0, d0), g(u1, d1), G[(b.rng() * 5) | 0], b.rng() < .5 ? LIT : GLASS); q(u0, u1, g(u0, d0), g(u1, d1), d0, d1, G[(b.rng() * 5) | 0], b.rng() < .35 ? LIT : GLASS); q(u0, u1, d0, d1, T(u0), T(u1), '#39444a', GLASS);
-      if (i && xa(u0) < X - 1.1) { const y0 = B(u0), y1 = T(u0), a = u0 - .1, c = u0 + .1; for (const [p, r, dp, dr] of [[a, c, .3, .3], [a, a, 0, .3], [c, c, .3, 0]]) b.pushQuad(WALL, f.at(p, y0, dp), f.at(r, y0, dr), f.at(r, y1, dr), f.at(p, y1, dp), '#dfe2e2'); }
-    }
-  }
-  // ground floor: glass set far back under the lower page, stone at both ends
-  { const g = 30, y = x => low(x) - .7, W = [[-g, gz, g, gz], [g, -gz, -g, -gz]];
-    for (const [x0, z0, x1, z1] of W) { const f = wallFrame([x0, z0], [x1, z1]), n = 18, w = f.L / n; for (let i = 0; i < n; i++) { const u0 = i * w, u1 = u0 + w; b.pushQuad(i % 3 ? GLASS : LIT, f.at(u0, 0, 0), f.at(u1, 0, 0), f.at(u1, y(u1 - g), 0), f.at(u0, y(u0 - g), 0), ['#4f626b', '#5b6e77', '#465860'][i % 3]); } }
-    for (const s of [-1, 1]) prism(b, rect(...(s > 0 ? [g, gx] : [-gx, -g]), -gz, gz), -9, y(g), '#c0ab98', { top: false }); box(b, -g, g, -gz + .1, gz - .1, -9, .02, '#a9aaa6', { top: false }); }
-  // court: lawn, timber deck, planting, glazed walls all round
-  flat(b, rect(...cx, ...cz), deckY, '#77736c'); box(b, cx[0], 3, -.5, cz[1], deckY, deckY + .12, '#8f9466'); box(b, 3, 14, 0, cz[1], deckY, deckY + .08, '#c3bfb4'); box(b, 13.5, cx[1], -6, 5, deckY, deckY + .9, '#5f7a45');
-  { const C = [[cx[0], cz[0]], [cx[0], cz[1]], [cx[1], cz[1]], [cx[1], cz[0]]]; C.forEach((p, i) => { const q = C[(i + 1) % 4], f = wallFrame(p, q); curvedWall(b, p, q, { top: u => roof(f.at(u, 0)[0]) - .6, y0: deckY, fh: 4, bay: 2.8, fin: .15, band: .4, glass: '#57707b', frame: shade, lit: .45 }); }); }
-  // roof blocks beside the court: two louvred plant houses, a long bar, a sunken terrace
-  const house = (x0, x1, z0, z1, top, n, i0 = 1) => { const y = min(roof(x0), roof(x1)) - 1.6; box(b, x0, x1, z0, z1, y, top, i0 ? '#8fb0ae' : '#c9bda6', { roofHex: grey, bucket: i0 ? GLASS : WALL }); parapet(b, rect(x0, x1, z0, z1), top, .6, '#cfd2d0', { t: .5 }); for (let i = 0; i < n; i++) { const x = lerp(x0 + .8, x1 - .8, (i + .22) / n), w = (x1 - x0) / n * .42; box(b, x, x + w, z0 + 1, z1 - 1, top, top + .12, '#3d474c'); } };
-  house(-33.2, -16.8, 1.7, 18.3, 23, 3); house(20, 33.4, -7.7, 11.2, 25.6, 3); house(33.4, 41.8, -7.7, 11.2, 25.6, 2, 0);
-  house(-28, 22.6, -20, -11.4, 20.6, 0, 0); for (const [x, z] of [[-26, -17], [-24.4, -17], [-22.8, -17], [9, -14], [11, -17], [13, -14], [15, -17.5], [18, -15]]) box(b, x, x + 1.1, z, z + 1.2, 20.6, 21.7, '#d9dbd8');
-  box(b, 22.6, 33.4, -18, -8.4, 18, 20.4, '#d5d6d2', { roofHex: '#dddcd6' }); parapet(b, rect(22.6, 33.4, -18, -8.4), 20.4, 1.1, shade); box(b, 27, 30, -16, -13.4, 20.4, 21.8, '#8e9496');
-  box(b, -29.6, -23.4, -8.4, 3, 19, 21.4, '#d9dad6'); 
-  // long glazed recess at each short end and the skylights over the reading rooms
-  const slot = (x0, x1, z0, z1, hex) => { const y = x => roof(x) + .07; b.pushQuad(GLASS, [x0, y(x0), z1], [x1, y(x1), z1], [x1, y(x1), z0], [x0, y(x0), z0], hex); };
-  for (const [a, c, z0, z1] of [[-41, -35.6, -9.6, -4.6], [-35.6, -30.2, -9.6, -4.6], [38.6, 42.4, 15, 20.2]]) slot(a, c, z0, z1, '#46545b');
-  for (const [x, z, w] of [[-10, 14.4, 2.3], [-5.6, 15.6, 1.6], [-5.6, 13.1, 1.6], [0, 14.2, 1.4], [1.5, 20, 1.1], [7.5, 17, 1.1]]) { const y = roof(x); box(b, x - w, x + w, z - w * .8, z + w * .8, y - .5, y + .35, '#cbcdca', { roofHex: '#6f8188' }); }
-  for (let i = 0; i < 5; i++) for (const z of [19.5, 23.5]) { const x = -31 + i * 3.6; slot(x, x + 1.4, z, z + 1.5, '#c0c3c1'); }
-  // shallow terrace cut into the roof on the park side
-  for (let i = 0; i < 6; i++) { const x0 = -26 + i * 7.4, x1 = x0 + 7.4, y = x => roof(x) + .05; b.pushQuad(WALL, [x0, y(x0), -20.4], [x1, y(x1), -20.4], [x1, y(x1), -28.4], [x0, y(x0), -28.4], i % 2 ? '#d6d7d3' : '#d9dad6'); }
-  // plaza under and before the lower page, a white door frame in the recessed glass, a low granite name wall on the lawn
-  box(b, -X, X, gz, Zf + 6, -9, .1, '#aaa79e'); box(b, -X, X, -Zf, -gz, -9, .06, '#a9a69c');
-  box(b, -28, -19, gz - .1, gz + .9, .1, 3.9, '#e8e9e6'); box(b, -27.6, -19.4, gz + .8, gz + 1, .1, 3.1, '#5d7079', { bucket: LIT, top: false }); for (let i = 0; i < 6; i++) box(b, -27.7 + i * 1.62, -27.55 + i * 1.62, gz + .9, gz + 1.1, .1, 3.1, '#e8e9e6', { top: false });
-  box(b, -21, -3, Zf + 1.4, Zf + 5.9, 0, .22, '#6f8350'); box(b, -19, -5, Zf + 3, Zf + 3.7, 0, 2.3, '#b9b5ac'); letters(b, '국립세종도서관', { x: -12, y: .8, z: Zf + 3.7, h: 1.05, hex: '#f1f1ee', depth: .08 });
-  for (const [x0, x1] of [[2, 14], [19, 33], [-40, -26]]) { box(b, x0, x1, Zf + 1.4, Zf + 5.9, 0, .22, '#6f8350'); box(b, x0, x1, Zf + 5, Zf + 5.8, .2, .9, '#4c6738'); }
-  await finishSite(b, { id: 'lib-national-sejong', name: '국립세종도서관', en: 'National Library of Korea, Sejong', gu, enGu, lat: 36.498839, lon: 127.26835, ry: -1.939, clear: 3,
-    footprint: rect(-X - .3, X + .3, -Zf - .3, Zf + 6.1), coll: [[-gx, gx, -gz, gz, 18]],
-    notes: 'Heading and position from the mapped building. The roof plan with its open court, plant houses, long bar, terrace and skylights was compared with satellite imagery. Documented: a curved form like a page being turned, a glazed curtain wall front with a pedestrian plaza, four storeys above ground (https://www.arch2o.com/?p=62505, https://www.re-thinkingthefuture.com/2023/03/13/a9564-national-library-of-sejong-city-by-samoo-architects-engineers/). The fronts were compared with public photographs, which confirm a sagging roof page and a lower page that nearly touches the ground in the middle and rises at the ends, leaning stone end walls, a tall wall of narrow panes with uneven joints between them, a recessed glazed ground floor with the doors under the raised end and a low granite name wall. The height, how far both pages curve, the rear front, the level of the court, heights of the roof blocks, pane widths, place of the doors and the name wall, planting, colours and night lighting are estimates. Hand-drawn lettering, no imagery or logos.' });
+  const id = 'lib-national-sejong';
+  const file = fileURLToPath(new URL(`../../../public/models/heroes/${id}.glb`, import.meta.url));
+  const build = fileURLToPath(new URL('../build-bespoke.mjs', import.meta.url));
+  execFileSync(process.execPath, [build, id], { stdio: 'inherit' });
+  const io = new NodeIO().registerExtensions([KHRMeshQuantization]);
+  const doc = await io.read(file);
+  const node = doc.getRoot().listNodes().find(n => n.getMesh());
+  const primitive = node.getMesh().listPrimitives()[0];
+  const positions = primitive.getAttribute('POSITION');
+  const unit = node.getScale()[0] / (positions.getNormalized() ? 32767 : 1);
+  const indices = primitive.getIndices(), full = indices.getArray();
+  // The packer put the detailing last. Simplify only the body and keep
+  // the full list for the plaza and for ordinary GLB readers.
+  const count = node.getExtras().standardCount;
+  if (count) indices.setArray(full.slice(0, count));
+  const far = await farIndex(doc, node, unit, 357, .14);
+  indices.setArray(full);
+  if (node.getExtras().detailRange !== 357) throw Error('Library distance index missing');
+  await io.write(file, doc);
+  const bytes = markHeritageGlb(id, file);
+  console.log(id, full.length / 3, 'triangles,', far / 3, 'from 357 m,', bytes, 'bytes');
 };
 
 // ---------------------------------------------------------------------------------------------------------------------

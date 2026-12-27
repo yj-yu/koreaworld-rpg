@@ -41,6 +41,8 @@ export const LINES = {
   cross: ['아니 앞을 보고 다니셔야죠!', '아니 이렇게 받으시면 어떡해요'],
   hot: ['아니 운전을 어떻게 하시는 거예요!', '눈은 어디다 두고 다니세요!'],
   other: ['아이고, 이게 무슨 일이야', '뒤에서 밀려서 받은 거예요'],
+  sorry: ['죄송합니다! 앞을 못 봤어요', '정말 죄송해요, 다치신 데 없으세요?'], struck: ['아니, 서 있는 차를 받으시면 어떡해요!', '아이고 목이야... 앞을 보셔야죠'],
+  agree: ['제 과실이에요, 보험 부를게요', '제 보험사에 접수할게요'], fine: ['네, 접수번호 받으면 알려 주세요', '일단 사진부터 찍을게요'],
   photo: ['일단 사진부터 찍을게요', '사진 좀 찍고 뺄게요', '번호판도 찍어 둘게요'],
   end: ['범퍼 다 나갔네, 이거', '범퍼 갈아야겠는데요'],
   side: ['문짝 찌그러진 거 보이시죠?', '이거 판금 해야겠는데요'],
@@ -109,7 +111,8 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
   const ground = (x, z, y) => G().surfaceAt?.(x, z, y + .6, 1.2) ?? y;
 
   // traffic-ext/impacts.js: closing in m/s, mine: the player's car did it, (x, z) where the other one stood
-  function hit(ag, closing, mine, x, z) {
+  // pair: { ag, mine } the driver of the other car, and whether this one is to blame
+  function hit(ag, closing, mine, x, z, pair = null) {
     const tr = G().traffic, m = ag.motion;
     if (!m || ag.parked || ag.flung /* thrown out: road-effects.js */ || !ag.edge || ag.police || ag.emg || ag.pursuit || ag.fr || ag.sr || ag.em || ag.towed || held.has(ag) || ag === tr?.riding?.agent || !(closing > 1)) return;
     let c = cases.get(ag);
@@ -119,7 +122,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     if (c) { c.f = max(c.f, closing); c.side = side; c.mine ||= mine; if (c.ph === 'go' || c.ph === 'wait') { c.ph = 'skid'; c.t = 0; } return; }
     if (cases.size > 14) return;
     stats.hits++;
-    cases.set(ag, { ag, n: ag.spawnN, f: closing, mine, side, ph: 'skid', t: 0, all: 0, stood: 0, say: '', sayT: 0, honked: false, b: null });
+    cases.set(ag, { ag, n: ag.spawnN, f: closing, mine, side, ph: 'skid', t: 0, all: 0, stood: 0, say: '', sayT: 0, honked: false, b: null, pair });
   }
 
   // ---- the car
@@ -185,7 +188,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
       if (c.how === 'wait') { if (c.mine) talk(c, pick(LINES.tap, ag.slot)); c.stand = 3 + 4 * h; }
       else if (c.how === 'stay') { c.stand = 8 + 7 * h; if (c.mine && c.f > 7 && !ag.isBus && G().traffic?.wanted?.level > 0) talk(c, pick(LINES.scared, ag.slot)); }
       else { c.stand = 0; out(c); }
-      if (c.how !== 'run' && c.f < HARD && (ag.condition ?? 100) > 30 && room(ag)) { c.ph = 'pull'; c.t = 0; c.still = 0; if (K) K.hold = 0; ag.hz = 1; }
+      if (c.how !== 'run' && !c.pair /* first the pictures, then the kerb */ && c.f < HARD && (ag.condition ?? 100) > 30 && room(ag)) { c.ph = 'pull'; c.t = 0; c.still = 0; if (K) K.hold = 0; ag.hz = 1; }
       else { c.ph = 'stand'; c.t = 0; }
       return;
     }
@@ -367,6 +370,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     }
     const [ha, hs, end_] = c.side, i = nearest(ag, ha, hs, ok), j = i < 0 ? -1 : [1, 7, 2, 6].map(d => (i + d) % 8).find(k => ok[k] && way(i, k, ok)) ?? -1;
     if (i < 0 || !way(b.door, i, ok)) return false;
+    if (c.pair) return settle(b, i, ok, K);
     const first = c.mine ? [LINES.calm, LINES.cross, LINES.hot][b.heat] : LINES.other, q = b.q = [{ k: 'out', t: 1.9 }];
     if (c.mine) q.push({ k: 'do', t: 2.6, act: b.heat ? 'talk_both' : 'talk_hand', face: 'me', line: pick(first, K) });
     q.push({ k: 'go', i }, { k: 'do', t: 1.8, act: 'hips', face: 'hit', line: c.mine ? null : pick(first, K) });
@@ -377,6 +381,13 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
     if (c.mine) q.push({ k: 'do', t: 1.8, act: b.heat ? 'nod' : 'bow', face: 'me', line: pick(LINES.bye, K) });
     back(b);
     return true;
+  }
+  // Two citizens: whoever was to blame bows and says so, the other one is cross for a moment. Both look, photograph, ring the insurer and drive on
+  function settle(b, i, ok, K) {
+    const { c } = b, me = c.pair.mine, q = b.q = [{ k: 'out', t: me ? 1.7 : 2.1 }, { k: 'go', i }];
+    if (me) q.push({ k: 'do', t: 2.6, act: 'bow', face: 'peer', line: pick(LINES.sorry, K) }, { k: 'do', t: 3.2, act: null, face: 'peer' }, { k: 'do', t: 4.3, act: 'photo', face: 'hit' }, { k: 'do', t: 3, act: 'talk_hand', face: 'peer', line: pick(LINES.agree, K) }, { k: 'do', t: 8 + 5 * b.h, act: 'call', face: 'hit' }, { k: 'do', t: 1.8, act: 'bow', face: 'peer' });
+    else q.push({ k: 'do', t: 1.6, act: 'hips', face: 'hit' }, { k: 'do', t: 3, act: b.heat ? 'talk_both' : 'talk_hand', face: 'peer', line: pick(LINES.struck, K) }, { k: 'do', t: 4.3, act: 'photo', face: 'hit' }, { k: 'do', t: 3, act: 'nod', face: 'peer', line: pick(LINES.fine, K) }, { k: 'do', t: 6 + 5 * b.h, act: 'call', face: 'hit' }, { k: 'do', t: 1.8, act: 'nod', face: 'peer' });
+    back(b); return true;
   }
   const back = b => { b.q.push({ k: 'go', i: b.door, home: 1 }, { k: 'in', t: 1.9 }); };
   const goHome = (b, line) => { if (b.home || !b.q) return; b.home = 1; b.q = line ? [{ k: 'do', t: 1.8, act: 'point', face: 'me', line }] : []; b.t = 0; b.path = null; back(b); };
@@ -459,7 +470,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
         b.act = null; if (walk(b, q.x, q.z, q.v || RUN, dt) || b.t > (q.v ? 20 : 9)) b.q.shift(); b.y = ground(b.x, b.z, b.y);
       } else {
         b.speed = 0; b.act = q.act || null;
-        let f = null; if (q.face === 'me') f = p; else if (q.face === 'hit' && m) { const [x, z] = local(ag, c.side[0], c.side[1]); f = { x, z }; } else if (q.face === 'car') f = m ? { x: m[4], z: m[6] } : b.look;
+        let f = null; if (q.face === 'me') f = p; else if (q.face === 'peer') { const o = cases.get(c?.pair?.ag), w = c?.pair?.ag.motion; f = o?.b?.o.visible ? o.b : w && { x: w[4], z: w[6] }; } else if (q.face === 'hit' && m) { const [x, z] = local(ag, c.side[0], c.side[1]); f = { x, z }; } else if (q.face === 'car') f = m ? { x: m[4], z: m[6] } : b.look;
         if (f) turn(b, atan2(f.x - b.x, f.z - b.z), dt); else if (q.yaw != null) turn(b, q.yaw, dt);
         if (b.t > q.t) b.q.shift();
       }

@@ -2203,10 +2203,10 @@ export function createNpcManager(
   const groundNear = (a, x, z, y) => { const X = a.x, Z = a.z, l = a._wyL; a.x = x; a.z = z; const g = groundAt(a, y); a.x = X; a.z = Z; a._wyL = l; return g; };
   // 다치고(life/casualties.js), 체력이 바닥나면 구급대원이 올 때까지 누워 있는다. a.fell: 목록에 올라 있는 동안
   const fallen = new Set(); let blastN = CA.blasts.at(-1)?.n || 0;
-  function injure(a, amount) {
+  function injure(a, amount, why = '') {
     const key = a.npc?.uuid; if (!key || CA.hurt(key, amount) > 0) return;
     a.kdT = 9; a.shv = undefined; fallen.add(a);          // 부딪혀 넘어진 몸짓(interact/contact.js)이 아니라 쓰러진 자세다: 손을 내밀어 일으킬 수 없다
-    a.fell = CA.collapse({ who: 'citizen', key, name: a.npc.name || '', pos: a, onUp: () => { a.fell = null; a.kdT = 1.4; fallen.delete(a); }, onAway: () => { a.fell = null; a.kdT = 0; a.ab = 1; fallen.delete(a); } });
+    a.fell = CA.collapse({ who: 'citizen', key, why, name: a.npc.name || '', pos: a, onUp: () => { a.fell = null; a.kdT = 1.4; fallen.delete(a); }, onAway: () => { a.fell = null; a.kdT = 0; a.ab = 1; fallen.delete(a); } });
   }
   // The player's fists (life/fight.js): only grown people, seated ones too. 'hit', 'down' or false
   const strikable = a => !!a.npc && !a.ab && !(a.kdT > 0) && a.y != null && ageOf(a) >= 19 && !a.ch?.sky && !a.rehearsal;
@@ -2216,9 +2216,16 @@ export function createNpcManager(
     injure(a, harm * (ageOf(a) >= 65 ? 1.3 : 1)); deed(a.npc.uuid, 'f'); a.talkT = 0;
     if (a.fell) { if (a.act?.fight || a.act?.cover) a.act = undefined; if (a.st) { pl?.free(a.st.k); a.st = 0; } a.sit = 0; throwDown(a, nx * 1.3, nz * 1.3, .3, .5); a.kdT = 9; return 'down'; }
     a.shv = { t: 0, x, z, hard: min(1, .3 + harm / 36), fall: false, front: z > .35, k: 0, rise: false, fresh: false };
-    if (!a.sit) { a.x += nx * .12; a.z += nz * .12; coll.push?.(a, .3, a.y + .5); } reacts.struck(a, FOE); return 'hit';
+    if (!a.sit) { a.x += nx * .12; a.z += nz * .12; coll.push?.(a, .3, a.y + .5); } if (a.st?.loud) scenes.leave(a); reacts.struck(a, FOE); return 'hit';
   }
   reacts.foe = FOE;
+  // Citizens who hit each other, and people who collapse by themselves (incident-scenes.js). The player has nothing to do with it: no deed, nobody hits back at them
+  function blow(a, harm, nx, nz) {
+    if (!strikable(a)) return false; const s = sin(a.yaw || 0), c = Math.cos(a.yaw || 0), x = nx * c - nz * s, z = nx * s + nz * c;
+    injure(a, harm, 'blow'); if (a.fell) { throwDown(a, nx * 1.3, nz * 1.3, .3, .5); a.kdT = 9; return 'down'; }
+    a.shv = { t: 0, x, z, hard: min(1, .3 + harm / 36), fall: false, front: z > .35, k: 0, rise: false, fresh: false }; return 'hit';
+  }
+  function faint(a) { if (!a.npc?.uuid || a.kdT > 0) return false; injure(a, 100, 'ill'); if (!a.fell) return false; throwDown(a, sin(a.yaw) * .35, Math.cos(a.yaw) * .35, 0, .3); a.kdT = 9; return true; }
   // Sirens (sirens.js), people who are afraid of the player (dread.js), and the answer to a greeting of the player (greet-back.js)
   const sirenCar = { x: 0, z: 0, fx: 0, fz: 1, v: 0 };
   const sirens = createSirens({ agents: () => globalThis.__game?.traffic?.agents, own() {
@@ -3268,7 +3275,7 @@ export function createNpcManager(
       const kr = rw ? 0 : carReact(a, dt);
       if (kr === 1 && !(a.kdT > 0)) reacts.fallen(a);
       if (tk && a.re) reacts.finish(a);
-      const re = kr || rw || a.ab ? null : reacts.step(a, dt, g, tx, tz);
+      const re = kr || rw || a.ab || a.st?.loud ? null : reacts.step(a, dt, g, tx, tz);
       if (kr || ps || rw || g) { a._clear = 0; a._pace = a.spd; }
       if (kr) mv = kr === 2;
       else if (re) { mv = re.mv; lx = re.lx; lz = re.lz; lk = re.lk; a._pace = a.re?.v || 0; }
@@ -3511,7 +3518,7 @@ export function createNpcManager(
       const marketNearby = !a.stall && !a.strl && inTradMk(a);
       a.trl = !a.stall && !a.ch?.bridge && !a.strl && (a.sit ? !!a.trl : pullsTrolley(a.hs0, n?.age ?? 0, n?.sex !== T.ch.sx[0], h, isR, a.activity, marketNearby)); // 장바구니 끌개 (walk-style.js, 추정)
       if (a.buy && a.buy.who !== n) a.buy = undefined; // 가게에서 사 들고 나온 것 (purchase.js): 그 사람이 들고 다닌다
-      a.sbg = !a.stall && !a.strl && !a.trl ? a.buy?.code || shopBag(a.hs0, a.activity, marketNearby, h, isR) || (a.nocup === n ? 0 : takeoutCup(a.hs0, a.activity, h, isR, n?.age, SLEEVE.value >= 1)) : 0; // 장 본 봉지, 테이크아웃 컵 (walk-style.js, 추정)
+      a.sbg = !a.stall && !a.strl && !a.trl && !a.st?.loud ? a.buy?.code || shopBag(a.hs0, a.activity, marketNearby, h, isR) || (a.nocup === n ? 0 : takeoutCup(a.hs0, a.activity, h, isR, n?.age, SLEEVE.value >= 1)) : 0; // 장 본 봉지, 테이크아웃 컵 (walk-style.js, 추정)
       // 한잔한 사람 (추정): 금토 밤 번화가에서 먼 군중과 같은 몫(ambE.tipsy, 22시 넘어 늘어 새벽 1시 무렵 가장 많음). 20~65세, 사람마다 고정
       a.tps = !!a.drunk || !a.stall && !a.sit && !a.strl && (n?.age ?? 30) >= 20 && (n?.age ?? 30) <= 65 && (Math.imul(a.hs0, 0x27d4eb2d) >>> 0) % 1000 < (ambE.tipsy || 0) * 1000;
       a.wsN = a.sit || a.re?.hot ? 0 : pickStyle({ seed: a.hs0, age: n?.age, male: n?.sex === T.ch.sx[0], b5: a.b5, mood: a.md, activity: a.activity, carry: !!a.carry || a.strl || a.trl || !!a.sbg || a.hih || a.hihT > simT - .5, cane: a.arch === 'kr-senior-m' && !!a.carry || a.strl || a.trl || a.hih || a.hihT > simT - .5, rush: a._rush || a._brisk },
@@ -3872,7 +3879,7 @@ export function createNpcManager(
   const stallUnseen = a => !Number.isFinite(a._gy) || ridersUnseen(a.x,a.z,a._gy);
   // little scenes among the people walking past (street-scenes.js)
   const binAt = {}, binMesh = name => (binAt[name]?.parent ? binAt[name] : binAt[name] = scene.getObjectByName(name));
-  const scenes = createStreetScenes({ ok: (x, z, y) => swOk(x, z) && seatClear(x, z, y), lot: (x, z, y) => okW(x, z) && seatClear(x, z, y), wall: (x, z) => rfA(x, z) > -1e8, unseen: (x, z, y) => ridersUnseen(x, z, y), hidden: (x, z, y) => ridersUnseen(x, z, y) || behindWall(x, z, y),
+  const scenes = createStreetScenes({ blow, faint, hp: a => CA.hp(a.npc?.uuid), male: a => a.npc?.sex === T.ch.sx[0], stairs: (x, z) => !!mxSN?.some(m => hy(m.x - x, m.z - z) < 4.5), ok: (x, z, y) => swOk(x, z) && seatClear(x, z, y), lot: (x, z, y) => okW(x, z) && seatClear(x, z, y), wall: (x, z) => rfA(x, z) > -1e8, unseen: (x, z, y) => ridersUnseen(x, z, y), hidden: (x, z, y) => ridersUnseen(x, z, y) || behindWall(x, z, y),
     weekend: isWeekend, wx: () => effW() === NK[26] ? 'rain' : weather?.mode, harsh: () => { const c = weather?.feelsC; return c < -12 || c > 33; }, quiet: () => quietMode, street, leaf: createShopDoor({ THREE }), bins: (x, z, r) => openings(binMesh, x, z, r), shop: (x, z, y) => globalThis.__game?.openShop?.(x, z, y),
     // some places on the pavements within 60 m, as walkers start on them
     // want: the caller takes only the first spot that passes it, so the search stops there (a shop door asked 260 samples: 28 ms in one frame)

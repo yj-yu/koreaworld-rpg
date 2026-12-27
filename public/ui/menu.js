@@ -347,7 +347,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   }
   function hub() {
     G()?.streamer?.enableKorea?.();
-    showGoal();
+    showGoal(); globalThis.__koopOwn?.box($('own-box'));
     const me = (q = {}) => {
       const xp = q.xp || 0, { lv, to, pct, title } = levelInfo(xp);
       $('ui-me').innerHTML = `<div class="ui-mi">
@@ -375,7 +375,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   }
   let awarding = false;
   setInterval(async () => {
-    window.__koopDay?.tick();
+    window.__koopDay?.tick(); globalThis.__koopOwn?.tick();
     const g = goal(), today = day();
     if (!g || awarding || s.dd === today || Math.hypot(g[1] - P.x, g[2] - P.z) > 80) return;
     awarding = true;
@@ -484,6 +484,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   };
   busy.push(() => place.open);
   const ACT = {
+    freeGarage() { close(); G()?.fleet?.toggleGarage(true, true); },
     vehicle() {
       close();
       const game = G();

@@ -30,7 +30,7 @@ for(const hall of fareHalls()) {
 console.log('exits',count,'fitted halls',used.size,'widest turn',Math.round(worst*180/PI),'early',early,'Sadang 8',sadang);
 assert.ok(count>3500);
 assert.deepEqual(wrong,[],'run node scripts/bake-metro-halls.mjs');
-assert.ok(early<6,'loops when heights move a little '+early);
+assert.equal(early,0,'loops when heights move a little');
 assert.equal(used.size,Object.keys(hallFits).length,'unused fit, run node scripts/bake-metro-halls.mjs');
 assert.equal(sadang.side,2);
 assert.ok(sadang.length<75 && sadang.turn<PI/2);

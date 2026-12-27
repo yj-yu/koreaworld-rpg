@@ -3,6 +3,8 @@
 import { give } from '../lib/aside.js';
 
 function model(id) {
+  if (id === 'gagwonsa') return import('./gagwonsa.js');
+  if (id === 'udo-light') return import('./udo-light.js');
   if (id === 'silo') return import('./silo.js');
   if (id === 'line') return import('./wolmi-line.js');
   if (id === 'wolmi') return import('./wolmi.js');
@@ -12,6 +14,7 @@ function model(id) {
   if (id === 'oido') return import('./oido.js');
   if (id === 'oasis') return import('./oasis.js');
   if (id === 'museum') return import('./oido-museum.js');
+  if (id === 'yeonhwajeong') return import('./yeonhwajeong.js');
   if (id === 'sihwa') return import('./sihwa.js');
   throw new Error('unknown shore site');
 }
@@ -70,11 +73,11 @@ export async function assemble(kit, site, heights) {
     if (!Number.isFinite(h)) throw new Error('missing shore height');
     return h;
   }
-  const { mesh, solids, axis } = module.build({ ...context(site), THREE, height });
+  const { mesh, solids, axis, fill } = module.build({ ...context(site), THREE, height });
   const { geometry, material, position } = mesh;
   const { attributes: a, index, boundingSphere } = geometry;
   const data = {
-    y: position.y, roughness: material.roughness, side: material.side,
+    y: position.y, fill, roughness: material.roughness, side: material.side,
     center: boundingSphere.center.toArray(), radius: boundingSphere.radius, ...surfaces(site, solids, axis),
     pos: a.position.array, normals: bytes(a.normal, true), colors: bytes(a.color, false), indices: index.array,
   };

@@ -88,9 +88,11 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
     c.stroke();
     c.restore();
   }
-  function badge(id,cx,col,r) {
+  // Mainline routes go by the train's name. Their codes are only the game's own.
+  const route=line=>({ktx:'KTX',srt:'SRT',mugunghwa:'무궁화'})[line.brand] || line.id;
+  function badge(id,cx,col,r,line) {
     disc(cx,.5,r,col);
-    text(id,cx,.518,1.68*r*H/W,.34,paper,800);
+    text(line?.id===id ? route(line) : id,cx,.518,1.68*r*H/W,.34,paper,800);
   }
   function frame(bg) {
     box(0,0,1,1,'#30383a');
@@ -192,17 +194,26 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
       box(.314,.435,.014,.24,paper);box(.29,.51,.062,.038,paper);
       box(.307,.54,.028,.135,paper);
     } else if(kind==='departures') {
-      frame('#0c1b26');
-      box(.01,.022,.98,.136,'#14517d');
-      for(const [i,heading] of ['열차','행선지','타는 곳','도착'].entries())
-        text(heading,[.213,.514,.725,.891][i],.091,.17,.084,paper);
+      // main: up to six trains, sub: the time of day in the game.
+      box(0,0,1,1,'#2a3238'); box(.006,.02,.988,.96,'#080d12');
+      box(.006,.02,.988,.15,'#123a5e');
+      text('출발 안내',.105,.097,.17,.098,'#ffffff',800);
+      text('Departures',.262,.1,.13,.066,'#bcd3e4',600);
+      text(sub || '',.925,.1,.12,.106,'#ffe08a',800);
+      for(const [i,[ko,en]] of [['열차','Train'],['행선지','To'],['타는 곳','Track'],['출발','Departs']].entries()) {
+        text(ko,[.16,.47,.7,.885][i],.205,.12,.05,'#8fa6b6',700);
+        text(en,[.235,.535,.765,.95][i],.207,.09,.038,'#667c8b',500);
+      }
       main.forEach((row,i)=>{
-        const cy=.231+i*.132;
-        if(i%2) box(.01,cy-.06,.98,.119,'#192e40');
-        text(row.name,.213,cy,.36,.088,paper);
-        text(row.dest,.514,cy,.21,.093,'#ffdd76');
-        text(String(row.number),.725,cy,.12,.091,paper);
-        text(row.wait?row.wait+'s':'승차',.891,cy,.14,.084,row.wait?paper:'#68edbe');
+        const cy=.3+i*.118;
+        if(i%2===0) box(.006,cy-.057,.988,.114,'#111b24');
+        const [brand,...rest]=row.name.split(' '), tone={KTX:'#1b62ae',SRT:'#7a3f7c'}[brand] || '#b5402f';
+        box(.022,cy-.042,.115,.084,tone);
+        text(brand,.0795,cy+.003,.105,.064,'#ffffff',800);
+        text(rest.join(' '),.235,cy+.002,.175,.066,'#dfe8ee',600);
+        text(row.dest,.495,cy,.23,.086,'#ffdf7a',800);
+        text(String(row.number),.725,cy,.1,.086,'#ffffff',800);
+        text(row.wait?row.wait+'초':'승차 중',.905,cy,.15,.076,row.wait?'#ffffff':'#69f0b4',700);
       });
     } else if(kind==='rail-name') {
       text(main,.5,.345,.96,.61,paper,800);
@@ -217,7 +228,7 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
       box(0,0,1,1,'#e2e7e6');
       function neighbour(stop,x) {
         if(!stop) return;
-        badge(stop.codes?.[line.id] || line.id,x-.091,col,.121);
+        badge(stop.codes?.[line.id] || line.id,x-.091,col,.121,line);
         text(stop.labelName,x+.019,.393,.162,.216,ink);
         text(stop.signEn,x+.019,.667,.162,.119,grey,500);
       }
@@ -231,7 +242,7 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
         c.moveTo(.285*W,.365*H); c.lineTo(.269*W,.5*H); c.lineTo(.285*W,.635*H);
         c.stroke();
       }
-      badge(main.codes?.[line.id] || line.id,.374,col,.194);
+      badge(main.codes?.[line.id] || line.id,.374,col,.194,line);
       text(main.labelName,.493,.508,.169,.372,ink,800);
       text(main.signEn,.661,.52,.154,.16,grey,600);
     } else if(kind==='caution') {
@@ -257,7 +268,7 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
       capsule(.016,col);
       capsule(.078,'#a8b4ae');
       capsule(.094,paper);
-      badge(code || line.id,.14,col,.295);
+      badge(code || line.id,.14,col,.295,line);
       if(code==='214' && line.id==='2') {
         text(main,.399,.374,.297,.355,ink,800);
         text('(동서울터미널)',.698,.391,.322,.165,ink,600);
@@ -392,7 +403,7 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
     } else if(kind==='change') {
       frame('#22252b');
       arrow(.071,paper);
-      badge(line.id,.208,col,.322);
+      badge(line.id,.208,col,.322,line);
       text(main,.493,sub?.35:.51,.38,.339,paper);
       text(sub,.493,.719,.38,.197,'#ccd1d1',500);
       box(.713,.176,.003,.648,'#818888');
@@ -402,7 +413,7 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
       frame(paper);
       box(.01,.04,.233,.91,col);
       disc(.126,.5,.324,paper);
-      text(line.id,.126,.515,.162,.433,ink,800);
+      text(route(line),.126,.515,route(line).length>2?.12:.162,.433,ink,800);
       text(main,.548,.37,.545,.334,ink);
       text(sub,.548,.726,.55,.195,grey,500);
       arrow(.91,ink,kind==='platform'?code:0);

@@ -1109,6 +1109,7 @@ export async function createHome(G) {
     let type = /오피스텔|레지던스|스튜디오/.test(nm) ? 'studio' : /빌라|맨션|연립|다세대|하우스|주택|빌$/.test(nm) ? 'villa'
       : /아파트|\d+동$|캐슬|자이|래미안|힐스테이트|푸르지오|편한세상|아이파크|더샵|VIEW|뷰|위브|센트레빌|하이츠|팰리스|타운/i.test(nm) || bk === 1 ? 'apt'
       : bk === 2 || floors <= 5 ? 'villa' : 'studio';
+    if (h.type) type = h.type; // 계약한 평면 (public/life/own.js)
     if (type === 'apt') type = area && area < 450 ? 'apt59' : area > 900 ? 'apt84' : hash(nm + 'sz') % 100 < 45 ? 'apt59' : 'apt84';
     const fy = gy + (fl - 1) * FLOOR_H + (fl > 1 ? 0.1 : 0.35);
     // 나갈 때 서는 곳: 건물 북쪽(현관 쪽) 바깥 땅

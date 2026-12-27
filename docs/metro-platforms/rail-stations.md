@@ -2,9 +2,19 @@
 
 [역별 설계값](../../public/metro/rail-plans.js)은 정면에서 출입구가 차지하는 폭, 문 중심 간격, 처마와 맞이방의 높이를 게임 단위로 정합니다. 건물 전체의 실측 치수가 아닙니다. [서울역](intercity.md)은 별도 모델을 사용합니다.
 
-사진은 정면의 형태와 실내 재료를, 배치도는 공간의 비율과 매표 구역의 방향을 판단하는 데 사용했습니다. 층별 안내, 상가 배치와 역 구역도는 해당 범위만 뒷받침합니다. 안내도가 없는 곳은 내부 동선을 추정했습니다. 자동문 수와 좌석, 매장, 개찰구는 게임에 맞춰 배치했습니다. 사진의 촬영 시점과 현황이 다를 수 있으며, 밀양은 조감도, 천안은 임시역사, 사상은 경부선 역사 사진을 참고했습니다.
+사진은 정면의 형태와 실내 재료를, 배치도는 공간의 비율과 매표 구역의 방향을 판단하는 데 사용했습니다. 층별 안내, 상가 배치와 역 구역도는 해당 범위만 뒷받침합니다. 안내도가 없는 곳은 내부 동선을 추정했습니다. 자동문 수와 좌석, 매장은 게임에 맞춰 배치했습니다. 사진의 촬영 시점과 현황이 다를 수 있으며, 밀양은 조감도, 천안은 임시역사, 사상은 경부선 역사 사진을 참고했습니다.
 
 The links cover entrance wings, interiors and selected circulation or retail plans. Dimensions and doors are game approximations. Interior layouts without plans are inferred. Photos can predate alterations. No photos ship as game textures.
+
+## 맞이방 안의 시설 / What stands in a hall
+
+[배치 계산](../../public/metro/rail-layout.js)이 63개 역의 매표 창구, 발매기, 화장실, 편의점, 음식점, 대기석, 안내 데스크와 사람의 자리를 정하고 [모형](../../public/metro/rail-fittings.js)이 그립니다. 창구, 발매기, 매장, 좌석, 사람의 수는 [한국철도공사 역별 승하차 현황](https://www.data.go.kr/data/15029727/fileData.do)(2025년 12월 31일 기준, 이용 허락 범위 제한 없음)의 하루 평균 승하차 인원에 따라 늘어납니다. 이 자료에 없는 수서, 동탄, 평택지제는 추정치입니다. 전의, 추풍령, 남성현처럼 하루 300명이 안 되는 역에는 창구 직원과 매장이 없습니다.
+
+- 매장의 위치와 종류, 창구 수, 시간대별 붐비는 정도, 음식값, 포스터 그림은 추정하거나 지어낸 것이며 실제 상호를 쓰지 않습니다. 매장 안내도가 있는 역도 매장의 순서까지 옮기지는 않았습니다.
+- 간선 철도역은 2009년부터 개찰구 없이 바닥의 노란 [운임경계선](https://www.segye.com/newsView/20230208525277)으로 유료 구역을 나눕니다.
+- 가구와 매장은 지도와 충돌에 같은 값을 씁니다. `node tests/rail-layout.mjs`가 63개 역에서 겹침, 막힌 통로, 필수 시설을 검사합니다.
+
+The layout sets windows, machines, toilets, shops, benches, the information desk and the people of each hall. Their numbers grow with the average daily boardings and alightings of 2025 published by Korail. Suseo, Dongtan and Pyeongtaek Jije are not in that file and are estimates. Stations with fewer than 300 people a day have no staffed window and no shop. Positions and kinds of shops, prices, posters and the share of people by hour are estimates or invented, without real brands. Mainline stations have had no gates since 2009, only a yellow fare line on the floor. Furniture uses the same numbers for the picture, the floor map and collisions.
 
 | 역 / Station | 자료 / Sources | 게임에 반영한 특징 / Features |
 | --- | --- | --- |

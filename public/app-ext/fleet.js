@@ -1,5 +1,6 @@
 import { flightView } from '../airports/flight-view.js';
 import { garagePicker } from '../ui/transport.js';
+import * as Own from '../life/own.js';
 // 번들 밖 모듈(public/app-ext, src/lazy-entry.js 가 URL로 불러 make(의존성)을 부름; node 테스트,스크립트는 src 의 같은 이름 파일이 같은 make 를 불러 같은 이름으로 내보냄)
 // 통합 차량, 항공 플릿 & 낙하산 매니저
 import { placeVehicle, stepOut } from './fleet-boarding.js';
@@ -141,6 +142,7 @@ const { sin, cos, abs, min, max, atan2, pow, floor, PI } = Math, { clamp } = THR
 const FLAT_MSG = '🛞 연석에 부딪혀 타이어가 터졌어요. 속도를 줄이고 정비소에서 고치세요';
 const FLOOD_MSG = '🌊 차가 물에 빠져 시동이 꺼졌어요. 물가로 나와 차를 다시 부르세요';
 const SHORE_MSG = '🌊 물에서는 차를 부를 수 없어요. 물가로 나와서 부르세요';
+const NO_CAR = '가진 차가 없어요. 메뉴의 내 차, 자동차 매장에서 살 수 있어요';
 const DECK_MSG = '차는 이 배의 차량 갑판에 있어요. 걸어 내려가서 타세요.';
 function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, onToast, onModeChange }) {
   FleetSpecs[BOAT_ID] ||= BOAT_SPEC; // 차고 목록에는 없다. 항구에서만 탄다
@@ -735,13 +737,14 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     st.pos.copy(st.car.pos); st.yaw = st.car.yaw + PI;
   }
 
-  function toggleGarage(force) {
+  // free: 놀이로 아무 차나 고르는 차고 (메뉴 안쪽에서만 연다). 보통 차고는 가진 차와 파는 차
+  function toggleGarage(force, free = false) {
     if(st.airRide)return false;
     if (currentId === BOAT_ID && st.mode === 'drive' && force !== false) { say(BOAT_MSG.garage); return false; } // 물 위에서 차로 바뀌지 않게
     garageOpen = force != null ? !!force : !garageOpen;
 
     if (garageEl) { garageEl.style.display = garageOpen ? 'flex' : 'none'; if (garageOpen && D.pointerLockElement) D.exitPointerLock(); }
-    if (garageOpen) picker?.show(currentId); else picker?.hide();
+    if (garageOpen) picker?.show(currentId, free); else picker?.hide();
     return garageOpen;
   }
 
@@ -749,17 +752,18 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
   const listEl = garageEl?.querySelector(FC[16]);
   if (listEl) {
     listEl.innerHTML = FLEET_ORDER.map(id => { const s = FleetSpecs[id]; return fmt(UI.fltCard, { i: id, c: s.icon, n: s.name, d: s.desc }); }).join('');
-    picker = garagePicker(listEl.parentNode, listEl, FleetSpecs, id => {
+    picker = garagePicker(listEl.parentNode, listEl, FleetSpecs, (id, free) => {
       if(coll?.airport?.block(st,id,onToast)) {toggleGarage(false);return;}
+      if (free) Own.play(true); else Own.market.use(id);
       selectVehicle(id);
       toggleGarage(false);
       if (st.mode !== 'drive') onModeChange?.('summon');
-    }, id => isAir(id) ? loadAircraft(id) : FleetModels.loadFleetFull(), disposeObject3D);
+    }, id => isAir(id) ? loadAircraft(id) : FleetModels.loadFleetFull(), disposeObject3D, Own.market);
   }
   const fb = D.getElementById(FC[18]), cb = D.getElementById(FC[19]);
   if (fb) fb.onclick = () => { toggleGarage(); fb.blur(); };
   if (cb) cb.onclick = () => toggleGarage(false);
-  selectVehicle(FC[4], true);
+  selectVehicle(Own.car() || FC[4], true);
 
   return {
     root, view, specs: FleetSpecs, get motion() { return st.mode === 'drive' ? M : null; }, order: FLEET_ORDER, pose: () => pose(st.car),
@@ -771,6 +775,11 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       if (boat) { takeBoat(boat); return setMode('drive'); }
       // 배는 물에 두고, 땅에서 부르면 전에 몰던 차가 온다
       if (currentId===BOAT_ID) selectVehicle(landId || FC[4], true);
+      // 멀리서 부르면 내 차가 온다. 훔친 차를 두고 왔으면 그 차 대신
+      if (!force && !isAir(currentId) && !parked && st.car.pos.distanceTo(st.pos)>9 && Own.away(currentId)) {
+        if (!Own.car()) return say(NO_CAR);
+        selectVehicle(Own.car(), true);
+      }
       const spec=FleetSpecs[currentId];
       if (force || st.car.pos.distanceTo(st.pos)>9) {
         const {pos,yaw}=st.car, was=pos.clone();

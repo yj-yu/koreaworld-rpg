@@ -5,7 +5,7 @@ import { treeSeason } from '../season.js';
 import { tex } from '../shell-pool.js';
 import * as THREE from '../three-ns.js';
 import { assetUrl, pointInPoly } from '../streamer.js';
-import { loadGlbGeometries as loadOne, loadGlbPack, readGlb } from '../glb-lite.js';
+import { loadGlbGeometries as loadOne, loadGlbPack, consumeGlb } from '../glb-lite.js';
 import { work } from '../frame-work.js';
 import { createGuideSigns, createRoofBillboards, createAptNumbers, createBridgeNames, createTowerNames, loadGuideSigns } from './guide-signs.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../districts.js';
@@ -32,7 +32,7 @@ async function loadGlbGeometries(url, options) {
   // They all arrive at once, so they are read one after another, a few ms per frame.
   return line = line.catch(() => {}).then(async () => {
     if (performance.now() - t0 > 4) { await work.turn(); t0 = performance.now(); }
-    return readGlb(buf);
+    return consumeGlb(buf);
   });
 }
 let B, bP;

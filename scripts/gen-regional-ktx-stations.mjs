@@ -1,202 +1,95 @@
-// 부산역 KTX 역사 랜드마크. 대전역 철도기관사옥은 regional-landmarks/chungcheong/daejeon-oldtown.mjs가 만듭니다.
-// 부산역 KTX 역사: 부산 동구 중앙대로 206, 높이 약 28m (물결형 아치 지붕, 전면 유리 대합실 커튼월, 광장 캐노피).
-// 외벽 패널 분할, 아치 곡률, 야간 조명, 치수는 공개 건축 정보에 맞춘 추정(est, approxFacade, approxDims).
-import { mkdtempSync, rmSync } from 'node:fs';
+// 부산역 KTX 역사. 대전역은 regional-landmarks/chungcheong/big-buildings.mjs에서 만듭니다.
+// This hero keeps its existing Meshopt loader, named materials and quantized
+// panel frame. The placement and collision data remain in the shared tables.
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { Document, NodeIO } from '@gltf-transform/core';
-import { Color, Vector3 } from 'three';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { meshopt, weld } from '@gltf-transform/functions';
+import { MeshoptEncoder } from 'meshoptimizer';
+import { markHeritageGlb } from './lib/heritage-watermark.mjs';
 
-function triNormal(a, b, c) {
-  const ab = new Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-  const ac = new Vector3(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
-  const n = ab.cross(ac);
-  const len = n.length();
-  return len > 1e-6 ? [n.x / len, n.y / len, n.z / len] : [0, 1, 0];
+const id = 'busan-station-ktx';
+const deck = 7.12;
+// Centre, first riser, head of the stair, edge of the vestibule.
+const stairs = [[-20, -89.6, -80.35, -79], [48, -89.3, -81.1, -80]];
+
+// Two flights with a deeper middle tread. x follows the local +X axis.
+// Convert once at bake time because the platform sampler takes map offsets.
+function plazaSteps(site) {
+  const c = Math.cos(site.ry), s = Math.sin(site.ry);
+  const round = x => +x.toFixed(7);
+  const rotate = (x, z) => [round(c*x+s*z), round(c*z-s*x)];
+  const half = 4, rise = deck / 32;
+  const footprints = [], platforms = [];
+  // Keep the train bed and the two plaza exits clear. Keep the stone
+  // planters solid on both sides, all the way to the side of the hall.
+  for (const [left,right,lo,hi,height] of site.coll) {
+    const stair = stairs.find(([z]) => lo < z+half && hi > z-half && left < -79);
+    if (!stair) { footprints.push([left,right,lo,hi,height]); continue; }
+    const [z,,,door] = stair;
+    if (lo < z-half) footprints.push([left,right,lo,z-half,height]);
+    if (right > door) footprints.push([door,right,z-half,z+half,height]);
+    if (hi > z+half) footprints.push([left,right,z+half,hi,height]);
+  }
+  for (const [z,heel,top,door] of stairs) {
+    const run = (top-heel-.45)/32, start = heel-run/2, mid = start+run*16;
+    const add = (a,b,slope) => {
+      const u=z-half, v=z+half;
+      platforms.push({pts:[rotate(a,u),rotate(b,u),rotate(b,v),rotate(a,v)], slope});
+    };
+    // Pass through the centres of the Blender treads. Stepping down
+    // .2225 m at once puts a walking avatar in free fall on each riser.
+    // A continuous surface with a flat landing keeps the feet planted.
+    const flight = (a,y) => [y,round(-s*rise/run),0,round(c*rise/run),round(-a/c)];
+    // Extend the same plane just below the plaza at the low corner.
+    // The terrain wins until it meets the ramp, avoiding a vertical lip.
+    add(start-.3,mid,flight(start,0));
+    add(mid,mid+.45,[deck/2,0,0]);
+    add(mid+.45,top-run/2,flight(mid+.45,deck/2));
+    add(top-run/2,door,[deck,0,0]);
+  }
+  site.coll = footprints;
+  site.plat = platforms;
+  site.walkSlope = true;
+  // Seat the station on the plaza just before the north flight. The track
+  // centre is ~0.84 m lower in the 10 m terrain, burying 3-4 risers.
+  site.groundOffset = rotate(stairs[0][1]-.56,stairs[0][0]);
 }
 
-async function exportBuckets(buckets, names, emissive, outPath, prefix, matOpts = {}) {
-  const doc = new Document();
-  const buffer = doc.createBuffer();
-  const scene = doc.createScene();
-  for (const [lit, faces] of buckets.entries()) {
-    if (!faces.length) continue;
-    const pos = [], norm = [], color = [], idx = [];
-    for (const [pts, n, c] of faces) {
-      const k = pos.length / 3;
-      const fn = n || triNormal(pts[0], pts[1], pts[2]);
-      for (const q of pts) {
-        pos.push(...q);
-        norm.push(...fn);
-        color.push(...c);
-      }
-      if (pts.length === 3) {
-        idx.push(k, k + 1, k + 2);
-      } else {
-        idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
-      }
-    }
-    const attr = (array, type = 'VEC3') => doc.createAccessor().setBuffer(buffer).setType(type).setArray(array);
-    const mat = doc.createMaterial(names[lit])
-      .setRoughnessFactor(lit ? 0.34 : (matOpts.rough ?? 0.38))
-      .setMetallicFactor(lit ? 0.08 : (matOpts.metal ?? 0.28))
-      .setDoubleSided(true);
-    if (lit) mat.setEmissiveFactor(emissive);
-    const IndexArr = pos.length / 3 > 65535 ? Uint32Array : Uint16Array;
-    const prim = doc.createPrimitive().setMaterial(mat).setIndices(attr(new IndexArr(idx), 'SCALAR'));
-    for (const [k, a] of Object.entries({ POSITION: pos, NORMAL: norm, COLOR_0: color })) {
-      prim.setAttribute(k, attr(new Float32Array(a)));
-    }
-    scene.addChild(doc.createNode(names[lit]).setMesh(doc.createMesh().addPrimitive(prim)));
-  }
-  const tmp = mkdtempSync(join(tmpdir(), prefix));
-  try {
-    const file = join(tmp, 'raw.glb');
-    await new NodeIO().write(file, doc);
-    execFileSync('node_modules/.bin/gltf-transform', ['meshopt', file, outPath, '--level', 'medium']);
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
-}
+const table = join(import.meta.dirname, '../public/data/landmarks-meta.json');
+const rawTable = readFileSync(table, 'utf8');
+const entries = JSON.parse(rawTable).meta.filter(e => e.id === id);
+if (entries.length !== 1) throw Error('Review Busan station placement');
+const [entry] = entries, old = JSON.stringify(entry);
+if (!rawTable.includes(old)) throw Error('Review landmark table format');
+plazaSteps(entry);
+if (entry.coll.length !== 15 || entry.plat.length !== 8) throw Error('Review Busan stair openings');
 
-function addBox(buckets, x0, x1, y0, y1, z0, z1, hex, lit = 0) {
-  const c = new Color(hex).toArray();
-  const q = (a, b, d, e) => buckets[lit].push([[a, b, d, e], null, c]);
-  q([x0, y0, z1], [x0, y1, z1], [x1, y1, z1], [x1, y0, z1]); // +Z
-  q([x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z0]); // -Z
-  q([x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [x1, y0, z0]); // +X
-  q([x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]); // -X
-  q([x0, y1, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1]); // +Y
-}
+const script = join(import.meta.dirname, 'blender/gen_hero_busan_station_ktx.py');
+const file = join(import.meta.dirname, '..', 'public/models/heroes', id + '.glb');
+const tmp = mkdtempSync(join(tmpdir(), id + '-'));
+try {
+  const raw = join(tmp, 'raw.glb');
+  execFileSync('blender', ['-b', '--factory-startup', '--disable-autoexec', '-t', '1',
+    '--python-exit-code', '1', '-P', script, '--', raw, JSON.stringify({deck, stairs})], { stdio: 'inherit' });
 
-// Busan. The west arc and east bridge follow OSM way 165346389 in
-// station-halls.json, rotated into the rail frame. Section heights,
-// roof profile and the steps are estimated from File:Busan Station.jpg
-// (English Wikipedia) and Commons Korea-Busan Station, exterior to north-07.
-async function buildBusanStationKtx() {
-  const buckets = [[], []];
-  const quad=(a,b,c,d,hex,lit=0)=>buckets[lit].push([[a,b,c,d],null,new Color(hex).toArray()]);
-  const box=(...args)=>addBox(buckets,...args);
-  // Single visible face of a recessed fitting, flush with its backing.
-  const west=(x,l,h,a,b,col,lit=0)=>quad([x,l,a],[x,h,a],[x,h,b],[x,l,b],col,lit);
-  const top=(l,r,h,a,b,col)=>quad([l,h,a],[r,h,a],[r,h,b],[l,h,b],col);
-  const front=z=>-79+.002*(z-18)**2;
-  const roof=z=>28-.00062*(z-30)**2;
-  const zinc='#adb8c1',steel='#617481',glass='#32637b',stone='#a7a49e';
-  // The main hall is on the west bank of the tracks. The concourse and
-  // east exit span the tracks with no ground-level walls in the rail bed.
-  box(-22,61,11,20,-40,42,glass);
-  box(-22,61,19.8,20.55,-40,42,zinc);
-  quad([-22,11,-40],[61,11,-40],[61,11,42],[-22,11,42],steel);
-  box(60,87,11,16.6,10,19,glass);
-  box(60,87,16.6,17,9.6,19.4,zinc);
-  quad([60,11,10],[87,11,10],[87,11,19],[60,11,19],steel);
-  for(let i=0;i<4;i++){
-    const a=-37+i*20;
-    box(-21,60,20.55,21.1,a,a+4.9,'#879ba7');
-    top(-20,59,21.12,a+.3,a+4.6,'#537185');
-    west(61.12,12.6,13,a,a+10,'#aacddd',1);
-  }
-  for(const z of [-44,116]){
-    const x=front(z),h=roof(z);
-    quad([x,-4,z],[-21,-4,z],[-21,h,z],[x,h,z],glass);
-    box(x,-21,-4,7.15,z-.15,z+.15,stone);
-    for(let j=0;j<2;j++)box(-45+j*10,-38+j*10,h,h+.86,z===116?106:-43,z===116?114:-35,steel);
-  }
-  for(let i=0;i<32;i++){
-    const a=-44+i*5,b=a+5,x=front(a),y=front(b),h=roof(a),k=roof(b);
-    function strip(offset,lo,hi,col,lit=0,follow=false){
-      const u=follow?h:0,v=follow?k:0;
-      quad([x+offset,u+lo,a],[x+offset,u+hi,a],[y+offset,v+hi,b],[y+offset,v+lo,b],col,lit);
-    }
-    function deck(left,right,height,col,follow=false){
-      const u=height+(follow?h:0),v=height+(follow?k:0);
-      quad([x+left,u,a],[right,u,a],[right,v,b],[y+left,v,b],col);
-    }
-    // Tapering roof edge, ventilating clerestory, folded blue cornice.
-    deck(-3.5,-20.8,0,'#adb6bc',true);
-    deck(-3.5,-20.8,-.62,'#394957',true);
-    strip(-3.5,-.63,0,zinc,0,true);
-    strip(-3.53,-.49,-.38,'#c8dcfb',1,true);
-    strip(.28,-4.55,-.61,'#244050',0,true);
-    strip(-.64,-4.7,-4.02,'#154877',0,true);
-    strip(-.66,-4.8,-4.7,zinc,0,true);
-    quad([x,7,a],[x,h-4.38,a],[y,k-4.38,b],[y,7,b],glass);
-    strip(0,-4,7,stone);
-    strip(-.21,6.75,7.32,steel);
-    quad([-21,-4,a],[-21,h,a],[-21,k,b],[-21,-4,b],i<17?steel:glass);
-    // Paired V braces over the glass line and projecting sunshades.
-    for(const sign of [-1,1]){
-      const z=a+2.5+sign*1.55,p=front(z)-.3;
-      quad([p,h-4.06,z-.14],[p,h-4.06,z+.14],
-        [x-1.64,h-.6,a+2.65],[x-1.64,h-.6,a+2.35],zinc);
-    }
-    if(i%2===0){
-      west(x-.24,7.1,h-4.63,a-.085,a+.085,'#95aab4');
-      top(-44,-24,h+.08,a,a+.15,'#808e96');
-    }
-    if(i>1 && i<30){
-      const end=front(a)-6.1,next=front(b)-6.1;
-      quad([x,7.1,a],[end,7.1,a],[next,7.1,b],[y,7.1,b],stone);
-      strip(-6.1,-4,6.93,'#797b7a');
-      strip(-6.13,6.92,7.21,zinc);
-      strip(-6.09,7.21,8.25,'#50717c');
-      if(i===2 || i===29){
-        const z=i===2?a:b,u=front(z);
-        quad([u,-4,z],[u,7.1,z],[u-6.1,7.1,z],[u-6.1,-4,z],stone);
-      }
-      strip(-6.15,8.25,8.35,steel);
-      if(i%3!==0)strip(-6.18,4.9,5.16,'#ffd293',1);
-    }
-  }
-  // Two entrance banks, framed sliding doors, LED blades and black soffits.
-  for(const z of [-5,59]){
-    const x=front(z);
-    box(x-6.6,x+3,10.62,11.18,z-16,z+16,'#253640');
-    west(x-6.62,10.7,10.82,z-15.9,z+15.9,'#fff1d2',1);
-    box(x-2.6,x+2,7.13,10.6,z-14,z+14,'#214053');
-    for(let j=-3;j<=3;j++){
-      const p=z+j*4;
-      west(x-2.7,7.18,10.54,p-.06,p+.06,zinc);
-      west(x-2.75,9.99,10.21,p-1.89,p+1.89,'#f6d697',1);
-    }
-  }
-  // Landscaped stair flights stop on either side of the west exit axis.
-  for(const z of [-20,48]){
-    const x=front(z)-5.4;
-    for(let j=0;j<24;j++){
-      const t=x-.29*j;
-      west(t-.29,6.85-.27*j,7.12-.27*j,z-5,z+5,'#8b8d89');
-      top(t-.29,t,7.12-.27*j,z-5,z+5,j%2?'#b3b1a8':'#c5c3bc');
-    }
-    west(x-6.96,-3,.64,z-5,z+5,stone);
-    for(const sign of [-1,1]){
-      const p=z+sign*5.18;
-      for(let j=0;j<=4;j++){
-        const t=x-j*1.74,h=7.97-j*1.62;
-        quad([t,h,p],[t+.09,h,p],[t+.09,h-1.16,p],[t,h-1.16,p],steel);
-      }
-      quad([x,7.97,p],[x,8.1,p],[x-7,1.62,p],[x-7,1.49,p],steel);
-      for(let j=0;j<5;j++){
-        const t=x-1.4*j,q=z+sign*7.4;
-        west(t-1.4,j===4?-.5:5.88-j*1.22,7.1-j*1.22,q-1.94,q+1.94,stone);
-        top(t-1.4,t,7.1-j*1.22,q-1.94,q+1.94,stone);
-        const edge=q+sign*1.94;
-        quad([t,0,edge],[t,7.1-j*1.22,edge],[t-1.4,7.1-j*1.22,edge],[t-1.4,0,edge],stone);
-        const bush=7.48-j*1.22;
-        west(t-1.38,bush-.38,bush,q-1.89,q+1.89,'#425b35');
-        top(t-1.38,t-.16,bush,q-1.89,q+1.89,'#637b47');
-      }
-    }
-  }
-  box(-85.5,-79,-3,22.25,27,32,'#28323a');
-  west(-85.64,3.4,21.97,27.2,31.8,'#1b232e');
-  const out='public/models/heroes/busan-station-ktx.glb';
-  await exportBuckets(buckets,['BusanStationKtx_panel','BusanStationKtx_glow'],
-    [.56,.56,.56],out,'busan-station-ktx-',{rough:.32,metal:.21});
-  const {markHeritageGlb}=await import('./lib/heritage-watermark.mjs');
-  console.log('Busan station',markHeritageGlb('busan-station-ktx',out),buckets.map(b=>b.length*2));
+  await MeshoptEncoder.ready;
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+  const doc = await io.read(raw);
+  await doc.transform(weld(), meshopt({
+    encoder: MeshoptEncoder, level: 'medium', quantizeNormal: 8
+  }));
+  const packed = await io.writeBinary(doc);
+  writeFileSync(file, packed);
+  const bytes = markHeritageGlb(id, file);
+  if (old !== JSON.stringify(entry)) writeFileSync(table, rawTable.replace(old, JSON.stringify(entry)));
+  const triangles = doc.getRoot().listMeshes().flatMap(m => m.listPrimitives())
+    .reduce((sum, p) => sum + p.getIndices().getCount() / 3, 0);
+  console.log(id, triangles, 'triangles,', bytes, 'bytes');
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
 }
-
-await buildBusanStationKtx();

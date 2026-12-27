@@ -40,7 +40,7 @@ const aboard = (x = 0, z = -60, yaw = 0) => { const g = game(); g.fleet.selectVe
   assert.ok(Math.hypot(g.c.pos.x, g.c.pos.z + 5) < 1, 'where it was moored');
   g.fleet.dismount(); g.st.mode = 'walk'; g.run(.1); assert.ok(g.st.pos.z >= 0 && Math.abs(g.st.pos.y - 1.5) < .1, 'steps onto the quay ' + g.st.pos.toArray());
   assert.ok(g.fleet.boatNear().own, 'and back aboard from there'); g.st.pos.set(300, 1.5, 300); assert.equal(g.fleet.boatNear(), null);
-  g.fleet.board(false, () => null, () => {}, () => {}); assert.equal(g.fleet.currentId, 'sedan_c', 'calling a car on land brings the car'); assert.ok(!g.gone.has(7), 'the berth is filled again');
+  g.fleet.board(false, () => null, () => {}, () => {}); assert.equal(g.fleet.currentId, 'scooter_125', 'calling a car on land brings your own vehicle'); assert.ok(!g.gone.has(7), 'the berth is filled again');
   const sea = aboard(-4000, -4000); sea.fleet.dismount(); assert.ok(sea.st.pos.y > 0 && Math.hypot(sea.st.pos.x + 4000, sea.st.pos.z + 4000) < 6, 'stands on deck out at sea');
 }
 { // 속도, 관성, 선회

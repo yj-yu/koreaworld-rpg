@@ -51,9 +51,13 @@ const WOLJI_DROP = [[198429.5, 192206], [198358.7, 192098.9]];
 // four Wolmi stations and the Sihwa tower and culture centre. Test after
 // combining both maps. The ship straddles a 5 m deduplication boundary.
 const COAST_DROP = [
+  // Both tiles of the keeper's house at Udo have this point inside.
+  [-1078, 451999],
   [-25635.55, 24505.98], [-25630.69, 24512.82], [-25592.52, 25075.58],
   [-31892, 10105], [-32884.1, 10022.3], [-32809.33, 10019.38], [-33423.6, 9890.2], [-33578.2, 10665.4],
   [-32539.5, 28128.72], [-32528.87, 28179.8], [-32535.86, 28146.79],
+  // The Deokjin island. The centroid of the bent wing is in its court.
+  [12820.74, 190538.08], [12834.41, 190555.48],
 ];
 const NO_GLASS = [['daegu-seomun', 35.86943, 128.57991, 230], ['jeju-old', ...JEJU_OLD]];
 const krPublic = k => k && new Proxy(k, { get: (t, p) => p === 'buildChunk' ? (...a) => Promise.resolve(t.buildChunk(...a)).then(r => (r && Array.isArray(r.signs) ? { ...r, signs: krSigns(r.signs) } : r)) : t[p] });
@@ -1534,15 +1538,24 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     // seaDem: OSM sea cells the DEM reads as ground of 6 m or more (lowered to 0 below); they stay water in the low-sea reclaim passes, as when they were held up
     const seaDem = new Uint8Array(n * n);
     for (let q = 0; q < n * n; q++) if (lcRiv[q]) inlandW[q] = 1;
+    // The first terrain has no vector layer. Restore Deokjin Lake
+    // locally without changing the coverage decisions for other features.
+    let waterMaps = mvts;
+    if (tz === 190 && (tx === 12 || tx === 13)) {
+      const site = await import('../nature/deokjin-pond.js').catch(() => null);
+      if (site) waterMaps = site.deokjin(mvts);
+    }
     const lakes = [];
-    for (const m of mvts) for (const w of m.w) if (!w.sea && w.lake && !w.inter) lakes.push(w);
+    for (const m of waterMaps) for (const w of m.w) if (!w.sea && w.lake && !w.inter) lakes.push(w);
     const nL = lakes.length, par = Array.from({ length: nL }, (_, i) => i);
     const find = i => (par[i] === i ? i : (par[i] = find(par[i])));
     const unite = (a, b) => { a = find(a); b = find(b); if (a !== b) par[b] = a; };
     // async: a big lake (Bomun, Andong) tests every cell of its box against long outlines, so rows break every 8 ms like the rest (same samples, same order)
     const sampleW = async (w, ds, fb) => {
       const gx0 = Mx(w.x0, x0), gx1 = Mn(w.x1, x1), gz0 = Mx(w.z0, z0), gz1 = Mn(w.z1, z1);
-      if (gx1 >= gx0 && gz1 >= gz0 && ovl(w, x0, z0, x1, z1)) {
+      // Deokjin spans a tile seam. Both halves use only
+      // the common polygon samples below so tile order cannot tilt it.
+      if (!w.wholePond && gx1 >= gx0 && gz1 >= gz0 && ovl(w, x0, z0, x1, z1)) {
         for (let j = Mx(0, Mc((w.z0 - z0) / cell)), j1 = Mn(n - 1, Mf((w.z1 - z0) / cell)); j <= j1; j++) {
           await brk();
           const wz = z0 + j * cell, hO = ringRow(w.o, wz), hH = ringRow(w.h, wz);
@@ -1587,6 +1600,8 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     }
     for (let i = 0; i < nL; i++) for (let j = i + 1; j < nL; j++) {
       if (j === i + 1) await brk();
+      // The smaller pond across the north bank is a separate basin.
+      if (lakes[i].wholePond || lakes[j].wholePond) continue;
       if (find(i) === find(j) || Ma(rawY[i] - rawY[j]) > 9.5) continue;
       if (ovl(lakes[i], lakes[j].x0, lakes[j].z0, lakes[j].x1, lakes[j].z1, 10) && (polyNear(lakes[i], lakes[j]) || polyNear(lakes[j], lakes[i]))) unite(i, j);
     }
@@ -1612,7 +1627,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     }
     const sgApply = () => { if (sgOn) for (let q = 0; q < n * n; q++) { const v = sgq[q]; if (v && cover[q] !== 3) { if (v >= 20) cover[q] = v - 4; else if (v !== 8 && v !== 10) cover[q] = SG_COV[v]; else if (!cover[q]) { cover[q] = SG_COV[v]; sgG[q] = 1; } } } };
     if (!mvts.length) sgApply(); // no map tiles (offline, blocked): satellite ground still applies
-    for (const m of mvts) {
+    for (const m of waterMaps) {
       await brk();
       for (const z of m.z) { await brk(); const cv = ZK_COV[z.zk] || 0; if (!ovl(z, x0, z0, x1, z1)) continue; if (z.zk === 11) { /* residential land use keeps WorldCover gardens, fields and woods */ scanInside(z, z.pts, x0, z0, n, cell, q => { if (cover[q] !== 3 && !hasL[q]) cover[q] = cv; }); continue; } scanInside(z, z.pts, x0, z0, n, cell, q => { if (cover[q] !== 3) cover[q] = cv; }); }
       // Satellite ground classes win over the map's school, pitch, parking and plaza zones; built-up green only greens plain urban ground
@@ -1794,14 +1809,18 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     // Build clipped flat polygonal reflective lake water mesh for this 1km terrain tile (1 Draw Call)
     const tx0 = tx * TERRAIN_TILE_SIZE, tz0 = tz * TERRAIN_TILE_SIZE, tx1 = tx0 + TERRAIN_TILE_SIZE, tz1 = tz0 + TERRAIN_TILE_SIZE;
     const lPos = [], lIdx = [];
-    for (const m of mvts) {
+    for (const m of waterMaps) {
       const cx0 = Mx(m.x0, tx0), cz0 = Mx(m.z0, tz0), cx1 = Mn(m.x1, tx1), cz1 = Mn(m.z1, tz1);
       if (cx1 <= cx0 || cz1 <= cz0) continue;
       const clip = [cx0, cz0, cx1, cz1];
       for (const w of m.w) {
         const ly = lakeLvl.get(w);
         if (ly === undefined || !ovl(w, cx0, cz0, cx1, cz1)) continue;
-        triangulateLakePoly(w.o, w.h, ly, clip, lPos, lIdx);
+        // Both terrain tiles need a bed. Let the western one draw the
+        // whole small pond, including its 1.7 m tip beyond the tile edge.
+        if (w.wholePond && w.x0 < tx0) continue;
+        const bounds = w.wholePond ? [cx0, cz0, m.x1, cz1] : clip;
+        triangulateLakePoly(w.o, w.h, ly, bounds, lPos, lIdx);
       }
     }
     await brk();

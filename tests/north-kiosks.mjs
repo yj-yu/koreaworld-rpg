@@ -22,7 +22,8 @@ import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-ga
 import { createScenery as yard } from '../public/app-ext/north-yard.js';
 import { createScenery as hut } from '../public/app-ext/north-chimchon.js';
 import { createCrossings } from '../public/props-ext/level-crossings.js';
-import { jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { createScenery as avenue } from '../public/app-ext/north-chongbong.js';
+import { chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -100,7 +101,7 @@ try{
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
-  points.push([118445,-469603],[118450,-469737]);
+  points.push([118445,-469603],[118450,-469737],[118556,-469692]);
   points.push([232738,-443418],[232750,-443520]);
   points.push([234292.11, -442374.66],[48218.16, -247048.16]);
   points.push([migok.x,migok.z],[migok.x-176,migok.z]);
@@ -116,6 +117,47 @@ try{
   // Follow the south side of Chongbong Street to the pin. Also
   // sample each approach from its own grade, including the uphill one.
   {
+    const street=()=>avenue({T,scene,sites:[chongbongWalk],terrain:world.north.terrain,collider});
+    const first=street();
+    first.dispose();
+    await first.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const view=street();
+    await view.ready;
+    const lights=scene.getObjectByName('KP Chongbong lamps');
+    const birches=scene.getObjectByName('KP Chongbong birches');
+    assert.equal(scene.children.length,2);
+    assert.equal(lights.count,12);
+    assert.equal(birches.count,20);
+    assert.equal(collider.extra.length,base+32);
+    const texture=birches.material.map.image;
+    let triangles=0,memory=8+Math.ceil(texture.data.byteLength*4/3),disposed=0;
+    assert.ok(birches.material.alphaTest>0);
+    const mask=texture.data.filter((_,i)=>i%4===3);
+    assert.ok(mask.includes(0)&&mask.includes(255));
+    for(const obj of [lights,birches]){
+      const g=obj.geometry;
+      assert.ok(obj.isInstancedMesh && Number.isFinite(obj.boundingSphere.radius));
+      for(const part of [obj,obj.material,g,obj.material.map||obj.material.emissiveMap]){
+        part.addEventListener('dispose',()=>disposed++);
+      }
+      triangles+=g.index.count/3*obj.count;
+      memory+=g.index.array.byteLength+obj.instanceMatrix.array.byteLength;
+      for(const attr of Object.values(g.attributes)){
+        memory+=attr.array.byteLength;
+        assert.ok(attr.array.every(Number.isFinite));
+      }
+      for(let i=0;i<obj.count;i++){
+        const {x,y,z}=new T.Vector3().setFromMatrixPosition(
+          new T.Matrix4().fromArray(obj.instanceMatrix.array,i*16)).add(obj.position);
+        assert.ok(Math.abs(heightAt(x,z)-y)<.008);
+        assert.notEqual(coverAt(x,z),3);
+        assert.ok(collider.push({x,z},.36,y+.59));
+        assert.ok(trees.every(([a,b])=>Math.hypot(a-x,b-z)>3));
+      }
+    }
+    assert.ok(triangles<=20000 && memory<91000);
     const pin=world.north.places.find(p=>p.name==='삼지연 청봉거리');
     assert.equal(pin?.en,'Chongbong Street, Samjiyon');
     assert.ok(Math.hypot(pin.x-118455.2,pin.z+469660.08)<.02);
@@ -133,16 +175,50 @@ try{
       [118445.16,-469604.95,40.5,288,118444.6,-469615.59,-170.86],
       [118447.62,-469710.84,31,288,118445.4,-469699.7,8.59],
       [118486.48,-469739.9,46.5,336,118484.3,-469727.84,8.88],
+      [118529.06,-469689.55,12.5,81,118527.9,-469680.05,7.42],
+      [118497.28,-469699.41,12.5,81,118495.95,-469689.95,8.28],
+      [118419.92,-469708.04,12.5,81,118418.55,-469698.59,8.68],
+      [118432.5,-469635.48,15.5,108,118433.7,-469643.3,-172.39],
+      [118405.06,-469646.98,12.5,84,118406.5,-469655.34,-171.28],
+      [118470.84,-469699.41,9.5,46,118469.85,-469692.39,7.49],
+      [118556.55,-469692.56,6.5,23,118555.55,-469685.55,6.83],
+      [118391.79,-469707.02,6.5,16,118390.1,-469700.84,13.66],
     ]){
       const building=local.find(b=>Math.hypot((b.x0+b.x1)/2-x,(b.z0+b.z1)/2-z)<.52);
       assert.equal(building?.win,n);
       assert.ok(Math.abs(building.top-heightAt(x,z)-h)<.24);
+      if(h<16)assert.ok(building.ridge?.[4]>1);
       const a=degrees*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
       for(let i=0;i<120;i++)for(const d of [-.8,0,.8]){
         const l=.48+i*.08;
         clear(u+d*c-l*s,v+d*s+l*c);
       }
     }
+    const {x,z,angle}=chongbongWalk;
+    const t=angle*Math.PI/180;
+    for(let j=-736;j<=752;j++)for(const v of [-10.16,-9.46,-8.65,8.65,9.46,10.16]){
+      clear(x+j/8*Math.cos(t)-v*Math.sin(t),z+j/8*Math.sin(t)+v*Math.cos(t));
+    }
+    const lamp=lights.material.emissiveMap.image.data;
+    const paint=birches.material.map.image.data;
+    const summer=Array.from(paint);
+    view.watch(()=>({k:'bare'}),21);
+    assert.ok(birches.geometry.drawRange.count<birches.geometry.index.count);
+    assert.ok(lamp[4]>lamp[6] && lamp[6]>0);
+    view.watch(()=>({k:'autumn'}),9);
+    assert.equal(lamp[4],0);
+    assert.equal(birches.geometry.drawRange.count,birches.geometry.index.count);
+    const center=(24*texture.width+26)*4;
+    assert.ok(paint[center]>paint[center+1]);
+    assert.deepEqual(paint.filter((_,i)=>i%4===3),mask);
+    view.watch(()=>({k:'summer'}),15);
+    assert.deepEqual(Array.from(paint),summer);
+    view.dispose();
+    view.dispose();
+    assert.equal(disposed,8);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Chongbong, 12 lamps, 20 birch frames,',triangles,'triangles,',memory,'bytes');
   }
   // Check the four pairs from the deployed page. A road
   // reaches the steps on only some houses. Keep both aprons passable.

@@ -1,25 +1,25 @@
 # 일반철도와 고속철도 / Intercity rail
 
 서울역 동쪽 광장에 있는 유리 자동문, 수서역 앞 보라색 SRT 입구, 영등포역 앞 붉은 무궁화호 입구에서 시작할 수 있습니다.
-개찰구를 지나 방면을 확인하고 정차한 열차의 열린 문으로 걸어 들어갑니다. 노선도는 정차 순서를 확인하는 용도입니다.
+바닥의 노란 운임경계선을 넘어 방면을 확인하고 정차한 열차의 열린 문으로 걸어 들어갑니다. 노선도는 정차 순서를 확인하는 용도입니다.
 다음 역에서 내리려면 객실에서 열린 문 쪽으로 걷습니다. 계속 타고 있으면 종점에서 자동으로 내립니다.
 
 - 게임의 63개 역에서 KTX 6개 노선, SRT 2개 노선, 무궁화호 경부선이 양방향으로 운행합니다.
-- 철도 개찰구에서 최저운임 2,600원을 먼저 내고, 내린 역 개찰구에서 탄 열차와 구간의 운임을 정산합니다(서울 부산 KTX 54,400원, 무궁화호 28,600원). 열차에 타면 다음 역과 종점까지의 운임을 알려 줍니다. 만 6세 미만은 무료, 6~12세는 50 %, 65세부터는 30 % 할인이며 고속열차의 경로 할인은 토, 일, 공휴일에 없습니다. 운임은 2026년 12월 값에 맞췄고 중간 역은 추정입니다([셈과 자료](../../public/lib/rail-fare.js)). 유료 구역 안에서는 갈아탈 수 있고 열차마다 운임을 냅니다. 도시철도 연결역에서는 내린 뒤 개찰구를 나와 대합실에서 환승 표지와 점자블록을 따라갑니다. 통로에서는 요금이 들지 않습니다. 다른 교통수단의 개찰구를 통과할 때 해당 운임을 냅니다.
+- 실제 간선 철도역처럼 개찰구가 없습니다. 노란 운임경계선을 넘을 때 최저운임 2,600원을 먼저 내고, 내린 역의 경계선에서 탄 열차와 구간의 운임을 정산합니다(서울 부산 KTX 54,400원, 무궁화호 28,600원). 열차에 타면 다음 역과 종점까지의 운임을 알려 줍니다. 만 6세 미만은 무료, 6~12세는 50 %, 65세부터는 30 % 할인이며 고속열차의 경로 할인은 토, 일, 공휴일에 없습니다. 운임은 2026년 12월 값에 맞췄고 중간 역은 추정입니다([셈과 자료](../../public/lib/rail-fare.js)). 유료 구역 안에서는 갈아탈 수 있고 열차마다 운임을 냅니다. 도시철도 연결역에서는 내린 뒤 경계선을 나와 대합실에서 환승 표지와 점자블록을 따라갑니다. 통로에서는 요금이 들지 않습니다. 다른 교통수단의 개찰구를 통과할 때 해당 운임을 냅니다.
 - 정차 10초, 기본 배차 24초, 최고 속도 KTX 1,225 km/h, SRT 1,225 km/h, 무궁화호 600 km/h는 게임 설정입니다. 짧은 구간에서는 최고 속도에 도달하기 전에 감속합니다. 실제 시간표, 역별 승강장 번호와 다릅니다.
 - 역 건물 앞의 출입구 위치와 대합실, 열차 길이는 플레이에 맞춰 단순화했습니다. 광명, 수서, 동탄은 지하 승강장으로 설정했습니다. 지상 선로 자료의 공백을 연결하는 구간과 터널은 추정치입니다.
 
 ## Routes and play
 
-Walk through the signed entrance, pass the fare readers, then board through an open door on the correct platform. The route map is for information. Walk back out during a stop or stay aboard until the terminus. The entry readers take the lowest fare, 2,600 won, and the readers at your last station settle the rest for the trains you rode: 54,400 won from Seoul to Busan by KTX, 28,600 won by Mugunghwa. Fares follow December 2026, with estimates for stations in between ([rules and sources](../../public/lib/rail-fare.js)). Changing trains inside the paid area is possible and each train has its own fare. Children of 6 to 12 pay half, younger ones ride free, and people of 65 and over pay 30 % less, on high-speed trains only on working days. At a connecting station, exit through the readers into the public concourse, then follow the signs to the other hall. Crossing the passage is free. The next fare starts at the next set of readers. Urban transfer discounts and K-Pass credits do not apply to this fare.
+Walk through the signed entrance, cross the yellow fare line, then board through an open door on the correct platform. The route map is for information. Walk back out during a stop or stay aboard until the terminus. As at real mainline stations there are no gates. Crossing the line takes the lowest fare, 2,600 won, and the line at your last station settles the rest for the trains you rode: 54,400 won from Seoul to Busan by KTX, 28,600 won by Mugunghwa. Fares follow December 2026, with estimates for stations in between ([rules and sources](../../public/lib/rail-fare.js)). Changing trains inside the paid area is possible and each train has its own fare. Children of 6 to 12 pay half, younger ones ride free, and people of 65 and over pay 30 % less, on high-speed trains only on working days. At a connecting station, cross the line back into the public concourse, then follow the signs to the other hall. Crossing the passage is free. The next fare starts at the next set of readers. Urban transfer discounts and K-Pass credits do not apply to this fare.
 
 The nine patterns run both ways with 10 second stops, a base interval of 24 seconds and game speed limits of 1,225 km/h for KTX and SRT and 600 km/h for Mugunghwa. On short runs trains start braking before reaching their limit. Stations, coach lengths and schedules are simplified for play. Gwangmyeong, Suseo and Dongtan use underground platforms. Entrances are estimates adjusted for obstacles when the street loads.
 
 ## 역사와 연결 통로 / Station halls and connections
 
-서울역은 동쪽 광장의 다섯 출입구 중 어디로 들어가든 계단을 오르면 같은 맞이방에 도착합니다. 다른 역에서도 유리 자동문으로 들어가 점자블록을 따라 걸으세요. [역별 외관과 맞이방 자료](rail-stations.md)에 자료의 종류와 추정 범위를 정리했습니다. 출발 안내판은 게임 시각에 맞춰 도착이 가까운 열차를 최대 6개까지 표시합니다. 번호는 노선과 운행 방향에 따라 부여한 게임 내 승강장 번호입니다. 매표소와 편의점은 배경이며 승차권은 개찰구에서 자동으로 결제합니다.
+서울역은 동쪽 광장의 다섯 출입구 중 어디로 들어가든 계단을 오르면 같은 맞이방에 도착합니다. 다른 역에서도 유리 자동문으로 들어가 점자블록을 따라 걸으세요. [역별 외관과 맞이방 자료](rail-stations.md)에 자료의 종류와 추정 범위를 정리했습니다. 출발 안내판은 게임 시각에 맞춰 도착이 가까운 열차를 최대 6개까지 표시합니다. 번호는 노선과 운행 방향에 따라 부여한 게임 내 승강장 번호입니다. 매표소와 매장은 배경이며 승차권은 운임경계선에서 자동으로 결제합니다. 대기석 앞에서 F를 누르거나 화면의 `앉기`를 누르면 앉고, 움직이면 일어섭니다.
 
-All five doors on the east plaza of Seoul Station lead up to the same public hall. At the other 62 stations, follow the yellow tactile strip through the glass doors. See [entrance and hall references](rail-stations.md) for the evidence behind each design. Its board lists up to six upcoming departures using the game clock. Platform numbers are assigned by line and direction in the game. Counters and shops are scenery. Payment is automatic at the readers.
+All five doors on the east plaza of Seoul Station lead up to the same public hall. At the other 62 stations, follow the yellow tactile strip through the glass doors. See [entrance and hall references](rail-stations.md) for the evidence behind each design. Its board lists up to six upcoming departures using the game clock. Platform numbers are assigned by line and direction in the game. Counters and shops are scenery. Payment is automatic at the fare line. Press F or `Sit` in front of a bench to sit down, and move to stand up.
 
 - 수도권 15곳은 서울, 용산, 영등포, 수원, 청량리, 양평, 광명, 수서, 동탄, 평택지제, 오산, 평택, 성환, 천안, 천안아산(아산)입니다. The 15 capital network links include the walk between Cheonan Asan and Asan.
 - 지역 도시철도 7곳은 대전, 동대구, 대구, 부산, 구포, 사상, 광주송정입니다. The seven regional links serve Daejeon, Dongdaegu, Daegu, Busan, Gupo, Sasang and Gwangju Songjeong.

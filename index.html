@@ -727,6 +727,10 @@
       <div class="ui-favs" id="ui-favs"></div>
       </div>
       <div class="ui-sections">
+      <details class="ui-group" hidden>
+        <summary><b>서울살이</b><small>다음 목표, 나가는 돈</small></summary>
+        <div id="own-box"></div>
+      </details>
       <details class="ui-group">
         <summary><b>나의 하루</b><small><span>목적지, 퀘스트, 권능</span> <strong id="ui-power-count"></strong></small></summary>
         <div id="ui-goal-shelf"></div>
@@ -741,12 +745,13 @@
         <summary><b>이동과 여행</b><small>차, 지하철, 비행, 시점</small></summary>
         <div class="ui-grid">
           <button type="button" class="ui-tile" data-a="vehicle"><span>🚗</span><b>차 타기</b></button>
-          <button type="button" class="ui-tile" data-k="KeyV" data-garage><span>🚙</span><b>차고, 항공기</b><kbd>V</kbd></button>
+          <button type="button" class="ui-tile" data-k="KeyV" data-garage><span>🚙</span><b>내 차, 자동차 매장</b><kbd>V</kbd></button>
           <button type="button" class="ui-tile" data-k="KeyU"><span>🚇</span><b>지하철 노선도</b><kbd>U</kbd></button>
           <button type="button" class="ui-tile" data-c="race-btn"><span>🏁</span><b>레이싱</b><kbd>Y</kbd></button>
           <button type="button" class="ui-tile" data-k="KeyG"><span>🦾</span><b>스카이 슈트</b><kbd>G</kbd></button>
           <button type="button" class="ui-tile" data-k="KeyZ"><span>🎯</span><b>자동 비행</b><kbd>Z</kbd></button>
           <button type="button" class="ui-tile" data-k="KeyC" data-view><span>👁</span><b>시점 전환</b><kbd>C</kbd></button>
+          <button type="button" class="ui-tile" data-a="freeGarage"><span></span><b>자유 차고, 항공기 (놀이)</b></button>
         </div>
       </details>
       <details class="ui-group">

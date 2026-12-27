@@ -60,6 +60,7 @@ export async function mountUi(c) {
       m.rt && fill(T.bodyRt, { v: w(-m.rt) }),
       m.ct && fill(T.bodyCt, { v: w(-m.ct) }),
       m.jt && fill(T.bodyJt, { v: w(-m.jt) }),
+      m.tf && fill(T.bodyTf, { v: w(-m.tf), a: w(m.tfAid) }),
       m.li && fill(T.bodyLi, { d: w(+m.debt.toPrecision(2)), v: w(-m.li) }),
       m.ca && fill(T.bodyCa, { v: w(m.ca) }),
       m.pen && fill(T.bodyPen, { v: w(m.pen) }),

@@ -226,7 +226,7 @@ export async function seekAgain(g, npc, n) {
 let WJ = null;
 export async function countHelp(g) {
   WJ ||= await fetch(U('data/god/wishes.json')).then(r => r.json()).catch(() => null); if (!WJ) return;
-  const s = god().s, dy = kday(), wd = s.wd ||= {}; wd[dy] = (wd[dy] || 0) + 1; for (const k of Object.keys(wd)) if (k !== dy) delete wd[k];
+  const s = god().s, dy = kday(), wd = s.wd ||= {}; wd[dy] = (wd[dy] || 0) + 1; globalThis.__koopOwn?.count('help'); for (const k of Object.keys(wd)) if (k !== dy) delete wd[k];
   if (wd[dy] === WJ.goal) {
     const ws = s.ws ||= { d: '', n: 0 };
     ws.n = nextStreak(ws.d, ws.n, dy); ws.d = dy; const gx = WJ.goalXp * Math.min(ws.n, 5);

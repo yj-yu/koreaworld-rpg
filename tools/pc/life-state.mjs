@@ -3,20 +3,22 @@
 import { SCOPE, STORE, BUDGET, bodyFieldsFit } from '../../public/god/body.js';
 import { SPEND } from '../../public/lib/spend-log.js';
 import { LOTTO } from '../../public/lib/lotto.js';
+import { valid as household } from '../../public/life/own-rules.js';
 
 export const ACTIVE = 'seoulsim.nim.key.life';
 export const RESUME = 'seoulworld-rpg.cont.v1';
 export const QUEST = 'seoulworld.quests.v1';
 export const PHONE = 'seoulworld-rpg.phone.v1';
-export const PASS = 'seoulworld-rpg.kpass.v1', TICKETS = 'seoulworld-rpg.lotto.v1';
+export const PASS = 'seoulworld-rpg.kpass.v1', TICKETS = 'seoulworld-rpg.lotto.v1', OWN = 'seoulworld-rpg.own.v1';
 const WORLD = 'seoulworld-rpg';
 const FORMAT = 'koop-life';
 // Freeze the old layouts, including their field order, so an update to a
 // web slot cannot silently change a previous checkpoint's revision.
 const layout = Object.entries(SCOPE);
-const monthly = layout.filter(([k]) => k !== PASS && k !== TICKETS);
-const scopes = { 1: monthly.filter(([k]) => k !== SPEND.monthKey), 2: monthly, 3: layout };
-const versionOf = data => Object.hasOwn(data, PASS) || Object.hasOwn(data, TICKETS) ? 3 :
+const travel = layout.filter(([k]) => k !== OWN);
+const monthly = travel.filter(([k]) => k !== PASS && k !== TICKETS);
+const scopes = { 1: monthly.filter(([k]) => k !== SPEND.monthKey), 2: monthly, 3: travel, 4: layout };
+const versionOf = data => Object.hasOwn(data, OWN) ? 4 : Object.hasOwn(data, PASS) || Object.hasOwn(data, TICKETS) ? 3 :
   Object.hasOwn(data, SPEND.monthKey) ? 2 : 1;
 const KEYS = Object.freeze([STORE, ACTIVE, RESUME, ...Object.keys(SCOPE)].sort());
 export { KEYS as lifeKeys, parse as parseGameRecord };
@@ -96,6 +98,7 @@ function validateOwned(data) {
     const recorded = v.trips.reduce((sum, [fare]) => sum + fare, 0);
     check(v.trips.length === 200 ? v.won >= recorded : v.won === recorded, 'invalid transit total');
   }
+  if (Object.hasOwn(data, OWN)) check(household(data[OWN]), 'invalid cars or home');
   if (Object.hasOwn(data, TICKETS)) {
     // The original shop loops over n when collecting a due ticket.
     check(tickets(data[TICKETS]), 'invalid ticket history');
@@ -162,7 +165,7 @@ export async function captureLife(records) {
 }
 
 export async function validateLife(file) {
-  check(object(file) && file.format === FORMAT && [1,2,3].includes(file.version) && file.world === WORLD &&
+  check(object(file) && file.format === FORMAT && [1,2,3,4].includes(file.version) && file.world === WORLD &&
     Object.keys(file).length === 5, 'unsupported format or world');
   const copy = await captureLife(file.rows);
   check(file.version === copy.version && file.revision === copy.revision && Object.keys(file.rows).length === Object.keys(copy.rows).length &&

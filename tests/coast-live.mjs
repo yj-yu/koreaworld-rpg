@@ -162,6 +162,25 @@ if (parentPort) {
     g.st.metro={}; tick(); gone();
     assert.equal(benchPush(-.48),0);
     g.st.metro=null;
+    // A sculpture can have only walls. A terrace has an extra floor owner.
+    for (const [id, a, b, range] of [
+      ['gagwonsa', 36.835157, 127.19688, 340],
+      ['udo-light', 33.49295, 126.966, 420],
+    ]) {
+      const center=[a,b];
+      along(center,red,range+1); await expect();
+      along(center,red,range-1); await expect(id);
+      const model=scene.children[0];
+      assert.ok(owner.extra.length);
+      assert.equal(owner.solids.list.length,id==='udo-light' ? 1 : 0);
+      along(center,red,range+124); await expect(id);
+      assert.equal(scene.children[0],model);
+      along(center,red,range+126); await expect(); gone();
+      go(a,b); await expect(id);
+      assert.notEqual(scene.children[0],model);
+      g.st.metro={}; tick(); gone();
+      g.st.metro=null;
+    }
     const inlet=[37.39644615,126.7390031];
     go(...inlet);
     const arrival=()=>[0,0,performance.now(),'search',pos.x,pos.z];
@@ -186,6 +205,18 @@ if (parentPort) {
     pos.x+=664; tick(); assert.equal(scene.children[0],bridge);
     pos.x+=2; tick(); gone();
     go(...inlet); await expect('sorae');
+    g.st.metro={}; tick(); gone();
+    g.st.metro=null;
+    const library=[35.84909482,127.12333331];
+    along(library,red,521); await expect();
+    along(library,red,519); await expect('yeonhwajeong');
+    const firstCourt=scene.children[0];
+    assert.equal(owner.solids.list.length,1);
+    along(library,red,644); await expect('yeonhwajeong');
+    assert.equal(scene.children[0],firstCourt);
+    along(library,red,646); await expect(); gone();
+    go(...library); await expect('yeonhwajeong');
+    assert.notEqual(scene.children[0],firstCourt);
     g.st.metro={}; tick(); gone();
     g.st.metro=null;
     // Three mills share one packet. The wetland and the old railway

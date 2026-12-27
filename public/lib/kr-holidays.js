@@ -168,6 +168,9 @@ export function lifeWeekday(t = gameNow()) {
   if (rest) return next ? 6 : 0;
   return next ? 5 : k.wd;
 }
+// 시간표와 근무표가 보는 요일: 공휴일은 토요일과 겹쳐도 일요일과 같은 휴일(0), 쉬는 날 앞 평일은 제 요일 그대로.
+// The weekday a timetable goes by. lifeWeekday() is about how people spend the day, so a holiday before another day off counts as a Saturday there.
+export function tableWeekday(t = gameNow()) { return holidayOf(t) ? 0 : kstDate(t).wd; }
 // 앞으로 n일 안의 공휴일 [{ key, name, sub, days }]
 export function upcoming(t = gameNow(), n = 30) {
   const out = [];

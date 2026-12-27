@@ -997,6 +997,15 @@ The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
 
+<a id="chongbong-lamps"></a>
+
+### 청봉거리의 가로등과 봇나무 / Lamps and birches on Chongbong Street
+
+- [2025년 4월에 실린 거리 사진](https://www.kancc.org/bbs/board.php?bo_table=news&page=352&wr_id=43069)에서 가로등의 녹색 밑동과 굽은 흰 관, 두 개의 작은 소용돌이 장식과 둥근 등갓을 확인했다. 잎이 지면 길 양쪽의 흰 나무줄기와 사각 보호틀이 잘 보인다.
+- [삼지연시 화보의 맞은편 풍경](https://kkfonline.com/wp-content/uploads/2023/01/Changed-City-of-Samjiyon.pdf#page=8)에는 잎이 돋은 가로수가 길을 따라 솟아 있다. [봇나무 식재 사진](https://sisaweekly.com/news/articleView.html?idxno=32083)은 이 도시의 다른 거리다. 나무 종류와 높이, 보호틀마다 세 그루씩 심은 배열, 조명 시간과 색, 다리 동쪽 [도로](https://www.openstreetmap.org/way/232417100)에 놓인 개별 가로등과 나무 위치는 추정이다.
+
+The [winter photographs](https://www.kancc.org/bbs/board.php?bo_table=news&page=352&wr_id=43069) show the green paint, white swan necks, two scrolls, bowl lights and square timber guards. The [opposite view with leaves](https://kkfonline.com/wp-content/uploads/2023/01/Changed-City-of-Samjiyon.pdf#page=8) shows slender crowns. The photographs of birch planting are of another street in Samjiyon. Species, heights, three stems per guard, spacing on this stretch and lighting hours are estimates.
+
 <a id="chongbong"></a>
 
 ### 삼지연 청봉거리 / Chongbong Street, Samjiyon
@@ -1008,6 +1017,10 @@ The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134
 We used the [aerial view at the opening](https://noticias.uol.com.br/ultimas-noticias/afp/2019/12/03/kim-jong-un-inaugura-uma-nova-cidade-na-coreia-do-norte.htm) and a [view across the bridge](https://varlamov.me/3696950.html) to identify the curved white rib, horizontal bands and stepped balcony stacks. The street photographs and [housing album](https://kkfonline.com/wp-content/uploads/2020/09/City-Of-Samjiyon.pdf#page=7) informed the details. The lobby canopies, vents, rear elevations, balcony depths and assignment of colours to buildings are estimates. The restaurant uses the existing category sign. Its actual lettering is unknown.
 
 The outlines and storey counts are from © OpenStreetMap contributors. Modified Copernicus Sentinel-2 scenes `S2C_52TDM_20250918_0_L2A` and `S2B_52TDM_20260501_0_L2A` helped locate blocks and open spaces.
+
+위 사진들에서 붉은 모임지붕이 이어지는 위치와 넓은 창, 가로 띠를 살폈다. [팔각 건물](https://www.openstreetmap.org/way/1229655128)과 [길 건너편 집](https://www.openstreetmap.org/way/1075902579), [네 층 집](https://www.openstreetmap.org/way/1075902581) 등 여덟 동의 평면을 유지했다. 지붕 형식과 층수가 모두 있는 집은 다섯 동이다. 한 동은 [세 층](https://www.openstreetmap.org/way/1228111891)으로만 표기됐다. 나머지 [낮은 집](https://www.openstreetmap.org/way/1228111888)과 팔각 건물은 게임에 기록된 높이로 두 층을 잡았다. 철판의 이음새와 눈막이, 지붕창과 통풍구, 처마 무늬와 가게 창의 배치는 추정이다.
+
+The low roofs follow the bridge view above. All eight outlines are mapped, including the eight sides of the corner building. Five have both a hip roof and a floor count recorded. A sixth has a floor count only. The other two keep the heights already used on the map. The standing seams, snow guards, dormers, vents, eaves and arrangement of display windows are estimates.
 
 <a id="jungphyong-village"></a>
 

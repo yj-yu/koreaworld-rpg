@@ -344,7 +344,13 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
       if (!alive) return;
       alive = false;
       batch.removeFromParent();
-      page.dispose(); transforms.dispose(); indirect.dispose(); colors?.dispose();
+      page.dispose();
+      // Only these private tables are done. Source attributes can still
+      // point into page geometry when a neighbourhood is laid out again.
+      for (const t of [transforms, indirect, colors]) if (t) {
+        t.dispose();
+        t.image.data.buffer.transfer?.(0);
+      }
     },
   };
 }

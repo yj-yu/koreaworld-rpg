@@ -27,9 +27,9 @@ const cellKey = (i, j) => i * 100003 + j; // src/traffic/index.js edgeBuckets의
 export const SPEED = { city: 5.5, express: 7, metro: 8.5, village: 5, rural: 8, night: 6.5, airport: 11, loop: 5.5, highway: 20, intercity: 16 };
 // 자정 앞뒤: 전날 막차가 아직 길에 있을 수 있고, 막차 뒤에는 다음 날 첫차를 기다린다. 사흘치 출발 시각(분)을 빠른 차례로
 const plans = new WeakMap();
-function trips(r, wd) {
+export function trips(r, days) { // days: 어제, 오늘, 내일의 요일. 공휴일은 0이라 이웃 날의 요일로 셈할 수 없다
   let q = plans.get(r);
-  if (q?.wd !== wd) plans.set(r, q = { wd, A: [-1, 0, 1].flatMap(d => departures(dayOf(r, (wd + d + 7) % 7)).map(m => m + d * DAY)).sort((a, b) => a - b) });
+  if (q?.days !== days) plans.set(r, q = { days, A: days.flatMap((wd, i) => departures(dayOf(r, wd)).map(m => m + (i - 1) * DAY)).sort((a, b) => a - b) });
   return q.A;
 }
 /** 차례로 놓인 A에서 v 이상인 첫 자리 */
@@ -78,7 +78,7 @@ export function arcAt(p, d) {
 
 export function createBusService({ origin, get }) {
   const tiles = new Map(), lists = new Map(), runs = new WeakMap(), done = new Map();
-  let ver = 0, passes = [], T = NaN, day = 0, hour0 = NaN, wd = 1, ahead = 0, cand = [], tickT = 0, px = 0, pz = 0, web = null, ride = null;
+  let ver = 0, passes = [], T = NaN, day = 0, hour0 = NaN, days = [0, 1, 2], ahead = 0, cand = [], tickT = 0, px = 0, pz = 0, web = null, ride = null;
 
   // ---- 자료 ----
   // 타일이 여럿이면 다 온 뒤에 한 번만 다시 놓는다(ver)
@@ -270,14 +270,14 @@ export function createBusService({ origin, get }) {
   const stopsOf = r => { const ix = lists.get('coach')?.ix; return r.calls && ix ? r.calls.map(k => ix.s[k][0]) : []; };
   /** 시각 v부터의 출발을 차례로 꺼내는 함수: () => [출발 분, 이름] 또는 null */
   function leaves(p, v) {
-    if (real) { const A = trips(p.r, wd); let i = from(A, v); return () => (i < A.length ? [A[i], name(p, A, i++)] : null); }
+    if (real) { const A = trips(p.r, days); let i = from(A, v); return () => (i < A.length ? [A[i], name(p, A, i++)] : null); }
     const q = beat.get(p.id), z = day * DAY; if (!q) return () => null;
     let m = ceil((v + z - q.o) / q.H);
     return () => [m * q.H + q.o - z, q.tag + m++];
   }
   function headway(r) {
     if (!real) return round(beat.get(r.id)?.H || 1);
-    const t = now(), D = departures(dayOf(r, wd)); if (D.length < 2) return D.length ? DAY : 0;
+    const t = now(), D = departures(dayOf(r, days[1])); if (D.length < 2) return D.length ? DAY : 0;
     let i = D.findIndex(d => d >= t); if (i < 1) i = i < 0 ? D.length - 1 : 1;
     return max(1, round(D[i] - D[i - 1]));
   }
@@ -334,8 +334,8 @@ export function createBusService({ origin, get }) {
     const { hour, dt, fleet, rider, want, spare } = o;
     px = o.x; pz = o.z;
     const h = hour * 60, jump = Number.isNaN(T) || abs(((h - hour0 + DAY * 1.5) % DAY) - DAY / 2) > 5 || h !== hour0 && abs(((h - T + DAY * 1.5) % DAY) - DAY / 2) > 45; // 시각을 멈춰 둔 하늘에서는 버스 시계만 간다
-    if (jump) { T = h; ahead = 0; done.clear(); } else { T += dt / 60; if (T >= DAY) { T -= DAY; day++; wd = (wd + 1) % 7; } }
-    hour0 = h; if (o.wd != null) wd = o.wd;
+    if (jump) { T = h; ahead = 0; done.clear(); } else { T += dt / 60; if (T >= DAY) { T -= DAY; day++; days = [days[1], days[2], (days[2] + 1) % 7]; } }
+    hour0 = h; if (o.days?.some((d, i) => d !== days[i])) days = o.days;
     if (real !== !!o.real) { real = !real; done.clear(); tickT = 0; }
     if ((tickT -= dt) > 0) return; tickT = .5;
     ride = rider && runs.get(rider)?.n === rider.spawnN ? rider : null;

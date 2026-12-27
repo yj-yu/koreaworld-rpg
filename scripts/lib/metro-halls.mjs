@@ -47,7 +47,7 @@ function hall(s,line,exits,deck) {
     const placed=exits.map((e,i)=>i%2?{...e,y:e.y+lift}:e);
     return {placed,dock,path:stationAccess(s,dock,placed,null,ground)};
   });
-  return {s,line,exits,deck,path:states[0].path,
+  return {s,line,exits,deck,path:states[0].path,states,
     plan:(fit,state=0)=>concourse(states[state].placed,ground,states[state].path,states[state].dock,fit)};
 }
 

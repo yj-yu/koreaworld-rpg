@@ -125,7 +125,7 @@ console.log('kpass ok');
   assert.doesNotMatch(ph, /day\.endsWith\('-01'\)/);
   assert.ok(!/sv\.rent \|\|= \{\}/.test(ph), '실제 달력 1일 주거비는 폰에서 빠짐');
   const ui = fs.readFileSync(new URL('../public/npc/npc-ui.js', import.meta.url), 'utf8');
-  assert.match(ui, /const hv = body\.dailyHousing\(me, q\.state\?\.won\);/);
+  assert.match(ui, /base = ow\?\.rents\(\) \? 0 : body\.dailyHousing\(me, q\.state\?\.won\)/);
   assert.match(ui, /if \(!\(hv > 0\) \|\| q\.addWon\(-hv\) === false\) return;/);
   for (const district of ['부산-부산진구', '서울-마포구']) {
     const n = { uuid: 'test:rent:' + district, age: 31, district, occupation: '간호사' };

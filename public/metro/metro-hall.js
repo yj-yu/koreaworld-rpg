@@ -3,6 +3,7 @@ import { buildSeoul } from './seoul-terminal.js';
 import { furnishTerminal, platformNumber } from './rail-terminal.js';
 import { createArchitecture } from './metro-architecture.js';
 import { buildScreen } from './metro-screen.js';
+import { createLuggage } from './rail-fittings.js';
 import { createReaders } from './metro-readers.js';
 import { buildElevator } from './metro-elevator.js';
 import { makePlate } from './metro-signs.js';
@@ -171,7 +172,8 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   // Keep the hall open right up to the fare line. All fixtures are
   // recessed behind the walking zone or in the piers between stairs.
   const maps=[];
-  const atrium=!!station.intercity;
+  // Mainline walls carry a plain steel rail instead of a line colour.
+  const atrium=!!station.intercity, band=atrium?steel:stripe;
   const slide=atrium && (station.hub.plan ? buildTerminal(T,boxes,root,station,true,hall)
     : buildSeoul(T,boxes,root,station,true,hall).slide);
   const {mouths,half,connection}=path.room;
@@ -254,7 +256,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
         for(let j=boundary;j<to;j+=1.55) parts.push([.07,2.22,.18,j,2.05,0,trim]);
         return;
       }
-      parts.push([w,3.8,.16,x,1.85,0,tile],[w,.23,.18,x,1.55,0,stripe],
+      parts.push([w,3.8,.16,x,1.85,0,tile],[w,.23,.18,x,1.55,0,band],
         [w,.15,.2,x,.08,0,steel],[w,.12,.21,x,3.43,0,trim]);
       for(let j=boundary+1.24;j<to;j+=1.24) parts.push([.012,3.27,.17,j,1.75,0,0x979f9f]);
     }
@@ -267,7 +269,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       for(const s of [-1,1]) {
         const u=x+s*1.92;
         parts.push([.38,3.58,.52,u,1.79,0,stone],[.406,.19,.54,u,.095,0,trim],
-          [.39,.16,.53,u,1.55,0,stripe],[.392,.046,.538,u,2.24,0,steel],
+          [.39,.16,.53,u,1.55,0,band],[.392,.046,.538,u,2.24,0,steel],
           [.14,3.36,vestibule,x+s*1.8,1.65,-vestibule/2,tile]);
       }
       if(m===connection) {
@@ -352,7 +354,8 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   root.add(kiosks);
   const kioskFirst=shell.length,kioskLamp=lights.length;
   // Ticket hall wall niches. Keep the reader lanes clear.
-  for(const side of [-1,1]) {
+  // A mainline hall has its own shops and machines there (rail-fittings.js).
+  if(!atrium) for(const side of [-1,1]) {
     const x=side*(half-.99),z=back-.34;
     if(side===1) {
       for(const dx of [-.443,.443]) {
@@ -375,12 +378,17 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     }
     face(kiosks,'shop',1.49,.29,x,H+2.15,z+.23).paint('음료','Drinks');
   }
-  mesh(kiosks,shell.splice(kioskFirst));
-  mesh(kiosks,lights.splice(kioskLamp),lamps);
+  if(!atrium) {
+    mesh(kiosks,shell.splice(kioskFirst));
+    mesh(kiosks,lights.splice(kioskLamp),lamps);
+  }
   kiosks.rotation.y=Math.PI;
   kiosks.position.z=2*(back-.34);
-  const departures=station.intercity ? furnishTerminal({root,face,station,path,shell,lights,H,mid,back,half}) : null;
-  const readers=createReaders({T,root,mesh,shell,lights,station,line,H,gate});
+  const departures=station.intercity ? furnishTerminal({T,root,face,station,path,shell,lights,H,mid,back,half,
+    glazed:specs=>mesh(root,specs,glass)}) : null;
+  // Mainline stations took their gates out in 2009. rail-fittings.js draws the line of the paid area.
+  const readers=atrium ? {types:['open','open','open','open','open'],update(){}} : createReaders({T,root,mesh,shell,lights,station,line,H,gate});
+  const luggage=atrium ? createLuggage(T,boxes,scene) : null;
   const elevator=path.levelGate ? {update(){}} : buildElevator({T,root,mesh,face,shell,lights,lamps,path});
   if(path.levelGate) shell.push([2.84,3.78,.18,3.13,H+1.85,landing,tile]);
   // Common lower landing with the return passage from the elevator on +X.
@@ -647,7 +655,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
     return part;
   }
   return {
-    scene,root,train,tunnels,follow,entrance,sideDoors,departures,architecture,interior,platformRoom,readers,elevator,crowd,shadows,dashboard:coach.dashboard,view:coach.view,cabEye:coach.eye,
+    scene,root,train,luggage,tunnels,follow,entrance,sideDoors,departures,architecture,interior,platformRoom,readers,elevator,crowd,shadows,dashboard:coach.dashboard,view:coach.view,cabEye:coach.eye,
     pair(p) {
       if(!p.island) wall.visible=daylight.visible=false;
     },
@@ -782,6 +790,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       benchMaterial.dispose();
       guides.dispose();
       shadows.dispose();
+      luggage?.dispose();
       coach.dispose();
       approaches.clear();
       tunnels.dispose();

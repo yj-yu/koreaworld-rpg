@@ -116,11 +116,13 @@ function elevation({p,body,glass,light,sign,station}) {
       light.push([.034,.36,.04,x,h-.83,-1.12,white],[.28,.034,.04,x+.13,h-1,-1.12,white]);
     }
   }
-  const label=Math.min(10,w*.46),centre=eave+crown(roof,0);
-  const large=centre>7.5,ht=large?1.94:1.31;
-  const y=Math.max(4.71,centre-ht*.59-.25),z=face(0)-.65;
-  body.push([label+.18,ht+.1,.24,0,y,z,trim]);
-  sign('rail-name',label,ht,0,y,z-.13,station.name+'역',station.signEn);
+  if(roof!=='vestibule') {
+    const label=Math.min(10,w*.46),centre=eave+crown(roof,0);
+    const large=centre>7.5,ht=large?1.94:1.31;
+    const y=Math.max(4.71,centre-ht*.59-.25),z=face(0)-.65;
+    body.push([label+.18,ht+.1,.24,0,y,z,trim]);
+    sign('rail-name',label,ht,0,y,z-.13,station.name+'역',station.signEn);
+  }
   for(const x of doors) {
     for(const k of [-1,1]) {
       body.push([.12,3.02,.21,x+k*1.57,1.51,.36,steel]);
@@ -224,7 +226,12 @@ function approaches({station,p,body,light,sign,indoor}) {
 }
 
 export function buildTerminal(T,boxes,parent,station,indoor,hall=0) {
-  const {plan:p,rise}=station.hub,root=new T.Group();
+  const {plan,rise}=station.hub,root=new T.Group();
+  // The lobby sits below the upper concourse on the landmark. Reuse the
+  // doors, stairs and wayfinding at their original offsets. The interior
+  // still needs the full elevation when looking back through the glass.
+  const p=!indoor && plan.vestibule
+    ? {...plan,front:plan.vestibule,roof:'vestibule',eave:4.15} : plan;
   root.name='rail-hall-'+station.id;
   root.position.set(0,indoor?-5.1-rise:0,indoor?hall-lobbyLength(rise):-2.6);
   parent.add(root);

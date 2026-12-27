@@ -142,8 +142,9 @@ export function concourse(exits,surfaceAt,path,dock,fit) {
   // roof clears the road bridge without adding steps at gate 7.
   const origin=straight ? shift(top,path.levelGate?-5:0,-path.platform-(path.levelGate?0:4))
     : shift({...top,yaw:dock.yaw+PI},4.9,-path.platform);
-  // Each fit is measured with the stairs either folded or straight.
-  if(fit && !!fit[3]!==straight) fit=null;
+  // A change in stair layout moves the landing. Never copy its shift to
+  // the other layout. Some halls have a second fit for this case.
+  if(fit && !!fit[3]!==straight) fit=fit[4];
   if(fit) Object.assign(origin,shift(origin,fit[1],fit[2]));
   origin.y=path.datum;
   const depth=path.gate-path.hall-1.3;

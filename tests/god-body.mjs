@@ -59,7 +59,7 @@ assert.ok(s.by.me, 'me 는 지우지 않는다'); assert.ok(Object.keys(s.by).le
 assert.equal(s.cur, 'u' + (KEEP + 4));
 // 한 몸의 값은 한 곳에만: 지금 몸 칸은 비워 두고 저장 키에 둔다
 assert.equal(s.by[s.cur].d, null);
-assert.ok(STORE && Object.keys(SCOPE).length === 14);
+assert.ok(STORE && Object.keys(SCOPE).length === 15);
 assert.equal(SCOPE[SPEND.monthKey], '*');
 assert.equal(SCOPE[SPEND.key], '*');
 assert.equal(SCOPE[SPEND.monthKey], '*');

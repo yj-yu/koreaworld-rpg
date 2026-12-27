@@ -50,7 +50,7 @@ export function roundCorner(ring, i, r, n = 5) {
 }
 
 /** Draw the lit panes together with the glass, one draw less. A 2 pixel texture says which panes light up. Same way as gen-pangyo-it-center.mjs. */
-async function joinLights(id) {
+export async function joinLights(id) {
   const file = `public/models/heroes/${id}.glb`, io = new NodeIO().setVertexLayout(VertexLayout.SEPARATE).registerExtensions([KHRMeshQuantization]);
   const doc = await io.read(file), root = doc.getRoot(), node = key => root.listNodes().find(n => n.getName() === `${id}_${key}`), glass = node('water'), glow = node('glow');
   if (!glass || !glow) return root.listMeshes().length;

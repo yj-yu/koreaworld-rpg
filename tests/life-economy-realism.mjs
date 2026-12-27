@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   REGIONS, detectRegion, seasonalUtility, housingShareOf,
-  calcTransitFare, calcTaxiFare, scaleMealPrice, calcDeliveryTip, calcHomeDeposit,
+  calcTransitFare, calcTaxiFare, scaleMealPrice, calcDeliveryTip,
 } from '../public/lib/kr-life-economy.js';
 import { monthOf, settleWallet } from '../public/god/body.js';
 import { activityNeeds, hydrateLifeState } from '../public/life/life.js';
@@ -136,9 +136,6 @@ assert.ok(scaleMealPrice(10000, REGIONS.jeju) < scaleMealPrice(10000, REGIONS.se
 assert.equal(REGIONS.chungbuk.mealIdx, .85); assert.equal(REGIONS.daejeon.mealIdx, .94);
 assert.ok(calcDeliveryTip(300, REGIONS.seoul) < calcDeliveryTip(1000, REGIONS.seoul));
 assert.ok(calcDeliveryTip(1000, REGIONS.seoul) < calcDeliveryTip(2000, REGIONS.seoul));
-assert.ok(calcHomeDeposit(30, REGIONS.gangnam) > calcHomeDeposit(30, REGIONS.seoul));
-assert.ok(calcHomeDeposit(30, REGIONS.seoul) > calcHomeDeposit(30, REGIONS.busan));
-assert.ok(calcHomeDeposit(30, REGIONS.busan) > calcHomeDeposit(30, REGIONS.gyeongbuk));
 
 const phoneJson = JSON.parse(fs.readFileSync('public/data/phone.json', 'utf8'));
 const matchMenu = name => phoneJson.menu.find(m => !m[0] || new RegExp(m[0], 'i').test(name));

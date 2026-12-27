@@ -11,6 +11,7 @@ import { installTransport } from './transport-source.mjs';
 
 const families=['express-cab','express-coach','diesel','coach','container','tank','metro'];
 const digest=data=>createHash('sha256').update(data).digest('hex');
+
 export function stageTransport(save) {
   const shapes=new Map(),groups=[];
   const encode=installTransport('full',true);
@@ -29,6 +30,8 @@ export function stageTransport(save) {
     groups.push({id,category:'actor',transport,variants:[{tier:'base',sourceHash,parts:[base],
       credit:'KO-OP, '+credit,license:'Review LICENSE-DATA.md and docs/ASSETS.md before distribution'}]});
   }
+  // Build the original mesh in isolation, so exporting it never opens a
+  // timetable, reads station data or requires a temporary browser document.
   const {mesh,uNight}=createTrainModel(T);
   try {
     const {geometry,material}=mesh;

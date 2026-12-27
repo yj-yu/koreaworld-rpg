@@ -1,32 +1,38 @@
 // Winter flocks of the provinces: finds the site near the player, reads the season and the clock, and tells the two drawings what to show.
 // At most two draws and 20,000 triangles at any hour: feeding birds and lines are never up together.
 import { SITES, feeding, lines, season, sunHours, teal } from './winter-birds-plan.js';
-import { LINES, SEEN, createBirdFlocks, drawn } from './bird-flocks.js';
-import { createFieldBirds } from './field-birds.js';
 import { today } from './farmland.js';
 import { moment } from './tidal-flats.js';
 
 const { hypot, max, min, ceil } = Math;
 
+// The nearest water or field decides whether we need a drawing at all.
+// A late import makes the code available. Only a tick still at the lake
+// can attach anything to the scene or schedule field animation.
+const SEEN = 5200;
+let art, loading, retry = 0;
+function load() {
+  if (loading || Date.now() < retry) return;
+  loading = Promise.all([import('./bird-flocks.js'), import('./field-birds.js')]).then(
+    modules => { art = modules; },
+    () => { loading = null; retry = Date.now() + 15000; }
+  );
+}
+
 export function createWinterBirds(env, scene) {
-  const flocks = createBirdFlocks(env, scene);
-  const fields = createFieldBirds(env, scene);
-  const stats = { site: '', teal: 0, lines: 0, fly: 0, fields: fields.stats };
+  const stats = { site: '', teal: 0, lines: 0, fly: 0, fields: { birds: 0, groups: 0, flying: 0 } };
   const day = today();
   const share = season(day);
-  let places = null;
-  let fly = 0;
-  let last = 0;
-  let shown = false;
+  let places, flocks, fields, dead = false;
+  let fly = 0, last = 0;
 
-  function hide() {
-    if (!shown) return;
-    shown = false;
+  function leave() {
+    if (!flocks) return;
+    flocks.dispose();
+    fields.dispose();
+    flocks = fields = null;
     stats.site = '';
-    stats.teal = stats.lines = 0;
-    flocks.teal(0);
-    flocks.lines(0);
-    fields.tick(0, 0, null);
+    stats.fly = stats.teal = stats.lines = fly = last = 0;
   }
   /** Metres of every site, once the origin of the world is known */
   function locate() {
@@ -42,12 +48,22 @@ export function createWinterBirds(env, scene) {
     stats,
     tick(px, pz, light, glow) {
       const game = globalThis.__game;
-      if (share < .03 || !game) return hide();
+      if (dead || share < .03 || !game || game.st?.metro) return leave();
       places ||= locate();
-      const near = places.map(p => ({ p, d: min(hypot(p.lake.x - px, p.lake.z - pz), hypot(p.field.x - px, p.field.z - pz)) })).sort((a, b) => a.d - b.d)[0];
-      if (near.d > SEEN) return hide();
-      shown = true;
-      const { p } = near;
+      let p, best = Infinity;
+      for (const q of places) {
+        const d = min((q.lake.x - px) ** 2 + (q.lake.z - pz) ** 2,
+          (q.field.x - px) ** 2 + (q.field.z - pz) ** 2);
+        if (d < best) { p = q; best = d; }
+      }
+      if (best > SEEN * SEEN) return leave();
+      if (!art) return load();
+      const [{ LINES, createBirdFlocks, drawn }, { createFieldBirds }] = art;
+      if (stats.site !== p.site.name) {
+        leave();
+        flocks = createBirdFlocks(env, scene);
+        fields = createFieldBirds(env, scene, stats.fields);
+      }
       const { site } = p;
       const hour = game.hour ?? 12;
       const sun = sunHours(site.field, moment(game));
@@ -76,8 +92,8 @@ export function createWinterBirds(env, scene) {
       fields.tick(px, pz, !way && feeding(hour, sun) ? { site, centre: p.centre, day, share } : null, light);
     },
     dispose() {
-      flocks.dispose();
-      fields.dispose();
+      dead = true;
+      leave();
     },
   };
 }

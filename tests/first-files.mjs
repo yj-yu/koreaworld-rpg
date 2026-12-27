@@ -49,15 +49,22 @@ const models = ['seoul-park-bench', ...JSON.parse(fs.readFileSync('public/data/r
 const parts = models.map(f => fs.readFileSync(`public/models/${f}.glb`)), head = Buffer.from(JSON.stringify(models.map((f, i) => [f, parts[i].length]))), size = Buffer.alloc(4);
 size.writeUInt32LE(head.length);
 const pack = Buffer.concat([size, head, ...parts]);
-const { loadGlbPack, loadGlbGeometries, readGlb } = await import('../src/glb-lite.js');
+const { loadGlbPack, loadGlbGeometries, readGlb, consumeGlb } = await import('../src/glb-lite.js');
 globalThis.fetch = async u => String(u) === 'pack' ? new Response(gzipSync(pack)) : String(u) === 'cut' ? new Response(pack.subarray(0, -9)) : new Response(fs.readFileSync('public/models/' + u + '.glb'));
 const take = await loadGlbPack('pack');
 for (const f of models) {
-  const a = await readGlb(take(f)), b = await loadGlbGeometries(f);
+  const bytes = take(f), own = bytes.slice(0);
+  const a = await readGlb(bytes), b = await loadGlbGeometries(f), c = await consumeGlb(own);
+  assert.ok(bytes.byteLength, 'a borrowed file can be read again');
+  if (ArrayBuffer.prototype.transfer) assert.equal(own.byteLength, 0);
+  for (const k in a) assert.deepEqual(c[k].attributes.position.array, a[k].attributes.position.array, f);
   assert.deepEqual(Object.keys(a), Object.keys(b));
   for (const k in a) assert.deepEqual(a[k].attributes.position.array, b[k].attributes.position.array, f);
   assert.equal(take(f), null);
 }
+const broken = new ArrayBuffer(12);
+await assert.rejects(consumeGlb(broken), /Truncated GLB header/);
+if (ArrayBuffer.prototype.transfer) assert.equal(broken.byteLength, 0);
 assert.equal((await loadGlbPack('cut'))(models[0]), null, 'a cut file is not used');
 console.log('PASS: first files in order, waits end, joined prop models');
 process.exit(0);

@@ -4,9 +4,9 @@
 //   park golf courses closed in March and April for the turf: Gyeongju (kbmaeil.com/article/202403050386540), Jeju (newsis.com/view/NISX20260321_0003558119)
 //   crucian carp spawn from the middle of March in the south to the middle of April in the centre, the best weeks for anglers (seoul.co.kr/news/2005/03/31/20050331058001)
 // ESTIMATED: all shares, the hours and months of anglers, campers and bathers, sunrise and sunset to a quarter of an hour, the dates of the plants.
+import { lifeWeekday } from '../../lib/kr-holidays.js';
 import { mix } from '../../nature/kit.js';
 
-const KST = 324e5;
 const STARTS = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 const on = (month, day) => STARTS[month - 1] + day - 1;
 const during = (day, from, to) => day >= from && day <= to;
@@ -15,10 +15,10 @@ const FRIDAY = 5;
 const SATURDAY = 6;
 const SUNDAY = 0;
 
-/** What the rules below ask for. env.weekday (0: Sunday) is only there in tests */
+/** What the rules below ask for. A public holiday counts as a day of the weekend, the evening before it as a Friday. env.weekday (0: Sunday) is only there in tests */
 export function timeOf(env, now = Date.now()) {
   const { day, hour } = env;
-  return { day, hour, weekday: env.weekday ?? new Date(now + KST).getUTCDay(), dark: isDark(day, hour) };
+  return { day, hour, weekday: env.weekday ?? lifeWeekday(now), dark: isDark(day, hour) };
 }
 
 /** Between dusk and dawn: the longest day of Korea has 14.7 hours of light, the shortest 9.6 */

@@ -857,9 +857,17 @@ The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors
 
 **삼지연 청봉거리**를 검색하면 다리 동쪽 보도에 선다. 동쪽을 보고 왼편을 올려다보면 짙은 창 사이로 층마다 흰 띠가 보이고 그 위를 큰 곡선이 가로지른다. 가까운 10층 집에는 두 줄의 창 위로 작은 아치가 있다. 길 건너 13층 집에는 나란히 선 발코니가 있다.
 
+세 집 앞에 붉은 지붕이 낮게 이어진다. 팔각 건물의 처마를 따라 돌면 유리문과 청록색 띠가 보인다. 건너편 잡화상점 위를 올려다보면 붉은 철판 사이로 작은 지붕창이 솟아 있다.
+
+다리 동쪽 길 양편에는 밑동이 녹색인 가로등이 서 있다. 저녁에 작은 소용돌이 장식 아래로 등이 켜진다. [봇나무 보호틀](NORTH_PHOTOS.md#chongbong-lamps) 안의 나무는 단풍이 지고 나면 흰 줄기와 가지만 남는다.
+
 [거리와 준공 사진](NORTH_PHOTOS.md#chongbong)을 참고했다. 식당은 기존 업종 표시를 유지했다. 외관만 볼 수 있다.
 
 Search **Chongbong Street, Samjiyon** for the south pavement beyond the bridge. Looking east, find the white curve crossing the horizontal bands on the taller block to the left. Walk towards the smaller arch above two columns of windows. Across the road, two banks of balconies face the street.
+
+A row of lower, red roofs fronts the three blocks. Follow the eaves of the octagonal building round to its glass doors and teal frieze. Look above the general store across the road for small dormers with red pitched roofs.
+
+The lamps beyond the bridge have green bases. Look for a warm light under the two white scrolls in the evening. In winter the white trunks stand out above the [birch guards](NORTH_PHOTOS.md#chongbong-lamps).
 
 The [street and opening photographs](NORTH_PHOTOS.md#chongbong) informed the exteriors. The existing restaurant sign remains. The interiors are closed.
 

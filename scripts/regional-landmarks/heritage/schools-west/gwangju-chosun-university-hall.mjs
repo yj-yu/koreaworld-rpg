@@ -1,52 +1,72 @@
-// Main hall of Chosun University, Gwangju: a white row of nineteen steep gables, five from 1954 in the middle and the rest
-// added on both sides until it reached some 370 m, with a round tower at each end. It stands along the foot of the mountain.
-import { addStrut } from '../../../lib/honam-kit.mjs';
-import { toLocal } from '../../../lib/modern-kit.mjs';
-import { turned } from '../modern-west/parts-site.mjs';
-import { canopy, gabledBlock, rotunda } from './parts-gablerow.mjs';
-import { groundIn, placeAt, publish, start } from './parts-site.mjs';
+// Regenerate the existing school in place. Placement, ground samples, rotation
+// and collisions are owned by the bespoke site JSON, not by a second blockout.
+// node scripts/regional-landmarks/heritage/schools-west/gwangju-chosun-university-hall.mjs
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { NodeIO } from '@gltf-transform/core';
+import { KHRMeshQuantization } from '@gltf-transform/extensions';
+import { weldPrimitive } from '@gltf-transform/functions';
+import { validateBytes } from 'gltf-validator';
+import { checkGlbStats, inspectGlb } from '../../../../public/contribute/asset-checks.mjs';
+import { markHeritageGlb } from '../../../lib/heritage-watermark.mjs';
 
-const POINT = [35.142736, 126.934694], RY = -1.4, b = start(1954);
-// The front as mapped, metres east and south of the official point: north wing, middle, south wing.
-const NORTH = [[-36.6, -134.6], [-9.7, -24.2]], MIDDLE = [[-9.8, -24.2], [-9.8, 27]], SOUTH = [[0, 28.9], [12.3, 141.9]];
-const small = { w: 15.5, depth: 13, floors: 4, rise: 8.6, cols: 5, eyes: 3 }, outer = { w: 16, depth: 27, floors: 6, rise: 9.6, cols: 6, belt: 5 }, tall = { w: 20, depth: 32, front: 5, floors: 7, rise: 13, cols: 8 };
-const inner = { w: 10, depth: 18, floors: 5, rise: 7, cols: 4, eyes: 3 }, centre = { w: 11.2, depth: 21, front: 1.6, floors: 6, rise: 8.6, cols: 4, eyes: 3 };
-const five = Array(5).fill(small);
-
-// Lay blocks along a front line. Every block stands on the ground before it, so the row steps down with the hill.
-function lay([p, q], blocks) {
-  const L = Math.hypot(q[0] - p[0], q[1] - p[1]), dx = (q[0] - p[0]) / L, dz = (q[1] - p[1]) / L, ry = Math.atan2(-dz, dx), k = L / blocks.reduce((s, o) => s + o.w, 0);
-  const at = (u, d) => [p[0] + dx * u - dz * d, p[1] + dz * u + dx * d], t = turned(b, ...toLocal(...at(L / 2, 0), RY), ry - RY);
-  let u = 0;
-  return blocks.map(o => {
-    const w = o.w * k, c = u + w / 2, [g] = groundIn(POINT, [at(c, (o.front ?? 0) + 2.5)]), y0 = g + .5; u += w;
-    return { ...o, t, cx: c - L / 2, y0, world: at(c, o.front ?? 0), ...gabledBlock(t, { ...o, w: w - .02, cx: c - L / 2, y0 }) };
-  });
+const id = 'gwangju-chosun-university-hall', root = path.resolve(import.meta.dirname, '../../../..');
+const source = path.join(root, 'scripts/blender/gen_hero_gwangju_chosun_university_hall.py');
+const out = path.join(process.env.HERO_OUT || path.join(root, 'public/models/heroes'), id + '.glb');
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'hall-')), raw = path.join(temp, id + '.glb');
+const io = new NodeIO().registerExtensions([KHRMeshQuantization]);
+let doc;
+try {
+  execFileSync('blender', ['-b', '--factory-startup', '--disable-autoexec', '-t', '1',
+    '--python-exit-code', '1', '-P', source, '--', raw], { stdio: 'inherit' });
+  doc = await io.read(raw);
+} finally {
+  if (fs.existsSync(raw)) fs.unlinkSync(raw);
+  fs.rmdirSync(temp);
 }
-const north = lay(NORTH, [{ ...outer, sides: [22, 0] }, { ...tall, sides: [5, 7.5] }, ...five]);
-const middle = lay(MIDDLE, [{ ...inner, sides: [7.5, 0] }, inner, { ...centre, sides: [2.4, 2.4] }, inner, { ...inner, sides: [0, 7.5] }]);
-const south = lay(SOUTH, [...five, { ...tall, sides: [7.5, 5] }, { ...outer, sides: [0, 22] }]);
 
-// Entrances: under the middle gable, and beside the tall gable of each wing.
-canopy(middle[2].t, middle[2].cx, 1.6, 9, 4.2, middle[2].y0, 3.6);
-canopy(north[2].t, north[2].cx - 1.5, 0, 9.5, 5.6, north[2].y0, 3.4); canopy(south[4].t, south[4].cx + 1.5, 0, 9.5, 5.6, south[4].y0, 3.4);
-for (const o of [north[1], middle[2], south[5]]) addStrut(o.t, [o.cx, o.apex, (o.front ?? 0) - 1], [o.cx, o.apex + 5.5, (o.front ?? 0) - 1], .07, 0x8f9496);
+// The same centimetre grid and distance switch as the previous site. Keep
+// the frame atlas in its own UV cells, also in the simplified triangle list.
+const [node] = doc.getRoot().listNodes(), [prim] = node.getMesh().listPrimitives();
+const pos = prim.getAttribute('POSITION'), normals = prim.getAttribute('NORMAL');
+const uv = prim.getAttribute('TEXCOORD_0'), unit = .01;
+if (pos.getArray().some(v => Math.abs(v) > unit * 32767)) throw Error('Position outside the centimetre grid');
+doc.createExtension(KHRMeshQuantization).setRequired(true);
+pos.setArray(Int16Array.from(pos.getArray(), v => Math.round(v / unit)));
+normals.setArray(Int8Array.from(normals.getArray(), v => Math.round(v * 127))).setNormalized(true);
+uv.setArray(Uint8Array.from(uv.getArray(), v => Math.round(v * 255))).setNormalized(true);
+node.setScale([unit, unit, unit]);
+weldPrimitive(prim, { overwrite: true });
+const mat = prim.getMaterial();
+mat.getMetallicRoughnessTextureInfo().setMinFilter(9728);
+mat.setExtras({ receiveShadow: true });
 
-// Round towers at the mapped rings, five storeys.
-const towers = [[-26, -173.6, 14.6, .35], [40.2, 171.8, 14, -.35]].map(([x, z, r, turn]) => {
-  const [g] = groundIn(POINT, [[x - r, z]]), [X, Z] = toLocal(x, z, RY); rotunda(b, X, Z, r, g + .5, 5, { a0: -1.9 + turn, a1: 1.9 + turn }); return [X, Z, r, g];
-});
-
-const L = ([x, z]) => toLocal(x, z, RY), ring = ([X, Z, r], a0, a1) => Array.from({ length: 7 }, (_, i) => { const a = a0 + (a1 - a0) * i / 6; return [X + Math.cos(a) * (r + 1.8), Z + Math.sin(a) * (r + 1.8)]; });
-const quad = (o, y) => { const X = o.w / 2 * .99, f = o.front ?? 0, P = (x, z) => { let r; const s = { rng: b.rng, buckets: [], pushTri: (_, p) => { r = p; }, pushQuad() {} }; turned(s, ...L(o.line[0]), o.line[1] - RY).pushTri(0, [o.cx + x, 0, z], [0, 0, 0], [0, 0, 0], 0); return [r[0], r[2]]; }; return { pts: [P(-X, f - o.depth), P(X, f - o.depth), P(X, f), P(-X, f)], h: y }; };
-const lineOf = ([p, q]) => [[(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], Math.atan2(-(q[1] - p[1]), q[0] - p[0])];
-const coll = [[NORTH, north], [MIDDLE, middle], [SOUTH, south]].flatMap(([line, B]) => B.map(o => quad({ ...o, line: lineOf(line) }, o.top)));
-
-await publish(b, {
-  id: 'gwangju-chosun-university-hall', record: '79-0000940000000-24', name: '광주 조선대학교 본관', en: 'Chosun University Main Hall', gu: '광주 동구', enGu: 'Dong-gu, Gwangju',
-  ...placeAt(POINT, RY, [0, 0]), near: 1800, maxTris: 18000,
-  footprint: [...ring(towers[0], Math.PI / 2, Math.PI * 1.5), ...[[1.5, -156], [2, -98], [6, -30], [14, -12], [27, 94], [38, 93], [48, 150]].map(L), ...ring(towers[1], -Math.PI / 2, Math.PI / 2), ...[[8, 100], [-4, 27], [-13, 27], [-13.5, -26], [-37, -102], [-43.5, -130]].map(L)],
-  coll: [...coll, ...towers.map(([X, Z, r, g]) => ({ pts: Array.from({ length: 10 }, (_, i) => [X + (r + .6) * Math.cos(i * Math.PI / 5), Z + (r + .6) * Math.sin(i * Math.PI / 5)]), h: g + 17 }))],
-  documented: 'Main hall of the first private university founded by citizens. Begun in 1947 with five gables, finished in 1954, extended several times to about 370 m and nineteen gabled roofs, six storeys.',
-  estimated: 'the order and the widths of the gables (two high ones at each end, five low ones in each wing, five in the middle), heights, windows, the rear, the steps down the hill, which follow the elevation data.',
-});
+// Author the two index lists together. The renderer reads the accessor named
+// far and still has only one material, one set of vertices and one draw.
+const tier = prim.getAttribute('_TIER').getArray(), indices = prim.getIndices().getArray();
+const near = [], far = [];
+for (let i = 0; i < indices.length; i += 3) {
+  const a = indices[i], b = indices[i+1], c = indices[i+2], level = tier[a];
+  if (level !== tier[b] || level !== tier[c] || ![0, 1, 2].includes(level)) throw Error('Invalid triangle tier');
+  if (level !== 2) near.push(a, b, c);
+  if (level !== 1) far.push(a, b, c);
+}
+prim.getAttribute('_TIER').dispose();
+prim.getIndices().setArray(indices.constructor.from(near));
+doc.createAccessor('far').setBuffer(doc.getRoot().listBuffers()[0]).setType('SCALAR')
+  .setArray(indices.constructor.from(far));
+node.setExtras({ detailRange: 493 });
+const bytes = await io.writeBinary(doc), stats = inspectGlb(bytes);
+const report = await validateBytes(bytes), { errors } = checkGlbStats(stats, 'landmark', id);
+if (errors.length || report.issues.numErrors || report.issues.numWarnings) {
+  throw Error(JSON.stringify([errors, report.issues.messages.slice(0, 5)]));
+}
+if (stats.tris > 18000 || stats.drawCalls !== 1 || bytes.length > 900000 || !far.length || far.length >= stats.tris * 3) {
+  throw Error('University hall exceeds its near or far budget');
+}
+fs.mkdirSync(path.dirname(out), { recursive: true });
+fs.writeFileSync(out, bytes);
+const size = markHeritageGlb(id, out);
+console.log(id, stats.tris, 'triangles,', far.length/3, 'from 493 m, 1 draw,', size, 'bytes', stats.min, stats.max);

@@ -27,7 +27,7 @@ const mkFxMat = (frag, uniforms, poly) => new THREE.ShaderMaterial({
 
 export function createRacingManager({ scene, st, env, streamer, heightAt, surfaceAt, ensureFleet, setMode, teleport, assetUrl, onToast }) {
   const sAt = (x, z) => (surfaceAt || heightAt)(x, z, Infinity), edgeY = (x, z, cx, cz) => { const y = sAt(x, z), cy = sAt(cx, cz); return y < cy - 1.5 ? cy : y; }, RC = getSh().ui.rc, C = RC.c, RI = RC.id;
-  let circuits, fxMap = {}, modalOpen = false, recTod = true, act = null, aCtx, lastCm = -1, raceSeq = 0, timers = [];
+  let circuits, fxMap = {}, modalOpen = false, recTod = true, act = null, aCtx, lastCm = -1, raceSeq = 0, mine = null, timers = [];
   let root, carFx, nitG, propM, ribM, trmM, chvM, podM, tM, hlMesh, pylIM, brkIM, smkIM, ribMesh, trmMesh, chvMesh;
   let arches = [], geos = [], mats = [], pods = [], brkPts = [], smk = new Float32Array(56), smkI = 0, smkT = 0;
   const uN = { value: 0 }, uGlow = { value: 0 }, uBrk = { value: 0 }, _m4 = new THREE.Matrix4();
@@ -227,7 +227,8 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     vis(finEl); vis(modalEl); modalOpen = false;
     const tod = opts.tod ?? (recTod ? circuit.recTod : null); if (tod != null) env?.applyTod?.(tod);
     const fl = await ensureFleet(), veh = circuit.vehicle || RI[13]; if (seq !== raceSeq) return null;
-    if (fl.currentId !== veh) fl.selectVehicle(veh, true);
+    // 경기 차는 빌린 것: 끝나면 타고 온 차를 연료와 흠집 그대로 돌려준다
+    if (fl.currentId !== veh) { mine ||= { fl, veh: fl.remember?.() }; fl.selectVehicle(veh, true); }
     await teleport(circuit.grid.x, circuit.grid.z); await streamer.ensureInitial(circuit.grid.x, circuit.grid.z);
     if (seq !== raceSeq) return null;
     // The gates come first: until they are here the car must not be locked. Without them there is no countdown to unlock it.
@@ -255,7 +256,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
   }
 
   function finishRace() {
-    if (!act) return; act.phase = RI[23]; st.car.raceLock = true;
+    if (!act) return; act.phase = RI[23]; st.car.raceLock = true; globalThis.__koopOwn?.count('race');
     const c = act.circuit, tot = act.elapsed, pbs = ldPB(), prev = Number.isFinite(pbs[c.id]) && pbs[c.id] > 0 ? pbs[c.id] : null;
     const time = +tot.toFixed(3), isNew = prev == null || time < prev;
     const run = recording.finish();
@@ -284,6 +285,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     [...RC.sids, 'keys'].forEach(i => { const e = $(i); if (e) e.style.display = ''; });
     if (st.mode !== 'walk') vis($(RI[21]), 'block');
     st.car.raceLock = st.car.raceMode = st.car.boosting = false; clearProps();
+    if (!silent && mine) { if (mine.veh) mine.fl.recall(mine.veh); mine = null; }
     if (was && !silent) onToast?.(RM.toastEnd); return was;
   }
 

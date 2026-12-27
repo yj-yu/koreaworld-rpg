@@ -1,4 +1,5 @@
 // 초경량 glTF 2.0 바이너리(.glb) 지오메트리 추출기 (GLTFLoader 부팅 의존 0, 머티리얼/텍스처 누수 0)
+import { spent } from './spent.js';
 import { steadyBuffer } from './steady-fetch.js';
 import { bufferedMeshopt } from './model-module.js';
 import * as THREE from './three-ns.js';
@@ -77,6 +78,7 @@ export function parseGlbGeometries(buf, pre) {
         P[i] = pos[v + i % 3] * x.q;
         C[i] = x.pal[pi];
       }
+      spent(pos);
       pos = P; g.setAttribute('color', new THREE.BufferAttribute(C, 3));
     }
     for (let i = 0; i < pos.length; i++) if (!Number.isFinite(pos[i])) throw new Error('Non-finite GLB position');
@@ -99,6 +101,7 @@ export function parseGlbGeometries(buf, pre) {
         rgb[i * 3 + 1] = raw[i * comps + 1] / denom;
         rgb[i * 3 + 2] = raw[i * comps + 2] / denom;
       }
+      spent(raw);
       g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
     }
     if (p.indices != null) g.setIndex(new THREE.BufferAttribute(readAccessor(json, bin, p.indices), 1));
@@ -113,14 +116,29 @@ async function download(url, options) {
   // Models may wait longer than city tiles: nothing else needs their place in the queue.
   let buf = await steadyBuffer(url, options?.signal, { quiet: 20000 });
   // 빌드가 gzip으로 바꿔 둔 GLB(scripts/gzip-lite-glbs.mjs): 1f 8b로 시작하면 풀어서 읽는다
-  if (buf.byteLength >= 2 && new Uint8Array(buf, 0, 2).join() == '31,139') buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  if (buf.byteLength >= 2 && new Uint8Array(buf, 0, 2).join() == '31,139') {
+    const blob = new Blob([buf]);
+    buf.transfer?.(0);
+    buf = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  }
   return buf;
 }
 export async function readGlb(buf) {
   const pre = split(buf);
-  return parseGlbGeometries(0, pre[0].extensionsUsed?.includes('EXT_meshopt_compression') ? await unpack(...pre) : pre);
+  if (!pre[0].extensionsUsed?.includes('EXT_meshopt_compression')) return parseGlbGeometries(0, pre);
+  const plain = await unpack(...pre);
+  // Each attribute and index now has its own storage (readAccessor).
+  try { return parseGlbGeometries(0, plain); }
+  finally { spent(plain[1]); }
 }
-export const loadGlbGeometries = async (url, options) => readGlb(await download(url, options));
+
+// A download or a private slice of a props pack has one reader.
+// Other users of readGlb may still need their original bytes.
+export async function consumeGlb(buf) {
+  try { return await readGlb(buf); }
+  finally { buf.transfer?.(0); }
+}
+export const loadGlbGeometries = async (url, options) => consumeGlb(await download(url, options));
 
 // Small models that the build joined into one file (scripts/gzip-lite-glbs.mjs): a list of names and lengths, then the models.
 // Returns name => bytes. Each model is handed out once, so the file leaves memory with the last one.
@@ -129,12 +147,13 @@ export async function loadGlbPack(url) {
   let at = 4 + n;
   for (const [name, size] of JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)))) { left.set(name, [at, size]); at += size; }
   let all = at === buf.byteLength ? buf : (left.clear(), null);
+  if (!left.size) { buf.transfer?.(0); all = null; }
   return name => {
     const e = left.get(name);
     if (!e) return null;
     const part = all.slice(e[0], e[0] + e[1]);
     left.delete(name);
-    if (!left.size) all = null;
+    if (!left.size) { all.transfer?.(0); all = null; }
     return part;
   };
 }

@@ -85,6 +85,17 @@ assert(Math.max(...buying) < 100, 'the towns take turns');
 assert(cal.scooters(day(5, 6), 12, 3, 7) > 0 && cal.scooters(day(5, 6), 21, 3, 7) === 0 && cal.scooters(day(5, 6), 12, 0, 7) === 0);
 assert.equal(cal.walkers(day(5, 6), 3, 7), 0);
 
+// public holidays: 1 January 2027 is a Friday, 9 October 2026 too. The health post is shut, the day after is a plain Saturday
+const kst = (y, m, d, h = 12) => Date.UTC(y, m - 1, d, h - 9);
+assert.deepEqual(cal.dateOf({}, kst(2027, 1, 1)), { weekday: 5, holiday: true });
+assert.deepEqual(cal.dateOf({}, kst(2027, 1, 1, 0) - 1), { weekday: 4, holiday: false });
+assert.deepEqual(cal.dateOf({}, kst(2027, 1, 2)), { weekday: 6, holiday: false });
+{
+  const open = of('clinic').filter(p => { const s = stateOf(p, at(day(10, 9), 10, 5)); return s.scooters || s.bus; });
+  assert(open.length > of('clinic').length / 2, 'an ordinary Friday');
+  for (const p of open) assert.deepEqual(stateOf(p, { ...at(day(10, 9), 10, 5), holiday: true }), { scooters: 0, bus: false });
+}
+
 const trades = (county, d, hour = 12) => new Set(Array.from({ length: 200 }, (_, seed) => cal.trade(d, hour, 1, seed, { county })));
 assert(trades('무안군', day(6, 20)).has('onion') && trades('의성군', day(6, 20)).has('garlic') && !trades('평창군', day(6, 20)).has('onion') && !trades('무안군', day(9, 1)).has('onion'));
 assert(trades('평창군', day(8, 20)).has('cabbage') && !trades('해남군', day(8, 20)).has('cabbage') && trades('해남군', day(1, 20)).has('cabbage') && !trades('청양군', day(1, 20)).has('cabbage'));

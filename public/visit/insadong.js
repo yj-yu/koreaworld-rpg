@@ -13,10 +13,11 @@
 import { hash, isBldg, pip } from '../props-ext/alley-life.js';
 import { lin, newPart, shaper, smooth, solid, vert } from '../props-ext/red-road.js';
 import * as C from './insadong-core.js';
+import { LINE } from './insadong-line.js';
 import { visitor } from '../lib/visitor.js';
 
 const { sin, cos, hypot, max, min, atan2, PI, abs, floor } = Math;
-export const LINE = [[448.9, -996.9], [480.2, -975.1], [511.2, -930.1], [534.6, -900.6], [564.5, -872.5], [584.9, -854.2], [610.4, -831.5], [632.9, -810.4], [660.9, -787], [689.7, -763.2], [709.4, -744.2], [726.5, -718.7], [742.8, -694.7], [753.3, -676.1], [770.6, -637.3], [780.6, -612.3], [795.8, -575.5], [809.3, -548.2], [820.3, -525.9]];
+export { LINE };
 export const BRUSH = [477, -990.5], SHOW = 260;
 const TILES = [[0, -2], [1, -2]], STEP = 2.6, PAVE = 3.5, COLS = 6, NOL = [0, 0, 0, 0], GAP = 2.35;
 const PRICE = { sheet: 3000, seal: 15000, hotteok: 2000, ice: 3000, tea: 4000 };

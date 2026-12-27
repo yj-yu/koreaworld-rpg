@@ -6,7 +6,6 @@ import { HEAD, LINE, PLACE, flock } from './bird-flock-shader.js';
 const { min, round, tan, PI, hypot } = Math;
 export const MOST = 5000;
 export const LINES = 10;
-export const SEEN = 5200;
 
 /** How many teal are drawn for so many thousands counted */
 export const drawn = (thousands, share, low) => round(MOST * min(1, thousands / 100) * share * (low ? .5 : 1));
@@ -60,8 +59,9 @@ export function createBirdFlocks(env, scene) {
 
   return {
     /** lake: { x, y, z, r }, away: point the flock leaves for, fly and gone from the plan, dim: 1 day to .2 night */
-    teal(count, lake, away, { fly, gone }, dim) {
+    teal(count, lake, away, plan, dim) {
       show('teal', 0, count, (U, m) => {
+        const { fly, gone } = plan;
         const d = hypot(away.x - lake.x, away.z - lake.z) || 1;
         // about six kilometres on, over the fields and lower
         const far = 6000 * gone * gone;

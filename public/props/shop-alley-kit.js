@@ -168,6 +168,10 @@ export class Kit {
       }
       idx[q] = to[i];
     }
+    // Only the vertex selection and triangle indices leave this pass.
+    R.buffer.transfer?.(0);
+    table.buffer.transfer?.(0);
+    to.buffer.transfer?.(0);
     return { src: src.subarray(0, n), idx };
   }
   // 길이가 다른 정점이 있을 때: 예전 문자열 열쇠

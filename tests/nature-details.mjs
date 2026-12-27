@@ -160,6 +160,24 @@ globalThis.location ??= { search: '' };
 }
 for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|jamsil-weir|singok-weir|lake-woods|park-woods|silver-field|bird-motion|rock-domes|hongje-falls|sea|hwaseong-balloon|maisan-ground|sanbang-ground|mudeung-ground|halla-ground|ulsan-ground|jeju|jeju-(?:ground|rocks|falls|palms|places|fields)|canola-field|wind-farms|sea-lights|solar-parks|farmland|farmland-plan|farmland-shapes|tides|tidal-flats|sea-farms|sea-farms-plan|sea-farms-shapes|salt-pans|drying-racks|squid-fleet|squid-boats|flat-ground|flat-walk|mud-prints|mud-life|mud-life-plan|mud-life-shapes|work-boats|work-boats-plan|work-boats-shapes|lake-ice|ice-map|ice-plan|dig-pits|winter-birds|winter-birds-plan|bird-flocks|bird-flock-shader|field-birds|field-bird-shape)\.js$/.test(f) && (!only || f === only + '.js'))) {
   const m = await import(new URL(f, dir)), env = { THREE: NS, H, cover: () => 1, free: () => true, road: () => null, bare: true, winter: true, low: false, xz: (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], json: async p => J(p) };
+  if (f === 'deokjin-pond.js') {
+    // This outline feeds the terrain water pass. There is no separate
+    // nature instance. Check its source geometry here and the clipped
+    // triangles on both sides of X 13000 in deokjin-pond.mjs.
+    const [map] = m.deokjin([]);
+    assert.equal(map.w.length, 1);
+    const [pond] = map.w;
+    assert.ok(pond.lake && pond.wholePond && !pond.id);
+    assert.equal(pond.o.length, 1);
+    assert.equal(pond.h.length, 2);
+    for (const r of [...pond.o, ...pond.h]) {
+      assert.ok(r.pts.length >= 6 && r.pts.length % 2 === 0 && r.pts.every(Number.isFinite));
+      assert.ok(r.x0 >= map.x0 && r.x1 <= map.x1 && r.z0 >= map.z0 && r.z1 <= map.z1);
+      assert.ok(r.x0 < r.x1 && r.z0 < r.z1);
+    }
+    assert.ok(map.x0 < 13000 && map.x1 > 13000 && map.x1 < 13002);
+    continue;
+  }
   assert.equal(m.id + '.js', f); assert.ok(m.R > 0 && m.R <= (m.OWN ? 2500 : 900), f + ' R');
   const data = await m.load?.(env), seen = new Map();
   if (m.id === 'hwaseong-fort') { assert.equal(m.sites(data, 0, 0, 500, env).length + !!data.wait, 0); m.sites(data, 3400, 31400, 500, env); await data.wait; }

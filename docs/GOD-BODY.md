@@ -23,6 +23,7 @@
 | 폰 설정(배경, 소리, 음성), 찍은 사진, 업적 (깃든 몸이 원래 가진 지인과 집은 업적에 세지 않음) | 신 | `seoulworld-rpg.phone.v1`의 몸 필드 말고 전부 |
 | 욕구, 기분 효과, 생활 능력, 행복 포인트와 특성, 인생 목표, 일기, 방 꾸미기 | 몸 | `seoulworld-rpg.life.v1` 전체 |
 | 지갑(돈) | 몸 | `seoulworld.quests.v1`의 `won` |
+| 가진 차, 집 계약, 할부, 서울살이 열 단계 | 몸 | `seoulworld-rpg.own.v1` (`public/life/own.js`) |
 | 깃들어 일한 임금 중 다음 월급날 실수령에서 뺄 몫 | 몸 | `seoulworld-rpg.wage.v1` (12차, `public/npc/life-pay.js`) |
 | 최근 지출과 한국 시간 기준 월별 합계 | 몸 | `seoulworld-rpg.spend.v1`, `seoulworld-rpg.spend-month.v1` |
 | K-패스 승차 내역과 추첨 대기표 | 몸 | `seoulworld-rpg.kpass.v1`, `seoulworld-rpg.lotto.v1` |
@@ -70,6 +71,17 @@
 - 직업란의 `가사`는 집안일을 전담하는 역할입니다. 가사 도우미, 사무직과 연구직은 일하는 직업으로 셉니다. 구직 중인 시민과 가사 전담자에게는 직장 급여나 근무 수당이 붙지 않습니다. 학생은 학교 목적지를 그대로 사용합니다.
 - `settleWallet`은 떠난 시각 이후부터 돌아온 시각까지 지난 한국 시각 자정을 최대 92일치 셉니다. 자정을 넘기지 않으면 잔액을 그대로 둡니다. 해당 월의 생활비, 1일 주거비, 지급일의 급여와 저축, 추가 정산액을 추정하고 미리 받은 임금을 차감합니다. 잔액을 넘겨 쓰지 않습니다.
 
+## 내 캐릭터의 살림
+
+`public/life/own-rules.js`가 값과 규칙을, `own.js`가 저장과 화면 연결을 맡습니다. 시민에게 깃들면 그 사람의 원래 집과 주거비로 살고, 여기 적힌 시작은 나의 캐릭터(`me`)와 내 이름으로 만든 시민(`local:`)에게만 적용합니다.
+
+- 시작: 원룸 하나(보증금 1,000만 원과 첫 달 월세는 냈음)와 7년 된 125cc 스쿠터 하나. 이 기능 전부터 하던 사람은 몰던 세단과 계약한 집을 월세 없이 그대로 갖고 스쿠터를 더 받습니다.
+- 차: 새 차나 7년 된 중고를 한 번에 또는 36개월 할부로 삽니다. 취득세를 내고, 팔 때는 차령만큼 값이 떨어집니다. 관용차와 항공기는 팔지 않습니다. 아무 차나 고르는 자유 차고는 메뉴의 이동과 여행 안쪽에 놀이로 남겼습니다.
+- 집: 폰의 내 집에서 원룸, 투룸, 아파트로 이사합니다. 보증금은 돌려받고 중개보수를 냅니다.
+- 하루의 돈: 월세와 할부를 30으로 나눠 게임 하루마다 냅니다. 시민의 시계가 없는 `me`는 플레이 36분을 하루로 셉니다. 모자라면 밀린 돈으로 남고, 갚을 때까지 새로 사거나 이사할 수 없습니다. 차나 집을 빼앗지는 않습니다(단순화).
+- 서울살이 열 단계는 장소 카드에 지금 할 하나만 보이고, 전체는 메뉴에 있습니다.
+- 차값, 월세, 이자, 감가는 2026년 자료에서 옮긴 추정입니다. 보험료, 연료 말고 드는 유지비, 자동차세는 아직 없습니다.
+
 ## 지켜야 할 것
 
 - 경험치와 돈을 줄 때는 저장 키를 직접 고치지 말고 `quests.addXp(xp, won)`이나 `addWon(w)`을 부릅니다. 경험치는 신에게, 돈은 지금 몸에게 갑니다.
@@ -108,6 +120,7 @@ The active ID in `seoulworld-rpg.body.v1` must agree with the citizen resume key
 | Settings, photos and achievements | God | Other fields of `seoulworld-rpg.phone.v1` |
 | Needs, mood, skills, traits, goals, diary and furnishings | Body | `seoulworld-rpg.life.v1` |
 | Wallet | Body | `won` in `seoulworld.quests.v1` |
+| Vehicles owned, lease, loans and the ten steps of Life in Seoul | Body | `seoulworld-rpg.own.v1` (`public/life/own.js`) |
 | Advance against the next paycheck, receipts and KST monthly totals | Body | `seoulworld-rpg.wage.v1`, `seoulworld-rpg.spend.v1`, `seoulworld-rpg.spend-month.v1` |
 | K-Pass rides and pending tickets | Body | `seoulworld-rpg.kpass.v1`, `seoulworld-rpg.lotto.v1` |
 | Contacts, family, messages, home and phone number | Body | `ct`, `fam`, `msgs`, `unread`, `home` and `num` in `seoulworld-rpg.phone.v1` |
@@ -120,6 +133,15 @@ Older monthly totals had no actor ID. On the first switch the outgoing body keep
 Keep both tables in sync with `SCOPE` in [body.js](../public/god/body.js). Award XP and money through `quests.addXp(xp, won)` or `addWon(w)` so each goes to the correct owner. Existing contacts and a home inherited from a citizen do not count towards achievements.
 
 Older web saves can have a combined monthly total with no reliable attribution. The active body keeps that value at the first switch. Later spending stays separate. Older PC saves without totals keep their original history. Recent receipts cannot reconstruct a complete month.
+
+### Your own character's household
+
+`public/life/own-rules.js` holds prices and rules, `own.js` the save and the screens. It applies to `me` and to citizens you name (`local:`). A citizen you inhabit keeps their own home and housing cost.
+
+- You start with one studio flat (deposit and first month paid) and one seven-year-old 125cc scooter. Older saves keep the sedan and the leased home, rent free, and also get the scooter.
+- Vehicles are bought new or used, in full or on a 36-month loan, with acquisition tax. They lose value with age. Service vehicles and aircraft are not for sale. The free garage stays in the menu as play.
+- Rent and loans are charged per game day (36 minutes of play for `me`). Missing money becomes arrears that block new purchases. Nothing is repossessed, a simplification.
+- Prices, rents, interest and depreciation are estimates from 2026 sources. Insurance, upkeep and vehicle tax are not modelled yet.
 
 ### Switching and recovery
 

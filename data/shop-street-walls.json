@@ -1,0 +1,8 @@
+{
+"note": "Walls that photographs show with shops on the street although the road test of scripts/bake-real-shops.mjs misses them. chunk/building: edge numbers of its outline.",
+"walls": {
+"0,-2/473": [2], "1,-2/21": [5], "1,-2/43": [1], "1,-2/103": [1], "1,-2/105": [1], "1,-2/169": [1], "1,-2/170": [1], "1,-2/171": [1],
+"1,-2/186": [3], "1,-2/196": [3], "1,-2/387": [0], "1,-2/611": [1], "1,-2/613": [2], "1,-2/617": [1], "1,-2/618": [1], "1,-2/648": [1]
+},
+"source": "Insadong-gil: Wikimedia Commons, Insadong-gil Mar 2025 01 to 15 and Insa-dong October 1 2020 (looked at 2026-12-26). The low houses 43, 387, 613, 617, 618, 648 and 21 are an estimate: the whole street has shops on the ground floor."
+}

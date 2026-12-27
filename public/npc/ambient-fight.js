@@ -73,7 +73,7 @@ export function createWalkerFights(S, { foe, hp, hurt, fell, scare, ok = () => t
   // ---- stepping in. e: the event of the fight, q: metres to it. Asked once per person and fight (ambient-events.js ask)
   function stepIn(i, e, q) {
     const { WALK, WAIT, STOP } = S.STATES, st = S.st[i], a = S.react.act[i], m = S.mate[i];
-    if (q > COMES || !rages(e, foe, police) || Math.abs(e.y - S.y[i]) > 3 || list.has(i) || S.falls.has(i) || S.fade[i] < 1 || S.hl[i] || S.dr[i] || a && a !== ACT.GLANCE) return false;
+    if (q > COMES || !rages(e, foe, police) || Math.abs(e.y - S.y[i]) > 3 || list.has(i) || S.falls.has(i) || S.fade[i] < 1 || S.hl[i] || S.dr[i] || a && a !== ACT.GLANCE && a !== ACT.WATCH) return false; // whoever watched the row steps in too
     if (st !== WALK && st !== WAIT && st !== STOP || !steps(S.seed[i], e.id, age(i)) || m >= 0 && age(m) < 13 || !roomFor(e)) return false;
     const b = take(i); b.ph = 'part'; b.e = e; b.wait = .8 + 1.2 * part(S.seed[i], 41); join(e, b, () => list.get(i) === b && b.ph === 'part'); return true;
   }

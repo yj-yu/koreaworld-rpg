@@ -35,10 +35,10 @@ for (const { file, hero, demY, meta, farShapes, treeClear, moreTrees = [], pads 
   if (treeClear) put(tc.circles, treeClear, c => c[3] === treeClear[3] || old && Math.abs(c[0] - old.lat) < 1e-5 && Math.abs(c[1] - old.lon) < 1e-5);
   for (const c of moreTrees) put(tc.circles, c, o => o[3] === c[3]);
   // Level ground: nodes of the 10 m grid [x, z, rise in decimetres], one row for a terrain tile (terracePads in public/app-ext/korea-stream.js).
-  for (const { level, nodes } of pads) {
+  for (const { level, nodes, needsDem = false } of pads) {
     for (const [tx, tz, cells] of tileCells(nodes, hero.id)) {
       const q = cells[0][0];
-      put(at.cfg.pads, [tx, tz, q, cells.map(([c, rise]) => [c - q, rise]), 0, [], [], level], p => p[0] === tx && p[1] === tz && p[2] === q && p[3].length > 0);
+      put(at.cfg.pads, [tx, tz, q, cells.map(([c, rise]) => [c - q, rise]), +needsDem, [], [], level], p => p[0] === tx && p[1] === tz && p[2] === q && p[3].length > 0);
     }
   }
   // lawn: outline in world metres where the data has paving or forest and the photographs show grass.

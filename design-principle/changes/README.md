@@ -38,4 +38,6 @@ Start screen Continue, the collapsed place card after possessing, and the Busan 
 
 **[걷기와 뛰기 / Walking and running](walk-motion/README.md)**
 
+**[서울살이, 사서 갖는 차와 집 / Life in Seoul, owned cars and homes](life-in-seoul/README.md)**
+
 [디자인 원칙](../ui-ux/README.md)　[Design principles](../ui-ux/README.en.md)

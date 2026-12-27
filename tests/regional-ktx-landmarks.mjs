@@ -48,7 +48,7 @@ async function checkRegional({ id, name, enName, gu, h, maxTris, maxBytes, parts
 
 const busan = await checkRegional({
   id: 'busan-station-ktx', name: '부산역 KTX 역사', enName: 'Busan Station KTX',
-  gu: '부산 동구', h: 28, parts: 10, maxTris: 2500, maxBytes: 35000
+  gu: '부산 동구', h: 28, parts: 15, maxTris: 2500, maxBytes: 35000
 });
 const rail = daejeon.meta;
 const registry = JSON.parse(readFileSync('data/asset-watermark-registry.json'));

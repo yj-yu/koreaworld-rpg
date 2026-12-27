@@ -128,7 +128,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
       road?.scooter(ag,b,dv);
       p.tip = p.tip || Math.sign(nx*b.fz - nz*b.fx) || 1;
     }
-    p.target = null;
+    p.target = null; p.late = 0;
     p.vx = b.vx; p.vz = b.vz; p.spin = b.spin;
     // Only severe impacts unload the suspension. Cap the vertical component.
     p.vy = Math.max(p.vy, lift(dv));
@@ -138,6 +138,13 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
     m[2] = Math.max(m[2], 1.6);
     sliding.add(ag);
     place(ag, 0, 0);
+  }
+
+  // A driver who looks away for `secs` and drives on at the same speed, then brakes as hard as the tyres hold (incidents.js). What stands ahead is hit for real.
+  function late(ag, secs) {
+    const m = ag.motion; if (ag.skid || !ag.active || !(m[1] > 1)) return false;
+    ag.skid = { x: m[4], z: m[6], tx: m[7], tz: m[8], height: 0, vy: 0, vx: m[7] * m[1], vz: m[8] * m[1], spin: 0, pitch: 0, bank: 0, target: null, late: secs, fault: true };
+    ag.condition ??= 100; sliding.add(ag); return true;
   }
 
   function move(ag, dt) {
@@ -193,7 +200,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
       }
       p.height = Math.max(0, p.height + (p.vy - 4.905 * dt) * dt);
       p.vy = p.height ? p.vy - 9.81 * dt : 0;
-      const drag = Math.max(0, 1 - (p.height ? .22 : 5.5) * dt / (speed || 1));
+      const drag = p.late > 0 ? 1 : Math.max(0, 1 - (p.height ? .22 : 5.5) * dt / (speed || 1)); p.late = Math.max(0, (p.late || 0) - dt);
       p.vx *= drag; p.vz *= drag; p.spin *= Math.exp(-(p.height ? .5 : 3) * dt);
     }
     m[7] = Math.sin(m[9]); m[8] = Math.cos(m[9]);
@@ -235,7 +242,9 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
         strike(other, b, j / b.mass, hit.nx, hit.nz);
         worn(ag); worn(other);
         const after = globalThis.__koopAfterCrash; // what the drivers do about it: after-crash.js
-        if (after) { after.hit(ag, hit.closing, false, b.x, b.z); after.hit(other, hit.closing, false, a.x, a.z); }
+        const pair = ag.skid.fault && hit.closing > 1 && !other.skid.fault; ag.skid.fault = false; // one looked away, the other stood there: they settle it between them
+        if (after) { after.hit(ag, hit.closing, false, b.x, b.z, pair ? { ag: other, mine: true } : null); after.hit(other, hit.closing, false, a.x, a.z, pair ? { ag, mine: false } : null); }
+        if (hit.closing > 2.5) { globalThis.__koopSfx?.impact?.('car', hit.closing, b.x, b.z); globalThis.__koopStreetEvents?.post('crash', b.x, b.z, { y: b.y, power: Math.min(1, hit.closing / 14), who: other }); }
       });
     }
     let spec = car && specs[car.id];
@@ -314,5 +323,6 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
     contacts = touching;
     touching = previous;
   }
-  return { update, forget, road, dents, dispose: () => { road?.dispose(); dents?.dispose(); if (globalThis.__koopStreetDents === dents) globalThis.__koopStreetDents = null; } };
+  const api = globalThis.__koopImpacts = { late };
+  return { update, forget, late, road, dents, dispose: () => { if (globalThis.__koopImpacts === api) globalThis.__koopImpacts = null; road?.dispose(); dents?.dispose(); if (globalThis.__koopStreetDents === dents) globalThis.__koopStreetDents = null; } };
 }

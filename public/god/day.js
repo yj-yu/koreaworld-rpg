@@ -140,7 +140,7 @@ const onAct = e => {
 function did(u, c) {
   css();
   const x = s0().st[u]; if (!S.hit(x, kday(), c)) return;
-  delete x.lp; pay(J.xp, J.won); god().sv();
+  delete x.lp; pay(J.xp, J.won); globalThis.__koopOwn?.count('help'); god().sv();
   const v = S.view(x, J), w = names(x.p), more = allDone(true);
   const k = x1 => top(x, v, w, { ok: 1, x: x1 }), gain = C.meta('', rew());
   const end = C.soft(fill(v.hook, w)) + (more ? C.meta('', more, 'done') : '');

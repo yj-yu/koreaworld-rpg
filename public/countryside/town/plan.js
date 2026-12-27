@@ -11,10 +11,10 @@ const SIDEWAYS = Math.PI / 2;
 export const seedOf = p => Math.round(p.x) * 31 + Math.round(p.z);
 
 /**
- * The day of a place as short words: what has to be built anew when it changes. now: { day, hour, weekday, wind }
+ * The day of a place as short words: what has to be built anew when it changes. now: { day, hour, weekday, holiday, wind }
  * Everything that layout() asks of the calendar is in here
  */
-export function stateOf(place, { day, hour, weekday, wind }) {
+export function stateOf(place, { day, hour, weekday, holiday, wind }) {
   const seed = seedOf(place);
   const draw = k => hash(seed, k, 21);
   switch (place.role) {
@@ -26,6 +26,7 @@ export function stateOf(place, { day, hour, weekday, wind }) {
       return { show, bed: bedding(day), arch: draw(3) < .4, words: show === 'lights' ? greeting(day) : '' };
     }
     case 'clinic': {
+      if (holiday) return { scooters: 0, bus: false }; // the health post is shut and its round falls out
       const bus = busHere(day, hour, weekday, seed);
       return { scooters: Math.min(bus ? 2 : 3, scooters(day, hour, weekday, seed)), bus };
     }

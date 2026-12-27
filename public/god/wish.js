@@ -473,7 +473,7 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
     auStop(); me.done = true;
     if (w.ask) G().wishTalk = null;
     if (G()?.wishAt === at) G().wishAt = null;
-    s.w[n.uuid] = day(); s.wn = (s.wn || 0) + 1; (s.wd ||= {})[day()] = (s.wd[day()] || 0) + 1;
+    s.w[n.uuid] = day(); s.wn = (s.wn || 0) + 1; globalThis.__koopOwn?.count('help'); (s.wd ||= {})[day()] = (s.wd[day()] || 0) + 1;
     for (const k of Object.keys(s.wd)) if (k !== day()) delete s.wd[k];
     const k = Object.keys(s.w); if (k.length > 300) delete s.w[k[0]];
     // 인연: 같은 사람의 소원을 다른 날 들어줄수록 깊어진다 (s.b[uuid] = [횟수, 마지막 날]). 피드에 그 뒤 이야기가 이어지고 보너스가 커진다

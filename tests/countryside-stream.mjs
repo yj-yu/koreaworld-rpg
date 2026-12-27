@@ -99,6 +99,10 @@ assert(share(q => time.anglers(at(5, 10, 23, SUN), q)) < share(q => time.anglers
 assert(time.campers(at(5, 8, 20, FRI), .5) && !time.campers(at(5, 8, 12, FRI), .5) && !time.campers(at(5, 10, 16, SUN), .5) && !time.campers(at(1, 10, 20, SAT), 0));
 assert(time.campers(at(8, 5, 12, WED), .2) && !time.campers(at(6, 10, 12, WED), .2));
 assert(time.bathers(at(8, 1, 14, SAT)) > time.bathers(at(8, 5, 14, WED)) && !time.bathers(at(8, 1, 20, SAT)) && !time.bathers(at(10, 1, 14, SAT)));
+// Hangul Day, Friday 9 October 2026, before a weekend: people come on Thursday evening and stay
+const on = (d, hour) => time.timeOf({ day: day(10, d), hour }, Date.UTC(2026, 9, d, hour - 9));
+assert(time.campers(on(8, 20), .5) && time.campers(on(9, 12), .5) && !time.campers(on(7, 20), .5) && !time.campers(on(12, 20), .5));
+assert.equal(share(q => time.anglers(on(9, 12), q)), share(q => time.anglers(at(10, 10, 12, SAT), q)));
 assert(time.turfRests(day(3, 1)) && time.turfRests(day(4, 30)) && !time.turfRests(day(5, 1)) && !time.turfRests(day(2, 28)));
 for (let d = 0; d < 365; d++) {
   const [a, b] = [time.reedState(d), time.reedState((d + 1) % 365)];

@@ -169,7 +169,12 @@ const draw = page => { page.onBeforeRender(null, scene, camera); return [...page
   lay(0, 3, -7, .75); page.sync(); draw(page.mesh);
   assert.ok(tables.every((t, i) => t.version > was[i]));
   assert.deepEqual([tables[0].image.data[3 * 16 + 14], tables[1].image.data[3 * 4], tables[1].image.data[0]], [-6, .25, .75], 'the second kind moved along with its colour');
+  tables.push(page.mesh._indirectTexture);
   page.dispose();
+  page.dispose();
+  if (ArrayBuffer.prototype.transfer) assert.ok(tables.every(t => !t.image.data.byteLength));
+  assert.equal(kinds[0].instanceMatrix.array.length, 3 * 16);
+  assert.equal(kinds[0].instanceColor.array.length, 3 * 3);
 }
 // One instance that moves (touch) lands in the page, and its neighbours are not written again; two in one frame both arrive.
 {

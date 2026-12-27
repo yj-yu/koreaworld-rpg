@@ -12,7 +12,7 @@ const jangchon=new URL('../../public/app-ext/north-jangchon.js',import.meta.url)
 const samjiyon=new URL('../../public/app-ext/north-samjiyon.js',import.meta.url).href;
 const seafront=new Set(['497,-937','497,-936','498,-936']);
 export function facade(atlas,tx,tz) {
-  if(tx===236 && tz===-940)return samjiyon;
+  if((tx===236 || tx===237) && tz===-940)return samjiyon;
   if(atlas.fronts.some(([x,z])=>x===tx && z===tz))return shops;
   if(tx===-201 && tz===-316)return jangchon;
   return seafront.has(tx+','+tz)?pohang:homes;

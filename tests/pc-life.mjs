@@ -6,7 +6,8 @@ import { SCOPE, STORE, swap, seedOf, cur } from '../public/god/body.js';
 import { logSpend, recentSpend, monthSpend, SPEND } from '../public/lib/spend-log.js';
 import { noteAdvance, paidIv } from '../public/npc/life-pay.js';
 import { kpassAdd, kpassRefund } from '../public/lib/kpass.js';
-import { PASS, TICKETS } from '../tools/pc/life-state.mjs';
+import { fresh } from '../public/life/own-rules.js';
+import { OWN, PASS, TICKETS } from '../tools/pc/life-state.mjs';
 import { ACTIVE, RESUME, QUEST, PHONE, sampleStorage, captureLife, stageLife, validateLife } from '../tools/pc/life-state.mjs';
 
 const journal = 'seoulsim.nim.key.citizen-memory';
@@ -51,6 +52,13 @@ assert.deepEqual(await stageLife(packed,v2.rows,v2.revision),packed.rows);
 await assert.rejects(stageLife(v2,source,packed.revision),/scope conflict/);
 assert.equal((await captureLife({[PASS]:source[PASS]})).version,3);
 assert.equal((await captureLife({[TICKETS]:source[TICKETS]})).version,3);
+// Owned vehicles, the lease and the ten steps follow the actor from version 4 on.
+const household = JSON.stringify(fresh());
+const v4 = await captureLife({ ...source, [OWN]:household });
+assert.equal(v4.version,4);
+assert.equal(v4.rows[OWN],household);
+assert.deepEqual(await validateLife(v4),v4);
+await assert.rejects(captureLife({ [OWN]:'{"v":1,"cars":[{"id":"ambulance"}]}' }),/cars or home/);
 // This fixture was packed before monthly spending followed the actor.
 // Its revision must stay usable when upgrading an existing local copy.
 const old = { format:'koop-life', version:1, world:world.id, rows:{ [QUEST]:'{"won":8000}' },

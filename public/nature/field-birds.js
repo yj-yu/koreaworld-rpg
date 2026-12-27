@@ -9,9 +9,8 @@ export const SEEN = 230;
 const PADDY = 11; // farmland of the land cover map
 const BACK_MS = 24e4; // a startled group stays away for four minutes
 
-export function createFieldBirds(env, scene) {
+export function createFieldBirds(env, scene, stats = { birds: 0, groups: 0, flying: 0 }) {
   const { THREE } = env;
-  const stats = { birds: 0, groups: 0, flying: 0 };
   const groups = new Map(); // "i,j" -> group with y, and since: when it was startled
   const ground = new Map(); // "i,j" -> height where a group can stand
   const fill = { value: new THREE.Color(0) };
@@ -140,6 +139,7 @@ export function createFieldBirds(env, scene) {
     if (groups.size) raf = requestAnimationFrame(frame);
   }
   function hide() {
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
     now = null;
     groups.clear();
     mesh?.removeFromParent();
@@ -164,7 +164,6 @@ export function createFieldBirds(env, scene) {
     },
     dispose() {
       dead = true;
-      cancelAnimationFrame(raf);
       hide();
       mesh?.geometry.dispose();
       mesh?.material.dispose();

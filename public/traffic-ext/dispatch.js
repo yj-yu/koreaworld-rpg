@@ -802,5 +802,6 @@ export function createDispatch(c) {
   join(import('./custody.js'));   // 체포된 플레이어를 경찰서로 (api.custody)
   join(import('./stranded.js'));  // 긴급차를 빼앗긴 대원들
   join(import('./called-taxi.js')); // 부른 택시 (api.taxi)
+  join(import('./incidents.js')); // 저절로 일어나는 사건: 접촉사고, 싸움, 날치기, 갑자기 쓰러지는 사람
   return api;
 }
