@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { FLUTTER, flutter } from '../public/props-ext/banner-boards.js';
-import { PUFFS, STEAM } from '../public/props-ext/winter-stalls.js';
 import { SWAY_U, SWAY_K } from '../src/tree-wind.js';
 
 const read = f => readFileSync(f, 'utf8');
@@ -63,23 +62,17 @@ assert.match(boards, /new THREE\.PlaneGeometry\(1, 1, 24, 2\)/, 'three ripples n
 // The street light (prop-wear.js streetLit) wraps the material afterwards and calls this patch first.
 assert.ok(boards.indexOf('s.vertexShader = flutter(s.vertexShader);') > 0 && boards.indexOf('s.vertexShader = flutter(s.vertexShader);') < boards.indexOf('streetLit(mat);'));
 
-// 3. Steam over the stalls: one batch, driven by the shared clock and wind, nothing written per frame.
-const [steamV, steamF] = STEAM, stalls = read('public/props-ext/winter-stalls.js');
-assert.equal(PUFFS, 5);
-assert.ok(steamV.includes('uniform float uSwayT,uNight;uniform vec2 uWind;attribute float aPuff;') && !/texture\w*\(/.test(steamV + steamF));
-assert.ok(steamV.includes('vA=smoothstep(0.,.15,ph)*pow(1.-ph,1.5);'), 'a ball starts and ends clear');
-assert.match(stalls, /uniforms: \{ uSwayT: sway\.uSwayT, uWind: sway\.uWind, uNight: night \}/);
-assert.match(stalls, /transparent: true, depthWrite: false,/);
-assert.match(stalls, /new steam\.instanceMatrix\.constructor\(puff, 1\)/, 'the module namespace has no InstancedBufferAttribute');
-assert.ok(!/steam[^\n]*onBeforeRender|setInterval\([^)]*steam/.test(stalls));
-// The snack stalls come first in the instance list and the pojangmacha tents follow: steam only over the stalls.
-assert.match(stalls, /if \(steam\) for \(let j = 0; j < PUFFS; j\+\+\) steam\.setMatrixAt\(n \* PUFFS \+ j, o3\.matrix\);/);
-assert.match(stalls, /\n    hot = n; \/\/ the tents follow in the same list\n/);
-assert.match(stalls, /steam\.count = hot \* PUFFS;/);
-assert.ok(stalls.indexOf('hot = n;') < stalls.indexOf('pochaSpots(st, nP)'), 'counted before the tents are added');
-const phases = Array.from({ length: PUFFS }, (_, j) => (j < 3 ? 0 : 1) + (j < 3 ? j / 3 : (j - 3) / 2 + .08) * .999);
-assert.deepEqual(phases.map(p => p < .9995), [true, true, true, false, false], 'three over the pot, two over the plate');
-assert.equal(new Set(phases.map(p => (p % 1).toFixed(2))).size, PUFFS, 'no two balls rise together');
+// 3. Steam over the stalls: part of the one clear mesh, driven by the shared clock and wind, nothing written per frame.
+const field = read('public/props-ext/stall-field.js'), clear = field.slice(field.indexOf('const CLEAR'), field.indexOf('export function createStallField'));
+assert.ok(clear.includes('uniform float uSwayT;uniform vec2 uWind;') && !/texture\w*\(/.test(clear));
+assert.ok(clear.includes('smoothstep(0.,.16,ph)*pow(1.-ph,1.6)'), 'a puff starts and ends clear');
+assert.match(field, /uSwayT: sway\?\.uSwayT/); assert.match(field, /transparent: true, depthWrite: false/);
+{ // snacks steam, goods, closed booths and far versions do not
+  const { buildStall, design, LOOK } = await import('../public/props-ext/stall-models.js');
+  const puffs = (o, l) => { const c = buildStall(o, l).clear, at = new Set(); for (let i = 0; i < c.n; i++) if (c.C[i * 4 + 3] >> 4 === LOOK.steam) at.add(c.U[i * 2]); return at.size; };
+  assert.ok(puffs(design('tteok', 3), 1) >= 4, 'no two puffs of a stall rise together'); assert.equal(puffs(design('tteok', 3), 2), 0);
+  assert.equal(puffs(design('socks', 3), 1), 0); assert.equal(puffs(design('rice', 3, { form: 'wide', shut: 1 }), 1), 0);
+}
 
 // 4. A low, fast pass startles the walkers beside it: the half step and the look of the personal space rule.
 const npc = read('public/npc/npc.js');
@@ -93,4 +86,4 @@ assert.match(read('public/app-ext/flight-feel.js'), /if \(hv > 25 && f\.h < 40 &
 assert.match(read('public/npc/street-reacts.js'), /case 'glance': if \(R\.t > R\.wait \+ R\.dur\) finish\(a\); return null;/);
 assert.ok(npc.indexOf('const re = kr || rw || a.ab ? null : reacts.step(a, dt, g, tx, tz);') < npc.indexOf('else if (a.spT > simT && !a.sit) {'));
 
-console.log(`[PASS] street motion: banners up to ${deepest.toFixed(2)} m, ${PUFFS} steam balls a snack stall and none for a tent, startle step`);
+console.log(`[PASS] street motion: banners up to ${deepest.toFixed(2)} m, steam over hot food only, startle step`);

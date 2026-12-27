@@ -11,7 +11,7 @@ import { nextStops, aheadStop, stopName } from '../journey/bus-ride-core.js';
 import { isRestDay } from '../lib/kr-holidays.js';
 const { PI, sin, cos, min, max, abs, hypot, floor, round, atan2 } = Math;
 
-export const EYE = 1.6, SEATED_EYE = 1.18, WALK = 1.35, RUN = 2.4, SEAT_TOP = 0.46;
+export const EYE = 1.6, SEATED_EYE = 1.18, WALK = 1.35, RUN = 2.4, SEAT_TOP = 0.46, CALM = 40;
 const rnd = n => { const v = sin(n * 127.1 + 11.7) * 43758.5453; return v - floor(v); };
 /** Share of the seats taken at an hour (estimate: full at both rush hours, quiet late and at dawn).
  *  Weekends and public holidays have no commute: a quiet morning and the most riders in mid afternoon, the shape of RUSH_SHARE_WE in regional.js. */
@@ -67,11 +67,11 @@ export function createCompany(seed, fill, K = CITY) {
     elder.q = getOn(.5 + 1.1 * at, null, { ...elder.who, elder: true }); return true;
   }
   /** doors 0 shut .. 1 open, me: {x, z} of the player or null */
-  function step(dt, doors, me) {
+  function step(dt, doors, me, halted = false) {
     if (doors > .6 && !open) { // the doors have opened: some get off at the back, others get on in front
       open = true; let k = 0; const full = !!held && !!elder && !elder.q && crowdIn(); // then nobody leaves one of those seats at this stop
       for (const q of list) if (!q.driver && !q.leaving && !q.coming && !(q.elder && !q.seat && held) && !(full && q.seat && good(q.seat)) && (q.scared || roll() < .2)) getOff(q, .3 + 1.1 * k++);
-      if (full) return;
+      if (full || halted) return; // nobody boards a bus whose driver has been hit
       const room = round(fill * SEATS.length * (.8 + .4 * roll())) - (list.length - 1 - k); const late = DOORS.length < 2 ? 1.4 * k + (k ? 2.5 : 0) : 0; /* one door: those who leave go first */ for (let i = 0; i < min(5, max(room, roll() < fill ? 1 : 0)); i++) getOn(.6 + 1.2 * i + late);
     } else if (doors < .3 && open) { open = false; for (let i = list.length; i--;) if (list[i].hidden) { const q = list[i]; if (q.seat) taken.delete(q.seat.i); if (q === elder?.q) elder.q = null; list.splice(i, 1); } }
     for (let i = list.length; i--;) {
@@ -173,6 +173,7 @@ function createRide(G, toast, traffic, trip) {
   const doorAt = (x, z) => K.doorAt(x, z, me), elsewhere = s => (s.deck | 0) !== (me.deck | 0) || crew.taken(s); // only seats on the floor the player stands on
   const { THREE, st, scene, camera, keys } = G, D = document, M = new THREE.Matrix4(), V = new THREE.Vector3(), U = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), L = new THREE.Matrix4();
   const seoul = new Date(Date.now() + 324e5), no = traffic.riding?.showNo || (coach ? traffic.riding?.showName || '' : ''), hour = () => G.hour ?? G.clockH?.() ?? seoul.getUTCHours();
+  let shaken = 0; // s that the bus still stands after somebody has hit its driver
   const joint = traffic.boarding?.shared?.(bus);                             // with others of the channel: the same passengers for everybody (traffic-ext/shared-bus.js)
   const crew = createCompany(joint ? parseInt(joint.tag, 36) % 99991 : trip.spawn * 31 + bus.slot * 7 + (bus.kind === 'greenBus' ? 3 : 0), min(form ? CROWD / SEATS.length : 1, (coach ? shareCoach : share)(hour(), isRestDay())), K), me = { ...K.start, ...(coach || form ? null : trip.start || (trip.x != null ? { x: trip.x, z: trip.z } : null)) };
   let seated = null, outside = false, over = false, sent = false, yaw = NaN, doors = 0, swing = 0, aim = null, signT = 0, shown = '', bar = '', given = null, guests = null, talk = null, satT = 0, asked = false;
@@ -292,10 +293,17 @@ function createRide(G, toast, traffic, trip) {
     const n0 = G.npc, N = typeof n0 === 'function' ? n0() : n0, g = N?.busSeat;
     // "자리 양보하기" on the ride card: the passenger takes the seat the player was on
     if (g?.guided && g !== given) { given = g; const s = seated; if (s) { rise(); if (!crew.taken(s)) crew.give(s, { id: g.id, uid: g.id, age: 74 }); if (!talk) import('../god/moments.js').then(m => m.record('seat', 0)).catch(() => {}); } }
-    crew.step(dt, doors, inside && !seated ? me : null); people(N, inside); meet(dt, N, inside);
+    alarm(dt); crew.step(dt, doors, inside && !seated ? me : null, trip.halt); people(N, inside); meet(dt, N, inside);
     aim = inside && !seated ? aimSeat(eye, look, elsewhere) : null; point(aim);
     if ((signT -= dt) < 0) { signT = .5; led(); buttons(); const lit = litAt(G.env?.tod); body.userData.lit.value = lit; glow(lit); }
     if (seated || aim) buttons(); else if (bar.endsWith('true')) buttons();
+  }
+  // The driver is hit (../npc/room-reacts.js holds them): they brake at once with the hazard lights on, open the doors where the bus has come to a
+  // stop, and everybody would rather get off. CALM seconds after the last blow they drive on; if they lie on the floor the bus stays.
+  function alarm(dt) {
+    const m = bus.motion, d = crew.list.find(q => q.driver); if (d?.held) shaken = CALM; else if (shaken > 0) shaken -= dt; const halt = shaken > 0;
+    if (halt) { for (const q of crew.list) if (!q.driver) q.scared = true; if (abs(m[1]) < .3) { m[2] = m[2] > 0 ? max(m[2], 2.5) : bus._dw = 4; m[3] = max(m[3], 6); } }
+    trip.halt = halt; // src/traffic/index.js brakes
   }
   function people(N, inside) {
     if (!N) return; if (N.guests?.length && N.guests !== guests) return; // somebody else's visitors are on stage

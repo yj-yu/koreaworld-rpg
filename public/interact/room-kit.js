@@ -167,6 +167,15 @@ export function createKit(THREE, o) {
       for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = first + j * (nu + 1) + i, b = a + 1, d = a + nu + 1, q = d + 1; s > 0 ? g.i.push(a, b, q, a, q, d) : g.i.push(a, q, b, a, d, q); }
     }
   }
+  // A ready-made shape: { p, n, u, i } positions, slopes, places on its picture (v downwards) and corners. size: one number or one for each axis.
+  function mesh(m, x, y, z, { ry = 0, size = 1, col = '#ffffff', tag = '', cell } = {}) {
+    const [name, surf] = look(tag), g = G(name), c = lin(col), art = cell || SURF[surf], cs = cos(ry), sn = sin(ry), [sx, sy, sz] = Array.isArray(size) ? size : [size, size, size], first = g.p.length / 3;
+    for (let k = 0, v = 0; k < m.p.length; k += 3, v += 2) {
+      const vx = m.p[k] * sx, vz = m.p[k + 2] * sz; let a = m.n[k] / sx, b = m.n[k + 1] / sy, d = m.n[k + 2] / sz; const l = hypot(a, b, d) || 1; a /= l; b /= l; d /= l;
+      g.p.push(x + vx * cs + vz * sn, y + m.p[k + 1] * sy, z - vx * sn + vz * cs); g.n.push(a * cs + d * sn, b, -a * sn + d * cs); g.u.push(...inCell(art, m.u[v], 1 - m.u[v + 1])); g.c.push(...c);
+    }
+    for (const k of m.i) g.i.push(first + k);
+  }
   // A flat picture: poster, label, screen. yaw 0 faces the door. lit: shines by itself (screens, light boxes).
   function print(x, y, z, w, h, yaw, cell, { col = '#ffffff', tag = '', lit = false, rx = 0 } = {}) {
     const g = G(lit ? 'print' : look(tag)[0]), c = lin(col), first = g.p.length / 3, cs = cos(yaw), sn = sin(yaw), cy = cos(rx), sy = sin(rx);
@@ -340,6 +349,6 @@ export function createKit(THREE, o) {
   }
   // How high the things on each blocked patch of floor stand, for the camera: written as its fifth number.
   function tops(solid) { for (const s of solid) { let top = s[4] || 0; for (let k = 0; k < occ.length; k += 6) { const x = (occ[k] + occ[k + 3]) / 2, z = (occ[k + 2] + occ[k + 5]) / 2; if (occ[k + 1] < 1.9 && x > s[0] - .1 && x < s[2] + .1 && z > s[1] - .1 && z < s[3] + .1) top = max(top, occ[k + 4]); } s[4] = round(top * 100) / 100; } return solid; }
-  return { tops, box, lathe, cyl, tube, sheet: sheetOf, print, wheel, glow, glass, wall, front, shadow, rnd, finish, W, D, H, low, mirror: R && { axis: R.axis, at: R.at, holes: R.holes } };
+  return { tops, box, lathe, cyl, tube, sheet: sheetOf, mesh, print, wheel, glow, glass, wall, front, shadow, rnd, finish, W, D, H, low, mirror: R && { axis: R.axis, at: R.at, holes: R.holes } };
 }
 const GAIN = 2.9, LIGHT = 1.7;   // LIGHT: people stand in stronger lamps than the baked room, whose own colours are taken back by as much

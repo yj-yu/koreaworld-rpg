@@ -776,9 +776,24 @@ export async function createCityInteract(g) {
     const t = inside && !active && kind === inside.c.sk && live(), r = inside;
     if (t) { // over the counter: the rest goes on without the panel
       if (t.busy) return true; if (t.pending) { g.toast(globalThis.__i18n?.tr?.(T.waitMeal) ?? T.waitMeal); return true; }
-      const paid = extra => pay(n + (extra || 0), fmt(T.paid, { i: icon, name, n: (n + (extra || 0)).toLocaleString() }), null, [kind, [name], label], ticket), goods = J.shelf[r.room.kind] || r.room.kind === 'bakery';
-      if (r.room.kind === 'cafe') t.cafe({ name, price: n, dessert: /케이크|빙수/.test(name), confirm: paid, taken: () => { ticket?.('served'); drank(name); effect(fx || 'eat', icon, name); } });
-      else t.sale({ items: goods ? [[name, n]] : [], sum: n, fetch: true, bagless: true, confirm: paid }).then(ok => { if (ok) { checkDone(name); drank(name); if (fx) later(fx, icon, undefined, at, ticket); } });
+      const paid = (extra, valid, record = ticket) => pay(n + (extra || 0), fmt(T.paid, { i: icon, name, n: (n + (extra || 0)).toLocaleString() }), valid, [kind, [name], label], record), goods = J.shelf[r.room.kind] || r.room.kind === 'bakery';
+      if (r.room.kind === 'cafe') {
+        // 계산대에서는 아직 자리가 없다. 실제 결제한 그 잔이 탁자에 놓여야 기존 자리 장부에 남는다.
+        const owner = g.npc?.()?.life, id = owner?.n?.uuid, world = window.__game?.manifest?.worldId;
+        const same = () => owner === g.npc?.()?.life && id === owner?.n?.uuid && world === window.__game?.manifest?.worldId;
+        let charged = false;
+        t.cafe({ name, price: n, dessert: /케이크|빙수/.test(name),
+          confirm: () => paid(0, () => inside === r && same(), () => { charged = true; }),
+          taken() { if (!same()) { charged = false; return; } drank(name); effect(fx || 'eat', icon, name); },
+          seated() {
+            if (!charged) return;
+            charged = false;
+            if (inside !== r || !same()) return;
+            const stamp = r.people?.ticket?.(name);
+            stamp?.('paid'); stamp?.('served');
+          }
+        });
+      } else t.sale({ items: goods ? [[name, n]] : [], sum: n, fetch: true, bagless: true, confirm: paid }).then(ok => { if (ok) { checkDone(name); drank(name); if (fx) later(fx, icon, undefined, at, ticket); } });
       return true;
     }
     const ok = await pay(n, fmt(T.paid, { i: icon, name, n: n.toLocaleString() }), active && (() => card === panel.firstChild && active.check()), [kind, [name], label], ticket, active?.short);
@@ -1528,7 +1543,7 @@ export async function createCityInteract(g) {
     } else if (c && !warmKinds.has(J.rooms[c.sk])) {
       const kind = J.rooms[c.sk]; warmKinds.add(kind); warmed = 1;
       idle(async () => {
-        try { const mod = await roomMod; if (!inside && !entering) mod?.buildInterior(g.THREE, kind, c.name, J.menu[kind], c.sk, { shop: c, hour: hourNow(), real: true }).dispose(); } catch {}
+        try { const mod = await roomMod; await mod?.ready?.(kind); if (!inside && !entering) mod?.buildInterior(g.THREE, kind, c.name, J.menu[kind], c.sk, { shop: c, hour: hourNow(), real: true }).dispose(); } catch {}
         warmed = 2;
       });
     }
@@ -1567,6 +1582,7 @@ export async function createCityInteract(g) {
     st.seat = control; prompt.style.display = 'none'; lastPh = null;
     const walked = door.approach(at);
     const [mod, spm] = await Promise.all([roomMod ||= import(new URL('interact/interiors.js', D.baseURI).href + retry), real ? loadPeople() : null, indoor()]);
+    await Promise.race([mod.ready?.(J.rooms[c.sk]), new Promise(f => setTimeout(f, 2500))]);   // chairs and breads from a file; the room does without them
     // A body swap, boarded bus or teleport can precede the first lazy import.
     const gone = () => entering !== mine || mine.cancel || st.mode !== 'walk' || st.home?.active || g.traffic?.()?.riding ||
       hypot(st.pos.x - mine.x, st.pos.z - mine.z) > 7; // entering !== mine: called off on the waiting screen

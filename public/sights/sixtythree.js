@@ -338,7 +338,7 @@ export function create(ctx) {
     }
     here(); if (!phase) return false; g.velVec?.set(phase === 'roof' ? vx : 0, 0, phase === 'roof' ? vz : 0); st.vy = 0; st.onGround = true; const who = g.getPerson?.(); if (who) { who.position.copy(st.pos); if (inside() || game || rest) { who.visible = false; st.yaw = st.camYaw + PI; } who.rotation.set(0, st.yaw, 0); if (phase === 'roof') st.onWalk?.(who, !!(vx || vz)); } return true;
   }
-  control.focusY = 1.55;
+  control.focusY = 1.55; control.walks = () => /hall|roof/.test(phase) && !busy && !rest && !game; // on their own feet: npc/room-reacts.js
   function tick(dt) {
     if (!phase) return; if (st.seat !== control || st.mode !== 'walk') return end(false); if (st.home !== home) st.home = home;
     if ((slow -= dt) < 0) { slow = .5; light(); if (inside() && !shell.length) skin(true); const h = ctx.hour; if (h >= SHUT && told !== 1 && (phase === 'hall' || phase === 'roof')) { told = 1; ctx.say('문 닫을 시간이에요. 천천히 내려가 주세요.'); } else if (h < SHUT) told = 0; }

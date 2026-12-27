@@ -1,0 +1,19 @@
+{
+  "id": "jeonju-jbnu-humanities-hall",
+  "kind": "landmark",
+  "name": "Former College of Liberal Arts and Sciences, Jeonbuk National University (전북대학교 구 문리과대학)",
+  "files": [
+    "models/heroes/jeonju-jbnu-humanities-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.126709,
+    35.846201
+  ],
+  "notes": "Modernist teaching building whose porch over the middle entrance, vertical and horizontal lines of the front and bold division into blocks the record singles out, a simplified Gothic given a modern form; surveyed area 1,273 m2. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0007660000000-35; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the number of windows, the whole rear and the ends (not photographed), colours of the roof sheets, and the year. The lettering on the screen wall and the window air conditioners are left out."
+}

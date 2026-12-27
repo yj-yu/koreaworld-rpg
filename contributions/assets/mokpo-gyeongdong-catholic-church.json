@@ -1,0 +1,19 @@
+{
+  "id": "mokpo-gyeongdong-catholic-church",
+  "kind": "landmark",
+  "name": "Mokpo Gyeongdong Catholic Church (목포 경동성당)",
+  "files": [
+    "models/heroes/mokpo-gyeongdong-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.380877,
+    34.785204
+  ],
+  "notes": "Registered heritage no. 764 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0007640000000/36): stone church built in 1954 with the support of the Columban mission for the islands of Sinan, the oldest Catholic church building left in Mokpo, 481 m2. The gable front with its buttresses, pointed window, ribbed band and three doors, the bell cote, the two rows of windows between piers and the green roof follow the official photographs. Estimated: length, width and heading come from the mapped outline of 40.4 x 11.5 m; which end is the front follows from the forecourt and the neighbours in the aerial photograph. Heights, the rear gable, the right side (a copy of the left) and the number of windows are read by eye. The figures in the glass are plain pale fields."
+}

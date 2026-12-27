@@ -130,6 +130,8 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   (전국주차장정보표준데이터, data.go.kr 15012896, data of 2026-11-20), KOGL Type 1 (공공누리 제1유형), read from the per-province files of
   `iseohyun/transit` at commit `7e18f771` (`scripts/fetch-parking-standard.mjs`). Place, name, bay count, hours and tariff are the
   source values. Stall positions inside a lot and how full it is are estimated.
+- Some chairs and baked goods inside shops (`public/zones/interior-goods.glb`, `public/textures/interior-goods.webp`): NVIDIA SimReady assets (CC-BY-4.0),
+  simplified by KO-OP, listed in docs/ASSETS.md
 - Citizen persona attributes (`public/data/npc/`): NVIDIA Nemotron-Personas-Korea (CC-BY-4.0)
 - Original procedural 3D models made for KO-OP (`public/models/`, `public/models/heroes/`,
   `public/models/arch/`, `public/zones/*.glb`, excluding third-party CC0 items such as

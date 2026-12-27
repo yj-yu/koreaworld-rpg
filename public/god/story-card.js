@@ -80,6 +80,8 @@ ${B}{width:min(312px,100vw - 24px)}
 ${B} .t{font-size:15px!important;margin:10px 0 0!important}${B} .sc-s{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}${B}.sd-open .sc-s{display:block}
 ${B} button{padding:8px 12px!important;font-size:14px!important;border-radius:10px!important}${B} button.sc-x{width:44px;height:44px;margin:-8px -10px -8px 0;padding:0!important}
 ${B} .c{gap:6px!important;margin-top:10px!important}${B} .c button{min-height:44px}${B} .c button.s{font-size:13px!important}
+body.mb-port ${P}.ask:has(.c > button.s:nth-child(4)){width:min(370px,100vw - 24px)}
+body.mb-port ${P}.ask .c:has(> button.s:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr));overflow-wrap:anywhere}
 @supports(top:anchor(bottom)){body.mb-touch.mb-port:has(#god-wish.min) ${P}{top:max(var(--vg-top),calc(anchor(--vg-chip bottom,0px) + 8px))}}
 @media(min-width:780px){${W}{padding:12px 14px 8px;width:min(330px,100vw - 420px)!important;right:calc(190px + var(--mb-r,0px));top:calc(var(--edge-y,8px) + 52px)!important;max-height:calc(100dvh - 196px - var(--mb-t,0px) - var(--mb-b,0px))!important}
 ${W}[role=dialog]{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:repeat(5,max-content) 1fr max-content;column-gap:14px;width:min(500px,var(--city-room,100vw) - 408px)!important}

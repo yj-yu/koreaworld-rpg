@@ -7,12 +7,12 @@ import {Raycaster,Scene,Vector3} from 'three';
 import {inspectGlb} from '../../public/contribute/asset-checks.mjs';
 import {ChunkCollider} from '../../src/streamer.js';
 import '../../scripts/lib/world-static.mjs';
-import {heroLandmarkExclusion,overlapsHeroLandmark} from '../../src/districts.js';
+import {heroLandmarkExclusion,heroLandmarkHitsBuilding,overlapsHeroLandmark} from '../../src/districts.js';
 import {createKoreaTiles} from '../../scripts/lib/korea-tiles.mjs';
 import {localLandmarkFiles} from './landmark-meshes.mjs';
 
 // Exercise the same GLB, tile data, yaw and collision code the game loads.
-export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance=clearance,check,entry=[0,0],fallback=dem+14.44}){
+export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance=clearance,clearWalk=[],check,entry=[0,0],fallback=dem+14.44}){
   const read=file=>JSON.parse(readFileSync('public/'+file+'.json'));
   const world=read('data/world-static'),catalog=read('data/landmarks-meta');
   const {origin}=read('chunks/manifest'),K=createKoreaTiles('.');
@@ -43,20 +43,46 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
     else kept.push(P);
   }
   assert.deepEqual(replaced.sort((a,b)=>a-b),hidden);
-  function checkSpace(shapes,gap){
-    for(const {pts} of shapes)for(let i=0;i<pts.length;i++){
-      const [u,v]=pts[i],[a,c]=pts[(i+1)%pts.length];
-      const steps=Math.ceil(Math.hypot(u-a,v-c));
-      assert.ok(steps&&Math.hypot(u,v)<m.r);
-      for(let j=0;j<steps;j++){
-        const p=worldPoint(u+(a-u)*j/steps,v+(c-v)*j/steps);
-        for(const r of roads)assert.ok(K.segP(p.x,p.z,...r)[0]-r[4]>gap,'road encroachment');
-        for(const P of kept)assert.ok(!K.pip(p.x,p.z,P),'overlap with a retained building');
+  // For separated segments the closest pair includes at least one
+  // endpoint. Test both directions, plus proper crossings in the interior.
+  const side=(a,b,c,d,u,v)=>Math.sign((c-a)*(v-b)-(d-b)*(u-a));
+  function checkSpace(shapes,gap,point){
+    let nearest=Infinity;
+    for(const {pts} of shapes){
+      assert.ok(pts.length>=3);
+      const poly=pts.flatMap(([u,v])=>{
+        assert.ok(Math.hypot(u,v)<m.r);
+        const p=point(u,v);
+        return [p.x,p.z];
+      });
+      for(const P of kept)assert.ok(!heroLandmarkHitsBuilding({poly},P,P[0],P[1]),'overlap with retained building');
+      for(const [a,b,c,d,width] of roads){
+        assert.ok(!K.pip(a,b,poly),'road inside footprint');
+        for(let i=0,j=poly.length-2;i<poly.length;j=i,i+=2){
+          const u=poly[j],v=poly[j+1],s=poly[i],t=poly[i+1];
+          assert.ok(u!==s||v!==t,'zero length edge');
+          if(side(a,b,c,d,u,v)*side(a,b,c,d,s,t)<0&&side(u,v,s,t,a,b)*side(u,v,s,t,c,d)<0)
+            assert.fail('road crosses footprint');
+          const dist=Math.min(K.segP(u,v,a,b,c,d)[0],K.segP(a,b,u,v,s,t)[0],K.segP(c,d,u,v,s,t)[0]);
+          nearest=Math.min(nearest,dist-width);
+        }
       }
     }
+    assert.ok(nearest>gap,'road clearance '+nearest+' m, expected over '+gap+' m');
   }
-  checkSpace(m.coll,clearance);
-  checkSpace(m.plat??[],pathClearance);
+  // Collision polygons follow the model yaw. platformAt reads offsets in
+  // the world axes, so rotating those vertices here would test a different path.
+  checkSpace(m.coll,clearance,worldPoint);
+  checkSpace(m.plat??[],pathClearance,(dx,dz)=>({x:x+dx,z:z+dz}));
+  if(clearWalk.length){
+    const circles=read('data/landmark-tree-clear').circles.filter(a=>a[3]==='지방 랜드마크 '+site.name);
+    assert.equal(circles.length,1);
+    const [[lat,lon,r]]=circles;
+    for(const [u,v] of clearWalk){
+      const p=worldPoint(u,v);
+      assert.ok(Math.hypot(p.x-X(lon),p.z-Z(lat))+2<r,'tree clearance at '+[u,v]);
+    }
+  }
   const file=readFileSync('public/'+m.glb),stats=inspectGlb(file);
   assert.equal(stats.drawCalls,2);
   assert.ok(stats.tris<20000&&file.length<2000000);
@@ -86,10 +112,11 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
     const e=manager.get(id);
     const wall=(u,v,y,expected)=>assert.equal(Boolean(coll.push(worldPoint(u,v),.3,e.y+y)),expected,
       'wall at '+[u,v,y].join(','));
-    const floor=(u,v,y)=>{
+    const floor=(u,v,y,previous=0)=>{
       const p=worldPoint(u,v);
-      const level=manager.platformAt(p.x,p.z,e.y,2.8);
+      const level=manager.platformAt(p.x,p.z,e.y+previous,2.8);
       assert.ok(Math.abs(level-e.y-y)<.012,'floor at '+[u,v,y].join(','));
+      return level-e.y;
     };
     const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
     const roof=(u,v,y,tolerance=.1)=>{

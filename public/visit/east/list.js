@@ -13,7 +13,10 @@ export const EAST = [
   ['moonbridge', 36.57657, 128.761, 640, () => import('./moonbridge/index.js')],        // Andong: light on Woryeonggyo, moon boats, fountain
   ['danoje', 37.74854, 128.89612, 380, () => import('./danoje/index.js')],              // Gangneung: Dano by the lunar calendar
   ['dive', 37.193484, 127.743667, 6000, () => import('./dive/index.js')],               // Chungju Angseong: a tandem skydive from the drop zone's aircraft
+  ['zip', 37.36213, 128.63561, 2600, () => import('./zip/index.js')],                  // Jeongseon Byeongbangchi: the zip wire down to the Donggang
+  ['surf', 37.9754, 128.7602, 900, () => import('./surf/index.js')],                   // Yangyang Jukdo beach: rent a board, paddle out, catch a wave
   ['para', 36.9674, 128.3838, 5200, () => import('./para/index.js')],                   // Danyang Yangbangsan: a tandem paraglider from the summit to the river
+  ['para-okmasan', 36.318, 126.635, 5200, () => import('./para/index.js').then(m => m.site('okmasan'))],  // Boryeong Okmasan: the same flight from the summit to the west foot
   ['ski', 37.6274, 128.6771, 4800, () => import('./ski/index.js')],                    // Pyeongchang Yongpyong: skis or a board, lifts, the mapped runs
   // the same module at the other ski resorts, some of them outside these two regions (middle and reach: scripts/ski/resort.py)
   ...[['phoenix', 37.57905, 128.3159, 1700], ['vivaldi', 37.64156, 127.68597, 1400], ['high1', 37.19111, 128.82958, 2900], ['edenvalley', 35.42404, 128.98491, 1300], ['konjiam', 37.33403, 127.28646, 1500],

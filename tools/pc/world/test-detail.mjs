@@ -223,3 +223,4 @@ for (const name of ['shared','mini','full','ultra']) {
     console.log('[PASS] Speaker, listener, shared laughter, passing and body switch',name);
   } finally { delete globalThis.__koopDetail; }
 }
+await import('./test-conversations.mjs');

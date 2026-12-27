@@ -243,6 +243,7 @@ export const zoneCap = c => c.zn === 'residential' ? AMB.cap.residential : c.c >
 // (capped by time, capN) are all spent inside 130 m; at the boundary they are handed over both ways with the same look.
 // Ground under a walker: the pavement surface, except on a walkway below street level (chain.low, stream-walks.js), where a street
 // pavement can overhang the channel and the terrain itself is the walkway (E.groundLow).
+const GROUND_T = .5; // seconds between two looks at the ground of somebody walking
 const gAt = (E, c, x, z) => c && c.low && E.groundLow ? E.groundLow(x, z) : E.ground(x, z);
 export function createAmbientSim(N, rand = Math.random, TN = 0) {
   const ch = new Array(N).fill(null), pv = new Array(N).fill(null), path = new Array(N).fill(null), nx = new Array(N).fill(null), plan = new Array(N).fill(null), px = new Array(N).fill(null);
@@ -730,7 +731,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
         for (let ax = -1; ax <= 1; ax++) for (let az = -1; az <= 1; az++) {
           for (let q = heads[cellKey(gx + ax, gz + az)]; q >= 0; q = nextOther[q]) {
             const ox = oth[q * 2] - x[i], oz = oth[q * 2 + 1] - z[i], ah = ox * fx + oz * fz, lt = -ox * fz + oz * fx;
-            if (ah > -.3 && ah < 2.2 && abs(lt) < .7 && ah < gap) { gap = max(0, ah); lead = -1; blocked = true; blockLat = lt; }
+            if (ah > -.3 && ah < 2.2 && abs(lt) < .7 && ah < gap) { gap = max(0, ah); lead = -1; blocked = true; blockLat = ox * nxW[i] + oz * nzW[i]; }
           }
         }
       }
@@ -742,9 +743,14 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       if (blocked) {
         // slow, never a full stop: sliding around a standing person is what people do
         vc = min(vc, gap < .3 ? .2 : max(.4, (gap - .5) / .8));
-        // step to the side with more room, remembered 1.2 s so nobody wobbles
-        if (sdT[i] <= 0) { sd[i] = blockLat >= 0 ? -1 : 1; sdT[i] = 1.2; stats.dodged++; }
-        latT[i] = clampLat(c, lat[i] + sd[i] * di * .55);
+        // step to the nearer side with room for a body beside them, remembered 1.2 s so nobody wobbles. By the nearer side alone,
+        // whoever kept to the edge was pressed against it and walked through the person.
+        const at0 = lat[i] + blockLat;
+        if (sdT[i] <= 0) {
+          const near1 = blockLat * di >= 0 ? -1 : 1, free1 = q => abs(clampLat(c, at0 + q * di * .6) - at0);
+          sd[i] = free1(near1) >= .45 || free1(near1) >= free1(-near1) ? near1 : -near1; sdT[i] = 1.2; stats.dodged++;
+        }
+        latT[i] = clampLat(c, at0 + sd[i] * di * .6);
       } else if (lead >= 0) {
         vc = min(vc, max(0, (gap - .7 * uk) / .8));
         if (vc < .5 && !run && !gait[i] && v[i] < .1) vc = 0; // who stands behind somebody waits until there is room for a real step, no creeping up by centimetres
@@ -777,11 +783,15 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       let pl = 0;
       for (let ax = -1; ax <= 1; ax++) for (let az = -1; az <= 1; az++) {
         for (let j = SH[shk(gx + ax, gz + az)]; j >= 0; j = SN[j]) {
-          if (j === i || mate[i] === j && mate[j] === i || g3[i] === j || g3[j] === i || g3[i] >= 0 && g3[i] === mate[j] || g3[j] >= 0 && g3[j] === mate[i]) continue;
+          if (j === i) continue;
           const ox = x[i] - x[j], oz = z[i] - z[j], r2 = ox * ox + oz * oz;
+          // friends keep beside each other by themselves while they walk; at a red light they only have to stand clear
+          if (!(st[i] === WAIT && r2 < .16) && (mate[i] === j && mate[j] === i || g3[i] === j || g3[j] === i || g3[i] >= 0 && g3[i] === mate[j] || g3[j] >= 0 && g3[j] === mate[i])) continue;
           if (r2 >= sR * sR || r2 < 1e-8) continue;
           const dd = hypot(ox, oz);
-          pl += (ox * nxW[i] + oz * nzW[i]) / dd * (sR - dd);
+          // one behind the other their line has nothing to the side: two at one spot of the kerb stood in each other until the light turned
+          const across = (ox * nxW[i] + oz * nzW[i]) / dd;
+          pl += (dd < .35 && abs(across) < .4 && (st[i] === WAIT || cos(yaw[i] - yaw[j]) > 0) ? i < j === nxW[i] * nxW[j] + nzW[i] * nzW[j] >= 0 ? .7 : -.7 : across) * (sR - dd);
         }
       }
       // A waiting crowd at the kerb shuffles apart: one sidestep, then they stand (sdT) before the next. Pushed every frame, two people
@@ -1089,7 +1099,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     stats.walk = stats.wait = stats.cross = stats.stop = 0;
     ob.length = 0;
     const out2 = (AMB.rOut + 25) ** 2, handoff2 = E.air ? 0 : AMB.cOut ** 2;
-    self.fights?.frame(dt); const av = E.avoid, avR = 45, phase3 = frameN % 3; let gN = 0;
+    self.fights?.frame(dt); const av = E.avoid, avR = 45, phase3 = frameN % 3;
     for (let i = 0; i < N; i++) {
       if (!ch[i]) continue;
       const dx = x[i] - E.px, dz = z[i] - E.pz, dist2 = dx * dx + dz * dz;
@@ -1158,7 +1168,10 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       }
       if (m >= 0 && m < i && mate[m] === i && ch[m] === ch[i] && st[m] === WALK && st[i] === WALK) {
         // follower keeps beside the leader, unless stepping around somebody (sdT)
-        s[i] = s[m]; d[i] = d[m]; v[i] = v[m];
+        d[i] = d[m]; v[i] = v[m];
+        // pressed against the leader by somebody in the way, or changing sides after both turned round: a step behind, not through them
+        const back = abs(lat[i] - lat[m]) < (s[i] === s[m] ? .5 : .56) ? .8 : 0;
+        s[i] = !back && abs(s[i] - s[m]) < .04 ? s[m] : max(0, min(ch[i].l, s[i] + (s[m] - d[m] * back + d[m] * v[m] * .4 - s[i]) * min(1, dl * 2.5)));
         lat[i] += max(-.7 * dl, min(.7 * dl, (sdT[i] > 0 ? latT[i] : lat[m] - d[m] * (E.umb > 0 ? shareUmb(m) ? .5 : .95 : .6)) - lat[i]));
       } else if (g3[i] >= 0 && ch[g3[i]] === ch[i] && st[g3[i]] === WALK && st[i] === WALK && sdT[i] <= 0) {
         // the third keeps level with the leader, one shoulder width past it (the pair's other side)
@@ -1252,17 +1265,38 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
         if (abs(rr2) < 1.6 && ((seed[i] >>> 5) % 10) < 6) ht = max(-1, min(1, rr2));
       }
       hd[i] += (ht - hd[i]) * min(1, dl * 3.5);
-      // Compare before the doubled time step beyond 50 m can hide a stale
-      // timer. Round like the Float32Array, so .075 is not always overdue.
-      const delay = dist2 < 55 * 55 ? Math.fround(ch[i]?.groundDelay ?? .5) : .5;
-      yT[i] = yT[i] > delay ? 0 : yT[i] - dl;
-      if (yT[i] <= 0 && gN < 32) {
-        gN++;
-        yT[i] = delay;
-        const g = gAt(E, ch[i], x[i], z[i]);
-        if (Number.isFinite(g)) yG[i] = g;
+      // A two-frame stride must not turn an old half-second timer into
+      // a short, apparently fresh one when we come close to steps.
+      const delay = ch[i]?.groundDelay;
+      if (delay && dist2 < 55 * 55 && (yT[i] > Math.fround(delay) || yT[i] <= dl)) {
+        // Carry this stride to the round-robin pass, to take the step on
+        // the same frame the new height arrives, not another stride later.
+        yT[i] = -dl;
+        continue;
       }
-      y[i] += max(-2 * dl, min(2 * dl, yG[i] - y[i])); if (abs(yG[i] - y[i]) > 1.5) y[i] = yG[i];
+      yT[i] = max(0, yT[i] - dl);
+      followGround(i, dl);
+    }
+    groundPass(dt, E);
+  }
+  function followGround(i, dl) {
+    y[i] += max(-2 * dl, min(2 * dl, yG[i] - y[i]));
+    if (abs(yG[i] - y[i]) > 1.5) y[i] = yG[i];
+  }
+  // The ground under the walkers. Asking for it is the dear part, so each walker asks twice a second (somebody standing every 2 s) and
+  // a frame answers only its share. The round goes on where the last frame stopped: when it began with the first walker every time, a
+  // full street at 30 frames a second never got to the last third, who walked on at the height they came in at, in the air or in the ground.
+  let gNext = 0;
+  function groundPass(dt, E) {
+    let left = max(32, ceil(live * dt / GROUND_T * 1.25));
+    for (let k = 0, i = gNext; k < N; k++, i = i + 1 === N ? 0 : i + 1) {
+      if (!ch[i] || yT[i] > 0 && !(v[i] > .05 && yT[i] > GROUND_T)) continue;
+      if (left-- <= 0) { gNext = i; return; }
+      const g = gAt(E, ch[i], x[i], z[i]); if (Number.isFinite(g)) yG[i] = g;
+      if (yT[i] < 0 && ch[i].groundDelay) {
+        if (!falls.has(i)) followGround(i, -yT[i]);
+        yT[i] = ch[i].groundDelay;
+      } else yT[i] = st[i] === CROSS ? .2 : v[i] > .05 ? GROUND_T : 2; // off the kerb and up the other one
     }
   }
 

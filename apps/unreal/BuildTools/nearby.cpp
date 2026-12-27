@@ -15,11 +15,134 @@ static Bytes Read(const std::string& Path)
     return Bytes(std::istreambuf_iterator<char>(File),std::istreambuf_iterator<char>());
 }
 
+// Test the posed vertices in world centimetres, including different widths,
+// headings and rig heights. An isolated hand wave cannot pass this test.
+static float PalmGap(const Collection& Table,const Bytes& BytesIn,bool Moving=true)
+{
+    KoopLayers::Frame Pair;
+    assert(Pair.Open(BytesIn.data(),BytesIn.size()) && Pair.Count==2);
+    std::vector<KoopLive::Position> Hands[2];
+    for (U32 I=0;I<2;++I)
+    {
+        U32 Row;
+        const auto A=Pair.Base.At(I);
+        const auto* R=Table.Find(A.Model,Row);
+        const auto* Cue=Pair.Gestures.Find(I);
+        assert(R && (Moving ? Cue && Cue->Body && !Cue->Hands : !Cue));
+        const auto G=Pair.At(I);
+        auto P=R->Sample(Row,G);
+        if (Moving) Cue->Apply(P.V+6*12);
+        const auto W=A.Scale*Pair.AtFace(I).Width;
+        const float Sign=I?-1.f:1.f; // facing west and east
+        for (const auto& V:R->Rest)
+        {
+            if ((U32(V.UV[0])>>8)!=(I?13u:9u)) continue;
+            const auto T=R->Skin(V,P,Row,G);
+            Hands[I].push_back({A.At.X+Sign*T.P[1]*W,A.At.Y-Sign*T.P[0]*W,A.At.Z+T.P[2]*A.Scale});
+        }
+        assert(Hands[I].size()>5);
+    }
+    float Gap=1e6f;
+    for (const auto& A:Hands[0]) for (const auto& B:Hands[1])
+    {
+        const KoopLive::Position V{A.X-B.X,A.Y-B.Y,A.Z-B.Z};
+        Gap=std::min(Gap,KoopLive::Dot(V,V));
+    }
+    return std::sqrt(Gap);
+}
+
+static void CheckGestures(const std::string& Root)
+{
+    assert(!(KoopLayers::Supported(true)&KoopLayers::GestureData));
+    assert(KoopLayers::Supported(true,true)&KoopLayers::GestureData);
+    const auto Data=Read(Root+"Gestures.kxl"),Fallback=Read(Root+"Crowd.kxl");
+    KoopLayers::Frame Packet,Original;
+    assert(Packet.Open(Data.data(),Data.size()) && Original.Open(Fallback.data(),Fallback.size()));
+    const auto& F=Packet.Base.State;
+    const auto* Cue=Packet.Gestures.Find(0);
+    assert(Cue && Cue->Hands && Cue->Body && !Packet.Gestures.Find(1));
+    const auto* Simple=Original.Gestures.Find(0);
+    assert(Simple && Simple->Body && !Simple->Hands);
+    assert(!std::memcmp(Cue->Body,Simple->Body,8*24));
+    const auto A=Packet.Base.At(0);
+    U32 Length,Row;
+    assert(KoopLayers::Split(A.Model,Length,Row));
+    const auto G=Packet.At(0);
+    Closeup Guest;
+    assert(Guest.Set(Row,G,Packet.AtFace(0),A.Id,Cue));
+    assert(Guest.Action==Cue && Guest.Curves.W[4]==.3f && Cue->H.Jaw==.22f);
+
+    const auto Pack=Read(Root+"Citizens.kgc");
+    Collection Table;
+    assert(Table.Open(Pack.data(),Pack.size(),F.Session));
+    const float Contact=PalmGap(Table,Read(Root+"Greeting.kxl")),Returning=PalmGap(Table,Read(Root+"Return.kxl"));
+    const float Apart=PalmGap(Table,Read(Root+"Released.kxl"),false);
+    assert(Contact<3 && Apart>45 && Contact<Returning && Returning<Apart);
+    std::cout<<"[PASS] Palm gap in cm "<<Contact<<" at greeting, "<<Returning<<" returning and "<<Apart<<" after release\n";
+    const auto* R=Table.Find(A.Model,Row);
+    assert(R);
+    const auto Base=R->Sample(Row,G);
+    auto Live=Base;
+    Cue->Apply(Live.V+6*12);
+    for (U32 I=0;I<20;++I)
+    {
+        const bool Same=!std::memcmp(Base.V+I*12,Live.V+I*12,12*sizeof(float));
+        if (I<10 || I>=14) assert(Same); // the left arm, feet and torso stay put
+        if (I==12 || I==13) assert(!Same);
+    }
+
+    const auto* Ticket=Packet.Closeup(0);
+    assert(Ticket && Ticket->Revision==Cue->H.Revision);
+    const std::string Path=Root+"Close"+std::to_string(Ticket->Slot)+"/";
+    const auto B=Read(Path+"Outfit.kwo"),M=Read(Path+"Expression.kwe"),H=Read(Path+"Hands.kwh");
+    KoopOutfit::View V;
+    KoopExpression::View Curves;
+    KoopSocial::Fit Fit;
+    assert(V.Open(B.data(),B.size(),F.Session,Ticket->Revision));
+    assert(Curves.Open(M.data(),M.size(),V,F.Session));
+    assert(!Fit.Open(H.data(),H.size(),V,F.Session+1,Curves));
+    assert(!Fit.Open(H.data(),H.size()-1,V,F.Session,Curves));
+    for (const U32 At:{8u,12u,16u,20u,24u,28u,32u,36u,40u,64u,68u})
+    {
+        Bytes Invalid=H;
+        std::memset(Invalid.data()+At,0xff,4);
+        assert(!Fit.Open(Invalid.data(),Invalid.size(),V,F.Session,Curves));
+    }
+    assert(Fit.Open(H.data(),H.size(),V,F.Session,Curves));
+    float Far=0,Open=0;
+    U32 Points=0,Changes=0;
+    const auto Arm=[&](U32 I,KoopLive::Position P,KoopLive::Position N)
+    {
+        assert(I<V.Vertices(false) && KoopOutfit::Within(P,120) && KoopOutfit::Within(N,2.5f));
+        Far=std::max(Far,std::sqrt(KoopLive::Dot(P,P)));
+        if (KoopLive::Dot(P,P)>1) ++Points;
+    };
+    Fit.Move(Simple,Arm);
+    auto Other=*Cue;
+    ++Other.H.Revision;
+    Fit.Move(&Other,Arm);
+    assert(!Points);
+    Fit.Move(Cue,Arm);
+    Fit.Express(Cue->H.Jaw,0,[&](const KoopExpression::Delta& D,float W)
+    {
+        assert(D.Index<Curves.Vertices());
+        Open=std::max(Open,W*std::sqrt(KoopLive::Dot(D.Point,D.Point)));
+        ++Changes;
+    });
+    assert(Far>10 && Far<100 && Points>100 && Changes>100 && Open>.01f && Open<1);
+    assert(!Fit.Open(nullptr,0,V,F.Session,Curves));
+    Points=0;
+    Fit.Move(Cue,Arm);
+    assert(!Points);
+    std::cout<<"[PASS] Social movement "<<Far<<" cm, "<<Open<<" cm jaw, "<<Changes<<" facial points.\n";
+}
+
 int main(int Argc,char** Argv)
 {
     assert(Argc==2);
     assert(!(KoopLayers::Supported(true)&16) && (KoopLayers::Supported(true,true)&16));
     const std::string Root=std::string(Argv[1])+"/";
+    CheckGestures(Root);
     const Bytes Data=Read(Root+"Near.kxl");
     KoopLayers::Frame Packet;
     assert(Packet.Open(Data.data(),Data.size()));
@@ -57,7 +180,7 @@ int main(int Argc,char** Argv)
         std::cout<<"slot "<<Ticket.Slot<<" revision "<<Ticket.Revision<<" body "<<V.Vertices(false)
             <<" head "<<V.Vertices(true)<<" moving "<<Curves.Vertices()<<"\n";
     }
-    for (unsigned I=0;I<12;++I)
+    for (unsigned I=0;I<24;++I)
     {
         auto Bad=Read(Root+"Bad"+std::to_string(I)+".kxl");
         assert(!Packet.Open(Bad.data(),Bad.size()));
@@ -90,5 +213,5 @@ int main(int Argc,char** Argv)
             ++Phases;
         }
     }
-    std::cout<<"[PASS] "<<Phases<<" walk, idle, run and gaze samples. Rejected all 12 mismatched closeups.\n";
+    std::cout<<"[PASS] "<<Phases<<" walk, idle, run and gaze samples. Rejected 24 mismatched closeups and gestures.\n";
 }

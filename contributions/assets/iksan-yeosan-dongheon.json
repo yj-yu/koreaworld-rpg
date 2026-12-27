@@ -1,0 +1,19 @@
+{
+  "id": "iksan-yeosan-dongheon",
+  "kind": "landmark",
+  "name": "Magistrate Hall of Yeosan, Iksan (여산동헌)",
+  "files": [
+    "models/heroes/iksan-yeosan-dongheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.085719,
+    36.059264
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0000930000000-35. Documented there and shown: a hall of 5 by 3 bays with a hip and gable roof and no brackets, round stones about 90 cm high under the front and the left end, low ones on the slope at the rear and the right end, aisles in front and behind, two heated rooms and an open floor, room to stoop below the floor at the rooms, walls and doors changed to glazed windows. Read by eye from the official photographs: weathered grey posts, the plastered apron, rough steps in the third bay, dark glazed doors of the rooms on the left as seen from the yard, the open right bays with a low rail, light plaster in dark frames at the left end, a stone block in the yard. Estimated: place and heading (no outline is mapped, both follow the lanes and the slope), which end holds the rooms (the record says the right, the photograph shows the end on the left of a visitor), bay widths, heights, rear windows, fire holes, bank and yard wall."
+}

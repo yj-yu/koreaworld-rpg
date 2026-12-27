@@ -148,6 +148,7 @@ export function chunkTask(manifest, region, tx, tz, job, source=job.buffer) {
   job.type = 'build';
   job.roofParts = manifest.roofParts?.[job.key];
   job.caps = region?.roofCaps?.get(source);
+  job.shops = region?.shopFronts?.get(source); // public/app-ext/region-shops.js
   job.walls = region?.north?.walls(tx,tz);
   // One field for the structures handed over with a chunk: a rail truss in the north, else the tunnels under this
   // chunk (public/structs/korea-tunnels.js). The two never share one.

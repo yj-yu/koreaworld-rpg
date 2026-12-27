@@ -69,6 +69,19 @@ int main(int Argc,char** Argv)
         assert(!Frame.Open(Broken.data(),Broken.size()));
     }
     assert(Frame.Open(Current.data(),Current.size()));
+    const Bytes Motion=Read(Dir+"/Motion.kgm");
+    assert(!AddMotion(C,Motion.data(),Motion.size()));
+    assert(!AddMotion(D,Motion.data(),Motion.size()-1));
+    assert(D.Rigs.front().Tracks.empty());
+    assert(AddMotion(D,Motion.data(),Motion.size()));
+    const auto* Good=D.Rigs.front().Tracks.data();
+    for (const U32 At:{0u,4u,8u,12u,16u,48u,52u,56u,60u})
+    {
+        Bytes Bad=Motion;
+        Bad[At+1]^=0x7f;
+        assert(!AddMotion(D,Bad.data(),Bad.size()));
+        assert(Good==D.Rigs.front().Tracks.data());
+    }
     std::ofstream Dump(Dir+"/Vertices.bin",std::ios::binary);
     std::size_t Count=0,Shown=0,Lids=0,Mouth=0;
     for (U32 I=0;I<Frame.Count;++I)
@@ -83,6 +96,35 @@ int main(int Argc,char** Argv)
         const auto& R=*Model;
         assert(R.Detailed && R.Rest.size()>C.Rigs[I].Rest.size());
         const Expression E(F,A.Id);
+        assert(R.Tracks.size()>100);
+        // The low-poly face has actual skin morphs, independent of the
+        // older procedural eye and lip tags. Exercise each one in isolation.
+        for (U32 K=0;K<7;++K)
+        {
+            Expression Test(Face{},A.Id);
+            Test.Curves={};
+            if (K<5) Test.Curves.W[K]=1;
+            else if (K==5) Test.Jaw=1;
+            else Test.Frown=1;
+            U32 Changed=0;
+            for (U32 J=0;J<R.Rest.size();++J)
+            {
+                const auto V=Test.Animate(R,J);
+                const auto& BaseV=R.Rest[J];
+                if (!std::memcmp(V.P,BaseV.P,sizeof(V.P))) continue;
+                assert(V.UV[0]==5*257 && J>=R.First && J<R.First+R.Tracks.size());
+                for (U32 L=0;L<3;++L) assert(std::abs(V.P[L]-BaseV.P[L])<3);
+                ++Changed;
+            }
+            assert(Changed>20);
+        }
+        Face Mask=F;
+        Mask.Flags|=FaceMask;
+        KoopSocial::Gesture Talk;
+        Talk.H.Jaw=.3f;
+        Talk.H.Brow=.4f;
+        const Expression Covered(Mask,A.Id,&Talk);
+        assert(!Covered.Jaw && !Covered.Frown && !Covered.Curves.W[3] && Covered.Curves.W[4]==.4f);
         // Look through the centre with no snap of the eyes, even when
         // the incoming head angle oscillates around zero.
         Face Turn=F;
@@ -100,9 +142,10 @@ int main(int Argc,char** Argv)
         Write(Dump,&N,4);
         Write(Dump,&E.Openness,4);
         Write(Dump,&E.Gaze,4);
-        for (const auto& In:R.Rest)
+        for (U32 J=0;J<N;++J)
         {
-            auto V=E.Skin(R,In,P,Row,G,F);
+            const auto& In=R.Rest[J];
+            auto V=E.Skin(R,E.Animate(R,J),P,Row,G,F);
             Tint(R,In,F,V.Colour);
             const bool Show=!Hidden(In,F);
             V.Colour[3]=Show ? 1 : 0;
@@ -142,8 +185,8 @@ int main(int Argc,char** Argv)
         }
         assert(Closed && Open>1000);
     }
-    // The realistic people have modelled eyes and lips, which stay as they are.
+    // No duplicate procedural eyes or lips on the modelled faces.
     assert(Shown>Count/2 && Shown<Count && !Lids && !Mouth);
     std::cout<<"[PASS] KGF1 and FAC1 "<<Frame.Count<<" rigs, "<<Count<<" vertices, "
-             <<Shown<<" visible, "<<Lids<<" eye, "<<Mouth<<" lip.\n";
+             <<Shown<<" visible, seven fitted facial movements per rig.\n";
 }

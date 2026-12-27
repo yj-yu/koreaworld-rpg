@@ -3,25 +3,25 @@
 //   Wakes within reach of the field and builds one mesh (board, windsock, cross, aircraft, parachute, instructor). Nothing here runs or
 //   is fetched anywhere else in the country. What is real and what is estimated: plan.js.
 import * as R from './plan.js';
-import { plane, canopy } from './build.js';
-import { board, sock, cross, pilot } from '../para/build.js';
+import { plane, prop, canopy, mate, fall, WHEELS, FLOOR } from './build.js';
+import { board, sock, cross } from '../para/build.js';
 import { createSite } from '../site.js';
 import { startRide } from '../ride.js';
 import { sound } from '../sound.js';
 
-const BOARD = 0, SOCK = 1, CROSS = 2, PLANE = 3, CHUTE = 4, MATE = 5, COUNT = 6, SEAT = 1.15;
+const BOARD = 0, SOCK = 1, CROSS = 2, PLANE = 3, CHUTE = 4, MATE = 5, PROP = 6, FALL = 7, COUNT = 8, SEAT = 1.15;
 const { sin, cos, PI, hypot, atan2, min, round } = Math, LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'], GO = ['KeyW', 'ArrowUp'], STOP = ['KeyS', 'ArrowDown'];
 
 export async function create(K) {
   const { G } = K, at = K.xz(...R.SITE.at), name = R.SITE.name, high = (x, z) => G().heightAt(x, z), down = k => k.some(c => G().keys?.has(c)), spot = {};
-  let y0 = 0, jump = null, gauge = null, tick = 0, shown = 0, parked = null;
+  let y0 = 0, jump = null, gauge = null, tick = 0, shown = 0, parked = null, spin = 0;
   const S = createSite(K, {
     at, r: 70, seen: 6000,
     *build(S, T) {
       y0 = S.ground(...at); const put = (k, dx, dz, r) => { const p = S.clear(at[0] + dx, at[1] + dz, r, 50); spot[k] = { x: p[0], z: p[1], y: S.ground(...p) - y0 }; }; put('board', -14, -10, 1.4); put('sock', 16, -6, .6); put('plane', -30, 8, 8); yield;
-      board(T, BOARD); sock(T, SOCK); cross(T, CROSS); yield; plane(T, PLANE); yield; canopy(T, CHUTE); pilot(T, MATE); yield;
+      board(T, BOARD); sock(T, SOCK); cross(T, CROSS); yield; plane(T, PLANE); prop(T, PROP); yield; canopy(T, CHUTE); mate(T, MATE); fall(T, FALL); yield;
       S.mesh(COUNT, at[0], y0, at[1], { reach: 6500 }); const Rg = S.R;
-      Rg.put(BOARD, spot.board.x - at[0], spot.board.y, spot.board.z - at[1], 0); Rg.put(SOCK, spot.sock.x - at[0], spot.sock.y, spot.sock.z - at[1], .6); Rg.put(CROSS, 0, .02, 0, 0); park(); Rg.hide(CHUTE, 2);
+      Rg.put(BOARD, spot.board.x - at[0], spot.board.y, spot.board.z - at[1], 0); Rg.put(SOCK, spot.sock.x - at[0], spot.sock.y, spot.sock.z - at[1], .6); Rg.put(CROSS, 0, .02, 0, 0); park(); Rg.hide(CHUTE, 2); Rg.hide(FALL);
     },
     step(S, dt) { if ((tick -= dt) <= 0) { tick = 2; if (!jump) park(); } if (jump) show(dt); S.R.flush?.(); },
     offers(S, offer) {
@@ -34,7 +34,7 @@ export async function create(K) {
   });
   const ok = () => R.jumping(K.hour(), S.wet, S.wind);
   /** the aircraft waits beside the field, wheels on the grass */
-  function park() { const p = spot.plane; if (!p || !S.R) return; p.y = high(p.x, p.z) - y0; S.R.put(PLANE, p.x - at[0], p.y + .65, p.z - at[1], 0); parked = p; }
+  function park() { const p = spot.plane; if (!p || !S.R) return; p.y = high(p.x, p.z) - y0; S.R.put(PLANE, p.x - at[0], p.y + WHEELS, p.z - at[1], 0); S.R.put(PROP, p.x - at[0], p.y + WHEELS, p.z - at[1], 0, 0, .4); parked = p; }
   function about() { K.say(ok() ? '🪂 {name}: 교관과 함께 뛰는 텐덤 강하. 2,300m 또는 3,300m에서 뛰어 약 1km에서 낙하산을 폅니다. 9시~18시, 비나 강풍에는 쉽니다' : '🪂 {name}: 지금은 강하하지 않습니다. 9시~18시, 비나 강풍이 없을 때 뜁니다', { name }); }
   async function pay(j) { if (!ok()) return about(); if (!await K.pay(j.won)) return K.say('💸 돈이 모자랍니다'); K.kept.paid = { n: S.day.n, alt: j.alt }; K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 교관이 장비를 채워 줍니다. 옆에 서 있는 비행기에 타세요'); }
 
@@ -53,7 +53,7 @@ export async function create(K) {
         if (performance.now() - (st.lastMouse || 0) > 1500) { const d = j.yaw + PI - st.camYaw; st.camYaw += atan2(sin(d), cos(d)) * min(1, dt * 1.6); }
         return j.phase !== 'landed';
       },
-      leave() { if (jump === j) { jump = null; S.R?.hide(CHUTE, 2); park(); gauge?.remove(); gauge = null; told(j); } },
+      leave() { if (jump === j) { jump = null; S.R?.hide(CHUTE, 2); S.R?.hide(FALL); park(); gauge?.remove(); gauge = null; told(j); } },
     });
     if (!r) return; jump = j; k.paid = null; K.save();
     gauge = document.createElement('div'); gauge.style.cssText = 'position:fixed;left:50%;top:max(54px,env(safe-area-inset-top));transform:translateX(-50%);z-index:20;padding:4px 12px;border-radius:999px;background:#10131cb8;color:#fff;font:600 13px Pretendard Variable,sans-serif;pointer-events:none;white-space:nowrap'; document.body.append(gauge);
@@ -62,10 +62,10 @@ export async function create(K) {
   /** the aircraft carries the pair up; after the exit it flies on and the parachute and the instructor follow the passenger */
   function show(dt) {
     const j = jump, Rg = S.R, x = j.x - at[0], y = j.y - y0, z = j.z - at[1];
-    if (j.phase === 'climb') { Rg.put(PLANE, x, y - SEAT + .65, z, j.yaw, -j.pitch, j.bank); Rg.hide(CHUTE, 2); }
+    if (j.phase === 'climb') { const h = y - SEAT + FLOOR; spin = (spin + dt * 31) % (2 * PI); Rg.put(PLANE, x, h, z, j.yaw, -j.pitch, j.bank); Rg.put(PROP, x, h, z, j.yaw, -j.pitch, j.bank + spin); Rg.hide(CHUTE, 2); }
     else {
-      if (parked) { parked = null; Rg.hide(PLANE); }
-      if (j.phase === 'fall') { Rg.hide(CHUTE); Rg.put(MATE, x + sin(j.yaw) * .5, y - 1.1, z + cos(j.yaw) * .5, j.yaw, 1.3, 0); } else { Rg.put(CHUTE, x, y + .25, z, j.yaw, .05, -j.bank * .8); Rg.put(MATE, x, y - .1, z, j.yaw, 0, -j.bank * .5); }
+      if (parked) { parked = null; Rg.hide(PLANE); Rg.hide(PROP); }
+      if (j.phase === 'fall') { Rg.hide(CHUTE, 2); Rg.put(FALL, x, y - SEAT + .08, z, j.yaw, 0, 0); } else { Rg.hide(FALL); Rg.put(CHUTE, x, y + .25, z, j.yaw, .05, -j.bank * .8); Rg.put(MATE, x, y - .5, z, j.yaw, 0, -j.bank * .5); }
     }
     if ((shown -= dt) <= 0 && gauge) { shown = .4; gauge.textContent = K.L('고도 {h}m  시속 {v}km', { h: round(j.agl).toLocaleString('en-US'), v: round(hypot(j.speed, j.vs) * 3.6) }); }
   }

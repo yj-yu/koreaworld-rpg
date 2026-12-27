@@ -32,7 +32,8 @@ struct FWalker
         Body=nullptr;
     }
 
-    bool Draw(AActor* Owner,const Rig& R,uint32 Row,const Gait& G,const Face& F,const KoopLive::Actor& A,uint32 Tick)
+    bool Draw(AActor* Owner,const Rig& R,uint32 Row,const Gait& G,const Face& F,const KoopLive::Actor& A,uint32 Tick,
+        const KoopSocial::Gesture* Action)
     {
         if (!Mesh.IsValid())
         {
@@ -51,14 +52,15 @@ struct FWalker
             Body=nullptr;
         }
         const int32 N=int32(R.Rest.size());
-        const Pose P=R.Sample(Row,G);
-        const Expression E(F,A.Id);
+        Pose P=R.Sample(Row,G);
+        if (Action) Action->Apply(P.V+6*12);
+        const Expression E(F,A.Id,Action);
         Points.SetNumUninitialized(N);
         Normals.SetNumUninitialized(N);
         Tangents.SetNum(N);
         for (int32 I=0;I<N;++I)
         {
-            const auto V=R.Detailed ? E.Skin(R,R.Rest[I],P,Row,G,F) : R.Skin(R.Rest[I],P,Row,G);
+            const auto V=R.Detailed ? E.Skin(R,E.Animate(R,I),P,Row,G,F) : R.Skin(R.Rest[I],P,Row,G);
             Points[I]=FVector(V.P[0],V.P[1],V.P[2]);
             Normals[I]=FVector(V.N[0],V.N[1],V.N[2]);
             if (Normals[I].IsNearlyZero()) Normals[I]=FVector::UpVector;
@@ -139,6 +141,11 @@ struct FView
         const int64 Length=IFileManager::Get().FileSize(*Extra);
         HasFaces=Length>=16 && Length<=FaceBudget && FFileHelper::LoadFileToArray(Table,*Extra) &&
             AddFaces(Data,Table.GetData(),Table.Num(),WithFaces);
+        if (!HasFaces) return;
+        const FString Motion=FPaths::Combine(Folder,TEXT("Motion.kgm"));
+        const int64 MotionBytes=IFileManager::Get().FileSize(*Motion);
+        if (MotionBytes>=16 && MotionBytes<=FaceBudget && FFileHelper::LoadFileToArray(Table,*Motion))
+            AddMotion(WithFaces,Table.GetData(),Table.Num());
     }
 
     template<typename Accept>
@@ -186,10 +193,11 @@ struct FView
         {
             if (Shown.Num()>=Limit) break;
             const auto A=Packet.At(C.Motion.Index);
+            const auto* Action=Layers.Gestures.Find(C.Motion.Index);
             if (const auto* Fit=Layers.Closeup(C.Motion.Index))
             {
                 Closeup Look;
-                if (HasFaces && Look.Set(C.Row,C.Motion,C.Look,C.Id))
+                if (HasFaces && Look.Set(C.Row,C.Motion,C.Look,C.Id,Action))
                 {
                     Used|=1u<<Fit->Slot;
                     auto Guest=F;
@@ -206,7 +214,7 @@ struct FView
                 }
             }
             auto& Person=People.FindOrAdd(C.Id);
-            if (Person.Draw(Owner,*C.Model,C.Row,C.Motion,C.Look,A,F.Serial))
+            if (Person.Draw(Owner,*C.Model,C.Row,C.Motion,C.Look,A,F.Serial,Action))
                 Shown.Add(C.Motion.Index);
         }
         for (uint32 I=0;I<KoopLayers::CloseupLimit;++I)

@@ -1,5 +1,6 @@
 // 서울 오픈월드 RPG, 500m 바이너리 청크, 2-Tier 타일형 DEM, Web Worker, 3-Tier LOD, S-Map 환경, 플릿
 import * as THREE from './three-ns.js';
+import { placeSun, shadowSpan } from './sun-shadow.js';
 import { taskTravel } from './task-travel.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
@@ -258,7 +259,7 @@ modelModule('app-ext/flight-fx.js')().then(m => { flightFx = m.createFlightFx(TH
 modelModule('app-ext/block-watch.js')().then(m => m.watchBlocks({ THREE, scene, renderer })).catch(e => console.warn('Gangnam blocks', e));
 modelModule('app-ext/car-draw.js')().then(m => m.createCarDraw({ THREE, scene, renderer })).catch(e => console.warn('Far cars', e));
 let skimY = null, skimT = 0;
-const tmp = V3(), velVec = V3(), _camFwd = V3(0, 0, -1), shelV = V3();
+const tmp = V3(), velVec = V3(), shelV = V3();
 const getLazy = once(() => import('./lazy-entry.js').then(m => m.createLazy([
   scene, camera, renderer, sun, manifest, st, keys, coll, map, env, streamer, zeroHitch, labels, clock, skins, R,
   boot.worldStatic, O, HAN_BRIDGES, detectSeoulDistrictStrict, heightAt, sampleTerrainPair, coverAt, surfaceAt,
@@ -581,7 +582,7 @@ async function teleport(x, z, prepared = false, options) {
   if (st.mode === 'drive') setMode('walk');
   fleet.stowParachute(true);
   if (Mh(x - P.x, z - P.z) > 1800) { warmFrames.rearm(6); streamer.preempt(x, z); }
-  const snapY = () => { const y = surfaceAt(P.x, P.z); coll.push(P, .4, y + .5); P.y = surfaceAt(P.x, P.z) + (st.mode === 'fly' ? 40 : 0); };
+  const snapY = () => { settleArrival(coll, P, surfaceAt); if (st.mode === 'fly') P.y += 40; };
   P.set(x, 0, z); snapY(); st.vy = 0; velVec.set(0, 0, 0); syncP();
   R.npc?.onTeleport?.(P);
   streamer.update(P, null, true, camera); zones.update(P); traffic.onTeleport(P, 1); quests?.onTeleport?.(P); subway.refreshHeights?.(P);
@@ -593,8 +594,11 @@ async function teleport(x, z, prepared = false, options) {
     if (id !== travelId) return false;
     P.y = surfaceAt(P.x, P.z) + (st.mode === 'fly' ? 40 : 0); syncP();
   }
-  await ensureLandmarks(); await R.landmarks?.ensureNear?.(P);
-  landmarks.update(P, camera, clock.elapsedTime); updateHud(1); map.drawMini(st, camera, true);
+  await ensureLandmarks(); await R.landmarks?.ensureNear?.(P, true);
+  if (id !== travelId) return false;
+  landmarks.update(P, camera, clock.elapsedTime, true);
+  if (prepared && st.mode === 'walk') snapY();
+  updateHud(1); map.drawMini(st, camera, true);
 }
 // A place that is not on screen yet takes seconds to stream. Show how far along it is instead of a frozen street and then
 // a half built one (public/ui/arrive.js). Streets that already stand around the player need no screen.
@@ -640,11 +644,12 @@ async function land(x, z, label, options, onP) {
   }
   if (st.mode !== 'fly') {
     // A landmark's walls are here before the chunk that holds its streets. Wait for the streets instead of standing on its roof.
-    if (coll.roofAt(P.x, P.z, Infinity) > surfaceAt(P.x, P.z) + .5 && !streamer.nearestRoad(P.x, P.z, 55)) {
+    let [g, roof] = arrivalLevels(coll, P, surfaceAt);
+    if (roof > g + .5 && !streamer.nearestRoad(P.x, P.z, 55)) {
       await streamer.ensureInitial(P.x, P.z);
       if (id !== travelId) return false;
+      [g, roof] = arrivalLevels(coll, P, surfaceAt);
     }
-    const g = surfaceAt(P.x, P.z), roof = coll.roofAt(P.x, P.z, Infinity);
     if (roof > g + .5) { const r = streamer.nearestRoad(P.x, P.z, 55); if (r) P.set(r.x, surfaceAt(r.x, r.z), r.z); else P.y = roof; }
     else {
       P.y = g;
@@ -751,17 +756,14 @@ function updateFly(dt) {
 const shot = (...a) => getLazy().then(L => L.shot(...a));
 function endShot() { photo = null; if (Ma(camera.fov - 65) > 1e-3) { camera.fov = 65; upCam(); } person.visible = st.mode !== 'drive'; zeroHitch.updateLabels(labels, camera, false, 10, st.mode === 'fly'); }
 
-// 그림자 상자: 카메라가 보는 앞쪽으로 당기고(뒤쪽 그림자는 안 보임), 높이 오를수록 넓혀 상공에서도 건물 그림자가 땅에 떨어지게.
-// 크기는 40m 단위로만 바뀌고 위치는 텍셀 단위로 맞춰 떨림을 막는다.
+// 비행 중에는 발밑 지면을 기준으로 삼아 시선 방향과 카메라 거리가 바뀌어도 같은 그림자를 쓴다.
 let shS = 0;
 const [palaceX, palaceZ] = toXZ(37.574,126.983);
 const upSun = (x, y, z) => {
-  const g = heightAt(x, z), alt = Mx(0, y - g), S = st.hallEye ? 26 : (st.mode==='walk' && alt<12 && Math.abs(x-palaceX)<1750 && Math.abs(z-palaceZ)<1550) ? 69 : Mn(760, 140 + Mr(alt * 1.4 / 40) * 40), c = sun.shadow.camera;
+  const g = heightAt(x, z), alt = Mx(0, y - g), S = st.hallEye ? 26 : (st.mode==='walk' && alt<12 && Math.abs(x-palaceX)<1750 && Math.abs(z-palaceZ)<1550) ? 69 : shadowSpan(alt, shS), c = sun.shadow.camera;
   if (S !== shS) { shS = S; c.left = c.bottom = -S; c.right = c.top = S; c.far = 900 + 2 * S; c.updateProjectionMatrix(); sun.shadow.normalBias = st.hallEye ? .018 : S===69 ? .048 : .105 * Mx(1, S / 280);
     sun.shadow.bias=st.hallEye ? -.000025 : S===69 ? -.000075 : -.00016; }
-  const fl = Mh(_camFwd.x, _camFwd.z) || 1, off = S * .5, tx = 2 * S / sun.shadow.mapSize.width, sn = v => Mr(v / tx) * tx;
-  const sx = sn(x + _camFwd.x / fl * off), sy = sn(alt > 25 ? g : y), sz = sn(z + _camFwd.z / fl * off), sd = 600 + S;
-  sun.target.position.set(sx, sy, sz); sun.position.set(sx + sunDir.x * sd, sy + sunDir.y * sd, sz + sunDir.z * sd);
+  placeSun(sun, sunDir, x, y, z, g, alt, S, st.mode === 'fly');
   farShadow?.update(x, g, z, alt, sunDir);
 };
 let flightGlow, loadingGlow, cityBlocks, loadingBlocks;
@@ -815,7 +817,7 @@ function updateCamera(dt) {
   if(st.hallEye&&!photo){hallPerson=person;person.visible=false;}
   if (photo) {
     const y = heightAt(photo.x, photo.z) + photo.eye, fx = Ms(photo.h) * Mc(photo.p), fy = Ms(photo.p), fz = -Mc(photo.h) * Mc(photo.p);
-    camera.position.set(photo.x, y, photo.z); _camFwd.set(fx, 0, fz); camera.lookAt(photo.x + fx, y + fy, photo.z + fz);
+    camera.position.set(photo.x, y, photo.z); camera.lookAt(photo.x + fx, y + fy, photo.z + fz);
     sky.position.set(photo.x, 0, photo.z); upSun(photo.x, y, photo.z); upFog(photo.eye); return;
   }
   const drv = st.mode === 'drive' && !fleet.isAircraft;
@@ -851,7 +853,6 @@ function updateCamera(dt) {
   if (feel) feel.lean(camera, st, dt);
   if (drv) fleet.view.apply(camera);
   camera.up.set(0,1,0);
-  _camFwd.set(tgt.x - camera.position.x, 0, tgt.z - camera.position.z);
   sky.position.set(camera.position.x, 0, camera.position.z); upSun(P.x, P.y, P.z); upFog(camera.position.y - heightAt(camera.position.x, camera.position.z));
 }
 
@@ -1064,7 +1065,7 @@ function enterCity(pk, bs, named, loading) {
 let fpsT = 0, frames = 0; univOnline = createUnivOnline({ scene, st, onToast: toast, deps: { makePerson, makeSuit, camera, keys, teleport: safeTeleport, vehicleModel: id => ensureFleet().then(f => f.model(id)), isAircraft: () => fleet.isAircraft, heightAt, getPerson, setMode, map, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r) } });
 
 // Defer the walking guide and entrance meshes until the player approaches central Seoul.
-import { canLeave } from './arrival.js';
+import { arrivalLevels, canLeave, settleArrival } from './arrival.js';
 import {leaveHall,hallLight} from './hall.js';
 let palaceGuide, palaceLoading = false, palaceRetry = 0;
 const propNames = [], keepBody = steadyBody({ st, vel: velVec, camera, car: C });

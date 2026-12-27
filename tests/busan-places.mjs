@@ -50,3 +50,17 @@ console.log('busan-places ok');
   performance.now = now;
 }
 console.log('busan-places lifetime ok');
+
+// the beaches: the fountain of Dadaepo keeps its hours, its sea is water again and the parasols of Gwangalli stand apart from each other
+{
+  const { fountainMode, fountainJets, FOUNTAIN } = await import('../public/props-ext/busan-beach-dadaepo.js'), { spots } = await import('../public/props-ext/busan-beach-gwangalli.js');
+  const at = day => Date.parse(day + 'T12:00:00+09:00');
+  assert.equal(fountainMode(at('2026-08-01'), 20.1), 'show', 'Saturday in August'); assert.equal(fountainMode(at('2026-08-01'), 21.1), 'show', 'second show at the weekend');
+  assert.equal(fountainMode(at('2026-08-04'), 21.1), null, 'one show on a Tuesday'); assert.equal(fountainMode(at('2026-08-03'), 20.1), null, 'closed on Mondays');
+  assert.equal(fountainMode(at('2026-09-05'), 19.6), 'show', 'earlier in September'); assert.equal(fountainMode(at('2026-08-04'), 15.1), 'play'); assert.equal(fountainMode(at('2026-04-04'), 15.1), null); assert.equal(fountainMode(at('2026-01-10'), 20.1), null, 'no water in winter');
+  for (const mode of ['show', 'play']) assert.ok(fountainJets(mode, () => 3).every(j => Math.hypot(j.at[0] - FOUNTAIN.x, j.at[2] - FOUNTAIN.z) < FOUNTAIN.r && j.h <= 55));
+  assert.ok(spots.length > 60); spots.forEach(([x, z], i) => spots.slice(0, i).forEach(([a, b]) => assert.ok(Math.hypot(x - a, z - b) > 2.8, `parasols ${i}`)));
+  const { flatAt } = await import('../public/nature/tidal-flats.js'), wide = flatAt(35.0445, 128.9625, 1.2), delta = flatAt(35.06, 128.90, 1.2);
+  assert.ok(wide.width * 4 < delta.width, 'the flat before Dadaepo is narrower than the one of the estuary');
+}
+console.log('busan beaches ok');

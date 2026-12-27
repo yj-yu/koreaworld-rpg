@@ -1,0 +1,19 @@
+{
+  "id": "anseong-hyanggyo-punghwaru",
+  "kind": "landmark",
+  "name": "Punghwaru Pavilion, Anseong County School (안성향교 풍화루)",
+  "files": [
+    "models/heroes/anseong-hyanggyo-punghwaru.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.276353,
+    37.013731
+  ],
+  "notes": "Gate pavilion modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 2092, 12-0020920000000-31, its text and four official photographs: eleven bays by one, floor above and entrance below, closed towards the outside and open to the yard, set into the slope, twin windows with a middle post. Red frame, pink panels, green leaves, barred lower bays, gate and steps, name board, cambered beams and gable walls are read from the photographs. No outline is mapped: the model stands on the official point and faces down the slope to the south, a heading that is inferred from the fall of the ground. Estimated: bays of 2.4 m, depth of 3.1 m, all heights, the level of the yard, which bays hold steps up to the floor, bracket details, hedge and strokes on the board. The study halls that join it at the ends, the lecture hall and the shrine behind it are left out."
+}

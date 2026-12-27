@@ -3,7 +3,7 @@ import '../scripts/patches/screen-light.mjs';
 import './skyline-light.mjs';
 import assert from 'node:assert/strict';
 import * as THREE from '../src/three-ns.js';
-import { createStreetAO } from '../public/app-ext/street-ao.js';
+import { createStreetAO, directDepthAxis } from '../public/app-ext/street-ao.js';
 
 const camera = new THREE.PerspectiveCamera(65, 16 / 9, .3, 24000);
 let bound = null, complete = true, checks = 0;
@@ -137,13 +137,20 @@ assert.equal(depth.magFilter, THREE.NearestFilter);
 assert.equal(depth.wrapS, THREE.ClampToEdgeWrapping);
 assert.equal(depth.wrapT, THREE.ClampToEdgeWrapping);
 const f32 = Math.fround;
-for (const [width, cells] of [[1,1], [1201,601], [3456,1120], [2234,724], [3840,1200], [2160,675]]) {
+assert.ok(directDepthAxis(3456,1120) && directDepthAxis(2234,724));
+assert.equal(directDepthAxis(3839,1200),false);
+assert.equal(directDepthAxis(8192,2048),false);
+for (const [width, cells] of [[1,1], [1201,601], [2560,1200], [1440,675], [3839,1200], [3456,1120], [2234,724], [3840,1200], [2160,675]]) {
   const step = f32(1 / width);
   for (let i = -2; i <= cells + 1; i++) {
     const pixel = Math.floor(f32(f32((i + .5) * width) / cells));
     const uv = f32((pixel + .5) * step);
     const clamp = x => Math.min(width - 1, Math.max(0, x));
     assert.equal(clamp(Math.floor(uv * width)), clamp(pixel));
+    if (directDepthAxis(width,cells)) {
+      const direct = f32(f32((i + .5) / cells) + 2 ** -23);
+      assert.equal(clamp(Math.floor(f32(direct * width))), clamp(pixel));
+    }
   }
 }
 assert.equal(apply.defines.COLOR_BOUNCE,1);
@@ -183,6 +190,7 @@ assert.equal(apply.uniforms.adaptation.value,meterTarget.texture);
 assert.notEqual(meter.uniforms.history.value,meterTarget.texture);
 assert.equal(gather.defines.CINEMATIC, 1);
 assert.equal(apply.defines.CINEMATIC, 1);
+assert.equal(apply.defines.DIRECT_DEPTH, 1);
 assert.deepEqual(gather.uniforms.gatherSize.value.toArray(), [450,381]);
 const glow = frames.slice(1,4).map(([rt]) => rt);
 assert.deepEqual(glow.map(rt=>rt.width), [200,100,50]);
@@ -210,6 +218,7 @@ frames.length = 0;
 assert.ok(lit.render(draw, false));
 assert.equal(frames.length, 2);
 assert.equal(gather.defines.CINEMATIC, undefined);
+assert.equal(apply.defines.DIRECT_DEPTH, undefined);
 assert.equal(apply.uniforms.glow, undefined);
 assert.equal(pending.size, 0);
 assert.ok(target.isXRRenderTarget);
@@ -246,7 +255,7 @@ console.log('[PASS] HDR metering history, display fallback and resource disposal
     scene:new THREE.Scene(), env:{cutaway:true, quality:'cinematic'},
     cityLight:{uBlock:{},uBlockMix:{},uCladding:{}}, loadPbr:async()=>null, ticks:[24,32,49], restMs:0,
   };
-  let linked=false, compiles=0, polls=0, discovered=0;
+  let linked=false, compiles=0, polls=0, discovered=0, secondLinked=false;
   gl.checkFramebufferStatus=()=>1;
   gl.getInternalformatParameter=()=>[4,2];
   renderer.info.programs=[];
@@ -257,10 +266,11 @@ console.log('[PASS] HDR metering history, display fallback and resource disposal
     assert.equal(bound.width,1);
     assert.ok(!bound.isXRRenderTarget);
     compiles++;
-    renderer.info.programs.push({isReady(){polls++;return linked;},getUniforms(){
-      assert.ok(linked);
-      discovered++;
-    }});
+    renderer.info.programs.push(
+      { isReady(){ polls++; return linked; }, getUniforms(){ assert.ok(secondLinked); discovered++; } },
+      { isReady:()=>secondLinked, getUniforms(){ discovered++; } },
+      { isReady(){ assert.fail('released program queried'); } },
+    );
   };
   const world=createStreetAO(THREE,renderer,camera,trace,city);
   const frame=(cinematic,expected,valid=0,indoor=false)=>{
@@ -293,7 +303,12 @@ console.log('[PASS] HDR metering history, display fallback and resource disposal
   city.env.quality='high';
   frame(false,1);
   assert.equal(gather.uniforms.gatherSize.value.x,400);
+  frame(true,1);
+  assert.equal(discovered,0, 'wait for the whole batch before reading uniforms');
+  renderer.info.programs.pop();
+  secondLinked=true;
   frame(true,2);
+  assert.equal(polls,2, 'the first linked program is never polled again');
   assert.equal(gather.defines.TEMPORAL,1);
   frame(true,2,1);
   camera.position.z+=100;
@@ -304,7 +319,7 @@ console.log('[PASS] HDR metering history, display fallback and resource disposal
   frame(true,2,1,true);
   frame(true,2,0,false);
   assert.equal(compiles,1);
-  assert.equal(discovered,1);
+  assert.equal(discovered,2);
   world.dispose();
 }
 console.log('[PASS] Cinematic shader warm-up keeps drawing and respects mode changes');

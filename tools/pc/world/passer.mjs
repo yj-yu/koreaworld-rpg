@@ -5,8 +5,8 @@
 // joints KGC1 knows, and lays them out in the same 48 rows as before.
 //
 // Simplified on purpose: one person stands for each kind of citizen, dyed by
-// the actor's own colours. Toes and skirts follow the foot and the thigh. The
-// eyes stay open: no blinks or smiles until somebody is near.
+// the actor's own colours. Toes and skirts follow the foot and the thigh.
+// Facial motion is optional for both the shared and fitted rigs.
 import * as THREE from 'three';
 import { kit,fitPerson } from './person.mjs';
 import { MeshoptSimplifier } from '../../../public/lib/meshopt_simplifier.js';
@@ -86,6 +86,67 @@ function raiseSeat(poses,boneNames,{position,pair,share}) {
   }
 }
 
+// The far mesh simplifies each garment separately. On a short sweater,
+// a few triangles from the waistband can then poke out through its back.
+// Check the shared rig once. Only tighten trousers when that happens.
+export function tuckWaist({position,classes,pair,index}) {
+  let hem=Infinity,belt=-Infinity;
+  for (let i=0;i<classes.length;i++) {
+    if (classes[i]===TOP && (pair[i]>>8)<4) hem=Math.min(hem,position[i*3+1]);
+    if (classes[i]===LEGS) belt=Math.max(belt,position[i*3+1]);
+  }
+  if (!(hem>0 && hem<belt)) return false;
+  const scale=hem/.9,low=hem-.033*scale,loops=[[],[]],points=new Map();
+  const point=i=>{
+    if (!points.has(i)) points.set(i,new THREE.Vector3().fromArray(position,i*3));
+    return points.get(i);
+  };
+  for (let i=0;i<index.length;i+=3) {
+    const a=index[i],b=index[i+1],c=index[i+2],kind=classes[a];
+    if ((kind!==TOP && kind!==LEGS) || classes[b]!==kind || classes[c]!==kind) continue;
+    if (kind===TOP && [a,b,c].some(j=>(pair[j]>>8)>=4)) continue; // sleeves
+    const x=position[3*a+1],y=position[3*b+1],z=position[3*c+1];
+    if (Math.min(x,y,z)>belt || Math.max(x,y,z)<hem) continue;
+    const tri=[point(a),point(b),point(c)];
+    loops[kind===TOP?0:1].push({tri,box:new THREE.Box3().setFromPoints(tri)});
+  }
+  const ray=new THREE.Ray(),hit=new THREE.Vector3();
+  const cuts=(a,b)=>{
+    for (let i=0;i<3;i++) {
+      ray.origin.copy(a[i]);
+      const length=ray.direction.subVectors(a[(i+1)%3],a[i]).length();
+      ray.direction.normalize();
+      if (ray.intersectTriangle(...b,false,hit) && hit.distanceTo(ray.origin)<length) return true;
+    }
+    return false;
+  };
+  const crosses=()=>loops[1].some(b=>{
+    b.box.setFromPoints(b.tri);
+    return loops[0].some(a=>a.box.intersectsBox(b.box) && (cuts(a.tri,b.tri) || cuts(b.tri,a.tri)));
+  });
+  if (!crosses()) return false;
+  const band=new THREE.Box3(),vertices=[];
+  for (let i=0;i<classes.length;i++) if (classes[i]===LEGS && position[i*3+1]>low) {
+    vertices.push(i);band.expandByPoint(point(i));
+  }
+  const mid=(band.max.z+band.min.z)*.5;
+  // Ease towards the hem. Leave the original mesh if even the largest
+  // correction fails. Never change the number of vertices or their joints.
+  for (const inset of [.007,.014,.021,.024]) {
+    for (const i of vertices) {
+      const p=point(i).fromArray(position,i*3),dz=p.z-mid;
+      const t=Math.min(1,(p.y-low)/(.05*scale));
+      const k=t*t*(3-2*t)*inset*scale/Math.max(.04,Math.hypot(p.x,dz));
+      p.x-=k*p.x;p.z-=k*dz;
+    }
+    if (!crosses()) {
+      for (const i of vertices) point(i).toArray(position,i*3);
+      return true;
+    }
+  }
+  return false;
+}
+
 // Things worn on the face are kept hidden until the actor wears them. They
 // are laid over the surface of this head, seen from the front.
 function faceThings(mesh,skins,eyes) {
@@ -138,16 +199,17 @@ function lighter({position,normal,colours},index,most) {
 }
 // Points of the same place and colour, met again by its surfaces, become one.
 function weld(list) {
-  const seen=new Map(),o={position:[],normal:[],colours:[]},index=[];
+  const seen=new Map(),o={position:[],normal:[],colours:[]},index=[],source=[];
   for (const m of list) for (const v of m.index) {
     const key=[0,1,2].map(k=>Math.round(m.position[v*3+k]*1e5)).join();
     if (!seen.has(key)) {
       seen.set(key,seen.size);
+      if (m.motion) source.push([m.motion,v]);
       for (const k in o) o[k].push(...m[k].subarray(v*3,v*3+3));
     }
     index.push(seen.get(key));
   }
-  return {position:Float32Array.from(o.position),normal:Float32Array.from(o.normal),colours:Float32Array.from(o.colours),index:Uint32Array.from(index)};
+  return {source,position:Float32Array.from(o.position),normal:Float32Array.from(o.normal),colours:Float32Array.from(o.colours),index:Uint32Array.from(index)};
 }
 function fineHead({head,h},parts) {
   const by=(...names)=>weld(head.filter(m=>names.includes(m.name))),out=[];
@@ -162,14 +224,71 @@ function fineHead({head,h},parts) {
   return out;
 }
 
+// A simplified cuff or collar can part from a turning hand or jaw. Retain
+// an inset strip of original skin across the joint, including triangles
+// that the full outfit hid. Both ends follow the existing skeleton.
+function jointSkin({h,skin,from},bones,names,scale,all,out) {
+  const m=h.kinds.skin,v=new THREE.Vector3(),n=v.clone();
+  for (const [joint,arm] of [['Wrist.L','LowerArm.L'],['Wrist.R','LowerArm.R'],['Head','Neck']]) {
+    const neck=joint==='Head';
+    if (!neck && h.gloved) continue;
+    const j=h.bones.findIndex(b=>b.name===joint),w=names.indexOf(joint),u=names.indexOf(arm);
+    const target=bones.find(b=>b.name===joint);
+    const origin=new THREE.Vector3(...h.bones[j].bindP),ref=new THREE.Vector3(...target.bindP);
+    const rotation=new THREE.Quaternion(...target.bindQ).multiply(new THREE.Quaternion(...h.bones[j].bindQ).invert());
+    const axis=origin.clone().sub(new THREE.Vector3(...h.bones.find(b=>b.name===arm).bindP));
+    const length=axis.length(),ids=[],band=new Int32Array(from.length).fill(-1),original=new Map();
+    axis.normalize();
+    for (let i=0;i<from.length;i++) {
+      v.fromArray(m.position,3*i).sub(origin).divideScalar(length);
+      const t=v.dot(axis),r2=v.lengthSq()-t*t;
+      if (neck ? t<=-1.42 || t>=.08 || r2>=.49 : t<=-.24 || t>=.16 || r2>=.04) continue;
+      // UV seams are one surface on the vertex-coloured rig.
+      if (!original.has(from[i])) original.set(from[i],i);
+      band[i]=original.get(from[i]);
+    }
+    for (let i=0;i<skin.length;i+=3) {
+      const a=band[skin[i]],b=band[skin[i+1]],c=band[skin[i+2]];
+      if (a>=0 && b>=0 && c>=0) ids.push(a,b,c);
+    }
+    const tint=all.pair.findIndex(p=>p>>8===(neck?u:w))*3;
+    if (tint<0 || !ids.length) continue;
+    const [indices]=MeshoptSimplifier.simplify(Uint32Array.from(ids),m.position,3,(neck?80:40)*3,.5,['Sparse']);
+    const link=new Map();
+    for (const i of indices) {
+      if (!link.has(i)) {
+        link.set(i,all.pair.length);
+        n.fromArray(m.normal,i*3).normalize();
+        v.fromArray(m.position,i*3).sub(origin);
+        const t=v.dot(axis)/length;
+        // Estimated overlap, tapered into the sleeve and the collar.
+        const inset=neck ? .034+.19*Math.max(0,-t-.74) : .014+.29*Math.max(0,t-.04,-t-.05);
+        v.addScaledVector(n,-inset*length).applyQuaternion(rotation).divideScalar(scale).add(ref);
+        all.position.push(...v.toArray());
+        all.normal.push(...n.applyQuaternion(rotation).toArray());
+        all.colour.push(...all.colour.slice(tint,tint+3));
+        all.classes.push(PAINT);
+        all.pair.push(w*256+u);
+        let blend=Math.max(0,Math.min(1,.5+t/.18));
+        if (neck) {
+          blend=0;
+          for (let k=i*4;k<i*4+4;k++) if (m.joints[k]===j) blend+=m.weights[k]/255;
+        }
+        all.share.push(blend);
+      }
+      out.push(link.get(i));
+    }
+  }
+}
+
 // arch: an entry of models/citizens/manifest.json. Positions are metres in the
 // bind pose. pair and share are the joints as in the original files: first*256
 // + second, and how much of the first. The poses are a table of its own.
-export async function fitPasser(arch,boneNames) {
+export async function fitPasser(arch,boneNames,social=false) {
   const {look,clips}=person(arch),{bank,parts,rigs}=await kit(),bodies=await rigs();
   // Fit once. The detailed head already has the exact body, clothing
   // and joint data that the street mesh needs.
-  const fitted=await fitPerson(look,'crowd'),fine=fineHead(fitted,parts);
+  const fitted=await fitPerson(look,'crowd',social),fine=fineHead(fitted,parts);
   const {rig,scale,mesh,spans}=await parts.far(fitted.h,look.sex);
   const n=mesh.position.length/3,size=scale*(look.scale||1),bones=bodies[rig].bones;
   const near=x=>x==='Body'?'Hips':x.startsWith('Toe.')?'Foot'+x.slice(3):x.startsWith('Skirt.')?'UpperLeg.'+x.at(-1):x;
@@ -201,9 +320,11 @@ export async function fitPasser(arch,boneNames) {
   }
   const all={position:[...mesh.position],normal:[...normal],colour:[...colour],pair:[...pair],share:[...share],classes:[...classes]};
   const seat=bones.find(b=>b.name==='Head'),turn=new THREE.Quaternion(...seat.bindQ),origin=new THREE.Vector3(...seat.bindP),v=new THREE.Vector3();
+  jointSkin(fitted,bones,boneNames,scale,all,kept);
   let eyes;
   fine.forEach((m,part)=>{
     const start=all.pair.length,box=new THREE.Box3();
+    m.offset=start;
     for (let i=0;i<m.position.length/3;i++) {
       v.fromArray(m.position,i*3).divideScalar(scale).applyQuaternion(turn).add(origin);
       box.expandByPoint(v);
@@ -219,11 +340,14 @@ export async function fitPasser(arch,boneNames) {
   const use=[...new Set(kept)],place=new Map(use.map((v,i)=>[v,i])),pick=(a,w)=>use.flatMap(v=>a.slice(v*w,v*w+w)),final=Uint32Array.from(kept,v=>place.get(v));
   const position=Float32Array.from(pick(all.position,3)),things=faceThings({position,index:final},['skin',fine[0].start,fine[0].end],eyes),at=k=>bones.find(b=>b.name===k).bindP;
   const pairs=Float32Array.from(pick(all.pair,1)),shares=Float32Array.from(pick(all.share,1)),poses=table(bank,bodies[rig],size,clips,boneNames);
+  const dyes=Uint8Array.from(pick(all.classes,1));
+  tuckWaist({position,classes:dyes,pair:pairs,index:final});
   raiseSeat(poses,boneNames,{position,pair:pairs,share:shares});
   return {look,position,normal:Float32Array.from(pick(all.normal,3)),colour:Float32Array.from(pick(all.colour,3)),
-    pair:pairs,share:shares,index:final,classes:Uint8Array.from(pick(all.classes,1)),things,
+    pair:pairs,share:shares,index:final,classes:dyes,things,
     pivot:[at('Head')[0],at('Head')[2],at('Abdomen')[1]],
-    poses};
+    motion:social?{bones,leg:bodies[rig].leg,bodyY:bodies[rig].bodyY,scale:size,height:arch.heightM,clips}:undefined,
+    faceMotion:social?()=>headMovement(arch.id,fine,place,use.length+things.points.length,turn,scale):undefined,poses};
 }
 
 // One record of the face table (KGF1), see KoopFaces.h.
@@ -237,5 +361,36 @@ export function passerFace(id,{classes,things:{points,index},pivot}) {
   for (const v of index) { out.writeUInt32LE(v,at);at+=4; }
   out.set(classes,at);
   points.forEach((x,i)=>{ out[at+classes.length+i]=x.kind; });
+  return out;
+}
+
+// KGM1. Reuse the exact head-local displacements from the fitted mesh,
+// following simplification back to the surviving source vertex. Keep the
+// face in the regular draw call and the KGC1 and KGF1 files unchanged.
+function headMovement(id,fine,place,total,turn,scale) {
+  const channels=['LidHalf','Blink','Look','Joy','BrowUp','Jaw','Frown'];
+  const rows=[];
+  for (const m of fine) if (m.source) {
+    for (const i of new Set(m.index)) rows.push([place.get(m.offset+i),...m.source[i]]);
+  }
+  if (!rows.length || rows.length>2048) throw Error('Unsupported street face');
+  const first=rows[0][0],out=Buffer.alloc(44+rows.length*channels.length*12);
+  out.write(id,0,31);
+  out.writeUInt32LE(total,32);out.writeUInt32LE(first,36);out.writeUInt32LE(rows.length,40);
+  const v=new THREE.Vector3();
+  for (const [i,motion,original] of rows) {
+    for (const [j,target] of (motion.position??[]).entries()) {
+      const k=channels.indexOf(target.name);
+      if (k<0) continue;
+      let at=44+12*((i-first)*channels.length+k);
+      for (const [attr,size] of [[target,100/scale],[motion.normal[j],1]]) {
+        v.fromBufferAttribute(attr,original).applyQuaternion(turn).multiplyScalar(size);
+        for (const c of [-v.z,v.x,v.y]) {
+          if (!(Math.abs(c)<=4)) throw Error('Invalid face displacement');
+          out.writeInt16LE(Math.round(c*4096),at);at+=2;
+        }
+      }
+    }
+  }
   return out;
 }

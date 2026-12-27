@@ -18,7 +18,9 @@ export const FLATS = [
   ['Gomso Bay', 35.57, 126.60, 9, 2600, .9], ['Gochang, Yeonggwang', 35.40, 126.42, 10, 2400, .6], ['Hampyeong Bay', 35.13, 126.38, 9, 1800, 1], ['Muan', 34.95, 126.33, 10, 1700, 1],
   ['Jeungdo', 35.00, 126.14, 9, 2000, .95], ['Aphaedo, Amtaedo', 34.85, 126.20, 14, 1700, 1], ['Bigeumdo, Dochodo', 34.72, 125.98, 11, 1200, .7], ['Haenam, Jindo', 34.52, 126.35, 13, 1100, .9],
   ['Gangjin Bay', 34.52, 126.79, 8, 1700, 1], ['Deungnyang Bay', 34.67, 127.12, 12, 1500, 1], ['Yeoja and Suncheon Bay', 34.84, 127.49, 11, 2600, 1], ['Gwangyang Bay', 34.92, 127.78, 7, 700, .8],
-  ['Sacheon Bay', 34.99, 128.02, 7, 1300, .95], ['Nakdong estuary', 35.06, 128.92, 6, 1100, .3],
+  ['Sacheon Bay', 34.99, 128.02, 7, 1300, .95], ['Nakdong estuary', 35.06, 128.90, 4.5, 1100, .3],
+  // Dadaepo beside it: 1.5 m deep 300 m out, but no mud. The bay on its east side is a harbour shore.
+  ['Dadaepo', 35.0455, 128.9635, .55, 130, 0],
 ];
 const step = (a, b, v) => { const t = max(0, min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 

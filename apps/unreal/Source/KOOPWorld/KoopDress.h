@@ -25,7 +25,8 @@ inline FTransform Local(const KoopOutfit::Basis& B)
 struct FPrepared
 {
     TArray<uint8> Bytes;
-    TArray<uint8> Movement;
+    TArray<uint8> Movement,Bindings;
+    KoopSocial::Fit Hands;
     bool bPalette=false;
     KoopOutfit::View View;
     KoopExpression::View Expression;
@@ -50,6 +51,12 @@ inline FReady ReadOutfit(const FString& File,uint32 Session,uint32 Revision)
         FFileHelper::LoadFileToArray(Item->Movement,*Curves) &&
         !Expression.Open(Item->Movement.GetData(),Item->Movement.Num(),V,Session)) Item->Movement.Empty();
     const bool Moving=Expression.Vertices()!=0;
+    const FString Bindings=FPaths::Combine(FPaths::GetPath(File),TEXT("Hands.kwh"));
+    const int64 BindingSize=IFileManager::Get().FileSize(*Bindings);
+    if (BindingSize>0 && BindingSize<=KoopSocial::MaximumBytes &&
+        FFileHelper::LoadFileToArray(Item->Bindings,*Bindings) &&
+        !Item->Hands.Open(Item->Bindings.GetData(),Item->Bindings.Num(),V,Session,Expression))
+        Item->Bindings.Empty();
     const FString Finish=FPaths::Combine(FPaths::GetPath(File),TEXT("Palette.kwp"));
     TArray<uint8> Bytes;
     KoopPalette::View Palette;
@@ -107,6 +114,7 @@ struct FDisplay
     TArray<FVector> Vertices,Normals;
     TArray<FProcMeshTangent> Tangents;
     KoopExpression::Weights Previous{};
+    float PreviousJaw=0,PreviousFrown=0;
     uint32 Requested=0,Session=0,Last=0;
     void Clear()
     {
@@ -187,6 +195,7 @@ struct FDisplay
             else if (Head->GetNumSections()>1) Head->ClearMeshSection(1);
         }
         Previous={};
+        PreviousJaw=PreviousFrown=0;
         Worn=MoveTemp(Item);
         Last=0;
         return true;
@@ -196,7 +205,10 @@ struct FDisplay
         const auto& E=Worn->Expression;
         if (!E.Vertices() || !Head.IsValid()) return;
         const auto W=Guest ? Guest->Curves : E.Frame(Tick);
-        if (W==Previous) return;
+        const float Jaw=Guest?Guest->Jaw:0,Frown=Guest?Guest->Frown:0;
+        if (W==Previous && Jaw==PreviousJaw && Frown==PreviousFrown) return;
+        PreviousJaw=Jaw;
+        PreviousFrown=Frown;
         Previous=W;
         const int32 N=int32(E.Vertices());
         Vertices.SetNumUninitialized(N,EAllowShrinking::No);
@@ -208,11 +220,13 @@ struct FDisplay
             Vertices[I]=Vec(Base.Point);
             Normals[I]=Vec(Base.Normal);
         }
-        E.Add(W,[this](const KoopExpression::Delta& D,float Weight)
+        auto Add=[this](const KoopExpression::Delta& D,float Weight)
         {
             Vertices[int32(D.Index)]+=Vec(D.Point)*double(Weight);
             Normals[int32(D.Index)]+=Vec(D.Normal)*double(Weight);
-        });
+        };
+        E.Add(W,Add);
+        Worn->Hands.Express(Jaw,Frown,Add);
         for (int32 I=0;I<N;++I)
         {
             if (!Normals[I].Normalize()) Normals[I]=FVector::UpVector;
@@ -275,6 +289,15 @@ struct FDisplay
                     Vertices[I]=FMath::Lerp(Vertices[I],FMath::Lerp(Vec(X.Point),Vec(Y.Point),double(Prev.Alpha)),double(Guest->Weight));
                     Normals[I]=FMath::Lerp(Normals[I],FMath::Lerp(Vec(X.Normal),Vec(Y.Normal),double(Prev.Alpha)),double(Guest->Weight));
                 }
+            }
+            if (Guest && Guest->Action) Worn->Hands.Move(Guest->Action,
+                [this](uint32 I,KoopLive::Position P,KoopLive::Position D)
+                {
+                    Vertices[int32(I)]+=Vec(P);
+                    Normals[int32(I)]+=Vec(D);
+                });
+            for (int32 I=0;I<N;++I)
+            {
                 Normals[I]=Normals[I].GetSafeNormal();
                 if (Normals[I].IsNearlyZero()) Normals[I]=FVector::UpVector;
                 FVector T,U;

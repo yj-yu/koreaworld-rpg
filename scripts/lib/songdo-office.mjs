@@ -32,7 +32,7 @@ export async function writeOffice(site){
 }
 
 export function registerTower({id,name,title,x,z,top,plan,coll,far,walls,radius,notes,
-  gu='인천 연수구',dem=3,treeRadius=27,ry=0,plat,groundOffset}){
+  gu='인천 연수구',dem=3,treeRadius=27,treeOffset=[0,0],ry=0,plat,groundOffset}){
   const glb='models/heroes/'+id+'.glb';
   // Keep other sites' numeric literals (including -0 and trailing .0) intact.
   const read=(path,parser=JSON.parse)=>parser(fs.readFileSync('public/'+path+'.json','utf8'));
@@ -54,7 +54,10 @@ export function registerTower({id,name,title,x,z,top,plan,coll,far,walls,radius,
     exclusionPoly:plan.map(([a,c])=>ll(x+a,z+c)),kr:1,est:1});
   world.landmarkDemY[id]=dem;
   const label='지방 랜드마크 '+name,i=trees.circles.findIndex(a=>a[3]===label);
-  trees.circles[i<0?trees.circles.length:i]=[lat,lon,treeRadius,label];
+  // A paved forecourt can be well away from the building centre. Use
+  // world offsets here, as for the entrance terrain sample.
+  const treeCentre=ll(x+treeOffset[0],z+treeOffset[1]);
+  trees.circles[i<0?trees.circles.length:i]=[...treeCentre,treeRadius,label];
   if(!names[name]){
     const path='public/i18n/en.json';
     fs.writeFileSync(path,fs.readFileSync(path,'utf8').trimEnd().slice(0,-1).trimEnd()+',\n  '+JSON.stringify(name)+': '+JSON.stringify(title)+'\n}\n');

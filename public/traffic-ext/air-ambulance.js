@@ -100,7 +100,7 @@ export function createAir(c) {
   // 조종사와 부조종사. 가까이서만 그린다
   function pilots(dt) {
     const near = model && G()?.camera?.position && root.position.distanceTo(G().camera.position) < SEEN;
-    if (near && !seats.length && c.pilotWear) for (const i of [0, 1]) { const n = { o: new THREE.Group(), keep: true }; seats.push(n); root.add(n.o); n.o.visible = false; loadPerson(n, look => c.pilotWear(look, `air-${livery}-${serial}-${i}`)); }
+    if (near && !seats.length && c.pilotWear) for (const i of [0, 1]) { const n = { o: new THREE.Group(), keep: true, own: true }; seats.push(n); root.add(n.o); n.o.visible = false; loadPerson(n, look => c.pilotWear(look, `air-${livery}-${serial}-${i}`)); }
     for (const [i, n] of seats.entries()) { n.o.visible = !!near && !!n.d; if (n.o.visible) sitIn(THREE, n, root, cabinOf('heli', root, { height: 3.45 }), i, false, dt); }
   }
   // 병원 헬기장의 착륙판: 지도에는 자리만 있어 옥상의 튀어나온 것 위에 얇은 판을 놓는다(모양은 추정, 자리는 지도 그대로). 헬기가 오가는 동안만 있다

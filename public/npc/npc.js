@@ -150,7 +150,7 @@ export function createNpcManager(
   let ambRefresh = 0, ambMx = null, ambHubMx = false; const ambHub = new Map();
   let citizens = [], active = [], crowd = [], nearest = null, sel = null, open = false, ready = false, disposed = false, curGu = '';
   let rosterHour = -1;
-  let lastBody, lastPX = 1e9, lastPZ = 1e9, lastKey = '', warmed = false, simT = 0, unread = 0, ride = null, trk = null, trkT = 0, hmT = 0;
+  let lastBody, lastStalls, lastPX = 1e9, lastPZ = 1e9, lastKey = '', warmed = false, simT = 0, unread = 0, ride = null, trk = null, trkT = 0, hmT = 0;
   const homeIn = new Map();
   const atHome = (n, h) => {
     const start = homeIn.get(n.uuid);
@@ -1351,7 +1351,7 @@ export function createNpcManager(
     };
     // 첫 길망을 기다리는 동안 최초 배치의 7 m 반경을 소진하지 않는다.
     if (hRd(tx0, tz0) && allChains.length) warmed = true;
-    lastPX = px; lastPZ = pz; lastKey = key;
+    lastPX = px; lastPZ = pz; lastKey = key; lastStalls = scene.userData.streetStalls?.ver; // stalls that open later get their sellers at once
 
     // Start the worker alongside geometry. Keep the same local request as
     // each path becomes ready, so new tiles do not restart the census.
@@ -2182,6 +2182,8 @@ export function createNpcManager(
   };
   // steps built on a square (coll.steps, red-road.js): few of them, so asking is cheap
   const onSteps = (x, z, y) => { const L = coll.steps; if (L) for (const s of L) if (abs(x - s.x) < s.r && abs(z - s.z) < s.r) y = max(y, s.top(x, z, y + .9)); return y; };
+  // where there is no kerbed pavement: an alley, a street for walkers, a crossing. Their paving lies .07 to .25 m over the terrain.
+  const laid = (x, z) => { const h = heightAt(x, z), r = coll.roadAt?.(x, z, h + .6, h + .6); return r > h ? r : h; };
   const groundAt = (a, gy) => {
     const wy = wallY(a); if (wy != null) return wy;
     const { x, z } = a, sy = swA(x, z, 2);
@@ -2572,7 +2574,7 @@ export function createNpcManager(
     // Paving a landmark lays over the ground counts too (plaza flagstones, meta.plat d, and walkable steps), as it does for the player
     // and the near citizens (groundAt): a square has no kerbed pavement, so the far crowd stood on the terrain under the paving, shoes
     // and contact shade hidden (Gwanghwamun Square .13 m). Only a top within .6 m above the pavement or terrain: no terrace, no deck.
-    ground: (x, z) => { const s = swA(x, z), y = onSteps(x, z, s > -1e8 ? s : heightAt(x, z)), f = globalThis.__game?.landmarks?.platformAt?.(x, z, y, .6, true); return f > y ? f : y; },
+    ground: (x, z) => { const s = swA(x, z), y = onSteps(x, z, s > -1e8 ? s : laid(x, z)), f = globalThis.__game?.landmarks?.platformAt?.(x, z, y, .6, true); return f > y ? f : y; },
     groundLow: lowY, // walkways below street level (stream-walks.js): not a pavement that overhangs the channel
     walk: (mx, mz, dx, dz, x, z, y, via, speed) => {
       if (!walkSignal(mx, mz, dx, dz) || sirens.on && sirens.near(mx, mz)) return false;
@@ -2775,7 +2777,7 @@ export function createNpcManager(
     dressForWeather();
     const routesChanged = coll.sidewalkAt && sidewalks.tick(tx0, tz0, low);
     sim?.warm(tx0, tz0, isWeekend());
-    if (routesChanged || low !== lastLow || key !== lastKey || marketChanged(px,pz) || lastBody !== ux?.life?.n || d2(px, pz, lastPX, lastPZ) > 55) refreshActive(px, pz, tod, wMode);
+    if (routesChanged || low !== lastLow || key !== lastKey || marketChanged(px,pz) || lastBody !== ux?.life?.n || lastStalls !== scene.userData.streetStalls?.ver || d2(px, pz, lastPX, lastPZ) > 55) refreshActive(px, pz, tod, wMode);
     // Give walkers time to leave the view. Reuse the same crowd without rebuilding it.
     else if (simT >= nextGardenWalk) offerGarden(crowd,px,pz,h,low,wKey,false);
     simT += dt; socClk += sdt; if (bubCd > 0) bubCd = max(0, bubCd - dt);

@@ -153,9 +153,15 @@ export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin 
   if (id === 'lookout') return landmark(game, id, 'incheon-wolmi-observatory', import('./wolmi-lookout.js'));
   if (id === 'tribowl') return landmark(game, id, 'songdo-tri-bowl', import('./tribowl.js'));
   const site = { id, section, x, z, origin };
+  // The west facades meet the main landmark, not the raw terrain.
+  // Its near group can disappear while the worker is building a visit.
+  const hall = id === 'nodeul-hall' ? () => {
+    const island = game.landmarks?.get?.('nodeul-island');
+    if (island?.nearLoaded && island.nearGroup?.visible) return island.y;
+  } : null;
   let points, ready, joinLine, previous, remove, collider, disposed = false, busy = false, retry = 0;
   function valid(g, owner) {
-    return !disposed && g.streamer?.collider === owner && current();
+    return !disposed && g.streamer?.collider === owner && current() && (!hall || Number.isFinite(hall()));
   }
   function changed(read, old) {
     if (!old) return true;
@@ -167,12 +173,12 @@ export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin 
   }
   function refresh(g, owner) {
     if (!valid(g, owner)) return;
-    const read = g.streamer.terrainHeightAt ?? g.heightAt;
+    const read = hall ?? g.streamer.terrainHeightAt ?? g.heightAt;
     // Four independently refined tiles meet under the terraces. A stale
     // field may hang nine metres above the ground across a mixed seam.
     const aligned = !ready || ready({x, z, height: read});
     if (aligned && owner === collider && !changed(read, previous)) return;
-    if (id === 'darang' && remove) {
+    if ((id === 'darang' || hall) && remove) {
       remove();
       remove = previous = collider = null;
     }
@@ -184,7 +190,7 @@ export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin 
     const data = await aside(new URL('./assemble.js', import.meta.url), 'assemble', [String(sceneryKit), site, heights]);
     // The detailed terrain may arrive between the fast tile and this mesh.
     if (!valid(g, owner)) return retire(data);
-    const read = g.streamer.terrainHeightAt ?? g.heightAt;
+    const read = hall ?? g.streamer.terrainHeightAt ?? g.heightAt;
     if (changed(read, heights) || (id === 'darang' && !ready({x, z, height: read}))) return retire(data);
     const next = install(THREE, scene, g, site, data, joinLine);
     remove?.();
@@ -205,6 +211,11 @@ export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin 
   return {
     update(g) {
       if (disposed || !sceneryKit) return;
+      if (hall && !Number.isFinite(hall())) {
+        remove?.();
+        remove = previous = collider = null;
+        return;
+      }
       if (collider && collider !== g.streamer.collider) { remove?.(); remove = previous = collider = null; }
       if (busy || retry > Date.now() || g.streamer.groundReady?.(x,z) === false) return;
       // At steady elevation the shared street tick needs no async task.

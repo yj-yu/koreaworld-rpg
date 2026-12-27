@@ -1,7 +1,7 @@
 import {checkCivic} from './helpers/civic-landmark.mjs';
 await checkCivic({
   id:'wonju-nhis',x:88982,z:26836,ry:1.4101,h:115,dem:176,
-  hidden:[4,4,13],clearance:18,
+  hidden:[4,4,13],clearance:18,pathClearance:14.24,
   check({wall,roof,floor}){
     for(let z=65;z>=26;z--)wall(-2,z,1.48,false);
     wall(0,24,1.7,true);

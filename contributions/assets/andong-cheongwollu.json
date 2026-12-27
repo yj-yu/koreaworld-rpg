@@ -1,0 +1,19 @@
+{
+  "id": "andong-cheongwollu",
+  "kind": "landmark",
+  "name": "Cheongwollu House, Andong (안동 청원루)",
+  "files": [
+    "models/heroes/andong-cheongwollu.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.548782,
+    36.579672
+  ],
+  "notes": "House modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 2050, 12-0020500000000-37: rebuilt in the 17th century, restrained, without ornament on railings and aprons. Seven bays by four, the high base of the main body and the wings that look like raised floors follow the Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0056582); the hall in the middle with heated rooms on both sides follows the heritage wiki of the Academy of Korean Studies (dh.aks.ac.kr). Faces of the wings, reddish boards, shutters, white plaster, gables, stone bases, steps, memorial stone and field stones are read from the one official photograph. Centre, heading and the 17.4 by 13 m follow the mapped outline. Estimated: bay widths, the split of the depth into two bays of main body and two of wing, heights, rear and outer sides, the railing on the inner side of the wings, and that the roof of the main body runs through. The walls round the yard are left out."
+}

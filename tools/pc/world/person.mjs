@@ -259,7 +259,7 @@ async function open() {
 }
 const triple=(a,i)=>[a[i*3],a[i*3+1],a[i*3+2]];
 
-export async function fitPerson(raw,level='full') {
+export async function fitPerson(raw,level='full',social=false) {
   const look=checkPerson(structuredClone(raw)),detail=DETAIL[level];
   if (!detail) throw Error('Realistic people need a detailed level');
   const {bank,parts}=await kit();
@@ -283,6 +283,11 @@ export async function fitPerson(raw,level='full') {
   const mood=[[0,shut*uFit],[1,smile*(1-.22*smile)],[2,clamp(open)],[3,clamp(round)],[4,brows],[5,frown],[6,sad]];
   const live={LidHalf:p=>push(p.v,0,.5*(1-shut)*uFit,p.at),Blink:p=>push(p.v,0,(1-shut)*uFit,p.at),
     Joy:p=>push(p.v,1,Math.max(0,.78-smile*(1-.22*smile)),p.at),BrowUp:p=>push(p.v,4,Math.max(0,1-brows),p.at)};
+
+  if (social) {
+    live.Jaw=p=>push(p.v,2,1-clamp(open),p.at);
+    live.Frown=p=>push(p.v,5,1-clamp(frown),p.at);
+  }
 
   // the face as this person holds it, with the changes beside every point
   function soup(kind,m=K[kind]) {
@@ -321,7 +326,7 @@ export async function fitPerson(raw,level='full') {
     g.setAttribute('position',new THREE.BufferAttribute(P,3));
     g.setAttribute('normal',new THREE.BufferAttribute(N,3));
     g.setIndex(new THREE.BufferAttribute(m.index,1));
-    const moving=channels.filter(k=>m.a[k]?.[0].some(x=>Math.abs(x)>1e-6));
+    const moving=(social?[...channels,'Jaw','Frown']:channels).filter(k=>m.a[k]?.[0].some(x=>Math.abs(x)>1e-6));
     if (moving.length) {
       g.morphTargetsRelative=true;g.morphAttributes.position=[];g.morphAttributes.normal=[];
       for (const k of moving) {
@@ -428,7 +433,8 @@ export async function fitPerson(raw,level='full') {
   }
 
   if (detail.headOnly) return {head:rigid.map(l=>({name:l.name,index:l.index,colours:l.colours,
-    position:l.mesh.geometry.attributes.position.array,normal:l.mesh.geometry.attributes.normal.array})),h};
+    position:l.mesh.geometry.attributes.position.array,normal:l.mesh.geometry.attributes.normal.array,
+    motion:social?l.mesh.geometry.morphAttributes:undefined})),h,skin:plain.a['skin.t'],from:plain.a['skin.from']};
 
   // hair: strips with a drawing of strands. Each cell full of hair becomes a ribbon.
   const ribbons=async columns=>{
@@ -524,5 +530,6 @@ export async function fitPerson(raw,level='full') {
       p[i*3]=px;p[i*3+1]=py;p[i*3+2]=pz;n[i*3]=nx*s;n[i*3+1]=ny*s;n[i*3+2]=nz*s;
     }
   };
-  return {body,rigid,pose,place,dispose(){ for (const l of rigid) l.mesh.geometry.dispose(); }};
+  const motion=social?{bones:h.bones,leg:h.leg,bodyY:h.bodyY,scale,clips}:undefined;
+  return {body,rigid,pose,place,motion,dispose(){ for (const l of rigid) l.mesh.geometry.dispose(); }};
 }

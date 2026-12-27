@@ -163,10 +163,11 @@ export function createZeroHitch({ renderer, scene, camera }) {
   const hold = p => {
     const gu = p?.getUniforms, t0 = performance.now(), born = frameN;
     if (!gu) return;
-    // Querying a just-linked program can drain an entire frame of traffic and shadows.
     // Only defer first appearances inside the existing skip guard. Keep seen objects,
     // loading screens, one-off renders and renderers without fences on their normal path.
-    const freshDraw = catching && !covered && born > 0 && gl?.fenceSync && p.program && p.isReady && (capturing || behind);
+    // A clear fence only covers the previous submission. A program linked by
+    // this draw can still stall uniform discovery until the current work ends.
+    const freshDraw = catching && !covered && born > 0 && gl?.fenceSync && p.program && p.isReady;
     if (skipOk && !catching && p.program && p.isReady && born > 0 && !covered) pending.add(p);
     p.getUniforms = () => {
       if (skipOk && catching) { // 바로 아래 rbd가 받을 때만 던진다

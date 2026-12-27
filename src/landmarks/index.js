@@ -628,6 +628,11 @@ if (BOSINGAK_SPEC?.roof1 && !BOSINGAK_SPEC.roof) {
 // The treads and both decks are also the walk surfaces before the model loads.
 export function nodeulSteps() {
   const slabs = [
+    // 처마 아래 통로는 남쪽 플랫폼과 같은 높이로, 뒤편과 서측 데크는 서로 맞물린다.
+    ['stone', -2, -1.6, -3, 12.2, 1.96, 32, 0xd4cdc0],
+    ['accent', -2, -2.2, -23.5, 77, 2.42, 11, 0xb08052],
+    ['accent', -2, -2.2, -31.2, 24, 2.44, 4.6, 0xba8856],
+    ['accent', -41.6, -2.2, -6.25, 7.6, 2.44, 45.5, 0xba8856],
     ['accent', -2, 5.88, 0, 12.6, .18, 6.4, 0xb08052, 0, 0, true],
     ['accent', -2, -1.2, 17.4, 72.96, 1.56, 8.8, 0xb08052],
   ];
@@ -707,41 +712,6 @@ export function heroRegionFor(id) { return BUILDERS[id]; }
 // 원거리(2.4km~24km) 서울 스카이라인 전용 1-Draw-Call 경량 실루엣 빌더
 const FAR_OP = { f: 'frustum', b: 'box', r: 'ringShell' };
 
-// gen_a56_yongsan_station.py의 선상역사. 원래 15개 자리와 처마 높이는
-// 야간 벽면에 쓰인다. 상판과 연결통로는 그 뒤에 붙여 불을 켜지 않는다.
-function yongsanFarShapes(source) {
-  const ry = source[0][7], V = localPoint(0, 0, ry);
-  const shapes = source.slice(), color = i => source[i][8];
-  const box = (x, z, w, d, bottom, top, hex = 0x84837d, cap = bottom > 0) =>
-    ['b', ...V(x, bottom, z), w, top - bottom, d, ry, hex, 0, 0, cap];
-  // 중앙부는 상판 윗면에 닿는다. 아래에서 보이는 면은 상판에만 둔다.
-  for (const i of [0, 2, 3, 4]) {
-    const shape = source[i].slice();
-    shape[5] += shape[2] - 9.25;
-    shape[2] = 9.25;
-    shapes[i] = shape;
-  }
-  shapes[6] = box(-105, 18, 68, 79, 9, 38, color(6));
-  shapes[7] = box(-105, 72, 54, 29, 9, 34, color(7));
-  shapes[8] = box(36.5, 82.5, 73, 37, 8, 30, color(8), false);
-  shapes[9] = box(-56, 51, 31, 22, 9.25, 22, color(9));
-  shapes[13] = box(-174, -2, 68, 99, 8.2, 17, color(13));
-  shapes[14] = box(103, -4, 44, 111, 8.2, 16, color(14));
-  shapes.push(
-    box(-105, -2, 70, 117, 8.2, 9.25),
-    box(0, -1, 140, 115, 8.2, 9.25),
-    box(-105, -41, 68, 39, 9.25, 33, color(6), false),
-    box(73, 20, 18, 18, 15, 21.8, color(0)),
-    box(-19, 61, 29, 20, 10, 19.6, color(0)),
-    box(34, 52, 48, 25, 10, 18.7, color(0)),
-    box(-56, 68, 31, 12, 21, 22, 0xdbe2eb),
-    box(-55.15, 60.75, 19.9, 9.5, 8.15, 9.25, 0xcbc7be),
-    box(-105, 78, 54, 16, -4, 9, 0x3a3f43),
-    box(36.5, 82.5, 73, 37, -4, 8, 0x3a3f43),
-  );
-  return shapes;
-}
-
 function yongsanSupports(A, ry) {
   const V = localPoint(0, 0, ry);
   // build_complex의 각 기둥 열에서 상판 양 끝만 남긴다. 북동쪽 도로와
@@ -762,10 +732,7 @@ function yongsanSupports(A, ry) {
 
 function buildFarSilhouette(id, mat) {
   const A = new LandmarkAssembler();
-  const source = LM.farShapes[id];
-  // 예전 둥근 지붕 자료도 15개지만 세 번째 도형은 절두체다.
-  const yongsan = id === 'yongsan-station' && source?.length === 15 && source[2][0] === 'b';
-  const shapes = yongsan ? yongsanFarShapes(source) : source;
+  const shapes = LM.farShapes[id];
   // gen_a62_jongno_tower.py uses three cores and a hollow upper floor.
   // Work in the same local axes as the near mesh, with the catalog palette.
   if (id === 'jongno-tower' && shapes?.length === 4) {
@@ -821,7 +788,7 @@ function buildFarSilhouette(id, mat) {
         }
       }
     }
-    if (yongsan) yongsanSupports(A, source[0][7]);
+    if (id === 'yongsan-station' && shapes.length === 25) yongsanSupports(A, shapes[0][7]);
   } else if (id === 'hyperion') {
     for (const [cx, cz, w, d, h, dy, ry] of HYPERION_TOWERS) A.box('glass', cx, dy - 5, cz, w, h + 5, d, ry, 0x9db2c6);
   } else if (id === 'gocheok-dome') {
@@ -1293,7 +1260,11 @@ export function* landmarkSteps({
     });
   }
   let SR = new Float64Array(0), SX = SR, SZ = SR, SS, sK = 0;
-  const footprints = [], viewWalls = [];
+  const footprints = [];
+  let viewWalls = [];
+  // A curved facade and the open space below a canopy already have exact
+  // footprints. Reuse their world coordinates, yaw and streamed elevations.
+  const sightFaces = e => e.viewColl.map(i => e.footprints[i]).filter(Boolean);
 
   // 1,700 landmarks stand in the list and a few dozen are ever near: the group of one is made when something first asks for it.
   // It is added to the scene once loaded. Three updates even invisible object matrices.
@@ -1380,6 +1351,7 @@ export function* landmarkSteps({
     entry.footprints = meta.collF ? [] : buildLandmarkFootprints(entry, demY);
     footprints.push(...entry.footprints);
     // 실제로 가리는 면만. 높은 출입문이 지상 통로를 막지 않게 한다.
+    if (meta.viewColl && !meta.collF) viewWalls.push(...sightFaces(entry));
     if (meta.viewWalls) {
       entry.viewWalls = meta.viewWalls.map(([left, right, front, back, low, high]) => ({
         ...rotPolyFootprint(x, z, left, right, front, back, entry.ry || 0, demY + high), low: demY + low,
@@ -1538,6 +1510,8 @@ export function* landmarkSteps({
       e.coll = c; e.collF = 3;
       const f = e.footprints = buildLandmarkFootprints(e, e.y);
       footprints.push(...f); coll?.addExtra(f);
+      // The walking camera caches nearby walls by list identity.
+      if (coll && e.viewColl) coll.viewWalls = viewWalls = viewWalls.concat(sightFaces(e));
       if (e.fitMs && !e.fit && e.nearLoaded) tryFit(e, e.nearGen);
     }).catch(err => { if (disposed) return; e.collF = 1; e.collRetry = now + 10000; e.collErr = String(err?.message || err); });
   }
@@ -1677,14 +1651,17 @@ export function* landmarkSteps({
     return e.nearPromise;
   }
   // 촬영,텔레포트용: pos 기준 프리페치 반경 안 히어로 메시가 모두 준비될 때까지 대기
-  function ensureNear(pos) {
+  function ensureNear(pos, arrival = false) {
     if (disposed || !pos) return Promise.resolve([]);
     const jobs = [], walls = [];
     for (const e of entries) {
-      if (Math.hypot(e.x - pos.x, e.z - pos.z) < e.nearRadius * nk() + e.pre) {
+      const distance = Math.hypot(e.x - pos.x, e.z - pos.z);
+      if (distance < e.nearRadius * nk() + e.pre) {
         jobs.push(loadNear(e));
-        // An arrival must not end inside a building whose outline is still on its way
-        if (e.collG && e.collF < 3) walls.push(e.collF === 1 ? loadColl(e, performance.now()) : e.collP);
+        // Also wait for a separately packed outline at the arrival point.
+        // Leave unrelated large files in the wider prefetch ring asynchronous.
+        if (e.collF < 3 && (e.collG || arrival && distance < e.r + 12))
+          walls.push(e.collF === 1 ? loadColl(e, performance.now()) : e.collP);
       }
     }
     return Promise.all(walls).then(() => Promise.all(jobs));
@@ -1725,7 +1702,7 @@ export function* landmarkSteps({
 
   function nk() { return nearScale?.() || [1, .8, .6][globalThis.__koopLean | 0]; } // koop.lean: index.html
   let fitTick = 0;
-  function update(pos, camera = null, elapsed = 0) {
+  function update(pos, camera = null, elapsed = 0, arrival = false) {
     fitTick++;
     screenTime.value = elapsed;
     if (disposed || !pos) return;
@@ -1769,7 +1746,10 @@ export function* landmarkSteps({
       // A regional terrain tile can start at zoom 12 or the overview and
       // later be replaced by zoom 14. Re-seat its near rigid GLBs on the
       // existing staggered fit tick, including the roof and collision tops.
-      if (isNear && !e.water && !e.seaLevel && (!e.demSynced || e.kr && !e.fit && (fitTick + i) % 30 === 0) && heightAt) {
+      // A return trip can load a different terrain level. Refresh the arrival
+      // site before deciding whether the player is beneath a roof.
+      if (isNear && !e.water && !e.seaLevel && (!e.demSynced || e.kr && !e.fit &&
+          ((fitTick + i) % 30 === 0 || arrival && distanceSquared < (e.r + 12) ** 2)) && heightAt) {
         const liveY = approachHeight(e, heightAt, hasTerrainAt);
         if (liveY != null) {
           const deltaY = liveY - e.y;

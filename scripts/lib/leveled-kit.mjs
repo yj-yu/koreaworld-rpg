@@ -182,7 +182,7 @@ function settle({ pos, norm, idx }) {
 }
 
 /** Write a quantized and watermarked GLB. Returns its numbers. */
-export async function exportLeveled({ b, d }, id, { root = 'public', file = `models/heroes/${id}.glb` } = {}) {
+export async function exportLeveled({ b, d, everyDevice }, id, { root = 'public', file = `models/heroes/${id}.glb` } = {}) {
   const doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene(id);
   doc.createExtension(KHRMeshQuantization).setRequired(true);
   for (const k of [b, d]) k.buckets.forEach(settle);
@@ -219,7 +219,11 @@ export async function exportLeveled({ b, d }, id, { root = 'public', file = `mod
     const node = doc.createNode(`${id}_${name}`).setScale([step, step, step]).setMesh(doc.createMesh(`${id}_${name}`).addPrimitive(prim));
     const total = prim.getIndices().getCount();
     if (total !== idx.length) throw Error(`${id}: welding dropped triangles, the detail boundary moved`);
-    if (s.idx.length && f.idx.length) node.setExtras({ standardCount: s.idx.length, detailWithin: Math.ceil(reach + 160) });
+    if (s.idx.length && f.idx.length) {
+      const extras = { standardCount: s.idx.length, detailWithin: Math.ceil(reach + 160) };
+      if (everyDevice) extras.everyDevice = true;
+      node.setExtras(extras);
+    }
     scene.addChild(node);
     standard += (s.idx.length || idx.length) / 3; full += total / 3; drawCalls++;
   }

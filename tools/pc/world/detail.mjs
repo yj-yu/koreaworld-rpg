@@ -1,6 +1,7 @@
 // Simulation work is independent of UE's graphics settings. These modules
 // live outside the production browser build, including the look-ahead grid.
 import { availableParallelism, totalmem } from 'node:os';
+import { installConversations,cues } from './conversations.mjs';
 
 export function profile(name='auto',threads=availableParallelism(),memory=totalmem()) {
   if (name==='auto') {
@@ -346,10 +347,13 @@ export function installDetail({budget,origin}) {
     const q=last.bend===0?posture:tilt<0?Math.min(.49,-tilt/.14):Math.min(.99,.5+tilt/.44);
     return [head+last.yaw*(1-Math.abs(head)/.95),q,smile+last.joy*(1-Math.abs(smile)/.65)];
   }
+  function risk(actor) {
+    const t=history.get(actor);
+    return t?.epoch===epoch && t.id===actor.npc?.uuid && (Math.abs(t.look)>.006 || t.cross>0);
+  }
   function react(actor,time,head,posture,smile,viewer,owner) {
     const id=actor.npc?.uuid,row=minds.get(id);
-    const t=history.get(actor);
-    const alert=t?.epoch===epoch && t.id===id && (Math.abs(t.look)>.006 || t.cross>0);
+    const alert=risk(actor);
     if (budget.level>=2 && viewer && Number.isFinite(time) && !alert) {
       const answer=exchange(actor,time,head,posture,smile,viewer,owner);
       if (answer) { gestures.delete(actor); return answer; }
@@ -360,9 +364,9 @@ export function installDetail({budget,origin}) {
       gestures.delete(actor);
       return;
     }
-    if (alert && !t.cross && !occupied(actor) && !actor.xg && !actor.st?.peer) {
+    if (alert && !history.get(actor).cross && !occupied(actor) && !actor.xg && !actor.st?.peer) {
       const weight=(1-Math.abs(head)/.32)*(1-Math.abs(smile)/.65);
-      return [head+t.look*weight,posture,smile];
+      return [head+history.get(actor).look*weight,posture,smile];
     }
     if (!row || occupied(actor) || actor.talkT>0 || actor.lauW>0) { gestures.delete(actor); return; }
     let ref=gestures.get(actor);
@@ -407,12 +411,14 @@ export function installDetail({budget,origin}) {
     if (!/^(?:(?:지금\s*)?(?:무슨|어떤)\s*생각\s*(?:중|해|하세요|중이에|하고\s*(?:있어|계세요))?(?:요|세요)?|what(?:'s| is) on your mind|what are you thinking(?: about)?)[?!. ]*$/i.test(text.trim())) return;
     return english?row.en:'“'+row.line+'” 하는 생각이 들었어요.';
   }
-  globalThis.__koopDetail=Object.freeze({budget,stats,frame,approach,minds,recall,react,calendar:{},
+  globalThis.__koopDetail=Object.freeze({budget,stats,frame,approach,minds,recall,react,alert:risk,calendar:{},
     count:(kind,count)=>kinds.has(kind)?Math.round(count*budget.cars):count});
 }
 
 export async function attachDetail(page,url,budget) {
   if (!budget.level) return;
   if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(url)) throw Error('Expected loopback');
-  await page.addInitScript(installDetail,{origin:new URL(url).origin,budget});
+  const origin=new URL(url).origin;
+  await page.addInitScript(installDetail,{origin,budget});
+  if (budget.level>=2) await page.addInitScript(installConversations,{origin,budget,cues});
 }

@@ -38,7 +38,7 @@ export async function create(K, id = R.HOME) {
       if (flight) return; const b = spot.board, g = spot.go; if (!b) return;
       offer(b.x, b.z, 2.6, '🪂', '활공장 안내 보기', about);
       if (K.kept.paid === S.day.n) offer(g.x, g.z, 8, '🪂', '달려서 이륙하기', takeOff);
-      else offer(b.x, b.z, 2.6, '🎫', '2인승 체험 비행 신청 ({won}원)', pay, { won: R.PRICE.toLocaleString('en-US') });
+      else offer(b.x, b.z, 2.6, '🎫', '2인승 체험 비행 신청 ({won}원)', pay, { won: D.price.toLocaleString('en-US') });
     },
     leave() { flight = null; gauge?.remove(); gauge = null; edge = false; },
   });
@@ -50,9 +50,9 @@ export async function create(K, id = R.HOME) {
     put('board', -7, -4, 1.4); put('sock', -4, 7, .6); spot.go = { x: bx, z: bz, y: high(bx, bz) - y0 }; edge = sure;
   }
   function set() { const Rg = S.R, blow = atan2(wind.x, wind.z); Rg.put(BOARD, spot.board.x - at[0], spot.board.y, spot.board.z - at[1], face); Rg.put(SOCK, spot.sock.x - at[0], spot.sock.y, spot.sock.z - at[1], blow); }
-  const ok = () => R.flying(K.hour(), S.wet, S.wind);
-  function about() { K.say(ok() ? '🪂 {name}: 해발 664m 정상에서 떠서 강가 착륙장에 내립니다. 비행은 9시~17시, 비나 눈, 강풍에는 쉽니다' : '🪂 {name}: 지금은 비행하지 않습니다. 9시~17시, 비나 눈, 강풍이 없을 때 뜹니다', { name }); }
-  async function pay() { if (!ok()) return about(); if (!await K.pay(R.PRICE)) return K.say('💸 돈이 모자랍니다'); K.kept.paid = S.day.n; K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 조종사가 장비를 채워 줍니다. 앞쪽 이륙장으로 가서 이륙하세요'); }
+  const month = () => K.kst().getUTCMonth() + 1, ok = () => R.flying(K.hour(), S.wet, S.wind, D, month());
+  function about() { K.say(ok() ? '🪂 {name}: 해발 {high}m 정상에서 떠서 아래 착륙장에 내립니다. 비행은 {from}~{to}, 비나 눈, 강풍에는 쉽니다' : '🪂 {name}: 지금은 비행하지 않습니다. {from}~{to}, 비나 눈, 강풍이 없을 때 뜹니다', { name, high: D.high, from: R.hhmm(D.open), to: R.hhmm(D.close(month())) }); }
+  async function pay() { if (!ok()) return about(); if (!await K.pay(D.price)) return K.say('💸 돈이 모자랍니다'); K.kept.paid = S.day.n; K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 조종사가 장비를 채워 줍니다. 앞쪽 이륙장으로 가서 이륙하세요'); }
 
   /** something else moved the player (a jump on the map, a taxi, a quest): the flight lets go instead of pulling them back */
   const jumped = (o, f) => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 60 || !f; };
@@ -78,7 +78,7 @@ export async function create(K, id = R.HOME) {
   /** the wing and the pilot follow the passenger; the small gauge says height, speed and climb twice a second */
   function show(dt) {
     const f = flight, Rg = S.R, x = f.x - at[0], y = f.y - y0, z = f.z - at[1];
-    Rg.put(WING, x, y + .25, z, f.yaw, .06, -f.bank * .8); Rg.put(PILOT, x, y - .1, z, f.yaw, 0, -f.bank * .5);
+    Rg.put(WING, x, y + .25, z, f.yaw, .06, -f.bank * .8); Rg.put(PILOT, x, y - .45, z, f.yaw, 0, -f.bank * .5);
     if ((shown -= dt) <= 0 && gauge) { shown = .5; const v = f.vs; gauge.textContent = K.L('고도 {h}m  시속 {v}km  {a} {c}m/s', { h: round(f.y), v: round(f.speed * 3.6), a: v >= 0 ? '▲' : '▼', c: Math.abs(v).toFixed(1) }); }
   }
   function told(f) {

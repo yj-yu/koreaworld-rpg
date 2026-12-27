@@ -6,6 +6,7 @@ import * as A from '../room-goods.js';
 import { local, framed, tv, tvArt, clock, clockArt, cooler, panelLight, ceilingBits, extinguisher, umbrellas, cardReader } from '../room-parts.js';
 import { downlight, pendant, track, pot, leafy } from './shop-bits.js';
 import * as B from './dine-bits.js';
+import { goodsFor, bentwood } from './real-goods.js';
 const { PI, sin, cos, min, max, floor } = Math, NONE = { cast: false }, FLAT = { cast: false, bevel: 0 };
 
 // What kind of place it is
@@ -38,7 +39,8 @@ export function rest({ THREE, name, sk, fit, variant, opt }) {
   const drink = sk === 'pub' || sk === 'chicken' || sk === 'meat', seatH = drink ? .455 : .47, drums = style === 'meat' && fit.booth;
   const K = createKit(THREE, { W, D, H, low, px: 1536, seed: fit.seed, hour: opt.hour, floor: S.floor[v3], wall: S.wall, ceil: S.ceil, level: dark ? .74 : .95, bounceTint: dark ? '#ffe9cf' : '#fff4e2' });
   const { box, glow, print, tube, rnd } = K, solid = [], seats = [], seatTables = [], cast = [];
-  const C = (x, y, w = 1, h = 1) => [x, y, w, h], c = { menu: C(0, 2, 4, 2), name: C(4, 2, 4, 1), tv: C(4, 3, 2, 1), ink: C(6, 3, 2, 1), dish: [0, 1, 2, 3].map(i => C(i, 4)), permit: C(4, 4), cal: C(5, 4), memo: C(6, 4), memo2: C(7, 4), soju: C(0, 5), beer: C(1, 5), cola: C(2, 5), mak: C(3, 5), water: C(0, 6), cider: C(1, 6), screen: C(4, 5), head: C(5, 5, 2, .5), exit: C(5, 5.5, 2, .5), clock: C(7, 5), soup: C(2, 6), grill: C(3, 6), noren: C(4, 6, 2, 1), top: C(6, 6, 2, 1), origin: C(0, 7), self: C(1, 7, 2, .67), kiosk: C(3, 7), lantern: C(4, 7), poster: C(5, 7), photo: C(6, 7) };
+  const C = (x, y, w = 1, h = 1) => [x, y, w, h], c = { menu: C(0, 2, 4, 2), name: C(4, 2, 4, 1), tv: C(4, 3, 2, 1), ink: C(6, 3, 2, 1), dish: [0, 1, 2, 3].map(i => C(i, 4)), permit: C(4, 4), cal: C(5, 4), memo: C(6, 4), memo2: C(7, 4), soju: C(0, 5), beer: C(1, 5), cola: C(2, 5), mak: C(3, 5), water: C(0, 6), cider: C(1, 6), screen: C(4, 5), head: C(5, 5, 2, .5), exit: C(5, 5.5, 2, .5), clock: C(7, 5), soup: C(2, 6), grill: C(3, 6), noren: C(4, 6, 2, 1), top: C(6, 6, 2, 1), origin: C(0, 7), self: C(1, 7, 2, .67), kiosk: C(3, 7), lantern: C(4, 7), poster: C(5, 7) };
+  const goods = goodsFor(low, S.chair === 'bistro' ? { chair: C(6, 7, 2, 1) } : {}), tint = S.chair === 'bistro' && ['#ffffff', '#6e5a4c', '#c9a98c'][(fit.seed >>> 12) % 3];   // natural, dark and warm brown wood
   K.front({ dw: 1.8, dh: 2.2, sill: style === 'west' || style === 'burger' ? .3 : .55, head: 2.55, frame: { west: '#2d2a27', japan: '#8a6038', bap: '#5b4232' }[style] || '#3a3f44', tag: style === 'japan' || style === 'bap' ? 'wood' : 'metal' });
   const x0 = -W / 2, x1 = W / 2, bz = -D / 2, KZ = bz + 1.7, P0 = -2.6, P1 = .4, D0 = 2.5, D1 = 3.5, wallc = S.wall[1], face = KZ + .06;
 
@@ -72,13 +74,17 @@ export function rest({ THREE, name, sk, fit, variant, opt }) {
     B.table(L, drums ? { round: .64, top: '#c9ced1', edge: '#b9bec2', base: 'drum', frame: ['#8e2f27', '#3f5563', '#55585a'][v3] } : { top: S.table === 'grill' ? '#d8cfc6' : '#ffffff', cell: c.top, edge: trim, base: S.table === 'grill' ? 'pedestal' : S.table, frame: S.tableFrame || (stone ? '#b9bec2' : '#2a2a2b') });
     if (style === 'meat') { B.grillTop(L, c, i % 3 !== 2); B.hose(L, drums ? H - .42 : H - .42); if (!drums) B.tableware(L, { kit: 'drink', rnd }); else for (const [a, h, r] of [[.56, .1, .036], [-.56, .09, .036]]) K.lathe(tx + a, .75, tz, [[r * .8, 0], [r, .01], [r, h], [r * .9, h]], '#d3d7da', 'chrome', { seg: 10, cap: false }); }
     else B.tableware(L, { kit: S.ware, rnd });
-    if (drink && i % 4 !== 3) B.drinks(L, drums ? [[wares[i % 2], 0, .26], [wares[0], .0, -.27]] : [[wares[i % 2], .27, 0], [wares[(i + 1) % 2], -.27, .01]], c);
+    // 족발, 보쌈 and 갈비탕 use the bap fit-out, which has only one bottle type.
+    if (drink && wares.length && i % 4 !== 3) {
+      const first = wares[i % wares.length], second = wares[(i + 1) % wares.length];
+      B.drinks(L, drums ? [[first, 0, .26], [wares[0], 0, -.27]] : [[first, .27, 0], [second, -.27, .01]], c);
+    }
     solid.push([tx - .7, tz - .45, tx + .7, tz + .45]);
     for (const s of [-1, 1]) {
       if (bench) B.booth(local(K, tx, tz + s * .65, s > 0 ? PI : 0), seatH, { col: S.seatCol, frame: oak2 });
       for (const u of [-.35, .35]) {
         const x = tx + u, z = tz + s * .65, yaw = s > 0 ? PI : 0; seatTables.push(id); seats.push([x, z, yaw, seatH]); if (bench) continue;
-        const q = local(K, x, z, yaw); B.CHAIRS[S.chair](q, seatH, { col: S.seatCol, frame }); q.K.shadow(x - .17, seatH - .06, z - .17, x + .17, seatH - .01, z + .17);
+        const q = local(K, x, z, yaw); if (S.chair !== 'bistro' || !bentwood(goods, q, seatH, tint)) B.CHAIRS[S.chair](q, seatH, { col: S.seatCol, frame }); q.K.shadow(x - .17, seatH - .06, z - .17, x + .17, seatH - .01, z + .17);
       }
     }
   });
@@ -105,7 +111,8 @@ export function rest({ THREE, name, sk, fit, variant, opt }) {
   // ---- left wall: water, dishes on the wall. Right wall: television, fridge
   const LW = local(K, x0, 0, PI / 2), RW = local(K, x1, 0, -PI / 2), left = (z, y, f) => { LW.a = z; f(-z, y); };
   B.waterCorner(local(K, x0 + .02, -.4, PI / 2), c); solid.push([x0, -.88, x0 + .44, .08]);
-  { const L = local(K, x1 - .02, -.42, -PI / 2), kinds = { pub: [['beer', 'soju'], ['beer'], ['soju', 'mak'], ['cola', 'cider', 'water']], meat: [['soju', 'beer'], ['soju'], ['beer', 'mak'], ['cola', 'cider', 'water']], chicken: [['beer'], ['cola', 'cider'], ['beer', 'soju'], ['water', 'cola']] }[style] || [['cola', 'cider'], ['water'], ['soju', 'beer', 'mak'], ['cola', 'water', 'cider']]; B.fridge(L, c, kinds, { head: c.head, col: dark ? '#2b2d2f' : '#e9ebeb' }); solid.push([x1 - .64, -.87, x1, .03]); }
+  // The slim display case leaves a route between its handle and the end chairs.
+  { const L = local(K, x1 - .02, -.42, -PI / 2), kinds = { pub: [['beer', 'soju'], ['beer'], ['soju', 'mak'], ['cola', 'cider', 'water']], meat: [['soju', 'beer'], ['soju'], ['beer', 'mak'], ['cola', 'cider', 'water']], chicken: [['beer'], ['cola', 'cider'], ['beer', 'soju'], ['water', 'cola']] }[style] || [['cola', 'cider'], ['water'], ['soju', 'beer', 'mak'], ['cola', 'water', 'cider']]; B.fridge(L, c, kinds, { d: .44, head: c.head, col: dark ? '#2b2d2f' : '#e9ebeb' }); solid.push([x1 - .54, -.87, x1, .03]); }
   const wy = 1.78; if (style === 'west' || style === 'japan') { framed(LW, -1.0 - .1, wy, 1.4, .7, c.ink, { col: trim, edge: .03 }); framed(LW, 1.85, wy, .52, .52, c.dish[2], { col: trim }); framed(LW, -3.1, wy, .52, .52, c.dish[3], { col: trim }); }
   else { for (let i = 0; i < 4; i++) framed(LW, -.62 - i * .66, wy + .1, .56, .56, c.dish[i], { col: style === 'snack' ? '#d9822f' : '#2d2723', lit: style === 'burger', edge: .018 }); print(x0 + .012, 1.62, -2.1, .36, .36, PI / 2, c.memo); print(x0 + .012, 1.72, -1.62, .34, .34, PI / 2, c.memo2); }
   framed(LW, -3.55, wy, .5, .66, c.poster, { col: '#2d2723' });
@@ -122,9 +129,15 @@ export function rest({ THREE, name, sk, fit, variant, opt }) {
   const till = { x: 3.42, y: 1.065, z: 3.5, yaw: -PI / 2 }, counter = [2.75, 3.3];
 
   // ---- by the door
-  B.standAC(local(K, x0 + .3, 4.62, PI * .75)); solid.push([x0, 4.3, x0 + .5, D / 2]); { const L = local(K, 0, D / 2 - .06, PI); L.box(0, 2.74, .1, 1.3, .2, .2, '#eceeed', 'plastic', { bevel: .03 }); L.box(0, 2.635, .1, 1.1, .008, .08, '#6b7074', 'mesh', FLAT); L.box(0, 3.0, .03, .5, .17, .05, '#e6e8e6', 'plastic', NONE); L.print(0, 3.0, .0565, .46, .13, c.exit, { lit: true, col: '#dff5e6' }); }
+  // The corner chair needs an aisle on the wall side as well.
+  B.standAC(local(K, x0 + .25, D / 2 - .02, PI)); solid.push([x0, D / 2 - .40, x0 + .5, D / 2]); { const L = local(K, 0, D / 2 - .06, PI); L.box(0, 2.74, .1, 1.3, .2, .2, '#eceeed', 'plastic', { bevel: .03 }); L.box(0, 2.635, .1, 1.1, .008, .08, '#6b7074', 'mesh', FLAT); L.box(0, 3.0, .03, .5, .17, .05, '#e6e8e6', 'plastic', NONE); L.print(0, 3.0, .0565, .46, .13, c.exit, { lit: true, col: '#dff5e6' }); }
   umbrellas(local(K, 1.55, D / 2 - .3, PI), 0, 0); solid.push([1.38, D / 2 - .47, 1.72, D / 2]);
-  if (style === 'burger') { B.kiosk(local(K, 1.72, 3.15, -PI / 2), c.kiosk); solid.push([1.5, 2.9, 1.94, 3.4]); }
+  if (style === 'burger') {
+    // Face the dining room beside the umbrellas, clear of the walk to the till.
+    const x = 2.04, z = D / 2 - .30;
+    B.kiosk(local(K, x, z, PI), c.kiosk);
+    solid.push([x - .24, z - .24, x + .24, z + .24]);
+  }
   else if (style === 'pub' || style === 'chicken' || style === 'meat') { for (let i = 0; i < 3; i++) { const y = .15 + i * .29, x = 4.18, z = 4.6; box(x, y, z, .48, .27, .34, ['#2f7a4c', '#2f7a4c', '#b98a2f'][i], 'plastic', NONE); for (const e of [-.04, .06]) box(x - .245, y + e, z, .012, .03, .2, '#1f2a24', '', FLAT); } solid.push([3.92, 4.4, x1, D / 2]); }
   else { pot(K, 4.12, 0, 4.58, .17, .34, '#d9d2c4', 'gloss'); leafy(K, 4.12, .3, 4.58, { n: low ? 10 : 16, len: .5, wide: .075, up: 1.0, stem: .75, droop: .5 }); solid.push([3.9, 4.36, x1, D / 2]); }
   if (style === 'chicken' || style === 'pub') { // beer tap on the hatch
@@ -139,7 +152,7 @@ export function rest({ THREE, name, sk, fit, variant, opt }) {
     put(c.memo, B.memoArt(['추가 반찬', '셀프'], '#fffbe8', '#2b2b2b')); put(c.memo2, B.memoArt(['외부 음식', '반입 금지'], '#f6fbff', '#2b2b2b')); put(c.soju, B.labelArt('소주', '#e9f3e6', '#2f7a4c')); put(c.beer, B.labelArt('맥주', '#f6e6b8', '#7a3a18')); put(c.cola, B.labelArt('콜라', '#b8241c', '#fff')); put(c.mak, B.labelArt('막걸리', '#f7f5e8', '#3d7a52')); put(c.water, B.labelArt('생수', '#e6f3fb', '#3a7fc0')); put(c.cider, B.labelArt('사이다', '#eaf7ea', '#2f9a50'));
     put(c.screen, A.screenArt); put(c.head, A.sign('시원한 음료', '#2f6f9a')); put(c.exit, B.exitArt); put(c.clock, clockArt); put(c.soup, B.soupArt(r)); put(c.grill, B.grillArt(r)); put(c.noren, B.norenArt('주 방', S.cloth, '#f3ead6'));
     put(c.top, style === 'meat' ? B.stoneArt(r, '#5d5752', ['rgba(200,190,180,.35)', 'rgba(20,18,16,.4)', 'rgba(140,130,120,.4)']) : style === 'burger' ? B.stoneArt(r, '#e6e1d6', ['rgba(120,110,100,.3)', 'rgba(255,255,255,.6)', 'rgba(170,140,110,.3)']) : style === 'snack' ? B.topArt(r, '#f0eadd', '#e2d8c4') : B.topArt(r, oak, oak2));
-    put(c.origin, B.originArt); put(c.self, A.sign('물은 셀프입니다', '#f4f6f4', '#2a5a86')); put(c.poster, B.dishArt(drink ? 'beer' : B.dishOf(dishes[0]), r, drink ? '시원한 생맥주' : '오늘의 추천')); put(c.photo, B.inkArt(r));
+    put(c.origin, B.originArt); put(c.self, A.sign('물은 셀프입니다', '#f4f6f4', '#2a5a86')); put(c.poster, B.dishArt(drink ? 'beer' : B.dishOf(dishes[0]), r, drink ? '시원한 생맥주' : '오늘의 추천')); goods.paint(at);
     put(c.kiosk, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = S.cloth; g.fillRect(0, 0, w, h * .13); A.words(g, '주문하기', w / 2, h * .07, w * .6, h * .07, '#fff'); for (let i = 0; i < 9; i++) { const x = w * (.05 + (i % 3) * .31), y = h * (.17 + floor(i / 3) * .23); g.fillStyle = '#f3efe6'; g.fillRect(x, y, w * .28, h * .2); g.fillStyle = ['#c9822f', '#d9a53a', '#8a3a22'][i % 3]; g.beginPath(); g.ellipse(x + w * .14, y + h * .075, w * .08, h * .05, 0, 0, 7); g.fill(); g.fillStyle = '#6a655c'; g.fillRect(x + w * .05, y + h * .15, w * .18, 3); } g.fillStyle = S.cloth; g.fillRect(w * .05, h * .88, w * .9, h * .09); });
   };
   return { kit: K, W, D, H, c1: fit.accent, solid, seats, seatTables, spots: [], counter, cast, till, art };

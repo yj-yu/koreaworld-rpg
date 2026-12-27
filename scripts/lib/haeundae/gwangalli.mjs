@@ -1,6 +1,6 @@
-// Gwangalli beach: the red lit greeting on the sand that faces the coast road, and straw parasols near the water.
+// Gwangalli beach: the red lit greeting on the sand that faces the coast road.
 // Letter shapes and sizes are traced by eye from a visitor photo, places from an aerial view (both reference only).
-import { createLeveled, tube, GLOW } from '../leveled-kit.mjs';
+import { createLeveled, GLOW } from '../leveled-kit.mjs';
 import { frame } from './frame.mjs';
 
 const { cos, sin, PI } = Math;
@@ -14,7 +14,7 @@ const BARS = [[163, 87, 183, 200], [183, 122, 210, 142], [68, 176, 86, 199], [68
 const RINGS = [[98, 133, 50, 31, 0, 2], [322, 219, 53, 34, 1, 2], [844, 172, 54, 34, 0, 2], [971, 176, 54, 34, 0, 2]];
 
 export function gwangalli() {
-  const L = createLeveled({ emissive: [.9, .075, .02], matte: { rough: .75, metal: .02 }, seed: 41, flat: true }), { b, d } = L;
+  const L = createLeveled({ emissive: [.9, .075, .02], matte: { rough: .75, metal: .02 }, seed: 41, flat: true }), { b } = L;
   // u runs to the reader's right (south west along the shore), w towards the water.
   const F = frame([0, 0], [-.835, .55], [.55, .835]), X = x => (x - 707) * K, Y = (x, y) => (218 + (x - 60) * .0145 - y) * K;
   for (const [x0, y0, x1, y1] of BARS) {
@@ -35,16 +35,6 @@ export function gwangalli() {
     const t = [[434, 197], [402, 222], [400, 216], [414, 204]]; for (const s of [-1, 1]) b.pushQuad(GLOW, ...t.map(([x, y]) => F.at(X(x), Y(418, y), s * DEEP)), RED); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, q = (k, w) => F.at(X(t[k][0]), Y(418, t[k][1]), w); b.pushQuad(0, q(i, -DEEP), q(j, -DEEP), q(j, DEEP), q(i, DEEP), RIM); } }
   // Thin post under the second letter, spikes into the sand under the raised strokes.
   F.box(b, X(245), X(250), -.5, Y(245, 165), -.03, .03, 0xc9c9c4); F.box(b, X(412), X(416), -.5, Y(412, 214), -.03, .03, 0x6a6a66);
-
-  // Straw parasols: the four at the west end of the real row, where the game's ground is level enough. Ground offsets from the terrain model.
-  [[-71, 60, -.15], [-66, 56, -.25], [-61.5, 52, -.05], [-56.5, 48, .9]].forEach(([x, z, y], k) => {
-    tube(b, [[x, y - 1, z], [x, y + 2.75, z]], .055, 0x84694c, { sides: 5 });
-    const n = 14, tier = (r0, y0, r1, y1, hex, q, off = 0) => { for (let i = 0; i < n; i++) { const a = (i + off) / n * 2 * PI, c = (i + 1 + off) / n * 2 * PI, j = (i * 5 + k * 3) % 4 * .03, P = (r, t, h) => [x + r * cos(t), y + h, z + r * sin(t)]; q.pushQuad(0, P(r0, a, y0 - j), P(r0, c, y0 - j), P(r1, c, y1), P(r1, a, y1), (i + k) % 3 ? hex : hex - 0x0a0a08); } };
-    tier(1.38, 1.98, .74, 2.42, 0xb39a6b, b); tier(.82, 2.34, .06, 2.86, 0xbda676, b, .5); tier(1.38, 1.96, .05, 2.5, 0x6f5c3e, b);
-    // Loose straw ends around both edges, ribs below.
-    for (const [r, h, m] of [[1.36, 2, 40], [.8, 2.36, 24]]) for (let i = 0; i < m; i++) { const a = (i + .3 * ((i * 7) % 3)) / m * 2 * PI, e = .1 + ((i * 5 + k) % 4) * .04, w = .05; d.pushTri(0, [x + r * cos(a - w), y + h + .02, z + r * sin(a - w)], [x + r * cos(a + w), y + h + .02, z + r * sin(a + w)], [x + (r + .07) * cos(a), y + h - e, z + (r + .07) * sin(a)], i % 2 ? 0xa88f60 : 0xc4ae80); }
-    for (let i = 0; i < 6; i++) { const a = i / 6 * 2 * PI; tube(d, [[x, y + 1.7, z], [x + .8 * cos(a), y + 2.12, z + .8 * sin(a)]], .02, 0x84694c, { sides: 3 }); }
-  });
 
   return { L, coll: [{ pts: F.flat([[X(60), -.3], [X(1360), -.3], [X(1360), .3], [X(60), .3]]).map(p => p.map(v => +v.toFixed(1))), h: 1.4 }] };
 }

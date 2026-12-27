@@ -2,10 +2,10 @@
 // written by passer.mjs) and the expression of everybody in a frame (FAC1).
 import { packLin } from '../../../public/avatar/look.js';
 
-export function faceTable(session,records) {
+export function faceTable(session,records,tag='KGF1') {
   if (!session || !records.length || records.length>32) throw Error('Missing face pack');
   const head=Buffer.alloc(16);
-  head.write('KGF1');head.writeUInt32LE(session,4);head.writeUInt32LE(records.length,8);
+  head.write(tag);head.writeUInt32LE(session,4);head.writeUInt32LE(records.length,8);
   const out=Buffer.concat([head,...records]);
   if (out.length>2097152) throw Error('Face data over budget');
   return out;
