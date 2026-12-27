@@ -79,7 +79,7 @@ export function buildArea(name) {
     }
     const xs = b.pts.map(p => p[0]), zs = b.pts.map(p => p[1]), R = around(Math.min(...xs) - 30, Math.min(...zs) - 30, Math.max(...xs) + 30, Math.max(...zs) + 30), mx = (Math.min(...xs) + Math.max(...xs)) / 2, mz = (Math.min(...zs) + Math.max(...zs)) / 2;
     const close = R.buildings.filter(q => q.key !== key && q.pts.some(([x, z]) => Math.hypot(x - mx, z - mz) < 40)).flatMap(q => { const h = A.houses[q.key] ?? {}; return h.hide ? [] : (h.parts ?? [h]).map(v => v.outline?.map(toXZ) ?? q.pts); });
-    const p = plan(b, set, { others: close, lanes: (own ?? R.lanes).filter(l => Math.hypot((l.a[0] + l.b[0]) / 2 - mx, (l.a[1] + l.b[1]) / 2 - mz) < 45 + Math.hypot(l.a[0] - l.b[0], l.a[1] - l.b[1]) / 2) });
+    const p = plan(b, set, { others: close, lanes: (set.lanes === 'map' ? R.lanes : own ?? R.lanes).filter(l => Math.hypot((l.a[0] + l.b[0]) / 2 - mx, (l.a[1] + l.b[1]) / 2 - mz) < 45 + Math.hypot(l.a[0] - l.b[0], l.a[1] - l.b[1]) / 2) });
     if (p.notes.length) report[p.notes[0]].push(key);
     if (!p.wings.length) continue;
     report.houses++;
