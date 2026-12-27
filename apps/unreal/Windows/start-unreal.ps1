@@ -1,6 +1,8 @@
 ﻿# Prepares and opens the Unreal version of KO-OP on Windows 10 or 11.
 # start-unreal.cmd runs this. Nothing is installed or downloaded before you agree.
-param([switch]$Check,[string]$Folder=(Join-Path $HOME 'KO-OP'),[string]$Engine=$env:UE_ROOT,[switch]$Cinematic)
+param([switch]$Check,[string]$Folder=(Join-Path $HOME 'KO-OP'),[string]$Engine=$env:UE_ROOT,[switch]$Cinematic,
+  [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]*$')][string]$Place,
+  [ValidatePattern('^[a-z0-9가-힣][a-z0-9가-힣_-]{0,39}$')][string]$Slot,[switch]$Base)
 $ErrorActionPreference='Stop'
 $source='https://github.com/yj-yu/koreaworld-rpg.git'
 
@@ -126,6 +128,8 @@ function Get-Game {
 
 try {
   Say 'KO-OP 언리얼 PC판을 준비합니다.' 'Preparing the Unreal version of KO-OP.' 'Cyan'
+  if (($Place -or $Slot -or $Base) -and -not $Cinematic) { throw 'Use start-cinematic.cmd for direct play.' }
+  if ($Place -and $Slot) { throw '저장된 위치와 새 시작 위치 중 하나를 고르세요. / Select a saved trip or a place.' }
   # Cinematic runs this checkout, including local changes and optional packs.
   # It must never fetch main, reset a worktree or install a second copy.
   if ($Cinematic) {
@@ -156,6 +160,9 @@ try {
     return
   }
   if ($Cinematic) {
+    if (-not $Slot -and -not $Place) { $Place='songdo-campustown-rise-a' }
+    Say '게임은 언리얼 창에서 실행됩니다. 첫 빌드에는 재질을 그리는 도구와 셰이더 준비가 필요합니다.' `
+      'Play directly in Unreal. The first build prepares the offline texture painter and shaders.' 'Cyan'
     if (-not (Agree '현재 폴더에서 필요한 도구와 모델을 준비하고 실사 설정으로 열까요?' `
       'Prepare dependencies and models in this checkout and launch cinematic graphics?')) { return }
   } else {
@@ -174,10 +181,23 @@ try {
     if (-not $Cinematic -or -not $env:CHROME_PATH) {
       Run 'npx.cmd' @('--no-install','playwright','install','chromium')
     }
-    Say '게임 창과 언리얼 창이 함께 열립니다. 게임 창에서 시작을 누르고, 언리얼 창에서 WASD와 마우스로 움직입니다. G는 비행 슈트, F는 차입니다.' `
-      'The game window and the Unreal window open together. Press Start in the first, then move in the second with WASD and the mouse. G is the flight suit, F a car.' 'Cyan'
     $launch=@('run','pc:dev')
-    if ($Cinematic) { $launch+=@('--','--graphics','cinematic') }
+    if ($Cinematic) {
+      $launch+=@('--','--direct','--graphics','cinematic')
+      if ($Base) { $launch+='--base' }
+      if ($Slot) {
+        $launch+=@('--slot',$Slot)
+        Say "로컬 기록 이어하기  $Slot" "Resume local trip  $Slot" 'Cyan'
+      } else {
+        $launch+=@('--place',$Place)
+        Say "저장하지 않는 자유 이동  $Place" "Temporary free play  $Place" 'Cyan'
+      }
+      Say 'WASD 이동 / 마우스 시점 / F 승하차 / G 비행 슈트 / 비행 중 Space 상승, Ctrl 하강' `
+        'WASD to move, mouse to look, F to drive or exit, G for flight. Space to rise, Ctrl to descend.' 'Cyan'
+    } else {
+      Say '게임 창과 언리얼 창이 함께 열립니다. 게임 창에서 시작을 누르고, 언리얼 창에서 WASD와 마우스로 움직입니다. G는 비행 슈트, F는 차입니다.' `
+        'The game window and the Unreal window open together. Press Start in the first, then move in the second with WASD and the mouse. G is the flight suit, F a car.' 'Cyan'
+    }
     Run 'npm.cmd' $launch
   } finally { Pop-Location }
 } catch {

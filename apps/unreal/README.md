@@ -30,7 +30,18 @@ python3 BuildTools/prepare.py play --profile mini
 
 ### 윈도우에서 한 번에 시작하기
 
-**이미 저장소를 받았다면** 현재 작업 폴더 안의 [`Windows/start-cinematic.cmd`](Windows/start-cinematic.cmd)를 두 번 누른다. 같은 폴더의 실행 도구로 설치 상태를 확인하고, 현재 브랜치와 PC 전용 모델을 사용해 `pc:dev -- --graphics cinematic`을 연다. 다른 사본을 받거나 브랜치를 바꾸지 않는다. 의존성이 없을 때만 처음 설치한다. 잠금 파일 변경 후에는 저장소 루트에서 `npm ci`로 의존성을 맞춘다. `start-cinematic.cmd -Check`로 설치 상태만 볼 수도 있다.
+**현재 저장소에서 PC로 플레이하려면** [`Windows/start-cinematic.cmd`](Windows/start-cinematic.cmd)를 두 번 누른다. 현재 브랜치와 PC 모델을 사용해 송도 캠퍼스타운역 고층동 A 앞 도로에서 시작한다. 첫 실행에 의존성 설치, 원본 재질을 그리는 백그라운드 도구, UE 빌드와 셰이더 준비가 필요하다. 현재 폴더를 그대로 쓰고 브랜치를 바꾸지 않는다. 잠금 파일 변경 후에는 저장소 루트에서 `npm ci`로 의존성을 맞춘다.
+
+언리얼 창 하나에서 WASD와 마우스로 움직인다. F로 승하차하고 G로 비행 슈트를 전환한다. 비행 중에는 Space로 올라가고 Ctrl로 내려간다. 기본 실행은 임시 플레이이며 종료하면 진행을 저장하지 않는다. 아래 명령은 `apps/unreal/Windows`에서 실행한다.
+
+| 하려는 일 | 실행 명령 |
+|---|---|
+| 설치 상태만 확인 | `start-cinematic.cmd -Check` |
+| 송도에서 자유 이동 | `start-cinematic.cmd` |
+| 부산에서 원본 모델로 비교 | `start-cinematic.cmd -Place busan -Base` |
+| 이미 시작한 로컬 인물 이어하기 | `start-cinematic.cmd -Slot busan` |
+
+저장소 루트의 동일한 명령은 `npm run pc:dev -- --direct --graphics cinematic --place songdo-campustown-rise-a`다. `--place`에 전국 랜드마크 ID를 쓸 수 있다. 직접 조작은 이동과 발견에 집중한다. 상점, 결제와 생활 메뉴를 함께 쓰려면 아래의 게임 세션 연결을 사용한다.
 
 [`Windows/start-unreal.cmd`](Windows/start-unreal.cmd)를 [`start-unreal.ps1`](Windows/start-unreal.ps1)과 같은 폴더에 두고 두 번 누른다. 빠진 도구를 보여 주고, 동의하면 설치한 뒤 새 폴더에 게임을 받아 빌드하고 연다. 언리얼 엔진은 Epic Games Launcher에서 직접 설치한다. `-Check`를 붙이면 확인만 한다. 실제 윈도우에서 끝까지 실행한 기록은 아직 없다.
 
@@ -111,7 +122,11 @@ python3 BuildTools/prepare.py package
 
 ## English
 
-**Already have the repository on Windows?** Double-click [`Windows/start-cinematic.cmd`](Windows/start-cinematic.cmd) inside this checkout. It shares the setup checks and opens `pc:dev -- --graphics cinematic` using this branch and its existing PC art, without cloning, fetching or switching branches. It installs dependencies if `node_modules` is absent. After a lockfile change run `npm ci` from the root. Use `start-cinematic.cmd -Check` for a tool check only.
+**Play directly on a Windows PC.** Double-click [`Windows/start-cinematic.cmd`](Windows/start-cinematic.cmd) inside this checkout. It uses this branch and its existing PC art, checks the tools and starts a temporary trip outside the Songdo Campus Town tower. The first build prepares dependencies, offline texture painting, engine code and shaders. After a lockfile change run `npm ci` from the root.
+
+Move in the Unreal window with WASD and the mouse. Press F to drive or step out, G to switch the suit, Space to ascend and Ctrl to descend. The default trip leaves saves untouched. Use `-Check` to inspect setup, `-Place busan -Base` to visit Busan with base art, or `-Slot busan` to continue an existing local resident. A slot supplies its own location. For all menus and shops use the linked session below.
+
+The equivalent command from the repository root is `npm run pc:dev -- --direct --graphics cinematic --place songdo-campustown-rise-a`. The place can be any browser landmark ID.
 
 This C++ project targets the full game. The [national pack](#korea) includes 17 inspection areas, vehicles, crowds and landmarks. Use the compact Beon scene for regression testing. UE5 is the first high-end target. Validate compilation, materials, the rendered scene and packaging in a locally licensed engine. Steam publication remains a future step.
 
