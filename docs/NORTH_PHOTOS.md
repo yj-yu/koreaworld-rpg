@@ -997,9 +997,19 @@ The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
 
+<a id="haeju-books"></a>
+
+### 해주 야외 책장 / Open-air lending shelf, Haeju
+
+[해주에서 찍은 대여 책장](https://www.flickr.com/photos/kernbeisser/8535205154/)에서 큰 나무에 기대어 선 연한 색의 책장, 일곱 줄의 책등과 맨 아래에 표지를 앞으로 보인 책들을 참고했다. [태봉각 앞 사진](https://www.flickr.com/photos/kernbeisser/8534098085/)에는 돌을 깐 길과 키 큰 나무들이 보인다. 책장 사진의 정확한 위치는 알 수 없어 게임에서는 태봉각 앞 산책로 가장자리에 놓았다. 책 제목과 표지, 벤치, 수목의 배치와 색은 창작하거나 추정했다.
+
+The [lending shelf in Haeju](https://www.flickr.com/photos/kernbeisser/8535205154/) shows a pale rack leaning against a tree, seven rows of spines and books facing forward below. The [pavilion approach](https://www.flickr.com/photos/kernbeisser/8534098085/) shows paving and tall trees. The exact location of the shelf is unknown. The game places it on the walk at Taebong. The covers, titles and illustrations are original. Seating, planting and colours are estimates.
+
 <a id="taebong-pavilion"></a>
 
 ### 해주 태봉각 / Taebong Pavilion, Haeju
+
+[공원 책장 / Books along the path](#haeju-books)
 
 - [한국민족문화대백과사전 태봉각](https://encykorea.aks.ac.kr/Article/E0070827)에 실린 정면 3칸 9.15m, 옆면 2칸 4.19m, 비 높이 2.96m를 기준으로 만들었다. [정면](https://www.flickr.com/photos/kernbeisser/8534098085/), [옆면](https://www.flickr.com/photos/kernbeisser/8534097749/), [안내판](https://www.flickr.com/photos/kernbeisser/8535205886/)을 보고 기둥과 주춧돌, 겹처마 단청, 붉은 난간과 거북 받침을 그렸다. 현판은 오른쪽부터 泰峯閣으로 썼다. 난간 간격과 색, 돌에 새긴 용과 거북의 세부 모양은 추정했다. 비문과 안내문은 글자의 배치만 표현했다.
 - [태봉각 위치](https://www.openstreetmap.org/node/6813636348)와 [공원 경계](https://www.openstreetmap.org/way/1024098223), [부용당](https://www.openstreetmap.org/way/1024098229)을 기준으로 길을 잡았다. 지도에 그려진 건물은 유지하고 공원과 겹친 추정 주택 여섯 채를 비웠다. 10m 위성 영상에서는 녹지가 이어지는 방향만 확인했다.

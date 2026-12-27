@@ -855,9 +855,9 @@ The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors
 
 ### 해주 태봉각 / Taebong Pavilion, Haeju
 
-**해주 태봉각**을 검색하면 부용당에서 이어지는 길에 선다. 돌바닥으로 올라가서 나무 난간 안쪽을 보면 거북이 등에 비석이 서 있다. 비석 양쪽으로 걸어가며 두 겹 처마 밑에 겹쳐진 공포와 비석 위의 두 용을 살펴볼 수 있다.
+**해주 태봉각**을 검색하면 부용당에서 이어지는 길에 선다. 돌바닥으로 올라가서 나무 난간 안쪽을 보면 거북이 등에 비석이 서 있다. 비석 양쪽으로 걸어가며 두 겹 처마 밑에 겹쳐진 공포와 비석 위의 두 용을 살펴볼 수 있다. 길가 나무에 비스듬히 세운 책장에는 그림책이 꽂혀 있다. 맞은편 나무 벤치에 펼쳐 둔 책도 찾아보자.
 
-Search for **Taebong Pavilion, Haeju** on the path from Puyong. Step onto the stone paving and look over the rail to see the turtle carrying the stele. Walk through the side bays to see the brackets under the double eaves and the pair of dragons above the stone.
+Search for **Taebong Pavilion, Haeju** on the path from Puyong. Step onto the stone paving and look over the rail to see the turtle carrying the stele. Walk through the side bays to see the brackets under the double eaves and the pair of dragons above the stone. A shelf leans against a tree by the path. Look for an open picture book on the bench opposite.
 
 [치수와 사진 / Dimensions and photographs](NORTH_PHOTOS.md#taebong-pavilion)
 

@@ -1390,6 +1390,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const beach=streetDisplays([chongjinBeach],'north-beach.js',503);
   const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
+  const bookWalk=streetDisplays([taebong],'north-reading-walk.js',222);
   const pavilion=streetDisplays([taebong],'north-taebong.js',353);
   const parkGate=streetDisplays([haeanGate],'north-haean.js',420);
   const shoreFences=streetDisplays([shoreYards],'north-rajin-yards.js',334);
@@ -1641,6 +1642,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(loop)work.push(loop);
     const lakeside=lakeGarden.refresh(x,z,collider);
     if(lakeside)work.push(lakeside);
+    const reading=bookWalk.refresh(x,z,collider);
+    if(reading)work.push(reading);
     const memorial=pavilion.refresh(x,z,collider);
     if(memorial)work.push(memorial);
     const tiledGate=parkGate.refresh(x,z,collider);
@@ -1805,6 +1808,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       beach.release();
       track.release();
       lakeGarden.release();
+      bookWalk.release();
       pavilion.release();
       parkGate.release();
       shoreFences.release();
@@ -1915,6 +1919,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       lakeGarden.current?.watch(treeSeason);
       shoreFences.current?.watch(pos,treeSeason);
       inshore.current?.watch(pos);
+      bookWalk.current?.watch(treeSeason);
       parkGate.current?.watch(treeSeason);
       smallPlots.current?.watch(treeSeason);
       birches.current?.watch(treeSeason,light);
