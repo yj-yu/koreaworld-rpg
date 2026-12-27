@@ -26,6 +26,12 @@ export async function writeOffice(site){
     if(coords.length!==pos.getCount()*2)throw Error('Incorrect facade UV count');
     prim.setAttribute('TEXCOORD_0',doc.createAccessor().setType('VEC2').setArray(new Float32Array(coords)).setBuffer(root.listBuffers()[0]));
   }
+  // Install the UVs first. Only corners with identical attributes can
+  // share a vertex, even on two panes that meet at the same position.
+  if(site.shareVertices){
+    const {weld}=await import('@gltf-transform/functions');
+    await doc.transform(weld());
+  }
   await io.write(file,doc);
   console.log(id,stats.triangles,fs.statSync(file).size,stats.maxY);
   registerTower(site);
