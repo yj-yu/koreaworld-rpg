@@ -68,7 +68,6 @@ function sheet(T){
 
 // Nine-unit pen strokes for the short titles on the covers.
 function covers(fill,worn){
-  const titles=['바다','산길','별','기차'];
   const pen={
     바:['00064640','0343','6068','6383'],
     다:['40000646','6068','6383'],
@@ -78,9 +77,11 @@ function covers(fill,worn){
     기:['004047','7078'],
     차:['1030','0242','222306','2346','6068','6383']
   };
-  const ink=titles.map(title=>Array.from(title).flatMap((letter,i)=>{
+  // These are strokes on the physical covers. Each pair shares one stamp.
+  const stamps=[[pen.바,pen.다],[pen.산,pen.길],[pen.별],[pen.기,pen.차]];
+  const ink=stamps.map(title=>title.flatMap((strokes,i)=>{
     const dx=i*10+(2-title.length)*5;
-    return pen[letter].flatMap(line=>{
+    return strokes.flatMap(line=>{
       const dots=[];
       for(let j=2;j<line.length;j+=2){
         const a=+line[j-2],b=+line[j-1],c=+line[j],d=+line[j+1];
