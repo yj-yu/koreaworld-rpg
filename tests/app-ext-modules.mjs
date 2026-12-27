@@ -138,6 +138,7 @@ for (const f of walk('public/app-ext')) {
     assert.equal(typeof (await import('../public/app-ext/north-fair.js')).decodeKiosk, 'function');
     assert.equal(typeof (await import('../public/app-ext/north-display-kit.js')).footprint, 'function');
   } else if (f === 'public/app-ext/north-pohang.js' || f === 'public/app-ext/north-jangchon.js' ||
+             f === 'public/app-ext/north-rajin-homes.js' ||
              f === 'public/app-ext/north-ryonpho.js' || f === 'public/app-ext/north-jungphyong.js') {
     assert.deepEqual(imps, ['./north-homes.js']);
     assert.equal(typeof (await import('../' + f)).default, 'function');
@@ -277,7 +278,7 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, ['./interior-kit.js', './cockpit-panels.js']);
   } else if (f === 'public/app-ext/block-watch.js') {
     // The street clock owns the lifetime of the Gangnam renderer.
-    assert.deepEqual(imps, ['../lib/nearby.js', './block-draw.js']);
+    assert.deepEqual(imps, ['../lib/nearby.js', './ground-behind.js', './block-draw.js']);
     assert.match(rd(f), /import\('\.\/block-draw\.js'\)/);
   } else if (f === 'public/app-ext/block-draw.js') {
     assert.deepEqual(imps, ['./block-watch.js']);

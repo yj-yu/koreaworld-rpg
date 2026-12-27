@@ -38,3 +38,7 @@ node tests/jongno.mjs && node tests/storefronts.mjs
 - `public/data/building-colors.json` and `public/data/storefronts/*.json` are written by the scripts. After a merge take the version of `main` and run the scripts again.
 - After changing wall colours: `node scripts/recolor-hlod.mjs --area jongno` for the far city, once, after the merge of `main`.
 - `source` names what was looked at, with its date. Everything not seen goes into `estimated`. Photographs are looked at, never stored. No logos, no brand names, no copied chain interiors.
+
+## Old eating places
+
+`old-fronts.mjs` gives every shop whose room is an old one (`public/interact/rooms/old-list.js`) an old front, in the four areas and in Euljiro 3-ga to 5-ga, and drafts the other shops of Euljiro. Run it again after changing the list or the signs: `DISTRICT=2 SHOPS=1 node scripts/snu-station/walls.mjs WALLS.json`, `node scripts/jongno/old-fronts.mjs WALLS.json`, `node scripts/snu-station/fronts.mjs`. Materials, colours and what stands outside are estimates after press photographs of such shops, not surveys of single ones.

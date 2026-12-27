@@ -122,6 +122,60 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // Both sides of w1283011338, including the two pairs uphill from the
+  // junction. Test the packed worker, the spawn and each front path.
+  {
+    const n=world.north,pin=n.places.find(p=>p.name==='라진 어촌길');
+    assert.equal(pin?.en,'Rajin Fishing Village Lane');
+    const [px,pz,yaw]=n.view(pin.name,pin.x,pin.z);
+    assert.ok(Math.cos(Math.atan2(pin.x-px,pz-pin.z)+yaw)>.999);
+    const houses=[
+      [294315.59,-514196.25,-43.575,8.77,-0.051,-0.999],
+      [294327.2,-514220.55,-41.653,-10.039,0.047,0.999],
+      [294355.7,-514213.25,-12.9,-13.889,0.047,0.999],
+      [294342,-514185.09,-14.757,9.169,-0.047,-0.999],
+      [294372.91,-514172.66,18.098,9.25,-0.05,-0.999],
+      [294397.25,-514163.45,44.986,8.654,-0.045,-0.999],
+      [294386.3,-514200.59,20.303,-13.547,0.047,0.999],
+      [294411.89,-514192.64,47.547,-15.807,0.047,0.999],
+      [294450.5,-514172.5,90.994,-11.508,0.045,0.999],
+      [294436.61,-514141.41,89.845,14.34,-0.047,-0.999],
+      [294479.34,-514168.09,118.62,-18.176,0.05,0.999],
+      [294465.25,-514134.75,118.176,9.886,-0.047,-0.999],
+    ];
+    const c=.9275104074,s=.3737973303;
+    const point=(u,v)=>[294359+c*u-s*v,-514192+s*u+c*v];
+    const rows=[...collider.byChunk.values()].flat();
+    const clear=(x,z)=>{
+      assert.notEqual(coverAt(x,z),3);
+      const h=surfaceAt(x,z);
+      assert.ok(!collider.push({x,z},.38,h+.62));
+      return h;
+    };
+    clear(px,pz);
+    let steps=0;
+    function walk(path,n){
+      let previous;
+      for(let i=0;i<=n;i++){
+        const h=clear(...path(i/n));
+        if(i>0)assert.ok(Math.abs(h-previous)<.26);
+        previous=h;steps++;
+      }
+    }
+    for(const v of [-3.5,0,3.5])walk(t=>point(-49+t*172,v),1130);
+    for(const [x,z,u,v,nx,nz] of houses){
+      const hit=rows.find(h=>Math.hypot((h.x0+h.x1)/2-x,(h.z0+h.z1)/2-z)<.14);
+      assert.equal(hit?.win,13);
+      assert.ok(hit.ridge?.[4]>1.45);
+      assert.equal(hit.pts.length,16);
+      for(const off of [-.394,0,.394])walk(t=>{
+        const d=.553+t*(-v/nz-.553);
+        return point(u+nx*d+nz*off,v+nz*d-nx*off);
+      },99);
+    }
+    console.log('[PASS] Rajin fishing village,',houses.length,'homes,',steps,'steps');
+  }
+
   // The old packed footprint crossed the whole of the covered footway.
   // Test a line through each bay and a crossing between the two rows.
   {

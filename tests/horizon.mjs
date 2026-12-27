@@ -1,7 +1,8 @@
 // src/horizon.js: never hides anything a ray from the eye can reach, and does hide what stands squarely behind a block.
 import assert from 'node:assert/strict';
-import { BoxGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera } from 'three';
+import { BoxGeometry, Frustum, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three';
 import { createHorizon } from '../src/horizon.js';
+import { behind, shades, sunward } from '../public/people/behind.js';
 
 let seed = 7;
 const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -28,6 +29,9 @@ assert.ok(!horizon.box(-3, 0, -60, 3, 60, -50), 'stands out above it');
 assert.ok(!horizon.box(-3, 0, -15, 3, 5, -12), 'in front of it');
 assert.ok(!horizon.box(-80, 0, -60, 3, 5, -50), 'sticks out at the side');
 assert.ok(!horizon.box(-3, 0, 50, 3, 5, 60), 'on the other side of the eye');
+// People (public/people/behind.js): asked with the eye of this frame, while the skyline is that of the last one.
+assert.ok(behind(0, 0, -60, 1, 0, 0), 'somebody behind the block'); assert.ok(!behind(0, 0, -14, 1, 0, 0) && !behind(60, 0, -60, 1, 0, 0), 'in front of it, or beside it');
+assert.ok(!behind(0, 0, -60, 1, 5, 0), 'nothing is hidden right after the eye has jumped'); assert.ok(!behind(0, -9, -60, 1, 0, 0), 'halls run under the block');
 // Whole meshes, as three asks for them.
 {
   const mesh = new Mesh(new BoxGeometry(4, 4, 4), new MeshBasicMaterial());
@@ -142,4 +146,21 @@ for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
     assert.ok(!behind(-2 * sign, 45 * sign));
     assert.ok(!behind(4 * sign, 45 * sign));
   }
+}
+
+// A shadow that cannot reach the picture is left out (public/people/behind.js). Checked against points along the real shadow.
+{
+  lists = []; look(0, 2, 0); settle();
+  const view = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), p = new Vector3();
+  let left = 0, kept = 0;
+  for (const [x, y, z] of [[.3, .9, .2], [.6, .3, -.7], [0, .5, 1], [-.9, .12, .1]]) {
+    sunward({ position: { x: x * 100, y: y * 100, z: z * 100 }, target: { position: { x: 0, y: 0, z: 0 } } });
+    for (let i = 0; i < 2000; i++) {
+      const px = (rnd() - .5) * 200, pz = (rnd() - .5) * 200, on = shades(view, px, 0, pz, 0, 0);
+      on ? kept++ : left++; if (on) continue;
+      for (let h = 0; h <= 1.9; h += .1) { p.set(px - x / y * h, 0, pz - z / y * h); assert.ok(!view.containsPoint(p), `lost the shadow of ${px.toFixed(1)}, ${pz.toFixed(1)}`); }
+    }
+  }
+  assert.ok(left > kept, `left out too few: ${left} of ${left + kept}`);
+  sunward({ position: { x: 0, y: -1, z: 0 }, target: { position: { x: 0, y: 0, z: 0 } } }); assert.ok(shades(view, 0, 0, 90, 0, 0), 'no sun, no guess');
 }

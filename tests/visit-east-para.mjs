@@ -52,3 +52,11 @@ w.go(w.P.spot.go.x, w.P.spot.go.z); await w.P.pay(); w.P.takeOff(); const g = w.
 w.set(2026, 12, 27, 20).run(1); w.go(w.P.spot.go.x, w.P.spot.go.z); await w.P.pay(); assert.ok(/지금은 비행하지 않습니다/.test(w.said.at(-1)), 'closed in the evening'); w.P.takeOff(); assert.equal(w.P.flight, null);
 w.go(w.pos.x + 9000, w.pos.z).run(1); assert.equal(w.shown.size, 0, 'put away'); assert.equal(w.G.streamer.collider.extra.length, 0); w.P.dispose(); document.createElement = real;
 console.log('visit-east-para ok:', tri, 'triangles');
+// ---- the second launch: Okmasan in Boryeong, the same module under its own place, with its own price and hours
+{ const O = R.SITES.okmasan, d = Math.hypot((O.launch[0] - O.land[0]) * 110950, (O.launch[1] - O.land[1]) * 88900); assert.ok(d > 1500 && d < 2600, `${d.toFixed(0)} m to the field`); assert.equal(O.price, 80000);
+  assert.ok(R.flying(10, false, false, O, 1) && !R.flying(9.5, false, false, O, 1) && !R.flying(17.6, false, false, O, 1) && R.flying(19, false, false, O, 7) && !R.flying(19.6, false, false, O, 7)); assert.equal(R.hhmm(17.5), '17:30'); assert.equal(R.hhmm(9), '9:00');
+  const [, la, lo, , ld] = EAST.find(e => e[0] === 'para-okmasan'); assert.ok(Math.abs(la - O.launch[0]) < 1e-6 && Math.abs(lo - O.launch[1]) < 1e-6);
+  const v = await visit('para-okmasan', ld, la, lo, {}), [x, z] = v.K.xz(la, lo); v.go(x + 20, z + 20).set(2026, 12, 27, 13).run(8); assert.ok(v.mesh(), 'built'); v.go(v.P.spot.board.x + 1, v.P.spot.board.z);
+  assert.ok(v.offers().some(o => o.icon === '🎫' && o.label.includes('80,000'))); v.offers().find(o => o.icon === '🪂').run?.(); await v.P.pay(); assert.equal(v.won, 1e6 - 80000);
+  v.set(2026, 12, 27, 18).run(1); v.P.takeOff(); assert.equal(v.P.flight, null, 'closed after 17:30 in winter'); assert.ok(/10:00~17:30/.test(v.said.at(-1)), v.said.at(-1)); v.go(x + 9000, z).run(1); v.P.dispose(); }
+console.log('visit-east-para second launch ok');

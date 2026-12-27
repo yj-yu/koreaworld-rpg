@@ -8,9 +8,11 @@ export function startRide(S, { place, sit = .4, doing = 'hands_lap', arg = null,
   const ride = { o, act, stop() { if (S.ride !== ride) return; S.ride = null; if (st.seat === hold) st.seat = null; leave?.(o); } };
   function hold(dt) {
     if (S.ride !== ride) return false;
+    // something else moved the player (a jump on the map, the list of things to do): let go there instead of pulling them back
+    if (Math.hypot(st.pos.x - o.x, st.pos.z - o.z) > 40) { const x = st.pos.x, y = st.pos.y, z = st.pos.z; ride.stop(); st.pos.set(x, y, z); return false; }
     t += dt; if (st.mode !== 'walk' || t > free && MOVE.some(k => G.keys?.has(k)) || place(dt, o) === false) { ride.stop(); return false; }
     st.pos.set(o.x, o.y, o.z); st.yaw = o.yaw; st.vy = 0; st.onGround = true; G.velVec?.set(0, 0, 0);
     const body = G.getPerson?.(); if (body) { body.position.copy(st.pos); body.rotation.set(0, st.yaw, 0); } st.onWalk?.(body, false); return true;
   }
-  hold.doing = act; S.ride = ride; st.seat = hold; return ride;
+  hold.jump = true; hold.doing = act; S.ride = ride; st.seat = hold; return ride;
 }

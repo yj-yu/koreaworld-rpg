@@ -69,5 +69,17 @@ for (const [z,y] of [[5.26,4.635], [8,3.21], [10.86,1.785]]) {
   assert.ok(blocked(-5.08,y,z) && !blocked(-5.08,y+1.3,z));
   for (const x of [-5.08,-7.3]) near(hit(x, y + 1.6, z, 0, -1), .47, .02);
 }
+// 중앙통로, 뒷문 앞, 북서 모서리와 Gate 4를 그린 바닥과 대조한다.
+for (const [x,z,y] of [[-3,13.03,.36],[-3,12.96,.36],[3.08,4,.36],
+  [-7.09,-10,.36],[0,-18.99,.36],[0,-19.08,.22],[-3,-21.9,.22],
+  [0,-32.8,.24],[-29,-18.35,.22],[-43,-28.68,.24],
+  [-38.4,-12,.24],[-44.6,14.5,.24],[-38.4,14.5,.36]]) {
+  const p = point(x,y,z);
+  near(lm.platformAt(p.x,p.z,p.y,.2),p.y);
+  near(hit(x,y+.4,z,0,-1),.4);
+  assert.ok(!blocked(x,y+.5,z));
+}
+near(hit(-43,1.16,11,-1,0),2.15);
+for (const z of [13,14.5,16]) assert.ok(hit(-43,1.16,z,-1,0)>3);
 lm.dispose();
 console.log('[PASS] Nodeul Island soffits, shopfronts and roof access');

@@ -1,7 +1,7 @@
 // Every shop wall of the running game round Seoul Nat'l Univ. station (Hongdae: DISTRICT=1, Jongno: DISTRICT=2), so that fronts can be chosen for it.
 //   npx vite --port 5199 --host 127.0.0.1 &   then:   node scripts/snu-station/walls.mjs [OUT.json]
 // Writes one line a wall: at = its middle (the key used in data/*/fronts/*.json), face = heading it looks to,
-//   building, bays, bay width, height of the band, foot, and the real shops whose sign hangs on each bay of the ground floor.
+//   building, bays, bay width, height of the band, foot, and the real shops whose sign hangs on each bay of the ground floor (SHOPS=1: [name, x, z, trade] of each).
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { DISTRICTS } from '../../public/props-ext/storefronts.js';
@@ -10,7 +10,8 @@ const out = process.argv[2] || 'walls.json', which = +(process.env.DISTRICT || 0
 const STOPS = [
   [[-2600, 9560], [-2300, 9420], [-2235, 9720], [-1960, 9760], [-1750, 9820], [-1950, 9500], [-1600, 9600]],
   [[-4640, 1130], [-4760, 1190], [-4870, 1330], [-4940, 1450], [-4990, 1600], [-5030, 1780], [-5080, 1960], [-4700, 1300], [-4800, 1500], [-4850, 1700], [-5120, 1450], [-5150, 1700]],
-  [[480, -960], [540, -750], [640, -850], [600, -560], [760, -950], [740, -700], [880, -850], [860, -600], [960, -620], [1000, -1000], [1060, -760], [1150, -900], [1210, -620], [1120, -480], [1290, -520], [560, -420], [700, -330], [880, -300], [1060, -330], [1240, -300]],
+  [[480, -960], [540, -750], [640, -850], [600, -560], [760, -950], [740, -700], [880, -850], [860, -600], [960, -620], [1000, -1000], [1060, -760], [1150, -900], [1210, -620], [1120, -480], [1290, -520], [560, -420], [700, -330], [880, -300], [1060, -330], [1240, -300],
+    [1000, -60], [1000, 120], [1180, -60], [1180, 120], [1100, 260], [1340, -80], [1340, 60], [1300, 240], [1500, -80], [1500, 60], [1480, 230], [1520, -220], [1660, -150], [1660, 0], [1640, 160], [1820, -180], [1820, 0], [1820, 180], [1970, -100], [1970, 60], [1970, 240], [1980, -240]],
 ][which];
 const browser = await chromium.launch({ executablePath: [process.env.CHROMIUM_PATH, '/opt/pw-browsers/chromium'].find(p => p && fs.existsSync(p)), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const page = await browser.newPage({ viewport: { width: 320, height: 180 } });
@@ -19,7 +20,7 @@ await page.goto(process.env.URL || 'http://127.0.0.1:5199/?lang=ko');
 await page.waitForFunction(() => window.__game && document.getElementById('start').style.display === 'block', null, { timeout: 150000 });
 const all = new Map();
 for (const [x, z] of STOPS) {
-  const got = await page.evaluate(async ([x, z, BOX]) => {
+  const got = await page.evaluate(async ([x, z, BOX, full]) => {
     const g = __game, pause = ms => new Promise(r => setTimeout(r, ms)); window.__loopHook = () => {};
     await g.ensureAll?.(); await g.teleport(x, z); await g.streamer.ensureInitial(x, z);
     for (let i = 0; i < 60; i++) { g.tick(1, 1 / 30); g.streamer.flushCommits?.(4); await pause(40); }
@@ -31,13 +32,13 @@ for (const [x, z] of STOPS) {
         const [fx, fz, rx, rz, nx, nz, y, h, w, first, dir, n] = f, L = w * n, mx = fx + rx * L / 2, mz = fz + rz * L / 2;
         if (mx < BOX[0] || mx > BOX[1] || mz < BOX[2] || mz > BOX[3]) continue;
         const shops = Array.from({ length: n }, () => []);
-        for (const s of signs) { const dx = s[0] - fx, dz = s[1] - fz, t = dx * rx + dz * rz; if (Math.abs(dx * nx + dz * nz) < 1.2 && t > 0 && t < L && s[2] - y < 4.6 && s[5] * nx + s[6] * nz > .9) shops[Math.min(n - 1, Math.floor(t / w))].push(s[3]); }
+        for (const s of signs) { const dx = s[0] - fx, dz = s[1] - fz, t = dx * rx + dz * rz; if (Math.abs(dx * nx + dz * nz) < 1.2 && t > 0 && t < L && s[2] - y < 4.6 && s[5] * nx + s[6] * nz > .9) shops[Math.min(n - 1, Math.floor(t / w))].push(full ? [s[3], s[0], s[1], s[4]] : s[3]); }
         const px = mx - nx * .4, pz = mz - nz * .4, b = blds.findIndex(b => { const p = b.pts; if (!p || px < b.x0 || px > b.x1 || pz < b.z0 || pz > b.z1) return false; let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > pz !== p[j + 1] > pz && px < (p[j] - p[i]) * (pz - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; });
         res.push({ at: [+mx.toFixed(1), +mz.toFixed(1)], face: Math.round((Math.atan2(nx, -nz) * 180 / Math.PI + 360) % 360), tile: key, top: b < 0 ? 0 : +(blds[b].top - y).toFixed(1), n, w: +w.toFixed(2), h: +h.toFixed(2), y: +y.toFixed(2), shops });
       }
     }
     return res;
-  }, [x, z, BOX]);
+  }, [x, z, BOX, !!process.env.SHOPS]);
   for (const w of got) all.set(w.at + '|' + w.face, w);
   console.log(x, z, got.length, all.size);
 }
