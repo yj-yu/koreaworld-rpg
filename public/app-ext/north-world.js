@@ -1966,6 +1966,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       lakeGarden.current?.watch(treeSeason);
       shoreFences.current?.watch(pos,treeSeason);
       inshore.current?.watch(pos);
+      coveredMarket.current?.watch(light);
       saltCrew.current?.watch(pos,treeSeason,light);
       hotelSquare.current?.watch(treeSeason,light);
       bookWalk.current?.watch(treeSeason);

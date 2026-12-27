@@ -861,6 +861,14 @@ Find **Jeungak Market** in Onchon, Nampho. Walk under the red sign and turn towa
 
 [시장 사진과 부지 자료 / Market photographs and plot](NORTH_PHOTOS.md#jeungak)
 
+### 증악시장의 매대 / Jeungak stalls
+
+오전 7시부터 오후 6시 전까지 **증악시장**을 찾으면 저울 옆 사과와 법랑 대야의 배가 보인다. 남새 매대 너머에는 쌀과 콩이 담긴 통이 있다. 빵 매대 뒤로 돌아가면 걸어 놓은 옷감을 볼 수 있다. 영업 시간과 하루의 물품 구성은 추정했다.
+
+Visit **Jeungak Market** between 07:00 and 18:00. Find apples and a dial scale on one counter, pears in a basin on the next. Head past the vegetables to the grain bins, or walk around the bread counter to the hanging fabrics. Opening times and stock are illustrative.
+
+[매대 사진 / Market references](NORTH_PHOTOS.md#jeungak-stalls)
+
 ### 광량만염전 / Kwangryangman Salt Pans
 
 **광량만염전**을 찾으면 남포시 온천군의 51번 도로에서 염전으로 들어서는 흙길이 나온다. 전봇대 옆의 소금밀개와 양동이를 지나 첫 가로둑에서 오른쪽으로 꺾는다. 붉은 손잡이가 달린 수문 너머로 물길이 이어진다. 양쪽에 모아 둔 소금과 둑 위의 나무 기둥을 볼 수 있다.

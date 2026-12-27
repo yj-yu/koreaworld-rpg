@@ -1008,6 +1008,14 @@ The mapped [market](https://www.openstreetmap.org/way/1084120853) faces the [lan
 
 Copernicus Sentinel-2 L2A, 10 m, 2025-09-21 `S2C_51SXD_20250921_0_L2A` and 2026-05-04 `S2B_51SXD_20260504_0_L2A`.
 
+<a id="jeungak-stalls"></a>
+
+### 증악시장의 매대 / Jeungak stalls
+
+[모란시장의 과일과 빵](https://www.asiapress.org/rimjin-gang/2012/06/news/public-market/), [장마당의 과일 상자, 대야와 저울](https://dprk360.com/inside-north-korea/jangmadang/2265/)과 [지방 장마당의 여러 상품](https://www.dailynk.com/20250217-6/)을 참고했다. 과일, 남새, 빵, 옷감 표지와 무늬는 직접 그렸다. 증악시장의 영업 시간과 매대별 취급 품목, 수량을 알 수 없어 임의로 정했다.
+
+[Images of produce and bread at Moran Market](https://www.asiapress.org/rimjin-gang/2012/06/news/public-market/), [a scale, basin and fruit box](https://dprk360.com/inside-north-korea/jangmadang/2265/) and [staples at another market](https://www.dailynk.com/20250217-6/) informed the stock. The four small signs and fabric patterns are original. We do not know the opening times, quantities or inventory at Jeungak.
+
 <a id="kwangryangman"></a>
 
 ### 광량만염전 / Kwangryangman Salt Pans

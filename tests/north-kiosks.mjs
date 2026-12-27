@@ -79,18 +79,20 @@ function measure(scene,painted=true){
   return {tris,bytes,getReleased:()=>released};
 }
 
-// Each of these displays has one mesh and no shared attributes. A
-// second release must not page its arrays back in to throw them away.
-function releaseOwned(view,geometry){
+// These displays own their geometry. A second release must not page
+// arrays back in, including when two meshes share a material.
+function releaseOwned(view,...geometries){
   const original=globalThis.__koopRest,events=[];
-  geometry.addEventListener('dispose',()=>events.push('dispose'));
+  for(const [i,geo] of geometries.entries())
+    geo.addEventListener('dispose',()=>events.push('dispose'+i));
   try{
     globalThis.__koopRest={discard(g){
-      assert.equal(g,geometry);
-      events.push('discard');
+      const i=geometries.indexOf(g);
+      assert.notEqual(i,-1);
+      events.push('discard'+i);
     }};
     view.dispose();view.dispose();
-    assert.deepEqual(events,['discard','dispose']);
+    assert.deepEqual(events,geometries.flatMap((_,i)=>['discard'+i,'dispose'+i]));
   }finally{
     if(original===undefined)delete globalThis.__koopRest;
     else globalThis.__koopRest=original;
@@ -148,8 +150,31 @@ try{
     const display=make();
     await display.ready;
     const {tris,bytes,getReleased}=measure(scene);
-    assert.equal(scene.children.length,1);
-    assert.ok(tris<=20000&&bytes<1800000);
+    assert.equal(scene.children.length,2);
+    const house=scene.getObjectByName('KP Jeungak Market');
+    const tables=scene.getObjectByName('KP Jeungak stalls');
+    const payload=tables.geometry;
+    // Both meshes share the 512 wide atlas. Only the bottom 64 rows
+    // and the goods geometry are new. Preserve the roof and path budget.
+    const extra=Object.values(payload.attributes).reduce((n,a)=>n+a.array.byteLength,
+      payload.index.array.byteLength+Math.ceil(512*64*4*4/3));
+    assert.ok(payload.index.count/3<=20000&&extra<1500000);
+    assert.ok(tris-payload.index.count/3<=20000&&bytes-extra<1800000);
+    const {width,height,data}=house.material.map.image;
+    assert.deepEqual([width,height],[512,192]);
+    for(let i=0;i<4;i++){
+      let ink=0;
+      for(let y=139;y<181;y++)for(let x=9+81*i;x<78+81*i;x++){
+        const t=4*((191-y)*width+x);
+        if(data[t]>120&&data[t+1]<45)ink++;
+      }
+      assert.ok(ink>=200&&ink<1224);
+    }
+    for(const [hour,open]of [[6.99,false],[7,true],[17.97,true],[18,false],[12,true]]){
+      display.watch(hour);
+      assert.equal(tables.visible,open);
+      assert.ok(house.visible&&Number.isFinite(display.surface.floor(x,z)));
+    }
     const h=(u,v)=>display.surface.floor(...pt(u,v));
     assert.ok(h(9,2)-h(-9,2)>.8);
     assert.equal(h(0,9.2),undefined);
@@ -178,8 +203,8 @@ try{
       for(const u of [2.264,4.968,8.398])walk(k*(u+t),5.586,k*(u+t),-7.567);
       for(const v of [6.007,-7.306])walk(0,v+t,9.111*k,v+t);
     }
-    releaseOwned(display,scene.children[0].geometry);
-    assert.equal(getReleased(),3);
+    releaseOwned(display,house.geometry,tables.geometry);
+    assert.equal(getReleased(),4);
     assert.equal(h(1.2,-2.154),undefined);
     assert.equal(collider.extra.length,base);
     const late=make();late.dispose();await late.ready;

@@ -1,6 +1,7 @@
 // Jeungak Market, Onchon. The front and plot follow w1084120853.
 // The entry, paired counters and trusses draw on views at other markets.
 import {footprint,plotHeight,workshop} from './north-display-kit.js';
+import {stallCards,stock} from './north-jeungak-stalls.js';
 import {rod} from './north-moorings.js';
 
 const {sin,cos,abs,PI,min,max,floor,round}=Math;
@@ -14,7 +15,7 @@ const rust=[10,93,174,28],grain=[203,92,145,29];
 const half=10.391,back=-8.717,front=8.748,gate=7.392;
 
 function* sheet(T){
-  const data=new Uint8Array(512*128*4).fill(255);
+  const data=new Uint8Array(512*192*4).fill(255);
   let seed=328;
   function noise(){
     seed=Math.imul(seed,1664525)+1013904223>>>0;
@@ -24,7 +25,7 @@ function* sheet(T){
     for(let i=-6;i<w+6;i++)for(let j=-6;j<h+6;j++){
       const u=(i+w)%w/w,v=(j+h)%h/h;
       const [r,g,b,q]=sample(u,v);
-      const k=4*((127-j-y)*512+i+x);
+      const k=4*((191-j-y)*512+i+x);
       data[k]=max(0,min(255,r+q));
       data[k+1]=max(0,min(255,g+q));
       data[k+2]=max(0,min(255,b+q));
@@ -55,7 +56,8 @@ function* sheet(T){
     return a>1.047?[178,116,79,24*noise()]:[205,222,215,noise()*42];
   });
   ink(grain,(u,v)=>[213,198,172,15*cos(37*v+2*sin(u*13))+noise()*36]);
-  const map=new T.DataTexture(data,512,128);
+  stallCards(ink);
+  const map=new T.DataTexture(data,512,192);
   map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=true;map.anisotropy=4;
   map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
   map.needsUpdate=true;return map;
@@ -223,13 +225,14 @@ function entrance(kit,ground,bound){
 
 // Six bays per row. Leave a continuous seller aisle between the two
 // counters, with the steel posts buried in their backs.
-function counters(kit,ground,x,bound){
+function counters(kit,ground,x,bound,bays){
   const {box}=kit,z=-.841;
   for(const k of sides){
     const u=x+k*1.195;
     for(let j=0;j<6;j++){
       const v=z+(j-2.5)*1.831;
       const y=ground(u,v)+.82;
+      bays.push([u,y,v,k,j]);
       box(u,y-.448,v,.701,.871,1.811,stone,blocks);
       box(u,y-.641,v,.745,.151,1.817,slate);
       box(u,y-.41,v,.745,.35,1.741,cream);
@@ -319,13 +322,19 @@ export function createScenery({T,scene,sites:[site],collider,terrain}){
   const {x,z,angle}=site,tx=floor(x/1000),tz=floor(z/1000);
   const a=angle*PI/180,c=cos(a),s=sin(a),bounds=[];
   const surface=footprint({...site,y:17.64},half,back,front,1.884);
-  let mesh,job,ground,gone=false;
+  let mesh,goods,job,ground,gone=false;
+  function watch(hour){
+    if(!goods)return;
+    const h=hour??globalThis.__game?.clockH?.()??12;
+    goods.visible=h>=7&&h<18;
+  }
   surface.floor=(px,pz)=>{
     if(!mesh)return;
     return ground(c*(px-x)+s*(pz-z),c*(pz-z)-s*(px-x));
   };
   function* build(tile){
-    const kit=workshop(T,128,[451,101,0,0]),read=plotHeight(tx,tz,tile);
+    const blank=[451,101,0,0],bays=[];
+    const kit=workshop(T,192,blank),read=plotHeight(tx,tz,tile);
     kit.place(0,0,0,angle);
     ground=paving(kit,(u,v)=>read(x+c*u-s*v,z+s*u+c*v));
     function bound(u,v,w,d,h){
@@ -342,18 +351,27 @@ export function createScenery({T,scene,sites:[site],collider,terrain}){
     yield;
     for(const k of sides){
       const x=k*4.968;
-      counters(kit,ground,x,bound);
+      counters(kit,ground,x,bound,bays);
       yield;
       awning(kit,ground,x,bound);
       yield;
     }
+    const tables=workshop(T,192,blank);
+    const orient=(kit,u,y,v,k)=>kit.place(c*u-s*v,y,s*u+c*v,angle-90*k);
+    yield* stock(tables,orient,bays);
     const map=yield* sheet(T);
     const mat=new T.MeshLambertMaterial({vertexColors:true,map,side:T.DoubleSide});
-    mesh=new T.Mesh(kit.finish(),mat);
-    mesh.position.set(x,0,z);mesh.name='KP Jeungak Market';
-    mesh.receiveShadow=true;mesh.castShadow=true;
-    mesh.updateMatrix();mesh.matrixAutoUpdate=false;
-    scene.add(mesh);collider?.addExtra(bounds);
+    function place(geometry,name){
+      const m=new T.Mesh(geometry,mat);
+      m.position.set(x,0,z);m.name=name;
+      m.receiveShadow=true;m.castShadow=true;
+      m.updateMatrix();m.matrixAutoUpdate=false;
+      scene.add(m);
+      return m;
+    }
+    mesh=place(kit.finish(),'KP Jeungak Market');
+    goods=place(tables.finish(),'KP Jeungak stalls');
+    collider?.addExtra(bounds);
   }
   const ready=terrain(tx,tz).then(tile=>{
     if(gone)return;
@@ -361,14 +379,17 @@ export function createScenery({T,scene,sites:[site],collider,terrain}){
     if(globalThis.__koopWork)return globalThis.__koopWork.run(job);
     while(!job.next().done){ /* synchronous source viewer */ }
   });
-  return {ready,surface,dispose(){
+  return {ready,surface,watch,dispose(){
     if(gone)return;
     gone=true;
     if(!mesh){job?.return();return;}
     collider?.removeExtra(bounds);
-    scene.remove(mesh);
-    globalThis.__koopRest?.discard(mesh.geometry);
-    mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose();
-    mesh=ground=null;
+    for(const m of [mesh,goods]){
+      scene.remove(m);
+      globalThis.__koopRest?.discard(m.geometry);
+      m.geometry.dispose();
+    }
+    mesh.material.map.dispose();mesh.material.dispose();
+    goods=mesh=ground=null;
   }};
 }
