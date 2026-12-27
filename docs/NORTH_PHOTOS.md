@@ -1017,6 +1017,14 @@ A [rural home near Nampo](https://www.flickr.com/photos/zaruka/6178394358/) info
 
 A [farm near Nampo](https://www.flickr.com/photos/zaruka/6178394358/) shows three courses of horizontal panels, parked bicycles and gathered stalks. Other views show [limewashed walls](https://www.flickr.com/photos/zaruka/6240871650/) and [vines growing onto the eaves](https://www.travelthewholeworld.com/traveling-north-korea/nampo/). A [garden photographed in October 2012 by Devrig Velly, EU/ECHO](https://commons.wikimedia.org/wiki/File:North_Korean_garden.jpg) shows cabbage beds and corn hanging to dry. Individual yard boundaries, planting and seasonal timing at Jeungak are estimates.
 
+<a id="jeungak-lanes"></a>
+
+### 증악시장으로 가는 길 / Paths to Jeungak Market
+
+레이 커닝햄이 남포 근교에서 찍은 [자전거와 보행자](https://www.flickr.com/photos/zaruka/6178387342/), [소달구지](https://www.flickr.com/photos/zaruka/6178241796/), [길가 좌판](https://www.flickr.com/photos/zaruka/6177718759/)에서 바퀴가 지나간 연한 흙과 돌멩이, 풀이 자란 가장자리를 살폈다. 지도의 건물 사이에 다섯 골목과 시장으로 통하는 두 길을 놓았다. 위성영상에서 골목의 폭이나 개별 바퀴 자국을 판독할 수 없어 사진과 현관 위치를 바탕으로 추정했다.
+
+Ray Cunningham photographed [people on foot and on bicycles](https://www.flickr.com/photos/zaruka/6178387342/), [an ox cart](https://www.flickr.com/photos/zaruka/6178241796/) and [a roadside stall](https://www.flickr.com/photos/zaruka/6177718759/) near Nampho. Pale wheel tracks, loose stones and weedy shoulders are based on those views. Five lanes fit between mapped buildings, with two more tracks leading to market. Satellite imagery cannot resolve individual ruts or lane widths here. Their placement is an estimate using the photographs and house entrances.
+
 <a id="jeungak"></a>
 
 ### 증악시장 / Jeungak Market

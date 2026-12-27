@@ -184,9 +184,13 @@ try{
     const make=()=>villageFences({T,scene,collider,sites:[jeungakMarket],terrain:n.terrain});
     const display=make();
     await display.ready;
-    const {tris,bytes,getReleased}=measure(scene);
-    assert.equal(scene.children.length,1);
+    assert.equal(scene.children.length,2);
+    const part=m=>measure({children:[m],traverse:fn=>m.traverse(fn)});
+    const lanes=scene.getObjectByName('KP Jeungak lanes');
+    const road=part(lanes);
+    assert.ok(road.tris<20000&&road.bytes<2000000);
     const yard=scene.getObjectByName('KP Jeungak yards');
+    const {tris,bytes,getReleased}=part(yard);
     const g=yard.geometry;
     assert.ok(tris<20000&&bytes<2000000);
     // Caps and bicycle spokes use a plain white texel. They disappear
@@ -215,6 +219,32 @@ try{
     assert.equal(g.drawRange.start,0);
     display.watch(summer);
     assert.deepEqual(g.drawRange,{start,count});
+    const track=lanes.geometry;
+    const full=track.drawRange.count;
+    assert.equal(full,track.index.count);
+    display.watch(()=>({k:'bare'}));
+    const dry=track.drawRange.count;
+    assert.ok(dry>3000&&full-dry>27000);
+    display.watch(summer);
+    assert.equal(track.drawRange.count,full);
+    // Even the interiors of the tracks should clear the stepped
+    // relief. The upper limit catches a missed diagonal on a slope.
+    const pos=track.attributes.position,art=track.attributes.uv;
+    let faces=0;
+    for(let j=0;j<dry;j+=3){
+      const a=track.index.getX(j),b=track.index.getX(j+1),d=track.index.getX(j+2);
+      if(art.getX(a)===art.getX(b)&&art.getX(a)===art.getX(d))continue;
+      const mean=get=>(get(a)+get(b)+get(d))/3;
+      const ax=x+mean(i=>pos.getX(i)),az=z+mean(i=>pos.getZ(i));
+      const gap=mean(i=>pos.getY(i))-heightAt(ax,az);
+      assert.ok(gap>.013&&gap<.033);
+      faces++;
+    }
+    assert.ok(faces>900);
+    const pixels=lanes.material.map.image.data;
+    for(let i=0;i<pixels.length;i+=4){
+      if(pixels[i+3])assert.ok(pixels[i]>=pixels[i+1]&&pixels[i+1]>=pixels[i+2]);
+    }
     assert.ok(collider.extra.length>=base+60);
     clear(px,pz);
     let steps=0;
@@ -227,6 +257,12 @@ try{
         prev=h;steps++;
       }
     }
+    streets.push(...[
+      [[-8.591,-65.48],[-5.519,-13.872],[-4.939,-11.47]],
+      [[9.441,-75.449],[11.281,-44.996],[12.955,-15.096],[13.908,-11.31]],
+      [[-6.26,-11.46],[-4.939,-11.47],[13.908,-11.31],[28.246,-14.364],[45.707,-18.367],[61.904,-17.446],[63.52,-17.38]],
+      [[13.908,-11.31],[14.46,9.68]]
+    ]);
     for(const path of streets){
       for(let i=1;i<path.length;i++)walk(...path[i-1],...path[i]);
     }
@@ -245,12 +281,14 @@ try{
     assert.equal([...houses].reduce((sum,o)=>sum+o.win,0),110);
     display.dispose();display.dispose();
     assert.equal(getReleased(),3);
+    assert.equal(road.getReleased(),3);
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
     const late=make();late.dispose();await late.ready;
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
-    console.log('[PASS] Jeungak yards,',doors.length,'doors,',steps,'steps,',tris,'triangles,',bytes,'bytes');
+    console.log('[PASS] Jeungak yards and lanes,',doors.length,'doors,',steps,'steps,',
+      tris+road.tris,'triangles,',bytes+road.bytes,'bytes');
   }
 
   // Enter from the road at Jeungak. Turn into the back of a row as

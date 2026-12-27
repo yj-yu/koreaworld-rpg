@@ -869,6 +869,14 @@ Walk along the lane at **Jeungak Village Houses**. Look for bicycles outside the
 
 [담장과 농작물 사진 / Photos of fences and crops](NORTH_PHOTOS.md#jeungak-yards)
 
+### 증악시장으로 가는 길 / Paths to Jeungak Market
+
+**증악마을 기와집**에서 흙길의 수레바퀴 자국을 따라 내려가면 시장 뒤의 길과 만난다. 돌멩이와 풀이 드문드문 박힌 길섶은 대문 앞에서 끊긴다. 문 안으로는 한 사람이 다닐 만한 좁은 길이 현관 계단까지 이어진다. 위치와 폭은 추정했다.
+
+At **Jeungak Village Houses**, follow the cart tracks to the connecting lane behind the market. The stony grass verges break at the gates. A narrow footpath leads from each gate to the front steps. The paths and their widths are estimates.
+
+[남포 근교의 흙길 사진 / Country roads near Nampho](NORTH_PHOTOS.md#jeungak-lanes)
+
 ### 증악시장 / Jeungak Market
 
 남포시 온천군에서 **증악시장**을 찾는다. 길에서 붉은 현판을 지나 안으로 들어가면 양옆으로 매대가 두 줄씩 있다. 가게 뒤의 좁은 통로를 따라가면 물받이와 지붕을 받치는 파란 철골을 볼 수 있다.

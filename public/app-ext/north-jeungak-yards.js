@@ -3,6 +3,7 @@
 import {footprint,plotHeight,workshop} from './north-display-kit.js';
 import {rod} from './north-moorings.js';
 import {bicycle} from './north-parked-bike.js';
+import {cartPaths} from './north-jeungak-lanes.js';
 
 const {PI,sin,cos,min,max,abs,floor,round,ceil}=Math;
 const white=0xffffff,lime=0xeeeae0,putty=0xc0b8a6,ash=0x8f8778;
@@ -338,7 +339,7 @@ function canopy(kit,point,i){
 export function createScenery({T,scene,terrain,collider,sites:[origin]}){
   const {x,z,angle}=origin,a=angle*PI/180,c=cos(a),s=sin(a);
   const tx=floor(x/1000),tz=floor(z/1000),bounds=[];
-  let gone=false,mesh,job,cut,day,season,ears;
+  let gone=false,mesh,job,cut,day,season,ears,paths;
   function watch(read,now=Date.now()){
     if(!mesh||!read)return;
     const date=floor((now+32400000)/86400000);
@@ -348,6 +349,8 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
     const g=mesh.geometry;
     const first=k==='bare'||k==='autumn'?0:ears;
     g.setDrawRange(first,(k==='bare'?cut:g.index.count)-first);
+    const lanes=paths.mesh.geometry;
+    lanes.setDrawRange(0,k==='bare'?paths.cut:lanes.index.count);
   }
   function* build(tile){
     const kit=workshop(T,128,blank);
@@ -400,6 +403,7 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
     }
     const first=kit.count;
     for(const plant of summer){plant();yield;}
+    paths=yield* cartPaths(T,origin,surface,courts);
     const mat=new T.MeshLambertMaterial({vertexColors:true,map:sheet(T),side:T.DoubleSide,alphaTest:.406});
     mesh=new T.Mesh(kit.finish(),mat);
     cut=mesh.geometry.index.array.indexOf(first);
@@ -408,7 +412,7 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
     mesh.position.set(x,0,z);mesh.name='KP Jeungak yards';
     mesh.castShadow=mesh.receiveShadow=true;
     mesh.updateMatrix();mesh.matrixAutoUpdate=false;
-    scene.add(mesh);collider?.addExtra(bounds);
+    scene.add(mesh);scene.add(paths.mesh);collider?.addExtra(bounds);
   }
   const ready=terrain(tx,tz).then(tile=>{
     if(gone)return;
@@ -421,9 +425,11 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
     gone=true;
     if(!mesh){job?.return();return;}
     collider?.removeExtra(bounds);
-    scene.remove(mesh);
-    mesh.geometry.dispose();
-    mesh.material.map.dispose();mesh.material.dispose();
-    mesh=job=null;
+    for(const part of [mesh,paths.mesh]){
+      scene.remove(part);
+      part.geometry.dispose();
+      part.material.map.dispose();part.material.dispose();
+    }
+    mesh=paths=job=null;
   }};
 }

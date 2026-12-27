@@ -151,8 +151,13 @@ for (const f of walk('public/app-ext')) {
              f === 'public/app-ext/north-haeju-square.js') {
     const parts=['./north-display-kit.js'];
     if(f.endsWith('yards.js'))parts.push('./north-moorings.js');
-    assert.deepEqual(imps, [...parts,'./north-parked-bike.js']);
+    parts.push('./north-parked-bike.js');
+    if(f.endsWith('jeungak-yards.js'))parts.push('./north-jeungak-lanes.js');
+    assert.deepEqual(imps,parts);
     assert.equal(typeof (await import('../public/app-ext/north-parked-bike.js')).bicycle, 'function');
+  } else if (f === 'public/app-ext/north-jeungak-lanes.js') {
+    assert.deepEqual(imps,['./north-display-kit.js']);
+    assert.equal(typeof (await import('../' + f)).cartPaths,'function');
   } else if (f === 'public/app-ext/north-seafood.js') {
     // The counter uses the two-person stall format and a rotated footprint.
     assert.deepEqual(imps, ['./north-fair.js', './north-display-kit.js']);
