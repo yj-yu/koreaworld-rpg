@@ -1,6 +1,7 @@
 // A roadside group based on the June 2008 Migok photographs. Model
 // coordinates face +X. These are fictional figures, outside the census.
 import { workshop, footprint, plotHeight } from './north-display-kit.js';
+import { vegetableBed } from './north-migok.js';
 import { add, mix, oval, joint, taper, portrait, sleeve } from './north-janggi-coats.js';
 import { rod } from './north-moorings.js';
 import { rings, flex } from './north-arm-poses.js';
@@ -399,16 +400,7 @@ export function createScenery({T,scene,sites:[site],terrain,collider}){
   }
   function* build(at){
     const kit=workshop(T,128,blank);
-    // The planted surface follows two triangles per bed in north-migok.
-    // Sample those triangles, including the diagonal by the shallow scoops.
-    const ground=(u,v)=>at(x+c*u-s*v,z+s*u+c*v);
-    function soil(u,v){
-      const w=(44.4-9.27-2.3)/5,d=112/12;
-      const i=10.42+w*floor((u-10.42)/w),j=5.41;
-      const a=(u-i)/w,b=(v-j)/d;
-      return .086+ground(i,j)*(1-max(a,b))+ground(i+w,j+d)*min(a,b)
-        +(a>b?ground(i+w,j)*(a-b):ground(i,j+d)*(b-a));
-    }
+    const {soil}=vegetableBed(site,at);
     function place(k,[u,v,a],back,front,d,h,side=0){
       const y=soil(u,v);
       k.place(u,y,v,a);
@@ -450,7 +442,9 @@ export function createScenery({T,scene,sites:[site],terrain,collider}){
       return m.finish();
     });
     const map=yield* paint(T);
-    const material=new T.MeshLambertMaterial({vertexColors:true,map,side:T.DoubleSide});
+    // Apply the soil's depth bias to the woven floors too.
+    const material=new T.MeshLambertMaterial({vertexColors:true,map,side:T.DoubleSide,
+      polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
     function show(g,name){
       const m=new T.Mesh(g,material);
       m.name=name;m.position.set(x,0,z);m.rotation.y=-radians;
@@ -467,7 +461,7 @@ export function createScenery({T,scene,sites:[site],terrain,collider}){
     if(globalThis.__koopWork)return globalThis.__koopWork.run(job);
     while(!job.next().done){ /* source viewer */ }
   });
-  return {ready,watch,dispose(){
+  return {ready,watch,get working(){return !!still?.visible;},dispose(){
     if(gone)return;
     gone=true;
     if(!still){job?.return();return;}

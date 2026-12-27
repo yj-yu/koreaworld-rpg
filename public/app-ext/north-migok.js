@@ -12,7 +12,7 @@ const autumnSign=[4,99,291,40],villageSign=[305,99,197,40];
 const crop=[4,147,114,104],straw=[129,147,87,49],beds=[129,203,87,48],earth=[226,147,93,104];
 const petals=[0xf785b7,0xe84794,0xffdce1,0xdc6da1,0xfff7ed];
 const spokes=[328,148,94,94],basket=[431,147,76,68];
-function randomSeries(seed){
+export function randomSeries(seed){
   return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)>>>8)/16777216;
 }
 
@@ -510,6 +510,22 @@ function canal(kit){
     }
   }
 }
+// Foreground north of the first bund, beside the bicycle. Follow the
+// same diagonal as fields(), including along the edge of a wide scoop.
+export function vegetableBed({x,z,angle},at){
+  const a=angle*PI/180,c=cos(a),s=sin(a);
+  const ground=(u,v)=>at(x+c*u-s*v,z+s*u+c*v);
+  const start=dividers[1]+1.15,span=dividers[2]-1.15-start;
+  const w=span/ceil(span/7.5),d=112/12;
+  function soil(u,v){
+    const i=start+w*floor((u-start)/w),j=5.41;
+    const a=(u-i)/w,b=(v-j)/d;
+    return .086+ground(i,j)*(1-max(a,b))+ground(i+w,j+d)*min(a,b)
+      +(a>b?ground(i+w,j)*(a-b):ground(i,j+d)*(b-a));
+  }
+  return {start,w,d,soil};
+}
+
 function* fields(kit,rng){
   lane(kit);
   canal(kit);

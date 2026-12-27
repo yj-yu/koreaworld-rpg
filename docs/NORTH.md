@@ -1083,6 +1083,10 @@ Search for **Migok Farm** to face west across the Sariwon plain. Walk between th
 
 Just beyond the bicycle, look for two open bamboo scoops on the right. On dry days in June, September and October, three people gather cabbages from 7 am to 6 pm. One carries a head in each hand and another holds straw ties. A worker in a wide hat kneels to lift a cabbage.
 
+배추를 거둔 자리에는 잘린 밑동과 흩어진 겉잎이 드러난다. 채반 뒤쪽에는 옥수수가, 그 너머에는 수확을 기다리는 배추가 남아 있다. 길에서 조금 더 들어가면 짚단 옆에 놓인 푸른 통과 양동이도 보인다. 일손이 떠난 뒤에는 통과 양동이가 사라진다.
+
+The cut strip has stumps and loose leaves. Maize stands behind the scoops, with rows of uncut cabbages farther into the field. The blue canister and pail beside the straw leave with the workers.
+
 ### 고산과수종합농장 / Kosan Combined Fruit Farm
 
 **고산과수종합농장**을 찾으면 저수지 남동쪽의 농로가 만나는 곳에 도착한다. 붉은 엔진을 얹은 파란 경운기 뒤에는 녹색 짐칸이 달려 있다. 흰 지주 옆을 지나 나무 사이로 들어가면 키 낮은 가지에 달린 사과를 볼 수 있다. 봄에는 흰 꽃이 피고 여름에는 풋사과가 열린다. 9월부터 단풍이 들 무렵까지 길가에 쌓인 상자에 사과가 담긴다. 겨울에는 빈 상자 너머로 가지와 지지선이 드러난다.

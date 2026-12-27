@@ -989,6 +989,10 @@ The [Migok cabbage harvest](https://commons.wikimedia.org/wiki/File:North_Korea-
 
 Photographs of [scoops and straw by the road](https://commons.wikimedia.org/wiki/File:Migok_Farm._Sariw%C5%8Fn%2C_North_Korea._%282604215957%29.jpg) and [a team in the field](https://commons.wikimedia.org/wiki/File:Migok_Farm._Sariw%C5%8Fn%2C_North_Korea._%282604211579%29.jpg) informed the open rims, woven sides, ties, hats and kerchiefs. A [closer view of the workers](https://commons.wikimedia.org/wiki/File:North_Korea-Sariwon_Migok_Farm-01.jpg) shows the patterned garments and the posture of someone carrying a cabbage in each hand. The three people and their movements are fictional. The June photographs also inform the autumn scene. The arrangement and hours are estimates.
 
+[밭머리 사진](https://commons.wikimedia.org/wiki/File:Migok_Farm._Sariw%C5%8Fn%2C_North_Korea._%282604215957%29.jpg)에 보이는 옥수수 줄기와 수확 뒤의 겉잎, 흰 표찰, 옆으로 누인 짚단, 푸른 통과 검은 양동이를 살폈다. [비탈에서 내려다본 밭](https://commons.wikimedia.org/wiki/File:Migok_Farm._Sariw%C5%8Fn%2C_North_Korea._%282604211579%29.jpg)에서 아직 수확하지 않은 이랑의 방향과 간격을 참고했다. 통의 용도와 글자는 확인할 수 없어 따로 적지 않았다. 포기 수와 잎의 모양, 이랑 위치와 계절별 모습은 추정했다.
+
+A [view from the lane](https://commons.wikimedia.org/wiki/File:Migok_Farm._Sariw%C5%8Fn%2C_North_Korea._%282604215957%29.jpg) shows maize stems, leaves on cut ground, a white marker, straw on its side, a blue canister and a dark pail. A [view across the field](https://commons.wikimedia.org/wiki/File:Migok_Farm._Sariw%C5%8Fn%2C_North_Korea._%282604211579%29.jpg) helped with the spacing and direction of uncut rows. The purpose of the canister and the wording on the marker are unclear. The number of plants, their shapes, the row positions and seasonal changes are estimates.
+
 <a id="chongjin-lake"></a>
 
 ### 청진청년공원 호수 / Chongjin Youth Park Lake

@@ -17,7 +17,9 @@ import { createScenery as waterfront } from '../public/app-ext/north-chongjin-la
 import { createScenery as beach } from '../public/app-ext/north-beach.js';
 import { roadDepth } from '../src/surface-highlights.js';
 import { createScenery as harvestTeam } from '../public/app-ext/north-migok-harvest.js';
-import { createScenery as rice } from '../public/app-ext/north-migok.js';
+import { plotHeight } from '../public/app-ext/north-display-kit.js';
+import { createScenery as cutRows } from '../public/app-ext/north-migok-rows.js';
+import { createScenery as rice, vegetableBed } from '../public/app-ext/north-migok.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-gardens.js';
 import { createScenery as yard } from '../public/app-ext/north-yard.js';
@@ -2652,6 +2654,67 @@ try{
       console.log('[PASS] Chongjin beach',tris,'triangles',winter,'winter',bytes,'bytes',samples,'footfalls');
     }finally{ Date.now=real; }
   }
+  // The cut soil follows the existing bed and disappears in winter.
+  // The canister and pail are collected with the rest of the tools.
+  {
+    const make=()=>cutRows({T,scene,sites:[migok],collider,terrain:world.north.terrain});
+    const real=Date.now;
+    try{
+      const view=make();await view.ready;
+      const {tris,bytes,getReleased}=measure(scene);
+      assert.equal(scene.children.length,1);
+      const [mesh]=scene.children,g=mesh.geometry;
+      assert.ok(tris<20000&&bytes<2e6);
+      for(const [key,value] of Object.entries(roadDepth))assert.equal(mesh.material[key],value);
+      assert.ok(!mesh.visible);
+      const {x,z,angle}=migok,t=angle*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
+      const at=(u,v)=>({x:x+c*u-s*v,z:z+s*u+c*v});
+      const hit=(u,v)=>{
+        const p=at(u,v);
+        return !!collider.push(p,.38,surfaceAt(p.x,p.z)+.31);
+      };
+      const near=at(14,4),kit=at(15.75,7.81);
+      const tx=Math.floor(x/1000),tz=Math.floor(z/1000);
+      const relief=plotHeight(tx,tz,await world.north.terrain(tx,tz));
+      const {soil}=vegetableBed(migok,relief);
+      const p=g.attributes.position;
+      for(let j=0;j<24*7*6;j++){
+        const i=g.index.getX(j),u=p.getX(i),v=p.getZ(i);
+        assert.ok(Math.abs(p.getY(i)-soil(u,v)-.007)<.00001);
+      }
+      for(const month of [5,8,9]){
+        Date.now=()=>Date.UTC(2026,month,12);
+        view.watch(false,false,near);assert.ok(!mesh.visible);
+        view.watch(true,false,near);assert.ok(mesh.visible);
+        const count=g.drawRange.count;
+        assert.ok(count>0&&count<g.index.count);
+        view.watch(true,true,kit);
+        assert.equal(g.drawRange.count,count);
+        assert.equal(collider.extra.length,base);
+        view.watch(true,true,near);
+        assert.equal(g.drawRange.count,g.index.count);
+        assert.ok(hit(15.76,7.82));
+        assert.equal(collider.extra.length,base+1);
+        for(let j=0;j<213;j++)assert.ok(!hit(9.2+j*.068,4.926));
+        view.watch(true,false,near);
+        assert.equal(g.drawRange.count,count);
+        assert.equal(collider.extra.length,base);
+        view.watch(true,true,near);
+        Date.now=()=>Date.UTC(2027,0,12);
+        view.watch(true,true,near);
+        assert.ok(!mesh.visible&&!hit(15.76,7.82));
+        assert.equal(collider.extra.length,base);
+      }
+      Date.now=()=>Date.UTC(2027,5,12);
+      view.watch(true,true,near);
+      releaseOwned(view,g);
+      assert.equal(getReleased(),3);
+      const late=make();late.dispose();await late.ready;
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      console.log('[PASS] Migok cut beds,',tris,'triangles,',bytes,'bytes, slopes, tools and seasons');
+    }finally{Date.now=real;}
+  }
   // Cut and tie the vegetables beside the bicycle in early summer
   // and autumn. A player in the field has priority at opening time.
   {
@@ -2684,7 +2747,8 @@ try{
       for(const month of [5,8,9]){
         Date.now=()=>Date.UTC(2026,month,12);
         view.watch(7,at(13.34,7.74));assert.ok(!pair.visible);
-        view.watch(7,near);assert.ok(pair.visible&&hand.visible);
+        assert.ok(!view.working);
+        view.watch(7,near);assert.ok(view.working&&pair.visible&&hand.visible);
         for(const [u,v] of [[13.34,7.74],[14.82,7.5],[17.05,6.48],[11.7,6],[12.76,6],[15.77,7.13]])
           assert.ok(hit(u,v));
         assert.equal(collider.extra.length,base+6);
@@ -3084,6 +3148,13 @@ try{
     await crossing.ready;
     for(let i=0;i<7;i++)assert.ok(!task.next().done);
     crossing.dispose();
+    assert.ok(task.next().done);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const rowTask=cutRows({T,scene,collider,terrain:world.north.terrain,sites:[migok]});
+    await rowTask.ready;
+    for(let i=0;i<9;i++)assert.ok(!task.next().done);
+    rowTask.dispose();
     assert.ok(task.next().done);
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
