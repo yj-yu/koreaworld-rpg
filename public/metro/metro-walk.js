@@ -883,19 +883,22 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
   function indoor(t) {
     const {path}=t, scene=citizens?.()?.metroGroup;
     if(!scene || t.cross || t.lift) return null;
+    // Who answers: npc/place-police.js. On the way it is whoever waits at the next stop.
+    const i=t.ride?.index, stop=t.ride ? t.run.order[i+1] ?? t.run.order[i] : t.station;
+    const where={type:t.line.brand ? 'rail' : 'metro',line:t.line.id,station:stop?.name,moving:!!t.ride};
     const now=()=>({at:{...t.ride.pose,yaw:t.yaw},turned:!!t.run.platforms[t.shown].island,
       open:t.ride.doors===1 && t.ride.age<DWELL-1.2});
-    if(t.ride) return t.ride.inside ? {kind:'train',scene,now,door:x=>door(clamp(x,-9.6,9.6),t.line.brand),
+    if(t.ride) return t.ride.inside ? {kind:'train',where,scene,now,door:x=>door(clamp(x,-9.6,9.6),t.line.brand),
       out() { arrive(t,t.ride.index); if(trip) leave(trip); }} : null;
     const out=()=>leave(t);
     if(t.z>=path.platform-.4) {
       const at=path.frame(path.platform+.01), deep=path.edge-path.platform-.62;
-      return {kind:'platform',scene,at,wide:WALK,deep,out,
+      return {kind:'platform',where,scene,at,wide:WALK,deep,out,
         seats:[-9.6,t.opposite?9.6:4.8].map(x=>[x-1.5,0,x+1.5,.8])};
     }
     if(t.z<path.hall) return null;
     const m=path.mouth, gate=path.gate-path.hall;
-    return {kind:'gates',scene,at:path.frame(path.hall+.01),half:t.room.half,gate,landing:path.landing-path.hall,out,
+    return {kind:'gates',where,scene,at:path.frame(path.hall+.01),half:t.room.half,gate,landing:path.landing-path.hall,out,
       mouth:{x:m.x,z:m.side===2?gate-1.3:m.z-path.hall,side:m.side},
       benches:t.room.layout?.solids ?? []};
   }

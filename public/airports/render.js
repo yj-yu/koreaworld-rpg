@@ -370,6 +370,7 @@ export function buildAirport(T,scene,collider,field,time) {
       visitors:{get:()=>inner.visitors??big.visitors()},
       inside:{get:()=>inner.inside||!!big.walker.on},
       hub:{get:()=>big.walker.on&&big},
+      indoor:{value:()=>big.indoor()??inner.indoor()},
       clear:{value:()=>{inner.clear();big.walker.leave();}},
     });
   }

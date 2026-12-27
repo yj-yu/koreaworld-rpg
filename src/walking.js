@@ -1,4 +1,4 @@
-import {avoidPalaceProps} from './landmarks/palace-grounds.js';
+import {avoidPalaceProps} from './landmarks/palace-live.js';
 import {hallStep} from './hall.js';
 import { detectSeoulDistrictStrict } from './districts.js';
 import { axes, fmt, ldJ, svJ as svS } from './streamer.js';

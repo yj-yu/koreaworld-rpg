@@ -86,6 +86,10 @@ export async function checkHighrise({id,x,z,top,dem,axis=[1,0],replaced,bridge,n
     const [c,s]=axis.map(n=>n/Math.hypot(...axis));
     const pos=(a,d)=>({x:e.x+c*a-s*d,z:e.z+s*a+c*d});
     const blocked=(a,d,y)=>!!coll.push(pos(a,d),.32,e.y+y);
+    function platformAt(u,d,height,step=.46){
+      const q=pos(u,d);
+      return manager.platformAt(q.x,q.z,e.y+height,step,true)-e.y;
+    }
     function raycast(u,d,y,[du,dy,dv]=[0,-1,0]){
       const q=pos(u,d);
       const dir=new Vector3(c*du-s*dv,dy,s*du+c*dv).normalize();
@@ -111,7 +115,7 @@ export async function checkHighrise({id,x,z,top,dem,axis=[1,0],replaced,bridge,n
         assert.equal(q.y,world.landmarkDemY[q.id]);
       }
       walk(blocked);
-      visit({blocked,raycast});
+      visit({blocked,raycast,platformAt,group:e.nearGroup});
       const mat=[...e.glbMats].find(m=>m.emissiveMap);
       manager.setTod({id:'noon'});
       const day=mat.emissiveIntensity;

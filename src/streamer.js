@@ -52,7 +52,7 @@ import { createHorizon } from './horizon.js';
 import { skylineBox, skylineView } from './skyline-view.js';
 import { loadWorkerData, shopRows } from './worker-init-data.js';
 import { hypot as Mh } from './hyp.js';
-import { carWet } from './fleet/exterior.js';
+import { carWet } from './fleet/finish-values.js';
 
 import { chunkSpecies } from './tree-species.js';
 import { crownMap, midTreeGeometry, sprayVertices, LEAF_F, PINE_F, TWIG_F } from './tree-distance.js';

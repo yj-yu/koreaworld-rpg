@@ -594,6 +594,7 @@
         <div id="map-place" role="group" aria-label="고른 장소" hidden>
           <button type="button" id="mp-set"><span>목적지 찍기</span><small></small></button>
           <button type="button" id="mp-taxi"><span>택시 부르기</span><small></small></button>
+          <button type="button" id="mp-warp"><span>바로 이동</span></button>
         </div>
         <div class="hint"><span id="map-purpose"></span>지도에서 목적지를 선택하거나 검색하세요.</div>
       </div>
@@ -1348,11 +1349,11 @@
       window.__heart = () => { hit('heart'); if (window.__game && window.__game.st) gm('heart.js').then(m => m.toggle()).catch(() => {}); };
       addEventListener('keydown', e => { if (e.shiftKey && e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) window.__heart(); });
       addEventListener('keydown', e => { if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return; const id = (e.shiftKey ? SH : KM)[e.code]; if (id) hit(id); }, true);
-      const CK = [['[data-sim="twin"]', 'twin'], ['[data-sim="whatif"]', 'whatif'], ['[data-sim="gov"],#mb-gov', 'gov'], ['[data-sim="social"],#mb-social', 'social'], ['#oss-btn', 'fix'], ['[data-a="door"]', 'door']];
+      const CK = [['[data-sim="twin"]', 'twin'], ['[data-sim="whatif"]', 'whatif'], ['[data-sim="gov"],#mb-gov', 'gov'], ['[data-sim="social"],#mb-social', 'social'], ['#oss-btn', 'fix'], ['#mb-powers [data-power=suit]', 'sky'], ['[data-a="door"]', 'door']];
       // 목격담(public/god/sighting.js): 처음 하늘 걸음을 쓸 때 불러온다 (날고 있을 때만 둘레 시민이 올려다본 것을 센다)
       let sgL = 0; const sg = () => { if (!sgL) { sgL = 1; gm('sighting.js').then(m => m.start()).catch(() => { sgL = 0; }); } };
       addEventListener('keydown', e => { if (e.code === 'KeyG' && !e.ctrlKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) sg(); });
-      addEventListener('click', e => { if (e.target?.closest?.('#mb-btn-fly')) sg(); }, true);
+      addEventListener('click', e => { if (e.target?.closest?.('#mb-btn-fly,#mb-powers [data-power=suit]')) sg(); }, true);
       const ck = e => { const t = e.target; if (t && t.closest) for (const [q, id] of CK) if (t.closest(q)) return hit(id); };
       addEventListener('pointerdown', ck, true); addEventListener('click', ck, true);
       (function w(n) { const r = document.getElementById('ui-menu'); if (r) new MutationObserver(() => { if (r.classList.contains('open')) load().then(g => g.menu()).catch(() => {}); }).observe(r, { attributes: true, attributeFilter: ['class'] }); else if (n < 50) setTimeout(() => w(n + 1), 500); })(0);

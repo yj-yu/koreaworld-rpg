@@ -11,6 +11,7 @@ Every shop on these streets had the same aluminium front. Here a wall of the map
 | West of Gwanak-ro | `gwanak-west.json` | x west of -2255, south of Nambusunhwan-ro: exits 1 to 4, the alleys round Gwanak-gu Office |
 | North | `north.json` | north of Nambusunhwan-ro, x west of -1990: Bongcheon-ro and Haengun-dong |
 | Nakseongdae | `nakseongdae.json` | x east of -1990, both sides of Nambusunhwan-ro, without Sharosu-gil |
+| Euljiro 3-ga to 5-ga | `jongno-euljiro.json` | x 930 to 2060, z -300 to 330, south of the four Jongno areas. Written by `scripts/jongno/old-fronts.mjs`, with files in `data/jongno/fronts/` |
 | Hongdae, Red Road | `hongdae-red-road.json` | walls within 27 m of the middle of the street and round its plaza (`LINE` in `red-road.js`) |
 | Hongdae, north | `hongdae-station.json` | within 140 m of the Red Road, north of z 1400: towards Hongik Univ. station |
 | Hongdae, south | `hongdae-club.json` | within 140 m, south of z 1400: the club alleys down to Sangsu |
@@ -33,12 +34,12 @@ The draft is only a start. Go along each street in the pictures, wall by wall, a
 
 One line a wall: `{"at":[x,z],"face":degrees,"bays":[front or null, ...],"note":"..."}`. `at`, `face` and the number of bays come from `walls.mjs`. Bays run from left to right as seen from the street. A front:
 
-- `k`: izakaya, pub, cafe, painted, bistro, brick, grill, snack, noodle, shop, old, clean or dark (`KINDS` in `storefront-kit.js`). Everything else is optional and replaces what the kind brings.
+- `k`: izakaya, pub, cafe, painted, bistro, brick, grill, snack, noodle, shop, old, clean or dark, and for places that have been there for decades nopo, nopotile, nopowood, daepo or dabang (`KINDS` in `storefront-kit.js`). Everything else is optional and replaces what the kind brings.
 - `c` colour of the wall, `trim` of posts and window bars, `hc` of the canopy, `tc` of the band behind the sign, `lc` of lanterns, `pc` of planters, `bc` of banners, as `#rrggbb`.
 - `wall`, `top` (band behind the sign, `null` = the game's board): paint, wood, planks, brick, tile, corrugated, steel, stucco, stone.
-- `win`: grid, big, fold, lowfold, slats, showcase, dark, counter, solid, none. `sill`: height of the wall below it, 0 to 1.3.
+- `win`: grid, big, fold, lowfold, slats, showcase, sash, dark, counter, solid, none. `sill`: height of the wall below it, 0 to 1.3.
 - `hood`: shingle, metal, cloth, stripes, flat, none. `deep`: 0.4 to 1.5 m.
-- `out`: bench, pots, planter, board, banner, crates, step, deck, menu, tub. What does not fit beside the door or would stand on the carriageway is left out by itself.
+- `out`: bench, pots, planter, board, banner, crates, step, deck, menu, tub, stools, chairs, basins, gas, briquettes, drum. What does not fit beside the door or would stand on the carriageway is left out by itself.
 - `lamp`: goose, bulbs, lanterns, globes, strip, or null.
 
 The street follows the same shutters as the rooms. Closed shops switch off lamps and put away their standing signs, loose stock and entrance curtains. Fixed frames and steps stay put. A room marked as open around the clock keeps its display.

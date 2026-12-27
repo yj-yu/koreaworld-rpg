@@ -31,6 +31,7 @@ Game allowances are fine where they are clearly play, not the simulation:
 
 - The god story and its powers: possessing citizens, the Sky Suit flight, changing the sky and time, the what-if time machine, the rocket and solar system.
 - Plain game conveniences: teleporting, fast travel, respawning, time speed-up, quests and rewards.
+- Do not remove or hide these powers. On touch they sit under the one Powers button (`#mb-btn-power`: Suit up, Teleport), and the map card keeps Go now (`#mp-warp`). The project owner decided this on 2026-12-27; `node tests/god-powers-kept.mjs` guards it, so ask the owner before changing that test.
 
 The exception covers the player's powers, not the world they act on. The citizens, traffic, economy, population and public services underneath stay true to real data, and what a power shows (for example a what-if result) is still a model estimate on real inputs.
 
@@ -182,6 +183,7 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 
 - 신 이야기와 권능: 시민에게 깃들기, 스카이 슈트 비행, 하늘과 시간 바꾸기, 만약에 타임머신, 로켓과 태양계.
 - 순간이동, 빠른 이동, 다시 살아나기, 시간 빨리 감기, 퀘스트와 보상 같은 편의 기능.
+- 이 권능들은 지우거나 숨기지 않습니다. 터치 화면에서는 권능 단추 하나(`#mb-btn-power`: 변신, 순간이동)에 모으고, 지도 카드의 바로 이동(`#mp-warp`)도 남깁니다. 프로젝트 소유자가 2026-12-27에 정했고 `node tests/god-powers-kept.mjs`가 지키므로, 이 검사를 고치기 전에 소유자에게 먼저 묻습니다.
 
 예외는 플레이어의 힘에만 해당하고, 그 힘이 닿는 세상에는 해당하지 않습니다. 그 아래의 시민, 교통, 경제, 인구, 공공 서비스는 실제 데이터를 따르고, 권능이 보여 주는 것(예: 만약에 결과)도 실제 입력에 기반한 모형 추정입니다.
 

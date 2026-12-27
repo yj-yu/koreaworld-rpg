@@ -12,6 +12,8 @@
 //     floor(x, z)            height there
 //     rail(from, to)         the way in an aisle or through the ticket gates, [[x, z], ...]. Without it people find their own way
 //     narrow                 no room for a wheeled stretcher: the patient is carried on a sheet
+//     floors                 several storeys: floor(x, z, y) and push(p, r, y) take the height somebody stands at
+//   info.where               what kind of place it is, for place-police.js. info.nurse: their clothes where the staff look after somebody themselves
 //     open()                 a bus or a train: the doors stand open now
 const { min, max, abs, hypot, sin, cos, atan2, PI } = Math;
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -50,6 +52,18 @@ const SITES = {
         const at = near ? { x: near.x, z: near.z } : away(shut, P); push1(shut, at); return { ...at, yaw: atan2(P.x - at.x, P.z - at.z) };
       } };
   },
+  // An airport terminal: storeys, a plan of its own, long ways. Whoever comes was on patrol: they walk up from a spot the player does not look at.
+  // info: { at, hit(x, z, y), level(x, z, y) -> height or null, me() -> { y, look: [x, z] } }, all in the axes of the building
+  terminal({ at, hit, level, me }) {
+    const shut = (x, z, y) => level(x, z, y) == null || hit(x, z, y);
+    return { fixed: true, floors: true, frame: M => write(M, at.x, at.y, at.z, at.yaw), floor: (x, z, y = me().y) => level(x, z, y) ?? y,
+      push(p, r, y = me().y) { let hitAny = false; const free = (x, z) => { for (let k = 0; k < 4; k++) if (shut(x + sin(k * PI / 2) * r, z + cos(k * PI / 2) * r, y)) return false; return !shut(x, z, y); }; if (!free(p.x, p.z)) hitAny = nudged((x, z) => !free(x, z), p); return hitAny; },
+      entry(P) {
+        const { y, look } = me(), clear = (x, z) => !shut(x, z, y) && ![0, 1, 2, 3].some(k => shut(x + sin(k * PI / 2) * .5, z + cos(k * PI / 2) * .5, y)); let best = null, top = -1e9;
+        for (let k = 0; k < 24; k++) { const s = sin(k * PI / 12), c = cos(k * PI / 12), view = s * look[0] + c * look[1]; let d = 0; while (d < 20 && clear(P.x + s * (d + .5), P.z + c * (d + .5))) d += .5; const v = min(d, 16) - max(0, view) * 14; if (d > 1 && v > top) { top = v; best = { x: P.x + s * d, z: P.z + c * d }; } }
+        best ||= { x: P.x, z: P.z }; return { ...best, y, yaw: atan2(P.x - best.x, P.z - best.z) };
+      } };
+  },
   // The unpaid side, the gates and the paid side. z from the front wall. info: { at, half, gate, landing, mouth: { x, z, side }, benches }
   gates({ at, half, gate, landing, mouth, benches = [] }) {
     const wall = z => z > gate ? [-4.4, gate - 2, 4.4, landing] : [-half + .1, .1, half - .1, gate + 2], lane = p => abs(p.z - gate) < 1.1;
@@ -81,7 +95,7 @@ const push1 = (shut, p) => nudged(shut, p);
 // no door on this floor: from somewhere a few metres off, as if by the stairs or the lift (simplified)
 function away(shut, P) { let best = { x: P.x, z: P.z }, far = 0; for (let k = 0; k < 16; k++) { let d = 0; const s = sin(k * PI / 8), c = cos(k * PI / 8); while (d < 9 && !shut(P.x + s * (d + .5), P.z + c * (d + .5))) d += .5; if (d > far) { far = d; best = { x: P.x + s * d, z: P.z + c * d }; } } return best; }
 
-export function siteOf(info) { const make = info && SITES[info.kind]; return make ? { kind: info.kind, out: info.out, scene: info.scene, layer: info.layer, call: info.call, ...make(info) } : null; }
+export function siteOf(info) { const make = info && SITES[info.kind]; return make ? { kind: info.kind, out: info.out, where: info.where, nurse: info.nurse, scene: info.scene, layer: info.layer, call: info.call, ...make(info) } : null; }
 export { IDENTITY };
 
 /** along a line of points: the spot s metres from its start and the way it leads there. Before the start and past the end it goes straight on */

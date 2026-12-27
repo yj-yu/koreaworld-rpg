@@ -244,6 +244,7 @@ export function hubs(field, api) {
     }
     let dx = e1 - e0, dz = g1 - g0; d = e0; k = g0;
     if (busy || api.ui.open) dx = dz = 0;
+    { const k = globalThis.__game?.npc?.room?.ease(p.x - oldX, p.z - oldZ) ?? 1; dx *= k; dz *= k; } // held by somebody, or people in the way: npc/room-help.js
     // Belts of the stairs and walkways carry people along.
     for (const e of on.plan.escalators) { const [s, t] = e.f.from(d, k); if (abs(s) < 1.9 && t > -.4 && t < e.run + .4 && abs(level({ ...e }, d, k) - y) < .5) { const up = e.name === 'arrivals' ? s < 0 ? 1 : -1 : s > 0 ? 1 : -1, a = e.f.to(0, 0), b = e.f.to(0, 1); if (e.name !== 'arrivals' || up < 0) { dx += (b[0] - a[0]) * up * dt * .6; dz += (b[1] - a[1]) * up * dt * .6; } } }
     if (abs(y - UPPER) < .1) for (const w of on.plan.walkways) { const [s, t] = w.f.from(d, k); if (s > w.s0 && s < w.s1 && abs(t) < 1.5) { const a = w.f.to(0, 0), b = w.f.to(1, 0), q = (t > 0 ? 1 : -1) * dt * .75; dx += (b[0] - a[0]) * q; dz += (b[1] - a[1]) * q; } }
@@ -304,6 +305,15 @@ export function hubs(field, api) {
   return {
     list, walk, leave, get on() { return on; }, get trip() { return st?.airTrip; }, get at() { return { d, k, y }; }, get path() { return path; }, get next() { return on && next(); }, get offer() { return near; },
     visitors(t) { const e = min(.1, max(0, t - crowdT)); crowdT = t; crowd = people(e); return crowd; },
+    /** Who comes in for somebody on the floor or for the player: npc/room-help.js. In the axes of the terminal, metres from its middle. */
+    indoor() {
+      const H = on, who = st; if (!H) return null; const G = api.view(H).G, t = H.t;
+      return { kind: 'terminal', where: { type: 'airport', code: field.code }, scene: globalThis.__game?.scene, at: { x: t.x, y: field.y, z: t.z, yaw: atan2(-t.v, t.u) },
+        hit: (e, g, h) => G.open(e, g, h) == null, level: (e, g, h) => G.floorAt(e, g, h, 0),
+        me: () => { const x = -sin(who.camYaw), z = -cos(who.camYaw); return { y, look: [x * t.u + z * t.v, z * t.u - x * t.v] }; },
+        // led out by the road doors
+        out() { if (on !== H) return; const [x, z] = H.world(...H.plan.door.to(0, -4.6)); leave(); who.airTrip = null; who.pos.set(x, field.y, z); who.vy = 0; } };
+    },
     /** For tests and the pilot job: put the walker at a point of the terminal. */
     place(e, g, h) { [d, k, y] = [e, g, h]; const [x, z] = on.world(e, g); st.pos.x = x; st.pos.z = z; st.pos.y = field.y + h; aimKey = ''; },
   };

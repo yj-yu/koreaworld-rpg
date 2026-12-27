@@ -91,7 +91,7 @@ async function enter(g, st, { kind = 'custody', room, start, lights = [], at = n
     const pose = S.pose?.(dt); g.velVec.set(0, 0, 0); doing = pose?.doing || null; let h = 0;
     if (pose) { lx = pose.x; lz = pose.z; h = pose.y || 0; st.yaw = pose.yaw; }
     else {
-      const K = g.keys, on = (...k) => +k.some(c => K.has(c)); let f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), s = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), a = st.camYaw + PI - atan2(s, f), v = f || s ? on('ShiftLeft', 'ShiftRight') ? 3.4 : 1.7 : 0;
+      const K = g.keys, on = (...k) => +k.some(c => K.has(c)); let f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), s = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), a = st.camYaw + PI - atan2(s, f), v = f || s ? on('ShiftLeft', 'ShiftRight') ? 3.4 : 1.7 : 0; v *= g.npc?.room?.ease(sin(a), cos(a)) ?? 1; // held by somebody: npc/room-help.js
       if (lead) { const dx = lead.x - lx, dz = lead.z - lz, d = hypot(dx, dz); v = d > .06 ? min(lead.speed, d / max(dt, 1e-3)) : 0; if (v) a = atan2(dx, dz); else if (lead.yaw != null) st.yaw += wrap(lead.yaw - st.yaw) * min(1, dt * 8); }
       if (v) {
         probe.x = lx + sin(a) * v * dt; probe.z = lz + cos(a) * v * dt; if (!lead) pushOut(room, probe, .28);
@@ -124,7 +124,7 @@ async function enter(g, st, { kind = 'custody', room, start, lights = [], at = n
   const gone = why => { if (!over) { leave(); onGone?.(why); } };
   let shown = '';
   const S = {
-    y, room, scene, crew, name, tick: null, pose: null, dist: 3.2, get over() { return over; }, get lx() { return lx; }, get lz() { return lz; }, seat,
+    y, room, scene, crew, name, from, tick: null, pose: null, dist: 3.2, get over() { return over; }, get lx() { return lx; }, get lz() { return lz; }, seat,
     group: { position: { x: ox, y, z: oz } }, W: room.W, D: room.D, solid: room.solid, door: room.door, counter: room.counter,   // 미니맵(ui/indoor-map.js)이 읽는다
     at: (x, z) => [ox + x, oz + z], near: (x, z, r = 1.1) => hypot(lx - x, lz - z) < r,
     /** 제 발로 자유롭게 서 있다: 이때는 방 안 사람과 부딪히고 싸울 수 있다(npc/room-reacts.js). Q를 카드의 둘째 버튼이 쓰면 주먹은 쉰다 */

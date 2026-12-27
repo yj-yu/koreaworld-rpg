@@ -104,6 +104,16 @@ for (const [tx, hide] of [[0,true],[1,true],[2,true],[1,false],[0,false],[1,true
 }
 assert.deepEqual(district.mesh.instanceMatrix.array, start);
 
+// What the buildings in front hide is left out, only for the picture on screen, and comes back at once.
+{
+  const all = check(0, 2, 0, 0, 0), asked = [];
+  globalThis.__koopHorizon = { box: (...b) => { asked.push(b); return b[5] < -3000; } };
+  check(0, 2, 0, 0, 0); assert.equal(asked.length, 0, 'mirrors and shadows see everything');
+  cam.userData.main = true; scene.onBeforeRender(null, scene, cam);
+  assert.ok(draw.count > 0 && draw.count < all, `${draw.count} of ${all} left`);
+  for (let k = 0; k < draw.count; k++) assert.ok(b[k * 16 + 14] > -3000 - 1800, 'a run that is hidden whole');
+  delete globalThis.__koopHorizon; assert.equal(check(0, 2, 0, 0, 0) > 0, true); cam.userData.main = false;
+}
 // A rotated tower spans the tile boundary. Clearing one of the two tiles
 // must not expose the duplicate in a slot that survived a camera turn.
 const s = new T.Scene(), h = buildHLODMesh(s, encodeHLOD([

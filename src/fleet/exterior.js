@@ -1,13 +1,11 @@
 // 한 메시 안에서 도장, 유리, 등화, 무광 부품을 구별한다. 기존 환경 맵과 조명을 쓰므로 별도 반사 패스는 없다.
 import { BufferAttribute, ShaderChunk } from '../three-ns.js';
+import { fleetBrake, fleetNight, fleetTurn, carWet, carSnow, plate } from './finish-values.js';
+export * from './finish-values.js';
 
 const cars = /^(?:traffic-)?(?:sedan(?:_[cl]|_mid)?|suv(?:_c|_mid|_ev)?|kcar_box|pickup_ev|roadster(?:_open)?|cab_2s|hatch|taxi|ev|schoolvan|enforce|police(?:_ev)?|ambulance)$/;
 // 트럭과 버스. 유리는 빨강이 초록의 절반인 어두운 청록 계조이고, 칠은 운전실의 밝은 색뿐이다(적재함 회색은 뺀다). 시내버스 유리는 버스 셰이더가 그린다.
 const trucks = /^(?:traffic-(?:truck|garbage|dump|container|mixer|sweeper|tow|crane|excav|\w*coach|firetruck|\w+Bus)|(?:traffic-)?swat)$/;
-// 플레이어 차량의 기존 후미등 표면만 제동 때 밝힌다. 교통 차량은 aSig를 쓴다.
-export const fleetBrake = { value: 0 }, fleetNight = { value: 0 }, fleetTurn = { value: 0 }, carWet = { value: 0 }, carSnow = { value: 0 }; // carWet: streamer.js uWet, carSnow: traffic uVSnow
-let plate;
-export const setPlateFinish = data => { plate = data; };
 const fleetMaterials = new WeakMap();
 // 램프마다 깊이를 그릴 자리를 준다. x 종류, yz 램프 알 하나 안의 자리(-100..100), w 알의 반너비(mm, 0이면 띠, -1은 금속 장식, -2는 문틈).
 // 램프 알을 둘러싼 검은 판은 9(앞), 10(뒤)으로 두어 투명 덮개로 그린다(w 1: 안쪽에 단이 있다, 0: 차폭 전체를 잇는 매끈한 띠).
