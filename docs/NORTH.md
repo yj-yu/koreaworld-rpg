@@ -877,6 +877,14 @@ At **Jeungak Village Houses**, follow the cart tracks to the connecting lane beh
 
 [남포 근교의 흙길 사진 / Country roads near Nampho](NORTH_PHOTOS.md#jeungak-lanes)
 
+### 증악시장 옆 소달구지 / Ox cart by Jeungak Market
+
+**증악시장**을 바라보고 오른쪽으로 돌아 흙길을 걷다 보면 길옆에 짐을 가득 실은 소달구지가 서 있다. 수레에 걸터앉은 사람이 고삐를 감고 있다. 소 가까이 다가가면 갈라진 발굽과 귀를 털고 꼬리를 흔드는 모습이 보인다. 달구지는 장이 서는 오전 7시부터 오후 6시 사이에 볼 수 있다. 이곳에 달구지를 세우는 모습과 시간은 추정했다.
+
+Face **Jeungak Market** and take the dirt track on the right. A driver sits with a coil of rope on a loaded cart. Walk closer to see the ox’s split hooves, flicking ears and swishing tail. The cart is parked from 7 am to 6 pm. Its location and hours are estimates.
+
+[남포 근교와 여러 지방의 소달구지 / Carts around Nampho and other towns](NORTH_PHOTOS.md#jeungak-cart)
+
 ### 증악시장 / Jeungak Market
 
 남포시 온천군에서 **증악시장**을 찾는다. 길에서 붉은 현판을 지나 안으로 들어가면 양옆으로 매대가 두 줄씩 있다. 가게 뒤의 좁은 통로를 따라가면 물받이와 지붕을 받치는 파란 철골을 볼 수 있다.

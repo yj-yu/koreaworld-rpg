@@ -29,6 +29,7 @@ import { createScenery as villageYards } from '../public/app-ext/north-rajin-yar
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
 import { createScenery as villageFences } from '../public/app-ext/north-jeungak-yards.js';
+import { createScenery as oxCart } from '../public/app-ext/north-jeungak-cart.js';
 import { createScenery as coveredMarket } from '../public/app-ext/north-jeungak-market.js';
 import { createScenery as saltHarvest } from '../public/app-ext/north-salt-harvest.js';
 import { createScenery as saltFields } from '../public/app-ext/north-salt-pans.js';
@@ -137,6 +138,90 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // An ox cart on the verge between the market and the southern
+  // approach. Check each split hoof, each wheel and access on all sides.
+  {
+    const make=()=>oxCart({T,scene,sites:[jeungakMarket],collider,terrain:world.north.terrain});
+    const old=globalThis.matchMedia,motion={matches:false};
+    let view;
+    try{
+      globalThis.matchMedia=()=>motion;
+      view=make();
+      await view.ready;
+    }finally{
+      if(old===undefined)delete globalThis.matchMedia;
+      else globalThis.matchMedia=old;
+    }
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.equal(scene.children.length,2);
+    const cart=scene.getObjectByName('KP Jeungak ox cart');
+    const ox=scene.getObjectByName('KP Jeungak ox at rest');
+    const {x,y,z}=cart.position,c=Math.cos(-cart.rotation.y),s=Math.sin(-cart.rotation.y);
+    const pos=cart.geometry.attributes.position;
+    const worldAt=(u,v)=>[x+u*c-v*s,z+v*c+u*s];
+    function contact(u,v,r){
+      let gap=Infinity;
+      for(let j=0;j<pos.count;j++){
+        const a=pos.getX(j),b=pos.getZ(j);
+        if(Math.abs(u-a)>r||Math.abs(v-b)>r)continue;
+        gap=Math.min(gap,pos.getY(j)+y-heightAt(...worldAt(a,b)));
+      }
+      assert.ok(gap>-.014&&gap<.005);
+    }
+    for(const f of [-1,1]){
+      contact(-1.361+f*.094,f*.238,.118);
+      contact(-.147-f*.137,f*.256,.117);
+      contact(1.758,f*.775,.091);
+    }
+    const walk=(u,v)=>{
+      const [x,z]=worldAt(u,v),h=surfaceAt(x,z);
+      assert.notEqual(coverAt(x,z),3);
+      return collider.push({x,z},.38,h+.62);
+    };
+    assert.equal(collider.extra.length,base+3);
+    for(const f of [-1,1]){
+      for(let t=-3.4;t<=3.4;t+=.102)assert.ok(!walk(t,1.619*f));
+      for(let t=-1.6;t<=1.6;t+=.104)assert.ok(!walk(3.337*f,t));
+    }
+    for(const u of [-2.18,-.785,1.679])assert.ok(walk(u,0));
+    const g=ox.geometry,weights=ox.morphTargetInfluences;
+    let cost=bytes;
+    assert.equal(g.morphAttributes.position.length,2);
+    for(const d of g.morphAttributes.position){
+      assert.equal(d.count,g.attributes.position.count);
+      assert.ok(d.array.every(Number.isFinite));
+      cost+=d.array.byteLength+Math.ceil(d.count/2048)*2048*16;
+    }
+    assert.ok(tris<20000&&cost<2000000);
+    const near={x:x+8,z};
+    view.watch(12,near,0);
+    assert.deepEqual(weights,[1,1]);
+    view.watch(12,near,1179);
+    assert.ok(weights[0]<1&&weights[1]<1);
+    motion.matches=true;
+    view.watch(12,near,60);
+    assert.deepEqual(weights,[0,0]);
+    motion.matches=false;
+    view.watch(13,{x:x+90,z},0);
+    assert.deepEqual(weights,[0,0]);
+    view.watch(18,near);
+    assert.equal(collider.extra.length,base);
+    assert.ok(!cart.visible&&!ox.visible&&!walk(1.68,0));
+    view.watch(7,cart.position);
+    assert.ok(!cart.visible&&!ox.visible);
+    view.watch(7,near);
+    assert.ok(cart.visible&&ox.visible);
+    assert.equal(collider.extra.length,base+3);
+    view.dispose();view.dispose();
+    assert.equal(getReleased(),4);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const late=make();late.dispose();await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Jeungak ox cart,',tris,'triangles,',cost,'bytes, hoof and wheel contact');
+  }
+
   // From the market road to each of the ten gabled houses. Use the
   // mapped front edge and the entrance positions of the sixteen doors.
   {

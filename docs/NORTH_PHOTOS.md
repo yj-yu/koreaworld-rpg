@@ -1025,6 +1025,14 @@ A [farm near Nampo](https://www.flickr.com/photos/zaruka/6178394358/) shows thre
 
 Ray Cunningham photographed [people on foot and on bicycles](https://www.flickr.com/photos/zaruka/6178387342/), [an ox cart](https://www.flickr.com/photos/zaruka/6178241796/) and [a roadside stall](https://www.flickr.com/photos/zaruka/6177718759/) near Nampho. Pale wheel tracks, loose stones and weedy shoulders are based on those views. Five lanes fit between mapped buildings, with two more tracks leading to market. Satellite imagery cannot resolve individual ruts or lane widths here. Their placement is an estimate using the photographs and house entrances.
 
+<a id="jeungak-cart"></a>
+
+### 증악시장 옆 소달구지 / Ox cart by Jeungak Market
+
+[남포 근교의 소달구지](https://www.flickr.com/photos/zaruka/6178241796/)에서 검붉은 소의 뿔, 코뚜레, 나무 멍에에 묶인 두 채와 초록색 짐칸, 포대와 옷가지를 살폈다. [금야](https://www.flickr.com/photos/zaruka/4963614693/)의 빈 짐칸 사진과 [동봉협동농장](https://www.flickr.com/photos/zaruka/4918795684/)의 옆모습에서 바퀴살과 차축을 비교했다. [다른 남포 사진](https://www.flickr.com/photos/zaruka/6178748456/)에는 타이어를 끼운 작은 바퀴도 보인다. 증악시장에 둔 큰 살바퀴 달구지와 운전자는 이들 사례를 바탕으로 구성했다. 수레의 치수와 짐, 인물, 길가 위치는 추정이다.
+
+A [cart near Nampho](https://www.flickr.com/photos/zaruka/6178241796/) shows the dark coat, horns, nose ring, shafts lashed to a wooden yoke, green boards, sacks and folded clothing. The [empty cart in Kumya](https://www.flickr.com/photos/zaruka/4963614693/) and a [side view at Tongbong Cooperative Farm](https://www.flickr.com/photos/zaruka/4918795684/) show spokes and axles. [Another cart in Nampho](https://www.flickr.com/photos/zaruka/6178748456/) uses smaller wheels with tyres. The large wheels here follow the first examples. The dimensions, load, anonymous driver and stopping place are illustrative. Photographs by Ray Cunningham.
+
 <a id="jeungak"></a>
 
 ### 증악시장 / Jeungak Market
