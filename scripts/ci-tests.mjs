@@ -547,6 +547,8 @@ const owners = [
   [/^public\/(?:npc\/room-(?:help|sites|reacts)|metro\/metro-passengers|traffic-ext\/(?:emergency-crew|police-standoff|subdue|pursuit|bus-interior)|life\/casualties)\.js$/, ['room-help']],
   // 장소마다 다른 경찰과 보안요원: 공항, 지하철, 기차, 백화점, 응급실
   [/^public\/(?:npc\/(?:place-police|room-(?:help|sites))|traffic-ext\/subdue|metro\/metro-walk|airports\/(?:hub-(?:walk|scene)|boarding|render)|places\/hall|sights\/hyundai-seoul|life\/er-room)\.js$/, ['place-police']],
+  // 셰이더를 고치는 코드가 빌드한 게임에서도 맞는지
+  [/^public\/airports\/hub-build\.js$/, ['vite-glsl-minify']],
   [/^public\/life\/blow\.js$/, ['crew-bodies', 'room-reacts', 'role-people', 'encounters', 'after-crash', 'fist-fight']],
   [/^public\/(?:hanriver\/port-boats|traffic-ext\/(?:boat-(?:cabin|details|geometry|models)|coastal-ferry-(?:cabin|worker)|moving-solids))\.js$/, ['ferry-cabin']],
   [/^public\/traffic-ext\/(?:cruise-(?:plan|hull|fittings|details|rooms|worker|ship|material)|boat-(?:cabin|geometry)|coastal-ferry-cabin|moving-solids)\.js$/, ['cruise-ship', 'cruise-aboard']],

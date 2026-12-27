@@ -1,7 +1,7 @@
 // A material patch is compiled only when the landmark enters the camera.
 // Exercise the shipped string transform before Three expands the #includes.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { threeShaderAssetsPlugin } from '../scripts/vite-three-shader-assets.mjs';
 import { MeshStandardMaterial, ShaderLib } from 'three';
@@ -98,3 +98,13 @@ for (const name of [
 }
 assert.equal(count, 29);
 console.log('[PASS] Street, landmark and park materials match all 29 inline shader fragments');
+
+// The build also takes the spaces out of `void main() {`. A patch that searches for it with spaces works on the dev server only (the
+// inside of the big airport terminals was invisible in the built game). Search with /void\s+main\s*\(\s*\)\s*\{/ instead.
+const spaced = /\.(?:replace|replaceAll|split|indexOf|includes)\(\s*(['"`])void main\(\) \{/;
+assert.ok(spaced.test("v.replace('void main() {', x)"));
+for (const dir of ['src', 'public']) {
+  const root = new URL('../' + dir + '/', import.meta.url);
+  for (const f of readdirSync(root, { recursive: true })) if (f.endsWith('.js')) assert.ok(!spaced.test(readFileSync(new URL(f.replaceAll('\\', '/'), root), 'utf8')), dir + '/' + f);
+}
+console.log('[PASS] No shader patch depends on spaces the build removes');
