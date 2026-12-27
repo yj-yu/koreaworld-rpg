@@ -902,6 +902,7 @@ export async function createCityInteract(g) {
     if (fx === 'eat' || fx === 'heal' || fx === 'wash' || fx === 'gift') { pop(fx === 'eat' ? icon : fx === 'heal' ? '💚' : fx === 'wash' ? '✨' : '💐'); g.toast(say); return; }
     if (fx === 'bowl') return bowlGame();
     if (fx === 'pool') return poolGame();
+    if (fx === 'golf') return golfGame();
     if (fx === 'boost' || fx === 'fit') { boostT = 120; st.walkMul = 1.3; pop('⚡'); g.toast(fx === 'fit' ? say : T.boost); return; }
     if (hairdo && inside?.room.kind === 'hair' && inside.room.mirror) { hairDue = { fx: hairdo, shop: inside.c.name }; if (inSalonChair()) hairGo(); else g.toast(I?.tr?.(T.salonSeat) ?? T.salonSeat); return; }
     if (fx === 'wardrobe') { g.toast(say); g.avatar()?.toggleWardrobe?.(true); return; }
@@ -1023,6 +1024,14 @@ export async function createCityInteract(g) {
       if (gone) return;
       game = m.openPool(D.body, { sound: sfx, tone, done(n, finished, s) { stopSong = null; if (finished) pop('🎱'); g.toast(fmt(finished ? T.pool : T.poolStop, { n, s })); } });
     }).catch(() => { stopSong = null; g.toast(pick(T.game) || ''); });
+  }
+  // 스크린골프: 골프 가게에서 18홀을 사면 코스 화면이 열린다(interact/golf-game.js, 그때만 받는다). 다 돌면 운동한 효과가 남는다.
+  function golfGame() {
+    if (stopSong) return; let game = null, gone = false; stopSong = () => { gone = true; game?.close(); };
+    import('./golf-game.js').then(m => {
+      if (gone) return;
+      game = m.openGolf(D.body, { sound: sfx, tone, done(n, finished, over, h) { stopSong = null; if (finished) { boostT = 120; st.walkMul = 1.3; pop('⛳'); } g.toast(fmt(finished ? T.golf : T.golfStop, { n, h, o: over === 0 ? 'E' : over > 0 ? '+' + over : over })); } });
+    }).catch(() => { stopSong = null; g.toast(T.fit || ''); });
   }
   // PC방 미니게임: 20초 동안 나타났다 줄어드는 과녁 맞히기(마우스,터치), 최고 기록은 이 기기에 저장
   function aimGame() {
