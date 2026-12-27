@@ -28,7 +28,8 @@ import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js'
 import { createScenery as villageYards } from '../public/app-ext/north-rajin-yards.js';
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
-import { haeanGate, rajinLanding, shoreYards, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { createScenery as pavilion } from '../public/app-ext/north-taebong.js';
+import { taebong, haeanGate, rajinLanding, shoreYards, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -106,6 +107,7 @@ try{
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
   }
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
+  points.push([-112530,-52789],[-112518,-52849]);
   points.push([293284,-518945],[293288,-518914]);
   points.push([294032,-514039],[293998,-514072]);
   points.push([301450,-525369],[301534,-525358]);
@@ -123,6 +125,61 @@ try{
   };
   globalThis.document={createElement(){return {getContext(){return context;}};}};
   const scene=new T.Scene(),base=collider.extra.length;
+  // The park outline w1024098223 crossed six inferred houses. Walk
+  // from the path towards Puyong to the stele and along both side bays.
+  {
+    const pin=world.north.places.find(p=>p.name==='해주 태봉각');
+    assert.equal(pin?.en,'Taebong Pavilion, Haeju');
+    const [px,pz,yaw]=world.north.view(pin.name,pin.x,pin.z);
+    assert.ok(Math.cos(Math.atan2(pin.x-px,pz-pin.z)+yaw)>.9999);
+    const make=()=>pavilion({T,scene,collider,sites:[taebong]});
+    const display=make();
+    await display.ready;
+    const {x,z,y,angle}=taebong,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const pt=(u,v)=>[x+u*c-v*s,z+u*s+v*c];
+    const near=trees.filter(([u,v])=>Math.hypot(u-x,v-z)<64);
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.equal(scene.children.length,1);
+    assert.equal(collider.extra.length-base,13);
+    assert.ok(tris<=20000&&bytes<=2000000);
+    assert.equal(display.surface.floor(...pt(0,4.32)),y);
+    assert.equal(display.surface.floor(...pt(0,4.87)),undefined);
+    let steps=0;
+    function walk(u,v,w,d){
+      const n=Math.ceil(Math.hypot(u-w,v-d)/.139);
+      let last;
+      for(let i=0;i<=n;i++){
+        const [x,z]=pt(u+(w-u)*i/n,v+(d-v)*i/n);
+        const h=display.surface.floor(x,z)??surfaceAt(x,z);
+        if(i>0)assert.ok(Math.abs(last-h)<.182);
+        assert.notEqual(coverAt(x,z),3);
+        assert.ok(!collider.push({x,z},.38,h+.57),'Taebong '+[x,z]);
+        assert.ok(near.every(([p,q])=>Math.hypot(x-p,z-q)>.86));
+        last=h;steps++;
+      }
+    }
+    for(const f of [-.34,0,.34]){
+      walk(f,-60,f,-2.18);walk(f,14.92,f,2.18);
+      for(const k of [-1,1]){
+        walk(k*3.1+f,-13,k*3.1+f,2.665);
+        walk(k*5.968+f,-36,k*5.968+f,10);
+        walk(-7.9,k*5.39+f,7.9,k*5.39+f);
+      }
+    }
+    for(const [u,v]of [[0,1.31],[-4.575,0],[1.593,2.095],[3.9,3.398],[2.59,3.728]]){
+      const [a,b]=pt(u,v);
+      assert.ok(collider.push({x:a,z:b},.38,y+.54));
+    }
+    display.dispose();display.dispose();
+    assert.equal(display.surface.floor(...pt(0,4.32)),undefined);
+    assert.equal(collider.extra.length,base);
+    assert.equal(scene.children.length,0);
+    assert.equal(getReleased(),3);
+    const late=make();late.dispose();await late.ready;
+    assert.equal(collider.extra.length,base);
+    assert.equal(scene.children.length,0);
+    console.log('[PASS] Taebong Pavilion,',steps,'steps,',tris,'triangles,',bytes,'bytes');
+  }
   // Both sides of w1283011338, including the two pairs uphill from the
   // junction. Test the packed worker, the spawn and each front path.
   {

@@ -73,6 +73,10 @@ export const chongbongWalk={x:118470.530,z:-469667.173,angle:9.2,y:1355,lat:41.7
 // through the opening, from the car parks towards the bay.
 export const haeanGate={x:293284,z:-518945.316,angle:-6.649,y:2.532,
   clear:[[0,0,32.4,11.2],[2.1,49.25,30.5,88.51]]};
+// OSM n6813636348, looking back towards Puyong Pavilion.
+export const taebong={x:-112529.9,z:-52789.42,angle:14.22,y:54.565,
+  clear:[[0,0,16.84,12.94]]};
+
 // The two rows along the shore road and beyond the junction.
 export const shoreYards={x:294359,z:-514192,angle:21.95,lat:42.201,y:5,clear:[
   [-.47,-11.9,122,14.4],[-.47,10.2,122,11.3],[105,-12.89,58,16.71],[105,10.94,58,12.84]
@@ -1018,7 +1022,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const seomunBank={x:47861.4,z:-260048,angle:-28.58,pads:[[0,0,48,32,10.37,15,0,.044]]};
   const eastBend={x:48800,z:-260620,angle:-48,pads:[[0,0,10,16,11.56,15]]};
   const kiosks=kioskSites.map(p=>({...p,clear:[[0,.19,4.28,3.28]]}));
-  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,chongjinLake,chongbongWalk,ryonphoGardens,bipaPier,shoreYards,rajinLanding,haeanGate,migok,...kiosks,...cycleLots]);
+  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,chongjinLake,chongbongWalk,ryonphoGardens,bipaPier,shoreYards,rajinLanding,haeanGate,taebong,migok,...kiosks,...cycleLots]);
   // Index only explicitly authored platforms and treads. The same four
   // points drive both floor contact and collision, even after rotation.
   const treads = new Map();
@@ -1118,6 +1122,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     jangchon: [38.98696237,125.843229234,311.113,-0.109],
     chongjinLake: [41.781728235,129.803685313,229.481,-.013],
     chongjinBeach: [41.778657303,129.807562452,103.56,-0.112],
+    taebong: [38.042164328, 125.702649755, 14.22, -0.124],
     haeanGate: [42.244025588, 130.301780519, 174.94, -0.135],
     shoreLane: [42.201138892, 130.313498937, 114.5234, 0.006],
     rajinLanding: [42.19929712, 130.310624805, 318.8309, -0.012],
@@ -1163,6 +1168,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '장천리 농장마을' ? 'jangchon'
       : name === '청진청년공원 호수' ? 'chongjinLake'
       : name === '청진해수욕장' ? 'chongjinBeach'
+      : name === '해주 태봉각' ? 'taebong'
       : name === '라진 해안공원' ? 'haeanGate'
       : name === '라진 어촌길' ? 'shoreLane'
       : name === '라진 바닷가 부두' ? 'rajinLanding'
@@ -1384,6 +1390,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const beach=streetDisplays([chongjinBeach],'north-beach.js',503);
   const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
+  const pavilion=streetDisplays([taebong],'north-taebong.js',353);
   const parkGate=streetDisplays([haeanGate],'north-haean.js',420);
   const shoreFences=streetDisplays([shoreYards],'north-rajin-yards.js',334);
   const inshore=streetDisplays([rajinLanding],'north-rajin-landing.js',265);
@@ -1634,6 +1641,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(loop)work.push(loop);
     const lakeside=lakeGarden.refresh(x,z,collider);
     if(lakeside)work.push(lakeside);
+    const memorial=pavilion.refresh(x,z,collider);
+    if(memorial)work.push(memorial);
     const tiledGate=parkGate.refresh(x,z,collider);
     if(tiledGate)work.push(tiledGate);
     const washing=shoreFences.refresh(x,z,collider);
@@ -1796,6 +1805,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       beach.release();
       track.release();
       lakeGarden.release();
+      pavilion.release();
       parkGate.release();
       shoreFences.release();
       inshore.release();
