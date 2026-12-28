@@ -83,7 +83,11 @@ export const ryonphoGardens={x:48804,z:-248020.42,angle:-.67,lat:39.8,y:3,clear:
 export const jungphyongGreen={x:232700,z:-443489};
 export const hoeryongShop={x:244649.594,z:-540618.5,angle:141.63};
 export const hoeryongGarden={x:244648.005,z:-540627.27,angle:141.63};
-export const hoeryongSquare={x:244573.968,z:-540612.015,angle:232.76092};
+// Inferred kerb lights and boulevard trees otherwise cross the open
+// square and repeat the two rows of willows. Leave the junction at the
+// near end intact. Neither area specifies a grade or changes road height.
+export const hoeryongSquare={x:244573.968,z:-540612.015,angle:232.76092,
+  clear:[[0,31.3,64.8,78.6],[.53,-42,36.62,70.7]]};
 export const hoeryongAvenue={x:244530,y:242,z:-540590};
 export const kosan={x:42184.368,z:-144346.483,angle:9.925};
 // Western farm entrance on lane 178262155 outside Sariwon.
@@ -1017,7 +1021,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const seomunBank={x:47861.4,z:-260048,angle:-28.58,pads:[[0,0,48,32,10.37,15,0,.044]]};
   const eastBend={x:48800,z:-260620,angle:-48,pads:[[0,0,10,16,11.56,15]]};
   const kiosks=kioskSites.map(p=>({...p,clear:[[0,.19,4.28,3.28]]}));
-  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,chongjinLake,chongbongWalk,ryonphoGardens,bipaPier,rajinLanding,haeanGate,migok,...kiosks,...cycleLots]);
+  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,hoeryongSquare,chongjinBeach,chongjinLake,chongbongWalk,ryonphoGardens,bipaPier,rajinLanding,haeanGate,migok,...kiosks,...cycleLots]);
   // Index only explicitly authored platforms and treads. The same four
   // points drive both floor contact and collision, even after rotation.
   const treads = new Map();

@@ -2162,6 +2162,22 @@ try{
   }
   {
     const site=hoeryongSquare,a=site.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const point=(u,v)=>({x:site.x+c*u-s*v,z:site.z+s*u+c*v});
+    const outside=[point(-39,46),point(0,80.5),point(37,5),point(1,-84),point(25,-45)];
+    const inside=[point(0,2),point(6,44),point(1,-48),point(16.8,-74),point(-31,40)];
+    const row=[...outside,...inside];
+    assert.deepEqual(world.north.filterProps(row),outside);
+    const trees=new Float32Array(row.length*16);
+    for(const [i,p] of row.entries()){
+      trees[i*16+12]=p.x;trees[i*16+14]=p.z;
+    }
+    const built={tx:489,tz:-1082,trees0Mats:trees};
+    world.north.clearTrees(built);
+    assert.equal(built.trees0Mats.length,16*outside.length);
+    for(const [i,p]of outside.entries()){
+      const t=built.trees0Mats;
+      assert.ok(Math.hypot(t[16*i+12]-p.x,t[16*i+14]-p.z)<.05);
+    }
     const make=(terrain=world.north.terrain)=>squareLamps({T,scene,sites:[site],terrain,collider});
     const view=make(),june=Date.UTC(2026,4,31,15),july=Date.UTC(2026,5,30,15);
     view.watch(22,june);
