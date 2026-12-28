@@ -9,9 +9,9 @@ import { gameNow } from '../lib/game-day.js';
 export const CITIES = ['busan', 'daegu', 'daejeon', 'gwangju'];
 const IDLE = 120000;
 let read = city => fetch(new URL(`data/metro-times/${city}.json`, document.baseURI)).then(r => (r.ok ? r.json() : null));
-let held = null, timer = null;
+let held = null, timer = null, memo = null;
 
-function drop() { held = null; clearInterval(timer); timer = null; }
+function drop() { held = memo = null; clearInterval(timer); timer = null; }
 /** The table of a city, or null while it loads (or if it cannot be had). */
 export function metroTimes(city) {
   if (held?.city !== city) {
@@ -30,15 +30,26 @@ export const releaseMetroTimes = drop;
 export const readMetroTimesWith = fn => { read = fn; drop(); };
 
 // Trains after midnight still belong to the day before: before 04:00 on the game clock (h) it is yesterday's table.
-export const serviceDay = h => dayType(gameNow() - (h < 4 ? 864e5 : 0));
+export function serviceDay(h) {
+  const wd = globalThis.__game?.weekday;
+  if (Number.isInteger(wd)) return dayType(0, h < 4 ? (wd + 6) % 7 : wd);
+  return dayType(gameNow() - (h < 4 ? 864e5 : 0));
+}
 
 /** The gate of a provincial station (metro-path.js regionalStations) at hour h: { first, last } in minutes and
  *  whether it is shut. late: an hour the last train is held to on a special night (0 for none). */
-export function gateAt(station, h, late = 0, day = serviceDay(h)) {
-  const t = station?.regional && metroTimes(station.city)?.hours(station.name, day);
+export function gateAt(station, h, late = 0, day = serviceDay(h), towards) {
+  const t = station?.regional && metroTimes(station.city)?.hours(station.name, day, station.lines, towards);
   if (!t) return null;
   const last = Math.max(t.last, late * 60);
   return { first: t.first, last, shut: gateShut(h, t.first, last) };
+}
+
+/** Boarding hours on this face only. A missing directional row falls
+ *  back to the gate estimate in the caller, never to a different line. */
+export function platformAt(station, towards, h, late = 0, day = serviceDay(h)) {
+  if (!station?.regional || station.city !== towards?.city) return null;
+  return gateAt(station, h, late, day, towards.name);
 }
 
 /** Timetabled minutes of a ride between two provincial stations on a line both are on. */
@@ -50,7 +61,6 @@ export function rideMinutes(from, to) {
 
 /** For the people at a street entrance { name, city } at hour h: { hours: { down, up } in hours, headway in minutes }. */
 // Asked every frame by the crowd, so the answer for one entrance is kept for five seconds.
-let memo = null;
 export function entranceFlow(m, h, day) {
   const t = m?.city && metroTimes(m.city), now = Date.now();
   if (!t) return null;

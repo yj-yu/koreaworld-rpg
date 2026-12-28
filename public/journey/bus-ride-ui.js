@@ -2,6 +2,7 @@ import { nextStops, aheadStop, rideCard, busTitle, dropState, nextCallState } fr
 import { sayAt, facing } from '../npc/speech-bubble.js';
 import { keyIs } from './guide-core.js';
 import { readLevel } from './toast-level.js';
+import { lineIcons } from '../ui/line-icons.js';
 
 const panels = new WeakMap();
 const fmtD = d => (d < 1e3 ? `${Math.round(d)}m` : `${(d / 1e3).toFixed(1)}km`);
@@ -91,7 +92,7 @@ export function ridePanel(G, toast) {
     const html = `🚌 <b>${no ? esc(no) : '<span>' + esc(rd.showName ?? rd.lineName ?? '시내버스 (노선 추정)') + '</span>'}</b> → `
       + (nx ? `<span>다음</span>: <span data-pl>${esc(nx.name)}</span> <small>${fmtD(nx.d)}</small>` : '<span>다음 정류장 찾는 중</span>')
       + (seq ? `, <span>남은 정류장</span> ${seq.length}` : passed ? `, <span>지나온 정류장</span> ${passed}` : '');
-    if (html !== lineHtml) { lineHtml = html; busBox.innerHTML = html; }
+    if (html !== lineHtml) { lineHtml = html; busBox.innerHTML = html; lineIcons(busBox); }
     busBox.classList.add('on');
   }
   function checkBus(x, z, now = Date.now()) {
@@ -182,7 +183,7 @@ export function ridePanel(G, toast) {
       + (rows ? `<div>${prompt}</div>` + `<div class="destinations">${rows}</div>` : '<div><small>노선 정류장 정보 없음</small></div>')
       + `<div class="st">${esc(c.stamp)}</div>` + extra;
     busSeat = seat;
-    busBox.innerHTML = html;
+    busBox.innerHTML = html; lineIcons(busBox);
     busView = { ride, drop, status, reminder, picks, stops, distances:busBox.querySelectorAll?.('.destinations small') };
     if (seat?.offer) busBox.querySelector('button').onclick = () => {
       if (seat !== busSeat || !seat.offer()) toast?.('지금은 자리를 양보할 수 없어요.');

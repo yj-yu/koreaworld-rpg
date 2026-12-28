@@ -28,31 +28,22 @@ const SHAPES = {
   frame, boiler, gas, tap, tiller, patch,
 };
 
-const plans = new WeakMap(); // village -> its sites, as long as its tile is kept
+// Keep the original yard order, but only lay out a yard once its own
+// circle enters view. A village can be hundreds of metres across.
+let plans;
 
-function sitesOf(v, env) {
-  let list = plans.get(v);
-  if (list) return list;
-  const town = env.villages.town(v);
-  list = v.yards
-    // the entrance of the village keeps its room
-    .filter(y => Math.hypot(y.x - v.gate.x, y.z - v.gate.z) > y.half + 6)
-    .map(y => {
-      const things = layYard(y, town);
-      const seed = seedOf(y);
-      const k = `${Math.round(y.x)},${Math.round(y.z)}`;
-      // a tree in the corner reaches over the edge
-      const own = { x: y.x, z: y.z, r: y.half * 1.42 + .4, yard: y, town, seed, things };
-      const out = kind => things.find(t => t.kind === kind);
-      return { yard: { k, ...own }, sun: { k: follows + k, ...own }, line: out('line'), mat: out('mat') };
-    });
-  plans.set(v, list);
-  return list;
+export function away() {
+  plans = null;
 }
 
-/** What is out in the sun in a yard now: { wash, load } */
-function outside(s, day) {
-  return { wash: !!s.line && washing(day, s.yard.seed), load: s.mat ? spread(day, s.mat.draw) : null };
+function plan(y, town, r) {
+  const things = layYard(y, town);
+  const seed = seedOf(y);
+  const k = `${Math.round(y.x)},${Math.round(y.z)}`;
+  const yard = { k, x: y.x, z: y.z, r, yard: y, town, seed, things };
+  const line = things.find(t => t.kind === 'line');
+  const mat = things.find(t => t.kind === 'mat');
+  return { yard, line, mat, sun: null };
 }
 
 export function sites(_, x, z, r, env) {
@@ -60,12 +51,27 @@ export function sites(_, x, z, r, env) {
   const { day, hour } = env;
   const sun = sunny(day, hour) && !falling();
   for (const v of env.villages.near(x, z, r)) {
-    for (const s of sitesOf(v, env)) {
-      if (Math.hypot(s.yard.x - x, s.yard.z - z) > r + s.yard.r) continue;
+    plans ||= new WeakMap();
+    let list = plans.get(v);
+    for (let i = 0; i < v.yards.length; i++) {
+      const y = v.yards[i];
+      const radius = y.half * 1.42 + .4; // a tree in the corner reaches over the edge
+      const reach = r + radius;
+      if (Math.abs(y.x - x) > reach || Math.abs(y.z - z) > reach ||
+          Math.hypot(y.x - x, y.z - z) > reach) continue;
+      let s = list?.[i];
+      if (s === undefined) {
+        if (!list) plans.set(v, list = new Array(v.yards.length));
+        // Leave the village entrance clear.
+        s = list[i] = Math.hypot(y.x - v.gate.x, y.z - v.gate.z) > y.half + 6
+          ? plan(y, env.villages.town(v), radius) : null;
+      }
+      if (!s) continue;
       out.push(s.yard);
-      if (!sun) continue;
-      const { wash, load } = outside(s, day);
-      if (wash || load) out.push(s.sun);
+      if (sun && (s.line && washing(day, s.yard.seed) || s.mat && spread(day, s.mat.draw))) {
+        s.sun ||= { ...s.yard, k: follows + s.yard.k };
+        out.push(s.sun);
+      }
     }
   }
   return out;

@@ -20,6 +20,7 @@ export function loadTimetable(ask=get) {
 export function useTimetable(json) {
   table=json&&decode(json);
   picks.clear();
+  hours.clear(); // GMP and ICN T2 can cache an hour before the domestic table arrives.
 }
 
 // One gate cycle asks many times a second. Keep the answer of each slot.
@@ -64,9 +65,10 @@ function hourOf(key,start) {
     if(key==='GMPGMP')list=inland();
     else list=abroad?hourAbroad(abroad,tables[key],start):[];
     // Domestic flights from Incheon leave from its second terminal. One in four there, so that it can be chosen at any time.
-    if(key==='ICNT2'&&list.length) {
+    if(key==='ICNT2') {
       const near=inland();
-      if(near.length)list=list.flatMap((f,i)=>i%3===2?[f,near[Math.floor(i/3)%near.length]]:[f]);
+      if(!list.length)list=near; // The international file may be unavailable independently.
+      else if(near.length)list=list.flatMap((f,i)=>i%3===2?[f,near[Math.floor(i/3)%near.length]]:[f]);
     }
     hours.set(k,list);
   }

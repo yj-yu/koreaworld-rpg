@@ -1,4 +1,7 @@
 import { createTilePresentation, attachTrees, detachTrees, isTilePresented } from '../src/tile-presentation.js';
+import * as THREE from 'three';
+import { createStillShadow } from '../public/app-ext/still-shadow.js';
+import { createZeroHitch } from '../src/zero-hitch.js';
 import assert from 'node:assert/strict';
 import { Group, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene } from 'three';
 import { treeInstances, treePacker } from '../src/tree-shadows.js';
@@ -485,6 +488,115 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
   assert.ok(draw().every(n => n === 0));
   assert.equal(bytes, 0);
   console.log('[PASS] Shell GL cap, close pavement first, atomic generation swaps, terrain, cancellation and recycling');
+
+  // Several walls share one draw. The map can be older than the contents
+  // of that draw, even if the geometry, index buffer and camera never moved.
+  root.name = 'chunk-streamer';
+  scene.add(root);
+  const sun = new THREE.DirectionalLight();
+  sun.castShadow = true;
+  sun.position.set(0, 0, 20);
+  let saved = [], active = [], time = 10000;
+  const key = h => h.page.m.id + '/' + h.is * 4;
+  function pass(light, list) {
+    const s = light.shadow;
+    light.updateMatrixWorld();
+    light.target.updateMatrixWorld();
+    s.updateMatrices(light);
+    s.getViewport(0);
+    for (const m of root.children) if (m.castShadow && m.layers.test(s.camera.layers)) {
+      m.onBeforeShadow(r, scene, camera, s.camera);
+      for (let i = 0; i < m._multiDrawCount; i++) list.push(m.id + '/' + m._multiDrawStarts[i]);
+    }
+    s.needsUpdate = false;
+  }
+  const kept = createStillShadow({ THREE, scene, sun, renderer: {
+    domElement: {}, getContext: () => ({ bindFramebuffer() {}, blitFramebuffer() { active.push(...saved); } }),
+    properties: { get: () => ({}) }, state: { buffers: { depth: { getReversed: () => false } } },
+    initRenderTarget() {}, shadowMap: { enabled: true, render: ([light]) => pass(light, saved = []) },
+  } });
+  function check(want, dt = 16) {
+    const now = performance.now;
+    try {
+      time += dt;
+      performance.now = () => time;
+      kept.update(1, time);
+      // A late upload can finish here, after the shadow update.
+      scene.onBeforeRender(r, scene, camera);
+      r.info.render.frame++;
+      pass(sun, active = []);
+      assert.deepEqual(active.sort(), want.map(key).sort(), 'each current wall casts once');
+    } finally { performance.now = now; }
+  }
+  const aw = add('wall', 3, 3), a = stage(0, [aw]);
+  for (let i = 0; i < 4; i++) check([aw]);
+  assert.equal(kept.count, 1);
+  const bw = add('wall', 3, 3), b = stage(1, [bw]);
+  check([aw, bw]); check([aw, bw], 200);
+  visual.evict(a);
+  check([bw]); check([bw], 200);
+  const cw = add('wall', 3, 3), c = stage(1, [cw], b);
+  assert.equal(cw.is, aw.is);
+  check([cw]); check([cw], 200);
+  const held = kept.count;
+  const dw = add('wall', 3, 3);
+  dw.x = 1800;
+  const d = stage(4, [dw]);
+  check([cw], 600);
+  visual.evict(d);
+  // A large sphere can touch the map while the tile box misses it.
+  const wide = add('wall', 3, 3);
+  wide.x = 14; wide.rad = 14;
+  wide.box = [9, -8, -8, 19, 8, 8];
+  const outside = stage(3, [wide]);
+  check([cw], 300);
+  visual.evict(outside);
+  for (let i = 0; i < 32; i++) check([cw]);
+  assert.equal(kept.count, held, 'distant changes leave the near map alone');
+  // A sliced tile can be uploaded while the streamer still hides it.
+  const ew = add('wall', 3, 3);
+  ew.vis.visible = false;
+  check([cw], 200);
+  assert.equal(ew.q, null);
+  ew.vis.visible = true;
+  const e = stage(3, [ew]);
+  check([cw, ew]);
+  assert.equal(kept.count, held + 1);
+  // Streamer packs det in wall. Fast flight hides it without replacing the tile.
+  const fw = add('wall', 3, 3), f = stage(0, [fw]);
+  f.group.userData.det = fw.vis;
+  const tiles = new Map([[0, f]]);
+  const zh = createZeroHitch({ scene, camera, renderer: {
+    properties: { get: () => ({ currentProgram: null }) }, extensions: { has: () => true }, compile: () => [], shadowMap: { enabled: true },
+  } });
+  check([cw, ew, fw]); check([cw, ew, fw], 200);
+  zh.cullChunkDetails(tiles, camera, 520, true);
+  check([cw, ew]); check([cw, ew], 200);
+  zh.cullChunkDetails(tiles, camera, 520, false);
+  check([cw, ew, fw]);
+  const updates = kept.count;
+  for (let i = 0; i < 16; i++) {
+    zh.cullChunkDetails(tiles, camera, 520, false);
+    check([cw, ew, fw]);
+  }
+  assert.equal(kept.count, updates + 1);
+  const orbit = camera.clone();
+  for (const x of [679, 681]) {
+    for (let i = 0; i < 360; i++) {
+      const a = i * Math.PI / 180;
+      orbit.position.set(x + 7.25 * Math.cos(a), 27, 100 + 7.25 * Math.sin(a));
+      zh.cullChunkDetails(tiles, orbit, 520, false, x, 100);
+      assert.equal(fw.vis.visible, x === 679, 'turning alone does not switch a tile');
+    }
+    check(x === 679 ? [cw, ew, fw] : [cw, ew]);
+  }
+  zh.dispose();
+  visual.evict(f);
+  assert.equal(fw.vis.userData.shellShade, undefined);
+  visual.evict(e);
+  visual.evict(c);
+  check([], 200);
+  console.log('[PASS] Shell shadows follow late uploads, replacement, eviction and slot reuse');
 }
 
 // Shop categories can arrive before the first draw, part way through the
@@ -629,25 +741,28 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
   console.log('[PASS] Empty shell pages are released after', EMPTY_MS / 1000, 's');
 }
 
-// Pages start small and grow in place: random tiles come and go on a GL that keeps real bytes, and every tile keeps its own.
+// Pages start small. Random tiles come and go on a GL that keeps real bytes, and every tile keeps its own.
 {
-  const root = new Group(), scene = new Scene(), pool = createShellPool(root, scene), slots = new Map(), live = new Set(), seen = new Set();
+  const root = new Group(), scene = new Scene(), pool = createShellPool(root, scene), slots = new Map(), live = new Set();
+  const { WebGLAttributes } = await import('three/src/renderers/webgl/WebGLAttributes.js');
   const A = 34962, E = 34963, R = 36662, W = 36663, view = d => new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
+  let copied = 0;
   const gl = {
     canvas: new EventTarget(), COPY_READ_BUFFER: R, COPY_WRITE_BUFFER: W, getParameter: k => slots.get(k - 2),
+    ARRAY_BUFFER: A, FLOAT: 5126, UNSIGNED_INT: 5125, isContextLost: () => false,
     createBuffer: () => { const b = {}; live.add(b); return b; }, deleteBuffer: b => live.delete(b), ELEMENT_ARRAY_BUFFER: E,
     bindBuffer(t, b) { if (b && (t === A || t === E)) b.kind ??= t; slots.set(t, b); }, // the first target decides what a buffer may hold
     bufferData(t, d) { slots.get(t).data = new Uint8Array(d).fill(0xEE); }, // new storage holds nothing useful
     bufferSubData(t, off, d) { slots.get(t).data.set(view(d), off); },
-    copyBufferSubData(a, b, x, y, n) { assert.equal(slots.get(a).kind === E, slots.get(b).kind === E, 'indices only go to index buffers'); assert.ok(x + n <= slots.get(a).data.length && y + n <= slots.get(b).data.length); slots.get(b).data.set(slots.get(a).data.subarray(x, x + n), y); },
+    copyBufferSubData(a, b, x, y, n) { copied += n; assert.equal(slots.get(a).kind === E, slots.get(b).kind === E, 'indices only go to index buffers'); assert.ok(x + n <= slots.get(a).data.length && y + n <= slots.get(b).data.length); slots.get(b).data.set(slots.get(a).data.subarray(x, x + n), y); },
   };
-  const r = { getContext: () => gl, info: { render: { frame: 0 } } };
+  const r = { getContext: () => gl, info: { render: { frame: 0 } } }, rendered = WebGLAttributes(gl);
+  const buffers = () => new Set([...pool.pools.values()].flatMap(p => p.pages.flatMap(page => [...page.buf.values()])));
   const draw = () => {
     scene.onBeforeRender(r, scene, camera); r.info.render.frame++;
     for (const m of root.children) {
-      for (const at of [...Object.values(m.geometry.attributes), m.geometry.index]) if (!seen.has(at)) {
-        seen.add(at); const T = at === m.geometry.index ? E : A; gl.bindBuffer(T, gl.createBuffer()); at.onUploadCallback();
-      }
+      for (const at of [...Object.values(m.geometry.attributes), m.geometry.index])
+        rendered.update(at, at === m.geometry.index ? E : A);
       m.onBeforeRender(r, scene, camera);
     }
   };
@@ -667,13 +782,104 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
     while (pool.pending) draw();
     for (const { h, pos, idx } of tiles) {
       const { buf, m } = h.page, P = buf.get(m.geometry.attributes.position), I = buf.get(m.geometry.index);
+      assert.equal(rendered.get(m.geometry.attributes.position).buffer, P);
+      assert.equal(rendered.get(m.geometry.index).buffer, I);
       assert.ok(Buffer.from(view(pos)).equals(Buffer.from(P.data.subarray(h.vs * 12, (h.vs + h.nv) * 12))), 'vertices survive growth');
       assert.ok(Buffer.from(view(idx.map(i => i + h.vs))).equals(Buffer.from(I.data.subarray(h.is * 4, (h.is + h.ni) * 4))), 'indices survive growth');
       assert.equal(P.data.length, h.page.vcap * 12); assert.equal(I.data.length, h.page.icap * 4);
     }
   }
-  assert.ok(grown > small, 'the page grew'); assert.equal(live.size, seen.size, 'spare buffers are deleted');
-  console.log('[PASS] Shell pages grow in place,', small, 'to', grown, 'vertices');
+  assert.ok(grown > small, 'the page grew'); assert.deepEqual(live, buffers(), 'only current buffers are live');
+  console.log('[PASS] Shell pages grow from', small, 'to', grown, 'vertices');
+
+  // A page needs both slots. Do not copy its vertex buffers only to
+  // discover the indices would run past the page limit.
+  const glass = (nv, ni) => pool.prepare('glass', material, true, false, {
+    pos: new Float32Array(nv * 3), idx: new Uint32Array(ni), bs: [0, 0, 0, 2],
+  }, new Object3D(), false).next().value;
+  const head = glass(3, 3), page = head.page;
+  draw(); draw();
+  const { vcap, icap } = page;
+  copied = 0;
+  const other = glass(vcap, page.max.icap);
+  assert.notEqual(other.page, page);
+  assert.equal(copied, 0, 'do not grow a page a tile cannot use');
+  assert.equal(page.vcap, vcap);
+  pool.free(other);
+
+  // Only the first triangle has to survive the copy. Its trailing
+  // free space may be thousands of times larger than the triangle.
+  const fit = glass(vcap, icap);
+  assert.equal(fit.page, page);
+  assert.equal(copied, 3 * 12 + 3 * 4, 'copy the live prefix once even on an ordinary page');
+  draw();
+  for (const at of [page.m.geometry.attributes.position, page.m.geometry.index])
+    assert.equal(rendered.get(at).buffer, page.buf.get(at));
+  pool.free(head); pool.free(fit);
+  copied = 0;
+  const reuse = glass(page.vcap + 3, page.icap + 3);
+  assert.equal(reuse.page, page);
+  assert.equal(copied, 0, 'empty pages can be resized without preserving data');
+  pool.free(reuse);
+  assert.deepEqual(live, buffers());
+
+  // A driver can refuse a replacement after the vertex reservation.
+  // Keep the visible mesh intact, and give the unused slot back.
+  const fixed = glass(3, 3), create = gl.createBuffer;
+  draw(); draw();
+  const boundElement = create(), index = page.m.geometry.index;
+  gl.bindBuffer(E, boundElement);
+  let left = 1;
+  gl.createBuffer = () => left-- ? create() : null;
+  assert.equal(glass(page.vcap, page.icap), null);
+  gl.createBuffer = create;
+  assert.equal(page.m.geometry.index, index);
+  assert.equal(page.ranges.size, 1);
+  assert.deepEqual(page.vf, [[3, page.vcap - 3]]);
+  assert.deepEqual(page.xf, [[3, page.icap - 3]]);
+  assert.equal(slots.get(R), null); assert.equal(slots.get(W), null);
+  const retry = glass(3, page.icap);
+  assert.equal(retry.vs, 3);
+  assert.equal(slots.get(E), boundElement, 'leave another VAO alone');
+  gl.deleteBuffer(boundElement);
+  draw(); draw();
+  pool.free(fixed); pool.free(retry);
+  assert.deepEqual(live, buffers());
+
+  // The pool owns prewarmed buffers. Keep the first upload intact,
+  // resize with an upload in flight, then recolour the waiting range.
+  const warm = createShellPool(new Group(), new Scene()), cache = WebGLAttributes(gl);
+  const put = (nv, ni, value) => warm.prepare('shop', material, true, false, {
+    pos: new Float32Array(nv * 3).fill(value), col: new Float32Array(nv * 3).fill(value),
+    idx: new Uint32Array(ni).fill(1), bs: [0, 0, 0, 2],
+  }, new Object3D(), false).next().value;
+  const cold = put(3, 3, 1), g = cold.page.m.geometry;
+  await warm.prime(r, camera, cb => cb());
+  const original = [g.attributes.position, g.attributes.color, g.index];
+  for (const at of original) cache.update(at, at === g.index ? E : A);
+  const waiting = put(3, 3, 2);
+  copied = 0;
+  const big = put(cold.page.vcap, cold.page.icap, 3);
+  assert.equal(big.page, cold.page);
+  assert.equal(copied, 6 * (12 + 12 + 4), 'one copy per live prefix in prewarmed buffers');
+  warm.recolor(waiting, new Float32Array(9).fill(7));
+  while (warm.pending) assert.ok(warm.advance(r, camera));
+  for (const at of [g.attributes.position, g.attributes.color, g.index]) {
+    assert.ok(!original.includes(at), 'the new identity invalidates the old vertex array binding');
+    cache.update(at, at === g.index ? E : A);
+    const b = cache.get(at).buffer;
+    assert.ok(live.has(b) && b === cold.page.buf.get(at));
+    const words = at === g.index ? new Uint32Array(b.data.buffer) : new Float32Array(b.data.buffer);
+    assert.deepEqual([words[0], words[3 * at.itemSize], words[6 * at.itemSize]],
+      at === g.index ? [1, 4, 7] : [1, at === g.attributes.color ? 7 : 2, 3]);
+  }
+  assert.ok(original.every(at => !live.has(at.buffer)));
+  gl.canvas.dispatchEvent(new Event('webglcontextlost'));
+  const restored = WebGLAttributes(gl);
+  for (const at of [g.attributes.position, g.attributes.color, g.index]) {
+    restored.update(at, at === g.index ? E : A);
+    assert.equal(cold.page.buf.get(at), restored.get(at).buffer, 'the replacement survives a context reset');
+  }
 }
 
 // Arrays that the caller gives up are empty once the card has them. The others stay whole, and so does everything before the upload.

@@ -80,7 +80,7 @@ export function createStreetScenes(o) {
   const nod = a => { a.nodAt = T; }, laugh = a => { a.lauAt = T; act(a, 'laugh'); };
   const say = (a, line, sec = 2.6) => { if (o.quiet?.() || hypot(a.x - px, a.z - pz) > HEAR) return; said.set(a, a.gm = T + sec); a.gl = line; };
   const go = (s, a) => { const st = s.held.get(a); s.held.set(a, null); if (st && a.st === st) { a.st = 0; a.wt = 0; } if (a.act?.hold) a.act = null; };
-  const there = s => { let t = 0; return () => { let far = 0; for (const a of s.cast) if (s.held.get(a)) far = max(far, dist(a, a.st)); if (far < .45) t += D; return far < (t > 1.5 ? .45 : .08); }; };          // held up by somebody just before the spot: near enough after a while
+  const there = (s, gap = .08) => { let t = 0; return () => { let far = 0; for (const a of s.cast) if (s.held.get(a)) far = max(far, dist(a, a.st)); if (far < .45) t += D; return far < (t > 1.5 ? .45 : gap); }; };          // held up by somebody just before the spot: near enough after a while
   const near = (a, r = 1.2) => () => { const g = a.st; return !g || dist(a, g) < r; };
   // follow somebody who walks on: the goal moves with them. Gives up at a wall or a kerb.
   const after = (s, a, b, gap, v) => () => {
@@ -89,11 +89,32 @@ export function createStreetScenes(o) {
     if ((s.look = (s.look || 0) - D) <= 0) { s.look = .25; const e = min(1.4, d) / d; if (!clear(a, a.x + (b.x - a.x) * e, a.z + (b.z - a.z) * e)) return null; }
     return d > 24 ? null : false;
   };
+  // Step into a hug from the conversation marks. Check the short paths
+  // first, then keep facing each other while taking the same steps back.
+  function* embrace(s, a, b) {
+    const d = dist(a, b), k = (d - .4) / (2 * (d || 1));
+    const dx = (b.x - a.x) * k, dz = (b.z - a.z) * k;
+    const ax = a.x, az = a.z, bx = b.x, bz = b.z;
+    if (!(d > .6 && d < 1.4) || abs((a.y || 0) - (b.y || 0)) > .16 ||
+        !clear(a, ax + dx, az + dz) || !clear(b, bx - dx, bz - dz) ||
+        !open((ax + bx) / 2, (az + bz) / 2, s.cast, .52)) {
+      act(a, 'bow'); act(b, 'bow'); yield 2.3; return;
+    }
+    const step = (p, x, z, go) => Object.assign(p.st, { x, z, go, v: .8 });
+    a.act = b.act = null;
+    step(a, ax + dx, az + dz, 1); step(b, bx - dx, bz - dz, 1);
+    yield there(s, .05); a.st.go = b.st.go = 0; yield .15;
+    const hug = dist(a, b) < .54 && empty(a) && empty(b);
+    act(a, hug ? 'hug' : 'bow'); act(b, hug ? 'hug' : 'bow'); yield 2.7;
+    a.act = b.act = null;
+    step(a, ax, az, -1); step(b, bx, bz, -1);
+    yield there(s, .05); a.st.go = b.st.go = 0;
+  }
   const greet = (a, b) => {
     const A = ageOf(a), B = ageOf(b);
     if (A >= 60 && B >= 60) { act(a, 'take'); act(b, 'take'); return; }                                         // hands held in both hands
     if (abs(A - B) >= 12) { const [y, e] = A < B ? [a, b] : [b, a]; act(y, 'bow'); act(e, 'nod'); return; }      // the younger one bows
-    if (A < 34) { const q = rand(); act(a, q < .35 && empty(a) && empty(b) ? 'hug' : q < .75 ? 'high_five' : 'wave_small'); a.act.side = 'R'; act(b, a.act.name, { side: 'R' }); return; }
+    if (A < 34) { const q = rand(); if (q < .35 && empty(a) && empty(b)) return true; act(a, q < .75 ? 'high_five' : 'wave_small'); a.act.side = 'R'; act(b, a.act.name, { side: 'R' }); return; }
     act(a, 'bow'); act(b, 'bow');
   };
   // one speaks with the hands while the others listen, nod and laugh now and then
@@ -134,7 +155,7 @@ export function createStreetScenes(o) {
         const old = ageOf(a) >= 60 && ageOf(b) >= 60, T3 = SAY[old ? 'old' : ageOf(a) < 33 ? 'young' : 'adult'];
         stay(s, a, b); yield .35; act(a, 'wave'); say(a, T3[0][0]); yield .8; stay(s, b, a); yield .5; act(b, 'wave');
         yield .5; put(s, a, ...p[0], old ? 0 : 2.3, b); yield .3; put(s, b, ...p[1], 0, a); yield there(s);
-        yield .25; greet(a, b); say(b, T3[0][1]); yield 2.3;
+        yield .25; say(b, T3[0][1]); if (greet(a, b)) yield* embrace(s, a, b); else yield 2.3;
         if (old) for (let i = 0; i < 2; i++) { act(pick([a, b]), 'bow'); yield 1.6; }
         yield* chat(s, [a, b], roll(9, 16) * (old ? 1.6 : 1));
         say(a, T3[1][0]); if (old) for (let i = 0; i < 3; i++) { act(i & 1 ? b : a, 'bow'); yield 1.1; } else { const y = ageOf(a) < 33; act(a, y ? 'wave_small' : 'bow'); yield .3; act(b, y ? 'wave_small' : 'bow'); }
@@ -214,7 +235,8 @@ export function createStreetScenes(o) {
       *play(s, [a, b]) {
         const x = a.x + sin(a.yaw) * .5, z = a.z + cos(a.yaw) * .5; s.held.set(b, null); put(s, a, ok(x, z, a.y) ? x : a.x, ok(x, z, a.y) ? z : a.z, toward(a, b), 0, b); yield there(s); const low = { x: a.x + sin(a.yaw) * .4, y: (a.y ?? 0) + .03, z: a.z + cos(a.yaw) * .4 }, arg = { k: 0 }; let t = 0; a.act = { name: 'pick_up', hold: true, arg, at: () => low };
         yield () => { t += D; arg.k = min(1, t / .7, max(0, (2.1 - t) / .6)); return t > 2.1; }; act(a, 'surprise'); yield .7;
-        say(a, '저기요! 이거 떨어뜨리셨어요!'); yield after(s, a, b, 1.1, 3.1); stay(s, a, b); stay(s, b, a); yield .5; act(a, 'give', { need: 'phone' }); yield .7; act(b, 'surprise'); yield .9; act(b, 'take'); yield 1.2; act(b, 'bow_deep'); say(b, '어, 감사합니다! 큰일 날 뻔했네요.'); yield .9; act(a, 'nod'); yield 1.1; act(a, 'wave_small'); act(b, 'bow'); yield 1.6;
+        // after() allows a quarter metre for the last step. Finish within arm's reach.
+        say(a, '저기요! 이거 떨어뜨리셨어요!'); yield after(s, a, b, .8, 3.1); stay(s, a, b); stay(s, b, a); yield .5; act(a, 'give', { need: 'phone' }); yield .7; act(b, 'surprise'); yield .9; act(b, 'take'); yield 1.2; act(b, 'bow_deep'); say(b, '어, 감사합니다! 큰일 날 뻔했네요.'); yield .9; act(a, 'nod'); yield 1.1; act(a, 'wave_small'); act(b, 'bow'); yield 1.6;
       },
     },
     // late: a look at the watch, and off they run
@@ -280,7 +302,9 @@ export function createStreetScenes(o) {
       cast: (a, L) => { const b = day(ageOf(a), 17, 60) && others(a, L, 0, 7, b => like(a, b, 9))[0]; if (!b) return null; const p = meetAt([a, b], .45); return p && { cast: [a, b], p }; },
       *play(s, [a, b], { p }) {
         put(s, a, ...p[0], 0, b); put(s, b, ...p[1], 0, a); yield there(s); yield* chat(s, [a, b], roll(4, 7)); const hug = ageOf(a) < 45 && empty(a) && empty(b);
-        act(a, hug ? 'hug' : 'bow'); act(b, hug ? 'hug' : 'bow'); say(a, '들어가면 연락해!'); yield 2.7; act(b, 'wave_small'); say(b, '응, 너도 조심히 가!'); yield 1; go(s, b);
+        say(a, '들어가면 연락해!');
+        if (hug) yield* embrace(s, a, b); else { act(a, 'bow'); act(b, 'bow'); yield 2.7; }
+        act(b, 'wave_small'); say(b, '응, 너도 조심히 가!'); yield 1; go(s, b);
         for (let i = 0; i < 3; i++) { yield .5; face(a, toward(a, b), b); act(a, 'wave'); if (i === 1 && !b.xg && !b._crossWalk && !b.st) { yield .6; stay(s, b, a); yield .4; act(b, 'wave'); yield 1.8; go(s, b); } else yield 2.1; face(a, toward(a, b), b); }
       },
     },
@@ -534,7 +558,9 @@ export function createStreetScenes(o) {
       if (!why && (s.n = (s.n || 0) + 1) % 8 === 0 && !s.cast.every(a => all.includes(a))) why = 'gone';
       if (why) { finish(s, why); continue; }
       for (const a of s.cast) if (a.st && a.wt < 1) a.wt = 1;   // the place is theirs as long as the scene lasts
-      s.w -= dt; run(s);
+      // Waiting to arrive has its own clock. Count down only timed actions.
+      if (!s.until) s.w -= dt;
+      run(s);
     }
     if (leaf) customers(all, dt);
     bins(all, dt);

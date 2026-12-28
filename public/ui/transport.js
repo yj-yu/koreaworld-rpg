@@ -68,14 +68,17 @@ function garagePicker(panel,list,specs,apply,load,dispose,market) {
     sell.textContent='팔기';
     if (own) {
       const w=market.worth(chosen); confirm.textContent='이 차 타기'; if (!w) return;
-      deal.append(row('차령',fill('{a}년',{a:w.age})),row('지금 팔면',won(w.price)));
+      deal.append(row(fill('지금 팔면 (차령 {a}년)',{a:w.age}),won(w.price)));
       if (w.loan) deal.append(row('남은 할부',won(w.debt)),row('월 할부금',won(w.loan.m)));
+      const y=market.yearly(chosen);
+      deal.append(row('한 해 유지비',won(y.all)),el('small','',fill('보험료 {a}, 자동차세 {b}, 정비비 {c} (추정)',{a:won(y.ins),b:won(y.tax),c:won(y.fix)})));
       return;
     }
     const f=market.offer(chosen,used), why=market.why(chosen,used,loan);
     deal.append(seg([[true,'중고차 (7년)'],[false,'새 차']],used,v=>used=v),seg([[false,'한 번에'],[true,'할부 36개월']],loan,v=>loan=v),
       row('차값',won(f.price)),row('취득세',won(f.tax)),...(loan?[row('월 할부금',won(f.monthly))]:[]),row('지금 낼 돈',won(loan?f.down:f.total),1),
-      el('small','','값은 2026년 시세로 어림한 추정'));
+      row('한 해 유지비',won(market.yearly(chosen,used).all)),
+      el('small','','유지비는 보험, 세금, 정비비. 2026년 자료로 어림한 추정'));
     if (why) purse.append(el('small','',why));
     confirm.textContent='사기'; confirm.disabled=!!why;
   }

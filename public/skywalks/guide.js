@@ -1,0 +1,80 @@
+// What the player deals with at every bridge, old or new: is it open, what does the board say, the ticket, and the walk from one end to the other.
+import { feeOf, hoursOf, litAt, stateOf } from './rules.js';
+import { boardLines, closedText } from './text.js';
+import { createDay, sunAt } from '../visit/east/when.js';
+import { pause } from '../visit/pause.js';
+import { visitor } from '../lib/visitor.js';
+import { onLine } from './fit.js';
+
+const { abs, cos, hypot, sin } = Math;
+const TICK = .5, READ = 2600; // seconds between two looks at the clock; milliseconds for a line of the board
+
+/** boards: [t, side, metres from which each is read] in the frame of the bridge */
+export function createGuide(K, b, line, boards) {
+  const clock = createDay(), half = b.len / 2, near = [];
+  let day = clock.step(K.hour(), Date.now()), state = 'open', left = 0, reading = false, came = 0, wind = 0, sun = null, sunDay = 0;
+  const paid = () => K.kept.ticket === day.n;
+  const at = p => { const dx = p.x - line.x, dz = p.z - line.z; return [dx * sin(line.yaw) + dz * cos(line.yaw), dx * cos(line.yaw) - dz * sin(line.yaw)]; };
+
+  function look() {
+    day = clock.step(K.hour(), Date.now());
+    const W = K.G().weather, v = +W?.liveData?.windSpeedMs;
+    wind = Number.isFinite(v) ? v : 0;
+    if (sunDay !== day.n) { sunDay = day.n; const o = K.G().manifest.origin; sun = sunAt(o.lat - line.z / o.kz, o.lon + line.x / o.kx, day); }
+    state = stateOf(b, day, { wind, storm: W?.mode === 'storm', snow: W?.mode === 'snow' });
+  }
+  async function read() {
+    if (reading) return;
+    reading = true;
+    try {
+      for (const [text, slots] of boardLines(b, { row: hoursOf(b, day.m), fee: feeOf(b, day), wind, state }, K.L)) {
+        if (K.signal.aborted) return;
+        K.say(text, slots);
+        await pause(K.signal, READ);
+      }
+    } finally { reading = false; }
+  }
+  async function buy() {
+    const won = feeOf(b, day), current = visitor(K), date = day.n;
+    if (!await K.pay(won)) return current() && K.say('가진 돈이 모자랍니다');
+    K.kept.ticket = date; K.save();
+    if (current()) K.say('🎫 입장권을 샀습니다. 차단봉이 열렸습니다');
+  }
+  /** From one end to the other: the first time each day it counts */
+  function follow(t, on) {
+    const end = on && abs(t) > half - 4 ? Math.sign(t) : 0;
+    if (!on) came = 0; else if (end && !came) came = end; else if (end && end !== came) {
+      came = end;
+      const first = K.kept.crossed !== day.n;
+      K.kept.crossed = day.n; K.save();
+      if (first) { K.say('🌉 {name}를 끝까지 건넜습니다', { name: K.L(b.ko) }); K.reward(20); }
+    }
+  }
+  look();
+  return {
+    get day() { return day; }, get state() { return state; }, get wind() { return wind; },
+    get closed() { return state !== 'open' || feeOf(b, day) > 0 && !paid(); },
+    get lit() { return litAt(b, day.h, sun); },
+    at,
+    /** deckY(t): height of the deck, where it is known. -> the player stands on the deck */
+    step(dt, deckY) {
+      if ((left -= dt) <= 0) { left = TICK; look(); }
+      const p = K.G().st.pos, [t, s] = at(p), on = abs(t) < half && abs(s) < (b.w || 2) / 2 + .5 && (!deckY || abs(p.y - deckY(t)) < 1.6);
+      follow(t, on);
+      return on;
+    },
+    offers(x, z, out) {
+      if (!K.onFoot()) return;
+      near.length = 0;
+      const offer = ([px, pz], r, icon, label, run, slots) => { const d = hypot(px - x, pz - z); if (d < r) near.push({ kind: 'visit', x: px, z: pz, d, r, low: -2, icon, label: K.L(label, slots), run }); };
+      for (const [t, s, r] of boards) {
+        const p = onLine(line, t, s), fee = feeOf(b, day);
+        if (state === 'open' && fee && !paid() && b.form) // only the bridges built here have a barrier
+          offer(p, r + .5, '🎫', '출렁다리 입장권 {won}원', buy, { won: fee.toLocaleString() });
+        else if (state !== 'open') offer(p, r + .5, '🚧', '닫힌 까닭 보기', () => K.say(...closedText(state, hoursOf(b, day.m))));
+        offer(p, r, '🌉', '출렁다리 안내판 보기', read);
+      }
+      out.push(...near);
+    },
+  };
+}

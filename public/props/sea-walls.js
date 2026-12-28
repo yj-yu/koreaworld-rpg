@@ -20,6 +20,57 @@ export const SLIPS = FERRIES.routes.flatMap(r => [r.a, r.b]).flatMap(({ c, land,
   return out;
 });
 export const LEVEL = 0.15, LAND = 1.2, HSAND = 1.5, DMAX = 14, HMAX = 5.6, SMAX = 3, SEA = 0.3, GRID = 10, LAMP_P = 0.4;
+// Keep references in the 500 m tiles touched by each clearance, including
+// across seams. Never expand an entire promenade into 4 m point arrays.
+const TILE = 500;
+const key = (x, z) => x * 4096 + z; // Korean world span < 4096 tiles
+export function indexShore(points, lines = []) {
+  const tiles = new Map();
+  function put(x0, z0, x1, z1, item) {
+    const right = Math.floor(x1 / TILE), bottom = Math.floor(z1 / TILE);
+    for (let x = Math.floor(x0 / TILE); x <= right; x++) {
+      for (let z = Math.floor(z0 / TILE); z <= bottom; z++) {
+        const id = key(x, z);
+        let bucket = tiles.get(id);
+        if (!bucket) tiles.set(id, bucket = []);
+        bucket.push(item);
+      }
+    }
+  }
+  for (const p of points) {
+    const [x, z, r = 8] = p;
+    put(x - r, z - r, x + r, z + r, p);
+  }
+  for (const { P } of lines) {
+    for (let i = 1; i < P.length; i++) {
+      const [x, z] = P[i - 1], [u, v] = P[i];
+      const dx = u - x, dz = v - z, len2 = dx * dx + dz * dz;
+      const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 4));
+      put(Math.min(x, u) - 8, Math.min(z, v) - 8, Math.max(x, u) + 8, Math.max(z, v) + 8,
+        [x, z, 8, dx, dz, n, len2]);
+    }
+  }
+  return (tx, tz) => tiles.get(key(tx, tz));
+}
+
+// Project onto the segment and round to the nearest of its n+1 samples.
+// This preserves the original 4 m spacing even near the 8 m cutoff.
+export function blocksWall(sites, x, z) {
+  if (!sites) return false;
+  for (let i = 0; i < sites.length; i++) {
+    const p = sites[i], r = p[2] ?? 8;
+    let dx = x - p[0], dz = z - p[1];
+    if (p[6]) {
+      const n = p[5];
+      const j = Math.min(n, Math.max(0, Math.round((dx * p[3] + dz * p[4]) * n / p[6])));
+      dx = x - (p[0] + p[3] * j / n);
+      dz = z - (p[1] + p[4] * j / n);
+    }
+    if (dx * dx + dz * dz < r * r) return true;
+  }
+  return false;
+}
+
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, mergeParts } = L;
   const { hypot: Mhypot, atan2: Matan2, floor: Mfloor, min: Mmin, max: Mmax, PI } = Math;
@@ -32,12 +83,12 @@ export function make(L) {
   const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Mhypot(x - ax - t * dx, z - az - t * dz); };
   // 반환 [{ x, y, z, yaw, s, col, lh? }], 기록 placeSteps.last = { walls, posts, lamps, skip: { bldg, road, sand, prom, port, deep, tall } }
   //   avoid = [[x, z, 거리 = 8]...](산책로 선 표본, 모래 해변 물가 beach-keep.js), quays = [[ax, az, bx, bz, 거리 = 120]...](항만 안벽, 여객 항구 부두 34 m)
-  function* placeSteps({ tx, tz, bAt, rd, H, cover, avoid = [], quays = [] }) {
+  function* placeSteps({ tx, tz, bAt, rd, H, cover, avoid = [], shore, quays = [] }) {
     const out = [], rec = { walls: 0, posts: 0, lamps: 0, segs: [], skip: { bldg: 0, road: 0, sand: 0, prom: 0, port: 0, deep: 0, tall: 0 } };
     placeSteps.last = rec;
     if (!cover) return out;
-    const C0 = 500, x0 = tx * C0, z0 = tz * C0, N = C0 / GRID;
-    const near = avoid.filter(([x, z]) => x > x0 - 30 && x < x0 + C0 + 30 && z > z0 - 30 && z < z0 + C0 + 30);
+    const C0 = TILE, x0 = tx * C0, z0 = tz * C0, N = C0 / GRID;
+    const near = shore ? shore(tx, tz) : avoid;
     const inB = (x, z) => bAt(x, z).some(o => isBldg(o) && o.pts && pip(x, z, o.pts));
     for (let j = 0; j < N; j++) {
       yield;
@@ -74,7 +125,7 @@ export function make(L) {
         if (cc === 9) { rec.skip.sand++; continue; }
         // Sand with no pavement in the 40 m behind it is a natural shore (Hyeopjae, Geumneung): no concrete there
         if (!h.some((_, k) => land[k] && paved(c[k])) && ![10, 20, 30, 40].some(d => paved(cover(mx + nx * d, mz + nz * d)))) { rec.skip.sand++; continue; }
-        if (near.some(([x, z, r = 8]) => Mhypot(x - mx, z - mz) < r)) { rec.skip.prom++; continue; }
+        if (blocksWall(near, mx, mz)) { rec.skip.prom++; continue; }
         if (quays.some(([qa, qb, qc, qd, r = 120]) => segD(mx, mz, qa, qb, qc, qd) < r)) { rec.skip.port++; continue; }
         // 로컬 x = 선분(u), 로컬 z = 법선(n): yaw = atan2(nx, nz)일 때 로컬 z → (sin yaw, cos yaw) = n, 로컬 x → (cos yaw, −sin yaw) = (nz, −nx) = ±u
         const yaw = Matan2(nx, nz), y0 = -1.5, y1 = top + 0.06;
@@ -102,7 +153,8 @@ export function make(L) {
     return out;
   }
   const MAX = 12000;
-  const create = (o, { avoid = [], quays = null } = {}) => {
+  const create = (o, { avoid = [], lines, quays = null } = {}) => {
+    const shore = indexShore([...avoid, ...SLIPS], lines);
     const { scene } = o, Hh = o.heightAt;
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), CC = new THREE.Color();
     let Qs = quays, inner = null, dead = false;
@@ -113,8 +165,8 @@ export function make(L) {
     let heads = null, hm = null, hg = null, pools = null, pg = null, src = null, lit = [], dirty = false;
     const build = () => {
       inner = createStreetProps({
-        ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [450, 280], move: 60, target: 'coll', col: true,
-        compute: function* (ctx) { if (!isKr(o, ctx) || !o.coverAt) return []; while (!Qs) yield 'wait'; return yield* placeSteps({ ...ctx, cover: o.coverAt, avoid: [...avoid, ...SLIPS], quays: Qs }); },
+        ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), compact: true, maxCount: MAX, radius: [450, 280], move: 60, target: 'coll', col: true,
+        compute: function* (ctx) { if (!isKr(o, ctx) || !o.coverAt) return []; while (!Qs) yield 'wait'; return yield* placeSteps({ ...ctx, cover: o.coverAt, shore, quays: Qs }); },
         // 가로등 머리(lh)는 상자 메시에선 0 크기(밤 층이 그림)
         write: (it, i, m) => { m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), it.lh ? S.set(1e-4, 1e-4, 1e-4) : S.set(...it.s))); m.setColorAt(i, CC.setRGB(...it.col)); },
         onRebuild: placed => { lit = placed.filter(it => it.lh); dirty = true; },

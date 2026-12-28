@@ -8,6 +8,7 @@ import { facadeColours,facadeCode,readFacade,CURTAIN,TILE,STONE,METAL,PLAIN } fr
 import { openMap,locate,manifest } from '../tools/pc/world/terrain.mjs';
 import { localWorker } from '../tools/pc/world/local-worker.mjs';
 import { windowCoordinates } from '../tools/pc/world/windows.mjs';
+import { python } from '../scripts/lib/python.mjs';
 
 const text=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
 const material=text('apps/unreal/Source/KOOPWorldEditor/KoopMaterials.h');
@@ -69,7 +70,7 @@ for(const kind of [0,1,2,3,4,5,CURTAIN]) assert.ok(kinds.has(kind),'Gangnam has 
 map.restore?.();
 
 // Compile the expressions with whichever compiler is installed, or at least read them all.
-const shaders=spawnSync('python3',['apps/unreal/BuildTools/shaders.py'],{cwd:new URL('..',import.meta.url),encoding:'utf8'});
+const shaders=spawnSync(python,['apps/unreal/BuildTools/shaders.py'],{cwd:new URL('..',import.meta.url),encoding:'utf8'});
 assert.equal(shaders.status,0,shaders.stderr);
 console.log('PASS PC facades: openings, finishes and classes match the browser.',shaders.stdout.trim());
 process.exit();
