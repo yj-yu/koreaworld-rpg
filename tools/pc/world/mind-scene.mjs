@@ -223,17 +223,17 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
     const {a}=visible.get(id);
     for (const site of sites) {
       if (!site.job || !site.events?.has(a.re.e)) continue;
-      if (site.job.F.by?.key===id) {
+      if (site.job.F?.by?.key===id) {
         incident.role='call';
         incident.reported=site.job.F.to;
       }
       if (!checks || !['watch','calm'].includes(a.re.ph) || !Number.isFinite(a.yaw) ||
           typeof coll?.hits!=='function') continue;
-      for (const r of d.runs) {
+      for (const r of d.runs || []) {
         if (r.state!=='there' || r.away || !r.ag?.active) continue;
         const patrol=r===site.job.run;
         if (!patrol && !(r.kind==='ambulance' && Math.abs(r.y-site.y)<2.5 &&
-            Math.hypot(r.x-site.x,r.z-site.z)<17 && d.rescue?.jobs.some(q=>q.run===r))) continue;
+            Math.hypot(r.x-site.x,r.z-site.z)<17 && d.rescue?.jobs?.some(q=>q.run===r))) continue;
         const m=r.ag.motion;
         const x=m[4]-a.x,z=m[6]-a.z,ds=x*x+z*z,dot=x*Math.sin(a.yaw)+z*Math.cos(a.yaw);
         if (Math.abs(m[5]-a.y)>2 || ds>26*26 || dot<=0 || dot*dot<.25*ds || !clear(a,x,z,ds)) continue;

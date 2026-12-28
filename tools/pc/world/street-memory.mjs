@@ -194,9 +194,19 @@ export function residentVoice() {
       help:e.role==='help'?action:e.sawHelp===true?otherHelp:undefined,
       police:e.sawPolice===true?patrol:undefined,ambulance:e.sawAmbulance===true?medical:undefined};
   }
+  // A direct question can catch the current reaction before the next
+  // worker tick. Enrich the same account in both places without mutating it.
+  function witnessFacts(event,prior={}) {
+    const role=prior.role==='help' || prior.role==='call'?prior.role:Object.hasOwn(actions,event.role)?event.role:prior.role;
+    const to=event.role==='call' && (event.reported===112 || event.reported===119) ? event.reported : prior.to;
+    const facts={kind:event.kind,role,to};
+    for (const key of ['sawCall','sawHelp','sawPolice','sawAmbulance'])
+      if (prior[key] || event[key]===true) facts[key]=true;
+    return facts;
+  }
   function describe(facts) {
     if (!lookup(present,facts?.activity)) return;
-    const incident=account(facts.event), before=incident && account(facts.before);
+    const incident=account(facts.live?witnessFacts(facts.live,facts.event):facts.event), before=incident && account(facts.before);
     const recent=incident && facts.cue==='witness';
     // Keep immediate physical actions ahead of an outing or conversation.
     const stop=['door','snack','bench','shelter','seated','served'].includes(facts.doing);
@@ -210,11 +220,11 @@ export function residentVoice() {
     return {line,en,cue,current,previous,upcoming,condition,...incident,...(before && {before}),
       ...(meeting && {meeting}),...(hobby && {hobby})};
   }
-  return {notes,roles,events,actions,present,past,next,needs,interests,describe,account};
+  return {notes,roles,events,actions,present,past,next,needs,interests,describe,account,witnessFacts};
 }
 
 export function streetMemory(config,city,engine,voice=residentVoice()) {
-  const {notes,roles,events,actions,present,past,next,needs,describe,account}=voice;
+  const {notes,roles,events,present,past,next,needs,describe,account,witnessFacts}=voice;
   const isActor=id=>typeof id==='string' && id.length>0 && id.length<=160 && !(id in Object.prototype);
   const activities=new Set(['home','transit','school','work','out']);
   const conditions=new Set(['rain','snow','fog']);
@@ -234,11 +244,7 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
     // One memory per incident. A later call or helping hand enriches the
     // same account. Repeated samples cannot make an old event fresh again.
     const prior=same?old.facts:{};
-    const role=prior.role==='help' || prior.role==='call'?prior.role:Object.hasOwn(actions,event.role)?event.role:prior.role;
-    const to=event.role==='call' && (event.reported===112 || event.reported===119) ? event.reported : prior.to;
-    const facts={kind:event.kind,role,to};
-    for (const key of ['sawCall','sawHelp','sawPolice','sawAmbulance'])
-      if (prior[key] || event[key]===true) facts[key]=true;
+    const facts=witnessFacts(event,prior);
     if (same && Object.keys(facts).every(k=>prior[k]===facts[k])) return false;
     if (!same) record.before=old;
     record[earlier?'before':'event']={serial:event.event,kind:event.kind,at:same?old.at:tick,facts};
@@ -355,7 +361,8 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
       // Declarative replies are sourced solely from witnessed events.
       // A model can suggest inner thoughts. It never writes dialogue,
       // awards, scheduled actions, identity, or a persisted preference.
-      result.push({...m,id,thought,...row,facts});
+      // Keep the local ordering key outside the conversation facts.
+      result.push({...m,id,thought,...row,facts,...(report && {eventSerial:r.event.serial})});
     }
     return result;
   }

@@ -177,7 +177,8 @@ async function scene(observe) {
     const layer = window.__koopDetail, f = layer?.minds?.get(id)?.facts;
     result.timed = !!f?.next && Number.isInteger(f.nextMinute) && f.nextMinute > 0 && f.nextMinute < 1440;
     const pair = (nearby?._cp || nearby?.cmp || nearby?._escort) && layer?.company?.(id,g);
-    result.topic = seat ? 'order' : f?.event ? 'event' : pair ? 'company' :
+    const witness = f?.event || nearby?.re?.ph === 'talk' && nearby.re.e;
+    result.topic = seat ? 'order' : witness ? 'event' : pair ? 'company' :
       f?.last ? 'before' : f?.need ? 'mood' :
       result.timed && Number.isInteger(f.nextIn) && f.nextIn > 0 && f.nextIn <= 15 ? 'left' : 'remember';
     return result;
@@ -233,7 +234,8 @@ async function scene(observe) {
     if (trait) result.tone = trait[2] > .7 ? 'outgoing' : trait[2] < -.7 ? 'quiet' :
       trait[1] > .7 ? 'careful' : trait[0] > .7 ? 'curious' : trait[3] > .7 ? 'kind' : '';
     const street = { npc:atTable ? { guests:[atTable], guestOnly:true, talkingTo:id } :
-      { active:[nearby], talkingTo:id }, st:{pos}, hour:h ?? hour, weather:g.weather };
+      { active:[nearby], talkingTo:id }, st:{pos}, hour:h ?? hour, weather:g.weather,
+      traffic:g.traffic, streamer:g.streamer };
     const sample = observe(1, calendar, street, null), row = sample?.people[0];
     if (row) {
       // Only read the installed observer's panel. The shared simulation
@@ -242,10 +244,16 @@ async function scene(observe) {
       const f = memory?.facts;
       const current = row.doing || row.activity;
       const last = f && current !== f.doing ? f.doing : f?.last;
-      const fresh = f?.cue === 'witness' && f?.event;
+      // Reuse the close-range observation immediately. Never attach a
+      // previous 119 call to another collision, even of the same kind.
+      const { event:seen, ...live } = row.incident || {};
+      const newer = seen && (!f?.event || seen > memory?.eventSerial);
+      const same = seen && seen === memory?.eventSerial && live.kind === f?.event?.kind;
+      const fresh = newer || f?.cue === 'witness' && f?.event;
       result.facts = { activity:row.activity, doing:current, waiting:row.waiting, last,
         next:row.next, nextMinute:row.nextMinute, nextIn:row.nextIn, need:row.need, hobby:row.hobby,
-        met:f?.met, event:f?.event, before:f?.before,
+        met:f?.met, event:newer ? undefined : f?.event, before:newer ? f?.event : f?.before,
+        ...(newer || same ? { live } : {}),
         cue:fresh ? 'witness' : f?.met || row.cue || sample.weather };
     }
   }
