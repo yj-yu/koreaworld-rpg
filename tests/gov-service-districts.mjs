@@ -6,6 +6,8 @@ import {
   assignServices, boundaries, jurisdiction, kinds,
 } from '../research/seoulsim/service-districts.mjs';
 
+import { directoryCounts, serviceFloor } from '../research/seoulsim/service-floors.mjs';
+
 const read = file => JSON.parse(readFileSync(new URL('../' + file, import.meta.url)));
 
 test('ward names preserve autonomous jurisdictions and merge city subdivisions', () => {
@@ -64,7 +66,7 @@ test('unknown labels, bogus anchors and bad rows fail before replacing counts', 
   assert.ok(input.units.every(unit => !unit.fac));
 });
 
-test('offline crosswalk conserves each category in the published national model', () => {
+test('map assignment conserves each category before the separate directory correction', () => {
   const { rows } = read('data/gov/overture-korea-services.json');
   const { units, noPop } = read('public/data/gov/korea-gov.json');
   const locate = boundaries();
@@ -87,11 +89,23 @@ test('offline crosswalk conserves each category in the published national model'
     ['health_center', 37.08355, 125.95574],
     ['school', 35.1028, 129.04],
   ]);
+  const raw = structuredClone(units);
+  const anchors = raw.map(u => [u.lat, u.lon, u]);
+  for (const [short, city, lat, lon] of read('public/data/korea-atlas.json').regions) {
+    const province = short === '전남' || short === '광주' ? '전남광주' : short;
+    const u = raw.find(r => r.short === province && r.name === city.split(' ')[0]);
+    if (u) anchors.push([lat, lon, u]);
+  }
+  assignServices({ units: raw, rows, anchors, noPop, locate });
+  const { counts } = directoryCounts(units, locate);
+  for (const [i, u] of units.entries()) {
+    assert.deepEqual(u.fac, serviceFloor(raw[i].fac, counts.get(u.short + ' ' + u.name)));
+  }
   for (const kind of kinds) {
     const source = rows.filter(row => row[0] === kind).length;
-    const published = units.reduce((sum, u) => sum + u.fac[kind], 0);
+    const published = raw.reduce((sum, u) => sum + u.fac[kind], 0);
     assert.equal(published, source - (kind === 'gu_office' ? 1 : 0), kind);
-    for (const unit of units) {
+    for (const unit of raw) {
       const label = unit.short + ' ' + unit.name;
       const direct = counted.get(label)[kind];
       assert.ok(unit.fac[kind] >= direct, label + ' ' + kind);
@@ -100,6 +114,6 @@ test('offline crosswalk conserves each category in the published national model'
   const sunchang = units.find(u => u.name === '순창군');
   assert.equal(sunchang.fac.health_center, 4);
   assert.equal(sunchang.cap[2], 9.5);
-  assert.equal(units.find(u => u.name === '옹진군').fac.school, 5);
-  assert.equal(units.find(u => u.name === '신안군').fac.school, 32);
+  assert.equal(raw.find(u => u.name === '옹진군').fac.school, 5);
+  assert.equal(raw.find(u => u.name === '신안군').fac.school, 32);
 });

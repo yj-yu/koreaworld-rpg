@@ -448,8 +448,22 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     if (d || k === 'Enter') e.preventDefault();
     if (k === 'Enter' && flushRegion) return flushRegion();
     if (d && n) {
-      ai = (ai + d + n) % n; draw();
-      ls.querySelector?.('[data-i].a')?.scrollIntoView({ block: 'nearest' });
+      // Moving the highlight does not change the query. Keep translated
+      // result nodes and the district/category controls in place.
+      const old = ls.querySelector?.('[data-i].a');
+      ai = (ai + d + n) % n;
+      let next = ls.querySelector?.('[data-i="' + ai + '"]');
+      if (next?.classList && old?.classList) {
+        if (old !== next) {
+          old.classList.remove('a');
+          next.classList.add('a');
+        }
+        previewRow(vw[ai]);
+      } else {
+        draw();
+        next = ls.querySelector?.('[data-i].a');
+      }
+      next?.scrollIntoView({ block: 'nearest' });
     } else if (k === 'Enter' && (guide || inp.value.trim()) && vw[ai]) choose(vw[ai]);
   };
   const suggest = async q => {

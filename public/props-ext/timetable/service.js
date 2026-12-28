@@ -6,7 +6,7 @@ import { createClock } from './clock.js';
 import { serviceTime, runsOn } from './calendar.js';
 import { listPasses } from './passes.js';
 import { createQueue } from './queue.js';
-import { callsOf, planOf, stationAt } from './stops.js';
+import { callsOf, planOf, stationAt, waitSec } from './stops.js';
 import { berthsOf, besidePlatform } from './platform-track.js';
 import { delayOf } from './delay.js';
 import { stockOf, TYPES } from './stock.js';
@@ -28,6 +28,7 @@ export function createService({ store = createStore(), sitesOf, platforms = () =
     tiles = got; dirty = false;
     random = tiles.some(q => q.gap) || !tiles.length; matched = m.matched; calls = stops;
     list = m.passes.filter(p => runsOn(row(p.train)[2], wd)).map(p => ({ ...p, late: delayOf(row(p.train), today) }));
+    queue.rebind(list);
   }
   function sites(px, pz) {
     const st = store.index.stations.filter(s => Math.hypot(s[1] - px, s[2] - pz) < 5000).map(s => [s[1], s[2], 2]);
@@ -35,14 +36,28 @@ export function createService({ store = createStore(), sitesOf, platforms = () =
   }
   /** 선로 끝에서 이 자리까지 걸리는 실제 초. 앞에 설 역이 있으면 줄이고 서고 다시 떠나는 시간을 더한다 */
   function lead(p, top) {
-    const v = p.r.hs ? Math.max(20, top) : stockOf(row(p.train)[0]).v, way = p.dir > 0 ? p.s : p.r.L - p.s, plan = planOf(p.r.calls || [], calls.get(p.train), row(p.train));
-    const before = plan.filter(o => (p.dir > 0 ? o.q.s : p.r.L - o.q.s) < way - 30);
-    // 이 자리 바로 곁에서 설 열차는 줄이는 시간(감속 0.8 m/s²)만큼 먼저 떠난다
-    return way / v + (plan.length > before.length ? v / 1.6 : 0) + before.reduce((n, o) => n + o.dwell + v / 1.2, 0);
+    // The queue needs seconds, not a separate stop array for every train
+    // on every poll. Build the detailed plan only for the chosen departure.
+    const train = row(p.train), stops = calls.get(p.train);
+    const v = p.r.hs ? Math.max(20, top) : stockOf(train[0]).v;
+    const way = p.dir > 0 ? p.s : p.r.L - p.s;
+    let braking = 0, extra = 0;
+    if (stops && p.r.calls) for (const q of p.r.calls) {
+      const call = stops.get(q.station);
+      if (!call) continue;
+      if ((p.dir > 0 ? q.s : p.r.L - q.s) < way - 30) {
+        extra = extra + waitSec(call, q.station === train[6] || q.station === train[7]) + v / 1.2;
+      } else braking = v / 1.6;
+    }
+    return way / v + braking + extra;
   }
   return {
     clock, store, get list() { return list; }, get min() { return min; }, get weekday() { return wd; }, get calls() { return calls; },
-    setRuns(r) { runs = r; dirty = true; job = null; waited = 0; },
+    setRuns(r) {
+      queue.detach();
+      list = []; matched = new Set(); calls = new Map(); tiles = null;
+      runs = r; dirty = true; job = null; waited = 0;
+    },
     /** 이 run의 여객 열차를 시각표가 맡는지. 맡으면 추정 여객 열차는 내보내지 않는다. 자료를 받는 동안은 PATIENCE초까지 맡은 것으로 본다 */
     covers(r) { return Number.isFinite(min) && (tiles && !dirty ? matched.has(r) || !random : waited < PATIENCE); },
     /** 이번에 떠날 열차 { r, dir, kind, v, n, accent, plan, train, no, type, from, to, late } 또는 null */

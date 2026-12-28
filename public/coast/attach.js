@@ -31,7 +31,7 @@ function draw(THREE, scene, { id, x, z }, data, sections) {
 }
 
 export function install(THREE, scene, g, site, data, joinLine) {
-  const detach = mount(g, site, data);
+  const detach = mount(g, site, data, scene.userData);
   let clear;
   try {
     clear = joinLine ? joinLine(THREE, scene, site, data, draw)
@@ -48,14 +48,16 @@ export function install(THREE, scene, g, site, data, joinLine) {
 // A terrain refinement must not bring a visitor back up after a dive.
 const landed = new WeakSet();
 
-function mount(g, site, { datum, walls, floors, axis, y, fill }) {
+function mount(g, site, { datum, walls, floors, axis, y, fill, grove }, view) {
   const { id, x, z } = site;
   const coll = g.streamer.collider;
   const decks = floors.length && solidsOf(coll);
-  let deck, removed = false;
+  let deck, releaseTrees, pruned, removed = false;
   function dispose(leaving) {
     if (removed) return;
     removed = true;
+    if (pruned && view?.prunedTree === pruned) delete view.prunedTree;
+    releaseTrees?.();
     if (deck) decks.remove(deck);
     if (!walls.length) return;
     if (!leaving) return coll.removeExtra(walls);
@@ -65,6 +67,20 @@ function mount(g, site, { datum, walls, floors, axis, y, fill }) {
   }
   try {
     coll.addExtra(walls);
+    if (grove) {
+      releaseTrees = g.streamer.addTrees(grove.kind, grove.mats, grove.bounds, grove.reach);
+      // Short crowns keep the street model even right beside the benches.
+      // The shared tree pools copy the world matrices without moving them.
+      const { kind, mats } = grove;
+      pruned = (species, tx, tz) => {
+        if (kind !== species) return false;
+        for (let i = 12; i < mats.length; i += 16) {
+          if (mats[i] === tx && mats[i + 2] === tz) return true;
+        }
+        return false;
+      };
+      if (view) view.prunedTree = pruned;
+    }
     if (decks) {
       deck = decks.add(floors);
       if (Number.isFinite(datum)) {

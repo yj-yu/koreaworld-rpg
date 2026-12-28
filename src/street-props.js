@@ -235,9 +235,12 @@ export function atPorch({ porch }, x, z, pad) {
   return porch && Mhypot(x - porch[0], z - porch[1]) < porch[2] + pad;
 }
 
-export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, geometry, material = new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, radius: [R_HI, R_LO], move, target = 'road', withShop, ground, stamp, compute, write, onRebuild, morph, mo = { morphTargetInfluences: [0] }, col, shadow = true, onDispose }) {
+export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, geometry, material = new THREE.MeshLambertMaterial({ vertexColors: true }), maxCount, compact, radius: [R_HI, R_LO], move, target = 'road', withShop, ground, stamp, compute, write, onRebuild, morph, mo = { morphTargetInfluences: [0] }, col, shadow = true, onDispose }) {
   const useShop = target === 'shop';
-  const mesh = new THREE.InstancedMesh(geometry, material, maxCount); // mesh.name 제거(디버그 전용, 코드,테스트 사용처 없음, totalJS)
+  // Only opt in layers which rewrite every occupied slot on placement.
+  // A port or historic district may have tens of thousands of slots yet
+  // stay empty for a whole trip. Morph atlases require a fixed row count.
+  const mesh = new THREE.InstancedMesh(geometry, material, compact && !morph ? Mmin(128, maxCount) : maxCount);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
   write ||= (it, i) => {
     mesh.setMatrixAt(i, it.s ? m4.compose(v.set(it.x, it.y, it.z), q.setFromAxisAngle(up, it.yaw), sc.set(...it.s)) : m4.makeRotationY(it.yaw).setPosition(it.x, it.y, it.z));
@@ -248,7 +251,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   // needsUpdate: 새 DataTexture는 version 0이라 warm 첫 렌더에 올라가지 않고 첫 배치(rebuild) 뒤 렌더에 올라가 GPU 텍스처 수가 그때 +1(perf 아바타 54→55 간헐)
   mesh.count = 0;
   mesh.receiveShadow = shadow; // 실외기는 false
-  if (col) mesh.setColorAt(0, c); // instanceColor 버퍼 maxCount로 미리 할당(간판,입간판, c = 흰색)
+  if (col) mesh.setColorAt(0, c);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   scene.add(mesh);
   warm(mesh); //
@@ -372,6 +375,16 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     held = false; placed = [];
     // Picked only when something is written: a layer that waits for its next tile used to go through all its items every frame.
     for (const l of lists) for (const it of l) if (placed.length < maxCount && Mhypot(it.x - x, it.z - z) < (it.r || radius) && !streamer.rail?.blocked(it.x,it.z,it.y)) placed.push(it); // it.r: 항목별 반경(civic 담장)
+    if (placed.length > mesh.instanceMatrix.count) {
+      const n = Mmin(maxCount, 2 ** Math.ceil(Math.log2(placed.length)));
+      const m = mesh.instanceMatrix, c = mesh.instanceColor;
+      const matrices = new Float32Array(16 * n), colours = c && new Float32Array(3 * n).fill(1);
+      // Release the old GPU buffers and vertex bindings before resizing.
+      // Keep the mesh, attributes and revision counters for existing views.
+      mesh.dispose();
+      m.array = matrices; m.count = n;
+      if (c) { c.array = colours; c.count = n; }
+    }
     placed.forEach((it, i) => write(it, i, mesh));
     mesh.count = placed.length;
     if (mesh.morphTexture) mesh.morphTexture.needsUpdate = true;

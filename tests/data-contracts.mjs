@@ -264,6 +264,25 @@ const consumers = {
 // public/nature modules read data/nature/<module>.json through env.json (public/nature/index.js): every file has its module
 const industryJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length)).filter(name => name.startsWith('industry/'));
 const natureJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length)).filter(name => name.startsWith('nature/'));
+// The regional planner loads only packs named in its manifest.
+const busIndex = 'regional-transit/index.json';
+const busAreas = json(busIndex).regions;
+assert.ok(busAreas.length && busAreas.every(a => /^[a-z0-9_-]+$/.test(a.id) && text(a.name) && tuple(a.bbox, 4)));
+assert.equal(new Set(busAreas.map(a => a.id)).size, busAreas.length);
+const busReader = 'public/phone/transit/controller.js';
+const busSource = read(busReader).toString();
+assert.ok(busSource.includes("'data/regional-transit/'") && busSource.includes("directory + 'index.json'"));
+assert.ok(busSource.includes("directory + id + '.json'"));
+consumers[busIndex] = [busReader];
+for (const area of busAreas) {
+  const file = 'regional-transit/' + area.id + '.json';
+  assert.ok(!Object.hasOwn(consumers, file), 'duplicate bus manifest entry ' + file);
+  const pack = json(file);
+  assert.deepEqual([pack.id, pack.name, pack.stops.length, pack.routes.length],
+    [area.id, area.name, area.stops, area.routes], 'regional directory mismatch for ' + file);
+  consumers[file] = [busReader];
+}
+
 // Rock peaks share one module: rock-domes.js names each set (`file: 'maisan'`) and reads data/nature/<file>.json.
 const peaks = [...readFileSync('public/nature/rock-domes.js', 'utf8').matchAll(/file: '([\w-]+)'/g)].map(m => `nature/${m[1]}.json`);
 // Granite crags share crags.js: PLACES names each mountain and reads data/nature/crags-<name>.json.

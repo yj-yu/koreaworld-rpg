@@ -1281,6 +1281,16 @@ export class ChunkCollider {
     g.S = S; this._pg.delete(nk); this._g.set(nk, g); return true;
   }
   hasRoad(tx, tz) { return this._p.get(cKey(tx, tz)) || null; }
+  // The paint may belong to the tile across the kerb. Use the same
+  // retained crossing list as pedestrians, without building road cells.
+  inCrossingMouth(x, z, contains = crossings?.inMouth) {
+    if (!contains) return false;
+    const x1 = Mf((x + 25) / CHUNK_SIZE), z1 = Mf((z + 25) / CHUNK_SIZE);
+    for (let i = Mf((x - 25) / CHUNK_SIZE); i <= x1; i++)
+      for (let j = Mf((z - 25) / CHUNK_SIZE); j <= z1; j++)
+        if (contains(this.hasRoad(i, j)?.bars, x, z)) return true;
+    return false;
+  }
   // 반경 r 안의 도로 충돌 격자가 다 만들어졌는지. 아니면 그 청크를 warm 줄 맨 앞으로 당긴다(물으면 한 번에 만들어 수십 ms 걸리므로 급하지 않은 쪽은 기다린다)
   roadReady(x, z, r = ROAD_REACH) {
     let ok = true;
@@ -2390,11 +2400,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const mouths=entrancesNear(px,pz,R);
     if(mouths) list=list.filter(t=>!blocksEntrance(t.x,t.z,mouths));
     // No trunk in front of a crossing: the grid of the street trees knows where a row runs, not where it is broken for the walkers.
-    list=list.filter(t=>{
-      const [x0,z0]=chunkCoords(t.x-25,t.z-25), [x1,z1]=chunkCoords(t.x+25,t.z+25);
-      for(let tx=x0;tx<=x1;tx++) for(let tz=z0;tz<=z1;tz++) if(crossings?.inMouth(collider.hasRoad(tx,tz)?.bars,t.x,t.z)) return false;
-      return true;
-    });
+    list=list.filter(t=>!collider.inCrossingMouth(t.x,t.z));
     list=list.filter(t=>!inCgcBand(t.x,t.z,.9)); // never in the Cheonggyecheon channel or its walls
     if (rail) list=list.filter(t=>!rail.tree(t.x,t.z,t.y,t.h));
     // A trunk never stands inside a baked solid prop (a planter, cabinet or bench drawn through it); low ones such as tree grates are fine.
@@ -2514,15 +2520,29 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
   }
 
+  function forgetGrid(k, file) {
+    const d = tDataC.get(k);
+    if (!d) return;
+    // A quick return can reuse this grid until the browser collects it.
+    if (file && typeof WeakRef === 'function') {
+      const source = tileSources.get(file);
+      if (source && source === tileSources.get(d)) source.grid = new WeakRef(d);
+    }
+    tDataC.delete(k);
+    if (tDataN.get(d._nk) === d) tDataN.delete(d._nk);
+    if (lTile === d) { lTx = lTz = 1e9; lTile = null; }
+  }
   function cacheTD(k, buf, force = false) {
     let d = !force && lruG(tDataC, k);
     if (d) { if (d._nk !== undefined) tDataN.set(d._nk, d); return d; }
-    d = decodeSurfaceTile(buf); const nk = d._nk = tKey(d.tx, d.tz);
+    const source = !force && tileSources.get(buf);
+    d = (source && source.spine === HAN_RIVER_SPINE && source.grid?.deref()) || decodeSurfaceTile(buf);
+    const nk = d._nk = tKey(d.tx, d.tz);
     tDataC.set(k, d); tDataN.set(nk, d);
     if (lTx === d.tx && lTz === d.tz) lTile = d;
-    if (tDataC.size > MAX_TD) for (const [ck, v] of tDataC) {
+    if (tDataC.size > MAX_TD) for (const ck of tDataC.keys()) {
       if (tDataC.size <= MAX_TD) break;
-      if (!tLoaded.has(ck)) { tDataC.delete(ck); if (v?._nk !== undefined) tDataN.delete(v._nk); if (v === lTile) { lTx = lTz = 1e9; lTile = null; } }
+      if (!tLoaded.has(ck)) forgetGrid(ck);
     }
     return d;
   }
@@ -2904,7 +2924,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (cmt > 1 && fB > MAX_UP) P[8]++;
       cMsRing[P[9]++ & 1023] = el; P[5]++;
     }
-    if (cmt || sa) { if (zeroHitch && lCam) zeroHitch.cullChunkDetails(loaded, lCam, 520, fast); if (cmt) pumpQ(); }
+    if (cmt || sa) { if (zeroHitch && lCam) zeroHitch.cullChunkDetails(loaded, lCam, 520, fast, lPX, lPZ); if (cmt) pumpQ(); }
     return cmt;
   }
 
@@ -3069,10 +3089,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (const m of [tRawC, tFetch, tInFl, tFast]) {
       for (const k of m.keys()) if (matches(k, true)) m.delete(k);
     }
-    for (const [k, v] of tDataC) if (matches(k, true)) {
-      tDataC.delete(k); tDataN.delete(v._nk);
-      if (v === lTile) { lTx = lTz = 1e9; lTile = null; }
-    }
+    for (const k of tDataC.keys()) if (matches(k, true)) forgetGrid(k);
   }
 
   let winT = 0, lFrT = 0;
@@ -3122,7 +3139,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     krMod?.scenery(pos, loaded, collider, treeSeason, seasonTint, THREE, lodCfg === UI.lods.low);
     lUpT = now; const wu = ++upSer;
     if (fwdCam?.isCamera) { fwdCam.getWorldDirection(_cDir); fwd = _cDir; }
-    if (zeroHitch && lCam) { zeroHitch.updateFrustum(lCam); zeroHitch.cullChunkDetails(loaded, lCam, 520, isFast()); }
+    if (zeroHitch && lCam) { zeroHitch.updateFrustum(lCam); zeroHitch.cullChunkDetails(loaded, lCam, 520, isFast(), lPX, lPZ); }
     if (lSpd <= 28 && lAlt <= 160) for (const e of loaded.values()) {
       if (e.waitSources && now >= e.waitSources.next && !inFl.has(e.key)) void retrySources(e, loaded, now);
       if (e.lod !== 'near' || e.signMesh || e.ps === null || signQ.has(e.key) || distL(cMid(e.tx), cMid(e.tz)) > 620) continue;
@@ -3155,6 +3172,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     tQ.sort((a, b) => a.s - b.s);
     for (const e of tLoaded.values()) if (e.wu !== wu && farUnp(tMid(e.tx), tMid(e.tz), tEv)) {
       visual.evict(e); tLoaded.delete(e.key); tInFl.delete(e.key); stages.drop(e.key);
+      // After a long jump the original Seoul file alone is enough for a return.
+      // Keep nearby heights, pinned arrivals and regional DEM retries intact.
+      if (tSet.has(e.key) && tRawC.has(e.key) && farUnp(tMid(e.tx), tMid(e.tz), tEv + TERRAIN_TILE_SIZE)) forgetGrid(e.key, tRawC.get(e.key));
     }
 
     const ptx = Mf(pos.x / CHUNK_SIZE), ptz = Mf(pos.z / CHUNK_SIZE), sp = Mc(lodCfg.midR / CHUNK_SIZE) + 1;

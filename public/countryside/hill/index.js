@@ -9,7 +9,7 @@ import { build as buildHives } from './hives.js';
 import { build as buildCairn, passes } from './pass-cairn.js';
 import { build as buildSandam } from './sandam.js';
 import { build as buildSap } from './sap.js';
-import { fireSeason, sapRuns } from './seasons.js';
+import { fireSeason, fruiting, netsOut, rains, sapRuns, strawHats } from './seasons.js';
 import { build as buildLogs } from './shiitake.js';
 import { build as buildTerraces, terraces } from './terraces.js';
 import { chestnuts, hives, logs, sap } from './woods-plan.js';
@@ -49,12 +49,30 @@ export function createArrival() {
 
 export const load = async () => createArrival();
 
+// The grid retains only positions. Geometry changes with the calendar
+// even while the player stays on the same hill. Sap rigs and banners can
+// disappear entirely, so they also belong to the renderer's watched keys.
+export const follows = 'season:';
+const kinds = Object.entries(KINDS);
+const phases = { cabin: fireSeason, chestnut: netsOut, dam: rains, logs: fruiting, hives: strawHats };
+
 export function sites(arrived, x, z, r, env) {
   if (!arrived(x, z, env)) return [];
-  const out = [];
-  for (const [kind, { grid, reach, season }] of Object.entries(KINDS)) {
-    if (season && !season(env.day)) continue;
-    for (const s of grid.near(x, z, Math.min(r, reach + 40), env, 4)) out.push({ ...s, kind, k: kind + s.k });
+  const out = [], day = env.day;
+  for (const [kind, { grid, reach, season }] of kinds) {
+    if (season && !season(day)) continue;
+    for (const s of grid.near(x, z, Math.min(r, reach + 40), env, 4)) {
+      const base = kind + s.k;
+      if (kind === 'pass') {
+        out.push({ ...s, kind, k: base });
+      } else if (phases[kind]) {
+        const on = +phases[kind](day), key = follows + base + ':';
+        out.push({ ...s, kind, k: key + on, was: key + (1 - on) });
+      } else {
+        // Turf, grass height and terrace crops change continuously.
+        out.push({ ...s, kind, k: follows + base + (season ? '' : ':' + day) });
+      }
+    }
   }
   return out;
 }

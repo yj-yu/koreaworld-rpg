@@ -24,6 +24,7 @@ const KIND = {
   ferry: { door: SHAPES.coastalFerry.doors[0], hl: 23.4, hw: 5.6, top: 14, clear: CLEAR, side: 30, way: 16, see: SHIP },
   cruise: { door: SHAPES.cruiseShip?.doors?.[0] ?? { x: 20.7, z: 50, y: 6.6, w: 2.4 }, hl: 175, hw: 22, top: 95, clear: 180, side: 120, way: 40, see: 9000 },
 };
+const berthDistance2 = (port, p) => (port.at[0] - p.x) ** 2 + (port.at[1] - p.z) ** 2;
 const ease = t => t * t * (3 - 2 * t);
 export const won = n => n.toLocaleString('en-US');
 
@@ -145,7 +146,7 @@ export function createHarbours({ THREE, scene, boats }) {
   function cut(P, from, ashore) {
     const to = other(P), S0 = G().st, h = P.l.min / 60 | 0, m = P.l.min % 60;
     const dx = S0.pos.x - from.x, dz = S0.pos.z - from.z, s = sin(from.yaw), c = cos(from.yaw);
-    jump = { to, y: S0.pos.y, a: dx * s + dz * c, b: dx * c - dz * s, yaw: from.yaw, t: 0, ashore, done: false };
+    jump = { to, sailing: ride.n, y: S0.pos.y, a: dx * s + dz * c, b: dx * c - dz * s, yaw: from.yaw, t: 0, ashore, done: false };
     const time = h && m ? tr('{h}시간 {m}분', { h, m }) : h ? tr('{h}시간', { h }) : tr('{m}분', { m });
     shade(1, tr('{to}까지 가는 중', { to: nm(to) }) + '\n' + tr('실제 뱃길 {t}은 건너뛰어요.', { t: time }));
   }
@@ -154,7 +155,9 @@ export function createHarbours({ THREE, scene, boats }) {
     if (J.t < 0.65) return; // until the picture is dark
     const q = now(P.l), p = poseAt(P.l, P.e, q), s = sin(p.yaw), c = cos(p.yaw);
     if (!J.done) {
-      J.done = true; if (q.stage === 'out' && q.sea > 3) J.ashore = true; // came back so late that this boat has sailed again
+      J.done = true;
+      // A second suspension can happen during the fade itself.
+      if (q.n > J.sailing || q.stage === 'out' && q.sea > 3) J.ashore = true;
       // For a direct landing stream the berth, not the other ship. At sea
       // the latter can be farther from the quay than its construction radius.
       const x = J.ashore ? P.at[0] : p.x, z = J.ashore ? P.at[1] : p.z;
@@ -166,18 +169,48 @@ export function createHarbours({ THREE, scene, boats }) {
     if (!J.ashore) { S0.pos.set(p.x + J.a * s + J.b * c, J.y, p.z + J.a * c - J.b * s); } else if (P.quay) { const [x, z] = world(P.quay.pl, P.quay.at.ashore[0], P.quay.at.ashore[2]); S0.pos.set(x, P.quay.at.ashore[1], z); }
     S0.vy = 0; S0.onGround = true;
     const ready = (J.ashore ? P.quay : g.streamer?.hasTerrainAt?.(p.x, p.z)) && J.loaded && J.t - J.at > 1.2; // teleport sets the player's height once more as it ends
-    if (ready || J.t - J.at > 20) { if (J.ashore && !P.quay) { const w = world({ x: P.at[0], z: P.at[1], s: sin(P.yaw), c: cos(P.yaw) }, 40, 0); g.safeTeleport?.(w[0], w[1]); } shade(0); jump = null; ride = J.ashore ? null : { P, stage: 'in' }; ticket = null; if (J.ashore) say('{to}에 도착했어요.', { to: nm(P) }); }
+    if (ready || J.t - J.at > 20) {
+      if (J.ashore && !P.quay) {
+        const w = world({ x: P.at[0], z: P.at[1], s: sin(P.yaw), c: cos(P.yaw) }, 40, 0);
+        g.safeTeleport?.(w[0], w[1]);
+      }
+      shade(0); jump = null; ticket = null;
+      ride = J.ashore ? null : { P, stage: q.stage, pose: p, n: q.n, at: [J.b, J.y, J.a] };
+      if (J.ashore) say('{to}에 도착했어요.', { to: nm(P) });
+    }
+  }
+  // Finish at this end, even when the local quay has been streamed out.
+  // This leg has already accounted for the crossing and its fare.
+  function landHere(P) {
+    if (P.quay) { ashore(P); ticket = null; ride = null; }
+    else {
+      jump = { to: P, t: 0, ashore: true, local: true };
+      shade(1, tr('{to}까지 가는 중', { to: nm(P) }));
+    }
   }
   function passenger(dt) {
     const g = G(), S0 = g?.st; if (!S0?.pos) return; if (jump) return carryOver(dt);
     // after a pause (hidden tab, long hitch) the boat has gone on without its passenger: bring them back to their place on it
     if (ride?.pose && S0.mode === 'walk') {
       const R = ride, q = now(R.P.l), b = poseAt(R.P.l, R.P.e, q), a = R.pose;
-      // The return ship retraces this path. After a hitch across the cut
-      // it may be less than a metre from the previous outbound position.
-      const crossed = R.stage === 'out' && (q.stage !== 'out' || q.n !== R.n);
-      if ((crossed || hypot(b.x - a.x, b.z - a.z) > 15) && hypot(S0.pos.x - a.x, S0.pos.z - a.z) < R.P.K.hl + 37) {
-        if (crossed) { cut(R.P, a, q.n !== R.n); return; }
+      // A suspended tab can skip both departure and the offshore handoff.
+      // At the quay require a valid ticket and a player still on that deck.
+      // A later cycle at the same berth is a different sailing entirely.
+      const later = q.n > R.n;
+      const pastCut = later || q.n === R.n && q.stage === 'in';
+      if (pastCut && R.stage === 'quay' && has(R.P)) {
+        if (!aboard(S0, a, R.P.K)) { ride = null; return; }
+        cut(R.P, a, later);
+        return;
+      }
+      // The two legs retrace the same path. The ship can be on the wrong
+      // leg with no measurable change in position.
+      const crossed = R.stage === 'out' && pastCut;
+      const missed = R.stage === 'in' && later && (q.n > R.n + 1 ||
+        q.stage !== 'quay' || q.left <= IN || !goes(R.P.l, q));
+      if ((crossed || missed || hypot(b.x - a.x, b.z - a.z) > 15) && hypot(S0.pos.x - a.x, S0.pos.z - a.z) < R.P.K.hl + 37) {
+        if (crossed) { cut(R.P, a, later); return; }
+        if (missed) { landHere(R.P); return; }
         const s = sin(b.yaw), c = cos(b.yaw); S0.pos.set(b.x + R.at[2] * s + R.at[0] * c, R.at[1], b.z + R.at[2] * c - R.at[0] * s); S0.vy = 0; S0.yaw += b.yaw - a.yaw; S0.camYaw += b.yaw - a.yaw;
       }
     }
@@ -185,7 +218,7 @@ export function createHarbours({ THREE, scene, boats }) {
     // footprints overlap, keep this passenger on their original sailing.
     let P = null, st, p, closest = Infinity;
     for (const q of ports) {
-      if (hypot(q.at[0] - S0.pos.x, q.at[1] - S0.pos.z) >= 2200) continue;
+      if (berthDistance2(q, S0.pos) >= 2200 ** 2) continue;
       const state = now(q.l);
       if (!goes(q.l, state)) continue;
       const pose = poseAt(q.l, q.e, state);
@@ -221,13 +254,7 @@ export function createHarbours({ THREE, scene, boats }) {
       const q = now(P.l);
       if (ride !== current || jump || q.stage !== st.stage || q.n !== st.n) return false;
       if (st.stage === 'out') cut(P, poseAt(P.l, P.e, q), true);
-      else if (P.quay) { ashore(P); ticket = null; ride = null; }
-      else {
-        // Already on the inbound leg. Load this quay without charging the
-        // sailing time again or sending the passenger back to the origin.
-        jump = { to: P, t: 0, ashore: true, local: true };
-        shade(1, tr('{to}까지 가는 중', { to: nm(P) }));
-      }
+      else landHere(P);
       return true;
     } });
   };
@@ -240,9 +267,9 @@ export function createHarbours({ THREE, scene, boats }) {
       if (!asked && g?.interact?.register) { asked = true; g.interact.register({ near }); }
       passenger(dt); // may take the player to the other harbour, so before the distances below
       for (const P of ports) {
-        const d = hypot(P.at[0] - Pl.x, P.at[1] - Pl.z);
-        if (d > P.K.see || P.ship && ports.some(q => q !== P && q.ship && hypot(q.at[0] - Pl.x, q.at[1] - Pl.z) < d)) { if (P.steer) { steer(P, null); P.steer = false; } if (P.quay) { free(P); } P.sig = ''; continue; }
-        any = true; P.wait -= dt; if (d < SEE && P.wait <= 0) { P.wait = 1.5; lay(P); } else if (d > SEE + 200 && P.quay) { free(P); P.sig = ''; }
+        const d2 = berthDistance2(P, Pl);
+        if (d2 > P.K.see ** 2 || P.ship && ports.some(q => q !== P && q.ship && berthDistance2(q, Pl) < d2)) { if (P.steer) { steer(P, null); P.steer = false; } if (P.quay) { free(P); } P.sig = ''; continue; }
+        any = true; P.wait -= dt; if (d2 < SEE ** 2 && P.wait <= 0) { P.wait = 1.5; lay(P); } else if (d2 > (SEE + 200) ** 2 && P.quay) { free(P); P.sig = ''; }
         const st = now(P.l), on = P.ok !== false && goes(P.l, st), Q = P.quay;
         if (P.ok === false) { if (P.steer) { steer(P, null); P.steer = false; } continue; }
         const p = on ? poseAt(P.l, P.e, st) : { x: P.at[0], z: P.at[1], yaw: P.f }; steer(P, p); P.steer = true; P.pose = p;

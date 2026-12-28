@@ -75,6 +75,53 @@ try {
   assert.equal(a.mesh.instanceMatrix.version, version);
   a.dispose(); b.dispose();
 
+  // Regional layers can be empty for an entire trip. Cross three capacity
+  // boundaries between draws, then return with a shorter, different prefix.
+  const line = Array.from({ length: 760 }, (_, i) => ({
+    x: 250 + i / 10, y: i / 50, z: 250, yaw: i * .01, col: [i / 800, .375, 1],
+  }));
+  const config = { maxCount: 613, *compute({ tx }) { return tx ? [] : line; } };
+  const fixed = make(config), small = make({ ...config, compact: true });
+  const { mesh } = small, matrix = mesh.instanceMatrix, colour = mesh.instanceColor;
+  let releases = 0;
+  mesh.addEventListener('dispose', () => releases++);
+  assert.equal(matrix.count, 128);
+  for (const x of [150, 158, 171, 185, 243, 401, 450, 160]) {
+    pos.x = x; await frame(fixed, small);
+    assert.equal(small.mesh, mesh);
+    assert.equal(mesh.instanceMatrix, matrix);
+    assert.equal(mesh.instanceColor, colour);
+    assert.equal(mesh.count, fixed.mesh.count);
+    assert.equal(matrix.count, colour.count);
+    assert.ok(matrix.count >= mesh.count && matrix.count <= config.maxCount);
+    for (const attr of ['instanceMatrix', 'instanceColor']) {
+      const ref = fixed.mesh[attr], end = ref.itemSize * mesh.count;
+      assert.equal(mesh[attr].version, ref.version);
+      assert.deepEqual(mesh[attr].array.subarray(0, end), ref.array.subarray(0, end));
+    }
+    assert.deepEqual(mesh.boundingSphere, fixed.mesh.boundingSphere);
+  }
+  assert.equal(releases, 3);
+  assert.equal(matrix.count, config.maxCount);
+  fixed.dispose(); small.dispose();
+
+  // The arcade roof only uses transforms. A morph atlas, on the other
+  // hand, is allocated at construction and must keep all its rows.
+  const roof = make({ ...config, compact: true, col: false,
+    write(it, i, m) { m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(it.x, it.y, it.z)); },
+  });
+  const morph = make({ ...config, compact: true, morph: 'open' });
+  assert.equal(morph.mesh.instanceMatrix.count, config.maxCount);
+  assert.equal(morph.mesh.morphTexture.image.height, config.maxCount);
+  pos.x = 243;
+  await frame(roof, morph);
+  assert.equal(roof.mesh.count, config.maxCount);
+  assert.equal(roof.mesh.instanceMatrix.count, config.maxCount);
+  assert.equal(roof.mesh.instanceColor, null);
+  assert.equal(roof.mesh.instanceMatrix.array.at(-4), Math.fround(line[config.maxCount - 1].x));
+  assert.equal(morph.mesh.count, config.maxCount);
+  roof.dispose(); morph.dispose();
+
   // A shop can repartition a mesh on a clock change between two draws.
   // Its own full upload must not inherit a smaller placement range.
   const shops = make({

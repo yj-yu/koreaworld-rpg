@@ -82,7 +82,7 @@ const CREWS = {
 const SHARE = { planting: .8, harvest: .7, sheaves: .3 };
 
 const atSite = (site, farms) => ({
-  key: 'field:' + site.k, x: site.x, z: site.z, r: 22,
+  key: 'field:' + site.crewKey, x: site.x, z: site.z, r: 22,
   state: (clock, sun) => drawsOf(site.x, site.z, clock.day).daily(1) < SHARE[site.kind] && working(clock, sun, hash(site.seed, 5, 153)),
   * place(put, env, clock) { yield* CREWS[site.kind](site, put, env, clock, farms()); },
 });
@@ -125,8 +125,8 @@ export function inFields(env) {
     const out = [];
     for (const s of field.sites(null, x, z, r, env)) {
       if (!CREWS[s.kind]) continue;
-      if (!sites.has(s.k)) sites.set(s.k, atSite(s, farms));
-      out.push(sites.get(s.k));
+      if (!sites.has(s.crewKey)) sites.set(s.crewKey, atSite(s, farms));
+      out.push(sites.get(s.crewKey));
     }
     if (sites.size > 80) sites.clear();
     if (!lifting(day, latitude(z))) return out;

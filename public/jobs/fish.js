@@ -51,15 +51,42 @@ export function create(c, D) {
     return { home: { x: C.pos.x, z: C.pos.z }, buoys, roll, catch: [], kg: 0, port: home };
   }
   // 가까운 어선. 바다로 나갈 길이 없는 물가(운하, 막힌 만)는 가 보고 알게 되면 뺀다: 먼 곳의 물은 아직 받지 않아 미리 알 수 없다
-  const shut = [], berths = (x, z) => (G()?.portBoats?.nearest?.(x, z, 900) || []).filter(b => !shut.some(q => hypot(q.x - b.x, q.z - b.z) < 700));
+  let stopped = false;
+  const shut = [];
+  const available = (x, z) => {
+    for (const q of shut) if ((q.x - x) ** 2 + (q.z - z) ** 2 < 700 ** 2) return false;
+    return true;
+  };
+  const berth = (x, z) => G()?.portBoats?.nearest?.(x, z, 1, available)[0] || null;
   // 항구로: 배 곁의 뭍에 선다
   async function go() {
-    const P = G()?.portBoats; if (going || !P?.nearest) return; going = true;
+    const P = G()?.portBoats; if (stopped || going || !P?.nearest) return; going = true;
     try {
       const p = { x: me().x, z: me().z }; let b0 = null;
-      for (let i = 0; i < 6; i++) { b0 = berths(p.x, p.z)[0]; if (!b0) return; await G().teleport(b0.x, b0.z); await G().streamer?.ensureInitial?.(b0.x, b0.z); if (seaward(b0.x, b0.z, sea)) break; shut.push(b0); }
+      let moved = false;
+      async function returnToStart() {
+        near = berth(p.x, p.z);
+        if (moved && !stopped) await G().teleport(p.x, p.z);
+      }
+      for (let i = 0; i < 6; i++) {
+        b0 = berth(p.x, p.z);
+        if (!b0) break;
+        await G().teleport(b0.x, b0.z);
+        moved = true;
+        if (stopped) return;
+        await G().streamer?.ensureInitial?.(b0.x, b0.z);
+        if (stopped) return;
+        if (seaward(b0.x, b0.z, sea)) break;
+        shut.push(b0);
+        b0 = null;
+      }
+      if (!b0) return await returnToStart();
       let best = null; for (const b of P.nearest(b0.x, b0.z, 14)) { if (b.d > 400) break; for (let r = 3; r <= 12; r += 1.5) for (let i = 0; i < 24; i++) { const x = b.x + sin(i * PI / 12) * r, z = b.z + cos(i * PI / 12) * r; if (sea(x, z) || c.coll?.hits?.({ x, z }, .5)) continue; const k = r + abs(c.surf(x, z, c.ground(x, z)) - c.ground(b.x, b.z)) * .5; if (!best || k < best.k) best = { k, x, z, b }; } if (best && best.k < 6) break; }
-      if (best) { st.pos.set(best.x, c.surf(best.x, best.z, c.ground(best.x, best.z)), best.z); st.vy = 0; st.yaw = Math.atan2(best.b.x - best.x, best.b.z - best.z); st.camYaw = st.yaw + PI; near = best.b; } D.here();
+      if (!best) {
+        shut.push(b0);
+        return await returnToStart();
+      }
+      st.pos.set(best.x, c.surf(best.x, best.z, c.ground(best.x, best.z)), best.z); st.vy = 0; st.yaw = Math.atan2(best.b.x - best.x, best.b.z - best.z); st.camYaw = st.yaw + PI; near = best.b; D.here();
     } finally { going = false; }
   }
   function rest() {
@@ -87,9 +114,9 @@ export function create(c, D) {
   return {
     wear: works({ cloth: '#2c3a46', vest: '#d2560f', hat: ['beanie', '#30343c'], gloves: '#7d5a34', boots: true }), rest, go, get trip() { return T; }, get haul() { return haul; },
     step(dt) {
-      clock += dt; const C = boat(); if ((look -= dt) <= 0) { look = 2; if (!T && !C && !going) near = berths(me().x, me().z)[0] || null; }
+      clock += dt; const C = boat(); if ((look -= dt) <= 0) { look = 2; if (!T && !C && !going) near = berth(me().x, me().z); }
       if (T && G()?.fleet && (G().fleet.currentId !== 'fishing_boat' || st.car.wrecked)) { drop(); T = null; ask('', null); D.lost('조업을 마치지 못했습니다'); }
-      if (C && !T && look < 1.9 && (look = 2)) { storm = /wind|fog/.test(grounded(G()?.weather)); T = storm ? null : trip(C); if (T) D.here(); else if (!storm && G()?.streamer?.hasTerrainAt?.(C.pos.x, C.pos.z) && !shut.some(q => hypot(q.x - C.pos.x, q.z - C.pos.z) < 700)) { shut.push({ x: C.pos.x, z: C.pos.z }); D.say('이 물가는 바다로 나갈 길이 막혀 있습니다'); } }
+      if (C && !T && look < 1.9 && (look = 2)) { storm = /wind|fog/.test(grounded(G()?.weather)); T = storm ? null : trip(C); if (T) D.here(); else if (!storm && G()?.streamer?.hasTerrainAt?.(C.pos.x, C.pos.z) && available(C.pos.x, C.pos.z)) { shut.push({ x: C.pos.x, z: C.pos.z }); D.say('이 물가는 바다로 나갈 길이 막혀 있습니다'); } }
       if (T && C) {
         const q = T.buoys.find(b => !b.up), at = q && dist(q.x, q.z) < RULE.reach && abs(C.speed) < RULE.slow;
         if (haul && q) pull(dt, C, q); else { drop(); ask(at ? 'haul' : '', at ? { title: '그물 부표에 닿았습니다', button: '그물 걷기', onPress: () => { const b = boat(); if (b && T) { ask('', null); haul = { k: 0, t: 0, slip: 0, press: 0, give: 0 }; } } } : null); }
@@ -97,6 +124,6 @@ export function create(c, D) {
       } else drop();
       draw(); const m = rest(), s = [m.name, m.line, m.x | 0, m.z | 0, m.acts?.length].join('|'); if (s !== told) { told = s; D.show(m); }
     },
-    stop() { drop(); ask('', null); card.hide(); T = null; if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.dispose(); mat.dispose(); } },
+    stop() { stopped = true; drop(); ask('', null); card.hide(); T = null; if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.dispose(); mat.dispose(); } },
   };
 }

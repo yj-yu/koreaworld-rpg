@@ -40,6 +40,19 @@ export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 
   let list = [], marks = new Map(), restless = new WeakMap(), changed = new WeakMap(), enabled = true, rest = 0, stale = true, looked = -1e9, drawn = -1e9, failed = false, off = [], count = 0, version;
   light.name = 'still-shadow';
   kept.camera.layers.set(KEPT);
+  // A chunk can finish uploading after update(), without changing the mesh
+  // or the index buffer object. Draw its page live until the next copy.
+  // A removed wall cannot be subtracted from a depth texture.
+  const shell = kept.camera.userData.keptShell = {
+    frame: 0,
+    planes: kept.getFrustum().planes,
+    change(mesh, gone) {
+      if (!held.good || !marks.has(mesh)) return;
+      stale = true;
+      if (gone) held.good = false;
+      else captured.delete(mesh);
+    },
+  };
 
   // Like the map three makes for itself, with a smaller colour side. Numbers, since the game hands over only part of three's names:
   // red 1028, bytes 1009, nearest 1003, linear 1006, depth 1026 in whole numbers 1014 (24 bits) or 1012 (16 bits), compare at most 515 or at least 518.
@@ -86,6 +99,7 @@ export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 
   // three asks for the viewport right after it has cleared the map and before it draws into it.
   const viewport = shadow.getViewport, box = shadow.getViewport(0);
   shadow.getViewport = function (face) {
+    shadow.camera.userData.shellCopy = 0;
     if (enabled && !failed && rest > 1 && list.length && shadow.map && !off.length) {
       const now = performance.now();
       if (stale && (now - drawn > WAIT)) {
@@ -95,6 +109,7 @@ export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 
         kept.camera.updateProjectionMatrix();
         light.position.copy(sun.position); light.target.position.copy(sun.target.position);
         light.updateMatrixWorld(); light.target.updateMatrixWorld();
+        shell.frame++;
         renderer.shadowMap.render([light], scene, globalThis.__game?.camera || kept.camera);
         drawn = now; stale = false; held.good = true; count++;
         // A new tile or a mesh becoming visible can join the list between
@@ -102,6 +117,7 @@ export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 
         for (const o of list) captured.set(o, marks.get(o));
       }
       if (held.good) {
+        shadow.camera.userData.shellCopy = shell.frame;
         const from = props.get(kept.map).__webglFramebuffer, to = props.get(shadow.map).__webglFramebuffer, w = shadow.map.width, h = shadow.map.height;
         // three has the sun's map bound for both. Its own bookkeeping does not follow the reading side, so that is lent and given back here.
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);

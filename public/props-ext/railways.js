@@ -82,6 +82,20 @@ function decodeTrack(a) {
   return p;
 }
 
+// Regional tiles span 16 km. Scan their packed horizontal deltas before
+// allocating point arrays for the 750 or 1500 m view. A visible point
+// keeps the entire track, including off-screen ends used to join trains.
+export function nearbyTrack(a, px, pz, radius) {
+  const limit = radius * radius;
+  let x = 0, z = 0;
+  for (let i = 0; i < a.length; i += 3) {
+    x += a[i];
+    z += a[i + 1];
+    if ((x / 10 - px) ** 2 + (z / 10 - pz) ** 2 < limit) return decodeTrack(a);
+  }
+  return null;
+}
+
 // 왕십리 선상역사 아래의 누락 구간만 추정한다. 시야마다 끝점 쌍이 바뀌지 않도록
 // 타일 전체에서 한 번 구하고, 서울 구간에는 지방 열차용 kr 표시를 하지 않는다.
 export function wangsimniGaps(tile) {
@@ -435,9 +449,8 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
     // OSM 405672584. Short missing joint north of Hangang B, estimated grade.
     if (Math.hypot(px+1857,pz-4719)<R+200) out.push([0,tileApproach(0,[[-1853.3,4714.7,16.5,0],[-1860.8,4723.8,15.2,0]])]);
     for (const k of ktiles(px, pz)) for (const [cls, a] of KT.get(k)?.t || []) {
-      const p = []; let x = 0, z = 0, s = 0, near = false;
-      for (let i = 0; i < a.length; i += 3) { x += a[i]; z += a[i + 1]; s += a[i + 2]; p.push([x / 10, z / 10, (s >> 2) / 10, s & 3]); if (!near && (x / 10 - px) ** 2 + (z / 10 - pz) ** 2 < R * R) near = true; }
-      if (near) {
+      const p = nearbyTrack(a, px, pz, R);
+      if (p) {
         const q = tileApproach(cls,p);
         if (q.length > 1) {
           q.kr = 1;

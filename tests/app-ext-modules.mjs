@@ -173,16 +173,27 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/temporal-light.js') {
     // Fast flight blurs the finished picture the same way with and without the history.
     assert.deepEqual(imps, ['./rush-blur.js']);
+  } else if (f === 'public/app-ext/north-hotel-guide.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-map-letters.js']);
+    assert.equal(typeof (await import('../public/app-ext/north-map-letters.js')).caption, 'function');
   } else if (f === 'public/app-ext/north-chongjin-track.js') {
     // Shore levels and sand must both follow the same course.
     assert.deepEqual(imps, ['./north-display-kit.js', './north-chongjin-lakebed.js']);
     assert.equal(typeof (await import('../public/app-ext/north-chongjin-lakebed.js')).circuit, 'function');
+  } else if (f === 'public/app-ext/north-arm-poses.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-pedestrian.js') {
+    assert.deepEqual(imps, ['./north-moorings.js', './north-arm-poses.js']);
+  } else if (f === 'public/app-ext/north-apple-picker.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js', './north-arm-poses.js', './north-pedestrian.js']);
   } else if (f === 'public/app-ext/vehicle-fx.js') {
     // Effects and sounds read the positions of moving things from one public sibling.
     assert.deepEqual(imps, ['./scene-movers.js']);
   } else if (/^public\/app-ext\/north-(kiosks|posters|cycle-parking|postboxes|koryo-map|chimchon|furrows|gyenam|yard|kitchen-gardens|kosan|beach|migok|chongjin-lake|jungphyong-green|chongbong|ryonpho-gardens|haean)\.js$/.test(f)) {
     // Share the compact geometry and rotated footprint builders.
-    assert.deepEqual(imps, ['./north-display-kit.js']);
+    const expected = ['./north-display-kit.js'];
+    if (f.endsWith('/north-koryo-map.js')) expected.push('./north-map-letters.js');
+    assert.deepEqual(imps, expected);
     const kit = await import('../public/app-ext/north-display-kit.js');
     assert.equal(typeof kit.workshop, 'function');
     assert.equal(typeof kit.plotHeight, 'function');
@@ -276,6 +287,10 @@ for (const f of walk('public/app-ext')) {
         assert.notDeepEqual(trace(paintSite, 1, lamps), trace(paintSite, 2, lamps));
       }
     }
+  } else if (f.startsWith('public/app-ext/regional-transit/')) {
+    const expected = { 'planner.js': ['./planner-time.js', './planner-walk.js'], 'planner-time.js': ['./planner-walk.js'] };
+    assert.deepEqual(imps, expected[f.split('/').at(-1)] || []);
+    for (const spec of imps) assert.ok(fs.existsSync(new URL('../public/app-ext/regional-transit/' + spec, import.meta.url)));
   } else if (f === 'public/app-ext/nature-search.js') {
     assert.deepEqual(imps, ['./nature-query.js']);
     assert.ok(!rd(f).includes('import.meta.glob'));

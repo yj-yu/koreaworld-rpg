@@ -213,7 +213,10 @@ const JEONNAM = [34.65, 127.3];
     const [x, z] = [middle[0] + start[0] * .2, middle[1] + start[1] * .2];
     await w.run(x, z, 12);
     for (const { plan, members } of byKey(w, 'field:planting')) {
-      const site = field.sites(null, x, z, SEEN, w.env).find(s => 'field:' + s.k === plan.key);
+      const site = field.sites(null, x, z, SEEN, w.env).find(s => 'field:' + s.crewKey === plan.key);
+      assert.equal(site.kind, 'planting');
+      assert.equal(site.k, field.follows + site.crewKey + ':1');
+      assert.equal(site.was, field.follows + site.crewKey + ':0');
       assert(planting(w.env.day, 37.5665 - site.z / 110950));
       for (const a of members) {
         if (a.role === 'carrier') {

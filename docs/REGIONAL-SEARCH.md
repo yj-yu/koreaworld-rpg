@@ -14,6 +14,9 @@ From any list of places, choose Explore nearby and select a starting point. Add 
 
 ### Sources and limits
 
+- The park and museum filters combine Wikidata with the public portal's [urban parks](https://www.data.go.kr/data/15012890/standard.do) and [museums and art galleries](https://www.data.go.kr/data/15017323/standard.do). The extracts contain site names and representative coordinates from local reports dated 2019 to 2026. See the portal's [park terms](https://www.data.go.kr/data/15012890/fileData.do) and [museum terms](https://www.data.go.kr/data/15017323/fileData.do). The offline importer checks for unrestricted use. These points do not establish current access, opening times, or specific entrances.
+- Preserve existing pins. Suppress a matching museum in the same district, or within 150 m across boundaries. For similar park names use the ordinary 400 m merge radius. This can hide nearby namesakes. Unassigned new points and village gate collisions are skipped.
+
 - Village entrances are game estimates. The [village model](../public/data/country/index.json) groups houses from V-World (KOGL Type 1) and Overture Maps with OpenStreetMap (ODbL). The [national bus stop files](../data/bus/README.md) supply a locality label within 100 m of the modeled entrance. The stop, housing cluster and entrance must agree on the [SGIS township](REGIONAL-AREAS.md). The search skips ambiguous matches, nearby visitor village markers and stops sharing the same spot. A label identifies the nearby locality, without establishing a legal village boundary, a village office or visitor access to private property.
 
 - Township notice boards and farm equipment rental yards use the placement of game objects in [towns.json](../public/data/country/towns.json). These modeled sites draw on Overture Maps places, bus stop names and the game terrain. [SGIS](REGIONAL-AREAS.md) must place the group centre and the individual object in the same township or neighbourhood. Labels describe their location and role in the game. They do not verify a real rental service or government office.
@@ -38,6 +41,7 @@ Run `node scripts/regional-services/build.mjs` offline from the repository root.
 ```sh
 python scripts/regional-services/import-schools.py --download --check
 python -B scripts/regional-services/import-portal.py --download --check
+python -B scripts/regional-services/import-portal.py --download --leisure --check
 python -B scripts/regional-services/import-attractions.py --download --check
 python -B scripts/regional-services/import-restrooms.py --download --check
 python -B scripts/regional-services/import-fishing.py --download --check
@@ -68,6 +72,9 @@ The browser test uses Chromium with a phone viewport and a stub map. It does not
 검색 결과에서 주변 둘러보기를 누르고 기준 장소를 선택합니다. 2, 10, 30km 안에서 다음 장소를 골라 최대 다섯 곳까지 담을 수 있습니다. 거리는 게임 속 직선거리입니다. 실제 길이나 운행 여부는 알 수 없습니다. 검색을 닫으면 목록을 지웁니다.
 
 ### 출처와 한계
+
+- 공원과 박물관 검색에는 위키데이터와 공공데이터포털의 [전국도시공원정보](https://www.data.go.kr/data/15012890/standard.do), [전국박물관미술관정보](https://www.data.go.kr/data/15017323/standard.do)를 함께 사용합니다. 2019~2026년 기준의 명칭과 대표 좌표만 보관합니다. 현장 출입구나 현재 운영 여부, 관람 시간은 알 수 없습니다.
+- 같은 시군구 또는 150m 안의 동명 박물관은 기존 위치를 우선합니다. 비슷한 이름의 공원은 400m 이내에서 묶기 때문에 가까운 동명 장소가 빠질 수 있습니다. 행정구역이 불확실하거나 기존 마을 어귀와 겹치는 신규 지점은 제외합니다.
 
 - 마을 어귀는 브이월드(공공누리 제1유형), Overture Maps와 OpenStreetMap(ODbL)의 건물로 추정한 [게임 속 마을](../public/data/country/index.json)의 길가 지점입니다. 100 m 이내 [국가 버스 정류장 자료](../data/bus/README.md)의 마을 이름이나 행정리 표기를 사용합니다. 정류장과 주택 무리의 중심, 어귀가 [SGIS 경계](REGIONAL-AREAS.md)에서 같은 읍면에 속해야 합니다. 이름이 모호하거나 기존 체험마을, 정류장 표시와 겹치는 경우는 제외합니다. 해당 이름은 주변 지명을 나타내며 법정리 경계, 마을회관 위치, 사유지 출입 가능 여부는 확인하지 않습니다.
 

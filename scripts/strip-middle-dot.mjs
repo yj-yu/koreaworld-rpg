@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixAiPunct, hasAiPunct } from './lib/ai-punct.mjs';
-import { TEXT_EXTS, SKIP_DIRS } from './lib/text-files.mjs';
+import { TEXT_EXTS, sourceDirectory } from './lib/text-files.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const check = process.argv.includes('--check');
@@ -15,7 +15,7 @@ const changed = [];
 function walk(dir) {
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, ent.name);
-    if (ent.isDirectory()) { if (!SKIP_DIRS.has(ent.name)) walk(full); continue; }
+    if (ent.isDirectory()) { if (sourceDirectory(ROOT, dir, ent.name)) walk(full); continue; }
     if (!ent.isFile()) continue;
     if (!TEXT_EXTS.has(path.extname(ent.name).toLowerCase()) && ent.name !== 'LICENSE') continue;
     const txt = fs.readFileSync(full, 'utf8');

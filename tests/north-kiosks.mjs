@@ -9,6 +9,7 @@ import { placeCivic } from '../src/civic-props.js';
 import { streetSampler } from '../scripts/north/street-sampler.mjs';
 import { createScenery as posters } from '../public/app-ext/north-posters.js';
 import { createScenery as parking } from '../public/app-ext/north-cycle-parking.js';
+import { createScenery as hotelGuide } from '../public/app-ext/north-hotel-guide.js';
 import { createScenery as guide } from '../public/app-ext/north-koryo-map.js';
 import { createScenery as mail } from '../public/app-ext/north-postboxes.js';
 import { createScenery as furrows } from '../public/app-ext/north-furrows.js';
@@ -18,6 +19,7 @@ import { createScenery as beach } from '../public/app-ext/north-beach.js';
 import { roadDepth } from '../src/surface-highlights.js';
 import { createScenery as rice } from '../public/app-ext/north-migok.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
+import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
 import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-gardens.js';
 import { createScenery as yard } from '../public/app-ext/north-yard.js';
 import { createScenery as hut } from '../public/app-ext/north-chimchon.js';
@@ -784,6 +786,48 @@ try{
     assert.ok(!collider.push(at(0,.3),.32,y+1));
   }
   assert.ok(most<=2500 && largest<1600000);
+  // The drawing is a facing on the existing board and shares
+  // its collision box. Test the four corners on the rotated site.
+  {
+    const hotel=world.north.sites.find(p=>p.key==='folkhotel');
+    assert.equal(hotel.pack,'folk');
+    const {x,z,angle,y}=hotel;
+    const t=angle*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
+    const u=x-13.43*c-6.18*s,v=z-13.43*s+6.18*c;
+    const a=t-88.03*Math.PI/180,cs=Math.cos(a),sn=Math.sin(a);
+    const args={T,scene,collider,sites:[hotel]};
+    const guide=hotelGuide(args);await guide.ready;
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(tris<13000&&bytes<1990000);
+    const m=scene.getObjectByName('KP Kaesong hotel guide');
+    assert.ok(m&&!m.visible);
+    guide.watch(true);assert.ok(m.visible);
+    assert.equal(base,collider.extra.length);
+    m.updateMatrixWorld();
+    const dir=new T.Vector3(sn,0,-cs);
+    for(const i of [-1.181,0,1.181])for(const j of [-.593,0,.593]){
+      const from=new T.Vector3(u+i*cs-sn,y+1.06+j,v+i*sn+cs);
+      const hit=new T.Raycaster(from,dir).intersectObject(m)[0];
+      assert.ok(Math.abs(.489-hit.distance)<.001);
+      assert.ok(Math.abs(hit.uv.x*704-(352+684*i/2.399))<.02);
+      assert.ok(Math.abs(hit.uv.y*384-(198+352*j/1.236))<.02);
+    }
+    guide.watch(false);assert.ok(!m.visible);
+    releaseOwned(guide,m.geometry);
+    assert.equal(scene.children.length,0);
+    assert.equal(getReleased(),3);
+    const orig=globalThis.__koopWork;
+    try{
+      let task;
+      globalThis.__koopWork={run(job){task=job;job.next();}};
+      const late=hotelGuide(args);late.dispose();
+      assert.ok(task.next().done);
+      assert.equal(scene.children.length,0);
+    }finally{
+      globalThis.__koopWork=orig;
+    }
+    console.log('[PASS] Kaesong hotel guide,',tris,'triangles,',bytes,'bytes, facing and release');
+  }
   assert.equal(museumPlan.length,1);
   for(const p of museumPlan){
     const {x,z,y,angle}=p,t=angle*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
@@ -1351,11 +1395,13 @@ try{
     assert.equal(geometry.drawRange.count,geometry.index.count);
     assert.equal(collider.extra.length,base+67);
     const autumn=map.image.data.slice(),version=map.version;
+    assert.ok(grove.ripe);
     grove.watch(season);
     assert.equal(map.version,version,'No repaint on the next frame');
     const layers=[];
     for(const k of ['spring','summer','bare']){
       grove.watch(()=>({k}),Date.UTC(2026,6,9));
+      assert.ok(!grove.ripe);
       assert.ok(geometry.drawRange.count<geometry.index.count);
       assert.notDeepEqual(map.image.data,autumn);
       for(const layer of layers)assert.notDeepEqual(map.image.data,layer);
@@ -1363,6 +1409,7 @@ try{
     }
     const winter=geometry.drawRange.count/3;
     grove.watch(()=>({k:'summer'}),Date.UTC(2026,8,20));
+    assert.ok(grove.ripe);
     assert.deepEqual(map.image.data,autumn);
     grove.watch(season);
     assert.deepEqual(map.image.data,autumn);
@@ -1386,6 +1433,18 @@ try{
     }
     for(const p of [[13.46,11.5],[13.46,8.8],[11.49,9.6],[16.29,9.08]])assert.ok(blocked(...p));
     for(const p of [[9.4,13.34],[14.85,9.1],[13.45,13.08]])assert.ok(!blocked(...p));
+    // The apple the worker holds is on the near side of the second row.
+    // Verify the plant before measuring the independent figure below.
+    const {position:pts,uv}=geometry.attributes;
+    const [fx,fz]=point(15.0021,14.2864);
+    let fruit=0;
+    for(let i=0;i<pts.count;i++){
+      if(Math.abs(uv.getX(i)*512-388)>.02||Math.abs((1-uv.getY(i))*256-158)>.02)continue;
+      const p=new T.Vector3().fromBufferAttribute(pts,i).lerp(
+        new T.Vector3().fromBufferAttribute(pts,i+2),.5);
+      if(Math.hypot(x+p.x-fx,z+p.z-fz)<.003&&Math.abs(p.y-surfaceAt(fx,fz)-1.842)<.003)fruit++;
+    }
+    assert.equal(fruit,1);
     grove.dispose();grove.dispose();
     assert.equal(getReleased(),3);
     assert.equal(scene.children.length,0);
@@ -1396,6 +1455,119 @@ try{
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
     console.log('[PASS] Kosan 64 rows',tris,'triangles',winter,'winter',bytes,'bytes');
+  }
+  {
+    const make=(terrain=world.north.terrain)=>picking({T,scene,sites:[kosan],collider,terrain});
+    const pref=globalThis.matchMedia,game=globalThis.__game;
+    const reduce={matches:false},weather={mode:'clear'};
+    try{
+      globalThis.matchMedia=()=>reduce;
+      globalThis.__game={weather};
+      const worker=make();
+      await worker.ready;
+      const mesh=scene.getObjectByName('KP Kosan apple picker');
+      assert.ok(mesh?.isSkinnedMesh&&!mesh.visible);
+      const shade=mesh.children[0],here=mesh.position,geo=mesh.geometry;
+      const {width,height}=mesh.material.map.image;
+      let bytes=Math.ceil(width*height*4*4/3),tris=0;
+      for(const owner of [mesh,shade]){
+        const g=owner.geometry;
+        tris+=g.index.count/3;
+        for(const a of [g.index,...Object.values(g.attributes)])bytes+=a.array.byteLength;
+        assert.ok(g.attributes.position.array.every(Number.isFinite));
+      }
+      const bones=mesh.skeleton.bones;
+      bytes+=bones.length*16*4;
+      assert.ok(tris<20000&&bytes<2e6);
+      const palm=bones.find(b=>b.name==='palm-1'),head=bones.find(b=>b.name==='face');
+      const target=new T.Vector3(.5658,1.8312,-.2541);
+      const [x,z]=[here.x,here.z];
+      const angle=kosan.angle*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+      assert.ok(Math.abs(here.y-surfaceAt(x,z))<.002);
+      assert.ok(Math.abs(x-kosan.x-c*14.437+s*14.542)<.001);
+      assert.ok(Math.abs(z-kosan.z-s*14.437-c*14.542)<.001);
+      const near={x:x-1.1,z:z-2},far={x:x+42,z};
+      worker.watch(12,here,0);
+      assert.ok(!mesh.visible,'Do not place the worker on top of the visitor');
+      // Without a pinned time of day, follow the moving clock.
+      globalThis.__game.clockH=()=>4;
+      worker.watch(undefined,near,0);
+      assert.ok(!mesh.visible);
+      globalThis.__game.clockH=()=>11.5;
+      worker.watch(undefined,near,0);
+      assert.ok(mesh.visible);
+      globalThis.__game.clockH=()=>18.75;
+      worker.watch(undefined,near,0);
+      assert.ok(!mesh.visible);
+      worker.watch(12,near,0);
+      assert.ok(mesh.visible);
+      assert.equal(collider.extra.length,base+2);
+      assert.ok(collider.push({x,z},.31,here.y+.5));
+      for(let i=0;i<=106;i++){
+        const u=13.374,v=10+i*.1;
+        const x=kosan.x+c*u-s*v,z=kosan.z+s*u+c*v;
+        assert.ok(!collider.push({x,z},.42,surfaceAt(x,z)+.01));
+      }
+      const low=palm.position.clone(),gaze=head.rotation.z;
+      const tip=new T.Vector3(),dir=new T.Vector3();
+      for(let t=0;t<=8800;t+=50){
+        worker.watch(12,near,t);
+        for(const s of [-1,1]){
+          const wrist=bones.find(b=>b.name==='palm'+s).position;
+          const elbow=bones.find(b=>b.name==='elbow'+s);
+          tip.copy(elbow.position).add(dir.set(0,-.307,0).applyQuaternion(elbow.quaternion));
+          assert.ok(tip.distanceTo(wrist)<.0001);
+        }
+        if(t!==4200)continue;
+        assert.ok(head.rotation.z>gaze+.8&&palm.position.y>low.y+.68);
+        // Compare the inside of the fingers to the position of the fruit.
+        const {position:p,skinIndex:id}=geo.attributes;
+        let nearest=Infinity;
+        for(let i=0;i<p.count;i++){
+          if(id.getX(i)!==bones.indexOf(palm))continue;
+          mesh.applyBoneTransform(i,tip.fromBufferAttribute(p,i));
+          nearest=Math.min(nearest,tip.distanceTo(target));
+        }
+        assert.ok(nearest>.049&&nearest<.066);
+      }
+      assert.ok(low.distanceTo(palm.position)<.001);
+      reduce.matches=true;
+      worker.watch(12,near,200);
+      const held=palm.position.clone();
+      assert.ok(held.distanceTo(low)>.65);
+      worker.watch(12,near,5800);
+      assert.ok(palm.position.equals(held));
+      reduce.matches=false;
+      worker.watch(12,far,300);
+      assert.ok(palm.position.equals(held));
+      for(const sky of ['rain','storm','snow']){
+        weather.mode=sky;
+        worker.watch(12,near);
+        assert.ok(!mesh.visible);
+        assert.equal(collider.extra.length,base);
+        weather.mode='clear';worker.watch(12,near);
+        assert.ok(mesh.visible);
+      }
+      worker.watch(18,near);
+      assert.ok(!mesh.visible);
+      assert.equal(collider.extra.length,base);
+      worker.watch(11,near);
+      let released=0;
+      for(const part of [mesh.geometry,mesh.material,mesh.material.map,shade.geometry,shade.material])
+        part.addEventListener('dispose',()=>released++);
+      worker.dispose();worker.dispose();
+      assert.equal(released,5);
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      let finish;
+      const late=make(()=>new Promise(r=>{finish=r;}));
+      late.dispose();finish(null);await late.ready;
+      assert.equal(scene.children.length,0);
+      console.log('[PASS] Kosan apple picker',tris,'triangles',bytes,'bytes, reach, weather and release');
+    }finally{
+      if(game===undefined)delete globalThis.__game;else globalThis.__game=game;
+      if(pref===undefined)delete globalThis.matchMedia;else globalThis.matchMedia=pref;
+    }
   }
   {
     const {x,z,angle}=chongjinBeach,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
