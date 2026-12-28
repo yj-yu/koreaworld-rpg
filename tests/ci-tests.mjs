@@ -67,6 +67,12 @@ for (const selected of [new Map(), pick('phone'), pick('public-loading', 'phone'
 }
 const groups = shards(everything);
 assert.equal(groups.length, 3);
+{
+  const graphics = shards(['webgpu-hooks.mjs','webgpu-pipeline.mjs','webgpu-palace.mjs','webgpu-cull.mjs','webgpu-parity.mjs']);
+  assert.equal(graphics.length,3);
+  assert.equal(graphics.flat().length,17);
+  assert.ok(!graphics.some(g => g.includes('webgpu-palace.mjs') && g.includes('webgpu-hooks.mjs --target --usual')));
+}
 assert.ok(groups.slice(1).flat().every(n => phaseFor(n) !== 'isolated'));
 assert.ok(groups.some(g => ['regional-taxi-stands.mjs', 'regional-ktx-taxi-queue.mjs'].every(n => g.includes(n))));
 for (const name of ['public-loading.mjs', 'public-module-minification.mjs', 'people-fallback.mjs']) assert.ok(!groups.flat().includes(name), name);

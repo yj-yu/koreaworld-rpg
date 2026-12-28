@@ -44,16 +44,20 @@ function footMarks(g, tier) {
             float toe=rubber(vec2(p.x+arch,p.y-.30),vec2(.63-arch,.51),.39);
             float heel=rubber(vec2(p.x-.02,p.y+.55),vec2(.49,.297),.21);
             float d=min(toe,heel), aa=clamp(fwidth(d),.012,.6);
-            float edge=1.-smoothstep(.0,.13+aa,abs(d));
+            float edge=1.-smoothstep(.0,.11+aa,abs(d));
             float pressed=1.-smoothstep(-aa,.04+aa,d);
             float row=(p.y+.13*abs(p.x))*6.;
             float detail=1.-smoothstep(.14,.48,fwidth(row));
             float lug=mix(.77,smoothstep(.055,.18,abs(fract(row)-.5)),detail);
-            float ink=pressed*(.43+.51*lug)+.17*edge;
-            float rim=edge*(1.-pressed);
-            vec3 colour=mix(vec3(.105,.155,.216),vec3(.88,.95,1.),rim);
+            // A compacted heel, a shallower forefoot and a raised lip
+            // in fresh snow. Keep the relief in foot space as the view turns.
+            float pressure=mix(.94,.76,smoothstep(-.35,.55,p.y));
+            float hollow=pressed*(pressure*(.68+.32*lug)+.15*edge);
+            float rim=.52*edge*(1.-pressed);
+            float ink=hollow+rim;
+            vec3 colour=mix(vec3(.32,.40,.50),vec3(.91,.96,1.),rim/max(.001,ink));
             float fade=1.-smoothstep(.18,1.,age);
-            gl_FragColor=vec4(colour,clamp(ink*gain*fade*.62,0.,.7));
+            gl_FragColor=vec4(colour,clamp(ink*gain*fade*.49,0.,.55));
           } else {
             // Two wave fronts expand at a planted foot. A dim trough
             // follows the specular rim. No animated noise or camera jitter.
@@ -123,14 +127,17 @@ function footMarks(g, tier) {
     mark(x,y,z,yaw,grade,size,i ? -1 : 1);
   }
   const lock = (down,x,z) => ({ down,x,z,at:-1 });
-  function pedestrian(p) {
+  function pedestrian(ref) {
+    const p = ref.p;
     const legs = p.feet?.legs;
     if (!p.visible || !p.seen || !p.grounded || p.row < 0 || !p.footing?.on ||
-        !legs || legs.length !== 2 || p.distance >= 16) { contacts.delete(p); return; }
-    let pair = contacts.get(p);
+        !legs || legs.length !== 2 || p.distance >= 16) { contacts.delete(ref); return; }
+    // A culled resident can come back with the same rig. Only a continuous
+    // binding may turn an airborne foot into a confirmed new step.
+    let pair = contacts.get(ref);
     if (!pair) {
       pair = legs.map(f=>lock(f.down,f.x,f.z));
-      contacts.set(p,pair);
+      contacts.set(ref,pair);
       return;
     }
     for (let i=0;i<2;i++) {
@@ -187,7 +194,7 @@ function footMarks(g, tier) {
       mesh.count = alive = index = 0; mesh.visible = false; last = -1;
     }
     const old = index;
-    for (const {p} of actors.values()) pedestrian(p);
+    for (const ref of actors.values()) pedestrian(ref);
     player();
     if (mesh && old !== index) mesh.instanceMatrix.needsUpdate = stamps.needsUpdate = true;
     while (alive && at-stamps.array[4*((index+capacity-alive)%capacity)] >= life.value) alive--;

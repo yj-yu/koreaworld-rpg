@@ -22,6 +22,10 @@ export function residentReply(row,text,english,missing) {
   // all other turns, promises and transactions with the original game.
   const question=text.trim();
   const i=+!!english;
+  if (/^(?:(?:우리)?(?:음식|주문|주문한거)(?:이|가)?(?:벌써|이제)?나왔(?:어요|어|나요)|isour(?:food|order)here|hasour(?:food|order)arrived)[?？!.]*$/i.test(question.replace(/\s+/g,''))) {
+    if (row.facts?.doing==='seated') return english?'Nothing has arrived yet.':'아직 나온 건 없어요.';
+    return row.facts?.doing==='served'?row.current?.[i]??missing:missing;
+  }
   if (/^(?:(?:요즘(?:은)?\s*)?(?:취미(?:가|는)?\s*(?:뭐예요|뭐야|어떻게\s*되세요)|(?:뭘|뭐|무엇을)\s*할\s*때(?:가)?\s*(?:(?:가장|제일)\s*)?(?:즐거워요|좋아요|재밌어요)|쉬는\s*날(?:엔|에는)?\s*뭐\s*(?:하세요|해요))|what (?:do you (?:like to do|do) for fun|are your hobbies|is your hobby|makes you (?:happy|happiest)))[?？!. ]*$/i.test(question))
     return row.hobby?.[i]??missing;
   if (/^(?:(?:지금\s*)?(?:뭐|무엇을)\s*(?:하세요|하고\s*(?:있어|있어요|계세요)|해요|해)|what are you (?:doing|up to)(?: (?:now|right now))?)[?？!. ]*$/i.test(question))
@@ -62,7 +66,7 @@ export function residentReply(row,text,english,missing) {
 
 // Also installed before the first script on the private loopback page.
 // Must remain self-contained for Playwright. Never attach to the public game.
-export function installDetail({budget,origin,early},reply=residentReply) {
+export function installDetail({budget,origin,early,session},reply=residentReply) {
   if (origin && (location.origin!==origin || window!==window.top)) return;
   if (!budget.level) return;
   if (globalThis.__koopDetail && !(early?.desktopPending && globalThis.__koopDetail===early))
@@ -554,11 +558,17 @@ export function installDetail({budget,origin,early},reply=residentReply) {
     const row=minds.get(id);
     const g=globalThis.__game;
     if (id===(g?.residentBody?.person?.uuid??g?.npc?.life?.n?.uuid)) return;
+    // The tray or seats can change between a sample and the question.
+    if (g?.npc?.guestOnly || row?.facts?.doing==='served' || row?.facts?.doing==='seated') {
+      const guest=g?.npc?.guestOnly && g.npc.talkingTo===id && g.npc.guests?.find(a=>a.npc?.uuid===id);
+      if (!guest?.inside || !guest.table || guest.mode!=='sit' || g.npc.canContact?.(id)===false ||
+          row?.facts?.doing!==(guest.table.served?'served':'seated')) return;
+    }
     return reply(row,text,english);
   }
   const layer=early??{};
   delete layer.desktopPending;
-  globalThis.__koopDetail=Object.freeze(Object.assign(layer,{budget,stats,frame,approach,minds,recall,react,alert:risk,calendar:{},
+  globalThis.__koopDetail=Object.freeze(Object.assign(layer,{budget,stats,frame,approach,minds,recall,react,alert:risk,calendar:{},session,
     count:(kind,count)=>kinds.has(kind)?Math.round(count*budget.cars):count}));
 }
 

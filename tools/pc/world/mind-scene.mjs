@@ -38,6 +38,9 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
   // Street activities describe an outing. Only visible actions prove a
   // stop. A meal route, a stop at a door and eating are different facts.
   function doing(a) {
+    // A companion gets this table only while both seats are occupied.
+    // The tray can arrive before payment. Neither proves a finished meal.
+    if (a.inside && a.mode==='sit' && a.table) return a.table.served?'served':'seated';
     if (a.snack>0) return 'snack';
     if (a.sit && a.st?.rest) return 'bench';
     const meal=a._np?.meal;
@@ -128,15 +131,21 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
       }
     } catch { /* Keep the visible action when a transient plan is incomplete. */ }
   }
-  for (const group of [g.npc.active,g.npc.crowd]) for (const a of group??[]) {
+  // The street can keep running behind a restaurant window. In a guest
+  // scene attend only to the current table and never its street double.
+  const inside=g.npc.guestOnly;
+  const groups=inside?[g.npc.guests]:[g.npc.active,g.npc.crowd];
+  for (const group of groups) for (const a of group??[]) {
     const n=a?.npc, id=n?.uuid;
+    if (inside && (id!==g.npc.talkingTo || !a?.inside || a.mode!=='sit' || !a.table ||
+        g.npc.canContact?.(id)===false)) continue;
     if (a?.ab || a?.kdT>0 || !n || typeof id!=='string' || !id.length || id.length>160 ||
         id===me || visible.has(id)) continue;
     const x=a.x-p.x,y=a.y-p.y,z=a.z-p.z,d=x*x+y*y+z*z;
     if (!Number.isFinite(d) || d>160*160) continue;
     const activity=a.activity==='home_rest'?'home':a.activity==='commute_transit'?'transit':
       a.activity==='work_focus'?(school(n)?'school':'work'):'out';
-    const incident=witnessed(a);
+    const incident=!inside && witnessed(a);
     // In a crowd keep the current conversation partner in the sample.
     const priority=id===g.npc.talkingTo?-2:incident?-1:0;
     visible.set(id,{id,d,priority,activity,waiting:!!a.xg,n,incident,a});
@@ -157,6 +166,7 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
     if (incident) row.incident=incident;
     people.push(row);
   }
+  if (inside) return {people,encounters:[],weather,time,scheduled,sleeping};
   // A witness can answer about another person's actions only when both
   // reacted to the same incident at the same time. Check the observer's
   // forward view and deck here. Only two yes/no observations leave the scene.
@@ -253,8 +263,12 @@ export function showMinds(rows,actors) {
   const g=globalThis.__game,me=g?.residentBody?.person?.uuid??g?.npc?.life?.n?.uuid;
   const ids=new Map();
   for (const row of rows) ids.set(row.id,null);
-  for (const list of [g?.npc?.active,g?.npc?.crowd]) for(const a of list??[]) {
+  const inside=g?.npc?.guestOnly;
+  const groups=inside?[g.npc.guests]:[g?.npc?.active,g?.npc?.crowd];
+  for (const list of groups) for(const a of list??[]) {
     const id=a?.npc?.uuid;
+    if (inside && (id!==g.npc.talkingTo || !a?.inside || a.mode!=='sit' || !a.table ||
+        g.npc.canContact?.(id)===false)) continue;
     if (id===me || ids.get(id)!==null || a.ab || a.kdT>0) continue;
     const p=g?.st?.pos;
     if (p && a && !((a.x-p.x)**2+(a.y-p.y)**2+(a.z-p.z)**2<=160*160)) continue;
@@ -263,6 +277,10 @@ export function showMinds(rows,actors) {
   for(const row of rows) {
     const who=ids.get(row.id);
     if (!who) continue;
+    // A delayed worker reply must not follow the pair out of the shop,
+    // cross the window or turn a previous tray into the present one.
+    const table=row.facts?.doing;
+    if (inside ? table!==(who.table.served?'served':'seated') : table==='served'||table==='seated') continue;
     actors?.set(row.id,who);
     const item={...row,thought:english?row.en:row.thought};
     view.set(row.id,item);

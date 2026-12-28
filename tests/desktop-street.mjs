@@ -216,12 +216,8 @@ tick();
 assert.equal(g.desktopView.street.limit,12);
 g.env.quality='low'; g.npc.talkingTo='b'; tick();
 assert.equal(message.people.length,4);
-g.residentBody.person.uuid='b';
-assert.equal(recall('b','What happened?',true),undefined);
 await answer();
-assert.equal(detail.minds.size,0,'discard a late response after switching bodies');
-assert.equal(board.size,1);
-g.residentBody.person.uuid='self'; g.hour=2.1; tick();
+g.hour=2.1; tick(4500);
 await answer();
 assert.equal(recall('b','What happened?',true),undefined,'expire old incidents');
 assert.equal(recall('b','누가 신고했어요?',false),undefined);
@@ -229,6 +225,23 @@ assert.equal(recall('b','누구 만났어요?',false),undefined,'expire old meet
 g.npc.talkingTo='a'; tick(); await answer();
 assert.match(recall('a','What happened?',true),/crash/);
 assert.equal(recall('a','What happened before that?',true),undefined,'the older account expires independently');
+const beforeSwitch = detail.session(g);
+g.npc.talkingTo='b'; tick();
+g.residentBody.person.uuid='b';
+assert.equal(recall('b','What happened?',true),undefined);
+await answer();
+assert.equal(detail.minds.size,0,'discard a late response after switching bodies');
+assert.equal(board.size,1);
+assert.equal(terminated,1);
+assert.equal(detail.session(g),beforeSwitch+1);
+g.residentBody.person.uuid='self';
+g.npc.talkingTo='a'; tick(); await answer();
+assert.equal(recall('a','What happened?',true),undefined,'a new body owns a new memory');
+const sameSpeaker=detail.session(g);
+g.npc.social={journal:{}};
+assert.equal(detail.session(g),sameSpeaker+1,'F8 sees a new book before the next street tick');
+assert.equal(detail.minds.size,0);
+assert.equal(terminated,2);
 tick(4500); bystander.x=600;
 await answer();
 assert.equal(detail.minds.has('a'),false,'travel during a sample');
@@ -268,7 +281,7 @@ assert.notEqual(thread,wedged);
 await answer();
 assert.ok(g.desktopView.street.people>0);
 listeners.get('pagehide')();
-assert.equal(terminated,2);
+assert.equal(terminated,4);
 vm.runInContext('delete globalThis.__koopDetail',context);
 page.document.hidden=false;
 const small=vm.runInContext(streetScript(false,tier),context);
@@ -280,7 +293,7 @@ assert.equal(page.__koopDetail.stats.ticks,0);
 small.update(g); assert.equal(message.people.length,4);
 thread.onerror();
 assert.equal(g.desktopView.street.status,'offline');
-assert.equal(terminated,3);
+assert.equal(terminated,5);
 console.log('[PASS] Installed street worker, bilingual witnesses, native parity, capture pressure, travel and body changes');
 
 // Real Three transforms and the serialized bridge. Releasing a character
@@ -368,6 +381,27 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
   p.onPose=later;extra.release();
   assert.equal(p.onPose,later,'do not replace another owner’s animation');
   assert.deepEqual(actor,before);
+  // The previous four are still visible when the fifth becomes the
+  // conversation partner. Reuse the three continuing bindings.
+  p.onPose=pose;
+  const limited=residentDetail(detail,()=>true,1,footMarks);
+  const byRange=new Map();
+  for (const name of ['first','second','third','fourth','speaker']) {
+    people.set(name,{...p,id:name});
+    byRange.set(name,{...actor,npc:{uuid:name}});
+    detail.minds.set(name,{cue:'walk'});
+  }
+  limited.update(city,byRange);
+  const wrapped=people.get('first').onPose;
+  assert.notEqual(wrapped,pose);
+  assert.equal(people.get('speaker').onPose,pose);
+  limited.update(city,new Map([['speaker',byRange.get('speaker')],...byRange]));
+  assert.equal(limited.info.attached,4);
+  assert.equal(people.get('first').onPose,wrapped);
+  assert.notEqual(people.get('speaker').onPose,pose);
+  assert.equal(people.get('fourth').onPose,pose);
+  limited.release();
+  assert.ok([...people.values()].every(p=>p.onPose===pose));
   detail.minds.clear();
   console.log('[PASS] PC resident joints, face ownership, actual foot locks, weather, age and GPU release');
 }

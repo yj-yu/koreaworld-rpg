@@ -174,6 +174,8 @@ npm run pc:sync -- --force --target web
 
 연속 근무와 순간이동으로 마친 일의 횟수, 매직아일랜드, 에버랜드, 서울랜드, 경주월드의 당일권은 플레이어 기록으로 옮긴다. 공원을 떠나거나 인물을 바꿔도 이용권은 유지한다. 한국 날짜를 원문 그대로 저장하고 만료는 게임에서 판정한다. 이전 버전의 PC 도구는 당일권이 든 새 파일을 거부하므로 양쪽 도구를 먼저 갱신한다.
 
+장소별 방문과 보상, 명소의 표와 도장, 성수동 구두 수선, 해방촌 계단, 볼링 최고점과 응급실 미납금도 플레이어 기록이다. 표와 사용 이력은 한 묶음으로 검증한다. 읽지 못하는 필드가 있으면 저장을 중단하고 이전 판을 보존한다. 알림 설정과 시작 및 서비스 워커 복구 상태는 각 기기에 남긴다. 이 규칙은 직접 지정한 로컬 저장 칸에 적용한다. 설치 앱의 프로필이나 공개 사이트의 저장소를 자동으로 가져오지 않는다.
+
 새 저장 항목은 먼저 웹의 소유자와 쓰는 시점을 확인한다. 몸에 속하면 `public/god/body.js`의 범위와 기존 저장 이력을 함께 검사한다. 플레이어에게 속하면 `tools/pc/world/player-records.mjs`에서 쓰는 필드와 허용 형식을 지정한다. 새 저장 칸, 기존 파일, 서로 다른 두 로컬 주소와 시민 전환을 재생한다. 개인 기기의 저장소 전체를 복사하지 않는다.
 
 `pc:sync`는 로컬 빌드를 갱신한다. 인물을 남기려면 `--slot`으로 저장 칸을 지정한다. 실행 중에는 로컬 게임 한 곳에서만 시간과 결제, 이동을 처리한다. 같은 컴퓨터에서는 두 실행 명령에 같은 이름을 쓴다. 아래에서 한 창을 닫고 저장이 끝난 후 다음 창을 연다. 언리얼은 엔진과 빌드한 프로젝트, 저장소가 필요하다.
@@ -200,6 +202,8 @@ npm run pc:slot:check
 Receipts, monthly totals, K-Pass rides and unclaimed tickets follow the paying citizen. The player carries activation credit, achievements and counts, pay and checkup markers, bike rental, transfer state and unlocked powers. The slot also keeps work dates, safety training, checkup years and unused prescriptions. The four saved outfits retain their order and empty slots, independent of the worn profile. Vehicle counters include fares, rescues, fires and the longest stunt. The same six `ui.lsK` entries used by walking preserve roof heights, titles, jump streaks, tanks, night views and tile roofs. Per-citizen needs and daily introduction markers keep their original game expiration rules. Enacted Seoul and national policies, their public log, scheduled economic changes and shop references follow the player. The existing models compute their effects. Photos, voice settings, questionnaire answers, accounts and connection settings stay out of this selection. If an older PC file already lost a payment flag, its past award cannot be inferred.
 
 Job streaks, counts of jobs finished by teleporting and passes for Magic Island, Everland, Seoul Land and Gyeongju World stay with the player across visits and actor changes. Keep the Korean date as plain text. The game checks expiry. Update both PC tools before transferring a file with passes because older readers reject unfamiliar fields.
+
+Visits and rewards, landmark tickets and stamps, shoe repairs in Seongsu, the Haebangchon stairs, bowling scores and outstanding emergency room fees also follow the player. Validate a ticket and its use together. An unreadable record stops the save and preserves the previous revision. Notification preferences, startup recovery and service worker state stay on each device. This applies to explicitly selected local slots. Neither the installed app's profile nor storage on the public site is imported automatically.
 
 Before adding a record, check who owns it and when the web game writes it. Test body fields in `public/god/body.js` against prior histories. Define allowed player fields and types in `tools/pc/world/player-records.mjs`. Replay a new slot, an older file, two independent local origins and an actor switch. Never import the device's entire storage.
 

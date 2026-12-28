@@ -59,6 +59,8 @@ export function residentVoice() {
     hike:['등산 가는 길이에요.','I’m heading out for a hike.'],
     toward:['가게 앞에 잠깐 들르려고요.','I’m on my way to stop by a shop.'],
     door:['가게 앞에서 잠깐 쉬고 있어요.','I’ve stopped outside the shop for a bit.'],
+    seated:['지금 같이 자리에 앉아 있잖아요.','We’re sitting at the table together.'],
+    served:['우리 주문이 나왔어요. 같이 먹어요.','Our order is here. Let’s dig in.'],
     snack:['간식 좀 먹고 있어요.','I’m having a snack.'],
     bench:['잠깐 앉아서 다리 좀 쉬고 있어요.','I’m sitting down to rest my legs.'],
     phone:['휴대폰 좀 보고 있었어요.','I’m checking my phone.']
@@ -81,6 +83,8 @@ export function residentVoice() {
     run:['아까는 운동하러 나왔어요.','I was out to exercise.'],
     dog:['아까 강아지랑 산책하고 있었어요.','I was walking the dog.'],
     door:['아까 가게 앞에 잠깐 멈췄어요.','I stopped outside a shop earlier.'],
+    seated:['아까는 같이 앉아서 기다리고 있었어요.','We were sitting together at the table.'],
+    served:['아까 같이 앉아 있을 때 주문한 게 나왔어요.','Our order came while we were sitting together.'],
     snack:['아까 간식 좀 먹었어요.','I had a snack earlier.'],
     bench:['아까 잠깐 앉아서 쉬었어요.','I sat down for a short rest earlier.'],
     cross:['아까 길을 건너고 있었어요.','I was crossing the street earlier.'],
@@ -117,6 +121,8 @@ export function residentVoice() {
     food:['따뜻한 걸 먹을까, 가볍게 먹을까?','Something warm or a light bite?'],
     toward:['가게에 뭐가 있는지 한번 볼까','I’ll see what they have in the shop.'],
     door:['들어가기 전에 여기서 잠깐 쉬자','A little pause before I go in.'],
+    seated:['마주 앉으니 얘기하기 좋네','It’s good to sit down together.'],
+    served:['이제 같이 먹을 수 있겠다','Now we can share our meal.'],
     snack:['천천히 먹어야지','I’ll take my time with this snack.'],
     bench:['이렇게 잠깐 앉으니 좀 낫네','It feels good to sit down for a bit.'],
     dog:['오늘은 어디까지 같이 걸을까?','How far shall we walk together today?'],
@@ -193,7 +199,7 @@ export function residentVoice() {
     const incident=account(facts.event), before=incident && account(facts.before);
     const recent=incident && facts.cue==='witness';
     // Keep immediate physical actions ahead of an outing or conversation.
-    const stop=['door','snack','bench','shelter'].includes(facts.doing);
+    const stop=['door','snack','bench','shelter','seated','served'].includes(facts.doing);
     const cue=recent?'witness':facts.waiting===true?'wait':stop?facts.doing:lookup(notes,facts.cue)?facts.cue:
       lookup(notes,facts.doing)?facts.doing:facts.activity;
     const [line,en]=recent?incident.report:notes[cue] || notes.out;

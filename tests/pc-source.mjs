@@ -287,8 +287,12 @@ const npc=discover('public/npc/npc-ui.js',[
 assert.deepEqual([...npc.names].sort(),['seoulsim.nim.key.llm','ui.saved']);
 assert.equal(npc.unresolved,2);
 assert.equal(new Set(slotKeys).size,slotKeys.length);
-for (const key of ['nationsim','univ.passport.v1','seoulworld-rpg.ai-oracle.sec.v1','seoulworld-rpg.online.v1'])
+for (const key of ['nationsim','univ.passport.v1','seoulworld-rpg.ai-oracle.sec.v1','seoulworld-rpg.online.v1',
+  'koop.run.last','koop.sw.off','koop.sw.try','koopMessages'])
   assert.ok(reviewed.includes(key) && !slotKeys.includes(key));
+for (const key of ['koop.sites','seoulworld-rpg.places.v1','seoulworld-rpg.seongsu-shoes.v1','seoulworld-rpg.haebangchon.v1',
+  'seoulworld-rpg.ci.bowl','seoulworld-rpg.er-debt.v1'])
+  assert.ok(slotKeys.includes(key));
 const mock={length:2,key:i=>i?'private-test-key':slotKeys[0],getItem(){assert.fail('Storage contents read');}};
 const preserve=Object.getOwnPropertyDescriptors(globalThis);
 try {

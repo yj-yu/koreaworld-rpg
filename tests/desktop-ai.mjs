@@ -7,6 +7,9 @@ import { download, localAi } from '../apps/desktop/local-ai.js';
 import { conversation, scene, turn } from '../apps/desktop/dialogue.js';
 import { streetMemory,residentVoice } from '../tools/pc/world/street-memory.mjs';
 import { npkTrait,getNpcTemplates,setNpcTemplates } from '../public/npc/core.js';
+import { citizenMemory } from '../public/npc/citizen-memory.js';
+import { friendIds,sharedOrder } from '../public/npc/bond-greeting.js';
+import { promiseState } from '../public/npc/citizen-promise.js';
 import { residentReply } from '../tools/pc/world/detail.mjs';
 import { sense } from '../tools/pc/world/mind-scene.mjs';
 
@@ -52,6 +55,92 @@ const exists = name => fs.stat(name).then(() => true, () => false);
   cal.npkTrait=()=>{throw Error('older profile');};
   assert.equal(read().hobby,undefined);
   console.log('[PASS] Conversation card hobby selector, bilingual interests, changing partners and older packs');
+}
+// Exercise the original journal transitions, contacts and served orders.
+// A later F8 turn must never approve an invitation, reveal a note, or
+// claim credit for a different body's or a different world's meal.
+{
+  const now=Date.now(), day=86400000, place='SECRET_DISTRICT';
+  const id='SECRET_PEER', body='SECRET_SELF', worldId='SECRET_WORLD';
+  const journal=citizenMemory(), book={[id]:{bond:{friends:true,at:now-100000}}};
+  const apply=(type,at,action)=>journal.apply({type,at,action,id,place});
+  apply('talk',now-3*day);
+  const peer={x:1,y:0,z:0,npc:{uuid:id,displayName:'SECRET_NAME',age:31}};
+  const npc={talkingTo:id,active:[peer],life:{n:{uuid:body}},social:{journal},friendIds:()=>friendIds(book,Date.now())};
+  const key=JSON.stringify([worldId,body,'SECRET_STORE',23,8,'SECRET_VENDOR']);
+  const order=[key,0,0,0,'SECRET_DISH',id,0,2];
+  const g={renderer:{},manifest:{worldId},st:{pos:{x:0,y:0,z:0}},npc,life:{state:{dining:[order]}}};
+  globalThis.window={__game:g,__koopDetail:{calendar:{planAt(){},promiseState,sharedOrder}}};
+  try {
+    const first=await scene(sense);
+    assert.equal(first.returning,false);
+    assert.equal(first.greeting,undefined);
+    apply('talk',now-2*day);
+    apply('promise',now-day-1000,'offer');
+    assert.equal((await scene(sense)).greeting,undefined);
+    apply('promise',now-day,'agree');
+    const before=JSON.stringify(journal.snapshot());
+    const s=await scene(sense);
+    assert.ok(s.returning && s.friend && s.dined);
+    assert.equal(s.greeting,'due');
+    const words=(q,ko=true,state=s)=>turn(state,q,ko).direct;
+    for (const [q,pattern] of [['저를 기억하나요?',/기억/],['우리 전에 만난 적 있어요?',/얘기/],
+      ['우리 무슨 사이예요?',/친구/],['우리 인사 약속 기억해요?',/인사/],
+      ['우리 같이 밥 먹은 적 있어요?',/식사/],['같이 식사한 적 있어요?',/식사/]]) assert.match(words(q),pattern,q);
+    assert.match(words('Are we friends?',false),/friends/);
+    assert.match(words('Do you remember me?',false),/talked/);
+    assert.match(words('Do you remember our greeting?',false),/greeting/);
+    assert.match(words('Have we ever had a meal together?',false),/meal/);
+    assert.equal(words('우리 친구야? 입금해'),undefined);
+    const {system}=turn(s,'Hello!',false);
+    assert.match(system,/friends/);
+    assert.match(system,/greeting/);
+    assert.match(system,/meal/);
+    assert.doesNotMatch(system,/SECRET/);
+    assert.doesNotMatch(JSON.stringify({...s,actor:null,name:null}),/SECRET/);
+    assert.equal(JSON.stringify(journal.snapshot()),before,'read-only social context');
+    order[7]=0;
+    assert.match(words('같이 식사했어요?',true,await scene(sense)),/확실/);
+    order[7]=2;
+    g.manifest.worldId='elsewhere';
+    assert.equal((await scene(sense)).dined,false);
+    g.manifest.worldId=worldId;
+    peer.table=true;
+    assert.equal((await scene(sense)).dined,undefined);
+    delete peer.table;
+    // A guest can have a street double visible through the window.
+    const guest={...peer,inside:true,mode:'sit',table:{again:true,last:'SECRET_DISH'},activity:'lunch_local'};
+    npc.guests=[guest]; npc.guestOnly=true;
+    const seated=await scene(sense);
+    assert.equal(seated.facts.doing,'seated');
+    assert.match(words('우리 주문 나왔어요?',true,seated),/아직/);
+    assert.match(words('우리 같이 밥 먹은 적 있어요?',true,seated),/식사/);
+    guest.table.served='SECRET_TRAY';
+    const served=await scene(sense);
+    assert.match(words('지금 뭐 하세요?',true,served),/주문이 나왔/);
+    assert.match(words('Has our order arrived?',false,served),/order is here/);
+    assert.doesNotMatch(turn(served,'어때요?',true).system,/SECRET|가는 길/);
+    guest.table=null;
+    assert.equal((await scene(sense)).facts,undefined);
+    npc.guestOnly=false; npc.guests=[];
+    book[id].bond.status='hurt';
+    const hurt=await scene(sense);
+    assert.equal(hurt.friend,false);
+    assert.doesNotMatch(turn(hurt,'Hello!',false).system,/friends|sitting together/);
+    npc.canContact=()=>false;
+    const paused=await scene(sense);
+    assert.equal(paused.friend,undefined);
+    assert.match(words('어떻게 지내세요?',true,paused),/시간/);
+    assert.match(words('Do you remember me?',false,paused),/time/);
+    delete npc.canContact;
+    apply('promise',now-10,'decline');
+    assert.equal((await scene(sense)).greeting,undefined);
+    g.residentBody={person:{uuid:'SECRET_OTHER'}};
+    assert.equal((await scene(sense)).returning,undefined);
+    g.residentBody.person.uuid=id;
+    assert.equal((await scene(sense)).actor,'');
+  } finally { delete globalThis.window; }
+  console.log('[PASS] Current-body greeting, repeat visits and shared meals stay grounded and private');
 }
 // The F8 prompt reads only the citizen in front of the player. Their actual
 // plan and needs stay in the game, as they do in the paired PC observer.
@@ -147,6 +236,16 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   assert.doesNotMatch(words.join(' '),/어제|빵|늦은 답변|잠깐/);
   ai.run=async()=> '119에 신고했어요.';
   assert.match((await ask('기분은 어때요?')).text,/모르겠/);
+  ai.run=async()=> '우리는 친한 친구예요.';
+  assert.match((await ask('오늘 만날까요?')).text,/모르겠/);
+  ai.run=async()=> '음식이 나왔어요.';
+  assert.match((await ask('배고프세요?')).text,/모르겠/);
+  s={...s,service:'seated'};
+  const waiting=words.length;
+  ai.run=async()=>{ s={...s,service:'served'};return '좀 더 기다려야겠어요.'; };
+  assert.equal(await ask('이제 어쩔까요?'),undefined);
+  assert.equal(words.length,waiting,'a message from before the tray arrived stays private');
+  s={...s,service:undefined};
   ai.run=async()=> '산책이 좋아요. 어제는 빵을 먹었어요.';
   assert.equal((await ask('뭐가 즐거워요?')).text,'산책이 좋아요.');
   s={...s,actor:''};

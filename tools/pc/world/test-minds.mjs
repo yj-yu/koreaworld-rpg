@@ -146,6 +146,31 @@ try {
   assert.doesNotMatch(JSON.stringify(scene),/Sensitive|Name|Private|Another/);
   assert.equal(showMinds([]),0);
   assert.equal(map.get('other').thought,'retained');
+  {
+    const npc=globalThis.__game.npc, guest={...actor,mode:'sit',inside:true,table:{again:false},activity:'lunch_local'};
+    Object.assign(npc,{guestOnly:true,guests:[guest],talkingTo:'test'});
+    const seated=sense(4);
+    assert.equal(seated.people[0].doing,'seated');
+    assert.deepEqual(seated.encounters,[]);
+    const menu=neighbours(mindBudget(mini));
+    const before=await menu.sample(seated);
+    const {recall}=globalThis.__koopDetail;
+    assert.equal(showMinds(before),1);
+    assert.match(recall('test','우리 음식 나왔나요?',false),/아직/);
+    guest.table.served='Private order';
+    assert.equal(recall('test','우리 음식 나왔나요?',false),undefined);
+    assert.equal(showMinds(before),0,'discard a late reply from before service');
+    const served=await menu.sample(sense(4));
+    assert.doesNotMatch(JSON.stringify(served),/Private/);
+    assert.equal(showMinds(served),1);
+    assert.match(recall('test','Is our order here?',true),/order is here/);
+    assert.match(recall('test','아까 뭐 하고 있었어요?',false),/앉아서/);
+    guest.table=null;
+    assert.equal(recall('test','Is our order here?',true),undefined);
+    assert.equal(showMinds(served),0);
+    delete npc.guestOnly;delete npc.guests;delete npc.talkingTo;
+    assert.equal(showMinds(served),0,'the street double is not at the table');
+  }
   const plan=[[0,7,'home_rest','private',0,0,'sleep'],[7,10.2,'commute_transit'],[10.2,16,'work_focus']];
   const person=actor.npc;
   person.plan=plan;

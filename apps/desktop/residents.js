@@ -5,6 +5,7 @@ function residentDetail(layer, allow, tier, makeSteps) {
   const limit = [0,4,8,12][tier];
   const bound = new Map();
   const info = { attached:0, reactions:0, marks:0 };
+  let sample = 0;
   let game, stage, levels, finish, end, steps, rotation, angles, failed = false;
 
   function release() {
@@ -89,19 +90,24 @@ function residentDetail(layer, allow, tier, makeSteps) {
       release();
       attach(g,av);
     }
-    for (const [id,ref] of bound) {
-      const p = levels.people.get(id);
-      if (p === ref.p && ref.a === actors.get(id) && p.onPose === ref.wrap && available(ref.a,p)) continue;
-      if (ref.p.onPose === ref.wrap) ref.p.onPose = ref.pose;
-      bound.delete(id);
-    }
-    // actors retains conversation priority followed by incident and range.
+    // Reuse the existing callbacks in priority order. A full set of
+    // passers-by must not shut out a new conversation or a closer walker.
+    sample++;
+    let picked = 0;
     for (const [id,a] of actors) {
-      if (bound.size >= limit) break;
-      if (bound.has(id)) continue;
+      if (picked === limit) break;
       const p = levels.people.get(id);
       if (typeof p?.onPose !== 'function' || !available(a,p)) continue;
-      const ref = { p, a, pose:p.onPose };
+      const previous = bound.get(id);
+      if (previous) {
+        if (p === previous.p && a === previous.a && p.onPose === previous.wrap) {
+          previous.sample = sample;
+          picked++;
+          continue;
+        }
+        if (previous.p.onPose === previous.wrap) previous.p.onPose = previous.pose;
+      }
+      const ref = { p, a, sample, pose:p.onPose };
       ref.wrap = function(bones, body) {
         const result = ref.pose.call(this,bones,body);
         try { expression(ref,bones); } catch { stop(); }
@@ -109,6 +115,11 @@ function residentDetail(layer, allow, tier, makeSteps) {
       };
       p.onPose = ref.wrap;
       bound.set(id,ref);
+      picked++;
+    }
+    for (const [id,ref] of bound) if (ref.sample !== sample) {
+      if (ref.p.onPose === ref.wrap) ref.p.onPose = ref.pose;
+      bound.delete(id);
     }
     info.attached = bound.size;
   }

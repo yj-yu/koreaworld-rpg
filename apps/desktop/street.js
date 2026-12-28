@@ -75,13 +75,13 @@ function streetScript(enough, hardware = profile()) {
 function desktopStreet(page, install, observe, present, load, budget, source, counts, bridge, patrol, lighting, reply, faces, steps) {
   const early = page.__koopDetail;
   if (page !== page.top || early && !early.desktopPending) return;
-  install({ budget:Object.freeze(budget), early }, reply);
+  install({ budget:Object.freeze(budget), early, session:sessionFor }, reply);
   const layer = page.__koopDetail;
   if (!layer) return;
   const roads = bridge?.(page, patrol);
   const view = { horizon:budget.horizon, session:0, limit:0, samples:0, people:0, status:'idle' };
   let worker, pending, generation = 0, failed = false, calendar = false, recording = false;
-  let next = 0, stable = 0, previous, partner, owner;
+  let next = 0, stable = 0, previous, partner, owner, journal;
   // The scene owns the GPU buffers. No independent animation loop and no
   // effect on call eligibility or driving at any graphics setting.
   const reduced = page.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -161,6 +161,20 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
   }
   function stop(reason) { view.error = reason; failed = true; close(); }
   const body = g => g.residentBody?.person?.uuid ?? g.npc?.life?.n?.uuid;
+  // F8 can be opened between street samples or while the worker is off.
+  // Invalidate both kinds of memory together, even on a journal reload or
+  // a quick switch to a different body talking to the same person.
+  function sessionFor(g) {
+    const npc = g.npc, who = body(g), book = npc?.social?.journal;
+    if (npc !== previous || owner !== who || book !== journal) {
+      if (previous) close();
+      else pause(); // Keep the empty worker prepared during loading.
+      view.session++;
+      previous = npc; owner = who; journal = book;
+      view.memory = partner = undefined;
+    }
+    return view.session;
+  }
   // A single shader upload can hold the renderer after a worker has
   // already answered. Accept that reply only in the same, nearly still
   // scene. The position stays on this side of the worker boundary.
@@ -174,7 +188,7 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     pending = null;
     if (!sent || !data) return stop('reply');
     const age = page.performance.now() - sent.at;
-    if (sent.generation !== generation || !g || g.npc !== sent.npc || body(g) !== sent.owner ||
+    if (sent.generation !== generation || !g || sessionFor(g) !== sent.session ||
         page.document.hidden || g.st?.mode !== sent.mode || g.st?.metro ||
         age > 4500 && !unchanged(g, sent, age)) return pause();
     view.people = present(data.rows,actors);
@@ -202,14 +216,9 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
   }
   function sample(g) {
     if (g.desktopView) g.desktopView.street = view;
+    const session = sessionFor(g);
     if (failed) return;
-    const npc = g.npc, now = page.performance.now(), who = body(g);
-    if (npc !== previous || owner !== who) {
-      if (previous && npc !== previous) close();
-      else pause();
-      view.session++;
-      previous = npc; owner = who;
-    }
+    const npc = g.npc, now = page.performance.now();
     if (!npc?.active || !g.st?.pos || g.st.mode === 'fly' || g.st.metro || page.document.hidden) return pause();
     if (pending) {
       // A stalled compositor can take seconds to deliver even the first
@@ -242,7 +251,7 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     if (!worker) start();
     if (!calendar) { calendar = true; void readCalendar(); }
     const { x, y, z } = g.st.pos;
-    pending = { at:now, generation, npc, owner:who, mode:g.st.mode, frame:g.worldFrames, x, y, z };
+    pending = { at:now, generation, session, mode:g.st.mode, frame:g.worldFrames, x, y, z };
     worker.postMessage(scene);
   }
   page.addEventListener('koop:recording-on', () => { recording = true; stable = 0; lights?.release(); residents?.release(); });

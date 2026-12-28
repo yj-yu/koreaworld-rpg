@@ -100,6 +100,7 @@
 - `sense`는 게임의 시계, `planAt`, `sleepPeriod`, `dailyNeeds`와 실제 동작을 읽는다. 다음 90분 안에 시작하는 첫 구간만 계획으로 표시한다. 식사하러 가는 길, 가게 앞 정지, 간식을 먹는 동작을 따로 구분한다. 본 적 없는 식사, 결제, 새벽의 다음 날 일과를 만들지 않는다.
 - 직전 행동은 연속으로 관찰한 사람마다 하나만, 게임 시간 한 시간 미만 보관한다. 주변 사람의 욕구 단서는 같은 일과와 같은 게임 분 안에서 재사용한다. 대화 상대는 매번 새로 읽는다. 일과표와 주소는 게임 안에 남는다.
 - F8은 같은 `residentReply`로 사실 질문을 먼저 처리한다. 자유 대화에는 설치 파일의 `buildCitizenPrompt`와 확인된 문장, 해당 대화의 최근 두 차례만 쓴다. 모델은 창에서 질문을 보낼 때만 실행한다. 시민, 몸, 문서, 모델이 바뀌면 대화 이력을 비운다. `node tests/desktop-ai.mjs`와 `npm run test:pc-minds`로 확인한다.
+- F8에서 “저 기억하세요?”, “우리 친구예요?”, “인사 약속 기억나요?”, “같이 식사한 적 있어요?”를 확인한다. 현재 몸의 `social.journal`, `friendIds`, `promiseState`, `sharedOrder`를 읽는다. 같은 세계에서 다른 자리에 앉은 친구와 실제로 받은 주문만 회상한다. 약속을 바꾸거나 관계 점수를 올리지 않는다. 명단, 약속 장소, 주문 내용은 게임에 남긴다. 관찰 중 몸이나 기록이 바뀌면 이전 작업의 답도 버린다.
 
 **1.5 교통사고와 출동**
 
@@ -265,6 +266,7 @@ Keep ordinary source checks short. Run the following manually for delayed locati
 - Use the street clock and the game's own `planAt`, `sleepPeriod` and `dailyNeeds`. Only the immediate next interval starting within 90 minutes can be a plan. Distinguish walking to eat, stopping outside a shop and visibly having a snack. Never infer a purchase, completed meal or tomorrow's schedule.
 - Keep one previous observed activity for less than a game hour per continuously observed resident. Reuse ambient needs within the same schedule interval and game minute. Always resample the conversation partner. The calendar and addresses stay in the game.
 - F8 handles exact questions with the same `residentReply` first. For open questions use the installed `buildCitizenPrompt`, confirmed lines and up to two recent exchanges from that conversation. Run the optional model only on an explicit request from the local panel. Clear context on changes of resident, player body, document and model. Test with `node tests/desktop-ai.mjs` and `npm run test:pc-minds`.
+- In F8 ask “Do you remember me?”, “Are we friends?”, “Do you remember our greeting?” and “Have we eaten together?”. Read the current body's `social.journal`, `friendIds`, `promiseState` and `sharedOrder`. A shared meal requires a friend, the same world and a served order with distinct seats. Leave agreements and affinity alone. Keep contacts, meeting places and order details in the game. Discard outstanding work on a body or journal change.
 
 **Road response in 1.5**
 
