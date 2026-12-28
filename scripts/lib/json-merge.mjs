@@ -205,8 +205,51 @@ export function mergeTable(...sides) {
   return conflicts.length ? { conflicts } : { conflicts, data: Buffer.from(out.join('\n')) };
 }
 
+// bake-regional-atlas writes one independent block of metro stations between the journey and bus labels.
+// Keep every other label and the index of bus tiles together. A name can occur at several places.
+const REGIONAL_NAMES = 'public/data/regional-names.json';
+function regionalBlocks(side) {
+  const bytes = typeof side === 'string' ? Buffer.from(side) : side;
+  const { bounds, names, bus } = JSON.parse(bytes);
+  if (!Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isSafeInteger) || bounds[2] <= 0 || bounds[3] <= 0 ||
+      !Array.isArray(bus) || !bus.length || !bus.every(k => typeof k === 'string' && /^(?:0|-?[1-9]\d*)_(?:0|-?[1-9]\d*)$/.test(k)) || !sorted(bus) ||
+      !Array.isArray(names) || names[0]?.[1] !== 'city' || !Buffer.from(text({ bounds, names, bus })).equals(bytes)) return;
+  const order = [['city', 's', 'l', 'a', 'p', 'r'], ['rail'], ['market'], ['metro'], ['bus']];
+  const before = [], metro = [], after = [];
+  let last = -1;
+  for (const row of names) {
+    if (!Array.isArray(row)) return;
+    const [name, kind, x, z, lines] = row, at = order.findIndex(tags => tags.includes(kind));
+    if (at < 0 || at < last || at > last + 1 || typeof name !== 'string' || !name.trim() ||
+        !Number.isFinite(x) || !Number.isFinite(z) || row.length !== (kind === 'metro' ? 5 : 4)) return;
+    if (kind === 'metro') {
+      if (!name.endsWith('역') || !Array.isArray(lines) || !lines.length || !lines.every(i => Number.isSafeInteger(i) && i >= 0) || !sorted(lines)) return;
+      metro.push(row);
+    } else if (kind === 'bus') after.push(row);
+    else {
+      if (!Number.isSafeInteger(x) || !Number.isSafeInteger(z)) return;
+      before.push(row);
+    }
+    last = at;
+  }
+  if (after.length) return { bounds, metro, rest: [before, after, bus] };
+}
+
+function mergeRegionalNames(...sides) {
+  let blocks;
+  try { blocks = sides.map(regionalBlocks); } catch { return { conflicts: ['/names'] }; }
+  if (blocks.some(b => !b)) return { conflicts: ['/names'] };
+  const { bounds } = blocks[0], conflicts = [];
+  if (blocks.some(b => text(b.bounds) !== text(bounds))) return { conflicts: ['/bounds'] };
+  const metro = mergeJson(...blocks.map(b => b.metro), conflicts, '/names/metro');
+  const [before, after, bus] = mergeJson(...blocks.map(b => b.rest), conflicts, '/names');
+  if (conflicts.length) return { conflicts };
+  return { conflicts, data: Buffer.from(text({ bounds, names: before.concat(metro, after), bus })) };
+}
+
 // One shared file from the bytes of its three sides.
 export function mergeShared(file, ...sides) {
+  if (file === REGIONAL_NAMES) return mergeRegionalNames(...sides);
   if (file === TABLE) return mergeTable(...sides);
   if (TERRAIN.test(file)) return mergeTerrain(...sides);
   if (file === PARK_TREES) return mergeParkTrees(...sides);
@@ -218,7 +261,7 @@ export function mergeShared(file, ...sides) {
 // Lists that many PRs add to at once. Both the merge train and scripts/merge-main.mjs settle them with mergeShared.
 const LISTS = ['public/data/landmarks-meta.json', 'public/data/world-static.json', 'public/i18n/en.json', 'public/i18n/keep-ko.json', 'scripts/project-atlas/labels.json',
   'data/asset-watermark-registry.json', 'public/data/landmark-tree-clear.json',
-  SKYLINE, 'public/chunks/manifest.json', 'public/data/arch-map/index.json', 'public/data/twin/validation.json', 'public/data/korea-atlas.json',
+  REGIONAL_NAMES, SKYLINE, 'public/chunks/manifest.json', 'public/data/arch-map/index.json', 'public/data/twin/validation.json', 'public/data/korea-atlas.json',
   'public/data/worker-tables.json', 'data/real-shops.json', 'audit/inventory.json'];
 export const isSharedList = file => LISTS.includes(file) || file === TABLE || file === PARK_TREES || TERRAIN.test(file) || /^scripts\/regional-landmarks\/reusable\/[\w-]+\.json$/.test(file);
 

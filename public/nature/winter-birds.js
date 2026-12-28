@@ -2,7 +2,8 @@
 // At most two draws and 20,000 triangles at any hour: feeding birds and lines are never up together.
 import { SITES, feeding, lines, season, sunHours, teal } from './winter-birds-plan.js';
 import { today } from './farmland.js';
-import { fieldHour, moment } from './tidal-flats.js';
+import { fieldHour } from './tidal-flats.js';
+import { gameDay } from '../lib/game-day.js';
 
 const { hypot, max, min, ceil } = Math;
 
@@ -21,8 +22,7 @@ function load() {
 
 export function createWinterBirds(env, scene) {
   const stats = { site: '', teal: 0, lines: 0, fly: 0, fields: { birds: 0, groups: 0, flying: 0 } };
-  const day = today();
-  const share = season(day);
+  let date, day, share, sun;
   let places, flocks, fields, dead = false;
   let fly = 0, last = 0;
 
@@ -48,7 +48,17 @@ export function createWinterBirds(env, scene) {
     stats,
     tick(px, pz, light, glow) {
       const game = globalThis.__game;
-      if (dead || share < .03 || !game || game.st?.metro) return leave();
+      if (dead || !game || game.st?.metro) return leave();
+      // Use the same Korean date for migration, feeding sites and daylight.
+      // The player may advance the clock, change saves or join online play.
+      const key = gameDay();
+      if (date !== key) {
+        date = key;
+        day = today(Date.parse(date));
+        share = season(day);
+        sun = null;
+      }
+      if (share < .03) return leave();
       places ||= locate();
       let p, best = Infinity;
       for (const q of places) {
@@ -61,12 +71,13 @@ export function createWinterBirds(env, scene) {
       const [{ LINES, createBirdFlocks, drawn }, { createFieldBirds }] = art;
       if (stats.site !== p.site.name) {
         leave();
+        sun = null;
         flocks = createBirdFlocks(env, scene);
         fields = createFieldBirds(env, scene, stats.fields);
       }
       const { site } = p;
       const hour = fieldHour(game) ?? 12;
-      const sun = sunHours(site.field, moment(game));
+      sun ||= sunHours(site.field, Date.parse(date));
       const storm = game.weather?.mode === 'storm';
       const dim = max(.2, 1 - .8 * (glow || 0));
       stats.site = site.name;
@@ -81,14 +92,15 @@ export function createWinterBirds(env, scene) {
       fly += max(-dt / 14, min(dt / 9, goal - fly));
       stats.fly = fly;
       stats.teal = site.teal && plan.here && !storm ? drawn(site.teal, share, env.low) : 0;
-      flocks.teal(stats.teal, level(p.lake, 0), p.field, { fly, gone: plan.gone }, dim);
+      const way = storm ? 0 : lines(hour, sun);
+      const lake = stats.teal || way ? level(p.lake, 0) : null;
+      flocks.teal(stats.teal, lake, p.field, { fly, gone: plan.gone }, dim);
 
       // lines at dusk and dawn, birds on the paddies in between
-      const way = storm ? 0 : lines(hour, sun);
       stats.lines = way ? ceil(LINES * share) : 0;
-      const [a, b] = [level(p.field, 0), level(p.lake, 0)];
+      const field = way ? level(p.field, 0) : null;
       const cranes = site.cranes[0] + site.cranes[1] + site.cranes[2];
-      flocks.lines(stats.lines, way > 0 ? a : b, way > 0 ? b : a, cranes > .4 ? 1.9 : 1.6, dim);
+      flocks.lines(stats.lines, way > 0 ? field : lake, way > 0 ? lake : field, cranes > .4 ? 1.9 : 1.6, dim);
       fields.tick(px, pz, !way && feeding(hour, sun) ? { site, centre: p.centre, day, share } : null, light);
     },
     dispose() {

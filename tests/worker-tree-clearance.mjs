@@ -1,7 +1,7 @@
 // A lower density scatter must not introduce trees which disappear on
 // approach. Replay the same terrain and buildings at both worker distances.
 import assert from 'node:assert/strict';
-import { decodeChunk } from '../src/chunk-format.js';
+import { decodeChunk, decodeTerrainTile } from '../src/chunk-format.js';
 import { localWorker } from '../tools/pc/world/local-worker.mjs';
 import { manifest, openMap } from '../tools/pc/world/terrain.mjs';
 
@@ -56,6 +56,31 @@ try {
     for (const m of far) {
       assert.ok(close.has(m.join(',')), `Mid-only tree in ${x},${z} at ${m[12]},${m[14]}`);
       checked++;
+    }
+  }
+  // Forest edges where the worker's 7 m jitter crosses from a wooded
+  // sample onto cultivated land (ESA WorldCover), in both detail levels.
+  for (const [town, tx, tz] of [
+    ['Pyeongchang', 124, 21], ['Yeongju', 141, 80], ['Hamyang', 66, 225],
+    ['Goesan', 71, 85], ['Yeoju', 56, 34], ['Jeju', -64, 468],
+  ]) {
+    const ground = decodeTerrainTile(await map.ground(tx, tz));
+    assert.ok(ground.cover.includes(11) && ground.cover.includes(1), town);
+    for (const lod of ['near', 'mid']) {
+      const data = await map.cell(tx * 2, tz * 2, lod);
+      const chunk = await build({ type: 'build', id: ++id, ...data, lod }, 'built');
+      map.clearTrees(chunk);
+      const rows = trees(chunk);
+      let forest = 0;
+      for (const m of rows) {
+        const i = Math.round((m[12] - ground.x0) / ground.cell);
+        const j = Math.round((m[14] - ground.z0) / ground.cell);
+        const c = ground.cover[j * ground.n + i];
+        if (c === 1) forest++;
+        assert.ok(![3, 4, 8, 9, 11, 13, 14, 33].includes(c) && !(c >= 16 && c <= 31),
+          `${town} ${lod} tree at ${m[12]},${m[14]} intrudes on cover ${c}`);
+      }
+      assert.ok(forest > 100, `${town} ${lod} retains its woods`);
     }
   }
   console.log('Tree transforms retained on approach', checked);

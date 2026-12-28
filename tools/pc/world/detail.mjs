@@ -347,9 +347,12 @@ export function installDetail({budget,origin}) {
     const q=last.bend===0?posture:tilt<0?Math.min(.49,-tilt/.14):Math.min(.99,.5+tilt/.44);
     return [head+last.yaw*(1-Math.abs(head)/.95),q,smile+last.joy*(1-Math.abs(smile)/.65)];
   }
-  function risk(actor) {
+  function risk(actor,holdingHands=false) {
     const t=history.get(actor);
-    return t?.epoch===epoch && t.id===actor.npc?.uuid && (Math.abs(t.look)>.006 || t.cross>0);
+    // A routine left-right check only needs the head. An oncoming
+    // vehicle still takes priority over every social pose.
+    return t?.epoch===epoch && t.id===actor.npc?.uuid &&
+      (Math.abs(t.look)>.006 || !holdingHands && t.cross>0);
   }
   function react(actor,time,head,posture,smile,viewer,owner) {
     const id=actor.npc?.uuid,row=minds.get(id);

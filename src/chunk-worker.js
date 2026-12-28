@@ -928,7 +928,13 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
         th = 5 * rnd(u, j + 1) + (f1 ? 12 - (u - i) / 40 : 6.5), cr = th * (pine ? .28 : .38);
       if (fl((x - hcx0) / 500) || fl((z - hcz0) / 500) || hitC(I.treeClear, x, z) || SM?.airTree?.(x,z) || onRoad(x, z, cr) ||
           (halo ||= segHits(I.haloRoads || [], 12, [hcx0, hcz0]))(x, z, cr) || hitsBldg(x, z) ||
-          [-4, 0, 4].some(d => ht(x + d, z, 1) == 3 || ht(x, z + d, 1) == 3) || y > 560 && (u + j) % 3) continue;
+          y > 560 && (u + j) % 3) continue;
+      // Jitter can cross the 5 m half-cell. Check the trunk at its rendered
+      // Float32 position, not just the wooded seed. Keep water clearance too.
+      const ground = ht(Math.fround(x), Math.fround(z), 1);
+      if (ground === 3 || ground === 4 || ground === 8 || ground === 9 || ground === 11 || ground === 13 || ground === 14 ||
+          ground >= 16 && ground <= 31 || ground === 33 ||
+          ht(x - 4, z, 1) === 3 || ht(x + 4, z, 1) === 3 || ht(x, z - 4, 1) === 3 || ht(x, z + 4, 1) === 3) continue;
       const rot = rnd(u + 7, j) * 99, c = Mcos(rot) * th, sn = Msin(rot) * th;
       trees[+!pine].push(c, 0, -sn, 0, 0, th, 0, 0, sn, 0, c, 0, x, y, z, 1);
       [x - th, y - 4, z - th, x + th, y + 20, z + th].forEach((v, j) => tb[j] = (j < 3 ? min : max)(tb[j], v));

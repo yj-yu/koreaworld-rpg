@@ -254,13 +254,21 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     previewRow(vw[ai]);
     return e;
   };
-  let regionRequest;
+  let regionRequest, regionTimer, flushRegion, composing;
+  function cancelTyping() {
+    clearTimeout(regionTimer);
+    regionTimer = flushRegion = undefined;
+  }
   function leaveRegion() {
+    cancelTyping();
+    composing = false;
     regionRequest?.abort();
     regionRequest = null;
   }
-  async function region(action, typing = false) {
-    const previous = guide?.retryBase ?? guide;
+  function region(action, typing = false, event) {
+    // A typed query starts a fresh guide. Drop the old directory or
+    // timetable immediately, even if the new request fails.
+    const previous = typing ? undefined : guide?.retryBase ?? guide;
     leaveRegion();
     clearTimeout(nt);
     pendingTrails = null;
@@ -275,11 +283,26 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     }
     const request = regionRequest = new AbortController();
     const query = inp.value.trim();
-    const pending = guide = { rows: [], head: '<nav class=kr><button data-region=close>뒤로</button><b role=status>명소 목록을 불러오는 중입니다.</b></nav>' };
-    draw();
-    try {
-      if (typing && query) await new Promise(resolve => setTimeout(resolve, 240));
+    const reuse = typing && guide?.loading;
+    const pending = guide = reuse ? guide : { loading: true, rows: [], head: '<nav class=kr><button data-region=close>뒤로</button><b role=status>명소 목록을 불러오는 중입니다.</b></nav>' };
+    if (!reuse) draw();
+    // Hangul often generates several input events per syllable. Keep just
+    // one cancellable timer and never fetch an unfinished composition.
+    if (typing && event?.isComposing) {
+      composing = true;
+      return;
+    }
+    const run = () => {
       if (request.signal.aborted) return;
+      cancelTyping();
+      return loadRegion(action, typing, request, query, previous, pending);
+    };
+    if (!typing || !query || event?.inputType === 'insertFromPaste') return run();
+    flushRegion = run;
+    regionTimer = setTimeout(run, 240);
+  }
+  async function loadRegion(action, typing, request, query, previous, pending) {
+    try {
       const mod = await import('./regional/guide.js');
       if (request.signal.aborted) return;
       const result = await mod.regionalGuide(action, {
@@ -324,8 +347,8 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     draw();
     ls.querySelector?.('[aria-pressed=true],[data-tour=open]')?.focus({preventScroll:true});
   }
-  const upd = () => {
-    if (regionRequest) return region('names', true);
+  const upd = event => {
+    if (regionRequest) return region('names', true, event);
     guide=null;
     pendingTrails = null;
     ai = 0; nom = []; clearTimeout(nt);
@@ -416,13 +439,31 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     } else if (e.target === rt || b) set(0);
   };
   inp.oninput = upd;
+  inp.oncompositionend = () => {
+    if (composing) region('names', true);
+  };
   inp.onkeydown = e => {
     if (e.isComposing || e.keyCode === 229) return;
     const k = e.key, n = vw.length, d = (k === 'ArrowDown') - (k === 'ArrowUp');
     if (d || k === 'Enter') e.preventDefault();
+    if (k === 'Enter' && flushRegion) return flushRegion();
     if (d && n) {
-      ai = (ai + d + n) % n; draw();
-      ls.querySelector?.('[data-i].a')?.scrollIntoView({ block: 'nearest' });
+      // Moving the highlight does not change the query. Keep translated
+      // result nodes and the district/category controls in place.
+      const old = ls.querySelector?.('[data-i].a');
+      ai = (ai + d + n) % n;
+      let next = ls.querySelector?.('[data-i="' + ai + '"]');
+      if (next?.classList && old?.classList) {
+        if (old !== next) {
+          old.classList.remove('a');
+          next.classList.add('a');
+        }
+        previewRow(vw[ai]);
+      } else {
+        draw();
+        next = ls.querySelector?.('[data-i].a');
+      }
+      next?.scrollIntoView({ block: 'nearest' });
     } else if (k === 'Enter' && (guide || inp.value.trim()) && vw[ai]) choose(vw[ai]);
   };
   const suggest = async q => {

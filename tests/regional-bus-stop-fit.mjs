@@ -71,6 +71,17 @@ const { placeStop } = (await import('../public/props/rural-stops.js')).make({ TH
   assert.ok(r.placed.length === 1 && Ma(r.placed[0].x) >= 5.15, 'slides off a crossing lane');
   r = fitFixedStops([st], { cx: 0, cz: 0, R: 100, roads: [{ c: 3, w: 6, pts: [[0, -20], [0, 20]] }] });
   assert.ok(r.placed.length === 0 && r.compact.length === 1, 'wide crossing road: compact');
+  // Only the last slide fits. The canopy stays in the first cell but the
+  // sign reaches a road indexed exclusively in its neighbour, in both axes.
+  for (const [tx, tz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const f = { x: 6.4 * tx, z: 6.4 * tz, tx, tz };
+    const options = { cx: 0, cz: 0, R: 7, isBlocked: (x, z) => x * tx + z * tz < 8 };
+    assert.equal(fitFixedStops([f], options).placed.length, 1);
+    const pts = [-5, 5].map(v => [17.36 * tx - v * tz, 17.36 * tz + v * tx]);
+    const blocked = fitFixedStops([f], { ...options, roads: [{ c: 5, w: .6, pts }] });
+    assert.equal(blocked.placed.length, 0, 'check the sign beyond the stop radius and cell');
+    assert.equal(blocked.compact.length, 1);
+  }
   assert.deepEqual(FIX_SLIDE.map(Math.abs).sort((a, b) => a - b).at(-1), 6);
 }
 // 2

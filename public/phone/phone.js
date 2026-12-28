@@ -100,6 +100,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const payDate = (at = Date.now()) => new Date(at + 9 * 36e5).toISOString().slice(0, 10);
   addEventListener('koop:body', event => {
     ++owner;
+    // The travel journal belongs to the player, but a ride in progress
+    // cannot move the newly selected citizen or retain the old traffic graph.
+    dropTransit();
     // 다음 확인 전에 몸을 다시 바꿔도 정산이 끝난 시각 이후의 자정만 센다.
     const { id, at } = event.detail || {};
     lastPay = id && id !== 'me' ? { u: id, day: payDate(at) } : null;
@@ -116,7 +119,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (hadCall) endCall();
     // Even a closed phone keeps its DOM. Replace the previous person's
     // messages and draft even when the text field still has focus.
-    regional?.reset();
+    journeyApp?.reset();
     if (cur === 'msg' || cur === 'regional' || hadCall) render();
     else refresh();
   });
@@ -723,18 +726,67 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     return card('🛣️ ' + T.restNear, row('🅿️', T.restArea, `<span>${dir(b)}${T.dirSfx}</span>`, dist(dd(b)), () => G.map.preview({ label: T.restArea, x: b.x, z: b.z, detail: T.restDetail }, close)) + (dm >= 30 ? note((dm >= 120 ? '😴 ' : '') + f('driveFor', { h: Math.floor(dm / 60), m: dm % 60 })) : ''));
   };
   // Keep route tables and the journal out of the phone preload.
-  let regional, detachRegional;
+  let journeyApp, detachRegional;
   async function openRegional(panel) {
     const current = () => open && cur === 'regional' && !call && view.contains(panel);
     try {
       const module = await import('../journey/regional/app.js');
       if (!current()) return;
-      regional ||= module.createRegional({ G, toast, safeTeleport, setNav, close });
-      detachRegional = regional.open(panel);
+      journeyApp ||= module.createRegional({ G, toast, safeTeleport, setNav, close });
+      detachRegional = journeyApp.open(panel);
     } catch {
       if (!current()) return;
       const retry = mkEl('button', { textContent: '다시 시도', onclick: render });
       panel.replaceChildren(retry);
+    }
+  }
+  // Do not fetch route packs, workers or the planner when the phone opens.
+  let regional = null, regionalOpen = false, transitLoad = null;
+  function dropTransit() {
+    transitLoad = null;
+    regional?.dispose();
+    regional = null;
+    regionalOpen = false;
+  }
+  function drawTransit() {
+    if (!open || cur !== 'bus' || call) return;
+    refresh(true);
+    const area = view.querySelector('.ph-c');
+    if (area) area.scrollTop = 0;
+  }
+  function leaveTransit() {
+    if (transitLoad) dropTransit();
+    else regional?.suspend();
+  }
+  async function transitData(path, signal) {
+    const response = await fetch(U(path), { signal });
+    if (!response.ok) throw Error('Transit data unavailable');
+    return response.json();
+  }
+  async function openTransit() {
+    if (transitLoad) return;
+    regionalOpen = true;
+    if (regional) return drawTransit();
+    const token = transitLoad = {};
+    drawTransit();
+    try {
+      const { createRegional } = await import('./transit/controller.js');
+      if (token !== transitLoad) return;
+      regional = createRegional({
+        G, P, toXZ, safeTeleport, toast, sv, save, btn, row, note, card, m, arr, esc, nm, match, dist, dir, close,
+        busy: () => !!trip || !!sv.bike || !!st.metro || !!st.airRide, redraw: drawTransit,
+        guide: s => { setNav(s); close(); }, taxi: () => go('taxi'),
+        classic: () => { dropTransit(); drawTransit(); },
+        release: dropTransit, json: transitData
+      });
+      await regional.reload();
+    } catch {
+      if (token !== transitLoad) return;
+      dropTransit();
+      toast(T.noData);
+      drawTransit();
+    } finally {
+      if (token === transitLoad) transitLoad = null;
     }
   }
   const APPS = {
@@ -796,8 +848,13 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       }).join('');
     }],
     bus: [() => {
-      const RB = rBus(); if (RB === undefined) return wait;
-      const OB = RB ? null : osmStops(); if (OB === undefined) return wait; if (!RB && !OB) return card('🚌', m(T.noData));
+      if (regionalOpen) return regional?.render() ?? wait;
+      const link = btn('지역 버스와 환승', openTransit);
+      const lat = O.lat - P.z / O.kz, lon = O.lon + P.x / O.kx;
+      const seoul = lat > 37.4 && lat < 37.73 && lon > 126.73 && lon < 127.22;
+      const RB = seoul ? rBus() : null; if (RB === undefined) return link + wait;
+      const OB = !seoul || RB ? null : osmStops(); if (OB === undefined) return link + wait;
+      if (seoul && !RB && !OB) return link + card('🚌', m(T.noData));
       const lv = G.traffic.nearestBus?.(P, 700), now = TC ? TC.seoulMin() : 0, h = F(now / 60), seen = new Set();
       const live = lv ? card(`<img class=job-car alt="" src="${U('ui/vehicles/shuttle.webp')}">` + (String(lv.showNo ?? lv.lineNo ?? '').trim() ? f('liveBus', { n: esc(lv.showNo ?? lv.lineNo) }) : f('liveBusAny')) /* 25차 비평: 번호 없는 버스가 'Bus (운행 중인 번 버스)' */, m(`${esc(lv.showName ?? lv.lineName)}, ${dist(lv.dist)}`) +
         (lv.wave ? btn(T.busWave, shut(lv.wave)) : btn(T.busRide, shut(() => G.traffic.toggleBusRide()), '', lv.dist >= 16)) +
@@ -821,7 +878,10 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         body = stops.map(([d, s]) => stopCard(d, s, s.rs.length ? `<div class=arr><span>${s.rs.slice().sort(numSort).slice(0, 12).map(no => badge(no, osmColor(no))).join(' ')}</span></div>` : m(T.noLines))).join('');
       }
       const busBase = curReg()?.transit?.bus ?? FA.bus;
-      return live + (body || card(T.noStop, '')) + note(RB ? f('busNoteReal', { f: won(busBase), ym: ymTxt(RB.ym) }) : f('busNoteOsm', { f: won(busBase) }));
+      if (!seoul) return live + card('운행 지역 선택',
+        note('출발 지역을 고르세요. 연결된 지역까지 환승 경로를 찾을 수 있습니다.') + link)
+        + note('시간표가 없는 노선은 운행 시간과 배차를 추정합니다.');
+      return link + live + (body || card(T.noStop, '')) + note(RB ? f('busNoteReal', { f: won(busBase), ym: ymTxt(RB.ym) }) : f('busNoteOsm', { f: won(busBase) }));
     }],
     bike: [() => {
       const D2 = tp(); if (D2 === undefined) return wait; if (!D2) return card(T.bike, m(T.noData));
@@ -1166,6 +1226,10 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const pickFolder = index => { folder = index; view.scrollTop = 0; render(); view.querySelector('.ph-g')?.scrollTo(0, 0); };
   const back = () => {
     if (cur === 'msg' && chatU) { chatU = null; render(); }
+    else if (cur === 'bus' && regionalOpen) {
+      if (transitLoad) { dropTransit(); drawTransit(); }
+      else regional.back();
+    }
     else if (cur === 'food' && pick) { pick = null; mealIndex = 0; render(); }
     else if (cur === 'taxi' && destination) { destination = null; render(); }
     else if (cur === 'sub' && subTarget) { subTarget = null; render(); }
@@ -1283,6 +1347,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       };
       up(); inp.oninput = () => { q = inp.value; up(); };
     }
+    if (cur === 'bus' && regionalOpen) regional?.bind(view);
     if (cur === 'music') music?.bind();
     else {
       const vr = view.querySelector('#ph-vol');
@@ -1314,6 +1379,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       return no ? toast('지금은 슈트를 입을 수 없어요', true) : dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', key: 'g', bubbles: true }));
     }
     if (id !== cur) {
+      if (cur === 'bus') leaveTransit();
       chatU = subTarget = destination = pick = null;
       mealIndex = 0;
     }
@@ -1356,6 +1422,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       if (transitions.length) Promise.allSettled(transitions.map(a => a.finished)).then(() => {
         if (id === stowId) root.classList.remove('stowing');
       });
+      if (cur === 'bus') leaveTransit();
       if (call) hang(call.s === 'ring');
       if (view.contains(D.activeElement)) D.activeElement.blur();
       camFx();
@@ -1591,7 +1658,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     tm.textContent = kst(); if (open) placeLine();
     const clock = open && !cur && view.querySelector('.ph-local strong');
     if (clock) clock.textContent = tm.textContent;
-    if (open && (/sub|bus|bike|taxi|food/.test(cur) || ext[cur]?.live)) refresh();
+    if (open && !(cur === 'bus' && regionalOpen) && (/sub|bus|bike|taxi|food/.test(cur) || ext[cur]?.live)) refresh();
     // 17차 비평: 홈의 '지금 목표' 카드가 열 때의 목표(카페)에 머물러 HUD(말 걸 사람)와 달랐다. 목표가 바뀌면 다시 그린다
     { const lp = lifePin(), pk = lp ? lp.label + (lp.talk ? '@t' : '') : ''; if (pk !== pinK) { pinK = pk; if (open && !cur && !call) refresh(); } }
     if (call) { if (call.s === 'ring' && Date.now() - call.at > 2e4) hang(1); else if (open && call.s === 'on') view.querySelector('.call > small').textContent = duration(call); }

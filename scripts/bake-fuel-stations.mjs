@@ -9,6 +9,7 @@
 //   차: 해시로 0대 30 %, 1대 45 %, 2대 25 %, 주유기 섬 양옆 4자리 중 고른 자리, 우측 통행 진행 방향(앞마당 쪽 법선이 차 오른쪽, V13 택시 규칙).
 // 출력: public/data/fuel-stations.bin (형식은 아래 쓰기 부분), 런타임 public/traffic-ext/fuel-stations.js
 // 사용: node scripts/bake-fuel-stations.mjs [--check]
+import { outsidePad } from './lib/fuel-pad-bounds.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -55,8 +56,22 @@ const blocked = (cx, cz, ux, uz, hl, hd) => {
   if (P.some(([x, z]) => seoulChunk(Math.floor(x / 500), Math.floor(z / 500)))) return true;
   // 철도(지상,고가,건널목, public/korea/rw_*.json): 앞마당 + 1 m 테두리 점이 선로 가운데선 2.5 m 안이면 막힘(bake-regional-osm-fuel.mjs와 같은 규칙)
   if (nearRail(P, 2.5)) return true;
-  if (near(cx, cz, c => c.b.some(B => { for (let i = 0; i < B.length; i += 2) if (inPad(B[i], B[i + 1], cx, cz, ux, uz, hl, hd)) return true; return P.some(([x, z]) => inPoly(x, z, B)); }) ||
-    c.r.some(([hw, R, rc]) => { if (rc > 6) return false; for (let i = 0; i + 3 < R.length; i += 2) if (P.some(([x, z]) => segD(x, z, R[i], R[i + 1], R[i + 2], R[i + 3]) < hw + 1)) return true; return false; }))) return true;
+  // Include the 1 m border even on a diagonal. The road clearance
+  // below also includes its half-width and the existing 1 m setback.
+  const extent = Math.hypot(hl + 1, hd + 1) + 1e-6;
+  if (near(cx, cz, c => c.b.some(B => {
+    if (outsidePad(B, cx, cz, extent)) return false;
+    for (let i = 0; i < B.length; i += 2) {
+      if (inPad(B[i], B[i + 1], cx, cz, ux, uz, hl, hd)) return true;
+    }
+    return P.some(([x, z]) => inPoly(x, z, B));
+  }) || c.r.some(([hw, R, rc]) => {
+    if (rc > 6 || outsidePad(R, cx, cz, extent + hw + 1)) return false;
+    for (let i = 0; i + 3 < R.length; i += 2) {
+      if (P.some(([x, z]) => segD(x, z, R[i], R[i + 1], R[i + 2], R[i + 3]) < hw + 1)) return true;
+    }
+    return false;
+  }))) return true;
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const Q = parkedAt.get((Math.floor(cx / 50) + a) + ',' + (Math.floor(cz / 50) + b)); if (Q) for (let i = 0; i < Q.length; i += 2) if (inPad(Q[i], Q[i + 1], cx, cz, ux, uz, hl, hd)) return true; }
   return false;
 };

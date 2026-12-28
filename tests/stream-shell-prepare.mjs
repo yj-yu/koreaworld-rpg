@@ -1,4 +1,7 @@
 import { createTilePresentation, attachTrees, detachTrees, isTilePresented } from '../src/tile-presentation.js';
+import * as THREE from 'three';
+import { createStillShadow } from '../public/app-ext/still-shadow.js';
+import { createZeroHitch } from '../src/zero-hitch.js';
 import assert from 'node:assert/strict';
 import { Group, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene } from 'three';
 import { treeInstances, treePacker } from '../src/tree-shadows.js';
@@ -485,6 +488,115 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
   assert.ok(draw().every(n => n === 0));
   assert.equal(bytes, 0);
   console.log('[PASS] Shell GL cap, close pavement first, atomic generation swaps, terrain, cancellation and recycling');
+
+  // Several walls share one draw. The map can be older than the contents
+  // of that draw, even if the geometry, index buffer and camera never moved.
+  root.name = 'chunk-streamer';
+  scene.add(root);
+  const sun = new THREE.DirectionalLight();
+  sun.castShadow = true;
+  sun.position.set(0, 0, 20);
+  let saved = [], active = [], time = 10000;
+  const key = h => h.page.m.id + '/' + h.is * 4;
+  function pass(light, list) {
+    const s = light.shadow;
+    light.updateMatrixWorld();
+    light.target.updateMatrixWorld();
+    s.updateMatrices(light);
+    s.getViewport(0);
+    for (const m of root.children) if (m.castShadow && m.layers.test(s.camera.layers)) {
+      m.onBeforeShadow(r, scene, camera, s.camera);
+      for (let i = 0; i < m._multiDrawCount; i++) list.push(m.id + '/' + m._multiDrawStarts[i]);
+    }
+    s.needsUpdate = false;
+  }
+  const kept = createStillShadow({ THREE, scene, sun, renderer: {
+    domElement: {}, getContext: () => ({ bindFramebuffer() {}, blitFramebuffer() { active.push(...saved); } }),
+    properties: { get: () => ({}) }, state: { buffers: { depth: { getReversed: () => false } } },
+    initRenderTarget() {}, shadowMap: { enabled: true, render: ([light]) => pass(light, saved = []) },
+  } });
+  function check(want, dt = 16) {
+    const now = performance.now;
+    try {
+      time += dt;
+      performance.now = () => time;
+      kept.update(1, time);
+      // A late upload can finish here, after the shadow update.
+      scene.onBeforeRender(r, scene, camera);
+      r.info.render.frame++;
+      pass(sun, active = []);
+      assert.deepEqual(active.sort(), want.map(key).sort(), 'each current wall casts once');
+    } finally { performance.now = now; }
+  }
+  const aw = add('wall', 3, 3), a = stage(0, [aw]);
+  for (let i = 0; i < 4; i++) check([aw]);
+  assert.equal(kept.count, 1);
+  const bw = add('wall', 3, 3), b = stage(1, [bw]);
+  check([aw, bw]); check([aw, bw], 200);
+  visual.evict(a);
+  check([bw]); check([bw], 200);
+  const cw = add('wall', 3, 3), c = stage(1, [cw], b);
+  assert.equal(cw.is, aw.is);
+  check([cw]); check([cw], 200);
+  const held = kept.count;
+  const dw = add('wall', 3, 3);
+  dw.x = 1800;
+  const d = stage(4, [dw]);
+  check([cw], 600);
+  visual.evict(d);
+  // A large sphere can touch the map while the tile box misses it.
+  const wide = add('wall', 3, 3);
+  wide.x = 14; wide.rad = 14;
+  wide.box = [9, -8, -8, 19, 8, 8];
+  const outside = stage(3, [wide]);
+  check([cw], 300);
+  visual.evict(outside);
+  for (let i = 0; i < 32; i++) check([cw]);
+  assert.equal(kept.count, held, 'distant changes leave the near map alone');
+  // A sliced tile can be uploaded while the streamer still hides it.
+  const ew = add('wall', 3, 3);
+  ew.vis.visible = false;
+  check([cw], 200);
+  assert.equal(ew.q, null);
+  ew.vis.visible = true;
+  const e = stage(3, [ew]);
+  check([cw, ew]);
+  assert.equal(kept.count, held + 1);
+  // Streamer packs det in wall. Fast flight hides it without replacing the tile.
+  const fw = add('wall', 3, 3), f = stage(0, [fw]);
+  f.group.userData.det = fw.vis;
+  const tiles = new Map([[0, f]]);
+  const zh = createZeroHitch({ scene, camera, renderer: {
+    properties: { get: () => ({ currentProgram: null }) }, extensions: { has: () => true }, compile: () => [], shadowMap: { enabled: true },
+  } });
+  check([cw, ew, fw]); check([cw, ew, fw], 200);
+  zh.cullChunkDetails(tiles, camera, 520, true);
+  check([cw, ew]); check([cw, ew], 200);
+  zh.cullChunkDetails(tiles, camera, 520, false);
+  check([cw, ew, fw]);
+  const updates = kept.count;
+  for (let i = 0; i < 16; i++) {
+    zh.cullChunkDetails(tiles, camera, 520, false);
+    check([cw, ew, fw]);
+  }
+  assert.equal(kept.count, updates + 1);
+  const orbit = camera.clone();
+  for (const x of [679, 681]) {
+    for (let i = 0; i < 360; i++) {
+      const a = i * Math.PI / 180;
+      orbit.position.set(x + 7.25 * Math.cos(a), 27, 100 + 7.25 * Math.sin(a));
+      zh.cullChunkDetails(tiles, orbit, 520, false, x, 100);
+      assert.equal(fw.vis.visible, x === 679, 'turning alone does not switch a tile');
+    }
+    check(x === 679 ? [cw, ew, fw] : [cw, ew]);
+  }
+  zh.dispose();
+  visual.evict(f);
+  assert.equal(fw.vis.userData.shellShade, undefined);
+  visual.evict(e);
+  visual.evict(c);
+  check([], 200);
+  console.log('[PASS] Shell shadows follow late uploads, replacement, eviction and slot reuse');
 }
 
 // Shop categories can arrive before the first draw, part way through the

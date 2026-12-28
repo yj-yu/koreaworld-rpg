@@ -105,6 +105,22 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     indexBuffers.push(b);
     retained += b.byteLength;
   };
+  // One depth map can outlive several occupants of a buffer slot.
+  // Check the light's box only when a casting range enters or leaves.
+  function change(r, gone) {
+    const held = r.page.held;
+    if (!held || !r.ok || !r.cast) return;
+    if (gone ? r.saved === held.frame : insideLight(r, held.planes)) held.change(r.page.m, gone);
+  }
+  // The GPU may finish a wall before the streamer commits its tile.
+  // Notice it once on reveal, including details sharing the wall page.
+  function shown(ranges, detail) {
+    for (const r of ranges) if (r.cast) {
+      if (r.vis === detail) detail.userData.shellShade = () => change(r, !detail.visible);
+      if (r.vis.visible) change(r, false);
+    }
+  }
+
   // Upload in tile order, not material order. Otherwise every distant wall
   // could go up before the pavement under the camera. Build the draw lists
   // only after the GL writes, so shadows and the main pass see the same city.
@@ -216,16 +232,19 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
   function casts(r, P) {
     if (r.revision === revision) return r.inside;
     r.revision = revision;
+    return r.inside = insideLight(r, P);
+  }
+  function insideLight(r, P) {
     const b = r.box;
     if (b) for (const plane of P) {
       const {x,y,z} = plane.normal;
-      if (x*b[x<0?0:3]+y*b[y<0?1:4]+z*b[z<0?2:5]+plane.constant < -.01) return r.inside = false;
+      if (x*b[x<0?0:3]+y*b[y<0?1:4]+z*b[z<0?2:5]+plane.constant < -.01) return false;
     }
-    return r.inside = inSphere(P, r.x, r.y, r.z, r.rad);
+    return inSphere(P, r.x, r.y, r.z, r.rad);
   }
   const list = (page, cam, shadow) => {
     const m = page.m, S = m._multiDrawStarts, C = m._multiDrawCounts;
-    let k = 0, P;
+    let k = 0, P, write, copied;
     if (shadow) {
       pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       if (!revision || !lightMatrix.equals(pm)) {
@@ -233,10 +252,16 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
         revision++;
       }
       P = lightFrustum.planes;
+      write = cam.userData?.keptShell;
+      if (write) page.held = write;
+      copied = cam.userData?.shellCopy;
     } else P = planes(cam, I4);
     for (const r of page.ranges) {
-      if (!r.ok || !r.vis.visible || (shadow && !r.cast)) continue;
+      // When a page grows between copies, draw only ranges that were
+      // missing from the restored depth. The far sun still sees all of them.
+      if (!r.ok || !r.vis.visible || shadow && (!r.cast || copied && r.saved === copied)) continue;
       if (shadow ? !casts(r, P) : !inSphere(P, r.x, r.y, r.z, r.rad)) continue;
+      if (write) r.saved = write.frame;
       const hide = horizon && !shadow && cam.userData?.main;
       const F = r.runs;
       if (!F || k > MAXD - F.length / 8) { S[k] = r.is * 4; C[k++] = r.ni; }
@@ -308,6 +333,8 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     if (cutting?.r === r) cutting = null;
     settle(r);
     if (r.page.ranges.delete(r)) {
+      if (r.ok && r.vis.visible) change(r, true);
+      if (r.vis.userData?.shellShade) delete r.vis.userData.shellShade;
       if (pending.delete(r)) {
         const index = r.q[r.q.length - 1];
         if (index[3]) recycle(index[2]);
@@ -479,5 +506,5 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     upload(renderer, camera);
     return upB > 0;
   }
-  return { ready: 1, prime, advance, prepare, stage, free, recolor, sweep, pools, get pending() { return pending.size; } };
+  return { ready: 1, prime, advance, prepare, stage, shown, free, recolor, sweep, pools, get pending() { return pending.size; } };
 }

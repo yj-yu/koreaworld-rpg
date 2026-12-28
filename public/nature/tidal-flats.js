@@ -34,14 +34,19 @@ export function flatAt(lat, lon, range) {
   let all = 0;
   let w0 = 0;
   let m0 = 0;
-  for (const [, a, o, km, w, m] of FLATS) {
-    const d = hypot((lat - a) * 111, (lon - o) * 88.8) / km;
+  // The 32 x 32 placement grid only touches a few of these regions.
+  for (const region of FLATS) {
+    const km = region[3], north = (lat - region[1]) * 111;
+    if (Math.abs(north) > 1.5 * km) continue;
+    const east = (lon - region[2]) * 88.8;
+    if (Math.abs(east) > 1.5 * km) continue;
+    const d = hypot(north, east) / km;
     if (d > 1.5) continue;
     const k = 1 - step(.8, 1.5, d);
     const near = k / (d * d + .05);
     all = max(all, k);
-    w0 += near * w;
-    m0 += near * m;
+    w0 += near * region[4];
+    m0 += near * region[5];
     mud += near;
   }
   const sum = mud - .6;
@@ -83,24 +88,22 @@ export function* paint(data, { N, X, Z, near, sand, place }) {
   const open = widest(reachOf, B, 7);
   yield;
   for (let k = 0; k < B * B; k++) wide[k] = min(wide[k], open[k] * .72);
-  const at = (a, i, j) => {
-    const u = max(0, min(B - 1.001, i / 8 - .5));
-    const v = max(0, min(B - 1.001, j / 8 - .5));
-    const p = floor(v) * B + floor(u);
-    const s = u - floor(u);
-    const t = v - floor(v);
-    return (a[p] * (1 - s) + a[p + 1] * s) * (1 - t) + (a[p + B] * (1 - s) + a[p + B + 1] * s) * t;
-  };
+  const at = (a, p, s, t) => (a[p] * (1 - s) + a[p + 1] * s) * (1 - t)
+                          + (a[p + B] * (1 - s) + a[p + B + 1] * s) * t;
   for (let j = 0; j < S; j++) {
+    const z = Z + j * CELL;
+    const v = max(0, min(B - 1.001, j / 8 - .5));
+    const row = floor(v) * B, t = v - floor(v);
     for (let i = 0; i < S; i++) {
       const o = ((N + j) * N + S + i) * 4;
       const x = X + i * CELL;
-      const z = Z + j * CELL;
+      const u = max(0, min(B - 1.001, i / 8 - .5));
+      const p = row + floor(u), s = u - floor(u);
       const grains = sand(x, z);
       // bare soil at the shore reads as a beach. On the great mud flats the mud begins right below it
-      const region = at(mud, i, j);
+      const region = at(mud, p, s, t);
       const soft = region * (1 - .6 * grains * (1 - step(.7, .95, region)));
-      const w = at(wide, i, j) * (.45 + .55 * step(.1, .5, soft));
+      const w = at(wide, p, s, t) * (.45 + .55 * step(.1, .5, soft));
       const d = near(x, z);
       const flat = step(20, 60, w);
       data[o] = w > 1 ? round(max(0, min(1, d / w)) * 255) : 255;
@@ -114,7 +117,12 @@ export function* paint(data, { N, X, Z, near, sand, place }) {
 /** 1 at the berth of a passenger harbour, dredged for its ships, to 0 at 900 m */
 export function harbour(x, z) {
   let k = 0;
-  for (const id in PORTS) k = max(k, 1 - step(350, 900, hypot(PORTS[id].at[0] - x, PORTS[id].at[1] - z)));
+  for (const id in PORTS) {
+    const at = PORTS[id].at, dx = at[0] - x;
+    if (Math.abs(dx) >= 900) continue;
+    const dz = at[1] - z;
+    if (Math.abs(dz) < 900) k = max(k, 1 - step(350, 900, hypot(dx, dz)));
+  }
   return k;
 }
 

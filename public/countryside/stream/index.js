@@ -16,7 +16,7 @@ import { cycle } from './cycle.js';
 import { gauge } from './gauge.js';
 import { golf } from './golf.js';
 import { pebbles } from './pebbles.js';
-import { CELL, clearOf, pick } from './plan.js';
+import { CELL, bankReadiness, clearOf, pick } from './plan.js';
 import { reeds } from './reeds.js';
 import { steps } from './steps.js';
 import { stones } from './stones.js';
@@ -41,8 +41,12 @@ const STATE = {
 };
 
 export function createStream() {
-  const grid = createGrid({ cell: CELL, pick });
+  const terrain = bankReadiness();
+  const grid = createGrid({ cell: CELL, pick, ready: terrain.ready });
   return function sites(data, x, z, r, env) {
+    // A pending county table would otherwise cache every shore as empty.
+    if (env.countyReady === false) return [];
+    terrain.begin();
     const time = timeOf(env);
     const out = [];
     for (const place of clearOf(grid.near(x, z, r + OVERLAP, env))) {

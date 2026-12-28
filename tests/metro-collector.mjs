@@ -23,7 +23,11 @@ for (const [name, ckey, li, ent] of METRO_DATA.stations) {
   const si = RM.s.findIndex(s => s[0] === name && s[4] === ckey);
   assert.ok(si >= 0, name);
   assert.deepEqual(ent, RM.e.filter(e => e[0] === si).flatMap(e => [e[1], e[2]]), name + ' entrances as baked by bake-regional-subway');
-  for (const k of li) { const l = RR.lines.find(x => x.id === METRO_DATA.lines[k][0]); assert.ok(l.stations.some(i => norm(RR.stations[i].name) === norm(name)), `${name} on ${l.id}`); }
+  for (const k of li) {
+    const l = RR.lines.find(x => x.id === METRO_DATA.lines[k][0]);
+    const old = l.id === 'daegu-2' && ({ '청라언덕': '신남', '수성알파시티': '대공원' })[name];
+    assert.ok(l.stations.some(i => norm(RR.stations[i].name) === norm(old || name)), `${name} on ${l.id}`);
+  }
 }
 const st = n => METRO_DATA.stations.find(s => s[0] === n);
 assert.deepEqual(st('서면')[2].map(k => METRO_DATA.lines[k][2]), ['부산 1호선', '부산 2호선'], 'interchange');

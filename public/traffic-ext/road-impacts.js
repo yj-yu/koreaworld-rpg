@@ -7,9 +7,16 @@ const address = (x,z) => round(x*4) + ',' + round(z*4);
 // Fixed supports use a breakaway energy (kJ with masses in tonnes). These
 // are game estimates, not measured tree species or structural ratings.
 export function resistance(kind, height) {
+  // A concrete utility pole and a bus shelter stand whatever hits them (simplification: a real pole snaps at motorway
+  // speeds, but here its lines and its lamp would stay hanging in the air).
+  if (kind === 'pole' || kind === 'shelter') return Infinity;
   if (kind === 'tree') return 165 * (max(3,height)/8)**3;
   return kind === 'signal' ? 138 : kind === 'lamp' ? 77 : 36;
 }
+
+// The walls of a bus shelter in its own axes, as whoever walks meets them (public/carjack/carjack.js SHELTER): the back, the two
+// ends and the stop's sign post, [u0, v0, u1, v1, half thickness]. A car meets them as a row of points GAP apart.
+export const SHELTER = [[-3.68, .68, 3.55, .68, .1], [3.55, -.42, 3.55, .68, .08], [-3.68, -.6, -3.68, .7, .12], [4.65, -.45, 4.65, -.45, .15]], GAP = .45;
 
 export function createRoadImpacts(ctx, surface, blocked) {
   const { THREE, scene, st, coll, poleMesh, lampMesh, signMesh, extraSigns } = ctx;
@@ -66,7 +73,9 @@ export function createRoadImpacts(ctx, surface, blocked) {
       if (!mesh.isInstancedMesh || layers.has(mesh)) return;
       const kind = mesh === poleMesh ? 'signal' : mesh.treeSlot?.endsWith('T') ? 'tree'
         : mesh.name === 'seoul-hydrant' ? 'hydrant'
-        : mesh.name === 'streetlights' || mesh.name === 'streetlights-tee' ? 'lamp' : null;
+        : mesh.name === 'streetlights' || mesh.name === 'streetlights-tee' ? 'lamp'
+        // Utility poles and bus shelters stopped whoever walked (carjack.js) and nothing on wheels: a car drove through both.
+        : mesh.name === 'bus-stops' ? 'shelter' : mesh === globalThis.__game?.streetPoles?.mesh ? 'pole' : null;
       if (kind) layers.set(mesh,{kind, near: [], version: -1});
     }
     // These are root layers and the traffic and streamed tree groups only.
@@ -112,8 +121,16 @@ export function createRoadImpacts(ctx, surface, blocked) {
         continue;
       }
       if (abs(px-x)>64 || abs(pz-z)>64 || a[n+5] <= 0) continue;
+      if (kind === 'shelter') {
+        let k = 0;
+        for (const [u0,v0,u1,v1,r] of SHELTER) for (let q = 0, steps = Math.ceil(hypot(u1-u0,v1-v0)/GAP); q <= steps; q++) {
+          const u = steps ? u0 + (u1-u0)*q/steps : u0, v = steps ? v0 + (v1-v0)*q/steps : v0;
+          L.near.push({ kind,key:key+':'+k++,mesh,slot:i,x:px+a[n]*u+a[n+8]*v,y:a[n+13],z:pz+a[n+2]*u+a[n+10]*v,height:a[n+5],radius:r });
+        }
+        continue;
+      }
       L.near.push({ kind,key,mesh,slot:i,x:px,y:a[n+13],z:pz,height:a[n+5],
-        radius: kind === 'tree' ? max(.1,min(.48,a[n+5]*.027)) : .16 });
+        radius: kind === 'tree' ? max(.1,min(.48,a[n+5]*.027)) : kind === 'pole' ? .18 : .16 });
     }
     L.version = mesh.instanceMatrix.version;
   }
@@ -150,7 +167,7 @@ export function createRoadImpacts(ctx, surface, blocked) {
     const dv = breaks ? speed-Math.sqrt(2*(energy-strength)/b.mass)*.94 : speed*1.12;
     car.hitAt = { x:p.x-b.x, z:p.z-b.z, half:p.radius };
     recoil(car,b,h,dv,round(1.45 * max(0,dv-1.2)**1.28 + (breaks ? min(12,strength*.045/b.mass) : 0)));
-    globalThis.__koopSfx?.impact?.(p.kind,speed,p.x,p.z,breaks); // clang, thump or fall (public/sfx, when sound effects are on)
+    globalThis.__koopSfx?.impact?.(p.kind === 'pole' || p.kind === 'shelter' ? 'lamp' : p.kind,speed,p.x,p.z,breaks); // clang, thump or fall (public/sfx, when sound effects are on)
     if (speed > 4) globalThis.__koopStreetEvents?.post('crash', p.x, p.z, { y: b.y, power: min(1, speed/16) }); // public/npc/street-events.js
     if (!breaks) {
       b.x -= nx*(h.depth+.01); b.z -= nz*(h.depth+.01);

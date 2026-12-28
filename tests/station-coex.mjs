@@ -1,6 +1,7 @@
 // Exercise real near and far meshes on the COEX block. The curved
 // street display is on the Artium and is tested in station-artium.mjs.
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -21,7 +22,7 @@ assert.ok(coex.far && farShapes.coex.length);
 assert.equal(fpRects.coex, undefined, 'axis-aligned podium cuts into the Artium');
 assert.equal(meta.filter(m=>m.id === 'samseong-artium').length, 1, 'one Artium display');
 const stats = inspectGlb(read(coex.glb));
-assert.deepEqual((await checkLocalGlb(read(coex.glb), new URL(`../public/${coex.glb}`, import.meta.url).pathname, 'landmark')).errors, []);
+assert.deepEqual((await checkLocalGlb(read(coex.glb), fileURLToPath(new URL(`../public/${coex.glb}`, import.meta.url)), 'landmark')).errors, []);
 assert.equal(stats.textures.length, 1);
 assert.ok(stats.drawCalls <= 4 && stats.tris < 20000 && stats.bytes <= 768 * 1024);
 assert.ok(Math.abs(stats.max[1] - 228) < .06 && stats.min[1] <= -5.95);
