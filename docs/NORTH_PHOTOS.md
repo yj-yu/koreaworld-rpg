@@ -789,6 +789,13 @@ The square and street views show conifers of different heights, with glimpses of
 
 The trees in the square and street photographs form drooping canopies over the pavements. We modelled them as weeping willows. The species is uncertain. Tree count, height, spacing, round edging and seasonal colours are interpretations fitted around the doors and footpaths.
 
+<a id="hoeryong-lamps"></a>
+### 푸른 가로등 / Blue street lamps
+
+[회령 광장 사진](https://www.flickr.com/photos/zaruka/9165867332/)을 확대해 안쪽으로 굽은 네 가로등의 높이, 푸른 갓과 밝은 밑동을 살폈다. 길 건너편에서 본 바깥쪽 두 곳에 붉은색과 흰색 바탕, 푸른 숫자 ‘6.19’가 보인다. 사진이 실린 [2013년 6월 모음](https://www.flickr.com/photos/zaruka/albums/72157634299474085/)에 맞춰 게임에서는 6월에만 장식을 단다. 실제 게시 기간은 확인하지 못했다. 작은 문양, 깃발 주름과 걸쇠, 받침 볼트, 야간의 색과 점등 시간은 추정했다.
+
+A June 2013 view across Hoeryong square shows four inward bends, blue shades and pale bases. Two nearer poles carry red and white panels with blue “6.19” numerals. We show them in June, the month of the photo set. The actual display dates are uncertain. Motifs, fabric folds, brackets, base bolts, night colour and operating hours are interpretations.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 

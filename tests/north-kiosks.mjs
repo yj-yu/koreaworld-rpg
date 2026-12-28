@@ -32,6 +32,7 @@ import { createScenery as avenueWindows } from '../public/app-ext/north-hoeryong
 import { createScenery as stonePlanters } from '../public/app-ext/north-hoeryong-planters.js';
 import { createScenery as conifers } from '../public/app-ext/north-hoeryong-conifers.js';
 import { createScenery as avenueWillows } from '../public/app-ext/north-hoeryong-willows.js';
+import { createScenery as squareLamps } from '../public/app-ext/north-hoeryong-lamps.js';
 import { createScenery as flowerbed } from '../public/app-ext/north-hoeryong-flowerbed.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
@@ -2158,6 +2159,57 @@ try{
     late.watch(read);late.dispose();resolve(null);await late.ready;
     assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
     console.log('[PASS] Hoeryong willows',tris,'triangles',bytes,'bytes, four seasons and eighteen wells');
+  }
+  {
+    const site=hoeryongSquare,a=site.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const make=(terrain=world.north.terrain)=>squareLamps({T,scene,sites:[site],terrain,collider});
+    const view=make(),june=Date.UTC(2026,4,31,15),july=Date.UTC(2026,5,30,15);
+    view.watch(22,june);
+    await view.ready;
+    const mesh=scene.getObjectByName('KP Hoeryong lamps');
+    assert.equal(scene.children.length,1);
+    const glass=mesh.material.emissiveMap,g=mesh.geometry;
+    const {tris,bytes,getReleased}=measure(scene);
+    const total=bytes+glass.image.data.byteLength;
+    assert.ok(tris<20000&&total<2e6);
+    let cleaned=0;
+    glass.addEventListener('dispose',()=>cleaned++);
+    const lamps=collider.extra.slice(base);
+    assert.equal(lamps.length,4);
+    for(const b of lamps){
+      const x=(b.x0+b.x1)/2,z=(b.z0+b.z1)/2,h=surfaceAt(x,z);
+      const hit=(u,v)=>!!collider.push({x:x+c*u-s*v,z:z+s*u+c*v},.43,h+.51);
+      assert.ok(hit(0,0)&&hit(.61,0));
+      for(const sign of [-1,1])assert.ok(!hit(.92*sign,0)&&!hit(0,.92*sign));
+    }
+    const centre=()=>glass.image.data[16];
+    assert.equal(g.drawRange.count,g.index.count);
+    assert.ok(centre()>191&&centre()>glass.image.data[464]);
+    for(let y=0;y<16;y++){
+      assert.ok(!glass.image.data.slice(y*32,y*32+16).some(Boolean));
+    }
+    const version=glass.version;
+    view.watch(5.9,july-1);
+    assert.equal(glass.version,version);
+    assert.equal(g.drawRange.count,g.index.count);
+    view.watch(6,july);
+    const plain=g.drawRange.count;
+    assert.ok(plain>0&&plain<g.index.count);
+    assert.equal(centre(),0);
+    view.watch(18,june-1);
+    assert.ok(centre()>191);
+    assert.equal(g.drawRange.count,plain);
+    view.watch(12,june);
+    assert.equal(g.drawRange.count,g.index.count);
+    assert.equal(centre(),0);
+    releaseOwned(view,g);
+    assert.equal(cleaned,1);assert.equal(getReleased(),3);
+    assert.equal(collider.extra.length,base);
+    let resolve;
+    const late=make(()=>new Promise(r=>{resolve=r;}));
+    late.watch(22,june);late.dispose();resolve(null);await late.ready;
+    assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+    console.log('[PASS] Hoeryong square lamps',tris,'triangles',total,'bytes, June signs and four night lenses');
   }
   {
     const {x,z,angle}=kosan,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);

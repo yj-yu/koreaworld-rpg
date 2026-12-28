@@ -420,6 +420,10 @@ Conifers beside the pillars have whitewashed trunks. Gaps between the taller and
 
 Eighteen willows line the white buildings. Their branches shade the pavements in summer. In winter the opposite windows show through thin brown switches.
 
+회령 광장에는 푸른 갓을 쓴 가로등 네 개가 있다. 해가 지고 나면 안쪽으로 굽은 팔 밑에 노란빛이 돈다. 6월에는 광장 바깥쪽 두 곳에 붉은 깃발과 ‘6.19’ 장식이 걸린다.
+
+Four blue lamps curve in over Hoeryong square. Their glass turns amber at dusk. In June, red pennants and banners marked “6.19” hang from the outer two posts.
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)

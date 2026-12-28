@@ -1416,6 +1416,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const endBeds=streetDisplays([hoeryongSquare],'north-hoeryong-planters.js',171);
   const pillarTrees=streetDisplays([hoeryongSquare],'north-hoeryong-conifers.js',261);
   const willowWalk=streetDisplays([hoeryongSquare],'north-hoeryong-willows.js',254);
+  const squareLight=streetDisplays([hoeryongSquare],'north-hoeryong-lamps.js',291);
   const harvest=streetDisplays([migok],'north-migok.js',382);
   const orchard=streetDisplays([kosan],'north-kosan.js',232);
   const applePicker=streetDisplays([kosan],'north-apple-picker.js',99);
@@ -1701,6 +1702,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(evergreens)work.push(evergreens);
     const weeping=willowWalk.refresh(x,z,collider);
     if(weeping)work.push(weeping);
+    const lampRow=squareLight.refresh(x,z,collider);
+    if(lampRow)work.push(lampRow);
     const rice=harvest.refresh(x,z,collider);
     if(rice)work.push(rice);
     const apples=orchard.refresh(x,z,collider);
@@ -1873,6 +1876,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       endBeds.release();
       pillarTrees.release();
       willowWalk.release();
+      squareLight.release();
       cornerGarden.release();
       harvest.release();
       orchard.release();
@@ -1986,6 +1990,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       cornerGarden.current?.watch(treeSeason);
       endBeds.current?.watch(treeSeason);
       willowWalk.current?.watch(treeSeason);
+      squareLight.current?.watch(light);
       harvest.current?.watch();
       orchard.current?.watch(treeSeason);
       applePicker.current?.watch(orchard.current?.ripe?light:0,pos);
