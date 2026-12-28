@@ -510,10 +510,23 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
     }
     s.needsUpdate = false;
   }
+  // The cache and the sun each own a depth buffer. Losing either buffer
+  // makes the live pass draw the walls until a copy is possible again.
+  const buffers = new WeakMap();
+  let read, cached, copies = 0;
+  const shadowGl = {
+    bindFramebuffer(target, buffer) { read = buffer; },
+    blitFramebuffer() {
+      assert.ok(read && read === buffers.get(cached) && read !== buffers.get(sun.shadow.map));
+      copies++;
+      active.push(...saved);
+    },
+  };
   const kept = createStillShadow({ THREE, scene, sun, renderer: {
-    domElement: {}, getContext: () => ({ bindFramebuffer() {}, blitFramebuffer() { active.push(...saved); } }),
-    properties: { get: () => ({}) }, state: { buffers: { depth: { getReversed: () => false } } },
-    initRenderTarget() {}, shadowMap: { enabled: true, render: ([light]) => pass(light, saved = []) },
+    domElement: {}, getContext: () => shadowGl,
+    properties: { get: t => ({ __webglFramebuffer: buffers.get(t) }) }, state: { buffers: { depth: { getReversed: () => false } } },
+    initRenderTarget(t) { buffers.set(t, {}); },
+    shadowMap: { enabled: true, render([light]) { cached = light.shadow.map; pass(light, saved = []); } },
   } });
   function check(want, dt = 16) {
     const now = performance.now;
@@ -553,6 +566,7 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
   visual.evict(outside);
   for (let i = 0; i < 32; i++) check([cw]);
   assert.equal(kept.count, held, 'distant changes leave the near map alone');
+  assert.ok(copies > 0 && read === buffers.get(sun.shadow.map), 'return the read binding to the sun');
   // A sliced tile can be uploaded while the streamer still hides it.
   const ew = add('wall', 3, 3);
   ew.vis.visible = false;
@@ -562,6 +576,14 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
   const e = stage(3, [ew]);
   check([cw, ew]);
   assert.equal(kept.count, held + 1);
+  const previousCopies = copies;
+  buffers.delete(sun.shadow.map);
+  check([cw, ew]);
+  assert.equal(copies, previousCopies, 'missing target draws the live shell exactly once');
+  assert.equal(sun.shadow.camera.userData.shellCopy, 0);
+  buffers.set(sun.shadow.map, {});
+  check([cw, ew], 200);
+  assert.equal(copies, previousCopies + 1, 'the replacement target can receive the cached shell');
   // Streamer packs det in wall. Fast flight hides it without replacing the tile.
   const fw = add('wall', 3, 3), f = stage(0, [fw]);
   f.group.userData.det = fw.vis;
