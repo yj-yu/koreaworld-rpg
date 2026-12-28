@@ -135,5 +135,60 @@ assert.equal(tr(`🎣 물고기 도감 (2/${FISH.length})`), `🎣 Fish log (2/$
 assert.equal(tr('🐟 입질! Shift+F 로 챔질'), '🐟 A bite! Strike with Shift+F');
 for (const s of ['넓은 물', '민물', '🪝 빈 바늘', '찌를 지켜보는 중', '사진 찍고 놓아 주었어요', '🎣 걷기']) assert.ok(!/[가-힣]/.test(tr(s)), s + ' -> ' + tr(s));
 
+// 5. The bank 14 m northeast of the (208600, 241420) outdoor marker stays
+// outside the expanded stamp regions. The earlier Yesan bank is in a city
+// where fishing correctly works without waiting for the marker file.
+const { lcAt } = await import('../scripts/lib/korea-landcover.mjs');
+const rx = 208610, rz = 241410;
+assert.equal(cd.core.cityAt(rx, rz), null, 'the delayed bank lookup requires a non-city shore');
+assert.equal(lcAt(rx, rz), 2);
+assert.equal(lcAt(rx + 10, rz), 13);
+let requests = 0;
+globalThis.fetch = async (url, { signal }) => {
+  assert.match(url.pathname, /journey\/fishing-banks\.bin$/);
+  assert.ok(!signal.aborted);
+  requests++;
+  return new Response(readFileSync(url));
+};
+G.st.pos = { x: bx, z: bz }; water = x => x > bx + 4;
+assert.equal(poll().city, '부산');
+G.st.pos = { x: rx, z: rz };
+water = () => false; assert.equal(poll(), null, 'a historical marker alone is not a shore');
+water = () => true; assert.equal(poll(), null, 'feet must be dry');
+water = (x, z) => lcAt(Math.round(x / 10) * 10, Math.round(z / 10) * 10) === 13;
+G.st.mode = 'car'; assert.equal(poll(), null);
+G.st.mode = 'walk'; G.traffic.riding = {}; assert.equal(poll(), null); G.traffic.riding = null;
+assert.equal(requests, 0, 'city, dry land, water and riding bypass the marker file');
+assert.equal(poll(), null, 'no key claim before the coordinates arrive');
+assert.equal(requests, 1);
+await new Promise(setImmediate);
+assert.deepEqual(poll(), { city: '물가', name: '물가', kind: 'fresh' });
+key(); assert.ok(cd.fishing.line);
+run(WAIT_S[0] * 1000 + 100);
+G.st.mode = 'car'; key();
+assert.equal(cd.fishing.line, null, 'boarding between polls cancels the line');
+assert.equal(scene.getObjectByName('journey-fish'), undefined);
+const before = cd.fishing.saved.log['붕어'].n;
+G.st.mode = 'run'; poll(); await new Promise(setImmediate); poll();
+key(); run(WAIT_S[0] * 1000 + 100); key();
+assert.equal(cd.fishing.saved.log['붕어'].n, before + 1);
+assert.equal(paid.length, 2, 'a species already caught in Busan gives no second reward');
+Math.random = () => .99;
+for (let i = 0; i < 2; i++) {
+  poll(); key(); run(WAIT_S[1] * 1000 + 100); key();
+}
+assert.equal(cd.fishing.saved.log['빙어'].city, '물가');
+assert.equal(cd.fishing.saved.log['빙어'].n, 2);
+assert.deepEqual(paid.slice(2), [[FISH_XP, 0]], 'a new species pays once');
+assert.ok(tr(all.at(-1)).includes('Riverside'), tr(all.at(-1)));
+assert.equal(requests, 2, 'one request per visit, never per frame or cast');
+poll(); key();
+G.st.pos = { x: bx, z: bz }; water = x => x > bx + 4;
+assert.equal(poll().city, '부산');
+assert.equal(cd.fishing.line, null);
+assert.equal(scene.getObjectByName('journey-fish'), undefined);
+assert.equal(rafQ.length, 0);
+console.log('[PASS] regional shores share the fishing log, first-catch rewards, English toast and line cleanup');
+
 console.log(`[PASS] water fishing: ${FISH.length} fish (open water and fresh water, by month); at a regional water edge Shift+F casts (claimed only there, plain F and Shift+K untouched), the float bites after ${WAIT_S[0]} to ${WAIT_S[1]} s and Shift+F within ${BITE_S} s lands a fish (first of each kind +${FISH_XP} XP, all released), early gives an empty hook and late lets it go; water width picks open or fresh water; float and line one instanced mesh drawn by frames only while cast; leaving, driving or the button reel in; none in Seoul; real city-discovery near Haeundae; J card fish log; English names from the dictionary`);
 process.exit(0);

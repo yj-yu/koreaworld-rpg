@@ -160,7 +160,7 @@ test('validation still rejects hidden controls outside the shortlist and distric
 
 test('axis bounds preserve equal-distance order and valid mixed-script labels', async () => {
   const rows = Array.from({ length: 14 }, (_, i) => ['학교-' + i, 3, 4, 'school']);
-  rows.push(['東海·é', 0, -5, 'school'], ['분교(1)', 5, 0, 'school'], ['漢字 별관', 0, 4.999, 'school']);
+  rows.push(['東海\u00b7é', 0, -5, 'school'], ['분교(1)', 5, 0, 'school'], ['漢字 별관', 0, 4.999, 'school']);
   const index = { nearby: { school: [[0, -5, 5, 5, 0]] }, sources: { school: 'local' } };
   const result = await lookup(index, {
     kind: 'school', query: '', pos: { x: 0, z: 0 }, signal: new AbortController().signal

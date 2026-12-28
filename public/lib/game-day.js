@@ -5,7 +5,18 @@
 //   - 함께하기(실제 시각을 쓰는 동안)와 게임 시계가 없는 곳은 실제 날짜 그대로.
 //   날짜만 바뀌고 시각은 그대로인 순간(gameNow)을 주므로 'Date.now() + 9시간'으로 날짜를 읽던 자리는 gameNow()로 바꾸면 된다.
 const KST = 9 * 36e5, DAY = 864e5;
-export const realKey = (t = Date.now()) => new Date(t + KST).toISOString().slice(0, 10);
+// Many nearby sites ask for the same date. Cache only the real KST date,
+// never the saved day or online mode: both can change during that date.
+let lastDay, lastKey;
+export function realKey(t = Date.now()) {
+  const local = t + KST;
+  const day = Number.isFinite(local) && Math.abs(local) <= 8.64e15 ? Math.floor(Math.trunc(local) / DAY) : NaN;
+  if (day !== lastDay) {
+    lastKey = new Date(local).toISOString().slice(0, 10);
+    lastDay = day;
+  }
+  return lastKey;
+}
 /** 'YYYY-MM-DD'에 n일을 더한 날 */
 export const addDays = (key, n) => new Date(Date.parse(key + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
 const valid = k => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && !Number.isNaN(Date.parse(k + 'T00:00:00Z'));

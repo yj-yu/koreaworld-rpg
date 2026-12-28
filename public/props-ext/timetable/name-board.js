@@ -14,12 +14,47 @@ export function paintNames(c, W, y0, here, [back, fore]) {
     c.fillStyle = '#fff'; c.font = `600 21px ${KO}`; c.textAlign = 'left'; if (l) c.fillText('◀ ' + plain(l), 14, y + 108, 220); c.textAlign = 'right'; if (r) c.fillText(plain(r) + ' ▶', W - 14, y + 108, 220);
   }
 }
+// Keep the central marker by the boarding area. On long platforms
+// split each remaining stretch into three equal walking distances
+// (end to sign, sign to halfway, halfway to the central marker).
+function moveOuter(p, side) {
+  const [cx, cz, ux, uz, len, , outline] = p;
+  const t = (side * len + AT[1]) / 3;
+  const centre = crossCut(outline, cx, cz, ux, uz, t, true);
+  if (!centre || centre[1] - centre[0] < 3) return null;
+  const m = (centre[0] + centre[1]) / 2;
+  // A tapered or split platform may have room at the middle of the
+  // panel but not at both posts. Fall back to the original position.
+  for (const d of [-SIZE[0] / 2, SIZE[0] / 2]) {
+    const edge = crossCut(outline, cx, cz, ux, uz, t + d, true);
+    if (!edge || edge[0] > m - 1.5 || edge[1] < m + 1.5) return null;
+  }
+  return { t, m };
+}
+
 /** 판을 세울 자리. site: board-sites.js의 승강장, plat: railways.js 승강장. [{ x, y, z, ux, uz }] */
-export function nameSites(plats, near) {
+export function nameSites(plats, near, stations, stationIndex) {
   const out = [];
   for (const s of near) {
-    const p = plats.find(q => q[6] && Math.abs(q[2] - s.ux) < 1e-9 && Math.abs(q[3] - s.uz) < 1e-9 && Math.abs(q[5] - s.y) < 1e-6 && Math.hypot(q[0] - s.x, q[1] - s.z) < 14); if (!p) continue;
-    for (const t of AT) { const c = Math.abs(t) < p[4] / 2 - 6 && crossCut(p[6], p[0], p[1], p[2], p[3], t); if (!c || c[1] - c[0] < 3) continue; const m = (c[0] + c[1]) / 2; out.push({ x: p[0] + p[2] * t - p[3] * m, y: p[5], z: p[1] + p[3] * t + p[2] * m, ux: p[2], uz: p[3] }); }
+    const p = plats[s.platform] || plats.find(q => q[6] && Math.abs(q[2] - s.ux) < 1e-9 && Math.abs(q[3] - s.uz) < 1e-9 &&
+      Math.abs(q[5] - s.y) < 1e-6 && Math.hypot(q[0] - s.x, q[1] - s.z) < 14);
+    if (!p) continue;
+    const [cx, cz, ux, uz, len, y, outline] = p;
+    // One atlas serves every platform. On a fork, even two axes with
+    // a positive dot product can disagree about the next station.
+    let sign = 1;
+    if (out.length && stations?.[stationIndex]) {
+      const [left, right] = namesFor(stations, stationIndex, out);
+      const [a, b] = alongAxis(stations, stationIndex, ux, uz);
+      if (left !== right && a === right && b === left) sign = -1;
+    }
+    for (const base of AT) {
+      const c = Math.abs(base) < len / 2 - 6 && crossCut(outline, cx, cz, ux, uz, base);
+      if (!c || c[1] - c[0] < 3) continue;
+      const moved = len >= 180 && base !== AT[1] ? moveOuter(p, Math.sign(base)) : null;
+      const t = moved?.t ?? base, m = moved?.m ?? (c[0] + c[1]) / 2;
+      out.push({ x: cx + ux * t - uz * m, y, z: cz + uz * t + ux * m, ux: ux * sign, uz: uz * sign });
+    }
   }
   return out;
 }

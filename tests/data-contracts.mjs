@@ -79,7 +79,8 @@ const buildConsumers = {
   'npc/stories.json': ['public/npc/npc-ui.js'],
   // 시정 대시보드(번들 밖, research/seoulsim/governance.mjs 가 굽는다)
   'gov/seoul-gov.json': ['public/gov/gov.js'],
-  'gov/korea-gov.json': ['public/gov/gov.js', 'public/npc/npc-sim.js'],
+  'gov/korea-gov.json': ['public/gov/gov.js', 'public/npc/npc-sim.js', 'public/npc/capacity-window.js'],
+  'korea-demography.json': ['public/npc/capacity-window.js'],
   // 사회문제 실험실(번들 밖, research/seoulsim/social.mjs 가 굽는다)
   'social/seoul-social.json': ['public/social/social.js'],
   'social/korea-social.json': ['public/social/social.js'],
@@ -95,7 +96,7 @@ const buildConsumers = {
   // 폰 피드: 시뮬레이션 세계의 창 (번들 밖 public/phone/feed.js)
   'phone-feed.json': ['public/phone/feed.js'],
   'npc/ko-personas-tables.json': ['public/npc/national-citizens.js', 'public/npc/npc-sim.js'],
-  'npc/korea-capacity.json': ['public/npc/npc-sim.js'],
+  'npc/korea-capacity.json': ['public/npc/capacity-window.js'],
   // 서울 밖 대도시 맥박: news.js가 korea.json pulses 목록으로 'data/news/pulse-' + id 를 읽는다
   'news/pulse-busan.json': ['scripts/bake-korea-pulses.mjs'],
   'news/pulse-daegu.json': ['scripts/bake-korea-pulses.mjs'],
@@ -106,14 +107,14 @@ const buildConsumers = {
   'news/pulse-suwon.json': ['scripts/bake-korea-pulses.mjs'],
   'news/pulse-changwon.json': ['scripts/bake-korea-pulses.mjs'],
   'economy/base.json': ['public/economy/economy.js', 'public/npc/npc-sim.js'],
-  'economy/national.json': ['public/economy/economy.js', 'public/npc/npc-sim.js'],
+  'economy/national.json': ['public/economy/economy.js', 'public/npc/capacity-window.js'],
   // 서울시 교차로 원자료 -> intersections.json(신호등 교차로명판)
   'seoul-intersections-raw.json': ['scripts/build-intersections.mjs'],
   // 폰 AI 신의 시선 앱 및 외부 에이전트용 저장소/한국 통계 컨텍스트
   'repo-context.json': ['public/phone/ai.js'],
 };
 for (const [file, paths] of Object.entries(buildConsumers)) for (const path of paths) assert.ok(read(path).toString().includes(`${file}'`), `${path} must read data/${file}`);
-const consumers = {
+const staticConsumers = {
   // 휴대폰 지하철 앱이 나이 요금표(fare.age)를 읽는다. 번들 밖 public/interact/city-interact.js(E 키 도시 상호작용)도 같은 파일을 읽지만 검사 대상 소스 밖
   'city-interact.json': ['public/phone/phone.js'],
   // 휴대폰 택시 앱의 시계외 할증(lib/taxi-out.js)이 시군구 중심점을 읽는다
@@ -217,8 +218,9 @@ const consumers = {
   'world.json': ['src/world.js'],
   'deck-ends.json': ['public/structs/road-structs.js'],
   'pier-veto.json': ['public/structs/road-structs.js'],
+  'skywalks/footbridges.json': ['public/skywalks/index.js'],
 };
-const sources = [...files('src', /\.(?:js|mjs)$/), 'public/carjack/parts.js', 'public/props-ext/estate-gates.js', 'public/props-ext/bus-depots.js', 'public/app-ext/korea-stream.js', 'public/structs/deck-survey/page.js', 'public/app-ext/regional-atlas.js', 'public/app-ext/large-map.js', 'public/phone/phone.js', 'public/npc/npc.js', 'public/avatar/avatar.js', 'public/news/news.js', 'public/population/population.js', 'public/life/life.js', 'public/life/life-ui.js', 'public/props-ext/sign-extras.js', 'public/props-ext/park-planting.js', 'public/props-ext/power-lines.js', 'public/props-ext/timetable/store.js', 'public/props-ext/small-stations/data.js', 'public/traffic-ext/freight.js', 'public/props-ext/bus-boards.js', 'public/props-ext/railways.js', 'public/props-ext/korea-stops.js', 'public/props-ext/market-gates-seoul.js', 'public/props-ext/small-parks-seoul.js', 'public/props-ext/myeongdong-street.js', 'public/quests/quests.js', 'public/racing/racing.js', 'public/hanriver/han-water.js', 'public/structs/road-structs.js', 'public/airports/timetable.js'].map(path => [
+const sources = [...files('src', /\.(?:js|mjs)$/), 'public/carjack/parts.js', 'public/props-ext/estate-gates.js', 'public/props-ext/bus-depots.js', 'public/app-ext/korea-stream.js', 'public/structs/deck-survey/page.js', 'public/app-ext/regional-atlas.js', 'public/app-ext/large-map.js', 'public/phone/phone.js', 'public/npc/npc.js', 'public/avatar/avatar.js', 'public/news/news.js', 'public/population/population.js', 'public/life/life.js', 'public/life/life-ui.js', 'public/props-ext/sign-extras.js', 'public/props-ext/park-planting.js', 'public/props-ext/power-lines.js', 'public/props-ext/timetable/store.js', 'public/props-ext/small-stations/data.js', 'public/traffic-ext/freight.js', 'public/props-ext/bus-boards.js', 'public/props-ext/railways.js', 'public/props-ext/korea-stops.js', 'public/props-ext/market-gates-seoul.js', 'public/props-ext/small-parks-seoul.js', 'public/props-ext/myeongdong-street.js', 'public/quests/quests.js', 'public/racing/racing.js', 'public/hanriver/han-water.js', 'public/structs/road-structs.js', 'public/airports/timetable.js', 'public/skywalks/index.js'].map(path => [
   path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
 ]);
 const urls = new Map();
@@ -236,14 +238,68 @@ for (const [path, source] of sources) {
     observed.get(file).add(path);
   }
 }
-assert.deepEqual(Object.fromEntries([...observed].map(([key, paths]) => [key, [...paths].sort()])), consumers);
+assert.deepEqual(Object.fromEntries([...observed].map(([key, paths]) => [key, [...paths].sort()])), staticConsumers);
+// The hiking and cycling atlas loads its pages by content key. Check the
+// entire manifest here, and leave unrelated files for the general inventory.
+const trailAtlas = json('trails/index.json');
+assert.equal(trailAtlas.version, 1);
+assert.ok(Array.isArray(trailAtlas.routes) && trailAtlas.routes.length);
+const trailPages = new Set(['trails/index.json']);
+for (const route of trailAtlas.routes) {
+  assert.ok(Array.isArray(route.pages) && route.pages.length);
+  for (const key of route.pages) {
+    assert.match(key, /^[a-f0-9]{16}$/);
+    const page = 'trails/' + key + '.json';
+    assert.ok(!trailPages.has(page), 'multiple owners for ' + page);
+    trailPages.add(page);
+  }
+}
+const trailReader = 'public/trails/reader.js';
+const loader = read(trailReader).toString();
+assert.ok(loader.includes("'../data/trails/index.json'") && loader.includes("'../data/trails/' + key + '.json'"));
+const consumers = {
+  ...staticConsumers,
+  ...Object.fromEntries([...trailPages].map(path => [path, [trailReader]])),
+};
 // public/nature modules read data/nature/<module>.json through env.json (public/nature/index.js): every file has its module
 const industryJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length)).filter(name => name.startsWith('industry/'));
 const natureJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length)).filter(name => name.startsWith('nature/'));
+// The regional planner loads only packs named in its manifest.
+const busIndex = 'regional-transit/index.json';
+const busAreas = json(busIndex).regions;
+assert.ok(busAreas.length && busAreas.every(a => /^[a-z0-9_-]+$/.test(a.id) && text(a.name) && tuple(a.bbox, 4)));
+assert.equal(new Set(busAreas.map(a => a.id)).size, busAreas.length);
+const busReader = 'public/phone/transit/controller.js';
+const busSource = read(busReader).toString();
+assert.ok(busSource.includes("'data/regional-transit/'") && busSource.includes("directory + 'index.json'"));
+assert.ok(busSource.includes("directory + id + '.json'"));
+consumers[busIndex] = [busReader];
+for (const area of busAreas) {
+  const file = 'regional-transit/' + area.id + '.json';
+  assert.ok(!Object.hasOwn(consumers, file), 'duplicate bus manifest entry ' + file);
+  const pack = json(file);
+  assert.deepEqual([pack.id, pack.name, pack.stops.length, pack.routes.length],
+    [area.id, area.name, area.stops, area.routes], 'regional directory mismatch for ' + file);
+  consumers[file] = [busReader];
+}
+
 // Rock peaks share one module: rock-domes.js names each set (`file: 'maisan'`) and reads data/nature/<file>.json.
 const peaks = [...readFileSync('public/nature/rock-domes.js', 'utf8').matchAll(/file: '([\w-]+)'/g)].map(m => `nature/${m[1]}.json`);
 // Granite crags share crags.js: PLACES names each mountain and reads data/nature/crags-<name>.json.
 peaks.push(...Object.keys((await import('../public/app-ext/crags.js')).PLACES).map(k => `nature/crags-${k}.json`));
+// pageFor produces one byte. Every possible query bucket needs a file,
+// even when a release has no places for a particular prefix.
+const natureReader = 'public/app-ext/nature-search.js';
+assert.ok(read(natureReader).toString().includes("'data/nature-search/' + plan.page + '.json'"));
+const { pageFor: naturePage } = await import('../public/app-ext/nature-query.js');
+for (let byte = 0; byte < 256; byte++) {
+  const page = byte.toString(16).padStart(2, '0');
+  const path = 'nature-search/' + page + '.json';
+  const [districts, groups] = json(path);
+  assert.ok(Array.isArray(districts) && record(groups, text), path);
+  for (const key of Object.keys(groups)) assert.equal(naturePage(key), page, key + ' in ' + path);
+  consumers[path] = [natureReader];
+}
 for (const name of peaks) assert.ok(natureJson.includes(name), `${name} of rock-domes.js exists`);
 assert.deepEqual(industryJson.map(name => name.slice(9, -5)), PLACES.map(([id]) => id).sort(), 'one plan for every complex of industry/places.js');
 for (const name of natureJson) if (!peaks.includes(name)) assert.ok(readFileSync(`public/${name.replace(/json$/, 'js')}`, 'utf8').includes(name), `${name} is read by its module`);
@@ -252,7 +308,7 @@ const sightJson = files('public/data', /\.json$/).map(path => path.slice('public
 for (const name of sightJson) assert.ok(readFileSync(`public/${name.replace(/json$/, 'js')}`, 'utf8').includes(name), `${name} is read by its module`);
 // public/countryside reads data/country: the index of the village tiles in villages.js, the list of a theme in its own index.js
 const COUNTRY = { 'country/index.json': 'villages.js', 'country/harbours.json': 'harbour/index.js', 'country/birds.json': 'birds/index.js', 'country/towns.json': 'town/index.js', 'country/ranches.json': 'animals/index.js',
-  'country/cemeteries.json': 'cemetery/index.js', 'country/springs.json': 'springs/index.js', 'country/works.json': 'works/index.js', 'country/substations.json': 'substation/index.js' };
+  'country/cemeteries.json': 'cemetery/index.js', 'country/springs.json': 'springs/index.js', 'country/works.json': 'works/index.js', 'country/substations.json': 'substation/index.js', 'country/beaches.json': '../beaches/places.js' };
 const countryJson = files('public/data/country', /\.json$/).map(path => path.slice('public/data/'.length));
 for (const name of countryJson) assert.ok(readFileSync(`public/countryside/${COUNTRY[name]}`, 'utf8').includes(name.slice('country/'.length)), `${name} is read by its module`);
 // public/visit/east/ski reads data/ski/<resort>.json when the player comes near (scripts/ski/resort.py): Yongpyong by itself, the others named in the list of places

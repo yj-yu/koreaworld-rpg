@@ -447,7 +447,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
     const api = createStreetProps({
       ...o, geometry: fan(9, false, bare),
       material: leaves,
-      maxCount: MAX[0] + MAX[1] + MAX[2], radius: [R_HI, R_LO], move: 18, target: 'land', col: true, shadow: false,
+      compact: true, maxCount: MAX[0] + MAX[1] + MAX[2], radius: [R_HI, R_LO], move: 18, target: 'land', col: true, shadow: false,
       // Not 'coll': deep forest tiles hold no building, and need their floor most.
       compute: function* (ctx) {
         if (!ctx.ter((ctx.tx + .5) * C0, (ctx.tz + .5) * C0)) return null;

@@ -23,6 +23,7 @@ import { createCallers } from '../life/callers.js';
 import { createWalkerCallers } from './ambient-callers.js';
 import { createReacts } from './street-reacts.js';
 import { createSirens } from './sirens.js';
+import { memorialMinute } from './memorial-minute.js';
 import { createWalkerFights } from './ambient-fight.js';
 import { reachable, noWall } from '../life/blow.js';
 import { createDread } from './dread.js';
@@ -91,7 +92,7 @@ function Citizen() {
   this.wsV = undefined; this.sbH = undefined; this.smH = undefined; this.smP = undefined; this.hH = undefined;
   this._cx = undefined; this._cz = undefined; this._sx = undefined; this._sz = undefined;
   this._pairNow = undefined; this.restYaw = undefined; this.ph = undefined; this.smk = undefined; this._sk = undefined; this._crossWalk = undefined;
-  this._avT = undefined; this._avX = undefined; this._avZ = undefined; this._slw = undefined; this._tbT = undefined; this._wkT = undefined; this._nv = undefined; this._np0 = undefined; this._nr = undefined; this._nt = undefined; this._su = undefined; this._cid = undefined; this.isCrowd = undefined; this.wt = undefined; this.st = undefined; this._st = undefined;
+  this._mm = undefined; this._mw = undefined; this._ms = undefined; this._avT = undefined; this._avX = undefined; this._avZ = undefined; this._slw = undefined; this._tbT = undefined; this._wkT = undefined; this._nv = undefined; this._np0 = undefined; this._nr = undefined; this._nt = undefined; this._su = undefined; this._cid = undefined; this.isCrowd = undefined; this.wt = undefined; this.st = undefined; this._st = undefined;
   this.fadeTime = undefined; this.fadeMode = undefined; this.fadePhase = undefined; this.idlePhase = undefined; this.fadeWeight = undefined;
   this._sj = undefined; this._rb = undefined; this.ab = undefined; this._rd = undefined; this._own = undefined; this._pk = undefined; this._sdT = undefined;
   this._paceX = undefined; this._paceZ = undefined; this.restSeed = undefined; this.lastCue = undefined; this.cueEnd = undefined;
@@ -188,7 +189,10 @@ export function createNpcManager(
       cls(tickerEl, 'show', 0);
     }
   }
+  // Outside Seoul public workers get a real public building as their workplace (npc/civic-work.js, fetched with the first provincial pool)
+  const civicWork = pool => { import('./civic-work.js').then(m => m.upgrade(pool, manifest.origin)).catch(() => {}); };
   const regCit = createRegionalCitizens({ hash: hashString, trait: npkTrait, T: () => T });
+  regCit.onPool = civicWork;
   let dens = null, sim = null, T, ui, rainShock = false, speedMult = 1, simClockH = null, socClk = 0, socAcc = 0, evAcc = 0, modeLbl = '', bubCd = 0, bubU = '', quietMode = true;
 
   let lastLow = false;
@@ -251,6 +255,7 @@ export function createNpcManager(
     const { directory } = await import('./national-citizens.js');
     const n = (await directory()).resolve(u, restOn);
     applyDay(n);
+    if (n) civicWork([n]);
     return n;
   }
   const bump = n => { unread = open ? 0 : min(99, unread + n); const b = D.getElementById(NID[1]); if (b && ui) b.textContent = fmtTpl(ui.rd.hud[+!!unread], [unread]); };
@@ -472,7 +477,15 @@ export function createNpcManager(
   }
 
   const minDist = (pts, x, z) => { let b = 1e9; for (const p of pts) b = min(b, d2(p[0], p[1], x, z)); return b; };
-  const swA = (x, z, d = 1) => coll.sidewalkAt?.(x, z, d) ?? -1e9, rfA = (x, z) => { const r = coll.roofAt(x, z, 1 / 0); return r > -1e8 ? coll.roofAt(x, z, 1 / 0, .6, heightAt(x, z) + 3) : r; }, /* people walk below a building over a street */ hRd = (x, z) => coll.hasRoad?.(x, z);
+  const swA = (x, z, d = 1) => coll.sidewalkAt?.(x, z, d) ?? -1e9, rfA = (x, z) => { const r = coll.roofAt(x, z, 1 / 0); return r > -1e8 ? coll.roofAt(x, z, 1 / 0, .6, heightAt(x, z) + 3) : r; }, /* people walk below a building over a street */ hRd = (x, z) => coll.hasRoad?.(x, z) || beachTile(x, z);
+  // A seafront tile can have a mapped walk and buildings but no road
+  // triangles. Use its live collider list as the tile identity in that
+  // case, so the sidewalk queue still invalidates on stream-out.
+  let beachKeys;
+  function beachTile(x, z) {
+    const key = beachKeys?.get(x * 65536 + z);
+    return key ? coll.byChunk?.get(key) : null;
+  }
   // Only tagged streets, during graph assembly. Allow the ordinary curb,
   // or a clear underpass (0.23 m curb + 2.09 m headroom + 1.38 m deck).
   // Check low stairs on chains and joins even before the park loads.
@@ -2960,7 +2973,7 @@ export function createNpcManager(
       propGh.push(p);
     }
     flow.frame(all, dt, shopper, px-pvX, pz-pvZ, ambGh, propGh);
-    carFrame(dt); casualtyFrame(); hitCd -= dt; reacts.frame(all, simT); callers.frame(all); sirens.frame(simT, dt, px, pz); if (greetBack.busy) greetBack.frame(simT);
+    carFrame(dt); casualtyFrame(); hitCd -= dt; reacts.frame(all, simT); callers.frame(all); sirens.frame(simT, dt, px, pz); const hush = northAt(px, pz) ? null : memorialMinute.since; if (hush != null) amb?.sim.react.minute(memorialMinute.serial, hush); if (greetBack.busy) greetBack.frame(simT);
     steps++; stepped = 0; for (const k of kinds.values()) k.n = 0;
     let passReply = false, bestA = null, bestD = 1 / 0, talkA = null, talkD = 26, bubA = null, visibleEvent, visitor, bubD = quietMode ? 11 : 18.5, bx = 0, by = 0;
     const at = social.activeTopic, sn6 = sin(simT * 6), isR = wKey === NK[26];
@@ -3278,6 +3291,7 @@ export function createNpcManager(
       }
       if (notice.on) notice.step(a, dp);
       if (sirens.on) sirens.step(a, canStop(a) && !a.sit && !a.st && !a.cmp && !(a.wt > 99));
+      if (hush != null && !a.cmp) memorialMinute.step(a, hush, canStop(a) && !a.sit && !a.st && !(a.wt > 99));
       if (a.wv > 0) a.wv -= dt;
       const ps = !rw && (glance || linger || a.plazaLook || nc || spc || tk || hl || gr || a.wt > 0 || a.wv > 0 || (g && (g.talkT > 0 || g.grT > 0 || g.wt > 0)));
       let mv = false, lx = 0, lz = 0, lk = 0, keepUp = .35;
@@ -3934,7 +3948,14 @@ export function createNpcManager(
         pedL = m.pedLines && manifest?.origin ? [...m.pedLines(cf?.w, manifest.origin), ...m.pedLines(cfm?.w, manifest.origin), ...m.pedLines(cfm?.wMore, manifest.origin), ...gWalks] : null;
         // [BLDG-B] the walkway on top of the city walls (props-ext/wall-walks.json, regional-crowd.js wallLines)
         wallL = m.wallLines ? m.wallLines(wwj) : null;
+        beachKeys = new Map();
+        for (const line of promL) if (line.beach) for (const [x,z] of line.P) {
+          const tx = floor(x / CS), tz = floor(z / CS), id = tx * 65536 + tz;
+          if (!beachKeys.has(id)) beachKeys.set(id, tx + ',' + tz);
+        }
         promM = m; sidewalks.clear(); lastKey = '';
+        // the sand of the other beaches outside Seoul (data/country/beaches.json)
+        import('../beaches/walk-lines.js').then(w => w.load()).then(L => { if (!disposed) { promL.push(...L); sidewalks.clear(); lastKey = ''; } }, () => {});
       });
       regRide = m.createBusRiders(); regMet = m.createMetroFlow(); regRide.env = regMet.env = rcEnv; import('../journey/metro-times.js').then(t => { regMet.times = t.entranceFlow; }, () => {}); /* real hours and headways of provincial stations */ regKtx = m.createStationFlow(); regTerm = m.createTerminalFlow?.() || null; regShel = m.createShelterWait?.(regRide) || null;
       regRide.onBoard = seatBook(m).board; regRide.onAlight = busSeats.alight;

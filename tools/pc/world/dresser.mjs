@@ -30,6 +30,7 @@ export function dresser(folder,session,level,social=false) {
       if (result.replaced) console.warn('기본 옷차림 사용 / Using the plain wardrobe:',result.replaced);
       // Publish optional files first. A busy file only affects its layer.
       for (const [file,data,warning] of [
+        [join(folder,'Neck.knk'),result.neck,'기본 목 자세 유지 / Keeping the original neck pose'],
         [join(folder,'Hands.kwh'),result.hands,'기본 자세 유지 / Keeping the original pose'],
         [movement,result.expression,'기본 표정 유지 / Keeping the neutral expression'],
         [tint,result.finish,'기본 재질 유지 / Keeping the original colours']

@@ -9,6 +9,7 @@ import { stations } from './stations.mjs';
 import { attractions } from './attractions.mjs';
 import { nature } from './nature.mjs';
 import { culture } from './culture.mjs';
+import { leisure } from './leisure.mjs';
 import { collectLandmarks } from './shop-landmarks.mjs';
 import { fuelSigns } from './fuel-signs.mjs';
 import { mills } from './mills.mjs';
@@ -60,12 +61,16 @@ const millCandidates = [], fuelCandidates = [];
 const shops = () => community(collectLandmarks(regionalSigns(), millCandidates, fuelCandidates));
 for (const provider of [nature, culture, schools, shops, transit, portal, attractions, outdoors, stations,
   () => monuments(areas), townServices, () => hamlets(groups), () => mills(millCandidates, groups),
-  () => fuelSigns(fuelCandidates, groups)]) {
+  () => fuelSigns(fuelCandidates, groups), () => leisure(groups, areas)]) {
   for await (const { name, x, z, kind, source } of provider()) {
     if (!Number.isFinite(x) || !Number.isFinite(z) || !/^[a-z]+$/.test(kind) ||
         !name || name.length > 100 || /[<>\p{Cc}\p{Cf}]/u.test(name)) throw Error('Invalid ' + kind + ': ' + name);
-    if (sources[kind] && sources[kind] !== source) throw Error('Ambiguous source');
-    sources[kind] = source;
+    if ((kind === 'park' || kind === 'museum') && (source === 'wikidata' || source === 'dataPortal')) {
+      sources[kind] = 'wikidata+dataPortal';
+    } else {
+      if (sources[kind] && sources[kind] !== source) throw Error('Ambiguous source');
+      sources[kind] = source;
+    }
     const row = [name, Math.round(x), Math.round(z), kind];
     row.push(areas.at(row[1], row[2]));
     const key = JSON.stringify(row);
@@ -95,7 +100,7 @@ const all = [...groups.values()].flat();
 const ko = index(emit => nameLeaves(all, false, emit));
 const en = index(emit => nameLeaves(all, true, emit));
 const catalog = encode({ version: 1, nearby, ko, en, sources, areas: areas.names, districts: directory.finish(page) });
-if (Buffer.byteLength(catalog) > 65536) throw Error('Regional catalog exceeds 64 KiB');
+if (Buffer.byteLength(catalog) > 65536) throw Error('Regional catalog exceeds 64 KiB: ' + Buffer.byteLength(catalog));
 save(manifest, catalog);
 if (check && stale.size) throw Error('Unreferenced regional pages');
 for (const file of stale) unlinkSync(new URL(file, pages));

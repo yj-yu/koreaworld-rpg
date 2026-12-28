@@ -1,3 +1,5 @@
+import { pointIndex } from '../compact.js';
+
 // The free places of a town centre in public/data/country/towns.json: what each is for, how they are written down and which are near.
 // A town is [name, x, z, numbers]: 'sido|county|town', the middle of its places, then three whole numbers for every place, metres east and south of that
 // middle and, in one number, its role and its direction to the road (256 steps, as sculpt() turns +z).
@@ -35,32 +37,33 @@ export function encodeTowns(towns) {
 
 function decode([name, x, z, numbers]) {
   const [sido, county, town] = name.split('|');
+  const district = county.split(' ')[0];
   const places = [];
   for (let i = 0; i < numbers.length; i += 3) {
     const role = ROLES[Math.floor(numbers[i + 2] / STEPS)];
-    places.push({ x: x + numbers[i], z: z + numbers[i + 1], yaw: numbers[i + 2] % STEPS / STEPS * TURN, role: role.id, r: role.r, sido, county: county.split(' ')[0], town });
+    places.push({ x: x + numbers[i], z: z + numbers[i + 1], yaw: numbers[i + 2] % STEPS / STEPS * TURN, role: role.id, r: role.r, sido, county: district, town });
   }
   return places;
 }
 
-/** near(x, z, r) answers the places whose circle comes within r metres: { x, z, yaw, role, r, sido, county, town }, always the same objects */
-export function createPlaces(rows) {
-  const areas = new Map();
-  for (const row of rows) {
-    const k = Math.floor(row[1] / AREA) + ',' + Math.floor(row[2] / AREA);
-    if (!areas.has(k)) areas.set(k, []);
-    areas.get(k).push({ row, places: null });
-  }
+/** Leave the terrain survey compact until the player approaches a town. */
+export function createPlaces(rows, limit = Infinity) {
+  const index = pointIndex(rows.length, AREA, i => rows[i][1], i => rows[i][2],
+    i => decode(rows[i]), limit);
   return {
     count: rows.reduce((n, row) => n + row[3].length / 3, 0),
+    clear: index.clear, retained: index.retained,
     near(x, z, r) {
       const out = [];
       const far = r + WIDE;
       for (let i = Math.floor((x - far) / AREA); i <= Math.floor((x + far) / AREA); i++) {
         for (let j = Math.floor((z - far) / AREA); j <= Math.floor((z + far) / AREA); j++) {
-          for (const t of areas.get(i + ',' + j) || []) {
-            t.places ||= decode(t.row);
-            for (const p of t.places) if (Math.hypot(p.x - x, p.z - z) < r + p.r) out.push(p);
+          for (let n = index.first(i, j); n >= 0; n = index.next(n)) {
+            const places = index.get(n);
+            for (const p of places) {
+              const dx = p.x - x, dz = p.z - z, reach = r + p.r;
+              if (Math.abs(dx) < reach && Math.abs(dz) < reach && Math.hypot(dx, dz) < reach) out.push(p);
+            }
           }
         }
       }

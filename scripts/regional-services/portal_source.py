@@ -53,7 +53,7 @@ def header_codes(header, table):
         raise ValueError(f"Unexpected portal table for {table.pk}")
     codes = {c["columNm"]: c["columCode"] for c in header["columList"]}
     required = {table.name, "위도", "경도", "데이터기준일자", "소재지도로명주소"}
-    if table.name != "시장명":
+    if table.name not in {"시장명", "공원명", "시설명"}:
         required.add("시도명")
     else:
         required.add("소재지지번주소")
@@ -63,7 +63,7 @@ def header_codes(header, table):
 
 
 def region(item, codes):
-    # The market table does not have a province field. Use only the first
+    # Some tables do not have a province field. Use only the first
     # token of an address, not a rectangle that would discard island towns.
     for field in ("시도명", "소재지도로명주소", "소재지지번주소"):
         token = (item.get(codes.get(field)) or "").strip()

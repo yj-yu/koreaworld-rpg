@@ -126,14 +126,25 @@ export function createPlan() {
     while (places.size > VILLAGES) places.delete(places.keys().next().value);
     return out;
   };
-  const grid = createGrid({ cell: PITCH, pick });
+  const grid = createGrid({ cell: PITCH, pick, cornersFirst: true });
   return {
     /** Sites within r metres. What stands at a village goes before what the grid would put on the same ground */
     near(x, z, r, env) {
+      // A pending region table is not evidence of empty fields. In particular
+      // do not let the first visit cache empty blocks around a village.
+      if (env.countyReady === false) return [];
       const out = landmarks(x, z, r, env);
       const own = out.length;
       // the middle of a site lies up to JITTER (a pumping station 16 m more) from the corner of its cell
-      for (const s of grid.near(x, z, r + JITTER + 16, env)) if (!out.slice(0, own).some(o => Math.hypot(o.x - s.x, o.z - s.z) < o.r + s.r)) out.push(s);
+      cells: for (const s of grid.near(x, z, r + JITTER + 16, env)) {
+        // Only the original village buildings take precedence. Do not copy
+        // that prefix for each candidate on every subsequent look.
+        for (let i = 0; i < own; i++) {
+          const o = out[i];
+          if (Math.hypot(o.x - s.x, o.z - s.z) < o.r + s.r) continue cells;
+        }
+        out.push(s);
+      }
       return out.filter(s => Math.hypot(s.x - x, s.z - z) < r + s.r);
     },
   };

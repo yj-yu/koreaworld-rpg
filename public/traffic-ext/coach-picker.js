@@ -11,8 +11,8 @@ const CSS = `#coach-to{position:fixed;left:50%;top:50%;transform:translate(-50%,
 
 /** tr: 번역, place: 이름을 화면 말로, pick(이름 또는 ''): 골랐을 때 */
 export function createPicker({ tr, place, pick }) {
-  let box = null, off = null;
-  function close() { if (!box) return; off?.(); box.remove(); box = null; }
+  let box = null, off = null, update = null;
+  function close() { if (!box) return; off?.(); box.remove(); box = off = update = null; }
   function open(list, now) {
     const D = document, make = (tag, text) => { const e = D.createElement(tag); if (text != null) e.textContent = text; return e; };
     if (!D.getElementById('coach-to-css')) { const s = make('style', CSS); s.id = 'coach-to-css'; D.head.append(s); }
@@ -20,17 +20,44 @@ export function createPicker({ tr, place, pick }) {
     const head = make('header'), x = make('button', '✕'); x.type = 'button'; x.setAttribute('aria-label', tr('닫기')); x.onclick = close; head.append(make('b', tr('어디로 갈까요?')), x);
     const find = make('input'); find.type = 'search'; find.placeholder = tr('행선지 이름으로 찾기'); find.setAttribute('aria-label', find.placeholder);
     const names = new Map(); for (const p of list) { const s = shortStop(p.name); names.set(s, (names.get(s) || 0) + 1); } // 한 도시에 터미널이 둘이면 이름을 줄이지 않는다
+    const searchable = (base, words) => words ? base + ' ' + (words + ' ' + place(words)).toLowerCase() : base;
     const ul = make('ul'), rows = list.map(p => {
       const li = make('li'), b = make('button'), s = shortStop(p.name), name = place(names.get(s) > 1 ? p.name : s); b.type = 'button'; b.className = p.name === now ? 'on' : ''; b.setAttribute('aria-pressed', p.name === now);
       const more = make('small', `${tr(KIND[p.kind])}, ${p.km} km, ${tr('약 {n}원').replace('{n}', p.fare.toLocaleString())}${p.across ? ', ' + tr('길 건너 정류장') : ''}`); const label = make('span', name); label.setAttribute('translate', 'no'); b.append(label, more);
-      b.onclick = () => { close(); pick(p.name === now ? '' : p.name); }; li.append(b); return [li, (p.name + ' ' + name + ' ' + (p.words ? p.words + ' ' + place(p.words) : '')).toLowerCase()];
+      b.onclick = () => { close(); pick(p.name === now ? '' : p.name); }; li.append(b);
+      const base = (p.name + ' ' + name).toLowerCase();
+      return { li, base, words: p.words, text: searchable(base, p.words) };
     });
-    const show = () => { const q = find.value.trim().toLowerCase(); let n = 0; for (const [li, t] of rows) { li.hidden = !t.includes(q); n += !li.hidden; } none.hidden = !!n; };
-    const none = make('small', tr('그 이름으로 가는 버스가 없어요')); none.hidden = true; find.oninput = show; ul.append(...rows.map(r => r[0]));
+    const show = () => { const q = find.value.trim().toLowerCase(); let n = 0;
+      for (const { li, text } of rows) {
+        const hide = !text.includes(q);
+        if (li.hidden !== hide) li.hidden = hide;
+        if (!hide) n++;
+      }
+      none.hidden = !!n;
+    };
+    const none = make('small', tr('그 이름으로 가는 버스가 없어요')); none.hidden = true; find.oninput = show; ul.append(...rows.map(r => r.li));
+    // Terminal aliases can arrive after the player starts typing. Keep the
+    // input, selected button, keyboard focus and quoted fares intact.
+    update = next => {
+      if (next.length !== list.length || next.some((p, i) => {
+        const old = list[i];
+        return p.name !== old.name || p.kind !== old.kind || p.x !== old.x || p.z !== old.z;
+      })) return;
+      let changed = false;
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i], words = next[i].words;
+        if (row.words === words) continue;
+        row.words = words;
+        row.text = searchable(row.base, words);
+        changed = true;
+      }
+      if (changed && find.value.trim()) show();
+    };
     box.append(head, find, none, ul, make('small', tr('거리와 운임은 어림값이에요'))); D.body.append(box);
     const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } else if (box?.contains(e.target)) e.stopPropagation(); };
-    const out = e => { if (!box?.contains(e.target)) close(); }; addEventListener('keydown', key, true); setTimeout(() => box && addEventListener('pointerdown', out, true));
-    off = () => { removeEventListener('keydown', key, true); removeEventListener('pointerdown', out, true); };
+    const out = e => { if (!box?.contains(e.target)) close(); }; addEventListener('keydown', key, true); const timer = setTimeout(() => addEventListener('pointerdown', out, true));
+    off = () => { clearTimeout(timer); removeEventListener('keydown', key, true); removeEventListener('pointerdown', out, true); };
   }
-  return { close, toggle(list, now) { box ? close() : open(list, now); }, get open() { return !!box; } };
+  return { close, refresh(list) { update?.(list); }, toggle(list, now) { box ? close() : open(list, now); }, get open() { return !!box; } };
 }

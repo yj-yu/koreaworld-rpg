@@ -61,10 +61,15 @@ if (!process.argv[2]) {
   console.log('[PASS] 2. people (placed, within 80 m, on the promenade): ' + JSON.stringify(out));
   for (const [id, lat, lon] of [['sokcho', 38.18882, 128.60498], ['songjeong', 35.17786, 129.19831]]) {
     const result = observe(id, lat, lon);
-    // Sokcho holds 1.9 to 3.8 people within 80 m in one evening minute and 2.4 to 3.6 over both evenings (twelve runs, 2026-12-27).
-    // It was about 5 until PR 1957 lowered the estimated buildings of Gangwon: fewer residents live by the beach, so fewer stroll there.
+    // Nearby walkers on adjacent tiles can hide a missing central promenade.
+    // The old check, 4 in each six second sample, passed or failed by which people happened to be strolling past.
     const evenings = [result['3 20'], result['5 20']], near = (evenings[0].mean80 + evenings[1].mean80) / 2;
-    assert.ok(near >= 2, `${id}: ${near.toFixed(2)} within 80 m over two evenings`);
+    assert.ok(near >= 3, `${id}: ${near.toFixed(2)} within 80 m over two evenings`);
+    if (id === 'sokcho') {
+      for (const sample of evenings) {
+        assert.ok(sample.onBeachTile > 0, 'walk on the mapped central tile even without vehicle roads');
+      }
+    }
     for (const { prom } of evenings) assert.ok(prom >= 4, `${id}: ${prom} on promenade chains`);
     console.log(`[PASS] 3. ${id}: ${near.toFixed(2)} within 80 m over two evenings, ${evenings.map(e => e.prom).join(' and ')} on promenade chains`);
   }
@@ -179,12 +184,15 @@ for (const [wd, h] of [[3, 14], [3, 20], [5, 20], [3, 23]]) {
   await frames(30 * 12);
   tNpc = nNpc = 0; aNpc = ambT(); const ab = farCrowdSampler(ambT);
   // People walk in and out of the 80 m circle for minutes at a time, so count over a minute, not six seconds
-  let s = 0, s80 = 0, sp = 0, n = 0; for (let k = 0; k < 60; k++) { await frames(30); if (k < 6) ab.mark(30); const L = npc.crowd.filter(a => !a.ab); s += L.length; s80 += L.filter(a => Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length; sp += L.filter(a => a.ch?.pr).length; n++; }
+  let onBeachTile = 0;
+  let s = 0, s80 = 0, sp = 0, n = 0; for (let k = 0; k < 60; k++) { await frames(30); if (k < 6) ab.mark(30); const L = npc.crowd.filter(a => !a.ab); s += L.length; s80 += L.filter(a => Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length; sp += L.filter(a => a.ch?.pr).length;
+    for (const a of L) if (a.ch?.beach && a.ch.tx === TX && a.ch.tz === TZ) onBeachTile++;
+    n++; }
   await settleFarCrowd(ab, () => frames(30), { get: () => [tNpc, nNpc, aNpc], set: (t, n, a) => { tNpc = t; nNpc = n; aNpc = a; } });
   const r = npc.countInView().regional;
   let tx = 0; for (let k = 0; k < 10; k++) { await frames(15); tx += T.agents.filter(q => q.active && !q.off && q.kind === 'taxi' && Math.hypot(q.motion[4] - st.pos.x, q.motion[6] - st.pos.z) < 300).length; }
   const f0 = +RC.at(st.pos.x, st.pos.z, h, 11, undefined).f.toFixed(4);
-  res[wd + ' ' + h] = { people: Math.round(s / n), in80: Math.round(s80 / n), mean80: +(s80 / n).toFixed(2), prom: Math.round(sp / n), taxi300: +(tx / 10).toFixed(1), ms: +((tNpc - ambT() + aNpc) / nNpc).toFixed(3), amb: ab.ms(), ambTries: ab.windows.length, ambAvg: +((ambT() - aNpc) / nNpc).toFixed(3), f: +r?.f?.toFixed(2), f0, cap: r?.cap, night: r?.night, down: r?.down };
+  res[wd + ' ' + h] = { onBeachTile: +(onBeachTile / n).toFixed(2), people: Math.round(s / n), in80: Math.round(s80 / n), mean80: +(s80 / n).toFixed(2), prom: Math.round(sp / n), taxi300: +(tx / 10).toFixed(1), ms: +((tNpc - ambT() + aNpc) / nNpc).toFixed(3), amb: ab.ms(), ambTries: ab.windows.length, ambAvg: +((ambT() - aNpc) / nNpc).toFixed(3), f: +r?.f?.toFixed(2), f0, cap: r?.cap, night: r?.night, down: r?.down };
 }
 console.log('RES ' + JSON.stringify(res));
 process.exit(0);

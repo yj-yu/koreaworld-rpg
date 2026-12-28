@@ -107,7 +107,12 @@ for (const city of fresh().cities) for (const p of [...city.spots, ...city.food]
 }
 
 // 3. UI 모듈: DOM, localStorage 흉내
-const mem = new Map(), toasts = [], el = () => ({ classList: { add() {}, remove() {} }, setAttribute() {}, style: {}, innerHTML: '' });
+const mem = new Map(), toasts = [];
+function el() {
+  const names = new Set();
+  const classList = { add: name => names.add(name), remove: name => names.delete(name), contains: name => names.has(name) };
+  return { classList, setAttribute() {}, style: {}, innerHTML: '' };
+}
 globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
 globalThis.document = { createElement: el, head: { appendChild() {} }, body: { appendChild() {} } };
 const { createCityDiscovery, STORE_KEY, REWARD } = await import('../public/journey/city-discovery.js');
@@ -214,6 +219,61 @@ cd.tick(busanC.spots[0].x, busanC.spots[0].z); const hv = cd.hint(); assert.ok(!
   assert.ok(paid7.length > n8, 'train arrival after a used search pays at once');
 }
 
+// The HUD and the 500 ms position poll see the same platform while a
+// train waits. Explore only after the player steps off, even in walk mode.
+{
+  mem.clear();
+  const intervals = [], native = globalThis.setInterval;
+  const G = { st: { mode: 'walk', pos: { x: 0, z: 0 }, metro: { ride: {} } } };
+  const notices = [];
+  let game;
+  try {
+    globalThis.setInterval = (fn, ms) => { intervals.push({ fn, ms }); return { unref() {} }; };
+    game = createCityDiscovery({ G, toXZ, toast: m => notices.push(m) });
+  } finally {
+    globalThis.setInterval = native;
+  }
+  assert.equal(intervals.length, 1);
+  const { fn: poll, ms } = intervals[0];
+  assert.equal(ms, 500);
+  const station = name => game.rail.stations.find(s => s.name === name);
+  const via = station('제천'), stop = station('원주'), from = station('청량리');
+  G.st.tpFrom = [from.x, from.z, performance.now(), 'travel'];
+  for (const s of [via, stop]) {
+    G.st.pos = { x: s.x, z: s.z };
+    game.tick(s.x, s.z);
+    poll();
+  }
+  assert.equal(game.railSummary().got, 0);
+  assert.equal(game.core.stampCount(), 0);
+  assert.equal(game.trips.n, 0);
+  G.st.metro.ride = null;
+  poll();
+  game.tick(stop.x, stop.z);
+  assert.equal(game.railSummary().got, 1);
+  assert.equal(game.railLog.n, 0, 'boarding must consume a recent teleport');
+  assert.equal(notices.filter(m => m.includes('철도 여행자 도장: 원주')).length, 1);
+  const saved = JSON.parse(mem.get(STORE_KEY));
+  assert.ok(saved.rail['원주'] && !saved.rail['제천']);
+
+  // Yeonsan also has a local discovery outside the station.
+  const transfer = game.metro.stations.find(s => s.id === 'busan/연산');
+  const [x, z] = transfer.ent[0];
+  G.st.metro.ride = {};
+  G.st.pos = { x, z };
+  poll();
+  assert.ok(!game.metro.saved[transfer.id] && !game.legends.saved['busan-yeonsan']);
+  G.st.metro.ride = null;
+  poll();
+  assert.ok(game.metro.saved[transfer.id] && game.legends.saved['busan-yeonsan']);
+  for (const kind of ['spawn', 'search']) {
+    G.st.tpFrom = [from.x, from.z, performance.now(), kind];
+    assert.ok(!game.checkRail(via.x, via.z), kind);
+    assert.equal(game.railLog.n, 0, kind);
+  }
+  assert.ok(game.rail.saved['제천'], 'visiting a station and taking a train are separate');
+}
+
 // 새 클라이언트: main.js 가 내린 순간 tpFrom[3]='search' 를 적는다. 지도를 늦게 받아도 같은 판정으로 미룬다
 {
   mem.clear();
@@ -224,5 +284,129 @@ cd.tick(busanC.spots[0].x, busanC.spots[0].z); const hv = cd.hint(); assert.ok(!
   cd9.checkTrip(r9.x, r9.z); cd9.checkRail(r9.x, r9.z); cd9.tick(r9.x, r9.z); cd9.checkWeek(r9.x, r9.z);
   assert.deepEqual(paid9, [], 'tagged search jump pays nothing at once');
   assert.equal(cd9.trips.km, 0, 'tagged search jump adds no trip distance');
+}
+// The phone can arrive or be cancelled while the next discovery owns the map.
+{
+  mem.clear();
+  const map = {}, G = { map }, trip = createCityDiscovery({ G, toXZ });
+  const city = trip.core.cities.find(c => c.id === '경기 고양시');
+  const site = city.spots.find(s => s.name.includes('KINTEX'));
+  const pin = { x: site.x, z: site.z, label: site.name };
+  for (const first of [true, false]) {
+    const route = map.dest = map.phoneGoal = { ...pin };
+    const visit = trip.tick(site.x + 40, site.z);
+    assert.equal(!!visit.first, first);
+    assert.ok(trip.mark() && map.dest !== route);
+    trip.tick(site.x, site.z);
+    map.phoneGoal = null;
+    trip.tick(0, 0);
+    assert.equal(map.dest, null, 'Z must not drive back to a completed phone route');
+  }
+  const borrow = () => { trip.tick(site.x, site.z); assert.ok(trip.mark()); };
+  map.dest = map.phoneGoal = pin;
+  borrow(); trip.tick(0, 0);
+  assert.equal(map.dest, pin, 'an active phone route resumes');
+  borrow(); map.phoneGoal = { ...pin }; trip.tick(0, 0);
+  assert.equal(map.dest, null, 'a new route at the same place cannot revive the old one');
+  map.dest = pin;
+  borrow(); map.phoneGoal = null; trip.tick(0, 0);
+  assert.equal(map.dest, pin, 'a manual pin at the same place is independent');
+  map.phoneGoal = pin;
+  borrow(); map.phoneGoal = null; const manual = map.dest = { ...pin }; trip.tick(0, 0);
+  assert.equal(map.dest, manual, 'a newer pin wins');
+
+  // Releasing the lower marker first must also detach it from the upper one.
+  map.dest = map.phoneGoal = pin;
+  borrow(); trip.startTour('부산');
+  const tour = map.dest;
+  trip.tick(0, 0);
+  assert.equal(map.dest, tour);
+  trip.stopTour();
+  assert.equal(map.dest, pin, 'skip the discovery that already ended');
+
+  borrow(); trip.startTour('부산'); trip.mark();
+  trip.stopTour(); trip.tick(0, 0);
+  assert.equal(map.dest, pin, 'restarting the lower marker cannot leave a cycle');
+
+  trip.startTour('부산'); borrow();
+  const discovery = map.dest, stop = trip.tour.next().stop;
+  assert.ok(trip.checkTour(stop.x, stop.z));
+  assert.equal(map.dest, discovery, 'a hidden tour can advance without taking the map');
+  trip.tick(0, 0);
+  assert.equal(map.dest.label, trip.tour.next().stop.name, 'resume at the current stop');
+  trip.stopTour();
+  assert.equal(map.dest, pin);
+
+  const { createPass } = await import('../public/journey/regional-pass/progress.js');
+  const { routes } = await import('../public/journey/regional-pass/trails.js');
+  const pass = createPass({ saved: {}, save() {}, map: () => G.map, toXZ, english: () => false });
+  for (const original of [pin, manual]) {
+    map.phoneGoal = pin; map.dest = original;
+    borrow(); pass.start('trails', routes[0]);
+    map.phoneGoal = null; trip.tick(0, 0); pass.stop();
+    assert.equal(map.dest, original === pin ? null : manual, 'only the older manual pin survives');
+  }
+  borrow(); trip.startTour('부산'); map.dest = manual;
+  trip.tick(0, 0); trip.stopTour();
+  assert.equal(map.dest, manual, 'a new mark during overlapping activities wins');
+
+  // Importing a save must also update a tour covered by the regional pass.
+  const { encode } = await import('../public/journey/save-code.js');
+  const other = trip.tour.tours.find(t => t.id !== '부산');
+  for (const active of [null, { id: other.id, got: [] }]) {
+    trip.startTour('부산');
+    pass.start('trails', routes[0]);
+    const cover = map.dest;
+    const code = await encode({ tour: { active, done: {} } });
+    assert.ok((await trip.importCode(code, 'replace')).ok);
+    assert.equal(map.dest, cover);
+    pass.stop();
+    if (active) {
+      assert.equal(trip.tour.active.id, active.id);
+      assert.equal(map.dest.label, trip.tour.next().stop.name);
+    } else {
+      assert.equal(trip.tour.active, null);
+      assert.equal(map.dest, manual);
+    }
+    trip.stopTour();
+    assert.equal(map.dest, manual);
+  }
+
+  // A non-explicit update must release the original map before it looks
+  // at the next one. A matching label on the new map can be a manual pin.
+  map.dest = map.phoneGoal = pin;
+  trip.startTour('부산');
+  const oldTour = map.dest, custom = { ...oldTour };
+  G.map = { dest: custom };
+  trip.checkTour(0, 0);
+  assert.equal(map.dest, pin);
+  assert.equal(G.map.dest, custom);
+  trip.stopTour();
+  assert.equal(G.map.dest, custom);
+
+  G.map = map;
+  trip.startTour('부산');
+  pass.start('trails', routes[0]);
+  const passMarker = map.dest;
+  G.map = {};
+  map.phoneGoal = null;
+  trip.checkTour(0, 0);
+  assert.equal(map.dest, passMarker);
+  assert.equal(G.map.dest.label, trip.tour.next().stop.name);
+  pass.stop();
+  assert.equal(map.dest, null, 'the old map cannot restore a cancelled phone goal');
+  trip.stopTour();
+  assert.equal(G.map.dest, null, 'the new map has no prior destination');
+
+  G.map = map;
+  map.dest = manual;
+  pass.start('trails', routes[0]);
+  const oldMarker = map.dest, inherited = G.map = { dest: oldMarker };
+  pass.point();
+  assert.equal(map.dest, manual);
+  assert.equal(inherited.dest.label, oldMarker.label);
+  assert.notEqual(inherited.dest, oldMarker);
+  pass.stop();
+  assert.equal(inherited.dest, null, 'a copied temporary pin is not an independent choice');
 }
 console.log(`[PASS] city discovery: ${CITY_DATA.cities.length} cities, ${spotIds.size} spots, arrive/find/complete/save`);

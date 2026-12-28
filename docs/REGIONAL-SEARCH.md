@@ -14,6 +14,9 @@ From any list of places, choose Explore nearby and select a starting point. Add 
 
 ### Sources and limits
 
+- The park and museum filters combine Wikidata with the public portal's [urban parks](https://www.data.go.kr/data/15012890/standard.do) and [museums and art galleries](https://www.data.go.kr/data/15017323/standard.do). The extracts contain site names and representative coordinates from local reports dated 2019 to 2026. See the portal's [park terms](https://www.data.go.kr/data/15012890/fileData.do) and [museum terms](https://www.data.go.kr/data/15017323/fileData.do). The offline importer checks for unrestricted use. These points do not establish current access, opening times, or specific entrances.
+- Preserve existing pins. Suppress a matching museum in the same district, or within 150 m across boundaries. For similar park names use the ordinary 400 m merge radius. This can hide nearby namesakes. Unassigned new points and village gate collisions are skipped.
+
 - Village entrances are game estimates. The [village model](../public/data/country/index.json) groups houses from V-World (KOGL Type 1) and Overture Maps with OpenStreetMap (ODbL). The [national bus stop files](../data/bus/README.md) supply a locality label within 100 m of the modeled entrance. The stop, housing cluster and entrance must agree on the [SGIS township](REGIONAL-AREAS.md). The search skips ambiguous matches, nearby visitor village markers and stops sharing the same spot. A label identifies the nearby locality, without establishing a legal village boundary, a village office or visitor access to private property.
 
 - Township notice boards and farm equipment rental yards use the placement of game objects in [towns.json](../public/data/country/towns.json). These modeled sites draw on Overture Maps places, bus stop names and the game terrain. [SGIS](REGIONAL-AREAS.md) must place the group centre and the individual object in the same township or neighbourhood. Labels describe their location and role in the game. They do not verify a real rental service or government office.
@@ -21,7 +24,7 @@ From any list of places, choose Explore nearby and select a starting point. Add 
 - The [Korea Forest Service register](../data/heritage/README.md) supplies species and village addresses for protected trees. Some records share a map point even across different villages. For example, the register gives the same coordinates for trees in Muhak-ri, Insa-ri and Gukhwa-ri in Ganghwa County. Search labels these positions as estimates. Named natural monuments from the Korea Heritage Service keep their registered titles and separate heritage category.
 
 - [Public toilets](https://www.data.go.kr/data/15012892/standard.do) and [fishing sites](https://www.data.go.kr/data/15021144/standard.do) use Ministry of the Interior and Safety national standard tables with unrestricted use. Both extracts date from 2017 through 2020. The year range is part of the category in search, trip planning and previews. The points do not establish current opening, access or fishing rights. The filters exclude temporary and privately opened toilets and indoor fishing businesses.
-- [Korea Heritage Service sites](../data/heritage/README.md) reuse outdoor marker coordinates from the game's 16 km tiles. The importer excludes unassigned markers and nearby names already covered by the culture layer. The search does not load monuments or protected tree models.
+- [Korea Heritage Service sites](../data/heritage/README.md) use outdoor marker coordinates from the game's 16 km tiles and registered positions from the KHS extract where a hand-built model suppresses a marker. Proximity to a model does not establish that it is the same building. The importer excludes unassigned markers and nearby names already covered by the culture layer. The search does not load monuments or protected tree models.
 - Rail station names and coordinates come from the Korail timetable via korean-train-stats (CC BY 4.0), as credited in [the data register](../LICENSE-DATA.md). The importer ignores neighbours, track geometry and buildings. Search does not report live arrivals.
 
 - National public data standards on data.go.kr, unrestricted use as indicated on each file page. [Libraries](https://www.data.go.kr/data/15013109/fileData.do), [rural experiences](https://www.data.go.kr/data/15013113/fileData.do), [recreation forests](https://www.data.go.kr/data/15013111/fileData.do), [tourist information](https://www.data.go.kr/data/15013112/fileData.do), [traditional markets](https://www.data.go.kr/data/15012894/fileData.do) and [designated attractions](https://www.data.go.kr/data/15021141/fileData.do). Reporting dates vary. A tourist area's marker can be its centre. The offline extracts omit contact information.
@@ -38,6 +41,7 @@ Run `node scripts/regional-services/build.mjs` offline from the repository root.
 ```sh
 python scripts/regional-services/import-schools.py --download --check
 python -B scripts/regional-services/import-portal.py --download --check
+python -B scripts/regional-services/import-portal.py --download --leisure --check
 python -B scripts/regional-services/import-attractions.py --download --check
 python -B scripts/regional-services/import-restrooms.py --download --check
 python -B scripts/regional-services/import-fishing.py --download --check
@@ -69,6 +73,9 @@ The browser test uses Chromium with a phone viewport and a stub map. It does not
 
 ### 출처와 한계
 
+- 공원과 박물관 검색에는 위키데이터와 공공데이터포털의 [전국도시공원정보](https://www.data.go.kr/data/15012890/standard.do), [전국박물관미술관정보](https://www.data.go.kr/data/15017323/standard.do)를 함께 사용합니다. 2019~2026년 기준의 명칭과 대표 좌표만 보관합니다. 현장 출입구나 현재 운영 여부, 관람 시간은 알 수 없습니다.
+- 같은 시군구 또는 150m 안의 동명 박물관은 기존 위치를 우선합니다. 비슷한 이름의 공원은 400m 이내에서 묶기 때문에 가까운 동명 장소가 빠질 수 있습니다. 행정구역이 불확실하거나 기존 마을 어귀와 겹치는 신규 지점은 제외합니다.
+
 - 마을 어귀는 브이월드(공공누리 제1유형), Overture Maps와 OpenStreetMap(ODbL)의 건물로 추정한 [게임 속 마을](../public/data/country/index.json)의 길가 지점입니다. 100 m 이내 [국가 버스 정류장 자료](../data/bus/README.md)의 마을 이름이나 행정리 표기를 사용합니다. 정류장과 주택 무리의 중심, 어귀가 [SGIS 경계](REGIONAL-AREAS.md)에서 같은 읍면에 속해야 합니다. 이름이 모호하거나 기존 체험마을, 정류장 표시와 겹치는 경우는 제외합니다. 해당 이름은 주변 지명을 나타내며 법정리 경계, 마을회관 위치, 사유지 출입 가능 여부는 확인하지 않습니다.
 
 - 읍면 안내판과 농기계 임대소는 Overture Maps 장소 자료, 버스 정류장 이름과 게임 지형으로 배치한 [게임 속 시설](../public/data/country/towns.json)입니다. [SGIS 행정경계](REGIONAL-AREAS.md)에서 시설 무리의 중심과 개별 시설이 같은 읍면동에 속하는 경우에만 표시합니다. 검색 이름은 게임 속 위치와 역할을 설명합니다. 실제 임대 가능 여부나 관공서 위치는 확인되지 않았습니다.
@@ -76,7 +83,7 @@ The browser test uses Chromium with a phone viewport and a stub map. It does not
 - [산림청 보호수 자료](../data/heritage/README.md)의 수종과 마을 주소를 사용합니다. 서로 다른 마을의 기록에 같은 좌표가 쓰인 경우가 있습니다. 강화군 교동면 무학리, 인사리와 강화읍 국화리의 일부 나무가 한 지점에 기록된 사례가 있어 보호수 검색 결과에는 추정 위치라고 표시합니다. 국가유산청에 등록된 천연기념물은 등록 명칭과 국가유산 분류를 유지합니다.
 
 - 행정안전부 공중화장실과 낚시터 표준데이터는 2017년부터 2020년까지의 기록입니다. 현재 개방 여부나 낚시 허용 여부는 알 수 없습니다. 이동식 화장실과 개방화장실, 실내 낚시터는 제외했습니다.
-- 국가유산청 목록에서 게임에 이미 반영한 야외 유산의 위치를 사용합니다. 같은 이름의 가까운 문화시설은 중복을 줄였습니다. 기차역은 기존 코레일 시간표의 역 이름과 좌표만 사용합니다. 열차 운행 여부와 도착 시간은 표시하지 않습니다.
+- 국가유산청의 야외 유산 좌표를 사용합니다. 전용 모델 근처에서 표시가 생략된 유산도 등록 좌표로 찾을 수 있습니다. 가까운 모델이 같은 건물이라는 뜻은 아닙니다. 같은 이름의 가까운 문화시설은 중복을 줄였습니다. 기차역은 기존 코레일 시간표의 역 이름과 좌표만 사용합니다. 열차 운행 여부와 도착 시간은 표시하지 않습니다.
 
 - 공공데이터포털 전국 표준데이터의 도서관, 농어촌 체험마을, 휴양림, 관광안내소, 전통시장과 관광지 자료를 사용합니다. 이용허락범위 제한 없음. 각 원본 링크는 위 영문 출처에 있습니다. 자료 기준일은 지역마다 다릅니다. 관광지 대표 좌표는 입구에서 떨어진 구역 중심일 수 있습니다. 연락처는 저장하지 않습니다.
 

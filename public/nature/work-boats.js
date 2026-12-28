@@ -3,8 +3,7 @@
 // and the swell. The script only looks twice a second, when public/nature/index.js calls, and has no loop of its own. Loaded once a farm is near.
 import { boatAt, corners, lamps } from './work-boats-plan.js';
 import { HEAD, PLACE, boats } from './work-boats-shapes.js';
-import { today } from './farmland.js';
-import { fieldHour, moment } from './tidal-flats.js';
+import { fieldHour } from './tidal-flats.js';
 
 const { hypot, round, cos, sin } = Math;
 export const MOST = 8;
@@ -24,7 +23,7 @@ export function choose(wanted, shown, px, pz) {
 
 export function createWorkBoats(env, scene, farms) {
   const { THREE } = env;
-  const season = today();
+  let previousDay;
   const stats = { boats: 0, kinds: '' };
   const U = { uWbTime: { value: 0 }, uWbNight: { value: 0 }, uWbFill: { value: new THREE.Color(0) } };
   let mesh = null;
@@ -89,17 +88,23 @@ export function createWorkBoats(env, scene, farms) {
       const game = globalThis.__game;
       if (light) U.uWbFill.value.copy(light);
       U.uWbNight.value = lamps(glow || 0);
+      const { dayNumber: day, season } = farms;
+      // A nearby boat normally waits until out of sight before leaving.
+      // Across a date change its old shift or fishing season can be over.
+      if (previousDay !== day) {
+        shown.clear();
+        previousDay = day;
+      }
       const wanted = new Map();
       // nobody goes out in a storm
       if (game.weather?.mode !== 'storm') {
-        const day = Math.floor((moment(game) + 324e5) / 864e5);
         const hour = fieldHour(game) ?? 12;
         for (const [i, j, farm, pieces] of farms.farms()) {
           const b = boatAt(i, j, farm, pieces, season, day, hour);
           if (b && afloat(b)) wanted.set(i + ',' + j, b);
         }
       }
-      if (!wanted.size && !shown.size) return;
+      if (!wanted.size && !shown.size && !mesh?.parent) return;
       // after a jump everything may change at once
       if (hypot(px - lx, pz - lz) > 300) shown = new Map();
       lx = px;

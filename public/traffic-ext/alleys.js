@@ -220,9 +220,15 @@ export function createAlleys(c) {
   /** 골목(과 들머리)의 끝에서 다음 길 */
   function next(ag, cur, ok) {
     const { k, of } = cur.ly; if (k === 2) return c.next(ag, of, ok);
+    const assigned = ag.em || ag.home || ag.pursuit;
     let best = null, bs = -Infinity; const calm = !ag.pursuit && !ag.sr && !ag.em;
     for (const b of outOf(cur.v)) {
-      if (!joins(cur, b) || ok && !ok(b)) continue;
+      // Stems duplicate the start of a main road. Normal traffic joins one
+      // from that road in step() only after finding a usable exit. A siren
+      // alone is not a dispatch, and does not open a service lane.
+      if (!joins(cur, b)) continue;
+      if (!assigned && b.ly && (b.ly.svc || b.ly.k === 1 || cur.ly.out && !b.ly.out)) continue;
+      if (ok && !ok(b)) continue;
       let q = dot(cur, b) * .5 + hash(b.id, ag.slot + floor(c.now())) * .9;
       if (b.ly?.rev === cur) q -= 8;
       if (ag.pursuit) { const l = b.pts.length, X = px - b.pts[0], Z = pz - b.pts[1]; q += 2.6 * ((b.pts[l - 2] - b.pts[0]) * X + (b.pts[l - 1] - b.pts[1]) * Z) / (b.L * (hypot(X, Z) || 1)); }

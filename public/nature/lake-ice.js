@@ -32,7 +32,7 @@ export function createLakeIce({ THREE, H }, sea) {
 
   /** Cm of ice at a point, 0 on land and open water, as the shader reads it */
   function at(x, z) {
-    if (!stats.on || !map || game().coverAt?.(x, z) !== WATER) return 0;
+    if (!stats.on || !map?.wet || game().coverAt?.(x, z) !== WATER) return 0;
     const u = (x - map.box[0]) / CELL;
     const v = (z - map.box[1]) / CELL;
     if (u < 0 || v < 0 || u >= SIZE - 1 || v >= SIZE - 1) return 0;
@@ -62,14 +62,15 @@ export function createLakeIce({ THREE, H }, sea) {
     const line = profile(o.lat - z / o.kz, o.lon + x / o.kx, max(0, H(x, z) || 0), day);
     const place = { x, z };
     if (line[0] < .5) {
-      map = { ...place, box: [0, 0, 1], wet: 0, most: 0 };
+      map = { ...place, wet: 0, most: 0 };
+      stats.wet = stats.most = 0;
       return;
     }
     const st = g.streamer;
     const steps = iceMap(x, z, (a, b) => (st.hasTerrainAt(a, b) ? g.coverAt(a, b) : -1), line);
     const r = await (globalThis.__koopWork ? globalThis.__koopWork.run(steps) : (() => { let s; do s = steps.next(); while (!s.done); return s.value; })());
     if (dead) return;
-    map = { ...r, ...place };
+    map = r.wet ? { ...r, ...place } : { ...place, wet: 0, most: 0 };
     stats.wet = r.wet;
     stats.most = r.most;
     if (!r.wet) return;
@@ -77,7 +78,11 @@ export function createLakeIce({ THREE, H }, sea) {
       tex = new THREE.DataTexture(r.data, SIZE, SIZE);
       tex.magFilter = tex.minFilter = THREE.LinearFilter;
       tex.generateMipmaps = false;
-    } else tex.image.data.set(r.data);
+    } else {
+      // A finished map is immutable. Share its pixels with collision reads
+      // instead of keeping a second RGBA buffer after every move.
+      tex.image.data = r.data;
+    }
     tex.needsUpdate = true;
   }
 

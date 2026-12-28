@@ -50,4 +50,79 @@ struct Closeup
         return true;
     }
 };
+
+// KWO1 poses the body and attaches the rigid head separately. Keep the
+// original skin weights where a fitted head meets the neck. A nod or turn
+// rotates these vertices about the same interpolated head pivot.
+class Neck
+{
+    struct Link
+    {
+        std::uint16_t Index;
+        Byte Weight,Pad;
+    };
+    struct Header
+    {
+        char Tag[4];
+        U32 Session,Revision,Vertices,Indices,Count;
+    };
+    static_assert(sizeof(Header)==24 && sizeof(Link)==4,"Invalid neck packing");
+    std::vector<Link> Links;
+    using Position=KoopLive::Position;
+    static Position Mix(Position A,Position B,float T)
+    {
+        return {A.X+(B.X-A.X)*T,A.Y+(B.Y-A.Y)*T,A.Z+(B.Z-A.Z)*T};
+    }
+public:
+    static constexpr U32 MaximumBytes=sizeof(Header)+48000*sizeof(Link);
+    bool Open(const Byte* Data,std::size_t Size,const KoopOutfit::View& V,U32 Session)
+    {
+        Links.clear();
+        if (!Data || !Session || Size<sizeof(Header) || Size>MaximumBytes ||
+            !KoopLive::Setup(Data,Size,"KNK1")) return false;
+        const auto H=KoopOutfit::Read<Header>(Data);
+        if (H.Session!=Session || !H.Revision || H.Revision!=V.Revision() ||
+            H.Vertices!=V.Vertices(false) || H.Indices!=V.Indices(false) || !H.Count ||
+            H.Count>H.Vertices || Size!=sizeof(Header)+H.Count*sizeof(Link)) return false;
+        const Byte* Rows=Data+sizeof(Header);
+        U32 Last=0;
+        for (U32 I=0;I<H.Count;++I)
+        {
+            const auto L=KoopOutfit::Read<Link>(Rows+I*sizeof(Link));
+            if (L.Index>=H.Vertices || (I && L.Index<=Last) || !L.Weight || L.Pad) return false;
+            Last=L.Index;
+        }
+        Links.resize(H.Count);
+        std::memcpy(Links.data(),Rows,Links.size()*sizeof(Link));
+        return true;
+    }
+    template<class Buffer> void Turn(const KoopOutfit::View& V,const Closeup& G,Buffer& Points,Buffer& Normals) const
+    {
+        if (Links.empty() || (!G.Yaw && !G.Pitch)) return;
+        const auto Origin=[&](Step S)
+        {
+            return Mix(V.Transform(S.A).Origin,V.Transform(S.B).Origin,S.Alpha);
+        };
+        auto Pivot=Origin(G.Current);
+        if (G.Weight>0) Pivot=Mix(Pivot,Origin(G.Previous),G.Weight);
+        if (G.Action && G.Action->FittedLegs) Pivot=G.Action->Head().Origin;
+        const float CY=std::cos(G.Yaw),SY=std::sin(G.Yaw),CP=std::cos(G.Pitch),SP=std::sin(G.Pitch);
+        // The same yaw * pitch order as the head's quaternion. Caller
+        // normalizes normals after all pose corrections have been applied.
+        const auto Rotate=[&](auto& A,Position O,float W)
+        {
+            const auto X=A.X-O.X,Y=A.Y-O.Y,Z=A.Z-O.Z;
+            const auto Tilt=X*CP+Z*SP;
+            A.X+=(Tilt*CY-Y*SY-X)*W;
+            A.Y+=(Tilt*SY+Y*CY-Y)*W;
+            A.Z+=(Z*CP-X*SP-Z)*W;
+        };
+        for (const auto L:Links)
+        {
+            const float W=L.Weight/255.f;
+            Rotate(Points[L.Index],Pivot,W);
+            Rotate(Normals[L.Index],Position{},W);
+        }
+    }
+};
 }
