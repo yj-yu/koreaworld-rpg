@@ -38,10 +38,11 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
   }
   // Street activities describe an outing. Only visible actions prove a
   // stop. A meal route, a stop at a door and eating are different facts.
-  function doing(a) {
+  function doing(a,street) {
     // A companion gets this table only while both seats are occupied.
     // The tray can arrive before payment. Neither proves a finished meal.
     if (a.inside && a.mode==='sit' && a.table) return a.table.served?'served':'seated';
+    if (street && a.xg) return 'wait';
     if (a.snack>0) return 'snack';
     if (a.sit && a.st?.rest) return 'bench';
     const meal=a._np?.meal;
@@ -49,6 +50,9 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
     if (meal?.arrived && a.wt>0 && a.vi===meal.turn+1) return 'door';
     if (a._crossWalk && !a.xg) return 'cross';
     if (a.gesture==='phone' && !a.re) return 'phone';
+    // stepGait ends a wave before the greeting timer runs out.
+    // Observe the pose rather than inferring who is being greeted.
+    if (street && a.gaitMode===-3 && !a.re) return 'wave';
     switch (a.activity) {
       case 'lunch_local': case 'dinner_local': case 'breakfast_local': return 'food';
       case 'errand_shop': return 'errand';
@@ -60,6 +64,11 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
       case 'dog_walk': return 'dog';
       case 'hike': return 'hike';
     }
+    // The schedule can still say home, school or work on a street.
+    // Walking and running alone do not establish a destination.
+    if (street && a.gaitMode===1) return 'walking';
+    if (street && a.gaitMode===2) return 'running';
+    if (street && a.gaitMode===0 && a.activity==='work_focus') return 'out';
   }
   // The conversation card selects hobbies from the game's templates.
   // Only run the selector for that partner. No biography, free-form field,
@@ -167,7 +176,12 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
   const people=[], actions=[];
   for (const {id,activity,waiting,n,incident,a} of [...visible.values()].sort((a,b)=>a.priority-b.priority||a.d-b.d)) {
     if (people.length>=limit) break;
-    const row={id,activity,waiting}, action=doing(a);
+    const street=!inside && !a.inside && !a.guestScene;
+    const row={id,activity,waiting}, action=doing(a,street);
+    // An actual street pose, a caller or a conversation is evidence of
+    // being awake. A schedule-only actor still follows the sleep filter.
+    if (activity==='home' && (action || incident || id===g.npc.talkingTo ||
+        street && Number.isFinite(a.gaitMode))) row.activity='out';
     if (action) row.doing=action;
     if (observe(n,row)==='asleep') {sleeping++;continue;}
     if (id===g.npc.talkingTo) {

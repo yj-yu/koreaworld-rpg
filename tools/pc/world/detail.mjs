@@ -23,6 +23,12 @@ export function residentReply(row,text,english,missing,company) {
   const question=text.trim();
   const i=+!!english;
   const short=question.toLowerCase().replace(/\s+/g,'').replace(/[?？!.]+$/,'').replace(/^혹시/,'');
+  // A wave alone does not identify its recipient, even at arm's length.
+  if (/^(?:(?:방금|아까)?손(?:을)?흔(?:들었어요|드셨어요|든거예요|드신거예요)|didyou(?:just)?wave|wereyouwaving)$/.test(short)) {
+    if (row.facts?.doing==='wave') return row.current?.[i]??missing;
+    if (row.facts?.last==='wave') return row.previous?.[i]??missing;
+    return missing;
+  }
   if (/^(?:(?:지금)?누구(?:랑|하고|와)(?:같이|함께)?(?:걸어요|걷고(?:있어요|계세요)|가세요|가요)|whoareyouwalkingwith(?:rightnow)?)$/.test(short)) {
     const withMe={
       fam:['가족이랑 같이 걷고 있어요.','I’m walking with my family.'],

@@ -14,6 +14,7 @@ import { promiseState } from '../public/npc/citizen-promise.js';
 import { residentReply, installDetail, profile } from '../tools/pc/world/detail.mjs';
 import { sameLevel, censusTie, introductionTie } from '../public/npc/citizen-ties.js';
 import { sense } from '../tools/pc/world/mind-scene.mjs';
+import { stepGait } from '../public/npc/gait.js';
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'koop-local-ai-'));
 {
@@ -465,6 +466,57 @@ for (const ko of [true,false]) {
     assert.equal(turn({actor:'1',company:'PRIVATE'},q,true).direct,turn({actor:'1'},q,true).direct);
   } finally {delete globalThis.__game;delete globalThis.__koopDetail;delete globalThis.window;}
   console.log('[PASS] Live walking pairs, shared roles, no bystanders, old contacts or names');
+}
+// A schedule describes an intention. A person who waves outside can
+// still have "home" on their calendar, even after bedtime.
+{
+  const plan = [[0, 8, 'home_rest'], [8, 16, 'work_focus']];
+  const npc = { uuid:'outside', age:28, plan };
+  const a = { x:0, y:0, z:1, npc, activity:'home_rest' };
+  const g = { st:{pos:{x:0,y:0,z:0}}, npc:{active:[a]}, hour:2 };
+  const calendar = { planAt:(_,h) => h<8 ? plan[0] : plan[1], sleepPeriod:(_,row,h) => h<6 };
+  const city = streetMemory({count:4,hot:8,cold:12});
+  const read = () => sense(1,calendar,g,null);
+  const sample = async () => {
+    const [row] = await city.sample(read());
+    return {actor:npc.uuid,facts:row.facts};
+  };
+  assert.equal(read().sleeping,1);
+  stepGait(a,0,.05,false,-3);
+  const wave = await sample();
+  assert.equal(wave.facts.activity,'out');
+  assert.match(turn(wave,'지금 뭐 하세요?',true).direct,/손을 흔들/);
+  assert.match(turn(wave,'What are you doing?',false).direct,/waving/);
+  assert.match(turn(wave,'방금 손 흔드신 거예요?',true).direct,/손을 흔들/);
+  stepGait(a,.07,.05,true);
+  const moving = await sample();
+  assert.match(turn(moving,'지금 뭐 하세요?',true).direct,/걷고/);
+  assert.match(turn(moving,'방금 뭐 하고 계셨어요?',true).direct,/손을 흔들/);
+  assert.equal(turn(moving,'Did you just wave?',false).direct,'I waved.');
+  assert.doesNotMatch(turn(moving,'어디 가세요?',true).direct,/집|학교|회사/);
+  a.xg=1;
+  const waiting = await sample();
+  assert.equal(waiting.facts.doing,'wait');
+  a.xg=0;
+  a._crossWalk=true;
+  const crossing = await sample();
+  assert.match(turn(crossing,'What are you doing?',false).direct,/crossing/);
+  assert.match(turn(crossing,'What were you doing just now?',false).direct,/waiting to cross/);
+  assert.equal(turn(crossing,'Did you just wave?',false).direct,'I can’t say for sure.');
+  a._crossWalk=false;
+  g.hour=7.75;
+  assert.equal(read().people[0].nextMinute,480);
+  a.activity='work_focus';
+  g.hour=9;
+  stepGait(a,.2,.05,true);
+  const running = await sample();
+  assert.match(turn(running,'지금 뭐 하세요?',true).direct,/뛰어/);
+  assert.doesNotMatch(turn(running,'Hello!',false).system,/resting at home|I’m working right now/);
+  stepGait(a,0,.05,false);
+  const idle = await sample();
+  assert.match(turn(idle,'지금 뭐 하세요?',true).direct,/밖에/);
+  assert.match(turn(idle,'방금 뭐 하고 계셨어요?',true).direct,/뛰어/);
+  assert.deepEqual(plan,[[0,8,'home_rest'],[8,16,'work_focus']]);
 }
 // The F8 prompt reads only the citizen in front of the player. Their actual
 // plan and needs stay in the game, as they do in the paired PC observer.
