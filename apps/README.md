@@ -73,6 +73,8 @@ Run `node tests/desktop-street.mjs`, `node tests/desktop-picture.mjs`, `node tes
 - `desktop/files.js` and `android/.../Files.java` follow the same rules. A file is stored under its hash, so an update brings only what changed.
   An address with the key of another version is never answered from the device. Without a network the last version opens.
   `tests/app-files.mjs` runs the same cases through both: change them together.
+- 업데이트 중에 다른 창이 열려도 저장 중인 파일은 유지합니다. 쓰기가 끝나 이름이 확정된 파일만 캐시에 포함합니다. 다른 프로세스가 남긴 임시 파일은 하루가 지난 뒤 시작할 때 정리합니다.
+- A second cache scan must leave active writes alone. Only count final filenames. Give another process a day to finish its partial files before cleaning them up at startup. The two-reader test opens a store between the page write and its rename.
 - `desktop/ui/packs.html` is the files screen of both apps. It comes at the first start, later from the menu (desktop) or the back button (Android).
 - Saves belong to the app: progress made in a browser does not appear in it by itself. Use the save code in the game menu to carry it over.
 - An app needs a new release only when something in `android/` or `desktop/` changes. Installed files stay.

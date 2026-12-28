@@ -33,7 +33,12 @@ final class Files {
     private final Get net;
     private final Set<String> have = ConcurrentHashMap.newKeySet();
     private final Map<String, FutureTask<Reply>> busy = new ConcurrentHashMap<>();
-    private final AtomicInteger parts = new AtomicInteger();
+    // One namespace for writers sharing the store. During a restart a
+    // previous writer can still be about to rename a complete file.
+    private static final String WRITER = Long.toString(System.currentTimeMillis());
+    private static final AtomicLong PARTS = new AtomicLong();
+    private static final Set<File> WRITING = ConcurrentHashMap.newKeySet();
+    private static final Pattern PART = Pattern.compile("[0-9a-f]{20}\\.(?:(\\d+)\\.)?\\d+\\.part");
     private final AtomicLong loaded = new AtomicLong();
     private volatile Listing list;
     private volatile Set<String> want;
@@ -51,7 +56,16 @@ final class Files {
             File d = new File(store, String.format("%02x", i));
             d.mkdirs();
             String[] names = d.list();
-            if (names != null) for (String f : names) if (HASH.matcher(f).matches()) have.add(f); else new File(d, f).delete(); // a write that never ended
+            if (names != null) for (String f : names) {
+                if (HASH.matcher(f).matches()) have.add(f);
+                else if (f.endsWith(".part")) {
+                    Matcher match = PART.matcher(f);
+                    File part = new File(d, f);
+                    if (match.matches() && !WRITING.contains(part) &&
+                            (match.group(1) == null || WRITER.equals(match.group(1)) ||
+                             System.currentTimeMillis() - part.lastModified() >= TimeUnit.DAYS.toMillis(1))) part.delete();
+                }
+            }
         }
         try { list = parse(new String(read(listFile), StandardCharsets.UTF_8)); } catch (Exception e) { list = null; }
         try { want = ids(new String(read(wantFile), StandardCharsets.UTF_8)); } catch (Exception e) { want = null; }
@@ -134,10 +148,15 @@ final class Files {
     private static byte[] read(File f) throws IOException { return drain(new FileInputStream(f)); }
     private File where(String hash) { return new File(new File(store, hash.substring(0, 2)), hash); }
     private void write(File f, byte[] bytes) throws IOException {
-        File part = new File(f.getPath() + "." + parts.incrementAndGet() + ".part");
-        try (FileOutputStream o = new FileOutputStream(part)) { o.write(bytes); }
-        catch (IOException e) { part.delete(); throw e; }
-        if (!part.renameTo(f)) { part.delete(); throw new IOException("rename"); }
+        File part = new File(f.getPath() + "." + WRITER + "." + PARTS.incrementAndGet() + ".part");
+        WRITING.add(part);
+        try {
+            try (FileOutputStream o = new FileOutputStream(part)) { o.write(bytes); }
+            if (!part.renameTo(f)) throw new IOException("rename");
+        } catch (IOException e) {
+            part.delete();
+            throw e;
+        } finally { WRITING.remove(part); }
     }
     private static Set<String> ids(String text) { Set<String> s = new LinkedHashSet<>(); for (String id : text.split("[\\s,]+")) if (!id.isEmpty()) s.add(id); return s; }
 

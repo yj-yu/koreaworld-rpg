@@ -76,13 +76,16 @@ async function download(fetcher, file, spec, signal, progress) {
 
 const modelFile = spec => spec.name + '-Q4_K_M.gguf';
 
-// On x64 the small CPU model can read its mapped weights directly. For
-// short chats this saves the startup pass and a second large allocation.
-// Keep the engine's preferred layout for ARM and the larger model.
-function cpuOptions(model, arch = process.arch, available = os.availableParallelism()) {
+// On x64 both models can read their mapped weights directly. The 4B
+// runtime peaked near 4.5 GiB with repacking, 2.9 GiB without. Allow the
+// faster warm turns only with room left for the running city. Choose
+// once when starting the server, never restart it as memory fluctuates.
+function cpuOptions(model, arch = process.arch, available = os.availableParallelism(), free = os.freemem()) {
   const threads = String(Math.max(1, Math.min(5, Math.floor(available / 2))));
   const args = ['--threads',threads,'--threads-batch',threads,'--prio','-1','--n-gpu-layers','0'];
-  if (arch === 'x64' && path.basename(model) === modelFile(models.small)) args.push('--no-repack');
+  const file = path.basename(model);
+  if (arch === 'x64' && (file === modelFile(models.small) ||
+      file === modelFile(models.large) && free < 8 * 1024 ** 3)) args.push('--no-repack');
   return args;
 }
 

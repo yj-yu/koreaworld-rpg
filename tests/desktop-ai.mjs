@@ -18,9 +18,14 @@ import { sense } from '../tools/pc/world/mind-scene.mjs';
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'koop-local-ai-'));
 {
   const small=path.join(dir,'Qwen3-1.7B-Q4_K_M.gguf');
-  for (const [model,arch,n,budget,lean] of [[small,'x64',4,'2',true],[small,'arm64',16,'5',false],
-    ['Qwen3-4B-Instruct-2507-Q4_K_M.gguf','x64',8,'4',false],[small,'x64',1,'1',true]]) {
-    const args=cpuOptions(model,arch,n);
+  const large=path.join(dir,'Qwen3-4B-Instruct-2507-Q4_K_M.gguf');
+  const room=8*1024**3;
+  for (const [model,arch,n,budget,lean,free] of [
+    [small,'x64',4,'2',true,room*2],[small,'arm64',16,'5',false,room/2],
+    [large,'x64',8,'4',false,room],[large,'x64',8,'4',true,room-1],
+    [large,'arm64',8,'4',false,room-1],[small,'x64',1,'1',true,room/2],
+  ]) {
+    const args=cpuOptions(model,arch,n,free);
     assert.equal(args.includes('--no-repack'),lean);
     for(const flag of ['--threads','--threads-batch']) assert.equal(args[args.indexOf(flag)+1],budget);
     assert.equal(args[args.indexOf('--n-gpu-layers')+1],'0');

@@ -113,11 +113,19 @@ async function cases(name, open) {
   assert.ok(st.chosen && st.online && !st.running && st.free > 0); s.end();
   // Without a network, after a new start, with a write that never ended
   fs.writeFileSync(path.join(dir, 'store/ab/' + 'ab'.repeat(10) + '.1.part'), 'x');
+  const prefix = path.join(dir,'store/ab/' + 'ab'.repeat(10));
+  const active = prefix + '.0.2.part', abandoned = prefix + '.0.3.part';
+  fs.writeFileSync(active,'writing');
+  fs.writeFileSync(abandoned,'old');
+  fs.utimesSync(abandoned,1,1);
   down = true; s = open(dir); hits = [];
   eq(await s.do('answer', base), 'index.html <html data-build="aaaaa1">', 'opens offline');
   eq(await s.do('answer', base + 'assets/index-12345678.js'), 'assets/index-12345678.js main', 'the code offline');
   eq(await s.do('answer', base + 'models/khs/hall.glb'), 'models/khs/hall.glb failed', 'what is not here fails');
-  eq((await state(s)).online, false, 'knows that it is offline'); eq(fs.readdirSync(path.join(dir, 'store/ab')).filter(f => f.endsWith('.part')).length, 0, 'cleans up');
+  eq((await state(s)).online, false, 'knows that it is offline');
+  eq(fs.readFileSync(active,'utf8'),'writing','protect another process during its write');
+  fs.unlinkSync(active);
+  eq(fs.readdirSync(path.join(dir, 'store/ab')).filter(f => f.endsWith('.part')).length, 0, 'cleans up');
   // A new version: only what changed is loaded, what is gone is dropped
   down = false; build({ ...first, build: 'bbbbb2', 'data/a.json': '{"a":2}', 'models/heroes/n-tower.glb': 'seoul 2' });
   await s.do('refresh'); hits = []; await s.do('sync', '4'); st = await state(s);
@@ -248,9 +256,25 @@ async function playCases() {
   assert.match(next.bytes.toString(), /ccccc3/);
   await requested.promise;
   assert.equal(await newer.answer(base+'data/a.json'), null);
-  release.resolve();
-  newer.shown();
-  await newer.background();
+  // A second window can finish scanning the cache between writing the
+  // new page and renaming it. Reproduce that order without a timer.
+  const hash = sha(next.bytes).toString('hex').slice(0,20);
+  const target = path.join(dir,'store',hash.slice(0,2),hash);
+  const rename = fs.promises.rename;
+  let scanned = false;
+  try {
+    fs.promises.rename = async (part, destination) => {
+      if (!scanned && destination === target) {
+        scanned = true;
+        await createFiles({ dir, base, get:fetchFile }).ready;
+      }
+      return rename(part,destination);
+    };
+    release.resolve();
+    newer.shown();
+    await newer.background();
+  } finally { fs.promises.rename = rename; }
+  assert.ok(scanned,'the new page was written while another cache reader started');
   assert.equal(await newer.answer(file), null, 'old key after update');
   assert.equal((await newer.answer(base+'data/a.json')).bytes.toString(), second['data/a.json']);
   assert.equal(hits.filter(f => f === 'index.html').length, 1, 'the new page was saved without a second fetch');

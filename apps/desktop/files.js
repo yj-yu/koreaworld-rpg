@@ -99,11 +99,29 @@ function progress(have, files) {
   return { advance, update, packs, index };
 }
 
+// Cache readers share a directory, including while a previous reader is
+// still indexing it. Never reuse another writer's destination or remove
+// its partial file. Give writes from other processes one day to finish.
+let nextPart = 0;
+const writing = new Set();
+const partName = /^[a-f0-9]{20}\.(?:(\d+)\.)?\d+\.part$/;
+async function cleanPart(d, name) {
+  const match = partName.exec(name);
+  if (!match) return;
+  const part = path.join(d, name);
+  if (writing.has(part)) return;
+  if (match[1] && match[1] !== String(process.pid)) {
+    const stat = await fs.promises.stat(part).catch(() => null);
+    if (!stat || Date.now() - stat.mtimeMs < 86400000) return;
+  }
+  await fs.promises.rm(part, { force:true }).catch(() => {});
+}
+
 // get(address) -> { status, bytes }, throws without a network.
 function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
   const store = path.join(dir, 'store'), listFile = path.join(dir, 'list.txt'), wantFile = path.join(dir, 'packs.json');
   const have = new Set(), busy = new Map();
-  let list = null, want = null, live = '', asked = 0, asking = null, run = null, error = '', loaded = 0;
+  let list = null, want = null, live = '', asking = null, run = null, error = '', loaded = 0;
   let current;
   function stored(hash, present) {
     if (have.has(hash) === present) return;
@@ -121,10 +139,8 @@ function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
       await new Promise(resolve => setImmediate(resolve));
   }
   const where = hash => path.join(store, hash.slice(0, 2), hash);
-  const aside = file => file + '.' + process.pid + '.' + (asked++) + '.part';
-  const writing = new Set();
   const write = async (file, bytes) => {
-    const part = aside(file);
+    const part = file + '.' + process.pid + '.' + nextPart++ + '.part';
     writing.add(part);
     try {
       try { await fs.promises.writeFile(part, bytes); }
@@ -134,6 +150,9 @@ function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
         await fs.promises.writeFile(part, bytes);
       }
       await fs.promises.rename(part, file);
+    } catch (error) {
+      await fs.promises.rm(part, { force:true }).catch(() => {});
+      throw error;
     } finally { writing.delete(part); }
   };
 
@@ -153,10 +172,7 @@ function createFiles({ dir, base, get, log = () => {}, memory, waitForPlay }) {
       }
       for (const name of names) {
         if (/^[a-f0-9]{20}$/.test(name)) stored(name, true);
-        else if (/^[a-f0-9]{20}\.\d+(?:\.\d+)?\.part$/.test(name)) {
-          const part = path.join(d, name);
-          if (!writing.has(part)) await fs.promises.rm(part, { force: true }).catch(() => {});
-        }
+        else if (name.endsWith('.part')) await cleanPart(d, name);
       }
     }
   }
