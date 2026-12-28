@@ -10,6 +10,8 @@
 //                                 찾는 동안 rush.js가 차를 세워 둔다(run.search)
 //   by.stats                       { tries, found, back, walk, left, ms }   walk: 인도를 밟고 간 거리(m)
 //   findWay(o)                     길 찾기만 (제너레이터). 시험에서 바로 부른다
+import { maneuverGear } from './rush.js';
+
 const { min, max, abs, hypot, sqrt, sin, cos, atan2, round, ceil, PI } = Math;
 const WAIT = 1.6;                 // 이만큼(초) 서 있으면 길을 찾는다
 const FAR = 90;                   // 원래 길을 따라 이만큼(m) 앞까지 본다
@@ -204,14 +206,12 @@ export function createBypass(c, turnBack = null) {
     const m = ag.motion, P = Y.path, near = [], walk = around(ag, look + 6, true);
     for (const a of agents) if (a !== ag && a.active && !a.towed) { const q = a.motion; if (abs(q[4] - m[4]) < look + 14 && abs(q[6] - m[6]) < look + 14 && abs(q[5] - m[5]) < LEVEL) near.push(a); }
     const y = st.mode === 'drive' && st.car;
-    for (let i = Y.i, d = 0; i < P.length && d < look; i++) {
-      // Each point stores the direction used to reach it. At a gear
-      // change, check the next leg before moving even one sample.
+    // Y.i는 차가 이미 지난 점이다. 그 지점까지 검사하면 뒤차와 멀어지는 중에도 막힌다.
+    for (let i = Y.i + 1, d = 0, px = m[4], pz = m[6]; i < P.length && d < look; i++) {
       const p = P[i];
-      if (i > Y.i) {
-        if (p.d !== dir) break;
-        d += hypot(p.x - P[i - 1].x, p.z - P[i - 1].z);
-      }
+      if (p.d !== dir) break; // 각 점의 d는 그 점까지 갈 때 쓰는 기어다.
+      d += hypot(p.x - px, p.z - pz);
+      px = p.x; pz = p.z;
       const hit = (x, z, tx, tz, len, wid, lim) => { const g = gap(p.x, p.z, p.tx, p.tz, ag.len, ag.wid, x, z, tx, tz, len, wid); return g < lim && g < gap(m[4], m[6], m[7], m[8], ag.len, ag.wid, x, z, tx, tz, len, wid) - .02; }; // 멀어지는 것은 막지 않는다
       for (const a of near) {
         const q = a.motion, go = !(q[2] > 0) && q[1] > .4, t = go ? min(2.2, d / max(1.5, m[1])) : 0;
@@ -219,7 +219,8 @@ export function createBypass(c, turnBack = null) {
         // 경로 두 칸(각 0.3 m)과 주차 여유(0.25 m)를 남긴다. 이미 선 차 옆은 그대로 통과한다.
         const reversing = Y.stop && dir < 0 && a.em?.state === 'drive';
         const margin = reversing ? .85 : go ? .3 : .08;
-        if (hit(q[4] + q[7] * q[1] * t, q[6] + q[8] * q[1] * t, q[7], q[8], a.len, a.wid, margin)) {
+        const travel = go ? q[1] * t * (maneuverGear(a.yard) || 1) : 0;
+        if (hit(q[4] + q[7] * travel, q[6] + q[8] * travel, q[7], q[8], a.len, a.wid, margin)) {
           ag._who = 0; ag._wr = a; return d;
         }
       }
@@ -272,6 +273,10 @@ export function createBypass(c, turnBack = null) {
   /** 정해진 길 path를 따라가 그 끝에 선다 (길가로 붙기: kerb.js). 막히면 차도 위에 선 채로 놓아준다 */
   function follow(run, path) {
     const { ag } = run, N = ag.yard = { by: run, n: 0, line: [], cum: [], dir: 1, s: 0, L: 1, v: 0, stop: true, path, i: 0, k: 0, wait: 0, track: tracker(road(ag.edge, ag.motion[0], { e: ag.edge, s: ag.edge.L, tree: new Map() }), ag.wid), drive: (a, m, d) => drive(run, N, a, m, d) };
+    // 재시도 때 차체가 비스듬히 서 있을 수 있다. 길 위로 투영한 자세에서
+    // 시작하면 브레이크를 밟고도 차가 돌며 옆차와 겹친다.
+    const m = ag.motion;
+    path[0] = { ...path[0], x: m[4], z: m[6], tx: m[7], tz: m[8] };
     ag.fr = 0; ag.cv = null; ag.hl = null; ag.sa = ag.bp = ag.br = 0; ag.motion[1] = 0;
   }
   function begin(run) { stats.tries++; run.search = search(run); }
