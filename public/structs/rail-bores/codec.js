@@ -5,6 +5,7 @@ const { round, floor } = Math;
 const MAGIC = 0x4e545251; // 'QRTN'
 export const SURVEYED = 0; // both mouths, the line and the width from the digital topographic map
 export const CURVED = 1;   // both mouths from the map of the tracks, the line in between a curve (estimate)
+export const ROUTED = 3;   // both mouths from a passenger line that runs through, its path between them a smoothed copy (estimate)
 export const MOUTH = 2;    // one mouth, where it leads is not known: the line ends inside the hill
 
 export function encodeBores(list) {

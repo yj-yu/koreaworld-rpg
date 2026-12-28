@@ -28,14 +28,27 @@ const FLAT = .035; // steeper blocks are no rice fields
 const STEEP = .22; // and here nobody farms with machines
 const HALF = CELL / 2 - 14; // the edge of a block stays free: tracks and ditches
 
-/** The county a place belongs to: the one with the nearest middle. A place far from all of them, or north of the demarcation line, has none */
-export function regionAt(data, x, z) {
+/** Use the district containing this block, falling back to nearby centres for gaps along the coast. */
+export function regionAt(data, x, z, districtAt) {
   const line = data.line;
   for (let i = 1; i < line.length; i++) {
     const [ax, az] = line[i - 1];
     const [bx, bz] = line[i];
     if (x >= ax && x < bx && z < az + (bz - az) * (x - ax) / (bx - ax || 1)) return null;
   }
+  const index = districtAt?.(x, z) ?? -1;
+  const best = index >= 0 ? index * COLS : nearestRegion(data, x, z);
+  if (best < 0) return null;
+  // Yards can annotate their own profile. Never share mutable block state.
+  const a = data.at;
+  return {
+    name: data.names[best / COLS], tunnels: a[best + 2], spans: a[best + 3],
+    orchard: a[best + 4], fruit: a[best + 5], ginseng: a[best + 6],
+    film: a[best + 7], cattle: a[best + 8], straw: a[best + 9], lit: a[best + 10],
+  };
+}
+
+function nearestRegion(data, x, z) {
   let best = -1;
   let least = 42000 ** 2;
   for (let i = 0; i < data.at.length; i += COLS) {
@@ -45,9 +58,7 @@ export function regionAt(data, x, z) {
       best = i;
     }
   }
-  if (best < 0) return null;
-  const [, , tunnels, spans, orchard, fruit, ginseng, film, cattle, straw, lit] = data.at.slice(best, best + COLS);
-  return { name: data.names[best / COLS], tunnels, spans, orchard, fruit, ginseng, film, cattle, straw, lit };
+  return best;
 }
 
 /** What stands on block i, j of a county with this slope (metres per metre) */

@@ -1,9 +1,9 @@
 // Smelt fishing on the ice round the player: ice-fishing-plan.js says who sits where and when, ice-fishing-shapes.js has the shapes. Two instanced meshes, two draws, tents
 // and holes in one and people in the other. The shader moves the people. The script looks twice a second and has no loop. Loaded once there is ice
 // that carries (near.js).
-import { CELL as CELL_M, SPOTS, cellsRound, crowdAt, partyAt, present, sits, week } from './ice-fishing-plan.js';
+import { FIRST, LAST, SPOTS, candidates, partyAt, present, sits } from './ice-fishing-plan.js';
 import { HEAD, folk, gear, place } from './ice-fishing-shapes.js';
-import { moment } from './tidal-flats.js';
+import { fieldHour, moment } from './tidal-flats.js';
 
 const { hypot, round, cos, sin } = Math;
 export const THINGS = 80;
@@ -28,7 +28,10 @@ export function choose(all, shown, px, pz, hour, fresh) {
   };
   const near = p => hypot(p.x - px, p.z - pz) < POP;
   for (const p of shown.values()) if (near(p)) add(p);
-  for (const p of all) if (present(p, hour) && (fresh || shown.has(p.key) || !near(p))) add(p);
+  for (const p of all) {
+    if (present(p, hour) && (fresh || shown.has(p.key) || !near(p))) add(p);
+    if (things === THINGS || people === PEOPLE) break;
+  }
   return out;
 }
 
@@ -40,8 +43,8 @@ export function createIceFishing(env, scene, ice) {
     const [x, z] = env.xz(...s.at);
     return { ...s, x, z };
   });
-  const known = new Map(); // key -> party, where the ice has been looked at
   const wet = (x, z) => env.cover(x, z) === WATER;
+  const canSit = (x, z) => sits(x, z, ice.at, wet);
   let meshes = null;
   let shown = new Map();
   let last = null; // { x, z, day }
@@ -102,24 +105,20 @@ export function createIceFishing(env, scene, ice) {
     put(meshes[1], all.flatMap(p => lift(p.people, p.y)), ox, oz, COATS);
   }
 
-  /** Parties of the day round a point that sit on ice that carries */
-  function plan(px, pz, day) {
-    const share = week(new Date(day * 864e5).getUTCDay());
-    const out = [];
-    for (const [i, j] of cellsRound(px, pz, SEEN)) {
-      const key = i + ',' + j;
-      let p = known.get(key);
-      if (!p) {
-        p = partyAt(i, j, day, share * crowdAt(spots, (i + .5) * CELL_M, (j + .5) * CELL_M));
-        // a no of the ice is not kept: its map may only not have arrived yet
-        if (!p || !sits(p.x, p.z, ice.at, wet)) continue;
-        p.y = env.H(p.x, p.z) + .01;
-        if (!Number.isFinite(p.y)) continue;
-        known.set(key, p);
+  // Retain only displayed parties. The same cell can become unsuitable
+  // when new terrain or a revised ice map arrives during the visit.
+  function* plan(px, pz, day) {
+    for (const [i, j, share] of candidates(spots, px, pz, SEEN, day)) {
+      const old = shown.get(i + ',' + j);
+      if (old) {
+        yield old;
+        continue;
       }
-      out.push(p);
+      const p = partyAt(i, j, day, share, canSit);
+      if (!p) continue;
+      p.y = env.H(p.x, p.z) + .01;
+      if (Number.isFinite(p.y)) yield p;
     }
-    return out;
   }
 
   return {
@@ -127,18 +126,35 @@ export function createIceFishing(env, scene, ice) {
     tick(px, pz, light) {
       const game = globalThis.__game;
       if (light) U.uIfFill.value.copy(light);
+      const hour = fieldHour(game) ?? 12;
+      // No party can be present outside the envelope of hoursOf. Weather
+      // and ice also override the usual no-popping rule beside the player.
+      if (hour < FIRST || hour >= LAST || /storm|rain/.test(game.weather?.mode || '')) {
+        if (shown.size) {
+          shown.clear();
+          draw(px, pz);
+        }
+        return;
+      }
       const day = Math.floor((moment(game) + 324e5) / 864e5);
       const fresh = !last || hypot(px - last.x, pz - last.z) > 200 || day !== last.day;
       if (fresh) {
-        shown = new Map();
-        known.clear();
+        shown.clear();
+        drawn = null; // different days can populate the same cells
+      } else {
+        for (const [key, p] of shown) {
+          if (!canSit(p.x, p.z)) { shown.delete(key); continue; }
+          const y = env.H(p.x, p.z) + .01;
+          if (!Number.isFinite(y)) shown.delete(key);
+          else if (p.y !== y) { p.y = y; drawn = null; }
+        }
       }
       last = { x: px, z: pz, day };
-      const bad = /storm|rain/.test(game.weather?.mode || '');
-      shown = choose(bad ? [] : plan(px, pz, day), shown, px, pz, game.hour ?? 12, fresh || !shown.size);
+      shown = choose(plan(px, pz, day), shown, px, pz, hour, fresh || !shown.size);
       draw(px, pz);
     },
     dispose() {
+      shown.clear();
       for (const mesh of meshes || []) {
         mesh.removeFromParent();
         mesh.geometry.dispose();

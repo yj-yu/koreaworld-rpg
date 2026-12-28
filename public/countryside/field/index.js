@@ -11,6 +11,8 @@ import { harvest, planting, scarecrows, sheaves } from './build-paddy.js';
 import { canal, pump, well } from './build-water.js';
 import { fence, hives, lookout, manure } from './build-upland.js';
 import { hut, village } from './build-buildings.js';
+import { hash } from '../../nature/kit.js';
+import { honey, irrigated, latitude, melons, vines, wrapped } from './calendar.js';
 import { createPlan } from './plan.js';
 
 export const id = 'field';
@@ -19,11 +21,48 @@ export const FINE = 45;
 
 export const BUILD = { canal, pump, well, hut, lookout, hives, planting, harvest, scarecrows, sheaves, fence, manure, barn: village, mill: village, store: village };
 
-let plan = createPlan();
+// Seasons affect both the choice of a site (including empty cells) and
+// the mesh of some permanent sites. The shared renderer watches this prefix
+// for disappearing features. Village buildings and wells keep their keys.
+export const follows = 'season:';
+let plan, plannedDay;
+export function reset() {
+  plan = undefined;
+}
 
-export const sites = (_, x, z, r, env) => plan.near(x, z, r, env);
+function state(site, day, hour) {
+  switch (site.kind) {
+    case 'well': case 'barn': case 'mill': case 'store': return null;
+    case 'canal': return +irrigated(day);
+    case 'pump': return +(irrigated(day) && hour > 5 && hour < 20 && hash(site.seed, 8) < .7);
+    case 'hut': return +(hour > 16 && hour < 22.5 && hash(site.seed, 1) < .3);
+    case 'planting': return +(hour > 8 && hour < 18);
+    case 'lookout': return day <= 95 || day >= 270 ? 0 : melons(day) ? 3 : vines(day) ? 2 : 1;
+    case 'hives': return wrapped(day) ? 3 : honey(day, latitude(site.z)) ? 2 : day > 100 && day < 215 ? 1 : 0;
+    default: return 0; // a temporary feature, e.g. sheaves or a scarecrow
+  }
+}
 
-/** Forgets every place, for tests that look at the same land on another day */
-export const reset = () => { plan = createPlan(); };
+export function sites(_, x, z, r, env) {
+  const day = env.day;
+  if (!plan || day !== plannedDay) {
+    // A single bounded plan. Refill under the existing per-look budget.
+    plannedDay = day;
+    plan = createPlan();
+  }
+  const out = plan.near(x, z, r, env);
+  if (!out.length) return out;
+  const hour = env.hour;
+  for (let i = 0; i < out.length; i++) {
+    const site = out[i], phase = state(site, day, hour);
+    if (phase === null) continue;
+    const base = follows + site.k + ':';
+    // Never rewrite the site's cached grid key. A previous survey can still
+    // be in the renderer's queue when a clock adjustment arrives.
+    const binary = site.kind === 'canal' || site.kind === 'pump' || site.kind === 'hut' || site.kind === 'planting';
+    out[i] = { ...site, k: base + phase, was: binary ? base + (1 - phase) : undefined };
+  }
+  return out;
+}
 
 export const build = (site, env, out) => BUILD[site.kind](site, env, out);

@@ -210,7 +210,7 @@ export function create(capBuf, o = {}) {
   // P: 지금 쓰는 인구. 서울에서는 PS(서울 모형), 서울 밖에서는 그 지역 합성 인구(region())
   // 브라우저에서는 인구를 워커(pop-worker.js)가 만든다: 메인 스레드는 받기만 한다(서울 6만 명 약 50 ms, 지역 약 60 ms가 화면 밖으로).
   // 워커가 없는 곳(node 시험)에서는 전처럼 바로 만든다
-  const W = !o.sync && typeof Worker !== 'undefined' ? (() => { try { return new Worker(new URL('./pop-worker.js', import.meta.url), { type: 'module' }); } catch { return null; } })() : null;
+  let W = !o.sync && typeof Worker !== 'undefined' ? (() => { try { return new Worker(new URL('./pop-worker.js', import.meta.url), { type: 'module' }); } catch { return null; } })() : null;
   let censusOn = !!W && !nsOn && o.census !== false;
   let censusKey = '', loadedKey = '', censusRows = {}, censusStats = null, pickReunion;
   // Keep the current walker until the worker resolves the next time or area.
@@ -235,8 +235,29 @@ export function create(capBuf, o = {}) {
   const seoul = () => PS || (W ? (askSeoul(), null) : (PS = mkP()));
   function useS() { if (PSn) { PS = PSn; PSn = null; wK = ''; bump(); if (openBoard) { openBoard = false; btn.onclick(); } } }
   function askSeoul() { if (!wSeoul) { wSeoul = true; W.postMessage({ t: 'seoul', buf: capBuf.slice(0), count: o.count || 60000 }); } }
+  function stopWorker() {
+    if (!W) return;
+    W.onmessage = W.onerror = W.onmessageerror = null;
+    W.terminate();
+    W = null;
+    wReg = null;
+  }
+  function workerFailed(event) {
+    if (!W) return;
+    console.warn('Population worker unavailable', event?.message);
+    stopWorker();
+    censusOn = false;
+    censusRows = {};
+    censusStats = null;
+    psAsk.clear();
+    // Keep completed populations. The next prep follows the existing
+    // no-worker path, including the usual demand-only regional reads.
+    if (PSn) useS();
+    else bump();
+  }
   if (W) {
     W.onmessage = ({ data: m }) => {
+      if (!W) return;
       if (m.t === 'census') {
         if (m.error) {
           console.warn('Population fallback', m.error);
@@ -252,15 +273,25 @@ export function create(capBuf, o = {}) {
         }
         return;
       }
+      if (m.t === 'seoul' && !m.P) return workerFailed();
       if (m.t === 'seoul' && m.P) { PSn = m.P; setTimeout(useS, 4e3); } // 주변 일과를 미리 계산한 뒤(warm) 쓴다, 늦어도 4초 뒤
       if (m.t === 'ps') psGot(m.i, m.rows);
-      if (m.t === 'region') { if (m.nat) KR = { nat: m.nat }; if (wReg === m.k) wReg = null; if (m.P) { regC = { k: m.k, P: m.P }; bump(); } else regC = { k: m.k, P: null }; }
+      if (m.t === 'region') {
+        // The worker sends the national economy just once, possibly with
+        // a response that the player has already travelled away from.
+        if (m.nat) KR = { nat: m.nat };
+        acceptRegion(m);
+      }
     };
-    W.onerror = e => console.warn('pop-worker', e.message);
+    W.onerror = W.onmessageerror = workerFailed;
     if (!nsOn && !censusOn) askSeoul();
   }
   const chunkLL = c => o.toLL((P.cap.tx[c] + 0.5) * 500, (P.cap.tz[c] + 0.5) * 500, 5);
   const dongMemo = new Map(), dongOf = (c, ll) => {
+    if (typeof c === 'number' && P?.region?.isolated) {
+      // The nearest mainland seat can belong to another island's county.
+      return P.region.places[P.region.unitOf[c]] ?? null;
+    }
     const M = typeof c === 'string' || !P ? dongMemo : (P._dm ||= new Map()); if (M.has(c)) return M.get(c);
     const [la, lo] = ll || chunkLL(c); let best = null, bd = 1e9;
     for (const d of typeof c !== 'string' && P?.region ? P.region.places : dongs) { const q = (d.lat - la) ** 2 + ((d.lon - lo) * 0.79) ** 2; if (q < bd) { bd = q; best = d; } }
@@ -268,8 +299,8 @@ export function create(capBuf, o = {}) {
   };
   // ===== 서울 밖 도시의 합성 시민 (public/npc/region-pop.js) =====
   // 플레이어 주변 14 km 창의 실제 건물 수용력(public/korea/cp_*.bin)으로 서울과 같은 인구 모형을 만든다. 모두 추정치다.
-  const RW = 28, RS = 8, kcap = new Map(), kcapI = new Map();
-  let KR = null, krLoad = null, regC = null, RM = null, annP = null, loaded = false;
+  const RW = 28, RS = 8;
+  let KR = null, capacity, regSeq = 0, regC = null, annP = null, loaded = false;
   const bump = () => { loaded = true; api.gen++; }; // 지역 자료가 늦게 오면 군중을 한 번 새로 세우게 한다
   const getJ = u => fetch(new URL(u, import.meta.url)).then(r => r.json());
   // ===== 전국 페르소나 (scripts/bake-korea-personas.mjs, Nemotron-Personas-Korea CC BY 4.0) =====
@@ -302,40 +333,58 @@ export function create(capBuf, o = {}) {
     const r = c[(id >>> 3) % c.length];
     return { name: r[0], v: { sex: sx ? '여자' : '남자', marital_status: r[3], education_level: r[4], housing_type: r[6], persona: r[8], professional_persona: r[9], family_persona: r[10], hobbies_and_interests: r[11], cultural_background: r[12], career_goals_and_ambitions: r[13], npk: r[14], npkOcc: r[7] } };
   }
-  function loadKR() {
-    if (o.korea && !KR) { RM ||= o.regionMod; if (RM) KR = RM.buildKR(...o.korea); return; } // 시험용: [korea-gov, national, korea-demography, korea-capacity]
-    if (krLoad || typeof fetch === 'undefined') return;
-    krLoad = Promise.all([import('./region-pop.js'), getJ('../data/gov/korea-gov.json'), getJ('../data/economy/national.json'), getJ('../data/korea-demography.json'), getJ('../data/npc/korea-capacity.json').catch(() => null)])
-      .then(([m, g, n, d, x]) => { RM = m; KR = m.buildKR(g, n, d, x); bump(); }, () => {});
+  function cancelRegion() {
+    if (!wReg) return;
+    wReg = null;
+    W?.postMessage({ t: 'cancelRegion' });
+    capacity?.cancel();
   }
-  // cp 타일: 받아서 풀어 둔다(최근 12장). 시험에서는 o.kcap(key)가 Map을 바로 준다
-  function tileGet(k) {
-    if (o.kcap) return o.kcap(k);
-    if (kcap.has(k)) return kcap.get(k);
-    if (!kcapI.has(k)) kcapI.set(k, fetch(new URL(`../korea/cp_${k}.bin`, import.meta.url)).then(r => (r.ok ? new Response(r.body.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer() : null))
-      .then(ab => { kcap.set(k, ab ? RM.decodeKCap(ab) : new Map()); if (kcap.size > 12) kcap.delete(kcap.keys().next().value); }, () => kcap.set(k, new Map())).finally(() => { kcapI.delete(k); if (!kcapI.size) bump(); }));
-    return undefined;
+  function acceptRegion({ k, seq, P, retry }) {
+    if (!wReg || wReg.k !== k || wReg.seq !== seq) return;
+    wReg = null;
+    const previous = regC?.k === k ? regC.P : null;
+    regC = { k, P: P || (retry && previous) || null, retryAt: retry ? performance.now() + 20000 : 0 };
+    // Recovery can also confirm that a kernel estimate was on empty ground.
+    if (regC.P !== previous) { key = ''; bump(); }
+  }
+  const buildRegion = (mod, cx, cz, tile) => mod.regionPopulation(KR, cx, cz, {
+    RW, toLL: (x, z) => o.toLL(x, z, 5), skip: (x, z) => seoul().idx.has(x + ',' + z), tile,
+  });
+  async function localRegion(request) {
+    try {
+      const [mod, reader] = await Promise.all([import('./region-pop.js'), import('./capacity-window.js')]);
+      if (wReg !== request) return;
+      const data = await (capacity ||= reader.capacityWindow(12)).prepare(request);
+      if (!data || wReg !== request) return;
+      KR = data.KR;
+      const P = buildRegion(mod, request.cx, request.cz, data.tile);
+      acceptRegion({ ...request, P, retry: data.retry });
+    } catch {
+      acceptRegion({ ...request, P: null, retry: true });
+    }
   }
   // 게임 좌표 -> 위경도는 선형이다(src/main.js toLL): 원점과 축척을 toLL에서 되짚어 워커에 넘긴다
   const origin = () => { const [a0, b0] = o.toLL(0, 0, 9), [a1, b1] = o.toLL(1e6, 1e6, 9); return { lat: a0, lon: b0, kx: 1e6 / (b1 - b0), kz: 1e6 / (a0 - a1) }; };
   function region(tx, tz) {
-    if (W) {
-      const cx = Math.round(tx / RS) * RS, cz = Math.round(tz / RS) * RS, k = cx + ',' + cz;
-      if (regC?.k === k) return regC.P ? regC : null;
-      if (wReg !== k && o.toLL) { wReg = k; W.postMessage({ t: 'region', k, cx, cz, RW, O: origin() }); }
-      return null;
-    }
-    if (!KR) loadKR();
-    if (!KR || !RM || !o.toLL) return null;
+    if (!o.toLL) return null;
     const cx = Math.round(tx / RS) * RS, cz = Math.round(tz / RS) * RS, k = cx + ',' + cz;
-    if (regC?.k === k) return regC;
-    // 창의 타일이 아직 오는 중이면 기다린다(그동안 군중은 기존 방식)
-    let wait = false; for (const t of RM.tilesFor(KR, cx, cz, RW)) if (tileGet(t) === undefined) wait = true;
-    if (wait) return null;
-    const RP = RM.regionPopulation(KR, cx, cz, { RW, toLL: (x, z) => o.toLL(x, z, 5), skip: (x, z) => seoul().idx.has(x + ',' + z), tile: tileGet });
-    if (!RP) return null;
-    regC = { k, P: RP };
-    return regC;
+    const current = regC?.k === k ? regC : null;
+    if (current && (!current.retryAt || performance.now() < current.retryAt)) {
+      cancelRegion();
+      return current.P ? current : null;
+    }
+    if (!W && o.korea && o.regionMod) {
+      if (!KR?.units) KR = o.regionMod.buildKR(...o.korea);
+      const P = buildRegion(o.regionMod, cx, cz, o.kcap);
+      if (P) regC = { k, P };
+      return P ? regC : null;
+    }
+    if (wReg?.k !== k && (W || typeof fetch !== 'undefined')) {
+      wReg = { t: 'region', k, cx, cz, RW, seq: ++regSeq };
+      if (W) W.postMessage({ ...wReg, O: origin() });
+      else localRegion(wReg);
+    }
+    return current?.P ? current : null;
   }
   let key = '', byChunk = new Map(), day = 0, lastPool = null, pin = null;
   const seg = new Float32Array(70);
@@ -347,6 +396,7 @@ export function create(capBuf, o = {}) {
     if (censusOn) return requestCensus(tiles, hour, weekend);
     if (!seoul()) return; // 서울 인구가 워커에서 오는 중
     const P0 = P; let ch = tiles.map(([x, z]) => PS.idx.get(x + ',' + z)).filter(c => c !== undefined); P = PS;
+    if (ch.length || !tiles.length) cancelRegion();
     if (!ch.length && tiles.length) { const m = tiles[tiles.length >> 1], R = region(m[0], m[1]); if (R) { P = R.P; ch = tiles.map(([x, z]) => P.idx.get(x + ',' + z)).filter(c => c !== undefined && P.cap.res[c] + P.cap.jobs[c] > 0); } }
     const k = day + '|' + (P.tag || '') + ch.join(',') + '|' + Math.floor(hour * 2) + (weekend ? 'w' : '');
     // 인구가 바뀌면(서울과 지역 사이, 지역 타일이 늦게 도착) gen을 올린다: src/npc/index.js가 군중 키에 넣어 주변 행인을 새 인구로 바꾼다
@@ -816,7 +866,7 @@ export function create(capBuf, o = {}) {
     return got.then(m => { if (!m?.thought) return; n.sim.mind = m; n.persona += ` 지금 속으로 '${m.thought}' 하고 생각합니다.`; minds.set(n.uuid, m); }, () => {}).then(() => q);
   }
   const api = { retainWalker, get census() { return censusStats; }, get censusOn() { return censusOn; },
-    dispose() { W?.terminate(); censusRows = {}; },
+    dispose() { stopWorker(); capacity?.cancel(); wReg = PSn = null; censusRows = {}; },
     gen: 0, minds, prep, warm, who, person, tick, region, get P() { return P ||= seoul(); }, get cap() { return (P || seoul())?.cap; }, get seoul() { return seoul(); }, so, dongOf, planOf, chunkLL, stateAt: (i, h, we) => stateAt(P ||= seoul(), i, day, we, h, seg, [0, 0, 0, 0]), get day() { return day; }, get pool() { return lastPool; }, set pin(v) { pin = v; }, get pin() { return pin; }, o, estimated: true,
     get nsim() { return nsList ? { on: true, hour: nsH, weekend: nsWe, chunks: nsList.size, pop: !!P } : null; }, // [NSIM] 콘솔용
     // [NSIM] 클릭, 대화용: 서버 시민 id의 k번째 대표 사람(피드의 최신 구간에서, 부를 때만 계산). 피드가 없거나 모르는 id면 null

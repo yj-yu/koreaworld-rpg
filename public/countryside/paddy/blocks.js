@@ -10,10 +10,10 @@ export const EDGE = 4.5; // metres along the border of a block that stay a grass
 const TURN = 2048;
 const FARMLAND = 11;
 const LEVEL = .035; // as FLAT in farmland-plan.js
-const LONG = 100;
-const WIDE = 30;
-const U0 = -200;
-const V0 = -162; // the first dike across the rows and along them
+export const LONG = 100;
+export const WIDE = 30;
+export const U0 = -200;
+export const V0 = -162; // the first dike across the rows and along them
 
 const share = (i, j, k) => Math.floor(hash(i, j, k) * DRAWS);
 

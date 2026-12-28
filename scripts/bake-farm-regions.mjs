@@ -66,11 +66,11 @@ export function bake() {
   };
 }
 
-if (import.meta.url === 'file://' + process.argv[1]) {
+if (import.meta.main) {
   const doc = bake();
   const text = JSON.stringify(doc) + '\n';
   if (process.argv.includes('--check')) {
-    if (fs.readFileSync(OUT, 'utf8') !== text) {
+    if (fs.readFileSync(OUT, 'utf8').replaceAll('\r\n', '\n') !== text) {
       console.error('[STALE] node scripts/bake-farm-regions.mjs');
       process.exit(1);
     }

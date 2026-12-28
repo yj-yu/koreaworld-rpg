@@ -190,6 +190,8 @@ struct Expression
     {
         Head.Set(F.Yaw);
         Bend=F.Posture<.5f ? -F.Posture*.14f : (F.Posture-.5f)*.44f;
+        // A deep bow or crouch already articulates each spine joint.
+        if (Cue && Cue->Legs) Bend=0;
         Spine[1].Set(.5f*Bend); Spine[2].Set(Bend); Spine[3].Set(1.25f*Bend);
         const float Seed=float((Id*2654435761u)>>8)/16777216.f;
         const float Period=2.6f+Seed*3.4f,T=F.Time/Period+Seed,When=Fract(T)*Period;

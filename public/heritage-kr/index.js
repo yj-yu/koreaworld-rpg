@@ -40,19 +40,25 @@ export function sites(D, x, z, r, env) {
 
 export function* build(s, env, out) {
   const K = KINDS[s.kind], seed = s.seed;
-  let spot = null, reach = 0;
+  let spot = null, yaw, reserved = null;
   if (s.maker) {
     spot = yield* stand(env, s.x, s.z, K.r, K.reach, K.flat);
     if (spot) {
-      const [x, z] = spot, yaw = s.maker.way ? toWay(env, x, z) : downhill(env, x, z), size = s.maker.foot?.(s) || [2, 2];
+      const [x, z] = spot, size = s.maker.foot?.(s) || [2, 2];
+      yaw = s.maker.way ? toWay(env, x, z) : downhill(env, x, z);
       const at = frame(env, x, z, yaw, lowest(env, x, z, ...size, yaw));
       yield; yield* s.maker.make({ far: out.far, near: out.near, out, at, env, seed, name: s.name, n: s.n, rank: s.rank });
-      reach = Math.max(...size) / 2;
+      reserved = { x, z, yaw, r: Math.sqrt(size[0] ** 2 + size[1] ** 2) / 2 };
     }
   }
   yield;
   // the board: in front of the thing and a little to its side, else on the nearest open spot by the official point
-  const from = spot || [s.x, s.z], yaw = spot && s.maker.way ? toWay(env, ...from) : downhill(env, ...from), side = hash(seed, 1) < .5 ? -1 : 1;
-  const F = frame(env, ...from, yaw, 0), post = yield* stand(env, ...F.at(side * (reach + .9), reach + 1.1), .7, 16);
+  const from = spot || [s.x, s.z], side = hash(seed, 1) < .5 ? -1 : 1;
+  yaw ??= downhill(env, ...from);
+  // Include the eaves of the two-post sign even when it faces another way.
+  const radius = (seed & 1023) % 3 === 0 ? 1.04 : .86;
+  const offset = (reserved?.r || 0) / Math.SQRT2;
+  const u = side * (offset + .9), v = offset + 1.1, c = Math.cos(yaw), d = Math.sin(yaw);
+  const post = yield* stand(env, from[0] + c * u + d * v, from[1] - d * u + c * v, radius, 16, 0, reserved);
   if (post) board(out.near, out, frame(env, ...post, toWay(env, ...post, 25), 0), s.name, s.rank, seed & 1023);
 }

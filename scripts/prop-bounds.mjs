@@ -8,6 +8,7 @@ import { TERMINAL_BAYS } from '../public/props/terminal-bays-data.js';
 import { JEJU_HARBOUR } from '../public/props/jeju-harbour-data.js';
 import { MOUNTAIN_SITES } from '../public/props/mountain-sites-data.js';
 import { anchors } from '../public/props/mountain-sites.js';
+import { districtPropBounds } from './prop-district-bounds.mjs';
 
 function bounds(coords) {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -26,6 +27,7 @@ const polygon = row => bounds(row[1]);
 const points = list => bounds(list.flatMap(([x, z]) => [x, z]));
 
 export const propBounds = {
+  ...districtPropBounds(bounds),
   'expo-site.js': EXPO_SITES.map(polygon),
   'wetlands.js': WETLANDS.map(r => bounds([...r[1], ...r[2], ...r[9]].flat())),
   'skywalks.js': SKYWALKS.map(r => points([r[2], r[4]])),

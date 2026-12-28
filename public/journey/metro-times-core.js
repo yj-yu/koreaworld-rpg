@@ -29,9 +29,28 @@ export function openMetroTimes(json) {
     return [a.slice(o, o + 3), a.slice(o + 3, o + 6)].filter(r => r[0] >= 0);
   });
   /** Earliest first and latest last departure at the station, minutes from midnight (last can pass 1440). */
-  function hours(name, day) {
-    const w = ways(name, day);
-    return w.length ? { first: Math.min(...w.map(r => r[0])), last: Math.max(...w.map(r => r[1])) } : null;
+  function hours(name, day, keys, towards) {
+    // A gate serves the station's playable lines. A platform only serves
+    // departures in the direction of its next stop. Compare indices, not
+    // adjacency: some stations have no mapped entrance in the game.
+    const here = normName(name), next = towards && normName(towards);
+    let first = Infinity, last = -Infinity;
+    for (const l of lines) {
+      if (keys && !keys.includes(l.key)) continue;
+      const i = l.at.get(here), rows = rowsOf(l, day);
+      if (i === undefined || !rows) continue;
+      const j = next ? l.at.get(next) : undefined;
+      if (next && (j === undefined || j === i)) continue;
+      // The standard data gives the increasing-index direction first.
+      for (let k = 0; k <= 1; k++) {
+        if (next && k !== +(j < i)) continue;
+        const o = 6 * i + 3 * k;
+        if (rows[o] < 0) continue;
+        first = Math.min(first, rows[o]);
+        last = Math.max(last, rows[o + 1]);
+      }
+    }
+    return first < Infinity ? { first, last } : null;
   }
   /** Mean minutes between trains on the busiest way out of the station. */
   function headway(name, day) {

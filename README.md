@@ -63,15 +63,16 @@ Open source leaderboard, 2026-12-28. Points come only from merged work; see [how
 
 | # | Who | Share | Points | This week | Recognition |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 64.3% | 4082.6 | 1369.0 | Pillar |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 15.6% | 991.3 | 637.2 | Pillar |
-| 3 | [eetaekim](https://github.com/eetaekim) | 15.3% | 973.1 | 642.2 | Pillar |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.4% | 153.0 | 78.8 | Core contributor |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 63.5% | 4101.2 | 1387.6 | Pillar |
+| 2 | [eetaekim](https://github.com/eetaekim) | 15.8% | 1021.5 | 690.6 | Pillar |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 15.5% | 999.4 | 645.3 | Pillar |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.6% | 166.3 | 92.0 | Core contributor |
 | 5 | [usingcolor](https://github.com/usingcolor) | 1.3% | 84.8 | 84.8 | Thanks list |
-| 6 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.4% | 24.2 |  | Thanks list |
-| 7 | [YeonwooSung](https://github.com/YeonwooSung) | 0.3% | 18.7 | 18.7 | Thanks list |
+| 6 | [YeonwooSung](https://github.com/YeonwooSung) | 0.4% | 24.8 | 24.8 | Thanks list |
+| 7 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.4% | 24.2 |  | Thanks list |
 | 8 | [acensia](https://github.com/acensia) | 0.2% | 15.6 | 15.6 | Thanks list |
-| 9 | yj-yu | 0.1% | 8.3 | 8.3 |  |
+| 9 | Codex | 0.2% | 14.4 | 14.4 | Thanks list |
+| 10 | yj-yu | 0.1% | 8.3 | 8.3 |  |
 <!-- credits:top:end -->
 
 | Way | Good for | What you do |
@@ -198,15 +199,16 @@ npm run dev            # http://localhost:5199
 
 | # | 누구 | 비율 | 점수 | 이번 주 | 인정 |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 64.3% | 4082.6 | 1369.0 | 기둥 |
-| 2 | [lastdefiance20](https://github.com/lastdefiance20) | 15.6% | 991.3 | 637.2 | 기둥 |
-| 3 | [eetaekim](https://github.com/eetaekim) | 15.3% | 973.1 | 642.2 | 기둥 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.4% | 153.0 | 78.8 | 핵심 기여자 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 63.5% | 4101.2 | 1387.6 | 기둥 |
+| 2 | [eetaekim](https://github.com/eetaekim) | 15.8% | 1021.5 | 690.6 | 기둥 |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 15.5% | 999.4 | 645.3 | 기둥 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.6% | 166.3 | 92.0 | 핵심 기여자 |
 | 5 | [usingcolor](https://github.com/usingcolor) | 1.3% | 84.8 | 84.8 | 감사 명단 |
-| 6 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.4% | 24.2 |  | 감사 명단 |
-| 7 | [YeonwooSung](https://github.com/YeonwooSung) | 0.3% | 18.7 | 18.7 | 감사 명단 |
+| 6 | [YeonwooSung](https://github.com/YeonwooSung) | 0.4% | 24.8 | 24.8 | 감사 명단 |
+| 7 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.4% | 24.2 |  | 감사 명단 |
 | 8 | [acensia](https://github.com/acensia) | 0.2% | 15.6 | 15.6 | 감사 명단 |
-| 9 | yj-yu | 0.1% | 8.3 | 8.3 |  |
+| 9 | Codex | 0.2% | 14.4 | 14.4 | 감사 명단 |
+| 10 | yj-yu | 0.1% | 8.3 | 8.3 |  |
 <!-- credits:top:end -->
 
 | 방법 | 이런 분께 | 하는 일 |
