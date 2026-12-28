@@ -13,7 +13,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { ChunkCollider } from '../src/streamer.js';
+import { ChunkCollider, createRoadQueries } from '../src/streamer.js';
 import { ROOF_PALETTE, CHUNK_SIZE } from '../src/chunk-format.js';
 import { createKoreaStreamer } from '../src/korea-stream.js';
 import { decodeTerrainTile } from '../src/chunk-decode.js';
@@ -95,16 +95,22 @@ console.log('[PASS] 1. real downtown chunks: ' + JSON.stringify(res));
 {
   const [, x, z] = SPOTS[0];
   const coll = new ChunkCollider(); for (const [k, c] of built) coll.setChunk(k, c.coll);
-  const segs = [...built.values()].flatMap(c => c.roads);
+  // The runtime reads a specific tile for each of the nine neighbours in a
+  // placement signature. Returning all three cities at every lookup can
+  // exhaust the frame before the next chunk's placement job even starts.
+  const loaded = new Map();
+  for (const [key, chunk] of built) loaded.set(key, { lod: 'near', rs: chunk.roads });
+  const { roadsOfChunk, roadWaysAround } = createRoadQueries(loaded);
   const glow = { value: 0 };
-  const streamer = { root: { children: [] }, mats: {}, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround() { yield* segs; } };
+  const base = { root: { children: [] }, mats: {}, committedCount: 1, hasTerrainAt: () => true, roadWaysAround };
   const scene = new THREE.Scene(), pools = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: { uGlow: glow } }));
   pools.name = 'streetlight-pools'; scene.add(pools);
-  const run = async manifest2 => {
+  const run = async (manifest2, streamer = { ...base, roadsOfChunk }) => {
     const layer = DM.create({ scene, streamer, coll, isLowSpec: () => false, heightAt: () => 0, coverAt: () => 0, manifest: manifest2 });
     const p = { x, y: 0, z };
     glow.value = 0;
     for (let f = 0; f < 6000 && (f < 10 || layer.busy); f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
+    assert.ok(!layer.busy, 'runtime finished all lamp chunks before checking the mesh');
     return layer;
   };
   const layer = await run({ origin: O, chunks: {} });
@@ -115,8 +121,14 @@ console.log('[PASS] 1. real downtown chunks: ' + JSON.stringify(res));
   assert.equal(layer.pools.material, pools.material, 'pools share the street light pool material');
   { const e = layer.pools.instanceMatrix.array; for (let i = 0; i < layer.pools.count; i++) assert.ok(Math.hypot(e[i * 16], e[i * 16 + 2]) * 2 <= DL.GAP, 'pools narrower than the lamp gap (no overlap)'); }
   const r3 = { boxes: layer.mesh.count, heads: layer.heads.count, pools: layer.pools.count };
+  const transforms = mesh => mesh.instanceMatrix.array.slice(0, 16 * mesh.count);
+  const expected = transforms(layer.mesh);
   layer.dispose();
   assert.ok(!scene.children.some(c => c.name === 'downtown-lamp-heads' || c.name === 'downtown-lamp-pools'), 'disposed');
+  // A streamer without direct chunk access must produce the same lamp locations.
+  const fallback = await run({ origin: O, chunks: {} }, base);
+  assert.deepEqual(transforms(fallback.mesh), expected, 'roadWaysAround matches direct chunk lookup');
+  fallback.dispose();
   // the same chunks as Seoul manifest chunks: nothing
   const chunks = {}; for (const k of built.keys()) chunks[k] = 1;
   const seoul = await run({ origin: O, chunks });
