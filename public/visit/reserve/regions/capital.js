@@ -11,4 +11,6 @@ export const CAPITAL = [
   { id: 'icheon', label: '이천', name: '이천 천덕봉 과학화예비군훈련장', lat: 37.33921, lon: 127.44743, level: 138.8, side: 'e', town: 0 }, // public charger listing: Baeksa-myeon, Gyeongsa-ri 615-6
   { id: 'danwon', label: '안산 단원', name: '안산 단원 과학화예비군훈련장', lat: 37.34295, lon: 126.79812, level: 49.5, side: 's', town: 1 }, // public listing: Seonbu-dong 123-2
   { id: 'sangnok', label: '안산 상록', name: '안산 상록 과학화예비군훈련장', lat: 37.34654, lon: 126.84563, level: 33.1, side: 'e', town: 2 }, // press: Yangsang-dong, Garugae-ro 112. Place along the road estimated from the number
+  { id: 'jichuk', label: '고양', name: '고양 지축 과학화예비군훈련장', lat: 37.68888, lon: 126.96544, level: 142.3, side: 'w', town: 3 }, // public guide: Bukhansan-ro 727, bus stop 지축예비군훈련장
+  { id: 'gyohyeon', label: '양주', name: '양주 교현 과학화예비군훈련장', lat: 37.69528, lon: 126.96499, level: 143.5, side: 'n', town: 4 }, // ministry's list: Jangheung-myeon 785, bus stop 솔고개.교현예비군훈련장
 ];
