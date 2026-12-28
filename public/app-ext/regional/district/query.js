@@ -1,6 +1,6 @@
 import { compact, districtLeaves, initialKey, initialPrefix, MAX_PAGES, namePlan } from '../indexing.js';
 import { loadIndex, loadPage, lookup } from '../lookup.js';
-import { englishLandmark, labels } from '../place.js';
+import { englishFacility, englishLandmark, labels } from '../place.js';
 import { batch, checkedDistrict, openDirectory, turn } from './directory.js';
 
 // Reuse the same spellings across all the districts in a province. Only
@@ -383,6 +383,8 @@ function spelling(index, options, get) {
   if (/^[a-z0-9]/i.test(query) && query.includes(' ')) {
     const landmark = englishLandmark(query, options.romanize);
     if (landmark) return tryAlias(index, options, get, compact(landmark), index.en);
+    const facility = englishFacility(query, options.romanize);
+    if (facility) return tryAlias(index, options, get, compact(facility.name), index.en, facility);
   }
   if (!/초교|고교|터미날|apt/i.test(query) || !/[가-힣]/.test(query)) return lookup(index, options, get);
   const key = compact(query);
@@ -391,7 +393,7 @@ function spelling(index, options, get) {
   return expanded === key ? lookup(index, options, get) : tryAlias(index, options, get, expanded);
 }
 
-async function tryAlias(index, options, get, expanded, ranges = index.ko) {
+async function tryAlias(index, options, get, expanded, ranges = index.ko, facility) {
   let hash, leaf;
   // Compact aliases omit the consonant suffix, so use only the literal range.
   if (/[ㄱ-ㅎᄀ-ᄒ]\s*$/.test(options.query)) return lookup(index, options, get);
@@ -406,7 +408,7 @@ async function tryAlias(index, options, get, expanded, ranges = index.ko) {
     const pages = namePlan(ranges, expanded);
     if (pages.length !== 1 || ranges[pages[0].page].at(-1) !== hash) return literal;
   }
-  const result = await lookup(index, { ...options, query: expanded }, leaf ? () => leaf : get);
+  const result = await lookup(index, { ...options, query: expanded, facility }, leaf ? () => leaf : get);
   if (result.next) result.next.alias = true;
   return result;
 }

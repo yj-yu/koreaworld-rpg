@@ -53,7 +53,7 @@ test('every road board preserves adjacent calls, source tiles and service confid
   const shelters = new Set(), packed = new Map();
   let largest = 0;
   for (let i = 0; i < COUNT; i++) {
-    for (const [name, x, z] of read('korea/bus-links/' + i)) shelters.add(key(name, x, z));
+    for (const [name, x, z, exits] of read('korea/bus-links/' + i)) if (exits.length) shelters.add(key(name, x, z));
     const page = bytes('korea/bus-links/road_' + i);
     largest = Math.max(largest, page.length);
     assert.ok(page.length <= 32768, 'oversized page ' + i);

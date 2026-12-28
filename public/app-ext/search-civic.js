@@ -1,7 +1,5 @@
 // Loaded on demand. Reuse the coverage mask, in-flight downloads and
 // nine-tile LRU used by the regional civic simulation.
-import { around } from '../lib/civic-kr.js';
-import { groupOf } from '../lib/civic-kr-core.js';
 import { civicKinds } from './search-civic-query.js';
 
 export { civicKinds };
@@ -14,7 +12,7 @@ const labels = {
 };
 const radius = 5000, limit = 14;
 
-export async function civicSearch(q, pos, manifest, signal) {
+export async function civicSearch(q, pos, manifest, signal, assetUrl) {
   const kinds = civicKinds(q);
   const x = pos?.x, z = pos?.z;
   if (!kinds.length || signal?.aborted || !Number.isFinite(x) || !Number.isFinite(z) ||
@@ -22,9 +20,23 @@ export async function civicSearch(q, pos, manifest, signal) {
   const size = manifest?.chunkSize || 500;
   const seoul = (a, b) => manifest?.chunks?.[Math.floor(a / size) + ',' + Math.floor(b / size)];
   if (seoul(x, z)) return [];
+  if (!Object.hasOwn(labels, kinds[0])) {
+    const { nearbyPlaces } = await import('./regional/nearby.js');
+    if (signal?.aborted) return [];
+    try {
+      return await nearbyPlaces(kinds[0], { x, z }, seoul, signal, assetUrl, manifest);
+    } catch (error) {
+      if (signal?.aborted) return [];
+      throw error;
+    }
+  }
 
   // A 10 km box touches at most four 16 km tiles. Cancelling this search
   // must not abort a shared read needed by other callers.
+  const [{ around }, { groupOf }] = await Promise.all([
+    import('../lib/civic-kr.js'), import('../lib/civic-kr-core.js')
+  ]);
+  if (signal?.aborted) return [];
   const tiles = await around(x, z, radius, groupOf(kinds), signal);
   if (signal?.aborted) return [];
   const rows = [], distances = new Float64Array(limit);

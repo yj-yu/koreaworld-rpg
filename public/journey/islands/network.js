@@ -10,6 +10,15 @@ import { piers } from './piers.js';
 
 const links = [
   // from, to, minutes, interval, vessel (source keys in scripts/audit-island-routes.py)
+  ['incheon', 'deok', 90, 150, 'mixed'],
+  ['daebu', 'deok', 110, 240, 'car'],
+  ['sammok', 'jangbong', 40, 60, 'car'],
+  ['gudo', 'gopa', 35, 180, 'car'],
+  ['sinjin', 'gaui', 30, 180, 'car'],
+  ['daecheon', 'janggo', 70, 180, 'car'],
+  ['hyang', 'songi', 95, 240, 'car'],
+  ['hyang', 'nak', 80, 180, 'car'],
+  ['docho', 'ui', 70, 240, 'car'],
   ['mokpo', 'docho', 130, 180, 'car'],
   ['mokpo', 'hong', 150, 240, 'foot'],
   ['mokpo', 'jeju', 270, 360, 'car'],

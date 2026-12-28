@@ -28,6 +28,7 @@ class Element {
   remove() { this.parent.children = this.parent.children.filter(c => c !== this); }
   get value() { return this._value ?? (this.tag === 'select' ? this.children[0].value : ''); }
   set value(v) { this._value = String(v); }
+  contains(node) { return this.all().includes(node); }
   all() { return [this, ...this.children.flatMap(c => c.all())]; }
 }
 const body = new Element('body');

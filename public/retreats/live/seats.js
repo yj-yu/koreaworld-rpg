@@ -1,5 +1,6 @@
 // Sitting down at a retreat with the E key: feet in the warm water, on an empty deck in the wood, on the stump by a fire. Rest and mood go through the needs of
 // public/life (the acts footbath, campfire and reststop of public/data/life.json); walking gets up again. No panel.
+import { visitor } from '../../lib/visitor.js';
 import { startRide } from '../../visit/east/ride.js';
 import { BASIN, SEATS } from '../spring/bath.js';
 import { STUMP } from '../camp/pitch.js';
@@ -30,31 +31,45 @@ const WORDS = {
 
 export function createSeats(K) {
   const S = { G: K.G, ride: null };
+  let held;
   function sit(p, s) {
     const player = K.G().st;
+    const current = visitor(K);
     const [, , words, fx] = WORDS[p.role];
     let t = 0;
     const ride = startRide(S, {
       sit: s.sit,
       doing: 'hands_lap',
       place(dt, o) {
+        if (!current()) return false;
         o.x = s.x; o.y = s.y; o.z = s.z; o.yaw = s.yaw;
         const before = t;
         t += dt;
         if (before < LONG && t >= LONG) act(fx);
       },
       leave() {
+        held = null;
         // A scene close can stop the ride before its next movement check.
-        if (K.G()?.st !== player || Math.hypot(player.pos.x - s.x, player.pos.z - s.z) > 40) return;
+        if (!current() || Math.hypot(player.pos.x - s.x, player.pos.z - s.z) > 3) return;
         const [x, z] = s.from;
         player.pos.set(x, K.ground(x, z), z);
       },
     });
-    if (ride) K.say(words, { c: bathWater(p.place) });
+    if (ride) {
+      held = { piece: p, seat: s, current };
+      K.say(words, { c: bathWater(p.place) });
+    }
   }
   return {
     get sitting() { return !!S.ride; },
-    near(pieces, x, z, taken, out) {
+    occupied: seat => !!held && Math.hypot(held.seat.x - seat.x, held.seat.z - seat.z) < .5,
+    refresh(pieces) {
+      if (!held) return;
+      const { piece, seat, current } = held;
+      if (!current() || !pieces.includes(piece) ||
+          !seatsOf(piece).some(s => s.x === seat.x && s.z === seat.z && s.y === seat.y)) S.ride.stop();
+    },
+    near(pieces, x, z, taken, out, offer) {
       if (S.ride || !K.onFoot()) return;
       let best = null;
       for (const p of pieces) {
@@ -67,7 +82,7 @@ export function createSeats(K) {
       if (!best) return;
       const { p, s, d } = best;
       const [icon, label] = WORDS[p.role];
-      out.push({ kind: 'visit', x: s.x, z: s.z, d, r: 2.4, low: -2, icon, label: K.L(label), run: () => sit(p, s) });
+      out.push({ kind: 'visit', x: s.x, z: s.z, d, r: 2.4, low: -2, icon, label: K.L(label), run: offer(p, s.x, s.z, 2.4, () => { if (!taken(s)) sit(p, s); }) });
     },
     stop() { S.ride?.stop(); },
   };

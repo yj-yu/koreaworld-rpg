@@ -2,6 +2,7 @@
 // junction. An ordinary piece of road gets something of the season by a fixed draw, or stays empty.
 // ESTIMATED: the shares below. No survey says where these things stand.
 import { hash } from '../../nature/kit.js';
+import { openHour } from './calendar.js';
 import { createGrid } from '../grid.js';
 import { CELL, inTown, survey } from './survey.js';
 import { regionOf } from './regions.js';
@@ -19,6 +20,7 @@ import * as warning from './warning.js';
 /** kind -> module with find(env, survey, region, draw) -> { x, z, r, ... } or null, and *build(site, env, out) */
 export const KINDS = { border, bend, rockfall, silver, mirror, stand, flowers, grit, warning, notices };
 
+export const follows = 'season:';
 const FIRST = ['border', 'bend', 'rockfall', 'silver', 'mirror'];
 // share of the ordinary cells that try a kind; what is left of 1 stays empty
 const SHARES = [['stand', .24], ['flowers', .22], ['grit', .16], ['warning', .16], ['notices', .05]];
@@ -56,7 +58,7 @@ export function choose(i, j, env) {
 
 /** known(x, z): whether the roads round a place are loaded. near(x, z, r, env) as in ../grid.js */
 export function createPlaces(known) {
-  let looks = 0;
+  let looks = 0, plannedDay;
   const grid = createGrid({
     cell: CELL,
     pick(i, j, env) {
@@ -67,9 +69,35 @@ export function createPlaces(known) {
   });
   return {
     known: grid.known,
-    near(x, z, r, env) {
+    near(x, z, r, env, settled = true) {
+      const day = env.day;
+      if (day !== plannedDay) {
+        // An empty cell can be a seasonal awning, a dormant flower bed
+        // or a grit box. Keep the permanent road geometry and signs.
+        for (const [key, site] of grid.known) {
+          if (!site || site.kind === 'stand' || site.kind === 'flowers' || site.kind === 'grit') grid.known.delete(key);
+        }
+        plannedDay = day;
+      }
       looks = LOOKS;
-      return grid.near(x, z, r, env, Infinity); // cells that are not known yet cost nothing, so only the looks are counted
+      // During a village tile change keep emitting known sites so the
+      // renderer does not retire them while we wait to survey new roads.
+      const out = grid.near(x, z, r, env, settled ? Infinity : 0);
+      for (let i = 0; i < out.length; i++) {
+        const site = out[i];
+        const key = follows + site.k;
+        // Never mutate a cached site. Its old mesh may still be queued.
+        if (site.kind === 'stand') {
+          const base = key + ':' + site.crop + ':';
+          if (!site.sold) out[i] = { ...site, k: base + 'bare' };
+          else {
+            const open = +openHour(env.hour);
+            out[i] = { ...site, k: base + open, was: base + (1 - open) };
+          }
+        } else if (site.kind === 'grit') out[i] = { ...site, k: key };
+        else if (site.kind === 'flowers' || site.kind === 'notices') out[i] = { ...site, k: key + ':' + day };
+      }
+      return out;
     },
   };
 }

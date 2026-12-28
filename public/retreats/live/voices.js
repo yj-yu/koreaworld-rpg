@@ -20,7 +20,8 @@ export function callers({ day, dark, rain, hour }) {
   return day < 80 || day > 320 ? ['eagle', 'tawny'] : ['eagle'];
 }
 
-const context = () => {
+/** The audio of the game while its sound is on */
+export const context = () => {
   const c = globalThis.__koopAC;
   return globalThis.__koopSfx?.on && c?.state === 'running' ? c : null;
 };
@@ -53,7 +54,7 @@ function call(c, name, loud, pan) {
 
 let grit = null;
 /** One snap of burning wood */
-function snap(c, loud) {
+export function snap(c, loud) {
   if (grit?.sampleRate !== c.sampleRate) {
     grit = c.createBuffer(1, Math.floor(c.sampleRate * .06), c.sampleRate);
     const d = grit.getChannelData(0);

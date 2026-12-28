@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { roads } from './roads.mjs';
 import { collect } from './collect.mjs';
-import { bucket, COUNT } from '../../public/app-ext/regional/access/bus-page.js';
+import { bucket, COUNT, decodeBoard } from '../../public/app-ext/regional/access/bus-page.js';
 
 const check = process.argv.includes('--check');
 const folder = new URL('../../public/korea/bus-links/', import.meta.url);
@@ -14,7 +14,8 @@ function emit(rows, prefix) {
   for (const row of rows) {
     const [, x, z, next] = row;
     pages[bucket(x, z)].push(row);
-    links += next.length;
+    if (prefix || !row[4]) links += next.length;
+    else links += decodeBoard([row], [row[0], '', 'p', x, z]).length;
   }
   for (const [i, page] of pages.entries()) {
     const name = prefix + i + '.json', url = new URL(name, folder);
@@ -31,5 +32,6 @@ function emit(rows, prefix) {
 }
 const rows = collect();
 emit(rows, '');
-emit([...roads(rows)], 'road_');
+// A search-only extension must not suppress the original road board.
+emit([...roads(rows.filter(row => row[3].length))], 'road_');
 if (pending.size) throw Error('Unexpected bus pages: ' + [...pending].join(', '));

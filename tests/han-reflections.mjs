@@ -70,11 +70,28 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
   cam.position.y=6; draw(); draw();
   assert.equal(log.length,2); assert.equal(log[0],log[1]);
   assert.deepEqual(info.toArray(),[1,0,0,3.55]);
-  target={}; draw(); assert.equal(info.x,0); assert.equal(log.length,2);
-  s.userData.mirror={ready:true,camera:cam,target,texture:{},depth:{},linear:true,vp:cam.projectionMatrix}; draw();
-  assert.deepEqual(info.toArray(),[1,1,1,3.55]); assert.equal(log.length,2);
-  s.userData.mirror.ready=false; draw(); assert.equal(info.x,0);
-  s.userData.mirror.ready=true; cam.position.y=600; draw(); assert.equal(info.x,0);
+  const {uMirror,uMirrorDepth}=m.material.uniforms;
+  function unbound() {
+    draw();
+    assert.equal(info.x,0);
+    assert.equal(uMirror.value,null);
+    assert.equal(uMirrorDepth.value,null);
+  }
+  target={samples:4,texture:{},depthTexture:{}}; unbound(); assert.equal(log.length,2);
+  const mirror=s.userData.mirror={ready:true,camera:cam,target,texture:target.texture,depth:target.depthTexture,linear:true,vp:cam.projectionMatrix};
+  function reflected() {
+    draw();
+    assert.deepEqual(info.toArray(),[1,1,1,3.55]);
+    assert.equal(uMirror.value,target.texture);
+    assert.equal(uMirrorDepth.value,target.depthTexture);
+    assert.equal(log.length,2);
+  }
+  reflected();
+  target.samples=0; unbound(); // stale ready flag on a reused target
+  target.samples=4; reflected();
+  mirror.ready=false; unbound();
+  mirror.ready=true; reflected();
+  cam.position.y=600; unbound();
   // The release build must not strip the copy: phones would get a black river.
   assert.ok(!/RENDERER_DROP = .*copyFramebufferToTexture/.test(readFileSync(new URL('../scripts/vite-three-lean.mjs',import.meta.url),'utf8')));
 }

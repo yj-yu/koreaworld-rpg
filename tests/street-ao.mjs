@@ -349,6 +349,34 @@ console.log('[PASS] HDR metering history, display fallback and resource disposal
   frame(true,2,0,false);
   assert.equal(compiles,1);
   assert.equal(discovered,2);
+  // Resize the same camera across the temporal pass's sample-count limit.
+  const mirror=city.scene.userData.mirror;
+  assert.ok(mirror.ready && mirror.texture && mirror.depth);
+  function resize(width,height,samples,cinematic=true) {
+    Object.assign(renderer.domElement,{width,height});
+    assert.ok(world.render(()=>{
+      assert.equal(bound.samples,samples);
+      assert.equal(mirror.ready,false);
+      assert.equal(mirror.target,null);
+      assert.equal(mirror.texture,null);
+      assert.equal(mirror.depth,null);
+      draw();
+    },cinematic));
+    assert.equal(mirror.ready,samples>0);
+  }
+  resize(2000,1500,4);
+  resize(2001,1500,0);
+  resize(960,540,4);
+  resize(3840,2160,0);
+  resize(960,540,4);
+  assert.equal(mirror.texture,target.texture);
+  assert.equal(mirror.depth,target.depthTexture);
+  // An unchanged size and mode can still refer to the old WebGL context.
+  resize(960,540,4,false);
+  renderer.properties={};
+  resize(960,540,4,false);
+  assert.equal(mirror.texture,target.texture);
+  assert.equal(mirror.depth,target.depthTexture);
   world.dispose();
 }
 console.log('[PASS] Cinematic shader warm-up keeps drawing and respects mode changes');

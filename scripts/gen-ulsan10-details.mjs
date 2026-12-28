@@ -15,5 +15,7 @@ const ids = process.argv.slice(2);
 for (const [id, file] of Object.entries(MODELS)) {
   if (ids.length && !ids.includes(id)) continue;
   const levels = (await import(new URL(`./lib/ulsan10/${file}.mjs`, import.meta.url))).build(id);
-  console.log(JSON.stringify(await exportLeveled(levels, id)));
+  const stats = await exportLeveled(levels, id, { finish: levels.finish });
+  levels.register?.();
+  console.log(JSON.stringify(stats));
 }

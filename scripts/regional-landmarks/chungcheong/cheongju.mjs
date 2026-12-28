@@ -485,24 +485,39 @@ sites['hyanggyo-cheongju'] = async () => {
 
 // Municipal library in Yongam-dong: a tall narrow bar and a wide lower block on the mapped outline, a free wall beside the way in.
 sites['lib-cheongju-municipal'] = async () => {
-  const b = builder(5031), white = '#d9d8d2', pale = '#c6c5be', dark = '#4b5358', glass = '#45606e';
-  const bar = [[-17.1, 29], [-9.1, 30], [-5.6, 28], [-5.6, -36], [-17.1, -36]], low = [[-5.6, 11], [2, 11], [1.5, 20.8], [8.9, 24.4], [21, 3], [19.8, -31], [-2.6, -26], [-5.6, -26]], H = 16.4, B = 12.4;
-  prism(b, bar, -6, H, white, { roofHex: '#cfcfca' }); parapet(b, bar, H, .9, white, { t: .35 }); prism(b, low, -6, B, pale, { roofHex: '#d3d2cc' }); parapet(b, low, B, .9, white, { t: .35 });
-  windowsAll(b, bar, { y0: .4, floors: 4, fh: 4, bay: 3.2, style: 'ribbon', sill: 1, head: .8, glass, frame: '#b9bdbd', lit: .3, minEdge: 9 });
-  windowsAll(b, low, { y0: .4, floors: 3, fh: 4, bay: 3, style: 'punched', gap: 1, sill: 1, head: .8, glass, frame: '#b9bdbd', lit: .3, minEdge: 7 });
-  // long shading blade along the south-east eaves
-  for (const y of [H + .6, H - 3.4]) box(b, -19, -17.1, y, y + .35, -36, 29.5, white); for (let z = -35; z < 30; z += 6.4) box(b, -19, -18.6, -4, H + .6, z - .2, z + .2, pale);
-  // raised middle roof, plant rooms, round dome and tank on the lower block
-  box(b, -15.5, -4.5, H, H + 2.6, -29, 4, '#cdccc6'); box(b, -14, -8, H, H + 3.4, 9, 17, '#aeb1b0'); for (let k = 0; k < 6; k++) box(b, -13.6 + k * .9, -13.1 + k * .9, H + 3.4, H + 3.9, 9.6, 16.4, dark);
-  { const p = []; for (let k = 0; k <= 7; k++) p.push([3.3 * cos(k / 7 * PI / 2), B + .8 + 3.3 * sin(k / 7 * PI / 2)]); lathe(b, 9, 12, [[3.4, B], [3.4, B + .8], ...p], '#4c6286', { sides: 20 }); } box(b, 7, 12, B, B + 1.8, 2.5, 6.5, '#566a8c');
-  for (const [x, z] of [[4, -10], [12, -18], [15, -6]]) box(b, x - 1.3, x + 1.3, B, B + 1.2, z - .9, z + .9, '#a9adac');
-  // free wall that leads visitors in from the crossing, glazed hall between the two blocks
-  box(b, -5.5, -4.9, -5, 9.6, 28, 45, white); box(b, -4.9, 1.6, -5, .3, 11, 24, '#b1ada3'); box(b, -4.9, 1.8, 4.6, 5, 11, 19, '#e4e3de');
-  { const f = wallFrame([-5.4, 11], [2, 11]); pane(b, f, .1, f.L - .1, .3, 11.4, .1, '#6f8b96', LIT); for (let k = 0; k <= 5; k++) rib(b, f, max(0, k * f.L / 5 - .08), min(f.L, k * f.L / 5 + .08), .3, 11.4, .1, .3, '#dfe1df', { under: false }); for (const y of [3.6, 7.6]) rib(b, f, 0, f.L, y, y + .25, .1, .28, '#dfe1df'); }
-  stairs(b, -4.9, 1.6, 24, 0, .3, '#b8b4aa'); letters(b, '청주시립도서관', { x: -12.6, y: H - 2.2, z: 30.05, h: .85, hex: '#3f4a52', depth: .15, dir: [1, 0] });
-  await finishSite(b, { id: 'lib-cheongju-municipal', name: '청주시립도서관', en: 'Cheongju Municipal Library', gu, enGu, lat: 36.612435, lon: 127.505839, ry: 2.527, near: 1800, footprint: [[-19.2, -36.4], [-2, -36.6], [20, -31.4], [21.6, 3], [9, 25], [2, 25], [-4.5, 46], [-6, 46], [-9, 31], [-19.2, 30]],
-    coll: [{ pts: bar.flat(), h: H }, { pts: low.flat(), h: B }, [-5.6, -4.8, 28, 45, 9.6]],
-    notes: 'Moved about 2.5 km from a road junction to the published address, Yongam-ro 55 (https://wiki.onul.works/w/%EC%B2%AD%EC%A3%BC%EC%8B%9C%EB%A6%BD%EB%8F%84%EC%84%9C%EA%B4%80), which agrees with the library point in Overture Maps. Documented: opened in September 2003. Walls follow the mapped outline; the raised roof, the round dome, the free wall to the north-east and the white colour were compared with satellite imagery. Estimated: storeys, heights, windows, entrance and sign, no photo of the fronts was found.' });
+  const { finishLibrary } = await import('./municipal-library.mjs');
+  const b = builder(5031), d = builder(2024), white = '#d9d8d2', pale = '#c6c5be', dark = '#4b5358', glass = '#45606e';
+  const bar = [[-17.1, 29], [-9.1, 30], [-5.6, 28], [-5.6, -36], [-17.1, -36]], low = [[-5.6, 11], [2, 11], [1.5, 20.8], [8.9, 24.4], [21, 3], [19.8, -31], [-2.6, -26], [-5.6, -26]], H = 16.4, B = 13.39;
+  const upper = [[-5.6, 11], [2, 11], [2, 7.6], [18.4, 7.6], ...low.slice(4)];
+  prism(b, bar, -6, H, white, { roofHex: '#cfcfca' });
+  parapet(d, bar, H, .9, white, { t: .35 });
+  prism(b, low, -6, 9.1, pale, { roofHex: '#beb6a4' });
+  prism(b, upper, 9.1, B, pale, { roofHex: '#d3d2cc' });
+  parapet(d, upper, B, .9, white, { t: .35 });
+  // Three public storeys. Keep the separated windows, corner returns and
+  // south-east row of structural blades. The terrace is open on the third.
+  const sides = { rng: b.rng, pushQuad: (m, ...v) => (m ? b : d).pushQuad(m, ...v) };
+  const band = { y0: .45, floors: 3, fh: 5.1, bay: 3.2, style: 'ribbon', sill: 1, head: .88, glass, frame: '#b9bdbd', lit: .3 };
+  windows(sides, bar[0], bar[4], band);
+  windows(sides, bar[4], bar[3], band);
+  windows(sides, bar[3], [-5.6, -26], band);
+  for (let i = 4; i < 6; i++) windows(sides, low[i + 1], low[i], {
+    y0: .47, floors: 3, fh: 4.28, bay: 3, style: 'punched', gap: .94, sill: 1, head: .74, glass, frame: '#a3aeb2', lit: .3,
+  });
+  for (const y of [H + .6, H - 3.4]) box(b, -19, -17.1, y, y + .35, -36, 29.5, white);
+  const posts = [];
+  for (let z = -35; z < 30; z += 6.4) {
+    box(b, -19, -18.6, -4, H + .6, z - .2, z + .2, pale);
+    posts.push([-19, -18.6, z - .2, z + .2, H + .6]);
+  }
+  // The round blue patch in plan is a hole in the roof above the terrace.
+  box(b, -15.5, -4.5, H, H + 2.6, -29, 4, '#cdccc6'); box(b, -14, -8, H, H + 3.4, 9, 17, '#aeb1b0'); for (let k = 0; k < 6; k++) box(d, -13.6 + k * .9, -13.1 + k * .9, H + 3.4, H + 3.9, 9.6, 16.4, dark);
+  box(b, 7, 12, B, B + 1.8, 2.5, 6.5, '#566a8c');
+  for (const [x, z] of [[4, -10], [12, -18], [15, -6]]) box(d, x - 1.3, x + 1.3, B, B + 1.2, z - .9, z + .9, '#a9adac');
+  letters(d, '청주시립도서관', { x: -4.877, y: 12.06, z: 36.15, h: .91, hex: '#b38b45', depth: .102, dir: [0, -1] });
+  await finishLibrary(b, d, { id: 'lib-cheongju-municipal', name: '청주시립도서관', en: 'Cheongju Municipal Library', gu, enGu, lat: 36.612435, lon: 127.505839, ry: 2.527, near: 1800, footprint: [[-19.2, -36.4], [-2, -36.6], [20, -31.4], [21.6, 3], [9, 25], [2, 25], [-4.5, 46], [-6, 46], [-9, 31], [-19.2, 30]],
+    coll: [{ pts: bar.flat(), h: H }, { pts: low.flat(), h: B }, ...posts],
+    notes: 'At 55 Yongam-ro, Yongam-dong, not the temporary library. Opened September 2003. Previous location correction of about 2.5 km based on the published address (https://wiki.onul.works/w/%EC%B2%AD%EC%A3%BC%EC%8B%9C%EB%A6%BD%EB%8F%84%EC%84%9C%EA%B4%80) and Overture Maps. The municipal library confirms three floors above ground, a reading stair through all three levels and a top-floor book cafe (https://library.cheongju.go.kr/lib/front/index.php?g_page=guide&m_page=guide15_02). Reopened 28 June 2024 (https://library.cheongju.go.kr/lib/front/index.php?g_page=guide&m_page=guide14). Original Blender modelling from the existing mapped outline and visual comparison with Esri World Imagery. Reopening views (https://www.ccdailynews.com/news/articleView.html?idxno=2282780) show the gold name over a tall opening in a stone screen, a glazed gable, flat panelled canopy, sliding doors, step-free paved path with a yellow guide, pines and a round roof opening over the terrace. The reading stair and shelves behind the glass are suggested with a tinted relief based on https://www.inews365.com/news/article.html?no=930724. Heights, opening dimensions, inner layout, rear walls, lighting, landscaping and slopes are estimates. Existing lettering retained. No emblem, banners, inscriptions, third-party imagery or fonts used.' });
 };
 
 // Post office in the north of the city: a long building with solar roofs and a sports court on its lower rear part.

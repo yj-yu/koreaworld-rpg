@@ -51,6 +51,8 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 - Trees along Seongbukcheon / 성북천 가로수 (`public/data/seongbukcheon-trees.json`): species by 50 m cell from 서울시 가로수 위치정보 2026 (서울 열린데이터광장, 공공누리 제1유형). Side and spacing are estimates.
 - Recreational forests, camp sites and hot springs / 자연휴양림, 캠핑장, 온천 (`data/retreats/`, `public/data/country/retreats.json`): national standard data of recreational forests
   (data.go.kr 15013111, no restriction on use), tourism information of the Korea Tourism Organization (KOGL Type 1), facts of the Ministry of the Interior and Safety and the Korea Forest Service.
+- Traditional making places outside Seoul / 서울 밖 전통 공예와 장, 술의 현장 (`data/workshops/`, `public/data/country/crafts.json`): positions from OpenStreetMap contributors and Overture Maps (ODbL-1.0,
+  CDLA-Permissive-2.0) and the tourism information of the Korea Tourism Organization (KOGL Type 1); facts of public halls. Every single spot is estimated
 - Heritage sites and protected old trees outside Seoul (`data/heritage/`, `public/data/heritage-kr/`): register of the Korea Heritage Service (open API of www.khs.go.kr: names, classes and positions only)
   and protected trees of the Korea Forest Service (end of 2025) with the positions of the national protected tree data set (data.go.kr, no restriction on use), joined by github.com/cirmax82-beep/boho-finder.
   국가유산 위치: 국가유산청 국가유산 목록 Open API. 보호수: 산림청 보호수 지정현황, 공공데이터포털 전국보호수표준데이터(이용허락범위 제한 없음). 설명글과 사진은 쓰지 않았습니다.

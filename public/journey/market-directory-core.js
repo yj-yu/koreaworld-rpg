@@ -20,6 +20,21 @@ export function marketCalendar(now = Date.now()) {
 // Fold full-width keyboard digits too. Keep the original spelling in the index for partial matches.
 const normalize = value => value.normalize('NFKC').toLowerCase().replace(/[\s\-']/g, '');
 const alias = value => normalize(value).replace(/(?:오|5)일(?:시장|장)/g, '5일장');
+// Browsing by date or products needs no search strings. Index a row once,
+// after cheap filters have removed the other districts, then reuse it for typing.
+export function matchesMarketText(row, terms) {
+  if (!terms.length) return true;
+  if (row.tokens == null) {
+    const { name, place, enName, enPlace } = row;
+    const alternate = alias(name);
+    const fields = [name, place, enName, enPlace];
+    if (alternate !== name && alternate !== normalize(name)) fields.push(alternate);
+    row.tokens = normalize(fields.join('|'));
+  }
+  for (const term of terms) if (!row.tokens.includes(term)) return false;
+  return true;
+}
+
 export function projectMarkets(data, toXZ, x, z, english = s => s) {
   if (!Array.isArray(data?.rows) || !data.rows.length || data.rows.length > 500) throw Error('Market directory schema');
   // Reuse translated place names within one directory without retaining
@@ -35,13 +50,10 @@ export function projectMarkets(data, toXZ, x, z, english = s => s) {
     const [mx, mz] = toXZ(lat, lon);
     const place = locality ? district + ' ' + locality : district;
     const enName = english(name), enPlace = place.split(' ').map(placeLabel).join(' ');
-    const alternate = alias(name);
-    const fields = [name, place, enName, enPlace];
-    if (alternate !== name && alternate !== normalize(name)) fields.push(alternate);
     return {
       name, place, enName, enPlace, province: district.split(' ')[0], digit, flags,
       x: mx, z: mz, distance: Math.hypot(mx - x, mz - z),
-      tokens: normalize(fields.join('|')),
+      tokens: null,
     };
   });
 }
@@ -53,8 +65,7 @@ export function findMarkets(rows, calendar, { query = '', province, day = -1, ma
   const result = rows.filter(r => {
     if ((province && province !== r.province) || (selected && selected.digit !== r.digit) ||
         (r.flags & mask) !== mask) return false;
-    for (const term of terms) if (!r.tokens.includes(term)) return false;
-    return true;
+    return matchesMarketText(r, terms);
   });
   return result.sort((a, b) =>
     (soonest && !selected && calendar.next[a.digit] - calendar.next[b.digit]) || a.distance - b.distance);

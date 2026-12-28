@@ -129,7 +129,7 @@ test('nationwide road-only boards resolve to actual consecutive stops', t => {
   const known = new Set(), projected = new Map();
   for (let i = 0; i < COUNT; i++) {
     for (const row of file('korea/bus-links/road_' + i)) projected.set(row[4] + key(...row), row);
-    for (const [name, x, z] of file('korea/bus-links/' + i)) known.add(key(name, x, z));
+    for (const [name, x, z, exits] of file('korea/bus-links/' + i)) if (exits.length) known.add(key(name, x, z));
   }
   let boards = 0, directions = 0;
   for (const region of REGIONS) {
@@ -171,4 +171,26 @@ test('nationwide road-only boards resolve to actual consecutive stops', t => {
   }
   t.diagnostic(boards + ' additional regional road pins, ' + directions + ' directed next stops');
   assert.ok(boards > 45000 && directions > 60000);
+});
+
+test('Jinbu search continues on 228 via Songjeong without a redundant shelter lookup', async t => {
+  const files = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    files.push(url.pathname.split('/').at(-1));
+    return new Response(readFileSync(url));
+  });
+  const context = { signal: new AbortController().signal, enN: name => name };
+  const start = pin('진부역', 140690, -8683);
+  const open = state => busGuide('bus', '', state, context);
+  const first = await open({ base: {}, stops: [start] });
+  const direction = first.access.links.findIndex(e => e.row[0] === '송정리' && e.lines.includes('228'));
+  assert.ok(direction >= 0);
+  const choice = await busGuide('busnext', String(direction), first.access, context);
+  const trip = await busGuide('busadd', '', choice.access, context);
+  const stops = snapshot(trip.access.stops);
+  const at = stops.at(-1);
+  assert.deepEqual(at[6], { bus: 'gangwon/17_-2', roadOnly: true });
+  const next = await open({ base: {}, stops });
+  assert.ok(next.access.links.some(e => e.row[0] === '호명리마을회관' && e.lines.includes('228')));
+  assert.deepEqual(files, [bucket(start[3], start[4]) + '.json', 'road_' + bucket(at[3], at[4]) + '.json']);
 });

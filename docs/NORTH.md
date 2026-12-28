@@ -937,6 +937,14 @@ Search **Rajin Waterfront Landing**. Follow the path past two people spreading a
 
 [어선과 부두 사진 / Fishing boat and pier photographs](NORTH_PHOTOS.md#rajin-landing)
 
+### 함흥 마전해수욕장 / Majon Beach, Hamhung
+
+**함흥 마전해수욕장**을 찾으면 모래밭에서 건물의 날개 문양을 올려다본다. 왼편에는 천이 벗겨진 파라솔이, 오른편에는 초록색 주름 지붕을 두른 둥근 식당이 보인다. 모래 위의 발자국을 따라가면 나무 사이로 계단이 나타난다. 돌축대를 지나 열여섯 계단을 오르고 해변을 따라 난 길을 건너면 현관이다. 식당 아래에서는 바깥쪽으로 기운 기둥 사이를 걸을 수 있다.
+
+Search for **Majon Beach, Hamhung**. Stand on the sand with the wing emblem in front of you. The parasol on the left has lost its canopy. The dining room on the right has a folded green roof. Follow the footprints to the stairs between the trees. Climb sixteen steps past the stone bank and cross the shore road to the doors. Walk beneath the circular terrace to see how its columns splay at the ground.
+
+[사진과 추정한 부분 / Photographs and estimates](NORTH_PHOTOS.md#majon-guest-house)
+
 ### 라선 비파 유람선 선착장 / Bipa Sightseeing Pier, Rason
 
 **비파 유람선 선착장**을 검색하면 비파도다리 북쪽에 도착한다. 흰 물범상 옆에서 초록색 판자 길로 들어서자. 오른쪽 파란 난간이 끊긴 자리로 건너가 구명조끼 옆 계단으로 올라가면 바다와 다리가 보인다. 배는 매어 둔 상태로 선실 안에는 들어갈 수 없다.
@@ -962,6 +970,10 @@ A row of lower, red roofs fronts the three blocks. Follow the eaves of the octag
 The lamps beyond the bridge have green bases. Look for a warm light under the two white scrolls in the evening. In winter the white trunks stand out above the [birch guards](NORTH_PHOTOS.md#chongbong-lamps).
 
 The [street and opening photographs](NORTH_PHOTOS.md#chongbong) informed the exteriors. The existing restaurant sign remains. The interiors are closed.
+
+북한의 낮은 살림집은 지붕을 올려다보면 조금씩 다르다. 혜산 사진에 나온 작은 발전판은 처마 부근에 낮게 붙였다. 물을 데우는 설비는 그보다 경사가 급하고 용마루 쪽에 가로로 긴 물통과 붉은 받침이 있다. [마을 사진](NORTH_PHOTOS.md#roof-collectors)에서 읽은 모양을 햇볕이 드는 일부 지붕에 적용했다. 어느 집에서 어떤 설비를 쓰는지는 추정했다.
+
+Look near the eaves of low houses in the North for small, silver-edged electricity panels. The hot water units sit higher up. Their dark tubes run down from a horizontal tank with red end caps. [Photographs](NORTH_PHOTOS.md#roof-collectors) guide the shapes. The individual roofs are examples, with a preference for sun-facing slopes. The model does not measure ownership or change household electricity use.
 
 ### 련포 농장마을 / Ryonpho Farm Village
 
@@ -1014,6 +1026,14 @@ A paved path connects the two front doors through gaps in the low white railings
 Search **Jungphyong Vegetable Greenhouse Farm** and walk past the green doors to see a row of arches. Follow the long side to the last pair of braces under the gutter. **Ryonpho Greenhouse Farm** opens on a blue entrance across the lane from the next range.
 
 The [photographs and maps](NORTH_PHOTOS.md#glasshouses) show broad production halls with rows of shallow arches. Each of the 19 large halls at Jungphyong and 18 at Ryonpho has 25 spans in the game. The span count, use of the attached buildings as workrooms, heights and finishes are estimates. Only the exteriors are modelled.
+
+### 사리원 민속거리의 지짐집과 장기판 / Pancakes and janggi on Sariwon Folk Street
+
+**사리원 민속거리 입구**에서 처마 밑에 지짐판을 내놓은 집을 찾는다. 지짐을 뒤집고 나면 일하던 사람이 잠시 손님 쪽을 본다. 그릇을 포개 놓은 파란 선반 위에 빨간 깔때기가 있다. 떡을 놓은 상을 지나면 두 사람이 돌탁자에 앉아 번갈아 차를 옮긴다. 밤에는 빈 자리와 지짐판만 남는다.
+
+From **Sariwon Folk Street Entrance**, look for the griddle under the eaves. The cook glances up at visitors after turning a pancake. Look above the stack of bowls for a red funnel on the blue rack. Walk past the tray of rice cakes to see two players take turns moving their chariots on a stone janggi table. The griddle and the empty seats stay out overnight.
+
+[사진과 추정한 부분 / Photographs and estimates](NORTH_PHOTOS.md#sariwon-food)
 
 ### 사리원 미곡농장 / Migok Farm in Sariwon
 

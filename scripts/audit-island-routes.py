@@ -21,6 +21,15 @@ ROOT = Path(__file__).resolve().parents[1]
 # Ministry of Oceans and Fisheries route spelling, KOMSA ship register route.
 # Reviewed manually because names, order, route extent and spellings differ.
 SOURCES = {
+    'incheon/deok': ('인천-덕적-소야(익스)', '인천/덕적'),
+    'daebu/deok': ('대부-덕적', '대부/덕적'),
+    'sammok/jangbong': ('삼목-장봉(신도)', '장봉/삼목'),
+    'gudo/gopa': ('구도-고파도', '구도/고파'),
+    'sinjin/gaui': ('안흥신항-가의도', '안흥/가의'),
+    'daecheon/janggo': ('대천-장고도', '대천/장고'),
+    'hyang/songi': ('향화-송이', '향화/송이'),
+    'hyang/nak': ('향화-낙월', '향화/낙월'),
+    'docho/ui': ('목포-도초-우이', '도초/우이'),
     'mokpo/docho': ('목포-도초', '도초/목포'),
     'mokpo/hong': ('목포-홍도', '목포/홍도'),
     'mokpo/jeju': ('목포-제주', '목포/제주'),

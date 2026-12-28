@@ -11,7 +11,7 @@ const LIT = .6; // night of the shader, 0 to 1: lanterns and lamps stand beside 
 const BATH_HOUSE = 45; // degrees of the warm, wet air a bath house blows out over its roof (ESTIMATED)
 
 /** `n` puffs one after the other from a point: size in metres, density 0 to 1, seconds each lives */
-function puffs(list, x, y, z, size, density, n, seconds) {
+export function puffs(list, x, y, z, size, density, n, seconds) {
   if (density > .02) for (let i = 0; i < n; i++) list.push([STEAM, x, y, z, size, density, i / n, seconds]);
 }
 
@@ -46,7 +46,8 @@ export function rising(p, state, air, H, list) {
   }
 }
 
-export function createRising(THREE, scene) {
+/** emit: what rises from a piece, as rising() above; name: of the mesh. Also used by public/workshops-kr */
+export function createRising(THREE, scene, emit = rising, name = 'retreat-air') {
   let air = null;
   let sign = '';
   const drop = () => { air?.dispose(); air = null; sign = ''; };
@@ -59,11 +60,11 @@ export function createRising(THREE, scene) {
       if (now !== sign) {
         sign = now;
         const list = [];
-        for (const p of near) rising(p, p.state, weather, H, list);
+        for (const p of near) emit(p, p.state, weather, H, list);
         if (!list.length) { drop(); sign = now; return; }
         if (!air) {
           air = createAir(THREE, MOST);
-          air.mesh.name = 'retreat-air';
+          air.mesh.name = name;
           air.mesh.onBeforeRender = () => { air.U.uAirT.value = performance.now() / 1000 % 7200; };
           scene.add(air.mesh);
         }

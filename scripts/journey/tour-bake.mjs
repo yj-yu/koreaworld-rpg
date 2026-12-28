@@ -5,41 +5,14 @@ import { gzipSync } from 'node:zlib';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { areas } from '../../public/journey/connection-index.js';
-import { version, countyTour } from '../../public/journey/connection-core.js';
+import { packVisits } from './connection-pack.mjs';
 import { countyKinds, tourLinks } from './tour-links.mjs';
 
 const root = resolve(import.meta.dirname,'../../public');
 const folder = 'data/connection-tours';
 
-function column(rows) {
-  const ids = new Map();
-  return row => {
-    const key = JSON.stringify(row);
-    if (!ids.has(key)) ids.set(key,rows.push(row)-1);
-    return ids.get(key);
-  };
-}
-
 export function packTours(area,visits) {
-  const data = {v:version,tour:1,area,terms:[],sites:[],stops:[],lines:[],rows:[]};
-  const hub = column(data.terms), site = column(data.sites);
-  const stop = column(data.stops), line = column(data.lines);
-  const pin = s => stop([s.name,Math.round(s.x),Math.round(s.z)]);
-  for (const v of visits) {
-    const {terminal:t,site:p,route:r,start:a,end:b} = v;
-    if (t.area!==area) continue;
-    data.rows.push([
-      hub([t.name,t.x,t.z,t.county,Number(t.type==='station')]),site([p.name,p.x,p.z,p.type]),
-      Number(v.back),line([r.no,v.days,r.est,r.key]),pin(a.stop),pin(b.stop),
-      a.gap,b.gap,a.stop.i,v.count,pin(v.next),v.cost,
-    ]);
-  }
-  // Append new pairs after the original rows as well as their columns.
-  const extra = data.sites.map(site=>Number(countyKinds.has(site[3])));
-  if (extra.some(Boolean)) data.tour = countyTour;
-  data.rows.sort((a,b)=>extra[a[1]]-extra[b[1]] || a[0]-b[0] || a[1]-b[1] || a[2]-b[2] || a[11]-b[11]);
-  for (const row of data.rows) row.pop();
-  return data;
+  return packVisits(area,visits,'tour',countyKinds);
 }
 
 function bake(check) {

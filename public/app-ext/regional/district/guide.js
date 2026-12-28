@@ -11,6 +11,10 @@ const button = (key, text, n) =>
 
 export async function districtGuide(action, options, io) {
   const { enN, labels } = options;
+  if (action.startsWith('district:rural:')) {
+    const { ruralGuide } = await import('./rural-guide.js');
+    return ruralGuide(action.slice('district:rural:'.length),options);
+  }
   const { index, province, rows, district, category, result, pager } = await openDirectory(action, options, io);
   const cache = { index, province, rows };
   const view = (back, label, buttons, places = [], note = '') => ({
@@ -18,7 +22,7 @@ export async function districtGuide(action, options, io) {
     rows: places, district: cache
   });
   if (province === undefined) {
-    return view('menu', '시군구별 찾기', index.districts.map(([name, n], i) =>
+    return view('menu', '시군구별 찾기', button('district:rural:open','읍면 버스 찾기') + index.districts.map(([name, n], i) =>
       button('district:' + i, title(name, enN), n)).join(''));
   }
   const base = 'district:' + province;

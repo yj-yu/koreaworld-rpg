@@ -7,6 +7,7 @@
 // Not drawn on purpose: kilometre posts, whose numbers would be invented, and lay-bys.
 import { KINDS, createPlaces } from './places.js';
 
+export { follows } from './places.js';
 export const id = 'roadside';
 export const R = 190;
 export const FINE = 55;
@@ -38,11 +39,22 @@ export function createRoadside(known = roadsLoaded) {
     tiles = stats.tiles;
     count = stats.villages;
     if (!count && ++calls < WAIT) return [];
-    return calm < CALM ? [] : places.near(x, z, r, env);
+    return places.near(x, z, r, env, calm >= CALM);
   };
 }
 
-export const sites = createRoadside();
+// A new game at the same coordinates must survey its own roads and
+// counties. Returning to Seoul releases the bounded grid as well.
+export const load = () => ({ scan: null });
+const standalone = load();
+export function sites(data, x, z, r, env) {
+  const owner = data ?? standalone;
+  owner.scan ??= createRoadside();
+  return owner.scan(data, x, z, r, env);
+}
+export function away(data) {
+  (data ?? standalone).scan = null;
+}
 
 export function* build(site, env, out) {
   yield* KINDS[site.kind].build(site, env, out);

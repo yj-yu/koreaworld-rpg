@@ -7,7 +7,8 @@ import { lcAt } from '../korea-landcover.mjs';
 const FOREST = 1;
 const WATER = new Set([3, 10, 13]);
 const TURN = Math.PI * 2;
-export const radius = role => ROLES.find(r => r.id === role).r;
+const sizes = roles => role => roles.find(r => r.id === role).r;
+export const radius = sizes(ROLES);
 
 /** Buildings round a place: { x, z, area, high } */
 export function buildings(x, z, r) {
@@ -36,8 +37,9 @@ const nearestOn = ({ ax, az, bx, bz }, x, z) => {
   return [ax + dx * t, az + dz * t];
 };
 
-/** The place (x, z) and what is already taken there */
-export function createGround(x, z, { keep = [] } = {}) {
+/** The place (x, z) and what is already taken there. roles: [{ id, r }], what a piece can be and its free radius */
+export function createGround(x, z, { keep = [], roles = ROLES } = {}) {
+  const radius = sizes(roles);
   const taken = [...keep];
   const wet = (px, pz, r) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => WATER.has(lcAt(px + a, pz + b)));
   const open = (px, pz, r) => taken.every(t => Math.hypot(t.x - px, t.z - pz) > t.r + r + .5);

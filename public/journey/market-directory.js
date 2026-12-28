@@ -96,6 +96,20 @@ export async function openMarketDirectory(options, cd) {
   const view = openDirectory('market-directory', '지역 장날 찾기', '장날 자료 불러오는 중');
   if (!view) return;
   const { dialog, status, controller } = view;
+  const daily = button(dialog, tr('상설시장 찾기'), async () => {
+    if (!dialog.open || daily.disabled) return;
+    daily.disabled = true;
+    try {
+      const { openDaily } = await import('./daily-markets/view.js');
+      if (!dialog.open || controller.signal.aborted) return;
+      dialog.close();
+      openDaily(options, cd);
+    } catch {
+      daily.disabled = false;
+      daily.textContent = tr('상설시장 다시 불러오기');
+    }
+  });
+  daily.className = 'md-switch';
   try {
     const response = await fetch(new URL('../data/market-directory.json', import.meta.url), { signal: controller.signal });
     if (!dialog.open || controller.signal.aborted) return;

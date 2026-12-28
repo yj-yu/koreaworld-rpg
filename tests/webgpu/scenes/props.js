@@ -64,4 +64,16 @@ async function paving(T) {
   copies.frustumCulled = false; scene.add(copies);
   return { scene, views: [['near', camera(T, [1, 2, 3], [0, 0, -1], 50)], ['far', camera(T, [0, 9, 14], [0, 0, 0], 40)]] };
 }
-export default { worn, painted, wires, paving };
+// Reeds, a wall and the flag of a guard post in the wind (public/dmz/wind.js). Which corners are reeds is told by their number, gl_VertexID.
+async function guardPost(T) {
+  const { fieldWind } = await import('/public/dmz/wind.js'), scene = new T.Scene(), P = [], C = [], UV = []; daylight(T, scene);
+  const sheet = (x, y, w, h, z, [u, v, s], cols, rows, colour) => { for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const p = (i + a) / cols, q = (j + b) / rows; P.push(x + p * w, y + q * h, z); UV.push(u + p * s, v + q * s); C.push(...colour.map(c => c * (.5 + .4 * q + .3 * p))); } };
+  sheet(-3, 0, 2, 2, -.4, [.6, .6, .1], 1, 1, [.5, .48, .42]); const first = P.length / 3;
+  for (let i = 0; i < 9; i++) sheet(-3.2 + i * .5, 0, .16, 1.5, .1 * (i % 3), [.6, .6, .1], 1, 4, [.6, .5, .2]); const end = P.length / 3;
+  sheet(1.2, .8, 1.8, 1.2, 0, [.2523, .0023, .2454], 16, 6, [.6, .1, .1]);
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(UV, 2)); g.computeVertexNormals();
+  const phase = new Float32Array(2), m = fieldWind(new T.MeshStandardMaterial({ vertexColors: true, roughness: .9, side: T.DoubleSide }), first, null, phase, end); m.onBeforeRender = () => {}; m.flatShading = true; // the clock stands still here
+  const post = new T.Mesh(g, converted(T, m)), eye = camera(T, [0, 1.6, 6], [0, .9, 0], 50), at = (t, wind) => () => { phase[0] = t; phase[1] = wind; }; post.frustumCulled = false; scene.add(post);
+  return { scene, views: [['calm', eye, at(1, 0)], ['wind', eye, at(1, .82)], ['storm', eye, at(2.4, 1.28)]] };
+}
+export default { guardPost, worn, painted, wires, paving };

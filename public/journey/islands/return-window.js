@@ -69,6 +69,17 @@ export function visitWindow(outbound, stay) {
   return { ready, back, last, spare, sameDay: back.end < DAY };
 }
 
+// The pier can be at one end of a long island. Its recovery circle then
+// extends onto other shores, including the approach road to Sammok.
+// Offsets in game metres from the pier, east and south positive. Bounds
+// enclose the connected 40 m WorldCover cells plus a shoreline margin.
+const recoveryBounds = {
+  jangbong: [-6900, 250, -3400, 1150],
+  deok: [-6800, 700, -5200, 2400],
+  janggo: [-800, 1550, -1950, 750],
+  ui: [-4850, 750, -1200, 3250],
+};
+
 // Departure from the nearest local meeting point. Recovery radii can
 // overlap. Prefer the physically nearest eligible pier, as rescue does.
 export function localPier(pos) {
@@ -79,6 +90,14 @@ export function localPier(pos) {
     if (!p.island) continue;
     const metres = distance(pos, p);
     if (metres > p.radius || (chosen && chosen.metres <= metres)) continue;
+    const bounds = recoveryBounds[id];
+    if (bounds) {
+      const x = (pos.lon - p.lon) * 88237.38;
+      const z = (p.lat - pos.lat) * 110950;
+      if (x < bounds[0] || x > bounds[1] || z < bounds[2] || z > bounds[3]) continue;
+      // The east end of Deokjeok faces a separate shore to the south.
+      if (id === 'deok' && z > 460 && x > -200) continue;
+    }
     chosen = { id, metres };
   }
   return chosen;

@@ -1,5 +1,6 @@
 // Two branches that each add entries to one list merge without losing or changing anything.
 import assert from 'node:assert/strict';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { encodeHLOD } from '../src/chunk-format.js';
 import { encode } from '../scripts/build-han-park-trees.mjs';
@@ -194,5 +195,56 @@ assert.ok(isSharedList('public/data/landmarks-meta.json') && !isSharedList('publ
   const real = readFileSync(new URL('../' + TABLE, import.meta.url), 'utf8');
   assert.equal(String(merge(real, real, real).data), real);
   assert.equal(String(merge(real, real, real + '// end\n').data), real + '// end\n');
+}
+// Two northern survey pins interleave with existing rows. The browser
+// search file appends the catalogue of sights and uses a trailing newline.
+{
+  const start = ['해안', 'Coast', 39, 128, 'p'], end = ['호수', 'Lake', 40, 127, 'p'];
+  const a = ['농장', 'Farm', 40.581, 125, 'l'], b = ['부두', 'Pier', 38.7, 126, 'l'];
+  const c = ['온실', 'Greenhouse', 40.582, 125, 'l'], site = ['정원', 'Garden', 41, 129, 'l', '청진시'];
+  const old = [start, end], left = [start, a, c, end], right = [b, start, end];
+  const pages = [['1234567890abcdef', 0, 1, -2, 318]];
+  const next = [['00abcdef12345678', 0, 1, -2, 420]];
+  const other = [['abcdef0123456789', 0, 1, -2, 621]];
+  for (const file of ['public/north/atlas.bin', 'public/data/peninsula.json']) {
+    const packed = file.endsWith('.bin');
+    assert.ok(isSharedList(file));
+    const pack = s => packed ? deflateRawSync(s) : Buffer.from(s + '\n');
+    const encode = (places, extra = {}) => pack(JSON.stringify(packed ?
+      { country: 'KP', places, pages, sites: [site], ...extra } :
+      { cities: [], places: places.concat([site]), outline: 'M0 0', ...extra }).replace('40.581', '40.581000'));
+    const decode = data => String(packed ? inflateRawSync(data) : data);
+    const merge = (a, b) => mergeShared(file, encode(old), a, b);
+    const take = (one, two, want) => {
+      for (const [u, v] of [[one, two], [two, one]]) {
+        const result = merge(u, v);
+        assert.deepEqual(result.conflicts, []);
+        assert.equal(decode(result.data), decode(want));
+      }
+    };
+    const reject = (one, two) => {
+      const result = merge(one, two);
+      assert.ok(result.conflicts.length);
+      assert.equal(result.data, undefined);
+    };
+    take(encode(left), encode(right), encode([b, start, a, c, end]));
+    take(encode(left), encode([...old, b]), encode([...left, b]));
+    for (const rows of [[start, b, end], [end, start], [end], [b, end], [a, ...old],
+      [['농장', 'Yard', 41, 128, 'l'], ...old], [['림', 'Farm', 41, 128, 'l'], ...old],
+      [['림', 'Grove', 40.581, 125, 'l'], ...old]]) reject(encode(left), encode(rows));
+    reject(encode(left), encode(right, { cities: [1] }));
+    reject(encode(left), Buffer.from('bad input'));
+    reject(encode(left), Buffer.concat([encode(old), Buffer.from([0])]));
+    reject(encode(left), pack('{"places":[],"places":[]}'));
+    if (packed) {
+      take(encode(left), encode(old, { pages: next }), encode(left, { pages: next }));
+      reject(encode(left), encode(old, { country: 'KR' }));
+      reject(encode(left), deflateRawSync(Buffer.alloc((4 << 20) + 1, 32)));
+      reject(encode(left, { pages: next }), encode(right, { pages: other }));
+    } else {
+      reject(encode(left), encode(old, { places: [...old, site, b] }));
+    }
+  }
+  assert.ok(!isSharedList('public/north/p_1234567890abcdef.bin'));
 }
 console.log('[PASS] json merge');

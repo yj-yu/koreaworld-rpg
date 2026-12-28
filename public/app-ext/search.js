@@ -199,7 +199,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     try {
       const { civicSearch } = await import('./search-civic.js');
       if (signal?.aborted) return [];
-      const rows = await civicSearch(q, origin, manifest, signal);
+      const rows = await civicSearch(q, origin, manifest, signal, assetUrl);
       return rows.map(row => ({ row, score: 1e6 + dist(row) }));
     } catch { return []; }
   }

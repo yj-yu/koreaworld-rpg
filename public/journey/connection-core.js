@@ -83,7 +83,7 @@ function append(list, leg) {
   return list;
 }
 
-export function connections(data,area,position,translate=identity,hubLabel=translate) {
+export function connections(data,area,position,translate=identity,hubLabel=translate,siteKinds) {
   const touring = data?.tour!==undefined;
   if (!acceptsPack(data,touring) || data.area!==area ||
       ![data.terms,data.sites,data.stops,data.lines,data.rows].every(a=>Array.isArray(a) && a.length && a.length<=10000)) {
@@ -109,7 +109,7 @@ export function connections(data,area,position,translate=identity,hubLabel=trans
     p.distance = Math.hypot(position.x-p.x,position.z-p.z);
     return p;
   });
-  const destinations = touring ? (data.tour===countyTour ? tourLabels : tourCategories) : categories;
+  const destinations = siteKinds ?? (touring ? (data.tour===countyTour ? tourLabels : tourCategories) : categories);
   const sites = data.sites.map(row=>{
     if (!Object.hasOwn(destinations,row[3])) throw Error('Unknown bus destination');
     const p = point(row,translate);
@@ -151,11 +151,11 @@ export function connections(data,area,position,translate=identity,hubLabel=trans
     pairs:[...pairs.values()].sort((a,b)=>a.terminal.distance-b.terminal.distance)};
 }
 
-export function filterConnections(pairs,{query='',hub='',terminal='',category='',day=1,back=0,both=false,exact=false}={}) {
+export function filterConnections(pairs,{query='',hub='',terminal='',category='',day=1,back=0,both=false,exact=false,timed=false}={}) {
   // Classify each word once. Only Latin tokens need translated labels.
   const tokens = query.trim().split(/\s+/).map(fold).filter(Boolean)
     .map(q=>({q,digit:/^\d+$/.test(q) ? q[0] : '',latin:/[a-z]/.test(q)}));
-  const valid = leg => (leg.line.days & day) && !(exact && (leg.line.est & 1));
+  const valid = leg => (leg.line.days & day) && !(exact && (leg.line.est & 1)) && !(timed && (leg.line.est & 6));
   const terminalId = terminal === '' ? null : Number(terminal);
   const result = [];
   for (const pair of pairs) {

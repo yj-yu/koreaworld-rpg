@@ -69,3 +69,5 @@ dialog.regional-directory article { overflow-wrap: anywhere; }
 dialog.regional-directory .md-search::placeholder { color: #bbccde; opacity: 1; }
 dialog.regional-directory label:has(:disabled) { opacity: .6; cursor: default; }
 dialog.regional-directory .md-bar select { flex-shrink: 0; }
+.regional-directory .md-switch { width: 100%; margin-bottom: 8px; }
+.regional-directory .md-filters .md-wide { grid-column: 1 / -1; }

@@ -1,3 +1,5 @@
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
+
 // Three-way merge of JSON by key, and of lists by each entry's id. Both sides may add entries in the same place.
 // Numbers keep the exact digits they were written with, -0 included. Two different answers for one value stay a conflict.
 export const parseExact = text => JSON.parse(text, (key, value, { source }) => typeof value === 'number' ? JSON.rawJSON(source) : value);
@@ -300,8 +302,93 @@ function mergeRegionalNames(...sides) {
   return { conflicts, data: Buffer.from(text({ bounds, names: before.concat(metro, after), bus })) };
 }
 
+// scripts/north/atlas.py writes places in survey order. navigation.mjs copies
+// that list before the site names. Only insertions in distinct gaps have an
+// unambiguous order in both files. Never match or sort by translated name.
+const NORTH = 'public/north/atlas.bin', PINS = 'public/data/peninsula.json';
+function addPlaces(base, main, branch) {
+  const gaps = new Map();
+  const used = [0, 1].map(i => new Set(base.map(row => row[i])));
+  const pointOf = row => row.slice(2, 4).map(n => Number(text(n))).join(',');
+  const points = new Set(base.map(pointOf));
+  for (const rows of [main, branch]) {
+    let at = 0, group;
+    for (const row of rows) {
+      if (at < base.length && text(row) === text(base[at])) {
+        at++;
+        group = undefined;
+        continue;
+      }
+      if (!Array.isArray(row) || row.length !== 5 || row[4] !== 'l' ||
+          !row.slice(0, 2).every((name, i) => typeof name === 'string' && name.trim() && !used[i].has(name)) ||
+          !row.slice(2, 4).every(n => isNumber(n) && Number.isFinite(Number(text(n)))) || (at && base[at - 1].length !== 5)) return;
+      const point = pointOf(row);
+      if (points.has(point)) return;
+      points.add(point);
+      used.forEach((names, i) => names.add(row[i]));
+      if (!group) {
+        if (gaps.has(at)) return;
+        group = [];
+        gaps.set(at, group);
+      }
+      group.push(row);
+    }
+    if (at !== base.length) return;
+  }
+  const out = [];
+  for (let i = 0; i <= base.length; i++) {
+    if (gaps.has(i)) for (const row of gaps.get(i)) out.push(row);
+    if (i < base.length) out.push(base[i]);
+  }
+  return out;
+}
+
+// Force an exact round trip, including decimals in Python's compressed
+// JSON and the newline in the browser's search list. Do not repair input.
+function readNorth(data, packed) {
+  const limit = 4 << 20;
+  if (data.length > limit) return;
+  let bytes = data;
+  if (packed) {
+    const { engine, buffer } = inflateRawSync(data, { info: true, maxOutputLength: limit });
+    if (engine.bytesWritten !== data.length) return;
+    bytes = buffer;
+  }
+  const doc = parseExact(bytes.toString());
+  if (!Buffer.from(text(doc) + (packed ? '' : '\n')).equals(bytes)) return;
+  if (!Array.isArray(doc.places) || !doc.places.length || !doc.places.every(row =>
+    Array.isArray(row) && (row.length === 5 || (!packed && row.length === 6)))) return;
+  if (packed) {
+    if (doc.country !== 'KP' || !Array.isArray(doc.sites) || !Array.isArray(doc.pages) || !doc.pages.every(Array.isArray)) return;
+  } else if (!Array.isArray(doc.cities) || typeof doc.outline !== 'string') return;
+  return doc;
+}
+
+function mergeNorth(file, ...sides) {
+  const packed = file === NORTH, reject = path => ({ conflicts: [path] });
+  let docs;
+  try { docs = sides.map(data => readNorth(data, packed)); }
+  catch { return reject('(unreadable northern atlas)'); }
+  if (docs.some(doc => !doc)) return reject('(unknown northern atlas format)');
+  const [base, main, branch] = docs;
+  const fixed = doc => text(packed ? { ...doc, places: null, pages: null } : { ...doc, places: null });
+  const same = fixed(base);
+  if (fixed(main) !== same || fixed(branch) !== same) return reject('(other atlas fields)');
+  const places = addPlaces(...docs.map(doc => doc.places));
+  if (!places) return reject('/places');
+  if (!packed) return { conflicts: [], data: Buffer.from(text({ ...base, places }) + '\n') };
+
+  // Pages are a single directory of content hashes, tile keys and end
+  // offsets. Carry a directory through intact or leave it for a rebuild.
+  const [old, a, b] = docs.map(doc => text(doc.pages));
+  if (a !== old && b !== old && a !== b) return reject('/pages');
+  const pages = a === old ? branch.pages : main.pages;
+  return { conflicts: [], data: deflateRawSync(text({ ...base, places, pages }), { level: 9 }) };
+}
+
 // One shared file from the bytes of its three sides.
 export function mergeShared(file, ...sides) {
+  if (file === NORTH || file === PINS) return mergeNorth(file, ...sides);
   if (file === REGIONAL_NAMES) return mergeRegionalNames(...sides);
   if (file === TABLE) return mergeTable(...sides);
   if (TERRAIN.test(file)) return mergeTerrain(...sides);
@@ -313,7 +400,7 @@ export function mergeShared(file, ...sides) {
 
 // Lists that many PRs add to at once. Both the merge train and scripts/merge-main.mjs settle them with mergeShared.
 const LISTS = ['public/data/landmarks-meta.json', 'public/data/world-static.json', 'public/i18n/en.json', 'public/i18n/keep-ko.json', 'scripts/project-atlas/labels.json',
-  REGISTRY, 'public/data/landmark-tree-clear.json',
+  REGISTRY, NORTH, PINS, 'public/data/landmark-tree-clear.json',
   REGIONAL_NAMES, SKYLINE, 'public/chunks/manifest.json', 'public/data/arch-map/index.json', 'public/data/twin/validation.json', 'public/data/korea-atlas.json',
   'public/data/worker-tables.json', 'data/real-shops.json', 'audit/inventory.json'];
 export const isSharedList = file => LISTS.includes(file) || file === TABLE || file === PARK_TREES || TERRAIN.test(file) || /^scripts\/regional-landmarks\/reusable\/[\w-]+\.json$/.test(file);

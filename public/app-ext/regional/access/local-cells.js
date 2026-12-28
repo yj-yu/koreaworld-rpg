@@ -1,8 +1,5 @@
-// Order is part of the mask stored by scripts/regional-bus-guide/cells.mjs.
-export const REGIONS = [
-  'gangwon', 'gyeonggi-north', 'gyeonggi-south', 'chungcheong',
-  'gyeongbuk', 'gyeongnam', 'jeolla', 'jeju'
-];
+import { REGIONS } from './plan.js';
+export { REGIONS };
 const TILE = 8000;
 export const WALK = 1200;
 export const MAX_FILES = 4;

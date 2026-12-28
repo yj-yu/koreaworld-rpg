@@ -53,9 +53,9 @@ const back = t => momentOf(t.now - 24 * HOUR, { hour: 20, rain: t.rain });
 
 /** Whether a pitch is taken. draw: how soon it goes, late: when its guests come and leave, both from 0 to 1 and fixed for the pitch */
 export function taken(t, draw, late, months) {
-  const came = share(back(t), months);
   const gone = t.last || !t.off ? 9 + 2.4 * late : 24; // on the last day off the tents come down before noon
-  if (draw < came && t.hour < gone) return true;
+  // After checkout no pitch needs the previous day's holiday calendar.
+  if (t.hour < gone && draw < share(back(t), months)) return true;
   const arrival = t.eve ? 15 + 6.5 * late : 14 + 3 * late; // straight from work on a Friday
   return draw < share(t, months) && t.hour >= arrival;
 }

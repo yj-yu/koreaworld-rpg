@@ -1,3 +1,9 @@
+// Order is part of the mask stored by scripts/regional-bus-guide/cells.mjs.
+export const REGIONS = [
+  'gangwon', 'gyeonggi-north', 'gyeonggi-south', 'chungcheong',
+  'gyeongbuk', 'gyeongnam', 'jeolla', 'jeju'
+];
+
 // Session-only stops in the search manager's [name, detail, category, x, z]
 // format. Never put distances in detail: it is also saved to ordinary recents.
 export const MAX_STOPS = 5;

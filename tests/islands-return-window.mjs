@@ -166,6 +166,27 @@ for (const [id, p] of Object.entries(piers)) {
     }
   }
 }
+// Outside the terminal's 180 m boarding area, the road side must not
+// offer a return from a different island across the water.
+const offset = (id, x, z) => ({
+  lat: piers[id].lat - z / 110950,
+  lon: piers[id].lon + x / 88237.38,
+});
+for (const [id, x, z] of [
+  ['sammok', 0, 300], ['jangbong', 1560, 0], ['deok', 0, 520],
+  ['janggo', 1960, -160], ['ui', 1200, 920],
+]) {
+  const other = offset(id, x, z);
+  assert.equal(localPier(other), null, id);
+  assert.equal(rescue({}, other), null, id);
+}
+for (const [id, x, z] of [
+  ['jangbong', -6680, -3200], ['deok', -5160, -4960],
+  ['janggo', 480, -1720], ['ui', -3400, 3040],
+]) {
+  assert.equal(localPier(offset(id, x, z)).id, id);
+}
+
 assert.equal(localPier(null), null);
 assert.equal(localPier({ lat: NaN, lon: 126 }), null);
 console.log('Island return windows passed', pairs, 'reachable pairs');

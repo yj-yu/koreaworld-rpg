@@ -227,9 +227,9 @@ export const FIGURE_NAMES = Object.keys(FIGURES);
 /** A part of a figure is told by its name in a table above, or by the function that makes it */
 const partOf = (table, v) => (typeof v === 'function' ? v : table[v]);
 
-/** Corners of a figure: [{ p, n, part, colour }]. bare: a thing without a person */
-export function shapeOf(name, near) {
-  const f = FIGURES[name];
+/** Corners of a figure: [{ p, n, part, colour }]. Accept a registered name or a workshop description. bare: a thing without a person */
+export function shapeOf(figure, near) {
+  const f = typeof figure === 'string' ? FIGURES[figure] : figure;
   const m = model();
   if (!f.bare) {
     trunk(m, near, f);

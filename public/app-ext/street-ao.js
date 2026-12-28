@@ -704,6 +704,13 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
         if (hdrSamples && !prepareHDR()) cinematic = false;
       }
       const resized = restored || scene.width !== width || scene.height !== height || cinematic !== !!glow;
+      // Both resize and context recovery can replace the attachments
+      // behind the same target. A single-sample draw must not read itself.
+      const previous = city?.scene.userData.mirror;
+      if (resized && previous) {
+        previous.ready = false;
+        previous.target = previous.texture = previous.depth = null;
+      }
       setCinematic(cinematic);
       scene.setSize(width, height);
       fitDepth(width, height);
@@ -774,7 +781,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
           // The river reflects this frame in the next one. A single-sample
           // target would be read while it is drawn, so only resolved ones count.
           const mirror = city.scene.userData.mirror ||= { vp:new T.Matrix4() };
-          mirror.target = mirror.texture = null;
+          mirror.target = mirror.texture = mirror.depth = null;
           mirror.ready = !indoor && scene.samples > 0;
           if (mirror.ready) Object.assign(mirror,{ target:scene, texture:scene.texture, depth:scene.depthTexture, linear:hdr, camera });
           mirror.vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);

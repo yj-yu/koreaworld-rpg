@@ -465,6 +465,28 @@ for (const [from, to, via, departure] of [
   assert.equal(book().current().parcel, null);
 }
 
+// Board each new western crossing from the island and the road side.
+// No physical gate has to be loaded for the phone itinerary to work.
+for (const [a, b] of [
+  ['incheon', 'deok'], ['daebu', 'deok'], ['sammok', 'jangbong'],
+  ['gudo', 'gopa'], ['sinjin', 'gaui'], ['daecheon', 'janggo'],
+  ['hyang', 'songi'], ['hyang', 'nak'], ['docho', 'ui'],
+]) {
+  for (const [from, to] of [[a, b], [b, a]]) {
+    actor = 'west-' + from + '-' + to;
+    pos = piers[from];
+    time = 390;
+    show({ from, to });
+    assert.equal(destination(), piers[to].name);
+    await button('승선 후 빠른 이동 → ' + piers[to].name)();
+    assert.deepEqual(book().current().trip, { from, to });
+    show();
+    button('하선하고 방문 기록')();
+    assert.ok(book().current().visits[to]);
+    assert.equal(book().current().trip, null);
+  }
+}
+
 // Resuming a shipment on the first leg must not truncate the rest of
 // an already saved trip to Seongsan.
 actor = 'onward';

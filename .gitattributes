@@ -31,6 +31,7 @@ audit/conflicts.json merge=ours
 # Regional pages are content addressed and can fill the 32 KiB read limit.
 /public/korea/regional-pages/*.json text eol=lf
 /public/app-ext/regional-index.json text eol=lf
+/public/app-ext/regional/nearby-index.json text eol=lf
 
 # KOSIS calibration hashes the input bytes and checks the generated file verbatim.
 /research/seoulsim/data/economy-kr.json text eol=lf

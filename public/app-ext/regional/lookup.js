@@ -57,6 +57,10 @@ async function read(url, signal, limit) {
   return decode(await readBytes(url, signal, limit));
 }
 
+export function loadNearbyIndex(signal) {
+  return read(new URL('./nearby-index.json', import.meta.url), signal, 1536);
+}
+
 export async function loadIndex(signal, initials = false) {
   const index = initials ? await read(initialUrl, signal, PAGE_BYTES) : await read(catalogUrl, signal, 65536);
   if (index.version !== 1) {
@@ -66,12 +70,17 @@ export async function loadIndex(signal, initials = false) {
   return index;
 }
 
-export async function loadPage(hash, signal, assetUrl, previous, current) {
+export async function loadPage(hash, signal, assetUrl, previous, current, budget) {
   if (!/^[a-f0-9]{20}$/.test(hash)) throw Error('Invalid regional page key');
   const url = pageUrl(hash, assetUrl);
   const key = current && hash + ':' + String(url);
   const saved = previous?.get(key);
-  const bytes = saved ?? await readBytes(url, signal, PAGE_BYTES);
+  const limit = budget ? Math.min(PAGE_BYTES, budget.remaining) : PAGE_BYTES;
+  const bytes = saved ?? await readBytes(url, signal, limit);
+  if (budget) {
+    if (bytes.byteLength > limit) throw Error('Regional byte budget exceeded');
+    budget.remaining -= bytes.byteLength;
+  }
   const rows = decode(bytes);
   if (!Array.isArray(rows) || rows.length > MAX_ROWS) throw Error('Invalid regional page');
   // A single response chunk may be a view into a much larger buffer.
@@ -129,7 +138,7 @@ function accept(best, row, score, size) {
 // Service searches can cover several wards or an entire province.
 export const inArea = (area, id) => area instanceof Set ? area.has(id) : id === area;
 
-export async function lookup(index, { kind, query, pos, romanize, signal, area, assetUrl, initials, nameWindow, spatialWindow }, get = loadPage) {
+export async function lookup(index, { kind, query, pos, romanize, signal, area, assetUrl, initials, nameWindow, spatialWindow, facility }, get = loadPage) {
   const prefix = initials || compact(query);
   const latin = !/[가-힣]/.test(prefix);
   const table = kind ? index.nearby[kind] : initials ? index.initials : latin ? index.en : index.ko;
@@ -191,7 +200,9 @@ export async function lookup(index, { kind, query, pos, romanize, signal, area, 
       }
       // Name pages remain sorted nationwide. End the prefix run before
       // applying the district filter, even if the next district is far away.
+      if (facility && penalty) break;
       if (area && !inArea(area, row[4])) continue;
+      if (facility && (row[3] !== facility.kind || !compact(row[0]).endsWith(facility.suffix))) continue;
       // Either axis alone can rule a point out. Keep hypot for contenders:
       // bookmarks and stable tie order use the original unrounded score.
       const dx = row[1] - pos.x, dz = row[2] - pos.z;

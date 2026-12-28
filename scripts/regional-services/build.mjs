@@ -31,6 +31,7 @@ import { attachIslandStarts } from './island-starts.mjs';
 import { venueLeaves } from './venue-partition.mjs';
 import { localLeaves } from './local-partition.mjs';
 import { initialKey, MAX_ROWS } from '../../public/app-ext/regional/indexing.js';
+import { nearbyDirectory } from './nearby-directory.mjs';
 import { nameLeaves, spatialLeaves, sortedLeaves } from './partition.mjs';
 
 const check = process.argv.includes('--check');
@@ -137,6 +138,9 @@ const districts = directoryRows.map(([province]) => [province]);
 const alternate = encode({ version: 1, initials, sources, areas: areas.names, districts });
 if (Buffer.byteLength(alternate) > 32768) throw Error('Initial index exceeds 32 KiB');
 save(new URL('app-ext/regional-initials.json', root), alternate);
+const facilities = nearbyDirectory(nearby, sources, hash =>
+  readFileSync(new URL(hash + '.json', pages), 'utf8').replaceAll('\r\n', '\n'));
+save(new URL('app-ext/regional/nearby-index.json', root), facilities);
 save(manifest, catalog);
 if (check && stale.size) throw Error('Unreferenced regional pages');
 for (const file of stale) unlinkSync(new URL(file, pages));

@@ -19556,40 +19556,28 @@
     {
       "path": "models/heroes/culture-gangneung-arts.glb",
       "watermarkId": "models/heroes/culture-gangneung-arts.glb",
-      "sha256": "2242cb7e01dc3929c0c2522d472df859836fb365914894c501a25f9ee2bcc13f",
-      "bytes": 345812,
+      "sha256": "e13b11503e53dc300a05ddb4d2a51958d14fdd76839b4279a7c9583b1b78fa92",
+      "bytes": 653568,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1281,
-      "matchedBits": 1274,
-      "matchRate": 0.994536,
-      "zScore": 35.3999,
-      "tris": 9012,
+      "geomBits": 1971,
+      "matchedBits": 1873,
+      "matchRate": 0.950279,
+      "zScore": 39.9811,
+      "tris": 14123,
       "quantTransforms": [
         {
           "s": [
-            0.001279742832633797,
-            0.001279742832633797,
-            0.001279742832633797
+            0.00390625,
+            0.00390625,
+            0.00390625
           ],
           "t": [
-            -13.333333015441895,
-            10,
-            12.349999904632568
-          ]
-        },
-        {
-          "s": [
-            0.0014893032682496068,
-            0.0014893032682496068,
-            0.0014893032682496068
-          ],
-          "t": [
-            -19.199999809265137,
-            12.700000762939453,
-            -1.0249996185302734
+            0,
+            0,
+            0
           ]
         }
       ]
@@ -21214,23 +21202,23 @@
     {
       "path": "models/heroes/daejeon-old-chungnam-office.glb",
       "watermarkId": "models/heroes/daejeon-old-chungnam-office.glb",
-      "sha256": "1e74c4c54ed24b1faed4ffc8a4105a49affabd512325dec27590aa5402606884",
-      "bytes": 342488,
+      "sha256": "f4589733efaaf7fd425e01128aa061ff668bd983a27d329c87425a441521761a",
+      "bytes": 584796,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1057,
-      "matchedBits": 975,
-      "matchRate": 0.922422,
-      "zScore": 27.4672,
-      "tris": 7414,
+      "geomBits": 1878,
+      "matchedBits": 1752,
+      "matchRate": 0.932907,
+      "zScore": 37.5209,
+      "tris": 12980,
       "quantTransforms": [
         {
           "s": [
-            0.002,
-            0.002,
-            0.002
+            0.001953125,
+            0.001953125,
+            0.001953125
           ],
           "t": [
             0,
@@ -45649,23 +45637,23 @@
     {
       "path": "models/heroes/lib-cheongju-municipal.glb",
       "watermarkId": "models/heroes/lib-cheongju-municipal.glb",
-      "sha256": "b22b33d88711e1fedae7e40f445949223d0c899b6758efeafe017cc30c25581d",
-      "bytes": 155132,
+      "sha256": "5509fd57a937d905dfa2d38f3bd9ff08a7320eae3f5273a1cb8776d24eaf65bf",
+      "bytes": 393304,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 436,
-      "matchedBits": 414,
-      "matchRate": 0.949541,
-      "zScore": 18.7734,
-      "tris": 3309,
+      "geomBits": 1145,
+      "matchedBits": 1066,
+      "matchRate": 0.931004,
+      "zScore": 29.1685,
+      "tris": 8529,
       "quantTransforms": [
         {
           "s": [
-            0.002,
-            0.002,
-            0.002
+            0.001953125,
+            0.001953125,
+            0.001953125
           ],
           "t": [
             0,
@@ -71582,17 +71570,17 @@
     {
       "path": "models/heroes/ulsan-onggi-museum.glb",
       "watermarkId": "models/heroes/ulsan-onggi-museum.glb",
-      "sha256": "25c49eea73600380eab9199502722e763b2fe17e70f446baf830d9936453b71e",
-      "bytes": 109196,
+      "sha256": "41cfc55877389d3ee0be19208f1fa26c65e8df3a0062ea06a444a76228bf85ab",
+      "bytes": 275608,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 484,
-      "matchedBits": 465,
-      "matchRate": 0.960744,
-      "zScore": 20.2727,
-      "tris": 3820,
+      "geomBits": 930,
+      "matchedBits": 863,
+      "matchRate": 0.927957,
+      "zScore": 26.1019,
+      "tris": 6898,
       "quantTransforms": [
         {
           "s": [

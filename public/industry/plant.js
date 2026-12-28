@@ -1,5 +1,5 @@
 // One industrial complex while the player is near: its pieces from public/data/industry/<id>.json, their ground, what is solid, and which of them are shown how finely.
-import { KINDS, OPEN, LIGHT } from './shapes.js';
+import { KINDS, OPEN, LIGHT, AFLOAT } from './shapes.js';
 import { MOVERS } from './motion.js';
 import { hash } from '../nature/kit.js';
 const { hypot, sin, cos, max, min, abs, round, floor } = Math;
@@ -16,7 +16,7 @@ export const read = rows =>
   });
 /** Foot of a piece: the drawn water for ships afloat, the highest ground under a dock and the hull in it, else the lowest under the piece */
 export function footOf(p, H) {
-  if (p.kind === 'ship' && p.a[4] === 4) {
+  if (AFLOAT.has(p.kind) || (p.kind === 'ship' && p.a[4] === 4)) {
     const h = H(p.x, p.z);
     return Number.isFinite(h) ? h : 0;
   }

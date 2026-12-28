@@ -7,6 +7,7 @@ import { tagStopAreas } from './bus/stop-areas.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { NO_BOARDING, PASS, placeStop } from './lib/bus-place.mjs';
+import { holidayServices } from '../tools/regional-transit/holiday-services.mjs';
 import { xz } from './lib/korea-cells.mjs';
 import { clean, minutes } from './bus/lib.mjs';
 import { EST, KINDS, TILE } from '../public/traffic-ext/bus-net.js';
@@ -21,6 +22,9 @@ export function bakeRegion(region) {
   const tile = (gx, gz) => { const k = gx + '_' + gz; if (!T.has(k)) T.set(k, { s: [], r: [], at: new Map() }); return T.get(k); };
   for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort()) {
     const j = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), slug = f.slice(0, -5);
+    // Reuse the phone's unique route match. Explicit municipal exceptions
+    // take priority and unknown service days retain the ordinary fallback.
+    const holidays = holidayServices(region, slug, j);
     const S = j.stops.map(([, name, la, lo]) => { const [x, z] = xz(lo, la), p = placeStop(x, z), q = typeof p === 'string' ? { x, z, tx: 0, tz: 0 } : p; return { ...q, name: clean(name) }; });
     for (const r of j.routes) {
       const L = r.stops.map(i => S[i]), parts = new Map(), kept = L.filter(s => !PASS.test(s.name)); let d = 0, last = null, n = 0, turn = 0;
@@ -43,8 +47,11 @@ export function bakeRegion(region) {
         parts.get(t).at(-1).push(t.at.get(k)); last = t; n++;
       });
       const end = (name, s) => PASS.test(name) || name === '기점' ? s.name : clean(name), from = end(r.from, r.from === '기점' ? kept[1] : kept[0]), to = end(r.to, kept.at(-1));
-      const est = (r.est || []).reduce((a, k) => a | EST[k], 0);
-      for (const [t, p] of parts) t.r.push([slug + ':' + r.id, clean(r.no), KINDS.indexOf(r.kind), from, to, turn, est, day(r.wd), day(r.sat), day(r.sun), p]);
+      const holiday = holidays.get(r.id);
+      // The national archive summarizes both termini. As on the phone,
+      // flag the time window as estimated even when the count is known.
+      const est = (r.est || []).reduce((a, k) => a | EST[k], holiday ? EST.hours : 0);
+      for (const [t, p] of parts) t.r.push([slug + ':' + r.id, clean(r.no), KINDS.indexOf(r.kind), from, to, turn, est, day(r.wd), day(r.sat), day(r.sun ?? holiday), p]);
     }
   }
   return new Map([...[...T].map(([k, t]) => [`t_${k}.json`, JSON.stringify(tagStopAreas(region, { s: t.s, r: t.r }))]), ['index.json', JSON.stringify([...T.keys()].sort())]]);

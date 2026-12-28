@@ -2,6 +2,11 @@
 import { sites } from '../public/retreats/theme.js';
 import assert from 'node:assert/strict';
 import { bathOpen, boothOpen, doing, feeToday, momentOf, share, shut, taken } from '../public/retreats/calendar.js';
+import { countryEnv } from '../public/countryside/index.js';
+import { setGameDay } from '../public/lib/game-day.js';
+import { around } from '../public/retreats/theme.js';
+import { boardReading } from '../public/retreats/live/index.js';
+import { readFileSync } from 'node:fs';
 import { callers } from '../public/retreats/live/voices.js';
 import { excess, inMain, saturation, steam } from '../public/retreats/vapour.js';
 
@@ -22,6 +27,46 @@ assert.equal(feeToday({}, at('2026-10-14T11:00')), null, 'an unknown price stays
 assert.equal(boothOpen(national, at('2026-10-14T08:59')), false);
 assert.equal(boothOpen(national, at('2026-10-14T17:59')), true);
 assert.equal(boothOpen(national, at('2026-10-13T12:00')), false, 'nobody in the booth on the day off');
+
+// A saved day can move forward while the real date remains Tuesday.
+const translation = JSON.parse(readFileSync(new URL('../public/i18n/en.json', import.meta.url)));
+const english = (key, values) => {
+  assert.ok(translation[key], key);
+  return translation[key].replace(/\{(\w+)\}/g, (_, field) => values[field]);
+};
+const forest = { ...national, kind: 'forest', name: '유명산', opened: 1989 };
+const env = countryEnv({}, () => assert.fail('unexpected data request'), Promise.resolve(null));
+const originalNow = Date.now;
+const originalGame = globalThis.__game;
+try {
+  Date.now = () => Date.parse('2026-10-13T23:30:00+09:00');
+  const game = globalThis.__game = { clockH: () => 12 };
+  const current = () => around(env).moment;
+  const read = () => boardReading(forest, current(), english);
+  assert.match(read(), /closed today/);
+  setGameDay('2026-10-14', true);
+  assert.equal(current().hour, 12);
+  assert.match(read(), /Opened in 1989.*1,000 won/);
+  setGameDay('2026-12-02', true);
+  assert.match(read(), /Admission is free/);
+  assert.doesNotMatch(boardReading({ kind: 'forest', name: 'A' }, current(), english), /free|won/i);
+  setGameDay('2027-05-04', true);
+  assert.match(read(), /1,000 won/, 'a holiday on Wednesday overrides Tuesday closure');
+  game.online = { hour: 12 };
+  assert.match(read(), /closed today/, 'online uses the real Korean date');
+  const spring = { kind: 'spring', name: '동래온천', degrees: 70.3, ph: 7.76, hours: [10, 17], closed: 'mon tue' };
+  assert.doesNotMatch(boardReading(spring, current(), english), /foot bath/);
+  spring.foot = 'bath';
+  assert.match(boardReading(spring, current(), english), /foot bath is closed/);
+  delete game.online;
+  setGameDay('2027-05-06', true);
+  assert.match(boardReading(spring, current(), english), /7\.76\. The foot bath is open/);
+} finally {
+  setGameDay(null, true);
+  Date.now = originalNow;
+  if (originalGame === undefined) delete globalThis.__game;
+  else globalThis.__game = originalGame;
+}
 
 // 500 pitches over a week of October: Friday evening fills them, Sunday noon empties them
 const N = 500;

@@ -159,3 +159,13 @@ node tests/bus-daily-services.mjs
 ```
 
 The 2026-07-16 timetable file was updated on the portal on 2026-07-22. Use the commands above to refresh origin clocks after municipal imports. The optional eleventh TSV column holds the daily origin window and count. Explicit day overrides take precedence. The 541 matched lines still have estimated stop order and 97 use interpolated intermediate runs. No reverse trip or new connection is inferred.
+
+### 고흥군과 영암군의 휴일 운행
+
+고흥군 38개, 영암군 3개 노선의 공휴일 운행은 휴대폰과 교통 타일을 만들 때 같은 `tools/regional-transit/holiday-services.mjs`에서 가져옵니다. 교통안전공단 시간표 15150451의 평일과 토요일이 같고 공휴일 운행이 다르며 시군, 노선 ID, 번호와 양 끝 정류장 ID가 일치하는 경우만 씁니다. 시군 자료의 토요일 또는 일요일 시각이 있거나 파생 노선과 구분되지 않는 경우에는 덮어쓰지 않습니다.
+
+실제 시간표 설정에서 41개 노선의 평일과 토요일 합계는 하루 183회, 일요일과 공휴일은 111회입니다. 등록한 첫차와 막차는 양방향을 합친 자료일 수 있어 시각을 추정으로 표시합니다. 정류장 차례도 추정입니다. 기본 배차 설정은 바뀌지 않습니다.
+
+`node scripts/bake-bus.mjs jeolla`와 `node scripts/journey/connection-bake.mjs`를 실행한 뒤 `node tests/regional-holiday-services.mjs`로 휴대폰과 실제 버스의 출발 시각을 대조합니다.
+
+Goheung and Yeongam use the same holiday lookup for the phone and bus tiles. The simulation uses the holiday counts in real timetable mode. Time windows and stop order remain estimates.

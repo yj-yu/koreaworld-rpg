@@ -60,7 +60,7 @@ export function around(env) {
 const USUAL = [-2, 0, 6, 12, 18, 22, 25, 26, 21, 14, 7, 0]; // degrees by month in the middle of the country, where the weather of the game is not there
 
 export async function load(env) {
-  return { places: createPlaces(await env.json('country/retreats.json')), live: null, pending: null };
+  return { places: createPlaces(await env.json('country/retreats.json')), live: null, pending: null, active: new Set() };
 }
 
 /** The live part is fetched the first time a retreat is near, and told where the player is twice a second */
@@ -80,6 +80,13 @@ function wake(data, near, x, z, env, snapshot) {
 
 export function sites(data, x, z, r, env) {
   const near = globalThis.__koopRetreats === false ? [] : data.places.near(x, z, r); // the switch is for scripts/perf-ab.mjs
+  // The nature pool may reuse a finished mesh or an unfinished job for
+  // R + 160 metres. Its original ground transform must survive this band.
+  for (const place of data.active ?? []) {
+    if (Math.hypot(place.x - x, place.z - z) <= R + 160 + place.wide + 1) continue;
+    place.pieces = null;
+    data.active.delete(place);
+  }
   if (!near.length) {
     if (globalThis.__game?.scene) wake(data, near, x, z, env);
     return near;
@@ -88,6 +95,7 @@ export function sites(data, x, z, r, env) {
   const { moment, air } = snapshot;
   const out = [];
   for (const place of near) {
+    data.active?.add(place);
     for (const p of place.pieces) {
       if (!BUILD[p.role] || Math.hypot(p.x - x, p.z - z) > r + p.r) continue;
       const state = stateOf(p, moment, air);
@@ -112,5 +120,7 @@ export function* build(site, env, out) {
 export function away(data) {
   data.pending = null;
   data.live?.close();
+  for (const place of data.active ?? []) place.pieces = null;
+  data.active?.clear();
   return [];
 }

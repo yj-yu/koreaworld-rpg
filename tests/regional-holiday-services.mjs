@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { dayOf, EST, joinTiles } from '../public/traffic-ext/bus-net.js';
+import { trips } from '../public/traffic-ext/bus-service.js';
 import { holidayServices } from '../tools/regional-transit/holiday-services.mjs';
 import { calendar, withCalendar } from '../public/phone/transit/calendar.js';
 import { createPlanner } from '../public/app-ext/regional-transit/planner.js';
@@ -18,6 +20,13 @@ const day = value => {
   return [first, last, Number(count)];
 };
 const minute = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+// Any fragment can be loaded first as the player moves. Verify each copy
+// before joining, then replay the actual service cache across day changes.
+const tiles = JSON.parse(read('public/bus/jeolla/index.json')).map(key =>
+  JSON.parse(read('public/bus/jeolla/t_' + key + '.json')));
+const fragments = Map.groupBy(tiles.flatMap(tile => tile.r), row => row[0]);
+const routes = joinTiles(tiles);
+
 const dates = ['2026-05-11', '2026-05-16', '2026-05-17', '2026-05-05'].map(date => calendar(date));
 assert.deepEqual(dates.map(d => d.today), [1, 6, 0, 0]);
 
@@ -54,7 +63,21 @@ for (const [slug, county, variants, original, holiday] of [
     assert.deepEqual(service.est, ['stops', 'hours']);
     weekdays += day(wd)[2];
     sundays += day(sun)[2];
-    for (const { area, planner, sunday } of days) {
+    const id = slug + ':' + row.id;
+    const route = routes.get(id);
+    assert.ok(route, id);
+    const [start, end, count] = day(sun);
+    for (const fragment of fragments.get(id)) {
+      assert.deepEqual(fragment[9], [minute(start), minute(end), count], id);
+      assert.equal(fragment[6], EST.stops | EST.hours, id);
+      assert.equal(fragment[8], 0, id);
+    }
+    for (const [i, { area, planner, sunday }] of days.entries()) {
+      const { yesterday, today, tomorrow } = dates[i];
+      const timeline = trips(route, [yesterday, today, tomorrow]);
+      const game = timeline.filter(t => t >= 0 && t < 1440).map(Math.round);
+      assert.deepEqual(game, area.routes[index].departures, line.id);
+      assert.equal(dayOf(route, today)[2], game.length, id);
       const [first, last, runs] = day(sunday ? sun : wd);
       const times = area.routes[index].departures;
       assert.equal(times.length, runs, line.id);

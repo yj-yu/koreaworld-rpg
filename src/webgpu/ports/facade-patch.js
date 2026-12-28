@@ -195,6 +195,7 @@ export function portPatched(node, shader, material, each = false) {
       if (n === 'skinWeight' && object.isSkinnedMesh) return { t: 'vec4', n: attribute('skinWeight', 'vec4') };
       if (n === 'skinMatrix') return skin ||= { t: 'mat4', n: skinMatrix(object).toVar() };
       if (n === 'gl_DrawID') return { t: 'int', lit: 0 };
+      if (n === 'gl_VertexID') return { t: 'int', n: TSL.int(TSL.vertexIndex) }; // in an indexed shape the number in the index, as in GLSL
       if (n === 'vViewPosition' || n === 'vNormal' || n === 'vFogDepth') return { t: n === 'vFogDepth' ? 'float' : 'vec3', drop: true, n: vec3(0) };
       if (n === 'gl_Position') return { t: 'vec4', n: clip };
       if (n === 'mvPosition') return { t: 'vec4', n: modelViewMatrix.mul(vec4(positionLocal, 1)) };
