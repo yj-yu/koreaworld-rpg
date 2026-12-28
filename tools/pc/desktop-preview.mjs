@@ -1,5 +1,5 @@
 // Use the ordinary web build as the only source of the playable world.
-// node tools/pc/desktop-preview.mjs <published app-files.txt> <new directory>
+// node tools/pc/desktop-preview.mjs <published app-files.txt> <new directory> [other catalogs...]
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join, relative, isAbsolute, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -11,17 +11,26 @@ const text = file => readFileSync(file,'utf8');
 const city = list => new Map([...list.files.values()]
   .filter(f => ['base','seoul'].includes(list.packs[f.pack].id)).map(f => [f.hash,f]));
 
-export function buildPreview(reference, out, { dist=join(root,'dist'), revision } = {}) {
+export function buildPreview(reference, out, { dist=join(root,'dist'), revision, others=[] } = {}) {
   const web = cache.parse(text(reference)), catalog = text(join(dist,'app-files.txt'));
   const next = cache.parse(catalog), installed = city(web), wanted = city(next);
+  // Two players may have downloaded Seoul on different days. Depend only
+  // on content available in the selected packs on *every* supported day.
+  const builds = new Set([web.build]);
+  for (const file of others) {
+    const older = cache.parse(text(file)), available = city(older);
+    builds.add(older.build);
+    for (const hash of installed.keys()) if (!available.has(hash)) installed.delete(hash);
+  }
+  const from = [...builds].join(', ');
   const version = JSON.parse(text(join(root,'apps/desktop/package.json'))).version;
   // These substitutions appear in the two launch scripts.
-  if (![next.build,web.build].every(b => /^[\w-]{1,32}$/.test(b)) || !/^\d+\.\d+\.\d+$/.test(version))
+  if (![next.build,...builds].every(b => /^[\w-]{1,32}$/.test(b)) || !/^\d+\.\d+\.\d+$/.test(version))
     throw Error('Invalid preview version');
   const source = revision ?? execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
   if (!/^[a-f0-9]{40}$/.test(source)) throw Error('Invalid revision');
   const template = name => text(join(root,'tools/pc/preview',name))
-    .replaceAll('@BUILD@',next.build).replaceAll('@BASE@',web.build)
+    .replaceAll('@BUILD@',next.build).replaceAll('@BASE@',from)
     .replaceAll('@VERSION@',version).replaceAll('@SOURCE@',source);
   let changed = 0, bytes = 0;
   mkdirSync(dirname(resolve(out)),{recursive:true});
@@ -49,7 +58,7 @@ export function buildPreview(reference, out, { dist=join(root,'dist'), revision 
       mkdirSync(dirname(join(out,name)),{recursive:true});
       copyFileSync(join(root,name),join(out,name));
     }
-    return { from:web.build, to:next.build, reused:wanted.size-changed, changed, bytes };
+    return { from, to:next.build, reused:wanted.size-changed, changed, bytes };
   } catch (error) {
     rmSync(out,{recursive:true,force:true});
     throw error;
@@ -57,7 +66,7 @@ export function buildPreview(reference, out, { dist=join(root,'dist'), revision 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [reference,out] = process.argv.slice(2);
-  if (!reference || !out) throw Error('node tools/pc/desktop-preview.mjs <published app-files.txt> <new directory>');
-  console.log(buildPreview(reference,out));
+  const [reference,out,...others] = process.argv.slice(2);
+  if (!reference || !out) throw Error('node tools/pc/desktop-preview.mjs <published app-files.txt> <new directory> [other catalogs...]');
+  console.log(buildPreview(reference,out,{others}));
 }

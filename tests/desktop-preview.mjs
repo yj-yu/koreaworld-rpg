@@ -35,6 +35,17 @@ try {
   assert.deepEqual(make(),{ from:'official',to:'trial1',reused:1,changed:1,bytes:html.length });
   assert.deepEqual(fs.readdirSync(join(out,'patch')),[cache.digest(html)]);
   assert.throws(make,/EEXIST/);
+  // The earlier release stored the same content only in an optional
+  // region. Pack it once, even though two paths in Seoul refer to it.
+  const early=join(dir,'earlier.txt'), both=join(dir,'two releases');
+  fs.writeFileSync(early,list('earlier','first')
+    .replace(file('world.json',body),file('world.json',body,2))
+    .replace(file('twice.json',body,1),file('twice.json',body,2)));
+  fs.writeFileSync(join(dist,'twice.json'),body);
+  assert.deepEqual(buildPreview(old,both,{dist,revision:'b'.repeat(40),others:[early,old]}),
+    {from:'official, earlier',to:'trial1',reused:0,changed:2,bytes:html.length+body.length});
+  assert.match(fs.readFileSync(join(both,'README.txt'),'utf8'),/official, earlier/);
+  assert.deepEqual(fs.readdirSync(join(both,'patch')).sort(),[key,cache.digest(html)].sort());
   for (const name of ['Start.cmd','Start.command']) {
     const script=fs.readFileSync(join(out,name),'utf8');
     assert.match(script,/--user-data-dir=.*KO-OP Preview[\\/]trial1/);
