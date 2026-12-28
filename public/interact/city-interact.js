@@ -360,7 +360,11 @@ export async function createCityInteract(g) {
         // Ground signs can sit directly below a roof stop. Meal searches use the walker's location.
         const dy = s[2] - st.pos.y;
         if (d > R || dy > 7 || (stroll ? s[7] !== 1 : dy < -7)) continue;
-        let [kind, re, icon, verb] = shopRe.find(([, re]) => !re || re.test(s[3]));
+        // Keep first-match priority without unpacking every candidate
+        // on each nearby sign scan. The last menu is the catch-all.
+        let choice = 0;
+        while (shopRe[choice][1] && !shopRe[choice][1].test(s[3])) choice++;
+        let [kind, re, icon, verb] = shopRe[choice];
         if (s[4] === 0 && J.notFood?.includes(kind)) [kind, re, icon, verb] = shopRe.at(-1); // 음식점 간판(cat 0)인데 이름만 갤러리 같은 곳은 식당
         if (!re) { const bc = catRe.find(([w, c]) => c === s[4] && w.test(s[3])); if (bc) [kind, re, icon, verb] = shopRe.find(r => r[0] === bc[2]); } // 생활 서비스 'OO스튜디오'는 사진관, 교육 분류의 이름 모를 간판은 대개 학원
         if (drive && !J.drive.includes(kind)) continue;

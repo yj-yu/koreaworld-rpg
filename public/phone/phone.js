@@ -1654,7 +1654,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     sec();
   }, 100);
   function sec() {
-    regional?.tick();
+    // A tracked walk continues after the phone closes. The independent
+    // regional transit controller has no sample clock.
+    journeyApp?.tick();
     tm.textContent = kst(); if (open) placeLine();
     const clock = open && !cur && view.querySelector('.ph-local strong');
     if (clock) clock.textContent = tm.textContent;

@@ -157,6 +157,27 @@ async function verify(browser, english) {
   const last = await heap();
   console.log(english ? 'EN' : 'KO', 'phone heap deltas (bytes), first visit:', first - before,
     'three more visits:', last - first);
+  // Start a real survey and walk while the handset is closed. Only the
+  // ordinary one-second phone clock should feed this tracker's samples.
+  await page.evaluate(() => phone.toggle(true));
+  await visit('trails');
+  const trails = page.locator('[data-travel="trails"]');
+  await trails.locator('input[type="search"]').fill(english ? 'Olle Trail 6' : '올레길6');
+  await trails.locator('button').filter({ hasText:english ? 'Olle Trail 6 1-1' : '올레길6 1-1' }).first().click();
+  await byLabel('출발점으로 이동').click();
+  await page.waitForFunction(() => !phone.open);
+  await page.evaluate(async () => {
+    const { activeTrip } = await import('/journey/trails/active.js');
+    window.walk = activeTrip({ game: __game });
+  });
+  await page.waitForFunction(() => !!walk.state.last, null, { timeout: 4000 });
+  await page.evaluate(() => {
+    const p = walk.line.point(4), m = __game.manifest.origin;
+    __game.st.pos.x = (p.lon - m.lon) * m.kx;
+    __game.st.pos.z = (m.lat - p.lat) * m.kz;
+  });
+  await page.waitForFunction(() => walk.state.at >= 3, null, { timeout: 4000 });
+  assert.equal(await page.evaluate(() => phone.open), false);
   assert.deepEqual(errors, []);
   await page.close();
 }

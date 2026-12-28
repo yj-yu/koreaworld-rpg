@@ -125,7 +125,13 @@ export function createBusService({ origin, get }) {
   }
 
   // ---- 길 위에 놓기 ----
+  // Detours can outlive a plan because fleet agents are pooled. A revision
+  // identifies the plan without keeping every other route and stop alive.
+  // The same downloaded tiles can be replanned after a road rebuild.
+  let revision = 0, seen = null;
   function clear() {
+    revision++;
+    seen = null;
     for (const p of passes) for (const e of p.seq) if (e.nbs) { e.nbs = null; e.rt = -1; }
     passes = []; cand = [];
     // These caches otherwise keep the retired route array until a rider
@@ -459,7 +465,6 @@ export function createBusService({ origin, get }) {
     }
     return null;
   }
-  let seen = {};
   return {
     tick, plan, planSteps, due, start, headway,
     clear() { cityReset(); clear(); },
@@ -480,7 +485,7 @@ export function createBusService({ origin, get }) {
     ahead(a) {
       const q = runs.get(a); if (!q || a.spawnN !== q.n) return null;
       // 화면 여러 곳이 한 프레임에 스무 번쯤 묻는다: 버스가 그대로면 앞의 답을 다시 준다
-      if (seen.a === a && seen.e === a.edge && seen.s === a.motion[0] && seen.p === passes && seen.d === q.d) return seen.out;
+      if (seen?.a === a && seen.n === q.n && seen.e === a.edge && seen.s === a.motion[0] && seen.d === q.d) return seen.out;
       const p = passes[a.krt], k = p ? p.seq.indexOf(a.edge, max(0, a.kri ?? 0)) : -1, S = (p?.r || q.r)?.stops || [], out = [];
       const add = (s, d) => { if (!s.via && d > 2 && out.at(-1)?.name !== s.name) out.push({ name: s.name, d: round(d) }); };
       let from = null; // [노선 거리, 거기까지 남은 길]
@@ -489,7 +494,7 @@ export function createBusService({ origin, get }) {
       else from = [q.d, 0, S.findLast(s => s.d <= q.d + 1)?.i ?? -1];
       for (const s of S) if (s.i > from[2]) add(s, from[1] + s.d - from[0]);
       if (q.r?.calls) for (const t of line(a) || []) if (t.km * 1000 > (out.at(-1)?.d || 0) + 500 && !out.some(o => o.name === t.name)) out.push({ name: t.name, d: t.km * 1000 }); // 타일이 아직 안 온 먼 곳
-      seen = { a, e: a.edge, s: a.motion[0], p: passes, d: q.d, out };
+      seen = { a, n: q.n, e: a.edge, s: a.motion[0], d: q.d, out };
       return out;
     },
     /** 회전 차로에 못 들어갔어도 노선대로 도나: 차로를 옮길 틈이 없는 짧은 길이거나, 이미 한 번 돌아온 버스(예전에는 같은 자리를 끝없이 돌았다) */
@@ -499,8 +504,8 @@ export function createBusService({ origin, get }) {
       const q = runs.get(a); if (!q || a.spawnN !== q.n || !web || e.dead) return;
       const p = passes[a.krt], k = p ? p.seq.indexOf(e, max(0, a.kri ?? 0)) : -1; if (k >= 0 ? a !== ride || p.end || k < p.calls.at(-1).k : p?.seq.includes(e)) return;
       const on = q.way ? q.way.indexOf(e) : -1; if (on >= 0 && on + 1 < q.way.length && !q.way[on + 1].dead) return q.way[on + 1];
-      if (q.lost === e && q.ver === passes) return;
-      q.lost = e; q.ver = passes; q.way = q.to = null;
+      if (q.lost === e && q.ver === revision) return;
+      q.lost = e; q.ver = revision; q.way = q.to = null;
       // 다음 길을 미리 고르는 때(e가 아직 앞길)에는 지금 길의 정류장에 이미 선 것으로 본다. 안 그러면 터미널 둘레를 돌며 같은 정류장에 거듭 온다
       const i = p && a.edge !== e ? p.seq.indexOf(a.edge, max(0, a.kri ?? 0)) : -1, gone = i < 0 ? q.d : max(q.d, routeAt(p, p.arc[i] + a.edge.L));
       const id = q.key.slice(0, q.key.indexOf('|')), L = [], car = a.kind === 'coach', to = (car && q.r.stops.find(s => s.d > gone && (!s.via || hypot(s.x - e.pts.at(-2), s.z - e.pts.at(-1)) > 3000))) || nextOf({ r: q.r, d: gone }); // 한 바퀴 도는 노선의 끝 정류장으로 질러가지 않게, 바로 앞의 몇 곳만 본다

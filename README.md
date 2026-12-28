@@ -63,10 +63,10 @@ Open source leaderboard, 2026-12-28. Points come only from merged work; see [how
 
 | # | Who | Share | Points | This week | Recognition |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 63.5% | 4101.2 | 1387.6 | Pillar |
-| 2 | [eetaekim](https://github.com/eetaekim) | 15.8% | 1021.5 | 690.6 | Pillar |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 15.5% | 999.4 | 645.3 | Pillar |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.6% | 166.3 | 92.0 | Core contributor |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 63.1% | 4135.9 | 1422.4 | Pillar |
+| 2 | [eetaekim](https://github.com/eetaekim) | 16.4% | 1071.9 | 741.1 | Pillar |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 15.3% | 1001.6 | 647.6 | Pillar |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.6% | 170.3 | 96.1 | Core contributor |
 | 5 | [usingcolor](https://github.com/usingcolor) | 1.3% | 84.8 | 84.8 | Thanks list |
 | 6 | [YeonwooSung](https://github.com/YeonwooSung) | 0.4% | 24.8 | 24.8 | Thanks list |
 | 7 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.4% | 24.2 |  | Thanks list |
@@ -199,10 +199,10 @@ npm run dev            # http://localhost:5199
 
 | # | 누구 | 비율 | 점수 | 이번 주 | 인정 |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 63.5% | 4101.2 | 1387.6 | 기둥 |
-| 2 | [eetaekim](https://github.com/eetaekim) | 15.8% | 1021.5 | 690.6 | 기둥 |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 15.5% | 999.4 | 645.3 | 기둥 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.6% | 166.3 | 92.0 | 핵심 기여자 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 63.1% | 4135.9 | 1422.4 | 기둥 |
+| 2 | [eetaekim](https://github.com/eetaekim) | 16.4% | 1071.9 | 741.1 | 기둥 |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 15.3% | 1001.6 | 647.6 | 기둥 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.6% | 170.3 | 96.1 | 핵심 기여자 |
 | 5 | [usingcolor](https://github.com/usingcolor) | 1.3% | 84.8 | 84.8 | 감사 명단 |
 | 6 | [YeonwooSung](https://github.com/YeonwooSung) | 0.4% | 24.8 | 24.8 | 감사 명단 |
 | 7 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.4% | 24.2 |  | 감사 명단 |
