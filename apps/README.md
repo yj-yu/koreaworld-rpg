@@ -64,6 +64,22 @@ Try Next plan followed by “How long is left?” The resident checks the game c
 - **F9 Record gameplay**　Press F9 again or click the timer to save. Hover over the timer for the encoder and current frame rate limit. Choose View / Open recordings. H.264 uses MKV and VP9 or VP8 uses WebM in Videos / KO-OP. Clips include game picture and sound. The timer and microphone stay out of the movie. Check for chat and names before sharing.
 - **Quality and space**　For full HD, use a 1080p or larger game view and start F9 after the game is running smoothly. Recording starts at up to 1080p 60 FPS (about 91 MB per minute), 1080p 30 FPS (46 MB), 720p 30 FPS under pressure (23 MB), or 540p 24 FPS with software rendering (13 MB). Smaller windows retain their native size. Capture slows down under load and recovers gradually. Below 512 MiB free space the app stops and saves.
 
+### 서울 오프라인 체험판 / Seoul offline preview
+
+공용 게임 변경을 배포 전에 시험할 때만 사용하세요. 일반 설치판은 공개 게임을 계속 동기화합니다. 같은 커밋에서 웹 빌드를 만들고, 비교할 공개판의 파일 목록으로 아래 명령을 실행하세요. 새 폴더 전체를 압축해 전달합니다. 체험판의 README.txt에 기준 버전과 실행 방법이 들어 있습니다.
+
+Use this optional kit to try a shared change before deployment. The regular app keeps syncing the public game. Build the web game from the same checkout and pass the published catalog you want to compare. Zip the entire new directory. Its README.txt identifies the base and explains how to play.
+
+```sh
+npm run build
+node tools/pc/desktop-preview.mjs /path/to/published/app-files.txt out/KO-OP-Preview
+node tests/desktop-preview.mjs
+```
+
+기본 파일과 서울을 내려받은 뒤 게임을 닫고 압축을 풀어 Start.cmd 또는 Start.command를 실행하세요. 앱의 Node와 원래 목록 판독기를 사용합니다. 처음 한 번 모든 파일을 검증하고 내용이 같은 게임 파일은 하드 링크로 연결합니다. 지원하지 않는 파일 시스템은 복사합니다. 프로필과 게임 목록은 별도입니다. 체험판에서 서버 접속을 끄며 계정, 저장 기록, AI는 이관하지 않습니다. 파일이 맞지 않으면 설치판을 그대로 두고 체험판 준비를 중단합니다.
+
+Download Base game and Seoul landmarks, quit the app, extract and run Start.cmd or Start.command. The app’s Node runtime and catalog reader check each file on first use. Immutable game files are hard linked, with a copy fallback. The profile and catalog stay separate. The snapshot starts with the game server off. It never imports accounts, saves or AI. Missing or mismatched files stop preparation and leave the regular installation intact.
+
 ### Desktop development
 
 Reuse the live calendar, needs and hobby selectors in `tools/pc/world/mind-scene.mjs`. Ask for only the current partner’s first template category. In `desktop/dialogue.js` reconstruct facts from the same bilingual lines as street conversation. Keep the previous activity only through continuous observation, look ahead at most 90 game minutes and skip tomorrow. A visit to a restaurant is insufficient evidence of a purchase. Never pass a biography, a whole schedule, a chat log from the game or a place name from a private journal into inference. The optional model supplies short personal replies and can make mistakes.

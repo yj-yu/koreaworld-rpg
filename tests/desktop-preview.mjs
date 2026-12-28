@@ -1,0 +1,72 @@
+// node tests/desktop-preview.mjs
+// One installed file, a duplicate path, a new entry page and an optional region.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import cache from '../apps/desktop/files.js';
+import { buildPreview } from '../tools/pc/desktop-preview.mjs';
+import setup from '../tools/pc/preview/prepare.cjs';
+
+const dir = fs.mkdtempSync(join(tmpdir(),'KO-OP preview '));
+try {
+  const old = join(dir,'app-files.txt'), dist = join(dir,'dist'), out = join(dir,'test kit');
+  const data = join(dir,'private profile'), live = join(data,'KO-OP','game');
+  const profile = join(data,'KO-OP Preview','trial1'), game = join(profile,'game');
+  const body = 'already on disk', html = 'first view', key = cache.digest(body);
+  const store = (g,h) => join(g,'store',h.slice(0,2),h);
+  const file = (name,s,pack=0) => ['file',name,cache.digest(s),s.length,pack].join('\t');
+  const list = (version,entry) => [
+    'build\t'+version,'pack\tbase\t1\t기본\tBase','pack\tseoul\t1\t서울\tSeoul','pack\tnorth\t0\t북부\tNorth',
+    file('index.html',entry),file('world.json',body),file('twice.json',body,1),file('another.glb',version,2),''
+  ].join('\n');
+  fs.mkdirSync(dist);
+  fs.mkdirSync(join(live,'store',key.slice(0,2)),{recursive:true});
+  fs.writeFileSync(join(live,'my-save'),'unchanged');
+  fs.writeFileSync(old,list('official','before'));
+  fs.writeFileSync(join(live,'list.txt'),fs.readFileSync(old));
+  fs.writeFileSync(join(dist,'app-files.txt'),list('trial1',html));
+  const make=() => buildPreview(old,out,{ dist,revision:'a'.repeat(40) });
+  fs.writeFileSync(join(dist,'index.html'),'wrong');
+  assert.throws(make,/Rebuild/);
+  assert.ok(!fs.existsSync(out));
+  fs.writeFileSync(join(dist,'index.html'),html);
+  assert.deepEqual(make(),{ from:'official',to:'trial1',reused:1,changed:1,bytes:html.length });
+  assert.deepEqual(fs.readdirSync(join(out,'patch')),[cache.digest(html)]);
+  assert.throws(make,/EEXIST/);
+  for (const name of ['Start.cmd','Start.command']) {
+    const script=fs.readFileSync(join(out,name),'utf8');
+    assert.match(script,/--user-data-dir=.*KO-OP Preview[\\/]trial1/);
+    assert.match(script,/https:\/\/koop-preview\.invalid\/\?server=off/);
+    assert.doesNotMatch(script,/@BUILD@|@VERSION@/);
+  }
+  const setupArgs = { home:data, kit:out, build:'trial1', parse:cache.parse, digest:cache.digest };
+  const stage = () => setup.prepare(setupArgs);
+  assert.throws(() => setup.prepare({...setupArgs,build:'../KO-OP'}));
+  assert.throws(stage,/Finish Base/);
+  assert.ok(!fs.existsSync(game));
+  fs.writeFileSync(store(live,key),'x'.repeat(body.length));
+  assert.throws(stage,/Invalid game file/);
+  assert.deepEqual(fs.readdirSync(profile),[]);
+  fs.writeFileSync(store(live,key),body);
+  const start = spawnSync(process.execPath,[join(out,'prepare.cjs'),data,'trial1'],{encoding:'utf8'});
+  assert.equal(start.status,0,start.stderr);
+  assert.ok(stage().ready);
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(game,'packs.json'))),['base','seoul']);
+  assert.equal(fs.readFileSync(join(live,'list.txt'),'utf8'),fs.readFileSync(old,'utf8'));
+  assert.equal(fs.readFileSync(join(live,'my-save'),'utf8'),'unchanged');
+  assert.ok(!fs.existsSync(join(game,'my-save')));
+  assert.equal(fs.readdirSync(join(live,'store')).length,1);
+  // Replacing a cache file in one game should leave the other playable.
+  fs.unlinkSync(store(live,key));
+  const base='https://koop-preview.invalid/';
+  const play=cache.createFiles({ dir:game,base,get:async()=>{ throw Error('offline'); } });
+  await play.ready;
+  assert.equal((await play.home()).build,'trial1');
+  for (const name of ['world.json','twice.json'])
+    assert.equal((await play.answer(base+name)).bytes.toString(),body);
+  console.log('[PASS] Desktop preview, small delta, offline reuse, separate profiles and recovery');
+} finally {
+  fs.rmSync(dir,{recursive:true,force:true});
+}

@@ -849,6 +849,7 @@ const owners = [
   [/^(?:apps\/desktop\/(?:street\.js|scene-lights\.js|package\.json)|public\/(?:traffic-ext\/road-patrol\.js|models\/traffic-pack\.fmb))$/, ['desktop-response']],
   [/^(?:apps\/desktop\/(?:main|street|picture|capture|residents|footsteps)\.js|apps\/desktop\/package\.json|tools\/pc\/world\/(?:detail|street-memory|mind-scene)\.mjs)$/, ['desktop-street']],
   [/^apps\/desktop\/(?:play\.js|files\.js|ui\/packs\.html)$/, ['app-files']],
+  [/^(?:tools\/pc\/(?:desktop-preview\.mjs$|preview\/)|apps\/desktop\/files\.js$)/, ['desktop-preview']],
   [/^(?:apps\/desktop\/(?:picture|detail|preload)|public\/lib\/weak-chip)\.js$/, ['desktop-picture']],
   [/^(?:apps\/desktop\/(?:(?:local-ai|panel|panel-preload|dialogue)\.js|pc\.(?:html|js))|public\/llm\/npc-llm\.js|public\/npc\/(?:bond-greeting|citizen-promise|citizen-memory)\.js|tools\/pc\/world\/(?:detail|street-memory|mind-scene)\.mjs)$/, ['desktop-ai']],
   [/^apps\/desktop\/(?:(?:capture|video|webm|recorder)\.js|recorder\.html|preload\.js)$/, ['desktop-video']],

@@ -1,0 +1,34 @@
+KO-OP @VERSION@   |   서울 오프라인 체험판 @BUILD@
+
+평소에는 설치한 KO-OP를 여세요. 이 폴더는 공용 게임의 변경을 미리 볼 때만 씁니다. 설치판과 사용자별 저장 위치를 분리합니다. 기존 진행 기록, 계정과 로컬 AI는 가져오지 않습니다.
+
+1. KO-OP 앱에서 기본 파일과 서울 건물을 끝까지 받으세요. 게임을 닫고 이 압축 파일을 새 폴더에 모두 푸세요. 앱과 체험판은 같은 운영체제 계정에서 실행하세요.
+2. Windows는 Start.cmd를 여세요. Mac은 응용 프로그램에 KO-OP를 복사한 뒤 Start.command를 여세요. Linux는 풀어 놓은 폴더 옆에 실행 권한이 있는 AppImage를 두고 폴더에서 sh Start.command를 실행하세요. AppImage 경로를 첫 번째 인수로 줄 수도 있습니다.
+3. 처음에는 파일을 확인하느라 기다릴 수 있습니다. 창을 닫지 마세요. 기본 설치 위치에서 KO-OP를 찾고 앱에 포함된 Node로 prepare.cjs를 실행한 뒤 별도 프로필에서 게임을 시작합니다. 관리 권한이나 웹 서버는 필요하지 않습니다.
+4. 평소 아이콘은 공개판으로 연결됩니다. 체험판을 다시 열려면 같은 시작 파일을 사용하세요. 공개판과 달리 이 버전은 자동으로 업데이트되지 않습니다. 다른 지역, 멀티플레이와 추가 다운로드는 체험 범위에 포함되지 않습니다.
+
+체험판은 @BASE@의 기본 파일과 서울 건물을 기준으로 합니다. 이미 받은 내용이 정확히 일치해야 합니다. 내려받기가 끝나도 누락 메시지가 나오면 공개판이 바뀌었을 수 있습니다. 평소 앱을 사용하고 호환되는 새 체험판을 받으세요. 기존 게임 파일을 지울 필요가 없습니다.
+
+게임 내용만 파일 단위로 연결합니다. 하드 링크를 지원하지 않는 저장 장치에서는 약 0.9 GB를 추가로 복사할 수 있습니다. 저장소 파일을 직접 편집하지 마세요. 체험판을 없애려면 게임을 종료한 뒤 이 압축 해제 폴더와 아래 경로에서 이 버전 폴더만 삭제하세요. 체험판 진행도 함께 삭제됩니다.
+
+Windows   %APPDATA%\KO-OP Preview\@BUILD@
+Mac       ~/Library/Application Support/KO-OP Preview/@BUILD@
+Linux     ~/.config/KO-OP Preview/@BUILD@  (또는 XDG_CONFIG_HOME 기준)
+
+KO-OP @VERSION@   |   Seoul offline preview @BUILD@
+
+The ordinary KO-OP shortcut still opens the public game. This optional test uses its own profile. It does not import your saves, account or local AI.
+
+1. In KO-OP, finish downloading Base game and Seoul landmarks. Quit the game. Extract the entire archive into a new folder. Use the same OS account for both.
+2. On Windows open Start.cmd. On Mac put KO-OP in Applications and open Start.command. On Linux put the executable AppImage beside the extracted folder and run sh Start.command in the folder. You may also pass the AppImage path as the first argument.
+3. Leave the window open for the first file check. The launcher looks for the default installation, uses the app's Node runtime to run prepare.cjs and starts KO-OP with a separate profile. No administrator access or web server is required.
+4. Use the same launcher to play this snapshot again. It stays on one version. Use the normal app for updates, other regions, multiplayer and additional downloads.
+
+The kit expects the files from public build @BASE@. If a file is missing after the download finishes, the live game may have moved on. Use the regular app and a matching kit. Keep your installation.
+
+Only immutable game content is linked. On a filesystem without hard links, the preview may copy about 0.9 GB. Please leave the store files untouched. To remove the preview, quit it and delete the extracted folder and only its version folder shown above. On Linux the path follows XDG_CONFIG_HOME if set. This also removes progress in that preview.
+
+KO-OP, Korea Openworld Opensource Project
+Copyright (c) 2026 Youngjae Yu and KO-OP Contributors
+https://github.com/yj-yu/koreaworld-rpg/tree/@SOURCE@
+Source and asset terms in NOTICE, LICENSE, LICENSE-DATA.md and docs/ASSETS.md.

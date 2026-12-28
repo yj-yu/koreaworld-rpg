@@ -1,0 +1,85 @@
+// This is a local tester for a KO-OP development build. The normal game,
+// its catalog, browser storage, model directory and save files stay separate.
+// Use the installed app's own Node runtime, with no download or server.
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const { join } = path;
+
+function prepare({ home, kit, build, parse, digest, report = () => {} }) {
+  if (!home || !path.isAbsolute(home) || !/^[\w-]{1,32}$/.test(build)) throw Error('Expected profile parent and build');
+  const text = fs.readFileSync(join(kit,'app-files.txt'),'utf8');
+  const list = parse(text);
+  if (list.build !== build) throw Error('Different builds. / 서로 다른 시험판입니다.');
+  const folder = join(home,'KO-OP Preview',build);
+  const game = join(folder,'game');
+  const result = { folder, reused:0, changed:0, copied:0 };
+  if (fs.existsSync(game)) {
+    // Publish the complete snapshot by one directory rename. A normal
+    // second launch does not walk or hash a whole city again.
+    if (fs.readFileSync(join(game,'list.txt'),'utf8') !== text)
+      throw Error('Unexpected preview folder. / 다른 버전의 체험판 폴더입니다.');
+    return { ...result, ready:true };
+  }
+  const packs = ['base','seoul'];
+  const files = new Map();
+  for (const f of list.files.values()) if (packs.includes(list.packs[f.pack].id)) files.set(f.hash,f);
+  // Only immutable, already downloaded game content is shared. Derive
+  // every filename from a validated hash, never from a catalog path.
+  const installs = ['KO-OP','koop-desktop'].map(n => join(home,n,'game','store')).filter(p => fs.existsSync(p));
+  const source = (hash) => {
+    const patch = join(kit,'patch',hash);
+    if (fs.existsSync(patch)) return patch;
+    for (const dir of installs) {
+      const file = join(dir,hash.slice(0,2),hash);
+      if (fs.existsSync(file)) return file;
+    }
+  };
+  fs.mkdirSync(folder,{ recursive:true });
+  const temp = fs.mkdtempSync(join(folder,'stage-'));
+  try {
+    for (let i=0; i<256; i++) fs.mkdirSync(join(temp,'store',i.toString(16).padStart(2,'0')),{ recursive:true });
+    let checked=0;
+    for (const {hash,size} of files.values()) {
+      const src = source(hash);
+      if (!src) throw Error('Finish Base game and Seoul landmarks in KO-OP first. This kit requires matching files.\n먼저 KO-OP에서 기본 파일과 서울 건물을 모두 받으세요. 공개판이 바뀌어도 파일이 없을 수 있습니다.');
+      const dest = join(temp,'store',hash.slice(0,2),hash);
+      const info = fs.lstatSync(src);
+      if (!info.isFile() || info.size !== size || digest(fs.readFileSync(src)) !== hash)
+        throw Error('Invalid game file / 손상된 게임 파일 ' + hash);
+      if (path.dirname(src) === join(kit,'patch')) {
+        fs.copyFileSync(src,dest,fs.constants.COPYFILE_EXCL);
+        result.changed++;
+      } else {
+        // KO-OP replaces cache entries atomically. The preview still
+        // works if a later deployment retires the original directory entry.
+        try { fs.linkSync(src,dest); result.reused++; }
+        catch (error) {
+          if (!['EXDEV','ENOTSUP','EPERM','EACCES'].includes(error.code)) throw error;
+          fs.copyFileSync(src,dest,fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE);
+          result.copied++;
+        }
+      }
+      if (++checked % 5000 === 0) report(checked,files.size);
+    }
+    fs.writeFileSync(join(temp,'list.txt'),text);
+    fs.writeFileSync(join(temp,'packs.json'),JSON.stringify(packs));
+    fs.renameSync(temp,game);
+  } catch (error) {
+    // Only this attempt's private staging directory is ours to remove.
+    fs.rmSync(temp,{recursive:true,force:true,maxRetries:3});
+    throw error;
+  }
+  return result;
+}
+
+if (require.main === module) {
+  const { parse, digest } = require('./files.cjs');
+  try {
+    const data = prepare({ home:process.argv[2], kit:__dirname, build:process.argv[3], parse, digest,
+      report:(n,total) => console.log(n + ' / ' + total) });
+    console.log('KO-OP Preview',data.ready ? 'ready' : JSON.stringify({linked:data.reused,new:data.changed,copied:data.copied}));
+  } catch (error) { console.error(error.message); process.exitCode=1; }
+}
+
+module.exports = { prepare };
