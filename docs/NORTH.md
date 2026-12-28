@@ -392,6 +392,10 @@ Thirteen staffs fan out above the flowerbed. The central one rises from the pink
 
 The red steel frame in front of the Hoeryong store stands on four casters. A new illustration recalls a propaganda poster in a 2013 street photograph. Walk between the frame and the shop wall to see the timber planks and iron stays.
 
+아침 일곱 시부터 저녁 여섯 시 전까지 맑은 날에 회령 상점 앞을 지나면 갈색 모자를 쓰고 자전거를 끌고 가는 사람을 만날 수 있다. 앞을 막으면 멈추고 비켜 주면 걸음을 뗀다. 동작 줄이기를 켜면 출입문 앞에서 상점을 바라본다.
+
+From 7 am until 6 pm in dry weather a man in a brown cap walks a bicycle past the Hoeryong shop. He stops if you step into his path and continues once it is clear. With reduced motion he stays by the entrance, looking into the shop.
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)

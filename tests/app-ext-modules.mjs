@@ -129,7 +129,7 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/north-hyesan-traveller.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-hyesan-station.js', './north-moorings.js',
       './north-arm-poses.js', './north-pedestrian.js']);
-  } else if (f === 'public/app-ext/north-apple-picker.js') {
+  } else if (f === 'public/app-ext/north-apple-picker.js' || f === 'public/app-ext/north-hoeryong-bicycle.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js', './north-arm-poses.js', './north-pedestrian.js']);
   } else if (f === 'public/app-ext/vehicle-fx.js') {
     // Effects and sounds read the positions of moving things from one public sibling.

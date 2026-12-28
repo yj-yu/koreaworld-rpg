@@ -25,6 +25,7 @@ import { createScenery as traveller } from '../public/app-ext/north-hyesan-trave
 import { createScenery as shopfront } from '../public/app-ext/north-hoeryong-store.js';
 import { createScenery as flags } from '../public/app-ext/north-hoeryong-flags.js';
 import { createScenery as posterWagon } from '../public/app-ext/north-hoeryong-board.js';
+import { createScenery as shopBicycle } from '../public/app-ext/north-hoeryong-bicycle.js';
 import { createScenery as flowerbed } from '../public/app-ext/north-hoeryong-flowerbed.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
@@ -1796,6 +1797,108 @@ try{
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
     console.log('[PASS] Hoeryong poster wagon',tris,'triangles',bytes,'bytes, tyre contact and passage');
+  }
+  {
+    const site=hoeryongShop,old=globalThis.matchMedia,game=globalThis.__game;
+    const quiet={matches:false},weather={mode:'clear'};
+    const make=(terrain=world.north.terrain)=>shopBicycle({T,scene,sites:[site],terrain});
+    try{
+      let hour=6,now=0;
+      globalThis.matchMedia=()=>quiet;
+      globalThis.__game={weather,clockH:()=>hour};
+      const cycle=make();
+      await cycle.ready;
+      const mesh=scene.getObjectByName('KP Hoeryong roadster');
+      assert.ok(mesh?.isSkinnedMesh&&!mesh.visible);
+      const bone=n=>mesh.skeleton.getBoneByName(n);
+      let bytes=mesh.skeleton.bones.length*64,tris=0,released=0;
+      for(const part of [mesh,mesh.children[0]]){
+        const g=part.geometry;
+        for(const a of [g.index,...Object.values(g.attributes)]){
+          bytes+=a.array.byteLength;
+          assert.ok(a.array.every(Number.isFinite));
+        }
+        tris+=g.index.count/3;
+        for(const r of [g,part.material])r.addEventListener('dispose',()=>released++);
+      }
+      assert.ok(tris<20000&&bytes<2e6);
+      const ticks=(n,p=site,h)=>{
+        for(let i=0;i<n;i++)cycle.frame(now+=40,p,h);
+        return mesh.visible;
+      };
+      const here=mesh.position,p=new T.Vector3(),q=new T.Vector3();
+      const local=(u,h,v)=>p.set(u,h,v).applyQuaternion(mesh.quaternion).add(here);
+      const clearance=(joint,x,y)=>{
+        const b=bone(joint);
+        q.set(x,y,0).applyQuaternion(b.quaternion).add(b.position);
+        local(q.x,q.y,q.z);
+        return p.y-surfaceAt(p.x,p.z);
+      };
+      assert.equal(ticks(1),false);
+      hour=7;
+      assert.ok(ticks(1));
+      const home=here.clone();
+      ticks(170);
+      const obstacle=local(2.96,0,0).clone(),prev=here.clone();
+      ticks(26,obstacle);
+      assert.ok(here.distanceTo(prev)<.61);
+      const stop=here.clone();
+      ticks(21,obstacle);
+      assert.ok(here.distanceTo(stop)<.001);
+      ticks(44);
+      assert.ok(here.distanceTo(stop)>1.19);
+      // Follow a full pass on the grade. A freewheel lets both pedals
+      // stand still. Wheel travel and the elbow are constrained separately.
+      let moving=0,idle=0;
+      const arm=bone('cuff-1'),bike=bone('bike'),hub=bone('wheel1');
+      let turn=hub.rotation.z;
+      prev.copy(here);
+      for(let i=0;i<2190;i++){
+        if(!ticks(1))continue;
+        const step=Math.hypot(here.x-prev.x,here.z-prev.z);
+        if(step<.001)idle++;
+        else if(step<.05){
+          assert.ok(Math.abs((turn-hub.rotation.z)*.335-step)<.0001);
+          moving++;
+        }
+        prev.copy(here);
+        turn=hub.rotation.z;
+        p.set(0,-.275,0).applyQuaternion(arm.quaternion).add(arm.position);
+        q.set(.146,1.116-.335,.269).applyQuaternion(bike.quaternion).add(bike.position);
+        assert.ok(p.distanceTo(q)<.001,'Wrist at the grip');
+        let low=1;
+        for(const s of [-1,1]){
+          assert.ok(Math.abs(clearance('wheel'+s,0,0)-.335)<.001);
+          const gap=Math.min(clearance('shoe'+s,-.078,-.081),clearance('shoe'+s,.192,-.081));
+          assert.ok(gap>-.003&&gap<.09);
+          low=Math.min(low,gap);
+          if(i%12===0){
+            const {x,z}=local(s*.54,0,0);
+            assert.ok(!collider.push({x,z},.39,here.y+.335));
+          }
+        }
+        assert.ok(low<.007);
+      }
+      assert.ok(moving>1250&&idle>100);
+      quiet.matches=true;
+      ticks(12);
+      const gaze=bone('head').quaternion.clone();
+      ticks(40);
+      assert.ok(here.distanceTo(home)<.001&&bone('head').quaternion.equals(gaze));
+      hour=18;
+      assert.equal(ticks(1),false);
+      assert.equal(ticks(1,site,12),true);
+      for(weather.mode of ['storm','rain','snow'])assert.equal(ticks(1,site,12),false);
+      cycle.dispose();cycle.dispose();
+      assert.equal(released,4);
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      let load;
+      const late=make(()=>new Promise(fn=>{load=fn;}));
+      late.dispose();load(null);await late.ready;
+      assert.equal(scene.children.length,0);
+      console.log('[PASS] Hoeryong bicycle',tris,'triangles',bytes,'bytes, rolling, grip and yielding');
+    }finally{globalThis.matchMedia=old;globalThis.__game=game;}
   }
   {
     const {x,z,angle}=kosan,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);

@@ -1407,6 +1407,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const cornerGarden=streetDisplays([hoeryongGarden],'north-hoeryong-flowerbed.js',175);
   const cornerFlags=streetDisplays([hoeryongGarden],'north-hoeryong-flags.js',175);
   const cornerPrint=streetDisplays([hoeryongShop],'north-hoeryong-board.js',159);
+  const shopCycle=streetDisplays([hoeryongShop],'north-hoeryong-bicycle.js',162);
   const harvest=streetDisplays([migok],'north-migok.js',382);
   const orchard=streetDisplays([kosan],'north-kosan.js',232);
   const applePicker=streetDisplays([kosan],'north-apple-picker.js',99);
@@ -1636,6 +1637,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     rollers?.frame?.(now,pos);
     pens.current?.frame(now,pos,light);
     streetBarrow.current?.frame(now,pos,light);
+    shopCycle.current?.frame(now,pos,light);
     cornerFlags.current?.frame(now,pos);
   }};
   // A trip can put several independently loaded districts in sight. Wait for
@@ -1677,6 +1679,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(bunting)work.push(bunting);
     const printCart=cornerPrint.refresh(x,z,collider);
     if(printCart)work.push(printCart);
+    const walking=shopCycle.refresh(x,z,collider);
+    if(walking)work.push(walking);
     const rice=harvest.refresh(x,z,collider);
     if(rice)work.push(rice);
     const apples=orchard.refresh(x,z,collider);
@@ -1842,6 +1846,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       hoeryongStore.release();
       cornerFlags.release();
       cornerPrint.release();
+      shopCycle.release();
       cornerGarden.release();
       harvest.release();
       orchard.release();
@@ -1879,7 +1884,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     },
     tramGrade,
     tramTracks,
-    get vehicles() { return bus||cycles||plaza?.frame||gliders?.frame||rollers?.frame||pens.current||streetBarrow.current||cornerFlags.current?fleet:vehicles; },
+    get vehicles() { return bus||cycles||plaza?.frame||gliders?.frame||rollers?.frame||pens.current||streetBarrow.current||shopCycle.current||cornerFlags.current?fleet:vehicles; },
     ...(!scene && {registerTread,releaseTreads}),
     ...surf, regions, places, sites, routes: meta.roads, relief, detect, view, water, seaMap:beachMap,
     async warm(x,z) {

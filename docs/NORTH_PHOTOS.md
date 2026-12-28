@@ -743,6 +743,10 @@ The photograph informs the heights and rake of the front row. The count and plac
 
 The photograph shows a red stand on small wheels with two lines of lettering below the illustration. A news report from April 2012 confirms the lower slogan. The indistinct upper line, dimensions and rear bracing are estimates. The three anonymous figures, skyline and lettering are original artwork.
 
+[상점 오른쪽](https://www.flickr.com/photos/zaruka/9165876194/)과 [광장](https://www.flickr.com/photos/zaruka/9165867332/)에 자전거를 끌고 걷는 사람이 보인다. 상점 앞의 갈색 웃옷, 짙은 바지와 앞바구니를 참고했다. 얼굴, 모자, 보자기와 파, 바퀴와 안장 구조는 창작했고 이동 경로와 시간대는 추정했다. 인구 통계에 포함하지 않는다.
+
+The shop and square views show pedestrians wheeling bicycles. The brown jacket, dark trousers and front basket draw on the person at the right of the shop photograph. The face, cap, bundle, spring onions, wheels and saddle are original designs. The route and hours are estimates. This pedestrian is excluded from population counts.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 
