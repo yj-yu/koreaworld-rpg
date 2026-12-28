@@ -2,11 +2,40 @@
 // Emergency room: the bill, the way from the bed past the cashier to the door, and what the room costs to draw.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { SERIOUS, feeOf, settle, WEAR } from '../public/life/er-room.js';
+import { createEr, SERIOUS, feeOf, settle, WEAR } from '../public/life/er-room.js';
 import { buildEr, BEDS, DOOR, DESK, W, D } from '../public/life/er-build.js';
 import { findPath } from '../public/traffic-ext/emergency-crew.js';
 import { inside } from '../public/life/stay-room.js';
 import * as look from '../public/avatar/look.js';
+
+// A mobile resident may be outside the district pool. Older records can
+// still be identified by the roster, but never by name or a reused slot.
+{
+  const er = createEr(), a = { name: '병원 A' }, b = { name: '병원 B' };
+  const guest = { uuid: 'visit', name: '한별' }, local = { uuid: 'home', name: '한별' };
+  const before = globalThis.__game;
+  let scans = 0;
+  try {
+    globalThis.__game = { npc: { who: id => id === guest.uuid ? guest : null, pool: () => { scans++; return [local]; } } };
+    const entry = { who: 'citizen', key: guest.uuid };
+    er.admit(entry, a);
+    assert.equal(er.ward[0].npc, guest);
+    assert.equal(er.ward[0].name, guest.name);
+    assert.equal(scans, 0, 'no district search for a known resident');
+    er.admit({ ...entry, key: local.uuid, citizen: guest }, a);
+    assert.equal(er.ward[1].npc, local);
+    assert.equal(scans, 1);
+    er.admit({ ...entry, citizen: guest }, b);
+    assert.deepEqual(er.ward.map(w => [w.id, w.base]), [[local.uuid, a.name], [guest.uuid, b.name]]);
+    er.admit({ who: 'walker', key: guest.uuid, citizen: guest }, a);
+    assert.equal(er.ward.at(-1).npc, null);
+    er.admit({ who: 'player', key: 'player' }, a);
+    assert.equal(er.ward.length, 3);
+  } finally {
+    if (before === undefined) delete globalThis.__game;
+    else globalThis.__game = before;
+  }
+}
 
 // 병원비: 등급마다 다르고, 모자라면 나라가 먼저 내고 남는다. 빚은 다음에 함께 낸다
 { const fee = o => [1, 2, 3, 4, undefined, '지역응급의료센터'].map(grade => feeOf({ grade, name: '병원' }, o));

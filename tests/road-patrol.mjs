@@ -284,8 +284,18 @@ for (const delay of [4, 94]) {
   const hospital = { kind: 'hospital', name: '시험병원', x: 500, z: 0 };
   a.dispatch.nearest = kind => kind === 'hospital' ? hospital : null;
   await a.step(.5);
-  const hurt = x => a.C.collapse({ who: 'citizen', key: 'v' + x, pos: { x, y: 0, z: -9, yaw: .7 } });
+  // Visiting residents can be absent from the district roster. The street
+  // slot is free for someone else before the emergency room opens.
+  const visitors = [];
+  const hurt = x => {
+    const npc = { uuid: 'v' + x, name: '방문객' + x, age: x > 0 ? 35 : 52 };
+    const pos = { npc, x, y: 0, z: -9, yaw: .7 };
+    visitors.push(npc);
+    return a.C.collapse({ who: 'citizen', key: npc.uuid, name: npc.name, pos,
+      onAway() { pos.npc = { uuid: 'next' }; } });
+  };
   const first = hurt(2.5);
+  assert.equal({ ...first }.citizen, undefined, 'incident copies do not carry the resident profile');
   await a.step(41 + delay, () => first.state === 'treating' && a.peak === 2);
   assert.equal(first.state, 'treating');
   const second = hurt(-2.5);
@@ -304,6 +314,7 @@ for (const delay of [4, 94]) {
   assert.equal(second.state, 'gone');
   assert.deepEqual(a.med.er.ward.map(w => [w.id, w.base]), [[first.key, hospital.name], [second.key, hospital.name]],
     'the emergency room has both patients once, in transport order');
+  for (const [i, npc] of visitors.entries()) assert.equal(a.med.er.ward[i].npc, npc, 'same resident on the ward after leaving the street');
   assert.equal(a.sent.filter(r => r.kind === 'police').length, 1);
   assert.ok(patrol.end > a.sent.at(-1).end && a.sent.length === 3);
   console.log('Two patients, last transport and patrol departure', delay, a.sent.at(-1).end.toFixed(1), patrol.end.toFixed(1));

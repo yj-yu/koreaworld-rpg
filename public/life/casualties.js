@@ -73,6 +73,9 @@ export function createCasualties() {
       id: 'c' + next++, who, key, name, why, state: 'down', by: null, t: now, at: now, bed: null, felled: last.get(key) || '', onUp, onAway, kdT: 1 /* 교통 차에게는 넘어진 사람 */,
       get x() { return (e.bed || at()).x; }, get y() { return (e.bed || at()).y; }, get z() { return (e.bed || at()).z; }, get yaw() { return (e.bed || at()).yaw || 0; },
     };
+    // A visitor may have no district record. Remember the person before
+    // the street slot is reused, without copying them into event payloads.
+    if (who === 'citizen' && key && pos?.npc?.uuid === key) Object.defineProperty(e, 'citizen', { value: pos.npc });
     last.delete(key); setHp(key, 0); list.push(e); tell('down', e);
     return e;
   }
