@@ -61,7 +61,7 @@ function town(M, plan) {
   M.at(T.x, T.level, T.z);
   // lanes and pavements
   M.flat(-X, -T.lane, X, T.lane, .03, ASPHALT); for (const s of [-1, 1]) {
-    const a = s < 0 ? -18.9 : T.lane, b = s < 0 ? -T.lane : Z - .2; M.flat(-T.side, a, T.side, b, .03, ASPHALT);
+    const [north, south] = T.ends || [-18.9, Z - .2], a = s < 0 ? north : T.lane, b = s < 0 ? -T.lane : south; M.flat(-T.side, a, T.side, b, .03, ASPHALT);
     for (const e of [-1, 1]) { const u0 = e < 0 ? -X : T.side, u1 = e < 0 ? -T.side : X, v0 = s < 0 ? -T.lane - T.walk : T.lane, v1 = v0 + T.walk, k = s < 0 ? v1 : v0; M.flat(u0, v0, u1, v1, .05, PAVE); M.flat(u0, k - .09, u1, k + .09, .065, 0xb4b4af); }
     for (const e of [-1, 1]) M.flat(e < 0 ? -X : T.side, s * (T.lane - .42) - .06, e < 0 ? -T.side : X, s * (T.lane - .42) + .06, .04, 0xd8d8d2);
   }
@@ -116,7 +116,7 @@ function town(M, plan) {
   for (let i = 0; i < 6; i++) M.box(-1.85 + i * .64, .8, -.72, -1.45 + i * .64, 1, -.36, [0x4b5140, 0x3d4337][i % 2]);
   for (let i = 0; i < 4; i++) M.box(-2.4 + i * 1.25, 0, -3.1, -1.4 + i * 1.25, .7, -2.4, 0x515845);
   // name board at the way in
-  M.at(T.x0 - .02, T.level, T.z - 7.2, -PI / 2); for (const x of [-1.5, 1.5]) M.box(x - .05, 0, -.05, x + .05, 2.9, .05, TRIM);
+  const W = T.board || { x: T.x0 - .02, z: T.z - 7.2, yaw: -PI / 2 }; M.at(W.x, T.level, W.z, W.yaw); for (const x of [-1.5, 1.5]) M.box(x - .05, 0, -.05, x + .05, 2.9, .05, TRIM);
   M.box(-1.7, 1.95, -.05, 1.7, 2.8, .05, 0x3a3d40, PLAIN, 's'); M.quad([-1.7, 1.95, .055], [1.7, 1.95, .055], [1.7, 2.8, .055], [-1.7, 2.8, .055], 0xffffff, 'town');
   // two concrete poles with a wire bracket
   for (const [x, z] of plan.poles?.at || []) { M.at(T.x + x, T.level, T.z + z); M.turn(0, 0, [[plan.poles.r, 0], [.1, plan.poles.h]], 0xa09f99, 8); M.box(-.9, 7.7, -.05, .9, 7.82, .05, 0x7c8083, PLAIN, ''); }
@@ -139,6 +139,7 @@ function halls(M, plan, { ground, tops }) {
   for (const h of plan.halls) {
     const n = h.pts.length / 2, level = []; for (let i = 0; i < n; i++) level.push(ground(h.pts[i * 2], h.pts[i * 2 + 1]));
     const land = (q, s, o = 1.5) => ground(q.ax + q.ux * s + q.nx * o, q.az + q.uz * s + q.nz * o), q0 = edge(h.pts, h.e), door = [h.s, ...(h.id === 'reception' ? [.24] : [])], dy = land(q0, q0.L * h.s), base = min(...level) - .4, top = (tops?.[h.id] ?? max(...level) + h.h) + .02, high = (top - dy) / h.floors, off = .14, side = h.id === 'range';
+    if (h.own) { const X = h.pts.filter((_, i) => !(i & 1)), Y = h.pts.filter((_, i) => i & 1); M.flat(min(...X), min(...Y), max(...X), max(...Y), top, 0x8d9190); } // a roof of its own
     for (let i = 0; i < n; i++) {
       const q = edge(h.pts, i), P = (s, y, o = off) => [q.ax + q.ux * s + q.nx * o, y, q.az + q.uz * s + q.nz * o], face = (s0, s1, y0, y1, hex, skin, o) => q.nx * q.uz - q.nz * q.ux > 0 ? M.quad(P(s1, y0, o), P(s0, y0, o), P(s0, y1, o), P(s1, y1, o), hex, skin) : M.quad(P(s0, y0, o), P(s1, y0, o), P(s1, y1, o), P(s0, y1, o), hex, skin);
       face(-off, q.L + off, base, top, h.tone, side ? SIDING : PLAIN); face(-off - .03, q.L + off + .03, base, dy + .55, h.band, PLAIN, off + .03); face(-off - .03, q.L + off + .03, top - .45, top + .05, h.band, PLAIN, off + .03);

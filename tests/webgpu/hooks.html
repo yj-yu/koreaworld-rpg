@@ -67,6 +67,20 @@ window.api = {
     const out = { widths: [width(-1.2), width(1.2)], calls, said: errors.splice(said).length, bad: px(-1), good: px(1), failed: R.picture.failed };
     scene.remove(copies, ...pair); return out;
   },
+  // A picture that is not there yet (lib/canvas-rest.js): compiled ahead, drawn without it, then shown. An object that cannot be
+  // compiled must not leave its target set, or the canvas would freeze.
+  async late() {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#f00'; x.fillRect(0, 0, 64, 64);
+    const picture = data => { const t = new T.CanvasTexture(c); Object.defineProperty(t.source, 'data', { get: data, set() {} }); return t; };
+    const sheet = map => { const m = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map })); m.position.y = .05; return m; };
+    let there = false; const good = sheet(picture(() => there ? c : { width: 64, height: 64, complete: false })), bad = sheet(picture(() => { throw Error('broken on purpose'); }));
+    const mid = async () => { const s = await shot(), i = (H / 2 * W + W / 2) * 4; return [...s.slice(i, i + 3)]; }, said = errors.length, state = () => [R.getRenderTarget(), R._callDepth, !!R._precompilationState];
+    await draw(4); const before = state(), floor = await mid();
+    const threw = await R.compileAsync(bad, camera, scene).then(() => false, () => true); await R.compiling; const after = state();
+    await R.compileAsync(good, camera, scene); await R.compiling; scene.add(good); await draw(12); const early = await mid();
+    there = true; await pause(400); await draw(24); const shown = await mid(); scene.remove(good); await draw(24); const gone = await mid();
+    return { threw, same: before.every((v, i) => v === after[i]), floor, early, shown, gone, said: errors.length - said, failed: R.picture.failed };
+  },
   // A view for the glass (light/street-glass.js), read by a shader of the game: red above, green below, blue on the right.
   async glass() {
     const flat = (c, x, y, w, h) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: c })); m.position.set(x, 50 + y, -10); scene.add(m); return m; };

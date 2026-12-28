@@ -343,7 +343,9 @@ export async function finishSite(b, site) {
   const reach = min(near, max(1000, round((45 * h + 6 * rMax) / 100) * 100));
   const entry = {
     hero: { id, name, gu, lat: r2(lat), lon: r2(lon), h, exclusionRadius: Math.ceil(rMax), exclusionOutline: pts.slice(1).map(([x, z]) => [r2(x - X, 2), r2(z - Z, 2)]), kr: 1, est: 1 },
-    demY: r2(dem[0], 2),
+    // Connected buildings can use the fitted terrain at their anchors
+    // even before the client has received the surrounding ground tiles.
+    demY: r2(site.demY ?? dem[0], 2),
     meta: { id, r: Math.ceil(max(rMax, hypot(s.spanX, s.spanZ) / 2)), far: !!farShapes, near: reach, pre: 300, ev: 600, approxFacade: true, approxDims: true, ...(lamps && { emissiveNight: night }), glb, ry: r2(ry, 4), coll, ...(plat.length && { plat }), yOff, ...(treePts && { treePts }) },
     ...(farShapes && { farShapes }),
     treeClear: [r2(lat), r2(lon), Math.ceil(rMax + clear), `실제 건물 ${name}`],

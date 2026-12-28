@@ -73,6 +73,11 @@ export const chongbongWalk={x:118470.530,z:-469667.173,angle:9.2,y:1355,lat:41.7
 // through the opening, from the car parks towards the bay.
 export const haeanGate={x:293284,z:-518945.316,angle:-6.649,y:2.532,
   clear:[[0,0,32.4,11.2],[2.1,49.25,30.5,88.51]]};
+// The two rows along the shore road and beyond the junction.
+export const shoreYards={x:294359,z:-514192,angle:21.95,lat:42.201,y:5,clear:[
+  [-.47,-11.9,122,14.4],[-.47,10.2,122,11.3],[105,-12.89,58,16.71],[105,10.94,58,12.84]
+]};
+
 // Mean of the inner corners of w1283011346. Leave the adjacent
 // warehouse yards alone and open a narrow passage to the landing.
 export const rajinLanding={x:294031.835,z:-514038.695,angle:-135.510341,clear:[[-23,0,46,9.5]]};
@@ -1013,7 +1018,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const seomunBank={x:47861.4,z:-260048,angle:-28.58,pads:[[0,0,48,32,10.37,15,0,.044]]};
   const eastBend={x:48800,z:-260620,angle:-48,pads:[[0,0,10,16,11.56,15]]};
   const kiosks=kioskSites.map(p=>({...p,clear:[[0,.19,4.28,3.28]]}));
-  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,chongjinLake,chongbongWalk,ryonphoGardens,bipaPier,rajinLanding,haeanGate,migok,...kiosks,...cycleLots]);
+  const {grade,blocked,clearTrees,filterProps}=siteGrades([...sites,hamhungBank,seomunBank,eastBend,gyenam,chongjinBeach,chongjinLake,chongbongWalk,ryonphoGardens,bipaPier,shoreYards,rajinLanding,haeanGate,migok,...kiosks,...cycleLots]);
   // Index only explicitly authored platforms and treads. The same four
   // points drive both floor contact and collision, even after rotation.
   const treads = new Map();
@@ -1380,6 +1385,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
   const parkGate=streetDisplays([haeanGate],'north-haean.js',420);
+  const shoreFences=streetDisplays([shoreYards],'north-rajin-yards.js',334);
   const inshore=streetDisplays([rajinLanding],'north-rajin-landing.js',265);
   const jetty=streetDisplays([bipaPier],'north-bipa-pier.js',334);
   const smallPlots=streetDisplays([ryonphoGardens],'north-ryonpho-gardens.js',254);
@@ -1630,6 +1636,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(lakeside)work.push(lakeside);
     const tiledGate=parkGate.refresh(x,z,collider);
     if(tiledGate)work.push(tiledGate);
+    const washing=shoreFences.refresh(x,z,collider);
+    if(washing)work.push(washing);
     const nets=inshore.refresh(x,z,collider);
     if(nets)work.push(nets);
     const launch=jetty.refresh(x,z,collider);
@@ -1789,6 +1797,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       track.release();
       lakeGarden.release();
       parkGate.release();
+      shoreFences.release();
       inshore.release();
       jetty.release();
       smallPlots.release();
@@ -1894,6 +1903,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       vegetables.current?.watch(treeSeason);
       beach.current?.watch();
       lakeGarden.current?.watch(treeSeason);
+      shoreFences.current?.watch(pos,treeSeason);
       inshore.current?.watch(pos);
       parkGate.current?.watch(treeSeason);
       smallPlots.current?.watch(treeSeason);

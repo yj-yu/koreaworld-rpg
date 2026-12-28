@@ -151,11 +151,12 @@ export function segmentCells(edges, size) {
   from[cells] = n;
   // These arrays belong to the sort. Keeping them after driving costs 11 MiB in Seoul.
   for (const tmp of [ids, points, order, at]) tmp.buffer.transfer?.(0);
-  return segmentLookup(x0, columns, start, row, from, edge, point);
+  return roadSquares(x0, columns, start, row, from, edge, point);
 }
 
-// Keep find outside the callbacks' scope so browsers without transfer can collect the scratch arrays too.
-function segmentLookup(x0, columns, start, row, from, edge, point) {
+// Keep lookup outside the builder. Its callbacks close over the temporary
+// sorting arrays and the road graph, which are no longer needed by find.
+function roadSquares(x0, columns, start, row, from, edge, point) {
   return {
     edge, point, end: 0,
     find(i, j) {

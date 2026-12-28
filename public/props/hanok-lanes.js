@@ -52,7 +52,7 @@ export const GATE_A = 30, LANT = 15, FROW = 0.7;
 // 경주 고분, 포항 영일대(public/props/heritage-sites.js)도 이 층이 같이 만듦(번들 그대로)
 import { make as makeHeritage } from './heritage-sites.js';
 // 원도심 근대 입면(public/props/old-town.js, gpu-a shots-1214-k 목포 3)도 이 층이 같이 만듦(번들 그대로)
-import { make as makeOldTown } from './old-town.js';
+import { make as makeOldTown, oldTownZones } from './old-town.js';
 import { EUNHAENG, lineDist, TAEJO } from './jeonju-lines.js';
 // [BLDG-D 91] 제주 현무암 돌담 골목(public/props/jeju-walls.js): 구역 원 가운데 JW_ON m 안에서 만들고 JW_OFF m 밖이면 해제
 import { make as makeJejuWalls, NEAR_ON as JW_ON, NEAR_OFF as JW_OFF } from './jeju-walls.js';
@@ -328,6 +328,7 @@ export function make(L) {
   };
   const loadHeroes = async (O, area) => {
     const lm = await L.landmarks?.();
+    if (area.gone) return;
     const [world, entries] = lm ? [lm.SEOUL_TOP15_META, lm.SEOUL_TOP15_META]
       : await Promise.all([read('world-static').then(w => w.heroLandmarks), read('landmarks-meta').then(l => l.meta)]);
     const matches = row => area.quarters.some(q => q[4].test(row.id));
@@ -337,17 +338,20 @@ export function make(L) {
     // Only retry missing files. Keep the other quarters usable during an outage.
     const outlines = new Map();
     for (let pass = 0; pass < 2 && outlines.size < missing.length; pass++) {
+      if (area.gone) return;
       if (pass) await new Promise(done => setTimeout(done, 300));
+      if (area.gone) return;
       await Promise.allSettled(missing.filter(m => !outlines.has(m.id)).map(async m => {
         const coll = await load(m.id, m.collG);
         if (Array.isArray(coll)) outlines.set(m.id, coll);
       }));
     }
+    if (area.gone) return;
     if (outlines.size < missing.length) area.retryAt = performance.now() + 10000;
     const meta = rows.map(m => outlines.has(m.id) ? { ...m, coll: outlines.get(m.id) } : m);
     return heroesOf(O, { heroLandmarks: world.filter(matches) }, { meta });
   };
-  const create = o => {
+  const createLanes = o => {
     const { scene } = o, O = o.manifest?.origin, Q = O ? quartersOf(O) : [], H = o.heightAt;
     let lastHero;
     // Gyochon and Hwangnam share boundary tiles. Jeonju is independent.
@@ -359,7 +363,7 @@ export function make(L) {
       if (area.pending || performance.now() < area.retryAt) return;
       area.retryAt = Infinity;
       area.pending = (o.hanokHeroes ? Promise.resolve(o.hanokHeroes) : loadHeroes(O, area))
-        .then(h => { area.data = h; }, () => { area.data = null; area.retryAt = performance.now() + 10000; })
+        .then(h => { if (!area.gone) area.data = h; }, () => { area.data = null; area.retryAt = performance.now() + 10000; })
         .finally(() => { area.pending = null; });
     };
     const M4 = new THREE.Matrix4(), QQ = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), CC = new THREE.Color();
@@ -383,15 +387,7 @@ export function make(L) {
       }
       dirty = false;
     };
-    const her = makeHeritage(L).create(o), old = makeOldTown(L).create(o);
-    const JWM = makeJejuWalls(L), jwc = O ? JWM.zonesOf(O) : [];
-    let jw = null;
-    const jeju = p => {
-      const d = p ? Math.min(Infinity, ...jwc.map(c => Math.hypot(p.x - c.x, p.z - c.z))) : Infinity;
-      if (!jw && d < JW_ON) jw = JWM.create(o); else if (jw && d > JW_OFF) { jw.dispose(); jw = null; }
-      jw?.update(t0, p);
-    };
-    let t0 = 0, freeT = [];
+    let freeT = [];
     // 마당 나무: 청크 가로수(느티 꼴)와 같은 풀에 넣어 재질과 잎을 나눠 씀
     const plant = placed => {
       for (const f of freeT) f(); freeT = [];
@@ -444,9 +440,9 @@ export function make(L) {
     // 메시 이름(gpu-a 촬영,__game 장면 검색용)
     inner.mesh.name = 'hanok-lanes';
     return {
-      get items() { return inner.items; }, get busy() { return inner.busy; }, mesh: inner.mesh, heads, get pools() { return pools; }, get hero() { return lastHero; }, heritage: her, oldTown: old, get jejuWalls() { return jw; },
+      get items() { return inner.items; }, get busy() { return inner.busy; }, mesh: inner.mesh, heads, get pools() { return pools; }, get hero() { return lastHero; },
       update(t, p) {
-        inner.update(t, p); her.update(t, p); old.update(t, p); t0 = t; jeju(p);
+        inner.update(t, p);
         if (!src && lit.length) {
           src = scene.getObjectByName?.('streetlight-pools') || null;
           if (src?.material) { pools = new THREE.InstancedMesh(pg, src.material, LMAX); pools.name = 'hanok-lantern-pools'; pools.count = 0; pools.visible = false; pools.renderOrder = src.renderOrder; pools.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(pools); dirty = true; }
@@ -457,7 +453,61 @@ export function make(L) {
         heads.visible = heads.count > 0 && gl > 0.01;
         if (pools) pools.visible = pools.count > 0 && gl > 0.01;
       },
-      dispose() { gone = true; signs?.dispose(); signs = null; inner.dispose(); her.dispose(); old.dispose(); jw?.dispose(); jw = null; scene.remove(heads); hg.dispose(); hm.dispose(); if (pools) { scene.remove(pools); pools.dispose?.(); } pg.dispose(); },
+      dispose() {
+        gone = true;
+        for (const area of areas) { area.gone = true; area.data = null; }
+        signs?.dispose(); signs = null; inner.dispose();
+        scene.remove(heads); heads.dispose(); hg.dispose(); hm.dispose();
+        if (pools) { scene.remove(pools); pools.dispose(); }
+        pg.dispose();
+      },
+    };
+  };
+
+  // The 600 m facade and 380 m lane layers only scan overlapping 500 m
+  // chunks. Warm them well before that range and keep them across short turns.
+  const create = o => {
+    const O = o.manifest?.origin, empty = [];
+    const towns = O ? oldTownZones(O) : [];
+    const lanes = O ? [...QUARTERS, ...HERO_QUARTERS, ...GYEONGJU_HERO_QUARTERS].map(([, la, lo, r]) => {
+      const x = (lo - O.lon) * O.kx, z = (O.lat - la) * O.kz;
+      return { x0: x - r, z0: z - r, x1: x + r, z1: z + r };
+    }) : [];
+    const near = (boxes, p, active) => {
+      const pad = active ? 2500 : 1500;
+      for (const b of boxes) if (p.x >= b.x0 - pad && p.x <= b.x1 + pad && p.z >= b.z0 - pad && p.z <= b.z1 + pad) return true;
+      return false;
+    };
+    const her = makeHeritage(L).create(o);
+    const JWM = makeJejuWalls(L), jwc = O ? JWM.zonesOf(O) : [];
+    let inner = null, old = null, jw = null, gone = false;
+    const jeju = (t0, p) => {
+      const d = Math.min(Infinity, ...jwc.map(c => Math.hypot(p.x - c.x, p.z - c.z)));
+      if (!jw && d < JW_ON) jw = JWM.create(o); else if (jw && d > JW_OFF) { jw.dispose(); jw = null; }
+      jw?.update(t0, p);
+    };
+    return {
+      get items() { return inner?.items || empty; }, get busy() { return !!(inner?.busy || old?.busy); },
+      get mesh() { return inner?.mesh; }, get heads() { return inner?.heads; }, get pools() { return inner?.pools; },
+      get hero() { return inner?.hero; }, heritage: her, get oldTown() { return old; }, get jejuWalls() { return jw; },
+      update(t, p) {
+        if (gone || !p) return;
+        if (near(lanes, p, inner)) inner ??= createLanes(o);
+        else if (inner) { inner.dispose(); inner = null; }
+        inner?.update(t, p);
+        her.update(t, p);
+        if (near(towns, p, old)) old ??= makeOldTown(L).create(o);
+        else if (old) { old.dispose(); old = null; }
+        if (old) old.update(t, p);
+
+        jeju(t, p);
+      },
+      dispose() {
+        if (gone) return;
+        gone = true;
+        inner?.dispose(); her.dispose(); old?.dispose(); jw?.dispose();
+        inner = old = jw = null;
+      },
     };
   };
   return { QUARTERS, HERO_QUARTERS, GYEONGJU_HERO_QUARTERS, quartersOf, heroesOf, placeSteps, place: o => run(placeSteps(o)), create };

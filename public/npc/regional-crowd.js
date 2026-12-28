@@ -243,7 +243,7 @@ export function promChains(lines, tx, tz, cs, ok, y) {
   for (const ln of lines) {
     if (!ln.P.some(([x, z]) => x >= x0 && x <= x1 && z >= z0 && z <= z1)) continue;
     // [BLDG-B] a wall line (ln.Y): WALL_D lanes, cy the walkway height at each point (chain wy)
-    for (const d of ln.Y ? WALL_D : ln.beach ? [...PROM_D, ...SAND_D] : PROM_D) {
+    for (const d of ln.Y ? WALL_D : ln.lanes ? ln.lanes : ln.beach ? [...PROM_D, ...SAND_D] : PROM_D) {
       let cur = [], cl = 0, s = 0, nx0 = 0, cy = [];
       const flush = () => {
         if (cur.length >= 6 && cl >= 11) {

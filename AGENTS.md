@@ -121,6 +121,14 @@ Ordinary PRs target five minutes. Use `npm run ci:plan` to check whether the sha
 6. Tidying the UI means gathering things into one small place that opens when needed, not deleting them. Before removing a feature or a piece of information, find a compact spot for it (a badge, one line in a card, a tap to expand).
 7. Never load the page again by itself in play: a reload shows the loading screen from the start and the player leaves. Recover in place and wait. If the page really has to open again, do it after a press by the player and call `__koopGo()` first. The guard in `index.html` blocks the rest and `node tests/no-reload.mjs` (test:oss, CI) catches new places.
 
+**Opening PRs (MUST)**
+
+These three rules are mandatory for every person and every AI agent. They keep CI and the merge train from being swamped.
+
+- **MUST group similar small changes.** Changes to the same feature or the same area go into one PR.
+- **MUST NOT stack a PR on your own unmerged PR.** If the new work needs that PR, or continues it, add commits to that PR instead. When one PR in a stack is blocked, everything above it is blocked too.
+- **MUST NOT have more than 20 open PRs per person.** Drafts count, and so do PRs that AI agents open for that person. At 20, get existing PRs merged, combined or closed before opening another. Check the number before opening a PR.
+
 **PR status**
 
 Use the [review checklist](docs/PR-REVIEW.md#english) to distinguish a verified defect from a pending check. Recheck remaining PRs after each merge.
@@ -272,6 +280,14 @@ CI를 추가하거나 확대할 때는 **[최소 검사 원칙](.github/workflow
 5. UI를 고칠 때는 항상 편의를 생각합니다. 누르면 눈에 보이는 반응이 있고, 숨겨도 필요한 정보는 잃지 않고, 단계는 줄이고, `npm run ui:overlap`에서 고정 핵심 HUD 간 겹침 0건을 확인합니다.
 6. UI 정리는 없애기보다 한곳에 작게 모으고 필요할 때 펼치는 방식으로 합니다. 기능이나 정보를 빼기 전에 작은 자리(배지, 카드 한 줄, 눌러서 펼치기)를 먼저 찾습니다.
 7. 노는 중에는 페이지를 저절로 다시 열지 않습니다. 다시 불러오면 로딩을 처음부터 봐야 해서 사람이 떠납니다. 문제가 생기면 그 자리에서 기다리며 고치고, 꼭 다시 열어야 하면 사람이 단추를 누른 뒤 `__koopGo()`를 부르고 엽니다. `index.html`의 안전장치가 나머지를 막고 `node tests/no-reload.mjs`(test:oss, CI)가 새로 생긴 곳을 잡습니다.
+
+**PR 올리기 (MUST, 필수)**
+
+아래 세 가지는 사람과 AI 에이전트 모두 반드시 지켜야 합니다. CI와 병합 열차가 PR에 밀려 멈추지 않게 하는 규칙입니다.
+
+- **비슷한 작은 수정은 반드시 묶습니다.** 같은 기능이나 같은 지역의 수정은 PR 하나로 올립니다.
+- **병합되지 않은 자기 PR 위에 새 PR을 쌓지 않습니다.** 그 PR이 필요하거나 이어지는 작업이면 새 PR을 여는 대신 그 PR 안에 커밋을 더합니다. 쌓아 두면 앞의 PR이 막힐 때 뒤의 PR도 모두 막힙니다.
+- **열린 PR은 한 사람당 20개를 넘기지 않습니다.** Draft와 AI 에이전트가 그 사람을 대신해 연 PR도 셉니다. 20개가 되면 기존 PR을 병합하거나 합치거나 닫은 뒤에 새로 엽니다. PR을 열기 전에 개수를 확인합니다.
 
 **PR 상태**
 

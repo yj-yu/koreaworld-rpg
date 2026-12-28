@@ -57,6 +57,64 @@ for (const f of walk('src').filter(f => f.endsWith('.js'))) {
 }
 for (const f of ['src/fleet/aircraft.js', 'src/fleet/damage.js', 'src/fleet/wheels.js']) assert.ok(!fs.existsSync(f), f + ' moved');
 
+// The atlas URL must stay visible to the public-module versioner. Its code
+// belongs to the explicit search action, including after a cancelled load.
+{
+  const search = rd('public/app-ext/search.js');
+  assert.match(search, /async function openTrails\(button\)[\s\S]*?new URL\('\.\.\/trails\/atlas\.js', import\.meta\.url\);\s+const \{ mount \} = await import\(url\.href\)/);
+  assert.equal(search.split('../trails/atlas.js').length, 2);
+  const { default: make } = await import('../public/app-ext/search.js');
+  const before = globalThis.document;
+  const tabs = 'root,input,list,cur,nv,kk,tab';
+  const nodes = new Map();
+  const get = id => {
+    if (!nodes.has(id)) nodes.set(id, { dataset: { f: '' }, value: '', textContent: '', focus() {} });
+    return nodes.get(id);
+  };
+  const notices = [];
+  globalThis.document = { getElementById: get, exitPointerLock() {}, documentElement: { lang: 'en' } };
+  try {
+    const { createSearchManager } = make({
+      getSh: () => ({ ui: { srch: { ids: tabs } } }), ldJ: () => [],
+      QUICK_JUMPS: [], KOREA_QUICK_JUMPS: [], NORTH_JUMPS: [],
+      parseExternalMapInput: () => null, rankSearchMatch: () => null,
+    });
+    const manager = createSearchManager({
+      manifest: { origin: { lat: 37, lon: 127, kx: 90000, kz: 111000 }, zones: [] },
+      map: { pool: [], ext: () => ['', ''] }, bridges: [], st: { pos: { x: 0, z: 0 } },
+      onToast: text => notices.push(text),
+    });
+    const root = get('sw-root'), list = get('sw-list');
+    const click = button => root.onclick({ target: { closest: () => button } });
+    manager.openModal('', () => {});
+    assert.doesNotMatch(list.innerHTML, /data-trails/);
+    manager.openModal('');
+    assert.match(list.innerHTML, /data-trails=.*Walking and cycling routes/);
+    click({ dataset: { t: 's' } });
+    assert.doesNotMatch(list.innerHTML, /data-trails/);
+    click({ dataset: { t: 'p' } });
+    assert.match(list.innerHTML, /data-trails=/);
+    const button = { dataset: { trails: 'open' } };
+    const pending = click(button);
+    assert.equal(button.disabled, true);
+    manager.close();
+    manager.openModal('');
+    await pending;
+    assert.equal(manager.open, true);
+    assert.deepEqual(notices, []);
+    // The minimal document cannot mount a real panel. Failure must keep
+    // the modal usable and make the originating action available again.
+    await click(button);
+    assert.equal(button.disabled, false);
+    assert.match(button.textContent, /Retry/);
+    assert.equal(notices.length, 1);
+    assert.equal(manager.open, true);
+    manager.close();
+  } finally {
+    globalThis.document = before;
+  }
+}
+
 // 4. 공개 모듈은 서로만 가져옴
 for (const f of walk('public/app-ext')) {
   const imps = [...rd(f).matchAll(/^import .* from '([^']+)';$/gm)].map(m => m[1]);
@@ -127,7 +185,7 @@ for (const f of walk('public/app-ext')) {
     assert.equal(typeof kit.workshop, 'function');
     assert.equal(typeof kit.plotHeight, 'function');
     assert.equal(typeof kit.footprint, 'function');
-  } else if (/^public\/app-ext\/north-(bipa-pier|rajin-landing)\.js$/.test(f)) {
+  } else if (/^public\/app-ext\/north-(bipa-pier|rajin-landing|rajin-yards)\.js$/.test(f)) {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js']);
     const kit=await import('../public/app-ext/north-moorings.js');
     assert.equal(typeof kit.rod, 'function');
@@ -216,10 +274,13 @@ for (const f of walk('public/app-ext')) {
         assert.notDeepEqual(trace(paintSite, 1, lamps), trace(paintSite, 2, lamps));
       }
     }
+  } else if (f === 'public/app-ext/nature-search.js') {
+    assert.deepEqual(imps, ['./nature-query.js']);
+    assert.ok(!rd(f).includes('import.meta.glob'));
   } else if (f.startsWith('public/app-ext/regional/')) {
     // The explorer is a closed lazy graph. No bundle imports or scene dependencies.
     const edges = {
-      'guide.js': ['./lookup.js', './place.js', './district/guide.js', './access/guide.js'],
+      'guide.js': ['./lookup.js', './district/query.js', './place.js', './district/guide.js', './access/guide.js'],
       'lookup.js': ['./indexing.js'],
       'indexing.js': [],
       'place.js': [],
@@ -227,6 +288,7 @@ for (const f of walk('public/app-ext')) {
       'access/nearby.js': ['../lookup.js', '../indexing.js', '../place.js', './plan.js'],
       'access/plan.js': [],
       'access/view.js': ['./plan.js', './nearby.js'],
+      'district/query.js': ['../indexing.js', '../lookup.js', '../place.js', './directory.js'],
       'district/directory.js': ['../lookup.js', '../indexing.js'],
       'district/guide.js': ['../place.js', './directory.js'],
     };
@@ -234,7 +296,7 @@ for (const f of walk('public/app-ext')) {
     for (const spec of imps) assert.ok(fs.existsSync(new URL(spec, new URL('../' + f, import.meta.url))));
   } else if (f === 'public/app-ext/search.js') {
     // Search may share the public airfield coordinates and nearby ranker. Load the explorer only on request.
-    assert.deepEqual(imps, ['../airports/search.js', './search-near.js', './regional/guide.js']);
+    assert.deepEqual(imps, ['../airports/search.js', './search-near.js', './nature-search.js', './regional/guide.js']);
     const {airportRows}=await import('../public/airports/search.js');
     assert.equal(airportRows().filter(row=>row[0].includes('여객청사')).length,18);
   } else if (f === 'public/app-ext/north-masikryong.js') {
@@ -273,9 +335,15 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, ['./north-transit.js']);
     assert.ok(fs.existsSync(new URL('../public/app-ext/' + imps[0], import.meta.url)));
   } else if (f === 'public/app-ext/korea-stream.js') {
+    // The lane dependency clips surveyed access roads before they are streamed.
+    const afterTunnels = imps.indexOf('../structs/korea-tunnels.js') + 1;
+    assert.deepEqual(imps.splice(afterTunnels, 1), ['../structs/regional-lanes.js']);
+    const lanes = await import('../public/structs/regional-lanes.js');
+    assert.equal(typeof lanes.tileWays, 'function');
+    assert.equal(typeof lanes.uncoveredWays, 'function');
     // Lakes with islands: the only user of the polygon cutter, which stays out of the bundle with it.
     // the painted village, the mapped ground of a campus, the beaches and the ground of Jeju: they import nothing but the kit of public/nature
-    assert.deepEqual(imps, ['./earcut.js', '../structs/hill-paint.js', './campus-ground.js', './beach-ground.js', './shore-edits.js', '../traffic-ext/base-rows.js', '../structs/deck-survey/page.js', './plaza-ground.js', '../structs/trackside/page.js', '../structs/roundabouts/index.js', '../structs/footways/page.js', './region-shops.js', '../structs/korea-tunnels.js', '../nature/deokjin-pond.js', '../nature/jeju-ground.js', '../nature/halla-ground.js', '../nature/maisan-ground.js', './crags.js', '../nature/ulsan-ground.js', '../mountains/ground.js', '../nature/mudeung-ground.js']);
+    assert.deepEqual(imps, ['./earcut.js', '../structs/hill-paint.js', './campus-ground.js', './beach-ground.js', './shore-edits.js', '../traffic-ext/base-rows.js', '../structs/deck-survey/page.js', './plaza-ground.js', '../structs/trackside/page.js', '../structs/roundabouts/index.js', '../structs/footways/page.js', './region-shops.js', '../structs/korea-tunnels.js', './chogang.js', '../nature/deokjin-pond.js', '../nature/jeju-ground.js', '../nature/halla-ground.js', '../nature/maisan-ground.js', './crags.js', '../nature/ulsan-ground.js', '../mountains/ground.js', '../nature/mudeung-ground.js']);
     assert.equal(typeof (await import('../public/app-ext/earcut.js')).default, 'function');
   } else if (f === 'public/app-ext/crags.js' || f === 'public/app-ext/hyeongje-ground.js') {
     // Rock of the mountains: the one noise all of public/nature shares.

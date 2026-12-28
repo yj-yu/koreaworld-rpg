@@ -1,5 +1,5 @@
 import * as THREE from '../three-ns.js';
-import { facade, officeNight, windowRates } from '../surface-highlights.js';
+import { facade, officeNight, windowRates } from '../street-surfaces.js';
 import { modelModule } from '../model-module.js';
 
 // Night look of a few landmark GLBs, loaded with them. No lights are added: the floodlighting

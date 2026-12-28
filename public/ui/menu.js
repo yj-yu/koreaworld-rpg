@@ -267,16 +267,8 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     helpSwitch.setAttribute('aria-pressed', String(keyboard));
     helpSwitch.textContent = keyboard ? '터치' : '키보드';
   }
-  /** A press on a thing to do: straight to its place, the same jump as 바로 이동 on the map. A kind of shop opens the search for the nearest. */
-  async function jumpTo(what, [label, a, b]) {
-    const g = G(), name = label || what; if (!g) return;
-    if (a === '?') { close(); return g.ensureSearch().then(s => s.openModal(label)); }
-    // a bench or a boat would pull the player back: only rides that let go on a jump (visit/east/ride.js) may be left this way
-    if (st.seat && !st.seat.jump) return toast('🪑 먼저 자리에서 일어난 뒤 이동하세요');
-    let x, z;
-    if (typeof a === 'string') { const p = (await import('../visit/places.js')).PLACES.find(p => p.id === a); if (!p) return; ({ x, z } = p); } else [x, z] = toXZ(a, b);
-    close(); g.ensureSearch().then(s => s.visit([name, name === what ? '' : what, 'p', x, z]));
-  }
+  /** A press on a thing to do: straight to its place (things-to-do.js, shared with the phone and the quest book) */
+  const jumpTo = (what, target) => import('./things-to-do.js').then(m => m.goThing(G(), what, target, { toast, leave: close }));
   const pressJump = e => { const b = e.target.closest?.('[data-jump]'), j = b && jumps[+b.dataset.jump]; if (!j) return; e.preventDefault(); b.classList.add('going'); jumpTo(...j).finally(() => b.classList.remove('going')); };
   $('ui-help').addEventListener('click', pressJump);
   $('ui-help').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.ui-jump')) pressJump(e); });
