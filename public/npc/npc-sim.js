@@ -810,6 +810,9 @@ export function create(capBuf, o = {}) {
         if (!far(b) || !sameLevel(a,b)) continue;
         const place = shoulder(a,sd,far) || shoulder(a,-sd,far);
         if (!place) continue;
+        // Research replays can supply a pace for just one of the pair.
+        a.spd ??= b.spd;
+        b.spd ??= a.spd;
         Object.assign(b, { pts: a.pts, ch: a.ch, vi: a.vi, d: a.d, ln: a.ln, sw: a.sw, zone: a.zone, x:place.x, z:place.z, y:null, _tv:-1, wt:0 });
         walks.push({ a, b, k, na:a.npc, nb:b.npc, apart:0 });
         a._cp = b; b._cp = a; a._wt = so.t + 4 + (a.hs0 % 9); so.n[k]++;
