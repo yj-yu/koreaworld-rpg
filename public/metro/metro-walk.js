@@ -15,7 +15,7 @@ import { aimBench, blocked, busyAt, railLayout, slide, turnAt } from './rail-lay
 import { laneAt, pitch as lanePitch } from './metro-readers.js';
 import { liftRide } from './metro-elevator.js';
 import { serviceClock } from './metro-clock.js';
-import { doorCenter as door, platformStep, regionalStations, roomFor, entrancePoint, fareBarrier, stationPath, AISLE, WALK } from './metro-path.js';
+import { doorCenter as door, platformStep, regionalStations, regionalDoors, regionalStreetDoor, firstExitNumber, roomFor, entrancePoint, fareBarrier, stationPath, AISLE, WALK } from './metro-path.js';
 import { DECK, connectStairs, rideAt, trainRoom, shift, DWELL } from './metro-rail.js';
 import { createTimetable, trainAtPlatform, regionalServices, otherFace, passingTrain } from './metro-service.js';
 import { WALL, stationDoors, nearestPortal, mouth, otherDoor, transferPath, betweenDecks, paidBranches } from './metro-transfer.js';
@@ -29,7 +29,7 @@ const clamp = (v,a,b) => Math.max(a,Math.min(v,b));
 const tr = s => globalThis.__i18n?.tr?.(s) ?? s;
 const hint = key => document.body.classList.contains('mb-touch') ? '' : key+'  ';
 const title = s => tr(s.labelName+'역');
-const primary = s => ({s,pin:s.exits?.[0],width:exitProfile(s,s.exits?.[0]).width,number:s.exits?.[0]?.[3] || 1,y:s.y,x:s.exitX,z:s.exitZ,yaw:s.exitYaw,scale:s.exits?.[0]?.[4] || 1});
+const primary = s => ({s,pin:s.exits?.[0],width:exitProfile(s,s.exits?.[0]).width,number:firstExitNumber(s),y:s.y,x:s.exitX,z:s.exitZ,yaw:s.exitYaw,scale:s.exits?.[0]?.[4] || 1});
 const islandAisle=x=>abs(abs(x)-4.8)<1.55;
 const cue = (name,gain) => globalThis.__koopSfx?.cue?.(name,gain,undefined,undefined,{late:true});
 const hold = (name,gain,rate) => globalThis.__koopSfx?.hold?.(name,gain,undefined,undefined,{rate});
@@ -45,7 +45,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
   const portals=railEntrances(T,scene,boxes,rail.stations,streamer,surfaceAt,stations);
   const lineInfo=id=>railLines[id] || metroLine(id);
   const exitsOf=s=>s.intercity ? railDoors(primary(s))
-    : s.regional ? s.entries.map(([,x,z,a],i)=>({s,x,z,yaw:a*PI/180,scale:1,number:i+1,secondary:i>0}))
+    : s.regional ? regionalDoors(s)
     : [primary(s),...(otherExits?.(s) || []).map((a,i)=>({...a,number:a.number || i+2,secondary:true}))];
   const reserve=streamer?.reserveRail && (streamer.rail || railReserve(surfaceAt));
   if(reserve && !streamer.rail)streamer.reserveRail(reserve);
@@ -585,6 +585,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     }
     return v.y;
   }
+  let lastRegional;
   function approach(pos, main, extra, disabled) {
     opening?.hide();
     if(!trip && scene.userData.railNear && services?.length) {
@@ -630,8 +631,8 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     for (const a of extra) if (abs(pos.x-a.x)<pad && abs(pos.z-a.z)<pad)
       consider({s:a.s,number:a.e[3],pin:a.e,x:a.x,y:a.y,z:a.z,yaw:a.yw,width:exitProfile(a.s,a.e).width,scale:a.e[4]||1});
     if (regional) for (const a of exits || []) if (abs(pos.x-a.x)<pad && abs(pos.z-a.z)<pad && a.name) {
-      const s=regional.find(r=>r.entries.some(e=>e[1]===a.x && e[2]===a.z));
-      if (s) consider({...a,s,scale:1});
+      const exit=regionalStreetDoor(regional,a,lastRegional);
+      if (exit) { lastRegional=exit.s; consider(exit); }
     }
     if (!warmed && comingUp(main,extra,exits,pos,190)) warmStairs();
     if (!nearby.length) return;

@@ -100,7 +100,27 @@ export function make(L) {
       for (let d = 0.5; d <= dr + 1e-9; d += 0.5) if (inO(b, mx + nx * d, mz + nz * d)) return false;
       return true;
     };
-    const inO = (b, x, z) => bAt(x, z).some(o => o !== b && isBldg(o) && pip(x, z, o.pts));
+    const inO = (b, x, z) => {
+      const near = bAt(x, z);
+      for (let i = 0; i < near.length; i++) {
+        const o = near[i];
+        if (o === b || x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) continue;
+        if (isBldg(o) && pip(x, z, o.pts)) return true;
+      }
+      return false;
+    };
+    // Most of the measured shop bands in the tile are on unrelated streets.
+    // Reject by the same radius before computing the distance or face direction.
+    function hasBand(mx, mz, nx, nz, length) {
+      for (let i = 0; i < bf.length; i++) {
+        const face = bf[i], dx = face[0] - mx, dz = face[1] - mz;
+        const radius = length / 2 + face[4] / 2 + 0.5;
+        if (Math.abs(dx) >= radius || Math.abs(dz) >= radius) continue;
+        if (face[2] * nx + face[3] * nz > 0.9 && Math.abs(dx * nx + dz * nz) < 0.6 &&
+            Mhypot(dx, dz) < radius) return true;
+      }
+      return false;
+    }
     const KC = new Map(), kiosk = b => { if (!KC.has(b)) KC.set(b, (b.x1 - b.x0) * (b.z1 - b.z0) <= KA && !b.pil && !b.gw && [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]].every(([a, c]) => !inO(b, a < 0 ? b.x0 - KR : a > 0 ? b.x1 + KR : (b.x0 + b.x1) / 2, c < 0 ? b.z0 - KR : c > 0 ? b.z1 + KR : (b.z0 + b.z1) / 2))); return KC.get(b); };
     const clearKiosk = (b, mx, mz, nx, nz) => {
       for (let d = 0.5; d <= 6 + 1e-9; d += 0.5) { const x = mx + nx * d, z = mz + nz * d; if (inO(b, x, z) || rd(x, z, 0.5, 9, 0, 1)) return false; }
@@ -126,7 +146,7 @@ export function make(L) {
         // 길 앞(읍내,도심 규칙) 또는 도심만: 넓은 마당 앞(plaza, 아래 dt 판정에서 clearPlaza)
         const onRoad = [1.5, 3, 4.5, 6].some(d => rd(mx + nx * d, mz + nz * d, 0, 4, 1, 1));
         if (mode === 'strip' || !onRoad && mode === 'town') continue;
-        if (bf.some(([x, z, fx, fz, l]) => Mhypot(x - mx, z - mz) < L0 / 2 + l / 2 + 0.5 && fx * nx + fz * nz > 0.9 && Math.abs((x - mx) * nx + (z - mz) * nz) < 0.6)) continue;
+        if (hasBand(mx, mz, nx, nz, L0)) continue;
         const g = Mmin(H(mx + nx * 0.6, mz + nz * 0.6), H(ax + nx * 0.6, az + nz * 0.6), H(P[j * 2] + nx * 0.6, P[j * 2 + 1] + nz * 0.6)), hh = b.top - g;
         // dt = 도심 상가 거리 높은 건물 1층(isDowntownEdge). 아니면 읍내 규칙 그대로(해시 < 0.75, 높이 2.8 ~ 8.5 m)
         // 도심 변은 앞이 트여야 함: 벽 앞 0.5 m부터 처음 길 점(1.5/3/4.5/6 m)까지 0.5 m마다 다른 건물 밖(맞붙은 건물 사이 틈을 거리로 보지 않게)
@@ -155,7 +175,12 @@ export function make(L) {
         const put = (t, ph, a, d, y, s, col, o = {}) => out.push({ t, ph, x: ax + ux * a + nx * d, y, z: az + uz * a + nz * d, yaw, s, col, ...o });
         for (let c = 0; c < sb; c++) {
           // 비탈: 칸마다 제 앞 지반에 섬(변 하나로 재면 윗쪽 칸이 땅에 묻힘)
-          const t = (c + 0.5) * w, g = bbE ? g0 : Mmax(g0, Mmin(...[-0.45, 0, 0.45].map(e => H(ax + ux * (t + e * w) + nx * 0.6, az + uz * (t + e * w) + nz * 0.6))));
+          const t = (c + 0.5) * w;
+          // Road widths can overlap a footprint. Test the centre of each
+          // inferred bay, not the whole edge: keep its clear neighbours and
+          // the worker's registered shops. Use the awning's road tolerance.
+          if (onCarr(ax + ux * t + nx * FRONT, az + uz * t + nz * FRONT)) continue;
+          const g = bbE ? g0 : Mmax(g0, Mmin(...[-0.45, 0, 0.45].map(e => H(ax + ux * (t + e * w) + nx * 0.6, az + uz * (t + e * w) + nz * 0.6))));
           const hc = q => hash((ax + ux * t) * (0.71 + q * 0.13) + q, (az + uz * t) * (0.53 + q * 0.07) - q);
           // 도심: 맞벽 건물이 많아 칸 끝이 이웃 건물에 들어가면 그 칸 전체 생략(틀,유리,셔터,간판 바닥 네 모서리, 벽 뒤 0.01, 벽 선 0(이웃 건물 변과 겹친 선), 앞 0.13 m)
           if (dt && [-1, 1].some(e => [-0.01, 0, 0.13, FRONT + 0.06].some(d => inO(b, ax + ux * (t + e * (w - 0.3) / 2) + nx * d, az + uz * (t + e * (w - 0.3) / 2) + nz * d)))) continue;

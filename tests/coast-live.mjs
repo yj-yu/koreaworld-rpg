@@ -33,6 +33,8 @@ if (parentPort) {
   scene.addEventListener('childadded', ({child: m}) => {
     watched.add(m);
     for (const obj of [m.geometry,m.material]) obj.addEventListener('dispose', () => tidied++);
+    assert.equal(m.castShadow, m.name === 'coast-jangsa', m.name);
+    assert.ok(m.receiveShadow && !m.userData.farShadow);
     assert.ok(m.name.startsWith('coast-') && m.material.vertexColors && !m.material.map);
     const g=m.geometry, {position,normal,color}=g.attributes;
     assert.ok(!g.attributes.uv && g.index.count/3 < 13000);
@@ -221,6 +223,7 @@ if (parentPort) {
     for (const [id, a, b, range, deck, walls] of [
       ['naksansa-gwaneum', 38.12649, 128.62847, 420, 0],
       ['gohado', 34.777924275, 126.3592348, 480, 1],
+      ['jangsa', 36.27960972, 129.37784777, 480, 1],
       ['gagwonsa', 36.835157, 127.19688, 340, 0],
       ['yangnim', 35.14023478, 126.91686832, 320, 5, 13],
       ['sapgyo-deck', 36.89256539, 126.82319996, 385, 14, 55],

@@ -10,7 +10,7 @@ import earcut from './earcut.js';
 import { hillHome, hillTile, hillView } from '../structs/hill-paint.js';
 import { groundOf, coverGround, dressTile, lotOf, schoolRaster, copySchoolGround } from './campus-ground.js';
 import { beachGround, MARGIN as BEACH_M } from './beach-ground.js';
-import { BEACHES as SHORE_BEACHES, OVER_SEA, overSea, coastPines } from './shore-edits.js';
+import { BEACHES as SHORE_BEACHES, OVER_SEA, overSea, coastPines, jangsa } from './shore-edits.js';
 import { tablesFor, indexRows, freshIn, fitBases } from '../traffic-ext/base-rows.js';
 import { createDeckSurvey } from '../structs/deck-survey/page.js';
 import { createPlazaGround } from './plaza-ground.js';
@@ -189,6 +189,7 @@ const WOLJI_DROP = [[198429.5, 192206], [198358.7, 192098.9]];
 // four Wolmi stations and the Sihwa tower and culture centre. Test after
 // combining both maps. The ship straddles a 5 m deduplication boundary.
 const COAST_DROP = [
+  jangsa.hull,
   // Both tiles of the keeper's house at Udo have this point inside.
   [-1078, 451999],
   [-25635.55, 24505.98], [-25630.69, 24512.82], [-25592.52, 25075.58],
@@ -1974,8 +1975,10 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     // Buildings just over the edge count too, or a quay ends in a 2.6 m step at the tile seam (Gyeongpo, Hyeopjae).
     if (land && mvts.length && heights.some((h, q) => h < 2.6 && !inlandW[q])) for (let b = -1; b <= 2; b++) for (let a = -1; a <= 2; a++)
       if (a < 0 || a > 1 || b < 0 || b > 1) sks.push(await readSlot(tx * 2 + a, tz * 2 + b, missing));
+    const museum = jangsa.contains(tx, tz, TERRAIN_TILE_SIZE);
     for (const sk of sks) if (sk) for (const b of sk.blds) {
       if (b.x1 < x0 - 30 || b.x0 > x1 + 30 || b.z1 < z0 - 30 || b.z0 > z1 + 30) continue;
+      if (museum && pip(jangsa.hull[0], jangsa.hull[1], b.pts)) continue;
       const i0 = Mx(0, Mf((b.x0 - 25 - x0) / cell)), i1 = Mn(n - 1, Mc((b.x1 + 25 - x0) / cell));
       const j0 = Mx(0, Mf((b.z0 - 25 - z0) / cell)), j1 = Mn(n - 1, Mc((b.z1 + 25 - z0) / cell));
       for (let jj = j0; jj <= j1; jj++) for (let ii = i0; ii <= i1; ii++) {
@@ -2347,6 +2350,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     for (const m of mvts) for (const [px, pz, cat, nm] of m.p) addSign(px, pz, cat, nm);
     appendShopSigns(extra, tx, tz, addSign);
     await brk();
+    if (jangsa.contains(tx, tz, CHUNK_SIZE)) await jangsa.fit(roads, RFLAG_BRIDGE);
     folkLanes(roads, folkEx());
     const paths=await nodeRoads(roads);
     if (owner !== north && north?.owns(tx, tz)) throw new DOMException('Region changed', 'AbortError');
@@ -2420,7 +2424,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     setGroundFill: hex => { gHex = hex; horizon?.mat?.emissive.setHex(hex); hills?.light(hex); north?.relief?.light(hex); },
     buildTerrain, dressTile, lotOf, buildChunk, roofCaps, shopFronts, recovered, crossings: getCrossings, krSigns, krPublic, patchChunk, detectRegion,
     getLakeData: (tx, tz) => lruG(lakeC, `${tx},${tz}`) || null,
-    roadNamesAt, boresOf, decksOf: deckSurvey.of, clearTrack: trackside.clear, clearPlazas: b => { plazas.clearTrees(b); coastPines(b); }, onPlazas: plazas.at, walksOf: walkSurvey.of, tunnelsNear, get nameRev() { return vectorMap.nameRev; },
+    roadNamesAt, boresOf, decksOf: deckSurvey.of, clearTrack: trackside.clear, groundAt: (x, z) => mouthGround([x, z]), clearPlazas: b => { plazas.clearTrees(b); coastPines(b); }, onPlazas: plazas.at, walksOf: walkSurvey.of, tunnelsNear, get nameRev() { return vectorMap.nameRev; },
     hasLakeEntry: (tx, tz) => lakeC.has(`${tx},${tz}`),
     demMissed: (tx, tz) => demMiss.has(`${tx},${tz}`), demWait,
   };

@@ -74,8 +74,10 @@ function matrix(log) {
   requireCheck(rows.length === 1, 'Missing or ambiguous verify job list');
   let list;
   try { list = JSON.parse(rows[0].slice(5)); } catch { throw new Error('Malformed verify job list'); }
-  requireCheck(Array.isArray(list) && list.every(k => /^(?:flight|render|ui|tests-[1-3])$/.test(k)) &&
+  requireCheck(Array.isArray(list) && list.every(k => typeof k === 'string' && /^(?:flight|render|ui|tests-[1-8])$/.test(k)) &&
     new Set(list).size === list.length, 'Unexpected verify job list');
+  const groups = list.filter(k => k.startsWith('tests-'));
+  requireCheck(groups.every((k, i) => k === 'tests-' + (i + 1)), 'Missing or out-of-order test job');
   return list.map(k => 'checks (' + k + ')');
 }
 

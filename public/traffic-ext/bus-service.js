@@ -7,6 +7,7 @@
 import { COACH, createBusTiles, dayOf, departures, joinCoach, joinTiles } from './bus-net.js';
 import { regionsNear } from './bases.js';
 import { busPath, snapStop } from './regional.js';
+import { remainingCoachCalls, replaceRideRoute } from './bus-net.js';
 
 const { abs, ceil, floor, hypot, max, min, round } = Math;
 const NEAR = 2600, FAR = 9000;   // 이 안에 걸치는 타일을 받는다(m). FAR: 버스에 타 있을 때
@@ -170,14 +171,26 @@ export function createBusService({ origin, get }) {
     const { edges, nodes, edgeBuckets } = graph, T = [...tiles].filter(([, t]) => t), ix = lists.get('coach')?.ix, near = [], alike = new Map(), my = rideId();
     // 탄 고속버스의 노선은 멀리까지 놓는다: 지나는 점이 1.4 km마다 있어 좁게 놓으면 빠르게 달리다 노선 밖으로 나간다
     const span = r => (r.coach && r.id === my ? max(reach, 6000) : reach), inside = (s, r) => abs(s.x - x) < span(r) && abs(s.z - z) < span(r);
-    const R = joinTiles(T.filter(([k]) => !k.startsWith('coach/')).map(([, t]) => t)); yield;
-    if (ix) for (const [id, r] of joinCoach(ix, T.filter(([k]) => k.startsWith('coach/')).map(([, t]) => t))) R.set(id, r); yield;
+    const area = { x, z, reach, ride: my }, local = [], coaches = [];
+    for (const [key, t] of T) (key.startsWith('coach/') ? coaches : local).push(t);
+    const R = joinTiles(local, area); yield;
+    if (ix) for (const [id, r] of joinCoach(ix, coaches, area)) R.set(id, r); yield;
     for (const r of R.values()) {
       const S = r.stops.filter(s => inside(s, r)); if (!S.length) continue;
       if (r.coach && S.every(s => s.via) && r.id !== my) { const k = S.map(s => s.x + ',' + s.z).join(), n = alike.get(k) || 0; alike.set(k, n + 1); if (n >= ALIKE) continue; }
       near.push(r);
     }
-    const mine = ride && runs.get(ride); if (mine) mine.r = R.get(mine.key.slice(0, mine.key.indexOf('|'))) || mine.r;
+    const mine = ride && runs.get(ride);
+    if (mine) {
+      const id = rideId();
+      // Boarding may have changed during a yield, outside the original area.
+      let route = R.get(id);
+      if (!route && id !== my) {
+        const only = { ride: id };
+        route = id.startsWith('coach:') ? ix && joinCoach(ix, coaches, only).get(id) : joinTiles(local, only).get(id);
+      }
+      replaceRideRoute(mine, route, ix);
+    }
     if (!near.length && !mine) { clear(); return null; }
     if (wipe) { clear(); wipe(); }
     yield;
@@ -285,9 +298,7 @@ export function createBusService({ origin, get }) {
   /** 탄 고속버스가 앞으로 서는 곳 [{ name, x, z, km }] (먼 곳까지) */
   function line(a) {
     const q = runs.get(a), r = q && a.spawnN === q.n && q.r, ix = lists.get('coach')?.ix; if (!r?.calls || !ix) return null;
-    const last = r.stops.findLast(s => !s.via && s.d <= q.d + 30)?.name, names = stopsOf(r), at = max(0, names.indexOf(last)); let d = 0, seen = null;
-    const out = r.calls.map((k, i) => { const s = ix.s[k]; if (seen) d += hypot(s[1] - seen[1], s[2] - seen[2]); seen = s; return { name: s[0], x: s[1], z: s[2], d, i }; });
-    const f = r.km * 1000 / max(1, d); return out.filter(s => s.i > at || s.i === at && !last).map(s => ({ name: s.name, x: s.x, z: s.z, km: max(0, round((s.d * f - q.d) / 1000)) }));
+    return remainingCoachCalls(q, ix);
   }
   // 고른 행선지로 가나: 기다리는 정류장(want)보다 뒤에 그 이름이 있는 노선
   let wishAt = '', wishOf = null; const bound = new Map();

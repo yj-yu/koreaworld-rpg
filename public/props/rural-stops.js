@@ -19,6 +19,21 @@ export function make(L) {
   // 기둥 너비의 양끝까지 기운 지붕 밑면과 맞닿게 한다. d는 지붕 중심에서 뒤로 잰 거리.
   // 원점에서 수백 km 떨어진 타일에서는 Float32 행렬의 반올림으로 틈이 다시 벌어져 8 mm 더 묻는다.
   const postHeight = (d, pitch) => 2.33 - (d - 0.05) * Math.tan(pitch) - 0.03 / Math.cos(pitch) + 0.008;
+  // Fixed dimensions, shared like the colours. Only the base depends
+  // on local relief, so refitting does not clone every box size.
+  const size = {
+    post: [0.08, 2.125, 0.08],
+    plate: [0.04, 0.45, 0.6],
+    foot: [0.13, 0.24, 0.13],
+    roof: [3.9, 0.06, 2.25],
+    back: [3.2, 1.2, 0.04],
+    side: [0.04, 1.2, 0.8],
+    bench: [1.96, 0.06, 0.38],
+    rest: [1.96, 0.2, 0.05],
+    leg: [0.09, 0.43, 0.34],
+    frontPost: [0.1, postHeight(-0.75, 0.11), 0.1],
+    backPost: [0.1, postHeight(0.75, 0.11), 0.1],
+  };
   // 반환 [{ x, y(가운데), z, yaw, p(로컬 x축 기울기), s, col }]. s.k === 2 = 표지 기둥만(src/props/bus-stops.js가 서울식 쉘터도 작은 쉘터도 안 맞는다고 본 대도시 정류장)
   function placeStop(s, H) {
     const tl = Mhypot(s.tx, s.tz) || 1, ux = s.tx / tl, uz = s.tz / tl, nx = -uz, nz = ux, yaw = Matan2(-uz, ux), out = [];
@@ -26,9 +41,9 @@ export function make(L) {
     function sign(collar) {
       const [x, z] = W(-2.3, -0.9), g = H(x, z);
       const pb = (y, sz, col) => out.push({ x, y: g + y, z, yaw, p: 0, s: sz, col });
-      pb(2.125 / 2, [0.08, 2.125, 0.08], STEEL);
-      pb(2.35, [0.04, 0.45, 0.6], BLUE);
-      if (collar) pb(0.12, [0.13, 0.24, 0.13], POST);
+      pb(2.125 / 2, size.post, STEEL);
+      pb(2.35, size.plate, BLUE);
+      if (collar) pb(0.12, size.foot, POST);
     }
     if (s.k === 3) {
       // 벽붙이 얕은 쉘터(fitSlim 자리 s.cx, s.cz, 깊이 1 m): 바닥판, 뒤 기둥 2, 앞으로 내민 기운 지붕, 뒷벽, 의자. 표지 기둥은 원래 자리(k 2와 같음)
@@ -56,16 +71,16 @@ export function make(L) {
     // 바닥판(최저 지반 − 0.1 ~ y0)
     box(0, 0, -(y0 - lo + 0.1) / 2, [3.8, y0 - lo + 0.1, 2], CONC);
     for (const d of [-0.75, 0.75]) {
-      const h = postHeight(d, 0.11);
-      for (const a of [-1.6, 1.6]) box(a, d, h / 2, [0.1, h, 0.1], POST);
+      const post = d < 0 ? size.frontPost : size.backPost;
+      for (const a of [-1.6, 1.6]) box(a, d, post[1] / 2, post, POST);
     }
-    box(0, 0, 2.33, [3.9, 0.06, 2.25], ROOF[k], 0.11);
-    box(0, 0.75, 0.75, [3.2, 1.2, 0.04], PANEL);
-    for (const a of [-1.6, 1.6]) box(a, 0.35, 0.75, [0.04, 1.2, 0.8], PANEL);
+    box(0, 0, 2.33, size.roof, ROOF[k], 0.11);
+    box(0, 0.75, 0.75, size.back, PANEL);
+    for (const a of [-1.6, 1.6]) box(a, 0.35, 0.75, size.side, PANEL);
     // 의자 끝에서 기둥까지 1.05 m를 비워 옆에서 함께 기다릴 수 있다. 기존 흰 띠 한 개를 등받이로 전용.
-    box(-0.48, 0.5, 0.45, [1.96, 0.06, 0.38], WOOD);
-    box(-0.48, 0.707, 0.79, [1.96, 0.2, 0.05], WOOD);
-    for (const a of [-1.26, 0.3]) box(a, 0.5, 0.215, [0.09, 0.43, 0.34], STEEL);
+    box(-0.48, 0.5, 0.45, size.bench, WOOD);
+    box(-0.48, 0.707, 0.79, size.rest, WOOD);
+    for (const a of [-1.26, 0.3]) box(a, 0.5, 0.215, size.leg, STEEL);
     sign(false);
     return out;
   }
@@ -166,7 +181,34 @@ export function make(L) {
     mesh.name = 'rural-stops';
     mesh.count = 0; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.setColorAt(0, C.set(1, 1, 1)); o.scene.add(mesh); warm(mesh);
     let pools;
-    let items = [], bx = Infinity, bz = 0, ver = -1, rad = 0, stops = [];
+    let items = [], bx = Infinity, bz = 0, rad = 0, stops = [];
+    let villageVersion, compactVersion, estimatedVersion, disposed = false;
+    // A stop tile can precede the terrain. Keep the provisional shelter
+    // visible, then refit when the exact pad or pole gains ground data.
+    // Only check missing terrain under this batch, including seams.
+    let unresolved, wait = 0;
+    const terrain = o.streamer;
+    const height = (x, z) => {
+      if (!terrain.hasTerrainAt(x, z)) (unresolved ||= []).push(x, z);
+      return o.heightAt(x, z);
+    };
+    function groundArrived(dt) {
+      wait -= dt;
+      if (wait > 0) return false;
+      wait = .25;
+      for (let i = 0; i < unresolved.length; i += 2) {
+        if (terrain.hasTerrainAt(unresolved[i], unresolved[i + 1])) return true;
+      }
+      return false;
+    }
+    // Only the live prefix is drawn. A second placement before a render
+    // replaces the first prefix, including after shrinking or growing.
+    function upload(attr, n) {
+      const count = n * attr.itemSize;
+      if (attr.updateRanges.length) attr.updateRanges[0].count = count;
+      else attr.addUpdateRange(0, count);
+      attr.needsUpdate = true;
+    }
     // k 2 정류장 → 얕은 쉘터 자리(정류장 객체마다 한 번, 지형,청크가 아직이면 다음에 다시)
     const slim = new WeakMap();
     const slimOf = s => {
@@ -184,11 +226,28 @@ export function make(L) {
       return r;
     };
     const rebuild = (x, z, r) => {
-      const H = o.heightAt, xs = o.scene.userData.xs || [];
+      unresolved = null;
+      wait = .25;
+      const H = terrain?.hasTerrainAt ? height : o.heightAt;
       items = []; stops = [];
       // 마을 정류장(v) + 대도시에서 서울식 쉘터가 안 맞은 정류장(scene.userData.xsK, src/props/bus-stops.js fitFixedStops: k 1 작은 쉘터, 2 표지 기둥만)
       // [BLDG-B] + estimated main road stops (scene.userData.xsE, traffic-ext/regional.js estArterialStops) as k 2: a slim shelter where it fits, else the sign pole
-      for (const s0 of [...xs.filter(q => q.v), ...(o.scene.userData.xsK || []), ...(o.scene.userData.xsE || [])]) if ((s0.x - x) ** 2 + (s0.z - z) ** 2 < r * r) { const f = s0.k === 2 ? slimOf(s0) : null, s = f ? { ...s0, k: 3, ...f } : s0, it = placeStop(s, H); if (items.length + it.length > MAX) break; items.push(...it); stops.push(s); }
+      const userData = o.scene.userData;
+      function append(group, villages) {
+        if (!group) return true;
+        for (const s0 of group) {
+          if (villages && !s0.v) continue;
+          if ((s0.x - x) ** 2 + (s0.z - z) ** 2 >= r * r) continue;
+          const f = s0.k === 2 ? slimOf(s0) : null;
+          const s = f ? { ...s0, k: 3, ...f } : s0;
+          const it = placeStop(s, H);
+          if (items.length + it.length > MAX) return false;
+          items.push(...it);
+          stops.push(s);
+        }
+        return true;
+      }
+      if (append(userData.xs, true) && append(userData.xsK)) append(userData.xsE || null);
       items.forEach((it, i) => {
         Q.setFromAxisAngle(UP, it.yaw); if (it.p) Q.multiply(QP.setFromAxisAngle(RX, it.p));
         mesh.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)));
@@ -197,9 +256,13 @@ export function make(L) {
           : it.col === WOOD ? 4 : it.col === BLUE ? 5 : it.col === CONC ? 6 : 0;
         finish.parts.setX(i, part);
       });
-      finish.parts.needsUpdate = true;
-      mesh.count = items.length; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
-      if (items.length) mesh.computeBoundingSphere();
+      mesh.count = items.length;
+      if (items.length) {
+        upload(finish.parts, mesh.count);
+        upload(mesh.instanceMatrix, mesh.count);
+        upload(mesh.instanceColor, mesh.count);
+        mesh.computeBoundingSphere();
+      }
       mesh.visible = items.length > 0;
       if (mesh.visible) pools ||= o.scene.getObjectByName?.('streetlight-pools');
       bx = x; bz = z;
@@ -208,12 +271,26 @@ export function make(L) {
       mesh, placeStop,
       get items() { return items; }, get stops() { return stops; }, busy: false,
       update(dt, p) {
-        if (!p) return;
-        const r = o.isLowSpec?.() ? 280 : 420, v = (o.scene.userData.xsV | 0) + ',' + (o.scene.userData.xsKV | 0) + ',' + (o.scene.userData.xsEV | 0);
-        if (v !== ver || r !== rad || !(Mhypot(p.x - bx, p.z - bz) < 110)) { ver = v; rad = r; rebuild(p.x, p.z, r); }
+        if (disposed || !p) return;
+        const r = o.isLowSpec?.() ? 280 : 420;
+        const { xsV, xsKV } = o.scene.userData, xsEV = o.scene.userData.xsEV;
+        if (xsV !== villageVersion || xsKV !== compactVersion || xsEV !== estimatedVersion ||
+            r !== rad || !(Mhypot(p.x - bx, p.z - bz) < 110)) {
+          villageVersion = xsV; compactVersion = xsKV; estimatedVersion = xsEV;
+          rad = r;
+          rebuild(p.x, p.z, r);
+        } else if (unresolved && groundArrived(dt)) {
+          rebuild(bx, bz, r);
+        }
         finish.glow.value = pools?.material?.uniforms?.uGlow?.value || 0;
       },
-      dispose() { o.scene.remove(mesh); mesh.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); items = []; },
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        o.scene.remove(mesh);
+        mesh.dispose(); mesh.geometry.dispose(); mesh.material.dispose();
+        items = []; stops = []; unresolved = pools = null;
+      },
     };
   };
   return { placeStop, fitSlim, create };

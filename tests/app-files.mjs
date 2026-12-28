@@ -127,6 +127,29 @@ async function cases(name, open) {
   eq(await s.do('answer', base + 'data/a.json?' + key('{"a":2}')), 'data/a.json {"a":2}', 'the new one');
   const stored = () => fs.readdirSync(path.join(dir, 'store'), { recursive: true }).filter(f => /[0-9a-f]{20}$/.test(f)).length, distinct = ids => new Set([...parse(fs.readFileSync(path.join(dist, 'app-files.txt'), 'utf8')).files.values()].filter(f => ids.includes(PACKS[f.pack][0])).map(f => f.hash)).size;
   eq(stored(), distinct(['base', 'seoul']), 'the old ones are gone');
+  // Simulate stopping between the two renames on a JVM that cannot
+  // replace paths directly. A completed choice wins over its backup.
+  if (name === 'android') {
+    s.end();
+    fs.renameSync(path.join(dir, 'list.txt'), path.join(dir, 'list.txt.previous'));
+    fs.writeFileSync(path.join(dir, 'packs.txt.previous'), 'north,');
+    down = true;
+    s = open(dir);
+    eq(await s.do('answer', base), 'index.html <html data-build="bbbbb2">', 'updated page offline');
+    eq(pack(await state(s), 'seoul').want, true, 'last installed selection');
+    assert.ok(!fs.existsSync(path.join(dir, 'packs.txt.previous')));
+    const choices = path.join(dir, 'packs.txt');
+    fs.renameSync(choices, choices + '.saved');
+    fs.mkdirSync(choices);
+    try {
+      assert.match(await s.do('choose', 'north'), /^threw /);
+      eq(pack(await state(s), 'seoul').want, true, 'failed selection is not published');
+    } finally {
+      fs.rmdirSync(choices);
+      fs.renameSync(choices + '.saved', choices);
+    }
+    down = false;
+  }
   // The site has a new version, but its list is not there yet: no mixing
   fs.writeFileSync(path.join(dist, 'index.html.id'), 'ccccc3'); await s.do('refresh');
   eq(await s.do('answer', base), 'null', 'the page comes from the site'); eq(await s.do('answer', base + 'korea/x.json'), 'null', 'no key, no answer');

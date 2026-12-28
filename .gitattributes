@@ -13,6 +13,12 @@ audit/conflicts.json merge=ours
 # Keep deflated map pages and optional models byte-for-byte on every platform.
 /public/north/**/*.bin binary
 
+# Regional bakes compare generated data byte-for-byte, also on Windows.
+/public/data/civic-kr/*.json text eol=lf
+/public/data/civic-kr/coverage.bin binary
+/public/data/regional-trains.json text eol=lf
+/public/korea/tt_*.json text eol=lf
+
 # Shader sources join into byte-exact files.
 /data/shaders/** text eol=lf
 
