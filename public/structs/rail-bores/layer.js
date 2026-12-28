@@ -1,12 +1,14 @@
 // The tunnels of one rebuild of the rail mesh (props-ext/railways.js): which ones are near, their levels, the track lines
 // for the trains, the drawing, and the openings for structs/tunnels.js.
 import { createBoreTable } from './index.js';
-import { layBore } from './level.js';
+import { hillBehind, layBore } from './level.js';
 import { drawBore } from './draw.js';
 import { openingOf } from './openings.js';
 import { pieceIndex, walkOut } from './chain.js';
 import { RUN, agree, applyProfile, cuttingOf, profile } from './approach.js';
 import { drawCutting } from './cutting.js';
+import { createMemory } from './memory.js';
+import { beside, carried } from './carry.js';
 import { MOUTH } from './codec.js';
 const key = (x, z) => Math.round(x * 10) + ',' + Math.round(z * 10);
 
@@ -31,7 +33,9 @@ export function createRailBores({ url, heightAt, onReady }) {
   };
   const LIFT = .25; // the bed of a regional track over the ground (KR_LIFT of railways.js)
   const bed = (x, z) => { const g = ground(x, z); return g == null ? null : g + LIFT; };
-  let laid = [], ends = new Map(), ways = new Map(), on = new Map();
+  const askGround = (x, z) => game()?.streamer?.korea?.groundAt?.(x, z) ?? Promise.resolve(null);
+  const memory = createMemory({ ask: askGround, lift: LIFT, onNews: () => { if (laid.length) onReady?.(); } });
+  let marks = [], laid = [], ends = new Map(), ways = new Map(), on = new Map();
   return {
     // Before the pieces are drawn: the approaches to every mouth near by. pieces: [[x, z, clearance, state], ...] each.
     begin(x, z, r, pieces) {
@@ -39,13 +43,22 @@ export function createRailBores({ url, heightAt, onReady }) {
       seen = [x, z, r];
       const near = table.near(...seen); if (!near.length) return;
       const index = pieceIndex(pieces);
-      for (const t of near) for (const e of t.kind === MOUTH ? [0] : [0, 1]) {
-        const made = t.tracks.map((T, i) => {
-          const { tip, deep } = tipOf(t, i, e), way = walkOut(index, tip, deep + RUN), G = way && profile(way.Q, bed, deep);
-          if (G) for (const [p, part] of way.parts) (on.get(p) || on.set(p, []).get(p)).push([part, G]);
-          return G;
+      for (const t of near) {
+        const sides = (t.kind === MOUTH ? [0] : [0, 1]).map(e => {
+          const parts = [], made = t.tracks.map((T, i) => {
+            const { tip, deep } = tipOf(t, i, e), way = walkOut(index, tip, deep + RUN), G = way && profile(way.Q, bed, deep);
+            if (G) for (const [p, part] of way.parts) parts.push([p, part, G]);
+            return G;
+          });
+          const level = agree(made);
+          return { e, made, parts, level, hill: level != null && hillBehind(t, e, level, ground) };
         });
-        if (agree(made) != null) ways.set(t.id + ':' + e, made);
+        // No hill at either mouth: no tunnel is drawn there, and the track stays on the ground as it was.
+        if (!sides.some(s => s.hill)) continue;
+        for (const { e, made, parts, level } of sides) if (level != null) {
+          ways.set(t.id + ':' + e, made);
+          for (const [p, part, G] of parts) (on.get(p) || on.set(p, []).get(p)).push([part, G]);
+        }
       }
     },
     // p: a piece given to begin, S: the points drawn for it
@@ -56,16 +69,23 @@ export function createRailBores({ url, heightAt, onReady }) {
     lay(x, z, r) {
       laid = [];
       for (const t of table.near(x, z, r)) {
-        if (!t.tracks.some((T, i) => ends.has(tipOf(t, i, 0).k) || t.kind !== MOUTH && ends.has(tipOf(t, i, 1).k))) continue;
-        const b = layBore(t, (a, c) => ends.get(key(a, c)) ?? null, ground);
+        const joined = t.tracks.map((T, i) => [ends.has(tipOf(t, i, 0).k), t.kind !== MOUTH && ends.has(tipOf(t, i, 1).k)]);
+        const met = [0, 1].map(e => joined.some(j => j[e])), within = !met[0] && !met[1] && t.tracks.some(T => beside(T, x, z) < t.w);
+        if (!met[0] && !met[1] && !within) continue;
+        if (t.kind !== MOUTH) for (const e of [0, 1]) if (!met[e]) memory.want(t, e);
+        const b = layBore(t, (a, c) => ends.get(key(a, c)) ?? null, ground, e => memory.get(t, e));
         if (!b) continue;
+        for (const e of [0, 1]) if (met[e] && ground(...b.P.at(e ? -1 : 0)) != null) memory.seen(t, e, b.y(e ? b.L : 0), b.cover[e]);
         b.cuttings = [0, 1].map(e => b.cover[e] < 0 ? null : cuttingOf(ways.get(t.id + ':' + e) || []));
+        b.carry = b.lines.map((l, i) => carried(l.runs, x, z, r + 200, ...joined[i])).filter(Boolean);
         laid.push(b);
       }
-      return laid.flatMap(b => b.lines.map(l => l.runs));
+      marks = laid.flatMap(b => [b.P[0], b.P.at(-1)].map(p => [p[0], p[1], ground(...p)]));
+      return laid.flatMap(b => b.carry);
     },
-    // Terrain tiles come in late and get finer: the caller builds again when one of these places [x, z, height] moved.
-    probes() { return laid.flatMap(b => [b.P[0], b.P.at(-1)].map(p => [p[0], p[1], ground(...p)]).filter(p => p[2] != null)); },
+    // Terrain tiles come in late and get finer: did the hill at a mouth move since the tunnels were laid? Compared with the
+    // uncut terrain. The height the player walks on is the floor of the cutting there, and would always look like a change.
+    moved() { return marks.some(([x, z, h]) => { const g = ground(x, z); return g != null && (h == null || Math.abs(g - h) > .5); }); },
     *draw(kit, x, z, r, low) {
       for (const b of laid) {
         yield* drawBore(kit, b, x, z, r, low, ground);
@@ -73,7 +93,7 @@ export function createRailBores({ url, heightAt, onReady }) {
       }
     },
     open() { game()?.tunnels?.setRailBores?.(laid.map(openingOf)); },
-    close() { laid = []; game()?.tunnels?.setRailBores?.([]); },
+    close() { laid = marks = []; game()?.tunnels?.setRailBores?.([]); },
     // Inside a drawn tube? For the masts of the map that stand there.
     inside(x, z) {
       return laid.some(b => b.P.some((p, i) => {

@@ -78,12 +78,19 @@ export function createPursuit(ctx) {
     const k = g && g.id + ':' + A.ver; if (!g || k === wayAt) return; wayAt = k;
     const into = new Map(), D = new Map(), Q = [], add = (e, d) => { D.set(e, d); let i = Q.length; Q.push([d, e]); while (i && Q[i - 1][0] < d) { Q[i] = Q[i - 1]; i--; } Q[i] = [d, e]; };
     for (const e of new Set(near)) { const a = into.get(e.v); if (a) a.push(e); else into.set(e.v, [e]); }
-    way = new Map(); hop = new Map(); add(g, 0); if (g.ly?.rev) add(g.ly.rev, 0);
+    const reverse = g.ly?.rev, limit = 1200;
+    way = new Map(); hop = new Map(); add(g, 0); if (reverse) add(reverse, 0);
     while (Q.length) {
-      const [d, t] = Q.pop(); if (d > D.get(t) || d > 1200) continue;
+      const [d, t] = Q.pop(); if (d > D.get(t)) continue;
+      // D starts at the end of an edge. Only the player's road is free to enter.
+      // Its neighbours also have distance zero, but a patrol must drive their length.
+      const length = t === g || t === reverse ? 0 : t.L;
+      if (!Number.isFinite(length) || length < 0) continue;
+      const via = d + length;
       for (const a of into.get(t.u) || []) {
         if (a === t || a.v === t.u && a.u === t.v && a.ly?.rev !== t || (a.ly || t.ly ? !A.joins(a, t) : a.dx1 * t.dx0 + a.dz1 * t.dz0 < -.6)) continue;
-        const w = d + (D.get(t) ? t.L : 0) + (a.ly?.rev === t ? 60 : 0); if (w < (D.get(a) ?? Infinity)) { add(a, w); way.set(a, t); }
+        const w = via + (a.ly?.rev === t ? 60 : 0);
+        if (w <= limit && w < (D.get(a) ?? Infinity)) { add(a, w); way.set(a, t); }
       }
     }
     for (const [q, d] of D) if (q.ly?.k === 1) { const e = q.ly.of, o = hop.get(e); if (d + q.L < Mmin(D.has(e) ? D.get(e) + e.L : Infinity, o ? D.get(o) + o.L : Infinity)) hop.set(e, q); }

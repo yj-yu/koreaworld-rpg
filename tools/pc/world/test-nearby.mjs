@@ -13,6 +13,8 @@ import { encodeFrame } from './protocol.mjs';
 import { capabilities,gaitBlock,withLayers,frameWriter,nearBlock } from './layers.mjs';
 import { faceBlock } from './faces.mjs';
 import { cues } from './conversations.mjs';
+import { holdsPhone } from './handset.mjs';
+import { gestureBlock } from './social-motion.mjs';
 import { attachDetail,profile } from './detail.mjs';
 
 const person=(arch,seed,x)=>({
@@ -30,7 +32,7 @@ const game={
 };
 const dir=mkdtempSync(join(tmpdir(),'koop-near-')),session=873;
 const save=(name,bytes)=>writeFileSync(join(dir,name),bytes);
-const channel=closeups(dir,session,'ultra',undefined,true);
+const channel=closeups(dir,session,'ultra',undefined,'stance');
 try {
   assert.equal(closeups(dir,session,'shared'),undefined);
   assert.equal(closeups(dir,session,'mini'),undefined);
@@ -81,7 +83,8 @@ try {
   const link=frameWriter(dir,session,()=>Date.now(),true);
   await link.prepare();
   const ack=Buffer.alloc(12);
-  ack.write('KXA1');ack.writeUInt32LE(session,4);ack.writeUInt32LE(25|capabilities.social,8);
+  ack.write('KXA1');ack.writeUInt32LE(session,4);
+  ack.writeUInt32LE(25|capabilities.social|capabilities.handsets|capabilities.stance|capabilities.flyers,8);
   save('Features.kxl',ack);
   assert.equal(link.canFit,false);
   assert.ok(!link.write(get(),1).includes('NAR1'));
@@ -100,6 +103,20 @@ try {
   await channel.idle();
   const both=await advance(305);
   assert.equal(both.near.length,2);
+  // Rebuild an arm-only wardrobe from the same fitted vertices. Keep
+  // the original bind positions, weight totals and expression curves.
+  const file=readFileSync(join(dir,'Close0','Hands.kwh'));
+  assert.equal(file.toString('ascii',0,4),'KWH2');
+  const head=Buffer.from(file.subarray(0,36)),arms=[];
+  const end=36+36*file.readUInt32LE(24);
+  for (let i=36;i<end;i+=36) {
+    const row=Buffer.from(file.subarray(i,i+36));
+    for (let k=28;k<32;k++) if (row[k]>=46) row[k]=row[k+4]=0;
+    if (row.readUInt32LE(32)) arms.push(row);
+  }
+  assert.ok(arms.length>0 && arms.length<file.readUInt32LE(24));
+  head.write('KWH1');head.writeUInt32LE(arms.length,24);
+  save('Close0/Legacy.kwh',Buffer.concat([head,...arms,file.subarray(end)]));
   assert.equal(JSON.stringify(first.avatar),avatarBefore);
   const base=encodeFrame(both,session,3);
   const GAI1=gaitBlock(both),FAC1=faceBlock(both),NAR1=nearBlock(both);
@@ -124,12 +141,41 @@ try {
   save('Gestures.kxl',withLayers(base,{ODD1:Buffer.alloc(1),GST1,NAR1,FAC1,GAI1}));
   save('Crowd.kxl',fallback);
   // Starting another action must not accumulate elbow or finger rotation.
-  for (const [code,seconds] of Object.values(cues)) for (const side of [-1,1]) {
+  for (const [name,[code,seconds]] of Object.entries(cues)) for (const side of [-1,1]) {
     const f={...both,gestures:[[0,code,side,seconds*.48,.97,.18,.12]]};
-    assert.equal(link.write(f,3,channel.motion).length,acting.length);
+    if (name==='touch') {
+      assert.throws(()=>gestureBlock(f),/Invalid gesture/);
+      const hand=f.gestures[0];
+      hand.push(-.12,.8,4);
+      assert.throws(()=>gestureBlock(f),/Invalid gesture/);
+      hand[9]=.4;
+      const raised=link.write(f,3,channel.motion);
+      hand[8]=.67;
+      assert.ok(!raised.equals(link.write(f,3,channel.motion)),'follow the local point on the window');
+    }
+    if (name==='pick_up') f.gestures[0].push(0,.006,.4,1);
+    const bytes=link.write(f,3,channel.motion);
+    if (name==='flyer') {
+      assert.ok(bytes.includes('GST4') && !bytes.includes('GST2'));
+      assert.equal(bytes.length,acting.length+56);
+      assert.equal(gestureBlock(f),undefined,'a client without the paper mesh keeps the base pose');
+      assert.throws(()=>gestureBlock({...f,gestures:[[0,code,side,1.1,1,0,0]]}),/Invalid gesture/);
+      continue;
+    }
+    if (['pick_up','bow','bow_deep','lean_knees'].includes(name)) {
+      assert.ok(bytes.includes('GST3'));
+      assert.equal(bytes.length,acting.length+26*24+48+(name==='pick_up'?56:0));
+      assert.equal(gestureBlock(f),undefined,'requires a client with stance support');
+      continue;
+    }
+    assert.equal(bytes.length,acting.length+(holdsPhone(name)?56:0));
+    if (holdsPhone(name)) {
+      assert.ok(bytes.includes('GST2') && !bytes.includes('private-'));
+      assert.equal(gestureBlock(f),undefined,'no pantomime on an older client');
+    }
   }
   assert.deepEqual(link.write(social,3,channel.motion),acting);
-  // Use different bodies and widths. Only one hand of each person is free.
+  // Use different bodies and widths. A high five uses one hand each.
   const pair=[first,second].map((a,i)=>({...a,arch:i?'kr-youth-m':'kr-office-f',
     wf:i?1.18:1.08,x:1+i*1.1,yaw:i?-Math.PI/2:Math.PI/2,gaitMode:0,fadeWeight:0}));
   const friends=worldFrame({...game,npc:{active:pair}});
@@ -140,6 +186,233 @@ try {
   save('Greeting.kxl',greet(.58,1));
   save('Return.kxl',greet(1.22,.15));
   save('Released.kxl',link.write(friends,5));
+  const together=pair.map((_,i)=>[i,cues.take[0],i?1:-1,.95,1,0,0,1-i]);
+  const clasp=link.write({...friends,gestures:together},4);
+  assert.ok(clasp.includes('GST1') && !clasp.includes('GST2'),'no device in a two-handed greeting');
+  save('Clasp.kxl',clasp);
+  const away=structuredClone(friends);
+  away.actors[0][6]+=Math.PI;
+  const small=together.map(([i,,side,t,w])=>[i,cues.wave_small[0],side,t,w,0,0]);
+  assert.deepEqual(link.write({...away,gestures:together},4),link.write({...away,gestures:small},4),
+    'both release when one turns away');
+  const separated=structuredClone(friends);
+  separated.actors[1][4]+=.3;
+  assert.deepEqual(link.write({...separated,gestures:together},4),link.write({...separated,gestures:small},4),
+    'do not reach across a step');
+  assert.throws(()=>gestureBlock({...friends,gestures:[together[0]]}),/Unpaired handoff/);
+  // The first sample of the shared reach must still be the raised wave,
+  // even for fitted fingers. At contact only the new solution remains.
+  const greeting={...friends,near:both.near.map(([i,slot,rev])=>[i,slot,rev,friends.actors[i][0]])};
+  const close=structuredClone(greeting);
+  close.actors[1][3]=close.actors[0][3]+.4;
+  close.gestures=together.map(([i,,side,t,w])=>[i,cues.hug[0],side,t,w,0,0,1-i]);
+  assert.throws(()=>gestureBlock({...close,gestures:[close.gestures[0]]}),/Unpaired greeting/);
+  const hug=link.write(close,4,channel.motion);
+  save('Embrace.kxl',link.write({...close,near:undefined},4));
+  assert.equal(hug.length,link.write(greeting,4).length+8+2*1320);
+  assert.ok(!hug.equals(link.write({...close,gestures:small},4,channel.motion)));
+  assert.deepEqual(link.write({...greeting,gestures:close.gestures},4,channel.motion),
+    link.write({...greeting,gestures:small},4,channel.motion),'stay apart at conversation distance');
+  close.actors[1][6]+=Math.PI;
+  assert.deepEqual(link.write(close,4,channel.motion),link.write({...close,gestures:small},4,channel.motion));
+  close.actors[1][6]-=Math.PI;
+  assert.deepEqual(link.write(close,4,channel.motion),hug,'reach the same spots after turning back');
+  // Follow both hands over a full stride, changing heading and the
+  // follower's height. The original game writes the grip in metres.
+  function walk(child,k,lag=.12) {
+    const yaw=k*Math.PI/8,c=Math.cos(yaw),s=Math.sin(yaw);
+    const following=lag>.4;
+    const points=pair.map((p,i)=>({...p,arch:following?(i?'kr-child-boy':'kr-office-m'):i && child?'kr-child-girl':p.arch,
+      hs:following?(i?1.048:.974):1,wf:following && i?1:p.wf,
+      x:1+i*(.42*c-lag*s),z:1-i*(.42*s+lag*c),yaw,gaitMode:1,p:(k+.4+i*7)/16}));
+    const f=worldFrame({...game,npc:{active:points}});
+    const x=.21+.1*points[0].hs-.08*points[1].hs,z=.06-lag/2;
+    f.gestures=points.map((_,i)=>[i,cues.reach[0],i?1:-1,0,1,0,0,1-i,1+x*c+z*s,12.72,1-x*s+z*c]);
+    return f;
+  }
+  for (const child of [false,true]) for (let k=0;k<16;k++)
+    save((child?'HoldingChild':'Holding')+k+'.kxl',link.write(walk(child,k),4));
+  for (let k=0;k<16;k++) save('Following'+k+'.kxl',link.write(walk(true,k,.55),4));
+  const walking=walk(false,3);
+  walking.near=both.near.map(([i,slot,rev])=>[i,slot,rev,walking.actors[i][0]]);
+  const held=link.write(walking,4,channel.motion);
+  assert.equal(held.length,link.write({...walking,gestures:undefined},4).length+8+2*1320);
+  assert.ok(held.includes('GST1') && !held.includes('GST2'));
+  const speaking=structuredClone(walking);
+  speaking.gestures[0][3]=.8;
+  const speakingHands=link.write(speaking,4,channel.motion);
+  const bodyAt=held.indexOf('GST1')+8+24;
+  const arm=(bytes,i)=>bytes.subarray(bodyAt+96*i,bodyAt+96*(i+1));
+  assert.deepEqual(arm(speakingHands,0),arm(held,0),'keep the handhold steady');
+  assert.notDeepEqual(arm(speakingHands,1),arm(held,1),'only the outside arm gestures');
+  assert.throws(()=>gestureBlock({...walking,gestures:walking.gestures.slice(0,1)}),/Unpaired walking hands/);
+  const broken=structuredClone(walking);
+  broken.gestures[0][10]+=.5;
+  assert.throws(()=>gestureBlock(broken),/Unpaired walking hands/);
+  broken.gestures[1][10]+=.5;
+  assert.deepEqual(link.write(broken,4,channel.motion),link.write({...broken,gestures:undefined},4),
+    'release both hands if only one can reach');
+  assert.deepEqual(link.write(walking,4,channel.motion),held,'same step after a release');
+  // One of the two helpers may be out of view. The other hand follows
+  // the supported person's walk samples, even as the helper stands still.
+  const steady=structuredClone(greeting);
+  steady.actors[0][3]=steady.actors[1][3]+.5;
+  steady.actors[0][5]=steady.actors[1][5]-.06;
+  steady.actors[0][6]=steady.actors[1][6]=0;
+  steady.actors[1][2]='kr-youth-m_0';
+  steady.gestures=[[0,cues.reach[0],1,.84,1,0,0,1]];
+  const depths=channel.motion(1,1).back;
+  assert.equal(depths.length,64);
+  assert.ok(depths.every(Number.isFinite));
+  const steadyGesture=()=>{
+    const packet=link.write(steady,4,channel.motion);
+    const at=packet.indexOf('GST1');
+    return at<0?null:packet.subarray(at+8);
+  };
+  const supporting=steadyGesture();
+  assert.equal(supporting?.length,1320);
+  steady.actors[1][2]='kr-youth-m_8';
+  assert.ok(!supporting.equals(steadyGesture()),'the supported shoulder moves with its own stride');
+  steady.actors[1][2]='kr-youth-m_0';
+  assert.deepEqual(steadyGesture(),supporting);
+  steady.actors[1][6]=Math.PI*.5;
+  assert.equal(steadyGesture(),null,'let go when turning the corner');
+  steady.actors[1][6]=0;
+  steady.actors[0][3]-=1;
+  assert.equal(steadyGesture(),null,'never reach across the body');
+  steady.gestures[0][7]=0;
+  assert.throws(()=>gestureBlock(steady),/Missing walking partner/);
+  const render=f=>link.write({...greeting,gestures:pair.map((_,i)=>[i,...f(i,i?1:-1)])},4,channel.motion);
+  const waving=render((i,side)=>[cues.wave[0],side,1.1,.96,0,0]);
+  const transition=w=>render((i,side)=>[cues.high_five[0],side,.52*w,w,0,0,1-i,1.1,.96]);
+  const contact=render((i,side)=>[cues.high_five[0],side,.52,1,0,0,1-i]);
+  assert.equal(waving.length,link.write(greeting,4).length+8+2*1320);
+  assert.deepEqual(transition(0),waving);
+  assert.deepEqual(transition(1),contact);
+  const clasping=w=>render((i,side)=>[cues.take[0],side,.52*w,w,0,0,1-i,1.1,.96]);
+  assert.deepEqual(clasping(0),waving);
+  assert.deepEqual(clasping(1),render((i,side)=>[cues.take[0],side,.52,1,0,0,1-i]));
+  const halfway=transition(.5);
+  assert.equal(halfway.length,waving.length);
+  assert.ok(!halfway.equals(waving) && !halfway.equals(contact));
+  assert.deepEqual(link.write(social,3,channel.motion),acting,'no transition leaks to the next wardrobe');
+  const photo=link.write({...both,gestures:[[0,cues.photo[0],1,.83,1,0,0]]},3,channel.motion);
+  save('Picture.kxl',photo);
+  const GST2=photo.subarray(photo.indexOf('GST2')+8);
+  assert.equal(GST2.length,1320+56);
+  const stationary=structuredClone(both);
+  stationary.actors[0][2]=first.arch+'_16';
+  stationary.gait[0]=[0,0,0,0,0];
+  const atRest=link.write(stationary,3,channel.motion);
+  const bend=(name,side=1,t=1,w=1,other=1)=>{
+    const hand=[0,cues[name][0],side,t,w,0,0];
+    if (name==='pick_up') hand.push(0,.006,.4,other);
+    return link.write({...stationary,gestures:[hand]},3,channel.motion);
+  };
+  const kneel=bend('pick_up',1,.7);
+  const paper=bend('flyer'),rest=bend('flyer',1,0);
+  const GST4=paper.subarray(paper.indexOf('GST4')+8);
+  assert.equal(GST4.readUInt32LE(12),9);
+  assert.equal(GST4.length,1320+56);
+  save('Flyer.kxl',paper);save('Wait.kxl',rest);
+  // One offer takes .48 seconds. Sample the sheet at about 30 Hz.
+  // The fingertip anchor must follow both arms without a spin or a jump.
+  for (const side of [-1,1]) {
+    let previous=bend('flyer',side,0);
+    for (let i=1;i<=15;i++) {
+      const x=i/15,next=bend('flyer',side,x*x*(3-2*x));
+      for (const offset of [28,56]) {
+        const data=b=>Array.from({length:7},(_,n)=>b.readFloatLE(b.length-offset+4*n));
+        const a=data(previous),b=data(next);
+        const distance=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+        const alignment=Math.abs(a.slice(3).reduce((sum,v,j)=>sum+v*b[j+3],0));
+        assert.ok(distance<3.4 && alignment>Math.cos(4*Math.PI/180),'continuous flyer grip');
+      }
+      previous=next;
+    }
+  }
+  const desk=structuredClone(stationary);
+  desk.actors[1][2]=second.arch+'_16';
+  desk.gait[1]=[1,0,0,0,0];
+  desk.gestures=[[0,cues.flyer[0],1,1,1,0,0],[1,cues.pick_up[0],1,.7,1,0,0,0,.006,.4,1]];
+  const mixed=link.write(desk,3,channel.motion);
+  assert.ok(mixed.includes('GST4'));
+  save('Mixed.kxl',mixed);
+  const GST3=kneel.subarray(kneel.indexOf('GST3')+8);
+  assert.equal(GST3.length,1320+26*24+48+56);
+  assert.equal(GST3.readUInt32LE(12),7);
+  for (const side of [-1,1]) {
+    const arm=side===1?'Right':'Left';
+    const low=bend('pick_up',side,.7);
+    save(arm+'Pickup.kxl',low);
+    const down=bend('pick_up',side,.35,.5);
+    save(arm+'Lower.kxl',down);
+    assert.deepEqual(down.subarray(-56),low.subarray(-56),'stay on the pavement until the grasp');
+    const up=bend('pick_up',side,1.8,.5);
+    assert.ok(up.readFloatLE(up.length-20)>low.readFloatLE(low.length-20)+15);
+    const busy=bend('pick_up',side,.7,1,0);
+    save(arm+'Busy.kxl',busy);
+    assert.ok(!low.equals(busy),'free hand supports the knee');
+  }
+  save('SmallBow.kxl',bend('bow'));
+  save('DeepBow.kxl',bend('bow_deep'));
+  save('RestKnees.kxl',bend('lean_knees'));
+  assert.deepEqual(link.write(stationary,3,channel.motion),atRest,'leave the original idle untouched');
+  const chase=structuredClone(stationary);
+  chase.actors[0][2]=first.arch+'_33';
+  chase.gait[0]=[0,.3,1,.12,.4];
+  chase.gestures=[[0,0,1,0,0,0,0,-1,1]];
+  const jogging=link.write(chase,3,channel.motion);
+  assert.ok(jogging.includes('GST2'),'keep the recovered handset through a jog');
+  save('CatchOwner.kxl',jogging);
+  assert.throws(()=>gestureBlock({...stationary,gestures:[[0,cues.pick_up[0],1,.5,1,0,0,0,0,4,1]]}),/Invalid gesture/);
+  const lower=[0,0,1,0,0,0,0,-1,1];
+  const signal=[0,cues.thumb_up[0],-1,.62,.95,.12,0,-1,1];
+  const show=g=>link.write({...both,gestures:[g]},3,channel.motion);
+  const idle=show(lower),thumb=show(signal);
+  assert.equal(idle.length,photo.length);
+  assert.ok(!thumb.equals(idle),'the other hand should still move');
+  assert.deepEqual(idle.subarray(-56),thumb.subarray(-56),'the free hand cannot move the phone');
+  assert.equal(gestureBlock({...both,gestures:[signal]}),undefined);
+  assert.throws(()=>gestureBlock({...both,gestures:[[...signal.slice(0,8),2]]}),/Invalid gesture/);
+  assert.throws(()=>gestureBlock({...both,gestures:[[0,cues.thumb_up[0],1,.2,1,0,0,-1,1]]}),/Invalid gesture/);
+  assert.deepEqual(show(lower),idle,'return to a relaxed grip');
+  const selfie=[0,cues.selfie[0],-1,4,.96,0,0];
+  const review=w=>show([0,cues.text[0],-1,w*.5,w,0,0,-1,selfie[3],selfie[4]]);
+  assert.deepEqual(review(0),show(selfie),'keep the raised hand when looking at a selfie');
+  assert.deepEqual(review(1),show([0,cues.text[0],-1,.5,1,0,0]));
+  // Opposing wrist rotations used to flip the phone more than 100
+  // degrees in one step. Inspect both payloads at the actual grip.
+  for (const sample of [review,w=>show([0,cues.photo[0],1,.6,w,0,0])]) {
+    let before;
+    for (let i=1;i<=16;i++) {
+      const frame=sample(i/16);
+      assert.equal(frame.length,photo.length);
+      const poses=[56,28].map(n=>Array.from({length:7},(_,k)=>frame.readFloatLE(frame.length-n+4*k)));
+      if (before) for (const [j,p] of poses.entries()) {
+        const a=before[j];
+        const dot=Math.abs(p.slice(3).reduce((sum,x,k)=>sum+x*a[3+k],0));
+        assert.ok(dot>Math.cos(Math.PI/8),'avoid a sudden turn when raising the screen');
+        assert.ok(Math.hypot(p[0]-a[0],p[1]-a[1],p[2]-a[2])<14,'stay near the moving hand');
+      }
+      before=poses;
+    }
+  }
+  assert.deepEqual(show(lower),idle,'no stale fingers after looking at a picture');
+  const pass=t=>pair.map((_,i)=>[i,i?cues.take[0]:cues.give[0],1,t,1,0,0,1-i]);
+  const hands=worldFrame({...game,npc:{active:pair.map((a,i)=>({...a,x:1+i*.95}))}});
+  for (let left=0;left<4;left++) for (const [file,t] of [['Offer',.65],['Receive',.68]]) {
+    const gestures=pass(t);
+    for (const g of gestures) if (left & 1<<g[0]) g[2]=-1;
+    const exchange={...hands,gestures};
+    const frame=link.write(exchange,5);
+    assert.equal(frame.length,link.write(hands,5).length+8+2*216+28,'exactly one phone');
+    assert.equal(gestureBlock(exchange),undefined);
+    save(left+file+'.kxl',frame);
+  }
+  const turned=structuredClone(hands);
+  turned.actors[1][6]+=Math.PI;
+  assert.deepEqual(link.write({...turned,gestures:pass(.65)},5),link.write(turned,5));
   console.log('[PASS] Gesture packet, both hands, garment revision and unchanged walking fallback');
   let n=0;
   const bad=blocks=>save('Bad'+(n++)+'.kxl',withLayers(base,blocks));
@@ -161,6 +434,34 @@ try {
   bad({GAI1,GST1});
   bad({GAI1,FAC1,GST1});
   assert.equal(n,24);
+  bad({GAI1,FAC1,NAR1,GST1:GST2});
+  bad({GAI1,FAC1,NAR1,GST2:GST1});
+  bad({GAI1,FAC1,NAR1,GST1,GST2});
+  bad({GAI1,FAC1,NAR1,GST2:GST2.subarray(0,-1)});
+  for (const offset of [1320,1320+12,1320+28,1320+40]) {
+    const b=Buffer.from(GST2);b.writeFloatLE(NaN,offset);
+    bad({GAI1,FAC1,NAR1,GST2:b});
+  }
+  assert.equal(n,32);
+  bad({GAI1,FAC1,NAR1,GST3:GST1});
+  bad({GAI1,FAC1,NAR1,GST2:GST3});
+  bad({GAI1,FAC1,NAR1,GST3:GST3.subarray(0,-1)});
+  bad({GAI1,FAC1,NAR1,GST1,GST3});
+  for (const offset of [1320,1320+12*24,1320+26*24,1320+26*24+36]) {
+    const b=Buffer.from(GST3);
+    if (offset<1320+26*24) b.writeUInt16LE(0x7fff,offset);else b.writeFloatLE(NaN,offset);
+    bad({GAI1,FAC1,NAR1,GST3:b});
+  }
+  bad({GAI1,FAC1,NAR1,GST2:GST4});
+  bad({GAI1,FAC1,NAR1,GST3:GST4});
+  bad({GAI1,FAC1,NAR1,GST4:GST2});
+  bad({GAI1,FAC1,NAR1,GST4:GST4.subarray(0,-1)});
+  bad({GAI1,FAC1,NAR1,GST1,GST4});
+  for (const flag of [8,11,13]) {
+    const b=Buffer.from(GST4);b.writeUInt32LE(flag,12);
+    bad({GAI1,FAC1,NAR1,GST4:b});
+  }
+  assert.equal(n,48);
   assert.throws(()=>nearBlock({...both,near:[both.near[0],both.near[0]]}));
   assert.throws(()=>nearBlock({...both,near:[[0,0,1,99]]}));
   assert.throws(()=>nearBlock({...both,player:{...both.player,inside:true}}));
@@ -288,7 +589,7 @@ async function gameVisit() {
       last=revision;oldID=id;
       const view=readFileSync(join(folder,'Latest.kwf'));
       assert.ok(view.includes('NAR1') && view.includes('GAI1') && view.includes('FAC1'));
-      for(const file of ['Outfit.kwo','Palette.kwp','Expression.kwe','Hands.kwh']) {
+      for(const file of ['Outfit.kwo','Palette.kwp','Expression.kwe','Hands.kwh','Neck.knk']) {
         const raw=readFileSync(join(folder,'Close0',file));
         assert.equal(raw.readUInt32LE(4),stream.session);
         assert.equal(raw.readUInt32LE(8),revision);

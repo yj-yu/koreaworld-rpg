@@ -4,7 +4,7 @@
 //   real: where a lot is, its name, bay count, hours and tariff. ESTIMATED: where its cars stand and how full it is
 //   (parking-lots-core.js fillShare; the pool shows a few dozen cars at most, whatever the bay count).
 // Tiles are the DataViews the parked pool already fetched; decoded lots hang on them by WeakMap and go when the tile goes.
-import { decodeLots, TILE } from './parking-lots-tile.js';
+import { decodeLots, TILE, boardNear } from './parking-lots-tile.js';
 import { dayType, fillShare, lotNear, boardOf } from './parking-lots-core.js';
 import { holidayOf } from '../lib/kr-holidays.js';
 import { gameNow } from '../lib/game-day.js';
@@ -12,9 +12,19 @@ import { gameNow } from '../lib/game-day.js';
 const DIR = 'parking-std', decoded = new WeakMap(), live = new Map();
 let type = 0, asked = false;
 const lotsOf = (view, X, Z) => { let d = decoded.get(view); if (d === undefined) { try { d = decodeLots(view, X, Z); } catch { d = null; } decoded.set(view, d); } return d; };
-const today = () => { const g = globalThis.__game, t = gameNow(), wd = Number.isInteger(g?.weekday) ? g.weekday : new Date(t + 324e5).getUTCDay(); return dayType(wd, !!holidayOf(t)); };
-// the game clock (__game.clockH: the citizens' day and the minimap clock), else the debug hour, else Korean time
-const minuteNow = () => { const g = globalThis.__game, h = g?.clockH ?? g?.hour; return Number.isFinite(h) ? Math.floor(((h % 24) + 24) % 24 * 60) : Math.floor((Date.now() + 324e5) / 6e4) % 1440; };
+const today = () => {
+  const wd = globalThis.__game?.weekday;
+  if (Number.isInteger(wd)) return dayType(wd, false); // fixed day, as in shop-hours.js
+  const t = gameNow();
+  return dayType(new Date(t + 324e5).getUTCDay(), !!holidayOf(t));
+};
+// The UI installs a function. A numeric clock is also used by offline simulations.
+function minuteNow() {
+  const g = globalThis.__game;
+  const clock = typeof g?.clockH === 'function' ? g.clockH() : g?.clockH;
+  const h = Number.isFinite(clock) && clock >= 0 ? clock : g?.hour;
+  return Number.isFinite(h) && h >= 0 ? Math.floor(h % 24 * 60 + 1e-9) % 1440 : Math.floor((Date.now() + 324e5) / 6e4) % 1440;
+}
 
 /** once per refresh of the parked pool: today's kind of day, the fee board provider, and tiles more than one tile away let go */
 export function begin(C) {
@@ -24,7 +34,7 @@ export function begin(C) {
   for (const [k, t] of live) if (Math.abs(t.X - X) > 1 || Math.abs(t.Z - Z) > 1) { live.delete(k); C.pkT.delete(DIR + k); }
 }
 /** a tile of the parked pool that is near the player now: its lots become known (fee board, override) until the player moves on */
-export function tile(view, X, Z) { const d = lotsOf(view, X, Z); if (d) live.set(X + ',' + Z, { X, Z, lots: d.lots }); }
+export function tile(view, X, Z) { const d = lotsOf(view, X, Z); if (d) live.set(X + ',' + Z, { X, Z, view, n: d.n, lots: d.lots }); }
 /** does stall i of that tile hold a car now: a stable draw per stall against the lot's estimated fill for the hour */
 export function keep(view, X, Z, i, x, z, C) {
   const d = lotsOf(view, X, Z), lot = d?.lots[d.lotOf[i]];
@@ -68,9 +78,9 @@ export function boardText(lot, minute = minuteNow(), kind = today()) {
   }
   return '🅿️ ' + (globalThis.__i18n?.tr?.(lot.name) ?? lot.name) + ': ' + out.join(', ');
 }
-// on foot within 12 m of a real lot's point: E reads its fee board (a toast). Below shops, stops and doors in the prompt order
+// E reads the nearest fee board from its recorded point or from a bay in the game.
 function prompt(x, z, out) {
-  const hit = near(x, z); if (!hit) return;
+  const hit = boardNear(live.values(), x, z); if (!hit) return;
   const { lot } = hit;
-  out.push({ kind: 'parkboard', x: lot.x, z: lot.z, d: hit.d, r: 12, low: 1, icon: '🅿️', name: lot.name, label: tr('{name} 요금 안내', { name: lot.name }), run: () => { globalThis.__game?.toast?.(boardText(lot)); return Promise.resolve(true); } });
+  out.push({ kind: 'parkboard', x: hit.x, z: hit.z, d: hit.d, r: hit.r, low: 1, icon: '🅿️', name: lot.name, label: tr('{name} 요금 안내', { name: lot.name }), run: () => { globalThis.__game?.toast?.(boardText(lot)); return Promise.resolve(true); } });
 }

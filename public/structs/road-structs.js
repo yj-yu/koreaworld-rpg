@@ -1,6 +1,7 @@
 import { clearBuildings, airTree, outsidePavement } from '../airports/clearance.js';
 import { paintHill } from './hill-paint.js';
 import { roofGear } from './roof-gear.js';
+import * as houses from './house-types.js';
 import { joinAnnexes } from './annexes.js';
 import { clearPavilions } from './pavilion-lots.js';
 import { metroBuildings } from './metro-buildings.js';
@@ -621,6 +622,8 @@ export function mk(I, b, h) {
   };
   f.airTree=(x,z)=>airTree(x,z) || !!noTree?.(x,z);
   f.roof=o=>roofGear(I.tables,o);
+  // Seoul and the south. Towns north of the line have their own walls.
+  f.look=houses.look;f.back=houses.back;f.piers2=houses.piers;f.skin=houses.skin;
   f.sill = sill; f.outside = outside; f.sw = strip; f.zx = zebra;
   // A bridge that leads into a tunnel comes down to the ground its mouth stands on. The baked end heights still expect the
   // road to go on over the hill.
@@ -657,6 +660,10 @@ export function mk(I, b, h) {
   ]);
   f.pr=(key,P,wall,road,coll,b)=>{
     if(isTank(b)) return storageTank(b,wall,coll,ht);
+    // Seonyudo's former clear water reservoir is an open colonnade.
+    // The garden supplies the columns, paths and individual collision shapes.
+    if(key==='-14,5' && P.length===8 && b.k===3 && b.h===12 &&
+       near(P,-6798.9,2581.7) && near([P[4],P[5]],-6849.6,2586.4)) return true;
     if(key==='11,-13') {
       const site=aewoljeong(P,wall,road,coll,box);
       if(site)pavilion=site;
@@ -672,7 +679,7 @@ export function mk(I, b, h) {
     const reach = winding < 0 ? -.6 : .6;
     for (let i = 0; i < edges.length; i++) {
       const [ux, uz, length] = edges[i];
-      if (length < 6 || slabWidth > 0 && Math.abs(ux * ax + uz * az) < .5 && length <= slabWidth * 1.25) continue;
+      if (length < 6 || slabWidth > 0 && Math.abs(ux * ax + uz * az) < .5 && length <= slabWidth * 1.25 || houses.back(reach * uz, -reach * ux)) continue;
       const j = (i + 1) % edges.length;
       const x = P[2*i], z = P[2*i+1], X = P[2*j], Z = P[2*j+1];
       const dx = reach * uz, dz = -reach * ux;
@@ -683,7 +690,8 @@ export function mk(I, b, h) {
       });
     }
   };
-  f.pf=(wc,cx,cz,glass,r,h,norm,ov,giwa,rc,long)=>{
+  f.pf=(wc,cx,cz,glass,r,h,norm,ov,giwa,rc,long,k)=>{
+    if(norm&&!ov&&!glass&&!giwa)houses.tint(wc,cx,cz,k,h);
     if(rc&&norm&&!ov)paintHill(wc,rc,cx,cz,h,long);
     if(h<18||!norm||ov||giwa)return;
     // Keep actual footprints, rooflines and explicit facade overrides. Reduce

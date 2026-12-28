@@ -47,6 +47,11 @@ export function tileFiles(limit, read) {
   }
   get.peek = key => cache.get(key)?.rows;
   get.waiting = key => pending.has(key) || performance.now() < cache.get(key)?.next;
+  // Forget decoded source data only. Do not cancel shared requests or
+  // reset a missing tile's retry clock when a view leaves the area.
+  get.prune = outside => {
+    for (const [key, entry] of cache) if (entry.rows && outside(key, entry.rows)) cache.delete(key);
+  };
   return get;
 }
 

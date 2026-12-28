@@ -142,7 +142,7 @@ export function make(L) {
       if (dead || inner) return;
       const quays = quaysOf(d), samples = samplesOf(quays);
       inner = createStreetProps({
-        ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [650, 380], move: 60, target: 'coll', col: true,
+        ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), compact: true, maxCount: MAX, radius: [650, 380], move: 60, target: 'coll', col: true,
         compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, cover: o.coverAt, samples }) : []; },
       });
       inner.mesh.name = 'ports';

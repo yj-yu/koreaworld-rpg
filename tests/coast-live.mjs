@@ -33,6 +33,8 @@ if (parentPort) {
   scene.addEventListener('childadded', ({child: m}) => {
     watched.add(m);
     for (const obj of [m.geometry,m.material]) obj.addEventListener('dispose', () => tidied++);
+    assert.equal(m.castShadow, m.name === 'coast-jangsa', m.name);
+    assert.ok(m.receiveShadow && !m.userData.farShadow);
     assert.ok(m.name.startsWith('coast-') && m.material.vertexColors && !m.material.map);
     const g=m.geometry, {position,normal,color}=g.attributes;
     assert.ok(!g.attributes.uv && g.index.count/3 < 13000);
@@ -45,6 +47,13 @@ if (parentPort) {
   let level=2.6, ready=false;
   const g=globalThis.__game={ st:{pos,mode:'walk',onGround:true}, scene, heightAt:()=>level,
     streamer:{collider:new ChunkCollider(),groundReady:()=>ready},manifest:{origin} };
+  const groves = new Set();
+  g.streamer.addTrees = (kind,mats) => {
+    assert.equal(kind,'zelk');
+    assert.ok(mats instanceof Float32Array && mats.length===48);
+    groves.add(mats);
+    return () => assert.ok(groves.delete(mats));
+  };
   const sceneryKit=new URL('../src/props/scenery-kit.js',import.meta.url);
   const tick=()=>scene.userData.nearby.step(.8,pos);
   const go=(a,b)=>{pos.set((b-origin.lon)*origin.kx,level,(origin.lat-a)*origin.kz);tick();};
@@ -57,10 +66,13 @@ if (parentPort) {
   async function expect(...ids) {
     const want=ids.sort().join();
     await until(()=>built===sent && names().join()===want);
+    assert.equal(groves.size, Number(ids.includes('nodeul-hall')));
+    assert.equal(!!scene.userData.prunedTree,groves.size>0);
     const meshes=scene.children;
     assert.ok(meshes.length<=2, 'the island shares one draw');
     assert.equal(tidied+meshes.length*2,watched.size*2);
     let count=0, size=0;
+    for (const m of groves) size+=m.byteLength;
     for (const {geometry:g} of meshes) {
       count+=g.index.count/3;
       for (const a of [...Object.values(g.attributes),g.index]) size+=a.array.byteLength;
@@ -83,6 +95,8 @@ if (parentPort) {
   };
   function gone() {
     empty();
+    assert.equal(groves.size,0);
+    assert.equal(scene.userData.prunedTree,undefined);
     assert.equal(scene.children.length,0);
     assert.equal(tidied,watched.size*2);
   }
@@ -193,6 +207,10 @@ if (parentPort) {
       block.y+=.27;
       tick();
       await until(()=>scene.children[0]?.position.y === block.y);
+      assert.equal(groves.size,1);
+      const [trees] = groves;
+      assert.ok(scene.userData.prunedTree('zelk',trees[12],trees[14]));
+      for (let i=13;i<trees.length;i+=16) assert.ok(Math.abs(trees[i]-block.y-.28)<.001);
       assert.equal(owner.extra.length,n);
       block.nearLoaded=false;
       tick(); gone();
@@ -221,6 +239,7 @@ if (parentPort) {
     for (const [id, a, b, range, deck, walls] of [
       ['naksansa-gwaneum', 38.12649, 128.62847, 420, 0],
       ['gohado', 34.777924275, 126.3592348, 480, 1],
+      ['jangsa', 36.27960972, 129.37784777, 480, 1],
       ['gagwonsa', 36.835157, 127.19688, 340, 0],
       ['yangnim', 35.14023478, 126.91686832, 320, 5, 13],
       ['sapgyo-deck', 36.89256539, 126.82319996, 385, 14, 55],

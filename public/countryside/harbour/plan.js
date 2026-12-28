@@ -21,13 +21,29 @@ export function kindOf(spot, day) {
   return spot.port || draw(6) < .8 ? 'gear' : null;
 }
 
+// A village keeps to one kind of pot. Its share on land changes by season.
+function potOf(spot) {
+  const kinds = potsOf(spot.county);
+  return kinds[Math.floor(hash(spot.x, spot.z, 10) * kinds.length)];
+}
+
+const numberAshore = (pots, day) => pots ? Math.round(2 * ashore(pots, day)) : 0;
+
+// Include only inputs that can change the mesh at a fixed location. The
+// oyster pile changes size daily, while gear often lasts for months.
+export function phaseOf(spot, kind, day) {
+  if (kind === 'drying') return workAt(spot.county, day, hash(spot.x, spot.z, 2)).id;
+  if (kind === 'oysters') return kind + day;
+  if (kind === 'bulteok') return kind;
+  return kind + numberAshore(potOf(spot), day);
+}
+
 /** Things for the edge of the quay, most typical of the coast first */
 function gear(spot, day) {
   const coast = coastOf(spot.x, spot.z);
   const out = [];
-  const kinds = potsOf(spot.county);
-  const pots = kinds[Math.floor(hash(spot.x, spot.z, 10) * kinds.length)]; // a village keeps to one kind
-  if (pots) for (let k = Math.round(2 * ashore(pots, day)); k > 0; k--) out.push(pots);
+  const pots = potOf(spot);
+  for (let k = numberAshore(pots, day); k > 0; k--) out.push(pots);
   out.push('heap', 'heap', 'coil', 'anchor');
   if (coast === 'east') out.push('flags', 'floats', 'heap');
   if (coast === 'south') out.push('drums', 'drums', 'floats');

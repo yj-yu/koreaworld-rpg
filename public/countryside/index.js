@@ -4,8 +4,10 @@
 // Loaded when the player first leaves the area of Seoul. A theme exports what a module of public/nature does (see there), and its env has in addition:
 //   env.villages.near(x, z, r)  villages of public/data/country, see village-format.js; env.villages.town(v) -> { sido, county, town }
 //   env.county(x, z)            the farm region of public/data/nature/farmland.json, or null in the north and far out at sea
-//   env.day, env.hour           day of the year (0 to 365) and hour (with fraction) in Korea
+//   env.day, env.hour           game day of the year (0 to 365) and local hour in Korea
 // away(), if a theme has it, is called while the player is in Seoul.
+import { gameDay } from '../lib/game-day.js';
+import { fieldHour } from '../nature/tidal-flats.js';
 import { createVillages } from './villages.js';
 import { regionAt } from '../nature/farmland-plan.js';
 
@@ -29,6 +31,8 @@ export const THEMES = [
   () => import('./paddy/theme.js'), // the ground of the paddies, and one more draw call among standing crops
   () => import('./animals/theme.js'), // one more draw call near farm animals
   () => import('./birds/theme.js'), // one more draw call near a wintering place, in season
+  () => import('../beaches/theme.js'), // one more draw call near a beach: who moves there (beaches/visit.js)
+  () => import('../beaches/shades.js'), // and one more in the open season, for the rows of parasols
 ];
 
 const KST = 324e5;
@@ -46,29 +50,64 @@ export function countryEnv(env, get, farm) {
   const villages = createVillages(get);
   let regions = null;
   farm.then(d => { regions = d; }, () => {});
+  // Use the same date as the farms and the same clock as livestock and tides.
+  // Cache only the current date. A time jump, changing citizen or going online
+  // must take effect on the next lookup, even if wall time has not advanced.
+  let key, day, year, dayMs;
+  function calendar() {
+    const today = gameDay();
+    if (today === key) return;
+    key = today;
+    year = Number(key.slice(0, 4));
+    dayMs = Date.parse(key); // 09:00 KST on this date, for weekday and holiday rules
+    day = (dayMs - Date.UTC(year, 0, 1)) / DAY;
+  }
   const more = {
     villages,
+    get countyReady() { return regions != null; },
     county: (x, z) => regions && regionAt(regions, x, z),
-    get day() { return koreanTime().day; },
-    get hour() { return koreanTime().hour; },
+    get day() { calendar(); return day; },
+    get year() { calendar(); return year; },
+    get dayMs() { calendar(); return dayMs; },
+    get hour() { return fieldHour(globalThis.__game) ?? ((Date.now() + KST) % DAY) / 36e5; },
   };
   return Object.create(env, Object.getOwnPropertyDescriptors(more));
 }
 
-async function getFile(name) {
-  const r = await fetch(new URL('data/country/' + name, document.baseURI));
+async function getFile(name, signal) {
+  const r = await fetch(new URL('data/country/' + name, document.baseURI), { signal });
   if (!r.ok) throw new Error(name + ' ' + r.status);
   return name.endsWith('.json') ? r.json() : new Uint8Array(await r.arrayBuffer());
 }
 
 /** Loads the themes one by one and hands each to add({ m, data, env }) */
-export async function loadCountry(env, add, failed) {
+export async function loadCountry(env, add, failed, signal) {
+  if (signal?.aborted) return;
   const own = countryEnv(env, getFile, env.json('nature/farmland.json'));
+  let outsideHome = false;
+  signal?.addEventListener('abort', () => own.villages.away(), { once: true });
   for (const theme of THEMES) {
     try {
       const m = await theme();
-      add({ m: { ...m, sites: (d, x, z, r) => (outside(x, z) ? m.sites(d, x, z, r, own) : m.away?.() || []), build: (s, _, out) => m.build(s, own, out) }, data: await m.load?.(own) });
+      if (signal?.aborted) return;
+      const data = await m.load?.(own);
+      if (signal?.aborted) return;
+      if (m.away) signal?.addEventListener('abort', () => m.away(data), { once: true });
+      function sites(d, x, z, r) {
+        if (signal?.aborted) return [];
+        if (outside(x, z)) {
+          outsideHome = true;
+          return m.sites(d, x, z, r, own);
+        }
+        if (outsideHome) {
+          outsideHome = false;
+          own.villages.away();
+        }
+        return m.away?.(d) || [];
+      }
+      add({ m: { ...m, sites, build: (s, _, out) => m.build(s, own, out) }, data });
     } catch (e) {
+      if (signal?.aborted) return;
       failed(e);
     }
   }

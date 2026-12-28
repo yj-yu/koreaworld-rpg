@@ -7,7 +7,7 @@ import * as landing from './landing.js';
 import * as lines from './lines.js';
 import * as nets from './nets.js';
 import { createPen } from './pen.js';
-import { RADIUS, kindOf, layout } from './plan.js';
+import { RADIUS, kindOf, layout, phaseOf } from './plan.js';
 import * as pots from './pots.js';
 import { shellHeap } from './seasons.js';
 import * as shore from './shore.js';
@@ -16,40 +16,47 @@ import { createSpots } from './spots.js';
 export const id = 'harbour';
 export const R = 190;
 export const FINE = 34;
+// Let the nature pool retire sites that disappear entirely between
+// seasons, including a build that finished after the clock jumped.
+export const follows = 'at:';
 export const SHAPES = { ...beds, ...landing, ...lines, ...nets, ...pots, ...shore };
 
 const SUNK = -.55; // metres: foot of a tetrapod against the sea
 
-export const load = async env => createSpots(await env.json('country/harbours.json'));
+export const load = async env => createSpots(await env.json('country/harbours.json'), 128);
+export const away = data => data.clear();
 
-/** Work that is taken in at night has two versions of its site, of which one replaces the other */
 export function sites(spots, x, z, r, env) {
-  const { day } = env;
-  const light = env.hour >= 8 && env.hour < 18;
+  const { day, hour } = env;
+  const light = hour >= 8 && hour < 18;
   const out = [];
   for (const spot of spots.near(x, z, r + RADIUS)) {
-    if (spot.day !== day) { // the kind of a place is looked up once a day
+    if (spot.day !== day || (spot.kind === 'drying' && spot.light !== light)) {
+      const kind = kindOf(spot, day);
       spot.day = day;
-      spot.kind = kindOf(spot, day);
+      spot.kind = kind;
+      spot.light = light;
+      if (!kind) continue;
+      const base = follows + spot.x + ',' + spot.z + ',' + phaseOf(spot, kind, day);
+      const k = kind === 'drying' ? base + (light ? '+' : '-') : base;
+      if (spot.key !== k) {
+        spot.was = spot.key || (kind === 'drying' ? base + (light ? '-' : '+') : undefined);
+        spot.key = k;
+      }
     }
-    if (!spot.kind) continue;
-    const k = `${spot.x},${spot.z},${spot.kind}`;
-    const site = { k, x: spot.x, z: spot.z, r: RADIUS, spot, kind: spot.kind };
-    if (spot.kind === 'drying') {
-      site.k += light ? '+' : '-';
-      site.was = k + (light ? '-' : '+');
-    }
-    out.push(site);
+    if (spot.kind) out.push({ k: spot.key, was: spot.was, x: spot.x, z: spot.z, r: RADIUS, spot, kind: spot.kind, day, hour });
   }
   return out;
 }
 
 export function* build(site, env, out) {
-  const { spot, kind } = site;
+  // Queued generators can yield across a day or night change. Use the
+  // same catch and tide-side gear that selected this build's key.
+  const { spot, kind, day = env.day, hour = env.hour } = site;
   const foot = footing(spot, env);
   if (!foot) return;
   yield;
-  for (const piece of layout(spot, kind, env.day, env.hour)) {
+  for (const piece of layout(spot, kind, day, hour)) {
     const inSea = piece.v === undefined;
     const v = inSea ? foot.brink(piece.u) : piece.v;
     if (v === null) continue;
@@ -60,7 +67,7 @@ export function* build(site, env, out) {
       if (env.road(x, z, piece.r)) continue;
       pen.sink(Math.max(SUNK, env.H(x, z) - .3));
     }
-    if (piece.shape === 'mound') piece.full = shellHeap(env.day);
+    if (piece.shape === 'mound') piece.full = shellHeap(day);
     SHAPES[piece.shape](pen, piece);
     yield;
   }
