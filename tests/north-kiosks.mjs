@@ -29,6 +29,7 @@ import { createScenery as shopBicycle } from '../public/app-ext/north-hoeryong-b
 import { createScenery as starPillars } from '../public/app-ext/north-hoeryong-pillars.js';
 import { createScenery as avenueRoofs, streetBlocks } from '../public/app-ext/north-hoeryong-roofs.js';
 import { createScenery as avenueWindows } from '../public/app-ext/north-hoeryong-windows.js';
+import { createScenery as stonePlanters } from '../public/app-ext/north-hoeryong-planters.js';
 import { createScenery as flowerbed } from '../public/app-ext/north-hoeryong-flowerbed.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
@@ -2024,6 +2025,42 @@ try{
     late.dispose();resolve(null);await late.ready;
     assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
     console.log('[PASS] Hoeryong windows',tris,'triangles',bytes,'bytes, eight doorways and twelve walls');
+  }
+  {
+    const site=hoeryongSquare,a=site.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const hit=(u,v)=>{
+      const x=site.x+c*u-s*v,z=site.z+s*u+c*v;
+      return !!collider.push({x,z},.43,surfaceAt(x,z)+.33);
+    };
+    const make=(terrain=world.north.terrain)=>stonePlanters({T,scene,sites:[site],terrain,collider});
+    const view=make();await view.ready;
+    const mesh=scene.getObjectByName('KP Hoeryong stone planters');
+    assert.equal(scene.children.length,1);
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(tris<20000&&bytes<2e6);
+    assert.equal(collider.extra.length,base+4);
+    for(const side of [-1,1])for(let i=-40;i<=40;i++){
+      assert.ok(hit(-32.775+i*.157,.221));
+      assert.ok(!hit(-32.775+i*.157,.221+side*1.201));
+      assert.ok(hit(27.396,-4.275+i*.127));
+      assert.ok(!hit(27.396+side*1.201,-4.275+i*.127));
+    }
+    const count=(k,a=0)=>{
+      view.watch(()=>({k,a}));
+      return mesh.geometry.drawRange.count;
+    };
+    const winter=count('bare'),leaves=count('spring'),all=count('summer');
+    assert.ok(winter>0&&winter<leaves&&leaves<all);
+    assert.equal(all,tris*3);
+    assert.equal(count('autumn',.37),leaves);
+    assert.equal(count('autumn',.86),winter);
+    releaseOwned(view,mesh.geometry);
+    assert.equal(getReleased(),3);assert.equal(collider.extra.length,base);
+    let resolve;
+    const late=make(()=>new Promise(r=>{resolve=r;}));
+    late.dispose();resolve(null);await late.ready;
+    assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+    console.log('[PASS] Hoeryong stone planters',tris,'triangles',bytes,'bytes, two pavements and four seasons');
   }
   {
     const {x,z,angle}=kosan,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);

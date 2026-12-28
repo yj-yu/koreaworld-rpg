@@ -408,6 +408,10 @@ Beyond the pillars, two blue roofs follow the avenue. The roof valleys turn at t
 
 Under the blue roofs each white building has six wide windows per floor facing the square. Walk down the avenue to see gathered curtains and occasional open casements. Blue canopies mark the doors along the long walls.
 
+회령의 두 돌기둥 바깥쪽에 있는 화단은 꽃을 심은 자리가 세 높이로 나뉜다. 봄의 새잎과 한여름의 분홍색 꽃, 겨울의 빈 흙자리를 같은 자리에서 볼 수 있다.
+
+The flower beds outside the two pillars have three planting heights. Visit the same spot for spring foliage, pink summer flowers and the open soil of winter.
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)

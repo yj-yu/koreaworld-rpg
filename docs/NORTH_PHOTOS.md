@@ -768,6 +768,13 @@ The left side of the wide view shows the pitch, overhang, seams and low caps on 
 
 The wide view shows three white storeys, six broad windows across each end, dark panes, curtains and low grey plinths. The street view helped estimate spacing on the side walls. The doors, drainpipes, number and placement of open sashes and unseen rear elevations are interpretations. The lower sills step down the slope.
 
+<a id="hoeryong-planters"></a>
+### 회령 광장의 긴 화단 / The long planters in Hoeryong
+
+[광장 사진](https://www.flickr.com/photos/zaruka/9165867332/)의 두 기둥 바깥으로 낮게 이어지는 밝은 벽, 가운데가 높은 단, 끝에서 굽어 올라가는 턱, 분홍빛 꽃을 살폈다. 게임 지도의 오른쪽 보도 폭이 좁아 그쪽 화단만 건물 벽을 따라 돌렸다. 돌의 질감, 화단 안쪽과 꽃 모양, 개화 시기는 추정했다.
+
+The wide view shows pale walls outside the two pillars, raised central shelves, upturned ends and patches of pink. The game map leaves a narrower pavement at the right, so the second bed turns along the adjacent wall. The masonry texture, planting pockets, flowers and bloom times are interpretations.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 
