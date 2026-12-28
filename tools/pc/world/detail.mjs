@@ -85,6 +85,10 @@ export function residentReply(row,text,english,missing,company) {
     return row.facts.need==='hungry'?row.condition?.[i]??missing:missing;
   if (/^(?:지금|오늘)?(?:피곤하세요|피곤해요|많이피곤하시죠|areyoutired)$/.test(short) && row.facts)
     return row.facts.need==='tired'?row.condition?.[i]??missing:missing;
+  if (/^(?:왜(?:그렇게|이렇게)?(?:서두르세요|서둘러요|뛰어가세요)|whyareyou(?:rushing|hurrying|inahurry))$/.test(short))
+    return row.cue==='hurry' && row.facts?.doing==='hurry' ? row.current?.[i]??missing : missing;
+  if (/^(?:(?:아까|방금)?왜(?:그렇게)?(?:서두르셨어요|서둘렀어요|뛰어가셨어요)|whywereyou(?:rushing|hurrying|inahurry))$/.test(short))
+    return row.facts?.last==='hurry' ? row.previous?.[i]??missing : missing;
   if (/^(?:(?:요즘(?:은)?\s*)?(?:취미(?:가|는)?\s*(?:뭐예요|뭐야|어떻게\s*되세요)|(?:뭘|뭐|무엇을)\s*할\s*때(?:가)?\s*(?:(?:가장|제일)\s*)?(?:즐거워요|좋아요|재밌어요)|쉬는\s*날(?:엔|에는)?\s*뭐\s*(?:하세요|해요))|what (?:do you (?:like to do|do) for fun|are your hobbies|is your hobby|makes you (?:happy|happiest)))[?？!. ]*$/i.test(question))
     return row.hobby?.[i]??missing;
   if (/^(?:(?:지금\s*)?(?:뭐|무엇을)\s*(?:하세요|하고\s*(?:있어|있어요|계세요)|해요|해)|what are you (?:doing|up to)(?: (?:now|right now))?)[?？!. ]*$/i.test(question))
@@ -603,6 +607,17 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
         break;
       case 'shift': case 'class': case 'leave':
         yaw=.11*Math.sin(3.1*age);
+        break;
+      case 'hurry':
+        // A short, focused dip. Do not change the stride, steer the head
+        // away from traffic or play a stale worker sample after a stop.
+        if (budget.level<2 || alert || !actor._rush || actor.gaitMode!==2 || !actor._clear ||
+            actor._jog || actor.xg || actor.umbrella || actor._rd || q<.5) {
+          gestures.delete(actor);
+          return;
+        }
+        bend=Math.min(.12,1-q)*(.65+.35*pulse(age,.4,1.3));
+        expression=-.085;
         break;
       case 'hungry': expression=-.105;break;
       case 'tired':

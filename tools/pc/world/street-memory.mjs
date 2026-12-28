@@ -49,6 +49,7 @@ export function residentVoice() {
     wave:['손을 흔들고 있어요.','I’m waving.'],
     walking:['지금 길을 걷고 있어요.','I’m walking down the street.'],
     running:['지금 뛰어가는 중이에요.','I’m running.'],
+    hurry:['시간에 맞춰 가려고 좀 서두르고 있어요.','I’m hurrying to get there on time.'],
     wait:['길을 건너려고 기다리고 있어요.','I’m waiting to cross the street.'],
     cross:['길을 건너는 중이에요.','I’m crossing the road.'],
     food:['밥 먹으러 가는 길이에요.','I’m on my way to get something to eat.'],
@@ -78,6 +79,7 @@ export function residentVoice() {
     wave:['손을 흔들었어요.','I waved.'],
     walking:['아까 길을 걷고 있었어요.','I was walking down the street.'],
     running:['아까 뛰어가고 있었어요.','I was running earlier.'],
+    hurry:['아까 시간에 맞춰 가려고 좀 서둘렀어요.','I was hurrying to get there on time.'],
     wait:['아까 길을 건너려고 기다리고 있었어요.','I was waiting to cross the street.'],
     food:['아까는 밥 먹으러 가던 길이었어요.','I was on my way to get something to eat.'],
     toward:['아까는 가게 쪽으로 가고 있었어요.','I was heading towards a shop.'],
@@ -131,6 +133,7 @@ export function residentVoice() {
     snow:['눈이 내려서 발밑을 잘 봐야겠다','I need to watch my footing in the snow.'],
     fog:['안개 때문에 멀리 보이지 않네','It’s hard to see through the fog.'],
     wait:['안전하게 건널 수 있을 때까지 기다리자','I’ll wait until it’s safe to cross.'],
+    hurry:['시간 맞추려면 좀 서둘러야겠네','I’d better pick up the pace.'],
     food:['따뜻한 걸 먹을까, 가볍게 먹을까?','Something warm or a light bite?'],
     toward:['가게에 뭐가 있는지 한번 볼까','I’ll see what they have in the shop.'],
     door:['들어가기 전에 여기서 잠깐 쉬자','A little pause before I go in.'],
@@ -222,8 +225,8 @@ export function residentVoice() {
     const incident=account(facts.live?witnessFacts(facts.live,facts.event):facts.event), before=incident && account(facts.before);
     const recent=incident && facts.cue==='witness';
     // Keep immediate physical actions ahead of an outing or conversation.
-    const stop=['door','snack','bench','shelter','seated','served'].includes(facts.doing);
-    const cue=recent?'witness':facts.waiting===true?'wait':stop?facts.doing:lookup(notes,facts.cue)?facts.cue:
+    const immediate=['door','snack','bench','shelter','seated','served','hurry'].includes(facts.doing);
+    const cue=recent?'witness':facts.waiting===true?'wait':immediate?facts.doing:lookup(notes,facts.cue)?facts.cue:
       lookup(notes,facts.doing)?facts.doing:facts.activity;
     const [line,en]=recent?incident.report:notes[cue] || notes.out;
     const current=lookup(present,facts.waiting===true?'wait':facts.doing) || present[facts.activity];

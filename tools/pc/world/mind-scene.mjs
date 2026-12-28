@@ -124,13 +124,21 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
     if (cache) cache.set(n,{minute,plan:n.plan,row:now,action:now[2],age:n.age,ties:n.ties?.length,met,need});
     return need;
   }
-  function observe(n,row) {
+  function observe(n,row,actor) {
     if (!calendar?.planAt || !Array.isArray(n.plan) || !n.plan.length) return;
     try {
       // bedHour caches a non-enumerable value. Keep that off the actor.
       const person=Object.create(n),now=calendar.planAt(person,hour);
       if (!now) return;
       scheduled++;
+      // npc/pace decides whether there is time to walk. Its signal can
+      // survive a stop or a change of shift. Require the same plan row,
+      // an actual running stride and a clear approach before using it.
+      if (actor?._rush===true && actor.gaitMode===2 && actor._clear>0 && actor._pace>actor.spd &&
+          !actor._at && !actor._jog && !actor._rd && !actor.re && !actor._cp && !actor.cmp &&
+          actor._gk===now[0]+now[2] && (row.doing==='running' || row.doing==='visit') &&
+          (now[2]==='commute_transit' || now[2]==='social_chat' || now[2]==='work_focus' && now[3]==='work'))
+        row.doing='hurry';
       if (row.activity==='home' && calendar.sleepPeriod?.(person,now,hour)) return 'asleep';
       // Ask for the very next interval, even when a short stop would
       // otherwise be skipped. Tomorrow's plan is not known tonight.
@@ -211,7 +219,7 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
     if (activity==='home' && (action || incident || id===g.npc.talkingTo ||
         street && Number.isFinite(a.gaitMode))) row.activity='out';
     if (action) row.doing=action;
-    if (observe(n,row)==='asleep') {sleeping++;continue;}
+    if (observe(n,row,street?a:null)==='asleep') {sleeping++;continue;}
     if (id===g.npc.talkingTo) {
       try {
         const hobby=interest(n);

@@ -337,6 +337,17 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
   actor.snack=1;advance();
   assert.equal(bones.Head.quaternion.y,0,'keep the hand at the mouth');
   delete actor.snack;
+  detail.minds.set(id,{cue:'hurry'});
+  Object.assign(actor,{_rush:true,gaitMode:2,_clear:1.4});
+  advance();advance(.65);
+  assert.ok(bones.Head.quaternion.x>.009 && bones.Neck.quaternion.x>.005);
+  assert.equal(bones.Head.quaternion.y,0,'keep watching the path');
+  assert.ok(Math.abs(bones.Head.quaternion.length()-1)<1e-9);
+  actor._rush=false; advance();
+  assert.equal(bones.Head.quaternion.x,0,'a delayed sample cannot bend a stopped actor');
+  delete actor._rush; delete actor.gaitMode; delete actor._clear;
+  detail.minds.set(id,{cue:'shift'});
+  assert.deepEqual(actor,before);
   city.weather.lying = .85;advance();
   assert.equal(scene.children.length,0,'no prints on entry');
   const step = (i,dz) => {

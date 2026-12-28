@@ -7,6 +7,8 @@ import { createNeedsReader,dailyNeeds,sleepPeriod } from '../../../public/npc/da
 import { planAt } from '../../../public/npc/core.js';
 import { storyRole } from '../../../public/npc/npc-story.js';
 import { isMealActivity } from '../../../public/npc/work-day.js';
+import { schedulePace,streetPace } from '../../../public/npc/pace.js';
+import { stepGait } from '../../../public/npc/gait.js';
 import { worldFrame } from './frame.mjs';
 import { faceBlock } from './faces.mjs';
 
@@ -96,6 +98,41 @@ const mini=profile('mini'),config=mindBudget(mini);
   a.activity='home_rest';
   assert.equal(read().sleeping,1);
   console.log('[PASS] Observed stops, no invented meal, short shifts, clock precedence and need cache');
+}
+// Running is visible. Only the actual schedule controller knows whether
+// the runner is trying to get somewhere on time.
+for (const hz of [30,60,120]) {
+  const commute=[8,9,'commute_transit','work'], plan=[commute,[9,15,'work_focus','work']];
+  const a={npc:{uuid:'late',age:28,plan},activity:commute[2],_gk:commute[0]+commute[2],
+    spd:1.32,hs0:10,p:.1,hs:1,arch:'kr-casual-m',x:0,y:0,z:0};
+  const g={hour:8.95,npc:{active:[a]},st:{pos:{x:12,y:0,z:12}}};
+  const view=()=>sense(1,{planAt},g,null), worker=neighbours(config);
+  schedulePace(a,commute,g.hour,98);
+  const move=()=>{for(let i=0;i<3*hz;i++) {
+    const v=streetPace(a,1/hz,false,false,1,0);
+    stepGait(a,v/hz,1/hz,true);
+  }};
+  assert.notEqual(view().people[0].doing,'hurry');
+  move();
+  const frozen=structuredClone(a);
+  const [rush]=await worker.sample(view());
+  assert.equal(rush.cue,'hurry');
+  assert.match(residentReply(rush,'왜 그렇게 서두르세요?',false),/시간에 맞춰/);
+  assert.match(residentReply(rush,'Why are you in a hurry?',true),/on time/);
+  assert.deepEqual(a,frozen);
+  for (const change of [{_rush:false},{re:{}},{_gk:'9work_focus'},{_jog:true},{xg:{}},
+    {_at:1},{_clear:0},{_crossWalk:true},{_rd:5},{cmp:{}},{_cp:{}},{gaitMode:0}]) {
+    g.npc.active[0]={...a,...change};
+    assert.notEqual(view().people[0].doing,'hurry',JSON.stringify(change));
+  }
+  g.npc.active[0]=a;
+  g.hour=8.98;
+  schedulePace(a,commute,g.hour,50);
+  move();
+  const [walk]=await worker.sample(view());
+  assert.equal(walk.facts.doing,'walking');
+  assert.equal(residentReply(walk,'왜 서둘러요?',false),undefined);
+  assert.match(residentReply(walk,'아까 왜 서두르셨어요?',false),/서둘렀어요/);
 }
 // A long shift is still one plan. Only the person being asked can look
 // beyond the ambient window. No extra destinations go to the worker.
