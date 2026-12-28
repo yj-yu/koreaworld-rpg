@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { toXZ } from './lib/beaches/cover.mjs';
-import { takenBy, theirs } from './lib/beaches/handover.mjs';
+import { anchoredShore, takenBy, theirs } from './lib/beaches/handover.mjs';
 import { trace, widthAt } from './lib/beaches/trace.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -32,6 +32,10 @@ const season = ({ open, close, hours, late }) => ({
 const median = L => [...L].sort((a, b) => a - b)[L.length >> 1];
 const wrong = [];
 const sites = await theirs();
+// OpenStreetMap contributors (ODbL 1.0). Only explicit, named outlines can
+// qualify for partial handover. No polygons are needed in the client.
+const outlines = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/osm-bathing-areas.json'), 'utf8')).sites;
+const recovered = [];
 const left = [];
 const rows = beaches.flatMap((b, n) => {
   const [x, z] = at[n];
@@ -44,9 +48,18 @@ const rows = beaches.flatMap((b, n) => {
     wrong.push(`${b.id}: ${t ? 'too little' : 'no'} sand beside the sea within ${REACH} m`);
     return [];
   }
-  const L = t.line;
+  let L = t.line;
   const other = takenBy(sites, L);
-  if (other) {
+  if (b.outline) {
+    const polygon = outlines.find(s => s.id === b.outline);
+    if (!polygon?.name?.startsWith(b.name) || polygon.polygons.length !== 1 || polygon.polygons[0].length !== 1) {
+      throw new Error(`${b.id}: check mapped shore ${b.outline}`);
+    }
+    const ring = polygon.polygons[0][0].map(([lon, lat]) => toXZ(lat, lon));
+    L = anchoredShore(L, [x, z], ring, sites);
+  }
+  if ((other && !b.outline) || !L.length) {
+    if (!other) throw new Error(`${b.id}: no connected shore at ${b.outline}`);
     left.push(`${b.id} (${other.id})`);
     return [];
   }
@@ -59,15 +72,20 @@ const rows = beaches.flatMap((b, n) => {
   if (long < SHORTEST) wrong.push(`${b.id}: only ${long} m of sand`);
   // corner first, then steps: a third of the size
   const steps = L.flatMap((p, i) => (i ? [p[0] - L[i - 1][0], p[1] - L[i - 1][1]] : p));
-  return [{ id: b.id, name: b.name, ...(b.season === 'none' ? {} : { season: b.season }), wide: b.width || Math.max(20, median(widths)), ...(b.tags ? { tags: b.tags } : {}), ...(keepOf(L).length ? { keep: keepOf(L) } : {}), line: steps }];
+  const row = { id: b.id, name: b.name, ...(b.season === 'none' ? {} : { season: b.season }), wide: b.width || Math.max(20, median(widths)), ...(b.tags ? { tags: b.tags } : {}), ...(keepOf(L).length ? { keep: keepOf(L) } : {}), line: steps };
+  if (!b.outline) return [row];
+  // Preserve existing beach indices, used as the seed of actors and walks.
+  recovered.push(row);
+  return [];
 });
+rows.push(...recovered);
 if (wrong.length) {
   console.error(wrong.join('\n'));
   process.exit(1);
 }
 
 const used = new Set(rows.map(r => r.season));
-const text = `{"source": "scripts/bake-beach-shores.mjs: days data/beaches/beaches.json; shore lines ESA WorldCover 2021 (CC BY 4.0), estimated from cells of 40 m",
+const text = `{"source": "scripts/bake-beach-shores.mjs: days data/beaches/beaches.json; shore lines ESA WorldCover 2021 (CC BY 4.0), estimated from cells of 40 m; selected extents OpenStreetMap contributors (ODbL 1.0)",
 "seasons": {
 ${Object.entries(seasons).filter(([k]) => used.has(k)).map(([k, s]) => `${JSON.stringify(k)}: ${JSON.stringify(season(s))}`).join(',\n')}
 },

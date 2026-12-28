@@ -88,6 +88,40 @@ console.log(`beach shores OK: ${beaches.length} beaches, sand behind ${(100 * sa
   for (const b of read(json('public/data/country/beaches.json'))) for (const s of sites) assert(between(b.L, s.line) >= APART, `${b.id} lies on ${s.id} of public/beach`);
 }
 
+// ---- neighbouring endpoints versus distinct, independently mapped beaches ----
+{
+  const { anchoredShore, between } = await import('../scripts/lib/beaches/handover.mjs');
+  const { locate, read } = await import('../public/beaches/places.js');
+  const { across } = await import('../public/beaches/ground.js');
+  const { middleOf, stretches } = await import('../public/beaches/plan.js');
+  const mapped = json('data/osm-bathing-areas.json').sites;
+  const list = read(json('public/data/country/beaches.json'));
+  const env = { cover: (x, z) => ({ 100: 3, 13: 3, 12: 8 })[classAt(x, z)] ?? 2 };
+  for (const id of ['deoksan', 'wangsan']) {
+    const original = given.beaches.find(b => b.id === id);
+    const outline = mapped.find(s => s.id === original.outline);
+    const ring = outline.polygons[0][0].map(([lon, lat]) => toXZ(lat, lon));
+    const beach = list.find(b => b.id === id);
+    assert(beach && beach.season, id);
+    assert.equal(list.filter(b => b.name === beach.name).length, 1);
+    const anchor = toXZ(...original.at);
+    // The marker can stand at the back of the sand (Wangsan is 63 m
+    // from the water). Its projection must still be inside this run.
+    assert(between([anchor], ring) < 40, id + ' marker matches the mapped beach');
+    const point = locate(beach, ...anchor);
+    assert(point.s > 0 && point.s < beach.long && point.off <= 120, id + ' includes its original marker');
+    for (const p of beach.L) assert(between([p], ring) <= 40, id + ' stays within a cell of its OSM outline');
+    const usable = Array.from({ length: stretches(beach) }, (_, i) => across(env, beach, middleOf(beach, i))).filter(Boolean);
+    assert(usable.length >= .7 * stretches(beach), id + ' leaves room for beach activities');
+    assert.deepEqual(anchoredShore(beach.L, anchor, ring, [{ line: [anchor] }]), [], 'a dedicated site takes precedence');
+  }
+
+  const shore = Array.from({ length: 61 }, (_, i) => [20 * i, 0]);
+  const outline = [[0, 0], [1200, 0], [1200, 30], [0, 30], [0, 0]];
+  const cut = anchoredShore(shore, [20, 0], outline, [{ line: [[600, 0]] }]);
+  assert.deepEqual(cut, shore.slice(0, 10), 'never connect across a protected middle section');
+}
+
 // ---- places on a beach ----
 
 {
