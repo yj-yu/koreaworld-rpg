@@ -1,5 +1,5 @@
 import { walkBetween } from '../../app-ext/regional-transit/planner-walk.js';
-import { areaView } from './network.js';
+import { areaView, hasLink } from './network.js';
 import { transferReady } from './transfer.js';
 
 // A shared index can refer to different municipal IDs. Persist the
@@ -55,7 +55,7 @@ export function pendingTransfer(sv, regions) {
   const [first, other] = p.areas;
   if (!p.areas.every(id => typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id)
     && regions.some(r => r.id === id))) return null;
-  if (other && !regions.find(r => r.id === first).links?.some(l => l.id === other)) return null;
+  if (other && !hasLink(regions, first, other)) return null;
   for (const s of [p.from, p.board, p.target]) {
     if (!s || !p.areas.includes(s.area) || !Number.isFinite(s.lat) || !Number.isFinite(s.lon) ||
         typeof s.name !== 'string' || !s.name.trim() || s.name.length > 160 ||
@@ -66,8 +66,21 @@ export function pendingTransfer(sv, regions) {
 
 // Look up stable, agency-scoped platform IDs after reloading. Reordering a
 // feed is safe. A moved or removed stop requires a fresh route selection.
-export function restoreTransfer(pack, p) {
-  if ((pack.serviceDate || '') !== p.serviceDate) return null;
+export function restoreTransfer(pack, p, now) {
+  let { arrival, plannedAt } = p;
+  if ((pack.serviceDate || '') !== p.serviceDate) {
+    // A simulated exit at 24:06 and a real clock at 00:07 describe the
+    // same transfer on consecutive service dates. Rebase only that early
+    // window. Never carry an arbitrary expired checkpoint to another day.
+    if (!Number.isInteger(now) || now < 0 || now >= 180 ||
+        !Number.isInteger(arrival) || arrival < 1440 || arrival >= 1620 ||
+        typeof p.serviceDate !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(p.serviceDate)) return null;
+    const day = Date.parse(p.serviceDate + 'T00:00:00Z');
+    if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== p.serviceDate ||
+        new Date(day + 86400000).toISOString().slice(0, 10) !== pack.serviceDate) return null;
+    arrival -= 1440;
+    plannedAt = 0;
+  }
   const locate = ref => resolvePlatform(pack, ref.area, ref);
   const from = locate(p.from), board = locate(p.board), target = locate(p.target);
   if (!from || !board || !target || target.index === board.index) return null;
@@ -75,12 +88,12 @@ export function restoreTransfer(pack, p) {
   if (from.index !== board.index) {
     const link = walkBetween(from, board);
     if (!link) return null;
-    footpath = { type: 'walk', from: from.index, to: board.index, depart: p.arrival,
-      arrive: p.arrival + link.minutes, meters: link.meters, estimated: true };
+    footpath = { type: 'walk', from: from.index, to: board.index, depart: arrival,
+      arrive: arrival + link.minutes, meters: link.meters, estimated: true };
   }
   return {
     transfer: true, extended: p.extended === true, footpath, transferStop: board.index, origin: from.index, dest: target.index,
-    originArea: p.from.area, targetArea: p.target.area, plannedAt: p.plannedAt, arrival: p.arrival,
-    ready: transferReady({ legs: footpath ? [footpath] : [] }, p.arrival)
+    originArea: p.from.area, targetArea: p.target.area, plannedAt, arrival,
+    ready: transferReady({ legs: footpath ? [footpath] : [] }, arrival)
   };
 }

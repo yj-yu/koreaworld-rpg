@@ -20,7 +20,7 @@ for (const place of ['강원 고성', '경남 고성', '인제', '청양', '곡�
 }
 const exclusions = {
   gumi: { conflictingService: 1 },
-  jeju: { estimatedVariants: 158 },
+  jeju: { estimatedVariants: 11 },
   gimcheon: { passThroughOrigin: 5 }, goyang: { passThroughOrigin: 1 },
   gochang: { noPassengerSection: 1 }, jangseong: { noPassengerSection: 1 }
 };
@@ -28,6 +28,9 @@ const complementary = {
   sejong: { primary: '세종', variants: 67, numbers: 61, excluded: 12 },
   wonju: { primary: '원주', variants: 38, numbers: 35, excluded: 6 },
   incheon: { primary: '인천', variants: 134, numbers: 134, excluded: 76 },
+  namyangju: { primary: '남양주', variants: 67, numbers: 67, excluded: 2, incomplete: 34 },
+  'gyeonggi-south/gwangju': { primary: '경기 광주', variants: 71, numbers: 71, excluded: 10, incomplete: 2 },
+  busan: { primary: '부산', variants: 42, numbers: 42, excluded: 5, incomplete: 110 },
   ulsan: { primary: '울산', variants: 2, numbers: 2, excluded: 3 }
 };
 for (const { primary } of Object.values(complementary)) {
@@ -36,20 +39,20 @@ for (const { primary } of Object.values(complementary)) {
 let lists = 0, estimates = 0, byCount = 0, explicitOrder = 0, variantCount = 0;
 for (const [region, slug, name] of cities) {
   const id = 'kr-' + region + '-' + slug;
-  const scope = slug === 'goseong' ? 'goseong-' + region : slug;
+  const scope = slug === 'goseong' || name === '경기 광주 시내버스' ? slug + '-' + region : slug;
   const city = read('data/bus/routes/' + region + '/' + slug + '.json');
   const pack = read(folder + id + '.json');
   const packed = readFileSync(new URL('../' + folder + id + '.json', import.meta.url));
   assert.ok(packed.byteLength <= 650000 && gzipSync(packed).length <= 131072, 'Oversized area ' + name);
   assert.equal(pack.name, name);
-  const { links, ...area } = manifest.regions.find(a => a.id === id);
+  const { links, transfers, ...area } = manifest.regions.find(a => a.id === id);
   assert.deepEqual(area, describe(pack));
   assert.deepEqual(pack.sources, city.sources);
   if (city.sources.some(source => source.license.includes('ODbL'))) assert.match(pack.source, /OpenStreetMap/);
   // Road matching can move only the game shelter, never a feed coordinate.
   for (const stop of pack.stops) delete stop.shelter;
   assert.deepEqual(pack, makeCity(region, slug, name, city));
-  const complement = complementary[slug];
+  const complement = complementary[region + '/' + slug] || complementary[slug];
   let baseline, existing;
   if (complement) {
     const entry = manifest.regions.find(a => a.name === complement.primary);
@@ -74,6 +77,8 @@ for (const [region, slug, name] of cities) {
       return digits && !r.est?.length && !baseline.routes.some(o => +o.name.match(/\d+/)[0] === +digits[1]);
     }
     if (slug === 'ulsan') return ['195011540', '196004140'].includes(r.id);
+    if (slug === 'namyangju' && r.no === '6-6') return false;
+    if (complement?.incomplete && (r.est?.includes('hours') || r.est?.includes('stops'))) return false;
     if (existing) return !existing.has(clean(r.no));
     if (slug === 'gumi') return r.id !== '1310';
     if (!exclusions[slug]) return true;
@@ -84,6 +89,8 @@ for (const [region, slug, name] of cities) {
   assert.equal(pack.routes.length, retained.length);
   if (complement) {
     const excluded = { existingNumber: complement.excluded };
+    if (slug === 'namyangju') excluded.noDepartures = 1;
+    if (complement.incomplete) excluded.incompleteService = complement.incomplete;
     if (slug === 'incheon') {
       Object.assign(excluded, { estimatedService: 83, nonNumericLabel: 56, existingFamily: 6 });
       assert.equal(pack.stops.length, 4306);

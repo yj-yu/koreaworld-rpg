@@ -45,3 +45,12 @@ test('an injected dictionary can use unrelated English exonyms', () => {
   const result = serviceAreas(index, 'Pine County school', spell);
   assert.deepEqual(result.map(match => match.name), ['경북 봉화군']);
 });
+
+test('a custom English county name also works in reverse service searches and scoped names', () => {
+  const dictionary = s => s === '봉화군' ? 'Pine County' : romanizeKo(s);
+  const match = serviceAreas(index, 'school in Pine County', dictionary);
+  assert.deepEqual(match.map(m=>m.name), ['경북 봉화군']);
+  assert.equal(serviceAreas(index, 'Pine City school', dictionary), undefined);
+  const scoped = areaPrefix(index, 'Pine County / school', dictionary);
+  assert.deepEqual(scoped.ids,match[0].ids);
+});

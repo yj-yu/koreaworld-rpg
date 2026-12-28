@@ -1,9 +1,25 @@
+import assert from 'node:assert/strict';
 import {checkCivic} from './helpers/civic-landmark.mjs';
 
+let basin=false;
 await checkCivic({
   id:'gwangju-science',x:-11305,z:259246,ry:.956,h:35.13,dem:25.90,
-  entry:[2.41,65.82],fallback:30.878,hidden:[12,12],clearance:83.8,pathClearance:36,
+  entry:[2.41,65.82],fallback:30.878,hidden:[12,12],pathClearance:40.44,
+  // The refitted road follows the bend beside the eastern pond. The old
+  // straight chord gave 86.265 m. Keep the old margin everywhere else.
+  clearance(pts){
+    if(pts.some(([u,v])=>u===65.07&&v===3.01)){
+      assert.ok(!basin,'eastern pond only');
+      basin=true;
+      return 83.87;
+    }
+    return 86.2;
+  },
   excludeYards:true,
+  // Main doors, a grip, the LED strip above it, two columns, then Space 360.
+  lookOut:[[2.41,67.337,.35],[4.49,67.337,.35],[6.57,67.337,.35],[2.549,67.337,.35],
+    [2.41,67.817,.35],[2.41,68.757,.34],[-4.71,71.35,.32],[13.38,68.84,.34],[-40.21,118.03,5.61],
+    [-40.404,118.03,5.61],[-41.43,118.03,5.61],[-38.99,118.03,5.61]],
   clearWalk:[[-4.75,122.7],[2.41,66.3],[60.11,95.29],[-66.84,104.57],[-39.71,129.13],[-85.77,31.27],[-34.18,-57.35],[65.07,3.01]],
   check({wall,roof,walk}){
     const line=v=>.363-.124*(v-65.55)/15.77;
@@ -20,6 +36,13 @@ await checkCivic({
       const y=.239-(v-81.32)*.12/14.98;
       walk([[2.41,v,y],[14.26,v,y],[29.71,v,y],[60.11,v,y-.032*30.4]]);
     }
+    // Cast between the tiles and both pairs of guide strips, where
+    // a platform alone can leave the walk suspended above bare terrain.
+    const east=.239-(93.46-81.32)*.12/14.98;
+    roof?.(24.18,93.46,east,.004,.4);
+    roof?.(33,93.46,east-.032*(33-29.71),.004,.4);
+    roof?.(6.57,106.68,.119,.004,.4);
+    roof?.(-17.02,106.37,.119,.004,.4);
     // Across the plaza, then around the spiral to the upper gallery.
     // Follow both rails and the centre line. Ray tests at the seams
     // between adjacent sectors check the heights against the rendered deck.
@@ -78,3 +101,4 @@ await checkCivic({
     roof?.(-42.32,104.57,22.37,.083);
   },
 });
+assert.ok(basin,'eastern pond clearance measured');

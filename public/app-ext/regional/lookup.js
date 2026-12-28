@@ -1,4 +1,4 @@
-import { initialKey, compact, MAX_PAGES, MAX_ROWS, PAGE_BYTES, namePlan, spatialPlan } from './indexing.js';
+import { initialKey, compact, mixedRange, matchesSuffix, MAX_PAGES, MAX_ROWS, PAGE_BYTES, namePlan, spatialPlan } from './indexing.js';
 
 export { read };
 
@@ -125,7 +125,10 @@ export async function lookup(index, { kind, query, pos, romanize, signal, area, 
   // search, but their leaf order is by distance from the last stop.
   const cursor = kind ? spatialWindow : nameWindow;
   const startPage = cursor?.page || 0;
-  const plan = kind ? spatialPlan(table, pos, startPage + MAX_PAGES + 1) : namePlan(table, prefix);
+  const mixed = !kind && !initials && !latin && mixedRange(query, prefix);
+  if (mixed === null) return { rows: [], count: 0, partial: false };
+  const plan = kind ? spatialPlan(table, pos, startPage + MAX_PAGES + 1) :
+    mixed ? namePlan(table, mixed.low, mixed.high) : namePlan(table, prefix);
   const key = initials ? initialKey : latin && !kind ? name => compact(romanize(name)) : compact;
   // Remember the first hidden distance so widening a radius can reveal
   // another page without fetching anything or retaining a fifteenth row.
@@ -145,13 +148,18 @@ export async function lookup(index, { kind, query, pos, romanize, signal, area, 
     const rows = await get(table[page].at(-1), signal, assetUrl);
     signal.throwIfAborted();
     count++;
-    const start = kind ? 0 : lowerBound(rows, prefix, key, index.sources);
+    const start = kind ? 0 : lowerBound(rows, mixed ? mixed.low : prefix, key, index.sources);
     let end = rows.length, exactEnd = -1;
     for (let i = start; i < end; i++) {
       const row = rows[i];
       validate(row, index.sources, kind);
       let penalty = 0;
-      if (exactEnd >= 0) penalty = i < exactEnd ? 0 : 1e6;
+      if (mixed) {
+        const nameKey = key(row[0]);
+        if (nameKey > mixed.high) break;
+        if (!matchesSuffix(nameKey, prefix.length, mixed.suffix)) continue;
+        if (nameKey.length !== prefix.length + mixed.suffix.length) penalty = 1e6;
+      } else if (exactEnd >= 0) penalty = i < exactEnd ? 0 : 1e6;
       else if (!kind) {
         const nameKey = key(row[0]);
         if (!nameKey.startsWith(prefix)) break;

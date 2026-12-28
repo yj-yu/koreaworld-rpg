@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   # Another label starts nothing, so it must not stop a run either.
-  group: ci-${{ github.ref }}${{ github.event.action == 'labeled' && !contains(fromJSON('["ready to merge","full check"]'), github.event.label.name) && github.run_id || '' }}
+  group: ci-${{ github.ref }}${{ !(github.event.action != 'labeled' || github.event.label.name == 'full check' || (github.event.label.name == 'ready to merge' && startsWith(github.head_ref, 'claude/') && !contains(github.event.pull_request.labels.*.name, 'full check'))) && github.run_id || '' }}
   cancel-in-progress: true
 
 env:
@@ -19,8 +19,8 @@ env:
 jobs:
   # Read the file list only. Every other job starts from this answer at once.
   plan:
-    # A label that asks for nothing starts nothing.
-    if: github.event.action != 'labeled' || contains(fromJSON('["ready to merge","full check"]'), github.event.label.name)
+    # Only a promotion from quick or an explicit full check needs fresh work.
+    if: ${{ github.event.action != 'labeled' || github.event.label.name == 'full check' || (github.event.label.name == 'ready to merge' && startsWith(github.head_ref, 'claude/') && !contains(github.event.pull_request.labels.*.name, 'full check')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -103,7 +103,7 @@ jobs:
 
   # One required status, whatever the plan selected. A quick check never carries its name.
   verify:
-    name: ${{ needs.plan.outputs.quick == 'true' && 'quick' || 'verify' }}
+    name: ${{ needs.plan.result == 'skipped' && 'label only' || needs.plan.outputs.quick == 'true' && 'quick' || 'verify' }}
     if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
     needs: [plan, build, checks]
     runs-on: ubuntu-latest

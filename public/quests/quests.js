@@ -836,7 +836,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       cityMod().then(cd => {
         if (tok !== cityTok || tab !== MTAB || !open || !cd.mapView) return;
         // 같은 시도를 다시 고르면 닫힘. 다시 그린 뒤 고른 단추에 초점(키보드로 이어 고르기)
-        const v = cd.mapView(mapSel), bs = v.provs.filter(p => p.n);
+        const v = cd.mapView(mapSel, { stats: false }), bs = v.provs.filter(p => p.n);
         const pick = k => { mapSel = mapSel === k ? -1 : k; mapFocus = bs.findIndex(p => p.k === k); renderModal(); };
         addCard(v.got, v.title, v.desc, bs.map(p => [p.label, () => pick(p.k)]));
         bodyEl.querySelectorAll?.('.jmap [data-prov]').forEach(el => { el.onclick = () => pick(+el.dataset.prov); });

@@ -18,7 +18,7 @@ test('qualified names work across districts including islands and city wards', a
     for (const box of boxes) {
       for (const row of page(box.at(-1))) {
         const [name, , , , id] = row;
-        if (!id || name.includes('/') || name.length < 3 || !/[가-힣]/.test(name)) continue;
+        if (!id || name.length < 3 || !/[가-힣]/.test(name)) continue;
         if (!sample.has(id)) sample.set(id, []);
         const pins = sample.get(id);
         if (pins.length < 6) pins.push(row);
@@ -62,8 +62,39 @@ test('short names, romanization and multi-province aliases stay scoped', async (
   assert.deepEqual((await run('경남 고성군/독도박물관')).rows, []);
 });
 
+test('a slash inside a published name stays inside the selected district', async t => {
+  const districts = new Set();
+  const pages = new Map();
+  let count = 0, reads = 0;
+  const get = key => {
+    reads++;
+    if (!pages.has(key)) pages.set(key, page(key));
+    return pages.get(key);
+  };
+  for (const [, , hash] of index.ko) {
+    for (const pin of page(hash)) {
+      const [name, , , , id] = pin;
+      if (!id || !name.includes('/')) continue;
+      districts.add(id);
+      count++;
+      for (const delimiter of [' / ', ' ']) {
+        const query = index.areas[id] + delimiter + name;
+        const before = reads;
+        const result = await run(query, get);
+        assert.equal(result.count, reads - before);
+        assert.ok(result.count <= MAX_PAGES, query);
+        assert.ok(result.rows.every(row => row[4] === id), query);
+        assert.ok(result.rows.some(row => isDeepStrictEqual(row, pin)), query);
+      }
+    }
+  }
+  assert.ok(count > 400 && districts.size > 40);
+  t.diagnostic(JSON.stringify({ count, districts: districts.size, reads }));
+});
+
 test('invalid qualified queries do not silently search nationwide', async () => {
-  for (const query of ['/독도', '없는지역/독도', '고성/', '고성//독도', '울릉/???']) {
+  for (const query of ['/독도', '없는지역/독도', '고성/', '고성//독도', '울릉/???',
+    '없는지역/학교/마을', '고성/학교/ ', '강원 고성군/학교/ /마을', '울릉/???/독도']) {
     const result = await run(query, () => assert.fail(query));
     assert.deepEqual(result.rows, []);
   }

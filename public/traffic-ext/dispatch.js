@@ -820,6 +820,8 @@ export function createDispatch(c) {
     eta(kind, x, z) { const from = KINDS[kind]?.base; if (!from || ![from].flat().some(k => DB?.[k]?.length)) return null; const n = basesNear(from, x, z, REACH[1]).find(([, b]) => force.free(b, kind) > 0); return n ? arrival(n[0]) : Infinity; },
     add(s) { services.push(s); return () => { const i = services.indexOf(s); if (i >= 0) services.splice(i, 1); }; },
     services,
+    /** 거리의 차를 빌려 쓰는 것(상금 레이스 racing/rivals.js)에 넘기는 교통의 도구 */
+    street: c,
     /** 필요할 때 받는 일(근무 public/jobs/duty.js)에 여기 모듈들과 같은 도구를 준다 */
     open: make => make({ ...c, dispatch: api, G }),
     dispose() { for (const r of [...runs]) end(r, 'cancel', false, false); for (const h of [...homes]) drop(h.ag); for (const s of services) s.dispose?.(); services.length = 0; F?.dispose(); F = null; },

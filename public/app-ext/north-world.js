@@ -136,6 +136,10 @@ export function fitChimchon(samples,crossings,px,pz){
   crossings.push({x,z,p,posts:[],chimchon:true,resumeApproach:true});
 }
 
+// Kimchaek. Both scenes keep the original relief and road surfaces.
+export const washingStones={x:195727.796875,z:-344300.5,y:4.2,angle:-12.35284442835};
+export const tiledLane={x:194359.85,z:-344872.453125,y:26.9,angle:-178.921};
+
 // Chongjin's city beach. Along coastline way 157989423 the 40 m
 // cover grid puts isolated pools above the ocean. Sample the slope
 // in the same frame on both sides of x=250000, including the halo.
@@ -1125,6 +1129,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     tv: [39.04802,125.757786,20.9,-.34],
     science: [38.98868918, 125.71424885, 267.103, -0.246], atom: [38.988822, 125.71101623, 5.272, -0.284],
     jangchon: [38.98696237,125.843229234,311.113,-0.109],
+    washingStones: [40.669643113,129.195826417,103.69491,.171],
+    tiledLane: [40.674896449,129.180665718,167.01824,.067],
     chongjinLake: [41.781728235,129.803685313,229.481,-.013],
     chongjinBeach: [41.778657303,129.807562452,103.56,-0.112],
     haeanGate: [42.244025588, 130.301780519, 174.94, -0.135],
@@ -1172,6 +1178,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '미래과학자거리' ? 'unha'
       : name === '계남리 물가놀이터' ? 'gyenam'
       : name === '장천리 농장마을' ? 'jangchon'
+      : name === '김책역 북쪽 빨래터' ? 'washingStones'
+      : name === '김책시장 북쪽 기와골목' ? 'tiledLane'
       : name === '청진청년공원 호수' ? 'chongjinLake'
       : name === '청진해수욕장' ? 'chongjinBeach'
       : name === '만포 포상 농로' ? 'posangLane'
@@ -1396,6 +1404,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const posang=streetDisplays([posangField],'north-posang.js',178);
   const manpo=streetDisplays([manpoHomes],'north-manpo.js',485);
   const vegetables=streetDisplays([kitchenGardens],'north-kitchen-gardens.js',192);
+  const shallows=streetDisplays([washingStones],'north-kimchaek-river.js',325);
+  const cottages=streetDisplays([tiledLane],'north-kimchaek-lane.js',228);
   const beach=streetDisplays([chongjinBeach],'north-beach.js',503);
   const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
@@ -1652,6 +1662,10 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(hillside)work.push(hillside);
     const beds=vegetables.refresh(x,z,collider);
     if(beds)work.push(beds);
+    const waterline=shallows.refresh(x,z,collider);
+    if(waterline)work.push(waterline);
+    const homes=cottages.refresh(x,z,collider);
+    if(homes)work.push(homes);
     const coast=beach.refresh(x,z,collider);
     if(coast)work.push(coast);
     const loop=track.refresh(x,z,collider);
@@ -1825,6 +1839,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       posang.release();
       manpo.release();
       vegetables.release();
+      shallows.release();
+      cottages.release();
       beach.release();
       track.release();
       lakeGarden.release();
@@ -1936,6 +1952,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       pens.current?.watch(treeSeason);
       farmBank.current?.watch(treeSeason);
       vegetables.current?.watch(treeSeason);
+      shallows.current?.watch(treeSeason,light,pos);
+      cottages.current?.watch(treeSeason,light,pos);
       beach.current?.watch();
       lakeGarden.current?.watch(treeSeason);
       shoreFences.current?.watch(pos,treeSeason);

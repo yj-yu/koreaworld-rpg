@@ -505,6 +505,18 @@ Search for Chongjin Theatre to start on the forecourt near the shore. Walk betwe
 
 The [mapped outline](https://www.openstreetmap.org/way/1150527799), [front elevation](https://m.news.nate.com/view/20211002n02393) and [overhead view](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html) guide the shape and roof placement. The tile loses one ordinary building and twenty estimated infills across the forecourt. The 24.92 m height, step dimensions, second drum, stage doors and planting layout are estimates. Door hardware, glazing bars, cladding joints and rails load on approach.
 
+### 김책역 북쪽 빨래터와 김책시장 북쪽 기와골목 / Two walks in Kimchaek
+
+**김책역 북쪽 빨래터**에서 물길을 따라 다리 쪽으로 걸어가 보자. 빨랫돌에 앉은 두 사람은 서로 다른 박자로 빨래를 문지른다. 조금 더 가면 두 사람이 천의 양쪽 끝을 잡고 있다. 겨울에는 물가에 얇게 얼음이 언다.
+
+**김책시장 북쪽 기와골목**에서는 길 건너 흰 담을 따라가다 열린 문으로 들어갈 수 있다. 두 집의 돌계단 높이가 다르고 기와 위에는 마른 짚이 걸려 있다. 붉은 기를 든 사람 뒤로 자전거를 끌고 가는 사람이 지나간다. 두 곳 모두 겨울을 제외하고 비나 눈이 오지 않는 오전 7시부터 오후 6시 전에 주민을 볼 수 있다.
+
+Search **Riverside Washing Stones, Kimchaek** and follow the shallow stream towards the bridge. Two people scrub cloth at different rhythms. A little further on, another pair hold out a sheet. In winter the shallow edges ice over.
+
+At **Tiled Lane, Kimchaek**, cross to the white wall and walk in through the open gate. Look for straw on the tiles, two sets of stone steps and a green bicycle behind the red pennant. The people at both stops appear in dry weather from 7 am until 6 pm, outside winter.
+
+[김책의 빨래터와 기와골목 사진 / Photographs and placement](NORTH_PHOTOS.md#kimchaek-walks)
+
 ### 청진청년공원 남쪽 정원길 / Gardens south of Chongjin Youth Park
 
 **청진청년공원 남쪽 정원길**을 찾으면 화단 사이로 두 갈래 길이 뻗어 있다. 바다로 가는 길에 오목한 모서리가 있는 흰 마당과 두 고리가 이어지는 화단을 지난다. 끝에서 원형 화단을 돌아 반대편 길로 갈 수 있다. 계절에 따라 잔디와 꽃이 달라지고 어두워지면 벤치 옆 두 갈래 등이 켜진다.
@@ -867,9 +879,9 @@ The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors
 
 ### 만포 포상 농로 / Posang Farm Track, Manpo
 
-**만포 포상 농로**를 검색하면 달구지가 보이는 길에 선다. 채소 이랑 사이로 들어가면 누운 황소의 코뚜레에서 마부의 손을 지나 짐칸에 묶인 고삐가 보인다. 맑은 낮에 사람들이 포대를 든 채 잠시 쉬고, 밤이 되거나 비나 눈이 오면 달구지만 남는다. 겨울에는 밭에 그루터기와 마른 잎이 남는다.
+**만포 포상 농로**를 검색하면 달구지가 보이는 길에 선다. 채소 이랑 사이로 들어가면 누운 황소의 코뚜레에서 마부의 손을 지나 짐칸에 묶인 고삐가 보인다. 맑은 낮에 사람들이 포대를 든 채 잠시 쉬고, 밤이 되거나 비나 눈이 오면 달구지만 남는다. 농로를 따라가다 보면 굽은 길에 맞춰 이랑의 방향이 달라진다. 가을에는 베어 낸 옥수숫대를 묶어 밭에 세워 두고 겨울에는 그루터기와 마른 잎이 남는다.
 
-Search **Posang Farm Track, Manpo** and walk between the rows of greens. Follow the lead from the resting ox through the driver's hands to the side rail. The workers and ox are there in dry daylight. The cart stays when it rains, snows or gets dark. Look for the cut stalks and fallen leaves in winter.
+Search **Posang Farm Track, Manpo** and walk between the rows of greens. Follow the lead from the resting ox through the driver's hands to the side rail. The workers and ox are there in dry daylight. The cart stays when it rains, snows or gets dark. The rows turn with the bend in the track. Bundles of maize stalks stand in the fields in autumn. Look for the cut stalks and fallen leaves in winter.
 
 [만포의 농로와 수확철 / Farm road and harvest sources](NORTH_PHOTOS.md#manpo-posang)
 

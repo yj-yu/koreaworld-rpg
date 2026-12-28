@@ -829,6 +829,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn && !!SIREN[currentId]; }, /** 이 차의 사이렌 소리 */ get sirenSound() { return SIREN[currentId] || null; }, /** 출동이 시작되거나 끝날 때 알림 없이 켜고 끈다 */ siren(on) { sirenOn = !!on; },
     // 함께 하기에서는 차 이름이 글자와 숫자만으로 온다(fishing_boat -> fishingboat)
     model: (name, livery, id = FleetSpecs[name] ? name : Object.keys(FleetSpecs).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '') === name)) => (FleetSpecs[id] ? createAircraft(id, livery) || (id === BOAT_ID ? boats.model() : FleetModels.create(id)) : null),
+    /** 차 한 대의 가벼운 형상 (상금 레이스의 상대 차) */ light: id => FleetModels.loadLight(id),
     selectVehicle, toggleGarage, toggleSiren, deployParachute, stowParachute, updateParachuteMotion, update,
     dispose() { boats.dispose(); clearView(); picker?.hide(); scene.remove(root); wear().fx = null; damage.dispose(); marks.dispose(); bits.dispose(); poolMat.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
   };

@@ -35,7 +35,7 @@ export function joinAreas(left, right) {
   });
   const routes = left.routes.map(r => ({ ...r, areaId: left.id, areaName: left.name }));
   for (const r of right.routes) {
-    routes.push({ ...r, areaId: right.id, areaName: right.name, stops: r.stops.map(i => mapped[i].index) });
+    routes.push({ ...r, areaId: right.id, areaName: right.name, stops: Array.from(r.stops, i => mapped[i].index) });
   }
   return {
     id: left.id, name: left.name, areaNames: [left.name, right.name],
@@ -52,12 +52,41 @@ export function areaView(pack, id) {
   return pack.views.find(area => area.id === id);
 }
 
+// The catalog reorders rows by distance. Keep manifest offsets local to
+// this directory and use stable area IDs in saved journeys.
+function visitLinks(regions, areaId, visit) {
+  const origin = regions.find(a => a.id === areaId);
+  if (!origin) return false;
+  const rows = origin.transfers;
+  if (rows == null) {
+    // Installed offline directories can predate the compact format.
+    return origin.links?.some(({ id, same, walk }) => {
+      const area = regions.find(a => a.id === id);
+      return area && area !== origin && same + walk > 0 && visit(area, same, walk);
+    }) || false;
+  }
+  if (!Array.isArray(rows) || rows.length % 3) return false;
+  for (let i = 0; i < rows.length; i += 3) {
+    const slot = rows[i], same = rows[i + 1], walk = rows[i + 2];
+    if (!Number.isSafeInteger(slot) || slot < 0 || slot >= regions.length ||
+        !Number.isSafeInteger(same) || !Number.isSafeInteger(walk) ||
+        same < 0 || walk < 0 || same + walk === 0) continue;
+    const area = regions[slot].slot == null ? regions[slot] : regions.find(a => a.slot === slot);
+    if (area && area !== origin && visit(area, same, walk)) return true;
+  }
+  return false;
+}
+
+export function hasLink(regions, from, to) {
+  return visitLinks(regions, from, area => area.id === to);
+}
+
 export function linkedAreas(regions, areaId) {
-  const index = new Map(regions.map(a => [a.id, a]));
-  return (index.get(areaId)?.links || []).flatMap(link => {
-    const area = index.get(link.id);
-    return area && area.id !== areaId && link.same + link.walk > 0 ? [{ ...area, ...link }] : [];
-  }).sort((a, b) => b.same - a.same || b.walk - a.walk || a.name.localeCompare(b.name, 'ko'));
+  const result = [];
+  visitLinks(regions, areaId, (area, same, walk) => {
+    result.push({ ...area, same, walk });
+  });
+  return result.sort((a, b) => b.same - a.same || b.walk - a.walk || a.name.localeCompare(b.name, 'ko'));
 }
 
 // After an interchange the active area may be the second one. Recover

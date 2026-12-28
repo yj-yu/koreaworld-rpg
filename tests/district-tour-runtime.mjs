@@ -49,6 +49,36 @@ const done = filterCircuits(sorted, { query: '', status: 'done' }, x => x);
 assert.equal(done.length, Object.keys(completed).length);
 assert.ok(filterCircuits(sorted, { query: 'district name' }, x => x === sorted[0].city.id ? 'District-Name' : x).includes(sorted[0]));
 
+// A municipality and one of its stops can be typed together, including
+// the province for the two counties named Goseong.
+const translations = new Map([['강원 고성군', 'Gangwon Goseong-gun'], ['간성전통시장', 'Ganseong Traditional Market']]);
+let calls = 0;
+const en = text => { calls++; return translations.get(text) || text; };
+const search = (query, province) => filterCircuits(index, { query, province }, en).map(item => item.city.id);
+assert.deepEqual(search('강원 고성군 간성전통시장'.normalize('NFD')), ['강원 고성군']);
+assert.deepEqual(search('고성군간성전통시장'), ['강원 고성군']);
+assert.deepEqual(search('경남고성군간성전통시장'), []);
+assert.deepEqual(search('강원고성군간성전통시장', '경남'), []);
+assert.deepEqual(search('간성전통시장왕곡마을'), []);
+assert.deepEqual(search('ㄱㅇ ㄱㅅㄱ ㄱㅅㅈㅌㅅㅈ'), ['강원 고성군']);
+assert.deepEqual(search('강원 고성군 간ㅅ전ㅌ시장'), ['강원 고성군']);
+assert.deepEqual(search('ㄱㄴ 고성군 ㄱㅅㅈㅌㅅㅈ'), []);
+assert.deepEqual(search('강원 고성군 ㄱㅅㅈㅌㅅㅈㅇㄱㅁㅇ'), []);
+assert.deepEqual(search('강원 고성군 ㄱ.*시장'), []);
+assert.equal(calls, 0);
+assert.deepEqual(search('Gangwon Goseong-gun Ganseong Traditional Market'), ['강원 고성군']);
+assert.deepEqual(search('Gangwon Goseong-gun ㄱㅅㅈㅌㅅㅈ'), ['강원 고성군']);
+const once = calls;
+assert.deepEqual(search('강원 고성군 Ganseong'), ['강원 고성군']);
+assert.deepEqual(search('gangwon goseonggun 간성전통시장'), ['강원 고성군']);
+assert.ok(once > 0);
+assert.equal(calls, once);
+for (const { city, row } of index) {
+  for (const [name] of row.slice(1)) assert.ok(search(city.id + name).includes(city.id));
+}
+
+assert.deepEqual(filterCircuits(index, { query: 'Ganseong' }, x => x), []);
+
 const route = projectCircuit(index[0].row, index[0].city, toXZ);
 const save = { tour: { active: { id: route.id, got: [1], order: route.stops.map(s => s.name) }, done: completed } };
 const decoded = await decode(await encode(save));

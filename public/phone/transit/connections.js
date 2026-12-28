@@ -10,7 +10,7 @@ const railDetails = RAIL_DATA.stations.map((_, i) =>
 
 export function connections(project, hubs = []) {
   const points = [], unique = new Set(), rail = new Map();
-  function add(kind, name, [x, z], detail = '') {
+  function add(kind, name, [x, z], detail = '', reach) {
     if (!Number.isFinite(x) || !Number.isFinite(z) || !name) return;
     const key = JSON.stringify([kind, name, x, z]);
     if (unique.has(key)) return;
@@ -28,7 +28,9 @@ export function connections(project, hubs = []) {
         if (match?.length === 1) detail = match[0].detail;
       }
     }
-    points.push({ kind, name, x, z, detail });
+    const point = { kind, name, x, z, detail };
+    if (reach != null) point.reach = reach;
+    points.push(point);
   }
   for (const [i, [name, lat, lon]] of RAIL_DATA.stations.entries()) {
     add('station', name, project(lat, lon), railDetails[i]);
@@ -37,8 +39,8 @@ export function connections(project, hubs = []) {
   for (const route of FERRIES.routes) {
     for (const berth of [route.a, route.b]) add('port', route.city, berth.land);
   }
-  for (const [kind, name, lat, lon] of hubs) {
-    if (['station', 'coach', 'port'].includes(kind)) add(kind, name, project(lat, lon));
+  for (const [kind, name, lat, lon, , reach] of hubs) {
+    if (['station', 'coach', 'port'].includes(kind)) add(kind, name, project(lat, lon), '', reach);
   }
   return points;
 }
@@ -47,7 +49,8 @@ export function nearbyConnections(stop, points, radius = 650) {
   const byKind = new Map();
   for (const point of points) {
     const meters = Math.hypot(stop.x - point.x, stop.z - point.z);
-    if (!Number.isFinite(meters) || meters > radius || meters >= (byKind.get(point.kind)?.meters ?? Infinity)) continue;
+    if (!Number.isFinite(meters) || meters > radius || meters > (point.reach ?? radius) ||
+        meters >= (byKind.get(point.kind)?.meters ?? Infinity)) continue;
     byKind.set(point.kind, { point, meters });
   }
   return [...byKind.values()].sort((a, b) => a.meters - b.meters);

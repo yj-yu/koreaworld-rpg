@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { findLinks } from '../tools/regional-transit/links.mjs';
-import { joinAreas, linkedAreas } from '../public/phone/transit/network.js';
-import { preparePack } from '../public/phone/transit/catalog.js';
+import { joinAreas, linkedAreas, hasLink } from '../public/phone/transit/network.js';
+import { catalog, preparePack } from '../public/phone/transit/catalog.js';
 import { createPlanner } from '../public/app-ext/regional-transit/planner.js';
 
 const point = (id, metres) => ({ id, name: 'Park', lon: 129, lat: 36 + metres / 110950 });
@@ -37,9 +37,24 @@ const load = id => JSON.parse(readFileSync(new URL(id + '.json', base), 'utf8'))
 const manifest = load('index');
 const packs = manifest.regions.map(({ id }) => load(id));
 const expected = findLinks(packs);
+const sorted = catalog(manifest.regions, { lat: 35, lon: 129, kx: 88237, kz: 110950 }, { x: 0, z: 0 });
+const byId = (a, b) => a.id.localeCompare(b.id);
 for (const area of manifest.regions) {
-  assert.deepEqual(area.links, expected.get(area.id), 'Stale links for ' + area.name);
-  assert.equal(linkedAreas(manifest.regions, area.id).length, area.links.length);
+  const links = expected.get(area.id);
+  assert.equal(area.links, undefined);
+  assert.deepEqual(area.transfers, links.flatMap(e =>
+    [manifest.regions.findIndex(a => a.id === e.id), e.same, e.walk]), area.id);
+  for (const rows of [manifest.regions, sorted]) {
+    const decoded = linkedAreas(rows, area.id).map(({ id, same, walk }) => ({ id, same, walk }));
+    assert.deepEqual(decoded.sort(byId), links.slice().sort(byId), area.id);
+    for (const edge of links) assert.ok(hasLink(rows, area.id, edge.id));
+    assert.equal(hasLink(rows, area.id, area.id), false);
+  }
+}
+for (const transfers of [[1, 2], [1, 0, 0], [1, -1, 2], [1, 0.5, 1], [0, 1, 1], [2, 2, 1]]) {
+  const regions = [{ id: 'a', transfers }, { id: 'b' }];
+  assert.deepEqual(linkedAreas(regions, 'a'), []);
+  assert.equal(hasLink(regions, 'a', 'b'), false);
 }
 
 // Check every directed pair against a distance scan independent of the
@@ -129,7 +144,7 @@ const withWalk = cross('n11721109447', 'n11721109406');
 assert.equal(withWalk[1].type, 'walk');
 assert.equal(withWalk[1].meters, 20);
 assert.notEqual(withWalk[1].from, withWalk[1].to);
-const all = manifest.regions.flatMap(r => r.links);
+const all = [...expected.values()].flat();
 console.log('PASS directed transfer links', {
   links: all.length, same: all.reduce((s, a) => s + a.same, 0), walk: all.reduce((s, a) => s + a.walk, 0),
   manifestGzipBytes: gzipSync(JSON.stringify(manifest)).length

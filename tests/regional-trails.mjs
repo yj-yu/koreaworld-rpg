@@ -58,6 +58,25 @@ for (const row of rows) {
 assert.ok(total > 1.4e6 && groups.size === 7);
 console.log({ stages: rows.length, km: Math.round(total / 1000), points, fixes, failed: failed.length }, failed.slice(0,8));
 assert.equal(failed.length, 0);
+// Repeated diagonal crossings touch four cells each. Exercise both ends
+// of the longest supported chain, including a match before prepareMatch.
+{
+  const origin = { lat: 36, lon: 127 };
+  const offset = { lat: 36.00001, lon: 127.00001 };
+  const other = { lat: 35.99999, lon: 126.99999 };
+  const path = [3600000, 12700000, 0, 1, 1, 0];
+  for (let i = 2; i < 4000; ++i) {
+    const delta = i % 2 ? 2 : -2;
+    path.push(delta, delta, 0);
+  }
+  const length = distance(origin, offset) + 3998 * distance(offset, other);
+  const trace = decode({ ...origin, length, key: 'loop', revision: 'v1' },
+    { path, marks: [], key: 'loop', revision: 'v1', version: 1 });
+  assert.equal(trace.match(origin, 0, 1, 0).at, 0);
+  trace.prepareMatch();
+  assert.equal(trace.match(offset, 0, trace.length, trace.length).at, trace.length);
+  assert.ok(trace.match(other, 0, 10, 5).at <= 10);
+}
 const row = rows[0], line = load(row);
 const start = step(line, begin(line), sample(line.point(0), 0));
 assert.equal(start.reason, 'on');
@@ -91,7 +110,15 @@ const ctx = {
   now: () => new Date(2026, 11, 25), mode: () => 'foot', notify: () => reports++, t: s => s,
   track(fn) { tick = fn; return () => { tick = null; }; }
 };
-const trip = startTrip(ctx, line);
+// Starting from a preview should finish the index before tracking begins.
+const preview = load(row);
+let prepared = 0;
+const trip = startTrip(ctx, { ...preview, prepareMatch() {
+  assert.equal(tick, null);
+  preview.prepareMatch();
+  prepared++;
+} });
+assert.equal(prepared, 1);
 assert.equal(trip, activeTrip(ctx));
 assert.ok(tick && reports);
 actor = 'D';
@@ -106,11 +133,11 @@ else delete globalThis.localStorage;
 
 // Depart before the catalog arrives. A late answer must never paint a new tab.
 const oldFetch = globalThis.fetch;
-let fetches = 0, draws = 0, signal;
+let fetches = 0, draws = 0, reads = 0, signal;
 globalThis.fetch = async (url, opts) => {
   fetches++;
   signal = opts.signal;
-  return { ok: true, json: async () => data('catalog') };
+  return { ok: true, json: async () => { reads++; return data('catalog'); } };
 };
 assert.equal(fetches, 0);
 globalThis.document = { createElement: () => ({ style: {} }) };
@@ -120,6 +147,7 @@ assert.ok(signal.aborted);
 await new Promise(resolve => setImmediate(resolve));
 assert.equal(fetches, 1);
 assert.equal(draws, 1);
+assert.equal(reads, 0, 'closed catalog must not parse a late payload');
 delete globalThis.document;
 globalThis.fetch = oldFetch;
 import { itinerary, nextLeg, results, searchable, chainStatus } from '../public/journey/trails/itinerary.js';

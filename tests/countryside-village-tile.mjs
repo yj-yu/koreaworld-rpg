@@ -55,6 +55,25 @@ test('offsets can cross 64 KiB and incomplete records fail early', () => {
   assert.deepEqual(near(villageTile(0, 0, Uint8Array.of(0, 0)), 0, 0, 1), []);
 });
 
+test('local candidates include village edges and survive distant, wide and returning probes', () => {
+  const records = Array.from({ length: 100 }, (_, i) => settlement(-100 - i * 150, 1000));
+  // Keep file order for unsorted villages, including a centre outside
+  // the local square whose edge overlaps a later query near its boundary.
+  records.push(settlement(-2279.75, 1000), settlement(-2280, 1000));
+  const bytes = encodeVillages(-1, 0, records);
+  const tile = villageTile(-1, 0, bytes);
+  const all = decodeVillages(-1, 0, bytes);
+  for (const [x, z, r] of [
+    [0, 1000, 10], [-700, 1000, 1500], [-701, 1000, 1500],
+    [-9000, 1000, 12000], [-15000, 1500, 600], [-700, 1000, 1500],
+    [-4400, 8000, 2200], [0, 1000, 2201], [-200, 900, 200],
+  ]) {
+    const expected = all.filter(v => Math.hypot(v.x - x, v.z - z) < r + v.r);
+    assert.deepEqual(near(tile, x, z, r), expected);
+    assert(tile.resident <= 48);
+  }
+});
+
 test('packed and whole-tile queries agree on coastal and inland journeys', () => {
   const dir = new URL('../public/data/country/', import.meta.url);
   const { tiles } = JSON.parse(readFileSync(new URL('index.json', dir)));

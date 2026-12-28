@@ -54,6 +54,26 @@ assert.deepEqual(available('board', 1260), [0, 1]);
 assert.deepEqual(available('exit', 1260), [1, 2]);
 assert.deepEqual(available('board', 6), []);
 
+// A regular trip and yesterday's last bus share this pier. Repeated
+// minute changes must retain the regular exit without rereading its line.
+{
+  let reads = 0;
+  const line = { get stops() { reads++; return [0, 1]; } };
+  const mixed = { ...left, routes: [line, ...overnight.routes] };
+  const pier = (role, minute) => findStops(mixed, left.stops[0], 'pier', s => s, match,
+    'port', role, minute).map(([s]) => s.index);
+  assert.deepEqual(pier('', 5), [0, 1, 2]);
+  assert.equal(reads, 0);
+  assert.deepEqual(pier('board', 5), [0, 1]);
+  assert.deepEqual(pier('exit', 5), [1, 2]);
+  assert.deepEqual(pier('board', 6), [0]);
+  assert.deepEqual(pier('exit', 6), [1]);
+  assert.deepEqual(pier('', 6), [0, 1, 2]);
+  assert.deepEqual(pier('exit', 1260), [1, 2]);
+  assert.deepEqual(pier('board', 5), [0, 1]);
+  assert.equal(reads, 1);
+}
+
 // Fourteen closer partial matches once made the village itself impossible
 // to select even by typing its entire name.
 {

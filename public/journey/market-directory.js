@@ -98,6 +98,7 @@ export async function openMarketDirectory(options, cd) {
   const { dialog, status, controller } = view;
   try {
     const response = await fetch(new URL('../data/market-directory.json', import.meta.url), { signal: controller.signal });
+    if (!dialog.open || controller.signal.aborted) return;
     if (!response.ok) throw Error('Market directory ' + response.status);
     const data = await response.json();
     if (!dialog.open || controller.signal.aborted) return;

@@ -3,6 +3,15 @@ await checkCivic({
   id:'gimcheon-ex',x:106831,z:159499,ry:-.221,h:109.53,dem:92.73,
   entry:[0,21.22],fallback:118.751,hidden:[4,12],clearance:6.2,pathClearance:6.2,
   excludeYards:true,
+  // Lobby, handle and both columns. Look up under the central hood too.
+  lookOut:[[-4.92,22.72,1.49],[0,22.72,1.49,{underHood:true}],[4.92,22.72,1.49],[.153,22.72,1.49],
+    [-8.42,25.86,1.2],[8.42,25.86,1.2],
+    // Close enough for the door to stop the player. Turn to face the garden.
+    ...[-4.92,0,4.92].flatMap(u=>[-.217,.153].map(dx=>[u+dx,21.73,1.58,{atDoor:true,pitches:[.08,.28]}])),
+    // Walking east out of the pergola, look back through its soffit,
+    // then across a post. Shallow views pass under the rafters.
+    [-51.75,63.61,-2.227,{yaw:Math.PI/2,pitches:[.28,.38,.55,.8]}],
+    [-50.87,61.99,-2.313,{yaw:Math.PI/2}]],
   clearWalk:[[0,22],[0,33],[-17.4,44],[-21.35,56.44],[-22,68],[-27.21,80],[-29.53,112.82],[-31.13,125.36]],
   check({wall,roof,floor,walk}){
     // Follow a continuous route from the entrance around the west side of
@@ -49,6 +58,12 @@ await checkCivic({
       wall(u,v,h-1.77,false);
       wall(u,v,h-.1,true);
       roof?.(u,v,h,.045);
+    }
+    // Keep a walker who turns
+    // at the glass from putting the camera inside a grip.
+    for(const x of [.153,-.217,4.92+.153,-4.92-.217]){
+      wall(x,21.63,2.1,true);
+      wall(x,21.73,2.1,false);
     }
     wall(0,20.97,2,true);
     wall(0,23.61,6.37,true);

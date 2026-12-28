@@ -35,7 +35,7 @@ function tile(key) {
 }
 
 // decoded tiles that a circle of r metres touches (tiles without any point are skipped without a request)
-export async function around(x, z, r, group = -1) {
+export async function around(x, z, r, group = -1, signal) {
   if (!index) {
     const pending = loadIndex().then(coverage).catch(() => {
       if (index === pending) index = null;
@@ -44,7 +44,7 @@ export async function around(x, z, r, group = -1) {
     index = pending;
   }
   const request = index, ix = await request;
-  if (!ix || request !== index) return [];
+  if (!ix || request !== index || signal?.aborted) return [];
   const rows = [];
   let waiting = false;
   for (const k of tilesAround(x, z, r)) {

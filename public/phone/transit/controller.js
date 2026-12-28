@@ -65,12 +65,13 @@ export function createRegional(ui) {
       if (request === task) show('error');
     }
   }
-  // Check at user interactions, never in the simulation loop. A transfer
-  // or ride keeps its original local timeline until the passenger exits.
-  const stale = () => state.pack?.serviceDate && !state.ride && !state.transfer &&
+  // A ride keeps its timeline through the exit. A confirmed overnight
+  // arrival can be resumed on the new calendar just like a reopened phone.
+  const stale = () => state.pack?.serviceDate && !state.ride && (!state.transfer || sv.pendingRegional?.arrival >= 1440) &&
     service && !service.currentService(state.pack);
   function refreshDay() {
     if (!stale()) return;
+    if (state.transfer) return resume();
     const saved = service.serviceSelection(state);
     const extended = state.extended;
     return fetchArea(async get => {
@@ -117,6 +118,7 @@ export function createRegional(ui) {
 
   function resume() {
     const p = pendingTransfer(sv, state.regions);
+    const extended = state.transfer && state.extended;
     if (!p) {
       forgetTransfer();
       return home();
@@ -128,14 +130,14 @@ export function createRegional(ui) {
       }));
       return () => {
         const pack = parts.length === 1 ? parts[0] : joinAreas(...parts);
-        const restored = restoreTransfer(pack, p);
+        const restored = restoreTransfer(pack, p, minute());
         if (!restored) {
           forgetTransfer();
           toast(t('expired'));
           return home();
         }
         activate(pack);
-        Object.assign(state, restored);
+        Object.assign(state, restored, { extended: extended || restored.extended });
         replan();
       };
     });

@@ -112,14 +112,25 @@ function atVillage(v, env) {
 
 export function createPlan() {
   const places = new Map(); // village -> its site or null
+  let resumeKey;
   const landmarks = (x, z, r, env) => {
     const out = [];
     let budget = 2; // villages looked at in one call
-    for (const v of env.villages.near(x, z, r + 45)) {
+    const villages = env.villages.near(x, z, r + 45);
+    // Two waiting mills should not consume every visit. Track the next
+    // village by key since a newly loaded tile may shift list positions.
+    const start = resumeKey === undefined ? 0 : villages.findIndex(v => v.key === resumeKey);
+    resumeKey = undefined;
+    let pending = false;
+    for (let i = 0; i < villages.length; i++) {
+      const v = villages[i];
       let s = places.get(v.key);
-      if (s === undefined && budget-- > 0) {
+      if (s === undefined && i >= start && budget > 0) {
         s = atVillage(v, env);
         if (s !== undefined) places.set(v.key, s);
+        else pending = true;
+        budget--;
+        if (!budget && (pending || start > 0)) resumeKey = villages[i + 1]?.key;
       }
       if (s) out.push(s);
     }

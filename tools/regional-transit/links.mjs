@@ -136,7 +136,11 @@ function main() {
     return pack;
   });
   const links = findLinks(packs);
-  for (const area of manifest.regions) area.links = links.get(area.id);
+  const slots = new Map(packs.map((p, i) => [p.id, i]));
+  for (const area of manifest.regions) {
+    delete area.links;
+    area.transfers = links.get(area.id).flatMap(e => [slots.get(e.id), e.same, e.walk]);
+  }
   const output = JSON.stringify(manifest) + '\n';
   if (Buffer.byteLength(output) > 65536 || gzipSync(output).length > 12288) {
     throw Error('Regional link index exceeds the mobile directory budget');
@@ -148,7 +152,7 @@ function main() {
   const all = [...links.values()].flat();
   const sum = key => all.reduce((total, link) => total + link[key], 0);
   console.log({
-    servedAreas: manifest.regions.filter(a => a.links.length).length,
+    servedAreas: manifest.regions.filter(a => a.transfers.length).length,
     directedLinks: all.length, same: sum('same'), walk: sum('walk'),
     indexBytes: Buffer.byteLength(output)
   });

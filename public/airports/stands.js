@@ -5,36 +5,41 @@ import { wear } from '../traffic-ext/vehicle-wear.js';
 
 // Stationary aircraft share one draw and the existing low-detail flight
 // model. Keep the wheels extended, including when seen from the tower.
-export function parkedJets(T,craft,root,stands) {
+function prepare(craft) {
   const positions=[],normals=[],colors=[],indices=[];
   function part(mesh,offset=[0,0,0]) {
     if(!mesh)return;
-    const remap=new Map();
+    // Packed craft use dense local indices. Zero marks an unseen vertex.
+    const remap=new Uint32Array(mesh.pos.length/3);
     for(const i of mesh.idx.subarray((mesh.near||0)*3)) {
-      if(!remap.has(i)) {
-        remap.set(i,positions.length/3);
+      if(!remap[i]) {
+        remap[i]=positions.length/3+1;
         for(let k=0;k<3;k++) {
           positions.push(mesh.pos[3*i+k]+offset[k]);
           normals.push(mesh.norm[3*i+k]);
           colors.push(mesh.col[3*i+k]);
         }
       }
-      indices.push(remap.get(i));
+      indices.push(remap[i]-1);
     }
   }
   part(craft.body);
   // Clip triangles at the left front door only on the stationary copy.
   // The fleet keeps the closed fuselage for pushback and flight.
   const cut=elbow-jetZ, faces=indices.splice(0);
+  // Two alternating polygons suffice for all the faces of one jet. Never
+  // use the output as input while clipping an edge that crosses the sill.
+  const front=[],back=[],outside=[],attributes=[positions,normals,colors];
   function split(poly,axis,value,sign) {
-    const outside=[],inside=[];
+    const inside=poly===front?back:front;
+    inside.length=outside.length=0;
     for(let j=0;j<poly.length;j++) {
       const i=poly[j], k=poly[(j+1)%poly.length];
       const a=(positions[i*3+axis]-value)*sign,b=(positions[k*3+axis]-value)*sign;
       (a>=0?inside:outside).push(i);
       if((a>=0)===(b>=0))continue;
       const t=a/(a-b),v=positions.length/3;
-      for(const arr of [positions,normals,colors])for(let l=0;l<3;l++)
+      for(const arr of attributes)for(let l=0;l<3;l++)
         arr.push(arr[i*3+l]*(1-t)+arr[k*3+l]*t);
       inside.push(v);outside.push(v);
     }
@@ -43,19 +48,45 @@ export function parkedJets(T,craft,root,stands) {
   }
   const planes=[[0,1.15,1],[2,cut-.56,1],[2,cut+.56,-1],[1,3.35,1],[1,5.46,-1]];
   for(let i=0;i<faces.length;i+=3) {
-    let poly=faces.slice(i,i+3);
-    for(const plane of planes) {
-      poly=split(poly,...plane);
+    const a=faces[i],b=faces[i+1],c=faces[i+2];
+    // Until the first crossing, an intact triangle is either kept whole
+    // or still a candidate for removal. Respect plane order so the cut
+    // retains the same vertices, winding and interpolated attributes.
+    let poly;
+    for(let j=0;j<planes.length;j++) {
+      const plane=planes[j],axis=plane[0],value=plane[1],sign=plane[2];
+      if(!poly) {
+        const x=(positions[3*a+axis]-value)*sign>=0;
+        const y=(positions[3*b+axis]-value)*sign>=0;
+        const z=(positions[3*c+axis]-value)*sign>=0;
+        if(x&&y&&z)continue;
+        if(!x&&!y&&!z){indices.push(a,b,c);break;}
+        poly=front;
+        poly.length=0;
+        poly.push(a,b,c);
+      }
+      poly=split(poly,axis,value,sign);
       if(!poly.length)break;
     }
   }
   part(craft.glass);
   for(const p of craft.parts)part(p.mesh,p.at);
+  const Index=positions.length/3>=65536?Uint32Array:Uint16Array;
+  return {
+    pos:new Float32Array(positions),norm:new Float32Array(normals),
+    col:new Float32Array(colors),idx:new Index(indices)
+  };
+}
+
+// Share only the read-only vertex data across visits. Each airport owns
+// its GPU resources, instance transforms and paint condition.
+export function parkedJets(T,craft,root,stands) {
+  const mesh=craft.body?prepare(craft):craft;
   const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  g.setIndex(indices);
+  g.setAttribute('position',new T.BufferAttribute(mesh.pos,3));
+  g.setAttribute('normal',new T.BufferAttribute(mesh.norm,3));
+  g.setAttribute('color',new T.BufferAttribute(mesh.col,3));
+  g.setIndex(new T.BufferAttribute(mesh.idx,1));
   g.computeBoundingBox();
   const jets=new T.InstancedMesh(g,new T.MeshStandardMaterial({vertexColors:true,metalness:.18,roughness:.4,side:T.DoubleSide}),stands.length);
   jets.name='parked-airliners';
@@ -118,5 +149,5 @@ export function parkedJets(T,craft,root,stands) {
 
 let pack;
 export function loadParkedJets() {
-  return pack ||= loadCraft('airliner').catch(e=>{pack=null;throw e;});
+  return pack ||= loadCraft('airliner').then(prepare).catch(e=>{pack=null;throw e;});
 }

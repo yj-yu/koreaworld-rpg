@@ -22,29 +22,40 @@ const normalize = value => value.normalize('NFKC').toLowerCase().replace(/[\s\-'
 const alias = value => normalize(value).replace(/(?:오|5)일(?:시장|장)/g, '5일장');
 export function projectMarkets(data, toXZ, x, z, english = s => s) {
   if (!Array.isArray(data?.rows) || !data.rows.length || data.rows.length > 500) throw Error('Market directory schema');
+  // Reuse translated place names within one directory without retaining
+  // a cross-session address cache or delaying the first Latin search.
+  const labels = new Map();
+  function placeLabel(word) {
+    if (!labels.has(word)) labels.set(word, english(word));
+    return labels.get(word);
+  }
   return data.rows.map(([name, district, locality, lat, lon, digit, flags]) => {
     if (!name || !district || !(lat > 33 && lat < 39 && lon > 124 && lon < 132) ||
         !Number.isInteger(digit) || digit < 1 || digit > 5 || !Number.isInteger(flags)) throw Error('Bad market record');
     const [mx, mz] = toXZ(lat, lon);
-    const place = [district, locality].filter(Boolean).join(' ');
-    const enName = english(name), enPlace = place.split(' ').map(english).join(' ');
+    const place = locality ? district + ' ' + locality : district;
+    const enName = english(name), enPlace = place.split(' ').map(placeLabel).join(' ');
     const alternate = alias(name);
+    const fields = [name, place, enName, enPlace];
+    if (alternate !== name && alternate !== normalize(name)) fields.push(alternate);
     return {
       name, place, enName, enPlace, province: district.split(' ')[0], digit, flags,
       x: mx, z: mz, distance: Math.hypot(mx - x, mz - z),
-      tokens: normalize([name, place, enName, enPlace].join('|')) + (alternate === name ? '' : '|' + alternate),
+      tokens: normalize(fields.join('|')),
     };
   });
 }
 
 // Filters are conjunctive. Sorting always acts on a result list, never on the source.
 export function findMarkets(rows, calendar, { query = '', province, day = -1, mask = 0, soonest = false } = {}) {
-  const terms = query.trim().split(/\s+/).map(alias);
+  const terms = query.trim().split(/\s+/).map(alias).filter(Boolean);
   const selected = day < 0 ? null : calendar.dates[day];
-  const result = rows.filter(r =>
-    (!province || province === r.province) &&
-    (!selected || selected.digit === r.digit) &&
-    (r.flags & mask) === mask && terms.every(term => r.tokens.includes(term)));
+  const result = rows.filter(r => {
+    if ((province && province !== r.province) || (selected && selected.digit !== r.digit) ||
+        (r.flags & mask) !== mask) return false;
+    for (const term of terms) if (!r.tokens.includes(term)) return false;
+    return true;
+  });
   return result.sort((a, b) =>
     (soonest && !selected && calendar.next[a.digit] - calendar.next[b.digit]) || a.distance - b.distance);
 }

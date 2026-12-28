@@ -1,7 +1,7 @@
 // Keep the player's choice of piers across body changes, reloads and
 // overnight transfers. Times are always recalculated from the current clock.
 import { piers } from './piers.js';
-import { leg, next, distance } from './network.js';
+import { leg, next, distance, lastDeparture } from './network.js';
 
 export function validPlan(plan) {
   const stops = plan?.stops;
@@ -89,11 +89,6 @@ export function dayReturn(outbound) {
   const line = leg(outbound.to, outbound.from);
   const first = next(line, outbound.end + 15);
   if (first.start >= 1440) return null;
-  let last = first;
-  while (true) {
-    const later = next(line, last.start + 1);
-    if (later.start >= 1440 || later.start <= last.start) break;
-    last = later;
-  }
+  const last = lastDeparture(line, 1439);
   return { first, last, stay: last.start - outbound.end };
 }

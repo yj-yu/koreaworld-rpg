@@ -4,6 +4,45 @@
 // 이름에 입구, 출구가 없으면 출입구. 판 모양, 크기, 자리는 흔한 주차장 안내 표지를 본뜬 추정이다. 메시 2개, 플레이어 500 m 안.
 const R2 = 2.5e5, Y = 2.5, WORD = ['출입구', '입구', '출구'];
 
+// 플레이어 가까이의 표지 D = [x, z, 종류, ...]를 배열들에 담는다. words: 나중에 파란 글자로 쓸 말. 서울 밖 자리는 road-furniture.js가 같은 모양으로 부른다
+export function entranceShapes({ atlas, line }, G, heightAt, D, px, pz, { SP, SC, SI, P, U, I, words }) {
+  const uv = [0, 0, 0, 0];
+  const BLUE = [.05, .25, .62], WHITE = [.95, .95, .94], GREY = [.55, .56, .57];
+  // 판: 중심 (cx, y, cz), 가로축 (rx, rz), 법선 (nx, nz), 반폭 hw, 반높이 hh, 두께 앞뒤 f
+  const quad = (cx, y, cz, rx, rz, nx, nz, f, hw, hh, c) => {
+    const o = SP.length / 3;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { SP.push(cx + rx * a * hw + nx * f, y + b * hh, cz + rz * a * hw + nz * f); SC.push(...c); }
+    SI.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  };
+  const post = (cx, cz, y0, h) => {
+    const o = SP.length / 3, r = .045;
+    for (const y of [y0, y0 + h]) for (const [a, b] of [[-r, -r], [r, -r], [r, r], [-r, r]]) { SP.push(cx + a, y, cz + b); SC.push(...GREY); }
+    for (let q = 0; q < 4; q++) { const a = o + q, b = o + (q + 1) % 4; SI.push(a, b, b + 4, a, b + 4, a + 4); }
+  };
+  for (let i = 0; i < D.length; i += 3) {
+    const x = D[i], z = D[i + 1], kind = D[i + 2];
+    if ((x - px) ** 2 + (z - pz) ** 2 > R2) continue;
+    let r = null, bd = 25;
+    for (const q of G.streamer.roadSegsAround(x, z, 25) || []) {
+      const dx = q.bx - q.ax, dz = q.bz - q.az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - q.ax) * dx + (z - q.az) * dz) / l2)), cx = q.ax + dx * t, cz = q.az + dz * t, d = Math.hypot(cx - x, cz - z), l = Math.sqrt(l2);
+      if (d < bd) { bd = d; r = { x: cx, z: cz, dx: dx / l, dz: dz / l, w: q.w || 5, d }; }
+    }
+    if (!r) continue;
+    let cx = x, cz = z, nx, nz;
+    if (r.d > r.w / 2 + .5) { nx = (r.x - x) / r.d; nz = (r.z - z) / r.d; }
+    else { const off = Math.min(6, r.w / 2) + .6; cx = r.x - r.dz * off; cz = r.z + r.dx * off; nx = r.dz; nz = -r.dx; }
+    const g0 = heightAt(cx, cz), gy = G?.surfaceAt?.(cx, cz, g0 + 2) ?? g0, y = gy + Y, rx = nz, rz = -nx;
+    post(cx, cz, gy - .3, Y + .7);
+    for (const s of [1, -1]) {
+      const fx = nx * s, fz = nz * s, ax = rx * s, az = rz * s;
+      quad(cx, y + .3, cz, ax, az, fx, fz, .06, .3, .3, BLUE);
+      quad(cx, y - .2, cz, ax, az, fx, fz, .06, .3, .14, WHITE);
+      line(atlas, uv, P, U, I, 'P', cx + fx * .075, cz + fz * .075, fx, fz, .16, y + .08, .44);
+      words.push([WORD[kind] || WORD[0], cx + fx * .075, cz + fz * .075, fx, fz, .24, y - .29, .18]);
+    }
+  }
+}
+
 export function createParkingEntrances({ atlas, line, legendMesh, THREE }, scene, heightAt) {
   let D = null, key = '', meshes = [], dead = 0, lp = null;
   const uv = [0, 0, 0, 0];
@@ -19,40 +58,7 @@ export function createParkingEntrances({ atlas, line, legendMesh, THREE }, scene
       if (k === key) return;
       key = k;
       const SP = [], SC = [], SI = [], P = [], U = [], I = [], words = [];
-      const BLUE = [.05, .25, .62], WHITE = [.95, .95, .94], GREY = [.55, .56, .57];
-      // 판: 중심 (cx, y, cz), 가로축 (rx, rz), 법선 (nx, nz), 반폭 hw, 반높이 hh, 두께 앞뒤 f
-      const quad = (cx, y, cz, rx, rz, nx, nz, f, hw, hh, c) => {
-        const o = SP.length / 3;
-        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { SP.push(cx + rx * a * hw + nx * f, y + b * hh, cz + rz * a * hw + nz * f); SC.push(...c); }
-        SI.push(o, o + 1, o + 2, o, o + 2, o + 3);
-      };
-      const post = (cx, cz, y0, h) => {
-        const o = SP.length / 3, r = .045;
-        for (const y of [y0, y0 + h]) for (const [a, b] of [[-r, -r], [r, -r], [r, r], [-r, r]]) { SP.push(cx + a, y, cz + b); SC.push(...GREY); }
-        for (let q = 0; q < 4; q++) { const a = o + q, b = o + (q + 1) % 4; SI.push(a, b, b + 4, a, b + 4, a + 4); }
-      };
-      for (let i = 0; i < D.length; i += 3) {
-        const x = D[i], z = D[i + 1], kind = D[i + 2];
-        if ((x - px) ** 2 + (z - pz) ** 2 > R2) continue;
-        let r = null, bd = 25;
-        for (const q of st.roadSegsAround(x, z, 25) || []) {
-          const dx = q.bx - q.ax, dz = q.bz - q.az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - q.ax) * dx + (z - q.az) * dz) / l2)), cx = q.ax + dx * t, cz = q.az + dz * t, d = Math.hypot(cx - x, cz - z), l = Math.sqrt(l2);
-          if (d < bd) { bd = d; r = { x: cx, z: cz, dx: dx / l, dz: dz / l, w: q.w || 5, d }; }
-        }
-        if (!r) continue;
-        let cx = x, cz = z, nx, nz;
-        if (r.d > r.w / 2 + .5) { nx = (r.x - x) / r.d; nz = (r.z - z) / r.d; }
-        else { const off = Math.min(6, r.w / 2) + .6; cx = r.x - r.dz * off; cz = r.z + r.dx * off; nx = r.dz; nz = -r.dx; }
-        const g0 = heightAt(cx, cz), gy = G?.surfaceAt?.(cx, cz, g0 + 2) ?? g0, y = gy + Y, rx = nz, rz = -nx;
-        post(cx, cz, gy - .3, Y + .7);
-        for (const s of [1, -1]) {
-          const fx = nx * s, fz = nz * s, ax = rx * s, az = rz * s;
-          quad(cx, y + .3, cz, ax, az, fx, fz, .06, .3, .3, BLUE);
-          quad(cx, y - .2, cz, ax, az, fx, fz, .06, .3, .14, WHITE);
-          line(atlas, uv, P, U, I, 'P', cx + fx * .075, cz + fz * .075, fx, fz, .16, y + .08, .44);
-          words.push([WORD[kind] || WORD[0], cx + fx * .075, cz + fz * .075, fx, fz, .24, y - .29, .18]);
-        }
-      }
+      entranceShapes({ atlas, line }, G, heightAt, D, px, pz, { SP, SC, SI, P, U, I, words });
       clear();
       if (!SP.length) return;
       const g = new THREE.BufferGeometry();

@@ -21,11 +21,43 @@ function initialize(worker, pack) {
     shifts[k++] = platformX(s);
     shifts[k++] = platformZ(s);
   }
-  // A joined pack has exactly two operators. A flag keeps them separate
-  // at shared platforms without sending a city ID on every route.
-  const routes = pack.routes.map(({ areaId, orderEstimated, stops, kind, departures, offsets, departuresEstimated, offsetsEstimated, previousDepartures, previousEstimated, nextDepartures, nextEstimated, publishedOrigins }) =>
-    ({ areaId: areaId !== pack.id, orderEstimated: !!orderEstimated, stops, kind, departures, offsets, departuresEstimated, offsetsEstimated, previousDepartures, previousEstimated, nextDepartures, nextEstimated, publishedOrigins }));
-  worker.postMessage({ positions, shifts, routes }, [positions.buffer, shifts.buffer]);
+  // The board planner already validated each stop index. Send views into
+  // one owned buffer, never detach the pack used by the on-device fallback.
+  // Keep ordinary arrays if a future network outgrows 16-bit stop IDs.
+  const transfer = [positions.buffer, shifts.buffer];
+  let calls, cursor = 0;
+  if (pack.stops.length <= 65536) {
+    let total = 0;
+    for (const route of pack.routes) total += route.stops.length;
+    calls = new Uint16Array(total);
+    transfer.push(calls.buffer);
+  }
+  const routes = pack.routes.map(route => {
+    let stops = route.stops;
+    if (calls) {
+      calls.set(stops, cursor);
+      const start = cursor;
+      cursor += stops.length;
+      stops = calls.subarray(start, cursor);
+    }
+    // A joined pack has two operators. Preserve ownership and the source
+    // of timings without cloning absent schedules or repeating today's runs.
+    const line = { areaId: route.areaId !== pack.id, stops, kind: route.kind };
+    if (route.orderEstimated) line.orderEstimated = true;
+    if (route.departures != null) line.departures = route.departures;
+    if (route.departuresEstimated) line.departuresEstimated = true;
+    if (route.offsets != null) line.offsets = route.offsets;
+    if (route.offsetsEstimated) line.offsetsEstimated = true;
+    if (route.previousDepartures != null && route.previousDepartures !== route.departures) {
+      line.previousDepartures = route.previousDepartures;
+    }
+    if (route.previousEstimated != null) line.previousEstimated = route.previousEstimated;
+    if (route.nextDepartures != null) line.nextDepartures = route.nextDepartures;
+    if (route.nextEstimated != null) line.nextEstimated = route.nextEstimated;
+    if (route.publishedOrigins) line.publishedOrigins = route.publishedOrigins;
+    return line;
+  });
+  worker.postMessage({ positions, shifts, routes }, transfer);
 }
 
 export function createSearch(pack, planner) {

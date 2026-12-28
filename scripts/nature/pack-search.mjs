@@ -2,8 +2,10 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { romanizeKo } from '../../src/road-name-roman.js';
 import { kinds, districtKey, pageFor, prefix, normalize } from '../../public/app-ext/nature-query.js';
+import { beachRows } from './beach-rows.mjs';
 
 const rows = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+rows.push(...beachRows(rows));
 const folder = 'public/data/nature-search';
 mkdirSync(folder, { recursive: true });
 const pages = new Map();

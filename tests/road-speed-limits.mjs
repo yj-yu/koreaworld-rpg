@@ -55,7 +55,8 @@ for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) { const d = de
 cc++; st.pos.set(X, 0, Z); T.onTeleport(st.pos);
 globalThis.__koopTrafficX = 1; // with all extra slots: they once slowed the expressway to 38 km/h
 const S = {}, HV = new Set(['truck', 'container', 'mixer', 'dump', 'tow']); let hv = 0, hw = 0, tw = 0, siren = 0; const KC = {}, LN = { n: 0, z: 0 }; const TW = new Set(['delivery', 'meal', 'moto']);
-for (let k = 0; k < 30 * 90; k++) { T.update(1 / 30, st.pos, null, null); ST.update(1 / 30); if (k % 60 === 0) await new Promise(r => setTimeout(r, 5));
+// 200 s: over 90 s the lorry share moved by 2 points with the order in which cars happened to come (17 to 19 %, against 19 to 21 % here)
+for (let k = 0; k < 30 * 200; k++) { T.update(1 / 30, st.pos, null, null); ST.update(1 / 30); if (k % 60 === 0) await new Promise(r => setTimeout(r, 5));
   if (k > 30 * 30 && k % 15 === 0) for (const a of T.agents) if (a.active && !a.off && a.edge?.kr) { if (!a.edge.c && HV.has(a.kind)) hv = Math.max(hv, a.motion[1]); if (!a.edge.c && a.hw) hw = Math.max(hw, a.motion[1]); if (!a.edge.c && TW.has(a.kind)) tw++; if (!a.edge.c && !a.isBus && !a.hw && !a.fz && !a.police && !a.emg) { LN.n++; if (a.lane === 0) LN.z++; } if (!a.edge.c) KC[a.kind] = (KC[a.kind] || 0) + 1; const c = a.edge.c, s = (S[c] ||= { n: 0, v: 0, mx: 0 }); if (a.sr) siren = Math.max(siren, a.motion[1]); else { s.n++; s.v += a.motion[1]; }
     // Road Traffic Act Article 30 applies to emergency response. Check every
     // active response against its own cap, including the long fire engine.

@@ -6,6 +6,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadAreas } from '../regional-services/areas.mjs';
+import { schoolRows, fillSchoolGaps } from './schools.mjs';
 import { project } from './normalize.mjs';
 import { size, limit, unique } from './select.mjs';
 
@@ -59,14 +60,18 @@ export function reconcile(sheets, baseline, markets) {
 export function refresh(folder, baseline, check) {
   const origin = read('public/chunks/manifest.json').origin;
   const source = read('data/places/portal-regions.json').groups.traditional;
-  const markets = marketRows(source, origin, loadAreas());
+  const areas = loadAreas();
+  const markets = marketRows(source, origin, areas);
   const names = read(baseline).names;
   for (const [name,,kind,lat,lon] of read('public/data/korea-atlas.json').places) {
     for (const part of name.split(',')) names.push([part,kind,...project(origin,lat,lon)]);
   }
   const files = readdirSync(folder).filter(f => f.endsWith('.json')).sort();
   const old = new Map(files.map(file => [file.slice(0,-5), read(join(folder,file))]));
-  const {sheets, removed, added} = reconcile(old, names, markets);
+  const base = new Map([...old].map(([id, rows]) => [id, rows.filter(row => row[1] !== 'school')]));
+  const {sheets, removed, added} = reconcile(base, names, markets);
+  const schools = schoolRows(read('data/places/koies-schools.json'), areas);
+  const schoolCount = fillSchoolGaps(sheets, names, schools);
   const changes = [];
   for (const [key, rows] of sheets) {
     const text = JSON.stringify(rows) + '\n';
@@ -75,7 +80,7 @@ export function refresh(folder, baseline, check) {
   }
   if (check && changes.length) throw Error('Stale local atlas: ' + changes[0][0]);
   for (const [file, text] of changes) writeFileSync(file, text);
-  return {removed, added, changed: changes.length, total: [...sheets.values()].flat().length};
+  return {removed, added, schoolCount, changed: changes.length, total: [...sheets.values()].flat().length};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

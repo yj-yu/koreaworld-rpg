@@ -1,11 +1,13 @@
 import { read } from '../lookup.js';
 import { trainStop, validate, clock, types } from './rail-data.js';
-import { connections } from './rail-change.js';
+import { connectionChoices } from './rail-change.js';
 import { appendStop, MAX_STOPS } from './plan.js';
 import { button, itinerary } from './view.js';
 
 const SIZE = 12, OPTIONS = 4;
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+export { DAYS, fetchPage, pick, nav, describe };
 
 async function fetchPage(key, limit, { signal, assetUrl }) {
   signal.throwIfAborted();
@@ -53,7 +55,7 @@ function nav(action, page, count, size) {
 function describe(item, via, enN) {
   const leg = (type, no, start, end) => '<small><span>' + types[type] + '</span> ' + no +
     ' ' + clock(start) + ' → ' + clock(end) + '</small>';
-  return '<span>' + enN(via[0]) + ' (' + item.wait + ' min)' +
+  return '<span>' + enN(via[0]) + '<small>총 ' + (item.arrive - item.leave) + '분, 환승 대기 ' + item.wait + '분</small>' +
     leg(item.firstType, item.firstNo, item.leave, item.at) +
     leg(item.secondType, item.secondNo, item.change, item.arrive) + '</span>';
 }
@@ -65,7 +67,7 @@ export async function changeGuide(command, value, state, context) {
   const { enN, signal } = context;
   const origin = { base, stops, rail, day, page };
   const back = button('railpage:' + page, '환승 없이 가는 역과 열차 편수');
-  let { groups, group, slice = 0, dest, options, resultPage = 0 } = state;
+  let { groups, group, slice = 0, dest, choices, order = 0, resultPage = 0 } = state;
   const show = (html, extra) => ({
     head: '<nav class=kr>' + html + '</nav>', rows: [], access: { ...origin, ...extra }
   });
@@ -103,14 +105,18 @@ export async function changeGuide(command, value, state, context) {
     const key = dest[1] + '_' + dest[2];
     try {
       const inbound = validate(await fetchPage(key, 32768, context), trainStop(dest));
-      options = connections(rail, inbound, day);
+      choices = connectionChoices(rail, inbound, day);
     } catch {
       signal.throwIfAborted();
       return failure();
     }
+    order = resultPage = 0;
+  } else if (command === 'railxorder') {
+    order = pick(value, choices.length);
     resultPage = 0;
-  } else if (command === 'railxpage') resultPage = pick(value, Math.ceil(options.length / OPTIONS));
+  } else if (command === 'railxpage') resultPage = pick(value, Math.ceil(choices[order].length / OPTIONS));
   else if (command !== 'railxadd') throw Error('Unknown transfer action');
+  const options = choices[order];
 
   function extend(item) {
     const next = appendStop(stops, trainStop(rail.places[item.via]));
@@ -123,6 +129,10 @@ export async function changeGuide(command, value, state, context) {
     '<b>같은 역에서 10~120분 대기하는 환승 예시입니다.</b>';
   if (!options.length) html += '<b>해당 요일에 맞는 환승편이 없습니다.</b>';
   else {
+    if (choices.some(list => list.some((item, i) => item !== options[i]))) {
+      html += ['이른 도착', '최단 소요', '늦은 출발'].map((label, i) =>
+        button('railxorder:' + i, label, order === i)).join('');
+    }
     html += '<b>출발 → 도착, (+1)은 다음 날</b>';
     if (stops.length <= MAX_STOPS - 2) html += '<b>경로를 누르면 환승역과 도착역이 일정에 추가됩니다.</b>';
     html += nav('railxpage', resultPage, options.length, OPTIONS);
@@ -134,5 +144,5 @@ export async function changeGuide(command, value, state, context) {
       html += repeated || stops.length > MAX_STOPS - 2 ? '<b>' + label + '</b>' : button('railxadd:' + i, label);
     }
   }
-  return show(html, { groups, group, slice, dest, options, resultPage });
+  return show(html, { groups, group, slice, dest, choices, order, resultPage });
 }

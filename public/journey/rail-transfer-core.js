@@ -7,36 +7,48 @@ import { RAIL_DATA } from './rail-data.js';
 // station on its line for the difference of the two cumulative run times.
 // Positive costs and the transfer penalty make repeated rides on one line
 // dominated by staying aboard. Ties keep the stable station and line order.
-export function routesFrom(rail,start,fast=false,times=RAIL_DATA) {
+function search(rail,start,fast,times,target) {
   const { stations } = rail, n = stations.length;
   if (!start || stations[start.i]!==start) return null;
   const rides = new Uint16Array(n).fill(65535);
   const seconds = new Float64Array(n).fill(Infinity);
   const parent = new Int32Array(n).fill(-1);
-  const used = new Uint8Array(n), line = new Array(n);
+  // First half: pending interchanges and target. Second half: settled stations.
+  // Both sets fit in 56 bytes for 219 stations.
+  const words = Math.ceil(n/32), flags = new Uint32Array(words*2);
+  const line = new Array(n);
   const better = fast ?
     (r,s,i)=>s<seconds[i] || s===seconds[i] && r<rides[i] :
     (r,s,i)=>r<rides[i] || r===rides[i] && s<seconds[i];
   rides[start.i] = 0;
   seconds[start.i] = 0;
+  flags[start.i >>> 5] = 1 << (start.i & 31);
   for (;;) {
-    // At 219 stations a linear scan keeps the working set small. No heap
-    // nodes or arrays of neighbouring stations are created during the walk.
+    // Iterate only the frontier, low bits first to preserve station order
+    // on equal costs (saved itineraries depend on the exact transfer).
     let u = -1;
-    for (let i=0;i<n;i++) {
-      if (used[i] || seconds[i]===Infinity) continue;
-      if (u<0 || better(rides[i],seconds[i],u)) u=i;
+    for (let word=0;word<words;word++) {
+      for (let bits=flags[word];bits;bits&=bits-1) {
+        const i = word*32 + 31 - Math.clz32(bits & -bits);
+        if (u<0 || better(rides[i],seconds[i],u)) u=i;
+      }
     }
-    if (u<0) break;
-    used[u] = 1;
+    if (u<0 || u===target) break;
+    flags[u >>> 5] &= ~(1 << (u & 31));
+    flags[words+(u >>> 5)] |= 1 << (u & 31);
     const base = seconds[u]+(u===start.i ? times.access : times.transfer);
     for (const l of stations[u].lines) {
+      if (l===line[u]) continue;
       const from = l.st.indexOf(stations[u]);
       for (let j=0;j<l.st.length;j++) {
         const v = l.st[j].i;
-        if (used[v]) continue;
+        const word = v >>> 5, bit = 1 << (v & 31);
+        if (flags[words+word] & bit) continue;
         const arrival = base+Math.abs(l.seconds[from]-l.seconds[j]);
         if (better(rides[u]+1,arrival,v)) {
+          // The destination participates in cost ordering, even when
+          // it has no onward services. Other termini need no expansion.
+          if (v===target || stations[v].lines.length>1) flags[word] |= bit;
           seconds[v] = arrival;
           rides[v] = rides[u]+1;
           parent[v] = u;
@@ -60,8 +72,13 @@ export function routesFrom(rail,start,fast=false,times=RAIL_DATA) {
   };
 }
 
+export function routesFrom(rail,start,fast=false,times=RAIL_DATA) {
+  return search(rail,start,fast,times,-1);
+}
+
 export function planTransfer(rail,start,end,fast=false,times=RAIL_DATA) {
-  return routesFrom(rail,start,fast,times)?.(end) ?? null;
+  if (!end || start===end || rail.stations[end.i]!==end) return null;
+  return search(rail,start,fast,times,end.i)?.(end) ?? null;
 }
 
 // Keep minutes consistent with the journey card. Round only the displayed

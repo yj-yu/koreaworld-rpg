@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3555,
-  "layer2Assets": 3450,
+  "totalAssets": 3557,
+  "layer2Assets": 3452,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -9712,17 +9712,17 @@
     {
       "path": "models/heroes/busan-museum.glb",
       "watermarkId": "models/heroes/busan-museum.glb",
-      "sha256": "a7a450dc04ce70c6261dc754eca4b0c93351f1aec6b39d8fc1b780c2025c7e23",
-      "bytes": 144368,
+      "sha256": "6de1b1b8e316364636821c2780867ebf24ec9fd0dfa4dde4de60213d6f6331d6",
+      "bytes": 442064,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 685,
-      "matchedBits": 685,
-      "matchRate": 1,
-      "zScore": 26.1725,
-      "tris": 3798,
+      "geomBits": 1621,
+      "matchedBits": 1581,
+      "matchRate": 0.975324,
+      "zScore": 38.2746,
+      "tris": 9121,
       "quantTransforms": [
         {
           "s": [
@@ -28884,6 +28884,21 @@
       ]
     },
     {
+      "path": "models/heroes/gimcheon-ex.glb",
+      "watermarkId": "models/heroes/gimcheon-ex.glb",
+      "sha256": "436501a3d1eca06e57cf0704211a224ddfe3a2d1ec504fd11ad5d18c5bac3385",
+      "bytes": 1471840,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 0.001,
+      "geomMask": 7,
+      "geomBits": 2711,
+      "matchedBits": 2711,
+      "matchRate": 1,
+      "zScore": 52.0673,
+      "tris": 19955
+    },
+    {
       "path": "models/heroes/gimcheon-high-school-main-hall.glb",
       "watermarkId": "models/heroes/gimcheon-high-school-main-hall.glb",
       "sha256": "c26910db704e37e0f7fc4e0af7c03219a709fccd448d2a7b34de09ffb0d1e62d",
@@ -30812,17 +30827,17 @@
     {
       "path": "models/heroes/gongju-national-museum.glb",
       "watermarkId": "models/heroes/gongju-national-museum.glb",
-      "sha256": "ee3ebc3370e0a19e8302e353b6c8ad9280c11e819b743b27b77a237e3ac310d6",
-      "bytes": 183700,
+      "sha256": "be28561301c5205615da84b5e9361c6af8794449956c6706e38e0ba1aeba91e6",
+      "bytes": 357900,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 586,
-      "matchedBits": 563,
-      "matchRate": 0.960751,
-      "zScore": 22.3072,
-      "tris": 3964,
+      "geomBits": 1201,
+      "matchedBits": 1143,
+      "matchRate": 0.951707,
+      "zScore": 31.3082,
+      "tris": 8375,
       "quantTransforms": [
         {
           "s": [
@@ -33313,6 +33328,21 @@
           ]
         }
       ]
+    },
+    {
+      "path": "models/heroes/gwangju-science.glb",
+      "watermarkId": "models/heroes/gwangju-science.glb",
+      "sha256": "fcf42637d0ea1e5ce70b800c09f5ff5afb926fe269a00c80bacefd2753c8bcac",
+      "bytes": 1522220,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 0.001,
+      "geomMask": 7,
+      "geomBits": 2754,
+      "matchedBits": 2749,
+      "matchRate": 0.998184,
+      "zScore": 52.288,
+      "tris": 18360
     },
     {
       "path": "models/heroes/gwangju-seonggeosa-pagoda.glb",
@@ -71238,17 +71268,17 @@
     {
       "path": "models/heroes/ulsan-art-museum.glb",
       "watermarkId": "models/heroes/ulsan-art-museum.glb",
-      "sha256": "96c391f6c71eeb89b495d3a589e5152fc4f1403133e0b5ef3bbd68f7fbc0920c",
-      "bytes": 117420,
+      "sha256": "2d6835539e0e6f285f984a68fdf4a63aaea2f30472e27b865c4d2b8de9469b3d",
+      "bytes": 440304,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 625,
-      "matchedBits": 622,
-      "matchRate": 0.9952,
-      "zScore": 24.76,
-      "tris": 3769,
+      "geomBits": 1414,
+      "matchedBits": 1280,
+      "matchRate": 0.905233,
+      "zScore": 30.4761,
+      "tris": 8813,
       "quantTransforms": [
         {
           "s": [

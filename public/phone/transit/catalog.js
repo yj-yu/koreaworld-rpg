@@ -1,15 +1,16 @@
 import { validShelter } from '../../app-ext/regional-transit/planner-walk.js';
+import { expandShortTurns } from './short-turns.js';
 import { LOCAL_RADIUS } from './nearby.js';
 
 // The nationwide manifest is small. Keep only one selected service area in memory.
 export function catalog(regions, origin, position) {
   const lat = origin.lat - position.z / origin.kz;
   const lon = origin.lon + position.x / origin.kx;
-  return regions.map(region => {
+  return regions.map((region, slot) => {
     const [w, s, e, n] = region.bbox;
     const dx = Math.max(0, w - lon, lon - e) * origin.kx;
     const dz = Math.max(0, s - lat, lat - n) * origin.kz;
-    return { ...region, distance: Math.hypot(dx, dz) };
+    return { ...region, slot, distance: Math.hypot(dx, dz) };
   }).sort((a, b) => a.distance - b.distance || a.name.localeCompare(b.name, 'ko'));
 }
 
@@ -29,6 +30,10 @@ export function preparePack(pack, id, project) {
   for (const r of pack.routes) {
     if (r.stops.length < 2 || r.stops.some(i => !Number.isInteger(i) || !stops[i])) throw Error('Invalid sequence');
   }
+  if (pack.shortTurns) {
+    const { shortTurns, ...area } = pack;
+    return { ...area, stops, routes: expandShortTurns(pack) };
+  }
   const county = id.startsWith('osm-') && countyAreas.has(pack.name);
   const routes = county ? pack.routes.map(r => r.kind === 'bus' && r.departures == null
     ? { ...r, kind: 'rural', kindEstimated: true } : r) : pack.routes;
@@ -39,8 +44,9 @@ export function preparePack(pack, id, project) {
 // prefer stronger matches, with distance breaking ties within each rank.
 export function closest(stops, p, rank = () => 1, limit = 8) {
   const found = [];
+  let position = 0;
   for (const stop of stops) {
-    const priority = rank(stop);
+    const priority = rank(stop, position++);
     if (!priority) continue;
     const d = (stop.x - p.x) ** 2 + (stop.z - p.z) ** 2;
     let i = found.length;

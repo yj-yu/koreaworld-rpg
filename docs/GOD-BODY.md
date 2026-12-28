@@ -83,6 +83,9 @@
 - 차값, 월세, 이자, 감가는 2026년 자료에서 옮긴 추정입니다.
 - 갖고 있으면 드는 돈(`public/life/upkeep.js`, 모두 추정): 보험료는 시민의 보험(`lib/car-insurance.js`)과 같은 표에 나이와 사고 경력을 평균으로 두고, 자동차세는 시민과 같은 `lib/car-tax.js`로 셈합니다. 125cc 스쿠터에는 자동차세가 없습니다. 정비비는 차령에 따른 고정 몫과 내 차로 실제 달린 거리에서 나옵니다. 관리비는 집 넓이와 서울 안팎으로 다르고, 공과금에는 집이 있는 지역의 이달 난방, 냉방비가 더해집니다.
 - 집은 모두 세 들어 사는 것이라 재산세를 내지 않습니다. 시민의 몸은 공과금과 원래 타던 세단의 보험, 세금을 그 사람의 살림에서 이미 내므로 관리비(스스로 계약했을 때)와 새로 산 차의 몫만 냅니다. 주차비와 휴대폰, 인터넷 요금은 아직 없습니다.
+- 상금 레이스(`public/racing/cup.js`, 규칙과 금액은 `prize-rules.js`): 참가비를 내고 내 차나 빌린 차로 같은 급의 상대 다섯 대와 겨뤄 3등까지 상금을 받습니다. 상금은 코스마다 게임 하루에 한 번, 첫 우승 상금은 코스와 차급마다 한 번입니다. 기록은 `own.v1`의 `n.cup`에 둡니다. 내 차로 달리다 상하면 끝나고 내구도 1에 400원(정비소의 4만 원과 같은 값)을 내고 달리기 전 상태로 돌려받습니다. 빌린 차는 물어내지 않습니다. 내구도 16에서 멈춰 완주하지 못한 것이 되므로 내 차가 터지지는 않습니다. 돈이 모자라면 상한 차가 그대로 남습니다.
+- 상대 차는 `racing-lines.json`의 줄을 같은 차의 힘과 붙잡는 힘으로 달리고, 플레이어에게 맞춰 빨라지거나 느려지지 않습니다. 솜씨와 금액은 모두 추정입니다. 혼자 나간 판의 상대 차와 막아 둔 길은 달리는 사람의 화면에만 있고, 같은 방의 다른 사람에게는 그 사람이 모는 차만 보입니다.
+- 함께하는 레이스(`public/racing/meet.js`, 약속은 `meet-rules.js`): 같은 서버의 사람 누구나 코스와 차급을 골라 45초 동안 모으고, 모두 출발선에 서면 같은 시각에 출발합니다. 여덟 명까지이고 여섯이 안 되면 상대 차가 채웁니다. 같은 급의 내 차가 없으면 빌린 차로, 오늘 상금을 이미 받았거나 돈이 모자라면 참가비와 상금 없이 나갑니다. 서버는 그대로 두고 외형 토큰 한 개(`q...`)로 상태, 출발 시각, 기록을 주고받습니다. 상대 차는 판의 번호를 씨앗으로 모두의 화면에서 같은 계획으로 달려 순위가 서로 맞습니다. 기록은 저마다의 기기가 재므로 속임수를 막지 못하고, 사람끼리는 부딪히지 않습니다(단순화).
 
 ## 지켜야 할 것
 
@@ -146,6 +149,9 @@ Older web saves can have a combined monthly total with no reliable attribution. 
 - Prices, rents, interest and depreciation are estimates from 2026 sources.
 - Running costs live in `public/life/upkeep.js` and are all estimates. Insurance uses the citizens' table (`lib/car-insurance.js`) for an average driver, vehicle tax the citizens' `lib/car-tax.js`. A 125cc scooter pays no vehicle tax. Servicing has a fixed part that grows with age and a part for the distance really driven. The maintenance fee follows the size of the home and whether it is in Seoul. Utilities add this month's heating or cooling where the home stands.
 - Every home is rented, so there is no property tax. A citizen's body already pays utilities and the original sedan from that person's budget, so it pays only the fee of a home you signed for and the cars you bought. Parking, phone and internet bills are not modelled yet.
+- Prize races (`public/racing/cup.js`, rules and amounts in `prize-rules.js`): you pay an entry fee and race your own car or a loan car against five rivals in the same class. The first three places are paid. A course pays once per game day, and a first win once per course and class. The record is `n.cup` in `own.v1`. Damage to your own car is billed after the race at 400 won per point (the garage's 40,000 won for a full repair) and the car returns as it was. Loan cars are never billed. A car stops at 16 points and does not finish, so your own car never explodes. Without enough money it stays damaged.
+- Rivals follow the lines in `racing-lines.json` with the same power and grip as the player's car and never speed up or slow down for the player. Skills and amounts are estimates. When you race alone, the rivals and the closed road exist only on your screen and others in the room see only your car.
+- Racing together (`public/racing/meet.js`, rules in `meet-rules.js`): anyone on the same server can pick a course and class and gather players for 45 seconds. Everybody starts at the same moment once all stand on the grid. Up to eight can race, and rivals fill the field up to six. Without a car of that class you get a loan car. If today's prize is taken or money is short you race without fee and prize. The server is unchanged: one look token (`q...`) carries the state, the start time and the finish time. Rivals are seeded by the race number and follow the same plan on every screen, so the places agree. Each device times its own run, so cheating is not prevented, and players' cars do not collide with each other (simplifications).
 
 ### Switching and recovery
 

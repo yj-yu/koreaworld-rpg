@@ -30,6 +30,17 @@ assert.deepEqual(cut.map(r => r.c), [2, 6], 'outside part a car road, the causew
 assert.ok(cut[1].w === PED_W && cut[0].w === 14.4 && cut.every(r => r.flags === 0 && r.x === 1), 'widths, other fields kept');
 assert.deepEqual([cut[0].pts[0], cut[0].pts[1], cut[1].pts.at(-2), cut[1].pts.at(-1)], [along[0], along[1], along[2], along[3]], 'the road\'s own end points kept');
 assert.ok(Math.abs(lenOf(cut[0].pts) - 100) < 16 && Math.abs(lenOf(cut[1].pts) - 200) < 16, `pieces ${lenOf(cut[0].pts).toFixed(0)}, ${lenOf(cut[1].pts).toFixed(0)} m`);
+// Neither end need lie in the survey box. Check a through road and
+// one that bends back past the same side after following the line.
+const far = [b[0] + ux * 700, b[1] + uz * 700];
+for (const pts of [[along[0], along[1], ...far], [...along, along[0], along[1] + 5]]) {
+  const pieces = f({ c: 2, w: 14.4, flags: 0, pts: Float32Array.from(pts) });
+  assert.deepEqual(pieces.map(r => r.c), [2, 6, 2]);
+  assert.ok(pieces[1].w === PED_W && lenOf(pieces[1].pts) > 180);
+  assert.ok(pieces.every(r => r.pts instanceof Float32Array));
+  assert.deepEqual(pieces[0].pts.slice(0, 2), Float32Array.from(pts.slice(0, 2)));
+  assert.deepEqual(pieces.at(-1).pts.slice(-2), Float32Array.from(pts.slice(-2)));
+}
 const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], cross = [mid[0] - uz * 60, mid[1] + ux * 60, mid[0] + uz * 60, mid[1] - ux * 60];
 for (const [name, r] of [['crossing road', { c: 3, w: 8, pts: cross }], ['road away', { c: 2, w: 10, pts: [a[0] + 500, a[1], a[0] + 700, a[1]] }],
   ['class 5', { c: 5, w: 6, pts: along }], ['class 6', { c: 6, w: 6, pts: along }],

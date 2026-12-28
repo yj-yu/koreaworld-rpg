@@ -32,8 +32,10 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 - Ulsanbawi of Seoraksan / 설악산 울산바위 (`public/nature/ulsan-ground.js`, `public/data/nature/ulsan-ground.json`, `ulsanbawi-rock.json`): outline of the rock, paths, viewpoints and heights of the three peaks from OpenStreetMap (ODbL-1.0); foot and crest from the Terrarium elevation tiles the game reads. The walls, the clefts between the domes and the joints are sculpted with Blender and are an estimate
 - Stone columns of Seoseokdae and Ipseokdae on Mudeungsan / 무등산 서석대와 입석대 (`public/nature/mudeung-ground.js`): cliff lines and bare rock from OpenStreetMap (ODbL-1.0), heights compared with the Copernicus DEM GLO-30 named above
 - Summits outside Seoul / 서울 밖 산 정상 (`public/mountains/`, `data/mountains/`): positions of the peak nodes from OpenStreetMap (ODbL-1.0); list, heights and districts from the Korea Forest Service (facts)
+- Posted speed limits outside Seoul / 서울 밖 도로 제한속도 (`public/data/regional-speed/`, `data/roads/osm-maxspeed-kr.bin.gz`), © OpenStreetMap contributors (ODbL-1.0)
 - Map and Vector Footprint Data (`public/chunks/`, `public/data/`, OpenFreeMap MVT):
   (c) OpenStreetMap contributors (ODbL-1.0) and Overture Maps Foundation (ODbL-1.0)
+- Stop signs, height bars, parking entrances and speed humps outside Seoul / 서울 밖 정지 표지, 높이 제한 막대, 주차장 입구, 과속방지턱 (`data/road-furniture/`, `public/data/road-furniture/`): © OpenStreetMap contributors (ODbL-1.0), facing and shapes estimated / 방향과 모양은 추정
 - Regional trail atlas / 지역 탐방로 자료 (`public/data/trails/`), © OpenStreetMap contributors (ODbL-1.0), Mapzen Terrain Tiles (USGS, NOAA). [Sources and limits / 출처와 범위](docs/TRAIL-ATLAS.md)
 - Elevation / DEM (`public/chunks/terrain_*.bin`, `public/data/korea-overview.bin`):
   AWS Terrain Tiles (SRTM / ETOPO1 / GMTED2010 public domain sources)
@@ -132,6 +134,7 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   MOLIT V-World, Architecture HUB, SBIZ, Seoul Open Data Plaza (KOGL Type 1 / 공공누리 제1유형)
 - Regional beach exclusions and salt pond overlap / 지방 해변 배치 제한과 염전 경계 (`data/osm-bathing-areas.json`, `data/sea/osm-salt-overlap.json`): © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Geofabrik South Korea](https://download.geofabrik.de/asia/south-korea.html) 2026-12-10, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). [Beach source / 해변 출처](docs/BATHING-AREAS.md), [salt pond source / 염전 출처](docs/SALT-PLACEMENT.md).
 - Land cover (`public/korea/lc_*.bin`, Seoul terrain cover): ESA WorldCover 2021 v200
+- Race course maps / 레이스 코스 지도 (`public/racing/maps/`, `public/data/racing-maps.json`): drawn by `scripts/bake-race-maps.mjs` from the game map (OpenStreetMap and Overture Maps, ODbL-1.0) and the land cover above (ESA WorldCover 2021, CC BY 4.0)
   (CC BY 4.0, (c) ESA WorldCover project / Contains modified Copernicus Sentinel data)
 - Places and facilities: Overture Maps Foundation places/base themes (CDLA-Permissive-2.0,
   OpenStreetMap-derived parts ODbL-1.0)

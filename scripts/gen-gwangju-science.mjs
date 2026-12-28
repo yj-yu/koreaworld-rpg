@@ -7,6 +7,7 @@ import {addBox,addStrut,addPolyFrustum,BUCKET} from './lib/heritage-park-kit.mjs
 import {farBox,flat,letters,outward,parapet,prism,rect,toWorld,wallFrame} from './lib/modern-kit.mjs';
 import {civicGlass} from './lib/civic-glass.mjs';
 import {writeOffice} from './lib/songdo-office.mjs';
+import {registerFiles} from './watermark-assets.mjs';
 
 const x=-11305,z=259246,ry=.956,skirt=-6,deck=8.52,top=35.13;
 const world=P=>P.map(p=>toWorld(...p,ry).map(v=>+v.toFixed(4)));
@@ -36,6 +37,8 @@ function strip(points,day,night,u){
   for(let i=0;i<4;i++)facade.uv.push((u+.5)/512,14.5/512);
 }
 const coll=[],plat=[];
+const viewColl=[];
+function sight(part){viewColl.push(coll.length);coll.push(part)}
 const pearl=0xe3e4e0,ice=0xb9ced7,tin=0xc9d1d1,slate=0x677984,edge=0x42545e,ink=0x22363e;
 const dark=0x294552,blue=0x087bac,azure=0x2396c9,deep=0x163558,light=0xf3f1da;
 const sand=0xd1c6b0,paving=0xc0bdb4,grit=0x8a8e8c,steel=0x80939d,water=0x395d66;
@@ -63,7 +66,7 @@ const ground=[[-8.1,-80.75],[18.89,-81.12],[24.94,-59.13],[29.68,-30.1],[28.76,-
 prism(b,ground,skirt,.13,slate);
 wrap(ground,.13,deck-.29,2,{pitch:1.64,floor:19});
 cap(ground,deck-.29,deck,steel);
-coll.push({pts:ground,h:deck});
+sight({pts:ground,h:deck});
 for(const [k,p] of ground.entries()){
   if(k===8||k===9)continue;
   const f=wallFrame(p,ground[(k+1)%ground.length]),{L,at}=f;
@@ -232,7 +235,7 @@ for(const [u,v,r] of [[-15.59,64.19,.721],[-17.19,56.28,.783],[-4.71,57.73,.69],
     const y=.82+j*1.48;
     cyl(u,v,y,y+.039,r+.014,r+.014,azure,14,false);
   }
-  coll.push({pts:ring(u,v,r,12),h});
+  sight({pts:ring(u,v,r,12),h});
 }
 
 // The upper floor projects across the drive, leaving an open bay over
@@ -242,7 +245,7 @@ const canopy=[[-15.84,63.92],[-4.12,62.97],[-4.12,70.26],[-12.58,70.26],[-14.41,
 // the lower finish where the two floors meet over the entrance.
 const soffit=deck-.12;
 cap(canopy,soffit,15.26,pearl);
-coll.push({pts:canopy,low:soffit,h:15.26});
+sight({pts:canopy,low:soffit,h:15.26});
 for(const [y,h,c] of [[8.73,9.65,tin],[9.65,9.701,edge],[9.701,10.96,pearl],[10.96,11.04,steel],
   [11.04,12.17,ice],[12.17,12.23,edge],[13.14,14.39,ice],[14.39,14.48,slate]]){
   face(front(-12.58,-4.12,y,h,70.279),c);
@@ -348,7 +351,10 @@ function apron(P,bias,du,dv,finish=paving){
   const [dx,dz]=toWorld(du,dv,ry);
   plat.push({pts:world(P),slope:[bias,dz,0,dx]});
   const height=(u,v)=>bias+du*u+dv*v;
-  prism(b,P,skirt,height,grit,{roofHex:finish});
+  // A height callback gives prism only its side walls. Fill each grade
+  // at the walking plane, below the raised tile and guide strips.
+  prism(b,P,skirt,height,grit,{top:false});
+  face(P.map(([u,v])=>[u,height(u,v),v]).reverse(),finish);
   return (u,v,h=.014)=>[u,height(u,v)+h,v];
 }
 const gateY=.363,turn=.119;
@@ -487,7 +493,7 @@ lit(front(sx+.59,sx+3.63,bridge+3.49,bridge+3.61,sz+12.033),'warm');
 for(const u of [sx+.198,sx+4.022]){
   box(u-.147,u+.147,bridge,bridge+3.984,sz+10.33,sz+12.36,tin);
   lit(front(u-.054,u+.054,bridge+.36,bridge+3.54,sz+12.382),'white');
-  coll.push({pts:rect(u-.147,u+.147,sz+11.96,sz+12.36),low:bridge,h:bridge+3.984});
+  sight({pts:rect(u-.147,u+.147,sz+11.96,sz+12.36),low:bridge,h:bridge+3.984});
 }
 for(const u of [sx+1.916,sx+2.304]){
   box(u-.024,u+.024,bridge+.81,bridge+1.97,sz+12.03,sz+12.131,tin);
@@ -636,7 +642,17 @@ const far=[
   farBox(skyX,skyZ,19.5,19.5,22.86,top-22.86,'#477490',ry),
   farBox(sx,sz,19.61,19.61,skirt,sy+sr-skirt,'#aab6ba',ry),
 ];
+// The camera needs room for the projecting frames and the two header
+// lights when it lifts over the player's shoulder. The walking line stays put.
+const viewWalls=[
+  [1.28,7.708,65.59,66.02,.36,3.52],
+  [1.28,7.708,65.59,65.72,3.76,8.34],
+  [sx+.262,sx+3.958,sz+11.96,sz+12.21,bridge,bridge+3.71],
+  [.87,8.22,65.59,66.54,3.4,3.76],
+  [sx+.043,sx+4.177,sz+10.91,sz+12.451,bridge+3.65,bridge+4.126],
+];
 await writeOffice({id:'gwangju-science',name:'국립광주과학관',title:'Gwangju National Science Museum',
   gu:'광주 북구',x,z,top,deck,dem:25.9,ry,groundOffset:[...toWorld(2.41,65.82,ry),0],
-  treeOffset:toWorld(-16,36,ry),treeRadius:102,plan,excludeYards:true,coll,plat,far,walls:[0,0,0,0,0],radius:162,...facade,glassShadow:true,shareVertices:true,repeatedPixels:true,
+  treeOffset:toWorld(-16,36,ry),treeRadius:102,plan,excludeYards:true,coll,plat,viewColl,viewWalls,far,walls:[0,0,0,0,0],radius:162,...facade,glassShadow:true,shareVertices:true,repeatedPixels:true,
   notes:'Original model and textures by scripts/gen-gwangju-science.mjs. Main hall and Space 360 footprint references from OpenStreetMap contributors (ODbL), ways 398110506 and 565081133. Reflecting ponds based on ways 473540624 and 473541081. Heights, facade, gallery ramp and landscaping estimated. See audit/regional-landmarks/gwangju-science.md.'});
+registerFiles(['public/models/heroes/gwangju-science.glb']);

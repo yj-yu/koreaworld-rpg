@@ -18,6 +18,31 @@ function interpolate(a, b, u) {
   };
 }
 const valid = p => p.lat >= 32 && p.lat <= 39 && p.lon >= 124 && p.lon <= 132;
+const hash = (x, y) => x * 2048 + y;
+function indexEdges(points, grid, kx, row) {
+  const gx = p => Math.floor((p.lon - row.lon) * kx / CELL);
+  const gy = p => Math.floor((p.lat - row.lat) * K / CELL);
+  // Edges are <=94 m, shorter than one cell on either axis, so an
+  // edge belongs to at most four cells. Slot zero ends a chain. With
+  // <=4000 points, the edge and next slot each fit in 16 bits.
+  const links = new Uint32Array(1 + 4 * (points.length - 1));
+  let slot = 0;
+  let x1 = gx(points[points.length - 1]), y1 = gy(points[points.length - 1]);
+  for (let i = points.length - 1; i > 0; --i) {
+    const x0 = gx(points[i - 1]), y0 = gy(points[i - 1]);
+    for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); ++x) {
+      for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); ++y) {
+        const key = hash(x, y);
+        links[++slot] = (i << 16) | (grid.get(key) || 0);
+        grid.set(key, slot);
+      }
+    }
+    x1 = x0;
+    y1 = y0;
+  }
+  return links;
+}
+
 export function decode(row, raw) {
   const { key, path, marks, revision } = raw;
   if (raw.version !== 1 || key !== row.key || revision !== row.revision ||
@@ -25,12 +50,12 @@ export function decode(row, raw) {
       !path.every(Number.isSafeInteger) || !Array.isArray(marks) || marks.length > 512) {
     throw new Error('Incompatible trail');
   }
-  const points = [], grid = new Map();
+  const points = [];
+  let grid, links;
   let lat = 0, lon = 0, height = 0, length = 0;
   const kx = K * Math.cos(row.lat * rad);
   const gx = p => Math.floor((p.lon - row.lon) * kx / CELL);
   const gy = p => Math.floor((p.lat - row.lat) * K / CELL);
-  const hash = (x, y) => x * 2048 + y;
   for (let i = 0; i < path.length; i += 3) {
     lat += path[i];
     lon += path[i + 1];
@@ -43,13 +68,6 @@ export function decode(row, raw) {
       if (m <= 0 || m > 94) throw new Error('Invalid trail edge');
       length += m;
       p.at = length;
-      for (let x = Math.min(gx(a), gx(p)); x <= Math.max(gx(a), gx(p)); x++) {
-        for (let y = Math.min(gy(a), gy(p)); y <= Math.max(gy(a), gy(p)); y++) {
-          const h = hash(x, y);
-          if (!grid.has(h)) grid.set(h, []);
-          grid.get(h).push(points.length);
-        }
-      }
     } else if (distance(row, p) > 1) throw new Error('Wrong origin');
     points.push(p);
   }
@@ -71,16 +89,23 @@ export function decode(row, raw) {
     const a = points[lo], b = points[hi];
     return interpolate(a, b, clamp((at - a.at) / (b.at - a.at), 0, 1));
   }
+  // Day planning and previews need the line, not the position index.
+  // A cell may contain multiple visits, so preserve the survey's edge order.
+  function prepareMatch() {
+    if (grid) return;
+    grid = new Map();
+    links = indexEdges(points, grid, kx, row);
+  }
   // Restrict search along the path as well as across it. A hairpin can run
   // right beside an earlier stretch without the walker earning the shortcut.
   function match(pos, from, to, expected = from) {
     if (!pos || !valid(pos)) return null;
+    if (!grid) prepareMatch();
     const x = gx(pos), y = gy(pos);
     let best = null;
     for (let ix = x - 1; ix <= x + 1; ix++) for (let iy = y - 1; iy <= y + 1; iy++) {
-      const edges = grid.get(hash(ix, iy));
-      if (!edges) continue;
-      for (const i of edges) {
+      for (let slot = grid.get(hash(ix, iy)); slot; slot = links[slot] & 0xffff) {
+        const i = links[slot] >>> 16;
         const a = points[i - 1], b = points[i];
         if (b.at < from || a.at > to) continue;
         const vx = (b.lon - a.lon) * kx, vy = (b.lat - a.lat) * K;
@@ -96,5 +121,5 @@ export function decode(row, raw) {
     }
     return best;
   }
-  return { row, length, stops, points, point, match };
+  return { row, length, stops, points, point, match, prepareMatch };
 }

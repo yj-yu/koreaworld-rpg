@@ -69,6 +69,21 @@ export function createMarkets(index, ground) {
       focus(out);
       return out;
     },
+    // Read only pitches already loaded for this scene. A journey query
+    // must not shift focus, unpack more pitches or wake sleeping markets.
+    tradingAt(x, z, radius) {
+      let best = null, limit = radius * radius;
+      for (const m of nearby) {
+        if (!m.pitches || !m.traders.length) continue;
+        for (let i = 0; i < m.traders.length; i++) {
+          if (m.states[i]?.phase !== 'open') continue;
+          const pitch = m.pitches[m.traders[i].no];
+          const d = (pitch.x - x) ** 2 + (pitch.z - z) ** 2;
+          if (d < limit) { limit = d; best = m; }
+        }
+      }
+      return best;
+    },
     /** The next market that is held on this date within r metres, or null */
     onDate(x, z, date, r) {
       let best = null;

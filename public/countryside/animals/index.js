@@ -7,7 +7,8 @@
 //   slots.js  who is drawn, and how finely
 // One draw call of at most 8,928 triangles near a herd, half of that on weak devices; nothing in the scene where there are no animals. No shadow pass.
 // A frame writes the time and the place of the player into two uniforms. Twice a second the herds are looked at; the table of the animals is only written when
-// one of them does something else or the ones drawn change. New herds are put on the ground in slices of SLICE ms.
+// one of them does something else or the ones drawn change. Shapes are made and new herds are put on the ground in
+// slices of SLICE ms, which go on between the looks (../between.js).
 import { koreanTime } from '../index.js';
 import { moment } from '../../nature/tidal-flats.js';
 import { doing, sunAt } from './calendar.js';
@@ -18,12 +19,13 @@ import { COLUMNS, animalMaterial, animalUniforms } from './shader.js';
 import { CORNERS, FAR, prepare, shapeTexels } from './shapes.js';
 import { safariHerds } from './safari/herds.js';
 import { shedHerd, shedsOf } from './sheds.js';
+import { between } from '../between.js';
 import { MOST, choose, fill } from './slots.js';
 import { yardHerds } from './yards.js';
 
 const { abs, hypot, max, min, round } = Math;
 export const SEEN = 260;
-export const SLICE = 1.5; // ms of placing in one look
+export const SLICE = 1.5; // ms of work at a time
 const FLOAT = 1015; // THREE.FloatType, which the game does not ship by name
 const HUSH = 60; // metres: a herd does not go home or come out while somebody is as near as this
 const JUMP = .5; // hours: a clock that moves more than this between two looks was set
@@ -47,6 +49,8 @@ export function createCountryAnimals(env, scene) {
   let shown = '';
   let hourWas = null;
   let half = false;
+  let place = [0, 0]; // of the player at the last look
+  const rest = between(() => slice(...place));
 
   const clock = () => performance.now() / 1000 - start;
 
@@ -160,6 +164,20 @@ export function createCountryAnimals(env, scene) {
     block(h, solids);
   }
 
+  /** A piece of the shapes, then of the herds that are to be placed, the nearest first. Answers whether anything is left */
+  function slice(px, pz) {
+    const from = performance.now();
+    const more = () => performance.now() - from < SLICE;
+    while (drawing && more()) if (drawing.next().done) drawing = null;
+    const away = h => hypot(h.plan.x - px, h.plan.z - pz) - h.plan.r;
+    const jobs = [...herds.values()].filter(h => h.work).sort((a, b) => away(a) - away(b));
+    for (const h of drawing ? [] : jobs) {
+      while (h.work && more()) if (h.work.steps.next().done) h.work = null;
+    }
+    stats.ms = max(stats.ms, performance.now() - from);
+    return !!drawing || jobs.some(h => h.work);
+  }
+
   /** Brings the list of herds up to date and does a slice of the placing. px, pz: the player */
   function look(px, pz, day, hour, jump) {
     const wanted = new Set();
@@ -188,14 +206,8 @@ export function createCountryAnimals(env, scene) {
       block(h, []);
       herds.delete(key);
     }
-    // the nearest herd first
-    const jobs = [...herds.values()].filter(h => h.work).sort((a, b) => hypot(a.plan.x - px, a.plan.z - pz) - a.plan.r - hypot(b.plan.x - px, b.plan.z - pz) + b.plan.r);
-    const from = performance.now();
-    while (drawing && performance.now() - from < SLICE) if (drawing.next().done) drawing = null;
-    for (const h of drawing ? [] : jobs) {
-      while (h.work && performance.now() - from < SLICE) if (h.work.steps.next().done) h.work = null;
-    }
-    stats.ms = max(stats.ms, performance.now() - from);
+    place = [px, pz];
+    if (slice(px, pz)) rest.go();
   }
 
   /** Lets every animal do what the hour says. true when one of them changed */
@@ -257,6 +269,7 @@ export function createCountryAnimals(env, scene) {
     herds,
     tick,
     dispose() {
+      rest.stop();
       hide();
       for (const h of herds.values()) block(h, []);
       herds.clear();

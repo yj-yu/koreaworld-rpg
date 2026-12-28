@@ -81,6 +81,7 @@ function tellJourney({ markets }) {
   const { scene } = game() || {};
   if (!scene || scene.userData.fiveDays) return;
   scene.userData.fiveDays = {
+    tradingAt: markets.tradingAt,
     today: (x, z, date, r) => markets.onDate(x, z, date, r),
     /** [[x, z], ...], or null for a market this list does not have */
     open(name) {

@@ -16,7 +16,11 @@ export function calendar(date = gameDay(), override = globalThis.__game?.weekday
 
 function minute(value) {
   if (typeof value !== 'string' || !/^[0-9]{1,2}:[0-5][0-9]$/.test(value)) throw Error('Invalid departure');
-  const [hours, minutes] = value.split(':').map(Number);
+  // Municipal schedules contain thousands of validated times. Read
+  // their digits without allocating two arrays and substrings per run.
+  const colon = value.length - 3;
+  const hours = (colon === 2 ? (value.charCodeAt(0) - 48) * 10 : 0) + value.charCodeAt(colon - 1) - 48;
+  const minutes = (value.charCodeAt(colon + 1) - 48) * 10 + value.charCodeAt(colon + 2) - 48;
   if (hours >= 48) throw Error('Invalid departure hour');
   return 60 * hours + minutes;
 }

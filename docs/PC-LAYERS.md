@@ -65,7 +65,7 @@
 
 입구 높이는 `src/landmarks/ground-reference.js`에서 계산한다. 모델 중심에서 세계 좌표 X와 Z로 이동한 지점의 지면을 읽고, 모델 안 입구의 높이를 뺀 다음 원래 높이 보정을 적용한다. 지면이 준비되지 않으면 원본 고도를 유지한다. 경사에 맞춘 성벽과 떠 있는 물체의 기존 규칙도 유지한다. 낮, 노을, 밤에 카메라로 전송된 메시와 발광 강도를 확인한다. 이 검사는 가림, 그림자, 고해상도 교체 모델의 품질이나 언리얼 프레임 시간을 판정하지 않는다.
 
-영주역, 무섬마을, 소수서원과 선비촌, 부석사의 모델 7개를 옮길 때는 원본의 기준 높이와 `public/data/world-static.json`을 함께 확인한다. 낮은 해상도나 오프라인에서 지면 차이가 크면 공통 스트리머의 `YEONGJU_GRIDS` 범위를 조정한다. `node scripts/bake-dem-patches.mjs --yeongju`로 경상권 팩의 `data/yeongju-ground.bin` 한 파일을 만든다. 처음에는 온라인 고도 자료가 필요하다. `--cache DIR`로 저장소 밖에 원본을 보관하고 같은 명령에 `--check`를 붙여 결과를 비교한다. `node tests/regional-yeongju-ground.mjs`로 웹과 PC의 기준 높이, 타일 경계와 다운로드 복구를 확인한다.
+영주역, 무섬마을, 소수서원과 선비촌, 부석사의 모델 7개를 옮길 때는 원본의 기준 높이와 `public/data/world-static.json`을 함께 확인한다. 낮은 해상도나 오프라인에서 지면 차이가 크면 공통 스트리머의 `YEONGJU_DEM` 범위를 조정한다. `node scripts/bake-dem-patches.mjs --yeongju`로 경상권 팩의 `data/yeongju-*.bin` 네 파일을 만든다. 게임은 접근한 지역의 파일만 읽는다. PC에서도 이 파일을 그대로 사용한다. 처음에는 온라인 고도 자료가 필요하다. `--cache DIR`로 저장소 밖에 원본을 보관하고 같은 명령에 `--check`를 붙여 결과를 비교한다. `node tests/regional-yeongju-ground.mjs`로 웹과 PC의 기준 높이, 타일 경계와 다운로드 복구를 확인한다.
 
 ### 지역 표본을 재사용하는 조건
 
@@ -264,7 +264,7 @@ Use the list in `pc:impact` when changing a model, position, ground reference, d
 
 The shared function in `src/landmarks/ground-reference.js` samples the entrance at its world X and Z offset and subtracts its height in the model before applying the site's vertical adjustment. Unavailable ground retains the source datum. Keep existing rules for slope-fitted walls and floating objects. Visits check camera submissions and emission at noon, sunset and night. Review occlusion, shadows, higher art tiers and Unreal frame time separately.
 
-When moving the seven models at Yeongju Station, Museom, Sosu and Seonbichon, and Buseoksa, check the authored heights against `public/data/world-static.json`. If the ground differs at low resolution or offline, adjust `YEONGJU_GRIDS` in the shared streamer. Run `node scripts/bake-dem-patches.mjs --yeongju` to build the single `data/yeongju-ground.bin` file in the Gyeongsang pack. The first run needs online elevation tiles. Use `--cache DIR` to keep the source outside the repository and add `--check` to repeat the comparison. Run `node tests/regional-yeongju-ground.mjs` to check web and PC heights, the tile boundary and recovery from an incomplete download.
+When moving the seven models at Yeongju Station, Museom, Sosu and Seonbichon, and Buseoksa, check the authored heights against `public/data/world-static.json`. If the ground differs at low resolution or offline, adjust `YEONGJU_DEM` in the shared streamer. Run `node scripts/bake-dem-patches.mjs --yeongju` to build the four `data/yeongju-*.bin` files in the Gyeongsang pack. Both clients read the same files as each area comes into view. The first run needs online elevation tiles. Use `--cache DIR` to keep the source outside the repository and add `--check` to repeat the comparison. Run `node tests/regional-yeongju-ground.mjs` to check web and PC heights, the tile boundary and recovery from an incomplete download.
 
 ### Reusing inspection scenes
 

@@ -13,8 +13,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 
+import { YEONGJU_DEM } from '../public/app-ext/korea-stream.js';
 import { regionalViews } from './viewpoint-peaks.mjs';
-import { YEONGJU_GRIDS } from '../public/app-ext/korea-stream.js';
 
 const root = new URL('../', import.meta.url);
 const { VIEW_DATA } = await import(new URL('public/journey/view-data.js', root).href);
@@ -25,8 +25,8 @@ const { fillPits } = await import(new URL('src/korea-stream.js', root).href);
 // the channel fit inside 450 m, plus the usual 300 m of feathering.
 const bend = process.argv.includes('--chogang');
 const yeongju = process.argv.includes('--yeongju');
-if (bend && yeongju) throw Error('Choose one region');
-const OUT = new URL(yeongju ? 'public/data/yeongju-ground.bin' : bend ? 'public/data/chogang.bin' : 'public/data/dem-patches.bin', root);
+if (bend && yeongju) throw Error('Choose either --chogang or --yeongju');
+const OUT = new URL(bend ? 'public/data/chogang.bin' : 'public/data/dem-patches.bin', root);
 const URL0 = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 const argi = process.argv.indexOf('--cache'), CACHE = argi > 0 ? process.argv[argi + 1] : path.join(tmpdir(), 'viewpoint-dem-cache');
 mkdirSync(CACHE, { recursive: true });
@@ -56,32 +56,42 @@ async function dem(la, lo, z = 14) {
   const x0 = Math.floor(px), y0 = Math.floor(py), x1 = Math.min(255, x0 + 1), y1 = Math.min(255, y0 + 1), u = px - x0, v = py - y0, g = (x, y) => h16[y * 256 + x] * 0.1;
   return (g(x0, y0) * (1 - u) + g(x1, y0) * u) * (1 - v) + (g(x0, y1) * (1 - u) + g(x1, y1) * u) * v;
 }
-const spots = yeongju ? YEONGJU_GRIDS.map(([name, x, z, radius]) => [name, ...toLL(x, z), radius])
-  : bend ? [['월류봉 초강천', 36.2336087, 127.8910359]] : VIEW_DATA.views.map(([name, , la, lo]) => {
-  const summit = VIEW_TOP[name];
-  if (!summit) return [name, la, lo];
-  return [name, summit[0], summit[1]];
-});
-const patches = [];
-for (const [name, la, lo, extent] of spots) {
-  // A 500 m radius keeps the 150 m stamp ring clear of the 300 m feather.
-  // Center the compact grid on the baked top so steep summits retain their height.
-  const compact = !bend && !yeongju && regionalViews.some(([id]) => id === name);
-  const radius = extent ?? (bend ? 750 : compact ? 500 : PATCH_R), cell = yeongju ? 10 : compact ? 50 : PATCH_CELL;
-  const [cx, cz] = toXZ(la, lo), n = Math.round(2 * radius / cell) + 1;
+async function sample(name, cx, cz, radius, cell, compact = false) {
+  const n = Math.round(2 * radius / cell) + 1;
   const start = c => compact ? c - radius : Math.round((c - radius) / cell) * cell;
   const x0 = start(cx), z0 = start(cz), h = new Int16Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const [a, b] = toLL(x0 + i * cell, z0 + j * cell);
     h[j * n + i] = Math.max(-500, Math.min(32700, Math.round(await dem(a, b) * 10)));
   }
-  patches.push({ name, x0, z0, n, cell, h });
   let mx = -1e9; for (const v of h) mx = Math.max(mx, v / 10);
   console.log(`${name}: ${n}x${n} at ${cell} m, top ${mx.toFixed(1)} m`);
+  return { name, x0, z0, n, cell, h };
 }
-const buf = encodeDemPatches(patches);
-if (process.argv.includes('--check')) {
-  const cur = existsSync(OUT) ? new Uint8Array(readFileSync(OUT)) : null, now = new Uint8Array(buf);
-  if (!cur || cur.length !== now.length || cur.some((v, i) => v !== now[i])) { console.error('Stale elevation file. Run the same command without --check'); process.exit(1); }
-  console.log(`${path.basename(OUT.pathname)} OK (${decodeDemPatches(buf).length} patches, ${now.length} bytes)`);
-} else { writeFileSync(OUT, Buffer.from(buf)); console.log(`wrote public/data/${path.basename(OUT.pathname)}: ${patches.length} patches, ${buf.byteLength} bytes`); }
+function save(OUT, patches) {
+  const buf = encodeDemPatches(patches);
+  if (process.argv.includes('--check')) {
+    const cur = existsSync(OUT) ? new Uint8Array(readFileSync(OUT)) : null, now = new Uint8Array(buf);
+    if (!cur || cur.length !== now.length || cur.some((v, i) => v !== now[i])) { console.error('Stale elevation file. Run the same command without --check'); process.exit(1); }
+    console.log(`${path.basename(OUT.pathname)} OK (${decodeDemPatches(buf).length} patches, ${now.length} bytes)`);
+  } else { writeFileSync(OUT, Buffer.from(buf)); console.log(`wrote public/data/${path.basename(OUT.pathname)}: ${patches.length} patches, ${buf.byteLength} bytes`); }
+}
+if (yeongju) {
+  // Same 10 m lattice as buildTerrain, including the slopes under the houses.
+  for (const [file, name, x, z, radius] of YEONGJU_DEM) save(new URL('public/' + file, root), [await sample(name, x, z, radius, 10)]);
+} else {
+  const spots = bend ? [['월류봉 초강천', 36.2336087, 127.8910359]] : VIEW_DATA.views.map(([name, , la, lo]) => {
+    const summit = VIEW_TOP[name];
+    if (!summit) return [name, la, lo];
+    return [name, summit[0], summit[1]];
+  });
+  const patches = [];
+  for (const [name, la, lo] of spots) {
+    // A 500 m radius keeps the 150 m stamp ring clear of the 300 m feather.
+    // Center the compact grid on the baked top so steep summits retain their height.
+    const compact = !bend && regionalViews.some(([id]) => id === name);
+    const radius = bend ? 750 : compact ? 500 : PATCH_R, cell = compact ? 50 : PATCH_CELL;
+    patches.push(await sample(name, ...toXZ(la, lo), radius, cell, compact));
+  }
+  save(OUT, patches);
+}

@@ -24,9 +24,9 @@ const fixtures = [
   ['Jeju beach to Unjin passenger terminal', '295', '500',
     stop('광치기해변', -4789, 456473), stop('서귀포환승정류장(서귀포등기소)', -36901, 478572),
     stop('모슬포 남항 여객선 터미널(운진항)', -63589, 483246)],
-  ['Jangheung village connection across terminal bays', '21-3-5', '15-2-1',
+  ['Jangheung villages share a stop before the terminal bays', '21-3-5', '15-2-1',
     stop('병동마을', -5799, 303941), stop('장흥시외버스터미널', -5992, 320557), stop('내동마을', -8590, 317357),
-    { gap: Math.hypot(5, 28) }],
+    { shared: stop('건산마을', -6444, 320190) }],
   ['Mungyeong weekday-only connection in a capped result', '310', '48-2',
     stop('가은터미널', 95630, 102050), stop('점촌시내버스정류장', 108257, 107076), stop('양범1리-이안면사무소', 103289, 109970),
     { days: [true, false, false], partial: true }]
@@ -43,9 +43,22 @@ for (const [title, left, right, a, b, c, expected = {}] of fixtures) {
     const match = pairs.find(p => p.first.no === left && p.second.no === right);
     assert.ok(match, left + ' to ' + right);
     const { first, second, gap, days } = match;
-    assert.deepEqual([first.from[0], first.to[0], second.from[0], second.to[0]], [a[0], b[0], b[0], c[0]]);
+    const via = expected.shared ?? b;
+    assert.deepEqual([first.from[0], first.to[0], second.from[0], second.to[0]], [a[0], via[0], via[0], c[0]]);
+    if (expected.shared) {
+      // The terminal still has two distinct bays. Searching both legs
+      // together should find the common stop and save two bus stops.
+      const inbound = (await findLocal(a, b, context)).rides.find(r => r.no === left);
+      const onward = (await findLocal(b, c, context)).rides.find(r => r.no === right);
+      assert.deepEqual([inbound.to[0], onward.from[0]], [b[0], b[0]]);
+      assert.equal(separation(inbound.to, onward.from), Math.hypot(5, 28));
+      assert.deepEqual([inbound.hops, onward.hops], [16, 10]);
+      assert.deepEqual([first.hops, second.hops], [15, 9]);
+      assert.equal(separation(first.to, via), 0);
+      assert.deepEqual(first.to, second.from);
+    }
     assert.equal(first.start + second.end, 0);
-    assert.equal(gap, expected.gap ?? 0);
+    assert.equal(gap, 0);
     assert.deepEqual(days, expected.days ?? [true, true, true]);
     for (const p of pairs) {
       assert.notEqual(p.first.no, p.second.no);

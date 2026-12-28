@@ -1565,6 +1565,10 @@ export function regionalWays(ways) {
 export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, agents, laneCount, laneOffset, stopRem, turnOf, usesKerbLane, laneFits, chooseNextEdge, signalPhaseState, throughEnd, unseen, corridorOffset, getData }) {
   const { nodes, edges, lights, edgeBuckets } = graph, _sigOut = {}, survey = getData ? createSignalPacks(f => getData('data/regional-signals/' + f)) : null;
   let signals = null; // what the last street graph took from the survey
+  // Posted speed limits outside Seoul (speed-survey/packs.js): the module and its tiles are asked for with the first regional graph,
+  // which waits for them a second at most. After that the estimate serves and a later arrival rebuilds the graph (late).
+  let limits = null, limitsNew = false, limitsAsked = null, limitsT = 0;
+  const askLimits = () => getData && (limitsAsked ||= import('./speed-survey/packs.js').then(m => { limits = m.createLimitPacks(f => getData('data/regional-speed/' + f)); limitsNew = true; }, () => {}));
   function attach(W, origin, CF, KB, krJC, krJA, krJR, krJB) {
     const [WR, WO] = regionalWays(W), g = buildRoadGraph(WR, null, null, WO, undefined, { arms: 1 }), E1 = edges.length, N1 = nodes.length, by = g.lights.map(() => []), map = [];
     // 실측 신호(signal-survey)가 있는 교차로는 그대로 세우고, 측량했는데 등이 없는 곳은 비운다. 측량하지 않은 곳은 추정:
@@ -1611,6 +1615,7 @@ export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, a
     }
     outlets(g.edges);
     edgeLimits(edges, E1); /* 지방 길 법정 속도 e.vl(carjack/street-traffic.js flow가 씀) */
+    limits?.apply(graph, E1, e => curveKmh(edgeRadius(e.pts)) / 3.6); // 표지 제한속도가 있는 길은 그 값(e.vo true), 나머지는 위 추정 그대로
     // [BLDG-B] urban expressway on-ramps (regional.js isOnRamp): e.jr marks them (queue starts, the merge hold in advanceAgentSpeed);
     // they and the expressway edges into and out of their merge node take the congestion weight RAMP_JW
     {
@@ -1813,7 +1818,7 @@ export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, a
       front - lights[e.el][7] >= ag.len + follower.len + 1.6 - jamK*JAM_GAP;
   }
   // ready: the surveyed signals around a place are in (or not to be had). The street graph is built after that.
-  return { attach, approaches, join, opposite, speed, note, fitsPair, ready: (x, z, t) => !survey || survey.ready(x, z, t), late: () => !!survey?.late(), get signals() { return signals; } };
+  return { attach, approaches, join, opposite, speed, note, fitsPair, ready: (x, z, t) => { if (!limitsAsked) limitsT = t; askLimits(); limitsNew = false; const posted = limits ? limits.ready(x, z, t) : !getData || t - limitsT >= 1; return (!survey || survey.ready(x, z, t)) && posted; }, late: () => !!survey?.late() || limitsNew || !!limits?.late(), get signals() { return signals; } };
 }
 
 // [번들 밖] 서울 실제 신호(data/seoul-signals.bin)와 버스정류장(seoul-transit-points.bin)을 도로 그래프에 합치는 일. src/traffic/index.js

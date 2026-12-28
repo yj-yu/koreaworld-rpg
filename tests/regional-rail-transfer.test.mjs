@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { connections } from '../public/app-ext/regional/access/rail-change.js';
-import { stationGroups } from '../public/app-ext/regional/access/rail-transfer.js';
+import { connections, connectionChoices } from '../public/app-ext/regional/access/rail-change.js';
+import { stationGroups, changeGuide } from '../public/app-ext/regional/access/rail-transfer.js';
 import { trainStop, validate } from '../public/app-ext/regional/access/rail-data.js';
 
 const dir = new URL('../public/korea/', import.meta.url);
@@ -105,6 +105,43 @@ test('late departures that arrive earlier can win even with unsorted arrival cal
   const [best] = connections(train, incoming(420), 1);
   assert.equal(best.firstNo, 200);
   assert.equal(best.wait, 19);
+});
+
+test('a single interchange can have three different best trains, including overnight', () => {
+  const first = out(300, 64), second = incoming(390, 64);
+  first.trips.push([64, 1, 3, 600, 0, 605], [64, 1, 5, 1410, 0, 1435]);
+  second.trips.push([64, 0, 4, 2879 - 630, 0, 2879 - 615], ...incoming(20, 1).trips);
+  const choices = connectionChoices(first, second, 6);
+  assert.deepEqual(choices[0], connections(first, second, 6));
+  assert.deepEqual(choices.map(([p]) => [p.firstNo, p.arrive]), [[1, 402], [3, 630], [5, 1472]]);
+  assert.deepEqual(connectionChoices(first, second, 5), [[], [], []]);
+});
+
+test('ranking reuses the inbound fetch and adds the displayed interchange to the trip', async t => {
+  const places = [hub, ['남역', 50, 40], ['북역', 60, 50]];
+  const rail = { from: origin, places, trips: [
+    [2, 1, 11, 300, 0, 340], [2, 1, 12, 400, 1, 410], [2, 1, 13, 500, 2, 525]
+  ] };
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    reads++;
+    return Response.json({ v: 1, from: dest, places, trips: [
+      [2, 0, 23, 2879 - 600, 2, 2879 - 540], [2, 0, 22, 2879 - 435, 1, 2879 - 420],
+      [2, 0, 21, 2879 - 390, 0, 2879 - 350]
+    ] });
+  });
+  const context = { signal: new AbortController().signal, enN: name => name };
+  const state = { rail, day: 1, page: 0, stops: [trainStop(origin)], groups: [{ stations: [dest] }], group: 0 };
+  const start = await changeGuide('railxdest', '0', state, context);
+  assert.match(start.head, /railxorder:0" aria-pressed="true"/);
+  const fast = await changeGuide('railxorder', '1', start.access, context);
+  assert.match(fast.head, /남역<small>총 35분, 환승 대기 10분/);
+  const late = await changeGuide('railxorder', '2', fast.access, context);
+  assert.equal(late.access.choices[2][0].via, 2);
+  const trip = await changeGuide('railxadd', '0', late.access, context);
+  assert.deepEqual(trip.access.stops.map(s => s[0]), ['출발역', '북역', '도착역']);
+  await assert.rejects(changeGuide('railxorder', '3', start.access, context), /Unknown/);
+  assert.equal(reads, 1);
 });
 
 test('Dongdaegu to Ganam via Chungju is reachable without a direct train', () => {

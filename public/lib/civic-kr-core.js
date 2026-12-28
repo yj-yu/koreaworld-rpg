@@ -9,7 +9,19 @@ export const tileKey = (x, z) => Math.floor(x / TILE) + '_' + Math.floor(z / TIL
 // keys of the tiles a circle touches
 export function tilesAround(x, z, r) {
   const out = [];
-  for (let gx = Math.floor((x - r) / TILE); gx <= Math.floor((x + r) / TILE); gx++) for (let gz = Math.floor((z - r) / TILE); gz <= Math.floor((z + r) / TILE); gz++) out.push(gx + '_' + gz);
+  const right = Math.floor((x + r) / TILE), bottom = Math.floor((z + r) / TILE);
+  for (let gx = Math.floor((x - r) / TILE); gx <= right; gx++) {
+    const dx = Math.max(0, gx * TILE - x, x - (gx + 1) * TILE);
+    for (let gz = Math.floor((z - r) / TILE); gz <= bottom; gz++) {
+      // Only diagonal neighbours can lie entirely outside the circle.
+      // Keep exact corner ties, including on the negative side of the map.
+      if (dx) {
+        const dz = Math.max(0, gz * TILE - z, z - (gz + 1) * TILE);
+        if (dz && Math.hypot(dx, dz) > r) continue;
+      }
+      out.push(gx + '_' + gz);
+    }
+  }
   return out;
 }
 

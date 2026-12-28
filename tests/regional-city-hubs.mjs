@@ -37,8 +37,12 @@ for (const [region, slug] of cities) {
   const raw = read('data/bus/routes/' + region + '/' + slug + '.json');
   assert.deepEqual(data.sources, raw.sources);
   if (data.hubs.length) connected++;
-  const packed = new Set(data.hubs.map(h => JSON.stringify(h.slice(0, 4))));
-  assert.equal(packed.size, data.hubs.length);
+  // Coach boarding kerbs use an independent source and tighter radius.
+  // tests/regional-coach-hubs.mjs verifies those rows against placed services.
+  const native = data.hubs.filter(h => h.length === 5);
+  const packed = new Set(native.map(h => JSON.stringify(h.slice(0, 4))));
+  assert.equal(packed.size, native.length);
+  assert(data.hubs.every(h => h.length === 5 || (h.length === 6 && h[0] === 'coach' && h[5] === 180)));
   const expected = new Set();
   const xs = data.stops.map(s => project(s.lat, s.lon));
   const lowX = Math.min(...xs.map(([x]) => x)) - 650, highX = Math.max(...xs.map(([x]) => x)) + 650;
@@ -53,7 +57,7 @@ for (const [region, slug] of cities) {
     assert(data.hubSources.length);
   }
   assert.deepEqual(packed, expected, data.name);
-  entries += packed.size;
+  entries += data.hubs.length;
   for (const row of data.hubs) {
     const id = row[4];
     assert(Number.isSafeInteger(id) && id < 0);

@@ -78,6 +78,28 @@ const PLACE = `vec3 transformed = position; vWndLamp = 0.; {
   else { transformed.xz *= k; transformed *= 1. - aAt.w; }
   transformed += aAt.xyz; }`;
 
+// bake-wind-farms sorts the packed [x,z,class,sea] records north to south.
+// Keep the original offsets for rotor phase and collision identity, even
+// when several towers share a latitude or are equidistant from the player.
+export function sightings(at, px, pz) {
+  let lo = 0, hi = at.length / 4;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (at[mid * 4 + 1] - pz <= -SEEN) lo = mid + 1;
+    else hi = mid;
+  }
+  const found = [];
+  for (let i = lo * 4; i < at.length; i += 4) {
+    const z = at[i + 1], dz = z - pz;
+    if (dz >= SEEN) break;
+    const x = at[i], dx = x - px;
+    if (abs(dx) >= SEEN) continue;
+    const d = hypot(dx, dz);
+    if (d < SEEN) found.push([d, x, z, at[i + 2], at[i + 3], 0, i / 4]);
+  }
+  return found;
+}
+
 export function createWindFarms(env, scene) {
   const { THREE } = env, U = { uWndYaw: { value: 0 }, uWndSpin: { value: new Float32Array(8) }, uWndEye: { value: new THREE.Vector3() }, uWndFill: { value: new THREE.Color(0) }, uWndLamp: { value: 0 } };
   let D = null, asked = false, dead = false, far = null, near = null, lx = 1e9, lz = 1e9, ver = 0, last = 0, goal = 0, speed = 0, on = 0, set = false;
@@ -130,17 +152,8 @@ export function createWindFarms(env, scene) {
       if (!D) { if (!asked && hypot(px, pz) > 32500 - SEEN) { asked = true; env.json('nature/wind-farms.json').then(d => { if (!dead) D = d; }, () => { asked = false; }); } return; }
       if (lamp) U.uWndFill.value.copy(lamp).multiplyScalar(.35); on = glow || 0; wind();
       if (hypot(px - lx, pz - lz) < 60 && ++ver % 6) return; // the ground of the towers arrives later: look again every 3 s
-      lx = px; lz = pz; const A = D.at, L = [];
-      // Reject remote farms without a distance calculation or another
-      // spatial index. Keep exact Euclidean distances for ordering and LOD.
-      for (let i = 0; i < A.length; i += 4) {
-        const dx = A[i] - px;
-        if (abs(dx) >= SEEN) continue;
-        const dz = A[i + 1] - pz;
-        if (abs(dz) >= SEEN) continue;
-        const d = hypot(dx, dz);
-        if (d < SEEN) L.push([d, A[i], A[i + 1], A[i + 2], A[i + 3], 0, i / 4]);
-      }
+      lx = px; lz = pz;
+      const L = sightings(D.at, px, pz);
       if (!L.length && !stats.seen) return;
       L.sort((a, b) => a[0] - b[0]); L.length = min(L.length, MOST); for (const l of L) { const y = env.H(l[1], l[2]); l[5] = l[4] ? max(0, Number.isFinite(y) ? min(y, 1) : 0) : Number.isFinite(y) ? y : 0; }
       far ||= mesh(false); const close = L.filter(l => l[0] < FINE).slice(0, CLOSE), ox = round(px), oz = round(pz);

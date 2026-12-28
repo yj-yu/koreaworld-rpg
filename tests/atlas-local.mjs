@@ -78,7 +78,7 @@ jobs[0].resolve(response([point]));
 await wait(0);
 assert.equal(paints,0);
 assert.deepEqual(read(),[]);
-jobs[1].resolve(response([point,['outside','park',-63000,89000]]));
+jobs[1].resolve(response([point,['outside','school',-63000,89000]]));
 await wait(0);
 assert.equal(paints,1);
 assert.deepEqual(read(),[point]);

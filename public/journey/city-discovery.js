@@ -17,7 +17,7 @@ import { createTripLog } from './trip-core.js';
 import { MARKET_DATA } from './market-data.js';
 import { createNightMarkets, TOAST_R as NM_TOAST_R, PROP_R as NM_PROP_R, DROP_R as NM_DROP_R, PICK_R as NM_PICK_R } from './night-market.js';
 import { createSouvenirs } from './souvenir.js';
-import { createShelf, SHELF_GOAL, SHELF_REWARD } from './shelf-core.js';
+import { cityStampSources, createShelf, SHELF_GOAL, SHELF_REWARD } from './shelf-core.js';
 import { createTransitPass, GOAL as PASS_GOAL } from './transit-pass.js';
 import { createBusRide } from './bus-ride-core.js';
 import { ridePanel } from './bus-ride-ui.js';
@@ -39,7 +39,7 @@ import { createPigeons, PIGEON_XP, FLY_S as PG_FLY_S } from './pigeon-core.js';
 import { createJegi, localPlaySites, JEGI_R, WIN as JEGI_WIN, REC_XP as JEGI_XP, GOAL as JEGI_GOAL, GOAL_XP as JEGI_GOAL_XP } from './jegi-core.js';
 import { createYut, NODES, LABEL, YUT_XP, YUT_R } from './yut-core.js';
 import { createBoats, findLaunch, BOAT_COL, BOAT_XP, GOAL_M as BT_GOAL, REST_S as BT_REST_S } from './boat-core.js';
-import { createErrands, PARCELS as ERRAND_PARCELS } from './errand-core.js';
+import { createErrands, OFFER_R as ER_RADIUS, PARCELS as ERRAND_PARCELS } from './errand-core.js';
 import { plainView } from '../lib/plain-view.js';
 import { lineIcons } from '../ui/line-icons.js';
 import { placeCat, placeFlock } from './street-animals.js';
@@ -70,7 +70,7 @@ import { STAMP_R as RAIL_STAMP_R } from './rail-core.js';
 import { createWeekly, isoWeek, WEEK_REWARD } from './challenge-core.js';
 import { createFriendMail, MAIL_FRIENDS } from './friend-mail.js';
 import { allow as toastAllow, readLevel as readToastLevel, sceneLevel, writeLevel as writeToastLevel, LEVELS as TOAST_LEVELS } from './toast-level.js';
-import { encode as saveEncode, decode as saveDecode, merge as saveMerge, applyInPlace, summary as saveSummary } from './save-code.js';
+import { encode as saveEncode, decode as saveDecode, merge as saveMerge, applyInPlace, importDraft, summary as saveSummary } from './save-code.js';
 import { compose as radioCompose, createRadioGate, TRAFFIC_R as RADIO_R, DELAY as RADIO_DELAY } from './radio-core.js';
 import { createTrivia, card as triviaCard, TRIVIA_CITIES, SHOW_MS as TRIVIA_MS } from './trivia-core.js';
 import { createMetroCollector, REACH_M as METRO_R } from './metro-core.js';
@@ -363,13 +363,13 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     save();
     return ev;
   }
-  // 지방 버스 타기 칸(bus-ride-core.js): 광역시 시내버스를 타는 동안 다음 정류장 3곳(일반 지명, 남은 거리)과 교통카드 '요금 냄' 도장.
+  // 지방 버스 타기 칸(bus-ride-core.js): 지방 시내버스를 타는 동안 다음 정류장 3곳(일반 지명, 남은 거리)과 교통카드 '요금 냄' 도장.
   // 저절로 뜨는 알림이 아니라 탄 동안의 안내라 알림 '끔'일 때만 숨김. 글이 바뀔 때만 다시 그림
-  const busRide = createBusRide(core.saved);
+  const busRide = createBusRide(core.saved, CITY_NAME);
   const { checkBus, cancelDrop } = ridePanel(G, userToast).attach({
     onPanel:busPanelChanged, hidden:() => toastLevel === 'off',
-    step(rd,x,z,now) {
-      const ev = busRide.step(rd,core.cityAt(x,z)?.id || null,now);
+    step(rd,x,z,now,trip) {
+      const ev = busRide.step(rd,core.cityAt(x,z)?.id || null,now,trip);
       if (ev.boarded) save();
       return ev.ride;
     }
@@ -520,7 +520,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + `<br><small><span>지방 도시 골목을 걷다 보면 가끔 길고양이가 앉아 있어요</span> <span>(뛰면 달아나요)</span></small>`,
     };
   }
-  // 시장 심부름 배달(errand-core.js): 광역시 전통시장 안을 걸으면 오른쪽 아래 칸에 가게 주인의 부탁(같은 도시 다른 곳까지 꾸러미, 제한 시간).
+  // 시장 심부름 배달(errand-core.js): 광역시 전통시장 또는 오일장 영업 중인 노점 근처를 걸으면 오른쪽 아래 칸에 가게 주인의 부탁(같은 도시 다른 곳까지 꾸러미, 제한 시간).
   // Shift+O(또는 단추)로 맡으면 지도 목적지를 빌려 씀(다른 모듈처럼 앞 목적지를 기억했다 돌려줌). 닿으면 '+XP' 알림, 늦거나 순간이동하면 칸에만 알림.
   // 키는 칸이 떠 있을 때만 잡음. 알림 '끔'이면 부탁도 칸도 없음(맡은 일은 계속). 그리기 0
   const ER_KEY = { label: 'Shift+O', code: 'KeyO', shift: true };
@@ -574,7 +574,8 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     else if (ev?.type === 'lost') { erUnmark(); erMsg = `<b>🌀 순간이동했어요</b><div><small>꾸러미는 시장으로 돌아갔어요</small></div>`; erMsgT = now + 5000; }
     let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
     const onFoot = !!st && (st.mode === 'walk' || st.mode === 'run') && !rd && toastLevel !== 'off';
-    erOffer = onFoot ? errands.offer(core.cityAt(x, z)?.id || null, x, z, kstDay(now).key) : null;
+    erOffer = onFoot && !errands.job ? errands.offer(core.cityAt(x, z)?.id || null, x, z, kstDay(now).key,
+      fiveDays()?.tradingAt?.(x, z, ER_RADIUS), core.cities) : null;
     erDraw(x, z, now);
     return ev;
   }
@@ -582,12 +583,20 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   function errandNow(x = G?.st?.pos?.x, z = G?.st?.pos?.z, now = Date.now()) {
     if (errands.job) { errands.cancel(); erUnmark(); erMsg = '<b>✋ 심부름을 그만뒀어요</b>'; erMsgT = now + 3000; erDraw(x, z, now); return null; }
     if (!erOffer) return null;
+    if (erOffer.key) {
+      const shown = erOffer;
+      checkErrand(x, z, now);
+      if (shown !== erOffer) return null;
+    }
     const j = errands.accept(erOffer, now, kstDay(now).key);
+    if (!j) return null;
     erOffer = null; erMark(j); save(); erDraw(x, z, now);
     return j;
   }
   function errandCard() {
-    const S = errands.saved, met = errands.cities(), all = Object.keys(erPlaces);
+    // The six-city award still counts only the original metro markets.
+    const S = errands.saved, all = Object.keys(erPlaces);
+    const met = errands.cities().filter(id => Object.hasOwn(erPlaces, id));
     return {
       got: met.length >= all.length, title: `${met.length >= all.length ? '🏆' : '📦'} 시장 심부름 (도시 ${met.length}/${all.length})`,
       desc: all.map(k => `${S.cities[k] ? '✅' : '⬜'} <span>${CITY_NAME[k] || k}</span>${S.cities[k] ? ` <small>${S.cities[k]}번 배달</small>` : ''}`).join(SEP)
@@ -4106,9 +4115,9 @@ body.photo-mode #view-hint{display:none}`;
   }
   // 수집 지도(J 창 🗺️ 수집 지도 탭): 시도마다 도시 도장, 명소, 사진 명소, 맛보기를 세어 도식 지도에 칠함. sel 은 고른 시도 차례(MAP_DATA.provs), -1 이면 없음
   let mapPathsC = null;
-  function mapView(sel = -1) {
+  function mapView(sel = -1, { stats = true } = {}) {
     const provs = MAP_DATA.provs;
-    const st = mapCollect(provs, { cities: core.cities, saved: core.saved, scenic, albumHas: id => album.has(id), taste: tasting.spots, tasteSaved: tasting.saved });
+    const st = mapCollect(provs, { cities: core.cities, saved: core.saved, scenic, albumHas: id => album.has(id), taste: tasting.spots, tasteSaved: tasting.saved }, stats ? undefined : provs[sel] ?? null);
     mapPathsC ||= mapPaths(MAP_DATA);
     let got = 0, n = 0; for (const p of provs) { got += st[p].got; n += st[p].n; }
     const started = provs.filter(p => st[p].got).length, k = sel >= 0 && sel < provs.length ? sel : -1;
@@ -4126,7 +4135,7 @@ body.photo-mode #view-hint{display:none}`;
     return {
       got: n > 0 && got === n, title: `🗺️ 수집 지도 (${got}/${n})`,
       desc: mapSvg(MAP_DATA, st, k, mapPathsC, `수집 지도: ${started}개 시도에서 모음 (${got}/${n})`) + legend + '<br><span>지도나 아래 단추에서 시도를 고르면 그곳 목록이 보여요</span>',
-      provs: list, detail, stats: st,
+      provs: list, detail, stats: stats ? st : undefined,
     };
   }
   function viewCard(x, z) {
@@ -4388,15 +4397,8 @@ body.photo-mode #view-hint{display:none}`;
   // map.drawMini 를 감싸 미니맵이 그려질 때마다 같은 투영으로 다시 그림(시티 투어 고리와 따로). 날지 않고 닿으면 발견 +XP. J 창 카드
   const legends = createLegends(core.saved);
   // 광역시 도장 목록(위치는 그대로라 한 번만): 도착, 숨은 명소, 맛 지도, 사진 명소, 정상 전망, 동네 이야기, 해돋이,해넘이, KTX,SRT 역. [저장 묶음, id]
-  const shelfIdx = new Map();
-  const shelfKeys = id => {
-    if (shelfIdx.has(id)) return shelfIdx.get(id);
-    const c = core.cities.find(q => q.id === id), at = p => !!c && core.cityAt(p.x, p.z) === c;
-    const k = c ? [['cities', id], ...c.spots.map(s => ['spots', s.id]), ...c.food.map(s => ['food', s.id]), ...photo.spots.filter(at).map(s => ['photo', s.id]),
-      ...view.views.filter(at).map(v => ['view', v.id]), ...legends.ofCity(id).map(p => ['legend', p.id]), ...sun.spots.filter(at).map(s => ['sun', s.id]), ...rail.stations.filter(at).map(s => ['rail', s.name])] : [];
-    shelfIdx.set(id, k); return k;
-  };
-  const makeShelf = saved => createShelf(saved, id => shelfKeys(id).map(([g, k]) => !!saved[g]?.[k]));
+  const sources = cityStampSources(core, photo, view, legends, sun, rail);
+  const makeShelf = saved => createShelf(saved, id => sources.shelf.get(id).map(([g, k]) => !!saved[g]?.[k]));
   shelf = makeShelf(core.saved);
   shelf.sync(true);
   // 동네 영웅(hero-core.js): 자리는 명소(spot), 동네 이야기(legend), 맛 지도 시장(food) 이름으로 찾음(새 좌표 없음)
@@ -4502,7 +4504,7 @@ body.photo-mode #view-hint{display:none}`;
   function journeyReview(now = Date.now()) {
     return buildReview(core.saved, {
       cityTotal: core.cities.length, tasteTotal: tasting.progress().n, photoTotal: photo.progress().n, fests: fest.fests,
-      perCity: core.cities.map(c => ({ name: c.name, n: shelfKeys(c.id).filter(([g, k]) => !!core.saved[g]?.[k]).length })),
+      perCity: sources.totals(core.saved),
     }, now);
   }
   function reviewCard(now = Date.now()) {
@@ -4665,8 +4667,7 @@ body.photo-mode #view-hint{display:none}`;
   // Prepare the exact JSON that will be resumed next session. Do not mutate
   // a running activity, the map or the tour until the single write succeeds.
   function prepareImport(next, now, mode) {
-    const draft = JSON.parse(JSON.stringify(core.saved));
-    applyInPlace(draft, next);
+    const draft = importDraft(core.saved, next);
     // Keep local pass navigation while retaining the imported tour's visited
     // stops. Pausing the draft also works offline for named district stops.
     const importedTour = createTourCore(tour.tours, draft);

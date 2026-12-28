@@ -10,13 +10,15 @@ const categories = new Map([
   ['15013194','tree'], ['khs','heritage'],
 ]);
 
-export async function load(id) {
+export async function load(id,{extra=false,signal}={}) {
   const region = provinces.find(p=>p.id===id);
   if (!region) throw Error('Unknown region');
-  const url = new URL('./packs/'+id+'.json',import.meta.url);
-  const res = await fetch(url);
+  const url = new URL((extra?'./extra/':'./packs/')+id+'.json',import.meta.url);
+  const res = await fetch(url,{signal});
+  signal?.throwIfAborted();
   if (!res.ok) throw Error('Offline');
   const rows = await res.json();
+  signal?.throwIfAborted();
   if (!Array.isArray(rows) || !rows.length || rows.length>150) throw Error('Invalid pack');
   for (const row of rows) {
     if (!Array.isArray(row) || row.length!==8 || !row.every(v=>typeof v==='string' && v.trim())

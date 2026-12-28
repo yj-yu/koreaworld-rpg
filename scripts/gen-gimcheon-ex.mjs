@@ -6,6 +6,7 @@ import {addBox,addStrut,addBlob,addZelkovaTree,addPolyFrustum} from './lib/herit
 import {farBox,flat,inset,letters,parapet,prism,rect,toWorld,wallFrame} from './lib/modern-kit.mjs';
 import {civicGlass} from './lib/civic-glass.mjs';
 import {writeOffice} from './lib/songdo-office.mjs';
+import {registerFiles} from './watermark-assets.mjs';
 
 const x=106831,z=159499,ry=-.221,skirt=-16.5,top=109.53,deck=13.49;
 // The walking route bends round the grove on the west. The narrow
@@ -26,6 +27,8 @@ const projected=P=>P.map(p=>toWorld(...p,ry).map(v=>+v.toFixed(4)));
 const facade=civicGlass({seed:547562088,base:[72,104,126],occupancy:.26,rough:.26,metal:.2});
 const {b,lit,glass,wrap}=facade;
 const coll=[],plat=[],plan=projected(planLocal);
+const viewColl=[];
+function sight(part){viewColl.push(coll.length);coll.push(part)}
 const frame=0xcbd2d3,snow=0xf0f0e8,steel=0x778999,slate=0x405569,ink=0x263a48;
 const sand=0xb8aa94,red=0x985f47,clay=0xbd8f67,paver=0xcfc8b8,granite=0x918e86,moss=0x798553;
 const at=([u,v],h)=>[u,h,v];
@@ -268,7 +271,7 @@ for(let k=0;k<4;k++){
 // portico and its centre line open. The two sides are warm limestone.
 const vestibule=[[-11.38,12.54],[11.38,12.54],[9.82,21.22],[-9.82,21.22]];
 wrap(vestibule,.06,10.47,2,{pitch:1.31,floor:33});
-coll.push({pts:vestibule,h:10.47});
+sight({pts:vestibule,h:10.47});
 for(const s of [-1,1]){
   const u=s*15.41;
   const stone=rect(u-3.22,u+3.22,12.39,17.02);
@@ -287,7 +290,7 @@ for(const y of [3.95,5.38,8.54])beam([-9.85,y,21.34],[9.85,y,21.34],.109,frame);
 const hood=rect(-10.23,10.23,12.47,25.78);
 cap(hood,6.03,6.79,frame);
 flat(b,inset(hood,-.45),6.81,slate);
-coll.push({pts:hood,low:6.03,h:6.81});
+sight({pts:hood,low:6.03,h:6.81});
 for(const u of [-4.92,0,4.92]){
   box(u-2.28,u+2.28,.32,4.62,21.26,21.43,ink);
   for(let k=0;k<4;k++){
@@ -295,9 +298,10 @@ for(const u of [-4.92,0,4.92]){
     glass(front(a,a+1.01,.55,4.4,21.44),1,1,41+k,36);
     face(front(a,a+1,2.55,2.62,21.51),frame);
     if(k===1||k===2){
-      const p=u+(k===1?-.217:.153);
-      beam([p,2.4,21.639],[p,3.38,21.639],.043,sand);
-      for(const y of [2.47,3.31])beam([p,y,21.428],[p,y,21.639],.036,frame);
+      // Keep the pull 11 cm out from the pane and the lens clear at the sill.
+      const p=u+(k===1?-.217:.153),grip=21.55;
+      beam([p,2.4,grip],[p,3.38,grip],.043,sand);
+      for(const y of [2.47,3.31])beam([p,y,21.428],[p,y,grip],.036,frame);
     }
   }
   lit(front(u-2.09,u+2.09,4.41,4.51,21.5),'warm');
@@ -305,7 +309,7 @@ for(const u of [-4.92,0,4.92]){
 }
 for(const u of [-8.42,8.42]){
   pier(u,24.07,skirt,6.09,.29,.28,frame);
-  coll.push({pts:rect(u-.29,u+.29,23.78,24.36),h:6.13});
+  sight({pts:rect(u-.29,u+.29,23.78,24.36),h:6.13});
 }
 for(let i=0;i<10;i++){
   const u=-9.63+1.96*i;
@@ -473,7 +477,7 @@ for(const i of [-1,1]){
       const a=u+.167*k;
       lit([[a,Y+2.29,v+.096*k],[a,Y+2.29,v-.096*k],[a,Y+2.61,v-.096*k],[a,Y+2.61,v+.096*k]],'warm');
     }
-    coll.push({pts:rect(u-.19,u+.19,v-.19,v+.19),h:Y+3.39});
+    sight({pts:rect(u-.19,u+.19,v-.19,v+.19),h:Y+3.39});
   }
   box(U-3.2,U+3.2,Y+3.14,Y+3.49,V+i*1.62-.115,V+i*1.62+.115,timber);
   box(U+i*1.62-.11,U+i*1.62+.11,Y+3.01,Y+3.28,V-2.94,V+2.94,timber);
@@ -483,7 +487,7 @@ for(let i=-4;i<=4;i++){
   box(u-.093,u+.093,Y+3.48,Y+3.68,V-w,V+w,red);
   lit([[u-.063,Y+3.466,V-1.42],[u+.063,Y+3.466,V-1.42],[u+.063,Y+3.466,V+1.42],[u-.063,Y+3.466,V+1.42]],'warm');
 }
-coll.push({pts:rect(U-3.2,U+3.2,V-3.05,V+3.05),low:Y+3.01,h:Y+3.68});
+sight({pts:rect(U-3.2,U+3.2,V-3.05,V+3.05),low:Y+3.01,h:Y+3.68});
 const bench=(k,r)=>[U-r*Math.sin(k*Math.PI/12),V+r*Math.cos(k*Math.PI/12)];
 for(let k=0;k<12;k++){
   const Q=[bench(k,2.43),bench(k,3.01),bench(k+1,3.01),bench(k+1,2.43)];
@@ -604,7 +608,15 @@ const far=[
   farBox(52.78,-14.95,37.79,98.11,skirt,hallHeight-skirt,'#698d9c',ry),
   farBox(-2.5,-16.17,79.4,32,skirt,22.37-skirt,'#c5bba8',ry),
 ];
+// Stop the centre of a walker with a 35 cm radius outside the protruding grips,
+// including when the player turns back towards the garden.
+coll.push({pts:rect(-7.2,7.2,21.22,21.36),h:4.62});
+const viewWalls=[
+  [-9.86,9.86,21.22,21.54,.32,10.47],
+  ...[-4.92,0,4.92].map(u=>[u-.26,u+.2,21.54,21.70,2.36,3.42]),
+];
 await writeOffice({id:'gimcheon-ex',name:'한국도로공사 본사',title:'Korea Expressway Corporation Headquarters, Gimcheon',
   gu:'경북 김천시',x,z,top,deck,dem:92.73,ry,groundOffset:[...toWorld(0,21.22,ry),0],
-  treeOffset:toWorld(-20,72,ry),treeRadius:57.2,plan,excludeYards:true,coll,plat,far,walls:[2,0,2,2,0],radius:188,...facade,glassShadow:true,
+  treeOffset:toWorld(-20,72,ry),treeRadius:57.2,plan,excludeYards:true,coll,plat,viewColl,viewWalls,far,walls:[2,0,2,2,0],radius:188,...facade,glassShadow:true,
   notes:'Original model and window maps by scripts/gen-gimcheon-ex.mjs. Site context from OpenStreetMap contributors (ODbL), way 547562088. Building footprint, heights, rear, material finishes and grading estimated. See audit/regional-landmarks/gimcheon-ex.md.'});
+registerFiles(['public/models/heroes/gimcheon-ex.glb']);

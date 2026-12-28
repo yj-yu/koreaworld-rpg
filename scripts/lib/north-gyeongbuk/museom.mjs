@@ -7,18 +7,18 @@
 // the short passing planks and the bank stairs.
 // World axes, x east, z south, y = 0 at 114.5 m, origin at the old marker by the village road.
 import { createLeveled, addBox, addPolyFrustum, addTri, surface, ribbon } from '../leveled-kit.mjs';
-import { BRIDGE, LEVEL, SAND } from '../../../public/nature/museom-ground.js';
+import { BRIDGE, LEVEL, SAND, LOG_RISE, END_DROP } from '../../../public/nature/museom-ground.js';
 import { C, place, giwaRoof, body, balustrade, steps, terrace, tone, noise, outEdges } from './hanok.mjs';
 
 export const HA = { x: 38.3, y: 6.5, z: -52.6, ry: -.75 }, CA = { x: 15.95, y: 1.75, z: .55, ry: -Math.PI / 2 + .06 }, CB = { x: 34.6, y: 8, z: 1.7, ry: -Math.PI / 2 + .376 }, SH = { x: 24, y: 5.2, z: -1.9, ry: -Math.PI / 2 + .17 };
-const Y0 = 114.5, BED = LEVEL + SAND - Y0, DECK = BED + .6, WIDE = .16;
+const Y0 = 114.5, BED = LEVEL + SAND - Y0, DECK = BED + LOG_RISE, WIDE = .16;
 /** Joints of the deck, one log of about 3.6 m between two: the mapped line, its corners rounded */
 export const JOINTS = (() => {
   const at = (P, s) => { for (let i = 1; i < P.length; i++) { const l = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (s <= l || i === P.length - 1) { const t = Math.min(1, s / l); return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t]; } s -= l; } };
   let P = BRIDGE; for (let k = 0; k < 2; k++) P = [P[0], ...P.slice(1).flatMap((q, i) => { const p = P[i]; return [[p[0] * .75 + q[0] * .25, p[1] * .75 + q[1] * .25], [p[0] * .25 + q[0] * .75, p[1] * .25 + q[1] * .75]]; }), P[P.length - 1]];
   const L = P.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - P[i][0], q[1] - P[i][1]), 0), M = Math.round(L / 3.6);
   // the first and the last log climb from the ground
-  return Array.from({ length: M + 1 }, (_, k) => { const [x, z] = at(P, L * k / M); return [x, DECK - (k === 0 || k === M ? .42 : 0), z]; });
+  return Array.from({ length: M + 1 }, (_, k) => { const [x, z] = at(P, L * k / M); return [x, DECK - (k === 0 || k === M ? END_DROP : 0), z]; });
 })();
 /** Walkable top of the bridge for landmarks-meta.json plat: .6 m wide, so that a person on the logs is not thrown off by a rounding */
 export const deck = () => JOINTS.slice(1).map((q, k) => { const p = JOINTS[k], l = Math.hypot(q[0] - p[0], q[2] - p[2]), ux = (q[0] - p[0]) / l, uz = (q[2] - p[2]) / l, r = v => +v.toFixed(2), W = .3, E = .15;

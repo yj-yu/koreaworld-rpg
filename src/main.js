@@ -14,6 +14,7 @@ import { chunkCoords, chunkKey } from './chunk-format.js';
 import { firstStreet, faceArrival, afterStartPaint, firstFrames, gpuLead, hideStandIn, startWhenReady } from './startup.js';
 import { createEnvironment } from './environment.js';
 import { makeMap } from './map.js';
+import { createBuildingLookup, nearestStation } from './hud-proximity.js';
 import { regionTravel } from './region-travel.js';
 import { makeSuit, setThrust, lendJetLight, capsuleGeo } from './suit.js';
 import { HAN_BRIDGES } from './hanriver.js';
@@ -899,7 +900,7 @@ const mergeSubwayStations = list => {
     stSeen.add(n); stations.push(p); map.addStation(p); labels.addPlace(p);
   }
 };
-const namedB = manifest.namedBuildings || [];
+const buildingNameAt = createBuildingLookup(manifest.namedBuildings || []);
 
 // Replacing text children on every frame invalidates ancestor :has() selectors.
 // Keep the existing text node. The translator observes characterData as well.
@@ -918,8 +919,7 @@ function updateHud(dt) {
   // 버스 승하차와 차고에서 항공기로 교체할 때는 모드가 바뀌지 않는다.
   syncDock();
   const { x, z } = P, [lat, lon] = toLL(x, z), gu = detectSeoulDistrictStrict(lat, lon)?.name || null;
-  let ns = null, nd = Infinity;
-  for (const p of stations) { const d = Mh(p.x - x, p.z - z); if (d < nd) { nd = d; ns = p; } }
+  let { station: ns, distance: nd } = nearestStation(stations, x, z);
   if (gu) {
     let best = null, bd = Infinity, bG = null, bdG = Infinity;
     for (const p of dong) { const d = Mh(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } if (p.gu === gu && d < bdG) { bdG = d; bG = p; } }
@@ -937,7 +937,7 @@ function updateHud(dt) {
     if (krR?.nearPlace && krR.nearDistM < nd) { ns = { name: krR.nearPlace.name.split(',')[0].trim().replace(/역$/, ''), regional: krR.nearPlace.kind !== 's' }; nd = krR.nearDistM; }
     const ch = R.city?.hint(); if (ch && ch.d < nd) { ns = { name: ch.name, regional: 1 }; nd = ch.d; } // 지방 도시 미발견 지점(public/journey)
   }
-  const nearName = namedB.find(b => Ma(b[0] - x) < 28 && Ma(b[1] - z) < 28)?.[3] || '', i18 = window.__i18n, bn = nearName && (i18?.on ? i18.en(nearName) : nearName); // 건물 이름: 택시 목록과 같은 규칙 (읽기 어려운 이름은 한국어 그대로)
+  const nearName = buildingNameAt(x, z), i18 = window.__i18n, bn = nearName && (i18?.on ? i18.en(nearName) : nearName); // 건물 이름: 택시 목록과 같은 규칙 (읽기 어려운 이름은 한국어 그대로)
   let shel = '';
   if (st.mode === 'walk' && st.onGround && P.y < heightAt(x, z) + .5 && coll.push(shelV.copy(P), 1.2, P.y + .5)?.b?.pil) {
     const wm = weather.mode; shel = wm === 'rain' ? T[22] : wm === 'snow' ? T[23] : env.tod === 'night' ? '' : T[24];

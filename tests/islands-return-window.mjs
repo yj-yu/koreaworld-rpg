@@ -28,6 +28,12 @@ for (const from of Object.keys(piers)) {
   const earliest = itineraries(from, 0);
   for (const row of earliest) {
     pairs++;
+    // A targeted journey must reproduce the same transfer choices and
+    // exact arrival time, including when the first departure is tomorrow.
+    for (const minute of [0, 405, 1090, 1680]) {
+      const full = itineraries(from, minute).find(trip => trip.to === row.to);
+      assert.deepEqual(itineraries(from, minute, { target: row.to }), [full]);
+    }
     const last = lastConnection(from, row.to);
     if (row.end >= 1440) {
       assert.equal(last, null);
@@ -77,6 +83,25 @@ assert.ok(late.end > 1440);
 assert.equal(visitWindow(late, 60).sameDay, false);
 // Do not truncate a date before adding the requested stay.
 assert.ok(visitWindow(late, 240).back.legs[0].start >= late.end + 240);
+
+// At 11:31 the traveller has missed the 11:30 crossing to Jeju.
+// The unrestricted planner can use Wando, then go back to sea and
+// reach Jeju earlier. An exit search ends on reaching Wando, but the
+// later Chuja to Jeju sailing still connects to Nokdong and Mokpo.
+for (const minute of [690, 691, 705, 706]) {
+  const choices = mainlandOptions('chuja', minute, 'nok');
+  assert.deepEqual(choices.map(q => q.to), ['wando', 'nok', 'mokpo']);
+  for (const q of choices.slice(1)) {
+    assert.deepEqual(q.legs.map(e => e.from), ['chuja', 'jeju']);
+    assert.equal(q.home, q.to === 'nok');
+    assert.equal(q.last, null);
+    assert.ok(q.end > 1440);
+    assert.deepEqual(matchingExit(q, minute).stops, ['chuja', 'jeju', q.to]);
+  }
+}
+assert.deepEqual(itineraries('udo', 390, { target: 'pohang' }), []);
+assert.deepEqual(itineraries('udo', 390, { target: 'udo' }), []);
+assert.equal(visitWindow({ legs: [{}], to: 'udo', end: 100 }, 60), null);
 
 const exits = mainlandOptions('udo', 360, 'wando');
 assert.deepEqual(exits.map(q => q.to), ['wando', 'nok', 'mokpo']);

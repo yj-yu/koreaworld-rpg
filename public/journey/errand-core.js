@@ -31,23 +31,50 @@ export function createErrands(saved, places, rnd = () => Math.random()) {
     const far = all.filter(([, d]) => d > D_FALLBACK).sort((a, b) => a[1] - b[1])[0];
     return far ? { t: far[0], d: far[1] } : null;
   }
+  // An open five-day stall can be outside the town's discovery circle.
+  // Use its own county, never the nearest city across a boundary. Keep
+  // only the offer, not the market, its traders or streamed geometry.
+  function fairOffer(market, cities, x, z, day) {
+    const city = market.sido + ' ' + market.county.split(' ')[0];
+    const key = ['fair', city, market.town, market.name].join('/');
+    if (S.day[key] === day) return null;
+    if (offerK === key && offerV.day === day) return offerV;
+    const stops = cities.find(c => c.id === city)?.spots;
+    if (!stops) return null;
+    const choices = [];
+    for (const { name, x: tx, z: tz } of stops) {
+      if (name === market.name) continue;
+      const d = Math.hypot(tx - x, tz - z);
+      if (d >= D_MIN && d <= D_MAX) choices.push({ t: [tx, tz, name], d });
+    }
+    if (!choices.length) return null;
+    const dst = choices[Math.min(choices.length - 1, Math.floor(rnd() * choices.length))];
+    offerK = key;
+    offerV = { ...parcel(city, market.name, dst), key, day };
+    return offerV;
+  }
+  function parcel(city, from, dst) {
+    const p = PARCELS[Math.min(PARCELS.length - 1, Math.floor(rnd() * PARCELS.length))];
+    return { city, from, to: dst.t[2], x: dst.t[0], z: dst.t[1], d: dst.d, limit: DTS(dst.d), parcel: p, xp: ERRAND_XP(dst.d), won: ERRAND_WON(dst.d) };
+  }
   // 부탁 하나(맡기 전 보여 줄 것). 같은 시장에 서 있는 동안은 같은 부탁
   let offerK = null, offerV = null;
-  function offer(city, x, z, day) {
+  function offer(city, x, z, day, market, cities) {
     if (job) return null;
     const m = marketAt(city, x, z, day);
+    if (!m && market) return fairOffer(market, cities, x, z, day);
     if (!m) { offerK = offerV = null; return null; }
     const k = m[2] + day;
     if (offerK === k) return offerV;
     const dst = destFor(city, m);
     if (!dst) return null;
-    const p = PARCELS[Math.min(PARCELS.length - 1, Math.floor(rnd() * PARCELS.length))];
-    offerK = k; offerV = { city, from: m[2], to: dst.t[2], x: dst.t[0], z: dst.t[1], d: dst.d, limit: DTS(dst.d), parcel: p, xp: ERRAND_XP(dst.d), won: ERRAND_WON(dst.d) };
+    offerK = k; offerV = parcel(city, m[2], dst);
     return offerV;
   }
   function accept(o, now, day) {
     if (job || !o) return null;
-    S.day[o.from] = day; offerK = offerV = null;
+    if (o.key && (o !== offerV || o.day !== day || S.day[o.key] === day)) return null;
+    S.day[o.key || o.from] = day; offerK = offerV = null;
     job = { ...o, t: now, until: now + o.limit * 1000 };
     return job;
   }

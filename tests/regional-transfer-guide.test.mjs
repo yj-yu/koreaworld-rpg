@@ -33,7 +33,7 @@ test('two stops have direct service controls only, without a route lookup', asyn
   assert.equal(requests.length, 0);
 });
 
-test('inspect both terminal bays and return without fetching twice or changing the itinerary', async t => {
+test('shared stop preview retains the requested terminal without fetching twice', async t => {
   const { open, requests } = guide(t);
   const menu = await open('local');
   assert.match(menu.head, /localvia:0/);
@@ -46,9 +46,11 @@ test('inspect both terminal bays and return without fetching twice or changing t
   assert.equal(count, new Set(requests).size);
   assert.ok(count <= 9);
   const detail = await open('localpair:' + i, choices);
-  assert.match(detail.head, /28 m/);
-  assert.equal(detail.rows.length, 4);
-  assert.notDeepEqual(detail.rows[1], detail.rows[2]);
+  assert.match(detail.head, /병동마을 → 장흥시외버스터미널 → 내동마을/);
+  assert.match(detail.head, /환승 정류장 사이 직선거리<\/b><b>0 m/);
+  assert.deepEqual(detail.rows.map(row => row[0]), ['병동마을', '건산마을', '내동마을']);
+  assert.deepEqual(detail.rows[1].slice(3, 5), [-6444, 320190]);
+  assert.deepEqual(detail.access.stops[1], stop('장흥시외버스터미널', -5992, 320557));
   const again = await open('localpairs', detail);
   assert.deepEqual(again, choices);
   const plan = await open('back', again);
@@ -57,6 +59,22 @@ test('inspect both terminal bays and return without fetching twice or changing t
   assert.equal(requests.length, count);
   await assert.rejects(open('localpair:99', choices));
   await assert.rejects(open('localvia:00', menu));
+});
+
+test('same-name bays at Namwon keep distinct pins and their walking gap', async t => {
+  const { open } = guide(t, [
+    stop('남원생활체육관', -24027, 476071),
+    stop('남원읍사무소', -22502, 475453),
+    stop('의귀초등학교', -23077, 472217)
+  ]);
+  const choices = await open('localvia:0');
+  const i = choices.access.pairs.findIndex(p => p.first.no === '131' && p.second.no === '231');
+  assert.ok(i >= 0);
+  const detail = await open('localpair:' + i, choices);
+  assert.match(detail.head, /환승 정류장 사이 직선거리<\/b><b>25 m/);
+  assert.equal(detail.rows.length, 4);
+  assert.equal(detail.rows[1][0], detail.rows[2][0]);
+  assert.deepEqual(detail.rows.slice(1, 3).map(row => row.slice(3, 5)), [[-22666, 475529], [-22688, 475517]]);
 });
 
 test('a failed search is retryable and an aborted one never returns a page', async t => {

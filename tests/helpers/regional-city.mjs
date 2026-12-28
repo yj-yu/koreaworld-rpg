@@ -1,6 +1,7 @@
 // A city outside Seoul for headless traffic tests: the real national road tiles, the real traffic manager, flat ground.
 //   const city = await regionalCity({ survey: true }); await city.go('둔산'); city.run(60)
-// survey: false answers every request for the surveyed signals with 404, which is the game as it was before them.
+// survey: false answers every request for the surveyed signals with 404, which is the game as it was before them;
+// limits: false does the same for the posted speed limits.
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { fileURLToPath } from 'node:url';
@@ -17,11 +18,11 @@ export const PLACES = {
   구월: [37.4483, 126.7052], 수원시청: [37.2636, 127.0286], 청주: [36.6424, 127.4890], 세종: [36.4800, 127.2890], 강릉: [37.7640, 128.8990],
 };
 
-export async function regionalCity({ survey = true, hour = 12 } = {}) {
+export async function regionalCity({ survey = true, limits = true, hour = 12 } = {}) {
   const manifest = json('chunks/manifest.json'), O = manifest.origin, world = json('data/world-static.json'), before = globalThis.fetch, asked = [];
   globalThis.fetch = async url => {
     const s = String(url).split('?')[0], f = s.startsWith('file:') ? fileURLToPath(s) : fileURLToPath(new URL(s.replace(/^\.?\//, ''), pub));
-    if (/^https?:/.test(s) || !survey && s.includes('regional-signals') || !fs.existsSync(f)) return { ok: false, status: 404 };
+    if (/^https?:/.test(s) || !survey && s.includes('regional-signals') || !limits && s.includes('regional-speed') || !fs.existsSync(f)) return { ok: false, status: 404 };
     if (s.includes('regional-signals')) asked.push(s.split('/').pop());
     const b = fs.readFileSync(f);
     return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) };

@@ -25,13 +25,18 @@ export async function trainGuide(command, value, state, context) {
   });
   const title = i => enN(stops[i][0]) + ' → ' + enN(stops[i + 1][0]);
   if (command === 'train') {
-    let html = back + '<b>구간별 직행열차 찾기</b>';
+    let html = back + '<b>구간별 직행과 환승 열차 찾기</b>';
     for (let i = 0; i + 1 < stops.length; i++) html += button('trainleg:' + i, title(i));
     return show(html);
   }
 
   const legs = button('train', '다른 구간 선택');
   let { leg, data, day = 1, results, calls, pair, window = 0, page = 0 } = state;
+  if (command.startsWith('trainx')) {
+    const { segmentGuide } = await import('./train-change.js');
+    signal.throwIfAborted();
+    return segmentGuide(command, value, state, context);
+  }
   if (command === 'trainleg') {
     leg = pick(value, stops.length - 1);
     try {
@@ -48,7 +53,8 @@ export async function trainGuide(command, value, state, context) {
     results = trainsBetween(data, day, stops[leg], stops[leg + 1], stops);
     let html = back + legs + '<b>' + title(leg) + '</b>' + warning;
     days.forEach((d, i) => { html += button('trainday:' + i, i === day ? '✓ ' + d : d, i === day); });
-    html += '<b>양쪽 30 km 이내 역까지의 직선거리 합이 짧은 순서로 최대 8개를 표시합니다.</b>';
+    html += button('trainx', '주변 역에서 한 번 갈아타기');
+    html += '<b>직행은 양쪽 30 km 이내 역까지의 직선거리 합이 짧은 순서로 최대 8개를 표시합니다.</b>';
     if (!results.length) html += '<b>이 요일에는 두 장소 근처를 잇는 직행열차가 없습니다.</b>';
     results.forEach((p, i) => {
       html += button('trainpair:' + i, '<span>' + label(p) + '<small>' +

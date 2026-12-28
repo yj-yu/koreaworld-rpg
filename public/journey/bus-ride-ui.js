@@ -97,7 +97,7 @@ export function ridePanel(G, toast) {
   }
   function checkBus(x, z, now = Date.now()) {
     let traffic, rd = null; try { traffic = trafficNow(); rd = traffic?.riding || null; } catch {}
-    const regional = journey?.step(rd,x,z,now);
+    const regional = journey?.step(rd,x,z,now,traffic?.busTrip);
     const passenger = rd && G?.npc?.busSeat;
     // Once the helper has left, only an already chosen stop can survive.
     const seat = passenger?.left && (!drop || passenger !== busSeat) ? null : passenger;

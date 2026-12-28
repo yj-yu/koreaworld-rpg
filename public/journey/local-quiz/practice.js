@@ -32,7 +32,7 @@ export function openPractice({en,current}) {
   el('strong',title,'font-size:19px',head);
   button(t('닫기','Close'),()=>d.close(),head);
   const note = text=>el('p',text,'margin:10px 0;color:#c6e1df;word-break:keep-all');
-  let revision = 0;
+  let revision = 0, request;
   const valid = n => n===revision && d.open;
   function reset() {
     body.replaceChildren();
@@ -40,18 +40,45 @@ export function openPractice({en,current}) {
     return ++revision;
   }
   function home() {
+    request?.abort();
+    request = null;
     chooseDistrict({en,body,el,button,note,reset,valid,load,start,provinces,current,back:()=>d.close()});
   }
 
   function start(rows,cityId,province) {
     const place = cityId ? townName(cityId,en) : en ? province.en : province.ko;
-    const cards = makeRound(rows,{cityId,en,limit:cityId?3:5});
+    const options = {cityId,en,limit:cityId?3:5};
+    const cards = makeRound(rows,options);
     const menu = () => button(t('‹ 지역 선택','‹ Choose region'),home);
     if (!cards.length) {
       reset();
       menu();
       note(t('아직 문제가 없어요.','No questions available yet.'));
       return;
+    }
+    // Prepare just three or five cards while reading the final explanation.
+    // Drop the supplemental rows after use, and never block a tap on fetch.
+    let ready = null, alternate = false;
+    function prepare() {
+      if (ready || request || alternate) return;
+      const controller = request = new AbortController();
+      load(province.id,{extra:true,signal:controller.signal}).then(next=>{
+        if (controller.signal.aborted || request!==controller) return;
+        const deck = makeRound(next,options);
+        if (deck.length===options.limit) ready = deck;
+      }).catch(()=>{
+        // Offline installations can still reshuffle the original pack.
+      }).finally(()=>{
+        if (request === controller) request = null;
+      });
+    }
+    function replay(token) {
+      if (!valid(token)) return;
+      alternate = !!ready;
+      if (!alternate) prepare();
+      const next = ready || makeRound(rows,options);
+      ready = null;
+      play(next);
     }
     function play(round) {
       let index = 0;
@@ -89,15 +116,16 @@ export function openPractice({en,current}) {
           else ask();
         },body,true);
         next.focus({preventScroll:true});
+        if (last && !globalThis.navigator?.connection?.saveData) prepare();
       }
       function results() {
-        reset();
+        const token = reset();
         const score = round.length-missed.length;
         el('h2',place+'  '+score+' / '+round.length,'margin:14px 0;font-size:21px');
         note(missed.length?t('틀린 문제만 다시 풀 수 있어요.','Try the questions you missed again.')
           :t('모두 맞혔어요!','All correct!'));
-        if (missed.length) button(t('오답 다시 풀기','Review missed questions'),()=>play(missed),body,true);
-        button(t('새 문제로 연습','Another round'),()=>start(rows,cityId,province));
+        if (missed.length) button(t('오답 다시 풀기','Review missed questions'),()=>{ if (valid(token)) play(missed); },body,true);
+        button(t('새 문제로 연습','Another round'),()=>replay(token));
         menu();
       }
       ask();
@@ -108,6 +136,7 @@ export function openPractice({en,current}) {
   for (const event of ['keydown','keyup','pointerdown','pointerup','touchstart','wheel','click'])
     d.addEventListener(event,e=>e.stopPropagation());
   d.addEventListener('close',()=>{
+    request?.abort();
     revision++;
     d.remove();
     if (dialog===d) dialog=null;

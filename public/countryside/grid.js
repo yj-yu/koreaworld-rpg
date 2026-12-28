@@ -19,6 +19,7 @@ function cellKey(i, j) {
  */
 export function createGrid({ cell, pick, cornersFirst = false, ready }) {
   const known = new Map();
+  let resumeI, resumeJ;
   return {
     known,
     near(x, z, r, env, budget = 6) {
@@ -42,17 +43,30 @@ export function createGrid({ cell, pick, cornersFirst = false, ready }) {
           }
         }
       }
+      // If a normal scan spent its budget on missing terrain, give the
+      // remaining cells a turn before retrying. Still emit cached sites
+      // from the skipped prefix. A jump outside the old area starts fresh.
+      const resume = resumeI >= left && resumeI <= right && resumeJ >= top && resumeJ <= bottom;
+      const startI = resumeI, startJ = resumeJ;
+      resumeI = resumeJ = undefined;
+      let pending = false;
       // Emit in the original order for equal-distance drawing and collisions.
       for (let i = left; i <= right; i++) {
         for (let j = top; j <= bottom; j++) {
           const k = cellKey(i, j);
           let s = known.get(k);
           if (s === undefined && budget > 0 &&
+              !(resume && (i < startI || i === startI && j < startJ)) &&
               !(focus && i >= cx && i <= cx + 1 && j >= cz && j <= cz + 1)) {
             if (ready && !ready(i, j)) continue;
             budget--;
             s = pick(i, j, env);
             if (s !== undefined) known.set(k, s);
+            else pending = true;
+            if (!budget && (pending || resume) && (i < right || j < bottom)) {
+              resumeI = j < bottom ? i : i + 1;
+              resumeJ = j < bottom ? j + 1 : top;
+            }
           }
           if (s && Math.hypot(s.x - x, s.z - z) < r + (s.r || 0)) out.push(s);
         }

@@ -89,14 +89,14 @@ function present(root, dialog, rows, options) {
   render();
 }
 
-export function openTreeDirectory(options) {
+export function openTreeDirectory(options, cd) {
   const view = openDirectory('tree-directory', '보호수 탐방', '등록 자료 불러오는 중');
   if (!view) return;
   const { dialog, controller, status } = view;
   const toolbar = element('div', dialog, null, 'md-bar');
   const province = select(toolbar, treeProvinces.map(([key, name]) => [key, window.__i18n?.on ? name : key]));
   province.setAttribute('aria-label', tr('모든 지역'));
-  province.value = nearestProvince(options.cities, options.position);
+  province.value = nearestProvince(options.cities, options.position, cd?.core?.cityAt);
   element('small', toolbar, tr('산림청 보호수 자료 (2025년 말)'));
   element('small', dialog, tr('수령은 추정치이며 게임 속 나무의 위치와 모습은 다를 수 있습니다.'));
   element('small', dialog, tr('게임 속 위치입니다. 실제 출입 가능 여부는 확인되지 않았습니다.'));

@@ -14,9 +14,15 @@ export function optionsFor(pos, time, state) {
   const departures = nearby(pos).filter(({ id }) => !piers[id].island);
   if (here) departures.unshift({ id: here, metres: 0 });
   const choices = new Map();
+  // Every leg is reversible and runs again tomorrow. Once a search
+  // reaches a port, departing there cannot reveal any other islands.
+  // Keep the first (local or closest) departure for each connected group.
+  const covered = new Set();
   for (const { id, metres } of departures) {
-    if (choices.size >= islands.length) break;
+    if (covered.has(id)) continue;
+    covered.add(id);
     for (const trip of itineraries(id, time)) {
+      covered.add(trip.to);
       if (!piers[trip.to].island || choices.has(trip.to) || trip.to === here) continue;
       choices.set(trip.to, {
         origin: id, metres, local: id === here, end: trip.end, legs: trip.legs.length,

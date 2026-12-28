@@ -24,32 +24,126 @@ const compare = (a, b) => a.total - b.total || a.start - b.start || a.from - b.f
 
 // Rank access to the stops, never an inferred travel time. Retain only the
 // best eight. Do not expand all nationwide pairs or the reverse graph.
-export function pairs(data, graph, origin, destination) {
+function checkGraph(data, graph) {
   const { places, pages } = data;
   if (graph.v !== 1 || !Array.isArray(graph.links) || graph.links.length !== places.length ||
-      JSON.stringify(graph.pages) !== JSON.stringify(pages)) throw Error('Stale coach links');
+      !Array.isArray(graph.pages) || graph.pages.length !== pages.length) throw Error('Stale coach links');
+  // Compare the directory as stored, without allocating two JSON strings per search.
+  for (let i = 0; i < pages.length; i++) {
+    const page = graph.pages[i], expected = pages[i];
+    if (!Array.isArray(page) || page.length !== 2 || expected.length !== 2 ||
+        page[0] !== expected[0] || page[1] !== expected[1]) throw Error('Stale coach links');
+  }
+}
+
+export function pairs(data, graph, origin, destination) {
+  checkGraph(data, graph);
+  const { places } = data;
   return rankPairs(places, origin, destination, (from, visit) => {
     if (places[from][3]) visitLinks(graph.links[from], from, places.length, visit);
   });
 }
 
+// A terminal ID includes the side of the road. Do not join by label, or
+// infer a reverse trip. Decode each shared interchange at most once and
+// keep only onward calls in range of the destination.
+export function transfers(data, graph, origin, destination) {
+  checkGraph(data, graph);
+  const { places } = data;
+  const a = copyStop(origin), b = copyStop(destination);
+  const result = [], starts = [], ends = [], onward = [];
+  const chord = (p, q) => Math.hypot(p[1] - q[1], p[2] - q[2]);
+  function distance(p, pin) {
+    const dx = p[1] - pin[3], dz = p[2] - pin[4];
+    if (Math.abs(dx) > RADIUS || Math.abs(dz) > RADIUS) return Infinity;
+    return Math.hypot(dx, dz);
+  }
+  // Bound endpoint distance work by the terminal count, independent of how
+  // many incoming services share the same stop. No index outlives a search.
+  for (let id = 0; id < places.length; id++) {
+    const p = places[id], end = distance(p, b);
+    if (end <= RADIUS) ends[id] = end;
+    if (!p[3]) continue;
+    const start = distance(p, a);
+    if (start <= RADIUS) starts.push({ from: id, start });
+  }
+  if (!starts.length || !ends.length) return result;
+  // A later departure cannot beat the eighth walk once its first walk alone
+  // is longer. Keep ties because the span and terminal IDs may break them.
+  starts.sort((x, y) => x.start - y.start);
+  const direct = new Uint16Array(places.length), connections = [];
+  const rank = (x, y) => x.total - y.total || x.span - y.span || compare(x, y) || x.via - y.via;
+  for (const { from, start } of starts) {
+    if (result.length === LIMIT && start > result[LIMIT - 1].total) break;
+    // The origin ID plus one marks only this departure's direct links.
+    // Reuse the scratch space even when two origins share an interchange.
+    connections.length = 0;
+    visitLinks(graph.links[from], from, places.length, id => {
+      direct[id] = from + 1;
+      if (places[id][3]) connections.push(id);
+    });
+    for (const via of connections) {
+      let targets = onward[via];
+      if (!targets) {
+        targets = onward[via] = [];
+        visitLinks(graph.links[via], via, places.length, to => {
+          if (ends[to] !== undefined) targets.push(to);
+        });
+      }
+      if (!targets.length) continue;
+      for (const to of targets) {
+        if (to === from || direct[to] === from + 1) continue;
+        const end = ends[to], total = start + end;
+        if (result.length === LIMIT && total > result[LIMIT - 1].total) continue;
+        const span = chord(places[from], places[via]) + chord(places[via], places[to]);
+        const route = { from, via, to, start, end, total, span };
+        let i = result.length;
+        while (i && rank(route, result[i - 1]) < 0) i--;
+        if (i === LIMIT) continue;
+        for (let j = Math.min(result.length, LIMIT - 1); j > i; j--) result[j] = result[j - 1];
+        result[i] = route;
+      }
+    }
+  }
+  return result;
+}
+
 export function rankPairs(places, origin, destination, destinations) {
+  // Coach graph coordinates represent terminals. Actual kerbs can differ
+  // from them, so only apply slot constraints to exact station coordinates.
+  return rankStationPairs(places, origin, destination, destinations, 2);
+}
+
+export function rankStationPairs(places, origin, destination, destinations, slots) {
   const a = copyStop(origin), b = copyStop(destination);
   const result = [];
   places.forEach(([, x, z], from) => {
-    const start = Math.hypot(x - a[3], z - a[4]);
+    const dx = x - a[3], dz = z - a[4];
+    if (Math.abs(dx) > RADIUS || Math.abs(dz) > RADIUS) return;
+    const start = Math.hypot(dx, dz);
     if (start > RADIUS) return;
     destinations(from, to => {
       const [, tx, tz] = places[to];
       const end = Math.hypot(tx - b[3], tz - b[4]);
       if (end > RADIUS) return;
       const total = start + end;
-      if (result.length === LIMIT && total > result[LIMIT - 1].total) return;
+      if (result.length === LIMIT && total > result[LIMIT - 1].total &&
+          (slots !== 1 || (start && end))) return;
       const candidate = { from, to, start, end, total };
       const i = result.findIndex(other => compare(candidate, other) < 0);
       if (i < 0) result.push(candidate);
       else result.splice(i, 0, candidate);
-      if (result.length > LIMIT) result.pop();
+      if (result.length > LIMIT) {
+        // A single free slot requires reusing either endpoint. Drop the
+        // most distant two-pin option first. All remaining timetables stay
+        // in distance order, including when none fit or the trip is full.
+        let drop = LIMIT;
+        if (slots === 1) {
+          while (drop >= 0 && (!result[drop].start || !result[drop].end)) drop--;
+        }
+        if (drop < 0 || drop === LIMIT) result.pop();
+        else result.splice(drop, 1);
+      }
     });
   });
   return result;

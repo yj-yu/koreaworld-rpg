@@ -7,9 +7,12 @@ export function keyForArea(areaId) {
   if (areaId.startsWith('osm-')) return stop =>
     typeof stop.id === 'string' && /^n\d+$/.test(stop.id) ? stop.id : null;
   if (!areaId.startsWith('kr-')) return () => null;
-  const prefix = areaId.endsWith('-goseong')
-    ? 'goseong-' + areaId.slice(3, -8) + '-'
-    : areaId.slice(areaId.lastIndexOf('-') + 1) + '-';
+  const split = areaId.lastIndexOf('-');
+  const slug = areaId.slice(split + 1);
+  // Keep existing Jeolla Gwangju bookmarks stable. Only its new namesake
+  // in Gyeonggi needs a province-qualified platform namespace.
+  const scoped = slug === 'goseong' || areaId === 'kr-gyeonggi-south-gwangju';
+  const prefix = scoped ? slug + '-' + areaId.slice(3, split) + '-' : slug + '-';
   return ({ id }) => {
     if (typeof id !== 'string' || !id.startsWith(prefix)) return null;
     const code = id.slice(prefix.length);

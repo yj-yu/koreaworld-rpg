@@ -7,6 +7,7 @@ import { lookupNature, selectNature } from '../public/app-ext/nature-search.js';
 
 const folder = new URL('../public/data/nature-search/', import.meta.url);
 const page = id => readFileSync(new URL(id + '.json', folder), 'utf8');
+const shore = new Map();
 const places = new Map(), regions = new Set(), types = new Set();
 const sizes = [], gzip = [];
 for (const file of readdirSync(folder)) {
@@ -21,7 +22,11 @@ for (const file of readdirSync(folder)) {
     for (const [name, en, index, kind, lat, lon, id] of JSON.parse(data)) {
       const label = districts[index];
       assert.ok(label && !label.startsWith('서울특별시'));
-      assert.match(id, /^[nwr]\d+$/);
+      if (id.startsWith('shore:')) {
+        assert.match(id, /^shore:[a-z0-9-]+$/);
+        assert.equal(kind, 'beach');
+        shore.set(id.slice(6), { name, label, lat, lon });
+      } else assert.match(id, /^[nwr]\d+$/);
       assert.ok(lat > 3302000 && lat < 3900000 && lon > 12410000 && lon < 13197000);
       assert.ok(Object.hasOwn(kinds, kind));
       const signature = [name, en, label, kind, lat, lon].join('|');
@@ -52,6 +57,27 @@ function search(q) {
   const plan = queryPlan(q, romanizeKo);
   return selectNature(JSON.parse(page(plan.page)), plan, opts).map(hit => hit.row);
 }
+
+// Only mapped sand anchors on a baked shore can supplement OSM. Check
+// every district-qualified name, including similarly named beaches.
+const source = JSON.parse(readFileSync('data/beaches/beaches.json')).beaches;
+const scenery = JSON.parse(readFileSync('public/data/country/beaches.json')).beaches;
+assert.ok(shore.size > 0);
+for (const [id, { name, label, lat, lon }] of shore) {
+  const original = source.find(b => b.id === id);
+  assert.ok(original && scenery.some(b => b.id === id && b.name === original.name));
+  assert.equal(name, original.name + '해변');
+  assert.deepEqual([lat, lon], original.at.map(v => Math.round(v * 1e5)));
+  const district = label.split(' ').at(-1);
+  for (const term of [name, romanizeKo(name)]) {
+    assert.ok(search(district + ' ' + term).some(row =>
+      row[0] === name && row[1] === label + ', 해변' && row[3] === lon / 1e5 && row[4] === lat / 1e5), id);
+  }
+}
+assert.ok(search('고흥군 해변').some(([name]) => name === '발포해변'));
+assert.ok(search('완도군 동고리').some(([name]) => name === '동고리해변'));
+assert.ok(!shore.has('myeongpa'), 'do not guess the district for an offshore anchor');
+assert.ok(!shore.has('haeundae'), 'a separately drawn beach has no mainland shore geometry');
 
 for (const q of ['대청봉', 'Daecheongbong', '대청봉'.normalize('NFD'), 'Dae-cheong-bong']) {
   const row = search(q)[0];

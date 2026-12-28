@@ -73,6 +73,10 @@ GitHub Actions에서 게임 화면을 여는 검사는 최저화질과 그림자
 
 **작업이 끝난 일반 PR만 머지합니다.** Draft는 `verify`가 통과해도 머지하지 않습니다. 현재 PR 커밋에서 Quality Gate CI의 `verify`가 통과하고 병합 열차나 `npm run ci:fresh`가 최신 `main`과도 유효하다고 한 뒤에만 머지합니다. 새 커밋을 올리면 그 결과를 다시 확인합니다. UI/UX 변경에는 [AGENTS.md 6.1절](../../AGENTS.md#61-uiux-변경-필수-지침)의 승인도 필요합니다.
 
+Adding `ready to merge` keeps the current full run. Only a `claude/` branch without `full check` needs promotion from quick. Adding `full check` still requests the checks normally left to the train. On runners with four or more available cores, feature shards can use a third worker for read-only tests already allowed to run in parallel nightly. Frame samples finish first.
+
+`ready to merge`를 붙여도 기존 전체 검사를 유지합니다. `full check`가 없는 `claude/` 브랜치만 간이 검사에서 전체 검사로 전환합니다. `full check`를 붙이면 통합 검사에 맡긴 항목까지 실행합니다. 가용 코어가 4개 이상인 기능 검사 러너에서는 프레임 측정을 마친 뒤 야간 병렬 실행이 허용된 읽기 전용 테스트에 세 번째 워커를 쓸 수 있습니다.
+
 ## Minimum CI coverage
 
 **Use the smallest check that reliably catches the regression.** Ordinary PRs target five minutes. Keep pass criteria intact and never skip a failing check to meet that target.

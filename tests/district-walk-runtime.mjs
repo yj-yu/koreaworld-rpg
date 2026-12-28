@@ -103,4 +103,34 @@ await assert.rejects(loadWalks([damaged], cities, toWorld), /catalogue/);
 const badFetch = async () => ({ ok: false, status: 503 });
 const withPack = rows.find(r => r.slice(2).some(n => n % 3 !== 2));
 await assert.rejects(resolveWalk(walkId(withPack[0]), cities, toWorld, { fetchData: badFetch }), /503/);
+
+// A late response may outlive a tab switch even if fetch ignores abort.
+// Do not decode obsolete province data or raise a version warning for it.
+{
+  const region = rows.filter(([id]) => id.split(' ')[0] === withPack[0].split(' ')[0]);
+  const obsolete = new AbortController();
+  let fetched = 0, decoded = 0;
+  const fetchData = async () => {
+    fetched++;
+    return { ok: true, json() { decoded++; return null; } };
+  };
+  const options = { signal: obsolete.signal, fetchData };
+  const late = loadWalks(region, cities, toWorld, options);
+  obsolete.abort();
+  assert.deepEqual(await late, []);
+  assert.ok(fetched > 0);
+  assert.equal(decoded, 0);
+  const before = fetched;
+  assert.deepEqual(await loadWalks(region, cities, toWorld, options), []);
+  assert.equal(fetched, before);
+
+  const parsing = new AbortController();
+  const cancelDuringDecode = async () => ({
+    ok: true,
+    async json() { parsing.abort(); return null; },
+  });
+  assert.deepEqual(await loadWalks(region, cities, toWorld, {
+    signal: parsing.signal, fetchData: cancelDuringDecode,
+  }), []);
+}
 console.log('[PASS] hidden walk unlock, pause, import, single completion and cancellation');

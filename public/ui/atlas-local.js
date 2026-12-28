@@ -3,7 +3,7 @@ import {sheets} from './atlas-sheets.js';
 const span=32000;
 const index=m=>Math.floor(m/span);
 const id=(x,z)=>x+'_'+z;
-const kinds=new Set(['forest','museum','heritage','tourism','info','camp','fishing','market','library','park','village']);
+const kinds=new Set(['forest','museum','heritage','tourism','info','camp','fishing','market','school','library','park','village']);
 
 export function visibleSheets({x0,z0,x1,z1}) {
   const keys=[];

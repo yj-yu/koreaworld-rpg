@@ -79,18 +79,59 @@ export function checkRoutes({ places }, id, rows) {
   return rows;
 }
 
-export async function loadBoard(data, id, context) {
+export function loadBoard(data, id, context) {
+  return board(data, id, context);
+}
+
+async function board(data, id, context, pages) {
   const [first, hash] = data.pages.findLast(([start]) => start <= id);
-  const page = await load(hash, context);
+  const request = pages?.get(hash) ?? load(hash, context);
+  pages?.set(hash, request);
+  const page = await request;
   if (!Array.isArray(page) || page.length > data.places.length) throw Error('Invalid coach payload');
   return checkRoutes(data, id, page[id - first]);
 }
 
+// Keep the shortest service to each distinct transfer kerb. A different
+// service at the same terminal can avoid a walk between the two buses.
+function callsAt(rows, target, incoming) {
+  const byKerb = new Map();
+  for (const row of rows) row[4].forEach(([id, x, z], at) => {
+    if (id !== target) return;
+    if (!incoming) [x, z] = [row[2], row[3]];
+    const key = x + ':' + z, old = byKerb.get(key);
+    if (!old || at < old.at || (at === old.at && row[5] < old.row[5])) {
+      byKerb.set(key, { row, at, x, z });
+    }
+  });
+  return byKerb.values();
+}
+
+export async function changeDetails(data, { from, via, to }, context) {
+  const pages = new Map();
+  const [a, b] = await Promise.all([from, via].map(id => board(data, id, context, pages)));
+  context.signal.throwIfAborted();
+  const onward = [...callsAt(b, to, false)];
+  let best;
+  for (const first of callsAt(a, via, true)) for (const second of onward) {
+    const gap = Math.hypot(first.x - second.x, first.z - second.z);
+    const hops = first.at + second.at + 2;
+    const estimates = first.row[5] + second.row[5];
+    if (!best || gap < best.gap || (gap === best.gap &&
+        (hops < best.hops || (hops === best.hops && estimates < best.estimates)))) {
+      best = { first, second, gap, hops, estimates };
+    }
+  }
+  if (!best) throw Error('Interchange no longer served');
+  return best;
+}
+
 // Select the shortest sequence of calls for each destination and type.
 // Keep the actual service so the rider can inspect intermediate stops.
-export function choices(data, rows, lastKerb) {
+export function choices(data, rows, lastKerb, destination) {
   const byDestination = new Map();
   for (const row of rows) row[4].forEach(([id], at) => {
+    if (destination !== undefined && id !== destination) return;
     const key = id * 10 + row[0];
     const old = byDestination.get(key);
     // With one slot left, only a service from the exact last pin can

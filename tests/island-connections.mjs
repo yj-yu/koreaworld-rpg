@@ -9,6 +9,31 @@ import {
   validPlan, remaining, prepare, dayReturn, nearby, displayTime, counterLocation,
 } from '../public/journey/islands/connections.js';
 
+// Even after the last departure, the nearest road port is still the
+// starting point for each disconnected group. An island departure
+// takes priority within its own group and never suggests itself.
+for (const [id, p] of Object.entries(piers)) {
+  const entries = optionsFor(p, 1439, { deliveries: {}, visits: {} });
+  const local = itineraries(id, 1439);
+  for (const row of entries) {
+    if (row.id === id) {
+      assert.equal(row.route, undefined);
+      continue;
+    }
+    const trip = local.find(q => q.to === row.id);
+    assert.equal(row.route.local, Boolean(trip));
+    if (trip) {
+      assert.equal(row.route.origin, id);
+      assert.equal(row.route.end, trip.end);
+      assert.equal(row.route.legs, trip.legs.length);
+    } else {
+      const first = nearby(p).find(({ id }) => !piers[id].island &&
+        itineraries(id, 1439).some(q => q.to === row.id));
+      assert.equal(row.route.origin, first.id);
+    }
+  }
+}
+
 const direct = itineraries('wando', 370).find(q => q.to === 'cheong').legs[0];
 assert.ok(dayReturn(direct).last.start >= direct.end + 15);
 assert.equal(dayReturn({ ...direct, end: 1080 }), null);

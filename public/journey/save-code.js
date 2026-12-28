@@ -264,6 +264,17 @@ export function merge(local, inc, tours) {
   return validate(out).data;
 }
 
+// next is a detached result of decode or merge, owned by this import.
+// Only clone local fields still needed by the draft. Copying all stamps
+// and photos before clearing them can double the temporary storage cost.
+export function importDraft(saved, next) {
+  const retained = { ...saved };
+  for (const key of Object.keys(next)) {
+    if (Object.hasOwn(SCHEMA, key)) delete retained[key];
+  }
+  return applyInPlace(JSON.parse(JSON.stringify(retained)), next);
+}
+
 // 저장 객체를 그 자리에서 바꿈: 여러 기능이 안쪽 객체(saved.cities 등)를 붙잡고 있으므로 안쪽 객체는 비우고 다시 채움(참조 그대로)
 export function applyInPlace(saved, next) {
   for (const k of Object.keys(SCHEMA)) {

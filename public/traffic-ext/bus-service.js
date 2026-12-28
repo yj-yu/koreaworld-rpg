@@ -113,6 +113,19 @@ function callsByEdge(calls) {
   return stops;
 }
 
+// Municipal routes sometimes serve two separate platforms with the same
+// village name in succession. Keep calls around a turnaround, duplicate
+// survey points and missing fragments under the old name filter.
+export function distinctRegionalCalls(route, previous, stop) {
+  if (!previous || !stop || previous.name !== stop.name || typeof stop.name !== 'string' ||
+      stop.name === '공공시설' || !stop.name.trim() || previous.via || stop.via) return false;
+  if (!route || route.coach || COACH.has(route.kind) || typeof route.id !== 'string' ||
+      !route.id.includes(':') || route.id.startsWith('seoul:')) return false;
+  if (!Number.isInteger(previous.i) || previous.i < 0 || stop.i !== previous.i + 1 || (route.turn > 0 && (previous.i === route.turn || stop.i === route.turn))) return false;
+  const dx = stop.x - previous.x, dz = stop.z - previous.z;
+  return Number.isFinite(dx) && Number.isFinite(dz) && dx * dx + dz * dz >= 10000;
+}
+
 function visit(p, e, k) {
   let c = p?.stop.get(e);
   while (c && c.k < k) c = c.nextVisit;
@@ -603,10 +616,35 @@ export function createBusService({ origin, get }) {
       const q = runs.get(a); if (!q || a.spawnN !== q.n) return null;
       // 화면 여러 곳이 한 프레임에 스무 번쯤 묻는다: 버스가 그대로면 앞의 답을 다시 준다
       if (seen?.a === a && seen.n === q.n && seen.e === a.edge && seen.s === a.motion[0] && seen.d === q.d) return seen.out;
-      const p = passes[a.krt], k = p ? p.seq.indexOf(a.edge, max(0, a.kri ?? 0)) : -1, S = (p?.r || q.r)?.stops || [], out = [];
-      const add = (s, d) => { if (!s.via && d > 2 && out.at(-1)?.name !== s.name) out.push({ name: s.name, d: round(d) }); };
+      const p = passes[a.krt], k = p ? p.seq.indexOf(a.edge, max(0, a.kri ?? 0)) : -1, route = p?.r || q.r, S = route?.stops || [], out = [];
+      // Keep the raw call local. The display cache stores only names and
+      // distances, never a reference to a route or a decoded tile.
+      let previousCall;
+      const add = (s, d) => {
+        if (s.via || !(d > 2)) return;
+        // A suppressed duplicate still advances the source index. A later
+        // same-name stop can be far away, as on Chuncheon's 조양2리 loop.
+        const previous = previousCall;
+        previousCall = s;
+        if (previous?.name === s.name && !distinctRegionalCalls(route, previous, s)) return;
+        out.push({ name: s.name, d: round(d) });
+      };
       let from = null; // [노선 거리, 거기까지 남은 길]
-      if (k >= 0) { const here = p.arc[k] + a.motion[0], c = p.calls.at(-1); for (const c of p.calls) if (!c.via) add(S.find(s => s.i === c.i) || { name: c.e.sn }, c.a - here); from = [c.d, c.a - here, c.i]; }
+      if (k >= 0) {
+        const here = p.arc[k] + a.motion[0], last = p.calls.at(-1);
+        // joinTiles orders the stop fragments by source index. Walk that
+        // list once instead of searching it from the start at every call.
+        let cursor = 0;
+        for (const c of p.calls) {
+          const distance = c.a - here;
+          if (c.via || !(distance > 2)) continue;
+          if (cursor && S[cursor - 1].i >= c.i) cursor = 0;
+          while (cursor < S.length && S[cursor].i < c.i) cursor++;
+          const stop = S[cursor];
+          add(stop && stop.i === c.i ? stop : { name: c.e.sn }, distance);
+        }
+        from = [last.d, last.a - here, last.i];
+      }
       else if (q.to && q.way?.includes(a.edge)) { const w = q.way.slice(q.way.indexOf(a.edge), -1).reduce((m, e) => m + e.L, q.to.at) - a.motion[0]; add(S.find(s => s.i === q.to.i) || {}, w); from = [q.to.d, w, q.to.i]; }
       else from = [q.d, 0, S.findLast(s => s.d <= q.d + 1)?.i ?? -1];
       let previous = from[2];

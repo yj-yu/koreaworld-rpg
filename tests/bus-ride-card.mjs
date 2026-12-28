@@ -124,6 +124,45 @@ assert.equal(box.innerHTML,'');
 // 서울에서는 없음
 riding = { showNo: '472', ...r(e0, 10) }; assert.equal(cd.checkBus(0, 0), null);
 
+// Travel through provincial discovery circles and the gaps between them.
+// Snapshots and route labels may change while the actual boarding stays put.
+{
+  const city = cd.core.cities.find(c => c.id === '강원 강릉시');
+  const next = cd.core.cities.find(c => c.id === '강원 동해시');
+  const a = city.regions[0], b = next.regions[0];
+  const original = G.traffic;
+  const trip = {};
+  G.traffic = { get riding() { return riding; }, busTrip: trip };
+  riding = { ...r(e0, 10), showNo: '12', showName: '시청' };
+  assert.equal(cd.checkBus(a.x, a.z).stops.length, 3);
+  assert.equal(saved().busFare[city.id], 1);
+  const first = cd.busRide.ride;
+  riding = { ...riding };
+  assert.equal(cd.checkBus(b.x, b.z).city, city.id);
+  assert.equal(cd.busRide.ride, first);
+  assert.equal(cd.checkBus(-900000, -900000).city, city.id);
+  riding = { ...riding, showNo: '12-1' };
+  cd.checkBus(a.x, a.z);
+  assert.ok(box.innerHTML.includes('12-1'));
+  assert.equal(cd.busRide.ride.t, first.t);
+  assert.equal(saved().busFare[city.id], 1);
+  assert.equal(saved().busFare[next.id], undefined);
+  // Change buses between polls, without an intervening walking frame.
+  G.traffic.busTrip = {};
+  cd.checkBus(b.x, b.z);
+  assert.equal(saved().busFare[next.id], 1);
+  G.traffic.busTrip = {};
+  cd.checkBus(b.x, b.z);
+  assert.equal(saved().busFare[next.id], 2);
+  riding = { ...riding, coach: true };
+  assert.equal(cd.checkBus(b.x, b.z), null);
+  assert.equal(cd.busRide.ride, null);
+  assert.equal(saved().busFare[next.id], 2);
+  G.traffic = original;
+  riding = null;
+  cd.checkBus(b.x, b.z);
+}
+
 // Only an explicit choice can alight. Pass the first stop, then change
 // the route array and approach the requested kerb with closed doors.
 {

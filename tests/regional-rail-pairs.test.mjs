@@ -12,6 +12,83 @@ const { places, rows } = stations(JSON.parse(text));
 const key = ([, x, z]) => x + '_' + z + '.json';
 const boards = new Map(places.map(p => [key(p), read(key(p))]));
 
+test('transfer station pages respect distance, day masks, cancellation and selected offsets', async t => {
+  const controller = new AbortController();
+  const context = { signal: controller.signal, enN: s => s };
+  const near = Array.from({ length: 9 }, (_, i) => ['역' + i, i * 3750, 0]);
+  const stops = [trainStop(near[0]), trainStop(['도착', 100000, 0])];
+  const rows = near.map(([name, x]) => [name, x + 100000, 0]);
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    reads++;
+    assert.match(String(url), /to-30000_0\.json$/);
+    return Response.json([...rows, ['화요일', 100001, 0, 4], ['먼 역', 130001, 0]]);
+  });
+  const start = { stops, leg: 0, day: 1, data: { places: [...near, ['먼 역', 30001, 0]] } };
+  const page = await trainGuide('trainxfrompage', '1', start, context);
+  assert.match(page.head, /trainxfrom:8/);
+  assert.doesNotMatch(page.head, /먼 역/);
+  const targets = await trainGuide('trainxfrom', '8', page.access, context);
+  assert.deepEqual(targets.access.targets, rows);
+  const end = await trainGuide('trainxtopage', '1', targets.access, context);
+  assert.match(end.head, /trainxto:8/);
+  assert.match(end.head, /trainxfrompage:1/);
+  await assert.rejects(trainGuide('trainxtopage', '2', end.access, context), /Unknown/);
+  controller.abort();
+  await assert.rejects(trainGuide('trainxto', '8', end.access, context), { name: 'AbortError' });
+  assert.equal(reads, 1);
+});
+
+test('one-change trips fit between existing pins without replacing either endpoint', async t => {
+  const station = name => trainStop(places.find(p => p[0] === name));
+  const from = station('동대구역'), to = station('가남역');
+  const calls = [];
+  let fail = true;
+  t.mock.method(globalThis, 'fetch', async url => {
+    calls.push(String(url));
+    if (fail && String(url).includes('/rail-inbound/to-')) {
+      fail = false;
+      return new Response('', { status: 503 });
+    }
+    return new Response(readFileSync(url));
+  });
+  const context = { signal: new AbortController().signal, enN: s => s };
+  const run = (command, result, value = '0') => trainGuide(command, value, result.access, context);
+  const start = await run('trainleg', { access: { stops: [from, to] } });
+  const origins = await run('trainx', start);
+  assert.equal(calls.length, 1);
+  assert.match(origins.head, /동대구역, 0 m/);
+  const failed = await run('trainxfrom', origins);
+  assert.match(failed.head, /role=alert/);
+  const targets = await run('trainxfrom', failed);
+  assert.equal(calls[1], calls[2]);
+  assert.match(targets.head, /가남역, 0 m/);
+  const choices = await run('trainxto', targets);
+  assert.match(choices.head, /충주역.*05:37.*09:37.*10:52.*11:18/);
+  assert.equal(calls.length, 5);
+  const trip = await run('trainxadd', choices);
+  assert.deepEqual(trip.access.stops, [from, station('충주역'), to]);
+  await run('trainxtopage', choices);
+  await run('trainxfrompage', targets);
+  await assert.rejects(run('trainxadd', choices, '999'), /Unknown/);
+  assert.equal(calls.length, 5);
+  const a = ['공원', '', 'p', from[3] + 15, from[4]];
+  const b = ['시장', '', 'p', to[3], to[4] - 35];
+  const route = async stops => {
+    const leg = await run('trainleg', { access: { stops } });
+    const next = await run('trainxfrom', await run('trainx', leg));
+    return run('trainxto', next);
+  };
+  const other = await run('trainxadd', await route([a, b]));
+  assert.deepEqual(other.access.stops, [a, from, station('충주역'), to, b]);
+  const full = await route([a, b, station('대전역')]);
+  assert.doesNotMatch(full.head, /trainxadd:/);
+  await assert.rejects(run('trainxadd', full), /Too many/);
+  const repeated = await route([from, to, station('충주역')]);
+  assert.doesNotMatch(repeated.head, /trainxadd:0/);
+  await assert.rejects(run('trainxadd', repeated), /Repeated/);
+});
+
 test('weekday reachability equals downstream calls at every station', t => {
   assert.equal(directRail(boards), text);
   assert.ok(Buffer.byteLength(text) <= 32768);

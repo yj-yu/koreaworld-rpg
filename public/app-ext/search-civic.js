@@ -25,7 +25,7 @@ export async function civicSearch(q, pos, manifest, signal) {
 
   // A 10 km box touches at most four 16 km tiles. Cancelling this search
   // must not abort a shared read needed by other callers.
-  const tiles = await around(x, z, radius, groupOf(kinds));
+  const tiles = await around(x, z, radius, groupOf(kinds), signal);
   if (signal?.aborted) return [];
   const rows = [], distances = new Float64Array(limit);
   for (const kind of kinds) for (const tile of tiles) {

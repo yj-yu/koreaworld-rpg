@@ -1,6 +1,7 @@
 // Merge train: who may board, how a failing group is narrowed down, and that joined commits keep every PR.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import childProcess, { execFileSync } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -298,16 +299,28 @@ try {
   assert.deepEqual([within(p1.head.sha, t.tip), within(p3.head.sha, t.tip)], [true, false], 'a landed PR does not ride again');
   assert.match(git('log', '-1', '--format=%s', t.tip), /^Merge pull request #2 from o\/b2$/);
   // A PR that git cannot join in the partial clone (two merge bases) stays behind alone. Any other failure still stops the train.
-  const path = process.env.PATH, bin = mkdtempSync(join(tmpdir(), 'koop-git-'));
-  const failing = said => writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase "$*" in *merge-tree*${p1.head.sha}) echo "${said}" >&2; exit 128;; esac\nPATH='${path}' exec git "$@"\n`, { mode: 0o755 });
-  try {
-    process.env.PATH = bin + ':' + path;
-    failing('fatal: remote error: upload-pack: not our ref 88f729cc');
-    const rest = assemble(base, [p1, p2]);
-    assert.deepEqual([rest.aboard, rest.alone].map(l => l.map(p => p.number)), [[2], [1]]);
-    failing('fatal: unable to access GitHub');
-    assert.throws(() => assemble(base, [p1, p2]), /unable to access/);
-  } finally { process.env.PATH = path; rmSync(bin, { recursive: true, force: true }); }
+  // A shell script named git on PATH does not intercept git.exe on Windows.
+  // Fail only the specified merge-tree call. All other git commands run normally.
+  const execute = childProcess.execFileSync;
+  function withFailure(stderr) {
+    try {
+      childProcess.execFileSync = (command, args, options) => {
+        if (command === 'git' && args.includes('merge-tree') && args.at(-1) === p1.head.sha) {
+          throw Object.assign(new Error(stderr), { status: 128, stderr });
+        }
+        return execute(command, args, options);
+      };
+      syncBuiltinESMExports();
+      return assemble(base, [p1, p2]);
+    } finally {
+      childProcess.execFileSync = execute;
+      syncBuiltinESMExports();
+    }
+  }
+  const rest = withFailure('fatal: remote error: upload-pack: not our ref 88f729cc');
+  assert.deepEqual([rest.aboard, rest.alone].map(l => l.map(p => p.number)), [[2], [1]]);
+  assert.throws(() => withFailure('fatal: unable to access GitHub'), /unable to access/);
+  assert.equal(execFileSync, execute);
 
   // A younger PR waits for an older one that it would send back, but not when it is urgent, joins beside it, or the older one stands still.
   assert.deepEqual([clashes(base, p1, p3), clashes(base, p1, p2), clashes(base, p4, p1), clashes(base, p1, p3)], [true, false, false, true]);
@@ -477,6 +490,12 @@ assert.doesNotMatch(checks, /secrets\./);
 // A PR and a train must pass the same jobs, or a check could be lost on the way to main.
 const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
 assert.match(ci, /^run-name: \$\{\{ .+ && 'Quick' \|\| 'Full' \}\}, /m);
+// A label-only run must neither cancel the real run nor publish a skipped verify.
+const trigger = "github.event.action != 'labeled' || github.event.label.name == 'full check' || " +
+  "(github.event.label.name == 'ready to merge' && startsWith(github.head_ref, 'claude/') && !contains(github.event.pull_request.labels.*.name, 'full check'))";
+assert.ok(ci.includes("group: ci-${{ github.ref }}${{ !(" + trigger + ") && github.run_id || '' }}"));
+assert.ok(ci.includes('if: ${{ ' + trigger + ' }}'));
+assert.ok(ci.includes("name: ${{ needs.plan.result == 'skipped' && 'label only' ||"));
 const quickRule = /github\.event_name == 'pull_request' && startsWith\(github\.head_ref, 'claude\/'\)(?: && !contains\(github\.event\.pull_request\.labels\.\*\.name, '[\w ]+'\))+/g;
 assert.equal(new Set(ci.match(quickRule)).size, 1, 'the name and the plan of a run must agree');
 assert.equal(ci.match(quickRule).length, 2);

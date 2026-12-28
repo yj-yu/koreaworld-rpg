@@ -121,3 +121,37 @@ test('shared office coordinates keep one pin without dropping a different equall
     assert.deepEqual(await civicSearch(query, { x: 8000, z: 8000 }, manifest), expected);
   }
 });
+
+test('a diagonal tile is read only when the search circle reaches its corner', async () => {
+  const calls = [];
+  const data = {
+    '-1_-1': {}, '-1_0': {}, '0_-1': {},
+    '0_0': { police: [0, 0] }
+  };
+  fixture(data, key => { calls.push(key); return data[key]; });
+  assert.deepEqual(await civicSearch('경찰서', { x: -3001, z: -4000 }, manifest), []);
+  assert.deepEqual(calls, ['-1_-1', '-1_0', '0_-1']);
+  assert.deepEqual(await civicSearch('경찰서', { x: -3000, z: -4000 }, manifest),
+    [pin('경찰관서', 0, 0)]);
+  assert.equal(calls.at(-1), '0_0');
+});
+
+test('cancel during coverage lookup avoids tile reads but preserves the shared index', async () => {
+  const controller = new AbortController();
+  let release, indexes = 0, reads = 0;
+  const pending = new Promise(resolve => { release = resolve; });
+  setSource(async file => {
+    if (file === 'index.json') { indexes++; return pending; }
+    reads++;
+    return { police: [8000, 8000] };
+  });
+  const pos = { x: 8000, z: 8000 };
+  const result = civicSearch('경찰서', pos, manifest, controller.signal);
+  controller.abort();
+  release({ tiles: { '0_0': true } });
+  assert.deepEqual(await result, []);
+  assert.equal(reads, 0);
+  assert.deepEqual(await civicSearch('경찰서', pos, manifest), [pin('경찰관서', 8000, 8000)]);
+  assert.equal(reads, 1);
+  assert.equal(indexes, 1);
+});

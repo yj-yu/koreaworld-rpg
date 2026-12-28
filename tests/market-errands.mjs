@@ -127,6 +127,72 @@ T = Date.parse('2026-12-19T11:00:00+09:00'); tick(mx, mz); key(); assert.ok(cd.e
 G.map.phoneGoal = null; key();
 assert.equal(G.map.dest, null, 'cancelling an errand cannot revive finished phone directions');
 
+// Survey real stall layouts, one market morning per town. Querying the
+// job board never focuses another market or keeps unloaded geometry.
+{
+  const { createMarkets, wake } = await import('../public/fivedays/markets.js');
+  const fairs = createMarkets(JSON.parse(rd('public/data/country/fivedays.json')),
+    async () => JSON.parse(rd('public/data/country/fivedays-pitches.json')));
+  const counties = new Set(), provinces = new Set();
+  let served = 0, example;
+  const jobs = createErrands({}, {}, () => 0);
+  for (const m of fairs.list) {
+    fairs.near(m.x, m.z, 120);
+    await Promise.resolve();
+    const now = Date.UTC(2027, 5, m.days[0] + 10, 2);
+    wake(m, now, 'clear');
+    for (const [i, trader] of m.traders.entries()) {
+      if (m.states[i]?.phase !== 'open') continue;
+      const { x, z } = m.pitches[trader.no];
+      const active = fairs.tradingAt(x, z, OFFER_R);
+      assert.equal(active, m);
+      const o = jobs.offer(null, x, z, 'today', active, cd.core.cities);
+      if (!o) continue;
+      assert.equal(o.city, m.sido + ' ' + m.county.split(' ')[0]);
+      assert.ok(o.d >= D_MIN && o.d <= D_MAX);
+      assert.ok(cd.core.cities.find(c => c.id === o.city).spots.some(s => s.name === o.to && s.x === o.x && s.z === o.z));
+      counties.add(o.city);
+      provinces.add(m.sido);
+      served++;
+      example ||= { m, x, z, now };
+      break;
+    }
+    fairs.away();
+    assert.equal(fairs.tradingAt(m.x, m.z, 1000), null);
+  }
+  console.log('[info] provincial errands', { served, counties: counties.size, provinces: provinces.size });
+  assert.equal(provinces.size, 9);
+  assert.ok(served >= 90 && counties.size >= 80);
+
+  const { m, x, z, now } = example;
+  fairs.near(m.x, m.z, 120);
+  wake(m, now, 'clear');
+  G.scene = { userData: { fiveDays: { tradingAt: fairs.tradingAt } } };
+  G.st.pos = { x, z };
+  T = now;
+  tick(x, z);
+  assert.ok(box.innerHTML.includes(m.name));
+  wake(m, now + 10 * 3600000, 'clear');
+  key();
+  assert.equal(cd.errands.job, null, 'a closed stall withdraws its offer before acceptance');
+  wake(m, now, 'clear');
+  tick(x, z);
+  key();
+  const fairJob = cd.errands.job;
+  assert.equal(fairJob.from, m.name);
+  assert.equal(G.map.dest.label, fairJob.to);
+  const steps = Math.ceil(fairJob.d / 100);
+  for (let i = 1; i <= steps; i++) tick(x + (fairJob.x - x) * i / steps, z + (fairJob.z - z) * i / steps);
+  assert.equal(cd.errands.job, null);
+  assert.equal(cd.errands.saved.cities[fairJob.city], 1);
+  assert.equal(cd.errandCard().title, card.title, 'a county delivery does not replace a metro stamp');
+  assert.deepEqual(cd.errandCard(), card);
+  assert.equal(cd.errands.offer(null, x, z, fairJob.day, m, cd.core.cities), null);
+  assert.ok(cd.errands.offer(null, x, z, fairJob.day, { ...m, town: 'another township' }, cd.core.cities));
+  assert.ok(cd.errands.offer(null, x, z, 'next', m, cd.core.cities));
+  delete G.scene;
+}
+
 // 4. 연결
 const cdSrc = rd('public/journey/city-discovery.js'), qs = rd('public/quests/quests.js');
 assert.ok(cdSrc.includes('safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z);'));

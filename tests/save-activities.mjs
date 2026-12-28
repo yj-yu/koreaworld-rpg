@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { encode, decode, validate, merge, applyInPlace, MAX_ENTRIES, MAX_STR } from '../public/journey/save-code.js';
+import { encode, decode, validate, merge, applyInPlace, importDraft, MAX_ENTRIES, MAX_STR } from '../public/journey/save-code.js';
+import { CITY_DATA } from '../public/journey/city-data.js';
+import { RAIL_DATA } from '../public/journey/rail-data.js';
 import { createSkips } from '../public/journey/skip-core.js';
 import { createFishing } from '../public/journey/fish-core.js';
 import { createClams } from '../public/journey/clam-core.js';
@@ -21,6 +23,42 @@ for (const compress of [false, true]) {
 assert.deepEqual(merge(source, source), source, 'imports do not add the same progress twice');
 assert.deepEqual(merge({}, source), source);
 assert.deepEqual(merge(source, {}), source);
+
+// A traveller switches devices after visiting many districts. Preparing
+// the atomic storage write should not serialize superseded live maps.
+{
+  const stamps = ids => Object.fromEntries(ids.map((id, i) => [id, now + i]));
+  const local = {
+    ...journeyActivities(now),
+    cities: stamps(CITY_DATA.cities.map(c => c.id)),
+    spots: stamps(CITY_DATA.cities.flatMap(c => c.spots.map(([name]) => c.id + '/' + name))),
+    rail: stamps(RAIL_DATA.stations.map(([name]) => name)),
+    shelf: { local: { at: now } },
+    future: { local: [1, 2] },
+  };
+  const original = structuredClone(local);
+  const incoming = (await decode(await encode({
+    cities: { 부산: now - 1 }, spots: {}, rail: { 진영: now - 1 },
+  }))).data;
+  for (const snapshot of [incoming, merge(local, incoming)]) {
+    const expected = applyInPlace(structuredClone(original), structuredClone(snapshot));
+    let copies = 0;
+    for (const key of ['cities', 'spots', 'rail']) {
+      Object.defineProperty(local[key], 'toJSON', {
+        configurable: true,
+        value() { copies++; return this; },
+      });
+    }
+    const draft = importDraft(local, snapshot);
+    assert.equal(copies, 0);
+    assert.deepEqual(draft, expected);
+    draft.cities.부산 = 0;
+    draft.shelf.local.at = 0;
+    draft.future.local.push(3);
+    draft.skips.throws++;
+    assert.deepEqual(local, original, 'a failed commit must leave the current game untouched');
+  }
+}
 
 // Playing a round after a restore needs the very same objects captured by
 // the cores at construction. The next export must include the new results.

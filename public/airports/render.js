@@ -1,5 +1,5 @@
 import {batch} from './geometry.js';
-import {cityPoster} from './lounge.js';
+import {signAtlas} from './lounge.js';
 import {gateDisplays} from './displays.js';
 import {boarding,jetX,hallHalf,elbow,sill} from './boarding.js';
 import {terminalInterior} from './terminal.js';
@@ -70,45 +70,7 @@ export function buildAirport(T,scene,collider,field,time) {
     const col=new T.Color(c);
     colours.push(col.r,col.g,col.b);
   }
-  // A single atlas for reciprocal identifiers and the bilingual gate boards.
-  const canvas=document.createElement('canvas');
-  // Up to four cells per runway (two numbers and two suffixes),
-  // plus eighteen per terminal, including signs facing arriving passengers. A big terminal
-  // needs only its name here: the signs inside are drawn by hub-build.js.
-  canvas.width=1024;
-  canvas.height=128*(2*field.strips.length+field.terminals.reduce((n,t)=>n+(t.big?2:t.plan?10:9),0));
-  const ctx=canvas.getContext('2d');
-  const atlas=new T.CanvasTexture(canvas);
-  atlas.colorSpace=T.SRGBColorSpace;
-  atlas.anisotropy=4;
-  const lp=[],luv=[],li=[];
-  let n=0;
-  function label(text,points,board=false) {
-    const row=n++,x=(row%2)*512,y=Math.floor(row/2)*128;
-    if(board) {ctx.fillStyle='#123553';ctx.fillRect(x,y,512,128);}
-    ctx.fillStyle='#f8f7ed';ctx.font=board?'bold 51px sans-serif':'bold 118px monospace';
-    ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.fillText(text,x+256,y+65,500);
-    const width=board?508:Math.ceil(ctx.measureText(text).width)+6;
-    mapCell(points,row,width);
-  }
-  function mapCell(points,row,width) {
-    const x=(row%2)*512,y=Math.floor(row/2)*128;
-    const u=(x+256-width/2)/1024,v=(y+2)/canvas.height,du=width/1024,dv=124/canvas.height;
-    const i=lp.length/3;
-    for(const p of points)lp.push(...p);
-    luv.push(u,1-v-dv,u+du,1-v-dv,u+du,1-v,u,1-v);
-    li.push(i,i+1,i+2,i,i+2,i+3);
-  }
-
-  let poster;
-  function lightbox(points){
-    if(poster===undefined){
-      poster=n++;
-      cityPoster(ctx,(poster%2)*512,Math.floor(poster/2)*128,field);
-    }
-    mapCell(points,poster,508);
-  }
+  const {label,lightbox,finishSigns}=signAtlas(field);
   /** The road entrance of a big terminal: a glazed porch with the name over three doors. */
   function hubPorch(t,plan) {
     const f=plan.door, turn=Math.atan2(f.to(1,0)[1]-f.to(0,0)[1],f.to(1,0)[0]-f.to(0,0)[0]);
@@ -343,11 +305,7 @@ export function buildAirport(T,scene,collider,field,time) {
   }
   for(const [t,parts] of shells)shells.set(t,parts.filter(b=>b.count).map(b=>b.finish()));
   paving.finish().renderOrder=1; paint.finish().renderOrder=2; shine.finish(); panes.finish(); light.finish();
-  const labels=new T.BufferGeometry();
-  labels.setAttribute('position',new T.Float32BufferAttribute(lp,3));
-  labels.setAttribute('uv',new T.Float32BufferAttribute(luv,2));
-  labels.setIndex(li);
-  root.add(new T.Mesh(labels,new T.MeshBasicMaterial({map:atlas,alphaTest:.32,side:T.DoubleSide})));
+  root.add(finishSigns(T));
   const bulbs=new T.BufferGeometry();
   bulbs.setAttribute('position',new T.Float32BufferAttribute(lights,3));
   bulbs.setAttribute('color',new T.Float32BufferAttribute(colours,3));

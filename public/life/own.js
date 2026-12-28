@@ -52,6 +52,9 @@ function here(type = own?.home?.type, reg) {
   reg ||= h && O ? ECO.detectRegion({ lat: O.lat - h.z / O.kz, lon: O.lon + h.x / O.kx }).id : 'seoul';
   return { seoul: reg === 'seoul' || reg === 'gangnam', extra: ECO.seasonalUtility(month(), reg, (HOME[type] || HOME.studio).hh).extraWon, life: id !== 'me' };
 }
+/** 상금 레이스의 기록부(racing/prize-rules.js book)를 두는 자리. 살림을 따로 두지 않는 몸은 이번에 연 동안만 */
+let guest = null;
+export const cup = { day: () => own?.day ?? Math.floor(performance.now() / 1000 / R.DAY_S), get: () => own ? own.n.cup : guest, put: b => { if (own) own.n.cup = b; else guest = b; save(); } };
 const spend = (what, w) => { if (w > 0) import('../lib/spend-log.js').then(m => m.logSpend('💳', what, w)).catch(() => {}); };
 
 const WHY = { poor: '지갑의 돈이 모자라요', due: '밀린 생활비를 먼저 내야 해요', work: '할부는 일을 10번 마친 뒤에 받을 수 있어요', has: '이미 가진 차예요' };
@@ -196,4 +199,4 @@ export function box(el) {
   R.STEPS.forEach((s, i) => { const li = mk('li', i < own.step ? 'ok' : i === own.step ? 'on' : ''); li.append(mk('span', '', i + 1), mk('p', '', i <= own.step ? L(s[1]) : L(s[0]))); li.lastChild.style.margin = 0; list.append(li); });
   el.replaceChildren(now, list);
 }
-globalThis.__koopOwn = { tick, count, charge, rents, box, homes, market, car, get state() { return own; } };
+globalThis.__koopOwn = { tick, count, charge, rents, box, homes, market, cup, car, get state() { return own; } };

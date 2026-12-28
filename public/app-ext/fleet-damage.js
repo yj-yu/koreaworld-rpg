@@ -77,7 +77,7 @@ function createCarDamage({ scene, st, onToast, onWreck, model, spec }) {
     const c = car(); if (!c || c.wrecked) return;
     if (imp > 0) globalThis.__koopSfx?.hit?.(imp); // 충돌 소리(public/sfx, 효과음을 켰을 때만 있음)
     if (percent == null ? imp < 3.5 : percent <= 0) return;
-    c.hp = max(0, (c.hp ?? 100) - (percent ?? (imp - 3) * 2.4));
+    c.hp = max(c.floor || 0, (c.hp ?? 100) - (percent ?? (imp - 3) * 2.4)); // floor: 상금 레이스 차는 터지기 전에 서서 완주하지 못한 것이 된다 (racing/racing.js)
     if (c.hp < 35 && !warned) { warned = 1; say('fire'); }
   }
 

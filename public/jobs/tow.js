@@ -26,6 +26,12 @@ const NAMES = {
 };
 const ORDINARY = new Set(['sedan', 'hatch', 'sedan_l', 'suv', 'suv_mid', 'kcar_box', 'ev']);
 const ease = k => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k), mix = (a, b, k) => a + (b - a) * k;
+export function towStation(game, x, z) {
+  const local = game?.fuelStations?.nearest?.(x, z, 250, 3500);
+  const osm = game?.fuelStationsOsm?.nearest?.(x, z, 250, 3500);
+  return [local, osm].filter(q => q && q.d > 250 && q.d < 3500).sort((a, b) => a.d - b.d)[0];
+}
+
 /** 차의 어느 끝을 걸까: 1 앞, -1 뒤. hook 고리의 자리. 견인차와 차가 비스듬한 만큼(rad)도 돌려준다 */
 export function gripOf(hook, truckYaw, w) {
   const end = n => [w.x + sin(w.yaw) * n * w.len / 2, w.z + cos(w.yaw) * n * w.len / 2], d = n => hypot(end(n)[0] - hook[0], end(n)[1] - hook[1]), nose = d(1) <= d(-1) ? 1 : -1;
@@ -152,8 +158,8 @@ export function create(c, D) {
   }
   // 맡길 정비소: 가까운 주유소. 자료에 없는 동네(서울)에서는 조금 떨어진 길가를 정비소 앞으로 친다
   function garage(x, z) {
-    const near = [G()?.fuelStations, G()?.fuelStationsOsm].map(f => f?.nearest?.(x, z)).filter(q => q && q.d > 250).sort((a, b) => a.d - b.d)[0], road = (a, b, r) => G()?.streamer?.nearestRoad?.(a, b, r);
-    if (near && near.d < 3500) return road(near.x, near.z, 120) || near;
+    const near = towStation(G(), x, z), road = (a, b, r) => G()?.streamer?.nearestRoad?.(a, b, r);
+    if (near) return road(near.x, near.z, 120) || near;
     let best = null; for (let i = 0; i < 24; i++) { const a = i * 2.4 + abs(x % 7), r = 1100 - i * 25, q = road(x + sin(a) * r, z + cos(a) * r, 90), k = q ? (q.w || 8) * (hypot(q.x - x, q.z - z) > 450 ? 1 : .3) : 0; if (k > (best?.k || 0)) best = { k, x: q.x, z: q.z }; }
     return best;
   }

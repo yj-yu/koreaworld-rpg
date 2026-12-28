@@ -99,4 +99,42 @@ for (const fast of [false,true]) {
   assert.equal(planTransfer(disconnected,a,b,fast,other).seconds,190);
   assert.equal(planTransfer(disconnected,{...a},b,fast,other),null);
 }
+// The first line visits C before B. Equal-cost paths still prefer B,
+// the earlier interchange in station order, in both search modes.
+const tie = {stations:[['A',1,1],['B',2,2],['C',3,3],['D',4,4]],
+  lines:[['a','a',[2,0,1],[0,100,200]],['b','b',[2,3,1],[0,100,200]]],access:90,transfer:30};
+const tied = createRailCore(tie,(a,b)=>[a,b],{});
+for (const fast of [false,true]) {
+  const [a,b,,d] = tied.stations;
+  assert.equal(planTransfer(tied,a,d,fast,tie).legs[0].to,b);
+}
+
+// Reverse discovery order across bit 31 and a new word. Equal-cost
+// transfers must still pick the lower station ID for saved directions.
+const boundary = {
+  stations: Array.from({length:65},(_,i)=>['S'+i,i,i]),
+  lines: [
+    ['late','late',[0,32],[0,60]], ['early','early',[0,31],[0,60]],
+    ['via32','via32',[32,64],[0,90]], ['via31','via31',[31,64],[0,90]],
+    ['beyond','beyond',[64,63],[0,20]],
+  ],
+  access:30, transfer:10,
+};
+const edge = createRailCore(boundary,(a,b)=>[a,b],{});
+const first = edge.stations[0], last = edge.stations[64];
+for (const fast of [false,true]) {
+  const tree = routesFrom(edge,first,fast,boundary);
+  assert.equal(tree(last).legs[0].to.i,31);
+  assert.equal(tree(edge.stations[63]).seconds,220);
+  assert.equal(tree(edge.stations[1]),null);
+  const lines = last.lines;
+  Object.defineProperty(last,'lines',{configurable:true,get() {
+    assert.fail('a settled destination must not expand outbound lines');
+  }});
+  const trip = planTransfer(edge,first,last,fast,boundary);
+  Object.defineProperty(last,'lines',{configurable:true,value:lines});
+  assert.deepEqual(trip.legs.map(l=>l.line.id),['early','via31']);
+  assert.equal(trip.seconds,190);
+  assert.equal(planTransfer(edge,first,{...last},fast,boundary),null);
+}
 console.log('[PASS]',{eligible,distribution,added,cross,regional,faster});

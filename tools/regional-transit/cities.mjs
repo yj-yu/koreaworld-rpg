@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { PASS } from '../../scripts/lib/bus-place.mjs';
 import { clean } from '../../scripts/bus/lib.mjs';
 import { cities, complements } from './cities-list.mjs';
+import { jejuShortTurns } from './jeju-short-turns.mjs';
+import { attachCoachHubs } from './coach-hubs.mjs';
 import { attachCityHubs } from './city-hubs.mjs';
 export { cities };
 
@@ -52,8 +54,8 @@ function existingService(region, slug) {
 // Jeju encodes even fully documented departures as counts when a service
 // runs at most twice. Keep the original weekday-list indices stable, then
 // add rural and night services, weekend-only trips, documented stop orders
-// and all previously missing lines and platforms. The remaining short turns
-// have inferred stop order and would grow the largest mobile download.
+// and all previously missing lines and platforms. Encode matching short
+// turns separately, after platform and parent indices are stable.
 function jejuService(routes) {
   const base = routes.filter(r => typeof r.wd[2] !== 'number');
   const numbers = new Set(base.map(r => r.no));
@@ -74,16 +76,30 @@ export function makeCity(region, slug, name, input = read(new URL(region + '/' +
   const osm = input.sources.some(s => /ODbL/.test(s.license));
   const source = 'data.go.kr / ' + slug + (osm ? ', OpenStreetMap contributors (ODbL 1.0)' : '');
   const stops = [], used = new Map(), routes = [];
-  const scope = slug === 'goseong' ? slug + '-' + region : slug;
+  const scope = slug === 'goseong' || id === 'kr-gyeonggi-south-gwangju' ? slug + '-' + region : slug;
   const existing = existingService(region, slug);
   const excluded = {};
   function skip(reason) { excluded[reason] = (excluded[reason] || 0) + 1; }
   const selected = slug === 'jeju' ? jejuService(input.routes) : input.routes;
-  if (selected.length < input.routes.length) excluded.estimatedVariants = input.routes.length - selected.length;
   for (const r of selected) {
     if (existing?.numbers.has(numberKey(r.no))) {
       skip('existingNumber');
       continue;
+    }
+    // Published first/last times and ordered platforms are available only
+    // for part of these feeds. Keep estimated run counts marked as such.
+    if (existing && ['busan', 'namyangju', 'gwangju'].includes(slug)) {
+      if (r.est?.some(field => field !== 'runs')) {
+        skip('incompleteService');
+        continue;
+      }
+      // Namyangju 6-6 has zero service on every listed day. Keep
+      // weekend-only and weekday-only routes if any day runs.
+      const days = [r.wd, r.sat, r.sun].filter(Boolean);
+      if (days.length && days.every(day => day[2] === 0)) {
+        skip('noDepartures');
+        continue;
+      }
     }
     if (region === 'gyeonggi-north' && slug === 'incheon') {
       if (r.est?.length) {
@@ -154,7 +170,15 @@ export function makeCity(region, slug, name, input = read(new URL(region + '/' +
     });
   }
   const pack = { id, name, source, sources: input.sources, stops, routes, hubs: [] };
+  if (slug === 'jeju' && selected.length < input.routes.length) {
+    const primary = new Set(selected);
+    const omitted = input.routes.filter(route => !primary.has(route));
+    pack.shortTurns = jejuShortTurns(routes, omitted, used, schedule);
+    const remaining = omitted.length - pack.shortTurns.length;
+    if (remaining) excluded.estimatedVariants = remaining;
+  }
   attachCityHubs(pack);
+  attachCoachHubs(pack);
   if (!routes.length) throw Error('No passenger routes in ' + id);
   if (existing || routes.length !== input.routes.length) {
     pack.coverage = { sourceRoutes: input.routes.length, excluded };
@@ -167,7 +191,8 @@ export function makeCity(region, slug, name, input = read(new URL(region + '/' +
 export function describe(pack) {
   const lat = pack.stops.map(s => s.lat), lon = pack.stops.map(s => s.lon);
   return { id: pack.id, name: pack.name, bbox: [Math.min(...lon), Math.min(...lat), Math.max(...lon), Math.max(...lat)],
-    stops: pack.stops.length, routes: pack.routes.length };
+    stops: pack.stops.length, routes: pack.routes.length,
+    ...(pack.shortTurns?.length ? { shortTurns: pack.shortTurns.length } : {}) };
 }
 
 function main(check) {
@@ -183,7 +208,7 @@ function main(check) {
     if (check) {
       const actual = read(path);
       for (const stop of actual.stops) delete stop.shelter;
-      const { links, ...area } = manifest.regions.find(a => a.id === pack.id) || {};
+      const { links, transfers, ...area } = manifest.regions.find(a => a.id === pack.id) || {};
       if (encode(actual) !== encode(pack) || encode(area) !== encode(describe(pack))) throw Error('Stale ' + pack.id);
     } else {
       writeFileSync(path, encode(pack));

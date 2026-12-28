@@ -19,6 +19,8 @@ export function startTrip(ctx, line, chain = [], goal = null) {
   const state = begin(line, entry);
   if (state.day !== null || reached(goal, line.row, state) ||
       goal && part === goal.first && state.at < goal.firstOffset) return null;
+  // Finish indexing before the first movement sample.
+  line.prepareMatch?.();
   let release = () => {};
   let saved = state.at, off = () => {}, stopped = false, lastTurn = -Infinity, absent = 0;
   const current = () => !stopped && ctx.active() === actor && ctx.current?.() !== false;

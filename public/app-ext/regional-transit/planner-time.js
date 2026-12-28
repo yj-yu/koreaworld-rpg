@@ -30,7 +30,13 @@ function departures(route) {
   if (!Array.isArray(route.departures) || !route.departures.every(validMinute)) {
     throw new RangeError('Invalid regional service departures');
   }
-  return Uint16Array.from(new Set(route.departures)).sort();
+  // Published schedules are usually strictly increasing. Only pay for
+  // sorting and de-duplication if the source actually needs repair.
+  const times = route.departures;
+  for (let i = 1; i < times.length; i++) {
+    if (times[i] <= times[i - 1]) return Uint16Array.from(new Set(times)).sort();
+  }
+  return Uint16Array.from(times);
 }
 
 function offsets(route, stops) {

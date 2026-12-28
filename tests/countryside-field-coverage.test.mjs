@@ -115,3 +115,58 @@ test('nearby field coverage across the national village tiles', async () => {
   assert.ok(first > .9 * settled, 'the first survey should find nearby features');
   console.log({ sampled, provinces: provinces.size, first, settled });
 });
+
+test('a pending edge cannot monopolize the ordinary scan after corner checks', () => {
+  for (const cornersFirst of [true, false]) {
+    let loaded = false;
+    const calls = [];
+    const grid = createGrid({ cell: 100, cornersFirst, pick(i, j) {
+      const k = i + ',' + j;
+      calls.push(k);
+      if (!loaded && (i < 0 || i <= 1 && j >= 0 && j <= 1)) return undefined;
+      return { k, x: 100 * i + 50, z: 100 * j + 50 };
+    } });
+    const look = () => {
+      calls.length = 0;
+      const keys = grid.near(0, 0, 290).map(s => s.k);
+      assert.ok(calls.length <= 6);
+      assert.equal(new Set(calls).size, calls.length);
+      assert.deepEqual(keys, keys.toSorted((a, b) => {
+        const [i, j] = a.split(',').map(Number);
+        const [m, n] = b.split(',').map(Number);
+        return i - m || j - n;
+      }));
+      return keys;
+    };
+    for (let n = 0; n < 18; n++) look();
+    assert.ok(look().includes('2,0'));
+    loaded = true;
+    for (let n = 0; n < 18; n++) look();
+    assert.equal(look().length, 24);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test('two waiting villages leave a turn for a third, even when an earlier tile arrives', async () => {
+  const villages = [0, 1, 2].map(key => ({ key, x: key === 2 ? 20400 : 19600, z: 20000, r: 20, houses: 1 }));
+  const visited = [];
+  let loaded = false;
+  const env = await testEnv({
+    H: x => loaded || x >= 20000 ? 20 : NaN,
+    cover: () => 0,
+    county: () => null,
+    villages: { near: () => villages, town: v => { visited.push(v.key); } },
+  });
+  const plan = createPlan();
+  const look = () => plan.near(20000, 20000, 500, env);
+  look();
+  assert.deepEqual(visited, []);
+  villages.unshift({ ...villages[0], key: 3 });
+  look();
+  assert.deepEqual(visited, [2]);
+  loaded = true;
+  look();
+  look();
+  look();
+  assert.deepEqual(visited, [2, 3, 0, 1]);
+});

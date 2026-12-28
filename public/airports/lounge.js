@@ -168,3 +168,58 @@ export function cityPoster(ctx,x,y,field) {
   ctx.font='bold 21px sans-serif';ctx.fillStyle=sky;ctx.fillText(en.toUpperCase(),21,98,146);
   ctx.restore();
 }
+
+// Collect the signs first. Both terminals at Gimhae use the same directions,
+// and a runway without an L/R suffix needs just one cell at each end.
+export function signAtlas(field) {
+  const cells=new Map(), faces=[];
+  function label(text,points,board=false) {
+    const key=board?'board:'+text:text;
+    if(!cells.has(key))cells.set(key,{text,board});
+    faces.push({cell:cells.get(key),points});
+  }
+  function lightbox(points) {
+    if(!cells.has(null))cells.set(null,{poster:true});
+    faces.push({cell:cells.get(null),points});
+  }
+  function finishSigns(T) {
+    const canvas=document.createElement('canvas');
+    canvas.width=1024;
+    canvas.height=128*Math.max(1,Math.ceil(cells.size/2));
+    const ctx=canvas.getContext('2d');
+    let i=0;
+    for(const cell of cells.values()) {
+      const x=(i%2)*512,y=Math.floor(i/2)*128;
+      i++;
+      let width=508;
+      if(cell.poster)cityPoster(ctx,x,y,field);
+      else {
+        if(cell.board){ctx.fillStyle='#123553';ctx.fillRect(x,y,512,128);}
+        ctx.fillStyle='#f8f7ed';ctx.font=cell.board?'bold 51px sans-serif':'bold 118px monospace';
+        ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText(cell.text,x+256,y+65,500);
+        if(!cell.board)width=Math.ceil(ctx.measureText(cell.text).width)+6;
+      }
+      cell.u=(x+256-width/2)/canvas.width;
+      cell.v=(y+2)/canvas.height;
+      cell.du=width/canvas.width;
+    }
+    // Preserve the order of the physical sign faces independently of sharing.
+    const positions=[],uv=[],indices=[],dv=124/canvas.height;
+    for(const {cell:{u,v,du},points} of faces) {
+      const first=positions.length/3;
+      for(const p of points)positions.push(...p);
+      uv.push(u,1-v-dv,u+du,1-v-dv,u+du,1-v,u,1-v);
+      indices.push(first,first+1,first+2,first,first+2,first+3);
+    }
+    const labels=new T.BufferGeometry();
+    labels.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+    labels.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    labels.setIndex(indices);
+    const map=new T.CanvasTexture(canvas);
+    map.colorSpace=T.SRGBColorSpace;
+    map.anisotropy=4;
+    return new T.Mesh(labels,new T.MeshBasicMaterial({map,alphaTest:.32,side:T.DoubleSide}));
+  }
+  return {label,lightbox,finishSigns};
+}

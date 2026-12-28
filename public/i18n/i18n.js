@@ -425,6 +425,8 @@
     const t0 = sq(t), e0 = exact.get(t0);
     if (OWN.has(t0)) return cap(roman(t0)); // 지도의 도시 이름 '화성'이 'Mars'이던 것
     if (e0 != null && !HAN.test(e0)) return STN.test(t0) ? e0.replace(/ Stn\.$/, ' Station') : e0;
+    const branch = t0.includes('분교') && /^([가-힣0-9]+(?:초등학교|중학교|고등학교))\s*([가-힣]+?)분교장?$/.exec(t0);
+    if (branch) return placeEn(branch[1], dflt) + ', ' + cap(roman(branch[2])) + ' Branch';
     if (/,.*역$/.test(t0)) { const c = exact.get(t0.slice(0, -1)); if (c && !HAN.test(c)) return c + ' Station'; } // 쉼표가 든 역 이름 (학동,증심사입구역)
     const pm = /^([^\p{L}\p{N}]+)([가-힣].*)$/u.exec(t0), pe0 = pm && exact.get(pm[2]); // 지도 이름표 '★ 이름': 그림 글자를 떼고 사전부터
     if (pe0 != null && pe0 !== false && !HAN.test(pe0)) return pm[1] + pe0;

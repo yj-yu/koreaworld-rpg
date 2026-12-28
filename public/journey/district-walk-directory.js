@@ -1,12 +1,11 @@
 import { button, element, select, tr, openDirectory } from './directory-controls.js';
 import { nearestProvince, provinces, englishSite, types } from './heritage-directory-core.js';
-import { resolveDistrict } from './district-tour-core.js';
+import { districtQuery, resolveDistrict } from './district-tour-core.js';
 import { walkRows } from './district-walk-data.js';
-import { walkLoader, walkState, nextWalkStop } from './district-walk-core.js';
+import { walkLoader, walkState, nextWalkStop, nearbyWalkProvince } from './district-walk-core.js';
 
 const page = 3;
 const km = metres => (metres / 1000).toFixed(1) + ' km';
-const normalize = text => text.normalize('NFC').toLowerCase().replace(/[\s'-]/g, '');
 const labels = {
   locked: '첫 코스 완주 필요', ready: '산책 시작', active: '산책 중', paused: '산책 이어가기', done: '산책 완료',
 };
@@ -29,7 +28,7 @@ export function openWalks(options, cd, selected = '') {
   const filters = element('div', dialog, null, 'md-filters');
   const area = select(filters, provinces.map(([p, name]) => [p, english ? name : p]));
   area.setAttribute('aria-label', tr('시도 선택'));
-  area.value = selected || nearestProvince(cities, position);
+  area.value = selected || nearbyWalkProvince(position) || nearestProvince(cities, position, cd.core?.cityAt);
   const stateFilter = select(filters, [['', tr('모든 산책')], ['open', tr('시작 또는 이어가기')],
     ['locked', tr(labels.locked)], ['done', tr(labels.done)]]);
   const kind = select(filters, [['', tr('모든 경유지')], ['tree', tr('보호수')],
@@ -46,6 +45,18 @@ export function openWalks(options, cd, selected = '') {
   const list = element('div', dialog);
   let routes = [], hits = [], offset = 0;
 
+  // When both courses can unlock a walk, keep the city default unless
+  // only the district circuit has saved progress matching its current stops.
+  function firstCourse(key) {
+    const city = tour.byId(key);
+    const id = 'district:' + key;
+    if (!city) return resolveDistrict(id, cities, toXZ);
+    const visited = tour.progress(id);
+    if (!visited.length || tour.progress(key).length) return city;
+    const district = resolveDistrict(id, cities, toXZ);
+    return district?.stops.some(s => visited.includes(s.name)) ? district : city;
+  }
+
   function start(route, locked) {
     if (tour.saved.active) {
       status.textContent = tr('진행 중인 투어를 먼저 마치거나 중단하세요.');
@@ -53,8 +64,7 @@ export function openWalks(options, cd, selected = '') {
     }
     const current = state(route.district);
     if (current === 'done' || (current === 'locked') !== locked) { filter(); return; }
-    const target = locked ? tour.byId(route.district) ||
-      resolveDistrict('district:' + route.district, cities, toXZ) : route;
+    const target = locked ? firstCourse(route.district) : route;
     if (!target) return;
     dialog.close();
     beginCircuit(target);
@@ -104,14 +114,13 @@ export function openWalks(options, cd, selected = '') {
 
   function filter() {
     if (!routes.length) return;
-    const term = normalize(query.value);
-    const matches = value => normalize(value).includes(term) || (/[a-z]/.test(term) && normalize(en(value)).includes(term));
+    const matches = districtQuery(query.value, en);
     hits = routes.filter(route => {
       const s = state(route.district);
       if (stateFilter.value === 'open' ? !['ready', 'paused'].includes(s)
         : stateFilter.value && s !== stateFilter.value) return false;
       if (kind.value === 'short' ? route.len > 3000 : kind.value && !route.stops.some(t => t.kind === kind.value)) return false;
-      return !term || matches(route.district) || route.stops.some(t => matches(t.name));
+      return matches(route.district, route.city, route.stops);
     });
     offset = 0;
     render();

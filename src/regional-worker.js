@@ -11,8 +11,17 @@ async function read(url) {
   if (url.endsWith('.json')) return response.json();
   return new Response(response.body.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
 }
-function drawPack(g,buffer,buildings,labels) {
-  const {dv,u8} = regionPack(buffer,buildings);
+async function readLayer(url,index) {
+  const data=await read(url);
+  if(!url) return null;
+  if(index===3) {
+    if(!Array.isArray(data)) throw Error('Invalid stop layer');
+    return data;
+  }
+  if(index===0) return groundPixels(new Uint8Array(data));
+  return regionPack(data,index===1);
+}
+function drawPack(g,{dv,u8},buildings,labels) {
   const u = i => dv.getUint16(i,true), signed = i => dv.getInt16(i,true)*.1;
   const paths = Array.from({length:5},()=>new Path2D());
   const signCells=new Set();
@@ -86,23 +95,35 @@ function drawPack(g,buffer,buildings,labels) {
 }
 function stopLabels(key,stops,labels) {
   const [x,z]=key.split('_').map(Number);
-  for(const [a,b,,,name] of stops || []) if(name && name.length<=14)
-    labels.push([name,'bus',a/10-x*16000,b/10-z*16000]);
+  for(const row of stops || []) {
+    if(!Array.isArray(row)) continue;
+    const [a,b,,,name]=row;
+    if(typeof name==='string' && name && name.length<=14 && Number.isFinite(a) && Number.isFinite(b))
+      labels.push([name,'bus',a/10-x*16000,b/10-z*16000]);
+  }
 }
 self.onmessage = async ({data:{key,urls,stopsOnly}}) => {
   try {
     if(stopsOnly) {
       const labels=[];
-      stopLabels(key,await read(urls[3]),labels);
+      stopLabels(key,await readLayer(urls[3],3),labels);
       self.postMessage({key,labels});
       return;
     }
-    const results = await Promise.allSettled(urls.map(read));
+    // Decode each layer inside its own promise so one short response cannot
+    // erase roads or stops that succeeded. Allocate a raster only if needed.
+    const results = await Promise.allSettled(urls.map(readLayer));
     const [land,buildings,roads,stops] = results.map(r=>r.value);
-    const canvas=new OffscreenCanvas(1600,1600), g=canvas.getContext('2d'), labels=[];
+    const partial=results.some(r=>r.status==='rejected'), labels=[];
+    if(!land && !buildings && !roads) {
+      stopLabels(key,stops,labels);
+      self.postMessage({key,labels,partial});
+      return;
+    }
+    const canvas=new OffscreenCanvas(1600,1600), g=canvas.getContext('2d');
     if (land) {
       const mask=new OffscreenCanvas(400,400);
-      mask.getContext('2d').putImageData(new ImageData(groundPixels(new Uint8Array(land)),400,400),0,0);
+      mask.getContext('2d').putImageData(new ImageData(land,400,400),0,0);
       g.drawImage(mask,0,0,1600,1600);
     }
     g.scale(.1,.1);
@@ -110,7 +131,7 @@ self.onmessage = async ({data:{key,urls,stopsOnly}}) => {
     if (roads) drawPack(g,roads,false,labels);
     stopLabels(key,stops,labels);
     const image=canvas.transferToImageBitmap();
-    self.postMessage({key,image,labels,partial:results.some(r=>r.status==='rejected')},[image]);
+    self.postMessage({key,image,labels,partial},[image]);
   } catch {
     self.postMessage({key,partial:true,labels:[]});
   }

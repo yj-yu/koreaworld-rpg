@@ -24,9 +24,9 @@ export function signPlates({ atlas, line, legendMesh }) {
       for (const [a, b] of [[0, 0], ...out]) put(x + nz * a + nx * f, y + b, z - nx * a + nz * f, col, back ? STREET : REFLEX);
       for (let i = 0; i < k; i++) { const p = o + 1 + i, q = o + 1 + (i + 1) % k; if (back) I.push(o, p, q); else I.push(o, q, p); }
     },
-    text(at, y, f, s, half, h, col) {
+    text(at, y, f, s, half, h, col, e = REFLEX) {
       line(atlas, uv, P, U, I, s, at.x + at.nx * f, at.z + at.nz * f, at.nx, at.nz, half, y, h);
-      while (E.length < P.length / 3) { C.push(...col); E.push(REFLEX); }
+      while (E.length < P.length / 3) { C.push(...col); E.push(e); }
     },
     // 둥근 강관: 땅속 .3 m부터 y1까지, 위는 뚜껑. foot: 밑동 받침
     post(x, z, y0, y1, r, foot) {
@@ -42,6 +42,14 @@ export function signPlates({ atlas, line, legendMesh }) {
       const { x, z, nx, nz } = at, p = (u, v, f) => [x + nz * u + nx * f, v, z - nx * u + nz * f], h = y + .035;
       for (const q of [[p(w, y, f1), p(-w, y, f1), p(-w, h, f1), p(w, h, f1)], [p(-w, h, f0), p(w, h, f0), p(w, h, f1), p(-w, h, f1)], [p(-w, y, f1), p(w, y, f1), p(w, y, f0), p(-w, y, f0)], [p(-w, y, f1), p(-w, y, f0), p(-w, h, f0), p(-w, h, f1)], [p(w, y, f0), p(w, y, f1), p(w, h, f1), p(w, h, f0)]]) {
         const o = P.length / 3; for (const v of q) put(...v, POST, STREET); I.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      }
+    },
+    // 다른 곳에서 만든 꼭짓점과 색, 면을 앞뒤 두 겹으로 담는다: 간판 재질은 앞면만 그린다
+    solid(pos, col, idx) {
+      for (const back of [false, true]) {
+        const o = P.length / 3;
+        for (let i = 0; i < pos.length; i += 3) put(pos[i], pos[i + 1], pos[i + 2], [col[i], col[i + 1], col[i + 2]], STREET);
+        for (let i = 0; i < idx.length; i += 3) I.push(o + idx[i], o + idx[i + (back ? 2 : 1)], o + idx[i + (back ? 1 : 2)]);
       }
     },
     mesh(name) {

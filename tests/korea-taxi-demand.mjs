@@ -66,3 +66,71 @@ const fares = h => {
 const late = fares(0.5), eve = fares(22);
 assert.ok(late.departs >= eve.departs + 2 && late.boosted > 0, `more fares at 00:30 (${late.departs} against ${eve.departs})`);
 console.log(`[PASS] 4. taxi rank at Seomyeon, Wednesday, 10 min: ${late.departs} fares at 00:30, ${eve.departs} at 22:00`);
+
+// 5) The journey uses the signed entrance, which can be well away from the
+// platform. Include every non-Seoul entrance in the ordinary train windows.
+{
+  const { RAIL_DATA } = await import('../public/journey/rail-data.js');
+  const { eachRailPoint } = await import('../public/journey/rail-points.js');
+  const existing = TD.createTaxiDemand(toXZ, D.stations.slice(0, n));
+  const count = await D.loadRail();
+  assert.equal(await D.loadRail(), count);
+  let covered = 0, added = 0, newlyServed = 0;
+  eachRailPoint(RAIL_DATA, (name, lat, lon) => {
+    const [x, z] = toXZ(lat, lon);
+    if (['서울역', '용산', '수서', '청량리'].includes(name)) {
+      assert.deepEqual(D.at(x, z, 6), existing.at(x, z, 6));
+      return;
+    }
+    covered++;
+    const prior = existing.place.station(x, z).w;
+    if (prior < 1) added++;
+    if (!prior) newlyServed++;
+    for (const h of [5.75, 23.75, 0.25]) {
+      const demand = D.at(x, z, h);
+      assert.equal(demand.taxi, TD.STATION_TAXI, name);
+      assert.equal(demand.rank, TD.STATION_RANK, name);
+      assert.equal(demand.w, 1, name);
+    }
+    for (const h of [12, 22.5]) assert.deepEqual(D.at(x, z, h), existing.at(x, z, h), name);
+  });
+  assert.equal(count, n + added);
+  assert.ok(newlyServed > 150);
+  console.log('[PASS] rail exits', { covered, added, newlyServed });
+}
+
+// 6) A damaged response cannot partially replace the station list. A busy
+// rank and nearby walkers can poll while the single retry is in flight.
+{
+  const previousNow = Date.now, base = new URL('../public/traffic-ext/regional.js', import.meta.url);
+  let now = 1000, k = 0, m = 0;
+  try {
+    Date.now = () => now;
+    globalThis.fetch = async url => {
+      if (url.pathname.endsWith('/regional-metro.json')) {
+        m++;
+        return { ok: true, json: async () => ({ s: metro }) };
+      }
+      k++;
+      return { ok: true, json: async () => ({ s: k === 1 ? [ktx[0], null] : ktx }) };
+    };
+    const partial = TD.createTaxiDemand(toXZ);
+    assert.equal(await partial.load(base), metro.length);
+    assert.equal(partial.place.station(bx, bz, true).w, 0);
+    partial.at(bx, bz, 6);
+    await partial.loadRail();
+    assert.equal(partial.place.station(bx, bz, true).w, 0);
+    assert.equal(k, 1);
+    now += 60000;
+    partial.at(bx, bz, 12);
+    assert.equal(k, 1);
+    for (let i = 0; i < 30; i++) partial.at(bx, bz, 22.5);
+    await partial.load(base);
+    assert.deepEqual([k, m], [2, 1]);
+    assert.equal(partial.stations.length, D.stations.length);
+    assert.equal(partial.at(bx, bz, 22.5).taxi, TD.STATION_TAXI);
+  } finally {
+    Date.now = previousNow;
+    globalThis.fetch = realFetch;
+  }
+}

@@ -20,10 +20,37 @@ assert.equal(additions.filter(r => r.kind === 'rural').length, 37);
 assert.equal(additions.filter(r => r.kind === 'night').length, 27);
 assert.deepEqual(new Set(pack.routes.map(r => r.name)), new Set(feed.routes.map(r => r.no)));
 assert.deepEqual(new Set(pack.stops.map(s => s.id)), new Set(feed.stops.map(s => 'jeju-' + s[0])));
-const byId = new Map(pack.routes.map(r => [r.id, r]));
+const area = preparePack(pack, pack.id, (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950]);
+const byId = new Map(area.routes.map(r => [r.id, r]));
+assert.equal(area.routes.length, 634);
+assert.equal(byId.size, area.routes.length);
+assert.equal(pack.shortTurns.length, 147);
+const index = JSON.parse(read('public/data/regional-transit/index.json')).regions.find(r => r.id === pack.id);
+assert.equal(index.shortTurns, pack.shortTurns.length);
+assert.equal(index.routes + index.shortTurns, area.routes.length);
+const native = new Map(pack.stops.map((s, i) => [s.id, i]));
+const sequence = row => row.stops.map(i => native.get('jeju-' + feed.stops[i][0]));
+for (const [id, parent, start, length] of pack.shortTurns) {
+  const row = feed.routes.find(r => 'jeju-' + r.id === id);
+  const child = byId.get(id);
+  assert.deepEqual(row.est, ['stops']);
+  assert.equal(child.name, row.no);
+  assert.equal(child.kind, row.kind === 'city' ? 'bus' : row.kind);
+  assert.equal(child.orderEstimated, true);
+  assert.deepEqual(Array.from(child.stops), sequence(row));
+  for (const day of ['wd', 'sat', 'sun']) assert.deepEqual(child.service[day], row[day]);
+  assert(parent < pack.routes.length);
+  assert.equal(child.stops.length, length);
+  const full = area.routes[parent].stops;
+  assert.equal(child.stops.buffer, full.buffer);
+  assert.equal(child.stops.byteOffset, full.byteOffset + start * full.BYTES_PER_ELEMENT);
+}
 const excluded = feed.routes.filter(r => !byId.has('jeju-' + r.id));
 assert.equal(excluded.length, pack.coverage.excluded.estimatedVariants);
 for (const row of excluded) {
+  const calls = sequence(row);
+  assert(!pack.routes.some(r => r.name === row.no && r.stops.some((_, i) =>
+    calls.every((stop, j) => r.stops[i + j] === stop))), row.id);
   assert(row.est.includes('stops') && row.wd[2] > 0);
   assert(!['rural', 'village', 'night'].includes(row.kind));
 }
@@ -41,7 +68,7 @@ function times(day) {
     return h * 60 + m;
   });
 }
-for (const [day, field, expected] of [[1, 'wd', 144], [6, 'sat', 383], [0, 'sun', 380]]) {
+for (const [day, field, expected] of [[1, 'wd', 144 + 192], [6, 'sat', 383 + 188], [0, 'sun', 380 + 188]]) {
   const seen = new Set();
   let count = 0;
   for (const row of feed.routes) {
@@ -59,7 +86,6 @@ for (const [day, field, expected] of [[1, 'wd', 144], [6, 'sat', 383], [0, 'sun'
   assert.equal(count, expected);
 }
 
-const area = preparePack(pack, pack.id, (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950]);
 function board(day) {
   const planner = createPlanner(withCalendar(area, calendar('2026-12-27', day)));
   return (id, minute) => {
@@ -73,4 +99,9 @@ assert.equal(board(6)('1100-a', 360).depart, 550);
 assert.equal(weekday('701-2-a1', 390).depart, 395);
 assert.equal(weekday('3001-a2', 1430).depart, 1465);
 assert.equal(weekday('3001-a2', 0).depart, 25);
+assert.equal(weekday('102-a1', 1287).depart, 1287);
+assert.equal(weekday('102-a1', 1288).depart, 1326);
+assert.equal(weekday('102-a1', 1327).ended, true);
+assert.equal(board(6)('291-a1', 0).ended, true);
+assert.equal(board(0)('302-a3', 1303).depart, 1322);
 console.log('PASS Jeju regional timetables and overnight service');

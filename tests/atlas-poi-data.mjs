@@ -13,6 +13,7 @@ const folder = 'public/data/atlas-poi';
 const marketAudit = refresh(folder, 'public/data/regional-names.json', true);
 assert.ok(marketAudit.added > 0);
 assert.equal(marketAudit.removed, 0);
+assert.ok(marketAudit.schoolCount > 0);
 const site = ['향교', 'heritage', 100, 200];
 const distant = ['향교', 'heritage', 1500, 2100];
 const adjacent = ['향교 도서관', 'library', 102, 201];
@@ -33,7 +34,7 @@ const {issues, nearby, baseline, additions, shards} =
   readDirectory('public/data/regional-names.json', folder, 12 * 1024);
 assert.deepEqual(issues, []);
 assert.deepEqual(nearby, []);
-assert.deepEqual(new Set(additions.map(row => row[1])), new Set([...Object.keys(fields), 'heritage', 'market']));
+assert.deepEqual(new Set(additions.map(row => row[1])), new Set([...Object.keys(fields), 'heritage', 'market', 'school']));
 for (const [name, , x, z] of additions) {
   assert.ok(Number.isInteger(x) && Number.isInteger(z), name);
   assert.doesNotMatch(name, /[\u0000-\u001f\ufffd]/);
@@ -42,13 +43,14 @@ for (const [name, , x, z] of additions) {
 // A county office can be on the mainland while its township is on an island.
 // Check both the chosen sheet and the absence of mainland false positives.
 for(const [name,x,z] of [
+  ['넙도초등학교서리분교장',-43593,375188],['대정초등학교가파분교장',-62482,487882],
   ['대청도서관',-201396,-29537],['백령도서관',-199267,-44811],
   ['백령 관광 안내소',-199088,-42862],['삼산면 거문도 관광안내소',29199,392657]
 ]) {
   const matching=additions.filter(row=>row[0]===name && Math.hypot(x-row[2],z-row[3])<150);
   assert.equal(matching.length,1,name);
 }
-for(const [name,x,z] of [['각리공원',25159,126953],['성재공원',20590,125635]]) {
+for(const [name,x,z] of [['대마초등학교',-34982,251170],['각리공원',25159,126953],['성재공원',20590,125635]]) {
   assert.ok(!additions.some(([n,,a,b])=>n===name && a===x && b===z),name);
 }
 
@@ -70,6 +72,9 @@ const context = vm.createContext({
 });
 vm.runInContext(readFileSync('public/i18n/i18n.js', 'utf8'), context);
 await window.__i18n.enable();
+assert.equal(window.__i18n.place('대정초등학교가파분교장'), 'Daejeong Elementary School, Gapa Branch');
+assert.equal(window.__i18n.place('금일중학교 생일분교'), 'Geumil Middle School, Saengil Branch');
+assert.equal(window.__i18n.place('대정초등학교'), 'Daejeong Elementary School');
 const bad = [];
 for (const [name] of additions) {
   const en = window.__i18n.place(name);

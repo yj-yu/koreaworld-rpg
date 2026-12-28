@@ -52,14 +52,14 @@ function renderProvince(root, dialog, rows, options) {
   render();
 }
 
-export function openHeritageDirectory(options) {
+export function openHeritageDirectory(options, cd) {
   const view = openDirectory('heritage-directory', '지역 국가유산 찾기', '등록 자료 불러오는 중');
   if (!view) return;
   const { dialog, controller, status } = view;
   const toolbar = element('div', dialog, null, 'md-bar');
   const province = select(toolbar, provinces.map(([key, name]) => [key, window.__i18n?.on ? name : key]));
   province.setAttribute('aria-label', tr('모든 지역'));
-  province.value = nearestProvince(options.cities, options.position);
+  province.value = nearestProvince(options.cities, options.position, cd?.core?.cityAt);
   element('small', toolbar, tr('국가유산청 등록 자료') + ' / ' + tr('가까운 순'));
   element('small', dialog, tr('게임 속 위치입니다. 실제 출입 가능 여부는 확인되지 않았습니다.'));
   const content = element('div', dialog);

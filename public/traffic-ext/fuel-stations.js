@@ -151,7 +151,34 @@ export function createFuelStations({ THREE, scene, assetUrl, url = 'data/fuel-st
   api.dispose = () => { disposed = true; scene.remove(mesh); geo.dispose(); mat.dispose(); };
   // 가장 가까운 전기차 충전소(r m 안, 그려진 것만): { x, z, d, bays } (bays 2 = 2칸, 3 = 4칸 지붕형). interact/city-interact.js 충전
   /** 가장 가까운 주유소(그려지지 않은 먼 곳도) { x, z, d } | null */
-  api.nearest = (x, z) => { let b = null; if (data) for (let i = 0; i < data.n; i++) { if (data.s[i * D + 6]) continue; const d = hypot(data.s[i * D] - x, data.s[i * D + 1] - z); if (d < (b?.d ?? 1e9)) b = { x: data.s[i * D], z: data.s[i * D + 1], d }; } return b; };
+  // A breakdown beside a pump still needs a different forecourt. Apply
+  // both distance limits before choosing the closest non-EV station.
+  api.nearest = (x, z, inner = -1, outer = 1e9) => {
+    if (!data || !Number.isFinite(x) || !Number.isFinite(z)) return null;
+    let best = -1, distance = outer;
+    const consider = i => {
+      const off = i * D;
+      if (data.s[off + 6]) return;
+      const d = hypot(data.s[off] - x, data.s[off + 1] - z);
+      if (d > inner && (d < distance || (d === distance && best >= 0 && i < best))) {
+        best = i;
+        distance = d;
+      }
+    };
+    // Tow calls need at most 8 by 8 cells. Keep the original national
+    // search for open-ended requests, including remote islands.
+    if (outer <= 3500 && Math.abs(x) < 1e9 && Math.abs(z) < 1e9) {
+      for (let a = floor((x - outer) / 1000); a <= floor((x + outer) / 1000); a++) {
+        for (let b = floor((z - outer) / 1000); b <= floor((z + outer) / 1000); b++) {
+          const cell = grid.get(a + ',' + b);
+          if (cell) for (const i of cell) consider(i);
+        }
+      }
+    } else {
+      for (let i = 0; i < data.n; i++) consider(i);
+    }
+    return best < 0 ? null : { x: data.s[best * D], z: data.s[best * D + 1], d: distance };
+  };
   api.evNear = (x, z, r) => { let b = null; if (data) for (const [, i] of near) { if (!data.s[i * D + 6]) continue; const d = hypot(data.s[i * D] - x, data.s[i * D + 1] - z); if (d < (b ? b.d : r)) b = { x: data.s[i * D], z: data.s[i * D + 1], d, bays: data.s[i * D + 6] }; } return b; };
   if (globalThis.__game) globalThis.__game[key] = api;
   return api;

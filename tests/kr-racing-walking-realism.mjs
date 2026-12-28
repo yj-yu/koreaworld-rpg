@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { createWalking } from '../src/walking.js';
 import { createDrive } from '../public/app-ext/fleet-drive.js';
+import { readLine, project, at } from '../public/racing/line-math.js';
 import { setFleetSpecs } from '../src/fleet/specs.js';
 
 // 1. 전국 한국 스트리트 레이싱 코스 데이터 검증 (서울 6 + 전국 4: 부산, 제주, 강릉, 대구)
@@ -12,6 +13,7 @@ import { setFleetSpecs } from '../src/fleet/specs.js';
   const rc = JSON.parse(fs.readFileSync('public/data/racing-circuits.json', 'utf8'));
   const rm = JSON.parse(fs.readFileSync('public/data/racing-meta.json', 'utf8'));
   const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
+  const lines = JSON.parse(fs.readFileSync('public/data/racing-lines.json', 'utf8'));
   const O = manifest.origin;
   const toLL = (x, z) => [O.lat - z / O.kz, O.lon + x / O.kx];
 
@@ -30,21 +32,17 @@ import { setFleetSpecs } from '../src/fleet/specs.js';
     assert.ok(c, `circuit present: ${id}`);
     assert.ok(c.checkpoints.length >= 7, `${id} has >= 7 checkpoints`);
     assert.ok(c.lengthM >= 4000 && c.lengthM <= 8000, `${id} lengthM ${c.lengthM}`);
-    // 모든 체크포인트가 실제 해당 지역 위경도 범위 안에 있고 방향(yaw)이 다음 체크포인트와 일치
-    let total = 0;
-    for (let i = 0; i < c.checkpoints.length; i++) {
-      const wp = c.checkpoints[i], [la, lo] = toLL(wp.x, wp.z);
-      assert.ok(la >= la0 && la <= la1 && lo >= lo0 && lo <= lo1, `${id} cp[${i}] in region (${la.toFixed(4)}, ${lo.toFixed(4)})`);
-      if (i > 0) {
-        const prev = c.checkpoints[i - 1];
-        const dx = wp.x - prev.x, dz = wp.z - prev.z;
-        total += Math.hypot(dx, dz);
-        const wantYaw = Math.atan2(-dx, -dz);
-        const err = Math.abs(Math.atan2(Math.sin(prev.yaw - wantYaw), Math.cos(prev.yaw - wantYaw)));
-        assert.ok(err < 0.02, `${id} cp[${i - 1}] yaw matches heading (err=${err.toFixed(4)})`);
-      }
+    // 모든 체크포인트가 실제 해당 지역 위경도 범위 안에 있고, 방향(yaw)은 그 자리 도로(주행선)의 방향(모퉁이에서는 조금 비스듬하다), 길이는 도로를 따라 잰 길이
+    const T = readLine(lines[id]), o = {}; let i = 0;
+    const from = project(T, c.checkpoints[0].x, c.checkpoints[0].z).s;
+    for (const [k, wp] of c.checkpoints.entries()) {
+      const [la, lo] = toLL(wp.x, wp.z);
+      assert.ok(la >= la0 && la <= la1 && lo >= lo0 && lo <= lo1, `${id} cp[${k}] in region (${la.toFixed(4)}, ${lo.toFixed(4)})`);
+      const q = project(T, wp.x, wp.z, i, 260); i = q.i; at(T, q.s, o, i);
+      const err = Math.abs(Math.atan2(Math.sin(wp.yaw - Math.atan2(-o.tx, -o.tz)), Math.cos(wp.yaw - Math.atan2(-o.tx, -o.tz))));
+      assert.ok(err < 0.8, `${id} cp[${k}] yaw follows the road (err=${err.toFixed(3)})`);
+      if (k === c.checkpoints.length - 1) assert.ok(Math.abs(q.s - from - c.lengthM) < c.lengthM * .04, `${id} lengthM matches the road (${(q.s - from).toFixed(0)} vs ${c.lengthM})`);
     }
-    assert.ok(Math.abs(total - c.lengthM) < 5, `${id} lengthM matches sum (${total.toFixed(1)} vs ${c.lengthM})`);
   }
 }
 

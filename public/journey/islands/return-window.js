@@ -1,28 +1,17 @@
 // Travel times are the game's illustrative minutes only. The player's
 // fast travel clock and the physical harbour ships are independent.
 import { piers } from './piers.js';
-import { distance, edges, itineraries, leg, nearest, next } from './network.js';
+import { distance, edges, itineraries, leg, nearest, lastDeparture } from './network.js';
 import { prepare, remaining } from './connections.js';
 
 const DAY = 1440;
 const CHANGE = 15;
 const validMinute = n => Number.isInteger(n) && n >= 0 && n < DAY;
 
-// Work backwards from a deadline. Query next() for both endpoints of
-// today's service so there is only one definition of its operating hours.
+// Drop the crossing duration before looking up the last departure.
 export function before(line, deadline) {
   if (!line || !validMinute(deadline)) return null;
-  const latest = deadline - line.minutes;
-  if (latest < 0) return null;
-  if (line.land) return next(line, latest);
-  const first = next(line, 0);
-  if (first.start > latest) return null;
-  let slot = first;
-  while (true) {
-    const later = next(line, slot.start + 1);
-    if (later.start > latest || later.start <= slot.start) return slot;
-    slot = later;
-  }
+  return lastDeparture(line, deadline - line.minutes);
 }
 
 // A last boat in isolation can be useless if the onward sailing left
@@ -67,8 +56,9 @@ export function visitWindow(outbound, stay) {
   if (!outbound?.legs?.length || !Number.isInteger(stay) || stay < CHANGE ||
       !Number.isInteger(outbound.end) || outbound.end < 0) return null;
   const from = outbound.to, to = outbound.legs[0].from;
+  if (!Object.hasOwn(piers, to)) return null;
   const ready = outbound.end + stay;
-  const back = itineraries(from, ready).find(row => row.to === to);
+  const [back] = itineraries(from, ready, { target: to });
   if (!back) return null;
   const last = lastConnection(from, to);
   const spare = last ? last.start - ready : null;
@@ -94,10 +84,12 @@ export function mainlandOptions(origin, time, home) {
   if (!piers[origin]?.island || !validMinute(time)) return [];
   // Do not send a stranded traveller back out to sea after reaching the
   // first road-connected port. These are exits, not island-hopping trips.
-  return itineraries(origin, time)
-    .filter(q => !piers[q.to].island && q.legs.every(e => piers[e.from].island))
+  return itineraries(origin, time, { exitOnly: true })
+    .filter(q => !piers[q.to].island)
     .map(q => {
-      const deadline = lastConnection(origin, q.to, DAY - 1, true);
+      // A journey that already misses midnight cannot have a later
+      // same-day connection, since service is FIFO.
+      const deadline = q.end < DAY ? lastConnection(origin, q.to, DAY - 1, true) : null;
       const last = deadline && deadline.start >= time ? deadline : null;
       return { ...q, home: q.to === home, last };
     });

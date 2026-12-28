@@ -60,6 +60,8 @@ assert.throws(() => parse(build(first) + build(first)), /bad list/);
   const { regions } = JSON.parse(fs.readFileSync(path.join(pub, busRoot, 'index.json'), 'utf8'));
   assert.equal(place(busRoot + 'index.json'), 'base');
   assert.equal(place('phone/transit/boards/0.bin'), 'base');
+  for (const area of ['buseoksa', 'sosu', 'station', 'museom'])
+    assert.equal(place('data/yeongju-' + area + '.bin'), 'gyeongsang', 'keep terrain with its landmarks');
   const optional = new Set(PACKS.filter(([, selected]) => !selected).map(([key]) => key));
   for (const { id } of regions) {
     const key = place(busRoot + id + '.json');

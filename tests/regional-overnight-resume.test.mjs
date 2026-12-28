@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { createPlanner } from '../public/app-ext/regional-transit/planner.js';
+import { calendar, withCalendar } from '../public/phone/transit/calendar.js';
+import { preparePack } from '../public/phone/transit/catalog.js';
+import { createRegional } from '../public/phone/transit/controller.js';
+import { record } from '../public/phone/transit/journal.js';
+import { t } from '../public/phone/transit/labels.js';
+import { checkpoint, pendingTransfer, restoreTransfer } from '../public/phone/transit/resume.js';
+import { beginTransfer, departureContext } from '../public/phone/transit/transfer.js';
+
+const id = 'kr-chungcheong-cheongju';
+const load = name => JSON.parse(readFileSync(new URL('../public/data/regional-transit/' + name + '.json', import.meta.url)));
+const index = load('index'), raw = load(id);
+const project = (lat, lon) => [(lon - 126.978) * 88237.38064104556, (37.5665 - lat) * 110950];
+const base = preparePack(raw, id, project);
+const friday = withCalendar(base, calendar('2026-12-18'));
+const saturday = withCalendar(base, calendar('2026-12-19'));
+const stop = code => base.stops.find(s => s.id === 'cheongju-CJB' + code).index;
+const start = stop('283000111'), exit = stop('284000343'), dest = stop('274000285');
+
+// These times belong to the game estimates. The last 710 reaches Ochang
+// at 24:06. A 53 that started on Friday serves this same bay at 24:08.
+function saveAtExit() {
+  const journey = createPlanner(friday).plan(start, dest, 1349);
+  assert.deepEqual(journey.legs.map(l => [friday.routes[l.route].name, l.depart, l.arrive]),
+    [['710', 1350, 1446], ['53', 1448, 1456]]);
+  const first = journey.legs.shift();
+  assert.equal(first.to, exit);
+  const state = { pack: friday, origin: exit, originArea: id, dest, plannedAt: 1349, journey };
+  beginTransfer(state, first.arrive);
+  const time = Date.parse('2026-12-19T00:06:00+09:00');
+  return JSON.parse(JSON.stringify({
+    pendingRegional: checkpoint(state, time), regional: record(null, friday, first, time)
+  }));
+}
+
+test('overnight transfer uses the confirmed exit and the new service-day clock', () => {
+  const saved = pendingTransfer(saveAtExit(), index.regions);
+  const same = restoreTransfer(friday, saved, 1349);
+  assert.deepEqual([same.arrival, same.plannedAt, same.ready], [1446, 1349, 1448]);
+  const state = restoreTransfer(saturday, saved, 7);
+  assert.deepEqual([state.arrival, state.plannedAt, state.ready], [6, 0, 8]);
+  const planner = createPlanner(saturday);
+  function resume(now) {
+    const { from, minute, options } = departureContext(state, now);
+    return planner.plan(from, state.dest, minute, options);
+  }
+  for (const now of [0, 6, 7, 8]) {
+    const trip = resume(now);
+    assert.equal(trip.legs[0].depart, 8);
+    assert.equal(trip.arrive, 16);
+  }
+  assert.ok(resume(9).legs.filter(l => l.type === 'bus').every(l => l.depart >= 9));
+  assert.equal(saved.arrival, 1446, 'reopening does not subtract a second day');
+});
+
+test('walks and the transfer buffer rebase together at year and leap-day boundaries', () => {
+  const saved = saveAtExit().pendingRegional;
+  const platform = { ...base.stops[exit], index: base.stops.length, id: 'other', x: base.stops[exit].x + 80 };
+  for (const [before, after] of [['2026-12-31', '2027-01-01'], ['2028-02-29', '2028-03-01']]) {
+    const updated = { ...saturday, serviceDate: after, stops: [...base.stops, platform] };
+    const state = restoreTransfer(updated, { ...saved, board: { ...platform, area: id },
+      arrival: 1440, serviceDate: before, extended: true }, 0);
+    assert.deepEqual([state.footpath.depart, state.footpath.arrive, state.ready], [0, 2, 4]);
+    assert.equal(departureContext(state, 1).options.maxTransfers, 4);
+  }
+});
+
+test('an unrelated day, expired night or changed platform cannot revive a checkpoint', () => {
+  const saved = saveAtExit().pendingRegional;
+  for (const change of [
+    { serviceDate: '2026-12-17' }, { serviceDate: '2026-12-20' }, { serviceDate: '' },
+    { arrival: 1439 }, { arrival: 1620 }, { from: { ...saved.from, lon: 127 } }
+  ]) assert.equal(restoreTransfer(saturday, { ...saved, ...change }, 6), null);
+  for (const now of [-1, 180, 1440, NaN, undefined]) assert.equal(restoreTransfer(saturday, saved, now), null);
+  assert.equal(restoreTransfer({ ...saturday, serviceDate: '2027-03-02' },
+    { ...saved, serviceDate: '2027-02-29' }, 6), null);
+});
+
+test('an open phone and a restarted phone both replan after midnight', async () => {
+  const original = Date.now;
+  const sv = saveAtExit();
+  const { x, z } = base.stops[exit];
+  const buttons = new Map();
+  let day = '2026-12-18', minute = 1349, loads = 0;
+  const join = (...parts) => parts.join(' ');
+  const ui = {
+    sv, toXZ: project, P: { x, z }, G: { clockH: () => minute / 60, st: { mode: 'walk' },
+      manifest: { origin: { lat: 37.5665, lon: 126.978, kx: 88237.38064104556, kz: 110950 } } },
+    async json(path) {
+      if (path === 'data/korea-bus-stops.json') return { k: [] };
+      if (path === 'data/regional-transit/index.json') return index;
+      assert.equal(path, 'data/regional-transit/' + id + '.json');
+      loads++;
+      return raw;
+    },
+    btn(label, action) { buttons.set(label, action); return label; },
+    note: String, card: join, row: () => '', arr: join, esc: String, m: String, nm: String,
+    dist: String, dir: () => '', redraw() {}, busy: () => false, toast: assert.fail, save: assert.fail
+  };
+  let phone;
+  async function open() {
+    phone = createRegional(ui);
+    await phone.reload();
+    phone.render();
+    await buttons.get(t('resume'))();
+    await new Promise(resolve => setImmediate(resolve));
+    return phone.render();
+  }
+  try {
+    Date.now = () => Date.parse(day + 'T00:00:00+09:00') + minute * 60000;
+    assert.match(await open(), /\+1 00:08/);
+    day = '2026-12-19';
+    minute = 7;
+    await buttons.get(t('recalculate'))();
+    await new Promise(resolve => setImmediate(resolve));
+    const live = phone.render();
+    assert.match(live, /00:08/);
+    assert.doesNotMatch(live, /\+1 00:08/);
+    assert.equal(loads, 2);
+    phone.dispose();
+    assert.equal(await open(), live);
+    assert.equal(loads, 3);
+    assert.ok(sv.pendingRegional);
+  } finally {
+    phone?.dispose();
+    Date.now = original;
+  }
+});

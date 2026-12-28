@@ -23,7 +23,16 @@ for (const file of ['journey/heritage-directory.js', 'journey/directory-controls
 const O = JSON.parse(read('chunks/manifest.json')).origin;
 const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, (O.lat - lat) * O.kz];
 const [x, z] = toXZ(33.32272, 126.83038);
-const { cities } = createCityCore(CITY_DATA, toXZ);
+const { cities, cityAt } = createCityCore(CITY_DATA, toXZ);
+for (const [lat, lon, expected] of [
+  [38.094, 127.2339, '경기'], // Pocheon stamp near Gangwon
+  [37.05216, 127.48925, '충북'], // Eumseong side of Mangi fortress
+  [37.05387, 127.48935, '경기'], // Anseong side, within the same stamp radius
+  [36.7205, 127.2751, '충남'], // Cheonan township, protected tree
+]) {
+  const [x, z] = toXZ(lat, lon);
+  assert.equal(nearestProvince(cities, { x, z }, cityAt), expected);
+}
 assert.equal(nearestProvince(cities, { x, z }), '제주');
 assert.equal(nearestProvince(cities, { x: 0, z: 0 }), '경기');
 const ids = new Set();
@@ -33,7 +42,13 @@ for (const [province, , address] of provinces) {
   const src = readFileSync(address);
   largest = Math.max(largest, gzipSync(src).length);
   const payload = JSON.parse(src);
-  const rows = heritageRows(payload, province, { x, z }, toXZ, s => englishSite(s, win.__i18n));
+  let translations = 0;
+  const rows = heritageRows(payload, province, { x, z }, toXZ, s => {
+    translations++;
+    return englishSite(s, win.__i18n);
+  });
+  const districts = new Set(payload.rows.map(row => row[1]));
+  assert.equal(translations, rows.length + districts.size, province);
   assert.throws(() => heritageRows(payload, 'Other', { x, z }, toXZ));
   for (const [i, site] of rows.entries()) {
     assert.ok(!ids.has(site.id), site.id);
@@ -43,6 +58,7 @@ for (const [province, , address] of provinces) {
     assert.ok(i === 0 || rows[i - 1].distance <= site.distance);
     assert.ok(findHeritage(rows, { query: site.id })[0] === site);
     if (site.stamp) {
+      assert.equal(nearestProvince(cities, site, cityAt), province, site.name);
       assert.ok(cities.some(c => c.spots.some(p => Math.hypot(p.x - site.x, p.z - site.z) < 2)), site.name);
       stamp++;
     }
@@ -54,6 +70,18 @@ for (const [province, , address] of provinces) {
   }
   assert.deepEqual(findHeritage(rows, { stamp: true }), rows.filter(r => r.stamp));
   assert.deepEqual(findHeritage(rows, { query: 'no such name 99999999999' }), []);
+  // A single query can match three different fields. Keep ID fragments
+  // searchable without embedding each 13-digit ID in a bilingual string.
+  for (const district of districts) {
+    const site = rows.find(row => row.district === district);
+    const suffix = site.id.slice(-5);
+    const query = [site.enDistrict, site.name.normalize('NFD'), suffix].join(' ');
+    assert.ok(findHeritage(rows, { query }).includes(site), query);
+    const bySuffix = findHeritage(rows, { district, query: suffix });
+    assert.ok(bySuffix.every(r => r.district === district));
+    assert.ok(bySuffix.includes(site));
+  }
+  assert.equal(translations, rows.length + districts.size, 'typing must not trigger translation');
 }
 assert.ok(total >= 2000 && stamp > 150 && largest <= 30000);
 assert.throws(() => heritageRows({ v: 1, province: 'x', rows: [['bad']] }, 'x', { x, z }, toXZ));

@@ -79,19 +79,34 @@ export function hold(weather) {
 
 export const minute = d => d.getHours() * 60 + d.getMinutes();
 
+// Keep the daily service bounds shared by the forward and reverse planners.
+const close = 18 * 60;
+const opening = line => 390 + (line.from === line.b ? 15 : 0);
+
+// Callers decide whether the deadline applies to departure or arrival.
+export function lastDeparture(line, cutoff) {
+  if (cutoff < 0) return null;
+  if (line.land) return next(line, cutoff);
+  const first = opening(line);
+  if (cutoff < first) return null;
+  const intervals = Math.floor((Math.min(close, cutoff) - first) / line.interval);
+  const start = first + intervals * line.interval;
+  return { start, end: start + line.minutes };
+}
+
 export function next(leg, time) {
   if (leg.land) return { start: time, end: time + leg.minutes };
   // In-game interpolation only. No live departure data in the route sources.
   const base = Math.floor(time / 1440) * 1440;
-  const first = 390 + (leg.from === leg.b ? 15 : 0);
+  const first = opening(leg);
   let departure = first + Math.max(0, Math.ceil((time - base - first) / leg.interval)) * leg.interval;
-  if (departure > 18 * 60) departure = 1440 + first;
+  if (departure > close) departure = 1440 + first;
   return { start: base + departure, end: base + departure + leg.minutes };
 }
 
 // Earliest arrival through a time-dependent network. Service is FIFO and
 // one interval between arrivals and transfers is sufficient at every pier.
-export function itineraries(origin, time) {
+export function itineraries(origin, time, { target, exitOnly } = {}) {
   if (!graph.has(origin) || !Number.isFinite(time)) return [];
   const seen = new Set();
   const trips = new Map([[origin, { to: origin, end: time, legs: [] }]]);
@@ -101,7 +116,12 @@ export function itineraries(origin, time) {
       if (!seen.has(p.to) && (!current || current.end > p.end)) current = p;
     }
     if (!current) break;
+    // Once settled, the requested return trip cannot be improved.
+    if (current.to === target) return current.to === origin ? [] : [current];
     seen.add(current.to);
+    // The first mainland port ends a recovery trip. Do not let another
+    // crossing displace a valid exit when searching for mainland ports.
+    if (exitOnly && !piers[current.to].island) continue;
     for (const e of edges(current.to)) {
       if (seen.has(e.to)) continue;
       const slot = next(e, current.end + (current.legs.length ? 15 : 0));
@@ -110,6 +130,7 @@ export function itineraries(origin, time) {
       trips.set(e.to, { to: e.to, end: slot.end, legs });
     }
   }
+  if (target !== undefined) return [];
   trips.delete(origin);
   return [...trips.values()].sort((a, b) => a.end - b.end);
 }

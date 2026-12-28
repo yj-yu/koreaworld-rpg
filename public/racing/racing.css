@@ -171,3 +171,26 @@ body.explore #rc-fin .pri { flex:auto; gap:6px; min-height:var(--primary-size); 
   .rc-review input { grid-column:1/-1; grid-row:2; }
   .rc-review span { text-align:right; }
 }
+
+/* 상금 레이스: 등수와 결과의 순위표, 돈 */
+#rc-pos { font-size:var(--task-title); font-weight:800; color:#fff; white-space:nowrap; }
+#rc-pos[hidden] { display:none; }
+.rc-cup { display:grid; grid-template-columns:1fr 1fr; gap:10px 26px; margin:4px 0 16px; font-size:var(--detail-type); font-variant-numeric:tabular-nums; }
+.rc-order { list-style:none; margin:0; padding:0; }
+.rc-order li, .rc-money div { display:flex; gap:10px; padding:4px 0; color:var(--task-soft); }
+.rc-order i { font-style:normal; width:1.2em; text-align:right; }
+.rc-cup b { margin-left:auto; font-weight:700; color:var(--task-text); white-space:nowrap; }
+.rc-order .me, .rc-order .me b { color:var(--task-accent); font-weight:800; }
+.rc-money .sum { margin-top:4px; padding-top:8px; border-top:1px solid #ffffff26; color:var(--task-text); font-weight:700; }
+.rc-money .sum b { color:var(--task-accent); font-size:1.2em; }
+#rc-fin .rc-btn[hidden] { display:none; }
+@media(max-width:530px) { .rc-cup { grid-template-columns:1fr; } }
+@media(max-height:460px) and (orientation:landscape) {
+  #rc-fin .rc-card:has(.rc-cup) { padding:12px 18px; max-height:calc(100dvh - 16px); }
+  #rc-fin .rc-card:has(.rc-cup) .rc-hdr { padding-bottom:6px; margin-bottom:0; }
+  #rc-fin .rc-card:has(.rc-cup) .rc-hdr small { display:none; }
+  #rc-fin .rc-card:has(.rc-cup) .rc-stat { margin:4px 0; }
+  #rc-fin .rc-card:has(.rc-cup) .rc-stat div { display:flex; justify-content:center; align-items:baseline; gap:8px; padding:4px 0; }
+  #rc-fin .rc-card:has(.rc-cup) .rc-stat b { margin:0; font-size:16px; }
+  #rc-fin .rc-card:has(.rc-cup) .rc-cup { margin:4px 0 8px; }
+}

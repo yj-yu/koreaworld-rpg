@@ -12,7 +12,8 @@ export function evaluate({input,shipped,origin,bounds,districts,clusters}) {
   const reasons={},sources={},findings=[],batches=new Map();
   const pending=new Set(), suspects=new Set(), served=new Set();
   for(const row of shipped) {
-    if(row[1]==='heritage') continue;
+    // These overlays have independent snapshots outside the portal download.
+    if(['heritage','market','school'].includes(row[1])) continue;
     if(!Object.hasOwn(fields,row[1])) throw Error('Unexpected atlas category');
     pending.add(JSON.stringify(row));
   }

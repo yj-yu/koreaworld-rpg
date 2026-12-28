@@ -12,8 +12,9 @@ node tests/regional-links.mjs
 node tests/regional-official-links.mjs
 ```
 
-`public/data/regional-transit/index.json`의 각 권역에 선택 항목 `links`가 있다.
-`id`는 도착 권역이다. 출발 권역 노선에서 내린 뒤 도착 권역 노선으로 갈아탈 수 있는
+`public/data/regional-transit/index.json`의 각 권역에 `transfers` 배열을 둔다.
+도착 권역의 원본 배열 위치(0부터 시작), `same`, `walk`를 순서대로 반복한다.
+거리순으로 정렬하기 전의 위치를 사용하고 저장 기록에는 권역 ID를 쓴다. 출발 권역 노선에서 내린 뒤 도착 권역 노선으로 갈아탈 수 있는
 정류장 쌍을 방향별로 한 번씩 센다. 같은 정류장을 여러 노선이 거쳐도 중복 계산하지 않는다.
 `same`은 하나의 OSM 정류장 노드 또는 확인된 전국 정류장 번호를 함께 쓰는 승강장 쌍의 수다.
 `walk`는 별개 정류장 사이의
@@ -42,8 +43,9 @@ node tests/regional-official-links.mjs
 After rebuilding stops, routes or schedules, run the commands above from the repository root.
 The first updates only the manifest. The others verify it without writing files.
 
-Each optional `links` entry in `public/data/regional-transit/index.json` names a destination area
-by `id`. A directed pair requires a previous call in the origin area and a subsequent call in the
+Each area's `transfers` array in `public/data/regional-transit/index.json` repeats triples of
+destination slot, `same`, and `walk`. Slots are zero-based offsets before sorting by distance.
+Saved journeys use stable area IDs. A directed pair requires a previous call in the origin area and a subsequent call in the
 destination area. Each pair of platforms counts once across repeated visits and multiple routes.
 `same` counts pairs sharing an OSM node or a verified national stop code.
 `walk` counts distinct platforms no more than

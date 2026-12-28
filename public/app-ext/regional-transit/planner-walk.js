@@ -30,7 +30,7 @@ function walkingMeters(a, b) {
   const dx = platformX(a) - platformX(b), dz = platformZ(a) - platformZ(b);
   return Math.sqrt(dx * dx + dz * dz);
 }
-const key = (x, y) => y * 100000 + x;
+const ROW_STRIDE = 100000; // Korean grid coordinates and keys fit in signed 32 bits.
 
 const duration = meters => Math.max(1, Math.ceil(meters / WALK_METERS_PER_MIN));
 
@@ -40,23 +40,34 @@ export function walkBetween(a, b) {
 }
 
 export function createWalkIndex(stops) {
-  // Keep one integer per platform plus a sparse map of occupied cells, built
-  // only on the first transfer search. Grid and distances both use the
-  // shifted positions so displacements across cell boundaries are safe.
-  const head = new Map();
-  const next = new Int32Array(stops.length);
-  for (let i = 0; i < stops.length; i++) {
-    const cell = key(column(stops[i]), row(stops[i]));
-    next[i] = head.get(cell) ?? -1;
-    head.set(cell, i);
+  // Bucket heads and links store stop index + 1. Zero terminates a chain.
+  // Active phone packs fit in 16 bits, the national link compiler does not.
+  // One cell key per stop keeps hash collisions separate, including for
+  // different neighbouring cells in the same bucket. Preserve row-major
+  // visits and reverse input order per cell for equal-time transfers.
+  const count = stops.length;
+  const Index = count <= 65535 ? Uint16Array : Uint32Array;
+  const cells = new Int32Array(count);
+  const next = new Index(count);
+  const head = new Index(2 * count);
+  const scale = head.length / 4294967296;
+  const slot = cell => Math.floor((Math.imul(cell, 0x9e3779b1) >>> 0) * scale);
+  for (let i = 0; i < count; i++) {
+    const cell = row(stops[i]) * ROW_STRIDE + column(stops[i]);
+    const bucket = slot(cell);
+    cells[i] = cell;
+    next[i] = head[bucket];
+    head[bucket] = i + 1;
   }
   return function eachLink(from, visit) {
-    const stop = stops[from], x = column(stop), y = row(stop);
-    for (let j = y - 1; j <= y + 1; j++) {
-      for (let i = x - 1; i <= x + 1; i++) {
-        for (let to = head.get(key(i, j)) ?? -1; to !== -1; to = next[to]) {
-          if (to === from) continue;
-          const meters = walkingMeters(stop, stops[to]);
+    const stop = stops[from], px = platformX(stop), pz = platformZ(stop);
+    const center = cells[from];
+    for (let middle = center - ROW_STRIDE; middle <= center + ROW_STRIDE; middle += ROW_STRIDE) {
+      for (let cell = middle - 1; cell <= middle + 1; cell++) {
+        for (let to = head[slot(cell)] - 1; to >= 0; to = next[to] - 1) {
+          if (to === from || cells[to] !== cell) continue;
+          const dx = px - platformX(stops[to]), dz = pz - platformZ(stops[to]);
+          const meters = Math.sqrt(dx * dx + dz * dz);
           if (meters > WALK_RADIUS) continue;
           visit(to, Math.ceil(meters), duration(meters));
         }

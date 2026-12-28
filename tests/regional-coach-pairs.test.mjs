@@ -2,15 +2,112 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { visitLinks, pairs, insertRide } from '../public/app-ext/regional/access/link-pairs.js';
+import { visitLinks, pairs, insertRide, transfers } from '../public/app-ext/regional/access/link-pairs.js';
 import { linkGuide } from '../public/app-ext/regional/access/link-guide.js';
-import { checkRoutes, directory } from '../public/app-ext/regional/access/coach-data.js';
+import { changeDetails, checkRoutes, directory } from '../public/app-ext/regional/access/coach-data.js';
 
 const read = key => readFileSync('public/korea/coach-links/' + key + '.json', 'utf8').replaceAll('\r\n', '\n');
 const data = directory(JSON.parse(read('index')));
 const graph = JSON.parse(read(data.direct));
 const boards = data.pages.flatMap(([, hash]) => JSON.parse(read(hash)));
 const place = ([name, x, z]) => [name, '', 'p', x, z];
+
+test('a late origin tied on walking can win on span at the exact radius', () => {
+  const places = Array.from({ length: 8 }, (_, i) => ['West ' + i, -30000, 0, 1]);
+  places.push(['East', 30000, 0, 1], ['Outside', 30001, 0, 1],
+    ['Change', 50000, 0, 1], ['Arrival', 100000, 0, 0]);
+  const links = Array(10).fill(btoa(String.fromCharCode(11)));
+  links.push(btoa(String.fromCharCode(12)), '');
+  const search = () => transfers({ places, pages: [] }, { v: 1, links, pages: [] },
+    ['Start', '', 'p', 0, 0], place(places[11]));
+  assert.deepEqual(search().map(p => p.from), [8, 0, 1, 2, 3, 4, 5, 6]);
+  // Direct service excludes only that origin, even at a shared interchange.
+  links[0] = btoa(String.fromCharCode(11, 1));
+  assert.deepEqual(search().map(p => p.from), [8, 1, 2, 3, 4, 5, 6, 7]);
+});
+
+test('one-change results match actual directed boards without loops or direct alternatives', t => {
+  const edges = boards.map(rows => new Set(rows.flatMap(row => row[4].map(call => call[0]))));
+  const distance = (a, b) => Math.hypot(a[1] - b[1], a[2] - b[2]);
+  let recovered = 0;
+  for (const [i, a] of data.places.entries()) {
+    const b = data.places[(97 * i + 53) % data.places.length];
+    const candidates = [];
+    for (const [from, row] of edges.entries()) {
+      const x = data.places[from], start = distance(a, x);
+      if (start > 30000) continue;
+      for (const via of row) for (const to of edges[via]) {
+        if (from === to || row.has(to)) continue;
+        const y = data.places[to], end = distance(y, b);
+        if (end > 30000) continue;
+        const mid = data.places[via];
+        candidates.push([start + end, distance(x, mid) + distance(mid, y), start, from, to, via]);
+      }
+    }
+    candidates.sort((x, y) => {
+      for (let j = 0; j < x.length; j++) if (x[j] !== y[j]) return x[j] - y[j];
+      return 0;
+    });
+    const options = transfers(data, graph, place(a), place(b));
+    assert.deepEqual(options.map(p => [p.total, p.span, p.start, p.from, p.to, p.via]), candidates.slice(0, 8));
+    if (options.length && !pairs(data, graph, place(a), place(b)).length) recovered++;
+  }
+  t.diagnostic(recovered + ' searches with transfers but no nearby direct service');
+  assert.ok(recovered > 0);
+});
+
+test('Pyeongchang to Uljin retries without losing Gangneung, then inserts only the transfer pin', async t => {
+  const controller = new AbortController();
+  const context = { signal: controller.signal, enN: s => s };
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (++calls === 3) return new Response('', { status: 503 });
+    return new Response(readFileSync(url));
+  });
+  const stops = ['평창', '울진'].map(label => place(data.places.find(p => p[0] === label)));
+  const run = (command, state) => linkGuide(command, '0', state.access, context);
+  const list = await run('linkleg', { access: { stops } });
+  const menu = await run('linkchanges', list);
+  assert.equal(calls, 2);
+  assert.match(menu.head, /평창 → 강릉 → 울진/);
+  const failure = await run('linkvia', menu);
+  assert.match(failure.head, /role=alert/);
+  const details = await run('linkvia', failure);
+  assert.match(details.head, /강릉 환승/);
+  const trip = await run('linkviaadd', details);
+  assert.deepEqual(trip.access.stops.map(p => p[0]), ['평창', '강릉', '울진']);
+  assert.deepEqual(trip.access.stops[0], stops[0]);
+  assert.deepEqual(trip.access.stops[2], stops[1]);
+  assert.equal((await run('linkchanges', details)).head, menu.head);
+  assert.equal(calls, 6);
+  const selector = await run('linktransfer', { access: { stops } });
+  assert.match(selector.head, /linktransferleg:0/);
+  const viaMenu = await run('linktransferleg', selector);
+  assert.equal(viaMenu.head, menu.head);
+  assert.equal(calls, 8);
+  controller.abort();
+  await assert.rejects(run('linkvia', menu), { name: 'AbortError' });
+});
+
+test('same-page transfers reuse one download, prefer shared kerbs and reject a missing second leg', async t => {
+  const sample = { places: [['A', 0, 0, 2], ['B', 100, 0, 1], ['C', 200, 0, 0]],
+    pages: [[0, '01234567890123456789']] };
+  const page = [
+    [[9, '1', 0, 0, [[1, 110, 0]], 0], [8, '2', 0, 0, [[1, 90, 0]], 0]],
+    [[8, '3', 90, 0, [[2, 200, 0]], 0]], []
+  ];
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => { calls++; return Response.json(page); });
+  const run = () => changeDetails(sample, { from: 0, via: 1, to: 2 }, { signal: new AbortController().signal });
+  const match = await run();
+  assert.equal(calls, 1);
+  assert.equal(match.first.row[1], '2');
+  assert.equal(match.gap, 0);
+  page[1][0][2] = 93;
+  assert.equal((await run()).gap, 3);
+  page[1][0][4] = [[0, 0, 0]];
+  await assert.rejects(run(), /no longer served/);
+});
 
 test('the mobile lookup contains exactly the downstream calls in every board', t => {
   assert.ok(Buffer.byteLength(read(data.direct)) <= 32768);
@@ -60,6 +157,9 @@ test('corrupt link pages cannot alias a different route or loop infinitely', () 
   }
   const a = place(data.places[0]);
   assert.throws(() => pairs(data, { ...graph, pages: [] }, a, a));
+  const pages = graph.pages.slice();
+  pages[0] = [pages[0][0], 'stale'];
+  assert.throws(() => transfers(data, { ...graph, pages }, a, a), /Stale coach links/);
 });
 
 test('inserting a ride keeps endpoints, original order and the stop cap', () => {

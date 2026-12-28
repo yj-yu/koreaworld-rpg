@@ -7,6 +7,8 @@ import { areas } from '../public/journey/connection-index.js';
 import { connections, filterConnections, nearestArea, targets, serviceDay } from '../public/journey/connection-core.js';
 import { dayOf, departures, joinTiles } from '../public/traffic-ext/bus-net.js';
 import { links, pointLookup, radii } from '../scripts/journey/connection-matches.mjs';
+import { piers } from '../public/journey/islands/piers.js';
+import { PORTS } from '../public/harbours/ports.js';
 import { RAIL_DATA } from '../public/journey/rail-data.js';
 import { xz } from '../scripts/lib/korea-cells.mjs';
 import { provinces } from '../scripts/journey/rail-provinces.mjs';
@@ -16,6 +18,14 @@ const served = new Set(), sites = new Set(), checks = new Map();
 let legs=0, largest=0, roundTrips=0, railTrips=0, estimated=0;
 const rail = new Map(RAIL_DATA.stations.map(([n,a,b])=>[n.replace(/역?$/,'역'),[provinces.get(n),...xz(b,a).map(Math.round)]]));
 const stations = new Set();
+// Some playable ferry departures are in the island journey book only.
+// The existing berth coordinates must still win for names in both sources.
+const berths = new Map();
+for (const p of Object.values(PORTS)) {
+  if (!p.ship && !berths.has(p.name)) berths.set(p.name,p.at.map(Math.round));
+}
+const meetings = new Map(Object.values(piers).map(p=>[p.name,xz(p.lon,p.lat).map(Math.round)]));
+const connectionsByPier = new Map();
 const position = {x:0,z:0};
 assert.equal(areas.length,16);
 assert.equal(nearestArea(areas,{x:-40000,z:449000}),'jeju');
@@ -65,14 +75,38 @@ for (const [key,province,url,centers] of areas) {
   for (const item of filterConnections(directory.pairs,{exact:true,day:4})) {
     assert.ok(item.routes.every(r=>!(r.line.est&1) && (r.line.days&4)));
   }
-  for (const {pair,routes} of filterConnections(directory.pairs,{category:'ferry'})) {
-    for (const r of routes) assert.ok(targets(pair,r,0).every(([,target])=>target.type!=='ferry'));
+  for (const [name,x,z,type] of data.sites) if (type==='ferry') {
+    assert.deepEqual([x,z],berths.get(name) ?? meetings.get(name),name);
+  }
+  for (const back of [0,1]) {
+    for (const {pair,routes} of filterConnections(directory.pairs,{category:'ferry',back})) {
+      for (const r of routes) assert.ok(targets(pair,r,back).every(([,target])=>target.type!=='ferry'));
+      const key = pair.site.name+'/'+pair.terminal.name;
+      connectionsByPier.set(key,(connectionsByPier.get(key) || 0) | (1<<back));
+    }
   }
   for (const row of data.rows) {
     const routeKey = data.lines[row[3]][3], region = routeKey.split('/')[0];
     if (!checks.has(region)) checks.set(region,[]);
     checks.get(region).push({data,row});
   }
+}
+
+// Check each direction on weekdays. Returning from the port does not
+// imply that the player can board the same bus towards a sailing.
+for (const [id,hubs] of [
+  ['wando',['완도공용버스터미널','남창정류소']],
+  ['paeng',['진도공용터미널']],
+  ['tong',['통영종합버스터미널']],
+  ['seong',['제주시외버스터미널','서귀포시외버스터미널']],
+]) {
+  for (const hub of hubs) assert.equal(connectionsByPier.get(piers[id].name+'/'+hub),3,hub);
+}
+for (const [id,hubs] of [
+  ['gang',['강릉역','강릉고속버스터미널','강릉시외버스터미널']],
+  ['wando',['고금시외버스터미널','원동버스터미널']],
+]) {
+  for (const hub of hubs) assert.equal(connectionsByPier.get(piers[id].name+'/'+hub),2,hub);
 }
 
 const stopPoint = s=>[s.name,Math.round(s.x),Math.round(s.z)];

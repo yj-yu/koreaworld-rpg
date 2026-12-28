@@ -2,8 +2,10 @@ import { decode } from './line.js';
 
 async function load(file, signal) {
   const response = await fetch(new URL('../../data/trails/' + file + '.json', import.meta.url), { signal });
+  signal?.throwIfAborted();
   if (!response.ok) throw new Error('Missing survey');
   const data = await response.json();
+  signal?.throwIfAborted();
   if (data.version !== 1) {
     globalThis.dispatchEvent?.(new Event('koop:skew'));
     throw new Error('Incompatible survey');
