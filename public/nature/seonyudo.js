@@ -6,12 +6,16 @@
 //   1.3 m deep, pi shaped section of ultra high performance concrete, deck 4.30 m, April 2002 (structurae.net page "Seonyu footbridge", Korea
 //   Concrete Institute 2001); 2023 full repair with LED lights in the rails (mediahub.seoul.go.kr 2008055). What each garden was (ko.wikipedia.org
 //   선유도공원, mediahub 1127524): water works 1978 to 2000, park since 26 April 2002. Look: photographs on Wikimedia Commons, only looked at.
+// Garden layout: OSM 304310856, 304321886, Esri World Imagery and Seoul's park guide. Materials and planting:
+// VisitKorea 7758e38f-e6e8-413f-9ec0-9502fc80d06c, Hankyoreh 2026-04-29, Konest 1227/347221, Lady Kyunghyang 2020-07-23.
 // ESTIMATES: every height (deck 16.9 m, foot of the arch 5 m, rise 15 m), columns, struts, rails, both ways down in the south park and their places, the
 //   fittings on the view deck, walls, basins, nozzles, plants, the shape of the pavilion, height and course of the bank wall. The basins really lie
 //   sunk in the ground; the game's ground is a 10 m grid, so their walls stand up from it.
 // The five hand wheels are a game device, they do not stand in the park.
 import { hash, tint, mix } from './kit.js';
-export const id = 'seonyudo', R = 150, FINE = 46;
+// nature/index.js subtracts s.r from the distance for BOTH ranges. Keep it non-negative
+// for the gardens so the close parts actually appear, even with the small pool.
+export const id = 'seonyudo', R = 76, FINE = 27;
 const { hypot, sin, cos, PI, max, min, atan2, round, ceil, abs } = Math;
 const CONC = [.60, .595, .57], OLD = [.43, .415, .385], WOOD = [.49, .405, .32], BROWN = [.33, .205, .135], STEEL = [.70, .715, .72], WHITE = [.80, .81, .80], RED = [.52, .20, .145], DARK = [.20, .19, .18], WATER = [.10, .135, .125], BRICK = [.47, .39, .33], TILE = [.225, .235, .245], LAMP = [1, .82, .55];
 
@@ -133,9 +137,17 @@ export function load() {
   for (const [P, kind, show] of RAILS) for (const s of cutUp(P, 12)) near(mid(s)).rails.push([s, kind, show]);
   cuts.forEach((c, i) => put('w' + i, 'ways', c[0], c[1], 78, kit[i]));
   [-93, -56, -18].forEach((t, i) => { const [x, z] = dp(t); put('v' + i, 'view', x, z, 80, { at: t }); });
-  for (const e of [0, 1]) { const [x, z] = frame(LILY)(11 + 22 * e, 19.5); put('l' + e, 'lily', x, z, 85, { e }); const [a, b] = frame(TIME)(21 + 41 * e, 15.5); put('t' + e, 'time', a, b, 95, { e }); }
-  put('drum', 'drum', DRUM[0], DRUM[1], 85); put('play', 'play', PLAY[0], PLAY[1], 65); { const [x, z] = frame(PURE)(23, 10); put('pure', 'pure', x, z, 80); }
-  put('pav', 'pav', PAV.x, PAV.z, 130); WHEELS.forEach(([x, z, yaw], i) => put('g' + i, 'wheel', x, z, 45, { yaw, i }));
+  for (let e = 0; e < 4; e++) {
+    const [a, b] = frame(TIME)(12.25 + 20.5 * e, 15.7); put('t' + e, 'time', a, b, 95, { e });
+    if (e < 2) {
+      const [x, z] = frame(LILY)(11 + 22 * e, 19.5); put('l' + e, 'lily', x, z, 89, { e });
+      const [u, v] = frame(PURE)(10 + 22 * e, 9.7); put('p' + e, 'pure', u, v, 88, { e });
+    }
+  }
+  put('planks', 'planks', ...frame(LILY)(22.3, 28.2), 98);
+  put('court', 'court', -6823.975, 2584.425, 96);
+  put('drum', 'drum', DRUM[0], DRUM[1], 93); put('play', 'play', PLAY[0], PLAY[1], 65);
+  put('pav', 'pav', PAV.x, PAV.z, 130); WHEELS.forEach(([x, z, yaw], i) => put('g' + i, 'wheel', x, z, 96, { yaw, i }));
   BANK.forEach((B, q) => { const P = []; for (let i = 0; i + 3 < B.length; i += 2) { const l = hypot(B[i + 2] - B[i], B[i + 3] - B[i + 1]), n = max(1, round(l / 6)); for (let j = 0; j < n; j++) P.push([B[i] + (B[i + 2] - B[i]) * j / n, B[i + 1] + (B[i + 3] - B[i + 1]) * j / n]); } for (let i = 0; i + 1 < P.length; i += 7) { const pts = P.slice(max(0, i - 1), i + 9), m = P[min(P.length - 1, i + 4)]; put(`b${q}_${i}`, 'bank', m[0], m[1], 135, { pts, from: i ? 1 : 0 }); } });
   return L;
 }
@@ -146,6 +158,87 @@ const WALK = 11.6, G0 = () => globalThis.__game; // height of the walk above the
 const pathOf = (out, a, b, hw, rail = 0) => { const l = hypot(b[0] - a[0], b[2] - a[2]); if (l > .05) out.path(a[0], a[2], a[1], atan2(-(b[2] - a[2]), b[0] - a[0]), [[0, 0], [l, b[1] - a[1]]], hw, rail); };
 const wall = (out, a, b, top, r) => { const l = hypot(b[0] - a[0], b[1] - a[1]), n = max(1, ceil(l / (r * 1.8))); for (let i = 0; i <= n; i++) out.solid(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, r, top); };
 const clearAt = (env, x, z, r) => env.cover(x, z) !== 3 && env.free(x, z, r);
+const TEAK = [.51, .33, .23], IRON = [.24, .23, .22], BLUE = [.21, .44, .51], GLASS = [.31, .48, .48];
+const point = (F, u, v, y) => { const [x, z] = F(u, v); return [x, y, z]; };
+
+// The two water gardens share narrow timber walks. Both the rail guards and the floor
+// follow the actual grade, including the run down to the path at either end.
+function board(out, a, b, w, { rails = true, stone = false, join = false } = {}) {
+  const { far: S, near: N } = out, l = hypot(b[0] - a[0], b[2] - a[2]), h = b[1] - a[1], yaw = atan2(a[2] - b[2], b[0] - a[0]);
+  const p = (x, z, y = 0) => [x, h * x / l + y, z], c = stone ? CONC : TEAK, d = stone ? .38 : .19;
+  S.at(a[0], a[1], a[2], yaw); N.at(a[0], a[1], a[2], yaw);
+  pathOf(out, a, b, w, rails ? 1.04 : 0);
+  S.quad(p(0, w), p(l, w), p(l, -w), p(0, -w), c);
+  S.quad(p(0, -w, -d), p(l, -w, -d), p(l, w, -d), p(0, w, -d), tint(c, .68));
+  for (const z of [-w, w]) {
+    face(S, p(0, z), p(l, z), p(l, z, -d), p(0, z, -d), tint(c, .87), [0, 0, z]);
+    if (!rails) continue;
+    if (!stone && z < 0) for (let j = 0; j < l; j += 5) {
+      const x = j + min(2.5, (l - j) / 2);
+      S.box(x, h * x / l - 1.61, 0, .19, 1.46, w * 1.6, IRON);
+    }
+    const n = ceil(l / 2.25), metal = stone ? STEEL : IRON;
+    S.bar(p(0, z, 1.04), p(l, z, 1.04), .04, .04, 5, stone ? STEEL : BROWN, 2);
+    for (let j = join ? 1 : 0; j <= n; j++) {
+      const x = j * l / n;
+      S.bar(p(x, z, -.08), p(x, z, 1.04), .031, .031, 4, metal);
+    }
+    for (const y of [.25, .5, .75]) both(N, p(0, z), p(l, z), y, .017, STEEL);
+  }
+  if (!stone) for (let i = 1; i < 10; i++) {
+    const z = (i / 5 - 1) * w;
+    N.quad(p(0, z, .007), p(l, z, .007), p(l, z - .011, .007), p(0, z - .011, .007), BROWN);
+  }
+}
+
+function* tank(out, env, plot, u, v, w, d, seed, reed) {
+  const F = frame(plot), [x, z] = F(u, v), { far: S, near: N } = out;
+  const heights = [[-w, -d], [w, -d], [w, d], [-w, d], [0, 0]].map(([i, j]) => env.H(...F(u + i, v + j)));
+  const y = max(...heights) + .62, lo = min(...heights) - y - .24;
+  if (lo < -2.15 || !clearAt(env, x, z, 1.5)) return;
+  const c = tint(CONC, .9 + .15 * hash(seed, 1)), a = w - .28, b = d - .28, p = (i, j, h = 0) => point(F, u + i, v + j, y + h);
+  S.at(x, y, z, plot.yaw); N.at(x, y, z, plot.yaw);
+  for (const e of [-1, 1]) {
+    S.box(0, lo, e * (d - .14), 2 * w, -lo, .28, c).box(e * (w - .14), lo, 0, .28, -lo, 2 * b, tint(c, .93));
+    // Match the raised lip rather than four large axis-aligned solids encroaching on the paths.
+    pathOf(out, p(-w, e * (d - .14)), p(w, e * (d - .14)), .14);
+    pathOf(out, p(e * (w - .14), -b), p(e * (w - .14), b), .14);
+    const X = e * (a - .009), Z = e * (b - .009), liner = [.28, .67, .67];
+    face(N, [-a, -.224, Z], [a, -.224, Z], [a, -.04, Z], [-a, -.04, Z], liner, [0, 0, -e]);
+    face(N, [X, -.224, -b], [X, -.224, b], [X, -.04, b], [X, -.04, -b], liner, [-e, 0, 0]);
+  }
+  const ice = env.winter, water = ice ? [.43, .51, .54] : [.18, .34, .33], h = -.22;
+  S.quad([-a, h, b], [a, h, b], [a, h, -b], [-a, h, -b], tint(water, .84 + .22 * hash(seed, 23)));
+  pathOf(out, p(-a, 0, h), p(a, 0, h), b);
+  yield;
+  for (let i = 0; i < 19; i++) {
+    const q = (hash(seed, i, 2) * 2 - 1) * (a - .51), r = (hash(seed, i, 3) * 2 - 1) * (b - .51);
+    const T = i < 7 ? S : N;
+    if (i < 6) {
+      const l = .12 + .28 * hash(i, seed, 9), y = h + .008;
+      N.quad([q - l, y, r], [q + l, y, r], [q + l * .42, y, r - .043], [q - l * 1.12, y, r - .043], tint(water, ice ? 1.15 : 1.7));
+    }
+    if (reed) {
+      const tall = .71 + hash(seed, i, 4) * .9, leaf = env.bare ? [.65, .53, .31] : [.35, .51, .14];
+      for (let k = 0; k < 7; k++) T.blade(q + .078 * (k - 3), h, r + .23 * sin(k * 2 + i), tall * (.56 + .41 * hash(i, k)), .12, i + k * 2.4, .14 + .17 * hash(k, i), tint(leaf, .8 + hash(seed, k, i) * .45));
+      if (i < 5) N.bar([q, h, r], [q + .1, h + tall, r], .018, .014, 3, leaf).bar([q + .1, h + tall, r], [q + .12, h + tall + .18, r], .035, .022, 3, [.43, .31, .19]);
+    } else if (env.bare) {
+      const l = .22 + .4 * hash(seed, i, 5); T.bar([q, h, r], [q + .1, h + l, r], .015, .01, 3, BROWN).bar([q + .1, h + l, r], [q + .25, h + l * .7, r], .013, .037, 3, IRON);
+    } else {
+      const radius = .22 + hash(i, seed) * .25, col = tint([.28, .46, .20], .85 + .32 * hash(seed, i, 10));
+      const leaf = (k, l, dy) => [q + sin(k + i) * l, h + dy, r + cos(k + i) * l];
+      for (let k = 0; k < 7; k++) T.tri(leaf(0, 0, .018), leaf(k * .81, radius, .045), leaf((k + 1) * .81, radius, .045), col);
+      if (i < 5) {
+        const base = leaf(0, 0, .17);
+        N.bar([q, h, r], base, .014, .011, 3, col).bar(base, leaf(0, 0, .26), .032, .048, 5, [.96, .71, .25], 1);
+        for (let k = 0; k < 6; k++) {
+          const t = k * PI / 3, p = leaf(t, .145, .3), mid = leaf(t + .52, .078, .22);
+          face(N, base, leaf(t - .52, .078, .22), p, mid, k & 1 ? [1, .83, .84] : [.99, .63, .74], [0, 1, 0]);
+        }
+      }
+    }
+  }
+}
 const KIND = {
   * ways({ floors, rails }, env, { near: S, path }) {
     for (const [w, [a, b], hw] of floors) {
@@ -168,52 +261,263 @@ const KIND = {
     for (const s of [t - 8, t + 9]) { put(s, 5.6); S.bar([0, 0, 0], [0, 4.3, 0], .07, .055, 6, STEEL).box(0, 4.25, 0, 1.1, .09, .14, tint(STEEL, .8), { bottom: true }).mark(0, 1); for (const e of [-.42, .42]) S.box(e, 4.17, 0, .32, .08, .2, LAMP, { bottom: true }); S.mark(); }
     if (t === -18) { const [x, z] = dp(-3, 3.4); S.at(x, DECK, z, yawD); for (const e of [-.55, .55]) S.box(e, 0, 0, .09, 1.6, .09, BROWN); S.box(0, .75, 0, 1.2, .8, .06, tint(BROWN, 1.3), { bottom: true }); const n = [DD[0], DD[1]]; text('선유교', x + n[0] * .05, z + n[1] * .05, n[0], n[1], .42, DECK + 1.12, .3, [.96, .93, .85]); text('仙遊橋', x + n[0] * .05, z + n[1] * .05, n[0], n[1], .3, DECK + .84, .2, [.9, .85, .75]); }
   },
-  // water plant garden in the old filter beds: concrete tanks, some still water, reeds and lotus
+  // Four columns of filter beds. Keep the wide through-way at v=14.8 and the third hand wheel clear.
   * lily({ e }, env, out) {
-    const { far: S, near: N } = out, W2 = frame(LILY), G = env.H; for (let c = 0; c < 2; c++) for (const [v0, v1] of [[1, 12], [18.6, 27.4], [29, 38]]) {
-      const u0 = 1 + (c + e * 2) * 11, u1 = u0 + 9.6, m = W2((u0 + u1) / 2, (v0 + v1) / 2), hs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(q => G(...W2(...q))), hi = max(...hs), lo = min(...hs); yield; if (hi - lo > 1.2 || !clearAt(env, m[0], m[1], 2.5)) continue;
-      const w = u1 - u0, d = v1 - v0, seed = c * 7 + e * 31 + round(v0), top = hi - lo + .5, col = tint(OLD, 1.12 + .15 * hash(seed, 1)); S.at(m[0], lo, m[1], LILY.yaw); N.at(m[0], lo, m[1], LILY.yaw);
-      for (const k of [-1, 1]) { S.box(0, -.4, k * (d / 2 - .15), w, top + .4, .3, col); S.box(k * (w / 2 - .15), -.4, 0, .3, top + .4, d - .6, tint(col, .95)); }
-      const y = top - .22, ice = env.winter; S.quad([-w / 2 + .3, y, d / 2 - .3], [w / 2 - .3, y, d / 2 - .3], [w / 2 - .3, y, -d / 2 + .3], [-w / 2 + .3, y, -d / 2 + .3], ice ? [.38, .43, .44] : WATER);
-      for (let i = 0; i < 26; i++) { const a = (hash(seed, i, 2) - .5) * (w - 1.2), b = (hash(seed, i, 3) - .5) * (d - 1.2), reed = v0 < 5 || seed & 1; yield* leafy(N, i, a, y, b, reed, env, seed); if (reed && i < 14) for (let q = 0; q < 2; q++) S.blade(a, y, b, 1.1 + hash(seed, i, 4) * .7, .22, hash(i, q, 6) * 6, .3, env.bare ? [.52, .43, .28] : [.27, .40, .15]); }
-      for (const a of [-.27, .27]) for (const b of [-.27, .27]) { const q = W2((u0 + u1) / 2 + a * w, (v0 + v1) / 2 + b * d); out.solid(q[0], q[1], min(w, d) * .23, lo + top); }
+    for (let i = e * 2; i < e * 2 + 2; i++) for (const [a, b] of [[1, 12], [18.6, 27.4], [29, 38]]) {
+      const seed = i * 17 + round(a); yield;
+      yield* tank(out, env, LILY, 5.8 + i * 11, (a + b) / 2, 4.8, (b - a) / 2, seed, (seed + round(b)) & 1);
     }
-    { const a = W2(e * 22, 28.2), b = W2(e * 22 + 22, 28.2), y0 = G(...a) + .55, y1 = G(...b) + .55; if (abs(y0 - y1) < .6 && clearAt(env, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, .5)) { const q = W2(e * 22 + 11, 28.2); S.at(q[0], (y0 + y1) / 2, q[1], LILY.yaw).box(0, -.1, 0, 22, .1, 1.5, WOOD, { top: WOOD }); pathOf(out, [a[0], y0, a[1]], [b[0], y0, b[1]], .75); } }
   },
-  // garden of time in the old settling basin: stained walls with dead pipes, columns that carry a walk above, bamboo
+  * planks(s, env, out) {
+    const F = frame(LILY), u = 22.3, v = 28.2, w = .68;
+    const y = max(...[[0, v], [44, v], [u, v], [u, 18], [u, 38]].map(q => env.H(...F(...q)))) + .74;
+    const p = (x, z) => point(F, x, z, y);
+    // One open square, no invisible handrail across any branch.
+    board(out, p(u - w, v), p(u + w, v), w, { rails: false });
+    for (const [dx, dz, len] of [[-1, 0, u], [1, 0, 44 - u], [0, -1, v - 18], [0, 1, 39 - v]]) {
+      const at = d => p(u + dx * d, v + dz * d), end = at(len), foot = at(len + 2.6); foot[1] = env.H(foot[0], foot[2]) + .04;
+      board(out, at(w), end, w, { join: !!dz });
+      board(out, end, foot, w, { rails: false });
+      yield;
+    }
+  },
+  // The purification tanks climb a metre across this part of the island. Keep each
+  // portion of the walk at or above the adjoining tank and join it to the next.
+  * pure({ e }, env, out) {
+    const F = frame(PURE), at = (x, y) => point(F, x, 9.7, y), end = e ? 42 : -.4, start = e ? 25.1 : -.4;
+    const level = x => max(...[-3.7, 0, 3.7].flatMap(dx => [1, 9.7, 18.5].map(z => env.H(...F(x + dx, z))))) + .71;
+    for (let i = e ? 3 : 0; i < (e ? 5 : 3); i++) {
+      const u = 3.6 + i * 8.6;
+      for (const j of [0, 1]) { yield; yield* tank(out, env, PURE, u, 5 + j * 9.4, 3.7, 4.15, 61 + i * 5 + j, (i + j) & 1); }
+    }
+    const foot = end + (e ? 3.1 : -3.1);
+    board(out, at(end, level(end)), at(foot, env.H(...F(foot, 9.7)) + .04), .66, { rails: false });
+    yield;
+    const middle = e ? 33.5 : 12.5;
+    for (const [a, b] of [[start, middle], [middle, e ? end : 25.1]]) board(out, at(a, level(a)), at(b, level(b)), .66, { join: a !== -.4 });
+  },
+  // Time Garden. Each of the four sections owns three full bays of the high walk.
+  // The ground lane and its gutter pass under the old cross walls, as does the lane
+  // below the deck. No depth is excavated into the game's 10 m terrain.
   * time({ e }, env, out) {
-    const { far: S, near: N } = out, F = frame(TIME), G = env.H, u0 = 2 + e * 41, bay = 6.8;
-    for (let i = 0; i < 6; i++) {
-      const u = u0 + i * bay, m = u + bay / 2; yield;
-      for (const [v, k] of [[4, 1], [27.5, -1]]) { // walls, open every third bay
-        if ((i + e) % 3 === 1) continue; const q = F(m, v); if (!clearAt(env, q[0], q[1], .4)) continue; const y = min(G(...F(u, v)), G(...F(u + bay, v))) - .1, h = 2.5 + (hash(i, e, v) < .3 ? -.7 : 0), c = tint(OLD, .9 + .2 * hash(i, e, 9 + v)); S.at(q[0], y, q[1], TIME.yaw).box(0, -.3, 0, bay - .1, h + .3, .4, c, { top: tint(c, .8) }); N.at(q[0], y, q[1], TIME.yaw);
-        for (let a = 0; a < 6; a++) for (let b = 0; b < 2; b++) N.box(-2.6 + a * 1.05, .7 + b * .55, k * .27, .13, .13, .18, [.13, .12, .11], { bottom: true }); // stubs of the old pipes
-        for (let g = 0; g < 7; g++) { const x = (hash(i, g, 11 + e) - .5) * 6, L = .8 + 1.4 * hash(i, g, 12), w = env.bare ? .05 : .5; N.quad([x - w, h - L, k * .215], [x + w * .6, h - L * .9, k * .215], [x + w * .8, h, k * .215], [x - w * .7, h, k * .215], env.bare ? [.27, .22, .17] : [.2, .33, .13]); N.quad([x - w * .7, h, k * .215], [x + w * .8, h, k * .215], [x + w * .6, h - L * .9, k * .215], [x - w, h - L, k * .215], env.bare ? [.27, .22, .17] : [.2, .33, .13]); }
-        wall(out, F(u + .3, v), F(u + bay - .3, v), y + h, .35);
+    const { far: S, near: N } = out, F = frame(TIME), at = (x, z) => env.H(...F(x, z)), bay = 41 / 6;
+    const moss = env.bare ? [.49, .43, .28] : [.28, .41, .15];
+    for (let i = e * 3; i < e * 3 + 3; i++) {
+      const u = 2 + i * bay, m = u + bay / 2, t = u + bay, slot = (i + (i < 6 ? 0 : 1)) % 3;
+      yield;
+      for (const [v, k] of [[4, 1], [27.5, -1]]) {
+        if (slot === 1 || !clearAt(env, ...F(m, v), .4)) continue;
+        // A retained tree grows through the last north panel before the middle.
+        const shortened = i === 5 && k > 0, right = shortened ? t - 2.23 : t;
+        const [x, z] = F(m, v), y = min(at(u, v), at(right, v)), h = 2.85 - .55 * hash(i, v), c = tint(OLD, 1.16 + .16 * hash(i, v, 3));
+        S.at(x, y, z, TIME.yaw).box((right - t) / 2, -.36, 0, right - u - .08, h + .36, .42, c, { top: tint(CONC, 1.05) });
+        N.at(x, y, z, TIME.yaw);
+        wall(out, F(u + .3, v), F(right - .3, v), y + h, .35);
+        const strip = (x0, x1, a, b, d, col) => face(N, [x0, a, k * d], [x1, a, k * d], [x1, b, k * d], [x0, b, k * d], col, [0, 0, k]);
+        strip(-3.36, right - m - .05, .12, .51, .22, tint(c, .8));
+        strip(-3.36, right - m - .05, 1.89, 1.935, .22, tint(c, .65));
+        for (let j = 0; j < (shortened ? 4 : 6); j++) {
+          const a = -2.65 + j * 1.06, q = h - 1.35 * hash(i, j, v) - .25;
+          strip(a - .06, a + .19, .12, h, .215, tint(c, .83));
+          for (const b of [.79, 1.34]) {
+            N.bar([a, b, k * .21], [a, b, k * .32], .09, .08, 5, [.42, .27, .18]);
+            // Dark mouth of the pipe just behind its rim.
+            strip(a - .062, a + .062, b - .064, b + .064, .3, DARK);
+          }
+          const w = env.bare ? .04 : .36;
+          face(N, [a, q, k * .23], [a + w * .51, q + .21, k * .23], [a + w, h, k * .23], [a - w, h, k * .23], tint(moss, .83 + .4 * hash(i, j)), [0, 0, k]);
+        }
+        yield;
       }
-      for (const v of [13.2, 18.2]) { const q = F(u, v); if (!clearAt(env, q[0], q[1], .4)) continue; const y = G(...q); S.at(q[0], y - .3, q[1], TIME.yaw).box(0, 0, 0, .5, WALK - .25 - y, .5, tint(OLD, 1.05 + .1 * hash(i, v))); out.solid(q[0], q[1], .3, WALK - .4); }
-      { const q = F(m, 15.7); S.at(q[0], WALK, q[1], TIME.yaw).box(0, -.55, 0, bay, .55, 5.4, tint(OLD, 1.05 + .06 * (i & 1)), { bottom: true, top: tint(CONC, .9) }); const a = F(u, 15.7), b = F(u + bay, 15.7); pathOf(out, [a[0], WALK, a[1]], [b[0], WALK, b[1]], 2.7);
-        for (const v of [13.05, 18.35]) { const p = F(u, v), r = F(u + bay, v), P = [p[0], WALK, p[1]], Q = [r[0], WALK, r[1]]; S.at(0, 0, 0, 0); for (const y of [.4, .72, 1.04]) both(S, P, Q, y, .035, STEEL); N.at(p[0], WALK, p[1], TIME.yaw).box(0, 0, 0, .05, 1.07, .05, tint(STEEL, .7)); pathOf(out, P, Q, .04, 1.05); }
-        const g = F(m, 15.7), y = G(...g); N.mark(1).at(g[0], y + .05, g[1], TIME.yaw).quad([-bay / 2, 0, 1.5], [bay / 2, 0, 1.5], [bay / 2, 0, -1.5], [-bay / 2, 0, -1.5], tint(BRICK, .95 + .1 * (i & 1))).mark(); }
-      if ((i + e) % 3 === 0) { for (let g = 0; g < 20; g++) { const q = F(u + hash(i, g, 20) * bay, 21.5 + hash(i, g, 21) * 3.6); if (!clearAt(env, q[0], q[1], .1)) continue; const h = 3.6 + 2 * hash(i, g, 22), y = G(...q), T = g < 12 ? S : N; T.at(q[0], y, q[1], g).bar([0, -.1, 0], [.25, h, 0], .025, .012, 3, [.33, .38, .16]); for (let b = 0; b < 4; b++) T.blade(.12, h * (.4 + .13 * b), 0, .35, .3, b * 2 + g, .8, tint([.27, .37, .14], .8 + .4 * hash(g, b, 23))); } } // bamboo keeps its leaves all winter
+      // The cap crosses the full width of the brick lane. At the side gardens most of
+      // the old cross wall has been cut away. The remaining lintels link the piers.
+      const [x, z] = F(u, 0), foot = min(at(u, 13), at(u, 18));
+      S.at(x, 0, z, TIME.yaw); N.at(x, 0, z, TIME.yaw);
+      for (const v of [13.2, 18.2]) {
+        const q = F(u, v);
+        if (!clearAt(env, ...q, .27)) continue;
+        S.box(0, foot - .3, v, .52, WALK - foot - .25, .52, tint(CONC, .84));
+        out.solid(q[0], q[1], .29, WALK - .56);
+        N.box(0, foot - .2, v, .63, .61, .63, OLD);
+      }
+      if (slot === 0 && i !== 0) {
+        for (const [a, b] of [[4, 13.2], [18.2, 27.5]]) {
+          const v = a === 4 ? a : b, p = F(u, v), y = at(u, v);
+          S.box(0, WALK - .72, (a + b) / 2, .48, .72, b - a, tint(CONC, .84), { bottom: true });
+          S.box(0, y - .25, v, .53, WALK - y - .47, .54, OLD); out.solid(p[0], p[1], .27, WALK - .72);
+          N.box(.15, WALK - .76, (a + b) / 2, .14, .09, b - a, [.38, .28, .19], { bottom: true });
+        }
+      }
+      // The last bay carries the eastern stair. Continuing the deck through
+      // it and only then descending would put the landing *inside* a filter tank.
+      if (i < 11) {
+        for (let j = 0; j < 4; j++) {
+          const a = bay * j / 4, y = WALK + .009;
+          N.quad([a, y, 18.32], [a + .026, y, 18.32], [a + .026, y, 13.08], [a, y, 13.08], OLD);
+        }
+        S.box(bay / 2, WALK - .55, 15.7, bay, .55, 5.4, tint(CONC, .88 + .06 * (i & 1)), { bottom: true, top: tint(CONC, 1.04) });
+        pathOf(out, point(F, u, 15.7, WALK), point(F, t, 15.7, WALK), 2.66, 1.06);
+        for (const v of [13.04, 18.36]) {
+          const p = [0, WALK, v], q = [bay, WALK, v];
+          for (const y of [.4, .71, 1.04]) both(S, p, q, y, y > 1 ? .055 : .025, STEEL);
+          for (let j = 0; j < 3; j++) S.bar([j * bay / 3, WALK, v], [j * bay / 3, WALK + 1.07, v], .035, .035, 4, STEEL);
+          N.box(bay / 2, WALK - .53, v, bay, .13, .13, OLD, { bottom: true });
+          const side = v < 15 ? -1 : 1, z = v + side * .053;
+          for (let j = 0; j < 7; j++) {
+            const a = bay * (j + .15) / 7, y = WALK - .14 - .3 * hash(j, i, 89);
+            face(N, [a, y, z], [a + .12, y, z], [a + .25, WALK, z], [a, WALK, z], tint(OLD, 1 + .15 * hash(j, i)), [0, 0, side]);
+          }
+        }
+      }
+      yield;
+      // The lane bends slightly at the two retained trunks. Each panel uses
+      // the same ground samples as its neighbour at their shared edge.
+      const bend = j => j === 4 ? .48 : j === 9 || j === 10 ? -.48 : 0;
+      for (const v of [8.55, 15.7]) {
+        if (i === 11 && v > 10) continue;
+        const G = (a, b) => {
+          const V = v + b + (v < 10 ? bend(i + (a ? 1 : 0)) : 0);
+          return [a, at(u + a, V) + .075, V];
+        };
+        const brick = [.63, .54, .44];
+        for (const [a, b, c] of [[-1.3, -1.1, OLD], [-1.1, -.92, DARK], [-.92, 1.3, brick]]) {
+          S.mark(1).quad(G(0, b), G(bay, b), G(bay, a), G(0, a), tint(c, .97 + .06 * (i & 1))).mark();
+        }
+        const interp = (a, b) => { const p = G(0, b), q = G(bay, b); return [a, p[1] + (q[1] - p[1]) * a / bay + .012, p[2] + (q[2] - p[2]) * a / bay]; };
+        for (let j = 0; j < 10; j++) {
+          const a = j * bay / 10;
+          N.quad(interp(a, -1.1), interp(a, -.92), interp(a + .046, -.92), interp(a + .046, -1.1), tint(STEEL, .68));
+          const b = -.82 + 1.79 * hash(i, j);
+          N.quad(interp(a, b), interp(a, b + .23), interp(a + .42, b + .23), interp(a + .42, b), tint(brick, .76 + .35 * hash(i, j, 4)));
+        }
+        if (v < 10) for (const a of [-3.25, 1.36]) {
+          const c = tint(moss, .62 + .14 * (i & 1)), q = (x, z) => { const p = G(x, z); p[1] += .016; return p; };
+          S.mark(1).quad(q(0, a + 1.9), q(bay, a + 1.9), q(bay, a), q(0, a), c).mark();
+        }
+      }
+      if (!slot) for (let j = 0; j < 13; j++) {
+        const p = F(u + .6 + hash(i, j, 2) * (bay - 1.2), 23.72 + hash(i, j, 4) * 1.94), h = 3.2 + 1.85 * hash(i, j, 5);
+        const T = j < 8 ? S : N;
+        T.at(p[0], env.H(...p), p[1], j).bar([0, -.1, 0], [.26, h, 0], .033, .012, 3, [.42, .45, .21]);
+        for (let k = 0; k < 5; k++) T.blade(.16, h * (.48 + .12 * k), 0, .38, .33, k * 2 + j, .82, tint(moss, .79 + .51 * hash(i, j, k)));
+      }
+      for (let j = 0; j < 16; j++) {
+        const dx = bay * hash(i, j, 61), x = u + dx, v = (j & 1 ? 6.17 : 10.97) + hash(i, j, 62) - .5 + bend(i) * (1 - dx / bay) + bend(i + 1) * dx / bay;
+        // Leave space for the stems kept at the edges of the path.
+        if (hypot(x - 59.8, v - 5.25) < .92 || hypot(x - 65.42, v - 9.61) < .92 || hypot(x - 74.98, v - 10.38) < .92) continue;
+        const p = F(x, v), y = at(x, v), h = .24 + .32 * hash(i, j, 65), T = j % 3 ? N : S;
+        T.at(p[0], y, p[1], j);
+        if (!(j % 4)) T.box(0, -.1, 0, h * 1.6, h, h * 1.55, tint(OLD, 1 + .25 * hash(j, i)), { taper: .61 });
+        for (let k = 0; k < 5; k++) T.blade(.18, .04, 0, h * (.58 + .63 * hash(i, j, k)), .39, k * 2, .54, tint(moss, .82 + .58 * hash(i, k, j)));
+        if (!env.bare && j % 4 === 1) T.blade(0, .22, 0, .23, .16, i, .07, [.99, .53, .16]);
+      }
+      yield;
     }
-    const end = e ? 84 : 2, dir = e ? 1 : -1, n = 20, yv = 15.7, f = F(end + dir * 7.2, yv), g = G(...f); { // stairs up at either end
-      const q = F(end, yv); S.at(q[0], 0, q[1], TIME.yaw + (dir > 0 ? 0 : PI)); const D = WALK - g; for (let i = 0; i < n; i++) S.box(7.2 * (i + .5) / n, WALK - D * (i + 1) / n - .25, 0, 7.2 / n, .25 + D / n * .5, 2.4, tint(CONC, .95 + .08 * (i & 1)), { bottom: true });
-      pathOf(out, [q[0], WALK, q[1]], [f[0], g + .05, f[1]], 1.2); for (const v of [-2, 2]) { const p = F(end, yv + v), r = F(end, yv + v * 1.35); pathOf(out, [p[0], WALK, p[1]], [r[0], WALK, r[1]], .04, 1.05); S.at(0, 0, 0, 0); for (const y of [.4, .72, 1.04]) both(S, [F(end, yv + v * .6)[0], WALK, F(end, yv + v * .6)[1]], [r[0], WALK, r[1]], y, .035, STEEL); } }
+    if (e === 0 || e === 3) {
+      const end = e ? 2 + 11 * bay : 2, dir = e ? 1 : -1, v = 15.7, g = at(end + dir * 7.2, v) + .04;
+      const p = point(F, end, v, WALK), q = point(F, end + dir * 7.2, v, g);
+      S.at(p[0], WALK, p[2], TIME.yaw + (e ? 0 : PI));
+      const h = (WALK - g) / 20;
+      for (let j = 0; j < 20; j++) S.box(.36 * (j + .5), -h * (j + 1) - .23, 0, .36, .23 + h * .5, 2.4, tint(CONC, .93 + .12 * (j & 1)), { bottom: true });
+      pathOf(out, p, q, 1.2, 1.02);
+      for (const z of [-1.2, 1.2]) {
+        const a = [0, 0, z], b = [7.2, g - WALK, z], r = [0, 0, z * 2.22];
+        for (const y of [.43, 1]) { both(S, a, b, y, .045, STEEL); both(S, a, r, y, .045, STEEL); }
+        for (let j = 0; j <= 4; j++) { const x = 1.8 * j, y = (g - WALK) * j / 4; S.bar([x, y - .18, z], [x, y + 1.03, z], .035, .035, 4, STEEL); }
+        pathOf(out, point(F, end, v + z, WALK), point(F, end, v + r[2], WALK), .04, 1);
+      }
+    }
   },
-  // round theatre in a sludge tank: ring wall, timber stage, rows of stone in the grass, a steel foot bridge over it
+  // Former sludge tank. OSM way 304321886 runs slightly WEST as it goes south.
+  // Straight timber seat boards on grass terraces face a flat pale stage.
   * drum(s, env, out) {
-    const { far: S, near: N } = out, [x, z, r] = DRUM, g = env.H(x, z), n = 28, top = g + 2.6, F = 11.1, by = max(top + .15, min(F, g + 3.4));
-    for (let i = 0; i < n; i++) { const a = i / n * 2 * PI, b = (i + 1) / n * 2 * PI, gap = i === 3 || i === 4 || i === 17 || i === 18; if (!(i % 4)) yield; if (gap) continue; const P = (t, q, y) => [sin(t) * q, y, cos(t) * q], c = tint(OLD, .95 + .2 * hash(i, 3, 41)), m = (a + b) / 2, to = [sin(m), 0, cos(m)], lo = min(env.H(x + sin(a) * r, z + cos(a) * r), g) - .4; S.at(x, 0, z);
-      face(S, P(a, r, lo), P(b, r, lo), P(b, r, top), P(a, r, top), c, to); face(S, P(a, r - .4, lo), P(b, r - .4, lo), P(b, r - .4, top), P(a, r - .4, top), tint(c, 1.1), to.map(v => -v)); face(S, P(a, r, top), P(b, r, top), P(b, r - .4, top), P(a, r - .4, top), tint(c, .8), [0, 1, 0]);
-      for (let j = 0; j < 3; j++) { const t = a + (b - a) * (j + .5) / 3; out.solid(x + sin(t) * (r - .2), z + cos(t) * (r - .2), .45, top); } }
-    S.at(x, g, z, .54); const st = []; for (let i = 0; i <= 10; i++) { const a = PI * i / 10 - PI / 2; st.push([sin(a) * 6.2, 3.4 + cos(a) * 6.2]); } S.slab(st, -.2, .4, tint(WOOD, .8), { top: WOOD }); // stage
-    N.at(x, g, z, .54); for (let k = 0; k < 4; k++) for (let i = 0; i < 11; i++) { const a = PI + (i - 5) * .19, q = 3.6 + k * 1.9; N.box(sin(a) * q, -.1, 3 + cos(a) * q, .95, .22 + k * .12, .42, tint(CONC, .95 + .12 * hash(i, k, 43)), { yaw: a }); } yield;
-    const f = (u, v = 0) => [x + .0788 * u + .9969 * v, z + .9969 * u - .0788 * v], P = u => { const [a, b] = f(u); return [a, by, b]; }; S.at(0, 0, 0, 0); // the foot bridge runs north to south
-    { const a = f(-r - .6, -1), b = f(-r - .6, 1), c = f(r + .6, 1), d = f(r + .6, -1), q = (p, y) => [p[0], y, p[1]]; face(S, q(a, by), q(b, by), q(c, by), q(d, by), WOOD, [0, 1, 0]); face(S, q(a, by - .3), q(b, by - .3), q(c, by - .3), q(d, by - .3), DARK, [0, -1, 0]); face(S, q(a, by - .3), q(d, by - .3), q(d, by), q(a, by), DARK, [-1, 0, 0]); face(S, q(b, by - .3), q(c, by - .3), q(c, by), q(b, by), DARK, [1, 0, 0]); }
-    pathOf(out, P(-r - .6), P(0), 1); pathOf(out, P(0), P(r + .6), 1); S.at(x, 0, z).bar([0, g - .1, 0], [0, by - .3, 0], .28, .28, 8, DARK); out.solid(x, z, .3, by - .5);
-    S.at(0, 0, 0, 0); for (const v of [-1, 1]) { const a = f(-r - .6, v), b = f(r + .6, v), A3 = [a[0], by, a[1]], B3 = [b[0], by, b[1]]; for (const y of [.35, .7, 1.05]) both(S, A3, B3, y, .04, STEEL); pathOf(out, A3, B3, .04, 1.05); for (let i = 0; i <= 10; i++) N.at(a[0] + (b[0] - a[0]) * i / 10, by, a[1] + (b[1] - a[1]) * i / 10).box(0, 0, 0, .05, 1.08, .05, tint(STEEL, .7)); }
-    for (const e of [-1, 1]) { const a = f(e * (r + .6)), gy = u => env.H(...f(e * (r + .6 + u))); let L = .5; while (L < 9 && (by - gy(L)) > L * .52) L += .25; const b = f(e * (r + .6 + L)), y1 = gy(L) + .05, m = max(1, ceil((by - y1) / .17)); S.at(a[0], 0, a[1], atan2(b[0] - a[0], b[1] - a[1])); for (let i = 0; i < m; i++) S.box(0, by - (by - y1) * (i + 1) / m - .2, L * (i + .5) / m, 2, .28, L / m, tint(CONC, .95 + .08 * (i & 1)), { bottom: true }); pathOf(out, [a[0], by, a[1]], [b[0], y1, b[1]], 1); yield; }
+    const { far: S, near: N } = out, [x, z, r] = DRUM, g = env.H(x, z), n = 28;
+    const top = g + 2.6, by = max(top + .15, min(11.1, g + 3.4)), yaw = atan2(-1.9, 23.9);
+    const F = frame({ x, z, yaw }), p = (u, v, y) => point(F, u, v, g + y);
+    for (let i = 0; i < n; i++) {
+      if (!(i % 4)) yield;
+      if ([3, 4, 17, 18].includes(i)) continue; // two existing ground entrances
+      const a = i / n * 2 * PI, b = (i + 1) / n * 2 * PI, m = (a + b) / 2;
+      const P = (t, q, y) => [sin(t) * q, y, cos(t) * q], c = tint(CONC, .86 + .2 * hash(i, 3, 41)), to = [sin(m), 0, cos(m)];
+      const lo = min(env.H(x + sin(a) * r, z + cos(a) * r), g) - .4;
+      S.at(x, 0, z); N.at(x, 0, z);
+      face(S, P(a, r, lo), P(b, r, lo), P(b, r, top), P(a, r, top), c, to);
+      face(S, P(a, r - .4, lo), P(b, r - .4, lo), P(b, r - .4, top), P(a, r - .4, top), tint(c, .91), to.map(v => -v));
+      face(S, P(a, r, top), P(b, r, top), P(b, r - .4, top), P(a, r - .4, top), c, [0, 1, 0]);
+      if (i === 2 || i === 5 || i === 16 || i === 19) {
+        const end = i === 2 || i === 16, q = end ? b : a, e = end ? 1 : -1;
+        face(S, P(q, r, lo), P(q, r - .4, lo), P(q, r - .4, top), P(q, r, top), c, [e * cos(q), 0, -e * sin(q)]);
+      }
+      face(N, P(a, r - .46, top - .31), P(b, r - .46, top - .31), P(b, r - .46, top), P(a, r - .46, top), tint(c, .76), to.map(v => -v));
+      for (let j = 0; j < 3; j++) {
+        const t = a + (b - a) * (j + .5) / 3;
+        out.solid(x + sin(t) * (r - .2), z + cos(t) * (r - .2), .45, top);
+      }
+    }
+    S.at(x, g, z, yaw); N.at(x, g, z, yaw);
+    for (const [a, b, w] of [[1.3, 4.9, 9.84], [4.9, 8.7, 7.17], [8.7, 10.6, 4.35]]) {
+      S.box((a + b) / 2, -.21, 0, b - a, .45, 2 * w, OLD, { top: [.76, .72, .64] });
+      pathOf(out, p(a, 0, .24), p(b, 0, .24), w);
+      for (let i = -3; i <= 3; i++) {
+        const z = i * 2.7;
+        if (abs(z) < w) N.quad([a, .247, z], [b, .247, z], [b, .247, z - .022], [a, .247, z - .022], CONC);
+      }
+    }
+    for (const v of [-4.3, 4.3]) {
+      S.box(9.38, -.12, v, 1.51, 2.42, 1.46, CONC);
+      out.solid(...F(9.38, v), .78, g + 2.3);
+      for (const a of [-.45, .45]) for (const b of [.54, 1.18, 1.82]) N.bar([8.63, b, v + a], [8.61, b, v + a], .032, .032, 5, OLD, 1);
+    }
+    for (const v of [-.85, .85]) S.box(7.52, .24, v, .47, .36, .09, IRON);
+    for (let i = 0; i < 4; i++) S.box(7.28 + i * .15, .6, 0, .135, .055, 2.14, WOOD, { bottom: true });
+    pathOf(out, p(7.51, -1.07, .655), p(7.51, 1.07, .655), .27);
+    yield;
+    for (let i = 0; i < 5; i++) {
+      const u = -1.65 - i * 1.62, h = .18 + .33 * i;
+      for (let j = 0; j < 2; j++) {
+        const a = u - .81 * j, y = h + .165 * j;
+        S.box(a - .405, -.24, 0, .81, .24 + y, 1.62, tint(CONC, .94 + .11 * j));
+        pathOf(out, p(a, 0, y), p(a - .81, 0, y), .81);
+      }
+      for (const e of [-1, 1]) {
+        const end = min(e < 0 ? 5.3 : 9.94, Math.sqrt(11.2 ** 2 - (u - 1.62) ** 2)), v = e * (end + .81) / 2, len = end - .81;
+        const lawn = env.bare ? [.60, .52, .35] : [.39, .49, .21];
+        S.box(u - .81, -.23, v, 1.62, h + .23, len, tint(lawn, .73), { top: tint(lawn, 1 + .08 * (i & 1)) });
+        pathOf(out, p(u, v, h), p(u - 1.62, v, h), len / 2);
+        for (let j = 0; j < 3; j++) S.box(u - .61 - j * .18, h, v, .163, .095, len - .26, tint([.58, .49, .4], .88 + .26 * hash(i, j, e + 1)));
+        pathOf(out, p(u - .79, v - len / 2 + .13, h + .095), p(u - .79, v + len / 2 - .13, h + .095), .26);
+        for (let j = 0; j < 8; j++) N.blade(u - 1.37, h, v + (hash(i, j) - .5) * len, .1, .16, j, .07, tint(lawn, 1.16));
+      }
+      yield;
+    }
+    // A single pier, two blue girders, a timber grip above the steel wires.
+    const d = r + .6;
+    S.at(x, 0, z, yaw).bar([0, g - .15, 0], [0, by - .34, 0], .32, .32, 10, OLD)
+      .box(0, by - .4, 0, 1.94, .27, 1.25, OLD, { bottom: true })
+      .box(0, by - .18, 0, 2, .18, 2 * d, BLUE, { top: WOOD, bottom: true });
+    out.solid(x, z, .31, by - .42);
+    pathOf(out, point(F, 0, -d, by), point(F, 0, d, by), 1, 1.06);
+    N.at(x, 0, z, yaw);
+    for (const e of [-1, 1]) {
+      S.box(e * .92, by - .34, 0, .14, .16, 2 * d, BLUE, { bottom: true });
+      S.box(e, by + 1.01, 0, .08, .065, 2 * d, BROWN, { bottom: true });
+      for (const y of [.24, .46, .68, .9]) both(N, [e, by, -d], [e, by, d], y, .024, STEEL);
+      for (let j = 0; j <= 12; j++) S.box(e, by - .03, (j - 6) * d / 6, .053, 1.06, .053, STEEL);
+      yield;
+    }
+    for (const e of [-1, 1]) {
+      const ground = l => env.H(...F(0, e * (d + l)));
+      let l = .5; while (l < 9 && (by - ground(l)) > l * .5) l += .25;
+      const a = point(F, 0, e * d, by), b = point(F, 0, e * (d + l), ground(l) + .05);
+      const m = max(1, ceil((by - b[1]) / .17)), dh = (by - b[1]) / m;
+      S.at(a[0], by, a[2], yaw + (e > 0 ? 0 : PI));
+      for (let i = 0; i < m; i++) S.box(0, -dh * (i + 1) - .2, l * (i + .5) / m, 2, .2 + dh / 2, l / m, tint(CONC, .95 + .08 * (i & 1)), { bottom: true });
+      for (const x of [-1, 1]) {
+        S.bar([x, 1.04, 0], [x, 1.04 - dh * m, l], .04, .04, 5, BROWN);
+        for (let j = 1; j <= 3; j++) S.box(x, -dh * m * j / 3 - .14, l * j / 3, .05, 1.19, .05, STEEL);
+      }
+      pathOf(out, a, b, 1, 1.06); yield;
+    }
   },
   // playground in the other round tank: low ring, cobbled mounds, boulders
   * play(s, env, out) {
@@ -222,11 +526,53 @@ const KIND = {
     for (const [u, v, q, h] of [[-3.5, 1, 3.4, .9], [3.6, -3, 2.9, .75], [2, 5, 2.4, .6]]) { yield; S.at(x + u, env.H(x + u, z + v), z + v).rock(0, 0, 0, q, h, q, tint(CONC, .88), { rough: .03, sunk: .5, sides: 14, rows: 4, smooth: true }); }
     for (let i = 0; i < 9; i++) { const u = -1 + hash(i, 1, 52) * 3.4, v = -5 + i * 1.1, q = .3 + .5 * hash(i, 2, 52); N.at(x + u, env.H(x + u, z + v), z + v, i).rock(0, 0, 0, q * 1.3, q, q, [.60, .52, .44], { seed: i, sides: 8, smooth: true, rough: .2 }); }
   },
-  // purification garden: a stair of tanks, the water falls from one to the next
-  * pure(s, env, out) {
-    const { far: S, near: N } = out, F = frame(PURE); for (let j = 0; j < 5; j++) for (let i = 0; i < 2; i++) { const u = 3.6 + j * 8.6, v = 5 + i * 9.4, m = F(u, v), hs = [[-3.6, -4], [3.6, -4], [3.6, 4], [-3.6, 4], [0, 0]].map(([a, b]) => env.H(...F(u + a, v + b))), hi = max(...hs), lo = min(...hs); yield; if (hi - lo > 1.8 || ![[0, 0], [-2.6, -3], [2.6, 3], [2.6, -3], [-2.6, 3]].every(([a, b]) => clearAt(env, ...F(u + a, v + b), 1))) continue;
-      const top = hi - lo + .55, c = tint(CONC, .82 + .12 * hash(j, i, 61)); S.at(m[0], lo, m[1], PURE.yaw); N.at(m[0], lo, m[1], PURE.yaw); for (const k of [-1, 1]) { S.box(0, -.4, k * 4, 7.4, top + .4, .3, c); S.box(k * 3.55, -.4, 0, .3, top + .4, 7.7, tint(c, .94)); } const y = top - .18; S.quad([-3.4, y, 3.85], [3.4, y, 3.85], [3.4, y, -3.85], [-3.4, y, -3.85], env.winter ? [.38, .43, .44] : WATER);
-      for (let q = 0; q < 26; q++) yield* leafy(N, q, (hash(j * 9 + i, q, 62) - .5) * 6, y, (hash(j * 9 + i, q, 63) - .5) * 7, (i + j) & 1, env, j * 5 + i); for (const a of [-1.8, 1.8]) for (const b of [-2, 2]) { const p = F(u + a, v + b); out.solid(p[0], p[1], 1.8, lo + top); } }
+  // Open gravel court at the feet of the ivy columns in big-parks.js. The height
+  // of the Story Hall, its western face and the court share the existing chunk outline.
+  * court({ x, z }, env, out) {
+    const { far: S, near: N } = out, yaw = -.5711, F = frame({ x, z, yaw });
+    const h = env.H(x, z) + .06, p = (u, v, y = 0) => point(F, u, v, h + y);
+    if (!clearAt(env, x, z, .25)) return;
+    S.at(x, h, z, yaw); N.at(x, h, z, yaw);
+    const gravel = [.535, .49, .425];
+    S.mark(1).box(.4, -.47, .2, 38.4, .47, 30.6, OLD, { top: gravel }).mark();
+    pathOf(out, p(-18.8, .2), p(19.6, .2), 15.3);
+    for (let j = 0; j < 360; j++) {
+      if (!(j % 100)) yield;
+      const a = hash(j, 8) * 37 - 18, b = hash(j, 9) * 23.8 - 8.6, r = .07 + hash(j, 10) * .17;
+      N.tri([a, .012, b], [a + r * .4, .009, b + r * .58], [a + r, .01, b - r * .13], tint(gravel, .55 + .79 * hash(j, 11)));
+    }
+    // Cross the north wall of the tank on a continuous concrete incline.
+    const y = 3.05, v = -11.65;
+    board(out, p(-18.8, v), p(19.45, v, y), 1.55, { stone: true });
+    yield;
+    S.at(x, h, z, yaw); N.at(x, h, z, yaw);
+    const rise = u => y * (u + 18.8) / 38.25;
+    for (let i = 0; i < 12; i++) {
+      const a = -18.8 + i * 38.25 / 12, b = a + 38.25 / 12, c = tint(CONC, .87 + .09 * hash(i, 7));
+      for (const d of [-1, 1]) {
+        const Z = v + d * 1.53;
+        face(S, [a, -.12, Z], [b, -.12, Z], [b, rise(b) - .05, Z], [a, rise(a) - .05, Z], c, [0, 0, d]);
+        if (i > 1) face(N, [a, 0, Z + .01 * d], [a + .035, 0, Z + .01 * d], [a + .035, rise(a) - .38, Z + .01 * d], [a, rise(a) - .38, Z + .01 * d], OLD, [0, 0, d]);
+      }
+    }
+    // Only the garden-facing cladding, not a second building. Window reveals
+    // and the brick plinth sit just west of the retained hall wall (local u=19.76).
+    S.box(19.69, -.15, .1, .19, 7.77, 30.6, [.66, .41, .29]);
+    const panel = (T, u, a, b, y0, y1, c) => T.quad([u, y0, a], [u, y0, b], [u, y1, b], [u, y1, a], c);
+    panel(S, 19.57, -15.2, 15.4, 0, .64, OLD);
+    panel(S, 19.57, -5, 15.4, 1.45, 7.62, [.46, .33, .24]);
+    for (let j = 0; j < 44; j++) {
+      const a = -5 + j * .46;
+      panel(N, 19.55, a, a + .432, 1.45, 7.62, tint(WOOD, .8 + .27 * hash(j, 12)));
+    }
+    for (const [a, b, y0, y1, n] of [[-13.1, -10.2, 3.03, 5.32, 2], [-12.2, -5.9, 6.14, 7.12, 5], [-5, -.4, 1.34, 6.51, 3], [.42, 8.7, .76, 1.3, 7]]) {
+      S.box(19.51, y0, (a + b) / 2, .11, y1 - y0, b - a, IRON, { bottom: true });
+      const rows = y1 - y0 > 4 ? 3 : 1;
+      for (let i = 0; i < n; i++) for (let j = 0; j < rows; j++) {
+        const w = (b - a) / n, h = (y1 - y0) / rows;
+        panel(S, 19.44, a + .05 + w * i, a - .05 + w * (i + 1), y0 + h * j + .055, y0 + h * (j + 1) - .055, tint(GLASS, .7 + .42 * hash(i, j)));
+      }
+    }
   },
   // Seonyujeong: open timber hall of three bays by two on a stone base, tiled roof with raised corners
   * pav(s, env, out) {
@@ -245,7 +591,7 @@ const KIND = {
     const w = F(0, b - .35), nn = [sin(yaw), cos(yaw)]; S.box(0, H1 - .33, b - .24, 1.7, .5, .05, [.10, .10, .11], { bottom: true }); out.text('선유정', w[0] + nn[0] * .14, w[1] + nn[1] * .14, nn[0], nn[1], .6, y + H1 - .22, .3, [.93, .9, .8]);
   },
   // stand of a hand wheel: blue pedestal, gauge glass, number of the station. Wheel and water are drawn by the sight
-  * wheel({ x, z, yaw, i }, env, { near: N, solid, text }) {
+  * wheel({ x, z, yaw, i }, env, { far: N, solid, text }) {
     const y = env.H(x, z), B = [.13, .27, .42]; N.at(x, y, z, yaw).box(0, -.2, 0, .6, .28, .6, CONC).bar([0, .05, 0], [0, 1.0, 0], .085, .07, 8, B).box(0, .92, 0, .22, .24, .16, B, { bottom: true }).bar([.42, .05, 0], [.42, .5, 0], .03, .03, 6, STEEL).box(.42, .48, 0, .12, .06, .12, B, { bottom: true }).box(.42, 1.44, 0, .12, .06, .12, B, { bottom: true }); for (const e of [-.05, .05]) N.bar([.42 + e, .54, -.05], [.42 + e, 1.44, -.05], .008, .008, 4, STEEL); N.box(-.42, .72, .02, .36, .3, .03, [.88, .88, .84], { bottom: true }).box(-.42, 0, 0, .05, .72, .04, STEEL);
     const c = cos(yaw), q = sin(yaw), X = x - c * .42 + q * .045, Z = z + q * .42 + c * .045; text(String(i + 1), X, Z, q, c, .05, y + .87, .13, B); text(['취수', '침전', '여과', '저장', '송수'][i], X, Z, q, c, .12, y + .75, .1, [.12, .13, .15]); solid(x, z, .22, y + 1.1);
   },
@@ -261,8 +607,3 @@ const KIND = {
       const a = [p.x + p.nx * (p.A + .4), p.z + p.nz * (p.A + .4)], b = [q.x + q.nx * (q.A + .4), q.z + q.nz * (q.A + .4)]; wall(out, a, b, min(p.T, q.T), .5); const w = (p.b - p.A + .8) / 2, m = o => [o.x + o.nx * (o.A + w), o.T, o.z + o.nz * (o.A + w)]; pathOf(out, m(p), m(q), w); }
   },
 };
-function* leafy(N, i, x, y, z, reed, env, seed) {
-  if (reed) { for (let q = 0; q < 3; q++) N.blade(x + .1 * q, y, z, .9 + hash(seed, i, q) * .9, .05, i * 2 + q * 2.1, .25, env.bare ? [.56, .47, .31] : [.29, .43, .16]); return; }
-  if (i > 17) return; const h = .25 + .4 * hash(seed, i, 8); if (env.bare) { N.bar([x, y, z], [x + .08, y + h, z], .012, .01, 3, [.30, .24, .17]).bar([x + .08, y + h, z], [x + .2, y + h * .7, z + .1], .01, .02, 3, [.27, .21, .15]); return; } // lotus: bent stalks and seed heads in winter
-  const r = .25 + .2 * hash(seed, i, 9), c = tint([.23, .38, .19], .85 + .3 * hash(seed, i, 10)), P = k => [x + sin(k * 1.1) * r, y + .02, z + cos(k * 1.1) * r]; for (let k = 0; k < 5; k++) N.tri([x, y + .02, z], P(k), P(k + 1), c);
-}

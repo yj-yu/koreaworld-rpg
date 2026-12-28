@@ -5,8 +5,8 @@
 // - City streets in the cities known for cycling (public bike schemes and cycle lanes in Sejong, Daejeon and Changwon), and every
 //   province at its own share of trips by bike (BIKE_SHARE, national travel survey 2021, Sejong = 1): riders on the
 //   regional street graph near the player (classes 2 to 4, not expressways or trunk roads), at the right kerb of the road (half width
-//   less 0.7 m), going on at each junction along the straightest street ahead. They do not stop at signals; cars do not see them (the
-//   kerb line is outside the car lanes). At a level crossing whose alarm is on (props-ext/level-crossings.js shut(): the road points of
+//   less 0.7 m), going on at each junction along the straightest street ahead. Riders obey the vehicle
+//   through light at junctions and pedestrian crossings. At a level crossing whose alarm is on (props-ext/level-crossings.js shut(): the road points of
 //   the crossing) a street rider waits XING_AHEAD m before it until the booms rise (Road Traffic Act art. 24 binds bicycles as vehicles).
 // How many: a pool of N (8, low spec 4) generic bikes ridden by the game's citizens (cycle-rider.js, its own InstancedMesh, hidden when
 // nobody rides), by daytime (dayRide: none before 06:00, full 07:00 to 19:00, none after 21:00, times the regional pedestrian curve) and
@@ -58,10 +58,34 @@ export function cityLevel(x, z, O, sido = null) {
   return { w: best, name };
 }
 
+// A shared vehicle stop line, with 0.9 m for the bicycle's front wheel.
+// The active graph owns both junction and mid-block lights. Never retain
+// their indices after a road rebuild or stop an already committed rider.
+function stopGap(ctx, e, s, distance, now, phase) {
+  if (!ctx.signalPhaseState || (!e.ms && !(e.el >= 0))) return Infinity;
+  const lights = ctx.graph.lights;
+  let gap = Infinity;
+  if (e.el >= 0 && !ctx.inBox(e)) {
+    const d = e.L - ctx.stopRem(e) - .9 - s;
+    if (d >= 0 && d <= distance + 8) {
+      const light = lights[e.el];
+      if (light && !ctx.flashing(light) && ctx.signalPhaseState(light, now, e.ea, phase).veh >= .5) gap = d;
+    }
+  }
+  // Mid-block crossings are not necessarily in distance order.
+  if (e.ms) for (const row of e.ms) {
+    const d = (e.hd?.mid?.get(row) ?? row[0] - 3.7) - .9 - s;
+    if (d < 0 || d >= gap || d > distance + 8) continue;
+    const light = lights[row[1]];
+    if (light && !ctx.flashing(light) && ctx.signalPhaseState(light, now, row[2], phase).veh >= .5) gap = d;
+  }
+  return gap;
+}
+
 // parks: river-parks.json; ctx: { THREE, scene, heightAt, unseen, lowSpec, graph: { edges, nodes, edgeBuckets }, origin, sido?(x, z), okEdge?(e) }
 export function createCityCyclists(parks, ctx) {
   const { THREE } = ctx, N = ctx.lowSpec ? 4 : 8;
-  const paths = [];
+  const paths = [], phase = {}, sample = [], frame = [];
   for (const r of parks?.rivers || []) for (const q of r.paths) {
     if (q.k === 1) continue;
     const p = q.pts, cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum.at(-1) + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
@@ -73,7 +97,14 @@ export function createCityCyclists(parks, ctx) {
   const riders = Array.from({ length: N }, (_, i) => ({ i, on: false, kind: '', path: null, e: null, s: 0, dir: 1, v: 5 }));
   const stats = { riding: 0, park: 0, street: 0, held: 0, spawns: 0, city: null, want: 0 };
   // point [x, z, dx, dz] at s on a flat [x, z, ...] line with cumulative lengths
-  const at = (p, cum, s) => { let lo = 0, hi = cum.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; } const t = (s - cum[lo]) / ((cum[hi] - cum[lo]) || 1), a = lo * 2, b = hi * 2; return [p[a] + (p[b] - p[a]) * t, p[a + 1] + (p[b + 1] - p[a + 1]) * t, p[b] - p[a], p[b + 1] - p[a + 1]]; };
+  const at = (p, cum, s) => {
+    let lo = 0, hi = cum.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; }
+    const t = (s - cum[lo]) / ((cum[hi] - cum[lo]) || 1), a = lo * 2, b = hi * 2;
+    sample[2] = p[b] - p[a]; sample[3] = p[b + 1] - p[a + 1];
+    sample[0] = p[a] + sample[2] * t; sample[1] = p[a + 1] + sample[3] * t;
+    return sample;
+  };
   const nearBox = (pa, px, pz, r) => px > pa.box[0] - r && px < pa.box[1] + r && pz > pa.box[2] - r && pz < pa.box[3] + r;
   const okEdge = ctx.okEdge || (e => e && e.kr && !e.dead && e.c >= 2 && e.c <= 4 && e.L > 8);
   const G = () => ctx.graph;
@@ -91,17 +122,22 @@ export function createCityCyclists(parks, ctx) {
     return mesh;
   }
   // world pose of a rider: [x, y, z, yaw]
-  function pose(r) {
+  function placeAt(out, x, y, z, fx, fz) {
+    out[0] = x; out[1] = y; out[2] = z; out[3] = Math.atan2(fx, fz);
+    if (out === frame) { out[4] = fx; out[5] = fz; }
+    return out;
+  }
+  function pose(r, out = []) {
     if (r.kind === 'park') {
-      const pa = r.path, [x, z, dx, dz] = at(pa.p, pa.cum, Math.max(0, Math.min(pa.L, r.s))), l = Math.hypot(dx, dz) || 1, fx = dx / l * r.dir, fz = dz / l * r.dir;
+      const pa = r.path, [x, z, dx, dz] = at(pa.p, pa.cum, Math.max(0, Math.min(pa.L, r.s))), l = Math.sqrt(dx * dx + dz * dz) || 1, fx = dx / l * r.dir, fz = dz / l * r.dir;
       const off = Math.min(0.6, pa.hw * 0.5), ox = x - fz * off, oz = z + fx * off;
       // the path top: 0.05 m over the highest ground across it (river-parks.js), so the wheels sit on it, not in it
       const y = Math.max(ctx.heightAt(x, z), ctx.heightAt(ox, oz), ctx.heightAt(x + fz * pa.hw, z - fx * pa.hw)) + 0.05;
-      return [ox, y, oz, Math.atan2(fx, fz)];
+      return placeAt(out, ox, y, oz, fx, fz);
     }
-    const e = r.e, [x, z, dx, dz] = at(e.pts, e.cumLen, Math.max(0, Math.min(e.L, r.s))), l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l;
+    const e = r.e, [x, z, dx, dz] = at(e.pts, e.cumLen, Math.max(0, Math.min(e.L, r.s))), l = Math.sqrt(dx * dx + dz * dz) || 1, fx = dx / l, fz = dz / l;
     const off = Math.max(1, (e.w || 6) / 2 - 0.7), ox = x - fz * off, oz = z + fx * off;
-    return [ox, ctx.heightAt(ox, oz), oz, Math.atan2(fx, fz)];
+    return placeAt(out, ox, ctx.heightAt(ox, oz), oz, fx, fz);
   }
   function spawnPark(r, px, pz, now) {
     const cand = paths.filter(pa => nearBox(pa, px, pz, SPAWN_MAX));
@@ -122,9 +158,9 @@ export function createCityCyclists(parks, ctx) {
   }
   // on along the straightest street out of the edge's end node (a U-turn only when there is no other way)
   function nextEdge(e) {
-    const g = G(), out = (g?.nodes?.[e.v]?.[3] || []).map(id => g.edges[id]).filter(okEdge);
+    const g = G(), out = g?.nodes?.[e.v]?.[3] || [];
     let best = null, bd = -2, back = null;
-    for (const n of out) { if (n.v === e.u) { back = n; continue; } const c = e.dx1 * n.dx0 + e.dz1 * n.dz0; if (c > bd) { bd = c; best = n; } }
+    for (const id of out) { const n = g.edges[id]; if (!okEdge(n)) continue; if (n.v === e.u) { back = n; continue; } const c = e.dx1 * n.dx0 + e.dz1 * n.dz0; if (c > bd) { bd = c; best = n; } }
     return best || back;
   }
   // 시도: 1 km 칸마다 한 번 (ctx.sido(x, z), 없으면 null)
@@ -148,22 +184,47 @@ export function createCityCyclists(parks, ctx) {
         fleet.clear(r);
         continue;
       }
-      let waiting = false;
+      let waiting = false, position, distance, pace = 1;
       if (r.on) {
         if (r.kind === 'park') { r.s += r.dir * r.v * dt; if (r.s < 0 || r.s > r.path.L) r.on = false; }
-        else if (shut.length && (() => { const [x, , z, yaw] = pose(r); return xingAhead(x, z, Math.sin(yaw), Math.cos(yaw), shut); })()) { held++; waiting = true; }
-        else { r.s += r.v * dt; while (r.on && r.s > r.e.L) { const n = nextEdge(r.e); if (!n) r.on = false; else { r.s -= r.e.L; r.e = n; } } if (r.on && !okEdge(r.e)) r.on = false; }
-        if (r.on) { const [x, , z] = pose(r), d = Math.hypot(x - px, z - pz); if (d > FAR || r.i >= want && ctx.unseen(x, z, px, pz) && d > SPAWN_MIN) r.on = false; }
+        else if (!okEdge(r.e)) r.on = false;
+        else {
+          if (shut.length) {
+            const [x, , z, , fx, fz] = pose(r, frame);
+            if (xingAhead(x, z, fx, fz, shut)) { held++; waiting = true; }
+          }
+          let left = waiting ? 0 : r.v * dt;
+          while (left > 0) {
+            const gap = stopGap(ctx, r.e, r.s, left, now, phase);
+            // Brake over the last 8 m and clamp even a long update at the line.
+            if (gap < 8) pace = Math.sqrt(gap / 8);
+            const step = Math.min(gap, left * pace);
+            r.s += step;
+            if (step >= gap) { waiting = true; break; }
+            if (r.s <= r.e.L) break;
+            const n = nextEdge(r.e);
+            if (!n) { r.on = false; break; }
+            left = r.s - r.e.L;
+            r.s = 0;
+            r.e = n;
+          }
+        }
+        if (r.on) {
+          position = pose(r, frame);
+          distance = Math.hypot(position[0] - px, position[2] - pz);
+          if (distance > FAR || r.i >= want && distance > SPAWN_MIN && ctx.unseen(position[0], position[2], px, pz)) r.on = false;
+        }
       }
       if (!r.on && r.i < want) {
+        position = null; waiting = false; pace = 1;
         const streetsNow = riders.filter(q => q.on && q.kind === 'street').length;
         if (streetsNow < streetN && (cand ||= streetEdges(px, pz)).length) spawnStreet(r, px, pz, Math.floor(now), cand);
         else if (nearPark) spawnPark(r, px, pz, Math.floor(now));
       }
       if (r.on) {
-        const [x, y, z, yaw] = pose(r);
-        bikePose(r, x, y, z, Math.sin(yaw), Math.cos(yaw), waiting ? 0 : r.v);
-        fleet.place(r, x, y, z, yaw, r.held ? 0 : dt, Math.hypot(x - px, z - pz));
+        const [x, y, z, yaw, fx, fz] = position || pose(r, frame);
+        bikePose(r, x, y, z, fx, fz, waiting ? 0 : r.v * pace);
+        fleet.place(r, x, y, z, yaw, waiting ? 0 : dt * pace, position ? distance : Math.hypot(x - px, z - pz));
         riding++;
         r.kind === 'park' ? park++ : street++;
       } else fleet.clear(r);

@@ -118,7 +118,7 @@ export function make(L) {
     cyl.name = 'industry-round'; cyl.count = 0; cyl.visible = false; cyl.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cyl.setColorAt(0, C.setRGB(1, 1, 1)); o.scene.add(cyl); warm?.(cyl);
     let all;
     const api = createStreetProps({
-      ...o, geometry: new THREE.BoxGeometry(1, 1, 1), material: new THREE.MeshLambertMaterial({ color: 0xffffff }), maxCount: MAX[0], radius: [700, 420], move: 60, target: 'coll', col: true,
+      ...o, geometry: new THREE.BoxGeometry(1, 1, 1), material: new THREE.MeshLambertMaterial({ color: 0xffffff }), compact: true, maxCount: MAX[0], radius: [700, 420], move: 60, target: 'coll', col: true,
       compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps(ctx) : []; }, write: () => {},
       onRebuild: placed => {
         const n = [0, 0];

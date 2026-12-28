@@ -3,10 +3,10 @@
 // public/data/nature/sea-farms.json.
 // One instanced mesh, one draw call: MOST pieces of 14 triangles, no texture, no shadow. Blocks are laid out in slices of a millisecond and kept while near.
 // Kept clear: harbours of the passenger ships, bridges and everything within a few hundred metres of the shore. Nothing here stops a boat or a swimmer.
-import { CELL, farmAt, layBlock, placed, probes, stands } from './sea-farms-plan.js';
+import { CELL, farmAt, inSeason, layBlock, placed, probes, stands } from './sea-farms-plan.js';
 import { ENDS, HEAD, PAINT, PLACE, mesh } from './sea-farms-shapes.js';
 import { harbour } from './tidal-flats.js';
-import { today } from './farmland.js';
+import { gameDay } from '../lib/game-day.js';
 
 const { hypot, floor, ceil, round, min, max, cos, sin, atan2 } = Math;
 export const MOST = 640;
@@ -27,7 +27,7 @@ export function coastline(at, x, z) {
 
 export function createSeaFarms(env, scene, sea) {
   const { THREE } = env;
-  const day = today();
+  let date, day, dayNumber;
   const uniforms = {
     uSfEnd: { value: new Float32Array(ENDS.flat(2)) },
     uSfTime: { value: 0 },
@@ -47,6 +47,35 @@ export function createSeaFarms(env, scene, sea) {
   let lz = 1e9;
   let looks = 0;
   let sure = true; // false once a block was judged without its ground
+
+  // Both the daily boat draw and the growing season refer to the same
+  // Korean calendar date. Ordinary midnights do not rebuild the sea.
+  function calendar() {
+    const key = gameDay();
+    if (key === date) return;
+    const ms = Date.parse(key);
+    const next = (ms - Date.UTC(Number(key.slice(0, 4)), 0, 1)) / 864e5;
+    // Laver and pole nets share a season. A previously empty block can now
+    // have a farm, or a different region can win where seasons overlap.
+    if (date && (inSeason('laver', next) !== inSeason('laver', day) ||
+                 inSeason('kelp', next) !== inSeason('kelp', day))) {
+      leave();
+    }
+    dayNumber = ms / 864e5;
+    day = next;
+    date = key;
+  }
+
+  function leave() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    job = null;
+    blocks.clear();
+    object?.removeFromParent();
+    stats.pieces = stats.blocks = looks = 0;
+    stats.farm = '';
+    lx = 1e9;
+  }
 
   // ---- mesh ----
 
@@ -101,6 +130,10 @@ export function createSeaFarms(env, scene, sea) {
     if (angle === null) return null;
     sure = true;
     const out = layBlock(i, j, region.kind, angle).filter(afloat);
+    // Keep the numeric grid coordinates while visible. Working boats read
+    // them twice a second, without splitting and parsing each map key.
+    out.i = i;
+    out.j = j;
     out.farm = region.kind;
     out.sure = sure;
     return out;
@@ -173,15 +206,16 @@ export function createSeaFarms(env, scene, sea) {
     stats,
     /** Farms that are laid out now: [i, j, kind, pieces] and the height of the water, for the boats that work there (work-boats.js) */
     *farms() {
-      if (this.here) for (const [key, pieces] of blocks) if (pieces.farm) yield [...key.split(',').map(Number), pieces.farm, pieces];
+      if (this.here) for (const pieces of blocks.values()) if (pieces.farm) yield [pieces.i, pieces.j, pieces.farm, pieces];
     },
+    get season() { return day; },
+    get dayNumber() { return dayNumber; },
     get here() { return !!object?.parent; },
     get level() { return object?.position.y || 0; },
     /** fill light of the hour, glow: 0 day to 1 night */
     tick(px, pz, light, glow) {
       if (dead || !sea.stats.on) {
-        object?.removeFromParent();
-        lx = 1e9;
+        if (job || blocks.size || object?.parent) leave();
         return;
       }
       if (!regions) {
@@ -191,6 +225,7 @@ export function createSeaFarms(env, scene, sea) {
         }
         return;
       }
+      calendar();
       if (light) uniforms.uSfFill.value.copy(light);
       uniforms.uSfNight.value = glow || 0;
       uniforms.uSfStand.value = stands(sea.stats.tide.range > 1 ? sea.stats.tide.share : .6);
@@ -203,9 +238,8 @@ export function createSeaFarms(env, scene, sea) {
     },
     dispose() {
       dead = true;
-      cancelAnimationFrame(raf);
+      leave();
       if (!object) return;
-      object.removeFromParent();
       object.geometry.dispose();
       object.material.dispose();
       object.dispose();

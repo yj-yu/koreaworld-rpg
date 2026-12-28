@@ -426,8 +426,13 @@ export function createParkPlanting({ THREE }, scene) {
   function plantLayers() {
     tex = new THREE.DataTexture(null, 1024, 512, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4;
     const mat = patch(new THREE.MeshLambertMaterial({ map: tex, alphaTest: .42, side: THREE.DoubleSide }), U, false);
+    // fill caps both layers together. Stage their F-float rows from opposite
+    // ends so either layer may use the entire budget without a second copy.
+    const rows = new Float32Array(MAXF * F);
     return [false, true].map(light => {
-      const geo = plantGeometry(THREE, light), mesh = new THREE.InstancedMesh(geo, mat, MAXF), L = { mesh, near: 0, n: 0, ring: 0, seen: 0, sent: 0, m: new Float32Array(MAXF * 16), c: new Float32Array(MAXF * 3), t: new Float32Array(MAXF) }; mesh.name = light ? 'park-plants-light' : 'park-plants'; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
+      const geo = plantGeometry(THREE, light), mesh = new THREE.InstancedMesh(geo, mat, MAXF);
+      const L = { mesh, near: 0, n: 0, ring: 0, seen: 0, sent: 0, rows, start: light ? rows.length - F : 0, stride: light ? -F : F };
+      mesh.name = light ? 'park-plants-light' : 'park-plants'; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
       const IBA = mesh.instanceMatrix.constructor; mesh.instanceColor = new IBA( /* not in the app's THREE namespace */ new Float32Array(MAXF * 3), 3);
       geo.setAttribute('aType', new IBA(new Float32Array(MAXF), 1));
       // only the nearest plants cast. The depth material is a patched copy of the renderer's own, made at the first shadow draw (skipped)
@@ -574,7 +579,7 @@ export function createParkPlanting({ THREE }, scene) {
   // copy what is near into the mesh, nearest rings first; up to four turned copies of a plant close by
   const RING = [15, 38, 95, 170], RLOW = [9, 24, 40, 58], RYARD = [9, 24, 40, 40], COPY = [3, 2, 1, 1], CLOW = [2, 1, 1, 1], SGN = [[1, 1], [-1, -1], [1, -1], [-1, 1]];
   function fill(px, pz) {
-    const lo = low(), rs = lo ? RLOW : RING, cap = lo ? 1500 : MAXF, to = layers.map(L => [L.m, L.c, L.t]);
+    const lo = low(), rs = lo ? RLOW : RING, cap = lo ? 1500 : MAXF;
     let n = 0; for (const L of layers) L.n = 0;
     for (let k = 0; k < 4; k++) {
       for (const d of done.values()) {
@@ -582,12 +587,12 @@ export function createParkPlanting({ THREE }, scene) {
         const f = d.f; for (let i = 0; i < f.length && n < cap; i += F) {
           const q = (f[i + 12] - px) ** 2 + (f[i + 14] - pz) ** 2; if (q <= a || q > b) continue;
           if (thin && k > 1 && i / F & 1) continue; // every other plant beyond 24 m
-          const w = k > 1 || isTuft(f[i + 17]) ? 1 : 0, L = layers[w], [m, c, ty] = to[w], long = thin && k > 1 && joined(f, i);
+          const w = k > 1 || isTuft(f[i + 17]) ? 1 : 0, L = layers[w], m = L.rows, long = thin && k > 1 && joined(f, i);
           for (let e = 0; e < copies[k] && n < cap; e++, n++, L.n++) {
-            const o = L.n * 16, s = SGN[e][0], t = SGN[e][1];
+            const o = L.start + L.n * L.stride, s = SGN[e][0], t = SGN[e][1];
             for (let j = 0; j < 16; j++) m[o + j] = f[i + j] * (j < 4 ? s : j > 7 && j < 12 ? t : 1);
             if (long) for (let j = 0; j < 3; j++) { m[o + j] *= 2; m[o + 12 + j] = (f[i + 12 + j] + f[i + F + 12 + j]) / 2; }
-            c[L.n * 3] = c[L.n * 3 + 1] = c[L.n * 3 + 2] = f[i + 16]; ty[L.n] = f[i + 17] + (e ? 8 : 0);
+            m[o + 16] = f[i + 16]; m[o + 17] = f[i + 17] + (e ? 8 : 0);
           }
         }
       }
@@ -614,11 +619,11 @@ export function createParkPlanting({ THREE }, scene) {
     eye = { w: w.slice(), p: p.slice(), x: at[12], y: at[13], z: at[14] };
     viewPlanes(p, w, view);
     for (const L of layers) {
-      const { mesh, m, c, t, n } = L, M1 = mesh.instanceMatrix, C1 = mesh.instanceColor, T1 = mesh.geometry.attributes.aType; let a = 0, b = n;
-      for (let i = 0; i < n; i++) {
-        const q = i * 16, o = inWide(view, m[q + 12], m[q + 13], m[q + 14], eye.x, eye.y, eye.z) ? a++ : --b;
+      const { mesh, rows: m, n } = L, M1 = mesh.instanceMatrix, C1 = mesh.instanceColor, T1 = mesh.geometry.attributes.aType; let a = 0, b = n;
+      for (let i = 0, q = L.start; i < n; i++, q += L.stride) {
+        const o = inWide(view, m[q + 12], m[q + 13], m[q + 14], eye.x, eye.y, eye.z) ? a++ : --b;
         for (let j = 0; j < 16; j++) M1.array[o * 16 + j] = m[q + j];
-        C1.array[o * 3] = c[i * 3]; C1.array[o * 3 + 1] = c[i * 3 + 1]; C1.array[o * 3 + 2] = c[i * 3 + 2]; T1.array[o] = t[i];
+        const tint = m[q + 16]; C1.array[o * 3] = tint; C1.array[o * 3 + 1] = tint; C1.array[o * 3 + 2] = tint; T1.array[o] = m[q + 17];
         if (i === L.ring - 1) L.near = a;
       }
       if (!L.ring) L.near = 0;

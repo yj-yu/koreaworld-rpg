@@ -7,10 +7,13 @@ export const hhmm = m => { const v = Math.round(m) % 1440; return String(Math.fl
 /** [{ train, dep 분, time 'HH:MM', type, no, to 종착역, late 늦는 분 }], 떠나는 순서. 늦은 열차는 실제로 떠날 때까지 남는다 */
 export function departuresAt(tiles, index, station, { min, wd, day, n = 5 }) {
   const seen = new Set(), out = [];
-  for (const t of tiles) for (const p of t.passes) for (const s of p.stops) {
-    if (s.st !== station) continue;
-    const R = index.trains[p.train], dep = s.arr + s.wait, key = p.train + '|' + s.arr;
-    if (seen.has(key) || R[7] === station || !runsOn(R[2], wd)) continue; seen.add(key);
+  for (const t of tiles) for (const p of t.passes) for (let i = 0; i < p.calls.length; i += 3) {
+    if (p.calls[i] !== station) continue;
+    const R = index.trains[p.train], dep = p.calls[i + 1] + p.calls[i + 2], key = p.train + '|' + p.calls[i + 1];
+    if (seen.has(key) || !runsOn(R[2], wd)) continue;
+    // 홍성 순환 열차는 출발역과 종착역이 같다. 출발 뒤에도 달리는 첫 구간만 표시한다.
+    if (R[7] === station && !(R[6] === station && p.t0 === dep && p.t1 > dep)) continue;
+    seen.add(key);
     const late = delayOf(R, day); if (dep + late < min) continue;
     out.push({ train: p.train, dep, time: hhmm(dep), type: TYPES[R[0]], no: R[1], to: index.stations[R[7]][0], late });
   }

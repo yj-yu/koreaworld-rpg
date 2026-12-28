@@ -7,23 +7,38 @@ export const MOST_CM = 50; // brightest value of the map
 
 const { round, min, max, SQRT2 } = Math;
 
-/** Distance in cells of every wet cell to the nearest dry one, in two sweeps. Cells outside the map count as wet: a lake may go on there */
-export function shores(wet, n) {
+// Each sweep reads only the preceding cell and the preceding row. Count
+// from the start of the sweep so neither diagonal wraps at a map edge.
+// Missing neighbours are open water, not an artificial shore.
+function* distances(wet, n) {
   const d = new Float32Array(n * n);
-  for (let q = 0; q < d.length; q++) d[q] = wet[q] ? 1e4 : 0;
-  const take = (q, i, j, di, dj, w) => {
-    const [a, b] = [i + di, j + dj];
-    if (a >= 0 && b >= 0 && a < n && b < n) d[q] = min(d[q], d[b * n + a] + w);
-  };
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const q = j * n + i;
-    if (d[q]) for (const [a, b, w] of [[-1, 0, 1], [0, -1, 1], [-1, -1, SQRT2], [1, -1, SQRT2]]) take(q, i, j, a, b, w);
-  }
-  for (let j = n - 1; j >= 0; j--) for (let i = n - 1; i >= 0; i--) {
-    const q = j * n + i;
-    if (d[q]) for (const [a, b, w] of [[1, 0, 1], [0, 1, 1], [1, 1, SQRT2], [-1, 1, SQRT2]]) take(q, i, j, a, b, w);
+  for (const step of [1, -1]) {
+    let q = step === 1 ? 0 : d.length - 1;
+    for (let row = 0; row < n; row++) {
+      for (let col = 0; col < n; col++, q += step) {
+        if (!wet[q]) continue;
+        let best = step === 1 ? 1e4 : d[q];
+        if (col) best = min(best, d[q - step] + 1);
+        if (row) {
+          const prev = q - step * n;
+          best = min(best, d[prev] + 1);
+          if (col) best = min(best, d[prev - step] + SQRT2);
+          if (col + 1 < n) best = min(best, d[prev + step] + SQRT2);
+        }
+        d[q] = best;
+      }
+      if ((row & 31) === 31) yield;
+    }
   }
   return d;
+}
+
+/** Distance in cells to the nearest dry cell, for synchronous callers. */
+export function shores(wet, n) {
+  const steps = distances(wet, n);
+  let turn;
+  do turn = steps.next(); while (!turn.done);
+  return turn.value;
 }
 
 /**
@@ -45,15 +60,24 @@ export function* iceMap(px, pz, cover, line, data = new Uint8Array(SIZE * SIZE *
   }
   let most = 0;
   if (count) {
-    const d = shores(wet, SIZE);
-    yield;
-    for (let q = 0; q < d.length; q++) {
-      // dry cells keep the ice of the bank, so that it runs right up to the shore between two cells
-      const cm = read(line, max(0, d[q] - .5) * CELL);
-      if (wet[q]) most = max(most, cm);
-      data[q * 4] = round(min(1, cm / MOST_CM) * 255);
-      data[q * 4 + 1] = min(255, round(d[q] * CELL / 4));
-      data[q * 4 + 3] = 255;
+    const d = yield* distances(wet, SIZE);
+    // Dry cells keep the ice of the bank for interpolation. Compute it
+    // once, especially for maps with just a narrow river or small pond.
+    const bank = round(min(1, read(line, 0) / MOST_CM) * 255);
+    for (let j = 0; j < SIZE; j++) {
+      for (let q = j * SIZE; q < (j + 1) * SIZE; q++) {
+        if (wet[q]) {
+          const cm = read(line, (d[q] - .5) * CELL);
+          most = max(most, cm);
+          data[q * 4] = round(min(1, cm / MOST_CM) * 255);
+          data[q * 4 + 1] = min(255, round(d[q] * CELL / 4));
+        } else {
+          data[q * 4] = bank;
+          data[q * 4 + 1] = 0;
+        }
+        data[q * 4 + 3] = 255;
+      }
+      if ((j & 31) === 31 && j + 1 < SIZE) yield;
     }
   }
   return { data, box: [X, Z, 1 / CELL], wet: count, most };

@@ -143,6 +143,15 @@ render();
 assert.deepEqual(trees3d.stats, { gink: [2, 2] });
 assert.deepEqual([...near.value], [0, 0, 60]);
 const crowns = root.children[0], close = scene.getObjectByName('street-tree-gink-close');
+// Planting a small pruned tree beside another tree only changes its own detail.
+scene.userData.prunedTree = (species, x, z) => species === 'gink' && x === 2 && z === 0;
+crowns.instanceMatrix.needsUpdate = true;
+render();
+assert.deepEqual(trees3d.stats.gink, [1, 3]);
+delete scene.userData.prunedTree;
+crowns.instanceMatrix.needsUpdate = true;
+render();
+assert.deepEqual(trees3d.stats.gink, [2, 2]);
 assert.ok(crowns.geometry.attributes.aNear.array.every(v => v === 1), 'pooled trees with a detailed twin can fold away');
 // The two detail levels share the same world variant. A mirror, the canvas
 // and the WebGPU renderer must not consume the pending warmup.

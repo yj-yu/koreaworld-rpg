@@ -258,20 +258,28 @@ const DI = [1, -1, 0, 0, 1, 1, -1, -1], DJ = [0, 0, 1, -1, 1, -1, 1, -1];
 // Road surfaces may connect over steps. Use the same limit when smoothing
 // a route, including the walker's shortcut to the next bend.
 const cliff = (kind, u, v, dh, length) => dh > .7 * length + .1 && !(kind[v] && kind[u]);
+// A predecessor is always one of eight neighbours. Store its direction and
+// closed flag in one byte. The low three bits store the direction of entry.
+const CLOSED = 8;
+function workspace(N) {
+  const size = min(N, 65536); // push doubles both buffers if the frontier grows
+  return { gs: new Float32Array(N), state: new Uint8Array(N), hi: new Int32Array(size), hf: new Float64Array(size) };
+}
+
 async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
   const G = g.G;
   if (!g.cost) { g.cost = new Uint8Array(g.nx * g.nz); for (let i = 0; i < g.cost.length; i++) g.cost[i] = Math.round(KC[g.kind[i]] * 20); } // 집 안 칸 지도처럼 값 없이 온 것
   const N = g.nx * g.nz, nx = g.nx, nz = g.nz, C = g.C, blk = g.blk, kind = g.kind, hgt = g.hgt, cost = g.cost, C2 = C * .025, CD = C2 * SQRT2;
-  let P = POOL;
-  const mine = !POOLB; if (mine) { if (!P || P.gs.length < N) P = POOL = { gs: new Float32Array(N), came: new Int32Array(N), shut: new Uint8Array(N), hi: new Int32Array(65536), hf: new Float64Array(65536) }; POOLB = true; }
-  else P = { gs: new Float32Array(N), came: new Int32Array(N), shut: new Uint8Array(N), hi: new Int32Array(65536), hf: new Float64Array(65536) };
+  const mine = !POOLB;
+  const P = mine && POOL && POOL.gs.length >= N ? POOL : workspace(N);
+  if (mine) { POOL = P; POOLB = true; }
   try {
-    const gs = P.gs, came = P.came, shut = P.shut; let hi = P.hi, hf = P.hf, hn = 0;
+    const { gs, state } = P;
+    let hi = P.hi, hf = P.hf, hn = 0;
     // A second plan can borrow this pool before the caller resumes after
     // await. Finish smoothing while the route still owns its cost array.
-    const finish = (id, ok) => ({ path: pull(g, back(came, id), gs), ok });
-    // Every discovered cell gets a parent before it enters the heap.
-    gs.fill(Infinity, 0, N); came[s] = -1; shut.fill(0, 0, N);
+    const finish = (id, ok) => ({ path: pull(g, back(state, s, id, nx), gs), ok });
+    gs.fill(Infinity, 0, N); state.fill(0, 0, N);
     const tI = t % nx, tJ = (t - tI) / nx, WC = W * C, K = SQRT2 - 2;
     const push = (id, f) => {
       if (hn === hi.length) { const a = new Int32Array(hn * 2), b = new Float64Array(hn * 2); a.set(hi); b.set(hf); hi = P.hi = a; hf = P.hf = b; }
@@ -290,19 +298,19 @@ async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
     hAt(g, s); gs[s] = 0; push(s, hOf(s % nx, (s - s % nx) / nx));
     let best = s, bh = Infinity, n = 0, t0 = NOW();
     while (hn) {
-      const u = pop(); if (shut[u]) continue; shut[u] = 1;
+      const u = pop(); if (state[u] & CLOSED) continue; state[u] |= CLOSED;
       if (u === t) return finish(t, true);
-      const ui = u % nx, uj = (u - ui) / nx, hu = hOf(ui, uj); if (hu < bh) { bh = hu; best = u; }
+      const uj = (u / nx) | 0, ui = u - uj * nx, hu = hOf(ui, uj); if (hu < bh) { bh = hu; best = u; }
       if (++n > maxExp) break;
       if (!(n & 1023) && NOW() - t0 > budget) { await tick(); t0 = NOW(); }
       const hu0 = hgt[u], cu = cost[u], gu = gs[u];
       for (let d = 0; d < 8; d++) {
         const di = DI[d], dj = DJ[d], i = ui + di, j = uj + dj; if (i < 0 || j < 0 || i >= nx || j >= nz) continue;
-        const v = j * nx + i; if (shut[v]) continue;
+        const v = j * nx + i; if (state[v] & CLOSED) continue;
         const hv = hgt[v] === hgt[v] ? hgt[v] : hAt(g, v); if (blk[v]) continue;
         if (d > 3) { // 모서리를 비스듬히 자르지 않는다
-          const a = u + di, b = u + dj * nx; if (hgt[a] !== hgt[a]) hAt(g, a); if (hgt[b] !== hgt[b]) hAt(g, b);
-          if (blk[a] || blk[b]) continue;
+          // Cardinal neighbours are visited first, so both side cells already have water flags.
+          if (blk[u + di] || blk[u + dj * nx]) continue;
         }
         const dg = d > 3, L = dg ? SQRT2 * C : C, dh = abs(hv - hu0);
         if (cliff(kind, u, v, dh, L)) continue; // 옹벽, 절벽 (도로면끼리는 계단, 경사로로 이어져 있다고 본다)
@@ -310,13 +318,21 @@ async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
         if (dh) c *= 1 + 2.5 * min(1, dh / L);
         if (cost[v] >= 44 && cu < 44) c += UNMARKED;
         c += gu;
-        if (c < gs[v]) { gs[v] = c; came[v] = u; push(v, c + hOf(i, j)); }
+        if (c < gs[v]) { gs[v] = c; state[v] = d; push(v, c + hOf(i, j)); }
       }
     }
     return finish(best, false);
   } finally { if (mine) { POOLB = false; POOLT = NOW(); if (G) sweep(G); } }
 }
-function back(came, t) { const out = [t]; for (let u = came[t]; u >= 0; u = came[u]) out.push(u); return out.reverse(); }
+function back(state, start, u, nx) {
+  const out = [u];
+  while (u !== start) {
+    const d = state[u] & 7;
+    u -= DI[d] + DJ[d] * nx;
+    out.push(u);
+  }
+  return out.reverse();
+}
 
 // 두 칸 사이를 곧게 걸어도 되는지: 지나는 칸이 모두 열려 있고, 곧은 길의 값(칸 값 x 길이)이 A* 길 값보다 크지 않다
 //   (차도를 비스듬히 오래 가로지르거나 보도를 버리고 질러가는 곧은 선을 막는다). lim이 없으면 두 끝 칸 값까지만 허용

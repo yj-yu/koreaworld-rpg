@@ -18,6 +18,12 @@ const plan = (files, tests, read = readTest, manifests) => buildPlan(files, test
 
 assert.ok(plan(['public/coast/sihwa.js'], ['coast-live.mjs'], () => '').selected.has('coast-live.mjs'));
 
+for (const path of ['public/journey/metro-data.js', 'public/props-ext/regional-metro.json']) {
+  const name = 'metro-exit-doors.mjs';
+  // Keep the real suite, including the scene cost check for props-ext. Hide direct imports only.
+  assert.ok(plan([path], undefined, () => '').selected.has(name), path);
+}
+
 for (const path of ['src/environment.js', 'src/tree-distance.js', 'src/camera.js', 'src/renderer.js', 'scripts/vite-glsl-minify.mjs', 'src/shaders/fog.frag', 'public/app-ext/street-ao.js', 'public/app-ext/skyline-light.js']) {
   assert.deepEqual(browserChecks([path]), { render: true, flight: false }, path);
 }
@@ -66,7 +72,25 @@ for (const selected of [new Map(), pick('phone'), pick('public-loading', 'phone'
   assert.deepEqual(runs.flat().sort(), ['webgl2', 'webgpu'].flatMap(m => ['cold', 'first', 'high', 'still', 'top'].map(p => `--${m} --${p}`)));
 }
 const groups = shards(everything);
-assert.equal(groups.length, 3);
+assert.equal(groups.length, 8);
+// Above the ordinary three-runner plan, the matrix still dispatches
+// every invocation exactly once, including split graphics cases.
+{
+  const selected = new Map(everything.map(name => [name, 1]));
+  const jobs = splitChecks({ selected });
+  assert.deepEqual(jobs, groups.map((_, i) => 'tests-' + (i + 1)));
+  for (const [i, job] of jobs.entries()) {
+    assert.ok(groups[i].length);
+    assert.deepEqual(testsFor(job, { selected }), groups[i]);
+  }
+  for (const job of ['tests-0', 'tests-01', 'tests-9', 'tests-10', 'tests-2-extra']) {
+    assert.throws(() => testsFor(job, { selected }), /Unknown/);
+  }
+  const cases = groups.flat();
+  assert.equal(cases.filter(n => n.startsWith('webgpu-pipeline.mjs ')).length, 10);
+  assert.equal(cases.filter(n => n.startsWith('webgpu-hooks.mjs ')).length, 4);
+  assert.deepEqual(shards(everything), groups, 'the planner and every job need identical assignments');
+}
 assert.ok(groups.slice(1).flat().every(n => phaseFor(n) !== 'isolated'));
 assert.ok(groups.some(g => ['regional-taxi-stands.mjs', 'regional-ktx-taxi-queue.mjs'].every(n => g.includes(n))));
 for (const name of ['public-loading.mjs', 'public-module-minification.mjs', 'people-fallback.mjs']) assert.ok(!groups.flat().includes(name), name);
@@ -74,9 +98,28 @@ assert.throws(() => testsFor('tests-9', { selected: new Map() }), /Unknown/);
 // Repeating shared checks uses the same folders as CI.
 for (const file of ['ci', 'pages']) assert.ok(readFileSync('.github/workflows/' + file + '.yml', 'utf8').includes(checkoutPaths.map(p => ' '.repeat(12) + p + '\n').join('')));
 for (const file of ['public/nationsim/tiles/nsim_h8.bin', 'public/nationsim/tiles-busan/manifest.json',
+  'research/seoulsim/data/economy-kr.json', 'research/seoulsim/data/korea-targets.json',
   'research/nationsim/roadgraph.py', 'research/nationsim/data/kosis_calib.json']) {
   // Isolate the dynamic rule from the separate literal-path scan.
   assert.ok(plan([file], ['nationsim-tiles.mjs'], () => '').selected.has('nationsim-tiles.mjs'), file);
+}
+// A shared world file or a single source document can invalidate the baked result.
+for (const [file, checks] of [
+  ['public/data/social/korea-social.json', ['nationsim-tiles']],
+  ['public/data/korea-atlas.json', ['bespoke-terraces', 'nationsim-tiles']],
+  ['public/data/world-static.json', ['leveled-landmarks', 'nationsim-tiles']],
+  ['scripts/regional-landmarks/bespoke/sangju-okdong-seowon.json', ['bespoke-terraces']],
+  ['scripts/regional-landmarks/register-bespoke.mjs', ['bespoke-terraces']],
+  ['public/models/heroes/beach-busan-gwangalli.glb', ['leveled-landmarks']],
+  ['contributions/assets/beach-busan-gwangalli.json', ['community-oss']],
+]) {
+  const { selected } = plan([file]);
+  for (const name of checks) assert.ok(selected.has(name + '.mjs'), file + ' needs ' + name);
+}
+// Each source can move a discovery marker without touching the marker file.
+for (const source of ['data/port-boats.bin', 'traffic-ext/bike-paths.json', 'props/market-arcades.js',
+  'journey/night-market.js', 'props/ports.json', 'journey/metro-data.js']) {
+  assert.ok(plan(['public/' + source]).selected.has('local-legends.mjs'), source);
 }
 const searchBody = plan(['public/app-ext/search.js']);
 assert.equal(searchBody.areas, 'screens');
@@ -160,6 +203,21 @@ for (const file of ['public/chunks/manifest.json', 'public/chunks/c_-19_8.bin', 
   assert.ok(names([file]).includes('tower-driveways.mjs'), file);
 }
 assert.ok(names(['public/data/parking/p_-1_-1.bin']).includes('parking-crossings.mjs'));
+// The forecourts are fixed in world coordinates. The roads and buildings
+// around them can move even when neither fuel pack changes.
+const forecourts = ['fuel-stations', 'regional-osm-fuel-ev', 'regional-fuel-rail'];
+for (const [file, expected] of [
+  ['public/korea/r_-2_3.bin', forecourts],
+  ['public/korea/m_17_-2.bin', forecourts],
+  ['public/korea/rw_0_19.json', ['regional-fuel-rail']],
+  ['scripts/bake-fuel-stations.mjs', forecourts],
+  ['scripts/bake-regional-osm-fuel.mjs', ['regional-osm-fuel-ev', 'regional-fuel-rail']],
+  ['public/korea/bs_-2_3.json', []],
+  ['public/korea/xw_0_2.bin', []],
+]) {
+  const selected = plan([file]).selected;
+  assert.deepEqual(forecourts.filter(t => selected.has(t + '.mjs')), expected, file);
+}
 const derived = ['han-reflections', 'project-atlas', 'promote-local-assets', 'regional-night-lights', 'regress-playgrounds', 'twin'];
 for (const [file, expected] of [
   ['public/chunks/manifest.json', ['han-reflections', 'regress-playgrounds', 'twin']],
@@ -186,7 +244,7 @@ for (const file of ['scripts/build-bank-heights.mjs', 'scripts/lib/bank-heights-
   assert.ok(selected.includes('bank-heights.mjs'), file);
 }
 assert(!names(['public/chunks/height_notes.txt']).includes('bank-heights.mjs'));
-for (const file of ['scripts/vite-glsl-minify.mjs', 'src/surface-highlights.js']) {
+for (const file of ['scripts/vite-glsl-minify.mjs', 'src/surface-highlights.js', 'src/street-surfaces.js']) {
   assert.ok(names([file]).includes('vite-glsl-minify.mjs'), file);
 }
 for (const file of ['scripts/lib/fleet-bake/models.js', 'scripts/bake-fleet-models.mjs', 'public/models/fleet-pack.fmb', 'src/fleet/models.js']) {
@@ -379,7 +437,8 @@ assert.ok(!rides({ inputs: null, ref: 'refs/heads/merge-train/1' }) && !rides({}
   try {
     git('read-tree', 'HEAD');
     git('update-index', '--cacheinfo', '100644,' + git('rev-parse', 'HEAD:package.json') + ',src/main.js');
-    const base = git('-c', 'user.name=test', '-c', 'user.email=test@localhost', 'commit-tree', git('write-tree'), '-m', 'test');
+    // All entries are from HEAD. Comparing paths needs only their IDs, even in a partial clone.
+    const base = git('-c', 'user.name=test', '-c', 'user.email=test@localhost', 'commit-tree', git('write-tree', '--missing-ok'), '-m', 'test');
     const jobs = event => {
       writeFileSync(at('event'), JSON.stringify(event)); writeFileSync(at('out'), '');
       execFileSync('node', ['scripts/ci-tests.mjs', 'plan', base], { env, stdio: ['ignore', 'ignore', 'inherit'] });

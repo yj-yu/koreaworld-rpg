@@ -12,6 +12,30 @@ const keyOf = (t, o) => [o.width, o.height, o.depth, o.levels, t.format, t.type,
 const packs = (t, o) => t.source.dataReady && t.format === RGBAFormat && t.type === UnsignedByteType && t.magFilter === LinearFilter && !t.internalFormat && !t.mipmaps.length
   && !t.isArrayTexture && !t.isDataArrayTexture && !(o.depth > 1) && o.width * o.height >= 32768 && o.width % 4 === 0 && o.height % 4 === 0;
 
+// A canvas at rest (lib/canvas-rest.js) or a picture still on its way (lib/picture-stream.js) answers with a size and no pixels.
+// WebGLRenderer draws without it and asks again. Three's node renderer noted it as sent with nothing on the card, and the list of
+// bindings that wanted it threw. In a compile that left the target of the compile set, and the canvas froze for the visit.
+// Now Three's own blank picture holds the place, and the real one is sent once it is there.
+export function holdPlaces(textures, backend, { every = 100, tries = 100 } = {}) {
+  const { updateTexture } = textures;
+  textures.updateTexture = function (texture, options) {
+    const generation = updateTexture.call(this, texture, options);
+    if (texture.isRenderTargetTexture || texture.isDepthTexture || texture.isFramebufferTexture) return generation;
+    const card = backend.get(texture);
+    if (card.texture || card.externalTexture) return generation;
+    const data = this.get(texture);
+    backend.createDefaultTexture(texture);
+    data.isDefaultTexture = true;
+    const look = left => {
+      if (!left || !this.has(texture) || this.get(texture) !== data || !data.isDefaultTexture) return; // thrown away, or sent
+      if (texture.image && texture.image.complete !== false) texture.needsUpdate = true;
+      else setTimeout(look, every, left - 1);
+    };
+    setTimeout(look, every, tries);
+    return generation;
+  };
+}
+
 export function sharePictures(backend) {
   const { createTexture, updateTexture, generateMipmaps, destroyTexture } = backend;
   const sources = new WeakMap(), used = new WeakMap(); // source -> key -> picture, texture -> picture

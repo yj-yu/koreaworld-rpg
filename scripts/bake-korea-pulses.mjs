@@ -64,8 +64,15 @@ export function bakePulses() {
     };
     out.set(file, Buffer.from(JSON.stringify(pulse) + '\n'));
   }
-  const K = rj('public/data/news/korea.json'); K.pulses = CITIES.map(c => c[0]);
-  out.set('news/korea.json', Buffer.from(JSON.stringify(K, null, fs.readFileSync(path.join(ROOT, 'public/data/news/korea.json'), 'utf8').includes('\n  ') ? 2 : 0) + '\n'));
+  // Avoid rewriting unrelated market coordinates or attribution in the shared news file.
+  const raw = fs.readFileSync(path.join(ROOT, 'public/data/news/korea.json'));
+  const news = JSON.parse(raw), pulses = CITIES.map(c => c[0]);
+  if (JSON.stringify(news.pulses) === JSON.stringify(pulses)) {
+    out.set('news/korea.json', raw);
+  } else {
+    news.pulses = pulses;
+    out.set('news/korea.json', Buffer.from(JSON.stringify(news, null, raw.includes('\n  ') ? 2 : 0) + '\n'));
+  }
   return out;
 }
 

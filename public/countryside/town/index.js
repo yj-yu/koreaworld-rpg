@@ -23,7 +23,8 @@ export const FINE = 38;
 export const follows = 'at:';
 export const SHAPES = { ...boards, ...clinic, ...goods, ...monument, ...rental, ...shade, ...square, truck };
 
-export const load = async env => createPlaces((await env.json('country/towns.json')).towns);
+export const load = async env => createPlaces((await env.json('country/towns.json')).towns, 32);
+export const away = data => data.clear();
 
 /** One site for every part of the layout. before: those of the last hour, which go when the new ones are there */
 function sitesOf(place, state, before = []) {

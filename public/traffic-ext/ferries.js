@@ -103,6 +103,25 @@ export function boardPlan(P, n) {
   return { arr, st };
 }
 
+// A manifest runs from the start of boarding until the end of unloading on the
+// opposite shore. Demand can change in the meantime, but only for the next queue.
+// Key by actual sailing, even after skipping several cycles in a background tab.
+function prepareSailing(r, st, time, hour) {
+  const holiday = holRush();
+  const mainland = carsPerTrip(hour, false, holiday), island = carsPerTrip(hour, true, holiday);
+  if (r.aPlan?.st.length !== mainland) r.aPlan = boardPlan(st.P, mainland);
+  if (r.bPlan?.st.length !== island) r.bPlan = boardPlan(st.P, island);
+  const half = st.P / 2;
+  const leg = 2 * Math.round((time - st.u) / st.P) +
+    (st.u < UNLOAD ? -1 : st.u < half + UNLOAD ? 0 : 1);
+  if (r.leg === leg) return;
+  r.leg = leg;
+  const from = leg % 2 ? 'b' : 'a';
+  r.manifest = from === 'a' ? r.aPlan : r.bPlan;
+  r.load[from].length = 0;
+  r.over[from].length = 0;
+}
+
 // hoisting wire of a ramp: 1 m along +z, stretched to length by its instance matrix
 const wire = () => { const G = kit(0); tube(G, [[0, 0, 0], [0, 0, 1]], 0.03, [0.05, 0.055, 0.06], [0.42, 0], 5); return G; };
 
@@ -253,6 +272,16 @@ export function createFerries({ THREE, scene, assetUrl }) {
       if (r.wait) { r.off -= dt; r.held = (r.held || 0) + dt; } // a car waits for the way to clear: this ferry's timetable stands still
       const body0 = bodies.get(r), meOn = onDeck(body0, st0?.mode === 'walk' ? st0.pos : null), carOn = !!veh && onDeck(body0, veh.p), P2 = 2 * (DWELL + r.T.T);
       let st = ferryState(r.T, clock - r.lag, r.off);
+      // A player or vehicle can board the idle ferry with the ramp down. Never
+      // jump out to sea under them when weather clears or the morning run opens.
+      // Resume at boarding, then use the same bounded catch-up as a blocked ramp.
+      if (ok && r.now?.on === false && (meOn || carOn)) {
+        const delay = (st.u + P2 - UNLOAD) % P2;
+        const held = r.held || 0;
+        r.held = (held + delay) % P2;
+        r.off += held - r.held;
+        st = ferryState(r.T, clock - r.lag, r.off);
+      }
       // service over (or a gale) while under way: the ferry still finishes its trip back to a, then lies there
       const on = ok || r.run && st.at !== 'a'; r.run = on;
       if (!on) st = { s: 0, at: 'a', u: DWELL / 2, P: P2, tA: 0, tB: 0 };
@@ -303,12 +332,15 @@ export function createFerries({ THREE, scene, assetUrl }) {
       };
       const sy = sin(yaw), cy = cos(yaw), toW = (lx, lz) => [fx + cy * lx + sy * lz, fz - sy * lx + cy * lz];
       let nq = 0, na = 0;
+      if (on) prepareSailing(r, st, clock - r.lag + r.off, h);
+      else r.leg = null;
       if (on) for (const e of ['a', 'b']) {
-        const E = r[e], island = e === 'b', tau = e === 'a' ? st.tA : st.tB, bp = boardPlan(st.P, carsPerTrip(h, island, holRush())), plan = bp.st, quay = r.slip[e][1];
-        const from = e === 'a' ? 'b' : 'a', other = boardPlan(st.P, carsPerTrip(h, !island, holRush())).st, seed0 = (r.i * 7 + (e === 'a' ? 0 : 3)) * 13;
+        const E = r[e], tau = e === 'a' ? st.tA : st.tB, quay = r.slip[e][1];
+        const bp = st.at === e && since >= UNLOAD ? r.manifest : e === 'a' ? r.aPlan : r.bPlan;
+        const plan = bp.st, other = r.manifest.st;
+        const from = e === 'a' ? 'b' : 'a', seed0 = (r.i * 7 + (e === 'a' ? 0 : 3)) * 13;
         // ramp end at this quay in ferry local z: +z end at a, -z end at b
-        const rz = e === 'a' ? 23 : -23, atHere = st.at === e, sinceDock = tau - (st.P - DWELL);
-        if (atHere && sinceDock < UNLOAD - 2) r.load[e].length = 0; // the last load from here has left at the other end
+        const rz = e === 'a' ? 23 : -23, atHere = st.at === e, sinceDock = atHere ? since : -1;
         const placeOf = (load, k, at) => { const L = r.load[load]; if (!(L[k] >= 0)) { while (L.length < k) L.push(r.over[load].includes(L.length) ? -1 : place(r, load, at)); L[k] = r.over[load].includes(k) ? -1 : place(r, load, at); } return L[k]; };
         // waiting cars: arrived, not yet started boarding (drawn on the slots; the queue closes up over 3 s after each car leaves it)
         const arrived = bp.arr.filter(t => t <= tau).length, started = plan.filter(t => t <= tau).length, last = started ? plan[started - 1] : -1e9, shift1 = started ? min(1, (tau - last) / 3) : 1;

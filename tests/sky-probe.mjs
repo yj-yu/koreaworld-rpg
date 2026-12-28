@@ -114,12 +114,15 @@ assert.match(blueHour, /smoothstep\(\.035,\.12,vSunDirection.y\)\)\*\(1\.-uOvc\)
     assert.equal(programs.length,n);
     assert.deepEqual(Array.from(code.matchAll(/threeShaderData\[(\d+)\]/g), m=>assets[0][+m[1]]),programs);
   }
-  const facade = createRequire(import.meta.url).resolve('../src/surface-highlights.js');
-  const raw = readFileSync(facade,'utf8').replaceAll('\r\n','\n');
-  const skin = plugin.transform.call({emitFile(){assert.fail('extra facade fetch');}},raw,facade);
-  const fragments = Array.from(skin.matchAll(/threeShaderData\[(\d+)\]/g), m=>assets[0][+m[1]]);
-  const expected = Array.from(raw.matchAll(/\/\* glsl \*\/\s*\x60([^\x60]*)\x60/g),
-    ([, text])=>'\n'+minifyGLSL(text,false)+'\n');
+  const expected = [], fragments = [];
+  for (const file of ['../src/street-surfaces.js', '../src/surface-highlights.js']) {
+    const facade = createRequire(import.meta.url).resolve(file);
+    const raw = readFileSync(facade,'utf8').replaceAll('\r\n','\n');
+    const skin = plugin.transform.call({emitFile(){assert.fail('extra facade fetch');}},raw,facade);
+    fragments.push(...Array.from(skin.matchAll(/threeShaderData\[(\d+)\]/g), m=>assets[0][+m[1]]));
+    expected.push(...Array.from(raw.matchAll(/\/\* glsl \*\/\s*\x60([^\x60]*)\x60/g),
+      ([, text])=>'\n'+minifyGLSL(text,false)+'\n'));
+  }
   assert.equal(expected.length,39);
   assert.equal(fragments.filter(s=>s.includes('textureLod(map,vMapUv,1.8')).length,1,'one baked skyline filter');
   assert.equal(fragments.filter(s=>s.includes('textureLod(uStreetLight')).length,1);

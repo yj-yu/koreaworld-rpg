@@ -22,6 +22,8 @@ export function throughGreen(L, ax) {
 }
 // 길이 a와 b인 두 구간이 원(주기) 위에서 겹치는 초. d: a의 시작에서 b의 시작까지
 function overlap(a, b, d) {
+  // Preserve rounding at tied offsets. Replacing the double remainder
+  // by a floor subtraction can pick a different phase for an entire road.
   d = mod(d, CYCLE);
   return Math.max(0, Math.min(a, d + b) - d) + Math.max(0, Math.min(a, d - CYCLE + b));
 }
@@ -30,7 +32,7 @@ function overlap(a, b, d) {
 export function* planSignals({ edges, nodes, lights }, inBox, first = 0, kept = null) {
   const ours = L => L.real || L.est;
   // 신호마다 들어오는 길을 축별로 모은다: through 곧게 나갈 길이 있음, stem 막다른 쪽(삼거리에서 갈라져 나온 길)
-  const arms = new Map(), at = lid => { let a = arms.get(lid); if (!a) arms.set(lid, a = [0, 0, 0, 0, 0, 0]); return a; };
+  const arms = new Map(), at = lid => { let a = arms.get(lid); if (!a) arms.set(lid, a = [0, 0, 0, 0, 0, 0, 0]); return a; };
   const straight = e => {
     let best = null, bd = .7;
     for (const id of nodes[e.v]?.[3] || []) { const c = edges[id], d = e.dx1 * c.dx0 + e.dz1 * c.dz0; if (!c.dead && c.v !== e.u && d > bd) { bd = d; best = c; } }
@@ -40,21 +42,38 @@ export function* planSignals({ edges, nodes, lights }, inBox, first = 0, kept = 
     // 큰 교차로는 안쪽에 짧은 간선이 있어 몇 걸음 더 나가 본다
     let q = [e];
     for (let k = 0; k < 3; k++) {
-      const next = [];
+      let next;
       for (const f of q) for (const id of nodes[f.v]?.[3] || []) {
         const c = edges[id];
         if (c.dead || c.v === f.u) continue;
-        if (c.el === e.el && inBox(c)) next.push(c); else if (e.dx1 * c.dx0 + e.dz1 * c.dz0 > .6) return true;
+        if (c.el === e.el && inBox(c)) (next ||= []).push(c); else if (e.dx1 * c.dx0 + e.dz1 * c.dz0 > .6) return true;
       }
+      if (!next) return false;
       q = next;
     }
     return false;
   };
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = first; i < edges.length; i++) {
     if (!(i & 2047)) yield;
     const e = edges[i];
     if (!e || e.dead) continue;
-    if (e.el >= 0 && ours(lights[e.el]) && !inBox(e)) { const a = at(e.el); a[e.ea * 2 + (exits(e) ? 0 : 1)]++; a[4 + e.ea] = Math.max(a[4 + e.ea], e.w); }
+    if (e.el >= 0 && ours(lights[e.el]) && !inBox(e)) {
+      const a = at(e.el), L = lights[e.el];
+      a[e.ea * 2 + (exits(e) ? 0 : 1)]++;
+      a[4 + e.ea] = Math.max(a[4 + e.ea], e.w);
+      // Two staggered side streets can both end here without a straight
+      // exit. They are not a single T stem. Track both approach signs
+      // per axis, so parallel inbound lanes still count as one side.
+      if (L.est) {
+        if (L[0] < x0) x0 = L[0];
+        if (L[0] > x1) x1 = L[0];
+        if (L[1] < z0) z0 = L[1];
+        if (L[1] > z1) z1 = L[1];
+        const sign = e.ea ? e.dz1 * L[2] - e.dx1 * L[3] : e.dx1 * L[2] + e.dz1 * L[3];
+        a[6] |= (sign < 0 ? 1 : 2) << (2 * e.ea);
+      }
+    }
     if (e.ms) for (const q of e.ms) if (ours(lights[q[1]])) at(q[1])[q[2] * 2]++;
   }
   const fixed = new Set();
@@ -62,7 +81,14 @@ export function* planSignals({ edges, nodes, lights }, inBox, first = 0, kept = 
     // 다른 축에 차가 다니는 큰길이 없으면(골목, 횡단보도) 이쪽이 큰길이다
     const L = lights[lid];
     if (L.fx) continue; // 점멸등에는 주기가 없다
-    if (kept?.(L)) { fixed.add(lid); continue; }
+    const opposed = ((a[6] & 3) === 3 ? 1 : 0) | ((a[6] & 12) === 12 ? 2 : 0);
+    if (kept?.(L)) {
+      // The other approach may only now have entered the streamed graph.
+      // Keep phase, duration and walk lights, but withdraw the shared arrow.
+      L.stem &= ~opposed;
+      fixed.add(lid);
+      continue;
+    }
     // 서울 밖은 자리도 추정이라 큰길과 한 차로 길의 사거리가 많다. 이때는 큰길에 더 준다
     const thin = L.est ? [a[4] < NARROW, a[5] < NARROW] : [false, false];
     const main = !(a[2] || a[3]) ? 0 : !(a[0] || a[1]) ? 1 : a[0] ? (a[2] ? thin[0] === thin[1] ? -1 : thin[0] ? 1 : 0 : 0) : a[2] ? 1 : -1;
@@ -75,7 +101,11 @@ export function* planSignals({ edges, nodes, lights }, inBox, first = 0, kept = 
     if (L.sk >> 1 - main & 1 && !stem && !(L.na >> 1 - main & 1)) continue;
     L.s1 = main ? side : CYCLE - side;
     L.na |= 2 - main; // 건너는 축에는 따로 둔 좌회전 신호가 없다
-    L.stem = stem ? 2 - main : 0;
+    // Near a streamed boundary an apparent T can gain the missing
+    // approach on the next load. Start with plain green at that rim.
+    const rim = kept && x1 - x0 > 200 && z1 - z0 > 200 &&
+      (L[0] - x0 < 100 || x1 - L[0] < 100 || L[1] - z0 < 100 || z1 - L[1] < 100);
+    L.stem = stem && !rim ? (2 - main) & ~opposed : 0;
   }
   yield;
   // 길을 따라 이웃한 신호 쌍: [앞 신호, 축, 다음 신호, 축, 가는 시간, 무게]
@@ -110,10 +140,11 @@ export function* planSignals({ edges, nodes, lights }, inBox, first = 0, kept = 
   const gain = (l, off, all) => {
     let v = 0;
     for (const k of of.get(l)) {
-      const [a, ax, b, bx, t, w] = links[k], o = a === l ? b : a;
+      const edge = links[k], a = edge[0], b = edge[2], o = a === l ? b : a;
       if (!all && !set.has(o)) continue;
-      const [s0, g0] = G.get(a)[ax], [s1, g1] = G.get(b)[bx], oa = a === l ? off : lights[a][4], ob = b === l ? off : lights[b][4];
-      v += w * overlap(g0, g1, s1 - ob - (s0 - oa) - t) / Math.min(g0, g1);
+      const left = G.get(a)[edge[1]], right = G.get(b)[edge[3]];
+      const oa = a === l ? off : lights[a][4], ob = b === l ? off : lights[b][4];
+      v += edge[5] * overlap(left[1], right[1], right[0] - ob - (left[0] - oa) - edge[4]) / Math.min(left[1], right[1]);
     }
     return v;
   };
@@ -148,10 +179,14 @@ export function createRegionPlan() {
   const seen = new Map(), key = (i, j) => i * 1e5 + j;
   const kept = L => {
     const i = Math.floor(L[0] / CELL), j = Math.floor(L[1] / CELL);
-    let m = null, bd = CELL;
-    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const q of seen.get(key(a, b)) || []) {
-      const d = Math.hypot(q.x - L[0], q.z - L[1]);
-      if (d < bd) { bd = d; m = q; }
+    let m = null, bd = CELL * CELL;
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+      const bucket = seen.get(key(a, b));
+      if (!bucket) continue;
+      for (const q of bucket) {
+        const d = (q.x - L[0]) ** 2 + (q.z - L[1]) ** 2;
+        if (d < bd) { bd = d; m = q; }
+      }
     }
     if (!m || (m.flags ^ L[6]) & 3 || m.sv !== (L.sv | 0)) return false;
     const turned = Math.abs(m.ux * L[2] + m.uz * L[3]) < Math.SQRT1_2, swap = v => turned ? v >> 1 | (v & 1) << 1 : v;
@@ -166,7 +201,7 @@ export function createRegionPlan() {
     for (const lid of r.value.lights.keys()) {
       const L = graph.lights[lid], k = key(Math.floor(L[0] / CELL), Math.floor(L[1] / CELL));
       const m = { x: L[0], z: L[1], ux: L[2], uz: L[3], flags: L[6], s1: L.s1, na: L.na, stem: L.stem || 0, off: L[4], sv: L.sv | 0 }, a = seen.get(k);
-      if (!a) seen.set(k, [m]); else { const at = a.findIndex(q => Math.hypot(q.x - m.x, q.z - m.z) < 3); if (at < 0) a.push(m); else a[at] = m; }
+      if (!a) seen.set(k, [m]); else { const at = a.findIndex(q => (q.x - m.x) ** 2 + (q.z - m.z) ** 2 < 9); if (at < 0) a.push(m); else a[at] = m; }
     }
     return r.value;
   };

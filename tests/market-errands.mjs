@@ -122,6 +122,11 @@ assert.equal(all.length, 1, 'only the delivery made a toast');
 const card = cd.errandCard();
 assert.equal(card.title, '📦 시장 심부름 (도시 1/6)'); assert.ok(card.desc.includes('✅ <span>부산</span> <small>1번 배달</small>') && card.desc.includes('⬜ <span>대구</span>'), card.desc);
 
+G.map.dest = G.map.phoneGoal = { ...prevDest };
+T = Date.parse('2026-12-19T11:00:00+09:00'); tick(mx, mz); key(); assert.ok(cd.errands.job);
+G.map.phoneGoal = null; key();
+assert.equal(G.map.dest, null, 'cancelling an errand cannot revive finished phone directions');
+
 // 4. 연결
 const cdSrc = rd('public/journey/city-discovery.js'), qs = rd('public/quests/quests.js');
 assert.ok(cdSrc.includes('safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z);'));
