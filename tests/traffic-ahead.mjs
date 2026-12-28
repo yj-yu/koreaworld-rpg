@@ -26,6 +26,17 @@ import '../scripts/lib/han-river.mjs';
   const { D } = A.stats();
   for (const q of [0, 1, 2, 3, 4]) { const s = A.place(road, q); assert.ok(s < 0 || s > D && s < D + 140, 'a car appears only where it is a few pixels high'); }
   assert.ok(!A.gone(D * D) && A.gone((D + 200) ** 2), 'a car leaves the picture only beyond that');
+  // In Gangnam a distant patrol went through the rear of the camera
+  // footprint on the way to the scene. Its driver still owned the trip.
+  const outside = (D + 212) ** 2;
+  for (const kind of ['police','ambulance','firetruck']) {
+    const a = {kind, run:{}, em:{}, sr:false};
+    assert.equal(A.gone(outside,a),false,'dispatch continues even without a siren');
+    a.em = null; a.home = {};
+    assert.equal(A.gone(outside,a),false,'the return to base continues');
+    a.home = null;
+    assert.ok(A.gone(outside,a),'the same slot is reusable after the trip ends');
+  }
   cam.fov = 12; cam.updateProjectionMatrix(); A.frame(1, 0, 0, cam);
   assert.ok(!A.gone(700 ** 2) && A.pick(1) === null, 'zoomed in, nothing appears or leaves in the picture');
 }

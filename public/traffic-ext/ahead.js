@@ -6,7 +6,7 @@
 // Keeps the roads ahead of the camera as full as the others. Cars used to appear outside the picture only, so the avenue ahead drained.
 //   frame(dt, px, pz, cam): twice a second, works out D (m), the distance where a car is under TINY pixels high, and how many cars are missing ahead
 //   pick(salt) -> a road link to start on, D to D + BAND m ahead, or null when none is missing
-//   fits(x, z): may a car appear here although it is in the picture?   gone(d2): may it leave although it is in the picture?
+//   fits(x, z): may a car appear here although it is in the picture?   gone(d2, a): may it leave although it is in the picture?
 //   recall(): a car behind the camera that may be sent ahead now, or null
 //   fill: share of the extra cars in service, never under `least`, so there are never fewer cars than before
 const CAR_H = 1.5, TINY = 3.2, NEAR = 380, MOST = 620, BAND = 140, KEEP = 40;
@@ -85,5 +85,9 @@ export function createAhead({ agents, near, laneCount, pose, seed, roomy, shown,
     }
     return null;
   }
-  return { frame, pick, place, fits, recall, took() { lack--; }, gone: d2 => d2 > (D + BAND + KEEP) ** 2, get fill() { return fill; }, stats: () => ({ D, lack, share, fill, v }) };
+  // The camera may discard distant passing cars. Keep an assigned vehicle
+  // until dispatch releases it or the traffic manager's outer limit applies.
+  // Its siren can be off. The run handle can also outlive the assignment.
+  const gone = (d2, a) => d2 > (D + BAND + KEEP) ** 2 && !a?.em && !a?.home;
+  return { frame, pick, place, fits, recall, took() { lack--; }, gone, get fill() { return fill; }, stats: () => ({ D, lack, share, fill, v }) };
 }

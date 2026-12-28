@@ -3810,9 +3810,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // 150 m 안쪽에서도 회수한다. 30 m 이내와 화면 안(inShot)은 보호한다.
     const nightOff = ag.off && ag.edge?.kr && dn < .3 &&
       (d2 > 22500 || d2 > 900 && ag._who === 0 && ag.blockT > CYCLE_DIAG);
+    const outside = ahOn && !ag.isBus && !ag.hw && AH.gone(d2, ag);
     if (!ag.active || !ag.edge || tpFresh && ag.off || ag.respawn === 3 || d2 > 810000 ||
-        (d2 > far || nightOff || retire > 1 || (ag.off && (d2 > 40000 || ag.isBus && ag.edge?.kr) || retire) && unseen(m[4], m[6], px, pz) || ahOn && AH.gone(d2) && !ag.isBus && !ag.hw ||
-         ag.pursuit && !wasPursuit && d2 > 360000 || ag.pursuit && !ag.rb && d2 > cu2 && ag.cuT < simTime && unseen(m[4], m[6], px, pz)) && (!inShot(ag) || ahOn && AH.gone(d2) && !ag.isBus && !ag.hw && !ag.pursuit && !ag.sr)) {
+        (d2 > far || nightOff || retire > 1 || (ag.off && (d2 > 40000 || ag.isBus && ag.edge?.kr) || retire) && unseen(m[4], m[6], px, pz) || outside ||
+         ag.pursuit && !wasPursuit && d2 > 360000 || ag.pursuit && !ag.rb && d2 > cu2 && ag.cuT < simTime && unseen(m[4], m[6], px, pz)) && (!inShot(ag) || outside && !ag.pursuit && !ag.sr)) {
       if (ag !== ridingAgent) {
         // [BLDG-B] an agent whose spawn found no edge (e.g. a regional express coach far from any expressway) waits 1 s before the next
         // try, in the regional cities twice as long after each failure (16 s at most: full streets), afresh once the player is 150 m on: it retried every frame, each try a spawn edge search, and used up the frame's respawn budget (perf guard 1212)
