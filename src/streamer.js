@@ -1085,7 +1085,24 @@ export function triBounds(P, S) {
 // The grid is populated incrementally. Reuse only the bounds of the
 // current set of triangles. Heights and surface codes remain live.
 function cellBounds(cell) {
-  return cell.bb?.length * 3 === cell.s.length * 4 ? cell.bb : cell.bb = triBounds(cell.p, cell.s);
+  if (cell.bb?.length * 3 === cell.s.length * 4) return cell.bb;
+  cell.bands = null;
+  return cell.bb = triBounds(cell.p, cell.s);
+}
+
+// A busy 20 m square can contain hundreds of surface triangles. Each
+// 2.5 m strip records their original order in bits. Intersect the two
+// strips at a foot or wheel before testing the exact bounds and height.
+const band = (v, origin) => Mx(0, Mn(7, Mf((v - origin) * (8 / RCELL))));
+function roadBands(B, left, top) {
+  const words = Math.ceil(B.length / (4 * 32)), bits = new Uint32Array(16 * words);
+  for (let q = 0; q < B.length; q += 4) {
+    const word = q >>> 7, bit = 1 << (q >>> 2);
+    const right = band(B[q + 1], left), bottom = band(B[q + 3], top);
+    for (let x = band(B[q], left); x <= right; x++) bits[x * words + word] |= bit;
+    for (let z = band(B[q + 2], top); z <= bottom; z++) bits[(8 + z) * words + word] |= bit;
+  }
+  return bits;
 }
 
 export const pickY = (b, y, c = Infinity) => {
@@ -1142,7 +1159,8 @@ export class ChunkCollider {
   constructor() {
     this.quads = quadsOf; this.byChunk = new Map(); this._n = new Map();
     this._overhang = new Map(); this._cells = new Map();
-    this._p = new Map(); this._g = new Map(); this._pg = new Map(); this._wq = []; this._c = []; this._lastRoad = {}; this._rh = {};
+    this._p = new Map(); this._g = new Map(); this._pg = new Map(); this._wq = []; this._rh = {};
+    this._roadOwners = []; this._roadUsed = []; this._faces = new Uint32Array(128);
     this._blocks = []; this._blockKey = NaN;
     this._bg = new WeakMap(); this._h = { nx: 0, nz: 0, b: null }; this.extra = []; this.propObstacles = null; this.lastRoof = null;
   }
@@ -1168,7 +1186,9 @@ export class ChunkCollider {
     return out;
   }
   setRoad(key, pk, roads, prepared) {
-    this._lastRoad.ck = NaN;
+    // Drop every reference before giving the old tile its buffers back.
+    for (const entry of this._roadUsed) { entry.ck = null; entry.cells.length = 0; }
+    this._roadUsed.length = 0;
     const nk = this._nk(key), was = this._p.get(nk), half = this._pg.get(nk), grid = this._g.get(nk); this._g.delete(nk); this._pg.delete(nk);
     if (half) rbBack(half.t);
     if (grid) spent(grid.S); // the cells of the old grid are dropped with it, and the list above forgets them: their corners go back now
@@ -1291,18 +1311,22 @@ export class ChunkCollider {
     if (extra) for (const nk of extra) if (!this._g.has(nk)) return false;
     return ok;
   }
-  _owner(nk, ck) {
+  _owner(out, nk, ck) {
     const cl = this._rg(nk)?.get(ck);
-    if (cl && !this._c.includes(cl)) this._c.push(cl);
+    if (cl && !out.includes(cl)) out.push(cl);
   }
   _rc(x, z) {
-    // Nearby probes often share the same road cells. Reuse only the owner
-    // list, keeping the exact chunk bounds and the two outlying viaducts.
-    const out = this._c, ck = rcKey(Mf(x / RCELL), Mf(z / RCELL)), last = this._lastRoad;
+    // A crowd alternates between nearby cells. Keep up to 512 owner lists.
+    // A colliding slot never changes which chunks or viaducts we check.
+    const col = Mf(x / RCELL), row = Mf(z / RCELL), ck = rcKey(col, row);
+    const slot = (col * 23 + row) & 511;
+    const last = this._roadOwners[slot] ||= { ck: null, cells: [] };
     const x0 = Mf((x - ROAD_REACH) / CHUNK_SIZE), x1 = Mf((x + ROAD_REACH) / CHUNK_SIZE);
     const z0 = Mf((z - ROAD_REACH) / CHUNK_SIZE), z1 = Mf((z + ROAD_REACH) / CHUNK_SIZE);
     const owner = x>7430 && x<8200 && z>3070 && z<4010 ? (x<7770 ? 7 : 6) : x>-4070 && x<-2950 && z>5430 && z<5720 ? -8 : 0;
-    if (ck === last.ck && x0 === last.x0 && x1 === last.x1 && z0 === last.z0 && z1 === last.z1 && owner === last.owner) return out;
+    if (ck === last.ck && x0 === last.x0 && x1 === last.x1 && z0 === last.z0 && z1 === last.z1 && owner === last.owner) return last.cells;
+    if (last.ck === null) this._roadUsed.push(last);
+    const out = last.cells;
     last.ck = ck; last.x0 = x0; last.x1 = x1; last.z0 = z0; last.z1 = z1; last.owner = owner;
     out.length = 0;
     for (let tx = x0; tx <= x1; tx++)
@@ -1311,19 +1335,42 @@ export class ChunkCollider {
         if (cl) out.push(cl);
       }
     const extra = this._overhang.get(ck);
-    if (extra) for (const nk of extra) this._owner(nk,ck);
+    if (extra) for (const nk of extra) this._owner(out, nk, ck);
     // 능동로 고가와 노량진 올림픽대로는 원본 청크 밖으로 수백 m 이어진다.
-    if (owner > 0) for (let i=owner;i<=7;i++) this._owner(cKey(15,i),ck);
-    if (owner === -8) this._owner(cKey(-8,11),ck);
+    if (owner > 0) for (let i=owner;i<=7;i++) this._owner(out, cKey(15,i), ck);
+    if (owner === -8) this._owner(out, cKey(-8,11), ck);
     return out;
   }
   _sc(x, z, fn) { for (const cl of this._rc(x, z)) for (let i = 0, P = cl.p, S = cl.s; i < S.length; i += 3) { const y = triHitY(P, S[i], S[i + 1], S[i + 2], x, z); if (y === y) fn(y, cl, S[i]); } }
+  // Scratch offsets in the original corner list. Neither the surface
+  // code nor height is cached. A changed pack gets new cells and bounds.
+  _surface(cell, x, z) {
+    const previous = cell.bb, B = cellBounds(cell);
+    let out = this._faces, count = 0;
+    if (out.length <= B.length / 4) out = this._faces = new Uint32Array(B.length / 2);
+    // A small square or a single passing query needs no index.
+    if (B.length < 32 * 4 || previous !== B) {
+      for (let q = 0; q < B.length; q += 4)
+        if (x >= B[q] && x <= B[q + 1] && z >= B[q + 2] && z <= B[q + 3]) out[++count] = q / 4 * 3;
+    } else {
+      const left = Mf(x / RCELL) * RCELL, top = Mf(z / RCELL) * RCELL;
+      const bits = cell.bands ??= roadBands(B, left, top), words = bits.length / 16;
+      const col = band(x, left) * words, row = (8 + band(z, top)) * words;
+      // Lowest bit first. Stacked roads must keep their order on ties.
+      for (let w = 0; w < words; w++) for (let m = bits[col + w] & bits[row + w]; m; m &= m - 1) {
+        const face = w * 32 + 31 - Math.clz32(m & -m), q = face * 4;
+        if (x >= B[q] && x <= B[q + 1] && z >= B[q + 2] && z <= B[q + 3]) out[++count] = face * 3;
+      }
+    }
+    out[0] = count;
+    return out;
+  }
   roadAt(x, z, maxY = Infinity, refY = Infinity) {
     let best = bridgeSurfaceAt(x, z, 1.5, maxY) ?? -Infinity;
     for (const cl of this._rc(x, z)) {
-      const { p, s } = cl, B = cellBounds(cl);
-      for (let i = 0, j = 0; i < s.length; i += 3, j += 4) {
-        if (x < B[j] || x > B[j + 1] || z < B[j + 2] || z > B[j + 3]) continue;
+      const { p, s } = cl, hits = this._surface(cl, x, z);
+      for (let k = 1; k <= hits[0]; k++) {
+        const i = hits[k];
         const y = triHitY(p, s[i], s[i + 1], s[i + 2], x, z);
         if (y <= maxY) best = pickY(best, y, refY);
       }
@@ -1451,9 +1498,9 @@ export class ChunkCollider {
   kindAt(x,z,br,level,paint) {
     let k=0, other=0;
     for (const cell of this._rc(x,z)) {
-      const {p,s,d}=cell, B=cellBounds(cell);
-      for (let i=0,q=0;i<s.length;i+=3,q+=4) {
-        if (x<B[q] || x>B[q+1] || z<B[q+2] || z>B[q+3]) continue;
+      const { p, s, d } = cell, hits = this._surface(cell, x, z);
+      for (let j = 1; j <= hits[0]; j++) {
+        const i = hits[j];
         const y=triHitY(p,s[i],s[i+1],s[i+2],x,z);
         if(y!==y)continue;
         const sw=d?.[s[i]/3]===1;
@@ -1481,9 +1528,9 @@ export class ChunkCollider {
   inTrafficLane(x, z, level, underWalk = false) {
     let road = -Infinity, walk = -Infinity;
     for (const cell of this._rc(x,z)) if (cell.d) {
-      const {p,s,d}=cell, B=cellBounds(cell);
-      for (let i=0,q=0;i<s.length;i+=3,q+=4) {
-        if (x<B[q] || x>B[q+1] || z<B[q+2] || z>B[q+3]) continue;
+      const { p, s, d } = cell, hits = this._surface(cell, x, z);
+      for (let j = 1; j <= hits[0]; j++) {
+        const i = hits[j];
         const a = s[i], detail = d[a/3];
         if (detail < 10 && (underWalk || detail !== 1)) continue;
         const y = triHitY(p,a,s[i+1],s[i+2],x,z);
