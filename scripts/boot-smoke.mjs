@@ -58,7 +58,15 @@ def settle(page):
 with sync_playwright() as p:
     b = p.chromium.launch(**kw)
     pg = b.new_page(viewport={"width": 960, "height": 540}, reduced_motion="reduce")
-    pg.route("https://cdn.jsdelivr.net/**", lambda r: r.fulfill(status=200, body="", content_type="text/css"))
+    # The desktop starts background work at window.load. Hold the optional
+    # stylesheet until then. A published page may still use the old markup.
+    pending_fonts = []
+    def stylesheet(route):
+        if "pretendard" in route.request.url and not os.environ.get("SMOKE_URL"):
+            pending_fonts.append(route)
+        else:
+            route.fulfill(status=200, body="", content_type="text/css")
+    pg.route("https://cdn.jsdelivr.net/**", stylesheet)
     pg.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     pg.on("request", lambda req: errors.append("Unexpected PC asset request: " + req.url)
           if any(s in req.url for s in ("/tools/pc/", "/apps/unreal/", "/pc-ue/", "/out/pc/", "/pc-staging/", "/web-staging/", "/pc-native/", "/pc-export/")) else None)
@@ -77,6 +85,11 @@ with sync_playwright() as p:
     if hosted:
         url += ("&" if "?" in url else "?") + "touch=0&lowspec=1"
     pg.goto(url, wait_until="domcontentloaded", timeout=20000)
+    if not os.environ.get("SMOKE_URL"):
+        pg.wait_for_load_state("load", timeout=20000)
+        assert len(pending_fonts) == 1, "expected one UI stylesheet"
+        pending_fonts.pop().fulfill(status=200, body=":root{--font-test:ok}", content_type="text/css")
+        pg.wait_for_function("getComputedStyle(document.documentElement).getPropertyValue('--font-test') === 'ok'", timeout=5000)
     try:
         pg.wait_for_function("() => window.__game && document.getElementById('start').style.display === 'block'", timeout=60000)
     except Exception:

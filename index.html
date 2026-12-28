@@ -144,7 +144,8 @@
       }, true);
     } catch {} })();
   </script>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <!-- Start with system fonts. A slow font host must not hold up scripts or the app's load event. -->
+  <link rel="preload" as="style" fetchpriority="low" onload="this.onload=null;this.rel='stylesheet'" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
   <script>
     // 언어: English가 기본, 한국어는 한 번 눌러 전환 (저장된 선택 우선, ?lang=ko|en 주소로도 고름)
     // English일 때 public/i18n/i18n.js와 en.json을 바로 받아 화면 문구만 바꾼다. 간판, 지명, 시민 대사는 한국어 유지
