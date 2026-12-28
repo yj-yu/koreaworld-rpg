@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { gap } from '../public/traffic-ext/bypass.js';
+import { createBypass, gap } from '../public/traffic-ext/bypass.js';
 import { createKerb, tuckPath } from '../public/traffic-ext/kerb.js';
 
 // A patrol car is already abreast of an engine in a two-way alley.
@@ -61,3 +61,35 @@ assert.equal(arriving.at(-1).s, 22);
 assert.equal(corner(false, true, { ...crew, carry: true }).at(-1).s, 20);
 assert.equal(corner(false, true, { ...crew, kind: 'police' }).at(-1).s, 20);
 assert.equal(corner(true, true, crew), undefined, 'extra rear clearance never bypasses somebody on the bend');
+
+// A second responder stops in the bay after the route was planned.
+// The first 30 cm after a gear change must be checked before pulling away.
+for (const dir of [-1, 1]) for (const hz of [20, 60]) {
+  const m = new Float64Array(16), q = new Float64Array(16);
+  m[0] = m[4] = 20 - .6 * dir;
+  m[7] = q[7] = 1;
+  const van = { active: true, len: 5, wid: 2, edge: { L: 60 }, motion: m };
+  const other = { active: false, len: 5, wid: 2, motion: q };
+  const by = createBypass({
+    agents: [van, other], st: { mode: 'fly' }, surf: () => 0,
+    laneMin: () => -2, laneRight: () => 3, laneCount: () => 1, laneOffset: () => 0,
+    sample: (e, p) => { p[1] = 0; p[2] = 1; p[3] = 0; },
+  });
+  const path = [-.6, -.3, 0, -.3, -.6, -.9].map((d, i) => ({
+    x: 20 + dir * d, z: 0, tx: 1, tz: 0, d: i < 3 ? dir : -dir,
+  }));
+  by.follow({ ag: van, state: 'there' }, path);
+  const step = () => van.yard.drive(van, m, 1 / hz);
+  for (let i = 0; i < 2 * hz && van.yard.i < 2; i++) step();
+  assert.equal(van.yard.i, 2);
+  other.active = true;
+  q[4] = 20 - 5.14 * dir;
+  for (let i = 0; i < hz; i++) {
+    step();
+    assert.ok(gap(m[4], m[6], m[7], m[8], 5, 2, q[4], 0, 1, 0, 5, 2) >= .139,
+      `keep the gap when changing gear from ${dir} at ${hz} Hz`);
+  }
+  other.active = false;
+  for (let i = 0; i < 3 * hz && van.yard; i++) step();
+  assert.ok(!van.yard && Math.abs(m[4] - path.at(-1).x) < 1e-6, 'finish once the bay is clear');
+}

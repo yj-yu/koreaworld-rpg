@@ -200,18 +200,24 @@ export function createBypass(c, turnBack = null) {
     return yield* findWay({ x: m[4], z: m[6], tx: m[7], tz: m[8], len: ag.len, wid: ag.wid, cars, dots, ground: cell, corner, on: track, need: min(7, max(2, far - 4)), far: min(far, last - 1), clear, stop: run.turn ? Infinity : run.left - 1.5, back: !!run.turn, again: run.misses > 0, info: run.info ||= {} });
   }
   /** 차 앞(가는 쪽) 길에 무엇이 있나: 거기까지 m, 없으면 Infinity */
-  function free(ag, Y, look) {
+  function free(ag, Y, look, dir) {
     const m = ag.motion, P = Y.path, near = [], walk = around(ag, look + 6, true);
     for (const a of agents) if (a !== ag && a.active && !a.towed) { const q = a.motion; if (abs(q[4] - m[4]) < look + 14 && abs(q[6] - m[6]) < look + 14 && abs(q[5] - m[5]) < LEVEL) near.push(a); }
     const y = st.mode === 'drive' && st.car;
     for (let i = Y.i, d = 0; i < P.length && d < look; i++) {
-      const p = P[i]; if (i > Y.i) d += hypot(p.x - P[i - 1].x, p.z - P[i - 1].z); if (p.d !== P[Y.i].d) break;
+      // Each point stores the direction used to reach it. At a gear
+      // change, check the next leg before moving even one sample.
+      const p = P[i];
+      if (i > Y.i) {
+        if (p.d !== dir) break;
+        d += hypot(p.x - P[i - 1].x, p.z - P[i - 1].z);
+      }
       const hit = (x, z, tx, tz, len, wid, lim) => { const g = gap(p.x, p.z, p.tx, p.tz, ag.len, ag.wid, x, z, tx, tz, len, wid); return g < lim && g < gap(m[4], m[6], m[7], m[8], ag.len, ag.wid, x, z, tx, tz, len, wid) - .02; }; // 멀어지는 것은 막지 않는다
       for (const a of near) {
         const q = a.motion, go = !(q[2] > 0) && q[1] > .4, t = go ? min(2.2, d / max(1.5, m[1])) : 0;
         // 길가로 후진할 때 뒤의 출동차도 잠깐 멈췄다가 조금씩 전진한다.
         // 경로 두 칸(각 0.3 m)과 주차 여유(0.25 m)를 남긴다. 이미 선 차 옆은 그대로 통과한다.
-        const reversing = Y.stop && p.d < 0 && a.em?.state === 'drive';
+        const reversing = Y.stop && dir < 0 && a.em?.state === 'drive';
         const margin = reversing ? .85 : go ? .3 : .08;
         if (hit(q[4] + q[7] * q[1] * t, q[6] + q[8] * q[1] * t, q[7], q[8], a.len, a.wid, margin)) {
           ag._who = 0; ag._wr = a; return d;
@@ -231,7 +237,7 @@ export function createBypass(c, turnBack = null) {
     const end = Y.i < last - 45 || P[last].d !== dir || Y.stop ? Infinity : 0; // 마지막 토막은 서지 않고 차도로 이어 달린다
     if (end === Infinity || rest < 14 && P[min(last, Y.i + ceil(rest / .3))] !== P[last]) cap = min(cap, sqrt(5 * max(0, rest)) + .25);
     if (m[1] < .2 && Y.wait < 3 && around(ag, 8, true).some(q => abs((q[0] - m[4]) * m[7] + (q[1] - m[6]) * m[8]) < ag.len / 2 + .4 && abs((q[0] - m[4]) * m[8] - (q[1] - m[6]) * m[7]) < ag.wid / 2 + .4)) cap = 0; // 바로 옆에 사람이 있으면 지나갈 때까지 출발하지 않는다
-    const f = free(ag, Y, 3 + m[1] * m[1] / 5 + m[1]); if (f < Infinity) cap = min(cap, f < .9 ? 0 : sqrt(5 * (f - .9)));
+    const f = free(ag, Y, 3 + m[1] * m[1] / 5 + m[1], dir); if (f < Infinity) cap = min(cap, f < .9 ? 0 : sqrt(5 * (f - .9)));
     v = min(cap, m[1] + 2.4 * dt); v = max(v, m[1] - 6 * dt, 0); if (f < .3) v = 0; m[1] = v;
     let go = v * dt; if (v < .15) Y.wait += dt; else Y.wait = max(0, Y.wait - dt * 2);
     while (go > 0 && Y.i < last) { const a = P[Y.i], b = P[Y.i + 1], L = hypot(b.x - a.x, b.z - a.z) || 1e-6, k = L * (1 - Y.k); if (go < k) { Y.k += go / L; go = 0; } else { go -= k; Y.i++; Y.k = 0; if (P[min(last, Y.i + 1)].d !== b.d) { m[1] = 0; break; } } }
