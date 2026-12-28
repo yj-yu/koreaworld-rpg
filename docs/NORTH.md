@@ -380,6 +380,10 @@ On the island at Hyesan Chongnyon station, the platform narrows as the tracks co
 
 Search for Hoeryong Industrial Goods Store to reach the white corner building. Look below the blue letters for the handles on the glass doors and the shelves of enamelware. Turn the corner to follow the stepped sills uphill.
 
+상점 모퉁이의 민트색 화단에는 양끝이 부드럽게 올라간 흰 테두리가 있다. 여름에는 양끝에서 분홍 꽃이 피고 그 사이에 노란 꽃이 핀다. 늦가을에는 꽃과 줄기가 사라져 흙과 작은 돌이 드러난다.
+
+Look for a mint green flowerbed with a white rim that rises at both ends. Pink flowers gather at the ends and yellow blossoms fill the middle in summer. By late autumn only the soil and gravel remain.
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)

@@ -731,6 +731,10 @@ The two edges follow the mapped island at Hyesan. A photograph taken at the stat
 
 Raymond Cunningham's photographs of Hoeryong on 18 June 2013 informed the dark plinth, blue roof edge, individual sign plates and the proportions of the windows. The L-shaped footprint and the junction suggest the location. The photograph cuts off the shop name after the first six characters. The final character, second doorway and contents of the windows are interpretations.
 
+[같은 날 찍은 화단](https://www.flickr.com/photos/zaruka/9165876194/)에서 낮은 회색 경계석, 양끝이 높아지는 흰 테두리, 옅은 초록색 층과 분홍색 받침을 읽었다. 사진에서는 노란색과 분홍색 꽃이 보인다. 화단의 뒷면과 꽃 모양, 겨울 모습은 추정했다. 게임 보도 높이에 맞춰 위치를 조정했다.
+
+The same photograph shows a grey kerb, a dropped white coping, mint green tiers, a pink pedestal and two colours of flowers. We inferred the back, flower shapes and winter appearance. The position allows for the width and grade of the in-game pavement.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 

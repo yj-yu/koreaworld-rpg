@@ -23,6 +23,7 @@ import { decoder, landmarkContacts } from '../public/app-ext/pyongyang.js';
 import { island } from '../public/app-ext/north-hyesan-station.js';
 import { createScenery as traveller } from '../public/app-ext/north-hyesan-traveller.js';
 import { createScenery as shopfront } from '../public/app-ext/north-hoeryong-store.js';
+import { createScenery as flowerbed } from '../public/app-ext/north-hoeryong-flowerbed.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
 import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-gardens.js';
@@ -1625,6 +1626,68 @@ try{
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
     console.log('[PASS] Hoeryong shopfront',tris,'triangles',bytes,'bytes, two pavements');
+  }
+  {
+    const site=hoeryongShop,a=site.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const x=site.x-4.198*c-7.862*s,z=site.z-4.198*s+7.862*c;
+    const make=(terrain=world.north.terrain)=>flowerbed({T,scene,terrain,sites:[site],collider});
+    const view=make();
+    const winter=()=>({k:'bare'});
+    view.watch(winter);
+    await view.ready;
+    const {tris,bytes,getReleased}=measure(scene);
+    const mesh=scene.getObjectByName('KP Hoeryong flowerbed');
+    assert.equal(scene.children.length,1);
+    assert.equal(collider.extra.length,base+1);
+    assert.ok(tris<20000&&bytes<2e6);
+    assert.ok(Math.hypot(mesh.position.x-x,mesh.position.z-z)<.001);
+    const {geometry:g}=mesh;
+    const count=()=>g.drawRange.count;
+    const dirt=count();
+    let reads=0;
+    const spring=()=>{reads++;return {k:'spring'};};
+    const now=Date.UTC(2026,3,15);
+    for(let i=0;i<8;i++)view.watch(spring,now+i*1000);
+    assert.equal(reads,1);
+    const leaves=count();
+    view.watch(()=>({k:'summer'}));
+    assert.ok(0<dirt&&dirt<leaves&&leaves<count());
+    assert.equal(count(),g.index.count);
+    view.watch(()=>({k:'autumn',a:.25}));
+    assert.equal(count(),leaves);
+    view.watch(()=>({k:'autumn',a:.81}));
+    assert.equal(count(),dirt);
+    assert.equal(dirt%3+leaves%3,0);
+    const {position}=g.attributes;
+    // Check every stone where the curved lip meets the pavement.
+    for(let i=0;i<64;i++){
+      const t=-Math.PI*i/32;
+      function point(d){
+        const u=(3.05+d)*Math.cos(t),v=(2.38+d)*Math.sin(t);
+        return [x+c*u-s*v,z+s*u+c*v];
+      }
+      const blocked=([x,z])=>!!collider.push({x,z},.418,surfaceAt(x,z)+.47);
+      assert.ok(blocked(point(.31)));
+      assert.ok(!blocked(point(.54)));
+      const [px,pz]=point(.133);
+      const floor=surfaceAt(px,pz);
+      let curb=false;
+      for(let j=0;j<position.count;j++){
+        if(Math.abs(position.getX(j)+x-px)>.002||Math.abs(position.getZ(j)+z-pz)>.002)continue;
+        if(Math.abs(position.getY(j)+mesh.position.y-floor-.112)<.002){curb=true;break;}
+      }
+      assert.ok(curb,'Kerb follows the grade at '+i);
+    }
+    view.dispose();view.dispose();
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    assert.equal(getReleased(),3);
+    let resolve;
+    const late=make(()=>new Promise(r=>{resolve=r;}));
+    late.dispose();resolve(null);await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Hoeryong flowerbed',tris,'triangles',bytes,'bytes, curved rim and seasons');
   }
   {
     const {x,z,angle}=kosan,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);

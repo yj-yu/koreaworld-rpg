@@ -1403,6 +1403,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const birches=streetDisplays([chongbongWalk],'north-chongbong.js',297);
   const pergola=streetDisplays([jungphyongGreen],'north-jungphyong-green.js',245);
   const hoeryongStore=streetDisplays([hoeryongShop],'north-hoeryong-store.js',275);
+  const cornerGarden=streetDisplays([hoeryongShop],'north-hoeryong-flowerbed.js',175);
   const harvest=streetDisplays([migok],'north-migok.js',382);
   const orchard=streetDisplays([kosan],'north-kosan.js',232);
   const applePicker=streetDisplays([kosan],'north-apple-picker.js',99);
@@ -1666,6 +1667,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(green)work.push(green);
     const storefront=hoeryongStore.refresh(x,z,collider);
     if(storefront)work.push(storefront);
+    const blooms=cornerGarden.refresh(x,z,collider);
+    if(blooms)work.push(blooms);
     const rice=harvest.refresh(x,z,collider);
     if(rice)work.push(rice);
     const apples=orchard.refresh(x,z,collider);
@@ -1829,6 +1832,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       birches.release();
       pergola.release();
       hoeryongStore.release();
+      cornerGarden.release();
       harvest.release();
       orchard.release();
       applePicker.release();
@@ -1938,6 +1942,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       parkGate.current?.watch(treeSeason);
       smallPlots.current?.watch(treeSeason);
       birches.current?.watch(treeSeason,light);
+      cornerGarden.current?.watch(treeSeason);
       harvest.current?.watch();
       orchard.current?.watch(treeSeason);
       applePicker.current?.watch(orchard.current?.ripe?light:0,pos);
