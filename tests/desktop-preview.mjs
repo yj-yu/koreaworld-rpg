@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import cache from '../apps/desktop/files.js';
 import { buildPreview } from '../tools/pc/desktop-preview.mjs';
@@ -16,7 +16,7 @@ try {
   const profile = join(data,'KO-OP Preview','trial1'), game = join(profile,'game');
   const body = 'already on disk', html = 'first view', key = cache.digest(body);
   const store = (g,h) => join(g,'store',h.slice(0,2),h);
-  const file = (name,s,pack=0) => ['file',name,cache.digest(s),s.length,pack].join('\t');
+  const file = (name,s,pack=0) => ['file',name,cache.digest(s),Buffer.byteLength(s),pack].join('\t');
   const list = (version,entry) => [
     'build\t'+version,'pack\tbase\t1\t기본\tBase','pack\tseoul\t1\t서울\tSeoul','pack\tnorth\t0\t북부\tNorth',
     file('index.html',entry),file('world.json',body),file('twice.json',body,1),file('another.glb',version,2),''
@@ -77,6 +77,38 @@ try {
   assert.equal((await play.home()).build,'trial1');
   for (const name of ['world.json','twice.json'])
     assert.equal((await play.answer(base+name)).bytes.toString(),body);
+  // The public app has advanced again. Its old code and table disappeared,
+  // but the installed 3D model is untouched. A new preview can still start.
+  const kit=join(dir,'for later'), home=join(dir,'a later player');
+  const code='export const food="만두";', art='geometry';
+  const extended=(v,entry)=>list(v,entry).trimEnd()+'\n'+[
+    file('food.js',code),file('city.glb',art,1),''
+  ].join('\n');
+  fs.writeFileSync(old,extended('official','before'));
+  fs.writeFileSync(join(dist,'app-files.txt'),extended('trial1',html));
+  fs.writeFileSync(join(dist,'food.js'),code);
+  const built=buildPreview(old,kit,{dist,revision:'c'.repeat(40),withCode:true});
+  assert.equal(built.reserved,2,'one table, one script and no copies of the 3D assets');
+  const prepare=()=>setup.prepare({...setupArgs,home,kit});
+  assert.throws(prepare,/Finish Base/,'models are still required');
+  const from=store(join(home,'KO-OP','game'),cache.digest(art));
+  fs.mkdirSync(dirname(from),{recursive:true});
+  fs.writeFileSync(from,art);
+  const indexPath=join(kit,'reserve.json'), index=JSON.parse(fs.readFileSync(indexPath,'utf8'));
+  assert.deepEqual(Object.keys(index).sort(),[key,cache.digest(code)].sort());
+  const overwrite=range=>fs.writeFileSync(indexPath,JSON.stringify({...index,[cache.digest(code)]:range}));
+  overwrite([-1,20]);
+  assert.throws(prepare,/Invalid reserve range/);
+  overwrite(index[key]);
+  assert.throws(prepare,/Invalid reserve file/);
+  assert.deepEqual(fs.readdirSync(join(home,'KO-OP Preview','trial1')),[]);
+  overwrite(index[cache.digest(code)]);
+  const restored=prepare();
+  assert.equal(restored.changed,3);
+  assert.equal(restored.reused+restored.copied,1);
+  for (const data of [body,code,html,art])
+    assert.equal(fs.readFileSync(store(join(restored.folder,'game'),cache.digest(data)),'utf8'),data);
+  assert.ok(prepare().ready);
   console.log('[PASS] Desktop preview, small delta, offline reuse, separate profiles and recovery');
 } finally {
   fs.rmSync(dir,{recursive:true,force:true});

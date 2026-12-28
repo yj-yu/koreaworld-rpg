@@ -78,9 +78,13 @@ Use this optional kit to try a shared change before deployment. The regular app 
 
 To support several public builds, append their other catalog paths after the output directory. The preview reuses only content present in the base game and Seoul on every listed build.
 
+팀에 전할 때는 아래 예시처럼 `--with-code`를 권장합니다. 공유 중에 웹 배포가 바뀌면 설치본에서 사라진 스크립트나 JSON 표를 ZIP에서 찾아 씁니다. 큰 모델과 지형 파일이 바뀌면 새 목록으로 다시 만드세요. 지금 받을 때만 쓰는 최소 용량 ZIP은 이 옵션을 빼면 됩니다.
+
+For distribution use `--with-code` as below. If a public deployment replaces scripts or JSON tables after the kit was made, the launcher can recover missing versions from the ZIP. Rebuild against the new catalog when a shared model or terrain file changes. Omit the option for the smallest immediate test.
+
 ```sh
 npm run build
-node tools/pc/desktop-preview.mjs /path/to/published/app-files.txt out/KO-OP-Preview
+node tools/pc/desktop-preview.mjs --with-code /path/to/published/app-files.txt out/KO-OP-Preview
 node tests/desktop-preview.mjs
 ```
 

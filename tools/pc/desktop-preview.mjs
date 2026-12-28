@@ -1,9 +1,11 @@
 // Use the ordinary web build as the only source of the playable world.
-// node tools/pc/desktop-preview.mjs <published app-files.txt> <new directory> [other catalogs...]
+// node tools/pc/desktop-preview.mjs [--with-code] <published app-files.txt> <new directory> [other catalogs...]
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join, relative, isAbsolute, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { gzipSync } from 'node:zlib';
+import { parseArgs } from 'node:util';
 import cache from '../../apps/desktop/files.js';
 
 const root = fileURLToPath(new URL('../../',import.meta.url));
@@ -11,7 +13,7 @@ const text = file => readFileSync(file,'utf8');
 const city = list => new Map([...list.files.values()]
   .filter(f => ['base','seoul'].includes(list.packs[f.pack].id)).map(f => [f.hash,f]));
 
-export function buildPreview(reference, out, { dist=join(root,'dist'), revision, others=[] } = {}) {
+export function buildPreview(reference, out, { dist=join(root,'dist'), revision, others=[], withCode=false } = {}) {
   const web = cache.parse(text(reference)), catalog = text(join(dist,'app-files.txt'));
   const next = cache.parse(catalog), installed = city(web), wanted = city(next);
   // Two players may have downloaded Seoul on different days. Depend only
@@ -38,15 +40,32 @@ export function buildPreview(reference, out, { dist=join(root,'dist'), revision,
   try {
     const patch = join(out,'patch');
     mkdirSync(patch);
+    // A public deployment can replace a script or a table *after* the
+    // preview ships. Keep independent gzip members for those files so a
+    // player needs to inflate only the exact missing versions.
+    const reserve = [], ranges = {};
+    let offset = 0;
     for (const [hash,f] of wanted) {
-      if (installed.has(hash)) continue;
+      const shared = installed.has(hash);
+      if (shared && !(withCode && /\.(?:m?js|json|html|css|webmanifest)$/i.test(f.path))) continue;
       const file = resolve(dist,f.path), key = relative(dist,file);
       if (key === '..' || key.startsWith('..'+sep) || isAbsolute(key)) throw Error('Unexpected catalog path');
       const data = readFileSync(file);
       if (data.length !== f.size || cache.digest(data) !== hash) throw Error('Rebuild '+f.path);
+      if (shared) {
+        const member = gzipSync(data);
+        ranges[hash] = [offset,member.length];
+        reserve.push(member);
+        offset += member.length;
+        continue;
+      }
       writeFileSync(join(patch,hash),data,{flag:'wx'});
       changed++;
       bytes += f.size;
+    }
+    if (reserve.length) {
+      writeFileSync(join(out,'reserve.gz'),Buffer.concat(reserve));
+      writeFileSync(join(out,'reserve.json'),JSON.stringify(ranges));
     }
     writeFileSync(join(out,'app-files.txt'),catalog);
     copyFileSync(join(root,'apps/desktop/files.js'),join(out,'files.cjs'));
@@ -58,7 +77,8 @@ export function buildPreview(reference, out, { dist=join(root,'dist'), revision,
       mkdirSync(dirname(join(out,name)),{recursive:true});
       copyFileSync(join(root,name),join(out,name));
     }
-    return { from, to:next.build, reused:wanted.size-changed, changed, bytes };
+    return { from, to:next.build, reused:wanted.size-changed, changed, bytes,
+      ...(withCode && { reserved:reserve.length, compressed:offset }) };
   } catch (error) {
     rmSync(out,{recursive:true,force:true});
     throw error;
@@ -66,7 +86,7 @@ export function buildPreview(reference, out, { dist=join(root,'dist'), revision,
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [reference,out,...others] = process.argv.slice(2);
-  if (!reference || !out) throw Error('node tools/pc/desktop-preview.mjs <published app-files.txt> <new directory> [other catalogs...]');
-  console.log(buildPreview(reference,out,{others}));
+  const {values,positionals:[reference,out,...others]} = parseArgs({options:{'with-code':{type:'boolean'}},allowPositionals:true});
+  if (!reference || !out) throw Error('node tools/pc/desktop-preview.mjs [--with-code] <published app-files.txt> <new directory> [other catalogs...]');
+  console.log(buildPreview(reference,out,{others,withCode:values['with-code']}));
 }
