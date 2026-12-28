@@ -108,16 +108,27 @@ with sync_playwright() as p:
     # after release. A wall-clock sleep cannot guarantee either on SwiftShader.
     pg.wait_for_function("() => window.__game.worldFrames >= 2 && getComputedStyle(document.getElementById('loading')).display === 'none'", timeout=100000) # the city opens when it is complete, after a minute at most: a machine without a graphics card needs about that
     out["samples"].append(pg.evaluate(probe))
+    def expect_step(held):
+        # On software WebGL, polling from the driver can miss a rendered
+        # frame even if the game has already consumed the key. Observe it
+        # in the page. The same 20 s includes arming the observer.
+        tag = "[walk] held" if held else "[walk] released"
+        with pg.expect_console_message(lambda m: m.type == "debug" and m.text == tag, timeout=20000):
+            pg.evaluate("""([held, tag]) => {
+              const first = window.__game.worldFrames;
+              requestAnimationFrame(function check() {
+                const g = window.__game;
+                if (g.worldFrames > first && g.keys.has('KeyW') === held) console.debug(tag);
+                else requestAnimationFrame(check);
+              });
+            }""", [held, tag])
+        out["samples"].append(pg.evaluate(probe))
     pg.keyboard.down("KeyW")
     try:
-        frame = pg.evaluate("window.__game.worldFrames")
-        pg.wait_for_function("f => window.__game.worldFrames > f && window.__game.keys.has('KeyW')", arg=frame, timeout=20000)
-        out["samples"].append(pg.evaluate(probe))
+        expect_step(True)
     finally:
         pg.keyboard.up("KeyW")
-    frame = pg.evaluate("window.__game.worldFrames")
-    pg.wait_for_function("f => window.__game.worldFrames > f && !window.__game.keys.has('KeyW')", arg=frame, timeout=20000)
-    out["samples"].append(pg.evaluate(probe))
+    expect_step(False)
     out["frames"] = pg.evaluate("window.__game.worldFrames")
     assert pg.evaluate("window.__game.renderer.info.render.frame") > before, "3D world failed to start"
     assert pg.evaluate("window.__game.worldFrames > 0"), "no City frame rendered"
