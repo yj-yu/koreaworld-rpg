@@ -5,7 +5,7 @@
 //   https://commons.wikimedia.org/wiki/File:Yesan2-ri_Bus_Stop.JPG
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
 // 자리: 정류장 x,z = 쉘터 가운데(korea-stops 빌드 때 차도 밖, 정류장 쪽으로 정한 자리, 서울식 쉘터와 같은 자리), 로컬 x = 길 방향(tx,tz), 로컬 +z = 정류장 쪽(−tz, tx) = 뒷벽 쪽
-//   yaw = atan2(−tz, tx)(src/props/bus-stops.js와 같음). 바닥 y = 네 모서리,가운데 지반 최고 + 0.15(바닥판은 최저 지반 − 0.1까지)
+//   yaw = atan2(−tz, tx)(src/props/bus-stops.js와 같음). 바닥은 지반 최고 + 0.15, 마을 보도가 높으면 보도 위 0.025 m. 기초는 최저 지반 − 0.1까지
 //   표지 기둥: 길 방향 −2.3m, 길 쪽 −0.9m(쉘터 앞 길가), 2.125m 기둥 + 0.6 × 0.45m 파란 판(버스 그림, 길 따라 오는 차를 봄)
 //   지붕 색 = 정류장 좌표 해시로 파랑,초록,적갈,주황 중 하나
 // 반경 420m(저사양 280m) 안, 110m 움직이거나 xsV, xsKV가 바뀌면 다시 놓음. 대도시 정류장 중 서울식 쉘터가 안 맞은 곳(scene.userData.xsK)도 같은 작은 쉘터(k 2 = 표지 기둥만). 메시 1개(DC +1, Lambert + instanceColor), 충돌체 없음
@@ -35,11 +35,11 @@ export function make(L) {
     backPost: [0.1, postHeight(0.75, 0.11), 0.1],
   };
   // 반환 [{ x, y(가운데), z, yaw, p(로컬 x축 기울기), s, col }]. s.k === 2 = 표지 기둥만(src/props/bus-stops.js가 서울식 쉘터도 작은 쉘터도 안 맞는다고 본 대도시 정류장)
-  function placeStop(s, H) {
+  function placeStop(s, H, pavement) {
     const tl = Mhypot(s.tx, s.tz) || 1, ux = s.tx / tl, uz = s.tz / tl, nx = -uz, nz = ux, yaw = Matan2(-uz, ux), out = [];
-    const W = (a, d) => [s.x + ux * a + nx * d, s.z + uz * a + nz * d];
     function sign(collar) {
-      const [x, z] = W(-2.3, -0.9), g = H(x, z);
+      const x = s.x - ux * 2.3 - nx * .9, z = s.z - uz * 2.3 - nz * .9, ground = H(x, z);
+      const g = pavement ? Mmax(ground, pavement(x, z, ground)) : ground;
       const pb = (y, sz, col) => out.push({ x, y: g + y, z, yaw, p: 0, s: sz, col });
       pb(2.125 / 2, size.post, STEEL);
       pb(2.35, size.plate, BLUE);
@@ -64,10 +64,19 @@ export function make(L) {
       sign(true);
       return out;
     }
-    let lo = Infinity, hi = -Infinity;
-    for (const [a, d] of [[0, 0], [-1.9, -1], [1.9, -1], [-1.9, 1], [1.9, 1]]) { const y = H(...W(a, d)); lo = Mmin(lo, y); hi = Mmax(hi, y); }
-    const y0 = hi + 0.15, k = Mabs(Mround(s.x * 0.73 + s.z * 1.37)) % 4;
-    const box = (a, d, y, sz, col, p = 0) => { const [x, z] = W(a, d); out.push({ x, y: y0 + y, z, yaw, p, s: sz, col }); };
+    let lo = Infinity, hi = -Infinity, walk = -Infinity;
+    // Keep the foundation below terrain even where the finished pavement
+    // is higher. Check the entrance and the open waiting bay as well.
+    for (let i = 0; i < (pavement ? PAD.length : 5); i++) {
+      const a = PAD[i][0], d = PAD[i][1], x = s.x + ux * a + nx * d, z = s.z + uz * a + nz * d;
+      const y = H(x, z);
+      if (i < 5) { lo = Mmin(lo, y); hi = Mmax(hi, y); }
+      if (pavement) walk = Mmax(walk, pavement(x, z, y));
+    }
+    const y0 = Mmax(hi + 0.15, walk + 0.025), k = Mabs(Mround(s.x * 0.73 + s.z * 1.37)) % 4;
+    const box = (a, d, y, sz, col, p = 0) => out.push({
+      x: s.x + ux * a + nx * d, y: y0 + y, z: s.z + uz * a + nz * d, yaw, p, s: sz, col,
+    });
     // 바닥판(최저 지반 − 0.1 ~ y0)
     box(0, 0, -(y0 - lo + 0.1) / 2, [3.8, y0 - lo + 0.1, 2], CONC);
     for (const d of [-0.75, 0.75]) {
@@ -87,6 +96,7 @@ export function make(L) {
   // 얕은 쉘터(k 3): 서울식 쉘터도 작은 쉘터(깊이 2.3 m)도 안 맞아 표지 기둥만이던 대도시 정류장(광주,대전 700 m 안 약 13 %)은
   //   인도가 2 ~ 3.5 m(차도 끝 ~ 건물 벽)라서, 길이 3.4 m, 깊이 1 m 쉘터를 길 쪽 1.4 m ~ 벽 쪽 1.6 m 안으로,
   //   길 따라 0 ~ ±4.5 m 밀어 발자국(SLIM_FP)이 차도(등급 ≤ 5, 반폭 + 0.2 m),건물,물(coverAt 3) 밖이고 표지 기둥과 0.3 m 떨어진 첫 자리에 세움. 못 찾으면 그대로 기둥만
+  const PAD = [[0, 0], [-1.9, -1], [1.9, -1], [-1.9, 1], [1.9, 1], [0, -1], [1, -1]];
   const SLIM_L = 3.4, SLIM_D = 1, SLIM_FP = [];
   for (const a of [-1.7, -0.85, 0, 0.85, 1.7]) for (const d of [-0.5, 0, 0.5]) SLIM_FP.push([a, d]);
   const SLIM_TRY = [];
@@ -186,18 +196,35 @@ export function make(L) {
     // A stop tile can precede the terrain. Keep the provisional shelter
     // visible, then refit when the exact pad or pole gains ground data.
     // Only check missing terrain under this batch, including seams.
-    let unresolved, wait = 0;
+    let unresolved, roadWait, wait = 0;
     const terrain = o.streamer;
     const height = (x, z) => {
       if (!terrain.hasTerrainAt(x, z)) (unresolved ||= []).push(x, z);
       return o.heightAt(x, z);
     };
+    // A road query on a cold chunk builds the entire collision grid in one
+    // frame. Wait for the streamer's normal warm-up, including across seams.
+    const roadReady = (x, z) =>
+      (!terrain?.roadsOfChunk || terrain.roadsOfChunk(Math.floor(x / 500), Math.floor(z / 500), true) != null) &&
+      o.coll.roadReady?.(x, z) !== false;
+    const pavement = (x, z, ground) => {
+      if (!roadReady(x, z)) {
+        (roadWait ||= []).push(x, z);
+        return -Infinity;
+      }
+      const y = o.coll.sidewalkAt(x, z, 2);
+      // Ignore an unrelated elevated crossing or an unavailable surface.
+      return y > ground && y - ground < .6 ? y : -Infinity;
+    };
     function groundArrived(dt) {
       wait -= dt;
       if (wait > 0) return false;
       wait = .25;
-      for (let i = 0; i < unresolved.length; i += 2) {
+      for (let i = 0; unresolved && i < unresolved.length; i += 2) {
         if (terrain.hasTerrainAt(unresolved[i], unresolved[i + 1])) return true;
+      }
+      for (let i = 0; roadWait && i < roadWait.length; i += 2) {
+        if (roadReady(roadWait[i], roadWait[i + 1])) return true;
       }
       return false;
     }
@@ -226,7 +253,7 @@ export function make(L) {
       return r;
     };
     const rebuild = (x, z, r) => {
-      unresolved = null;
+      unresolved = roadWait = null;
       wait = .25;
       const H = terrain?.hasTerrainAt ? height : o.heightAt;
       items = []; stops = [];
@@ -240,14 +267,21 @@ export function make(L) {
           if ((s0.x - x) ** 2 + (s0.z - z) ** 2 >= r * r) continue;
           const f = s0.k === 2 ? slimOf(s0) : null;
           const s = f ? { ...s0, k: 3, ...f } : s0;
-          const it = placeStop(s, H);
+          const it = placeStop(s, H, villages && o.coll?.sidewalkAt ? pavement : null);
           if (items.length + it.length > MAX) return false;
           items.push(...it);
           stops.push(s);
         }
         return true;
       }
-      if (append(userData.xs, true) && append(userData.xsK)) append(userData.xsE || null);
+      const room = append(userData.xs, true) && append(userData.xsK);
+      // Publish only the real stops that made the instance budget. The
+      // estimated arterial poles have no scheduled boarding location.
+      userData.waitingStops = stops.map(s => ({
+        x: s.k === 3 ? s.cx : s.x, z: s.k === 3 ? s.cz : s.z,
+        tx: s.tx, tz: s.tz, k: s.k || 1,
+      }));
+      if (room) append(userData.xsE || null);
       items.forEach((it, i) => {
         Q.setFromAxisAngle(UP, it.yaw); if (it.p) Q.multiply(QP.setFromAxisAngle(RX, it.p));
         mesh.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)));
@@ -279,7 +313,7 @@ export function make(L) {
           villageVersion = xsV; compactVersion = xsKV; estimatedVersion = xsEV;
           rad = r;
           rebuild(p.x, p.z, r);
-        } else if (unresolved && groundArrived(dt)) {
+        } else if ((unresolved || roadWait) && groundArrived(dt)) {
           rebuild(bx, bz, r);
         }
         finish.glow.value = pools?.material?.uniforms?.uGlow?.value || 0;
@@ -287,9 +321,10 @@ export function make(L) {
       dispose() {
         if (disposed) return;
         disposed = true;
+        o.scene.userData.waitingStops = [];
         o.scene.remove(mesh);
         mesh.dispose(); mesh.geometry.dispose(); mesh.material.dispose();
-        items = []; stops = []; unresolved = pools = null;
+        items = []; stops = []; unresolved = roadWait = pools = null;
       },
     };
   };

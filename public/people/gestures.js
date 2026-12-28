@@ -153,6 +153,9 @@ const LIST = {
   scooter: [0, (o) => { both(o, s => o.hand(s, { off: [.06, -.50, .66], palm: [-.05, -1, .2], fingers: [-.1, -.15, 1], pole: [.8, -.7, -.4], hand: 'shaft', via: 'grip', level: true })); o.spine(.03); }],
   cycle: [0, (o, t) => { const a = o.arg?.angle ?? t * 5, h = o.arg?.saddle || .95 * o.scale, Lg = o.leg; o.height(h + o.leg * .02 + .06 * o.scale); o.spine(.55); o.head(-.34);          // angle of the crank
     const z0 = o.joint('Hips')[2] + .20 * Lg; both(o, (s, k) => { const x = a + (k > 0 ? 0 : PI), r = .20 * Lg, y = h - Lg * .72; o.foot(s, [k * .10 * o.scale, y + r * cos(x) + .10, z0 + r * sin(x) - .10], null, o.w, [k * .06, .4, 1]); o.hand(s, { off: [.04, -.52, .74], palm: [-.15, -.95, .3], fingers: [-.1, -.25, 1], pole: [.8, -.8, -.2], hand: 'shaft', via: 'grip', level: true }); }); }],
+  // astride a horse (visit/east/horse/). arg.saddle: the top of the saddle over the feet's ground, arg.lean: forward with the speed
+  horse: [0, (o) => { const a = o.arg || {}, h = a.saddle || 1.19, Lg = o.leg, v = a.lean || 0; o.height(h + Lg * .02 + .06 * o.scale); o.spine(.05 + v); o.head(-.03 - v * .6); const z0 = o.joint('Hips')[2];
+    both(o, (s, k) => { o.foot(s, [k * .31 * o.scale, h - Lg * .68, z0 + .04 * Lg], null, o.w, [k * .8, .35, 1]); o.hand(s, { off: [-.13, -.58, .4], palm: [-.3, -.9, .1], fingers: [-.2, -.3, 1], pole: [.8, -.8, -.3], hand: 'shaft', via: 'grip' }); }); }, { ease: .3 }],
 
   // ---- first aid (traffic-ext/ambulance.js). arg.p: the middle of what both hands are on, in the person's own space
   tend: [0, (o, t) => { // down beside somebody who lies on the ground: hands on the chest, now and then a press or a look at the face

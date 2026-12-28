@@ -33,6 +33,7 @@ export const THEMES = [
   () => import('./birds/theme.js'), // one more draw call near a wintering place, in season
   () => import('../beaches/theme.js'), // one more draw call near a beach: who moves there (beaches/visit.js)
   () => import('../beaches/shades.js'), // and one more in the open season, for the rows of parasols
+  () => import('../fivedays/theme.js'), // five-day markets, one more draw call near a cauldron or pan
 ];
 
 const KST = 324e5;

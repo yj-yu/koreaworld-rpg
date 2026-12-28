@@ -203,3 +203,41 @@ export function boardMesh(list) {
   }
   return { p, uv, ix };
 }
+
+// Keep just the moving vertices at rest. The static hull, hall and
+// pontoon already live in the renderer's typed geometry attributes.
+export function movingParts(pos, { arm, gang, hinge, armHinge }) {
+  const start = arm[0] * 3;
+  const rest = pos.array.slice(start, gang[1] * 3);
+  return { pos, start, rest, arm, gang, hinge, armHinge, lift: -1, opening: -1 };
+}
+
+const ease = t => t * t * (3 - 2 * t);
+function turn(part, range, axis, x, y, angle) {
+  const a = part.pos.array, r = part.rest, s = sin(angle), c = cos(angle);
+  for (let i = range[0] * 3; i < range[1] * 3; i += 3) {
+    const j = i - part.start, u = r[j + axis] - x, v = r[j + 1] - y;
+    a[i + axis] = r[j + axis] + u * (c - 1) + v * s;
+    a[i + 1] = r[j + 1] - u * s + v * (c - 1);
+  }
+}
+
+export function poseQuay(part, lift, opening) {
+  const { pos, arm, gang, hinge, armHinge } = part;
+  const bridge = part.lift !== lift, gate = part.opening !== opening;
+  if (!bridge && !gate) return;
+  if (bridge) turn(part, gang, 0, hinge[0], hinge[1], ease(lift) * .62);
+  if (gate) turn(part, arm, 2, armHinge[1], armHinge[0], ease(opening) * 1.45);
+  part.lift = lift;
+  part.opening = opening;
+  // The mesh may be off camera. Merge pending changes until Three uploads
+  // them, keeping one range even if nobody looks at this berth for hours.
+  const start = (gate ? arm : gang)[0] * 3, end = (bridge ? gang : arm)[1] * 3;
+  const pending = pos.updateRanges?.[0];
+  if (pending) {
+    const next = min(start, pending.start);
+    pending.count = max(end, pending.start + pending.count) - next;
+    pending.start = next;
+  } else pos.addUpdateRange?.(start, end - start);
+  pos.needsUpdate = true;
+}

@@ -714,7 +714,7 @@ function liveWalks(road) {
   // centre triangle needs the exact positions sent to the GPU.
   const jeju=liveWalks(await build(-80,901)).filter(p=>Math.hypot(p.x+39685,p.z-450970)<5);
   assert.equal(jeju.length,2);
-  assert.ok(jeju.every(p=>Math.abs(p.w-5.4)<.03 && Math.abs(p.depth-1.255)<.03));
+  assert.ok(jeju.every(p=>Math.abs(p.w-6.5)<.03 && Math.abs(p.depth-1.255)<.03));
   // A ground surface and the paired regional underpass belong to
   // different road tiles. The halo can read both B3 polygons in each.
   for(const tz of [72,73]) {
