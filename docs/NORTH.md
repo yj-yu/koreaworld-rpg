@@ -384,6 +384,10 @@ Search for Hoeryong Industrial Goods Store to reach the white corner building. L
 
 Look for a mint green flowerbed with a white rim that rises at both ends. Pink flowers gather at the ends and yellow blossoms fill the middle in summer. By late autumn only the soil and gravel remain.
 
+화단 위의 깃대 열세 개가 부채꼴로 벌어진다. 가운데 깃대는 분홍빛 돌 위에 세웠고, 옆 깃대는 화단의 흰 테두리에서 바깥쪽으로 기울였다. 깃발은 바람에 함께 움직이지만 천 끝이 펄럭이는 시점은 조금씩 다르다. 동작 줄이기를 켜면 한 자세에 머문다.
+
+Thirteen staffs fan out above the flowerbed. The central one rises from the pink stone pedestal. The others lean out from the white coping. Folds travel across the flags at slightly different times. Reduced motion holds the cloth still.
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)

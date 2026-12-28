@@ -82,6 +82,7 @@ export const ryonphoGardens={x:48804,z:-248020.42,angle:-.67,lat:39.8,y:3,clear:
   [-73.37,-36.4,.47,37.94,75.16].flatMap(u=>[[u,25.24,26.8,39.76],[u,69.93,26.8,41.66]])};
 export const jungphyongGreen={x:232700,z:-443489};
 export const hoeryongShop={x:244649.594,z:-540618.5,angle:141.63};
+export const hoeryongGarden={x:244648.005,z:-540627.27,angle:141.63};
 export const kosan={x:42184.368,z:-144346.483,angle:9.925};
 // Western farm entrance on lane 178262155 outside Sariwon.
 export const migok={x:-109438.463,z:-102149.76,angle:-179.781904,clear:[[111,0,308,12]]};
@@ -1403,7 +1404,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const birches=streetDisplays([chongbongWalk],'north-chongbong.js',297);
   const pergola=streetDisplays([jungphyongGreen],'north-jungphyong-green.js',245);
   const hoeryongStore=streetDisplays([hoeryongShop],'north-hoeryong-store.js',275);
-  const cornerGarden=streetDisplays([hoeryongShop],'north-hoeryong-flowerbed.js',175);
+  const cornerGarden=streetDisplays([hoeryongGarden],'north-hoeryong-flowerbed.js',175);
+  const cornerFlags=streetDisplays([hoeryongGarden],'north-hoeryong-flags.js',175);
   const harvest=streetDisplays([migok],'north-migok.js',382);
   const orchard=streetDisplays([kosan],'north-kosan.js',232);
   const applePicker=streetDisplays([kosan],'north-apple-picker.js',99);
@@ -1633,6 +1635,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     rollers?.frame?.(now,pos);
     pens.current?.frame(now,pos,light);
     streetBarrow.current?.frame(now,pos,light);
+    cornerFlags.current?.frame(now,pos);
   }};
   // A trip can put several independently loaded districts in sight. Wait for
   // all of them at spawn, reuse neighbouring paints and release old geometry,
@@ -1669,6 +1672,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(storefront)work.push(storefront);
     const blooms=cornerGarden.refresh(x,z,collider);
     if(blooms)work.push(blooms);
+    const bunting=cornerFlags.refresh(x,z,collider);
+    if(bunting)work.push(bunting);
     const rice=harvest.refresh(x,z,collider);
     if(rice)work.push(rice);
     const apples=orchard.refresh(x,z,collider);
@@ -1832,6 +1837,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       birches.release();
       pergola.release();
       hoeryongStore.release();
+      cornerFlags.release();
       cornerGarden.release();
       harvest.release();
       orchard.release();
@@ -1869,7 +1875,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     },
     tramGrade,
     tramTracks,
-    get vehicles() { return bus||cycles||plaza?.frame||gliders?.frame||rollers?.frame||pens.current||streetBarrow.current?fleet:vehicles; },
+    get vehicles() { return bus||cycles||plaza?.frame||gliders?.frame||rollers?.frame||pens.current||streetBarrow.current||cornerFlags.current?fleet:vehicles; },
     ...(!scene && {registerTread,releaseTreads}),
     ...surf, regions, places, sites, routes: meta.roads, relief, detect, view, water, seaMap:beachMap,
     async warm(x,z) {

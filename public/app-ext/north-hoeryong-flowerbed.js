@@ -258,8 +258,7 @@ function border(x,y,z,a){
 }
 
 export function createScenery({T,scene,sites:[site],collider,terrain}){
-  const {angle}=site,a=angle*PI/180;
-  const x=site.x-4.198*cos(a)-7.862*sin(a),z=site.z-4.198*sin(a)+7.862*cos(a);
+  const {x,z,angle}=site,a=angle*PI/180;
   const tx=floor(x/1000),tz=floor(z/1000);
   const blocks=[],marks=[];
   let mesh,stopped=false,job,read,day,season=2;

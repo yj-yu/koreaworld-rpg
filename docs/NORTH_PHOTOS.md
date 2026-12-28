@@ -735,6 +735,10 @@ Raymond Cunningham's photographs of Hoeryong on 18 June 2013 informed the dark p
 
 The same photograph shows a grey kerb, a dropped white coping, mint green tiers, a pink pedestal and two colours of flowers. We inferred the back, flower shapes and winter appearance. The position allows for the width and grade of the in-game pavement.
 
+[회령의 깃대](https://www.flickr.com/photos/zaruka/9165876194/)는 앞줄의 경사와 높이 차이를 참고했다. 가려진 뒷줄의 개수와 위치, 받침쇠, 바람의 세기는 추정했다. 국기의 줄무늬와 별은 [국기법 부록 1](https://nklaw.org/en/laws/006/)의 비율을 현재의 도안 참고 자료로 삼았다. 붉은 기의 노란 문양은 [Raven 21, 그림 3](https://www.pdcnet.org/85257D7A006284F7/file/D6D8AA1402912C29C1257DC600540661/%24FILE/raven_2014_0021_0000_0103_0123.pdf#page=5)을 참고해 단순화했다.
+
+The photograph informs the heights and rake of the front row. The count and placement of the obscured rear row, the fittings and the wind are estimates. Appendix 1 gives a modern construction reference for the stripes, disc and star. The yellow emblem on the red field is a simplified drawing based on Figure 3 in Raven 21.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 

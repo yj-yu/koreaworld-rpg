@@ -23,6 +23,7 @@ import { decoder, landmarkContacts } from '../public/app-ext/pyongyang.js';
 import { island } from '../public/app-ext/north-hyesan-station.js';
 import { createScenery as traveller } from '../public/app-ext/north-hyesan-traveller.js';
 import { createScenery as shopfront } from '../public/app-ext/north-hoeryong-store.js';
+import { createScenery as flags } from '../public/app-ext/north-hoeryong-flags.js';
 import { createScenery as flowerbed } from '../public/app-ext/north-hoeryong-flowerbed.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
@@ -35,7 +36,7 @@ import { createScenery as gardenWalls, plots as gardens, lanes, rows } from '../
 import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js';
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
-import { haeanGate, rajinLanding, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, hoeryongShop, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { haeanGate, rajinLanding, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, hoeryongShop, hoeryongGarden, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -1630,7 +1631,7 @@ try{
   {
     const site=hoeryongShop,a=site.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     const x=site.x-4.198*c-7.862*s,z=site.z-4.198*s+7.862*c;
-    const make=(terrain=world.north.terrain)=>flowerbed({T,scene,terrain,sites:[site],collider});
+    const make=(terrain=world.north.terrain)=>flowerbed({T,scene,terrain,sites:[hoeryongGarden],collider});
     const view=make();
     const winter=()=>({k:'bare'});
     view.watch(winter);
@@ -1688,6 +1689,70 @@ try{
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
     console.log('[PASS] Hoeryong flowerbed',tris,'triangles',bytes,'bytes, curved rim and seasons');
+  }
+  {
+    const site=hoeryongGarden;
+    const make=(terrain=world.north.terrain)=>flags({T,scene,terrain,sites:[site]});
+    const old=globalThis.matchMedia,quiet={matches:false};
+    globalThis.matchMedia=()=>quiet;
+    try{
+      const view=make();
+      await view.ready;
+      assert.equal(scene.children.length,1);
+      const mesh=scene.getObjectByName('KP Hoeryong flags');
+      const {geometry:g,morphTargetInfluences:w}=mesh;
+      const {tris,bytes,getReleased}=measure(scene);
+      const {position,uv}=g.attributes;
+      const shapes=g.morphAttributes.position;
+      const cpu=shapes.reduce((n,channel)=>n+channel.array.byteLength,0);
+      const atlas=position.count*shapes.length*16;
+      assert.ok(tris<20000&&bytes+cpu+atlas<2e6);
+      assert.ok(g.morphTargetsRelative);
+      assert.equal(shapes.length,3);
+      const lead=[];
+      let fly,tip=0;
+      for(let j=0;j<position.count;j++){
+        const u=Math.round(uv.getX(j)*512);
+        if(u===4||u===240)lead.push(j);
+        if(u===220||u===456){
+          const dy=position.getY(j);
+          if(dy>tip){fly=j;tip=dy;}
+        }
+      }
+      assert.equal(lead.length,13*7*2,'Two vertices per leading edge, seven panels on each flag');
+      assert.ok(tip>6);
+      const v=new T.Vector3(),fixed=new T.Vector3(),rest=new T.Vector3().fromBufferAttribute(position,fly);
+      let swing=0;
+      for(let t=0;t<2800;t+=37){
+        view.frame(t,site);
+        assert.ok(w.every(Number.isFinite));
+        for(const j of lead){
+          mesh.getVertexPosition(j,v);
+          assert.ok(v.distanceTo(fixed.fromBufferAttribute(position,j))<1e-6);
+        }
+        swing=Math.max(swing,mesh.getVertexPosition(fly,v).distanceTo(rest));
+      }
+      assert.ok(swing>.04&&swing<.3);
+      view.frame(357,{x:site.x+110,z:site.z});
+      assert.ok(w.every(a=>a===0));
+      view.frame(357,site);
+      assert.ok(w.some(a=>Math.abs(a)>.1));
+      quiet.matches=true;
+      view.frame(513,site);
+      assert.ok(w.every(a=>a===0));
+      view.dispose();view.dispose();view.frame(574,site);
+      assert.equal(getReleased(),3);
+      assert.equal(scene.children.length,0);
+      let resolve;
+      const late=make(()=>new Promise(r=>{resolve=r;}));
+      late.dispose();resolve(null);await late.ready;
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      console.log('[PASS] Hoeryong flags',tris,'triangles',bytes+cpu+atlas,'bytes, fixed hoists and reduced motion');
+    }finally{
+      if(old===undefined)delete globalThis.matchMedia;
+      else globalThis.matchMedia=old;
+    }
   }
   {
     const {x,z,angle}=kosan,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
