@@ -137,10 +137,14 @@ function unmergedBase(root, file) {
   return null;
 }
 
-export function sync({ root = project, only = names, base, log = () => {} } = {}) {
+export function sync({ root = project, only = names, base, log = () => {}, check = false } = {}) {
+  const stale = [];
   for (const name of only) {
     const { json, dir, last } = paths(root, name), file = 'public/data/' + name + '.json', source = 'data/shaders/' + name;
     const files = readFiles(dir), built = build(files), current = read(json);
+    // PC receipts and --check compare the same bytes. Leave even the
+    // last common version alone until the next real build.
+    if (check) { if (current !== built) stale.push(name); continue; }
     if (current === built) { if (read(last) !== built) write(last, built); continue; }
     const unmerged = current === null ? null : unmergedBase(root, file);
     const before = base ? git(root, 'show', base + ':' + file) : unmerged ?? read(last);
@@ -164,6 +168,7 @@ export function sync({ root = project, only = names, base, log = () => {} } = {}
     if (unmerged) git(root, 'add', '--', source);
     log('Edits from ' + file + ' are now in ' + source + '. Commit that folder.');
   }
+  if (check) return stale;
 }
 
 // Build before Vite copies public/, and again when a source changes under the dev server.
@@ -198,10 +203,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const args = process.argv.slice(2), at = args.indexOf('--base');
   try {
     if (args.includes('--check')) {
-      for (const name of names) {
-        const { json, dir } = paths(project, name);
-        if (read(json) !== build(readFiles(dir))) throw new Error('public/data/' + name + '.json and data/shaders/' + name + ' differ. Run npm run shaders.');
-      }
+      const [name] = sync({ check: true });
+      if (name) throw new Error('public/data/' + name + '.json and data/shaders/' + name + ' differ. Run npm run shaders.');
     } else {
       sync({ base: at < 0 ? undefined : args[at + 1], log: console.log });
       installHooks();

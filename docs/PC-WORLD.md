@@ -144,6 +144,8 @@ Use `npm run test:pc-districts -- --visit --sanitize` to check Hamhung, adjacent
 
 ### 같은 원본을 쓰는 방법
 
+브랜치를 바꾸면 경찰버스 출동 조건처럼 교통표에 새로 들어온 설정이 로컬 파일에 빠져 있을 수 있다. `pc:sync`는 첫 비교 전에 웹과 같은 생성기로 `data/shaders`와 `public/data`의 셰이더와 교통표를 맞춘다. 언리얼이나 Godot만 준비할 때도 이 순서를 지킨다. `--check`는 다른 표의 경로를 알려 주고 마지막으로 일치한 표도 그대로 둔다. 양쪽을 직접 고친 경우 `npm run shaders`의 안내를 따라 `data/shaders`에서 충돌을 정리한다.
+
 한 번 설치한 뒤 저장소 루트에서 `npm run pc:sync`를 실행한다. 첫 실행은 웹의 로컬 게임 파일과 언리얼용 전국 입력을 만든다. 다음부터는 원본과 산출물의 내용이 바뀐 대상만 다시 만든다. 예를 들어 PC용 상세 모델만 교체하면 웹 빌드는 건너뛴다. 공통 데이터가 달라지면 두 대상을 모두 검사한다. 단위는 대상 전체다. 개별 삼각형이나 셰이더 단위의 증분 빌드는 엔진이 담당한다.
 
 공통 규칙은 원본 모듈에서 수정한다. 개발 세션은 원본을 직접 읽거나 로컬 웹 빌드 한 곳에서 실행한다. 오프라인 실행에 필요한 모듈 사본은 원본과 바이트 단위로 맞는지 확인한다. 모델은 원본을 변환하므로 같은 논리 ID와 좌표, 기준 치수, 출처를 검사한다. 앱 UI, 원근감과 조명은 각 클라이언트의 몫이다.
@@ -151,6 +153,8 @@ Use `npm run test:pc-districts -- --visit --sanitize` to check Hamhung, adjacent
 `--check`는 파일을 쓰지 않고 갱신이 필요하면 종료 코드 1을 반환한다. 확인 기록은 `out/pc-sync`에 저장한다. 환경별 웹 설정이 있으면 그 값을 기록하지 않고 웹 빌드를 다시 만든다. 동시에 다른 빌드를 돌리거나 원본을 바꾸면 완료 후 다시 검사한다. 이 명령은 패키지 배포, 게임 저장이나 로그인, 클라우드 동기화, 언리얼 에디터 설치와 실행을 수행하지 않는다.
 
 ### Keeping builds together
+
+After a branch switch, local tables can lack new settings such as the police bus dispatch threshold. `pc:sync` runs the web game's shader and traffic table generator before comparing inputs, even for a standalone Unreal or Godot export. `--check` reports differing table paths and leaves the last common version untouched. If both sides were edited, follow `npm run shaders` and resolve conflicts in `data/shaders`.
 
 After installation run `npm run pc:sync` at the repository root. The first run stages the local web game and the national Unreal inputs. Later runs compare inputs and generated files by content. Only stale targets rebuild. Replacing a PC-only high-detail model leaves the web target current. Shared changes invalidate both. Each target builds as a unit. The engine handles incremental compilation and cooking.
 
