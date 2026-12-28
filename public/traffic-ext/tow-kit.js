@@ -4,6 +4,7 @@
 // 끌려가는 차도 거리의 그 차와 같은 형상, 재질, 색(그을린 색 포함)이다.
 // 차 좌표: +z 앞, +x 왼쪽.
 import { builder } from './ambulance-kit.js';
+import { groupStreet } from '../app-ext/street-draw.js';
 const { min, max, abs, hypot, sin, cos } = Math;
 /** 팔 끝 가로보의 자리(차 가운데에서 뒤로 m), 가로보 윗면 높이, 땅까지 내리는 깊이 */
 export const BAR = -3.80, TOP = .47, DROP = .30;
@@ -76,6 +77,8 @@ export function createProps(THREE, scene, mat, count) {
   for (let i = 0; i < 5; i++) { const a = n * count + i, b = n * count + (i + 1) % 5; index.push(a, b, a + 5, b, b + 5, a + 5); }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(index); c.dispose();
   const o = new THREE.Mesh(g, mat); o.name = 'crash-props'; o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.visible = false; scene.add(o);
+  // The tow truck's long taper and cable are separate from the patrols.
+  if (count === 2) groupStreet(THREE, scene, o, true);
   let dirty = false, wire = false;
   const sent = () => { g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; };
   function write(i) {
