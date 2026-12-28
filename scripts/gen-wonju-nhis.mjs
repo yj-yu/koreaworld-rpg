@@ -1,18 +1,24 @@
 // National Health Insurance Service, 32 Geongang-ro, Wonju.
 // Footprint: OpenStreetMap contributors (ODbL), way 469930255.
 // All construction details are estimates. See audit/regional-landmarks/wonju-nhis.md.
-import fs from 'node:fs';
 import {addBox,addStrut,addBlob,addZelkovaTree} from './lib/heritage-park-kit.mjs';
 import {farBox,flat,inset,letters,parapet,prism,rect,toWorld} from './lib/modern-kit.mjs';
 import {civicGlass} from './lib/civic-glass.mjs';
 import {writeOffice} from './lib/songdo-office.mjs';
 
 const x=88982,z=26836,ry=1.4101,top=115;
-// Trim the north return to the model at z=.5. The neighbouring shed
-// crosses the cartographic outline but ends 23 cm before this wall.
-const outline=[[18.9,-22.1],[34.2,-22.6],[33.8,-36.1],[39.1,-36.2],[39,-41.8],[47.5,-42.1],
-  [46.7,-70],[42,-73.5],[-2.5,-62.1],[-32,-44],[-59.4,-41.7],[-61.8,-40.8],[-81.1,10.4],
-  [-44.6,24.1],[73,26.6],[72.9,.5],[20.6,.5]];
+// The shed ends just 23 cm from the north wall at z=.5. Step the
+// boundary in to z=.42 alongside that wall and follow both entrance
+// paths to their last landings on the opposite side.
+const outline=[
+  [-82.02,10.82],[-62.35,-41.35],[-59.52,-42.41],[-32.23,-44.69],[-2.78,-62.76],[42.16,-74.27],
+  [47.4,-70.36],[48.21,-41.98],[47.99,-41.4],[39.72,-41.11],[39.83,-35.5],[34.53,-35.4],
+  [34.93,-21.91],[19.66,-21.41],[21.25,-0.21],[62,-0.21],[65.1,0.42],[73.71,0.42],
+  [73.71,27.41],[53.71,27.41],[53.71,35.11],[39.29,35.11],[39.29,27.41],[21.91,27.41],
+  [21.91,36.61],[11.21,36.61],[11.21,75.71],[-14.21,75.71],[-14.21,40.51],[-29.09,40.51],
+  [-29.09,54.28],[-30.88,56.55],[-46.99,56.55],[-46.99,76.71],[-50.08,76.71],[-51.2,76.21],
+  [-51.71,75.74],[-51.71,31.61],[-70.71,31.61],[-70.71,23.41],[-64.64,17.34]
+];
 const plan=outline.map(p=>toWorld(...p,ry)),coll=[];
 const facade=civicGlass({seed:469930255,base:[51,135,159],occupancy:.23,rough:.32,metal:.12});
 const {b,glass,lit,wrap}=facade;
@@ -37,7 +43,7 @@ for(let i=0;i<=24;i++){
   slab(-19,14.6,level-w,level,24.45,25.55,white);
   slab(-19,-17.95,level-w,level,-22.9,24.45,pearl);
   slab(-17.95,14.6,level-w,level,-22.9,-21.72,white);
-  slab(18.45,19.25,level-w,level,-21.8,18.6,pearl);
+  slab(18.45,19.25,level-w,level,-21.91,18.6,pearl);
   // A dark horizontal gap beneath each lip, visible from the square.
   face(front(-18,14.55,level-w-.16,level-w,24.56),dark);
   box(-19,14.6,level,level+.11,25.31,25.55,metal);
@@ -45,9 +51,13 @@ for(let i=0;i<=24;i++){
 box(16.9,18.96,9.5,109.3,18.55,24.68,pearl);
 box(14.6,16.96,9.5,109.2,24.48,24.6,teal);
 for(const a of [14.65,15.74,16.86])box(a,a+.08,9.5,109.25,24.6,24.73,metal);
-box(-9.2,-9.01,deck,eaves,24.5,25.17,steel);
-box(17.85,19.47,9.3,eaves,-11,-6.8,white);
-box(17.88,19.47,9.3,eaves,3.4,7.6,white);
+// The mullion ends inside the top projecting band. Both white piers
+// rise above the roof surface and finish with a narrow metal coping.
+box(-9.2,-9.01,deck,eaves-.12,24.5,25.17,steel);
+for(const [u,v] of [[17.85,-11],[17.88,3.4]]){
+  box(u,19.47,9.3,eaves+.32,v,v+4.2,white);
+  slab(u-.052,19.522,eaves+.29,eaves+.41,v-.052,v+4.252,metal);
+}
 
 // Level 27, recessed staff lounge with a planted perimeter and screened plant.
 const lounge=rect(-15.6,11.9,-18.6,21.6);
@@ -57,7 +67,7 @@ coll.push({pts:lounge,low:eaves,h:113.35});
 parapet(b,slabPlan,eaves,.78,pearl,{t:.19});
 box(-14,11,113.35,top,-15.6,-5,metal);
 coll.push({pts:rect(-14,11,-15.6,-5),low:113.35,h:top});
-for(let i=0;i<6;i++)box(-14,11,113.49+i*.22,113.6+i*.22,-5,-4.86,slate);
+for(let i=0;i<6;i++)slab(-13.92,10.92,113.49+i*.22,113.6+i*.22,-5.034,-4.86,slate);
 for(let i=0;i<4;i++){
   const a=-12+i*6;
   box(a,a+4,113.35,113.87,-1,7,pearl);
@@ -73,15 +83,16 @@ for(const a of [-15,11]){
 // Full-height entrance glazing, suspended canopy, sliding door frames.
 for(let i=0;i<=20;i++){
   const a=-18+i*36.5/20;
-  box(a-.051,a+.051,.65,deck-.95,24.5,24.71,dark);
+  // Finish the jambs at the top of the granite doorstep.
+  box(a-.051,a+.051,a>-8&&a<5?.81:.65,deck-.95,24.5,24.71,dark);
 }
 for(let i=0;i<25;i++){
-  const v=-21.8+i*1.85;
+  const v=i===0?-21.87:-21.8+i*1.85;
   box(-18.15,-17.94,-.3,deck-.96,v,v+.09,dark);
 }
 for(const h of [3.94,6.1,8.3])box(-18,18.5,h,h+.105,24.51,24.7,dark);
-box(-8,5,-.3,.7,24.5,26.5,pearl);
-box(-8.2,5.2,-.3,.595,26.5,27.1,metal);
+box(-8,5,-.3,.81,24.5,26.5,pearl);
+box(-8.2,5.2,-.3,.695,26.5,27.1,metal);
 for(const a of [-5.5,-1.5,2.5]){
   lit(front(a-1.82,a+1.82,.76,4.16,24.77),'lobby');
   for(const j of [-1.82,0,1.82])box(a+j-.06,a+j+.06,.72,4.17,24.78,24.95,metal);
@@ -224,10 +235,24 @@ prism(b,gate,skirt,5.58,stone);
 coll.push({pts:gate,h:5.58});
 for(let i=1;i<8;i++)box(-47+i*1.1,-46.976+i*1.1,1.05,5.58,51.3,51.33,steel);
 for(let i=1;i<5;i++)box(-47,-38.2,1+i*.92,1.025+i*.92,51.3,51.34,steel);
-lit(front(-46.82,-44.9,1.05,4.35,51.36),'shade');
-glass(front(-43.5,-39,2.28,3.6,51.36),4,1,6,23);
-for(const h of [2.18,3.58])slab(-43.68,-38.82,h,h+.13,51.3,51.57,pearl);
-glass([[-47.02,2.3,45.4],[-47.02,2.3,50.86],[-47.02,4.16,50.86],[-47.02,4.16,45.4]],4,1,11,19);
+// The side door opens onto a short spur of the sloping pavement.
+// Keep the handle and projecting sill above its higher western edge.
+lit(front(-46.82,-44.9,1.76,4.35,51.36),'shade');
+const lintel=[[-46.82,4.97,51.36],[-44.9,4.35,51.36],[-46.82,4.35,51.36]];
+b.pushTri(0,lintel[0],lintel[2],lintel[1],dark);
+beam(lintel[0],lintel[1],.069,pearl);
+box(-46.87,-46.78,1.46,4.99,51.36,51.48,pearl);
+box(-44.97,-44.87,1.46,4.38,51.36,51.48,pearl);
+lit(front(-46.72,-45.04,4.09,4.31,51.38),'lobby');
+beam([-45.25,2.58,51.48],[-45.25,3.36,51.48],.045,metal);
+for(const y of [2.61,3.33])beam([-45.25,y,51.36],[-45.25,y,51.48],.03,metal);
+glass(front(-43.5,-39,2.88,3.94,51.36),4,1,6,23);
+for(const h of [2.78,3.92])slab(-43.68,-38.82,h,h+.13,51.3,51.57,pearl);
+for(let k=0;k<=4;k++){
+  const u=-43.52+k*1.13;
+  box(u-.045,u+.045,2.88,3.92,51.37,51.45,metal);
+}
+glass([[-47.02,2.83,45.4],[-47.02,2.83,50.86],[-47.02,4.16,50.86],[-47.02,4.16,45.4]],4,1,11,19);
 const hood=[[-49.6,5.58],[-38,5.58],[-37.55,5.49],[-37.14,5.21],[-36.83,4.85],[-34.5,.6]];
 for(let i=1;i<hood.length;i++){
   const [a,y]=hood[i-1],[d,h]=hood[i];
@@ -239,55 +264,101 @@ for(let i=1;i<hood.length;i++){
 face([[-49.6,5.58,44],[-49.6,5.58,52.4],[-49.6,6.15,52.4],[-49.6,6.15,44]],pearl);
 coll.push({pts:rect(-49.6,-38,44,52.4),h:6.15,low:5.58},
   {pts:[[-38,44],[-38,52.4],[-34.5,52.4],[-34.5,44]],h:6.15,fall:[5,3.5]});
-box(-38.4,-32,skirt,1.46,53,54.28,basalt);
-const marker=[[-38.7,1.89],[-38,1.52],[-36.4,1.39],[-33.2,1.47],[-31.66,1.91],
-  [-31.46,2.78],[-32.3,3.17],[-35.4,3.47],[-37.8,3.21],[-38.91,2.66]];
+// The granite rests on a plinth inside a low planted strip.
+const island=[[-39.89,52.02],[-30.22,52.02],[-30.22,54.57],[-31.22,55.84],[-38.52,55.84],[-39.89,54.95]];
+prism(b,island,skirt,1.79,stone,{roofHex:0x625246});
+parapet(b,island,1.79,.095,pearl,{t:.14});
+coll.push({pts:island,h:2.19});
+for(let i=0;i<11;i++)addBlob(b,{x:-38.72+.76*i,y:1.96,z:55.18,
+  rx:.62,ry:.26,rz:.39,hex:i%3?0x606d3d:0x515d35,seed:310+i,sub:0});
+box(-38.4,-32,skirt,2.17,53,54.28,basalt);
+const marker=[[-38.7,2.45],[-38,2.08],[-36.4,1.95],[-33.2,2.03],[-31.66,2.47],
+  [-31.46,3.34],[-32.3,3.73],[-35.4,4.03],[-37.8,3.77],[-38.91,3.22]];
 for(let i=0;i<marker.length;i++){
   const a=marker[i],d=marker[(i+1)%marker.length];
-  b.pushTri(0,[-35,2.3,54.45],depth(a,54.45),depth(d,54.45),pearl);
-  b.pushTri(0,[-35,2.3,52.8],depth(d,52.8),depth(a,52.8),metal);
+  b.pushTri(0,[-35,2.86,54.45],depth(a,54.45),depth(d,54.45),pearl);
+  b.pushTri(0,[-35,2.86,52.8],depth(d,52.8),depth(a,52.8),metal);
   face([depth(a,52.8),depth(d,52.8),depth(d,54.45),depth(a,54.45)],stone);
 }
-letters(b,'국민건강보험',{x:-35.2,y:2.04,z:54.46,h:.7,hex:dark,depth:.06,weight:.09});
-coll.push({pts:rect(-38.9,-31.5,52.8,54.45),h:3.44});
+letters(b,'국민건강보험',{x:-35.2,y:2.60,z:54.46,h:.7,hex:dark,depth:.06,weight:.09});
+coll.push({pts:rect(-38.9,-31.5,52.8,54.45),h:4.03});
 for(const a of [-48.7,-45.7]){
   lit(front(a-.24,a+.24,5.69,5.83,52.42),'warm');
 }
-box(-46.79,-46.68,1.15,4.35,51.36,51.42,pearl);
-beam([-45.25,1.76,51.48],[-45.25,2.6,51.48],.045,metal);
 
-// 5 m samples across the plaza in the streamed terrain rise by 1.8 percent
-// toward the road. Keep the apron thin and the two drives unobstructed.
-const grade=(a,v)=>.09+v*.0179-a*.0004;
+// Elevation tiles put the gatehouse walk about one metre above the
+// forecourt. Rise westwards from the doors. The last strip tapers into
+// the verge, so a player can also step on from the offline terrain.
+const grade=(u,v)=>{
+  const rise=.104+.018*v+.020*Math.max(0,-u-4.5)+.005*Math.max(0,v-40);
+  // The two walks reach the verge separately. Lower the broad centre
+  // apron from 64 m and the short uphill approach from 68 m.
+  return rise-(u< -40?.143*Math.max(0,v-68):.105*Math.max(0,v-64));
+};
 const plat=[];
 const rotated=P=>P.map(p=>toWorld(...p,ry).map(n=>+n.toFixed(4)));
-const [dx,dz]=toWorld(-.0004,.0179,ry);
-for(const [a,d,v,h] of [[-8,5,26.5,.7],[-8.2,5.2,27.1,.595]])
+for(const [a,d,v,h] of [[-8,5,26.5,.81],[-8.2,5.2,27.1,.695]])
   plat.push({pts:rotated(rect(a,d,24.5,v)),h});
 function paving(a,d,u,v,c,dy=0){
+  // Split paving and inlays at each change in gradient. The renderer
+  // and the collision query then use precisely the same planar faces.
+  if(a< -4.5&&d> -4.5){
+    paving(a,-4.5,u,v,c,dy);
+    return paving(-4.5,d,u,v,c,dy);
+  }
+  for(const k of [40,a< -40?68:64])if(u<k&&v>k){
+    paving(a,d,u,k,c,dy);
+    return paving(a,d,k,v,c,dy);
+  }
   if(!dy){
     // Keep the edges closed when the full elevation tile arrives. Walking
     // surfaces use world axes, even though the collision walls take ry.
     const P=rect(a,d,u,v);
     prism(b,P,-2,grade,stone);
-    plat.push({pts:rotated(P),slope:[.09,dz,0,dx]});
+    const y=grade(a,u),du=(grade(d,u)-y)/(d-a),dv=(grade(a,v)-y)/(v-u);
+    const [dx,dz]=toWorld(du,dv,ry);
+    plat.push({pts:rotated(P),slope:[y-du*a-dv*u,dz,0,dx]});
   }
   const point=(l,k)=>[l,grade(l,k)+dy,k];
   face([point(a,v),point(d,v),point(d,u),point(a,u)],c);
 }
-paving(-13.5,10.5,25,64,0xb4b0a8);
-for(const a of [-13,-9,6,10])paving(a,a+.215,25,64,slate,.02);
-for(let i=0;i<10;i++){
+paving(-13.5,10.5,25,75,0xb4b0a8);
+for(const a of [-13,-9,6,10])paving(a,a+.215,25,75,slate,.02);
+for(let i=0;i<13;i++){
   const v=27+i*3.84;
   paving(-13.5,10.5,v,v+.135,0x828488,.015);
 }
-paving(-2.27,-1.73,27.2,63.8,0xcd9f43,.034);
+paving(-2.27,-1.73,27.2,75,0xcd9f43,.034);
 paving(-4.35,.35,27.2,27.78,0xd3a846,.038);
-paving(-51,-47.7,36.5,68,0xbdb7a9);
-paving(-49.78,-49.32,36.5,68,0xd0a043,.025);
+paving(-51,-47.7,36.5,76,0xbdb7a9);
+paving(-49.78,-49.32,36.5,76,0xd0a043,.025);
+paving(-47.7,-44.3,51.3,54.47,0xbdb7a9);
+paving(-49.32,-45.58,52.8,53.26,0xd0a043,.025);
+paving(-46.05,-45.58,51.48,52.8,0xd0a043,.025);
+for(const u of [-47.61,-46.51,-45.41,-44.36])paving(u,u+.038,51.31,54.4,slate,.014);
 paving(-47.7,-13.5,36.5,39.8,0xbab8b4);
 paving(-49.4,-2.2,37.98,38.44,0xd0a043,.034);
 for(let i=0;i<9;i++)paving(-46+i*3.7,-45.82+i*3.7,36.5,39.8,slate,.02);
+
+// On approach the joints and parallel ridges show where the tactile
+// strip meets a turn. They stay below the height of the entrance step.
+for(let v=37.68;v<75;v+=1.26){
+  paving(-51,-47.7,v,v+.031,0x75736f,.012);
+  paving(-49.78,-49.32,v,v+.024,0x9c7138,.034);
+}
+for(const delta of [-.15,-.05,.05,.15]){
+  const u=-49.55+delta;
+  paving(u-.019,u+.019,36.56,75.94,0xe5b34e,.041);
+  paving(-49.23,-2.38,38.18+delta,38.22+delta,0xe5b34e,.045);
+  paving(-2.018+delta,-1.982+delta,27.53,74.94,0xe5b34e,.046);
+}
+for(const [u,v] of [[-49.55,53.03],[-49.55,38.21],[-2,38.21]]){
+  paving(u-.33,u+.33,v-.33,v+.33,0xb78935,.049);
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+    const x=u+.128*i,z=v+.128*j;
+    paving(x-.034,x+.034,z-.034,z+.034,0xefd174,.057);
+  }
+}
 
 let seed=1226;
 function bed(a,d,v,trees){
@@ -325,8 +396,6 @@ const far=[
   farBox(1,-43,79,31,skirt,27,'#93adba',ry,.29),
 ];
 await writeOffice({id:'wonju-nhis',name:'국민건강보험공단 본부',title:'National Health Insurance Service Headquarters, Wonju',
-  gu:'강원 원주시',x,z,top,deck,dem:176,ry,plat,treeRadius:26,plan,coll,far,walls:[2,10,0,0,0,2],radius:92,
+  gu:'강원 원주시',x,z,top,deck,dem:174.22,ry,plat,treeRadius:26,plan,excludeYards:true,coll,far,walls:[2,10,0,0,0,2],radius:92,
   ...facade,glassShadow:true,
   notes:'Original geometry and textures by scripts/gen-wonju-nhis.mjs. Footprint from OpenStreetMap contributors (ODbL), way 469930255. Dimensions, exterior and lighting estimated. See audit/regional-landmarks/wonju-nhis.md.'});
-const world='public/data/world-static.json';
-fs.writeFileSync(world,JSON.stringify(JSON.parse(fs.readFileSync(world)))+'\n');

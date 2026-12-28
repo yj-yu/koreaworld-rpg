@@ -17,7 +17,7 @@ import { createStreetlights } from './props/streetlights.js';
 import { createBusStops } from './props/bus-stops.js';
 import * as THREE from './three-ns.js';
 import './community.css';
-import { tracePass } from './surface-highlights.js';
+import { tracePass } from './street-surfaces.js';
 import { fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, assetUrl, n3, lruG, heightAt as sHeightAt, sampleTri, bounds, nightUniform, axes } from './streamer.js';
 import { disposeObject3D, warmObj } from './zero-hitch.js';
 import earcut from './earcut.js';

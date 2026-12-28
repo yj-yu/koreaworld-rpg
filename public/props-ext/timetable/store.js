@@ -11,10 +11,13 @@ export function decodeTile(j) {
     for (let i = 1; i < n; i++) { p[2 * i] = p[2 * i - 2] + a[2 * i]; p[2 * i + 1] = p[2 * i - 1] + a[2 * i + 1]; D[i] = D[i - 1] + Math.hypot(a[2 * i], a[2 * i + 1]); x0 = Math.min(x0, p[2 * i]); x1 = Math.max(x1, p[2 * i]); z0 = Math.min(z0, p[2 * i + 1]); z1 = Math.max(z1, p[2 * i + 1]); }
     return { p, D, L: D[n - 1], x0, x1, z0, z1 };
   });
-  const passes = j.p.map(a => {
-    const stops = []; for (let i = 4; i < a.length; i += 3) stops.push({ st: a[i], arr: a[i + 1], wait: a[i + 2] });
-    return { way: a[0] >> 1, back: a[0] & 1, train: a[1], t0: a[2], t1: a[3], stops };
-  });
+  // Drop the four route fields after decoding them. Each
+  // call is a triple [station, arrival minute, dwell minutes]. Only the
+  // selected train and displayed departures need expanded stop objects.
+  const empty = [];
+  const passes = j.p.map(a => ({
+    way: a[0] >> 1, back: a[0] & 1, train: a[1], t0: a[2], t1: a[3], calls: a.length === 4 ? empty : a.slice(4)
+  }));
   return { ways, passes, gap: !!j.g };
 }
 /** (x, z)에서 REACH 안에 걸친 타일 이름 */
@@ -24,23 +27,81 @@ export function keysNear(x, z, r = REACH) {
   return out;
 }
 
-const getJson = url => fetch(url).then(r => (r.ok ? r.json() : null));
+const getJson = (url, signal) => fetch(url, { signal }).then(r => (r.ok ? r.json() : null));
+
 export function createStore(base = document.baseURI, ask = getJson) {
-  let index = null, asked = null, have = null, gaps = null; const tiles = new Map();
-  const start = () => asked ||= ask(new URL('data/regional-trains.json', base)).then(j => { if (j) { index = j; have = new Set(j.tiles); gaps = new Set(j.gaps); } }).catch(() => { asked = null; });
+  let index = null, have, gaps;
+  const tiles = new Map(), pending = new Map(), retries = new Map();
+
+  // A visit owns at most the four intersecting tiles. Use the existing
+  // near() poll for backoff, never an independent retry loop.
+  function cancel(key, job) {
+    pending.delete(key);
+    clearTimeout(job.timer);
+    job.controller.abort();
+  }
+  function start(key) {
+    if (pending.has(key)) return;
+    const last = retries.get(key);
+    if (last && performance.now() < last.at) return;
+    const job = { controller: new AbortController() };
+    pending.set(key, job);
+    function failed() {
+      if (pending.get(key) !== job) return;
+      const delay = last ? Math.min(last.delay * 4, 60000) : 1000;
+      retries.set(key, { at: performance.now() + delay, delay });
+      cancel(key, job);
+    }
+    job.timer = setTimeout(failed, 15000);
+    async function load() {
+      const { signal } = job.controller;
+      const data = key === 'index'
+        ? await ask(new URL('data/regional-trains.json', base), signal)
+        : await ask(new URL('korea/tt_' + key + '.json', base), signal);
+      if (pending.get(key) !== job) return;
+      if (!data) return failed();
+      if (key === 'index') {
+        if (!Array.isArray(data.tiles) || !Array.isArray(data.stations) || !Array.isArray(data.trains)) return failed();
+        have = new Set(data.tiles);
+        gaps = new Set(data.gaps);
+        index = data;
+      } else {
+        tiles.set(key, { key, ...decodeTile(data) });
+      }
+      clearTimeout(job.timer);
+      retries.delete(key);
+      pending.delete(key);
+    }
+    load().catch(failed);
+  }
+
   return {
     get index() { return index; }, tiles,
-    /** 가까운 타일. 아직 다 받지 못했으면 null, 다 받았으면 [{ key, ways, passes, gap }] (없으면 빈 배열) */
+    /** 가까운 타일을 모두 받기 전에는 null. 노선이 없는 곳은 빈 배열. */
     near(x, z) {
-      if (!index) { start(); return null; }
-      const out = []; let wait = false;
-      for (const key of keysNear(x, z)) {
-        if (!have.has(key)) { if (gaps.has(key)) out.push({ key, ways: [], passes: [], gap: true }); continue; }
-        const t = tiles.get(key);
-        if (t === undefined) { tiles.set(key, null); ask(new URL(`korea/tt_${key}.json`, base)).then(j => { if (j) tiles.set(key, { key, ...decodeTile(j) }); else tiles.delete(key); }).catch(() => tiles.delete(key)); wait = true; }
-        else if (t) { tiles.delete(key); tiles.set(key, t); out.push(t); } else wait = true;
+      if (!index) { start('index'); return null; }
+      const keys = keysNear(x, z), out = [];
+      for (const [key, job] of pending) if (!keys.includes(key)) cancel(key, job);
+      for (const key of retries.keys()) if (!keys.includes(key)) retries.delete(key);
+      let wait = false;
+      for (const key of keys) {
+        if (!have.has(key)) {
+          if (gaps.has(key)) out.push({ key, ways: [], passes: [], gap: true });
+          continue;
+        }
+        const tile = tiles.get(key);
+        if (!tile) {
+          start(key);
+          wait = true;
+        } else {
+          tiles.delete(key);
+          tiles.set(key, tile);
+          out.push(tile);
+        }
       }
-      while (tiles.size > KEEP) { const old = [...tiles].find(([, t]) => t && !out.includes(t)); if (!old) break; tiles.delete(old[0]); }
+      // Reserve room before responses arrive. Keys touched above are the
+      // newest, and the full window fits in KEEP.
+      while (tiles.size + pending.size > KEEP) tiles.delete(tiles.keys().next().value);
       return wait ? null : out;
     },
   };

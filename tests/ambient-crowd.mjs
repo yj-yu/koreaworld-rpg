@@ -432,6 +432,7 @@ console.log('[ambient] ok');
     if (f < 300) continue;
     for (let b = 0; b < 400; b++) {
       if (!T7.tc[b]) { prev[2 * b] = NaN; pc[b] = null; continue; }
+      assert.equal(T7.tSpeed[b], Math.hypot(T7.tVx[b], T7.tVz[b]), 'cached stride follows turns, stops and partner changes');
       T7.pos(b);
       const st = Math.hypot(T7.tx[b] - prev[2 * b], T7.tz[b] - prev[2 * b + 1]);
       if (pc[b] === T7.tseed[b] && st > 1.4 * 1.5 * dt + .05) jumps++;

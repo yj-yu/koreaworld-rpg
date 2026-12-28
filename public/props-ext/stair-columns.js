@@ -13,6 +13,9 @@ import { wallSigns } from './wall-signs.js';
 
 const FAR = 230, FAR_LOW = 110, MAX = 1600, GLASS = .0627; // depth of window glass in box-surface.js
 export const LEAST = [18, 6]; // metres of wall, storeys
+// Low blocks of flats and small shop buildings: the street wall from 8 m and three storeys, drawn within NEAR metres.
+export const LOW = [8, 3], NEAR = 90, MOST = 48; // the nearest ones only: a column is about 12 boxes
+const PALE = [[.42, .41, .385], [.46, .43, .37]]; // granite or render beside brick
 
 // Boxes [x along from the middle of the bay, y, z out, sx, sy, sz, colour] of a column over y0 to y1. rows: [sill, lintel] of each storey.
 export function columnBoxes(rows, y0, y1, bay, colour, seed) {
@@ -36,14 +39,16 @@ export function* columnWalls(F, road) {
   for (let o = 0, n = 0; o < F.length; o += FACE) {
     if (!(++n & 1023)) yield;
     const L = Math.hypot(F[o + 2] - F[o], F[o + 3] - F[o + 1]), storeys = F[o + 9] - F[o + 8], h = F[o + 5] - F[o + 4];
-    if (L < LEAST[0] || storeys < LEAST[1] - .2 || h / storeys < 2.5 || h / storeys > 4.6 || F[o + 10] >= 5000) continue;
+    const small = L < LEAST[0] || storeys < LEAST[1] - .2;
+    if (L < LOW[0] || storeys < LOW[1] - 1.2 || storeys > 5.4 && small || h / storeys < 2.5 || h / storeys > 4.6 || F[o + 10] >= 5000) continue;
     const c = wallClass(F[o + 17], F[o + 18], F[o + 19], 0, F[o + 20], F[o], F[o + 1], F[o + 4] - F[o + 10])[0], bay = L / Math.abs(F[o + 7] - F[o + 6]);
-    if (c === 0 || c === 3 || c === 8 || !(bay > 1.8 && bay < 4.8)) continue;
+    if (c === 0 || c === 3 || c === 8 || small && c === 2 || !(bay > 1.8 && bay < 4.8)) continue;
     yield;
-    const x = (F[o] + F[o + 2]) / 2, z = (F[o + 1] + F[o + 3]) / 2, score = L + (road(x, z, F[o + 12], F[o + 13]) ? 25 : 0);
+    const x = (F[o] + F[o + 2]) / 2, z = (F[o + 1] + F[o + 3]) / 2, street = road(x, z, F[o + 12], F[o + 13]), score = L + (street ? 25 : 0);
+    if (small && !street) continue;
     // walls of one building share its number and its roof edge
     const k = F[o + 20] + ',' + Math.round(F[o + 21] * 4), old = best.get(k);
-    if (!old || score > old.score) best.set(k, { o, L, score });
+    if (!old || score > old.score) best.set(k, { o, L, score, small });
   }
   return [...best.values()];
 }
@@ -57,16 +62,16 @@ export function createStairColumns({ THREE }, scene, relief) {
   function* compute(F) {
     const st = G().streamer, signs = wallSigns(st), out = [];
     const road = (x, z, nx, nz) => { const r = st.nearestRoad?.(x + nx * 4, z + nz * 4, 45); return !!r && (r.x - x) * nx + (r.z - z) * nz > Math.hypot(r.x - x, r.z - z) * .6; };
-    for (const { o, L } of yield* columnWalls(F, road)) {
+    for (const { o, L, small } of yield* columnWalls(F, road)) {
       yield;
       const ux = (F[o + 2] - F[o]) / L, uz = (F[o + 3] - F[o + 1]) / L, nx = F[o + 12], nz = F[o + 13], B = bayLines(F, o, F[o], F[o + 1], ux, uz, L), n = B.lines.length - 1, y0 = F[o + 4], y1 = F[o + 21] || F[o + 5];
-      if (n < 5) continue;
-      const seed = Math.round(F[o] * 4) * 7919 + Math.round(F[o + 1] * 4), first = Math.round((n - 1) * [.5, .3, .7][Math.floor(hash(seed, 2) * 3) % 3]);
+      if (n < (small ? 3 : 5)) continue;
+      const seed = Math.round(F[o] * 4) * 7919 + Math.round(F[o + 1] * 4), first = small ? n >> 1 : Math.round((n - 1) * [.5, .3, .7][Math.floor(hash(seed, 2) * 3) % 3]);
       for (const i of [first, first + 1, first - 1, first + 2, first - 2]) {
         if (i < 1 || i > n - 2) continue;
         const s = (B.lines[i] + B.lines[i + 1]) / 2, x = F[o] + ux * s, z = F[o + 1] + uz * s;
         if (signs.hit(x, z, nx, nz, y0, y1, B.bay / 2 + .3)) continue;
-        out.push({ x, z, yaw: Math.atan2(nx, nz), B: columnBoxes(B.rows, y0, y1, B.bay, wallTone(F, o), seed) });
+        out.push({ x, z, small, yaw: Math.atan2(nx, nz), B: columnBoxes(B.rows, y0, y1, B.bay, small && B.brick ? PALE[seed & 1] : wallTone(F, o), seed) });
         break;
       }
     }
@@ -75,10 +80,10 @@ export function createStairColumns({ THREE }, scene, relief) {
 
   function draw(px, pz) {
     const R = low || G().mobile?.lowSpecActive ? FAR_LOW : FAR, near = [];
-    for (const t of tiles.values()) for (const q of t.list) { const d = Math.hypot(q.x - px, q.z - pz); if (d < R) near.push([d, q]); }
+    for (const t of tiles.values()) for (const q of t.list) { const d = Math.hypot(q.x - px, q.z - pz); if (d < (q.small ? Math.min(R, NEAR) : R)) near.push([d, q]); }
     near.sort((a, b) => a[0] - b[0]);
-    let n = 0;
-    for (const [, q] of near) for (const [x, y, z, sx, sy, sz, c] of q.B) {
+    let n = 0, villas = 0;
+    for (const [, q] of near) if (!q.small || villas++ < MOST) for (const [x, y, z, sx, sy, sz, c] of q.B) {
       if (n >= MAX) break;
       // upside down: smooth paint without rust (box-surface.js)
       M.makeRotationZ(Math.PI).setPosition(x, y, z).premultiply(T.makeRotationY(q.yaw).setPosition(q.x, 0, q.z)).scale(S.set(sx, sy, sz)).toArray(PM, n * 16); PC.set(c, n * 3); n++;

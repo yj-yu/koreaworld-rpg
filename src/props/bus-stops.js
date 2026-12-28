@@ -109,7 +109,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
       const fy = heightAt(fx, fz);
       if (!Number.isFinite(fy)) continue;
       const nx = -f.tz, nz = f.tx;
-      placed.push({ name: f.name, c: 1, x: fx, z: fz, sx: fx + f.tx * SIGN_DX + nx * (SIGN_DV - SHELTER_DEPTH / 2), sz: fz + f.tz * SIGN_DX + nz * (SIGN_DV - SHELTER_DEPTH / 2), y: fy + SIDEWALK_LIFT[1], yaw: Math.atan2(-f.tz, f.tx), flipped: false });
+      placed.push({ regionalStop: f, name: f.name, c: 1, x: fx, z: fz, sx: fx + f.tx * SIGN_DX + nx * (SIGN_DV - SHELTER_DEPTH / 2), sz: fz + f.tz * SIGN_DX + nz * (SIGN_DV - SHELTER_DEPTH / 2), y: fy + SIDEWALK_LIFT[1], yaw: Math.atan2(-f.tz, f.tx), flipped: false });
     }
     const ck = fit.compact.map(c => `${c.x.toFixed(1)},${c.z.toFixed(1)},${c.k}`).join(';');
     if (ck !== compactKey) { compactKey = ck; scene.userData.xsK = fit.compact; scene.userData.xsKV = (scene.userData.xsKV | 0) + 1; }
@@ -134,6 +134,10 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
       const pm = lowSpec ? null : tiltPool(p.x, p.z, p.yaw, 1, SIDEWALK_LIFT[p.c], POOL_SCALE[0], POOL_SCALE[1], POOL_PTS, 0.08, 0.03);
       if (pm) pm.elements[13] = p.y + .05, pools.setMatrixAt(poolCount++, pm);
     });
+    // Keep the original regional record aligned to the final instance
+    // order, after sliding, terrain checks and truncation. Share the
+    // placement array already held by this layer with bus-boards.js.
+    shelters.userData.busLabels = placed;
     shelters.count = placed.length; pools.count = poolCount;
     shelters.instanceMatrix.needsUpdate = pools.instanceMatrix.needsUpdate = true;
     shelters.computeBoundingSphere(); pools.computeBoundingSphere();
@@ -180,6 +184,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
       disposed = true; job = null; scene.remove(shelters, pools);
       for (const o of [shelters, pools, geo, poolGeo, mat, poolMat]) o.dispose();
       shelters.count = pools.count = 0; shelters.visible = pools.visible = false;
+      delete shelters.userData.busLabels;
       placed = []; streamer.setTreeAvoid?.([]);
       delete scene.userData.busLabelView;
       if (scene.userData.xsK?.length) { scene.userData.xsK = []; scene.userData.xsKV = (scene.userData.xsKV | 0) + 1; }
