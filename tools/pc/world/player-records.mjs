@@ -3,6 +3,7 @@
 // Keep the original key names to avoid a second implementation of a rule.
 import { readFileSync } from 'node:fs';
 import { PHONE,parseGameRecord } from '../life-state.mjs';
+import { tripRecords,journalPrefix,validJournal } from './travel-records.mjs';
 import { DEFAULT_POLICY as rates } from '../../../public/economy/econ-core.js';
 import { DEFAULT_POLICY as metro } from '../../../public/gov/gov-model.js';
 import { NDEFAULT as nation } from '../../../public/gov/gov-nation.js';
@@ -111,6 +112,7 @@ const parkPasses={
 };
 const whole={
   ...parkPasses,
+  ...tripRecords,
   [SITES]:siteBook,
   [VISITS]:o=>table(o)&&Object.entries(o).every(([k,v])=>/^[a-z0-9-]{1,80}\/[a-z0-9_-]{1,80}$/i.test(k)&&pair(v)&&v[0]>0),
   [SHOES]:v=>fields(v,{coupon:flag,old:shoes,errand:count,shine:count}),
@@ -143,14 +145,19 @@ export const playerKeys=Object.freeze([...Object.keys(parts).filter(k=>k!==PHONE
 export function checkRecords(values) {
   if (!table(values)) throw Error('Invalid player records');
   for (const [k,v] of Object.entries(values)) {
-    if (Object.hasOwn(parts,k)?!fields(v,parts[k]):!Object.hasOwn(whole,k)||!whole[k](v))
+    const valid=Object.hasOwn(parts,k) ? fields(v,parts[k]) :
+      Object.hasOwn(whole,k) ? whole[k](v) : validJournal(k,v);
+    if (!valid)
       throw Error('Unexpected local gameplay record');
   }
 }
 
 export function takeRecords(rows) {
   const values={};
-  for(const k of [PHONE,...playerKeys]) {
+  // Storage enumeration order can change with the origin. A different
+  // order alone must not create a new handoff generation.
+  const journals=Object.keys(rows).filter(journalPrefix).sort();
+  for(const k of [PHONE,...playerKeys,...journals]) {
     if (rows[k]===undefined) continue;
     const raw=Object.hasOwn(parkPasses,k) ? rows[k] : parseGameRecord(rows[k]);
     if (parts[k]) {

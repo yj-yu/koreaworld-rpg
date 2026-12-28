@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { QUEST, PHONE, ACTIVE } from '../life-state.mjs';
 import { openSlot,openTransfer } from './slots.mjs';
+import { travelTransfer } from './test-travel-records.mjs';
 import { openPlaySlot } from './exchange.mjs';
 import { JOURNEY,PENDING,slotKeys } from './progress.mjs';
 import { policyAt } from '../../../public/economy/econ-core.js';
@@ -27,6 +28,7 @@ const wallet=won=>({[QUEST]:JSON.stringify({won,xp:22}),[PHONE]:'{"ct":[],"wall"
 const balance=slot=>JSON.parse(slot.rows[QUEST]).won;
 
 try {
+  await travelTransfer(profile,file);
   // 놀이공원 입장 날짜는 플레이어에게 속하며 저장소에는 JSON 따옴표가 없다.
   {
     const keys=['rides','everland','seoulland','gyeongju'].map(p=>'seoulworld-rpg:'+p+'-pass');

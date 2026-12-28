@@ -7,6 +7,7 @@ import { addPhase,gamePath,recordLoader } from '../tools/pc/source-trace.mjs';
 import { heroImages } from '../tools/pc/hero-images.mjs';
 import { impact } from '../tools/pc/impact.mjs';
 import { discover,reviewed,sampleStorageNames,storageChanges } from '../tools/pc/storage-index.mjs';
+import { journalPrefixes } from '../tools/pc/world/travel-records.mjs';
 import { slotKeys } from '../tools/pc/world/progress.mjs';
 import { approachHeight } from '../src/landmarks/ground-reference.js';
 
@@ -288,10 +289,12 @@ assert.deepEqual([...npc.names].sort(),['seoulsim.nim.key.llm','ui.saved']);
 assert.equal(npc.unresolved,2);
 assert.equal(new Set(slotKeys).size,slotKeys.length);
 for (const key of ['nationsim','univ.passport.v1','seoulworld-rpg.ai-oracle.sec.v1','seoulworld-rpg.online.v1',
-  'koop.run.last','koop.sw.off','koop.sw.try','koopMessages'])
+  'koop.run.last','koop.sw.off','koop.sw.try','koopMessages','seoulworld.trail-plans.v1',
+  'koreaworld.intermodal.visits.v1','koop:rail-itinerary:1','seoulworld-rpg:day-trip:1',...journalPrefixes])
   assert.ok(reviewed.includes(key) && !slotKeys.includes(key));
 for (const key of ['koop.sites','seoulworld-rpg.places.v1','seoulworld-rpg.seongsu-shoes.v1','seoulworld-rpg.haebangchon.v1',
-  'seoulworld-rpg.ci.bowl','seoulworld-rpg.er-debt.v1'])
+  'seoulworld-rpg.ci.bowl','seoulworld-rpg.er-debt.v1','seoulworld-rpg.islands.v1',
+  'seoulworld-rpg.rural.v1','seoulworld-rpg.yeouido.ticket.v1'])
   assert.ok(slotKeys.includes(key));
 const mock={length:2,key:i=>i?'private-test-key':slotKeys[0],getItem(){assert.fail('Storage contents read');}};
 const preserve=Object.getOwnPropertyDescriptors(globalThis);
@@ -300,6 +303,11 @@ try {
   Object.defineProperty(globalThis,'location',{configurable:true,value:new URL(origin)});
   const sample=sampleStorageNames({origin,keys:reviewed});
   assert.deepEqual(sample,{ids:[reviewed.indexOf(slotKeys[0])],unknown:1});
+  const names=journalPrefixes.flatMap(prefix=>[prefix+'me',prefix+'second-actor']);
+  mock.key=i=>names[i];
+  mock.length=names.length;
+  assert.deepEqual(sampleStorageNames({origin,keys:reviewed,journals:journalPrefixes}),
+    {ids:journalPrefixes.map(k=>reviewed.indexOf(k)),unknown:0});
   assert.throws(()=>sampleStorageNames({origin:'http://localhost',keys:reviewed}),/local game page/);
 } finally {
   for (const key of ['localStorage','location']) {

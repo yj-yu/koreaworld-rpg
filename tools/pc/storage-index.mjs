@@ -6,36 +6,42 @@ import { parseSync } from 'vite';
 import { SCOPE,STORE } from '../../public/god/body.js';
 import { ACTIVE,RESUME } from './life-state.mjs';
 import { slotKeys } from './world/progress.mjs';
+import { journalPrefixes,travelBooks } from './world/travel-records.mjs';
 
 const settings={
   interface:['koop.app','koopMessages','koreaJourneyToasts','koreaworld.lighting.v1',
     'seoulworld.lang.v1','seoulworld.ui.v1','seoulworld_recent_tp_v1','seoulworld.lastpos.v1',
     'seoulworld-rpg.dock.v1','seoulworld-rpg.soundtrack.v1','seoulworld-rpg:hi25',
     'seoulworld-rpg:drive-control','seoulworld-rpg:people-start','seoulworld-rpg.population.v1','seoulworld-rpg.ci.aim',
-    'seoulworld-rpg.gl','seoulworld-rpg.renderer.v1','seoulworld-rpg.graphics.v1','seoulworld-rpg.graphics.usual.v1'],
+    'seoulworld-rpg.gl','seoulworld-rpg.renderer.v1','seoulworld-rpg.graphics.v1','seoulworld-rpg.graphics.usual.v1',
+    'seoulworld.trail-plans.v1'],
+  session:['koop:rail-itinerary:1','seoulworld-rpg:day-trip:1'],
   // How this browser and its graphics chip fared at the last starts. Another device has its own.
   device:['koop.run','koop.run.last','koop.sw.off','koop.sw.try','koop.lean','koop.resume','koop.ends','seoulworld-rpg.back.v1','seoulworld-rpg.gpu.v1',
     'seoulworld-rpg.gpu.why','seoulworld-rpg.speed.v1'],
   connection:['nationsim','minds','univ.passport.v1','seoulsim.nim.key.llm',
     'seoulworld-rpg.online.v1','seoulworld-rpg.ai-oracle.cfg.v1',
     'seoulworld-rpg.ai-oracle.sec.v1','seoulworld-rpg.twin.v1','seoulworld-rpg.share.v1'],
-  private:['seoulworld-rpg.playlog.v1','seoulworld-rpg.psych.v2','seoulworld-rpg.who.v1','seoulworld-rpg.past.v1','koop:asset-details:v1'],
+  private:['seoulworld-rpg.playlog.v1','seoulworld-rpg.psych.v2','seoulworld-rpg.who.v1','seoulworld-rpg.past.v1','koop:asset-details:v1',
+    'koreaworld.intermodal.visits.v1'],
   cache:['seoulworld-rpg.feed.v1','seoulworld-rpg.news']
 };
 const local=new Map(Object.entries(settings).flatMap(([reason,names])=>names.map(key=>[key,reason])));
-export const reviewed=Object.freeze([...new Set([...slotKeys,...local.keys()])].sort());
+const portable=[...slotKeys,...journalPrefixes];
+export const reviewed=Object.freeze([...new Set([...portable,...local.keys()])].sort());
 // Runs only on a disposable local page. Return numeric positions and a
 // count. Neither unrecognised identifiers nor any stored values leave it.
-export function sampleStorageNames({origin,keys}) {
+export function sampleStorageNames({origin,keys,journals=[]}) {
   if (location.origin!==origin || location.hostname!=='127.0.0.1') throw Error('Expected a local game page');
-  const ids=[];
+  const ids=new Set();
   let unknown=0;
   for (let i=0;i<localStorage.length;i++) {
-    const id=keys.indexOf(localStorage.key(i));
-    if (id>=0) ids.push(id);
+    const key=localStorage.key(i);
+    const id=keys.indexOf(journals.find(prefix=>key?.startsWith(prefix))??key);
+    if (id>=0) ids.add(id);
     else unknown++;
   }
-  return {ids,unknown};
+  return {ids:[...ids],unknown};
 }
 const prefix=/^(?:seoulworld(?:-rpg)?[._:]|seoulsim\.nim\.key\.|koreaCityStamps)/;
 const serial=/^[\w.:-]{1,120}$/;
@@ -180,10 +186,11 @@ export function discover(file,code,npcKey) {
 
 function owner(key) {
   if (local.has(key)) {
-    if (slotKeys.includes(key)) throw Error('Device-only key in portable storage');
+    if (portable.includes(key)) throw Error('Device-only key in portable storage');
     return local.get(key);
   }
-  if (!slotKeys.includes(key)) return 'review';
+  if (!portable.includes(key)) return 'review';
+  if (journalPrefixes.includes(key) || travelBooks.includes(key)) return 'citizen';
   if (Object.hasOwn(SCOPE,key)) return SCOPE[key]==='*'?'citizen':'mixed';
   return [STORE,ACTIVE,RESUME].includes(key)?'citizen':'player';
 }
@@ -212,9 +219,9 @@ export function storageIndex(root,files,samples) {
       return v;
     });
   }
-  for (const key of slotKeys) if (!paths.has(key)) paths.set(key,new Set());
+  for (const key of portable) if (!paths.has(key)) paths.set(key,new Set());
   const rows=[...paths.keys()].sort().map(key=>({key,owner:owner(key),sources:[...paths.get(key)].sort()}));
-  const total={portable:slotKeys.length,review:rows.filter(row=>row.owner==='review').length,
+  const total={portable:portable.length,review:rows.filter(row=>row.owner==='review').length,
     device:rows.filter(row=>local.has(row.key)).length,unresolved:computed.reduce((n,r)=>n+r.unresolved,0)};
   if (samples) {
     for (const row of rows) {

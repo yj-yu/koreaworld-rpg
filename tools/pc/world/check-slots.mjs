@@ -86,6 +86,31 @@ async function closeTab(page) {
   await Promise.all([page.waitForEvent('close'),page.close({runBeforeUnload:true})]);
 }
 
+async function checkJournal(page,first) {
+  const result=await page.evaluate(async ({actor,first})=>{
+    const {planStore}=await import('/journey/regional/plan.js');
+    const {progressFor}=await import('/journey/regional/progress.js');
+    const {readLog,addEntry}=await import('/journey/regional/log.js');
+    const {readJournal,saveLeg}=await import('/journey/trails/journal.js');
+    const plan=planStore(actor), leg='123-1-1';
+    const stops=[{id:'islands:wando',name:'완도'},{id:'islands:cheong',name:'청산도'}];
+    const prior=plan.read();
+    if (first) {
+      if (prior.length || plan.edit('append',stops.map(s=>s.id))!=='saved') throw Error('Unexpected base plan');
+      const run=progressFor(actor);
+      if (!run.start(stops) || run.arrive('islands','wando')!=='advanced') throw Error('Journey start');
+      if (!addEntry(actor,'islands','완도') ||
+          !saveLeg('me',leg,{revision:'a0b1c2d3e4f5',at:400,day:null,seen:[100]})) throw Error('Journal write');
+      localStorage.setItem('koreaworld.intermodal.visits.v1','private-test');
+      localStorage.setItem('seoulworld.trail-plans.v1','device-test');
+      sessionStorage.setItem('koop:rail-itinerary:1','window-test');
+    }
+    return [progressFor(actor).current?.index,progressFor('me').current,readLog(actor)?.[0]?.name,
+      readJournal('me')?.legs[leg]?.at,readJournal(actor)?.recent??null];
+  },{actor:resident.uuid,first});
+  assert.deepEqual(result,[1,null,'완도',400,null]);
+}
+
 async function visit(slot,byTab) {
   const server=await local();
   const origin=JSON.parse(slot.rows[RESUME]);
@@ -107,6 +132,7 @@ async function visit(slot,byTab) {
     assert.match(label,/이어서 살기/);
     assert.ok(label.includes(resident.displayName));
     assert.equal(await page.evaluate(k=>localStorage.getItem(k),parkKey),parkDay);
+    await checkJournal(page,byTab);
     assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k))?.['namsan-cable']?.ticket,SITES),now);
     const boot=await page.evaluate(({lat,lon})=>{
       const {st,manifest:{origin:o}}=window.__game;
@@ -257,6 +283,8 @@ async function visit(slot,byTab) {
       assert.equal(progress.slots.filter(s=>s===JSON.stringify(block.slice(0,4))).length,1);
     }
     assert.equal(rows.unrelated,undefined);
+    for (const key of ['koreaworld.intermodal.visits.v1','seoulworld.trail-plans.v1','koop:rail-itinerary:1'])
+      assert.equal(rows[key],undefined);
     assert.equal(JSON.parse(rows[QUEST]).xp,expectedXp);
     const ledger=JSON.parse(rows[JOURNEY]);
     const stamps=[ledger.cities['부산'],ledger.spots['부산/부산 해운대해수욕장']];

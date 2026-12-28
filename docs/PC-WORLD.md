@@ -176,7 +176,9 @@ npm run pc:sync -- --force --target web
 
 장소별 방문과 보상, 명소의 표와 도장, 성수동 구두 수선, 해방촌 계단, 볼링 최고점과 응급실 미납금도 플레이어 기록이다. 표와 사용 이력은 한 묶음으로 검증한다. 읽지 못하는 필드가 있으면 저장을 중단하고 이전 판을 보존한다. 알림 설정과 시작 및 서비스 워커 복구 상태는 각 기기에 남긴다. 이 규칙은 직접 지정한 로컬 저장 칸에 적용한다. 설치 앱의 프로필이나 공개 사이트의 저장소를 자동으로 가져오지 않는다.
 
-새 저장 항목은 먼저 웹의 소유자와 쓰는 시점을 확인한다. 몸에 속하면 `public/god/body.js`의 범위와 기존 저장 이력을 함께 검사한다. 플레이어에게 속하면 `tools/pc/world/player-records.mjs`에서 쓰는 필드와 허용 형식을 지정한다. 새 저장 칸, 기존 파일, 서로 다른 두 로컬 주소와 시민 전환을 재생한다. 개인 기기의 저장소 전체를 복사하지 않는다.
+여의도 승선권은 탑승하면 사라진다. 섬 배송과 농촌 거래 장부, 지역 일정과 진행 순서, 여행 기념 기록, 길 완주와 일정은 게임이 저장한 시민별 구분을 그대로 유지한다. 판매를 정산하거나 배송을 마친 뒤 다시 열어도 같은 보상을 받지 않는다. 지역 여행 기록이 포함된 파일은 비공개로 보관한다. 기기 전용 교통 방문 기록과 둘레길 계획 설정, 이번 창의 열차 환승과 당일 길 안내는 옮기지 않는다.
+
+새 저장 항목은 먼저 웹의 소유자와 쓰는 시점을 확인한다. 몸에 속하면 `public/god/body.js`의 범위와 기존 저장 이력을 함께 검사한다. 플레이어에게 속하면 `tools/pc/world/player-records.mjs`에서 쓰는 필드와 허용 형식을 지정한다. 여행은 `tools/pc/world/travel-records.mjs`에서 원래 게임의 읽기 함수를 쓴다. 시민마다 이름이 다른 키는 등록된 네 종류만 확인하고 검사 보고서에 시민 식별자를 남기지 않는다. 새 저장 칸, 기존 파일, 서로 다른 두 로컬 주소와 시민 전환을 재생한다. 개인 기기의 저장소 전체를 복사하지 않는다.
 
 `pc:sync`는 로컬 빌드를 갱신한다. 인물을 남기려면 `--slot`으로 저장 칸을 지정한다. 실행 중에는 로컬 게임 한 곳에서만 시간과 결제, 이동을 처리한다. 같은 컴퓨터에서는 두 실행 명령에 같은 이름을 쓴다. 아래에서 한 창을 닫고 저장이 끝난 후 다음 창을 연다. 언리얼은 엔진과 빌드한 프로젝트, 저장소가 필요하다.
 
@@ -205,7 +207,9 @@ Job streaks, counts of jobs finished by teleporting and passes for Magic Island,
 
 Visits and rewards, landmark tickets and stamps, shoe repairs in Seongsu, the Haebangchon stairs, bowling scores and outstanding emergency room fees also follow the player. Validate a ticket and its use together. An unreadable record stops the save and preserves the previous revision. Notification preferences, startup recovery and service worker state stay on each device. This applies to explicitly selected local slots. Neither the installed app's profile nor storage on the public site is imported automatically.
 
-Before adding a record, check who owns it and when the web game writes it. Test body fields in `public/god/body.js` against prior histories. Define allowed player fields and types in `tools/pc/world/player-records.mjs`. Replay a new slot, an older file, two independent local origins and an actor switch. Never import the device's entire storage.
+The Yeouido ticket is consumed on boarding. Keep the game's citizen IDs on island deliveries, rural ledgers, planned and active routes, regional mementos, trail certificates and schedules. A return trip must never pay a sale or complete a delivery twice. Keep these files private. Device-only transit visits and trail planning preferences stay on the device. Rail transfers and day trip directions end with the window.
+
+Before adding a record, check who owns it and when the web game writes it. Test body fields in `public/god/body.js` against prior histories. Define allowed player fields and types in `tools/pc/world/player-records.mjs`. For travel use the game's readers in `tools/pc/world/travel-records.mjs`. Only four journal names may carry citizen suffixes. Keep the identifiers out of inspection reports. Replay a new slot, an older file, two independent local origins and an actor switch. Never import the device's entire storage.
 
 `pc:sync` refreshes the local builds. To retain a citizen, specify `--slot`. Use the same name for local web play and the Unreal link on one computer. Close one session normally and wait for the launcher to exit before opening the other. The local game owns time, movement and transactions. The UE link requires a built project, the engine and a checkout.
 
