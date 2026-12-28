@@ -16,6 +16,7 @@ for (const a of AREAS) for (const e of json(`data/hongdae/walls/${a}.json`).buil
   assert(e.source && e.estimated.includes('wall'), `${e.id}: a colour read by eye is an estimate, with its source`);
   const [tile, i] = e.id.split('/'), storey = buildingsOf(tile)[+i].h / e.floors;
   assert(storey > 2.3 && storey < 6.3, `${e.id} ${e.n}: ${e.floors} storeys of ${storey.toFixed(1)} m`);
+  assert(!['frames', 'columns', 'stripe'].includes(e.windows), `${e.id}: ${e.windows} paints the columns of a new apartment tower`);
   // A bluish wall that is not glass is drawn in another colour: the wall shader takes it for cladding.
   const [r, g, b] = [1, 3, 5].map(k => (parseInt(e.wall.slice(k, k + 2), 16) / 255) ** 2.2);
   if (e.style !== 'glass') assert((b - r) / (r + g + b) < .055, `${e.id}: ${e.wall} is too blue`);

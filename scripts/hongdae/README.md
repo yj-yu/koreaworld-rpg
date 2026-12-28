@@ -19,5 +19,6 @@ Areas of the walls: `plaza` (Red Road from the station to Hongik-ro), `fashion` 
 ## Traps
 
 - A wall whose blue is clearly above its red is taken for metal cladding by the wall shader and changes colour. Use `style: glass`, or keep blue close to red.
+- `windows: frames`, `columns` and `stripe` belong to new apartment towers: the shader paints two-tone columns over the wall colour. Shops and offices take `bays`, `grid`, `piers`, `punched`, `ribbon`, `panel` or `balcony`.
 - After changing walls: `node scripts/recolor-hlod.mjs --area hongdae`, never without `--area`.
 - `node tests/hongdae-walls.mjs` checks all of this.
