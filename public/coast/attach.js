@@ -17,6 +17,8 @@ function draw(THREE, scene, { id, x, z }, data, sections) {
   if (sections) mesh.userData.sections = sections;
   mesh.position.set(x, data.y, z);
   mesh.receiveShadow = true;
+  // A moored ship stays in the near sun cache until this site leaves.
+  mesh.castShadow = id === 'jangsa';
   function release() {
     mesh.removeFromParent();
     globalThis.__koopRest?.discard?.(geo);
@@ -90,6 +92,15 @@ function mount(g, site, { datum, walls, floors, axis, y, fill }) {
               const aim = p.y + datum - old.datum;
               const next = decks.topOf(deck, p.x, p.z, aim + .02);
               if (Math.abs(next - aim) <= .02) { p.y = next; return dispose; }
+              // Only the shore end of the Jangsa gangway moves. Follow
+              // its slope where each survey has just one floor.
+              if (id === 'jangsa') {
+                const only = (d, y) => decks.topOf(d, p.x, p.z, Infinity) === y &&
+                  !Number.isFinite(decks.topOf(d, p.x, p.z, y - .02));
+                const was = decks.topOf(old, p.x, p.z, p.y + .02);
+                const top = decks.topOf(deck, p.x, p.z, Infinity);
+                if (Number.isFinite(top) && only(old, was) && only(deck, top)) { p.y = top; return dispose; }
+              }
             }
           }
           // The pond can load before the Tri-bowl plates. At Pier 5 the

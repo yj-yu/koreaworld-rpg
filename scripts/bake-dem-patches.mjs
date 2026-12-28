@@ -7,7 +7,7 @@
 //   런타임은 DEM 표본이 없는 칸에서만 이 조각을 씀(가장자리 FEATHER m 는 개요로 녹임).
 // 형식(작은 끝): 'DEMP' u32, 판 u16, 개수 u16, 조각마다 x0 f32, z0 f32 (세계 좌표, 격자 첫 점), n u16, cell u16, 이름 길이 u8 + UTF-8 이름, 높이 n*n int16 (0.1 m)
 // 지형 데이터: Mapzen/Tilezen terrain tiles on AWS Open Data (SRTM, GMTED 등 공개 자료 합성; LICENSE, docs/ASSETS.md), 게임이 런타임에 읽는 것과 같음
-// 사용: node scripts/bake-dem-patches.mjs [--check] [--cache DIR]
+// 사용: node scripts/bake-dem-patches.mjs [--check] [--cache DIR] [--chogang]
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -20,7 +20,11 @@ const { VIEW_DATA } = await import(new URL('public/journey/view-data.js', root).
 const { VIEW_TOP } = await import(new URL('public/journey/view-top.js', root).href);
 const { encodeDemPatches, decodeDemPatches, PATCH_R, PATCH_CELL } = await import(new URL('src/dem-patches.js', root).href);
 const { fillPits } = await import(new URL('src/korea-stream.js', root).href);
-const OUT = new URL('public/data/dem-patches.bin', root);
+// Optional, downloaded only on the Chogangcheon bend. Both sides of
+// the channel fit inside 450 m, plus the usual 300 m of feathering.
+const bend = process.argv.includes('--chogang');
+const defaultRadius = bend ? 750 : PATCH_R;
+const OUT = new URL(bend ? 'public/data/chogang.bin' : 'public/data/dem-patches.bin', root);
 const URL0 = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 const argi = process.argv.indexOf('--cache'), CACHE = argi > 0 ? process.argv[argi + 1] : path.join(tmpdir(), 'viewpoint-dem-cache');
 mkdirSync(CACHE, { recursive: true });
@@ -50,7 +54,7 @@ async function dem(la, lo, z = 14) {
   const x0 = Math.floor(px), y0 = Math.floor(py), x1 = Math.min(255, x0 + 1), y1 = Math.min(255, y0 + 1), u = px - x0, v = py - y0, g = (x, y) => h16[y * 256 + x] * 0.1;
   return (g(x0, y0) * (1 - u) + g(x1, y0) * u) * (1 - v) + (g(x0, y1) * (1 - u) + g(x1, y1) * u) * v;
 }
-const spots = VIEW_DATA.views.map(([name, , la, lo]) => {
+const spots = bend ? [['월류봉 초강천', 36.2336087, 127.8910359]] : VIEW_DATA.views.map(([name, , la, lo]) => {
   const summit = VIEW_TOP[name];
   if (!summit) return [name, la, lo];
   return [name, summit[0], summit[1]];
@@ -60,7 +64,7 @@ for (const [name, la, lo] of spots) {
   // A 500 m radius keeps the 150 m stamp ring clear of the 300 m feather.
   // Center the compact grid on the baked top so steep summits retain their height.
   const compact = regionalViews.some(([id]) => id === name);
-  const radius = compact ? 500 : PATCH_R, cell = compact ? 50 : PATCH_CELL;
+  const radius = compact ? 500 : defaultRadius, cell = compact ? 50 : PATCH_CELL;
   const [cx, cz] = toXZ(la, lo), n = Math.round(2 * radius / cell) + 1;
   const start = c => compact ? c - radius : Math.round((c - radius) / cell) * cell;
   const x0 = start(cx), z0 = start(cz), h = new Int16Array(n * n);
@@ -75,6 +79,6 @@ for (const [name, la, lo] of spots) {
 const buf = encodeDemPatches(patches);
 if (process.argv.includes('--check')) {
   const cur = existsSync(OUT) ? new Uint8Array(readFileSync(OUT)) : null, now = new Uint8Array(buf);
-  if (!cur || cur.length !== now.length || cur.some((v, i) => v !== now[i])) { console.error('dem-patches.bin is stale: run node scripts/bake-dem-patches.mjs'); process.exit(1); }
-  console.log(`dem-patches.bin OK (${decodeDemPatches(buf).length} patches, ${now.length} bytes)`);
-} else { writeFileSync(OUT, Buffer.from(buf)); console.log(`wrote public/data/dem-patches.bin: ${patches.length} patches, ${buf.byteLength} bytes`); }
+  if (!cur || cur.length !== now.length || cur.some((v, i) => v !== now[i])) { console.error('Stale elevation file. Run the same command without --check'); process.exit(1); }
+  console.log(`${path.basename(OUT.pathname)} OK (${decodeDemPatches(buf).length} patches, ${now.length} bytes)`);
+} else { writeFileSync(OUT, Buffer.from(buf)); console.log(`wrote public/data/${path.basename(OUT.pathname)}: ${patches.length} patches, ${buf.byteLength} bytes`); }

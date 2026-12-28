@@ -22,13 +22,17 @@
 //     src/apt-numbers.js의 동 번호 자리(옥상 3.5~6.1m 아래)는 비움. 무늬,색,치수,비율 모두 추정, 실제 단지의 도장이 아님
 //   서울 학교 동 벽(public/props/school-blocks.js)과 교회 정면(public/props/church-blocks.js)도 이 층이 함께 돌림: 같은 배치 반경, 자기 열쇠로 같은 공용 메시
 import { boxPool } from '../props-ext/box-pool.js';
+import { coat } from '../structs/house-types.js';
 import { make as makeSchools } from './school-blocks.js';
 import { make as makeChurches } from './church-blocks.js';
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, mergeParts, rnd, lin } = L;
   const { max: Mmax, min: Mmin, round: Mround, atan2: Matan2 } = Math;
-  const CON = lin([0.86, 0.85, 0.81]), WIN = lin([0.12, 0.15, 0.19]), DOOR = lin([0.22, 0.2, 0.18]);
+  const CONCRETE = lin([0.86, 0.85, 0.81]), WIN = lin([0.12, 0.15, 0.19]), DOOR = lin([0.22, 0.2, 0.18]);
   const BAND = [[0.24, 0.42, 0.68], [0.3, 0.55, 0.4], [0.62, 0.3, 0.26], [0.86, 0.56, 0.24], [0.42, 0.64, 0.74]].map(lin);
+  // 단지 도색(src/chunk-worker.js가 벽에 칠한 것과 같은 표)을 상자 재질 밝기에 맞춤
+  const mid = (P, i) => { let s = 0; for (; i < P.length; i += 2) s += P[i]; return s / (P.length >> 1); };
+  const coatOf = (b, h) => coat(mid(b.pts, 0), mid(b.pts, 1), b.k, h)?.map(c => c.map ? c.map(v => v * 0.75) : c);
   const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   // 판상 축(워커와 같은 가장 긴 변, 투영 a = x,u, w = z,ux − x,uz), 높이 = 옥상 − 꼭짓점 최저 지반
   const slab = (b, H) => {
@@ -58,7 +62,7 @@ export function make(L) {
       if (len < 2 * W || W < 8 || W > 25 || f.hb < 12 || f.hb >= 45) continue;
       const P = b.pts, xz = (a, w) => [a * ux - w * uz, a * uz + w * ux], yaw = Matan2(-uz, ux);
       const inO = (x, z) => bAt(x, z).some(o => o !== b && pip(x, z, o.pts));
-      const col = BAND[Math.floor(rnd(Mround(b.x0 / 150), Mround(b.z0 / 150)) * 5) % 5];
+      const inks = coatOf(b, f.hb), col = inks?.[1] || BAND[Math.floor(rnd(Mround(b.x0 / 150), Mround(b.z0 / 150)) * 5) % 5], CON = inks?.[0] || CONCRETE;
       const box = (a, w, y, sa, sy, sw, c) => { const [x, z] = xz(a, w); out.push({ x, y, z, yaw, s: [sa, sy, sw], col: c }); };
       // 뒷면: +w 방향 (−uz, ux)의 z 성분 = ux, 북쪽(−z)에 가까운 쪽
       const sd = ux > 0 ? -1 : 1, cores = Mmax(1, Mround(len / 24));
@@ -90,24 +94,26 @@ export function make(L) {
     placeAptBlocksSteps.last = { cores: coreRec };
     return out;
   }
-  // 서울 탑 색(선형). WALL = 같은 동 발코니 난간벽 색(워커 bc: 외벽색 × 0.3 + 0.6, 동마다 차이가 작음)을 상자 재질 밝기에 맞춘 값, 눈대중 추정
-  const WALL = [0.57, 0.55, 0.51], SPAN = [0.5, 0.482, 0.447], EDGE = [0.35, 0.337, 0.312], FOOT = [0.15, 0.125, 0.115], FRAME = [0.72, 0.73, 0.73], METAL = [0.05, 0.055, 0.06], STEP = [0.36, 0.355, 0.34];
+  // 서울 탑 색(선형). PLAIN = 같은 동 발코니 난간벽 색(워커 bc: 외벽색 × 0.3 + 0.6, 동마다 차이가 작음)을 상자 재질 밝기에 맞춘 값, 눈대중 추정
+  const PLAIN = [0.57, 0.55, 0.51], SPAN = [0.5, 0.482, 0.447], EDGE = [0.35, 0.337, 0.312], FOOT = [0.15, 0.125, 0.115], FRAME = [0.72, 0.73, 0.73], METAL = [0.05, 0.055, 0.06], STEP = [0.36, 0.355, 0.34];
   const GLASS = [0.085, 0.145, 0.245], SKY = [0.158, 0.174, 0.19], PANE = [[0.13, 0.142, 0.154], [0.2, 0.217, 0.235], [0.27, 0.28, 0.285]], LAMP = [0.95, 0.9, 0.78], WARM = [1, 0.62, 0.32], GLOW = 5;
   // 계단실 유리(하늘이 흐리게 비친 회청색), 옆벽 석재, 홀 벽,바닥,천장, 우편함, 난간. 유리문은 box-surface.js가 두께 187.3mm로 알아봄
-  const PORTAL = [WALL, [0.3, 0.29, 0.275], [0.2, 0.185, 0.17], [0.34, 0.3, 0.255]], HALL = [0.2, 0.18, 0.15], TILE = [0.13, 0.115, 0.095], RAIL = [0.42, 0.43, 0.44], POST = [0.3, 0.305, 0.31], DARK = [0.016, 0.018, 0.02];
+  const PORTAL = [PLAIN, [0.3, 0.29, 0.275], [0.2, 0.185, 0.17], [0.34, 0.3, 0.255]], HALL = [0.2, 0.18, 0.15], TILE = [0.13, 0.115, 0.095], RAIL = [0.42, 0.43, 0.44], POST = [0.3, 0.305, 0.31], DARK = [0.016, 0.018, 0.02];
   // 보이는 거리(m, 카메라에서 탑까지): 층 띠와 유리 색 변화, 층 사이 벽판과 현관, 나머지(몸통, 유리 띠, 옥탑)는 배치 반경까지
   const NEAR = 36, MID = 95, FAR = 1e4;
   // 단지 = 450m 칸(추정): 같은 단지의 경계벽과 측벽은 같은 색,같은 무늬
   const estate = (b, k) => rnd(Mround(b.x0 / 450) + k * 31, Mround(b.z0 / 450) - k * 17);
-  const FIN = [WALL, [0.25, 0.235, 0.21], [0.19, 0.225, 0.265], [0.25, 0.185, 0.15], [0.22, 0.24, 0.205], [0.23, 0.23, 0.23], WALL, [0.32, 0.305, 0.275]], FINS = 180;
-  const PAINT = FIN.map(c => c === WALL ? [0.3, 0.295, 0.28] : c), STONE = [[0.115, 0.105, 0.095], [0.13, 0.13, 0.13], [0.15, 0.115, 0.09]], GABLE = 500, DUSK = 0.3;
+  const FIN = [PLAIN, [0.25, 0.235, 0.21], [0.19, 0.225, 0.265], [0.25, 0.185, 0.15], [0.22, 0.24, 0.205], [0.23, 0.23, 0.23], PLAIN, [0.32, 0.305, 0.275]], FINS = 180;
+  const PAINT = FIN.map(c => c === PLAIN ? [0.3, 0.295, 0.28] : c), STONE = [[0.115, 0.105, 0.095], [0.13, 0.13, 0.13], [0.15, 0.115, 0.09]], GABLE = 500, DUSK = 0.3;
   // 측벽 한 면: put(가운데에서 옆으로, 밑, 폭, 높이, 색, 앞면 돌출, 보이는 거리)
-  const gable = (b, l, g, top, put) => {
-    const col = PAINT[Math.floor(estate(b, 0) * 8) % 8], pale = col.map((c, i) => (c + WALL[i]) / 2), kind = estate(b, 1), foot = g + 3.3, low = foot + 0.22, cap = top - 7.2, h = cap - low;
+  //   벽 셰이더가 단지 색을 이미 칠한 동(coat)은 석재 밑단, 밝은 줄, 창만 더함
+  const gable = (b, l, g, top, put, inks) => {
+    const col = PAINT[Math.floor(estate(b, 0) * 8) % 8], pale = col.map((c, i) => (c + PLAIN[i]) / 2), kind = estate(b, 1), foot = g + 3.3, low = foot + 0.22, cap = top - 7.2, h = cap - low;
     put(0, g - 0.6, l - 0.04, foot - g + 0.6, STONE[Math.floor(estate(b, 2) * 3) % 3], 0.09, GABLE);
     put(0, foot, l - 0.04, 0.22, FRAME, 0.11, 200);
     let at = 0;
-    if (kind < 0.35) { // 가운데 넓은 색면과 옆의 옅은 띠
+    if (inks) at = inks[3] === 2 ? l / 2 - 1.2 : 0;
+    else if (kind < 0.35) { // 가운데 넓은 색면과 옆의 옅은 띠
       const w = Mround(l * 4.6) / 10;
       put(0, low, w, h, col, 0.07, GABLE);
       if (l > 10) for (const e of [-1, 1]) put(e * (w / 2 + 0.45), low, 0.5, h, pale, 0.07, GABLE);
@@ -128,12 +134,12 @@ export function make(L) {
   };
   // 발코니 띠 한 벽의 세대 경계벽. 띠의 창 칸 번호는 둘째 점에서 0으로 시작, 세대 폭은 5~7칸(벽 방향으로 정함: 셰이더와 같은 정수 식)
   //   own = 띠가 붙은 동: 색은 동마다 하나, 짧은 벽은 동 번호 자리라 양끝만
-  const partyWalls = (b, own, short) => {
+  const partyWalls = (b, own, short, base) => {
     const [ax, az, X, Z] = b.pts, dx = X - ax, dz = Z - az, l = Math.hypot(dx, dz), N = Mmax(1, Mround(l / 1.6));
     let nx = dz / l, nz = -dx / l;
     if ((b.pts[4] - X) * nx + (b.pts[5] - Z) * nz < 0) nx = -nx, nz = -nz;
     const whole = v => Math.floor(Math.abs(v) * 97 + 0.5), wide = 5 + (whole(nx) + whole(nz) * 2) % 3;
-    const col = FIN[Math.floor(estate(own, 0) * 8) % 8], y = b.lb - 1.2, h = b.top + b.ledge - 1.55 - y, yaw = Matan2(nx, nz), seoul = [], at = [0.23 / l, 1 - 0.23 / l];
+    const inks = coatOf(own, own.top - base), col = inks ? inks[inks[3] && 1] : FIN[Math.floor(estate(own, 0) * 8) % 8], y = b.lb - 1.2, h = b.top + b.ledge - 1.55 - y, yaw = Matan2(nx, nz), seoul = [], at = [0.23 / l, 1 - 0.23 / l];
     if (!short) for (let u = wide; u < N - 1; u += wide) at.push(1 - u / N);
     for (const t of at) seoul.push({ x: ax + dx * t + nx * 0.17, y, z: az + dz * t + nz * 0.17, yaw, s: [0.45, h, 0.34], col, r: FINS });
     return { x: ax + dx / 2, y, z: az + dz / 2, yaw, s: [1, 1, 1], col, nx, nz, fins: wide, seoul };
@@ -146,11 +152,11 @@ export function make(L) {
       if (b.ledge && b.lb && b.pts.length === 8 && b.top - b.lb > 8) {
         const [ax, az, X, Z, U, V] = b.pts, l = Math.hypot(X - ax, Z - az), r = Math.hypot(U - X, V - Z), x = (ax + X) / 2 - (U - X) / r * 0.5, z = (az + Z) / 2 - (V - Z) / r * 0.5;
         const own = bAt(x, z).find(o => o.k === 1 && isBldg(o) && pip(x, z, o.pts));
-        if (own) { const q = slab(own, () => 0); out.push(partyWalls(b, own, l > 10 && Math.abs((X - ax) * q.ux + (Z - az) * q.uz) < 0.35 * l)); }
+        if (own) { const q = slab(own, () => 0); out.push(partyWalls(b, own, l > 10 && Math.abs((X - ax) * q.ux + (Z - az) * q.uz) < 0.35 * l, slab(own, H).gb)); }
         continue;
       }
       if (b.k !== 1 || b.est || !isBldg(b) || b.ridge || b.gw || b.open || !(b.pts?.length >= 8)) continue;
-      const f = slab(b, H), P = b.pts, n = f.n, top = b.top;
+      const f = slab(b, H), P = b.pts, n = f.n, top = b.top, inks = coatOf(b, f.hb), WALL = inks?.[0] || PLAIN;
       if (f.len < 2 * f.W || f.W < 8 || f.W > 25 || f.hb < 24 || f.hb > 110) continue;
       const hit = (x, z) => bAt(x, z).some(o => pip(x, z, o.pts));
       let area = 0, mx = 0, mz = 0;
@@ -169,7 +175,7 @@ let parts;
           const g = Mmin(...[0.03, 0.5, 0.97].map(k => H(...at(l * k, 0.4))));
           if (![0.1, 0.3, 0.5, 0.7, 0.9].some(k => [0.4, 1.6].some(d => { const [x, z] = at(l * k, d); return bAt(x, z).some(o => o !== b && o.top > g + 7 && pip(x, z, o.pts)); }))) {
             parts = [];
-            gable(b, l, g, top, (o, y, sx, sy, col, d, r) => box(l / 2 + o, d / 2 - 0.05, y, sx, sy, d + 0.1, col, r));
+            gable(b, l, g, top, (o, y, sx, sy, col, d, r) => box(l / 2 + o, d / 2 - 0.05, y, sx, sy, d + 0.1, col, r), inks);
             out.push({ x: ax + dx / 2, y: g, z: az + dz / 2, yaw, s: [1, 1, 1], col: WALL, nx, nz, r: GABLE, gable: l, seoul: parts });
           }
         }

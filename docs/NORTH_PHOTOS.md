@@ -311,6 +311,14 @@ A [close view](https://commons.wikimedia.org/?curid=21028286) shows black panels
 
 The [garden photograph](https://commons.wikimedia.org/?curid=141045054) shows small white globes. There are 36 mapped positions by the beds and pools in the [north](https://commons.wikimedia.org/?curid=141036151) and [south](https://commons.wikimedia.org/?curid=141036149). OpenStreetMap nodes 11310710124 to 11310710127 mark the four [quay lamps](https://www.openstreetmap.org/node/11310710127). The branches and globe counts are estimated from the river view.
 
+<a id="kaesong-hotel-plan"></a>
+
+### 개성민속려관 입구 / The entrance to the Kaesong Folk Hotel
+
+[려관](https://www.openstreetmap.org/node/2249846066)과 [다리](https://www.openstreetmap.org/way/1110058840) 위치는 OpenStreetMap에서 확인했다. [입구 안내도](https://www.north-korea-travel.com/kaesong-folk-hotel.html)의 세로 글씨, ‘알아보기’의 항목과 물가에 세워 둔 검은 차를 살렸다. [돌길](https://commons.wikimedia.org/wiki/File:Kaesong_Folk_Hotel_%286075554572%29.jpg), [한옥 처마](https://commons.wikimedia.org/wiki/File:1557_-_Nordkorea_2015_-_K%C3%A4song_-_Traditionshotel_%2822361554733%29.jpg), [다리 난간](https://commons.wikimedia.org/wiki/File:1580_-_Nordkorea_2015_-_K%C3%A4song_-_Traditionshotel_%2822794224550%29.jpg) 사진을 보고 오천을 따라 펼쳐지는 풍경을 새로 그렸다. 안내도는 옛 사진 속 풍경이다. 그림 속 호동의 모양과 간격, 안내판의 기와와 목재 이음새는 추정했다.
+
+OpenStreetMap locates the [inn](https://www.openstreetmap.org/node/2249846066) and [a bridge](https://www.openstreetmap.org/way/1110058840). The [illustrated guide](https://www.north-korea-travel.com/kaesong-folk-hotel.html) shows vertical lettering, a key and a black car by the water. Photographs of the [paved walk](https://commons.wikimedia.org/wiki/File:Kaesong_Folk_Hotel_%286075554572%29.jpg), [tiled roofs](https://commons.wikimedia.org/wiki/File:1557_-_Nordkorea_2015_-_K%C3%A4song_-_Traditionshotel_%2822361554733%29.jpg) and [bridge railing](https://commons.wikimedia.org/wiki/File:1580_-_Nordkorea_2015_-_K%C3%A4song_-_Traditionshotel_%2822794224550%29.jpg) informed a new drawing of the Ochon. The illustration depicts the inn in older photographs. Building shapes and spacing in the picture, tiles on the sign and timber joints are approximate.
+
 <a id="koryo-map"></a>
 ### 고려박물관 입구 안내도 / Koryo Museum entrance map
 
@@ -1005,6 +1013,10 @@ The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134
 - [길](https://www.openstreetmap.org/way/1283011338) 양쪽과 교차로 너머까지 [첫 집](https://www.openstreetmap.org/way/1147457776)부터 [마지막 집](https://www.openstreetmap.org/way/1147457787)까지 같은 여덟 모서리 평면이 열두 번 나타난다. 사진과 집 한 채씩을 대응시킬 근거는 없다. 층수와 지붕 형식에 기록이 없는 이 열두 동에 한해 지역 사진에서 본 단층 외관으로 꾸몄다. 용마루 높이 5 m, 방과 부엌의 위치, 문과 창, 색과 마감은 추정이다.
 
 The [fishing village](https://www.flickr.com/photos/32681890%40N06/25771594780/) and [village panorama](https://www.flickr.com/photos/32681890%40N06/27812233894) show repeated low roofs and whitewashed walls. The [Rason street](https://www.flickr.com/photos/zaruka/9150560036/) and [courtyard](https://www.flickr.com/photos/zaruka/9132462862/) show blue eaves and frames, narrow flues and small attached outbuildings. The twelve stepped footprints on either side of [the lane](https://www.openstreetmap.org/way/1283011338) and beyond its junction have no recorded floor counts or roof shapes. The photographs are regional references. The one-storey form, five-metre ridges, kitchen wings, openings, colours and finishes are estimates.
+
+[골목의 붉은 벽돌담과 가지를 짧게 친 나무](https://www.flickr.com/photos/zaruka/9150560036/), [담 위의 흰 울타리와 빨래](https://www.flickr.com/photos/zaruka/9132462862/), [라선 사진 모음의 옷과 나란히 널어 둔 생선](https://www.qsl.net/ah6hy/rason.html)을 참고했다. 담장 길이와 출입구, 나무 수, 생선 모양과 수량, 자전거와 빨래 도구는 추정이다. 사진 자체는 게임에 넣지 않았다.
+
+The [roadside wall and pollarded trees](https://www.flickr.com/photos/zaruka/9150560036/), [pickets and clothesline](https://www.flickr.com/photos/zaruka/9132462862/) and [fish drying beside clothes in the Rason photographs](https://www.qsl.net/ah6hy/rason.html) informed the yards. The walls and gates, tree count, shape and number of fish, bicycles and washing equipment are estimates. The game uses original geometry and procedural textures.
 
 해안선과 집들이 모인 구역은 아래 두 장면에서 확인했다. 10 m 해상도에서 개별 지붕이나 창의 모양은 구별할 수 없다.
 

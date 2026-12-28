@@ -150,6 +150,12 @@ export function segmentCells(edges, size) {
     edge[q] = ids[o]; point[q] = points[o];
   }
   from[cells] = n;
+  return roadSquares(x0, columns, start, row, from, edge, point);
+}
+
+// Keep lookup outside the builder. Its callbacks close over the temporary
+// sorting arrays and the road graph, which are no longer needed by find.
+function roadSquares(x0, columns, start, row, from, edge, point) {
   return {
     edge, point, end: 0,
     find(i, j) {

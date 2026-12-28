@@ -15,7 +15,7 @@ import { cabbages, rootsOf } from './regions.js';
 const KST = 324e5;
 
 /** Weekday in Korea and whether it is a public holiday: offices are shut on it, but the week goes on. A test sets env.weekday */
-export function dateOf(env, now = Date.now()) {
+export function dateOf(env, now = env.dayMs ?? Date.now()) {
   if (env.weekday != null) return { weekday: env.weekday, holiday: !!env.holiday };
   return { weekday: new Date(now + KST).getUTCDay(), holiday: !!holidayOf(now) };
 }

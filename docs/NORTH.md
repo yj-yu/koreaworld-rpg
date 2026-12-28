@@ -140,6 +140,14 @@ Only the first northern crowd requests `npc/north-wardrobe.js`. Collars and pock
 
 Opposite the market in Rajin (42.25124, 130.31523), look for the 자전거보관소 sign. Walk between the rows of 24 parked bicycles and look through the circular opening beside the booth. Two open racks near the shoe factory (42.26850, 130.28858) hold another six. The parked bikes are scenery. [Photo references and estimates](NORTH_PHOTOS.md#rajin-bikes)
 
+### 개성민속려관 입구 / The entrance to the Kaesong Folk Hotel
+
+**개성민속려관** 정문 곁 기와를 얹은 안내판에 오천이 그려져 있다. 그림의 아래쪽에서 물길을 거슬러 올라가면 둥근 전망대와 가운데가 볼록한 다리, 개울 양쪽의 한옥이 보인다. 왼쪽 아래 ‘알아보기’에는 호동 번호와 식당, 책방 표시가 있다.
+
+The tiled sign by the main gate of the **Kaesong Folk Hotel** shows the Ochon stream. Follow the water upstream from the bottom of the picture to see a rounded lookout, a bridge with a wider center and traditional houses on both banks. A key at lower left identifies the house numbers, dining room and bookshop.
+
+[개성민속려관 안내판 사진 / Photographs of the inn and its guide](NORTH_PHOTOS.md#kaesong-hotel-plan)
+
 ### 개성 고려박물관 안내도 / Koryo Museum visitor map in Kaesong
 
 **고려성균관 (고려박물관)** 정문에서 남쪽 주차장으로 약 55 m 내려가면 길 동쪽에 기와를 얹은 [안내도](NORTH_PHOTOS.md#koryo-map)가 보인다. 그림 오른쪽의 두 마당과 왼쪽의 탑들을 찾아보자. 6번 불일사 탑은 다섯 층이고 8번 현화사 탑은 일곱 층이다. 작은 번호와 건물은 알아보기 쉽게 키웠다.
@@ -858,6 +866,10 @@ The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors
 **라진 어촌길**을 검색하면 바다에서 언덕으로 올라가는 길가에 선다. 양쪽으로 흰 벽에 푸른 창틀을 댄 단층집이 늘어서 있다. 처마 끝에는 암키와와 수키와가 번갈아 보이고, 큰 지붕 끝에 낮은 부엌채가 붙어 있다. 현관 계단은 땅의 기울기에 맞춰 두 단에서 여섯 단까지 이어진다.
 
 Search **Rajin Fishing Village Lane** to start at the seaward end of the road. Look for blue window frames, rows of tiles along the eaves and a low wing under each hip roof. As the ground rises towards the junction and beyond, front steps vary from two to six risers.
+
+문 밖에서는 담을 따라가며 벽돌 줄눈과 물결 모양의 푸른 갓을 살펴볼 수 있다. 대문 두 기둥 사이로 돌을 깐 길이 현관 계단까지 이어진다. 마당에는 말리는 생선과 빨래, 짐받이 자전거가 보인다. 겨울이면 길가 나무의 잘린 가지가 드러난다. 기기의 동작 줄이기 설정을 켜면 빨랫줄의 생선과 옷이 움직이지 않는다.
+
+Follow the scalloped green caps along the brick walls. Flagstones lead through each gate to the front steps. Look for fish and washing hung out to dry, and bicycles with luggage racks. In winter the pollards lose their leaves. The device's reduced motion setting keeps both the fish and clothes still.
 
 [거리 사진과 위치 자료 / Street photographs and location](NORTH_PHOTOS.md#rajin-shore-homes)
 

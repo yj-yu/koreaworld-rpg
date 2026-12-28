@@ -66,6 +66,21 @@ try {
   await click('school');
   await first.waitFor();
   assert.match(await first.innerText(), /홍도분교장/);
+  // Keep the menu and every result button alive across keyboard moves,
+  // including both wrap directions. No guide reload or duplicate selection.
+  const mark = requests.length;
+  const results = page.locator('#sw-list [data-i]');
+  const size = await results.count();
+  assert.ok(size > 1);
+  const stable = await page.locator('#sw-list').evaluateHandle(list => [...list.querySelectorAll('button')]);
+  for (const [key, index] of [['ArrowUp', size - 1], ['ArrowDown', 0], ['ArrowDown', 1], ['ArrowUp', 0]]) {
+    await inp.press(key);
+    assert.deepEqual(await page.locator('#sw-list [data-i].a').evaluateAll(nodes =>
+      nodes.map(node => Number(node.dataset.i))), [index]);
+    assert.ok(await stable.evaluate(nodes => nodes.every(node => node.isConnected)));
+  }
+  await stable.dispose();
+  assert.equal(requests.length, mark);
   assert.ok(requests.filter(p => p.includes('regional-pages')).length <= 3);
   await first.click();
   assert.match(await page.evaluate(() => window.preview.label), /홍도분교장/);
@@ -107,6 +122,46 @@ try {
   await inp.fill('Ulleung');
   await first.waitFor();
   assert.match(await first.innerText(), /울릉/);
+  // A pause longer than the normal typing delay is common halfway
+  // through a syllable. Only the final committed value should be read.
+  const regionalReads = () => requests.filter(path => path.endsWith('regional-index.json')).length;
+  const start = regionalReads();
+  await inp.evaluate(el => {
+    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    for (const value of ['동', '동대', '동대ㄱ', '동대구']) {
+      el.value = value;
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+      const status = document.querySelector('#sw-list [role=status]');
+      if (!status || (window.loading && status !== window.loading)) throw Error('Replaced pending controls');
+      window.loading = status;
+    }
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
+  });
+  await page.waitForTimeout(320);
+  assert.equal(regionalReads(), start);
+  await inp.evaluate(el => {
+    el.value = '동대구역';
+    el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+    delete window.loading;
+  });
+  await first.filter({ hasText: '동대구역' }).waitFor();
+  assert.equal(regionalReads(), start + 1);
+  await inp.evaluate(el => {
+    el.value = '한라산';
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+    el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+  });
+  await first.filter({ hasText: '한라산' }).waitFor();
+  await inp.evaluate(el => {
+    el.value = '독도박물관';
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
+  });
+  await first.filter({ hasText: '독도박물관' }).waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(regionalReads(), start + 3);
+  assert.deepEqual(await page.evaluate(() => window.visits), []);
+
   await click('menu');
   offline = true;
   await click('bus');

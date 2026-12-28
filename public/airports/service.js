@@ -146,11 +146,14 @@ function ground(field,t) {
   return {pose,end,taxi};
 }
 
+// The assisted pilot approach and passenger arrival use the same domestic runway.
+export const domesticTerminal=field=>field.terminals[field.code==='PUS'||field.code==='ICN'?1:0];
+
 export function itinerary(field,t,dest,run) {
   // The map ends at the sea around Korea. A flight abroad goes out over it and comes back to its own gate.
   const loop=!!dest.abroad;
   if(loop)dest=field;
-  let target=loop?t:dest.terminals[dest.code==='PUS'||dest.code==='ICN'?1:0];
+  let target=loop?t:domesticTerminal(dest);
   const big=!loop&&hubOf(dest,target);
   if(big) {
     const land=(run?.at||0)+60;

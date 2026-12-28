@@ -5,7 +5,7 @@
 // 사용: node scripts/bake-bus.mjs [지역 ...] [--check]
 import fs from 'node:fs';
 import path from 'node:path';
-import { PASS, placeStop } from './lib/bus-place.mjs';
+import { NO_BOARDING, PASS, placeStop } from './lib/bus-place.mjs';
 import { xz } from './lib/korea-cells.mjs';
 import { clean, minutes } from './bus/lib.mjs';
 import { EST, KINDS, TILE } from '../public/traffic-ext/bus-net.js';
@@ -27,7 +27,13 @@ export function bakeRegion(region) {
       L.forEach((s, i) => {
         if (i) d += Math.hypot(s.x - L[i - 1].x, s.z - L[i - 1].z) * 1.25; // 길은 곧은 거리보다 길다
         if (i === r.turn) turn = n;
-        if (PASS.test(s.name)) return;
+        if (PASS.test(s.name)) {
+          // Start a new fragment after a suspended or non-boarding stop.
+          // Its stored offset keeps the distance via that stop. Without it
+          // joinTiles would take a shortcut, changing later arrival times.
+          if (NO_BOARDING.test(s.name)) last = null;
+          return;
+        }
         const t = tile(Math.floor(s.x / TILE), Math.floor(s.z / TILE));
         const k = Math.round(s.x * 10) + ',' + Math.round(s.z * 10) + ',' + s.name;
         if (!t.at.has(k)) { t.at.set(k, t.s.length); t.s.push([Math.round(s.x * 10), Math.round(s.z * 10), Math.round(s.tx * 1000), Math.round(s.tz * 1000), s.name]); }

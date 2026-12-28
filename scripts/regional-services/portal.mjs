@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { xz } from '../lib/korea-cells.mjs';
 
 const snapshot = new URL('../../data/places/portal-regions.json', import.meta.url);
-const ids = {
+const defaultIds = {
   library: 15013109,
   village: 15013113,
   forest: 15013111,
@@ -24,7 +24,7 @@ function checkSource(group, id) {
   }
 }
 
-export function* portalPlaces(data) {
+export function* portalPlaces(data, ids = defaultIds) {
   if (data?.version !== 1 || data.fields?.join(',') !== 'name,lat,lon' ||
       !data.groups || Object.keys(data.groups).length !== Object.keys(ids).length) {
     throw new Error('Unknown portal snapshot schema');

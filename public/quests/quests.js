@@ -127,7 +127,10 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   // 수집 지도 탭(public/journey/progress-map-core.js): 시도마다 모은 것을 칠한 도식 지도, 시도를 누르면 그곳 목록(모듈이 옛 판이면 탭 내용 없음)
   const MTAB = 'map', mapTab = guideTab && mkEl('button', { type: 'button', textContent: '🗺️ 수집 지도' }, guideTab.parentNode);
   if (mapTab) { mapTab.dataset.qtab = MTAB; tabBtns.push(mapTab); }
-  const names = { jobs: '직업', codex: '구 도감', photos: '사진 미션', timemachine: '한양 타임머신', cities: '도시 도장', guide: '여정 안내', map: '수집 지도' };
+  // 액티비티 탭: 도움말, 스마트폰과 같은 할 수 있는 일 목록(public/ui/things-to-do.js, 처음 열 때 받음). 단추를 누르면 그곳으로 바로 이동
+  const ATAB = 'todo', todoTab = tabBtns[0] && mkEl('button', { type: 'button', textContent: '🏄 액티비티' }, tabBtns[0].parentNode);
+  if (todoTab) { todoTab.dataset.qtab = ATAB; tabBtns.push(todoTab); }
+  const names = { jobs: '직업', codex: '구 도감', photos: '사진 미션', timemachine: '한양 타임머신', cities: '도시 도장', guide: '여정 안내', map: '수집 지도', todo: '액티비티' };
   for (const b of tabBtns) { b.title = b.textContent; b.textContent = names[b.dataset.qtab] || b.textContent; }
   let mapSel = -1, mapFocus = -1;
   let cityP = null, cityTok = 0;
@@ -665,6 +668,12 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
           if (start) first?.querySelector('button')?.focus({ preventScroll: true });
         };
         appendCities(0);
+      }).catch(() => {});
+    } else if (tab === ATAB) {
+      const tok = ++cityTok;
+      import(new URL('../ui/things-to-do.js', import.meta.url).href).then(td => {
+        if (tok !== cityTok || tab !== ATAB || !open) return;
+        for (const [, rows] of td.THINGS) for (const [what, where, to] of rows) if (to?.length) addCard(0, what, where, to.map(t => [t[0] || '바로 이동', () => td.goThing(window.__game, what, t, { toast: onToast, leave: () => toggle(false) })]));
       }).catch(() => {});
     } else if (tab === GTAB) {
       const tok = ++cityTok;

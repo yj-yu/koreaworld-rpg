@@ -54,7 +54,7 @@ const COLS = ['name', 'lat', 'lon', 'type', 'osm', 'exp', 'sub', 'tago'];
 /** 저장소에 넣는 줄임 파일(data/bus/terminals/upstream.tsv) 쓰기와 읽기 */
 export const toTsv = (rows, head) => head.map(l => '# ' + l).join('\n') + '\n' + COLS.join('\t') + '\n' + rows.map(r => COLS.map(c => r[c]).join('\t')).join('\n') + '\n';
 export function fromTsv(text) {
-  const L = text.trimEnd().split('\n'), meta = {};
+  const L = text.trimEnd().split(/\r?\n/), meta = {};
   for (const l of L.filter(l => l.startsWith('# '))) { const m = /^# (\w+): (.*)$/.exec(l); if (m) meta[m[1]] = m[2]; }
   const body = L.filter(l => !l.startsWith('#'));
   if (body[0] !== COLS.join('\t')) throw new Error('unexpected upstream.tsv header');
