@@ -12,9 +12,11 @@ They pick up published game changes online. Features built into the app, such as
 
 ## PC 설치판 사용법
 
-**1.6.3에서 시민에게 바로 묻기**　시민 대화 카드를 열고 F8을 누르세요. 로컬 AI를 설치하지 않아도 ‘지금 하는 일’, ‘다음 일정’, ‘취미’를 물어볼 수 있습니다. 네 번째 질문은 목격한 사건, 동행, 식당 주문 등에 따라 달라집니다. 다음 일정이 15분 이내이고 더 급한 화제가 없으면 ‘남은 시간’이 보입니다. 길에서 “다음 일정까지 얼마나 남았어요?”라고 직접 물어봐도 됩니다. 게임 안의 시계가 기준입니다.
+**1.6.4에서 시민에게 바로 묻기**　시민 대화 카드를 열고 F8을 누르세요. 로컬 AI를 설치하지 않아도 ‘지금 하는 일’, ‘다음 일정’, ‘취미’를 물어볼 수 있습니다. 네 번째 질문은 목격한 사건, 동행, 식당 주문 등에 따라 달라집니다. 다음 일정이 15분 이내이고 더 급한 화제가 없으면 ‘남은 시간’이 보입니다. 길에서 “다음 일정까지 얼마나 남았어요?”라고 직접 물어봐도 됩니다. 게임 안의 시계가 기준입니다.
 
-로컬 AI가 있다면 ‘취미’를 누르고 “어떤 점이 제일 마음에 들어요?”라고 이어서 물어보세요. ‘다음 일정’ 뒤에는 “얼마나 남았어요?”처럼 짧게 물어봐도 됩니다. 예정이 바뀌면 이전 답을 이어 쓰지 않습니다. 다른 사람으로 바뀌면 작성 중이던 문장도 지웁니다.
+로컬 AI가 있다면 ‘취미’를 누르고 “어떤 점이 제일 마음에 들어요?”, “그때는 어떤 기분이 드세요?”라고 이어서 물어보세요. 모델이 앞 대답을 그대로 반복하거나 되물으면 그 취미에 맞게 미리 쓴 감상을 들려줍니다. 이 대화는 시민의 기억이나 실제 행동에 영향을 주지 않습니다.
+
+‘다음 일정’ 뒤에는 “얼마나 남았어요?”처럼 짧게 물어봐도 됩니다. 예정이 바뀌면 이전 답을 이어 쓰지 않습니다. 다른 사람으로 바뀌면 작성 중이던 문장도 지웁니다.
 
 - **Windows 업데이트**　녹화 중이면 F9로 저장하고 게임을 완전히 종료하세요. 같은 Windows 계정에서 새 설치 파일을 실행하면 됩니다. 먼저 제거할 필요가 없습니다. 진행 기록과 설정, 내려받은 지역 파일, 녹화 영상은 기존 사용자 폴더에 남습니다. 중요한 진행은 게임 안에서 저장 코드로 한 번 더 보관하세요. 공용 게임 변경은 온라인에서 배포 후 반영되고, 녹화기 같은 앱 기능은 새 설치 파일로 업데이트합니다.
 - **시작 화질**　일반 PC는 최고, Intel HD와 UHD 내장 그래픽은 보통 낮음으로 시작합니다. 오래된 Intel HD 또는 소프트웨어 방식으로 화면을 그리는 PC에서는 처음 한 번 게임이 최저 화질로 다시 열립니다. 메뉴에서 직접 고른 화질이 있으면 그 선택을 우선합니다. F8에서 사용 중인 그래픽 장치를 확인하세요. 이전 게임 파일을 쓰는 동안에도 설치판 1.4.1은 소프트웨어 렌더러를 확인합니다.
@@ -35,9 +37,11 @@ They pick up published game changes online. Features built into the app, such as
 
 ## Desktop controls
 
-**Quick questions in 1.6.3**　Open a resident’s conversation card and press F8. Choose Now, Next plan or Hobby without a model download. The fourth button follows the situation, such as a witnessed incident, a walking companion or a shared order. Time left appears within 15 game minutes of the next activity if no other topic takes priority. In the street, ask “How long until your next activity?”
+**Quick questions in 1.6.4**　Open a resident’s conversation card and press F8. Choose Now, Next plan or Hobby without a model download. The fourth button follows the situation, such as a witnessed incident, a walking companion or a shared order. Time left appears within 15 game minutes of the next activity if no other topic takes priority. In the street, ask “How long until your next activity?”
 
-With local AI installed, try Hobby followed by “What do you like about it?” or Next plan followed by “How long is left?” The resident checks the game clock and drops the earlier answer if the plan changes. Switching to another resident clears unfinished messages.
+With local AI installed, try Hobby followed by “What do you like about it?” and “How does that make you feel?” If the model echoes the previous reply or asks the question back, the resident can use a written line about that interest. This conversation leaves the resident’s memories and actions unchanged.
+
+Try Next plan followed by “How long is left?” The resident checks the game clock and drops the earlier answer if the plan changes. Switching to another resident clears unfinished messages.
 
 - **Windows updates**　Save any recording with F9, quit the game and run the new installer from the same Windows account. You can install over the previous version. Progress, settings, downloaded areas and recordings stay in your user folders. Keep a private copy of your in-game save code for important progress.
 - **Starting quality**　The app normally opens on Ultra. Intel HD and UHD graphics usually start on Low. With an older Intel HD chip or a software renderer the game reopens once on the lowest WebGL preset. A saved preset takes priority. Check the current renderer with F8. Version 1.4.1 also checks for software rendering when using older game packs.

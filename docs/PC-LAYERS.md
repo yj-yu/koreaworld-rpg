@@ -111,6 +111,8 @@
 - 직전 행동은 연속으로 관찰한 사람마다 하나만, 게임 시간 한 시간 미만 보관한다. 주변 사람의 욕구 단서는 같은 일과와 같은 게임 분 안에서 재사용한다. 대화 상대는 매번 새로 읽는다. 일과표와 주소는 게임 안에 남는다.
 - F8은 같은 `residentReply`로 사실 질문을 먼저 처리한다. 자유 대화에는 설치 파일의 `buildCitizenPrompt`와 확인된 문장, 해당 대화의 최근 두 차례만 쓴다. 모델은 창에서 질문을 보낼 때만 실행한다. 시민, 몸, 문서, 모델이 바뀌면 대화 이력을 비운다. `node tests/desktop-ai.mjs`와 `npm run test:pc-minds`로 확인한다.
 - “취미가 뭐예요?” 다음에 “어떤 점이 좋아요?”를 묻는다. 취미, 현재 활동, 다음 계획, 컨디션에 대한 앞선 답변이 지금도 확인될 때만 바로 다음 자유 대화 한 번에 그 문답을 붙인다. 배식이나 주제가 바뀌면 지운다. 답변을 확인한 뒤에는 새 프레임을 기다리지 않고 입력을 열되 취소되면 먼저 상대를 다시 확인한다.
+- 1.6.4에서 취미의 매력과 그때의 기분을 이어 물으면 각각 직전 문답 한 쌍을 쓴다. 이때 식사, 근무, 사건과 약속은 모델에 넣지 않는다. 취미 선택은 원본 카드에 맡기고 PC의 `impressions`에는 확인된 종류별 감상만 양쪽 언어로 적는다. 두 번째 답에는 거리 동작에 쓰는 성향을 짧은 말로 반영한다. 원래 수치는 보내지 않는다.
+- 한 질문에 추론은 한 번이다. 한국어의 반복된 질문과 단순 감정의 과거형 어미만 다듬는다. 같은 문장을 되풀이하거나 답을 쓰기 어려우면 미리 쓴 감상을 사용한다. 답변 도중 취미가 바뀌면 폐기한다. 이 문구를 관찰 기록, 행동이나 저장 파일에 쓰지 않는다.
 - F8에서 “저 기억하세요?”, “우리 친구예요?”, “인사 약속 기억나요?”, “같이 식사한 적 있어요?”를 확인한다. 현재 몸의 `social.journal`, `friendIds`, `promiseState`, `sharedOrder`를 읽는다. 같은 세계에서 다른 자리에 앉은 친구와 실제로 받은 주문만 회상한다. 약속을 바꾸거나 관계 점수를 올리지 않는다. 명단, 약속 장소, 주문 내용은 게임에 남긴다. 관찰 중 몸이나 기록이 바뀌면 이전 작업의 답도 버린다.
 
 **1.5 교통사고와 출동**
@@ -301,6 +303,8 @@ Keep ordinary source checks short. Run the following manually for delayed locati
 - Keep one previous observed activity for less than a game hour per continuously observed resident. Reuse ambient needs within the same schedule interval and game minute. Always resample the conversation partner. The calendar and addresses stay in the game.
 - F8 handles exact questions with the same `residentReply` first. For open questions use the installed `buildCitizenPrompt`, confirmed lines and up to two recent exchanges from that conversation. Run the optional model only on an explicit request from the local panel. Clear context on changes of resident, player body, document and model. Test with `node tests/desktop-ai.mjs` and `npm run test:pc-minds`.
 - Ask “What is your hobby?” then “What do you like about it?”. Carry a reply about a hobby, current activity, next plan or condition into the very next open question only if it still matches a live observation. Drop it when service or topic changes. Unlock the input after a validated answer without waiting for another game frame. On interruption, recheck the partner first.
+- In 1.6.4 a question about what makes a hobby enjoyable and a follow-up about that feeling each use just the preceding exchange. Omit meals, shifts, incidents and appointments. Keep the hobby selector on the original card and write bilingual impressions for verified categories only in the desktop `impressions` table. The second prompt uses the broad trait expressed by the street animation. Keep raw scores in the game.
+- Run inference once per question. In Korean, remove a repeated question opening and put simple feelings in the present tense. Use a written impression for an echo or an unusable reply. Discard the answer if the interest changed during inference. Keep these lines out of observations, actions and saves.
 - In F8 ask “Do you remember me?”, “Are we friends?”, “Do you remember our greeting?” and “Have we eaten together?”. Read the current body's `social.journal`, `friendIds`, `promiseState` and `sharedOrder`. A shared meal requires a friend, the same world and a served order with distinct seats. Leave agreements and affinity alone. Keep contacts, meeting places and order details in the game. Discard outstanding work on a body or journal change.
 
 **Road response in 1.5**

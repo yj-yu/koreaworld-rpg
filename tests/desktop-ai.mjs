@@ -52,6 +52,13 @@ const exists = name => fs.stat(name).then(() => true, () => false);
     assert.equal(turn(s,'요즘은 뭘 할 때 가장 즐거워요?',true).direct,ko);
     assert.equal(turn(s,'What do you do for fun?',false).direct,en);
     assert.ok(turn(s,'같이 해 볼까요?',true).system.includes(ko));
+    for (const [korean,answer,q] of [[true,ko,'왜요?'],[false,en,'What do you like about it?']]) {
+      const {focus,system}=turn(s,q,korean,{pair:[{}, {content:answer}]});
+      assert.equal(focus?.interest,hobby);
+      assert.notEqual(focus.fallback,answer);
+      assert.match(focus.fallback,korean ? /[가-힣]/ : /^[^가-힣]+$/);
+      assert.ok(!system.includes(answer),'the pair already contains this line');
+    }
   }
   const p={x:0,y:0,z:0,npc:{uuid:'1',hobbies_and_interests:'카메라 SECRET'}};
   const g={st:{pos:p},npc:{active:[p]}},cal={npkTrait,getNpcTemplates};
@@ -77,6 +84,88 @@ const exists = name => fs.stat(name).then(() => true, () => false);
   cal.npkTrait=()=>{throw Error('older profile');};
   assert.equal(read().hobby,undefined);
   console.log('[PASS] Conversation card hobby selector, bilingual interests, changing partners and older packs');
+}
+// A tiny model can repeat the previous line, change subject to lunch or
+// swap speakers. Test the same public question path with no model download.
+for (const ko of [true,false]) {
+  const q=ko ? ['취미가 뭐예요?','어떤 점이 제일 마음에 들어요?','그때는 어떤 기분이 드세요?','오늘 날씨는 어때요?'] :
+    ['What is your hobby?','Why do you like it?','How does that make you feel?','How is the weather?'];
+  const facts={activity:'out',doing:'food',next:'shift',hobby:'카메라 들고 동네 출사'};
+  let s={actor:'private-id',name:'private-name',facts,session:1}, reply;
+  const out=[], requests=[];
+  const sender={isDestroyed:()=>false,send:(_,value)=>out.push(value)};
+  const ai={close(){},async run(_,id,messages) { requests.push(messages); return reply(); }};
+  const chat=conversation(ai,async full=>full?s:{...s,facts:undefined},ko);
+  const ask=(i,directOnly=false)=>chat.ask(sender,'small',{revision:chat.sync(s).revision,text:q[i],directOnly});
+  const first=(await ask(0,true)).text;
+  assert.equal(requests.length,0);
+  const photo=ko ? '골목에 비치는 햇빛이 늘 달라서 좋아요.' : 'I love the way the light changes in that alley.';
+  reply=()=>photo;
+  assert.equal((await ask(1)).text,photo);
+  assert.equal(requests[0][2].content,first);
+  const row=residentVoice().describe(facts);
+  for (const pair of [row.current,row.upcoming,row.hobby]) assert.ok(!requests[0][0].content.includes(pair[+!ko]));
+  assert.doesNotMatch(JSON.stringify(requests),/private-id|private-name|카메라 들고 동네 출사/);
+  if (ko) {
+    await ask(0,true);
+    reply=()=>'제일 마음에 드는 건, '+photo;
+    assert.equal((await ask(1)).text,photo);
+  }
+  const feeling=ko?'마음이 한결 가벼워져요.':'It makes me feel lighter.';
+  reply=()=>feeling;
+  assert.equal((await ask(2)).text,feeling);
+  assert.equal(requests.at(-1)[2].content,photo);
+  assert.ok(!JSON.stringify(requests.at(-1)).includes(first));
+  assert.equal(requests.length,ko?3:2);
+  s={...s,facts:{...facts,hobby:'SECRET'}};
+  await ask(3);
+  assert.equal(requests.at(-1).length,2,'discard both old turns even after a question about the feeling');
+  assert.doesNotMatch(JSON.stringify(requests.at(-1)),/SECRET/);
+  s={...s,facts,tone:'curious'};
+  await ask(0,true);
+  reply=()=>ko?'기분이 한결 상쾌해져요.':'It feels peaceful and refreshing.';
+  assert.equal((await ask(1)).text,reply(),'keep a feeling without a literal word match');
+  reply=()=>ko?'그때는 정말 뿌듯했어요.':'You feel good.';
+  assert.equal((await ask(2)).text,ko?'그때는 정말 뿌듯해요.':'I get excited about what I might discover next.');
+  if (ko) {
+    await ask(0,true);
+    reply=()=>photo;
+    await ask(1);
+    reply=()=>'그때는 따뜻한 기분이 들었어요.';
+    assert.equal((await ask(2)).text,'그때는 따뜻한 기분이 들어요.');
+  }
+  await ask(0,true);
+  reply=()=>photo;
+  await ask(1);
+  reply=()=>ko?'어제 친구를 만나서 행복했어요.':'I met a friend yesterday.';
+  assert.match((await ask(2)).text,ko?/발견/:/discover/);
+  for (const bad of [first.replaceAll(' ','  ').replace('.','!'), q[1], row.current[+!ko],
+    ko?'기분이 좋으세요.':'You feel good.', 'Assistant: SECRET', '119', '18:30',
+    ko?'제일 마음에 드는 건, 빵을 먹는 거예요.':'I like a fresh loaf of bread.',
+    ko?'내 말투로 한 문장만, 골목이 참 예뻐요.':'One short English sentence about light.']) {
+    await ask(0,true);
+    const before=requests.length;
+    reply=()=>bad;
+    const safe=(await ask(1)).text;
+    assert.equal(requests.length,before+1,'never retry a rejected sentence');
+    assert.match(safe,ko?/햇빛/:/light/);
+    assert.equal(out.at(-1),safe);
+    assert.ok(!out.includes(bad));
+  }
+  await ask(0,true);
+  reply=()=>feeling;
+  await ask(3);
+  assert.equal(requests.at(-1).length,2,'a new subject does not replay the hobby question');
+  await ask(0,true);
+  const count=out.length;
+  reply=()=>{ s={...s,facts:{...facts,hobby:'동네 산책과 휴식'}}; return photo; };
+  assert.equal(await ask(1),undefined,'check the interest again while the model is working');
+  assert.equal(out.length,count);
+  reply=()=>feeling;
+  await ask(2);
+  assert.equal(requests.at(-1).length,2);
+  assert.ok(!JSON.stringify(requests.at(-1)).includes(first));
+  console.log('[PASS] Focused hobby questions, one inference, no echo, subject change or stale interest',ko?'ko':'en');
 }
 // Exercise the original journal transitions, contacts and served orders.
 // A later F8 turn must never approve an invitation, reveal a note, or
