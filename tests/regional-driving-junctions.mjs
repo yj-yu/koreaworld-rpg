@@ -53,4 +53,23 @@ for (const group of [
   assert.deepEqual(roads[2], [3, 6, -95, -51, -75, -51, -60, -51]);
   assert.deepEqual(ow, ['1', 0, '1']);
 }
+// The streamer supplies private copies and keeps the source metadata as
+// opaque direction entries. Earlier snaps must survive later projections.
+{
+  const source = [
+    [3, 6, 10, 31, 140, 31],
+    [4, 5, 27, 10, 27, 29],
+    [4, 5, 79, 33, 79, 60],
+    [4, 5, 121, 10, 121, 30],
+    [4, 5, 160, 70, 181, 70],
+  ].map(([c, w, ...pts]) => Object.freeze({ c, w, pts: Object.freeze(pts) }));
+  const lines = source.map(({ c, w, pts }) => [c, w, ...pts]);
+  const expected = noderizeWays(lines, source);
+  assert.equal(lines[1].at(-1), 29, 'borrowed geometry stays untouched');
+  const [roads, metadata] = noderizeWays(lines, source, undefined, true);
+  assert.deepEqual([roads, metadata], expected);
+  assert.deepEqual(roads[0], [3, 6, 10, 31, 27, 31, 79, 31, 121, 31, 140, 31]);
+  assert.strictEqual(roads[4], lines[4], 'an untouched private line needs no copy');
+  metadata.forEach((m, i) => assert.strictEqual(m, source[i]));
+}
 console.log('Regional driving junctions: deck, tunnel, seam, ramp and duplicate ties passed');

@@ -2,7 +2,7 @@
 // Far street crowd (public/npc/ambient-crowd.js): density target, keep right, walk light, spacing, cost. Synthetic pavement grid.
 // node tests/ambient-crowd.mjs
 import assert from 'node:assert/strict';
-import { COUNTS, countShape, countedPerM } from '../public/npc/street-counts.js';
+import { COUNTS, HONGDAE, countShape, countedPerM, hongdaeHour, markHongdae } from '../public/npc/street-counts.js';
 import { createAmbientCrowd, createAmbientSim, weidmann, AMB, nightKeep, plazaChains, yardChains, parkPerM, RAIL_HUBS, railHubPeople, ambRand, zoneCap, chainWeight } from '../public/npc/ambient-crowd.js';
 
 let sd = 12345; const rand = () => ((sd = (sd * 1103515245 + 12345) >>> 0) / 4294967296);
@@ -675,4 +675,17 @@ console.log('[ambient] ok');
   assert.equal(countedPerM(at(true), toX, toZ), 0); assert.equal(countedPerM(at(false, { ped: 0 }), toX, toZ), 0, 'a footway is no street'); assert.equal(countedPerM(at(false, { z: 500 }), toX, toZ), 0);
   assert.ok(countShape(900, 300) < 2 && countShape(150, 300) === .5 && countShape(5, 0) === 0);
   for (const r of COUNTS) assert.ok(r.length >= 6 && r[5] > 1e4 && r[5] / 14 / 3600 / 1.2 * 1.7 < 3, 'at most 3 people a metre'); assert.equal(zoneCap({ c: 1, zn: 'commercial', cnt: 1.5 }), 1.5);
+}
+// Hongdae: the lines the map draws side by side on one street share its count, none beside or across it takes any, and the hours follow the
+// survey: a weekday afternoon is no lull, Saturday evening is the peak, and Friday and Saturday run on past midnight.
+{
+  const toX = lo => (lo - 126.978) * 88237.38, toZ = la => (37.5665 - la) * 110950, line = (la0, lo0, la1, lo1, off = 0, more) => { const x0 = toX(lo0), z0 = toZ(la0), x1 = toX(lo1), z1 = toZ(la1), L = Math.hypot(x1 - x0, z1 - z0), nx = -(z1 - z0) / L * off, nz = (x1 - x0) / L * off; return { ...chain([x0 + nx, z0 + nz, x1 + nx, z1 + nz], 6), x: (x0 + x1) / 2 + nx, z: (z0 + z1) / 2 + nz, ped: 6, ...more }; };
+  const [day, , pace, g] = HONGDAE.rows[0], plaza = [-9, -4, 4, 9].map(o => line(g[2], g[3], g[4], g[5], o)), wide = line(g[2], g[3], g[4], g[5], 0, { ped: 12 }), full = day / 14 / 3600 / pace;
+  const across = line(37.5566, 126.9240, 37.5551, 126.9246), away = line(37.4985, 127.0275, 37.5038, 127.0244), square = line(g[2], g[3], g[4], g[5], 1, { plaza: 1 });
+  markHongdae([...plaza, across, away, square], toX, toZ); assert.ok(Math.abs(plaza.reduce((a, c) => a + c._hd, 0) - full) < .01 * full, 'four lines carry the street once'); assert.deepEqual([across._hd, away._hd, square._hd], [0, 0, 0]);
+  markHongdae([...plaza, wide], toX, toZ); assert.ok(Math.abs(wide._hd / plaza[0]._hd - 2) < .01, 'the wide line takes twice as many');
+  for (const [d, m, v] of HONGDAE.rows) assert.ok(d > 5e3 && d / 14 / 3600 / v * Math.max(...HONGDAE.sat) / m < .25, 'room for everybody at the peak, .25 people per square metre at most');
+  for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h += .25) { const v = hongdaeHour(h, d); assert.ok(v > 0 && v < 3.4); assert.ok(Math.abs(hongdaeHour((h + .25) % 24, h === 23.75 ? (d + 1) % 7 : d) - v) < .3, 'no jump, midnight included'); }
+  assert.ok(hongdaeHour(14.5, 1) > .9 * hongdaeHour(12.5, 1), 'no lull after lunch'); assert.ok(hongdaeHour(18.5, 6) > 1.4 * hongdaeHour(18.5, 2) && hongdaeHour(18.5, 6) > hongdaeHour(14.5, 6));
+  assert.ok(hongdaeHour(.5, 0) > 3 * hongdaeHour(.5, 3) && hongdaeHour(23.5, 6) > 1.8 * hongdaeHour(23.5, 2), 'Saturday night is long'); assert.ok(hongdaeHour(4.5, 3) < .05);
 }

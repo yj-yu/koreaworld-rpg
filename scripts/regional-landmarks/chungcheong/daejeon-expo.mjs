@@ -313,33 +313,29 @@ sites['civic-daejeon-convention'] = async () => {
 // Convention centre, second hall: one large clear span box with solar panels on the north half of its roof, a sunken plant court in
 // the south half and a glazed lobby towards the river under an open colonnade and a thin roof that sweeps up to the front, opened in 2022.
 sites['daejeon-convention-center-2'] = async () => {
-  const b = createHeritageBuilder({ seed: 222, emissive: [.8, .72, .52], waterOpts: { rough: .12, metal: .4 } });
-  const panel = '#cdd0d0', shade = '#aeb3b5', dark = '#6b7378', glass = '#425d6b', frame = '#dfe2e2';
-  const hall = [[-64.9, -66.2], [30.5, -66.1], [30.9, -50.2], [43.5, -49.6], [42.6, 6.9], [47.4, 56], [-65.2, 56]], lobby = [[-65.2, 56], [47.4, 56], [49.2, 76.5], [-67.1, 76]];
-  prism(b, [[-66.5, -68], [32, -68], [32, -52], [45, -51.5], [44, 7], [52, 84], [-69, 84]], -7, .1, '#a7a49d', { roofHex: '#b5b2ab' });
-  prism(b, hall, -1, 21.5, panel, { top: false });
-  const north = [[-64.9, -66.2], [30.5, -66.1], [30.9, -50.2], [43.5, -49.6], [42.6, 6.9], [43.1, 12], [-65, 12]]; flat(b, outward(north), 21.5, '#dfe1df'); parapet(b, north, 21.5, 1.1, shade);
+  const { createLeveled } = await import('../../lib/leveled-kit.mjs');
+  const { hall, lobby } = await import('./exhibition-gates.mjs');
+  const { buildEntrances, eaves, light } = await import('./exhibition-front.mjs');
+  const { b, d } = createLeveled({ seed: 222, flat: 'all' });
+  const panel = '#cdd0d0', shade = '#aeb3b5', dark = '#6b7378';
+  prism(b, hall, -4.6, 21.5, panel, { top: false });
+  const north = [[-64.9, -66.2], [30.5, -66.1], [30.9, -49.92], [43.5, -49.92], [42.6, 6.9], [43.1, 12], [-65, 12]]; flat(b, outward(north), 21.5, '#dfe1df'); parapet(b, north, 21.5, 1.1, shade);
   // solar field in five blocks of tilted rows, plant screen in the west, a duct line south of the field
   for (let i = 0; i < 5; i++) { const x0 = -50.2 + i * 17, x1 = x0 + 15.9; for (let k = 0; k < 15; k++) { const z = -42.4 + k * 2.7; b.pushQuad(GLASS, [x0, 21.75, z + 2.35], [x1, 21.75, z + 2.35], [x1, 22.4, z], [x0, 22.4, z], k % 2 ? '#2c3647' : '#323d50'); b.pushQuad(WALL, [x1, 21.5, z], [x0, 21.5, z], [x0, 22.4, z], [x1, 22.4, z], '#4a525c'); } }
   addBox(b, -61, -53.6, 21.5, 23.4, -62, -21, '#b3b8b8'); for (let k = 0; k < 9; k++) addBox(b, -61.2, -53.4, 23.4, 23.7, -61 + k * 4.6, -59 + k * 4.6, '#d2d5d4');
   addBox(b, -52, 34, 21.5, 22, 2.6, 3.6, '#8c9294'); addBox(b, -52, 42, 21.5, 22.7, 11.4, 12.2, '#e6e8e6');
   // vertical folds of the metal cladding over a stone base
   const H = outward(hall);
-  H.forEach((p, i) => { const q = H[(i + 1) % H.length], f = wallFrame(p, q); if (p[1] > 55 && q[1] > 55) return;
-    for (let u = 1.2, k = 0; u < f.L - 1.4; u += 2.4, k++) rib(b, f, u, u + 1.2, 6.2 + (k % 4 === 1 ? 1.4 : 0), 21.4 - (k % 5 === 2 ? 1.8 : 0), 0, .38, k % 3 ? '#d9dbda' : '#bfc4c5', { under: true });
+  H.forEach((p, i) => { const q = H[(i + 1) % H.length], f = wallFrame(p, q); if (p[1] > 55 && q[1] > 55 || p[0] > 30.8 && q[0] > 30.8) return;
+    for (let u = 1.2, k = 0; u < f.L - 1.4; u += 2.4, k++) rib(d, f, u, u + 1.2, 6.2 + (k % 4 === 1 ? 1.4 : 0), 21.4 - (k % 5 === 2 ? 1.8 : 0), 0, .38, k % 3 ? '#d9dbda' : '#bfc4c5', { under: true });
     rib(b, f, 0, f.L, 0, 5.6, 0, .16, '#8f8d87', { ends: false, under: false }); });
-  // loading docks on the west side, meeting room windows on the east side
-  { const f = wallFrame([-65.2, 56], [-64.9, -66.2]); for (let i = 0; i < 8; i++) { pane(b, f, 14 + i * 13, 19.4 + i * 13, .2, 5, .22, '#7c8387'); rib(b, f, 13.4 + i * 13, 20 + i * 13, 5.2, 5.5, .1, 2.4, dark); } }
-  { for (const [p, q] of [[[43.5, -49.6], [42.6, 6.9]], [[42.6, 6.9], [47.4, 56]]]) { const g = wallFrame(p, q); for (let u = 2.4; u + 4.4 < g.L; u += 4.8) { pane(b, g, u, u + 4.2, 15.6, 18.6, .43, glass, b.rng() < .4 ? LIT : GLASS); pane(b, g, u, u + 4.2, .6, 4.6, .2, glass, b.rng() < .5 ? LIT : GLASS); } rib(b, g, 2, g.L - 2, 15.1, 15.5, 0, .7, frame); rib(b, g, 2, g.L - 2, 18.7, 19.1, 0, .7, frame); } }
-  // river front: a beige plinth, a wide wall of teal glass between grey piers, on top of it an open colonnade before the roof court.
-  // A thin roof covers all this. It lies flat at the back and sweeps up to the front edge, best seen from the bridge in the west
-  const Yr = z => 21.9 + 4 * (t => t * t * (3 - 2 * t))(min(1, max(0, (z - 14) / 66))), xw = z => mix(-66.2, -69.4, (z - 12) / 74), xe = z => (z < 56 ? mix(43.4, 48, (z - 12) / 44) : mix(48, 54.2, (z - 56) / 30)), ZF = 84.5, FL = 18.6, beige = '#c8b89f', top = '#aebbc2', soffit = '#e6e2d8';
-  prism(b, lobby, -1, FL, panel, { top: false });
-  { const f = wallFrame([49.2, 76.5], [-67.1, 76]), L = f.L; rib(b, f, 0, L, 0, 4.5, 0, .35, beige, { under: false }); rib(b, f, 0, L, 4.5, 5, 0, .9, '#eceae4'); for (const [u0, u1] of [[0, 4.4], [L - 4.4, L]]) rib(b, f, u0, u1, 5, 17.5, 0, .5, '#9aa1a6'); rib(b, f, -.6, L + .6, 17.5, FL, 0, 1.3, '#dcd8ce');
-    const n = 28, w = (L - 8.8) / n, tone = ['#4f9c9e', '#5aa8a8', '#468f94', '#62b0ae']; for (let i = 0; i < n; i++) for (const [y0, y1] of [[5, 7.6], [7.6, 12.6], [12.6, 17.5]]) pane(b, f, 4.4 + i * w, 4.4 + (i + 1) * w, y0, y1, .1, y0 < 6 ? '#2f5a62' : tone[(i * 3 + (y0 | 0)) % 4], (i + (y0 | 0)) % 5 === 1 ? LIT : GLASS);
-    for (let i = 1; i < n; i++) pane(b, f, 4.4 + i * w - .05, 4.4 + i * w + .05, 5, 17.5, .16, '#cfe0df'); for (let k = 1; k < 7; k++) pane(b, f, 4.4, L - 4.4, 5 + k * 1.79 - .05, 5 + k * 1.79 + .05, .15, '#8fb9b8'); }
-  // short sides of the lobby: pale panels with a tall strip of dark green glass
-  for (const [p, q, s] of [[[47.4, 56], [49.2, 76.5], 0], [[-67.1, 76], [-65.2, 56], 1]]) { const f = wallFrame(p, q), u = s ? 3.6 : f.L - 9.6; pane(b, f, u, u + 6, 5, 17.5, .1, '#2f5a50', GLASS); rib(b, f, 0, f.L, 0, 4.5, 0, .3, beige, { ends: false, under: false }); for (let v = s ? 10.4 : .6; v < (s ? 19 : f.L - 10.4); v += 2.2) rib(b, f, v, v + 1.1, 5, 17.5, 0, .3, '#d9dbda', { under: false }); }
+  // Shuttered loading bays on the west, apart from the visitor gates.
+  { const f = wallFrame([-65.2, 56], [-64.9, -66.2]); for (let i = 0; i < 8; i++) { pane(b, f, 14 + i * 13, 19.4 + i * 13, -2.5, 5, .22, '#7c8387'); rib(b, f, 13.4 + i * 13, 20 + i * 13, 5.2, 5.5, .1, 2.4, dark); } }
+  // Keep the open gallery, planted roof court and the existing five solar fields.
+  const Yr = z => 21.9 + 4.6 * (t => t * t * (3 - 2 * t))(min(1, max(0, (z - 14) / 66)));
+  const xw = z => mix(-66.2, -69.4, (z - 12) / 74), xe = z => z < 56 ? mix(43.4, 48, (z - 12) / 44) : mix(48, 54.2, (z - 56) / 30);
+  const ZF = 84.5, FL = 18.6, beige = '#c8b89f', top = '#aebbc2', soffit = eaves;
+  prism(b, lobby, -4.6, FL, panel, { top: false });
   { // roof as four strips round the court, thin, pale underneath, side walls that follow its sweep
     const strip = (x0, x1, z0, z1, n) => sheet(b, (u, v) => { const z = mix(z0, z1, v); return [mix(x0(z), x1(z), u), Yr(z), z]; }, 1, n, top, { thick: .8, underHex: soffit }), hx0 = -52.5, hx1 = 21.5, hz0 = 14.6, hz1 = 68;
     strip(xw, () => hx0, hz0, hz1, 8); strip(() => hx1, xe, hz0, hz1, 8); strip(xw, xe, hz1, ZF, 4); strip(xw, xe, 12, hz0, 1);
@@ -351,23 +347,11 @@ sites['daejeon-convention-center-2'] = async () => {
     flat(b, rect(hx0, hx1, hz0, 62), FL, '#75635a'); flat(b, [[-66.4, 62], [48, 62], [49.2, 77.4], [-67.1, 77]], FL + .01, '#a79c8e');
     for (const [x0, x1, z0, z1, h] of [[-38, -8, 20, 21.4, 1], [-42, 21.4, 25.5, 28, 1.4], [-34, -2, 32, 38.5, 1.8], [-26, -4, 40, 46, 1.6], [-22, 14, 48, 50, 1.2], [-52, 21, 53.5, 55, 1.4]]) addBox(b, x0, x1, FL, FL + h, z0, z1, '#b9bcbc');
     flat(b, rect(-2, 9, 35, 41), FL + .06, '#a5643f'); flat(b, rect(-36, -26, 40, 45), FL + .06, '#8d7b43'); addBox(b, 14, 18.4, FL, 21.2, 17, 21, '#d9dad2');
-    for (let i = 0; i < 9; i++) { const x = mix(-63.5, 45.5, i / 8); lathe(b, x, 75.2, [[.55, FL], [.55, Yr(75.2) - .7]], '#eeece6', { sides: 10 }); if (i < 8) addBox(b, x + 6.2, x + 7.8, FL, Yr(66) - .7, 65.3, 66.7, beige, 0, { top: false }); }
-    const g = wallFrame([49, 77.3], [-67, 76.9]); for (const h of [.55, 1.15]) pane(b, g, 0, g.L, FL + h - .06, FL + h + .06, 0, '#d5d9da'); b.pushQuad(GLASS, g.at(0, FL, -.05), g.at(g.L, FL, -.05), g.at(g.L, FL + 1.1, -.05), g.at(0, FL + 1.1, -.05), '#7f9da3'); pane(b, g, 0, g.L, FL, FL + 1.1, -.04, '#7f9da3', GLASS);
-    for (let i = 0; i < 12; i++) { const x = -58 + i * 9.6, y = z => Yr(z) - .87; b.pushQuad(LIT, [x, y(71), 71], [x + 4, y(71), 71], [x + 4, y(71.6), 71.6], [x, y(71.6), 71.6], '#efe9da'); }
+    for (let i = 0; i < 7; i++) { const x = mix(-63.5, 17.5, i / 6); lathe(b, x, 75.2, [[.55, FL], [.55, Yr(75.2) - .7]], '#eeece6', { sides: 10 }); if (i < 6) addBox(b, x + 6.2, x + 7.8, FL, Yr(66) - .7, 65.3, 66.7, beige, 0, { top: false }); }
+    const g = wallFrame([18, 77.3], [-67, 76.9]); for (const h of [.55, 1.15]) pane(b, g, 0, g.L, FL + h - .06, FL + h + .06, 0, '#d5d9da'); b.pushQuad(GLASS, g.at(0, FL, -.05), g.at(g.L, FL, -.05), g.at(g.L, FL + 1.1, -.05), g.at(0, FL + 1.1, -.05), '#7f9da3'); pane(b, g, 0, g.L, FL, FL + 1.1, -.04, '#7f9da3', GLASS);
+    for (let i = 0; i < 8; i++) { const x = -58 + i * 9.6, y = z => Yr(z) - .87; b.pushQuad(LIT, [x, y(71), 71], [x + 4, y(71), 71], [x + 4, y(71.6), 71.6], [x, y(71.6), 71.6], light); }
   }
-  addBox(b, -22, 14, 5.5, 6, 76, 81.5, '#e4e5e4', 0, { bottom: true }); for (const x of [-14, -4, 6]) doors(b, x, 76.75, .12, 3, 2.1);
-  { // the kit has no digits, so the 2 is drawn here between two lines of letters
-    const h = 1.9, O = { y: 6.25, z: 81.1, h, bucket: LIT, hex: '#f3f3f0', depth: .3 }, W = 14.15 * h, x0 = -4 - W / 2, left = 9.73 * h, two = left + .16 * h, right = 3.32 * h;
-    letters(b, '대전컨벤션센터 제', { ...O, x: x0 + left / 2 }); letters(b, '전시장', { ...O, x: x0 + two + .78 * h + .16 * h + right / 2 });
-    const S = [[.05, .8], [.25, 1], [.65, 1], [.85, .78], [.8, .55], [.05, .06], [.9, .06]].map(([u, v]) => [x0 + two + u * .7 * h, 6.25 + .11 + v * (h - .22), 81.25]); tube(b, S, .11, '#f3f3f0', { bucket: LIT, sides: 4 });
-  } tube(b, [[-18, 6.2, 81.05], [10, 6.2, 81.05]], .1, dark, { sides: 4 });
-  // stairs over the full entrance width
-  stairs(b, -30, 22, 84, -3.6, .1, '#b7b3aa', { n: 23 });
-  for (let i = 0; i < 5; i++) flagpole(b, 28 + i * 3.6, 82.6, 12, ['#f4f4f2', '#d9e2f0', '#f1e4c6', '#cfe3d3', '#f4f4f2'][i]);
-  await finishSite(b, { id: 'daejeon-convention-center-2', near: 1200, name: '대전컨벤션센터 제2전시장', en: 'Daejeon Convention Center Exhibition Hall 2', gu, enGu, lat: 36.375329, lon: 127.389482, ry: 0, yOff: .6, night: 1.2,
-    footprint: [[-70, -69], [33, -69], [33, -53], [46, -53], [45, 7], [51, 60], [53, 85], [-70, 85]], coll: [{ pts: hall.flat(), h: 22 }, { pts: lobby.flat(), h: 18.6 }],
-    notes: 'On the mapped outline (16,239 m2) west of the first hall. Documented: opened 2022 on the former trade exhibition hall site, 2 basement and 3 upper floors, 49,754 m2 floor area, 10,151 m2 exhibition hall on the first floor for 8,000 people, meeting rooms on the third floor (https://kpinews.kr/newsView/179548367153235&dt=m, https://en.wikipedia.org/wiki/Daejeon_Convention_Center). Roof edges, the five solar blocks, the blue grey south roof and its sunken court were compared with satellite imagery. The river front was compared with a public photograph taken from Expo Bridge (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8c72ba7d-f361-4464-b720-b7140f94ca8f), which confirms the teal glass wall on a beige base, the open colonnade above it, pale side walls with a strip of green glass and the thin roof that sweeps up to the front. Estimated: height, number of columns, other sides, what stands in the court, entrance, docks, stairs, colours, sign and night lighting. No imagery or logos.' });
-  walkable('daejeon-convention-center-2', 0, [{ pts: [[-66.5, -68], [32, -68], [32, -52], [45, -51.5], [44, 7], [52, 84], [-69, 84]], h: .1 }, { pts: rect(-30, 22, 84, 91.4), slope: [.1, 0, 84, 0, -.5] }]);
+  await buildEntrances(b, d, gu, enGu);
 };
 
 // National Science Museum: the square exhibition hall with a garden roof, sixteen round turrets and a broad pale skylight vault, the

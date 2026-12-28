@@ -15,5 +15,5 @@
     128.656913,
     35.238423
   ],
-  "notes": "Opened 2005 with 7,827 m2 of exhibition space and ceilings of 10 and 8 m (https://www.cvent.com/venues/ko-KR/changwon/convention-center/changwon-exhibition-and-convention-center/venue-002f82d1-d4bc-47c5-aa38-ce8ed24a5fa2). Position from the map footprint (ODbL). Plan and roof forms (twin halls, curved street roll, west annex, third hall, rounded corner) follow public aerial imagery (viewed only). Heights, facades, colours and lights are estimated."
+  "notes": "Existing position, rotation and twin roof axes from the shipped map (OpenStreetMap and Overture, ODbL) and public aerial views. The venue floor plan places three halls on 3F and the 11F wing at the west end (https://www.ceco.co.kr/bbx/content.php?co_id=02_01). The three 1F approaches, curved blue glass, west diamond screen and canopy proportions follow visual study of Korea Tourism Organization K-MICE CEC panoramas 3000 to 3005 and 3008 to 3009 (https://k-mice.visitkorea.or.kr/vr/sites/CEC.kto?lang=ko). No image or brand included. Heights including the 41.5 m west roof are estimated from levels. Door spacing, approach slopes, colours, lights and parking recess are approximations for the game. Blender 4.3.2, node scripts/gen-changwon-details.mjs changwon-ceco."
 }

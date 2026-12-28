@@ -8,14 +8,14 @@ import { SHAPES, solidsOf } from '../traffic-ext/moving-solids.js';
 import { inService, ferryHour, gale, fogHold } from '../traffic-ext/ferries.js';
 import { serviceClock } from '../metro/metro-clock.js';
 import { PORTS } from './ports.js';
-import { lines, stateAt, poseAt, wayOut, hhmm, STAY, IN, OUT } from './service.js';
+import { lines, stateAt, poseAt, wayOut, gangwayLift, hhmm, STAY, IN, OUT } from './service.js';
 import { createLandings } from './landings.js';
 import { createRiver } from './river.js';
 import { ferryFare } from './fare.js';
 import { dayType } from '../lib/shop-hours.js';
 import { gameDay } from '../lib/game-day.js';
 import { logSpend } from '../lib/spend-log.js';
-import { plan, solids, build, boardMesh, places, world, inside, gatePass, BOARD } from './quay.js';
+import { plan, solids, build, boardMesh, movingParts, poseQuay, gatePass, places, world, inside, BOARD } from './quay.js';
 const { hypot, sin, cos, atan2, PI, min, max, abs, round, ceil } = Math;
 
 const SEE = 1500, SHIP = 2600, CLEAR = 34;
@@ -25,7 +25,6 @@ const KIND = {
   cruise: { door: SHAPES.cruiseShip?.doors?.[0] ?? { x: 20.7, z: 50, y: 6.6, w: 2.4 }, hl: 175, hw: 22, top: 95, clear: 180, side: 120, way: 40, see: 9000 },
 };
 const berthDistance2 = (port, p) => (port.at[0] - p.x) ** 2 + (port.at[1] - p.z) ** 2;
-const ease = t => t * t * (3 - 2 * t);
 export const won = n => n.toLocaleString('en-US');
 
 export function createHarbours({ THREE, scene, boats }) {
@@ -80,8 +79,9 @@ export function createHarbours({ THREE, scene, boats }) {
     const signs = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); signs.name = 'harbour-signs'; signs.position.copy(mesh.position); signs.rotation.y = pl.yaw; scene.add(signs);
     const parts = solids(pl), fx = pl.s, fz = pl.c, put = (list, X, Z) => { if (!list.length) return null; const b = reg.add(list); reg.move(b, pl.x, 0, pl.z, X, Z); return b; };
     const bodies = { main: put(parts.main, fx, fz), gate: put(parts.gate, fx, fz), cross: put(parts.cross, fz * 1, -fx), gang: put(parts.gang, fz, -fx) };
-    const at = places(pl), pos = geo.attributes.position, rest = pos.array.slice(); pos.setUsage?.(THREE.DynamicDrawUsage);
-    P.quay = { pl, mesh, signs, cv, tex, bodies, at, B, pos, rest, gang: -1, arm: -1, face: '', out: 0, lift: 0 };
+    const at = places(pl), pos = geo.attributes.position; pos.setUsage?.(THREE.DynamicDrawUsage);
+    bodies.gang.on = false;
+    P.quay = { pl, mesh, signs, cv, tex, bodies, at, motion: movingParts(pos, B), out: 0 };
     bodies.main.spots = [
       { at: at.counter, r: 2.2, icon: '🎫', get label() { return ticketLabel(P); }, run: () => buy(P) },
       { at: at.gate, r: 1.5, icon: '🎫', get label() { return ticketLabel(P); }, run: () => buy(P) },
@@ -91,22 +91,20 @@ export function createHarbours({ THREE, scene, boats }) {
     const way = wayOut(P.id), T = way.at(0), mid = way.at(way.T * 0.3); const path = []; for (let t = way.T * 0.15; t <= way.T; t += 3) path.push(way.at(t));
     P.hold = boats.clear((x, z) => { const [a, b] = inside(pl, x, z); return a > -12 && a < pl.back + 6 && abs(b) < P.K.side || pl.pontoon && a > pl.pontoon.x0 - 5 && a < pl.pontoon.x1 + 3 && b * pl.pontoon.e > 0 && abs(b) < 46 || hypot(x - mid.x, z - mid.z) < P.K.clear || hypot(x - T.x, z - T.z) < 26 || path.some(q => hypot(q.x - x, q.z - z) < P.K.way); }, ports.filter(q => q.i >= 0).map(q => q.i));
   }
-  // move the gangway (0 down, 1 up) and the gate arm (0 shut, 1 open)
-  function pose(Q, out, arm) {
-    if (Q.gang === out && Q.arm === arm) return; const a = Q.pos.array, r = Q.rest;
-    const turn = ([i0, i1], ux, uy, ang) => { const s = sin(ang), c = cos(ang); for (let i = i0 * 3; i < i1 * 3; i += 3) { const u = r[i + ux] - (ux ? Q.B.armHinge[1] : Q.B.hinge[0]), v = r[i + 1] - (ux ? Q.B.armHinge[0] : Q.B.hinge[1]); a[i + ux] = r[i + ux] + u * (c - 1) + v * s; a[i + 1] = r[i + 1] - u * s + v * (c - 1); } };
-    if (Q.gang !== out) turn(Q.B.gang, 0, 1, ease(out) * 0.62); if (Q.arm !== arm) turn(Q.B.arm, 2, 1, ease(arm) * 1.45);
-    Q.gang = out; Q.arm = arm; Q.pos.needsUpdate = true;
-  }
   function draw(P, st, on) {
-    const Q = P.quay, to = other(P), l = P.l, step = on && st.stage === 'quay' ? (st.open ? ceil(st.left / 10) : 'soon') : on ? ceil(st.left / 60) : why();
-    const line = on ? (st.stage === 'quay' ? (st.open ? '탑승 중' : '출항 준비') : `${ceil(st.left / 60)}분 뒤 출항`) : why(), key = [st.n, st.stage, step, line].join(); if (Q.face === key) return; Q.face = key;
+    const Q = P.quay, l = P.l, slot = st.n + (st.stage === 'quay' ? 0 : 1);
+    // The open board has no seconds field. Only redraw when its displayed
+    // countdown, boarding state, departure slot or cancellation changes.
+    const status = !on ? why() : st.stage !== 'quay' ? ceil(st.left / 60) : st.open ? '탑승 중' : '출항 준비';
+    if (Q.slot === slot && Q.status === status) return;
+    Q.slot = slot; Q.status = status;
+    const line = typeof status === 'number' ? `${status}분 뒤 출항` : status, to = other(P);
     const x = Q.cv.getContext('2d'), [w] = BOARD, F = 'sans-serif', text = (s, X, Y, z, col, a = 'left', mw = 600) => { x.font = `bold ${z}px ${F}`; x.fillStyle = col; x.textAlign = a; x.fillText(s, X, Y, mw); };
     x.textBaseline = 'middle'; x.fillStyle = '#0b2344'; x.fillRect(0, 0, w, 96); text(P.name + (/항$/.test(P.name) ? ' 여객선터미널' : ''), w / 2, 36, 44, '#fff', 'center'); text(P.en, w / 2, 76, 21, '#b9d2ee', 'center');
     x.fillStyle = '#081a30'; x.fillRect(0, 96, w, 256); x.fillStyle = '#17395f'; x.fillRect(0, 96, w, 44); text('출항 안내', 16, 119, 27, '#fff'); text('DEPARTURES', w - 16, 119, 21, '#ffcf5c', 'right');
-    const s0 = clock.now() / 1000 + api.skew;
+    const s0 = l.shift + STAY + slot * l.P;
     for (let k = 0; k < 3; k++) {
-      const t = s0 + st.left + k * l.P, Y = 140 + k * 70; x.fillStyle = k % 2 ? '#0c2543' : '#12325a'; x.fillRect(0, Y, w, 68);
+      const t = s0 + k * l.P, Y = 140 + k * 70; x.fillStyle = k % 2 ? '#0c2543' : '#12325a'; x.fillRect(0, Y, w, 68);
       const col = !on ? '#ff9d8a' : k ? '#cadaee' : '#65f3c1'; text(hhmm(t), 16, Y + 34, 34, col); text(to.name, 126, Y + 25, 29, '#fff', 'left', 330); text(to.en, 126, Y + 53, 16, '#9db7d3', 'left', 330); text(on ? (k ? '예정' : line) : line, w - 16, Y + 34, 26, col, 'right', 180);
     }
     x.fillStyle = '#0b2344'; x.fillRect(0, 352, w, 96); text(to.name + ' 타는 곳', w / 2, 384, 36, '#fff', 'center'); text(line, w / 2, 424, 28, on && st.open ? '#65f3c1' : on ? '#ffcf5c' : '#ff9d8a', 'center');
@@ -275,10 +273,9 @@ export function createHarbours({ THREE, scene, boats }) {
         const p = on ? poseAt(P.l, P.e, st) : { x: P.at[0], z: P.at[1], yaw: P.f }; steer(P, p); P.steer = true; P.pose = p;
         if (!Q) continue;
         const open = on && st.open, S0 = g.st, [a, b] = inside(Q.pl, S0.pos.x, S0.pos.z), gx = Q.pl.gang.x1, onway = a < gx + 0.1 && a > 0 && abs(b - Q.pl.gang.z) < 1.4 && S0.pos.y > min(Q.pl.gang.y0, Q.pl.gang.y1) - 0.4;
-        Q.lift += max(-dt / 3, min(dt / 3, (open ? 0 : 1) - Q.lift));
-        const pass = gatePass(open, has(P), Q.bodies.gate.on, a - gx);
-        Q.out += max(-dt / 0.7, min(dt / 0.7, (pass && abs(b - Q.pl.gang.z) < 4 && abs(a - gx) < 5 ? 1 : 0) - Q.out)); pose(Q, Q.lift, Q.out);
-        Q.bodies.gate.on = !pass; const was = Q.bodies.gang.on, down = Q.lift < 0.05; Q.bodies.gang.on = down;
+        const lift = gangwayLift(st, on), down = lift < .05, pass = gatePass(open && down, has(P), Q.bodies.gate.on, a - gx);
+        Q.out += max(-dt / 0.7, min(dt / 0.7, (pass && abs(b - Q.pl.gang.z) < 4 && abs(a - gx) < 5 ? 1 : 0) - Q.out)); poseQuay(Q.motion, lift, Q.out);
+        Q.bodies.gate.on = !pass; const was = Q.bodies.gang.on; Q.bodies.gang.on = down;
         if (was && !down && S0.mode === 'walk' && onway && a > Q.pl.gang.x0 + 0.5) ashore(P); // still on the gangway as it goes up
         draw(P, st, on);
       }

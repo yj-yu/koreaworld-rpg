@@ -1,23 +1,32 @@
 # 지방 여행 수첩 / Regional journeys
 
-기준 b3ad60862e962bbba14922615fe735363905d4bf, 변경 7f5edddb6c20f1b578c0bab8743e2e54b6c60bd9.
-한국어, 한국 시간 2026-12-27 정오, 저장 기록이 없는 상태에서 두 버전의 시티 투어 카드를 비교했습니다.
-PC 1280x720, 터치 390x844입니다. 시티 투어의 일곱 목적지를 유지하고 수첩 단추를 앞에 추가했습니다.
-수첩 안에서 종류와 코스를 선택하고 보성 녹차 배송 장소와 장날을 확인합니다.
-기존 화면에 없던 세 대화상자의 기준 이미지는 빈 배경입니다.
-프로젝트의 ui:visual 도구로 실제 퀘스트 카드 함수, 템플릿, 스타일과 여행 모듈을 분리해 촬영했습니다.
-전체 월드와 HUD, 실기기 검증은 포함하지 않습니다.
+기준 ad78e6293763463ce0056b070e9181c04ccb1f6c, 변경 d19fbc98c0119227d7ed001e3d5ba81fa77a1582.
+PC 1280x720, 터치 390x844, 한국어, 2026년 12월 27일 정오 한국 시간에 같은 조건으로 비교했습니다.
+빈 저장 상태에서 시티 투어의 기존 목적지 일곱 개와 여행 수첩 입구를 비교했습니다.
+보성 녹차 배송을 열고, 전남을 검색해 연결 일정을 저장한 다음 두 고성군의 구분과 평창의 코스를 확인했습니다.
+진행 중인 화면은 평창 코스를 선택한 뒤 고정 위치에서 남은 방향을 확인합니다.
+기준 화면에는 여행 수첩이 없어 카드 외의 비교 기준은 빈 배경입니다.
+실제 퀘스트 카드와 여행 모듈을 분리해 촬영했고 전체 월드나 실제 휴대폰을 촬영하지 않았습니다.
 
-Before b3ad60862e962bbba14922615fe735363905d4bf and after 7f5edddb6c20f1b578c0bab8743e2e54b6c60bd9.
-Korean, noon KST on 2026-12-27, fresh save. Desktop 1280x720 and touch 390x844.
-The new entry precedes the original seven destinations. Open the book, select market deliveries and inspect Boseong green tea.
-The original game has no corresponding dialog for the three new views, so their before images show the matte.
-The project ui:visual tool ran on isolated components using the quest card function, template, stylesheet and travel modules.
-The full world, surrounding HUD and physical phones remain unverified.
+Before ad78e6293763463ce0056b070e9181c04ccb1f6c, after d19fbc98c0119227d7ed001e3d5ba81fa77a1582.
+PC 1280x720 and touch 390x844, Korean, fixed noon KST on 27 December 2026.
+The isolated comparison uses the game's quest card code, template, style and journey modules.
+Both start with an empty save. Inspect the original seven destinations and the new entry.
+Open the Boseong delivery, filter the expanded list to Jeonnam and save a linked market plan.
+Compare the two Goseong counties, then select Pyeongchang and check the active route from a fixed position.
+Only the card existed on the baseline. The other before frames show the matte.
+These are component captures. The surrounding game and physical phones are outside this comparison.
 
-| View | Desktop pixels changed | Touch pixels changed |
+| View | PC changed pixels | Touch changed pixels |
 | --- | ---: | ---: |
 | card | 0.43% | 6.87% |
-| book | 17.38% | 41.00% |
-| routes | 26.85% | 71.11% |
-| stops | 21.03% | 49.61% |
+| book | 19.66% | 46.38% |
+| routes | 26.85% | 74.32% |
+| stops | 25.77% | 60.79% |
+| areas | 26.85% | 74.32% |
+| onward | 26.85% | 74.33% |
+| schedule | 26.85% | 67.03% |
+| atlas | 23.3% | 54.98% |
+| county | 26.04% | 61.43% |
+| active | 26.85% | 72.19% |
+| remaining | 24.22% | 57.13% |

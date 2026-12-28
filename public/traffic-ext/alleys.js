@@ -320,16 +320,16 @@ export function createAlleys(c) {
     }
     return sp;
   }
-  /** 큰길로 나가도 되나: 오는 차가 3초 넘게 떨어져 있다 */
+  /** 큰길로 나가도 되나: 오는 차가 3초 넘게 떨어져 있다. 큰길이 기어가면 그런 틈은 끝내 없다: 6초 기다렸으면 천천히 오는 차 앞으로 한 대씩 끼어든다(추정) */
   function clear(ag, e, n) {
-    const of = n.ly?.of, s0 = n.ly?.s0, right = turnR(e, n) > .25, p = at(e, e.L), x = p[0], z = p[1];
+    const of = n.ly?.of, s0 = n.ly?.s0, right = turnR(e, n) > .25, p = at(e, e.L), x = p[0], z = p[1], zip = c.now() - (still.get(ag) ?? c.now()) > 6;
     for (const a of agents) {
       const q = a.edge, m = a.motion; if (a === ag || !a.active || !q || abs(m[4] - x) > 60 || abs(m[6] - z) > 60) continue;
       let gap;
       if (of) { if (q === of || q.ly?.of === of) gap = s0 - m[0] - (q.ly?.k === 2 ? s0 : 0); else if (!right && !q.ly && (m[4] - x) * m[7] + (m[6] - z) * m[8] < 0 && hypot(m[4] - x, m[6] - z) < 45) gap = hypot(m[4] - x, m[6] - z); else continue; if (right && q === of && a.lane < laneCount(of) - 1) continue; }
       else if (q.v === e.v && q !== e && !q.ly) gap = q.L - m[0]; else continue;
       gap -= a.len / 2; if (gap < -8 || m[1] < .4 && (gap > 3 || a._who === 3 || a._wr === ag)) continue; // 플레이어 차(3)나 바로 나 때문에 선 차. 그 차를 기다리면 셋이 서로 기다린다
-      if (gap < 4 + m[1] * 3) return false;
+      if (gap < (zip && m[1] < 4 ? 1 + m[1] : 4 + m[1] * 3)) return false;
     }
     const v = st?.mode === 'drive' && st.car; if (v && abs(v.speed) > .5) { const d = hypot(v.pos.x - x, v.pos.z - z), f = (x - v.pos.x) * -Math.sin(v.yaw) + (z - v.pos.z) * -Math.cos(v.yaw); if (f > -3 && d < 6 + abs(v.speed) * 2.5) return false; }
     return true;

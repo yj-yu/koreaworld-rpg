@@ -119,6 +119,26 @@ try {
   await click('access:results');
   await first.filter({ hasText: '독도박물관' }).waitFor();
   assert.equal(requests.filter(p => p.includes('regional-pages')).length, afterLookup);
+  await inp.fill('고성 약국');
+  for (const region of ['강원 고성군', '경남 고성군']) {
+    const choice = page.locator('[data-region^="scope:"]').filter({ hasText: region });
+    await choice.tap();
+    await first.filter({ hasText: region }).waitFor();
+    assert.equal(await choice.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#sw-list').evaluate(el => el.scrollWidth <= el.clientWidth), true);
+  }
+  for (const text of ['경북 울릉군 독도박물관', '제주도/중앙약국', 'Ulleung / Dokdo']) {
+    const label = text.startsWith('제주') ? '중앙약국' : '독도박물관';
+    const before = requests.filter(p => p.includes('regional-pages')).length;
+    await inp.fill(text);
+    await first.filter({ hasText: label }).waitFor();
+    assert.equal(requests.filter(p => p.includes('regional-pages')).length - before, 1);
+    await first.tap();
+    assert.ok((await page.evaluate(() => window.preview.label)).includes(label));
+  }
+  await inp.fill('Busan park');
+  await first.filter({ hasText: '부산' }).waitFor();
+  assert.match(await first.innerText(), /공원/);
   await inp.fill('Ulleung');
   await first.waitFor();
   assert.match(await first.innerText(), /울릉/);
@@ -171,6 +191,48 @@ try {
   await first.waitFor();
   assert.match(await first.innerText(), /추정 위치/);
   assert.equal(await page.locator('#sw-list').evaluate(el => el.scrollWidth <= el.clientWidth), true);
+  // A train timetable is local to the selected origin. Paging, switching
+  // service days and going back must reuse this single bounded response.
+  const stationRequests = [];
+  let stationOffline = true;
+  await page.route('**/korea/rail-links/*.json', route => {
+    stationRequests.push(route.request().url());
+    return stationOffline ? route.fulfill({ status: 503 }) : route.fallback();
+  });
+  await inp.fill('동대구역');
+  await first.filter({ hasText: '동대구역' }).waitFor();
+  await click('access:choose');
+  await click('access:start:0');
+  await page.locator('[data-region="access:rail"]').waitFor();
+  assert.equal(stationRequests.length, 0);
+  await click('access:rail');
+  await page.locator('#sw-list [role=alert]').waitFor();
+  stationOffline = false;
+  await click('access:rail');
+  const targets = page.locator('[data-region^="access:railto:"]');
+  await targets.first().waitFor();
+  assert.equal(await targets.count(), 8);
+  await click('access:railday:6');
+  await page.locator('[data-region="access:railday:6"][aria-pressed=true]').waitFor();
+  await click('access:railpage:1');
+  await page.locator('[data-region="access:railpage:0"]').waitFor();
+  const target = (await targets.first().innerText()).split(' (')[0];
+  await targets.first().tap();
+  await page.locator('[data-region="access:railadd"]').waitFor();
+  assert.match(await page.locator('#sw-list').innerText(), /\d\d:\d\d → \d\d:\d\d/);
+  assert.ok(await page.locator('#sw-list').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await click('access:raillist');
+  await page.locator('[data-region="access:railpage:0"]').waitFor();
+  assert.ok((await targets.first().innerText()).startsWith(target));
+  await targets.first().tap();
+  await click('access:railadd');
+  await second.filter({ hasText: target }).waitFor();
+  await second.tap();
+  assert.ok((await page.evaluate(() => window.preview.label)).includes(target));
+  assert.equal(stationRequests.length, 2);
+  assert.equal(stationRequests[0], stationRequests[1]);
+  await click('access:results');
+  await first.filter({ hasText: '동대구역' }).waitFor();
   await inp.fill('독도박물관');
   await click('close');
   await page.waitForTimeout(300);

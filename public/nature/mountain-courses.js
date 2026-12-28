@@ -57,6 +57,7 @@ function* post(site, env, out) {
     out.text(`해발 ${round(y)}m`, X, Z, nx, nz, .12, y + top - .3, .055, INK); out.text('119 신고', X, Z, nx, nz, .085, y + top - .39, .045, RED);
   }
   out.solid(x, z, .09, y + 2.3);
+  out.marker = { x, y, z, course: site };
 }
 
 // summit stone: rough granite with the name cut into the face that looks down the path, on a low heap of rock
@@ -79,6 +80,7 @@ function* stone(site, env, out) {
     out.text('한라산', px + nx * .104, pz + nz * .104, nx, nz, .085, py + 1.9, .075, CREAM); out.text('동능정상', px + nx * .104, pz + nz * .104, nx, nz, .095, py + 1.76, .06, CREAM); out.solid(px, pz, .15, py + 2.2);
   }
   out.solid(x, z, .55, y + 1.7);
+  out.marker = { stone: site.name, elevation: site.h, x, y, z };
 }
 
 // lookout on bare rock: steel posts with two rails round the end of the stairs, open towards them, and the summit board
@@ -107,5 +109,6 @@ function* head(site, env, out) {
   const X = x + nx * .05, Z = z + nz * .05, ax = cos(f), az = -sin(f);
   out.text(site.rows[0].park, X, Z, nx, nz, .8, y + 1.76, .18, CREAM);
   site.rows.slice(0, 3).forEach((c, i) => { const v = y + 1.46 - i * .22; out.text(`${c.start} - ${c.end}`, X - ax * .28, Z - az * .28, nx, nz, .58, v, .135, CREAM); out.text(`${(c.len / 1000).toFixed(1)}km`, X + ax * .62, Z + az * .62, nx, nz, .26, v, .135, [.95, .82, .3]); });
+  out.marker = { x, y, z, course: site };
   out.text('정해진 탐방로를 이용합시다', X, Z, nx, nz, .8, y + .84, .09, CREAM);
 }

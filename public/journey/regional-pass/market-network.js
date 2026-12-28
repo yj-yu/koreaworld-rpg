@@ -1,0 +1,112 @@
+// Date and distance constraints for a string of voluntary market-day challenges.
+// The delivery game remains available every day. No road or ferry timings are inferred.
+import { deliveryWindow, marketCalendar } from './market-calendar.js';
+import { distanceKm } from './market-rank.js';
+
+const DAY = 86400000;
+const OFFSET = 9 * 3600000;
+
+function bounded(value, fallback, min, max, name, integer = false) {
+  if (value === undefined) return fallback;
+  if (!Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) {
+    throw new RangeError('Invalid ' + name);
+  }
+  return value;
+}
+
+export function normalizeTripOptions(options) {
+  const now = options.now ?? Date.now();
+  if (!marketCalendar(now)) throw new RangeError('Invalid time');
+  const position = options.lat !== undefined || options.lon !== undefined;
+  if (position && (!Number.isFinite(options.lat) || !Number.isFinite(options.lon))) {
+    throw new RangeError('Both starting coordinates are required');
+  }
+  return {
+    now,
+    position: position ? {
+      lat: bounded(options.lat, null, 32, 40, 'latitude'),
+      lon: bounded(options.lon, null, 123, 133, 'longitude'),
+    } : null,
+    startId: options.startId,
+    region: options.region,
+    days: bounded(options.days, 14, 1, 31, 'days', true),
+    trips: bounded(options.trips, 3, 1, 5, 'trips', true),
+    transferKm: bounded(options.transferKm, 25, 0, 60, 'transferKm'),
+    totalKm: bounded(options.totalKm, 180, 1, 600, 'totalKm'),
+    exclude: new Set(options.exclude ?? []),
+    done: new Set(options.done ?? []),
+  };
+}
+
+function eligible(job) {
+  if (!job || typeof job.id !== 'string' || !job.id || job.stops?.length !== 2) return false;
+  return job.stops.every(s => Array.isArray(s) && Number.isFinite(s[2]) && Number.isFinite(s[3]) &&
+    s[2] > 33 && s[2] < 38.7 && s[3] > 124.5 && s[3] < 131 && Number.isInteger(s[4]) && s[4] >= 1 && s[4] <= 5);
+}
+
+// Precompute each date/digit combination at most once. Starting sooner cannot
+// lose a feasible continuation if we allow waiting at the next pickup.
+export function timetable(now, days) {
+  const day0 = Math.floor((now + OFFSET) / DAY);
+  const calendars = new Array(days);
+  const cache = new Map();
+  return function windowFor(index, a, b) {
+    if (index >= days) return null;
+    const key = index * 25 + (a - 1) * 5 + b - 1;
+    if (cache.has(key)) return cache.get(key);
+    const calendar = calendars[index] ??= marketCalendar((day0 + index) * DAY);
+    const window = deliveryWindow(a, b, calendar);
+    if (!window || index + window.wait + window.elapsed >= days) {
+      cache.set(key, null);
+      return null;
+    }
+    const slot = {
+      pickup: window.pickup,
+      delivery: window.delivery,
+      first: index + window.wait,
+      last: index + window.wait + window.elapsed,
+    };
+    cache.set(key, slot);
+    return slot;
+  };
+}
+
+export function prepareNodes(routes, options) {
+  const nodes = [];
+  const ids = new Set();
+  for (const job of routes) {
+    if (!eligible(job) || ids.has(job.id) || options.exclude.has(job.id)) continue;
+    if (options.region && options.region !== job.region) continue;
+    const [pickup, delivery] = job.stops;
+    const km = distanceKm(pickup[2], pickup[3], delivery);
+    if ((pickup[2] < 33.65) !== (delivery[2] < 33.65)) continue;
+    if (km <= 0 || km > options.totalKm) continue;
+    const approach = options.position
+      ? distanceKm(options.position.lat, options.position.lon, pickup) : 0;
+    ids.add(job.id);
+    nodes.push({
+      job, pickup, delivery, km, approach,
+      repeated: options.done.has(job.id) ? 1 : 0,
+      island: pickup[2] < 33.65,
+    });
+  }
+  return nodes.sort((a, b) => a.job.id < b.job.id ? -1 : 1);
+}
+
+export function connections(nodes, maxKm) {
+  const cache = new Map();
+  return function from(node) {
+    if (cache.has(node)) return cache.get(node);
+    const choices = [];
+    const end = node.delivery;
+    for (const next of nodes) {
+      if (next === node || next.island !== node.island) continue;
+      if (Math.abs(next.pickup[2] - end[2]) * 111 > maxKm) continue;
+      const km = distanceKm(end[2], end[3], next.pickup);
+      if (km <= maxKm) choices.push({ node: next, km });
+    }
+    choices.sort((a, b) => a.km - b.km);
+    cache.set(node, choices);
+    return choices;
+  };
+}

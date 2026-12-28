@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { prune, quantize, weld } from '@gltf-transform/functions';
+import { bakeTerminalLight } from '../../lib/terminal-light.mjs';
 import { validateBytes } from 'gltf-validator';
 import { checkGlbStats, inspectGlb } from '../../../public/contribute/asset-checks.mjs';
 
@@ -13,6 +14,7 @@ for (const id of process.argv.slice(2)) {
   const file = new URL(`../../../public/models/heroes/${id}.glb`, import.meta.url);
   const doc = await io.readBinary(new Uint8Array(readFileSync(file)));
   await doc.transform(prune(), weld(), quantize({ quantizePosition: 16, quantizeNormal: 8, quantizeColor: 8 }));
+  if (id === 'terminal-gangneung') bakeTerminalLight(doc,id);
   const packed = await io.writeBinary(doc);
   const stats = inspectGlb(packed);
   const { errors, warnings } = checkGlbStats(stats, 'landmark', id);

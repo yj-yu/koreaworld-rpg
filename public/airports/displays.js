@@ -36,7 +36,9 @@ export function gateDisplays(T,root,stand,pt,field) {
   root.add(screen);
   stand.screen=screen;
 
-  let last;
+  // The scanner and barrier move every frame. The canvas usually changes
+  // just once a second. Compare scalars rather than joining a key per tick.
+  const last={};
   const tr=s=>globalThis.__i18n?.tr?.(s)??s;
   const green='#65f3c1',amber='#ffd267';
   const label=(text,x,y,size,color,width=700)=>{
@@ -45,6 +47,10 @@ export function gateDisplays(T,root,stand,pt,field) {
   };
   stand.status=(run,state)=>{
     const {screened,checking,open,boarded,exit,manual,occupied,incoming}=state;
+    // A single texture also serves the public monitors. Only show the local
+    // traveller's seat preference and bag status, never the claim number.
+    const pass=!hub&&!exit&&!incoming?state.pass:null;
+    const checked=!!pass?.tag;
     // Both the seating and its monitors are behind the fuselage.
     stand.cabin.material.visible=!!state.inCabin;
     g.setDrawRange(0,state.inCabin?Infinity:hallIndices);
@@ -52,35 +58,58 @@ export function gateDisplays(T,root,stand,pt,field) {
     stand.barrier.visible=!open;
     const {t}=stand,step=Math.min(10,Math.floor(checking/scanSeconds*10));
     const english=document.documentElement?.lang==='en';
-    const key=[english,run.slot,run.left,screened,step,open,run.gate,run.next,boarded,exit,manual,occupied,incoming].join('/');
-    if(last===key)return;
-    last=key;
+    if(last.english===english && last.slot===run.slot && last.left===run.left &&
+       last.screened===screened && last.step===step && last.open===open &&
+       last.gate===run.gate && last.next===run.next && last.boarded===boarded &&
+       last.exit===exit && last.manual===manual && last.occupied===occupied &&
+       last.incoming===incoming && last.number===run.number && last.to===run.dest?.code &&
+       last.time===run.time && last.passSlot===pass?.slot &&
+       last.passNumber===pass?.number && last.passTo===pass?.to &&
+       last.seat===pass?.label && last.checked===checked)return;
+    last.english=english;last.slot=run.slot;last.left=run.left;
+    last.screened=screened;last.step=step;last.open=open;
+    last.gate=run.gate;last.next=run.next;last.boarded=boarded;
+    last.exit=exit;last.manual=manual;last.occupied=occupied;last.incoming=incoming;
+    last.number=run.number;last.to=run.dest?.code;last.time=run.time;
+    last.passSlot=pass?.slot;last.passNumber=pass?.number;last.passTo=pass?.to;
+    last.seat=pass?.label;last.checked=checked;
     if(!run.hub && !boarded && !exit && run.elapsed>=closes) {
       const next=schedule(field,t,(run.start+period)*1000);
-      run={...next,next:run.next};
+      // Query the next service at its start to keep the correct flight,
+      // but use the actual clock for both countdowns until the slot rolls.
+      run={...next,next:run.next,left:run.left+period};
     }
+    const valid=pass && pass.slot===run.slot && pass.number===run.number && pass.to===run.dest.code;
+    const seat=valid?tr('탑승권 좌석')+'  '+pass.label:pass?tr('수속 만료'):'';
     ctx.fillStyle='#0a1b31';ctx.fillRect(0,0,canvas.width,canvas.height);
     ctx.textBaseline='middle';ctx.textAlign='left';
     for(const y of [0,192,384]){
       ctx.fillStyle=(y===0?screened:open)?green:amber;
       ctx.fillRect(0,y,13,192);
     }
-    label(english?'SECURITY  /  01':'보안검색   SECURITY',36,52,53,'white');
-    label(tr(screened?'통과 ↑':step?'검색 중':'노란 선에서 잠시 정지'),36,132,39,screened?green:amber);
+    label(english?'SECURITY  /  01':'보안검색   SECURITY',36,52,pass?39:53,'white',pass?352:700);
+    label(tr(screened?'통과 ↑':step?'검색 중':'노란 선에서 잠시 정지'),36,132,39,screened?green:amber,pass?352:700);
+    if(pass){
+      ctx.fillStyle='#19354c';ctx.fillRect(410,16,338,143);
+      label(valid?run.number+'  '+run.dest.code:seat,426,53,37,valid?'white':amber,304);
+      label(valid?pass.label+(checked?'   ✓ '+tr('수하물 접수'):''):run.number+'  '+run.dest.code,
+        426,122,36,valid?green:'white',304);
+    }
     ctx.fillStyle=green;ctx.fillRect(16,174,749*(screened?1:step/10),10);
     const no=String(run.gate||1).padStart(2,'0'), name=a=>english?a.en:a.name.replace('국제','').replace('공항','');
     const dest=name(run.dest);
     const headline=run.number+'   '+dest+'   '+run.dest.code;
     const gate=exit?tr('↑ 나가는 곳'):incoming?tr('도착 준비 중'):boarded?
-      tr('탑승 마감까지')+' '+run.left+'s':open?
+      tr(hub?'탑승 마감까지':'출발까지')+' '+Math.max(0,run.left)+'s':open?
         tr('탑승 가능합니다')+'   '+Math.ceil(run.shut??closes-run.elapsed)+'s':tr('다음 탑승')+'   '+run.next+'s';
-    label(exit||incoming?no+'    '+field.code:no+'    '+headline,36,246,52,'white');
-    label(gate,36,331,39,open?green:amber);
+    label(exit||incoming?no+'    '+field.code:no+'    '+headline,36,246,52,'white',pass?463:700);
+    label(gate,36,331,39,open?green:amber,488);
     ctx.textAlign='right';
+    if(pass)label(seat,738,246,36,valid?green:amber,219);
     if(!exit && !incoming)label(run.time,738,331,39,'white');
     ctx.textAlign='left';
     label(exit?tr('도착했습니다'):headline,36,433,48,'white');
-    label(exit?tr('탑승교로 이동하세요'):tr(occupied?'조종사와 함께 출발':manual?'직접 조종':'자동 출발')+'   '+run.left+'s',36,520,52,green);
+    label(exit?tr('탑승교로 이동하세요'):tr(occupied?'조종사와 함께 출발':manual?'직접 조종':'자동 출발')+'   '+Math.max(0,run.left)+'s',36,520,52,green);
     // Use the gate's timetable even when the slot rolls over before boarding.
     label(english?'DEPARTURES':'출발 안내   DEPARTURES',27,622,38,'white');
     ctx.textAlign='right';

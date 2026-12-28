@@ -17,7 +17,7 @@ export function createPark(ways, feet = {}) {
     if (R) { LENGTH[kind] = R.T; seats[kind] = R.seats; continue; }
     const w = ways[W.way || b]; LENGTH[kind] = w.times[w.times.length - 1]; seats[kind] = []; for (let c = W.first || 0; c < W.cars; c++) seats[kind].push(...W.seats(partOf(b, runOf(kind), c)).map(s => ({ ...s, car: c })));
   }
-  function place(kind, t, c) { const W = WAYS[base(kind)], w = ways[W.way || base(kind)], u = reach(w, t), o = onWay(w, (w.back && u > w.n ? 2 * w.n - u : u) - c * (W.gap || 0) / w.step); if (W.drift) o.q = mul(o.q, about(turns(t, LENGTH[kind], W.drift, 6))); return o; }
+  function place(kind, t, c) { const W = WAYS[base(kind)], w = ways[W.way || base(kind)], u = reach(w, t), o = onWay(w, (w.back && u > w.n ? 2 * w.n - u : u) - c * (W.spread ? w.n / W.cars : (W.gap || 0) / w.step)); if (W.drift) o.q = mul(o.q, about(turns(t, LENGTH[kind], W.drift, 6))); return o; }
   /** { part: { p, q } } of a ride t seconds into its run, from the anchor of its model */
   function pose(kind, t) { const R = TURNING[base(kind)]; if (R) { const o = R.pose(t); if (R.foot) for (const k in o) o[k].p = add(o[k].p, [0, feet[k] || 0, 0]); return o; } const W = WAYS[base(kind)], o = {}; for (let c = 0; c < W.cars; c++) o[partOf(base(kind), runOf(kind), c)] = place(kind, t, c); return o; }
   /** seat i: its place and turning, facing the rider's front (+z) */

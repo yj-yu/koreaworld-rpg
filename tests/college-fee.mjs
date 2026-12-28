@@ -53,7 +53,7 @@ assert.ok(parents.every(h => Object.is(h.nov.tf, 0)));
 // 지갑: 8월 월급날(25일)에 저축에서 빠지고, 지갑으로 들어오는 돈은 등록금과 상관없다
 const { n } = paying.find(h => h.aug.gross > 0 && !/공무원|교사/.test(h.n.occupation || '')), s = settleWallet(n, 3e6, 48, day(8, 26)), mo = monthOf(n, day(8, 25));
 assert.equal(s.pay, 1);
-assert.equal(s.save, Math.round((mo.save + mo.jt + mo.tf + mo.ic + mo.li + mo.si) / 100) * 100);
+assert.equal(s.save, Math.round((mo.save + mo.jt + mo.tf + mo.ic + mo.it + mo.li + mo.si) / 100) * 100);
 assert.equal(s.inc, Math.round((mo.net + mo.ye + mo.hi + mo.hb + mo.ei + mo.cc + mo.pt + mo.rt + mo.ct + mo.ca + mo.pen) / 100) * 100);
 
 // 문구: 휴대폰 문자와 내 몸 화면, 영어

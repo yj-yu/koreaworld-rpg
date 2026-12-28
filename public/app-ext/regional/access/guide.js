@@ -37,6 +37,11 @@ export async function accessGuide(action, context) {
   if (command === 'undo' && stops.length > 1) {
     return itinerary({ base, stops: stops.slice(0, -1) }, context);
   }
+  if (command.startsWith('rail')) {
+    const { railGuide } = await import('./rail.js');
+    signal.throwIfAborted();
+    return railGuide(command, value, state, context);
+  }
   if (stops.length >= MAX_STOPS) throw Error('Stop limit reached');
   if (command === 'types') return types({ base, stops }, context);
   if (command === 'find' || (command === 'retry' && state.failed)) {

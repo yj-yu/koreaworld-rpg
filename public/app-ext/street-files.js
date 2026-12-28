@@ -474,6 +474,7 @@ traffic-ext/fires.js
 traffic-ext/humps.js
 traffic-ext/impacts.js
 traffic-ext/junctions.js
+traffic-ext/lane-choice.js
 traffic-ext/make-way.js
 traffic-ext/moving-solids.js
 traffic-ext/near-cars.js
@@ -509,6 +510,7 @@ ui/exploration.js
 ui/indoor-map.js
 ui/instruments.js
 ui/kb-inset.js
+ui/line-icons.js
 ui/menu.js
 ui/messages.js
 ui/nearby.js

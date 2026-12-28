@@ -1,5 +1,7 @@
 import { compact, MAX_PAGES, MAX_ROWS, PAGE_BYTES, namePlan, spatialPlan } from './indexing.js';
 
+export { read };
+
 const catalogUrl = new URL('../regional-index.json', import.meta.url);
 // Split deployments serve korea/ from the configured asset host.
 function pageUrl(hash, assetUrl) {

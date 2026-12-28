@@ -18,7 +18,7 @@ const raw = read('public/rides/everland/everland.bin'), file = unpack(raw.buffer
 const park = createPark(file.ways, head.feet), book = createBook(park), { LENGTH, seats } = park, gap = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 
 // ---- the file ----
-assert.equal(file.end, raw.length, 'nothing left over'); assert.ok(raw.length < 800e3 && index.length / 3 < 20000, 'too heavy');
+assert.equal(file.end, raw.length, 'nothing left over'); assert.ok(raw.length < 960e3 && index.length / 3 < 25000, 'too heavy');
 assert.deepEqual(head.parts.map(p => p.name), partList().map(p => p.name), 'run pack-rides.mjs again');
 let last = 0; for (const p of head.parts) { assert.equal(p.verts[0], last); last = p.verts[1]; assert.ok(head.sites[p.at], p.name + ' has no place'); } assert.equal(last, head.n);
 assert.ok(index.every(i => i < head.n)); assert.ok(color.some((v, i) => i % 4 === 3 && v === 0), 'bulbs');

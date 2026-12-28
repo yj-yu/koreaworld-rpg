@@ -108,3 +108,28 @@ test('published Shinan islands can all be reached from the district picker', asy
   assert.equal(actual.length, n);
   assert.deepEqual(actual.sort(), expected.sort());
 });
+
+test('exhausted leaves cost no further reads and keep their original page boundaries', async () => {
+  const index = {
+    areas: ['', '전남 신안군'], districts: [['전남', 72, 'directory']],
+    nearby: { island: [[0, 0, 14, 0, 'near'], [0, 0, 72, 0, 'far']] },
+    sources: { island: 'islands' }
+  };
+  const pages = {
+    directory: [[1, 72, [['island', 72, [0, 1]]]]],
+    near: Array.from({ length: 14 }, (_, i) => ['앞' + i, i, 0, 'island', 1]),
+    far: Array.from({ length: 58 }, (_, i) => ['뒤' + i, i + 14, 0, 'island', 1])
+  };
+  const reads = [];
+  const { browse } = session(index, key => { reads.push(key); return pages[key]; });
+  const first = await browse('0:1:island');
+  const second = await browse('next');
+  reads.length = 0;
+  const third = await browse('next');
+  assert.deepEqual(reads, ['far']);
+  assert.equal(third.rows[0][0], '뒤14');
+  assert.deepEqual((await browse('prev')).rows, second.rows);
+  assert.deepEqual((await browse('prev')).rows, first.rows);
+  assert.deepEqual((await browse('next')).rows, second.rows);
+  assert.deepEqual((await browse('next')).rows, third.rows);
+});

@@ -22,16 +22,16 @@ export function incomeTax(g) {
   for (let i = 1; i < ITAX.length; i++) if (g <= ITAX[i][0]) { const [a, ta] = ITAX[i - 1], [b, tb] = ITAX[i]; return ta + (tb - ta) * (g - a) / (b - a); }
   const [a, ta] = ITAX[ITAX.length - 2], [b, tb] = ITAX[ITAX.length - 1]; return tb + (tb - ta) / (b - a) * (g - b);
 }
-/** 세전 월급(원) -> { net, ins, tax } 원. net은 10원 단위 버림 */
+/** 세전 월급(원) -> { net, ins, tax } 원. 자영업자는 ins 가운데 국민연금 np도. net은 10원 단위 버림 */
 // 국민연금은 18세 이상 60세 미만만 가입(국민연금법 8조). age를 주지 않으면 낸다고 봄
 export const npPays = age => age == null || !Number.isFinite(+age) || (+age >= 18 && +age < 60);
 // self: 자영업자(지역가입자). 국민연금(지역가입자는 9.5 % 모두 본인), 건강보험과 장기요양(지역 소득월액 보험료도 같은 요율을 혼자)은
 //   근로자 몫의 두 배, 고용보험은 임의가입이라 0(가입률이 낮아 뺌). 65세 이상은 새로 고용되면 실업급여 적용 제외(고용보험법 10조)라
-//   고용보험료 0(65세 전부터 일한 사람도 있지만 구분 못 해 단순화, economy/job-rules.js EI_MAX_AGE와 같은 기준). 소득세는 5월 종합소득세 대신 같은 간이세액으로 다달이 어림(단순화, 추정)
+//   고용보험료 0(65세 전부터 일한 사람도 있지만 구분 못 해 단순화, economy/job-rules.js EI_MAX_AGE와 같은 기준). 소득세는 다달이 떼지 않고 5월과 11월에 따로 낸다(self-tax.js)
 export function takeHome(gross, t = Date.now(), age, self = false) {
   const g = Math.max(0, +gross || 0), r = ratesAt(t), k = self ? 2 : 1;
-  const [, lo, cap] = npBaseAt(t), ins = (g > 0 && npPays(age) ? Math.min(Math.max(g, lo), cap) : 0) * r.np * k + g * ((r.hi + r.ltc) * k + (self || +age >= 65 ? 0 : r.ei)), tax = incomeTax(g) * 1.1;
-  return { net: Math.floor(Math.max(0, g - ins - tax) / 10) * 10, ins: Math.round(ins), tax: Math.round(tax) };
+  const [, lo, cap] = npBaseAt(t), np = (g > 0 && npPays(age) ? Math.min(Math.max(g, lo), cap) : 0) * r.np * k, ins = np + g * ((r.hi + r.ltc) * k + (self || +age >= 65 ? 0 : r.ei)), tax = self ? 0 : incomeTax(g) * 1.1;
+  return { net: Math.floor(Math.max(0, g - ins - tax) / 10) * 10, ins: Math.round(ins), tax: Math.round(tax), ...(self && { np: Math.round(np) }) };
 }
 export const netPay = (gross, t, age) => takeHome(gross, t, age).net;
 // 연말정산(2월 월급에 함께): 국세청 2024년 귀속 결과(2026-10 국정감사 제출 자료 보도): 근로자 2,108만 명 가운데 70.5 %가 평균 84만 7천 원 환급,

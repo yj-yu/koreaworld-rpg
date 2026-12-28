@@ -42,7 +42,8 @@ const { kerb } = T.dispatch, { begin } = kerb, checked = new Set();
 kerb.begin = r => { checked.add(r); return begin(r); };
 let came = 0, near = 0, mid = 0; const line = [];
 for (const [X, Z] of SPOTS) {
-  st.pos.set(X, 0, Z); T.onTeleport(st.pos); run(340); for (let k = 0; k < 300 && !T.dispatch?.bases('fire').length; k++) { await tick(20); run(1); } for (let i = 0; i < 40; i++) { await tick(3); run(5); }
+  // 시작 시각은 늦게 선 차가 자리를 옮겨야 하는 경우로 골랐다. 여섯 시각 가운데 둘은 모두 바로 길가에 서서 옮길 일이 없다
+  st.pos.set(X, 0, Z); T.onTeleport(st.pos); T.setSimTime(1007.3); run(340); for (let k = 0; k < 300 && !T.dispatch?.bases('fire').length; k++) { await tick(20); run(1); } for (let i = 0; i < 40; i++) { await tick(3); run(5); }
   const D = T.dispatch, R = [];
   for (const kind of ['ambulance', 'police', 'firetruck']) { let r = null; for (let k = 0; k < 40 && !r; k++) { r = D.call({ kind, x: X, z: Z, y: 0, along: kind === 'firetruck' ? 16 : kind === 'ambulance' ? -7 : 6, min: 4, reach: 170, early: kind !== 'firetruck' }); await tick(2); run(10); } if (r) R.push(r); }
   for (let t = 0; t < 240; t++) { run(30); await tick(1); if (R.every(r => r.state === 'there' && !r.tuck)) break; }

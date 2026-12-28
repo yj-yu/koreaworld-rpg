@@ -39,7 +39,11 @@ assert.ok(halls > 40, halls + ' halls');
 for (const [x, z] of [[1290, -1040], [1300, -1010], [1420, -900], [1380, -920]]) assert.notEqual(at(x, z)[1], 1, `trees in a court at ${x}, ${z}`);
 for (let z = -610; z <= -470; z += 10) for (let x = 1450; x <= 1500; x += 10) {
   const [y] = at(x, z);
-  assert.ok(y > 26.9 && y < 29.5, `the square lies at ${y} m at ${x}, ${z}`);
+  // Preserve the plaza profile relative to the new OA-22241 elevation
+  // datum. The correction fades over 140 m south of the gate.
+  const t = Math.min(1, 1 - (z + 600) / 140);
+  const drop = Math.round(53 * t * t * (3 - 2 * t)) / 10;
+  assert.ok(y > 26.9 - drop && y < 29.5 - drop, `the square lies at ${y} m at ${x}, ${z}`);
   assert.ok(Math.abs(y - at(x, z - 10)[0]) < 1.5, `a step in the square at ${x}, ${z}`);
 }
 // Gyeongbokgung follows the satellite classes (data/palaces/gyeongbokgung-green.json): groves in the west and north, bare soil in the courts and on

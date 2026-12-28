@@ -11,6 +11,7 @@
 //  3. 02:00: estimated coaches off (no timed stand at a bay), no bays, the queue given back.
 // Run: node tests/korea-terminals.mjs
 import assert from 'node:assert/strict';
+import './terminal-coach-calls.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

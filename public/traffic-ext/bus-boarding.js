@@ -196,6 +196,7 @@ export function createBusBoarding(c) {
   const coming = d => { const m = mins(d), h = floor(m / 60); return tr(T[h ? 'nextH' : 'next'][d.pass.showNo && !d.pass.coach ? 1 : 0]).replace('{no}', label(d.pass.no)).replace('{h}', h).replace('{m}', h ? m % 60 : m); };
   /** 다음 버스가 1분 남을 때까지 버스 시계를 앞으로 돌린다 */
   function skip() {
+    if (disposed || !stop || c.rider()) return false;
     const d = soon[0], S = c.service?.(); if (!S || !d || d.bus || d.min < 2) return false;
     S.skip(d.min - 1.5); c.toast?.(tr(T.skipped[d.pass.showNo && !d.pass.coach ? 1 : 0]).replace('{no}', label(d.pass.no))); soon = S.due(stop, fleet()); view();
     return true;
@@ -227,7 +228,7 @@ export function createBusBoarding(c) {
         terminals = module.createTerminalPlaces(undefined, () => {
           if (picker.open && !disposed && !step && !c.rider()) picker.refresh(priced());
         });
-        terminals.tag(places);
+        terminals.prefetch(places);
       }, () => {
         if (opening !== visit) return;
         visit.timer = setTimeout(attempt, delay);
@@ -486,6 +487,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     if (step && st.seat !== control) step = null;
     if (bus) {
       armed = false; stop = null; clearPlaces();
+      if (soon.length) soon = [];
       if (call) release();
       if (t.bell) {
         if (t.stops > t.bell.stops) t.bell = null;
@@ -511,7 +513,14 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
         scan = .4;
         const e = st.mode === 'walk' && !busy() && !st.bike ? findStop() : null;
         if (!e && stop && !stop.dead && (stop.stopS > 0 || (gone += .4) < 5) && (step || armed)) { /* 정류장 자료를 다시 만드는 동안에는 기다린다 */ }
-        else if (e !== stop) { clearPlaces(); if (!e || !stop) stay = 0; stop = e; gone = 0; }
+        else if (e !== stop) {
+          // Never let the previous stop's departure survive a short
+          // walk away and back, even when the graph reuses the edge.
+          if (soon.length) soon = [];
+          clearPlaces();
+          if (!e || !stop) stay = 0;
+          stop = e; gone = 0;
+        }
         if (placesN && !c.service?.()?.coach) clearPlaces();
         if (stop) fit(stop);
         if (call && (call.e !== stop && hypot(at(call.e, call.e.stopS)[0] - P.x, at(call.e, call.e.stopS)[1] - P.z) > 60)) { release(); }
@@ -541,6 +550,13 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     /** 걷지 않고 바로 타기 (점검용) */
     seat(ag) { end(); clearPlaces(); return c.ride(ag); },
     get stepping() { return step?.bus || null; }, get stop() { return stop; }, get call() { return call; }, get armed() { return armed; }, get served() { return served; },
-    dispose() { disposed = true; clearPlaces(); bar?.remove(); picker.close(); },
+    dispose() {
+      disposed = true;
+      soon = [];
+      stop = null;
+      clearPlaces();
+      bar?.remove();
+      picker.close();
+    },
   };
 }

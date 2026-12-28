@@ -1,5 +1,6 @@
 // Seat IDs follow the actual cabin, including the different letters in each class.
 import {seats,seatNear} from './cabin.js';
+import {seatDirection,seatHint} from './seat-guidance.js';
 const id=seat=>seats.indexOf(seat)+1;
 const tr=text=>globalThis.__i18n?.tr?.(text)??text;
 const earlier=(time,key,other,who)=>time<other || time===other && String(key)<String(who);
@@ -9,9 +10,9 @@ const earlier=(time,key,other,who)=>time<other || time===other && String(key)<St
 // or the world player to these network coordinates.
 export function seatPlan(st,room,run,time,toast){
   const net={room,x:0,y:0,z:0,yaw:0}, occupied=new Map();
-  let mine=null,ground;
+  let mine=null,ground,lastSeat;
   function take(seat){
-    mine=seat;net.x=id(seat);
+    mine=seat;lastSeat=seat;net.x=id(seat);
     net.z=Math.round(Math.min(5000,Math.max(-120,time.now()/1000-run.at))*100)/100;
     ground?.place(seat);
     return seat;
@@ -23,15 +24,25 @@ export function seatPlan(st,room,run,time,toast){
   function nearest(x,z){
     return take(seatNear(x,z,60,s=>!occupied.has(s)));
   }
+  // Keep one entry per occupied seat across frames. Only bids from this
+  // snapshot compete, even when a different peer now uses the same seat.
+  function bid(peer,index,stamp){
+    const seat=seats[index-1];
+    if(!seat||!Number.isFinite(stamp))return;
+    const prev=occupied.get(seat);
+    if(!prev)occupied.set(seat,{peer,stamp,seen:true});
+    else if(!prev.seen||earlier(stamp,peer.id,prev.stamp,prev.peer.id)){
+      prev.peer=peer;prev.stamp=stamp;prev.seen=true;
+    }
+  }
+  function finish(entry,seat){
+    if(entry.seen)entry.seen=false;
+    else occupied.delete(seat);
+  }
   function refresh(){
-    occupied.clear();
     const crew=st.airCrew;
-    crew?.passengers?.(room,(e,index,stamp)=>{
-      const seat=seats[index-1];
-      if(!seat||!Number.isFinite(stamp))return;
-      const prev=occupied.get(seat);
-      if(!prev||earlier(stamp,e.id,prev.stamp,prev.peer.id))occupied.set(seat,{peer:e,stamp});
-    });
+    crew?.passengers?.(room,bid);
+    if(occupied.size)occupied.forEach(finish);
     const rival=mine&&occupied.get(mine);
     if(!rival)return;
     if(!earlier(rival.stamp,rival.peer.id,net.z,crew.id)){occupied.delete(mine);return;}
@@ -42,6 +53,7 @@ export function seatPlan(st,room,run,time,toast){
   const plan={
     net,refresh,release,nearest,
     get mine(){return mine;},
+    get lastSeat(){return lastSeat;},
     dock(place){ground=place;},
     depart(spot){
       ground?.dispose();ground=null;
@@ -75,37 +87,74 @@ export function targetSeat(x,z,yaw,plan){
   // Round out tiny projection errors at the aisle centre in parked aircraft.
   const px=Math.abs(side)>.42?Math.sign(side)*.32:(Math.abs(x)<.001?0:x);
   const near=seatNear(px,z,.95);
+  // Favour the pass in its own row. Looking across the aisle still
+  // selects that half row, and another seat can always be tapped.
+  const preferred=plan?.preferred;
+  if(preferred && near?.row===preferred.row &&
+      (preferred.side===near.side || px===0) && !plan.busy(preferred))return preferred;
   if(!near||!plan?.busy(near))return near;
   return seatNear(px,z,1.5,s=>s.row===near.row&&s.side===near.side&&!plan.busy(s))||near;
 }
 
-export function cabinPrompt(act,plan){
+export function cabinPrompt(act,plan,printed){
   if(typeof document==='undefined'||!document.body?.append)return;
   const box=document.createElement('div');
   box.id='air-prompt';
-  box.style.cssText='position:fixed;left:50%;transform:translateX(-50%);z-index:30;white-space:nowrap';
+  box.style.cssText='position:fixed;left:50%;transform:translateX(-50%);z-index:30;white-space:nowrap;width:max-content;max-width:calc(100vw - 16px)';
   box.hidden=true;
   document.body.append(box);
-  let last='',row,choices=[];
+  const preferred=printed&&seats.find(seat=>seat.label===printed);
+  const hint=preferred&&document.createElement('div');
+  if(hint){
+    plan.preferred=preferred;
+    hint.hidden=true;
+    hint.className='glass';
+    hint.style.cssText='margin:0 auto 6px;width:fit-content;max-width:calc(100vw - 42px);white-space:normal;text-align:center;padding:6px 10px;border-radius:13px;font:600 13px/1.35 system-ui,sans-serif;color:#ffdc87;background:#102239ea;pointer-events:none';
+    box.append(hint);
+  }
+  const actions=document.createElement('div');
+  actions.style.cssText='display:flex;justify-content:center;max-width:calc(100vw - 16px);margin:auto';
+  box.append(actions);
+  let row,choices=[],lastNear,lastText,lastKey,lastUp,lastBusy,lastDirection,lastLang;
   function button(label,seat,disabled=false){
     const b=document.createElement('button');
     b.type='button';b.className='glass';b.textContent=label;b.disabled=disabled;
     b.style.cssText='min-height:44px;min-width:44px;padding:7px 10px;border-radius:22px;color:#fff;font:600 14px system-ui,sans-serif;margin:0 2px;cursor:pointer';
     if(disabled)b.style.opacity='.55';
     b.onclick=e=>{e.stopPropagation();b.blur();act(seat);};
-    box.append(b);
+    b.style.whiteSpace='normal';
+    b.style.wordBreak='keep-all';
+    if(seat && seat===preferred && !disabled){
+      b.style.color='#182736';
+      b.style.background='#ffdc87';
+    }
+    actions.append(b);
   }
   return {
-    offer(text,up,near){
+    offer(text,up,near,z){
       const touch=document.body.classList.contains('mb-touch');
       const key=touch?'':'E  ';
-      if(row!==near){
+      if(row?.row!==near?.row || row?.side!==near?.side){
         row=near;
         choices=near?seats.filter(s=>s.row===near.row&&s.side===near.side).sort((a,b)=>b.x-a.x):[];
       }
-      const tag=[text,up,key,near?.label,...choices.map(s=>plan?.busy(s))].join('/');
-      if(tag===last)return;
-      last=tag;box.hidden=!text;box.replaceChildren();
+      // No strings, DOM edits or seat filtering for ordinary walking
+      // within a half-row. A distant seat can change independently.
+      let busyMask=0;
+      for(let i=0;i<choices.length;i++)if(plan?.busy(choices[i]))busyMask|=1<<i;
+      const lang=globalThis.__i18n?.on;
+      const direction=hint&&up?seatDirection(preferred,z,near,plan.busy(preferred)):undefined;
+      if(hint && (direction!==lastDirection || lang!==lastLang)){
+        lastDirection=direction;
+        hint.hidden=!direction;
+        hint.textContent=seatHint(preferred,direction,tr);
+        box.hidden=!text&&!direction;
+      }
+      if(near===lastNear&&text===lastText&&up===lastUp&&key===lastKey&&
+         busyMask===lastBusy&&lang===lastLang)return;
+      lastNear=near;lastText=text;lastKey=key;lastUp=up;lastBusy=busyMask;lastLang=lang;
+      box.hidden=!text&&!direction;
+      actions.replaceChildren();
       box.style.bottom='calc('+(up?160:84)+'px + env(safe-area-inset-bottom,0px))';
       if(!text)return;
       if(!near){button(key+tr(text));return;}
@@ -115,6 +164,9 @@ export function cabinPrompt(act,plan){
         button(label,seat,busy);
       }
     },
-    dispose(){box.remove();}
+    dispose(){
+      if(preferred && plan.preferred===preferred)delete plan.preferred;
+      box.remove();
+    }
   };
 }

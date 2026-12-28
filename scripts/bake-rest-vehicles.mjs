@@ -9,7 +9,7 @@
 //     2~3곳, 곳마다 3~4대를 연석에 직각으로(1.1 m 간격, 차도 바깥 반폭 + 0.4 m부터, 보도 가장자리).
 //   공통으로 뺌: 건물 안, 자기 길 말고 다른 차도(c 0~5) 반폭 + 2 m 안, 이미 있는 골목,갓길 주차 차(가운데 5 m 안), 다리.
 // 출력: public/data/rest-veh/p_{X}_{Z}.bin (V70: 터미널 목록에서 세운 승강장 택시는 public/data/term-veh/ 같은 형식), 6km 타일, 공사장 차량과 같은 형식(좌표 0.15 m), 차종 번호는 런타임 PK_K: 9 taxi, 10 delivery.
-// 사용: node scripts/bake-rest-vehicles.mjs [--check | --bikes]
+// 사용: node scripts/bake-rest-vehicles.mjs [--check | --bikes | --settle]
 import fs from 'node:fs';
 import path from 'node:path';
 import { xz, hash, inPoly, segD, near, cellOf } from './lib/korea-cells.mjs';
@@ -174,6 +174,25 @@ if (BIKES) {
   }
   rows.push(...fresh.filter(r => !rows.some(t => Math.hypot(t[0] - r[0], t[1] - r[1]) < 3)));
 }
+// --settle: the roads changed (scripts/fit-regional-lanes.mjs). A row with a vehicle that now stands on a carriageway is set out anew,
+// from the row made above within 300 m of it, or goes. Every other row stays as it was, also where stops or buildings have changed.
+const SETTLE = process.argv.includes('--settle');
+if (SETTLE) {
+  const fresh = rows.splice(0), had = [], left = [], out = [];
+  for (const f of fs.readdirSync(OUT)) {
+    const [X, Z] = f.match(/-?\d+/g).map(Number), b = fs.readFileSync(path.join(OUT, f));
+    for (let o = 8; o < b.length; o += 6) had.push([X * 6000 + b.readUInt16LE(o) * .15, Z * 6000 + b.readUInt16LE(o + 2) * .15, b[o + 4], b[o + 5]]);
+  }
+  const onRoad = ([x, z, y, m]) => { const a = y * Math.PI / 128, P = body(x, z, Math.sin(a), Math.cos(a), m === 9 ? 2.3 : .9, m === 9 ? .9 : .3), c0 = cellOf(Math.floor(x / 500), Math.floor(z / 500)); return !c0.seoul && near(x, z, c => c.r.some(([hw, R, rc]) => { if (rc > 4) return false; for (let i = 0; i + 3 < R.length; i += 2) if (P.some(([u, v]) => segD(u, v, R[i], R[i + 1], R[i + 2], R[i + 3]) < hw)) return true; return false; })); };
+  while (had.length) {  // one row: the same kind, one behind the other
+    const row = [had.pop()]; for (let i = 0; i < row.length; i++) for (let k = had.length - 1; k >= 0; k--) if (had[k][3] === row[0][3] && Math.hypot(had[k][0] - row[i][0], had[k][1] - row[i][1]) < 8) row.push(...had.splice(k, 1));
+    (row.some(onRoad) ? out : left).push(row);
+  }
+  rows.push(...left.flat());
+  const free = r => !rows.some(t => Math.hypot(t[0] - r[0], t[1] - r[1]) < (r[3] === 9 ? 8 : 3));
+  for (const row of out) { const [x, z, , m] = row[0], add = fresh.filter(r => r[3] === m && Math.hypot(r[0] - x, r[1] - z) < 300 && free(r)); rows.push(...add); }
+  st.settled = out.length;
+}
 // 쓰기 ([BLDG-A] V70: rest-veh and term-veh, same format)
 const TERM_OUT = path.join(ROOT, 'public/data/term-veh');
 const tileBufs = R => {
@@ -184,6 +203,6 @@ const tileBufs = R => {
 const bufs = tileBufs(rows), tBufs = tileBufs(termRows);
 const differs = (dir, B) => { const have = fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []; return have.length !== B.length || B.some(([f, b]) => !have.includes(f) || !fs.readFileSync(path.join(dir, f)).equals(b)); };
 if (CHECK) { const d1 = differs(OUT, bufs), d2 = differs(TERM_OUT, tBufs); console.log(`[rest-veh] --check: ${rows.length} vehicles, ${bufs.length} tiles, ${d1 ? 'MISMATCH' : 'same'}; term-veh ${termRows.length} taxis, ${tBufs.length} tiles, ${d2 ? 'MISMATCH' : 'same'}`); process.exit(d1 || d2 ? 1 : 0); }
-for (const [dir, B] of BIKES ? [[OUT, bufs]] : [[OUT, bufs], [TERM_OUT, tBufs]]) { fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true }); for (const [f, b] of B) fs.writeFileSync(path.join(dir, f), b); }
+for (const [dir, B] of BIKES || SETTLE ? [[OUT, bufs]] : [[OUT, bufs], [TERM_OUT, tBufs]]) { fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true }); for (const [f, b] of B) fs.writeFileSync(path.join(dir, f), b); }
 writeParkedTiles();
 console.log(`[rest-veh] ${rows.length} vehicles in ${bufs.length} tiles; term-veh ${termRows.length} taxis in ${tBufs.length} tiles`, JSON.stringify(st));

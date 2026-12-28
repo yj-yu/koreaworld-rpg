@@ -38,7 +38,7 @@ export async function writeOffice(site){
 }
 
 export function registerTower({id,name,title,assetName,x,z,top,plan,coll,far,walls,radius,notes,
-  gu='인천 연수구',dem=3,treeRadius=27,treeOffset=[0,0],ry=0,plat,groundOffset,excludeYards}){
+  gu='인천 연수구',dem=3,treeRadius=27,treeOffset=[0,0],ry=0,plat,groundOffset,excludeYards,viewColl}){
   const glb='models/heroes/'+id+'.glb';
   // Keep other sites' numeric literals (including -0 and trailing .0) intact.
   const read=(path,parser=JSON.parse)=>parser(fs.readFileSync('public/'+path+'.json','utf8'));
@@ -53,7 +53,7 @@ export function registerTower({id,name,title,assetName,x,z,top,plan,coll,far,wal
   const names=read('i18n/en');
   const [lat,lon]=ll(x,z);
   put(catalog.meta,{id,r:radius,far:true,near:2450,pre:300,ev:650,approxDims:true,approxFacade:true,
-    emissiveNight:1,glb,ry,coll,groundOffset,...(plat?.length?{plat,walkSlope:true}:{}),yOff:0});
+    emissiveNight:1,glb,ry,coll,groundOffset,viewColl,...(plat?.length?{plat,walkSlope:true}:{}),yOff:0});
   catalog.farShapes[id]=far;
   catalog.skyline.walls[id]=walls;
   put(world.heroLandmarks,{id,name,gu,lat,lon,h:top,exclusionRadius:radius,

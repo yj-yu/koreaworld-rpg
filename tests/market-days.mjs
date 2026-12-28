@@ -74,6 +74,24 @@ cd.checkMarket(js.x, js.z, night); assert.equal(cd.stalls, null, 'dropped when t
 cd.checkMarket(js.x, js.z, off); assert.equal(cd.stalls, null); assert.equal(toasts.length, 1, 'no toast on a non-market day');
 // 도로를 아직 못 찾으면(청크 전) 나중에 다시
 G.streamer.nearestRoad = () => null; cd.checkMarket(js.x, js.z, day); assert.equal(cd.stalls, null);
+// Streamed stalls are managed by the market module, not by the fallback renderer.
+const pitches = [[js.x, js.z], [js.x + 3, js.z]];
+let opened = true;
+scene.userData.fiveDays = {
+  today: () => null,
+  open: name => opened && name === js.name ? pitches : null,
+};
+cd.checkMarket(js.x, js.z, day);
+const borrowed = cd.stalls;
+assert.equal(borrowed.at, pitches);
+assert.equal(borrowed.n, pitches.length);
+cd.checkMarket(js.x, js.z, day);
+assert.equal(cd.stalls, borrowed, 'reuse the current streamed market');
+opened = false;
+cd.checkMarket(js.x, js.z, night);
+assert.equal(cd.stalls, null, 'the streamed stall has no fallback display to release');
+assert.equal(pitches.length, 2, 'market module retains ownership');
+delete scene.userData.fiveDays;
 // THREE 없는 환경이면 알림만
 // 카드
 const card = cd.marketCard(js.x + 3000, js.z, day);

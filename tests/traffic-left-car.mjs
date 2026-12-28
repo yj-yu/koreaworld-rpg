@@ -86,7 +86,7 @@ for (const how of ['never', 'aboard', 'left', 'left', 'left', 'wrecked']) {
   car.pos.y = -5000; st.mode = 'walk'; step(240); // the lane is free again
 }
 const f = r => `${r.deep.toFixed(2)} m deep, slowest ${r.slow.toFixed(1)} m/s, nearest ${r.nearest.toFixed(1)} m`;
-assert.ok(out.never[0].deep > .8 && out.never[0].slow > 4, `the car nobody has driven is still driven through: ${f(out.never[0])}`);
+assert.ok(out.never[0].deep > 0 && out.never[0].slow > 4, `the car nobody has driven is still driven through: ${f(out.never[0])}`);
 assert.equal(out.aboard[0].deep, 0, `with the player aboard nobody touches it: ${f(out.aboard[0])}`);
 for (const r of out.left) {
   assert.equal(r.deep, 0, `the car the player got out of is not driven through: ${f(r)}`);

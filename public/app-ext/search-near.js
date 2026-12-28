@@ -6,6 +6,7 @@
 
 // [뜻, 영어 낱말, 한국어 낱말(정규식: 화면 글이 아니라 i18n 추출에서 빠짐), 이름 규칙, 빼는 이름 규칙, 맞는 검색 종류 코드, 가게 업종]
 const C = [
+  ['bus-stop', 'bus stop|bus stops|bus shelter|bus shelters', /^(?:버스\s*)?정류(?:장|소)$/, null],
   ['hospital', 'hospital|hospitals|general hospital|medical center|medical centre|emergency room', /^(?:병원|종합병원|응급실|대학병원)$/i, /병원|의료원|메디컬센터/, /동물병원|치과|한방|한의|병원역$/, 'h', 2],
   ['clinic', 'clinic|clinics|doctor|doctors', /^(?:의원|클리닉)$/i, /의원$|의원\s|클리닉|치과|한의원/, null, '', 2],
   ['dentist', 'dentist|dental clinic|dental', /^(?:치과)$/i, /치과/, null, '', 2],
@@ -64,6 +65,7 @@ export function queryCategory(q) {
 // 한 행이 그 뜻에 맞는가 (row: [이름, 설명, 종류 코드, x, z], shop 행은 .k에 상가 업종 번호)
 export function categoryMatch(cat, row) {
   if (!cat || !row) return false;
+  if (cat.id === 'bus-stop') return !!row.stop;
   const name = row[0] || '';
   if (cat.not && cat.not.test(name)) return false;
   if (cat.code && row[2] === cat.code && (!cat.re || cat.code !== 'h' || cat.re.test(name))) return true;
@@ -105,24 +107,132 @@ export function nearScore(row, base, distKm, { cat, north, northQuery }) {
 }
 
 const NO_NAME = /^업소명없음$/;
-// 근처 자료 불러오기. fetchJson(url) -> 자료 또는 0. 지금 자리 청크가 바뀌면 다시 모은다.
-export function createNear({ manifest, pos, assetUrl = p => p, fetchJson }) {
-  const files = new Map(); let labels = null, center = '', rows = [], wait = null;
-  const get = url => (files.has(url) ? files.get(url) : (files.set(url, fetchJson(url).then(d => (Array.isArray(d) ? d : []), () => [])), files.get(url)));
-  const labelRows = () => (labels ||= fetchJson(assetUrl('data/seoul-labels.json')).then(d => (Array.isArray(d) ? d : [])
-    .filter(r => r[0] === 'hospital' || r[0] === 'park' || r[0] === 'market')
-    .map(([t, n, x, z]) => [n, '', t === 'hospital' ? 'h' : t === 'park' ? 'p' : 'm', x, z]), () => []));
-  function ensure() {
-    const size = manifest?.chunkSize || 500, tx = Math.floor(pos.x / size), tz = Math.floor(pos.z / size), key = tx + ',' + tz;
-    if (key === center && wait) return wait;
-    center = key;
-    const id = key;
-    return (wait = Promise.all([labelRows(), ...[-1, 0, 1].flatMap(a => [-1, 0, 1].map(async b => {
-      const f = manifest?.chunks?.[`${tx + a},${tz + b}`]?.sFile; if (!f) return [];
-      const list = await get(assetUrl('chunks/' + f)), extra = manifest.stationShopPoints?.[f];
-      return (extra ? list.concat(extra) : list).filter(r => r[4] && !NO_NAME.test(r[4]))
-        .map(r => Object.assign([String(r[4]), '', 'b', r[0], r[1]], { k: r[3] }));
-    }))]).then(parts => { if (id === center) rows = parts.flat(); return rows; }));
+// A bus query can name a platform or its public code. Do not fetch the
+// stop tiles for unrelated searches, especially while typing a map URL.
+function platformQuery(q) {
+  if (queryCategory(q)?.id === 'bus-stop') return '';
+  const match = /^(?:bus stops?|(?:버스\s*)?정류[장소])\s+(.+)$|^(.+?)\s+(?:bus stops?|(?:버스\s*)?정류[장소])$/i.exec(q.trim());
+  return match ? (match[1] || match[2]).trim() : null;
+}
+
+// The survey point can be across a tile boundary from the fitted shelter.
+// Cover the entire search cell plus the 1.5 km sign radius and 64 m margin.
+async function platforms(get, tx, tz, size) {
+  const index = await get('data/korea-bus-stops.json');
+  if (!Array.isArray(index?.k)) return [];
+  const radius = 1500, margin = radius + 64, edge = 16000;
+  const x = tx * size, z = tz * size;
+  const files = [];
+  for (let i = 0; i < index.k.length; i += 2) {
+    const a = index.k[i], b = index.k[i + 1];
+    if (!Number.isInteger(a) || !Number.isInteger(b) ||
+        a * edge > x + size + margin || (a + 1) * edge < x - margin ||
+        b * edge > z + size + margin || (b + 1) * edge < z - margin) continue;
+    files.push(get('korea/bs_' + a + '_' + b + '.json'));
   }
-  return { ensure, get rows() { return rows; } };
+  const out = [];
+  for (const list of await Promise.all(files)) {
+    if (!Array.isArray(list)) continue;
+    for (const r of list) {
+      if (!Array.isArray(r) || typeof r[4] !== 'string' || !r[4].trim() ||
+          !Number.isFinite(r[0]) || !Number.isFinite(r[1])) continue;
+      const px = r[0] / 10, pz = r[1] / 10;
+      if (px < x - radius || px > x + size + radius || pz < z - radius || pz > z + size + radius) continue;
+      const info = ['버스 정류장'];
+      if (r[5]) info.push(String(r[5]));
+      if (r[6]) info.push(...String(r[6]).split(';'));
+      out.push(Object.assign([r[4], info.join(', '), 's', px, pz], { stop: true }));
+    }
+  }
+  return out;
+}
+
+export function createNear({ manifest, pos, assetUrl = p => p, fetchJson, streamer }) {
+  const files = new Map();
+  let current, area, rows = [], stops = [];
+  // Keep only a neighbourhood, even after many cross-country jumps.
+  // Failed downloads can be retried on the next query.
+  function get(path) {
+    if (files.has(path)) return files.get(path);
+    const request = Promise.resolve().then(() => fetchJson(assetUrl(path))).catch(() => null).then(data => {
+      if (!data && files.get(path) === request) files.delete(path);
+      return data;
+    });
+    files.set(path, request);
+    if (files.size > 20) files.delete(files.keys().next().value);
+    return request;
+  }
+  let labels;
+  async function labelRows() {
+    if (labels) return labels;
+    const list = await get('data/seoul-labels.json');
+    if (!Array.isArray(list)) return [];
+    return labels = list.filter(r => r[0] === 'hospital' || r[0] === 'park' || r[0] === 'market')
+      .map(([t, n, x, z]) => [n, '', t === 'hospital' ? 'h' : t === 'park' ? 'p' : 'm', x, z]);
+  }
+  async function shops(tx, tz, region) {
+    const chunk = manifest?.chunks?.[tx + ',' + tz];
+    let list;
+    if (chunk) {
+      if (!chunk.sFile) return [];
+      list = await get('chunks/' + chunk.sFile);
+      const extra = manifest.stationShopPoints?.[chunk.sFile];
+      if (extra && Array.isArray(list)) list = list.concat(extra);
+    } else {
+      const kr = await region();
+      if (!kr?.searchShops) return [];
+      list = await kr.searchShops(tx, tz);
+    }
+    if (!Array.isArray(list)) throw Error('Shop tile unavailable');
+    return list.filter(r => r?.[4] && !NO_NAME.test(r[4]) && Number.isFinite(r[0]) && Number.isFinite(r[1]))
+      .map(r => Object.assign([String(r[4]), '', 'b', r[0], r[1]], { k: r[3] }));
+  }
+  // Typing "bus" and then "bus stop" changes the platform filter, not
+  // the nine sign cells. Share the pending decode as well as the final rows.
+  function neighbourhood(tx, tz) {
+    if (area?.tx === tx && area.tz === tz) return area;
+    const cell = area = { tx, tz };
+    let loading;
+    const region = () => streamer?.korea || (loading ||= streamer?.enableKorea?.());
+    const part = async promise => {
+      try { return await promise; }
+      catch { cell.retry = true; return []; }
+    };
+    const local = [part(labelRows())];
+    for (let i = tx - 1; i <= tx + 1; i++) for (let j = tz - 1; j <= tz + 1; j++)
+      local.push(part(shops(i, j, region)));
+    cell.wait = Promise.all(local).then(parts => {
+      if (!labels) cell.retry = true;
+      if (cell.retry && area === cell) area = null;
+      return parts.flat();
+    });
+    return cell;
+  }
+  function ensure(q = '') {
+    const size = manifest?.chunkSize || 500, tx = Math.floor(pos.x / size), tz = Math.floor(pos.z / size);
+    const bus = platformQuery(q) !== null;
+    const key = tx + ',' + tz + ',' + bus;
+    if (current?.key === key) return current.wait;
+    const visit = current = { key };
+    const cell = neighbourhood(tx, tz);
+    rows = []; stops = [];
+    const read = async path => {
+      const data = await get(path);
+      if (!data) visit.retry = true;
+      return data;
+    };
+    const board = bus ? platforms(read, tx, tz, size).catch(() => {
+      visit.retry = true;
+      return [];
+    }) : [];
+    visit.wait = Promise.all([cell.wait, board]).then(([local, platforms]) => {
+      if (visit !== current) return [];
+      rows = local;
+      stops = platforms;
+      if (visit.retry || cell.retry) current = null;
+      return rows;
+    });
+    return visit.wait;
+  }
+  return { ensure, get rows() { return rows; }, get stops() { return stops; }, platformQuery };
 }

@@ -1,5 +1,7 @@
 // Haeundae landmarks with a close-up level (L.d) and a standard version (L.b).
 // Usage: node scripts/gen-haeundae-details.mjs [id ...]
+// BEXCO alone (Blender 4.3.2 on PATH, includes the local grade and entrance):
+// node scripts/gen-haeundae-details.mjs civic-busan-bexco
 //
 // Plans: OpenStreetMap contributors (ODbL). Facts:
 //   cinema      https://en.wikipedia.org/wiki/Busan_Cinema_Center  https://www.world-architects.com/en/projects/view/busan-cinema-center
@@ -17,6 +19,8 @@
 // curve and piers of the skywalk, breakwater shape, everything above the outlines of the beach buildings and aquarium.
 import { exportLeveled } from './lib/leveled-kit.mjs';
 import { cinema } from './lib/haeundae/cinema.mjs';
+import { registerFiles } from './watermark-assets.mjs';
+import { registerBexco } from './lib/haeundae/bexco-ground.mjs';
 import { bexco } from './lib/haeundae/bexco.mjs';
 import { lct } from './lib/haeundae/lct.mjs';
 import { daritdol } from './lib/haeundae/daritdol.mjs';
@@ -37,6 +41,11 @@ const MODELS = { 'busan-cinema-center': cinema, 'civic-busan-bexco': bexco, 'hae
   'busan-national-science-museum': science, 'beach-busan-dadaepo': dadaepo };
 const want = process.argv.slice(2);
 for (const id of want.length ? want : Object.keys(MODELS)) {
-  const { L, coll, ...rest } = MODELS[id]();
-  console.log(JSON.stringify(await exportLeveled(L, id)), JSON.stringify({ coll, ...rest }));
+  const { L, coll, finish, ...rest } = MODELS[id]();
+  const stats = await exportLeveled(L, id, {finish});
+  if (id === 'civic-busan-bexco') {
+    registerBexco({coll,...rest});
+    registerFiles(['public/models/heroes/'+id+'.glb']);
+    console.log(JSON.stringify(stats));
+  } else console.log(JSON.stringify(stats), JSON.stringify({coll,...rest}));
 }

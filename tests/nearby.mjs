@@ -85,7 +85,7 @@ try {
   assert.equal(interact.prompts.length, 0);
   assert.ok(PLACES.length >= 17);
   // Include nested locations whose entry points have the same basename as the registry.
-  assert.deepEqual([...loaded].sort(), ['visit/east/list.js', 'visit/index.js', 'visit/places.js', ...['capital', 'gangwon-chungcheong', 'honam-jeju', 'index', 'yeongnam'].map(f => `visit/reserve/regions/${f}.js`), 'visit/reserve/sites.js', 'visit/west/list.js']);
+  assert.deepEqual([...loaded].sort(), ['cableways/list.js', 'visit/east/list.js', 'visit/index.js', 'visit/places.js', ...['capital', 'gangwon-chungcheong', 'honam-jeju', 'index', 'yeongnam'].map(f => `visit/reserve/regions/${f}.js`), 'visit/reserve/sites.js', 'visit/west/list.js']);
   const { EAST } = await import('../public/visit/east/list.js');
   globalThis.document ??= { baseURI: root };
   for (const [id] of EAST) {

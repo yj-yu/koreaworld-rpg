@@ -18,7 +18,10 @@ export const separation = (a, b) => Math.hypot(a[3] - b[3], a[4] - b[4]);
 // Source rounding may move a pin by a metre when switching indexes.
 function samePlace(a, b) {
   const normalize = s => s.normalize('NFC').toLowerCase().replace(/\s+/g, '');
-  return separation(a, b) <= 2 && normalize(a[0]) === normalize(b[0]) && a[1] === b[1];
+  // Nearby rows may include a district suffix absent from timetable pins.
+  const bothStations = a[1].split(',')[0] === '기차역' && b[1].split(',')[0] === '기차역';
+  return separation(a, b) <= 2 && normalize(a[0]) === normalize(b[0]) &&
+    (bothStations || a[1] === b[1]);
 }
 
 export function appendStop(stops, raw) {

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { latLonToXZ, sampleDemPoints } from '../../lib/heritage-park-kit.mjs';
 
-const STEP = 10, [xa, za] = latLonToXZ(37.2998, 127.1965), [xb, zb] = latLonToXZ(37.2886, 127.2080);
+const STEP = 10, [xa, za] = latLonToXZ(37.2998, 127.1965), [xb, zb] = latLonToXZ(37.2886, 127.2112);
 const x0 = Math.floor(xa / STEP) * STEP, z0 = Math.floor(za / STEP) * STEP;
 const nx = Math.ceil((xb - x0) / STEP) + 1, nz = Math.ceil((zb - z0) / STEP) + 1;
 const at = Array.from({ length: nx * nz }, (_, i) => [x0 + i % nx * STEP, z0 + Math.floor(i / nx) * STEP]);

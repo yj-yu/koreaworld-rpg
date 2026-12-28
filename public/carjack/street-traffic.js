@@ -1,3 +1,4 @@
+import { createLimitIndex } from './limit-index.js';
 import { hypot } from '../lib/hyp.js';
 import { roadVehicle } from '../lib/road-vehicle.js';
 import { loadBusReal } from '../journey/seoul-transit-core.js';
@@ -174,6 +175,8 @@ export function createStreetTraffic({ THREE = null } = {}) {
         // 정지선과 횡단보도를 지나 반대 차로 어귀까지만 나가서 돈다. 예전에는 교차로 한가운데까지 나가 선 뒤에야 돌았다
         const rem = u.e.L - m[0], sr = u.e.sr || 16, near = rem < sr + 10, spot = max(2.5, min(9, sr * 0.5)), left = rem - spot;
         if (near && !u.near && [...uturns.values()].some(o => o.near && o.e !== u.e && o.e.el === u.e.el)) { giveUp(ag); continue; }
+        // 유턴은 1차로에서만 한다. 옆 차로 차까지 나란히 돌면 두 차가 서로의 자리를 기다리며 교차로 안에 섰다(잠실역)
+        if (near && ag.lane > 0) { giveUp(ag); continue; }
         u.near = near; ag.sig = near ? 1 : ag.sig;
         if (left > 14) continue;
         // 맞은편에서 오는 차가 다 돌기 전에 닿을 거리면 기다린다. 제 정지선에 서 있는 차는 오는 차가 아니다. 비었으면 서지 않고 그대로 돈다
@@ -332,25 +335,24 @@ export function createStreetTraffic({ THREE = null } = {}) {
     }, () => {});
   }
   // 운전 중 제한속도 표지(속도계 위): 차 위치에서 가장 가까운 간선(30 m 안)의 제한속도. OSM 값이 아니면 '추정'을 붙인다.
-  let bEl = null, bT = 0, bG = null, bN = 0, bK = '';
-  function limBadge(tr, P, dt) {
+  const limits = createLimitIndex();
+  let bEl = null, bT = 0, bK = '', idleSince = null;
+  function limBadge(tr, dt) {
     if ((bT -= dt) > 0) return;
     bT = 0.4;
     const st = G().st;
-    if (st?.mode !== 'drive' || !st.car?.pos || !roadVehicle()) { if (bEl) bEl.style.display = 'none'; return; }
-    P = st.car.pos;
-    // 지방 길(regional.js edgeLimits)은 도로망이 다시 만들어질 때마다 바뀐다
-    if (bG && bN !== tr.graph.edges.length) bG = null;
-    if (!bG) { bN = tr.graph.edges.length; bG = new Map(); for (const e of tr.graph.edges) if (e.vl && !e.ys) for (let i = 0; i + 3 < e.pts.length; i += 2) { const q = floor(e.pts[i] / 40) * 4096 + floor(e.pts[i + 1] / 40); let a = bG.get(q); if (!a) bG.set(q, a = []); a.push(e, i); } }
-    let bd = 900, be = null;
-    for (let gx = floor(P.x / 40) - 1; gx <= floor(P.x / 40) + 1; gx++) for (let gz = floor(P.z / 40) - 1; gz <= floor(P.z / 40) + 1; gz++) {
-      const a = bG.get(gx * 4096 + gz);
-      if (a) for (let k = 0; k < a.length; k += 2) {
-        const e = a[k], p = e.pts, i = a[k + 1], ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l2 = dx * dx + dz * dz || 1;
-        const t = max(0, min(1, ((P.x - ax) * dx + (P.z - az) * dz) / l2)), d = (ax + dx * t - P.x) ** 2 + (az + dz * t - P.z) ** 2;
-        if (d < bd) { bd = d; be = e; }
+    if (st?.mode !== 'drive' || !st.car?.pos || !roadVehicle()) {
+      if (bEl) bEl.style.display = 'none';
+      // Keep a quick dismount and re-entry cheap. Release on a longer walk.
+      if (idleSince !== null && clock - idleSince >= 10) {
+        limits.clear();
+        idleSince = null;
       }
+      return;
     }
+    idleSince = clock;
+    const { x, z } = st.car.pos;
+    const be = limits.nearest(tr.graph.edges, x, z);
     if (!bEl) {
       bEl = document.createElement('div');
       bEl.id = 'speed-limit';
@@ -385,7 +387,7 @@ export function createStreetTraffic({ THREE = null } = {}) {
       if (!limSt) loadLimits(tr);
       if (!tbSt) loadTurnBans(tr);
       if (!lnSt) loadLanes(tr);
-      if (limSt === 2) limBadge(tr, P, dt);
+      if (limSt === 2) limBadge(tr, dt);
       // 지나가는 긴급차의 사이렌은 40~90초만 켠다(계속 울리지 않음). 출동하거나 싣고 가는 차(ag.em)는 도착할 때까지 켠다.
       for (const ag of tr.agents) if (ag.emg && ag.sr && !ag.em) { if (ag._srN !== ag.spawnN) ag._srN = ag.spawnN, ag._srT = 40 + hash(ag.slot, ag.spawnN) * 50; if ((ag._srT -= dt) <= 0) ag.sr = false; }
       flow(tr, dt);

@@ -25,20 +25,22 @@ export function taskTravel(map, st, io) {
   function fly(t) {
     io.takeoff();
     const g = t.goal;
-    io.fly.start({ x:t.x, z:t.z, label:g.targetName || g.name || g.label, task:true });
+    const end = t.door || t;
+    io.fly.start({ x:end.x, z:end.z, label:g.targetName || g.name || g.label, task:true, apron:!!t.door });
     t.flight = io.fly.dest;
   }
   async function walk(t) {
     try {
       t.walker ??= await io.walker();
       if (!current(t)) return;
-      const result = await t.walker.go(t.x,t.z,{ r:t.goal.near ? 2 : 4 });
+      const end = t.door || t;
+      const result = await t.walker.go(end.x,end.z,t.door ? { r:2, goalR:3 } : { r:t.goal.near ? 2 : 4 });
       if (!current(t)) return;
       if (result === 'stopped') return stop();
       if (result === 'arrived') {
         if (t.goal.live && distance(t,t.goal) > 3 && distance(st.pos,t.goal) > 4)
           return start(t.goal);
-        if (distance(st.pos,t.goal) < 24 || t.landed) return stop();
+        if (t.landed || (t.door ? distance(st.pos,end) < 6 : distance(st.pos,t.goal) < 24)) return stop();
       }
     } catch {
       if (!current(t)) return;
@@ -53,8 +55,10 @@ export function taskTravel(map, st, io) {
     stop();
     if (io.fly.on) io.stopFly();
     if (io.traffic()?.autopiloting) io.traffic().autopilot(false);
-    const t = trip = { goal, x:goal.x, z:goal.z, phase:goal.phase, landed };
-    if (st.mode === 'walk' && distance(t,st.pos) <= 600 && !st.seat && !io.traffic()?.riding)
+    // Capture the requested mode before automatic takeoff changes it.
+    const door = st.mode === 'walk' && goal.walkTo;
+    const t = trip = { goal, x:goal.x, z:goal.z, phase:goal.phase, landed, door };
+    if (st.mode === 'walk' && distance(door || t,st.pos) <= 600 && !st.seat && !io.traffic()?.riding)
       return walk(t);
     if (st.mode === 'drive' && !io.aircraft()) {
       t.loading = true;
@@ -82,7 +86,7 @@ export function taskTravel(map, st, io) {
     landed() {
       const t = trip;
       if (!t?.flight) return;
-      if (current(t) && distance(t.goal,st.pos)>5) start(t.goal,true);
+      if (current(t) && distance(t.door || t.goal,st.pos)>5) start(t.goal,true);
       else stop();
     },
     step(dt) {

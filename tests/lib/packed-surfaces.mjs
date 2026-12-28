@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 
-export async function readSurfaces(id) {
+export async function readParts(id) {
   const doc = await io.read('public/models/heroes/'+id+'.glb');
   const parts = [];
   for (const node of doc.getRoot().listNodes()) {
@@ -26,6 +26,11 @@ export async function readSurfaces(id) {
     }
   }
   assert.ok(parts.some(p => p.standardCount < p.indices.length));
+  return parts;
+}
+
+export async function readSurfaces(id) {
+  const parts = await readParts(id);
   return (x,y,z,dx,dy,dz,low=false) => {
     const ray = new Ray(new Vector3(x,y,z),new Vector3(dx,dy,dz)), hit = new Vector3();
     let nearest = Infinity;

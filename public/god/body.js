@@ -18,6 +18,7 @@ import { savingsInterest } from '../lib/savings-interest.js';
 import { tutoring, TUTOR_IN_SPEND } from '../lib/tutoring.js';
 import { feeIn, FEE_IN_SPEND } from '../lib/college-fee.js';
 import { renewIn, INS_IN_SPEND } from '../lib/car-insurance.js';
+import { selfTax, MONTHS as TAX_MONTHS } from '../lib/self-tax.js';
 import { netPay, takeHome, yearEnd, YEAR_END, hiSettle, holBonus, eitc, EITC, npOn, NP_AVG_MAN, workPension, oldPension, OLD_PEN_IDLE, OLD_PEN_NONE, propTax, resTax, childAllow, wageK, oldIncK, dispK } from '../lib/kr-paycheck.js';
 import { CTC, childCredit, creditAsset } from '../lib/kr-paycheck.js';
 export const STORE = 'seoulworld-rpg.body.v1';
@@ -190,7 +191,7 @@ export const livelihoodAt = (t = Date.now()) => { const ym = new Date(t + 9 * 36
 //   이름에 공무원, 경찰, 소방이 들어가면 20일(kr-holidays benefitDay와 같은 날짜 규칙, 추정: 국공립 교원은 업종 '교육'에 사교육과 섞여 있어 뺌)
 export const CIVIL = /^공공행정 |공무원|경찰|소방/;
 // 자영업자(가게 사장 등): 연말정산(근로소득), 직장 건강보험료 정산, 회사 명절 상여는 임금 근로자만의 일이라 받지 않는다.
-//   자영업자는 5월 종합소득세 신고로 정산하지만 그 분포 자료가 없어 넣지 않음(단순화). 4대 보험 몫은 임금 근로자 식 그대로(추정)
+//   자영업자는 5월 종합소득세 신고와 11월 중간예납으로 세금을 낸다(lib/self-tax.js)
 // 농림어업 직업(ko-personas '기반산업 농림어업')도 대부분 자기 농사를 짓는 비임금 근로자라 같이 본다: 2025 상반기 지역별고용조사
 //   농림어업 취업자 약 1,420천 명 중 임금근로자 90천 명(6 %). 6 % 임금 근로자는 넣지 않음(단순화)
 export const FARM = /농림어업|재배원|사육자/;
@@ -304,6 +305,13 @@ export function dailyHousing(n, won, now = Date.now()) {
   return Math.min(Math.round(mo.C * mo.housingShare / 30 / 100) * 100, won);
 }
 
+/** 자영업자의 종합소득세(lib/self-tax.js). 직장인은 월급에서 이미 떼었으므로 0. self: 'shop' | 'farm' | '' */
+function incomeTaxOf(n, fam, sp, gross, pc, month) {
+  const o = n.occupation || '';
+  if (!pc || !SELF.test(o)) return { set: 0, pay: 0, self: '' };
+  const farm = FARM.test(o), people = 1 + (sp && !sp.net ? 1 : 0) + (childAgeOf(n, fam) >= 0 ? 1 : 0);
+  return { ...selfTax({ gross, pension: pc.np, health: pc.ins - pc.np, people, exempt: farm, month }), self: farm ? 'farm' : 'shop' };
+}
 /** 한 달 돈의 흐름(원, 모형 추정): 실수령, 이 몸이 쓰는 생활비(지역 물가, 계절 광열비 반영), 저축. 배우자 벌이(sp)도 함께 */
 // 생활비는 소득을 따라가지만 덜 가파르고(소득 1% 에 0.6%), 달마다 다르다. 그래서 버는 돈보다 많이 쓰는 달이 있다. 152회차.
 //   2026년 3분기 가계동향조사(국가데이터처): 소비지출 / 처분가능소득 70.4%, 적자 가구 24.0%(소득 하위 20% 는 56.6%). 하위 20% 의 소비성향 132%, 상위 20% 59%.
@@ -333,17 +341,17 @@ export function stockOf(n, income) {
 export function monthOf(n, now = null) {
   const t = now ?? Date.now();
   const job = payroll(n), gross = payOf(n, t) * 1e4, pc = job ? takeHome(gross, t, n.age, SELF.test(n.occupation || '')) : null /* 자영업자는 지역가입자 보험료 */, net = pc ? pc.net : gross;
-  const fam = familyOf(n), sp = spouseOf(n, fam, t);
+  const fam = familyOf(n), sp = spouseOf(n, fam, t), it = incomeTaxOf(n, fam, sp, gross, pc, now != null ? kd(now).m + 1 : 0); /* it.set: 자영업자가 5월과 11월에 낼 소득세로 떼어 두는 몫. 쓸 수 있는 돈으로 치지 않는다 */
   const reg = detectRegion(placeOf(n));
   const month = now != null ? kd(now).m + 1 : 0;
   const util = month ? seasonalUtility(month, reg.id, fam.length + 1) : { extraWon: 0, season: 'mild', label: '' };
   const pen = job ? workPension(n.age, unit('wpen' + (n.uuid || n.name || ''))) : 0; /* 일하는 60세 이상의 연금: 월급이 아니라 따로 들어오고 보험료, 세금, 장려금 계산에 넣지 않음 (단순화) */
-  const share = shareOf(n, fam, net + pen, t, sp);
+  const share = shareOf(n, fam, net - it.set + pen, t, sp);
   const rawC = (hhSpend(fam.length + 1) * reg.costIdx + util.extraWon) * share;
   const tn = tenureOf(n, reg.id); /* 자가, 전세, 월세, 무상 (시도와 거처 종류로 고정, 추정) */
   const hs = !job && ((+n.age || 35) < 19 || ((+n.age || 35) < 25 && withParents(n))) ? 0 : housingShareOf(reg, tn, publicRent(n, reg.id, tn)); /* 공공임대는 시세보다 싸게(lib/tenure.js PUBLIC_SIDO) */ /* 용돈 받는 아이, 부모와 사는 학생은 주거비를 내지 않음 */
   // 부모와 살거나 용돈, 생계급여로 지내는 몸은 받은 돈 안에서 쓴다. 그 밖은 가구 소득을 따라 쓰고, 모자라는 달은 모아 둔 돈(stockOf)에서. 다달이 줄고 느는 것은 세지 않는 단순화
-  const kept = (+n.age || 35) < 25 && !job || (+n.age || 35) < 40 && withParents(n) || onLivelihood(n, t), inc = net + pen;
+  const kept = (+n.age || 35) < 25 && !job || (+n.age || 35) < 40 && withParents(n) || onLivelihood(n, t), inc = net - it.set + pen;
   const usual = kept ? Math.min(inc * (job ? APC : 0.95), rawC) : (rawC - util.extraWon * share) * spendRate(inc + (sp?.net || 0), fam.length + 1), rent = Math.min(usual * hs, inc);
   // 자녀의 사교육비(lib/tutoring.js): 평균 가구의 소비지출에 이미 든 몫을 자녀가 있는 집에서 덜고, 학원에 다니는 아이가 있는 집에 그 집의 값을 더한다. 자녀가 있는 집 전체의 평균은 그대로다
   const kids = !kept && fam.some(f => f.k === 'ch'), homeGross = gross + pen + (sp ? sp.net / (sp.work ? .9 : 1) : 0); /* 배우자 세전은 실수령 / 0.9 어림 */
@@ -369,7 +377,7 @@ export function monthOf(n, now = null) {
   const car = month && share >= .5 && !kept && !owns ? renewIn(reg.id, +n.age || 35, n.uuid || n.name || '', kd(now).y, month) : null;
   // 모아 둔 돈의 이자(lib/savings-interest.js)도 같은 사람의 저축에 쌓인다
   const stock = kept ? 0 : stockOf(n, home);
-  return { net, pen, C, tu, save: net + pen - C, debt, li: -monthInterest(debt, home) || 0, si: share >= .5 ? savingsInterest(stock) : 0, stock, sp, region: reg.label, costIdx: reg.costIdx, housingShare, util, gross: pc ? gross : 0, ins: pc?.ins || 0, tax: pc?.tax || 0, ye, hi, hb: hb.won, hbKind: hb.kind, ei, cc, np: !job && npOn(n.age, t), pt: month && share >= .5 ? propTax(tn, reg.rentIdx, n.uuid || n.name || '', month) : 0, rt: month ? resTax(reg.id, month, share >= .5) : 0, ct: month && share >= .5 && !kept && !owns ? carTax(reg.id, n.uuid || n.name || '', kd(now).y, month) : 0 /* 자동차세: 부모와 살거나 용돈, 생계급여로 지내는 몸은 차가 없다고 봄 */, jt: month && share >= .5 && !kept ? holdTax(tn, reg.id, n.uuid || n.name || '', month) : 0 /* 종합부동산세: 생활비가 아니라 저축에서 */, tf: -(col?.pay ?? 0) || 0, tfAid: col?.aid ?? 0, ic: -(car?.pay ?? 0) || 0, icFee: car?.fee ?? 0, icBack: car?.back ?? 0, rentIdx: reg.rentIdx, regId: reg.id, head: share >= .5, ca: now != null ? caOf(n, fam, reg.id, now) : 0, tenure: tn, pub: publicRent(n, reg.id, tn) }; /* 재산세는 가구 살림을 맡은 사람(head)만 */
+  return { net, pen, C, tu, save: net + pen - C, debt, li: -monthInterest(debt, home) || 0, si: share >= .5 ? savingsInterest(stock) : 0, stock, sp, region: reg.label, costIdx: reg.costIdx, housingShare, util, gross: pc ? gross : 0, ins: pc?.ins || 0, tax: pc?.tax || 0, ye, hi, hb: hb.won, hbKind: hb.kind, ei, cc, np: !job && npOn(n.age, t), pt: month && share >= .5 ? propTax(tn, reg.rentIdx, n.uuid || n.name || '', month) : 0, rt: month ? resTax(reg.id, month, share >= .5) : 0, ct: month && share >= .5 && !kept && !owns ? carTax(reg.id, n.uuid || n.name || '', kd(now).y, month) : 0 /* 자동차세: 부모와 살거나 용돈, 생계급여로 지내는 몸은 차가 없다고 봄 */, jt: month && share >= .5 && !kept ? holdTax(tn, reg.id, n.uuid || n.name || '', month) : 0 /* 종합부동산세: 생활비가 아니라 저축에서 */, tf: -(col?.pay ?? 0) || 0, tfAid: col?.aid ?? 0, ic: -(car?.pay ?? 0) || 0, it: -it.pay || 0, itPre: month === TAX_MONTHS.prepay, self: it.self, icFee: car?.fee ?? 0, icBack: car?.back ?? 0, rentIdx: reg.rentIdx, regId: reg.id, head: share >= .5, ca: now != null ? caOf(n, fam, reg.id, now) : 0, tenure: tn, pub: publicRent(n, reg.id, tn) }; /* 재산세는 가구 살림을 맡은 사람(head)만 */
 }
 /** 가구의 한 달 소득(만원, 세전 어림): 마음 모형(npc/psyche.js)이 지갑과 같은 소득을 보게 한다. 부모와 살거나 용돈으로 지내면 부모 소득을 모르므로 0.
  *  마음의 바탕값은 날마다 바뀌지 않고 시작 화면 카드(public/who)에도 구워 두므로, 요율은 정해 둔 날(MIND_T)의 것을 쓴다. 161회차 */
@@ -436,7 +444,7 @@ export function settleWallet(n, won, h, now = Date.now(), adv = 0) {
       adv -= advance;
       w += net - save + extra - advance;
       inc += net + extra - advance;
-      sav += save + mo.jt + mo.tf + mo.ic + mo.li + mo.si; // 종합부동산세, 대학 등록금, 자동차보험, 대출 이자는 모아 둔 돈에서 내고, 예금 이자는 거기에 쌓인다
+      sav += save + mo.jt + mo.tf + mo.ic + mo.it + mo.li + mo.si; // 종합부동산세, 대학 등록금, 자동차보험, 자영업자의 종합소득세, 대출 이자는 모아 둔 돈에서 내고, 예금 이자는 거기에 쌓인다
       if (w < 0) { sav += w; w = 0; } // 추가 납부가 잔액보다 크면 저축에서
       pay++;
       ye += extra;

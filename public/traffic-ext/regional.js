@@ -17,14 +17,40 @@ const { abs: Mabs, floor: Mfloor, round: Mround, min: Mmin, max: Mmax, hypot: Mh
 const cellKey = (i, j) => i * 100003 + j;
 const eachNear = (m, gx, gz, fn, r = 1) => { for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) { const a = m.get(cellKey(gx + dx, gz + dz)); if (a) for (const v of a) fn(v); } };
 // [t, x, z, d2, L2] of (x, z) projected on segment a-b
-const segProj = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz, t = L ? Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0, px = ax + dx * t, pz = az + dz * t; return [t, px, pz, (x - px) ** 2 + (z - pz) ** 2, L]; };
+function segProj(x, z, ax, az, bx, bz, out = []) {
+  const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+  const t = L ? Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0;
+  const px = ax + dx * t, pz = az + dz * t;
+  out[0] = t; out[1] = px; out[2] = pz;
+  out[3] = (x - px) ** 2 + (z - pz) ** 2;
+  out[4] = L;
+  return out;
+}
+
+// A two-way side street must point at a vertex within 2 m. The target
+// must continue across the gap, nearly perpendicular to the approaching car.
+function bendTarget(q, j, x, z, ux, uz, ul, locked) {
+  const dx = q[j] - x, dz = q[j + 1] - z, d2 = dx * dx + dz * dz;
+  if (d2 > 4 || dx * ux + dz * uz < .8 * ul * Msqrt(d2)) return false;
+  // The driving graph already splits when both vertices share its 4 m cell.
+  if (Mround(x / 4) === Mround(q[j] / 4) && Mround(z / 4) === Mround(q[j + 1] / 4)) return false;
+  const ax = q[j] - q[j - 2], az = q[j + 1] - q[j - 1];
+  const bx = q[j + 2] - q[j], bz = q[j + 3] - q[j + 1];
+  const al = Mhypot(ax, az), bl = Mhypot(bx, bz);
+  return al >= 4 && bl >= 4 && ax * bx + az * bz >= .9 * al * bl &&
+    Mabs(ax * ux + az * uz) <= .65 * al * ul && Mabs(bx * ux + bz * uz) <= .65 * bl * ul &&
+    !locked?.(q[j], q[j + 1]);
+}
 
 // [BLDG-B] Regional near-chunk ways ([c, w, x0, z0, x1, z1, ...] + OSM one-way flag) arrive once per chunk they touch, and Juso/OSM lines
 // cross without a shared vertex, while buildRoadGraph joins roads only at shared vertices: the Seomyeon graph fell into 785 strongly
 // connected pieces (largest 63 nodes), so cars and buses circled tiny pockets. Drop duplicate ways, put a shared vertex where two ways cross
 // at grade (not with class 0 expressways), and snap a way end that stops within 4 m of another way onto it (T junction).
-export function noderizeWays(R, OW, locked) {
-  const seen = new Map(), A = [], O = [], rings = [];
+export function noderizeWays(R, OW, locked, owned = false) {
+  // Only scalar coordinates escape each segment test. Keep the scratch
+  // local so a ramp lock callback can safely build another street graph.
+  const projection = [0, 0, 0, 0, 0];
+  const seen = new Map(), siblings = new Map(), A = [], O = [], rings = [];
   // Two arms around a block can share both endpoints and the vertex count.
   // Compare the interiors only on key collisions, before any T snaps. A shift
   // along the same polyline is still a duplicate, not a new carriageway.
@@ -33,21 +59,33 @@ export function noderizeWays(R, OW, locked) {
       const x=p[i], z=p[i+1];
       if ((x-q[i])**2+(z-q[i+1])**2<=16) continue;
       let j=2;
-      for (;j<q.length-2;j+=2) if (segProj(x,z,q[j],q[j+1],q[j+2],q[j+3])[3]<=16) break;
+      for (;j<q.length-2;j+=2) if (segProj(x,z,q[j],q[j+1],q[j+2],q[j+3], projection)[3]<=16) break;
       if (j===q.length-2) return true;
     }
     return false;
   }
   R.forEach((r, i) => {
     const n=r.length;
-    let k=Mround(r[2])+','+Mround(r[3])+','+Mround(r[n-2])+','+Mround(r[n-1])+','+n;
-    while (seen.has(k)) {
-      const other=seen.get(k);
-      if (!diverges(r,other) && !diverges(other,r)) return;
-      k+='+';
+    // Most starting metres are unique. Allocate a collision chain only
+    // when multiple roads leave the same point. Check both rounded ends
+    // before comparing geometry, including any packed-key collisions.
+    const x = Mround(r[2]), z = Mround(r[3]), k = x * 16777216 + z;
+    const first = seen.get(k);
+    if (!first) seen.set(k, r);
+    else {
+      const ex = Mround(r[n-2]), ez = Mround(r[n-1]);
+      let other = first;
+      for (;;) {
+        if (other.length === n && Mround(other[2]) === x && Mround(other[3]) === z &&
+            Mround(other[n-2]) === ex && Mround(other[n-1]) === ez &&
+            !diverges(r,other) && !diverges(other,r)) return;
+        if (!siblings.has(other)) break;
+        other = siblings.get(other);
+      }
+      siblings.set(other, r);
     }
-    seen.set(k,r);
-    const line = r.slice();
+    // regionalWays already made private copies of the streamed polylines.
+    const line = owned ? r : r.slice();
     if (line[0] && OW[i] === '1') {
       const radius = ringRadius(line, 2);
       if (radius) {
@@ -66,7 +104,8 @@ export function noderizeWays(R, OW, locked) {
   A.forEach((r, a) => { for (let j = 2; j + 3 < r.length; j += 2) for (let gx = Mfloor(Mmin(r[j], r[j + 2]) / 50); gx <= Mfloor(Mmax(r[j], r[j + 2]) / 50); gx++) for (let gz = Mfloor(Mmin(r[j + 1], r[j + 3]) / 50); gz <= Mfloor(Mmax(r[j + 1], r[j + 3]) / 50); gz++) { const k = cellKey(gx, gz); (G.get(k) || G.set(k, []).get(k)).push(a, j); } });
   // T junctions first (moves an end), then crossings
   // The start of a roundabout is no loose end.
-  A.forEach((r, a) => { if (!ringRadius(r, 2)) for (const e of [2, r.length - 2]) {
+  A.forEach((r, a) => { if (!ringRadius(r, 2)) for (let end = 0; end < 2; end++) {
+    const e = end ? r.length - 2 : 2;
     const x = r[e], z = r[e + 1]; let best = null, bd = 16;
     if(locked?.(x,z))continue;
     // The 3 m margins for a normal T do not fit on short ring chords. Project
@@ -77,7 +116,7 @@ export function noderizeWays(R, OW, locked) {
         const q = A[b];
         if (Mhypot(x - q[2], z - q[3]) > 2 * q.ring + 1.8) continue;
         for (let j = 2; j + 3 < q.length; j += 2) {
-          const p = segProj(x, z, q[j], q[j + 1], q[j + 2], q[j + 3]);
+          const p = segProj(x, z, q[j], q[j + 1], q[j + 2], q[j + 3], projection);
           if (p[3] < near) { near = p[3]; best = [b, j, p[0], p[1], p[2]]; }
         }
       }
@@ -93,18 +132,23 @@ export function noderizeWays(R, OW, locked) {
     const edge = r[0] > 0 && x % 500 !== 0 && z % 500 !== 0 &&
       (Mabs(x - cx * 50 - 25) > 21 || Mabs(z - cz * 50 - 25) > 21);
     const o = e === 2 ? 4 : r.length - 4, ux = x - r[o], uz = z - r[o+1], ul = Mhypot(ux, uz);
-    let joined = false;
+    let joined = false, bend = -1;
     // Each 50 m bucket already stores consecutive road and vertex indices.
     // Keep insertion order for ties without constructing a pair for every test.
     const own = G.get(cellKey(cx, cz));
     for (let k = 0; own && k < own.length; k += 2) {
       const b = own[k], j = own[k + 1];
       if (b === a) continue;
-      const q = A[b], p = segProj(x, z, q[j], q[j + 1], q[j + 2], q[j + 3]), L = Msqrt(p[4]);
+      const q = A[b], p = segProj(x, z, q[j], q[j + 1], q[j + 2], q[j + 3], projection), L = Msqrt(p[4]);
       // 고속도로(c 0)는 평면 교차가 없다: 그 중앙선 위에서 비스듬히 끊긴 시내 길(고가, 지하 통로가 그 자리에서 나뉜 것)은 고속도로에 잇지 않는다.
       // 진출입로처럼 45도 안으로 나란히 닿는 끝만 잇는다 (아래 ramp joins과 같은 기준)
       if (!q[0] && r[0] > 0 && Mabs(ux * (q[j + 2] - q[j]) + uz * (q[j + 3] - q[j + 1])) / (ul || 1) / (L || 1) <= 0.7) { xr++; continue; }
       if (p[3] < .01) joined = true;
+      else if (p[3] <= 4 && j > 2 && !joined && !best && bend !== -2 && ul > 4 &&
+          r[0] >= 3 && r[0] <= 4 && q[0] >= 3 && q[0] <= 4 && !O[a] && !O[b] && !q.ring &&
+          bendTarget(q, j, x, z, ux, uz, ul, locked)) {
+        bend = bend < 0 ? k : -2; // two plausible target roads: leave the original tip alone
+      }
       if ((!r[0] || !q[0]) && p[3]>=.01) continue;
       if (p[3] < bd && p[0] * L > 3 && (1 - p[0]) * L > 3) {
         // The centre of a divided road and the two carriageways can all be
@@ -123,7 +167,7 @@ export function noderizeWays(R, OW, locked) {
           const b = near[k], j = near[k + 1];
           const q = A[b];
           if (b === a || !q[0]) continue;
-          const p = segProj(x, z, q[j], q[j+1], q[j+2], q[j+3]), L = Msqrt(p[4]);
+          const p = segProj(x, z, q[j], q[j+1], q[j+2], q[j+3], projection), L = Msqrt(p[4]);
           // Only extend a road aimed at the target. Parallel roads and a
           // segment that already crosses the target do not gain a shortcut.
           if (p[3] < bd && p[0]*L > 3 && (1-p[0])*L > 3 &&
@@ -132,6 +176,12 @@ export function noderizeWays(R, OW, locked) {
           }
         }
       }
+    }
+    // The ordinary 3 m end margins exclude bends, including existing
+    // vertices in the middle of a road. Only repair a unique missing T.
+    if (!best && !joined && bend >= 0 && x % 500 && z % 500) {
+      const q = A[own[bend]], j = own[bend + 1];
+      r[e] = q[j]; r[e + 1] = q[j + 1];
     }
     if (best) { r[e] = best[3]; r[e + 1] = best[4]; (ins[best[0]] ||= []).push([best[1], best[2], best[3], best[4]]); }
     // Older centreline data can still stop at a motorway shoulder.
@@ -143,7 +193,7 @@ export function noderizeWays(R, OW, locked) {
         for (let k = 0; near && k < near.length; k += 2) {
           const b = near[k], j = near[k + 1];
           const q = A[b]; if (q[0] !== 0 || b === a) continue;
-          const p = segProj(x, z, q[j], q[j + 1], q[j + 2], q[j + 3]), L = Msqrt(p[4]), dx = q[j + 2] - q[j], dz = q[j + 3] - q[j + 1];
+          const p = segProj(x, z, q[j], q[j + 1], q[j + 2], q[j + 3], projection), L = Msqrt(p[4]), dx = q[j + 2] - q[j], dz = q[j + 3] - q[j + 1];
           if (p[3] < Mmin(bd2 ?? 1e9, (q[1] / 2 + 14) ** 2) && p[0] * L > 3 && (1 - p[0]) * L > 3 && Mabs(ux * dx + uz * dz) > 0.7*ul*L) { bd2 = p[3]; best = [b, j, p[0], p[1], p[2]]; }
         }
       }
@@ -301,14 +351,19 @@ export function snapStop(st, edges, edgeBuckets, e0, e1 = Infinity, extra = null
       const radius = wide>20 ? wide : Mmin(20,e.w*.5+9);
       const P = e.pts;
       for (let j=0; j+3<P.length; j+=2) {
-        const dx = P[j+2]-P[j], dz = P[j+3]-P[j+1];
+        const ax = P[j], az = P[j+1], dx = P[j+2]-ax, dz = P[j+3]-az;
         if (e1 < Infinity && dx*st.tx + dz*st.tz < 0) continue;
-        if (st.free ? !st.any && dx*st.tx + dz*st.tz < .5*Mhypot(dx,dz) : (z-P[j+1])*dx <= (x-P[j])*dz) continue;
-        const p = segProj(x,z,P[j],P[j+1],P[j+2],P[j+3]);
-        if (!(p[3]<radius*radius)) continue;
-        const far = extra ? (Msqrt(p[3]) + extra(e))**2 : p[3];
-        if (far<bd) {
-          bd = far; be = e; bs = e.cumLen[j>>1]+p[0]*Msqrt(p[4]);
+        const sx = x-ax, sz = z-az;
+        if (st.free ? !st.any && dx*st.tx + dz*st.tz < .5*Mhypot(dx,dz) : sz*dx <= sx*dz) continue;
+        // Only the winning segment needs a distance along the road. Avoid
+        // a five-element projection result for every candidate segment.
+        const length2 = dx*dx + dz*dz;
+        const t = length2 ? Mmax(0, Mmin(1, (sx*dx + sz*dz) / length2)) : 0;
+        const d2 = (x - (ax + dx*t)) ** 2 + (z - (az + dz*t)) ** 2;
+        if (!(d2 < radius*radius)) continue;
+        const far = extra ? (Msqrt(d2) + extra(e))**2 : d2;
+        if (far < bd) {
+          bd = far; be = e; bs = e.cumLen[j>>1] + t*Msqrt(length2);
         }
       }
     }
@@ -316,15 +371,21 @@ export function snapStop(st, edges, edgeBuckets, e0, e1 = Infinity, extra = null
   return be && [be,bs];
 }
 
-// Directed Dijkstra, capped at 4 km. Share the search code across streamed
-// graph rebuilds, but keep distances and visit stamps local to each plan.
+// A consistent lower bound preserves directed shortest paths. Scheduled
+// routes and all-destination searches use plain Dijkstra (scale zero).
+function remaining(nodes, id, goal, scale, euclidean) {
+  const p = nodes[id], dx = p[0]-goal[0], dz = p[1]-goal[1];
+  return (euclidean ? Msqrt(dx*dx + dz*dz) : Mmax(Mabs(dx), Mabs(dz))) * scale;
+}
+
 export function busPath(a, b, heap, rejoin = false) {
   const cap = heap.cap || 4000, { seen, dist, prev, costs, ids, base, edges, nodes, e0 } = heap;
   if (a === b) return [];
   const stamp = ++heap.stamp;
-  // A zero scale keeps Dijkstra for callers without surveyed node positions.
-  const scale = heap.distanceScale || 0, end = nodes[b.u];
-  const remaining = id => scale ? scale * Mmax(Mabs(nodes[id][0] - end[0]), Mabs(nodes[id][1] - end[1])) : 0;
+  // Older callers supply a bound for the maximum coordinate difference,
+  // which may not be safe for the longer Euclidean distance.
+  const goal = nodes[b.u], euclidean = !!heap.estimate;
+  const scale = goal && (euclidean ? heap.estimate : heap.distanceScale);
   seen[a.v - base] = stamp; dist[a.v - base] = 0;
   let count = 1;
   costs[0] = 0; ids[0] = a.v;
@@ -344,7 +405,7 @@ export function busPath(a, b, heap, rejoin = false) {
       costs[i] = costs[child]; ids[i] = ids[child]; i = child;
     }
     costs[i] = last; ids[i] = idLast;
-    if (priority > d + remaining(u)) continue;
+    if (priority > d + (scale ? remaining(nodes, u, goal, scale, euclidean) : 0)) continue;
     const next = nodes[u]?.[3];
     if (!next) continue;
     for (let k = 0; k < next.length; k++) {
@@ -353,16 +414,16 @@ export function busPath(a, b, heap, rejoin = false) {
       if (rejoin && (e.cf || u === a.v && e.v === a.u)) continue;
       const nd = d + e.L * (e.c >= 4 ? 1.6 : 1), v = e.v - base;
       if (nd > cap || seen[v] === stamp && nd >= dist[v]) continue;
-      const rank = nd + remaining(e.v);
-      if (rank > cap) continue;
+      const score = scale ? nd + remaining(nodes, e.v, goal, scale, euclidean) : nd;
+      if (score > cap) continue;
       seen[v] = stamp; dist[v] = nd; prev[v] = id;
       let j = count++;
       while (j) {
         const parent = (j - 1) >> 1;
-        if (costs[parent] <= rank) break;
+        if (costs[parent] <= score) break;
         costs[j] = costs[parent]; ids[j] = ids[parent]; j = parent;
       }
-      costs[j] = rank; ids[j] = e.v;
+      costs[j] = score; ids[j] = e.v;
     }
   }
   return null;
@@ -472,17 +533,17 @@ const splitStop = (18 - 7) / 2 + doorLead;
 
 export function planRegionalBuses(graph, e0, xs, ride) {
   const { edges, nodes, edgeBuckets } = graph, routes = [], snap = new Map(), out = { routes, stops: 0, edges: 0 };
-  let base = nodes.length, distanceScale = 1;
+  let base = nodes.length, estimate = 1;
   for (let i = e0; i < edges.length; i++) {
-    const e = edges[i];
-    base = Mmin(base, e.u, e.v);
-    // Bound A* by the shortest cost per coordinate metre in this graph.
-    // Snapped intersections can be farther apart than the stored length.
-    if (!e.dead && xs?.length && distanceScale) {
-      const a = nodes[e.u], b = nodes[e.v];
-      const span = Mmax(Mabs(a[0] - b[0]), Mabs(a[1] - b[1]));
-      if (!Number.isFinite(span)) distanceScale = 0;
-      else if (span * distanceScale > e.L) distanceScale = e.L / span;
+    const e = edges[i], to = e.v;
+    base = Mmin(base, e.u, to);
+    // Even without a split stop, bound the distance on the initial pass.
+    // A moved junction may make a segment shorter than its endpoint span.
+    if (!e.dead && xs?.length && estimate) {
+      const u = nodes[e.u], v = nodes[to];
+      const dx = u[0]-v[0], dz = u[1]-v[1], d2 = dx*dx + dz*dz;
+      if (!Number.isFinite(d2)) estimate = 0;
+      else if (d2 > 0) estimate = Mmin(estimate, e.L*e.L/d2);
     }
     // Only routed edges need next-stop tables. Avoid extending the other
     // thousands of street objects on every near-chunk graph rebuild.
@@ -490,30 +551,34 @@ export function planRegionalBuses(graph, e0, xs, ride) {
     if (e.stopS !== -1) { e.stopS = -1; e.sn = ''; }
   }
   if (!xs?.length) return out;
-  const S = [];
-  // Lazy adjacency for one graph rebuild. A split road used to scan all
-  // regional edges once per shelter. Index only live incoming edges.
-  let first, next;
-  function predecessor(edge) {
-    if (!first) {
-      first = new Int32Array(nodes.length - base);
-      next = new Int32Array(edges.length - e0);
+  const size = nodes.length - base, dist = new Float64Array(size), prev = new Int32Array(size);
+  const seen = new Uint32Array(size), costs = new Float64Array(edges.length-e0+1), ids = new Int32Array(costs.length);
+  // Before routing, reuse the empty predecessor and heap buffers for
+  // incoming roads. Index the regional slice at most once, only if a
+  // platform lies near a segment start. Later searches read only entries
+  // written under their own visit stamp or within the current heap size.
+  let indexed = false;
+  function approach(edge) {
+    if (!indexed) {
       for (let i = e0; i < edges.length; i++) {
-        const e = edges[i];
-        if (e.dead) continue;
-        next[i - e0] = first[e.v - base];
-        first[e.v - base] = i - e0 + 1;
+        const q = edges[i];
+        if (q.dead) continue;
+        const slot = q.v - base, link = i - e0 + 1;
+        ids[link] = prev[slot];
+        prev[slot] = link;
       }
+      indexed = true;
     }
-    let prior;
-    for (let j = first[edge.u - base]; j; j = next[j - 1]) {
-      const e = edges[e0 + j - 1];
-      if (e.u === edge.v) continue;
-      if (prior) return;
-      prior = e;
+    let only = null;
+    for (let link = prev[edge.u - base]; link; link = ids[link]) {
+      const q = edges[e0 + link - 1];
+      if (q.u === edge.v) continue;
+      if (only) return null;
+      only = q;
     }
-    return prior;
+    return only;
   }
+  const S = [];
   for (const st of xs) {
     const match = snapStop(st, edges, edgeBuckets, e0);
     if (!match || snap.has(match[0].id)) continue;
@@ -522,7 +587,7 @@ export function planRegionalBuses(graph, e0, xs, ride) {
     // moving back would put the door over 19 m short of the shelter.
     if (bs < splitStop) {
       const out = nodes[be.u]?.[3] || [];
-      const p = predecessor(be);
+      const p = approach(be);
       if (p && p.L >= 25 && !snap.has(p.id) && out.every(id => id === be.id || edges[id].v === p.u) && p.dx1*be.dx0 + p.dz1*be.dz0 > .9) { bs = p.L; be = p; }
     }
     snap.set(be.id, 1);
@@ -540,12 +605,10 @@ export function planRegionalBuses(graph, e0, xs, ride) {
     for (const st of S) { const d = (st.x - L[0].x) ** 2 + (st.z - L[0].z) ** 2; if (st.pn && st.pn !== not && d < bd) { bd = d; b = st.pn; } }
     return b || (not === '시내' ? '도심' : '시내');
   };
-  // shortest directed path a.v -> b.u (binary heap Dijkstra, capped at 4 km: at 2 km Seomyeon left 8 central arterial stops off every route)
+  // Shortest directed path a.v -> b.u (binary heap, capped at 4 km: at 2 km Seomyeon left 8 central arterial stops off every route)
   // Reuse the regional slice across legs. Stamps avoid clearing maps per search, and the
   // heap stores numbers in parallel so relaxing a road does not allocate a pair.
-  const size = nodes.length - base, dist = new Float64Array(size), prev = new Int32Array(size);
-  const seen = new Uint32Array(size), costs = new Float64Array(edges.length-e0+1), ids = new Int32Array(costs.length);
-  const heap = { seen, dist, prev, costs, ids, base, edges, nodes, e0, stamp: 0, distanceScale: distanceScale * .999999 };
+  const heap = { seen, dist, prev, costs, ids, base, edges, nodes, e0, stamp: 0, estimate: Msqrt(estimate) * .999999 };
   const path = (a,b) => busPath(a,b,heap);
   // a stop with no directed path from the previous kept stop (one-way pairs, a stop on a dead-end spur, the path cap) is skipped
   // instead of dropping the whole route
@@ -1450,7 +1513,7 @@ export function regionalWays(ways) {
       }
     }
   }
-  const [roads,ow]=noderizeWays(ground,direction,locked);
+  const [roads,ow]=noderizeWays(ground,direction,locked,true);
   if(locked)roads.ports={locked,connectRamps};
   const used=new Set();
   for(const p of separate) {

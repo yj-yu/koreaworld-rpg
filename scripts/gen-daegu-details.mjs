@@ -17,6 +17,7 @@
 // Suseong Lake: music fountain 90 x 12 m (https://www.telltrip.com/domestic-travel/daegu-suseongmot-lake-park-night-fountain-show/).
 //   Shore line from ESA WorldCover (40 m cells). Deck, stage, pier, boats, islet and all places in the lake estimated.
 // Usage: node scripts/gen-daegu-details.mjs [id ...]
+import { registerFiles } from './watermark-assets.mjs';
 import { exportLeveled } from './lib/leveled-kit.mjs';
 
 const MODELS = {
@@ -40,5 +41,9 @@ for (const [id, [file, fn]] of Object.entries(MODELS)) {
   const L = m[fn]();
   // The old town centre holds many models in one view: glass goes into the wall call.
   if (id === 'daegu-gyesan-cathedral') L.b.flat = true;
-  console.log(JSON.stringify(await exportLeveled(L, id)));
+  const report = await exportLeveled(L, id, id === 'airport-daegu-terminal' ? { finish: L.finish } : {});
+  if (id === 'airport-daegu-terminal') {
+    registerFiles(['public/models/heroes/' + id + '.glb']);
+  }
+  console.log(JSON.stringify(report));
 }

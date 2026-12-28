@@ -1,6 +1,6 @@
 // Public service points outside Seoul (public/data/civic-kr, scripts/bake-civic-kr.mjs): pure helpers, no DOM, no three.
-// Source: Overture Maps places, kinds decided from the Korean name ending at fetch time (scripts/fetch-overture-korea-services.py).
-// The source keeps neither the name nor the school level, so nothing here tells an elementary school from a high school.
+// Overture places, supplemented by KOIES schools outside existing school clusters.
+// Only the service kind and metre coordinates are kept. No school level is inferred.
 export const TILE = 16000;
 export const KINDS = ['school', 'hospital', 'dong_office', 'library', 'health_center', 'police', 'fire', 'police_hq', 'gu_office'];
 
@@ -27,13 +27,22 @@ export function decodeTile(key, json) {
 
 // nearest point of one kind within max metres over decoded tiles: { x, z, d } or null
 export function nearest(decoded, kind, x, z, max = Infinity) {
-  let best = null, bd = max;
+  let hit, at, bd = max;
   for (const t of decoded) {
     const a = t?.[kind];
     if (!a) continue;
-    for (let i = 0; i < a.length; i += 2) { const d = Math.hypot(a[i] - x, a[i + 1] - z); if (d <= bd) { bd = d; best = { x: a[i], z: a[i + 1], d }; } }
+    for (let i = 0; i < a.length; i += 2) {
+      // Reject distant rows cheaply. Preserve inclusive boundaries, the
+      // original hypot distance and the last point on a same-kind tie.
+      const dx = a[i] - x;
+      if (Math.abs(dx) > bd) continue;
+      const dz = a[i + 1] - z;
+      if (Math.abs(dz) > bd) continue;
+      const d = Math.hypot(dx, dz);
+      if (d <= bd) { bd = d; hit = a; at = i; }
+    }
   }
-  return best;
+  return hit ? { x: hit[at], z: hit[at + 1], d: bd } : null;
 }
 
 // nearest point of any of several kinds: { x, z, d, kind } or null (at the same distance the kind named first wins)

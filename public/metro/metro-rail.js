@@ -289,6 +289,10 @@ export function createRailway(stations,services,ground,survey=alignment) {
       }
       // The one-way loop forks beyond Eungam, not across its platforms.
       if(line==='6' && s.id==='ov-089') yaw=prev?.id==='ov-085'?tangent(prev,s):tangent(s,next);
+      // The same surveyed track serves both directions. Keep the direction
+      // of travel given by the neighbouring stops, even across the angle wrap.
+      const bearing=s.hub?.trackYaw;
+      if(bearing!=null) yaw=cos(bearing-yaw)<0 ? bearing+PI : bearing;
       const base=foundation(s);
       // Seongsu and Sindorim have a branch platform in addition to the
       // two ring directions. Munsan has a separate Imjingang shuttle.

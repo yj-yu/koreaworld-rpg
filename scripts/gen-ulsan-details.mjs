@@ -27,7 +27,7 @@ import { createLeveled, exportLeveled } from './lib/leveled-kit.mjs';
 import { observatory } from './lib/ulsan/observatory.mjs';
 import { ganjeolgot, ulgi } from './lib/ulsan/lighthouses.mjs';
 import { munsu } from './lib/ulsan/munsu.mjs';
-import { cityHall } from './lib/ulsan/city-hall.mjs';
+import { cityHall, writeCityHall } from './lib/ulsan/city-hall.mjs';
 import { station } from './lib/ulsan/station.mjs';
 import { airport } from './lib/ulsan/airport.mjs';
 import { ueco } from './lib/ulsan/ueco.mjs';
@@ -45,7 +45,7 @@ const MODELS = {
   'ulsan-munsu-stadium': [munsu, { emissive: [1, .95, .82], seed: 12, flat: true, matte: { rough: .62 } }],
   'ulsan-ganjeolgot-lighthouse': [ganjeolgot, { emissive: [1, .86, .58], seed: 13 }],
   'ulsan-ulgi-lighthouse': [ulgi, { emissive: [1, .86, .58], seed: 14 }],
-  'civic-ulsan-city-hall': [cityHall, { emissive: [1, .87, .64], seed: 15, flat: true }],
+  'civic-ulsan-city-hall': [cityHall, { emissive: [1, .87, .64], seed: 15 }],
   'station-ktx-ulsan': [station, { emissive: [1, .9, .72], seed: 16, matte: { rough: .5 } }],
   'airport-ulsan-terminal': [airport, { emissive: [1, .9, .72], seed: 17, flat: true, matte: { rough: .55 } }],
   'civic-ulsan-ueco': [ueco, { emissive: [1, .9, .72], seed: 18, flat: true, matte: { rough: .5 } }],
@@ -60,6 +60,12 @@ const pick = process.argv.slice(2);
 for (const id of pick.length ? pick : Object.keys(MODELS)) {
   const [build, opts] = MODELS[id], L = createLeveled(opts);
   build(L);
+  if (id === 'civic-ulsan-city-hall') {
+    const result = await writeCityHall(L);
+    registerFiles(['public/models/heroes/'+id+'.glb']);
+    console.log(JSON.stringify(result));
+    continue;
+  }
   console.log(JSON.stringify(await exportLeveled(L, id, { finish: id === 'civic-ulsan-ueco' ? lightUeco : undefined })));
   if (id === 'civic-ulsan-ueco') {
     writeUecoWalk();

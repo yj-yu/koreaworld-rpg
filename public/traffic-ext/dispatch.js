@@ -92,14 +92,36 @@ const GO = 0, GO_LEFT = .25;        // src/traffic/signals.js SIGNAL_VEH
 
 // 작은 이진 힙: [비용, 값]
 function heap() {
-  const a = [];
+  // A road can enter the queue more than once before it is visited.
+  // Move slots, without allocating a pair per insertion or per swap.
+  const costs = [], roads = [];
   return {
-    get size() { return a.length; },
-    push(c, v) { let i = a.length; a.push([c, v]); while (i) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } },
+    get size() { return costs.length; },
+    get cost() { return costs[0]; },
+    push(c, road) {
+      let i = costs.length;
+      while (i) {
+        const p = (i - 1) >> 1;
+        if (costs[p] <= c) break;
+        costs[i] = costs[p]; roads[i] = roads[p]; i = p;
+      }
+      costs[i] = c; roads[i] = road;
+    },
     pop() {
-      const top = a[0], last = a.pop();
-      if (a.length) { a[0] = last; for (let i = 0; ;) { let k = i * 2 + 1; if (k >= a.length) break; if (k + 1 < a.length && a[k + 1][0] < a[k][0]) k++; if (a[i][0] <= a[k][0]) break; [a[k], a[i]] = [a[i], a[k]]; i = k; } }
-      return top;
+      const first = roads[0], last = roads.pop(), cost = costs.pop();
+      if (roads.length) {
+        let i = 0;
+        for (;;) {
+          let child = 2 * i + 1;
+          if (child >= costs.length) break;
+          // Keep the left child on ties to preserve equal-cost routes.
+          if (child + 1 < costs.length && costs[child + 1] < costs[child]) child++;
+          if (cost <= costs[child]) break;
+          costs[i] = costs[child]; roads[i] = roads[child]; i = child;
+        }
+        costs[i] = cost; roads[i] = last;
+      }
+      return first;
     },
   };
 }
@@ -116,7 +138,7 @@ export function* searchTo(e, s, into, banned, span = SPAN, goal = null, uturn = 
   const tree = new Map(), best = new Map(), Q = heap(); let n = 0;
   Q.push(0, e);
   while (Q.size) {
-    const [c, t] = Q.pop(), here = tree.get(t);
+    const c = Q.cost, t = Q.pop(), here = tree.get(t);
     if (here && c > best.get(t)) continue;
     if (here && goal?.(t, here.d)) return { tree, end: t };
     if (!(++n & 63)) yield;
@@ -142,7 +164,11 @@ export function stopsNear(p, edges, sample, { along = 0, min: gap = 0, reach = 9
   const out = [], at = [0, 0, 0, 0];
   for (const e of edges) {
     if (e.dead || e.cf || e.ys || e.ring || e.L < len + 8 || e.ly && (e.ly.k || e.ly.free < 2.9)) continue; // 골목(alleys.js)의 어귀 토막과 막힌 골목에는 서지 않는다
-    let bs = 0, bc = Infinity;
+    // A taxi turning onto a wide road can't reach the kerb in the first
+    // car length. Allow for the turn and a diagonal approach. Keep a short
+    // approach available if it is the only place in range or allowed by ok.
+    const approach = p.kind === 'taxi' && !p.lane && e.w >= 10 ? min(e.L * .4, 12 + e.w * .6) : 0;
+    let bs = 0, bc = Infinity, fallback = 0, alternate = Infinity;
     for (let s = len / 2 + 2; s <= e.L - len / 2 - 3; s += 2) {
       at[0] = s; sample(e, at, at);
       const off = max(0, (e.w || 6) / 2 - 1.4), x = at[0] - at[3] * off, z = at[1] + at[2] * off, dx = p.x - x, dz = p.z - z;
@@ -152,9 +178,12 @@ export function stopsNear(p, edges, sample, { along = 0, min: gap = 0, reach = 9
       // 앞뒤로 어긋난 만큼, 옆으로 떨어진 만큼(건너편 차로는 길을 건너야 하므로 더), 너무 가까우면 크게
       const c = abs(f - along) + r + (dz * at[2] - dx * at[3] < -2 ? 3 : 0) + max(0, gap - d) * 25 + (e.c === 0 && e.kr ? 60 : 0)
         + (e.ly || e.kr ? 0 : max(0, 45 - e.L) * .25 + (e.el >= 0 && e.L - s - len / 2 < (e.sr ?? 12) ? 8 : 0)); // 교차로에 낀 짧은 길과 정지선 너머에 서면 네 방향이 다 막힌다. 대원이 훨씬 멀리 걸을 만큼은 아니다
-      if (c < bc && (!ok || c < reach + 40 && ok(e, s, x, z, at[2], at[3]))) { bc = c; bs = s; }
+      if (s < approach) {
+        if (c < alternate && c < reach + 40 && (!ok || ok(e, s, x, z, at[2], at[3]))) { alternate = c; fallback = s; }
+      } else if (c < bc && (!ok || c < reach + 40 && ok(e, s, x, z, at[2], at[3]))) { bc = c; bs = s; }
     }
     if (bc < reach + 40) out.push([e, bs, bc]);
+    else if (fallback) out.push([e, fallback, alternate]);
   }
   return out.sort((a, b) => a[2] - b[2]);
 }
@@ -269,11 +298,16 @@ export function createDispatch(c) {
   }
   function plan(o, from, S = stopsFor(o)) {
     if (!S.length) return null;
-    const all = around(o.x, o.z, 6);
+    // Candidate kerbs share one synchronous road snapshot. Build the
+    // reverse index once per graph, keeping regional and Seoul roads apart.
+    // Only the winning tree survives this call, never the local index.
+    const all = around(o.x, o.z, 6), byGraph = [];
     let best = null;
     for (const [e, s, cost] of S.slice(0, 3)) {
       if (best && cost > best.cost + 25) break;
-      const tree = routesTo(e, s, all.filter(a => !!a.kr === !!e.kr), c.banned), p = { e, s, tree, cost };
+      const regional = !!e.kr;
+      const index = byGraph[+regional] ??= whole(incoming(all, a => !!a.kr === regional));
+      const tree = whole(searchTo(e, s, index, c.banned)).tree, p = { e, s, tree, cost };
       if (from) { const d = left(from, p); if (d >= 0 && (!best || cost + d * .08 < best.cost + best.d * .08)) best = { ...p, d }; continue; }
       const v = pickVehicle(o.kind, p);
       if (v && (!best || cost + v.d * .08 < best.cost + best.d * .08)) best = { ...p, ...v };
@@ -495,7 +529,7 @@ export function createDispatch(c) {
     const { x: cx, z: cz } = run.mapAt; // 지금 길을 받은 자리: 여기서 멀리 떨어진 막다른 끝만 이어지는 길로 본다
     let best = null, bestK = Infinity, n = 0; Q.push(0, from);
     while (Q.size && ++n < 6000) {
-      const [k, e] = Q.pop(); if (k > cost.get(e)) continue;
+      const k = Q.cost, e = Q.pop(); if (k > cost.get(e)) continue;
       let open = false;
       for (const f of next.get(e.v) || []) {
         const uturn = f.v === e.u; if (f === e) continue; if (!uturn) open = true;

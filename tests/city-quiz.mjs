@@ -111,8 +111,10 @@ at('강원 강릉시'); run(5600);
 box.onclick({ target: { closest: () => ({ dataset: { off: '1' } }) } });
 assert.equal(cd.quiz, null); assert.ok(JSON.parse(mem.get(STORE_KEY)).quizOff); assert.ok(toasts.at(-1).startsWith('🧠 도시 퀴즈를 껐어요'));
 at('전북 전주시'); run(5600); assert.equal(cd.quiz, null, 'off');
-const card = cd.quizCard(); assert.equal(card.title, '🧠 도시 퀴즈 (맞힘 1/2)'); assert.ok(card.desc.startsWith('꺼 둠. ') && card.btns.length === 1);
-card.btns[0][1](); assert.ok(!JSON.parse(mem.get(STORE_KEY)).quizOff); assert.equal(cd.quizCard().btns.length, 0);
+const card = cd.quizCard(); assert.equal(card.title, '🧠 도시 퀴즈 (맞힘 1/2)'); assert.ok(card.desc.startsWith('꺼 둠. ') && card.btns.length === 2);
+card.btns[0][1](); assert.ok(!JSON.parse(mem.get(STORE_KEY)).quizOff); assert.deepEqual(cd.quizCard().btns.map(([label])=>label),['우리 고장 퀴즈 연습']);
+assert.equal(card.btns[1][0],cd.quizCard().btns[0][0]);
+assert.equal(typeof card.btns[1][1],'function');
 // 마우스: 보기 누르기
 at('경남 진주시'); run(5600); const q3 = cd.quiz; box.onclick({ target: { closest: () => ({ dataset: { i: String(q3.ans) } }) } }); assert.equal(qr(), 2);
 assert.ok(readFileSync(new URL('public/quests/quests.js', root), 'utf8').includes('if (cd.quizCard) { const v = cd.quizCard(); addCard(v.got, v.title, v.desc, v.btns); }'));

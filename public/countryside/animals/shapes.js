@@ -107,7 +107,7 @@ export function graze(kind, corners) {
     const target = .03 * K.hip;
     let a = 0;
     // a dog and a cat only lower their heads
-    const most = K.wag || kind === 'cat' ? .5 : 2;
+    const most = K.bow ?? (K.wag || kind === 'cat' ? .5 : 2);
     for (const step of [.1, .01]) while (a + step <= most && lowest(a + step) > target) a += step;
     Object.assign(out, { neck: a, head: a * K.bend, mouth: lowest(a) });
   }

@@ -2,6 +2,7 @@
 // 원래 src/quests/index.js
 // Vite 번들 밖 모듈(public/phone, public/interact와 같은 방식): 처음 쓸 때 한 번 받는다. 번들 함수와 three.js는 lazy-entry가 globalThis.__koopLib로 넘겨 준다.
 import { levelOf, giftOf } from '../god/levels.js';
+import { lineIcons } from '../ui/line-icons.js';
 import { JOB, KINDS, DUTY, settle, alive, comboPct, rankInfo, rankOf, tripScale, quickTip, limitOf, longer, taxiMeter, windowMs } from './shift.js';
 const { THREE, mergeGeometries, Dist, fmt, colGeo, mkEl, ldJ, svJ, getSh } = globalThis.__koopLib;
 document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('quests.css', import.meta.url).href }));
@@ -148,6 +149,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
 
   // 일하는 동안의 한 줄: 팁이 남은 시간과 연속. 순간이동으로 가면 줄어드는 몫은 단추에 적는다
   const span = t => `<span>${t}</span>`;
+  // 단추(hActs)는 글자만 쓰고, 제목과 줄과 남은 시간의 이모지는 선 아이콘으로
+  const drawHud = () => { for (const el of [hTitle, hDist, hBody]) lineIcons(el, D); };
   const tipLeft = m => m.limit ? Mx(0, m.limit - (elap - m.t0)) : 0;
   function shiftLine() {
     const now = Date.now(), gm = giftOf('combo'), n = alive(state.shift, now, gm);
@@ -173,11 +176,12 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     const r = aft?.r, up = !side && r.up && rankInfo(r.done);
     hTitle.textContent = side ? side.title : up ? `⭐ 등급이 올랐어요: ${up.name}` : '일을 마쳤어요';
     hDist.textContent = side ? side.d || '' : `₩${r.won.toLocaleString()}`;
-    if (hActs.hidden) return;
+    if (hActs.hidden) return drawHud();
     hBody.innerHTML = side ? `<div>${escapeLabel(side.t)}</div><div class="qh-shift">${shiftLine()}</div>`
       : `<div class="qh-shift">${receipt(r)}</div><div class="qh-shift">${up ? span(`이제 보수 +${up.pay}%`) + span('더 멀고 비싼 일이 들어와요') : shiftLine()}</div>`;
     const btns = side || !aft.again ? '' : fmt(Q.actBtn, { a: 'more', l: '하나 더' }) + fmt(Q.actBtn, { a: 'close', l: '닫기' });
     if (hActM !== btns) hActs.innerHTML = hActM = btns;
+    drawHud();
   }
   const settled = (m, r, msg, modal) => { globalThis.__koopSfx?.cue?.('reward', .45); reward(r.xp, r.won); if (hActs.hidden || m.back || m.trip) onToast?.(msg); /* 펼친 칸의 영수증과 같은 말은 두 번 하지 않는다 */ actM = null; aft = { kind: m.kind, r, till: elap + 25, again: 1 }; upMark(); upHud(true); if (modal) renderModal(); };
 
@@ -189,9 +193,10 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     hudEl.style.display = 'block'; if (hudEl.dataset) hudEl.dataset.hotkey = '';
     hTitle.textContent = hActs.hidden ? m.targetName : m.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
     hDist.textContent = m.idle ? m.clock || '' : d < 1e3 ? `${d}m` : `${(d / 1e3).toFixed(1)}km`;
-    if (hActs.hidden) return;
+    if (hActs.hidden) return drawHud();
     hBody.innerHTML = (m.targetName !== m.title ? `<div>${escapeLabel(m.targetName)}</div>` : '') + (m.line ? `<div>${escapeLabel(m.line)}</div>` : '') + (m.idle ? `<div class="qh-shift">${shiftLine()}</div>` : '');
     const btns = m.acts.map(([a, l]) => fmt(Q.actBtn, { a, l })).join(''); if (hActM !== btns) hActs.innerHTML = hActM = btns;
+    drawHud();
   }
 
   function upHud(force = false) {
@@ -216,7 +221,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     if (hActs.hidden) {
       const pk0 = m.phase === QI[18], verb = m.kind === QI[14] ? (pk0 ? '픽업하기' : '배달하기') : m.kind === QI[15] ? (pk0 ? '손님 태우기' : '내려 주기') : '';
       hTitle.innerHTML = (verb ? `<span class="qh-vb">${verb}</span> ` : '') + `<span ${m.kind === QI[14] && pk0 ? 'data-ps' : 'data-pl'} data-ko>${escapeLabel(m.targetName)}</span>`;
-      return;
+      drawHud(); return;
     }
     hTitle.textContent = m.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
     const ab = (a, l) => fmt(Q.actBtn, { a, l: l.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '') }), pk = m.phase === QI[18], fa = m.fare?.toLocaleString();
@@ -230,6 +235,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     btns += ab('cancel', '취소');
     hBody.innerHTML = desc.replace(' ' + dist + ')', ')') + (KINDS.includes(m.kind) ? `<div class="qh-shift">${left ? span(left < 60 ? `⏱ ${left}초 안에 가면 팁` : `⏱ ${Mf(left / 60)}분 ${left % 60}초 안에 가면 팁`) : ''}${shiftLine()}</div>` : '') + (side ? `<div>${escapeLabel(side.t)}</div>` : '');
     if (hActM !== btns) hActs.innerHTML = hActM = btns;
+    drawHud();
     if (key !== !!hudEl.dataset?.hotkey) hudEl.dataset.hotkey = key ? 'Z' : '';
   }
 
@@ -465,14 +471,14 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     c.querySelectorAll('button').forEach((el, i) => { el.onclick = btns[i][1]; });
     // 같은 이름 단추(지도에 표시 등)가 여러 카드에 있으므로 단추마다 카드 제목을 설명으로 이어 줌
     const tb = c.querySelector?.('b'); if (tb) { tb.id = `qcard-t${++qcN}`; c.querySelectorAll('button').forEach(el => el.setAttribute?.('aria-describedby', tb.id)); }
-    return c;
+    lineIcons(c, D); return c;
   }
   function renderModal() {
     const screens = window.__game?.screens;
     screens?.header(modalEl.querySelector('.qpanel'), 2);
     const { roofs, titles, hopBest, tankN } = getRoofProgress();
     statsEl.textContent = fmt(Q.statsTpl, { lv: levelOf(state.xp), xp: state.xp.toLocaleString(), won: state.won.toLocaleString(), v: nK(state.visited), r: nK(roofs), h: hopBest > 1 ? fmt(Q.comboTpl, { h: hopBest }) : '', t: tankN ? fmt(Q.tankTpl, { t: tankN }) : '', p: nK(state.photos), pn: photos.length, g: nK(state.gates) });
-    const cs = window.__game?.cities?.summary(); cityStat.textContent = cs?.cities ? `🧭 도착 도장 ${cs.cities}/${cs.total}, 완성 ${cs.complete}` : '';
+    const cs = window.__game?.cities?.summary(); cityStat.textContent = cs?.cities ? `🧭 도착 도장 ${cs.cities}/${cs.total}, 완성 ${cs.complete}` : ''; lineIcons(cityStat, D);
     for (const b of tabBtns) {
       const active = b.dataset.qtab === tab;
       b.classList.toggle(QI[27], active);

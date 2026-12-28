@@ -1,5 +1,6 @@
 // Farm and village animals outside Seoul: Hanwoo and dairy cows at the sheds and in small pens, sheep, cattle and horses on the pastures of real ranches, black
 // goats on slopes in the south, and in the farmyards hens, dogs on a chain and cats.
+//   safari/  the animals of Everland: shapes, coats, herds and hours
 //   sheds.js, ranches.js, goats.js, yards.js  which herds there are and where they stand      pen.js, ground.js  fences, slopes, free ground
 //   calendar.js  season and hours             member.js  one animal and what it does next      species.js, coats.js  kinds, sizes, colours
 //   loft.js, beasts.js, small.js, shapes.js   the shapes and the texture they are kept in      motion.js, shader.js  walking, grazing, lying on the GPU
@@ -15,6 +16,7 @@ import { change, writeLine } from './member.js';
 import { ranchHerds } from './ranches.js';
 import { COLUMNS, animalMaterial, animalUniforms } from './shader.js';
 import { CORNERS, FAR, prepare, shapeTexels } from './shapes.js';
+import { safariHerds } from './safari/herds.js';
 import { shedHerd, shedsOf } from './sheds.js';
 import { MOST, choose, fill } from './slots.js';
 import { yardHerds } from './yards.js';
@@ -133,7 +135,7 @@ export function createCountryAnimals(env, scene) {
   // ---- herds ----
 
   function plansNear(px, pz) {
-    const out = ranches.slice();
+    const out = [...ranches, ...safariHerds()];
     farm = farm?.parent ? farm : scene.getObjectByName('farmland');
     for (const p of shedsOf(farm, px, pz, SEEN + 60)) {
       const key = `${round(p.x)},${round(p.z)}`;

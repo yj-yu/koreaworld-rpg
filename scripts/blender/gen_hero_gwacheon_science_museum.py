@@ -270,10 +270,68 @@ def hall():
         u = 8+j*3.6
         base.ledge(skin, INK, u, 2.9, 0, 3.4, 1.3)
         for s in (0, 1):
-            base.panel(lamp, 'a3a08c', u+.12+1.36*s, 1.28, .1, 2.9, 1.36)
+            x = u+.12+1.36*s
+            lamp.face(['475969', '475969', '95a9b3', '95a9b3'],
+                      [base.at(a, h, 1.36) for a, h in
+                       ((x, .1), (x+1.28, .1), (x+1.28, 2.9), (x, 2.9))])
             base.panel(skin, 'c9ced0', u+1.26+.3*s, .06, .8, 1.9, 1.42)
-    for k in range(3):
-        base.ledge(skin, 'a4a29d', 0, base.width, BASE, .32-.13*k, 8+.4*k)
+    forecourt(base)
+
+
+def forecourt(base):
+    """Fit the last rise to height_2_14. Keep exposed treads separate
+    so the hidden-face pass can see their tops from above the porch.
+    Widths and finishes are estimates in the existing entrance frame.
+    """
+    profile = [(0, .27), (8, .06), (19, -.10), (40, -.275), (base.width, -.23)]
+    def at(u, depth, h):
+        return base.at(u, h, depth)
+
+    # Cast shadow under the canopy, joints across the granite landing.
+    for j, (back, front) in enumerate(((0, 2), (2, 3.8), (3.8, 5.4), (5.4, 7))):
+        for i in range(22):
+            left, right = base.width*i/22, base.width*(i+1)/22
+            p = ['8d9091', '9da09f', 'acaba6', 'b8b6ae'][j]
+            q = ['888b8c', '989c9c', 'a8a7a2', 'b3b2aa'][j]
+            skin.face(p if (i+j) % 3 else q, [at(left, front, .32), at(right, front, .32),
+                                             at(right, back, .32), at(left, back, .32)])
+    for (a, za), (b, zb) in zip(profile, profile[1:]):
+        for step in range(4):
+            def tread(d, i=step):
+                return [at(u, d, .32+(ground-.32)*i/4) for u, ground in ((a, za), (b, zb))]
+            d = 7+.6*step
+            # One shaded riser and a lighter stone leading edge. No
+            # overlapping sheets at the join between stone and nosing.
+            lower = tread(d, step+1) if step < 3 else [at(u, d, BASE) for u in (a, b)]
+            skin.face(['61696c', '61696c', '8d908f', '8d908f'], lower+tread(d)[::-1])
+            if not step:
+                continue
+            for x, y, colour in ((d-.6, d-.11, 'afaea9'), (d-.11, d-.055, '707878'), (d-.055, d, 'd4d1c5')):
+                skin.face(colour, tread(y)+tread(x)[::-1])
+    # The two exposed returns meet the foundation under the paving.
+    for u, z, side in ((0, .27, 1), (base.width, -.23, -1)):
+        for k in range(4):
+            a, b = (0 if not k else 6.4+.6*k), 7+.6*k
+            h = .32+(z-.32)*k/4
+            skin.face('929492', [at(u, a, BASE), at(u, b, BASE), at(u, b, h), at(u, a, h)][::side])
+
+    for j in range(8):
+        u = 8+j*3.6
+        # Brushed jambs, shallow head and kick plates on the existing doors.
+        for left in (u+.035, u+1.43, u+2.79):
+            base.panel(skin, '879399', left, .075, .32, 3.1, 1.398)
+        base.panel(skin, 'aebabc', u+.035, 2.83, 2.92, 3.1, 1.398)
+        for left in (u+.12, u+1.48):
+            base.panel(skin, '8a9294', left, 1.28, .32, .51, 1.395)
+            base.panel(skin, 'bcc5c2', left, 1.28, 1.48, 1.545, 1.395)
+    # Recessed strips beneath the existing canopy. The lamp finish
+    # reuses the hall lighting in the same material at night.
+    for j in range(8):
+        u = 8.4+j*3.6
+        for a, b, d, f, h, mat, colour in (
+                (u, u+2.1, 5.5, 5.8, 4.49, skin, '455461'),
+                (u+.09, u+2.01, 5.57, 5.73, 4.47, lamp, 'f2e1bc')):
+            mat.face(colour, [at(a, d, h), at(b, d, h), at(b, f, h), at(a, f, h)])
 
 
 def planetarium():

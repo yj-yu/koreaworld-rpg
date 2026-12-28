@@ -127,7 +127,7 @@ These three rules are mandatory for every person and every AI agent. They keep C
 
 - **MUST group similar small changes.** Changes to the same feature or the same area go into one PR.
 - **MUST NOT stack a PR on your own unmerged PR.** If the new work needs that PR, or continues it, add commits to that PR instead. When one PR in a stack is blocked, everything above it is blocked too.
-- **MUST NOT have more than 20 open PRs per person.** Drafts count, and so do PRs that AI agents open for that person. At 20, get existing PRs merged, combined or closed before opening another. Check the number before opening a PR.
+- **MUST NOT have more than 30 open PRs per person.** Drafts do not count. PRs that AI agents open for that person do. At 30, get existing PRs merged, combined or closed before opening another or marking a draft ready. Check the number before opening a PR.
 
 **PR status**
 
@@ -287,7 +287,7 @@ CI를 추가하거나 확대할 때는 **[최소 검사 원칙](.github/workflow
 
 - **비슷한 작은 수정은 반드시 묶습니다.** 같은 기능이나 같은 지역의 수정은 PR 하나로 올립니다.
 - **병합되지 않은 자기 PR 위에 새 PR을 쌓지 않습니다.** 그 PR이 필요하거나 이어지는 작업이면 새 PR을 여는 대신 그 PR 안에 커밋을 더합니다. 쌓아 두면 앞의 PR이 막힐 때 뒤의 PR도 모두 막힙니다.
-- **열린 PR은 한 사람당 20개를 넘기지 않습니다.** Draft와 AI 에이전트가 그 사람을 대신해 연 PR도 셉니다. 20개가 되면 기존 PR을 병합하거나 합치거나 닫은 뒤에 새로 엽니다. PR을 열기 전에 개수를 확인합니다.
+- **열린 PR은 한 사람당 30개를 넘기지 않습니다.** Draft는 세지 않고, AI 에이전트가 그 사람을 대신해 연 PR은 셉니다. 30개가 되면 기존 PR을 병합하거나 합치거나 닫은 뒤에 새로 열거나 Draft를 해제합니다. PR을 열기 전에 개수를 확인합니다.
 
 **PR 상태**
 

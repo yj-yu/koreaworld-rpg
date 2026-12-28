@@ -58,9 +58,9 @@ const parseSTPT = ab => {
 export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport, toggleCar, ws = {} }) {
   const jobOf = n => { const o = n?.occupation || '', N = typeof G.npc === 'function' ? G.npc() : G.npc; return N?.occ?.(n) ?? (o === '무직' ? '동네 주민' : o); }; // 31차 비평: 직업 글을 사람 창, 프로필, 폰 목록이 같게 ('Local resident'와 'Unemployed'가 엇갈렸다)
   const style = new Promise((onload, onerror) => mkEl('link', { rel: 'stylesheet', href: U('phone/phone.css'), onload, onerror }, D.head));
-  const [J, { colors, art, extra }, { streetMap, portraits }] = await Promise.all([
+  const [J, { colors, art, extra }, { streetMap, portraits }, { phoneDestination }] = await Promise.all([
     fetch(new URL('data/phone.json', D.baseURI)).then(r => r.json()),
-    import('./icons.js'), import('./views.js'), style,
+    import('./icons.js'), import('./views.js'), import('../nav/landmark-entrance.js'), style,
   ]);
   const T = J.t, FA = J.fare, f = (k, v) => fmt(T[k], v);
   // 31차 비평: 터치 화면에는 키보드가 없으니 '내 차 부르기 (F)'의 키 글자를 뺀다
@@ -259,26 +259,28 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const navEl = mkEl('div', { id: 'ph-nav', innerHTML: '<i>⬆</i><span></span><small></small><time></time>' }, D.body);
   const travel = G.map?.travel && mkEl('button', { type:'button', textContent:'자동 이동' }, navEl);
   if (travel) travel.onclick = () => { G.map.travel(nav); travel.blur(); };
+  const navPoint = () => st.mode === 'walk' && nav.walkTo || nav;
   const setNav = (p,follow) => {
     // Looking up the same person again must not cancel their accepted call.
     if (appointment && appointment.u === follow) p = appointment;
     else { appointment?.release(); appointment = null; }
-    if (nav && G.map?.dest === nav) G.map.clearDest();
-    nav = p && (p.live ? p : { name:p.name,x:p.approach?.[0] ?? p.x,z:p.approach?.[1] ?? p.z,quiet:p.quiet });
-    if (G.map) G.map.phoneGoal = nav;
-    if (p?.route) {
-      nav.label = p.name; nav.daily = !!p.daily;
-      if (G.map) G.map.dest = nav;
+    const next = phoneDestination(p,nav,G.landmarks);
+    if (nav && nav !== next && G.map?.dest === nav) G.map.clearDest();
+    nav = next;
+    if (G.map) {
+      G.map.phoneGoal = nav;
+      if (p?.route) G.map.dest = nav;
     }
     import(/* @vite-ignore */ U('nav/street-route.js')).then(m => m.follow(G)).catch(() => {}); // the way over the streets for the maps
     navEl.style.display = nav ? 'grid' : 'none';
     if (!nav) return;
     navEl.children[1].textContent = nav.name;
-    navEl.children[2].textContent = dist(dd(nav));
+    const d = dd(navPoint());
+    navEl.children[2].textContent = dist(d);
     navEl.children[3].textContent = p.near && p.end != null ? '~' + hm(p.end) : '';
-    nav.th = J.vTh.findIndex(t => t < dd(nav));
+    nav.th = J.vTh.findIndex(t => t < d);
     if (!p.near && !p.quiet) toast(f('navGo', { n: nav.name }));
-    speak(f('vStart', { n: nav.name, d: dist(dd(nav)).replace('km', T.vKm).replace('m', T.vM) }));
+    speak(f('vStart', { n: nav.name, d: dist(d).replace('km', T.vKm).replace('m', T.vM) }));
   };
 
   // 따릉이: 걷기 속도를 자전거 속도로 바꾸고(walking.js st.bike) 발 아래에 자전거를 붙인다(st.onWalk).
@@ -782,7 +784,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         .finally(() => { loadingPsy = null; if (cur === 'psy') refresh(); });
       return note(T.loading);
     }],
-    map: [() => roadView() + evCard() + fuelCard() + restCard() + (lifePin() ? (lp => card(T.pinGoal, row('📍', lp.label, `<span>${dir(lp)}${T.dirSfx}</span>`, dist(dd(lp)), () => G.map.preview({ label: lp.label, x: lp.x, z: lp.z, detail: T.pinGoal }, close), lp.shop ? 'data-ps' : lp.talk ? 'data-pn' : 'data-pl')))(lifePin()) : '') + '<div class=ph-map-actions>' + btn(T.bigMap, shut(() => G.map.toggleBig(st)), 'k') + btn(sv.voice ? T.voiceOn : T.voiceOff, () => { sv.voice = +!sv.voice; save(); speak(T.voiceTest); refresh(); }, 'k') + '</div>' + (nav ? card('🧭 ' + esc(nav.name), m(f('navLeft', { d: dist(dd(nav)), r: dir(nav) })) + btn(T.navEnd, () => { setNav(null); refresh(); }, 'k')) : '')
+    map: [() => roadView() + evCard() + fuelCard() + restCard() + (lifePin() ? (lp => card(T.pinGoal, row('📍', lp.label, `<span>${dir(lp)}${T.dirSfx}</span>`, dist(dd(lp)), () => G.map.preview({ label: lp.label, x: lp.x, z: lp.z, detail: T.pinGoal }, close), lp.shop ? 'data-ps' : lp.talk ? 'data-pn' : 'data-pl')))(lifePin()) : '') + '<div class=ph-map-actions>' + btn(T.bigMap, shut(() => G.map.toggleBig(st)), 'k') + btn(sv.voice ? T.voiceOn : T.voiceOff, () => { sv.voice = +!sv.voice; save(); speak(T.voiceTest); refresh(); }, 'k') + '</div>' + (nav ? card('🧭 ' + esc(nav.name), m(f('navLeft', { d: dist(dd(navPoint())), r: dir(navPoint()) })) + btn(T.navEnd, () => { setNav(null); refresh(); }, 'k')) : '')
       + search(T.mapPh),
     () => placeRows(p => G.map.preview({ label: p.name, x: p.x, z: p.z, detail: p.k }, close))],
     sub: [() => {
@@ -1103,6 +1105,23 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const ext = {}, ui = { A, btn, row, card, m, note, h4, esc, dist, dd, dir, setNav: p => { setNav(p); refresh(); }, refresh: force => refresh(force), go: id => go(id), close: () => close(), toast };
   const addApp = d => { if (!d?.id || unavailable(d.id) || ext[d.id] || APPS[d.id]) return; ext[d.id] = d; APPS[d.id] = [() => d.render(ui)]; if (!J.apps.some(a => a[0] === d.id)) J.apps.push([d.id, d.e, d.l, d.c]); if (open && !cur) render(); };
   for (const d of G.phoneApps || []) addApp(d);
+  let intercity, openingIntercity, intercityFailed;
+  const inIntercity = () => open && cur === 'intercity' && !call;
+  addApp({ id: 'intercity', e: '🚍', l: window.__i18n?.on ? 'Intercity' : '시외 환승', c: '#087e83', render() {
+    if (intercity) return intercity.render();
+    if (intercityFailed) return btn(window.__i18n?.on ? 'Retry' : '다시 시도', () => {
+      intercityFailed = false;
+      refresh(true);
+    });
+    openingIntercity ||= import(U('phone/intermodal/app.js')).then(mod => {
+      intercity = mod.create({ ...ui, view, active: inIntercity, P, nm, norm, match, gameHour,
+        date: () => GD?.gameNow?.() ?? Date.now() });
+    }).catch(() => { intercityFailed = true; }).finally(() => {
+      openingIntercity = null;
+      if (inIntercity()) refresh(true);
+    });
+    return note('…');
+  } });
 
   let previewAt = 0;
   const camFx = () => {
@@ -1155,6 +1174,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   }
 
   const paths = {
+    intercity: 'M5 4h14v12H5zM5 11h14M8 16v2m8-2v2M2 21h20m-4-3 4 3-4 3',
     ...extra,
     search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
     pin: 'M12 22Q4 13 4 9a8 8 0 1 1 16 0q0 4-8 13M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -1195,6 +1215,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   ];
   let folder = -1;
   const group = id => {
+    if (id === 'intercity') return 0;
     const n = folders.findIndex(a => a[2].includes(id));
     return n < 0 ? folders.length - 1 : n;
   };
@@ -1208,6 +1229,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   };
   const pickFolder = index => { folder = index; view.scrollTop = 0; render(); view.querySelector('.ph-g')?.scrollTo(0, 0); };
   const back = () => {
+    if (cur === 'intercity' && intercity?.back()) return;
     if (cur === 'msg' && chatU) { chatU = null; render(); }
     else if (cur === 'bus' && regionalOpen) {
       if (transitLoad) { dropTransit(); drawTransit(); }
@@ -1247,7 +1269,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   }
   function agenda(Q) {
     const a = Q?.activeMission, g = G.ui?.daily?.();
-    if (nav) return [nav.name, dist(dd(nav)), () => go('map')];
+    if (nav) return [nav.name, dist(dd(navPoint())), () => go('map')];
     if (a) return [a.title, a.targetName || '', () => go('job')];
     // 16차 비평: 홈 '오늘의 일정'(성수, 서울숲 같은 오늘의 목적지)이 HUD 일과 목표와 다른 곳을 가리켰다. 깃든 시민의 할 일이 있으면 그것을 보인다
     //   (오늘의 목적지는 Esc 메뉴 홈에 그대로 있다)
@@ -1348,6 +1370,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   }
   const go = id => {
     if (unavailable(id) || (id && !APPS[id])) return;
+    if (cur === 'intercity' && id !== cur) intercity?.cancel();
     if (!open) toggle(true);
     if (id && !J.dock.includes(id)) {
       sv.recent = [id, ...(sv.recent || []).filter(k => k !== id)].slice(0, 4); save();
@@ -1382,6 +1405,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
 
   let stowId = 0;
   function toggle(on = !open) {
+    if (!on) intercity?.cancel();
     const id = ++stowId;
     if (on) root.classList.remove('stowing');
     open = on; if (on) placeLine(); root.inert = !open; root.classList.toggle('on', open); D.body.classList.toggle('ui-modal', open);
@@ -1598,7 +1622,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       setNav(null); toast('지금은 근처에 없어요.'); refresh();
     }
     if (nav) {
-      const dx = nav.x - P.x, dz = nav.z - P.z, d = H(dx, dz), y = st.camYaw;
+      const target = navPoint();
+      const dx = target.x - P.x, dz = target.z - P.z, d = H(dx, dz), y = st.camYaw;
       const near = appointment?.near || nav.near;
       if (travel) {
         const label = G.map.moving(nav) ? '이동 중지' : '자동 이동';
@@ -1606,7 +1631,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         if (travel.dataset.hotkey !== key) travel.dataset.hotkey = key;
         if (travel.dataset.label !== label) { travel.dataset.label = label; travel.textContent = label; }
       }
-      if (near ? d < 6 && near() && !G.map?.flyingTo?.(nav) : d < 25 && !G.map?.moving?.(nav)) {
+      if (near ? d < 6 && near() && !G.map?.flyingTo?.(nav) : d < (target === nav ? 25 : 6) && !G.map?.moving?.(nav)) {
         const line = appointment ? '약속 장소예요. 만나서 직접 말을 걸어 보세요.' :
           near ? '가까이에 있어요. 직접 말을 걸어 보세요.' : f('arrived', { n: nav.name });
         if (!nav.quiet) toast(line);
@@ -1646,7 +1671,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const me = (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n, day = payDate();
       const crossed = !!lastPay && !!me?.uuid && lastPay.u === me.uuid && lastPay.day !== day; lastPay = me?.uuid ? { u: me.uuid, day } : null; /* 깃든 채로 자정을 넘긴 그 순간만 (새로 깃든 몸, 돌아온 몸은 walletOf, settleWallet이 이미 셈) */
       /* 19차 비평: 주거비는 실제 달력 1일이 아니라 게임 자정마다 하루 몫으로 낸다 (npc-ui.js dayEnd) */
-      if (crossed && ((BD.pays20 ?? BD.onLivelihood)?.(me) && HD.isBenefitDay ? HD.isBenefitDay() : HD.isPayDay()) && (sv.paid ||= {})[me.uuid] !== day) { /* 생계, 주거급여와 공무원 보수는 20일(kr-holidays benefitDay), 그 밖은 월급날 */ const mo = BD.monthOf(me, Date.now()); sv.paid[me.uuid] = day; save(); { const v = R((mo.net - mo.save + (mo.ye || 0) + (mo.hi || 0) + (mo.hb || 0) + (mo.ei || 0) + (mo.cc || 0) + (mo.pt || 0) + (mo.rt || 0) + (mo.ct || 0) + (mo.ca || 0) + (mo.pen || 0)) / 100) * 100, pen = !(mo.gross > 0) && (+me.age >= 65 || !!mo.np); /* 일하지 않는 65세 이상은 연금(국민연금, 기초연금도 25일), 그 밖은 가족이 주는 생활비, 용돈 */ const wg = wageOf(), ad = Math.min(Math.max(0, v), wg.adv || 0); /* 13차: 깃들어 일하며 먼저 받은 임금(public/npc/life-pay.js)은 이 월급에서 뺀다 */ if (v > 0 && (v - ad <= 0 || data.q.addWon(v - ad) !== false)) { if (ad) { wg.adv -= ad; wageSet(wg); } const civ = mo.gross > 0 && !!BD.CIVIL?.test(me.occupation || ''), own = mo.gross > 0 && !civ && !!BD.SELF?.test(me.occupation || '') && !!T.ownIn; const farm = own && !!BD.FARM?.test(me.occupation || '') && !!T.farmIn; /* 농사짓는 시민은 농사 수입 */ const kid = !(mo.gross > 0) && !pen && +me.age < 25 && !!T.kidIn; /* 25세 아래 일 없는 몸은 부모님이 주는 용돈(body.js KID_ALLOW, STUDENT_ALLOW) */ /* 공무원은 보수(공무원보수규정) 말로, 가게 사장은 가게 수입 */ msg(civ && T.civFrom ? T.civFrom : farm ? T.farmFrom : own ? T.ownFrom : mo.gross > 0 ? T.payFrom : pen ? ((+me.age >= 65 && T.oldFrom?.[BD.oldSrc?.(me)]) || T.penFrom) : /* 65세 이상은 생활비 원천(body.js OLD_SRC)마다 보낸 이 */ BD.onLivelihood?.(me) ? T.livFrom : kid ? T.kidFrom : T.allowFrom, f(mo.save < 0 && T.dipIn ? 'dipIn' : civ && T.civIn ? 'civIn' : farm ? 'farmIn' : own ? 'ownIn' : mo.gross > 0 ? 'payIn' : kid ? 'kidIn' : 'allowIn', { v: won(v - ad), n: won(R(mo.net / 100) * 100), s: won(R(Math.abs(mo.save) / 100) * 100) })); if (ad) msg(T.payFrom, f('payAdv', { v: won(ad) })); for (const [k, t] of [['ye', 'payYe'], ['hi', 'payHi'], ['hb', (civ && T.payHbCivSeol ? 'payHbCiv' : 'payHb') + (mo.hbKind === '설날' ? 'Seol' : 'Chu')], ['ei', 'payEi'], ['cc', 'payCc'], ['pt', 'payPt'], ['rt', 'payRt'], ['ct', 'payCt'], ['ca', 'payCa'], ['pen', 'payPen']]) if (mo[k]) msg(k === 'pen' ? T.penFrom : T.payFrom, f(mo[k] > 0 || k === 'pt' || k === 'rt' || k === 'ct' ? t : k === 'hi' ? 'payHiOut' : 'payYeOut', { v: won(Math.abs(R(mo[k] / 100) * 100)) })); /* 월급 밖 몫은 따로 한 줄씩(번역이 문장 단위) */ if (mo.jt) msg(T.payFrom, f('payJt', { v: won(-mo.jt) })); if (mo.tf) msg(T.payFrom, f('payTf', { v: won(-mo.tf), a: won(mo.tfAid) })); if (mo.ic) msg(T.payFrom, f(mo.icBack ? 'payIcBack' : 'payIc', { v: won(mo.icFee), a: won(mo.icBack) })); if (mo.li) msg(T.payFrom, f('payLi', { v: won(-mo.li) })); /* 저축에서 내므로 지갑 셈에는 없음 */ toast(farm ? T.farmT : own ? T.ownT : mo.gross > 0 ? T.payT : kid ? T.kidT : T.allowT); } } }
+      if (crossed && ((BD.pays20 ?? BD.onLivelihood)?.(me) && HD.isBenefitDay ? HD.isBenefitDay() : HD.isPayDay()) && (sv.paid ||= {})[me.uuid] !== day) { /* 생계, 주거급여와 공무원 보수는 20일(kr-holidays benefitDay), 그 밖은 월급날 */ const mo = BD.monthOf(me, Date.now()); sv.paid[me.uuid] = day; save(); { const v = R((mo.net - mo.save + (mo.ye || 0) + (mo.hi || 0) + (mo.hb || 0) + (mo.ei || 0) + (mo.cc || 0) + (mo.pt || 0) + (mo.rt || 0) + (mo.ct || 0) + (mo.ca || 0) + (mo.pen || 0)) / 100) * 100, pen = !(mo.gross > 0) && (+me.age >= 65 || !!mo.np); /* 일하지 않는 65세 이상은 연금(국민연금, 기초연금도 25일), 그 밖은 가족이 주는 생활비, 용돈 */ const wg = wageOf(), ad = Math.min(Math.max(0, v), wg.adv || 0); /* 13차: 깃들어 일하며 먼저 받은 임금(public/npc/life-pay.js)은 이 월급에서 뺀다 */ if (v > 0 && (v - ad <= 0 || data.q.addWon(v - ad) !== false)) { if (ad) { wg.adv -= ad; wageSet(wg); } const civ = mo.gross > 0 && !!BD.CIVIL?.test(me.occupation || ''), own = mo.gross > 0 && !civ && !!BD.SELF?.test(me.occupation || '') && !!T.ownIn; const farm = own && !!BD.FARM?.test(me.occupation || '') && !!T.farmIn; /* 농사짓는 시민은 농사 수입 */ const kid = !(mo.gross > 0) && !pen && +me.age < 25 && !!T.kidIn; /* 25세 아래 일 없는 몸은 부모님이 주는 용돈(body.js KID_ALLOW, STUDENT_ALLOW) */ /* 공무원은 보수(공무원보수규정) 말로, 가게 사장은 가게 수입 */ msg(civ && T.civFrom ? T.civFrom : farm ? T.farmFrom : own ? T.ownFrom : mo.gross > 0 ? T.payFrom : pen ? ((+me.age >= 65 && T.oldFrom?.[BD.oldSrc?.(me)]) || T.penFrom) : /* 65세 이상은 생활비 원천(body.js OLD_SRC)마다 보낸 이 */ BD.onLivelihood?.(me) ? T.livFrom : kid ? T.kidFrom : T.allowFrom, f(mo.save < 0 && T.dipIn ? 'dipIn' : civ && T.civIn ? 'civIn' : farm ? 'farmIn' : own ? 'ownIn' : mo.gross > 0 ? 'payIn' : kid ? 'kidIn' : 'allowIn', { v: won(v - ad), n: won(R(mo.net / 100) * 100), s: won(R(Math.abs(mo.save) / 100) * 100) })); if (ad) msg(T.payFrom, f('payAdv', { v: won(ad) })); for (const [k, t] of [['ye', 'payYe'], ['hi', 'payHi'], ['hb', (civ && T.payHbCivSeol ? 'payHbCiv' : 'payHb') + (mo.hbKind === '설날' ? 'Seol' : 'Chu')], ['ei', 'payEi'], ['cc', 'payCc'], ['pt', 'payPt'], ['rt', 'payRt'], ['ct', 'payCt'], ['ca', 'payCa'], ['pen', 'payPen']]) if (mo[k]) msg(k === 'pen' ? T.penFrom : T.payFrom, f(mo[k] > 0 || k === 'pt' || k === 'rt' || k === 'ct' ? t : k === 'hi' ? 'payHiOut' : 'payYeOut', { v: won(Math.abs(R(mo[k] / 100) * 100)) })); /* 월급 밖 몫은 따로 한 줄씩(번역이 문장 단위) */ if (mo.jt) msg(T.payFrom, f('payJt', { v: won(-mo.jt) })); if (mo.tf) msg(T.payFrom, f('payTf', { v: won(-mo.tf), a: won(mo.tfAid) })); if (mo.ic) msg(T.payFrom, f(mo.icBack ? 'payIcBack' : 'payIc', { v: won(mo.icFee), a: won(mo.icBack) })); if (mo.it) msg(T.payFrom, f(mo.itPre ? 'payItPre' : 'payIt', { v: won(-mo.it) })); if (mo.li) msg(T.payFrom, f('payLi', { v: won(-mo.li) })); /* 저축에서 내므로 지갑 셈에는 없음 */ toast(farm ? T.farmT : own ? T.ownT : mo.gross > 0 ? T.payT : kid ? T.kidT : T.allowT); } } }
     }
     if (tk % 300 === 50) { /* 12월인데 올해 국가건강검진(city-interact J.checkup, 병원 메뉴)을 안 받은 대상자면 안내 문자 한 번 (연말 검진 몰림) */
       const me = (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n, d = new Date(Date.now() + 9 * 36e5), y = d.getUTCFullYear(), a = +me?.age, ck = ldJ('seoulworld-rpg.checkup.v1', {}) || {};

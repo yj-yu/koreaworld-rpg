@@ -35,7 +35,7 @@ assert.ok(m.net > 0 && m.net % 10 === 0);
 assert.ok(m.gross > m.net && Math.abs(m.gross - m.ins - m.tax - m.net) < 20, 'breakdown adds up');
 const lu = JSON.parse(fs.readFileSync(new URL('../public/data/life-ui.json', import.meta.url), 'utf8')), en = JSON.parse(fs.readFileSync(new URL('../public/i18n/en.json', import.meta.url), 'utf8'));
 assert.ok(en[lu.t.bodyPay], 'bodyPay en');
-assert.match(fs.readFileSync(new URL('../public/life/life-ui.js', import.meta.url), 'utf8'), /m\.gross && fill\(T\.bodyPay, \{ g: w\(m\.gross\), a: w\(m\.ins\), t: w\(m\.tax\) \}\)/);
+assert.match(fs.readFileSync(new URL('../public/life/life-ui.js', import.meta.url), 'utf8'), /m\.gross && fill\(m\.self === 'farm' \? T\.bodyPayFarm : m\.self \? T\.bodyPaySelf : T\.bodyPay, \{ g: w\(m\.gross\), a: w\(m\.ins\), t: w\(m\.tax\) \}\)/);
 // 문장마다 따로 둬야 영어 사전이 문장을 찾는다 (한 덩어리면 낱말만 옮겨 뒤섞인다)
 assert.ok(fs.readFileSync(new URL('../public/life/life-ui.js', import.meta.url), 'utf8').includes('`<span>${x}</span>`'));
 for (const k of ['bodyMoney', 'bodyMoneyDip', 'bodyStock', 'bodyDual', 'bodySpWork', 'bodySpOld']) assert.ok(en[lu.t[k]], k);
@@ -67,7 +67,7 @@ console.log('paycheck OK');
 // 자영업자(지역가입자): 국민연금, 건강보험, 장기요양 두 배, 고용보험 0
 { const { takeHome: th } = await import('../public/lib/kr-paycheck.js');
   const t = Date.UTC(2026, 11, 10), e = th(4e6, t, 45), s = th(4e6, t, 45, true);
-  assert.ok(s.net < e.net && s.ins > e.ins * 1.8 && s.ins < e.ins * 2.1, 'self ins ' + e.ins + ' ' + s.ins); assert.equal(s.tax, e.tax);
+  assert.ok(s.net < e.net && s.ins > e.ins * 1.8 && s.ins < e.ins * 2.1, 'self ins ' + e.ins + ' ' + s.ins); assert.equal(s.tax, 0); assert.equal(s.np, Math.round(4e6 * .095)); /* 소득세는 5월과 11월에 (tests/self-tax.mjs) */
   const { monthOf } = await import('../public/god/body.js'), b = { uuid: 'p1', age: 45, district: '마포구', household_type: '1인 가구' };
   assert.ok(monthOf({ ...b, uuid: undefined, name: 'p1', occupation: '도소매 가게 사장' }, t).net < monthOf({ ...b, uuid: undefined, name: 'p1', occupation: '도소매 판매' }, t).net);
   const o = th(3e6, t, 66), y = th(3e6, t, 64);

@@ -1,0 +1,469 @@
+{
+ "src": "Hours, fares and lengths: Korea Tourism Organization data and the press, read on 2026-12-27, see src of each line. Stations: landmark models of this repository and mapped buildings (OpenStreetMap contributors and Overture Maps, ODbL).",
+ "keys": "hours: [first month, last month, days of the week (0 Sunday), opens, closes], the first row that fits counts. fare: won for adults, there and back, one way, the same in a glass floored cabin; 0: not sold. deck: metres of the boarding floor over the ground (estimate). own: no building on the map, the game puts a small one. est: how a place without a survey was found. glass: cabins with a glass floor.",
+ "est": "Boarding floors, colours of the cabins, the places and heights of the towers (planned on the terrain when the line wakes), the number of cabins at Jebudo and Imjingak, the glass cabins at Imjingak and Jebudo, seats at Sacheon, speeds that no src names, the hours (announced one day before) and the minutes of Seoraksan.",
+ "lines": [
+  {
+   "id": "tongyeong",
+   "name": "통영케이블카",
+   "kind": "gondola",
+   "ends": [
+    {"name": "하부정류장", "at": [34.825303, 128.426287], "deck": 6, "hero": "tongyeong-cablecar-station"},
+    {"name": "미륵산 상부정류장", "at": [34.809921, 128.418435], "deck": 4}
+   ],
+   "length": 1975,
+   "cabins": 47,
+   "glass": 0,
+   "seats": 8,
+   "speed": 4,
+   "towers": 1,
+   "rgb": "d9dde0",
+   "hours": [
+    [1, 12, "12345", 10, 18],
+    [1, 12, "06", 9, 18]
+   ],
+   "closed": {"dow": 3, "weeks": [2, 4]},
+   "fare": [17000, 13500],
+   "note": "중간 지주는 하나뿐이에요. 1,975m를 두 줄에 매달려 올라가요",
+   "src": ["info.koreacharts.com/tour/533874/contents.html (Korea Tourism Organization data)"]
+  },
+  {
+   "id": "yeosu",
+   "name": "여수해상케이블카",
+   "kind": "gondola",
+   "ends": [
+    {"name": "돌산정류장", "at": [34.7306, 127.7415], "deck": 7.2, "hero": "cablecar-yeosu-marine"},
+    {"name": "자산정류장", "at": [34.740373, 127.752863], "deck": 5}
+   ],
+   "length": 1489,
+   "cabins": 50,
+   "glass": 15,
+   "seats": 8,
+   "speed": 5,
+   "rgb": "c8352c",
+   "hours": [
+    [1, 12, "0123456", 9.5, 21.5]
+   ],
+   "fare": [17000, 14000, 24000, 19000],
+   "note": "발아래가 여수항이에요. 우리나라에서 처음 바다를 건넌 케이블카예요",
+   "src": ["info.koreacharts.com/tour/1997202/contents.html (Korea Tourism Organization data)", "www.poma.net/en/area/asie/page/3 (length, speed, cabins)"]
+  },
+  {
+   "id": "mokpo",
+   "name": "목포해상케이블카",
+   "kind": "gondola",
+   "ends": [
+    {"name": "북항승강장", "at": [34.799416, 126.370053], "deck": 7, "hero": "mokpo-cablecar-north"},
+    {"name": "유달산승강장", "at": [34.793828, 126.375653], "deck": 4, "est": "found from the published length, the published turn of 68 degrees and a mapped building"},
+    {"name": "고하도승강장", "at": [34.774403, 126.360799], "deck": 6}
+   ],
+   "length": 3230,
+   "cabins": 55,
+   "glass": 15,
+   "seats": 10,
+   "speed": 5,
+   "tall": 155,
+   "rgb": "e9e6dc",
+   "hours": [
+    [3, 10, "1234", 9, 20],
+    [3, 10, "056", 9, 21],
+    [11, 2, "1234", 9, 19],
+    [11, 2, "056", 9, 20]
+   ],
+   "fare": [24000, 19000, 29000, 22000],
+   "note": "고하도 쪽 큰 지주는 높이가 155m예요. 바다 위를 한 번에 건너요",
+   "src": ["info.koreacharts.com/tour/2606207/contents.html (Korea Tourism Organization data)", "www.simagazin.com/en/?p=2697 (speed, cabins, turn)", "www.news-wa.com/amp/travel/tour-korea/2026/11/18/20261118500017 (155 m)"]
+  },
+  {
+   "id": "sacheon",
+   "name": "사천바다케이블카",
+   "kind": "gondola",
+   "ends": [
+    {"name": "초양정류장", "at": [34.92719, 128.04856], "deck": 5, "own": 1, "est": "no mapped building: 816 m from Daebang on the nearest land of Choyang island"},
+    {"name": "대방정류장", "at": [34.93385, 128.0532], "deck": 6, "hero": "cablecar-sacheon-sea"},
+    {"name": "각산정류장", "at": [34.947168, 128.057837], "deck": 4, "est": "mapped building at the published distance of 1,614 m"}
+   ],
+   "length": 2430,
+   "cabins": 42,
+   "glass": 14,
+   "seats": 10,
+   "speed": 4,
+   "rgb": "d23a2c",
+   "hours": [
+    [1, 12, "1234", 9.5, 18],
+    [1, 12, "5", 9.5, 20],
+    [1, 12, "6", 9, 20],
+    [1, 12, "0", 9, 18]
+   ],
+   "closed": {"dow": 3, "weeks": [1, 3]},
+   "fare": [18000, 12000, 23000, 15000],
+   "note": "바다와 섬, 산을 한 줄로 이어요. 바다 구간이 816m, 산 구간이 1,614m예요",
+   "src": ["info.koreacharts.com/tour/2606216/contents.html (Korea Tourism Organization data)", "www.sidae.com/article/2019091810068054114 (sections)"]
+  },
+  {
+   "id": "songdo",
+   "name": "송도해상케이블카",
+   "kind": "gondola",
+   "ends": [
+    {"name": "송도베이스테이션", "at": [35.076634, 129.023659], "deck": 14, "hero": "cablecar-busan-songdo"},
+    {"name": "송도스카이파크", "at": [35.06137, 129.02066], "deck": 6, "est": "mapped building beside the Yonggung footbridge"}
+   ],
+   "length": 1620,
+   "cabins": 39,
+   "glass": 13,
+   "seats": 8,
+   "speed": 4,
+   "minutes": 7,
+   "tall": 86,
+   "rgb": "e5e8ea",
+   "hours": [
+    [7, 8, "0123456", 9, 22],
+    [3, 11, "0123456", 9, 21],
+    [12, 2, "0123456", 9, 20]
+   ],
+   "fare": [19000, 15000, 24000, 19000],
+   "note": "가장 높은 곳은 바다에서 86m예요. 송도해수욕장이 한눈에 들어와요",
+   "src": ["info.koreacharts.com/tour/2504464/contents.html (Korea Tourism Organization data)", "www.busan.com/view/busan/view.php?code=20170612000353 (length, minutes)", "www.segye.com/newsView/20170705002888 (glass cabins, stops at 15 m/s of wind)"]
+  },
+  {
+   "id": "samaksan",
+   "name": "삼악산호수케이블카",
+   "kind": "gondola",
+   "ends": [
+    {"name": "의암호정차장", "at": [37.864441, 127.69136], "deck": 7.3, "hero": "cablecar-chuncheon-samaksan"},
+    {"name": "삼악산정차장", "at": [37.843589, 127.659489], "deck": 5}
+   ],
+   "length": 3610,
+   "cabins": 66,
+   "glass": 20,
+   "seats": 8,
+   "speed": 5,
+   "rgb": "23272b",
+   "hours": [
+    [12, 2, "012345", 9, 18],
+    [12, 2, "6", 9, 19],
+    [3, 4, "012345", 9, 19],
+    [3, 4, "6", 9, 20],
+    [11, 11, "012345", 9, 19],
+    [11, 11, "6", 9, 20],
+    [5, 10, "012345", 9, 20],
+    [5, 10, "6", 9, 21]
+   ],
+   "fare": [24000, 0, 28000, 0],
+   "note": "의암호를 건너 삼악산으로 올라가요. 선로가 3.61km예요",
+   "src": ["info.koreacharts.com/tour/2814588/contents.html (Korea Tourism Organization data)", "www.news-wa.com/amp/travel/tour-korea/2026/09/06/20260906500061 (cabins, 30 minutes both ways)"]
+  },
+  {
+   "id": "cheongpung",
+   "name": "청풍호반케이블카",
+   "kind": "gondola",
+   "ends": [
+    {"name": "물태리역", "at": [37.001336, 128.166634], "deck": 5, "hero": "cablecar-jecheon-cheongpung"},
+    {"name": "비봉산역", "at": [37.008237, 128.14359], "deck": 4, "own": 1, "est": "summit point of the tourism data"}
+   ],
+   "length": 2300,
+   "cabins": 46,
+   "glass": 10,
+   "seats": 10,
+   "speed": 5,
+   "rgb": "d8b03a",
+   "hours": [
+    [1, 12, "0123456", 9.5, 17.5]
+   ],
+   "fare": [18000, 0, 23000, 0],
+   "note": "비봉산 꼭대기는 해발 531m예요. 청풍호가 다도해처럼 보여요",
+   "src": ["info.koreacharts.com/tour/2606296/contents.html (Korea Tourism Organization data)", "info.koreacharts.com/tour/2610497/contents.html (Korea Tourism Organization data)", "english.visitkorea.or.kr cid=2812925 (ten glass cabins)", "info.searcheditors.com (fare of the glass cabins)"]
+  },
+  {
+   "id": "miryang",
+   "name": "얼음골케이블카",
+   "kind": "jig",
+   "ends": [
+    {"name": "하부승강장", "at": [35.582732, 128.986956], "deck": 5},
+    {"name": "상부승강장", "at": [35.568659, 128.992285], "deck": 5, "hero": "cablecar-miryang-eoreumgol"}
+   ],
+   "length": 1751,
+   "cabins": 2,
+   "glass": 0,
+   "seats": 50,
+   "minutes": 10,
+   "every": 20,
+   "rgb": "c9402f",
+   "hours": [
+    [1, 12, "12345", 8.5, 17],
+    [1, 12, "06", 7.5, 17]
+   ],
+   "fare": [17000, 0],
+   "note": "해발 1,020m까지 10분이에요. 맞은편 흰 바위산이 백운산이에요",
+   "src": ["info.koreacharts.com/tour/2629010/contents.html (Korea Tourism Organization data)", "knnews.co.kr/news/articleView.php?idxno=1049515 (1,751 m)"]
+  },
+  {
+   "id": "duryunsan",
+   "name": "두륜산케이블카",
+   "kind": "jig",
+   "ends": [
+    {"name": "하부역", "at": [34.496735, 126.625336], "deck": 4.1, "hero": "cablecar-haenam-duryunsan"},
+    {"name": "고계봉 상부역", "at": [34.484114, 126.631583], "deck": 4}
+   ],
+   "length": 1600,
+   "cabins": 2,
+   "glass": 0,
+   "seats": 50,
+   "speed": 3.8,
+   "minutes": 8,
+   "rgb": "3f7fb5",
+   "hours": [
+    [3, 10, "0123456", 9, 18],
+    [11, 2, "0123456", 9, 17]
+   ],
+   "fare": [15000, 0],
+   "note": "고계봉에 오르면 다도해가 보이고, 맑은 날에는 제주도까지 보여요",
+   "src": ["www.ktriptips.com/kor/tourspot/129448 (Korea Tourism Organization data)"]
+  },
+  {
+   "id": "daedunsan",
+   "name": "대둔산케이블카",
+   "kind": "jig",
+   "ends": [
+    {"name": "하부역사", "at": [36.116641, 127.329776], "deck": 3.6, "hero": "cablecar-daedunsan"},
+    {"name": "상부역사", "at": [36.123002, 127.324549], "deck": 4}
+   ],
+   "length": 927,
+   "cabins": 2,
+   "glass": 0,
+   "seats": 50,
+   "minutes": 5,
+   "every": 20,
+   "rgb": "c4392d",
+   "hours": [
+    [1, 12, "0123456", 9, 18]
+   ],
+   "fare": [16000, 13000],
+   "note": "경사 23도로 올라가요. 내리면 금강구름다리가 가까워요",
+   "src": ["www.ktriptips.com/kor/tourspot/2707908 (Korea Tourism Organization data)"]
+  },
+  {
+   "id": "seoraksan",
+   "name": "설악산케이블카",
+   "kind": "jig",
+   "ends": [
+    {"name": "소공원역", "at": [38.17311, 128.489139], "deck": 4.6, "hero": "cablecar-seoraksan-gwongeumseong"},
+    {"name": "권금성역", "at": [38.163864, 128.486763], "deck": 4}
+   ],
+   "length": 1100,
+   "cabins": 2,
+   "glass": 0,
+   "seats": 50,
+   "minutes": 6,
+   "rgb": "d9dcdd",
+   "hours": [
+    [1, 12, "0123456", 9, 17]
+   ],
+   "fare": [16000, 0],
+   "note": "울산바위와 만물상이 보여요. 권금성은 해발 700m예요",
+   "src": ["www.ktriptips.com/kor/tourspot/128788 (Korea Tourism Organization data)", "knnews.co.kr/news/articleView.php?idxno=706191 (1.1 km)"]
+  },
+  {
+   "id": "palgongsan",
+   "name": "팔공산케이블카",
+   "kind": "gondola",
+   "ends": [
+    {"name": "하부정류장", "at": [35.990847, 128.69487], "deck": 4, "hero": "cablecar-palgongsan"},
+    {"name": "신림봉 정상역", "at": [36.001189, 128.694209], "deck": 4}
+   ],
+   "length": 1200,
+   "cabins": 24,
+   "glass": 0,
+   "seats": 6,
+   "minutes": 7,
+   "rgb": "e2c22e",
+   "hours": [
+    [1, 3, "0123456", 9.5, 17],
+    [4, 5, "0123456", 9, 19],
+    [6, 11, "0123456", 9, 18],
+    [12, 12, "0123456", 9.5, 17]
+   ],
+   "fare": [14000, 11000],
+   "note": "해발 470m에서 820m 신림봉까지 올라가요. 비로봉이 마주 보여요",
+   "src": ["info.koreacharts.com/tour/1626349/contents.html (Korea Tourism Organization data)", "english.visitkorea.or.kr vcontsId=81560 (7 minutes, 1.2 km)", "www.yeongnam.com/web/view.php?key=20260214023316401 (heights)"]
+  },
+  {
+   "id": "jebudo",
+   "name": "제부도해상케이블카",
+   "kind": "gondola",
+   "ends": [
+    {"name": "전곡정류장", "at": [37.183966, 126.650105], "deck": 8},
+    {"name": "제부정류장", "at": [37.1742, 126.6295], "deck": 8, "hero": "hwaseong-jebudo-cablecar"}
+   ],
+   "length": 2120,
+   "cabins": 41,
+   "glass": 10,
+   "seats": 10,
+   "speed": 5,
+   "rgb": "3b86b8",
+   "hours": [
+    [1, 12, "12345", 9, 19],
+    [1, 12, "06", 9, 20]
+   ],
+   "fare": [22000, 19000, 25000, 21000],
+   "note": "물이 빠지면 바닷길과 갯벌이, 물이 들면 바다가 보여요",
+   "src": ["info.koreacharts.com/tour/2945376/contents.html (Korea Tourism Organization data)"]
+  },
+  {
+   "id": "samcheok",
+   "name": "삼척해상케이블카",
+   "kind": "jig",
+   "ends": [
+    {"name": "용화역", "at": [37.289001, 129.308543], "deck": 17, "hero": "samcheok-yonghwa-cablecar"},
+    {"name": "장호역", "at": [37.287933, 129.318482], "deck": 17, "hero": "samcheok-jangho-cablecar"}
+   ],
+   "length": 874,
+   "cabins": 2,
+   "glass": 0,
+   "seats": 25,
+   "speed": 5,
+   "rgb": "c5342c",
+   "hours": [
+    [1, 12, "0123456", 9, 18]
+   ],
+   "closed": {"dow": 2, "weeks": [1, 3]},
+   "fare": [10000, 6000],
+   "note": "용화와 장호 두 바닷가 사이 874m를 건너요. 맑은 날에는 바다 밑 바위까지 비쳐 보여요",
+   "src": ["www.ktriptips.com/kor/tourspot/2513410 (Korea Tourism Organization data)", "m.go.seoul.co.kr/news/2017/09/13/20170913012016 (874 m)"]
+  },
+  {
+   "id": "naejangsan",
+   "name": "내장산케이블카",
+   "kind": "jig",
+   "ends": [
+    {"name": "하부승강장", "at": [35.486742, 126.908552], "deck": 4.3, "hero": "cablecar-naejangsan"},
+    {"name": "연자봉 전망대", "at": [35.48128, 126.910736], "deck": 3, "own": 1, "est": "no mapped building: published length along the ropes of the station model"}
+   ],
+   "length": 667,
+   "cabins": 2,
+   "glass": 0,
+   "seats": 50,
+   "minutes": 5,
+   "every": 20,
+   "rgb": "c8702c",
+   "hours": [
+    [3, 11, "0123456", 9, 18],
+    [12, 2, "12345", 10, 17],
+    [12, 2, "06", 9, 17]
+   ],
+   "fare": [11000, 7000],
+   "note": "연자봉 중턱 전망대까지 5분이에요. 1980년부터 다녔어요",
+   "src": ["info.koreacharts.com/tour/650363/contents.html (Korea Tourism Organization data)", "knnews.co.kr/news/articleView.php?idxno=706191 (667 m, 1980)"]
+  },
+  {
+   "id": "gariwangsan",
+   "name": "가리왕산케이블카",
+   "kind": "gondola",
+   "ends": [
+    {"name": "숙암역", "at": [37.473598, 128.610192], "deck": 4.7, "hero": "cablecar-jeongseon-gariwangsan"},
+    {"name": "하봉 정상역", "at": [37.44723, 128.59091], "deck": 4, "own": 1, "est": "no mapped building: published length along the ropes of the station model"}
+   ],
+   "length": 3510,
+   "cabins": 60,
+   "glass": 0,
+   "seats": 8,
+   "minutes": 20,
+   "rgb": "1f2327",
+   "hours": [
+    [1, 12, "0123456", 10, 17]
+   ],
+   "closed": {"dow": 1},
+   "fare": [15000, 0],
+   "note": "평창 겨울올림픽 활강 경기장이던 산비탈이에요. 하봉은 해발 1,381m예요",
+   "src": ["info.koreacharts.com/tour/3068424/contents.html (Korea Tourism Organization data)", "www.kukinews.com/article/view/kuk202508060053 (60 cabins, 20 minutes)"]
+  },
+  {
+   "id": "geoje",
+   "name": "거제파노라마케이블카",
+   "kind": "gondola",
+   "ends": [
+    {"name": "사계정류장", "at": [34.78425, 128.632975], "deck": 6},
+    {"name": "윤슬정류장", "at": [34.7841, 128.6164], "deck": 4, "hero": "obs-geoje-panorama", "est": "the place of the lookout model on the ridge"}
+   ],
+   "length": 1560,
+   "cabins": 45,
+   "glass": 10,
+   "seats": 10,
+   "minutes": 10,
+   "rgb": "2f6f9f",
+   "hours": [
+    [1, 12, "0123456", 9, 18]
+   ],
+   "fare": [18000, 15000, 23000, 18000],
+   "note": "노자산 숲 위로 올라가요. 꼭대기에서는 다도해가 사방으로 보여요",
+   "src": ["info.koreacharts.com/tour/2815810/contents.html (Korea Tourism Organization data)", "www.news-wa.com/amp/travel/tour-korea/2026/10/26/20261026500014 (1.56 km, 45 cabins, 10 minutes)"]
+  },
+  {
+   "id": "imjingak",
+   "name": "임진각평화곤돌라",
+   "kind": "gondola",
+   "ends": [
+    {"name": "임진각스테이션", "at": [37.891497, 126.74027], "deck": 5},
+    {"name": "DMZ스테이션", "at": [37.895492, 126.732347], "deck": 5, "est": "mapped building across the river at the published length"}
+   ],
+   "length": 850,
+   "cabins": 26,
+   "glass": 9,
+   "seats": 10,
+   "minutes": 5,
+   "rgb": "e8eaec",
+   "hours": [
+    [1, 12, "0123456", 9, 18]
+   ],
+   "fare": [12000, 0, 15000, 0],
+   "note": "임진강을 건너 민간인 통제선 안으로 들어가요. 철책이 내려다보여요",
+   "src": ["info.koreacharts.com/tour/2724661/contents.html (Korea Tourism Organization data)", "m.go.seoul.co.kr/news/2020/04/10/20200410014001 (850 m, 10 seats, stops at 15 m/s of wind)"]
+  },
+  {
+   "id": "sogeumsan",
+   "name": "소금산케이블카",
+   "kind": "gondola",
+   "ends": [
+    {"name": "통합센터", "at": [37.362265, 127.835056], "deck": 5},
+    {"name": "출렁다리 승강장", "at": [37.36719, 127.82639], "deck": 3, "own": 1, "est": "no mapped building: published length towards the end of the suspension bridge"}
+   ],
+   "length": 972,
+   "cabins": 22,
+   "glass": 0,
+   "seats": 10,
+   "speed": 5,
+   "minutes": 5.5,
+   "rgb": "d6d9da",
+   "hours": [
+    [5, 10, "0123456", 9, 18],
+    [11, 4, "0123456", 9, 17]
+   ],
+   "closed": {"dow": 1},
+   "fare": [18000, 0],
+   "note": "소금산 출렁다리 앞까지 올라가요. 아래는 섬강과 간현 유원지예요",
+   "src": ["info.koreacharts.com/tour/2800692/contents.html (Korea Tourism Organization data)", "www.wikitree.co.kr/articles/1028687 (972 m, 22 cabins)", "go.seoul.co.kr/news/newsView.php?id=20240906500237 (5 m/s)"]
+  },
+  {
+   "id": "myeongnyang",
+   "name": "명량해상케이블카",
+   "kind": "gondola",
+   "ends": [
+    {"name": "해남스테이션", "at": [34.572814, 126.30895], "deck": 8, "own": 1},
+    {"name": "진도스테이션", "at": [34.565966, 126.302587], "deck": 4, "own": 1, "est": "beside the mapped Jindo Tower, its neighbour in the address list"}
+   ],
+   "length": 920,
+   "cabins": 26,
+   "glass": 13,
+   "seats": 10,
+   "minutes": 7,
+   "rgb": "c03a30",
+   "hours": [
+    [1, 12, "12345", 10, 18],
+    [1, 12, "06", 9.5, 18]
+   ],
+   "fare": [15000, 13000, 18000, 16000],
+   "note": "울돌목 위 28m예요. 물살이 빠를 때는 소용돌이가 보여요",
+   "src": ["info.koreacharts.com/tour/2774392/contents.html (Korea Tourism Organization data)", "www.telltrip.com/domestic-travel/myeongnyang-maritime-cable-car-uldolmok-whirlpool (920 m, 26 cabins, 14 minutes both ways)"]
+  }
+ ]
+}

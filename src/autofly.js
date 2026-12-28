@@ -28,6 +28,10 @@ export function createAutoFly(coll, heightAt) {
     let t = hAt(x, z);
     // Infinity also finds buildings with a cut interior, which 1e5 skips.
     for (const y of [1e5, Infinity]) { const r = coll?.roofAt?.(x, z, y); if (Number.isFinite(r) && r > t) t = r; }
+    // The bounding box of a rotated hall can cover the open plaza. On
+    // the final descent only, use the actual ground footprints. Keep the
+    // roofs above and the padded clearance along the whole flight.
+    if (!pad && dest.apron && dest.x === x && dest.z === z && coll?.hits?.(dest,.36,null) === false) return t;
     for (const b of few) if (b.top > t && x > b.x0 - pad && x < b.x1 + pad && z > b.z0 - pad && z < b.z1 + pad) t = b.top;
     return t;
   };

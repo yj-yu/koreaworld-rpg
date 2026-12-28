@@ -35,8 +35,8 @@ export const PONDS=[
     islands:[{line:abs(1489,-1704,0,[1481.1,-1713.3],[1484,-1717.1],[1488.4,-1718.2],[1491.2,-1716.9],[1498.3,-1712.2],[1502.2,-1703.1],[1498.9,-1694.4],[1493.6,-1691.9],[1488.9,-1690.3],[1484.4,-1692.1],[1480.1,-1696.3],[1479.5,-1701.8],[1480.3,-1705.7],[1479.3,-1709.6]),
       top:30.1,moss:1,pines:7}],bridges:[]},
   // Jongmyo: two square ponds near the gate, each with a round island
-  {id:'jongmyo-south',land:'palace-jongmyo',x:1431.9,z:-641,turn:0,bank:29.9,water:29,own:1,line:abs(1431.9,-641,0,[1425.2,-628.9],[1445.6,-639.2],[1438.5,-653.1],[1418.1,-642.8]),islands:[{line:disc(.8,-.4,4.6,24),top:30,moss:1,pines:1}],bridges:[]},
-  {id:'jongmyo-north',land:'palace-jongmyo',x:1457.7,z:-699.1,turn:0,bank:31,water:30.1,own:1,line:abs(1457.7,-699.1,0,[1449.2,-687.2],[1471.5,-694],[1466.2,-711],[1443.9,-704.2]),islands:[{line:disc(0,-.4,5,24),top:31.1,moss:1,pines:1}],bridges:[]},
+  {id:'jongmyo-south',land:'palace-jongmyo',x:1431.9,z:-641,turn:0,bank:24.6,water:23.7,own:1,line:abs(1431.9,-641,0,[1425.2,-628.9],[1445.6,-639.2],[1438.5,-653.1],[1418.1,-642.8]),islands:[{line:disc(.8,-.4,4.6,24),top:24.7,moss:1,pines:1}],bridges:[]},
+  {id:'jongmyo-north',land:'palace-jongmyo',x:1457.7,z:-699.1,turn:0,bank:25.7,water:24.8,own:1,line:abs(1457.7,-699.1,0,[1449.2,-687.2],[1471.5,-694],[1466.2,-711],[1443.9,-704.2]),islands:[{line:disc(0,-.4,5,24),top:25.8,moss:1,pines:1}],bridges:[]},
 ];
 export const world=(p,[u,v])=>{const c=Math.cos(p.turn),s=Math.sin(p.turn);return [p.x+u*c+v*s,p.z-u*s+v*c];};
 export function inside(pts,x,z){

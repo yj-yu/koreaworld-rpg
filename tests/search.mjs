@@ -161,6 +161,10 @@ const {
     // Match the English name and romanized district in either order, even
     // when the nationwide directory arrives after the first query.
     const names = async q => (await mgr.suggest(q)).map(row => row[0]);
+    const yeosu = ['순천만 자연생태관', '순천만 국가정원 동문광장', '순천만국가정원 꿈의다리'];
+    assert.deepEqual(await names('RSU 여행'), yeosu);
+    assert.deepEqual(await names(' rsu  TRIP '), yeosu);
+    assert.equal(teleports.length, 0, 'previewing a regional trail does not move the player');
     assert.deepEqual(await names('Busan Beach'), []);
     map.pool.push(
       { n: '해운대해수욕장', s: '부산광역시', en: 'Haeundae Beach', c: 'p', x: 320000, z: 120000 },
@@ -563,6 +567,24 @@ const {
     assert.deepEqual(pinHistory[1], ['Map pin', '', 'p', 31, -91, '최근']);
     assert.equal(pinHistory.filter(row => row[0] === 'Map pin').length, 1);
     assert.equal(teleports.length, visits, 'recording a map click must not travel twice');
+    // The same itinerary must stay local even if typed on a filtered tab.
+    mgr.openModal('');
+    const station = makeEl('button');
+    station.dataset.t = 's';
+    rt.onclick({ target: station });
+    let directoryRequests = 0;
+    map.destinations = () => { directoryRequests++; };
+    inp.value = 'rsu trip';
+    inp.oninput();
+    assert.ok(!ls.innerHTML.includes(yeosu[0]));
+    station.dataset.t = 'a';
+    rt.onclick({ target: station });
+    for (const label of yeosu) assert.ok(ls.innerHTML.includes(label));
+    assert.equal(teleports.length, visits);
+    await mgr.teleportByInput('RSU 여행');
+    assert.equal(teleports.at(-1).label, yeosu[0]);
+    assert.equal(directoryRequests, 0);
+    delete map.destinations;
     console.log('[PASS] Walking photo spots, crossing cancellation and recent views');
     console.log('[PASS] Empty input, Korean composition, preview, picker, travel and recents');
 

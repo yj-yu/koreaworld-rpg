@@ -78,7 +78,13 @@ export function createTerminals() {
     dwell(ag, e, now, use) {
       const b = bays.get(e), d = b?.real ? STAND : b ? on ? standFor(now, b.hw, b.p) : ALIGHT /* the last arrivals only let people off */ : 20 + (((e.krSeed ?? e.id) * 13 + ag.slot * 7) % 11);
       ag._dw = d;
-      if (b) { b.clearing = null; b.coach = { ag, t0: now, until: now + d, n: ag.spawnN, takes: use?.takes !== false, drops: use?.drops !== false }; stats.stands++; stats.maxStand = Math.max(stats.maxStand, d); }
+      if (b) {
+        b.clearing = null;
+        b.coach = { ag, t0: now, until: now + d, n: ag.spawnN,
+          takes: (on || b.real) && use?.takes !== false, drops: use?.drops !== false };
+        stats.stands++;
+        stats.maxStand = Math.max(stats.maxStand, d);
+      }
       return d;
     },
     update(now, h, px, pz, scene) {
@@ -86,14 +92,33 @@ export function createTerminals() {
       const L = [];
       for (const b of bays.values()) {
         const c = b.coach;
-        if (c && (now >= c.until || !c.ag.active || c.ag.edge !== b.e || c.ag.spawnN !== c.n)) {
-          if (now >= c.until - 0.5 && c.ag.active) { stats.departures++; const r = ((c.until - b.p) % b.hw + b.hw) % b.hw; if (b.real ? now - c.until < 0.5 : r < 0.01 || r > b.hw - 0.01) stats.onSlot++; }
-          b.clearing = c; b.coach = null;
+        // A recycled fleet slot can still be active on the very same edge.
+        // It did not complete the previous call and must not inherit its bay.
+        if (c && (!c.ag.active || c.ag.spawnN !== c.n || b.e.dead)) {
+          b.coach = null;
+        } else if (c && (now >= c.until || c.ag.edge !== b.e)) {
+          if (now >= c.until - 0.5) {
+            c.departed = true;
+            stats.departures++;
+            const r = ((c.until - b.p) % b.hw + b.hw) % b.hw;
+            if (b.real ? now - c.until < 0.5 : r < 0.01 || r > b.hw - 0.01) stats.onSlot++;
+          }
+          b.clearing = c.ag.edge === b.e ? c : null;
+          b.coach = null;
         }
-        b.tLeft = nextSlot(now, b.hw, b.p) - now; b.left = b.coach ? b.coach.until - now : -1; b.arr = b.coach ? now - b.coach.t0 : -1; b.takes = b.coach?.takes; b.drops = b.coach?.drops;
+        const leaving = b.clearing;
+        if (leaving && (!leaving.ag.active || leaving.ag.edge !== b.e || leaving.ag.spawnN !== leaving.n)) b.clearing = null;
+        b.tLeft = on ? nextSlot(now, b.hw, b.p) - now : -1;
+        b.left = b.coach ? b.coach.until - now : -1;
+        b.arr = b.coach ? now - b.coach.t0 : -1;
+        b.takes = on && b.coach?.takes;
+        b.drops = b.coach?.drops;
+        b.closing = !on;
         // the standing coach's door (one door ahead of the front axle, kerb side) on the pavement edge, from where it really stands
         if (b.coach) { const m = b.coach.ag.motion, f = b.coach.ag.len * 0.4; b.dx = m[4] + m[7] * f - m[8] * 1.9; b.dz = m[6] + m[8] * f + m[7] * 1.9; } else b.dx = b.dz = NaN;
-        if (on && Math.hypot(b.cx - px, b.cz - pz) < BAY_R) L.push(b);
+        // Keep only the last arrival's door until the alighting interval
+        // ends. Do not create overnight queues or restart the daytime loop.
+        if (!b.e.dead && (on || b.drops) && Math.hypot(b.cx - px, b.cz - pz) < BAY_R) L.push(b);
       }
       if (scene?.userData) scene.userData.tb = L;
     },

@@ -14,11 +14,31 @@ import { createClouds } from './clouds.js';
 const { hypot, min } = Math, FAMOUS = new Set(['seorak', 'jiri', 'deogyu', 'taebaek', 'sobaek', 'mudeung', 'wolchul', 'chiak', 'hwangmae', 'sinbul']);
 const gates = GATES.map(g => { const [x, z] = xz(g.lat, g.lon); return { ...g, x, z }; }), HELLO = ['수고하셨어요. 정상이에요!', '안녕하세요. 여기 앉아 쉬다 가세요.', '반갑습니다. 조심히 내려가세요.'];
 
+// Repeat the painted distances in a readable toast, including every branch
+// at a junction. The course file stores arrow distances in tenths of a km.
+function courseText(site) {
+  if (site.boards) {
+    const ways = site.boards.map(([name, d]) => name + ' ' + (d / 10).toFixed(1) + 'km');
+    if (site.tag) ways.unshift(site.tag);
+    return ways.join(', ');
+  }
+  return site.rows.map(c => c.start + ' - ' + c.end + ' ' + (c.len / 1000).toFixed(1) + 'km').join(', ');
+}
+
 export function createLife({ THREE, env, scene }) {
   const K = makeKit({ THREE, scene, place: { id: 'peaks' } }), G = K.G, clouds = createClouds(THREE, scene); let here = null, hiker = null, valley = 0, fog = 0, stood = 0;
   /** the summit within r of the player, on its ground of now */
   const top = (P, r) => { let b = null, bd = r; for (const p of PEAKS) { const d = hypot(p.x - P.x, p.z - P.z); if (d < bd + 260 && loaded(p.x, p.z, 60)) { const t = summit(p, env.H), e = hypot(t.x - P.x, t.z - P.z); if (e < bd) { bd = e; b = { p, id: p.id, i: p.i, x: t.x, y: t.y, z: t.z }; } } } return b; };
-  const leave = () => { hiker?.dispose(); hiker = here = null; };
+  // Course stones follow mapped routes. The terrain maximum can be over
+  // 100 m away. Match height and locality too (two peaks are called 비로봉).
+  function stoneAt(t) {
+    if (t.p.marked && env.markers) for (const m of env.markers.values()) {
+      if (m.stone === t.p.top && Math.abs(m.elevation - t.p.ele) < 12 &&
+          hypot(m.x - t.p.x, m.z - t.p.z) < 400) return m;
+    }
+    return t;
+  }
+  const leave = () => { stood = 0; hiker?.dispose(); hiker = here = null; };
   const name = p => p.mountain === p.top ? p.top : `${p.mountain} ${p.top}`;
   async function reach(p) {
     const r = climb(K.kept, p.id, today().no); if (!r) return; K.save(); if (!r.first) { K.say('{name}에 다시 올랐어요. {n}번째예요.', { name: name(p), n: r.times }); return; }
@@ -37,7 +57,7 @@ export function createLife({ THREE, env, scene }) {
       else if (t) here = t; if (!here) { fog = 0; return; }
       const d = today(), h = hour(), W = G().weather, far = hypot(here.x - P.x, here.z - P.z), rest = resting({ hour: h, month: d.m, weekend: d.week % 6 === 0, mode: W?.mode, temp: tempAt(here.y), fame: FAMOUS.has(here.id) ? 1.2 : .7 });
       hiker?.want(rest && !env.low, d.no, far); // on low settings one person is half a millisecond a frame: the top stays empty
-      stood = K.onFoot() && onTop(P, here) ? stood + 1 : 0; if (stood === 4) reach(here.p); // two seconds on the top
+      stood = K.onFoot() && onTop(P, stoneAt(here)) ? stood + 1 : 0; if (stood === 4) reach(here.p); // two seconds on the top
       fog = P.y > here.y - 150 && cloudMorning(d.no, here.i, d.m) ? cloudSea({ hour: h, month: d.m, clear: (W?.mode || 'clear') === 'clear', wind: wind().ms, wet: W?.wet || 0, top: here.y }) : 0;
     },
     /** every frame while something here moves */
@@ -47,11 +67,25 @@ export function createLife({ THREE, env, scene }) {
     near(x, z, out) {
       if (!K.onFoot()) return; const put = (at, d, r, icon, label, run) => out.push({ kind: 'visit', s: at, x: at.x, z: at.z, d, r, low: -1, icon, label: K.L(label), run });
       const A = hiker?.who, away = A ? hypot(A.x - x, A.z - z) : 9; if (away < 3) return put(A, away, 3, '👋', '인사하기', () => { A.meet = .01; K.say(HELLO[(A.home.age + here.i) % HELLO.length]); });
-      if (here) { const d = hypot(here.x - x, here.z - z); if (d < 9) put(here, d, 9, '⛰️', '정상석 읽기', () => read(here.p)); return; }
-      for (const g of gates) { const d = hypot(g.x - x, g.z - z), r = g.off + 9; if (d < r && d > g.off * .5) { put(g, d, r, '📋', '입산 안내판 보기', () => K.say(...reading(today(), hour()))); return; } }
+      if (here) {
+        const t = here, at = stoneAt(t), d = hypot(at.x - x, at.z - z);
+        if (d < 9 && Math.abs(at.y - G().st.pos.y) < 6)
+          return put(at, d, 9, '⛰️', '정상석 읽기', () => read(t.p));
+      }
+      if (env.markers) for (const m of env.markers.values()) {
+        if (Math.abs(m.y - G().st.pos.y) >= 6) continue;
+        const d = hypot(m.x - x, m.z - z);
+        if (m.gate && d < 9) put(m, d, 9, '📋', '입산 안내판 보기', () => K.say(...reading(today(), hour())));
+        if (m.course && d < 6) put(m, d, 6, '🪧', '안내판 읽기', () => K.say(courseText(m.course)));
+      }
     },
     dispose() { leave(); clouds.dispose(); K.clear(); },
   };
 }
-/** Is there a summit within r or a gate within 90 m? */
-export const worth = (x, z, r) => PEAKS.some(p => Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) || gates.some(g => hypot(g.x - x, g.z - z) < g.off + 90);
+/** Some course boards are kilometres away from the nearest summit or park entrance. */
+export function worth(x, z, r, markers) {
+  if (markers) for (const m of markers.values()) {
+    if (m.course && Math.abs(m.x - x) < 25 && Math.abs(m.z - z) < 25) return true;
+  }
+  return PEAKS.some(p => Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) || gates.some(g => hypot(g.x - x, g.z - z) < g.off + 90);
+}

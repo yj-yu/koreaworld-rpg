@@ -35,6 +35,23 @@ const cue = (name,gain) => globalThis.__koopSfx?.cue?.(name,gain,undefined,undef
 const hold = (name,gain,rate) => globalThis.__koopSfx?.hold?.(name,gain,undefined,undefined,{rate});
 const tone = () => globalThis.__koopSfx?.cue?.('subway_arrive',.55);
 
+const recordedExpressRides = new WeakSet();
+// One token per boarding. A transfer keeps the ticket but starts a fresh ride.
+// Capture the leg before cancel() clears st.metro, even on a slow first load.
+export async function recordExpressRide(t, dest, game = globalThis.__game) {
+  const { ride, line, station } = t;
+  if (game?.st?.metro !== t || !ride || recordedExpressRides.has(ride) ||
+      (line.brand !== 'ktx' && line.brand !== 'srt') || !station.intercity ||
+      !dest.intercity || dest.id === station.id || t.run.order[ride.index] !== dest) return;
+  const km = Math.hypot(dest.x - station.x, dest.z - station.z) / 1e3;
+  if (!Number.isFinite(km) || km <= 0) return;
+  recordedExpressRides.add(ride);
+  try {
+    const city = game.cities || await game.loadCities?.();
+    city?.recordRailRide?.(km);
+  } catch {} // An unavailable journey card must never keep the passenger on board.
+}
+
 // Every street stair feeds the same unpaid room and paid concourse.
 export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, renderer, getPerson, surfaceAt,
   citizens, interact, riding, stations, otherExits, services, lineInfo:metroLine, origin, streamer, ground, holes, pavement, tracePass, quality, onJourney, toast, modal, showMap }) {
@@ -877,8 +894,10 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     const incoming={run:t.run,index:i,line:t.line.id,x:t.x,z:t.z-t.path.edge};
     const r=t.run, laps=r.lapTrains ? (t.ride.activeCycle-t.ride.cycle)/r.lapTrains : 0;
     ticket.metres=(ticket.metres || 0)+r.metres[i]-r.metres[t.dock]+(laps ? laps*r.metres[(r.order.length-1)/2] : 0);
-    if (dest.intercity && i!==t.dock)
+    if (dest.intercity && i!==t.dock) {
       (ticket.rides ||= []).push([t.line.id,stopOf(t.line.id,r.order[t.dock]),stopOf(t.line.id,dest)]);
+      recordExpressRide(t, dest);
+    }
     if (t.station!==dest) onJourney?.(t.station,dest,t.line.brand,r.times[i]-r.times[t.dock]-DWELL,interact()?.metroRun?.(t.station,dest));
     cancel();
     if(dest.intercity) portals.update(dest);

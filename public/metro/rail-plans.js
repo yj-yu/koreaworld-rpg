@@ -43,8 +43,10 @@ export const terminals={
   만종:plan(28,7,'fold','sand',[0,-8],34,16,8,'slats',-1,2),
   진부:plan(34,8,'wave','wood',[0,-9,9],38,19,9,'timber',1,2),
   강릉:plan(42,10,'oval','ivory',[0,-9,9],52,24,11,'truss',1,3),
-  원주:plan(32,8,'tilt','stone',[0,8],38,19,8,'clerestory',-1,2),
-  제천:plan(34,9,'crescent','silver',[0,-9,9],42,20,7,'slats',1,3),
+  원주:{...plan(32,8,'tilt','stone',[0,6.4],38,19,8,'clerestory',-1,2),vestibule:20.6},
+  // Jecheon: the existing three entrances share one recessed wing.
+  // The landmark supplies its upper glass wall and illuminated name.
+  제천:{...plan(34,9,'crescent','silver',[0,-6.4,6.4],42,20,7,'slats',1,3),vestibule:20.4},
   영주:plan(36,9,'fins','wood',[0,-10,10],44,21,9,'timber',1,3),
   안동:plan(44,8,'wave','brick',[0,-9,9],48,22,9,'ring',-1,3),
   영등포:plan(30,12,'mall','sand',[0,-7,7],48,22,7,'gallery',1,3),

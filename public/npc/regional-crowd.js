@@ -295,11 +295,12 @@ export const dayPopK = (sido, h, we) => {
 export const walkK = sido => (WALK_SHARE[sido] ? Math.min(1.4, Math.max(0.55, WALK_SHARE[sido] / WALK_NAT)) : 1);
 const sidoXZ = (x, z) => { const g = globalThis.__game, O = g?.manifest?.origin; return O ? g.streamer?.korea?.detectRegion?.(O.lat - z / O.kz, O.lon + x / O.kx)?.sido ?? null : null; };
 
+// towns: the rows of public/data/country/fivedays.json, five-day markets of the towns, in metres of the map
 // markets: [name, sido, lat, lon, [day digits]] as MARKET_DATA.markets; toXZ(lat, lon) -> [x, z]; day = KST day of month
 // Friday and Saturday nights in the regional downtowns (traffic-ext/nightlife.js): the walking crowd is lifted toward NIGHT_PED of
 // the 18:00 peak, by the night weight (time x place), until 01:00
 export function createRegionalCrowd(data, toXZ) {
-  const mk = (data?.markets || []).map(([name, , la, lo, ds]) => { const [x, z] = toXZ(la, lo); return { name, x, z, ds }; }), NL = createNightlife(toXZ);
+  const mk = (data?.markets || []).map(([name, , la, lo, ds]) => { const [x, z] = toXZ(la, lo); return { name, x, z, ds }; }).concat((data?.towns || []).map(([name, , ds, x, z]) => ({ name, x, z, ds }))), NL = createNightlife(toXZ);
   const tm = TERMINALS.map(t => { const [x, z] = toXZ(t.lat, t.lon); return { name: t.n, x, z }; });
   const dn = NIGHT_SPOTS.map(([name, la, lo, r]) => { const [x, z] = toXZ(la, lo); return { name, x, z, r }; });
   // the station lists are fetched in a page only (taxi-demand load); until then only the downtowns count
@@ -1188,8 +1189,14 @@ export function createStationFlow() {
 // Same borrowing as the bus riders (saveRb / restoreRb), so crowds do not drain. Estimated behaviour (no ridership data).
 export const TERM_NEAR = 170, TERM_MAX = 2, TERM_QMAX = 10, TERM_BOARD = 18, TERM_GAP = 0.9, TERM_HOLD = 150;
 export function createTerminalFlow() {
-  const Q = new Map(), pool = [], walkers = [], seenArr = new Map();
+  // A call survives a road replan at the same bay, but not reuse of the
+  // fleet slot. Weak keys don't retain streamed edges after departure.
+  const Q = new Map(), pool = [], walkers = [], seenArr = new WeakSet();
   const stats = { bays: 0, joined: 0, boarded: 0, alighted: 0, maxQueue: 0, departures: [] };
+  const currentCall = b => {
+    const c = b.coach;
+    return c && c.ag.active && c.ag.edge === b.e && c.ag.spawnN === c.n && !b.e.dead ? c : null;
+  };
   function frame(dt, now, tb, crowd, ctx) {
     if (!tb?.length && !Q.size && !pool.length && !walkers.length) return;
     const live = roster(crowd, ctx);
@@ -1216,10 +1223,39 @@ export function createTerminalFlow() {
         const hk = (Math.imul(Math.round(b.x), 0x9e3779b1) ^ Math.imul(Math.round(b.z), 0x85ebca6b)) >>> 0;
         Q.set(b, q = { slots, qd, line: [], t: 0, bt: 0, base: 2 + hk % 3, hk });
       }
-      const yaw = Math.atan2(-b.fx * q.qd, -b.fz * q.qd), coach = b.left >= 0, cap = Math.min(q.slots.length, coach ? TERM_QMAX : q.base);
+      const call = currentCall(b);
+      const coach = call && b.left >= 0;
+      const yaw = Math.atan2(-b.fx * q.qd, -b.fz * q.qd), cap = Math.min(q.slots.length, coach ? TERM_QMAX : q.base);
+      // Finish the old door movement before dispatching anyone else. Two
+      // successive arrivals may have no empty frame between their stands.
+      for (let i = q.line.length - 1; i >= 0; i--) {
+        const a = q.line[i];
+        if (a._rd !== 7) continue;
+        if (a.ab) {
+          q.line.splice(i, 1);
+          stats.boarded++;
+          q.boarded++;
+          pool.push({ a, t: now });
+        } else if (q.call !== call || !coach || !b.takes) {
+          a._rd = 6;
+        }
+      }
+      if (q.call !== call) {
+        if (q.call?.departed) {
+          stats.departures.push(q.boarded);
+          if (stats.departures.length > 100) stats.departures.shift();
+        }
+        q.call = call;
+        q.boarded = 0;
+        q.bt = 1.6;
+      }
+      if (b.closing && q.line.length) {
+        for (const a of q.line) restoreRb(a);
+        q.line.length = 0;
+      }
       // join
       q.t += dt;
-      if (q.line.length < cap && q.t >= (coach ? 2.5 : 8)) {
+      if (!b.closing && q.line.length < cap && q.t >= (coach ? 2.5 : 8)) {
         q.t = 0;
         let a = (crowd || []).filter(v => idle(v) && Math.hypot(v.x - b.x, v.z - b.z) < 30).sort((u, v) => Math.hypot(u.x - b.x, u.z - b.z) - Math.hypot(v.x - b.x, v.z - b.z))[0];
         const sx = b.x - b.fx * 20, sz = b.z - b.fz * 20;
@@ -1236,25 +1272,19 @@ export function createTerminalFlow() {
         const a = q.bt >= 1.6 && q.line.find(v => v._rd === 6);
         if (a) { q.bt = 0; a._rd = 7; a.st = { x: door[0], z: door[1], y: a.y, yaw: Math.atan2(-b.rx, -b.rz), s: 1, h: 1 }; a.wt = 20; }
       } else q.bt = 1.6;
-      for (let i = q.line.length - 1; i >= 0; i--) {
-        const a = q.line[i];
-        if (a._rd === 7 && a.ab) { q.line.splice(i, 1); stats.boarded++; (q.dep ||= { n: 0 }).n++; pool.push({ a, t: now }); }
-        else if (a._rd === 7 && !coach) { a._rd = 6; }
-      }
       // everyone else stands in their slot (moves up as the front leaves)
       let k = 0;
       for (const a of q.line) { if (a._rd !== 6) continue; const [x, z] = q.slots[Math.min(k++, q.slots.length - 1)]; a.st = { x, z, y: a.y, yaw, s: 1 }; a.wt = 60; }
       stats.maxQueue = Math.max(stats.maxQueue, q.line.length);
-      // a departure: the coach left (record who got on)
-      if (q.was && !coach) { stats.departures.push(q.dep?.n | 0); if (stats.departures.length > 100) stats.departures.shift(); q.dep = null; }
-      q.was = coach;
-      // alight: once per coach arrival
-      if (coach && b.drops !== false && b.arr >= 0) {
+      // Time the exits from the actual arrival. Walking up to a coach
+      // about to leave must not replay the whole arrival from the start.
+      if (coach && b.drops !== false && b.arr >= 0 && !seenArr.has(call)) {
+        seenArr.add(call);
         const key = Math.round(now - b.arr);
-        if (seenArr.get(b) !== key) {
-          seenArr.set(b, key);
-          const n = 4 + ((q.hk + key * 7) >>> 0) % 7;
-          for (let i = 0; i < n; i++) walkers.push({ b, at: now + 2 + 1.3 * i, a: null });
+        const n = 4 + ((q.hk + key * 7) >>> 0) % 7;
+        for (let i = 0; i < n; i++) {
+          const delay = 2 + 1.3 * i - b.arr;
+          if (delay >= 0 && delay < b.left) walkers.push({ b, call, at: now + delay, a: null });
         }
       }
     }
@@ -1262,14 +1292,16 @@ export function createTerminalFlow() {
     for (let i = walkers.length - 1; i >= 0; i--) {
       const w = walkers[i];
       if (!w.a) {
+        const b = w.b;
+        if (!nearSet.has(b) || currentCall(b) !== w.call || b.drops === false) { walkers.splice(i, 1); continue; }
         if (now < w.at) continue;
-        const b = w.b; if (!nearSet.has(b)) { walkers.splice(i, 1); continue; }
         const a = pool.shift()?.a || backgroundWalker(crowd, ctx);
         if (!a) { walkers.splice(i, 1); continue; }
         saveRb(a);
         const x0 = b.dx === b.dx ? b.dx : b.x, z0 = b.dz === b.dz ? b.dz : b.z;
         const x1 = x0 + b.rx * 2.5, z1 = z0 + b.rz * 2.5, x2 = x1 - b.fx * 25, z2 = z1 - b.fz * 25;
         Object.assign(a, { x: x0, z: z0, y: null, pts: [x0, z0, x1, z1, x2, z2], vi: 1, d: 1, _tv: -1, ab: 0, st: 0, wt: 0, _rd: 8, yaw: Math.atan2(b.rx, b.rz) });
+        w.b = w.call = null;
         w.a = a; w.t = now; w.end = [x2, z2]; stats.alighted++;
         continue;
       }
@@ -1279,7 +1311,9 @@ export function createTerminalFlow() {
     // boarders are kept 150 s (not 30 s as the bus riders): the next coach in brings people off, out of this pool first
     for (let i = pool.length - 1; i >= 0; i--) { const p = pool[i], r = p.a._rb; if (now - p.t > TERM_HOLD && (!r || ctx.unseen(r.x, r.z))) { restoreRb(p.a); pool.splice(i, 1); } }
   }
-  return { frame, stats, get queues() { return [...Q.values()].map(q => q.line.length); }, get places() { return [...Q.values()].map(q => q.slots.length); }, get pool() { return pool.length; }, get walking() { return walkers.filter(w => w.a).length + [...Q.values()].reduce((s, q) => s + q.line.length, 0); } };
+  // The manager uses walking to decide whether to send a cleanup frame.
+  // Pending door departures need that frame even before an actor is cast.
+  return { frame, stats, get queues() { return [...Q.values()].map(q => q.line.length); }, get places() { return [...Q.values()].map(q => q.slots.length); }, get pool() { return pool.length; }, get walking() { return walkers.length + [...Q.values()].reduce((s, q) => s + q.line.length, 0); } };
 }
 
 // [BLDG-B] Waiting at regional bus shelters. The city shelters (src/props/bus-stops.js fitFixedStops: scene.userData.xsP, the fitted
@@ -1366,12 +1400,21 @@ export function createShelterWait(riders, opt = {}) {
       const keep = new Set();
       for (const [, s] of (shelters || []).map(s => [Math.hypot(s.x - ctx.px, s.z - ctx.pz), s]).filter(v => v[0] < WAIT_NEAR).sort((a, b) => a[0] - b[0]).slice(0, WAIT_SH)) {
         const k = Math.round(s.x) + ',' + Math.round(s.z); keep.add(k);
-        if (S.has(k)) continue;
+        // A late pavement tile can replace a pole with a shallow shelter
+        // at the same rounded location. Keep the queue and any open door.
+        const previous = S.get(k), roof = opt.seoul ? undefined : (s.k ?? 0);
+        if (previous && previous.roof === roof && previous.x === s.x && previous.z === s.z) continue;
         const tl = Math.hypot(s.tx, s.tz) || 1, ux = s.tx / tl, uz = s.tz / tl, nx = -uz, nz = ux, hk = hash(s.x, s.z);
         // stand spots: along the shelter (or around the pole, 2.3 m back along the road, 0.9 m toward it), on the pavement if one is
-        const base = s.k === 2 ? [[-2.3, -0.2], [-3.4, -0.2], [-1.2, -0.2], [-4.5, -0.2]] : s.k === 1 ? [[-1, -0.2], [1, -0.2], [0, 0.3], [-2.2, -0.4]] : [[-2.4, -0.3], [-0.8, -0.3], [0.8, -0.3], [2.4, -0.3]].concat(opt.seoul ? [[-3.8, -0.6], [3.8, -0.6], [-1.6, -1.1], [1.6, -1.1]] : []); // Seoul: past the ends and toward the kerb when it fills
+        const base = s.k === 3 ? [[-1, -.25], [1, -.25], [0, -.25], [2.1, -.25]] : s.k === 2 ? [[-2.3, -0.2], [-3.4, -0.2], [-1.2, -0.2], [-4.5, -0.2]] : s.k === 1 ? [[-1, -0.2], [1, -0.2], [0, -0.2], [-2.2, -0.4]] : [[-2.4, -0.3], [-0.8, -0.3], [0.8, -0.3], [2.4, -0.3]].concat(opt.seoul ? [[-3.8, -0.6], [3.8, -0.6], [-1.6, -1.1], [1.6, -1.1]] : []); // Seoul: past the ends and toward the kerb when it fills
         const slots = base.map(([u, v]) => { for (const dv of [0, 0.5, -0.5]) { const x = s.x + ux * u + nx * (v + dv), z = s.z + uz * u + nz * (v + dv); if (!ctx.ok || ctx.ok(x, z)) return [x, z]; } return [s.x + ux * u + nx * v, s.z + uz * u + nz * v]; });
-        S.set(k, { md: s.md, x: s.x, z: s.z, ux, uz, nx, nz, hk, slots, line: [], t: 2 + hk % 4, bs: null, yaw: Math.atan2(-nx, -nz), bk: opt.seoul ? 1 : busRideK((opt.sido || sidoXZ)(s.x, s.z)) });
+        if (previous) {
+          // Recompute targets even when the fit moved only along z.
+          for (const a of previous.line) if (a.st?.qk === previous) a.st.qk = null;
+          Object.assign(previous, { roof, x: s.x, z: s.z, ux, uz, nx, nz, slots, yaw: Math.atan2(-nx, -nz) });
+          continue;
+        }
+        S.set(k, { roof, md: s.md, x: s.x, z: s.z, ux, uz, nx, nz, hk, slots, line: [], t: 2 + hk % 4, bs: null, yaw: Math.atan2(-nx, -nz), bk: opt.seoul ? 1 : busRideK((opt.sido || sidoXZ)(s.x, s.z)) });
       }
       for (const [k, q] of S) if (!keep.has(k) && (ctx.unseen(q.x, q.z) || Math.hypot(q.x - ctx.px, q.z - ctx.pz) > 260)) { for (const a of q.line) release(a); q.line.length = 0; S.delete(k); }
       stats.shelters = keep.size;

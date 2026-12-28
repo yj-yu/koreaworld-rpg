@@ -304,7 +304,12 @@ export function buildAirport(T,scene,collider,field,time) {
     root.add(stand.cabin);
     stand.sleeve=sleeve.finish();
     const [x,,originZ]=pt(t,t.door,0,0);
+    // The sleeve is stationary while passengers walk through it. Only
+    // rebuild its local transform during docking and pushback.
+    let extension;
     stand.extend=f=>{
+      if(f===extension)return;
+      extension=f;
       const scale=1-f, a=scale*t.u, b=scale*t.v;
       stand.sleeve.matrixAutoUpdate=false;
       stand.sleeve.matrix.set(

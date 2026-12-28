@@ -6,18 +6,20 @@ import { createLeveled, exportLeveled } from './lib/leveled-kit.mjs';
 import { wind } from './lib/changwon/giwa.mjs';
 import { yeongnamnu } from './lib/changwon/yeongnamnu.mjs';
 import { ballpark } from './lib/changwon/ballpark.mjs';
-import { ceco } from './lib/changwon/ceco.mjs';
+import { writeCeco } from './lib/changwon/ceco.mjs';
 import { gyeongnam } from './lib/changwon/civic.mjs';
 import { changwonHall } from './lib/r8-coast/changwon-hall.mjs';
 import { jeodo } from './lib/changwon/jeodo.mjs';
 import { jinju } from './lib/changwon/jinju.mjs';
 import { gimhae } from './lib/changwon/gimhae.mjs';
 import { jungang } from './lib/changwon/jungang.mjs';
-import { arthall } from './lib/changwon/arthall.mjs';
+import { writeArtHall } from './lib/changwon/arthall.mjs';
 import { masan } from './lib/changwon/masan.mjs';
 import { yongji } from './lib/changwon/yongji.mjs';
 import { pnuh } from './lib/changwon/pnuh.mjs';
 import { busterm } from './lib/changwon/busterm.mjs';
+import { bakeTerminalLight } from './lib/terminal-light.mjs';
+import { terminalAngle, writeTerminalWalk } from './lib/changwon/busterm-walk.mjs';
 import { court } from './lib/changwon/court.mjs';
 
 const RECIPES = {
@@ -26,9 +28,9 @@ const RECIPES = {
   // Field 101, 123, 122 m, fence 3.3 m, 22,112 seats, opened 2019: https://en.wikipedia.org/wiki/Changwon_NC_Park
   // The 33.1 by 18 m screen, the axis and the deck layout are estimated.
   'changwon-masan-baseball': { build: ballpark, opts: { matte: { rough: .8, metal: .02 }, emissive: [.95, .95, 1] } },
-  // Opened 2005, 7,827 m2 of exhibition space with a 10 m ceiling, 8 m convention hall, third floor conference hall:
-  // https://www.cvent.com/venues/ko-KR/changwon/convention-center/changwon-exhibition-and-convention-center/venue-002f82d1-d4bc-47c5-aa38-ce8ed24a5fa2
-  'changwon-ceco': { build: ceco, opts: { emissive: [1, .88, .68] } },
+  // 1F public doors, 3F exhibition halls, 11F west block. Requires Blender 4.3.2.
+  // https://www.ceco.co.kr/bbx/content.php?co_id=02_01
+  'changwon-ceco': { write: writeCeco },
   // Plan of the long slab, its three forecourts and the rear offices from the map footprints. Storeys and front are estimated.
   'civic-gyeongnam-office': { build: gyeongnam, opts: { emissive: [1, .9, .7] } },
   // 170 m long, 3 m wide, 13.5 m over the sea, 1980s: https://sports.khan.co.kr/article/200610252200183
@@ -44,11 +46,11 @@ const RECIPES = {
   'civic-changwon-city-hall': { build: changwonHall, opts: { emissive: [1, .9, .72] } },
   // Two storeys above ground were planned in 2009: https://itwiki.kr/w/%EC%B0%BD%EC%9B%90%EC%A4%91%EC%95%99%EC%97%AD
   // Hall plan from the map footprint. The roof wave, front and heights are estimated.
-  'station-ktx-changwon-jungang': { build: jungang, opts: { emissive: [.96, .95, .86] } },
+  'station-ktx-changwon-jungang': { write: jungang },
   // Main hall, small hall, seven exhibition rooms and the position: https://info.koreacharts.com/tour/130244/contents.html
   // About 12,000 pyeong of floor in all, opened 2000: https://knnews.co.kr/news/articleView.php?idxno=240146
   // Outline and top height from the map. Stage tower, roof slope, lobby front and materials are estimated.
-  'culture-changwon-seongsan': { build: arthall, opts: { flat: true, matte: { rough: .7, metal: .06 }, emissive: [1, .88, .66] } },
+  'culture-changwon-seongsan': { write: writeArtHall },
   // L shaped plan, 14.5 m top and the track lines under the rear hall from the map. Fronts, storeys, piers and colours are estimated.
   'station-city-masan': { build: masan, opts: { flat: true, matte: { rough: .7, metal: .05 }, emissive: [.98, .94, .84] } },
   // 1 km waterside path and a summer music fountain: https://www.ktriptips.com/kor/tourspot/2656383
@@ -58,8 +60,8 @@ const RECIPES = {
   // The 33 m street side ward, storeys, fronts, lobby, links, rooftops and colours are estimated.
   'hospital-yangsan-pnu': { build: pnuh, opts: { flat: true, matte: { rough: .72, metal: .04 }, emissive: [1, .94, .8] } },
   // On this site since 1989, about 16,000 m2 for the terminal: https://knnews.co.kr/news/articleView.php?idxno=411540
-  // Flared outline from the map, placed by the bus stops of the same name. Height, fronts, bay count and roof are estimated.
-  'terminal-changwon': { build: busterm, opts: { flat: true, matte: { rough: .7, metal: .05 }, emissive: [1, .95, .84] } },
+  // The Blender source cites the avenue view. Bay count, roof structure and heights are estimates.
+  'terminal-changwon': { build: busterm, finish: (doc,id) => bakeTerminalLight(doc,id,terminalAngle), afterExport: writeTerminalWalk, opts: { flat: true, matte: { rough: .7, metal: .05 }, emissive: [1, .95, .84] } },
   // Joined plan of the front slab, middle block and rear wing from the map; the avenue side is taken as the front.
   // Storeys, heights, porch, windows and colours are estimated.
   'civic-changwon-district-court': { build: court, opts: { flat: true, matte: { rough: .74, metal: .03 }, emissive: [1, .92, .76] } },
@@ -67,7 +69,9 @@ const RECIPES = {
 
 const ids = process.argv.slice(2);
 for (const id of ids.length ? ids : Object.keys(RECIPES)) {
+  if (RECIPES[id].write) { console.log(JSON.stringify(await RECIPES[id].write())); continue; }
   const { build, opts } = RECIPES[id], L = createLeveled(opts);
   build(L); wind(L);
-  console.log(JSON.stringify(await exportLeveled(L, id)));
+  console.log(JSON.stringify(await exportLeveled(L, id, { finish: RECIPES[id].finish })));
+  RECIPES[id].afterExport?.();
 }

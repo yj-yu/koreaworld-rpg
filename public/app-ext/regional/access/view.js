@@ -3,7 +3,7 @@ import { categories } from './nearby.js';
 
 // Button actions only contain internal tokens or indexes. Place names use
 // the search manager's escaped, bilingual renderer in text position.
-function button(action, caption, pressed) {
+export function button(action, caption, pressed) {
   const state = pressed === undefined ? '' : ' aria-pressed="' + pressed + '"';
   return '<button data-region="access:' + action + '"' + state + '>' + caption + '</button>';
 }
@@ -45,6 +45,7 @@ export function itinerary(access, { enN }) {
   const { legs, sum } = measure(stops);
   let html = button('results', '검색 결과로');
   if (stops.length > 1) html += button('undo', '마지막 장소 빼기');
+  if (stops.at(-1)[1].split(',')[0] === '기차역') html += button('rail', '환승 없는 열차 시간표');
   if (stops.length < MAX_STOPS) html += button('types', '다음 장소 추가');
   html += '<b>' + enN(stops.at(-1)[0]) + '</b>';
   if (legs.length) {

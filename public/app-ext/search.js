@@ -1,5 +1,5 @@
 // 검색 창(/ 키, 🔎) 본체: 번들 밖 모듈 (번들 줄이기 2026-12-18). src/search/index.js(번들 안, 작음)가 의존성을 넘겨 make 를 부른다
-import { airportRows } from '../airports/search.js';
+import { airportRows, arrivalRows } from '../airports/search.js';
 import { queryCategory, namesNorth, isNorthKorea, nearScore, createNear } from './search-near.js';
 export default function make(__lib) {
 const { getSh, fmt, ldJ, svJ, romanizeKo, matchTok, toChoseong, parseExternalMapInput, rankSearchMatch, inKorea, QUICK_JUMPS, KOREA_QUICK_JUMPS, NORTH_JUMPS, loadGuide, assetUrl } = __lib;
@@ -119,7 +119,9 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   // 자료마다 띄어쓰기만 다른 가까운 장소는 먼저 나온 결과를 남긴다.
   function appendUnique(results, place) {
     const name = nameKey(place);
-    if (!results.some(r => nameKey(r) === name && Math.hypot(place[3] - r[3], place[4] - r[4]) < 400))
+    // Opposite platforms may share a name. Keep both directions selectable.
+    if (!results.some(r => nameKey(r) === name &&
+        Math.hypot(place[3] - r[3], place[4] - r[4]) < (place.stop || r.stop ? 5 : 400)))
       results.push(place);
   }
   // Search rows are append-only. Cache text on the row, never distance or a
@@ -145,8 +147,8 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   // Parts of a place (an airport's runways and terminals) rank after every other prefix match.
   const sub = (i, score) => i.sub && score >= 1e6 && score < 2e6 ? score + 9e5 : score;
   // 30차: 근처 가게, 병원, 공원(번들 밖 search-near.js). 글자를 넣었을 때만 받는다
-  const near = createNear({ manifest, pos, assetUrl, fetchJson: fj });
-  const nearReady = q => q && q.trim() ? near.ensure().then(r => (op && draw(), r)) : Promise.resolve([]);
+  const near = createNear({ manifest, pos, assetUrl, fetchJson: fj, streamer });
+  const nearReady = q => q && q.trim() ? near.ensure(q).then(r => (op && draw(), r)) : Promise.resolve([]);
   const northOf = i => (i.north ??= isNorthKorea(...ll(i[3], i[4])));
   let nature = [], pending, timer;
   function natureFor(q, signal) {
@@ -162,8 +164,10 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     nature = [];
   };
   const find = (q, c = tab, extra = nature) => {
-    init();
     q = fold(q);
+    const trail = arrivalRows(q, c);
+    if (trail) return trail;
+    init();
     const matches = [], latin = ltn(q), accepts = prepareQuery(q, latin);
     const opt = { cat: q && queryCategory(q), northQuery: namesNorth(q) };
     const scan = list => { for (const i of list) {
@@ -176,6 +180,18 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     } };
     scan(db);
     if (q) scan(near.rows);
+    const stop = near.platformQuery(q);
+    if (stop !== null && (c === 'a' || c === 's')) {
+      const en = ltn(stop), test = stop && prepareQuery(stop, en);
+      for (const i of near.stops) {
+        const d = dist(i);
+        if (d > 1.5 || (test && !test(i))) continue;
+        // Match complete public codes and routes ahead of embedded digits.
+        const code = stop && i[1].split(', ').slice(1).some(value => value.toLowerCase() === stop.toLowerCase());
+        const score = test && !code ? rankSearchMatch(i, stop, d, en ? enOf(i) : '') : d;
+        matches.push({ row: i, score });
+      }
+    }
     if (q && (c === 'a' || c === 'p')) matches.push(...extra);
     matches.sort((a, b) => a.score - b.score);
     const results = [];
@@ -234,7 +250,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   function previewRow(row) {
     if (op) globalThis.window?.__game?.screens?.search(row, vw.indexOf(row));
   }
-  const draw = (q = inp.value.trim()) => {
+  const draw = (q = inp.value.trim(), localRows) => {
     if (guide) {
       vw = guide.rows;
       ls.innerHTML = guide.head + vw.map(row).join('');
@@ -244,7 +260,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     const e = parseExternalMapInput(q);
     const recent = !q && tab === 'a' ? stg() : [];
     vw = e ? (e.ok ? [[e.label, fx(e.lat, e.lon), 'e', ...xz(e.lat, e.lon), e.source]] : [])
-      : [...recent, ...find(q, tab).filter(i => !recent.some(r => r[0] === i[0] && Math.hypot(r[3] - i[3], r[4] - i[4]) < 5))];
+      : localRows ?? [...recent, ...find(q, tab).filter(i => !recent.some(r => r[0] === i[0] && Math.hypot(r[3] - i[3], r[4] - i[4]) < 5))];
     if (!e && q[1]) for (const place of nom) appendUnique(vw, place);
     if (ai >= vw.length) ai = 0;
     const nav = (a, k, h, cls = '', end = '') => `<nav${cls}><b>${h}</b>${a.map((j, i) => `<button data-${k}=${i}>${enN(j[0])}</button>`).join('')}${end}</nav>`; // 머리글은 글자로 (CSS content는 영어로 바뀌지 않음)
@@ -353,6 +369,10 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     pendingTrails = null;
     ai = 0; nom = []; clearTimeout(nt);
     const q = inp.value.trim(), id = ++rid;
+    // A complete airport itinerary lives locally. Cancel any pending
+    // previous lookup and avoid sending the itinerary to a geocoder.
+    const trail = arrivalRows(q, tab);
+    if (trail) return draw(q, trail);
     map.destinations?.(q);
     resetNature();
     nearReady(q);
@@ -390,6 +410,8 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   };
   const teleportByInput = async txt => {
     if (!txt?.trim()) return { ok: false };
+    const trail = arrivalRows(txt, 'a');
+    if (trail) return go(trail[0], 'offline');
     if (streamer?.enableKorea && !streamer.korea) { map.extendKorea?.(await streamer.enableKorea()); syncPool(); }
     init(); await Promise.all([jp, map.destinations?.(txt), nearReady(txt)]);
     const e = parseExternalMapInput(txt), i = e ? e.ok && [e.label, e.source, 'a', ...xz(e.lat, e.lon)] : find(txt, 'a', [])[0] ?? (await natureFor(txt.trim()))[0]?.row;
@@ -468,6 +490,8 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   };
   const suggest = async q => {
     if (!q.trim()) return [];
+    const trail = arrivalRows(q, 'a');
+    if (trail) return trail;
     init(); await Promise.all([jp, nearReady(q)]);
     const e = parseExternalMapInput(q);
     if (e) return e.ok ? [[e.label, fx(e.lat, e.lon), 'e', ...xz(e.lat, e.lon)]] : [];
