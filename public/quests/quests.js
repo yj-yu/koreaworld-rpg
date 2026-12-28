@@ -2,6 +2,7 @@
 // 원래 src/quests/index.js
 // Vite 번들 밖 모듈(public/phone, public/interact와 같은 방식): 처음 쓸 때 한 번 받는다. 번들 함수와 three.js는 lazy-entry가 globalThis.__koopLib로 넘겨 준다.
 import { levelOf, giftOf } from '../god/levels.js';
+import { lineIcons } from '../ui/line-icons.js';
 import { JOB, KINDS, DUTY, settle, alive, comboPct, rankInfo, rankOf, tripScale, quickTip, limitOf, longer, taxiMeter, windowMs } from './shift.js';
 const { THREE, mergeGeometries, Dist, fmt, colGeo, mkEl, ldJ, svJ, getSh } = globalThis.__koopLib;
 document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('quests.css', import.meta.url).href }));
@@ -465,14 +466,14 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     c.querySelectorAll('button').forEach((el, i) => { el.onclick = btns[i][1]; });
     // 같은 이름 단추(지도에 표시 등)가 여러 카드에 있으므로 단추마다 카드 제목을 설명으로 이어 줌
     const tb = c.querySelector?.('b'); if (tb) { tb.id = `qcard-t${++qcN}`; c.querySelectorAll('button').forEach(el => el.setAttribute?.('aria-describedby', tb.id)); }
-    return c;
+    lineIcons(c, D); return c;
   }
   function renderModal() {
     const screens = window.__game?.screens;
     screens?.header(modalEl.querySelector('.qpanel'), 2);
     const { roofs, titles, hopBest, tankN } = getRoofProgress();
     statsEl.textContent = fmt(Q.statsTpl, { lv: levelOf(state.xp), xp: state.xp.toLocaleString(), won: state.won.toLocaleString(), v: nK(state.visited), r: nK(roofs), h: hopBest > 1 ? fmt(Q.comboTpl, { h: hopBest }) : '', t: tankN ? fmt(Q.tankTpl, { t: tankN }) : '', p: nK(state.photos), pn: photos.length, g: nK(state.gates) });
-    const cs = window.__game?.cities?.summary(); cityStat.textContent = cs?.cities ? `🧭 도착 도장 ${cs.cities}/${cs.total}, 완성 ${cs.complete}` : '';
+    const cs = window.__game?.cities?.summary(); cityStat.textContent = cs?.cities ? `🧭 도착 도장 ${cs.cities}/${cs.total}, 완성 ${cs.complete}` : ''; lineIcons(cityStat, D);
     for (const b of tabBtns) {
       const active = b.dataset.qtab === tab;
       b.classList.toggle(QI[27], active);

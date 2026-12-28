@@ -509,6 +509,7 @@ ui/exploration.js
 ui/indoor-map.js
 ui/instruments.js
 ui/kb-inset.js
+ui/line-icons.js
 ui/menu.js
 ui/messages.js
 ui/nearby.js
