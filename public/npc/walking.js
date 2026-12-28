@@ -7,6 +7,26 @@ const { abs, min, max, floor, sqrt, ceil } = Math;
 // aliases, including pedestrians on opposite sides of the wrapped grid.
 const cell = (x, z) => ((x & 63) << 6) | (z & 63);
 
+// vi is the point ahead. The kerb normal is stored in chain order even
+// when someone walks from vi+1 to vi. At a bend the next segment differs.
+export const kerbEnd = a => min(a.vi + (a.d < 0 ? 1 : 0), (a.pts.length >> 1) - 1) * 2;
+
+// On a long pavement a direct line to the next vertex made people drift
+// across the flow for a whole block. Fit a short approach to their own
+// place, only if both legs are open. Distances are estimates in metres.
+export function pavementApproach(a, ux, uz, length, tx, tz, coll, openWay) {
+  const c = a.ch, i = a.vi * 2;
+  if (!c || !(c.c <= 3) || c.p !== a.pts || c.trail || c.deck || c.bridge || c.sky || c.wy ||
+      a._np || a._crossWalk || a.xg || a._rd || a._cp || a.st || i < 2 || i >= c.p.length - 2 || !coll.kindAt) return;
+  const dx = tx - a.x, dz = tz - a.z, side = abs(dz * ux - dx * uz);
+  if (side <= .45) return;
+  const ahead = dx * ux + dz * uz, reach = max(5, side / .33);
+  if (ahead <= reach + 3 || ahead > length + 1 || coll.kindAt(c.p[i], c.p[i + 1]) !== 2) return;
+  const x = tx - ux * (ahead - reach), z = tz - uz * (ahead - reach);
+  if (coll.kindAt(x, z) === 2 && openWay(a.x, a.z, x, z) && openWay(x, z, tx, tz))
+    return { x, z, ux, uz };
+}
+
 // A group can occupy the last metre of a park visit for minutes. A*
 // may finish far from the original walk. Backtrack on its own waypoints
 // instead of cutting straight through the park. Signal gates point in

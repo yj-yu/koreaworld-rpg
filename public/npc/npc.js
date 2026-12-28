@@ -50,7 +50,7 @@ import { breakNow, lunarPhase, suneungNow } from '../lib/kr-holidays.js';
 import { paintedCrossings, crossingIndex, zebraLinks, crossingClear, onCrossing, fitsKerb, cutAtZebras } from './crosswalk.js';
 import { sidewalkQueue } from './sidewalk-queue.js';
 import { createNotice, showOf } from './notice-player.js';
-import { createHomeProbes, passed, trimAlleys, retracePark, pedestrianFlow, pedestrianLink, pedestrianRoute, sidewalkCourtesy, rainWalk, recentRain, walkGreeting, canJoinWalk, canPauseAlone, pauseAtWaypoint, offerRoom, MEET_STREET, FRIEND_STREET, OTHER_STREET, SHARED_STREET, isWalkOffer } from './walking.js';
+import { createHomeProbes, passed, trimAlleys, retracePark, pedestrianFlow, pedestrianLink, pedestrianRoute, sidewalkCourtesy, rainWalk, recentRain, walkGreeting, canJoinWalk, canPauseAlone, pauseAtWaypoint, offerRoom, MEET_STREET, FRIEND_STREET, OTHER_STREET, SHARED_STREET, isWalkOffer, kerbEnd, pavementApproach } from './walking.js';
 import { dialectFor } from './dialect.js';
 import { createRegionalCitizens } from './regional-citizen.js';
 import { NOBODY, lookFor, stepGuest } from './citizen-avatar.js';
@@ -102,7 +102,7 @@ function Citizen() {
   this._sd = undefined; this._wt0 = undefined; this._wh = undefined; this._esc = undefined; this._ed = undefined; this._ex = undefined;
   this._ez = undefined; this.grT = undefined; this.grW = undefined; this.grCd = undefined; this._greetAt = undefined; this._np = undefined;
   this.xg = undefined; this.lrT = undefined; this.hurN = undefined; this.hur = undefined; this.wsP = undefined; this.wsB = undefined;
-  this._bus = undefined; this.buskLift = undefined; this.sbS = undefined; this._arc = undefined; this.wv = undefined; this.waveAge = undefined; this._lodT = undefined;
+  this._bus = undefined; this.buskLift = undefined; this.sbS = undefined; this._arc = undefined; this._laneLead = undefined; this.wv = undefined; this.waveAge = undefined; this._lodT = undefined;
   this.mo = undefined; this.soloCanopy = undefined; this.coverAt = undefined; this.coverOwner = undefined; this.coverPhase = undefined;
   this.shade = undefined; this._umb = undefined; this.b5 = undefined; this.sr = undefined; this.md = undefined; this.pqP = undefined;
   // notice-player.js: head until, body until, gesture and its end, pace and its end, not again before, run past, spectacle seen,
@@ -1871,7 +1871,7 @@ export function createNpcManager(
     const P = c.p;
     if (c._ks === undefined) {
       if (!coll.kindAt || c.c > 4 || P.length < 4) return c._ks = 0;
-      const m = (P.length >> 2) << 1, dx = P[m + 2] - P[m], dz = P[m + 3] - P[m + 1], L = hy(dx, dz) || 1, nx = -dz / L, nz = dx / L;
+      const m = min(P.length - 4, (P.length >> 2) << 1), dx = P[m + 2] - P[m], dz = P[m + 3] - P[m + 1], L = hy(dx, dz) || 1, nx = -dz / L, nz = dx / L;
       c._ks = 0; for (let r = 1.5; r <= 9 && !c._ks; r += 1.5) c._ks = coll.kindAt(P[m] + nx * r, P[m + 1] + nz * r) === 1 ? 1 : coll.kindAt(P[m] - nx * r, P[m + 1] - nz * r) === 1 ? -1 : 0;
     }
     return c._ks;
@@ -1879,7 +1879,7 @@ export function createNpcManager(
   function kerbStrip(a, nV, dt) {
     const c = a.ch, P = a.pts; if (!c || P !== c.p || c.c > 4 || !coll.kindAt || a.vi <= 0 || a.vi >= nV - 1) return;
     if (!kerbSide(c)) return;
-    const i = a.vi * 2, dx = P[i] - P[i - 2], dz = P[i + 1] - P[i - 1], L = hy(dx, dz); if (L < .3) return;
+    const i = kerbEnd(a), dx = P[i] - P[i - 2], dz = P[i + 1] - P[i - 1], L = hy(dx, dz); if (L < .3) return;
     const nx = -dz / L * c._ks, nz = dx / L * c._ks, m = c.c <= 3 ? 1.1 : .7;
     if (coll.kindAt(a.x + nx * m, a.z + nz * m) === 2) return;
     const st = .5 * dt; if (swOk(a.x - nx * st, a.z - nz * st, 1)) { a.x -= nx * st; a.z -= nz * st; }
@@ -1907,7 +1907,13 @@ export function createNpcManager(
 
   function cacheWayTarget(a,visitor) {
     const P = a.pts, nV = P.length >> 1, vi = cl(a.vi, 0, nV - 1);
-    if (a._tv === vi) return;
+    if (a._tv === vi) {
+      // Re-aim before reaching a temporary point. Passing it to one side
+      // also counts. Keep the real waypoint, light and idle events intact.
+      const l = a._laneLead;
+      if (!l || a._arc || (a._tx - a.x) * l.ux + (a._tz - a.z) * l.uz > 1.6) return;
+    }
+    if (a._laneLead) a._laneLead = null;
     const i = vi * 2, vx = P[i], vz = P[i + 1]; let tx = vx, tz = vz;
     const exits = P === a.ch?.p && (vi === 0 && a.d < 0 ? a.ch.n0 : vi === nV - 1 && a.d > 0 ? a.ch.n1 : null);
     if (exits?.length === 1 && exits[0][4]) {
@@ -1921,6 +1927,10 @@ export function createNpcManager(
         // Nobody cuts across the pavement for it: at most a third of a metre sideways for each metre ahead.
         o = cl(o, was - far * .33, was + far * .33);
         for (; ; o = abs(o) > .5 ? o * .5 : 0) { const sx = vx - uz * o, sz = vz + ux * o; if (!o || openWay(a.x, a.z, sx, sz)) { tx = sx; tz = sz; break; } }
+        if (o && far > 8) {
+          const lead = pavementApproach(a, ux, uz, L, tx, tz, coll, openWay);
+          if (lead) { a._laneLead = lead; tx = lead.x; tz = lead.z; }
+        }
       }
     }
     a._tv = vi; a._tx = tx; a._tz = tz;
@@ -2134,10 +2144,15 @@ export function createNpcManager(
       // 가게 구경: 장보기, 놀러 나온 길, 쉬는 길에 길가 보도에서 서면 차도 쪽이 아니라 건물(가게 유리창) 쪽을 본다 (그동안은 좌우 아무 쪽)
       // 보행자 거리(명동처럼 차도가 없는 길)는 양옆 7 m 안에서 먼저 닿는 건물 지붕 쪽을 본다
       const br = /errand|social|leisure|cafe|lunch|park/.test(a.activity || '') && a.ch && a.pts === a.ch.p && a.vi > 0;
-      let ks = br && kerbSide(a.ch);
-      if (br && !ks) { const P = a.pts, i = min(a.vi, (P.length >> 1) - 1) * 2, dx = P[i] - P[i - 2], dz = P[i + 1] - P[i - 1], L = hy(dx, dz) || 1, nx = -dz / L, nz = dx / L;
-        for (let q = 1.5; q <= 7 && !ks; q += 1.4) ks = rfA(a.x + nx * q, a.z + nz * q) > -1e8 ? -1 : rfA(a.x - nx * q, a.z - nz * q) > -1e8 ? 1 : 0; }
-      if (ks) { const P = a.pts, i = min(a.vi, (P.length >> 1) - 1) * 2, dx = P[i] - P[i - 2], dz = P[i + 1] - P[i - 1], L = hy(dx, dz); if (L > .3) a.restYaw = atan2(dz / L * ks, -dx / L * ks) + (((a.hs0 >>> 3) + (simT | 0)) % 7 - 3) * .12; }
+      if (br) {
+        const P = a.pts, i = kerbEnd(a), dx = P[i] - P[i - 2], dz = P[i + 1] - P[i - 1], L = hy(dx, dz);
+        if (L > .3) {
+          let ks = kerbSide(a.ch);
+          const nx = -dz / L, nz = dx / L;
+          for (let q = 1.5; q <= 7 && !ks; q += 1.4) ks = rfA(a.x + nx * q, a.z + nz * q) > -1e8 ? -1 : rfA(a.x - nx * q, a.z - nz * q) > -1e8 ? 1 : 0;
+          if (ks) a.restYaw = atan2(-nx * ks, -nz * ks) + (((a.hs0 >>> 3) + (simT | 0)) % 7 - 3) * .12;
+        }
+      }
       // 벤치에 앉기 (public/npc/npc-places.js seat): 쉬는 활동이면 근처 빈 벤치로 걸어가 앉는다
       if (a.st = pl?.seat(a, seatClear) || pl?.door?.(a, effH())) { a.wt += 6 + r * 30; a.ph = 0; }
       // 담배 한 대 (추정): 흡연자가 일하다, 쉬다, 먹고 나서 멈추면 반쯤은 그 자리에서 40~70초 피운다. 공원, 아이 곁, 비 오는 날은 안 피운다

@@ -1790,7 +1790,10 @@ if (!process.argv[2]) {
       for (const a of [...npc.active,...npc.crowd]) {
         if (a.ln !== share) { a.ln = share; a._tv = -1; } if (i < 300 || i % 30) continue;
         const c = a.ch; if (!c?.p || c.c > 3 || c.trail || a.pts !== c.p || a.st || a.xg || a._crossWalk || a.vi < 1 || a.vi >= c.u.length - 1) continue;
-        const j = a.vi * 2, x0 = c.p[j-2], z0 = c.p[j-1], dx = c.p[j]-x0, dz = c.p[j+1]-z0, off = ((a.z-z0)*dx-(a.x-x0)*dz)/Math.hypot(dx,dz)*(a.d||1);
+        // Measure from the segment the person is walking, in their own
+        // direction. On the return journey the previous point is vi+1.
+        const j = a.vi * 2, last = j - 2 * (a.d || 1), x0 = c.p[last], z0 = c.p[last+1];
+        const dx = c.p[j]-x0, dz = c.p[j+1]-z0, off = ((a.z-z0)*dx-(a.x-x0)*dz)/Math.hypot(dx,dz);
         if (Math.abs(off) < 7) out.push(off);
       }
     }
