@@ -136,8 +136,14 @@ try {
   put('public/app-ext/north-transit.js','new route panel');
   const repainted=liveArt(folder);
   assert.notEqual(repainted,prior);
+  for (const file of ['traffic-ext/bus-forms.js','data/traffic-meta.json','data/fleet-meta.json','data/streamer-shaders.json']) {
+    const before=liveArt(folder);
+    put('public/'+file,'new vehicle source');
+    assert.notEqual(liveArt(folder),before,file);
+  }
+  const beforeTrolley=liveArt(folder);
   put('public/north/hamhung-trolley-cars.bin','new vehicle');
-  assert.notEqual(liveArt(folder),repainted);
+  assert.notEqual(liveArt(folder),beforeTrolley);
   const local=liveArt(folder);
   put('public/props-ext/trains.js','new engine');
   assert.notEqual(liveArt(folder),local);

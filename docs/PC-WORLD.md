@@ -344,6 +344,8 @@ Derive PC models from the original game when the road or pavement layout changes
 
 시민 슬롯은 일과와 통행 수요를 처리하는 상한이다. 일반 교통량은 승용차와 오토바이의 후보 수에만 적용한다. 버스 운행, 긴급 출동, 배달 업무, 퀘스트, 임금과 소지금 규칙은 같다. 보행자의 최근 이동으로 차선을 가로지를 시점을 추정한다. 운전자는 같은 높이와 도로 구간에서만 추가 감속한다. 실제 이동, 제동, 신호는 공통 코드가 담당한다. 따라서 근처의 차와 사람이 완전히 같은 궤적을 따르지는 않는다. 저장 칸을 바꾸거나 새 인물 명부를 만들 필요가 없다.
 
+언리얼로 내보낼 때 경찰 기동대 버스는 `agentSpec`의 `policecoach`와 웹의 `FORMS`를 연결한다. 기본형과 바퀴를 분리한 상세형 모두 웹의 `models/bus-forms/police.fmb`에 있는 근거리 차체를 쓴다. 파일이 없으면 같은 교통 팩의 고속버스 차체를 쓴다. 기존 파일이 깨졌다면 변환을 중단한다. 노선에 따라 달라지는 시내버스와 출동 판단은 게임이 계속 맡는다. `npm run test:pc-vehicles`로 측면 도색과 바퀴 축을 확인한다.
+
 PC가 켜 둔 예측 기능은 게임에서 쓰는 `sampleEdgeAt`과 `ownOff`를 받는다. 굽은 길에서는 현재 차선의 폭과 방향을 따라 차의 앞뒤가 지나갈 시간을 계산한다. 경사로는 해당 위치의 교량 높이를 쓴다. 다른 길까지 미리 고르지 않는다. 보행자는 가까운 차와 경로가 겹칠 때만 잠깐 고개를 돌린다. 대화, 인사와 횡단보도 동작을 우선하며 시민이나 저장 파일의 상태를 변경하지 않는다. `npm run test:pc-detail`로 양방향 접근, 인접 차로, 고가와 지하, 인물 교체를 확인한다.
 
 | 설정 / Profile | 주요 시민 / Residents | 보행자 기본 한도 / Walkers | 일반 차량 / Traffic | 경로 탐색 시간 / Search slice | 예측 / Look ahead | 가로등, 차량 / Lights |
@@ -360,6 +362,8 @@ Run `npm run pc:dev -- --slot busan --profile ultra`. Add `--direct` for movemen
 `auto` starts at `ultra` with at least 48 GiB and 16 available CPU threads, `full` with 24 GiB and eight threads and `mini` otherwise. These starting points imply no frame-rate guarantee. Adjust UE resolution, shadows and reflections separately. To override the local light radii in metres, change `r.KOOP.StreetLightDistance` and `r.KOOP.VehicleLightDistance`.
 
 Extra slots accommodate actual commuter and foot traffic demand. Only ordinary car and motorbike pools grow. Bus service, emergency vehicles, delivery jobs, quests, wages and wallets retain their shared rules. A driver can slow earlier for a pedestrian likely to cross the lane on this road and deck. The common code remains responsible for motion, braking and signals. Local trajectories can diverge without forking the roster or changing the save format.
+
+The Unreal export matches `policecoach` in `agentSpec` to the game's `FORMS`. Both the base mesh and the articulated version use the near body from `models/bus-forms/police.fmb`. A missing file leaves the original traffic coach in place. A corrupt file stops the export. The game still chooses city bus routes and dispatches responders. Run `npm run test:pc-vehicles` to check the side stripe and wheel pivots.
 
 PC prediction receives the game's own `sampleEdgeAt` and `ownOff`. It estimates when both ends of the car will pass along a curved lane. On a ramp it uses the deck height at the encounter. It never chooses a future road. A walker can glance at a nearby approaching vehicle when their paths intersect. Conversations, greetings and crossing gestures take priority. The glance is local to the displayed pose. Run `npm run test:pc-detail` for crossings from either side, adjacent lanes, stacked roads and actor reuse.
 

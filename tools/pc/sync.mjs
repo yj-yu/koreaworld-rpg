@@ -103,7 +103,8 @@ function products(folder,name) {
 export function liveArt(folder=root) {
   const inputs=['world.json','package-lock.json','public/models','public/chunks/bake_5_-8.json',
     'public/data/landmarks-meta.json','public/data/world-static.json','src/landmarks/glow.js','src/fleet','src/suit.js',
-    'public/npc/gait.js',
+    'public/npc/gait.js','public/traffic-ext/bus-forms.js','public/data/traffic-meta.json',
+    'public/data/fleet-meta.json','public/data/streamer-shaders.json',
     // the crowd is made of the realistic people (world/passer.mjs)
     'public/people','public/people-packs','public/avatar/look.js','public/avatar/motion-clips.js','public/avatar-assets/motion.bin',
     // the trees are grown from the browser's (world/tree-art.mjs)
