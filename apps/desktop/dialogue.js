@@ -47,27 +47,42 @@ const tones = {
 // Walking together is a live observation. Use the resident's current
 // need, the weather or a trait of their gait, without telling the model
 // who is beside them or what their relationship is.
+// Last comes a cue the new wording must still contain. If it loses
+// the reason for the feeling, use the authored line instead.
 const walks = {
-  hungry:['배가 고프니 같이 걸으면서 음식 얘기를 하고 싶어요.','I’m hungry, so I feel like talking about food as we walk.'],
-  tired:['다리가 무거워도 나란히 걸으면 덜 지쳐요.','My legs feel heavy, but walking together makes it easier.'],
-  talk:['옆에 이야기할 사람이 있으니 발걸음이 가벼워요.','I feel lighter with someone to talk to as I walk.'],
-  break:['나란히 걸으면서 잠깐 숨을 돌리니 좋아요.','It feels good to take a breather and walk side by side.'],
-  rain:['빗소리 사이로 옆에서 발소리가 들리니 마음이 놓여요.','Hearing footsteps beside me in the rain is comforting.'],
-  snow:['눈 오는 길에 둘이 발맞춰 걷는 게 좋아요.','I like walking in step as the snow comes down.'],
-  heat:['더워도 같이 걸으면 길이 조금 짧게 느껴져요.','Even in the heat, walking together makes the way feel shorter.'],
-  outgoing:['나란히 걸으니 자꾸 이야기가 하고 싶어져요.','Walking side by side makes me want to chat.'],
-  quiet:['말없이 걸어도 옆에서 발소리가 나면 마음이 편해요.','Even in silence, the sound of footsteps beside me puts me at ease.'],
-  careful:['서로 발을 맞춰 걸을 때 마음이 놓여요.','I feel at ease when we settle into the same pace.'],
-  curious:['같이 걸으면 눈에 띄는 걸 바로 얘기할 수 있어서 좋아요.','I like being able to point things out as we walk.'],
-  kind:['발맞춰 걷다 보면 괜히 웃음이 나요.','Falling into step together makes me smile.'],
-  easy:['발걸음이 슬슬 맞아 가는 게 좋아요.','I like how our steps start to fall into rhythm.']
+  hungry:['배가 고프니 같이 걸으면서 음식 얘기를 하고 싶어요.','I’m hungry, so I feel like talking about food as we walk.',
+    /배가?\s*고|음식|먹|허기|\b(?:hungr|food|eat)/i],
+  tired:['다리가 무거워도 나란히 걸으면 덜 지쳐요.','My legs feel heavy, but walking together makes it easier.',
+    /다리|지치|지쳐|피곤|힘들|\b(?:legs?|heav|tired|weary|worn)/i],
+  talk:['옆에 이야기할 사람이 있으니 발걸음이 가벼워요.','I feel lighter with someone to talk to as I walk.',
+    /얘기|이야기|대화|말을|\b(?:talk|chat|convers)/i],
+  break:['나란히 걸으면서 잠깐 숨을 돌리니 좋아요.','It feels good to take a breather and walk side by side.',
+    /숨|쉬|여유|\b(?:breath|break|rest|catch)/i],
+  rain:['빗소리 사이로 옆에서 발소리가 들리니 마음이 놓여요.','Hearing footsteps beside me in the rain is comforting.',
+    /빗|비[가를에오\s]|\brain/i],
+  snow:['눈 오는 길에 둘이 발맞춰 걷는 게 좋아요.','I like walking in step as the snow comes down.',
+    /눈(?:이|길|발|송이|을|꽃|보라|\s)|\bsnow/i],
+  heat:['더워도 같이 걸으면 길이 조금 짧게 느껴져요.','Even in the heat, walking together makes the way feel shorter.',
+    /더워|더위|더운|덥|\b(?:heat|hot)/i],
+  outgoing:['나란히 걸으니 자꾸 이야기가 하고 싶어져요.','Walking side by side makes me want to chat.',
+    /얘기|이야기|대화|말을|\b(?:talk|chat|convers)/i],
+  quiet:['말없이 걸어도 옆에서 발소리가 나면 마음이 편해요.','Even in silence, the sound of footsteps beside me puts me at ease.',
+    /조용|고요|말없|발소리|\b(?:quiet|silenc|silent|footsteps?)/i],
+  careful:['서로 발을 맞춰 걸을 때 마음이 놓여요.','I feel at ease when we settle into the same pace.',
+    /맞|걸음|안심|마음이 놓|\b(?:ease|pace|rhythm|sync)/i],
+  curious:['같이 걸으면 눈에 띄는 걸 바로 얘기할 수 있어서 좋아요.','I like being able to point things out as we walk.',
+    /눈에|보이|발견|보는|\b(?:point|notic|see|discover)/i],
+  kind:['발맞춰 걷다 보면 괜히 웃음이 나요.','Falling into step together makes me smile.',
+    /웃|미소|\bsmil/i],
+  easy:['나란히 걸으니 저절로 발이 맞아서 좋아요.','I like how our steps start to fall into rhythm.',
+    /발소리|맞|나란히|리듬|\b(?:steps?|footsteps?|pace|stride|rhythm|sync)/i]
 };
-function walkingLine(s,ko) {
+function walkingThought(s) {
   const need = s.facts?.need;
   const mood = ['hungry','tired','talk','break'].includes(need) ? need :
     ['rain','snow','heat'].includes(s.weather) ? s.weather :
     typeof s.tone === 'string' && Object.hasOwn(tones,s.tone) ? s.tone : 'easy';
-  return walks[mood][ko ? 0 : 1];
+  return walks[mood];
 }
 
 // Focus a short follow-up on the last verified answer. In particular,
@@ -253,10 +268,12 @@ function turn(s, question, ko, previous) {
   if (/^(?:(?:지금)?(?:둘이(?:서)?(?:같이)?|같이|함께|나란히)(?:걸으니(?:까)?|걸으면|걷는(?:건|기분은|게))(?:기분이?)?어(?:때요|때|떠세요|떤가요)|what(?:'s|’s|is)itlikewalkingtogether|howdoesitfeeltowalk(?:together|withthem)|howdoyoufeelwalkingtogether)$/.test(short)) {
     if (!['fam','friend','sch','cow','colleague','nb'].includes(s.company) || !Number.isSafeInteger(s.walk) || s.walk < 1)
       return { direct:unknown };
-    const fallback = walkingLine(s,ko);
-    return { system:(ko ? '나란히 걷는 지금 내 느낌이에요. 한국어 해요체 한 문장만. 이름이나 관계를 덧붙이지 말아요.\n' :
-      'Say how it feels walking together right now in one short English sentence. No names or relationships.\n') + fallback,
-      focus:{ walking:true, fallback } };
+    const thought = walkingThought(s);
+    // A small model often repeats the question verbatim. Give it just
+    // the speaker's present thought, already selected by the question.
+    return { system:ko ? '아래 말을 다르게 표현해요. 나란히 걷는 내 기분을 담아 자연스러운 한국어 한 문장만.' :
+      'Rephrase my feeling in one short English sentence. Keep the same meaning.',
+      focus:{ walking:true, fallback:thought[i], cue:thought[2] } };
   }
   if (/^(?:(?:우리)?(?:친구(?:예요|야|죠|인가요)|무슨사이(?:예요|야|죠))|arewefriends)$/.test(short))
     return { direct:friend || returning || unknown };
@@ -318,11 +335,16 @@ function isImpression(line,focus,prior,row,ko) {
   // an unexplained switch to fear or distress in place of that feeling.
   if (ko && !focus.reason && /마지막|결말|끝나는|불안|화가 나|무서|두려|괴로|슬퍼/.test(line)) return false;
   if (focus.walking) {
-    // Discard a likely name, title or new relationship.
-    if (ko ? /[가-힣]{2,5}(?:랑|하고|과|와|씨|님)(?:\s|이랑|을|를)|[a-z]/i.test(line) :
-      /\s[A-Z][a-z]|^[A-Z][a-z]+ (?:and I|walks|makes|is my)\b/.test(line)) return false;
+    // Reject questions with changed punctuation, third-person narration
+    // and invented names. Keep ordinary links such as 빗소리와 발소리.
+    if (ko) {
+      if (!/요[.!。！]?$/.test(line) || /어때|어떠|어떤가|두\s*사람|걸(?:면|고|면서)|걷을|걷는다\s*보면|거예요|[a-z]/i.test(line)) return false;
+      for (const [,word] of line.matchAll(/([가-힣]{2,5})(?:랑|하고|과|와|씨|님)(?:\s|이랑|을|를)/g))
+        if (!focus.fallback.includes(word) && !/편안|따뜻|차분|포근/.test(word)) return false;
+    } else if (/\s[A-Z][a-z]|^[A-Z][a-z]+ (?:and I|walks|makes|is my)\b/.test(line) ||
+        /\b(?:they|their|them|two people|how does|what is it like)\b/i.test(line)) return false;
     if (/\d|내일|다음|우리|너랑|당신|친구|연인|가족|동료|이웃|애인|선생|학생|씨랑|님과|\b(?:tomorrow|plan|date|friend|partner|colleague|family|neighbou?r|school|told|together with)\b/i.test(line)) return false;
-    return /걷|걸음|걸으|발소리|나란히|마음|기분|든든|편안|차분|안심|즐거|설레|행복|좋아|\b(?:walk|step|footstep|pace|stride|comfort|feel|ease|calm|light|smile|relax|together)/i.test(line);
+    return focus.cue.test(line);
   }
   if (!focus.reason) return true;
   // A feeling need not share a word with the hobby. For concrete details
@@ -334,7 +356,7 @@ function isImpression(line,focus,prior,row,ko) {
   return stems(line).some(word => !/^(?:제일|가장|좋아|마음|기분|있는|하는|보면|같이|내가|and|the|for|can|how|that|like|love|when|with|from|this)$/.test(word) &&
     topic.includes(word));
 }
-function opinion(text,s,ko,focus,prior) {
+function opinion(text,s,ko,focus,prior,user) {
   let line = sentence(text) || sanitizeLlmReply(text);
   const row = voice.describe(s.facts);
   const i = ko ? 0 : 1;
@@ -349,7 +371,7 @@ function opinion(text,s,ko,focus,prior) {
     .replace(/(기분|느낌)이었어요([.!。！]?)$/, '$1이에요$2')
     .replace(/(기분|느낌)이 들었어요([.!。！]?)$/, '$1이 들어요$2')
     .replace(/(행복|편안|뿌듯|흐뭇|가득|상쾌|차분|따뜻)했어요([.!。！]?)$/, '$1해요$2');
-  if (focus && !isImpression(line,focus,prior,row,ko)) return fallback;
+  if (focus && !isImpression(line,focus,[...prior,user],row,ko)) return fallback;
   // A tiny model can switch scripts or expose a prompt fragment mid-line.
   // Fall back to this person's own observations, never that fragment.
   if ((ko ? !/[가-힣]/.test(line) || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(line) :
@@ -427,7 +449,8 @@ function conversation(ai, read, ko) {
         const previous = topic;
         const aboutPlan = follow && topic.plan;
         const prior = focus?.walking ? [] : follow ? topic.pair : history.flatMap(h => h.pair);
-        const messages = [{ role:'system', content:system }, ...prior, user];
+        const request = focus?.walking ? { role:'user', content:focus.fallback } : user;
+        const messages = [{ role:'system', content:system }, ...prior, request];
         text = await ai.run('chat', id, messages, line => {
           if (!s.actor && alive()) sender.send('koop:words', sanitizeLlmReply(line));
         }, s.actor ? sentence : undefined);
@@ -439,14 +462,14 @@ function conversation(ai, read, ko) {
           forget();
           return;
         }
-        text = s.actor ? opinion(text,s,ko,focus,prior) : sanitizeLlmReply(text);
+        text = s.actor ? opinion(text,s,ko,focus,prior,user) : sanitizeLlmReply(text);
         if (focus?.walking) {
           // A slower PC can finish the sentence after the pair have parted
           // or changed companions. Never attribute it to the next passer-by.
           if (now.walk !== s.walk || now.company !== s.company)
             text = ko ? '지금은 뭐라고 답하기 어렵네요.' : 'It’s hard to say just now.';
           else {
-            const current = walkingLine(now,ko);
+            const current = walkingThought(now)[ko ? 0 : 1];
             if (current !== focus.fallback) text = current;
           }
         }

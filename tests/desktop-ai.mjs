@@ -306,6 +306,7 @@ for (const ko of [true,false]) {
       assert.equal(requests.length,0);
       assert.equal((await ask(feel)).text,answer);
       assert.equal(requests[0].length,2);
+      assert.equal(requests[0][1].content,turn(current,feel,ko).focus.fallback,'rephrase only the present thought');
       assert.doesNotMatch(JSON.stringify(requests),/PRIVATE|동료|colleague|school|occupation|[0-9]/);
       await ask(ko?'하늘이 어때요?':'How is the sky?');
       assert.equal(requests.at(-1).length,2,'no conversation about the pair in later chat');
@@ -316,8 +317,23 @@ for (const ko of [true,false]) {
       assert.match((await ask(feel)).text,ko?/말없이/:/silence/);
       speak=()=>ko?'민지랑 걸으니까 좋아요.':'I love walking with Alex.';
       assert.match((await ask(feel)).text,ko?/말없이/:/silence/);
+      // A tiny model sometimes returns the question with a full stop,
+      // invents another speaker or drops the current need or weather.
+      for (const echoed of [feel.replace('?','.'),ko?'나란히 걸으니까 기분이 어때요.':'How does it feel walking in silence.',
+        ko?'두 사람이 말없이 걸으니 좋아요.':'They feel at ease walking in silence.']) {
+        speak=()=>echoed;
+        assert.equal((await ask(feel)).text,turn(await scene(sense),feel,ko).focus.fallback);
+      }
       speak=()=>{g.weather={mode:'rain'};return answer;};
-      assert.match((await ask(feel)).text,ko?/빗소리/:/rain/);
+      const wet=(await ask(feel)).text;
+      assert.match(wet,ko?/빗소리/:/rain/);
+      speak=()=>answer;
+      assert.equal((await ask(feel)).text,wet,'a generic line loses the sound of the rain');
+      const sound=ko?'빗소리와 발소리가 어우러져 마음이 놓여요.':'The sound of our steps in the rain puts me at ease.';
+      speak=()=>sound;
+      assert.equal((await ask(feel)).text,sound);
+      g.weather={mode:'snow'};
+      assert.match((await ask(feel)).text,ko?/눈/:/snow/,'no rain during snow');
       delete g.weather;
       // Even another colleague is a new walking partner.
       speak=()=>{
@@ -339,6 +355,11 @@ for (const ko of [true,false]) {
       delete lead.b5;
       const tired=turn({...current,facts:{need:'tired'}},feel,ko);
       assert.match(tired.focus.fallback,ko?/다리/:/legs/);
+      for (const need of ['hungry','tired','break','talk']) {
+        const { focus }=turn({...current,facts:{need},weather:'snow'},feel,ko);
+        assert.ok(focus.cue.test(focus.fallback));
+        assert.ok(!focus.cue.test(sound),'need takes priority over weather and personality');
+      }
       assert.ok(!turn({...current,walk:undefined},qs,ko).system);
       assert.notEqual(turn(current,ko?'저랑 같이 걸을래요?':'Will you walk with me?',ko).focus?.walking,true);
     }
