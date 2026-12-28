@@ -22,6 +22,7 @@ import { createScenery as barrow } from '../public/app-ext/north-hyesan-shopfron
 import { decoder, landmarkContacts } from '../public/app-ext/pyongyang.js';
 import { island } from '../public/app-ext/north-hyesan-station.js';
 import { createScenery as traveller } from '../public/app-ext/north-hyesan-traveller.js';
+import { createScenery as shopfront } from '../public/app-ext/north-hoeryong-store.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
 import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-gardens.js';
@@ -33,7 +34,7 @@ import { createScenery as gardenWalls, plots as gardens, lanes, rows } from '../
 import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js';
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
-import { haeanGate, rajinLanding, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { haeanGate, rajinLanding, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, hoeryongShop, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -105,7 +106,7 @@ try{
   await world.readyP;
   assert.equal(world.north,null);
   await world.enableNorth();
-  const points=[...kioskSites,...posterSites,...cycleLots,...postBoxes,...museumPlan,chimchon,stockyard,kitchenGardens,kosan].map(p=>[p.x,p.z]);
+  const points=[...kioskSites,...posterSites,...cycleLots,...postBoxes,...museumPlan,chimchon,stockyard,kitchenGardens,hoeryongShop,kosan].map(p=>[p.x,p.z]);
   for(const u of [-355,-195,0,197,283]){
     const {x,z,angle}=chongjinBeach,a=angle*Math.PI/180;
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
@@ -1566,6 +1567,64 @@ try{
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
     console.log('[PASS] Jangchon',plots.length,'gates',tris,'triangles',bytes,'bytes');
+  }
+  {
+    const {x,z,angle}=hoeryongShop,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const point=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+    const label='회령공업품상점';
+    const place=world.north.places.find(p=>p.name===label);
+    assert.equal(place?.en,'Hoeryong Industrial Goods Store');
+    const pins=JSON.parse(read('data/peninsula.json')).places.filter(r=>r[0]===label);
+    assert.equal(pins.length,1);
+    const [,en,lat,lon,kind]=pins[0],origin=manifest.origin;
+    assert.equal(en,place.en);
+    assert.equal(kind,place.kind);
+    assert.ok(Math.hypot((lon-origin.lon)*origin.kx-place.x,(origin.lat-lat)*origin.kz-place.z)<.01);
+    const [doorX,doorZ]=point(11.197,.38);
+    assert.ok(Math.hypot(place.x-doorX,place.z-doorZ)<.01);
+    const [px,pz,yaw]=world.north.view(label,place.x,place.z);
+    const [u,v]=point(7.54,16.36);
+    assert.ok(Math.hypot(px-u,pz-v)<.01);
+    assert.ok(Math.abs(yaw-Math.atan2(px-doorX,pz-doorZ))<.001);
+    const make=(terrain=world.north.terrain)=>shopfront({T,scene,sites:[hoeryongShop],collider,terrain});
+    const view=make();
+    await view.ready;
+    assert.equal(scene.children.length,1);
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(tris<20000&&bytes<2e6);
+    const mesh=scene.getObjectByName('KP Hoeryong shopfront');
+    const {data,width,height}=mesh.material.map.image;
+    assert.equal(width,512);assert.equal(height,256);
+    for(let i=0;i<7;i++){
+      const index=((height-1-19)*width+6+i*64)*4;
+      assert.equal(data[index+2]>data[index],i<2,'Two blue and five red letter plates');
+    }
+    assert.equal(collider.extra.length,base+10);
+    const blocked=([x,z])=>!!collider.push({x,z},.43,surfaceAt(x,z)+.5);
+    assert.ok(!blocked([px,pz]));
+    for(const offset of [11.197,52.785]){
+      assert.ok(blocked(point(offset,.71)));
+      assert.ok(!blocked(point(offset,1.19)));
+    }
+    // Walk both sloping pavements, with a separate probe just inside the wall.
+    for(const side of [false,true]){
+      const l=side?47.56:70.38;
+      for(let p=.03;p<l;p+=.37){
+        const at=d=>side?point(.0743*p-.99724*d-3.531,.99724*p+.0743*d-47.43):point(p,d);
+        assert.ok(!blocked(at(1.55)),'Footway '+[side,p]);
+        assert.ok(blocked(at(-1.24)),'Shop wall '+[side,p]);
+      }
+    }
+    view.dispose();view.dispose();
+    assert.equal(getReleased(),3);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    let resolve;
+    const late=make(()=>new Promise(r=>{resolve=r;}));
+    late.dispose();resolve(null);await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Hoeryong shopfront',tris,'triangles',bytes,'bytes, two pavements');
   }
   {
     const {x,z,angle}=kosan,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);

@@ -724,6 +724,13 @@ The Hyesan photograph shows the long stride, forward lean, plum top, brown trous
 
 The two edges follow the mapped island at Hyesan. A photograph taken at the station in October 2013 informed the scene. We fitted a 140 m section around the shelter to the game terrain. Slab joints, the edge stripe, drains and bench construction are interpretations. The model covers part of the island and its elevations are estimates.
 
+<a id="hoeryong-store"></a>
+### 회령공업품상점 / Hoeryong Industrial Goods Store
+
+레이먼드 커닝햄이 2013년 6월 18일 회령에서 찍은 [광장 전경](https://www.flickr.com/photos/zaruka/9165867332/), [상점 모퉁이](https://www.flickr.com/photos/zaruka/9165876194/), [거리](https://www.flickr.com/photos/zaruka/9163648145/)를 비교했다. [ㄱ자 건물](https://www.openstreetmap.org/way/1165368015)의 모양과 [교차로](https://www.openstreetmap.org/way/125410087)의 방향을 맞춰 위치를 추정했다. 회색 기단, 푸른 지붕 끝, 글자마다 다른 판을 건 간판, 층별 창 비례는 사진을 따랐다. 화면 밖으로 잘린 '회령공업품상' 뒤의 '점', 두 번째 출입문, 진열한 상품과 가격표는 추정하거나 새로 그렸다.
+
+Raymond Cunningham's photographs of Hoeryong on 18 June 2013 informed the dark plinth, blue roof edge, individual sign plates and the proportions of the windows. The L-shaped footprint and the junction suggest the location. The photograph cuts off the shop name after the first six characters. The final character, second doorway and contents of the windows are interpretations.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 

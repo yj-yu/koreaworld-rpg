@@ -376,6 +376,10 @@ Outside the Square Store, a woman in a plum jacket pulls a handcart laden with s
 
 On the island at Hyesan Chongnyon station, the platform narrows as the tracks converge. Follow the pale edge stripe past four courses of paving and recessed iron grilles. Four timber benches stand between the columns.
 
+회령공업품상점을 검색하면 두 거리 사이의 흰 건물 앞에 도착한다. 파란 바탕의 '회령' 두 글자 아래로 걸어가면 유리문 손잡이와 법랑 그릇을 놓은 선반이 보인다. 모퉁이를 돌면 같은 건물의 창턱이 비탈을 따라 한 칸씩 높아진다.
+
+Search for Hoeryong Industrial Goods Store to reach the white corner building. Look below the blue letters for the handles on the glass doors and the shelves of enamelware. Turn the corner to follow the stepped sills uphill.
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)

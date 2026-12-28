@@ -135,6 +135,7 @@ def main():
                  ['련포 농장마을', 'Ryonpho Farm Village', 39.801859714, 127.530667443, 'l'],
                  ['련포온실농장', 'Ryonpho Greenhouse Farm', 39.7931621, 127.524459558, 'l'],
                  ['미곡농장', 'Migok Farm', 38.48718283, 125.737726748, 'l'],
+                 ['회령공업품상점', 'Hoeryong Industrial Goods Store', 42.439071857, 129.750527671, 'l'],
                  ['고산과수종합농장', 'Kosan Combined Fruit Farm', 38.867504804, 127.456078199, 'l'],
                  ['장천리 농장마을', 'Jangchon-ri Farm Village', 38.987054484, 125.843096524, 'l']]))
     start_map()
