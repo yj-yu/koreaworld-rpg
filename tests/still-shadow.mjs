@@ -67,6 +67,28 @@ for (let i = 0; i < 8; i++) {
   assert.ok(f[0][1].includes(extra.name), 'no missing shadow during handoff');
 }
 frame(16); f = frame(); assert.ok(!f.at(-1)[1].includes(extra.name), 'and is kept once it was found');
+// Reuse the moored ship's sun depth on both renderers.
+// Leaving the beach drops it from both lists, including its reserved layer.
+for (const name of ['coast-jangsa']) {
+  const light = mesh(name), casters = new StillCasters();
+  casters.update(scene);
+  const stamp = casters.stamp;
+  assert.ok(casters.has(light, stamp));
+  tiles++;
+  assert.deepEqual(frame(200)[0], ['kept', [...standing, extra.name, name]]);
+  for (let i = 0; i < 24; i++) {
+    assert.deepEqual(frame(), [['sun', moving]]);
+    casters.update(scene);
+    assert.equal(casters.stamp, stamp);
+    assert.ok(casters.has(light, stamp) && light.castShadow);
+  }
+  light.removeFromParent();
+  tiles++;
+  casters.update(scene);
+  assert.ok(casters.stamp > stamp && !casters.has(light, stamp));
+  assert.deepEqual(frame(200)[0], ['kept', [...standing, extra.name]]);
+  assert.equal(light.layers.mask, 1);
+}
 // Turning or growing in place counts too.
 tower.rotation.y = 1; tower.updateMatrixWorld(); assert.deepEqual(frame(200)[0], ['kept', [...standing, extra.name]], 'a thing that turned where it stands is drawn again');
 tower.scale.y = 2; tower.updateMatrixWorld(); assert.equal(frame(200).length, 2); assert.equal(frame(200).length, 1, 'once');

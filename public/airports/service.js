@@ -146,11 +146,62 @@ function ground(field,t) {
   return {pose,end,taxi};
 }
 
+// Ground rotation ends at 80 + 4 * 13 metres per game second. Match
+// that horizontal speed at both ends of an ordinary cruise.
+const cruiseEntrySpeed = 132;
+function bend(ax, az, dx, dz) {
+  const against = -(ax * dx + az * dz);
+  if (against <= .6) return 0;
+  // Make room on the side the runway already points toward. f^3(1-f)^18
+  // peaks at 1/7 with at most 2.4 km of lateral room per turn,
+  // leaving both position and tangent at the runway intact.
+  return Math.sign(ax * dz - az * dx || 1) * (against - .6) / .4 * 2400 / ((1 / 7) ** 3 * (6 / 7) ** 18);
+}
+
+function cruisePath(a, b, span, seconds, loop) {
+  const dx = b.x - a.x, dz = b.z - a.z, ex = span ? dx / span : 0, ez = span ? dz / span : 0;
+  const ax = Math.sin(a.yaw), az = Math.cos(a.yaw), bx = Math.sin(b.yaw), bz = Math.cos(b.yaw);
+  const lead = Math.min(12000, span * .19);
+  const start = loop ? 0 : bend(ax, az, ex, ez), end = loop ? 0 : bend(bx, bz, -ex, -ez);
+  const ux = loop ? ax * 42000 + az * 26000 : ax * lead;
+  const uz = loop ? az * 42000 - ax * 26000 : az * lead;
+  const vx = loop ? ax * 42000 - az * 26000 : bx * lead;
+  const vz = loop ? az * 42000 + ax * 26000 : bz * lead;
+  const rate = loop || !lead ? 0 : Math.min(1, cruiseEntrySpeed * seconds / (3 * lead));
+  // Evaluate the cubic and its tangent together. No point arrays or
+  // second curve evaluation for the camera heading on each frame.
+  return function pose(f) {
+    const r = 1 - f, g = f * (rate + f * (1 - rate) * (3 - 2 * f)), h = 1 - g;
+    const w = g * g * (3 - 2 * g), u = 3 * g * h * h, v = 3 * g * g * h;
+    let x = a.x + dx * w + ux * u + vx * v, z = a.z + dz * w + uz * u + vz * v;
+    const dw = 2 * g * h, du = h * (1 - 3 * g), dv = g * (2 - 3 * g);
+    let tx = dx * dw + ux * du + vx * dv, tz = dz * dw + uz * du + vz * dv;
+    if (start || end) {
+      const l = start * f * f * r ** 17, m = end * r * r * f ** 17;
+      const offset = (l - m) * f * r;
+      const turn = (l * (1 - 7 * f) + m * (1 - 7 * r)) / (rate + 6 * (1 - rate) * f * r);
+      x += ez * offset;
+      z -= ex * offset;
+      tx += ez * turn;
+      tz -= ex * turn;
+    }
+    const t = Math.min(f * 4, r * 4, 1), climb = ease(t);
+    // Continue the vertical rate of the climb (3 * 13) and its reverse
+    // at approach. Both corrections go flat at cruise altitude.
+    const rise = loop ? 0 : 39 * seconds / 4 * t * (1 - t) * (1 - t);
+    return { x, z, y: (a.y + (b.y - a.y) * ease(f)) * (1 - climb) + 3100 * climb + rise,
+      yaw: Math.atan2(tx, tz), pitch: (f < .5 ? .19 : -.06) * (1 - climb), stage: 'cruise', gear: false };
+  };
+}
+
+// The assisted pilot approach and passenger arrival use the same domestic runway.
+export const domesticTerminal=field=>field.terminals[field.code==='PUS'||field.code==='ICN'?1:0];
+
 export function itinerary(field,t,dest,run) {
   // The map ends at the sea around Korea. A flight abroad goes out over it and comes back to its own gate.
   const loop=!!dest.abroad;
   if(loop)dest=field;
-  let target=loop?t:dest.terminals[dest.code==='PUS'||dest.code==='ICN'?1:0];
+  let target=loop?t:domesticTerminal(dest);
   const big=!loop&&hubOf(dest,target);
   if(big) {
     const land=(run?.at||0)+60;
@@ -160,18 +211,7 @@ export function itinerary(field,t,dest,run) {
   const a=out.pose(out.end),b=back.pose(back.end);
   const span=Math.hypot(b.x-a.x,b.z-a.z);
   const cruise=loop?80:24+span/4200, duration=out.end+cruise+back.end;
-  const lead=Math.min(12000,span*.19);
-  const p=[a.x,a.z],q=[b.x,b.z];
-  const u=[a.x+Math.sin(a.yaw)*lead,a.z+Math.cos(a.yaw)*lead];
-  const v=[b.x+Math.sin(b.yaw)*lead,b.z+Math.cos(b.yaw)*lead];
-  if(loop)for(const [p,s] of [[u,1],[v,-1]]) {
-    const c=Math.cos(a.yaw)*s*26000,n=Math.sin(a.yaw)*s*26000;
-    p[0]=a.x+Math.sin(a.yaw)*42000+c;p[1]=a.z+Math.cos(a.yaw)*42000-n;
-  }
-  function curve(f) {
-    const m=mix(u,v,f);
-    return mix(mix(mix(p,u,f),m,f),mix(m,mix(v,q,f),f),f);
-  }
+  const curve=cruisePath(a,b,span,cruise,loop);
   function pose(sec) {
     if(sec<=out.end)return out.pose(sec);
     if(sec>=duration-back.end) {
@@ -186,11 +226,7 @@ export function itinerary(field,t,dest,run) {
       s.stage=({climb:'approach',roll:'land',taxi:'arrive',push:'dock',release:'dock'})[s.stage];
       return s;
     }
-    const f=(sec-out.end)/cruise, g=ease(f);
-    const [x,z]=curve(g), [X,Z]=curve(Math.min(1,g+.0001));
-    const h=ease(clamp(Math.min(f,1-f)*4));
-    return {x,z,y:(a.y*(1-g)+b.y*g)*(1-h)+3100*h,
-      yaw:Math.atan2(X-x,Z-z),pitch:(f<.5 ? .19 : -.06)*(1-h),stage:'cruise',gear:false};
+    return curve((sec-out.end)/cruise);
   }
   return {duration,pose,target,taxi:out.taxi};
 }

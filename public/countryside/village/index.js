@@ -17,13 +17,19 @@ export const id = 'village';
 export const R = 240;
 export const FINE = 45;
 
-const KEPT = 400; // villages
 const PAST = 62;  // metres an entrance can lie beyond the circle of its village
-const known = new Map();
+// Sites refer back to their decoded village. A strong coordinate cache
+// would also keep the yard and herd plans for tiles already left behind.
+let known;
+
+export function away() {
+  known = null;
+}
 
 /** The sites of a village, empty while the names of the towns are not here */
 function sitesOf(v, env) {
-  let list = known.get(v.key);
+  known ||= new WeakMap();
+  let list = known.get(v);
   if (list) return list;
   const town = env.villages.town(v);
   if (!town) return [];
@@ -35,8 +41,7 @@ function sitesOf(v, env) {
     const from = guess(v, customs);
     list.push({ k: 'c' + v.key, x: from.x, z: from.z, r: SEEK, from, v, town, customs });
   }
-  known.set(v.key, list);
-  if (known.size > KEPT) known.delete(known.keys().next().value);
+  known.set(v, list);
   return list;
 }
 

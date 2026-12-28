@@ -8,6 +8,39 @@ const { hypot, floor, ceil, min, max, round, abs } = Math;
 export const TILE = 16000, SEEN = 2600, MOST = 1400, PITCH = 8, LONG = 24, STEPS = [150, 280, 640]; // m: where tables become 2, 4 and 8 times as large
 const SOLID = 60, HOME = 17000;
 
+// Each 16 km tile owns its parks by centre, including parks crossing the
+// seam. Store the actual overhang plus one so that zero means no tile.
+// Reuse the caller's set between ticks. No extra file or prefetch radius.
+export function solarWindow(tiles) {
+  let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity, reach = SEEN;
+  for (let i = 0; i < tiles.length; i += 3) {
+    west = min(west, tiles[i]); east = max(east, tiles[i]);
+    north = min(north, tiles[i + 1]); south = max(south, tiles[i + 1]);
+    reach = max(reach, SEEN + tiles[i + 2]);
+  }
+  if (!tiles.length) return (_, __, want) => want.clear();
+  const width = east - west + 1;
+  const grid = new Uint16Array(width * (south - north + 1));
+  const offset = (x, z) => (z - north) * width + x - west;
+  for (let i = 0; i < tiles.length; i += 3) {
+    grid[offset(tiles[i], tiles[i + 1])] = tiles[i + 2] + 1;
+  }
+  return (px, pz, want) => {
+    want.clear();
+    const right = min(east, floor((px + reach) / TILE));
+    const bottom = min(south, floor((pz + reach) / TILE));
+    for (let x = max(west, floor((px - reach) / TILE)); x <= right; x++) {
+      for (let z = max(north, floor((pz - reach) / TILE)); z <= bottom; z++) {
+        const over = grid[offset(x, z)];
+        if (!over) continue;
+        const r = over - 1 + SEEN;
+        if (px > x * TILE - r && px < (x + 1) * TILE + r &&
+            pz > z * TILE - r && pz < (z + 1) * TILE + r) want.add(x + '_' + z);
+      }
+    }
+  };
+}
+
 /** Parks of a tile: [[ring Int32Array x, z, ...], holes ...] */
 export function read(buf) {
   const v = new DataView(buf), out = []; let o = 2;
@@ -86,13 +119,53 @@ if (glass > 0. && gl_FrontFacing) outgoingLight += fogColor * glass * (.045 + .7
     m.customProgramCacheKey = () => 'solar-parks-1';
     mesh = new THREE.InstancedMesh(g, m, MOST); mesh.name = 'solar-parks'; mesh.castShadow = mesh.receiveShadow = false; mesh.count = 0; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
   }
-  const fetchTile = k => { PARKS.set(k, null); fetch(new URL(`data/solar/p_${k}.bin`, document.baseURI)).then(r => { if (!r.ok) throw Error('solar ' + r.status); return r.arrayBuffer(); }).then(b => { if (dead || !PARKS.has(k)) return; PARKS.set(k, read(b).map(rings => { let a = 1e9, q = 1e9, c = -1e9, d = -1e9; const r = rings[0]; for (let i = 0; i < r.length; i += 2) { a = min(a, r[i]); c = max(c, r[i]); q = min(q, r[i + 1]); d = max(d, r[i + 1]); } return { rings, box: [a, q, c, d] }; })); wait = looks = 0; }, () => setTimeout(() => PARKS.get(k) === null && PARKS.delete(k), 20000)); };
+  const want = new Set(), pending = new Map();
+  async function fetchTile(k) {
+    const request = new AbortController();
+    pending.set(k, request);
+    try {
+      const response = await fetch(new URL(`data/solar/p_${k}.bin`, document.baseURI), { signal: request.signal });
+      if (!response.ok) throw Error('solar ' + response.status);
+      const bytes = await response.arrayBuffer();
+      // A fast return to the same county can have a different request for k.
+      if (pending.get(k) !== request) return;
+      const parks = read(bytes).map(rings => {
+        const r = rings[0];
+        let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+        for (let i = 0; i < r.length; i += 2) {
+          left = min(left, r[i]); right = max(right, r[i]);
+          top = min(top, r[i + 1]); bottom = max(bottom, r[i + 1]);
+        }
+        return { rings, box: [left, top, right, bottom] };
+      });
+      pending.delete(k);
+      PARKS.set(k, parks);
+      wait = looks = 0;
+    } catch {
+      if (pending.get(k) === request) pending.set(k, performance.now() + 20000);
+    }
+  }
+  function forget(k, request) {
+    pending.delete(k);
+    if (typeof request !== 'number') request.abort();
+  }
   // one table after the other, so that a frame never waits for a large park
   function* fill(px, pz) {
     const col = globalThis.__game.streamer.collider, at = { x: 0, z: 0 }, L = [], out = []; let parks = 0;
     for (const T of PARKS.values()) for (const p of T || []) if (near(p.box, px, pz, SEEN)) { parks++; const level = afloat(p, env.cover, env.H); for (const t of tables(p.rings, p.box, px, pz)) { if (t && t[4] < SEEN) L.push([...t, level]); if (!t || !(L.length % 24)) yield; } }
     L.sort((a, b) => a[4] - b[4]); yield;
-    const open = (x, z, s, level) => { const c = env.cover(x, z); if (level !== null) return c === 3; if (c === 3 || c === 1 || c === 7 || c === 9 || c === 10) return false; if (s > 2) return true; if (col.kindAt(x, z)) return false; at.x = x; at.z = z; return !col.hits(at, 2.4); };
+    // The current tables must still stop walkers while this generator
+    // yields. Exclude them only from this pass's placement probes.
+    const previous = solids.size ? new Set(solids.values()) : null;
+    const open = (x, z, s, level) => {
+      const c = env.cover(x, z);
+      if (level !== null) return c === 3;
+      if (c === 3 || c === 1 || c === 7 || c === 9 || c === 10) return false;
+      if (s > 2) return true;
+      if (col.kindAt(x, z)) return false;
+      at.x = x; at.z = z;
+      return !col.hits(at, 2.4, undefined, previous);
+    };
     for (const [x, z, l, s, d, level] of L) {
       if (out.length >= MOST) break;
       const m = max(1, round(l / (LONG / 3))), w = l / m; let from = -1; // the free stretches of the table
@@ -101,30 +174,55 @@ if (glass > 0. && gl_FrontFacing) outgoingLight += fogColor * glass * (.045 + .7
     }
     out.length = min(out.length, MOST); if (!out.length && !mesh) { stats.tables = 0; return; } if (!mesh) build();
     const M = new Float32Array(out.length * 16), Q = new Float32Array(out.length * 4), R = mesh.geometry.attributes.aRow, ox = round(px), oz = round(pz), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-    for (let i = 0; i < out.length; i++) { const [a, b, z, ya, yb, s] = out[i]; if (i % 100 === 99) yield; const o = i * 16, p = [(a + b) / 2 - ox, (ya + yb) / 2, z - oz]; M[o] = M[o + 5] = M[o + 10] = M[o + 15] = 1; M[o + 12] = p[0]; M[o + 13] = p[1]; M[o + 14] = p[2]; Q.set([b - a, s, yb - ya, ((a % 113) + 113) % 113], i * 4); for (let j = 0; j < 3; j++) { lo[j] = min(lo[j], p[j] - (j ? 9 : (b - a) / 2)); hi[j] = max(hi[j], p[j] + (j ? 9 : (b - a) / 2)); } }
+    for (let i = 0; i < out.length; i++) {
+      if (i % 100 === 99) yield;
+      const [a, b, z, ya, yb, s] = out[i];
+      const o = i * 16, row = i * 4;
+      const x = (a + b) / 2 - ox, y = (ya + yb) / 2, localZ = z - oz;
+      M[o] = M[o + 5] = M[o + 10] = M[o + 15] = 1;
+      M[o + 12] = x; M[o + 13] = y; M[o + 14] = localZ;
+      Q[row] = b - a; Q[row + 1] = s;
+      Q[row + 2] = yb - ya; Q[row + 3] = ((a % 113) + 113) % 113;
+      lo[0] = min(lo[0], a - ox); hi[0] = max(hi[0], b - ox);
+      lo[1] = min(lo[1], y - 9); hi[1] = max(hi[1], y + 9);
+      lo[2] = min(lo[2], localZ - 9); hi[2] = max(hi[2], localZ + 9);
+    }
     yield; mesh.instanceMatrix.array.set(M); R.array.set(Q); // at once: a half filled mesh is never shown
     for (const A of [mesh.instanceMatrix, R]) { A.clearUpdateRanges(); A.addUpdateRange(0, out.length * A.itemSize); A.needsUpdate = true; }
     mesh.count = stats.tables = out.length; stats.parks = parks; mesh.position.set(ox, 0, oz); mesh.updateMatrixWorld();
     if (out.length) { mesh.boundingSphere.center.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2); mesh.boundingSphere.radius = hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2; if (!mesh.parent) scene.add(mesh); } else mesh.removeFromParent();
-    yield; block(out);
+    block(out); // publish mesh and solids in the same frame
   }
   function block(L) { // the closest tables stop walkers and cars
     const C = globalThis.__game.streamer?.collider; if (!C?.extra) return; const want = new Map(); for (const t of L) if (t[5] === 1 && t[6] < SOLID) want.set(t.slice(0, 3).join(), t);
-    const old = new Set(); for (const [k, b] of solids) if (!want.has(k)) { old.add(b); solids.delete(k); }
-    if (old.size) { let n = 0; for (const e of C.extra) if (!old.has(e)) C.extra[n++] = e; C.extra.length = n; }
+    const old = new Set();
+    for (const [k, b] of solids) {
+      const t = want.get(k);
+      if (!t) { old.add(b); solids.delete(k); }
+      else b.top = max(t[3], t[4]) + 2.2; // terrain may have arrived since the previous pass
+    }
+    if (old.size) C.removeExtra(old);
     for (const [k, [a, b, z, ya, yb]] of want) if (!solids.has(k)) { const q = { pts: new Float32Array([a, z - 1.7, b, z - 1.7, b, z + 1.7, a, z + 1.7]), x0: a, z0: z - 1.7, x1: b, z1: z + 1.7, top: max(ya, yb) + 2.2 }; solids.set(k, q); C.extra.push(q); }
   }
   const pump = () => { raf = 0; if (dead || !job) return; const t = performance.now(); let r; do r = job.next(); while (!r.done && performance.now() - t < 1); stats.ms = max(stats.ms, performance.now() - t); if (r.done) job = null; else raf = requestAnimationFrame(pump); };
   return {
     stats, get mesh() { return mesh; },
     tick(px, pz, ready, lamp) {
-      if (!index) { if (!asked && hypot(px, pz) > HOME) { asked = true; env.json('nature/solar-parks.json').then(d => { index = d.tiles; }, () => { asked = false; }); } return; }
+      if (dead) return;
+      if (!index) { if (!asked && hypot(px, pz) > HOME) { asked = true; env.json('nature/solar-parks.json').then(d => { if (!dead) index = solarWindow(d.tiles); }, () => { asked = false; }); } return; }
       if (lamp) U.uSunFill.value.copy(lamp).multiplyScalar(.3);
-      const want = new Set(); for (let i = 0; i < index.length; i += 3) { const r = index[i + 2] + SEEN, x = index[i] * TILE, z = index[i + 1] * TILE; if (px > x - r && px < x + TILE + r && pz > z - r && pz < z + TILE + r) want.add(index[i] + '_' + index[i + 1]); }
-      for (const k of PARKS.keys()) if (!want.has(k)) PARKS.delete(k); for (const k of want) if (!PARKS.has(k)) fetchTile(k);
+      index(px, pz, want);
+      for (const [k, request] of pending) {
+        if (!want.has(k) || (typeof request === 'number' && performance.now() >= request)) forget(k, request);
+      }
+      for (const k of PARKS.keys()) if (!want.has(k)) PARKS.delete(k);
+      for (const k of want) if (!PARKS.has(k) && !pending.has(k)) fetchTile(k);
+      // Stop an old time-sliced fill before it can put solid tables back at
+      // a distant previous stop. Keep short movements from starving the job.
+      if (job && hypot(px - lx, pz - lz) > SEEN) job = null;
       const moved = hypot(px - lx, pz - lz) >= 40; if (moved) looks = 0; if (job || !moved && (looks > 3 || --wait > 0)) return; if (!mesh && ![...PARKS.values()].some(L => L?.some(p => near(p.box, px, pz, SEEN)))) return;
       if (!ready({ x: px, z: pz, r: 60 })) return; lx = px; lz = pz; wait = 8 << looks++; job = fill(px, pz); raf ||= requestAnimationFrame(pump); // roads and ground further out arrive later: look again after 4, 8 and 16 s
     },
-    dispose() { dead = true; cancelAnimationFrame(raf); block([]); PARKS.clear(); if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); } },
+    dispose() { dead = true; job = index = null; for (const [k, request] of pending) forget(k, request); cancelAnimationFrame(raf); block([]); PARKS.clear(); if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); } },
   };
 }

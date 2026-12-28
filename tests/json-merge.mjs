@@ -24,6 +24,42 @@ for (const file of ['data/asset-watermark-registry.json', 'public/data/landmark-
   assert.ok(mergeJsonText(text, text, text).text === text, `${file} must come back byte for byte`);
 }
 
+// A new metro line and an independent refresh of the rest of the atlas, in either order.
+{
+  const file = 'public/data/regional-names.json', real = readFileSync(file);
+  const join = (...sides) => mergeShared(file, ...sides.map(s => typeof s === 'string' ? s : JSON.stringify(s)));
+  const refuse = (...sides) => { const out = join(...sides); assert.ok(out.conflicts.length); assert.equal(out.data, undefined); };
+  assert.ok(isSharedList(file) && !groupOf(file));
+  assert.ok(mergeShared(file, real, real, real).data.equals(real));
+  const city = ['A', 'city', 1, 2], rail = ['B', 'rail', 3, 4], market = ['C', 'market', 5, 6];
+  const stop = ['D역', 'metro', 7.1, 8, [0, 1]], extra = ['D역', 'metro', 9, 10, [2]];
+  const old = ['E', 'bus', 11, 12], next = ['E', 'bus', 16011, 12];
+  const base = { bounds: [0, 0, 32000, 16000], names: [city, rail, market, stop, old], bus: ['0_0'] };
+  const metro = { ...base, names: [city, rail, market, stop, extra, old] };
+  const moved = ['B', 'rail', 23, 4];
+  const rest = { ...base, names: [city, moved, market, stop, old, next], bus: ['0_0', '1_0'] };
+  const both = { ...rest, names: [city, moved, market, stop, extra, old, next] };
+  for (const [a, b] of [[metro, rest], [rest, metro], [both, metro]])
+    assert.ok(join(base, a, b).data.equals(Buffer.from(JSON.stringify(both))));
+  refuse(base, metro, { ...base, names: [city, rail, market, extra, old] });
+  refuse(base, rest, { ...base, bus: rest.bus }); // even a change to just the tile index belongs to the rest
+  refuse(base, rest, { ...base, names: [city, moved, market, stop, old] });
+  for (const bad of [
+    { ...base, bounds: [0, 0, 16000, 16000] }, { ...base, version: 2 }, { names: base.names, bus: base.bus, bounds: base.bounds },
+    { ...base, bus: [] }, { ...base, bus: ['00_0'] }, { ...base, bus: ['1_0', '0_0'] }, { ...base, bus: ['tile'] },
+    { ...base, names: [city, rail, market, ['D', 'other', 7, 8], stop, old] }, { ...base, names: [city, rail, market, stop] },
+    { ...base, names: [city, market, rail, stop, old] }, { ...base, names: [city, rail, market, stop, old, extra] },
+    { ...base, names: [city, rail, market, old] }, { ...base, names: [city, rail, market, stop, [...old, 1]] },
+    { ...base, names: [city, rail, market, stop.slice(0, 4), old] }, { ...base, names: [city, rail, market, [...stop.slice(0, 4), ['0']], old] },
+    { ...base, names: [city, rail, market, stop, ['E', 'bus', '11', 12]] }, JSON.stringify(base) + '\n', '<<<<<<<',
+    JSON.stringify(base).replace('7.1', '7.10'), JSON.stringify(base).replace('{', '{"bus":[],'),
+  ]) {
+    refuse(bad, metro, rest);
+    refuse(base, bad, metro);
+    refuse(base, metro, bad);
+  }
+}
+
 // The index of the chunks: totals and the fingerprint add up, entries without an id are compared whole, sorted tables stay sorted.
 const hex = n => BigInt.asUintN(256, BigInt(n)).toString(16).padStart(64, '0');
 const index = (n, sum, ...names) => ({ hlod: { blocks: n }, namedBuildings: names.map(name => [1, 2, 3, name]), stats: { signs: 10 * n }, playgroundsMeta: { inputSum: hex(sum) } });

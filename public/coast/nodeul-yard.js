@@ -1,6 +1,7 @@
 // 노들스탠드, 잔디마당과 노들스퀘어. 2019년 준공 사진과 층별 안내도 기준.
 // https://nodeul.org/about/  https://nodeul.org/floor-guide/
 // https://vmspace.com/project/project_view.html?base_seq=OTA4
+// https://english.seoul.go.kr/wp-content/uploads/2019/12/nodeulseom-island-1.jpg
 // 마당과 개구는 항공사진, 좌석 폭과 단 높이, 외장과 식재 색상은 사진에 맞춘 추정값.
 import { at, hidden, lettering } from './steel.js';
 
@@ -45,7 +46,7 @@ export function addYard({ face, block, solid }, frame, base) {
   pave(-45.4,-38.48,16.5,24,ground);
   pave(-38.48,-37.5,21.8,24,.16);
   pave(-37.5,-36.5,23,24,.16);
-  pave(-35.5,-10.8,25.3,44.5,.16);
+  pave(-35.5,-10.8,25.3,44.5,.16,0x61625f);
   for (let i=0;i<14;i++) {
     const k=8.5+i*3.5;
     flat(-73,-67.5,k,k+.045,.255,shade);
@@ -159,24 +160,35 @@ export function addYard({ face, block, solid }, frame, base) {
 
   // 상부 포장과 하부 천장을 따로 잇고, 개방된 중앙 선큰과 서편 중정을 비운다.
   const beam = upper-.78;
-  function terrace(l,r,a,b,c) {
-    flat(l,r,a,b,upper,c);
+  function terrace(l,r,a,b,c,deck=false) {
+    // 건물 옆 목재 띠와 광장의 회색 포장을 한 높이에서 맞댄다.
+    if (deck) {
+      for (let i=0;i<8;i++) {
+        flat(l,r,a+i*.29,a+(i+1)*.29,upper,i%2 ? 0x7f684f : 0x766047);
+      }
+    }
+    flat(l,r,deck ? a+2.32 : a,b,upper,c);
     flat(l,r,a,b,beam,0xa9a79e);
     span(l,r,a,b,beam,upper,true);
   }
-  terrace(-51.2,-42,7.8,12.5,tile);
-  terrace(-42,-38,7.8,24,0xc8c6bc);
-  terrace(-38,34,13.28,22,tile);
-  terrace(-38,-31.2,22,24,tile);
-  terrace(-51.2,-41.4,24,35.2,0xaaa9a4);
-  terrace(-51.2,-41.4,35.2,56.2,0xbab6af);
-  terrace(-41.4,-31.2,24,35.2,0xc5c2b8);
-  terrace(-41.4,-31.2,35.2,56.2,0xadaea8);
-  terrace(-31.2,-11.4,41,56.2,tile);
-  terrace(-11.4,34,22,56.2,0xc4c1b6);
-  function rim(l,a,r,b,guard=true) {
+  const pavers = 0x535654;
+  terrace(-51.2,-42,7.8,12.5,pavers);
+  terrace(-42,-38,7.8,24,0x5b5b55);
+  terrace(-38,34,13.28,22,pavers,true);
+  terrace(-38,-31.2,22,24,pavers);
+  terrace(-51.2,-41.4,24,35.2,0x50524f);
+  terrace(-51.2,-41.4,35.2,56.2,0x565753);
+  terrace(-41.4,-31.2,24,35.2,0x565854);
+  terrace(-41.4,-31.2,35.2,56.2,0x4e514e);
+  terrace(-31.2,-11.4,41,56.2,pavers);
+  terrace(-11.4,34,22,56.2,0x535552);
+  function rim(l,a,r,b,court=false) {
     panel(l,a,r,b,beam,upper,stone);
-    if (guard) rail(l,a,r,b);
+    rail(l,a,r,b);
+    if (court) {
+      panel(l,a,r,b,upper,upper+.14,0xa0998c);
+      panel(l,a,r,b,upper+.56,upper+.596,iron);
+    }
   }
   rim(-51.2,7.8,-38,7.8);
   rim(-51.2,12.5,-42,12.5);
@@ -186,23 +198,23 @@ export function addYard({ face, block, solid }, frame, base) {
   rim(-38,13.28,34,13.28);
   rim(34,13.28,34,56.2);
   rim(-51.2,56.2,34,56.2);
-  rim(-31.2,22,-11.4,22);
-  rim(-31.2,22,-31.2,41);
-  rim(-31.2,41,-14.3,41);
-  rim(-11.4,22,-11.4,41);
+  rim(-31.2,22,-11.4,22,true);
+  rim(-31.2,22,-31.2,41,true);
+  rim(-31.2,41,-14.3,41,true);
+  rim(-11.4,22,-11.4,41,true);
   for (let k=-48.3;k<34;k+=3.45) {
-    const start=k<-42 ? 24 : k<-38 ? 8 : 13.28;
+    const start=k<-42 ? 24 : k<-38 ? 8 : 15.6;
     if (k>-31.2 && k<-11.4) {
-      flat(k,k+.027,start,22,upper+.012,shade);
-      flat(k,k+.027,41,56.2,upper+.012,shade);
-    } else flat(k,k+.027,start,56.2,upper+.012,shade);
+      flat(k,k+.027,start,22,upper+.012,0x40433e);
+      flat(k,k+.027,41,56.2,upper+.012,0x40433e);
+    } else flat(k,k+.027,start,56.2,upper+.012,0x40433e);
   }
   for (let k=16;k<56;k+=3.45) {
     const left=k<24 ? -42 : -51.2;
     if (k>22 && k<41) {
-      flat(left,-31.2,k,k+.027,upper+.012,shade);
-      flat(-11.4,34,k,k+.027,upper+.012,shade);
-    } else flat(left,34,k,k+.027,upper+.012,shade);
+      flat(left,-31.2,k,k+.027,upper+.012,0x40433e);
+      flat(-11.4,34,k,k+.027,upper+.012,0x40433e);
+    } else flat(left,34,k,k+.027,upper+.012,0x40433e);
   }
 
   // 4번 입구의 작은 금속 글자. 잔디마당에서 동쪽을 보며 읽는다.
@@ -253,44 +265,62 @@ export function addYard({ face, block, solid }, frame, base) {
 
   // 선큰의 꺾인 화단과 나무 걸터앉는 턱, 윗광장의 잔디와 억새띠.
   function seat(l,r,a,b,h) {
-    box(l,r,a,b,h,h+.36,0x755543,hidden.bottom);
-    box(l-.03,r+.03,a-.03,b+.03,h+.36,h+.446,0xb17b54,hidden.bottom);
-    span(l-.03,r+.03,a-.03,b+.03,h,h+.446,true);
+    box(l,r,a,b,h,h+.36,0x715142,hidden.bottom|hidden.top);
+    // 맞은편 좌판의 모서리까지 잇는다.
+    const lengthwise = r-l > b-a;
+    const start = a + (lengthwise ? -.03 : .03);
+    box(l-.03,r+.03,start,b+.03,h+.36,h+.446,0x925d42,hidden.bottom|hidden.top);
+    // 네 장의 판재와 틈을 같은 면에 잇는다. 먼 곳에서도 두 면이 겹치지 않는다.
+    const plank = (s,t,tone) => lengthwise ? flat(l-.03,r+.03,a+s,a+t,h+.446,tone)
+      : flat(l+s,l+t,start,b+.03,h+.446,tone);
+    for (let i=0;i<4;i++) {
+      const s = -.03+.14*i;
+      if (i) plank(s-.012,s,0x51382c);
+      plank(s,s+(i===3 ? .14 : .128),i%2 ? 0x986448 : 0xa8704d);
+    }
+    span(l-.03,r+.03,start,b+.03,h,h+.446,true);
   }
-  pave(-26.7,-20,29.6,37.4,.29,0x708245);
-  pave(-20,-17.45,33,37.4,.29,0x7e8a4a);
+  pave(-26.7,-20,29.6,37.4,.29,0x47462b);
+  pave(-20,-17.45,33,37.4,.29,0x464e2a);
+  // 좌판보다 낮은 돌과 잎이 화단을 따라 이어진다. 흙 아래에서 시작해 틈을 남기지 않는다.
+  for (const [u,v,w] of [[-26,30.5,.51],[-22.5,34,.66],[-19.5,36.1,.49],[-21.2,31.3,.57]]) {
+    const foot = [], rim = [];
+    for (let i=0;i<4;i++) {
+      const a = u+i*Math.PI/2, x = Math.cos(a)*w, z = Math.sin(a)*w*.71;
+      foot.push(point(u+x,v+z,.27));
+      rim.push(point(u+x*.79+.06,v+z*.72,.39+.11*Math.sin(v+i)));
+    }
+    for (let i=0;i<4;i++) {
+      const j = (i+1)%4;
+      face(foot[i],rim[i],rim[j],foot[j],i%2 ? 0x665c50 : 0x726858);
+    }
+    face(rim[0],rim[3],rim[2],rim[1],0x958a77);
+  }
+  for (let i=0;i<16;i++) {
+    const u = -26.16+(i%4)*1.72+.2*Math.sin(i*7);
+    const v = 30.34+Math.floor(i/4)*2+.29*Math.cos(i*5);
+    for (let j=0;j<6;j++) {
+      const a = i*2.45+j*Math.PI/3, dx = Math.cos(a), dz = Math.sin(a);
+      const r = .31+.15*Math.sin(6*j+i);
+      const tip = point(u+r*dx,v+r*dz,.54+.095*Math.cos(8*i+j));
+      face(point(u+.094*dz,v-.094*dx,.28),point(u-.094*dz,v+.094*dx,.28),tip,tip,
+        (i+j)%3 ? 0x556331 : 0x777a36);
+    }
+  }
   seat(-27.2,-26.7,29.6,37.4,.16);
   seat(-26.7,-20,29.1,29.6,.16);
   seat(-20,-19.5,29.6,33,.16);
-  flat(-8.6,13,22.5,37.5,upper+.024,0x8e9b53);
-  flat(-27,11,45.4,51,upper+.024,0x879951);
-  // 선큰 내부의 작은 활엽수. 청크가 심는 외곽 수목은 손대지 않는다.
-  function tree(u,v,h,width,leaves) {
-    box(u-.096,u+.096,v-.096,v+.096,.28,h-.4,0x655544,hidden.top|hidden.bottom);
-    span(u-.096,u+.096,v-.096,v+.096,.26,h-.4);
-    for (let j=0;j<3;j++) {
-      const theta=j*2.1+v;
-      const x=u+Math.cos(theta)*width*.52, z=v+Math.sin(theta)*width*.52;
-      const y=h+(j-1)*.66, r=width*(.82-j*.1);
-      const tip=point(x+.29,z,y+r*1.07), low=point(x-.27,z-.16,y-r*.91);
-      face(point(u-.07,v,h-2.6),point(x-.07,z,y),point(x+.07,z,y),point(u+.07,v,h-2.6),0x655544);
-      const ring=[];
-      for (let i=0;i<5;i++) {
-        const a=theta+i*Math.PI*.4, w=r*(1+.14*Math.sin(theta+i*2.3));
-        const dx=Math.sin(a)*w, dz=Math.cos(a)*w, k=.26*Math.cos(a*2)-r*.3;
-        ring.push([point(x+dx,z+dz,y+k),point(x+.13+dx*.78,z-.14+dz*.78,y+r*.68+k*.78)]);
-      }
-      for (let i=0;i<5;i++) {
-        const [a,b]=ring[i], [c,d]=ring[(i+1)%5];
-        face(a,c,low,low,leaves[2]);
-        face(a,b,d,c,leaves[(i+j)%2]);
-        face(d,b,tip,tip,leaves[1]);
-      }
-    }
-  }
-  tree(-24.15,31.8,5.7,1.95,[0x88904b,0x93995a,0x626f3b]);
-  tree(-20.8,35.55,5.15,1.87,[0x918049,0xa99254,0x716835]);
-  tree(-25.45,36.2,4.56,1.37,[0x74854a,0x879057,0x56683b]);
+  flat(-8.6,13,22.5,37.5,upper+.024,0x607140);
+  flat(-27,11,45.4,51,upper+.024,0x5b6b3d);
+  // 화단의 세 느티나무를 가로수와 함께 그린다. 이곳의 높이는 화단의 흙에서 잰 추정값.
+  const trees = [[-24.15,31.8,7.35],[-20.8,35.55,6.7],[-25.45,36.2,5.9]];
+  const mats = new Float32Array(16 * trees.length);
+  trees.forEach(([u,v,h],i) => {
+    const [px,pz] = at(frame,u,v);
+    const c = h*Math.cos(2.4*i), s = h*Math.sin(2.4*i);
+    mats.set([c,0,-s,0, 0,h,0,0, s,0,c,0, px,base+.28,pz,1],16*i);
+    span(u-.096,u+.096,v-.096,v+.096,.26,.28+h*.66);
+  });
 
   // 광장 가장자리의 낮은 화단. 퍼지는 마른 풀은 표시용 색면으로만 둔다.
   for (const [u,v] of [[-42,45.4],[-7,45.4],[8,36]]) {
@@ -304,5 +334,6 @@ export function addYard({ face, block, solid }, frame, base) {
         point(a-.50,b-.25,k-.14),j%3 ? 0xc49f5e : 0xb48f50);
     }
   }
-
+  const [cx,cz] = at(frame,-23,34);
+  return { kind:'zelk', mats, bounds:[cx,base+3.8,cz,8], reach:25 };
 }

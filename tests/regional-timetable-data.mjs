@@ -21,7 +21,7 @@ let passes = 0; const both = new Map();
 for (const [k, j] of tiles) {
   const t = decodeTile(j), [gx, gz] = k.split('_').map(Number);
   for (const w of t.ways) { assert.ok(w.L > 0); assert.ok(w.x0 >= gx * TILE - 1 && w.x1 <= (gx + 1) * TILE + 1 && w.z0 >= gz * TILE - 1 && w.z1 <= (gz + 1) * TILE + 1, k + ' way in its tile'); }
-  for (const p of t.passes) { passes++; assert.ok(I.trains[p.train] && t.ways[p.way] && p.t1 >= p.t0 && p.t0 >= 0 && p.t1 < 2000); for (const s of p.stops) assert.ok(S[s.st] && s.wait >= 0 && s.arr >= p.t0 - 1 && s.arr <= p.t1 + 1); const [T, no] = I.trains[p.train]; if (T < 5) { const q = both.get(k) || both.set(k, [0, 0]).get(k); q[no % 2]++; } }
+  for (const p of t.passes) { passes++; assert.ok(I.trains[p.train] && t.ways[p.way] && p.t1 >= p.t0 && p.t0 >= 0 && p.t1 < 2000); for (let i = 0; i < p.calls.length; i += 3) assert.ok(S[p.calls[i]] && p.calls[i + 2] >= 0 && p.calls[i + 1] >= p.t0 - 1 && p.calls[i + 1] <= p.t1 + 1); const [T, no] = I.trains[p.train]; if (T < 5) { const q = both.get(k) || both.set(k, [0, 0]).get(k); q[no % 2]++; } }
 }
 assert.equal(passes, stats.passes);
 // 4) 상행(짝수)과 하행(홀수)이 타일마다 엇비슷하다: 되돌아가는 길을 뒤집지 않으면 한쪽으로 쏠린다

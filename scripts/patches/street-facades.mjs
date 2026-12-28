@@ -141,7 +141,7 @@ export function applyStreetFacades({ wall, px, ui }, section) {
   between(wall[1], 'int wA=1;', 'ivec4 wCl=', 'vec3 wLight=vec3(0.);float wTrim=0.;vec3 sillProfile=vec3(0.);');
   between(wall[1], 'wWm=gMk*wFc;', '{float fF=S(.14,.46', `
     float edgeX=min(wFu.x,1.-wFu.x);
-    float frame=wA==8?mix(.27,.10,estateWide(wCl.y)):wA==0?.07:wA==1?.21:wA==2?.02:wA==3||wA==6?.12:wA==4?.24:wA==7?.18:.09;
+    float frame=wA==8?mix(.27,.10,estateWide(wCl.y)):wA==3?aptSide(aS,wCl.y):wA==0?.07:wA==1?.21:wA==2?.02:wA==3||wA==6?.12:wA==4?.24:wA==7?.18:.09;
     float sill=wA==8?.26:wA==7?.24:wA==0?.16:wA==1||wA==4?.23:wA==3?.41:wA==5?.20:.24;
     float lintel=wA==7?.92:wA==8?.82:wA==0?.90:wA==1?.80:wA==3?.82:wA==6?.76:wA==5?.84:.79;
     float span=lintel-sill;

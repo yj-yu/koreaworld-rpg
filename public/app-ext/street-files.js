@@ -237,6 +237,7 @@ npc/life-goal.js
 npc/life-pay.js
 npc/life-spawn.js
 npc/life-text.js
+npc/memorial-minute.js
 npc/memory-lines.js
 npc/memory-storage.js
 npc/motion-pick.js
@@ -508,6 +509,7 @@ ui/exploration.js
 ui/indoor-map.js
 ui/instruments.js
 ui/kb-inset.js
+ui/line-icons.js
 ui/menu.js
 ui/messages.js
 ui/nearby.js

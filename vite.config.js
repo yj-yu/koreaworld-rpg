@@ -115,9 +115,11 @@ export default {
             { name: 'chunk-shared', includeDependenciesRecursively: false, test: /[\\/]src[\\/](chunk-decode|earcut|night-windows)\.js$/ },
             { name: 'vendor-three', test: /node_modules[\\/]three[\\/](build|src)/ },
             { name: 'districts', includeDependenciesRecursively: false, test: /[\\/]src[\\/]districts\.js$/ },
-            // Keep the streamer's static dependencies together. Dynamic imports
-            // still split at their entry points without a second list of filenames.
-            { name: 'streamer', includeDependenciesRecursively: true, test: /[\\/]src[\\/]streamer\.js$/ },
+            // Load the atlas painter and the authored finishes together with the landmark manager.
+            { name: 'glass-paint', includeDependenciesRecursively: false, test: /[\\/]src[\\/](?:landmarks[\\/]glass-paint|surface-highlights)\.js$/ },
+            // The clock, palace collision and hall light are already on the first walk.
+            // Keep them in the initial graph without three additional module requests.
+            { name: 'streamer', includeDependenciesRecursively: true, test: /[\\/]src[\\/](?:streamer|session-time|hall|landmarks[\\/]palace-grounds)\.js$/ },
           ],
         },
       },

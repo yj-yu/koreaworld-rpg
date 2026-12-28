@@ -25,7 +25,8 @@ export function paint(c, name, rows) {
 /** 안내판과 기둥의 꼭짓점 { p, uv, i }. 앞뒤 두 면은 글이 바로 보이고 나머지 면은 그림의 어두운 구석을 쓴다 */
 export function boardGeometry(sites, names = []) {
   const p = [], uv = [], ix = [];
-  const quad = (a, b, c, d, t) => { const o = p.length / 3; p.push(...a, ...b, ...c, ...d); uv.push(...(t || [DARK_UV, DARK_UV, DARK_UV, DARK_UV].flat())); ix.push(o, o + 1, o + 2, o, o + 2, o + 3); };
+  const dark = [...DARK_UV, ...DARK_UV, ...DARK_UV, ...DARK_UV];
+  const quad = (a, b, c, d, t) => { const o = p.length / 3; p.push(...a, ...b, ...c, ...d); uv.push(...(t || dark)); ix.push(o, o + 1, o + 2, o, o + 2, o + 3); };
   for (const { x, y, z, ux, uz, w } of sites) {
     const nx = -uz, nz = ux, hw = Math.min(SIZE[0], w - .9) / 2, hh = hw * SIZE[1] / SIZE[0], y0 = y + BOTTOM, y1 = y0 + 2 * hh, T = .07;
     // 축 방향 t, 폭 방향 o, 높이 v
@@ -44,8 +45,8 @@ export function boardGeometry(sites, names = []) {
 }
 
 export function createBoards({ THREE, scene, service, canvas = () => Object.assign(document.createElement('canvas'), { width: PX[0], height: PX[1] }) }) {
-  let mesh = null, tex = null, ctx = null, key = '', said = '', told = '', named = [], stations = null, t = LOOK, since = REPAINT;
-  loadStations().then(s => { stations = s; told = ''; });
+  let mesh = null, tex = null, ctx = null, key = '', said = '', painted = -1, told = '', named = [], stations = null, t = LOOK, since = REPAINT;
+  loadStations().then(s => { stations = s; told = ''; key = ''; });
   function make() {
     const c = canvas(); ctx = c.getContext('2d'); tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); mesh.name = 'departure-boards'; scene.add(mesh);
@@ -58,16 +59,18 @@ export function createBoards({ THREE, scene, service, canvas = () => Object.assi
       const st = service.station(px, pz); if (!st || !Number.isFinite(service.min)) return hide();
       const rows = service.departures(st.i, ROWS), sites = rows ? boardSites(plats, px, pz, st) : []; if (!sites.length) return hide();
       if (!mesh) make(); mesh.visible = true;
-      const k = sites.map(s => [s.x, s.y, s.z].map(v => v.toFixed(1))).sort().join(';');
+      const k = st.i + ':' + sites.map(s => [s.x, s.y, s.z].map(v => v.toFixed(1))).sort().join(';');
       if (k !== key) {
-        key = k; named = nameSites(plats, sites); told = ''; const g = boardGeometry(sites, named), G = new THREE.BufferGeometry(); mesh.geometry.dispose(); mesh.geometry = G;
+        key = k; named = nameSites(plats, sites, stations, st.i); told = ''; const g = boardGeometry(sites, named), G = new THREE.BufferGeometry(); mesh.geometry.dispose(); mesh.geometry = G;
         G.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2)); G.setIndex(g.i); G.computeBoundingSphere();
       }
       // 역명판은 역이나 승강장이 바뀔 때만 그린다
       const ends = stations && told !== st.name && namesFor(stations, st.i, named); if (ends) { told = st.name; paintNames(ctx, PX[0], BOARD_H, stations[st.i], ends); tex.needsUpdate = true; }
-      if (since < REPAINT) return;
+      // A fast trip or respawn can put the player at another station
+      // before the current board is due for its next refresh.
+      if (painted === st.i && since < REPAINT) return;
       const now = st.name + JSON.stringify(textRows(rows)); if (now === said) return;
-      said = now; since = 0; paint(ctx, st.name, rows); tex.needsUpdate = true;
+      painted = st.i; said = now; since = 0; paint(ctx, st.name, rows); tex.needsUpdate = true;
     },
     dispose() { if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); mesh = null; } },
   };

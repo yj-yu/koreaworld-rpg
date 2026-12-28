@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ROOF_PALETTE } from '../src/chunk-format.js';
 import { applyFacadeOpenings } from '../scripts/patches/facade-openings.mjs';
-import { createFacadeRelief, BAY, CELL, STRIDE, FACE, FRAME, SILL, LINTEL, TEMPLATE, sample, wallClass, louvre, STOREYS, wallFaces, faceWindows, reach, cladding, cladClass, finish } from '../public/props-ext/facade-relief.js';
+import { createFacadeRelief, BAY, CELL, STRIDE, FACE, FRAME, SILL, LINTEL, TEMPLATE, sample, wallClass, louvre, STOREYS, wallFaces, faceWindows, reach, cladding, cladClass, finish, openWidth } from '../public/props-ext/facade-relief.js';
+import { schemeOf } from '../public/structs/house-types.js';
 import { bayGuards, GUARD, PROUD } from '../public/props-ext/bay-guards.js';
 import { bared } from '../public/props-ext/cafe-fronts.js';
 
@@ -26,7 +27,7 @@ const row = (name, re) => {
   for (const part of text.split(':')) {
     const [cond, value] = part.split('?');
     if (value === undefined) rest = +cond;
-    else for (const m of cond.matchAll(/wA==(\d)/g)) out[+m[1]] = +(value.match(/^mix\([\d.]+,([\d.]+),estateWide/)?.[1] ?? value); // new apartment towers: the wide living rooms, bedrooms in tests/estate-walls.mjs
+    else for (const m of cond.matchAll(/wA==(\d)/g)) out[+m[1]] = +(value.match(/^mix\([\d.]+,([\d.]+),estateWide/)?.[1] ?? value.replace(/^aptSide.*/, .12)); // painted blocks: every third bay in tests/house-types.mjs, new apartment towers: the wide living rooms, bedrooms in tests/estate-walls.mjs
   }
   return Array.from({ length: 9 }, (_, i) => out[i] ?? rest);
 };
@@ -43,21 +44,23 @@ globalThis.self = { location: { href: 'https://example.test/src/chunk-worker.js'
 globalThis.postMessage = (...a) => self.postMessage(...a);
 globalThis.fetch = async () => ({ json: async () => ({ circles: [] }) });
 await import('../src/chunk-worker.js');
-self.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES, roofPalette: ROOF_PALETTE } });
+self.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES, roofPalette: ROOF_PALETTE,
+  structs: new Uint8Array(read('data/road-structures.bin')).buffer, sm: new URL('../public/structs/road-structs.js', import.meta.url).href } });
 await ready;
 
 let cut = 0, windows = 0, guards = 0, seed = 7;
 const rnd = () => (seed = Math.imul(seed, 48271) & 0x7fffffff) / 0x7fffffff;
-// Yeoksam, Sillim, Myeongdong and Bukchon
-for (const key of ['9,14', '-9,17', '-1,0', '-1,-4']) {
+// Yeoksam, Sillim, Myeongdong, Bukchon and the painted apartment blocks of Dobong
+for (const key of ['9,14', '-9,17', '-1,0', '-1,-4', '11,-22']) {
   if (!manifest.chunks[key]) continue;
   const b = read(`chunks/c_${key.replace(',', '_')}.bin`);
-  self.onmessage({ data: { type: 'build', lod: 'near', buffer: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) } });
+  await self.onmessage({ data: { type: 'build', lod: 'near', buffer: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) } });
   assert.equal(last.type, 'built', key);
   const pack = last.wall, it = wallFaces(pack, last.det);
   let r; do r = it.next(); while (!r.done);
   const F = r.value, cells = new Map();
   assert.ok(F.length / FACE > 50, key + ' has window walls');
+  if (key === '11,-22') { let n = 0; for (let v = 0; v < pack.col.length; v += 3) n += schemeOf(pack.col.subarray(v, v + 3)) >= 0; assert.ok(n > 1000, 'painted blocks: ' + n); }
   // Guards of the parking pillars wrap a real corner of the wall mesh and stand on the ground there.
   const corners = new Set();
   for (let v = 0; v < pack.pos.length; v += 3) corners.add(Math.round(pack.pos[v] * 10) + ',' + Math.round(pack.pos[v + 2] * 10));
@@ -95,9 +98,9 @@ for (const key of ['9,14', '-9,17', '-1,0', '-1,-4']) {
     if (D <= 1 || D === 5000) continue;
     // the shader's test
     const block = Math.floor(v / 512), storey = v - (block > 0 ? block * 512 + 16 : 0), sd = Math.max(0, block - 1) >> 1;
-    const [k] = wallClass(mix(col, 3, 0), mix(col, 3, 1), mix(col, 3, 2), D, sd, x, z, y - D);
+    const [k, ...t0] = wallClass(mix(col, 3, 0), mix(col, 3, 1), mix(col, 3, 2), D, sd, x, z, y - D);
     const fu = u - Math.floor(u), fv = storey - Math.floor(storey), e = .004;
-    if (storey >= STOREYS || louvre(k, Math.floor(storey)) || Math.min(fu, 1 - fu) < FRAME[k] + e || fv < SILL[k] + e || fv > LINTEL[k] - e) continue;
+    if (storey >= STOREYS || louvre(k, Math.floor(storey)) || Math.min(fu, 1 - fu) < openWidth(k, Math.floor(u), k === 3 && D < 5000 ? schemeOf(t0) : -1) + e || fv < SILL[k] + e || fv > LINTEL[k] - e) continue;
     here++; cut++;
     const nx = norm[t[0] * 3], nz = norm[t[0] * 3 + 2];
     const found = inCell(Math.floor(x / CELL), Math.floor(z / CELL)).some(w => {
@@ -151,7 +154,7 @@ finishes.forEach(([colour, from], i) => {
 // The same for the stone, tile and metal finishes of the other shop buildings.
 const other = fs.readFileSync('data/shaders/streamer-shaders/wall.0.1.glsl', 'utf8').match(/vec4 finishOf[\s\S]*?\n}/)[0];
 const tones = [...other.matchAll(/vec4\(([\d.,]+)\)(?:,S\((-?[\d.]+),(-?[\d.]+),h\))?/g)].map(m => [m[1].split(',').slice(0, 3).map(Number), m[2] ? (+m[2] + +m[3]) / 2 : -.055]);
-assert.equal(tones.length, 10);
+assert.equal(tones.length, 12);
 tones.forEach(([colour, from], i) => {
   const h = (from + (tones[i + 1]?.[1] ?? .125)) / 2, k = 11 / 6;
   finish(k * (1 / 3 + h / 2), k / 3, k * (1 / 3 - h / 2)).forEach((v, j) => assert.ok(Math.abs(v - colour[j]) < 1e-3, 'tone ' + i));

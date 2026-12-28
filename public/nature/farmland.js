@@ -15,6 +15,7 @@ import { PAN, STORE, making, saltBlocks } from './salt-pans.js';
 import { openFields } from './winter-birds-plan.js';
 import { RACK, hung, placeYards, standing, yardAt } from './drying-racks.js';
 import { NET, ROOF, dried, placeSheds } from './drying-sheds.js';
+import { readFarmDistricts } from './farm-districts.js';
 
 const { hypot, floor, ceil, round, max, min, abs, atan2, cos, sin, PI } = Math;
 
@@ -46,7 +47,9 @@ export function createFarmland(env, scene) {
     uFrmGlow: { value: 0 },
     uFrmLeaf: { value: leaves(day) },
     uFrmBloom: { value: blossom(day) },
-    uFrmRipe: { value: 0 },
+    // Distant hedges can be visible without a nearby orchard. Both meshes
+    // carry a crop code per instance; grapes use tunnels, not tree shaders.
+    uFrmRipe: { value: new Float32Array([ripe(day, 0), ripe(day, 1), ripe(day, 2), ripe(day, 3)]) },
     uFrmHung: { value: hung(day) ? 1 : 0 },
     uFrmDry: { value: dried(day) },
     uFrmNear: { value: new THREE.Vector3() }, // set by hanging.js
@@ -58,6 +61,7 @@ export function createFarmland(env, scene) {
   const blocks = new Map(); // "i,j" -> { farm, pieces, trees, near } or null while it cannot be laid out yet
   const solids = new Map();
   let data = null;
+  let districtAt = null;
   let salt = new Set(); // blocks of salt pans
   const wintering = openFields(env.xz); // where cranes and geese feed
   const yards = [...(standing(day) ? placeYards(env.xz) : []), ...placeSheds(env.xz)]; // fish, leaves and fruit dried in the wind
@@ -114,7 +118,7 @@ export function createFarmland(env, scene) {
     g.setIndex(s.I);
     attribute(g, 'aFrm', MOST, 4);
     attribute(g, 'aFrmB', MOST, 4);
-    pieces = instanced(g, material(PIECE_HEAD, PIECE_NORMAL, PIECE_PLACE, PIECE_PAINT, 'farmland-1'), MOST, 'farmland');
+    pieces = instanced(g, material(PIECE_HEAD, PIECE_NORMAL, PIECE_PLACE, PIECE_PAINT, 'farmland-2'), MOST, 'farmland');
 
     const c = cross();
     const t = new THREE.BufferGeometry();
@@ -123,7 +127,7 @@ export function createFarmland(env, scene) {
     t.setAttribute('aFrmUv', new THREE.Float32BufferAttribute(c.U, 2));
     t.setIndex(c.I);
     attribute(t, 'aFrm', TREES, 3);
-    trees = instanced(t, material(TREE_HEAD, '', TREE_PLACE, TREE_PAINT, 'farmland-trees-1'), TREES, 'farmland-trees');
+    trees = instanced(t, material(TREE_HEAD, '', TREE_PLACE, TREE_PAINT, 'farmland-trees-2'), TREES, 'farmland-trees');
   }
 
   // ---- layout ----
@@ -209,7 +213,7 @@ export function createFarmland(env, scene) {
     const none = { farm: '', pieces: [] };
     const slope = slopeOf(x, z);
     if (slope === null) return none;
-    const region = regionAt(data, x, z);
+    const region = regionAt(data, x, z, districtAt);
     const yard = yardAt(yards, i, j, x, z);
     if (yard && region) region.fish = yard.fish;
     const farm = yard && slope < .24 ? (yard.fish > 1 ? 'sheds' : 'racks') : salt.has(i + ',' + j) && slope < .05 ? 'salt' : wintering(x, z) ? 'rice' : farmOf(i, j, region, slope);
@@ -263,7 +267,6 @@ export function createFarmland(env, scene) {
   function* fill(px, pz, list) {
     const show = [];
     const wood = [];
-    let fruit = 0;
     for (const b of list) {
       const block = blocks.get(b.key);
       if (!block) continue;
@@ -276,7 +279,6 @@ export function createFarmland(env, scene) {
           const d = hypot(t.x - px, t.z - pz);
           if (d < TREE_REACH) wood.push([d, t]);
         }
-        fruit = block.fruit;
       }
       yield;
     }
@@ -295,7 +297,6 @@ export function createFarmland(env, scene) {
       buildMeshes();
       yield;
     }
-    uniforms.uFrmRipe.value = ripe(day, fruit);
     const ox = round(px);
     const oz = round(pz);
     write(pieces, show, ox, oz, (p, k, A) => {
@@ -429,13 +430,24 @@ export function createFarmland(env, scene) {
     stats,
     get meshes() { return [pieces, trees]; },
     tick(px, pz, ready, lamp, glow) {
+      if (dead) return;
       if (pz > JEJU || hypot(px, pz) < HOME) return hide();
       if (!data) {
         if (!asked) {
           asked = true;
           // without the list of salt pans the fields are drawn all the same
           const pans = env.json('nature/salt-pans.json').then(d => { salt = saltBlocks(d); }, () => {});
-          env.json('nature/farmland.json').then(async d => { await pans; if (!dead) data = d; }, () => { asked = false; });
+          const farms = env.json('nature/farmland.json');
+          farms.then(async d => { await pans; if (!dead) data = d; }, () => { asked = false; });
+          // Do not block the first frame on the optional index. Existing
+          // structures retain their colliders until the block streams out.
+          if (env.unzip) {
+            Promise.all([farms, env.unzip('nature/farm-districts.bin')])
+              .then(([registry, bytes]) => {
+                if (!dead) districtAt = readFarmDistricts(bytes, registry, CELL);
+              })
+              .catch(() => { /* offline or stale file: keep the nearest-centre lookup */ });
+          }
         }
         return;
       }
@@ -453,6 +465,7 @@ export function createFarmland(env, scene) {
     },
     dispose() {
       dead = true;
+      districtAt = null;
       cancelAnimationFrame(raf);
       block([]);
       for (const m of [pieces, trees]) {

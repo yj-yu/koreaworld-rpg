@@ -20,14 +20,68 @@ export function wallNear(x, z, p) {
   return best;
 }
 
+// A regional tile spans 500 m. Wrapping the 32 m cells keeps the index
+// bounded even when a footprint crosses the tile edge. Two distant cells
+// sharing a bucket only add candidates, the exact bounds still decide.
+const cell = x => Math.floor(x / 32);
+const bucket = (cx, cz) => (cx & 15) + ((cz & 15) << 4);
+
+function shopGrid(blds) {
+  // Count first, then store the building indices in contiguous ranges.
+  // The scratch space dies with openShops. Clamp unusually wide footprints
+  // to one full turn on each axis so a bucket never sees a building twice.
+  const offsets = new Uint16Array(257);
+  let ids, total = 0;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = blds.length - 1; i >= 0; i--) {
+      const b = blds[i];
+      const x0 = cell(b.x0 - NEAR), z0 = cell(b.z0 - NEAR);
+      const x1 = Math.min(cell(b.x1 + NEAR), x0 + 15);
+      const z1 = Math.min(cell(b.z1 + NEAR), z0 + 15);
+      if (!Number.isSafeInteger(x0) || !Number.isSafeInteger(z0) ||
+          !Number.isSafeInteger(x1) || !Number.isSafeInteger(z1) || x0 > x1 || z0 > z1) return null;
+      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+        const k = bucket(x, z);
+        if (pass) ids[--offsets[k]] = i;
+        else offsets[k]++;
+      }
+    }
+    if (!pass) {
+      // Use the linear path for pathological overlaps. With at most 1,000
+      // buildings a tile, this caps the temporary arrays at about 32 KiB.
+      for (let k = 0; k < offsets.length; k++) {
+        total += offsets[k];
+        if (total > 16384) return null;
+        offsets[k] = total;
+      }
+      ids = new Uint16Array(total);
+    }
+  }
+  // Reverse filling restores encoded order, including ties at shared walls.
+  return { offsets, ids };
+}
+
 // blds in the order of the encoded tile, signs: [x, z, yaw, trade, name]. Returns building numbers, and number + (wall + 1) / 1000 for a named wall,
 // written as the worker compares them.
 export function openShops(blds, signs, pip) {
-  const out = new Set(), inside = (x, z, not) => blds.some(b => b !== not && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && pip(x, z, b.pts));
+  const out = new Set();
+  const grid = blds.length >= 64 && blds.length <= 16384 && signs.length >= 16 && shopGrid(blds);
+  function inside(x, z, not) {
+    const k = bucket(cell(x), cell(z));
+    const end = grid ? grid.offsets[k + 1] : blds.length;
+    for (let j = grid ? grid.offsets[k] : 0; j < end; j++) {
+      const b = blds[grid ? grid.ids[j] : j];
+      if (b !== not && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && pip(x, z, b.pts)) return true;
+    }
+    return false;
+  }
   for (const [x, z, , trade] of signs) {
     if (trade > 5) continue;
     let at = -1, wall = null;
-    for (let i = 0; i < blds.length; i++) {
+    const k = bucket(cell(x), cell(z));
+    const end = grid ? grid.offsets[k + 1] : blds.length;
+    for (let j = grid ? grid.offsets[k] : 0; j < end; j++) {
+      const i = grid ? grid.ids[j] : j;
       const b = blds[i];
       if (x < b.x0 - NEAR || x > b.x1 + NEAR || z < b.z0 - NEAR || z > b.z1 + NEAR) continue;
       const w = wallNear(x, z, b.pts);

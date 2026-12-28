@@ -92,7 +92,8 @@ for(const t of tiles)for(let j=0;j<S;j++) {
 assert.equal(mask[innerHarbour],3,'inner harbour must remain coastal water');
 
 let changed=0,delta=0,files=0,marine=0;
-for(const {name,anchor} of tiles) {
+const inland=new Map();
+for(const {name,anchor,gx,gz} of tiles) {
   const bits=Buffer.alloc(tail);
   let count=0,sea=false;
   for(let j=0;j<S;j++) {
@@ -111,6 +112,19 @@ for(const {name,anchor} of tiles) {
   }
   if(count){files++;marine+=count;}
   const old=read(name),raw=zlib.inflateRawSync(old);
+  // Mirror readLand, including no-data cells carrying a repeated sea bit.
+  // A missing quadrant must never be interpreted as dry.
+  let dry=15;
+  if(count)for(let k=0;k<S*S&&dry;k++) {
+    if((raw[8+k]===13||raw[8+k]===255)&&(bits[k>>3]&(1<<(k&7)))) {
+      const quadrant=(k>=S*S/2?2:0)+(k%S>=S/2?1:0);
+      dry&=~(1<<quadrant);
+    }
+  }
+  if(dry) {
+    if(!inland.has(gz))inland.set(gz,new Map());
+    inland.get(gz).set(gx,dry);
+  }
   if(count?raw.subarray(base).equals(bits):raw.length===base)continue;
   const cover=raw.subarray(0,base);
   const data=count?Buffer.concat([cover,bits]):cover;
@@ -121,3 +135,20 @@ for(const {name,anchor} of tiles) {
 }
 console.log({tiles:tiles.length,water,components,marine,files,changed,delta});
 if(!write&&changed)throw Error('Rebuild the sea masks with --write');
+
+// Keep the small negative index in the existing sea module. Inland players
+// should not have to fetch an asset to learn they need no sea assets.
+const rows={};
+for(const gz of [...inland.keys()].sort((a,b)=>a-b)) {
+  const row=inland.get(gz),start=min(...row.keys()),end=max(...row.keys());
+  const digits=Array.from({length:end-start+1},(_,i)=>(row.get(start+i)||0).toString(16));
+  rows[gz]=[start,digits.join('')];
+}
+const module=new URL('../nature/sea.js',dir),source=fs.readFileSync(module,'utf8');
+const marker=/^const INLAND = \{[^\r\n]*\};/m;
+assert.match(source,marker);
+const updated=source.replace(marker,'const INLAND = '+JSON.stringify(rows)+';');
+if(source!==updated) {
+  if(!write)throw Error('Rebuild the inland quadrants with --write');
+  fs.writeFileSync(module,updated);
+}
