@@ -7,6 +7,127 @@
 //
 // Real bus routes near the player, streamed as 8 km tiles and joined by route id.
 export const TILE = 8000, KINDS = ['city', 'express', 'metro', 'village', 'rural', 'night', 'airport', 'loop', 'highway', 'intercity'];
+
+// The list fetch can complete between two half-second service ticks. Use the
+// latest window immediately, so a rural stop can load in a single tick.
+export function createBusTiles(get, changed) {
+  const lists = new Map(), tiles = new Map(), positions = new Map();
+  const loading = new Map(), retry = new Map();
+  let ids = [], left, right, top, bottom, closed = false;
+  // Check deadlines on demand with the existing service poll. A hung read
+  // can retry at the next poll after 15 s, without one timer per tile.
+  const start = () => ({ controller: new AbortController(), until: performance.now() + 15000 });
+  const blocked = key => retry.has(key) && performance.now() < retry.get(key);
+
+  async function fetchTile(id, key, slot) {
+    try {
+      const data = await get(`bus/${id}/t_${slot.gx}_${slot.gz}.json`, { signal: slot.job.controller.signal });
+      if (positions.get(key) !== slot) return;
+      if (!Array.isArray(data?.s) || !Array.isArray(id === 'coach' ? data.w : data.r)) {
+        throw Error('Missing bus route tile');
+      }
+      tiles.set(key, data);
+      retry.delete(key);
+      changed();
+    } catch {
+      if (positions.get(key) !== slot) return;
+      tiles.delete(key);
+      retry.set(key, performance.now() + 15000);
+    } finally {
+      slot.job = null;
+    }
+  }
+
+  function request(id, set) {
+    for (let gx = left; gx <= right; gx++) for (let gz = top; gz <= bottom; gz++) {
+      const name = gx + '_' + gz;
+      if (!set.has(name)) continue;
+      const key = id + '/' + name;
+      if (tiles.has(key) || blocked(key)) continue;
+      const slot = { id, gx, gz, job: start() };
+      positions.set(key, slot);
+      // Reserve the insertion order used when joining routes across cells.
+      tiles.set(key, null);
+      fetchTile(id, key, slot);
+    }
+  }
+
+  async function index(id) {
+    const job = start();
+    loading.set(id, job);
+    try {
+      const data = await get(`bus/${id}/index.json`, { signal: job.controller.signal });
+      if (loading.get(id) !== job) return;
+      const coach = id === 'coach', names = coach ? data?.t : data;
+      if (!Array.isArray(names) || (coach && (!Array.isArray(data.r) || !Array.isArray(data.s)))) {
+        throw Error('Missing bus route list');
+      }
+      const set = new Set(names);
+      if (coach) set.ix = data;
+      lists.set(id, set);
+      retry.delete(id);
+      // Seoul has a separate per-frame planner and a dense urban fleet.
+      // Let its normal service poll start the batch together so successive
+      // index completions cannot restart the planner between vehicle ticks.
+      // Regional boards can use each tile as soon as its own list arrives.
+      if (!ids.includes('seoul') && ids.includes(id)) request(id, set);
+    } catch {
+      if (loading.get(id) === job) retry.set(id, performance.now() + 15000);
+    } finally {
+      if (loading.get(id) === job) loading.delete(id);
+    }
+  }
+
+  function load(regions, x, z, radius) {
+    if (closed) return;
+    ids = regions;
+    const now = performance.now();
+    left = Math.floor((x - radius) / TILE);
+    right = Math.floor((x + radius) / TILE);
+    top = Math.floor((z - radius) / TILE);
+    bottom = Math.floor((z + radius) / TILE);
+    // Apply the same retention radius to pending, failed and completed tiles.
+    // A delayed reply must not restore a cell or block another area's plan.
+    for (const [id, job] of loading) {
+      if (ids.includes(id) && now < job.until) continue;
+      loading.delete(id);
+      job.controller.abort();
+    }
+    for (const [key, slot] of positions) {
+      const pending = slot.job;
+      if ((!pending || now < pending.until && ids.includes(slot.id)) &&
+          Math.hypot((slot.gx + .5) * TILE - x, (slot.gz + .5) * TILE - z) <= TILE * 2.5) continue;
+      positions.delete(key);
+      pending?.controller.abort();
+      retry.delete(key);
+      if (tiles.get(key)) changed();
+      tiles.delete(key);
+    }
+    for (const id of ids) {
+      if (lists.has(id)) request(id, lists.get(id));
+      else if (!loading.has(id) && !blocked(id)) index(id);
+    }
+  }
+  function pendingHere() {
+    for (const id of ids) if (loading.has(id)) return true;
+    for (const [key, slot] of positions) {
+      if (tiles.get(key) === null && slot.gx >= left && slot.gx <= right &&
+          slot.gz >= top && slot.gz <= bottom && ids.includes(slot.id)) return true;
+    }
+    return false;
+  }
+  function dispose() {
+    closed = true;
+    for (const job of loading.values()) job.controller.abort();
+    for (const slot of positions.values()) slot.job?.controller.abort();
+    loading.clear();
+    positions.clear();
+    lists.clear();
+    tiles.clear();
+    retry.clear();
+  }
+  return { lists, tiles, load, pendingHere, dispose };
+}
 /** 추정 표시: 정류장 순서, 하루 횟수, 첫차와 막차 */
 export const EST = { stops: 1, runs: 2, hours: 4 };
 /** 그날의 출발 시각(분). 횟수만 있으면 첫차와 막차 사이를 고르게 나눈다 */

@@ -838,3 +838,11 @@ body.ui-modal #ph-nav { visibility: hidden; }
   #ph .call .controls { grid-area: 3/1/6; flex-direction: column; align-self: end; }
   #ph .call .cb { font-size: 13px; }
 }
+
+/* 액티비티 앱: 장소가 여럿인 줄은 이름 아래에 장소 단추를 늘어놓는다 */
+#ph .ph-do { padding: 9px 4px; border-bottom: 1px solid rgba(255, 255, 255, .06); font-size: 13px; }
+#ph .ph-do > b, #ph .ph-do > small { display: block; }
+#ph .ph-do > small { opacity: .72; line-height: 1.35; margin-top: 2px; }
+#ph .ph-do > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+#ph .ph-do .btn { width: auto; margin: 0; min-height: 34px; padding: 7px 12px; font-size: 12.5px; border-radius: 999px; }
+#ph [data-page=play] .row .t small { white-space: normal; line-height: 1.35; }

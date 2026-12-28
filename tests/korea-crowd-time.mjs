@@ -197,6 +197,8 @@ for (const [wd, h] of [[3, 8], [3, 14], [6, 8], [6, 14], [3, 8]]) {
 }
 console.log('[info] people placed: ' + JSON.stringify(res));
 const N = k => res[k].people;
+// A failed dynamic import disables the crowd. Require actual timing samples.
+assert.ok(Object.values(res).every(r => r.ambAvg > 0), 'far crowd must run in every time window');
 assert.ok(Object.values(res).every(r => r.ms < CITIZEN_MS && !(r.amb >= AMBIENT_MS)), `citizens under ${CITIZEN_MS} ms a frame at every hour, far crowd under ${AMBIENT_MS} (${Object.values(res).map(r => r.ms + "/" + r.amb)})`);
 assert.ok(N('Sat 8') < N('Wed 8') * 0.6, `Saturday morning quieter than Wednesday morning (${N('Sat 8')} vs ${N('Wed 8')})`);
 const down = res['Wed 14'].down, uni = res['Wed 14'].uni;

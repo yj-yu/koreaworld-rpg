@@ -36,6 +36,13 @@ export function nearest(decoded, kind, x, z, max = Infinity) {
   return best;
 }
 
+// nearest point of any of several kinds: { x, z, d, kind } or null (at the same distance the kind named first wins)
+export function nearestAny(decoded, kinds, x, z, max = Infinity) {
+  let best = null;
+  for (const kind of kinds) { const p = nearest(decoded, kind, x, z, best ? best.d : max); if (p && (!best || p.d < best.d)) best = { ...p, kind }; }
+  return best;
+}
+
 // Forecourt candidates for public/props/civic-sites.js: [x, z, office 1|0, word index of its WORDS] for one 500 m chunk.
 // The word on the stone sign is an estimate, because the source has no name: 행정복지센터 (7), the name eup, myeon and dong offices
 // were given in the renaming that began in 2016 (some still say 주민센터), and 병원 (11), the general word. Kinds whose word cannot be told from the kind alone

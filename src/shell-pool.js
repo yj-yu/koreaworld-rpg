@@ -33,8 +33,9 @@ export const inSphere = (P, x, y, z, r) => {
 const WORDS = { normal: 2 };
 // Every run is a call for the driver: draw through a hidden gap shorter than this many indices.
 const GAP = 384;
-const inBox = (P, B, o) => {
-  for (const { normal: n, constant } of P) if (n.x * B[n.x < 0 ? o : o + 4] + n.y * B[n.y < 0 ? o + 1 : o + 5] + n.z * B[n.z < 0 ? o + 2 : o + 6] + constant < -.01) return false;
+// Shell runs store the two corners four numbers apart, tree stands three.
+export const inBox = (P, B, lo, hi = lo + 4, margin = .01) => {
+  for (const { normal: n, constant } of P) if (n.x * B[n.x < 0 ? lo : hi] + n.y * B[(n.y < 0 ? lo : hi) + 1] + n.z * B[(n.z < 0 ? lo : hi) + 2] + constant < -margin) return false;
   return true;
 };
 // 첫 맞춤 빈 구간 할당/반납(인접 구간 병합)

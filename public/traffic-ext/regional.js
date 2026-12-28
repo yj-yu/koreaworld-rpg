@@ -2,7 +2,7 @@ import { createNightlife, NIGHT_TAXI, NIGHT_RANK, perDay, weekday } from './nigh
 import { lunarPhase, suneungNow, summerPeak, holidayOf, tableWeekday } from '../lib/kr-holidays.js';
 import { createTaxiDemand } from './taxi-demand.js';
 import { connectRamps, trafficDeck } from './ramp-traffic.js';
-import { formOf, gateZ, oneDoor } from './bus-doors.js';
+import { formOf, gateZ, oneDoor, GATES } from './bus-doors.js';
 export { ringTurn, ringTime } from './roundabout-drive.js';
 import { ringRadius } from '../structs/roundabouts/ring.js';
 import { lanesAt } from '../structs/roundabouts/index.js';
@@ -313,11 +313,14 @@ export function busPath(a, b, heap, rejoin = false) {
   const cap = heap.cap || 4000, { seen, dist, prev, costs, ids, base, edges, nodes, e0 } = heap;
   if (a === b) return [];
   const stamp = ++heap.stamp;
+  // A zero scale keeps Dijkstra for callers without surveyed node positions.
+  const scale = heap.distanceScale || 0, end = nodes[b.u];
+  const remaining = id => scale ? scale * Mmax(Mabs(nodes[id][0] - end[0]), Mabs(nodes[id][1] - end[1])) : 0;
   seen[a.v - base] = stamp; dist[a.v - base] = 0;
   let count = 1;
   costs[0] = 0; ids[0] = a.v;
   while (count) {
-    const d = costs[0], u = ids[0];
+    const priority = costs[0], u = ids[0], d = dist[u - base];
     if (u === b.u) {
       const o = [];
       for (let n = u; n !== a.v; ) { const e = edges[prev[n - base]]; o.push(e); n = e.u; }
@@ -332,7 +335,7 @@ export function busPath(a, b, heap, rejoin = false) {
       costs[i] = costs[child]; ids[i] = ids[child]; i = child;
     }
     costs[i] = last; ids[i] = idLast;
-    if (d > dist[u - base]) continue;
+    if (priority > d + remaining(u)) continue;
     const next = nodes[u]?.[3];
     if (!next) continue;
     for (let k = 0; k < next.length; k++) {
@@ -341,14 +344,16 @@ export function busPath(a, b, heap, rejoin = false) {
       if (rejoin && (e.cf || u === a.v && e.v === a.u)) continue;
       const nd = d + e.L * (e.c >= 4 ? 1.6 : 1), v = e.v - base;
       if (nd > cap || seen[v] === stamp && nd >= dist[v]) continue;
+      const rank = nd + remaining(e.v);
+      if (rank > cap) continue;
       seen[v] = stamp; dist[v] = nd; prev[v] = id;
       let j = count++;
       while (j) {
         const parent = (j - 1) >> 1;
-        if (costs[parent] <= nd) break;
+        if (costs[parent] <= rank) break;
         costs[j] = costs[parent]; ids[j] = ids[parent]; j = parent;
       }
-      costs[j] = nd; ids[j] = e.v;
+      costs[j] = rank; ids[j] = e.v;
     }
   }
   return null;
@@ -450,12 +455,26 @@ function reconnectRide(a, graph, heap, routes) {
   }
 }
 
+// The bus starts its dwell within 1.8 m of the stop. Compare the two
+// legal positions using the front door at the latest dwell. If the
+// downstream stop wins here, braking earlier can only improve it.
+const doorLead = (GATES[0][0] + GATES[0][1]) / 2;
+const splitStop = (18 - 7) / 2 + doorLead;
+
 export function planRegionalBuses(graph, e0, xs, ride) {
   const { edges, nodes, edgeBuckets } = graph, routes = [], snap = new Map(), out = { routes, stops: 0, edges: 0 };
-  let base = nodes.length;
+  let base = nodes.length, distanceScale = 1;
   for (let i = e0; i < edges.length; i++) {
     const e = edges[i];
     base = Mmin(base, e.u, e.v);
+    // Bound A* by the shortest cost per coordinate metre in this graph.
+    // Snapped intersections can be farther apart than the stored length.
+    if (!e.dead && xs?.length && distanceScale) {
+      const a = nodes[e.u], b = nodes[e.v];
+      const span = Mmax(Mabs(a[0] - b[0]), Mabs(a[1] - b[1]));
+      if (!Number.isFinite(span)) distanceScale = 0;
+      else if (span * distanceScale > e.L) distanceScale = e.L / span;
+    }
     // Only routed edges need next-stop tables. Avoid extending the other
     // thousands of street objects on every near-chunk graph rebuild.
     if (e.b || e.nbs) { e.b = false; e.rt = -1; e.nbs = null; }
@@ -463,18 +482,39 @@ export function planRegionalBuses(graph, e0, xs, ride) {
   }
   if (!xs?.length) return out;
   const S = [];
+  // Lazy adjacency for one graph rebuild. A split road used to scan all
+  // regional edges once per shelter. Index only live incoming edges.
+  let first, next;
+  function predecessor(edge) {
+    if (!first) {
+      first = new Int32Array(nodes.length - base);
+      next = new Int32Array(edges.length - e0);
+      for (let i = e0; i < edges.length; i++) {
+        const e = edges[i];
+        if (e.dead) continue;
+        next[i - e0] = first[e.v - base];
+        first[e.v - base] = i - e0 + 1;
+      }
+    }
+    let prior;
+    for (let j = first[edge.u - base]; j; j = next[j - 1]) {
+      const e = edges[e0 + j - 1];
+      if (e.u === edge.v) continue;
+      if (prior) return;
+      prior = e;
+    }
+    return prior;
+  }
   for (const st of xs) {
     const match = snapStop(st, edges, edgeBuckets, e0);
     if (!match || snap.has(match[0].id)) continue;
     let [be,bs] = match;
-    // A stop in the first 18 m of an edge that only continues the road behind it (no junction at its start: one way in, one way on)
-    // belongs to the end of that edge behind: the bus then stands at the shelter, not 18 m past it (Busan Seomyeon, a 28 m piece
-    // with the shelter 1.4 m in). It keeps the usual 7 m from the end: a route that turns at the next node starts its arc there.
-    if (bs < 18) {
+    // A 1.4 m offset in Busan Seomyeon fits the road behind. At 17 m
+    // moving back would put the door over 19 m short of the shelter.
+    if (bs < splitStop) {
       const out = nodes[be.u]?.[3] || [];
-      let p = null, n = 0;
-      for (let i = e0; i < edges.length && n < 2; i++) { const q = edges[i]; if (q.v === be.u && q.u !== be.v && !q.dead) { p = q; n++; } }
-      if (n === 1 && p.L >= 25 && !snap.has(p.id) && out.every(id => id === be.id || edges[id].v === p.u) && p.dx1*be.dx0 + p.dz1*be.dz0 > .9) { bs = p.L; be = p; }
+      const p = predecessor(be);
+      if (p && p.L >= 25 && !snap.has(p.id) && out.every(id => id === be.id || edges[id].v === p.u) && p.dx1*be.dx0 + p.dz1*be.dz0 > .9) { bs = p.L; be = p; }
     }
     snap.set(be.id, 1);
     // stop point: the stop's own place along the edge, kept 18 m from the edge start (the bus fits behind it, slowing in) and 7 m from its
@@ -496,7 +536,7 @@ export function planRegionalBuses(graph, e0, xs, ride) {
   // heap stores numbers in parallel so relaxing a road does not allocate a pair.
   const size = nodes.length - base, dist = new Float64Array(size), prev = new Int32Array(size);
   const seen = new Uint32Array(size), costs = new Float64Array(edges.length-e0+1), ids = new Int32Array(costs.length);
-  const heap = { seen, dist, prev, costs, ids, base, edges, nodes, e0, stamp: 0 };
+  const heap = { seen, dist, prev, costs, ids, base, edges, nodes, e0, stamp: 0, distanceScale: distanceScale * .999999 };
   const path = (a,b) => busPath(a,b,heap);
   // a stop with no directed path from the previous kept stop (one-way pairs, a stop on a dead-end spur, the path cap) is skipped
   // instead of dropping the whole route

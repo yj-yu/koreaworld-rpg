@@ -1,7 +1,7 @@
 // Public service points outside Seoul, fetched a 16 km tile at a time (public/data/civic-kr, scripts/bake-civic-kr.mjs).
 // Nothing is downloaded until a caller asks about a place: first the index (which tiles exist), then only the tiles the circle touches.
 // The last KEEP tiles stay decoded; older ones are dropped, so a long trip does not pile them up.
-import { tilesAround, decodeTile, nearest, siteRows } from './civic-kr-core.js';
+import { tilesAround, decodeTile, nearest, nearestAny, siteRows } from './civic-kr-core.js';
 
 const KEEP = 9, tiles = new Map();
 let fetchJson = f => fetch(new URL('../data/civic-kr/' + f, import.meta.url)).then(r => (r.ok ? r.json() : Promise.reject(Error(f + ' ' + r.status))));
@@ -30,6 +30,9 @@ export async function around(x, z, r) {
 
 // nearest point of a kind within max metres: { x, z, d } or null
 export const nearestOf = async (kind, x, z, max) => nearest(await around(x, z, max), kind, x, z, max);
+
+// nearest point of any of the kinds, from one pass over the same tiles: { x, z, d, kind } or null
+export const nearestOfAny = async (kinds, x, z, max) => nearestAny(await around(x, z, max), kinds, x, z, max);
 
 // forecourt candidates of one 500 m chunk for public/props/civic-sites.js
 export async function sitesOfChunk(tx, tz) {

@@ -1868,6 +1868,9 @@ export function createCarjack(g) {
   let EM = null; fetch(new URL('data/seoul-emergency.json', D.baseURI)).then(r => r.json()).then(j => { EM = j; }).catch(() => {});
   const toXZ = (lat, lon) => { const O = G().manifest?.origin; return O ? [(lon - O.lon) * O.kx, (O.lat - lat) * O.kz] : [0, 0]; };
   const nearestOf = (list, x, z) => { let b = null, bd = Infinity; for (const [n, la, lo] of list || []) { const [px, pz] = toXZ(la, lo), d = hypot(px - x, pz - z); if (d < bd) { bd = d; b = { n, x: px, z: pz, d }; } } return b; };
+  // Outside the reach of that list: the real emergency bases of the province (em-base-core.js, loaded with the first 119 vehicle; until then the list alone)
+  let emPick = null, emPickP = null, emRetryAt = 0;
+  const emBase = (kind, list, x, z) => { const a = nearestOf(list, x, z); return emPick ? emPick.pick(kind, a, tr()?.dispatch?.nearest?.(kind, x, z, emPick.MAX[kind])) : a; };
   const mhud = D.createElement('div');
   mhud.style.cssText = css + 'display:none;left:12px;top:118px;padding:7px 11px;border-radius:10px;background:rgba(20,22,28,.8);border:1px solid rgba(255,80,80,.6);pointer-events:none';
   D.body.appendChild(mhud);
@@ -1919,6 +1922,13 @@ export function createCarjack(g) {
   function stepEm(dt) {
     const id = fl()?.currentId, on = st.mode === 'drive' && (id === 'ambulance' || id === 'firetruck') && !C.raceMode;
     emLights(dt, !!fl()?.sirenOn); if (id !== 'ambulance') rear?.stop(); rear?.step(dt, C.speed, fl()?.sirenOn ? (emBlink | 0) & 1 ? 16 : 8 : 0);
+    if (!on) emRetryAt = 0;
+    else if (!emPickP && performance.now() >= emRetryAt) {
+      emPickP = import(new URL('./em-base-core.js', import.meta.url).href).then(m => { emPick = m; }).catch(() => {
+        emPickP = null;
+        emRetryAt = performance.now() + 5000;
+      });
+    }
     if (!on) { if (em) emEnd(em.kind === 'amb' && em.onboard ? '🚑 환자를 두고 내려 이송이 취소됐습니다' : em ? '🚒 출동이 취소됐습니다' : ''); return; }
     if (em && em.kind !== (id === 'ambulance' ? 'amb' : 'fire')) emEnd();
     const spd = abs(C.speed);
@@ -1936,7 +1946,7 @@ export function createCarjack(g) {
         toast(`🚑 119 출동! ${pick(['길에서 쓰러진 시민', '자전거 사고 부상자', '계단에서 넘어진 어르신', '열사병 환자'])}이 있습니다 (빨간 기둥)`);
       } else {
         const off = (r.w || 8) / 2 + 5, x = r.x + lx / ll * off * sd, z = r.z + lz / ll * off * sd, y = g.surfaceAt(x, z, C.pos.y + 5);
-        const st0 = nearestOf(EM?.fire, x, z);
+        const st0 = emBase('fire', EM?.fire, x, z);
         em = { kind: 'fire', x, z, y, t: 0, fire: 100, fx: fireFx(x, y, z) };
         setDest(x, z, '화재 현장', 0xff8a1a);
         toast(`🚒 화재 출동!${st0 ? ' ' + st0.n + ' 관할,' : ''} ${pick(['상가 쓰레기 더미', '주차된 오토바이', '음식점 주방 덕트', '가로수 옆 적치물'])}에 불이 났습니다 (주황 기둥)`);
@@ -1953,7 +1963,7 @@ export function createCarjack(g) {
           if (!em.load) rearOpen();
           em.load = (em.load || 0) + dt; line = `🚑 환자를 싣는 중... ${Math.min(100, em.load / 2 * 100 | 0)}%`;
           if (em.load >= 2) {
-            const h = nearestOf(EM?.hospitals, C.pos.x, C.pos.z);
+            const h = emBase('hospital', EM?.hospitals, C.pos.x, C.pos.z);
             if (!h || h.d > 6000) { emEnd('🚑 근처에 병원 정보가 없습니다'); return; }
             { const o = em.pax, off = () => o.userData.release(); em.pax = null; if (!rear?.lay(o, off)) off(); } em.onboard = true; em.h = h; em.t = 0; em.limit = 30 + h.d / 9;
             setDest(h.x, h.z, h.n, 0xff3030);

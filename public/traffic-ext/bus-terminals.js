@@ -1,32 +1,94 @@
-// 전국 버스터미널 목록을 필요한 시도만 받아 고속버스 행선지에 붙인다 (번들 밖 모듈, bus-boarding.js가 고속버스 정류장에 섰을 때 처음 부른다).
-// 목록(index.json 약 2 KB)과 행선지가 있는 시도의 파일(시도마다 10 KB 아래)만 받고, 정류장을 떠나 release()가 불리면 모두 놓는다. 그리는 것은 없다.
-// Lazy loader of the terminal list: only the provinces that hold the current coach destinations, dropped again on release().
+// 전국 버스터미널 목록을 필요한 시도만 받아 고속버스 행선지에 붙인다.
+// Each visit owns its index, province requests and delayed retries.
 import { decode, provincesFor, tagPlaces } from './bus-terminals-core.js';
 
 const BASE = '../data/bus-terminals/';
-const read = f => fetch(new URL(BASE + f, import.meta.url)).then(r => (r.ok ? r.json() : null));
+const read = (file, signal) => fetch(new URL(BASE + file, import.meta.url), { signal })
+  .then(response => response.ok ? response.json() : null);
 
-/** get(파일 이름) → Promise(JSON 또는 null). 시험에서는 파일을 읽는 함수를 넣는다 */
-export function createTerminalPlaces(get = read) {
-  let index, asked = false, sets = new Map(), all = [], last = [];
-  const want = slug => {
-    if (sets.has(slug)) return;
-    sets.set(slug, null);
-    const ko = index.p.find(p => p[0] === slug)?.[1] || '';
-    get(slug + '.json').then(j => { if (j && sets.has(slug)) { sets.set(slug, decode(j, ko)); all = [...sets.values()].filter(Boolean).flat(); } }, () => sets.delete(slug));
-  };
+function load(get, file, parse, ready) {
+  const controller = new AbortController(), { signal } = controller;
+  let timer, delay = 1000;
+  async function attempt() {
+    if (signal.aborted) return;
+    let value;
+    try {
+      const data = await get(file, signal);
+      if (!signal.aborted && data) value = parse(data);
+    } catch { /* Offline, truncated or incompatible responses can retry during this visit. */ }
+    if (signal.aborted) return;
+    if (value) { ready(value); return; }
+    timer = setTimeout(attempt, delay);
+    delay = Math.min(60000, delay * 4);
+  }
+  attempt();
+  return () => { clearTimeout(timer); controller.abort(); };
+}
+
+function parseIndex(data) {
+  if (Array.isArray(data.p) && data.p.length && data.p.every(row =>
+    Array.isArray(row) && row.length >= 8 && typeof row[0] === 'string' &&
+    /^[a-z0-9-]+$/.test(row[0]) && typeof row[1] === 'string' &&
+    row.slice(4, 8).every(Number.isFinite) && row[4] <= row[6] && row[5] <= row[7])) return data;
+}
+
+function parseProvince(data, province) {
+  if (!Array.isArray(data.c) || !Array.isArray(data.t)) return;
+  const list = decode(data, province);
+  if (list.every(t => typeof t.name === 'string' && Number.isFinite(t.x) &&
+    Number.isFinite(t.z) && Array.isArray(t.coach) && Array.isArray(t.also))) return list;
+}
+
+/** get(file, signal) resolves to JSON or null. changed() refreshes an already open search. */
+export function createTerminalPlaces(get = read, changed = () => {}) {
+  let index, cancelIndex, all = [], last = [];
+  const sets = new Map();
+  const rebuild = () => { all = [...sets.values()].flatMap(entry => entry.rows); };
+
+  function reconcile() {
+    const needed = provincesFor(index, last);
+    let removed = false;
+    for (const [slug, entry] of sets) if (!needed.includes(slug)) {
+      entry.cancel();
+      sets.delete(slug);
+      removed = true;
+    }
+    if (removed) rebuild();
+    for (const slug of needed) {
+      if (sets.has(slug)) continue;
+      const province = index.p.find(p => p[0] === slug)[1];
+      const entry = { rows: [] };
+      sets.set(slug, entry);
+      entry.cancel = load(get, slug + '.json', data => parseProvince(data, province), rows => {
+        entry.rows = rows;
+        entry.loaded = true;
+        rebuild();
+        changed();
+      });
+    }
+  }
+
+  function release() {
+    cancelIndex?.();
+    for (const entry of sets.values()) entry.cancel();
+    sets.clear();
+    index = cancelIndex = null;
+    all = [];
+    last = [];
+  }
+
   return {
-    /** 행선지 목록에 터미널을 붙여 돌려준다. 아직 받지 못한 시도는 받기 시작하고 이번에는 그대로 둔다 */
     tag(places) {
-      if (!places.length) return places;
+      if (!places.length) { release(); return places; }
       last = places;
-      if (!asked) { asked = true; get('index.json').then(j => { index = j; if (j) for (const slug of provincesFor(j, last)) want(slug); }, () => { asked = false; }); }
-      if (!index) return places;
-      for (const slug of provincesFor(index, places)) want(slug);
+      if (!cancelIndex) cancelIndex = load(get, 'index.json', parseIndex, data => {
+        index = data;
+        reconcile();
+      });
+      if (index) reconcile();
       return all.length ? tagPlaces(places, all) : places;
     },
-    /** 받은 시도 파일을 놓는다 */
-    release() { if (sets.size) { sets = new Map(); all = []; } last = []; },
-    get loaded() { return [...sets].filter(([, v]) => v).map(([k]) => k); },
+    release,
+    get loaded() { return [...sets].filter(([, entry]) => entry.loaded).map(([slug]) => slug); },
   };
 }

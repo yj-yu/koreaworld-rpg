@@ -15,6 +15,7 @@ import { PAN, STORE, making, saltBlocks } from './salt-pans.js';
 import { openFields } from './winter-birds-plan.js';
 import { RACK, hung, placeYards, standing, yardAt } from './drying-racks.js';
 import { NET, ROOF, dried, placeSheds } from './drying-sheds.js';
+import { readFarmDistricts } from './farm-districts.js';
 
 const { hypot, floor, ceil, round, max, min, abs, atan2, cos, sin, PI } = Math;
 
@@ -58,6 +59,7 @@ export function createFarmland(env, scene) {
   const blocks = new Map(); // "i,j" -> { farm, pieces, trees, near } or null while it cannot be laid out yet
   const solids = new Map();
   let data = null;
+  let districtAt = null;
   let salt = new Set(); // blocks of salt pans
   const wintering = openFields(env.xz); // where cranes and geese feed
   const yards = [...(standing(day) ? placeYards(env.xz) : []), ...placeSheds(env.xz)]; // fish, leaves and fruit dried in the wind
@@ -209,7 +211,7 @@ export function createFarmland(env, scene) {
     const none = { farm: '', pieces: [] };
     const slope = slopeOf(x, z);
     if (slope === null) return none;
-    const region = regionAt(data, x, z);
+    const region = regionAt(data, x, z, districtAt);
     const yard = yardAt(yards, i, j, x, z);
     if (yard && region) region.fish = yard.fish;
     const farm = yard && slope < .24 ? (yard.fish > 1 ? 'sheds' : 'racks') : salt.has(i + ',' + j) && slope < .05 ? 'salt' : wintering(x, z) ? 'rice' : farmOf(i, j, region, slope);
@@ -429,13 +431,24 @@ export function createFarmland(env, scene) {
     stats,
     get meshes() { return [pieces, trees]; },
     tick(px, pz, ready, lamp, glow) {
+      if (dead) return;
       if (pz > JEJU || hypot(px, pz) < HOME) return hide();
       if (!data) {
         if (!asked) {
           asked = true;
           // without the list of salt pans the fields are drawn all the same
           const pans = env.json('nature/salt-pans.json').then(d => { salt = saltBlocks(d); }, () => {});
-          env.json('nature/farmland.json').then(async d => { await pans; if (!dead) data = d; }, () => { asked = false; });
+          const farms = env.json('nature/farmland.json');
+          farms.then(async d => { await pans; if (!dead) data = d; }, () => { asked = false; });
+          // Do not block the first frame on the optional index. Existing
+          // structures retain their colliders until the block streams out.
+          if (env.unzip) {
+            Promise.all([farms, env.unzip('nature/farm-districts.bin')])
+              .then(([registry, bytes]) => {
+                if (!dead) districtAt = readFarmDistricts(bytes, registry, CELL);
+              })
+              .catch(() => { /* offline or stale file: keep the nearest-centre lookup */ });
+          }
         }
         return;
       }
@@ -453,6 +466,7 @@ export function createFarmland(env, scene) {
     },
     dispose() {
       dead = true;
+      districtAt = null;
       cancelAnimationFrame(raf);
       block([]);
       for (const m of [pieces, trees]) {

@@ -910,10 +910,10 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const ls = near(allPlaces().filter(p => p.e === '🏢'), 6, 1200), r = curReg();
       const OW = globalThis.__koopOwn?.homes, sd = G.areaAt?.(P.x, P.z); quests(); if (!OW || !ECO) return top + wait;
       const rg = sd ? ECO.detectRegion(sd.sido + ' ' + sd.gu) : r; // 영어 화면에서도 지도의 시도로
-      const kinds = Object.keys(OW.types), i = homeKind ?? N(3, kinds.indexOf(OW.own?.home?.type) + 1), k = kinds[i], v = OW.offer(k, rg?.rentIdx), own = OW.own, now = OW.day();
-      const lease = own ? card(T.lease, arr(T.dep, won(own.home.dep)) + (own.home.loan ? arr(T.depLoan, won(own.home.loan)) : '') + arr(T.rent, own.home.rent ? won(own.home.rent) : T.rentNone) + arr(T.perDay, won(now.rent)) + (own.home.free > 0 ? m(f('rentFree', { d: own.home.free })) : '') + (own.due > 0 ? m(f('due', { w: won(own.due) })) : '')) : '';
+      const kinds = Object.keys(OW.types), i = homeKind ?? N(3, kinds.indexOf(OW.own?.home?.type) + 1), k = kinds[i], v = OW.offer(k, rg?.rentIdx), own = OW.own, now = OW.day(), hc = OW.cost(own?.home?.type), vc = OW.cost(k, rg?.id);
+      const lease = own ? card(T.lease, arr(T.dep, won(own.home.dep)) + (own.home.loan ? arr(T.depLoan, won(own.home.loan)) : '') + arr(T.rent, own.home.rent ? won(own.home.rent) : T.rentNone) + arr(T.upkeep, won(hc.fee)) + (hc.util ? arr(T.utility, won(hc.util)) : '') + arr(T.perDay, won(now.rent + now.home)) + (own.home.free > 0 ? m(f('rentFree', { d: own.home.free })) : '') + (own.due > 0 ? m(f('due', { w: won(own.due) })) : '')) : '';
       const tabs = kinds.map((x, j) => `<button class="${j === i ? 'on' : ''}" data-k=${A(() => { homeKind = j; refresh(); })}>${esc(OW.TYPE[x])}</button>`).join('');
-      const why = OW.why(v), deal = card(f('room', { a: OW.types[k].m2 }), arr(T.dep, won(v.dep)) + (v.loan ? arr(T.depLoan, won(v.loan)) : '') + arr(T.fee, won(v.fee)) + (v.back ? arr(T.back1, '-' + won(v.back)) : '') + arr(v.pay < 0 ? T.payBack : T.payNow, won(Math.abs(v.pay))) + arr(v.interest ? T.rentLoan : T.rent, won(v.rent + v.interest)) + m(why || T.pickHome));
+      const why = OW.why(v), deal = card(f('room', { a: OW.types[k].m2 }), arr(T.dep, won(v.dep)) + (v.loan ? arr(T.depLoan, won(v.loan)) : '') + arr(T.fee, won(v.fee)) + (v.back ? arr(T.back1, '-' + won(v.back)) : '') + arr(v.pay < 0 ? T.payBack : T.payNow, won(Math.abs(v.pay))) + arr(v.interest ? T.rentLoan : T.rent, won(v.rent + v.interest)) + arr(vc.util ? T.upkeepAll : T.upkeep, won(vc.fee + vc.util)) + m(why || T.pickHome));
       return top + lease + `<div class=chips>${tabs}</div>` + deal + card(ag ? f('agent', { n: `<span data-ps data-ko>${esc(ag.name)}</span>` }) : T.agentNone, ls.map(([d, p]) =>
         row('🏢', p.name, `<span>${esc(homeSure === p.name + k ? T.sure : f('listing', { d: won(v.dep), m: won(v.rent) }))}</span>`, dist(d), async () => {
           if (h?.name === p.name && h.type === k) return; if (why) return toast(why);
@@ -1036,6 +1036,14 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         + btn(T.npcList, shut(() => G.openNpc()), 'k') + btn(app('msg')[2], () => go('msg'), 'k');
     }],
     // 피드: 시뮬레이션 세계를 들여다보는 창(public/phone/feed.js, 처음 열 때 받음)
+    // 할 수 있는 일: 도움말과 같은 목록(public/ui/things-to-do.js, 처음 열 때 받음). 누르면 그곳으로 바로 이동
+    play: [() => {
+      if (!TD) { tdLoad(); return card(T.loading, ''); }
+      const leave = () => close(), jump = (what, t) => () => TD.goThing(G, what, t, { toast, leave });
+      return TD.THINGS.map(([title, rows]) => { const list = rows.filter(r => r[2]?.length); return list.length ? card(esc(title), list.map(([what, where, to]) => to.length === 1
+        ? row('📍', what, esc(where), '›', jump(what, to[0]))
+        : `<div class=ph-do><b>${esc(what)}</b><small>${esc(where)}</small><div>${to.map(t => btn(esc(t[0]), jump(what, t), 'k')).join('')}</div></div>`).join('')) : ''; }).join('') + note('누르면 그곳으로 바로 이동해요. 메뉴의 도움말에도 같은 목록이 있어요.');
+    }],
     feed: [() => FD ? FD.render(ui, { profile, face }) : (fdLoad(), card(T.loading, ''))],
     // AI 신의 시선: Claude, GPT, Gemini, 모두의 AI 호환, 5080 서버 백본, 오프라인 분석(public/phone/ai.js, 처음 열 때 받음)
     ai: [() => AI ? AI.render(ui) : (aiLoad(), card(T.loading, ''))],
@@ -1043,6 +1051,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     sims: [() => `<div class=ph-seoul></div><div class="ph-g fold">${SIMS.map(app).filter(Boolean).map(icon).join('')}</div>` + note(T.simsNote)],
   };
   let FD = null, fdP = null, AI = null, aiP = null;
+  let TD = null, tdP = null; const tdLoad = () => tdP ||= import(new URL('ui/things-to-do.js', D.baseURI).href).then(m => { TD = m; refresh(1); }, e => { tdP = null; console.warn('[play]', e); });
   const fdLoad = () => fdP ||= import(new URL('phone/feed.js', D.baseURI).href).then(m => m.create(G)).then(x => { FD = x; refresh(); }, e => { fdP = null; console.warn('[feed]', e); });
   const aiLoad = () => aiP ||= import(new URL('phone/ai.js', D.baseURI).href).then(m => m.create(G, { toast, closePhone: () => close(), openPhoneAi: () => go('ai') })).then(x => { AI = x; refresh(1); }, e => { aiP = null; console.warn('[ai]', e); });
   const SIMS = ['gov', 'econ', 'pop', 'social', 'whatif', 'twin'];
@@ -1129,6 +1138,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     set: 'M4 7h8m5 0h3M4 17h3m5 0h8M17 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0m-5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
     news: 'M4 4h13v16H4zM17 9h4v9q0 2-4 2M8 8h5m-5 4h5m-5 4h3',
     life: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 14q4 6 8 0M9 9v1m6-1v1',
+    play: 'M3 17q3-3 6 0t6 0 6 0M5 13L15 5l4 4-9 6M14 6l3 3',
     suit: 'M14.3 4.6a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 1 1 4.6 0M9.5 9h5l7.5 4.5-6.5 1 1.5 7-5-4.5-5 4.5 1.5-7-6.5-1Z',
     space: 'M3 21l3-6m3 3-2 3m-3-9 3-5 4 1M12 20l5-3-1-4M7 13Q13 3 21 3q0 8-10 14zM15 9h.3',
     world: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3q-8 9 0 18 8-9 0-18',
@@ -1136,7 +1146,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const glyph = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[id === 'pop' ? 'citizens' : id] || paths.world}"/></svg>`;
   const folders = [
     ['교통', 'sub', ['sub', 'smap', 'bus', 'bike', 'taxi', 'suit']],
-    ['생활', 'home', ['home', 'food', 'job', 'music', 'wx', 'life', 'psy', 'regional', 'set']],
+    ['생활', 'home', ['home', 'play', 'food', 'job', 'music', 'wx', 'life', 'psy', 'regional', 'set']],
     ['소셜', 'citizens', ['citizens', 'feed']],
     ['세계', 'world', []],
   ];
@@ -1182,7 +1192,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (folder === folders.length) return header('앱 검색', back) + filterField('앱 검색') + '<div class="ph-g library">' + J.apps.map(icon).join('') + '</div>';
     if (folder >= 0) return `<b class=ph-title>${folders[folder][0]}</b><div class="ph-g opened">${folderApps(folder).map(icon).join('')}</div><button class=ph-pill data-k=${A(back)}>${T.home}</button>` + dock;
     const recent = (sv.recent || []).filter(id => app(id) && !J.dock.includes(id));
-    const quick = [...new Set([...recent, 'sub', 'music', 'life', 'taxi', 'job'])].map(app).filter(Boolean).slice(0, 4);
+    const quick = [...new Set(['play', ...recent, 'sub', 'music', 'life', 'taxi', 'job'])].map(app).filter(Boolean).slice(0, 4);
     return '<div class="ph-g ph-launch">' + folders.map(([title], n) => {
       const list = folderApps(n), alert = list.some(([id]) => badge(id));
       return `<button class="ph-a ph-folder" data-folder=${n} data-k=${A(() => pickFolder(n))}><i class=tiles>${list.slice(0,4).map(tile).join('')}</i><span>${title}</span>${alert ? '<b class=bd>!</b>' : ''}</button>`;
