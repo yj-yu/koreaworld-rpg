@@ -41,6 +41,12 @@ function files(dir, extensions) {
 // is world.js: its monolithic source is generated into data/, outside public/.
 // 빌드 단계 소비자: 이 데이터는 런타임이 받지 않고 빌드 스크립트가 읽어 chunks/bake.json 행으로 구움(따릉이 대여소,공원,한강공원)
 const buildConsumers = {
+  'regional-pass/atlas.json': ['public/journey/regional-pass/atlas-index.js'],
+  'regional-pass/port-yeosu.json': ['public/journey/regional-pass/port-extra.js'],
+  'regional-pass/transit-bus.json': ['public/journey/regional-pass/transit-extra.js'],
+  'regional-pass/market-circuits.json': ['public/journey/regional-pass/market-extra.js'],
+  'regional-pass/heritage-tourism.json': ['public/journey/regional-pass/heritage-extra.js'],
+  'regional-pass/heritage-trails.json': ['public/journey/regional-pass/heritage-extra.js'],
   // Survey layers outside Seoul (data/ngii/README.md). Each index is found from the module that reads the packs.
   'safety-zones/index.json': ['public/structs/safety-zones/page.js'],
   'road-marks/index.json': ['public/traffic-ext/road-marks/source.js'],
@@ -217,6 +223,7 @@ const staticConsumers = {
   'worker-tables.json': ['src/worker-init-data.js'],
   'world-static.json': ['src/seoul-boot.js'],
   'world.json': ['src/world.js'],
+  'country/fivedays.json': ['public/npc/npc.js'],
   'deck-ends.json': ['public/structs/road-structs.js'],
   'pier-veto.json': ['public/structs/road-structs.js'],
   'skywalks/footbridges.json': ['public/skywalks/index.js'],
@@ -309,7 +316,7 @@ const sightJson = files('public/data', /\.json$/).map(path => path.slice('public
 for (const name of sightJson) assert.ok(readFileSync(`public/${name.replace(/json$/, 'js')}`, 'utf8').includes(name), `${name} is read by its module`);
 // public/countryside reads data/country: the index of the village tiles in villages.js, the list of a theme in its own index.js
 const COUNTRY = { 'country/index.json': 'villages.js', 'country/harbours.json': 'harbour/index.js', 'country/birds.json': 'birds/index.js', 'country/towns.json': 'town/index.js', 'country/ranches.json': 'animals/index.js',
-  'country/cemeteries.json': 'cemetery/index.js', 'country/springs.json': 'springs/index.js', 'country/works.json': 'works/index.js', 'country/substations.json': 'substation/index.js', 'country/beaches.json': '../beaches/places.js' };
+  'country/cemeteries.json': 'cemetery/index.js', 'country/springs.json': 'springs/index.js', 'country/works.json': 'works/index.js', 'country/substations.json': 'substation/index.js', 'country/fivedays.json': '../fivedays/theme.js', 'country/fivedays-pitches.json': '../fivedays/theme.js', 'country/beaches.json': '../beaches/places.js' };
 const countryJson = files('public/data/country', /\.json$/).map(path => path.slice('public/data/'.length));
 for (const name of countryJson) assert.ok(readFileSync(`public/countryside/${COUNTRY[name]}`, 'utf8').includes(name.slice('country/'.length)), `${name} is read by its module`);
 // public/visit/east/ski reads data/ski/<resort>.json when the player comes near (scripts/ski/resort.py): Yongpyong by itself, the others named in the list of places
@@ -317,7 +324,7 @@ const skiJson = files('public/data/ski', /\.json$/).map(path => path.slice('publ
 assert.ok(readFileSync('public/visit/east/ski/index.js', 'utf8').includes('data/ski/${id}.json') && skiJson.includes('ski/yongpyong.json'));
 for (const name of skiJson) assert.ok(name === 'ski/yongpyong.json' || skiList.includes(`['${name.slice(4, -5)}',`), `${name} is a place of the list`);
 const publicJson = files('public/data', /\.json$/).map(path => path.slice('public/data/'.length)).filter(name => !natureJson.includes(name) && !skiJson.includes(name) && !industryJson.includes(name) && !sightJson.includes(name) && !countryJson.includes(name) && !name.startsWith('heritage-kr/') /* listed by its index, tests/heritage-kr.mjs */);
-assert.deepEqual(publicJson.sort(), [...new Set([...Object.keys(consumers).filter(name => name !== 'world.json'), ...Object.keys(buildConsumers), ...['gg','gw','cb','cn','jb','jn','gb','gn','jeju'].map(id => `heritage-local/${id}.json`), ...STOREFRONTS.map(a => `storefronts/${a}.json`) /* tests/storefronts.mjs */, ...REGIONS.map(r => `bases/${r.id}.json`) /* tests/regional-bases.mjs */, ...['seoul', ...REGIONS.map(r => r.id)].map(id => `base-buildings/${id}.json`) /* tests/base-buildings.mjs */, 'bases/heli.json' /* tests/air-ambulance.mjs */, 'civic-kr/index.json', ...Object.keys(json('civic-kr/index.json').tiles).map(k => `civic-kr/t_${k}.json`) /* tests/civic-kr.mjs */, ...['busan', 'daegu', 'daejeon', 'gwangju'].map(c => `metro-times/${c}.json`) /* tests/kr-metro-times.mjs */, ...['index', 'seoul', 'busan', 'daegu', 'incheon', 'gwangju', 'daejeon', 'ulsan', 'sejong', 'gyeonggi', 'gangwon', 'chungbuk', 'chungnam', 'jeonbuk', 'jeonnam', 'gyeongbuk', 'gyeongnam', 'jeju'].map(n => `bus-terminals/${n}.json`) /* tests/bus-terminals.mjs */, 'arch-map/index.json', 'npc/manifest.json', 'hd/index.json', 'hd/sources.json', 'lane-arrows/index.json', 'hd-guides/index.json', 'paint/index.json', 'seoul-lines/index.json'])].sort()); // 한 파일이 두 표에 다 있을 수 있음(gov/korea-gov.json)
+assert.deepEqual(publicJson.sort(), [...new Set([...Object.keys(consumers).filter(name => name !== 'world.json' && !countryJson.includes(name)), ...Object.keys(buildConsumers), ...['gg','gw','cb','cn','jb','jn','gb','gn','jeju'].map(id => `heritage-local/${id}.json`), ...STOREFRONTS.map(a => `storefronts/${a}.json`) /* tests/storefronts.mjs */, ...REGIONS.map(r => `bases/${r.id}.json`) /* tests/regional-bases.mjs */, ...['seoul', ...REGIONS.map(r => r.id)].map(id => `base-buildings/${id}.json`) /* tests/base-buildings.mjs */, 'bases/heli.json' /* tests/air-ambulance.mjs */, 'civic-kr/index.json', ...Object.keys(json('civic-kr/index.json').tiles).map(k => `civic-kr/t_${k}.json`) /* tests/civic-kr.mjs */, ...['busan', 'daegu', 'daejeon', 'gwangju'].map(c => `metro-times/${c}.json`) /* tests/kr-metro-times.mjs */, ...['index', 'seoul', 'busan', 'daegu', 'incheon', 'gwangju', 'daejeon', 'ulsan', 'sejong', 'gyeonggi', 'gangwon', 'chungbuk', 'chungnam', 'jeonbuk', 'jeonnam', 'gyeongbuk', 'gyeongnam', 'jeju'].map(n => `bus-terminals/${n}.json`) /* tests/bus-terminals.mjs */, 'arch-map/index.json', 'npc/manifest.json', 'hd/index.json', 'hd/sources.json', 'lane-arrows/index.json', 'hd-guides/index.json', 'paint/index.json', 'seoul-lines/index.json'])].sort()); // 한 파일이 두 표에 다 있을 수 있음(gov/korea-gov.json)
 
 // HD tiles are resolved relative to the external traffic module, not a
 // literal fetch path. Account for all deployed tiles and verify their revisions.

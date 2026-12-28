@@ -33,6 +33,7 @@ export const THEMES = [
   () => import('./birds/theme.js'), // one more draw call near a wintering place, in season
   () => import('../beaches/theme.js'), // one more draw call near a beach: who moves there (beaches/visit.js)
   () => import('../beaches/shades.js'), // and one more in the open season, for the rows of parasols
+  () => import('../fivedays/theme.js'), // five-day markets, one more draw call near a cauldron or pan
 ];
 
 const KST = 324e5;
@@ -74,20 +75,40 @@ export function countryEnv(env, get, farm) {
   return Object.create(env, Object.getOwnPropertyDescriptors(more));
 }
 
-async function getFile(name) {
-  const r = await fetch(new URL('data/country/' + name, document.baseURI));
+async function getFile(name, signal) {
+  const r = await fetch(new URL('data/country/' + name, document.baseURI), { signal });
   if (!r.ok) throw new Error(name + ' ' + r.status);
   return name.endsWith('.json') ? r.json() : new Uint8Array(await r.arrayBuffer());
 }
 
 /** Loads the themes one by one and hands each to add({ m, data, env }) */
-export async function loadCountry(env, add, failed) {
+export async function loadCountry(env, add, failed, signal) {
+  if (signal?.aborted) return;
   const own = countryEnv(env, getFile, env.json('nature/farmland.json'));
+  let outsideHome = false;
+  signal?.addEventListener('abort', () => own.villages.away(), { once: true });
   for (const theme of THEMES) {
     try {
       const m = await theme();
-      add({ m: { ...m, sites: (d, x, z, r) => (outside(x, z) ? m.sites(d, x, z, r, own) : m.away?.() || []), build: (s, _, out) => m.build(s, own, out) }, data: await m.load?.(own) });
+      if (signal?.aborted) return;
+      const data = await m.load?.(own);
+      if (signal?.aborted) return;
+      if (m.away) signal?.addEventListener('abort', () => m.away(data), { once: true });
+      function sites(d, x, z, r) {
+        if (signal?.aborted) return [];
+        if (outside(x, z)) {
+          outsideHome = true;
+          return m.sites(d, x, z, r, own);
+        }
+        if (outsideHome) {
+          outsideHome = false;
+          own.villages.away();
+        }
+        return m.away?.(d) || [];
+      }
+      add({ m: { ...m, sites, build: (s, _, out) => m.build(s, own, out) }, data });
     } catch (e) {
+      if (signal?.aborted) return;
       failed(e);
     }
   }

@@ -1,0 +1,118 @@
+import {makeRound,townName} from './core.js';
+import {provinces,load} from './load.js';
+import {chooseDistrict} from './selection.js';
+
+let dialog;
+export function openPractice({en,current}) {
+  if (dialog?.open) return;
+  const t = (ko,english) => en ? english : ko;
+  const d = dialog = document.createElement('dialog');
+  const title = t('우리 고장 퀴즈','Local quiz');
+  d.setAttribute('aria-label',title);
+  d.style.cssText = 'box-sizing:border-box;width:min(94vw,420px);max-height:86dvh;margin:auto;overflow:auto;overscroll-behavior:contain;background:#102d32;color:#f2fcfa;border:1px solid #44716f;border-radius:18px;padding:16px;font:15px/1.5 system-ui;pointer-events:auto;overflow-wrap:anywhere';
+  const head = document.createElement('div');
+  head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px';
+  const body = document.createElement('section');
+  d.append(head,body);
+  const el = (tag,text,css,parent=body) => {
+    const e = document.createElement(tag);
+    e.textContent = text;
+    e.style.cssText = css;
+    parent.append(e);
+    return e;
+  };
+  const button = (text,fn,parent=body,primary=false) => {
+    const b = el('button',text,'box-sizing:border-box;min-height:44px;padding:10px 12px;border:0;border-radius:10px;cursor:pointer;white-space:normal;overflow-wrap:anywhere;font:inherit;text-align:left;'+
+      (primary?'background:#a2edc8;color:#102d32;':'background:#21464b;color:#fff;')+
+      (parent===head?'':'display:block;margin:7px 0;width:100%'),parent);
+    b.type = 'button';
+    b.onclick = fn;
+    return b;
+  };
+  el('strong',title,'font-size:19px',head);
+  button(t('닫기','Close'),()=>d.close(),head);
+  const note = text=>el('p',text,'margin:10px 0;color:#c6e1df;word-break:keep-all');
+  let revision = 0;
+  const valid = n => n===revision && d.open;
+  function reset() {
+    body.replaceChildren();
+    d.scrollTop = 0;
+    return ++revision;
+  }
+  function home() {
+    chooseDistrict({en,body,el,button,note,reset,valid,load,start,provinces,current,back:()=>d.close()});
+  }
+
+  function start(rows,cityId,province) {
+    const place = cityId ? townName(cityId,en) : en ? province.en : province.ko;
+    const cards = makeRound(rows,{cityId,en,limit:cityId?3:5});
+    const menu = () => button(t('‹ 지역 선택','‹ Choose region'),home);
+    if (!cards.length) {
+      reset();
+      menu();
+      note(t('아직 문제가 없어요.','No questions available yet.'));
+      return;
+    }
+    function play(round) {
+      let index = 0;
+      const missed = [];
+      function ask() {
+        const token = reset();
+        menu();
+        const card = round[index];
+        note(place+'   '+(index+1)+' / '+round.length);
+        const question = el('h2',card.question,'margin:14px 0;font-size:18px');
+        question.tabIndex = -1;
+        question.focus({preventScroll:true});
+        card.options.forEach((value,i)=>button(value,()=>{
+          if (!valid(token)) return;
+          if (i!==card.answer) missed.push(card);
+          explain(card,i);
+        }));
+      }
+      function explain(card,i) {
+        const token = reset();
+        const good = i===card.answer;
+        const heading = el('strong',good?t('정답이에요','Correct'):t('다시 기억해 봐요','Remember this one'),
+          'display:block;margin-top:14px;color:'+(good?'#a2edc8':'#ffd399'));
+        heading.setAttribute('role','status');
+        note(card.question);
+        el('strong','✓ '+card.options[card.answer],'display:block;font-size:18px');
+        if (!good) note(t('내 답','Your answer')+'  '+card.options[i]);
+        note(card.fact);
+        const src = card.source==='khs'?t('국가유산청','Korea Heritage Service'):'data.go.kr '+card.source;
+        el('small',townName(card.cityId,en)+' / '+src,'display:block;color:#b8d8d5');
+        const last = index===round.length-1;
+        const next = button(last?t('결과 보기','Results'):t('다음 문제','Next question'),()=>{
+          if (!valid(token)) return;
+          if (++index===round.length) results();
+          else ask();
+        },body,true);
+        next.focus({preventScroll:true});
+      }
+      function results() {
+        reset();
+        const score = round.length-missed.length;
+        el('h2',place+'  '+score+' / '+round.length,'margin:14px 0;font-size:21px');
+        note(missed.length?t('틀린 문제만 다시 풀 수 있어요.','Try the questions you missed again.')
+          :t('모두 맞혔어요!','All correct!'));
+        if (missed.length) button(t('오답 다시 풀기','Review missed questions'),()=>play(missed),body,true);
+        button(t('새 문제로 연습','Another round'),()=>start(rows,cityId,province));
+        menu();
+      }
+      ask();
+    }
+    play(cards);
+  }
+
+  for (const event of ['keydown','keyup','pointerdown','pointerup','touchstart','wheel','click'])
+    d.addEventListener(event,e=>e.stopPropagation());
+  d.addEventListener('close',()=>{
+    revision++;
+    d.remove();
+    if (dialog===d) dialog=null;
+  },{once:true});
+  document.body.append(d);
+  d.showModal();
+  home();
+}

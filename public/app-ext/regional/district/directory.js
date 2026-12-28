@@ -26,17 +26,27 @@ async function batch(index, table, total, pager, options, io) {
     : table;
   const selected = { ...index, nearby: { [kind]: remaining } };
   const distance = row => Math.hypot(row[1] - pos.x, row[2] - pos.z);
-  let ties = current.ties, available = 0;
+  // Keep exhausted leaves in lookup's three-leaf window so that skipping
+  // their reads cannot change page boundaries or mix in a fourth leaf.
+  const farthest = [];
+  let ties = current.ties, available = 0, slot = 0, skipped = 0;
   async function read(hash, signal, assetUrl) {
+    const i = slot++;
+    if (current.exhausted & (1 << i)) {
+      skipped++;
+      return [];
+    }
     const rows = await io.loadPage(hash, signal, assetUrl);
     signal.throwIfAborted();
     if (current.distance === undefined) {
       for (const row of rows) if (row[4] === area) available++;
       return rows;
     }
-    return rows.filter(row => {
+    let max = -1;
+    const remainingRows = rows.filter(row => {
       if (row[4] !== area) return false;
       const score = distance(row);
+      if (score > max) max = score;
       if (score < current.distance) return false;
       if (score === current.distance && ties > 0) {
         ties--;
@@ -45,6 +55,8 @@ async function batch(index, table, total, pager, options, io) {
       available++;
       return true;
     });
+    farthest[i] = max;
+    return remainingRows;
   }
   // Most categories fit the read budget. Their directory count gives the
   // full size, so the first search needs no extra scan or filtered copy.
@@ -56,10 +68,16 @@ async function batch(index, table, total, pager, options, io) {
     const score = distance(result.rows.at(-1));
     let n = score === current.distance ? current.ties : 0;
     for (const row of result.rows) if (distance(row) === score) n++;
-    pager.next = { start, leaf: current.leaf, distance: score, ties: n };
+    // Equal distances still need the original source order.
+    let exhausted = current.exhausted || 0;
+    for (let i = 0; i < farthest.length; i++) {
+      if (farthest[i] < score) exhausted |= 1 << i;
+    }
+    pager.next = { start, leaf: current.leaf, distance: score, ties: n, exhausted };
   } else if (result.count < remaining.length) {
     pager.next = { start, leaf: current.leaf + result.count };
   }
+  result.count -= skipped;
   return result;
 }
 

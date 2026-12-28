@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { planDeliveries } from '../public/journey/regional-pass/market-itinerary.js';
+import { extraRoutes } from '../public/journey/regional-pass/market-extra.js';
+
+const now = Date.UTC(2027, 0, 1);
+const point = (lon, digit = 1, lat = 36) => ['시장', 'Market', lat, lon, digit];
+const job = (id, a, b) => ({ id, region: 'test', stops: [a, b] });
+const first = job('a', point(127), point(127.05, 2));
+const second = job('b', point(127.05, 3), point(127.1, 3));
+const third = job('c', point(127.11, 4), point(127.16, 5));
+const jobs = [third, first, second];
+const plan = (opts, data = jobs) => planDeliveries(data, { now, ...opts });
+const ids = result => result.legs.map(leg => leg.route.id);
+const all = plan({ days: 5 });
+assert.deepEqual(ids(all), ['a', 'b', 'c']);
+assert.equal(all.complete, true);
+assert.equal(all.daysUsed, 5);
+assert.equal(all.newTrips, 3);
+assert.equal(all.legs[0].pickupDate, '2027-01-01');
+assert.equal(all.legs[2].deliveryDate, '2027-01-05');
+assert.equal(all.legs[1].transferKm, 0);
+assert.ok(all.transferKm > 0.8 && all.transferKm < 1);
+assert.deepEqual(plan({ days: 5 }, jobs.toReversed()), all);
+assert.deepEqual(plan({ days: 5 }, jobs.concat(jobs)), all);
+assert.deepEqual(ids(plan({ days: 4 })), ['a', 'b']);
+assert.deepEqual(ids(plan({ days: 1 })), []);
+assert.equal(plan({ days: 4 }).complete, false);
+assert.deepEqual(ids(plan({ startId: 'b', days: 5 })), ['b', 'c']);
+assert.deepEqual(ids(plan({ startId: 'missing' })), []);
+assert.deepEqual(ids(plan({ region: 'elsewhere' })), []);
+assert.deepEqual(ids(plan({ transferKm: 0 })), ['a', 'b']);
+assert.deepEqual(ids(plan({ exclude: ['b'], days: 5 })), ['a', 'c']);
+assert.deepEqual(ids(plan({ done: ['a'], trips: 1 })), ['b']);
+assert.equal(plan({ days: 5, done: new Set(['a']) }).newTrips, 2);
+assert.equal(plan({ trips: 5, days: 31 }).legs.length, 3);
+assert.equal(plan({ totalKm: 1 }).legs.length, 0);
+assert.equal(plan({ totalKm: all.totalKm - 0.01, days: 5 }).legs.length, 2);
+assert.equal(plan({ lat: 38, lon: 127 }).legs.length, 0);
+assert.equal(plan({ lat: 36, lon: 127, startId: 'a' }).legs[0].transferKm, 0);
+
+// A handoff and a separate job cannot occupy the same day.
+const overlap = job('overlap', point(127.05, 2), point(127.1, 2));
+const chain = [first, overlap];
+assert.deepEqual(ids(plan({ startId: 'a', days: 6 }, chain)), ['a']);
+const delayed = plan({ startId: 'a', days: 7 }, chain);
+assert.equal(delayed.legs[1].idleDays, 4);
+assert.equal(delayed.legs[1].pickupDate, '2027-01-07');
+
+const island = job('island', point(126.5, 1, 33.5), point(126.6, 1, 33.55));
+const land = job('land', point(126.6, 2, 33.95), point(126.7, 2, 34));
+assert.deepEqual(ids(plan({ transferKm: 60 }, [island, land])), ['island']);
+const bad = [
+  null, {}, { id: 'x', stops: [] },
+  job('cross', island.stops[0], land.stops[1]),
+  job('invalid', point(127, 8), point(127.1)),
+  job('nan', point(NaN), point(127.1)),
+  job('duplicate', point(127.1), point(127.1)),
+];
+assert.deepEqual(plan({}, bad), plan({}, []));
+for (const settings of [
+  { days: 32 }, { days: 0 }, { trips: 2.3 }, { trips: 6 }, { transferKm: -1 },
+  { transferKm: 61 }, { totalKm: 601 }, { lat: 35 }, { lat: 1, lon: 127 }, { now: NaN },
+]) assert.throws(() => plan(settings), RangeError);
+
+const day = 86400000;
+const routes = await extraRoutes('delivery', { now });
+const regions = new Set(routes.map(r => r.region));
+for (const region of regions) {
+  for (const start of [Date.UTC(2028, 1, 27), Date.UTC(2027, 11, 30)]) {
+    const settings = { region, now: start, days: 18, trips: 5, totalKm: 120, transferKm: 23 };
+    const result = planDeliveries(routes, settings);
+    assert.ok(result.legs.length);
+    assert.equal(new Set(ids(result)).size, result.legs.length);
+    let end = start - day;
+    let distance = 0;
+    for (const leg of result.legs) {
+      assert.equal(leg.route.region, region);
+      const pickup = Date.parse(leg.pickupDate);
+      const delivery = Date.parse(leg.deliveryDate);
+      assert.ok(pickup > end && delivery >= pickup);
+      assert.equal((pickup - end) / day - 1, leg.idleDays);
+      assert.equal(new Date(pickup).getUTCDate() % 5 || 5, leg.route.stops[0][4]);
+      assert.equal(new Date(delivery).getUTCDate() % 5 || 5, leg.route.stops[1][4]);
+      assert.ok(leg.transferKm <= settings.transferKm);
+      distance += leg.transferKm + leg.cargoKm;
+      end = delivery;
+    }
+    assert.ok(Math.abs(result.totalKm - distance) < 0.000001);
+    assert.ok(result.totalKm <= settings.totalKm);
+    assert.equal(result.daysUsed, (end - start) / day + 1);
+    assert.ok(result.daysUsed <= settings.days);
+  }
+}
+
+const cli = fileURLToPath(new URL('../scripts/regional-pass/market-plan.mjs', import.meta.url));
+const run = (...args) => execFileSync(process.execPath, [
+  cli, '--region', 'jeonnam', '--date', '2027-02-25', '--days', '15', ...args,
+], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const parsed = JSON.parse(run('--json'));
+assert.equal(parsed.complete, true);
+assert.ok(run().includes(parsed.legs[0].route.name));
+assert.ok(run('--lang', 'en').includes(parsed.legs[0].route.en));
+assert.throws(() => run('--start', 'not-a-route'), /Unknown start ID/);
+console.log('Linked market itineraries passed in ' + regions.size + ' regions and both CLI languages');

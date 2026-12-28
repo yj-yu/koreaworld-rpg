@@ -38611,16 +38611,16 @@
     {
       "path": "models/heroes/ikseon-street.glb",
       "watermarkId": "models/heroes/ikseon-street.glb",
-      "sha256": "643bb639b07bfc8f4a8d57e0ad899731acd4a0472b74d9905ef93ed97c97c96c",
-      "bytes": 272324,
+      "sha256": "f128a9718dd94c3cf6bbb0f837f9590cdbab591e077e5eb06c1c51099490cdcf",
+      "bytes": 272548,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 3074,
-      "matchedBits": 2348,
-      "matchRate": 0.763826,
-      "zScore": 29.2549,
+      "geomBits": 3127,
+      "matchedBits": 2384,
+      "matchRate": 0.762392,
+      "zScore": 29.3457,
       "tris": 29292,
       "quantTransforms": [
         {

@@ -6,23 +6,44 @@ const BASE = '../data/bus-terminals/';
 const read = (file, signal) => fetch(new URL(BASE + file, import.meta.url), { signal })
   .then(response => response.ok ? response.json() : null);
 
+// Each attempt owns its signal and deadline through JSON decoding.
+// The deadline also schedules recovery when a transport ignores abort.
+const REQUEST_MS = 6000;
 function load(get, file, parse, ready) {
-  const controller = new AbortController(), { signal } = controller;
-  let timer, delay = 1000;
-  async function attempt() {
-    if (signal.aborted) return;
-    let value;
-    try {
-      const data = await get(file, signal);
-      if (!signal.aborted && data) value = parse(data);
-    } catch { /* Offline, truncated or incompatible responses can retry during this visit. */ }
-    if (signal.aborted) return;
-    if (value) { ready(value); return; }
+  let current, timer, delay = 1000, closed = false;
+  function retry() {
+    current = null;
     timer = setTimeout(attempt, delay);
+    timer?.unref?.();
     delay = Math.min(60000, delay * 4);
   }
+  async function attempt() {
+    if (closed) return;
+    const job = current = new AbortController();
+    timer = setTimeout(() => {
+      if (job !== current) return;
+      retry();
+      job.abort();
+    }, REQUEST_MS);
+    timer?.unref?.();
+    let value;
+    try {
+      const data = await get(file, job.signal);
+      if (job === current && data) value = parse(data);
+    } catch { /* Offline, truncated or incompatible responses can retry during this visit. */ }
+    if (job !== current) return;
+    clearTimeout(timer);
+    if (value) ready(value);
+    else retry();
+  }
   attempt();
-  return () => { clearTimeout(timer); controller.abort(); };
+  return () => {
+    closed = true;
+    clearTimeout(timer);
+    const job = current;
+    current = null;
+    job?.abort();
+  };
 }
 
 function parseIndex(data) {
@@ -45,8 +66,8 @@ export function createTerminalPlaces(get = read, changed = () => {}) {
   const sets = new Map();
   const rebuild = () => { all = [...sets.values()].flatMap(entry => entry.rows); };
 
-  function reconcile() {
-    const needed = provincesFor(index, last);
+  function reconcile(places) {
+    const needed = provincesFor(index, places);
     let removed = false;
     for (const [slug, entry] of sets) if (!needed.includes(slug)) {
       entry.cancel();
@@ -77,15 +98,24 @@ export function createTerminalPlaces(get = read, changed = () => {}) {
     last = [];
   }
 
-  return {
-    tag(places) {
-      if (!places.length) { release(); return places; }
+  // Warming the menu only loads its provinces. Keep matching work for
+  // the caller actually requesting the destination names.
+  function prefetch(places) {
+    if (!places.length) { release(); return; }
+    if (!index) {
       last = places;
       if (!cancelIndex) cancelIndex = load(get, 'index.json', parseIndex, data => {
         index = data;
-        reconcile();
+        reconcile(last);
+        last = [];
       });
-      if (index) reconcile();
+    } else reconcile(places);
+  }
+
+  return {
+    prefetch,
+    tag(places) {
+      prefetch(places);
       return all.length ? tagPlaces(places, all) : places;
     },
     release,

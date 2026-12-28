@@ -251,9 +251,17 @@ assert(shared.uPad.value[2] === 1 && shared.uPadMap.value.every(v => v !== 0), '
     assert(p.sub(mesh.position).distanceTo(mesh.boundingSphere.center) < mesh.boundingSphere.radius);
   }
 }
+// Start another placement but fly up before the next frame can finish it.
+theme.sites(null, gx + 12, gz, 300, inGame);
+assert(queue.length > 0);
 globalThis.__game.st.pos.y = 90;
 theme.sites(null, gx, gz, 300, inGame);
+assert.equal(queue.length, 0, 'a queued placement cannot restore an airborne crop mesh');
 assert(!scene.getObjectByName('country-paddy') && shared.uPad.value[2] === 1, 'from the air the ground alone');
+globalThis.__game.st.pos.y = 20;
+theme.sites(null, gx, gz, 300, inGame);
+while (queue.length) queue.shift()();
+assert.equal(scene.getObjectByName('country-paddy'), mesh, 'landing resumes placement with the same mesh');
 theme.sites(null, gx, 45e4, 300, inGame);
 assert(shared.uPad.value.every(v => v === 0), 'nothing on Jeju');
 theme.sites(null, gx, gz, 300, inGame);

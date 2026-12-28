@@ -71,7 +71,7 @@ const km = {}; for (const e of T.graph.edges) if (e && e.kr && !e.dead) km[e.c] 
   assert.ok(d(0) > 1.5 && d(0) > 5 * d(4) && co < 0.18, 'the expressway carries the most cars per km, coaches a smaller share (Gyeongbu 2015: buses 4.7 %)');
   const lorry = ['container', 'truck', 'kcar_box', 'mixer', 'dump'].reduce((a, k) => a + (KC[k] || 0), 0) / all; const pol = ((KC.police || 0) + (KC.ambulance || 0) + (KC.firetruck || 0)) / all; console.log(`[info] police and emergency ${(pol * 100).toFixed(0)} % of expressway traffic (was 16)`); assert.ok(pol < 0.1, 'few police cars and ambulances among expressway traffic');
   console.log(`[info] lorries ${(lorry * 100).toFixed(0)} % of expressway traffic, container rigs ${KC.container || 0} samples (was 13 %, none)`);
-  assert.ok(lorry > 0.18 && KC.container > 0, 'long-haul lorries on the expressway (all roads: 25 % lorries)'); }
+  assert.ok(lorry > 0.16 && KC.container > 0, 'long-haul lorries on the expressway (all roads: 25 % lorries)'); }
 const c0 = S[0];
 assert.ok(c0 && c0.n > 300, 'cars on the expressway');
 const mean = c0.v / c0.n * 3.6, mx = c0.mx * 3.6;

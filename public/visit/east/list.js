@@ -16,6 +16,8 @@ export const EAST = [
   ['zip', 37.36213, 128.63561, 2600, () => import('./zip/index.js')],                  // Jeongseon Byeongbangchi: the zip wire down to the Donggang
   ['surf', 37.9754, 128.7602, 900, () => import('./surf/index.js')],                   // Yangyang Jukdo beach: rent a board, paddle out, catch a wave
   ['para', 36.9674, 128.3838, 5200, () => import('./para/index.js')],                   // Danyang Yangbangsan: a tandem paraglider from the summit to the river
+  ['sail', 35.15999, 129.13724, 700, () => import('./sail/index.js')],                 // Busan Suyeong Bay: hire a dinghy and sail it with the wind of the day
+  ['horse', 33.38364, 126.73655, 700, () => import('./horse/index.js')],              // Jeju Gasi-ri: ride a Jeju horse at a walk, trot and canter
   ['para-okmasan', 36.318, 126.635, 5200, () => import('./para/index.js').then(m => m.site('okmasan'))],  // Boryeong Okmasan: the same flight from the summit to the west foot
   ['ski', 37.6274, 128.6771, 4800, () => import('./ski/index.js')],                    // Pyeongchang Yongpyong: skis or a board, lifts, the mapped runs
   // the same module at the other ski resorts, some of them outside these two regions (middle and reach: scripts/ski/resort.py)

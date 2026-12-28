@@ -29,6 +29,8 @@ const net = {
   atlas: { rTiles: [12, 10] }, url: f => f,
 };
 const start = { x: 192250.1, z: 160250.2 }, end = { x: 192300.3, z: 160250.2 };
+const walkTo = { x: end.x - 24, z: end.z };
+end.walkTo = walkTo;
 const map = { phoneGoal: end, network: () => net };
 const game = {
   map, st: { mode: 'drive', car: { pos: start, yaw: -Math.PI / 2 } },
@@ -44,6 +46,7 @@ try {
   assert.equal(queue[0].base[1].regional, true);
   assert.deepEqual([...queue[0].base[1].ends], [8]);
   const plan = queue[1];
+  assert.deepEqual(plan.to, [end.x, end.z], 'drive to the road pin');
   assert.deepEqual([...plan.local.flags], [3]);
   assert.deepEqual([...plan.local.flat], [4, 6, 20, 0, 80, 20]);
   assert.deepEqual(plan.tiles, [[12, 10, 'https://game.invalid/korea/r_12_10.bin']]);
@@ -76,6 +79,14 @@ try {
   current.onmessage({ data: hit });
   assert.ok(current.ended);
   assert.equal(map.street(end).end, 0);
+
+  game.st = { mode: 'walk', pos: start };
+  map.phoneGoal = { ...end };
+  follow(game);
+  const onFoot = queue.at(-1);
+  assert.equal(onFoot.options.mode, 'walk');
+  assert.deepEqual(onFoot.to, [walkTo.x, walkTo.z], 'walk to the entrance');
+  assert.deepEqual([...onFoot.local.flags], [3]);
 } finally {
   map.phoneGoal = null;
   follow(game);

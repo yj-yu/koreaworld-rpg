@@ -47,8 +47,10 @@ test('a dong may contain independent sites but cannot replace a township centre'
 test('published labels agree with the stored SGIS polygons at border sites and islands', () => {
   const locate = boundaryTowns();
   const { towns } = JSON.parse(readFileSync(new URL('../public/data/country/towns.json', import.meta.url)));
+  // The wider road moved the Bokheung group by 6.4 m within the same district.
+  assert.equal(locate(1137, 234892), after);
   for (const [x, z, expected] of [
-    [1137, 234892, after],
+    [1141, 234897, after],
     [62972, 271041, '전남|광양시|다압면'],
     [132402, -90055, '강원|고성군|간성읍'],
     [138667, 269855, '경남|창원시 마산합포구|현동'],
