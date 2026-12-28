@@ -129,6 +129,11 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 - Public service points outside Seoul (`public/data/civic-kr/`, `data/gov/overture-korea-services.json`, `scripts/bake-civic-kr.mjs`):
   Overture Maps Foundation places 2026-11-18.0 (CDLA-Permissive-2.0, OpenStreetMap-derived parts ODbL-1.0). Points only, no names.
   서울 밖 공공시설 점(학교, 행정복지센터, 병원, 도서관, 보건소, 경찰, 소방): Overture Maps places. 이름과 학교급은 없습니다.
+- Nationwide governance school and library estimates outside Seoul (`public/data/gov/korea-gov.json`):
+  Korea Institute of Educational Facility Safety, [초중등학교위치](https://www.data.go.kr/data/15159184/fileData.do) (2026-09-20)
+  and the [national library directory](https://www.data.go.kr/data/15013109/standard.do) (2019 to 2026). Both directories permit unrestricted use.
+  Local name checks use the administrative names in `public/data/kr-dong-points.json` from [vuski/admdongkor](https://github.com/vuski/admdongkor) (2025-04-01, SGIS, KOGL Type 1, CC BY 4.0).
+  서울 밖 국정 모형의 학교와 도서관 수 보완에 한국교육시설안전원의 학교 위치와 전국도서관표준데이터를 사용했습니다. 두 자료 모두 이용허락범위 제한 없음입니다.
 - Subway stations and lines (`data/transit/`): Wikidata (CC0-1.0)
 - Bus routes adapted from [Korean Wikipedia](https://ko.wikipedia.org) by its contributors, under
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): 14 cities and counties in Gangwon (`data/bus/routes/gangwon/`,

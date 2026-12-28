@@ -7,7 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assignServices } from './service-districts.mjs';
+import { assignServices, boundaries } from './service-districts.mjs';
+import { applyServiceFloors } from './service-floors.mjs';
 import { NSERVICES, NSECTORS, NDEFAULT, NDEFAULT_SHARE, evaluateNation, compareNation, NCOMPLAINT } from '../../public/gov/gov-nation.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -32,7 +33,10 @@ for (const [sd, sg, la, lo] of read('public/data/korea-atlas.json').regions) {
   if (sg === u.name && Math.hypot(u.lat - la, (u.lon - lo) * 0.8) * 111 > 20) { u.lat = la; u.lon = lo; anchors.find(a => a[2] === u)[0] = la; anchors.find(a => a[2] === u)[1] = lo; }
   anchors.push([la, lo, u]);
 }
-const allocation = assignServices({ units, anchors, noPop, rows: FAC.rows });
+const locate = boundaries();
+const allocation = assignServices({ units, anchors, noPop, rows: FAC.rows, locate });
+const floors = applyServiceFloors(units, locate);
+console.log('school and library coverage', floors);
 const { dropped } = allocation;
 console.log('facility assignment', allocation);
 // 용량 (NSERVICES 순서). 바닥값: 시군구마다 경찰서, 소방서(또는 안전센터), 보건소, 시군구청이 하나 이상 있다고 본다
@@ -46,6 +50,7 @@ const K = {
   sources: [
     '시군구 인구 면적: 위키백과 대한민국의 기초자치단체 목록 (행정안전부 주민등록 인구 2025-10-31, 2026-07-01 행정구역), 좌표 Wikidata',
     `시설: Overture Maps places ${FAC.release} (경찰, 소방, 병원, 보건소, 학교, 주민센터 읍면사무소, 시군구청, 도서관 ${FAC.rows.length.toLocaleString('en')}곳)`,
+    '학교와 도서관 보완: 한국교육시설안전원 2026-09, 전국도서관표준데이터 2019~2026, 지역별 최댓값',
     '중앙정부 총지출: 2026년 예산 727.9조원 (2025-12-02 국회 통과 보도)',
   ],
   nation: { name: '대한민국', budget0: 727.9e12, budgetSrc: '2026년 정부 예산 727.9조원 (국회 통과, 2025-12-02 보도)', localShare0: 0.36, localSrc: '지방 이전 재원(지방교부세, 국고보조금 등) 비중 36%는 모형 가정' },
@@ -89,6 +94,16 @@ ${K.sources.map(s => '- ' + s).join('\n')}
 - Every unit is assumed to have at least one police station, public health centre and city or county office, and at least one fire or rescue centre per 80,000 residents (Overture misses many 119 centres).
 - Demand adds area for travel distance: each km2 counts as 300 people for fire and rescue, 120 for police and health care, 60 for schools. Units without population data (new districts after the July 2026 reorganisation): ${noPop.join(', ') || 'none'}.
 - The source lists ${new Set(units.map(u => u.sido)).size} provincial level governments as of 2026-07-01 (Gwangju and South Jeolla merged into 전남광주통합특별시).
+
+## 학교와 도서관 위치 보완 / School and library coverage
+
+서울 밖에서 시군구가 확인된 [한국교육시설안전원 초중등학교 위치](https://www.data.go.kr/data/15159184/fileData.do)와 [전국도서관표준데이터](https://www.data.go.kr/data/15013109/standard.do)를 사용한다. 인구 자료가 없는 지역은 보완하지 않는다. 초등학교, 중학교, 고등학교로 끝나는 이름을 사용하며 분교와 폐교, 휴교 표시는 제외한다. 도서관은 이름이 도서관으로 끝나고 공립이나 교육기관 표시가 있거나 시군구, 읍면동 이름과 맞는 곳만 센다. 작은도서관, 학교 안 도서실, 무인 대출기 등은 제외한다.
+
+같은 시군구, 같은 종류 안에서 이름이 같거나 100 m 이내에 있는 기록은 한 번만 센다. 두 자료를 합산하면 이름이 없는 지도 시설과 중복될 수 있어 종류별로 더 큰 수만 쓴다. 학교는 ${floors.school.increased}개 시군구, 도서관은 ${floors.library.increased}개 시군구에서 수가 늘었다. 도서관이 0곳으로 나오던 ${floors.library.fromZero}개 시군구도 보완했다. 건물의 현재 운영 여부나 이용 정원은 알 수 없다.
+
+The compiler checks the KOIES school snapshot of September 2026 and national library directory records dated 2019 to 2026 against the district polygons. Only populated districts outside Seoul qualify. Korean school names must end in an elementary, middle or high school designation. Branches and names indicating closures are excluded. Library names must end in the library designation and carry a public or education marker or match a local administrative name. The compiler uses only the names in [the locality index](../../public/data/kr-dong-points.json) for spelling. Its nearest-centre estimates do not assign districts.
+
+Within each district and category, repeated names and sites within 100 m count once. This conservative screen can merge neighbouring campuses. The larger of the directory and Overture counts supplies the model estimate. Adding the two could count the same facility twice because the map points have no names. The model adds ${floors.school.extra} school and ${floors.library.extra} library units over the map counts. The estimates cannot establish current operations, ownership, staffing or capacity. Although Seoul's input counts are unchanged, national reference loads and relative scores can shift.
 
 ## Baseline
 

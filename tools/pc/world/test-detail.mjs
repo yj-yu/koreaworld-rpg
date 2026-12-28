@@ -93,6 +93,7 @@ for (const name of ['mini','full','ultra']) {
     assert.equal(react(blocked.person,30,0,.2,0),undefined,'scripted crossing');
     const {person,roster,cap}=sense(7,8.25,0,0,turning,{npc:{uuid:'walker'}});
     assert.ok(cap>0 && cap<limit);
+    assert.ok(globalThis.__koopDetail.alert(person,true),'an approaching car interrupts a handhold');
     const before=structuredClone(person);
     const face=()=>react(person,70,0,.25,.1);
     const first=face();

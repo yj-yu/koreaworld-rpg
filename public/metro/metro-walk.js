@@ -121,16 +121,21 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
     rebuild(t);
     dockAt(t,t.dock);
   }
-  function serviceClosed(t,s,now) {
-    if (!t.checked || Math.abs(now-t.checked)>500) {
-      t.closed=interact()?.metroQuote?.(s)?.closed;
+  function serviceClosed(t,s,now,towards) {
+    // Crossing an island can switch directions before the half-second
+    // refresh. Never reuse the opposite platform's first/last train.
+    if (!t.checked || t.checkedStation!==s || t.checkedNext!==towards || Math.abs(now-t.checked)>500) {
+      t.checkedStation=s;
+      t.checkedNext=towards;
+      t.closed=interact()?.metroQuote?.(s,towards)?.closed;
       t.checked=now;
     }
     return t.closed;
   }
   function nextTrain(t,now) {
     const train=trainAtPlatform(t.runs,now);
-    train.closed=serviceClosed(t,t.station,now);
+    const next=t.station.regional ? train.run.order[train.run.start+1] : undefined;
+    train.closed=serviceClosed(t,t.station,now,next);
     if (train.closed) train.canBoard=false;
     if (train.run.id!==t.run.id || train.run.start!==t.dock) {
       t.run=train.run;
@@ -1054,7 +1059,7 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
         const status=!next ? tr('종착역') : tr('출발 대기')+' '+Math.ceil(DWELL-ride.age)+'s';
         message=here+'   '+status+(ride.doors===1 && ride.age<DWELL-1 ? '   '+tr('열린 문으로 하차') : '');
       }
-    } else if (train.closed) message=train.closed;
+    } else if (train.closed && (onPlatform || !t.station.regional)) message=train.closed;
     else if (onPlatform) {
       if (train.canBoard && !t.wasOpen) tone();
       t.wasOpen=train.canBoard;
@@ -1180,12 +1185,14 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
         t.run.order[ride.index+1],now,ride.pose);
       const closer=p=>Math.hypot(p.x-ride.pose.x,p.z-ride.pose.z);
       const pass=passing && closer(passing)<closer(across.pose);
-      other.update(pass?0:across.doors,pass?passing:across.pose,other.destinationName,
-        !pass && across.canBoard,t.run.order[t.shown]);
+      const closed=!ride && t.station.regional
+        ? serviceClosed(other,t.station,now,r.order[r.start+1]) : train.closed;
+      other.update(pass || closed ? 0 : across.doors,pass?passing:across.pose,other.destinationName,
+        !pass && !closed && across.canBoard,t.run.order[t.shown]);
       other.platformRoom.visible=t.view.platformRoom.visible;
-      other.train.visible=other.platformRoom.visible && !train.closed;
+      other.train.visible=other.platformRoom.visible && !closed;
       other.interior(title(t.run.order[t.shown]),other.destinationName,interact()?.metroHour?.() ?? 12,
-        across.age,train.closed,r,r.start);
+        across.age,closed,r,r.start);
     }
     const sign=following ? following.labelName+'역 방면   '+(service.lap?'순환':service.order.at(-1).labelName+'행') : '종착역';
     // Advertise exactly the train which is physically alongside this platform.
@@ -1680,11 +1687,14 @@ export function createMetroWalk({ T, boxes, scene, st, keys, velVec, camera, ren
   function departures(station,line,now=clock.now()) {
     if (interact()?.metroQuote?.(station)?.closed) return [];
     const table=timetable(station);
-    return table.platforms(station,line).map(platform=>{
+    const rows=[];
+    for (const platform of table.platforms(station,line)) {
       const train=trainAtPlatform(table.runs(platform),now), run=train.advertised;
-      return {next:run.order[run.start+1],end:run.lap ? null : run.order.at(-1),
-        seconds:train.canBoard?0:train.wait};
-    });
+      const next=run.order[run.start+1];
+      if (station.regional && interact()?.metroQuote?.(station,next)?.closed) continue;
+      rows.push({next,end:run.lap ? null : run.order.at(-1),seconds:train.canBoard?0:train.wait});
+    }
+    return rows;
   }
   return { approach,cancel,departures,refreshExterior,rail,get railEntrance(){return trip?null:portals.active;},get active(){return trip;},get catalog(){return trip?.station.intercity ? rail.stations : trip?.station.regional ? regional.filter(s=>s.city===trip.station.city) : stations;},
     dispose(){exterior?.dispose();portals.dispose();street?.dispose();cancel();opening?.dispose();finishes?.dispose();seatPad?.dispose();panel?.remove();} };

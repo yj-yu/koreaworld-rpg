@@ -54,6 +54,17 @@ assert.equal(list.files.get('lib/x.js').key, 'Key_-1', 'built modules keep their
 assert.throws(() => parse(build(first).slice(0, -1)), /bad list/, 'a list that was cut off is refused');
 { // the real places: every pack gets something, Busan is not in Seoul
   const pub = path.resolve('public'), place = sorter(pub), names = fs.readdirSync(path.join(pub, 'models/heroes')).map(f => 'models/heroes/' + f);
+  const busRoot = 'data/regional-transit/';
+  const { regions } = JSON.parse(fs.readFileSync(path.join(pub, busRoot, 'index.json'), 'utf8'));
+  assert.equal(place(busRoot + 'index.json'), 'base');
+  assert.equal(place('phone/transit/boards/0.bin'), 'base');
+  const optional = new Set(PACKS.filter(([, selected]) => !selected).map(([key]) => key));
+  for (const { id } of regions) {
+    const key = place(busRoot + id + '.json');
+    assert.ok(optional.has(key) && key !== 'palaces' && key !== 'north', id + ' assigned to ' + key);
+  }
+  assert.equal(place(busRoot + 'kr-jeju-jeju.json'), 'jeju');
+  assert.equal(place(busRoot + 'kr-gyeongbuk-gumi.json'), 'gyeongsang');
   const seen = new Set([...names, ...fs.readdirSync(path.join(pub, 'korea')).map(f => 'korea/' + f)].map(place));
   for (const id of ['seoul', 'capital', 'gangwon', 'chungcheong', 'jeolla', 'gyeongsang', 'jeju']) assert.ok(seen.has(id), id);
   assert.ok(names.filter(f => /\/busan-/.test(f)).every(f => place(f) === 'gyeongsang')); assert.ok(names.filter(f => /\/jeju-/.test(f)).every(f => place(f) === 'jeju'));

@@ -43,6 +43,21 @@ export function sorter(dist) {
     for (const [sido, , a, o] of places) { const d = ((lat - a) * 1.25) ** 2 + (lon - o) ** 2; if (d < least) { least = d; best = sido; } }
     return AREA[best] || 'base';
   };
+  // Keep the directory and sign index available offline. Route bodies
+  // travel with the optional region, even across province boundaries.
+  const buses = new Map();
+  const busRoot = 'data/regional-transit/';
+  const directory = busRoot + 'index.json';
+  if (fs.existsSync(path.join(dist, directory))) {
+    const regions = { chungcheong: 'chungcheong', gangwon: 'gangwon', gyeonggi: 'capital',
+      gyeongbuk: 'gyeongsang', gyeongnam: 'gyeongsang', jeju: 'jeju', jeolla: 'jeolla' };
+    for (const { id, bbox: [west, south, east, north] } of read(directory).regions) {
+      const region = id.startsWith('kr-') && regions[id.split('-')[1]];
+      const group = region || area((south + north) / 2, (west + east) / 2);
+      // These are regional operators. Bucheon and Hanam both extend into Seoul.
+      buses.set(busRoot + id + '.json', group === 'seoul' ? 'capital' : group);
+    }
+  }
   const heroes = new Map(), towns = new Map();
   for (const { id, lat, lon } of read('data/world-static.json').heroLandmarks) {
     if (!(lat && lon)) continue;
@@ -58,6 +73,7 @@ export function sorter(dist) {
     return votes ? Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0] : 'seoul';
   };
   return file => {
+    if (buses.has(file)) return buses.get(file);
     if (file.startsWith('korea/regional-pages/') || file === 'app-ext/regional-index.json' ||
         file.startsWith('app-ext/regional/')) return 'regional';
     // Static trip directories belong with search, even when the playable

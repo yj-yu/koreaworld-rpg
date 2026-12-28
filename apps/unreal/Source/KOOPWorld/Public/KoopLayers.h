@@ -19,11 +19,12 @@ using KoopLive::U32;
 // feature does not require a protocol revision or an unrelated asset pack.
 enum Feature : U32 { MotionData=1u, LightSchedules=2u, WeatherData=4u, FaceData=8u, NearbyData=16u,
     TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u, LandmarkData=512u, SceneData=1024u, StreetData=2048u,
-    FlightData=4096u,PoseData=8192u,GestureData=16384u };
-inline U32 Supported(bool HasRig,bool HasFaces=false)
+    FlightData=4096u,PoseData=8192u,GestureData=16384u,HandsetData=32768u,StanceData=65536u,FlyerData=131072u };
+inline U32 Supported(bool HasRig,bool HasFaces=false,bool HasHandset=false,bool HasFlyer=false)
 {
     return LightSchedules | WeatherData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData | SceneData | StreetData | FlightData | PoseData |
-        (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData | GestureData : 0u) : 0u);
+        (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData | GestureData | StanceData |
+            (HasHandset ? HandsetData : 0u) | (HasFlyer ? FlyerData : 0u) : 0u) : 0u);
 }
 inline constexpr U32 CloseupLimit=4;
 struct Fitting
@@ -270,9 +271,9 @@ struct Frame
                 PaintBytes=Data+Cursor;
                 PaintLength=Bytes;
             }
-            else if (!std::memcmp(Tag,"GST1",4))
+            else if (!std::memcmp(Tag,"GST",3) && Tag[3]>='1' && Tag[3]<='4')
             {
-                if (!Result.Gestures.Open(Data+Cursor,Bytes)) return false;
+                if (Result.Gestures.Count || !Result.Gestures.Open(Data+Cursor,Bytes,Tag[3]=='2',Tag[3]=='3',Tag[3]=='4')) return false;
             }
             else if (!std::memcmp(Tag,"NAR1",4))
             {
@@ -355,7 +356,8 @@ struct Frame
                 if (H.Revision && (!C || H.Revision!=C->Revision)) return false;
                 U32 Prefix,Row;
                 const auto G=Result.At(J);
-                if (H.Moving && (!Split(A.Model,Prefix,Row) || Row>=20 || (G.Weight && G.From>=20)))
+                const auto CanMove=[&](float R) {return R<20 || (H.Moving==3 && R>=32 && R<48);};
+                if (H.Moving && (!Split(A.Model,Prefix,Row) || !CanMove(float(Row)) || (G.Weight && !CanMove(G.From))))
                     return false;
             }
         }

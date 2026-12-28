@@ -407,7 +407,7 @@ export function make(L) {
     material.onBeforeCompile = masonry; material.customProgramCacheKey = () => 'hanok-lanes-masonry';
     let boxes = 0;
     const inner = createStreetProps({
-      ...o, material, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: 12000, radius: [380, 240], move: 60, target: 'coll', col: true,
+      ...o, material, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), compact: true, maxCount: 12000, radius: [380, 240], move: 60, target: 'coll', col: true,
       compute: function* (ctx) {
         if (!isKr(o, ctx.tx, ctx.tz)) return [];
         ctx = { ...ctx, cover: o.coverAt };
