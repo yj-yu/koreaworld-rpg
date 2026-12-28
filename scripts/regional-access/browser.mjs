@@ -96,11 +96,35 @@ async function test(language,width) {
   }
 }
 
+// A cold sheet must not serialize loading the district pack. Use a separate
+// context so this artificial network pause cannot skew the timings above.
+async function parallelLoad() {
+  const ui = await mobile(browser,read,'ko',320);
+  const gate = ui.net.pause(prefix+'sheet.js');
+  try {
+    const access = ui.btn('코스 주변 시설');
+    await preview({...ui,access});
+    await Promise.all([
+      ui.page.waitForRequest('**'+gangwon,{timeout:5000}),
+      access.tap()
+    ]);
+    assert.equal(await ui.dialog.locator('[data-facility]').count(),0);
+    gate.release();
+    await ui.dialog.locator('[data-facility]').first().waitFor();
+    assert.equal(ui.net.count(gangwon),1);
+    ui.net.verify();
+  } finally {
+    gate.release();
+    await ui.context.close();
+  }
+}
+
 try {
   console.log('Playwright Chromium',browser.version());
   for (const [language,width] of [['ko',320],['en',390]]) {
     if (!values.lang || values.lang===language) await test(language,width);
   }
+  if (values.lang!=='en') await parallelLoad();
 } finally {
   await browser.close();
 }

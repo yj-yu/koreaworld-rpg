@@ -87,3 +87,16 @@ test('ordinary names win and fallback shares the page cap', async () => {
     return [];
   }), { name: 'AbortError' });
 });
+
+test('district initials before a slash restrict place names without widening the page budget', async () => {
+  const full = await run('경북 울릉군 / 독도박물관');
+  const short = await run('경북 ㅇㄹ / 독도박물관');
+  assert.ok(full.rows.length);
+  assert.deepEqual(short, full);
+  assert.deepEqual((await run('경남 ㄱㅅ / 독도박물관')).rows, []);
+  const both = areaPrefix(index, 'ㄱㅅㄱ / 중앙', romanizeKo);
+  const areas = [...both.ids].map(id => index.areas[id]);
+  assert.ok(areas.includes('강원 고성군') && areas.includes('경남 고성군'));
+  assert.equal(areaPrefix(index, 'ㄱㅅㄱ 중앙', romanizeKo), undefined);
+  assert.equal(areaPrefix(index, 'ㄱ / 중앙', romanizeKo), undefined);
+});

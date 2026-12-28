@@ -165,7 +165,9 @@ try {
       if (nearby && !q.seen) { q.seen = true; seen++; }
       const stopped = nearby && Math.round(m[1] * 100) < 30;
       if (stopped) totalStopped += .5;
-      q.held = stopped && a.bx === id ? q.held + .5 : 0;
+      // 황색에 앞 범퍼만 정지선을 넘겨 선 차는 교차로를 막지 않고 다음 녹색을 기다린다. 2 m 넘게 들어간 차부터 안에 섰다고 본다
+      const atLine = e.el === id && !e.ib && e.L - e.sr - a.len / 2 - m[0] > -2;
+      q.held = stopped && a.bx === id && !atLine ? q.held + .5 : 0;
       q.green = stopped && phase === SIGNAL_VEH.GREEN && a.turn !== 1 ? q.green + .5 : 0;
       if (q.held) insideStopped += .5;
       if (q.held === 5.5) overFive++;

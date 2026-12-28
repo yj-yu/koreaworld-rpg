@@ -40,7 +40,7 @@ export function serialize(points) {
 
 export function assemble() {
   const lookup = loadBoundaries(root, districts(json('data/gov/korea-sigungu-2025.json').rows));
-  const sources = accessSources(root);
+  const sources = accessSources(root, lookup);
   const { byDistrict, stats } = normalize(sources, lookup);
   const reports = [];
   const packs = new Map();

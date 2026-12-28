@@ -16,6 +16,9 @@ audit/conflicts.json merge=ours
 # Regional bakes compare generated data byte-for-byte, also on Windows.
 /public/data/civic-kr/*.json text eol=lf
 /public/data/civic-kr/coverage.bin binary
+/public/data/regional-street-trees/*.bin binary
+/public/data/regional-street-trees/index.json text eol=lf
+/data/regional-street-trees/*.bin binary
 /public/data/regional-trains.json text eol=lf
 /public/korea/tt_*.json text eol=lf
 

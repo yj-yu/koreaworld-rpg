@@ -608,3 +608,6 @@ html body.explore #life-win.world .lf-bd .lf-btn {min-height:var(--primary-size)
   body #npc-drawer:not(.at-table) .world .npc-hdr-r { position: relative; top: auto; flex: none; }
   body #npc-drawer:not(.at-table) .world .npc-id { position: relative; bottom: auto; margin-top: auto; flex: none; }
 }
+/* Jobs not open yet: the same row, quieter */
+#quest-modal .world .job-list button.locked:not([aria-pressed=true]) { background: none; box-shadow: inset 0 0 0 1px #b6d3ff1f; }
+#quest-modal .world .job-list button.locked:not([aria-pressed=true]) :is(b,svg,em) { opacity: .66; }

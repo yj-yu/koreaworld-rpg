@@ -5,6 +5,7 @@ import { levelOf, giftOf } from '../god/levels.js';
 import { lineIcons } from '../ui/line-icons.js';
 import { photoThumbnail } from './photo-thumbnail.js';
 import { JOB, KINDS, DUTY, settle, alive, comboPct, rankInfo, rankOf, tripScale, quickTip, limitOf, longer, taxiMeter, windowMs } from './shift.js';
+import * as career from '../jobs/career.js';
 const { THREE, mergeGeometries, Dist, fmt, colGeo, mkEl, ldJ, svJ, getSh } = globalThis.__koopLib;
 document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('quests.css', import.meta.url).href }));
 
@@ -58,6 +59,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   // 일의 연속(shift)과 순간이동으로 마친 횟수(jumps, 등급에서 뺀다): 일 횟수처럼 신의 것
   if (sv.shift?.n > 0 && Number.isFinite(sv.shift.at)) state.shift = { n: sv.shift.n, at: sv.shift.at };
   state.jumps = obj(sv.jumps);
+  state.career = career.read(sv.career, state.jobsDone); // 열린 직업(jobs/career.js)
   if (typeof sv.lastMeal === 'string') state.lastMeal = sv.lastMeal;
   const offer = sv.returnTrip;
   if (typeof offer?.shop === 'string' && offer.shop && typeof offer.file === 'string' &&
@@ -83,13 +85,18 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
 
   // 일 하나를 마친 셈: 연속, 팁, 등급을 더해 한 번에 준다. 길거리 택시와 119(public/carjack)도 이것을 부른다
   const direct = k => Mx(0, (state.jobsDone[k] || 0) - (state.jumps[k] || 0));
+  const me = () => ({ career: state.career, count: direct, kinds: KINDS, job: window.__game?.npc?.life?.n?.occupation });
+  const jobLook = k => career.look(k, me());
   function finishJob(kind, o) {
+    const before = career.near(kind, me());
     const xp0 = o.xp ?? (JOB.xp[kind] || 0) * longer(o.route);
     if (o.count > (state.jobsDone[kind] || 0) + 1) state.jobsDone[kind] = o.count - 1; // 예전에 따로 세던 누적 (carjack 저장)
     const r = settle({ ...o, xp: xp0, shift: state.shift, done: direct(kind), now: Date.now(), giftTip: giftOf('tip'), giftMin: giftOf('combo') });
     state.jobsDone[kind] = (state.jobsDone[kind] || 0) + 1;
     if (r.jumped) state.jumps[kind] = (state.jumps[kind] || 0) + 1; else state.shift = r.shift;
     side = null;
+    const next = career.near(kind, me());
+    if (next?.ready && !before?.ready && (actM?.duty || hActs.hidden)) onToast?.(`${career.nameOf(next.k)} 자격 시험을 볼 수 있어요. 일감 창에서 시작해요`, 'must');
     if (!o.quiet) { aft = { kind, r, till: elap + 12 }; reward(r.xp, r.won); }
     return r;
   }
@@ -166,6 +173,11 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     return span(`요금 ${w(r.base)}원`) + (r.jumped ? span('순간이동으로 가서 25%만') : '')
       + row('팁', r.tip) + (r.hurt ? span('부딪혀서 팁이 줄었어요') : '') + row('안전 운전 팁', r.careful) + row('연속 보너스', r.combo) + row('등급 보너스', r.rank) + span(`경험치 +${w(r.xp)}`);
   }
+  // 방금 한 일로 가까워진 다음 직업 하나
+  function nextLine(a) {
+    const n = career.near(a.kind, me()); if (!n) return '';
+    return `<div class="qh-shift">${span(n.ready ? `${career.nameOf(n.k)} 자격 시험을 볼 수 있어요` : `${career.nameOf(n.k)} 시험까지 ${career.RULES[n.k].what} ${n.left}번`)}</div>`;
+  }
   // 정해진 일이 없을 때 같은 자리: 길거리 손님과 119의 한 줄(side), 방금 마친 일과 '하나 더'(aft)
   function restHud(force) {
     if (aft && elap > aft.till) aft = null;
@@ -179,8 +191,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     hDist.textContent = side ? side.d || '' : `₩${r.won.toLocaleString()}`;
     if (hActs.hidden) return drawHud();
     hBody.innerHTML = side ? `<div>${escapeLabel(side.t)}</div><div class="qh-shift">${shiftLine()}</div>`
-      : `<div class="qh-shift">${receipt(r)}</div><div class="qh-shift">${up ? span(`이제 보수 +${up.pay}%`) + span('더 멀고 비싼 일이 들어와요') : shiftLine()}</div>`;
-    const btns = side || !aft.again ? '' : fmt(Q.actBtn, { a: 'more', l: '하나 더' }) + fmt(Q.actBtn, { a: 'close', l: '닫기' });
+      : `<div class="qh-shift">${receipt(r)}</div><div class="qh-shift">${up ? span(`이제 보수 +${up.pay}%`) + span('더 멀고 비싼 일이 들어와요') : shiftLine()}</div>${nextLine(aft)}`;
+    const btns = side || !aft.again ? '' : (career.near(aft.kind, me())?.ready ? fmt(Q.actBtn, { a: 'exam', l: '자격 시험 보기' }) : '') + fmt(Q.actBtn, { a: 'more', l: '하나 더' }) + fmt(Q.actBtn, { a: 'close', l: '닫기' });
     if (hActM !== btns) hActs.innerHTML = hActM = btns;
     drawHud();
   }
@@ -245,6 +257,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     if (!actM) {
       const k = aft?.kind; aft = null; upHud(true);
       if (a === 'more' && k) void startJob(k);
+      if (a === 'exam' && k) void startExam(career.near(k, me())?.k);
       e.target.blur?.(); return;
     }
     if (actM.duty) { actM.on(a); e.target.blur?.(); return; }
@@ -313,6 +326,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   async function startJob(kind, returning = false) {
     const back = returning === true ? state.returnTrip : returning;
     if (returning && !checkReturn(back)) return;
+    // 아직 열리지 않은 직업은 일감 창에서 남은 조건을 보인다. 지금 하는 근무의 퇴근은 막지 않는다
+    if (!jobLook(kind).open && globalThis.__koopDuty?.role !== kind) return showJob(kind);
     const token = ++request;
     if (DUTY.includes(kind)) return (await import('../jobs/duty.js')).clockIn(kind);
 
@@ -474,6 +489,45 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     const tb = c.querySelector?.('b'); if (tb) { tb.id = `qcard-t${++qcN}`; c.querySelectorAll('button').forEach(el => el.setAttribute?.('aria-describedby', tb.id)); }
     lineIcons(c, D); return c;
   }
+  // ---- 자격 시험(jobs/exam.js) ----
+  const EX = 'exam'; let exam = null, wantJob = '';
+  function showJob(k) { exam = null; tab = QI[22]; wantJob = k; open ? renderModal() : toggle(true); }
+  async function startExam(k) {
+    const s = k && jobLook(k); if (!s || s.open || !s.ready) return k && showJob(k);
+    const M = await import('../jobs/exam.js').catch(() => null); if (!M) return onToast?.('시험지를 불러오지 못했어요. 다시 시도해 주세요.', true);
+    tab = QI[22]; exam = { k, list: M.paper(k), need: M.PASS, i: 0, ok: 0, pick: -1 }; open ? renderModal() : toggle(true);
+  }
+  function renderExam() {
+    const E = exam, R = career.RULES[E.k], q = E.list[E.i], done = !q, pass = E.ok >= E.need, box = mkEl('div', { className: 'q-exam' }, bodyEl);
+    const line = (tag, text, cls = '') => mkEl(tag, { className: cls, textContent: text }, box), row = (...b) => { const e = mkEl('div', { className: 'qbtn-row' }, box); for (const [t, f] of b) mkEl('button', { type: 'button', textContent: t, onclick: f }, e); return e; };
+    const back = () => showJob(E.k);
+    line('b', R.lic);
+    if (done) {
+      line('h3', pass ? '합격했어요' : '아쉽게 떨어졌어요'); line('p', `${E.list.length}문제 가운데 ${E.ok}문제를 맞혔어요`);
+      line('p', pass ? `이제 ${career.nameOf(E.k)} 일을 할 수 있어요` : `${E.need}문제를 맞히면 붙어요. 바로 다시 볼 수 있어요`);
+      const start = (QSTAT.jobs || []).find(j => j[0] === E.k)?.[3] || '시작';
+      pass ? row([start, () => { exam = null; toggle(false); void startJob(E.k); }], ['일감 보기', back]) : row(['다시 시험 보기', () => void startExam(E.k)], ['그만두기', back]);
+    } else {
+      line('small', `${E.i + 1}번째 문제, 모두 ${E.list.length}문제`); line('h3', q.q);
+      const list = mkEl('div', { className: 'q-picks' }, box);
+      q.a.forEach((t, i) => {
+        const b = mkEl('button', { type: 'button', textContent: t, disabled: E.pick >= 0, onclick: () => { E.pick = i; if (i === q.right) E.ok++; renderModal(); } }, list);
+        if (E.pick >= 0) b.className = i === q.right ? 'right' : i === E.pick ? 'wrong' : '';
+      });
+      const say = line('p', E.pick < 0 ? '' : E.pick === q.right ? '맞았어요' : `맞는 답은 ${q.a[q.right]}`); say.setAttribute?.('role', 'status');
+      if (E.pick >= 0) row(['다음', () => {
+        E.i++; E.pick = -1;
+        if (!E.list[E.i] && E.ok >= E.need) { state.career[E.k] = Date.now(); save(); globalThis.__koopSfx?.cue?.('reward', .45); }
+        renderModal();
+      }]); else row(['그만두기', back]);
+    }
+    box.querySelector?.(E.pick >= 0 || done ? '.qbtn-row button' : '.q-picks button')?.focus?.();
+  }
+  /** 아직 닫힌 직업의 카드 내용: 채운 경력, 남은 시험, 실제 요건 */
+  function lockedCard(k, desc, s) {
+    const R = career.RULES[k];
+    return desc + `<span class="q-need"><span>${R.what} ${s.n}번 중 ${s.have}번</span><i><u style="width:${s.have / s.n * 100}%"></u></i><span>${s.wait ? `먼저 열어야 하는 직업: ${career.nameOf(s.wait)}` : s.ready ? `경력을 채웠어요. ${R.lic}에 붙으면 열려요` : `그다음 ${R.lic}에 붙으면 열려요`}</span><span class="q-real">${R.real}</span><span class="q-real">경력 횟수는 게임에 맞게 줄인 추정이에요</span></span>`;
+  }
   function renderModal() {
     const screens = window.__game?.screens;
     screens?.header(modalEl.querySelector('.qpanel'), 2);
@@ -487,8 +541,17 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     }
     if (bodyEl.dataset) bodyEl.dataset.section = tab;
     bodyEl.replaceChildren();
+    if (tab === QI[22] && exam) { if (bodyEl.dataset) bodyEl.dataset.section = EX; return renderExam(); }
     if (tab === QI[22]) {
-      for (const [id, t, desc, btn] of QSTAT.jobs || []) {
+      const rank = k => { const i = career.ORDER.indexOf(k); return i < 0 ? 99 : i; };
+      const items = [...QSTAT.jobs || []].sort((a, b) => !jobLook(a[0]).open - !jobLook(b[0]).open || rank(a[0]) - rank(b[0]));
+      for (const [id, t, desc, btn] of items) {
+        const s = jobLook(id);
+        if (!s.open) {
+          const go = s.wait || career.RULES[id].go, can = (QSTAT.jobs || []).find(j => j[0] === go);
+          addCard(0, t, lockedCard(id, desc, s), s.ready ? [['자격 시험 보기', () => startExam(id)]] : jobLook(go).open && can ? [[can[3], () => startJob(go)]] : [[`${career.nameOf(go)} 조건 보기`, () => showJob(go)]]);
+          continue;
+        }
         const back = state.returnTrip, actions = [[btn, () => startJob(id)]];
         const k = rankInfo(direct(id));
         const rank = `<span class="q-rank"><span>등급 ${k.name}</span>${k.pay ? ` <span>보수 +${k.pay}%</span>` : ''}${k.left ? ` <span>${k.left}번 더 하면 ${k.nextName}, 보수 +${k.nextPay}%</span>` : ''}</span>`;
@@ -500,7 +563,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         }
         addCard(0, fmt(Q.jobDone, { t, n: state.jobsDone[id] || 0 }), detail + rank, actions);
       }
-      screens?.jobs(bodyEl, QSTAT.jobs, state.jobsDone, state.won);
+      screens?.jobs(bodyEl, items, state.jobsDone, state.won, jobLook, wantJob); wantJob = '';
     } else if (tab === QI[20]) for (const d of dists) {
       const g = !!state.visited[d.code], tag = d.status === 'enriched' ? QC.enriched : d.lm ? QC.spec + d.lm : QC.ready;
       addCard(g, `${d.name} (${d.en})`, tag + (roofs[d.name] ? fmt(QC.roofDone, { h: roofs[d.name] }) : QC.roofNone) + (titles[d.name] ? ' 👑' : ''), [[QB.go, async () => { toggle(false); await teleport(d.tx, d.tz); visitDistrictAt(d.tx, d.tz); onToast?.(fmt(Q.warpToast, { n: d.name, l: d.lm ? ', ' + d.lm : '' })); }]]);
@@ -788,7 +851,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   const toggle = force => {
     const was = open; open = force != null ? !!force : !open; modalEl.style.display = open ? 'flex' : 'none';
     if (open) { D.pointerLockElement && D.exitPointerLock(); renderModal(); if (!was) { qReturn = D.activeElement; (tabBtns.find(b => b.dataset.qtab === tab) || tabBtns[0])?.focus?.(); } }
-    else if (was) { try { qReturn?.focus?.(); if (D.activeElement && D.activeElement !== D.body && modalEl.contains?.(D.activeElement)) D.activeElement.blur?.(); } catch {} qReturn = null; }
+    else if (was) { exam = null; try { qReturn?.focus?.(); if (D.activeElement && D.activeElement !== D.body && modalEl.contains?.(D.activeElement)) D.activeElement.blur?.(); } catch {} qReturn = null; }
     if (was && !open) {
       // Every tab rebuilds from game state. Detach images, SVGs and handlers
       // after focus returns, and invalidate pending city, guide or map renders.
@@ -800,7 +863,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     return open;
   };
 
-  tabBtns.forEach(b => { b.onclick = () => { tab = b.dataset.qtab; renderModal(); bodyEl.scrollTop = 0; }; });
+  tabBtns.forEach(b => { b.onclick = () => { exam = null; tab = b.dataset.qtab; renderModal(); bodyEl.scrollTop = 0; }; });
   modalEl.querySelector(QI[8]).onclick = () => toggle(false); modalEl.onclick = e => { if (e.target === modalEl) toggle(false); };
   const qb = D.getElementById(QI[9]); if (qb) qb.onclick = () => { toggle(); qb.blur(); };
   visitDistrictAt(st.pos.x, st.pos.z);
@@ -817,7 +880,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     get dutyNow() { return actM?.duty ? actM : null; },
     side: o => { if (!o && !side) return; side = o || null; if (side) aft = null; if (!o) upHud(true); },
     rank: k => rankOf(direct(k)),
-    state, toggle, startJob, addWon: w => state.won + w >= 0 && (state.won += w, save(), upHud(true), true), startPhoto, capturePhoto, startTimeMachine, toggleTimeMachineEra, visitDistrictAt, update,
+    jobLook, startExam, state, toggle, startJob, addWon: w => state.won + w >= 0 && (state.won += w, save(), upHud(true), true), startPhoto, capturePhoto, startTimeMachine, toggleTimeMachineEra, visitDistrictAt, update,
     onTeleport: pos => { visitDistrictAt(pos.x, pos.z); upMark(); upHud(true); },
     stats: () => ({ xp: state.xp, won: state.won, visitedDistricts: nK(state.visited), photosTaken: nK(state.photos), gatesVisited: nK(state.gates), jobsDone: { ...state.jobsDone }, activeKind: actM?.kind || null, timeMachineOn: tmOn }),
     dispose: () => { request++; D.body.classList.remove(QI[10]); scene.remove(root); [bcn.g, bcn.mat, gateM.g, gateM.mat].forEach(o => o.dispose()); hudEl.remove(); modalEl.remove(); },

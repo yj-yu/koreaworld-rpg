@@ -131,7 +131,10 @@ export function activityFields({ maxEntries, validKey, validString, invalid }) {
   const deal = record({ m: name, icon: name, name, price: count, final: count, d: day });
   const biteRun = record({ id: name, day, k: value(v => Number.isInteger(v) && v >= 0 && v <= 4) },
     (a, b) => b.day > a.day || (a.day === b.day && a.id === b.id && b.k > a.k) ? b : a);
-  const mail = record({ week: name, city: name, spot: name, name, msg: name, at: stamp },
+  // Classic postcards omit scene. Replace the complete record on merge so
+  // a newer city stamp never inherits the previous photo's album lookup.
+  const mail = record({ week: name, city: name, spot: name, name, msg: name, at: stamp,
+    scene: optional(value(v => v === true)) },
     (a, b) => b.at > a.at ? b : a);
 
   // Transfer references only. A stop is resolved against the installed

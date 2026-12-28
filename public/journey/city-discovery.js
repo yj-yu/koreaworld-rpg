@@ -4845,20 +4845,24 @@ body.photo-mode #view-hint{display:none}`;
     core.saved.marketPassport = marketPassport;
     return true;
   };
-  // 친구 엽서(friend-mail.js): 게임 주마다 한 번, 게임을 90초 한 뒤 다른 광역시의 지어낸 친구가 명소 하나를 권하는 짧은 알림.
+  // 친구 엽서(friend-mail.js): 게임 주마다 한 번, 게임을 90초 한 뒤 다른 지역의 지어낸 친구가 명소 하나를 권하는 짧은 알림.
   // 0.5 s 폴에서 확인(저절로 뜨는 알림이라 알림 설정을 따름: '조용히','끔'이면 숨고 J 카드에만). 명소로 가기는 J 카드 버튼(순간이동)
+  const mailedPhoto = s => album.has(sceneId(s));
   function checkMail(x, z, now = Date.now()) {
     const here = core.cityAt(x, z)?.id || null;
-    const p = mail.due(isoWeek(now), (now - mailT0) / 1e3, here, core.cities, id => !!core.saved.spots?.[id], now);
+    const p = mail.due(isoWeek(now), (now - mailT0) / 1e3, here, core.cities, id => !!core.saved.spots?.[id], now, scenic, mailedPhoto);
     if (!p) return null;
     toast?.(`💌 ${p.city} 친구의 엽서: ${p.msg} ➡️ ${p.name} (J 창에서 바로 가기)`);
     save();
     return p;
   }
   function mailCard(now = Date.now()) {
-    const m = mail.last, s = m && core.cities.find(c => c.id === m.city)?.spots.find(q => q.id === m.spot);
-    if (!m || !s) return { got: false, title: '💌 친구 엽서', desc: '<span>게임 한 주에 한 번 다른 광역시 친구가 엽서로 명소 하나를 알려 줘요</span>' };
-    const seen = !!core.saved.spots?.[m.spot], icon = MAIL_FRIENDS[m.city]?.[0] || '💌';
+    const m = mail.last;
+    const s = m?.scene ? scenic.find(q => q.city === m.city && q.id === m.spot)
+      : m && core.cities.find(c => c.id === m.city)?.spots.find(q => q.id === m.spot);
+    if (!m || !s) return { got: false, title: '💌 친구 엽서', desc: '<span>게임 한 주에 한 번 다른 지역 친구가 엽서로 명소 하나를 알려 줘요</span>' };
+    const seen = m.scene ? mailedPhoto(s) : !!core.saved.spots?.[m.spot];
+    const icon = m.scene ? '📷' : MAIL_FRIENDS[m.city]?.[0] || '💌';
     return {
       got: seen, title: m.week === isoWeek(now).key ? `💌 ${m.city} 친구의 엽서` : `💌 ${m.city} 친구의 지난 엽서`,
       desc: `${icon} <span>${m.msg}</span><br>➡️ <span>${s.name}</span>${seen ? ' ✅' : ''}`,

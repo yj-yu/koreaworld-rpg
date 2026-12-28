@@ -1331,6 +1331,13 @@ export function placeK(edges, px, pz, O) {
   for (const e of edges) if (e && e.kr && !e.dead && Math.abs(e.mx - px) < ROADK_R && Math.abs(e.mz - pz) < ROADK_R && Math.hypot(e.mx - px, e.mz - pz) < ROADK_R) km += e.L / 1000 * (ROADK_W[e.c] ?? 0.6);
   return Math.max(ROADK_MIN, Math.min(1, Math.max((km / ROADK_FULL) ** 1.5, O ? popAt(px, pz, O) : 0)));
 }
+// 추가 차(src/traffic/index.js TR_X)의 자리 몫(0..1). 길이 많은 곳(placeK가 EXTRA_AT 위)이면서 사람이 많이 사는 시군구일수록 크다: 서면, 수성구는 1,
+//   전주 약 0.7, 군청이 있는 읍(보성)은 0.1 아래. 길 양만 보면 읍내도 광역시와 같아져 보성읍이 59대에서 243대가 됐다. 제곱근과 값은 추정.
+//   인구를 아직 못 읽었으면 0이다. 예전에는 지방에 추가 차가 없어 서면역 반경 420 m에 평일 한낮 52대뿐이었다.
+//   jam: 출퇴근 정체(jamLevel). 줄 세우기(rush.js)가 이미 시속 10 km 안팎으로 만들어, 다 넣으면 서면이 7 km로 떨어지고 90초 넘게 선 차가 생겼다.
+//   EXTRA_MAX: 다 넣으면(1) 의정부역, 부천시청, 구월동의 신호 없는 교차로에서 평균 2~18대가 90초 넘게 섰다. 0.75면 최대 5대, 0.55면 1대 아래.
+export const EXTRA_AT = 0.35, EXTRA_JAM = 0.7, EXTRA_MAX = 0.55;
+export const extraK = (pl, pop, jam = 0) => EXTRA_MAX * (1 - EXTRA_JAM * jam) * Math.max(0, Math.min(1, (pl - EXTRA_AT) / (1 - EXTRA_AT))) * Math.min(1, 1.1 * Math.sqrt(pop || 0));
 // 길 등급별 법정 속도(도로교통법 시행규칙 제19조): 지방 길에는 제한속도 자료가 없어 차가 등급별 자유 속도(carjack/street-traffic.js FREE)로
 //   달렸다: 읍내 큰길도 68 km/h, 고속도로는 80 km/h 근처. 고속도로(c 0) 100, 시가지 밖 국도, 지방도(c 1, 2) 편도 2차로 이상 80, 1차로 60,
 //   시가지(주거, 상업, 공업지역: 안전속도 5030의 50). 시가지는 길 칸(250 m)과 둘레 8칸의 c 1~4 길이를 ROADK_W로 더해 LIMIT_TOWN km 넘는 곳
@@ -2124,25 +2131,26 @@ export function fuseSignals(parsed, { lights, edges, nodes, corridorOffset, SIGN
 // 기기 성능에 맞춘 교통량(단순화, 실제 교통량이 아님): 평균 프레임 시간이 길게 이어지면 도로의 일반 차를 10%씩 줄이고(최대 50%),
 //   여유가 오래 이어지면 10%씩 되돌린다. 끄는 차는 멀리 있을 때만 사라진다(traffic off 판정에 곱함). 버스, 경찰, 구급차는 그대로.
 //   저사양(휴대폰)은 30 fps, 나머지는 45 fps 아래를 느리다고 본다. 자동화 브라우저(시험)는 늘 100% (node 시험도 100%, globalThis.__koopDevTraffic = 1 이면 켬, 0과 1 사이 값이면 그 몫으로 고정)
-// Seoul extra car slots (src/traffic/index.js TR_X, ag.xtra): busy Seoul roads carry far more cars than the base fleet (Gangnam-daero
+// Extra car slots (src/traffic/index.js TR_X, ag.xtra): busy Seoul roads carry far more cars than the base fleet (Gangnam-daero
 //   about 160k vehicles a day, MOLIT/KOTI 2017 estimate; the base fleet showed about a tenth of that within 150 m). They cost frame
 //   time, so they start off and come on a tenth a second only while both the whole frame interval (emaF, ms) is under 17 ms and the
 //   traffic update itself (ms, EMA) is under 2.5 ms; over 18 ms or 3.5 ms they step down a fifth a second, then 15 s without growth.
 //   (A traffic-only gate that started full, 2026-12-22, took the reference Mac from 16 to 33 ms a frame: traffic 2.4 -> 4.3 ms
-//   update plus the render and pose cost of 242 agents.) Low spec, a device slow-down (devK < 1), automated browsers and node
-//   tests keep the base fleet; globalThis.__koopTrafficX (0 to 1) sets the share. Off agents leave only out of view.
+//   update plus the render and pose cost of 242 agents.) Low spec (phones) has the same frame limits, so one that holds 30 frames a
+//   second keeps the base fleet, and lower ones for the update: 1.8 and 2.5 ms. A device slow-down (devK < 1), automated browsers and
+//   node tests without a document keep the base fleet; globalThis.__koopTrafficX (0 to 1) sets the share. Off agents leave only out of view.
 export function extraShare() {
   let k = 0, t = 0, hold = 0;
   return (dt, ms, devK, low, emaF) => {
     const F = globalThis.__koopTrafficX;
     if (F >= 0) return (k = Math.min(1, F));
-    if (low || devK < 1 || !globalThis.document || globalThis.navigator?.webdriver) return (k = 0);
+    if (devK < 1 || !globalThis.document || globalThis.navigator?.webdriver) return (k = 0);
     if ((t += dt) < 1) return k;
     t = 0;
     const e = emaF ? emaF() : 0;
-    if (ms > 3.5 || e > 18) { hold = 15; return (k = Math.max(0, Math.round(k * 10 - 2) / 10)); }
+    if (ms > (low ? 2.5 : 3.5) || e > 18) { hold = 15; return (k = Math.max(0, Math.round(k * 10 - 2) / 10)); }
     if (hold > 0) { hold--; return k; }
-    return (k = e > 0 && e < 17 && ms < 2.5 ? Math.min(1, Math.round(k * 10 + 1) / 10) : k);
+    return (k = e > 0 && e < 17 && ms < (low ? 1.8 : 2.5) ? Math.min(1, Math.round(k * 10 + 1) / 10) : k);
   };
 }
 

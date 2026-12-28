@@ -40,6 +40,7 @@ try {
           return a;
         };
         const old = add(new Uint32Array(1024)), road = add(new Float32Array(1024).fill(17));
+        const cases = [1, 2, 3, 4].map(i => add(new Uint16Array(4096).fill(i)));
         const data = Uint16Array.from({ length: 3072 }, (_, i) => i + 31), next = add(data);
         drop({ idx: old._a });
         const first = tick();
@@ -55,9 +56,36 @@ try {
         const pending = [];
         globalThis.__koopRest.whole({ attributes: { color: next } }, pending);
         await Promise.all(pending);
-        return { writing, retired: !old._r.read && !road._r.read, stored, restored: exact(next.array) };
+        const rest = globalThis.__koopRest, reads = [], pendingDisk = [];
+        // Models can disappear while the disk is answering. Observe the
+        // private slice as well as the array that code outside three kept.
+        for (const a of cases) {
+          const r = a._r, stored = r.read;
+          r.weak = null;
+          r.read = async () => {
+            const x = await stored();
+            reads[cases.indexOf(a)] = x;
+            return x;
+          };
+          rest.whole({ attributes: { color: a } }, pendingDisk);
+        }
+        const [gone, replaced, owned, held] = cases;
+        rest.discard({ attributes: { color: gone } });
+        const fresh = replaced.array = new Uint16Array(4096).fill(42);
+        await Promise.all(pendingDisk);
+        const live = held.array;
+        for (const a of [owned, held]) a._r.at -= 5000;
+        await tick();
+        const released = reads.every((x, i) => i === 3 || x.byteLength === 0);
+        const stable = gone._r.dead && !gone._r.asleep && !gone._a && !gone._r.mine &&
+          replaced.array === fresh && fresh[0] === 42 && held.array === live && live[0] === 4;
+        const another = [];
+        rest.whole({ attributes: { color: owned } }, another);
+        await Promise.all(another);
+        const roundtrip = owned.array.every(v => v === 3) && owned.array.length === 4096;
+        return { released, stable, roundtrip, writing, retired: !old._r.read && !road._r.read, stored, restored: exact(next.array) };
       }, webgl);
-      assert.deepEqual(result, { writing: true, retired: true, stored: true, restored: true }, webgl ? 'async restore' : 'direct restore');
+      assert.deepEqual(result, { released: true, stable: true, roundtrip: true, writing: true, retired: true, stored: true, restored: true }, webgl ? 'async restore' : 'direct restore');
     } finally { await probe.close(); }
   }
   const out = await page.evaluate(async () => {

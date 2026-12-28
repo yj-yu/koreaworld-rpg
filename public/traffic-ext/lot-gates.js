@@ -338,7 +338,7 @@ export function createLotGates(data, opts = {}) {
         const p = poseAt(a.way, a.s), k = p[4], w = a.way[k];
         let rest = 0; for (let i = 0, t = a.s; i <= k; i++) { if (i < k) t -= a.way[i].L; else rest = a.way[i].L - t; }
         // speed: on the lane V_ROAD, slowing to V_TURN over the 20 m before the turn in; V_LOT in the lot, V_REV backing; brake to each piece end
-        const turnIn = a.st === 'in' ? a.way.sLane - a.s : Infinity, vmax = w.rev ? V_REV : p[3] > 0.5 && turnIn > 0 ? Mmin(V_ROAD, V_TURN + Mmax(0, turnIn - 5) * 0.35) : a.st === 'out' && p[3] > 0.5 ? V_ROAD : V_LOT;
+        let brake = 2.5; const turnIn = a.st === 'in' ? a.way.sLane - a.s : Infinity, vmax = w.rev ? V_REV : p[3] > 0.5 && turnIn > 0 ? Mmin(V_ROAD, V_TURN + Mmax(0, turnIn - 5) * 0.35) : a.st === 'out' && p[3] > 0.5 ? V_ROAD : V_LOT;
         let vt = a.st === 'in' || k < a.way.length - 1 ? Mmin(vmax, Msqrt(2 * ACC * Mmax(0, rest)) + 0.3) : vmax;
         // V61 round a bend of the lane (a fuel trace round a corner) at V_TURN, slowing over the metres before it as before the turn in
         if (a.st === 'in' && a.way.bends) for (const b of a.way.bends) if (b - a.s > -6) { vt = Mmin(vt, V_TURN + Mmax(0, b - 5 - a.s) * 0.35); break; }
@@ -346,10 +346,14 @@ export function createLotGates(data, opts = {}) {
         // gateWaits and held count frames (as V56); gateS, heldS the seconds and gateN the departures that had to stop at the gate
         if (a.st === 'out' && a.s < a.way.sGate - 2 && a.s + 6 + a.v * a.v / (2 * ACC) >= a.way.sGate - 2 && !laneClear(a, ctx)) { vt = Mmin(vt, Mmax(0, (a.way.sGate - 4 - a.s) * 0.8)); stats.gateWaits++; stats.gateS += dt; if (!a.gw) stats.gateN++; a.gw = (a.gw || 0) + dt; }
         else if (a.st === 'out' && a.gw && a.s >= a.way.sGate - 2) { stats.gateMax = Mmax(stats.gateMax, a.gw); a.gw = 0; }
-        if (p[3] > 0.2 && !w.rev && trafficAhead(a, 2 + a.v * a.v / (2 * ACC) + a.v * 0.5, ctx)) { vt = 0; stats.held++; stats.heldS += dt; }
+        if (p[3] > 0.2 && !w.rev && trafficAhead(a, 2 + a.v * a.v / (2 * ACC) + a.v * 0.5, ctx)) {
+          vt = 0; stats.held++; stats.heldS += dt;
+          // something nearer than the ordinary braking distance (a truck turning round across the lane, Seomyeon): 7.5 m/s2 instead of 5 (dry road about 8, estimate)
+          if (trafficAhead(a, 1 + a.v * a.v / (5 * ACC), ctx)) brake = 3.75;
+        }
         // red (or a yellow it can stop for): the front bumper stays behind the line, by the same rule as the other cars
         if (a.stops?.length) for (const q of a.stops) vt = ctx.redCap(vt, q[0] - a.s - (HL[a.j] ?? 2.35), q[1], q[2], a.v);
-        a.v = vt < a.v ? Mmax(vt, a.v - ACC * 2.5 * dt) : Mmin(vt, a.v + ACC * dt);
+        a.v = vt < a.v ? Mmax(vt, a.v - ACC * brake * dt) : Mmin(vt, a.v + ACC * dt);
         a.s = Mmin(a.L, a.s + a.v * dt);
         const q = poseAt(a.way, a.s); a.x = q[0]; a.z = q[1]; a.yaw = q[2]; a.n = q[3]; a.foot = foot(q, a.j);
         if (a.st === 'in' && a.s >= a.L - 0.05) { a.st = 'parked'; a.until = now + dwellA(a, sh, rh(lot.id % 1e6, a.k + now, 6), f); a.way = null; a.v = 0; a.n = 0; a.foot = null; stats.parks++; if (a.dawn) stats.dawnParks++; }

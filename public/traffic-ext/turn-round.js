@@ -66,6 +66,7 @@ export function planTurn({ x, z, h, R, lines, room = null, off = () => 0, wide =
 function speeds(P, k) {
   const split = P.some(p => p.d < 0);
   for (const p of P) p.v = (p.d < 0 ? REV : p.k ? min(split ? 3 : 6, sqrt(LAT / abs(p.k))) : 7) * k;
+  if (P.stop) P.at(-1).v = 0;
   for (let i = P.length - 2; i >= 0; i--) { const q = P[i + 1]; if (i + 2 < P.length && P[i + 2].d !== q.d) q.v = 0; P[i].v = min(P[i].v, sqrt(q.v * q.v + 2 * 2.4 * (q.s - P[i].s))); }
 }
 /** 두 차체 사이의 틈(m). 음수면 겹쳤다 */
@@ -134,7 +135,9 @@ export function createTurns(c = {}) {
     return false;
   }
   function drive(Y, ag, m, dt) {
-    const P = Y.P, last = P.length - 1; if (Y.n !== ag.spawnN) { ag.yard = null; Y.done?.(false); return; }
+    const P = Y.P;
+    if (P.stop && Y.hold > 4) { P[Y.i] = { ...P[Y.i], x: m[4], z: m[6], h: atan2(m[8], m[7]) }; P.length = Y.i + 1; Y.f = 0; Y.end = P[Y.i]; Y.p = ag.edge; const o = on(Y.p, m[0]); Y.s = max(0, min(Y.p.L, m[0] + (m[4] - o[0]) * o[2] + (m[6] - o[1]) * o[3])); } // 물러나다 뒤가 막히면 거기까지만 간다
+    const last = P.length - 1; if (Y.n !== ag.spawnN) { ag.yard = null; Y.done?.(false); return; }
     const nx = P[min(last, Y.i + 1)], f = free(Y, ag, m, 2.5 + m[1] * 1.6);
     // At a direction change the zero speed belongs to the incoming segment.
     // After the gear pause, accelerate from rest under the outgoing limit.
@@ -157,8 +160,9 @@ export function createTurns(c = {}) {
     const a = P[Y.i], b = P[min(last, Y.i + 1)], k = b === a ? 0 : Y.f / (b.s - a.s), h = a.h + (b.h - a.h) * k; pose(ag, m, a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k, h, dt);
     m[1] = Y.v; ag.brk = f < Infinity || Y.v < v || v < .05; ag.sig = Y.mute ? 0 : 1;
     const sa = max(-.5, min(.5, -Math.atan(nx.k * ag.len * .58))); ag.sa += max(-dt * 1.6, min(dt * 1.6, sa - ag.sa));
+    if (a.e) { if (ag.edge !== a.e) enter(ag, { p: a.e, lane: 0 }); m[0] = a.u + (b.e === a.e ? (b.u - a.u) * k : 0); } // 길과 자리를 적어 둔 경로: 물러나는 차 (alleys.js)
     // 반쯤 돌면 나갈 길의 차로 센다: 뒤에 오는 차가 앞차로 본다
-    const q = Y.end, back = (m[4] - q.x) * cos(q.h) + (m[6] - q.z) * sin(q.h); if (abs(wrap(h - q.h)) < 1.2 && Y.s + back > -3) { if (ag.edge !== Y.p) enter(ag, Y); m[0] = max(0, min(Y.p.L, Y.s + back)); } else if (ag.edge !== Y.p) m[0] = min(ag.edge.L - .1, max(0, ag.edge.L + (m[4] - ag.edge.pts.at(-2)) * ag.edge.dx1 + (m[6] - ag.edge.pts.at(-1)) * ag.edge.dz1));
+    else { const q = Y.end, back = (m[4] - q.x) * cos(q.h) + (m[6] - q.z) * sin(q.h); if (abs(wrap(h - q.h)) < 1.2 && Y.s + back > -3) { if (ag.edge !== Y.p) enter(ag, Y); m[0] = max(0, min(Y.p.L, Y.s + back)); } else if (ag.edge !== Y.p) m[0] = min(ag.edge.L - .1, max(0, ag.edge.L + (m[4] - ag.edge.pts.at(-2)) * ag.edge.dx1 + (m[6] - ag.edge.pts.at(-1)) * ag.edge.dz1)); }
     if (Y.i >= last) { ag.yard = null; if (ag.edge !== Y.p) enter(ag, Y); m[0] = Y.s; const o = on(Y.p, Y.s); ag.lo = (m[4] - o[0]) * -o[3] + (m[6] - o[1]) * o[2]; ag.sa = ag.sig = 0; ag._gx = NaN; ag._hs = 0; Y.done?.(true); }
     c.draw?.(ag);
   }

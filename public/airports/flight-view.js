@@ -157,6 +157,12 @@ export function flightView(T,st,model,pilot,toast){
     mode=0;straighten();show();
   }
   const atDeck=()=>pilot&&me.z<flightDeckDoor+.25;
+  function securePassenger(){
+    if(pilot||at!=='up'||!beltOn(st.airRide?.stage))return;
+    seat=plan?.nearest(me.x,me.z)||seatNear(me.x,me.z,60)||seat;
+    at='seat';if(mode===1)mode=0;straighten();show();
+    say('좌석벨트 표시등이 켜져 가까운 좌석에 앉았습니다.');
+  }
   function walk(dt,keys) {
     const on=(...c)=>c.some(k=>keys.has(k))?1:0;
     const ahead=on('KeyW','ArrowUp')-on('KeyS','ArrowDown'),left=on('KeyA','ArrowLeft')-on('KeyD','ArrowRight');
@@ -215,17 +221,15 @@ export function flightView(T,st,model,pilot,toast){
         at='deck';st.car.auto=null;mode=0;straighten();show();
       }
       // Before the take-off run and the approach everybody is belted in again.
-      if(!pilot&&at==='up'&&beltOn(st.airRide?.stage)) {
-        seat=plan?.nearest(me.x,me.z)||seatNear(me.x,me.z,60)||seat;
-        at='seat';if(mode===1)mode=0;straighten();show();
-        say('좌석벨트 표시등이 켜져 가까운 좌석에 앉았습니다.');
-      }
+      securePassenger();
       if(!this.inside)return;
       if(at==='up')walk(dt,keys);
       else if(at==='seat'&&moves.some(k=>keys.has(k)))rise();
     },
     apply(camera,target,dt){
       if(!started){build();show();}
+      // The trip can enter takeoff or approach between input and this draw.
+      securePassenger();
       if(!body)show();
       const near=at==='up'&&this.inside&&!atDeck()?nearby():null;
       const locked=!pilot&&at==='seat'&&beltOn(st.airRide?.stage);

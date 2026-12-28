@@ -1,6 +1,5 @@
-import { districtRows, kinds } from './packs.js';
-import { nearby, nearestForRoute } from './near.js';
-import { REGIONS } from '../relay/directory.js';
+import { kinds } from './packs.js';
+import { atStop, metres, heading } from './ranking.js';
 import { direction, displayKm } from '../wayfinding.js';
 
 const dates = {
@@ -10,10 +9,8 @@ const dates = {
   info:'2021-10-26 ~ 2026-11-26'
 };
 
-export async function showAccess({ui,route,index,pass,ctx,reset,signal,leave}) {
+export function showAccess({ui,route,index,pass,ctx,reset,signal,leave,rows}) {
   const {en,t,el,body,action,note,d} = ui;
-  const region = REGIONS.find(r=>r.districts.some(area=>area.id===route.district));
-  const rows = await districtRows(region,route.district,{signal});
   if (signal.aborted || !d.open) return;
   const labels = {
     parking:t('주차장','Parking'),toilet:t('공중화장실','Public toilet'),
@@ -24,6 +21,22 @@ export async function showAccess({ui,route,index,pass,ctx,reset,signal,leave}) {
   const distance = metres=>displayKm(metres/1000).replace(' ','\u00a0');
   const selectStyle = 'display:block;width:100%;min-height:44px;border-radius:10px;'+
     'padding:8px;border:0;color:#f2fcfa;background:#21464b;font:inherit;margin:8px 0';
+  // The selector has a single route and three fixed stops. Only cache
+  // visited positions and discard them with the current facility view.
+  const lists = [];
+  function groups(i) {
+    return lists[i] ??= atStop(rows,route.stops[i]);
+  }
+  function summary() {
+    const best = [];
+    route.stops.forEach((_,i)=>groups(i).forEach(([item],k)=>{
+      if (!best[k] || item.score<best[k][0].score) best[k]=[{...item,at:i}];
+    }));
+    return best;
+  }
+  function openPoint({currentTarget:b}) {
+    if (!signal.aborted && b.parentNode===body) details(b.point,b.stop);
+  }
   let selected = index;
   function choices() {
     reset();
@@ -36,43 +49,71 @@ export async function showAccess({ui,route,index,pass,ctx,reset,signal,leave}) {
       el('option',(i+1)+'. '+name(i),'',select).value = String(i);
     });
     select.value = String(selected);
-    select.onchange = ()=>{ selected=Number(select.value); choices(); };
     note(t('정류장 반경 2km - 같은 시군 - 직선거리','Within 2 km of the stop - same district - straight line'));
-    const results = selected<0 ? kinds.map(kind=>nearestForRoute(rows,route,kind)).filter(Boolean)
-      : nearby(rows,route.district,route.stops[selected][2],route.stops[selected][3]);
-    if (!results.length) note(t('주변에 등록된 시설이 없어요','No listed facilities nearby'));
-    for (const kind of kinds) {
-      const entries = results.filter(row=>row.kind===kind);
-      if (!entries.length) continue;
-      title(labels[kind]);
-      for (const row of entries) {
-        const at = selected<0 ? row.index : selected;
-        const text = row.name+' - '+distance(row.metres);
-        const button = action(text,()=>details(row,at));
-        button.setAttribute('data-facility',kind);
-      }
-    }
+    const nodes = [];
+    select.onchange = ()=>{
+      if (!d.open || signal.aborted || select.parentNode !== body) return;
+      selected = Number(select.value);
+      // Keep focus, the options and the district notice across stop changes.
+      renderResults(nodes);
+    };
+    renderResults(nodes);
   }
 
-  function details(row,at) {
+  function renderResults(nodes) {
+    const results = selected<0 ? (lists[route.stops.length] ??= summary()) : groups(selected);
+    let pos = 0;
+    function reuse(type, text, make) {
+      let node = nodes[pos];
+      if (node && node.localName !== type) {
+        node.remove();
+        node = null;
+      }
+      if (!node) {
+        node = make(text,openPoint);
+        if (nodes[pos+1]) body.insertBefore(node,nodes[pos+1]);
+        nodes[pos] = node;
+      } else if (node.textContent !== text) node.textContent = text;
+      pos++;
+      return node;
+    }
+    if (!results.length) reuse('p',t('주변에 등록된 시설이 없어요','No listed facilities nearby'), note);
+    results.forEach((group,k)=>{
+      const kind = kinds[k];
+      reuse('strong', labels[kind], title);
+      for (const item of group) {
+        const text = item.label ??= item.row[2]+' - '+distance(metres(item.score));
+        const button = reuse('button',text,action);
+        button.point = item;
+        button.stop = item.at ?? selected;
+        button.setAttribute('data-facility',kind);
+      }
+    });
+    while (nodes.length > pos) nodes.pop().remove();
+  }
+
+  function details(item,at) {
+    const [,kind,nameKO,lat,lon] = item.row;
+    const stop = route.stops[at];
+    const degrees = item.score ? heading(stop[2],stop[3],lat,lon) : 0;
     reset();
     action(t('‹ 시설 목록','‹ Facilities'),choices);
-    title(labels[row.kind]+' - '+row.name);
+    title(labels[kind]+' - '+nameKO);
     note((at+1)+'. '+name(at));
-    const bearing = direction(Math.round(row.bearing/45)%8,en);
-    note(t('정류장에서 ','From stop ')+bearing+'  '+distance(row.metres));
-    note(t('공공데이터 기준일 ','Public data dates ')+dates[row.kind]);
+    const bearing = direction(Math.round(degrees/45)%8,en);
+    note(t('정류장에서 ','From stop ')+bearing+'  '+distance(metres(item.score)));
+    note(t('공공데이터 기준일 ','Public data dates ')+dates[kind]);
     note(t('게임 지도용 참고 위치입니다. 운영 여부나 실제 출입 경로는 확인되지 않았습니다.',
       'Game map reference only. Opening status and access paths are unverified.'));
     if (pass.active) note(t('여행 수첩에서 원래 목적지를 다시 표시할 수 있습니다.',
       'Return to your route using Show next stop in Journeys.'));
     action(t('시설 위치 표시','Mark facility'),()=>{
-      if (!pass.detour(row.lat,row.lon,row.name)) {
+      if (!pass.detour(lat,lon,nameKO)) {
         note(t('지도를 사용할 수 없어요','Map unavailable'));
         return;
       }
       d.close();
-      ctx.toast?.('→ '+row.name);
+      ctx.toast?.('→ '+nameKO);
     },true);
   }
   choices();

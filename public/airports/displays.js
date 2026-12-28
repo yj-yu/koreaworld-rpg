@@ -54,13 +54,16 @@ export function gateDisplays(T,root,stand,pt,field) {
     // Both the seating and its monitors are behind the fuselage.
     stand.cabin.material.visible=!!state.inCabin;
     g.setDrawRange(0,state.inCabin?Infinity:hallIndices);
-    stand.moveCheckpoint(checking);
+    stand.moveCheckpoint(checking,state.arrival,state.reclaim);
     stand.barrier.visible=!open;
     const {t}=stand,step=Math.min(10,Math.floor(checking/scanSeconds*10));
     const english=document.documentElement?.lang==='en';
-    if(last.english===english && last.slot===run.slot && last.left===run.left &&
+    // The arrival screens show directions. Keep the flight list current
+    // without redrawing the canvas for two invisible countdowns.
+    if(last.english===english && last.slot===run.slot &&
+       (exit || last.left===run.left && last.next===run.next) &&
        last.screened===screened && last.step===step && last.open===open &&
-       last.gate===run.gate && last.next===run.next && last.boarded===boarded &&
+       last.gate===run.gate && last.boarded===boarded &&
        last.exit===exit && last.manual===manual && last.occupied===occupied &&
        last.incoming===incoming && last.number===run.number && last.to===run.dest?.code &&
        last.time===run.time && last.passSlot===pass?.slot &&

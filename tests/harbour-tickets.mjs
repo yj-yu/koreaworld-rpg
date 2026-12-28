@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createHarbours } from '../public/harbours/runtime.js';
+import { lines, poseAt, STAY, OUT, IN } from '../public/harbours/service.js';
+
+// A paid passenger may leave a counter to visit another port before sailing.
+// Check actual purse debits, including opposite trips and neighbouring lines.
+async function roundTrip(line, end) {
+  const pos = new THREE.Vector3(), debits = [];
+  globalThis.__game = {
+    st: { pos, mode: 'walk', yaw: 0, camYaw: 0 }, hour: 12,
+    cruise: { pose() {}, hide() {} },
+    ensureQuests: async () => ({
+      stats: () => ({ won: 1000000 }),
+      addWon(n) { debits.push(n); return true; },
+    }),
+    teleport(x,z) { pos.set(x,0,z); },
+    streamer: { hasTerrainAt: () => true },
+  };
+  const boats = { find: () => 0, steer() {}, clear: () => [], free() {} };
+  const api = createHarbours({ THREE, scene: new THREE.Scene(), boats });
+  const seek = (l,u,cycle = 5) => { api.clock.now = () => (l.shift + cycle * l.P + u) * 1000; };
+  const tick = (dt = .016) => api.update(dt,pos,12);
+  const from = api.ports.find(p => p.l === line && p.e === end);
+  const to = api.ports.find(p => p.l === line && p.e !== end);
+  async function buy(p) {
+    seek(p.l,OUT + 10);
+    await api.buy(p);
+  }
+  try {
+    for (const p of api.ports) await buy(p);
+    const n = api.ports.length;
+    assert.equal(debits.length,n);
+    await buy(from);
+    await buy(to);
+    assert.equal(debits.length,n,'buying a return ticket discarded another paid fare');
+
+    seek(line,OUT + 10);
+    const p = poseAt(line,end,api.now(line));
+    pos.set(p.x,3,p.z);
+    tick();
+    assert.equal(api.ride?.P,from);
+    seek(line,STAY + line.T + 5);
+    tick();
+    assert.equal(api.jump?.to,to);
+    tick(.7);
+    await Promise.resolve();
+    await Promise.resolve();
+    tick(1.3);
+    assert.equal(api.ride?.P,to);
+
+    // Resume after the arrival gangway closes. This local landing is
+    // still part of our outbound trip, not the paid return crossing.
+    seek(line,STAY - IN + 2,6);
+    tick();
+    assert.equal(api.jump?.local,true);
+    tick(.7);
+    tick(21);
+    assert.equal(api.jump,null);
+    assert.equal(api.ride,null);
+    for (const q of api.ports) if (q !== from) await buy(q);
+    assert.equal(debits.length,n,'landing consumed an unused fare');
+    await buy(from);
+    assert.equal(debits.length,n + 1,'only a new outbound trip needs another fare');
+    assert.equal(debits[n],debits[api.ports.indexOf(from)]);
+  } finally { api.dispose(); }
+}
+
+const previous = globalThis.__game;
+try {
+  for (const line of lines) for (const end of [0,1]) await roundTrip(line,end);
+  console.log('harbour ticket continuity:',lines.length * 2,'directions');
+} finally { globalThis.__game = previous; }

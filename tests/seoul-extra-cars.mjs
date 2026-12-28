@@ -18,7 +18,7 @@ try {
   f = extraShare(); assert.equal(run(f, 1, 12, 1, false, 23), 0, 'a 23 ms frame (reference Mac, 2026-12-22) keeps the base fleet');
   f = extraShare(); run(f, 1, 12); assert.ok(run(f, 1, 2, 1, false, 20) <= .61, 'a frame over 18 ms steps down');
   assert.equal(run(extraShare(), 1, 2, .8), 0, 'a device slow-down keeps the base fleet');
-  assert.equal(run(extraShare(), 1, 2, 1, true), 0, 'low spec keeps the base fleet');
+  assert.equal(run(extraShare(), 1, 2, 1, true, 33), 0, 'a phone at 30 frames a second keeps the base fleet');
   g.__koopTrafficX = .3; assert.equal(run(extraShare(), 9, 2), .3, '__koopTrafficX sets the share'); delete g.__koopTrafficX;
 } finally { if (!had) delete g.document; }
 const tr = fs.readFileSync(new URL('../src/traffic/index.js', import.meta.url), 'utf8');

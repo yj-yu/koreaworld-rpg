@@ -997,7 +997,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const Q = quests(); if (!Q) return wait;
       const a = Q.activeMission, dn = Q.state.jobsDone || {}, back = !a && Q.returnOffer;
       return (a ? card(f('doing', { n: esc(a.title || '') }), m(`${esc(a.targetName || '')}, ${dist(dd(a))}`) + btn(T.navTo, () => setNav({ name: a.targetName, x: a.x, z: a.z }))) : '')
-        + T.jobs.map(([k, t, d, b, c]) => {
+        + T.jobs.map(j => [j, Q.jobLook?.(j[0]) || { open: true }]).sort((x, y) => !x[1].open - !y[1].open || (x[1].wait ? 1 : 0) - (y[1].wait ? 1 : 0) || (x[1].left || 0) - (y[1].left || 0)).map(([[k, t, d, b, c], s]) => {
+          if (!s.open) return card(t, m(d) + '<br>' + m(s.wait || !s.ready ? `경력 ${s.have}/${s.n}` : '자격 시험 가능') + btn(s.ready ? '자격 시험 보기' : '여는 조건 보기', shut(() => s.ready ? Q.startExam(k) : Q.startJob(k)), s.ready ? 'y' : 'k'));
           const offer = k === 'delivery' && back;
           const message = offer ? f('returnRequest', { shop: esc(offer.name) }) : d;
           const follow = offer ? btn(T.returnDelivery, shut(() => Q.startJob(k, true)), c) : '';

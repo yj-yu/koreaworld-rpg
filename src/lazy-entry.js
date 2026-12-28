@@ -1,3 +1,4 @@
+import { motionClock } from './motion-clock.js';
 import { FLEET_ORDER, setFleetSpecs, FleetSpecs } from './fleet/specs.js';
 import * as FleetModels from './fleet/models.js';
 import { fleetBrake, fleetNight } from './fleet/exterior.js';
@@ -53,8 +54,10 @@ export function createLazy(A) {
     clampW, isLow, toast, getPerson, setSkinMode, setMode, toggleCar, triggerActionG, teleport, safeTeleport,
     mergeSubwayStations, getRoofProgress, updateCamera, updateHud, fleet, traffic, avatar, weather, subway,
     quests, zones, landmarks, getOnline, ensureFleet, setStreetProps, getStreetProps,
-    assetUrl, getSubway, toXZ, WB, velVec, setPhoto, border,
+    assetUrl, getSubway, toXZ, WB, velVec, setPhoto, border, canMove, move,
   ] = A;
+  motionClock(clock, () => canMove() && !document.hidden && !window.__loopHook &&
+    (st.mode !== 'walk' || keys.size || R.mobile?.moveVector?.mag), move);
   const base = { scene, manifest, heightAt, coverAt, streamer, coll, isLowSpec: isLow, renderer };
 
   // Camera shots and GPU samples both wait for the props and chunk queues.

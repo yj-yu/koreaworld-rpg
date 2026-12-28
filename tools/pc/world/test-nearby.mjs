@@ -315,6 +315,43 @@ try {
   assert.equal(GST4.readUInt32LE(12),9);
   assert.equal(GST4.length,1320+56);
   save('Flyer.kxl',paper);save('Wait.kxl',rest);
+  // The paper follows the hand, even if the passer comes first in
+  // the frame or only one of the two outfits is ready.
+  for (const side of [-1,1]) {
+    const people=pair.map((a,i)=>({...a,x:1+i*.81,z:i*.62*side,yaw:i?-Math.PI/2:Math.PI/2-side*.25,
+      gaitMode:i,fadeWeight:0}));
+    for (const seller of [0,1]) {
+      const active=seller?[...people].reverse():people;
+      const f=worldFrame({...game,npc:{active}});
+      const sell=[seller,cues.flyer[0],1,1,1,0,0],take=[1-seller,cues.take[0],side,.53,.8,0,0,seller];
+      f.gestures=seller?[take,sell]:[sell,take];
+      assert.equal(gestureBlock(f),undefined,'skip both arms without the flyer mesh');
+      assert.throws(()=>gestureBlock({...f,gestures:[take]}),/Unpaired handoff/);
+      if (!seller && side===1) {
+        const extra=structuredClone(f);
+        extra.actors.push([extra.actors[1][0]+1,...extra.actors[1].slice(1)]);
+        extra.faces.push([2,...extra.faces[1].slice(1)]);
+        extra.gait.push([2,...extra.gait[1].slice(1)]);
+        extra.gestures.push([2,...take.slice(1)]);
+        assert.deepEqual(link.write(extra,5),link.write({...extra,gestures:undefined},5),
+          'two answers to the same sheet keep the original poses');
+      }
+      const base=link.write({...f,gestures:undefined},5),crowd=link.write(f,5);
+      assert.equal(crowd.length,base.length+8+2*216+28,'both actors, one sheet');
+      assert.ok(crowd.includes('GST4') && !crowd.includes('GST2'));
+      if (!seller) save(side<0?'TakeLeft.kxl':'TakeRight.kxl',crowd);
+      const near=both.near.map(([i,slot,rev])=>[i,seller?1-slot:slot,rev,f.actors[i][0]]);
+      for (const ready of [near.slice(0,1),near.slice(1),near]) {
+        const dress={...f,near:ready};
+        const packet=link.write(dress,5,channel.motion);
+        const posed=ready.some(([i])=>i===seller);
+        assert.equal(packet.length,link.write({...dress,gestures:undefined},5).length+8+2*216+
+          46*24*ready.length+(posed?56:28));
+        assert.ok(packet.includes('GST4'));
+      }
+      assert.deepEqual(link.write(f,5),crowd,'no pose leak between outfits or replies');
+    }
+  }
   // One offer takes .48 seconds. Sample the sheet at about 30 Hz.
   // The fingertip anchor must follow both arms without a spin or a jump.
   for (const side of [-1,1]) {

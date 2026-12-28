@@ -97,6 +97,34 @@ try {
     assert.deepEqual(advances, [line.min]);
     api.dispose();
   }
+  // Leaving the ship after the last rendered frame invalidates its prompt
+  // and the same passenger must not be recovered on the next clock tick.
+  for (const line of lines) for (const end of [0, 1]) for (const stage of ['out', 'in']) {
+    for (const action of ['overboard', 'offside', 'teleport', 'switch']) {
+      const { api, pos, calls, advances, tick, run, seek } = fixture(line, end, stage);
+      const { K } = api.ride.P, { yaw } = api.ride.pose;
+      if (action === 'overboard') pos.y = 0;
+      if (action === 'offside') {
+        pos.x += Math.cos(yaw) * (K.hw + 6);
+        pos.z -= Math.sin(yaw) * (K.hw + 6);
+      }
+      if (action === 'teleport') pos.set(1000, 4, 1000);
+      if (action === 'switch') globalThis.__game.st = { ...globalThis.__game.st };
+      const before = pos.clone();
+      assert.equal(await run(), false, [line.id, end, stage, action, 'stale prompt']);
+      if (action !== 'switch') {
+        if (stage === 'out') seek(STAY + line.T + 4, 5);
+        else seek(STAY - IN + 2);
+        tick(.05);
+        assert.equal(api.jump, null, [line.id, end, stage, action, 'unexpected transfer']);
+        tick(.8);
+        assert.deepEqual(pos, before);
+        assert.deepEqual(calls, []);
+        assert.deepEqual(advances, []);
+      }
+      api.dispose();
+    }
+  }
   const stale = fixture(lines[0], 0, 'out');
   stale.seek(STAY + 3);
   assert.equal(await stale.run(), false);

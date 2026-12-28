@@ -63,7 +63,7 @@ function ht(x, z, cov) {
 
 function geo(d) {
   // Only p is read outside. The rest grow as typed arrays: as lists of numbers one dense tile left up to 60 MB behind.
-  const p = [], dt = d != null;
+  const p = [];
   let n = new Float32Array(3072), c = new Float32Array(3072), u = new Float32Array(2048), e = new Float32Array(1024), i = new Uint32Array(6144), N = 0, m = 0;
   const wide = a => { const b = new a.constructor(a.length * 2); b.set(a); return b; };
   const t = (a, b, q) => {
@@ -71,7 +71,7 @@ function geo(d) {
       ax = p[B] - p[A], ay = p[B + 1] - p[A + 1], az = p[B + 2] - p[A + 2],
       bx = p[C] - p[A], by = p[C + 1] - p[A + 1], bz = p[C + 2] - p[A + 2],
       f = (ay * bz - az * by) * n[C] + (az * bx - ax * bz) * n[C + 1] + (ax * by - ay * bx) * n[C + 2];
-    if (f) { if (m == i.length) i = wide(i); i[m] = a; i[m + 1] = f < 0 ? q : b; i[m + 2] = f < 0 ? b : q; m += 3; } // f == 0: zero area (or normal in its plane) → nothing to draw
+    if (f) { if (m == i.length) i = wide(i); i[m++] = a; i[m++] = f < 0 ? q : b; i[m++] = f < 0 ? b : q; } // f == 0: zero area (or normal in its plane) → nothing to draw
   };
   return {
     p, t,
@@ -90,8 +90,8 @@ function geo(d) {
       const [cx, cy, cz] = bMid(b);
       // Compare squared distances first. One square root per mesh, including
       // dense junctions with many short paint and curb triangles.
-      for (k = 0; k < pos.length; k += 3) r = max(r, (pos[k]-cx)**2+(pos[k+1]-cy)**2+(pos[k+2]-cz)**2);
-      return { pos, norm: mk(n.subarray(0, N * 3)), col: mk(c.subarray(0, N * 3)), uv: mk(u.subarray(0, N * 2)), idx: mk(i.subarray(0, m), Uint32Array), bs: [cx, cy, cz, sqrt(r)], box: b, detail: dt ? mk(e.subarray(0, N)) : null };
+      for (let k = 0; k < pos.length; k += 3) r = max(r, (pos[k]-cx)**2+(pos[k+1]-cy)**2+(pos[k+2]-cz)**2);
+      return { pos, norm: mk(n, N * 3), col: mk(c, N * 3), uv: mk(u, N * 2), idx: mk(i, m), bs: [cx, cy, cz, sqrt(r)], box: b, detail: d != null ? mk(e, N) : null };
     },
   };
 }
@@ -100,8 +100,10 @@ function quad(B, V, nx, ny, nz, c, d) {
   const I = V.map(([x, y, z, u, w]) => B.v(x, y, z, nx, ny, nz, c, d, u, w));
   (V[3] ? B.q : B.t)(...I);
 }
+// Emit the four vertices directly. A dense block can have over 20,000 such faces.
 const wq = (B, xa, za, xb, zb, y0, y1, nx, nz, c, d, u1, u0, v0, v1 = v0, ny = 0) =>
-  quad(B, [[xa, y0, za, u0, v0], [xb, y0, zb, u1, v0], [xb, y1, zb, u1, v1], [xa, y1, za, u0, v1]], nx, ny, nz, c, d);
+  B.q(B.v(xa, y0, za, nx, ny, nz, c, d, u0, v0), B.v(xb, y0, zb, nx, ny, nz, c, d, u1, v0),
+      B.v(xb, y1, zb, nx, ny, nz, c, d, u1, v1), B.v(xa, y1, za, nx, ny, nz, c, d, u0, v1));
 
 function box(B, cx, y, cz, w, h, d, c, ux = 1, uz = 0, det, closed = det < 0) {
   const C = rect4(cx, cz, w / 2, d / 2, ux, uz), N = [-uz, ux, ux, uz, uz, -ux, -ux, -uz], y1 = y + h;
@@ -254,7 +256,9 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
   const onRoad = (x, z, pad = 0, mc = 7, skp = -2) =>
     gAt(x, z).some(s => (s[8] <= mc || mc===4 && ways[s[7]].entrance) &&
        (skp < -1 || !s[9] && s[7] !== skp) && edgeDist(x,z,s) < s[4] + pad);
-  const {buildings} = ch, coll = [], veto = [], aroof = [], DQ = [], atCh = a => ch.tx == a[0] && ch.tz == a[1];
+  // The footprint pass fills all n entries before the wall pass reads them.
+  // Reuse the scratch array across buildings, including lots with different sizes.
+  const {buildings} = ch, cornerY = [], coll = [], veto = [], aroof = [], DQ = [], atCh = a => ch.tx == a[0] && ch.tz == a[1];
   const key=ch.tx + ',' + ch.tz, aligned = rows => rows?.length == buildings.length ? rows : [];
   let bIdx = -1, rs = -1;
   // 준공연도 연대,구조(public/data/bldg-era.bin을 메인이 푼 Map, 건물 순서대로 1바이트). 청크 건물 수가 다르면 쓰지 않음(src/building-era.js eraRows와 같은 규칙)
@@ -278,7 +282,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
     if(survey?.replacesBuilding(ch,P,n,h)){veto.push(bIdx);continue;}
     if (x0 === x1 && z0 === z1) continue;
     for (let i = 0; i < n; i++) {
-      const x = P[i * 2], z = P[i * 2 + 1], g = ht(x, z);
+      const x = P[i * 2], z = P[i * 2 + 1], g = cornerY[i] = ht(x, z);
       gmin = min(gmin, g); gmax = max(gmax, g); gsum += g; cx += x; cz += z;
       const j = (i + 1) % n * 2, xj = P[j], zj = P[j + 1];
       const [ex, ez, L] = EL[i] = sdir(x, z, xj, zj);
@@ -363,7 +367,8 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
       if (L < .05) continue;
       const ux = dx / L, uz = dz / L, ep = (t, o) => [xi + dx * t + nx * o, zi + dz * t + nz * o];
       const nx = s < 0 ? -uz : uz, nz = s < 0 ? ux : -ux;
-      if (isNear && PROFILE[13].every(t => inB(...ep(t, -.2), P, h))) xi -= nx * .05, zi -= nz * .05, xj -= nx * .05, zj -= nz * .05;
+      const moved = isNear && PROFILE[13].every(t => inB(...ep(t, -.2), P, h));
+      if (moved) xi -= nx * .05, zi -= nz * .05, xj -= nx * .05, zj -= nz * .05;
       const shade = .9 + .1 * abs(nx);
       // 절차적 추정: 다세대/단독(k 2)의 창 한 칸도 안 되는 짧은 변(곡선,모따기 모서리를 쪼갠 1~1.5m 변, 1/4 표본 k 2 변 81만 중 약 12만)은 창 1칸이 변 폭에 눌려 실 같은 틈 창이 됨(survey 이화동 컷, A5az nit 1).
       //   그런 변은 창 칸 u를 정수로 끊지 않고 둘레 따라 이어서(per ~ per + L/bay), 이어진 짧은 변들(곡면 입면)에 창,벽돌이 끊김 없이 흐름
@@ -436,7 +441,10 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
       const wf = skin ? skin[[3, 7, 12].some(d => onRoad(...ep(.5, d), 1)) ? 0 : 1] : wc;
       const c0 = mul(wf, shade * (sideWall ? .94 : 1));
       const uLo = nw ? sideWall && tower ? .08 + rows / 1e3 : sideWall && c0[0] - c0[2] > (c0[0] + c0[1] + c0[2]) / 8 ? -.06 : .06 : u0, uHi = nw ? sideWall && tower ? uLo + 4e-5 : .06 : u1;
-      const gi = W == wallB ? ht(xi, zi) : 0, gj = W == wallB ? ht(xj, zj) : 0, gL = min(gi, gj) || gc;
+      // Recessed walls need new heights at their shifted ends, especially on slopes.
+      const gi = glass ? 0 : moved ? ht(xi, zi) : cornerY[i];
+      const gj = glass ? 0 : moved ? ht(xj, zj) : cornerY[j];
+      const gL = min(gi, gj) || gc;
       // A tall storefront can swallow an entire registered upper row.
       // Keep the recorded count when every remaining floor has room for
       // a window, including the short strip below a low parapet.
@@ -967,7 +975,13 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
   }
 
   const transfers = [], nz = a => a.length ? a : null;
-  const mk = (v, T = Float32Array) => { const a = new T(v); transfers.push(a.buffer); return a; };
+  // Positions and trees are lists. Typed attributes need only their used prefix,
+  // preserving Uint32 for indices and a separate transferable buffer for each.
+  const mk = (v, n) => {
+    const a = n ? v.slice(0, n) : new Float32Array(v);
+    transfers.push(a.buffer);
+    return a;
+  };
   const pk = b => b.k(mk), [trees0Mats, trees1Mats] = trees.map(a => nz(a) && mk(a));
   const treeBs = trees0Mats || trees1Mats ? bMid(tb) : null;
   treeBs?.push(hypot(...treeBs.map((c,i) => tb[i+3] - c)));

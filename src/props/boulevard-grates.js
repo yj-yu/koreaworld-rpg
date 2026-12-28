@@ -34,7 +34,7 @@ export function boulevardGrates(root, coll, heightAt, night) {
     let n = 0;
     for (const t of trees) {
       if (n === mesh.instanceMatrix.count) break;
-      if ((t.x-px)**2 + (t.z-pz)**2 > 150**2 || coll.kindAt(t.x,t.z) === 1) continue;
+      if (t.soil || (t.x-px)**2 + (t.z-pz)**2 > 150**2 || coll.kindAt(t.x,t.z) === 1) continue;
       const pavement = coll.sidewalkAt(t.x,t.z);
       const y = pavement > -1e8 ? pavement : heightAt(t.x,t.z);
       if (!Number.isFinite(y) || Math.abs(y - t.y) > .4) continue;

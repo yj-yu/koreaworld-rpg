@@ -1,7 +1,8 @@
 import { REGIONS } from './directory.js';
 import { districtMatches, nearby, originFor, koreaDay } from './areas.js';
 import { loadRegion } from './packs.js';
-import { orderPack, serviceRecord, tripStats } from './dispatch.js';
+import { orderPack, packProgress, tripStats } from './dispatch.js';
+import { routeKm } from './dispatch/distance.js';
 
 const heading = 'display:block;font-size:18px;line-height:1.4;overflow-wrap:anywhere';
 const subtitle = 'font-size:13px;line-height:1.55;color:#b8d8d5;overflow-wrap:anywhere';
@@ -76,7 +77,7 @@ export function openDesk({facilities,ui,ctx,pass,reset,home,loads}) {
   }
 
   function directory(region,district,routes) {
-    const record = serviceRecord(routes,done);
+    const record = packProgress(routes,done);
     const origin = originFor(ctx);
     const day = koreaDay();
     const modes = [
@@ -90,8 +91,7 @@ export function openDesk({facilities,ui,ctx,pass,reset,home,loads}) {
     let remainingOnly = false;
     function order() {
       page = 0;
-      const list = remainingOnly ? routes.filter(r=>!done.has(r.id)) : routes;
-      ranked = orderPack(list,{origin,day,mode,done});
+      ranked = orderPack(routes,{origin,day,mode,done});
     }
     function show() {
       reset();
@@ -113,18 +113,23 @@ export function openDesk({facilities,ui,ctx,pass,reset,home,loads}) {
       if (mode==='daily') label(day+t(' - 한국 시간 기준 추천 순서',' - daily order in Korea'));
       const toggle = action(t('미완주만 보기','Unfinished only')+(remainingOnly?' ✓':''),()=>{
         remainingOnly = !remainingOnly;
-        order();
+        page = 0;
         show();
       });
       toggle.setAttribute('aria-pressed',String(remainingOnly));
-      if (!ranked.length) note(t('이 지역의 배달을 모두 마쳤어요','All deliveries here are complete'));
-      for (const row of ranked.slice(page*PAGE,(page+1)*PAGE)) {
-        const b = action((done.has(row.id)?'✓  ':'')+name(row)+'  -  '+km(tripStats(row).km),
+      // Every sort puts replays last. A filter change only moves the end
+      // of the visible range, including on a partially filled final page.
+      const count = remainingOnly ? record.total-record.completed : record.total;
+      if (!count) note(t('이 지역의 배달을 모두 마쳤어요','All deliveries here are complete'));
+      const end = Math.min(count,(page+1)*PAGE);
+      for (let i=page*PAGE; i<end; i++) {
+        const row = ranked[i];
+        const b = action((done.has(row.id)?'✓  ':'')+name(row)+'  -  '+km(routeKm(row)),
           ()=>preview(row,show));
         b.setAttribute('data-mail',row.id);
       }
-      if (ranked.length>PAGE) {
-        const pages = Math.ceil(ranked.length/PAGE);
+      if (count>PAGE) {
+        const pages = Math.ceil(count/PAGE);
         label((page+1)+' / '+pages);
         if (page>0) action(t('‹ 이전','‹ Previous'),()=>{page--;show();});
         if (page+1<pages) action(t('다음 ›','Next ›'),()=>{page++;show();});

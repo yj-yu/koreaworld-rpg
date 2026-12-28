@@ -97,6 +97,15 @@ try {
     assert.ok(!read(0).includes(pass.label) && !read(1).includes(pass.label));
     assert.ok(!read(0).includes('수하물 접수'));
   }
+  const exitState={open:true,checking:0,exit:true,inCabin:true};
+  paint(run,exitState);
+  const arriving=texture.version;
+  for(let i=31;i<75;i++)stand.status(flight(i),exitState);
+  assert.equal(texture.version,arriving,'no countdown uploads while walking off the aircraft');
+  read=paint(flight(period),exitState);
+  assert.ok(read(3).includes(next.number),'arrival mode still refreshes the timetable');
+  read=paint(flight(period),{...exitState,exit:false,open:false});
+  assert.ok(read(1).includes('다음 탑승'),'return to normal gate countdown');
   globalThis.document.documentElement.lang='en';
   const dictionary=JSON.parse(readFileSync(new URL('../public/i18n/en.json',import.meta.url),'utf8'));
   globalThis.__i18n={tr:s=>dictionary[s]??s};

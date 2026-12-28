@@ -1,6 +1,6 @@
 // Offline amenity queries. No browser, fetch, model data or local clock needed.
 import assert from 'node:assert/strict';
-import { nearby, nearestForRoute } from '../public/journey/regional-pass/access/near.js';
+import { nearby, nearestForRoute, routeFacilities } from '../public/journey/regional-pass/access/near.js';
 
 const district = 'q42109';
 const centre = [38.2083, 128.5911];
@@ -123,5 +123,35 @@ assert.equal(same.index, 0);
 assert.equal(same.name, 'first');
 assert.equal(same.metres, 0);
 assert.equal(nearestForRoute(tied, journey(stop(0), stop(0)), 'info').name, '0');
+
+// When two different rows hit two stops exactly, the earlier stop wins
+// even if its row was stored later. Malformed stops retain their indices.
+{
+  const stops = journey(null, stop(0), stop(600));
+  const input = Object.freeze([
+    at('library', 'later stop', 600),
+    at('library', 'first stop', 0),
+    at('library', 'same location', 0),
+    at('info', 'outside', 2700),
+    at('toilet', 'other district', 0, 'q00000'),
+    at('parking', 'car park', 140),
+    at('toilet', 'toilet', 610),
+    [district, 'info', 'bad coordinate', null, 128],
+  ]);
+  let reads = 0;
+  const counted = new Proxy(input, {get(target, key) {
+    if (/^\d+$/.test(String(key))) reads++;
+    return target[key];
+  }});
+  const all = routeFacilities(counted, stops);
+  assert.equal(reads, input.length, 'one pass across all kinds');
+  assert.deepEqual(all.map(r => [r.kind, r.name, r.index]), [
+    ['parking', 'car park', 1], ['toilet', 'toilet', 2], ['library', 'first stop', 1]
+  ]);
+  assert.deepEqual(routeFacilities(input, journey()), []);
+  assert.deepEqual(routeFacilities(input, null), []);
+  assert.deepEqual(routeFacilities(input, stops, 'unknown'), []);
+  assert.deepEqual(routeFacilities(input, journey(null, undefined)), []);
+}
 
 console.log('[PASS] amenity lookup: four kinds, radius, direction, ties, bad records and route selection');

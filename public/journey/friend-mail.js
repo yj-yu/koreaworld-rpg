@@ -1,7 +1,7 @@
-// 친구 엽서 (DOM 없음, node 테스트 가능): 게임 주(KST ISO 주, 주간 도전과 같은 주)마다 한 번, 다른 광역시에 사는 지어낸 친구(이름 없음, 실제 인물 아님)가
-// 짧은 엽서로 그 도시 명소 하나를 권함. 엽서는 게임을 MAIL_DELAY_S 초 한 뒤(불러오자마자가 아니라 깜짝), 지금 있는 도시가 아닌 광역시에서 옴.
-// 명소: 그 도시 숨은 명소(city-data spots) 가운데 아직 도장 안 찍은 것 먼저, 주 번호로 고름(무작위 없음, 같은 주엔 같은 엽서)
-// saved.mail = { week, city, spot(명소 id), name, msg, at }
+// 친구 엽서 (DOM 없음, node 테스트 가능): 게임 주(KST ISO 주, 주간 도전과 같은 주)마다 한 번, 다른 지역에 사는 지어낸 친구(이름 없음, 실제 인물 아님)가
+// 짧은 엽서로 그 도시 명소 하나를 권함. 엽서는 게임을 MAIL_DELAY_S 초 한 뒤(불러오자마자가 아니라 깜짝), 다른 지역에서 옴.
+// 명소: 사진 명소 또는 도시 명소 가운데 아직 도장 안 찍은 것 먼저, 주 번호로 고름(무작위 없음, 같은 주엔 같은 엽서)
+// saved.mail = { week, city, spot(명소 id), name, msg, at, scene? }
 export const MAIL_CITIES = ['부산', '대구', '인천', '광주', '대전', '울산'];
 export const MAIL_DELAY_S = 90;
 // 도시마다 [서명 아이콘, 엽서 문장 둘(쉼표 없음, 반말 아닌 친근한 말)]
@@ -24,14 +24,46 @@ export function pickMail(week, here, cities, stamped = () => false) {
   return { city, icon, msg: msgs[n % msgs.length], spot: s.id, name: s.name, x: s.x, z: s.z };
 }
 
+// Three regional photo invitations followed by a classic metro week.
+// ISO week numbers reset each year. Use elapsed weeks to reach every district,
+// advancing the rotation only on photo weeks. All candidates are existing
+// album targets. A supplemental heritage ID may have no city stamp.
+const invitations = [
+  '여기서 찍은 사진을 엽서 앨범에 담아 보세요!',
+  '이번 주엔 이곳에서 나만의 구도를 찾아보세요!',
+  '사진 모드를 켜서 이 풍경을 앨범에 남겨 보세요!',
+];
+export function pickPhotoMail(start, here, scenic, collected) {
+  if (!Number.isFinite(start) || !scenic?.length) return null;
+  const week = Math.floor(start / 604800000);
+  if (week % 4 === 3) return null;
+  const turn = week - Math.floor(week / 4);
+  const districts = new Set();
+  for (const s of scenic) if (s.city !== here) districts.add(s.city);
+  if (!districts.size) return null;
+  // Step across provinces rather than spending consecutive weeks in one area.
+  const order = [...districts];
+  const stride = order.length > 53 && order.length % 53 ? 53 : 1;
+  const city = order[(turn * stride % order.length + order.length) % order.length];
+  const spots = scenic.filter(s => s.city === city);
+  const fresh = spots.filter(s => !collected(s));
+  const pool = fresh.length ? fresh : spots;
+  const cycle = Math.abs(Math.floor(turn / order.length));
+  const s = pool[cycle % pool.length];
+  return { city, icon: '📷', msg: invitations[Math.abs(turn) % invitations.length],
+    spot: s.id, name: s.name, x: s.x, z: s.z, scene: true };
+}
+
 export function createFriendMail(saved) {
   const ok = v => v && typeof v === 'object' && !Array.isArray(v) && typeof v.week === 'string';
   if (saved.mail != null && !ok(saved.mail)) saved.mail = null;
   // 이번 주 엽서가 아직이고 세션 시간이 됐으면 새 엽서(저장), 아니면 null
-  function due(wk, playedS, here, cities, stamped, now = Date.now()) {
+  function due(wk, playedS, here, cities, stamped, now = Date.now(), scenic, collected = () => false) {
     if (playedS < MAIL_DELAY_S || saved.mail?.week === wk.key) return null;
-    const p = pickMail(wk.week, here, cities, stamped); if (!p) return null;
+    const p = pickPhotoMail(wk.start, here, scenic, collected) || pickMail(wk.week, here, cities, stamped);
+    if (!p) return null;
     saved.mail = { week: wk.key, city: p.city, spot: p.spot, name: p.name, msg: p.msg, at: now };
+    if (p.scene) saved.mail.scene = true;
     return { ...p };
   }
   return { due, get last() { return saved.mail || null; } };

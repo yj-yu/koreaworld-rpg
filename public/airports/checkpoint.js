@@ -1,15 +1,17 @@
 // All moving parts share one small dynamic mesh. Each range moves rigidly
 // in the terminal's local axes and uses the original coordinates at rest.
 export const scanSeconds=1.3, beltSeconds=2.65;
+export const claimLine=12.37;
 const unit=x=>Math.max(0,Math.min(1,x));
 const smooth=x=>x*x*(3-2*x);
 export function checkpoint(stand,{b,trim,panes,light,security}) {
   const navy=0x203348,aluminium=0x9aaeb9,white=0xe6edf1,dark=0x17212c;
   const parts=[];
+  let claimTray,bagStart;
   function moving(dx,dz,draw) {
     const first=security.count;
     draw();
-    parts.push({first,end:security.count,dx,dz});
+    parts.push({first,end:security.count,dx,dz,offset:0});
   }
   // Two nested detector frames, an illuminated stop line and a clear lane.
   b(0,10.55,4.52,.21,2.49,1.21,navy);
@@ -61,19 +63,23 @@ export function checkpoint(stand,{b,trim,panes,light,security}) {
     }
     // Raised tray rims, ribbed carry-on, tag, handle and wheels.
     moving(0,-4.84,()=>{
-      a(2.84,12.37,1.08,.87,.9,.052,0x6493a8,security);
+      a(2.84,claimLine,1.08,.87,.9,.052,0x6493a8,security);
       for(const i of [-1,1]){
-        a(2.84+i*.52,12.37,.046,.88,.93,.1,0x9ac7d6,security);
-        a(2.84,12.37+i*.417,1.08,.04,.93,.1,0x9ac7d6,security);
-        a(2.84+i*.31,12.67,.07,.1,.96,.08,dark,security);
+        a(2.84+i*.52,claimLine,.046,.88,.93,.1,0x9ac7d6,security);
+        a(2.84,claimLine+i*.417,1.08,.04,.93,.1,0x9ac7d6,security);
       }
+      // The orange bag is the last object in this batch. Keep the tray
+      // visible when the passenger collects the bag on the way outside.
+      if(side>0)bagStart=security.count/4*6;
+      for(const i of [-1,1])a(2.84+i*.31,12.67,.07,.1,.96,.08,dark,security);
       const shell=side>0?0xb95c34:0x24638f;
-      a(2.84,12.37,.81,.57,.96,.275,shell,security);
-      a(2.84,12.37,.82,.58,1.055,.028,dark,security);
-      for(let i=-3;i<=3;i++)a(2.84+i*.091,12.37,.045,.47,1.23,.024,shell,security);
+      a(2.84,claimLine,.81,.57,.96,.275,shell,security);
+      a(2.84,claimLine,.82,.58,1.055,.028,dark,security);
+      for(let i=-3;i<=3;i++)a(2.84+i*.091,claimLine,.045,.47,1.23,.024,shell,security);
       a(2.84,12.69,.23,.068,1.115,.046,dark,security);
       a(2.66,12.57,.13,.22,1.258,.012,white,security);
     });
+    if(side>0)claimTray=parts[parts.length-1];
     // Inspection station with a small monitor and a stack of spare trays.
     a(4.57,9.88,1.25,1.86,.13,.85,navy);
     a(4.57,9.88,1.31,1.92,.98,.085,white);
@@ -87,23 +93,41 @@ export function checkpoint(stand,{b,trim,panes,light,security}) {
   }
 
   const mesh=security.finish(),g=mesh.geometry,attr=g.attributes.position;
-  const rest=attr.array.slice(),{u,v}=stand.t;
+  // The belt and scanner doors translate horizontally. Keep just X/Z
+  // at rest so reversing a crossing does not accumulate rounding errors.
+  const rest=new Float32Array(attr.count*2),{u,v}=stand.t;
+  for(let i=0,j=0;i<attr.array.length;i+=3){
+    rest[j++]=attr.array[i];
+    rest[j++]=attr.array[i+2];
+  }
   stand.security=mesh;
   g.computeBoundingSphere();
   g.boundingSphere.radius+=5;
-  let last=-1;
-  stand.moveCheckpoint=seconds=>{
+  let last=-1, previousReturn=false, hidden=false;
+  stand.moveCheckpoint=(seconds,arrival=false,reclaim=false)=>{
     const progress=unit(seconds/beltSeconds);
-    if(last===progress)return;
+    // Pickup changes only the visible index range, never the vertex data.
+    if(hidden!==(arrival&&!reclaim)) {
+      hidden=arrival&&!reclaim;
+      g.setDrawRange(0,hidden?bagStart:Infinity);
+    }
+    if(last===progress && previousReturn===arrival)return;
+    previousReturn=arrival;
     last=progress;
-    for(const {first,end,dx,dz} of parts) {
-      const along=dx*smooth(unit((seconds-.86)/(scanSeconds-.86)));
-      const across=dz*smooth(progress);
-      for(let i=first*3;i<end*3;i+=3){
-        attr.array[i]=rest[i]+along*u-across*v;
-        attr.array[i+2]=rest[i+2]+along*v+across*u;
+    const door=smooth(unit((seconds-.86)/(scanSeconds-.86))),belt=smooth(progress);
+    let changed=false;
+    for(const part of parts) {
+      const {first,end,dx,dz}=part;
+      const offset=dx?door:arrival&&part===claimTray?0:belt;
+      if(offset===part.offset)continue;
+      part.offset=offset;
+      changed=true;
+      const along=dx*offset,across=dz*offset;
+      for(let i=first*3,j=first*2;i<end*3;i+=3,j+=2){
+        attr.array[i]=rest[j]+along*u-across*v;
+        attr.array[i+2]=rest[j+1]+along*v+across*u;
       }
     }
-    attr.needsUpdate=true;
+    if(changed)attr.needsUpdate=true;
   };
 }

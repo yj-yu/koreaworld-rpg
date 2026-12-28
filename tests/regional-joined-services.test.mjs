@@ -25,6 +25,9 @@ test('all populated district categories are reachable by joined Korean names', (
         const query = area + labels[kind].split(' (')[0].replaceAll(' ', '');
         const choices = joinedServices(index, query);
         assert.ok(choices?.some(c => c.ids.has(id) && c.kind === kind), query);
+        const mixed = index.areas[id] + labels[kind].split(' (')[0];
+        const spaced = joinedServices(index, mixed);
+        assert.ok(spaced?.some(c => c.ids.has(id) && c.kind === kind), mixed);
       }
     }
   }
@@ -39,6 +42,12 @@ test('district suffixes disambiguate homonyms without capturing ordinary names',
   assert.deepEqual(names('강원도고성군약국'.normalize('NFD')), ['강원 고성군']);
   assert.deepEqual(names('전라남도해남군정류장'), ['전남광주 해남군']);
   assert.deepEqual(names('울릉군섬'), ['경북 울릉군']);
+  assert.deepEqual(names('강원 고성군약국'), ['강원 고성군']);
+  assert.deepEqual(names('경남 고성군버스 정류장'.normalize('NFD')), ['경남 고성군']);
+  assert.deepEqual(names('고성군버스 정류장'), ['강원 고성군', '경남 고성군']);
+  for (const ordinary of ['강진군 도서관', '강원 고성군 약국', '강원 고성군/약국', '고성 약국']) {
+    assert.equal(joinedServices(index, ordinary), undefined, ordinary);
+  }
 });
 
 test('lodging and vehicle repair aliases require a published category', () => {
@@ -75,6 +84,12 @@ test('literal names stay visible and unambiguous services skip the nationwide lo
   const exact = await search('names');
   assert.equal(exact.rows[0][0], options.query);
   assert.match(exact.head, /data-region="scope:0"/);
+  for (const query of ['전남 강진군도서관', '강진군도서 관']) {
+    options.query = query;
+    const mixed = await search('names');
+    assert.equal(mixed.rows[0][0], '강진군도서관', query);
+    assert.match(mixed.head, /data-region="scope:0"/);
+  }
   options.query = '영양군산'.normalize('NFD');
   const prefix = await search('names');
   assert.ok(prefix.rows.some(row => row[0].startsWith('영양군산촌')));
@@ -98,4 +113,8 @@ test('literal names stay visible and unambiguous services skip the nationwide lo
   options.query = '완도군 버스정류장';
   assert.deepEqual((await search('names')).rows, first.rows);
   assert.equal(pages, joinedReads);
+  options.query = '전남 완도군버스 정류장';
+  assert.deepEqual((await search('names')).rows, first.rows);
+  assert.equal(pages, joinedReads);
+  assert.deepEqual((await search('scope:0:next')).rows, second.rows);
 });

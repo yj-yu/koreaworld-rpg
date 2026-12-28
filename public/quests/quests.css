@@ -204,6 +204,26 @@ body.explore.mb-touch #quest-hud .qh-top[aria-expanded=false] { flex-wrap:wrap; 
 body.explore.mb-touch #quest-hud .qh-top[aria-expanded=false] > span:first-child { flex:1 1 calc(100% - 24px); min-width:0; }
 body.explore.mb-touch #quest-hud .qh-top[aria-expanded=false] > span+span { font-size:11px; margin-left:0; }
 #quest-hud .qh-vb { color:var(--task-accent); font-weight:760; }
+/* 아직 닫힌 직업의 조건과 자격 시험 (jobs/career.js, jobs/exam.js) */
+#quest-modal .q-need { display:grid; gap:6px; margin-top:12px; color:var(--ink,#f6f9fd); font-size:15px; }
+#quest-modal .q-need i { height:6px; max-width:320px; border-radius:3px; background:#ffffff1f; overflow:hidden; }
+#quest-modal .q-need u { display:block; height:100%; background:#ffdc8e; }
+#quest-modal .q-need .q-real { color:var(--soft,#bfcee1); font-size:13px; }
+#quest-modal #q-body[data-section=exam] { display:block; padding-top:4vh; }
+.q-exam { display:flex; flex-direction:column; gap:12px; width:min(640px,100%); margin:0 auto; color:#f6f9fd; }
+.q-exam > b { color:#ffdc8e; font-size:15px; }
+.q-exam h3 { margin:0; font-size:clamp(20px,2.4vw,30px); line-height:1.35; word-break:keep-all; }
+.q-exam p { margin:0; min-height:1.5em; font-size:15px; line-height:1.5; }
+.q-exam small { color:var(--soft,#bfcee1); font-size:13px; }
+.q-picks { display:grid; gap:8px; }
+#quest-modal .q-exam button { min-height:48px; padding:10px 16px; border:1px solid #ffffff2e; border-radius:10px; background:#ffffff14; color:#f6f9fd; font:inherit; font-size:15px; text-align:left; cursor:pointer; }
+#quest-modal .q-exam button:hover:not(:disabled) { background:#ffffff2b; }
+#quest-modal .q-exam button:disabled { cursor:default; opacity:.6; }
+#quest-modal .q-exam button.right { opacity:1; border-color:#8fe3b0; background:#2f8f5a55; }
+#quest-modal .q-exam button.wrong { opacity:1; border-color:#ff9d8a; background:#a63a2a55; }
+.q-exam .qbtn-row { display:flex; gap:8px; flex-wrap:wrap; }
+#quest-modal .q-exam .qbtn-row button { text-align:center; }
+#quest-modal .q-exam .qbtn-row button:first-child:not(:only-child), #quest-modal .q-picks:has(:disabled) ~ .qbtn-row button { background:#fff; color:#09121d; }
 
 #quest-modal #q-city-section {
   grid-column: 1 / -1;

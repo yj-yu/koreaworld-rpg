@@ -129,8 +129,23 @@ function journey(f, t) {
   gate.clear();
   // Too late: sent back to the hall, then out for another flight.
   p.set(x0, f.y, z0); for (let i = 0; i < 120 && !w.on; i++) toward(...P.door.to(0, 1), 2); assert.ok(w.on);
-  const next = upcoming(h, clock.now() / 1000, realFlight, 1, 60)[0]; Object.assign(J(), { flight: { ...next, name: '', en: '' }, bag: 'hand', stage: 3 }); const N = P.gates.find(q => q.no === next.gate);
+  const next = upcoming(h, clock.now() / 1000, realFlight, 1, 60)[0]; Object.assign(J(), { flight: { ...next, name: '', en: '' }, bag: P.passports ? 'hand' : 'sent', tag: P.passports ? null : 'KO123456', stage: 3 }); const N = P.gates.find(q => q.no === next.gate);
   w.place(...N.f.to(0, -6), UPPER); aim(next.at - 60); assert.ok(follow(() => gate.booking, 300)); aim(next.at + .5); tick(); tick(); assert.ok(!gate.booking && w.on && J().leaving && !J().flight, name + ' missed'); assert.ok(heard('비행기를 놓쳤습니다'));
+  if (!P.passports) {
+    assert.ok(follow(() => w.offer?.text === '내 가방 들기', 5200), name + ' missed, recover bag');
+    const claim = w.offer;
+    assert.equal(claim.line, 'KO123456');
+    const atBelt = w.at;
+    w.place(...P.door.to(0, 3), .12);
+    claim.run();
+    assert.equal(J().bag, 'sent', 'late tap away from the belt');
+    w.place(atBelt.d, atBelt.k, atBelt.y);
+    claim.run();
+    assert.equal(J().bag, '');
+    assert.equal(J().tag, null);
+    assert.equal(w.offer, null);
+    assert.ok(heard('수하물을 찾았습니다'));
+  }
   assert.equal(w.next.key, 'exit');
   assert.ok(gate.visitors.length > 3, name + ' staff and travellers about');
   model.dispose(); assert.equal(world.children.length + coll.extra.length, 0, name + ' leaves nothing behind');

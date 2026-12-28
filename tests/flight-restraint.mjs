@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import * as T from '../src/three-ns.js';
 import {flightView} from '../public/airports/flight-view.js';
 import {seats} from '../public/airports/cabin.js';
+import {seatPlan} from '../public/airports/seats.js';
 import {airports} from '../public/airports/layout.js';
 import {beltOn} from '../public/airports/cabin-screens.js';
 
@@ -29,11 +30,8 @@ try{
   const field=airports.find(a=>a.code==='RSU'),dest=airports.find(a=>a.code==='CJU');
   const model=new T.Group(),camera=new T.PerspectiveCamera(),target=new T.Vector3();
   const place=seats.find(s=>s.label==='16C');
-  const plan={
-    mine:place, busy:()=>false,
-    release(){this.mine=null;},
-    nearest(){return this.mine=place;}
-  };
+  const plan=seatPlan({},'test',{at:0},{now:()=>25000});
+  assert.ok(plan.choose(place));
   const ride={field,stage:'taxi',run:{number:'KO318',dest},route:{duration:128},elapsed:25,seats:plan};
   const st={airRide:ride,pos:{...field.terminals[0],y:870},camYaw:0,camPitch:0};
   const view=flightView(T,st,model,false,noop);
@@ -47,8 +45,13 @@ try{
   assert.ok(labels.includes('활주로로 이동'));
   assert.equal(lamp.at(-1),'#35404a');
   assert.equal(button().textContent,'일어나기');
+  // The fleet advances the trip after processing input, before drawing.
+  view.step(.016,new Set(['KeyW']));
+  assert.equal(plan.net.x,0);
   ride.stage='roll';
   draw();
+  assert.equal(view.at,'seat');
+  assert.equal(plan.net.x,seats.indexOf(place)+1);
   assert.equal(tex.version,version+1);
   assert.equal(lamp.at(-1),'#ffd267');
   const locked=button();
@@ -77,11 +80,14 @@ try{
   assert.ok(!button().disabled);
   button().onclick({stopPropagation:noop});
   assert.equal(view.at,'up');
+  view.step(.016,keys);
+  assert.equal(plan.net.x,0);
   ride.stage='approach';
   document.documentElement.lang='en';
-  view.step(.016,keys);
   draw();
   assert.equal(view.at,'seat');
+  assert.equal(plan.mine,view.seat);
+  assert.equal(plan.net.x,seats.indexOf(place)+1);
   assert.ok(button().disabled);
   assert.ok(labels.includes('Approach'));
   for(const stage of ['roll','climb','approach','land'])assert.ok(beltOn(stage));

@@ -114,6 +114,12 @@ export function grip(body,bones,scale,kind='phone') {
       // interpolation from the turning wrist can reverse mid-reach.
       q.copy(relaxed).slerp(turn.setFromRotationMatrix(basis),w);
     }
+    if (contact?.tips) {
+      // The attachment follows the person's scale. The free end of
+      // the sheet stays the same distance from the grip in both rigs.
+      target.set(0,.102,0).applyQuaternion(q);
+      contact.tips.push([p.x*contact.width+target.x,p.y*contact.height+target.y,p.z*contact.width+target.z]);
+    }
     const data=Buffer.alloc(28);
     for (const [i,x] of [-p.z*100,p.x*100,p.y*100,q.z,-q.x,-q.y,q.w].entries())
       data.writeFloatLE(x,4*i);

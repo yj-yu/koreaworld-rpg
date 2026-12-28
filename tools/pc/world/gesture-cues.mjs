@@ -6,6 +6,6 @@ export const actions=['talk_hand','talk_both','wave_small','wave','point','give'
   'thumb_up','shrug','big_heart','smile_hair','hug','tears',
   'phone','photo','selfie','text','call','touch','pick_up','bow','bow_deep','lean_knees',
   'watch','stretch','flyer'];
-// A flyer stays in the same grip between offers. Its parameter blends
-// the source cup and give gestures instead of restarting an arm clip.
+// Keep the paper in one grip. The offer parameter moves that same
+// arm out towards the passer and back between offers.
 export const cues=Object.fromEntries(actions.map((name,i)=>[name,[i+1,name==='flyer'?0:GESTURES[name].seconds]]));

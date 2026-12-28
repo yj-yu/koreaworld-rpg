@@ -170,7 +170,12 @@ export function createNear({ manifest, pos, assetUrl = p => p, fetchJson, stream
   function get(path) {
     if (files.has(path)) return files.get(path);
     const request = Promise.resolve().then(() => fetchJson(assetUrl(path))).catch(() => null).then(data => {
-      if (!data && files.get(path) === request) files.delete(path);
+      // Only the stop index is an object. An error payload must not
+      // become a successful empty result on every later visit.
+      if (!Array.isArray(path === 'data/korea-bus-stops.json' ? data?.k : data)) {
+        if (files.get(path) === request) files.delete(path);
+        return null;
+      }
       return data;
     });
     files.set(path, request);
@@ -323,6 +328,7 @@ export function createNear({ manifest, pos, assetUrl = p => p, fetchJson, stream
     const cell = neighbourhood(tx, tz);
     rows = []; stops = [];
     const read = async path => {
+      if (current !== visit) return null;
       const data = await get(path);
       if (!data) visit.retry = true;
       return data;

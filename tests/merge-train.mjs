@@ -297,6 +297,17 @@ try {
   assert.equal(git('rev-parse', t.tip + '~2'), base, 'main only moves forward');
   assert.deepEqual([within(p1.head.sha, t.tip), within(p3.head.sha, t.tip)], [true, false], 'a landed PR does not ride again');
   assert.match(git('log', '-1', '--format=%s', t.tip), /^Merge pull request #2 from o\/b2$/);
+  // A PR that git cannot join in the partial clone (two merge bases) stays behind alone. Any other failure still stops the train.
+  const path = process.env.PATH, bin = mkdtempSync(join(tmpdir(), 'koop-git-'));
+  const failing = said => writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase "$*" in *merge-tree*${p1.head.sha}) echo "${said}" >&2; exit 128;; esac\nPATH='${path}' exec git "$@"\n`, { mode: 0o755 });
+  try {
+    process.env.PATH = bin + ':' + path;
+    failing('fatal: remote error: upload-pack: not our ref 88f729cc');
+    const rest = assemble(base, [p1, p2]);
+    assert.deepEqual([rest.aboard, rest.alone].map(l => l.map(p => p.number)), [[2], [1]]);
+    failing('fatal: unable to access GitHub');
+    assert.throws(() => assemble(base, [p1, p2]), /unable to access/);
+  } finally { process.env.PATH = path; rmSync(bin, { recursive: true, force: true }); }
 
   // A younger PR waits for an older one that it would send back, but not when it is urgent, joins beside it, or the older one stands still.
   assert.deepEqual([clashes(base, p1, p3), clashes(base, p1, p2), clashes(base, p4, p1), clashes(base, p1, p3)], [true, false, false, true]);

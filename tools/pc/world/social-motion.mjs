@@ -26,7 +26,7 @@ function touch(point,side,t,w,scale,fitted) {
   const arg={point:[x/d,y/h,z/d],palm,fingers:fingers||[0,1,0],hand:hand||'palm',via:point.via};
   if (point.pole) {
     arg.pole=point.pole;
-    return {side,w:Math.min(1,w/.8),run:o=>o.hand(o.side,arg)};
+    return {side,w:point.weight??Math.min(1,w/.8),run:o=>o.hand(o.side,arg)};
   }
   return at('touch',t,{side,w:point.steady?Math.min(1,w/.53):w,arg});
 }
@@ -136,7 +136,11 @@ function solver(bank,rig,fitted) {
       // street-scenes.js holds the leaflet in a low cup pose. Extend
       // from it without opening the thumb and index finger in between.
       pose.push(at('cup',0,opts));
-      if (t) pose.push(at('give',.9,{...opts,w:w*t}));
+      if (t) pose.push({side:opts.side,w:w*t,run:o=>{
+        const x=contact?.swing??0,z=Math.sqrt(1-x*x);
+        o.hand(o.side,{off:[-.16+.78*x,-.22,.78*z],palm:[-.25,.95,0],
+          fingers:[x-.05,.10,z],pole:[.4,-1,-.3],hand:'pinch'});
+      }});
       pose.push({...pinch,...opts});
     } else if (contact?.ground) {
       const {x,y,z,width,height,brace}=contact;
@@ -342,12 +346,26 @@ function steadyBack(frame,rigs,request,width,readFit) {
   };
 }
 
+// Project the posed sheet from the promoter's basis into the walker's.
+function leafletTarget(a,width,side,w,b,[u,h,v]) {
+  const y=b[4]-a[4]+h;
+  const c=Math.cos(b[6]),s=Math.sin(b[6]),dx=b[3]-a[3]+u*c+v*s,dz=b[5]-a[5]+v*c-u*s;
+  const cs=Math.cos(a[6]),sn=Math.sin(a[6]),x=dx*cs-dz*sn,z=dx*sn+dz*cs;
+  // A distant offer stays a gesture. Let the arm fold back in front
+  // of the chest instead of chasing the sheet past the shoulder.
+  const weight=Math.min(1,w/.62)*(1-THREE.MathUtils.smoothstep(Math.hypot(x,z),.82,1.46));
+  const ahead=Math.max(.245,z),across=Math.max(.2,-side*x);
+  return {x:-side*across,y,z:ahead,height:a[8],width:a[8]*width,via:'index',hand:'pinch',palm:[0,1,0],
+    fingers:[across-.16,.07,ahead],pole:[.5,-1,-.25],weight};
+}
+
 // GST1: records sorted by the base actor index. Each carries just two facial
 // weights, optionally eight crowd matrices and another 46 for a pinned fit.
 export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers) {
   if (!frame.gestures?.length || frame.player.mode!=='walk' || frame.player.inside || frame.secondary) return;
   if (frame.gestures.length>12) throw Error('Too many gestures');
   const chunks=[];
+  let sheets,replies;
   let cursor=0,previous=-1;
   for (const values of frame.gestures) {
     const [index,code,side,t,w,brow,voice]=values;
@@ -380,11 +398,31 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers) {
     const [arch,n]=actor[2].split('_'),row=Number(n);
     const paired=!local && !bend && values.length>7 && values[7]!==-1;
     const other=paired && frame.gestures.find(g=>g[0]===values[7]);
-    const pass=paired && (action==='give' || action==='take' && other?.[1]!==code);
+    const receipt=paired && action==='take' && actions[other?.[1]-1]==='flyer';
+    const pass=paired && !receipt && (action==='give' || action==='take' && other?.[1]!==code);
     const width=frame.faces[cursor][5];
     let contact;
     if (bend && !stance && !held || ground && !devices || paper && !flyers) continue;
-    if (ground) contact={ground:true,stance:[],x:values[7],y:values[8],z:values[9],
+    if (paper) {
+      let accepted;
+      for (const g of frame.gestures) {
+        if (g.length!==8 || g[7]!==index || actions[g[1]-1]!=='take') continue;
+        if (accepted) throw Error('Duplicate flyer reply');
+        accepted=g;
+      }
+      if (accepted) {
+        const passer=frame.actors[accepted[0]];
+        if (passer?.[1]!=='citizen') throw Error('Missing gesture actor');
+        const dx=passer[3]-actor[3],dz=passer[5]-actor[5];
+        const cross=dx*Math.cos(actor[6])-dz*Math.sin(actor[6]);
+        const swing=THREE.MathUtils.clamp(-side*cross/Math.max(.55,Math.hypot(dx,dz)),-.5,.5);
+        contact={swing:swing*Math.min(1,accepted[4]/.68),height:actor[8],width:actor[8]*width,tips:[]};
+        (sheets??=new Map()).set(index,contact.tips);
+      }
+    } else if (receipt) {
+      if (values.length!==8 || other.length!==7 || !Number.isInteger(values[7])) throw Error('Invalid flyer reply');
+      if (!flyers) continue;
+    } else if (ground) contact={ground:true,stance:[],x:values[7],y:values[8],z:values[9],
       brace:values[10],width:actor[8]*width,height:actor[8]};
     else if (bend && stance) contact={stance:[]};
     else if (local) contact={local:values.slice(7)};
@@ -399,7 +437,7 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers) {
           actions[other[1]-1] !== (action==='give'?'take':'give')) throw Error('Unpaired handoff');
       if (!devices || !(contact=exchangeTarget(frame,rigs,values,width,action==='give'))) continue;
     } else if (paired) contact=palms(frame,rigs,values,width,other,readFit);
-    const name=bend && !stance?undefined:paired && !contact?'wave_small':action;
+    const name=bend && !stance?undefined:paired && !contact && !receipt?'wave_small':action;
     if (!devices && (held || holdsPhone(name))) continue;
     const phones=paper || ground || held || holdsPhone(name) || contact?.transfer?.show ? [] : undefined;
     const fitting=frame.near?.find(r=>r[0]===index);
@@ -408,20 +446,37 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers) {
     const running=held && !code && stance && row>=32 && row<48;
     const arms=(row<20 || running) && (!gait[4] || gait[2]===0 || gait[2]===1 ||
       held && !code && stance && gait[2]===2) && (w || prior || held || ground);
-    const crowd=arms && sample(bank,rigs.get(arch),false,row,gait,name,side,t,w,contact,prior,phones);
-    const fit=crowd && fitting && sample(bank,readFit?.(fitting[1],fitting[2]),true,row,gait,name,side,t,w,contact,prior,phones);
-    if (!crowd && !brow && !voice) continue;
-    const h=Buffer.alloc(24);
-    h.writeUInt32LE(index);h.writeUInt32LE(actor[0],4);
-    h.writeUInt32LE(fit?fitting[2]:0,8);
-    const propFlag=phones?.length ? (paper?8:2) : 0;
-    h.writeUInt32LE(crowd?1+propFlag+(contact?.stance?4:0):0,12);
-    h.writeFloatLE(brow,16);h.writeFloatLE(voice,20);
-    chunks.push(h);
-    if (crowd) chunks.push(crowd);
-    if (fit) chunks.push(fit);
-    if (crowd && contact?.stance) { chunks.push(...contact.stance);stance.used=true; }
-    if (phones?.length) { chunks.push(...phones);(paper?flyers:devices).used=true; }
+    function emit(parts,tips) {
+      const giver=tips && frame.actors[values[7]];
+      const base=tips?leafletTarget(actor,width,side,w,giver,tips[0]):contact;
+      const crowd=arms && sample(bank,rigs.get(arch),false,row,gait,name,side,t,w,base,prior,phones);
+      const close=tips?.[1]?leafletTarget(actor,width,side,w,giver,tips[1]):base;
+      const fit=crowd && fitting && sample(bank,readFit?.(fitting[1],fitting[2]),true,row,gait,name,side,t,w,close,prior,phones);
+      if (!crowd && !brow && !voice) return;
+      const h=Buffer.alloc(24);
+      h.writeUInt32LE(index);h.writeUInt32LE(actor[0],4);
+      h.writeUInt32LE(fit?fitting[2]:0,8);
+      const propFlag=phones?.length ? (paper?8:2) : 0;
+      h.writeUInt32LE(crowd?1+propFlag+(contact?.stance?4:0):0,12);
+      h.writeFloatLE(brow,16);h.writeFloatLE(voice,20);
+      parts.push(h);
+      if (crowd) parts.push(crowd);
+      if (fit) parts.push(fit);
+      if (crowd && contact?.stance) { parts.push(...contact.stance);stance.used=true; }
+      if (phones?.length) { parts.push(...phones);(paper?flyers:devices).used=true; }
+    }
+    if (receipt) {
+      // The passer can precede the seller in the frame. Keep the record
+      // order and solve the seller just once, even in that case.
+      const parts=[];
+      chunks.push(parts);
+      (replies??=[]).push(()=>{
+        const tips=sheets?.get(values[7]);
+        if (tips?.length) emit(parts,tips);
+      });
+    } else emit(chunks);
   }
-  if (chunks.length) return Buffer.concat(chunks);
+  if (replies) for (const reply of replies) reply();
+  const data=replies?chunks.flat():chunks;
+  if (data.length) return Buffer.concat(data);
 }

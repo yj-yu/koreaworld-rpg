@@ -1,5 +1,80 @@
-import { createPlanner } from './planner.js';
+import { fromPlayer, legs } from './planner.js';
 import { extend,supportsMore } from './catalog.js';
+
+// Keep filtering, sorting and Korean initial search on the route list only.
+const initials = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+function normalize(text) {
+  return text.normalize('NFC').toLowerCase().replace(/[\s'’.-]+/gu,'');
+}
+
+function leading(text) {
+  return text.replace(/[가-힣]/gu,c => initials[Math.floor((c.charCodeAt(0)-44032)/588)]);
+}
+
+function keywords(route) {
+  const fields = [route.name,route.en,route.area,route.areaEn,route.theme,route.themeEn,route.region];
+  for (const [ko,en] of route.stops) fields.push(ko,en);
+  const key = normalize(fields.filter(Boolean).join('|'));
+  return key+'|'+leading(key);
+}
+
+function marketDigit(now) {
+  const date = new Date(+now+9*3600000).getUTCDate();
+  return (date-1)%5+1;
+}
+
+export function isMarketDay(digit,now) {
+  return marketDigit(now) === digit;
+}
+
+const pageSize = 6;
+export function createPlanner(routes,{position,toXZ,now,favorites,done}) {
+  const rows = routes.map(route => ({
+    route,
+    km:legs(route).reduce((sum,length)=>sum+length,0),
+    start:fromPlayer(route.stops[0],position,toXZ),
+    key:null
+  }));
+  const near = rows.some(row=>row.start !== null);
+  const orders = {
+    nearest:(a,b)=>(a.start??Infinity)-(b.start??Infinity),
+    shortest:(a,b)=>a.km-b.km
+  };
+  const filters = {
+    todo:r=>!done.has(r.route.id),
+    stamped:r=>done.has(r.route.id),
+    saved:r=>favorites.has(r.route.id),
+    today:(r,day)=>r.route.stops[0][4] === day
+  };
+  // The route metrics belong to this position snapshot. Keep just the
+  // active order, never a filtered list of changing bookmarks or stamps.
+  let ranked, comparator;
+  function select({query='',order,filter,page=0}) {
+    const tokens = query.slice(0,80).trim().split(/\s+/u).map(normalize).filter(Boolean);
+    // A sheet can remain open over Korean midnight. Use a single clock
+    // reading for the filter and badges, including after returning from detail.
+    const day = marketDigit(now === undefined ? Date.now() : now);
+    const accept = Object.hasOwn(filters,filter) ? filters[filter] : null;
+    const compare = Object.hasOwn(orders,order) ? orders[order] : null;
+    if (compare && comparator !== compare) {
+      ranked = rows.slice().sort(compare);
+      comparator = compare;
+    }
+    const source = compare ? ranked : rows;
+    const matches = !accept && !tokens.length ? source : source.filter(row =>
+      (!accept || accept(row,day)) &&
+      tokens.every(token => (row.key ??= keywords(row.route)).includes(token)));
+    const pages = Math.ceil(matches.length/pageSize);
+    const index = Math.max(0,Math.min(pages-1,Math.floor(page)||0));
+    return {
+      pages,index,count:matches.length,
+      items:matches.slice(index*pageSize,(index+1)*pageSize).map(row => ({
+        ...row,today:row.route.stops[0][4] === day
+      }))
+    };
+  }
+  return {near,select};
+}
 
 const field = 'box-sizing:border-box;min-width:0;min-height:44px;font:16px system-ui;color:white;background:#21464b;border:1px solid #58918c;border-radius:9px;padding:5px 8px';
 const flex = 'display:flex;gap:6px;align-items:center';

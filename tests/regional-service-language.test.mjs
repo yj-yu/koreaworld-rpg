@@ -8,6 +8,56 @@ import { romanizeKo } from '../src/road-name-roman.js';
 const index = JSON.parse(readFileSync(new URL('../public/app-ext/regional-index.json', import.meta.url)));
 const find = text => serviceAreas(index, text, romanizeKo);
 
+test('phone initials resolve the final administrative unit, leaving collisions selectable', () => {
+  for (const [short, full] of [
+    ['강원 ㄱㅅ', '강원 고성군'], ['경상남도 ㄱㅅㄱ', '경남 고성군'],
+    ['전남ㄱㅅ', '전라남도 곡성군'], ['광주광역시 ㄱㅅ', '광주 광산구'],
+    ['경기 ᄉᄋ', '경기 수원시'], ['수원시 ㅇㅌ', '수원 영통구'],
+    ['경기도 수원 ㅇㅌㄱ', '경기 수원시 영통구']
+  ]) {
+    const plain = find(full + ' 약국').map(choice => ({ wide: false, ...choice }));
+    assert.equal(plain.length, 1, full);
+    assert.deepEqual(find(short + ' 약국'), plain, short);
+    assert.deepEqual(find('pharmacies in ' + short), plain, short);
+  }
+  const homonyms = find('ㄱㅅ 도서관');
+  for (const name of ['경남 고성군', '강원 고성군', '전남광주 곡성군']) {
+    assert.ok(homonyms.some(choice => choice.name === name && choice.ids.size === 1), name);
+  }
+  for (const text of ['강원 ㄱ 약국', '강원 ㄳㅅ 약국', '제주 ㄱㅅㄱ 약국', 'ㄱㅅ약국', '강원 ㄱㅅ 중앙약국']) {
+    assert.equal(find(text), undefined, text);
+  }
+});
+
+test('a particle after district initials keeps the same choices and scope', () => {
+  for (const [phrase, plain] of [
+    ['강원 ㄱㅅ에 있는 약국', '강원 ㄱㅅ 약국'],
+    ['경남 ㄱㅅㄱ에서약국찾기', '경남 ㄱㅅㄱ 약국'],
+    ['수원시 ㅇㅌ의 도서관', '수원시 ㅇㅌ 도서관'],
+    ['ㄱㅅ에있는버스정류장', 'ㄱㅅ 버스 정류장'],
+    ['경기도 수원 ᄋᄐᄀ에서 공중 화장실', '경기 수원 영통구 공중화장실']
+  ]) {
+    assert.ok(find(plain), plain);
+    assert.deepEqual(find(phrase), find(plain), phrase);
+  }
+  for (const invalid of ['강원 ㄱ에 있는 약국', '강원 ㄱㅅ약국', 'ㄱㅅ의중앙약국', 'ㄱㅅ의apt', '강원 ㄱㅅ에서약국거리']) {
+    assert.equal(find(invalid), undefined, invalid);
+  }
+});
+
+test('every catalog district can be selected by final unit initials without romanization', () => {
+  const order = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  const noLatin = () => assert.fail('Korean search must not romanize');
+  for (const [id, area] of index.areas.entries()) {
+    if (!id) continue;
+    const units = area.split(' ');
+    const initials = Array.from(units.pop(), c => order[Math.floor((c.charCodeAt(0) - 44032) / 588)]).join('');
+    const query = [...units, initials, '도서관'].join(' ');
+    const choices = serviceAreas(index, query, noLatin);
+    assert.ok(choices?.some(c => c.kind === 'library' && c.ids.has(id) && !c.wide), query);
+  }
+});
+
 test('Korean particles allow joined words without taking ordinary shop names', () => {
   for (const [phrase, plain] of [
     ['고성에 있는 버스 정류장', '고성 버스 정류장'],

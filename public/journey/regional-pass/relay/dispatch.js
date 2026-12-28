@@ -45,8 +45,22 @@ export function serviceRecord(routes, done) {
   return { completed, total: ids.size, km, districts: served.size };
 }
 
-// A province pack has already passed loadRegion's unique ID and coordinate
-// checks. The paged directory needs every row, unlike a six-item shortlist.
+// loadRegion has verified the coordinates and unique IDs in this pack.
+// The directory only displays delivered distance, so skip unearned legs
+// and avoid building a second set of all route IDs and districts.
+export function packProgress(routes, done) {
+  let completed = 0, km = 0;
+  if (done.size) {
+    for (const route of routes) {
+      if (!done.has(route.id)) continue;
+      completed++;
+      km += routeKm(route);
+    }
+  }
+  return { completed, total: routes.length, km };
+}
+
+// The paged directory needs every row, unlike a six-item shortlist.
 // Sort once per mode change and keep only the ordered routes between pages.
 export function orderPack(routes, {done, origin, day, mode}) {
   const near = mode === 'near' && validPosition(origin?.[0], origin?.[1]);

@@ -21,6 +21,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { O } from '../lib/korea-cells.mjs';
+import { includeDesignated } from './designated.mjs';
 import { decodeLots, tileErrors, TILE } from '../../public/traffic-ext/parking-lots-tile.js';
 
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
@@ -90,14 +91,15 @@ function portal(kind, source, expected) {
   return { rows, credit: provenance(kind, url, dates, license, rows.length) };
 }
 
-export function accessSources(root) {
+export function accessSources(root, lookup) {
   const places = join(root, 'data/places');
   const { groups } = read(join(places, 'portal-regions.json'));
   const toilets = read(join(places, 'regional-restrooms.json'));
+  const designated = read(join(places, 'relay-designated.json'));
   // portal-attractions lists destinations, not visitor information desks.
   return [
     parking(root),
-    portal('toilet', toilets, '15012892'),
+    portal('toilet', includeDesignated(toilets, designated, lookup), '15012892'),
     portal('library', groups.library, '15013109'),
     portal('info', groups.touristinfo, '15013112'),
   ];

@@ -1,6 +1,7 @@
 // 한 메시 안에서 도장, 유리, 등화, 무광 부품을 구별한다. 기존 환경 맵과 조명을 쓰므로 별도 반사 패스는 없다.
 import { BufferAttribute, ShaderChunk } from '../three-ns.js';
 import { fleetBrake, fleetNight, fleetTurn, carWet, carSnow, plate } from './finish-values.js';
+import { spent } from '../spent.js';
 export * from './finish-values.js';
 
 const cars = /^(?:traffic-)?(?:sedan(?:_[cl]|_mid)?|suv(?:_c|_mid|_ev)?|kcar_box|pickup_ev|roadster(?:_open)?|cab_2s|hatch|taxi|ev|schoolvan|enforce|police(?:_ev)?|ambulance)$/;
@@ -11,12 +12,14 @@ const fleetMaterials = new WeakMap();
 // 램프 알을 둘러싼 검은 판은 9(앞), 10(뒤)으로 두어 투명 덮개로 그린다(w 1: 안쪽에 단이 있다, 0: 차폭 전체를 잇는 매끈한 띠).
 function lampParts(g, kind, dy, dz, car, steel, low = .3) { // steel: 푸른 기 도는 무광 검정 철판 차(특공대 장갑차), 그 철판은 등 테두리가 아니다. low: 뒤쪽 검은 판을 찾는 가장 낮은 높이
   const P = g.attributes.position, C = g.attributes.color, n = P.count, ix = g.index?.array, m = ix ? ix.length : n;
-  const p = new Float32Array(n * 3), out = new Int8Array(n * 4), mask = new Uint8Array(n);
+  // Only the lamp triangles need another look at their coordinates.
+  // Match the old Float32 scratch copy even on packed, normalized cars.
+  const X = i => Math.fround(P.getX(i)), Y = i => Math.fround(P.getY(i)), Z = i => Math.fround(P.getZ(i));
+  const out = new Int8Array(n * 4), mask = new Uint8Array(n);
   g.boundingBox || g.computeBoundingBox();
   const end = g.boundingBox.max.z - .62;
   for (let i = 0; i < n; i++) {
-    const k = out[i * 4] = kind[i], y = p[i * 3 + 1] = P.getY(i), z = p[i * 3 + 2] = P.getZ(i);
-    p[i * 3] = P.getX(i);
+    const k = out[i * 4] = kind[i], y = P.getY(i), z = P.getZ(i);
     if (k === 3 || k === 4) mask[i] = 1;
     else if (car && !k) {
       const r = C.getX(i), v = C.getY(i), b = C.getZ(i);
@@ -33,7 +36,7 @@ function lampParts(g, kind, dy, dz, car, steel, low = .3) { // steel: 푸른 기
   const join = (i, k) => {
     if (!seat.has(i)) {
       // 같은 자리(0.5 mm)의 정점은 한 부품이다
-      const at = k + ((Math.round(p[i * 3] * 2e3) + 4e3) * 8e3 + Math.round(p[i * 3 + 1] * 2e3)) * 24e3 * 4 + (Math.round(p[i * 3 + 2] * 2e3) + 12e3) * 4;
+      const at = k + ((Math.round(X(i) * 2e3) + 4e3) * 8e3 + Math.round(Y(i) * 2e3)) * 24e3 * 4 + (Math.round(Z(i) * 2e3) + 12e3) * 4;
       const first = seat.get(-at) ?? i;
       seat.set(-at, first); seat.set(i, first); root[i] = first; used[k - 1].push(i);
     }
@@ -46,7 +49,7 @@ function lampParts(g, kind, dy, dz, car, steel, low = .3) { // steel: 푸른 기
     if (mask[b] !== k || mask[c] !== k) continue;
     const r = join(a, k);
     root[join(b, k)] = r; root[join(c, k)] = r;
-    area[a] += Math.abs((p[b * 3] - p[a * 3]) * (p[c * 3 + 1] - p[a * 3 + 1]) - (p[c * 3] - p[a * 3]) * (p[b * 3 + 1] - p[a * 3 + 1])) / 2;
+    area[a] += Math.abs((X(b) - X(a)) * (Y(c) - Y(a)) - (X(c) - X(a)) * (Y(b) - Y(a))) / 2;
   }
   let bumper = false;
   used.forEach((all, housing) => {
@@ -55,20 +58,20 @@ function lampParts(g, kind, dy, dz, car, steel, low = .3) { // steel: 푸른 기
     for (const list of parts.values()) {
       let x0 = 9, x1 = -9, y0 = 9, y1 = -9, z = dz, face = 0;
       for (const i of list) {
-        const x = p[i * 3], y = p[i * 3 + 1];
+        const x = X(i), y = Y(i);
         x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-        z += p[i * 3 + 2] / list.length; face += area[i];
+        z += Z(i) / list.length; face += area[i];
       }
       const w = (x1 - x0) / 2, h = (y1 - y0) / 2;
       if (!housing) {
         if (Math.min(w, h) > .012 && Math.max(w, h) < .085 && face > 1.9 * w * h) for (const i of list) {
-          out[i * 4 + 1] = Math.round(100 * ((p[i * 3] - x0) / w - 1));
-          out[i * 4 + 2] = Math.round(100 * ((p[i * 3 + 1] - y0) / h - 1));
+          out[i * 4 + 1] = Math.round(100 * ((X(i) - x0) / w - 1));
+          out[i * 4 + 2] = Math.round(100 * ((Y(i) - y0) / h - 1));
           out[i * 4 + 3] = Math.round(w * 1e3);
         }
       } else if (w > .04 && (h < .1 || z < 0 || x0 * x1 > 0) && Math.abs(z) > end + .3 && used[0].some(i => {
-        const x = p[i * 3], y = p[i * 3 + 1];
-        return x > x0 - .01 && x < x1 + .01 && y > y0 - .01 && y < y1 + .01 && z * (p[i * 3 + 2] + dz) > 0;
+        const x = X(i), y = Y(i);
+        return x > x0 - .01 && x < x1 + .01 && y > y0 - .01 && y < y1 + .01 && z * (Z(i) + dz) > 0;
       })) {
         // 트렁크 틈선을 타고 범퍼까지 이어진 차는 램프 높이에서 끊어 다시 찾는다
         if (z < 0 && x0 * x1 < 0 && y0 + dy < .5) bumper = true;
@@ -76,7 +79,10 @@ function lampParts(g, kind, dy, dz, car, steel, low = .3) { // steel: 푸른 기
       }
     }
   });
-  return bumper && low < .5 ? lampParts(g, kind, dy, dz, car, steel, .5) : out;
+  spent(root); spent(area); spent(mask);
+  if (!bumper || low >= .5) return out;
+  spent(out);
+  return lampParts(g, kind, dy, dz, car, steel, .5);
 }
 export function finishCar(m, g, id, part) {
   const truck = trucks.test(id), bus = /Bus$/.test(id), car = truck || cars.test(id);
@@ -123,6 +129,7 @@ export function finishCar(m, g, id, part) {
     else if (at[+(z > 0)] && Math.abs(z - at[+(z > 0)]) < .04 && Math.abs(x) < .22 && h > .012 && h < .1 && c.getX(i) < .06) kind[i] = -7;
   }
   const coat = lampParts(g, kind, dy, dz, car, id.endsWith('swat'));
+  spent(kind);
   if (made) made.forEach((t, i) => { if (t === 4) coat[i * 4 + 3] = -1; });
   g.setAttribute('aCoat', new BufferAttribute(coat, 4, false));
   // 플레이어 모델은 원래 재질을 버스 등과 공유한다. 교통 모델은 차종별 바퀴 유니폼을 가진 복제본이다.

@@ -42,8 +42,28 @@ export async function active(ui) {
   await retry.tap();
   await select.waitFor();
   assert.equal(await select.inputValue(),'1');
+  const picker = await select.elementHandle();
+  await select.focus();
+  const byStop = new Map();
+  const requests = net.requests.length;
+  for (const value of ['1','0','2','-1','2','0','-1','1']) {
+    await select.selectOption(value);
+    assert.ok(await picker.evaluate(el=>el.isConnected && document.activeElement===el));
+    const list = await dialog.locator('[data-facility]').allTextContents();
+    if (byStop.has(value)) assert.deepEqual(list,byStop.get(value));
+    else byStop.set(value,list);
+    await layout();
+  }
+  assert.equal(net.requests.length,requests,'no additional requests to revisit a stop');
   await layout();
   await dialog.locator('[data-facility="info"]').first().tap();
+  const details = await dialog.innerText();
+  await picker.evaluate(el=>{
+    el.value='-1';
+    el.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  assert.equal(await dialog.innerText(),details,'detached selector cannot replace the details');
+  await picker.dispose();
   await btn(tr('시설 위치 표시','Mark facility')).tap();
   await closed();
   const marked = await dest();

@@ -169,8 +169,17 @@ export function hubs(field, api) {
       if (J.bag === 'with' && s.kind !== 'kiosk') return s.letter === J.flight.letter ? { text: '수하물 부치기', line: `${s.letter} 카운터, ${J.flight.number}`, run: () => handIn(s, toast) } : { text: '', line: `이 항공편 수하물은 ${J.flight.letter} 카운터에서 받습니다` };
       if (s.kind === 'kiosk') return { text: '다른 편으로 바꾸기', line: '이미 체크인했습니다', run: () => desk(s, toast) };
     }
-    if (J.bag === 'sent' && J.arrived && y < 1) {
-      const S = api.view(on).S; if (S.bag?.at && hypot(S.bag.at[0] - d, S.bag.at[1] - k) < 3.2) return { text: '내 가방 들기', line: J.tag || '', run: () => { S.bag = null; J.bag = ''; aimKey = ''; say(toast, '수하물을 찾았습니다. 나가는 곳으로 가세요.', 'must'); } };
+    if (J.bag === 'sent' && (J.arrived || J.leaving) && y < 1) {
+      const S = api.view(on).S, bag = S.bag;
+      if (bag?.at && hypot(bag.at[0] - d, bag.at[1] - k) < 3.2) {
+        return { text: '내 가방 들기', line: J.tag || '', run() {
+          // A delayed tap must not remove the next suitcase on this belt.
+          if (!on || st.airTrip !== J || S.bag !== bag || !bag.at || y >= 1 ||
+              hypot(bag.at[0] - d, bag.at[1] - k) >= 3.2) return;
+          S.bag = null; J.bag = ''; J.tag = null; aimKey = ''; near = null;
+          say(toast, '수하물을 찾았습니다. 나가는 곳으로 가세요.', 'must');
+        } };
+      }
     }
     return null;
   }

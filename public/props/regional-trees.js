@@ -1,4 +1,4 @@
-// 지방 간선 가로수 수종을 지역마다 다르게(추정, estimated: 전국 가로수 수종 자료가 저장소에 없음). 기존 가로수 체계(streamer 가로수 풀 gink/zelk/pine, 같은 재질,DC +0) 그대로
+// 지방 간선 가로수: 실측이 있는 길(public/props/regional-trees/, 산림청과 대구시의 그루별 자료)은 그 수종과 빈 곳을 따르고, 없는 길은 수종을 지역마다 다르게(추정, estimated). 기존 가로수 체계(streamer 가로수 풀 gink/zelk/pine, 같은 재질,DC +0) 그대로
 // 지금: 서울 청크는 서울시 가로수 격자(은행 0, 활엽 1, 침엽 2), 지방 시가지 청크(건물 25동 넘음)는 추정(-1) → 길 첫 점 해시로 은행 42% / 느티 58%, 전국 같음, 바닷가 소나무 없음
 // 바꿈: streamer 가로수 배치 함수(sidewalk-props-placement placeBoulevardTrees, bus-stops가 setTreePlacer로 넣음)를 감싸 결과 중 지방 청크(manifest에 없는 청크) 나무의
 //   수종(k: 0 은행, 1 활엽(느티,벚,이팝,양버즘 자리), 2 침엽(해송,메타세쿼이아 자리))과 높이만 바꿈. 자리,수,간격,피하기 규칙은 그대로
@@ -9,19 +9,13 @@
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o). 메시 없음(항목 = 바꾼 나무 수 기록용 빈 목록)
 // 지방 국립대 캠퍼스 길 가로수 줄(public/props/campus-data.js 윤곽, scripts/bake-regional-campuses.mjs): 같은 가로수 풀,재질에 나무를 더함(아래 campusTrees)
 import { CAMPUSES } from './campus-data.js';
+import { createSurvey } from './regional-trees/around.js';
+import { mixOf } from './regional-trees/mix.js';
 import { palmy } from '../nature/jeju-places.js'; // 제주 중문, 공항 앞 야자수 길에는 다른 가로수를 세우지 않음
 export function make(L) {
   const { hash } = L;
   const { hypot: Mhypot, floor: Mfloor, max: Mmax } = Math;
-  // 시도 비율 [은행, 활엽, 침엽], 추정(일반 지식: 대구 이팝,느티, 광주,전주 은행, 대전,청주 양버즘, 진해,경주 벚, 제주 상록 활엽, 강원 해안 해송)
-  const SIDO = {
-    경기: [0.45, 0.55, 0], 인천: [0.4, 0.55, 0.05], 강원: [0.3, 0.5, 0.2], 대전: [0.35, 0.65, 0], 세종: [0.3, 0.7, 0], 충남: [0.4, 0.6, 0], 충북: [0.4, 0.6, 0],
-    광주: [0.55, 0.45, 0], 전북: [0.45, 0.55, 0], 전남: [0.35, 0.55, 0.1], 대구: [0.45, 0.55, 0], 경북: [0.4, 0.6, 0], 울산: [0.45, 0.5, 0.05], 부산: [0.3, 0.6, 0.1],
-    경남: [0.3, 0.65, 0.05], 제주: [0.05, 0.75, 0.2],
-  };
-  // 시군구 덮어쓰기(추정): 담양 메타세쿼이아 길, 전주 은행, 경주 벚, 창원(진해) 벚
-  const SGG = { 담양군: [0.1, 0.3, 0.6], 전주시: [0.65, 0.35, 0], 경주시: [0.2, 0.8, 0], 창원시: [0.2, 0.75, 0.05] };
-  const DEF = [0.42, 0.58, 0];
+  // 시도 비율 [은행, 활엽, 침엽]: 실측 자료가 있는 시도는 센 값, 나머지는 추정 (regional-trees/mix.js)
   const COAST_P = 0.55;
   const ring8 = (R, out = []) => { for (const r of R) for (let i = 0; i < 8; i++) out.push([Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r]); return out; };
   const MAC = ring8([1250, 2500], [[0, 0]]), FINE = ring8([300, 600], [[0, 0]]);
@@ -30,7 +24,7 @@ export function make(L) {
   const coastal = (macroCoverAt, coverAt, x, z) => !!macroCoverAt && !!coverAt && MAC.some(([a, b]) => macroCoverAt(x + a, z + b) === 3) && FINE.some(([a, b]) => coverAt(x + a, z + b) === 3);
   // 비율 [g, b, p] → 바닷가 덮어쓰기
   const ratios = (reg, coast) => {
-    let r = (reg && (SGG[reg.sigungu] || SIDO[reg.sido])) || DEF;
+    let r = mixOf(reg);
     if (coast && r[2] < COAST_P) { const k = (1 - COAST_P) / Mmax(1e-9, r[0] + r[1]); r = [r[0] * k, r[1] * k, COAST_P]; }
     return r;
   };
@@ -52,6 +46,7 @@ export function make(L) {
     const out = list.map(t => {
       if (!isKr(ctx.manifest, t.x, t.z)) return t;
       st.kr++;
+      if (!t.e) return args.realTrees?.open?.(t.x, t.z) ? { ...t, soil: 1 } : t; // 실측 수종. soil: 시가지 밖 흙에 선 나무라 보호판이 없음
       let best = null, bd = Infinity;
       for (const r of art) {
         if (r.c !== t.c) continue;
@@ -170,17 +165,25 @@ export function make(L) {
     if (out.length > CAMPUS_MAX) { const d = t => (t.x - (args.cx ?? 0)) ** 2 + (t.z - (args.cz ?? 0)) ** 2; out.sort((a, b) => d(a) - d(b) || a.x - b.x || a.z - b.z); out.length = CAMPUS_MAX; }
     return out;
   }
+  // 실측이 있는 지방 자리는 그 값(수종 1 ~ 5, 빈 곳 0), 없으면 원래 규칙(시가지 추정 -1, 들판 0). 서울 청크는 서울시 격자 그대로
+  const surveyed = (args, { manifest, survey }) => {
+    if (!survey || !args.realTrees) return args;
+    const base = args.realTrees;
+    return { ...args, realTrees: { at(x, z) { const code = isKr(manifest, x, z) ? survey.at(x, z) : -1; return code < 0 ? base.at(x, z) : code; }, open: (x, z) => base.at(x, z) === 0 } };
+  };
   // 배치 함수 감싸기(생성기 판 steps도). wrapped = 원래 함수
   const wrap = (orig, ctx) => {
-    const w = args => remap(orig(args), args, ctx);
-    w.steps = function* (args) { const list = orig.steps ? yield* orig.steps(args) : orig(args); return yield* remapSteps(list, args, ctx); };
-    w.wrapped = orig;
+    const w = args => { args = surveyed(args, ctx); return remap(orig(args), args, ctx); };
+    w.steps = function* (args) { args = surveyed(args, ctx); const list = orig.steps ? yield* orig.steps(args) : orig(args); return yield* remapSteps(list, args, ctx); };
+    w.wrapped = orig; w.survey = ctx.survey;
     return w;
   };
   const create = o => {
     const st = o.streamer;
     let w = null, dead = false;
-    const ctx = { manifest: o.manifest, get regions() { return st?.korea?.regions || []; }, macroCoverAt: (x, z) => st?.korea?.macroCoverAt?.(x, z) };
+    // 새 타일이 오면 배치 함수를 다시 넣어 둘레를 다시 심게 한다
+    const survey = createSurvey({ changed: () => { if (!dead && w && st.treePlacer === w) st.setTreePlacer(w); } });
+    const ctx = { manifest: o.manifest, survey, get regions() { return st?.korea?.regions || []; }, macroCoverAt: (x, z) => st?.korea?.macroCoverAt?.(x, z) };
     // bus-stops가 나중에 다시 넣어도 다음 update에서 다시 감쌈
     const install = () => {
       const cur = st?.treePlacer;
@@ -191,9 +194,9 @@ export function make(L) {
     install();
     return {
       items: [], busy: false, get wrapper() { return w; },
-      update() { install(); },
-      dispose() { dead = true; if (w && st?.treePlacer === w) st.setTreePlacer(w.wrapped); },
+      update(dt, p) { install(); if (p) survey.follow(p.x, p.z, dt, isKr(o.manifest, p.x, p.z)); },
+      dispose() { dead = true; survey.dispose(); if (w && st?.treePlacer === w) st.setTreePlacer(w.wrapped); },
     };
   };
-  return { SIDO, SGG, ratios, regionOf, coastal, speciesOf, remap, remapSteps, campusTrees, CAMPUS_MAX, wrap, create };
+  return { ratios, regionOf, coastal, speciesOf, remap, remapSteps, campusTrees, CAMPUS_MAX, wrap, create };
 }

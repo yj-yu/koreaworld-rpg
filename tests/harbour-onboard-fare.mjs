@@ -23,11 +23,22 @@ async function run(line, end, action) {
   const port = api.ports.find(p => p.l === line && p.e === end);
   const tick = () => api.update(.01, pos, 12);
   pos.set(loc.x, 5, loc.z);
+  let sale;
+  if (action === 'counter-first') sale = api.buy(port);
   tick();
   tick();
-  assert.equal(requests, 1);
+  if (action === 'reboard') {
+    for (let i = 0; i < 100; i++) {
+      pos.set(0, 5, 0);
+      tick();
+      pos.set(loc.x, 5, loc.z);
+      tick();
+    }
+  }
+  if (action === 'counter-last') sale = api.buy(port);
+  assert.equal(requests, sale ? 2 : 1);
   assert.equal(api.ride.P, port);
-  const paid = action === 'aboard';
+  const paid = !!sale || action === 'aboard' || action === 'reboard';
   const broke = action === 'broke' || action === 'left-broke';
   if (action.startsWith('left')) {
     pos.set(0, 5, 0);
@@ -41,6 +52,7 @@ async function run(line, end, action) {
   // A loaded landing allows an insufficient balance to put the rider ashore.
   port.quay = { pl: { x: loc.x, z: loc.z, c: 1, s: 0 }, at: { ashore: [40, 3, 0] } };
   release({ stats: () => ({ won: broke ? 0 : 2e6 }), addWon: n => charges.push(n) });
+  await sale;
   await new Promise(setImmediate);
   assert.equal(charges.length, +paid, action);
   assert.equal(messages.length, +(paid || action === 'broke'), action);
@@ -56,7 +68,7 @@ async function run(line, end, action) {
 const original = globalThis.__game;
 try {
   for (const line of lines) for (const end of [0, 1]) {
-    for (const action of ['aboard', 'broke', 'left', 'left-broke', 'between', 'switch', 'dispose'])
+    for (const action of ['aboard', 'broke', 'left', 'left-broke', 'between', 'switch', 'dispose', 'reboard', 'counter-first', 'counter-last'])
       await run(line, end, action);
   }
 } finally {

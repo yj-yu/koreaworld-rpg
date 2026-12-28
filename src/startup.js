@@ -1,3 +1,14 @@
+// The start screen may already have a pin from a link or a restored tab.
+// Use its actual coordinates, with no station setback. Do not touch the
+// citizen or their last position. Regional crossings still own admission
+// and must install their terrain before any tiles are requested there.
+export function firstStreet(origin, pick, automatic, isLocal) {
+  if (!Number.isFinite(pick?.lat) || !Number.isFinite(pick.lon)) return;
+  const x = (pick.lon - origin.lon) * origin.kx, z = (origin.lat - pick.lat) * origin.kz;
+  if (isLocal(x, z)) return { x, z, defer: false };
+  if (automatic) return { x, z, defer: true };
+}
+
 // Let the pressed state paint before loading the city. A hidden tab may not
 // receive animation frames, so the timer can take over, exactly once.
 export function afterStartPaint(start, frame = requestAnimationFrame, schedule = setTimeout) {

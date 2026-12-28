@@ -164,10 +164,15 @@ export function missing(ours, theirs) {
   return { done: !tests.length && !phases.length && !build, tests, phases, build };
 }
 
+const ownFile = e => /not our ref/.test(e.stderr);
+
 function join(base, head, message, waits = false) {
   let tree;
   try { tree = git('-c', 'merge.renames=false', 'merge-tree', '--write-tree', '--no-messages', '-z', base, head).split('\0')[0]; }
   catch (e) {
+    // With two merge bases git first joins those. The clone of the train is partial, and git then asked GitHub for the file it
+    // had just made itself. That stopped the train four times on 2026-12-28. A merge of `main` into the PR leaves one base.
+    if (ownFile(e)) { console.error(`Could not join ${head} onto ${base}: git looks on GitHub for a file it made itself`); return null; }
     if (e.status !== 1) throw e;
     // One PR that cannot be settled waits like any conflict. It must not stop the train for the others.
     try { tree = settle(base, e.stdout.split('\0')); }
@@ -491,13 +496,17 @@ export function settled(jobs) {
 async function dispatch(workflow, branch, commit, aboard, lost = () => false) {
   git('push', '--quiet', '--force', 'origin', commit + ':refs/heads/' + branch);
   api(`actions/workflows/${workflow}/dispatches`, '-X', 'POST', '-f', 'ref=' + branch);
-  const end = Date.now() + 40 * 60e3;
-  for (let i = 1; Date.now() < end; i++) {
+  // Only the time in which its jobs run counts. On a busy day they wait an hour for a runner, and giving up then lost the group.
+  const end = Date.now() + 3 * 3600e3;
+  let jobs = [], ran = 0;
+  for (let i = 1; ran < 40 * 60e3 && Date.now() < end; i++) {
     await wait(15e3);
+    if (jobs.some(j => j.status === 'in_progress')) ran += 15e3;
     publish(false);
     const run = api(`actions/workflows/${workflow}/runs?event=workflow_dispatch&head_sha=${commit}&per_page=5`).workflow_runs[0];
     if (run?.status === 'completed') return run;
-    const early = run && i % 2 === 0 && settled(api(`actions/runs/${run.id}/jobs?per_page=100`).jobs);
+    if (run && i % 2 === 0) jobs = api(`actions/runs/${run.id}/jobs?per_page=100`).jobs;
+    const early = run && i % 2 === 0 && settled(jobs);
     if (early) return { ...run, conclusion: early };
     const gone = run && i % 4 === 0 ? left(aboard, labelled()) : []; // once a minute, the hourly number of requests is limited
     if (gone.length || lost()) {
@@ -506,7 +515,7 @@ async function dispatch(workflow, branch, commit, aboard, lost = () => false) {
       return { ...run, conclusion: 'cancelled', gone };
     }
   }
-  throw new Error('The checks did not finish in 40 minutes: ' + branch);
+  throw new Error('The checks ran for 40 minutes or waited for 3 hours: ' + branch);
 }
 
 // Did this group fail to land, or will it?

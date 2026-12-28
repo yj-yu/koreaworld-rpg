@@ -16,6 +16,18 @@ function controls(kind, query) {
   return html + '</nav>';
 }
 
+// Name search can try the full spelling and a suffix after up to three
+// area words. Keep the literal path for both 강진군도서관 and 전남 강진군도서관.
+function hasLiteral(table, query) {
+  if (!table) return true;
+  if (!/\s/.test(query)) return table.includes(',' + joinedKey(query) + ',');
+  const words = query.trim().split(/\s+/);
+  for (let i = 0; i < words.length && i <= 3; i++) {
+    if (table.includes(',' + joinedKey(words.slice(i).join('')) + ',')) return true;
+  }
+  return false;
+}
+
 export async function regionalGuide(action, options) {
   if (action.startsWith('district:')) {
     const { districtGuide } = await import('./district/guide.js');
@@ -48,7 +60,7 @@ export async function regionalGuide(action, options) {
   const pick = /^scope:(0|[1-9]\d*)(?::(next|prev))?$/.exec(action);
   // A district with no literal name overlap needs neither a nationwide
   // name request nor a second tap. Keep both options for real names.
-  const literal = joined && (!index.joined || index.joined.includes(',' + joinedKey(query) + ','));
+  const literal = joined && hasLiteral(index.joined, query);
   const selection = pick ? choices?.[+pick[1]] : !literal && choices?.length === 1 && choices[0];
   if (action.startsWith('scope:') && !selection) throw Error('Unknown regional choice');
   const title = ({ name, kind }) => {

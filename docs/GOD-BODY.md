@@ -18,7 +18,7 @@
 | 상태 | 주인 | 저장 |
 |---|---|---|
 | 권능, 레벨마다 고른 선물(`gf`), 프롤로그, 성향 검사(Big Five), 인연(도와준 시민), 흔적, 소원 수, 나의 분신 | 신 | `seoulworld-rpg.god.v1` |
-| 레벨과 경험치, 탐험한 구, 사진 명소, 시간의 문, 일 횟수, 일의 연속(`shift`)과 순간이동으로 마친 횟수(`jumps`) | 신 | `seoulworld.quests.v1`의 `won` 말고 전부 |
+| 레벨과 경험치, 탐험한 구, 사진 명소, 시간의 문, 일 횟수, 일의 연속(`shift`)과 순간이동으로 마친 횟수(`jumps`), 시험에 붙어 열린 직업(`career`) | 신 | `seoulworld.quests.v1`의 `won` 말고 전부 |
 | 플레이 기록 | 신 | `seoulworld-rpg.playlog.v1` |
 | 폰 설정(배경, 소리, 음성), 찍은 사진, 업적 (깃든 몸이 원래 가진 지인과 집은 업적에 세지 않음) | 신 | `seoulworld-rpg.phone.v1`의 몸 필드 말고 전부 |
 | 욕구, 기분 효과, 생활 능력, 행복 포인트와 특성, 인생 목표, 일기, 방 꾸미기 | 몸 | `seoulworld-rpg.life.v1` 전체 |
@@ -117,7 +117,7 @@ The active ID in `seoulworld-rpg.body.v1` must agree with the citizen resume key
 | State | Owner | Storage |
 |---|---|---|
 | Powers, prologue, personality, bonds, wishes and avatar | God | `seoulworld-rpg.god.v1` |
-| XP, level, exploration, photos, gates, job counts, the job streak (`shift`) and jobs finished by teleport (`jumps`) | God | Everything except `won` in `seoulworld.quests.v1` |
+| XP, level, exploration, photos, gates, job counts, the job streak (`shift`) and jobs finished by teleport (`jumps`), jobs opened by a test (`career`) | God | Everything except `won` in `seoulworld.quests.v1` |
 | Play history | God | `seoulworld-rpg.playlog.v1` |
 | Settings, photos and achievements | God | Other fields of `seoulworld-rpg.phone.v1` |
 | Needs, mood, skills, traits, goals, diary and furnishings | Body | `seoulworld-rpg.life.v1` |

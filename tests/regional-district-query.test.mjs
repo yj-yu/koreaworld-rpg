@@ -53,6 +53,11 @@ test('name search opens actual district results using the configured asset host'
     assetUrl: path => 'https://assets.example/' + path });
   assert.ok(result.rows.length);
   assert.ok(result.rows.every(row => row[1].includes('약국, 강원 고성군')));
+  const calls = fetch.mock.callCount();
+  const abbreviated = await regionalGuide('names', { pos, signal, query: '강원 ㄱㅅ 약국',
+    assetUrl: path => 'https://assets.example/' + path });
+  assert.deepEqual(abbreviated.rows, result.rows);
+  assert.equal(fetch.mock.callCount(), 2 * calls, 'no additional page reads for district initials');
 });
 
 test('every populated district category returns local results within the directory budget', async () => {

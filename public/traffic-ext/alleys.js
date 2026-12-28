@@ -7,10 +7,10 @@
 //          2 날머리: 어귀부터 of의 끝까지. 골목에서 나온 차가 꺾고 나면 of로 옮겨 탄다
 //   e.ly.svc 진입로와 보행 거리(등급 5, 6): 구급차, 소방차, 순찰차만 다닌다. 이런 길로만 이어진 골목이 있다(북촌 계동)
 //   e.ly.out 막다른 골목이 아니라 큰길로 나갈 수 있다,  e.ly.free 세워 둔 차 옆으로 남는 폭(m),  e.ly.rev 같은 골목의 반대 방향
-// 추정과 단순화: 세워 둔 차의 자리(data/parking)는 추정 자료다. 좁은 골목은 한 번에 한 방향으로만 들어간다. 골목 제한속도는 시속 20, 넓으면 30 km로 본다.
+// 추정과 단순화: 세워 둔 차의 자리(data/parking)는 추정 자료다. 좁은 골목은 한 번에 한 방향으로만 들어간다. 그래도 마주 서면 덜 물러나도 되는 쪽이 후진해 비켜 준다(giveWay). 골목 제한속도는 시속 20, 넓으면 30 km로 본다.
 //
 // Seoul's traffic graph holds the big roads only. This module adds the alleys round the player, joined to those roads at their mouths, without
-// touching the big graph. api.next, turn, step and speed drive the cars there, near() and list() are for route searches (dispatch.js, pursuit.js).
+// touching the big graph. Of two cars that meet in a narrow alley, the one with less far to go backs up to where they can pass (giveWay). api.next, turn, step and speed drive the cars there, near() and list() are for route searches (dispatch.js, pursuit.js).
 const { min, max, abs, hypot, floor, ceil, round, sqrt } = Math;
 export const R = 650, MOVE = 200;   // 골목을 읽는 거리, 이만큼 움직이면 다시 읽는다 (m)
 const END = 10;                     // 큰길 간선의 끝에서 이 안에 있는 어귀는 그 끝의 교차로에 잇는다 (m)
@@ -23,6 +23,8 @@ const PATIENT = 8;                  // 좁은 골목 앞에서 이만큼(초) �
 const SHARE = .12, HERE = .2;       // 달리는 차 가운데 골목에 있는 몫의 한도 (추정): 보통, 플레이어가 골목에 있을 때
 const IN = 5;                       // 갈림길 안: 가운데에서 이만큼(m)
 const TURN = 12, SIDE = 10.5;        // 폭이 SIDE m보다 좁은 골목에서 꺾는 차는 맞은편까지 휩쓴다. 마주 오는 차는 갈림길에서 TURN m 앞에 선다
+const YIELD = 4, HOLD = 25;         // 마주 선 지 YIELD초면 한 대가 물러나고, 비켜 준 자리에서 길어도 HOLD초 기다린다 (추정)
+const CLEAR = 3;                      // 물러나도 갈림길 가운데에서 이만큼(m)은 비워 둔다: 꺾는 차가 뒤를 스치지 않게 (추정)
 const LOOK = [38, 62];              // 어귀 앞 이 거리에서 들어갈지 정한다 (m)
 const seg = (x, z, a, b, c, d) => { const dx = c - a, dz = d - b, l = dx * dx + dz * dz || 1, t = max(0, min(1, ((x - a) * dx + (z - b) * dz) / l)); return [t, hypot(a + dx * t - x, b + dz * t - z), sqrt(l)]; };
 const cell = (i, j) => i * 100003 + j;
@@ -31,7 +33,7 @@ export function createAlleys(c) {
   const { edges, nodes, edgeBuckets, streamer, mkEdge, sample, laneCount, laneOffset, hash, agents, st } = c;
   let list = [], stems = new Map(), outs = new Map(), mouths = new Map(), buckets = new Map(), byKey = new Map(), ver = 0, nextId = -2e6, nextNode = 1e7;
   let job = null, stalls = [], stallsVer = 0, bx = NaN, bz = NaN, commits = -1, dirty = false, wait = 0, count = 0, moving = 0, inside = false, px = 0, pz = 0, chaser = null;
-  const me = { slot: -1, len: 4.8, motion: [0, 0, 0] }, nodeId = new Map(), tiles = new Map(), busy = new Map(), soon = new Map(), cross = new Map(), around = [], waits = new WeakMap(), gives = new WeakMap(), still = new WeakMap(), _p = [0, 0, 0, 0], stats = { builds: 0, ms: 0, in: 0, km: 0 };
+  const me = { slot: -1, len: 4.8, motion: [0, 0, 0] }, nodeId = new Map(), tiles = new Map(), busy = new Map(), soon = new Map(), cross = new Map(), around = [], waits = new WeakMap(), gives = new WeakMap(), still = new WeakMap(), pinned = new Map(), giving = new WeakMap(), asked = new WeakMap(), backs = [], _p = [0, 0, 0, 0], stats = { builds: 0, ms: 0, in: 0, km: 0 };
   const at = (e, s) => { _p[0] = s; sample(e, _p, _p); return _p; };
   const push = (m, k, v) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
 
@@ -223,7 +225,7 @@ export function createAlleys(c) {
     const r = e.ly.rev; if (e.ly.free >= PASS && !(e.w < SIDE && e.L < TURN + 6)) return false; // 양 끝에서 꺾는 짧은 골목은 넓어도 한쪽씩
     for (const a of busy.get(e) || []) if (a !== me && (a.motion[1] < .1 || e.L < 60)) return true; // 앞에 멈춘 차가 있는 좁은 골목에 줄지어 들어가면 서로 못 나온다. 짧으면(60 m, 추정) 한 대씩 지난다: 뒤에 차가 없어야 막혔을 때 돌아 나온다
     if (!r) return false;
-    for (const a of busy.get(r) || []) if (a !== me) return true;
+    for (const a of busy.get(r) || []) if (a !== me && !(giving.get(a)?.ready && a.edge === r)) return true; // 물러나 자리를 내준 차 옆으로는 지나간다
     if (!me?.cv) for (const a of soon.get(r) || []) if (a !== me && (a.cv || a.motion[1] > .3 && a.order < me?.order)) return true; // 다른 끝에서 지금 들어서는 차. 둘이 함께 들어가면 가운데서 마주 선 채 못 나온다
     return false;
   }
@@ -303,16 +305,103 @@ export function createAlleys(c) {
     if (ag.motion[1] > .3) gives.delete(ag); else if (!gives.has(ag)) gives.set(ag, c.now());
     return c.now() - (gives.get(ag) ?? c.now()) > PATIENT ? sp : min(sp, sqrt(4 * max(0, rem - stop)));
   }
+  // ---- 마주 선 차: 한 대가 비켜 갈 만큼 넓은 데까지 물러난다 ----
+  // 세워 둔 차 사이에서 만난 두 차는 실제로 뒤가 빈 쪽이 물러나 비켜 준다. 예전에는 30초를 마주 서 있다가 서로 스쳐 지나갔고, 모퉁이에서는 1분 넘게 풀리지 않았다
+  /** 지금 자리 뒤에서 차 b와 비켜 갈 수 있는 가장 가까운 자리(m). 없으면 -1 */
+  function spot(ag, e, b, from) {
+    const r = e.ly.rev, h = ag.len / 2 + 1, need = (ag.wid + b.wid) / 2 + .2, s0 = ag.motion[0]; let ok = 0, tight = -1;
+    for (let u = from + h; u > CLEAR - 1; u--) { // 앞쪽 3 m는 상대가 옆으로 벌어질 자리다
+      ok = laneOffset(e, 0, ag.wid, u) + laneOffset(r, 0, b.wid, e.L - u) >= need ? ok + 1 : 0;
+      const s = u + h;
+      if (s < s0 - 1 && !behind(ag, e, s)) return tight;
+      if (ok > h * 2 + 3 && s < s0 - 1) return s;
+      if (ok > h * 2 && tight < 0 && s < s0 - 1) tight = s; // 좀 빠듯한 자리: 더 나은 데가 없을 때만
+    }
+    return tight;
+  }
+  const behind = (ag, e, s) => !busy.get(e)?.some(a => a !== ag && a.edge === e && a.motion[0] < ag.motion[0] && a.motion[0] > s - (a.len + ag.len) / 2 - 1.5);
+  const stands = a => a.motion[1] < .1;
+  /** ag와 서로 막고 선 차 */
+  function rival(ag, e) {
+    const r = e.ly.rev, n = ag.nf === e ? ag.nx : null, rem = e.L - ag.motion[0];
+    if (!r || giving.has(ag)) return null;
+    for (const b of busy.get(r) || []) if (b !== me && b.edge === r && stands(b) && !giving.has(b)) { const g = rem - b.motion[0]; if (g > 0 && g < (ag.len + b.len) / 2 + 5) return b; }
+    if (n?.ly?.k === 0 && n.ly.rev && rem < TURN + 2) for (const b of busy.get(n.ly.rev) || []) if (b !== me && b.edge === n.ly.rev && stands(b) && b.nx === r && b.edge.L - b.motion[0] < TURN + 2) return b;
+    return null;
+  }
+  /** 그런 자리가 없는 짧은 골목: 들어온 갈림길 뒤로 나간다. 뒤로 이어진 빈 골목 */
+  function backOut(ag, e, b) {
+    const L = TURN + ag.len / 2; if (ag.motion[0] > 70 || !behind(ag, e, 0) || cross.get(e.u)?.some(a => a !== ag && a !== b)) return null;
+    for (const o of outs.get(e.u) || []) {
+      const q = o.ly.rev; if (!q || q === e || o === e || o.ly.k || o.ly.svc || !open(q) || q.L < L + ag.len || b.nx === o || q.dx1 * e.dx0 + q.dz1 * e.dz0 < -.2) continue;
+      if (!busy.get(q)?.length && !busy.get(o)?.length && !soon.get(q)?.length) return q;
+    }
+    return null;
+  }
+  /** b를 비켜 주려면 어디까지: { e 서는 길, s 그 위의 자리, d 물러날 거리 } */
+  function plan(ag, e, b) {
+    if (!plain(ag)) return null;
+    const m0 = ag.motion[0], s = spot(ag, e, b, min(m0 - 1, e.L - TURN - ag.len / 2)); if (s > 0) return { e, s, d: m0 - s };
+    const q = backOut(ag, e, b), l = TURN + ag.len / 2; return q && { e: q, s: q.L - l, d: m0 + l };
+  }
+  function giveWay(ag, e, by) {
+    const m = ag.motion, T = c.turns?.(); if (!T || !plain(ag)) return;
+    let b = by || pinned.get(ag), to = null;
+    if (b && !by) { const s = max(ag.len / 2 + CLEAR, m[0] - 7); if (m[0] - s > 2 && behind(ag, e, s)) to = { e, s, d: m[0] - s }; } // 돌아서는 차의 자리를 막고 섰다
+    if (!to && (b = by || rival(ag, e))) {
+      to = plan(ag, e, b); const q = !by && plan(b, b.edge, ag);
+      if (!to && q) return giveWay(b, b.edge, ag); // 양 끝이 막힌 짧은 골목에 갇힌 차: 들어오려고 기다리는 차가 물러난다
+      if (q && (q.d < to.d || q.d === to.d && b.order < ag.order)) return; // 상대가 덜 물러나도 된다
+    }
+    if (!to) return;
+    const P = [], p0 = at(e, m[0]), dx = m[4] - p0[0], dz = m[6] - p0[1], h0 = Math.atan2(m[8], m[7]), n = max(2, ceil(to.d / .25)), wrap = a => a - round(a / 6.283185307) * 6.283185307;
+    for (let i = 0, s = 0; i <= n; i++) {
+      const d = to.d * i / n, on = d <= m[0] || to.e === e ? e : to.e, u = on === e ? m[0] - d : on.L - (d - m[0]), p = at(on, u), o = laneOffset(on, 0, ag.wid, u), k = max(0, 1 - d / min(6, to.d)), w = k * k * (3 - 2 * k), h = Math.atan2(p[3], p[2]);
+      const x = p[0] + dx * w - p[3] * o * (1 - w), z = p[1] + dz * w + p[2] * o * (1 - w), l = P.at(-1); if (l) s += hypot(x - l.x, z - l.z);
+      P.push({ x, z, h: h + wrap(h0 - h) * w, d: -1, k: 0, s, e: on, u });
+    }
+    if (to.e !== e) { // 갈림길의 꺾인 점을 앞뒤 3 m로 고르게 펴고, 차는 그 길을 따라 뒤로 돈다
+      const X = P.map(p => p.x), Z = P.map(p => p.z);
+      for (let i = 1; i < n; i++) { const w = min(12, i, n - i); let x = 0, z = 0; for (let j = i - w; j <= i + w; j++) { x += X[j]; z += Z[j]; } P[i].x = x / (w * 2 + 1); P[i].z = z / (w * 2 + 1); }
+      for (let i = 1; i <= n; i++) { const a = P[i - 1], b = P[min(n, i + 1)], h = Math.atan2(a.z - b.z, a.x - b.x), k = max(0, 1 - i / 24); P[i].h = h + wrap(h0 - h) * k * k; P[i].s = a.s + hypot(P[i].x - a.x, P[i].z - a.z); }
+    }
+    P.s = to.s; P.stop = true;
+    const G = { e: to.e, r: e.ly.rev, b, n: ag.spawnN, bn: b.spawnN, t: c.now(), ready: false }; giving.set(ag, G); stats.gave = (stats.gave || 0) + 1;
+    T.follow(ag, P, to.e, ok => { G.ready = ok; G.cut = P.length <= n; G.e = ag.edge; G.t = c.now(); if (ok) { ag.nf = ag.nx = ag.n2 = ag.n2e = null; ag.turn = 0; } else giving.delete(ag); }).mute = 1; ag.sig = 0;
+  }
+  /** 비켜 준 차가 아직 기다려야 하나 */
+  function waiting(ag, e) {
+    const G = giving.get(ag); if (!G) return false;
+    const { b } = G, t = c.now() - G.t, r = e.ly.rev, s = e.L - ag.motion[0], gone = !b.active || b.spawnN !== G.bn;
+    const H = giving.get(b); // 둘 다 물러났으면 먼저 자리를 잡은 쪽이 간다
+    if (G.ready && G.e === e && !(H?.ready && H.bn === ag.spawnN && H.b === ag && H.t > G.t) && G.n === ag.spawnN && t < (G.cut ? YIELD * 2 : HOLD) && !(t > YIELD && !gone && !b.yard && b._wr === ag && b._who === 0 && c.now() - (still.get(b) ?? c.now()) > YIELD)) { // 자리가 모자라 상대가 못 지나가면 더 물러난다
+      if (r && busy.get(r)?.some(a => a !== me && a.edge === r && a.motion[0] < s + (a.len + ag.len) / 2)) return true;
+      if (!gone && (b.edge === G.r && G.r !== r || b.yard ? b._wr !== ag || t < 3 : b.nx === r && b.nf === b.edge && b.edge !== r)) return true;
+      if (t < 1) return true;
+    }
+    giving.delete(ag); still.delete(ag); return false;
+  }
+  /** 한 차가 1초에 한 번만 */
+  const tick = ag => { const t = c.now(), q = asked.get(ag); if (t - (q ?? -99) < 1 && t >= q) return false; asked.set(ag, t); return true; };
   /** 어귀에서 큰길 차에 양보하고, 마주 오는 차가 있는 좁은 골목에는 들어가지 않는다 */
   function speed(ag, e, sp) {
     if (ag.sr || ag.pursuit) return sp;
     sp = corner(ag, e, follow(ag, e, sp)); if (e.ly.k) return sp;
     sp = min(sp, e.vl * 1.1);
     if (ag.motion[1] > .3) still.delete(ag); else if (!still.has(ag)) still.set(ag, c.now()); else if (c.now() - still.get(ag) > 25 && plain(ag)) ag.respawn = 1; // 오래 굳은 차는 보이지 않을 때 다른 데로 간다
+    if (waiting(ag, e)) return 0;
+    const stood = c.now() - (still.get(ag) ?? c.now());
+    const think = stood > YIELD && ag.motion[1] < .1 && tick(ag);
+    if (think) backs.push([ag, e]); // 몸을 그리는 걸음 밖(frame)에서 물러나기 시작한다
     const n = ag.nx, m = ag.motion, rem = e.L - m[0] - ag.len / 2; if (ag.nf !== e || !n || rem > 25) return sp;
     if (!n.ly || n.ly.k === 2) {
       if (e.el >= 0) return sp;
       const d = rem - max(mouths.get(e.v) || n.w / 2, n.ly ? c.laneRight(n.ly.of, n.ly.s0) : c.laneRight(n, 0)) - 1.2; if (d < -1.6) return sp;
+      // 넓은 길을 가로질러 왼쪽으로 나가려다 20초(추정)를 서 있었으면 오른쪽으로 나간다
+      if (stood > 20 && turnR(e, n) <= .25 && think && plain(ag)) {
+        const o = outOf(e.v).find(b => (!b.ly || b.ly.k === 2) && turnR(e, b) > .25 && fine(e, b));
+        if (o && !ag.cv) { ag.nx = o; ag.n2 = ag.n2e = null; ag.turn = c.turnOf(e, o); } else if (o) { around.push([ag, e, o]); return 0; }
+      }
       return min(sp, clear(ag, e, n) ? max(2.5, sqrt(9 + 4 * max(0, d))) : sqrt(4 * max(0, d)));
     }
     // 갈림길 안에 다른 차가 있으면 그 차가 빠질 때까지 앞에서 기다린다
@@ -338,7 +427,11 @@ export function createAlleys(c) {
       const q = a.edge, m = a.motion; if (a === ag || !a.active || !q || abs(m[4] - x) > 60 || abs(m[6] - z) > 60) continue;
       let gap;
       if (of) { if (q === of || q.ly?.of === of) gap = s0 - m[0] - (q.ly?.k === 2 ? s0 : 0); else if (!right && !q.ly && (m[4] - x) * m[7] + (m[6] - z) * m[8] < 0 && hypot(m[4] - x, m[6] - z) < 45) gap = hypot(m[4] - x, m[6] - z); else continue; if (right && q === of && a.lane < laneCount(of) - 1) continue; }
-      else if (q.v === e.v && q !== e && !q.ly) gap = q.L - m[0]; else continue;
+      else if (q.v === e.v && q !== e && !q.ly) {
+        // 우회전은 들어설 길의 끝 차로로만 나간다: 맞은편 차로와 옆 차로의 차는 막지 않는다. 예전에는 왕복 모든 차로가 한꺼번에 비기를 기다려 1분 넘게 섰다
+        if (right && (q.dx1 * n.dx0 + q.dz1 * n.dz0 < .5 ? !(a.nf === q && a.nx === n) : a.lane < laneCount(q) - 1)) continue;
+        gap = q.L - m[0];
+      } else continue;
       gap -= a.len / 2; if (gap < -8 || m[1] < .4 && (gap > 3 || a._who === 3 || a._wr === ag)) continue; // 플레이어 차(3)나 바로 나 때문에 선 차. 그 차를 기다리면 셋이 서로 기다린다
       if (gap < (zip && m[1] < 4 ? 1 + m[1] : 4 + m[1] * 3)) return false;
     }
@@ -381,8 +474,12 @@ export function createAlleys(c) {
     if (job) { do if (job.next().done) job = null; while (job && performance.now() - t0 < 1); stats.ms += performance.now() - t0; }
     // 길이 안 나 돌아서는 차. 꺾던 곡선 위에 서 있었을 수 있어 지금 자세에서 돌아서는 길을 만든다 (예전에는 한순간에 뒤집혔다)
     for (const [a, e, b] of around.splice(0)) if (a.active && a.edge === e && !b.dead && !c.turns?.()?.back(a, e, b) && !a.cv && b === e.ly?.rev) { a.nf = e; a.nx = b; a.n2 = a.n2e = null; a.turn = 1; }
-    busy.clear(); soon.clear(); cross.clear(); count = moving = 0;
-    for (const a of agents) { if (!a.active || !a.edge) continue; moving++; const l = a.edge.ly, b = a.nx; if (b?.ly?.k === 0 && a.nf === a.edge && (!l || l.k) && a.edge.L - a.motion[0] < 20) push(busy, b, a); if (!l) continue; if (l.k === 1 && a.cv) push(cross, a.edge.v, a); // 곧 들어갈 골목도 차지한 것으로 본다
+    for (const [a, e] of backs.splice(0)) if (a.active && a.edge === e && !e.dead && !a.yard && !a.respawn) giveWay(a, e);
+    busy.clear(); soon.clear(); cross.clear(); pinned.clear(); count = moving = 0;
+    for (const a of agents) { // 갈림길을 막 돈 차가 꺾으려고 코를 내민 차에 걸려 섰다: 내민 차가 물러난다
+      const w = a._wr; if (a.active && a.edge?.ly && a._who === 0 && w?.cv && w.edge?.ly && w.edge.v === a.edge.u && a.motion[0] < 10 && stands(a) && stands(w) && c.now() - (still.get(a) ?? c.now()) > YIELD) pinned.set(w, a);
+    }
+    for (const a of agents) { if (!a.active || !a.edge) continue; moving++; const l = a.edge.ly, b = a.nx; if (a.yard?.by === 'turn' && a.yard.hold > 3 && a._who === 0 && a._wr?.edge?.ly) pinned.set(a._wr, a); if (b?.ly?.k === 0 && a.nf === a.edge && (!l || l.k) && a.edge.L - a.motion[0] < 20) push(busy, b, a); if (!l) continue; if (l.k === 1 && a.cv) push(cross, a.edge.v, a); // 곧 들어갈 골목도 차지한 것으로 본다
       // 아직 꺾는 중인 차(a.cv)는 갈림길을 벗어나도 뒤가 남아 있다
       if (!l.k && b?.ly?.k === 0 && a.nf === a.edge && a.edge.L - a.motion[0] < 14) push(soon, b, a);
       if (!l.k) { push(busy, a.edge, a); count++; if (a.edge.L - a.motion[0] < IN) push(cross, a.edge.v, a); else if (a.motion[0] < IN || a.cv && a.motion[0] < IN * 2) push(cross, a.edge.u, a); } }

@@ -43,16 +43,19 @@ const traffic = createTrafficManager({ scene: new THREE.Scene(), manifest, heigh
 await traffic.readySignals;
 const ref = () => { const t = performance.now(); let s = 0; for (let i = 0; i < 2e6; i++) s += Math.sqrt(i); globalThis.__s = s; return performance.now() - t; };
 for (let i = 0; i < 1200; i++) traffic.update(1 / 60, st.pos, null, []); // 20 s to fill the ring
+// One whole light cycle (42 s): in 5 s the share of cars on green decides. New lights (PR 2536) raised that 5 s value from 0.17 to 0.24
+// while the cost over whole cycles stayed the same (0.63 and 0.65 ms).
+const N = 420;
 let cars = 0, peak = 0; const refs = [], ms = [];
 for (let r = 0; r < 6; r++) {
   refs.push(ref());
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < N; i++) {
     const t = performance.now(); traffic.update(1 / 60, st.pos, null, []); ms.push(performance.now() - t);
     const n = traffic.agents.reduce((k, a) => k + (a.active ? 1 : 0), 0); cars += n; peak = Math.max(peak, n);
   }
 }
 refs.sort((a, b) => a - b); ms.sort((a, b) => a - b); // medians: another process on the machine stretches a few updates a lot
-const per = ms[150], avg = cars / 300, refMs = refs[3], upd = per / refMs;
+const per = ms[N * 3], avg = cars / (N * 6), refMs = refs[3], upd = per / refMs;
 // Sunday noon (2026-12-24 cloud: 170 cars, update cost the same as on Wednesday within noise): the weekend curve fills the ring again
 globalThis.__game.weekday = 0;
 for (let i = 0; i < 1200; i++) traffic.update(1 / 60, st.pos, null, []);

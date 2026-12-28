@@ -179,12 +179,19 @@ export async function connect(ctx) {
       action(t('‹ 돌아가기','‹ Back'),leave);
       const line = note(t('불러오는 중','Loading'));
       try {
-        const mod = await import('./access/sheet.js');
+        // Only on tap, overlap the district request with loading the sheet
+        // and its distance helpers. Both belong to this cancellable visit.
+        const [mod,rows] = await Promise.all([
+          import('./access/sheet.js'),
+          import('./access/packs.js').then(m=>m.routeRows(route,signal)),
+            import('./access/ranking.js')
+        ]);
         if (signal.aborted || !d.open) return;
         const ui = {t,en,button,body,action,el,d,note};
-        await mod.showAccess({ui,route,index,pass,ctx,reset,signal,leave});
+        mod.showAccess({ui,route,index,pass,ctx,reset,signal,leave,rows});
       } catch {
         if (signal.aborted || !d.open) return;
+        loads.cancel(); // A failed sheet import can leave the pack request in flight.
         line.textContent = t('시설 정보를 불러오지 못했어요','Could not load local facilities');
         action(t('다시 시도','Retry'),()=>facilities(route,index,back));
       }

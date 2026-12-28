@@ -63,4 +63,15 @@ const pending = districtRows(province,'q42056',{...options,signal:controller.sig
 controller.abort();
 await assert.rejects(pending,{name:'AbortError'});
 assert.deepEqual(await districtRows(province,'q42056',options),[row]);
+
+// A valid district needs no second array. Never mutate cached loader
+// responses, even when invalid rows are interleaved with usable points.
+const frozen = Object.freeze([Object.freeze(row)]);
+const loadRows = rows => districtRows(province,'q42056',{load:async()=>({version:1,rows})});
+assert.equal(await loadRows(frozen),frozen);
+const mixed = Object.freeze([null,row,undefined,row,null]);
+assert.deepEqual(await loadRows(mixed),[row,row]);
+assert.deepEqual(await loadRows(mixed),[row,row]);
+assert.deepEqual(await loadRows([null,1,false]),[]);
+
 console.log('Detour markers, user overrides, district isolation and cancelled loads passed');

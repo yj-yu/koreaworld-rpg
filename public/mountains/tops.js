@@ -51,7 +51,10 @@ function all(p, env) {
   const t = summit(p, env.H), white = whiteness(p.id, t.y), day = today(), tail = [t.ver, white.snow, white.rime, day.m].join('.'), k = kept.get(p.id); if (k?.tail === tail) return k;
   const said = notice(p, day), n = { tail, tops: pieces(p, t, env, white, day.m).map(s => named(s, p.id, tail)), trail: [] };
   if (!p.marked && !p.parts.bare) n.trail = approach({ p, x: t.x, z: t.z }, env, goals(p), said).map(s => named({ ...s, white, make: trail }, p.id + 't', tail));
-  const path = n.trail.filter(s => s.t === 'soil').flatMap(s => s.way.pts); for (const s of n.tops) s.path = path;
+  // Soil sections slice one approach by distance. Each carries the entire
+  // way, so share its points once for vegetation clearance.
+  const path = n.trail.find(s => s.t === 'soil')?.way.pts || [];
+  for (const s of n.tops) s.path = path;
   kept.set(p.id, n); return n;
 }
 const near = (x, z, r) => PEAKS.filter(p => abs(p.x - x) < r + 300 && abs(p.z - z) < r + 300);

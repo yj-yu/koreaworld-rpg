@@ -3,8 +3,9 @@ import { Group, Vector3 } from '../src/three-ns.js';
 import { airports, local } from '../public/airports/layout.js';
 import { hubOf } from '../public/airports/hub-flights.js';
 import { boarding, jetX, elbow } from '../public/airports/boarding.js';
+import { claimLine } from '../public/airports/checkpoint.js';
 import { seats } from '../public/airports/cabin.js';
-import { passengerTrip, period, closes } from '../public/airports/service.js';
+import { passengerTrip, period, closes, schedule, opens } from '../public/airports/service.js';
 import { regionalCheckIn } from '../public/airports/check-in.js';
 import { kioskX, kioskZ } from '../public/airports/kiosk.js';
 
@@ -48,6 +49,54 @@ import { kioskX, kioskZ } from '../public/airports/kiosk.js';
 const field = code => airports.find(a => a.code === code);
 const yeosu = field('RSU'), gimpo = field('GMP'), jeju = field('CJU');
 const tag = 'KO000037';
+
+// A traveller may remain at a kiosk through closure or suspend the tab.
+{
+  const flight = {slot: 10, number: 'KO111', start: 1200, elapsed: closes - 1, dest: jeju};
+  let now = (flight.start + closes) * 1000 - 1000, reads = 0;
+  const current = () => { reads++; return flight; };
+  function issue(id) {
+    const desk = regionalCheckIn({now: () => now}), messages = [];
+    const linger = (x, z) => {
+      for (let i = 0; i < 10; i++) desk.scan(x, z, .1, current, null, text => messages.push(text), id);
+    };
+    linger(-kioskX, kioskZ + .8);
+    linger(7.14, 13.4);
+    const tag = desk.tag;
+    assert.match(tag, /^KO[0-9]{6}$/);
+    const reprint = () => linger(kioskX, kioskZ + .8);
+    reprint();
+    assert.equal(desk.tag, tag);
+    return {desk, tag, messages, reprint};
+  }
+  const a = issue('alice'), b = issue('bob');
+  assert.notEqual(a.tag, b.tag, 'same flight, separate claim tickets');
+  assert.equal(a.tag, issue('alice').tag);
+  reads = 0;
+  now += 999;
+  a.reprint();
+  assert.equal(a.desk.tag, a.tag);
+  now++;
+  a.reprint();
+  now += period * 1000;
+  b.reprint();
+  for (const passenger of [a, b]) {
+    passenger.reprint();
+    assert.equal(passenger.desk.pass, undefined);
+    assert.equal(passenger.messages.filter(text => text.includes('돌려받')).length, 1);
+  }
+  assert.equal(reads, 0, 'no timetable polling or automatic rebooking');
+  flight.slot += 2;
+  flight.start += period * 2;
+  a.desk.scan(0, 17, .1, current, null, () => {});
+  a.reprint();
+  assert.equal(a.desk.pass.slot, flight.slot);
+  assert.equal(a.desk.tag, null);
+  now = (flight.start + closes) * 1000;
+  a.reprint();
+  assert.equal(a.desk.pass, undefined);
+  assert.match(a.messages.at(-1), /다시 수속/);
+}
 
 // A departure can close while the traveller walks back from bag drop.
 // Resolving the printed tag must use the same cutoff as issuing the pass.
@@ -131,7 +180,8 @@ function depart(from, dest, bagTag, previous) {
   const [,z]=local(ride.route.target,st.pos.x,st.pos.z);
   assert.ok(Math.abs(z-elbow+finalSeat.z)<.001,'disembark beside the last seat, even after standing up');
   assert.equal(st.airTrip, null);
-  assert.match(messages.at(-1), /부친 가방/);
+  assert.match(messages.at(-1), /부친 가방.*중앙 벨트/);
+  assert.doesNotMatch(messages.at(-1), /받았습니다/);
 }
 
 for (const checked of [false, true]) {
@@ -141,6 +191,73 @@ for (const checked of [false, true]) {
   assert.equal(st.airTrip, null);
   assert.equal(messages.filter(text => text.includes('부친 가방')).length, checked ? 1 : 0);
 }
+
+// Exercise the same physical lane on every regional bearing. No stops,
+// detours or additional interactions are needed to collect a checked bag.
+function reclaim(field, t, action) {
+  const {start} = schedule(field, t, 1800000000000);
+  const clock = { now: () => (start + opens + 1) * 1000 };
+  const stand = {t, d:t.door + jetX, extend(){}, status(){}};
+  const gate = boarding(field, [stand], () => true, () => {}, clock);
+  const pass = {bag:action === 'hand' ? 'hand' : 'sent', tag:action === 'legacy' ? null : tag};
+  const p = new Vector3(), st = {pos:p, airTrip:pass, mode:'walk', tpFrom:1};
+  const messages = [], toast = text => messages.push(text);
+  const receipts = () => messages.filter(text => text.includes('부친 가방을 받았습니다'));
+  function step(x, z) {
+    const ox=p.x, oz=p.z;
+    p.x+=t.u*x-t.v*z;
+    p.z+=t.v*x+t.u*z;
+    const y=gate.walk(p,ox,oz,st,toast,.1);
+    if(y!=null)p.y=y;
+    gate.update(p);
+  }
+  assert.ok(gate.reserve(t,0));
+  gate.arrive(t,st,toast);
+  gate.update(p);
+  const panel = stand.indicators;
+  assert.equal(panel.reclaim,action!=='hand');
+  assert.equal(messages.at(-1).includes('중앙 벨트'),action!=='hand');
+  assert.equal(receipts().length,0);
+  step(-jetX,0);
+  if(action==='stride') {
+    step(0,26-elbow);
+    assert.ok(!gate.inside);
+    assert.ok(messages.at(-1).includes(tag),'pickup survives a single step through both doors');
+  } else {
+    step(0,-10-elbow);
+    assert.ok(!panel.exit && panel.arrival,'arrival continues after the gate releases the aircraft');
+    assert.equal(panel.reclaim,action!=='hand');
+    if(action==='cancel') {
+      st.tpFrom++;
+      gate.update(p);
+      assert.ok(!gate.inside);
+    } else if(action==='turn') {
+      step(0,-12);
+      assert.ok(gate.booking && !panel.arrival);
+      step(0,37);
+    } else {
+      step(0,claimLine+10-.1);
+      assert.equal(receipts().length,0);
+      step(0,.2);
+      assert.ok(!panel.reclaim && panel.arrival);
+      step(0,-1);
+      step(0,1);
+      step(0,14);
+    }
+  }
+  assert.ok(!panel.reclaim && !panel.arrival);
+  if(['hand','cancel','turn'].includes(action))assert.equal(receipts().length,0);
+  else {
+    assert.equal(receipts().length,1);
+    assert.equal(receipts()[0].includes(tag),action!=='legacy');
+  }
+}
+for(const airport of airports)for(const terminal of airport.terminals){
+  if(hubOf(airport, terminal))continue;
+  reclaim(airport,terminal,'walk');
+  reclaim(airport,terminal,'stride');
+}
+for(const action of ['hand','legacy','cancel','turn'])reclaim(yeosu,yeosu.terminals[0],action);
 
 for (const cause of ['timeout', 'cancel', 'new trip', 'pilot lost', 'mode']) {
   const { st, ride, step } = depart(yeosu, gimpo, tag);

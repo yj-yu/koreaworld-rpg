@@ -198,7 +198,7 @@ export function installConversations({origin,budget,cues}) {
       if (!shoot || last.st!==st && !found) last.holding=0;
       if (!shoot || !found) last.found=null;
       const seed=((Math.imul(a.hs0|0,2654435761)>>>8)+.5)/16777216;
-      let yaw=0,bend=0,joy=0,brow=0,voice=0,hand,side=seed<.23?-1:1,elapsed=0,strength=0,exchange,support;
+      let yaw=0,bend=0,joy=0,brow=0,voice=0,hand,side=seed<.23?-1:1,elapsed=0,strength=0,exchange,support,leaflet;
       if (peer) {
         const mode=direct?'direct':greeting?'greet':staged?'scene':'turn';
         if (last.mode!==mode || last.peer!==peer || direct && last.speaker!==!!a.say) {
@@ -243,8 +243,15 @@ export function installConversations({origin,budget,cues}) {
           else {
             const d=Math.sqrt(distance(a,peer));
             bend=.083*beat(s,.12,.73);
-            const reach=rise((d-.43)/.44)*rise((1.65-d)/.42)*rise((Math.cos(turnTo)-.35)/.42);
-            move(name==='give'?'reach':'take',s,.8*reach,1.15);
+            // street-scenes uses 'give' for a one-handed 'take' with
+            // luggage. Both can reach on the promoter's side of the path.
+            side=turnTo>0?-1:1;
+            leaflet=peer;
+            // The paper is already held out to the side of the path.
+            // Ease down as it passes the shoulder or across a step.
+            const reach=rise((d-.43)/.44)*rise((1.65-d)/.42)*
+              rise((Math.cos(turnTo)-.065)/.42)*rise((.24-Math.abs(a.y-peer.y))/.12);
+            move('take',s,.8*reach,1.15);
           }
         } else if (staged) {
           const act=a.act,name=act?.name,s=t-requests.get(act);
@@ -498,8 +505,8 @@ export function installConversations({origin,budget,cues}) {
       if (free!==2) {
         if (hand===cues.talk_both[0]) hand=cues.talk_hand[0];
         if (hand===cues.text[0]) hand=cues.phone[0];
-        if (!free || both.has(hand) && !exchange || support) strength=0;
-        if (!free || last.side!==free || both.has(last.hand) && !last.exchange || last.support) last.weight=0;
+        if (!free || support || (leaflet ? side!==free : both.has(hand) && !exchange)) strength=0;
+        if (!free || last.side!==free || both.has(last.hand) && !last.exchange && !last.leaflet || last.support) last.weight=0;
         if (free) side=free;
       }
       // Start a reach at the top of a wave, or bring the raised phone
@@ -519,12 +526,12 @@ export function installConversations({origin,budget,cues}) {
       const maxStep=dt*(last.support?1.65:2.35);
       if (hand===cues.pick_up[0] || last.hand===cues.pick_up[0]) {
         last.weight=strength;last.hand=hand;last.side=side;last.elapsed=elapsed;
-        last.exchange=last.support=null;
+        last.exchange=last.support=last.leaflet=null;
       } else if (last.weight>.015 && (last.hand!==hand || last.side!==side)) {
         last.weight-=Math.min(maxStep,last.weight*(1-Math.exp(-dt*18)));
         last.elapsed=last.hand===cues.flyer[0]?Math.max(0,last.elapsed-3*dt):Math.min(6,last.elapsed+dt);
       } else {
-        last.hand=hand;last.side=side;last.elapsed=elapsed;last.exchange=exchange;last.support=support;
+        last.hand=hand;last.side=side;last.elapsed=elapsed;last.exchange=exchange;last.support=support;last.leaflet=leaflet;
         last.weight+=clamp((strength-last.weight)*(1-Math.exp(-dt*18)),-maxStep,maxStep);
         // Both participants must finish lowering their arms before the
         // next step (a thank-you bow can start after just 1.2 seconds).
@@ -555,6 +562,10 @@ export function installConversations({origin,budget,cues}) {
         if (arm && (last.exchange || last.support)) {
           if ((last.exchange || last.support)!==peer || !cast.has(peer)) return;
           request.push(cast.get(peer).face[0]);
+        }
+        if (arm && last.leaflet) {
+          if (last.leaflet!==row.reply) return;
+          row.leaflet=cast.get(last.leaflet).face[0];
         }
         return request;
       }
@@ -601,7 +612,7 @@ export function installConversations({origin,budget,cues}) {
       for (const [a,row] of cast) {
         const action=project(a,row,seen);
         if (!action) continue;
-        if (!row.grip) out.push({action,greeting:row.greeting,range:distance(a,viewer)});
+        if (!row.grip) out.push({action,greeting:row.greeting,leaflet:row.leaflet,range:distance(a,viewer)});
         else {
           row.grip[5]=action[5];
           row.grip[6]=action[6];
@@ -625,6 +636,12 @@ export function installConversations({origin,budget,cues}) {
       // The distance cap can split a pair. Never transfer to a culled
       // hand, or to an unrelated person who reused the same actor slot.
       return selected.filter((action,i)=>{
+        const seller=group[i].leaflet;
+        if (seller!=null) {
+          if (!selected.some(g=>g[0]===seller && g[1]===cues.flyer[0])) return false;
+          action.push(seller);
+          return true;
+        }
         if (action.length===11 && action[1]===cues.reach[0])
           return selected.some(g=>g.length===11 && g[0]===action[7] && g[7]===action[0]);
         if (action.length!==8 || action[1]===cues.reach[0] || group[i].greeting) return true;

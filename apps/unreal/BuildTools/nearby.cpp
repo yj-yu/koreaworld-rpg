@@ -210,6 +210,34 @@ static void CheckHandset(const std::string& Root,const Collection& Table)
         const Position V{A.X-B.X,A.Y-B.Y,A.Z-B.Z};
         return std::sqrt(KoopLive::Dot(V,V));
     };
+    // A passer approaches from each side. Check their skinned hand
+    // against the top of the same sheet that the promoter is holding.
+    for (bool Left : {false,true})
+    {
+        const auto Data=Read(Root+(Left?"TakeLeft.kxl":"TakeRight.kxl"));
+        assert(Frame.Open(Data.data(),Data.size()) && Frame.Gestures.Count==2);
+        const auto* Cue=Frame.Gestures.Find(0);
+        const auto* Reply=Frame.Gestures.Find(1);
+        assert(Cue && Cue->IsFlyer() && Reply && Reply->Body && !Reply->Device);
+        Palm Hands[2];
+        ReadHands(Table,Frame,Hands,true,Left);
+        U32 Row=0;
+        const auto A=Frame.Base.At(0);
+        const auto* R=Table.Find(A.Model,Row);
+        assert(R);
+        const auto F=Frame.AtFace(0);
+        const auto P=Cue->Prop(false).OnCrowd(R->Waist,R->HeadZ,Expression(F,A.Id,Cue).Bend,F.Width,A.Scale);
+        // The free edge is 12.9 cm up the local Z axis from the grip.
+        const float X=P.Centre.X+25.8f*(P.X*P.Z+P.W*P.Y);
+        const float Y=P.Centre.Y+25.8f*(P.Y*P.Z-P.W*P.X);
+        const float Z=P.Centre.Z+12.9f-25.8f*(P.X*P.X+P.Y*P.Y);
+        const float Yaw=A.Yaw*.01745329252f,C=std::cos(Yaw),S=std::sin(Yaw);
+        const Position Edge{A.At.X+C*X-S*Y,A.At.Y+S*X+C*Y,A.At.Z+Z};
+        float Gap=1e6f;
+        for (const auto& V:Hands[1]) Gap=std::min(Gap,Distance(Edge,V));
+        std::cout<<"Passing hand to flyer edge in cm "<<Gap<<std::endl;
+        assert(Gap<6.f);
+    }
     Position First{};
     for (U32 Left=0;Left<4;++Left) for (U32 Owner=0;Owner<2;++Owner)
     {

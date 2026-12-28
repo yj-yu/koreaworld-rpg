@@ -4,6 +4,39 @@ import { O } from '../scripts/lib/korea-cells.mjs';
 import { parkingPoints } from '../scripts/regional-access/sources.mjs';
 import { collect, normalize, shortlist, usableName } from '../scripts/regional-access/points.mjs';
 import { serialize } from '../scripts/regional-access/build.mjs';
+import { includeDesignated } from '../scripts/regional-access/designated.mjs';
+
+// Historical open toilets require both an address and a polygon match.
+// Even if the name changes, a nearby municipal listing gets priority.
+{
+  const original = {
+    title: '전국공중화장실표준데이터', license: '이용허락범위 제한 없음', url: 'https://www.data.go.kr/data/15012892/standard.do',
+    dates: ['2017-01-01', '2020-06-02'], rows: [['군청 화장실', 37, 128]],
+  };
+  const snapshot = records => ({
+    title: original.title, license: original.license, url: original.url, type: '개방화장실',
+    fields: ['district', 'name', 'lat', 'lon', 'date'], window: original.dates, groups: { gw: records },
+  });
+  const within = p => p.lat >= 37 ? { region: 'gw', name: '고성군' } : undefined;
+  const add = data => includeDesignated(original, data, within);
+  const data = snapshot([
+    ['고성군', '별관', 37.0001, 128, '2018-09-22'],
+    ['고성군', '군청', 37.0006, 128, '2019-02-05'],
+    ['고성군', '보건소', 37.01, 128, '2019-02-05'],
+    ['고성군', '시장개방화장실', 37.02, 128, '2019-02-05'],
+    ['고성군', '분류 밖', 36.98, 128, '2019-02-05'],
+    ['양양군', '주소 불일치', 37.04, 128, '2019-02-05'],
+  ]);
+  assert.deepEqual(add(data).rows, [
+    ...original.rows, ['보건소 (개방화장실)', 37.01, 128], ['시장개방화장실', 37.02, 128],
+  ]);
+  assert.equal(original.rows.length, 1);
+  assert.equal(add({ ...data, groups: { gn: data.groups.gw } }).rows.length, 1);
+  assert.throws(() => add({ ...data, license: '' }), /Unexpected/);
+  assert.throws(() => add({ ...data, type: '이동화장실' }), /Unexpected/);
+  assert.throws(() => add(snapshot([['고성군', '센터', 37, 128, '2020-06-03']])), /Invalid/);
+  assert.throws(() => add(snapshot([['고성군', '센터', 37, 128, '2018-06-03', 'extra']])), /columns/);
+}
 
 // Public lot coordinates live in the KLOT trailer even when no rendered
 // stall fits. Test a negative grid coordinate and a non-zero DataView offset.

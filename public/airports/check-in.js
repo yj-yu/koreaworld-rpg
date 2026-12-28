@@ -12,10 +12,21 @@ function eligible(current,t){
   return flight.elapsed>=closes?current(t,(flight.start+period)*1000):flight;
 }
 
+// A local claim receipt, not a reservation. Keep the six digits and
+// offline numbering without putting the crew identifier on the pass.
+function claimTag(flight,traveller){
+  let value=Math.abs(flight.slot*37)%1000000;
+  if(traveller!=null){
+    const key=flight.number+'/'+flight.dest.code+'/'+traveller;
+    for(let i=0;i<key.length;i++)value=(value*31+key.charCodeAt(i))%1000000;
+  }
+  return 'KO'+String(value).padStart(6,'0');
+}
+
 // A printed seat is a preference. The flight room resolves conflicts on
 // departure, so a kiosk never holds a multiplayer seat for a no-show.
-export function regionalCheckIn() {
-  let side=0, held=0, pass;
+export function regionalCheckIn(time) {
+  let side=0, held=0, pass, cutoff;
   function reset(){
     side=held=0;
     pass=undefined;
@@ -30,6 +41,14 @@ export function regionalCheckIn() {
     const drop=z>=13.27 && z<14.25 && Math.abs(Math.abs(x)-7.14)<.76;
     const near=z>kioskZ+.36 && z<kioskZ+1.29 && Math.abs(Math.abs(x)-kioskX)<.63;
     const at=drop?2*Math.sign(x):near?Math.sign(x):0;
+    // A completed scan can outlive its flight while the tab is suspended.
+    // Require a fresh approach before printing a different destination.
+    if(at && at===side && pass && time && time.now()>=cutoff){
+      held=dwell;
+      if(pass.tag)return missed(toast);
+      pass=undefined;
+      return toast(tr('탑승 마감 / 입구에서 다음 항공편으로 다시 수속하세요.'));
+    }
     if(at!==side){
       side=at;
       held=0;
@@ -53,13 +72,14 @@ export function regionalCheckIn() {
         toast(tr('탑승 마감 / 입구에서 다음 항공편으로 다시 수속하세요.'));
         return;
       }
-      pass.tag='KO'+String(Math.abs(flight.slot*37)%1000000).padStart(6,'0');
+      pass.tag=claimTag(flight,traveller);
       toast(tr('수하물표 {0} / 도착 후 가방을 찾으세요.').replace('{0}',pass.tag));
       return;
     }
     const label=kioskSeat(flight.slot,at<0,traveller);
     const tag=matches(flight)?pass.tag:null;
     if(pass?.tag&&!tag)missed(toast);
+    cutoff=(flight.start+closes)*1000;
     pass={slot:flight.slot, number:flight.number, to:flight.dest.code, label, tag};
     if(tag){
       toast(tr('{0}행 {1} / 01번 탑승구 / {2}석 / 수하물표 {3}').replace('{0}',pass.to)

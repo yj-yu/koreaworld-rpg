@@ -34,21 +34,31 @@ for (const kind of ['ambulance', 'police', 'firetruck']) {
 }
 
 // 3. 보통 차가 골목을 지나다닌다. 마주 서서 굳거나, 겹치거나, 옆으로 튀지 않는다
-const seen = new Set(), stuck = new Map(), last = new Map(); let sum = 0, n = 0, hit = 0, jump = 0, long = 0;
+// 굳은 차: 1분 넘게 섰고 앞차를 따라가면 서로 막고 있거나 골목 가운데서 끝난다. 큰길로 나가려고 골목 끝에서 틈이나 신호를 기다리는 줄(큰길이 붐비면
+// 1분이 넘는다)과 골목에 선 플레이어 뒤의 줄은 굳은 것이 아니다
+const locked = a => {
+  let w = a;
+  for (let k = 0; k < 8; k++) {
+    if (w._who === 0 && w._wr?.motion) { w = w._wr; continue; }
+    return !(w._who === 2 || w.edge && w.motion[0] > w.edge.L - 20);
+  }
+  return true;
+};
+const firm = new Set(), seen = new Set(), stuck = new Map(), last = new Map(); let sum = 0, n = 0, hit = 0, jump = 0, long = 0;
 for (let i = 0; i < 30 * 90; i++) {
   run(1); if (i % 60 === 0) await tick(1);
   for (const a of T.agents) {
     const m = a.motion, p = last.get(a); if (!a.active || !a.edge) { last.delete(a); continue; }
     if (p && p[2] === a.spawnN && a.edge.ly && Math.hypot(m[4] - p[0], m[6] - p[1]) > m[1] / 30 + .5) jump++;
     last.set(a, [m[4], m[6], a.spawnN]); if (!inAlley(a)) continue;
-    sum++; const id = a.kind + a.slot + ':' + a.spawnN; seen.add(id); const q = m[1] < .1 ? (stuck.get(id) || 0) + 1 / 30 : 0; stuck.set(id, q); long = Math.max(long, q);
+    sum++; const id = a.kind + a.slot + ':' + a.spawnN; seen.add(id); const q = m[1] < .1 ? (stuck.get(id) || 0) + 1 / 30 : 0; stuck.set(id, q); long = Math.max(long, q); if (q > 60 && locked(a)) firm.add(id);
     for (const b of T.agents) if (b !== a && inAlley(b) && Math.hypot(b.motion[4] - m[4], b.motion[6] - m[6]) < 9 && overlap(a, b) > .3) hit++;
   }
   n++;
 }
 assert.ok(sum / n > 8 && seen.size > 25, `${(sum / n).toFixed(1)} cars in the alleys, ${seen.size} different ones`);
 assert.ok(hit < sum * .002, `${hit} overlapping frames of ${sum}`); assert.ok(jump <= 2, `${jump} sideways jumps`);
-assert.ok([...stuck.values()].filter(q => q > 60).length <= 1, 'no lasting stand-off');
+assert.ok(firm.size <= 1, `no lasting stand-off (${[...firm].join(', ')})`);
 console.log(`[PASS] ${(sum / n).toFixed(1)} cars in the alleys, ${seen.size} different ones in 90 s, longest wait ${long.toFixed(0)} s, ${hit} overlap frames`);
 
 // 4. 골목에 숨은 플레이어를 순찰차가 길을 따라 들어와 찾는다 (건물 너머에서 벽에 막혀 서지 않는다)

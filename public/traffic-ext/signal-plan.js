@@ -159,22 +159,29 @@ export function* planSignals({ edges, nodes, lights }, inBox, first = 0, kept = 
   for (const [l, ks] of of) span.set(l, ks.reduce((s, k) => s + links[k][5], 0));
   const order = [...of.keys()].sort((a, b) => span.get(b) - span.get(a) || a - b), set = new Set();
   const G = new Map(order.map(l => [l, [throughGreen(lights[l], 0), throughGreen(lights[l], 1)]]));
-  const gain = (l, off, all) => {
-    let v = 0;
-    for (const k of of.get(l)) {
-      const edge = links[k], a = edge[0], b = edge[2], o = a === l ? b : a;
-      if (!all && !set.has(o)) continue;
-      const left = G.get(a)[edge[1]], right = G.get(b)[edge[3]];
-      const oa = a === l ? off : lights[a][4], ob = b === l ? off : lights[b][4];
-      v += edge[5] * overlap(left[1], right[1], right[0] - ob - (left[0] - oa) - edge[4]) / Math.min(left[1], right[1]);
-    }
-    return v;
-  };
+  // The first candidate keeps the current offset and wins a near tie.
+  // Read each link once per light. Accumulate every candidate in the same
+  // link order and preserve the original subtraction order at both ends.
+  const offsets = [0];
+  for (let off = 0; off < CYCLE; off += STEP) offsets.push(off);
+  const scores = new Float64Array(offsets.length);
   const pick = (l, all) => {
     if (fixed.has(l)) return;
     const L = lights[l];
-    let best = L[4] % CYCLE, bv = gain(l, best, all) + 1e-6;
-    for (let o = 0; o < CYCLE; o += STEP) { const v = gain(l, o, all); if (v > bv) { bv = v; best = o; } }
+    offsets[0] = L[4] % CYCLE;
+    scores.fill(0);
+    for (const k of of.get(l)) {
+      const [a, ax, b, bx, t, w] = links[k], from = a === l;
+      if (!all && !set.has(from ? b : a)) continue;
+      const [s0, g0] = G.get(a)[ax], [s1, g1] = G.get(b)[bx], green = Math.min(g0, g1);
+      const other = from ? s1 - lights[b][4] : s0 - lights[a][4];
+      for (let i = 0; i < offsets.length; i++) {
+        const delta = from ? other - (s0 - offsets[i]) : s1 - offsets[i] - other;
+        scores[i] += w * overlap(g0, g1, delta - t) / green;
+      }
+    }
+    let best = offsets[0], bv = scores[0] + 1e-6;
+    for (let i = 1; i < offsets.length; i++) if (scores[i] > bv) { bv = scores[i]; best = offsets[i]; }
     L[4] = best;
   };
   // 첫 바퀴는 이미 정한 이웃에서 번져 나간다

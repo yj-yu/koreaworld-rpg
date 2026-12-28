@@ -287,11 +287,13 @@ export function createFerries({ THREE, scene, assetUrl }) {
       if (!on) st = { s: 0, at: 'a', u: DWELL / 2, P: P2, tA: 0, tB: 0 };
       const [fx, fz] = r.T.at(st.s), yaw = headingAt(r.T, st.s), bob = sin(clock * 0.5 + r.i) * 0.04 - wear().sunk(id);
       const since = st.at === 'a' ? st.u : st.at === 'b' ? st.u - DWELL - r.T.T : -1, left = st.at ? DWELL - since : (st.u < DWELL + r.T.T ? 2 * DWELL + r.T.T : P2 + DWELL) - st.u;
-      r.now = { at: st.at, left, on };
       // the bake keeps the route on water in both the online and the offline render; if the browser still draws land under the hull
       // (a render the bake did not see), the ferry is hidden and so is everything on its deck (cars at deck height with no hull would float)
       const g = G(), seaOK = !g?.streamer?.hasTerrainAt?.(fx, fz) || !g.coverAt || g.coverAt(fx, fz) === 3 || meOn || carOn, shown = seaOK && nf < 4;
       const down = st.at ? rampDown(since) : 0; let body = null;
+      // The berth remains occupied while the ramp moves. Booths must
+      // not send cars onto a moving ramp or an unavailable hull.
+      r.now = { at: st.at, left, on, boarding: on && shown && down === 1 && left > CLOSE };
       if (shown) { Q.setFromAxisAngle(Yax, yaw); V.set(fx, bob, fz); M.compose(V, Q, S1); FM.setMatrixAt(nf++, M);
         const ang = [1, -1].map(k => { const e = k > 0 ? 'a' : 'b', to = Math.asin(max(-0.3, min(0.35, (RAMP.y + bob - r.tip[e]) / RAMP.len))); return st.at === e ? UP + (to - UP) * down * down * (3 - 2 * down) : UP; });
         if (solids) {
