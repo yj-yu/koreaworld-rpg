@@ -3,12 +3,21 @@ import { hash } from '../nature/kit.js';
 
 const KEPT = 900; // cells
 
+// Every Korean site fits in a signed 15-bit cell per axis. Avoid building
+// strings on cache hits, but keep distant coordinates distinct in tools.
+function cellKey(i, j) {
+  return i >= -16384 && i < 16384 && j >= -16384 && j < 16384
+    ? i * 32768 + j
+    : i + ',' + j;
+}
+
 /**
  * cell: metres. pick(i, j, env) answers a site { k, x, z, r, ... }, null for a cell that never has one, or undefined while the ground is not known yet.
  * cornersFirst: for sites anchored to grid intersections, try the four around the player before distant cells.
+ * ready: optional cheap readiness check before spending a normal scan pick.
  * A pick may look at cover, height and distance to roads, but has to answer the same for the same place.
  */
-export function createGrid({ cell, pick, cornersFirst = false }) {
+export function createGrid({ cell, pick, cornersFirst = false, ready }) {
   const known = new Map();
   return {
     known,
@@ -25,8 +34,8 @@ export function createGrid({ cell, pick, cornersFirst = false }) {
         cz = Math.floor(z / cell);
         for (let i = cx; i <= Math.min(cx + 1, right); i++) {
           for (let j = cz; j <= Math.min(cz + 1, bottom); j++) {
-            const k = i + ',' + j;
-            if (known.has(k)) continue;
+            const k = cellKey(i, j);
+            if (known.has(k) || ready && !ready(i, j)) continue;
             budget--;
             const s = pick(i, j, env);
             if (s !== undefined) known.set(k, s);
@@ -36,10 +45,11 @@ export function createGrid({ cell, pick, cornersFirst = false }) {
       // Emit in the original order for equal-distance drawing and collisions.
       for (let i = left; i <= right; i++) {
         for (let j = top; j <= bottom; j++) {
-          const k = i + ',' + j;
+          const k = cellKey(i, j);
           let s = known.get(k);
           if (s === undefined && budget > 0 &&
               !(focus && i >= cx && i <= cx + 1 && j >= cz && j <= cz + 1)) {
+            if (ready && !ready(i, j)) continue;
             budget--;
             s = pick(i, j, env);
             if (s !== undefined) known.set(k, s);

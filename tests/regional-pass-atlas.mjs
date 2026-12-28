@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {assemble,build,sourceRoutes} from '../scripts/regional-pass/atlas-build.mjs';
+import {
+  areaProgress,categoryFor,decodeAtlas,loadAtlas,makeDirectory,nearestStarts
+} from '../public/journey/regional-pass/atlas-index.js';
+import {toWorld} from '../scripts/heritage-kr/ground.mjs';
+
+const stats = build(true);
+const pack = JSON.parse(readFileSync(new URL('../public/data/regional-pass/atlas.json',import.meta.url)));
+const routes = sourceRoutes();
+const areas = decodeAtlas(pack);
+assert.equal(stats.routes,routes.length);
+assert.equal(stats.areas,areas.length);
+assert.ok(stats.areas>=125);
+assert.ok(stats.routes>=312);
+assert.ok(stats.gzip<=9000);
+
+const byId = new Map(routes.map(route=>[route.id,route]));
+const byArea = new Map(areas.map(a=>[a.area,a]));
+const references = areas.flatMap(area=>area.routes);
+assert.equal(references.length,routes.length);
+assert.equal(byId.size,routes.length);
+assert.equal(byArea.size,areas.length);
+for (const ref of references) {
+  const route = byId.get(ref.id);
+  assert.ok(route,ref.id);
+  assert.deepEqual([ref.lat,ref.lon],route.stops[0].slice(2,4));
+  if (ref.ko) assert.deepEqual([ref.ko,ref.en],route.stops[0].slice(0,2));
+}
+const categories = new Set(references.map(ref=>ref.category));
+assert.deepEqual(categories,new Set(['tourism','trails','bus','ferry','delivery']));
+for (const id of [null,undefined,123,'bus-','test-bus','cargo-../','tourism-!']) {
+  assert.equal(categoryFor(id),null);
+}
+for (const [area,id] of [
+  ['제주 서귀포시','bus-jeju-folk'],
+  ['제주 제주시','bus-jeju-stone'],
+  ['전남 여수시','ferry-nangdo'],
+  ['경기 양평군','bus-yangpyeong-art'],
+  ['충북 충주시','bus-chungju-rowing'],
+  ['강원 평창군','cargo-pyeongchang']
+]) assert.ok(byArea.get(area).routes.some(ref=>ref.id===id));
+
+const empty = new Set();
+const directory = makeDirectory(areas,{done:empty,favorites:empty});
+assert.equal(directory.near,false);
+assert.equal(directory.started,0);
+assert.equal(directory.finished,0);
+assert.equal(directory.find().total,stats.areas);
+assert.equal(directory.find({filter:'empty'}).total,stats.areas);
+assert.equal(directory.find({filter:'saved'}).total,0);
+assert.equal(directory.find({filter:'finished'}).total,0);
+assert.equal(directory.find({filter:'started'}).total,0);
+assert.equal(directory.find({query:'고성'}).total,2);
+assert.equal(directory.find({query:'고성 강원'}).items[0].area.area,'강원 고성군');
+assert.equal(directory.find({query:'Goseong Gyeongnam'}).items[0].area.area,'경남 고성군');
+assert.equal(directory.find({query:'강원'.normalize('NFD'),province:'전남'}).total,0);
+assert.equal(directory.find({province:'서울'}).total,0);
+assert.equal(directory.find({filter:'constructor'}).total,areas.length);
+
+let total = 0;
+for (const [province,group] of directory.provinces) {
+  assert.ok(group.count);
+  assert.equal(group.started,0);
+  assert.equal(group.finished,0);
+  total += group.count;
+  const subset = directory.find({province});
+  assert.equal(subset.total,group.count);
+  const hits = [];
+  for (let page=0;page<subset.pages;page++) {
+    const result = directory.find({province,page});
+    assert.equal(result.index,page);
+    assert.ok(result.items.length>0 && result.items.length<=6);
+    for (const entry of result.items) {
+      assert.equal(entry.area.province,province);
+      hits.push(entry.area.area);
+    }
+  }
+  assert.equal(new Set(hits).size,group.count);
+}
+assert.equal(total,areas.length);
+assert.equal(directory.find({page:-20}).index,0);
+assert.equal(directory.find({page:1e6}).index,directory.find().pages-1);
+
+const county = byArea.get('강원 평창군');
+const origin = county.routes[0];
+const [x,z] = toWorld(origin.lat,origin.lon);
+const position = {x,z};
+const favorites = new Set([origin.id,'retired-route']);
+const done = new Set([origin.id]);
+const progress = areaProgress(county,done,favorites);
+assert.equal(progress.completed,1);
+assert.equal(progress.saved,1);
+assert.ok(progress.types>=3);
+assert.equal(progress.visited,1);
+assert.equal(progress.finished,false);
+const state = {done,favorites,position,toXZ:toWorld};
+const nearby = makeDirectory(areas,state);
+assert.equal(nearby.started,1);
+assert.equal(nearby.finished,0);
+assert.equal(nearby.find({near:true}).items[0].area,county);
+assert.equal(nearby.find({near:true}).items[0].km,0);
+assert.equal(nearby.find({filter:'saved'}).total,1);
+assert.equal(nearby.find({filter:'started'}).total,1);
+assert.equal(nearby.find({filter:'empty'}).total,areas.length-1);
+assert.equal(nearby.find({filter:'multi'}).total,areas.filter(a=>new Set(a.routes.map(r=>r.category)).size>1).length);
+const starts = nearestStarts(county,position,toWorld);
+assert.equal(starts[0].km,0);
+for (let i=1;i<starts.length;i++) assert.ok(starts[i-1].km<=starts[i].km);
+assert.equal(nearestStarts(county,null,toWorld)[0].km,null);
+
+for (const route of county.routes) done.add(route.id);
+const finished = makeDirectory(areas,state);
+assert.equal(finished.finished,1);
+assert.equal(finished.provinces.get(county.province).finished,1);
+assert.equal(finished.find({filter:'finished'}).items[0].area,county);
+assert.equal(finished.find({filter:'started'}).total,0);
+const all = makeDirectory(areas,{done:new Set(byId.keys()),favorites});
+assert.equal(all.started,areas.length);
+assert.equal(all.finished,areas.length);
+
+const valid = pack.areas[0];
+const row = valid[2][0];
+const withRef = ref=>({v:1,areas:[[valid[0],valid[1],[ref]]]});
+for (const broken of [
+  null,{}, {v:2,areas:[valid]}, {v:1,areas:[]},
+  {v:1,areas:[valid,valid]},
+  {v:1,areas:[['',valid[1],[row]]]},
+  {v:1,areas:[[valid[0],'<>',[row]]]},
+  {v:1,areas:[[valid[0],valid[1],[row,row]]]},
+  withRef([]),withRef([row[0],null,127]),withRef([row[0],35,Infinity]),
+  withRef(['unknown-route',36,127]),withRef([row[0],35,127,'x']),
+  withRef([row[0],35,127,'<tag>','stop'])
+]) assert.throws(()=>decodeAtlas(broken),/Invalid regional/);
+assert.throws(()=>assemble([{id:'tourism-unmapped',stops:[]}]),/No district/);
+
+const original = globalThis.fetch;
+try {
+  let requests = 0;
+  globalThis.fetch = async (url,{signal})=>{
+    requests++;
+    assert.ok(url.pathname.endsWith('/data/regional-pass/atlas.json'));
+    signal.throwIfAborted();
+    return Response.json(pack);
+  };
+  const controller = new AbortController();
+  assert.equal((await loadAtlas(controller.signal)).length,areas.length);
+  controller.abort();
+  await assert.rejects(loadAtlas(controller.signal),{name:'AbortError'});
+  assert.equal(requests,2);
+  globalThis.fetch = async()=>new Response(null,{status:503});
+  await assert.rejects(loadAtlas(new AbortController().signal),/503/);
+} finally {
+  globalThis.fetch = original;
+}
+console.log('Regional directory validated',stats);

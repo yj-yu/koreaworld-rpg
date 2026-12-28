@@ -1,0 +1,213 @@
+# Stable route key | pickup source name | English | destination source name | English
+# An @ line declares the province, pickup district and English area for the routes below.
+# Use district/name for a delivery into a neighbouring district.
+@gangwon|고성군|Goseong
+goseong-east|거진전통시장|Geojin|간성전통시장|Ganseong
+@gangwon|인제군|Inje
+inje|인제시장|Inje|원통시장|Wontong
+@gangwon|양구군|Yanggu
+yanggu|양구중앙시장|Yanggu Central|화천군/화천시장|Hwacheon
+@gangwon|철원군|Cheorwon
+cheorwon|동송전통시장|Dongsong|신철원시장|Sincheorwon
+@gangwon|정선군|Jeongseon
+jeongseon|정선아리랑시장|Jeongseon Arirang|임계사통팔달시장|Imgye Satongpaldal
+gohan|정선사북시장|Sabuk|고한구공탄시장(고한시장)|Gohan Briquette
+@gangwon|원주시|Wonju
+wonju|문막시장|Munmak|민속풍물시장|Folk
+@gangwon|동해시|Donghae
+donghae|북평민속시장|Bukpyeong Folk|삼척시/삼척중앙시장|Samcheok Central
+@gangwon|강릉시|Gangneung
+jumunjin|주문진종합시장|Jumunjin|양양군/양양전통시장|Yangyang
+@chungbuk|단양군|Danyang
+danyang|매포전통시장(매포재래시장)|Maepo|단양구경시장(단양인정시장)|Danyang Gugyeong
+@chungbuk|진천군|Jincheon
+jincheon|운수대통 생거진천전통시장|Saenggeo Jincheon|증평군/증평장뜰시장|Jeungpyeong Jangtteul
+@chungbuk|제천시|Jecheon
+jecheon|박달재전통시장|Bakdaljae|제천역전한마음시장|Jecheon Station Hanmaeum
+@chungbuk|충주시|Chungju
+chungju|엄정내창시장|Eomjeong Naechang|목행시장|Mokhaeng
+yeonwon|연원시장|Yeonwon|충주자유시장|Chungju Jayu
+@chungnam|당진시|Dangjin
+dangjin|합덕전통시장|Hapdeok|당진전통시장|Dangjin
+@chungnam|예산군|Yesan
+yesan|예산시장|Yesan|광시시장|Gwangsi
+sapgyo|삽교시장|Sapgyo|덕산시장|Deoksan
+godeok|고덕시장|Godeok|역전시장|Yesan Station
+@chungnam|홍성군|Hongseong
+hongseong|광천전통시장|Gwangcheon|홍성전통시장|Hongseong
+galsan|갈산전통시장|Galsan|광천문화시장|Gwangcheon Culture
+@chungnam|청양군|Cheongyang
+cheongyang|청양전통시장|Cheongyang|정산시장|Jeongsan
+@chungnam|부여군|Buyeo
+buyeo|홍산시장|Hongsan|부여시장|Buyeo
+@chungnam|논산시|Nonsan
+nonsan|연산전통시장|Yeonsan|화지중앙시장|Hwaji Central
+@chungnam|보령시|Boryeong
+boryeong|웅천시장|Ungcheon|보령중앙시장|Boryeong Central
+@chungnam|공주시|Gongju
+gongju|유구시장|Yugu|공주산성시장|Gongju Sanseong
+@chungnam|천안시|Cheonan
+cheonan|성환이화시장|Seonghwan Ihwa|병천시장|Byeongcheon
+@jeonbuk|장수군|Jangsu
+jangsu|장계시장|Janggye|장수시장|Jangsu
+sanseo|산서시장|Sanseo|임실군/임실시장|Imsil
+@jeonbuk|임실군|Imsil
+imsil|관촌시장|Gwanchon|강진시장|Gangjin
+@jeonbuk|무주군|Muju
+muju|안성시장(덕유산장터)|Anseong Deogyusan|무주시장(반딧불장터)|Muju Firefly
+seolcheon|설천시장(삼도봉장터)|Seolcheon Samdobong|무풍시장(대덕산장터)|Mupung Daedeoksan
+@jeonbuk|완주군|Wanju
+wanju|삼례시장|Samnye|봉동시장|Bongdong
+gosan|고산미소시장|Gosan Miso|익산시/여산시장|Yeosan
+@jeonbuk|김제시|Gimje
+gimje|원평공설시장(김제원평시장)|Wonpyeong|김제전통시장|Gimje
+@jeonbuk|남원시|Namwon
+namwon|남원인월시장|Inwol|남원공설시장|Namwon
+@jeonbuk|익산시|Iksan
+iksan|황등시장|Hwangdeung|함열시장|Hamyeol
+geumma|익산금마시장|Geumma|익산남부시장|Iksan South
+@jeonbuk|군산시|Gunsan
+daeya|대야전통시장|Daeya|익산시/익산장(익산북부장)|Iksan North
+@jeonbuk|고창군|Gochang
+haeri|흥덕전통시장|Heungdeok|해리전통시장|Haeri
+sangha|상하전통시장|Sangha|대산전통시장|Daesan
+@jeonbuk|순창군|Sunchang
+sunchang|순창시장|Sunchang|동계시장|Donggye
+@jeonnam|화순군|Hwasun
+hwasun|동복전통시장|Dongbok|사평전통시장|Sapyeong
+@jeonnam|보성군|Boseong
+boknae|복내5일시장|Boknae|조성5일시장|Joseong
+@jeonnam|장성군|Jangseong
+jangseong|황룡시장|Hwangnyong|사창시장|Sachang
+sageori|사거리시장|Sageori|담양군/창평전통시장|Changpyeong
+@jeonnam|함평군|Hampyeong
+hampyeong|해보시장|Haebo|함평천지전통시장|Hampyeong Cheonji
+wolya|월야시장|Wolya|영광군/영광고추특화시장|Yeonggwang Pepper
+@jeonnam|무안군|Muan
+muan|일로전통시장|Illo|무안전통시장|Muan
+@jeonnam|영암군|Yeongam
+yeongam|영암5일시장|Yeongam|신북5일시장|Sinbuk
+sijong|시종5일시장|Sijong|독천5일시장|Dokcheon
+@jeonnam|해남군|Haenam
+usuyeong|우수영5일시장|Usuyeong|진도군/진도읍조금시장|Jindo Jogeum
+jwa-il|좌일5일시장|Jwail|남창5일시장|Namchang
+@jeonnam|강진군|Gangjin
+gangjin|병영시장|Byeongyeong|강진읍시장|Gangjin
+maryang|마량시장|Maryang|장흥군/회진시장|Hoejin
+@jeonnam|장흥군|Jangheung
+jangheung|장평시장|Jangpyeong|용산시장|Yongsan
+daedeok|대덕읍전통시장(대덕시장)|Daedeok|천관산관광시장|Cheongwansan
+@jeonnam|고흥군|Goheung
+goheung|동강전통시장|Donggang|과역전통시장|Gwayeok
+nokdong|녹동전통시장|Nokdong|도화전통시장|Dohwa
+@jeonnam|곡성군|Gokseong
+gokseong|옥과5일시장|Okgwa|곡성기차마을전통시장|Gokseong Train Village
+seokgok|석곡전통시장|Seokgok|순천시/주암시장|Juam
+@jeonnam|광양시|Gwangyang
+gwangyang|옥곡5일시장|Okgok|광양5일시장|Gwangyang
+@jeonnam|나주시|Naju
+naju|세지5일장|Seji|영산포풍물시장|Yeongsanpo Folk
+dasi|다시5일시장|Dasi|공산5일시장|Gongsan
+@jeonnam|순천시|Suncheon
+suncheon|승주시장|Seungju|순천시아랫장(순천아랫장)|Suncheon Lower
+goemok|괴목시장|Goemok|구례군/구례5일시장|Gurye
+@gyeongbuk|예천군|Yecheon
+yecheon|풍양시장|Pungyang|예천중앙시장|Yecheon Central
+@gyeongbuk|칠곡군|Chilgok
+waegwan|왜관시장|Waegwan|성주군/성주시장|Seongju
+@gyeongbuk|청도군|Cheongdo
+cheongdo|풍각공설시장|Punggak|청도공설시장|Cheongdo
+@gyeongbuk|영덕군|Yeongdeok
+yeongdeok|영해만세시장|Yeonghae Manse|영덕시장|Yeongdeok
+ganggu|강구시장|Ganggu|남정시장|Namjeong
+@gyeongbuk|청송군|Cheongsong
+bunam|부남시장|Bunam|도평시장|Dopyeong
+@gyeongbuk|의성군|Uiseong
+angye|봉양시장|Bongyang|안계공설시장|Angye
+@gyeongbuk|경산시|Gyeongsan
+gyeongsan|하양꿈바우시장|Hayang Kkumbau|자인공설시장|Jain
+@gyeongbuk|문경시|Mungyeong
+mungyeong|문경전통시장|Mungyeong|점촌전통시장 (구 신흥시장)|Jeomchon
+@gyeongbuk|상주시|Sangju
+sangju|화령시장|Hwaryeong|은척시장|Euncheok
+@gyeongbuk|영천시|Yeongcheon
+yeongcheon|신녕공설시장|Sinnyeong|영천공설시장|Yeongcheon
+@gyeongbuk|구미시|Gumi
+gumi|장천시장|Jangcheon|선산봉황시장|Seonsan Bonghwang
+@gyeongbuk|안동시|Andong
+andong|풍산공설시장|Pungsan|안동서부시장|Andong West
+@gyeongbuk|경주시|Gyeongju
+gampo|감포시장|Gampo|양북시장|Yangbuk
+geoncheon|건천시장|Geoncheon|산내시장|Sannae
+bulguk|불국시장|Bulguk|외동시장|Oedong
+angang|안강공설시장|Angang|경주중앙시장|Gyeongju Central
+@gyeongbuk|포항시|Pohang
+pohang|구룡포시장|Guryongpo|오천시장|Ocheon
+gigye|청하시장|Cheongha|기계시장|Gigye
+@gyeongbuk|울진군|Uljin
+uljin|죽변시장|Jukbyeon|울진바지게시장|Uljin Bajige
+hupo|후포시장|Hupo|평해시장|Pyeonghae
+maehwa|척산시장|Cheoksan|매화시장|Maehwa
+@gyeongbuk|봉화군|Bonghwa
+bonghwa|봉화내성시장|Bonghwa Naeseong|억지춘양시장|Eokji Chunyang
+@gyeongnam|합천군|Hapcheon
+hapcheon|합천왕후시장|Hapcheon Wanghu|초계시장|Chogye
+yaro|야로시장|Yaro|가야시장|Gaya
+@gyeongnam|거창군|Geochang
+geochang|거창시장|Geochang|함양군/지리산함양시장|Jirisan Hamyang
+@gyeongnam|산청군|Sancheong
+sancheong|생초시장|Saengcho|산청시장|Sancheong
+danseong|단성시장|Danseong|덕산시장|Deoksan
+@gyeongnam|하동군|Hadong
+hadong|횡천공설시장(횡천시장)|Hoengcheon|하동공설시장|Hadong
+jingyo|진교공설시장|Jingyo|북천공설시장|Bukcheon
+@gyeongnam|고성군|Goseong
+goseong-south|배둔시장|Baedun|고성시장|Goseong
+@gyeongnam|창녕군|Changnyeong
+changnyeong|이방정기시장|Ibang|창녕상설시장|Changnyeong
+namji|남지시장|Namji|영산시장|Yeongsan
+@gyeongnam|함안군|Haman
+haman|가야상설시장(가야시장)|Gaya|군북공설시장|Gunbuk
+chirwon|칠원공설시장|Chirwon|대산공설시장|Daesan
+@gyeongnam|의령군|Uiryeong
+uiryeong|의령시장|Uiryeong|신반시장|Sinban
+@gyeongnam|양산시|Yangsan
+yangsan|신평시장|Sinpyeong|석계시장|Seokgye
+@gyeongnam|밀양시|Miryang
+miryang|수산시장|Susan|밀양아리랑시장|Miryang Arirang
+songbaek|송백시장|Songbaek|송지시장|Songji
+@gyeongnam|김해시|Gimhae
+gimhae|진영전통시장|Jinyeong|진례전통시장|Jillye
+@gyeongnam|사천시|Sacheon
+sacheon|서포시장|Seopo|곤양종합시장|Gonyang
+wansa|완사시장|Wansa|삼천포중앙시장|Samcheonpo Central
+@gyeongnam|창원시|Changwon
+changwon|마천시장|Macheon|웅천시장|Ungcheon
+@gyeongnam|진주시|Jinju
+jinju|일반성시장|Ilbanseong|대곡시장|Daegok
+@jeju|제주시|Jeju
+hamdeok|함덕오일시장|Hamdeok|세화오일시장|Sehwa
+hallim|한림민속오일시장(한림오일시장)|Hallim Folk|제주시민속오일시장|Jeju Folk
+@ulsan|울주군|Ulju
+ulju|봉계공설시장|Bonggye|언양공설시장|Eonyang
+namchang|남창옹기종기시장|Namchang Onggi|덕하시장(덕하공설시장)|Deokha
+@daegu|군위군|Gunwi
+gunwi|의흥시장|Uiheung|군위전통시장|Gunwi
+@gyeonggi|가평군|Gapyeong
+gapyeong|조종시장|Jojong|청평여울시장|Cheongpyeong Yeoul
+seorak|설악눈메골시장|Seorak Nunmegol|가평잣고을시장|Gapyeong Pine Nut
+@gyeonggi|양평군|Yangpyeong
+yangpyeong|양동쌍학시장|Yangdong Ssanghak|용문천년시장|Yongmun Millennium
+yangsu|양평물맑은시장|Yangpyeong Mulmalgeun|양수리전통시장(양평양수리시장)|Yangsu-ri
+@gyeonggi|안성시|Anseong
+anseong|죽산시장|Juksan|중앙시장|Anseong Central
+@gyeonggi|이천시|Icheon
+icheon|장호원전통시장|Janghowon|관고전통시장|Gwango
+@gyeonggi|파주시|Paju
+paju|적성전통시장|Jeokseong|문산자유시장|Munsan Jayu
+gwangtan|광탄시장|Gwangtan|봉일천시장|Bongilcheon
+@gyeonggi|화성시|Hwaseong
+hwaseong|조암시장|Joam|발안만세시장|Baran Manse
+sagang|사강시장|Sagang|남양시장|Namyang
+@gyeonggi|평택시|Pyeongtaek
+pyeongtaek|통복시장|Tongbok|안중시장|Anjung

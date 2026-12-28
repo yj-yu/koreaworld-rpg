@@ -37,12 +37,13 @@ for (const [tx, tz] of [[-9, 540], [-17, 531]]) {
   assert.equal(before.road.tracks, undefined);
   assert.ok(abs(idx.length - before.road.idx.length) < 6000, 'no more than 2,000 triangles either way');
   const inside = (P, x, z) => { let odd = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if (P[i + 1] > z !== P[j + 1] > z && x < (P[j] - P[i]) * (z - P[i + 1]) / (P[j + 1] - P[i + 1]) + P[i]) odd = !odd; return odd; };
+  const deep = (P, x, z) => { let m = Infinity; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) { const a = P[j], b = P[j + 1], u = P[i] - a, v = P[i + 1] - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1))); m = Math.min(m, hypot(x - a - u * t, z - b - v * t)); } return m; };
   const lanes = roads.filter(r => r.c <= 4 && !(r.flags & 1) && r.flags >> 6 !== 1).flatMap(r => { const S = []; for (let i = 2; i < r.pts.length; i += 2) S.push([...r.pts.slice(i - 2, i + 2), r.w / 2]); return S; });
   const old = new Set(); for (let i = 0; i < before.road.detail.length; i++) if (before.road.detail[i] === 1) old.add(before.road.pos[3 * i].toFixed(1) + ',' + before.road.pos[3 * i + 2].toFixed(1));
   for (let i = 0; i < detail.length; i++) if (detail[i] === 1 && uv[2 * i] > .9) {
     const x = pos[3 * i], z = pos[3 * i + 2]; if (old.has(x.toFixed(1) + ',' + z.toFixed(1))) continue; // as it was
     rows++; if (uv[2 * i] > 4.3) wide++; if (uv[2 * i] < 2.5) narrow++; if (col[3 * i + 1] > 4) tracked++;
-    assert.ok(!buildings.some(b => inside(b.pts, x, z)), `pavement in a building at ${x},${z}`);
+    assert.ok(!buildings.some(b => inside(b.pts, x, z) && deep(b.pts, x, z) > .05), `pavement in a building at ${x},${z}`); // a corner may touch it
     for (const [a, b, c, d, h] of lanes) { const l = hypot(c - a, d - b) || 1, t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / l / l)); assert.ok(hypot(x - a - (c - a) * t, z - b - (d - b) * t) > h - .05, `pavement on a carriageway at ${x},${z}`); }
   }
   // Every drawn track lies on drawn pavement.

@@ -31,6 +31,8 @@ const VOICE = {
   hum: (c, g, w) => { for (const f of [182, 196, 367]) tone(c, { f, to: f * 1.03, type: 'sawtooth', gain: g * .035, long: 2.6, bend: 2, wait: w }); },
   iron: (c, g, w) => { tone(c, { f: 310, to: 270, type: 'triangle', gain: g * .3, long: .35, wait: w }); tone(c, { f: 890, gain: g * .1, long: .5, wait: w }); },
   gear: (c, g, w) => { rush(c, { f: 160, q: 3, gain: g * .5, long: .5, rise: .1, wait: w }); tone(c, { f: 64, to: 60, type: 'sawtooth', gain: g * .1, long: .5, wait: w }); },
+  // a hoof on turf
+  hoof: (c, g, w) => { tone(c, { f: 170, to: 80, gain: g * .5, long: .08, bend: .05, wait: w }); rush(c, { f: 800, q: 1.2, gain: g * .22, long: .04, wait: w }); },
   bubble: (c, g, w) => { for (let i = 0; i < 4; i++) tone(c, { f: 260 + Math.random() * 200, to: 520 + Math.random() * 200, gain: g * .08, long: .07, bend: .06, wait: w + Math.random() * .5 }); },
 };
 export const VOICES = Object.keys(VOICE);

@@ -49,7 +49,7 @@ function checkTaean(places) {
 const timers = new Map();
 let serial = 0;
 async function retry(delay) {
-  assert.equal(timers.size, 1, 'Only the failed file should own a retry');
+  assert.equal(timers.size, 1, 'Only the active file should own a timer');
   const [[id, job]] = timers;
   assert.equal(job.delay, delay);
   timers.delete(id);
@@ -116,7 +116,39 @@ async function lateProvince(reject) {
   f.places.release();
 }
 
+// Aborting a request need not settle it. Recover independently at both
+// levels and ignore its eventual response, including a late rejection.
+async function hung(file) {
+  const f = fixture();
+  if (file === 'index.json') f.places.prefetch([taean]);
+  else await f.enter();
+  const stale = f.latest(file);
+  await retry(6000);
+  assert.ok(stale.signal.aborted);
+  await retry(1000);
+  const active = f.latest(file);
+  assert.notEqual(active, stale);
+  assert.ok(!active.signal.aborted);
+  if (file === 'index.json') {
+    stale.resolve({ p: [] });
+    await settle();
+    active.resolve(index);
+    await settle();
+  }
+  f.latest('chungnam.json').resolve(chungnam);
+  await settle();
+  if (file !== 'index.json') stale.reject(new Error('late abort'));
+  await settle();
+  assert.equal(f.changes, 1);
+  assert.equal(f.requests(file).length, 2);
+  checkTaean(f.places);
+  assert.equal(timers.size, 0);
+  f.places.release();
+}
+
 async function run() {
+  await hung('index.json');
+  await hung('chungnam.json');
   await recover('index.json');
   await recover('chungnam.json');
   await lateProvince(false);
@@ -141,7 +173,7 @@ async function run() {
     places.tag([ganseong]);
     await settle();
     assert.deepEqual(calls.map(c => c.file), ['index.json', 'index.json']);
-    assert.equal(timers.size, 0);
+    assert.deepEqual([...timers.values()].map(t => t.delay), [6000], 'Only the active index deadline remains');
     f.latest('index.json').resolve(index);
     await settle();
     assert.equal(calls.length, 3);

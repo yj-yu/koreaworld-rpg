@@ -15,7 +15,7 @@ import { decodeTerrainTile } from '../src/chunk-decode.js';
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
 const O = manifest.origin, toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
-const SPOTS = [['ulsan-1a', 35.5385, 129.3400], ['ulsan-1b', 35.5405, 129.3350], ['changwon-1', 35.2245, 128.6825]].map(([id, la, lo]) => { const [x, z] = toXZ(la, lo); return [id, x, z, Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)]; });
+const SPOTS = [['ulsan-1a', 35.5367, 129.3386], ['ulsan-1b', 35.5405, 129.3350], ['changwon-1', 35.2245, 128.6825]].map(([id, la, lo]) => { const [x, z] = toXZ(la, lo); return [id, x, z, Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)]; });
 const SITES = SPOTS.map(([id, , , tx, tz]) => [id, tx, tz]);
 const origFetch = globalThis.fetch;
 globalThis.fetch = async url => { const s = String(url);

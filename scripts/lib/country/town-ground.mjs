@@ -64,6 +64,8 @@ const touches = (list, x, z, r) => {
   return false;
 };
 
+export const nearCar = (x, z, r) => touches(cars(x, z, r), x, z, r);
+export const nearShelter = (x, z, r) => touches(shelters(x, z, r + 5), x, z, r);
 /** What stands on open ground within r metres, as circles [x, z, radius with the room round it] */
 export function* standing(x, z, r) {
   for (const [a, b] of shelters(x, z, r)) yield [a, b, 4.6];
@@ -89,7 +91,7 @@ export function builtUp(x, z, r = 60) {
 export const isWet = (x, z) => WATER.has(landAt(x, z)?.cover ?? 255);
 
 /** Points along both sides of the streets round a place: { px, pz (middle of the road), nx, nz (away from it), half, c, d (metres from the place) } */
-export function* kerbs(x, z, reach) {
+export function* kerbs(x, z, reach, step = STEP) {
   const seen = new Set();
   for (const q of roadsRound(x, z, reach)) {
     if (q.bridge || q.c < 1 || q.c > WIDEST) continue;
@@ -100,7 +102,7 @@ export function* kerbs(x, z, reach) {
     if (l < 2) continue;
     const ux = (q.bx - q.ax) / l;
     const uz = (q.bz - q.az) / l;
-    for (let t = Math.min(l / 2, STEP / 2); t < l; t += STEP) {
+    for (let t = Math.min(l / 2, step / 2); t < l; t += step) {
       const px = q.ax + ux * t;
       const pz = q.az + uz * t;
       const d = Math.hypot(px - x, pz - z);

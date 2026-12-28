@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {connect} from '../public/journey/regional-pass/index.js';
+import {decodeAtlas} from '../public/journey/regional-pass/atlas-index.js';
+import {toWorld} from '../scripts/heritage-kr/ground.mjs';
+import {sourceRoutes} from '../scripts/regional-pass/atlas-build.mjs';
+
+// Exercise the public entry point used at boot. Tests for the individual
+// decoders cannot detect an ID being sent to the wrong category loader.
+const data = new URL('../public/data/regional-pass/',import.meta.url);
+const read = url=>JSON.parse(readFileSync(url));
+const atlas = decodeAtlas(read(new URL('atlas.json',data)));
+const expected = new Map(sourceRoutes().map(route=>[route.id,route]));
+const packs = new Map([
+  ['tourism','heritage-tourism.json'],
+  ['trails','heritage-trails.json'],
+  ['bus','transit-bus.json'],
+  ['ferry','port-yeosu.json'],
+  ['delivery','market-circuits.json']
+]);
+const responses = new Map([...packs.values()].map(file=>[file,read(new URL(file,data))]));
+const fetchAtStart = globalThis.fetch;
+const requests = [];
+let fault = null;
+
+async function local(url) {
+  assert.equal(typeof url,'object');
+  const file = url.pathname.split('/').at(-1);
+  requests.push(file);
+  assert.ok(responses.has(file),'unexpected request '+file);
+  assert.equal(fileURLToPath(url),fileURLToPath(new URL(file,data)));
+  if (fault==='offline') throw new TypeError('Transport unavailable');
+  if (fault==='http') return new Response(null,{status:502});
+  if (fault==='partial') return new Response('{"v":');
+  return {ok:true,json:async()=>responses.get(file)};
+}
+
+function game(record,manual=false) {
+  const writes = [];
+  const toasts = [];
+  const marker = manual?{label:'unrelated destination'}:null;
+  const map = {dest:marker};
+  const saved = {
+    passTrip:record,
+    passFavorites:[record.id],
+    passStamps:['unrelated-stamp'],
+    visits:{keep:3}
+  };
+  const ctx = {
+    map:()=>map,saved,toXZ:toWorld,english:()=>true,
+    save:()=>writes.push(structuredClone(saved)),
+    toast:text=>toasts.push(text)
+  };
+  return {ctx,map,marker,saved,writes,toasts};
+}
+
+function extended(id) {
+  return /^(?:heritage-|cargo-extra-|transit-extra-|port-extra-)/.test(id);
+}
+
+async function play(ref) {
+  const {id,category} = ref;
+  const route = expected.get(id);
+  assert.ok(route);
+  const index = Math.floor(route.stops.length/2);
+  const record = {category,id,index};
+  const fixture = game(record,true);
+  const {ctx,map,marker,saved,writes,toasts} = fixture;
+  const pass = await connect(ctx);
+  assert.ok(pass.active,id);
+  assert.equal(pass.active.category,category);
+  assert.equal(pass.active.route.id,id);
+  assert.equal(pass.active.index,index);
+  assert.equal(map.dest,marker);
+  assert.equal(writes.length,0);
+  assert.equal(toasts.length,0);
+  for (let step=index;step<route.stops.length;step++) {
+    const stop = route.stops[step];
+    const [x,z] = toWorld(stop[2],stop[3]);
+    assert.deepEqual(pass.active.stop,stop);
+    assert.equal(pass.step(x+121,z),false);
+    assert.equal(pass.step(x,z),true);
+    assert.equal(map.dest,marker);
+    assert.equal(writes.length,step-index+1);
+    if (step<route.stops.length-1) {
+      assert.deepEqual(writes.at(-1).passTrip,{category,id,index:step+1});
+    }
+  }
+  assert.equal(pass.active,null);
+  assert.equal(saved.passTrip,undefined);
+  assert.deepEqual(saved.visits,{keep:3});
+  assert.deepEqual(saved.passFavorites,[id]);
+  assert.deepEqual(saved.passStamps,['unrelated-stamp',id]);
+  assert.equal(toasts.length,route.stops.length-index);
+  assert.equal(pass.step(0,0),false);
+}
+
+async function retry(ref) {
+  const {id,category} = ref;
+  const record = {id,category,index:0};
+  const {ctx,map,saved,writes} = game(record);
+  for (const kind of ['offline','http','partial']) {
+    fault = kind;
+    const blocked = await connect(ctx);
+    assert.equal(blocked.active,null);
+    assert.deepEqual(saved.passTrip,record);
+    assert.equal(map.dest,null);
+    assert.equal(writes.length,0);
+  }
+  fault = null;
+  const live = await connect(ctx);
+  assert.equal(live.active.route.id,id);
+  assert.equal(map.dest.label,expected.get(id).stops[0][1]);
+  live.stop();
+  assert.equal(map.dest,null);
+  assert.equal(saved.passTrip,undefined);
+  assert.equal(writes.length,1);
+}
+
+try {
+  globalThis.fetch = local;
+  const tested = new Set();
+  let count = 0;
+  for (const area of atlas) {
+    for (const ref of area.routes) {
+      requests.length = 0;
+      await play(ref);
+      if (!extended(ref.id)) assert.deepEqual(requests,[]);
+      else {
+        // The market loader has a Node-only file reader. The browser
+        // integration checks its HTTP failures through a routed response.
+        if (ref.category==='delivery' && process.getBuiltinModule) {
+          assert.deepEqual(requests,[]);
+        } else {
+          assert.deepEqual(requests,[packs.get(ref.category)]);
+          if (!tested.has(ref.category)) {
+            await retry(ref);
+            tested.add(ref.category);
+          }
+        }
+      }
+      count++;
+    }
+  }
+  assert.equal(count,expected.size);
+  assert.ok(tested.size>=4);
+  for (const category of packs.keys()) {
+    const {ctx,saved} = game({category,id:'removed',index:0});
+    const none = await connect(ctx);
+    assert.equal(none.active,null);
+    assert.equal(saved.passTrip,undefined);
+  }
+  console.log('Boot restoration, map ownership and completion verified for',count,'routes');
+} finally {
+  globalThis.fetch = fetchAtStart;
+}

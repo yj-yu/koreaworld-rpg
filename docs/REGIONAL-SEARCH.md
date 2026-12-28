@@ -8,6 +8,11 @@ These are map references outside the Seoul focus area. They do not establish a b
 
 ### Districts and nearby stops
 
+To narrow a place name, enter the full district and name (경북 울릉군 독도박물관), or separate a region and prefix with a slash (Ulleung / Dokdo). A slash searches only assigned places in matching districts. For a short region name without a slash, ordinary name matches take priority. The two lookups share a three-page limit.
+
+Type a region and a service separated by a space, for example “Gangwon pharmacy” or “Busan park”. If several places share a name, choose the area above the results. “Goseong pharmacy” offers both Gangwon and Gyeongnam. Results are ranked from the current game position and may be partial. Only places with a district assignment qualify.
+
+
 Choose Browse by district, then province, district and category. The counts are catalog entries, not a census. The [district labels](REGIONAL-AREAS.md) are estimates based on administrative polygons. Ambiguous or offshore positions remain searchable by name and proximity without a district.
 
 From any list of places, choose Explore nearby and select a starting point. Add up to four more places. The 2, 10 and 30 km filters use straight-line distances, not walking directions or bus schedules. The temporary list is discarded on closing search. No GPS or travel history is needed.
@@ -66,6 +71,11 @@ The browser test uses Chromium with a phone viewport and a stub map. It does not
 서울 밖을 중심으로 모은 지도상의 대표 위치입니다. 건물 입구, 교통편, 영업 여부, 의료 서비스나 안전한 착륙 지점을 보장하지 않습니다. 거리는 게임 평면 좌표로 계산합니다. 섬과 접경 지역 일부가 빠질 수 있습니다. 검색 결과가 일부만 나올 때는 이름을 더 길게 입력합니다.
 
 ### 시군구와 주변 장소
+
+‘경북 울릉군 독도박물관’처럼 전체 지역명과 장소명을 입력하세요. ‘울릉/독도’처럼 지역과 이름 앞부분을 나누면 해당 지역으로 분류된 장소만 검색합니다. 줄인 지역명에 빗금을 쓰지 않으면 장소명 일치를 먼저 확인합니다. 두 검색을 합쳐 최대 세 페이지를 읽습니다.
+
+지역과 시설 종류를 띄어 쓰면 도 전체에서도 찾을 수 있습니다. ‘강원 약국’이나 ‘부산 공원’을 입력해 보세요. ‘고성 약국’처럼 같은 이름이 여러 곳에 있으면 결과 위에서 강원 고성군과 경남 고성군 중 한 곳을 고릅니다. 행정구역이 확인된 장소만 현재 게임 위치에서 가까운 순으로 표시하며, 결과가 일부만 나올 수 있습니다.
+
 
 시군구별 찾기에서 시도, 시군구, 종류를 차례로 고릅니다. 숫자는 목록에 등록된 건수입니다. [행정경계로 추정한 지역](REGIONAL-AREAS.md)이 불분명한 장소는 지역명을 비워 두고 이름과 주변 검색으로만 보여 줍니다.
 

@@ -70,6 +70,27 @@ const held = a => !!(a.carry || a.bagHand);
 // 데이터: public/data/npc/places.json (scripts/bake-npc-places.mjs). 시간대 규칙은 추정이다.
 const { floor, PI, sin, cos, atan2, max, min } = Math;
 
+// Queue members already point to their own stop. Check the actual
+// position, not the intended slot: someone approaching is still in rain.
+export function underBusRoof(a, seoul) {
+  if (a.gaitMode > 0 || a.sit) return false;
+  const q = a._rd === 10 && a.st?.qk;
+  if (q && q.roof !== undefined) {
+    if (q.roof === 2) return false; // signpost
+    const dx = a.x - q.x, dz = a.z - q.z;
+    const u = Math.abs(dx * q.ux + dz * q.uz), v = dz * q.ux - dx * q.uz;
+    if (q.roof === 1) return u < 1.95 && Math.abs(v) < 1.1;
+    if (q.roof === 3) return u < 1.75 && Math.abs(v - .05) < .59;
+    return u < 3.9 && Math.abs(v + .1) < .95;
+  }
+  if (seoul) for (const r of seoul) {
+    const dx = a.x - r.x, dz = a.z - r.z;
+    if (dx * dx + dz * dz > 25) continue;
+    if (Math.abs(dx * r.tx + dz * r.tz) < 3.9 && Math.abs(dz * r.tx - dx * r.tz + .1) < .95) return true;
+  }
+  return false;
+}
+
 // The anchor is the centre of the slats. Walk to the space in front
 // instead. Reuse the same safe path in reverse when rejoining the street.
 // Only tested on choosing a seat (within seven metres), never on patrol.
@@ -844,8 +865,7 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
         const sun = !rain && ps && !a.strl && !a.trl && !a.sit && !a.stall && (q >>> 3) % 100 < PS.p; // 양산 (K.psol, 추정)
         const shared = rain && a.sharedCanopy?.weight > 0 && a.sharedCanopy;
         const underAwning = a.stall && a._cid === a.stall;
-        // 버스 정류장 지붕 아래 서 있으면 우산을 접는다 (서울 쉘터 7.9 x 1.9 m 지붕, src/props/bus-stops.js xsS. 지나가는 사람은 그대로 쓴다)
-        const xs = rain && !(a.gaitMode > 0) && !a.sit && scene.userData?.xsS, underRoof = !!xs && xs.some(r => { const dx = a.x - r.x, dz = a.z - r.z; if (dx * dx + dz * dz > 25) return false; const u = dx * r.tx + dz * r.tz, v = dz * r.tx - dx * r.tz + .1; return Math.abs(u) < 3.9 && Math.abs(v) < .95; });
+        const underRoof = rain && underBusRoof(a, scene.userData?.xsS);
         const open=shared || a.passGrip || !underRoof && (rain && (q >>> 5) % 100 < ub || sun || sn && q % 100 < SNOW_UMB && !a._cid?.startsWith('sn:'));
         // Changing weather can interrupt the fold. Reverse from the current
         // phase, but never borrow a chair pose or a two-person exchange.

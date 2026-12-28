@@ -131,6 +131,47 @@ const relief = (t, x, z, r) => { let lo = 1e9, hi = -1e9; for (let dz = -r; dz <
   assert.ok(h > ground(...DURYU) - 5, `Duryusan kept: ${h.toFixed(1)} vs ${ground(...DURYU).toFixed(1)}`);
   console.log(`[PASS] 4c. Daegu 83 Tower keeps its hill (${h.toFixed(1)} m)`);
 }
+// One Pyeongchang ground tile straddles four z14 Terrarium images.
+// Distinct plateaus expose stale cursor reuse across either image boundary.
+{
+  const [x, z] = xz(...z2ll(14, 14043, 6342));
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+    const p = new PNG({ width: 256, height: 256 });
+    for (let k = 0; k < p.data.length; k += 4) p.data.set([130, 10 * i + 20 * j, 0, 255], k);
+    pngs.set([14, 14042 + i, 6341 + j].join('/'), PNG.sync.write(p));
+  }
+  const a = Math.floor(x / 1000), b = Math.floor(z / 1000);
+  const read = () => kr.buildTerrain(a, b);
+  // A corrupt image must neither inherit the last good column nor
+  // evict the three good neighbours when the failed image is retried.
+  const fetchTile = globalThis.fetch, loaded = [];
+  let broken = true;
+  globalThis.fetch = async (url, options) => {
+    const key = String(url).match(/14\/1404[23]\/634[12]\.png$/)?.[0];
+    if (key) loaded.push(key);
+    if (broken && key === '14/14043/6341.png') return new Response('broken');
+    return fetchTile(url, options);
+  };
+  try {
+    const partial = decodeTerrainTile(await read());
+    assert.equal(kr.demWait(a, b), true);
+    assert.equal(hAt(partial, x - 150, z - 150), 512);
+    assert.equal(hAt(partial, x + 150, z + 150), 542);
+    assert.ok(Math.abs(hAt(partial, x + 150, z - 150) - 512) > 1);
+    broken = false;
+    loaded.length = 0;
+    const buf = await read(), t = decodeTerrainTile(buf);
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+      assert.equal(hAt(t, x + (i ? 150 : -150), z + (j ? 150 : -150)), 512 + 10 * i + 20 * j);
+    }
+    assert.equal(kr.demWait(a, b), false);
+    assert.deepEqual(await read(), buf, 'same Pyeongchang relief after a warm rebuild');
+    assert.deepEqual(loaded, ['14/14043/6341.png']);
+  } finally {
+    globalThis.fetch = fetchTile;
+  }
+}
+
 // 5. wiring: the DEM box is widened by BUMP_M, the cut is applied after the OSM land use and water passes, at most BUMP_MAX
 {
   const src = rd('public/app-ext/korea-stream.js');

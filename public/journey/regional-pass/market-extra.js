@@ -1,0 +1,59 @@
+// This module is imported only inside the delivery section. It never polls the clock
+// or the player's location. Save IDs are independent of the current market-day order.
+import { marketCalendar } from './market-calendar.js';
+import { asJourney, indexMarkets } from './market-records.js';
+import { selectRows } from './market-rank.js';
+
+const source = new URL('../../data/regional-pass/market-circuits.json', import.meta.url);
+
+async function readCatalogue(url, signal) {
+  if (url.protocol === 'file:' && globalThis.process?.getBuiltinModule) {
+    const fs = globalThis.process.getBuiltinModule('node:fs/promises');
+    return JSON.parse(await fs.readFile(url, { encoding: 'utf8', signal }));
+  }
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error('Market data HTTP ' + response.status);
+  return response.json();
+}
+
+function load(loadData, signal) {
+  return Promise.resolve().then(() => loadData(source, signal)).then(data => {
+    if (signal?.aborted) return null;
+    try {
+      return indexMarkets(data);
+    } catch (error) {
+      globalThis.dispatchEvent?.(new Event('koop:skew'));
+      throw error;
+    }
+  });
+}
+
+// At most one unsignalled request is shared. A caller with its own abort signal
+// never interrupts another user's in-flight restoration of a saved trip.
+export function createMarketLoader(read = readCatalogue) {
+  let pending;
+  return async function extraRoutes(category, context = {}) {
+    if (category !== 'delivery' || context.signal?.aborted) return [];
+    const { signal, id } = context;
+    if (id != null && (typeof id !== 'string' || !id.startsWith('cargo-extra-'))) return [];
+    if (context.limit === 0 && id == null) return [];
+    let catalogue;
+    try {
+      if (signal) {
+        catalogue = await load(read, signal);
+      } else {
+        pending ??= load(read).finally(() => { pending = undefined; });
+        catalogue = await pending;
+      }
+    } catch (error) {
+      if (signal?.aborted) return [];
+      throw error;
+    }
+    if (!catalogue || signal?.aborted) return [];
+    const now = typeof context.now === 'function' ? context.now() : context.now;
+    const options = { ...context, done: context.done ?? context.saved?.passStamps };
+    return selectRows(catalogue, options, marketCalendar(now)).map(asJourney);
+  };
+}
+
+export const extraRoutes = createMarketLoader();
