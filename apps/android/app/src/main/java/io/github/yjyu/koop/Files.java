@@ -53,6 +53,8 @@ final class Files {
             String[] names = d.list();
             if (names != null) for (String f : names) if (HASH.matcher(f).matches()) have.add(f); else new File(d, f).delete(); // a write that never ended
         }
+        recover(listFile);
+        recover(wantFile);
         try { list = parse(new String(read(listFile), StandardCharsets.UTF_8)); } catch (Exception e) { list = null; }
         try { want = ids(new String(read(wantFile), StandardCharsets.UTF_8)); } catch (Exception e) { want = null; }
     }
@@ -136,7 +138,30 @@ final class Files {
         File part = new File(f.getPath() + "." + parts.incrementAndGet() + ".part");
         try (FileOutputStream o = new FileOutputStream(part)) { o.write(bytes); }
         catch (IOException e) { part.delete(); throw e; }
-        if (!part.renameTo(f)) { part.delete(); throw new IOException("rename"); }
+        if (part.renameTo(f)) return;
+        // Some JVMs cannot replace an existing path with renameTo. Only
+        // mutable metadata needs a fallback. Content files are immutable.
+        try {
+            if ((f != listFile && f != wantFile) || !f.isFile()) throw new IOException("rename");
+            File previous = previous(f);
+            if (previous.exists() || !f.renameTo(previous)) throw new IOException("backup");
+            if (!part.renameTo(f)) {
+                previous.renameTo(f);
+                throw new IOException("install");
+            }
+            previous.delete();
+        } finally { part.delete(); }
+    }
+
+    private static File previous(File f) { return new File(f.getPath() + ".previous"); }
+
+    // A stopped update can leave either the old file alone or both
+    // complete versions. Prefer the installed version when it exists.
+    private static void recover(File f) {
+        File previous = previous(f);
+        if (!previous.isFile()) return;
+        if (f.isFile()) previous.delete();
+        else if (!f.exists()) previous.renameTo(f);
     }
     private static Set<String> ids(String text) { Set<String> s = new LinkedHashSet<>(); for (String id : text.split("[\\s,]+")) if (!id.isEmpty()) s.add(id); return s; }
 
@@ -155,8 +180,8 @@ final class Files {
             if (r.status != 200) return;
             Listing next = parse(new String(r.bytes, StandardCharsets.UTF_8));
             if (!next.build.equals(live)) return; // the site is just changing over
-            list = next;
             write(listFile, r.bytes);
+            list = next;
         } catch (IOException | RuntimeException e) { live = ""; }
         finally { asked = System.nanoTime() / 1000000; }
     }
@@ -284,7 +309,14 @@ final class Files {
         for (String h : have) if (!keep.contains(h) && !busy.containsKey(h)) { have.remove(h); where(h).delete(); }
     }
 
-    void choose(String text) throws IOException { want = ids(text); write(wantFile, joined(want).getBytes(StandardCharsets.UTF_8)); }
+    void choose(String text) throws IOException {
+        Set<String> selected = ids(text);
+        // Refresh can wait for the network. Serialize only choice writes.
+        synchronized (wantFile) {
+            write(wantFile, joined(selected).getBytes(StandardCharsets.UTF_8));
+            want = selected;
+        }
+    }
     void remove(String id) throws IOException {
         pause();
         if (want != null) { Set<String> w = new LinkedHashSet<>(want); w.remove(id); choose(joined(w)); }

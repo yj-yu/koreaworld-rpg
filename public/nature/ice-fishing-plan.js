@@ -46,22 +46,29 @@ export function crowdAt(spots, x, z) {
 export const week = d => (d === 0 || d === 6 ? 1 : .35);
 
 /** Hours of a party: it comes in the morning and is off the ice before the sun is down */
+export const FIRST = 7;
+const PACK_UP = 14, LATE = 2.8;
+export const LAST = PACK_UP + LATE;
 export function hoursOf(luck, late) {
-  const from = 7 + luck * 3.5;
-  const to = 14 + late * 2.8;
+  const from = FIRST + luck * 3.5;
+  const to = PACK_UP + late * LATE;
   return [from, to];
 }
+
+const attends = (i, j, day, share) => chance(i, j, day % 991) <= .62 * share;
 
 /**
  * The party of a cell on a day, or null: { key, x, z, hours, things: [{ what, x, z, yaw, seed }], people: [{ who, x, z, yaw, seed, r }] }
  * day: number of the day, share: crowd times week
  */
-export function partyAt(i, j, day, share) {
+export function partyAt(i, j, day, share, canSit) {
   const n = day % 991;
-  if (chance(i, j, n) > .62 * share) return null;
+  if (!attends(i, j, day, share)) return null;
   const luck = k => chance(i, j, n + k);
   const x = (i + .3 + .4 * luck(1)) * CELL;
   const z = (j + .3 + .4 * luck(2)) * CELL;
+  // Check the surface before allocating tent, sledge and angler records.
+  if (canSit && !canSit(x, z)) return null;
   const turn = luck(3) * 2 * PI;
   const at = (a, r) => [x + cos(turn + a) * r, z + sin(turn + a) * r];
   /** Yaw that looks from one point to another */
@@ -88,20 +95,31 @@ export function partyAt(i, j, day, share) {
 export const present = (party, hour) => hour >= party.hours[0] && hour <= party.hours[1];
 
 /** Cells round a point, nearest first: [i, j, distance] */
-export function cellsRound(x, z, reach) {
+export function cellsRound(x, z, reach, accept) {
   const out = [];
   const n = Math.ceil(reach / CELL);
   const [ci, cj] = [floor(x / CELL), floor(z / CELL)];
   for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) {
+    if (accept && !accept(i, j)) continue;
     const d = hypot((i + .5) * CELL - x, (j + .5) * CELL - z);
     if (d < reach) out.push([i, j, d]);
   }
   return out.sort((a, b) => a[2] - b[2]);
 }
 
+/** Only sort cells with a party today. A lake beyond both radii cannot
+ * contribute to crowdAt, including at the edge of the search circle. */
+export function* candidates(spots, px, pz, reach, day) {
+  const share = week(new Date(day * 864e5).getUTCDay());
+  const local = spots.filter(s => hypot(s.x - px, s.z - pz) <= reach + s.reach);
+  const density = (i, j) => share * crowdAt(local, (i + .5) * CELL, (j + .5) * CELL);
+  const accept = (i, j) => attends(i, j, day, density(i, j));
+  for (const [i, j] of cellsRound(px, pz, reach, accept)) yield [i, j, density(i, j)];
+}
+
 /** Whether a party may sit at a point: ice that carries, off the bank and not far out. ice: cm at a point, wet: whether a point is water */
 export function sits(x, z, ice, wet) {
-  if (ice(x, z) < ENOUGH) return false;
+  if (!(ice(x, z) >= ENOUGH)) return false;
   let bank = false;
   for (let k = 0; k < 8; k++) {
     const [c, s] = [cos(k * PI / 4), sin(k * PI / 4)];

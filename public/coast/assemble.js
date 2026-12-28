@@ -66,11 +66,11 @@ export function surfaces(site, solids, axis) {
   return { walls, floors, axis };
 }
 
-// Only worker output which will never be installed or re-used. These four
+// Only worker output which will never be installed or re-used. The mesh and any instance
 // buffers crossed together and belong exclusively to this packet.
 export function retire(data) {
-  for (const a of [data.pos, data.normals, data.colors, data.indices]) {
-    if (a.byteLength && a.buffer.byteLength === a.byteLength) a.buffer.transfer?.(0);
+  for (const a of [data.pos, data.normals, data.colors, data.indices, data.grove?.mats]) {
+    if (a?.byteLength && a.buffer.byteLength === a.byteLength) a.buffer.transfer?.(0);
   }
 }
 
@@ -82,7 +82,7 @@ export async function assemble(kit, site, heights) {
     if (!Number.isFinite(h)) throw new Error('missing shore height');
     return h;
   }
-  const { mesh, solids, axis, fill, datum } = module.build({ ...context(site), THREE, height });
+  const { mesh, solids, axis, fill, datum, grove } = module.build({ ...context(site), THREE, height });
   const { geometry, material, position } = mesh;
   const { attributes: a, index, boundingSphere } = geometry;
   const data = {
@@ -92,5 +92,10 @@ export async function assemble(kit, site, heights) {
   };
   geometry.dispose();
   material.dispose();
-  return give(data, [data.pos.buffer, data.normals.buffer, data.colors.buffer, data.indices.buffer]);
+  const buffers = [data.pos.buffer, data.normals.buffer, data.colors.buffer, data.indices.buffer];
+  if (grove) {
+    data.grove = grove;
+    buffers.push(grove.mats.buffer);
+  }
+  return give(data, buffers);
 }

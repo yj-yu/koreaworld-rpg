@@ -17,13 +17,18 @@ const wet = (env, x, z) => env.cover(x, z) === WATER;
 export function shores(env, x0, z0, size) {
   const out = [];
   const half = size / 2;
-  for (const line of [t => [x0 + t, z0 + half], t => [x0 + half, z0 + t]]) {
-    let last = null;
+  // Most samples are dry. Allocate a point only at an actual crossing,
+  // in the same horizontal-then-vertical order used for the seeded draw.
+  for (let axis = 0; axis < 2; axis++) {
+    let lastX, lastZ, wasWet;
     for (let t = 0; t <= size; t += STEP) {
-      const p = line(t);
-      const now = { p, wet: wet(env, ...p) };
-      if (last && last.wet !== now.wet) out.push(now.wet ? last.p : p);
-      last = now;
+      const x = x0 + (axis ? half : t);
+      const z = z0 + (axis ? t : half);
+      const nowWet = wet(env, x, z);
+      if (t && wasWet !== nowWet) out.push(nowWet ? [lastX, lastZ] : [x, z]);
+      lastX = x;
+      lastZ = z;
+      wasWet = nowWet;
     }
   }
   return out;

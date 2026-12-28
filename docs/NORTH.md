@@ -976,3 +976,11 @@ Search for **Migok Farm** to face west across the Sariwon plain. Walk between th
 Search for **Kosan Combined Fruit Farm** to reach the crossroads southeast of the reservoir. A red engine sits on a blue walking tractor hitched to a green trailer. Walk past the white posts and into the rows to see apples on the low branches. Spring flowers give way to green fruit. From September into the first autumn colours the ventilated crates hold apples. In winter the empty boxes sit against bare branches and support wires.
 
 The four plots around the junction follow [farm photographs and mapped lanes](NORTH_PHOTOS.md#kosan). The spacing of the 64 rows, tree counts, equipment positions and harvest dates are estimates. The tractor is a parked display.
+
+### 고산과수종합농장의 수확 바구니 / Apple picking at Kosan Fruit Farm
+
+**고산과수종합농장**에서 파란 경운기 옆을 지나 사과밭 두 번째 줄로 들어가 보자. 사과가 빨갛게 익는 철, 오전 7시부터 오후 6시 전까지 비나 눈이 오지 않으면 분홍색 챙모자를 쓴 사람이 보인다. 오른손으로 바구니 끈을 잡고 왼손으로 나무에 달린 사과를 살핀다. 화면 동작을 줄이는 설정에서는 사과를 받친 자세로 서 있다.
+
+Search for **Kosan Combined Fruit Farm**. Go past the blue walking tractor to the second row of apple trees. When the apples turn red, look for a broad pink hat. In dry weather from 07:00 to 18:00, a worker steadies a basket strap with one hand and checks a low apple with the other. With reduced motion enabled, the hand stays under the apple.
+
+[모자와 작업복, 사과 수확 사진 / Farm clothing and harvest photographs](NORTH_PHOTOS.md#kosan-picking)

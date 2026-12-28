@@ -1,9 +1,8 @@
-// The streets as one network, for the line from the player to the place chosen on the map. Pure functions, run by
-// street-route-worker.js and tests/street-route.mjs. The self driving car plans its own lanes (traffic-ext/autopilot.js).
-// A road is [class, width, x0, z0, x1, z1, ...] like manifest.mapRoads: class 0 motorway, 1 to 3 main roads, 4 and 5 small
-// streets, 6 and 7 footways. `ow` holds one letter for each road: '1' one way along the line, '2' against it.
+// Map navigation. Autopilot plans its lanes separately. Roads are [class, width, x0, z0, x1, z1, ...].
+// Classes: 0 motorway, 1-3 main, 4-5 small, 6-7 footways. ow: 1 forward, 2 reverse.
 const { min, max, hypot, floor, sqrt, abs } = Math;
-const key = (a, b) => (a + 1048576) * 2097152 + b + 1048576;
+// Small integers across Korea, a separate namespace beyond the map.
+const key = (a, b) => abs(a) < 16384 && abs(b) < 16384 ? a * 32768 + b : (a + 2097152) * 2097152 + b;
 const SNAP = 4, PIN = .2; // 20 cm is the routed endpoint tolerance in the traffic graph.
 
 function grid(size) {
@@ -17,19 +16,24 @@ function grid(size) {
           const x = (i + .5) * size, z = (j + .5) * size, t = max(0, min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l2));
           if (hypot(ax + t * (bx - ax) - x, az + t * (bz - az) - z) > size) continue;
         }
-        const k = key(i, j), a = cells.get(k); if (a) a.push(v); else cells.set(k, [v]);
+        const k = key(i, j), a = cells.get(k);
+        if (a === undefined) cells.set(k, v);
+        else if (typeof a === 'number') cells.set(k, [a, v]);
+        else a.push(v);
       }
     },
     near(x, z, r, f) {
       const i1 = floor((x + r) / size), j0 = floor((z - r) / size), j1 = floor((z + r) / size);
-      for (let i = floor((x - r) / size); i <= i1; i++) for (let j = j0; j <= j1; j++) { const a = cells.get(key(i, j)); if (a) for (const v of a) f(v); }
+      for (let i = floor((x - r) / size); i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const a = cells.get(key(i, j));
+        if (typeof a === 'number') f(a);
+        else if (a) for (let k = 0; k < a.length; k++) f(a[k]);
+      }
     },
   };
 }
 
-// One worker indexes the whole national atlas, plus the regional packs at both endpoints.
-// Chain node numbers in fixed buckets instead of allocating a Map entry and array per snap
-// cell. The total number of source vertices bounds the number of distinct nodes.
+// Chain nodes in fixed buckets. Source vertices bound the number of distinct nodes.
 function pinIndex(sets, X, Z, only) {
   let count = 0;
   for (const { roads } of sets) for (const r of roads) count += max(1, (r.length - 2) >> 1);
@@ -60,8 +64,7 @@ function pinIndex(sets, X, Z, only) {
   };
 }
 
-// The graph keeps this function during path finding. Capture only the coordinates,
-// allowing temporary node and junction indexes to be collected.
+// Capture only coordinates so temporary junction indexes can be collected.
 const projection = (X, Z) => (s, x, z) => {
   const dx = X[s.b] - X[s.a], dz = Z[s.b] - Z[s.a], t = max(0, min(1, ((x - X[s.a]) * dx + (z - Z[s.a]) * dz) / (dx * dx + dz * dz || 1)));
   return [t, X[s.a] + t * dx, Z[s.a] + t * dz];
@@ -72,33 +75,34 @@ export function streetGraph(sets) {
   const X = [], Z = [], only = [], segs = [];
   let node = pinIndex(sets, X, Z, only);
 
-  // A dangling arm can be present in the SKRR pack and in the streamed
-  // tile. A positive entry keeps the sole eligible segment number plus one.
-  // Other single ends use their existing reach. At a pair, try one tight T.
-  const OTHER = -1, PAIR = -2, JOINED = -3, surface = [];
+  // A positive entry is the sole eligible segment index + 1. Repeated tips try one tight T.
+  const OTHER = -1, PAIR = -2, JOINED = -3, PACK_PAIR = -4, surface = [], exact = [];
   function touch(n, index, r, eligible) {
     const prev = only[n];
     if (prev === JOINED) return;
     if (eligible && (index === 2 || index === r.length - 2) &&
         Math.fround(X[n]) === Math.fround(r[index]) && Math.fround(Z[n]) === Math.fround(r[index + 1])) {
       if (!prev) { only[n] = segs.length; return; }
-      if (prev > 0 && sameArm(n, segs[prev - 1], segs[segs.length - 1])) { only[n] = PAIR; return; }
+      if (prev > 0) { only[n] = sameArm(n, prev - 1, segs.length - 1); return; }
     }
     only[n] = prev ? JOINED : OTHER;
   }
-  function sameArm(n, p, s) {
-    if (p.c !== s.c || p.reach === s.reach || (p.a === n) !== (s.a === n)) return false;
+  function sameArm(n, i, j) {
+    const p = segs[i], s = segs[j];
+    // Different SKRR classes may share an exact terminal chord. Snapping alone is insufficient.
+    if (p.reach === 25 && s.reach === 25 && p.a === s.a && p.b === s.b &&
+        (exact[i >> 5] & 1 << i) && (exact[j >> 5] & 1 << j)) return PACK_PAIR;
+    if (p.c !== s.c || p.reach === s.reach || (p.a === n) !== (s.a === n)) return JOINED;
     const a = p.a === n ? p.b : p.a, b = s.a === n ? s.b : s.a;
-    if (a === b) return true;
+    if (a === b) return PAIR;
     // The streamed road can have an extra vertex before the next junction.
     const x = X[a] - X[n], z = Z[a] - Z[n], u = X[b] - X[n], v = Z[b] - Z[n];
-    return x * u + z * v > 0 && abs(x * v - z * u) < .5 * max(hypot(x, z), hypot(u, v));
+    return x * u + z * v > 0 && abs(x * v - z * u) < .5 * max(hypot(x, z), hypot(u, v)) ? PAIR : JOINED;
   }
   // routeRounds inserts the one-way loops first. Keep their snapped node owners.
   const loop = [], links = [];
   for (const { roads, ow = '', reach = 4, circulating, regional } of sets) roads.forEach((r, k) => {
-    // The streamed roads and the regional SKRR packs carry RFLAG_ONEWAY.
-    // An explicit map direction (including '0' or '2') takes precedence.
+    // Explicit map directions override regional RFLAG_ONEWAY.
     const dir = ow[k] ?? (regional && (r.flags & 2) ? '1' : '0');
     const way = dir === '1' ? 1 : dir === '2' ? -1 : 0;
     // street-route-worker passes a 25 m reach for packs and 4 m for live streets.
@@ -107,15 +111,16 @@ export function streetGraph(sets) {
       const b = node(r[i], r[i + 1]);
       if (a === b) continue;
       if (circulating) loop[a] = loop[b] = r;
-      // Two consecutive approach vertices can snap to different points on one loop.
-      // A second edge between them would also let a driver go the wrong way.
+      // Never bypass the one-way loop between two snapped approach vertices.
       else if (loop[a] && loop[a] === loop[b]) { a = b; continue; }
-      // Keep one bit per segment during assembly, outside the long-lived graph.
-      if (!(segs.length & 31)) surface.push(0);
+      // One surface bit per segment for routing. Exact tips are temporary.
+      if (!(segs.length & 31)) { surface.push(0); exact.push(0); }
       if (eligible) surface[segs.length >> 5] |= 1 << segs.length;
+      if (eligible && reach === 25 && (i === 4 || i + 2 === r.length) &&
+          X[a] === r[i-2] && Z[a] === r[i-1] && X[b] === r[i] && Z[b] === r[i+1])
+        exact[segs.length >> 5] |= 1 << segs.length;
       const s = { a, b, c: r[0], w: r[1], way, reach, cut: null };
-      // Keep the measured end chord of a regional ground ramp when a
-      // nearby junction displaced a pin. 50 = REGIONAL_ROUTED | RFLAG_ONEWAY.
+      // Preserve the measured ramp chord for displaced pins (50 = REGIONAL_ROUTED | RFLAG_ONEWAY).
       if (regional && way === 1 && r[0] === 1 && r.flags === 50 &&
           (i === 4 && hypot(X[a] - r[2], Z[a] - r[3]) > PIN ||
            i + 2 === r.length && hypot(X[b] - r[i], Z[b] - r[i+1]) > PIN))
@@ -128,33 +133,41 @@ export function streetGraph(sets) {
   const lines = grid(200);
   segs.forEach((s, i) => lines.line(X[s.a], Z[s.a], X[s.b], Z[s.b], i));
   const project = projection(X, Z);
-  function joinCopy(n, own) {
+  function joinCopy(n, own, pack) {
     const x = X[n], z = Z[n];
     let best = null, bd = 1, bt = 0, blocked = false;
     lines.near(x, z, 1, i => {
       const s = segs[i];
       if (s.a === n || s.b === n) return;
       const [t, u, v] = project(s, x, z), d = hypot(u - x, v - z);
-      if (d < 1 && !(surface[i >> 5] & 1 << i)) blocked = true;
+      if (d < 1 && (!(surface[i >> 5] & 1 << i) || (pack && best && s !== best))) blocked = true;
       if (d < bd) { bd = d; best = s; bt = t; }
     });
-    // Only extend a repeated tip across a plain street. Avoid parallel traces,
-    // ambiguous levels and one-way ramps, even when a second line is nearby.
+    // Avoid parallel traces, ambiguous levels and one-way ramps.
     if (!best || blocked || bt <= 0 || bt >= 1) return;
     const u = X[own.a] - X[own.b], v = Z[own.a] - Z[own.b], dx = X[best.a] - X[best.b], dz = Z[best.a] - Z[best.b];
     if (abs(u * dx + v * dz) > .985 * hypot(u, v) * hypot(dx, dz)) return;
     (best.cut ??= []).push([bt, n]);
   }
   // Many side streets end at the kerb of the larger road, without a point of that road there.
-  for (const own of segs) for (const n of [own.a, own.b]) if (only[n] !== JOINED) {
-    if (only[n] === PAIR) { only[n] = JOINED; joinCopy(n, own); continue; }
+  for (const own of segs) for (let side = 0; side < 2; side++) {
+    const n = side ? own.b : own.a;
+    if (only[n] === JOINED) continue;
+    if (only[n] === PAIR || only[n] === PACK_PAIR) {
+      const pack = only[n] === PACK_PAIR;
+      only[n] = JOINED; joinCopy(n, own, pack); continue;
+    }
     const x = X[n], z = Z[n];
     let best = null, bd = Infinity, bt = 0;
     lines.near(x, z, own.reach + 20, i => {
       const s = segs[i];
       if (s.a === n || s.b === n) return;
-      const [t, u, v] = project(s, x, z), d = hypot(u - x, v - z);
-      if (d < bd && d < own.reach + s.w / 2) { bd = d; best = s; bt = t; }
+      const ax = X[s.a], az = Z[s.a], dx = X[s.b] - ax, dz = Z[s.b] - az;
+      const t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      const u = ax + t * dx - x, v = az + t * dz - z, limit = min(bd, own.reach + s.w / 2);
+      if (abs(u) >= limit || abs(v) >= limit) return;
+      const d = hypot(u, v);
+      if (d < limit) { bd = d; best = s; bt = t; }
     });
     if (best) {
       if (loop[best.a] && loop[best.a] === loop[best.b]) {
@@ -164,23 +177,108 @@ export function streetGraph(sets) {
       } else (best.cut ??= []).push([bt, n]);
     }
   }
-  const out = Array.from({ length: X.length }, () => []);
-  const join = (a, b, s) => {
-    if (a === b) return;
-    const L = hypot(X[a] - X[b], Z[a] - Z[b]);
-    out[a].push(b, L, s.c, s.way >= 0 ? 1 : 0); out[b].push(a, L, s.c, s.way <= 0 ? 1 : 0);
-  };
-  for (const s of segs) {
-    let a = s.a;
-    for (const [, n] of (s.cut || []).sort((p, q) => p[0] - q[0])) { join(a, n, s); a = n; }
-    join(a, s.b, s);
+  const out = adjacency(X, Z, segs, links, only, surface);
+  return { X, Z, out, segs, lines, project, surface };
+}
+
+function adjacency(X, Z, segs, links, only, surface) {
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    // A short dead end B-C projected back to B turns A-B into A-C-B, duplicating B-C.
+    // Remove this cut only when both arms have no other inferred junction.
+    if (s.cut?.length === 1 && s.reach === 25 && s.c >= 3 && (surface[i >> 5] & 1 << i)) {
+      const t = s.cut[0][0], n = s.cut[0][1], own = only[n] > 0 && segs[only[n] - 1];
+      if (own && own.reach === 25 && own.c === s.c && !own.cut) {
+        const shared = n === own.a ? own.b : own.a;
+        if (t === 0 && s.a === shared || t === 1 && s.b === shared) s.cut = null;
+      }
+    }
+    if (s.cut?.length > 1) s.cut.sort((p, q) => p[0] - q[0]);
   }
-  for (const [a, b, s] of links) join(a, b, s);
-  return { X, Z, out, segs, lines, project };
+  return streetEdges(X, Z, segs, links);
+}
+
+// Compressed sparse rows preserve insertion order for equal-cost paths.
+const DRIVE = 128;
+const CLASS = DRIVE - 1;
+
+function pieces(segs, links, visit) {
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    let a = s.a;
+    if (s.cut) {
+      for (let j = 0; j < s.cut.length; j++) {
+        const b = s.cut[j][1];
+        if (a !== b) visit(a, b, s);
+        a = b;
+      }
+    }
+    if (a !== s.b) visit(a, s.b, s);
+  }
+  for (const [a, b, s] of links) if (a !== b) visit(a, b, s);
+}
+
+function streetEdges(X, Z, segs, links) {
+  const offsets = new Uint32Array(X.length + 1);
+  pieces(segs, links, (a, b) => {
+    offsets[a + 1]++;
+    offsets[b + 1]++;
+  });
+
+  // The write cursor offsets[n + 1] becomes the exclusive end of node n.
+  let size = 0;
+  for (let i = 1; i < offsets.length; i++) {
+    const count = offsets[i];
+    offsets[i] = size;
+    size += count;
+  }
+  const targets = new Uint32Array(size);
+  const lengths = new Float64Array(size);
+  const flags = new Uint8Array(size);
+  pieces(segs, links, (a, b, s) => {
+    const i = offsets[a + 1]++, j = offsets[b + 1]++;
+    targets[i] = b;
+    targets[j] = a;
+    // Retain double precision even on long intercity routes.
+    lengths[i] = lengths[j] = Math.hypot(X[a] - X[b], Z[a] - Z[b]);
+    // Unknown road classes must never wrap around to a routable class.
+    const c = Number.isInteger(s.c) && s.c >= 0 && s.c < CLASS ? s.c : CLASS;
+    flags[i] = c | (s.way >= 0 ? DRIVE : 0);
+    flags[j] = c | (s.way <= 0 ? DRIVE : 0);
+  });
+  return { offsets, targets, lengths, flags };
 }
 
 // Metres count for less on a large road in a car. On foot a motorway is closed.
 const COST = { drive: [.75, .75, .88, 1, 1.25, 1.4], walk: [0, 1, 1, 1, 1, 1, .95, .95] };
+
+// After exhausting the graph, stop on a reachable surface segment. Never draw the gap to the pin.
+function approach(G, g, cost, to, B, limit, close) {
+  const { X, Z, lines, segs, surface } = G, [x, z] = to;
+  let best = hypot(X[close] - x, Z[close] - z), result = null;
+  if (!surface || best < 5) return null;
+  // A shorter final gap should not send the player on a long detour.
+  const budget = g[close] + min(350, best) * 1.4;
+  function piece(a, b, rate) {
+    if (a === b || !Number.isFinite(g[a]) || !Number.isFinite(g[b])) return;
+    const dx = X[b] - X[a], dz = Z[b] - Z[a], L = hypot(dx, dz);
+    const t = max(0, min(1, ((x - X[a]) * dx + (z - Z[a]) * dz) / (L * L)));
+    const u = X[a] + dx * t, v = Z[a] + dz * t, d = hypot(u - x, v - z);
+    if (d >= best || d > 350 || hypot(u - B.x, v - B.z) > limit) return;
+    const left = g[a] + rate * t * L, right = g[b] + rate * (1 - t) * L;
+    if (min(left, right) > budget) return;
+    best = d;
+    result = { node: left <= right ? a : b, point: [u, v] };
+  }
+  lines.near(x, z, min(350, best), i => {
+    if (!(surface[i >> 5] & 1 << i)) return;
+    const s = segs[i];
+    let a = s.a;
+    if (s.cut) for (const cut of s.cut) { piece(a, cut[1], cost[s.c]); a = cut[1]; }
+    piece(a, s.b, cost[s.c]);
+  });
+  return result;
+}
 
 /** The way as { pts: [[x, z], ...], len, end } or null. `end` is how far the last street stays from the place. */
 export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } = {}) {
@@ -191,8 +289,7 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
       const s = segs[i];
       if (!cost[s.c]) return;
       let [t, u, v] = project(s, x, z);
-      // A pin on that chord should stay on the ramp even if a motorway
-      // crosses above. Do not change the joins, direction or cut ordering.
+      // Keep a ramp pin on its measured chord even under a motorway.
       if (mode === 'drive' && s.ramp && !s.cut) {
         const [ax, az, bx, bz] = s.ramp, dx = bx - ax, dz = bz - az;
         const k = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
@@ -210,53 +307,70 @@ export function findWay(G, from, to, { mode = 'drive', yaw = null, far = 2500 } 
     });
     return best;
   };
-  const A = nearest(from, yaw), B = nearest(to);
+  const A = nearest(from, yaw), B = nearest(to), walk = mode === 'walk';
   if (!A || !B) return null;
-  const walk = mode === 'walk', N = X.length, g = new Float64Array(N).fill(Infinity), via = new Int32Array(N).fill(-1), heap = [];
-  const h = n => hypot(X[n] - B.x, Z[n] - B.z) * .75;
-  const push = (f, n) => { let i = heap.push([f, n]) - 1; while (i) { const p = i - 1 >> 1; if (heap[p][0] <= f) break; [heap[i], heap[p]] = [heap[p], heap[i]]; i = p; } };
-  const pop = () => {
-    const top = heap[0], last = heap.pop();
-    if (heap.length) { heap[0] = last; for (let i = 0; ;) { let m = i; for (const c of [2 * i + 1, 2 * i + 2]) if (c < heap.length && heap[c][0] < heap[m][0]) m = c; if (m === i) break; [heap[i], heap[m]] = [heap[m], heap[i]]; i = m; } }
-    return top;
-  };
-  // A street that was cut at side streets is entered at the piece the player or the place is on.
+  // Cuts are already ordered by adjacency(). Stop before the first tied cut.
   const ends = p => {
-    const cuts = [[0, p.s.a], ...(p.s.cut || []), [1, p.s.b]].sort((a, b) => a[0] - b[0]);
-    let i = 1; while (i < cuts.length - 1 && cuts[i][0] < p.t) i++;
-    return [cuts[i - 1][1], cuts[i][1]];
+    let a = p.s.a;
+    if (p.s.cut) for (const [t, b] of p.s.cut) { if (t >= p.t) return [a, b]; a = b; }
+    return [a, p.s.b];
   };
   const [a0, a1] = ends(A), [b0, b1] = ends(B), same = a0 === b0 && a1 === b1;
   if (same && (walk || !A.s.way || (B.t - A.t) * A.s.way >= 0)) return finish([[A.x, A.z], [B.x, B.z]]);
+  const g = new Float64Array(X.length).fill(Infinity), via = new Int32Array(X.length).fill(-1);
+  const h = n => hypot(X[n] - B.x, Z[n] - B.z) * .75;
+  // Adjacent score and node slots. Move parents into the hole, preserving ties.
+  const heap = [];
+  function push(f, n) {
+    let i = heap.push(f, n) - 2;
+    while (i) {
+      const p = 2 * floor((i - 2) / 4);
+      if (heap[p] <= f) break;
+      heap[i] = heap[p]; heap[i + 1] = heap[p + 1]; i = p;
+    }
+    heap[i] = f; heap[i + 1] = n;
+  }
   const start = (n, open) => { if (open) { g[n] = hypot(X[n] - A.x, Z[n] - A.z) * cost[A.s.c]; push(g[n] + h(n), n); } };
   start(a1, walk || A.s.way >= 0); start(a0, walk || A.s.way <= 0);
-  const last = new Map();
-  if (walk || B.s.way >= 0) last.set(b0, hypot(X[b0] - B.x, Z[b0] - B.z) * cost[B.s.c]);
-  if (walk || B.s.way <= 0) last.set(b1, hypot(X[b1] - B.x, Z[b1] - B.z) * cost[B.s.c]);
   let found = -1, total = Infinity, close = -1, cd = Infinity;
-  while (heap.length) {
-    const [f, n] = pop();
-    if (f >= total) break;
-    if (f > g[n] + h(n) + 1e-6) continue;
-    const left = h(n) / .75;
+  while (heap.length && heap[0] < total) {
+    const f = heap[0], n = heap[1], tail = heap.pop(), score = heap.pop();
+    if (heap.length) {
+      let i = 0;
+      for (let j = 2; j < heap.length; j = 2 * i + 2) {
+        if (j + 2 < heap.length && heap[j + 2] < heap[j]) j += 2;
+        if (heap[j] >= score) break;
+        heap[i] = heap[j]; heap[i + 1] = heap[j + 1]; i = j;
+      }
+      heap[i] = score; heap[i + 1] = tail;
+    }
+    const estimate = h(n);
+    if (f > g[n] + estimate + 1e-6) continue;
+    const left = estimate / .75;
     if (left < cd) { cd = left; close = n; }
-    if (last.has(n) && g[n] + last.get(n) < total) { total = g[n] + last.get(n); found = n; }
-    const o = out[n];
-    for (let i = 0; i < o.length; i += 4) {
-      const k = cost[o[i + 2]];
-      if (!k || !walk && !o[i + 3]) continue;
-      const v = o[i], c = g[n] + o[i + 1] * k + (walk ? 0 : 1);
+    if ((n === b0 && (walk || B.s.way >= 0)) || (n === b1 && (walk || B.s.way <= 0))) {
+      const distance = g[n] + hypot(X[n] - B.x, Z[n] - B.z) * cost[B.s.c];
+      if (distance < total) { total = distance; found = n; }
+    }
+    for (let i = out.offsets[n]; i < out.offsets[n + 1]; i++) {
+      const flags = out.flags[i], k = cost[flags & CLASS];
+      if (!k || !walk && !(flags & DRIVE)) continue;
+      const v = out.targets[i], c = g[n] + out.lengths[i] * k + (walk ? 0 : 1);
       if (c < g[v]) { g[v] = c; via[v] = n; push(c + h(v), v); }
     }
   }
   const whole = found >= 0;
-  // An island or a gap in the data: lead to the closest street that can be reached, if that is any help.
-  if (!whole && (close < 0 || cd > .4 * hypot(A.x - B.x, A.z - B.z))) return null;
   const pts = whole ? [[B.x, B.z]] : [];
+  if (!whole) {
+    if (close < 0) return null;
+    const limit = .4 * hypot(A.x - B.x, A.z - B.z);
+    const end = approach(G, g, cost, to, B, limit, close);
+    if (end) { close = end.node; pts.push(end.point); }
+    else if (cd > limit) return null;
+  }
   for (let n = whole ? found : close; n >= 0; n = via[n]) pts.push([X[n], Z[n]]);
   pts.push([A.x, A.z]);
   return finish(pts.reverse());
-
   function finish(list) {
     const pts = [];
     let len = 0;

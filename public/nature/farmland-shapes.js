@@ -134,11 +134,26 @@ void frmPan(inout vec3 c, float u, float a, float wide, float len, float seed, f
   float wall = (1. - smoothstep(tiles ? .10 : .32, tiles ? .16 : .42, edge)) * mix(.5, 1., fine); c = mix(c, tiles ? vec3(.20, .16, .115) : vec3(.19, .165, .125), wall);
 }
 `;
-export const PIECE_PAINT = NOISE + 'varying vec3 vFrmV;\n' + TWIGS + SALT + DRYING + `
-uniform float uFrmGlow; uniform float uFrmLeaf; uniform float uFrmBloom; uniform float uFrmRipe; uniform float uFrmGreen;
+// One harvest calendar for both levels of detail. Select ripeness with
+// the existing colour lookup so mixed orchards need no extra draws.
+const ORCHARD = `
+uniform float uFrmLeaf; uniform float uFrmBloom; uniform vec4 uFrmRipe;
+vec3 frmLeafCol(vec2 q, float f) {
+  float n = frmN(q * 9.);
+  vec3 c = mix(vec3(.03, .07, .015), vec3(.11, .19, .04), n);
+  c = mix(c, vec3(.75, .62, .60), uFrmBloom * step(.42, frmH(floor(q * 14.))));
+  vec4 fruit = f < .5 ? vec4(.55, .05, .03, uFrmRipe.x)
+             : f < 1.5 ? vec4(.62, .50, .25, uFrmRipe.y)
+             : f < 2.5 ? vec4(.80, .34, .22, uFrmRipe.z)
+                       : vec4(.85, .25, .02, uFrmRipe.w);
+  return mix(c, fruit.rgb, fruit.a * step(.93, frmH(floor(q * 8.) + 3.)));
+}
+`;
+
+export const PIECE_PAINT = NOISE + 'varying vec3 vFrmV;\n' + TWIGS + SALT + DRYING + ORCHARD + `
+uniform float uFrmGlow; uniform float uFrmGreen;
 varying vec3 vFrm; varying vec4 vFrmK; varying vec3 vFrmB; varying vec2 vFrmN;
 float frmLit = 0.;
-vec3 frmLeafCol(vec2 q, float f) { float n = frmN(q * 9.); vec3 c = mix(vec3(.03, .07, .015), vec3(.11, .19, .04), n); c = mix(c, vec3(.75, .62, .60), uFrmBloom * step(.42, frmH(floor(q * 14.)))); return mix(c, f < .5 ? vec3(.55, .05, .03) : f < 1.5 ? vec3(.62, .50, .25) : f < 2.5 ? vec3(.80, .34, .22) : vec3(.85, .25, .02), uFrmRipe * step(.93, frmH(floor(q * 8.) + 3.))); }
 void frmPaint(inout vec3 c) {
   float k = vFrmK.x, u = vFrm.x, y = vFrm.y, a = vFrm.z, seed = vFrmB.x, wall = abs(vFrmK.y), px = fwidth(u) + fwidth(a), fine = 1. - smoothstep(.05, .22, px);
   if (k < .5 || (k > 5.5 && k < 6.5)) { // film over steel hoops
@@ -177,10 +192,8 @@ varying vec3 vFrmT; varying vec2 vFrmF;
 export const TREE_PLACE = `
 vec3 transformed = position * vec3(aFrm.x, aFrm.y, aFrm.x); vFrmT = vec3(aFrmUv.x * aFrm.x, aFrmUv.y * aFrm.y, aFrm.y); vFrmF = vec2(floor(aFrm.z), fract(aFrm.z));
 `;
-export const TREE_PAINT = NOISE + TWIGS + `
-uniform float uFrmLeaf; uniform float uFrmBloom; uniform float uFrmRipe;
+export const TREE_PAINT = NOISE + TWIGS + ORCHARD + `
 varying vec3 vFrmT; varying vec2 vFrmF;
-vec3 frmLeafCol(vec2 q, float f) { float n = frmN(q * 9.); vec3 c = mix(vec3(.03, .07, .015), vec3(.11, .19, .04), n); c = mix(c, vec3(.75, .62, .60), uFrmBloom * step(.42, frmH(floor(q * 14.)))); return mix(c, f < .5 ? vec3(.55, .05, .03) : f < 1.5 ? vec3(.62, .50, .25) : f < 2.5 ? vec3(.80, .34, .22) : vec3(.85, .25, .02), uFrmRipe * step(.93, frmH(floor(q * 8.) + 3.))); }
 void frmPaint(inout vec3 c) {
   vec2 q = vFrmT.xy; float tall = vFrmT.z, f = vFrmF.x, s = vFrmF.y, px = fwidth(q.x) + fwidth(q.y), wood = frmWood(q, tall, f, s, px * .5);
   float crown = f < .5 ? 1.15 - .85 * q.y / tall : f < 1.5 ? 2.3 * step(tall * .45, q.y) : 2.1 * smoothstep(tall * .15, tall * .5, q.y) * smoothstep(tall * 1.08, tall * .7, q.y), n = frmN(q * 6. + s * 40.) * .6 + frmN(q * 17.) * .4;

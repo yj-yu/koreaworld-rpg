@@ -955,6 +955,14 @@ The visible bands in Sentinel-2 L2A scenes from 12 August 2025, 14 May and 11 an
 - [2024년 10월 화보, PDF 29쪽 / October 2024, PDF page 29](https://assets.korearisk.com/uploads/sites/5/2024/10/DPR-Korea-2024-1001.pdf#page=29). 수확철 낮은 가지와 농장 전경 / Low branches at harvest and the view over the fields.
 - OpenStreetMap, [서쪽 / west](https://www.openstreetmap.org/way/254651415), [동쪽 / east](https://www.openstreetmap.org/way/806169398), [북쪽 / north](https://www.openstreetmap.org/way/806169399), [남쪽 / south](https://www.openstreetmap.org/way/254644744). Sentinel-2 L2A 52SCJ, 2025-06-22 and 2026-05-01. 10 m 영상에서 확인되는 것은 농로가 나눈 큰 구획이다. 나무와 기계의 실제 위치까지 알 수 없다. / The 10 m images show the broad field divisions along the lanes. The positions of individual trees and machinery are estimates.
 
+<a id="kosan-picking"></a>
+
+### 고산과수종합농장의 수확 바구니 / Apple picking at Kosan Fruit Farm
+
+[화보 《오늘의 조선》 29쪽](https://www.kancc.org/data/file/pdf_ebook/1238483169_u6DfnM4C_aa700117c1d5fe2f22140e5139f955fd626dca5c.pdf#page=29)에서 분홍 작업복의 단추와 주머니, 흰빛이 도는 모자 윗부분, 넓은 분홍 챙, 어깨에 거는 바구니를 살폈다. [2014년 과수원 사진](https://www.bannedthought.net/Korea-DPRK/PictorialKorea/2014/PK2014-11-OCR.pdf#page=4)에서 나무와 흰 기둥의 높이를 비교하고 [사과를 옮기는 장면](https://www.kancc.org/bbs/board.php?bo_table=news&page=605&wr_id=37716)과 [2016년 농장 전경](https://bannedthought.net/Korea-DPRK/PictorialKorea/2016/PK2016-11-OCR.pdf#page=3)으로 농로와 과수 열의 관계를 확인했다. 화보의 여러 옷차림을 참고해 가상의 인물을 만들었다. 사과를 만지는 자세와 작업 위치, 시간은 게임에서 정했다. 인구 통계에는 들어가지 않는다.
+
+[Page 29 of the pictorial](https://www.kancc.org/data/file/pdf_ebook/1238483169_u6DfnM4C_aa700117c1d5fe2f22140e5139f955fd626dca5c.pdf#page=29) shows buttons and pockets on a pink work jacket, a pale hat with a broad pink brim and a basket on a shoulder strap. Compare the [white supports between the trees](https://www.bannedthought.net/Korea-DPRK/PictorialKorea/2014/PK2014-11-OCR.pdf#page=4), [fruit being loaded](https://www.kancc.org/bbs/board.php?bo_table=news&page=605&wr_id=37716) and [lanes between the plots](https://bannedthought.net/Korea-DPRK/PictorialKorea/2016/PK2016-11-OCR.pdf#page=3). The worker is fictional. The pose, location and hours are artistic choices. The figure is excluded from population counts.
+
 <a id="chongjin-walk"></a>
 
 ### 청진청년공원 남쪽 정원길 / Gardens south of Chongjin Youth Park

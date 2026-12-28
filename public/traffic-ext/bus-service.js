@@ -7,6 +7,7 @@
 import { COACH, createBusTiles, dayOf, departures, joinCoach, joinTiles } from './bus-net.js';
 import { regionsNear } from './bases.js';
 import { busPath, snapStop } from './regional.js';
+import { remainingCoachCalls, replaceRideRoute } from './bus-net.js';
 
 const { abs, ceil, floor, hypot, max, min, round } = Math;
 const NEAR = 2600, FAR = 9000;   // 이 안에 걸치는 타일을 받는다(m). FAR: 버스에 타 있을 때
@@ -188,7 +189,7 @@ export function createBusService({ origin, get }) {
         const only = { ride: id };
         route = id.startsWith('coach:') ? ix && joinCoach(ix, coaches, only).get(id) : joinTiles(local, only).get(id);
       }
-      mine.r = route || mine.r;
+      replaceRideRoute(mine, route, ix);
     }
     if (!near.length && !mine) { clear(); return null; }
     if (wipe) { clear(); wipe(); }
@@ -297,9 +298,7 @@ export function createBusService({ origin, get }) {
   /** 탄 고속버스가 앞으로 서는 곳 [{ name, x, z, km }] (먼 곳까지) */
   function line(a) {
     const q = runs.get(a), r = q && a.spawnN === q.n && q.r, ix = lists.get('coach')?.ix; if (!r?.calls || !ix) return null;
-    const last = r.stops.findLast(s => !s.via && s.d <= q.d + 30)?.name, names = stopsOf(r), at = max(0, names.indexOf(last)); let d = 0, seen = null;
-    const out = r.calls.map((k, i) => { const s = ix.s[k]; if (seen) d += hypot(s[1] - seen[1], s[2] - seen[2]); seen = s; return { name: s[0], x: s[1], z: s[2], d, i }; });
-    const f = r.km * 1000 / max(1, d); return out.filter(s => s.i > at || s.i === at && !last).map(s => ({ name: s.name, x: s.x, z: s.z, km: max(0, round((s.d * f - q.d) / 1000)) }));
+    return remainingCoachCalls(q, ix);
   }
   // 고른 행선지로 가나: 기다리는 정류장(want)보다 뒤에 그 이름이 있는 노선
   let wishAt = '', wishOf = null; const bound = new Map();

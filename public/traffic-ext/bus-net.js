@@ -225,6 +225,49 @@ export function joinCoach(ix, tiles, area) {
   for (const r of R.values()) r.stops.sort((a, b) => a.i - b.i);
   return R;
 }
+
+// A coach route contains the whole ordered call list, but only local
+// stops and road waypoints. Advance by named calls, never by waypoint
+// distance alone. Distances in the index are estimates, not stop events.
+function nextCoachCall(run, ix) {
+  const { calls, stops } = run.r;
+  const first = run.nextCall ?? 0;
+  for (let j = stops.length - 1; j >= 0; j--) {
+    const s = stops[j];
+    if (s.via || !(s.d <= run.d + 30)) continue;
+    // Names are unique within one published direction, not nationwide.
+    for (let i = first; i < calls.length; i++) {
+      if (ix.s[calls[i]][0] === s.name) return i + 1;
+    }
+    break;
+  }
+  return first;
+}
+
+// A rebuild can erase every named stop behind the bus. Remember just
+// the next call on this trip before releasing the old stop objects.
+export function replaceRideRoute(run, route, ix) {
+  if (!route) return;
+  if (ix && route.calls && run.r?.calls && route.id === run.r.id)
+    run.nextCall = nextCoachCall(run, ix);
+  else delete run.nextCall;
+  run.r = route;
+}
+
+export function remainingCoachCalls(run, ix) {
+  const r = run.r, first = nextCoachCall(run, ix), out = new Array(r.calls.length - first);
+  let d = 0, previous;
+  for (let i = 0; i < r.calls.length; i++) {
+    const s = ix.s[r.calls[i]];
+    if (previous) d += Math.hypot(s[1] - previous[1], s[2] - previous[2]);
+    if (i >= first) out[i - first] = { name: s[0], x: s[1], z: s[2], km: d };
+    previous = s;
+  }
+  const factor = r.km * 1000 / Math.max(1, d);
+  for (const s of out) s.km = Math.max(0, Math.round((s.km * factor - run.d) / 1000));
+  return out;
+}
+
 /** 어른 낮 요금(원, 추정): 고속은 우등, 시외는 일반 좌석 기준이고 실제 요금은 노선마다 다르다.
  *  2026-10-01 9 % 오른 뒤의 알려진 요금에 맞춘 식이다 (tests/coach-fare.mjs에 구간마다 견줌).
  *  고속: 200 km까지 km당 120원, 넘는 몫은 100원. 시외: 2,100원 + km당 88원. 공항버스는 새 자료를 못 찾아 예전 어림 그대로 */
