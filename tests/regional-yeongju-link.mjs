@@ -5,7 +5,9 @@ import fs from 'node:fs';
 import { solids, out, AT, PLATFORMS, SQUARE, square } from '../scripts/lib/r4-north/yeongju-link.mjs';
 
 const rd = f => JSON.parse(fs.readFileSync(new URL('../public/' + f, import.meta.url), 'utf8')), id = 'yeongju-station-link';
-const { origin: O } = rd('chunks/manifest.json'), hero = rd('data/world-static.json').heroLandmarks.find(h => h.id === id), meta = rd('data/landmarks-meta.json').meta.find(m => m.id === id);
+const { heroLandmarks, landmarkDemY } = rd('data/world-static.json');
+const { origin: O } = rd('chunks/manifest.json'), hero = heroLandmarks.find(h => h.id === id), meta = rd('data/landmarks-meta.json').meta.find(m => m.id === id);
+assert.equal(landmarkDemY[id], 141.9, 'ground in the station model frame (r4-north/yeongju-link.mjs)');
 assert.ok(Math.hypot((hero.lon - O.lon) * O.kx - AT.x, (O.lat - hero.lat) * O.kz - AT.z) < .1);
 const s = solids(); assert.deepEqual(meta.plat, s.plat); assert.deepEqual(meta.coll, s.coll);
 const inside = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };

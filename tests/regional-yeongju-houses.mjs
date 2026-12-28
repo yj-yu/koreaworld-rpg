@@ -14,11 +14,14 @@ import * as museom from '../scripts/lib/r4-north/museom-houses.mjs';
 import { COURT, level, near, paint } from '../public/nature/sosu-ground.js';
 
 const rd = f => JSON.parse(fs.readFileSync(new URL('../public/' + f, import.meta.url), 'utf8'));
-const { origin: O } = rd('chunks/manifest.json'), heroes = rd('data/world-static.json').heroLandmarks, metas = rd('data/landmarks-meta.json').meta, en = rd('i18n/en.json');
+const { heroLandmarks: heroes, landmarkDemY } = rd('data/world-static.json');
+const { origin: O } = rd('chunks/manifest.json'), metas = rd('data/landmarks-meta.json').meta, en = rd('i18n/en.json');
 const world = h => [(h.lon - O.lon) * O.kx, (O.lat - h.lat) * O.kz], inside = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < (P[j][0] - P[i][0]) * (z - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
 let walls = 0;
 for (const [id, m] of Object.entries({ 'yeongju-seonbichon-outer': village, 'yeongju-sosuseowon-yard': academy, 'yeongju-sosu-museum': museum, 'folk-yeongju-museom-houses': museom, 'yeongju-seonbichon-okgye': brook, 'yeongju-buseoksa-halls': temple })) {
   const hero = heroes.find(h => h.id === id), meta = metas.find(x => x.id === id), s = JSON.parse(JSON.stringify(m.solids())), [x, z] = world(hero);
+  // The web loader before terrain arrives and the PC exporter both use this model origin.
+  assert.equal(landmarkDemY[id], +m.S.y0.toFixed(2), id + ' ground at the model origin');
   assert.ok(Math.hypot(x - m.S.X, z - m.S.Z) < .2, `${id} is off its place`); assert.ok(en[hero.name], hero.name);
   assert.deepEqual(meta.coll, s.coll); assert.deepEqual(meta.plat ?? [], s.plat); walls += s.coll.length;
   const edge = hero.exclusionPoly.map(([lat, lon]) => { const p = world({ lat, lon }); return [p[0] - x, p[1] - z]; });
