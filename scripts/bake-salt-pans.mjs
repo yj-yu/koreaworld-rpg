@@ -2,7 +2,8 @@
 // Blocks of salt pans -> public/data/nature/salt-pans.json
 //   How many: hectares by township and county in data/sea/salterns.json. Where: ESTIMATED. Blocks of the farmland grid (public/nature/farmland-plan.js) that are open,
 //   flat enough to be drawn as fields and close to the sea on the 40 m land cover (public/korea/lc_*.bin, ESA WorldCover 2021, CC BY 4.0), in groups, nearest the sea
-//   first, until the hectares of the place are met.
+//   first, until the hectares of the place are met. Then maximise agreement with OpenStreetMap salt pond outlines
+//   at the same block and open-ground budgets. Survey source and ODbL attribution in scripts/salt-source/extract.py.
 // Usage: node scripts/bake-salt-pans.mjs [--check]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,6 +11,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { CELL } from '../public/nature/farmland-plan.js';
 import { hash } from '../public/nature/kit.js';
+import { fit, survey } from './salt-source/fit.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'public/data/nature/salt-pans.json');
@@ -21,6 +23,7 @@ const SOIL = 12;
 export const HECTARES = CELL * CELL / 1e4;
 export const toXZ = (lat, lon) => [(lon - 126.978) * 88237.38064104556, (37.5665 - lat) * 110950];
 
+export const ponds = survey(CELL, toXZ);
 const files = new Map();
 /** { cover, sea } of the 40 m cell at a point; null without a file */
 export function landAt(x, z) {
@@ -83,20 +86,22 @@ export function choose(place, taken) {
     ha += HECTARES * b.open;
     out.push(b);
   }
-  return { blocks: out, ha };
+  return { blocks: fit(list, out, ponds), ha, baseline: out };
 }
 export function bake(places, log = () => {}) {
   const taken = new Set();
-  const at = [];
+  const pairs = [];
   for (const place of places) {
     const { blocks, ha } = choose(place, taken);
     for (const { i, j } of blocks) {
       taken.add(i + ',' + j);
-      at.push(i, j);
+      pairs.push([i, j]);
     }
     log(`${place.name}: ${blocks.length} blocks, ${ha.toFixed(0)} of ${place.ha} ha`);
   }
-  return { at };
+  // The renderer reads a set. Adjacent grid columns compress well together.
+  pairs.sort(([i, j], [x, y]) => i - x || j - y);
+  return { at: pairs.flat() };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

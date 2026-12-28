@@ -17,9 +17,9 @@ roughnessFactor=mix(roughnessFactor,.86,.75*old);
 // Old light boxes: tubes that have grown dim or gone out, and single letters that no longer light.
 if(old>.3){
   float tube=inkNoise(vec2(panel.x*1.5+vSgPh*40.,3.));
-  if(letter)sgE*=1.-.92*step(inkHash(floor(vMapUv*texels/64.)+floor(vSgPh*90.)),.16*old);
-  else sgE*=1.-old*.85*smoothstep(.45,.75,tube);
-  sgE*=1.-.35*old;
+  if(letter)sgE*=1.-.92*step(inkHash(floor(vMapUv*texels/64.)+floor(vSgPh*90.)),.05*old);
+  else sgE*=1.-old*.5*smoothstep(.45,.75,tube);
+  sgE*=1.-.2*old;
 }
 float diffuser=.92+.18*inkNoise(panel*vec2(4.,3.))-.22*aged;
 if(letter && !guide){

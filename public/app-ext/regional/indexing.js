@@ -5,13 +5,35 @@ export const MAX_ROWS = 640;
 export const PAGE_BYTES = 32768;
 export const MAX_PAGES = 3;
 
-export function boxDistance([left, top, right, bottom], { x, z }) {
-  return Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - z, 0, z - bottom));
+export function boxDistance(box, { x, z }) {
+  const dx = Math.max(box[0] - x, 0, x - box[2]);
+  const dz = Math.max(box[1] - z, 0, z - box[3]);
+  if (dx === 0) return dz;
+  if (dz === 0) return dx;
+  return Math.hypot(dx, dz);
 }
 
-export function spatialPlan(boxes, position) {
-  return boxes.map((box, page) => ({ page, distance: boxDistance(box, position) }))
+// Keep one extra bound for the partial-results notice. Walking a large
+// national stop table now retains only four candidates during a lookup.
+export function spatialPlan(boxes, position, keep = boxes.length) {
+  if (keep >= boxes.length) return boxes.map((box, page) => ({ page, distance: boxDistance(box, position) }))
     .sort((a, b) => a.distance - b.distance);
+  if (keep < 1) return [];
+  const best = [];
+  for (let page = 0; page < boxes.length; page++) {
+    const distance = boxDistance(boxes[page], position);
+    if (best.length === keep && distance >= best[keep - 1].distance) continue;
+    let i = Math.min(best.length, keep - 1);
+    const item = best.length === keep ? best[i] : {};
+    while (i > 0 && distance < best[i - 1].distance) {
+      best[i] = best[i - 1];
+      i--;
+    }
+    item.page = page;
+    item.distance = distance;
+    best[i] = item;
+  }
+  return best;
 }
 
 // A nearby town can make its shared leaf look close even when all points

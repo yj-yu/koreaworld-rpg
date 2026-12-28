@@ -24,7 +24,7 @@ static float PalmGap(const Collection& Table,const Bytes& BytesIn,bool Moving=tr
     std::vector<KoopLive::Position> Hands[2];
     for (U32 I=0;I<2;++I)
     {
-        U32 Row;
+        U32 Row=0;
         const auto A=Pair.Base.At(I);
         const auto* R=Table.Find(A.Model,Row);
         const auto* Cue=Pair.Gestures.Find(I);

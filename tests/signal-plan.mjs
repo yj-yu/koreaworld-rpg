@@ -91,7 +91,11 @@ try {
   assert.ok(runs.length > 60 && after < .42 && after < before * .7, `red share ${before.toFixed(2)} to ${after.toFixed(2)} over ${runs.length} roads`);
 
   // 3) 좌회전 차: 직진 녹색에는 기다리고, 적색 위의 화살표가 켜지면 떠난다 (2026-12-25, 여의도에서 앞차가 끝없이 섰다)
-  const car = traffic.agents.find(a => !a.isBus && a.kind === 'sedan');
+  // The first update reapplies noon traffic density. Slot zero can retire
+  // before reaching the light, so use the most persistent regular sedan.
+  const car = traffic.agents.filter(a => a.kind === 'sedan' && !a.isBus && !a.c0 && !a.rsv && !a.xtra)
+    .sort((a, b) => a.densityRoll - b.densityRoll)[0];
+  assert.ok(car, 'a regular sedan is available for the left turn');
   for (const a of traffic.agents) { a.active = false; a.spT = Infinity; a.off = a !== car; }
   let left;
   for (const e of edges) if (e.el >= 0 && e.L > 70 && !box(e) && lights[e.el].s1 === 21 && leftArrow(lights[e.el], e.ea) && !(lights[e.el][6] & 2)) {
@@ -100,13 +104,23 @@ try {
   }
   const [e, n] = left, L = lights[e.el], sr = nodes[e.v][3].reduce((r, id) => Math.max(r, edges[id].w / 2), e.w / 2) + 7, line = e.L - sr - car.len / 2;
   const eye = new THREE.Vector3(e.mx + 120, 0, e.mz + 120), t0 = 420 - L[4] + e.ea * L.s1;
+  // This sedan represents a vehicle already approaching the stop line.
+  // Keep it in service even when overnight demand removes most slots.
+  car.densityRoll = 0;
   Object.assign(car, { active: true, edge: e, nf: e, nx: n, n2e: null, n2: null, turn: 1, lane: 0, cv: null, bx: -1, bxE: null, bt: 1e9 });
   car.motion.set([line - 12, 6, 0, 0, e.mx, 0, e.mz, e.dx1, e.dz1]);
+  const born = car.spawnN;
+  function drive(frames) {
+    for (let k = 0; k < frames; k++) {
+      traffic.update(1 / 30, eye, null);
+      assert.ok(car.active && !car.off && car.spawnN === born, 'the same sedan stays in service for both phases');
+    }
+  }
   traffic.setSimTime(t0 + 1);
-  for (let k = 0; k < 150; k++) traffic.update(1 / 30, eye, null);
+  drive(150);
   assert.ok(car.edge === e && car.motion[0] < line + .5 && car.motion[1] < .3, 'a left turn waits on the straight green');
   traffic.setSimTime(t0 + 13.1);
-  for (let k = 0; k < 110; k++) traffic.update(1 / 30, eye, null);
+  drive(110);
   assert.ok(car.edge !== e || car.motion[0] > line + 1, 'the arrow on red releases the left turn');
   assert.equal(CROSS_S - 4, 10.5); assert.equal(CYCLE_STD, 42);
   console.log(`[PASS] signal-plan: ${planned.length} lights, ${main} favour the main road, ${kinds.size} timetables without a clash; red met at ${(before * 100).toFixed(0)}% of lights before, ${(after * 100).toFixed(0)}% now, over ${runs.length} roads`);

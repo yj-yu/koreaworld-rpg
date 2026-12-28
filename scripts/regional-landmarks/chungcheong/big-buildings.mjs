@@ -1,6 +1,9 @@
 // Three large modern buildings: Daejeon station, the Expo tower beside the department store in Daejeon, and the main hall of the
 // Culture Factory in Cheongju. Outlines from the map and satellite imagery, fronts compared with public photographs, heights as noted.
 // Run: node scripts/regional-landmarks/chungcheong/big-buildings.mjs [id ...]
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { markHeritageGlb } from '../../lib/heritage-watermark.mjs';
 import { createHeritageBuilder } from '../../lib/heritage-park-kit.mjs';
 import { WALL, GLASS, LIT, rect, prism, flat, parapet, wallFrame, pane, rib, windows, tube, sheet, letters, ellipse, finishSite } from '../../lib/modern-kit.mjs';
 
@@ -101,6 +104,59 @@ sites['daejeon-station-ktx'] = async () => {
 };
 
 // ---- Expo tower -----------------------------------------------------------------------------------------------------
+// The one-draw material has a horizontal palette for surface and gloss.
+// Use its spare vertical coordinate to dim the rooms, keep the
+// front doors warm, and separate the amber and blue floor edges.
+async function expoLights() {
+  const { NodeIO } = await import('@gltf-transform/core');
+  const { KHRMeshQuantization } = await import('@gltf-transform/extensions');
+  const { PNG } = await import('pngjs');
+  const { Color } = await import('three');
+  const file = fileURLToPath(new URL('../../../public/models/heroes/daejeon-expo-tower.glb', import.meta.url));
+  const io = new NodeIO().registerExtensions([KHRMeshQuantization]);
+  const doc = await io.read(file), root = doc.getRoot();
+  const prim = root.listMeshes()[0].listPrimitives()[0], mat = prim.getMaterial();
+  const colour = prim.getAttribute('COLOR_0'), uv = prim.getAttribute('TEXCOORD_0');
+  const texture = mat.getEmissiveTexture(), src = PNG.sync.read(Buffer.from(texture.getImage()));
+  if (src.height !== 1 || uv.getCount() !== colour.getCount()) throw Error('Unexpected Expo tower palette');
+  const image = new PNG({ width: src.width, height: 4 });
+  const room = new Color(...mat.getEmissiveFactor()).convertLinearToSRGB().toArray().map(c => Math.round(c * 255));
+  const colours = [[87, 75, 66], [255, 192, 103], [88, 198, 255], room];
+  for (let j = 0; j < 4; j++) for (let i = 0; i < src.width; i++) {
+    const pixel = src.data[4 * i] ? colours[j] : [0, 0, 0];
+    image.data.set([...pixel, 255], 4 * (j * src.width + i));
+  }
+  // Each tint is unique to one type of fitting. No triangle crosses a
+  // seam in the night palette.
+  const tinted = [goldLedge, blueLedge, '#ffe6b8'].map(c => new Color(c).toArray().map(v => Math.round(v * 255)));
+  const rgb = colour.getArray(), rows = uv.getArray(), used = [0, 0, 0];
+  for (let j = 0; j < colour.getCount(); j++) {
+    const zone = tinted.findIndex(t => t.every((c, k) => c === rgb[j * 3 + k]));
+    if (zone >= 0) used[zone]++;
+    rows[2 * j + 1] = Math.round((zone + 1.5) * 255 / 4);
+  }
+  if (!used.every(Boolean)) throw Error('Missing band of Expo tower lights');
+  // The automatic reduction can omit narrow surfaces at 339 m. Use the
+  // same four edges at both distances so the outline stays lit on the river.
+  const far = root.listAccessors().find(a => a.getName() === 'far');
+  if (far) {
+    const indices = [];
+    for (const source of [far, prim.getIndices()]) {
+      const I = source.getArray();
+      for (let j = 0; j < I.length; j += 3) {
+        const row = rows[I[j] * 2 + 1], strip = row > 64 && row < 192;
+        if (strip !== (source === far)) indices.push(I[j], I[j + 1], I[j + 2]);
+      }
+    }
+    far.setArray(far.getArray().constructor.from(indices));
+  }
+  texture.setImage(PNG.sync.write(image));
+  mat.setEmissiveFactor([1, 1, 1]);
+  await io.write(file, doc);
+  const bytes = markHeritageGlb('daejeon-expo-tower', file);
+  console.log('Expo tower with amber and blue ledges', far?.getCount() / 3, 'triangles from afar,', bytes, 'bytes');
+}
+const goldLedge = '#cac5b3', blueLedge = '#b7c6d9';
 sites['daejeon-expo-tower'] = async () => {
   const b = mk(47), coll = [], H = 190, N = 43, fh = H / N, E = 23.2, W0 = -27.5, W1 = -4.8, Z0 = -18.4, Z1 = 19;
   const X = y => lerp(W0, W1, max(0, y) / H), champ = '#c9b299', pale = '#d8d0c4', bronze = ['#4a3d30', '#5a4a38', '#3b332b', '#66543e'];
@@ -117,7 +173,11 @@ sites['daejeon-expo-tower'] = async () => {
       const y = .4 + i * (H - .4) / N, t = y + (H - .4) / N, plant = i > 19 && i < 25 && !side, low = i < 7 && k === 'w';
       const tones = plant ? (k === 'w' ? ['#4b3e35', '#584a3f'] : ['#b4b6b4', '#a4a8a8']) : low ? bronze : side ? warm : sky, m = plant ? 1 : 5;
       for (let j = 0; j < m; j++) { const c = f.L / m, s = m > 1 && j && j < m ? (b.rng() - .5) * 4 : 0; pane(b, f, j * c, (j + 1) * c + (j + 1 < m ? 0 : 0) + s * 0, y, t, .03, pick(b, tones), plant ? WALL : b.rng() < (i ? .24 : .8) ? LIT : GLASS); }
-      rib(b, f, 0, f.L, t - .5, t, 0, .55, side ? champ : pale, { ends: false }); // ledge at every floor
+      // The light is the outer face of the ledge, without a second skin.
+      const h = t - .5, metal = side ? champ : pale;
+      pane(b, f, 0, f.L, h, t, .55, i >= 35 ? blueLedge : goldLedge, LIT);
+      b.pushQuad(WALL, f.at(f.L, t, .55), f.at(0, t, .55), f.at(0, t), f.at(f.L, t), metal);
+      b.pushQuad(WALL, f.at(0, h, .55), f.at(f.L, h, .55), f.at(f.L, h), f.at(0, h), metal);
       if (side) pane(b, f, 0, f.L, t - 1.25, t - .5, .07, champ);
     }
     const n = side ? 30 : 24;
@@ -135,77 +195,20 @@ sites['daejeon-expo-tower'] = async () => {
     pane(b, f, E - 9.4, E - 1.4, .4, 3.6, .4, '#ffe6b8', LIT); for (let i = 0; i <= 6; i++) pane(b, f, E - 9.4 + i * 1.33, E - 9.3 + i * 1.33, .4, 3.6, .45, '#5b5046');
     box(b, 0, 10.8, Z1, 25.6, -3, .14, '#c9c4b9'); for (const [a, c] of [[-25, -1.6], [12.4, 23.2]]) { box(b, a, c, 21.6, 24.6, -3, .55, '#b7b1a5'); box(b, a + .25, c - .25, 21.85, 24.35, .55, 1.15, '#4f6d3a'); } }
   for (let i = 0; i < 6; i++) coll.push([+X(H * i / 6).toFixed(2), E, Z0, Z1, i < 5 ? +(H * (i + 1) / 6).toFixed(1) : H]);
-  await finishSite(b, { id: 'daejeon-expo-tower', name: '대전 엑스포 타워', en: 'Daejeon Expo Tower', gu: '대전 유성구', enGu: 'Yuseong-gu, Daejeon', lat: 36.37497, lon: 127.38332, ry: 0, h: 193, near: 2200, coll,
+  await finishSite(b, { id: 'daejeon-expo-tower', name: '대전 엑스포 타워', en: 'Daejeon Expo Tower', gu: '대전 유성구', enGu: 'Yuseong-gu, Daejeon', lat: 36.37497, lon: 127.38332, ry: 0, h: 193, demY: 49.75, near: 2200, coll,
     farShapes: [['b', -11, -2, 1, 22, 195, 34, 0, 6389649], ['b', 11, -2, -1, 22, 195, 34, 0, 6455443]],
     footprint: [[-22.4, -18.5], [23.8, -18.5], [23.8, 26], [-28, 26], [-28, 14], [-22.4, 14]],
-    notes: 'Original model by scripts/regional-landmarks/chungcheong/big-buildings.mjs. Anchor and foot from OpenStreetMap contributors (way 923326998, ODbL). HanmiGlobal project 121 gives the 193 m height and 43 floors above ground. Position, foot, roof size (about 28 by 38 m over a foot of about 51 by 37 m) and landing pad compared with satellite imagery. Fronts compared with a public photograph at korean.visitkorea.or.kr (hotel page): a ledge at every floor, fine posts, warm metal on the river side, grey glass and a dark band of plant floors on the west side. That the whole taper lies on the west side is read from the lean of the satellite picture and stays an estimate, as do the north side, floor heights, post spacing, roof plant, door group and night lighting. The adjoining department store is a separate building.' });
+    notes: 'Original model by scripts/regional-landmarks/chungcheong/big-buildings.mjs. Anchor and foot from OpenStreetMap contributors (way 923326998, ODbL). HanmiGlobal project 121 gives the 193 m height and 43 floors above ground. Position, foot, roof size (about 28 by 38 m over a foot of about 51 by 37 m) and landing pad compared with satellite imagery. Fronts compared with a public photograph at korean.visitkorea.or.kr (hotel page): a ledge at every floor, fine posts, warm metal on the river side, grey glass and a dark band of plant floors on the west side. That the whole taper lies on the west side is read from the lean of the satellite picture and stays an estimate, as do the north side, floor heights, post spacing, roof plant, door group and night lighting. The amber and blue edge lights follow the river view at night. See audit/regional-landmarks/daejeon-expo-store.md for sources.' });
+  await expoLights();
 };
 
 // ---- Culture Factory, main hall --------------------------------------------------------------------------------------
 // Local +z is the plaza in the west, +x is south, the long white side at -z faces the avenue in the east.
 sites['cheongju-culture-factory'] = async () => {
-  const b = mk(59), coll = [], H = 29.5, white = '#dfe3e2', panel = '#d3dadb', grey = '#8f9698', darkm = '#3a4248', teal = ['#2f6a72', '#3d7c84', '#28575f', '#4c8a90'];
-  const A = [[77, -43.2], [77, 6.2], [68.3, 6.2], [68.3, 12.3], [-16.2, 12.3], [-16.2, 43.2], [-81, 43.2], [-81, -43.2]];
-  prism(b, A, -8, H, white, { roofHex: '#bfc4c3' }); parapet(b, A, H, .8, '#e8eae8', { t: .4, copeHex: '#4a5156' });
-  coll.push([-81, 77, -43.2, 6.2, H], [-81, 68.3, 6.2, 12.3, H], [-81, -16.2, 12.3, 43.2, H]);
-  const slit = (f, u0, u1, y, h = 1.3, lit = .3) => { pane(b, f, u0, u1, y, y + h, .05, '#3f6470', b.rng() < lit ? LIT : GLASS); rib(b, f, u0 - .1, u1 + .1, y - .14, y, 0, .16, '#c4cac9', { under: false }); for (let u = u0 + 1.1; u < u1 - .4; u += 1.1) pane(b, f, u - .05, u + .05, y, y + h, .08, '#cfd5d4'); };
-  const louvre = (f, u0, u1, y0, y1, hex = '#878e91') => { pane(b, f, u0, u1, y0, y1, .1, hex); for (let y = y0 + .7; y < y1; y += 1.15) pane(b, f, u0, u1, y, y + .4, .14, '#a7adaf'); };
-  const rows = [11.4, 17.6, 22.4, 26.4];
-  // East side, 19 bays from the north end: posts, small windows, metal screens, one glass shaft.
-  { const f = back(-81, 77, -43.2), s = 158 / 19, screens = [2, 5, 15, 16];
-    for (let i = 0; i < 19; i++) { const u = i * s, a = u + .5, c = u + s - .1;
-      if (i === 8 || i === 9) continue;
-      if (screens.includes(i)) { louvre(f, a, c, 6.6, H - .8); louvre(f, a, c, .6, 5); continue; }
-      for (const y of rows) if (i === 18 || i === 0) slit(f, a + .4, c - .6, y); else if (i === 17) { for (const v of [a + 1.6, a + 4.7]) pane(b, f, v, v + 1.2, y, y + 1.5, .05, '#3f6470', b.rng() < .3 ? LIT : GLASS); } else slit(f, a + 4.2, c - .7, y);
-      if (i % 3 === 0) slit(f, a + .5, c - .6, 3.6, 1); else { pane(b, f, a + .8, c - .8, .3, 4.4, .06, '#c0c7c8'); pane(b, f, a + .8, c - .8, 2.3, 2.42, .09, '#9aa3a5'); } }
-    for (let i = 0; i <= 19; i++) rib(b, f, max(0, i * s - .3), min(158, i * s + .4), 0, H, 0, .5, '#eceeec', { under: false });
-    rib(b, f, 0, 158, 5.3, 6.1, 0, 2.6, '#eff0ee'); rib(b, f, 0, 158, H - .9, H + .9, 0, .7, '#f0f1ef'); pane(b, f, 0, 158, H + .55, H + .9, .74, darkm);
-    // Glass shaft between the two halves and dark rooms on the northern half.
-    box(b, -14.4, 1.8, -45.8, -31, -4, 32.6, '#39606a', { bucket: GLASS, roofHex: '#5f8a8e' }); coll.push([-14.4, 1.8, -45.8, -43.2, 32.6]);
-    const g = back(-14.4, 1.8, -45.8); glazing(b, g, .1, 16.1, [.4, 5.4, 11, 16.6, 22, 27.2, 32.5], 1.8, { tones: teal, band: '#8fb0b2', post: '#c3d2d1', lit: .22, bh: .18 });
-    for (const w of [west(-14.4, -45.8, -31), east(1.8, -45.8, -31)]) glazing(b, w, .1, 14.7, [30.4, 32.5], 2.4, { tones: teal, lit: .2, bh: .18 });
-    box(b, -52, -16.5, -42, -31, H, 33.8, '#6c7f8c', { roofHex: '#8397a5' }); for (const w of [back(-52, -16.5, -42), front(-52, -16.5, -31)]) louvre(w, .6, 34.9, H + 1, 33.4, '#565f66');
-    for (let i = 0; i < 6; i++) box(b, -49 + i * 5, -46.6 + i * 5, -38, -35.4, 33.8, 34.5, '#bcc6cb'); box(b, -30, -17, -42, -31, 33.8, 35, darkm);
-    // Dark sign box on the southern corner.
-    box(b, 66.4, 78, -44.4, -41, 27.8, 31.8, '#33393e', { bottom: true }); letters(b, '문화제조창 본관', { x: 72, y: 29.1, z: -44.4, h: 1.25, dir: [-1, 0], hex: '#f2f3f2', bucket: LIT, depth: .1, track: .1 }); }
-  // South end: a brick core with a dark recess, a green glass wall, white panels.
-  { const f = east(77, -43.2, 6.2), u = z => z + 43.2;
-    box(b, 66, 79.6, -37.5, -23.5, -8, 33.6, '#b9b3aa', { roofHex: '#aeb2b1' }); coll.push([77, 79.6, -37.5, -23.5, 33.6]); const g = east(79.6, -37.5, -23.5);
-    for (let y = .8; y < 33; y += 1.1) pane(b, g, 0, 14, y, y + .06, .02, '#a29b91'); pane(b, g, 2.6, 12.2, .2, 28.4, .05, '#4a4744');
-    for (const y of [11.4, 17.4, 23.4]) { pane(b, g, 3.4, 8.2, y, y + 4.4, .1, '#a9c0c6', b.rng() < .6 ? LIT : GLASS); for (const v of [4.6, 5.8, 7]) pane(b, g, v - .05, v + .05, y, y + 4.4, .14, '#e6e9e8'); // each bay stands on a sloping dark hood
-      b.pushQuad(WALL, g.at(8.6, y - 2, .1), g.at(3, y - 2, .1), g.at(3, y - .1, 1.3), g.at(8.6, y - .1, 1.3), '#5f5b56'); b.pushQuad(WALL, g.at(8.6, y - .1, 1.3), g.at(3, y - .1, 1.3), g.at(3, y - .1, .1), g.at(8.6, y - .1, .1), '#6d6963'); }
-    pane(b, g, 3, 11.8, .3, 6.2, .1, '#2c3236', GLASS); pane(b, g, 3.6, 11, 6.9, 9.2, .1, '#ffe2ad', LIT); rib(b, g, 2.4, 12.4, 6.2, 6.7, 0, 2.6, '#e4e5e2');
-    for (const [z0, z1] of [[-37.5, -23.5]]) for (const y of [34.1, 34.7]) { tube(b, [[79.4, y, z0], [79.4, y, z1]], .05, '#d9dcdb', { sides: 4 }); tube(b, [[66.2, y, z0], [79.4, y, z0]], .05, '#d9dcdb', { sides: 4 }); } for (let z = -37.5; z <= -23.4; z += 2) tube(b, [[79.4, 33.6, z], [79.4, 34.7, z]], .05, '#d9dcdb', { sides: 4 });
-    pane(b, f, u(-43), u(-37.5), 0, H, .06, '#eceeed');
-    glazing(b, f, u(-23), u(-7), [5.8, 9.6, 13.4, 17.2, 21, 24.8, 28.4], 1.6, { tones: teal, band: '#8fb0b2', post: '#c9d6d5', lit: .25, bh: .16 }); pane(b, f, u(-23), u(-7), .3, 5, .05, '#33454b', GLASS);
-    box(b, 77, 87, -6.6, 6.2, -8, 26, '#d6dada', { roofHex: '#8d979a' }); coll.push([77, 87, -6.6, 6.2, 26]); const k = east(87, -6.6, 6.2); louvre(k, .8, 6, 7, 11, grey); louvre(k, .8, 6, 19, 23.6, grey); for (const y of [6, 12, 18, 24]) pane(b, k, 0, 12.8, y, y + .14, .04, '#aab2b3'); louvre(k, 7.4, 12.4, 1, 5, '#6c7579'); }
-  // Plaza side: glass at the foot, a band of open brickwork, windows in white panels.
-  const plaza = (f, n) => { const s = f.L / n; glazing(b, f, .4, f.L - .4, [.3, 5.2, 10.4], 2.1, { tones: teal, band: '#6f9a93', post: '#c3cfcd', lit: .4, bh: .6 });
-    pane(b, f, .3, f.L - .3, 11.2, 15, .06, '#a87762'); for (let y = 11.5; y < 14.8; y += .62) for (let i = 0; i < n; i++) pane(b, f, i * s + 1, (i + 1) * s - 1, y, y + .26, .09, y % 1.24 < .62 ? '#7d5142' : '#8c5d4c');
-    for (let i = 0; i < n; i++) { slit(f, i * s + .8, (i + 1) * s - .6, 16.6, 1.6, .4); slit(f, i * s + .8, (i + 1) * s - .6, 21.6, 1.6, .4); if (i % 3 !== 1) slit(f, i * s + .8, (i + 1) * s - .6, 26, 1.3); }
-    for (let i = 0; i <= n; i++) rib(b, f, max(0, i * s - .35), min(f.L, i * s + .35), 0, H, 0, .55, '#eceeec', { under: false }); };
-  plaza(front(-81, -16.2, 43.2), 8); plaza(front(5.8, 68.3, 12.3), 8);
-  { const f = east(-16.2, 12.3, 43.2); pane(b, f, 3, 30, 1, H - 1, .05, '#3b6068', GLASS); // white frame with large panes
-    for (let i = 0; i < 4; i++) for (let k = 0; k < 6; k++) if (b.rng() < .6) pane(b, f, 3 + i * 6.75, 9.75 + i * 6.75, 1 + k * 4.58, 5.58 + k * 4.58, .08, pick(b, teal), b.rng() < .35 ? LIT : GLASS);
-    for (let i = 0; i <= 4; i++) rib(b, f, 2.75 + i * 6.75, 3.25 + i * 6.75, .4, H - .6, 0, .6, '#f0f1ef', { under: false }); for (let k = 0; k <= 6; k++) rib(b, f, 2.8, 30.2, .8 + k * 4.58, 1.2 + k * 4.58, 0, .5, '#f0f1ef'); }
-  letters(b, '문화제조창', { x: -28, y: 28.2, z: 43.3, h: 1.7, hex: '#30363a', depth: .7 });
-  // Atrium of green glass that cuts through the hall, with its doors on the plaza.
-  box(b, -14.6, 5.8, -23, 16.6, -8, 32, '#39606a', { bucket: GLASS, roofHex: '#3f747a' }); coll.push([-14.6, 5.8, 12, 16.6, 32]);
-  { const f = front(-14.6, 5.8, 16.6); glazing(b, f, .1, 20.3, [4.6, 9.2, 13.8, 18.4, 23, 27.5, 31.8], 2, { tones: teal, band: '#8fb0b2', post: '#c9d6d5', lit: .3, bh: .18 }); pane(b, f, 1, 19.4, .2, 4, .1, '#ffe4b4', LIT); for (let i = 0; i <= 10; i++) pane(b, f, .95 + i * 1.84, 1.05 + i * 1.84, .2, 4, .14, '#4a5a5c');
-    for (const w of [west(-14.6, -23, 16.6), east(5.8, -23, 16.6)]) glazing(b, w, .2, 39.4, [29.6, 31.8], 3, { tones: teal, lit: .3, bh: .18 });
-    for (let i = 1; i < 9; i++) box(b, -14.4, 5.6, -23 + i * 4.4, -22.8 + i * 4.4, 32, 32.2, '#79a5a6'); box(b, -10.6, 1.8, 16.6, 20.1, 4.2, 4.6, '#eef0ee', { bottom: true }); box(b, -10, 1.2, 17, 19.7, 4.12, 4.18, '#fff0d0', { bucket: LIT, bottom: true, top: false }); }
-  // Roofs: two dark sheds, a roof garden, the stair core in the far corner.
-  const shed = (x0, x1, z0, z1, h) => { box(b, x0, x1, z0, z1, H, H + h, '#5c6b6c', { roofHex: '#40585a' }); for (let x = x0 + 1.6; x < x1; x += 3) box(b, x, x + .14, z0, z1, H + h, H + h + .12, '#54696b'); };
-  shed(21, 60, -36, 2, 2.2); shed(-79, -43, -26, 4, 4.2);
-  for (const [x0, x1, z0, z1, h] of [[-78, -19, 6, 41, '#8d5f45'], [-41, -17, -28, 5, '#8d5f45']]) box(b, x0, x1, z0, z1, H, H + .15, h);
-  for (const [x0, x1, z0, z1] of [[-76, -66, 8, 18], [-62, -46, 12, 24], [-44, -30, 8, 20], [-60, -44, 28, 38], [-40, -26, 26, 38], [-38, -28, -22, -10]]) { box(b, x0, x1, z0, z1, H, H + .6, '#c9c2b3', { roofHex: '#5f7a3f' }); }
-  for (const [x, z] of [[-70, 24], [-24, 14], [-23, -16]]) { for (const s of [-1, 1]) box(b, x - 2.4, x + 2.4, z + s * 2, z + s * 2 + .2, H, H + 2.8, '#dcdcd6'); box(b, x - 2.6, x + 2.6, z - 2.2, z + 2.4, H + 2.8, H + 3, '#e6e6e1'); }
-  box(b, -81.6, -71, 33.4, 43.8, -8, 33, '#cdc3b6', { roofHex: '#dcd3c4' }); { const f = front(-81.6, -71, 43.8); glazing(b, f, 3.8, 7, [1, 6, 11, 16, 21, 26, 31], 1.6, { tones: teal, lit: .4, bh: .2 }); for (let y = 2; y < 33; y += 2.2) { pane(b, f, 0, 3.6, y, y + .06, .02, '#b3a99c'); pane(b, f, 7.2, 10.6, y, y + .06, .02, '#b3a99c'); } coll.push([-81.6, -71, 33.4, 43.8, 33]); }
-  { const f = west(-81, -43.2, 33.4); for (const y of rows) windows(b, [-81, 33.4], [-81, -43.2], { y0: y - .9, floors: 1, fh: 2.7, bay: 4, style: 'ribbon', head: .5, glass: '#3f6470' }); for (let i = 0; i <= 9; i++) rib(b, f, max(0, i * 8.51 - .3), min(76.6, i * 8.51 + .3), 0, H, 0, .5, '#eceeec', { under: false }); for (let i = 1; i < 9; i += 2) louvre(f, i * 8.51 + .8, i * 8.51 + 7.6, .6, 5, '#6c7579'); }
-  await finishSite(b, { id: 'cheongju-culture-factory', name: '청주 문화제조창 본관', en: 'Cheongju Culture Factory Main Hall', gu: '충북 청주시', enGu: 'Cheongju, Chungbuk', lat: 36.6562702, lon: 127.4907645, ry: -1.483, near: 1800, coll,
-    farShapes: [['b', -4.7507, -8, -48.2694, 65, 37.5, 85, -1.483, 11709088], ['b', 17.222, -8, 24.5846, 84, 37.5, 54, -1.483, 12103588], ['b', 24.2877, -8, 70.6425, 9, 37.5, 48, -1.483, 11446686], ['b', 7.6662, -8, 81.3913, 9.5, 37.2, 13, -1.483, 11249309], ['b', -8.1068, -8, -6.5644, 16.5, 40, 19, -1.483, 5864592], ['b', -39.5088, 29.5, -72.495, 10.64, 3.5, 20, -1.483, 10065293]],
-    footprint: [[79.8, -46], [79.8, -6.8], [87.4, -6.8], [87.4, 5.9], [68, 5.9], [68, 12.8], [6.2, 13], [6.2, 20.4], [-15, 20.4], [-15.4, 44], [-82, 44], [-82, -46]],
-    notes: 'Original model by scripts/regional-landmarks/chungcheong/big-buildings.mjs. Outline from OpenStreetMap contributors (ODbL). SPACE Group documents the 2019 conversion with five floors above ground, ribbon windows, perforated brick and a central atrium (https://www.spacea.com/renew/works_detail.html?idx=884&p_gbn=prize). Roof sheds, roof garden, atrium roof and glass shaft compared with satellite imagery. The avenue side and the south end (white bays with small windows, metal screens, long ledge, dark sign box, brick core with a dark recess, green glass wall) compared with a public photograph at korean.visitkorea.or.kr (Culture Factory page). Heights, bay count, the plaza side, the north side, roof plant and night lighting are estimates. The ring ramp at the south end and the striped chimney of the neighbouring museum are not part of this model.' });
+  const id = 'cheongju-culture-factory';
+  const here = name => fileURLToPath(new URL(name, import.meta.url));
+  execFileSync(process.execPath, [here('../build-bespoke.mjs'), id], { stdio: 'inherit' });
+  markHeritageGlb(id, here(`../../../public/models/heroes/${id}.glb`));
 };
 
 for (const id of only.length ? only : Object.keys(sites)) await sites[id]();

@@ -1,6 +1,6 @@
 import * as THREE from '../three-ns.js';
 import { giveUp } from '../spent.js';
-import { softenHighlights, facade } from '../surface-highlights.js';
+import { softenHighlights, facade } from '../street-surfaces.js';
 import { runAll, work } from '../frame-work.js';
 
 // One draw per shader for a landmark GLB on phones (draw-call budget). Parts must share

@@ -1,4 +1,5 @@
 import { loadIndex, lookup } from './lookup.js';
+import { districtQuery, districtSearch } from './district/query.js';
 
 import { labels, toRow } from './place.js';
 export { labels, toRow };
@@ -33,7 +34,8 @@ export async function regionalGuide(action, options) {
     rows: []
   };
   const index = await loadIndex(signal);
-  const result = await lookup(index, { ...options, kind });
+  const selection = !kind && districtQuery(index, query, options.romanize);
+  const result = selection ? await districtSearch(index, selection, options) : await lookup(index, { ...options, kind });
   const rows = result.rows.map(row => toRow(row, index.sources, index.areas));
   let note = '';
   if (!rows.length) note = '<p>일치하는 장소가 없습니다. 한글이나 로마자로 이름 앞부분을 입력하세요.</p>';

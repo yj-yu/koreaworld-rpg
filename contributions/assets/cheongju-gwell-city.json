@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-gwell-city",
+  "kind": "landmark",
+  "name": "Gwell City Mall I, Cheongju (청주 지웰시티몰 1관)",
+  "files": [
+    "models/heroes/cheongju-gwell-city.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4267894,
+    36.6434626
+  ],
+  "notes": "Original exterior by scripts/gen-cheongju-gwell.mjs. OpenStreetMap contributors (ODbL), ways 892375858 and 892375859. Heights, lights and details estimated from map heights and the Daenong project photographs. Original screen graphics. See audit/regional-landmarks/cheongju-gwell.md."
+}

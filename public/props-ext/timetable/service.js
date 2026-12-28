@@ -21,11 +21,11 @@ export function createService({ store = createStore(), sitesOf, platforms = () =
   let runs = [], tiles = null, list = [], matched = new Set(), calls = new Map(), at = [NaN, NaN], wd = -1, today = 0, t = 0, min = NaN, dirty = true, random = false, job = null, waited = 0;
   const row = i => store.index.trains[i], pos = i => store.index.stations[i].slice(1);
   // 표를 다시 만드는 일은 한 번에 SLICE ms씩 나눠 한다. 그동안은 전 자리의 표를 쓴다
-  function* rebuild(px, pz, got, now) {
+  function* rebuild(px, pz, got) {
     at = [px, pz]; sites(px, pz); yield;
     const stops = callsOf(got); yield;
     const m = yield* listPasses(runs, got, px, pz, pos, (c, train) => besidePlatform(c, stops.get(train)));
-    tiles = got; wd = now.wd; today = day() - (now.min >= 1440 ? 1 : 0); dirty = false;
+    tiles = got; dirty = false;
     random = tiles.some(q => q.gap) || !tiles.length; matched = m.matched; calls = stops;
     list = m.passes.filter(p => runsOn(row(p.train)[2], wd)).map(p => ({ ...p, late: delayOf(row(p.train), today) }));
   }
@@ -49,8 +49,19 @@ export function createService({ store = createStore(), sitesOf, platforms = () =
     step(dt, { px, pz, h, top = 83, rnd = .5, free }) {
       const ok = clock.step(dt, h); if (!ok) { min = NaN; return null; }
       t += dt; if (t < CHECK) return null; const span = t; t = 0;
-      const now = serviceTime(clock.min / 60), got = runs.length ? store.near(px, pz) : null; min = now.min;
-      if (got && !job && (dirty || !tiles || wd !== now.wd || got.length !== tiles.length || Math.hypot(px - at[0], pz - at[1]) > MOVE)) job = rebuild(px, pz, got, now);
+      // 정지한 게임 시계보다 열차 시계가 조금 먼저 자정을 넘기도 한다.
+      const date = day() + (h % 24 * 60 - clock.min > 720 ? 1 : 0);
+      const now = serviceTime(clock.min / 60, undefined, date * 864e5);
+      const serviceDay = date - (now.min >= 1440 ? 1 : 0);
+      min = now.min;
+      if (today !== serviceDay || wd !== now.wd) {
+        // 연속 휴일은 같은 요일표라도 지연 시각이 다르다. 어제의 배차 대기열과
+        // 여러 프레임에 걸쳐 만들던 표를 오늘 운행에 섞지 않는다.
+        today = serviceDay; wd = now.wd; queue.reset(); job = null;
+        list = []; dirty = true; waited = 0;
+      }
+      const got = runs.length ? store.near(px, pz) : null;
+      if (got && !job && (dirty || !tiles || got.length !== tiles.length || Math.hypot(px - at[0], pz - at[1]) > MOVE)) job = rebuild(px, pz, got);
       if (job) { const t0 = performance.now(); do if (job.next().done) job = null; while (job && performance.now() - t0 < SLICE); }
       if (!tiles || dirty) { waited += span; return null; }
       const p = queue.next(span, list, { min, rate: clock.rate, fast: clock.fast, jumped: clock.jumped, lead: q => lead(q, top), rnd, free });
@@ -59,7 +70,7 @@ export function createService({ store = createStore(), sitesOf, platforms = () =
       return { r: p.r, dir: p.dir, kind: S.kind, v: S.v, n: S.n, accent: S.accent, plan: planOf(p.r.calls || [], calls.get(p.train), R), train: p.train, no: R[1], type: TYPES[R[0]], from: R[6], to: R[7], late: p.late };
     },
     /** 역 번호의 다음 열차들(departures.js). 자료를 아직 받지 못했으면 null */
-    departures(station, n = 5) { return tiles && Number.isFinite(min) ? departuresAt(tiles, store.index, station, { min, wd, day: today, n }) : null; },
+    departures(station, n = 5) { return tiles && !dirty && Number.isFinite(min) ? departuresAt(tiles, store.index, station, { min, wd, day: today, n }) : null; },
     /** 가까운 역 { i, name, x, z } 또는 null */
     station(px, pz, R = 600) { if (!store.index) return null; const i = stationAt(store.index.stations, px, pz, R); return i < 0 ? null : { i, name: store.index.stations[i][0], x: store.index.stations[i][1], z: store.index.stations[i][2] }; },
     reset() { queue.reset(); t = 0; },

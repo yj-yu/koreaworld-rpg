@@ -77,11 +77,11 @@ const hanBridges = getWorkerBridges();
 let lastMsg = null;
 globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href } };
 await import(pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href);
-const send = m => { lastMsg = null; self.onmessage({ data: m }); return lastMsg; };
+const send = async m => { lastMsg = null; await self.onmessage({ data: m }); return lastMsg; };
 
 const manifest = JSON.parse(fs.readFileSync(path.join(CH, 'manifest.json'), 'utf8'));
 const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', manifest.terrain.overview)));
-send({ type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES });
+await send({ type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES });
 
 // Mirror streamer.js deckHeightAt logic over loaded real chunks
 function makeDeckQuery(roadSegsList) {
@@ -120,14 +120,14 @@ function makeDeckQuery(roadSegsList) {
   };
 }
 
-function buildRealChunk(tx, tz) {
+async function buildRealChunk(tx, tz) {
   const f = path.join(CH, `c_${tx}_${tz}.bin`);
   const ttx = Math.floor(tx / 2), ttz = Math.floor(tz / 2);
   const ndx = (tx & 1) ? 1 : -1, ndz = (tz & 1) ? 1 : -1;
   const loadT = (a, b) => { const tf = path.join(CH, `height_${ttx + a}_${ttz + b}.bin`); return fs.existsSync(tf) ? ab(tf) : null; };
   const demBuf = loadT(0, 0);
   const extraDemBufs = [[ndx, 0], [0, ndz], [ndx, ndz]].map(([a, b]) => loadT(a, b)).filter(Boolean);
-  const res = send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: ab(f), demBuf, extraDemBufs });
+  const res = await send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: ab(f), demBuf, extraDemBufs });
   assert.equal(res.type, 'built', `Chunk ${tx},${tz} build failed`);
   const tiles = [demBuf, ...extraDemBufs].filter(Boolean).map(decodeTerrainTile);
   const H = (x, z) => {
@@ -159,7 +159,7 @@ const TEST_CHUNKS = [
 let totalElevWays = 0, totalElevTris = 0, maxCenterErr = 0, rampsTested = 0, underpassesTested = 0;
 
 for (const [tx, tz, label] of TEST_CHUNKS) {
-  const { res, H } = buildRealChunk(tx, tz);
+  const { res, H } = await buildRealChunk(tx, tz);
   const elevWays = res.roadSegs.filter(s => s.ys);
   assert.ok(elevWays.length > 0, `${label} (c_${tx}_${tz}) must export elevated viaduct ys`);
   totalElevWays += elevWays.length;
@@ -272,7 +272,7 @@ initTerrainOverview(manifest.grid, ab(path.join(ROOT, 'public', manifest.terrain
 }
 
 // Helper: build a mini streamer + ChunkCollider + coverAt over a set of real chunks
-function buildRealWorldRig(chunkList) {
+async function buildRealWorldRig(chunkList) {
   const chunks = new Map(), allTiles = [], allSegs = [];
   const coll = new ChunkCollider();
   for (const [tx, tz] of chunkList) {
@@ -283,7 +283,7 @@ function buildRealWorldRig(chunkList) {
     const loadT = (a, b) => { const tf = path.join(CH, `height_${ttx + a}_${ttz + b}.bin`); return fs.existsSync(tf) ? ab(tf) : null; };
     const demBuf = loadT(0, 0);
     const extraDemBufs = [[ndx, 0], [0, ndz], [ndx, ndz]].map(([a, b]) => loadT(a, b)).filter(Boolean);
-    const res = send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: ab(f), demBuf, extraDemBufs });
+    const res = await send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: ab(f), demBuf, extraDemBufs });
     assert.equal(res.type, 'built', `Chunk ${tx},${tz} build failed`);
     chunks.set(`${tx},${tz}`, res);
     for (const s of res.roadSegs) allSegs.push(s);
@@ -353,7 +353,7 @@ function buildRealWorldRig(chunkList) {
 
 // 4b) Real 3-tier crossing isolation on Olympic IC ([0,13] & [9,7]) + Han bridge <-> IC ramp continuity ([10,5], [7,5], [9,7])
 {
-  const olympic = buildRealWorldRig([[0, 13], [9, 7]]);
+  const olympic = await buildRealWorldRig([[0, 13], [9, 7]]);
   const elev = olympic.allSegs.filter(s => s.ys);
   let crossingsChecked = 0, upperKept = 0, lowerKept = 0, groundKept = 0;
   for (let a = 0; a < elev.length; a++) {
@@ -388,7 +388,7 @@ function buildRealWorldRig(chunkList) {
   console.log(`[PASS] W21 Olympic 3-tier real crossings: ${crossingsChecked} crossings verified (${upperKept} upper, ${lowerKept} lower, ${groundKept} underpass isolated)`);
 
   // Han River bridge <-> connected elevated IC ramp seamless continuity
-  const hanIc = buildRealWorldRig([[10, 5], [7, 5], [9, 7]]);
+  const hanIc = await buildRealWorldRig([[10, 5], [7, 5], [9, 7]]);
   let hanIcLinks = 0, maxIcGap = 0;
   for (const s of hanIc.allSegs) {
     if (!s.ys) continue;
@@ -561,9 +561,9 @@ function checkForkDecks(name, rig) {
     let totalViaductSamples = 0, slopedPitchSamples = 0, tributaryWaterGuardSamples = 0, obstacleIsolationChecks = 0;
 
     for (const sc of scenarios) {
-      const rig = buildRealWorldRig(sc.chunks);
+      const rig = await buildRealWorldRig(sc.chunks);
       if (sc.name === 'olympic-3tier-ic') {
-        const west = buildRealWorldRig([[-1,13]]);
+        const west = await buildRealWorldRig([[-1,13]]);
         checkForkDecks(sc.name, { ...rig, allSegs: rig.allSegs.concat(west.allSegs), H: (x,z) => x < 0 ? west.H(x,z) : rig.H(x,z) });
       } else checkForkDecks(sc.name, rig);
       const scene = new THREE.Scene();
@@ -640,7 +640,7 @@ await self.onmessage({ data: {
   sm: new URL('../public/structs/road-structs.js', import.meta.url).href,
 } });
 assert.equal(lastMsg.type, 'ready');
-checkForkDecks('seongsu-dongho-ic', buildRealWorldRig([[8,5],[9,5],[9,4]]));
-checkForkDecks('olympic-3tier-ic', buildRealWorldRig([[-1,13],[0,13],[1,13]]));
-checkForkDecks('jungnang-bridges', buildRealWorldRig([[11,-8]]));
+checkForkDecks('seongsu-dongho-ic', await buildRealWorldRig([[8,5],[9,5],[9,4]]));
+checkForkDecks('olympic-3tier-ic', await buildRealWorldRig([[-1,13],[0,13],[1,13]]));
+checkForkDecks('jungnang-bridges', await buildRealWorldRig([[11,-8]]));
 console.log('[PASS] interchange lanes, grade, clearance and adjacent chunk with road structures');

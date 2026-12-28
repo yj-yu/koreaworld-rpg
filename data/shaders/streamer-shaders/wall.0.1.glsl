@@ -79,6 +79,49 @@ if(plan==10)return q==0||q==3?dark*1.35:c;
 return q==1?dark:c;
 }
 /* /estate towers */
+/* apartment paint */
+// Painted apartment blocks. The hue of the wall colour carries the number of the scheme of the estate, and aptInk, aptBay and the
+// order of the bays are the same as PAINT and aptWall in public/structs/house-types.js. All colours and layouts are estimates.
+int aptScheme(vec3 c){
+float q=((c.r-c.b)/max(c.r+c.g+c.b,1e-4)-.03)*5000.;
+return q>0.&&q<24.?int(q):-1;
+}
+// Bedrooms and kitchens have narrower windows. s: number of the scheme, -1 for other houses.
+float aptSide(int s,int bay){return s>=0&&bay-int(floor(float(bay)/3.))*3==1?.29:.12;}
+// part: 0 base, 1 second tone, 2 accent
+vec3 aptInk(int s,int part){
+int n=s/3;
+if(part==0)return n==0?vec3(.76,.755,.735):n==1?vec3(.77,.715,.61):n==2?vec3(.765,.76,.725):n==3?vec3(.665,.665,.655):n==4?vec3(.785,.725,.625):n==5?vec3(.775,.77,.755):n==6?vec3(.695,.635,.53):vec3(.71,.71,.70);
+if(part==1)return n==0?vec3(.46,.505,.54):n==1?vec3(.57,.46,.345):n==2?vec3(.49,.565,.46):n==3?vec3(.40,.405,.41):n==4?vec3(.63,.455,.345):n==5?vec3(.36,.445,.56):n==6?vec3(.47,.405,.305):vec3(.485,.49,.495);
+return n==0?vec3(.20,.26,.335):n==1?vec3(.33,.215,.145):n==2?vec3(.165,.285,.215):n==3?vec3(.56,.285,.115):n==4?vec3(.41,.19,.12):n==5?vec3(.075,.115,.22):n==6?vec3(.27,.225,.155):vec3(.255,.26,.27);
+}
+vec3 aptBay(int s,int bay,int row){
+int lay=s-s/3*3,q=bay-int(floor(float(bay)/6.))*6;
+if(row<(lay==1?3:1))return aptInk(s,1);
+if(lay==0&&q==0)return aptInk(s,2);
+return lay==2&&(q==2||q==3)?mix(aptInk(s,0),aptInk(s,1),.5):aptInk(s,0);
+}
+// The end wall. t runs from 0 to 1 along it, v counts storeys from the ground, rows is their number. The number of the block hangs in
+// the middle of the top two storeys (src/apt-numbers.js), so that part keeps the base colour.
+vec3 aptGable(int s,float t,float v,float rows,vec2 w){
+int lay=s-s/3*3;
+vec3 c=aptInk(s,0);
+float m=abs(t-.5);
+if(lay==0){
+c=mix(c,aptInk(s,2),S(.335-w.x,.335+w.x,m)*(1.-S(.43-w.x,.43+w.x,m)));
+c=mix(c,aptInk(s,1),S(.29-w.x,.29+w.x,m)*(1.-S(.315-w.x,.315+w.x,m)));
+}else if(lay==1){
+float h=max(3.,rows*.42);
+c=mix(aptInk(s,1),c,S(h-w.y,h+w.y,v));
+c=mix(c,aptInk(s,2),1.-S(.16-w.y,.16+w.y,abs(v-h-.3)));
+}else{
+float panel=(1.-S(.27-w.x,.27+w.x,m))*S(2.-w.y,2.+w.y,v)*(1.-S(rows-3.3-w.y,rows-3.3+w.y,v));
+c=mix(c,aptInk(s,2),panel);
+c=mix(c,aptInk(s,1),S(.4-w.x,.4+w.x,m));
+}
+return mix(aptInk(s,1),c,S(1.-w.y,1.+w.y,v));
+}
+/* /apartment paint */
 /* cladding colour */
 // Finishes that set small shop blocks apart from their neighbours: white render, bare concrete, near-black and deep green tile,
 // perforated sheet. h is the hue of the base colour. Its fine digits differ from building to building and are the same on every side,
@@ -117,6 +160,8 @@ k=mix(k,vec4(.46,.455,.445,.5),S(-.0156,-.0144,h));
 k=mix(k,vec4(.6,.6,.575,0.),S(.0024,.0036,h));
 k=mix(k,vec4(.52,.505,.475,.5),S(.0474,.0486,h));
 k=mix(k,vec4(.58,.555,.495,0.),S(.0614,.0626,h));
+k=mix(k,vec4(.60,.57,.505,2.),S(.0670,.0682,h));
+k=mix(k,vec4(.50,.505,.495,2.),S(.0701,.0713,h));
 k=mix(k,vec4(.52,.475,.43,.5),S(.0734,.0746,h));
 k=mix(k,vec4(.5,.48,.45,.5),S(.0874,.0886,h));
 k=mix(k,vec4(.26,.165,.125,0.),S(.0994,.1006,h));

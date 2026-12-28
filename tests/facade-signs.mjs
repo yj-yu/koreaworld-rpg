@@ -566,12 +566,21 @@ for (const c of builtChunks) {
   const plan = b => planChunkSigns(rows, { shop: null, blds: [b], heightAt: H, pip, plain: () => true });
   const glass = plan(tower), windows = plan({ ...tower, fl: 14 });
   assert.equal(glass.length, 6, 'every tenant keeps a name to walk up to');
+  assert.ok(new Set(glass.map(s => s[3])).size > 1, 'names on the glass differ in size');
+  for (const it of glass) assert.equal(countSignVerts([it])[0], [...it[8]].filter(c => c !== ' ').length * 4, 'letters stuck on the pane, without a board');
   for (const [f, t, hw, h, yB, , fl] of glass) {
     assert.ok(fl === 1 && h < .5 && hw <= 1.3, 'small and on the ground floor');
-    for (const s of [t - hw, t, t + hw]) { const over = yB - H(f[0] + f[8] * s); assert.ok(over > 2.2 && over < 3, 'above heads, below the first floor ' + over); }
+    for (const s of [t - hw, t, t + hw]) { const over = yB - H(f[0] + f[8] * s); assert.ok(over > 2.2 && over < 3.4, 'above heads, on the pane over the door bar ' + over); }
   }
   assert.deepEqual(planChunkSigns(rows, { shop: null, blds: [tower], heightAt: H, pip, plain: () => false }).map(s => s[3]), planChunkSigns(rows, { shop: null, blds: [tower], heightAt: H, pip }).map(s => s[3]), 'a modelled building keeps its boards');
   assert.ok(windows.some(s => s[3] > .6 && s[4] - H(20) > 2.8), 'windowed walls keep their boards');
+}
+
+// Night can come before the first sign is on screen: the glow set then is the glow the signs start with.
+{
+  const { setSignGlow, getSignMaterial } = await import('../src/sign-glyphs.js?night'); // a fresh copy without a material yet
+  setSignGlow(1.25);
+  assert.equal(getSignMaterial(.08).emissiveIntensity, 1.25);
 }
 
 console.log('[PASS] Facade-flush 3D channel-letter signage regression (0 floating signs, 0 overhang, 0 overlap, bar/panel/halo + createChannelSign OK):');

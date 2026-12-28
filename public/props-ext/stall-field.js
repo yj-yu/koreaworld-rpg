@@ -7,7 +7,8 @@
 import { buildStall, seller } from './stall-models.js';
 import { drawSheet } from './stall-pictures.js';
 
-const FAR = 170, HI = 6, NEAR = 22, CAST = 70, KEEP = 1.18; // metres where the versions change and where a stall stops casting a shadow; KEEP: that much further before going back
+const FAR = 170, HI = 6, NEAR = 22, CAST = 70, FULL = 6, KEEP = 1.18; // FULL: so many of the nearest stalls at most are more than the far version.
+//  metres where the versions change and where a stall stops casting a shadow; KEEP: that much further before going back
 const { hypot, sin, cos } = Math;
 
 const VERTEX = `attribute vec2 aSheet;varying vec2 vSheet;varying float vLook,vLamp;varying vec3 vAt;\n`;
@@ -112,8 +113,9 @@ export function createStallField({ THREE }, scene, { still = false } = {}) {
   /** one look round from (x, z): picks versions, makes at most one that is missing, joins again when something changed. True when all is there */
   function look(x, z) {
     let want = null, wd = 1e9, next = '', done = true; const used = new Set();
+    const near = all.map(q => hypot(q.x - x, q.z - z) / ((q.level ?? 3) < 2 ? KEEP : 1)).sort((a, b) => a - b), last = near[FULL] ?? 1e9;
     for (const q of all) {
-      const d = hypot(q.x - x, q.z - z), was = q.level ?? 3; let l = d < HI * (was === 0 ? KEEP : 1) ? 0 : d < NEAR * (was < 2 ? KEEP : 1) ? 1 : d < FAR * (was < 3 ? KEEP : 1) ? 2 : 3;
+      const d = hypot(q.x - x, q.z - z), was = q.level ?? 3; let l = d / (was < 2 ? KEEP : 1) >= last ? (d < FAR * (was < 3 ? KEEP : 1) ? 2 : 3) : d < HI * (was === 0 ? KEEP : 1) ? 0 : d < NEAR * (was < 2 ? KEEP : 1) ? 1 : d < FAR * (was < 3 ? KEEP : 1) ? 2 : 3;
       q.level = l; q.cast = d < CAST * (q.cast ? KEEP : 1); q.now = null; if (l > 2) continue;
       const k = keyOf(q.o, l), f = keyOf(q.o, 2), got = made.get(k); used.add(k); used.add(f); q.shade = made.get(f);
       if (!q.shade) { if (d - FAR < wd) { wd = d - FAR; want = [q.o, 2, f]; } continue; } // far versions first: they stand in for the others

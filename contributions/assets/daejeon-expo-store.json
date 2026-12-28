@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-expo-store",
+  "kind": "landmark",
+  "name": "Daejeon Shinsegae Art & Science (대전신세계 Art & Science)",
+  "files": [
+    "models/heroes/daejeon-expo-store.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.3825791,
+    36.3751796
+  ],
+  "notes": "Original exterior by scripts/gen-daejeon-expo-store.mjs. OpenStreetMap contributors (ODbL), way 923326999. Estimated elevation and garden layout. Original prints on the lower facades. See audit/regional-landmarks/daejeon-expo-store.md."
+}

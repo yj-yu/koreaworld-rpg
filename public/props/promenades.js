@@ -275,10 +275,9 @@ export function make(L) {
       });
       inner.mesh.name = 'promenades';
       inner.lines = lines;
-      // 호안: 선을 4 m마다 표본(이 근처엔 호안 안 둠)
-      const avoid = [...BEACH_KEEP, ...MAINLAND_KEEP];
-      for (const ln of lines) for (let k = 1; k < ln.P.length; k++) { const [ax, az] = ln.P[k - 1], [bx, bz] = ln.P[k], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 4)); for (let q = 0; q <= n; q++) avoid.push([ax + (bx - ax) * q / n, az + (bz - az) * q / n]); }
-      if (o.coverAt) walls = makeWalls(L).create(o, { avoid, quays: data?.quays });
+      if (o.coverAt) walls = makeWalls(L).create(o, {
+        avoid: [...BEACH_KEEP, ...MAINLAND_KEEP], lines, quays: data?.quays,
+      });
     };
     if (data) build(data.prom, data.bike, data.sea, data.hill, data.river);
     else {

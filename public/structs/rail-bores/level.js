@@ -16,18 +16,24 @@ export function coverAt(at, length, crown, ground, reach) {
   return -1;
 }
 
+// Does the ground climb over a tube that goes in level at mouth e? Asked before anything is dug.
+export function hillBehind(t, e, level, ground) {
+  const P = tubeAxis(t.tracks), D = chain(P), L = D.at(-1);
+  return coverAt(s => ({ ...place(P, D, e ? L - s : s), y: level }), L, t.tracks.length > 1 ? DOUBLE : SINGLE, ground, LOOK) >= 0;
+}
+
 // t: a record of the table. bed(x, z): height of the drawn track that ends here, or null. ground(x, z): the terrain without
-// openings, null while none is loaded. Returns null where no tunnel should be drawn, otherwise
+// openings, null while none is loaded. known(e): what memory.js has of mouth e, for one that is not drawn. Returns null where no tunnel should be drawn, otherwise
 // { t, P, D, L, crown, y(s), cover: [m, m] (-1: that mouth is not open), lines: [[x, z, y], ...] per track, its .runs the part between the drawn pieces }.
-export function layBore(t, bed, ground) {
+export function layBore(t, bed, ground, known = () => null) {
   const P = tubeAxis(t.tracks), D = chain(P), L = D.at(-1), crown = t.tracks.length > 1 ? DOUBLE : SINGLE;
   if (!(L > 20)) return null;
   // where the drawn piece of a track ends, and how deep in the tube that is
   const lead = (i, e) => t.leads?.[i]?.[e] || 0, tip = (T, i, e) => e ? T[T.length - 1 - lead(i, 1)] : T[lead(i, 0)];
   const deep = e => max(0, ...t.tracks.map((T, i) => { const d = chain(T); return e ? d.at(-1) - d[T.length - 1 - lead(i, 1)] : d[lead(i, 0)]; }));
   const mouth = e => {
-    const known = t.tracks.map((T, i) => bed(...tip(T, i, e))).filter(v => v != null);
-    return known.length ? known.reduce((a, b) => a + b, 0) / known.length : null;
+    const drawn = t.tracks.map((T, i) => bed(...tip(T, i, e))).filter(v => v != null);
+    return drawn.length ? drawn.reduce((a, b) => a + b, 0) / drawn.length : known(e)?.y ?? null;
   };
   let ya = mouth(0), yb = t.kind === MOUTH ? null : mouth(1);
   if (ya == null && yb == null) return null;
@@ -38,8 +44,9 @@ export function layBore(t, bed, ground) {
   const rise = max(-STEEPEST * M, min(STEEPEST * M, yb - ya)), rest = (yb - ya - rise) / 2, ramp = min(80, M / 2);
   const y = q => { const s = max(0, min(M, q - fa)); return ya + rise * s / M + rest * min(1, s / ramp) + rest * max(0, 1 - (M - s) / ramp); };
   const from = s => ({ ...place(P, D, s), y: y(s) }), back = s => from(L - s);
-  const cover = [coverAt(from, L, crown, ground, LOOK), t.kind === MOUTH ? -1 : coverAt(back, L, crown, ground, LOOK)];
-  if (cover[0] < 0 && cover[1] < 0) return null;
+  // a mouth out of sight keeps the look it had; one never seen counts as a hill, or nothing would be drawn inside
+  const out = [0, 1].map(e => t.kind === MOUTH && e ? false : ground(...P.at(e ? -1 : 0)) == null), cover = [from, back].map((at, e) => t.kind === MOUTH && e ? -1 : out[e] ? known(e)?.cover ?? -1 : coverAt(at, L, crown, ground, LOOK));
+  if (cover[0] < 0 && cover[1] < 0 && !(out[0] && out[1] && (known(0)?.y ?? known(1)?.y) != null)) return null;
   // one side is a hill: the tube has another end, even where the ground is too low for it
   if (t.kind !== MOUTH) for (const e of [0, 1]) if (cover[e] < 0) {
     const p = P.at(e ? -1 : 0);

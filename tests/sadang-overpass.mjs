@@ -25,10 +25,10 @@ await self.onmessage({data:{
 }});
 assert.equal(msg.type, 'ready');
 const loaded = new Map(), coll = new ChunkCollider();
-function build(tx,tz,lod) {
+async function build(tx,tz,lod) {
   const key = tx + ',' + tz, u = tx>>1, v = tz>>1, dx = tx&1 ? 1 : -1, dz = tz&1 ? 1 : -1;
   const dem = (a,b) => read('chunks/height_'+(u+a)+'_'+(v+b)+'.bin');
-  self.onmessage({data:{type:'build', id:tx, key, lod, buffer:read('chunks/c_'+tx+'_'+tz+'.bin'),
+  await self.onmessage({data:{type:'build', id:tx, key, lod, buffer:read('chunks/c_'+tx+'_'+tz+'.bin'),
     demBuf:dem(0,0), extraDemBufs:[dem(dx,0),dem(0,dz),dem(dx,dz)]}});
   assert.equal(msg.type, 'built');
   if (lod === 'near') {
@@ -38,10 +38,10 @@ function build(tx,tz,lod) {
   }
   return msg.road;
 }
-for (const [x,z] of [[-1,19],[0,19],[0,20],[1,20],[-26,16],[-2,6],[-14,11]]) build(x,z,'near');
+for (const [x,z] of [[-1,19],[0,19],[0,20],[1,20],[-26,16],[-2,6],[-14,11]]) await build(x,z,'near');
 const deck = createDeckSampler(loaded, () => loaded.size);
 const mid = new ChunkCollider();
-mid.setRoad('0,19',build(0,19,'mid'));
+mid.setRoad('0,19',await build(0,19,'mid'));
 
 // NGII A2 lane links over Dongjak-daero (A323AD591001/2). Compare only
 // relative height at the same crossing. DEM and A2 absolute Z differ by ~6 m.
@@ -113,7 +113,7 @@ for (const [tx,tz,ax,az,bx,bz,ya,yb] of [
   [-15,1,-7036.9,503.6,-7487.1,713,32.412,15.827],
   [-7,10,-3124.5,5445.1,-3246.5,5240.9,18.115,11.424]
 ]) {
-  build(tx,tz,'near');
+  await build(tx,tz,'near');
   const ramp=msg.roadSegs.find(({ys,pts})=>ys &&
     Math.hypot(pts[0][0]-ax,pts[0][1]-az)<.05 &&
     Math.hypot(pts.at(-1)[0]-bx,pts.at(-1)[1]-bz)<.05);

@@ -569,6 +569,86 @@ if(uSea[0].w<0.&&uSea[0].w>-1.5&&wM>.001){
   }
 }
 /* /ice */
+/* beach sand */
+// Sand (cover 8) close up: trodden hollows, footprints, wind ripples where nobody walks, grains, and a line of shells and weed that the last
+// high water left. uSea[5]: tone of the beach one is at (public/beach/index.js), w 0 none, 1 sand, 2 pebbles. All of it is estimated.
+// Its colour tells it from other ground. Towards the sea it runs over into the blue of the water: there the map of the sea says that the shore is sand.
+vec2 sandSlope=vec2(0.);
+float sandK=0.,ebb=0.;
+vec3 beach=vec3(.34,.285,.2);
+if(vColor.r>vColor.b&&uSnow<.99){
+  float rb=vColor.r/max(vColor.b,.001),gb=vColor.g/max(vColor.b,.001);
+  sandK=S(1.71,1.79,rb)*(1.-S(1.93,2.1,rb))*(1.-S(1.62,1.74,gb))*S(1.44,1.5,gb)*S(.2,.28,vColor.r)*(1.-w0);
+}
+if(seaK>.001&&seaS.x>-20.&&seaS.x<6.){
+  float t=clamp((.46-vColor.r)/.445,0.,1.);
+  vec2 off=abs(vColor.gb-vec2(.39-.342*t,.25-.115*t));
+  sandK=max(sandK,(1.-S(.03,.07,max(off.x,off.y)))*S(.35,.7,seaS.z)*(1.-S(1.8,3.,vTrW.y)));
+}
+if(uSea[5].w>.5)beach=uSea[5].rgb;
+if(uSea[4].w>.5&&seaK>.001){vec4 fl=flatAt(vTrW.xz);ebb=S(.02,.2,fl.w)*S(-.04,.08,1.-fl.x-uSea[4].x)*(1.-S(.86,1.,uSea[4].x));}
+if(sandK>.001){
+  vec2 l=vTrL.xz;
+  float px=length(fwidth(l)),inland=seaK>.001?-seaS.x:30.,close=1.-S(.05,.2,px),fine=1.-S(.012,.05,px);
+  float broad=tMc*.6+tMs*.4,dune=trN(r03(l,.09,1024.)+17.),used=S(.3,.62,trN(r03(l,.047,1024.)+5.3)*.7+.3*tMs)*S(3.,9.,inland);
+  // Seen from farther off the trodden parts are a shade darker, in patches as wide as a few steps
+  float patches=trN(r03(l,.8,1024.)+11.)*.6+trN(r03(l,.27,1024.))*.4;
+  vec3 col=beach*(.8+.3*broad)*mix(vec3(1.),vec3(.97,1.,1.05),S(.35,.75,dune))*(1.+(patches-.5)*.3*(.4+.6*used)*(1.-S(.25,1.4,px)));
+  if(uSea[5].w>1.5){
+    // Rounded stones of 3 to 10 cm, each with a shade of its own
+    if(close>.001){
+      vec2 p=r03(l,13.,1024.),i=floor(p),f=p-i;float a=9.,b=9.,tone=.5;vec2 to=vec2(0.);
+      for(int v=-1;v<2;v++)for(int u=-1;u<2;u++){vec2 c=vec2(float(u),float(v)),q=i+c;float n=trH(q);vec2 r=c+vec2(n,trH(q+37.))*.7+.15-f;float e=dot(r,r)*(.8+.7*trH(q+71.));if(e<a){b=a;a=e;tone=n;to=r;}else b=min(b,e);}
+      float gap=S(.0,.16,sqrt(b)-sqrt(a));
+      col*=mix(1.,(.62+.8*tone)*mix(.32,1.,gap),close);
+      col=mix(col,vec3(.3,.29,.27)*(.7+.5*tone),step(.93,tone)*gap*close*.8);
+      sandSlope=-to*1.5*close*gap;
+    }
+  }else{
+    if(close>.001){
+      vec2 p=r03(l,2.7,1024.),q=r03(l,6.3,1024.)+3.1;
+      float a=trN(p),b=trN(q),e=.3;
+      vec2 lump=vec2(a-trN(p+vec2(e,0.)),a-trN(p+vec2(0.,e)))+.45*vec2(b-trN(q+vec2(e,0.)),b-trN(q+vec2(0.,e)));
+      float walked=.22+.78*used;
+      sandSlope=lump*2.1*walked*close;
+      col*=1.+(a*.6+b*.4-.5)*.38*walked*close;
+      // Hollows left by feet: soft bowls about a foot long that overlap, in two sizes. Loose dry sand keeps no sharp print.
+      float deep=0.;
+      for(int k=0;k<2;k++){
+        vec2 c=k==0?r03(l,2.2,1024.):r03(l,3.3,1024.)+23.7,i=floor(c-.5);
+        for(int v=0;v<2;v++)for(int u=0;u<2;u++){
+          vec2 q=i+vec2(float(u),float(v));float n=trH(q+float(k)*19.),w=trH(q+41.);
+          vec2 g=c-q-.5-(vec2(trH(q+7.),w)-.5)*.6;
+          float t=6.2832*w,co=cos(t),si=sin(t);
+          g=vec2(co*g.x+si*g.y,(co*g.y-si*g.x)*1.5);
+          float r=clamp(1.-dot(g,g)*(2.4+1.6*n),0.,1.),h=r*r*S(.75-.7*used,1.,n+.25);
+          deep+=h;vec2 dh=g*vec2(1.,1.5)*r*step(.001,h)*h/max(r*r,.001);
+          sandSlope-=vec2(co*dh.x-si*dh.y,si*dh.x+co*dh.y)*.75*close;
+        }
+      }
+      col*=1.-.17*min(deep,1.4)*close;
+      // Ripples of the wind, 12 cm apart
+      float calm=(1.-used)*S(7.,14.,inland)*S(.4,.6,dune),wave=l.x*21.+l.y*47.+9.*trN(r03(l,.6,1024.)),rip=1.-S(.02,.06,px);
+      sandSlope+=vec2(.41,.91)*cos(wave)*.16*calm*rip;
+      col*=1.+.05*sin(wave)*calm*rip;
+      if(fine>.001){float g=trH(floor(r03(l,260.,1024.))),h=trH(floor(r03(l,140.,1024.))+9.);col*=1.+fine*((g-.5)*.3+(h-.5)*.16);col=mix(col,vec3(.55,.52,.46),fine*step(.99,g)*.3);}
+    }
+    // Broken shells and dry weed where the highest waves ended
+    float line=abs(inland-9.-4.5*trN(r03(l,.045,1024.))+.8*trN(r03(l,.9,1024.))),bits=trN(r03(l,9.,1024.)+3.)*.55+trN(r03(l,23.,1024.))*.45;
+    float wrack=(1.-S(.1,.9,line))*S(.62,.76,bits+.2*trN(r03(l,.31,1024.)))*(1.-S(.03,.16,px));
+    col=mix(col,mix(vec3(.10,.085,.05),vec3(.55,.52,.46),step(.93,trH(floor(r03(l,83.,1024.))))),wrack*.6);
+  }
+  // Damp from the tide: darker and browner towards the water, with a ragged upper edge
+  float moist=1.-S(2.5,8.5,inland+4.*(trN(r03(l,.13,1024.)+2.)-.5)+1.4*(tMi-.5));
+  moist*=1.-.7*ebb;
+  col*=mix(vec3(1.),vec3(.50,.46,.43),moist*(1.-.35*S(3.,8.,inland)));
+  sandSlope*=1.-.75*moist;
+  beach=col/mix(vec3(1.),vec3(.50,.46,.43),moist*.6);
+  col*=mix(1.,.66,wetHere*(1.-moist));
+  tL=mix(tL,mix(col,WSN*(.94+.12*tMi),trSn),sandK);
+  sandSlope*=sandK*(1.-trSn);
+}
+/* /beach sand */
 /* sea */
 if(seaK>.001&&(wM>.001||seaS.x>-14.)){
   vec2 l=vTrL.xz;
@@ -576,7 +656,9 @@ if(seaK>.001&&(wM>.001||seaS.x>-14.)){
   float away=length(eye),foot=max(sqrt(abs(dFdx(l.x)*dFdy(l.y)-dFdx(l.y)*dFdy(l.x))),.0001),spread=length(fwidth(l));
   vec3 view=eye/away;
   float d=seaS.x,surge=seaS.y*uSea[1].w,sandy=S(.35,.7,seaS.z)*(1.-S(1.4,2.4,vTrW.y));
-  vec3 beach=vec3(.46,.39,.25)*(.85+.15*tMc)*(.88+.2*tMi);
+  // With the tide out no wave breaks at the line of high water
+  sandy*=1.-ebb;
+  if(sandK<=.001)beach*=(.85+.15*tMc)*(.88+.2*tMi);
   // Waves run up the sand and drain back. Neighbouring stretches of beach are out of step.
   float shift=0.,beat=0.,cover=wM,late=0.;
   if(d<120.){
@@ -615,7 +697,7 @@ if(seaK>.001&&(wM>.001||seaS.x>-14.)){
       float fine=1.-S(.12,.7,foot),close=1.-S(.03,.15,foot),grit=mix(trN(r03(l,.83,1024.)+1.7),trN(r03(l,6.3,1024.)+2.2),.55*close),rip=mix(.5,.5+.5*sin(l.x*2.1+l.y*3.3+11.*trN(r03(l,.17,1024.))),S(.4,.65,trN(r03(l,.071,1024.)+4.4)));
       float wet=1.-S(.0,.34,over),pool=S(.46,.84,.3*mid+.35*trN(r03(l,.19,1024.)+6.1)+.35*trN(r03(l,.61,1024.)+3.3))*(.35+.65*wet);
       vec3 ooze=mix(vec3(.062,.058,.050),vec3(.112,.103,.086),clamp(.25+.5*mid+.5*S(.05,.4,over),0.,1.));
-      vec3 grains=mix(vec3(.155,.136,.100),vec3(.27,.236,.172),clamp(mid*.6+.6*S(.05,.4,over),0.,1.))*mix(1.,.86+.24*rip,fine);
+      vec3 grains=(uSea[5].w>.5?uSea[5].rgb:vec3(.34,.29,.21))*mix(vec3(.46),vec3(.86),clamp(mid*.6+.6*S(.05,.4,over),0.,1.))*mix(1.,.86+.24*rip,fine);
       mud=mix(grains,ooze,S(.25,.65,fl.y))*mix(1.,.72+.56*grit,fine)*(1.-.35*S(.05,.0,r2)*fl.z);
       // Red seepweed on the highest mud
       float weed=S(.45,.7,fl.y)*(1.-S(.03,.10,fl.x))*S(.5,.62,mix(big,mid,.45))*S(.35,.6,mix(.6,grit,fine));
@@ -648,7 +730,7 @@ if(seaK>.001&&(wM>.001||seaS.x>-14.)){
   bed+=.00012*d*d;
   bed=mix(bed,max(-overM,0.),flatK);
   vec3 fade=exp(-uSea[3].xyz*bed*2.);
-  vec3 floorC=mix(vec3(.075,.078,.06)*(.7+.6*tMs),mix(vec3(.56,.52,.41),beach*.8,S(.0,.2,uSea[3].w)),sandy);
+  vec3 floorC=mix(vec3(.075,.078,.06)*(.7+.6*tMs),uSea[5].w>.5?uSea[5].rgb*mix(1.2,.7,S(.0,.2,uSea[3].w)):mix(vec3(.56,.52,.41),beach*.8,S(.0,.2,uSea[3].w)),sandy);
   floorC=mix(floorC,mud,flatK);
   vec3 deep=uSea[2].xyz*(.84+.34*gust)*(.8+.42*lift);
   deep=mix(deep,vec3(.17,.21,.17),uSea[3].w*(1.-S(10.,150.,d))*sandy*(.55+.45*seaS.y));

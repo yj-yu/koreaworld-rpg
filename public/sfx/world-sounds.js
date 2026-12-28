@@ -3,10 +3,11 @@
 // 종류마다 고리는 하나: 가장 크게 들리는 것의 세기를 쓴다. 들리는 거리와 세기는 추정.
 import { distGain } from './sfx-core.js';
 import { movers } from '../app-ext/scene-movers.js';
+import { NAME as SIREN, memorialSiren } from './memorial-siren.js';
 
 const { hypot, min, max, abs } = Math;
 export const HEAR = { train: [15, 420], diesel: [15, 520], bell: [12, 260], boat: [18, 300], wash: [12, 140], work: [8, 160], jets: [25, 320], fountain: [45, 420] };
-export const LOOPS = ['jet_idle', 'jet_roar', 'train_electric', 'train_diesel', 'crossing_bell', 'boat_engine', 'boat_wash', 'tractor', 'yard_engine', 'fountain'];
+export const LOOPS = ['jet_idle', 'jet_roar', 'train_electric', 'train_diesel', 'crossing_bell', 'boat_engine', 'boat_wash', 'tractor', 'yard_engine', 'fountain', SIREN];
 
 // 제트 엔진 두 겹: 공회전 울림과 이륙 굉음. k 추력 0..1. 추력이 오르면 울림은 높아지고 굉음에 묻힌다
 export const jetMix = k => ({ idle: .34 * (1 - .55 * k), idleRate: .8 + .55 * k, roar: .62 * k ** 1.4, roarRate: .72 + .34 * k });
@@ -65,6 +66,8 @@ export function createWorldSounds(h, G, src = movers()) {
       const F = G()?.hanRiver?.fountainMesh; let fd = 1e9;
       if (F?.visible) { if (!F.geometry.boundingBox) F.geometry.computeBoundingBox(); const q = F.geometry.boundingBox, near = (v, a, z) => max(a - v, 0, v - z); fd = hypot(near(P.x, q.min.x, q.max.x), near(P.z, q.min.z, q.max.z)); }
       play('fountain', distGain(fd, ...HEAR.fountain) * .4 * env, h.hiss, 0, .8);
+      // 현충일 오전 10시 추념 사이렌
+      memorialSiren(play, env, !!G()?.streamer?.korea?.north?.has?.(P.x, P.z));
     },
     stop() { thrust = 0; for (const n of LOOPS) h.quiet(n); },
   };

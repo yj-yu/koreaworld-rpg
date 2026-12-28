@@ -23,7 +23,7 @@ export const PORTS = {
   jeju: { name: '제주항', en: 'Jeju Port', at: [-39010.5, 448917.3] },
   yeosu: { name: '여수항', en: 'Yeosu Port', at: [67009.7, 313843.8] },
   yeondo: { name: '연도 역포항', en: 'Yeondo Yeokpo Port', at: [72754.9, 345425.6] },
-  cbusan: { name: '부산 국제크루즈터미널', en: 'Busan International Cruise Terminal', at: [185550, 275865], yaw: 3.632, ship: 'cruise' },
+  cbusan: { name: '부산 국제크루즈터미널', en: 'Busan International Cruise Terminal', at: [185578, 275856], yaw: 3.642, ship: 'cruise' },
   cincheon: { name: '인천항 크루즈터미널', en: 'Incheon Port Cruise Terminal', at: [-31985, 24830], yaw: 1.5708, ship: 'cruise' },
   cseogwipo: { name: '서귀포 강정 크루즈터미널', en: 'Seogwipo Gangjeong Cruise Terminal', at: [-44841, 481530], yaw: 0.687, ship: 'cruise' },
   cjeju: { name: '제주항 크루즈부두', en: 'Jeju Port Cruise Pier', at: [-38049, 448237], yaw: 3.1416, ship: 'cruise' },

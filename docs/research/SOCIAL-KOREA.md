@@ -24,20 +24,20 @@ to every unit of that province, so it does not separate a growing city from a sh
 
 Proxy: units with at least one hospital in open map data reach it within half their own radius; others travel to the
 centre of the nearest unit with one (straight line x 1.35 at 50 km/h). Islands reached by
-ferry (울릉군, 옹진군) are left out. Units without a mapped hospital: 24. Mean for residents 65+: 8 min.
+ferry (울릉군, 옹진군) are left out. Units without a mapped hospital: 18. Mean for residents 65+: 7.8 min.
 
 | New regional hospital | Minutes saved per resident 65+ there |
 |---|---:|
-| 경상북도 의성군 | 26.2 |
 | 전남광주통합특별시 진도군 | 52.5 |
-| 전북특별자치도 완주군 | 19.7 |
 | 충청남도 태안군 | 22.8 |
 | 강원특별자치도 평창군 | 34.8 |
 | 경상북도 칠곡군 | 21.6 |
 | 경상북도 청도군 | 27 |
 | 충청남도 청양군 | 33.7 |
 | 전남광주통합특별시 담양군 | 25.4 |
-| 전남광주통합특별시 곡성군 | 35.4 |
+| 충청북도 단양군 | 34.8 |
+| 강원특별자치도 철원군 | 28.8 |
+| 강원특별자치도 고성군 | 35.4 |
 
 Limits: hospital counts come from open map data (clinics and long term care hospitals mixed in, some missing); the
 official medical institution list needs an API key. Travel uses straight lines, not roads or ferries.

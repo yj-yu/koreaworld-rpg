@@ -1,0 +1,19 @@
+{
+  "id": "daegu-bukjijangsa-jijangjeon",
+  "kind": "landmark",
+  "name": "Jijangjeon Hall of Bukjijangsa Temple, Daegu (대구 북지장사 지장전)",
+  "files": [
+    "models/heroes/daegu-bukjijangsa-jijangjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.7151,
+    35.976444
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 12-0008050000000-22. Documented there and shown: one bay by two with square posts between the front columns that make it look like three bays, hip and gable roof that is large for the building, bracket sets on and between the columns, dragon heads over them, thin props under the four corners, ridge beam of 1761. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0024741) adds four bracket steps, flower lattice in every front bay, slatted doors at the ends and the rear, a base in two steps. Read by eye from the official photographs: jade leaves with scrolls painted on their feet, turquoise panes over pink plaster at the ends, dark boards with white verses, two lanterns, shrubs, bank with a second flight on the right, notice board. The photographs show the name board Daeungjeon, which the hall carried until its old name was found again, and so does the model. Estimated: which mapped outline is this hall: of those round the official point the one of 10 by 8.2 m has the proportion of the photographs and faces down the slope, it lies 28 m east of the point. Bay widths, heights, sets a side, rear wall, dragon heads drawn at the front corners only. The yard is levelled. Left out: the Buddhist sign on the gables, the twin pagodas and the other halls, the coffered ceiling."
+}

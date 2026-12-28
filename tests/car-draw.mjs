@@ -2,7 +2,7 @@
 // way back. Run: node tests/car-draw.mjs
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createCarDraw, kindNumbers, pullCars } from '../public/app-ext/car-draw.js';
+import { createCarDraw, kindNumbers, outline, pullCars } from '../public/app-ext/car-draw.js';
 
 // Numbers of a kind stop being uniforms, in lists as well, and other uniforms of the same line stay.
 {
@@ -16,6 +16,17 @@ import { createCarDraw, kindNumbers, pullCars } from '../public/app-ext/car-draw
   assert.match(sh.fragmentShader, /uniform vec2 uBusRows;/); assert.match(sh.fragmentShader, /uLens\[1\]=carKind\[4\];/);
   const n = kindNumbers({ uA: { value: [1, 2, 3, 4, 5] }, uW: { value: [6, 7, 8] }, uZ: { value: 9 }, uLens: { value: [10, 11, 12, 13, 14, 15, 16, 17] }, uCab: { value: [18, 19, 20, 21, 22, 23] } });
   assert.deepEqual([...n], [1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 0, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 0]);
+}
+
+// The outline of a far car: corners close together become one, lamps stay whole, wheels and body stay apart.
+{
+  const g = new THREE.BoxGeometry(1.8, 1.5, 4.6, 12, 10, 30), n = g.attributes.position.count, col = new THREE.BufferAttribute(new Float32Array(n * 3).fill(.5), 3), coat = new THREE.BufferAttribute(new Int8Array(n * 4).fill(1), 4);
+  const full = g.index.count / 3, few = outline(g.attributes.position, col, coat, g.index.array);
+  assert.ok(few.length / 3 < full / 4 && few.length / 3 > 60, `${few.length / 3} of ${full} triangles`);
+  const box = new THREE.Box3(); for (const i of few) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(g.attributes.position, i));
+  assert.ok(box.max.x - box.min.x > 1.5 && box.max.y - box.min.y > 1.2 && box.max.z - box.min.z > 4.2, 'as large as the car');
+  for (let i = 0; i < n; i++) coat.setX(i, 3);
+  assert.equal(outline(g.attributes.position, col, coat, g.index.array).length, g.index.count, 'lamps keep every triangle');
 }
 
 const frames = []; globalThis.requestAnimationFrame = f => frames.push(f);
@@ -64,12 +75,23 @@ assert.deepEqual(meshes, [a, b], 'the buses have a shader of their own and stay'
 assert.equal(a.layers.test(camera.layers), false); assert.equal(bus.layers.test(camera.layers), true);
 mesh.onBeforeRender();
 assert.equal(mesh._multiDrawCount, 3);
-assert.deepEqual([...mesh._multiDrawStarts].slice(0, 3), [0, 6, 6], 'byte offsets'); assert.deepEqual([...mesh._multiDrawCounts].slice(0, 3), [3, 6, 6]);
+assert.deepEqual([...mesh._multiDrawStarts].slice(0, 3), [0, 24, 24], 'byte offsets, each shape followed by its three outlines'); assert.deepEqual([...mesh._multiDrawCounts].slice(0, 3), [3, 6, 6]);
 const row = i => [...data.subarray(i * 32, i * 32 + 32)];
 assert.deepEqual(row(2).slice(12), [6, 1, 0, 1, .5, 1, 0, 32.5, 7, 7, 7, 7, 0, 0, 0, 1, 1, 0, 0, 0], 'place, colour, signal, lamp light, no street sides, kind');
 assert.equal(cars.page.table.image.data[28 + 8], 6, 'the number of the second kind');
-assert.deepEqual([...mesh.geometry.index.array], [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+assert.deepEqual([...mesh.geometry.index.array], [...Array(4).fill([0, 1, 2]).flat(), ...Array(4).fill([3, 4, 5, 6, 7, 8]).flat()]);
 assert.deepEqual([...mesh.geometry.attributes.normal.array.slice(0, 4)], [0, 32767, 0, 0]);
+// The smaller a car stands in the picture, the simpler its outline; back at the full shape when the camera comes near.
+{
+  const eye = new THREE.PerspectiveCamera(60, 1.6, .1, 3000), view = { domElement: { height: 720 } }; mesh.geometry.computeBoundingBox?.();
+  globalThis.__koopViewCull ??= { enabled: false };
+  eye.position.z = 5000; eye.updateMatrixWorld(); mesh.onBeforeRender(view, scene, eye); assert.deepEqual([...mesh._multiDrawStarts].slice(0, 3), [6, 36, 36]);
+  const high = cars.page.pieces[0][2], at = px => { eye.position.set(data[12], 0, data[14] + 720 / 2 / Math.tan(Math.PI / 6) * (high[4] - high[1]) / px); eye.updateMatrixWorld(); mesh.onBeforeRender(view, scene, eye); return mesh._multiDrawStarts[0]; };
+  assert.deepEqual([5.5, 6.5, 11.5, 12.5, 17.5, 18.5].map(at), [6, 12, 12, 18, 18, 0], 'three outlines under 6, 12 and 18 pixels');
+  eye.position.set(0, 0, 5000); eye.updateMatrixWorld();
+  cars.tiny = false; mesh.onBeforeRender(view, scene, eye); assert.deepEqual([...mesh._multiDrawStarts].slice(0, 3), [0, 24, 24]); cars.tiny = true;
+  eye.position.z = 20; eye.updateMatrixWorld(); mesh.onBeforeRender(view, scene, eye); assert.deepEqual([...mesh._multiDrawStarts].slice(0, 3), [0, 24, 24]);
+}
 // Copied once for each change, however many cameras look.
 const v = cars.page.rows.version; mesh.onBeforeRender(); assert.equal(cars.page.rows.version, v);
 a.setMatrixAt(0, new THREE.Matrix4().setPosition(9, 0, 0)); a.instanceMatrix.needsUpdate = true; mesh.onBeforeRender();

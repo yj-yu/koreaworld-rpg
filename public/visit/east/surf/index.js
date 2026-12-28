@@ -57,14 +57,14 @@ export async function create(K) {
   function enter() {
     if (K.kept.rent !== S.day.n) return K.say('🎫 먼저 보드를 빌리세요'); const s = how(); if (s !== 'on' && s !== 'flat') return about();
     const P = S.P, [, v] = uv(P.x, P.z), m = R.createSurfer(sea, 7, max(-R.WIDE, min(R.WIDE, v)));
-    const r = startRide(S, {
-      sit: .3, doing: 'hands_lap', free: Infinity,
+    const gear = { is: 'surfboard', lean: 0, down: 0 }, r = startRide(S, {
+      sit: .3, doing: 'hands_lap', gear, free: Infinity,
       place(dt, o) {
         if (me !== m || !sea) return false; if (moved(o)) { m.gone = true; return false; }
         m.step(min(dt, .1), (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), down(GO) ? 1 : 0, down(GO) || !!G().keys?.has('Space')); if (m.note) note(m);
         if (m.mode === 'out') return false;
         const [x, z] = world(m.u, m.v), y = F.y + sea.lift(m.u, m.v), want = m.mode === 'swim' ? 'tread' : m.mode === 'ride' ? (m.stand > 0 ? 'snowboard' : 'fly') : m.sp > .25 ? 'crawl' : 'hands_lap';
-        if (want !== pose) { pose = want; r.act.do = want; r.act.fresh = true; } r.act.arg = want === 'snowboard' ? { lean: m.trim * .6, down: .35 * (1 - m.stand) + .15 } : want === 'fly' ? { pitch: 1.5 } : null;
+        if (want !== pose) { pose = want; r.act.do = want; r.act.fresh = true; } r.act.arg = want === 'snowboard' ? { lean: m.trim * .6, down: .35 * (1 - m.stand) + .15 } : want === 'fly' ? { pitch: 1.5 } : null; gear.lean = r.act.arg?.lean || 0; gear.down = r.act.arg?.down || 0;
         o.x = x; o.z = z; o.yaw = F.yaw + m.a; o.y = y + (want === 'tread' ? -1.3 : want === 'snowboard' ? .1 : want === 'hands_lap' ? -.22 : .12);
         return true;
       },

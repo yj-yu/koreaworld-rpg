@@ -211,8 +211,10 @@ function* measure(b, G, laid) {
     parts.push({ pos, idx: g.index?.array || null, take: [].concat(o.material).some(q => q && !q.transparent && (q.isMeshStandardMaterial || q.isMeshLambertMaterial || q.isMeshPhongMaterial) && !NOTB.test(o.name + q.name)) });
     yield;
   }
+  // WebGPU has no single byte among its vertex formats, and Three leaves the whole mesh out of the picture. There the same number is a float.
+  const sky = bytes => G.renderer?.isWebGPURenderer ? new T.BufferAttribute(Float32Array.from(bytes, v => v / 255), 1) : new T.BufferAttribute(bytes, 1, true);
   const out = yield* openSky(parts, LOW / (b.scale.y || 1), AREA / (b.scale.x * b.scale.z || 1));
-  list.forEach((o, i) => { laid.add(o.geometry); if (out[i] && o.parent) o.geometry.setAttribute('aSky', new T.BufferAttribute(out[i], 1, true)); });
+  list.forEach((o, i) => { laid.add(o.geometry); if (out[i] && o.parent) o.geometry.setAttribute('aSky', sky(out[i])); });
 }
 
 // GLSL factor on the amount, and the height it starts from

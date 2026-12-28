@@ -31,6 +31,7 @@ import { createAutoFly, FLY_MAX, createFlightStep } from './autofly.js';
 import { createSuitUp } from './suit-up.js';
 import { Mn, Mx, Ma, Mr, Mh, Ms, Mc, Mat, PI } from './player-math.js';
 import { claimed } from './key-claims.js';
+import { frameLimit } from '../public/lib/frame-pacer.js';
 import { weakChip } from '../public/lib/weak-chip.js';
 import './ui/ui.css';
 import './ui/exploration.css';
@@ -581,7 +582,7 @@ async function teleport(x, z, prepared = false, options) {
   st.tpFrom = [P.x, P.z, performance.now(), options?.search ? 'search' : options?.spawn ? 'spawn' : 'travel', x, z];
   if (st.mode === 'drive') setMode('walk');
   fleet.stowParachute(true);
-  if (Mh(x - P.x, z - P.z) > 1800) { warmFrames.rearm(6); streamer.preempt(x, z); }
+  if (Mh(x - P.x, z - P.z) > 1800) { warmFrames.rearm(6); streamer.preempt(x, z); window.__game?.frameGuard?.rest(12); }
   const snapY = () => { settleArrival(coll, P, surfaceAt); if (st.mode === 'fly') P.y += 40; };
   P.set(x, 0, z); snapY(); st.vy = 0; velVec.set(0, 0, 0); syncP();
   R.npc?.onTeleport?.(P);
@@ -1173,10 +1174,12 @@ function stepWorld(dt, fdt, live) {
 }
 
 // The loading overlay hands off to this loop once, after the citizen is ready.
-let lastF = 0, worldFrames = 0, contextLost = false, unseen = false; // unseen: the loading screen hides the city, so the time goes into building it
+const frameDue = frameLimit();
+let worldFrames = 0, contextLost = false, unseen = false; // unseen: the loading screen hides the city, so the time goes into building it
 function resumeFrames(n) {
   clock._t = performance.now();
-  lastF = frames = fpsT = 0;
+  frameDue(0, 0);
+  frames = fpsT = 0;
   warmFrames.rearm(n);
 }
 D.addEventListener('visibilitychange', () => { if (!D.hidden) resumeFrames(3); });
@@ -1230,14 +1233,14 @@ let drawnW = 0, drawnH = 0; // a new canvas size empties it: the next frame must
 function resumeLoop() { loop(performance.now()); }
 function loop(now) {
   const { width, height } = renderer.domElement, blank = width !== drawnW || height !== drawnH;
-  const paced = !blank && !D.hidden && !contextLost && !st.fpsCap && !pacer && !window.__loopHook && worldFrames >= 12;
+  const paced = !blank && !D.hidden && !contextLost && (!st.fpsCap || st.fpsCap >= 60) && !pacer && !window.__loopHook && worldFrames >= 12;
   if (paced && lead.later(resumeLoop)) return;
   requestAnimationFrame(loop);
   if (!paced) lead.reset(contextLost);
   if (D.hidden || contextLost) return;
   if (!warmFrames.ready() && !(blank && drawnW)) return;
   if (pacer) { pacer.cap = st.fpsCap; if (!pacer.due(now) && !blank) return; }
-  else if (!blank && st.fpsCap && now - lastF < 1e3 / st.fpsCap - 3) return; lastF = now; // 배터리 절약: 프레임 제한
+  else if (!frameDue(now, blank ? 0 : st.fpsCap)) return;
   const t0 = performance.now();
   const raw = clock.getDelta(), dt = Mn(raw, .05), fdt = Mn(raw, 1);
   if (toastCur && now - toastEnd > 400) { clearTimeout(toastT); toastNext(); } // 6차 비평: 타이머가 늦게 와도 알림이 오래 남지 않게 (프레임에서 시각 확인)

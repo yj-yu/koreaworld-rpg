@@ -9,9 +9,16 @@ import { stations } from './stations.mjs';
 import { attractions } from './attractions.mjs';
 import { nature } from './nature.mjs';
 import { culture } from './culture.mjs';
+import { collectLandmarks } from './shop-landmarks.mjs';
+import { fuelSigns } from './fuel-signs.mjs';
+import { mills } from './mills.mjs';
+import { regionalSigns } from './signs.mjs';
 import { community } from './community.mjs';
 import { schools } from './schools.mjs';
 import { transit } from './transit.mjs';
+import { townServices } from './town-services.mjs';
+import { hamlets } from './hamlets.mjs';
+import { localLeaves } from './local-partition.mjs';
 import { nameLeaves, spatialLeaves } from './partition.mjs';
 
 const check = process.argv.includes('--check');
@@ -49,7 +56,11 @@ const directory = districtDirectory(areas.names);
 const groups = new Map();
 const sources = {};
 const seen = new Set();
-for (const provider of [nature, culture, schools, community, transit, portal, attractions, outdoors, stations, () => monuments(areas)]) {
+const millCandidates = [], fuelCandidates = [];
+const shops = () => community(collectLandmarks(regionalSigns(), millCandidates, fuelCandidates));
+for (const provider of [nature, culture, schools, shops, transit, portal, attractions, outdoors, stations,
+  () => monuments(areas), townServices, () => hamlets(groups), () => mills(millCandidates, groups),
+  () => fuelSigns(fuelCandidates, groups)]) {
   for await (const { name, x, z, kind, source } of provider()) {
     if (!Number.isFinite(x) || !Number.isFinite(z) || !/^[a-z]+$/.test(kind) ||
         !name || name.length > 100 || /[<>\p{Cc}\p{Cf}]/u.test(name)) throw Error('Invalid ' + kind + ': ' + name);
@@ -76,9 +87,8 @@ function index(partition, kind) {
 
 const nearby = {};
 for (const [kind, rows] of groups) {
-  // Compare both median cuts for rural schools at the largest trip radius.
-  const radius = kind === 'school' ? 30000 : 0;
-  nearby[kind] = index(emit => spatialLeaves(rows, emit, radius), kind);
+  const local = ['bus', 'school', 'clinic', 'pharmacy', 'restroom'].includes(kind);
+  nearby[kind] = index(emit => local ? localLeaves(rows, emit, kind) : spatialLeaves(rows, emit), kind);
   console.log(kind, rows.length, sources[kind]);
 }
 const all = [...groups.values()].flat();

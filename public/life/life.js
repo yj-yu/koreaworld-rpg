@@ -223,8 +223,8 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     if (G.home?.active) { if (!G.home.room?.visit) return true; G.home.exit(true); }
     return goHome(h, '우리 집');
   };
-  // A friend of the same channel is at home (public/online): f { id, name, x, z } as online/place.js has it
-  G.visitHome = f => { if (G.home?.active) G.home.exit(true); return goHome(f, '친구 집', f); };
+  // Another player of the same channel is at home (public/online): f { id, name, x, z } as online/place.js has it
+  G.visitHome = f => { if (G.home?.active) G.home.exit(true); return goHome(f, '놀러 온 집', f); };
   async function goHome(h, title, visit) {
     G.interact?.exitRoom?.(); // leave the shop (the phone works in there) or the bench first
     try {

@@ -54,7 +54,7 @@ export function create(K) {
   }
   function hire() { S.act(async live => {
     if (!await K.pay(R.PRICE)) return K.say('가진 돈이 모자랍니다'); if (!live()) return; globalThis.__koopSfx?.cue?.('card_pay', .4); const b = mine = Object.assign(R.createBoat(dock.wx + sin(dock.yaw) * 3, dock.wz + cos(dock.yaw) * 3, dock.yaw), { left: R.HIRE }), look = new THREE.Vector3(); let warned = false;
-    const ride = startRide(S, { sit: .34, free: Infinity, leave(o) { mine = null; const [x, z] = far(dock.u + 1.5); o.x = x; o.z = z; S.P.set(x, S.ground(x, z), z); }, place(dt, o) {
+    const ride = startRide(S, { sit: .34, gear: { is: 'moonboat' }, free: Infinity, leave(o) { mine = null; const [x, z] = far(dock.u + 1.5); o.x = x; o.z = z; S.P.set(x, S.ground(x, z), z); }, place(dt, o) {
       G().camera.getWorldDirection(look); const k = G().keys, slow = k?.has('KeyS') || k?.has('ArrowDown'); b.left -= dt; if (b.step(dt, Math.atan2(look.x, look.z), slow ? 0 : 1.5, free) === 'bump') { sound('slosh', .5); K.say('물이 얕거나 다리 기둥이 가깝습니다. 다른 쪽을 보세요'); }
       o.x = b.x - sin(b.yaw) * .25; o.z = b.z - cos(b.yaw) * .25; o.y = y0 + .12 + .03 * sin(S.t * 1.1 + 9); o.yaw = b.yaw; if (b.left < 25 && !warned) { warned = true; K.say('🌙 곧 돌려줄 시간입니다. 배가 나루로 돌아갑니다'); } return b.left > 0; } });
     if (!ride) { mine = null; return; } K.say(S.once('boat', 40) ? '🌙 배는 바라보는 쪽으로 천천히 갑니다. 다리 아래로도 지나가 보세요' : '🌙 배는 바라보는 쪽으로 갑니다');
@@ -65,7 +65,7 @@ export function create(K) {
 }
 /** a moon in its first days: thick in the middle, horns up. size: metres from the middle to a horn */
 const crescent = (size, thick, c = 0xffe08a) => Array.from({ length: 11 }, (_, i) => { const a = (i / 10 - .5) * 3.9, k = Math.cos((i / 10 - .5) * PI) * thick + .006; return [sin(a) * size, -cos(a) * size, 0, k, k, c]; });
-function hull(T, b, i) {
+export function hull(T, b, i) {
   T.skin(b, [[0, .3, -1.75, .1, .06, 0xf2efe6], [0, .22, -1.4, .6, .22], [0, .18, 0, .85, .3], [0, .22, 1.4, .6, .22], [0, .3, 1.75, .1, .06]], 10).box(b, 0x8a6a48, 0, .42, -.35, 1.1, .08, .4);
   // the moon stands up along the boat, its lower half is the side of the hull
   T.lit = 1; for (const s of [-1, 1]) T.skin(b, crescent(1.75, .17, i % 3 ? 0xffe08a : 0xfff0c8).map(([x, y, , a, k, c]) => [s * .8, y + 1.95, x, a, k, c]), 6, false); T.lit = 0;

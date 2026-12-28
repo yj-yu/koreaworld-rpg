@@ -96,6 +96,9 @@ export function turnOf(e, n) {
   // An acute fork can run almost back along the approach without
   // sharing its start node. Never interpret its small sine as straight.
   if (e.ow && n && !e.ys && !n.ys && (n.ow || n.sep) && e.dx1 * n.dx0 + e.dz1 * n.dz0 < -.9) return 1;
+  // A surveyed left turn connector (data/turn-links.json: one lane, one way, inside the junction) can leave almost straight on and bend later.
+  // Judged by its first metres alone, cars turned left out of every lane, against oncoming traffic and without the arrow (Gangnam Station).
+  if (n && (n.ow || n.sep) && n.w <= 3.5 && n.L < 80 && !n.ys && !e.ys && !e.kr && n.dx1 * -e.dz1 + n.dz1 * e.dx1 < -.7) return 1;
   const r = n ? n.dx0 * -e.dz1 + n.dz0 * e.dx1 : 0;
   return r > 0.4 ? 2 : r < -0.4 || (e.u >= 0 && n?.v === e.u) ? 1 : 0;
 }

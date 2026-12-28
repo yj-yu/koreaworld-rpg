@@ -56,7 +56,7 @@ const BEFORE_STATIONS = {
 function resume(t, active, saved) {
   if (!t || !Array.isArray(active?.got)) return null;
   const order = t.stops.map(s => s.name);
-  const indices = [...new Set(active.got.filter(i => Number.isInteger(i) && i >= 0 && i < MAX_STOPS))];
+  const indices = [...new Set(active.got.slice(0, 20).filter(i => Number.isInteger(i) && i >= 0 && i < MAX_STOPS))];
   let previous = Array.isArray(active.order) ? active.order : order;
   const old = BEFORE_STATIONS[t.id];
   if (previous === order && old && indices.every(i => i < old.length)) {
@@ -71,22 +71,66 @@ function resume(t, active, saved) {
 export function createTourCore(tours, saved) {
   if (!saved.tour || typeof saved.tour !== 'object' || Array.isArray(saved.tour)) saved.tour = {};
   const S = saved.tour;
-  if (!S.done || typeof S.done !== 'object') S.done = {};
   const byId = id => tours.find(t => t.id === id) || null;
-  let act;
-  // Import replaces the fields of S while the running game keeps this core.
+  let route, act, paused, savedPaused;
+
+  // Only store the names already visited, in visit order. A renamed or removed
+  // stop cannot transfer credit to a different point at the same index.
   function restore() {
-    S.done ??= {};
-    act = S.active = resume(byId(S.active?.id), S.active, saved);
+    if (!S.done || typeof S.done !== 'object' || Array.isArray(S.done)) S.done = {};
+    paused = {};
+    if (S.paused && typeof S.paused === 'object' && !Array.isArray(S.paused)) {
+      const ids = Object.keys(S.paused);
+      const routes = ids.length ? new Map(tours.map(t => [t.id, t])) : null;
+      for (const id of ids) {
+        const t = routes.get(id), names = S.paused[id];
+        if (!t || !Array.isArray(names)) continue;
+        // A full save can have every city on hold. Read packed names only.
+        const present = n => t.hasStop ? t.hasStop(n) : t.stops.some(s => s.name === n);
+        const kept = [...new Set(names.slice(0, MAX_STOPS).filter(present))];
+        if (kept.length && kept.length < (t.size ?? t.stops.length)) paused[id] = kept;
+      }
+    }
+    if (Object.keys(paused).length) S.paused = paused;
+    else delete S.paused;
+    route = S.active ? byId(S.active.id) : null;
+    act = S.active = resume(route, S.active, saved);
+    if (!act) route = null;
+    if (route) delete paused[route.id];
+    savedPaused = S.paused ?? null;
   }
   restore();
-  const active = () => (act ? byId(act.id) : null);
+
+  // Save-code imports mutate S in place. Refresh only when its records change.
+  function active() {
+    if (S.active !== act || (S.paused ?? null) !== savedPaused) restore();
+    return route;
+  }
+  function progress(id) {
+    const t = active();
+    if (t && t.id === id) return act.got.map(i => act.order[i]);
+    return Object.hasOwn(paused, id) ? paused[id].slice() : [];
+  }
+  function stop() {
+    const t = active();
+    if (t && act.got.length) {
+      paused[t.id] = progress(t.id);
+      savedPaused = S.paused = paused;
+    }
+    act = S.active = route = null;
+  }
   function start(id) {
+    if (active() && route.id === id) return route;
     const t = byId(id); if (!t) return null;
-    act = S.active = { id, order: t.stops.map(s => s.name), got: [] };
+    stop();
+    const order = t.stops.map(s => s.name);
+    const got = progress(id).map(name => order.indexOf(name));
+    delete paused[id];
+    if (!Object.keys(paused).length) { delete S.paused; savedPaused = null; }
+    act = S.active = { id, order, got };
+    route = t;
     return t;
   }
-  function stop() { act = S.active = null; }
   // 다음 정류장: 마지막으로 닿은 곳 다음부터 고리 순서대로 첫 미도착(아직 없으면 출발점)
   function next() {
     const t = active(); if (!t) return null;
@@ -101,8 +145,8 @@ export function createTourCore(tours, saved) {
     if (i < 0) return null;
     act.got.push(i);
     const done = act.got.length === t.stops.length;
-    if (done) { S.done[t.id] = now; act = S.active = null; }
+    if (done) { S.done[t.id] = now; act = S.active = route = null; }
     return { tour: t, stop: t.stops[i], i, n: done ? t.stops.length : act.got.length, total: t.stops.length, next: done ? null : next(), done };
   }
-  return { tours, byId, start, stop, step, next, restore, get active() { return active(); }, get got() { return act ? act.got.slice() : []; }, get saved() { return S; } };
+  return { tours, byId, start, stop, step, next, progress, restore, get active() { return active(); }, get got() { return active() ? act.got.slice() : []; }, get saved() { active(); return S; } };
 }

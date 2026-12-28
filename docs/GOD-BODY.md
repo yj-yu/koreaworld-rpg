@@ -78,9 +78,11 @@
 - 시작: 원룸 하나(보증금 1,000만 원과 첫 달 월세는 냈음)와 7년 된 125cc 스쿠터 하나. 이 기능 전부터 하던 사람은 몰던 세단과 계약한 집을 월세 없이 그대로 갖고 스쿠터를 더 받습니다.
 - 차: 새 차나 7년 된 중고를 한 번에 또는 36개월 할부로 삽니다. 취득세를 내고, 팔 때는 차령만큼 값이 떨어집니다. 관용차와 항공기는 팔지 않습니다. 아무 차나 고르는 자유 차고는 메뉴의 이동과 여행 안쪽에 놀이로 남겼습니다.
 - 집: 폰의 내 집에서 원룸, 투룸, 아파트로 이사합니다. 보증금은 돌려받고 중개보수를 냅니다.
-- 하루의 돈: 월세와 할부를 30으로 나눠 게임 하루마다 냅니다. 시민의 시계가 없는 `me`는 플레이 36분을 하루로 셉니다. 모자라면 밀린 돈으로 남고, 갚을 때까지 새로 사거나 이사할 수 없습니다. 차나 집을 빼앗지는 않습니다(단순화).
+- 하루의 돈: 월세, 관리비와 공과금, 할부는 30으로, 차의 보험료, 자동차세, 정비비는 365로 나눠 게임 하루마다 냅니다. 시민의 시계가 없는 `me`는 플레이 36분을 하루로 셉니다. 모자라면 밀린 돈으로 남고, 갚을 때까지 새로 사거나 이사할 수 없습니다. 차나 집을 빼앗지는 않습니다(단순화).
 - 서울살이 열 단계는 장소 카드에 지금 할 하나만 보이고, 전체는 메뉴에 있습니다.
-- 차값, 월세, 이자, 감가는 2026년 자료에서 옮긴 추정입니다. 보험료, 연료 말고 드는 유지비, 자동차세는 아직 없습니다.
+- 차값, 월세, 이자, 감가는 2026년 자료에서 옮긴 추정입니다.
+- 갖고 있으면 드는 돈(`public/life/upkeep.js`, 모두 추정): 보험료는 시민의 보험(`lib/car-insurance.js`)과 같은 표에 나이와 사고 경력을 평균으로 두고, 자동차세는 시민과 같은 `lib/car-tax.js`로 셈합니다. 125cc 스쿠터에는 자동차세가 없습니다. 정비비는 차령에 따른 고정 몫과 내 차로 실제 달린 거리에서 나옵니다. 관리비는 집 넓이와 서울 안팎으로 다르고, 공과금에는 집이 있는 지역의 이달 난방, 냉방비가 더해집니다.
+- 집은 모두 세 들어 사는 것이라 재산세를 내지 않습니다. 시민의 몸은 공과금과 원래 타던 세단의 보험, 세금을 그 사람의 살림에서 이미 내므로 관리비(스스로 계약했을 때)와 새로 산 차의 몫만 냅니다. 주차비와 휴대폰, 인터넷 요금은 아직 없습니다.
 
 ## 지켜야 할 것
 
@@ -140,8 +142,10 @@ Older web saves can have a combined monthly total with no reliable attribution. 
 
 - You start with one studio flat (deposit and first month paid) and one seven-year-old 125cc scooter. Older saves keep the sedan and the leased home, rent free, and also get the scooter.
 - Vehicles are bought new or used, in full or on a 36-month loan, with acquisition tax. They lose value with age. Service vehicles and aircraft are not for sale. The free garage stays in the menu as play.
-- Rent and loans are charged per game day (36 minutes of play for `me`). Missing money becomes arrears that block new purchases. Nothing is repossessed, a simplification.
-- Prices, rents, interest and depreciation are estimates from 2026 sources. Insurance, upkeep and vehicle tax are not modelled yet.
+- Rent, maintenance fee, utilities and loans (a month over 30 days) and car insurance, vehicle tax and servicing (a year over 365 days) are charged per game day (36 minutes of play for `me`). Missing money becomes arrears that block new purchases. Nothing is repossessed, a simplification.
+- Prices, rents, interest and depreciation are estimates from 2026 sources.
+- Running costs live in `public/life/upkeep.js` and are all estimates. Insurance uses the citizens' table (`lib/car-insurance.js`) for an average driver, vehicle tax the citizens' `lib/car-tax.js`. A 125cc scooter pays no vehicle tax. Servicing has a fixed part that grows with age and a part for the distance really driven. The maintenance fee follows the size of the home and whether it is in Seoul. Utilities add this month's heating or cooling where the home stands.
+- Every home is rented, so there is no property tax. A citizen's body already pays utilities and the original sedan from that person's budget, so it pays only the fee of a home you signed for and the cars you bought. Parking, phone and internet bills are not modelled yet.
 
 ### Switching and recovery
 

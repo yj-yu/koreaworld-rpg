@@ -639,11 +639,12 @@
  },
  "national": {
   "measured": true,
-  "note": "Seventeen provinces (시도). Jobs from the 2023 establishment census by province and industry, per capita income from the regional accounts 2022p, population and households from resident registration 2026-11. Gwangju and Jeonnam merged into 전남광주통합특별시 in 2026; the older tables still list them apart, so the two are kept apart here and the 2026-11 population of the merged row is split (estimate).",
+  "note": "Seventeen provinces (시도). Jobs from the 2023 establishment census by province and industry, per capita income from the regional accounts 2022p, population and households from resident registration 2026-11. For the historical province definitions, aggregate the five wards of 전남광주통합특별시 as Gwangju and its cities and counties as Jeonnam. The household split remains an estimate.",
   "sources": {
    "jobs": "Statistics Korea, Census on Establishments 2023, KOSIS DT_1K52D01 시도, 산업, 사업체구분별, all types, all 17 provinces. Read 2026-12-11.",
    "income": "Statistics Korea, Regional Income 2022p, KOSIS DT_1C86 시도별 1인당 지역내총생산, 지역총소득, 개인소득, 민간소비 (thousand won). Read 2026-12-11.",
    "population": "Ministry of the Interior and Safety, resident registration, KOSIS DT_1B040A3 and DT_1B040B3, 2026-11. Read 2026-12-11.",
+   "age": "MOIS resident registration, 2026-11, data/social/korea-sigungu-age-2026-11.json. Province and district totals and age 65+.",
    "commuting": "Statistics Korea, 2020 Population and Housing Census, commuting between Seoul, Incheon and Gyeonggi (commuters only, thousands), as tabulated in KIRI weekly trend 2021-12-06."
   },
   "ids": [
@@ -759,7 +760,7 @@
    3224242,
    2344141,
    3072459,
-   1386675,
+   1379524,
    1442945,
    1085794,
    390734,
@@ -768,7 +769,7 @@
    1602023,
    2140872,
    1713970,
-   1764859,
+   1772010,
    2488283,
    3187820,
    661807
@@ -1273,12 +1274,12 @@
   ],
   "estimates": {
    "measured": false,
-   "gwangjuPopShare": 0.44,
+   "pensionCoverage65": 0.7,
    "primaryWageAnnual": 32000000,
    "gravityDistanceExp": 2,
    "tradeDistanceExp": 1.2,
    "tradeOwnShare": 0.55,
-   "note": "Gwangju population share of the merged row, primary sector wage, gravity exponents and own region trade share are assumptions. Commuting outside the capital region is a gravity estimate fitted on the six measured capital region flows. Shop counts outside Seoul are scaled from Seoul shops per worker."
+   "note": "Basic pension coverage among residents aged 65 and over, primary sector wage, gravity exponents and own region trade share are assumptions. Commuting outside the capital region is a gravity estimate fitted on the six measured capital region flows. Shop counts outside Seoul are scaled from Seoul shops per worker."
   }
  }
 }

@@ -897,11 +897,9 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
         }
       }
     }
-    if (newTrk.length) {
-      newTrk.push(...bores.lay(px, pz, R));
-      for (const _ of bores.draw({ quad, conc }, px, pz, R, low)) if (performance.now() - sliceT > 3) yield;
-      newProbes.push(...bores.probes());
-    } else bores.lay(NaN, NaN, 0);
+    // 긴 터널 한가운데서는 가까운 선로가 없어도 터널은 있다
+    newTrk.push(...bores.lay(px, pz, R));
+    for (const _ of bores.draw({ quad, conc }, px, pz, R, low)) if (performance.now() - sliceT > 3) yield;
     // 승강장: 윗면(콘크리트), 선로 쪽 변 안쪽 0.6 m 노란 안전선, 옆벽(땅 0.3 m 아래까지, 고가는 3.4 m 아래까지), OSM 지붕 있으면 지붕과 기둥
     const gx0p = Math.floor((px - R) / 1000), gx1p = Math.floor((px + R) / 1000), gz0p = Math.floor((pz - R) / 1000), gz1p = Math.floor((pz + R) / 1000);
     for (let gx = gx0p; gx <= gx1p; gx++) for (let gz = gz0p; gz <= gz1p; gz++) for (const a of SD.p[gx + ',' + gz] || []) { if (performance.now() - sliceT > 3) yield; platform(...a, true); }
@@ -1291,7 +1289,7 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
       if (!gen && now - lastProbe > 4000) {
         lastProbe = now;
         if (fenced) { const sig = roadSig(px, pz), same = sig === lastSig; lastSig = sig; if (same && sig !== builtSig) { gen = buildGen(px, pz); kick(); return; } }
-        if (probes.some(([x, z, y]) => Math.abs(gnd(x, z, y) - y) > .5 && Math.abs(gnd(x, z, y) - y) < 200)) { gen = buildGen(px, pz); kick(); }
+        if (bores.moved() || probes.some(([x, z, y]) => Math.abs(gnd(x, z, y) - y) > .5 && Math.abs(gnd(x, z, y) - y) < 200)) { gen = buildGen(px, pz); kick(); }
       }
     },
     dispose() { dead = true; clearInterval(timer); gen = null; lp = null; cancelAnimationFrame(raf); clear(); bores.close(); parked.dispose(); signs.dispose(); TR?.dispose(); TR = null; mgeo.dispose(); mmat.dispose(); sgeo.dispose(); smat.dispose(); mat.dispose(); lmat.dispose(); D = null; },

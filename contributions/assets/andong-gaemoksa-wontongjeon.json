@@ -1,0 +1,19 @@
+{
+  "id": "andong-gaemoksa-wontongjeon",
+  "kind": "landmark",
+  "name": "Wontongjeon Hall of Gaemoksa Temple, Andong (안동 개목사 원통전)",
+  "files": [
+    "models/heroes/andong-gaemoksa-wontongjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.667955,
+    36.658016
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 12-0002420000000-37. Documented there and shown: three bays by three, gable roof, light brackets on the columns only, timbers dated 1457. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0001624) adds the boarded porch, grid lattice in every front bay, four leaves in the middle and two at the sides, plain walls on the other sides with one lattice door in the rear. Read by eye from the official photographs: red columns, green brackets and rafters, single eaves, long slabs over field stone, two blocks as steps, inscribed post, slab path, beds edged with roof tiles, stone trough with taps, bushes, a pale door that shuts the right end of the porch. Estimated: bay widths, heights, depth of the porch, form of the struts between the columns, which bay of the rear has the door. Place, heading and the 9.5 by 8.4 m of the eaves follow the mapped outline. The yard is levelled. Left out: the heated floor, the open ceiling and the altar inside, the small shrine behind the hall."
+}

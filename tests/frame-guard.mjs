@@ -104,6 +104,20 @@ function rig(opts = {}) {
   r.run(1, 20, 8);
   assert.deepEqual(r.log, ['-dpr']);
 }
+// A jump to another place: its loading (4 s at 9 fps, 3 s at 18, measured on a fast card) takes nothing from the picture.
+{
+  const arrive = rest => {
+    const r = rig({ aim: 33 }); let far = false;
+    r.run(25, 48, 20); if (rest) r.g.rest(12);
+    r.run(4, 9, 48); far ||= r.g.far; r.run(3, 18, 32); far ||= r.g.far; r.run(30, 53, 18);
+    return [r.log, far];
+  };
+  assert.ok(arrive(false)[0].length, 'without the rest the picture steps down');
+  assert.deepEqual(arrive(true), [[], false]);
+  const slow = rig({ aim: 33 });
+  slow.g.rest(12); slow.run(20, 6, 10);
+  assert.ok(slow.g.far && slow.log[0] === '-dpr', 'a device that stays slow is still helped');
+}
 // A display held at 30 Hz (Low Power Mode) with light frames is not slow; heavy frames at 30 still are.
 {
   const r = rig({ aim: 33 });

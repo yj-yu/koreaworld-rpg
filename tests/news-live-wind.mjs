@@ -17,7 +17,8 @@ assert.equal(fmt(find('wxWind')[1], { s: '제주', w: 17 }), '강풍 주의, 지
 // 3. 무더위는 체감온도(실황 apparent_temperature)로: 기상청 폭염특보 기준이 체감온도 33도
 assert.match(src, /\(live \? \(L\.feelsLive \?\? c\) >= 33 :/);
 const wx = fs.readFileSync(new URL('../public/app-ext/weather.js', import.meta.url), 'utf8');
-assert.match(wx, /current=[^&]*apparent_temperature/); assert.match(wx, /liveData\.feelsLive = typeof cur\.apparent_temperature === 'number'/);
+assert.match(wx, /current=[^&]*apparent_temperature/); assert.match(wx, /const num = \(v, d = null\) => Number\.isFinite\(v\) \? v : d/);
+assert.match(wx, /liveData\.feelsLive = num\(cur\.apparent_temperature\)/);
 // 4. 실황 미세먼지 나쁨, 매우 나쁨(lib/air-grade.js, 환경부 등급)이면 실제 수치 글, 놀이 뿌연 날은 예전 글
 assert.match(src, /import \{ aqGrade(, pollenLevel)? \} from '\.\.\/lib\/air-grade\.js';/);
 assert.match(src, /k = !live && !W\.climOn \? 'wxHaze' : W\.dustY \? 'wxYellow' : aqGrade\(L\.pm25, L\.pm10\) >= 3 \? 'wxDustV' : aqGrade\(L\.pm25, L\.pm10\) >= 2 \? 'wxDust' : 'wxHaze';/);
@@ -27,7 +28,7 @@ assert.equal(fmt(find('wxDustV')[1], { s: '대구', a: 40, m: 210 }), '미세먼
 for (const k of ['wxHaze', 'wxHeat', 'wxHeatX', 'wxHeatG', 'wxDust', 'wxDustV', 'wxYellow', 'wxWind', 'wxCold', 'wxColdG']) assert.doesNotMatch(find(k).join(' '), /한강/, k);
 // 6. 소식이 없을 때 글도 지금 있는 시도
 assert.equal(ev.t.none, '지금은 조용한 {s}입니다.'); assert.ok(en[ev.t.none]);
-assert.equal((src.match(/ui\.note\(fmt\(T\.none, \{ s: mySido\(\) \|\| '서울' \}\)\)/g) || []).length, 3);
+assert.equal((src.match(/ui\.note\(fmt\(T\.none, \{ s: readerSido\(\) \|\| '서울' \}\)\)/g) || []).length, 3);
 // 7. 무더위 글의 숫자도 체감온도
 assert.match(find('wxHeat')[1], /체감 \{c\}도/); assert.match(src, /c: c != null \? round\(k === 'wxHeat' \|\| k === 'wxHeatX' \? L\.feelsLive \?\? c : c\)/);
 assert.match(src, /k = live && \(L\.feelsLive \?\? c\) >= 38 \? 'wxHeatX' : 'wxHeat'/, '체감 38 이상 폭염중대경보 글');

@@ -3,6 +3,7 @@
 //   Sizes from the rules for fish farms (Ministry of Oceans and Fisheries, 양식산업발전법 시행규칙 별표 3 and its predecessor): a laver net is 2.2 x 40 m, a long line
 //   100 m. Nets lie 6 to 8 m apart with lanes of 15 to 20 m for the boats (National Assembly Library, CLIKC17909293015359914).
 //   ESTIMATED: the regions, their shares and distances from the shore, every single raft.
+import { MAINLAND_KEEP } from '../props/mainland-beach-keep.js';
 const { floor, hypot, cos, sin, PI, min, max, abs } = Math;
 
 export const CELL = 300;
@@ -40,6 +41,9 @@ export function inSeason(kind, day) {
   if (kind === 'kelp') return day > 304 || day < 170;
   return true;
 }
+/** Water off a bathing beach stays free of farms: swimmers, boards and tour boats use it (the distance is an estimate) */
+export const FREE = 700;
+export const bathing = (x, z) => MAINLAND_KEEP.some(([a, b]) => hypot(a - x, b - z) < FREE);
 /** The region whose farm a block carries, or null. shore: metres to the shore */
 export function farmAt(regions, i, j, shore, day) {
   const x = (i + .5) * CELL;
@@ -52,7 +56,7 @@ export function farmAt(regions, i, j, shore, day) {
     if (d > 1 || shore < region.from || shore > region.to || !inSeason(region.kind, day)) continue;
     // farms stand in groups: a draw for four blocks together, then one for the block
     const group = .65 * chance(floor(i / 2), floor(j / 2), k) + .35 * chance(i, j, k + 50);
-    if (group < region.share * (1 - .5 * d * d)) return region;
+    if (group < region.share * (1 - .5 * d * d)) return bathing(x, z) ? null : region;
   }
   return null;
 }

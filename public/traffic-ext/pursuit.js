@@ -325,6 +325,8 @@ export function createPursuit(ctx) {
       if (rides && vx * Fx + vz * Fz < 0 && vp > 2.5) { vx = Fx * 3 + rx * (r - ((x - plX) * rx + (z - plZ) * rz)); vz = Fz * 3 + rz * (r - ((x - plX) * rx + (z - plZ) * rz)); vd = Mabs(r - ((x - plX) * rx + (z - plZ) * rz)) > 1.2 && along > 0 && !touch ? Mmax(1, vp * 0.6) : 1; } // 자리보다 많이 앞섰으면 돌아서지 않고 줄인다. 플레이어 앞이면 비켜 가며 줄인다
       if (push && vd > 1) vd = Mmin(vmax + 4, vd + push);
       vd = Mmin(vd, cap);
+      // 서 가는 차에는 제때 설 수 있는 속력으로만 다가간다(예전: 이미 선 차를 뒤에서 시속 50~80 km로 받아 부수기도 했다)
+      if (rides && stop) vd = Mmin(vd, vp + Msqrt(12 * Mmax(0, d - 5.5)) + .5);
       if (stop && Mhypot(tx - x, tz - z) < 1.5) vd = 0;
     }
     ag.box = touch ? 1 : 0;

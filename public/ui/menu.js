@@ -10,11 +10,16 @@ const LS = 'seoulworld.ui.v1', LP = 'seoulworld.lastpos.v1', D = document, $ = i
 const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch {} };
 const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-const DEF = { q: '', bat: 0, sens: 1, inv: 0, zoom: 100, mini: 1, mup: 0, dock: 1, tips: 1, guide: 0, snd: 0, fx: 1, bus: 0, oss: 'all', places: [] };
+const DEF = { q: '', sens: 1, inv: 0, zoom: 100, mini: 1, mup: 0, dock: 1, tips: 1, guide: 0, snd: 0, fx: 1, bus: 0, oss: 'all', places: [] };
 const MAXP = 12, MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad, toLL, toXZ, anyOpen, P, snap, getPerson }) {
+  const touch = D.body.classList.contains('mb-touch'), desktop = window.__koopApp === 'desktop';
+  const defaultFps = touch && !desktop ? 30 : 60;
   const s = { ...DEF, ...ld(LS) }, busy = [anyOpen], extra = [], root = $('ui-menu'), coach = $('ui-coach');
+  // Older saves always wrote bat, even when the player never touched it.
+  if (s.fps !== 30 && s.fps !== 60) s.fps = s.bat ? 30 : defaultFps;
+  delete s.bat;
   const save = () => sv(LS, s), where = () => $('where')?.textContent.trim() || '';
   const here = () => { const [a, o] = toLL(P.x, P.z); return { lat: +a.toFixed(5), lon: +o.toFixed(5) }; };
   const press = (code, shiftKey) => { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code, shiftKey, key: code === 'Slash' ? '/' : code, bubbles: true })); };
@@ -22,7 +27,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   let tab = 'quick', isOpen = false, sndP = null, fxP = null;
 
   function apply() {
-    st.sens = s.sens; st.invY = !!s.inv; st.fpsCap = s.bat ? 30 : 0;
+    st.sens = s.sens; st.invY = !!s.inv; st.fpsCap = s.fps;
     D.body.classList.toggle('ui-z', s.zoom !== 100); D.body.style.setProperty('--uiz', s.zoom / 100);
     st.miniUp = s.mup; st.busReal = !!s.bus;
     $('mini')?.classList.toggle('map-off', !s.mini);
@@ -33,7 +38,6 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     if (s.fx || fxP) (fxP ||= import('../sfx/sfx.js').then(m => m.createSfx())).then(c => c.set(!!s.fx)).catch(() => {});
   }
   // 맥/PC 앱은 따로 고르지 않았으면 최고화질로 시작하고, 끊기면 아래 자동 규칙이 한 단계씩 낮춘다
-  const touch = D.body.classList.contains('mb-touch'), desktop = window.__koopApp === 'desktop';
   const levels = ['high', 'med', 'low'];
   if (desktop) levels.push('ultra');
   if (!touch) levels.push('cinematic');
@@ -163,7 +167,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     placeLite();
     if (isOpen && tab === 'set') nowDrawn();
     const gap = med(gaps), work = med(works); gaps.length = works.length = 0;
-    if (choice.second(D.hidden || st.fpsCap || !(g?.worldFrames > 0) ? 0 : gap)) toast('🖥️ 새 그래픽이 이 기기에서 더 느려 다음부터 지금 그래픽으로 엽니다. 메뉴, 설정에서 바로 바꿀 수 있습니다', true);
+    if (choice.second(D.hidden || st.fpsCap === 30 || !(g?.worldFrames > 0) ? 0 : gap)) toast('🖥️ 새 그래픽이 이 기기에서 더 느려 다음부터 지금 그래픽으로 엽니다. 메뉴, 설정에서 바로 바꿀 수 있습니다', true);
     // The WebGPU renderer keeps the pace by resolution (src/webgpu/light/tiers.js). Once that is used up the guard helps.
     const r = g?.renderer; if (r?.ownsPace && !r.picture?.spent && !guard.steps.length) return;
     // Loading and the start screen draw no world frames. A slow first
@@ -263,16 +267,8 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     helpSwitch.setAttribute('aria-pressed', String(keyboard));
     helpSwitch.textContent = keyboard ? '터치' : '키보드';
   }
-  /** A press on a thing to do: straight to its place, the same jump as 바로 이동 on the map. A kind of shop opens the search for the nearest. */
-  async function jumpTo(what, [label, a, b]) {
-    const g = G(), name = label || what; if (!g) return;
-    if (a === '?') { close(); return g.ensureSearch().then(s => s.openModal(label)); }
-    // a bench or a boat would pull the player back: only rides that let go on a jump (visit/east/ride.js) may be left this way
-    if (st.seat && !st.seat.jump) return toast('🪑 먼저 자리에서 일어난 뒤 이동하세요');
-    let x, z;
-    if (typeof a === 'string') { const p = (await import('../visit/places.js')).PLACES.find(p => p.id === a); if (!p) return; ({ x, z } = p); } else [x, z] = toXZ(a, b);
-    close(); g.ensureSearch().then(s => s.visit([name, name === what ? '' : what, 'p', x, z]));
-  }
+  /** A press on a thing to do: straight to its place (things-to-do.js, shared with the phone and the quest book) */
+  const jumpTo = (what, target) => import('./things-to-do.js').then(m => m.goThing(G(), what, target, { toast, leave: close }));
   const pressJump = e => { const b = e.target.closest?.('[data-jump]'), j = b && jumps[+b.dataset.jump]; if (!j) return; e.preventDefault(); b.classList.add('going'); jumpTo(...j).finally(() => b.classList.remove('going')); };
   $('ui-help').addEventListener('click', pressJump);
   $('ui-help').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.ui-jump')) pressJump(e); });
@@ -549,7 +545,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     next() { $('ui-next').querySelector('button').classList.toggle('on', !choice.isNew()); if (choice.change()) toast('🖥️ 있던 자리에서 다시 엽니다', true); },
     ossJoin() { window.open('https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/OPEN-SOURCE-CREDITS.md', '_blank', 'noopener'); },
     ossAll() { window.open(new URL('../project/#leaderboard', import.meta.url).href, '_blank', 'noopener'); },
-    reset() { env.pinTod(''); globalThis.__koopMsg?.setLevel('normal'); Object.assign(s, { ...DEF, places: s.places, guide: 1, hideGoal: false }); if (lite) { s.q = 'lite'; return pickLite(''); } save(); follow(); env.setQuality(defaultQuality); apply(); render(); },
+    reset() { env.pinTod(''); globalThis.__koopMsg?.setLevel('normal'); Object.assign(s, { ...DEF, fps: defaultFps, places: s.places, guide: 1, hideGoal: false }); if (lite) { s.q = 'lite'; return pickLite(''); } save(); follow(); env.setQuality(defaultQuality); apply(); render(); },
   };
 
   root.addEventListener('click', e => {
@@ -579,7 +575,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     }
     if (d.g) { s[d.g] = s[d.g] ? 0 : 1; save(); apply(); return render(); }
     if (g === 'q' && (lite || d.v === 'lite')) return d.v !== s.q && pickLite(d.v);
-    if (g) { s[g] = g === 'zoom' ? +d.v : d.v; save(); if (g === 'q') { globalThis.__koopFull?.(); follow(); env.setQuality(d.v || defaultQuality); } apply(); return render(); }
+    if (g) { s[g] = g === 'zoom' || g === 'fps' ? +d.v : d.v; save(); if (g === 'q') { globalThis.__koopFull?.(); follow(); env.setQuality(d.v || defaultQuality); } apply(); return render(); }
     if (d.rn) {
       const q = s.places[+d.rn], inp = D.createElement('input'); inp.className = 'ui-in'; inp.value = q.n; inp.maxLength = 30;
       b.parentElement.firstElementChild.replaceWith(inp); inp.focus(); inp.select();

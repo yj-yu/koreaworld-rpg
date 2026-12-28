@@ -130,7 +130,16 @@ export function createLine(pts) {
 }
 // A chair every six seconds. Long lifts let go of the rope in the stations and run fast, short ones hang on it for good and run slowly: ESTIMATE by length,
 // the map does not say which is which.
-export const LIFT = { chair_lift: { v: 4.5, gap: 27, high: 9.5, hang: 3.1, seats: 4 }, gondola: { v: 6, gap: 60, high: 13, hang: 4.4, seats: 8 } }, SLOW = { ...LIFT.chair_lift, v: 2.3, gap: 14 }, GAUGE = 2.2, HURRY = 3;
+export const LIFT = { chair_lift: { v: 4.5, gap: 27, high: 9.5, hang: 3.1, seats: 4 }, gondola: { v: 6, gap: 60, high: 13, hang: 4.4, seats: 8 } }, SLOW = { ...LIFT.chair_lift, v: 2.3, gap: 13.8 }, GAUGE = 2.2, HURRY = 3;
+/** Every lift brings a chair to the same place again after so many seconds: 27 m at 4.5 m/s, 60 m at 6, 13.8 m at 2.3. So devices that agree on the
+ *  time to within a round see the same chairs in the same places */
+export const ROUND = 30;
+/** seconds that a lift clock c is behind the time of day now (seconds), -15 to 15 */
+export const behind = (c, now) => { const d = (now - c) % ROUND; return d > ROUND / 2 ? d - ROUND : d < -ROUND / 2 ? d + ROUND : d; };
+/** metres to the right of the rope of seat n on a chair, and how far ahead of its middle; two rows face each other in a cabin */
+export const seatAt = (rule, n) => (rule.seats > 4 ? { side: ((n & 3) - 1.5) * .42, along: n < 4 ? -.6 : .6, turn: n < 4 ? 0 : Math.PI } : { side: (n - (rule.seats - 1) / 2) * .56, along: 0, turn: 0 });
+/** The seat to sit on: the one had already, unless it is taken; the middle ones first. taken: numbers of seats */
+export const freeSeat = (rule, taken, mine = -1) => { if (mine >= 0 && !taken.includes(mine)) return mine; for (const n of rule.seats > 4 ? [1, 2, 5, 6, 0, 3, 4, 7] : [1, 2, 0, 3]) if (!taken.includes(n)) return n; return Math.max(0, mine); };
 
 /** grade names of a run by its mean fall in percent */
 export const gradeOf = r => { const g = (r.top - r.low) / r.length * 100; return g < 14 ? '초급' : g < 24 ? '중급' : g < 36 ? '상급' : '최상급'; };
@@ -200,7 +209,7 @@ export function classes(runs, n = 2) {
 /** Doors of the ski houses: [lat, lon, outward x, outward z]. Nothing that stands beside the runs is put within `reach` metres of the place before one */
 export const DOORS = {
   yongpyong: [[37.644348, 128.67978, .857, .514]], phoenix: [[37.583105, 128.326216, .296, .957]], vivaldi: [[37.64469, 127.681819, .765, .644]], high1: [[37.207877, 128.82556, -.268, .963]],
-  muju: [[35.889007, 127.744933, .132, .991], [35.890732, 127.737055, 0, 1]], edenvalley: [[35.428922, 128.984004, .067, .998]], konjiam: [[37.33715, 127.293034, -.966, -.258]], elysian: [[37.819834, 127.589951, -.999, -.033]],
+  muju: [[35.889007, 127.744933, .132, .991], [35.890732, 127.737116, 0, 1]], edenvalley: [[35.428922, 128.984004, .067, .998]], konjiam: [[37.33715, 127.293034, -.966, -.258]], elysian: [[37.819834, 127.589951, -.999, -.033]],
   jisan: [[37.216889, 127.343566, .776, .63]], oakvalley: [[37.407651, 127.809134, -.406, .914]], alpensia: [[37.656121, 128.67366, -.067, .998]], wellihilli: [[37.490241, 128.249036, -.441, .898]],
 };
 export const clearOf = (list, doors, reach = 5) => list.filter(o => !doors.some(d => hypot(o.x - d.x, o.z - d.z) < reach));
