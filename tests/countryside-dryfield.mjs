@@ -286,6 +286,12 @@ async function visit(farm, lat, lon, when, over = {}) {
   scene.traverse(o => o.isMesh && meshes.push(o));
   assert.equal(meshes.length, 1, 'one draw call for paddies and dry fields together');
   assert([...mesh.geometry.attributes.aTint.array.subarray(0, mesh.count * 4), ...mesh.geometry.attributes.aKind.array.subarray(0, mesh.count * 4)].every(Number.isFinite));
+  const looks = shared.uPad.value.slice();
+  const other = await visit('rice', ...MUAN, day(4, 20));
+  assert(shared.uPad.value.subarray(7).every(v => v === 0), 'a new visit drops the previous dry fields');
+  paddies.tick(x, z, null, 20);
+  other.paddies.dispose();
+  assert.deepEqual(shared.uPad.value, looks, 'returning restores the same-day dry fields even when the rice scene closes later');
   paddies.tick(x, 45e4, null, 20);
   assert(shared.uPad.value.every(v => v === 0) && !scene.getObjectByName('country-paddy'), 'nothing on Jeju');
   paddies.tick(x, z, null, 20);

@@ -151,7 +151,7 @@ assert.ok(/^🥢 First yut-nori win in .+ \+15 XP$/.test(tr(all[0])) && !/[가-�
 for (const v of Object.values(LABEL)) assert.ok(!/[가-힣]/.test(tr(v)), v + ' -> ' + tr(v));
 assert.equal(tr('개(2칸)'), 'dog (2)');
 for (const s of ['🔴 나: 걸(3칸)', '🔵 어르신: 걸(3칸), 내 말을 잡았어요, 도(1칸)', '🔴 나: 개(2칸) 말이 났어요', '어르신 차례', '어느 말을 옮길까요', '모은 결과: 윷(4칸)', '🥢 윷 던지기', '🥢 한 판 두기', '🥢 한 판 더', '🥢 윷놀이: 나 대 동네 어르신',
-  '🔴 나: 기다림 1, 남 0 / 🔵 어르신: 기다림 2, 남 0', '🎉 이겼어요!', '🎉 어르신을 이겼어요', '어르신이 이겼어요', '동네 어르신이 윷판을 폈어요. 말 둘씩 빠른 판', '🥢 윷놀이 (도시 1곳에서 이김)', '지방 도시 명소,공원에서 낮에 동네 어르신과 둬요',
+  '🔴 나: 기다림 1, 남 0', '🔵 어르신: 기다림 2, 남 0', '🎉 이겼어요!', '🎉 어르신을 이겼어요', '어르신이 이겼어요', '동네 어르신이 윷판을 폈어요. 말 둘씩 빠른 판', '🥢 윷놀이 (도시 1곳에서 이김)', '지방 도시 명소,공원에서 낮에 동네 어르신과 둬요',
   '(처음 이기면 도시 도장)', '"한 판 더 하겠나?"', '그만두기', '닫기', '새 말', '방(가운데)', '모서리', '나기']) assert.ok(!/[가-힣]/.test(tr(s)), s + ' -> ' + tr(s));
 
 console.log(`[PASS] yut-nori: sticks (flat side up ${FLAT_P}: do/gae/geol/yut/mo/back-do odds match), 29-point board with both diagonals (stop at the centre turns home, passing goes straight), back-do, stacking, capture + extra throw, home;`

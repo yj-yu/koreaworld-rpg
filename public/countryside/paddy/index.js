@@ -28,11 +28,16 @@ const HIGH = 14; // metres above the ground from which no plants are placed
 const RICE_LAND = .85; // share of the level blocks beyond the map that are drawn as paddies. ESTIMATED: the rest are greenhouses, orchards and dry fields
 const JEJU = 43e4;
 
+// The terrain uniforms can outlive a scene. Remember the last writer without
+// retaining its renderer, so closing an earlier visit cannot erase a new one.
+const writers = new WeakMap();
+
 export function createPaddies(env, scene) {
   const shared = globalThis.__koopPaddy;
   // streamer.js makes room for the paddies only; the shader reads zeros where nothing was sent
   if (shared && shared.uPad.value.length < LENGTH) shared.uPad.value = new Float32Array(LENGTH);
   const dry = createDryfields(env);
+  const writer = {};
   const stats = { on: false, blocks: 0, plants: 0, ms: 0 };
   const codes = new Map(); // "i,j" -> number of a block that is known
   const spots = new Map(); // "a,b" -> whether plants may stand there
@@ -136,16 +141,23 @@ export function createPaddies(env, scene) {
     else raf = requestAnimationFrame(pump);
   }
 
-  function off() {
-    if (shared) shared.uPad.value.fill(0);
-    dry.forget();
-    cancelAnimationFrame(raf);
+  function clearPlants() {
+    // A pending ground-level job would otherwise put its mesh back in the air.
+    if (raf) cancelAnimationFrame(raf);
     raf = 0;
     job = null;
     at = null;
     plants?.mesh.removeFromParent();
-    stats.on = false;
     stats.plants = 0;
+  }
+
+  function off() {
+    if (shared && writers.get(shared) === writer) {
+      writers.delete(shared);
+      shared.uPad.value.fill(0);
+    }
+    clearPlants();
+    stats.on = false;
   }
 
   return {
@@ -158,12 +170,17 @@ export function createPaddies(env, scene) {
         return;
       }
       stats.on = true;
+      if (writers.get(shared) !== writer) {
+        writers.set(shared, writer);
+        shared.uPad.value.fill(0); // discard unused dry-field slots from the previous scene
+        dry.forget();
+        when = ''; // another visit may have written a different season
+      }
       season(z);
       ground(x, z);
       if (plants && lamp) plants.uniforms.uPadFill.value.copy(lamp).multiplyScalar(.35);
       if (y - env.H(x, z) > HIGH) {
-        plants?.mesh.removeFromParent();
-        at = null;
+        clearPlants();
         return;
       }
       if (job || !stale && at && Math.hypot(x - at[0], z - at[1]) < MOVED) return;

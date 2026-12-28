@@ -139,8 +139,9 @@ const JEONNAM = [34.65, 127.3];
 {
   // the shared place of a village is built first; then the old sit there on a summer afternoon
   const w = await world('2027-07-14', 15);
+  // The 7 km survey can evict decoded villages before we arrive. Match the live site by its stable key.
   const build = v => {
-    for (const s of village.sites(null, v.x, v.z, 60, w.env)) if (s.from && s.v === v && !s.place) buildSite(village, s, w.env);
+    for (const s of village.sites(null, v.x, v.z, 60, w.env)) if (s.from && s.v.key === v.key && !s.place) buildSite(village, s, w.env);
   };
   const crews = await visit(w, JEONNAM, 'rest:', 6, build);
   for (const { plan, members } of crews) {
