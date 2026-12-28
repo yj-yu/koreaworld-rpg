@@ -388,6 +388,10 @@ Look for a mint green flowerbed with a white rim that rises at both ends. Pink f
 
 Thirteen staffs fan out above the flowerbed. The central one rises from the pink stone pedestal. The others lean out from the white coping. Folds travel across the flags at slightly different times. Reduced motion holds the cloth still.
 
+회령공업품상점 앞의 붉은 철제 게시대는 네 바퀴로 서 있다. 정면에는 2013년 거리 사진을 참고해 새로 그린 선전화가 걸려 있다. 벽과 게시대 사이로 걸어 들어가면 뒷널의 나뭇결과 버팀쇠가 보인다.
+
+The red steel frame in front of the Hoeryong store stands on four casters. A new illustration recalls a propaganda poster in a 2013 street photograph. Walk between the frame and the shop wall to see the timber planks and iron stays.
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)

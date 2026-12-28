@@ -1406,6 +1406,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const hoeryongStore=streetDisplays([hoeryongShop],'north-hoeryong-store.js',275);
   const cornerGarden=streetDisplays([hoeryongGarden],'north-hoeryong-flowerbed.js',175);
   const cornerFlags=streetDisplays([hoeryongGarden],'north-hoeryong-flags.js',175);
+  const cornerPrint=streetDisplays([hoeryongShop],'north-hoeryong-board.js',159);
   const harvest=streetDisplays([migok],'north-migok.js',382);
   const orchard=streetDisplays([kosan],'north-kosan.js',232);
   const applePicker=streetDisplays([kosan],'north-apple-picker.js',99);
@@ -1674,6 +1675,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(blooms)work.push(blooms);
     const bunting=cornerFlags.refresh(x,z,collider);
     if(bunting)work.push(bunting);
+    const printCart=cornerPrint.refresh(x,z,collider);
+    if(printCart)work.push(printCart);
     const rice=harvest.refresh(x,z,collider);
     if(rice)work.push(rice);
     const apples=orchard.refresh(x,z,collider);
@@ -1838,6 +1841,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       pergola.release();
       hoeryongStore.release();
       cornerFlags.release();
+      cornerPrint.release();
       cornerGarden.release();
       harvest.release();
       orchard.release();

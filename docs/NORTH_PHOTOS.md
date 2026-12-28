@@ -739,6 +739,10 @@ The same photograph shows a grey kerb, a dropped white coping, mint green tiers,
 
 The photograph informs the heights and rake of the front row. The count and placement of the obscured rear row, the fittings and the wind are estimates. Appendix 1 gives a modern construction reference for the stripes, disc and star. The yellow emblem on the red field is a simplified drawing based on Figure 3 in Raven 21.
 
+[상점 사진](https://www.flickr.com/photos/zaruka/9165876194/)에서 붉은 받침의 높이와 작은 바퀴, 그림과 두 줄 문구의 비례를 살펴봤다. 아래 문구는 [2012년 연설 보도](https://www.yna.co.kr/view/AKR20120415013500014)와 대조했다. 흐릿한 윗줄의 글자와 뒷면 구조는 추정했다. 인물과 배경, 글씨는 모두 새로 그렸다.
+
+The photograph shows a red stand on small wheels with two lines of lettering below the illustration. A news report from April 2012 confirms the lower slogan. The indistinct upper line, dimensions and rear bracing are estimates. The three anonymous figures, skyline and lettering are original artwork.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 

@@ -124,7 +124,7 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/north-hyesan-shopfront.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js', './north-arm-poses.js',
       './north-pedestrian.js', './north-hyesan-handcarts.js']);
-  } else if (f === 'public/app-ext/north-hyesan-handcarts.js') {
+  } else if (f === 'public/app-ext/north-hyesan-handcarts.js' || f === 'public/app-ext/north-hoeryong-board.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js']);
   } else if (f === 'public/app-ext/north-hyesan-traveller.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-hyesan-station.js', './north-moorings.js',

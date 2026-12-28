@@ -24,6 +24,7 @@ import { island } from '../public/app-ext/north-hyesan-station.js';
 import { createScenery as traveller } from '../public/app-ext/north-hyesan-traveller.js';
 import { createScenery as shopfront } from '../public/app-ext/north-hoeryong-store.js';
 import { createScenery as flags } from '../public/app-ext/north-hoeryong-flags.js';
+import { createScenery as posterWagon } from '../public/app-ext/north-hoeryong-board.js';
 import { createScenery as flowerbed } from '../public/app-ext/north-hoeryong-flowerbed.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
@@ -1753,6 +1754,48 @@ try{
       if(old===undefined)delete globalThis.matchMedia;
       else globalThis.matchMedia=old;
     }
+  }
+  {
+    const site=hoeryongShop,a=site.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const point=(u,v)=>[site.x+c*u-s*v,site.z+s*u+c*v];
+    const make=(terrain=world.north.terrain)=>posterWagon({T,scene,terrain,sites:[site],collider});
+    const view=make();
+    await view.ready;
+    assert.equal(scene.children.length,1);
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(tris<20000&&bytes<2e6);
+    const mesh=scene.getObjectByName('KP Hoeryong poster wagon');
+    const {width,height}=mesh.material.map.image;
+    assert.equal(width,512);assert.equal(height,512);
+    const [x,z]=point(2.913,2.984);
+    assert.ok(Math.hypot(mesh.position.x-x,mesh.position.z-z)<.001);
+    assert.ok(Math.abs(mesh.rotation.y+a+6.25*Math.PI/180)<.001);
+    // The pavement falls across the four tyres. Measure the lowest point of
+    // each small wheel against its own patch of ground in world coordinates.
+    const contact=[Infinity,Infinity,Infinity,Infinity],p=new T.Vector3();
+    const pos=mesh.geometry.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      p.fromBufferAttribute(pos,i);
+      if(p.y>.39)continue;
+      const j=(p.x<0?0:1)+(p.z<0?0:2);
+      p.applyMatrix4(mesh.matrix);
+      contact[j]=Math.min(contact[j],p.y-surfaceAt(p.x,p.z));
+    }
+    assert.ok(contact.every(d=>Math.abs(d)<.002),'Caster heights '+contact);
+    assert.equal(collider.extra.length,base+2);
+    const hit=([x,z],h)=>!!collider.push({x,z},.43,surfaceAt(x,z)+h);
+    assert.ok(hit([x,z],.4)&&hit([x,z],3.14));
+    for(let i=0;i<56;i++)assert.ok(!hit(point(i*.124,1.55),.5));
+    releaseOwned(view,mesh.geometry);
+    assert.equal(getReleased(),3);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    let resolve;
+    const late=make(()=>new Promise(r=>{resolve=r;}));
+    late.dispose();resolve(null);await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Hoeryong poster wagon',tris,'triangles',bytes,'bytes, tyre contact and passage');
   }
   {
     const {x,z,angle}=kosan,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
