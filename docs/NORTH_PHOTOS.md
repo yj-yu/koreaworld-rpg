@@ -747,6 +747,13 @@ The photograph shows a red stand on small wheels with two lines of lettering bel
 
 The shop and square views show pedestrians wheeling bicycles. The brown jacket, dark trousers and front basket draw on the person at the right of the shop photograph. The face, cap, bundle, spring onions, wheels and saddle are original designs. The route and hours are estimates. This pedestrian is excluded from population counts.
 
+<a id="hoeryong-pillars"></a>
+### 회령 광장의 돌기둥 / Stone pillars in Hoeryong
+
+[광장 사진](https://www.flickr.com/photos/zaruka/9165867332/)에서 [왼쪽 건물](https://www.openstreetmap.org/way/1165368013)과 [오른쪽 건물](https://www.openstreetmap.org/way/1165368012)의 모서리 여섯 곳을 [도로](https://www.openstreetmap.org/way/203371205) 방향에 맞췄다. 기둥 사이 약 46m, 높이 약 14m로 추정하고 교차로에서 조금 물렸다. 별판 밑의 틈, 층이 진 기단과 오른쪽의 테두리를 참고했다. 두 줄로 남은 붉은 안료는 글줄의 위치와 길이만 따른다. 글자는 사진에서 판독하기 어렵다. 돌 표면의 얼룩과 뒷면은 창작했다.
+
+Six corners of the two buildings in the square photograph give an approximate view along the road. The pillars stand about 46 m apart and rise about 14 m on their respective pavements. The model leaves space at the side street. Gaps below the star plaques, stepped plinths and a framed panel on the right come from the photograph. Two trails of red pigment follow the spacing and length of the indistinct vertical inscriptions. The weathering and back faces are interpretations.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 

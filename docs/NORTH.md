@@ -396,6 +396,10 @@ The red steel frame in front of the Hoeryong store stands on four casters. A new
 
 From 7 am until 6 pm in dry weather a man in a brown cap walks a bicycle past the Hoeryong shop. He stops if you step into his path and continues once it is clear. With reduced motion he stays by the entrance, looking into the shop.
 
+회령공업품상점에서 화단 쪽으로 돌아 광장을 건너면 길 양옆에 별을 얹은 돌기둥이 서 있다. 아래에서 올려다보면 별이 붙은 돌판을 짧은 금속 받침이 떠받치고 있다.
+
+Turn past the shop's flower bed and cross the square in Hoeryong. A pair of stone pillars flanks the avenue. Look up from the pavement to see the short metal supports beneath each star plaque.
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)

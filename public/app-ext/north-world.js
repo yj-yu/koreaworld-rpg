@@ -83,6 +83,7 @@ export const ryonphoGardens={x:48804,z:-248020.42,angle:-.67,lat:39.8,y:3,clear:
 export const jungphyongGreen={x:232700,z:-443489};
 export const hoeryongShop={x:244649.594,z:-540618.5,angle:141.63};
 export const hoeryongGarden={x:244648.005,z:-540627.27,angle:141.63};
+export const hoeryongSquare={x:244573.968,z:-540612.015,angle:232.76092};
 export const kosan={x:42184.368,z:-144346.483,angle:9.925};
 // Western farm entrance on lane 178262155 outside Sariwon.
 export const migok={x:-109438.463,z:-102149.76,angle:-179.781904,clear:[[111,0,308,12]]};
@@ -1408,6 +1409,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const cornerFlags=streetDisplays([hoeryongGarden],'north-hoeryong-flags.js',175);
   const cornerPrint=streetDisplays([hoeryongShop],'north-hoeryong-board.js',159);
   const shopCycle=streetDisplays([hoeryongShop],'north-hoeryong-bicycle.js',162);
+  const squarePosts=streetDisplays([hoeryongSquare],'north-hoeryong-pillars.js',312);
   const harvest=streetDisplays([migok],'north-migok.js',382);
   const orchard=streetDisplays([kosan],'north-kosan.js',232);
   const applePicker=streetDisplays([kosan],'north-apple-picker.js',99);
@@ -1681,6 +1683,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(printCart)work.push(printCart);
     const walking=shopCycle.refresh(x,z,collider);
     if(walking)work.push(walking);
+    const posts=squarePosts.refresh(x,z,collider);
+    if(posts)work.push(posts);
     const rice=harvest.refresh(x,z,collider);
     if(rice)work.push(rice);
     const apples=orchard.refresh(x,z,collider);
@@ -1847,6 +1851,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       cornerFlags.release();
       cornerPrint.release();
       shopCycle.release();
+      squarePosts.release();
       cornerGarden.release();
       harvest.release();
       orchard.release();

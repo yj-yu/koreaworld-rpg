@@ -26,6 +26,7 @@ import { createScenery as shopfront } from '../public/app-ext/north-hoeryong-sto
 import { createScenery as flags } from '../public/app-ext/north-hoeryong-flags.js';
 import { createScenery as posterWagon } from '../public/app-ext/north-hoeryong-board.js';
 import { createScenery as shopBicycle } from '../public/app-ext/north-hoeryong-bicycle.js';
+import { createScenery as starPillars } from '../public/app-ext/north-hoeryong-pillars.js';
 import { createScenery as flowerbed } from '../public/app-ext/north-hoeryong-flowerbed.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
@@ -38,7 +39,7 @@ import { createScenery as gardenWalls, plots as gardens, lanes, rows } from '../
 import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js';
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
-import { haeanGate, rajinLanding, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, hoeryongShop, hoeryongGarden, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { haeanGate, rajinLanding, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, hoeryongShop, hoeryongGarden, hoeryongSquare, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -110,7 +111,7 @@ try{
   await world.readyP;
   assert.equal(world.north,null);
   await world.enableNorth();
-  const points=[...kioskSites,...posterSites,...cycleLots,...postBoxes,...museumPlan,chimchon,stockyard,kitchenGardens,hoeryongShop,kosan].map(p=>[p.x,p.z]);
+  const points=[...kioskSites,...posterSites,...cycleLots,...postBoxes,...museumPlan,chimchon,stockyard,kitchenGardens,hoeryongShop,hoeryongSquare,kosan].map(p=>[p.x,p.z]);
   for(const u of [-355,-195,0,197,283]){
     const {x,z,angle}=chongjinBeach,a=angle*Math.PI/180;
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
@@ -1899,6 +1900,48 @@ try{
       assert.equal(scene.children.length,0);
       console.log('[PASS] Hoeryong bicycle',tris,'triangles',bytes,'bytes, rolling, grip and yielding');
     }finally{globalThis.matchMedia=old;globalThis.__game=game;}
+  }
+  {
+    const site=hoeryongSquare,a=site.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const point=(u,v)=>[site.x+c*u-s*v,site.z+s*u+c*v];
+    const make=(terrain=world.north.terrain)=>starPillars({T,scene,sites:[site],terrain,collider});
+    const view=make();await view.ready;
+    assert.equal(scene.children.length,1);
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(tris<20000&&bytes<2e6);
+    const mesh=scene.getObjectByName('KP Hoeryong pillars');
+    const p=new T.Vector3(),pos=mesh.geometry.attributes.position;
+    const hit=([x,z],h)=>!!collider.push({x,z},.43,surfaceAt(x,z)+h);
+    assert.equal(collider.extra.length,base+4);
+    for(const side of [-1,1]){
+      // The ground rises about 43 cm between the two plinths.
+      const u=side*23.05,[x,z]=point(u,0),ground=surfaceAt(x,z);
+      let top=-Infinity,low=Infinity;
+      for(let i=0;i<pos.count;i++){
+        p.fromBufferAttribute(pos,i);
+        if(p.x*side<0)continue;
+        p.applyMatrix4(mesh.matrix);
+        top=Math.max(top,p.y-ground);
+        low=Math.min(low,p.y-surfaceAt(p.x,p.z));
+      }
+      assert.ok(Math.abs(top-13.892)<.01&&low<-.3);
+      assert.ok(hit([x,z],.55)&&hit([x,z],9));
+      assert.ok(hit(point(u+1.57,1.29),.57));
+      assert.ok(!hit(point(u+1.57,1.29),4));
+      for(const sign of [-1,1])for(let i=-28;i<=28;i++){
+        assert.ok(!hit(point(u+sign*2.18,i*.1),.45));
+        assert.ok(!hit(point(u+i*.1,sign*1.9),.45));
+      }
+    }
+    for(let i=-74;i<=74;i++)assert.ok(!hit(point(i*.275,0),.45));
+    releaseOwned(view,mesh.geometry);
+    assert.equal(getReleased(),3);
+    assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+    let resolve;
+    const late=make(()=>new Promise(r=>{resolve=r;}));
+    late.dispose();resolve(null);await late.ready;
+    assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+    console.log('[PASS] Hoeryong pillars',tris,'triangles',bytes,'bytes, stepped ground and walking clearance');
   }
   {
     const {x,z,angle}=kosan,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
