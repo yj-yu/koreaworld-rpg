@@ -59,11 +59,50 @@ export function* exercise(env, out, p) {
     const x = p.x + c * u;
     const z = p.z - s * u;
     const y = env.H(x, z);
-    MACHINES[(first + i) % 3](out.near.at(x, y, z, p.yaw), a, b);
+    const machine = MACHINES[(first + i) % 3];
+    machine(out.near.at(x, y, z, p.yaw), a, b);
     out.far.at(x, y, z, p.yaw).box(0, -.2, 0, 1.3, .24, .9, [.62, .61, .58]);
-    out.solid(x, z, .5, y + 1.3);
+    // On the twister the feet stand on the front disc, .5 m from the post.
+    // Block the centre, leaving room to step off with a .35 m walk radius.
+    if (machine === twister && Math.abs(env.H(x + .5 * s, z + .5 * c) - y) < .05) {
+      out.near.gym = { x, y, z, s, c, yaw: p.yaw };
+      out.solid(x, z, .08, y + 1.35);
+    } else out.solid(x, z, .5, y + 1.3);
     yield;
   }
+}
+
+// Registration may arrive after a village. The provider keeps only the
+// pool's short list of visible machines, emptied in place on scene disposal.
+const providers = new WeakMap();
+export function bindGyms(gyms, interact) {
+  if (!gyms?.length || !interact?.register) return;
+  let provider = providers.get(interact);
+  if (!provider) {
+    provider = { gyms, near };
+    providers.set(interact, provider);
+    interact.register(provider);
+  } else provider.gyms = gyms;
+}
+
+function near(x, z, out) {
+  if (!this.gyms.length) return;
+  const st = globalThis.__game?.st;
+  if (!st?.onGround || st.bike || !Number.isFinite(st.pos?.y)) return;
+  let best, distance = 1.6;
+  for (const m of this.gyms) {
+    const dx = x - m.x, dz = z - m.z;
+    if (Math.abs(dx) > distance || Math.abs(dz) > distance || Math.abs(st.pos.y - m.y) > .5) continue;
+    // Only the gap in front of the +z disc. Never walk through the central
+    // post or across the neighbouring air walker to reach the machine.
+    if (dx * m.s + dz * m.c < .48 || Math.abs(dx * m.c - dz * m.s) > .6) continue;
+    const d = Math.hypot(dx, dz);
+    if (d < distance) { best = m; distance = d; }
+  }
+  if (!best) return;
+  const { x: px, y, z: pz, yaw } = best;
+  out.push({ kind: 'gym', model: 'village-waist-twister', px, pz, x: px, y, z: pz, yaw,
+    d: distance, r: 1.6, icon: '💪', label: '허리 돌리기 운동' });
 }
 
 const PAINT = [[.18, .28, .42], [.5, .16, .14], [.22, .22, .24], [.6, .62, .62]];

@@ -92,6 +92,7 @@ export function sculpt() {
         o.u = new Uint16Array(uv);
         for (let i = 0; i < n; i++) o.k[i * 4 + 2] = 64;
       }
+      if (S.gym) o.gym = S.gym;
       P = N = C = K = uv = null; return o;
     },
   };
@@ -180,12 +181,19 @@ export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'na
     if (id === undefined) shapes.set(g, id = ++serial);
     return id;
   }
+  // Keep only actions whose geometry is actually in this pool. A far slab
+  // without the near equipment (e.g. at the phone cap) has no handles.
+  const gyms = [];
   return {
-    mesh, U, get count() { return geo.drawRange.count; },
+    mesh, U, gyms, get count() { return geo.drawRange.count; },
     // parts: [{ id, g: done() result }], nearest first
     show(parts, cap = CAP) {
       const use = [], n = selectParts(parts, cap, use);
-      const s = use.map(p => shapeId(p.g)).sort().join();
+      gyms.length = 0;
+      const s = use.map(p => {
+        if (p.g.gym) gyms.push(p.g.gym);
+        return shapeId(p.g);
+      }).sort().join();
       if (s === sig) return n;
       sig = s;
       let o = 0, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; const mx = use[0]?.g.ax || 0, mz = use[0]?.g.az || 0, A = at.position.array;
@@ -196,6 +204,6 @@ export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'na
       if (o) { geo.boundingSphere.center.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2); geo.boundingSphere.radius = hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2; if (!mesh.parent) scene.add(mesh); }
       return o;
     },
-    dispose() { mesh.removeFromParent(); geo.dispose(); mat.dispose(); },
+    dispose() { gyms.length = 0; mesh.removeFromParent(); geo.dispose(); mat.dispose(); },
   };
 }

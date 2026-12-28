@@ -11,7 +11,7 @@ import { cairn } from './cairns.js';
 import { nameStone } from './stones.js';
 import { flags } from './flags.js';
 import { bins, board, speaker } from './hall.js';
-import { bicycle, exercise } from './leisure.js';
+import { bicycle, exercise, bindGyms } from './leisure.js';
 
 export const id = 'village';
 export const R = 240;
@@ -46,6 +46,7 @@ function sitesOf(v, env) {
 }
 
 export function sites(data, x, z, r, env) {
+  bindGyms(env.gyms, globalThis.__game?.interact);
   const out = [];
   let day, cold, drying, clock;
   for (const v of env.villages.near(x, z, r + PAST)) {
