@@ -9,16 +9,29 @@ export const dishOf = (fc, i) => {
   return ds.find(d => name.includes(d[0])) || ds[i % ds.length];
 };
 
-export function createTasting(saved, food, toXZ) {
+export function createTasting(saved, food, toXZ, regional = []) {
   if (!saved.taste || typeof saved.taste !== 'object' || Array.isArray(saved.taste)) saved.taste = {};
   const S = saved.taste;
   const spots = (food?.cities || []).flatMap(fc => fc.spots.map(([name, , la, lo], i) => {
     const [x, z] = toXZ(la, lo), [dish, en, icon] = dishOf(fc, i) || [];
     return { id: `${fc.id}/${name}`, city: fc.id, name, x, z, dish, en, icon };
   })).filter(s => s.dish);
+  // Only a deliberate tasting counts. The provincial trail never awards
+  // pass-through food discovery, nor changes the original six city bonuses.
+  for (const [city, name, lat, lon, dish, icon] of regional) {
+    const [x, z] = toXZ(lat, lon);
+    spots.push({ id: city + '/' + name, city, name, x, z, dish, icon, regional: true });
+  }
   const near = (x, z) => {
     let b = null, bd = TASTE_R;
-    for (const s of spots) { const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { b = s; bd = d; } }
+    for (const s of spots) {
+      const dx = s.x - x;
+      if (Math.abs(dx) >= bd) continue;
+      const dz = s.z - z;
+      if (Math.abs(dz) >= bd) continue;
+      const d = Math.hypot(dx, dz);
+      if (d < bd) { b = s; bd = d; }
+    }
     return b;
   };
   const ofCity = c => spots.filter(s => s.city === c);
@@ -45,6 +58,16 @@ export function createTasting(saved, food, toXZ) {
       Number(a.dish === from?.dish) - Number(b.dish === from?.dish) || distance(a) - distance(b))[0];
     return { here, last, next };
   }
-  const next = (x, z) => spots.filter(s => !S[s.id]).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0] || null;
+  function next(x, z) {
+    let best = null, limit = Infinity;
+    for (const spot of spots) {
+      if (S[spot.id]) continue;
+      const dx = spot.x - x;
+      if (Math.abs(dx) >= limit) continue;
+      const d = Math.hypot(dx, spot.z - z);
+      if (d < limit) { best = spot; limit = d; }
+    }
+    return best;
+  }
   return { spots, near, ofCity, progress, taste, log, next, local, get saved() { return S; } };
 }

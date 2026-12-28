@@ -19,6 +19,8 @@ function model(id) {
   if (id === 'sorae') return import('./sorae.js');
   if (id === 'jangsa') return import('./jangsa.js');
   if (id === 'oido') return import('./oido.js');
+  if (id === 'oryukdo') return import('./oryukdo.js');
+  if (id === 'seuldo') return import('./seuldo.js');
   if (id === 'oasis') return import('./oasis.js');
   if (id === 'naksansa-gwaneum') return import('./naksansa-gwaneum.js');
   if (id === 'gohado') return import('./gohado.js');
@@ -36,7 +38,7 @@ function sampleList(module, site) {
 }
 export async function survey(site) {
   const spec = await model(site.id);
-  return { points: sampleList(spec, site), ready: spec.ready };
+  return { points: sampleList(spec, site), ready: spec.ready, bindRock: spec.bindRock, shore: spec.shore };
 }
 
 // Normals are signed unit vectors, colours linear in [0,1]. Leave all
@@ -69,7 +71,7 @@ export function surfaces(site, solids, axis) {
 // Only worker output which will never be installed or re-used. The mesh and any instance
 // buffers crossed together and belong exclusively to this packet.
 export function retire(data) {
-  for (const a of [data.pos, data.normals, data.colors, data.indices, data.grove?.mats]) {
+  for (const a of [data.pos, data.normals, data.colors, data.indices, data.finish, data.rock?.bins, data.grove?.mats]) {
     if (a?.byteLength && a.buffer.byteLength === a.byteLength) a.buffer.transfer?.(0);
   }
 }
@@ -82,20 +84,27 @@ export async function assemble(kit, site, heights) {
     if (!Number.isFinite(h)) throw new Error('missing shore height');
     return h;
   }
-  const { mesh, solids, axis, fill, datum, grove } = module.build({ ...context(site), THREE, height });
+  const feature = module.build({ ...context(site), THREE, height });
+  const { mesh, solids, axis, fill, datum, grove } = feature;
   const { geometry, material, position } = mesh;
-  const { attributes: a, index, boundingSphere } = geometry;
-  const data = {
-    y: position.y, datum, fill, roughness: material.roughness, side: material.side,
-    center: boundingSphere.center.toArray(), radius: boundingSphere.radius, ...surfaces(site, solids, axis),
-    pos: a.position.array, normals: bytes(a.normal, true), colors: bytes(a.color, false), indices: index.array,
-  };
-  geometry.dispose();
-  material.dispose();
-  const buffers = [data.pos.buffer, data.normals.buffer, data.colors.buffer, data.indices.buffer];
-  if (grove) {
-    data.grove = grove;
-    buffers.push(grove.mats.buffer);
+  try {
+    const finish = feature.url ? await (await import('./placed-model.js')).place(THREE, feature) : undefined;
+    const { attributes: a, index, boundingSphere } = geometry;
+    const data = {
+      y: position.y, rock: feature.rock, finish, datum, fill, roughness: material.roughness, side: material.side,
+      center: boundingSphere.center.toArray(), radius: boundingSphere.radius, ...surfaces(site, solids, axis),
+      pos: a.position.array, normals: bytes(a.normal, true), colors: bytes(a.color, false), indices: index.array,
+    };
+    const buffers = [data.pos.buffer, data.normals.buffer, data.colors.buffer, data.indices.buffer];
+    if (finish) buffers.push(finish.buffer);
+    if (feature.rock) buffers.push(feature.rock.bins.buffer);
+    if (grove) {
+      data.grove = grove;
+      buffers.push(grove.mats.buffer);
+    }
+    return give(data, buffers);
+  } finally {
+    geometry.dispose();
+    material.dispose();
   }
-  return give(data, buffers);
 }

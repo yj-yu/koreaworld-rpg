@@ -469,8 +469,8 @@ const owners = [
   [/^public\/campus\/yard|gen-kaist-yard|kaist-yard|^src\/walking\.js$|campus-draw/, ['kaist-yard']],
   [/^(?:public\/(?:app-ext\/(?:campus-ground|korea-stream)\.js|data\/campus-ground-)|src\/landmarks\/groves\.js|tools\/pc\/(?:tile|world\/terrain)\.mjs)/, ['pc-campus']],
   [/^(?:public\/(?:app-ext\/(?:car|block)-draw|traffic-ext\/(?:sign-wheel|car-cabin))\.js|src\/fleet\/exterior\.js)$/, ['car-draw']],
-  // Whatever can put more draws, triangles or graphics memory into the street at Gangnam.
-  [/^(?:src\/(?!webgpu\/|.*(?:audio|sound|i18n))|public\/(?:app-ext|props|props-ext|npc|people|lib)\/(?!north-|pyongyang)|data\/shaders\/|scripts\/vite-three-lean\.mjs$)/, ['scene-cost']],
+  // Game code and models that change what gets drawn in the sampled scenes.
+  [/^(?:src\/(?!webgpu\/|.*(?:audio|sound|i18n))|public\/(?:app-ext|props|props-ext|npc|people|lib)\/(?!north-|pyongyang)|public\/(?:landmarks|palaces|models)\/|public\/data\/(?:landmarks-meta|world-static)\.json$|tests\/helpers\/scene-triangles\.mjs$|data\/shaders\/|scripts\/vite-three-lean\.mjs$)/, ['scene-cost']],
   // Whatever may keep numbers, shapes or canvases after the player has left a place.
   [/^(?:src\/(?!webgpu\/|.*(?:audio|sound|i18n))|public\/(?:app-ext|props|props-ext|traffic-ext|npc|people|lib|nav|metro)\/(?!north-|pyongyang).*\.js$|scripts\/vite-three-lean\.mjs$)/, ['memory-growth']],
   // Whatever may leave buffers for the browser's clean up while tiles stream past in a flight, the north included.
@@ -601,6 +601,8 @@ const owners = [
   [/^public\/(?:npc\/(?:sirens|dread|greet-back)|life\/greet)\.js$/, ['citizen-answers']],
   // 플레이어의 근무: 직업표와 메뉴, 신고, 체포, 노선, 활주로 접근
   [/^public\/(?:jobs\/.*|quests\/(?:shift|quests)|traffic-ext\/(?:emergency-crew|subdue|dispatch)|life\/carried|airports\/(?:layout|service|sites)|metro\/metro-rail|data\/(?:phone|world-static))\.js(?:on)?$/, ['player-duty']],
+  // 근무마다의 보수: 실제 임금, 걸리는 시간, 경력 순서
+  [/^public\/(?:jobs\/.*|quests\/shift|life\/own-rules|lib\/kr-(?:paycheck|life-economy)|carjack\/carjack)\.js$/, ['job-pay']],
   // 예비군 훈련장: 접수장과 심폐소생술 실습
   [/^public\/visit\/reserve\/(?:index|day|sites)\.js$/, ['reserve-day']],
   [/^public\/(?:visit\/reserve\/(?:regions\/[\w-]+|grounds\/[a-z]+|miles-(?:rules|squad)|sites)\.js|data\/korea-atlas\.json)$/, ['reserve-regions']],
@@ -886,8 +888,13 @@ const owners = [
   [/^(?:src\/(?:ui|npc)\/.*\.css|src\/mobile-touch\.css|public\/(?:npc\/npc-ui|ui\/menu)\.js)/, ['citizen-drawer']],
   [/^public\/(?:journey\/city-sounds|ui\/menu)/, ['city-sounds']],
   [/^public\/journey\/visit\//, ['journey-visit', 'city-discovery']],
+  [/^public\/(?:journey\/regional\/|phone\/phone\.js)/, ['regional-life', 'regional-itinerary', 'regional-progress', 'regional-phone']],
+  [/^public\/(?:journey\/(?:regional\/|islands\/network\.js|rural\/places\.js)|data\/trails\/catalog\.json)/, ['regional-outings']],
+  [/^public\/journey\/(?:rural\/|islands\/piers\.js)/, ['rural-economy', 'rural-week', 'rural-handset', 'rural-depots', 'rural-packing', 'rural-outlook', 'rural-fair-handoff', 'rural-fair-network', 'rural-fair-board']],
+  [/^public\/journey\/islands\//, ['island-journey', 'island-connections', 'islands-return-window', 'islands-return-ui']],
+  [/^(?:public\/(?:journey|data)|scripts)\/trails\//, ['regional-trails', 'trails-days', 'trails-planner']],
   [/^public\/visit\/(?:east\/|rig\.js|places\.js)/, ['visit-east', 'visit-east2', 'visit-guards']],
-  [/^(?:src\/signs\.js|public\/visit\/rig\.js|scripts\/vite-webgpu\.mjs)$/, ['webgpu-vertex-forms']],
+  [/^(?:src\/(?:signs|webgpu\/ports\/glsl-to-tsl)\.js|public\/visit\/rig\.js|scripts\/vite-webgpu\.mjs)$/, ['webgpu-vertex-forms']],
   [/^(?:public\/(?:visit\/east\/|data\/ski\/|people\/gestures\.js)|scripts\/ski\/|tests\/helpers\/east-world\.mjs)/, ['visit-east-ski']],
   [/^public\/(?:interact\/(?:rooms\/ski|room-kit|interiors|shop-(?:crew|floor|people)|till)\.js|visit\/east\/ski\/|people\/(?:goods|street)\.js|data\/(?:ski\/|city-interact\.json))/, ['ski-house']],       // the walk-in ski house of the resorts
   [/^(?:public\/visit\/east\/|tests\/helpers\/east-world\.mjs)/, ['visit-east-para', 'visit-east-dive', 'visit-east-surf', 'visit-east-zip', 'visit-east-horse', 'visit-east-sail']],

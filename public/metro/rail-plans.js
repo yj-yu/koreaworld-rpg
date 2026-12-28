@@ -34,7 +34,9 @@ export const terminals={
   창원중앙:plan(30,9,'portico','sea',[0,-8,8],40,20,10,'truss',-1,2),
   창원:plan(32,9,'crescent','sand',[0,9],40,19,7,'grid',1,2),
   마산:plan(40,8,'vault','sea',[0,-10,10],48,22,11,'clerestory',-1,3),
-  진주:plan(40,7,'tiled','vermilion',[0,-10,10],46,20,8,'timber',-1,3),
+  // Keep all three doors under the name board; the landmark supplies the tiled roof.
+  진주:{...plan(40,7,'tiled','vermilion',[0,-6.25,6.25],46,20,8,'timber',-1,3),
+    vestibule:19.8,vestibuleDepth:2.36},
   수서:plan(36,7,'shell','plum',[0,-8,8],60,22,9,'gallery',1,4),
   동탄:plan(16,5,'skylight','plum',[0],54,16,5,'grid',-1,2),
   평택지제:plan(32,9,'box','ivory',[0,8],34,23,6,'pillars',1,2),

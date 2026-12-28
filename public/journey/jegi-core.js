@@ -7,10 +7,24 @@ export const JEGI_SKIP_RE = /공항|터미널|산$|시장/;
 export const period = n => Math.max(P_MIN, P0 - n * P_STEP);
 
 // 한 판 할 자리: city-data 의 l, p, a 가운데 공항,터미널,산 정상,시장이 아닌 곳
+const eligible = (kind, name) => 'lpa'.includes(kind) && !JEGI_SKIP_RE.test(name);
+
+// Reuse projected points for all activities in the current city.
+export function localPlaySites() {
+  let current = null, sites = [];
+  return city => {
+    if (current !== city) {
+      current = city;
+      sites = city ? city.spots.filter(s => eligible(s.kind, s.name)) : [];
+    }
+    return sites;
+  };
+}
+
 export function jegiSites(cityData, toXZ) {
   const out = [];
   for (const c of cityData?.cities || []) for (const [name, kind, la, lo] of c.spots || []) {
-    if (!'lpa'.includes(kind) || JEGI_SKIP_RE.test(name)) continue;
+    if (!eligible(kind, name)) continue;
     const [x, z] = toXZ(la, lo);
     out.push({ x, z, name, city: c.id });
   }

@@ -2,12 +2,53 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createYeouido} from '../public/hanriver/yeouido.js';
 
-import {seats} from '../public/hanriver/cruise-ride.js';
+import {recentSpend} from '../public/lib/spend-log.js';
+import {createRide,seats} from '../public/hanriver/cruise-ride.js';
 const scene=new T.Scene(),park=createYeouido(T,scene),ride=park.ride;
 const st={mode:'walk',pos:new T.Vector3(-3516.3,12,4628.65),camYaw:2.39,camPitch:.1,yaw:0,walkPhase:0};
 const vel=new T.Vector3(),wallet={won:0,addWon(n){if(this.won+n<0)return false;this.won+=n;return true;}};
 const use=()=>ride.use(st,()=>wallet,()=>{});
 const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
+// Opening the wallet can outlive the ticket office interaction. Neither a
+// stale click nor a disposed ride may spend money or persist a ticket.
+{
+  const data = new Map();
+  const storage = {getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  const visitor = {mode:'walk',pos:st.pos.clone()};
+  const account = {won:6000,addWon(n){ this.won+=n; return true; }};
+  const kiosk = () => createRide(null,0,storage,{dispose(){}});
+  for (const reason of ['walk away','enter vehicle','dispose']) {
+    const pending = kiosk();
+    let resolve;
+    const delayed = new Promise(done=>{ resolve=done; });
+    visitor.mode='walk';
+    visitor.pos.copy(st.pos);
+    pending.use(visitor,()=>delayed,()=>{});
+    await Promise.resolve();
+    if (reason==='walk away') visitor.pos.x+=20;
+    if (reason==='enter vehicle') visitor.mode='drive';
+    if (reason==='dispose') pending.dispose();
+    resolve(account);
+    await settle();
+    assert.equal(account.won,6000,reason);
+    assert.equal(pending.ticket,false,reason);
+    assert.equal(data.size,0,reason);
+    if (reason!=='dispose') pending.dispose();
+  }
+  // A valid retry buys exactly one ticket. Returning to the scene restores
+  // that ticket without charging a second fare or duplicating the receipt.
+  visitor.mode='walk';
+  visitor.pos.copy(st.pos);
+  const retry = kiosk();
+  retry.use(visitor,()=>account,()=>{});
+  await settle();
+  retry.dispose();
+  const reopened = kiosk();
+  assert.equal(reopened.action(visitor.pos),'transfer');
+  assert.equal(account.won,3000);
+  assert.deepEqual(recentSpend(2,storage).map(row=>row[3]),[3000]);
+  reopened.dispose();
+}
 function step(n,f=0,s=0){
   for(let i=0;i<n;i++){
     park.update(.05,st.pos);

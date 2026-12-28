@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { localLeaves } from '../scripts/regional-services/local-partition.mjs';
-import { boxDistance, MAX_PAGES, MAX_ROWS, PAGE_BYTES, spatialPlan } from '../public/app-ext/regional/indexing.js';
+import { boundedDistance, boxDistance, MAX_PAGES, MAX_ROWS, PAGE_BYTES, spatialPlan } from '../public/app-ext/regional/indexing.js';
 import { lookup } from '../public/app-ext/regional/lookup.js';
 
 const pos = { x: 0, z: 0 };
@@ -53,4 +53,25 @@ test('duplicate coordinates, unassigned districts and long Korean names never lo
   assert.deepEqual(localLeaves(rows, (i, page) => assert.deepEqual(page, pages[i]), 'bus'), boxes);
   assert.deepEqual(localLeaves([], () => assert.fail(), 'bus'), []);
   assert.throws(() => localLeaves([['가'.repeat(PAGE_BYTES), 0, 0, 'bus', 1]], () => {}, 'bus'), /Oversize/);
+});
+
+test('itinerary radius includes exact borders and still cuts diagonal corners', () => {
+  for (const [x, z] of [[3, 4], [-5, 0], [0, 5], [4, 4], [-6, 1], [2, -8], [0, 0]]) {
+    const box = [x, z, x, z];
+    assert.equal(boundedDistance(box, pos, 5) <= 5, Math.hypot(x, z) <= 5);
+  }
+});
+
+test('later windows keep tied stops and report more even when every tail row loses', async () => {
+  const rows = Array.from({ length: 63 }, (_, i) => ['정류장' + i, i < 31 ? 1 : i, 0, 'bus', 1]);
+  const index = { nearby: { bus: [[1, 0, 62, 0, 'page']] }, sources: { bus: 'local' } };
+  const signal = new AbortController().signal;
+  let spatialWindow = { page: 0 };
+  for (let i = 0; i < rows.length; i += 14) {
+    const batch = await lookup(index, { kind: 'bus', query: '', pos, signal, spatialWindow }, async () => rows);
+    assert.deepEqual(batch.rows, rows.slice(i, i + 14));
+    assert.equal(batch.hidden, rows[i + 14]?.[1]);
+    assert.equal(Boolean(batch.next), i + 14 < rows.length);
+    spatialWindow = batch.next;
+  }
 });

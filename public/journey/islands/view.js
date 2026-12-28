@@ -1,0 +1,65 @@
+import { counterLocation } from './connections.js';
+
+// Reuse the phone's palette and focus indicators. Nested control labels
+// are real text nodes so stop names cannot inject HTML into the handset.
+export function controls(root) {
+  const node = (tag, label, parent, css) => {
+    const el = document.createElement(tag);
+    if (label) el.textContent = label;
+    if (css) el.style.cssText = css;
+    parent.append(el);
+    return el;
+  };
+  const field = 'display:block;box-sizing:border-box;width:100%;min-height:44px;margin:6px 0;' +
+    'border:0;border-radius:10px;padding:8px 10px;font:inherit;line-height:1.35;cursor:pointer;' +
+    'overflow-wrap:anywhere;color:var(--ink);background:var(--field);';
+  return {
+    title: label => node('h3', label, root, 'font-size:14px;margin:16px 0 4px'),
+    group: () => node('section', '', root, 'background:var(--surface);border-radius:12px;margin:7px 0;padding:10px'),
+    text: (label, parent = root) => node('strong', label, parent, 'display:block;overflow-wrap:anywhere'),
+    note: (label, parent = root) => node('p', label, parent, 'margin:5px 0;color:var(--dim);overflow-wrap:anywhere'),
+    button(label, onClick, parent = root, primary = false) {
+      const el = node('button', label, parent, field + (primary ? 'background:#99ecd2;color:#0b3135;font-weight:700' : ''));
+      el.type = 'button';
+      el.onclick = onClick;
+    },
+    select(options, current, label, change) {
+      const el = node('select', '', root, field);
+      el.setAttribute('aria-label', label);
+      for (const [value, title] of options) {
+        const item = node('option', title, el, 'color:var(--ink);background:var(--surface)');
+        item.value = value;
+        item.selected = value === current;
+      }
+      el.onchange = () => change(el.value);
+      return el;
+    },
+  };
+}
+
+// Feed the board directly from the existing physical ships when loaded.
+// Their clock is independent of the illustrative fast travel timetable.
+const physical = { jeo: 'jeodong', pohang: 'pohang', mokpo: 'mokpo', jeju: 'jeju' };
+export function liveBoard(ctx, origin, note, button, active) {
+  const api = ctx.game?.harbours;
+  if (!physical[origin] || !api?.ports || !api.now || !api.goes) return;
+  const port = api.ports.find(p => p.id === physical[origin]);
+  if (!port || port.ok === false) return;
+  const { t } = ctx;
+  const state = api.now(port.l);
+  const status = !api.goes(port) ? t('운항 중지') :
+    state.open ? t('탑승구 열림') : t('다음 출항까지') + ' ' + Math.ceil(state.left) + ' ' + t('초');
+  const to = port.e ? port.l.a : port.l.b;
+  const other = api.ports.find(p => p.id === to);
+  if (!other) return;
+  note(t('게임 속 매표소') + ' → ' + t(other.name) + ' / ' + status);
+  if (button && counterLocation(ctx.game, port)) {
+    const label = t('매표소 길 안내');
+    button(label, () => {
+      if (!active()) return;
+      const pos = counterLocation(ctx.game, port);
+      if (pos) ctx.navigate(pos.lat, pos.lon, label);
+      else ctx.notify(t('매표소가 보이는 거리에서 다시 시도하세요.'));
+    });
+  }
+}

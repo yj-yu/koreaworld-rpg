@@ -595,6 +595,12 @@
     const a = n.previousSibling?.dataset?.e, b = !a && n.nextSibling?.dataset?.e; if (!a && !b) return tr(v);
     const r = tr(a ? `${a} ${v}` : `${v} ${b}`); return (a && r.startsWith(a) ? r.slice(a.length) : b && r.endsWith(b) ? r.slice(0, -b.length) : r).trim().replace(/^/, /^\s*/.exec(v)[0]) + /\s*$/.exec(v)[0];
   }
+  // Retained sources are needed for language switching only while connected.
+  // A large, closed panel can otherwise stay alive until another 801 translations.
+  function releaseDetached() {
+    for (const node of orig.keys()) if (!node.isConnected) orig.delete(node);
+    for (const el of attrOrig.keys()) if (!el.isConnected) attrOrig.delete(el);
+  }
   function doText(n) {
     const v = n.data;
     if (outs.get(n) === v) return;
@@ -602,7 +608,7 @@
     const pd = n.parentElement?.dataset, ko = pd && 'ko' in pd, r = pd && 'ps' in pd ? (ko ? nameKo(shopEn, v) : shopEn(v)) : pd && 'pl' in pd ? (ko ? nameKo(placeEn, v) : placeEn(v)) : pd && 'pn' in pd ? personEn(v) : pd && 'st' in pd ? stnName(v) : drawn(n, v);
     if (r === v) return;
     orig.set(n, v); outs.set(n, r); n.data = r;
-    if (++adds > 800) { adds = 0; for (const k of orig.keys()) if (!k.isConnected) orig.delete(k); for (const k of attrOrig.keys()) if (!k.isConnected) attrOrig.delete(k); }
+    if (++adds > 800) { adds = 0; releaseDetached(); }
   }
   function doAttr(el, a) {
     const v = el.getAttribute(a);
@@ -697,7 +703,7 @@
     return PTYPE.some(([, generic]) => value === generic) ? s : value;
   }
   window.__i18n = {
-    enable, disable, dispose,
+    enable, disable, dispose, releaseDetached,
     tr: s => (on ? tr(s) : s),
     place: (s, dflt) => (on && typeof s === 'string' && HAN.test(s) ? placeEn(s, dflt) : s),
     en: searchName,

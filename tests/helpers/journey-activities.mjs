@@ -5,6 +5,7 @@ export function journeyActivities(t) {
     cities: { 부산: { [metric]: best, t } }, [tries]: n,
   });
   return {
+    marketPassport: { '강원 강릉시/주문진종합시장': 2 },
     passMail: ['rel-q42056-9933115e35e1'],
     passPlan: { category: 'tourism', ids: ['tourism-buyeo'] },
     passTrip: { category: 'tourism', id: 'tourism-buyeo', index: 1 },

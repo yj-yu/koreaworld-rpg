@@ -155,16 +155,19 @@ function markRoutes(frontier, index) {
 // Earliest arrival by number of rides. A route variant shares one offset
 // vector across departures, so a later run cannot overtake an earlier one.
 // Retain a single active run as we sweep each marked route in stop order.
-function rideRound(pack, services, index, frontier, best, target, change, query) {
+function rideRound(pack, services, index, frontier, best, target, change, query, finalRide) {
   const improved = new Map();
   for (const [route, first] of markRoutes(frontier, index)) {
     const sequence = pack.routes[route].stops;
+    // With no transfers left, only the destination can improve the trip.
+    // A loop may visit it before boarding and again on the return leg.
+    if (finalRide && !sequence.includes(target, first + 1)) continue;
     const service = services[route];
     const { elapsed } = service;
     let origin = Infinity, start = -1, previous;
     for (let end = first; end < sequence.length; end++) {
       const to = sequence[end];
-      if (start >= 0) {
+      if (start >= 0 && (!finalRide || to === target)) {
         const arrive = origin + elapsed[end];
         if (improves(best, to, arrive) && improves(best, target, arrive)) {
           const label = { arrive };
@@ -177,7 +180,7 @@ function rideRound(pack, services, index, frontier, best, target, change, query)
             };
           }
           best.set(to, label);
-          improved.set(to, label);
+          if (!finalRide) improved.set(to, label);
         }
       }
       const candidate = frontier.get(to);
@@ -256,7 +259,7 @@ export function createPlanner(pack) {
     }
     for (let round = 0; frontier.size && round <= maxTransfers; round++) {
       const change = round || continuing ? CHANGE_MINUTES : 0;
-      const improved = rideRound(pack, services, index, frontier, best, to, change, query);
+      const improved = rideRound(pack, services, index, frontier, best, to, change, query, round === maxTransfers);
       if (round === maxTransfers || !improved.size) break;
       walk ??= createWalkIndex(stops);
       frontier = interchange(improved, best, to, walk, index);

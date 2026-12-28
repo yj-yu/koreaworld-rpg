@@ -1,5 +1,5 @@
 import { loadIndex, lookup } from '../lookup.js';
-import { boxDistance } from '../indexing.js';
+import { boundedDistance } from '../indexing.js';
 import { toRow } from '../place.js';
 import { copyStop, RADII } from './plan.js';
 
@@ -8,7 +8,7 @@ import { copyStop, RADII } from './plan.js';
 export const categories = [
   'bus', 'attraction', 'traditional', 'touristinfo', 'village', 'forest', 'library', 'market', 'bookstore', 'park', 'museum', 'sport', 'civic', 'temple', 'heritage',
   'waterfall', 'mountain', 'island', 'lighthouse', 'school', 'pharmacy', 'clinic', 'rail', 'monument', 'tree', 'fishery', 'restroom',
-  'board', 'machinery', 'hamlet', 'mill', 'fuel', 'grocer'
+  'board', 'machinery', 'hamlet', 'mill', 'fuel', 'grocer', 'homestay', 'garage'
 ];
 
 // A page of the nearest stops can be full even in a small village.
@@ -45,7 +45,7 @@ export async function nearbyAt(pos, kind, { signal, labels, assetUrl }, current 
     const index = await loadIndex(signal);
     signal.throwIfAborted();
     if (emptyLanding(index, kind, x, z, outer)) return { rows: [], partial: false, count: 0 };
-    const leaves = index.nearby[kind].filter(box => boxDistance(box, pos) <= outer);
+    const leaves = index.nearby[kind].filter(box => boundedDistance(box, pos, outer) <= outer);
     if (!leaves.length) return { rows: [], partial: false, count: 0 };
     scope = {
       x, z, outer, kind, areas: index.areas,

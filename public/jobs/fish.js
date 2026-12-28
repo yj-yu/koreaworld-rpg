@@ -8,14 +8,17 @@ import { grounded } from '../traffic-ext/air-rules.js';
 import { card } from '../life/carried.js';
 import { works } from './wear.js';
 import { rng } from './roles.js';
+import { worth, SEC } from './pay.js';
 
 const { sin, cos, hypot, min, max, abs, PI, round } = Math, G = () => globalThis.__game;
 export const RULE = {
   buoys: 3, first: 420, gap: 330,         // 부표의 수, 항구에서 첫 부표까지와 부표 사이(m)
   reach: 16, slow: 1.4, home: 75,         // 부표에 닿은 거리(m)와 속도(m/s), 항구에 돌아온 것으로 보는 거리(m)
   wind: .052, pull: .17, ease: .42, slack: .5, // 한 번 누를 때 감기는 몫과 줄이 받는 힘, 1초에 빠지는 힘, 풀어 줄 때 빠지는 힘
-  kg: [28, 74], won: 620, xp: 90,         // 그물 하나의 무게(kg), 어부 몫으로 치는 kg마다의 보수(추정)
+  kg: [28, 74], xp: 90,                   // 그물 하나의 무게(kg)
 };
+/** 어부 한 사람의 몫(원): 보통 잡은 날에 한 번 조업의 보수(pay.js)가 되게 무게로 나눈다 */
+export const share = kg => round(worth('fish', SEC.fish()) * kg / (RULE.buoys * (RULE.kg[0] + RULE.kg[1]) / 2) / 100) * 100;
 /** 줄 감기 한 걸음. s { k 감긴 몫, t 줄의 힘, slip 미끄러진 횟수 }. press 누른 횟수, give 풀어 준 횟수, swell 너울 -1 ~ 1 */
 export function wind(s, dt, press, give, swell = 0) {
   s.t = max(0, s.t + press * RULE.pull - give * RULE.slack - RULE.ease * dt + max(0, swell) * .22 * dt); s.k = min(1, s.k + press * RULE.wind * (s.t > .75 ? .5 : 1));
@@ -120,7 +123,7 @@ export function create(c, D) {
       if (T && C) {
         const q = T.buoys.find(b => !b.up), at = q && dist(q.x, q.z) < RULE.reach && abs(C.speed) < RULE.slow;
         if (haul && q) pull(dt, C, q); else { drop(); ask(at ? 'haul' : '', at ? { title: '그물 부표에 닿았습니다', button: '그물 걷기', onPress: () => { const b = boat(); if (b && T) { ask('', null); haul = { k: 0, t: 0, slip: 0, press: 0, give: 0 }; } } } : null); }
-        if (!q && dist(T.home.x, T.home.z) < RULE.home && abs(C.speed) < RULE.slow) { const { kg } = T; T = null; D.done({ base: round(kg * RULE.won / 100) * 100, xp: RULE.xp * RULE.buoys, text: `🎣 고기 ${kg}kg을 위판장에 넘겼습니다` }); near = null; look = 25; }
+        if (!q && dist(T.home.x, T.home.z) < RULE.home && abs(C.speed) < RULE.slow) { const { kg } = T; T = null; D.done({ base: share(kg), xp: RULE.xp * RULE.buoys, text: `🎣 고기 ${kg}kg을 위판장에 넘겼습니다` }); near = null; look = 25; }
       } else drop();
       draw(); const m = rest(), s = [m.name, m.line, m.x | 0, m.z | 0, m.acts?.length].join('|'); if (s !== told) { told = s; D.show(m); }
     },

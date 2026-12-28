@@ -119,7 +119,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (hadCall) endCall();
     // Even a closed phone keeps its DOM. Replace the previous person's
     // messages and draft even when the text field still has focus.
-    if (cur === 'msg' || hadCall) render();
+    journeyApp?.reset();
+    if (cur === 'msg' || cur === 'regional' || hadCall) render();
     else refresh();
   });
   const dd = p => H(p.x - P.x, p.z - P.z), dir = p => J.dir[(R(atan2(p.x - P.x, P.z - P.z) / (PI / 4)) + 8) % 8]; // 18차 비평: +12로 방향이 거꾸로였다 (강남역에서 잠실이 '서'). 북이 -z, atan2 0이 북
@@ -726,6 +727,21 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     const dS = G.driveRest, dm = dS && Date.now() - dS.last < 900e3 ? Math.floor(dS.t / 60) : 0;
     return card('🛣️ ' + T.restNear, row('🅿️', T.restArea, `<span>${dir(b)}${T.dirSfx}</span>`, dist(dd(b)), () => G.map.preview({ label: T.restArea, x: b.x, z: b.z, detail: T.restDetail }, close)) + (dm >= 30 ? note((dm >= 120 ? '😴 ' : '') + f('driveFor', { h: Math.floor(dm / 60), m: dm % 60 })) : ''));
   };
+  // Keep route tables and the journal out of the phone preload.
+  let journeyApp, detachRegional;
+  async function openRegional(panel) {
+    const current = () => open && cur === 'regional' && !call && view.contains(panel);
+    try {
+      const module = await import('../journey/regional/app.js');
+      if (!current()) return;
+      journeyApp ||= module.createRegional({ G, toast, safeTeleport, setNav, close });
+      detachRegional = journeyApp.open(panel);
+    } catch {
+      if (!current()) return;
+      const retry = mkEl('button', { textContent: '다시 시도', onclick: render });
+      panel.replaceChildren(retry);
+    }
+  }
   // Do not fetch route packs, workers or the planner when the phone opens.
   let regional = null, regionalOpen = false, transitLoad = null;
   function dropTransit() {
@@ -776,6 +792,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     }
   }
   const APPS = {
+    regional: [() => note(T.loading)],
     // 휴대폰을 열면 바로 보인다. 플레이 기록 타이머와 게임 시작 순서에 의존하지 않는다.
     psy: [() => {
       if (psyche) return psyche.phoneRender(ui);
@@ -1209,7 +1226,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const glyph = id => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[id === 'pop' ? 'citizens' : id] || paths.world}"/></svg>`;
   const folders = [
     ['교통', 'sub', ['sub', 'smap', 'bus', 'bike', 'taxi', 'suit']],
-    ['생활', 'home', ['home', 'play', 'food', 'job', 'music', 'wx', 'life', 'psy', 'set']],
+    ['생활', 'home', ['home', 'play', 'food', 'job', 'music', 'wx', 'life', 'psy', 'regional', 'set']],
     ['소셜', 'citizens', ['citizens', 'feed']],
     ['세계', 'world', []],
   ];
@@ -1279,6 +1296,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     return ['다음 퀘스트', '', () => { close(); G.quests.toggle(true); }];
   }
   function render() {
+    detachRegional?.();
+    detachRegional = null;
     view.classList.remove('in'); // 'in'이 남아 있으면 다시 그릴 때마다 등장 애니메이션(투명에서 시작)이 반복돼 깜빡인다. 앱을 열 때만 go()가 다시 붙인다
     people.clear();
     acts = [];
@@ -1327,6 +1346,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     const cv = (cur === 'msg' && chatU) || cur === 'ai';
     view.innerHTML = header(app(cur)[2], back) + `<div class="ph-c${cv ? ' cv' : ''}">${fn()}</div>`;
     decorate();
+    if (cur === 'regional' && open) openRegional(view.querySelector('.ph-c'));
     const line = view.querySelector('#ph-reply');
     if (line) line.onkeydown = e => {
       if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); line.nextElementSibling.click(); }
@@ -1362,6 +1382,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (cur === 'msg' && sv.unread) { sv.unread = 0; save(); }
   }
   function refresh(force) {
+    if (cur === 'regional' && !call && !force && detachRegional) return;
     if (call || !open || (!force && view.contains(D.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement.tagName))) return;
     const area = cur ? '.ph-c' : '.ph-g';
     const y = view.querySelector(area)?.scrollTop || 0;
@@ -1418,6 +1439,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       render();
     } else {
       // 입력은 바로 돌려주되 폰이 내려가는 동안에는 뒤쪽 HUD를 가린다.
+      detachRegional?.();
+      detachRegional = null;
       const transitions = root.getAnimations().filter(a => a.transitionProperty);
       root.classList.toggle('stowing', !!transitions.length);
       if (transitions.length) Promise.allSettled(transitions.map(a => a.finished)).then(() => {
@@ -1656,6 +1679,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     sec();
   }, 100);
   function sec() {
+    // A tracked walk continues after the phone closes. The independent
+    // regional transit controller has no sample clock.
+    journeyApp?.tick();
     tm.textContent = kst(); if (open) placeLine();
     const clock = open && !cur && view.querySelector('.ph-local strong');
     if (clock) clock.textContent = tm.textContent;

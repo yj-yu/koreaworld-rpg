@@ -37,6 +37,14 @@ assert.equal(gpu.count, web.count); let most = 0;
 for (let i = 0; i < web.count; i++) { assert.ok(Math.abs(gpu.getX(i) - web.getX(i)) < .005, 'the same number for each corner'); most = Math.max(most, Math.abs(web.getX(i))); }
 assert.ok(most > .4);
 
+// A list of the game may be shorter than the shader says, as the one of the paddies is until public/countryside is there. WebGL reads
+// zeros behind its end, WebGPU throws the whole picture away. The list gets its full length and keeps its numbers.
+const { Shader, parse } = await import('../src/webgpu/ports/glsl-to-tsl.js');
+const lists = { uPad: { value: new Float32Array([1, 2, 3, 4, 5, 6, 7, 8]) }, uPadMap: { value: new Uint32Array(72).fill(9) }, uNew: { value: null } }, { uPadMap: { value: map } } = lists;
+const text = new Shader(parse('uniform highp vec4 uPad[14];uniform highp uvec4 uPadMap[18];uniform vec4 uNew[3];', new Map()), lists);
+for (const name of Object.keys(lists)) assert.equal(text.lookup(name, text.root).n.value ?? lists[name].value, lists[name].value, name + ': the shader reads the list of the game');
+assert.deepEqual([lists.uPad.value.length, [...lists.uPad.value.slice(0, 9)], lists.uNew.value.length], [56, [1, 2, 3, 4, 5, 6, 7, 8, 0], 12]); assert.equal(lists.uPadMap.value, map, 'a list of full length stays');
+
 globalThis.location ??= { search: '' }; // the page without ?lamps=1
 // How fast signs are placed is measured by facade-signs itself. Here a busy computer must not fail its limit: the clock runs slowly.
 const now = performance.now.bind(performance); performance.now = () => now() / 1000;

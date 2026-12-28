@@ -472,6 +472,20 @@ try {
   assert.deepEqual(await last(), [x, z]);
   assert.equal(requests.length, reads);
   await checkCurrentRadius(page, click, requests);
+  // Reload the same destination with the real dictionary and observer.
+  // The search label opts out of global DOM translation.
+  await page.evaluate(() => { delete window.__i18n; });
+  await page.addScriptTag({ url: '/i18n/i18n.js' });
+  await page.evaluate(async () => {
+    await window.__i18n.enable();
+    window.search.openModal('');
+  });
+  await click('menu');
+  await inp.fill(isle);
+  const message = 'Walking arrival point is about ' + Math.round(Math.hypot(dx, dz)) + ' m from the pin';
+  const translated = page.locator('#sw-list [data-i] [translate=no]').filter({ hasText: message }).first();
+  await translated.waitFor();
+  assert.equal(await page.locator('#sw-list').evaluate(el => el.scrollWidth <= el.clientWidth), true);
   assert.deepEqual(errors, []);
   console.log('Regional search, phone layout, preview, cancellation and retry passed');
 } finally {

@@ -128,6 +128,38 @@ const duplicate = createProgress([[10, 1], [10, 1], [20, 1], [20, 1]]);
 assert.equal(duplicate.update(12, 1, 0).index, 1);
 close(duplicate.lengthM, 10);
 
+// At 8 m/s, a 250 ms clock misses the exact tip of this out-and-back
+// spur. The outbound and returning segments have identical projections.
+const spur = [[0, 0], [40, 0], [40, 15.25], [40, 0], [80, 0]];
+for (const reverse of [false, true]) {
+  const tracker = createProgress(spur, { cycling: true, reverse });
+  for (let d = 0; d <= 110; d += 2) {
+    const x = d < 40 ? d : Math.max(40, d - 30.5);
+    const z = Math.max(0, 15.25 - Math.abs(d - 55.25));
+    const step = tracker.update(reverse ? 80 - x : x, z, d * 125);
+    close(step.alongM, d);
+    close(step.traveledM, d);
+    if (d === 110) assert.ok(step.arrived);
+  }
+}
+const shortcut = walk(createProgress(spur, { cycling: true }),
+  Array.from({ length: 41 }, (_, i) => [2 * i, 0]), 250);
+assert.ok(shortcut.every(s => !s.arrived));
+const speeding = walk(createProgress(line), [[0, 0], [4, 0], [8, 0]], 250);
+close(speeding.at(-1).traveledM, 0);
+
+// A continuous movement may stay on a long segment even when both its
+// endpoints are far outside the search radius. A jump must search globally.
+const extended = [...Array.from({ length: 48 }, (_, i) => [i, 0]),
+  [2000, 0], ...Array.from({ length: 64 }, (_, i) => [2001 + i, 0])];
+const multi = createProgress(extended);
+multi.update(1000, 1, 0);
+close(multi.update(1002, 1, 250).alongM, 1002);
+const landed = multi.update(2050, 0, 500, true);
+close(landed.alongM, 2050);
+close(landed.traveledM, 2);
+assert.ok(!landed.arrived);
+
 // Exercise the mobile section budget without imposing host-specific timings.
 const long = createProgress(Array.from({ length: 2000 }, (_, i) => [i, 0]));
 for (let i = 0; i <= 1990; i += 10) close(long.update(i, 0, i * 150).alongM, i);

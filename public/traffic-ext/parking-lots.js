@@ -4,7 +4,7 @@
 //   real: where a lot is, its name, bay count, hours and tariff. ESTIMATED: where its cars stand and how full it is
 //   (parking-lots-core.js fillShare; the pool shows a few dozen cars at most, whatever the bay count).
 // Tiles are the DataViews the parked pool already fetched; decoded lots hang on them by WeakMap and go when the tile goes.
-import { decodeLots, TILE, boardNear } from './parking-lots-tile.js';
+import { decodeLots, TILE, boardNear, lotCandidates } from './parking-lots-tile.js';
 import { dayType, fillShare, lotNear, boardOf } from './parking-lots-core.js';
 import { holidayOf } from '../lib/kr-holidays.js';
 import { gameNow } from '../lib/game-day.js';
@@ -40,7 +40,16 @@ export function keep(view, X, Z, i, x, z, C) {
   const d = lotsOf(view, X, Z), lot = d?.lots[d.lotOf[i]];
   return !!lot && C.hashSeed(Math.round(x * 4) + 3, Math.round(z * 4) + 17) < fillShare(lot, C.hr, type);
 }
-const around = (x, z) => { const out = []; for (const t of live.values()) if (Math.abs(t.X * TILE + TILE / 2 - x) < TILE && Math.abs(t.Z * TILE + TILE / 2 - z) < TILE) out.push(...t.lots); return out; };
+function around(x, z, radius) {
+  const out = [];
+  for (const t of live.values()) {
+    const ox = t.X * TILE, oz = t.Z * TILE;
+    if (x < ox - radius || x > ox + TILE + radius ||
+        z < oz - radius || z > oz + TILE + radius) continue;
+    out.push(...lotCandidates(t.lots, x, z, radius));
+  }
+  return out;
+}
 /**
  * The real record overrides the roadside estimate (parking-kr candidates, c[7] without c[9]) around it:
  * a roadside car within 3 m of a real lot's car goes, and roadside cars within 25 m of a real on street lot follow that lot's hours.
@@ -48,7 +57,7 @@ const around = (x, z) => { const out = []; for (const t of live.values()) if (Ma
 export function override(best, C) {
   const G = new Map(), key = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4);
   for (const a of best) for (const c of a) if (c[9]) { const k = key(c[1], c[2]); (G.get(k) || G.set(k, []).get(k)).push(c); }
-  const lots = around(C.px, C.pz).filter(l => l.type === 'onstreet');
+  const lots = around(C.px, C.pz, 170 + 25).filter(l => l.type === 'onstreet');
   if (!G.size && !lots.length) return;
   const onReal = (x, z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const s of G.get((Math.floor(x / 4) + a) + ',' + (Math.floor(z / 4) + b)) || []) if ((s[1] - x) ** 2 + (s[2] - z) ** 2 < 9) return true; return false; };
   for (let j = 0; j < best.length; j++) best[j] = best[j].filter(c => {
@@ -59,7 +68,7 @@ export function override(best, C) {
   });
 }
 /** the real lot whose point is within r m of x, z (default 12): { lot, d } or null. Only tiles near the player are known */
-export const near = (x, z, r = 12) => lotNear(around(x, z), x, z, r);
+export const near = (x, z, r = 12) => lotNear(around(x, z, r ?? 25), x, z, r);
 
 const tr = (s, o = {}) => { const t = s.replace(/\{(\w+)\}/g, (m, k) => o[k] ?? m); return globalThis.__i18n?.tr?.(t) ?? t; };
 const hm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');

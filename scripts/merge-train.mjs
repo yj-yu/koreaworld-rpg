@@ -107,7 +107,8 @@ function amounts(line) {
 }
 
 // Until the game holds an even 60 fps, a change to what players run says what it adds, and may add only a little.
-const most = { draws: 2, triangles: 20e3, ms: 0.1, MB: 2 };
+// Triangles are reported for review, but tested on the rendered scene in tests/scene-cost.mjs.
+const most = { draws: 2, ms: 0.1, MB: 2 };
 const costLine = body => /^[\s>*_-]*(?:cost|비용)[*_]*[ \t]*:[*_]*[ \t]*(\S.*)$/im.exec((body || '').replace(/<!--.*?-->/gs, ''))?.[1];
 export function tooCostly(body, files) {
   if (!files.some(f => /^(?:src|public|data\/shaders)\//.test(f) && !f.startsWith('public/i18n/'))) return null;
@@ -118,7 +119,7 @@ export function tooCostly(body, files) {
   if (!found.length) return /^(?:none|no |negligible|less|lower|없음|줄어)/i.test(line) ? null : 'Its `Cost:` line has neither `none` nor a number with draws, triangles, ms or MB.';
   // What is saved here, or in a merged PR that the line names, counts against what is added.
   const sum = {};
-  for (const { unit, n } of found) sum[unit] = (sum[unit] || 0) + n;
+  for (const { unit, n } of found) if (unit !== 'triangles') sum[unit] = (sum[unit] || 0) + n;
   const over = Object.entries(sum).filter(([unit, n]) => n > most[unit] + 1e-9);
   return over.length ? `It adds ${over.map(([unit, n]) => +n.toFixed(3) + ' ' + unit).join(', ')}. Until the game runs at an even 60 fps the limit is ${Object.entries(most).map(e => e[1] + ' ' + e[0]).join(', ')}. Save as much here or name a merged PR that did, such as \`Cost: +5 draws, -6 draws (PR 749)\`.` : null;
 }

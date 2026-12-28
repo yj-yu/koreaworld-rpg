@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import { mount } from '../public/journey/islands/index.js';
+import { departureBoard } from '../public/journey/islands/port-board.js';
+import { optionsFor, matches } from '../public/journey/islands/atlas.js';
+import { piers } from '../public/journey/islands/piers.js';
+import { itineraries } from '../public/journey/islands/network.js';
+import { openBook, readBook, KEY } from '../public/journey/islands/log.js';
+import {
+  validPlan, remaining, prepare, dayReturn, nearby, displayTime, counterLocation,
+} from '../public/journey/islands/connections.js';
+
+const direct = itineraries('wando', 370).find(q => q.to === 'cheong').legs[0];
+assert.ok(dayReturn(direct).last.start >= direct.end + 15);
+assert.equal(dayReturn({ ...direct, end: 1080 }), null);
+assert.equal(displayTime(1505), '+1 01:05');
+assert.equal(nearby(piers.jeo)[0].id, 'jeo');
+assert.equal(nearby(null).length, 0);
+const game = { manifest: { origin: { lat: 37, lon: 127, kx: 1e5, kz: 1e5 } } };
+for (const key of Object.keys(piers)) for (const time of [0, 433, 890, 1439]) {
+  const board = departureBoard(key, time);
+  assert.equal(board.outgoing.length, board.incoming.length);
+  for (const row of board.outgoing) {
+    assert.ok(row.start >= time);
+    assert.ok(row.end > row.start);
+    assert.ok(row.following > row.start);
+  }
+  for (const row of board.incoming) assert.ok(row.end >= time);
+  assert.deepEqual(board.outgoing.map(r => r.start), board.outgoing.map(r => r.start).sort((a, b) => a - b));
+  assert.deepEqual(board.incoming.map(r => r.end), board.incoming.map(r => r.end).sort((a, b) => a - b));
+}
+assert.equal(departureBoard('jeo', 800, { mode: 'wind' }).stopped, 'wind');
+assert.ok(departureBoard('udo', 800).overland.some(x => x.destination === 'udo2'));
+const port = { quay: { pl: { x: 100, z: 200, s: 1, c: 0 }, at: { counter: [20, 2, -30] } } };
+assert.deepEqual(counterLocation(game, port), { lat: 36.9982, lon: 127.0007 });
+assert.equal(counterLocation(game, null), null);
+assert.equal(validPlan({ stops: ['wando', 'jeo'], index: 0 }), false);
+assert.equal(validPlan({ stops: ['wando', 'jeju', 'wando'], index: 0 }), false);
+assert.equal(validPlan({ stops: ['wando', 'jeju'], index: 1 }), false);
+const old = JSON.stringify({ version: 1, actors: { 'id:A': { trip: { from: 'mokpo', to: 'jeju' } } } });
+assert.ok(readBook(old, 'A').state.trip);
+assert.equal(readBook(old, 'A').state.plan, null);
+
+const data = new Map();
+const store = { getItem: k => data.get(k), setItem: (k, v) => data.set(k, v) };
+const book = a => openBook(a, store);
+const env = (id, at = 10000) => ({ position: piers[id], at, mode: 'foot' });
+const plan = prepare(itineraries('wando', 0).find(q => q.to === 'udo'));
+assert.ok(validPlan(plan));
+assert.deepEqual(plan.stops, ['wando', 'jeju', 'seong', 'udo']);
+const first = book('A').apply({ type: 'board', to: 'jeju', plan }, env('wando')).state;
+assert.ok(first.trip);
+assert.equal(book('B').current().plan, null);
+const second = book('A').apply({ type: 'interrupted', revision: first.revision }, env('wando')).state;
+assert.ok(second.plan && !second.trip);
+book('A').apply({ type: 'board', to: 'jeju' }, env('wando'));
+assert.equal(book('A').apply({ type: 'interrupted', revision: first.revision }, env('wando')).error, 'stale');
+assert.ok(book('A').current().trip);
+const transfer = book('A').apply({ type: 'land' }, env('jeju')).state;
+assert.equal(remaining(transfer.plan, 1400).to, 'udo');
+assert.equal(remaining(transfer.plan, 1400).legs[0].land, true);
+assert.equal(remaining(transfer.plan, 1400).legs[1].start > 1440, true);
+assert.equal(book('A').apply({ type: 'cancel' }, env('jeju')).state.plan, null);
+assert.ok(data.get(KEY));
+
+// Exercise the real panel through repeated opens. A transfer always needs a
+// new landing confirmation, even when the traveller returns as another body.
+class Element {
+  style = {};
+  children = [];
+  attrs = {};
+  constructor(tag) { this.tag = tag; }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  append(el) { this.children.push(el); }
+  replaceChildren(...kids) { this.children = kids; }
+  all() { return [this, ...this.children.flatMap(item => item.all())]; }
+}
+const panel = new Element('div');
+globalThis.document = { createElement: tag => new Element(tag) };
+globalThis.localStorage = store;
+let actor = 'player', pos = piers.wando, dispose, opened;
+const stamps = [], warnings = [], arrivals = [];
+const context = {
+  active: () => actor, position: () => pos, mode: () => 'foot', t: s => s,
+  now: () => new Date(2026, 0, 1, 7), notify: s => warnings.push(s),
+  arrived: (...args) => arrivals.push(args),
+  stamp: (...row) => stamps.push(row), openSection: id => { opened = id; },
+  go: async (lat, lon) => { pos = { lat, lon }; return true; },
+};
+const show = extras => {
+  dispose?.();
+  dispose = mount(panel, { ...context, ...extras });
+};
+const button = text => {
+  const b = panel.all().find(n => n.tag === 'button' && n.textContent.startsWith(text));
+  assert.ok(b, text);
+  return b.onclick;
+};
+const intent = { from: 'wando', to: 'udo', cargo: true };
+show({ intent });
+button('이 여정 저장')();
+for (const id of ['jeju', 'seong', 'udo']) {
+  show();
+  assert.equal(book(actor).current().plan.stops.at(-1), 'udo');
+  await button(id === 'seong' ? '섬 안 빠른 이동' : '승선 후 빠른 이동')();
+  assert.equal(book(actor).current().trip.to, id);
+  show({ intent: { from: 'pohang', to: 'jeo' } });
+  button('하선하고 방문 기록')();
+  assert.equal(stamps.at(-1)[2], id);
+}
+assert.equal(book(actor).current().plan, null);
+button('산지 장터에서 배송 확인')();
+assert.equal(opened, 'rural');
+assert.equal(warnings.length, 4);
+assert.deepEqual(arrivals.map(row => row[1]), ['wando', 'jeju', 'jeju', 'seong', 'seong', 'udo']);
+show({ isNext: (kind, id) => kind === 'islands' && id === 'udo' });
+button('현재 선착장 방문 확인')();
+assert.deepEqual(arrivals.at(-1), ['islands', 'udo']);
+assert.equal(stamps.length, 3);
+button('온 길로 돌아가기')();
+assert.deepEqual(book(actor).current().plan.stops, ['udo', 'seong', 'jeju', 'wando']);
+button('항구 출발과 도착 보기')();
+button('배편으로 돌아가기')();
+button('육지로 긴급 복귀')();
+button('여행 계속하기')();
+assert.ok(book(actor).current().plan);
+const beforeRescue = arrivals.length;
+show({ go: async () => false });
+button('육지로 긴급 복귀')();
+await button('복귀 확정')();
+assert.ok(book(actor).current().plan);
+show({ game: { weather: { mode: 'wind' }, st: { swimP: { on: true } } }, mode: () => 'other' });
+button('육지로 긴급 복귀')();
+await button('복귀 확정')();
+assert.equal(book(actor).current().plan, null);
+assert.equal(arrivals.length, beforeRescue);
+assert.equal(stamps.length, 3);
+assert.deepEqual(pos, { lat: piers.wando.lat, lon: piers.wando.lon });
+
+pos = piers.wando;
+show({ intent, go: async () => { throw Error('offline'); } });
+await button('승선 후 빠른 이동')();
+assert.equal(book(actor).current().trip, null);
+assert.ok(book(actor).current().plan);
+let finish;
+show({ go: () => new Promise(resolve => { finish = resolve; }) });
+const inFlight = button('승선 후 빠른 이동')();
+actor = 'visitor';
+show();
+finish(false);
+await inFlight;
+assert.equal(book('player').current().trip, null);
+assert.equal(book('visitor').current().plan, null);
+assert.equal(stamps.length, 3);
+const selected = () => panel.all().filter(e => e.tag === 'option' && e.selected).map(e => e.value);
+const via = { via: 'wando', from: 'cheong' };
+show({ intent: via });
+assert.deepEqual(selected(), ['wando', 'cheong']);
+pos = piers.cheong;
+show({ intent: via });
+assert.deepEqual(selected(), ['cheong', 'wando']);
+pos = piers.wando;
+const entries = optionsFor(pos, 450, book('visitor').current());
+assert.equal(entries.length, Object.values(piers).filter(p => p.island).length);
+const byId = id => entries.find(e => e.id === id);
+assert.equal(byId('udo').route.origin, 'wando');
+assert.equal(byId('udo').route.local, true);
+assert.equal(byId('udo').route.legs, 3);
+assert.equal(byId('jeo').route.local, false);
+assert.ok(['gang', 'pohang'].includes(byId('jeo').route.origin));
+assert.ok(matches(byId('udo'), 'new', '성 산 항', id => piers[id].name));
+assert.ok(!matches(byId('udo'), 'seen', '', id => piers[id].name));
+assert.ok(!matches(byId('jeo'), 'local', '', id => piers[id].name));
+show();
+button('섬 도감')();
+const search = panel.all().find(e => e.tag === 'input');
+search.value = '울릉';
+search.oninput();
+const visible = () => panel.all().filter(e => e.tag === 'section' && !e.hidden);
+assert.equal(visible().length, 1);
+assert.ok(visible()[0].all().some(e => e.textContent === piers.jeo.name));
+search.value = 'nonexistent';
+search.oninput();
+assert.equal(visible().length, 0);
+button('검색 초기화')();
+assert.equal(visible().length, entries.length);
+button('다음 미방문 섬으로')();
+assert.equal(selected()[0], 'wando');
+assert.ok(piers[selected()[1]].island);
+assert.equal(book('visitor').current().plan, null);
+dispose();
+console.log('Island transfer, counter navigation and interruption checks passed');

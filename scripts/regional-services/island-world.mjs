@@ -29,17 +29,31 @@ export async function openWorld() {
 
   // A bounded origin search plus a 12 m test walk, its A* margin and neighbouring
   // structures. Each area owns only its current terrain and collision chunks.
-  async function around(x, z, radius) {
+  async function around(x, z, radius, requiredCover) {
     const collider = new ChunkCollider(), tiles = new Map();
     const tile = (a, b) => tiles.get(Math.floor(a / 1000) + ',' + Math.floor(b / 1000));
+    const coverAt = (a, b) => {
+      const t = tile(a, b).dem;
+      return t.cover[Math.round((b - t.z0) / t.cell) * t.n + Math.round((a - t.x0) / t.cell)];
+    };
+    async function terrain(tx,tz) {
+      const key = tx + ',' + tz;
+      if (tiles.has(key)) return;
+      const raw = await kr.buildTerrain(tx, tz);
+      tiles.set(key, { raw, dem: decodeSurfaceTile(raw) });
+    }
+    // For shoreline checks the coarse source may flag a dry location.
+    // Sample the actual 10 m game surface before building any collision
+    // geometry. Reuse the same terrain buffer if the walk needs checking.
+    if (requiredCover !== undefined) {
+      await terrain(Math.floor(x / 1000), Math.floor(z / 1000));
+      if (coverAt(x,z) !== requiredCover) return null;
+    }
     const apron = radius + 85;
     for (let u = Math.floor((x - apron) / 500); u <= Math.floor((x + apron) / 500); u++) {
       for (let v = Math.floor((z - apron) / 500); v <= Math.floor((z + apron) / 500); v++) {
         const tx = Math.floor(u / 2), tz = Math.floor(v / 2), key = tx + ',' + tz;
-        if (!tiles.has(key)) {
-          const raw = await kr.buildTerrain(tx, tz);
-          tiles.set(key, { raw, dem: decodeSurfaceTile(raw) });
-        }
+        await terrain(tx,tz);
         const chunk = await kr.buildChunk(u, v);
         if (!chunk) continue;
         const buffer = chunk.raw, demBuf = tiles.get(key).raw;
@@ -50,10 +64,6 @@ export async function openWorld() {
         collider.setRoad(u + ',' + v, last.road, last.roadSegs);
       }
     }
-    const coverAt = (a, b) => {
-      const t = tile(a, b).dem;
-      return t.cover[Math.round((b - t.z0) / t.cell) * t.n + Math.round((a - t.x0) / t.cell)];
-    };
     function heightAt(a, b) {
       const t = tile(a, b).dem;
       return sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, a, b, t.cover);

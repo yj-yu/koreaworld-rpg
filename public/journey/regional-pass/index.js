@@ -116,7 +116,7 @@ export async function connect(ctx) {
     function home() {
       loads.cancel();
       reset();
-      if (!ready) {
+      if (!ready && current()) {
         note(t('저장한 여행을 불러오지 못했어요','Could not load saved journey'));
         const retry = action(t('다시 시도','Retry'),async()=>{
           retry.disabled = end.disabled = true;
@@ -130,7 +130,7 @@ export async function connect(ctx) {
         });
         const end = action(t('여행 그만두기','End journey'),()=>{
           ready = true;
-          pass.stop();
+            if (current()) pass.stop();
           home();
         });
         return;

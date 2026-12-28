@@ -38,7 +38,7 @@ try {
   override('__mapLayers', [layer]);
   override('performance', { now: () => now });
   override('setInterval', (run, ms) => {
-    assert.equal(ms, 1500);
+    assert.equal(ms, 250);
     timers.add(run);
     return run;
   });

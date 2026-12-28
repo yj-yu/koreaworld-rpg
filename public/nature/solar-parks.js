@@ -93,6 +93,34 @@ export function inPark(x, z) { for (const L of PARKS.values()) for (const p of L
 export function createSolarParks(env, scene) {
   const { THREE } = env, U = { uSunFill: { value: new THREE.Color(0) } }, stats = { tables: 0, parks: 0, ms: 0 }, solids = new Map();
   let index = null, asked = false, dead = false, mesh = null, job = null, raf = 0, lx = 1e9, lz = 1e9, wait = 0, looks = 0;
+  let expires = 0;
+  function release() {
+    if (!mesh) return;
+    mesh.removeFromParent();
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    mesh.dispose();
+    mesh = null;
+    expires = 0;
+  }
+  function retire(px, pz) {
+    // Test the published layout, not the centre of an unfinished replacement.
+    // A distant trip can leave the destination terrain unavailable for many ticks.
+    if (mesh.count) {
+      const { center, radius } = mesh.boundingSphere;
+      const dx = px - mesh.position.x - center.x, dz = pz - mesh.position.z - center.z;
+      if (dx * dx + dz * dz <= (SEEN + radius) ** 2) return;
+      mesh.removeFromParent();
+      mesh.count = stats.tables = stats.parks = 0;
+      block([]);
+      if (!job) lx = lz = 1e9;
+    }
+    // Keep one warm allocation through quick returns and tile seams.
+    // A suspended fill can still hold this mesh's row attribute.
+    const now = performance.now();
+    expires ||= now + 30000;
+    if (!job && now >= expires) release();
+  }
   function build() {
     const s = shape(), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(s.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(s.N, 3)); g.setAttribute('aSun', new THREE.Float32BufferAttribute(s.K, 1)); g.setIndex(s.I);
     const a = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4); a.usage = THREE.DynamicDrawUsage; g.setAttribute('aRow', a); // length, size, rise along the row, first metre of the pattern
@@ -190,6 +218,7 @@ if (glass > 0. && gl_FrontFacing) outgoingLight += fogColor * glass * (.045 + .7
     yield; mesh.instanceMatrix.array.set(M); R.array.set(Q); // at once: a half filled mesh is never shown
     for (const A of [mesh.instanceMatrix, R]) { A.clearUpdateRanges(); A.addUpdateRange(0, out.length * A.itemSize); A.needsUpdate = true; }
     mesh.count = stats.tables = out.length; stats.parks = parks; mesh.position.set(ox, 0, oz); mesh.updateMatrixWorld();
+    if (out.length) expires = 0;
     if (out.length) { mesh.boundingSphere.center.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2); mesh.boundingSphere.radius = hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2; if (!mesh.parent) scene.add(mesh); } else mesh.removeFromParent();
     block(out); // publish mesh and solids in the same frame
   }
@@ -220,9 +249,11 @@ if (glass > 0. && gl_FrontFacing) outgoingLight += fogColor * glass * (.045 + .7
       // Stop an old time-sliced fill before it can put solid tables back at
       // a distant previous stop. Keep short movements from starving the job.
       if (job && hypot(px - lx, pz - lz) > SEEN) job = null;
-      const moved = hypot(px - lx, pz - lz) >= 40; if (moved) looks = 0; if (job || !moved && (looks > 3 || --wait > 0)) return; if (!mesh && ![...PARKS.values()].some(L => L?.some(p => near(p.box, px, pz, SEEN)))) return;
+      if (mesh) retire(px, pz);
+      const moved = hypot(px - lx, pz - lz) >= 40; if (moved) looks = 0; if (job || !moved && (looks > 3 || --wait > 0)) return;
+      if (!mesh?.count && ![...PARKS.values()].some(L => L?.some(p => near(p.box, px, pz, SEEN)))) return;
       if (!ready({ x: px, z: pz, r: 60 })) return; lx = px; lz = pz; wait = 8 << looks++; job = fill(px, pz); raf ||= requestAnimationFrame(pump); // roads and ground further out arrive later: look again after 4, 8 and 16 s
     },
-    dispose() { dead = true; job = index = null; for (const [k, request] of pending) forget(k, request); cancelAnimationFrame(raf); block([]); PARKS.clear(); if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); } },
+    dispose() { dead = true; job = index = null; for (const [k, request] of pending) forget(k, request); cancelAnimationFrame(raf); block([]); PARKS.clear(); release(); },
   };
 }

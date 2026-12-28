@@ -69,7 +69,7 @@ export function findHeritage(rows, { query = '', district, type, stamp } = {}) {
 }
 
 // Only the most recent selection may publish results, even when the server ignores abort().
-export function provinceLoader(signal, fetchData = fetch) {
+export function provinceLoader(signal, fetchData = fetch, sources = provinces) {
   let current;
   signal.addEventListener('abort', () => current?.abort(), { once: true });
   return async (province, ready, failed) => {
@@ -77,10 +77,10 @@ export function provinceLoader(signal, fetchData = fetch) {
     current?.abort();
     const request = current = new AbortController();
     try {
-      const entry = provinces.find(([key]) => key === province);
-      if (!entry) throw Error('Unknown heritage region');
+      const entry = sources.find(([key]) => key === province);
+      if (!entry) throw Error('Unknown region');
       const response = await fetchData(entry[2], { signal: request.signal });
-      if (!response.ok) throw Error('Heritage register ' + response.status);
+      if (!response.ok) throw Error('Regional directory ' + response.status);
       if (request.signal.aborted) return;
       const payload = await response.json();
       if (!request.signal.aborted) ready(payload);

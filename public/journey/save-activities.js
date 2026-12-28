@@ -169,6 +169,7 @@ export function activityFields({ maxEntries, validKey, validString, invalid }) {
       merge: (a, b) => a && b ? mail.merge(a, b) : a || b,
     },
     hag: map(record({ d: day, n: count })),
+    marketPassport: map(value(v => v === 1 || v === 2, Math.max)),
     hagLog: recent(deal, 5, item => JSON.stringify([item.d, item.m]), (a, b) => b.d.localeCompare(a.d), true),
     finds: record({ snacks: map(stamp), nights: map(day) }),
     errands: record({ cities: map(count), day: map(day), done: count, best: optional(count) }),

@@ -170,24 +170,22 @@ export async function lookup(index, { kind, query, pos, romanize, signal, area, 
       // Either axis alone can rule a point out. Keep hypot for contenders:
       // bookmarks and stable tie order use the original unrounded score.
       const dx = row[1] - pos.x, dz = row[2] - pos.z;
-      if (cursor) {
-        // The mark is the last displayed score and the number already
-        // served at that score. Identical names and coordinates stay distinct.
-        if (cursor.score !== undefined) {
-          const score = Math.hypot(dx, dz) + penalty;
-          if (score < cursor.score) continue;
-          if (score === cursor.score && ties > 0) { ties--; continue; }
-          available++;
-          accept(best, row, score, size);
+      // Once full, even a discarded candidate can prove another page
+      // exists. Consume all ties at the bookmark before taking this shortcut.
+      if (best.length === size && !ties) {
+        const worst = best[size - 1].score;
+        if (Math.abs(dx) + penalty >= worst || Math.abs(dz) + penalty >= worst) {
+          if (cursor) available++;
           continue;
         }
+      }
+      const score = Math.hypot(dx, dz) + penalty;
+      if (cursor) {
+        if (score < cursor.score) continue;
+        if (score === cursor.score && ties > 0) { ties--; continue; }
         available++;
       }
-      if (best.length === size) {
-        const worst = best[size - 1].score;
-        if (Math.abs(dx) >= worst || Math.abs(dz) >= worst) continue;
-      }
-      accept(best, row, Math.hypot(dx, dz) + penalty, size);
+      accept(best, row, score, size);
     }
   }
   const hidden = best.length > limit ? best.pop().score : undefined;

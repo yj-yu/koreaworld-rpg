@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, unlinkSync } from 'node:fs';
+import { joinedTable } from './joined-ambiguity.mjs';
 import { districtDirectory } from './districts.mjs';
 import { loadAreas } from './areas.mjs';
 import { portal } from './portal.mjs';
@@ -14,6 +15,7 @@ import { leisure } from './leisure.mjs';
 import { collectLandmarks } from './shop-landmarks.mjs';
 import { fuelSigns } from './fuel-signs.mjs';
 import { grocers } from './grocers.mjs';
+import { collectTravelSigns, travelSigns } from './travel-signs.mjs';
 import { mills } from './mills.mjs';
 import { regionalSigns } from './signs.mjs';
 import { community } from './community.mjs';
@@ -70,11 +72,13 @@ const groups = new Map();
 const sources = {};
 const seen = new Set();
 const millCandidates = [], fuelCandidates = [], groceryCandidates = [];
-const shops = () => community(collectLandmarks(regionalSigns(), millCandidates, fuelCandidates, groceryCandidates));
+const travel = { homestay: [], garage: [] };
+const shops = () => community(collectLandmarks(collectTravelSigns(regionalSigns(), travel),
+  millCandidates, fuelCandidates, groceryCandidates));
 for (const provider of [nature, culture, schools, shops, transit, portal, attractions, outdoors, stations,
   () => monuments(areas), townServices, () => hamlets(groups), () => mills(millCandidates, groups),
   () => fuelSigns(fuelCandidates, groups), () => leisure(groups, areas), () => venues(groups, areas),
-  () => grocers(groceryCandidates, groups)]) {
+  () => grocers(groceryCandidates, groups), () => travelSigns(travel, groups)]) {
   for await (const { name, x, z, kind, source } of provider()) {
     if (!Number.isFinite(x) || !Number.isFinite(z) || !/^[a-z]+$/.test(kind) ||
         !name || name.length > 100 || /[<>\p{Cc}\p{Cf}]/u.test(name)) throw Error('Invalid ' + kind + ': ' + name);
@@ -117,7 +121,8 @@ const all = [...groups.values()].flat();
 const ko = index(emit => nameLeaves(all, false, emit));
 const en = index(emit => nameLeaves(all, true, emit));
 const directoryRows = directory.finish(page);
-const catalog = encode({ version: 1, nearby, ko, en, sources, areas: areas.names, districts: directoryRows,
+const joined = joinedTable(all, { nearby, areas: areas.names, districts: directoryRows });
+const catalog = encode({ version: 1, nearby, ko, en, joined, sources, areas: areas.names, districts: directoryRows,
   landings: landingRanges(groups) });
 if (Buffer.byteLength(catalog) > 65536) throw Error('Regional catalog exceeds 64 KiB: ' + Buffer.byteLength(catalog));
 // No nearby boxes or Latin ranges transfer for consonant searches.

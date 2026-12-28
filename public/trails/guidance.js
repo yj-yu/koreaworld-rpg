@@ -1,7 +1,8 @@
 import { createProgress } from './progress.js';
 
 const active = new WeakMap();
-const POLL_MS = 1500, LEAVE_M = 1500, NOTICE_MS = 30000;
+// Sample turns before the chord between two fixes cuts across a switchback.
+const POLL_MS = 250, LEAVE_M = 1500, NOTICE_MS = 30000;
 
 // The large map supplies the projection and clipping region. Draw only
 // this selected section. No canvases or per-frame point arrays.

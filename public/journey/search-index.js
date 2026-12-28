@@ -3,7 +3,7 @@
 // 검색 결과의 거리 기준(public/app-ext/search.js appendUnique)과 같게 400 m 밖의 동명 장소는 따로 둠.
 // 부제에 '도장', '맛 지도', '사진 명소', 노선 이름을 넣어 그 말로도 찾게 함(검색은 이름 + 부제로 맞춤)
 import { CITY_DATA } from './city-data.js';
-import { FOOD_DATA } from './food-data.js';
+import { FOOD_DATA, regionalMeals } from './food-data.js';
 import { PHOTO_DATA } from './photo-data.js';
 import { RAIL_DATA } from './rail-data.js';
 import { eachRailPoint } from './rail-points.js';
@@ -28,9 +28,18 @@ export function journeyRows(toXZ) {
     }
     rows.set(key, [n, subtitle, CAT[kind] || 'l', x, z]);
   }
-  for (const p of PHOTO_DATA.cities) for (const [n, k, la, lo] of p.spots) row(n, `${p.id} 📸 사진 명소`, k, la, lo);
-  for (const f of FOOD_DATA.cities) for (const [n, k, la, lo] of f.spots) row(n, `${f.id} 🍜 맛 지도`, k, la, lo);
-  for (const c of CITY_DATA.cities) for (const [n, k, la, lo] of c.spots) row(n, `${c.id} 🎫 도시 도장`, k, la, lo);
+  function group(spots, subtitle) {
+    for (const [n, kind, lat, lon] of spots) row(n, subtitle, kind, lat, lon);
+  }
+  for (const p of PHOTO_DATA.cities) group(p.spots, p.id + ' 📸 사진 명소');
+  for (const f of FOOD_DATA.cities) group(f.spots, f.id + ' 🍜 맛 지도');
+  for (const c of CITY_DATA.cities) group(c.spots, c.id + ' 🎫 도시 도장');
+  // These names are game dishes, not a restaurant listing. Use the dish as
+  // the search title for exact and translated matches. The market address
+  // is the same point used by on-foot tasting, even outside city circles.
+  for (const [city, market, lat, lon, dish] of regionalMeals()) {
+    row(dish, market + ', ' + city + ', 맛보기', 'm', lat, lon);
+  }
   const lines = RAIL_DATA.stations.map(() => []);
   for (const [, ln, st] of RAIL_DATA.lines) for (const i of st) if (!lines[i].includes(ln)) lines[i].push(ln);
   eachRailPoint(RAIL_DATA, (n, la, lo, i) => {

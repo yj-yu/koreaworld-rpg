@@ -11,6 +11,7 @@ import { extraStops } from '../scripts/lib/rail-services.mjs';
 const root = new URL('../', import.meta.url);
 const O = JSON.parse(readFileSync(new URL('public/chunks/manifest.json', root))).origin;
 const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
+const signs = JSON.parse(readFileSync(new URL('public/data/small-stations.json', root))).s;
 const saved = {};
 const core = createRailCore(data, toXZ, saved);
 const stations = new Map(core.stations.map(s => [s.name, s]));
@@ -42,8 +43,11 @@ for (const s of core.stations) {
 assert.equal(core.progress().got, stations.size);
 for (const s of core.stations) {
   const fresh = createRailCore(data, toXZ, {});
-  assert.ok(!fresh.stamp(s.x + STAMP_R + 1, s.z).stamped.includes(fresh.stations[s.i]));
-  assert.equal(fresh.stamp(s.x - STAMP_R + 1, s.z).stamped[0]?.name, s.name);
+  // Probe away from the platform so this boundary tests only the travel pin.
+  const sign = signs.find(([name]) => name === s.name);
+  const away = sign && sign[2] > s.x ? -1 : 1;
+  assert.ok(!fresh.stamp(s.x + away * (STAMP_R + 1), s.z).stamped.includes(fresh.stations[s.i]));
+  assert.equal(fresh.stamp(s.x + away * (STAMP_R - 1), s.z).stamped[0]?.name, s.name);
 }
 
 // Independently enumerate lines reachable in one change. Compare with the
@@ -89,6 +93,38 @@ assert.equal(ride(stations.get('문경'), stations.get('벌교')), null, 'multip
 assert.equal(ride(stations.get('보성'), stations.get('여천')).via, '순천');
 assert.equal(ride(stations.get('홍성'), stations.get('천안')).line, '장항선');
 assert.equal(ride(stations.get('문경'), stations.get('증평')).via, '충주');
+// Platform signs are separate physical targets, never extra stations.
+const halls = JSON.parse(readFileSync(new URL('public/props-ext/station-halls.json', root))).s;
+const platformCore = createRailCore(data, toXZ, {});
+let extraPlatforms = 0, matchedSigns = 0;
+for (const [name, , x, z, neighbours] of signs) {
+  const pin = stations.get(name);
+  if (!pin) continue;
+  // Check all station signs, including those already served by a baked exit.
+  matchedSigns++;
+  const gap = Math.hypot(x - pin.x, z - pin.z);
+  if (gap < STAMP_R) {
+    assert.deepEqual(platformCore.stamp(x, z, 42).stamped.map(s => s.name), [name]);
+    assert.deepEqual(platformCore.stamp(pin.x, pin.z).stamped, [], name);
+    continue;
+  }
+  extraPlatforms++;
+  assert.equal(signs.filter(row => row[0] === name).length, 1, name);
+  const adjacent = new Set(neighbours.map(i => signs[i][0]));
+  assert.ok(pin.lines.some(({ st }) => st.some((s, i) =>
+    adjacent.has(s.name) && Math.abs(i - st.indexOf(pin)) === 1)), name);
+  // A distant namesake alone is insufficient. Require a surveyed station hall.
+  if (gap > 600) assert.ok(halls.some(([n, hx, hz]) => n === name && Math.hypot(hx - x, hz - z) < 50), name);
+  const outerX = x + Math.sign(x - pin.x || 1) * STAMP_R;
+  assert.deepEqual(platformCore.stamp(outerX, z).stamped, [], name);
+  assert.deepEqual(platformCore.stamp(x, z, 42).stamped.map(s => s.name), [name]);
+  assert.equal(platformCore.saved[name], 42);
+  assert.deepEqual(platformCore.stamp(pin.x, pin.z).stamped, [], name);
+}
+assert.equal(extraPlatforms, 5);
+assert.equal(matchedSigns, 205);
+assert.deepEqual(platformCore.progress(), { got: matchedSigns, n: stations.size });
+
 const gzip = gzipSync(readFileSync(new URL('public/journey/rail-data.js', root))).length;
 assert.ok(gzip < 6 * 1024, 'keep the mobile rail payload within 6 KiB compressed');
 console.log('[PASS] rail network', stations.size, 'stops,', direct, 'direct,', transfers, 'one change, gzip', gzip);

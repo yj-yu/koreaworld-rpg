@@ -5,9 +5,17 @@ export const MAX_ROWS = 640;
 export const PAGE_BYTES = 32768;
 export const MAX_PAGES = 3;
 
-export function boxDistance(box, { x, z }) {
+export function boxDistance(box, position) {
+  return boundedDistance(box, position, Infinity);
+}
+
+// Both the itinerary radius and the last retained page give an upper
+// bound. Reject distant tiles on one axis, keeping boundary hits exact.
+export function boundedDistance(box, { x, z }, bound) {
   const dx = Math.max(box[0] - x, 0, x - box[2]);
+  if (dx > bound) return Infinity;
   const dz = Math.max(box[1] - z, 0, z - box[3]);
+  if (dz > bound) return Infinity;
   if (dx === 0) return dz;
   if (dz === 0) return dx;
   return Math.hypot(dx, dz);
@@ -21,8 +29,10 @@ export function spatialPlan(boxes, position, keep = boxes.length) {
   if (keep < 1) return [];
   const best = [];
   for (let page = 0; page < boxes.length; page++) {
-    const distance = boxDistance(boxes[page], position);
-    if (best.length === keep && distance >= best[keep - 1].distance) continue;
+    const full = best.length === keep;
+    const bound = full ? best[keep - 1].distance : Infinity;
+    const distance = boundedDistance(boxes[page], position, bound);
+    if (full && distance >= bound) continue;
     let i = Math.min(best.length, keep - 1);
     const item = best.length === keep ? best[i] : {};
     while (i > 0 && distance < best[i - 1].distance) {

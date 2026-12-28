@@ -61,6 +61,12 @@ function nearestRegion(data, x, z) {
   return best;
 }
 
+// Compare source rows, as several districts share a short name.
+export function changedDistrict(data, districtAt, x, z) {
+  const index = districtAt(x, z);
+  return index >= 0 && index * COLS !== nearestRegion(data, x, z);
+}
+
 /** What stands on block i, j of a county with this slope (metres per metre) */
 export function farmOf(i, j, region, slope) {
   if (!region || slope > STEEP) return 'plain';
@@ -252,19 +258,33 @@ export function layBlock(i, j, farm, region, angle, day) {
 }
 
 /** Points along a piece where the ground has to be free, about every 12 m, and the corners of wide ones */
-export function probes(p) {
-  const out = [];
+export function everyProbe(p, accept) {
   const n = Math.max(1, Math.round(p.l / 12));
   const c = Math.cos(p.yaw);
   const s = Math.sin(p.yaw);
-  const across = p.w > 4 ? [-.42, 0, .42] : [0];
+  const sides = p.w > 4 ? 1 : 0;
   for (let k = 0; k <= n; k++) {
     const u = (k / n - .5) * p.l * .98;
-    for (const a of across) out.push([p.x + c * u + s * a * p.w, p.z - s * u + c * a * p.w]);
+    for (let side = -sides; side <= sides; side++) {
+      const a = side * .42;
+      if (!accept(p.x + c * u + s * a * p.w, p.z - s * u + c * a * p.w, p)) return false;
+    }
   }
+  return true;
+}
+
+export function probes(p) {
+  const out = [];
+  everyProbe(p, (x, z) => out.push([x, z]));
   return out;
 }
 
 // Reed marsh of Suncheon Bay, which the land cover map takes for farmland: [x0, z0, x1, z1] round the rings of public/props/wetlands-data.js
 export const MARSH = [[46930, 297279, 47137, 297519], [47164, 297575, 47503, 297908], [47207, 297000, 47620, 297611], [47187, 296745, 47526, 297283]];
-export const inMarsh = (x, z) => MARSH.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);
+export function inMarsh(x, z) {
+  for (let i = 0; i < MARSH.length; i++) {
+    const r = MARSH[i];
+    if (x > r[0] && x < r[2] && z > r[1] && z < r[3]) return true;
+  }
+  return false;
+}

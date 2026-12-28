@@ -1,5 +1,7 @@
 // Haeundae landmarks with a close-up level (L.d) and a standard version (L.b).
 // Usage: node scripts/gen-haeundae-details.mjs [id ...]
+// Science museum (Blender 4.3.2 on PATH, including both forecourts):
+// node scripts/gen-haeundae-details.mjs busan-national-science-museum
 // BEXCO alone (Blender 4.3.2 on PATH, includes the local grade and entrance):
 // node scripts/gen-haeundae-details.mjs civic-busan-bexco
 //
@@ -31,6 +33,7 @@ import { gwangalli } from './lib/haeundae/gwangalli.mjs';
 import { marina } from './lib/haeundae/marina.mjs';
 import { centum } from './lib/haeundae/centum.mjs';
 import { songjeong } from './lib/haeundae/songjeong.mjs';
+import { registerScience } from './lib/haeundae/science-ground.mjs';
 import { science } from './lib/haeundae/science.mjs';
 import { dadaepo } from './lib/haeundae/dadaepo.mjs';
 
@@ -43,8 +46,8 @@ const want = process.argv.slice(2);
 for (const id of want.length ? want : Object.keys(MODELS)) {
   const { L, coll, finish, ...rest } = MODELS[id]();
   const stats = await exportLeveled(L, id, {finish});
-  if (id === 'civic-busan-bexco') {
-    registerBexco({coll,...rest});
+  if (id === 'civic-busan-bexco' || id === 'busan-national-science-museum') {
+    (id === 'civic-busan-bexco' ? registerBexco : registerScience)({coll,...rest});
     registerFiles(['public/models/heroes/'+id+'.glb']);
     console.log(JSON.stringify(stats));
   } else console.log(JSON.stringify(stats), JSON.stringify({coll,...rest}));

@@ -19,9 +19,21 @@ const categories = new Map(Object.entries(labels).map(([kind, text]) =>
   [text.split(' (')[0].replaceAll(' ', ''), kind]));
 for (const [text, kind] of Object.entries({
   체육시설: 'sport', 체육관: 'sport', 문화시설: 'civic', 주민시설: 'civic',
+  // Match the visible English menu names in either word order.
+  touristattraction: 'attraction', ruralexperiencevillage: 'village',
+  touristinformationcentre: 'touristinfo', touristinformationcenter: 'touristinfo',
+  localsportsfacility: 'sport', sportsfacility: 'sport', communityandculturalvenue: 'civic',
+  localmarket: 'market', registeredheritage: 'monument', townshipnoticeboard: 'board',
+  farmequipmentrentalyard: 'machinery', villageentrance: 'hamlet',
+  ricecakeshopandricemillsign: 'mill', ricemill: 'mill', gasstationsign: 'fuel',
+  grocerystore: 'grocer', localgrocerysign: 'grocer', guesthouse: 'homestay',
+  guesthousesign: 'homestay', autorepairsign: 'garage', autorepairshop: 'garage',
   sports: 'sport', civic: 'civic', communitycenter: 'civic',
   슈퍼: 'grocer', 수퍼: 'grocer', 슈퍼마켓: 'grocer', 수퍼마켓: 'grocer', 동네슈퍼: 'grocer',
   grocery: 'grocer', groceryshop: 'grocer', supermarket: 'grocer',
+  민박: 'homestay', 민박집: 'homestay', 농어촌민박: 'homestay', homestay: 'homestay',
+  자동차정비소: 'garage', 정비소: 'garage', 카센터: 'garage', 카센타: 'garage',
+  garage: 'garage', autorepair: 'garage', carrepair: 'garage',
   주유소: 'fuel', 방앗간: 'mill', 안내판: 'board', 농기계임대소: 'machinery',
   gasstation: 'fuel', mill: 'mill', protectedtree: 'tree', villagegate: 'hamlet',
   noticeboard: 'board', farmmachineryrental: 'machinery', petrolstation: 'fuel',
@@ -81,7 +93,7 @@ export function districtQuery(index, query, romanize) {
 }
 
 function category(words) {
-  const text = words.join('');
+  const text = words.join('').replace(/\(2017-2020records\)$/, '');
   if (categories.has(text)) return categories.get(text);
   if (/^[a-z]+s$/.test(text)) return categories.get(text.replace(/ies$|s$/, ending => ending === 'ies' ? 'y' : ''));
 }
@@ -101,17 +113,55 @@ function spellings(areas, romanize) {
 // Derive choices only for a complete service query. One province directory
 // is fetched after selection, never one per homonym or per constituent ward.
 export function serviceAreas(index, query, romanize) {
-  if (!index.districts || !index.areas || !query || query.length > 100 || !/\s/.test(query)) return;
-  const words = query.normalize('NFC').toLowerCase().trim().split(/\s+/);
+  if (!index.districts || !index.areas || !query || query.length > 100) return;
+  const normalized = query.normalize('NFC');
+  if (!/\s|에있는|에서|의/.test(normalized)) return;
+  const words = normalized.toLowerCase().trim().split(/\s+/);
   const separator = words.indexOf('in');
-  if (separator > 0 && separator <= 3 && separator < words.length - 1) {
+  if (separator > 0 && separator <= 7 && separator < words.length - 1) {
     const kind = category(words.slice(0, separator));
     if (kind && index.nearby[kind]) return resolveArea(index, words.slice(separator + 1), romanize, kind, spellings(index.areas, romanize));
   }
-  for (let i = Math.max(1, words.length - 3); i < words.length; i++) {
+  for (let i = Math.max(1, words.length - 7); i < words.length; i++) {
     const kind = category(words.slice(i));
     if (!kind || !index.nearby[kind]) continue;
     const choices = resolveArea(index, words.slice(0, i), romanize, kind, spellings(index.areas, romanize));
+    if (choices) return choices;
+  }
+  // Only after ordinary district names have had priority. Require a particle
+  // and a complete category so a shop name such as 고성약국 remains literal.
+  const text = words.join('');
+  if (!/^[가-힣]+$/.test(text)) return;
+  for (const match of text.matchAll(/에있는|에서|의/g)) {
+    if (match.index < 2) continue;
+    const suffix = text.slice(match.index + match[0].length).replace(/찾기$/, '');
+    const kind = categories.get(suffix);
+    if (!kind || !index.nearby[kind]) continue;
+    const choices = resolveArea(index, [text.slice(0, match.index)], undefined, kind);
+    if (choices) return choices;
+  }
+}
+
+// A collision only offers the existing name search alongside the district.
+// A missing table (cached older catalog) likewise keeps literal names visible.
+export function joinedKey(text) {
+  let value = 0;
+  for (const ch of text.normalize('NFC').trim()) value = (value * 31 + ch.charCodeAt(0)) & 0xffffff;
+  return value.toString(36);
+}
+
+// A joined spelling can also be the actual name of a place (강진군도서관).
+// Only infer a district category after an administrative suffix.
+// Short forms like 군산 and arbitrary name fragments stay name searches.
+export function joinedServices(index, query) {
+  if (!index.districts || !index.areas || !query || query.length > 100) return;
+  const text = query.normalize('NFC').trim();
+  if (!/^[가-힣]+$/.test(text)) return;
+  for (let i = text.length - 1; i >= 2; i--) {
+    if (!'시군구'.includes(text[i - 1])) continue;
+    const kind = categories.get(text.slice(i));
+    if (!kind || !index.nearby[kind]) continue;
+    const choices = resolveArea(index, [text.slice(0, i)], undefined, kind);
     if (choices) return choices;
   }
 }
@@ -128,6 +178,22 @@ function possibleStart(area, locality, leading) {
   return area.startsWith('전남광주') && locality.startsWith(leading('광'));
 }
 
+// English place labels put the province last ("Ulleung, Gyeongbuk").
+// Restore the catalog order only inside the administrative part of a
+// query. Preserve the unit so County cannot match a like-named city.
+function englishLocality(words) {
+  const parts = words.join(' ').split(',');
+  if (parts.length > 3) return '';
+  let name = '';
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const part = parts[i].trim();
+    if (!/^[a-z]+(?:[- ][a-z]+)*$/.test(part)) return '';
+    name += part.replace(/ county$/, 'gun').replace(/ city$/, 'si')
+      .replace(/ district$/, 'gu').replace(/[ -]/g, '');
+  }
+  return name;
+}
+
 function resolveArea(index, words, romanize, kind, cache = new Map()) {
   const exact = index.areas.indexOf(words.join(' '));
   if (exact > 0) {
@@ -135,7 +201,11 @@ function resolveArea(index, words, romanize, kind, cache = new Map()) {
     const province = index.districts.findIndex(([name]) => name === parent);
     if (province >= 0) return [{ province, ids: new Set([exact]), kind, name: index.areas[exact] }];
   }
-  const locality = words.join('').replaceAll('-', '');
+  let locality = words.join('').replaceAll('-', '');
+  if (locality.includes(',') || /^(city|county|district)$/.test(words.at(-1))) {
+    locality = englishLocality(words);
+    if (!locality) return;
+  }
   const latin = /^[a-z]+$/.test(locality);
   if (latin && !romanize) return;
   const leading = latin && typeof romanize.leadingSounds === 'function' && romanize.leadingSounds;

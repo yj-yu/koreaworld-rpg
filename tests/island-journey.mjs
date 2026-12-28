@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import { piers } from '../public/journey/islands/piers.js';
+import {
+  nearest, edges, leg, sailings, hold, next, itineraries,
+} from '../public/journey/islands/network.js';
+import {
+  KEY, activity, completed, openBook, readBook, rescue,
+} from '../public/journey/islands/log.js';
+import { liveBoard } from '../public/journey/islands/view.js';
+
+const store = new Map();
+const storage = { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) };
+const at = Date.UTC(2026, 0, 1);
+const env = (p, mode = 'foot') => ({ at, position: piers[p], mode });
+const open = (a = 'me') => openBook(a, storage);
+
+assert.equal(nearest(null), null);
+assert.equal(nearest({ lat: NaN, lon: NaN }), null);
+assert.equal(nearest({ lat: 37.56, lon: 126.97 }), null);
+assert.equal(new Set(sailings.map(l => l.id)).size, sailings.length);
+for (const [id, p] of Object.entries(piers)) {
+  assert.equal(nearest(p).id, id);
+  assert.ok(edges(id).length);
+  const book = open().current();
+  if (p.island) {
+    const back = rescue(book, p);
+    assert.ok(back && !piers[back].island, 'escape from ' + id);
+  }
+  for (const e of edges(id)) {
+    const reverse = leg(e.to, id);
+    assert.equal(reverse.id, e.id);
+    assert.equal(reverse.minutes, e.minutes);
+    if (!e.land) {
+      assert.equal(e.schedule, 'estimate');
+      assert.equal(e.path, undefined, 'never draw a straight line across land');
+      assert.ok(next(e, 1100).start > 1440);
+    }
+  }
+  for (const time of [0, 390, 900, 1439]) {
+    for (const trip of itineraries(id, time)) {
+      let settled = time, current = id;
+      const seen = new Set([id]);
+      for (const e of trip.legs) {
+        assert.equal(current, e.from);
+        assert.ok(e.start >= settled && e.end > e.start);
+        assert.ok(!seen.has(e.to));
+        seen.add(e.to);
+        current = e.to;
+        settled = e.end + 15;
+      }
+      assert.equal(current, trip.to);
+    }
+  }
+}
+assert.equal(hold({ liveOn: true, liveData: { waveM: 3 } }), null);
+assert.equal(hold({ liveOn: true, liveData: { waveM: 3.1 } }), 'wind');
+assert.equal(hold({ climOn: true, liveData: { windSpeedMs: 11 } }), 'wind');
+assert.equal(hold({ liveOn: true, liveData: { visM: 999 } }), 'fog');
+assert.equal(hold({ mode: 'wind' }), 'wind');
+assert.equal(activity('jeo', new Date(2026, 0, 1, 0)), 'rest');
+assert.equal(activity('jeo', new Date(2026, 0, 1, 10)), 'market');
+assert.equal(activity('wando', new Date(2026, 0, 1, 10)), 'sort');
+const cross = itineraries('wando', 0).find(t => t.to === 'udo');
+assert.ok(cross.legs.some(e => e.land));
+assert.equal(cross.legs.at(-1).from, 'seong');
+assert.equal(itineraries('jeo', 0).length, 2);
+
+// Pick up a crate, reject a stale origin, then transfer across a reload.
+const collect = { type: 'collect', pier: 'wando', to: 'cheong' };
+const board = { ...collect, type: 'board' };
+assert.equal(open().apply(collect, env('nok')).error, 'away');
+assert.equal(open().apply(collect, env('wando', 'drive')).error, 'walk');
+assert.equal(open().apply(collect, { ...env('wando'), weather: { mode: 'wind' } }).error, 'wind');
+assert.ok(!open().apply(collect, env('wando')).error);
+assert.equal(open().apply(collect, env('wando')).error, 'parcel');
+assert.equal(open().apply({ type: 'deliver' }, env('cheong')).error, 'parcel');
+assert.equal(open().apply(board, { ...env('wando'), weather: { mode: 'wind' } }).error, 'wind');
+assert.equal(open().apply({ ...board, to: 'jeju' }, env('wando')).error, 'parcel');
+assert.equal(open().apply({ ...board, to: 'jeo' }, env('wando')).error, 'route');
+assert.ok(open().apply(board, env('wando')).state.trip);
+assert.equal(open().apply({ type: 'visit' }, env('cheong')).error, 'aboard');
+assert.equal(open().apply({ type: 'rescued', pier: 'wando' }, env('cheong')).error, 'away');
+assert.equal(open().apply(board, env('wando')).error, 'aboard');
+assert.equal(open().apply({ type: 'land' }, env('wando')).error, 'away');
+assert.equal(open('citizen').current().trip, null);
+assert.equal(open('citizen').apply({ type: 'land' }, env('cheong')).error, 'away');
+assert.equal(open().apply({ type: 'land' }, env('cheong')).stamp, 'cheong');
+assert.equal(open().apply({ type: 'visit' }, env('cheong')).stamp, null);
+assert.equal(open().apply({ type: 'visit' }, env('cheong')).arrived, 'cheong');
+assert.equal(open().apply({ type: 'land' }, env('cheong')).error, 'away');
+assert.equal(rescue(open().current(), piers.cheong), 'wando');
+assert.equal(open().apply({ type: 'deliver' }, env('nok')).error, 'parcel');
+assert.ok(open().apply({ type: 'deliver' }, env('cheong')).state);
+assert.ok(completed(open().current(), 'wando', 'cheong'));
+assert.equal(open().apply({ type: 'deliver' }, env('cheong')).error, 'parcel');
+assert.equal(open().apply(collect, env('wando')).error, 'parcel');
+assert.equal(open('citizen').apply(board, env('wando')).state.trip.to, 'cheong');
+assert.equal(open('citizen').apply({ type: 'cancel' }, env('wando')).state.trip, null);
+assert.equal(open('citizen').apply({ type: 'land' }, env('cheong')).error, 'away');
+assert.equal(rescue(open().current(), { lat: 37.56, lon: 126.97 }), null);
+for (const p of Object.values(piers).filter(q => !q.island)) {
+  assert.equal(rescue(open().current(), p), null);
+}
+
+// No silent save repair, lost fields or overwritten future versions.
+const raw = JSON.parse(storage.getItem(KEY));
+raw.actors['id:me'].futureField = 'kept';
+raw.other = true;
+storage.setItem(KEY, JSON.stringify(raw));
+open().apply({ type: 'visit' }, env('udo'));
+assert.equal(open().current().futureField, 'kept');
+assert.ok(JSON.parse(storage.getItem(KEY)).other);
+assert.throws(() => readBook('!', 'me'));
+assert.throws(() => readBook('{"version":2}', 'me'));
+assert.throws(() => openBook('me', { ...storage, setItem() { throw Error('full'); } })
+  .apply({ type: 'visit' }, env('jeo')));
+assert.equal(open().current().visits.jeo, undefined);
+
+const signs = [];
+const harbours = {
+  ports: [{ id: 'mokpo', e: 0, l: { b: 'jeju' } }, { id: 'jeju', name: 'Jeju' }],
+  now: () => ({ left: 77.5 }), goes: () => true,
+};
+liveBoard({ game: { harbours }, t: s => s }, 'mokpo', s => signs.push(s));
+assert.match(signs[0], /Jeju.*78/);
+console.log('Island journeys passed:', Object.keys(piers).length, 'piers,', sailings.length, 'ferry links');

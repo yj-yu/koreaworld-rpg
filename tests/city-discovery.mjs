@@ -133,6 +133,14 @@ const saved = JSON.parse(mem.get(STORE_KEY));
 assert.ok(saved.cities['경북 경주시'] && saved.spots[g0.id], 'saved to localStorage');
 const cards = cd.cards(g0.x, g0.z);
 assert.equal(cards.length, CITY_DATA.cities.length); assert.ok(cards[0].got && cards[0].title.includes('경주'), cards[0].title);
+// Paging must preserve the visited-first order and the detail for every stop.
+const pages = cd.cityPages(g0.x, g0.z);
+assert.equal(pages.length, cards.length);
+const details = ({ here, got, title, desc }) => ({ here, got, title, desc });
+for (let offset = 0; offset < pages.length; offset += 18) {
+  assert.deepEqual(pages.slice(offset, offset + 18).map(details), cards.slice(offset, offset + 18).map(details));
+}
+assert.deepEqual(pages.slice(pages.length), []);
 cards[0].go(); assert.equal(tele.length, 1); assert.ok(Math.hypot(tele[0][0] - g0.x, tele[0][1] - g0.z) > 1, 'go lands at city centre, not on a spot');
 assert.deepEqual(cd.summary(), { cities: 1, complete: gyeongju.spots.length === 1 ? 1 : 0, total: CITY_DATA.cities.length });
 

@@ -32,8 +32,13 @@ export const WATER_NAME = { sea: '넓은 물', fresh: '민물' };
 export function waterKind(isWater, x, z) {
   if (typeof isWater !== 'function') return 'fresh';
   let n = 0;
-  for (let k = 0; k < WIDE_N; k++) { const a = k * Math.PI * 2 / WIDE_N; if (isWater(x + Math.cos(a) * WIDE_R, z + Math.sin(a) * WIDE_R)) n++; }
-  return n >= WIDE_MIN ? 'sea' : 'fresh';
+  for (let k = 0; k < WIDE_N; k++) {
+    const a = k * Math.PI * 2 / WIDE_N;
+    if (isWater(x + Math.cos(a) * WIDE_R, z + Math.sin(a) * WIDE_R)) {
+      if (++n >= WIDE_MIN) return 'sea';
+    } else if (n + WIDE_N - k - 1 < WIDE_MIN) break;
+  }
+  return 'fresh';
 }
 export const fishIn = (kind, month) => FISH.filter(f => f[1] === kind && (!f[2].length || f[2].includes(month)));
 export function pickFish(kind, month, rnd = () => Math.random()) {
@@ -47,6 +52,12 @@ export function createFishing(saved, rnd = () => Math.random()) {
   if (!saved.fish || typeof saved.fish !== 'object' || Array.isArray(saved.fish)) saved.fish = {};
   const S = saved.fish;
   if (!S.log || typeof S.log !== 'object' || Array.isArray(S.log)) S.log = {};
+  // Ignore species from newer saves without erasing them.
+  for (const [name] of FISH) {
+    const entry = S.log[name];
+    if (entry !== undefined && (!Number.isSafeInteger(entry?.n) || entry.n < 1 ||
+        !Number.isFinite(entry.best) || entry.best <= 0)) delete S.log[name];
+  }
   if (!Number.isInteger(S.casts) || S.casts < 0) S.casts = 0;
   let line = null;
   // 던지기: { city, kind(sea|fresh), month }
@@ -60,7 +71,9 @@ export function createFishing(saved, rnd = () => Math.random()) {
     const [name] = f, prev = S.log[name], first = !prev;
     const e = prev || (S.log[name] = { n: 0, best: 0, first: now, city });
     e.n++; const rec = cm > e.best; if (rec) e.best = cm;
-    return { first, rec: rec && !first, n: Object.keys(S.log).length };
+    let n = 0;
+    for (const [species] of FISH) if (S.log[species]) n++;
+    return { first, rec: rec && !first, n };
   }
   // 챔질: 입질 전이면 early(빈 바늘), 입질 BITE_S 안이면 catch, 지나면 late
   function hook(now) {

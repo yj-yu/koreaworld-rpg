@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-science",
+  "kind": "landmark",
+  "name": "Gwangju National Science Museum (국립광주과학관)",
+  "files": [
+    "models/heroes/gwangju-science.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8498797,
+    35.2298979
+  ],
+  "notes": "Original model and textures by scripts/gen-gwangju-science.mjs. Main hall and Space 360 footprint references from OpenStreetMap contributors (ODbL), ways 398110506 and 565081133. Reflecting ponds based on ways 473540624 and 473541081. Heights, facade, gallery ramp and landscaping estimated. See audit/regional-landmarks/gwangju-science.md."
+}

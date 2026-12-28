@@ -3,7 +3,7 @@ import { fineHeight } from '../src/chunk-decode.js';
 // sides. The mesh, silhouette and collision roof must stay registered.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import '../scripts/lib/world-static.mjs';
+import { WORLD_STATIC } from '../scripts/lib/world-static.mjs';
 import '../scripts/bake-seoul-tower-heights.mjs';
 import { localLandmarkFiles } from './helpers/landmark-meshes.mjs';
 import { Scene } from '../src/three-ns.js';
@@ -13,6 +13,13 @@ import { ChunkCollider, decodeSurfaceTile, sampleTri } from '../src/streamer.js'
 
 const catalog = JSON.parse(readFileSync('public/data/landmarks-meta.json'));
 const { origin, terrain } = JSON.parse(readFileSync('public/chunks/manifest.json'));
+
+// The PC loader builds the nationwide placement table before selecting
+// a district. A missing height here can stop a visit as far away as Hamhung.
+for (const { id, glb } of catalog.meta) {
+  if (glb) assert.ok(Number.isFinite(WORLD_STATIC.landmarkDemY[id]), 'Missing ground height for ' + id);
+}
+
 const tiles = new Map();
 function ground(x, z) {
   const [tx, tz] = terrainTileCoords(x, z);

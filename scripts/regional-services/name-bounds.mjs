@@ -15,11 +15,13 @@ export function nameBounds(ranges) {
     }
     const left = distinctLength(start, ranges[i - 1]?.[1]);
     const right = distinctLength(end, ranges[i + 1]?.[0]);
-    // The sentinel sorts after all compacted letters and digits. Expanding
-    // across an empty gap can cost one read on a miss. A matching prefix
-    // always selects exactly the original set of pages.
-    const high = right < end.length && Buffer.byteLength(end.slice(right)) > 3
-      ? end.slice(0, right) + '\uffff' : end;
+    // Bound only the actual suffix. An ASCII digit or Latin letter
+    // sorts below "{", even if a later character is Hangul. A wider
+    // sentinel is needed when the suffix itself starts with Hangul.
+    const suffix = end.slice(right);
+    const ceiling = suffix[0] < '{' ? '{' : '\uffff';
+    const high = Buffer.byteLength(suffix) > Buffer.byteLength(ceiling)
+      ? end.slice(0, right) + ceiling : end;
     return [start.slice(0, left), high];
   });
 }

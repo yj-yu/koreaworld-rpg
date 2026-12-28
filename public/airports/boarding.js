@@ -67,6 +67,7 @@ function occupants(field,t) {
 
 export function boarding(field,stands,ready,detach,time=clock) {
   let inside, ticket, flight, passenger, reservation, run, pilot, left=null;
+  let cabinRow;
   let screened=false,checking=0,arrival=false;
   let leavingHall=false;
   const current=(t,ms=time.now())=>schedule(field,t,ms);
@@ -121,7 +122,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
     leaveCabin();
     cancelPilot();
     if(passenger)passenger.hallEye=false;
-    inside=ticket=passenger=run=undefined;
+    inside=ticket=passenger=run=cabinRow=undefined;
     checking=0;screened=arrival=leavingHall=false;
   }
   function walk(p,oldX,oldZ,st,toast,dt) {
@@ -141,6 +142,9 @@ export function boarding(field,stands,ready,detach,time=clock) {
     const [d,k]=local(t,oldX,oldZ), [nx,nz]=local(t,p.x,p.z);
     if(Math.abs(d-t.door)>17 || k<elbow-cabinLength || k>26) {clear();return;}
     if(!arrival && run && time.now()>=run.at*1000) {
+      // This frame's requested step has not passed collision yet. Freeze
+      // the last accepted position before deciding who made the flight.
+      p.x=oldX;p.z=oldZ;
       if(cabin(st)) {
         const stand=inside, booking=run;
         const manual=pilot?.ready && pilot.crew===st.airCrew && pilot;
@@ -174,7 +178,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
         return p.y;
       }
       // Nobody is left standing on a moving bridge after a missed flight.
-      cancelPilot();run=undefined;
+      cancelPilot();run=cabinRow=undefined;
       if(t.hub){[p.x,p.z]=point(t,0,-16.4);left={t,missed:true};clear();st.hallEye=true;return field.y+t.deck;}
       [p.x,p.z]=point(t,t.door,-11);
       checkIn.missed(toast);
@@ -257,7 +261,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
     }
     if(pilot && !cabin(st))cancelPilot();
     if(z> -16.7){
-      run=undefined;
+      run=cabinRow=undefined;
       arrival=false;
     }
     if(k>=23 && z<23)st.camPitch=.02;
@@ -419,7 +423,18 @@ export function boarding(field,stands,ready,detach,time=clock) {
       panel.manual=active&&!!pilot?.ready;
       panel.occupied=active&&occupied();
       panel.incoming=incoming;
-      s.status(booking,panel);
+      // A late timetable download can replace a regional flight mid-boarding.
+      // Keep its ticket intact and tick a separate monitor row until exit.
+      // The replacement's onward flights don't belong to this ticket.
+      if(boarded&&!s.hub&&(run.slot!==booking.slot||run.number!==booking.number||
+         run.dest!==booking.dest||run.time!==booking.time)){
+        const row=cabinRow??={...run,real:false};
+        row.elapsed=now/1000-run.start;
+        row.left=Math.ceil(run.at-now/1000);
+        row.open=booking.slot===run.slot&&booking.open;
+        row.next=booking.next;
+        s.status(row,panel);
+      }else s.status(booking,panel);
     }
     reservation=null;
   }

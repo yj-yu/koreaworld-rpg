@@ -94,6 +94,34 @@ async function recover(file) {
   places.release();
 }
 
+// A parseable page from an interrupted deployment must not poison a visit.
+// Use real Chungnam records so even the wrong-location page has the right size.
+async function mismatchedPage() {
+  const f = fixture();
+  await f.enter();
+  const misplaced = structuredClone(chungnam);
+  misplaced.t[0] = gangwon.t.find(([, , z]) => z < 0);
+  assert.ok(misplaced.t[0]);
+  for (const [delay, page] of [
+    [1000, { c: [], t: [] }],
+    [4000, { ...chungnam, t: chungnam.t.slice(1) }],
+    [16000, misplaced],
+  ]) {
+    f.latest('chungnam.json').resolve(page);
+    await settle();
+    assert.deepEqual(f.places.loaded, []);
+    assert.equal(f.changes, 0);
+    assert.equal(f.places.tag([taean])[0], taean);
+    await retry(delay);
+  }
+  f.latest('chungnam.json').resolve(chungnam);
+  await settle();
+  checkTaean(f.places);
+  assert.equal(f.changes, 1);
+  assert.equal(f.requests('index.json').length, 1);
+  f.places.release();
+}
+
 async function lateProvince(reject) {
   const f = fixture();
   await f.enter();
@@ -243,6 +271,7 @@ try {
     return serial;
   };
   globalThis.clearTimeout = id => timers.delete(id);
+  await mismatchedPage();
   await run();
   assert.equal(timers.size, 0);
 } finally {

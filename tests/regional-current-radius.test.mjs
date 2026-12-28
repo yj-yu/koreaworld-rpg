@@ -117,3 +117,39 @@ test('a Goseong village gate with no search pin reaches Cheongho Pharmacy only a
   assert.deepEqual(wide.rows[0].slice(3, 5), [127588, -103532]);
   assert.equal(wide.rows[0][5], 'SE');
 });
+
+test('changing services at a village reuses only local boxes and releases them on departure', async t => {
+  const calls = serve(t, url => JSON.parse(readFileSync(url)));
+  const indexes = () => calls.filter(p => p.endsWith('regional-index.json')).length;
+  const origin = { x: 169530, z: -21957 };
+  const picker = await visit('current', undefined, origin);
+  const initial = await visit('currentfind:bus', picker);
+  const second = await visit('currentpage:next', initial);
+  const wide = await visit('currentradius:30000', second);
+  const moved = { x: 343822, z: 2808 };
+  const types = await visit('currenttypes', wide, moved);
+  assert.equal(types.pager.current.result, undefined);
+  assert.ok(types.directory.count <= 128);
+  assert.equal(types.directory.ko, undefined);
+  assert.equal(types.directory.en, undefined);
+  const other = await visit('currentfind:pharmacy', types, moved);
+  assert.equal(indexes(), 1);
+  assert.deepEqual(other.pager.current.origin, origin);
+  assert.equal((await visit('choose', initial)).access.base.directory, undefined);
+  const restart = await visit('current', other, moved);
+  assert.equal(restart.directory, undefined);
+  assert.deepEqual(restart.pager.current.origin, moved);
+  const fresh = await visit('currentfind:pharmacy', await visit('current', undefined, origin));
+  assert.deepEqual(other.rows, fresh.rows);
+  assert.equal(indexes(), 2);
+});
+
+test('an oversized local directory falls back to a fresh read without losing matches', async t => {
+  const pages = Array.from({ length: 129 }, (_, i) => [point(i)]);
+  const calls = serve(t, fixture(pages));
+  const first = await visit('currentfind:pharmacy', await visit('current'));
+  assert.equal(first.directory, undefined);
+  const again = await visit('currentfind:pharmacy', await visit('currenttypes', first));
+  assert.deepEqual(again.rows, first.rows);
+  assert.equal(calls.filter(p => p.endsWith('regional-index.json')).length, 2);
+});

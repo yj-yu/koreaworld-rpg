@@ -35,23 +35,22 @@ function valid(rows,key) {
 
 export function localDirectory(request=fetch,delay=150) {
   const cache=new Map();
-  let timer,active,left,right,top,bottom;
+  let active,left,right,top,bottom;
   function retire(keep) {
     for(const [key,entry] of cache) if(!keep.includes(key)) {
-      entry.controller.abort();
+      clearTimeout(entry.timer);
+      entry.controller?.abort();
       cache.delete(key);
     }
   }
   function stop() {
-    clearTimeout(timer);
     active=undefined;
     retire([]);
   }
-  async function load(key,dirty) {
-    const controller=new AbortController();
-    const {signal}=controller;
-    const entry={controller,rows:[]};
-    cache.set(key,entry);
+  async function load(key,entry,dirty) {
+    entry.timer=undefined;
+    entry.controller=new AbortController();
+    const {signal}=entry.controller;
     try {
       const response=await request('data/atlas-poi/'+key+'.json',{signal,priority:'low'});
       if(!response.ok || signal.aborted) return;
@@ -75,12 +74,15 @@ export function localDirectory(request=fetch,delay=150) {
       left=a; right=b; top=c; bottom=d;
       const keys=visibleSheets(bounds);
       if(!active || keys.length!==active.length || keys.some((k,i)=>k!==active[i])) {
-        clearTimeout(timer);
         retire(keys);
         active=keys;
-        if(keys.some(k=>!cache.has(k))) timer=setTimeout(()=>{
-          for(const key of keys) if(!cache.has(key)) load(key,dirty);
-        },delay);
+        // Debounce each visible sheet independently. Crossing a seam must
+        // not postpone sheets that stayed on screen during the entire pan.
+        for(const key of keys) if(!cache.has(key)) {
+          const entry={rows:[],controller:null};
+          entry.timer=setTimeout(()=>load(key,entry,dirty),delay);
+          cache.set(key,entry);
+        }
       }
     }
     for(const key of active) {

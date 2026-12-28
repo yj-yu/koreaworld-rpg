@@ -16,25 +16,25 @@ On test flight KO8132 to Gimpo, the passenger chose window seat 11A, checked a b
 
 The repository’s `ui:visual` script captured isolated pages with the check-in module, toast markup and styles in Chromium at scale 1 with emulated touch on mobile. The inputs from `5eeea993990` and `07fc48b1712` were verified unchanged against the revisions above before repeating the capture. The table shows the fraction of viewport pixels changed. Differences follow the revised text and its alignment. This check excludes the 3D scene and physical devices.
 
-### ko · pc
+### ko, pc
 
 | Before | After | Diff |
 | --- | --- | --- |
 | ![Before](reprint-ko/pc-before.png) | ![After](reprint-ko/pc-after.png) | ![Diff](reprint-ko/pc-diff.png) |
 
-### ko · mobile
+### ko, mobile
 
 | Before | After | Diff |
 | --- | --- | --- |
 | ![Before](reprint-ko/mobile-before.png) | ![After](reprint-ko/mobile-after.png) | ![Diff](reprint-ko/mobile-diff.png) |
 
-### en · pc
+### en, pc
 
 | Before | After | Diff |
 | --- | --- | --- |
 | ![Before](reprint-en/pc-before.png) | ![After](reprint-en/pc-after.png) | ![Diff](reprint-en/pc-diff.png) |
 
-### en · mobile
+### en, mobile
 
 | Before | After | Diff |
 | --- | --- | --- |

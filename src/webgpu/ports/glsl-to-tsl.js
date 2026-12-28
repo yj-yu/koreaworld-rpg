@@ -197,6 +197,9 @@ export function uniformNode(u, type) {
 
 // ---- tree to nodes ----
 const SIZE = { float: 1, int: 1, uint: 1, bool: 1 };
+// A list as long as the shader says. The game may start with a shorter one (uPad of the ground), which WebGL fills up with zeros. WebGPU
+// throws the whole picture away instead.
+export const roomy = (u, n) => { const v = u.value; if (!v || v.length < n) (u.value = new (v ? v.constructor : Float32Array)(n)).set(v || []); return u.value; };
 const size = t => SIZE[t] || +t.at(-1), isMat = t => t.startsWith('mat');
 const base = t => /^i/.test(t) ? 'int' : /^u/.test(t) ? 'uint' : /^b/.test(t) ? 'bool' : 'float';
 const vecOf = (b, n) => n === 1 ? b : (b === 'float' ? '' : b[0]) + 'vec' + n;
@@ -230,7 +233,7 @@ export class Shader {
       const o = this.uniforms[name] ||= { value: null };
       let v;
       if (u.type.startsWith('sampler')) v = val(textureNode(o, u.type === 'sampler2DArray'), u.type);
-      else if (u.size) v = { t: u.type + '[]', of: u.type, n: sharedNode(o, 'array', () => buffer(o.value ||= new Float32Array(u.size * size(u.type)), u.type, u.size)) };
+      else if (u.size) v = { t: u.type + '[]', of: u.type, n: sharedNode(o, 'array', () => buffer(roomy(o, u.size * size(u.type)), u.type, u.size)) };
       else v = val(uniformNode(o, u.type), u.type);
       this.root.vars.set(name, v); return v;
     }

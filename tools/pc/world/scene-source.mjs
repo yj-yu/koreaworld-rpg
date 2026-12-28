@@ -53,13 +53,20 @@ export function installScenes() {
     return record.id;
   }
   function plate(mesh,map,dist) {
-    // Only detached canvases made by public/metro/metro-signs.js. No general
-    // canvas capture, DOM elements, player uploads or named external images.
-    const canvas=map?.image;
-    if (!mesh.name.startsWith('metro-sign-') || !map?.isCanvasTexture ||
-        !canvas || canvas.isConnected!==false || canvas.tagName!=='CANVAS' ||
+    // Only detached signs and the two printed sheets from metro-fittings
+    // and metro-exterior. Ignore unrelated canvases before waking a texture.
+    const hall=mesh.name==='metro-hall-prints',fascia=mesh.name==='metro-station-fascia';
+    if (!hall && !fascia && !mesh.name.startsWith('metro-sign-')) return 0;
+    if (!map?.isCanvasTexture) return 0;
+    const mat=mesh.material;
+    if (hall && (!mat.isMeshBasicMaterial || mat.toneMapped)) return 0;
+    if (fascia && (!mat.isMeshStandardMaterial || mat.emissiveMap!==map)) return 0;
+    const canvas=map.image;
+    if (!canvas || canvas.isConnected!==false || canvas.tagName!=='CANVAS' ||
         !canvas.width || !canvas.height || canvas.width>4096 || canvas.height>2048 ||
         canvas.width*canvas.height>2097152) return 0;
+    if (hall && (canvas.width!==1024 || canvas.height!==560)) return 0;
+    if (fascia && (canvas.width!==896 || canvas.height!==128)) return 0;
     let data=plates.get(map);
     // A station sign repaints one canvas. Reassigning Texture.image does
     // not bump its version, so also pin the source throughout the upload.

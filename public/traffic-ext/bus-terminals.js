@@ -50,14 +50,18 @@ function parseIndex(data) {
   if (Array.isArray(data.p) && data.p.length && data.p.every(row =>
     Array.isArray(row) && row.length >= 8 && typeof row[0] === 'string' &&
     /^[a-z0-9-]+$/.test(row[0]) && typeof row[1] === 'string' &&
+    Number.isSafeInteger(row[3]) && row[3] >= 0 &&
     row.slice(4, 8).every(Number.isFinite) && row[4] <= row[6] && row[5] <= row[7])) return data;
 }
 
-function parseProvince(data, province) {
-  if (!Array.isArray(data.c) || !Array.isArray(data.t)) return;
+function parseProvince(data, [, province, , count, x0, z0, x1, z1]) {
+  // A page can be valid JSON but belong to a different province or release.
+  // Reject it before publishing aliases and let the existing backoff retry.
+  if (!Array.isArray(data.c) || !Array.isArray(data.t) || data.t.length !== count) return;
   const list = decode(data, province);
   if (list.every(t => typeof t.name === 'string' && Number.isFinite(t.x) &&
-    Number.isFinite(t.z) && Array.isArray(t.coach) && Array.isArray(t.also))) return list;
+    Number.isFinite(t.z) && t.x >= x0 && t.x <= x1 && t.z >= z0 && t.z <= z1 &&
+    Array.isArray(t.coach) && Array.isArray(t.also))) return list;
 }
 
 /** get(file, signal) resolves to JSON or null. changed() refreshes an already open search. */
@@ -77,7 +81,7 @@ export function createTerminalPlaces(get = read, changed = () => {}) {
     if (removed) rebuild();
     for (const slug of needed) {
       if (sets.has(slug)) continue;
-      const province = index.p.find(p => p[0] === slug)[1];
+      const province = index.p.find(p => p[0] === slug);
       const entry = { rows: [] };
       sets.set(slug, entry);
       entry.cancel = load(get, slug + '.json', data => parseProvince(data, province), rows => {

@@ -44,8 +44,11 @@ function indexFor(pack, minute) {
 }
 
 function category(name) {
-  if (/여객터미널|유람선|여객선|부두|선착장/.test(name)) return 'port';
   if (/공항.*터미널|화물터미널/.test(name)) return null;
+  // 여객터미널 also appears on intercity bus signs. Gimhae and Jangyu
+  // omit the vehicle type, and some kerbs fall outside the linked hub.
+  if (/(?:버스|자동차|종합|^김해|^장유)\s*여객\s*터미널/.test(name)) return 'coach';
+  if (/여객\s*터미널|유람선|여객선|부두|선착장/.test(name)) return 'port';
   if (/공용정류장|공동정류장|시외정류장|고속버스정류장/.test(name)) return 'coach';
   if (/역(건너|맞은편|공영주차장|정문|동광장|서광장)/.test(name) && !/지역|구역|방역|해역/.test(name)) return 'rail';
   return hubType(name);

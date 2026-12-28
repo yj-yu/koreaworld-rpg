@@ -6,6 +6,18 @@ import { planRailTrip } from './rail-route.js';
 import { eachRailPoint } from './rail-points.js';
 export const ARRIVE_R = 800, STAMP_R = 250, JUMP_M = 15e3, FROM_MAX = 40e3;
 
+// Only station signs beyond the journey exit radius. These are station centres
+// in data/small-stations.json (Korail via korean-train-stats, CC BY 4.0).
+// [name, reviewed exit x/z, platform x/z]. Disable stale pairs if a pin moves
+// or a caller uses another projection. No extra fetch in the stamp poll.
+const platformStamps = [
+  ['수서', 10897, 8821, 11162, 9009],
+  ['서원주', 75796, 24043, 76017, 24198],
+  ['동백산', 181480, 46119, 181443, 45667],
+  ['사상', 177159, 266733, 177445, 266713],
+  ['삼례', 7588, 184155, 7747, 184454],
+];
+
 export function createRailCore(data, toXZ, saved) {
   if (!saved.rail || typeof saved.rail !== 'object' || Array.isArray(saved.rail)) saved.rail = {};
   const S = saved.rail;
@@ -22,7 +34,13 @@ export function createRailCore(data, toXZ, saved) {
   const d2 = (s, x, z) => (s.x - x) ** 2 + (s.z - z) ** 2;
   // Sorted references keep the twice-per-second stamp poll local even as
   // the network grows. Preserve the original order for saved station IDs.
-  const byX = stations.slice().sort((a, b) => a.x - b.x);
+  const byX = stations.slice();
+  for (const [name, px, pz, x, z] of platformStamps) {
+    const station = stations.find(s => s.name === name);
+    if (station && Math.round(station.x) === px && Math.round(station.z) === pz)
+      byX.push({ x, z, station });
+  }
+  byX.sort((a, b) => a.x - b.x);
   function lowerBound(x) {
     let lo = 0, hi = byX.length;
     while (lo < hi) {
@@ -35,6 +53,7 @@ export function createRailCore(data, toXZ, saved) {
   function arrival(x, z) {
     let found = null, best = ARRIVE_R ** 2;
     for (let i = lowerBound(x - ARRIVE_R); i < byX.length && byX[i].x <= x + ARRIVE_R; i++) {
+      if (byX[i].station) continue; // Boarding and arrival use the journey exits.
       const distance = d2(byX[i], x, z);
       if (distance <= best) { found = byX[i]; best = distance; }
     }
@@ -62,8 +81,8 @@ export function createRailCore(data, toXZ, saved) {
   function stamp(x, z, now = Date.now()) {
     const ev = { stamped: [], lines: [], complete: false };
     for (let i = lowerBound(x - STAMP_R); i < byX.length && byX[i].x < x + STAMP_R; i++) {
-      const s = byX[i];
-      if (d2(s, x, z) < STAMP_R ** 2 && !S[s.name]) {
+      const point = byX[i], s = point.station || point;
+      if (d2(point, x, z) < STAMP_R ** 2 && !S[s.name]) {
         S[s.name] = now || 1;
         ev.stamped.push(s);
       }

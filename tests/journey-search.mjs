@@ -1,5 +1,5 @@
 // / 검색에 지방 여행 발견(도시 도장 지점, 맛 지도, 사진 명소, KTX,SRT 역)이 들어가는지:
-// public/journey/search-index.js 행(모두 있음, 이름 중복 없음, 탭 종류, 좌표), src/search/index.js 의 불러오기 고리(검색을 열 때, 바로 순간이동 때 기다림),
+// public/journey/search-index.js 행(모두 있음, 가까운 동명 지점만 병합, 탭 종류, 좌표), src/search/index.js 의 불러오기 고리(검색을 열 때, 바로 순간이동 때 기다림),
 // 검색 맞춤(이름 + 부제, 공백 무시)으로 '태화강전망대', '사진 명소' 등이 나오는지, 영어 화면 번역
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -10,19 +10,42 @@ const O = JSON.parse(readFileSync(new URL('public/chunks/manifest.json', root), 
 const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
 const { journeyRows } = await import('../public/journey/search-index.js');
 const { CITY_DATA } = await import('../public/journey/city-data.js');
-const { FOOD_DATA } = await import('../public/journey/food-data.js');
+const { FOOD_DATA, regionalMeals } = await import('../public/journey/food-data.js');
 const { PHOTO_DATA } = await import('../public/journey/photo-data.js');
 const { RAIL_DATA } = await import('../public/journey/rail-data.js');
 const rows = journeyRows(toXZ);
-const by = new Map(rows.map(r => [r[0], r]));
-
-// 1. 행: 모두 있음, 중복 없음, 종류, 좌표
-assert.equal(by.size, rows.length, 'no duplicate names');
-for (const r of rows) { assert.equal(r.length, 5); assert.ok('lsp'.includes(r[2]), r[0]); assert.ok(Number.isFinite(r[3]) && Number.isFinite(r[4])); }
-const has = (n, sub) => { const r = by.get(n); assert.ok(r, 'missing ' + n); assert.ok(r[1].includes(sub), `${n}: ${r[1]} lacks ${sub}`); return r; };
-for (const c of PHOTO_DATA.cities) for (const [n] of c.spots) has(n, '사진 명소');
-for (const c of FOOD_DATA.cities) for (const [n] of c.spots) has(n, '맛 지도');
-for (const c of CITY_DATA.cities) for (const [n] of c.spots) has(n, '도시 도장');
+const by = new Map();
+const distance = (r, x, z) => Math.hypot(r[3] - x, r[4] - z);
+const isRail = r => r[1].includes('🚄');
+for (const r of rows) {
+  assert.equal(r.length, 5);
+  assert.ok('lsp'.includes(r[2]), r[0]);
+  assert.ok(Number.isFinite(r[3]) && Number.isFinite(r[4]));
+  const group = by.get(r[0]) || [];
+  for (const other of group) {
+    // A rail platform may have a different destination from the city stamp.
+    const radius = isRail(r) || isRail(other) ? 200 : 400;
+    assert.ok(distance(other, r[3], r[4]) >= radius, 'duplicate nearby target ' + r[0]);
+  }
+  group.push(r);
+  by.set(r[0], group);
+}
+function has(name, subtitle) {
+  const matches = by.get(name)?.filter(r => r[1].includes(subtitle)) || [];
+  assert.equal(matches.length, 1, name + ' / ' + subtitle);
+  return matches[0];
+}
+function checkSpots(cities, label) {
+  for (const city of cities) for (const [name, , lat, lon] of city.spots) {
+    const [x, z] = toXZ(lat, lon);
+    const subtitle = city.id + ' ' + label;
+    const found = by.get(name)?.filter(r => r[1].includes(subtitle) && distance(r, x, z) < 400);
+    assert.equal(found?.length, 1, name + ' / ' + subtitle);
+  }
+}
+checkSpots(PHOTO_DATA.cities, '📸 사진 명소');
+checkSpots(FOOD_DATA.cities, '🍜 맛 지도');
+checkSpots(CITY_DATA.cities, '🎫 도시 도장');
 const { createRailCore } = await import('../public/journey/rail-core.js');
 for (const { name: n, x, z } of createRailCore(RAIL_DATA, toXZ, {}).stations) {
   const label = /역$/.test(n) ? n : n + '역';
@@ -31,12 +54,20 @@ for (const { name: n, x, z } of createRailCore(RAIL_DATA, toXZ, {}).stations) {
   assert.equal(r[3], x, label + ' rail easting');
   assert.equal(r[4], z, label + ' rail northing');
 }
+const meals = regionalMeals();
+assert.ok(meals.length >= 59);
+assert.equal(new Set(meals.map(m => m[4])).size, meals.length, 'one result per regional dish');
+for (const [, market, lat, lon, dish] of meals) {
+  const result = has(dish, market);
+  assert.deepEqual(result.slice(2), ['l', ...toXZ(lat, lon)], dish);
+  assert.equal(by.get(dish).length, 1);
+}
 const t = has('태화강전망대', '울산 📸 사진 명소');
 assert.equal(t[2], 'p');
 const [tx, tz] = toXZ(...PHOTO_DATA.cities.find(c => c.id === '울산').spots.find(s => s[0] === '태화강전망대').slice(2, 4));
 assert.ok(Math.hypot(t[3] - tx, t[4] - tz) < 1);
 assert.ok(has('부산역', 'KTX 경부선')[1].includes('SRT 경부선'), 'lines merged per station');
-assert.equal(has('원주역', '도시 도장')[2], 's'); assert.ok(by.get('원주역')[1].includes('KTX 중앙선'), 'city spot + rail merged');
+assert.equal(has('원주역', '도시 도장')[2], 's'); assert.ok(has('원주역', '🚄')[1].includes('KTX 중앙선'), 'city spot + rail merged');
 assert.equal(has('신포시장', '인천 🍜 맛 지도')[2], 'l');
 
 // 2. 이름과 부제를 이어 검색할 수 있는지 확인한다. 실제 검색과 초성 처리는 tests/search.mjs에서 검증한다.
@@ -54,7 +85,15 @@ assert.ok(existsSync(new URL('public/journey/search-index.js', root)));
 // 같은 자료를 다시 받아도 한 번만 넣는다. 동명 장소의 거리별 구분은 nav-search-nationwide에서 검증한다.
 assert.ok(src.includes('const { db, pushDb } = searchRows()'));
 const { searchRows } = await import('../public/app-ext/search-rows.js');
-const wonju = by.get('원주역');
+const wonju = has('원주역', '🚄');
+// Same-name station pins can span a concourse. A historic landmark
+// beside the station must keep its own destination at that distance.
+for (const [kind, distance, size] of [['s', 47, 1], ['l', 47, 2], ['s', 100, 2]]) {
+  const pins = searchRows();
+  pins.pushDb([...wonju]);
+  pins.pushDb([wonju[0], '강원', kind, wonju[3] + distance, wonju[4]]);
+  assert.equal(pins.db.length, size, kind + ' at ' + distance + ' metres from the entrance');
+}
 for (const subtitle of ['', undefined, wonju[1].split(', ')[0]]) {
   const pins = searchRows();
   const plain = [wonju[0], subtitle, ...wonju.slice(2)];
@@ -65,7 +104,7 @@ for (const subtitle of ['', undefined, wonju[1].split(', ')[0]]) {
 }
 const atlas = JSON.parse(readFileSync(new URL('public/data/korea-atlas.json', root)));
 for (const [label, sub, kind, lat, lon] of atlas.places) {
-  const rail = by.get(label);
+  const rail = by.get(label)?.find(isRail);
   if (!rail?.[1].includes('🚄')) continue;
   const atlasRow = [label, sub, kind, ...toXZ(lat, lon)];
   for (const order of [[rail, atlasRow], [atlasRow, rail]]) {

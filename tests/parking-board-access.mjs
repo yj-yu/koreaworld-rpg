@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { boardNear, decodeLots, encodeTile, Q, TILE } from '../public/traffic-ext/parking-lots-tile.js';
+import { boardNear, lotCandidates, decodeLots, encodeTile, Q, TILE } from '../public/traffic-ext/parking-lots-tile.js';
 import * as parking from '../public/traffic-ext/parking-lots.js';
 import { openNow } from '../public/traffic-ext/parking-lots-core.js';
 
@@ -37,6 +37,7 @@ function candidates(t) {
 
 // Check every actual lot and all the estimated stalls in the published tiles.
 // Overlaps with another recorded point keep that point's original priority.
+let candidatesSeen = 0, fullScan = 0;
 let scheduled = 0, changes = 0, bays = 0, added = 0, lots = 0, publicLots = 0, tiles = 0;
 for (const f of files) {
   const match = /^p_(-?\d+)_(-?\d+)\.bin$/.exec(f);
@@ -47,6 +48,11 @@ for (const f of files) {
     if (lot.hours) scheduled++;
     if (openNow(lot, 720, 0) !== openNow(lot, 180, 0)) changes++;
     assert.equal(boardNear([t], lot.x, lot.z).d, 0);
+    // In the worst roadside case the player is 170 m from a parked
+    // candidate, and the lot another 25 m away. Check all four extremes.
+    for (const [dx, dz] of [[195, 0], [-195, 0], [0, 195], [0, -195]]) {
+      assert.ok(lotCandidates(t.lots, lot.x + dx, lot.z + dz, 195).includes(lot));
+    }
     let found = false;
     for (let i = lot.s0; i < lot.s0 + lot.n; i++) {
       const x = t.X * TILE + view.getUint16(8 + i * 6, true) * Q;
@@ -54,6 +60,10 @@ for (const f of files) {
       bays++;
       const distance = Math.hypot(lot.x - x, lot.z - z);
       assert.ok(distance <= 160, 'layout search bound: ' + lot.name);
+      const local = lotCandidates(t.lots, x, z, 163);
+      assert.ok(local.includes(lot));
+      candidatesSeen += local.length;
+      fullScan += t.lots.length;
       const hit = boardNear(around(x, z), x, z);
       if (distance <= 12) {
         assert.equal(hit.r, 12);
@@ -74,6 +84,8 @@ for (const f of files) {
   if (improved) tiles++;
 }
 assert.ok(added > 100000 && publicLots > 10000 && tiles > 1000);
+assert.ok(candidatesSeen < fullScan / 2, 'avoid scanning whole dense tiles on each poll');
+console.log('[PASS] parking candidates', { candidatesSeen, fullScan });
 assert.ok(changes > 3000);
 console.log('[PASS] parking coverage including seams', { bays, added, lots, publicLots, tiles, scheduled, changes });
 
@@ -91,6 +103,15 @@ assert.equal(boardNear([left], x - 26, z), null);
 for (const order of [[left, neighbour], [neighbour, left]]) {
   assert.equal(boardNear(order, x, z).lot.name, 'other');
 }
+// The same coordinates can be shared by several records. Preserve the
+// source order and do not reuse a retired tile's grid for its replacement.
+const dense = Array.from({ length: 40 }, (_, i) =>
+  ({ name: String(i), x: i < 2 ? -400 : i * 100, z: -800, n: 0 }));
+const atEdge = { X: -1, Z: -1, lots: dense };
+assert.equal(boardNear([atEdge], -400, -800).lot, dense[0]);
+assert.equal(boardNear([{ ...atEdge, lots: dense.slice().reverse() }], -400, -800).lot, dense[1]);
+assert.equal(lotCandidates(dense, -400, -800, 1000), dense);
+assert.deepEqual(lotCandidates(dense, -5000, -5000, 12), []);
 const oldGame = globalThis.__game, realNow = Date.now;
 try {
   // A public holiday on the real calendar must not override an explicitly

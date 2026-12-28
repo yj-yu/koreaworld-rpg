@@ -287,54 +287,35 @@ sites['station-ktx-cheonan-asan'] = async () => {
 
 // ---- Cheonan bus terminal -------------------------------------------------------------------------------------------
 sites['terminal-cheonan'] = async () => {
-  const b = createHeritageBuilder({ seed: 43, emissive: [.74, .62, .42], waterOpts: { rough: .16, metal: .35 } });
-  const stone = '#c6c1b6', panel = '#d3d1cb', shade = '#a29e95', glass = '#4d6873', dark = '#42494d', roofC = '#a9aaa4', duct = '#9ba0a0';
+  const { createLeveled } = await import('../../lib/leveled-kit.mjs');
+  const { finishTerminal } = await import('./cheonan-front.mjs');
+  const { b, d } = createLeveled({ seed: 43, flat: 'all' });
+  const stone = '#c6c1b6', panel = '#d3d1cb', shade = '#a29e95', glass = '#4d6873', roofC = '#a9aaa4', duct = '#9ba0a0';
   // roof plant as the picture shows it: rows of units and ducts between y and y + 2.6
   const plant = (x0, x1, z0, z1, y, n, seedHex = duct) => { for (let i = 0; i < n; i++) { const w = 2 + b.rng() * 4, d = 1.6 + b.rng() * 3, x = x0 + w / 2 + b.rng() * (x1 - x0 - w), z = z0 + d / 2 + b.rng() * (z1 - z0 - d); addBox(b, x - w / 2, x + w / 2, y, y + 1.1 + b.rng() * 1.6, z - d / 2, z + d / 2, i % 3 ? seedHex : '#c3c5c1'); } };
   // two tall shop blocks in the west, a narrow gap between them
   const block = (P, y1) => {
     prism(b, P, -6, y1, panel, { roofHex: roofC }); parapet(b, P, y1, 1.6, shade);
-    for (let i = 0; i < 4; i++) { const Q = [...P].reverse(), f0 = wallFrame(P[i], P[(i + 1) % 4]), c = f0.at(f0.L / 2, 0, 1), m = [(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2], e = f0.at(f0.L / 2, 0, 0), f = hypot(c[0] - m[0], c[2] - m[1]) > hypot(e[0] - m[0], e[2] - m[1]) ? f0 : wallFrame(P[(i + 1) % 4], P[i]);
+    for (const i of [0, 1, 3]) { const f0 = wallFrame(P[i], P[(i + 1) % 4]), c = f0.at(f0.L / 2, 0, 1), m = [(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2], e = f0.at(f0.L / 2, 0, 0), f = hypot(c[0] - m[0], c[2] - m[1]) > hypot(e[0] - m[0], e[2] - m[1]) ? f0 : wallFrame(P[(i + 1) % 4], P[i]);
       for (let y = 13.5; y < y1 - 1; y += 4.1) pane(b, f, .2, f.L - .2, y - .06, y + .06, .04, shade);
       for (let u = 4.6; u < f.L - 2; u += 4.6) pane(b, f, u - .05, u + .05, 9.6, y1, .04, shade);
-      for (let u = 4; u < f.L - 8; u += 9.2) { pane(b, f, u, u + 7.4, y1 - 4.4, y1 - 1.8, .1, glass, b.rng() < .5 ? LIT : GLASS); rib(b, f, u - .2, u + 7.6, y1 - 4.7, y1 - 4.4, 0, .4, shade); } }
-    windowsAll(b, P, { y0: .3, floors: 1, fh: 8.6, bay: 5.5, style: 'curtain', glass: '#5b6d70', frame: dark, lit: .45, minEdge: 9 });
+      for (let u = 4; u < f.L - 8; u += 9.2) { pane(b, f, u, u + 7.4, y1 - 4.4, y1 - 1.8, .1, glass, GLASS); rib(b, f, u - .2, u + 7.6, y1 - 4.7, y1 - 4.4, 0, .4, shade); } }
   };
   block(rect(-115.5, -61, -24, 49.6), 38); block(rect(-58.4, -5, -23, 31.6), 36);
-  windows(b, [-61, 49.8], [-84, 49.8], { y0: 9.6, floors: 5, fh: 3.95, bay: 3.4, style: 'curtain', glass, frame: '#c6cbcc', lit: .4, fin: .2, finDepth: .5 });
   addBox(b, -78, -70, 38, 42.4, 16, 44, shade); flat(b, rect(-77.4, -70.6, 17, 43), 42.42, '#5f8f95'); plant(-112, -80, -21, 46, 38, 22); plant(-68, -63, -21, 46, 38, 5);
   plant(-34, -7, -20, 29, 36, 18); plant(-56, -36, -21, -10, 36, 6); flat(b, rect(-54, -36, -9, 24), 36.03, '#cfcfc9');
   // lower front parts on the street, the corner one with a sunk glass roof
   prism(b, rect(-58.4, -26, 31.6, 49.4), -6, 13, stone, { roofHex: roofC }); parapet(b, rect(-58.4, -26, 31.6, 49.4), 13, .9, shade); plant(-56, -30, 34, 47, 13, 5);
-  windows(b, [-26, 49.4], [-58.4, 49.4], { y0: .2, floors: 3, fh: 4.2, bay: 4, style: 'curtain', glass, frame: '#c6cbcc', lit: .5 });
   const K = rect(-23, -4, 32.4, 49.8); prism(b, K, -6, 11.4, '#d9d6cb', { roofHex: '#dcdad0' }); parapet(b, K, 11.4, 1.2, '#dcdad0', { t: 2.4 }); addBox(b, -19, -8, 11.4, 12.3, 35.4, 46.4, '#5d615c', GLASS);
-  windows(b, [-4, 49.8], [-23, 49.8], { y0: .2, floors: 2, fh: 5.2, bay: 3.1, style: 'curtain', glass, frame: '#c6cbcc', lit: .6, fin: .24 }); windows(b, [-4, 32.4], [-4, 49.8], { y0: .2, floors: 2, fh: 5.2, bay: 3.1, style: 'curtain', glass, frame: '#c6cbcc', lit: .5, fin: .24 });
   // terminal in the east: higher range along the coach yard in the north, lower halls on the garden side
   const N = [[-5, -23], [98.4, -23], [98.4, -6], [-5, -6]], hn = 24; prism(b, N, -6, hn, stone, { roofHex: roofC }); parapet(b, N, hn, 1.2, shade); plant(2, 96, -21, -8, hn, 26, '#b5b6b1');
-  windows(b, [-5, -23], [98.4, -23], { y0: 6.4, floors: 4, fh: 4.2, bay: 4.2, style: 'ribbon', sill: 1, head: .8, glass, frame: '#bfc2c0', lit: .3, sillHex: shade });
-  windows(b, [-5, -23], [98.4, -23], { y0: .1, floors: 1, fh: 5.2, bay: 4.4, style: 'curtain', glass: '#64767a', frame: dark, lit: .7, fin: .24 });
   windows(b, [98.4, -23], [98.4, -10.6], { y0: 6.4, floors: 4, fh: 4.2, bay: 4, style: 'ribbon', sill: 1, head: .8, glass, frame: '#bfc2c0', lit: .3, sillHex: shade });
   const E = [[-5, -6], [98.4, -6], [98.4, -10.6], [107.9, -10.6], [107.7, 23.1], [-5, 23.1]], he = 18; prism(b, E, -6, he, stone, { roofHex: roofC }); parapet(b, E, he, 1.1, shade);
-  windows(b, [107.7, 23.1], [-5, 23.1], { y0: 6.2, floors: 3, fh: 3.7, bay: 3.8, style: 'ribbon', sill: .9, head: .6, glass, frame: '#bfc2c0', lit: .35, sillHex: shade });
-  windows(b, [107.7, 23.1], [-5, 23.1], { y0: .1, floors: 1, fh: 5.2, bay: 4.4, style: 'curtain', glass: '#64767a', frame: dark, lit: .7, fin: .24 });
-  windows(b, [107.9, -10.6], [107.7, 23.1], { y0: 6.2, floors: 3, fh: 3.7, bay: 4, style: 'ribbon', sill: .9, head: .6, glass, frame: '#bfc2c0', lit: .3, sillHex: shade });
   // hall with a blue and white sheet roof, a second white roof, open light well and plant court beyond
   prism(b, rect(1, 26, -5.6, 21.6), he, 22.4, '#cfcfca', { top: false }); face(b, WALL, [.6, 22.4, -6], [26.4, 22.4, -6], [26.4, 23.8, 1.4], [.6, 23.8, 1.4], '#2f55a8', [0, 1, 0]); face(b, WALL, [.6, 23.8, 1.4], [26.4, 23.8, 1.4], [26.4, 22.4, 22], [.6, 22.4, 22], '#e2e2dc', [0, 1, 0]);
   for (const [x, s] of [[1, -1], [26, 1]]) face(b, WALL, [x, 22.3, -5.6], [x, 22.3, 21.6], [x, 23.75, 1.4], [x, 23.75, 1.4], '#cfcfca', [s, 0, 0]);
   prism(b, rect(27.5, 52, -4.6, 21), he, 20, '#cfcfca', { roofHex: '#dcd8cb' }); flat(b, rect(54.5, 60, -5, 21), he + .04, '#4e5350'); addBox(b, 62, 63, he, he + 1.8, -5, 22, shade); plant(65, 104, -3, 19, he, 9);
-  // name over the entrance on the garden side, canopy along the front
-  prism(b, rect(8, 58, 23.1, 25.4), 5.4, 20.6, '#56636a', { bottom: true }); letters(b, '천안종합터미널', { x: 33, y: 13, z: 25.4, h: 4.6, bucket: LIT, hex: '#e9eef0', depth: .35 });
-  windows(b, [58, 25.4], [8, 25.4], { y0: 6.4, floors: 1, fh: 5, bay: 4, style: 'curtain', glass, frame: '#c6cbcc', lit: .6 });
-  prism(b, rect(-3, 107, 23.1, 29.6), 4.7, 5.4, '#c9cccc', { bottom: true });
-  for (let x = -1; x <= 105; x += 10.6) lathe(b, x, 28.6, [[.3, -5], [.3, 4.7]], '#8f9698', { sides: 9 });
-  for (let x = 4; x < 104; x += 10.6) addBox(b, x - 1.4, x + 1.4, 4.62, 4.7, 26, 26.5, '#f3eedb', LIT, { bottom: true });
-  // coach bays on the yard under a long canopy
-  prism(b, rect(-3, 86, -31.4, -23), 5.6, 6.3, '#c9cccc', { bottom: true });
-  for (let x = 0; x <= 84; x += 7) { lathe(b, x, -30, [[.28, -5], [.28, 5.6]], '#8f9698', { sides: 8 }); addBox(b, x - .1, x + .1, .02, .16, -31, -23.6, '#dcdcd6'); addBox(b, x + 2, x + 5, 3.9, 4.9, -23.4, -23.2, '#3f6f94', LIT); }
-  await finishSite(b, { id: 'terminal-cheonan', name: '천안 종합버스터미널', en: 'Cheonan Bus Terminal', ...CHEONAN, lat: 36.819589, lon: 127.156267, ry: .0471, near: 1900,
-    footprint: [[-120.5, 50.6], [-3, 50.8], [-3, 30.4], [108.6, 30.4], [108.6, -11.4], [99.3, -11.4], [99.3, -24], [87, -24], [87, -32], [-4, -32], [-6, -24], [-60, -25], [-116, -28.5], [-120.5, -26]],
-    coll: [[-115.5, -61, -24, 49.6, 38], [-58.4, -5, -23, 31.6, 36], [-58.4, -26, 31.6, 49.4, 13], [-23, -4, 32.4, 49.8, 11.4], [-5, 98.4, -23, -6, 24], [-5, 107.8, -10.6, 23.1, 18]],
-    notes: 'Position, heading and street front from the mapped building (OpenStreetMap via Overture, ODbL, 11,919 m2), the street side in the south agrees with the mapped bus stops. Position and outline compared with satellite imagery: two tall shop blocks with a gap between them in the west, a lower corner building with a sunk glass roof, the terminal range on the coach yard in the north, which the map outline leaves out, a hall with a blue and white roof and a garden in front. The mapped height of 43 m is used for the tallest part with its roof structures. Estimated: heights of all other parts, facades, canopies, coach bays, roof plant. The department store in the same complex is shown without its name or logo, the sculptures of the garden are left out.' });
+  await finishTerminal(b, d, CHEONAN);
 };
 
 

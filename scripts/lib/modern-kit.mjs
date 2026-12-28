@@ -286,10 +286,10 @@ export function survey(lat, lon, ry = 0, r = 150) {
 // Ground at world points as the game shows it. The elevation data is a radar surface: dense blocks and towers read as mounds
 // 15 to 35 m high, which the regional streamer removes in towns (public/app-ext/korea-stream.js, building bumps). town false = raw.
 export function groundAt(pts, town = true) {
-  if (!town) return sampleDemPoints(pts);
+  if (!town) return sampleDemPoints(pts, process.env.TERRARIUM_CACHE);
   const G = 20, M = 11, x = pts.map(p => p[0]), z = pts.map(p => p[1]), i0 = floor(min(...x) / G) - M, j0 = floor(min(...z) / G) - M;
   const n = Math.ceil(max(...x) / G) + M - i0 + 1, m = Math.ceil(max(...z) / G) + M - j0 + 1;
-  const all = sampleDemPoints([...pts, ...Array.from({ length: n * m }, (_, q) => [(i0 + q % n) * G, (j0 + floor(q / n)) * G])]);
+  const all = sampleDemPoints([...pts, ...Array.from({ length: n * m }, (_, q) => [(i0 + q % n) * G, (j0 + floor(q / n)) * G])], process.env.TERRARIUM_CACHE);
   let A = all.slice(pts.length);
   const pass = (f, r) => { A = A.map((_, q) => { const i = q % n, j = floor(q / n), v = []; for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (i + a >= 0 && i + a < n && j + b >= 0 && j + b < m) v.push(A[(j + b) * n + i + a]); return f(v); }); };
   pass(v => min(...v), 4); pass(v => max(...v), 4); pass(v => v.reduce((s, h) => s + h, 0) / v.length, 1);
@@ -303,7 +303,15 @@ export function groundAt(pts, town = true) {
  *   coll: [[x0, x1, z0, z1, top], { pts: [[x, z], ...], h }], yOff = 0, notes, near = 1800, night = 1.2, treePts?, maxTris = 18000, town = true (false on hills, in parks and woods),
  *   lines = false (true when cables, spokes or a lattice make the look: such a model keeps every part from afar) }
  */
-export async function finishSite(b, site) {
+// A hand modelled frontage can have its own two-tier bake. Feed it through
+// the same siting, road, licence and file size checks as the other places.
+async function bakeDetail(b, { d, finish }, id) {
+  const { exportLeveled } = await import('./leveled-kit.mjs');
+  const r = await exportLeveled({ b, d, everyDevice: true }, id, { root: path.join(ROOT, 'public'), finish });
+  return { triangles: r.full, farTriangles: r.standard, bytes: r.bytes, drawCalls: r.drawCalls,
+    spanX: r.max[0] - r.min[0], spanZ: r.max[2] - r.min[2], minY: r.min[1], maxY: r.max[1] };
+}
+export async function finishSite(b, site, detail) {
   const { id, name, en, gu, enGu, lat, lon, ry = 0, footprint, coll: walls, yOff = 0, notes, near = 1800, night = 1.2, treePts, maxTris = 18000, clear = 3, town = true, lines = false, farShapes } = site;
   // The runtime reads corner pairs. A flat list of numbers is accepted here for convenience. Steps below the origin need no wall:
   // they become floors to walk on, for the smooth terrain does not follow a terraced yard.
@@ -311,11 +319,12 @@ export async function finishSite(b, site) {
   const tops = walls?.map(c => (Array.isArray(c) ? c.map(cm) : { ...c, h: cm(c.h), pts: (Array.isArray(c.pts[0]) ? c.pts : Array.from({ length: c.pts.length / 2 }, (_, i) => c.pts.slice(i * 2, i * 2 + 2))).map(p => p.map(cm)) }));
   const topOf = c => (Array.isArray(c) ? c[4] : c.h), coll = tops?.filter(c => topOf(c) > .15);
   const plat = tops?.filter(c => topOf(c) <= .15).map(c => ({ pts: (Array.isArray(c) ? rect(c[0], c[1], c[2], c[3]) : c.pts).map(([x, z]) => toWorld(x, z, ry).map(cm)), h: topOf(c) }));
+  if (site.plat) plat.push(...site.plat);
   const bad = [];
   for (const k of ['id', 'name', 'en', 'gu', 'enGu', 'lat', 'lon', 'footprint', 'coll', 'notes']) if (site[k] == null) bad.push('missing ' + k);
   if (bad.length) throw new Error(id + ': ' + bad.join(', '));
   const glb = `models/heroes/${id}.glb`;
-  const s = await exportHeritageGlb(b, { prefix: id, outPath: path.join(ROOT, 'public', glb), quantum: s0(b), oneDraw: true, detailRange: lines ? 0 : 300 + Math.ceil(max(...footprint.map(p => hypot(...p)))) });
+  const s = detail ? await bakeDetail(b, detail, id) : await exportHeritageGlb(b, { prefix: id, outPath: path.join(ROOT, 'public', glb), quantum: s0(b), oneDraw: true, detailRange: lines ? 0 : 300 + Math.ceil(max(...footprint.map(p => hypot(...p)))) });
   if (s.triangles > maxTris) bad.push(`${s.triangles} triangles, limit ${maxTris}`);
   if (s.bytes > 9e5) bad.push(`${round(s.bytes / 1024)} KB, limit 878 KB`);
   if (s.minY > -1) bad.push(`lowest point ${s.minY.toFixed(1)}: walls and bases need a skirt below the ground (y -3 or lower)`);
@@ -342,11 +351,12 @@ export async function finishSite(b, site) {
   // Low sites are only a few pixels tall from afar: they stop earlier than `near`, so that neighbours do not all draw at once.
   const reach = min(near, max(1000, round((45 * h + 6 * rMax) / 100) * 100));
   const entry = {
-    hero: { id, name, gu, lat: r2(lat), lon: r2(lon), h, exclusionRadius: Math.ceil(rMax), exclusionOutline: pts.slice(1).map(([x, z]) => [r2(x - X, 2), r2(z - Z, 2)]), kr: 1, est: 1 },
+    hero: { id, name, gu, lat: r2(lat), lon: r2(lon), h, exclusionRadius: Math.ceil(rMax), exclusionOutline: pts.slice(1).map(([x, z]) => [r2(x - X, 2), r2(z - Z, 2)]), kr: 1, est: 1, ...(site.excludeYards && { excludeYards: true }) },
     // Connected buildings can use the fitted terrain at their anchors
     // even before the client has received the surrounding ground tiles.
     demY: r2(site.demY ?? dem[0], 2),
-    meta: { id, r: Math.ceil(max(rMax, hypot(s.spanX, s.spanZ) / 2)), far: !!farShapes, near: reach, pre: 300, ev: 600, approxFacade: true, approxDims: true, ...(lamps && { emissiveNight: night }), glb, ry: r2(ry, 4), coll, ...(plat.length && { plat }), yOff, ...(treePts && { treePts }) },
+    meta: { id, r: Math.ceil(max(rMax, hypot(s.spanX, s.spanZ) / 2)), far: !!farShapes, near: reach, pre: 300, ev: 600, approxFacade: true, approxDims: true, ...(lamps && { emissiveNight: night }), glb, ry: r2(ry, 4), coll, ...(site.viewColl && { viewColl: site.viewColl }), ...(plat.length && { plat }), ...(site.walkSlope && { walkSlope: true }), yOff, ...(treePts && { treePts }) },
+    ...(site.pads && { pads: site.pads }),
     ...(farShapes && { farShapes }),
     treeClear: [r2(lat), r2(lon), Math.ceil(rMax + clear), `실제 건물 ${name}`],
     i18n: { [name]: en, [gu]: enGu },

@@ -1,6 +1,6 @@
 import { directory, findLocal } from './local-search.js';
 import { read } from '../lookup.js';
-import { collectTile, visitChanges } from './local-rides.js';
+import { visitChanges } from './local-rides.js';
 import { planTiles } from './local-cells.js';
 import { copyStop, separation } from './plan.js';
 
@@ -53,6 +53,34 @@ function sameChoice(p, q) {
     p.days.every((day, i) => day === q.days[i]);
 }
 
+// Revisit displayed services with a walk between kerbs. The boarding and
+// final stops stay fixed. Keep the nearest pair unless the lines share a stop
+// without increasing the number of stops ridden. No new route or day mask
+// is inferred. The original call and at most six alternatives per leg
+// bound the comparison to 49 checks per displayed pair.
+function sharedKerb(pair, incoming, outgoing) {
+  const { first, second } = pair;
+  const left = incoming.filter(call => call.ride === first);
+  const right = outgoing.filter(call => call.ride === second);
+  if (!left.length && !right.length) return;
+  left.unshift({ stop: first.to, distance: first.end, hops: first.hops });
+  right.unshift({ stop: second.from, distance: second.start, hops: second.hops });
+  let best = hops(pair), a, b;
+  for (const x of left) for (const y of right) {
+    const count = x.hops + y.hops;
+    if (count > best || (a && count === best)) continue;
+    if (x.stop[3] !== y.stop[3] || x.stop[4] !== y.stop[4] || x.stop[0] !== y.stop[0]) continue;
+    best = count;
+    a = x;
+    b = y;
+  }
+  if (!a) return;
+  pair.first = { ...first, to: a.stop, end: a.distance, access: first.start + a.distance, hops: a.hops };
+  pair.second = { ...second, from: b.stop, start: b.distance, access: b.distance + second.end, hops: b.hops };
+  pair.gap = 0;
+  return true;
+}
+
 // The middle pin scopes both searches. A traveller walks between the two
 // stops, not via the pin. Common service days do not imply a timed connection.
 export async function findTransfer(a, b, c, context) {
@@ -62,15 +90,8 @@ export async function findTransfer(a, b, c, context) {
   const { signal } = context;
   const grid = await read(directory, signal, 24576);
   signal.throwIfAborted();
-  const first = { ...planTiles(grid, start, via), selected: [] };
-  const next = { ...planTiles(grid, via, end), routes: new Map(), selected: [] };
-  // Shared tiles supply both legs without keeping decoded tiles alive.
-  first.consume = (region, key, tile) => {
-    const i = next.files.findIndex(f => f.region === region && f.key === key);
-    if (i < 0) return;
-    collectTile(next.routes, region, tile, via, end, key);
-    next.files.splice(i, 1);
-  };
+  const next = { ...planTiles(grid, via, end), routes: new Map(), selected: [], end };
+  const first = { ...planTiles(grid, start, via), selected: [], next };
   const left = await findLocal(start, via, context, first);
   signal.throwIfAborted();
   if (!left.rides.length) return { pairs, partial: left.partial };
@@ -95,6 +116,15 @@ export async function findTransfer(a, b, c, context) {
       const b = alternatives(right.rides, outgoing.extras, false);
       partial = combine(a, b, direct, pairs) || incoming.partial || outgoing.partial || partial;
     }
+  } else if (walk(pairs[0]) > 0) {
+    let outgoing, improved = false;
+    for (const pair of pairs) {
+      if (!pair.gap) continue;
+      incoming ??= changeStops(first.selected, left.rides, separation(start, via), true);
+      outgoing ??= changeStops(next.selected, right.rides, separation(via, end), false);
+      if (sharedKerb(pair, incoming.extras, outgoing.extras)) improved = true;
+    }
+    if (improved) pairs.sort(compare);
   }
   return { pairs, partial };
 }

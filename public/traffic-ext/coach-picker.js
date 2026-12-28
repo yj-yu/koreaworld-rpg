@@ -126,7 +126,7 @@ export function createPicker({ tr, place, pick }) {
     const estimate = tr('거리와 운임은 어림값이에요');
     const source = tr('거리는 어림값이고, 등급이 적힌 운임과 시각은 국토교통부 TAGO 자료예요');
     const note = make('small', list.some(p => p.real) ? source : estimate);
-    const describe = p => `${tr(KIND[p.kind])}, ${p.km} km, ${cost(p, tr)}${p.across ? ', ' + tr('길 건너 정류장') : ''}`;
+    const describe = (p, kind = tr(KIND[p.kind])) => `${kind}, ${p.km} km, ${cost(p, tr)}${p.across ? ', ' + tr('길 건너 정류장') : ''}`;
     const panel = box;
     function choose() {
       if (box !== panel || this.parentElement?.hidden) return;
@@ -141,7 +141,7 @@ export function createPicker({ tr, place, pick }) {
       const selected = p.name === now && atCoachPoint(target, p.x, p.z);
       b.type = 'button'; b.className = selected ? 'on' : ''; b.setAttribute('aria-pressed', selected);
       const kind = tr(KIND[p.kind]);
-      const more = make('small', describe(p)); const label = make('span', name); label.setAttribute('translate', 'no'); b.append(label, more);
+      const more = make('small', describe(p, kind)); const label = make('span', name); label.setAttribute('translate', 'no'); b.append(label, more);
       b.value = p.name;
       b.onclick = choose;
       li.append(b);

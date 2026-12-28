@@ -1,6 +1,6 @@
 // 근무(번들 밖 모듈): 직업 하나를 맡아 출근하고, 근무 중에만 신고를 받고, 일을 마칠 때마다 보수를 받고, 퇴근한다.
 // 근무표는 roles.js, 직업마다의 일은 police.js 같은 모듈 하나씩이 맡는다. 화면은 일감 칸(quests.js duty)과 아래쪽 카드(life/carried.js)를 함께 쓴다.
-// 신고의 잦기와 보수는 놀이를 위한 추정이다. 실제 공무원은 건마다 돈을 받지 않는다.
+// 신고의 잦기는 놀이를 위한 추정이다. 실제 공무원은 건마다 돈을 받지 않는다: 실제 월급을 일한 시간만큼 나눠 건마다 준다(pay.js).
 //
 //   clockIn(role)          출근. 어디서든 부른다: 일감 창(J)과 휴대폰의 일자리가 quests.startJob으로 부른다
 //   globalThis.__koopDuty  { role, call, stop() } | null
@@ -14,6 +14,7 @@
 // }
 // D.show({ title, name, line, x, z, acts: [[id, label, fn]], idle })   the panel, the pillar and the map. Without x the pillar is hidden
 // D.done({ base, xp, tip, text, route })   finished: pays through quests.finishJob.   D.lost(text)   it came to nothing
+import { worth, SEC } from './pay.js';
 import { ROLES, callAt, packDuty, readDuty } from './roles.js';
 import { card } from '../life/carried.js';
 
@@ -103,7 +104,7 @@ export function createDuty(c) {
     if (n.call && (n.look = (n.look || 0) + dt) > 1) {
       n.look = 0; const L = mates().filter(m => m.duty.id === n.call.id), solved = L.find(m => m.duty.state === 2), was = n.with || []; n.with = L.filter(m => m.duty.state === 1).map(m => m.name);
       const came = n.with.find(x => !was.includes(x)); if (came) say(`${came}님이 함께 출동합니다`, 'info');
-      if (solved && !n.job.holding?.()) { n.job.quit?.(); D.done({ base: 15000, xp: 120, text: `${solved.name}님이 함께 해결했습니다` }); }
+      if (solved && !n.job.holding?.()) { n.job.quit?.(); D.done({ base: worth(n.role, SEC.mate()), xp: 120, text: `${solved.name}님이 함께 해결했습니다` }); }
     }
   }
 

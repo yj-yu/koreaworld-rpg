@@ -33,7 +33,7 @@ for(const z of stations)for(const x of [-1.06,-.32,0,.32,1.06]){
 }
 
 const seat=label=>seats.find(s=>s.label===label);
-function cabin(occupied) {
+function cabin(occupied,toast=assert.fail) {
   const st={airCrew:{
     id:'local',
     passengers(room,visit) {
@@ -41,7 +41,7 @@ function cabin(occupied) {
       for(const label of occupied)visit({id:'peer-'+label},seats.indexOf(seat(label))+1,-20);
     }
   }};
-  return seatPlan(st,'flight',{at:123},{now:()=>123000},assert.fail);
+  return seatPlan(st,'flight',{at:123},{now:()=>123000},toast);
 }
 
 for(const slot of [-29,0,1,13,99,14952638]){
@@ -100,5 +100,42 @@ for(const [ticket,taken,expected] of [
   const plan=cabin(['1A','1F','2A','2F']);
   assert.equal(settleTicket(plan,'1A'),undefined,'no implicit class change by the kiosk');
   assert.equal(plan.net.x,0);
+}
+
+// The same peer snapshot can reach this client before or after pushback.
+// A delayed bid must not turn a window into a middle seat or change class
+// while seats in the selected class remain available.
+for(const requested of seats){
+  const plan=cabin([requested.label]);
+  const mirror=settleTicket(plan,requested.label);
+  assert.equal(mirror.row,requested.row);
+  assert.equal(mirror.x,-requested.x);
+}
+for(const [label,taken,expected] of [
+  ['8A',['8A'],'8F'],
+  ['6A',seats.filter(s=>s.row>=5&&s.row<=7).map(s=>s.label),'9A'],
+  ['3C',['3C','3D'],'4C']
+]){
+  const early=cabin(taken);
+  const assigned=settleTicket(early,label);
+  assert.equal(assigned.label,expected);
+  const peers=[],late=cabin(peers,()=>{});
+  settleTicket(late,label);
+  late.depart(seat(label));
+  peers.push(...taken);
+  late.refresh();
+  assert.equal(late.mine,assigned);
+  assert.equal(late.net.x,early.net.x);
+  assert.equal(late.lastSeat,assigned);
+  late.refresh();
+  assert.equal(late.mine,assigned);
+}
+{
+  const peers=[],plan=cabin(peers,()=>{});
+  plan.choose(seat('1A'));
+  plan.depart(seat('1A'));
+  peers.push('1A','1F','2A','2F');
+  plan.refresh();
+  assert.equal(plan.mine.label,'3A','a full class still allows a belted passenger to sit');
 }
 console.log('[PASS] Kiosk preferences, occupied rows, seat class and manual selection');

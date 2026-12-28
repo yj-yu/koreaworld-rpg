@@ -12,7 +12,7 @@ import { shoreChannels } from '../surface.mjs';
 import { writeCurrents } from '../current.mjs';
 import { openMap,manifest,validTile } from './terrain.mjs';
 import { bundle } from './region.mjs';
-import { placements,landmarks } from './landmarks.mjs';
+import { placements,landmarks,landmarkTerrain } from './landmarks.mjs';
 import { tileGeometry } from './tile-geometry.mjs';
 import { forest } from './trees.mjs';
 import { localWorker } from './local-worker.mjs';
@@ -184,7 +184,7 @@ export async function openLandscape() {
       if(!validTile(tx,tz) || ![1,2].includes(level)) throw Error('Invalid landscape request');
       const {add,finish}=geometry(tx,tz);
       if(level===1) {
-        const relief=ground(tx,tz),blocks=city(tx,tz);
+        const relief=await landmarkTerrain(tx,tz,ground),blocks=city(tx,tz);
         add('relief','terrain',relief);
         add('skyline','wall',blocks);
         const instances=placements(tx,tz,relief).filter(row=>silhouettes.has(row.id));

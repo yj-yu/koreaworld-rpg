@@ -15,18 +15,35 @@ export function createPass({ saved, save, map, toXZ, toast, english }) {
     saved[key] = ids;
     done.add(id);
   }
-  let active = null, savedPin = null;
+  let active = null, savedPin = null, marker = null;
   const label = stop => stop[english() ? 1 : 0];
   function release() {
-    releasePin(savedPin);
-    savedPin = null;
+    if (savedPin) {
+      // A shallow copy can still display our old marker, but never
+      // transfer a previous destination that belonged to the old map.
+      const m = map();
+      if (m && m !== savedPin.map && m.dest === savedPin.marker) m.dest = null;
+      releasePin(savedPin);
+    }
+    savedPin = marker = null;
+  }
+  function syncPin(m,force = false) {
+    if (!m) return;
+    if (!force) {
+      // A stable map needs no allocation, reprojection or label lookup.
+      // Respect a manual dismissal of a marker we already displayed.
+      if (savedPin?.map === m && savedPin.marker === marker) return;
+      if (!savedPin && m.dest) return;
+    }
+    savedPin = setPin(m,savedPin,marker,force);
+    // A covered marker can have been updated in place by setPin.
+    if (savedPin) marker = savedPin.marker;
   }
   function point(force = false) {
     if (!active) return;
-    const m = map();
-    if (!m) return;
     const { x, z, stop } = active;
-    savedPin = setPin(m, savedPin, { x, z, label:label(stop) }, force);
+    marker = { x, z, label:label(stop) };
+    syncPin(map(),force);
   }
   function target(category, route, index) {
     const stop = route.stops[index];
@@ -57,7 +74,10 @@ export function createPass({ saved, save, map, toXZ, toast, english }) {
   function step(x,z) {
     if (!active) return false;
     const dx = x-active.x, dz = z-active.z;
-    if (!(dx*dx + dz*dz <= reach*reach)) return false;
+    if (!(dx*dx + dz*dz <= reach*reach)) {
+      syncPin(map());
+      return false;
+    }
     const {category,route,index,stop:here} = active;
     const en = english(), cargo = category === 'delivery' || category === 'relay';
     if (index+1 === route.stops.length) {
@@ -86,8 +106,10 @@ export function createPass({ saved, save, map, toXZ, toast, english }) {
     if (!m || !Number.isFinite(lat) || !Number.isFinite(lon)) return false;
     const [x,z] = toXZ(lat,lon);
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
-    if (active) savedPin = setPin(m, savedPin, {x,z,label});
-    else m.dest = {x,z,label};
+    if (active) {
+      marker = {x,z,label};
+      syncPin(m,true);
+    } else m.dest = {x,z,label};
     return true;
   }
   return { start, stop, step, point, detour, done, get active(){ return active; } };

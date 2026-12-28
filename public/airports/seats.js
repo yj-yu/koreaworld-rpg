@@ -1,6 +1,7 @@
 // Seat IDs follow the actual cabin, including the different letters in each class.
 import {seats,seatNear} from './cabin.js';
 import {seatDirection,seatHint} from './seat-guidance.js';
+import {replacementSeat} from './seat-allocation.js';
 const id=seat=>seats.indexOf(seat)+1;
 const tr=text=>globalThis.__i18n?.tr?.(text)??text;
 const earlier=(time,key,other,who)=>time<other || time===other && String(key)<String(who);
@@ -47,7 +48,13 @@ export function seatPlan(st,room,run,time,toast){
     if(!rival)return;
     if(!earlier(rival.stamp,rival.peer.id,net.z,crew.id)){occupied.delete(mine);return;}
     if(ground)release();
-    else nearest(mine.x,mine.z);
+    else {
+      // Respect the selected class and seat kind. If the class is full,
+      // a belted passenger still needs the nearest available seat.
+      const replacement=replacementSeat(plan,mine);
+      if(replacement)take(replacement);
+      else nearest(mine.x,mine.z);
+    }
     toast?.(tr('다른 승객이 먼저 앉았습니다.')+(mine?' '+mine.label:''));
   }
   const plan={

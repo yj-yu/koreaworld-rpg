@@ -10,7 +10,7 @@ import { writeCeco } from './lib/changwon/ceco.mjs';
 import { gyeongnam } from './lib/changwon/civic.mjs';
 import { changwonHall } from './lib/r8-coast/changwon-hall.mjs';
 import { jeodo } from './lib/changwon/jeodo.mjs';
-import { jinju } from './lib/changwon/jinju.mjs';
+import { jinju, jinjuLight } from './lib/changwon/jinju.mjs';
 import { gimhae } from './lib/changwon/gimhae.mjs';
 import { jungang } from './lib/changwon/jungang.mjs';
 import { writeArtHall } from './lib/changwon/arthall.mjs';
@@ -38,7 +38,7 @@ const RECIPES = {
   // Truss panels, piers and stair are estimated. The deck climbs 3 percent toward the island to meet the game terrain.
   'sky-changwon-jeodo-bridge': { build: jeodo, opts: { emissive: [.85, .92, 1] } },
   // Three halls in a row after the Jinju guest house, middle hall with side wings: https://m.go.seoul.co.kr/news/2011/03/29/20110329014009
-  'station-city-jinju': { build: jinju, opts: { matte: { rough: .82, metal: 0 }, emissive: [1, .86, .62] } },
+  'station-city-jinju': { build: jinju, finish: jinjuLight, opts: { flat: 'all', matte: { rough: .82, metal: 0 } } },
   // Black brick, one storey below and three above ground: https://m.go.seoul.co.kr/news/2017/01/24/20170124017008
   // Square outline from the map footprint; the drum size, steel ring, entrance side and heights are estimated.
   'gimhae-national-museum': { build: gimhae, opts: { matte: { rough: .85, metal: .04 }, emissive: [1, .84, .58] } },

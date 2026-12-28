@@ -43,11 +43,16 @@ async function buildGrid(G, x0, z0, x1, z1, C, budget, lazy = false, bg = false)
   const tA = NOW();
   // 1) 건물: 칸 중심이 다각형 안이거나 변에서 R 안이면 막힘
   const lists = [];
+  let overhead;
   buildings(col, x0, z0, x1, z1, (_, list) => lists.push(list));
   if (col?.extra?.length) lists.push(col.extra);
   for (const l of lists) {
     for (const b0 of l) {
       if (b0.bx !== undefined || b0.ledge || b0.x1 < x0 || b0.x0 > x1 || b0.z1 < z0 || b0.z0 > z1) continue;
+      if (l === col.extra && b0._landmark && Number.isFinite(b0.low) && typeof G.heightAt === 'function') {
+        (overhead ??= []).push(b0);
+        continue;
+      }
       for (const q of quads ? quads(b0) : [b0]) {
         const P = q.pts, n = P.length / 2; if (n < 3) continue;
         fillPoly(blk, x0, z0, C, nx, nz, P, R);
@@ -97,13 +102,25 @@ async function buildGrid(G, x0, z0, x1, z1, C, budget, lazy = false, bg = false)
   else for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
       const id = j * nx + i, x = x0 + i * C, z = z0 + j * C;
-      hgt[id] = G.heightAt ? G.heightAt(x, z) : 0;
+      hgt[id] = G.heightAt ? G.heightAt(x, z) ?? NaN : 0;
       if (!kind[id] && cov && cov(x, z) === 3) blk[id] = 1; // 강, 호수 (다리 위는 도로면이 있어 열린다)
     }
     if (!(j & 15)) await pause();
   }
   const tH = NOW();
   const g = { x0, z0, C, nx, nz, blk, kind, hgt, dyn: [], G, tB: tB - tA, tR: tR - tB, tH: tH - tR };
+  // 연결교와 차양의 low는 절대 높이. 고가도로와 같은 여유를 칸마다 확인한다.
+  // 도로를 그린 뒤에 hAt을 써서 물과 경사도 반영하고, 지상 벽과 기둥은 그대로 둔다.
+  if (overhead) for (const b of overhead) {
+    const limit = Math.fround(b.low - 2.5); // hgt도 Float32
+    const blocks = id => {
+      if (blk[id]) return true;
+      const y = hAt(g, id);
+      return !Number.isFinite(y) || y >= limit;
+    };
+    for (const q of quads ? quads(b) : [b]) if (q.pts.length >= 6) fillPoly(blk, x0, z0, C, nx, nz, q.pts, R, blocks);
+    await pause();
+  }
   const tc = NOW(); await costLayer(g, painted).catch(() => {}); g.tCost = NOW() - tc;
   return g;
 }
@@ -111,21 +128,21 @@ async function buildGrid(G, x0, z0, x1, z1, C, budget, lazy = false, bg = false)
 // 다각형 안쪽(줄마다 가로지르는 점 사이를 채운다, inPoly와 같은 홀짝 규칙)과 변에서 R 안 칸을 막는다.
 //   예전에는 다각형 상자 안 모든 칸마다 inPoly + 모든 변 거리를 쟀다(큰 건물일수록 칸 x 변). 이제는 안쪽 칸 수 + 둘레 길이에 비례
 const _xs = [];
-function fillPoly(blk, x0, z0, C, nx, nz, P, R) {
+function fillPoly(blk, x0, z0, C, nx, nz, P, R, blocks) {
   const n = P.length; let qz0 = Infinity, qz1 = -Infinity;
   for (let i = 1; i < n; i += 2) { qz0 = min(qz0, P[i]); qz1 = max(qz1, P[i]); }
   for (let j = max(0, ceil((qz0 - z0) / C)), j1 = min(nz - 1, floor((qz1 - z0) / C)); j <= j1; j++) {
     const z = z0 + j * C; _xs.length = 0;
     for (let i = 0, k = n - 2; i < n; k = i, i += 2) { const zi = P[i + 1], zk = P[k + 1]; if ((zi > z) !== (zk > z)) _xs.push((P[k] - P[i]) * (z - zi) / (zk - zi) + P[i]); }
     _xs.sort((a, b) => a - b);
-    for (let q = 0; q + 1 < _xs.length; q += 2) for (let i = max(0, floor((_xs[q] - x0) / C)), i1 = min(nx - 1, ceil((_xs[q + 1] - x0) / C)); i <= i1; i++) { const x = x0 + i * C; if (x > _xs[q] && x < _xs[q + 1]) blk[j * nx + i] = 1; }
+    for (let q = 0; q + 1 < _xs.length; q += 2) for (let i = max(0, floor((_xs[q] - x0) / C)), i1 = min(nx - 1, ceil((_xs[q + 1] - x0) / C)); i <= i1; i++) { const x = x0 + i * C; if (x > _xs[q] && x < _xs[q + 1] && (!blocks || blocks(j * nx + i))) blk[j * nx + i] = 1; }
   }
   const st = C * .5, K = ceil(R / C + .5), R2 = R * R;
   for (let i = 0, k = n - 2; i < n; k = i, i += 2) {
     const ax = P[k], az = P[k + 1], bx = P[i], bz = P[i + 1], m = max(1, ceil(hypot(bx - ax, bz - az) / st));
     for (let t = 0; t <= m; t++) {
       const ci = Math.round((ax + (bx - ax) * t / m - x0) / C), cj = Math.round((az + (bz - az) * t / m - z0) / C);
-      for (let dj = -K; dj <= K; dj++) { const j = cj + dj; if (j < 0 || j >= nz) continue; for (let di = -K; di <= K; di++) { const ii = ci + di; if (ii < 0 || ii >= nx) continue; const id = j * nx + ii; if (!blk[id] && segD2(x0 + ii * C, z0 + j * C, ax, az, bx, bz) < R2) blk[id] = 1; } }
+      for (let dj = -K; dj <= K; dj++) { const j = cj + dj; if (j < 0 || j >= nz) continue; for (let di = -K; di <= K; di++) { const ii = ci + di; if (ii < 0 || ii >= nx) continue; const id = j * nx + ii; if (!blk[id] && segD2(x0 + ii * C, z0 + j * C, ax, az, bx, bz) < R2 && (!blocks || blocks(id))) blk[id] = 1; } }
     }
   }
 }
@@ -154,7 +171,7 @@ function hAt(g, id) {
   const h = g.hgt[id];
   if (h === h) return h;
   const i = id % g.nx, x = g.x0 + i * g.C, z = g.z0 + (id - i) / g.nx * g.C, G = g.G;
-  g.hgt[id] = G?.heightAt ? G.heightAt(x, z) : 0;
+  g.hgt[id] = G?.heightAt ? G.heightAt(x, z) ?? NaN : 0;
   if (!g.kind[id] && G?.coverAt && G.coverAt(x, z) === 3) g.blk[id] = 1;
   // Use the same stored precision for the first search and every replan.
   return g.hgt[id];
@@ -399,17 +416,21 @@ let pumping = false;
 const tkey = (tx, tz) => tx * 65536 + tz;
 // Landmarks and other extra footprints may exist before their chunks do.
 // Adding one in another part of the country should not evict a local route.
-function extras(col, x0, z0, x1, z1) {
+function extras(G, x0, z0, x1, z1) {
+  const col = G.streamer?.collider;
   let ids = '';
   if (col?.extra) for (const b of col.extra) {
     if (b.bx !== undefined || b.ledge || b.x1 < x0 || b.x0 > x1 || b.z1 < z0 || b.z0 > z1) continue;
-    ids += stamp(b) + ',';
+    ids += stamp(b);
+    // DEM 수신 때 같은 충돌면의 low가 바뀔 수 있다.
+    if (b._landmark && Number.isFinite(b.low)) ids += '/' + b.low + '/' + stamp(G.heightAt);
+    ids += ',';
   }
   return ids;
 }
-const tileExtras = (col, tx, tz) => extras(col, tx * CS - AP, tz * CS - AP, (tx + 1) * CS + AP, (tz + 1) * CS + AP);
+const tileExtras = (G, tx, tz) => extras(G, tx * CS - AP, tz * CS - AP, (tx + 1) * CS + AP, (tz + 1) * CS + AP);
 function depsOf(G, tx, tz) {
-  const col = G.streamer?.collider, d = [stamp(G), tileExtras(col, tx, tz)];
+  const col = G.streamer?.collider, d = [stamp(G), tileExtras(G, tx, tz)];
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) d.push(stamp(col?.byChunk?.get(`${tx + a},${tz + b}`)), stamp(col?._p?.get(tkey(tx + a, tz + b))));
   return d;
 }
@@ -418,7 +439,7 @@ function loaded(G, tx, tz) {
   const col = G.streamer?.collider;
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
     if (col?._p?.get(tkey(tx + a, tz + b)) || col?.byChunk?.get(`${tx + a},${tz + b}`)) return true;
-  return !!tileExtras(col, tx, tz);
+  return !!tileExtras(G, tx, tz);
 }
 function tileOk(G, T) {
   if (!T) return false;
@@ -538,7 +559,7 @@ function sigOf(G, x0, z0, x1, z1) {
     const x = Math.round(key / 65536), z = key - x * 65536;
     if ((x + 1) * CS >= x0 && x * CS <= x1 && (z + 1) * CS >= z0 && z * CS <= z1) sig.set(key, stamp(mesh));
   }
-  sig.set('extra', extras(col, x0, z0, x1, z1));
+  sig.set('extra', extras(G, x0, z0, x1, z1));
   return sig;
 }
 // Keep the last known geometry when a chunk is merely unloaded.

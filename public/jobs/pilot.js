@@ -1,13 +1,14 @@
 // 여객기 기장 근무(번들 밖, jobs/duty.js가 부른다): 공항에서 탑승교를 지나 조종석에 앉고, 직접 이륙해 목적지 활주로에 내린다.
 // 편과 시간표, 조종석 예약, 유도로 주행은 공항(airports/boarding.js) 그대로다. st.flightPlan이 지금 맡은 편을 알려 준다.
-// 순항: 실제 여객기도 순항은 자동조종이 맡는다. 이륙한 뒤 누르면 목적지 활주로 앞 최종 접근 자리로 시간을 건너뛴다(놀이를 위한 단순화). 보수는 추정이다.
+// 순항: 실제 여객기도 순항은 자동조종이 맡는다. 이륙한 뒤 누르면 목적지 활주로 앞 최종 접근 자리로 시간을 건너뛴다(놀이를 위한 단순화). 그래서 보수는 거리가 아니라 한 편에 걸리는 시간으로 정한다(pay.js).
 import { airports, point, local } from '../airports/layout.js';
 import { clock, domesticTerminal, schedule } from '../airports/service.js';
 import { crew as uniform } from './wear.js';
 import { card } from '../life/carried.js';
+import { worth, SEC } from './pay.js';
 
 const { hypot, atan2, PI, max, min, abs, round, tan } = Math, G = () => globalThis.__game;
-export const FINAL = 6500, SLOPE = 3 * PI / 180, SPEED = 82, PAY = 60000; // 접근을 시작하는 거리(m), 활공각 3도, 접근 속도(m/s)
+export const FINAL = 6500, SLOPE = 3 * PI / 180, SPEED = 82; // 접근을 시작하는 거리(m), 활공각 3도, 접근 속도(m/s)
 /** 활주로에 들어서는 두 길 가운데 땅이 낮은 쪽: { x, z, y, yaw, name }. ground(x, z) 땅 높이 */
 export function approach(field, runway, ground) {
   const len = runway.length, ways = [[0, 1, runway.low], [len, -1, runway.high]].map(([s, d, name]) => {
@@ -52,8 +53,8 @@ export function create(c, D) {
     } finally { busy = false; if (v) { v.style.opacity = 0; setTimeout(() => v.remove(), 600); } }
   }
   function land() {
-    const d = hypot(F.to.x0 - F.from.x0, F.to.z0 - F.from.z0), soft = touch < 2.5, r = `${F.from.name} → ${F.to.name}`; F = null; ask('', null);
-    D.done({ base: PAY + round(d / 5000) * 1000, xp: 420, tip: soft ? 15000 : 0, text: soft ? `✈️ ${r} 운항 완료, 부드러운 착륙` : `✈️ ${r} 운항 완료` });
+    const base = worth('pilot', SEC.pilot()), soft = touch < 2.5, r = `${F.from.name} → ${F.to.name}`; F = null; ask('', null);
+    D.done({ base, xp: 420, tip: soft ? base * .1 : 0, text: soft ? `✈️ ${r} 운항 완료, 부드러운 착륙` : `✈️ ${r} 운항 완료` });
   }
   function rest() {
     const C = flying(), p = st.flightPlan;

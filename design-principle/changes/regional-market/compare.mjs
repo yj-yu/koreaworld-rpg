@@ -6,7 +6,7 @@ const revisions = {
   before: '391150709b1747661685371f903c581aa631d9ae',
   after: 'f29f0b582233264e079a98c6173d3c3277a23675',
 };
-function revisionReader(base) {
+export function revisionReader(base) {
   const cache = new Map();
   // Avoid hundreds of separate Git processes when discovery imports the regional modules.
   const files = execFileSync('git', ['ls-tree', '-r', '--name-only', base, 'public/journey'], { encoding: 'utf8' })
@@ -27,7 +27,7 @@ function revisionReader(base) {
     return cache.get(path);
   };
 }
-const sources = { before: revisionReader(revisions.before), after: revisionReader(revisions.after) };
+const sources = {};
 
 function section(s, first, stop) {
   const start = s.indexOf(first), end = s.indexOf(stop, start + first.length);
@@ -35,7 +35,7 @@ function section(s, first, stop) {
   return s.slice(start, end);
 }
 
-function fixture(read, mobile) {
+export function fixture(read, mobile, album = false) {
   const js = read('public/quests/quests.js');
   const Q = JSON.parse(read('public/data/quests-catalog.json'));
   const origin = JSON.parse(read('public/chunks/manifest.json')).origin;
@@ -64,6 +64,7 @@ function fixture(read, mobile) {
     js.includes('const directoryOptions') ? section(js, 'const directoryOptions', 'if (cd.todayCard)') : '',
     "window.mount = heritage => { bodyEl.replaceChildren(); if (heritage) {",
     section(js, 'if (cd.todayCard)', 'if (cd.souvenirCard)'),
+    album ? section(js, 'if (cd.albumCard)', 'if (cd.marketCard)') : '',
     "} else {",
     section(js, 'if (cd.marketCard)', 'for (const c of cd.photoCards'),
     "} }; window.mount(false);",
@@ -72,6 +73,7 @@ function fixture(read, mobile) {
 }
 
 export async function run({ page, side, device, url, capture }) {
+  sources[side] ??= revisionReader(revisions[side]);
   const read = path => sources[side](path).replace(/\r\n/g, '\n');
   let provinceRequests = 0;
   const { html, script } = fixture(read, device === 'mobile');

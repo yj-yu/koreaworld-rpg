@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { toWorld } from '../scripts/heritage-kr/ground.mjs';
+import { CITY_DATA } from '../public/journey/city-data.js';
+import { createTourCore } from '../public/journey/tour-core.js';
+import { resolveDistrict } from '../public/journey/district-tour-core.js';
+import { districtRows } from '../public/journey/district-tour-data.js';
+import { walkRows } from '../public/journey/district-walk-data.js';
+import { loadWalks, resolveWalk, walkLoader, walkState, nextWalkStop } from '../public/journey/district-walk-core.js';
+import { walkId } from '../public/journey/district-walk-sites.js';
+import { encode, decode, merge, applyInPlace } from '../public/journey/save-code.js';
+
+const rows = walkRows(), cities = CITY_DATA.cities;
+const district = new Set(districtRows().map(r => r[0]));
+let requests = 0;
+globalThis.fetch = async url => {
+  requests++;
+  return { ok: true, json: async () => JSON.parse(readFileSync(url)) };
+};
+const resolve = id => resolveDistrict(id, cities, toWorld);
+assert.ok(resolve('district:' + [...district][0]));
+assert.equal(await resolve('district:walk:missing'), null);
+assert.equal(requests, 0, 'ordinary circuits never fetch walk packs');
+const visit = (tour, p) => tour.step(p.x, p.z, 999);
+const cases = [
+  rows.find(([id]) => !district.has(id)),
+  rows.find(([id]) => district.has(id)),
+  rows.find(r => r.length === 4),
+  rows.find(r => r.length === 5),
+];
+for (const row of cases) {
+  const city = row[0], id = walkId(city), parent = district.has(city) ? 'district:' + city : city;
+  const before = requests, route = await resolve(id);
+  assert.equal(requests - before, new Set(row.slice(2).map(n => n % 3).filter(n => n !== 2)).size);
+  assert.equal(route.id, id);
+  const save = {};
+  const game = createTourCore([], save, resolve);
+  assert.equal(walkState(city, game.saved), 'locked');
+  assert.equal(game.startIfIdle(id, route), null);
+  assert.equal(game.active, null);
+  game.saved.done[parent] = 123;
+  assert.equal(walkState(city, game.saved), 'ready');
+  assert.equal(game.startIfIdle(id, route), route);
+  assert.equal(walkState(city, game.saved), 'active');
+  const first = route.stops[0];
+  assert.equal(visit(game, first).n, 1);
+  assert.equal(visit(game, first), null);
+  assert.equal(nextWalkStop(route, game.progress(id)), route.stops[1]);
+  game.stop();
+  assert.equal(walkState(city, game.saved), 'paused');
+  const copy = (await decode(await encode(save))).data;
+  const pausedRequests = requests;
+  const restored = createTourCore([], copy, resolve);
+  assert.deepEqual(restored.progress(id), [first.name]);
+  assert.equal(requests, pausedRequests);
+  restored.startIfIdle(id, route);
+  assert.equal(visit(restored, first), null);
+  const activeCopy = structuredClone(copy);
+  const pending = createTourCore([], activeCopy, resolve);
+  assert.equal(pending.active, null);
+  assert.ok(pending.pending);
+  assert.equal(pending.startIfIdle(id, route), null);
+  await pending.restore();
+  assert.equal(pending.next().stop.name, route.stops[1].name);
+  assert.equal(visit(pending, first), null);
+  for (const site of route.stops.slice(1)) assert.ok(visit(pending, site));
+  assert.equal(pending.saved.done[id], 999);
+  assert.equal(pending.saved.done[parent], 123);
+  assert.equal(walkState(city, pending.saved), 'done');
+  assert.equal(pending.startIfIdle(id, route), null);
+  assert.deepEqual(pending.progress(id), []);
+  // Merge a device that was mid-walk with another that already completed it.
+  const combined = merge(copy, activeCopy, []);
+  applyInPlace(copy, combined);
+  await restored.restore();
+  assert.equal(restored.active, null);
+  assert.equal(restored.pending, null);
+  assert.equal(visit(restored, route.stops.at(-1)), null);
+  assert.equal(restored.start(id, route), null);
+  assert.equal(restored.saved.done[id], 999);
+}
+
+// Publishing is never allowed after a region switch or close, even when the
+// network ignores cancellation. Stale row numbers must not navigate elsewhere.
+const parent = new AbortController(), outstanding = [], displayed = [];
+const load = walkLoader(parent.signal, (rows, cities, project, { signal }) =>
+  new Promise(resolve => outstanding.push({ resolve, signal })));
+const change = () => load([], [], toWorld, value => displayed.push(value), assert.fail);
+const one = change(), two = change();
+assert.ok(outstanding[0].signal.aborted);
+outstanding[1].resolve('new');
+outstanding[0].resolve('old');
+await Promise.all([one, two]);
+const third = change();
+parent.abort();
+assert.ok(outstanding[2].signal.aborted);
+outstanding[2].resolve('closed');
+await third;
+assert.deepEqual(displayed, ['new']);
+const damaged = rows[0].slice();
+damaged[1]++;
+await assert.rejects(loadWalks([damaged], cities, toWorld), /catalogue/);
+const badFetch = async () => ({ ok: false, status: 503 });
+const withPack = rows.find(r => r.slice(2).some(n => n % 3 !== 2));
+await assert.rejects(resolveWalk(walkId(withPack[0]), cities, toWorld, { fetchData: badFetch }), /503/);
+console.log('[PASS] hidden walk unlock, pause, import, single completion and cancellation');

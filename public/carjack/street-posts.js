@@ -4,6 +4,17 @@
 //   (public/props/street-poles.js POLE.H), the sign post of a subway entrance 4 m. A tree trunk takes its own model's height.
 // Mast arms, lamp heads, cross-arms, wires and leaves are not solid: only the shaft is (simplification).
 export const TOP = { streetlights: 10, 'streetlights-tee': 10, 'traffic-light-poles': 6.3, pole: 11.6, sign: 4 };
+// The walls of a subway entrance in its own axes, [u0, v0, u1, v1, half thickness]: both sides and the back, open towards the stairs.
+export const CANOPY = [[-2, -2.9, -2, 2.9, 0.1], [2, -2.9, 2, 2.9, 0.1], [-2, 2.9, 2, 2.9, 0.1]];
+// A steel bollard at a crossing (public/props-ext/road-covers.js bollardShape): 0.87 m above the paving, 0.18 m across at its collar.
+export const BOLLARD = { r: .09, top: .87 };
+// The bicycles of a public bike station (public/traffic-ext/docked-bikes.js DOCKED, WHEEL, FRONT), each a line along its frame in
+// the station's own axes, [u0, v0, u1, v1, half width]: front wheel in the dock, 1.75 m long, 1.07 m to the handlebar.
+const WHEEL = .55, FRONT = -.17, HALF = .875, WIDE = .28;
+export const DOCKS = [[-1.35, .33], [-.45, .30], [1.35, .345]].map(([x, a]) => {
+  const s = Math.sin(a), c = Math.cos(a), ox = x - s * WHEEL, oz = FRONT + c * WHEEL, h = HALF - WIDE;
+  return [ox + s * h, oz - c * h, ox - s * h, oz + c * h, WIDE];
+}), DOCK_TOP = 1.07;
 export const BODY = .4, TALL = 1.8, STEP = .4; // the flyer: half its width, its height from the feet up, the longest step of the sweep (m)
 const REACH = .75; // further than any post is thick plus BODY: a post is listed in the cells it stands in, not in the one beside it
 

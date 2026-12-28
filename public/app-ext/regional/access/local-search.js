@@ -12,7 +12,7 @@ export async function findLocal(start, end, { assetUrl, signal }, plan) {
     signal.throwIfAborted();
     plan = planTiles(grid, a, b);
   }
-  const { files, partial, routes = new Map() } = plan;
+  const { files, partial, routes = new Map(), next } = plan;
   // A dense city tile may contain thousands of calls. Consume one file
   // before downloading the next, keeping only stops within reach.
   for (let i = 0; i < files.length; i++) {
@@ -22,8 +22,11 @@ export async function findLocal(start, end, { assetUrl, signal }, plan) {
     const url = assetUrl ? assetUrl(path) : new URL('../../../' + path, import.meta.url);
     const tile = await read(url, signal, 163840);
     signal.throwIfAborted();
-    collectTile(routes, region, tile, a, b, key);
-    plan.consume?.(region, key, tile);
+    // Only consume shared files after validation. Pruned first-leg files
+    // remain available to the onward search.
+    const shared = next ? next.files.findIndex(f => f.region === region && f.key === key) : -1;
+    collectTile(routes, region, tile, a, b, key, shared < 0 ? undefined : next);
+    if (shared >= 0) next.files.splice(shared, 1);
   }
   const choices = bestRides(routes, a, b, plan.selected);
   return { rides: choices.slice(0, 12), partial: partial || choices.length > 12 };

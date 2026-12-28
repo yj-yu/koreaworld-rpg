@@ -7,7 +7,9 @@ import { xz } from '../lib/korea-cells.mjs';
 
 const root = fileURLToPath(new URL('../../public/', import.meta.url));
 const kinds = ['fishery', 'lighthouse', 'waterfall', 'attraction', 'park', 'village',
-  'mountain', 'forest', 'restroom', 'monument', 'tree', 'touristinfo', 'heritage'];
+  'mountain', 'forest', 'restroom', 'monument', 'tree', 'touristinfo', 'heritage',
+  'temple', 'museum', 'clinic', 'pharmacy', 'market', 'bookstore', 'library',
+  'traditional', 'machinery', 'mill', 'fuel', 'sport', 'civic', 'grocer'];
 
 // A bridge can be an attraction or a monument even where there is no deck
 // mesh. Avoid those references as well as stops named in other categories.

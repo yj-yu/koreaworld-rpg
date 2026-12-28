@@ -20,19 +20,33 @@ function initials(s) {
   return s.replace(/[가-힣]/g,c=>'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'[Math.floor((c.charCodeAt(0)-44032)/588)]);
 }
 
+// The pack directory uses short province names. Match both current and
+// older address forms without duplicating the district list on mobile.
+const provinceNames = {
+  경기:['경기도'], 강원:['강원특별자치도','강원도'],
+  충북:['충청북도'], 충남:['충청남도'],
+  전북:['전북특별자치도','전라북도'], 전남:['전라남도'],
+  경북:['경상북도'], 경남:['경상남도'], 제주:['제주특별자치도','제주도']
+};
+
 export function districtMatches(regions,input,limit=6) {
   const needle = normalized(input);
   const top = [];
   if (!needle || limit<=0) return top;
   for (const region of regions) {
+    const province = normalized(region.name);
+    const english = normalized(region.en);
+    const full = provinceNames[province]?.find(name=>needle.startsWith(name));
+    const prefix = full || (needle.startsWith(province) ? province : '');
+    const match = needle.slice(prefix.length) || needle;
     for (const district of region.districts) {
       const ko = normalized(district.name);
       const en = normalized(district.en);
-      const rank = ko===needle || en===needle ? 0 :
-        ko.startsWith(needle) || en.startsWith(needle) ? 1 :
-        initials(ko).startsWith(needle) ? 2 :
-        (normalized(region.name)+ko).includes(needle) ||
-        (normalized(region.en)+en).includes(needle) ? 3 : -1;
+      const rank = ko===needle || ko===match || en===match ? 0 :
+        ko.startsWith(match) || en.startsWith(match) ? 1 :
+        initials(ko).startsWith(match) ? 2 :
+        full===needle || (province+ko).includes(needle) ||
+        (english+en).includes(needle) ? 3 : -1;
       if (rank<0) continue;
       let i = top.length;
       while (i && top[i-1].rank>rank) i--;

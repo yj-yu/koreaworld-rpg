@@ -99,12 +99,15 @@ try {
       const response = await fetch(url, options);
       if (!requestSignal && String(url).includes('regional-pages')) {
         requestSignal = options.signal;
-        const read = response.arrayBuffer.bind(response);
-        response.arrayBuffer = async () => {
-          const bytes = await read();
+        // The bounded decoder consumes the body one chunk at a time.
+        const reader = response.body.getReader();
+        const read = reader.read.bind(reader);
+        response.body.getReader = () => reader;
+        reader.read = async () => {
+          const chunk = await read();
           started();
           await gate;
-          return bytes;
+          return chunk;
         };
       }
       return response;
@@ -129,6 +132,30 @@ try {
   }, directory.back);
   assert.ok(stale.cleared && stale.aborted && stale.unchanged);
   assert.match(stale.first, /홍도분교장/);
+
+  // Exercise the actual touch controls, including the return from nearby.
+  await page.evaluate(async () => {
+    const { manager, click } = window.bench;
+    manager.close();
+    manager.openModal('');
+    document.querySelector('#sw-inp').value = '신안군 섬';
+    await click('menu');
+    await click('names');
+  });
+  const results = page.locator('#sw-list [data-i]');
+  const firstPage = await results.allTextContents();
+  assert.equal(firstPage.length, 14);
+  await page.locator('[data-region="scope:0:next"]').tap();
+  await page.locator('[data-region="scope:0:prev"]').waitFor();
+  assert.notDeepEqual(await results.allTextContents(), firstPage);
+  await page.evaluate(async () => {
+    await window.bench.click('access:choose');
+    await window.bench.click('access:back');
+  });
+  const prev = page.locator('[data-region="scope:0:prev"]');
+  await prev.tap();
+  await page.locator('#sw-list nav').getByText('1-14/').waitFor();
+  assert.deepEqual(await results.allTextContents(), firstPage);
 
   // A picker must receive only the confirmed row. No click during planning,
   // keyboard navigation or stale response may commit a teleport.

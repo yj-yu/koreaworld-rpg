@@ -58,6 +58,16 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
         if(excludeYards)assert.ok(K.pip(p.x,p.z,exclusion.poly),'unprotected yard at '+[u,v]);
         return [p.x,p.z];
       });
+      // Terracing a sloped edge can fold a quad back across itself.
+      // Such a footprint can miss both nearby buildings and the road.
+      for(let i=0;i<pts.length;i++){
+        const [a,b]=pts[i],[c,d]=pts[(i+1)%pts.length];
+        for(let j=i+2;j<pts.length;j++){
+          const [u,v]=pts[j],[s,t]=pts[(j+1)%pts.length];
+          if(side(a,b,c,d,u,v)*side(a,b,c,d,s,t)<0&&side(u,v,s,t,a,b)*side(u,v,s,t,c,d)<0)
+            assert.fail(id+' crossing footprint edges '+[i,j]);
+        }
+      }
       for(const P of kept)assert.ok(!heroLandmarkHitsBuilding({poly},P,P[0],P[1]),'overlap with retained building');
       for(const [a,b,c,d,width] of roads){
         assert.ok(!K.pip(a,b,poly),'road inside footprint');
@@ -180,6 +190,21 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
       const [hit]=ray.intersectObject(e.nearGroup,true);
       assert.ok(hit&&Math.abs(hit.point.y-e.y-y)<tolerance,'roof at '+[u,v,y].join(',')+' actual '+(hit?.point.y-e.y));
     };
+    // Measure the first visible surface in model coordinates. A wall
+    // collider alone cannot tell whether a recessed pane has been covered.
+    const eye=new Raycaster();
+    function sight(u,v,y,toU,toV,tolerance=.015){
+      const a=worldPoint(u,v),p=worldPoint(toU,toV);
+      eye.ray.origin.set(a.x,e.y+y,a.z);
+      eye.ray.direction.set(p.x-a.x,0,p.z-a.z);
+      const distance=eye.ray.direction.length();
+      assert.ok(distance>0,'empty sight line');
+      eye.ray.direction.normalize();
+      const [hit]=eye.intersectObject(e.nearGroup,true);
+      assert.ok(hit&&Math.abs(hit.distance-distance)<tolerance,
+        'view from '+[u,v,y]+' to '+[toU,toV]+', first surface '+hit?.distance+' m, expected '+distance+' m');
+      return hit.object.material;
+    }
     assert.ok(e.farMesh);
     check({wall});
     const away={x:x+m.near+m.pre+m.ev+100,z};
@@ -202,20 +227,20 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
     e.nearGroup.updateMatrixWorld(true);
     assert.ok(e.nearGroup.visible&&!e.farMesh.visible);
     assert.ok(Math.abs(e.y-dem-.24)<.01);
-    check({wall,roof,floor});
+    check({wall,roof,floor,sight});
     // A fast terrain tile can be replaced while the player is on site.
     live=fallback;
     for(let i=0;i<=30;i++)manager.update(e);
     e.nearGroup.updateMatrixWorld(true);
     assert.ok(Math.abs(e.y-live)<.01);
-    check({wall,roof,floor});
+    check({wall,roof,floor,sight});
     manager.update(away);
     detached();
     await manager.ensureNear(e);
     manager.update(e);
     e.nearGroup.updateMatrixWorld(true);
     assert.ok(e.nearGroup.visible&&!e.farMesh.visible);
-    check({wall,roof,floor});
+    check({wall,roof,floor,sight});
     manager.update(away);
     detached();
   }finally{manager?.dispose();restore()}

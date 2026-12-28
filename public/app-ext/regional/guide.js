@@ -1,5 +1,5 @@
 import { loadIndex, lookup } from './lookup.js';
-import { serviceAreas, districtSearch, browseNames } from './district/query.js';
+import { serviceAreas, joinedKey, joinedServices, districtSearch, browseNames } from './district/query.js';
 
 import { initialPrefix, initialQuery } from './indexing.js';
 import { labels, toRow } from './place.js';
@@ -42,28 +42,36 @@ export async function regionalGuide(action, options) {
   const index = saved ? saved.index : await loadIndex(signal, initials);
   // Only the area parser needs a separator. Keep the raw input as the page key.
   if (initials) options = { ...options, initials, initialArea: search };
-  const choices = saved ? saved.choices : !initials && !kind && !query?.includes('/') && serviceAreas(index, query, options.romanize);
+  const canResolve = !initials && !kind && !query?.includes('/');
+  const joined = !saved && canResolve && joinedServices(index, query);
+  const choices = saved ? saved.choices : joined || (canResolve && serviceAreas(index, query, options.romanize));
   const pick = /^scope:(0|[1-9]\d*)(?::(next|prev))?$/.exec(action);
-  const selection = pick ? choices?.[+pick[1]] : choices?.length === 1 && choices[0];
+  // A district with no literal name overlap needs neither a nationwide
+  // name request nor a second tap. Keep both options for real names.
+  const literal = joined && (!index.joined || index.joined.includes(',' + joinedKey(query) + ','));
+  const selection = pick ? choices?.[+pick[1]] : !literal && choices?.length === 1 && choices[0];
   if (action.startsWith('scope:') && !selection) throw Error('Unknown regional choice');
   const title = ({ name, kind }) => {
     if (!/^[가-힣 ]+$/.test(name)) throw Error('Invalid region name');
     return (options.enN ? options.enN(name) : name) + ' ' + labels[kind];
   };
-  const choicesNav = choices?.length > 1 ? choices.map((area, i) =>
+  const choicesNav = choices?.length > 1 || (joined && !selection) ? choices.map((area, i) =>
     button('scope:' + i, title(area), area === selection)).join('') : '';
   const caption = selection ? title(selection) : choicesNav ? '시군구별 찾기' : '';
   const heading = caption ? head.replace('이름 앞부분으로 찾기', caption).replace('</nav>', choicesNav + '</nav>') : head;
   const scope = selection ? 'scope:' + (pick?.[1] ?? '0') : 'names';
   const result = selection ? await districtSearch(index, selection, { ...options, choices, scope, direction: pick?.[2] }) :
-    kind || choicesNav ? await lookup(index, { ...options, kind }) : await browseNames(index, action, options);
+    kind || (choicesNav && !joined) ? await lookup(index, { ...options, kind }) : await browseNames(index, action, options);
   const rows = result.rows.map(row => toRow(row, index.sources, index.areas));
   let note = '';
   const pager = result.pager;
   if (pager) {
     const prev = pager.history.length ? button(scope + ':prev', '이전', false) : '';
     const next = pager.next ? button(scope + ':next', '다음', false) : '';
-    note = '<nav class=kr>' + prev + '<b role=status>' + (pager.history.length + 1) + '쪽</b>' + next + '</nav>';
+    const start = pager.current.start;
+    const range = pager.service && rows.length
+      ? ' (' + (start + 1) + '-' + (start + rows.length) + '/' + pager.service.total + ')' : '';
+    note = '<nav class=kr>' + prev + '<b role=status>' + (pager.history.length + 1) + '쪽<span>' + range + '</span></b>' + next + '</nav>';
     if (!rows.length) note += '<p>이 페이지에 일치하는 장소가 없습니다.</p>';
   }
   if (!pager && !rows.length && (selection || !choicesNav)) note = '<p>일치하는 장소가 없습니다. 한글, 초성, 로마자로 이름 앞부분을 입력하세요.</p>';

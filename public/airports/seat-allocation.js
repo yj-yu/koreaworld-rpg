@@ -17,22 +17,31 @@ export function kioskSeat(slot, window, traveller) {
 const kind=letter=>letter==='A'||letter==='F'?'window':
   letter==='C'||letter==='D'?'aisle':'middle';
 
+// An occupied seat gets the same replacement whether the other passenger's
+// bid arrives before or after pushback. Read only the current snapshot.
+export function replacementSeat(plan,requested) {
+  // The mirror seat is the best possible alternative. Try it before
+  // ranking other rows when only a pair of passengers chose the same seat.
+  const index=seats.indexOf(requested);
+  const opposite=seats[index+requested.side*requested.cls.seats.length];
+  if(!plan.busy(opposite))return opposite;
+  const preferred=kind(requested.letter);
+  let best, distance=Infinity;
+  for(const seat of seats) {
+    if(seat.cls!==requested.cls||plan.busy(seat))continue;
+    const d=(kind(seat.letter)===preferred?0:seats.length)
+      +Math.abs(seat.row-requested.row)*2+(seat.side===requested.side?0:1);
+    if(d<distance){best=seat;distance=d;}
+  }
+  return best;
+}
+
 // Only for a standing passenger at departure. An explicit seat choice wins.
-// A replacement keeps the printed class and prefers the same kind of seat,
-// then the nearest row, then the original side. Use the existing conflict
-// resolver if another passenger moves while the aircraft is pushing back.
 export function settleTicket(plan,label) {
   if(!plan||plan.mine||!label)return;
   const requested=seats.find(seat=>seat.label===label);
   if(!requested)return;
   plan.refresh();
-  if(!plan.busy(requested))return plan.choose(requested)?requested:undefined;
-  let best, distance=Infinity;
-  for(const seat of seats) {
-    if(seat.cls!==requested.cls||plan.busy(seat))continue;
-    const d=(kind(seat.letter)===kind(requested.letter)?0:seats.length)
-      +Math.abs(seat.row-requested.row)*2+(seat.side===requested.side?0:1);
-    if(d<distance){best=seat;distance=d;}
-  }
+  const best=plan.busy(requested)?replacementSeat(plan,requested):requested;
   if(best&&plan.choose(best))return best;
 }

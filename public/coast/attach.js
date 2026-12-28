@@ -12,10 +12,27 @@ function draw(THREE, scene, { id, x, z }, data, sections) {
   geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(...data.center), data.radius);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: data.roughness, side: data.side });
+  if (data.finish) {
+    // A single opaque draw retains the glass and painted steel's different
+    // responses to light. Other drawings still use the stock program.
+    geo.setAttribute('aRoughness', new THREE.BufferAttribute(data.finish, 1, true));
+    mat.onBeforeCompile = s => {
+      s.vertexShader = 'attribute float aRoughness; varying float vRoughness;\n' + s.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoughness = aRoughness;');
+      s.fragmentShader = 'varying float vRoughness;\n' + s.fragmentShader
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vRoughness;');
+    };
+    mat.customProgramCacheKey = () => 'survey-roughness';
+  }
   const mesh = new THREE.Mesh(geo, mat);
+  return show(mesh, scene, id, x, data.y, z, sections);
+}
+
+function show(mesh, scene, id, x, y, z, sections) {
+  const { geometry: geo, material: mat } = mesh;
   mesh.name = 'coast-' + id + (sections ? sections.join('') : '');
   if (sections) mesh.userData.sections = sections;
-  mesh.position.set(x, data.y, z);
+  mesh.position.set(x, y, z);
   mesh.receiveShadow = true;
   // A moored ship stays in the near sun cache until this site leaves.
   mesh.castShadow = id === 'jangsa';
@@ -30,15 +47,17 @@ function draw(THREE, scene, { id, x, z }, data, sections) {
   return release;
 }
 
-export function install(THREE, scene, g, site, data, joinLine) {
+export function install(THREE, scene, g, site, data, joinLine, bindRock) {
   const detach = mount(g, site, data, scene.userData);
-  let clear;
+  let clear, off;
   try {
     clear = joinLine ? joinLine(THREE, scene, site, data, draw)
       : draw(THREE, scene, site, data, site.id === 'line' ? [site.section] : null);
-  } catch (error) { detach(); throw error; }
+    if (data.rock) off = bindRock?.(g.streamer.korea, site, data, g.st);
+  } catch (error) { clear?.(); detach(); throw error; }
   return leaving => {
     if (!clear) return;
+    off?.();
     detach(leaving);
     if (joinLine) clear(leaving); else clear();
     clear = null;
@@ -96,7 +115,7 @@ function mount(g, site, { datum, walls, floors, axis, y, fill, grove }, view) {
         // still at the exact requested point gets the same height as a
         // teleport with the bridge already in view.
         const trip = st.tpFrom;
-        const arriving = id === 'sorae' && trip?.[4] === p.x && trip[5] === p.z && !landed.has(trip);
+        const arriving = (id === 'sorae' || id === 'oryukdo') && trip?.[4] === p.x && trip[5] === p.z && !landed.has(trip);
         if (arriving) landed.add(trip);
         if (st.onGround || arriving && st.vy <= 0) {
           // A rigid multi-storey building may move farther than a
@@ -186,7 +205,7 @@ export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin 
     const island = game.landmarks?.get?.('nodeul-island');
     if (island?.nearLoaded && island.nearGroup?.visible) return island.y;
   } : null;
-  let points, ready, joinLine, previous, remove, collider, disposed = false, busy = false, retry = 0;
+  let points, ready, joinLine, bindRock, shore, previous, remove, collider, disposed = false, busy = false, retry = 0;
   function valid(g, owner) {
     return !disposed && g.streamer?.collider === owner && current() && (!hall || Number.isFinite(hall()));
   }
@@ -219,7 +238,7 @@ export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin 
     if (!valid(g, owner)) return retire(data);
     const read = hall ?? g.streamer.terrainHeightAt ?? g.heightAt;
     if (changed(read, heights) || (id === 'darang' && !ready({x, z, height: read}))) return retire(data);
-    const next = install(THREE, scene, g, site, data, joinLine);
+    const next = install(THREE, scene, g, site, data, joinLine, bindRock);
     remove?.();
     remove = next;
     previous = heights;
@@ -227,7 +246,7 @@ export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin 
   }
   async function start(g, owner) {
     if (id === 'silo' || id === 'line') ({joinLine} = await import('./line-view.js'));
-    ({points, ready} = await survey(site));
+    ({points, ready, bindRock, shore} = await survey(site));
     return refresh(g, owner);
   }
   function failed(error) {
@@ -236,6 +255,22 @@ export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin 
     console.warn('[coast]', id, error);
   }
   return {
+    // Called at most once for a slow walking arrival. No second worker
+    // request. A finished visit replaces both the picture and its floor.
+    land(g) {
+      const owner = g.streamer.collider;
+      if (!shore || remove || !valid(g, owner) || !g.streamer.korea) return;
+      const {mesh, rock} = shore(THREE, x, z);
+      const {attributes, index} = mesh.geometry;
+      const y = mesh.position.y;
+      const clear = show(mesh, scene, id, x, y, z);
+      try {
+        const off = bindRock(g.streamer.korea, site,
+          { pos: attributes.position.array, indices: index.array, rock, y }, g.st);
+        remove = () => { off(); clear(); };
+        collider = owner;
+      } catch (e) { clear(); throw e; }
+    },
     update(g) {
       if (disposed || !sceneryKit) return;
       if (hall && !Number.isFinite(hall())) {
@@ -250,7 +285,7 @@ export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin 
         const job = points ? refresh(g, g.streamer.collider) : start(g, g.streamer.collider);
         if (!job) return;
         busy = true;
-        job.catch(failed).finally(() => { busy = false; });
+        return job.catch(failed).finally(() => { busy = false; });
       } catch (error) { failed(error); }
     },
     dispose(leaving) { disposed = true; remove?.(leaving); remove = previous = points = collider = null; },

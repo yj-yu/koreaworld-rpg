@@ -1,0 +1,128 @@
+import { piers } from './piers.js';
+import { nearest, edges, minute, itineraries } from './network.js';
+import { activity, completed } from './log.js';
+import { nearby, displayTime } from './connections.js';
+
+const islands = Object.keys(piers).filter(id => piers[id].island);
+const fold = text => text.normalize('NFC').toLowerCase().replace(/\s+/g, '');
+
+// Prefer the player's actual pier, even when it requires a transfer. For
+// disconnected groups, suggest the closest reachable road departure. The
+// distance to a road departure is not part of the estimated sailing time.
+export function optionsFor(pos, time, state) {
+  const here = nearest(pos)?.id;
+  const departures = nearby(pos).filter(({ id }) => !piers[id].island);
+  if (here) departures.unshift({ id: here, metres: 0 });
+  const choices = new Map();
+  for (const { id, metres } of departures) {
+    if (choices.size >= islands.length) break;
+    for (const trip of itineraries(id, time)) {
+      if (!piers[trip.to].island || choices.has(trip.to) || trip.to === here) continue;
+      choices.set(trip.to, {
+        origin: id, metres, local: id === here, end: trip.end, legs: trip.legs.length,
+      });
+    }
+  }
+  return islands.map(id => {
+    const routes = edges(id).filter(e => !e.land);
+    const done = routes.filter(e => completed(state, id, e.to)).length;
+    return {
+      id, here: id === here, route: choices.get(id), done, total: routes.length,
+      visited: Number.isSafeInteger(state.visits[id]) && state.visits[id] > 0,
+    };
+  }).sort((a, b) => Number(b.here) - Number(a.here)
+    || Number(Boolean(b.route?.local)) - Number(Boolean(a.route?.local))
+    || (a.route?.metres ?? Infinity) - (b.route?.metres ?? Infinity)
+    || (a.route?.end ?? Infinity) - (b.route?.end ?? Infinity));
+}
+
+export function matches(row, filter, query, name) {
+  if (filter === 'new' && row.visited) return false;
+  if (filter === 'seen' && !row.visited) return false;
+  if (filter === 'local' && !row.route?.local) return false;
+  if (filter === 'jobs' && row.done >= row.total) return false;
+  const needle = fold(query);
+  if (!needle) return true;
+  const ids = [row.id, ...edges(row.id).map(e => e.to)];
+  if (row.route) ids.push(row.route.origin);
+  return ids.some(id => fold(name(id)).includes(needle) || fold(piers[id].name).includes(needle));
+}
+
+function dateText(at) {
+  const d = new Date(at);
+  if (!Number.isFinite(d.getTime())) return '';
+  const pad = n => String(n).padStart(2, '0');
+  return [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-');
+}
+
+export function islandAtlas(root, ui, ctx, state, { name, product, shifts, choose }) {
+  const { title, note, group, button, text } = ui;
+  const { t } = ctx, now = ctx.now();
+  const rows = optionsFor(ctx.position(), minute(now), state);
+  const count = rows.filter(r => r.visited).length;
+  title(t('섬 도감') + '  ' + count + ' / ' + rows.length);
+  note(t('부두별로 첫 방문을 기록해요.'));
+  note(t('도착 예정 시각은 게임 속 추정치입니다.'));
+  if (state.trip) note(t('먼저 현재 여정에서 하선하세요.'));
+  const suggestion = rows.find(row => !row.visited && row.route);
+  if (suggestion && !state.trip) {
+    button(t('다음 미방문 섬으로') + ' → ' + name(suggestion.id),
+      () => choose(suggestion.route.origin, suggestion.id), root, true);
+  }
+  const query = document.createElement('input');
+  query.type = 'search';
+  query.maxLength = 60;
+  query.value = '';
+  query.placeholder = t('섬이나 연결 항구 검색');
+  query.setAttribute('aria-label', query.placeholder);
+  query.style.cssText = 'width:100%;box-sizing:border-box;min-height:44px;border:0;border-radius:10px;' +
+    'padding:8px 10px;font-size:16px;color:var(--ink);background:var(--field)';
+  root.append(query);
+  let filter = 'all';
+  const cards = [];
+  const filters = [
+    ['all', t('섬 전체')], ['new', t('아직 못 가본 곳')], ['seen', t('방문한 곳')],
+    ['local', t('지금 있는 항구에서 갈 수 있는 곳')], ['jobs', t('아직 배송할 곳이 있는 섬')],
+  ];
+  const picker = ui.select(filters, filter, t('섬 도감 필터'), id => {
+    filter = id;
+    update();
+  });
+  const status = note('');
+  status.setAttribute('role', 'status');
+  button(t('검색 초기화'), () => {
+    query.value = '';
+    picker.value = filter = 'all';
+    update();
+  });
+  for (const row of rows) {
+    const { id, route } = row;
+    const panel = group();
+    cards.push({ row, panel });
+    text((row.visited ? '✓ ' : '') + name(id), panel);
+    if (row.visited) note(t('첫 방문일') + ' ' + dateText(state.visits[id]), panel);
+    note(t(product[piers[id].cargo]) + ' / ' + t(shifts[activity(id, now)]), panel);
+    note(t('배송 도장') + ' ' + row.done + ' / ' + row.total, panel);
+    for (const e of edges(id)) {
+      if (!e.land && completed(state, id, e.to)) note('✓ ' + t('배송 완료') + ' → ' + name(e.to), panel);
+    }
+    if (!state.trip && route) {
+      note(t('추천 출발지') + ' ' + name(route.origin), panel);
+      if (!route.local) note(t('출발지까지 직선거리') + ' ' + (route.metres / 1000).toFixed(1) + ' km', panel);
+      note(t('이동 구간') + ' ' + route.legs + ' / ' + t('예상 도착') + ' ' + displayTime(route.end), panel);
+      button(t('이 섬으로 가는 길'), () => choose(route.origin, id), panel);
+    }
+    if (!state.trip) button(t('여기에서 출발'), () => choose(id, null), panel);
+  }
+  // Do not recreate inputs during Korean IME composition.
+  function update() {
+    let n = 0;
+    for (const { row, panel } of cards) {
+      panel.hidden = !matches(row, filter, query.value, name);
+      if (!panel.hidden) n++;
+    }
+    status.textContent = n ? String(n) + ' / ' + rows.length : t('방문 기록과 맞는 선착장이 없어요.');
+  }
+  query.oninput = update;
+  update();
+}

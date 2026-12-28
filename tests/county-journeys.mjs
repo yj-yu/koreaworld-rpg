@@ -22,11 +22,14 @@ for (const city of core.cities) {
   const centre = city.regions[0];
   assert.equal(core.cityAt(centre.x, centre.z)?.id, city.id, 'arrival ' + city.id);
 }
+const counties = new Set();
 for (const [county, province, type] of districts) {
   if (!province.endsWith('도') && province !== '전남광주통합특별시') continue;
   if (!['시', '군', '행정시'].includes(type)) continue;
   const full = province.replace('전남광주통합특별시', '전라남도') + ' ' + county;
-  assert.ok(core.cities.some(c => c.full === full), full);
+  const matches = core.cities.filter(c => c.full === full);
+  assert.equal(matches.length, 1, full);
+  counties.add(matches[0].id);
 }
 
 // Complete a circuit using only registered coordinates. No title, camera,
@@ -46,6 +49,37 @@ for (const id of ['강원 고성군', '경남 고성군', '전남 완도군', '�
     assert.equal(live.progress(live.current).got, i + 1);
   }
   assert.equal(live.completeCount(), 1);
+}
+// Carry one save across county borders. A stop shared by ID with a
+// different county must not award progress before the player arrives.
+assert.equal(counties.size, 153);
+let journey = createCityCore(CITY_DATA, toXZ);
+let completed = 0, clock = 1;
+for (const id of counties) {
+  const city = cities.get(id);
+  assert.ok(city.spots.length, id);
+  assert.equal(journey.progress(city).got, 0, id);
+  const visits = new Set();
+  let awards = 0;
+  for (const stop of city.spots) {
+    const event = journey.step(stop.x, stop.z, clock++);
+    for (const found of event.found) {
+      assert.ok(!visits.has(found.id), found.id);
+      visits.add(found.id);
+    }
+    if (event.complete) {
+      assert.equal(event.complete.id, id);
+      awards++;
+    }
+  }
+  assert.equal(awards, 1, id);
+  assert.equal(visits.size, city.spots.length, id);
+  journey = createCityCore(CITY_DATA, toXZ, JSON.parse(JSON.stringify(journey.saved)));
+  assert.equal(journey.completeCount(), ++completed, id);
+  const first = city.spots[0];
+  const repeat = journey.step(first.x, first.z, clock++);
+  assert.equal(repeat.found.length, 0, id);
+  assert.ok(!repeat.complete, id);
 }
 const stations = new Map(createRailCore(RAIL_DATA, toXZ, {}).stations.map(({name, x, z}) => [name.replace(/역?$/, '역'), [x, z]]));
 for (const c of core.cities) for (const p of c.spots) {

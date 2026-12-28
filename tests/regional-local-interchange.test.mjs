@@ -75,7 +75,7 @@ function fixture(t) {
   return tiles;
 }
 
-test('a fully shared tile expands only when the nearest stops cannot connect', async t => {
+test('a shared tile can bridge a missing transfer but does not lengthen an existing ride', async t => {
   const tile = { s: [1500, 3800, 4800, 4200, 6500].map(stop), r: [
     route('1', 0, [[0, 0, 0, 1, 2]]), route('2', 0, [[0, 0, 2, 3, 4]])] };
   let requests = 0;
@@ -92,7 +92,7 @@ test('a fully shared tile expands only when the nearest stops cannot connect', a
     return pairs.map(({ gap, first, second }) => [gap, first.hops, second.hops]);
   };
   assert.deepEqual(await search(), [[0, 2, 2]]);
-  // The nearest pair takes priority even with a zero-gap alternative.
+  // The zero-gap alternative adds two hops to an existing connection.
   tile.s[3] = stop(3900);
   assert.deepEqual(await search(), [[100, 1, 1]]);
 });
@@ -134,4 +134,85 @@ test('six additional distinct kerbs per service, with truncation reported on ove
   const limited = await findTransfer(a, b, c, context());
   assert.deepEqual(limited.pairs, []);
   assert.equal(limited.partial, true);
+});
+
+
+test('Gimje and Gunsan services share Daecheong-ri without extra hops or tile requests', async t => {
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests.push(String(url).split('/public/').at(-1));
+    return new Response(readFileSync(url));
+  });
+  const start = pin('자동차엑스포', -11599, 186876);
+  const via = pin('대신', -10446, 185609);
+  const end = pin('궁둥', -11073, 184298);
+  const { pairs, partial } = await findTransfer(start, via, end, context());
+  assert.deepEqual(requests, [
+    'app-ext/regional/bus-cells.json', 'bus/jeolla/t_-2_23.json', 'bus/jeolla/t_-2_22.json'
+  ]);
+  assert.equal(partial, false);
+  assert.equal(pairs.length, 3);
+  const [{ first, second, gap, days }, other] = pairs;
+  assert.deepEqual([first.no, second.no], ['23', '대청리 방면']);
+  assert.deepEqual([first.start, gap, second.end], [0, 0, 0]);
+  assert.deepEqual(first.to, second.from);
+  assert.deepEqual([first.to[0], first.to[3], first.to[4]], ['대청리', -10669, 185842]);
+  assert.equal(first.end, separation(first.to, via));
+  assert.equal(first.access, first.end);
+  assert.equal(second.access, second.start);
+  assert.equal(second.start, first.end);
+  // The first route calls here at 50 and 58 outbound. The second
+  // route starts its return at 46. Do not count a ride across its turn.
+  assert.deepEqual([first.hops, second.hops], [3, 5]);
+  assert.deepEqual([first.estimate, second.estimate], [1, 7]);
+  assert.deepEqual([first.counts, second.counts], [[5, 5, 5], [10, 10, 10]]);
+  assert.deepEqual(days, [true, true, true]);
+  assert.equal(other.first.no, '13(하행)');
+  assert.ok(other.first.start > 160);
+  assert.equal(other.second.from[0], '대신');
+});
+
+test('walking to or from a bus does not rule out a shared transfer stop', async t => {
+  const tiles = fixture(t);
+  tiles[1].s[2] = stop(11900);
+  tiles[1].r[0][10] = [[1, 0, 1, 0]];
+  for (const [start, end] of [[80, 0], [0, 130], [80, 130]]) {
+    const result = await findTransfer(pin('A', 3000 - start), b, pin('C', 21000 + end), context());
+    const [{ first, second, gap }] = result.pairs;
+    assert.equal(gap, 0);
+    assert.deepEqual(first.to, second.from);
+    assert.equal(first.to[3], 12800);
+    assert.deepEqual([first.start, second.end], [start, end]);
+    assert.equal(first.access, start + 800);
+    assert.equal(second.access, 800 + end);
+    assert.deepEqual([first.hops, second.hops], [1, 2]);
+  }
+});
+
+test('Jeju 211 and 721-2 share the Susan 2-ri stop when the pins are off the road', async t => {
+  t.mock.method(globalThis, 'fetch', async url => new Response(readFileSync(url)));
+  // Search points near the stops, not coordinates assigned to the stops.
+  const start = pin('A', -12421, 456443), via = pin('B', -9941, 457931);
+  const end = pin('C', -8201, 457585);
+  const { pairs } = await findTransfer(start, via, end, context());
+  const pair = pairs.find(p => p.first.no === '211' && p.second.no === '721-2');
+  assert.equal(pair.gap, 0);
+  assert.equal(pair.first.to[0], '수산2리 생태체험센터');
+  assert.deepEqual(pair.first.to, pair.second.from);
+  assert.ok(pair.first.start + pair.second.end > 0);
+  assert.equal(pair.first.start, separation(start, pair.first.from));
+  assert.equal(pair.second.end, separation(end, pair.second.to));
+});
+
+test('only an identical kerb can replace a walk and the selected trip keeps its direction', async t => {
+  const tiles = fixture(t);
+  const middle = tiles[1];
+  middle.s[2] = stop(11900);
+  middle.r[0][10] = [[1, 0, 1, 0]];
+  const search = async () => (await findTransfer(a, b, c, context())).pairs[0];
+  const match = await search();
+  assert.deepEqual([match.first.hops, match.second.hops, match.gap], [1, 2, 0]);
+  middle.s.push([...stop(12800).slice(0, 4), 'Other platform']);
+  middle.r[1][10] = [[0, 0, 3, 2]];
+  assert.equal((await search()).gap, 100);
 });

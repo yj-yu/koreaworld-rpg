@@ -1,6 +1,9 @@
 import { distanceSquared, label } from './tour-catalog.js';
 
-const region = t => t.id.includes(' ') ? t.id.split(' ')[0] : '광역시와 세종';
+function region(t) {
+  const space = t.id.indexOf(' ');
+  return space < 0 ? '광역시와 세종' : t.id.slice(0,space);
+}
 const PAGE = 6;
 const themes = [
   ['📍 세 곳만 방문', t => t.size === 3],
@@ -40,15 +43,8 @@ function preview(t, done, visited, x, z, fmtD) {
 }
 
 export function tourPicker(tours, done, x, z, selection, choose, start, fmtD, paused = {}) {
-  const groups = new Map();
   let count = 0;
-  for (const t of tours) {
-    const key = region(t);
-    if (!groups.has(key)) groups.set(key, { routes: [], n: 0 });
-    const group = groups.get(key);
-    group.routes.push(t);
-    if (done[t.id]) { group.n++; count++; }
-  }
+  for (const t of tours) if (done[t.id]) count++;
   const allDone = count === tours.length;
   const card = {
     got: allDone,
@@ -61,30 +57,46 @@ export function tourPicker(tours, done, x, z, selection, choose, start, fmtD, pa
   if (selection?.themes) {
     card.desc = '테마를 고르면 가까운 코스부터 보여줘요.';
     for (const [i,[name,match]] of themes.entries()) {
-      const n = tours.filter(match).length;
+      let n = 0;
+      for (const t of tours) if (match(t)) n++;
       if (n) card.btns.push(browse(name + ' (' + n + ')', { theme:i }));
     }
     card.btns.push(home);
     return card;
   }
 
-  const group = groups.get(selection?.key);
+  // A theme or a paused page needs no province lists. Compute each
+  // distance once, including the next stop for an interrupted tour.
   const theme = themes[selection?.theme];
-  const pending = Object.keys(paused).length ? tours.filter(t => paused[t.id]?.length) : [];
-  let heading, routes;
-  if (group) {
-    routes = group.routes;
-    heading = selection.key + ' ' + group.n + '/' + routes.length;
-  } else if (theme || (selection?.paused && pending.length)) {
-    routes = theme ? tours.filter(theme[1]) : pending;
-    heading = theme ? theme[0] : '⏸ 이어가기';
-    const scores = new Map(routes.map(t => [t, distanceSquared(t,x,z,paused)]));
-    routes.sort((a,b) => Number(!!done[a.id])-Number(!!done[b.id]) || scores.get(a)-scores.get(b));
+  let heading, routes, ranked;
+  if (selection?.key) {
+    routes = tours.filter(t => region(t) === selection.key);
+    if (routes.length) {
+      let n = 0;
+      for (const t of routes) if (done[t.id]) n++;
+      heading = selection.key + ' ' + n + '/' + routes.length;
+    } else routes = null;
   }
-  const pages = routes ? Math.ceil(routes.length/PAGE) : 1;
-  const page = Math.min(selection?.page || 0, pages-1);
-  const list = routes ? routes.slice(page*PAGE,(page+1)*PAGE) : nearest(tours, done, x, z, paused, allDone);
-  if (!routes) heading = allDone ? '가까운 출발지' : '가까운 미완주 코스';
+  if (!routes && (theme || selection?.paused)) {
+    ranked = [];
+    for (const t of tours) {
+      if (!(theme ? theme[1](t) : paused[t.id]?.length)) continue;
+      ranked.push({t, done:Number(!!done[t.id]), d:distanceSquared(t,x,z,paused)});
+    }
+    if (ranked.length) {
+      heading = theme ? theme[0] : '⏸ 이어가기';
+      ranked.sort((a,b) => a.done - b.done || a.d - b.d);
+    }
+  }
+  const total = routes?.length || ranked?.length || 0;
+  const pages = Math.ceil(total/PAGE) || 1;
+  const requested = selection?.page;
+  const page = Number.isInteger(requested) ? Math.max(0, Math.min(requested, pages-1)) : 0;
+  const offset = page*PAGE;
+  const list = routes ? routes.slice(offset,offset+PAGE)
+    : total ? ranked.slice(offset,offset+PAGE).map(item => item.t)
+    : nearest(tours, done, x, z, paused, allDone);
+  if (!total) heading = allDone ? '가까운 출발지' : '가까운 미완주 코스';
   if (pages > 1) heading += ' (' + (page+1) + '/' + pages + ')';
   const lines = list.map(t => preview(t, done[t.id], paused[t.id], x, z, fmtD));
   card.desc = heading + '<br>' + lines.join('<br>') + '<br>도시를 누르면 출발해요. 거리는 직선 기준이에요.';
@@ -92,15 +104,25 @@ export function tourPicker(tours, done, x, z, selection, choose, start, fmtD, pa
     const sign = paused[t.id]?.length ? '▶ ' : '🚌 ';
     card.btns.push([sign + label(t), () => start(t.id)]);
   }
-  if (routes) {
+  if (total) {
     card.btns.push(theme ? filters : home);
     if (page) card.btns.push(browse('◀ 이전 도시', { ...selection, page:page-1 }));
     if (page+1 < pages) card.btns.push(browse('다음 도시 ▶', { ...selection, page:page+1 }));
   } else {
-    if (pending.length) card.btns.push(browse('⏸ 이어가기' + ' (' + pending.length + ')', {paused:true}));
+    const groups = new Map();
+    let pending = 0;
+    for (const t of tours) {
+      const key = region(t);
+      let group = groups.get(key);
+      if (!group) groups.set(key,group = {total:0,n:0});
+      group.total++;
+      if (done[t.id]) group.n++;
+      if (paused[t.id]?.length) pending++;
+    }
+    if (pending) card.btns.push(browse('⏸ 이어가기' + ' (' + pending + ')', {paused:true}));
     card.btns.push(filters);
     for (const [key, g] of groups)
-      card.btns.push(browse(key + ' ' + g.n + '/' + g.routes.length, {key}));
+      card.btns.push(browse(key + ' ' + g.n + '/' + g.total, {key}));
   }
   return card;
 }

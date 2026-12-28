@@ -88,4 +88,39 @@ assert.equal(Object.keys(done).length,160);
 assert.equal(card().got,true);
 assert.equal(find(card(),'⏸'),undefined);
 assert.equal(card().btns[0][0],'🚌 담양');
+
+// A replay can be paused too. Rank from actual stops independently of
+// the packed lookup and traverse every page through the real callbacks.
+{
+  const completed = {}, paused = {}, expected = [];
+  for (const [i,t] of tours.entries()) {
+    if (i%4 === 0) completed[t.id] = 1;
+    if (i%3 !== 0) continue;
+    const stops = t.stops;
+    paused[t.id] = [stops.at(-1).name,stops[0].name];
+    expected.push({ id:t.id, replay:i%4 === 0,
+      distance:Math.hypot(stops[1].x-damyang.x,stops[1].z-damyang.z) });
+  }
+  expected.sort((a,b)=>a.replay-b.replay || a.distance-b.distance);
+  const original = JSON.stringify({completed,paused});
+  let view = {paused:true};
+  const ids = [];
+  const show = () => tourPicker(tours,completed,damyang.x,damyang.z,view,
+    v=>{view=v;},id=>ids.push(id),Math.round,paused);
+  for (let p = 0; p < Math.ceil(expected.length/6); p++) {
+    const page = show();
+    for (const [,select,browse] of page.btns) if (!browse) select();
+    const next = find(page,'다음 도시');
+    if (next) next[1]();
+    else assert.equal(ids.length,expected.length);
+  }
+  assert.deepEqual(ids,expected.map(t=>t.id));
+  assert.equal(JSON.stringify({completed,paused}),original);
+  view = {key:'전남'};
+  const first = show().desc;
+  for (const page of [-1,1.5,NaN]) {
+    view = {key:'전남',page};
+    assert.equal(show().desc,first);
+  }
+}
 console.log('Tour picker themes, progress markers, distances and replays passed');

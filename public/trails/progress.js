@@ -20,6 +20,23 @@ function makeLine(points, reverse) {
   }
   if (!lengthM || !Number.isFinite(lengthM)) throw new RangeError('Invalid trail length');
 
+  // Bound consecutive runs, including both ends of each segment. Keep
+  // their original order so ties at crossings and loop endpoints are stable.
+  const blocks = [];
+  for (let first = 0; first < segments.length; first += 16) {
+    const end = Math.min(first + 16, segments.length);
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (let i = first; i < end; i++) {
+      const s = segments[i];
+      const x = s.x + s.dx * s.size, z = s.z + s.dz * s.size;
+      left = Math.min(left, s.x, x);
+      right = Math.max(right, s.x, x);
+      top = Math.min(top, s.z, z);
+      bottom = Math.max(bottom, s.z, z);
+    }
+    blocks.push({ first, end, left, right, top, bottom });
+  }
+
   function at(distance) {
     let low = 0, high = segments.length - 1;
     while (low < high) {
@@ -32,24 +49,40 @@ function makeLine(points, reverse) {
     return [s.x + s.dx * d, s.z + s.dz * d];
   }
 
-  function project(x, z, previous, allowance) {
+  function project(x, z, previous, allowance, motion, elapsed) {
     // Keep an unambiguous global match for rejoining. Where the trace
     // crosses itself, favor the leg reachable from the previous sample.
     let best = Infinity, reachable = Infinity, bestAlong, localAlong, bestIndex, localIndex;
-    for (const s of segments) {
-      const dx = x - s.x, dz = z - s.z;
-      const t = Math.min(s.size, Math.max(0, dx * s.dx + dz * s.dz));
-      const distance2 = (dx - t * s.dx) ** 2 + (dz - t * s.dz) ** 2;
-      const along = s.start + t;
-      if (distance2 < best) {
-        best = distance2;
-        bestAlong = along;
-        bestIndex = s.index;
-      }
-      if (previous && distance2 < reachable && Math.abs(along - previous.alongM) <= allowance) {
-        reachable = distance2;
-        localAlong = along;
-        localIndex = s.index;
+    // The last projected point is still on this line. Its distance from
+    // the new position is at most the old offset plus the movement. Keep
+    // an extra four metres for the reachable-arm preference below.
+    const radius = previous ? previous.offsetM + motion + 4.001 : Infinity;
+    for (const block of blocks) {
+      if (x < block.left - radius || x > block.right + radius ||
+          z < block.top - radius || z > block.bottom + radius) continue;
+      for (let i = block.first; i < block.end; i++) {
+        const s = segments[i];
+        const dx = x - s.x, dz = z - s.z;
+        const t = Math.min(s.size, Math.max(0, dx * s.dx + dz * s.dz));
+        const distance2 = (dx - t * s.dx) ** 2 + (dz - t * s.dz) ** 2;
+        const along = s.start + t;
+        if (distance2 < best) {
+          best = distance2;
+          bestAlong = along;
+          bestIndex = s.index;
+        }
+        if (previous && Math.abs(along - previous.alongM) <= allowance) {
+          // Out-and-back spurs share exactly the same pavement. Roundoff
+          // must not switch arms before the turnaround or send us back
+          // to the start afterwards. Break ties only within reach.
+          if (Math.abs(distance2 - reachable) <= 1e-10) {
+            const expected = previous.alongM + (motion ? previous.pace * elapsed : 0);
+            if (Math.abs(along - expected) >= Math.abs(localAlong - expected)) continue;
+          } else if (distance2 > reachable) continue;
+          reachable = distance2;
+          localAlong = along;
+          localIndex = s.index;
+        }
       }
     }
     // At most four metres of bias. A jump to another arm cannot generate
@@ -111,13 +144,14 @@ export function createProgress(points, { reverse = false, cycling = false } = {}
     if (![x, z, timeMs].every(Number.isFinite)) throw new TypeError('Invalid trail sample');
     const elapsed = previous ? (timeMs - previous.timeMs) / 1000 : 0;
     const motion = previous ? Math.hypot(x - previous.x, z - previous.z) : 0;
-    const limit = speed * elapsed + 2;
+    // Keep the same speed tolerance per second at the faster polling rate.
+    const limit = speed * elapsed + 2 * Math.min(1, elapsed / 1.5);
     // Long background pauses, clock resets and transport jumps re-localize
     // the marker but cannot count the missing section as traveled.
     const continuous = !teleported && elapsed > 0 && elapsed <= 10 && motion <= limit;
     const allowance = Math.min(limit, motion * 1.65 + 2);
     const anchor = continuous && !previous.offRoute ? previous : null;
-    const projected = line.project(x, z, anchor, allowance);
+    const projected = line.project(x, z, anchor, allowance, motion, elapsed);
     const { alongM, offsetM } = projected;
     const offRoute = offsetM > (anchor ? corridor + 4 : corridor);
     const remainingM = lengthM - alongM;
@@ -144,7 +178,9 @@ export function createProgress(points, { reverse = false, cycling = false } = {}
     const nearest = line.at(alongM);
     const next = offRoute ? nearest.slice() : line.at(alongM + (cycling ? 80 : 55));
     const cue = guide(alongM);
-    previous = { x, z, timeMs, alongM, offRoute };
+    const pace = anchor && motion > 0 && Math.abs(alongM - anchor.alongM) <= allowance
+      ? (alongM - anchor.alongM) / elapsed : 0;
+    previous = { x, z, timeMs, alongM, offsetM, offRoute, pace };
     return {
       ...projected, remainingM, traveledM, offRoute, arrived, reachedEnd, next, nearest,
       turn: offRoute ? 'straight' : cue.turn,

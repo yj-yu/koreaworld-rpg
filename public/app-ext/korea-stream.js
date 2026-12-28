@@ -247,6 +247,10 @@ const COAST_DROP = [
   // Replace just the octagonal statue outline and the stacked hulls.
   [145633.15, -62130.89], [-54599, 309392],
   [-31892, 10105], [-32884.1, 10022.3], [-32809.33, 10019.38], [-33423.6, 9890.2], [-33578.2, 10665.4],
+  // Seuldo lighthouse.
+  [216447.74, 231701.65],
+  // Oryukdo light station. A pair of adjoining proxy footprints.
+  [189600.95, 274634.19], [189606.71, 274621.19],
   [-32539.5, 28128.72], [-32528.87, 28179.8], [-32535.86, 28146.79],
   // The Deokjin island. The centroid of the bent wing is in its court.
   [12820.74, 190538.08], [12834.41, 190555.48],
@@ -1023,7 +1027,7 @@ function terrainBounds(x0, z0, x1, z1, cell) {
   return { x0: x0 - pad, z0: z0 - pad, x1: x1 + pad, z1: z1 + pad };
 }
 
-function decodeBuildingSlot(m, tx, tz, kp, bounds, onlyGreenhouses = false, signsOnly = false) {
+function decodeBuildingSlot(m, tx, tz, kp, bounds, onlyGreenhouses = false, signsOnly = false, trade) {
   const { u8, dv } = m, sl = ((tz & 31) << 5) | (tx & 31), o0 = dv.getUint32(4 + sl * 4, true), o1 = dv.getUint32(8 + sl * 4, true);
   if (o1 <= o0 + 2) return null;
   let o = o0; const cx0 = tx * CHUNK_SIZE, cz0 = tz * CHUNK_SIZE, dc = (q, b) => Mr((b - 250 + q / 64) * 10) * .1;
@@ -1078,7 +1082,10 @@ function decodeBuildingSlot(m, tx, tz, kp, bounds, onlyGreenhouses = false, sign
   const ns = o < o1 ? u8[o++] : 0, signs = [];
   for (let k = 0; k < ns && o + 6 <= o1; k++) {
     const sx = dc(dv.getUint16(o, true), cx0), sz = dc(dv.getUint16(o + 2, true), cz0), ct = u8[o + 4], ln = u8[o + 5]; o += 6;
-    if (o + ln <= o1) signs.push([sx, sz, 0, ct, TD.decode(u8.subarray(o, o += ln))]);
+    if (o + ln > o1) break;
+    if (!trade || ct === trade.shop || ct === trade.alternate)
+      signs.push([sx, sz, 0, ct, TD.decode(u8.subarray(o, o + ln))]);
+    o += ln;
   }
   return { blds, signs };
 }
@@ -1456,7 +1463,25 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
 
   // Same 500 m cell and trade codes as the sign painter. The existing
   // building and overflow caches share requests with streaming and NPCs.
-  async function searchShops(tx, tz) {
+  function searchShops(tx, tz, cachedTrade) {
+    // Extra rural categories can inspect surrounding cells only in packs
+    // already loaded by the game. Do not queue cold buildings or overflow
+    // tiles, or keep a second sign cache. Skip unrelated UTF-8 strings.
+    if (!cachedTrade) return loadShopSigns(tx, tz);
+    if (north?.owns(tx, tz)) return [];
+    const key = (tx >> 5) + '_' + (tz >> 5);
+    const pack = buildingFiles.peek(key);
+    if (!pack) return [];
+    const slot = decodeBuildingSlot(pack, tx, tz, false, undefined, false, true, cachedTrade);
+    if (!slot) return [];
+    const extra = shopFiles.peek(key)?.[((tz & 31) << 5) | (tx & 31)];
+    appendShopSigns(extra, tx, tz, (x, z, code, name) => {
+      if (code === cachedTrade.shop || code === cachedTrade.alternate)
+        slot.signs.push([x, z, 0, code, name]);
+    });
+    return krSigns(slot.signs);
+  }
+  async function loadShopSigns(tx, tz) {
     await readyP;
     if (north?.owns(tx, tz)) return [];
     if (!atlas && !await loadAtlas()) return null;
@@ -2337,6 +2362,10 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     if (tx > 129 && tx < 133 && tz > -72 && tz < -69) { const g = await import('../nature/ulsan-ground.js').catch(() => null), d = g?.near(tx, tz) && await g.load(); if (d) g.paint(d, x0, z0, n, cell, heights, cover); } // Ulsanbawi, after the crags: its own surface
     { const g = await import('../mountains/ground.js').catch(() => null), tops = g?.near(tx, tz); if (tops?.length) g.paint(tops, x0, z0, n, cell, (x, z) => elevation(x, z) ?? fbW(x, z)[0], cover); } // open ground, rock and scrub on the summits instead of tall wood
     if (tz === 271 && (tx === 1 || tx === 2)) { const g = await import('../nature/mudeung-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // the stone columns of Mudeungsan, a step it lays down to a slope
+    if (tx === 189 && tz === 274) {
+      const island = await import('../coast/deungdaeseom.js').catch(() => null);
+      island?.paint(x0, z0, n, cell, heights, cover);
+    }
     if (miss || noGrid || noAtlas || layers) demMiss.set(key, {
       t: Date.now(), n: miss ? missedBefore + 1 : 0, overview: noGrid, catalogue: noAtlas, layers,
     });

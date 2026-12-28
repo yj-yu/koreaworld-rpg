@@ -73,10 +73,19 @@ test('published starts stay in district, on grid, and representative walks repla
       if (kinds.has(kind) && !process.env.REPLAY_ALL_SHORES) continue;
       kinds.add(kind);
       const G = await world.around(x, z, 65);
+      assert.equal(G.coverAt(x,z), 3, name);
+      assert.notEqual(G.coverAt(x + dx,z + dz), 3, name);
+      if (kind === 'fuel') {
+        const wet = await world.around(x,z,65,3);
+        assert.ok(wet);
+        assert.deepEqual(await shoreStart(wet, [name,x,z,kind,area], areas), row);
+        assert.equal(await world.around(x + dx,z + dz,65,3), null);
+      }
       assert.deepEqual(await shoreStart(G, [name, x, z, kind, area], areas), row);
     }
   } finally {
     world.close();
   }
-  assert.ok(kinds.size >= 5 && ids.size >= 50);
+  assert.ok(kinds.has('fuel'));
+  assert.ok(kinds.size >= 8 && ids.size >= 70);
 });

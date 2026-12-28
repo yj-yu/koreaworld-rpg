@@ -69,7 +69,7 @@ export function model(THREE, x, z) {
     if (!open && !(omit & hidden.top)) face(A, D, C, B, color);
     if (collide) solid([at(f, s, l), at(f, t, l), at(f, t, r), at(f, s, r)], low, high);
   }
-  return { face, block, solid, finish };
+  return { face, block, solid, finish, get corners() { return indices.length; } };
 }
 
 // Hand-drawn Hangul, in a 10 by 10 square. A stroke has the same

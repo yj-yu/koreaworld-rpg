@@ -20,6 +20,22 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 16/9, 
 globalThis.location.search = '?pool=0'; // inspect the terrain geometry before GPU upload
 const stream = S.createChunkStreamer(scene, manifest, overviewBuf, null, createZeroHitch({scene, camera}));
 stream.setQuality('low');
+// A direct jump from Seoul to Gulseom should only request the 1 km
+// ground grid before positioning the walker. No scene or worker builds.
+const point = [189639.395355, 274528.45885];
+assert.equal(stream.groundReady(...point), false);
+const oldHeight = S.heightAt(...point);
+await Promise.all([stream.ensureArrivalGround(...point), stream.ensureArrivalGround(...point)]);
+const grid = S.getCachedT(...point);
+assert.ok(grid && stream.groundReady(...point));
+const ground = S.sampleTri(grid.heights, grid.n, grid.n, grid.x0, grid.z0, grid.cell, ...point, grid.cover);
+assert.equal(S.heightAt(...point), ground);
+assert.ok(ground > 60 && ground < 68 && oldHeight > ground + 40, [oldHeight, ground]);
+await stream.ensureArrivalGround(...point);
+assert.equal(S.getCachedT(...point), grid);
+assert.equal(stream.groundReady(point[0] - 1000, point[1]), false);
+assert.equal(stream.terrainLoaded, 0);
+assert.equal(stream.facadeTiles.size, 0);
 const kr = await stream.enableKorea();
 const emit = globalThis.Worker.prototype._emit;
 const west = '361,548', edge = [], held = Promise.withResolvers();

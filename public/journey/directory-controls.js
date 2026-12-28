@@ -48,6 +48,7 @@ export function openDirectory(id, title, loading) {
   dialog.onclose = () => {
     controller.abort();
     dialog.remove();
+    window.__i18n?.releaseDetached?.();
   };
   dialog.onkeydown = event => event.stopPropagation();
   dialog.showModal();

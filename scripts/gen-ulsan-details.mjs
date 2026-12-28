@@ -18,7 +18,7 @@
  *  airport-ulsan-terminal     8,886 m2, December 1997: https://encykorea.aks.ac.kr/Article/E0068324 . Estimated: heights, facade, roof curve.
  *  civic-ulsan-ueco           Korea Tourism Organization photos in the Blender source. Heights, roof, entrance and lights are estimates.
  *  arts-ulsan-culture         1,484 and 472 seat halls, central steps between two plazas (ko.wikipedia). Estimated: heights, roofs, facade, columns.
- *  terminal-ulsan             in use since January 2001 (ko.wikipedia). Estimated: facade, sign frame, bays and canopy.
+ *  terminal-ulsan             see the Blender source for the front entrance. Bay spacing, apron and lighting estimated.
  *  hospital-ulsan-univ        footprints and 34.5 m, 41 m from the map data. Estimated: floors, facade, canopy, helipad place, bridges.
  *  ulsan-sinjeong-market      two storey shop building and a 170 m arcade of 2010 (en.wikipedia). Estimated: which street and block, all forms.
  *  beach-ulsan-jinha          a stand-in for the beach front: every form and its exact place are estimated.
@@ -35,7 +35,7 @@ import { lightUeco } from './lib/ulsan/ueco-light.mjs';
 import { registerFiles } from './watermark-assets.mjs';
 import { writeUecoWalk } from './lib/ulsan/ueco-walk.mjs';
 import { arts } from './lib/ulsan/arts.mjs';
-import { terminal } from './lib/ulsan/bus-terminal.mjs';
+import { terminal, lightTerminal, registerTerminal } from './lib/ulsan/bus-terminal.mjs';
 import { hospital } from './lib/ulsan/hospital.mjs';
 import { market } from './lib/ulsan/market.mjs';
 import { jinha } from './lib/ulsan/jinha.mjs';
@@ -50,7 +50,7 @@ const MODELS = {
   'airport-ulsan-terminal': [airport, { emissive: [1, .9, .72], seed: 17, flat: true, matte: { rough: .55 } }],
   'civic-ulsan-ueco': [ueco, { emissive: [1, .9, .72], seed: 18, flat: true, matte: { rough: .5 } }],
   'arts-ulsan-culture': [arts, { emissive: [1, .87, .64], seed: 19, flat: true }],
-  'terminal-ulsan': [terminal, { emissive: [1, .93, .8], seed: 20, flat: true, matte: { rough: .6 } }],
+  'terminal-ulsan': [terminal, { emissive: [1, .93, .8], seed: 20, flat: 'all', matte: { rough: .6 } }],
   'hospital-ulsan-univ': [hospital, { emissive: [1, .93, .8], seed: 21, flat: true, matte: { rough: .6 } }],
   'ulsan-sinjeong-market': [market, { emissive: [1, .9, .68], seed: 22, flat: true }],
   'beach-ulsan-jinha': [jinha, { emissive: [1, .9, .68], seed: 23, flat: true }],
@@ -66,9 +66,10 @@ for (const id of pick.length ? pick : Object.keys(MODELS)) {
     console.log(JSON.stringify(result));
     continue;
   }
-  console.log(JSON.stringify(await exportLeveled(L, id, { finish: id === 'civic-ulsan-ueco' ? lightUeco : undefined })));
-  if (id === 'civic-ulsan-ueco') {
-    writeUecoWalk();
+  console.log(JSON.stringify(await exportLeveled(L, id, { finish: id === 'civic-ulsan-ueco' ? lightUeco : id === 'terminal-ulsan' ? lightTerminal : undefined })));
+  if (id === 'terminal-ulsan') registerTerminal();
+  if (id === 'civic-ulsan-ueco' || id === 'terminal-ulsan') {
+    if (id === 'civic-ulsan-ueco') writeUecoWalk();
     registerFiles(['public/models/heroes/'+id+'.glb']);
   }
 }

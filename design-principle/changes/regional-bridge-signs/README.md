@@ -9,10 +9,10 @@ The exit sign is now visible below the roof on the way back to the hall. Mint ar
 
 | 시점 / View | 변경 전 / Before | 변경 후 / After | 차이 / Diff |
 | --- | --- | --- | --- |
-| 출구 / Exit · PC 960×540 | [Before](exit/pc-before.png) | [After](exit/pc-after.png) | [1.26%](exit/pc-diff.png) |
-| 출구 / Exit · Mobile 390×844 | [Before](exit/mobile-before.png) | [After](exit/mobile-after.png) | [3.02%](exit/mobile-diff.png) |
-| 탑승 / Boarding · PC 960×540 | [Before](boarding/pc-before.png) | [After](boarding/pc-after.png) | [1.74%](boarding/pc-diff.png) |
-| 탑승 / Boarding · Mobile 390×844 | [Before](boarding/mobile-before.png) | [After](boarding/mobile-after.png) | [3.67%](boarding/mobile-diff.png) |
+| 출구 / Exit, PC 960×540 | [Before](exit/pc-before.png) | [After](exit/pc-after.png) | [1.26%](exit/pc-diff.png) |
+| 출구 / Exit, Mobile 390×844 | [Before](exit/mobile-before.png) | [After](exit/mobile-after.png) | [3.02%](exit/mobile-diff.png) |
+| 탑승 / Boarding, PC 960×540 | [Before](boarding/pc-before.png) | [After](boarding/pc-after.png) | [1.74%](boarding/pc-diff.png) |
+| 탑승 / Boarding, Mobile 390×844 | [Before](boarding/mobile-before.png) | [After](boarding/mobile-after.png) | [3.67%](boarding/mobile-diff.png) |
 
 Chrome에서 여수공항 장면만 같은 조명과 시점으로 렌더링해 비교했다. 모바일은 터치 화면 에뮬레이션이며 실기기 성능과 전체 게임 HUD는 비교하지 않았다.
 

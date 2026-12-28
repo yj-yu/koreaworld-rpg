@@ -178,3 +178,49 @@ console.log('[PASS] District stamps, shared routes, completion, pagination and b
   }
   assert.equal(reads,1);
 }
+
+// A slow device can run out of idle time after a single result. The next
+// keystroke must complete only the missing work, even on a filtered page.
+{
+  const jobs = new Map();
+  let handle = 0;
+  globalThis.requestIdleCallback = fn => { jobs.set(handle,fn); return handle++; };
+  globalThis.cancelIdleCallback = id => jobs.delete(id);
+  try {
+    const reads = [];
+    const items = routes.slice(0,4).map((r,i)=>{
+      const stop = ['소나무','Pine'];
+      Object.defineProperty(stop,0,{ get(){ reads.push(i); return '소나무'; } });
+      return {...r,stops:[stop]};
+    });
+    const page = dialog(true,async()=>({routes:items}));
+    await page.click(provinces[0].en);
+    const field = page.find('search');
+    const toggle = page.find('checkbox');
+    toggle.checked = true;
+    toggle.onchange();
+    field.onfocus();
+    field.onfocus();
+    assert.equal(jobs.size,1);
+    field.onblur();
+    assert.equal(jobs.size,0);
+    field.onfocus();
+    const fn = jobs.get(1);
+    jobs.delete(1);
+    let time = 2;
+    fn({ timeRemaining:()=>time-- });
+    assert.deepEqual(reads,[1]);
+    field.onfocus();
+    field.value = 'pine';
+    field.oninput();
+    assert.equal(jobs.size,0);
+    assert.deepEqual(reads,[1,2,3]);
+    assert.match(page.text(),/3 routes/);
+    field.onfocus();
+    page.close();
+    assert.equal(jobs.size,0);
+  } finally {
+    delete globalThis.requestIdleCallback;
+    delete globalThis.cancelIdleCallback;
+  }
+}

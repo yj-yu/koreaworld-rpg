@@ -27,6 +27,12 @@ export function searchRows() {
     existing[2] = 's';
     existing[3] = rail[3];
     existing[4] = rail[4];
+    // Earlier searches may have cached the old subtitle and location while
+    // the second source was loading. Keep the name-only and English caches.
+    delete existing.key;
+    delete existing.cho;
+    delete existing.rma;
+    delete existing.north;
     return true;
   }
   function pushDb(row) {

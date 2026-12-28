@@ -46,8 +46,21 @@ try{
   assert.notEqual(ticket,stand.row);
   assert.equal(ticket.number,'KO280');
   assert.equal(ticket.elapsed,opens);
+  // A late timetable refresh can change even the current slot. The aircraft
+  // is already booked, so the boarding pass and the cabin must still agree.
+  followTimetable(()=>({no:'347',to:'GMP',time:'08:20'}));
+  now=(start+opens+1)*1000;
+  gate.update(p);
+  const monitor=stand.row;
+  assert.equal(monitor.number,ticket.number);
+  assert.equal(monitor.dest.code,'CJU');
+  assert.equal(monitor.time,'07:00');
+  assert.equal(monitor.left,ticket.left-1);
+  assert.equal(stand.displayRun.number,'KO347','keep the new timetable for walk-ups');
   now=(start+closes)*1000;
   gate.update(p);
+  assert.equal(stand.row,monitor);
+  assert.equal(monitor.left,ticket.at-start-closes);
   assert.equal(stand.row.elapsed,closes);
   assert.equal(stand.row.open,false);
   assert.equal(ticket.elapsed,opens);
@@ -75,6 +88,8 @@ try{
   assert.equal(gate.booking,ticket);
   gate.clear();
   gate.update(p);
+  assert.equal(stand.row.number,'KO347');
+  assert.equal(stand.row.dest.code,'GMP');
   assert.ok(!panel.boarded&&!panel.screened&&!panel.open&&!panel.inCabin);
   assert.equal(panel.pass,null);
 }finally{

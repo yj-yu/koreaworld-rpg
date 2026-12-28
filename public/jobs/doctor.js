@@ -7,9 +7,10 @@ import { openStay } from '../life/stay-room.js';
 import { card } from '../life/carried.js';
 import { doctor } from './wear.js';
 import { rng } from './roles.js';
+import { worth, SEC } from './pay.js';
 
 const { PI, hypot, min } = Math, G = () => globalThis.__game;
-export const PAY = 16000, LATE = 6000, EVERY = 9, FULL = 3; // 한 번에 맞힌 진료, 다시 고른 진료의 보수, 다음 환자까지(초), 한꺼번에 누워 있는 환자
+export const LATE = .4, EVERY = 9, FULL = 3; // 처치를 다시 고른 진료가 받는 몫, 다음 환자까지(초), 한꺼번에 누워 있는 환자
 // [호소, 살펴본 결과, [알맞은 처치, 아닌 것, 아닌 것]]. 첫 처치가 맞고, 보일 때는 순서를 섞는다
 export const CASES = [
   ['넘어진 뒤로 손목이 붓고 아파요', '엑스레이에 금이 간 뼈가 보입니다', ['부목으로 고정하기', '손목을 주물러 풀기', '바로 움직이게 하기']],
@@ -76,7 +77,7 @@ export function create(c, D) {
       A.t += dt; const p = A.p; if (A.phase === 'look' && A.t > 1.8) choose();
       else if (A.phase === 'ask' && A.got == null && (A.t > 21 || el?.isConnected === false)) { el?.remove(); el = null; A = null; S.pose = null; } // '더 살펴보기'를 누르면 바로 물러선다
       else if (A.phase === 'ask' && A.got != null) { el = null; if (A.got) { p.wrong++; D.say('간호사: 선생님, 그 처치는 맞지 않는 것 같아요'); A.phase = 'look'; A.t = 0; } else { A.phase = 'cure'; A.t = 0; } A.got = null; }
-      else if (A.phase === 'cure' && A.t > 3) { A = null; S.pose = null; p.gone = true; p.t = 0; const [x, z] = [p.b.x - p.b.head * .3, p.b.z + 1.05], w = S.at(x, z); p.m.hold = null; p.m.act(null); p.m.x = w[0]; p.m.z = w[1]; p.m.y = S.y; D.done({ base: p.wrong ? LATE : PAY, xp: p.wrong ? 90 : 170, text: `🩺 ${CASES[p.n][2][0]}: 진료 완료` }); }
+      else if (A.phase === 'cure' && A.t > 3) { A = null; S.pose = null; p.gone = true; p.t = 0; const [x, z] = [p.b.x - p.b.head * .3, p.b.z + 1.05], w = S.at(x, z); p.m.hold = null; p.m.act(null); p.m.x = w[0]; p.m.z = w[1]; p.m.y = S.y; D.done({ base: Math.round(worth('doctor', SEC.doctor()) * (p.wrong ? LATE : 1) / 100) * 100, xp: p.wrong ? 90 : 170, text: `🩺 ${CASES[p.n][2][0]}: 진료 완료` }); }
       return S.offer(A?.phase === 'cure' ? { title: CASES[p.n][2][0], line: '치료하고 있습니다' } : A?.phase === 'look' ? { title: CASES[p.n][0], line: '환자를 진찰하고 있습니다' } : null);
     }
     const p = P.find(p => !p.gone && S.near(...side(p), 1.25)); if (p) return S.offer({ title: CASES[p.n][0], line: `${rankOf(base.grade)} 환자`, button: '진찰하기', run: () => treat(p) });

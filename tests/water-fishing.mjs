@@ -40,6 +40,32 @@ const { claimed } = await import('../src/key-claims.js');
   assert.equal(c2.name, '붕어'); assert.ok(!c2.first && c2.rec && c2.cm === 33, 'a bigger one is a record'); assert.equal(sv.fish.log['붕어'].n, 2);
   assert.equal(sv.fish.casts, 5); assert.deepEqual(g.caught('fresh'), ['붕어']); assert.deepEqual(g.caught('sea'), []);
   const bad = { fish: { log: [1], casts: 'x' } }; createFishing(bad); assert.deepEqual(bad.fish, { log: {}, casts: 0 });
+  const ok = { n: 2, best: 30, city: '속초', first: 123 };
+  for (const broken of ['1', null, [], { n: -1, best: 12 }, { n: 1, best: '12' }]) {
+    const log = { 붕어: broken, 우럭: ok, future: { n: 1, best: 5 } };
+    const fishing = createFishing({ fish: { log } }, () => 0);
+    assert.deepEqual(fishing.caught(), ['우럭']);
+    const line = fishing.cast({ city: '강릉', kind: 'fresh', month: 1 }, 0);
+    const result = fishing.hook(line.bite);
+    assert.equal(result.n, 2);
+    assert.equal(result.first, true);
+    assert.equal(log.붕어.n, 1);
+    assert.equal(log.우럭, ok);
+    assert.equal(log.future.best, 5);
+  }
+}
+{
+  for (const [wet, expected, probes] of [
+    [0, 'fresh', F.WIDE_N - F.WIDE_MIN + 1],
+    [F.WIDE_N, 'sea', F.WIDE_MIN],
+    [F.WIDE_MIN - 1, 'fresh', F.WIDE_N],
+  ]) {
+    let calls = 0;
+    assert.equal(waterKind(() => calls++ < wet, 0, 0), expected);
+    assert.equal(calls, probes);
+  }
+  let i = 0;
+  assert.equal(waterKind(() => ++i > F.WIDE_N - F.WIDE_MIN, 0, 0), 'sea');
   assert.ok(MAX_S > WAIT_S[1] + BITE_S);
 }
 

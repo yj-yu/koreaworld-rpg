@@ -1,0 +1,132 @@
+// Only ferry edges and successive sections of the same run imply a connection.
+import { offset, maxStops } from './plan.js';
+import { piers } from '../islands/piers.js';
+import { sailings, leg, next, minute, hold } from '../islands/network.js';
+import { islandRuns, regions } from '../rural/places.js';
+import { daily, clock } from '../rural/daily.js';
+
+const portKeys = new Map(Object.entries(piers).map(([key, port]) => [port, key]));
+const portId = key => 'islands:' + key;
+
+export function cargoLeg(region) {
+  const stops = Object.hasOwn(islandRuns, region) && islandRuns[region];
+  if (!stops || stops.length !== 2) return;
+  const [start, end] = stops.map(stop => portKeys.get(stop));
+  const edge = leg(start, end);
+  if (edge && !edge.land) return edge;
+}
+
+function* deliveries(time, blocked) {
+  const { day } = clock(time);
+  for (const key of Object.keys(islandRuns)) {
+    const edge = cargoLeg(key);
+    if (!edge || !Object.hasOwn(regions, key)) continue;
+    const items = regions[key].crops.map(crop => daily(key, crop, day))
+      .filter(item => item.allocation > 0);
+    if (!items.length) continue;
+    yield {
+      kind:'delivery',
+      ids:['rural:' + key, portId(edge.from), portId(edge.to)],
+      goods:items.map(item => item.name),
+      blocked, minutes:edge.minutes,
+    };
+  }
+}
+
+function* sail(time, blocked) {
+  const now = minute(time);
+  for (const { a, b } of sailings) {
+    for (const [from, to] of [[a, b], [b, a]]) {
+      const out = leg(from, to);
+      const back = leg(to, from);
+      if (!out || !back || out.land || back.land) continue;
+      const visit = next(out, now);
+      // Reserve 30 game minutes to explore. The return is a preview because
+      // itinerary stops must be unique and no boat is reserved here.
+      const home = next(back, visit.end + 30);
+      yield {
+        kind:'sea', ids:[portId(from), portId(to)], blocked,
+        visit, home, minutes:out.minutes, sameDay:home.end < 1440,
+      };
+    }
+  }
+}
+
+// No geometry here. The tracker still checks the actual endpoint before
+// handing off automatically. A relation may have several disjoint runs.
+function* rambles(rows) {
+  const byKey = new Map(rows.map(row => [row.key, row]));
+  for (const row of rows) {
+    const ids = [];
+    let metres = 0, gain = 0, views = 0;
+    const prefix = row.key.slice(0, row.key.lastIndexOf('-') + 1);
+    for (let i = row.part; i <= row.parts && ids.length < 3; i++) {
+      const step = byKey.get(prefix + i);
+      if (!step || step.name !== row.name || step.parts !== row.parts ||
+          step.group !== row.group || step.run !== row.run || step.part !== i) break;
+      if (metres + step.length > 25000) break;
+      ids.push('trails:' + step.key);
+      metres += step.length;
+      gain += step.gain;
+      views += step.views;
+      if (ids.length >= 2) yield {
+        kind:row.group === 'cycle' ? 'cycle' : 'walk',
+        ids:ids.slice(), metres, gain, views, first:row,
+      };
+    }
+  }
+}
+
+export function outingOptions({ rows, time, weather }) {
+  const blocked = hold(weather);
+  return [...deliveries(time, blocked), ...sail(time, blocked), ...rambles(rows)];
+}
+
+const normalized = text => text.toLowerCase().replace(/\s/g, '');
+export function searchOutings(options, { index, ids, origin, recent, t, mode, query = '', fresh = false }) {
+  const seen = new Set(recent?.filter(row => row.key).map(row => row.kind + ':' + row.key));
+  const needle = normalized(query);
+  const start = index.get(ids.at(-1)) || origin;
+  const labels = new Map();
+  const chosen = new Set(ids);
+  const results = [];
+  const addedStages = new Set();
+  for (const option of options) {
+    if (mode && mode !== option.kind) continue;
+    // Allow continuing from the last stop, never duplicate a visited port.
+    const skip = Number(option.ids[0] === ids.at(-1));
+    if (ids.length + option.ids.length - skip > maxStops) continue;
+    const append = option.ids.slice(skip);
+    if (append.some(id => chosen.has(id) || (fresh && seen.has(id)))) continue;
+    // A stage represents travel, whereas a port is a shared transfer point.
+    // Both A-B-C and B-C may extend an itinerary ending at A. Only count
+    // the distance and ascent of the new sections, and show them once.
+    let trip = option;
+    if (option.first) {
+      const sequence = append.join('/');
+      if (addedStages.has(sequence)) continue;
+      addedStages.add(sequence);
+      if (skip) {
+        const { first, metres, gain, views } = option;
+        trip = { ...option, ids:append, metres:metres - first.length,
+          gain:gain - first.gain, views:views - first.views };
+      }
+    }
+    const points = trip.ids.map(id => index.get(id));
+    if (!points.every(Boolean)) continue;
+    if (needle) {
+      const matches = points.some(point => {
+        if (!labels.has(point.id)) {
+          labels.set(point.id, normalized(point.name + ' ' + t(point.name) + point.suffix));
+        }
+        return labels.get(point.id).includes(needle);
+      });
+      if (!matches && !option.goods?.some(item => normalized(item + t(item)).includes(needle))) continue;
+    }
+    const distance = offset(start, points[0])?.distance ?? Infinity;
+    results.push({ ...trip, points, append, distance });
+  }
+  return results.sort((a, b) => a.distance - b.distance ||
+    Number(b.sameDay ?? true) - Number(a.sameDay ?? true) ||
+    a.ids.length - b.ids.length || a.ids[0].localeCompare(b.ids[0]));
+}

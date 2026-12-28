@@ -430,6 +430,8 @@ assert.deepEqual([...selected.keys()].sort(), ['asset.mjs', 'direct.mjs', 'dynam
 assert.throws(() => plan(['src/startup.js'], []), /Unknown test/);
 // The scene cost reads the build, so it stays in the build job and calls for no runner of its own.
 assert.ok(plan(['public/app-ext/block-draw.js']).selected.has('scene-cost.mjs'));
+for (const file of ['public/models/khs/geunjeongjeon.glb', 'public/models/props/sign.glb', 'public/palaces/stream.js', 'tests/helpers/scene-triangles.mjs'])
+  assert.ok(plan([file]).selected.has('scene-cost.mjs'), file);
 assert.ok(!plan(['public/i18n/en.json']).selected.has('scene-cost.mjs'));
 assert.ok(testsFor('build', plan(['public/nav/nav.js'])).includes('memory-growth.mjs'));
 assert.ok(!plan(['public/i18n/en.json']).selected.has('memory-growth.mjs'));

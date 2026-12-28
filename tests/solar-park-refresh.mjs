@@ -42,6 +42,7 @@ async function visit(a, b) {
   while (frames.length) frames.shift()();
   const { mesh } = parks;
   const original = collider.extra.slice();
+  const initialSolids = structuredClone(original);
   assert.ok(original.length > 0);
   const packed = () => mesh.instanceMatrix.array.slice(0, mesh.count * 16);
   const initial = packed();
@@ -71,7 +72,66 @@ async function visit(a, b) {
   assert.equal(collider.push({ ...point }, .2, 100)?.b, prop);
   collider.propObstacles = null;
   assert.ok(!collider.hits(point, .2));
+
+  // Leave during the next refresh, with no terrain at the destination.
+  // Only this layer's blockers should disappear, before any frame runs.
+  const other = { ...original[0] };
+  collider.extra.push(other);
+  const released = [];
+  const resources = [mesh.geometry, mesh.material, mesh];
+  resources.forEach((r, i) => r.addEventListener('dispose', () => released.push(i)));
+  const attributeBytes = mesh.instanceMatrix.array.byteLength +
+    Object.values(mesh.geometry.attributes).reduce((sum, v) => sum + v.array.byteLength, 0);
+  const away = () => parks.tick(0, 0, () => false);
+  const back = async () => {
+    tick();
+    await settle();
+    tick();
+  };
+  height = 100;
+  parks.tick(x + 50, z, ready);
+  assert.ok(frames.length);
+  frames.shift()();
+  assert.ok(frames.length);
+  away();
+  assert.deepEqual(collider.extra, [other]);
+  assert.equal(scene.children.length, 0);
+  assert.equal(parks.stats.tables, 0);
+  assert.equal(parks.stats.parks, 0);
+  while (frames.length) frames.shift()();
+  assert.deepEqual(collider.extra, [other]);
+  collider.extra.pop();
+
+  // Cross the expiry time in the middle of a rebuild. Its staging
+  // arrays must still be published to the same live mesh.
+  time += 25000;
+  await back();
+  assert.ok(frames.length);
+  frames.shift()();
+  time += 10000;
+  tick();
+  while (frames.length) frames.shift()();
+  assert.equal(parks.mesh, mesh);
+  assert.deepEqual(released, []);
+  assert.deepEqual(packed(), initial);
+  assert.deepEqual(collider.extra, initialSolids);
+  away();
+  time += 20000;
+  away();
+  assert.deepEqual(released, []);
+  time += 11000;
+  away();
+  assert.equal(parks.mesh, null);
+  assert.deepEqual(released.sort(), [0, 1, 2]);
+  assert.equal(frames.length, 0);
+  await back();
+  while (frames.length) frames.shift()();
+  assert.notEqual(parks.mesh, mesh);
+  assert.deepEqual(parks.mesh.instanceMatrix.array.slice(0, parks.mesh.count * 16), initial);
+  assert.deepEqual(collider.extra, initialSolids);
   parks.dispose();
+  assert.equal(released.length, 3);
+  console.log('solar travel', a, b, attributeBytes, 'attribute bytes released,', original.length, 'blockers rebuilt');
   assert.equal(collider.extra.length, 0);
   assert.equal(scene.children.length, 0);
 }

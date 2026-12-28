@@ -1,8 +1,32 @@
+import { loadIndex } from '../lookup.js';
+import { boxDistance } from '../indexing.js';
 import { categories, nearbyAt, nextNearby } from './nearby.js';
 import { RADII, units } from './plan.js';
 import { bearing, button } from './view.js';
 
 const menu = '<button data-region=menu>지역 탐색</button>';
+
+// A category switch keeps only boxes reaching this frozen search circle.
+// Leave the directory outside the pager: choosing a trip copies the pager,
+// not the other categories. No pages, name ranges or past views are cached.
+async function localDirectory(origin, signal) {
+  const index = await loadIndex(signal);
+  signal.throwIfAborted();
+  const outer = RADII.at(-1), nearby = {};
+  let count = 0;
+  for (const kind of categories) {
+    const table = index.nearby[kind];
+    if (!Array.isArray(table)) continue;
+    nearby[kind] = table.filter(box => {
+      // Discard distant tiles without computing a diagonal for each one.
+      if (box[0] > origin.x + outer || box[2] < origin.x - outer ||
+          box[1] > origin.z + outer || box[3] < origin.z - outer) return false;
+      return boxDistance(box, origin) <= outer;
+    });
+    count += nearby[kind].length;
+  }
+  return { origin, nearby, sources: index.sources, areas: index.areas, count };
+}
 
 // Keep only two game coordinates. Never synthesize a place, route stop or
 // location history entry for an anonymous village gate or the player's home.
@@ -13,7 +37,7 @@ function types(origin, labels) {
   return { head, rows: [], pager: { current: { origin } } };
 }
 
-function results(state, labels) {
+function results(state, labels, directory) {
   const { origin, kind, result, radius, past } = state;
   const rows = [];
   for (const row of result.rows) {
@@ -33,7 +57,7 @@ function results(state, labels) {
   if (result.partial) head += '<p>일부 지역의 결과입니다.</p>';
   if (!rows.length) head += '<p>이 반경에서 찾은 장소가 없습니다.</p>';
   else head += '<p>지도상의 대표 위치입니다. 간판과 정류장 위치는 추정값입니다.</p>';
-  return { head, rows, pager: { current: { ...state, next } } };
+  return { head, rows, directory, pager: { current: { ...state, next } } };
 }
 
 // Radius changes only filter the last bounded page. Paging retains cursors,
@@ -47,14 +71,26 @@ export async function currentGuide(command, value, context) {
   const state = previous?.pager?.current;
   if (!state) throw Error('Expired radius search');
   const { origin, kind, past, result } = state;
-  if (command === 'currenttypes' && value === undefined) return types(origin, labels);
+  const directory = previous.directory?.origin === origin ? previous.directory : undefined;
+  if (command === 'currenttypes' && value === undefined) return { ...types(origin, labels), directory };
   if (command === 'currentfind') {
-    const found = await nearbyAt(origin, value, context);
+    if (!categories.includes(value) || !Object.hasOwn(labels, value)) throw Error('Unknown place type');
+    const local = directory || await localDirectory(origin, signal);
+    const leaves = local.nearby[value];
+    if (!leaves) throw Error('Missing regional category');
+    const scope = {
+      ...origin, outer: RADII.at(-1), kind: value, areas: local.areas,
+      nearby: { [value]: leaves }, sources: { [value]: local.sources[value] }
+    };
+    const found = await nearbyAt(origin, value, context, undefined, scope.outer, scope);
     signal.throwIfAborted();
-    return results({ origin, kind: value, result: found, radius: RADII[0], past: [] }, labels);
+    // If a future denser catalogue exceeds the mobile budget, retain
+    // just the ordinary per-category paging scope.
+    return results({ origin, kind: value, result: found, radius: RADII[0], past: [] }, labels,
+      local.count <= 128 ? local : undefined);
   }
   if (result && command === 'currentradius' && RADII.some(r => String(r) === value)) {
-    return results({ ...state, radius: Number(value) }, labels);
+    return results({ ...state, radius: Number(value) }, labels, directory);
   }
   if (result && command === 'currentpage') {
     const forward = value === 'next';
@@ -63,7 +99,7 @@ export async function currentGuide(command, value, context) {
     const page = await nearbyAt(origin, kind, context, cursor, RADII.at(-1), result.scope);
     signal.throwIfAborted();
     const history = forward ? [...past, result.current] : past.slice(0, -1);
-    return results({ ...state, result: page, past: history }, labels);
+    return results({ ...state, result: page, past: history }, labels, directory);
   }
   throw Error('Invalid radius control');
 }

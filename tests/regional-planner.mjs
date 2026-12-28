@@ -15,6 +15,20 @@ function build(routes, stops = platforms(8)) {
 }
 
 {
+  const planner = build([
+    route([0, 1], [600], [0, 5]),
+    route([2, 1, 3, 2], [604], [0, 4, 7, 11]),
+    route([4, 1, 5], [604], [0, 4, 7])
+  ]);
+  const one = { maxTransfers: 1 };
+  assert.equal(planner.plan(0, 2, 600, one).arrive, 615, 'return to the target after boarding');
+  assert.equal(planner.plan(0, 2, 601, one).status, 'ended');
+  assert.equal(planner.plan(0, 4, 600, one).status, 'unreachable', 'target only before boarding');
+  assert.equal(planner.plan(0, 2, 600, { maxTransfers: 0 }).status, 'unreachable');
+  assert.equal(planner.plan(1, 2, 608, { maxTransfers: 0, transferArrival: 605 }).arrive, 615);
+}
+
+{
   const timetable = [620, 600, 620];
   const planner = build([
     route([0, 1, 2, 0, 3], timetable, [0, 3, 6, 9, 13]),

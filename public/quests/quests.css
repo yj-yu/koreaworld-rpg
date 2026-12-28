@@ -204,3 +204,17 @@ body.explore.mb-touch #quest-hud .qh-top[aria-expanded=false] { flex-wrap:wrap; 
 body.explore.mb-touch #quest-hud .qh-top[aria-expanded=false] > span:first-child { flex:1 1 calc(100% - 24px); min-width:0; }
 body.explore.mb-touch #quest-hud .qh-top[aria-expanded=false] > span+span { font-size:11px; margin-left:0; }
 #quest-hud .qh-vb { color:var(--task-accent); font-weight:760; }
+
+#quest-modal #q-city-section {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid #61748b;
+  background: #1d3347;
+  color: #f1f6f9;
+  color-scheme: dark;
+  font: inherit;
+}
+#quest-modal #q-city-section:focus-visible { outline: 2px solid #ffd875; outline-offset: -2px; }

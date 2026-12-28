@@ -1,9 +1,10 @@
 import { PARKING, RESTROOM, PRODUCE, SEAFOOD, FOOD, STALLS, marketCalendar, projectMarkets, findMarkets } from './market-directory-core.js';
 
 import { element, button, select, checkbox, openDirectory, navigation, tr } from './directory-controls.js';
+import { calendarGame } from './market-calendar-game.js';
 
 const PAGE = 6;
-function showList(dialog, payload, { toXZ, position, mark, travel }, signal) {
+function showList(dialog, payload, { toXZ, position, mark, travel }, signal, cd) {
   const lang = window.__i18n;
   const tr = s => lang?.tr(s) || s;
   const en = s => lang?.en?.(s) || s;
@@ -27,6 +28,7 @@ function showList(dialog, payload, { toXZ, position, mark, travel }, signal) {
   const restroom = checkbox(filters, tr('공중화장실'));
   const stalls = checkbox(filters, tr('장날 노점'));
   button(filters, tr('검색 초기화'), () => { filters.reset(); refresh(); });
+  const game = calendarGame(filters, rows, cd, province, refresh);
   const paging = element('div', dialog, null, 'md-bar');
   const prev = button(paging, tr('이전'), () => { page--; render(); });
   const count = element('output', paging);
@@ -39,6 +41,7 @@ function showList(dialog, payload, { toXZ, position, mark, travel }, signal) {
       (restroom.checked ? RESTROOM : 0) | (stalls.checked ? STALLS : 0);
     matches = findMarkets(rows, calendar, { mask, query: query.value, province: province.value,
       day: Number(day.value), soonest: sort.value === '1' });
+    if (game) matches = game.filter(matches, calendar);
     page = 0;
     render();
   }
@@ -55,13 +58,15 @@ function showList(dialog, payload, { toXZ, position, mark, travel }, signal) {
       element('strong', item, name);
       element('div', item, (lang?.on ? row.enPlace : row.place) + ' / ' + (row.distance / 1000).toFixed(1) + ' km');
       const date = calendar.dates[day.value < 0 ? calendar.next[row.digit] : Number(day.value)];
-      const tags = [date.label + ' (' + row.digit + ', ' + (row.digit + 5) + ')',
-        tr(row.flags & STALLS ? '장날 노점' : '위치만 안내')];
+      const tags = [date.label + ' (' + row.digit + ', ' + ((row.digit + 5) % 10) + ')',
+        game?.tag(row) || tr(row.flags & STALLS ? '장날 노점' : '위치만 안내')];
       if (row.flags & PARKING) tags.push(tr('주차장'));
       if (row.flags & RESTROOM) tags.push(tr('공중화장실'));
       element('small', item, tags.join(' / '));
       // Several towns have identically named markets. Include the district in the accessible name.
-      navigation(dialog, item, row, name + ' ' + (lang?.on ? row.enPlace : row.place), { mark, travel });
+      const title = name + ' ' + (lang?.on ? row.enPlace : row.place);
+      game?.action(item, row, title, calendar);
+      navigation(dialog, item, row, title, { mark, travel });
     }
   }
   // A parked phone can resume on a new Korean date. Update the ten visible options
@@ -87,7 +92,7 @@ function showList(dialog, payload, { toXZ, position, mark, travel }, signal) {
   element('small', dialog, 'SEMAS / ' + tr('전국전통시장표준데이터') + ' / ' + payload.date);
 }
 
-export async function openMarketDirectory(options) {
+export async function openMarketDirectory(options, cd) {
   const view = openDirectory('market-directory', '지역 장날 찾기', '장날 자료 불러오는 중');
   if (!view) return;
   const { dialog, status, controller } = view;
@@ -96,7 +101,7 @@ export async function openMarketDirectory(options) {
     if (!response.ok) throw Error('Market directory ' + response.status);
     const data = await response.json();
     if (!dialog.open || controller.signal.aborted) return;
-    showList(dialog, data, options, controller.signal);
+    showList(dialog, data, options, controller.signal, cd);
     status.remove();
   } catch {
     if (!controller.signal.aborted) status.textContent = tr('장날 자료를 불러오지 못했습니다.');

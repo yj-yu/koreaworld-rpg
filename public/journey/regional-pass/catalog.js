@@ -33,7 +33,9 @@ export async function restore(pass,trip,sections,load=extend,{signal,valid}={}) 
   try {
     if (category==='relay') {
       const {savedRoute} = await import('./relay/packs.js');
-      const route = await savedRoute(id);
+      if (stale()) return false;
+      const route = await savedRoute(id,{signal});
+      if (stale()) return false;
       if (!pass.start(category,route,index,true)) pass.stop();
       return true;
     }

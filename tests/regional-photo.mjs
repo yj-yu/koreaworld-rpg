@@ -95,7 +95,28 @@ assert.ok(rd('public/journey/city-discovery.js').includes("core.saved.post[pl.id
 const card = cd.albumCard(far.x, far.z);
 assert.equal(card.title, '🖼️ 엽서 앨범 (1)');
 assert.ok(card.desc.startsWith('🖼️ <span>경주 첨성대</span> ') && card.desc.includes(' x2') && card.desc.includes(`<span>지방 사진 명소 1/${L.length}</span>`) && card.btns.length === 1);
-assert.ok(rd('public/quests/quests.js').includes('if (cd.albumCard) { const v = cd.albumCard(P.x, P.z); addCard(v.got, v.title, v.desc,'));
+// Exercise the actual quest binding, including the original next-spot action.
+{
+  const source = rd('public/quests/quests.js');
+  const start = source.indexOf('if (cd.albumCard) {');
+  const end = source.indexOf('\n            }', start);
+  assert.ok(start >= 0 && end > start);
+  const binding = source.slice(start, end).replace('import.meta.url', 'base');
+  const render = new Function('cd', 'P', 'addCard', 'toggle', 'guide', 'base', binding + '\n}');
+  const calls = [];
+  let args;
+  const model = { ...card, btns: [['다음', () => calls.push('go')]] };
+  render({ albumCard(x, z) { assert.deepEqual([x, z], [12, 34]); return model; } },
+    { x: 12, z: 34 }, (...a) => { args = a; }, value => calls.push(value),
+    (label, load) => [label, load], new URL('../public/quests/quests.js', import.meta.url));
+  const { openAlbumDirectory } = await import('../public/journey/album-directory.js');
+  assert.equal(await args[3][1][1](), openAlbumDirectory);
+  assert.deepEqual(args.slice(0, 3), [card.got, card.title, card.desc]);
+  assert.deepEqual(args[3].map(([label]) => label), ['다음', '사진 명소 찾기']);
+  args[3][0][1]();
+  assert.deepEqual(calls, [false, 'go']);
+}
+
 // 조용히: 다가갈 때 안내 숨김, 처음 담기(보상)는 보임
 cd.setToastLevel('quiet'); toasts.length = 0;
 const sp2 = cd.scenic.find(s => s.name === '전주 한옥마을'), at2 = { x: sp2.x + 100, z: sp2.z };

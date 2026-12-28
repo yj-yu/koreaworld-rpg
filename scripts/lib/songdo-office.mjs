@@ -11,7 +11,10 @@ export async function writeOffice(site){
   const glb='models/heroes/'+id+'.glb',file='public/'+glb;
   const stats=await exportHeritageGlb(b,{prefix:id,outPath:file});
   const io=new NodeIO(),doc=await io.read(file),root=doc.getRoot();
-  const [glass,lights]=[day,night].map(img=>doc.createTexture().setMimeType('image/png').setImage(PNG.sync.write(img,{colorType:2})));
+  // The perforated screens use large runs of the same RGB triplet.
+  // Unfiltered scanlines let deflate retain those runs across rows.
+  const encoding=site.repeatedPixels?{colorType:2,filterType:0,deflateStrategy:0}:{colorType:2};
+  const [glass,lights]=[day,night].map(img=>doc.createTexture().setMimeType('image/png').setImage(PNG.sync.write(img,encoding)));
   for(const mesh of root.listMeshes())for(const prim of mesh.listPrimitives()){
     const mat=prim.getMaterial(),pos=prim.getAttribute('POSITION');
     let coords=[];

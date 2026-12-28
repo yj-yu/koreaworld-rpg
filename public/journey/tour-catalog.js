@@ -70,7 +70,7 @@ export function tourCatalog(cities, toXZ) {
   return ROUTES.map(row => new Route(row));
 }
 
-export const label = t => t.city === '고성' || t.city === '광주' ? t.id : t.city;
+export const label = t => t.city === '고성' || t.city === '광주' ? t.id.replace(/^district:(?:walk:)?/, '') : t.city;
 
 export function distanceSquared(t, x, z, paused) {
   const p = paused?.[t.id]?.length ? t.target(paused[t.id]) : t;

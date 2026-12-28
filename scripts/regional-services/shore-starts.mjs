@@ -16,8 +16,8 @@ let count = 0, wet = 0;
 try {
   for (const pin of pins) {
     const [, x, z, kind, id] = pin;
-    const G = await world.around(x, z, 65);
-    if (G.coverAt(x, z) === 3) {
+    const G = await world.around(x, z, 65, 3);
+    if (G) {
       wet++;
       const row = await shoreStart(G, pin, districts);
       if (row) {

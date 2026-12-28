@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import { REGIONS } from '../public/journey/regional-pass/relay/directory.js';
 import { createPass } from '../public/journey/regional-pass/progress.js';
 import { restore } from '../public/journey/regional-pass/catalog.js';
+import { connect } from '../public/journey/regional-pass/index.js';
 import { loadRegion, savedRoute, validate } from '../public/journey/regional-pass/relay/packs.js';
 import { serviceRecord } from '../public/journey/regional-pass/relay/dispatch.js';
 
@@ -61,6 +63,49 @@ for (const region of REGIONS) {
 }
 const sample = REGIONS[0];
 const rows = await loadRegion(sample);
+// A second import can replace the whole trip or update the same object
+// while a province is loading. Neither may be overwritten by an older run.
+for (const region of REGIONS) {
+  const [route] = await loadRegion(region);
+  for (const reuse of [false,true]) {
+    const saved = {passTrip:{category:'relay',id:route.id,index:0}};
+    const map = {dest:old};
+    let writes = 0;
+    const pending = connect({saved,map:()=>map,toXZ,save:()=>writes++,english:()=>false});
+    if (reuse) saved.passTrip.index = 1;
+    else saved.passTrip = {category:'tourism',id:'tourism-buyeo',index:0};
+    const imported = saved.passTrip;
+    const pass = await pending;
+    assert.equal(pass.active,null,region.id);
+    assert.equal(saved.passTrip,imported);
+    assert.equal(writes,0);
+    assert.equal(map.dest,old);
+    pass.dispose();
+  }
+}
+// Simulate a late response even when the reader ignores cancellation.
+for (const cancel of [false,true]) {
+  const trip = {category:'relay',id:rows[0].id,index:0};
+  const controller = new AbortController();
+  const original = fs.readFile;
+  let current = true, writes = 0, received;
+  const pass = {start:()=>++writes,stop:()=>++writes};
+  try {
+    fs.readFile = async (url,options) => {
+      received = options.signal;
+      const text = await original(url,'utf8');
+      if (cancel) controller.abort();
+      else current = false;
+      return text;
+    };
+    const state = {signal:controller.signal,valid:()=>current};
+    assert.equal(await restore(pass,trip,new Map(),undefined,state),false);
+    assert.equal(received,controller.signal);
+    assert.equal(writes,0);
+  } finally {
+    fs.readFile = original;
+  }
+}
 const corrupt = structuredClone(rows);
 corrupt[0].stops[0][2] = Number.NaN;
 assert.equal(validate(sample,corrupt),false);
