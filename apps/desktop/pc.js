@@ -11,22 +11,22 @@ function label() {
   document.documentElement.lang = lang;
   const copy = {
     title:['PC 설정', 'PC settings'], detail:['거리 디테일 자동 확장', 'Adaptive street detail'],
-    explain:['성능에 여유가 있을 때 더 먼 건물의 세부 형태를 보여 줍니다. 느려지면 원래 거리로 돌아옵니다.',
-      'Show fine building details farther away when performance allows. Restore normal distances if frames slow down.'],
+    explain:['PC 성능에 여유가 있으면 가까운 시민의 표정과 먼 건물의 세부 묘사를 더합니다.',
+      'Add facial expressions nearby and detail on distant buildings when performance allows.'],
     fpsLabel:['게임 프레임', 'Frame rate'], qualityLabel:['화질', 'Quality'], scaleLabel:['3D 해상도 비율', '3D render scale'],
     record:['게임 녹화 시작 및 종료', 'Start or stop recording'],
-    videos:['게임 화면과 소리를 동영상 폴더의 KO-OP에 저장합니다. 보기 메뉴에서 폴더를 열 수 있습니다.',
-      'Save game video and sound in Videos / KO-OP. Open the folder from the View menu.'],
-    ai:['로컬 AI', 'Local AI'], pause:['일시 정지', 'Pause'], cancel:['중지', 'Stop'], reset:['대화 지우기', 'Clear chat'],
+    videos:['화면과 소리를 동영상 폴더의 KO-OP에 저장합니다. 보기 메뉴에서 폴더를 열 수 있어요.',
+      'Video and audio go to Videos / KO-OP. Open it from the View menu.'],
+    pause:['일시 정지', 'Pause'], cancel:['중지', 'Stop'], reset:['대화 지우기', 'Clear chat'],
     send:['보내기', 'Send'], start:['내 PC에서 대화하기', 'Chat on this computer'],
-    intro:['시민과 대화할 때 F8을 눌러 자유롭게 질문하세요. 혼자 있을 때는 여행 안내자와 대화할 수 있습니다.',
-      'Press F8 while talking to a resident to ask a question in your own words. Otherwise, talk to a travel guide.'],
     sources:['설치하면 GitHub에서 llama.cpp를, Hugging Face에서 Qwen3를 받습니다. 노트북에는 1.7B를 권장합니다.',
       'This downloads llama.cpp from GitHub and Qwen3 from Hugging Face. Choose 1.7B for laptops.'],
     privacy:['대화는 이 창을 닫으면 지워지며 외부로 전송되지 않습니다. AI 답변은 틀릴 수 있고 게임 진행에 영향을 주지 않습니다.',
       'Chats stay on this PC and clear when you close this window. AI can make mistakes. Replies do not affect game progress.'],
   };
   for (const [id, pair] of Object.entries(copy)) set(id, text(...pair));
+  $('model').setAttribute('aria-label',text('자유 대화용 로컬 AI','Local AI for open questions'));
+  $('questions').setAttribute('aria-label',text('시민에게 바로 묻기','Quick questions for this resident'));
   $('input').placeholder = text('메시지를 입력하세요', 'Write a message');
   $('input').setAttribute('aria-label', $('input').placeholder);
 }
@@ -55,7 +55,32 @@ function message(t, error = false) {
 }
 function reset() {
   $('transcript').replaceChildren($('hint'));
+  $('input').value = '';
   line = null;
+}
+const questions = {
+  now:['지금 하는 일', 'Now', '지금 뭐 하세요?', 'What are you doing right now?'],
+  next:['다음 일정', 'Next plan', '다음 일정은 뭐예요?', 'What is next for you?'],
+  when:['다음 일정', 'Next plan', '다음 일정은 몇 시예요?', 'When is your next activity?'],
+  hobby:['취미', 'Hobby', '취미가 뭐예요?', 'What is your hobby?'],
+  order:['주문', 'Our order', '우리 주문 나왔어요?', 'Is our order here?'],
+  event:['무슨 일?', 'Incident', '무슨 일이 있었어요?', 'What happened here?'],
+  company:['동행', 'Company', '지금 누구랑 같이 걸어요?', 'Who are you walking with?'],
+  before:['방금 전', 'Earlier', '방금 뭐 하고 계셨어요?', 'What were you doing earlier?'],
+  mood:['컨디션', 'Mood', '오늘 컨디션 어때요?', 'How are you feeling?'],
+  remember:['기억나요?', 'Met before?', '저 기억하세요?', 'Do you remember me?']
+};
+function shortcut(id, topic, locked) {
+  const b = $(id);
+  b.disabled = locked;
+  if (b.dataset.topic === topic) return;
+  b.dataset.topic = topic;
+  const [kr, en, question, english] = questions[topic];
+  set(id, text(kr,en));
+  const prompt = text(question,english);
+  b.title = prompt;
+  b.setAttribute('aria-label',b.textContent + ' ' + prompt);
+  b.onclick = () => ask(prompt,b);
 }
 function historyGraph(s) {
   const samples = s.samples;
@@ -95,7 +120,25 @@ function render({ enabled, scene:s, ai:a }) {
   const ready = a.engine && m.installed && a.supported;
   const downloading = !!a.task && !speaking && a.task !== 'chat';
   const locked = busy || speaking || !!a.task;
-  show('setup', !ready); show('talk', ready);
+  const quick = !!s.actor && !s.paused;
+  set('ai',s.actor ? text('시민 대화', 'Resident chat') : text('로컬 AI','Local AI'));
+  show('setup', !ready && (a.supported || !quick));
+  show('sources', a.supported);
+  if (!ready && !quick) set('intro',s.paused ?
+    text('이 시민은 대화를 쉬고 싶어 해요.', 'This resident needs a little space.') :
+    text('시민 대화 중에 F8을 누르면 설치 없이 질문을 고를 수 있어요.', 'Press F8 while talking to a resident to pick a question without a download.') +
+    (a.supported ? text(' 자유롭게 대화하거나 여행 안내자에게 물어보려면 모델을 설치하세요.',
+      ' Install a model to write your own questions or chat with a travel guide.') : ''));
+  $('setup').classList.toggle('brief', quick);
+  show('talk', ready || quick);
+  show('questions', quick);
+  show('chat', ready);
+  if (quick) {
+    shortcut('askNow','now',locked);
+    shortcut('askNext',s.timed ? 'when' : 'next',locked);
+    shortcut('askHobby','hobby',locked);
+    shortcut('askMore',typeof s.topic === 'string' && Object.hasOwn(questions,s.topic) ? s.topic : 'remember',locked);
+  }
   show('install', !ready && a.supported && !locked);
   set('install', m.partial ? text('이어받기', 'Resume') : text('설치', 'Install'));
   show('remove', !locked && (m.installed || m.partial));
@@ -119,11 +162,15 @@ function render({ enabled, scene:s, ai:a }) {
     // that reply visible until the next question. Never reuse it with
     // another character.
     if (s.actor || !line) reset();
+    else $('input').value = '';
     actor = s.actor || '';
   }
   if (!speaking) {
-    set('who', s.name ? text(s.name, 'Resident (' + s.name + ')') : text('여행 안내자', 'Travel guide'));
-    set('hint', s.name ? text('이 시민에게 궁금한 것을 물어보세요.', 'Ask this resident a question.') :
+    set('who', s.actor ? (s.name ? text(s.name,'Resident (' + s.name + ')') : text('시민','Resident')) :
+      text('여행 안내자', 'Travel guide'));
+    set('hint', s.paused ? text('지금은 잠시 대화를 쉬고 싶어요.', 'I need a little space right now.') :
+      quick && !ready ? text('아래 질문은 AI 설치 없이 바로 물어볼 수 있어요.', 'Ask a question below without installing a model.') :
+      s.actor ? text('이 시민에게 궁금한 것을 물어보세요.', 'Ask this resident a question.') :
       line?.dataset.resident ? text('이전 시민과의 대화입니다. 다음 질문은 안내자가 받습니다.', 'This was your last conversation. The guide will take the next question.') :
         text('시민 대화 중에 F8을 열면 그 시민과 이야기할 수 있습니다.', 'Open F8 during a conversation to talk to that resident.'));
   }
@@ -182,15 +229,21 @@ window.pc.onWords(words => {
 });
 $('chat').onsubmit = async e => {
   e.preventDefault();
-  const value = $('input').value.trim();
-  if (!value || speaking) return;
+  if ($('chat').hidden || $('input').disabled) return;
+  return ask($('input').value.trim());
+};
+async function ask(value,button) {
+  if (!value || speaking || busy || !state || state.ai.task) return;
+  if (button && (button.disabled || $('questions').hidden || !state.scene.actor || state.scene.paused)) return;
   if (!actor && line?.dataset.resident) reset();
   speaking = true;
-  $('input').value = ''; render(state);
+  if (!button) $('input').value = '';
+  render(state);
   append('user', value);
-  line = append('reply', text('생각 중입니다. 게임을 계속하셔도 됩니다.', 'Thinking. You can keep playing.'));
+  line = append('reply', button ? text('확인 중…','Checking…') :
+    text('생각 중입니다. 게임을 계속하셔도 됩니다.', 'Thinking. You can keep playing.'));
   const { revision } = state.scene;
-  const reply = await perform('chat', $('model').value, {text:value, revision});
+  const reply = await perform('chat', $('model').value, {text:value, revision, directOnly:!!button});
   if (line) {
     line.textContent = reply?.text || text('대화가 중단되었습니다.', 'Chat stopped.');
     if (reply?.actor) line.dataset.resident = '1';
@@ -205,8 +258,9 @@ $('chat').onsubmit = async e => {
     }
     render(state);
   } else await refresh();
-  $('input').focus();
-};
+  if (button && !$('questions').hidden) button.focus();
+  else if (!$('chat').hidden) $('input').focus();
+}
 refresh();
 addEventListener('keydown', event => {
   if (!event.isComposing && (event.key === 'Escape' || event.key === 'F8')) window.close();

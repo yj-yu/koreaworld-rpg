@@ -133,6 +133,7 @@ const exists = name => fs.stat(name).then(() => true, () => false);
     // A guest can have a street double visible through the window.
     const guest={...peer,inside:true,mode:'sit',table:{again:true,last:'SECRET_DISH'},activity:'lunch_local'};
     npc.guests=[guest]; npc.guestOnly=true;
+    assert.equal((await scene()).topic,'order');
     const seated=await scene(sense);
     assert.equal(seated.facts.doing,'seated');
     assert.match(words('우리 주문 나왔어요?',true,seated),/아직/);
@@ -151,6 +152,7 @@ const exists = name => fs.stat(name).then(() => true, () => false);
     assert.doesNotMatch(turn(hurt,'Hello!',false).system,/friends|sitting together/);
     npc.canContact=()=>false;
     const paused=await scene(sense);
+    assert.equal((await scene()).topic,undefined,'no shortcut during a requested pause');
     assert.equal(paused.friend,undefined);
     assert.match(words('어떻게 지내세요?',true,paused),/시간/);
     assert.match(words('Do you remember me?',false,paused),/time/);
@@ -184,6 +186,10 @@ const exists = name => fs.stat(name).then(() => true, () => false);
     npc.life={n:{uuid:'owner'}};
     assert.equal(layer.recall('A',q,false),undefined,'respect a request for space');
     delete npc.life;delete npc.canContact;
+    const menu=await scene();
+    assert.equal(menu.topic,'company');
+    assert.equal(menu.facts,undefined);
+    assert.doesNotMatch(JSON.stringify(menu),/PRIVATE/);
     const current=await scene(sense);
     assert.match(turn(current,q,true).direct,/동료/);
     assert.equal(turn(current,q,true).direct,layer.recall('A',q,false));
@@ -199,6 +205,7 @@ const exists = name => fs.stat(name).then(() => true, () => false);
     for (const patch of [{cmp:''},{x:5},{y:3},{inside:true},{kdT:1},{ab:true}]) {
       npc.active=[lead,{...follower,...patch}];
       assert.equal(layer.recall('A',q,false),undefined);
+      assert.notEqual((await scene()).topic,'company');
     }
     lead._cp=follower; follower._cp=lead;
     lead.npc.sim={pop:'census',agent:12,school_id:11};
@@ -244,7 +251,12 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   const [row] = await memory.sample(sample);
   globalThis.window = { __game:local, __koopDetail:{calendar,minds:new Map([['local',row]])} };
   let s;
-  try { s = await scene(sense); } finally { delete globalThis.window; }
+  try {
+    const menu=await scene();
+    assert.equal(menu.topic,'event');
+    assert.equal(menu.facts,undefined,'no incident details or memories on a background poll');
+    s = await scene(sense);
+  } finally { delete globalThis.window; }
   assert.equal(s.name,'private');
   for (const q of ['지금 뭐 하세요?', '방금 뭐 하고 계셨어요?', '다음 일정은 뭐예요?', '누가 신고했어요?', '경찰차 왔어요?', '누구 만났어요?']) {
     const line=residentReply(row,q,false);
@@ -280,6 +292,8 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   const sender={isDestroyed:()=>false,send:(_,line)=>words.push(line)};
   const chat=conversation(ai,async()=>s,true);
   const ask=(text,revision=chat.sync(s).revision)=>chat.ask(sender,'small',{text,revision});
+  const shortcut=text=>chat.ask(sender,'small',{text,revision:chat.sync(s).revision,directOnly:true});
+  assert.equal(await shortcut('어떤 점이 제일 마음에 들어요?'),undefined,'a shortcut cannot fall through to a model');
   assert.match((await ask('누가 신고했어요?')).text,/119/);
   assert.equal(runs.length,0,'no model start on a verifiable question');
   assert.equal((await ask('잘 지내세요?')).text,'대답');
@@ -342,7 +356,7 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   s={...s,facts:{activity:'out',doing:'food',next:'shift',hobby:'골목 카페,편집숍 나들이'}};
   let prompt;
   ai.run=async (_,id,messages)=>{prompt=messages;return '조용한 분위기가 마음에 들어요.';};
-  const hobby=(await ask('취미가 뭐예요?')).text;
+  const hobby=(await shortcut('취미가 뭐예요?')).text;
   assert.match(hobby,/카페/);
   assert.equal(prompt,undefined);
   await ask('어떤 점이 제일 마음에 들어요?');
@@ -369,6 +383,7 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
     return '안녕하세요. 반가워요.';
   };
   assert.equal((await ask('안녕하세요!')).text,'안녕하세요. 반가워요.');
+  assert.equal(await shortcut('지금 뭐 하세요?'),undefined,'a shortcut never addresses the guide');
   assert.deepEqual(words,['안녕'],'the guide retains streaming');
   console.log('[PASS] F8 and street facts, no model on direct questions, private character sessions and late answers');
 }
@@ -415,6 +430,75 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   requests.shift().resolve(data('',3)); await interrupted;
   assert.ok(!input.disabled && input.focused);
   console.log('[PASS] F8 unlocks after a validated reply, coalesces polls and waits on interruption');
+}
+// Run both languages through the actual panel, trusted conversation and
+// direct-answer selector. Neither a network nor a model is available.
+for (const ko of [true,false]) {
+  const elements=new Map(), sent=[];
+  function element(id) {
+    if (!elements.has(id)) elements.set(id,{dataset:{},classList:{toggle(){}},add(){},setAttribute(){},
+      append(){},replaceChildren(){},scrollIntoView(){},focus(){this.focused=true;}});
+    return elements.get(id);
+  }
+  const document={documentElement:{},getElementById:element,createElement:()=>element(Symbol())};
+  let s={actor:'resident',name:'시민',revision:1,session:1,topic:'before',company:'friend',returning:true,
+    facts:{activity:'out',doing:'food',last:'work',next:'shift',nextMinute:810,need:'hungry',
+      event:{kind:'hit',role:'call',to:119},hobby:'골목 카페,편집숍 나들이'}};
+  const sender={isDestroyed:()=>false,send(){}};
+  const chat=conversation({run(){assert.fail('unexpected inference');}, close(){}},async()=>s,ko);
+  const ai={task:'',engine:false,free:1e9,supported:ko,list:[{id:'small',name:'Qwen',size:1e9,installed:false}]};
+  const pc={onWords(){},async call(action,id,input){
+    if (action==='state') return {ko,enabled:true,scene:chat.sync(s),ai};
+    assert.equal(action,'chat');
+    assert.equal(input.directOnly,true);
+    const result=await chat.ask(sender,id,input);
+    sent.push([input.text,result?.text]);
+    return result;
+  }};
+  let poll;
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  vm.runInNewContext(await fs.readFile('apps/desktop/pc.js','utf8'),{window:{pc},document,Option:class {},
+    addEventListener(){},setInterval:fn=>{poll=fn;}});
+  await flush();
+  assert.ok(!element('talk').hidden && !element('questions').hidden && element('chat').hidden);
+  assert.equal(element('install').hidden,!ko);
+  const press=async id=>{
+    const b=element(id), n=sent.length, text=b.title;
+    const promise=b.onclick();
+    assert.ok(b.disabled);
+    await b.onclick();
+    await promise;
+    assert.ok(!b.disabled && b.focused);
+    assert.equal(sent.length,n+1);
+    assert.equal(sent[n][0],text);
+    assert.ok(sent[n][1],text);
+    assert.doesNotMatch(sent[n][1],/확실히|can’t say/i,text);
+    return sent[n][1];
+  };
+  await press('askNow');await press('askNext');await press('askMore');
+  assert.match(await press('askHobby'),/카페|caf/i);
+  for (const topic of ['company','event','mood','remember','order']) {
+    s={...s,topic,timed:true};
+    if (topic==='order') s.facts={...s.facts,doing:'seated'};
+    poll();await flush();
+    assert.equal(element('askMore').dataset.topic,topic);
+    await press('askMore');
+  }
+  assert.match(await press('askNext'),/1시 30분|1:30 pm/);
+  ai.engine=ai.supported=ai.list[0].installed=true;
+  poll();await flush();
+  assert.ok(!element('chat').hidden);
+  element('input').value='draft';
+  await press('askHobby');
+  assert.equal(element('input').value,'draft');
+  s={...s,actor:'other',paused:true};
+  poll();await flush();
+  assert.ok(element('questions').hidden);
+  assert.equal(element('input').value,'','a private draft never follows a new partner');
+  const n=sent.length;
+  await element('askHobby').onclick();
+  assert.equal(sent.length,n);
+  console.log('[PASS] Resident shortcuts, table and witness changes, no model or guide fallback',ko?'ko':'en');
 }
 try {
   const ai = localAi(dir, () => assert.fail('unexpected network access'));

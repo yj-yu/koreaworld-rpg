@@ -96,6 +96,9 @@
 
 **1.6 시민의 하루와 로컬 대화**
 
+- 1.6.2의 F8 바로 묻기는 설치판의 `pc.js`에서만 시작한다. 창을 갱신할 때는 관찰 중인 시민에게 알맞은 질문 종류와 일정 시각 유무만 고른다. 일과표, 사건 내용, 인물 ID를 창으로 보내지 않는다. 버튼을 누르면 `dialogue.js`에서 현재 몸과 대화 상대를 확인하고 거리와 같은 답변을 구한다. `directOnly`를 모델로 넘기지 않는다. 주인공, 상대, 동의 상태가 바뀌면 입력 중인 문장과 늦게 도착한 답을 버린다.
+- Electron에서는 대화 상대의 키와 바닥 높이를 반영한 시선, 고개와 표정만 기존 자세에 더한다. 네이티브 손짓 표와 손에 든 물건은 기존 `gesture-cues.mjs`, `social-motion.mjs`에서 처리한다. 함께 걷기, 횡단, 물건을 건네는 중에 원래 동작이 유지되는지 확인한다. `node tests/desktop-street.mjs`, `npm run test:pc-detail`, `npm run test:pc-nearby`를 사용한다.
+
 - 지금 같이 걷는 사람을 물으면 `detail.mjs`의 `company`로 대화 시점에만 확인한다. `npc-sim.js`가 만든 양방향 `_cp` 또는 `npc.js`의 `cmp` 연결과 실제 관계가 필요하다. 둘 다 같은 층의 2.6 m 안에 있어야 한다. 과거 만남이나 같은 길에 있다는 이유만으로 동행을 만들지 않는다.
 - 두세 명이 대화를 주고받을 때 Electron은 `conversations.mjs`로 기존 화자, 청자, 발언 시간을 읽는다. 문장 내용은 읽지 않는다. 머리와 목, 표정만 기존 관절 전송 전에 더한다. 손 동작과 입은 게임에 맡긴다. 네이티브 변환용 손 동작 표는 `gesture-cues.mjs`에 둔다. 거리 디테일이 꺼지거나 인물이 바뀌면 동작을 이어받지 않는다.
 - “다음 일정은 몇 시예요?”에는 오늘 일과표의 두 구간이 맞닿을 때만 시작 시각을 분 단위로 표시한다. 15분 뒤의 활동을 관찰한 것만으로 시작 시간을 정하지 않는다. 시각은 정해진 답변을 만드는 데만 쓰고 모델에 보내지 않는다.
@@ -279,6 +282,9 @@ Keep ordinary source checks short. Run the following manually for delayed locati
 - Add no save fields. The installed worker runs rules offline. Preserve promises, relationships, dialogue safeguards and server thoughts. Exercise body changes, late replies, junctions and walking into traffic with `node tests/desktop-street.mjs` and `npm run test:pc-detail`.
 
 **A resident's day and local dialogue in 1.6**
+
+- In 1.6.2 only the installed `pc.js` panel can send a quick question. A poll selects a topic and checks whether the observed plan has a start time. Keep schedules, incident details and actor IDs out of the panel. On a click, `dialogue.js` rechecks the active body and the partner before using the same answer as the street. Never start inference for `directOnly`. Discard drafts and late answers on a change of body, partner or permission to talk.
+- Electron adds only gaze, nods and expression to the original pose. Use the two eye heights and the ground under each person. Native hand cues and prop ownership stay in `gesture-cues.mjs` and `social-motion.mjs`. Verify walking pairs, road crossings and handoffs with `node tests/desktop-street.mjs`, `npm run test:pc-detail` and `npm run test:pc-nearby`.
 
 - Ask `company` in `detail.mjs` about current companions only at the moment of dialogue. Require a reciprocal `_cp` from `npc-sim.js` or a `cmp` link from `npc.js` with a confirmed relationship. Both people must be on the same level within 2.6 m. A previous meeting or shared route cannot establish a pair.
 - Electron reuses `conversations.mjs` to follow the current speaker and listeners in pairs and trios. It reads timing without the line of dialogue. Blend only the head, neck and expression before the existing joint upload. Keep hands and mouth under game control. The native gesture table stays in `gesture-cues.mjs`. Discard pose history when detail stops or a person changes.

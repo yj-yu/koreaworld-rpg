@@ -40,7 +40,16 @@ async function scene(observe) {
   if (self && person.age >= 19 && npc.canContact?.(id) === false)
     return { ...result, paused:true };
   if (seat) result.service = seat.served ? 'served' : 'seated';
-  if (!observe) return result;
+  if (!observe) {
+    // A panel refresh only picks question labels. Never run the schedule
+    // or send a resident's memories across the bridge to populate a menu.
+    const layer = window.__koopDetail, f = layer?.minds?.get(id)?.facts;
+    result.timed = !!f?.next && Number.isInteger(f.nextMinute) && f.nextMinute > 0 && f.nextMinute < 1440;
+    const pair = (nearby?._cp || nearby?.cmp || nearby?._escort) && layer?.company?.(id,g);
+    result.topic = seat ? 'order' : f?.event ? 'event' : pair ? 'company' :
+      f?.last ? 'before' : f?.need ? 'mood' : 'remember';
+    return result;
+  }
   result.age = person.age;
   result.familiar = npc.aff?.(id) >= .6 && person.age >= 19;
   const calendar = window.__koopDetail?.calendar || {};
@@ -240,6 +249,8 @@ function conversation(ai, read, ko) {
   async function ask(sender, id, input) {
     const value = input?.text;
     if (typing || typeof value !== 'string' || !value.trim() || value.length > 240 || input.revision !== revision) return;
+    const directOnly = input.directOnly === true;
+    if (directOnly && (!actor || paused)) return;
     const ticket = ++serial;
     typing = true;
     const alive = () => ticket === serial && !sender.isDestroyed();
@@ -251,6 +262,9 @@ function conversation(ai, read, ko) {
       const { direct, system, follow } = turn(s, user.content, ko, topic?.[1].content);
       let text = direct;
       if (!text) {
+        // A shortcut must remain local to the game, including on a PC
+        // that has a model. A missing match never starts inference.
+        if (directOnly) return;
         const messages = [{ role:'system', content:system }, ...(follow ? topic : history), user];
         text = await ai.run('chat', id, messages, line => {
           if (!s.actor && alive()) sender.send('koop:words', sanitizeLlmReply(line));

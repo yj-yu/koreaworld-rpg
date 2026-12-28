@@ -12,6 +12,8 @@ They pick up published game changes online. Features built into the app, such as
 
 ## PC 설치판 사용법
 
+**1.6.2에서 시민에게 바로 묻기**　시민 대화 카드를 연 채 F8을 누르세요. 모델을 받지 않아도 ‘지금 하는 일’, ‘다음 일정’, ‘취미’를 물어볼 수 있습니다. 마지막 질문은 그 시민이 본 일, 지금 함께 걷는 사람, 식당의 주문 등에 따라 달라집니다. 답변은 질문을 누른 시점에 다시 확인합니다. 로컬 AI를 설치했다면 ‘취미’를 누른 뒤 “어떤 점이 제일 마음에 들어요?”라고 이어서 물어보세요. 다른 시민으로 바뀌면 작성 중이던 문장도 지웁니다.
+
 - **Windows 업데이트**　녹화 중이면 F9로 저장하고 게임을 완전히 종료하세요. 같은 Windows 계정에서 새 설치 파일을 실행하면 됩니다. 먼저 제거할 필요가 없습니다. 진행 기록과 설정, 내려받은 지역 파일, 녹화 영상은 기존 사용자 폴더에 남습니다. 중요한 진행은 게임 안에서 저장 코드로 한 번 더 보관하세요. 공용 게임 변경은 온라인에서 배포 후 반영되고, 녹화기 같은 앱 기능은 새 설치 파일로 업데이트합니다.
 - **시작 화질**　일반 PC는 최고, Intel HD와 UHD 내장 그래픽은 보통 낮음으로 시작합니다. 오래된 Intel HD 또는 소프트웨어 방식으로 화면을 그리는 PC에서는 처음 한 번 게임이 최저 화질로 다시 열립니다. 메뉴에서 직접 고른 화질이 있으면 그 선택을 우선합니다. F8에서 사용 중인 그래픽 장치를 확인하세요. 이전 게임 파일을 쓰는 동안에도 설치판 1.4.1은 소프트웨어 렌더러를 확인합니다.
 - **처음 실행**　필요한 지역부터 받거나 전국 받으며 시작을 고릅니다. 플레이 중에는 보기 메뉴의 게임 파일에서 진행 상황을 보고 일시 정지할 수 있습니다. 공개판 `Prq7Sf`의 기본 파일과 서울은 합쳐서 약 0.78 GB, 전국은 약 2.52 GB입니다. 최신 용량은 게임 파일에서 확인하세요. 앱과 캐시, 업데이트 여유까지 4~5 GB를 권장합니다. 게임은 웹 배포를 따라가며, 브라우저에서 하던 진행은 게임의 저장 코드로 옮깁니다.
@@ -30,6 +32,8 @@ They pick up published game changes online. Features built into the app, such as
 - **화질과 용량**　1080p 모니터라면 F11로 전체 화면에 들어가 도시가 부드럽게 움직인 뒤 F9를 누르세요. 여유가 있는 PC는 최대 1080p 60 FPS(분당 약 91 MB), 보통은 1080p 30 FPS(46 MB), 부하가 크면 720p 30 FPS(23 MB), 소프트웨어 렌더링이면 540p 24 FPS(13 MB)로 시작합니다. 작은 창은 원래 크기를 유지합니다. 게임이나 인코더가 밀리면 녹화 빈도를 먼저 낮추고 안정되면 천천히 회복합니다. 여유 공간이 512 MiB 아래로 내려가면 멈추고 저장합니다.
 
 ## Desktop controls
+
+**Quick questions in 1.6.2**　Open a resident’s conversation card and press F8. Choose Now, Next plan or Hobby without a model download. The last button follows the situation, such as a witnessed incident, a walking companion or a shared order. The game checks the facts again when you click. With local AI installed, try Hobby followed by “What do you like about it?”. Switching to another resident clears unfinished messages.
 
 - **Windows updates**　Save any recording with F9, quit the game and run the new installer from the same Windows account. You can install over the previous version. Progress, settings, downloaded areas and recordings stay in your user folders. Keep a private copy of your in-game save code for important progress.
 - **Starting quality**　The app normally opens on Ultra. Intel HD and UHD graphics usually start on Low. With an older Intel HD chip or a software renderer the game reopens once on the lowest WebGL preset. A saved preset takes priority. Check the current renderer with F8. Version 1.4.1 also checks for software rendering when using older game packs.

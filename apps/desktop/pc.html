@@ -60,13 +60,30 @@
   #transcript .reply { background:#212e40; color:#e3ecf7; border-radius:12px 12px 12px 2px; align-self:flex-start; }
   #setup { margin-top:6px; }
   #setup p { margin-top:8px; }
+  #setup.brief { background:none; margin:0; padding:0; }
+  #setup.brief #start,#setup.brief #intro { display:none; }
+  #setup.brief #sources { font-size:12px; margin:0; }
+  #questions { display:flex; gap:6px; }
+  #questions button { flex:1; font-size:13px; line-height:20px; padding:6px 4px; color:#d4e7ff; background:#182e4c; border:1px solid #2b4870; }
+  #questions button:hover:not(:disabled) { border-color:var(--accent); }
+  #who { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #reset { flex:none; }
   #privacy { font-size:13px; margin-top:auto; }
-  @media (max-height:550px), (max-width:770px) {
+  @media (max-height:610px), (max-width:820px) {
     body { padding:14px 18px; font-size:14px; }
     header { padding-bottom:10px; } main { padding-top:14px; gap:18px; }
     section+section { padding-left:18px; } section { gap:9px; }
     .block { padding:12px; } p,dl { font-size:13px; } #privacy { font-size:12px; }
     #history { padding-top:7px; margin-top:8px; } canvas { height:27px; }
+    .shortcut { padding-top:8px; } .shortcut p { margin-top:4px; }
+  }
+  @media (max-height:530px) {
+    section,#talk { gap:7px; }
+    dl { gap:6px; }
+    .shortcut p, #gpu { font-size:12px; }
+    #gpu { margin-top:7px; }
+    #transcript { padding:9px; gap:7px; }
+    #transcript .user,#transcript .reply { padding:6px 10px; }
   }
 </style>
 </head>
@@ -97,7 +114,7 @@
   <section>
     <div class="row"><h2 id="ai"></h2><p id="disk"></p></div>
     <div class="row">
-      <select id="model" aria-labelledby="ai"></select>
+      <select id="model"></select>
       <button id="remove" class="minor" hidden></button>
     </div>
     <div class="row" id="actions">
@@ -113,6 +130,12 @@
     <div id="talk" hidden>
       <div class="row"><strong id="who"></strong><button id="reset" class="minor"></button></div>
       <div id="transcript" role="log"><p id="hint"></p></div>
+      <div id="questions" role="group" hidden>
+        <button type="button" id="askNow"></button>
+        <button type="button" id="askNext"></button>
+        <button type="button" id="askHobby"></button>
+        <button type="button" id="askMore"></button>
+      </div>
       <form id="chat">
         <input type="text" id="input" maxlength="240" autocomplete="off" spellcheck="false" required>
         <button id="send" class="primary"></button>
