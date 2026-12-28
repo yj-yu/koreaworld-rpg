@@ -2386,7 +2386,7 @@ export function createNpcManager(
               const adults = usable.filter(i => !kids.includes(i));
               return adults[(sd >>> 0) % adults.length] ?? usable[0];
             }
-            const so = !adult && !oldP && pl?.schoolOut && x !== undefined ? pl.schoolOut(x, z, effH(), isWeekend()) : 0, sc = so && ((sd >>> 7) % 1000) / 1000 < (pl.scAr ?? .5);
+            const so = !adult && !oldP && pl?.schoolOut && x !== undefined ? pl.schoolOut(x, z, effH(), isWeekend()) : 0, sc = so && ((sd >>> 7) % 1000) / 1000 < (pl.scAr ?? .5) * (ambM.onCounted(x, z, toX, toZ) ? .1 : 1); // a school's pupils are few among the people of a counted street (estimated)
             const kd = !adult && (so ? sc && so === 1 : ambKids > 0 && (sd % 1000) / 1000 < ambKids), ra = ((sd >>> 13) % 1000) / 1000;
             pick.school = !!so; // children by a school gate at school-out walk with friends, not with a parent
             const adP = ((sd >>> 17) % 1000) / 1000 < studentShare(x ?? ambE.px, z ?? ambE.pz) ? youth : ra < ambAd[1] ? work : ra < ambAd[1] + (1 - ambAd[1]) * ambAd[0] ? office : youth;
@@ -2471,8 +2471,7 @@ export function createNpcManager(
       for (const [k, W] of ambLen) {
         const [tx, tz] = k.split(',').map(Number), z = zs.get(k);
         let out = (dens ? dens.outdoorAt(tx, tz, h, wkEnd) : 600 * (h > 6 && h < 23 ? 1 : .1)) * mul;
-        let mean = ambMean.get(k); if (dens && mean === undefined) { mean = 0; for (let q = 7; q < 21; q++) mean += dens.outdoorAt(tx, tz, q + .5, false) / 14; ambMean.set(k, mean); }
-        if (hd && mean && ambM.inHongdae((tx + .5) * CS, (tz + .5) * CS, toX, toZ)) out = mean * hd; // the hours counted there, not the model's
+        if (hd && dens && ambM.inHongdae((tx + .5) * CS, (tz + .5) * CS, toX, toZ)) out = dens.weekdayMean(tx, tz) * hd; // the hours counted there, not the model's
         else if (night && dens) {
           const nl = pl?.nightW?.((tx + .5) * CS, (tz + .5) * CS) || 0, cmF = z.w ? z.cm / z.w : 0;
           const keep = nl * nk(h, 'nl', late) + (1 - nl) * (cmF * nk(h, 'cm', late) + (1 - cmF) * nk(h, 'res', late));
@@ -2481,11 +2480,10 @@ export function createNpcManager(
           out = max(out, eve * keep); if (eve > 0) ambCapF.set(k, min(1, out / eve));
         }
         ambRho.set(k, out * (z.w ? z.s / z.w : .2) * outF(h) * rain * thin / max(500, W)); // people per unit chain weight
-        if (dens) ambShp.set(k, ambM.countShape(out * outF(h) * rain * thin, mean));
         ambFlow.set(k, dens?.flowAt(tx, tz, h, wkEnd) || null);
         const g = ageMix(dens?.groupMixAt(tx, tz, h, wkEnd), curSido); if (g) { kidW += g[3]; oldW += g[4]; offW += g[0]; youW += g[1]; fldW += g[2]; nW++; }
       }
-      for (const n of nets) for (const c of n.chs) { const q = c._cn ??= ambM.countedPerM(c, toX, toZ); if (q) c.cnt = q * (ambShp.get(c.tx + ',' + c.tz) || 0); }
+      for (const n of nets) for (const c of n.chs) { if (c._cn === undefined) c._cn = ambM.counted(c, toX, toZ); if (c._cn) c.cnt = c._cn.n * ambM.hourOf(c._cn.at, h, day) * outF(h) * rain * thin; }
       if (hd) { const all = nets.flatMap(n => n.chs); if (all.some(c => c._hd === undefined)) ambM.markHongdae(all, toX, toZ); for (const c of all) if (c._hd) c.cnt = c._hd * hd * outF(h) * rain * thin; }
       // adults by the hour's group mix: office, young, field workers; the hi-vis worker look only for field workers at work
       // (9 to 17 h on a weekday, a few on the way after), estimated
@@ -2558,7 +2556,7 @@ export function createNpcManager(
   let ambKids = .04, ambM = null, ambWait = 0, ambPzL = null, ambPzMs = 0, cgcD, cgcY = null;
   // ground on a walkway below street level (stream-walks.js): the channel's own walkway height (also under its bridges), else the terrain
   const lowY = (x, z) => { const y = cgcY ? cgcY(x, z) : NaN; return y === y ? y : heightAt(x, z); };
-  const ambOth = new Float32Array(2 * 160), ambFlow = new Map(), ambCapF = new Map(), ambMean = new Map(), ambShp = new Map(); // weekday mean of people outdoors, and now against it, by tile
+  const ambOth = new Float32Array(2 * 160), ambFlow = new Map(), ambCapF = new Map(); // by tile
   const ambGh = [], ambGhP = [], propGh = [], lampWho = { people: null, crowd: ambGh, onFoot: false }; // lampWho: lamp-shade.js reads the joints of the realistic people
   const ambCross = { x: 0, z: 0, y: 0, spd: 1.35, _np: {} };
   // footing for the park and yard footways (ambient-crowd yardChains): ground, not water, no roof, not a traffic lane (footway surfaces
@@ -2569,7 +2567,7 @@ export function createNpcManager(
     nets: [], yd: ambYd, px: 0, pz: 0, oldShare: .17, netsChanged: false, hurry: 1, oth: ambOth, nOth: 0, avoid: null, car: null,
     ok: c => c.kp ? inNorth : !c.bridge && !!hRd(c.tx, c.tz), // the far crowd keeps to the ground
     // people per metre on a chain: the chunk's people per unit weight x the chain's weight per metre (v x class)
-    density: c => { const d = ((ambRho.get(c.tx + ',' + c.tz) || 0) + (ambHub.get(c) || 0)) * (c.v || .5) * ambM.chainWeight(c); if (c._hd || c.cnt > d) return c.cnt; return c.yd && c.zn === 'park' && ambPkM ? max(d, c.pkK ? ambPkM * c.pkK * (globalThis.__game?.news?.crowd?.(c.x, c.z) ?? 1) : ambPkM) : d; }, // pkK: stream walkways (stream-walks.js), with the festival crowd of the day
+    density: c => { const d = ((ambRho.get(c.tx + ',' + c.tz) || 0) + (ambHub.get(c) || 0)) * (c.v || .5) * ambM.chainWeight(c); if (c._hd || c._cn) return c.cnt; return c.yd && c.zn === 'park' && ambPkM ? max(d, c.pkK ? ambPkM * c.pkK * (globalThis.__game?.news?.crowd?.(c.x, c.z) ?? 1) : ambPkM) : d; }, // pkK: stream walkways (stream-walks.js), with the festival crowd of the day
     flow: c => ambFlow.get(c.tx + ',' + c.tz) || null,
     capF: c => ambCapF.get(c.tx + ',' + c.tz) ?? 1,
     // which side of the chain is the kerb: +1 for the +lat side (-tz, tx), else -1

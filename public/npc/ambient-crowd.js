@@ -29,7 +29,7 @@ import { uploadTransforms } from './instance-uploads.js';
 import { createCrowdEvents, GAIT } from './ambient-events.js';
 import { reachesLevel } from './street-events.js';
 import { behind } from '../people/behind.js';
-export { countedPerM, countShape, hongdaeHour, inHongdae, markHongdae } from './street-counts.js';
+export { counted, onCounted, hourOf, hongdaeHour, inHongdae, markHongdae } from './street-counts.js';
 import { hypot } from '../lib/hyp.js'; // Math.hypot와 같은 값, 호출마다 배열을 만들지 않음
 const { abs, min, max, exp, floor, ceil, atan2, cos, sin, round, sqrt } = Math;
 // Most steps change heading by only a few degrees. Wrap only turns across ±π.
