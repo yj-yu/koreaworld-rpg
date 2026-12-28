@@ -7,11 +7,15 @@ import { execFileSync } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
 import { parseArgs } from 'node:util';
 import cache from '../../apps/desktop/files.js';
+import { REGION_TILE } from '../../scripts/app-files.mjs';
 
 const root = fileURLToPath(new URL('../../',import.meta.url));
 const text = file => readFileSync(file,'utf8');
 const city = list => new Map([...list.files.values()]
   .filter(f => ['base','seoul'].includes(list.packs[f.pack].id)).map(f => [f.hash,f]));
+// Only the cells in the two installed packs can enter the reserve.
+const recoverable = path => /\.(?:m?js|json|html|css|webmanifest)$/i.test(path)
+  || (path.endsWith('.bin') && REGION_TILE.test(path));
 
 export function buildPreview(reference, out, { dist=join(root,'dist'), revision, others=[], withCode=false } = {}) {
   const web = cache.parse(text(reference)), catalog = text(join(dist,'app-files.txt'));
@@ -40,14 +44,13 @@ export function buildPreview(reference, out, { dist=join(root,'dist'), revision,
   try {
     const patch = join(out,'patch');
     mkdirSync(patch);
-    // A public deployment can replace a script or a table *after* the
-    // preview ships. Keep independent gzip members for those files so a
-    // player needs to inflate only the exact missing versions.
+    // The public install can replace a script, table or Seoul map cell
+    // after the preview ships. Inflate only the missing versions.
     const reserve = [], ranges = {};
     let offset = 0;
     for (const [hash,f] of wanted) {
       const shared = installed.has(hash);
-      if (shared && !(withCode && /\.(?:m?js|json|html|css|webmanifest)$/i.test(f.path))) continue;
+      if (shared && !(withCode && recoverable(f.path))) continue;
       const file = resolve(dist,f.path), key = relative(dist,file);
       if (key === '..' || key.startsWith('..'+sep) || isAbsolute(key)) throw Error('Unexpected catalog path');
       const data = readFileSync(file);

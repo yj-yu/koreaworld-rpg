@@ -7,7 +7,7 @@ KO-OP @VERSION@   |   서울 오프라인 체험판 @BUILD@
 3. 처음에는 파일을 확인하느라 기다릴 수 있습니다. 창을 닫지 마세요. 기본 설치 위치에서 KO-OP를 찾고 앱에 포함된 Node로 prepare.cjs를 실행한 뒤 별도 프로필에서 게임을 시작합니다. 관리 권한이나 웹 서버는 필요하지 않습니다.
 4. 평소 아이콘은 공개판으로 연결됩니다. 체험판을 다시 열려면 같은 시작 파일을 사용하세요. 공개판과 달리 이 버전은 자동으로 업데이트되지 않습니다. 다른 지역, 멀티플레이와 추가 다운로드는 체험 범위에 포함되지 않습니다.
 
-체험판은 공개판 @BASE@의 기본 파일과 서울 건물을 기준으로 합니다. reserve.gz가 들어 있으면 공개판 업데이트로 사라진 스크립트와 표를 처음 실행할 때 자동으로 복구합니다. 모델과 지형도 바뀌어 파일이 부족하면 평소 앱을 사용하고 호환되는 새 체험판을 받으세요. 기존 게임 파일을 지울 필요가 없습니다.
+체험판은 공개판 @BASE@의 기본 파일과 서울 건물을 기준으로 합니다. reserve.gz가 들어 있으면 공개판 업데이트로 사라진 스크립트와 표, 서울 지역 지도 조각을 처음 실행할 때 자동으로 복구합니다. 3D 모델이나 다른 지형 파일도 바뀌어 파일이 부족하면 평소 앱을 사용하고 호환되는 새 체험판을 받으세요. 기존 게임 파일을 지울 필요가 없습니다.
 
 게임 내용만 파일 단위로 연결합니다. 하드 링크를 지원하지 않는 저장 장치에서는 약 0.9 GB를 추가로 복사할 수 있습니다. 저장소 파일을 직접 편집하지 마세요. 체험판을 없애려면 게임을 종료한 뒤 이 압축 해제 폴더와 아래 경로에서 이 버전 폴더만 삭제하세요. 체험판 진행도 함께 삭제됩니다.
 
@@ -24,7 +24,7 @@ The ordinary KO-OP shortcut still opens the public game. This optional test uses
 3. Leave the window open for the first file check. The launcher looks for the default installation, uses the app's Node runtime to run prepare.cjs and starts KO-OP with a separate profile. No administrator access or web server is required.
 4. Use the same launcher to play this snapshot again. It stays on one version. Use the normal app for updates, other regions, multiplayer and additional downloads.
 
-This kit uses the base game and Seoul from public builds @BASE@. A kit with reserve.gz can restore missing scripts and tables at first launch after a public update. If models or terrain have also changed, use the regular app and a matching kit. Keep your installation.
+This kit uses the base game and Seoul from public builds @BASE@. A kit with reserve.gz can restore missing scripts, tables and Seoul map tiles at first launch after a public update. If 3D models or other terrain files have also changed, use the regular app and a matching kit. Keep your installation.
 
 Only immutable game content is linked. On a filesystem without hard links, the preview may copy about 0.9 GB. Please leave the store files untouched. To remove the preview, quit it and delete the extracted folder and only its version folder shown above. On Linux the path follows XDG_CONFIG_HOME if set. This also removes progress in that preview.
 
