@@ -96,6 +96,9 @@
 
 **1.6 시민의 하루와 로컬 대화**
 
+- 1.6.3에서 `sense`는 시작 시각을 확인한 경우에만 게임 시계로 남은 분을 구한다. 15분 이내라면 F8 네 번째 칸에 ‘남은 시간’을 제안할 수 있다. 주문, 사건, 동행, 직전 행동과 컨디션이 우선이다. 시작 시각과 남은 분은 모델에 보내지 않는다. 다음 일정에 관한 자유 답변을 돌려주기 전에 활동과 시작 시각을 다시 확인한다.
+- 바로 묻기에 답하는 동안 설치 버튼은 자리를 유지한 채 비활성화한다. 답변이 끝나고 창 배치가 돌아왔을 때 마지막 줄까지 보여야 한다. `node tests/desktop-ai.mjs`와 `design-principle/desktop-residents.mjs`에서 한국어와 영어로 여러 질문을 연달아 확인한다.
+- 함께 걷거나 서서 대화할 때 `conversations.mjs`에서 계산한 눈썹 높이를 얼굴 행과 별도로 읽는다. 고개가 다 돌지 않는 각도만 눈동자에 조금 남긴다. `uLife`와 `uMood2`의 원래 시선, 입 모양과 깜박임을 유지하고, 얼굴 행을 한 번 복사하면 값을 복원한다. 네이티브 전송 형식은 그대로 둔다.
 - 1.6.2의 F8 바로 묻기는 설치판의 `pc.js`에서만 시작한다. 창을 갱신할 때는 관찰 중인 시민에게 알맞은 질문 종류와 일정 시각 유무만 고른다. 일과표, 사건 내용, 인물 ID를 창으로 보내지 않는다. 버튼을 누르면 `dialogue.js`에서 현재 몸과 대화 상대를 확인하고 거리와 같은 답변을 구한다. `directOnly`를 모델로 넘기지 않는다. 주인공, 상대, 동의 상태가 바뀌면 입력 중인 문장과 늦게 도착한 답을 버린다.
 - Electron에서는 대화 상대의 키와 바닥 높이를 반영한 시선, 고개와 표정만 기존 자세에 더한다. 네이티브 손짓 표와 손에 든 물건은 기존 `gesture-cues.mjs`, `social-motion.mjs`에서 처리한다. 함께 걷기, 횡단, 물건을 건네는 중에 원래 동작이 유지되는지 확인한다. `node tests/desktop-street.mjs`, `npm run test:pc-detail`, `npm run test:pc-nearby`를 사용한다.
 
@@ -283,6 +286,9 @@ Keep ordinary source checks short. Run the following manually for delayed locati
 
 **A resident's day and local dialogue in 1.6**
 
+- In 1.6.3 `sense` calculates minutes left from the game clock only for a verified start time. The fourth F8 button may offer Time left within 15 minutes. Orders, incidents, companions, recent actions and needs have priority. Keep the start time and countdown out of the model. Recheck activity and time before accepting an opinion about a plan.
+- Keep Install disabled in place during a quick question and reveal the completed answer after restoring the controls. Exercise consecutive questions in both languages in `node tests/desktop-ai.mjs` and `design-principle/desktop-residents.mjs`.
+- In walking pairs and standing conversations, read the brow computed in `conversations.mjs` separately from the face array. Let the pupils cover a small part of any turn beyond the neck limit. Preserve existing gaze, mouth and blink channels in `uLife` and `uMood2`. Restore them after a single face write. Keep the native wire format unchanged.
 - In 1.6.2 only the installed `pc.js` panel can send a quick question. A poll selects a topic and checks whether the observed plan has a start time. Keep schedules, incident details and actor IDs out of the panel. On a click, `dialogue.js` rechecks the active body and the partner before using the same answer as the street. Never start inference for `directOnly`. Discard drafts and late answers on a change of body, partner or permission to talk.
 - Electron adds only gaze, nods and expression to the original pose. Use the two eye heights and the ground under each person. Native hand cues and prop ownership stay in `gesture-cues.mjs` and `social-motion.mjs`. Verify walking pairs, road crossings and handoffs with `node tests/desktop-street.mjs`, `npm run test:pc-detail` and `npm run test:pc-nearby`.
 

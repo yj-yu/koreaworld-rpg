@@ -53,7 +53,7 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
       pose[3] = ref.smile = p.info?.slots?.[0]?.uMood?.[0] || 0;
       pose[4] = t;
       ref.frame = frame;
-      cast.observe(a,pose);
+      cast.observe(a,pose,ref);
     }
     cast?.finish();
   }
@@ -71,29 +71,44 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
     // Neutral posture is .5 in the existing bridge's two-part encoding.
     const row = ref.frame === frame && ref.poseRow;
     const responding = row && !layer.alert?.(a) &&
-      (row[1] !== ref.head || row[2] !== .5 || row[3] !== ref.smile);
+      (row[1] !== ref.head || row[2] !== .5 || row[3] !== ref.smile || ref.brow > .002);
     const result = responding ? row : layer.react(a,time,head,.5,smile,game.st.pos,owner);
     if (!result) return;
     // The native face row starts with its actor index. The three values
     // from react start at head yaw. Read either layout without a slice.
-    const yaw = Math.max(-.24,Math.min(.24,responding ? row[1]-ref.head : result[0]-head));
+    const target = responding ? row[1]-ref.head : result[0]-head;
+    const yaw = Math.max(-.24,Math.min(.24,target));
     const posture = responding ? row[2] : result[1];
     const pitch = posture < .5 ? -posture*.14 : (posture-.5)*.44;
     const joy = responding ? row[3]-ref.smile : result[2]-smile;
-    if (!(Math.abs(yaw) + Math.abs(pitch) + Math.abs(joy) > .002)) return;
-    // Use the live neck and head axes, never turn the whole person or a
-    // carried item. The clip player resets these two joints on each pose.
-    turn(bones.Neck,pitch,yaw,.4);
-    turn(bones.Head,pitch,yaw,.6);
-    if (Math.abs(joy) > .002) {
+    // For a speaker beside us, let the eyes cover a little of the turn
+    // left over after the neck stops. Yield to an authored look or brow.
+    const life = face.uLife, eye = life?.[0], brow = extra[1];
+    const glance = responding && Math.abs(eye) < .18 ?
+      Math.max(-.18,Math.min(.18,target-yaw)) * (1-Math.abs(eye)/.18) : 0;
+    const lift = responding && brow >= 0 && ref.brow > brow ? ref.brow-brow : 0;
+    const rotate = Math.abs(yaw) + Math.abs(pitch) > .002;
+    const paint = Math.abs(joy) + Math.abs(glance) + lift > .002;
+    if (!rotate && !paint) return;
+    if (rotate) {
+      turn(bones.Neck,pitch,yaw,.4);
+      turn(bones.Head,pitch,yaw,.6);
+    }
+    if (paint) {
       const sad = extra[0];
       try {
         // tell copies into this frame's GPU row. Don't leave the expression
         // on a borrowed outfit or accumulate it when an idle pose is held.
         mood[0] = Math.min(1,Math.max(0,smile+joy));
         extra[0] = Math.min(1,Math.max(sad,-joy*.82));
+        if (lift) extra[1] = brow+lift;
+        if (glance) life[0] = eye+glance;
         p.tell(0);
-      } finally { mood[0] = smile; extra[0] = sad; }
+      } finally {
+        mood[0] = smile; extra[0] = sad;
+        if (lift) extra[1] = brow;
+        if (glance) life[0] = eye;
+      }
     }
     info.reactions++;
   }

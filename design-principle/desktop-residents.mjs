@@ -1,11 +1,16 @@
 // For ui:visual, serve each revision's apps/desktop/pc.html locally.
 // An old revision without that file returns 404 for the empty matte.
 import assert from 'node:assert/strict';
+import { turn } from '../apps/desktop/dialogue.js';
 
 export const views = { pc:[870,630,false], compact:[740,500,false] };
+const resident={actor:'2',company:'friend',facts:{activity:'out',doing:'walk',
+  next:'shift',nextMinute:810,hobby:'골목 카페,편집숍 나들이'}};
+const replies=[true,false].map(ko=>['지금 누구랑 같이 걸어요?','다음 일정은 몇 시예요?','취미가 뭐예요?']
+  .map(question=>turn(resident,question,ko).direct));
 
 export async function run({ page, url, side, device, capture }) {
-  await page.addInitScript(() => {
+  await page.addInitScript(answers => {
     // Fixed panel inputs. Do not install a model or load any saved game.
     const params = new URL(location.href).searchParams;
     const ko = params.get('lang') === 'ko', ready = params.has('ready');
@@ -14,29 +19,38 @@ export async function run({ page, url, side, device, capture }) {
       samples:[56,60,59,57,58,60,60,59,58,58,58,59,60,58] };
     const ai = { free:23e9, supported:true, task:'', engine:ready,
       list:[{ id:'small', name:'Qwen3-1.7B', size:1107409472, installed:ready }] };
+    let publish;
+    const lines=answers[ko ? 0 : 1];
     window.pc = {
-      onWords() {},
+      onWords(f) { publish=f; },
       async call(action, id, input) {
         if (action === 'state') return { scene, ai, ko, enabled:true };
         if (action === 'chat') {
           window.shortcut = input;
-          return { actor:scene.actor, text:'OK' };
+          const text=lines.shift();
+          publish(text);
+          return { actor:scene.actor, text };
         }
         throw Error(action);
       }
     };
-  });
+  },replies);
   for (const lang of ['ko','en']) for (const ready of [false,true]) {
     const view = (ready ? 'ready-' : 'quick-') + lang;
+    const answers='answers-'+lang;
     const response = await page.goto(url + '?lang=' + lang + (ready ? '&ready' : ''));
     if (side === 'before' && response.status() === 404) {
       await capture(view,'#missing-f8',{allowMissing:true});
+      if (!ready) await capture(answers,'#missing-f8',{allowMissing:true});
       continue;
     }
     assert.equal(response.status(),200);
     await page.waitForFunction(() => document.querySelector('#ai')?.textContent);
     await capture(view,'header, main');
-    if (side === 'before') continue;
+    if (side === 'before' && !await page.locator('#askHobby').count()) {
+      if (!ready) await capture(answers,'#askHobby',{allowMissing:true});
+      continue;
+    }
     assert.equal(await page.locator('#input').isVisible(),ready);
     assert.equal(await page.locator('#questions button:visible').count(),4);
     const clipped = await page.evaluate(() => [...document.querySelectorAll('button, #privacy, #videos')]
@@ -50,5 +64,17 @@ export async function run({ page, url, side, device, capture }) {
     const request = await page.evaluate(() => window.shortcut);
     assert.ok(request.directOnly && request.revision === 2);
     assert.equal(request.text,lang === 'ko' ? '지금 누구랑 같이 걸어요?' : 'Who are you walking with?');
+    for (const id of ['askNext','askHobby']) await page.locator('#'+id).click();
+    await page.waitForFunction(() => !document.querySelector('#askHobby').disabled);
+    const bubbles=page.locator('#transcript .reply');
+    assert.deepEqual(await bubbles.allTextContents(),replies[lang==='ko' ? 0 : 1]);
+    if (!ready) await capture(answers,'header, main');
+    if (side==='after') {
+      const visible=await bubbles.last().evaluate(el=>{
+        const r=el.getBoundingClientRect(), box=el.parentElement.getBoundingClientRect();
+        return r.top>=box.top-1 && r.bottom<=box.bottom+1;
+      });
+      assert.ok(visible,device+' '+view+' last answer');
+    }
   }
 }

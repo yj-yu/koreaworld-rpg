@@ -62,6 +62,7 @@ const questions = {
   now:['지금 하는 일', 'Now', '지금 뭐 하세요?', 'What are you doing right now?'],
   next:['다음 일정', 'Next plan', '다음 일정은 뭐예요?', 'What is next for you?'],
   when:['다음 일정', 'Next plan', '다음 일정은 몇 시예요?', 'When is your next activity?'],
+  left:['남은 시간', 'Time left', '다음 일정까지 얼마나 남았어요?', 'How long until your next activity?'],
   hobby:['취미', 'Hobby', '취미가 뭐예요?', 'What is your hobby?'],
   order:['주문', 'Our order', '우리 주문 나왔어요?', 'Is our order here?'],
   event:['무슨 일?', 'Incident', '무슨 일이 있었어요?', 'What happened here?'],
@@ -139,7 +140,10 @@ function render({ enabled, scene:s, ai:a }) {
     shortcut('askHobby','hobby',locked);
     shortcut('askMore',typeof s.topic === 'string' && Object.hasOwn(questions,s.topic) ? s.topic : 'remember',locked);
   }
-  show('install', !ready && a.supported && !locked);
+  // Keep the action row at the same height during a model-free answer.
+  // Otherwise bringing Install back hides the last line of the reply.
+  show('install', !ready && a.supported && (!locked || speaking));
+  $('install').disabled = locked;
   set('install', m.partial ? text('이어받기', 'Resume') : text('설치', 'Install'));
   show('remove', !locked && (m.installed || m.partial));
   set('remove', removing ? text('삭제 확인', 'Confirm') : text('삭제', 'Remove'));
@@ -258,6 +262,8 @@ async function ask(value,button) {
     }
     render(state);
   } else await refresh();
+  // A completed answer can be taller than the placeholder or last chunk.
+  line?.scrollIntoView({block:'nearest'});
   if (button && !$('questions').hidden) button.focus();
   else if (!$('chat').hidden) $('input').focus();
 }

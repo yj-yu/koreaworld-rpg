@@ -127,7 +127,13 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
         // Announce it only where two actual rows meet today.
         if (boundary && Number.isFinite(end) && soon[0]===end) {
           const minute=Math.round(end*60);
-          if (minute>hour*60 && minute<1440) row.nextMinute=minute;
+          if (minute>hour*60 && minute<1440) {
+            row.nextMinute=minute;
+            // Count the minutes on the displayed game clock, including
+            // after fast travel. A real-world timer would drift.
+            const left=minute-Math.floor(hour*60+1e-7);
+            if (left>0 && left<=90) row.nextIn=left;
+          }
         }
         if (at-hour<=.25 && ['meal','shift','class','leave','rest'].includes(next)) row.cue=next;
       }

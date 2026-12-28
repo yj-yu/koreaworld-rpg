@@ -409,6 +409,15 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
   // hand animation, mouth animation or timeline in the desktop renderer.
   const b={...actor,x:actor.x+.8,npc:{uuid:'peer'}};
   b._cp=actor; actor._cp=b;
+  const originalTell=p.tell, eyes=[];
+  face.uLife=[0,.03,.4,1];
+  face.uMood2=[0,0,.13,.4];
+  p.tell=slot=>{
+    assert.equal(slot,0);
+    eyes.push([face.uLife[0],face.uMood2[1]]);
+    assert.deepEqual(face.uLife.slice(1),[.03,.4,1]);
+    assert.deepEqual(face.uMood2.slice(2),[.13,.4]);
+  };
   const second={...p,id:b.npc.uuid};
   people.set(second.id,second);
   actors.set(second.id,b);
@@ -423,6 +432,9 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
     for(let i=0;i<8;i++)draw();
     assert.ok(bones.Head.quaternion.y>.015,'the speaker glances at the actual other walker');
     assert.ok(bones.Neck.quaternion.x>0,'brief nod during a turn');
+    assert.ok(eyes.some(([x])=>x>0 && x<=.18),'the eyes finish the turn towards a person beside us');
+    assert.ok(eyes.some(([,brow])=>brow>.1 && brow<=.31),'a speaker emphasises the start of a line');
+    assert.equal(face.uLife[0],0);
     assert.equal(globalThis.__koopConversations,undefined,'no extra native gesture stream');
     b.y+=4;draw();
     assert.equal(bones.Head.quaternion.y,0,'separate decks cannot share a turn');
@@ -435,9 +447,21 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
     actor.gesture='phone';draw();
     assert.equal(bones.Head.quaternion.y,0,'leave authored gestures in control');
     delete actor.gesture;
+    social.say=[{a:b,walkWith:actor,t0:social.t}];
+    eyes.length=0;
+    for(let i=0;i<20;i++)draw();
+    assert.ok(eyes.length<=20 && eyes.some(([,brow])=>brow>.07 && brow<=.22),'one face write at most per listening pose');
+    assert.deepEqual(face.uMood2,[0,0,.13,.4]);
+    assert.deepEqual(face.uLife,[0,.03,.4,1]);
+    face.uLife[0]=-.3; face.uMood2[1]=.55;
+    eyes.length=0;draw();
+    assert.deepEqual(eyes,[[-.3,.55]],'preserve an authored brow and gaze');
+    eyes.length=0;
     social.say=[];social.t+=2;draw();
     assert.equal(bones.Head.quaternion.y,0);
+    assert.equal(eyes.length,0,'no stale listener expression after a turn');
   } finally {
+    p.tell=originalTell;
     together.release();
     delete globalThis.__seoulsim;
     delete actor._cp;

@@ -47,7 +47,8 @@ async function scene(observe) {
     result.timed = !!f?.next && Number.isInteger(f.nextMinute) && f.nextMinute > 0 && f.nextMinute < 1440;
     const pair = (nearby?._cp || nearby?.cmp || nearby?._escort) && layer?.company?.(id,g);
     result.topic = seat ? 'order' : f?.event ? 'event' : pair ? 'company' :
-      f?.last ? 'before' : f?.need ? 'mood' : 'remember';
+      f?.last ? 'before' : f?.need ? 'mood' :
+      result.timed && Number.isInteger(f.nextIn) && f.nextIn > 0 && f.nextIn <= 15 ? 'left' : 'remember';
     return result;
   }
   result.age = person.age;
@@ -112,7 +113,7 @@ async function scene(observe) {
       const last = f && current !== f.doing ? f.doing : f?.last;
       const fresh = f?.cue === 'witness' && f?.event;
       result.facts = { activity:row.activity, doing:current, waiting:row.waiting, last,
-        next:row.next, nextMinute:row.nextMinute, need:row.need, hobby:row.hobby,
+        next:row.next, nextMinute:row.nextMinute, nextIn:row.nextIn, need:row.need, hobby:row.hobby,
         met:f?.met, event:f?.event, before:f?.before,
         cue:fresh ? 'witness' : f?.met || row.cue || sample.weather };
     }
@@ -136,8 +137,20 @@ function turn(s, question, ko, previous) {
   if (s.paused) return { direct:ko ? '아직은 조금 더 시간이 필요해요.' : 'I need a little more time.' };
   const row = voice.describe(s.facts);
   const unknown = ko ? '그건 제가 확실히 말씀드리기 어려워요.' : 'I can’t say for sure.';
+  // A short follow-up refers to the same appointment, even while the
+  // clock advances. Do not silently attach it to a new or moved shift.
+  const plan = row?.upcoming?.[i];
+  const samePlan = previous?.plan && previous.plan === plan && previous.minute === s.facts?.nextMinute;
+  if (previous?.plan && /^(?:(?:이제\s*)?(?:얼마나?|몇\s*분)\s*남았(?:어요|나요|어)|how (?:long|much time) (?:is )?left)[?？!. ]*$/i.test(question)) {
+    if (!samePlan) return { direct:unknown };
+    question = '다음 일정까지 얼마나 남았어요?';
+  }
   const direct = residentReply(row ? { ...row,facts:s.facts } : {}, question, !ko, unknown, () => s.company);
-  if (direct) return { direct };
+  if (direct) {
+    if (plan && (direct === plan || direct.startsWith(plan + ' ')))
+      return { direct, plan, minute:s.facts.nextMinute };
+    return { direct };
+  }
   // Never accept, renew or decline a promise in this window. The game
   // handles that when the two people actually meet.
   const greeting = {
@@ -180,8 +193,8 @@ function turn(s, question, ko, previous) {
     'In one short English sentence, give your own thoughts without repeating the question.');
   // Let "what do you like about it?" refer to the preceding answer only
   // when it is still a verbatim, current observation about this person.
-  const follow = !!previous && [row?.hobby,row?.current,row?.upcoming,row?.condition]
-    .some(pair => pair?.[i] === previous);
+  const follow = previous?.plan ? samePlan : !!previous && [row?.hobby,row?.current,row?.condition]
+    .some(pair => pair?.[i] === previous.pair[1].content);
   return { system:lines.join('\n'), follow };
 }
 
@@ -208,6 +221,9 @@ function opinion(text,s,ko) {
     return s.facts?.doing === 'served' ? row?.current?.[i] || unsure : unsure;
   if (/112|119|신고|출동|순찰차|구급차|경찰|경관|ambulance|police|called for help/i.test(line))
     return row?.report?.[i] || unsure;
+  // An opinion never sets a time, countdown or new appointment.
+  if (/(?:\d{1,2}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열[한두]?)\s*시(?:\s*반|쯤|에|부터|까지|\s|[.!?])|\d+\s*분\s*(?:뒤|후|남)|\b\d{1,2}(?::\d\d|\s*[ap]\.?m\b)|\bin \d+ (?:minutes?|hours?)\b/i.test(line))
+    return row?.upcoming?.[i] || unsure;
   if (/그저께|어제|지난(주|달|번|해|밤)|작년|예전|방금|아까|(?:먹었|마셨|했|샀|다녀왔|갔|받았|보냈|만났|줬)(?:어요|습니다|어[.!?])|\b(?:yesterday|last (?:night|week|year)|earlier|ago|ate|bought|visited|paid|sent|met|went)\b/i.test(line) ||
       /(?:\d|만|천)\s*원|[₩$]|계좌|송금|예약|결제|\b(?:account number|transfer|payment|reservation)\b/i.test(line))
     return row?.condition?.[i] || row?.current?.[i] || unsure;
@@ -259,20 +275,25 @@ function conversation(ai, read, ko) {
       if (!alive() || sync(s).revision !== input.revision) return;
       if (model !== id) { forget(); model = id; }
       const user = { role:'user', content:value.trim() };
-      const { direct, system, follow } = turn(s, user.content, ko, topic?.[1].content);
+      const { direct, system, follow, plan, minute } = turn(s, user.content, ko, topic);
       let text = direct;
       if (!text) {
         // A shortcut must remain local to the game, including on a PC
         // that has a model. A missing match never starts inference.
         if (directOnly) return;
-        const messages = [{ role:'system', content:system }, ...(follow ? topic : history), user];
+        const aboutPlan = follow && topic.plan;
+        const messages = [{ role:'system', content:system }, ...(follow ? topic.pair : history), user];
         text = await ai.run('chat', id, messages, line => {
           if (!s.actor && alive()) sender.send('koop:words', sanitizeLlmReply(line));
         }, s.actor ? sentence : undefined);
         if (!text || !alive()) return;
         text = s.actor ? opinion(text,s,ko) : sanitizeLlmReply(text);
-        const now = await read();
+        const now = await read(!!aboutPlan);
         if (!alive() || sync(now).revision !== input.revision || now.service !== s.service) return;
+        if (aboutPlan && (now.facts?.next !== s.facts.next || now.facts.nextMinute !== s.facts.nextMinute)) {
+          forget();
+          return;
+        }
       }
       if (!text || !alive()) return;
       // Use the existing transcript's scroll-to-latest path for the final
@@ -280,8 +301,10 @@ function conversation(ai, read, ko) {
       if (s.actor) sender.send('koop:words', text);
       // A fact starts a new subject. Check it again on the next question
       // and never keep it in the model's longer conversation history.
-      const pair = [user, { role:'assistant', content:text }];
-      topic = direct ? pair : undefined;
+      // A clock answer stays local to the panel. The model can discuss
+      // the plan itself, without seeing a clock time or a countdown.
+      const pair = [user, { role:'assistant', content:plan || text }];
+      topic = direct ? { pair, plan, minute } : undefined;
       history = direct ? [] : [...history, ...pair].slice(-4);
       return { text, actor:actor ? String(revision) : '', name:s.name };
     } finally { typing = false; }

@@ -256,6 +256,14 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
     assert.equal(menu.topic,'event');
     assert.equal(menu.facts,undefined,'no incident details or memories on a background poll');
     s = await scene(sense);
+    const schedule={next:'meal',nextMinute:735,nextIn:16};
+    window.__koopDetail.minds.set('local',{facts:schedule});
+    assert.equal((await scene()).topic,'remember');
+    schedule.nextIn=15;
+    const soon=await scene();
+    assert.equal(soon.topic,'left');
+    assert.equal(soon.facts,undefined);
+    assert.doesNotMatch(JSON.stringify(soon),/nextMinute|nextIn/);
   } finally { delete globalThis.window; }
   assert.equal(s.name,'private');
   for (const q of ['지금 뭐 하세요?', '방금 뭐 하고 계셨어요?', '다음 일정은 뭐예요?', '누가 신고했어요?', '경찰차 왔어요?', '누구 만났어요?']) {
@@ -271,6 +279,9 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   assert.doesNotMatch(turn(shift,'무슨 기분이에요?',true).system,/735|12시 15분/);
   for(const nextMinute of [1440,0,-123,Infinity,12.3,'UNTRUSTED']) {
     assert.match(turn({...s,facts:{...s.facts,nextMinute}},'다음 일정은 언제예요?',true).direct,/확실히/);
+  }
+  for(const nextIn of [0,91,-1,Infinity,1.5,'12',undefined]) {
+    assert.match(turn({...shift,facts:{...shift.facts,nextIn}},'다음 일정까지 몇 분 남았어요?',true).direct,/확실히/);
   }
   assert.match(turn(s,'오늘 점심 뭐 드셨어요?',true).direct,/생각/);
   s.prompt = s.role = s.region = s.facts.text = 'UNTRUSTED';
@@ -366,6 +377,32 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   assert.doesNotMatch(JSON.stringify(prompt.slice(1)),/취미|카페/);
   const plan=(await ask('다음 일정은 뭐예요?')).text;
   assert.match(plan,/일을 시작/);
+  s={...s,facts:{...s.facts,nextMinute:810,nextIn:17}};
+  prompt=undefined;
+  assert.match((await shortcut('다음 일정은 몇 시예요?')).text,/오후 1시 30분/);
+  s.facts.nextIn=14;
+  assert.match((await ask('이제 몇 분 남았어요?')).text,/14분/);
+  assert.equal(prompt,undefined,'recheck the clock without inference');
+  await ask('앞두고 어떤 기분이세요?');
+  assert.equal(prompt[2].content,plan,'keep only the still-current plan');
+  assert.doesNotMatch(JSON.stringify(prompt),/810|1시 30분|14분|17분/);
+  await shortcut('다음 일정은 몇 시예요?');
+  s.facts.nextMinute=825;
+  prompt=undefined;
+  assert.match((await ask('얼마나 남았어요?')).text,/확실히/);
+  assert.equal(prompt,undefined,'a changed appointment must not be inferred');
+  await shortcut('다음 일정은 몇 시예요?');
+  s.facts.nextMinute=840;
+  await ask('어떤 기분이세요?');
+  assert.equal(prompt.length,2,'the same activity at a different time is a new plan');
+  await shortcut('다음 일정은 몇 시예요?');
+  const free=ai.run;
+  ai.run=async()=>{ s={...s,facts:{...s.facts,nextMinute:855}};return '오늘도 기운을 내야죠.'; };
+  assert.equal(await ask('일하러 가는 기분은 어때요?'),undefined,'a moved shift invalidates a pending opinion');
+  ai.run=async()=> '오후 5시에 만나요.';
+  assert.equal((await ask('오늘 뭐 할까요?')).text,plan,'no invented appointment');
+  ai.run=free;
+  await ask('다음 일정은 뭐예요?');
   s={...s,facts:{activity:'out',doing:'food'}};
   await ask('그건 어때요?');
   assert.equal(prompt.length,2,'no stale plan, earlier hobby or prior preference');
@@ -435,14 +472,15 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
 // direct-answer selector. Neither a network nor a model is available.
 for (const ko of [true,false]) {
   const elements=new Map(), sent=[];
+  let visibleReply;
   function element(id) {
     if (!elements.has(id)) elements.set(id,{dataset:{},classList:{toggle(){}},add(){},setAttribute(){},
-      append(){},replaceChildren(){},scrollIntoView(){},focus(){this.focused=true;}});
+      append(){},replaceChildren(){},scrollIntoView(){visibleReply=this.textContent;},focus(){this.focused=true;}});
     return elements.get(id);
   }
   const document={documentElement:{},getElementById:element,createElement:()=>element(Symbol())};
   let s={actor:'resident',name:'시민',revision:1,session:1,topic:'before',company:'friend',returning:true,
-    facts:{activity:'out',doing:'food',last:'work',next:'shift',nextMinute:810,need:'hungry',
+    facts:{activity:'out',doing:'food',last:'work',next:'shift',nextMinute:810,nextIn:8,need:'hungry',
       event:{kind:'hit',role:'call',to:119},hobby:'골목 카페,편집숍 나들이'}};
   const sender={isDestroyed:()=>false,send(){}};
   const chat=conversation({run(){assert.fail('unexpected inference');}, close(){}},async()=>s,ko);
@@ -464,25 +502,32 @@ for (const ko of [true,false]) {
   assert.equal(element('install').hidden,!ko);
   const press=async id=>{
     const b=element(id), n=sent.length, text=b.title;
+    const install=element('install'), hidden=install.hidden;
     const promise=b.onclick();
     assert.ok(b.disabled);
+    assert.equal(install.hidden,hidden,'the model install row must not resize during a quick answer');
+    assert.ok(install.disabled);
     await b.onclick();
     await promise;
     assert.ok(!b.disabled && b.focused);
+    assert.equal(install.hidden,hidden);
+    assert.ok(!install.disabled);
     assert.equal(sent.length,n+1);
     assert.equal(sent[n][0],text);
     assert.ok(sent[n][1],text);
+    assert.equal(visibleReply,sent[n][1],'scroll to the full answer, including non-streaming replies');
     assert.doesNotMatch(sent[n][1],/확실히|can’t say/i,text);
     return sent[n][1];
   };
   await press('askNow');await press('askNext');await press('askMore');
   assert.match(await press('askHobby'),/카페|caf/i);
-  for (const topic of ['company','event','mood','remember','order']) {
+  for (const topic of ['company','event','mood','remember','left','order']) {
     s={...s,topic,timed:true};
     if (topic==='order') s.facts={...s.facts,doing:'seated'};
     poll();await flush();
     assert.equal(element('askMore').dataset.topic,topic);
-    await press('askMore');
+    const answer=await press('askMore');
+    if (topic==='left') assert.match(answer,/8분|8 minutes/);
   }
   assert.match(await press('askNext'),/1시 30분|1:30 pm/);
   ai.engine=ai.supported=ai.list[0].installed=true;

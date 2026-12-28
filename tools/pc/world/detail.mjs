@@ -41,10 +41,19 @@ export function residentReply(row,text,english,missing,company) {
   }
   // Use only the current plan, never a guessed duration, venue or booking.
   const when=/^(?:다음일정(?:은|이)?(?:몇시|언제)(?:예요|에요|인가요|야)|(?:whenis|whattimeis)yournext(activity|shift|class))$/.exec(short);
-  if (when) {
+  const until=/^(?:다음일정까지(?:시간이)?(?:얼마나?|몇분)남았(?:어요|나요|어)|howlong(?:isit)?untilyournext(activity|shift|class))$/.exec(short);
+  if (when || until) {
     const minute=row.facts?.nextMinute;
+    const kind=(when || until)[1];
     if (!row.upcoming?.[i] || !Number.isInteger(minute) || minute<=0 || minute>=1440 ||
-        (when[1] && when[1]!=='activity' && row.facts.next!==when[1])) return missing;
+        (kind && kind!=='activity' && row.facts.next!==kind)) return missing;
+    if (until) {
+      const left=row.facts.nextIn;
+      if (!Number.isInteger(left) || left<1 || left>90 || left>minute) return missing;
+      const wait=english ? 'About '+left+(left===1?' minute':' minutes')+' to go.' :
+        left+'분 정도 남았어요.';
+      return row.upcoming[i]+' '+wait;
+    }
     const hour=Math.floor(minute/60),m=minute%60;
     const clock=english ? 'Around '+(hour%12||12)+':'+String(m).padStart(2,'0')+(hour<12?' am.':' pm.') :
       (hour<12?'오전 ':'오후 ')+(hour%12||12)+'시'+(m?' '+m+'분':'')+'쯤이요.';

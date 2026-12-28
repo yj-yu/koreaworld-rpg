@@ -188,12 +188,27 @@ try {
   const view=sense(5,cal);
   // Older local packs expose the day and needs without meal or role helpers.
   assert.equal(sense(5,{dailyNeeds,sleepPeriod,planAt}).people[0].cue,'shift');
-  assert.deepEqual(view.people,[{...scene.people[0],cue:'shift',next:'shift',nextMinute:612,need:'hungry'}]);
+  assert.deepEqual(view.people,[{...scene.people[0],cue:'shift',next:'shift',nextMinute:612,nextIn:12,need:'hungry'}]);
   const brain=neighbours(config);
   const alone={...view,encounters:[]};
   const commuter=(await brain.sample(alone))[0];
   assert.equal(commuter.cue,'shift');
   assert.match(residentReply(commuter,'What time is your next shift?',true),/10:12 am/);
+  assert.match(residentReply(commuter,'다음 일정까지 얼마나 남았어요?',false),/12분/);
+  assert.match(residentReply(commuter,'How long until your next shift?',true),/12 minutes/);
+  assert.equal(residentReply(commuter,'How long until your next class?',true),undefined);
+  {
+    const trip=neighbours(config);
+    const at=async hour=>{
+      const g={...globalThis.__game,hour};
+      const [row]=await trip.sample(sense(5,cal,g));
+      return residentReply(row,'How long until your next activity?',true);
+    };
+    assert.match(await at(10+5/60),/7 minutes/);
+    assert.match(await at(10+11.9/60),/1 minute to go/);
+    assert.equal(await at(10.2),undefined,'do not continue a countdown past the transition');
+    assert.equal(await at(23.98),undefined,'do not project tomorrow’s schedule');
+  }
   assert.match(residentReply(commuter,'배고프세요?',false),/배가 고파/);
   assert.equal(residentReply(commuter,'피곤하세요?',false),undefined);
   assert.equal((await brain.sample(alone))[0].cue,'shift');

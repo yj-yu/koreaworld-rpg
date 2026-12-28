@@ -45,7 +45,8 @@ export function installConversations({origin,budget,cues}) {
     const cast=new Map();
     let walkers;
     const so=globalThis.__seoulsim?.so;
-    function observe(a,face) {
+    function observe(a,face,eyes) {
+      if (eyes) eyes.brow=0;
       // Spoken turns between companions and small groups are the only
       // addition to the installed renderer. Its direct chat already animates.
       if (!cues && (a.act || a.st?.scene || a.grT>0 || a.talkT>0 || a.chatGaze)) {
@@ -77,7 +78,7 @@ export function installConversations({origin,budget,cues}) {
       }
       const job=(a.st?.scene || replying) && a.act;
       if (job && typeof job==='object' && !requests.has(job)) requests.set(job,t);
-      cast.set(a,{face,t});
+      cast.set(a,{face,t,eyes});
     }
     // npc.js chooses the two walkers and computes the same grip once
     // per actor. They may have stepped at slightly different times.
@@ -209,10 +210,11 @@ export function installConversations({origin,budget,cues}) {
         const target=clamp(turnTo,-.85,.85),age=t-last.start;
         const friendly=face[3]>=0 && !(peer.mo<0) && st?.scene!=='quarrel' && !st?.loud;
         const speak=(s,len)=>{
+          brow=.31*beat(s,.08,.75);
+          if (!cues) return;
           const k=envelope(s,len,.22);
           // Estimated jaw rhythm, no speech analysis or sound on this link.
           voice=k*(.18+.09*Math.sin(s*22+seed*4)+.065*Math.sin(s*14.1));
-          brow=.31*beat(s,.08,.75);
         };
         const move=(name,s,scale=1,len=cues?.[name]?.[1])=>{
           if (!cues || !Object.hasOwn(cues,name) || !(s>=0 && s<len)) return;
@@ -446,11 +448,11 @@ export function installConversations({origin,budget,cues}) {
           if (walk) yaw*=.75;
           bend=k*(speaking ? .031 : formal ? .085 : .058)*(walk ? .5 : 1);
           if (friendly) joy=k*(formal ? .11 : .23);
+          if (speaking) speak(s,len);
           if (!speaking) {
             brow=.22*k;
             if (!walk && !formal && seed>.65) bend+=.032*beat(s,delay+.6,.46);
           } else if (cues) {
-            speak(s,len);
             // A companion keeps a smaller gesture on the outside hand.
             if (walk) side=turnTo>0?1:-1;
             const emphatic=!walk && !formal && seed<.32 && !third;
@@ -487,6 +489,9 @@ export function installConversations({origin,budget,cues}) {
         if (Math.abs(last.bend)>.0001) face[2]=tilt<0?clamp(-tilt/.14,0,.49):clamp(.5+tilt/.44);
         if (Math.abs(face[3])<.65) face[3]=clamp(face[3]+last.joy*(1-Math.abs(face[3])/.65),-1,1);
         if (st?.loud || st?.scene==='quarrel') face[3]=Math.min(0,face[3]);
+        // The installed renderer already has a brow channel on this face.
+        // Leave the native face array and its separate gesture stream alone.
+        if (row.eyes) row.eyes.brow=last.brow;
       }
       if (!cues) return;
       // Ease one motion away before switching sides or starting another.

@@ -59,10 +59,25 @@ try {
   await attach('full');
   const a=actor(2,0),b=actor(3,1.5),c=actor(9,.75);
   c.npc.sim={...b.npc.sim};c.z=4;
+  const facesOnly=installConversations({budget:profile('full')});
+  function observeFaces() {
+    const cast=facesOnly(game.st.pos,undefined,game.worldFrames);
+    const eyes=[];
+    const poses=game.npc.active.map((actor,j)=>{
+      const row=[j,0,.5,0,so.t];
+      cast.observe(actor,row,eyes[j]={});
+      return row;
+    });
+    assert.equal(cast.finish(),undefined,'Electron keeps the stock gesture animation');
+    assert.ok(poses.every(p=>p.length===5),'the face array is unchanged');
+    return {poses,eyes};
+  }
   actors(a,b);
   assert.equal(step(.6).gestures,undefined,'no line yet');
+  observeFaces();
   assert.equal(so.say.length,4);
   actors(a,b,c);step(.6);
+  observeFaces();
   assert.equal(c.st.peer,a);
   const join=so.say.find(q=>q.a===c);
   assert.ok(join);
@@ -70,25 +85,22 @@ try {
   c.x=c.st.x;c.z=c.st.z;
   for (const p of [a,b,c]) p.yaw=p.st.yaw;
   a.wv=0;
-  const facesOnly=installConversations({budget:profile('full')});
   const seen=new Set();
-  let third=false;
+  let third=false, matchedBrow=false;
   for (let i=0;i<220;i++) {
     sim.tick([a,b,c],.05);game.worldFrames++;
     const before=structuredClone([a,b,c]),f=view();
-    const cast=facesOnly(game.st.pos,undefined,game.worldFrames);
-    const poses=[a,b,c].map((actor,j)=>{
-      const row=[j,0,.5,0,so.t];
-      cast.observe(actor,row);
-      return row;
-    });
-    assert.equal(cast.finish(),undefined,'Electron keeps the stock gesture animation');
+    const {poses,eyes}=observeFaces();
     assert.deepEqual([a,b,c],before,"view leaves the actors untouched");
     assert.deepEqual(f,view(),'reading twice in one frame');
     assert.equal(f.faces.length,3,'duplicate rosters');
     assert.ok(!JSON.stringify(f).includes('local-'));
     for (const [index,mode,side,t,w,brow,voice] of f.gestures??[]) {
       assert.ok([index,mode,side,t,w,brow,voice].every(Number.isFinite));
+      if (brow>.03) {
+        assert.ok(Math.abs(eyes[index].brow-brow)<.001,'native and installed faces share an expression');
+        matchedBrow=true;
+      }
       if (voice>.04) seen.add(index);
       if (index===2 && voice>.05 && so.t>join.t0+.16) {
         assert.ok(f.faces[0][1]<0 && f.faces[1][1]>0,'both turn towards the arrival');
@@ -98,6 +110,7 @@ try {
     }
   }
   assert.deepEqual(seen,new Set([0,1,2]));
+  assert.ok(matchedBrow);
   assert.ok(third);
   assert.equal(view().gestures,undefined);
   sim.tick([],1);
