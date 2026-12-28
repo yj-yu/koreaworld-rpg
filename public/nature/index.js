@@ -150,6 +150,7 @@ export function createNature({ THREE, atlas, line }, scene) {
   const visit = new AbortController();
   const env = {
     signal: visit.signal,
+    gyms: pool.gyms,
     THREE, H: (x, z) => G().heightAt(x, z), cover: (x, z) => G().coverAt(x, z),
     xz(lat, lon) { const o = G().manifest.origin; return [(lon - o.lon) * o.kx, -(lat - o.lat) * o.kz]; },
     json: (f, signal) => fetch(new URL('data/' + f, document.baseURI), { signal }).then(r => r.json()),

@@ -97,6 +97,9 @@ export const spotOf = (c, [x, y, z]) => ({ x: c.px + cos(c.yaw) * x + sin(c.yaw)
 
 // Exercise bars and plates, by the model. hands: L, R as somebody on the spot sees them.
 export const GYM = {
+  // Village hall twister: grip the two sides of the triangular rail,
+  // halfway from its front vertex to the rear corners, above the +z disc.
+  'village-waist-twister': { do: 'waist', stand: [0, .5], turn: PI, L: [-.15 * sin(PI / 3), 1.2, .075], R: [.15 * sin(PI / 3), 1.2, .075], lift: .16, seconds: 7 },
   'park-pull-up-bar': { do: 'pull_up', stand: [-.67, 0], turn: 0, L: [-.44, 2.07, 0], R: [-.90, 2.07, 0], beat: 2.2, times: 4 },
   'park-parallel-bars': { do: 'dip', stand: [0, 0], turn: PI / 2, L: [.05, 1.21, -.32], R: [.05, 1.21, .32], beat: 1.7, times: 5 },
   'seoul-park-waist-twister': { do: 'waist', stand: [0, .17], turn: PI, L: [-.27, 1.03, -.25], R: [.27, 1.03, -.25], lift: .17, seconds: 7 },
