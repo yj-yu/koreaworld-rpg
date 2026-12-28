@@ -3655,7 +3655,17 @@ body.mb-touch.mb-land:has(#city-quiz.on) #journey-radio{box-sizing:border-box;le
     return {
       got: right > 0, title: `🧠 도시 퀴즈 (맞힘 ${right}/${asked})`,
       desc: (off ? '꺼 둠. ' : '') + '도시에 처음 닿으면 그 도시 문제 하나 (도, 인구 순위, 시장, 열차 노선: 게임 속 데이터의 사실만)',
-      btns: off ? [['🧠 퀴즈 다시 켜기', () => { delete core.saved.quizOff; save(); toast?.('🧠 도시 퀴즈를 다시 켰어요'); }]] : [],
+      btns: [
+        ...(off ? [['🧠 퀴즈 다시 켜기', () => { delete core.saved.quizOff; save(); toast?.('🧠 도시 퀴즈를 다시 켰어요'); }]] : []),
+        [englishPass() ? 'Local quiz practice' : '우리 고장 퀴즈 연습',async()=>{
+          try {
+            const {openPractice} = await import('./local-quiz/practice.js');
+            openPractice({en:englishPass(),current:core.current?.id});
+          } catch {
+            toast?.(englishPass()?'Could not load practice questions':'연습 문제를 불러오지 못했어요');
+          }
+        }],
+      ],
     };
   }
   // 정상 전망(view-core.js): 산 정상(아틀라스)과 언덕 위 사진 명소 가까이 걸어 올라 지형으로 확인한 높은 곳에 서면 화면 가운데 아래에 작은 안내

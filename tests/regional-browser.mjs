@@ -119,6 +119,26 @@ try {
   await click('access:results');
   await first.filter({ hasText: '독도박물관' }).waitFor();
   assert.equal(requests.filter(p => p.includes('regional-pages')).length, afterLookup);
+  await inp.fill('고성 약국');
+  for (const region of ['강원 고성군', '경남 고성군']) {
+    const choice = page.locator('[data-region^="scope:"]').filter({ hasText: region });
+    await choice.tap();
+    await first.filter({ hasText: region }).waitFor();
+    assert.equal(await choice.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#sw-list').evaluate(el => el.scrollWidth <= el.clientWidth), true);
+  }
+  for (const text of ['경북 울릉군 독도박물관', '제주도/중앙약국', 'Ulleung / Dokdo']) {
+    const label = text.startsWith('제주') ? '중앙약국' : '독도박물관';
+    const before = requests.filter(p => p.includes('regional-pages')).length;
+    await inp.fill(text);
+    await first.filter({ hasText: label }).waitFor();
+    assert.equal(requests.filter(p => p.includes('regional-pages')).length - before, 1);
+    await first.tap();
+    assert.ok((await page.evaluate(() => window.preview.label)).includes(label));
+  }
+  await inp.fill('Busan park');
+  await first.filter({ hasText: '부산' }).waitFor();
+  assert.match(await first.innerText(), /공원/);
   await inp.fill('Ulleung');
   await first.waitFor();
   assert.match(await first.innerText(), /울릉/);
