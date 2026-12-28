@@ -472,3 +472,69 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
   detail.minds.clear();
   console.log('[PASS] PC resident joints, face ownership, actual foot locks, weather, age and GPU release');
 }
+
+// A crossfall can cut off half a wet ring. Check the four transformed
+// corners in world space at different headings and far from the origin.
+{
+  const pos=new T.Vector3(185032,34,-277042);
+  const plane=(x,z)=>pos.y+.14*(x-pos.x)-.085*(z-pos.z);
+  function steps(tier,kind,heading=0,ground=plane,distance=2) {
+    let reads=0;
+    const city={THREE:T,st:{mode:'walk',pos},camera:{position:pos.clone().add(new T.Vector3(0,distance,0))},
+      weather:{[kind]:.9},scene:new T.Scene(),surfaceAt(x,z,y,max) {
+        assert.ok(Math.abs(y-pos.y)<.3 && max===.4);
+        reads++;return ground(x,z);
+      }};
+    const legs=[], crowd=[];
+    for (let n=0;n<3;n++) {
+      const leg={x:pos.x+(n-1)*.65,z:pos.z-.4,yaw:heading,tilt:.01,down:false};
+      legs.push(leg);
+      crowd.push({p:{visible:true,seen:true,grounded:true,row:n,distance,size:1,
+        look:{shoes:{name:['winter-boots','derby','pumps'][n]}},
+        footing:{on:true},feet:{legs:[leg,{...leg}]}}});
+    }
+    const fx=footMarks(city,tier);
+    fx.frame(.01,crowd);
+    assert.equal(reads,0);
+    for (const f of legs) {f.down=f.held=true;f.z=pos.z;f.base=plane(f.x,f.z);}
+    const before=structuredClone(legs);
+    fx.frame(.25,crowd);
+    const mesh=city.scene.getObjectByName('desktop-foot-marks');
+    const version=mesh?.instanceMatrix.version, initial=reads;
+    fx.frame(.32,crowd);
+    assert.equal(mesh?.instanceMatrix.version,version);
+    assert.equal(reads,initial);
+    assert.deepEqual(legs,before);
+    assert.ok(city.scene.children.length<=1);
+    const count=mesh?.count;
+    fx.release();
+    return {mesh,reads,count};
+  }
+  for (const [kind,tier] of [['groundWet',3],['lying',2]]) for (const yaw of [0,.81,Math.PI/2,-1.4]) {
+    const {mesh,reads,count}=steps(tier,kind,yaw);
+    assert.equal(reads,(tier-1)*4);
+    assert.equal(count,3);
+    const style=mesh.geometry.getAttribute('aStep');
+    assert.deepEqual([0,1,2].map(n=>style.getW(n)),kind==='lying'?[2,3,4]:[0,0,0]);
+    for (let n=0;n<tier-1;n++) {
+      const m=new T.Matrix4();
+      mesh.getMatrixAt(n,m);
+      for (const x of [-1,1]) for (const z of [-1,1]) {
+        const p=new T.Vector3(x,z,0).applyMatrix4(m).add(mesh.position);
+        assert.ok(Math.abs(p.y-plane(p.x,p.z)-.009)<.00001,'stay on the ramp with 9 mm clearance');
+      }
+    }
+    assert.equal(mesh.instanceMatrix.array[(tier-1)*16+1],0,'further steps keep the original sole');
+  }
+  assert.equal(steps(1,'lying').reads,0);
+  assert.equal(steps(3,'groundWet',0,plane,9).reads,0);
+  for (const rise of [.1,.2,-.2]) {
+    assert.equal(steps(3,'lying',0,(x,z)=>plane(x,z)+(z>pos.z ? rise : 0)).count,1,'skip a kerb');
+  }
+  for (const fn of [()=>NaN,(x,z)=>plane(x,z)+5]) {
+    const {mesh}=steps(2,'groundWet',.3,fn);
+    assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
+    assert.equal(mesh.instanceMatrix.array[1],0,'a missing or different deck cannot move a footprint');
+  }
+  console.log('[PASS] PC wet and snowy footsteps, both grades, kerbs, floors, distance and read limits');
+}

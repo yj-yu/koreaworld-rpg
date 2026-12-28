@@ -12,7 +12,9 @@ They pick up published game changes online. Features built into the app, such as
 
 ## PC 설치판 사용법
 
-**1.6.4에서 시민에게 바로 묻기**　시민 대화 카드를 열고 F8을 누르세요. 로컬 AI를 설치하지 않아도 ‘지금 하는 일’, ‘다음 일정’, ‘취미’를 물어볼 수 있습니다. 네 번째 질문은 목격한 사건, 동행, 식당 주문 등에 따라 달라집니다. 다음 일정이 15분 이내이고 더 급한 화제가 없으면 ‘남은 시간’이 보입니다. 길에서 “다음 일정까지 얼마나 남았어요?”라고 직접 물어봐도 됩니다. 게임 안의 시계가 기준입니다.
+**1.6.5에서 시민에게 바로 묻기**　시민 대화 카드를 열고 F8을 누르세요. 로컬 AI를 설치하지 않아도 ‘지금 하는 일’, ‘다음 일정’, ‘취미’를 물어볼 수 있습니다. 네 번째 질문은 목격한 사건, 동행, 식당 주문 등에 따라 달라집니다. 다음 일정이 15분 이내이고 더 급한 화제가 없으면 ‘남은 시간’이 보입니다. 길에서 “다음 일정까지 얼마나 남았어요?”라고 직접 물어봐도 됩니다. 게임 안의 시계가 기준입니다.
+
+동행 중인 시민에게 ‘동행’을 눌러 누구와 걷는지 확인하세요. 로컬 AI를 설치했다면 “같이 걸으니까 어때요?”라고 이어서 써 보세요. 피곤한 사람은 다리가 무겁다는 얘기를 하고, 조용한 사람은 옆에서 들리는 발소리에 안심할 수 있습니다. 대답하는 사이에 동행이 달라지면 앞사람과 걸을 때의 느낌을 다음 사람에게 옮기지 않습니다. 눈이 쌓인 날에는 가까운 운동화와 부츠, 구두가 남기는 자국도 살펴보세요. 밑창 모양과 물결은 그래픽 효과를 위한 추정입니다.
 
 로컬 AI가 있다면 ‘취미’를 누르고 “어떤 점이 제일 마음에 들어요?”, “그때는 어떤 기분이 드세요?”라고 이어서 물어보세요. 모델이 앞 대답을 그대로 반복하거나 되물으면 그 취미에 맞게 미리 쓴 감상을 들려줍니다. 이 대화는 시민의 기억이나 실제 행동에 영향을 주지 않습니다.
 
@@ -37,7 +39,9 @@ They pick up published game changes online. Features built into the app, such as
 
 ## Desktop controls
 
-**Quick questions in 1.6.4**　Open a resident’s conversation card and press F8. Choose Now, Next plan or Hobby without a model download. The fourth button follows the situation, such as a witnessed incident, a walking companion or a shared order. Time left appears within 15 game minutes of the next activity if no other topic takes priority. In the street, ask “How long until your next activity?”
+**Quick questions in 1.6.5**　Open a resident’s conversation card and press F8. Choose Now, Next plan or Hobby without a model download. The fourth button follows the situation, such as a witnessed incident, a walking companion or a shared order. Time left appears within 15 game minutes of the next activity if no other topic takes priority. In the street, ask “How long until your next activity?”
+
+Press Company while two residents walk together. With a local model installed, try typing “What’s it like walking together?” A tired person might mention heavy legs, while a quiet walker might enjoy the sound of footsteps. If the pair changes before the answer arrives, the old reply cannot refer to the new companion. Look for different tracks from trainers, boots and dress shoes in the snow. Sole shapes and ripples are visual estimates.
 
 With local AI installed, try Hobby followed by “What do you like about it?” and “How does that make you feel?” If the model echoes the previous reply or asks the question back, the resident can use a written line about that interest. This conversation leaves the resident’s memories and actions unchanged.
 
