@@ -754,6 +754,13 @@ The shop and square views show pedestrians wheeling bicycles. The brown jacket, 
 
 Six corners of the two buildings in the square photograph give an approximate view along the road. The pillars stand about 46 m apart and rise about 14 m on their respective pavements. The model leaves space at the side street. Gaps below the star plaques, stepped plinths and a framed panel on the right come from the photograph. Two trails of red pigment follow the spacing and length of the indistinct vertical inscriptions. The weathering and back faces are interpretations.
 
+<a id="hoeryong-roofs"></a>
+### 회령의 푸른 지붕 / The blue roofs of Hoeryong
+
+[2013년 광장 전경](https://www.flickr.com/photos/zaruka/9165867332/) 왼쪽에서 지붕의 물매와 돌출된 처마, 세로 이음매, 사각 굴뚝의 낮은 덮개를 살폈다. [세로 구도의 거리 사진](https://www.flickr.com/photos/zaruka/9163648145/)에서는 오른쪽 건물의 지붕 선을 확인했다. [동쪽](https://www.openstreetmap.org/way/1165368013)과 [서쪽](https://www.openstreetmap.org/way/1165368012) 건물의 모양은 게임 지도에서 따왔다. 지붕 골, 이음매 간격, 가려진 굴뚝의 수와 위치, 작은 연통과 빗물막이는 추정했다.
+
+The left side of the wide view shows the pitch, overhang, seams and low caps on the rectangular stacks. The portrait view gives another angle on the right roof line. The game map supplies both footprints. The roof valleys, seam spacing, hidden stacks, small flues and rain hats are estimates.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 

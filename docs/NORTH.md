@@ -400,6 +400,10 @@ From 7 am until 6 pm in dry weather a man in a brown cap walks a bicycle past th
 
 Turn past the shop's flower bed and cross the square in Hoeryong. A pair of stone pillars flanks the avenue. Look up from the pavement to see the short metal supports beneath each star plaque.
 
+광장 건너편에서 두 기둥 너머를 보면 길 양쪽으로 푸른 지붕이 이어진다. 건물의 안쪽 모퉁이에서 지붕 골이 꺾인다. 위에서 내려다보면 함석 이음매 사이로 낮은 사각 굴뚝과 빗물막이가 보인다.
+
+Beyond the pillars, two blue roofs follow the avenue. The roof valleys turn at the inner corners. From above, look for short rectangular stacks and rain hats between the seams of the metal sheets.
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)

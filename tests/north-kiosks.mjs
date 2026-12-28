@@ -27,6 +27,7 @@ import { createScenery as flags } from '../public/app-ext/north-hoeryong-flags.j
 import { createScenery as posterWagon } from '../public/app-ext/north-hoeryong-board.js';
 import { createScenery as shopBicycle } from '../public/app-ext/north-hoeryong-bicycle.js';
 import { createScenery as starPillars } from '../public/app-ext/north-hoeryong-pillars.js';
+import { createScenery as avenueRoofs, streetBlocks } from '../public/app-ext/north-hoeryong-roofs.js';
 import { createScenery as flowerbed } from '../public/app-ext/north-hoeryong-flowerbed.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
@@ -39,7 +40,7 @@ import { createScenery as gardenWalls, plots as gardens, lanes, rows } from '../
 import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js';
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
-import { haeanGate, rajinLanding, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, hoeryongShop, hoeryongGarden, hoeryongSquare, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { haeanGate, rajinLanding, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, hoeryongShop, hoeryongGarden, hoeryongSquare, hoeryongAvenue, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -111,7 +112,7 @@ try{
   await world.readyP;
   assert.equal(world.north,null);
   await world.enableNorth();
-  const points=[...kioskSites,...posterSites,...cycleLots,...postBoxes,...museumPlan,chimchon,stockyard,kitchenGardens,hoeryongShop,hoeryongSquare,kosan].map(p=>[p.x,p.z]);
+  const points=[...kioskSites,...posterSites,...cycleLots,...postBoxes,...museumPlan,chimchon,stockyard,kitchenGardens,hoeryongShop,hoeryongSquare,hoeryongAvenue,kosan].map(p=>[p.x,p.z]);
   for(const u of [-355,-195,0,197,283]){
     const {x,z,angle}=chongjinBeach,a=angle*Math.PI/180;
     points.push([x+Math.cos(a)*u,z+Math.sin(a)*u]);
@@ -1942,6 +1943,48 @@ try{
     late.dispose();resolve(null);await late.ready;
     assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
     console.log('[PASS] Hoeryong pillars',tris,'triangles',bytes,'bytes, stepped ground and walking clearance');
+  }
+  {
+    const site=hoeryongAvenue;
+    const make=()=>avenueRoofs({T,scene,sites:[site],collider});
+    const view=make();await view.ready;
+    assert.equal(scene.children.length,1);
+    const mesh=scene.getObjectByName('KP Hoeryong roofs');
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(tris<20000&&bytes<2e6);
+    const faces=collider.extra.slice(base);
+    assert.equal(faces.filter(b=>b.ridge).length,20);
+    assert.equal(faces.length,36);
+    mesh.updateMatrixWorld(true);
+    const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0),0,21);
+    // One point on every sheet, vent and rain hat. A roof is landable
+    // from above but cannot pull someone up from the pavement below.
+    for(const b of faces){
+      const p=b.pts;
+      assert.ok(b.walkableRoof);
+      const x=(p[0]+p[2]+p[4])/3,z=(p[1]+p[3]+p[5])/3;
+      ray.ray.origin.set(x,264,z);
+      const y=ray.intersectObject(mesh)[0]?.point.y;
+      const top=collider.roofAt(x,z,Infinity);
+      assert.ok(Math.abs(y-top)<.08,'Surface at '+[x,z,y,top]);
+      assert.ok(collider.roofAt(x,z,Infinity,.6,surfaceAt(x,z)+2.8)<site.y+10.01);
+    }
+    for(const {wall,top} of streetBlocks)for(let j=0;j<wall.length;j++){
+      const [u,v]=wall[j],[m,n]=wall[(j+1)%wall.length],len=Math.hypot(m-u,n-v);
+      for(let i=0;i<6;i++){
+        const t=(i+.5)/6;
+        const x=site.x+u+t*(m-u)-(n-v)*.387/len;
+        const z=site.z+v+t*(n-v)+(m-u)*.387/len;
+        assert.ok(collider.roofAt(x,z,Infinity)>site.y+top+.12);
+        assert.ok(!collider.push({x,z},.18,surfaceAt(x,z)+.6));
+      }
+    }
+    releaseOwned(view,mesh.geometry);
+    assert.equal(getReleased(),3);assert.equal(collider.extra.length,base);
+    const late=make();
+    late.dispose();await late.ready;
+    assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+    console.log('[PASS] Hoeryong roofs',tris,'triangles',bytes,'bytes, sloping landings and free eaves');
   }
   {
     const {x,z,angle}=kosan,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
