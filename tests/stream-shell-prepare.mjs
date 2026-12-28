@@ -306,8 +306,12 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
 // Charge GL bytes across both passes and all materials. A partial stream or
 // rebased index tail never contributes a draw, even if its slot is reused.
 {
-  let fast = false;
-  const scene = new Scene(), root = new Group(), pool = createShellPool(root, scene, undefined, () => fast);
+  let fast = false, clock = 0, swap = 0;
+  const present = batch => {
+    for (const show of batch) show();
+    clock += swap;
+  };
+  const scene = new Scene(), root = new Group(), pool = createShellPool(root, scene, present, () => fast, undefined, () => clock);
   const cap = 6 << 20, uploaded = new Set(), writes = [];
   let bytes = 0;
   const r = { ...renderer, info: { render: { frame: 0 } } };
@@ -469,7 +473,30 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
     assert.ok(e.group.visible && !e.back);
     visual.evict(e);
   }
+  // A slow skyline swap reduces the following frame's batch. While
+  // recovering, even the frame that grants an increase keeps its old cap.
+  const landing = Array.from({ length: 28 }, (_, i) => stage(i, [add('wall', 3, 3)]));
+  function step(cost, count) {
+    swap = cost;
+    const before = pool.pending;
+    draw();
+    assert.equal(before - pool.pending, count);
+    --r.info.render.frame;
+    draw();
+    assert.equal(before - pool.pending, count, 'second pass spent the next frame’s quota');
+  }
+  step(1.1, 3);
+  step(1.6, 2);
+  step(.6, 1);
+  for (const n of [1, 2]) for (let i = 0; i < 4; i++) step(.2, n);
+  step(2.5, 3);
+  step(.2, 1);
   fast = false;
+  draw();
+  assert.ok(landing.every(isTilePresented));
+  assert.equal(pool.pending, 0);
+  for (const e of landing) visual.evict(e);
+  swap = 0;
 
   // Terrain and its lake transition together. Eviction must free both the
   // waiting generation and the one being drawn, including unuploaded bytes.

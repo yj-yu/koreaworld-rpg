@@ -80,6 +80,7 @@ export const EMPTY_MS = 30e3;
 export function createShellPool(root, scene, present, fast, horizon, now = () => performance.now()) {
   const pools = new Map(), I4 = new THREE.Matrix4();
   let MT, IT, gl, upF = -1, upB = 0, revealed = 0;
+  let quota = 3, nextQuota = 3, light = 0;
   const UPB = 6 << 20;
   // Several tiles can return the same size in one draw. Keep exact fits,
   // dropping the oldest first to stay below 2 MiB even after a long flight.
@@ -143,12 +144,13 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
   }
 
   function upload(renderer, camera) {
-    const f = renderer.info?.render?.frame ?? NaN;
-    if (upF !== f) { upF = f; upB = revealed = 0; }
+    const f = renderer.info?.render?.frame ?? NaN, flying = fast?.();
+    if (!flying) { nextQuota = 3; light = 0; }
+    if (upF !== f) { upF = f; upB = revealed = 0; quota = nextQuota; }
     // Many tiny tiles fit in 6 MiB after a turn. Each visibility change also
     // retires a scene node, masks the skyline and repacks visible trees.
     // Keep later tiles queued, still cancellable, in camera priority order.
-    const limit = fast?.() ? 3 : Infinity;
+    const limit = flying ? quota : Infinity;
     if (!pending.size || upB === UPB || revealed >= limit) return;
     const W = gl.COPY_WRITE_BUFFER, pos = camera.position;
     for (const r of pending) {
@@ -192,7 +194,18 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     }
     if (order.length) { gl.bindBuffer(W, null); order.length = 0; }
     if (ready.length) {
-      if (present) present(ready, camera);
+      if (present && flying) {
+        // Measure the actual skyline and forest swap, independently of GL
+        // uploads. At half the 1.8 ms budget leave room for a denser tile.
+        // Recover after four light batches. Other passes keep this frame's
+        // quota, even when the next frame can afford another tile.
+        const start = now();
+        present(ready, camera);
+        const cost = now() - start;
+        if (cost >= .9) nextQuota = cost >= 1.35 ? 1 : Math.max(1, ready.length - 1);
+        if (cost >= .45) light = 0;
+        else if (quota < 3 && revealed === quota && ++light === 4) { nextQuota = quota + 1; light = 0; }
+      } else if (present) present(ready, camera);
       else for (const fn of ready) fn();
       ready.length = 0;
     }

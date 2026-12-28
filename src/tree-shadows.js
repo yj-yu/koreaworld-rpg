@@ -124,9 +124,9 @@ function writeTrees(m, first, end) {
 // Keep a dense prefix. Evicting a tree costs at most one move from the end.
 // Do not clear upload ranges between the simulation and the actual draw.
 function packStands(p, frustum, eye, same) {
-  const active = p.active ||= new Set(), order = p.order ||= [];
+  const active = p.active ||= new Set(), order = p.order ||= [], added = p.added ||= [];
   const frame = p.frame = (p.frame || 0) + 1;
-  let count = 0, arrived = false;
+  let count = 0, incoming = 0;
   for (const h of p.hs) {
     if (h.vis) p.scan = true;
     if (h.vis?.visible === false) { h.on = false; continue; }
@@ -141,7 +141,7 @@ function packStands(p, frustum, eye, same) {
     for (const c of lodStands(h, eye)) {
       if (c.full || c.off || !inBox(frustum, c.bounds, 0, 3, 0)) continue;
       c.frame = frame;
-      if (!c.owner) { c.owner = h; active.add(c); arrived = true; }
+      if (!c.owner) { c.owner = h; added.push(c); incoming += c.rows.length; }
       count += c.rows.length;
     }
     h.drawn = count - first;
@@ -150,7 +150,7 @@ function packStands(p, frustum, eye, same) {
   p.d = 0;
   p.im.count = count;
   p.im.visible = count > 0;
-  if (!arrived && order.length === count) return;
+  if (!incoming && order.length === count) return;
   let m = p.im.instanceMatrix;
   if (count > m.count) {
     // A dense hillside can have more than one third of the original
@@ -162,10 +162,11 @@ function packStands(p, frustum, eye, same) {
   }
   const pending = m.updateRanges.length && p.writes || 0;
   let writes = pending, lo = count * 16, hi = 0;
-  // A retained patch needs no walk over its cells between tick and
-  // draw. A hidden or removed patch misses this frame. A retested
-  // patch keeps just those cells seen on its latest test.
-  for (const c of active) if (c.owner.checked !== frame || c.frame !== c.owner.tested) {
+  // New stands already arrived in draw order. When the entire old prefix
+  // is still visible, append them without walking the forest twice. Count
+  // retained rows separately so a same-size replacement still evicts.
+  if (order.length !== count - incoming) for (const c of active) {
+    if (c.owner.checked === frame && c.frame === c.owner.tested) continue;
     active.delete(c);
     c.owner = null;
     for (const row of c.rows) {
@@ -181,13 +182,15 @@ function packStands(p, frustum, eye, same) {
     }
   }
   const start = order.length;
-  if (arrived) for (const c of active) if (c.rows[0].slot === -1) {
+  for (const c of added) {
+    active.add(c);
     for (const row of c.rows) {
       row.slot = order.length;
       order.push(row);
       copyTree(m.array, row.slot * 16, c.owner.a, row.i, c.dense ? WIDE : 1);
     }
   }
+  added.length = 0;
   if (count > start) {
     if (++writes <= 128) writeTrees(m, start * 16, count * 16);
     else { lo = Math.min(lo, start * 16); hi = count * 16; }

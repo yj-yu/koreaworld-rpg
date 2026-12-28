@@ -53,10 +53,24 @@ function pass(change) {
 pass();
 assert.ok(test.far.im.count && test.pools[0].im.count);
 assert.notEqual(test.pools[0].im.instanceMatrix.array[1],0,'fallen tree pose');
+let sweeps = 0;
+test.far.active[Symbol.iterator] = function () {
+  sweeps++;
+  return Set.prototype.values.call(this);
+};
 pass(f=>attachTrees(f.tile));
 assert.equal(checks,0,'new tile must not retest unchanged forest bounds');
+assert.equal(sweeps,0,'appending a tile should not sweep already packed trees');
+delete test.far.active[Symbol.iterator];
 pass(f=>{ f.group.visible=false; });
 assert.equal(test.far.im.count,1);
+pass(f=>{
+  detachTrees(f.tile);
+  f.tile = { p:f.far, a:Float32Array.from(new Matrix4().setPosition(44,1,-210).elements), on:false };
+  attachTrees(f.tile);
+});
+assert.equal(test.far.im.count,1);
+assert.equal(test.far.im.instanceMatrix.array[12],44,'a same-size replacement must evict the old tree');
 pass(f=>{ f.group.visible=true; });
 assert.ok(checks>0,'revealed proxy needs a fresh test');
 pass(f=>{ detachTrees(f.tile); attachTrees(f.tile); });
