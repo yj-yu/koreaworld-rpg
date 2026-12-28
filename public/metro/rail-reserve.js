@@ -59,25 +59,37 @@ export function railReserve(surfaceAt) {
   // The same positions feed trunks, foliage, shadow and collision. Never
   // move the source matrices in place: another pool can share the buffer.
   function trim(a) {
-    let copy,offset=0;
+    let copy,from=0,offset=0;
     for(let i=0;i<a.length;i+=16) {
-      if(tree(a[i+12],a[i+14],a[i+13],a[i+5])) {
-        copy??=a.slice();
-        continue;
-      }
-      if(copy) copy.set(a.subarray(i,i+16),offset);
-      offset+=16;
+      if(!tree(a[i+12],a[i+14],a[i+13],a[i+5])) continue;
+      // The private copy already holds the first run. Close gaps in
+      // whole runs without allocating a subarray for every survivor.
+      if(!copy) copy=a.slice();
+      else copy.copyWithin(offset,from,i);
+      offset+=i-from;
+      from=i+16;
     }
-    return copy?copy.subarray(0,offset):a;
+    if(!copy) return a;
+    copy.copyWithin(offset,from);
+    return copy.subarray(0,offset+a.length-from);
   }
-  function refresh(pools) {
-    for(const pool of pools.values()) for(const h of pool.hs) {
-      const a=trim(h.a);
-      if(a===h.a) continue;
+  function refresh(pools, waiting) {
+    // Trunk, crown and distant stand share a matrix source. Compact it
+    // once per refresh and discard indices into the old rows, including
+    // the shared distance test even if the camera hasn't moved.
+    const trimmed=new Map();
+    function update(h) {
+      let a=trimmed.get(h.a);
+      if(!a) trimmed.set(h.a,a=trim(h.a));
+      if(a===h.a) return false;
       h.a=a;
-      h.cells=null;
-      pool.d=1;
+      const stand=h.lod || h;
+      stand.cells=null;
+      if(h.lod) stand.at=null;
+      return true;
     }
+    for(const pool of pools.values()) for(const h of pool.hs) if(update(h)) pool.d=1;
+    if(waiting) for(const h of waiting) update(h);
   }
   return {metro,addMetro,add,blocked,tree,trim,refresh,get version(){return indexed.size;}};
 }

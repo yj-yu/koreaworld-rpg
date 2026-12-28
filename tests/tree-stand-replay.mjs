@@ -2,7 +2,8 @@
 // forest. Compare both passes to a forced fresh scan before any GPU upload.
 import assert from 'node:assert/strict';
 import { Group, Matrix4, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera } from 'three';
-import { attachTrees, detachTrees } from '../src/tile-presentation.js';
+import { attachTrees, createTilePresentation, detachTrees, waitingTrees } from '../src/tile-presentation.js';
+import { railReserve } from '../public/metro/rail-reserve.js';
 import { prepareStands, treeInstances, treePacker } from '../src/tree-shadows.js';
 
 const camera = new OrthographicCamera(-360,360,80,-80,.1,1200);
@@ -59,6 +60,10 @@ assert.equal(test.far.im.count,1);
 pass(f=>{ f.group.visible=true; });
 assert.ok(checks>0,'revealed proxy needs a fresh test');
 pass(f=>{ detachTrees(f.tile); attachTrees(f.tile); });
+assert.equal(checks,0,'restaging one patch must not retest unrelated forest bounds');
+pass(f=>detachTrees(f.tile));
+assert.equal(checks,0,'departing patch must not retest the forest behind it');
+pass(f=>attachTrees(f.tile));
 pass(f=>{ f.group.visible=false; });
 pass(f=>{ for (const p of f.pools) for (const h of p.hs) h.vis=null; });
 assert.ok(checks>0,'cleared proxy restores previously hidden stands');
@@ -74,6 +79,56 @@ for (const f of [test,fresh]) for (const p of f.pools) {
   assert.equal(p.im.count,0);
   assert.equal(p.im.instanceMatrix.updateRanges.length,0);
   p.im.dispose();
+}
+
+// Railway clearance can arrive after the near and distant pools agreed
+// on their indices, even while the patch waits offscreen for an upload.
+for (const staged of [false, true]) {
+  const cam = new OrthographicCamera(-100,100,60,-60,.1,500);
+  cam.updateMatrixWorld();
+  const reserve = railReserve(), group = new Group(), tile = { group, tx:0, tz:-1 };
+  const pools = ['farC','pineC','pineT'].map(slot => {
+    const im = treeInstances(undefined,material,16);
+    im.treeSlot = slot;
+    return { im, hs:new Set() };
+  });
+  const trees = [-21,-40,-166,-254,-70], a = new Float32Array(16*trees.length), lod = { pine:true };
+  trees.forEach((z,i) => new Matrix4().makeScale(9,9,9).setPosition(0,0,z).toArray(a,i*16));
+  const handles = pools.map(p => ({ p, a, lod, b:[0,0,-128,160], on:false }));
+  handles.forEach(attachTrees);
+  const fill = treePacker(pools);
+  function paint() {
+    fill(cam,true);
+    for (const p of pools) {
+      const far = p === pools[0], im = p.im;
+      const expected = trees.filter(z => far ? z < -130 : z >= -130).sort((a,b) => a-b);
+      const data = im.instanceMatrix.array.subarray(0,16*im.count);
+      assert.ok(data.every(Number.isFinite));
+      assert.deepEqual(Array.from(data.filter((v,i) => i%16===14)).sort((a,b) => a-b), expected);
+      if (!far) assert.equal(p.near, expected.length);
+    }
+  }
+  let show;
+  if (staged) {
+    group.userData.shell = [{ q:[] }, ...handles];
+    const pool = { stage(handles,x,z,size,ready) { show = ready; } };
+    const view = createTilePresentation(new Group(),pool,()=>{},()=>{},()=>{});
+    view.replace(tile,null,500);
+    view.prepare(1,()=>0);
+    assert.ok(tile.waiting && lod.cells && pools.every(p => !p.hs.size));
+  } else paint();
+  for (const z of [-21,-166,-40,-254,-70]) {
+    const points = [-15,15].map(x => ({ x, z, farX:x, farZ:z, y:3, kind:2 }));
+    reserve.add({points},String(z));
+    reserve.refresh(pools,waitingTrees([tile]));
+    if (show) { show(); show = null; }
+    trees.splice(trees.indexOf(z),1);
+    assert.equal(new Set(handles.map(h => h.a)).size,1);
+    assert.equal(handles[0].a.length,trees.length*16);
+    paint();
+  }
+  assert.equal(a[14],-21);
+  for (const p of pools) p.im.dispose();
 }
 
 // Rooftop and street views. Turning must not drop shadows on the pavement

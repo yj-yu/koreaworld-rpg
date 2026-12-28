@@ -36,7 +36,9 @@ function copyTree(A, o, a, i, w) {
 // off squares of 31 m; a wood is then sorted in quarters of those, or a tree 60 m away would still be whole
 // because its square begins 24 m away.
 function squares(a, rows, pine, size) {
-  const cells = [], n = 500 / size, count = rows ? rows.length : a.length >> 4;
+  // Subdivision gets one parent square at a time. Its four children
+  // have the same order using just the low bit of each coordinate.
+  const cells = [], n = rows ? 2 : 500 / size, count = rows ? rows.length : a.length >> 4;
   // During a tile swap walk the matrices directly. On subdivision each
   // row goes into exactly one child, so keep its original upload slot.
   for (let j = 0; j < count; j++) {
@@ -133,21 +135,17 @@ function packStands(p, frustum, eye, same) {
     // pass. A hidden patch doesn't advance and must be tested on its return.
     const again = same && h.checked === frame - 1 && (!h.lod || h.lod.at === eye);
     h.checked = frame;
-    if (again) {
-      if (h.on) for (const c of groupsOf(h)) if (c.frame === frame - 1) {
-        c.frame = frame;
-        count += c.rows.length;
-      }
-      continue;
-    }
-    h.on = false;
+    if (again) { count += h.drawn; continue; }
+    const first = count;
+    h.tested = frame;
     for (const c of lodStands(h, eye)) {
       if (c.full || c.off || !inBox(frustum, c.bounds, 0, 3, 0)) continue;
-      h.on = true;
       c.frame = frame;
-      if (!c.source) { c.source = h.a; active.add(c); arrived = true; }
+      if (!c.owner) { c.owner = h; active.add(c); arrived = true; }
       count += c.rows.length;
     }
+    h.drawn = count - first;
+    h.on = count > first;
   }
   p.d = 0;
   p.im.count = count;
@@ -164,9 +162,12 @@ function packStands(p, frustum, eye, same) {
   }
   const pending = m.updateRanges.length && p.writes || 0;
   let writes = pending, lo = count * 16, hi = 0;
-  for (const c of active) if (c.frame !== frame) {
+  // A retained patch needs no walk over its cells between tick and
+  // draw. A hidden or removed patch misses this frame. A retested
+  // patch keeps just those cells seen on its latest test.
+  for (const c of active) if (c.owner.checked !== frame || c.frame !== c.owner.tested) {
     active.delete(c);
-    c.source = null;
+    c.owner = null;
     for (const row of c.rows) {
       const last = order.pop(), i = row.slot;
       row.slot = -1;
@@ -184,7 +185,7 @@ function packStands(p, frustum, eye, same) {
     for (const row of c.rows) {
       row.slot = order.length;
       order.push(row);
-      copyTree(m.array, row.slot * 16, c.source, row.i, c.dense ? WIDE : 1);
+      copyTree(m.array, row.slot * 16, c.owner.a, row.i, c.dense ? WIDE : 1);
     }
   }
   if (count > start) {

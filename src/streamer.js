@@ -45,7 +45,7 @@ import { getWorkerBridges, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls, nearD
 import { HAN_RIVER_SPINE, HAN_PAL, tSeoulNight } from './hanriver.js';
 import { inCgcBand, onCgcLane, cgcFloorAt, cgcUnder, dryTrees, cgcBBox, buildCgcMeshes } from './cheonggyecheon.js';
 import { loadGlbGeometries } from './glb-lite.js';
-import { createTilePresentation, attachTrees, detachTrees, isTilePresented } from './tile-presentation.js';
+import { createTilePresentation, attachTrees, detachTrees, isTilePresented, waitingTrees } from './tile-presentation.js';
 import { createShellPool, SMALL, planes } from './shell-pool.js';
 import { restBuilders } from './builder-rest.js';
 import { createHorizon } from './horizon.js';
@@ -2477,14 +2477,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         const tk = chunkSpecies(built.tx, built.tz, built.trees1Mats, !near).slice(0, 4);
         // A ginkgo must not carry the mark of a cherry: it would blossom in April and turn orange in autumn.
         if (near && tk === 'gink' && built.trees1Mats) for (let a = built.trees1Mats, i = 12; i < a.length; i += 16) a[i] = markCherry(a[i], false);
+        // A tree uses the same placement for its trunk, crown and distant shape.
+        const clear = a => rail && a?.length ? rail.trim(a) : a;
+        const pines = clear(built.trees0Mats), broadleaf = clear(built.trees1Mats);
         let lodOf;
-        for (let [sl, m, arr, rs] of [['pineC', mats.tree0, built.trees0Mats, sh], ['pineT', mats.trunk, built.trees0Mats, false], [tk + 'C', mats.tree1, built.trees1Mats, sh], [tk + 'T', mats.trunk, built.trees1Mats, false]]) {
+        for (let [sl, m, arr, rs] of [['pineC', mats.tree0, pines, sh], ['pineT', mats.trunk, pines, false], [tk + 'C', mats.tree1, broadleaf, sh], [tk + 'T', mats.trunk, broadleaf, false]]) {
           if (!near) {
             if (sl.endsWith('T')) continue;
             if (sl === 'pineC') { sl = 'farC'; m = mats.far; }
             else { sl = tk === 'gink' ? 'farG' : 'farZ'; m = mats.farLeaf; }
           }
-          if (rail && arr) arr=rail.trim(arr);
           if (!arr?.length) continue;
           if (shell) {
             const crown = near && sl.endsWith('C'), pine = sl === 'pineC', lod = near && (crown ? lodOf = { pine, reach: built.treeReach } : lodOf);
@@ -3295,7 +3297,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       return visible ? isTilePresented(tile) : !!tile;
     },
     signState: (tx, tz) => { const e = loaded.get(chunkKey(tx, tz)); return !e || e.lod !== 'near' ? 0 : e.signMesh || e.ps === null ? 2 : 1; }, // 간판: 0 없음(먼 청크), 1 만드는 중, 2 다 만듦 (일과 목표 가게, public/npc/life-goal.js)
-    get rail(){return rail;}, reserveRail(r){rail=r;r.refresh(tPools);bvCmt=-1;},
+    get rail(){return rail;}, reserveRail(r){rail=r;r.refresh(tPools,waitingTrees(loaded));bvCmt=-1;},
     prime: shell?.prime,
     advanceUploads: shell?.advance,
     get pendingUploads() { return shell?.pending || 0; },

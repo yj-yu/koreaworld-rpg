@@ -16,8 +16,20 @@ export function attachTrees(h) {
 export function detachTrees(h) {
   if (h.p.hs.delete(h) && h.on) {
     h.on = false;
-    h.p.d = 1;
+    if (h.p.im?.treeSlot?.startsWith('far')) {
+      // Revisit this patch on reattachment. Its neighbours can reuse
+      // their tests if the camera and the level of detail haven't moved.
+      h.checked = 0;
+      h.p.scan = true;
+    } else h.p.d = 1;
   }
+}
+
+// During a staged upload the patches have left their pools. Include
+// them when a railway arrives before the tile is drawn.
+export function* waitingTrees(tiles) {
+  for (const e of tiles.values()) if (e.waiting)
+    for (const h of e.group.userData.shell) if (h.p) yield h;
 }
 
 export function createTilePresentation(scene, pool, free, dispose, mask) {
