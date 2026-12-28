@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { PORTS } from '../public/harbours/ports.js';
+import { lines, stateAt } from '../public/harbours/service.js';
+import { liveBoard } from '../public/journey/islands/view.js';
 import { mount } from '../public/journey/islands/index.js';
 import { departureBoard } from '../public/journey/islands/port-board.js';
 import { optionsFor, matches } from '../public/journey/islands/atlas.js';
@@ -58,6 +61,58 @@ assert.ok(departureBoard('udo', 800).overland.some(x => x.destination === 'udo2'
 const port = { quay: { pl: { x: 100, z: 200, s: 1, c: 0 }, at: { counter: [20, 2, -30] } } };
 assert.deepEqual(counterLocation(game, port), { lat: 36.9982, lon: 127.0007 });
 assert.equal(counterLocation(game, null), null);
+
+// Match real coastal service lines by berth. Two separate counters at
+// Jeodong have different gates, statuses and navigation coordinates.
+{
+  const ports = lines.flatMap(l => [l.a, l.b].map((id, e) => {
+    const { name, at: [x, z] } = PORTS[id];
+    return { id, name, e, l, ok: true,
+      quay: { pl: { x, z, c: 1, s: 0 }, at: { counter: [12, 1, 4] } } };
+  }));
+  const find = id => ports.find(p => p.id === id);
+  const suspended = new Set();
+  const harbours = { ports, goes: p => !suspended.has(p.l.id), now: l => stateAt(l, l.shift + 10) };
+  const game = { harbours, manifest: { origin: { lat: 37.5665, lon: 126.978, kx: 88237.38064104556, kz: 110950 } } };
+  const nav = [];
+  function display(id) {
+    const notes = [], buttons = [];
+    liveBoard({ game, t: s => s, notify: s => notes.push(s), navigate: (...args) => nav.push(args) },
+      id, s => notes.push(s), (name, go) => buttons.push({ name, go }), () => true);
+    return { notes, buttons };
+  }
+  for (const [id, endpoints] of Object.entries({
+    mokpo: ['mokpo'], jeju: ['jeju'], pohang: ['pohang'], jeo: ['jeodong', 'jeodong2'], yeosu: ['yeosu'],
+  })) {
+    const { notes, buttons } = display(id);
+    assert.equal(notes.length, endpoints.length, id);
+    assert.equal(new Set(buttons.map(b => b.name)).size, endpoints.length);
+    for (const [i, key] of endpoints.entries()) {
+      const p = find(key), destination = PORTS[p.e ? p.l.a : p.l.b].name;
+      assert.equal(p.name, piers[id].name);
+      assert.ok(notes[i].includes(destination) && notes[i].includes('탑승구 열림'));
+      if (endpoints.length > 1) assert.ok(buttons[i].name.includes(destination));
+      buttons[i].go();
+      const point = counterLocation(game, p);
+      assert.deepEqual(nav.pop(), [point.lat, point.lon, buttons[i].name]);
+    }
+  }
+  const old = display('jeo');
+  suspended.add('ulleung');
+  old.buttons[0].go();
+  assert.equal(old.notes.at(-1), '운항 중지');
+  const partial = display('jeo');
+  assert.equal(partial.buttons.length, 1);
+  assert.match(partial.buttons[0].name, /후포항/);
+  find('jeodong2').quay = null;
+  partial.buttons[0].go();
+  assert.equal(nav.length, 0);
+  assert.equal(display('jeo').buttons.length, 0);
+  find('yeondo').ok = false;
+  assert.deepEqual(display('yeosu'), { notes: [], buttons: [] });
+  assert.deepEqual(display('wando'), { notes: [], buttons: [] });
+}
+
 assert.equal(validPlan({ stops: ['wando', 'jeo'], index: 0 }), false);
 assert.equal(validPlan({ stops: ['wando', 'jeju', 'wando'], index: 0 }), false);
 assert.equal(validPlan({ stops: ['wando', 'jeju'], index: 1 }), false);

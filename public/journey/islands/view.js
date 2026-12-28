@@ -39,27 +39,37 @@ export function controls(root) {
 
 // Feed the board directly from the existing physical ships when loaded.
 // Their clock is independent of the illustrative fast travel timetable.
-const physical = { jeo: 'jeodong', pohang: 'pohang', mokpo: 'mokpo', jeju: 'jeju' };
+// Jeodong's two berths serve different destinations. Use explicit IDs:
+// nearby cruise ships and the fast travel planner have separate rules.
+const physical = {
+  jeo: ['jeodong', 'jeodong2'], pohang: ['pohang'], mokpo: ['mokpo'], jeju: ['jeju'], yeosu: ['yeosu'],
+};
+
 export function liveBoard(ctx, origin, note, button, active) {
+  const ids = physical[origin];
   const api = ctx.game?.harbours;
-  if (!physical[origin] || !api?.ports || !api.now || !api.goes) return;
-  const port = api.ports.find(p => p.id === physical[origin]);
-  if (!port || port.ok === false) return;
+  if (!Array.isArray(ids) || !api?.ports || !api.now || !api.goes) return;
   const { t } = ctx;
-  const state = api.now(port.l);
-  const status = !api.goes(port) ? t('운항 중지') :
-    state.open ? t('탑승구 열림') : t('다음 출항까지') + ' ' + Math.ceil(state.left) + ' ' + t('초');
-  const to = port.e ? port.l.a : port.l.b;
-  const other = api.ports.find(p => p.id === to);
-  if (!other) return;
-  note(t('게임 속 매표소') + ' → ' + t(other.name) + ' / ' + status);
-  if (button && counterLocation(ctx.game, port)) {
-    const label = t('매표소 길 안내');
+  for (const id of ids) {
+    const port = api.ports.find(p => p.id === id);
+    if (!port?.l || port.ok === false) continue;
+    const to = port.e ? port.l.a : port.l.b;
+    const other = api.ports.find(p => p.id === to);
+    if (!other || other.ok === false) continue;
+    const running = api.goes(port);
+    const state = running && api.now(port.l);
+    const status = !running ? t('운항 중지') :
+      state.open ? t('탑승구 열림') : t('다음 출항까지') + ' ' + Math.ceil(state.left) + ' ' + t('초');
+    const destination = t(other.name);
+    note(t('게임 속 매표소') + ' → ' + destination + ' / ' + status);
+    if (!button || !running || !counterLocation(ctx.game, port)) continue;
+    const label = t('매표소 길 안내') + (ids.length > 1 ? ' → ' + destination : '');
     button(label, () => {
       if (!active()) return;
-      const pos = counterLocation(ctx.game, port);
-      if (pos) ctx.navigate(pos.lat, pos.lon, label);
-      else ctx.notify(t('매표소가 보이는 거리에서 다시 시도하세요.'));
+      const pos = ctx.game?.harbours === api && port.ok !== false && other.ok !== false && counterLocation(ctx.game, port);
+      if (!pos) ctx.notify(t('매표소가 보이는 거리에서 다시 시도하세요.'));
+      else if (!api.goes(port)) ctx.notify(t('운항 중지'));
+      else ctx.navigate(pos.lat, pos.lon, label);
     });
   }
 }
