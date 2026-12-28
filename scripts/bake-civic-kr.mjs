@@ -9,7 +9,7 @@
 // Use: node scripts/bake-civic-kr.mjs [--check]
 import fs from 'node:fs';
 import path from 'node:path';
-import { KINDS, TILE } from '../public/lib/civic-kr-core.js';
+import { KINDS, TILE, GROUPS } from '../public/lib/civic-kr-core.js';
 import { points, tiles, sidoCounts, tileText, DEDUP_M } from './lib/civic-kr-tiles.mjs';
 import { tileProblems, indexProblems, tileCount } from './lib/civic-kr-schema.mjs';
 import { korea } from './lib/korea-cells.mjs';
@@ -20,6 +20,37 @@ const src = read(SRC), manifest = read('public/chunks/manifest.json'), O = manif
 
 const pts = points(src.rows, O, (x, z, lat, lon) => korea(lon, lat) && !manifest.chunks[Math.floor(x / 500) + ',' + Math.floor(z / 500)]);
 const T = tiles(pts);
+// Use canonical key order so JSON reformatting cannot swap tiles.
+function squares(tiles) {
+  const n = tiles.size, out = Buffer.alloc(4 + n * (2 + GROUPS.length * 2));
+  out[0] = 67;
+  out[1] = 1;
+  out.writeUInt16LE(n, 2);
+  const rows = [...tiles.keys()].map(key => [key, ...key.split('_').map(Number)]);
+  rows.sort((a, b) => a[1] - b[1] || a[2] - b[2]);
+  let i = 4;
+  for (const [key, gx, gz] of rows) {
+    out.writeUInt8(gx + 128, i);
+    out.writeUInt8(gz + 128, n + i);
+    let offset = i++ + 2 * n;
+    const points = tiles.get(key);
+    for (const group of GROUPS) {
+      let bits = 0;
+      for (const kind of group) {
+        const a = points[kind];
+        if (!a) continue;
+        for (let i = 0; i < a.length; i += 2) {
+          const col = Math.floor(a[i] * 4 / TILE), row = Math.floor(a[i + 1] * 4 / TILE);
+          bits |= 1 << (row * 4 + col);
+        }
+      }
+      out[offset] = bits & 255;
+      out[offset + n] = bits >> 8;
+      offset += 2 * n;
+    }
+  }
+  return out;
+}
 const index = {
   source: `Overture Maps Foundation places (${SRC}, scripts/fetch-overture-korea-services.py)`,
   license: 'CDLA-Permissive-2.0, OpenStreetMap-derived parts ODbL-1.0',
@@ -39,9 +70,10 @@ const bad = [...indexProblems(index), ...[...T].flatMap(([k, t]) => tileProblems
 if (bad.length) { console.error(bad.slice(0, 20).join('\n')); process.exit(1); }
 
 const want = new Map([['index.json', JSON.stringify(index) + '\n'], ...[...T].map(([k, t]) => [`t_${k}.json`, tileText(t)])]);
+want.set('coverage.bin', squares(T));
 const have = fs.existsSync(OUT) ? fs.readdirSync(OUT) : [];
 if (process.argv.includes('--check')) {
-  const stale = [...want].filter(([f, s]) => !have.includes(f) || fs.readFileSync(path.join(OUT, f), 'utf8') !== s).map(([f]) => f);
+  const stale = [...want].filter(([f, s]) => !have.includes(f) || !fs.readFileSync(path.join(OUT, f)).equals(Buffer.from(s))).map(([f]) => f);
   const extra = have.filter(f => !want.has(f));
   if (stale.length || extra.length) { console.error(`[civic-kr] stale ${stale.length}, extra ${extra.length}: ${[...stale, ...extra].slice(0, 5).join(' ')}`); process.exit(1); }
   console.log(`[civic-kr] ${pts.length} points, ${T.size} tiles: up to date`);

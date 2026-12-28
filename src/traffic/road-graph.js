@@ -87,20 +87,42 @@ export function viaductEdges(s, id = -1, sections, routed) {
 export const forkLane = e => e.taperEnd || e.forkEnd || e.forkStart;
 // 횡가속도 2 m/s²를 가정한 추정 속도, 최대 30 km/h.
 export const ringSpeed = e => Mmin(8.33, Msqrt(2 * e.ring));
+// A side street can almost double back without leading to the previous
+// node. For a near reversal confirm the turn on both polylines: a short
+// kink at a snapped endpoint alone must not force a lane change.
+function backTurn(e, n) {
+  if (!e.kr || !n.kr || e.v !== n.u || !(e.c > 0 && n.c > 0 && e.L >= 10 && n.L >= 10) || n.ring) return 0;
+  const a = e.pts, b = n.pts, last = a.length - 2;
+  let i = last - 2, j = 2;
+  while (i > 0 && e.L - e.cumLen[i >> 1] < 10) i -= 2;
+  while (j < b.length - 2 && n.cumLen[j >> 1] < 10) j += 2;
+  const x = a[last] - a[i], z = a[last + 1] - a[i + 1];
+  const u = b[j] - b[0], v = b[j + 1] - b[1];
+  const dot = x * u + z * v, cross = x * v - z * u;
+  // More than 143 degrees (cos < -.8). An almost exact reversal is
+  // treated like the ordinary return edge, never as a right on red.
+  if (dot >= 0 || Mabs(cross) > -.75 * dot) return 0;
+  return cross > -.1 * dot ? 2 : 1;
+}
+
 export function turnOf(e, n) {
-  if (n && e.laneRoutes?.some(([next]) => next === n)) return 0;
-  if (n && (e.krExit===n || e.krMerge===n)) return 2;
-  if (e.slipRight != null && n?.id === e.slipRight) return 2;
-  if (e.ring && n) return n.ring ? 0 : 2;
-  if (n && n === e.krMain) return 0;
+  if (!n) return 0;
+  const routes = e.laneRoutes;
+  if (routes) for (let i = 0; i < routes.length; i++) if (routes[i][0] === n) return 0;
+  if (e.krExit === n || e.krMerge === n) return 2;
+  if (e.slipRight != null && n.id === e.slipRight) return 2;
+  if (e.ring) return n.ring ? 0 : 2;
+  if (n === e.krMain) return 0;
   // An acute fork can run almost back along the approach without
   // sharing its start node. Never interpret its small sine as straight.
-  if (e.ow && n && !e.ys && !n.ys && (n.ow || n.sep) && e.dx1 * n.dx0 + e.dz1 * n.dz0 < -.9) return 1;
+  if (e.ow && (n.ow || n.sep) && !e.ys && !n.ys && e.dx1 * n.dx0 + e.dz1 * n.dz0 < -.9) return 1;
   // A surveyed left turn connector (data/turn-links.json: one lane, one way, inside the junction) can leave almost straight on and bend later.
   // Judged by its first metres alone, cars turned left out of every lane, against oncoming traffic and without the arrow (Gangnam Station).
-  if (n && (n.ow || n.sep) && n.w <= 3.5 && n.L < 80 && !n.ys && !e.ys && !e.kr && n.dx1 * -e.dz1 + n.dz1 * e.dx1 < -.7) return 1;
-  const r = n ? n.dx0 * -e.dz1 + n.dz0 * e.dx1 : 0;
-  return r > 0.4 ? 2 : r < -0.4 || (e.u >= 0 && n?.v === e.u) ? 1 : 0;
+  if ((n.ow || n.sep) && n.w <= 3.5 && n.L < 80 && !n.ys && !e.ys && !e.kr && n.dx1 * -e.dz1 + n.dz1 * e.dx1 < -.7) return 1;
+  const r = n.dx0 * -e.dz1 + n.dz0 * e.dx1;
+  if (r > .4) return 2;
+  if (r < -.4 || e.u >= 0 && n.v === e.u) return 1;
+  return e.dx1 * n.dx0 + e.dz1 * n.dz0 < -.9 ? backTurn(e, n) : 0;
 }
 
 // 회전 중인 차의 앞 범퍼가 2초 안에 지날 진입점. 짧은 호 다음도 보되 진출할 차는 거기서 끊는다.

@@ -1,0 +1,123 @@
+// A handset or flyer is a street prop. Read the shared shape and grip
+// definitions, never the player's screen, photographs, contacts or messages.
+import * as THREE from 'three';
+import { createProps,shapeOf } from '../../../public/people/props.js';
+import { jointsOf,measure } from '../../../public/people/poser.js';
+
+export const holdsPhone=name=>name==='phone' || name==='photo' || name==='selfie' ||
+  name==='text' || name==='call';
+
+// One immutable, session-local mesh for all wearers, in UE centimetres.
+export function handsetTable(session,kind='phone') {
+  if (kind!=='phone' && kind!=='flyer') throw Error('Invalid hand prop');
+  const {position:p,normal:n,color:c,index:tri}=shapeOf(kind);
+  const count=p.length/3,end=16+count*28;
+  if (!session || count>2048 || count<3 || n.length!==p.length || p.length!==c.length ||
+      !tri.length || tri.length>8192 || tri.length%3) throw Error('Invalid handset');
+  const bytes=Buffer.alloc(end+tri.length*2);
+  bytes.write(kind==='phone'?'KHP1':'KFL1');
+  bytes.writeUInt32LE(session,4);
+  bytes.writeUInt32LE(count,8);
+  bytes.writeUInt32LE(tri.length,12);
+  for (let j=0,i=16;j<p.length;j+=3,i+=28) {
+    const v=[-p[j+2]*100,p[j]*100,p[j+1]*100,-n[j+2],n[j],n[j+1]];
+    for (let k=0;k<6;k++) bytes.writeFloatLE(v[k],i+k*4);
+    for (let k=0;k<3;k++) bytes[i+24+k]=Math.round(Math.min(1,Math.max(0,c[j+k]))*255);
+    bytes[i+27]=kind==='phone'?96:Math.round(.85*255); // PAPER in people/props.js
+  }
+  // Preserve the authored winding through the same conversion as unreal.mjs.
+  for (let j=0;j<tri.length;j++) bytes.writeUInt16LE(tri[j],end+2*j);
+  return bytes;
+}
+
+// The same prop is passed across the gap once, then returned by reversing
+// roles. Move just the hands. Drop the exchange outside reach or if either
+// person has already turned away. Both roles use the same clock.
+export function exchangeTarget(frame,rigs,request,width,giving) {
+  const [i,,side,t,,,,j]=request;
+  const a=frame.actors[i],b=frame.actors[j];
+  if (!b || Math.abs(a[4]-b[4])>.18) return;
+  const dx=b[3]-a[3],dz=b[5]-a[5],length=Math.hypot(dx,dz);
+  if (!(length>.58 && length<1.24)) return;
+  const x=dx/length,z=dz/length,c=Math.cos(a[6]),s=Math.sin(a[6]);
+  const localX=x*c-z*s,localZ=x*s+z*c;
+  if (localZ<.9 || x*Math.sin(b[6])+z*Math.cos(b[6])>-.9) return;
+  const h=rigs.get(a[2].split('_')[0]).height*a[8];
+  const k=rigs.get(b[2].split('_')[0]).height*b[8];
+  const span=length*h/(h+k);
+  const y=Math.min(a[4]+h*.73,b[4]+k*.73)-a[4];
+  const otherY=y+a[4]-b[4];
+  if (length>(h+k)*.355 || !(y>h*.50 && y<h*.79 && otherY>k*.50 && otherY<k*.79)) return;
+  // Each palm supports its end of the phone. The contact point lies
+  // further along the fingers than the centre used by the arm solver.
+  const forward=span-.085;
+  const phase=Math.min(1,Math.max(0,(.33-Math.abs(t-.67))/.17));
+  const contact=phase*phase*(3-2*phase);
+  return {x:localX*forward,y:y-.013,z:localZ*forward,height:a[8],width:a[8]*width,
+    palm:[0,1,0],fingers:[-side*localX,0,localZ],hand:'loose',
+    transfer:{giving,show:giving===(t<.67),x:span*localX,y,z:span*localZ,contact}};
+}
+
+// Reuse the original wrist and finger measurements. The rig's lifetime
+// bounds the two transient grip objects. They never enter a browser scene.
+export function grip(body,bones,scale,kind='phone') {
+  const model={bones:body.bones,list:bones};
+  model.marks=measure(jointsOf(model));
+  const props=createProps({THREE});
+  const hold=side=>props.hold(model,kind,{side});
+  const right=hold('R'),left=hold('L');
+  const p=new THREE.Vector3(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0);
+  const f=new THREE.Vector3(),across=new THREE.Vector3(),target=new THREE.Vector3();
+  const basis=new THREE.Matrix4(),turn=new THREE.Quaternion();
+  const relaxed=new THREE.Quaternion();
+  function startPass(side) {
+    const device=side<0?left:right;
+    device.update();
+    relaxed.copy(device.object.quaternion);
+  }
+  function pose(side,name,contact,w) {
+    const device=side<0?left:right;
+    device.update();
+    p.copy(device.object.position);q.copy(device.object.quaternion);
+    if (name==='photo' || name==='text') {
+      // Two hands flank the screen. A single wrist would point the lens
+      // into the other hand, particularly for a portrait of two friends.
+      const other=side<0?right:left;
+      other.update();
+      // Stay in the original hand until the second hand closes in.
+      const blend=.5*w*w*(3-2*w);
+      p.lerp(other.object.position,blend);
+      // The wrists can turn past opposite rotations on the way up.
+      // Aim the screen at the reader instead of averaging that half turn.
+      const half=name==='photo'?.05:.18;
+      q.slerp(turn.set(0,Math.cos(half),Math.sin(half),0),2*blend);
+    }
+    p.multiplyScalar(scale);
+    if (contact?.ground) {
+      // Stay flat at the source mark through the descent. Lift with the
+      // fingers, easing into the same grip used for the following walk.
+      const {x,y,z,width,height,lift}=contact;
+      const flat=lift?w:1;
+      target.set(x/width,y/height,z/width);
+      p.lerp(target,flat**18);
+      q.copy(relaxed).slerp(turn.set(-Math.SQRT1_2,0,0,Math.SQRT1_2),flat);
+    }
+    const h=contact?.transfer;
+    if (h) {
+      // A shared centre at contact prevents a jump at the ownership change.
+      const d=contact.width,r=contact.height;
+      target.set(h.x/d,h.y/r,h.z/d);
+      f.set(h.x,0,h.z).normalize().multiplyScalar(h.giving?1:-1);
+      basis.makeBasis(across.crossVectors(f,up),f,up);
+      p.lerp(target,h.contact);
+      // Interpolate the whole turn from the relaxed grip. A second
+      // interpolation from the turning wrist can reverse mid-reach.
+      q.copy(relaxed).slerp(turn.setFromRotationMatrix(basis),w);
+    }
+    const data=Buffer.alloc(28);
+    for (const [i,x] of [-p.z*100,p.x*100,p.y*100,q.z,-q.x,-q.y,q.w].entries())
+      data.writeFloatLE(x,4*i);
+    return data;
+  }
+  return {startPass,pose};
+}

@@ -58,22 +58,74 @@ export function* assemble(D) { // walls: indices of the far level without crown 
     }
     groups.push(r);
   }
-  return { p: new Float32Array(P), a: new Int8Array(A), k: new Uint8Array(K), i: base < 65536 ? new Uint16Array(I) : new Uint32Array(I), groups };
+  // Both detail levels (including the pines) use world coordinates.
+  // A fixed elevation of 500 m left the entire Hallasan rim outside the
+  // culling sphere. Measure the uploaded vertices once, off the main thread.
+  const p = new Float32Array(P), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i++) {
+    const j = i % 3;
+    lo[j] = min(lo[j], p[i]);
+    hi[j] = max(hi[j], p[i]);
+    if ((i & 16383) === 16383) yield;
+  }
+  const centre = lo.map((a, i) => (a + hi[i]) / 2);
+  const radius = hypot(...lo.map((a, i) => hi[i] - a)) / 2;
+  return { p, centre, radius, a: new Int8Array(A), k: new Uint8Array(K), i: base < 65536 ? new Uint16Array(I) : new Uint32Array(I), groups };
 }
 /** The whole job for the helper worker: the bytes of rock-domes.json in, shape and picture out. Where it has to run on the page it stops every 2 ms until the next frame */
-export async function make(bytes, gravel = false) {
+export async function make(bytes, gravel = false, needPicture = true) {
   const page = typeof document !== 'undefined', run = async steps => {
     for (let t0 = performance.now(), r; ;) { r = steps.next(); if (r.done) return r.value; if (page && performance.now() - t0 > 2) { await new Promise(requestAnimationFrame); t0 = performance.now(); } }
   };
-  const M = await run(assemble(JSON.parse(new TextDecoder().decode(bytes)))), px = await run(picture(gravel));
-  return give({ M, px }, [M.p, M.a, M.k, M.i, px.stone, px.slope].map(a => a.buffer));
+  const M = await run(assemble(JSON.parse(new TextDecoder().decode(bytes))));
+  const px = needPicture ? await run(picture(gravel)) : null;
+  const arrays = [M.p, M.a, M.k, M.i];
+  if (px) arrays.push(px.stone, px.slope);
+  return give({ M, px }, arrays.map(a => a.buffer));
 }
+// The two immutable pictures depend only on gravel, not the mountain's
+// geometry, tint or snow. Share them even when two requests overlap.
+// The pending promise resolves to pixels only, never another peak's mesh.
+const pictures = new WeakMap();
+function acquire(scene, bytes, gravel) {
+  let pool = pictures.get(scene);
+  if (!pool) pictures.set(scene, pool = new Map());
+  let entry = pool.get(gravel);
+  const job = aside(import.meta.url, 'make', [bytes, gravel, !entry], [bytes]);
+  if (!entry) {
+    entry = { users: 0, pixels: job.then(out => out.px), textures: null };
+    pool.set(gravel, entry);
+  }
+  entry.users++;
+  return {
+    ready: Promise.all([job, entry.pixels]),
+    entry,
+    release() {
+      if (--entry.users) return;
+      pool.delete(gravel);
+      if (entry.textures) for (const t of entry.textures) t.dispose();
+    },
+  };
+}
+
 export function createDomes(env, scene, set = SEOUL) {
+  let lease, retry = 0;
   const { THREE } = env, BA = THREE.BufferAttribute, U = { uRock: { value: null }, uRockG: { value: null }, uRockSnow: { value: new THREE.Vector3(9999, 0, 0) }, uRockFill: { value: new THREE.Color(0) } }, solids = new Map(); let state = 0, M = null, mesh = null, sig = '', dead = 0, coll = null;
   function drop(k) { const s = new Set(solids.get(k)), ex = coll?.extra; solids.delete(k); if (ex) { let n = 0; for (let i = 0; i < ex.length; i++) if (!s.has(ex[i])) ex[n++] = ex[i]; ex.length = n; } }
   function build(px) {
-    const pic = d => { const t = new THREE.DataTexture(d, SIZE, SIZE, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true;return t; }; U.uRock.value = pic(px.stone); U.uRockG.value = pic(px.slope);
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new BA(M.p, 3)); geo.setAttribute('normal', new BA(M.a, 4, true)); geo.setAttribute('aRock', new BA(M.k, 4, true)); geo.setIndex(new BA(new M.i.constructor(LIMIT * 3), 1)); geo.index.usage = THREE.DynamicDrawUsage; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+    const pic = d => {
+      const t = new THREE.DataTexture(d, SIZE, SIZE, THREE.RGBAFormat);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.generateMipmaps = true;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.magFilter = THREE.LinearFilter;
+      t.anisotropy = 4;
+      t.needsUpdate = true;
+      return t;
+    };
+    lease.entry.textures ||= [pic(px.stone), pic(px.slope)];
+    [U.uRock.value, U.uRockG.value] = lease.entry.textures;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new BA(M.p, 3)); geo.setAttribute('normal', new BA(M.a, 4, true)); geo.setAttribute('aRock', new BA(M.k, 4, true)); geo.setIndex(new BA(new M.i.constructor(LIMIT * 3), 1)); geo.index.usage = THREE.DynamicDrawUsage; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(...M.centre), M.radius);
     const mat = new THREE.MeshLambertMaterial();
     mat.onBeforeCompile = s => {
       Object.assign(s.uniforms, U);
@@ -121,20 +173,36 @@ ${set === SEOUL ? '' : '  c = mix(c, mix(vec3(.03, .05, .018), vec3(.075, .105, 
   function show(x, z) {
     const g = M.groups.map(q => ({ q, d: hypot(q.x - x, q.z - z) - q.r })).sort((a, b) => a.d - b.d), use = g.map(({ q, d }, i) => ({ q, lv: i === 0 && d < (q.near ? FINE + 150 : FINE) ? 'fine' : 'far' })); for (const { q, lv } of use) q.near = lv === 'fine';
     const s = use.filter(u => u.lv === 'fine').map(u => u.q.k).join(); if (s === sig && mesh.visible) return; sig = s;
-    const geo = mesh.geometry, I = geo.index.array; let n = 0; const lo = [1e9, 1e9], hi = [-1e9, -1e9], own = use[0].lv === 'fine' && use[0].q.walls < use[0].q.far[1]; // beside the mountain itself; from an islet it is far off and whole
-    for (const { q, lv } of use) { const [a, far] = q[lv], c = lv === 'far' && own ? q.walls : far; if (n + c > I.length) continue; I.set(M.i.subarray(a, a + c), n); n += c; for (const [e, v] of [[0, q.x], [1, q.z]]) { lo[e] = min(lo[e], v - q.r); hi[e] = max(hi[e], v + q.r); } }
-    geo.index.clearUpdateRanges(); geo.index.addUpdateRange(0, n); geo.index.needsUpdate = true; geo.setDrawRange(0, n); geo.boundingSphere.center.set((lo[0] + hi[0]) / 2, 500, (lo[1] + hi[1]) / 2); geo.boundingSphere.radius = hypot(hi[0] - lo[0], hi[1] - lo[1], 700) / 2; mesh.visible = true;
+    const geo = mesh.geometry, I = geo.index.array; let n = 0; const own = use[0].lv === 'fine' && use[0].q.walls < use[0].q.far[1]; // beside the mountain itself; from an islet it is far off and whole
+    for (const { q, lv } of use) { const [a, far] = q[lv], c = lv === 'far' && own ? q.walls : far; if (n + c > I.length) continue; I.set(M.i.subarray(a, a + c), n); n += c; }
+    geo.index.clearUpdateRanges(); geo.index.addUpdateRange(0, n); geo.index.needsUpdate = true; geo.setDrawRange(0, n); mesh.visible = true;
   }
   async function load() {
-    const bytes = await (await fetch(new URL('data/nature/' + set.file + '.json', document.baseURI))).arrayBuffer(), out = await aside(import.meta.url, 'make', [bytes, set.gravel], [bytes]);
-    if (dead) return; M = out.M; requestAnimationFrame(() => { if (!dead) { build(out.px); state = 2; } });
+    const response = await fetch(new URL('data/nature/' + set.file + '.json', document.baseURI));
+    if (!response.ok) throw Error('rock data unavailable');
+    const bytes = await response.arrayBuffer();
+    if (dead) return;
+    lease = acquire(scene, bytes, set.gravel);
+    const [out, px] = await lease.ready;
+    if (dead) return;
+    M = out.M;
+    requestAnimationFrame(() => { if (!dead) { build(px); state = 2; } });
   }
   return {
     get mesh() { return mesh; }, solids,
     /** called twice a second with the player's place */
     tick(px, pz, lamp) {
       if (hypot(px - set.at[0], pz - set.at[1]) > set.seen) { if (mesh) mesh.visible = false; for (const k of [...solids.keys()]) drop(k); return; }
-      if (!state) { state = 1; load().catch(() => {}); }
+      if (dead) return;
+      if (!state && performance.now() >= retry) {
+        state = 1;
+        load().catch(() => {
+          lease?.release();
+          lease = null;
+          state = 0;
+          retry = performance.now() + 15000;
+        });
+      }
       if (state !== 2) return; show(px, pz);
       const g = globalThis.__game, line = g.weather?.snowLine?.(); U.uRockSnow.value.set(Number.isFinite(line) ? line : 9999, Number.isFinite(line) && line < 3000 ? .85 : 0, min(1, max(0, g.weather?.snow || 0, g.weather?.snowCover || 0))); if (lamp) U.uRockFill.value.copy(lamp).multiplyScalar(.12);
       coll = g.streamer.collider;
@@ -143,6 +211,12 @@ ${set === SEOUL ? '' : '  c = mix(c, mix(vec3(.03, .05, .018), vec3(.075, .105, 
         const B = q.solid.map(([top, L]) => { const xs = L.filter((_, i) => !(i & 1)), zs = L.filter((_, i) => i & 1); return { pts: new Float32Array(L), x0: min(...xs), x1: max(...xs), z0: min(...zs), z1: max(...zs), top, walkableRoof: true }; }); solids.set(q.k, B); coll.extra.push(...B);
       }
     },
-    dispose() { dead = 1; for (const k of [...solids.keys()]) drop(k); if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); } U.uRock.value?.dispose(); U.uRockG.value?.dispose(); },
+    dispose() {
+      dead = 1;
+      for (const k of [...solids.keys()]) drop(k);
+      if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); }
+      lease?.release();
+      lease = M = mesh = U.uRock.value = U.uRockG.value = null;
+    },
   };
 }

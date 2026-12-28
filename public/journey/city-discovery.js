@@ -3,6 +3,7 @@
 // main.js updateHud 가 서울 밖일 때 tick(x, z)를 부르고, 퀘스트 창(J) '전국 도시' 탭이 cards()로 목록을 그린다.
 import { CITY_DATA } from './city-data.js';
 import { createCityCore } from './city-core.js';
+import { releasePin, setPin } from './map-pins.js';
 import { FOOD_DATA } from './food-data.js';
 import { createRailLog, unlock as reviewUnlock, buildReview, stampTotal, REVIEW_GOAL } from './review-core.js';
 import { createHeroes, resolveHeroes, HEROES, STEPS, HERO_REWARD, THANKS } from './hero-core.js';
@@ -31,7 +32,7 @@ import { createSnow, manParts, heightCm, PARTS_PER_MAN, SNOW_COL, SNOW_XP, R_MIN
 import { createPicnic, siteOf as pcSiteOf, slipsFor, heat as pcHeat, daytime as pcDaytime, N as PC_N, SHOW_R as PC_SHOW_R, PICNIC_XP, SLIP_PARTS, SLIP_COL } from './picnic-core.js';
 import { createBusking, buskerOn, evening as bkEvening, songFor, notesBetween, midiHz, hash as bkHash, SHOW_R as BK_SHOW_R, LISTEN_R as BK_LISTEN_R, LEAVE_R as BK_LEAVE_R, BUSK_XP, BUSK_PARTS, BUSK_COL } from './busk-core.js';
 import { createClamDig } from './clam-dig.js';
-import { createFishing, waterKind, FISH, FISH_KEY, FISH_XP, BITE_S as FISH_BITE_S, WATER_NAME, FLOAT_PARTS, FLOAT_COL } from './fish-core.js';
+import { createBankAccess, bankCell, createFishing, waterKind, FISH, FISH_KEY, FISH_XP, BITE_S as FISH_BITE_S, WATER_NAME, FLOAT_PARTS, FLOAT_COL } from './fish-core.js';
 import { SITES as VISIT_SITES } from './visit/sites.js';
 import { createKite, kiteSites, KITE_R, KITE_PARTS, KITE_COL, HOLD_S as KITE_HOLD_S, DAY_H as KITE_DAY_H, KITE_XP } from './kite-core.js';
 import { createPigeons, PIGEON_XP, FLY_S as PG_FLY_S } from './pigeon-core.js';
@@ -212,8 +213,16 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       + (ev.stamped.length ? `<br>🎫 철도 여행자 도장 ${rail.progress().got}/${rail.progress().n}` : '');
     card.classList.add('on'); clearTimeout(cardT); cardT = setTimeout(() => card.classList.remove('on'), 6500);
   }
+  // A train can wait at a platform for many polls. A visit starts when the
+  // passenger steps off. Both the HUD and the background poll call us.
+  function aboard() {
+    if (!G?.st?.metro?.ride) return false;
+    seenTp = G.st.tpFrom;
+    return true;
+  }
   // 순간이동 직후(5초 안) 출발점이 st.tpFrom 에 있음(main.js teleport). 도장은 걸어서 와도 찍힘
   function checkRail(x, z) {
+    if (aboard()) return;
     const tp = G?.st?.tpFrom, R = REWARD, held = jumpHeld(x, z);
     let t = null;
     // 검색 순간이동은 기차 여행이 아님: 철도 카드, 광역시 순례, 기차 거리에 넣지 않는다
@@ -520,10 +529,10 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const ercss = D.createElement('style');
   ercss.textContent = '#journey-errand{position:fixed;right:16px;bottom:300px;z-index:39;max-width:min(260px,72vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.84);color:#fff;font-size:13px;line-height:1.5;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s;pointer-events:none}#journey-errand.on{opacity:1;transform:none;pointer-events:auto}#journey-errand button{margin-top:4px;padding:3px 10px;border:0;border-radius:8px;background:#2f6fd1;color:#fff;font:inherit;cursor:pointer}';
   D.head?.appendChild?.(ercss); D.body?.appendChild?.(erBox);
-  let erOffer = null, erKeyOn = false, erSig = '', erMsg = null, erMsgT = 0, erD = null, erPrev = null;
+  let erOffer = null, erKeyOn = false, erSig = '', erMsg = null, erMsgT = 0, errandPin = null;
   const mmss = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, Math.floor(s)) % 60).padStart(2, '0')}`;
-  const erUnmark = () => { const m = G?.map; if (m && erD && m.dest === erD) m.dest = erPrev || null; erD = erPrev = null; };
-  const erMark = j => { const m = G?.map; if (!m) return; if (!erD || m.dest !== erD) erPrev = m.dest || null; m.dest = erD = { x: j.x, z: j.z, label: j.to }; };
+  const erUnmark = () => { releasePin(errandPin); errandPin = null; };
+  const erMark = j => { const m = G?.map; if (!m) return; errandPin = setPin(m, errandPin, { x: j.x, z: j.z, label: j.to }); };
   const erClaim = e => e?.type !== 'keyup' && keyIs(ER_KEY, e) && !/^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '');
   const erKd = e => {
     if (!keyIs(ER_KEY, e)) return;
@@ -933,7 +942,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   // 찌가 움직이면(🐟 입질) 1.3초 안에 Shift+F 로 챔질. 잡은 고기는 놓아 줌, 처음 잡은 고기마다 +XP(J 카드 도감). 찌와 줄은 InstancedMesh 1개
   // (상자 3개, 그리기 1번), 던져 둔 동안만 프레임마다 그림. 물 높이는 찌 자리 땅 + 1.1 m(강,호수 물낯 근사)와 서 있는 둑 높이 가운데 낮은 쪽(추정).
   // Shift+F 는 칸이 떠 있을 때만 '맡은 키'(본 게임 F 는 차 타기라 Shift 없는 F 는 그대로). 알림 '끔'이면 칸도 낚시도 없음
-  const fishing = createFishing(core.saved), fsBox = D.createElement('div');
+  const fishing = createFishing(core.saved), banks = createBankAccess(), fsBox = D.createElement('div');
   fsBox.id = 'journey-fish';
   const fscss = D.createElement('style');
   fscss.textContent = '#journey-fish{position:fixed;left:16px;bottom:430px;z-index:39;max-width:min(250px,72vw);padding:8px 12px;border-radius:10px;background:rgba(14,32,44,.86);color:#fff;font-size:13px;line-height:1.5;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s;pointer-events:none}#journey-fish.on{opacity:1;transform:none;pointer-events:auto}#journey-fish button{margin:4px 4px 0 0;padding:3px 10px;border:0;border-radius:8px;background:#1d8a7a;color:#fff;font:inherit;cursor:pointer}#journey-fish .bite{color:#fde68a;font-weight:600}';
@@ -946,15 +955,18 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const fsClaim = e => e?.type !== 'keyup' && keyIs(FISH_KEY, e) && !/^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '');
   const fsKd = e => { if (!fsClaim(e)) return; e.preventDefault?.(); if (!e.repeat) fishNow(); };
   fsBox.addEventListener?.('click', e => { const b = e?.target?.closest?.('[data-fish]') || (e?.target?.dataset?.fish ? e.target : null); if (b) (b.dataset?.fish === 'reel' ? fishReel() : fishNow()); });
-  // 지금 자리: 지방 도시 물가면 { city, kind }
+  // 지방 도시 밖은 옛 낚시터 표식 근처의 게임 속 물가에서만 허용
   function fsPlace(x, z) {
     const st = G?.st; let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
-    if (!st || (st.mode !== 'walk' && st.mode !== 'run') || rd || !G?.coverAt || toastLevel === 'off') return null;
-    if (!fishing.line && clams.here) return null; // no water in front of the feet
-    const c = core.cityAt(x, z); if (!c) return null;
-    try { if (!nearWater(fsWater, x, z)) return null; } catch { return null; }
+    if (!st || (st.mode !== 'walk' && st.mode !== 'run') || rd || !G?.coverAt || toastLevel === 'off') return banks.leave();
+    if (!fishing.line && clams.here) return banks.leave();
+    const c = core.cityAt(x, z);
+    if (c) banks.leave();
+    else if (!bankCell(x, z)) return banks.leave();
+    try { if (!nearWater(fsWater, x, z)) return banks.leave(); } catch { return banks.leave(); }
+    if (!c && !banks.near(x, z)) return null;
     let kind = 'fresh'; try { kind = waterKind(fsWater, x, z); } catch {}
-    return { city: c.id, name: c.name, kind };
+    return c ? { city: c.id, name: c.name, kind } : { city: '물가', name: '물가', kind };
   }
   // 찌 자리: 가장 가까운 물 방향으로 물가에서 3 m 더
   function fsSpot(x, z) {
@@ -1030,12 +1042,13 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     if (!fishing.cancel()) return;
     fsDrop(); fsMsg = null; fsBoxDraw(now);
   }
+  const inReach = (x, z) => fsAt && Math.hypot(fsAt.x - x, fsAt.z - z) <= 16;
   function checkFish(x, z, now = Date.now()) {
     clams.check(x, z, now, toastLevel === 'off');
     fsHere = fsPlace(x, z);
     if (fishing.line) {
       // 물가를 벗어나거나 탈것에 타면 줄을 거둠(물가를 따라 몇 걸음은 괜찮음)
-      if (!fsHere || !fsAt || Math.hypot(fsAt.x - x, fsAt.z - z) > 16) { fishing.cancel(); fsDrop(); fsMsg = fsHere ? null : '<b>🎣 줄을 거뒀어요</b>'; fsMsgT = now + 3000; }
+      if (!fsHere || !inReach(x, z)) { fishing.cancel(); fsDrop(); fsMsg = fsHere ? null : '<b>🎣 줄을 거뒀어요</b>'; fsMsgT = now + 3000; }
       else { fsEvent(fishing.step(now), now); if (fishing.line) { fsDraw(now); fsLoop(); } }
     }
     fsBoxDraw(now);
@@ -1043,8 +1056,14 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   }
   // 던지거나 챔질
   function fishNow(now = Date.now()) {
-    if (fishing.line) { const ev = fishing.hook(now); fsEvent(ev, now); return ev; }
-    const p = G?.st?.pos; if (!p) return null;
+    const p = G?.st?.pos;
+    if (fishing.line) {
+      // Moving or boarding between polls must not award a catch.
+      fsHere = p && inReach(p.x, p.z) ? fsPlace(p.x, p.z) : null;
+      if (!fsHere) { banks.leave(); fishReel(now); return null; }
+      const ev = fishing.hook(now); fsEvent(ev, now); return ev;
+    }
+    if (!p) return null;
     if (clams.press(now)) return null;
     const here = fsPlace(p.x, p.z); if (!here) return null;
     fsHere = here; fsAt = fsSpot(p.x, p.z); if (!fsAt) return null;
@@ -3209,16 +3228,21 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, amb(f))]));
   // 아래 이름들은 감싼 것(safe)으로 가림
   let radioChkRef = null; // 19차: 떠난 도시의 라디오와 퀴즈를 내리는 점검 (아래에서 채움)
-  if (G?.st?.pos) { const iv = setInterval(() => { try { radioChkRef?.(); } catch {} try { flushHeld(G.st.pos.x, G.st.pos.z); } catch {} safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z); safe.checkJegi(G.st.pos.x, G.st.pos.z); safe.checkPigeons(G.st.pos.x, G.st.pos.z); safe.checkKite(G.st.pos.x, G.st.pos.z); safe.checkFish(G.st.pos.x, G.st.pos.z); safe.checkBusk(G.st.pos.x, G.st.pos.z); safe.checkPicnic(G.st.pos.x, G.st.pos.z); safe.checkSnow(G.st.pos.x, G.st.pos.z); safe.checkFire(G.st.pos.x, G.st.pos.z); safe.checkStone(G.st.pos.x, G.st.pos.z); safe.checkPuddle(G.st.pos.x, G.st.pos.z); safe.checkBubble(G.st.pos.x, G.st.pos.z); safe.checkPlane(G.st.pos.x, G.st.pos.z); safe.checkEcho(G.st.pos.x, G.st.pos.z); safe.checkYut(G.st.pos.x, G.st.pos.z); safe.checkBoat(G.st.pos.x, G.st.pos.z); safe.checkTop(G.st.pos.x, G.st.pos.z); safe.checkVisit(G.st.pos.x, G.st.pos.z); safe.checkPinwheel(G.st.pos.x, G.st.pos.z); safe.checkTuho(G.st.pos.x, G.st.pos.z); safe.checkMeteor(G.st.pos.x, G.st.pos.z); safe.checkBell(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  function leaveDeparture() {
+    // Unload the departure scene without discovering stops through the window.
+    if (nearId) { frame.classList.remove('on'); nearId = null; }
+    dropStalls(); dropDeco(); dropFestStalls(); dropNight(); dropBiteLamps();
+  }
+  if (G?.st?.pos) { const iv = setInterval(() => { try { radioChkRef?.(); } catch {} if (aboard()) return leaveDeparture(); try { flushHeld(G.st.pos.x, G.st.pos.z); } catch {} safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z); safe.checkJegi(G.st.pos.x, G.st.pos.z); safe.checkPigeons(G.st.pos.x, G.st.pos.z); safe.checkKite(G.st.pos.x, G.st.pos.z); safe.checkFish(G.st.pos.x, G.st.pos.z); safe.checkBusk(G.st.pos.x, G.st.pos.z); safe.checkPicnic(G.st.pos.x, G.st.pos.z); safe.checkSnow(G.st.pos.x, G.st.pos.z); safe.checkFire(G.st.pos.x, G.st.pos.z); safe.checkStone(G.st.pos.x, G.st.pos.z); safe.checkPuddle(G.st.pos.x, G.st.pos.z); safe.checkBubble(G.st.pos.x, G.st.pos.z); safe.checkPlane(G.st.pos.x, G.st.pos.z); safe.checkEcho(G.st.pos.x, G.st.pos.z); safe.checkYut(G.st.pos.x, G.st.pos.z); safe.checkBoat(G.st.pos.x, G.st.pos.z); safe.checkTop(G.st.pos.x, G.st.pos.z); safe.checkVisit(G.st.pos.x, G.st.pos.z); safe.checkPinwheel(G.st.pos.x, G.st.pos.z); safe.checkTuho(G.st.pos.x, G.st.pos.z); safe.checkMeteor(G.st.pos.x, G.st.pos.z); safe.checkBell(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
   let mealStop = null;
-  const unmark = () => { const m = map(); if (m && markD && m.dest === markD) m.dest = prevD || null; markD = prevD = mealStop = null; };
+  const unmark = () => { releasePin(prevD); markD = prevD = mealStop = null; };
   function setMark(m, spot, meal = null) {
-    if (!markD || m.dest !== markD) prevD = m.dest || null;
     mealStop = meal;
-    m.dest = markD = { x: spot.x, z: spot.z, label: spot.name };
+    prevD = setPin(m, prevD, { x: spot.x, z: spot.z, label: spot.name });
+    markD = prevD.marker;
   }
   function mark(x = lastX, z = lastZ, quiet = false) {
     const m = map(), nx = core.nextSpot(x, z);
@@ -3367,6 +3391,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     if (list.some(r => r.gift)) save();
   };
   function tick(x, z) {
+    if (aboard()) return;
     lastX = x; lastZ = z;
     flushHeld(x, z);
     checkRail(x, z); checkPhoto(x, z);
@@ -3686,12 +3711,12 @@ body.photo-mode #view-hint{display:none}`;
   const tour = createTourCore(tourCatalog(CITY_DATA.cities, toXZ), core.saved);
   let tourSelection = null;
   let tourD = null, tourPrevD = null;
-  const tourDest = () => {
-    const m = map(); if (!m) return;
+  const tourDest = (explicit = true) => {
     const nx = tour.next();
-    if (!nx) { if (tourD && m.dest === tourD) m.dest = tourPrevD || null; tourD = tourPrevD = null; return; }
-    if (!tourD || m.dest !== tourD) tourPrevD = m.dest || null;
-    m.dest = tourD = { x: nx.stop.x, z: nx.stop.z, label: nx.stop.name };
+    if (!nx) { releasePin(tourPrevD); tourD = tourPrevD = null; return; }
+    const m = map(); if (!m) return;
+    tourPrevD = setPin(m, tourPrevD, { x: nx.stop.x, z: nx.stop.z, label: nx.stop.name }, explicit);
+    tourD = tourPrevD?.marker;
   };
   function drawTourRoute(st) {
     const t = tour.active, cv = D.getElementById?.('minic'); if (!t || !cv || !st?.pos) return;
@@ -3762,13 +3787,14 @@ body.photo-mode #view-hint{display:none}`;
   function checkTour(x, z, now = Date.now()) {
     if (!tour.active) { regionalPass?.step(x, z); return null; }
     // 다시 불러온 판(저장된 진행 중 투어)도 미니맵 고리와 목적지를 이어 감
-    hookMini(); if (!tourD) tourDest();
+    hookMini(); if (!tourD || tourPrevD.map !== map()) tourDest(false);
     const ev = tour.step(x, z, now), R = REWARD;
     if (!ev) return null;
     if (ev.done) toast?.(`🏆 ${tourLabel(ev.tour)} 시티 투어 한 바퀴 완주! ${ev.stop.name}까지 ${ev.total}곳 +${R.tour[0]} XP, ${R.tour[1].toLocaleString()}원`);
     else toast?.(`🚌 ${tourLabel(ev.tour)} 시티 투어 ${ev.n}/${ev.total}: ${ev.stop.name} 도착! 다음 ${ev.next.stop.name} ${fmtD(Math.hypot(ev.next.stop.x - x, ev.next.stop.z - z))}`);
     try { reward?.(ev.done ? R.tour[0] : R.tourStop[0], ev.done ? R.tour[1] : R.tourStop[1]); } catch {}
-    tourDest(); save();
+    tourDest(false);
+    save();
     return ev;
   }
   function tourCard(x, z) {
@@ -4560,7 +4586,8 @@ body.photo-mode #view-hint{display:none}`;
     tour.restore();
     tourSelection = null;
     weekly.sync(now);
-    if (hadTourDestination || !map()?.dest) tourDest();
+    // Refresh or release a tour hidden under another activity, too.
+    tourDest(hadTourDestination || !map()?.dest);
     const sum = saveSummary(core.saved);
     // 두 틀을 따로(겹친 틀은 영어 화면에서 로마자로 바뀜)
     const msg = mode === 'replace' ? `📥 여정을 덮어썼어요: 도시 ${sum.cities}곳, 발견 ${sum.spots}곳, 맛 지도 ${sum.food}곳, 철도 역 ${sum.rail}곳` : `📥 여정을 합쳤어요: 도시 ${sum.cities}곳, 발견 ${sum.spots}곳, 맛 지도 ${sum.food}곳, 철도 역 ${sum.rail}곳`;

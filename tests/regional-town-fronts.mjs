@@ -62,7 +62,24 @@ try {
 
 // 캔버스 모의(fillText 기록)
 const drawn = [];
-const ctx2 = new Proxy({}, { get: (t, k) => k === 'fillText' ? (s, x, y) => drawn.push([s, x, y]) : k in t ? t[k] : () => ({ data: new Uint8ClampedArray(4), width: 1 }), set: (t, k, v) => { t[k] = v; return true; } });
+let gradientStops = 0;
+function gradient(...coordinates) {
+  assert.ok(coordinates.every(Number.isFinite), 'finite canvas gradient');
+  return {
+    addColorStop(offset, color) {
+      assert.ok(offset >= 0 && offset <= 1);
+      assert.equal(typeof color, 'string');
+      gradientStops++;
+    }
+  };
+}
+const ctx2 = new Proxy({
+  createLinearGradient: gradient,
+  createRadialGradient: gradient,
+  fillText: (s, x, y) => drawn.push([s, x, y])
+}, {
+  get: (target, key) => key in target ? target[key] : () => ({ data: new Uint8ClampedArray(4), width: 1 })
+});
 const mockDoc = base => ({ ...(base && { baseURI: base }), createElement: () => ({ getContext: () => ctx2, width: 0, height: 0, style: {} }) });
 const sp = await import('../src/street-props.js');
 const rp = await import('../src/rooftop-props.js');
@@ -180,6 +197,12 @@ const rs = await runtime({ [`${built[0].tx},${built[0].tz}`]: { tx: built[0].tx,
 assert.equal(rs.day[0] + rs.day[1], 0, 'Seoul-listed chunk: none');
 // 번들 URL 적재
 {
+  const warn = console.warn, loadFailures = [];
+  gradientStops = 0;
+  console.warn = (...args) => {
+    if (args[0] === '[props]' && ['boards', 'hill-cover.js'].includes(args[1])) loadFailures.push(args.slice(1));
+    warn(...args);
+  };
   globalThis.document = mockDoc(pathToFileURL(path.resolve('public') + '/').href);
   try {
     const { createAllStreetProps } = await import('../src/street-props-bundle.js');
@@ -189,7 +212,9 @@ assert.equal(rs.day[0] + rs.day[1], 0, 'Seoul-listed chunk: none');
     const m = game.boards.life.life, p = { x: cx + 250, y: 0, z: cz + 250 };
     for (let f = 0; f < 4000 && !m.items.length; f++) { for (const a of all) a.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
     assert.ok(m.items.length > 0, 'town-fronts.js loaded from public/props through the bundle');
+    assert.ok(gradientStops > 0, 'bundle drew gradient textures');
+    assert.deepEqual(loadFailures, [], 'street layers must not silently drop textures');
     all.forEach(a => a.dispose());
-  } finally { delete globalThis.document; }
+  } finally { console.warn = warn; delete globalThis.document; }
 }
 console.log(`[PASS] regional-town-fronts ${JSON.stringify(stats)} | runtime gimje day ${rk.day.join('/')} night ${rk.night.join('/')}`);

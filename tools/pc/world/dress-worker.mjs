@@ -2,7 +2,7 @@ import { workerData,parentPort } from 'node:worker_threads';
 import { fitPerson,DETAIL } from './person.mjs';
 import { applySculpt } from './portrait.mjs';
 import { encodePerson } from './wear.mjs';
-import { socialFit } from './social-fit.mjs';
+import { socialFit,neckFit } from './social-fit.mjs';
 import { lookFrom } from '../../../public/people/wardrobe.js';
 
 const {base,look,sculpt,revision,session,level,social}=workerData;
@@ -19,8 +19,10 @@ for (const get of looks) {
     try {
       result=encodePerson(model,session,revision,detail);
       if (social) {
+        try { result.neck=neckFit(model,result); }
+        catch { console.warn('기본 목 자세 유지 / Keeping the original neck pose'); }
         try {
-          result.hands=socialFit(model,result);
+          result.hands=socialFit(model,result,social==='stance');
           result.motion=model.motion;
         } catch { console.warn('기본 자세 유지 / Keeping the original gesture pose'); }
       }
@@ -32,5 +34,5 @@ for (const get of looks) {
 if (!result) parentPort.postMessage({invalid:true});
 else {
   if (problem) result.replaced=problem;
-  parentPort.postMessage(result,[result.out,result.finish,result.expression,result.hands].filter(Boolean).map(b=>b.buffer));
+  parentPort.postMessage(result,[result.out,result.finish,result.expression,result.hands,result.neck].filter(Boolean).map(b=>b.buffer));
 }

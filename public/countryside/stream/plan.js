@@ -93,25 +93,50 @@ export function choose(t, draw) {
 
 export const reserved = (x, z) => Math.hypot(x, z) < HOME || PARKS.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);
 
-/** Whether the ground round a square has arrived. The overview that stands in for it is far too coarse for a bank */
-function loaded(x, z, r) {
-  const streamer = globalThis.__game?.streamer;
-  if (!streamer?.hasTerrainAt) return true;
-  return [[-r, -r], [r, -r], [-r, r], [r, r]].every(([a, b]) => streamer.hasTerrainAt(x + a, z + b));
+// hasTerrainAt is a lookup of the 1 km terrain tile (src/streamer.js).
+// A missing tile can cover a whole column of river cells. Check it once
+// per scan, leaving all six expensive bank searches for loaded cells.
+const TILE = 1000;
+
+export function bankReadiness() {
+  const tiles = new Map();
+  function loaded(streamer, x, z) {
+    const key = Math.floor(x / TILE) * 65536 + Math.floor(z / TILE);
+    let yes = tiles.get(key);
+    if (yes === undefined) {
+      yes = !!streamer.hasTerrainAt(x, z);
+      tiles.set(key, yes);
+    }
+    return yes;
+  }
+  return {
+    begin() {
+      if (tiles.size) tiles.clear();
+    },
+    ready(i, j) {
+      const streamer = globalThis.__game?.streamer;
+      if (!streamer?.hasTerrainAt) return true;
+      const x = (i + .5) * CELL, z = (j + .5) * CELL;
+      return loaded(streamer, x - CELL, z - CELL) && loaded(streamer, x + CELL, z - CELL) &&
+        loaded(streamer, x - CELL, z + CELL) && loaded(streamer, x + CELL, z + CELL);
+    },
+  };
 }
 
 export function pick(i, j, env) {
   const mx = (i + .5) * CELL;
   const mz = (j + .5) * CELL;
-  if (reserved(mx, mz)) return null;
-  if (!loaded(mx, mz, CELL)) return undefined;
+  // The empty share is unconditional in choose(). Avoid surveying both
+  // bank lines and computing county and bank traits for those cells.
+  const draw = hash(i, j, 302);
+  if (draw < EMPTY || reserved(mx, mz)) return null;
   const list = shores(env, i * CELL, j * CELL, CELL);
   if (!list.length || !env.county(mx, mz)) return null;
   const first = Math.floor(hash(i, j, 301) * list.length);
   for (let k = 0; k < Math.min(3, list.length); k++) {
     const bank = bankAt(env, ...list[(first + k) % list.length]);
     if (!bank || bank.width > 200 && Math.hypot(mx, mz) < HAN) continue;
-    const kind = choose(traits(env, bank), hash(i, j, 302));
+    const kind = choose(traits(env, bank), draw);
     if (!kind) return null;
     const { v, r } = circleOf(kind, bank);
     const [x, z] = bank.at(0, v);

@@ -70,18 +70,29 @@ function roadGrid(size, need, xMin = -Infinity, zMin = -Infinity, xMax = Infinit
       }
     }
   };
-  const hits = (x, z) => (grid.get(key(Mfloor(x / size), Mfloor(z / size))) || [])
-    .some(s => segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.w / 2 + ROAD_PAD);
+  const hits = (x, z) => {
+    const bucket = grid.get(key(Mfloor(x / size), Mfloor(z / size)));
+    if (bucket) for (const s of bucket) if (segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.w / 2 + ROAD_PAD) return true;
+    return false;
+  };
   return { grid, add, hits };
+}
+
+function stopCells(stops, size, reach) {
+  const cells = new Set();
+  for (const { x, z } of stops) {
+    for (let i = Mfloor((x - reach) / size); i <= Mfloor((x + reach) / size); i++)
+      for (let j = Mfloor((z - reach) / size); j <= Mfloor((z + reach) / size); j++) cells.add(key(i, j));
+  }
+  return cells;
 }
 
 export function* placeBusStopsSteps({ anchors, roads, cx, cz, R, heightAt, coverAt, isBlocked, avoid = [], stats = null }) {
   const localAnchors = anchors.filter(a => (a.x - cx) ** 2 + (a.z - cz) ** 2 <= R * R);
   if (!localAnchors.length) return [];
   // Only cells a shelter can reach are filled: within 56 m of a stop, plus half a shelter.
-  const cells = (size, reach) => { const S = new Set(); for (const a of localAnchors) for (let gi = Mfloor((a.x - reach) / size); gi <= Mfloor((a.x + reach) / size); gi++) for (let gj = Mfloor((a.z - reach) / size); gj <= Mfloor((a.z + reach) / size); gj++) S.add(key(gi, gj)); return S; };
   const reach = R + 60, near = Array.from(roads).filter(r => r.c <= 7);
-  const { add, hits: onCarriageway } = roadGrid(CELL, cells(CELL, 64), cx - reach, cz - reach, cx + reach, cz + reach);
+  const { add, hits: onCarriageway } = roadGrid(CELL, stopCells(localAnchors, CELL, 64), cx - reach, cz - reach, cx + reach, cz + reach);
   let nY = 0;
   for (const r of near) {
     if (!(++nY & 31)) yield; // 차도 격자도 나눠 만든다(넓은 반경의 도로 수백 개를 한 프레임에 칸에 넣으면 10 ms 넘게 멈췄다)
@@ -106,7 +117,7 @@ export function* placeBusStopsSteps({ anchors, roads, cx, cz, R, heightAt, cover
 
   const placed = [], arterials = near.filter(r => (r.c === 1 || r.c === 2) && !r.bridge && r.sidewalkRuns?.length);
   // 간선 선분 64m 칸 격자: 정류장마다 48m 안 칸의 선분만 본다(전체 간선 x 정류장 수를 매번 훑지 않게). 순서는 간선, 선분 순 그대로.
-  const AC = 64, { grid: AG, add: indexRoad } = roadGrid(AC, cells(AC, 48));
+  const AC = 64, { grid: AG, add: indexRoad } = roadGrid(AC, stopCells(localAnchors, AC, 48));
   for (let ri = 0; ri < arterials.length; ri++) {
     if (!(ri & 31)) yield;
     indexRoad(arterials[ri], ri);
@@ -178,8 +189,11 @@ COMPACT_FP.push(...POLE_FP);
 // ready(x, z): 정류장 자리 지형이 올라왔는지(아직이면 이번엔 건너뜀, 막힘으로 보지 않음)
 export function fitFixedStops(fixed, { cx, cz, R, roads = [], isBlocked = () => false, coverAt = () => 0, taken = [], ready = () => true }) {
   // 반경 안에 맞출 정류장이 없으면(서울 안은 늘 그렇다) 차도 격자를 만들지 않는다: 반경 480 m 도로를 칸에 넣는 데 수 ms 걸렸다. 결과는 같다(빈 목록)
-  if (!fixed.some(f => !f.v && (f.x - cx) ** 2 + (f.z - cz) ** 2 < R * R)) return { placed: [], compact: [] };
-  const { add, hits: onRoad } = roadGrid(CELL, null, cx - R - 20, cz - R - 20, cx + R + 20, cz + R + 20);
+  const local = fixed.filter(f => !f.v && (f.x - cx) ** 2 + (f.z - cz) ** 2 < R * R);
+  if (!local.length) return { placed: [], compact: [] };
+  // Maximum slide 6 m plus the far sign corner (4.96, -0.515) fits inside
+  // 12 m in every orientation, including the shifted compact fallback.
+  const { add, hits: onRoad } = roadGrid(CELL, stopCells(local, CELL, 12), cx - R - 20, cz - R - 20, cx + R + 20, cz + R + 20);
   for (const r of roads) if (r.c <= 5 && r.pts) add(r);
   const bad = (x, z) => onRoad(x, z) || coverAt(x, z) === 3 || isBlocked(x, z);
   const fits = (x, z, ux, uz, fp) => { const nx = -uz, nz = ux; for (const [u, v] of fp) if (bad(x + ux * u + nx * v, z + uz * u + nz * v)) return false; return true; };
@@ -192,8 +206,8 @@ export function fitFixedStops(fixed, { cx, cz, R, roads = [], isBlocked = () => 
       if (!hits(x, z, ux, uz, all, hl, hd) && fits(x, z, ux, uz, fp)) return { x, z };
     }
   };
-  for (const f of fixed) {
-    if (f.v || (f.x - cx) ** 2 + (f.z - cz) ** 2 >= R * R || !ready(f.x, f.z)) continue;
+  for (const f of local) {
+    if (!ready(f.x, f.z)) continue;
     const tl = Mhypot(f.tx, f.tz) || 1, ux = f.tx / tl, uz = f.tz / tl;
     const ok = find(f, ux, uz, SHELTER_LEN + .6, SHELTER_DEPTH + .6, FOOTPRINT);
     if (ok) { placed.push({ f, ...ok }); all.push(ok); continue; }

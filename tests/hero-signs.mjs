@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { LABELS, bareWindows, bars, labelAt, litBays, plates, shopBays, soilWalls } from '../public/props-ext/hero-signs.js';
 import { measurePanes, prepareLandmarkMaterial } from '../src/surface-highlights.js';
+import { STRIPS } from '../src/street-surfaces.js';
 
 const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 for (const [id, names] of Object.entries(LABELS)) {
@@ -120,8 +121,7 @@ console.log(`[PASS] ${Object.values(LABELS).flat().length} building names, sign 
 
 // The window grid of every glass strip is the one its sheet was painted with, and one rule decides which windows are lit.
 {
-  const code = fs.readFileSync('src/surface-highlights.js', 'utf8').match(/const STRIPS = (\{[\s\S]*?\n\});/)[1], strips = Function('return ' + code)();
-  for (const [name, grid] of Object.entries(strips)) {
+  for (const [name, grid] of Object.entries(STRIPS)) {
     if (name === 'avenue') continue;
     const py = fs.readFileSync(`scripts/blender/station_gangnam_${name}.py`, 'utf8');
     const painted = [...py.matchAll(/^    \d+: \(\([^)]*\), ?\([^)]*\), ?(\d+), ?(\d+), ?\d\),/gm)].flatMap(m => [+m[2], +m[1]]);

@@ -83,7 +83,7 @@ const E = [edge(0, 0, 1, -300, 0, 0, 0), edge(1, 1, 2, 0, 0, 200, 0, { stopS: 10
 // ---- 타고 내리기 한 바퀴 ----
 const el = () => ({ style: {}, hidden: false, textContent: '', kids: [], setAttribute() {}, addEventListener(k, f) { this[k] = f; }, append(...a) { this.kids.push(...a); for (const k of a) if (k && typeof k === 'object') k.parentNode = this; }, replaceChildren(...a) { this.kids = a; }, remove() {}, blur() {} });
 globalThis.document = { createElement: el, head: el(), body: el(), getElementById: () => null };
-function world({ pay = true, service } = {}) {
+function world({ pay = true, service, routes = [] } = {}) {
   const V = (x, y, z) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; } });
   const st = { mode: 'walk', onGround: true, pos: V(100, 10.1, 6), yaw: 0, camYaw: 0, walkPhase: 0, vy: 0 };
   const b = makeBus(-100, 2); Object.assign(b, { edge: E[0], off: false }); b.motion[0] = 200;
@@ -92,7 +92,7 @@ function world({ pay = true, service } = {}) {
   w.api = createBusBoarding({
     THREE, scene: { userData: {}, add() {} }, st, fleet: () => [b], uBusDoor: { value: new Float32Array(12) }, unseen: () => true, inShot: () => false, spawnAgent: () => false, busLine() {},
     nearestBus: () => null, frameBusExit() { w.framed = true; }, sample: (e, m, o) => { o[0] = e.pts[0] + e.dx0 * m[0]; o[1] = e.pts[1] + e.dz0 * m[0]; o[2] = e.dx0; o[3] = e.dz0; },
-    no: () => '101', name: () => '', fmt: s => s, toast: s => w.said.push(s), text: k => k, texts: {}, eachNear: (x, z, f) => E.forEach(f), now: () => w.t, night: () => 0, routes: () => [], service,
+    no: () => '101', name: () => '', fmt: s => s, toast: s => w.said.push(s), text: k => k, texts: {}, eachNear: (x, z, f) => E.forEach(f), now: () => w.t, night: () => 0, routes: () => routes, service,
     rider: () => w.rider, trip: () => w.trip, ride: a => { w.rider = a; w.trip = { bus: a, stops: 0 }; return true; }, drop: () => { w.rider = w.trip = null; },
   });
   // 버스는 20 km/h로 오다가 정류장에 9초 선다
@@ -155,6 +155,54 @@ function world({ pay = true, service } = {}) {
     await w.run(1); api.board(b, true); await w.run(12, () => w.paid); assert.equal(w.paid, 1, kind); assert.deepEqual(w.coach, want);
   }
 }
+
+{
+  // The same stop object can survive a teleport. A second visit needs a
+  // fresh loader, even when the route table and destination are unchanged.
+  const place = { name: '태안', x: -59566, z: 90821, kind: 'intercity', km: 140 };
+  const service = { coach: true, minute: 720, wish: '', due: () => [], places: () => [place] };
+  const { api, run, st, bus } = world({ service: () => service });
+  const requests = [], saved = globalThis.fetch;
+  globalThis.fetch = async (url, { signal }) => {
+    requests.push(signal);
+    return { ok: true, json: async () => JSON.parse(read('public/data/bus-terminals/' + url.pathname.split('/').at(-1))) };
+  };
+  const settled = async () => {
+    await import('../public/traffic-ext/bus-terminals.js');
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  try {
+    await run(.5);
+    assert.ok(api.stop);
+    assert.equal(api.places[0].name, place.name);
+    await settled();
+    assert.ok(api.places[0].words.includes('태안시외버스터미널'));
+    const first = requests.length;
+    assert.ok(first >= 2);
+    api.wait();
+    st.pos.x += 3000;
+    await run(.5);
+    assert.ok(!api.stop && !api.armed);
+    assert.ok(requests.every(signal => signal.aborted));
+    st.pos.x -= 3000;
+    await run(.5);
+    assert.ok(api.stop);
+    assert.equal(api.places[0].words, undefined);
+    await settled();
+    assert.ok(api.places[0].words.includes('태안공영버스터미널'));
+    assert.equal(requests.length, 2 * first);
+    api.seat(bus);
+    assert.ok(requests.every(signal => signal.aborted));
+    assert.deepEqual(api.places, []);
+    api.dispose();
+    await run(.1);
+    assert.equal(requests.length, 2 * first);
+  } finally {
+    api.dispose();
+    globalThis.fetch = saved;
+  }
+}
+
 // Doors can be open for the last passengers to leave. Exercise the B
 // key, automatic pickup, walking into the door and direct boarding.
 function openAtStop(service) {

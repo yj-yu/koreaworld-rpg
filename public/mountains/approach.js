@@ -5,15 +5,16 @@
 import { hash, tint, mix } from '../nature/kit.js';
 import * as trails from '../nature/hill-trails.js';
 import { gentle } from '../nature/hill-tops.js';
+import { ridgeLine, HALF, STEP } from './ridge-line.js';
 import { wayDown } from './top-rule.js';
 import { guidePost, ribbons, seasonBoard } from './signs.js';
 export const id = 'mountain-trail', R = trails.R, FINE = trails.FINE, RUN = 12;
 const { hypot, abs, max, min, floor, round } = Math;
-const SOIL = [.45, .38, .295], GRIT = [.55, .5, .425], HALF = .8;
+const SOIL = [.45, .38, .295], GRIT = [.55, .5, .425];
 
 /** Runs of a way for hill-trails: which work a stretch of RUN m gets from its grade and its side slope. rocky: bare rock tops get hewn stone, earthen ones sleepers */
 export function runs(way, H, seed, rocky) {
-  const L = trails.lineOf(way.pts, H), n = max(1, round(L.len / RUN)), st = L.len / n, out = [];
+  const L = (way.ridgeLine || trails.lineOf)(way.pts, H), n = max(1, round(L.len / RUN)), st = L.len / n, out = [];
   for (let k = 0; k < n; k++) {
     const a = k * st, b = a + st, [x, , z, ux, uz] = L.at(a + st / 2); let g = 0;
     for (let q = 0; q < 4; q++) g += abs(L.at(a + st * (q + 1) / 4)[1] - L.at(a + st * q / 4)[1]) / st;
@@ -27,10 +28,10 @@ export function runs(way, H, seed, rocky) {
 export function approach(s, env, to, notice) {
   const { H } = env, seed = s.p.i * 37 + 11, g = globalThis.__game, c = g?.streamer?.collider;
   const ok = (x, z) => env.cover(x, z) !== 3 && !c?.kindAt?.(x, z) && !c?.hits?.({ x, z }, 1.6) && !env.road(x, z, 2);
-  const pts = wayDown(H, s.x, s.z, gentle(H, s.x, s.z), { ok, from: 6 + (s.p.parts.sheet || 0) * .4 }); if (pts.length < 4) return [];
-  const way = { c: 7, w: 2.6, pts }, rocky = 'gvc'.includes(s.p.rock) && s.p.parts.tor > 1.5, out = runs(way, H, seed, rocky);
-  const len = (pts.length - 1) * 8, mark = (k, t, i, o) => { const [x, z] = pts[min(i, pts.length - 1)], [u, v] = pts[max(0, min(i, pts.length - 1) - 1)], l = hypot(x - u, z - v) || 1; out.push({ k, t, x, z, r: 4, dx: (x - u) / l, dz: (z - v) / l, seed, ...o }); };
-  for (let i = 0; i < len / RUN; i++) { const [x, z] = pts[min(pts.length - 1, round(i * RUN / 8))]; out.push({ k: 'soil' + i, t: 'soil', x, z, r: RUN, way, a: i * RUN, b: min(len, (i + 1) * RUN), seed: seed + i }); }
+  const pts = wayDown(H, s.x, s.z, gentle(H, s.x, s.z), { ok, step: STEP, from: 6 + (s.p.parts.sheet || 0) * .4 }); if (pts.length < 4) return [];
+  const way = { c: 7, w: 2.6, pts, ridgeLine, edgeSeed: seed }, rocky = 'gvc'.includes(s.p.rock) && s.p.parts.tor > 1.5, out = runs(way, H, seed, rocky);
+  const len = (pts.length - 1) * STEP, mark = (k, t, i, o) => { const [x, z] = pts[min(i, pts.length - 1)], [u, v] = pts[max(0, min(i, pts.length - 1) - 1)], l = hypot(x - u, z - v) || 1; out.push({ k, t, x, z, r: 4, dx: (x - u) / l, dz: (z - v) / l, seed, ...o }); };
+  for (let i = 0; i < len / RUN; i++) { const [x, z] = pts[min(pts.length - 1, round(i * RUN / STEP))]; out.push({ k: 'soil' + i, t: 'soil', x, z, r: RUN, way, a: i * RUN, b: min(len, (i + 1) * RUN), seed: seed + i }); }
   if (to) mark('post', 'post', 1, { to, p: s.p }); mark('ribbon', 'ribbon', 9, {}); if (notice) mark('board', 'board', pts.length - 2, { notice });
   return out;
 }
@@ -39,10 +40,11 @@ export function* build(s, env, out) { yield* (OWN[s.t] || trails.build)(s, env, 
 
 // trodden ground: a band whose edges wander, pressed a little into the grass, darker in the middle where most feet go
 function* soil(s, env, out) {
-  const L = trails.lineOf(s.way.pts, env.H), y0 = env.H(s.x, s.z), n = 8, o = out.far, rows = []; o.at(s.x, y0, s.z).mark(1);
+  const L = ridgeLine(s.way.pts, env.H), y0 = env.H(s.x, s.z), n = 8, o = out.far, rows = []; o.at(s.x, y0, s.z).mark(1);
+  // The width is keyed to distance on the whole trail, not the run's colour seed.
   for (let i = 0; i <= n; i++) {
-    yield; const a = s.a + (s.b - s.a) * i / n, w = d => HALF * (1 + .28 * (hash(s.seed + floor((a + .01) * 2), d, 3) - .5)), row = [];
-    for (const d of [-w(1), -.3, .3, w(2)]) { const q = L.at(a, d); row.push([q[0] - s.x, q[1] - y0 + .02, q[2] - s.z]); }
+    yield; const a = s.a + (s.b - s.a) * i / n, w = d => HALF * (1 + .28 * (hash(s.way.edgeSeed + floor((a + .01) * 2), d, 3) - .5)), row = [];
+    for (const d of [-w(1), -.3, .3, w(2)]) { const q = L.at(a, d); row.push([q[0] - s.x, q[1] - y0, q[2] - s.z]); }
     rows.push(row);
   }
   for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) {
