@@ -151,6 +151,32 @@ const own = planter({ free, H, river: true, trees: [], lit: () => true }); for (
   look(-50, 0); picture(gpu); const at = m => m ? Array.from({ length: m.count }, (_, i) => [...m.instanceMatrix.array.subarray(i * 16 + 12, i * 16 + 15)].join()).sort().join() : '';
   const back = meshes.map(at); look(50, 0); picture(gpu); assert.deepEqual(meshes.map(at), back, 'no plant lost or doubled');
   assert.ok(first > 20, 'the hook of the scene still runs');
+  // Exercise both ends of the shared budget. The final plant is beyond
+  // capacity. Moving the player forces a refill on each quality change.
+  const bed = plants.done.values().next().value;
+  for (const [low, split, cap] of [[false, 1500, 9000], [true, 0, 1500], [false, 3000, 9000]]) {
+    globalThis.__game.env = { quality: low ? 'low' : 'high' };
+    globalThis.__game.st.pos.x = globalThis.__game.st.pos.x ? 0 : 7;
+    const f = bed.f = new Float32Array(3001 * 18);
+    for (let i = 0; i <= 3000; i++) {
+      const row = i * 18;
+      new THREE.Matrix4().makeTranslation(1 + i / 4096, 0, 0).toArray(f, row);
+      f[row + 16] = (i + 1) / 4096;
+      f[row + 17] = i < split ? 1 : 4;
+    }
+    tick(); picture(gpu);
+    assert.equal(plants.count, cap);
+    for (const [name, begin, end, type] of [['park-plants', 0, split, 1], ['park-plants-light', split, cap / (low ? 2 : 3), 4]]) {
+      const mesh = scene.getObjectByName(name), copies = low ? 2 : 3;
+      assert.equal(mesh?.count ?? 0, (end - begin) * copies);
+      for (let i = begin; i < end; i++) for (let j = 0; j < copies; j++) {
+        const at = (i - begin) * copies + j;
+        assert.equal(mesh.instanceMatrix.array[at * 16 + 12], 1 + i / 4096);
+        for (let c = 0; c < 3; c++) assert.equal(mesh.instanceColor.array[at * 3 + c], (i + 1) / 4096);
+        assert.equal(mesh.geometry.attributes.aType.array[at], type + (j ? 8 : 0));
+      }
+    }
+  }
   plants.dispose(); Object.assign(globalThis, { fetch: kept.fetch, document: kept.document, setInterval: kept.setInterval, requestAnimationFrame: kept.raf, cancelAnimationFrame: kept.caf, __game: kept.__game });
   console.log('plants drawn: ' + seen + ' of ' + all);
 }

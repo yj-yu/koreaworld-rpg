@@ -22,6 +22,7 @@ const OWN_CHECK = 'its own full check is not finished';
 const urgent = 'urgent'; // Published as soon as it lands.
 const repo = 'repos/yj-yu/koreaworld-rpg/';
 const lanes = 2; // Combined results checked side by side. Each one takes up to eight of about twenty runners.
+const groupSize = 15; // The most PRs in one combined result. See nextTrials.
 const few = 3; // So many latecomers are worth a check of their own.
 const options = { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] };
 const git = (...args) => execFileSync('git', args, options).trim();
@@ -130,13 +131,15 @@ export function rank(pr) {
 }
 
 // Suspects are groups known to fail together. Urgent PRs ride in a group of their own, so that no other PR
-// can hold them up. Everyone else rides in one group.
-export function nextTrials(ready, suspects, max = lanes, first = []) {
-  const groups = suspects.map(g => g.filter(n => ready.includes(n))).filter(g => g.length);
+// can hold them up. Everyone else rides in groups of at most `most`, in the order they queued: one PR in about fifteen
+// fails with the others, so a group of 185 never passed and was halved for hours while nothing landed.
+export function nextTrials(ready, suspects, max = lanes, first = [], most = groupSize) {
+  const cut = g => Array.from({ length: Math.ceil(g.length / most) }, (_, k) => g.slice(k * most, (k + 1) * most));
+  const groups = suspects.map(g => g.filter(n => ready.includes(n))).filter(g => g.length).flatMap(cut);
   const held = new Set(groups.flat()), free = ready.filter(n => !held.has(n));
-  const front = free.filter(n => first.includes(n)), rest = free.filter(n => !first.includes(n));
-  const all = (front.length ? [front, ...groups, rest] : [rest, ...groups]).filter(g => g.length);
-  return { trials: all.slice(0, max), later: all.slice(max).filter(g => g !== rest) };
+  const front = free.filter(n => first.includes(n)), rest = cut(free.filter(n => !first.includes(n)));
+  const all = (front.length ? [front, ...groups, ...rest] : [...rest.slice(0, 1), ...groups, ...rest.slice(1)]).filter(g => g.length);
+  return { trials: all.slice(0, max), later: all.slice(max).filter(g => !rest.includes(g)) };
 }
 
 // A failed group becomes two halves. A single failed PR leaves the train.

@@ -1006,6 +1006,10 @@ The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134
 
 The [fishing village](https://www.flickr.com/photos/32681890%40N06/25771594780/) and [village panorama](https://www.flickr.com/photos/32681890%40N06/27812233894) show repeated low roofs and whitewashed walls. The [Rason street](https://www.flickr.com/photos/zaruka/9150560036/) and [courtyard](https://www.flickr.com/photos/zaruka/9132462862/) show blue eaves and frames, narrow flues and small attached outbuildings. The twelve stepped footprints on either side of [the lane](https://www.openstreetmap.org/way/1283011338) and beyond its junction have no recorded floor counts or roof shapes. The photographs are regional references. The one-storey form, five-metre ridges, kitchen wings, openings, colours and finishes are estimates.
 
+[골목의 붉은 벽돌담과 가지를 짧게 친 나무](https://www.flickr.com/photos/zaruka/9150560036/), [담 위의 흰 울타리와 빨래](https://www.flickr.com/photos/zaruka/9132462862/), [라선 사진 모음의 옷과 나란히 널어 둔 생선](https://www.qsl.net/ah6hy/rason.html)을 참고했다. 담장 길이와 출입구, 나무 수, 생선 모양과 수량, 자전거와 빨래 도구는 추정이다. 사진 자체는 게임에 넣지 않았다.
+
+The [roadside wall and pollarded trees](https://www.flickr.com/photos/zaruka/9150560036/), [pickets and clothesline](https://www.flickr.com/photos/zaruka/9132462862/) and [fish drying beside clothes in the Rason photographs](https://www.qsl.net/ah6hy/rason.html) informed the yards. The walls and gates, tree count, shape and number of fish, bicycles and washing equipment are estimates. The game uses original geometry and procedural textures.
+
 해안선과 집들이 모인 구역은 아래 두 장면에서 확인했다. 10 m 해상도에서 개별 지붕이나 창의 모양은 구별할 수 없다.
 
 The two scenes place the cluster of houses relative to the shore. Individual roof shapes and windows are below the resolution of the imagery.

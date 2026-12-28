@@ -15,7 +15,7 @@ import { ferryFare } from './fare.js';
 import { dayType } from '../lib/shop-hours.js';
 import { gameDay } from '../lib/game-day.js';
 import { logSpend } from '../lib/spend-log.js';
-import { plan, solids, build, boardMesh, places, world, inside, BOARD } from './quay.js';
+import { plan, solids, build, boardMesh, places, world, inside, gatePass, BOARD } from './quay.js';
 const { hypot, sin, cos, atan2, PI, min, max, abs, round, ceil } = Math;
 
 const SEE = 1500, SHIP = 2600, CLEAR = 34;
@@ -209,7 +209,8 @@ export function createHarbours({ THREE, scene, boats }) {
         const p = on ? poseAt(P.l, P.e, st) : { x: P.at[0], z: P.at[1], yaw: P.f }; steer(P, p); P.steer = true; P.pose = p;
         if (!Q) continue;
         const open = on && st.open, S0 = g.st, [a, b] = inside(Q.pl, S0.pos.x, S0.pos.z), gx = Q.pl.gang.x1, onway = a < gx + 0.1 && a > 0 && abs(b - Q.pl.gang.z) < 1.4 && S0.pos.y > min(Q.pl.gang.y0, Q.pl.gang.y1) - 0.4;
-        Q.lift += max(-dt / 3, min(dt / 3, (open ? 0 : 1) - Q.lift)); const pass = open && (has(P) || a < gx + 0.15);
+        Q.lift += max(-dt / 3, min(dt / 3, (open ? 0 : 1) - Q.lift));
+        const pass = gatePass(open, has(P), Q.bodies.gate.on, a - gx);
         Q.out += max(-dt / 0.7, min(dt / 0.7, (pass && abs(b - Q.pl.gang.z) < 4 && abs(a - gx) < 5 ? 1 : 0) - Q.out)); pose(Q, Q.lift, Q.out);
         Q.bodies.gate.on = !pass; const was = Q.bodies.gang.on, down = Q.lift < 0.05; Q.bodies.gang.on = down;
         if (was && !down && S0.mode === 'walk' && onway && a > Q.pl.gang.x0 + 0.5) ashore(P); // still on the gangway as it goes up

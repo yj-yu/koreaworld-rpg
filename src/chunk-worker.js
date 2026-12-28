@@ -294,7 +294,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
     const top = max(datum + (fitted?.deck ?? h), gmax + min(h, 2.6));
     if (walls?.(b, wallB, isNear && detB, coll, base, top, ht, box, quad, earcut, ax, az, a0, w0, a1, w1, I.roofPalette || [])) continue;
     const r = hr(3, 3), r2 = rR(qz * 5, qx * 2), norm = !palaceGate && !isFill, jt = x => .93 + x * .14;
-    const ov = norm && hitC(I.bldgColors, qx, qz), os = i => ov.slice(i, i + 3);
+    const ov = norm && (hitC(I.bldgColors, qx, qz) || SM?.look?.(b, cx, cz)), os = i => ov.slice(i, i + 3);
     // Registered new apartment towers (window patterns 9 and up) have flush walls and a roof of their own.
     // Halfway between codes 8 and 9. Even 2.08 % 1 can exceed .08 on a shop with piers.
     const est = ov?.[12] % 1 > .085;
@@ -332,7 +332,8 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
       EL.every(([x,z,L],i) => { const prev=EL[i + 3 & 3]; return L>=4 && abs(x*prev[0]+z*prev[1])<=.17; }))
       hipRise = min(gable ? 2 : 2.4, min(EL[0][2], EL[1][2]) * (gable ? .15 : .3));
     if (k == 2 && h < 15 && !hipRise && !roofIsGiwa && (r * 9 % 1 < .28 || roofIdx < 3)) rc = lin(TB[3][roofIdx % 2 + 1]);
-    SM?.pf(wc,cx,cz,glass,r,h,norm,ov,roofIsGiwa,rc,a1-a0);
+    SM?.pf(wc,cx,cz,glass,r,h,norm,ov,roofIsGiwa,rc,a1-a0,k);
+    const skin = norm && !ov && !glass && !roofIsGiwa && SM?.skin?.(wc, cx, cz, k, h);
     const piloti = dfN && k == 2 && r2 < .5 && h9;
     if (skip?.[bIdx >> 3] >> (bIdx & 7) & 1) {
       if (norm && !(b.mid || ov || glass || gw || hipRise || balc || piloti || isNear && open)) { coll.push(mkC(P, x0, z0, x1, z1, top, { k, gw })); aroof.push(bIdx, max(1, rc.reduce((a, v) => a * 64 + round(min(1, v) ** (1 / 2.2) * 63), 0))); continue; }
@@ -419,8 +420,9 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
         }
       }
       const sideWall = pw || slabW > 0 && abs(dx * ax + dz * az) / L < .5 && L <= slabW * 1.25, nw = palaceGate || sideWall;
-      const c0 = mul(wc, shade * (sideWall ? .94 : 1));
-      const uLo = nw ? sideWall && c0[0] - c0[2] > (c0[0] + c0[1] + c0[2]) / 8 ? -.06 : .06 : u0, uHi = nw ? .06 : u1;
+      const wf = skin ? skin[[3, 7, 12].some(d => onRoad(...ep(.5, d), 1)) ? 0 : 1] : wc;
+      const c0 = mul(wf, shade * (sideWall ? .94 : 1));
+      const uLo = nw ? sideWall && tower ? .08 + rows / 1e3 : sideWall && c0[0] - c0[2] > (c0[0] + c0[1] + c0[2]) / 8 ? -.06 : .06 : u0, uHi = nw ? sideWall && tower ? uLo + 4e-5 : .06 : u1;
       const gi = W == wallB ? ht(xi, zi) : 0, gj = W == wallB ? ht(xj, zj) : 0, gL = min(gi, gj) || gc;
       // A tall storefront can swallow an entire registered upper row.
       // Keep the recorded count when every remaining floor has room for
@@ -455,8 +457,8 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
         } else W.q(A, Bv, B2, A2);
       }
       W.q(A2, B2, wv(1, facadeTop), wv(0, facadeTop));
-      if (balc && !sideWall && L >= 6 && (m => seq(m).every(t => AR[4].every(o => !inB(...ep((.05 + t * (L - .1) / m) / L, o)))))(ceil(L * 2))) {
-        const bc = wc.map((v, i) => min(1, v * .3 + (i > 1 ? .6 : .62)) * shade), bu = mul(bc, .6), q = .2 / L, m2 = ceil(L / 2);
+      if (balc && !sideWall && L >= 6 && !SM?.back?.(nx, nz) && (m => seq(m).every(t => AR[4].every(o => !inB(...ep((.05 + t * (L - .1) / m) / L, o)))))(ceil(L * 2))) {
+        const bc = mul(wc, 1.03 * shade), bu = mul(bc, .6), q = .2 / L, m2 = ceil(L / 2);
         const ge = max(...seq(m2).map(t => (t = ep(t / m2, .2), ht(...t) + (onRoad(...t, .1, 4) ? 2.5 : 2.2))));
         let lb = 0, lt = 0;
         for (let f = 1; f < rows; f++) {
@@ -464,17 +466,18 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
           if (y1 > facadeTop - .2) break;
           if (y0 < ge) continue;
           lb ||= y1; lt = y1;
-          edgeQuad(detB, q, 1 - q, .2, y0, y1, bc, 2);
+          edgeQuad(detB, q, 1 - q, .2, y0, y1, bc, 2, u1, u0, f + .1);
           edgeQuad(glassB, 0, 1, .1, y1, min(y0 + floorA - .35, facadeTop), PALETTE[10], undefined, round(L / 1.6), 0, .2, .96);
           quad(detB, [ep(q, 0), ep(1 - q, 0), ep(1 - q, .2), ep(q, .2)].map(([x, z]) => [x, y0, z]), 0, -1, 0, bu, 2);
         }
         if (lb) {
           const sx = nx * .6, sz = nz * .6, pts = [xi, zi, xj, zj, xj + sx, zj + sz, xi + sx, zi + sz];
           coll.push(mkC(pts, ...polyBB(pts), lt, { lb, ledge: floorA }));
+          SM?.piers2?.(edgeQuad, detB, L, u0, u1, lb - 1.2, facadeTop, bc);
         }
       }
       if (detailFacade) {
-        const cc = mul(dm & 1 ? ac0 : glass ? TB[11] : wc, shade);
+        const cc = mul(dm & 1 ? ac0 : glass ? TB[11] : wf, shade);
         eq(wallB, facadeTop, top, cc);
         if (dm) {
           const ac = mul(ac0, shade), ew = (a, b, o, y0, y1) => edgeQuad(wallB, a, b, o, y0, y1, ac);
