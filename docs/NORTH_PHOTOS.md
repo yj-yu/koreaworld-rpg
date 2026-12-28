@@ -782,6 +782,13 @@ The wide view shows pale walls outside the two pillars, raised central shelves, 
 
 The square and street views show conifers of different heights, with glimpses of the façades between the branches. Light bands near the ground suggested whitewash. Eleven trees fit the paths and planters in the game. Species, exact heights, roots and edging around each tree are estimates.
 
+<a id="hoeryong-willows"></a>
+### 흰 건물 앞 가로수 / Street trees in Hoeryong
+
+[회령 광장 전경](https://www.flickr.com/photos/zaruka/9165867332/)과 [거리 사진](https://www.flickr.com/photos/zaruka/9163648145/)에서 길 양쪽의 수관이 보도 위로 길게 늘어지는 모습에 주목했다. 수종은 수양버들로 추정해 표현했다. 나무 수, 높이, 식재 간격, 둥근 테두리와 계절별 잎빛은 게임 속 출입구와 보행로에 맞춰 정했다.
+
+The trees in the square and street photographs form drooping canopies over the pavements. We modelled them as weeping willows. The species is uncertain. Tree count, height, spacing, round edging and seasonal colours are interpretations fitted around the doors and footpaths.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 

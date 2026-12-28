@@ -416,6 +416,10 @@ The flower beds outside the two pillars have three planting heights. Visit the s
 
 Conifers beside the pillars have whitewashed trunks. Gaps between the taller and shorter trees frame the white walls and blue roofs.
 
+흰 벽을 따라 버드나무 열여덟 그루가 줄지어 있다. 돌 테두리 안에서 자라난 가지는 여름이면 보도에 그늘을 드리운다. 겨울에는 가는 갈색 가지 사이로 맞은편 창문이 보인다.
+
+Eighteen willows line the white buildings. Their branches shade the pavements in summer. In winter the opposite windows show through thin brown switches.
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)

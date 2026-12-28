@@ -31,6 +31,7 @@ import { createScenery as avenueRoofs, streetBlocks } from '../public/app-ext/no
 import { createScenery as avenueWindows } from '../public/app-ext/north-hoeryong-windows.js';
 import { createScenery as stonePlanters } from '../public/app-ext/north-hoeryong-planters.js';
 import { createScenery as conifers } from '../public/app-ext/north-hoeryong-conifers.js';
+import { createScenery as avenueWillows } from '../public/app-ext/north-hoeryong-willows.js';
 import { createScenery as flowerbed } from '../public/app-ext/north-hoeryong-flowerbed.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
@@ -2103,6 +2104,60 @@ try{
     late.dispose();resolve(null);await late.ready;
     assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
     console.log('[PASS] Hoeryong conifers',tris,'triangles',bytes,'bytes, eleven trunks and needle masks');
+  }
+  {
+    const site=hoeryongSquare,a=site.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const make=(terrain=world.north.terrain)=>avenueWillows({T,scene,sites:[site],terrain,collider});
+    const view=make();
+    let season='bare';
+    const read=()=>({k:season});
+    view.watch(read,0);
+    await view.ready;
+    assert.equal(scene.children.length,1);
+    const mesh=scene.getObjectByName('KP Hoeryong willows');
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(mesh.isInstancedMesh&&mesh.count===18&&tris<20000&&bytes<2e6);
+    const g=mesh.geometry,map=mesh.material.map;
+    const mask=()=>{
+      let count=0;
+      for(let j=0;j<256;j++)for(let i=0;i<456;i++)if(map.image.data[4*(512*j+i)+3])count++;
+      return count;
+    };
+    const twigs=mask(),bare=g.drawRange.count;
+    assert.ok(twigs>4000&&bare<g.index.count&&bare>0);
+    let version=map.version;
+    assert.ok(version>0);
+    for(const [i,k] of ['spring','summer','autumn','bare'].entries()){
+      season=k;
+      const time=(i+1)*86400000;
+      view.watch(read,time);
+      assert.equal(map.version,++version);
+      view.watch(read,time+2000);
+      view.watch(read,time+86400000-36000000);
+      assert.equal(map.version,version);
+      assert.equal(g.drawRange.count,k==='bare'?bare:g.index.count);
+      if(k==='bare')assert.equal(mask(),twigs);
+      else assert.ok(mask()>twigs*3);
+    }
+    const trees=collider.extra.slice(base);
+    assert.equal(trees.length,36);
+    for(let i=0;i<trees.length;i+=2){
+      const {x0,x1,z0,z1}=trees[i],x=(x0+x1)/2,z=(z0+z1)/2;
+      const h=surfaceAt(x,z);
+      const hit=(u,v,y)=>!!collider.push({x:x+c*u-s*v,z:z+s*u+c*v},.43,h+y);
+      assert.ok(hit(.57,0,.31)&&hit(.14,0,1.41));
+      for(const side of [-1,1]){
+        assert.ok(!hit(side*1.24,0,.31)&&!hit(0,side*1.24,.31));
+        assert.ok(!hit(side*.74,0,1.41));
+      }
+    }
+    releaseOwned(view,mesh.geometry);
+    assert.equal(getReleased(),4);assert.equal(collider.extra.length,base);
+    let resolve;
+    const late=make(()=>new Promise(r=>{resolve=r;}));
+    late.watch(read);late.dispose();resolve(null);await late.ready;
+    assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+    console.log('[PASS] Hoeryong willows',tris,'triangles',bytes,'bytes, four seasons and eighteen wells');
   }
   {
     const {x,z,angle}=kosan,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
