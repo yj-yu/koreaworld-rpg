@@ -13,7 +13,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { ChunkCollider } from '../src/streamer.js';
+import { ChunkCollider, createRoadQueries } from '../src/streamer.js';
 import { ROOF_PALETTE, CHUNK_SIZE } from '../src/chunk-format.js';
 import { createKoreaStreamer } from '../src/korea-stream.js';
 import { decodeTerrainTile } from '../src/chunk-decode.js';
@@ -95,9 +95,11 @@ console.log('[PASS] 1. real downtown chunks: ' + JSON.stringify(res));
 {
   const [, x, z] = SPOTS[0];
   const coll = new ChunkCollider(); for (const [k, c] of built) coll.setChunk(k, c.coll);
-  const segs = [...built.values()].flatMap(c => c.roads);
+  // Use the live chunk lookup. Returning every city for every neighbour spends
+  // the shared frame budget copying unrelated roads before placement can run.
+  const roads = createRoadQueries(new Map(Array.from(built, ([key, c]) => [key, { lod: 'near', rs: c.roads }])));
   const glow = { value: 0 };
-  const streamer = { root: { children: [] }, mats: {}, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround() { yield* segs; } };
+  const streamer = { root: { children: [] }, mats: {}, committedCount: 1, hasTerrainAt: () => true, ...roads };
   const scene = new THREE.Scene(), pools = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: { uGlow: glow } }));
   pools.name = 'streetlight-pools'; scene.add(pools);
   const run = async manifest2 => {
@@ -105,6 +107,7 @@ console.log('[PASS] 1. real downtown chunks: ' + JSON.stringify(res));
     const p = { x, y: 0, z };
     glow.value = 0;
     for (let f = 0; f < 6000 && (f < 10 || layer.busy); f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
+    assert.equal(layer.busy, false, 'downtown placement completes within the frame limit');
     return layer;
   };
   const layer = await run({ origin: O, chunks: {} });
