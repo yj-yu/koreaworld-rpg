@@ -16,7 +16,8 @@ function aggregate(T) {
   for(let i=0;i<data.length;i+=4) {
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
     const k=183+(seed>>>26);
-    data.set([k,k,k,255],i);
+    data[i]=data[i+1]=data[i+2]=k;
+    data[i+3]=255;
   }
   const tex=new T.DataTexture(data,size,size);
   tex.wrapS=tex.wrapT=T.RepeatWrapping;
@@ -304,7 +305,12 @@ export function buildAirport(T,scene,collider,field,time) {
     root.add(stand.cabin);
     stand.sleeve=sleeve.finish();
     const [x,,originZ]=pt(t,t.door,0,0);
+    // The sleeve is stationary while passengers walk through it. Only
+    // rebuild its local transform during docking and pushback.
+    let extension;
     stand.extend=f=>{
+      if(f===extension)return;
+      extension=f;
       const scale=1-f, a=scale*t.u, b=scale*t.v;
       stand.sleeve.matrixAutoUpdate=false;
       stand.sleeve.matrix.set(

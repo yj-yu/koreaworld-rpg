@@ -1,6 +1,6 @@
 import {cabinPrompt,targetSeat} from './seats.js';
 import {cabinShape,cabinMesh,flightDeckLeaf,flightDeckDoor,aisle,seats,seatNear} from './cabin.js';
-import {cabinScreens,cell} from './cabin-screens.js';
+import {beltOn,cabinScreens,cell} from './cabin-screens.js';
 import {flightDeck,PILOT_EYE} from './flight-deck.js';
 import {decals} from '../app-ext/interior-kit.js';
 import {flightPanel} from '../app-ext/flight-panel.js';
@@ -12,8 +12,7 @@ const door=21-5.3, floor=3.45, eyeHeight=1.6;
 const tr=s=>globalThis.__i18n?.tr?.(s)??s;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const moves=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'];
-// The seat belt sign: nobody gets up during these parts of a scheduled flight.
-const strapped=['roll','climb','approach','land'];
+
 
 function screenMesh(T,screens) {
   const quads=decals();
@@ -138,7 +137,7 @@ export function flightView(T,st,model,pilot,toast){
       me.x=0;me.z=flightDeckDoor-.35;
       at='up';straighten(Math.PI);
     } else {
-      if(!pilot&&strapped.includes(st.airRide?.stage)) {
+      if(!pilot&&beltOn(st.airRide?.stage)) {
         if(performance.now()-told>4000){told=performance.now();say('좌석벨트 표시등이 켜져 있습니다. 잠시 뒤에 일어나세요.');}
         return;
       }
@@ -216,7 +215,7 @@ export function flightView(T,st,model,pilot,toast){
         at='deck';st.car.auto=null;mode=0;straighten();show();
       }
       // Before the take-off run and the approach everybody is belted in again.
-      if(!pilot&&at==='up'&&strapped.includes(st.airRide?.stage)) {
+      if(!pilot&&at==='up'&&beltOn(st.airRide?.stage)) {
         seat=plan?.nearest(me.x,me.z)||seatNear(me.x,me.z,60)||seat;
         at='seat';if(mode===1)mode=0;straighten();show();
         say('좌석벨트 표시등이 켜져 가까운 좌석에 앉았습니다.');
@@ -229,8 +228,9 @@ export function flightView(T,st,model,pilot,toast){
       if(!started){build();show();}
       if(!body)show();
       const near=at==='up'&&this.inside&&!atDeck()?nearby():null;
-      prompt?.offer(!this.inside?'':at==='deck'?(st.car.agl>150||st.car.agl<.3&&Math.abs(st.car.speed)<.6?'일어나기':''):at==='seat'?'일어나기':
-        atDeck()?'조종석에 앉기':near?.cls.sit,at==='up',near);
+      const locked=!pilot&&at==='seat'&&beltOn(st.airRide?.stage);
+      prompt?.offer(!this.inside?'':locked?'좌석벨트 착용 중':at==='deck'?(st.car.agl>150||st.car.agl<.3&&Math.abs(st.car.speed)<.6?'일어나기':''):at==='seat'?'일어나기':
+        atDeck()?'조종석에 앉기':near?.cls.sit,at==='up',near,me.z,locked);
       if(!this.inside)return;
       const night=globalThis.__game?.env?.tod==='night';
       for(const o of cabin.children)if(o.material.vertexColors)o.material.color.setScalar(night ? .55:1.45);
@@ -238,8 +238,7 @@ export function flightView(T,st,model,pilot,toast){
       if(deck?.visible)display?.(st.car,dt);
       if(cabin.visible&&screens) {
         const ride=st.airRide;
-        screens.update({run:ride?.run,from:ride?.field,left:ride&&!ride.manual?ride.route.duration-ride.elapsed:null,total:ride?.route.duration,
-          pos:st.airRide?st.pos:st.car.pos,speed:pilot?st.car.speed:0,stage:ride?.stage},dt);
+        screens.update(ride,ride?st.pos:st.car.pos,pilot?st.car.speed:0,dt);
       }
       // Only a drag turns the head. Taxiway alignment can change camYaw
       // when handing control to the pilot without any user input.

@@ -45,6 +45,13 @@ export function stateAt(l, s) {
   const stage = u < STAY ? 'quay' : u < STAY + l.T ? 'out' : 'in';
   return { n, u, stage, left: (stage === 'quay' ? 0 : l.P) + STAY - u, open: u > OUT && u < STAY - IN, sea: stage === 'out' ? STAY + l.T - u : 0, land: l.P - u };
 }
+// The three-second descent ends when boarding starts. Opening the gate
+// first would admit a ticket holder onto a ramp without a walkable floor.
+// Use the sailing clock, including when a client streams in mid-cycle.
+export function gangwayLift(st, on) {
+  return on && st.stage === 'quay' ? c01(max(OUT - st.u, IN - st.left) / 3) : 1;
+}
+
 /** Pose of the boat that belongs to end e (0 or 1) in state st: { x, z, yaw, v } */
 export function poseAt(l, e, st) {
   const w = l.ways[e], k = w.T / l.T; // the shorter way out is sailed a little slower, so both boats arrive together

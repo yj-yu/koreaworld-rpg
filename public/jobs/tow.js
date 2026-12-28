@@ -1,7 +1,7 @@
 // 견인차 기사 근무(번들 밖, jobs/duty.js가 부른다): 길에서 멈춘 차에 가서 배터리를 살리고, 타이어를 갈고, 못 움직이는 차는 걸어 끌고 간다.
 // 멈춘 차는 길거리 교통의 차 한 대다: 비상등을 켜고 그 자리에 선다(ag.em, ag.hz). 끌기 시작하면 같은 모습의 따로 그리는 차로 바뀐다(traffic-ext/tow-kit.js).
 // 견인차도 거리의 견인차와 같은 모습이다. 팔과 쇠줄, 뒤 축이 따라오는 움직임은 사고 현장의 견인차(traffic-ext/wrecks.js)와 같은 계산을 쓴다.
-// 추정과 단순화: 신고의 갈래와 비율, 보수, 일하는 시간(실제로는 10 ~ 30분). 끌고 갈 곳은 가까운 주유소에 딸린 경정비소로, 주유소 자료가 없는 서울에서는 1 km쯤 떨어진 길가로 친다(지도에 정비소 자료가 없다).
+// 추정과 단순화: 신고의 갈래와 비율, 보수(pay.js), 일하는 시간(실제로는 10 ~ 30분). 끌고 갈 곳은 가까운 주유소에 딸린 경정비소로, 주유소 자료가 없는 서울에서는 1 km쯤 떨어진 길가로 친다(지도에 정비소 자료가 없다).
 //   차가 고장 나기를 기다리지 않고, 신고가 들어온 때에 달리던 차 한 대가 선다. 함께하기에서 멈춘 차는 저마다의 화면에서 따로 정해진다.
 import { createCrew } from '../traffic-ext/emergency-crew.js';
 import { citizenWear } from '../npc/citizen-double.js';
@@ -12,12 +12,12 @@ import { card } from '../life/carried.js';
 import { hold } from './hold.js';
 import { works } from './wear.js';
 import { choose } from './roles.js';
+import { worth, SEC } from './pay.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, PI, asin, floor } = Math, G = () => globalThis.__game;
 export const RULE = {
   kinds: [['tow', 45], ['battery', 28], ['flat', 27]],
   far: [90, 520],                                   // 신고할 차를 고르는 거리(m)
-  pay: { tow: 72000, battery: 30000, flat: 34000 }, // 보수(추정)
   reach: 2.6, skew: .62,                            // 고리가 차 끝에 닿는 거리(m), 비스듬해도 되는 각(rad)
   top: 19, shop: 30,                                // 끌 때 가장 빠른 속도(m/s, 추정), 정비소에 닿은 것으로 보는 거리(m)
 };
@@ -113,7 +113,7 @@ export function create(c, D) {
     for (const [line, title, button, doing, sec] of steps) { talk(j, 'listen'); if (!(yield* press(j, line, () => at, title, button))) return D.lost('운전자가 스스로 시동을 걸고 떠났습니다'); yield* work(j, wheel, doing, sec, null, flat ? 'winch' : null); }
     globalThis.__koopSfx?.cue?.('chain', .3, w.x, w.z); const q = j.who; q.act(null); q.face([st.pos.x, st.pos.z]); q.n?.d?.acts?.start?.('bow', { side: 'R' }); yield* until(j, () => false, 1.6);
     q.go(w.x + cos(w.yaw) * (w.wid / 2 + .5), w.z - sin(w.yaw) * (w.wid / 2 + .5), { speed: 1.6, near: .5 }); yield* until(j, () => q.at, 9);
-    const kind = j.kind; quit(); D.done({ base: RULE.pay[kind], xp: 180, text: flat ? '🛞 타이어를 갈아 끼웠습니다' : '🔋 시동을 살렸습니다' });
+    const kind = j.kind; quit(); D.done({ base: worth('tow', SEC[kind]()), xp: 180, text: flat ? '🛞 타이어를 갈아 끼웠습니다' : '🔋 시동을 살렸습니다' });
   }
 
   // ---- 걸어서 끌고 가기 ----
@@ -139,7 +139,7 @@ export function create(c, D) {
     yield* work(j, R, 'valve', 2.6, k => { rig?.t.set(1 - ease(k), out); j.lift = (TOP - .04) * ease(k); hang(j, ...bar(), j.lift); }, 'winch'); j.wire = null; props.cable(null); j.haul = true;
     if (j.who) { j.who.remove(); j.who = null; } // 차 주인은 견인차 조수석에 타고 간다
     const p = me(), shop = garage(p.x, p.z);
-    if (!shop) { quit(true); return D.done({ base: RULE.pay.tow, xp: 200, text: '🛻 차를 옮겨 실었습니다' }); }
+    if (!shop) { quit(true); return D.done({ base: worth('tow', SEC.tow(0)), xp: 200, text: '🛻 차를 옮겨 실었습니다' }); }
     j.name = '가까운 정비소'; j.x = shop.x; j.z = shop.z; j.route = hypot(shop.x - p.x, shop.z - p.z); let drop = false, still = 0;
     for (;;) {
       if (!mine()) { quit(true); return D.lost('견인차를 떠나 견인을 마치지 못했습니다'); }
@@ -148,7 +148,7 @@ export function create(c, D) {
       if (still > .3 && drop) break; drop = false; yield;
     }
     ask('', null); j.haul = false; for (let t = 0; t < 2.4; t += j.dt) { st.car.speed = 0; const k = ease(t / 2.4); rig?.t.set(k, out); j.lift = (TOP - .04) * (1 - k); hang(j, ...bar(), j.lift); globalThis.__koopSfx?.hold?.('winch', .3, R.x, R.z, { ref: 9, far: 110 }); yield; }
-    hang(j, ...bar(), 0); const route = j.route; quit(true); rig?.t.set(0, 0); D.done({ base: RULE.pay.tow, xp: 260, route, text: '🛻 고장 난 차를 정비소에 맡겼습니다' });
+    hang(j, ...bar(), 0); const route = j.route; quit(true); rig?.t.set(0, 0); D.done({ base: worth('tow', SEC.tow(route)), xp: 260, route, text: '🛻 고장 난 차를 정비소에 맡겼습니다' });
   }
   // 맡길 정비소: 가까운 주유소. 자료에 없는 동네(서울)에서는 조금 떨어진 길가를 정비소 앞으로 친다
   function garage(x, z) {

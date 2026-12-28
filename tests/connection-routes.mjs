@@ -1,0 +1,113 @@
+// Audit the compact directory against the routes actually loaded by bus-service.
+// The two directions are checked independently, including which side to board.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { areas } from '../public/journey/connection-index.js';
+import { connections, filterConnections, nearestArea, targets, serviceDay } from '../public/journey/connection-core.js';
+import { dayOf, departures, joinTiles } from '../public/traffic-ext/bus-net.js';
+import { links, pointLookup, radii } from '../scripts/journey/connection-matches.mjs';
+import { RAIL_DATA } from '../public/journey/rail-data.js';
+import { xz } from '../scripts/lib/korea-cells.mjs';
+import { provinces } from '../scripts/journey/rail-provinces.mjs';
+
+const read = name => JSON.parse(readFileSync(new URL('../public/'+name+'.json',import.meta.url)));
+const served = new Set(), sites = new Set(), checks = new Map();
+let legs=0, largest=0, roundTrips=0, railTrips=0, estimated=0;
+const rail = new Map(RAIL_DATA.stations.map(([n,a,b])=>[n.replace(/역?$/,'역'),[provinces.get(n),...xz(b,a).map(Math.round)]]));
+const stations = new Set();
+const position = {x:0,z:0};
+assert.equal(areas.length,16);
+assert.equal(nearestArea(areas,{x:-40000,z:449000}),'jeju');
+assert.deepEqual([0,1,2,3,4,5,6].map(serviceDay),[4,1,1,1,1,1,2]);
+for (const [key,province,url,centers] of areas) {
+  const source = readFileSync(url);
+  largest = Math.max(largest,gzipSync(source).length);
+  let translated = 0;
+  const data = JSON.parse(source), directory = connections(data,key,position,s=>{
+    translated++;
+    return s==='정동진역' ? 'Jeongdongjin Station' : s;
+  });
+  const original = read('data/bus-terminals/'+key).t;
+  assert.deepEqual(centers,data.terms.flatMap(([,x,z])=>[x,z]));
+  for (const [n,x,z,,station] of data.terms) {
+    if (station) {
+      assert.deepEqual(rail.get(n),[province,x,z]);
+      stations.add(n);
+      continue;
+    }
+    assert.ok(original.some(([name,a,b])=>n===name && x===Math.round(a) && z===Math.round(b)));
+    served.add([n,x,z].join('|'));
+  }
+  for (const p of data.sites) sites.add(JSON.stringify(p));
+  assert.throws(()=>connections({...data,v:0},key,position));
+  assert.throws(()=>connections({...data,rows:[[0,0,0,-1]]},key,position));
+  const forward = filterConnections(directory.pairs,{both:true});
+  assert.ok(translated<=data.terms.length,'browsing must not translate every route or stop');
+  const byRail = filterConnections(directory.pairs,{both:true,hub:'station'});
+  assert.ok(byRail.every(({pair})=>pair.terminal.type==='station' && pair.site.type!=='rail'));
+  assert.equal(byRail.length+filterConnections(directory.pairs,{both:true,hub:'terminal'}).length,forward.length);
+  railTrips += byRail.length;
+  if (key==='gangwon') {
+    const found = filterConnections(directory.pairs,{hub:'station',query:'Jeongdongjin 등명사지',both:true,exact:true});
+    assert.equal(found.length,1);
+    assert.equal(found[0].pair.terminal.name,'정동진역');
+    assert.equal(found[0].pair.site.name,'등명사지오층석탑');
+  }
+  roundTrips += forward.length;
+  const reverse = new Set(filterConnections(directory.pairs,{both:true,back:1}).map(item=>item.pair));
+  assert.equal(forward.length,reverse.size);
+  for (const {pair,routes} of forward) {
+    assert.ok(reverse.has(pair));
+    assert.ok(routes.length && routes.length<=3);
+    assert.equal(new Set(routes.map(r=>r.line.no)).size,routes.length);
+  }
+  for (const item of filterConnections(directory.pairs,{exact:true,day:4})) {
+    assert.ok(item.routes.every(r=>!(r.line.est&1) && (r.line.days&4)));
+  }
+  for (const {pair,routes} of filterConnections(directory.pairs,{category:'ferry'})) {
+    for (const r of routes) assert.ok(targets(pair,r,0).every(([,target])=>target.type!=='ferry'));
+  }
+  for (const row of data.rows) {
+    const routeKey = data.lines[row[3]][3], region = routeKey.split('/')[0];
+    if (!checks.has(region)) checks.set(region,[]);
+    checks.get(region).push({data,row});
+  }
+}
+
+const stopPoint = s=>[s.name,Math.round(s.x),Math.round(s.z)];
+function verifyGap(p,s,d,max) {
+  assert.equal(Math.round(Math.hypot(p[1]-s.x,p[2]-s.z)),d);
+  assert.ok(d<=max);
+}
+for (const [region,rows] of checks) {
+  const dir = 'bus/'+region+'/';
+  const routes = joinTiles(read(dir+'index').map(id=>read(dir+'t_'+id)));
+  for (const {data,row} of rows) {
+    const [t,s,back,line,a,b,d1,d2,start,count,next] = row;
+    const [no,mask,est,key] = data.lines[line];
+    const route = routes.get(key.slice(region.length+1)), end = start+count;
+    assert.ok(route && route.no===no && route.est===est,key);
+    assert.ok(end<route.stops.length && end>start && !(start<route.turn && route.turn<end));
+    for (const day of [1,6,0]) assert.equal(!!(mask&serviceDay(day)),!!departures(dayOf(route,day)).length);
+    assert.deepEqual(data.stops[a],stopPoint(route.stops[start]));
+    assert.deepEqual(data.stops[next],stopPoint(route.stops[start+1]));
+    assert.deepEqual(data.stops[b],stopPoint(route.stops[end]));
+    verifyGap(data.terms[t],route.stops[back?end:start],back?d2:d1,data.terms[t][4] ? radii.station : radii.terminal);
+    verifyGap(data.sites[s],route.stops[back?start:end],back?d1:d2,radii[data.sites[s][3]]);
+    legs++;
+    if (est&1) estimated++;
+  }
+}
+
+// A one-way service cannot imply a return, service on a zero-run day,
+// a ride past a terminus or a stop across a missing section of the route.
+const nearby = pointLookup([{type:'terminal',x:0,z:0},{type:'rail',x:2500,z:0}]);
+const route = {no:'5',wd:[300,600,5],sat:[0,0,0],sun:[0,0,0],stops:[0,1500,2500].map((x,i)=>({i,x,z:0,name:String(i)}))};
+assert.deepEqual([...links(route,nearby)].map(v=>[v.back,v.days,v.count]),[[false,1,2]]);
+assert.equal([...links({...route,turn:1},nearby)].length,0);
+assert.equal([...links({...route,stops:[route.stops[0],route.stops[2]]},nearby)].length,0);
+assert.ok(legs>=10000 && served.size>=400 && sites.size>=1200 && roundTrips>=2500);
+assert.ok(stations.size>=125 && railTrips>=650);
+assert.ok(largest<60000,'largest province gzip '+largest);
+console.log('[PASS]',{legs,estimated,terminals:served.size,stations:stations.size,destinations:sites.size,roundTrips,railTrips,largest});

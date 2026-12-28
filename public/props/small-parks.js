@@ -267,15 +267,16 @@ export function make(L) {
     let gdz = null;
     // 차밭(보성, 제주 서광)과 대숲(담양 죽녹원), 제주 모래 해변 층: 가까이 갈 때 처음 받아 만들고 멀어지면 해제
     const landLayer = (at, on, off, load) => {
-      let mod = null, asked = false, z = null;
+      let mod = null, asked = false, z = null, here = null;
       return {
         get layer() { return z; },
         update(p) {
           if (!asked && at.some(([x, y]) => Mhypot(p.x - x, p.z - y) < on)) { asked = true; load().then(m => { if (!dead) mod = m.make(L); }).catch(() => { asked = false; }); }
           if (!mod) return;
-          if (z && !mod.siteNear(p, off)) { z.dispose(); z = null; }
-          const site = !z && mod.siteNear(p, on);
-          if (site) z = mod.create(o, site);
+          // 다른 곳 가까이로 바로 옮기면(순간이동, 이웃 해변) 먼저 것을 놓고 그곳을 만듦
+          const site = mod.siteNear(p, on);
+          if (z && (site ? site !== here : !mod.siteNear(p, off))) { z.dispose(); z = null; }
+          if (!z && site) z = mod.create(o, here = site);
         },
         dispose() { z?.dispose(); z = null; },
       };

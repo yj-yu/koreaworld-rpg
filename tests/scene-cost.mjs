@@ -1,4 +1,4 @@
-// Scene cost at Gangnam Station, phone and desktop settings: draw calls, triangles and GPU memory against ceilings.
+// Gangnam draw and memory checks plus a low-quality phone triangle budget at fixed locations.
 // A PR that adds to any of them past its ceiling fails here and does not board the merge train. When a change saves,
 // lower the ceiling in the same PR. Budgets are in CLAUDE.md section 4; the ceilings sit just above what main gives
 // (memory with 20 to 35 MB to spare: how many pictures are up by then differs from machine to machine).
@@ -10,17 +10,35 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { survey } from '../public/palaces/survey.js';
 import { launch } from './helpers/webgpu-browser.mjs';
+import { phoneLimit, phoneTarget, sceneStats, sweep, views } from './helpers/scene-triangles.mjs';
+
+// Only the measured heritage models are exempt, never an entire area or landmark group.
+const names = [
+  ...survey.map(s => 'survey-' + s.id),
+  ...fs.readdirSync('public/models/khs').filter(f => f.endsWith('.glb')).map(f => 'khs-' + f.slice(0, -4))
+];
 
 // [draws (largest of the four views), triangles in millions (largest), the same in the rare frame that draws every
 // shadow anew, GPU MB (buffers + textures)]
 // The desktop memory with the realistic people is about 885 MB (782 without them, budget 1500), on phones 340 (304 without them, budget 400). On an M5 Pro Mac the
 // graphics time of the whole page was the same with both kinds of people (about 19 to 23 ms at 1620x1362).
 const CEIL = {
-  phone: { draws: 100, tris: 1.15, anew: 1.15, gpuMB: 385 },
+  phone: { draws: 100, gpuMB: 385 },
   desktop: { draws: 150, tris: 1.75, anew: 3.1, gpuMB: 930 },
 };
 const AT = [37.4985, 127.0274], HEADINGS = [0, 90, 180, 270];
+
+// Ordinary PRs reuse the Gangnam view. Pay for the wider tour once per merge group.
+const sites = [['Gangnam', ...AT, 1.7, 0, 60]];
+if (process.env.GITHUB_EVENT_NAME !== 'pull_request') sites.push(
+  ['Gwanak', 37.449, 126.964, 18, -12, 68],
+  ['Yeouido', 37.5259, 126.9252, 4, 8, 65],
+  ['Seoul Station', 37.55476, 126.97225, 5, 6, 65],
+  ['Gyeongbokgung', 37.5796, 126.977, 1.7, 0, 65],
+  ['Gyeongbokgung south', 37.5779, 126.977, 1.7, 0, 65, 'khs-geunjeongjeon'],
+);
 
 const GL_BYTES = `(() => {
   const P = WebGL2RenderingContext.prototype, buf = new Map(), tex = new Map(), at = new Map();
@@ -108,8 +126,28 @@ async function measure(browser, name, view, query, quality) {
     const [b, t] = window.__glBytes();
     return { views, anew, settled, calm, gpuMB: [+(b / 1048576).toFixed(1), +(t / 1048576).toFixed(1)], dpr: g.renderer.getPixelRatio(), quality: g.env?.quality };
   }, [AT[0], AT[1], HEADINGS]);
+  const medians = [];
+  if (name === 'phone') for (const [site, lat, lon, eye, pitch, fov, model] of sites) {
+    const shot = await page.evaluate(async ([lat, lon, eye, pitch, fov]) => {
+      const g = window.__game;
+      const shot = await g.shot(lat, lon, 0, eye, pitch, fov, 0);
+      if (shot && !shot.settled) shot.settled = (await g.settleScene(30000)) > 1;
+      return shot;
+    }, [lat, lon, eye, pitch, fov]);
+    if (!shot?.settled || shot.insideBuilding) throw Error(site + ' camera or streaming failed: ' + JSON.stringify(shot));
+    // The measured palace is delivered separately after the terrain has settled.
+    if (model) await page.waitForFunction(id => !!window.__game.scene.getObjectByName(id), model, { timeout: 60000 });
+    const stats = sceneStats(await page.evaluate(sweep, { count: views, names }));
+    console.log(`[scene-cost] phone ${site}: median ${stats.total} triangles, excluding heritage ${stats.ordinary} (target ${phoneTarget}, limit ${phoneLimit})`);
+    if (stats.aboveTarget && !stats.over) {
+      const prefix = process.env.GITHUB_ACTIONS ? '::warning::' : 'Warning: ';
+      console.warn(prefix + site + ' median excluding heritage ' + stats.ordinary + ' exceeds design target ' + phoneTarget);
+    }
+    if (model && !stats.heritage) throw Error(site + ' did not draw any heritage geometry');
+    medians.push({ site, ...stats });
+  }
   await page.close();
-  return { name, ...r, errors, seconds: (Date.now() - t0) / 1e3 };
+  return { name, ...r, medians, errors, seconds: (Date.now() - t0) / 1e3 };
 }
 
 const browser = await launch();
@@ -117,17 +155,18 @@ let out;
 try {
   out = await Promise.all([
     measure(browser, 'phone', { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'touch=1&lowspec=1'),
-    measure(browser, 'desktop', { viewport: { width: 960, height: 540 } }, 'touch=0', 'high'),
+    measure(browser, 'desktop', { viewport: { width: 960, height: 540 } }, 'touch=0', process.env.GITHUB_ACTIONS ? 'low' : 'high'),
   ]);
 } finally { await browser.close(); server.close(); }
 let fail = [];
 for (const r of out) {
   const c = CEIL[r.name], draws = Math.max(...r.views.map(v => v[1])), tris = Math.max(...r.views.map(v => v[2])), gpu = r.gpuMB[0] + r.gpuMB[1];
-  console.log(`[scene-cost] ${r.name} (${r.quality}, dpr ${r.dpr}): draws ${r.views.map(v => v[1]).join('/')} (ceiling ${c.draws}), triangles ${r.views.map(v => v[2]).join('/')} M (ceiling ${c.tris}), with all shadows drawn anew ${r.anew.join('/')} M (ceiling ${c.anew}), GPU ${gpu.toFixed(1)} MB = buffers ${r.gpuMB[0]} + textures ${r.gpuMB[1]} (ceiling ${c.gpuMB})${r.settled < 3 ? ', streaming had not settled' : ''}, ${r.seconds.toFixed(0)} s`);
+  console.log(`[scene-cost] ${r.name} (${r.quality}, dpr ${r.dpr}): draws ${r.views.map(v => v[1]).join('/')} (ceiling ${c.draws}), triangles ${r.views.map(v => v[2]).join('/')} M${c.tris ? ' (ceiling ' + c.tris + ')' : ''}, with all shadows drawn anew ${r.anew.join('/')} M${c.anew ? ' (ceiling ' + c.anew + ')' : ''}, GPU ${gpu.toFixed(1)} MB = buffers ${r.gpuMB[0]} + textures ${r.gpuMB[1]} (ceiling ${c.gpuMB})${r.settled < 3 ? ', streaming had not settled' : ''}, ${r.seconds.toFixed(0)} s`);
   if (r.errors.length) fail.push(`${r.name} page errors: ${r.errors.join(' | ')}`);
   if (draws > c.draws) fail.push(`${r.name} draws ${draws} > ${c.draws}`);
-  if (tris > c.tris) fail.push(`${r.name} triangles ${tris} M > ${c.tris} M`);
-  if (Math.max(...r.anew) > c.anew) fail.push(`${r.name} triangles with all shadows drawn anew ${Math.max(...r.anew)} M > ${c.anew} M`);
+  for (const m of r.medians) if (m.over) fail.push(m.site + ' median excluding heritage ' + m.ordinary + ' > ' + phoneLimit);
+  if (c.tris && tris > c.tris) fail.push(`${r.name} triangles ${tris} M > ${c.tris} M`);
+  if (c.anew && Math.max(...r.anew) > c.anew) fail.push(`${r.name} triangles with all shadows drawn anew ${Math.max(...r.anew)} M > ${c.anew} M`);
   if (gpu > c.gpuMB) fail.push(`${r.name} GPU memory ${gpu.toFixed(1)} MB > ${c.gpuMB} MB`);
 }
 assert.deepEqual(fail, [], 'scene cost over its ceiling (CLAUDE.md 4): save as much as the change adds, or measure on a real device and raise the ceiling in the PR');

@@ -11,7 +11,12 @@ const flatten = list => {
   for (const r of list) n += r.length;
   const flat = new Float32Array(n), ends = new Uint32Array(list.length);
   n = 0;
-  list.forEach((r, i) => { flat.set(r, n); ends[i] = n += r.length; });
+  // Most map rows are only a few points. Avoid a typed-array bulk copy per tiny row.
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i];
+    for (let j = 0; j < r.length; j++) flat[n++] = r[j];
+    ends[i] = n;
+  }
   return { flat, ends };
 };
 
@@ -70,17 +75,22 @@ export function follow(G) {
     const net = map.network();
     if (roads !== net.key) {
       roads = net.key;
-      worker.postMessage({ base: net.sets.map(({ roads, ow, reach }) => ({ ...flatten(roads), ow, reach, regional: roads === net.kr })) });
+      // Transfer only our fresh copies. The map still owns every source polyline.
+      const base = net.sets.map(({ roads, ow, reach }) => ({ ...flatten(roads), ow, reach, regional: roads === net.kr }));
+      worker.postMessage({ base }, base.flatMap(s => [s.flat.buffer, s.ends.buffer]));
     }
-    const near = hypot(goal.x - p.x, goal.z - p.z) < 1400;
-    const local = ways(p.x, p.z, 700).concat(near ? [] : ways(goal.x, goal.z, 500));
-    const packs = tiles(p, goal);
+    const target = !drive && goal.walkTo || goal;
+    const near = hypot(target.x - p.x, target.z - p.z) < 1400;
+    const local = ways(p.x, p.z, 700).concat(near ? [] : ways(target.x, target.z, 500));
+    const packs = tiles(p, target);
     busy = true; sent = now;
     last = { x: p.x, z: p.z, gx: goal.x, gz: goal.z, drive, near, key: roads };
-    worker.postMessage({ id: rev, from: [p.x, p.z], to: [goal.x, goal.z],
-      local: { ...flatten(local), flags: Uint8Array.from(local, r => r.flags) }, tiles: packs,
+    const packed = { ...flatten(local), flags: Uint8Array.from(local, r => r.flags) };
+    worker.postMessage({ id: rev, from: [p.x, p.z], to: [target.x, target.z],
+      local: packed, tiles: packs,
       rounds: packs.length ? new URL(net.url('data/regional-roundabouts.bin'), document.baseURI).href : null,
-      options: { mode: drive ? 'drive' : 'walk', yaw: st.mode === 'drive' ? (st.car.yaw ?? st.yaw) : null } });
+      options: { mode: drive ? 'drive' : 'walk', yaw: st.mode === 'drive' ? (st.car.yaw ?? st.yaw) : null } },
+      [packed.flat.buffer, packed.ends.buffer, packed.flags.buffer]);
   }
   function step(quiet) {
     if (map.phoneGoal !== goal) return map.phoneGoal ? follow(G) : stop();

@@ -66,6 +66,29 @@ const OL = (await import('../public/props/open-lamps.js')).make(L);
 const EXO = OL.exOf(['public/props-ext/ktx-stations.json', 'public/data/lot-gates.json', 'public/props/rest-areas.json'].map(f => JSON.parse(fs.readFileSync(f, 'utf8'))));
 const MK = BY.lotCircles({ manifest }).map(([x, z, r]) => ({ x, z, r }));
 const PARKS = BY.parksOf((await import('../public/props/small-parks-data.js')).SMALL_PARKS);
+// Each of the four source formats contributes independent polylines.
+// A shared buffer must neither join adjacent paths nor round away the
+// sub-metre coordinates that decide the exact eight-metre cutoff.
+{
+  const river = [-120, -50, -48, -50];
+  const lit = OL.litOf([
+    { rivers: [{ paths: [{ pts: river }, { pts: [48, -50, 120, -50] }] }] },
+    { rivers: [{ paths: [[-50, 10, -50, 10]] }] },
+    { fronts: [{ paths: [[100, 150, 250, 150]] }] },
+    { beaches: [{ paths: [[400000.005, 2000, 400000.005, 2100]] }] }
+  ]);
+  river.fill(0);
+  assert.ok(lit(-100, -50, 8));
+  assert.ok(lit(-47, -50, 8));
+  assert.ok(!lit(0, -50, 8), 'no bridge between two rivers');
+  assert.ok(!lit(-50, 18, 8));
+  assert.ok(lit(-50, 17.99, 8), 'zero-length segment');
+  assert.ok(lit(200, 143, 8), 'middle of a segment spanning several cells');
+  assert.ok(lit(400008.003, 2050, 8));
+  assert.ok(!lit(400008.006, 2050, 8));
+  assert.ok(!OL.litOf([])(0, 0, 8));
+}
+
 const LIT = OL.litOf(['public/props/river-parks.json', 'public/traffic-ext/bike-paths.json', 'public/props/seafronts.json', 'public/props/promenades.json'].map(f => JSON.parse(fs.readFileSync(f, 'utf8'))));
 const res = {};
 // 1

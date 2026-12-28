@@ -30,6 +30,8 @@ function H(x, z) {
   const [tx, tz] = F.terrainTileCoords(x, z), k = tx + ',' + tz;
   if (!tiles.has(k)) { const f = path.join(CH, `height_${tx}_${tz}.bin`); tiles.set(k, fs.existsSync(f) ? F.decodeTerrainTile(fs.readFileSync(f)) : null); }
   const t = tiles.get(k); if (!t) return NaN;
+  const detail = F.fineHeight(t,x,z);
+  if (detail != null) return detail;
   const fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, n = t.n, A = t.heights;
   const ha = A[j * n + i], hb = A[j * n + i + 1], hc = A[(j + 1) * n + i], hd = A[(j + 1) * n + i + 1];
   return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);

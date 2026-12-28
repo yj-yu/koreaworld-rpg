@@ -3,6 +3,7 @@
 import '../tools/pc/world/test.mjs';
 import '../tools/pc/world/test-slots.mjs';
 import '../tools/pc/world/test-detail.mjs';
+import '../tools/pc/world/test-entrances.mjs';
 import '../tools/pc/world/test-wardrobe.mjs';
 // These two suites share the private PC profile hook. Wait for the
 // import-time setup and teardown before testing the worker in this VM.

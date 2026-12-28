@@ -2,6 +2,7 @@
 // 타일 형식, 서울 전역 수량, 표본 자리의 차체가 건물 안이나 간선 차도(c0~c2, 교통 AI가 다니는 길) 위에 놓이지 않는지.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createAlleys } from '../public/traffic-ext/alleys.js';
 import { decodeChunk } from '../src/chunk-decode.js';
 
 const D = 'public/data/parking', files = fs.readdirSync(D).filter(f => /^p_-?\d+_-?\d+\.bin$/.test(f));
@@ -9,6 +10,31 @@ assert.ok(files.length >= 150, `parking tiles: ${files.length}`);
 const { chunks } = JSON.parse(fs.readFileSync('public/chunks/manifest.json'));
 const tiles = Object.keys(chunks).map(k => 'p_' + k.split(',').map(i => Math.floor(i / 4)).join('_') + '.bin');
 assert.deepEqual(new Set(tiles), new Set(files), 'parking fetches can use the existing chunk index at tile boundaries');
+
+// On arrival the regional roads can still be loading. Exercise that first build, including
+// a search that straddles each side of the Seoul parking survey.
+function parkingAt(x, z) {
+  const files = [], alleys = createAlleys({
+    agents: [], edgeBuckets: new Map(), streamer: { roadWaysAround: () => [] },
+    asset(path) { files.push(path); return 'data:,'; },
+  });
+  for (let i = 0; i < 40 && !alleys.stats.builds; i++) alleys.frame(1 / 30, x, z);
+  assert.equal(alleys.stats.builds, 1);
+  return files;
+}
+for (const [place, x, z] of [['Jeju', -40272, 449691], ['Jukdo', 157257, -45367], ['Yongpyong', 150917, -7383]])
+  assert.deepEqual(parkingAt(x, z), [], place);
+assert.deepEqual(parkingAt(0, 0), ['-1_-1', '-1_0', '0_-1', '0_0'].map(k => `data/parking/p_${k}.bin`));
+for (const [x, z, edge] of [[21980, 3000, '10_1'], [-19980, 1000, '-10_0'], [9000, 17980, '4_8'], [5000, -15980, '2_-8']])
+  assert.deepEqual(parkingAt(x, z), [`data/parking/p_${edge}.bin`]);
+// Even inside the rectangle the easternmost column skips 10_0 and resumes at 10_1.
+const previous = globalThis.__game;
+try {
+  globalThis.__game = { manifest: { chunks } };
+  assert.deepEqual(parkingAt(21000, 2000), ['data/parking/p_10_1.bin']);
+  assert.deepEqual(parkingAt(-40272, 449691), [], 'Jeju after the index loads');
+} finally { if (previous === undefined) delete globalThis.__game; else globalThis.__game = previous; }
+
 const cars = [];
 for (const f of files) {
   const [, X, Z] = f.match(/^p_(-?\d+)_(-?\d+)\.bin$/).map(Number), b = fs.readFileSync(`${D}/${f}`);

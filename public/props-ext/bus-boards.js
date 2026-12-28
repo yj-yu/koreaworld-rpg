@@ -8,6 +8,26 @@ const DARK = [.09, .11, .15], WHITE = [.97, .97, .95], LED = [1, .72, .25];
 // 노선 색(서울 버스 체계 근사, LED 톤): 광역 9xxx,M 빨강, 심야 N 하늘, 간선 3자리 파랑, 순환 2자리 노랑, 그 밖(지선,마을) 초록
 const rc = r => /^(9\d{3}|M|P)/.test(r) ? [1, .3, .22] : /^N/.test(r) ? [.5, .8, 1] : /^\d{3}$/.test(r) ? [.35, .6, 1] : /^\d{2}$/.test(r) ? [1, .8, .2] : [.4, .95, .45];
 
+// Both the instanced panel and the glyph vertex round to Float32. At
+// Jeju's distance from the origin one step can be 31 mm. Include the
+// shelter's extent when crossing a power of two on either world axis.
+const step = x => 2 ** (8 - Math.clz32(Math.abs(x) + 8));
+
+function poleBreak(name) {
+  if (name.length < 9) return 0;
+  const mid = name.length >> 1;
+  // Prefer a word boundary near the centre. A stop separator can be
+  // replaced by the line break, but never split a number like 4.5단지.
+  let best = 0, cost = Infinity;
+  for (let i = 1; i < name.length; i++) {
+    if (/[\d.]/.test(name[i - 1]) && /[\d.]/.test(name[i])) continue;
+    if (/[\uDC00-\uDFFF).,\u00B7]/.test(name[i]) || name[i - 1] === '(') continue;
+    const score = Math.abs(mid - i) - (/[ .\u00B7,)]/.test(name[i - 1]) || name[i] === '(' ? 3 : 0);
+    if (score < cost) { cost = score; best = i; }
+  }
+  return best;
+}
+
 export function createBusBoards({ atlas, line, legendMesh }, scene) {
   let J = null, asked = 0, T = {}, TT = new Map(), lp = null, api = null, mesh = null, key = '', host = null, t0 = 0;
   let pending = 0, disposed = false, lastX = Infinity, lastZ = Infinity;
@@ -68,14 +88,20 @@ export function createBusBoards({ atlas, line, legendMesh }, scene) {
         if (d < (low ? 140 ** 2 : 170 ** 2)) poles.push(i);
       }
       if (!ids.length) { key = null; clear(); return; }
-      if (!asked) {
+      // A fitted regional shelter already knows its own name and routes.
+      // The Seoul board index can arrive late, fail, or cover a nearby
+      // but unrelated stop. Only unmatched instances need that lookup.
+      const labels = host.userData?.busLabels;
+      const regional = labels && ids.some(i => labels[i]?.regionalStop);
+      const lookup = !regional || ids.some(i => !labels[i]?.regionalStop);
+      if (lookup && !asked) {
         asked = 1;
         track(fetch(new URL('data/bus-boards.json', document.baseURI)), j => { J = j; });
       }
-      if (!J) return;
+      if (!J && !regional) { key = null; clear(); return; }
       // 4 km 타일 중 글자 반경과 OSM 매칭 거리(30 m)가 닿는 것만 받는다.
       const r = radius + 30, want = new Set();
-      for (let i = 0; i < (J.s || []).length; i += 2) {
+      for (let i = 0; lookup && J && i < (J.s || []).length; i += 2) {
         const x = J.s[i] * 4000, z = J.s[i + 1] * 4000;
         if (x <= px + r && x + 4000 >= px - r && z <= pz + r && z + 4000 >= pz - r) want.add(J.s[i] + '_' + J.s[i + 1]);
       }
@@ -88,29 +114,37 @@ export function createBusBoards({ atlas, line, legendMesh }, scene) {
       // translation and yaw used by W and N, even within a single metre.
       const k = ids.map(i => {
         const j = i * 16;
-        return [e[j + 12], e[j + 13], e[j + 14], e[j], e[j + 2]].join(':');
+        const f = labels?.[i]?.regionalStop;
+        const pose = [e[j + 12], e[j + 13], e[j + 14], e[j], e[j + 2]].join(':');
+        return f ? pose + '/' + f.name + '/' + f.ref + '/' + f.routes : pose;
       }).join(',') + '/' + poles.join(',');
       if (k == key) return;
       key = k; clear();
       const P = [], U = [], I = [], C = [];
-      const mark = col => { while (C.length < P.length) C.push(...col); };
+      // Keep runs until legendMesh allocates the final color buffer.
+      const mark = col => C.push(P.length, col);
       for (const i of ids) {
         const o = i * 16, c = e[o], s = -e[o + 2], x0 = e[o + 12], y0 = e[o + 13], z0 = e[o + 14];
-        const st = near(x0, z0); if (!st) continue;
-        const [, , name, ref, rs] = st;
+        const f = labels?.[i]?.regionalStop;
+        const st = !f && J && near(x0, z0);
+        if (!f && !st) continue;
+        const name = f ? f.name : st[2], ref = f ? f.ref : st[3], rs = f ? f.routes : st[4];
+        const gap = f ? Math.abs(s) * step(x0) + Math.abs(c) * step(z0) + .001 : 0;
         // 로컬 → 월드 (makeRotationY: 로컬 X = (c, -s), 로컬 Z = (s, c))
         const W = (lx, lz) => [x0 + lx * c + lz * s, z0 - lx * s + lz * c], N = (lx, lz) => [lx * c + lz * s, -lx * s + lz * c];
         // 지붕 앞 이름판(kind 4, 로컬 z -1.14, 3.2 x 0.175 m, 앞면 -z): 버스 아이콘 오른쪽 칸에 이름, 맨 오른쪽 칸에 정류장 번호
-        { const [nx, nz] = N(0, -1), [x, z] = W(.08, -1.152); line(atlas, uv, P, U, I, name, x, z, nx, nz, .95, y0 + 2.595, .09); mark(WHITE);
-          if (ref) { const [x2, z2] = W(-1.264, -1.152); line(atlas, uv, P, U, I, ref, x2, z2, nx, nz, .21, y0 + 2.605, .07); mark(WHITE); } }
+        { const front = -1.149 - Math.max(gap, .003);
+          const [nx, nz] = N(0, -1), [x, z] = W(.08, front); line(atlas, uv, P, U, I, name, x, z, nx, nz, .95, y0 + 2.595, .09); mark(WHITE);
+          if (ref) { const [x2, z2] = W(-1.264, front); line(atlas, uv, P, U, I, ref, x2, z2, nx, nz, .21, y0 + 2.605, .07); mark(WHITE); } }
         const routes = rs ? rs.split(';').slice(0, 15) : [];
         // 표지 기둥 승차면(폭 .543 m, y 1.458~2.522, z -.512). 가까울 때만 기존 글리프 메시로 그린다.
         if (poles.includes(i)) {
-          const [nx, nz] = N(0, -1), [x, z] = W(4.65, -.515);
-          const cut = name.length > 11 ? name.indexOf('.') : -1;
+          const [nx, nz] = N(0, -1), [x, z] = W(4.65, -.512 - Math.max(gap, .003));
+          const cut = f ? poleBreak(name) : name.length > 11 ? name.indexOf('.') : -1;
           if (cut > 0 && cut < name.length - 1) {
-            line(atlas, uv, P, U, I, name.slice(0, cut), x, z, nx, nz, .243, y0 + 2.435, .062);
-            line(atlas, uv, P, U, I, name.slice(cut + 1), x, z, nx, nz, .243, y0 + 2.346, .062);
+            const end = f && cut > 1 && name[cut - 1] === '.' && !/\d/.test(name[cut - 2]) ? cut - 1 : cut;
+            line(atlas, uv, P, U, I, name.slice(0, end), x, z, nx, nz, .243, y0 + 2.435, .062);
+            line(atlas, uv, P, U, I, name.slice(f ? cut : cut + 1), x, z, nx, nz, .243, y0 + 2.346, .062);
           } else line(atlas, uv, P, U, I, name, x, z, nx, nz, .243, y0 + (ref ? 2.395 : 2.33), .075);
           if (ref) line(atlas, uv, P, U, I, ref, x, z, nx, nz, .229, y0 + 2.25, .069);
           if (!routes.length) { line(atlas, uv, P, U, I, '버스 정류소', x, z, nx, nz, .22, y0 + 1.86, .078); line(atlas, uv, P, U, I, 'BUS STOP', x, z, nx, nz, .2, y0 + 1.74, .055); }
@@ -121,15 +155,15 @@ export function createBusBoards({ atlas, line, legendMesh }, scene) {
             line(atlas, uv, P, U, I, r, x + nz * off, z - nx * off, nx, nz, .071, y0 + 2.15 - ((j / 3 | 0) + .5) * row, .075); mark(rc(r));
           });
           // 쉘터 안 노선도(kind 9, 로컬 x -2.375, y 1.5, 앞면 z .595, 1.5 x .95 m): 머리줄에 이름, 줄 여덟 칸 왼쪽에 노선 번호(흰 바탕이라 짙은 색)
-          const at = (off, dy, t, hw, h) => { const [mx, mz] = W(-2.375, .59); line(atlas, uv, P, U, I, t, mx + nz * off, mz - nx * off, nx, nz, hw, y0 + dy, h); };
+          const at = (off, dy, t, hw, h) => { const [mx, mz] = W(-2.375, .595 - Math.max(gap, .005)); line(atlas, uv, P, U, I, t, mx + nz * off, mz - nx * off, nx, nz, hw, y0 + dy, h); };
           at(0, 1.879, name, .7, .066); mark(WHITE);
           routes.slice(0, 8).forEach((r, j) => { at(-.074, 1.758 - j * .095, r, .095, .05); mark(rc(r).map(v => v * v * .5)); });
         }
         // 지붕 밑 BIS 화면(kind 3, 로컬 x .6, y 2.15, z -.42, 1.72 x .42 m, 앞뒤 면): 머리줄에 이름, 세 줄 x 세 칸에 노선 번호(노선 종류 색)
         routes.length = Math.min(9, routes.length);
         for (const sd of [-1, 1]) {
-          const [cx, cz] = W(.6, -.42 + sd * .086), [nx, nz] = N(0, sd), tx = nz, tz = -nx;
-          line(atlas, uv, P, U, I, name, cx - tx * .344, cz - tz * .344, nx, nz, .3, y0 + 2.276, .07); mark(WHITE);
+          const [cx, cz] = W(.6, -.42 + sd * (.08 + Math.max(gap, .006))), [nx, nz] = N(0, sd), tx = nz, tz = -nx;
+          line(atlas, uv, P, U, I, name, cx, cz, nx, nz, .77, y0 + 2.276, .07); mark(WHITE);
           // No routes in the data: the notice such displays run between arrivals, not a made up bus (wording estimated).
           if (!routes.length) { line(atlas, uv, P, U, I, '버스가 완전히 멈춘 뒤', cx, cz, nx, nz, .8, y0 + 2.12, .085); line(atlas, uv, P, U, I, '타고 내려 주세요', cx, cz, nx, nz, .8, y0 + 2, .085); mark(LED); }
           routes.forEach((r, j) => {
@@ -140,7 +174,15 @@ export function createBusBoards({ atlas, line, legendMesh }, scene) {
       }
       if (!P.length) return;
       mesh = legendMesh(atlas, P, U, I, 'bus-boards', DARK, .82);
-      mesh.geometry.attributes.color.array.set(C);
+      const colors = mesh.geometry.attributes.color.array;
+      for (let i = 0, j = 0; i < C.length; i += 2) {
+        const end = C[i], col = C[i + 1];
+        while (j < end) {
+          colors[j++] = col[0];
+          colors[j++] = col[1];
+          colors[j++] = col[2];
+        }
+      }
       scene.add(mesh);
     },
     dispose() {

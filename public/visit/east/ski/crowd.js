@@ -98,6 +98,10 @@ export function createCrowd({ runs, lifts, rnd = Math.random }) {
   const gone = a => { a.st = ''; if (a.home) a.home = null; const i = people.indexOf(a); if (i >= 0) { people[i] = people[people.length - 1]; people.pop(); } };
 
   const crowd = {
+    /** (person on a chair) -> true when another player has their seat: they are not drawn */
+    given: null,
+    /** (lift, chair) -> true when other players sit there: nobody else gets on */
+    full: null,
     people, lifts: L, ways,
     get waiting() { return live.reduce((n, o) => n + o.queue.length, 0); },
     get riding() { return people.some(a => a.st === 'ride'); },
@@ -116,7 +120,7 @@ export function createCrowd({ runs, lifts, rnd = Math.random }) {
       const dt = max(0, t - T); T = t; C = c; closing = !open;
       for (const o of live) {          // a chair comes through the station
         const rule = o.l.rule, m = -floor(c * rule.v / rule.gap); if (o.next === null) o.next = m;
-        if (m < o.next) { o.next = m; if (open && !(mine && mine.l === o.l && mine.m === m)) { const n = min(o.queue.length, o.queue.length > 8 || rnd() < .5 ? rule.seats : 1 + floor(rnd() * rule.seats)); for (let i = 0; i < n; i++) board(o.queue.shift(), o, m, i); if (!n) o.next = m; } }
+        if (m < o.next) { o.next = m; if (open && !(mine && mine.l === o.l && mine.m === m) && !crowd.full?.(o.l, m)) { const n = min(o.queue.length, o.queue.length > 8 || rnd() < .5 ? rule.seats : 1 + floor(rnd() * rule.seats)); for (let i = 0; i < n; i++) board(o.queue.shift(), o, m, i); if (!n) o.next = m; } }
         if (open && people.length - learners < total && o.have < o.want && o.queue.length < 60 && rnd() < dt * .5) { const a = person(); a.of = o; o.have++; wait(a, o, true); }
         if (!open && o.queue.length && rnd() < dt * .4) { const a = o.queue.pop(); a.of.have--; gone(a); }
       }

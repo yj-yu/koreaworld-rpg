@@ -1,0 +1,19 @@
+{
+  "id": "busan-dongnae-chungsindang",
+  "kind": "landmark",
+  "name": "Chungsindang Hall of the Dongnae Magistracy, Busan (동래부 동헌 충신당)",
+  "files": [
+    "models/heroes/busan-dongnae-chungsindang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.08631,
+    35.203319
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0000010000000-21. Documented there and shown: the hall of the magistrate, founded in 1636 and named Chungsindang in 1711, taken down to its stones and restored after 1977: a hip and gable roof with two rows of rafters, 162 square metres of floor. Read by eye from the official photographs: seven bays of green lattice leaves between dark red posts, the open bay under the black board with three pale characters, the pale plaster of the ridges, the high base of yellow stones in courses with stairs left of the middle, stepping stones, the lower building at the right with five green bays on a pale base, grass with paths of flat stones, a ginkgo, four praise stones with carved caps (dragons, a shell, scrolls), the tiled wall. Estimated: the depth of four bays (from the floor area), bay widths, heights, the ends and the rear of both buildings, the painted bands, the exact place of the stones, the tree and the wall in the yard. Left out: the boarded floor inside, the inscriptions on the stones, the unpainted building at the left end and the gate in the west."
+}

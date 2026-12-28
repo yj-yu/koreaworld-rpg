@@ -65,6 +65,13 @@ export function renderTerrain({ offline = false } = {}) {
     const look = (t, x, z) => { if (!t.cover) return -1; const i = Math.round((x - t.x0) / 10), j = Math.round((z - t.z0) / 10); return t.cover[j * t.n + i]; };
     return {
       stats, tileOf,
+      // The disk cache stores cover alone. Quay ramps need the same
+      // triangulated elevations as the client, only for the landing tile.
+      async fullTile(tx, tz) {
+        const bytes = await kr.buildTerrain(tx, tz, undefined, false);
+        if (!bytes) throw Error('Missing terrain tile ' + [tx, tz]);
+        return decodeTerrainTile(bytes, 1);
+      },
       coverAt: async (x, z) => look(await tileOf(Math.floor(x / 1000), Math.floor(z / 1000)), x, z),
       // 이미 받은 타일에서만(없으면 -1)
       coverNow: (x, z) => { const t = mem.get(Math.floor(x / 1000) + '_' + Math.floor(z / 1000)); return t ? look(t, x, z) : -1; },

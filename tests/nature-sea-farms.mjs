@@ -33,6 +33,12 @@ function shore(x, z) {
   return 5000;
 }
 assert.equal(new Set(regions.map(r => r[0] + r[4])).size, regions.length);
+{ // no farm off the bathing beach of Sinji, others still in the same bay
+  const [bx, bz] = xz(34.3235, 126.817), at = (x, z) => farmAt(R, Math.floor(x / CELL), Math.floor(z / CELL), 400, WINTER);
+  assert.ok(plan.bathing(bx, bz));
+  for (let dx = -900; dx <= 900; dx += CELL) for (let dz = -150; dz <= 300; dz += CELL) assert.equal(at(bx + dx, bz + dz), null, 'farm in the bathing water');
+  let n = 0; for (let a = 0; a < 12; a++) for (let q = 5; q < 14; q++) n += !!at(bx + a * CELL - 1800, bz + q * CELL); assert.ok(n > 5, `${n} farms farther out`);
+}
 let farms = 0;
 for (const g of R) {
   assert(known.includes(g.kind), g.kind);

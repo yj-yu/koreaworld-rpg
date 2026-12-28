@@ -141,7 +141,47 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
     return best;
   };
   /** 가까운 순서의 어선 자리(그려지지 않은 먼 곳도): [{ i, d, x, z, yaw }] */
-  api.nearest = (x, z, n = 1) => { const L = []; if (D) for (let i = 0; i < D.n; i++) if (!D.kind[i] && !gone.has(i)) L.push({ i, d: hypot(D.x[i] - x, D.z[i] - z), x: D.x[i], z: D.z[i], yaw: D.yaw[i] }); return L.sort((a, b) => a.d - b.d).slice(0, n); };
+  // The fishing job asks for one usable berth every two seconds, or a
+  // short list for landing. Keep only those indices, with file order as tie-break.
+  api.nearest = (x, z, n = 1, accept = null) => {
+    const out = [];
+    if (!D || !(n >= 1)) return out;
+    n = Math.floor(n);
+    let cutoff = Infinity;
+    for (let i = 0; i < D.n; i++) {
+      if (D.kind[i]) continue;
+      const u = D.x[i], v = D.z[i], dx = u - x, dz = v - z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= cutoff || gone.has(i) || (accept && !accept(u, v))) continue;
+      if (n > 32) {
+        out.push({ i, d: d2 });
+        continue;
+      }
+      let at = out.length;
+      if (at < n) out.push({}); // reuse the last record when the list is full
+      else at--;
+      const entry = out[at];
+      while (at && out[at - 1].d > d2) {
+        out[at] = out[at - 1];
+        at--;
+      }
+      entry.i = i;
+      entry.d = d2;
+      out[at] = entry;
+      if (out.length === n) cutoff = out[n - 1].d;
+    }
+    if (n > 32) {
+      out.sort((a, b) => a.d - b.d);
+      if (out.length > n) out.length = n;
+    }
+    for (const b of out) {
+      b.x = D.x[b.i];
+      b.z = D.z[b.i];
+      b.yaw = D.yaw[b.i];
+      b.d = hypot(b.x - x, b.z - z);
+    }
+    return out;
+  };
   api.moored = (x, z, r) => { const R = r * r; for (const k of sel) for (const i of k) if ((D.x[i] - x) ** 2 + (D.z[i] - z) ** 2 < R) return true; return false; };
   api.take = i => { gone.add(i); tSel = 0; const b = bodies.get(i); if (b) { solidsOf()?.remove(b); bodies.delete(i); } };
   api.free = i => { gone.delete(i); tSel = 0; };
@@ -152,7 +192,29 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
     if (!h) { steered.set(i, [D.x[i], D.z[i], D.yaw[i]]); tSel = 0; } D.x[i] = p.x; D.z[i] = p.z; D.yaw[i] = p.yaw;
   };
   api.sailing = () => [...steered.keys()].map(i => ({ id: 'port-' + i, x: D.x[i], y: 0, z: D.z[i] })); // 정기선(소리: app-ext/scene-movers.js)
-  api.clear = (hit, keep = []) => { const out = []; for (let i = 0; i < D.n; i++) if (!gone.has(i) && !keep.includes(i) && hit(D.x[i], D.z[i])) { api.take(i); out.push(i); } return out; };
+  // The kilometre grid stores moorings. Moving ferries can be elsewhere,
+  // so check them separately and never take a boat twice.
+  api.clear = (hit, keep = [], bounds) => {
+    const out = [];
+    function check(i) {
+      if (gone.has(i) || keep.includes(i)) return;
+      const x = D.x[i], z = D.z[i];
+      if (bounds && (x < bounds.x0 || x > bounds.x1 || z < bounds.z0 || z > bounds.z1)) return;
+      if (hit(x, z)) { api.take(i); out.push(i); }
+    }
+    if (!bounds) {
+      for (let i = 0; i < D.n; i++) check(i);
+      return out;
+    }
+    for (let gx = floor(bounds.x0 / 1000); gx <= floor(bounds.x1 / 1000); gx++) {
+      for (let gz = floor(bounds.z0 / 1000); gz <= floor(bounds.z1 / 1000); gz++) {
+        const ids = D.grid.get(gx + ',' + gz);
+        if (ids) for (const i of ids) if (!steered.has(i)) check(i);
+      }
+    }
+    for (const i of steered.keys()) check(i);
+    return out.sort((a, b) => a - b);
+  };
   api.meshes = [...meshes, ...far, ...fine, ...room];
   api.open = () => ({ i: openI, meshes: [openMesh, openGlass], body: bodies.get(openI) });
   if (globalThis.__game) globalThis.__game.portBoats = api;

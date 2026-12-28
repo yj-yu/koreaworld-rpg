@@ -8,14 +8,17 @@ import { grounded } from '../traffic-ext/air-rules.js';
 import { card } from '../life/carried.js';
 import { works } from './wear.js';
 import { rng } from './roles.js';
+import { worth, SEC } from './pay.js';
 
 const { sin, cos, hypot, min, max, abs, PI, round } = Math, G = () => globalThis.__game;
 export const RULE = {
   buoys: 3, first: 420, gap: 330,         // 부표의 수, 항구에서 첫 부표까지와 부표 사이(m)
   reach: 16, slow: 1.4, home: 75,         // 부표에 닿은 거리(m)와 속도(m/s), 항구에 돌아온 것으로 보는 거리(m)
   wind: .052, pull: .17, ease: .42, slack: .5, // 한 번 누를 때 감기는 몫과 줄이 받는 힘, 1초에 빠지는 힘, 풀어 줄 때 빠지는 힘
-  kg: [28, 74], won: 620, xp: 90,         // 그물 하나의 무게(kg), 어부 몫으로 치는 kg마다의 보수(추정)
+  kg: [28, 74], xp: 90,                   // 그물 하나의 무게(kg)
 };
+/** 어부 한 사람의 몫(원): 보통 잡은 날에 한 번 조업의 보수(pay.js)가 되게 무게로 나눈다 */
+export const share = kg => round(worth('fish', SEC.fish()) * kg / (RULE.buoys * (RULE.kg[0] + RULE.kg[1]) / 2) / 100) * 100;
 /** 줄 감기 한 걸음. s { k 감긴 몫, t 줄의 힘, slip 미끄러진 횟수 }. press 누른 횟수, give 풀어 준 횟수, swell 너울 -1 ~ 1 */
 export function wind(s, dt, press, give, swell = 0) {
   s.t = max(0, s.t + press * RULE.pull - give * RULE.slack - RULE.ease * dt + max(0, swell) * .22 * dt); s.k = min(1, s.k + press * RULE.wind * (s.t > .75 ? .5 : 1));
@@ -51,15 +54,42 @@ export function create(c, D) {
     return { home: { x: C.pos.x, z: C.pos.z }, buoys, roll, catch: [], kg: 0, port: home };
   }
   // 가까운 어선. 바다로 나갈 길이 없는 물가(운하, 막힌 만)는 가 보고 알게 되면 뺀다: 먼 곳의 물은 아직 받지 않아 미리 알 수 없다
-  const shut = [], berths = (x, z) => (G()?.portBoats?.nearest?.(x, z, 900) || []).filter(b => !shut.some(q => hypot(q.x - b.x, q.z - b.z) < 700));
+  let stopped = false;
+  const shut = [];
+  const available = (x, z) => {
+    for (const q of shut) if ((q.x - x) ** 2 + (q.z - z) ** 2 < 700 ** 2) return false;
+    return true;
+  };
+  const berth = (x, z) => G()?.portBoats?.nearest?.(x, z, 1, available)[0] || null;
   // 항구로: 배 곁의 뭍에 선다
   async function go() {
-    const P = G()?.portBoats; if (going || !P?.nearest) return; going = true;
+    const P = G()?.portBoats; if (stopped || going || !P?.nearest) return; going = true;
     try {
       const p = { x: me().x, z: me().z }; let b0 = null;
-      for (let i = 0; i < 6; i++) { b0 = berths(p.x, p.z)[0]; if (!b0) return; await G().teleport(b0.x, b0.z); await G().streamer?.ensureInitial?.(b0.x, b0.z); if (seaward(b0.x, b0.z, sea)) break; shut.push(b0); }
+      let moved = false;
+      async function returnToStart() {
+        near = berth(p.x, p.z);
+        if (moved && !stopped) await G().teleport(p.x, p.z);
+      }
+      for (let i = 0; i < 6; i++) {
+        b0 = berth(p.x, p.z);
+        if (!b0) break;
+        await G().teleport(b0.x, b0.z);
+        moved = true;
+        if (stopped) return;
+        await G().streamer?.ensureInitial?.(b0.x, b0.z);
+        if (stopped) return;
+        if (seaward(b0.x, b0.z, sea)) break;
+        shut.push(b0);
+        b0 = null;
+      }
+      if (!b0) return await returnToStart();
       let best = null; for (const b of P.nearest(b0.x, b0.z, 14)) { if (b.d > 400) break; for (let r = 3; r <= 12; r += 1.5) for (let i = 0; i < 24; i++) { const x = b.x + sin(i * PI / 12) * r, z = b.z + cos(i * PI / 12) * r; if (sea(x, z) || c.coll?.hits?.({ x, z }, .5)) continue; const k = r + abs(c.surf(x, z, c.ground(x, z)) - c.ground(b.x, b.z)) * .5; if (!best || k < best.k) best = { k, x, z, b }; } if (best && best.k < 6) break; }
-      if (best) { st.pos.set(best.x, c.surf(best.x, best.z, c.ground(best.x, best.z)), best.z); st.vy = 0; st.yaw = Math.atan2(best.b.x - best.x, best.b.z - best.z); st.camYaw = st.yaw + PI; near = best.b; } D.here();
+      if (!best) {
+        shut.push(b0);
+        return await returnToStart();
+      }
+      st.pos.set(best.x, c.surf(best.x, best.z, c.ground(best.x, best.z)), best.z); st.vy = 0; st.yaw = Math.atan2(best.b.x - best.x, best.b.z - best.z); st.camYaw = st.yaw + PI; near = best.b; D.here();
     } finally { going = false; }
   }
   function rest() {
@@ -87,16 +117,16 @@ export function create(c, D) {
   return {
     wear: works({ cloth: '#2c3a46', vest: '#d2560f', hat: ['beanie', '#30343c'], gloves: '#7d5a34', boots: true }), rest, go, get trip() { return T; }, get haul() { return haul; },
     step(dt) {
-      clock += dt; const C = boat(); if ((look -= dt) <= 0) { look = 2; if (!T && !C && !going) near = berths(me().x, me().z)[0] || null; }
+      clock += dt; const C = boat(); if ((look -= dt) <= 0) { look = 2; if (!T && !C && !going) near = berth(me().x, me().z); }
       if (T && G()?.fleet && (G().fleet.currentId !== 'fishing_boat' || st.car.wrecked)) { drop(); T = null; ask('', null); D.lost('조업을 마치지 못했습니다'); }
-      if (C && !T && look < 1.9 && (look = 2)) { storm = /wind|fog/.test(grounded(G()?.weather)); T = storm ? null : trip(C); if (T) D.here(); else if (!storm && G()?.streamer?.hasTerrainAt?.(C.pos.x, C.pos.z) && !shut.some(q => hypot(q.x - C.pos.x, q.z - C.pos.z) < 700)) { shut.push({ x: C.pos.x, z: C.pos.z }); D.say('이 물가는 바다로 나갈 길이 막혀 있습니다'); } }
+      if (C && !T && look < 1.9 && (look = 2)) { storm = /wind|fog/.test(grounded(G()?.weather)); T = storm ? null : trip(C); if (T) D.here(); else if (!storm && G()?.streamer?.hasTerrainAt?.(C.pos.x, C.pos.z) && available(C.pos.x, C.pos.z)) { shut.push({ x: C.pos.x, z: C.pos.z }); D.say('이 물가는 바다로 나갈 길이 막혀 있습니다'); } }
       if (T && C) {
         const q = T.buoys.find(b => !b.up), at = q && dist(q.x, q.z) < RULE.reach && abs(C.speed) < RULE.slow;
         if (haul && q) pull(dt, C, q); else { drop(); ask(at ? 'haul' : '', at ? { title: '그물 부표에 닿았습니다', button: '그물 걷기', onPress: () => { const b = boat(); if (b && T) { ask('', null); haul = { k: 0, t: 0, slip: 0, press: 0, give: 0 }; } } } : null); }
-        if (!q && dist(T.home.x, T.home.z) < RULE.home && abs(C.speed) < RULE.slow) { const { kg } = T; T = null; D.done({ base: round(kg * RULE.won / 100) * 100, xp: RULE.xp * RULE.buoys, text: `🎣 고기 ${kg}kg을 위판장에 넘겼습니다` }); near = null; look = 25; }
+        if (!q && dist(T.home.x, T.home.z) < RULE.home && abs(C.speed) < RULE.slow) { const { kg } = T; T = null; D.done({ base: share(kg), xp: RULE.xp * RULE.buoys, text: `🎣 고기 ${kg}kg을 위판장에 넘겼습니다` }); near = null; look = 25; }
       } else drop();
       draw(); const m = rest(), s = [m.name, m.line, m.x | 0, m.z | 0, m.acts?.length].join('|'); if (s !== told) { told = s; D.show(m); }
     },
-    stop() { drop(); ask('', null); card.hide(); T = null; if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.dispose(); mat.dispose(); } },
+    stop() { stopped = true; drop(); ask('', null); card.hide(); T = null; if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.dispose(); mat.dispose(); } },
   };
 }

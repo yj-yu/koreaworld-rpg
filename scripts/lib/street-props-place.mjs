@@ -5,6 +5,7 @@
 // Push 7..12: 서울 옥상,입면,도로,보도,따릉이,공원,문주,빌라현관 통합 인스턴서
 import * as THREE from '../../src/three-ns.js';
 import { stairEntryFits } from './entry-fit.mjs';
+import { totemFits } from './totem-fit.mjs';
 import { assetUrl, pointInPoly, coverAt as streamerCoverAt } from '../../src/streamer.js';
 import { loadGlbGeometries } from '../../src/glb-lite.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../../src/districts.js';
@@ -193,6 +194,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
 
     const { fac: FAC, swY: SW_Y, gr: GR_PTS, shade: SHADE_PTS, offs: O } = meta;
     const totems = [], shades = [], racks = [], lockers = [], planters = [], vents = [], sboxes = [], posts = [];
+    const ways = meshes[20] ? [...(streamer.roadWaysAround?.(px, pz, 460) || [])] : [];
     const rPts = (cx, cz, tx, tz, nx, nz, u, v) => [-1, 1].flatMap(b => [-1, 1].map(a => [cx + tx * u * a + nx * v * b, cz + tz * u * a + nz * v * b]));
     if (meshes[20] || meshes[22] || meshes[25]) for (const [ax, az] of subXY) {
       const sd2 = d2(ax, az, px, pz);
@@ -209,7 +211,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
           for (const ex of exs) for (const al of als) {
             const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
             if (!farA(cx, cz, avoid, r1, bikes, r2, arr, r3)) continue;
-            const y0 = spanH(ptsFn(cx, cz), pad, lim);
+            const pts = ptsFn(cx, cz), y0 = pts ? spanH(pts, pad, lim) : null;
             if (y0 != null) { put(slot, cx, y0 + sw + yOff, cz, yaw); arr.push([cx, cz]); avoid.push([cx, cz]); onOk(); return 1; }
           }
         };
@@ -217,7 +219,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         for (const sd of [1, -1]) {
           nx = tz * sd; nz = -tx * sd;
           if (inner(pr, nx, nz)) continue;
-          if (!ok) trySub(O.tEx, O.tAl, totems, 4.6, 4.8, 26, (x, z) => [[x, z], [x + nx * .42, z + nz * .42], [x - nx * .42, z - nz * .42]], .5, .45, 20, 0, Matan2(tx, tz), () => { ok = 1; });
+          // 역 표지 기둥(20)은 마주 보는 두 차도 사이(중앙분리대, 교차로 한가운데)에는 두지 않음 (totem-fit.mjs)
+          if (!ok) trySub(O.tEx, O.tAl, totems, 4.6, 4.8, 26, (x, z) => totemFits(x, z, ways) && [[x, z], [x + nx * .42, z + nz * .42], [x - nx * .42, z - nz * .42]], .5, .45, 20, 0, Matan2(tx, tz), () => { ok = 1; });
           if (sd2 <= 62500 && ew >= 8 && meshes[25]?.count < cap && vHit < 2)
             trySub(O.vEx, O.vAl, vents, 5.2, 5, 16, (x, z) => rPts(x, z, tx, tz, nx, nz, 1.22, .58), .45, .4, 25, 0, Matan2(-nx, -nz), () => { vHit++; });
           if (sd2 <= 57600 && meshes[22]?.count < cap && !rHit)
@@ -226,7 +229,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       }
       if (!ok) for (let r = 10; r <= 50 && !ok; r += 8) for (let k = 0; k < 12; k++) {
         const a = k * .5236, cx = ax + Mcos(a) * r, cz = az + Msin(a) * r;
-        if (!farA(cx, cz, avoid, 4.6, bikes, 4.8)) continue;
+        if (!farA(cx, cz, avoid, 4.6, bikes, 4.8) || !totemFits(cx, cz, ways)) continue;
         const y0 = spanH([[cx, cz], [cx + .4, cz], [cx - .4, cz]], .5, .45);
         if (y0 != null) { put(20, cx, y0 + .46, cz, a); totems.push([cx, cz]); avoid.push([cx, cz]); ok = 1; break; }
       }

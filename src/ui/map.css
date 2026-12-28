@@ -25,10 +25,10 @@ body:has(#ui-place[open]) #bigmap .map-action { visibility: hidden; }
   display: flex; align-items: center; justify-content: center; gap: 7px;
 }
 #bigmap .chosen .map-tip, #bigmap.picking :is(.map-tip,#map-place), #bigmap .chosen.map-action .map-tip, #map-place[hidden] { display: none !important; }
-#map-place { display: flex; justify-content: center; gap: 8px; }
+#map-place { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 html body #bigmap #map-place button { cursor: pointer; white-space: nowrap; }
 html body #bigmap #map-place #mp-set { border-color: transparent; background: var(--gold,#ffdb7d); color: #091525; font-weight: 800; }
-html body #bigmap #map-place #mp-taxi:hover:enabled { background: #18334e; }
+html body #bigmap #map-place :is(#mp-taxi,#mp-warp):hover:enabled { background: #18334e; }
 html body #bigmap #map-place button:active:enabled { filter: brightness(.84); }
 html body #bigmap #map-place button:focus-visible { outline: 2px solid var(--task-sky,#8fdafa); outline-offset: 2px; }
 html body #bigmap #map-place button:disabled { cursor: default; color: #f6f9fd99; }

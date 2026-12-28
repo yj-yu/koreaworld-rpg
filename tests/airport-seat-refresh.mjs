@@ -1,0 +1,81 @@
+// Run with --base HEAD to compare a working tree against a committed seat plan.
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {seatPlan} from '../public/airports/seats.js';
+import {seats} from '../public/airports/cabin.js';
+
+const room='RSU';
+const time={now:()=>12000};
+const run={at:0};
+const peers=Array.from({length:28},(_,i)=>({id:'p'+i,tx:i+1,stamp:4}));
+let snapshot=peers;
+const crew={
+  id:'local',
+  passengers(name,visit){
+    assert.equal(name,room);
+    for(let i=0;i<snapshot.length;i++){
+      const p=snapshot[i];
+      visit(p,p.tx,p.stamp);
+    }
+  }
+};
+const st={airCrew:crew};
+const plan=seatPlan(st,room,run,time);
+for(let i=0;i<100;i++)plan.refresh();
+for(const p of peers)assert.equal(plan.peer(p),seats[p.tx-1]);
+
+// A rider replacing the previous winner is allowed a later timestamp.
+const replacement={id:'a',tx:1,stamp:8};
+const challenger={id:'b',tx:1,stamp:8};
+snapshot=[challenger,replacement];
+plan.refresh();
+assert.equal(plan.peer(replacement),seats[0]);
+assert.equal(plan.peer(challenger),undefined);
+assert.equal(plan.peer(peers[0]),undefined);
+for(const seat of seats.slice(1))assert.equal(plan.busy(seat),false);
+challenger.stamp=7;
+plan.refresh();
+assert.equal(plan.peer(challenger),seats[0]);
+challenger.tx=2;
+replacement.stamp=NaN;
+plan.refresh();
+assert.equal(plan.busy(seats[0]),false);
+assert.equal(plan.peer(challenger),seats[1]);
+assert.ok(plan.choose(seats[0]));
+replacement.stamp=13;
+plan.refresh();
+assert.equal(plan.mine,seats[0]);
+assert.equal(plan.peer(replacement),undefined);
+replacement.stamp=11;
+plan.refresh();
+assert.notEqual(plan.mine,seats[0]);
+assert.equal(plan.peer(replacement),seats[0]);
+st.airCrew=null;
+plan.refresh();
+for(const seat of seats)assert.equal(plan.busy(seat),false);
+plan.close();
+console.log('[PASS] Flight snapshots release departed peers and arbitrate only current bids');
+
+const arg=process.argv.indexOf('--base');
+if(arg!==-1){
+  const path='public/airports/seats.js';
+  const url=new URL('../'+path,import.meta.url);
+  const source=execFileSync('git',['show',process.argv[arg+1]+':'+path],{encoding:'utf8'})
+    .replace(/from '([.][^']+)'/g,(_,ref)=>"from '"+new URL(ref,url).href+"'");
+  const base=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+  st.airCrew=crew;
+  const versions=[base.seatPlan,seatPlan].map(make=>make(st,room,run,time));
+  for(snapshot of [[],peers]){
+    const samples=[[],[]],n=20000;
+    for(let i=0;i<12;i++)for(const j of [i%2,1-i%2]){
+      const {refresh}=versions[j];
+      const start=performance.now();
+      for(let k=0;k<n;k++)refresh();
+      const elapsed=performance.now()-start;
+      if(i>=3)samples[j].push(1000*elapsed/n);
+    }
+    const [before,after]=samples.map(v=>v.sort((a,b)=>a-b)[4].toFixed(3));
+    console.log(snapshot.length,'peers, median µs/refresh',before,'=>',after);
+  }
+  for(const version of versions)version.close();
+}

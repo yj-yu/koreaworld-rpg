@@ -1,0 +1,19 @@
+{
+  "id": "tongyeong-munhwadong-waterworks",
+  "kind": "landmark",
+  "name": "Munhwa-dong Water Supply Facility, Tongyeong (통영 문화동 배수시설)",
+  "files": [
+    "models/heroes/tongyeong-munhwadong-waterworks.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.420688,
+    34.84566
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-150, Tongyeong, and its photographs, used for comparison only): waterworks of 1933 on a low hill over the town, two single storey buildings of 33.06 m2 together with their filter and drainage works. One is six sided with a domed roof, an arched entrance and stones that stand out as ornament; an inscription over the entrance was plastered over (blank field here). Stained concrete, stepped dome, white side with a louvred window, the white room built on, and the square tower with arched windows, glazed upper room and outside stair follow the photographs. Estimated: no mapped outlines. Plan sizes come from the listed area, both buildings stand on the official point about 10 m apart as in the photographs, their headings are guessed. Heights, the side of the closed entrance, slabs, cabinet, lamp and shrubs are estimates."
+}

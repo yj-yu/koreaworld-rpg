@@ -1,4 +1,5 @@
 // 서울 보도 가로등 + 야간 발광, 상세 Near 간선도로 보도 스냅, 추가 Draw Call ≤ 2
+import { offCgcLane } from '../cheonggyecheon.js';
 import { stepPlacement } from '../street-props.js';
 import * as THREE from '../three-ns.js';
 import { pointInPoly, tracePass, treeLamps } from '../streamer.js';
@@ -6,7 +7,7 @@ import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, heroExclusionIndex, TIME_M
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createStreetlightPlacementScratch, placeStreetlights, placeStreetlightsSteps } from './streetlight-placement.js';
 import { typeAttribute } from './prop-kit.js';
-import { streetLight } from '../surface-highlights.js';
+import { streetLight } from '../street-surfaces.js';
 import { warmHidden } from '../zero-hitch.js';
 import { modelModule } from '../model-module.js';
 
@@ -298,7 +299,9 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   let scrI = 0, job = null;
   const offLimits = createPropBlocker({ manifest, streamer, coll, heightAt }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });
   // A 10 m pole would pierce a building that stands over the road.
-  const isBlocked = (x, z, ...a) => coll?.roofAt?.(x, z, 1e9) > -1e8 || offLimits(x, z, ...a);
+  // Only the foot can obstruct a crossing. The arm can light the stripe.
+  const isBlocked = (x, z, margin, lit, foot) => (foot && coll?.inCrossingMouth?.(x, z)) ||
+    coll?.roofAt?.(x, z, 1e9) > -1e8 || offLimits(x, z, margin, lit);
   // [BLDG-B] pavement at a lamp foot (collider kind 2), for c3 roads with no sidewalk ribbon (streetlight-placement.js pavedAt)
   const pavedAt = coll?.kindAt ? (x, z) => coll.kindAt(x, z) === 2 : null, asphaltAt = coll?.kindAt ? (x, z) => coll.kindAt(x, z) === 1 : null;
   let bx, bz, lastCommit, lastLit, sinceRebuild = Infinity, disposed = false, radius = 0, placedLamps = [], version = 0, tlV, tlG, tlX, tlZ;
@@ -319,6 +322,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     let poolCount = 0, poleCount = 0, teeCount = 0;
     const od = poolOverlapDims(lamps.map(p => { const [rx, rz] = poolSize(p.c, p.w), k = p.tee ? p.pool || 1 : 1; return p.tee ? { x: p.x, z: p.z, yaw: p.yaw, rx: rx * k, rz: rz * k } : { x: p.hx, z: p.hz, yaw: p.yaw, rx, rz }; }));
     lamps.forEach((p, li) => {
+      const off = !p.off && offCgcLane(p.x, p.z); if (off) { p.off = 1; p.x += off[0]; p.z += off[1]; p.hx += off[0]; p.hz += off[1]; } // not on the cycle track of the Cheonggyecheon
       // The placement height has a burial allowance. Seat the flange on
       // the actual pavement, avoiding decks above a different street.
       const walk = coll?.sidewalkAt?.(p.x,p.z,2);

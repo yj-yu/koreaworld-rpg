@@ -1,9 +1,13 @@
 // Daejeon Dunsan civic centre, Dunsan Grand Park museums and the university hospital. Outlines and headings come from the mapped
 // buildings, floors from public records. What the records leave open (facade rhythm, roof plant, colours) is estimated and noted.
 // Run: node scripts/regional-landmarks/chungcheong/daejeon-civic.mjs [id ...]
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { markHeritageGlb } from '../../lib/heritage-watermark.mjs';
 import { createHeritageBuilder } from '../../lib/heritage-park-kit.mjs';
 import { WALL, GLASS, LIT, rect, outward, inset, flat, prism, parapet, wallFrame, pane, rib, windows, windowsAll, tube, sheet, letters, stairs, flagpole, farBox, finishSite } from '../../lib/modern-kit.mjs';
 
+const here = rel => fileURLToPath(new URL(rel, import.meta.url));
 const only = process.argv.slice(2), sites = {};
 const pts = P => P.flat().map(v => +v.toFixed(2));
 const box = (b, x0, x1, z0, z1, y0, y1, hex, o) => prism(b, rect(x0, x1, z0, z1), y0, y1, hex, o);
@@ -74,60 +78,11 @@ function hull(b, X0, X1, Z0, Z1, Y, sag, { n = 20, tile = 2.6, tip = .4, bow = 1
   return low;
 }
 
-// City hall: two 21 storey blocks close together at the back of a wide podium, a recessed glass link between them, green roofs with white rims.
+// See gen_hero_civic_daejeon_city_hall.py for the city's front elevation and the plaza plan.
 sites['civic-daejeon-city-hall'] = async () => {
-  const b = createHeritageBuilder({ seed: 11, emissive: [.72, .6, .38], waterOpts: { rough: .16, metal: .35 } });
-  const wall = '#c3c0b8', shade = '#96948d', glass = '#3d505c', green = '#62a884', rim = '#e4e4df', H = 20.5, T = 90;
-  const pod = [[-75, 14], [-31, 14], [-31, 8.5], [-4.5, 8.5], [-4.5, 14], [46.1, 14], [46.1, 3], [62.9, 3], [62.1, -37.3], [-60, -37.7], [-60, -12], [-75, -12]];
-  prism(b, pod, -5, H, wall, { roofHex: '#8e8a80' });
-  gridAll(b, pod, { y0: .2, floors: 5, fh: 4.06, bay: 4, band: 1.2, w: .7, d: .3, pd: .6, glass, wall, pier: '#cfccc4', lit: .3 });
-  parapet(b, pod, H, 1.1, wall, { t: .6, copeHex: rim });
-  const back = rect(-74.9, -60, -37.7, -12); prism(b, back, -5, 8, wall, { roofHex: '#5e7358' }); parapet(b, back, 8, .8, shade);
-  for (const [x0, x1] of [[-60, -32.3], [-23.2, 6]]) {
-    const P = rect(x0, x1, -41.5, -8.4), F = edges(P);
-    prism(b, P, -5, T, wall, { top: false });
-    for (const f of F) gridFace(b, f, { y0: H + .4, floors: 16, fh: 4.25, bay: 3.05, band: 1.35, w: .55, d: .35, pd: .75, glass, wall: '#b3b0a8', pier: '#cbc9c2', lit: .2 });
-    { const n = wallFrame([x0, -41.5], [x1, -41.5]); gridFace(b, n, { y0: .2, floors: 5, fh: 4.1, bay: 3.05, band: 1.2, w: .55, d: .35, pd: .75, glass, wall: '#b3b0a8', pier: '#cbc9c2', lit: .2 }); if (x0 < -40) gridFace(b, wallFrame([x0, -12], [x0, -37.7]), { y0: 8.4, floors: 3, fh: 4.05, bay: 3.05, band: 1.2, w: .55, d: .35, pd: .75, glass, wall: '#b3b0a8', pier: '#cbc9c2', lit: .2 }); }
-    for (const f of F) for (const u of [0, f.L - 1.4]) rib(b, f, u, u + 1.4, H, T, 0, .85, wall, { under: false });
-    // crown: a broad white rim round a sunken green roof
-    prism(b, inset(P, .9), 88.8, 91.6, rim, { top: false, bottom: true }); parapet(b, inset(P, .9), 91.6, .9, rim, { t: 2.1 });
-    flat(b, P, 91.7, green);
-    const w = (a, c, e, g, y = 92.3) => box(b, a, c, e, g, 91.7, y, rim), m = (x0 + x1) / 2;
-    if (x0 < -40) { // white strips of the roof plan and the helicopter deck
-      w(x0 + 3.5, x0 + 4, -37, -12); w(x0 + 9, x0 + 9.5, -37, -20); w(x0 + 3.5, x0 + 17, -37.4, -37); w(x0 + 3.5, x0 + 17, -28.6, -28.2); w(x0 + 3.5, x0 + 10, -18, -17.6);
-      const c = [x1 - 10, -17.5], ring = (r, y, hex) => flat(b, Array.from({ length: 28 }, (_, i) => [c[0] + r * Math.cos(i * Math.PI / 14), c[1] + r * Math.sin(i * Math.PI / 14)]), y, hex);
-      box(b, c[0] - 6.2, c[0] + 6.2, c[1] - 6.2, c[1] + 6.2, 91.7, 93.3, rim, { roofHex: green }); ring(4.6, 93.34, '#f2f3ee'); ring(4, 93.38, green);
-      for (const [a, d, e, g] of [[-2.1, -1.3, -2.6, 2.6], [1.3, 2.1, -2.6, 2.6], [-1.3, 1.3, -.4, .4]]) flat(b, rect(c[0] + a, c[0] + d, c[1] + e, c[1] + g), 93.42, '#f2f3ee');
-    } else {
-      w(m - 4.5, m - 3.6, -38.5, -13, 94); w(m - 3.6, m + 10, -37.6, -37.2); w(m + 4.5, m + 4.9, -37.4, -13); w(m - 3.6, m + 10, -29, -28.6); w(m - 3.6, m + 10, -20.6, -20.2); w(m - 9, m - 4.5, -20.6, -20.2); w(m - 3.6, m + 10, -13, -12.6);
-      plant(b, m - 2, m + 3, -27, -23.4, 91.7, 2.2); tube(b, [[m - 8, 91.7, -35], [m - 8, 101, -35]], .14, '#c6c9ca', { sides: 5 });
-    }
-  }
-  // link: glass, set back from both faces, lower than the towers
-  const core = rect(-32.3, -23.2, -31, -14);
-  prism(b, core, H, 85, '#4b616d', { bucket: GLASS, roofHex: green }); parapet(b, core, 85, 1, rim, { t: .7 });
-  for (const f of [wallFrame([-23.2, -14], [-32.3, -14]), wallFrame([-32.3, -31], [-23.2, -31])]) { for (let k = 0; k < 15; k++) pane(b, f, 0, f.L, H + 3.6 + k * 4.25, H + 4.3 + k * 4.25, .06, '#c4c8c8'); for (const u of [3, 6]) rib(b, f, u - .1, u + .1, H, 85, 0, .3, '#c4c8c8', { under: false }); }
-  // podium roof: solar panels in front of the towers, planted terraces, and beams over the east court
-  for (const [x0, x1, z0, z1] of [[-57, -38, 1, 10], [-4, 12, 1, 10]]) panels(b, x0, x1, z0, z1, H, 2.2);
-  panels(b, -74, -61, -9, 1, H, 2.6);
-  box(b, -30.4, -5.2, -6, 7.8, H, H + .5, '#6f7d4b'); box(b, -22.5, -13, 3, 6, H, H + 2.2, '#cfccc2');
-  for (const [x0, x1, z0, z1, h] of [[7, 13.5, -36, 11, '#6d7a4a'], [14, 21, -36, -9, '#8a6a52'], [22, 29, -36, 0, '#5d7541'], [30, 37, -36, -11, '#8a6a52'], [30, 40, -4, 4, '#8a6a52']]) { box(b, x0, x1, z0, z1, H, H + .45, h); for (const x of [x0, x1]) box(b, x - .25, x + .25, z0, z1, H, H + .9, '#d5cfbd'); }
-  for (let i = 0; i <= 7; i++) box(b, 40, 60.5, -36 + i * 3.6, -35.1 + i * 3.6, H + 2.6, H + 3.6, '#d8d2bf', { bottom: true });
-  for (const x of [40, 49.5, 59.6]) box(b, x, x + .9, -36, -10, H + 1.8, H + 2.7, '#d8d2bf', { bottom: true });
-  for (const x of [40, 59.6]) for (const z of [-36, -23, -11]) box(b, x, x + .9, z, z + .9, H, H + 2, '#d8d2bf');
-  // south entrance between the two wings: slatted canopy, red approach between low walls, glazed roofs of the sunken courts
-  const front = wallFrame([-4.5, 8.5], [-31, 8.5]); pane(b, front, 1, front.L - 1, .2, 12.6, .75, '#40565f', GLASS); for (let u = 1; u < front.L; u += 2.7) rib(b, front, u, u + .2, .2, 12.6, .7, 1, '#d2d4d2', { under: false }); pane(b, front, 1, front.L - 1, 4.6, 5.3, .9, '#d2d4d2'); pane(b, front, 1, front.L - 1, 8.9, 9.6, .9, '#d2d4d2');
-  for (let i = 0; i < 8; i++) box(b, -23.8 + i * 1.6, -22.9 + i * 1.6, 9, 17.5, 6.2, 6.7, '#e8e8e4', { bottom: true });
-  for (const z of [9.4, 17]) box(b, -24.2, -10.8, z, z + .5, 5.6, 6.2, '#d9d8d2', { bottom: true });
-  for (const x of [-24.2, -11.4]) { tube(b, [[x + .3, -4, 17.2], [x + .3, 5.6, 17.2]], .32, wall, { sides: 8 }); box(b, x, x + .6, 12, 35, -5, 1.1, '#cfccc4'); }
-  box(b, -23.6, -11.4, 8.5, 35, -5, .06, '#b0392f'); doors(b, -21.5, -13.5, 9.55, 2.9);
-  for (const [x0, x1] of [[-31, -24.4], [-10.6, -4.5]]) { box(b, x0, x1, 15, 34, -5, .8, '#b9b7b0'); flat(b, rect(x0 + .4, x1 - .4, 15.4, 33.6), .85, '#3f6a70', { bucket: GLASS }); for (let z = 18; z < 33; z += 3) box(b, x0 + .4, x1 - .4, z, z + .14, .8, .95, '#dfe2e0'); }
-  box(b, -.5, 20, 15.5, 21, -5, 1.1, '#cfccc4'); flat(b, rect(0, 19.5, 16, 20.5), 1.15, '#a9c4c4', { bucket: GLASS });
-  letters(b, '대전광역시청', { x: -17.75, y: 15.6, z: 9.15, h: 2, bucket: LIT, hex: '#e9ecea', depth: .3, weight: .13 });
-  for (let i = 0; i < 5; i++) flagpole(b, 24 + i * 2.6, 24, 12, ['#f4f4f2', '#dfe8f4', '#f4f4f2', '#cfe5d4', '#f4f4f2'][i]);
-  await finishSite(b, { id: 'civic-daejeon-city-hall', name: '대전광역시청', en: 'Daejeon Metropolitan City Hall', gu: '대전 서구', enGu: 'Seo-gu, Daejeon',
-    lat: 36.350415, lon: 127.385031, ry: 0, footprint: [[-76, -43], [7.5, -43], [7.5, -39], [63.5, -39], [64, 5.5], [47.5, 5.5], [47.5, 26], [-4, 26], [-4, 36], [-32, 36], [-32, 15.5], [-76, 15.5]], coll: [{ pts: pts(pod), h: H }, [-74.9, -60, -37.7, -12, 8], [-60, -32.3, -41.5, -8.4, T], [-23.2, 6, -41.5, -8.4, T]],
-    notes: 'Podium follows the mapped building. Position and outline of the two towers, the link, the roof gardens and the red approach compared with satellite imagery. The lean of the towers was removed by estimate, so their feet can be off by about 2 m. Two basement and 21 upper floors, each split into an east and a west side with the shared part between them: city floor guide, https://www.daejeon.go.kr/drh/DrhContentsHtmlView.do?menuSeq=1848. Heights, podium floors, window rhythm, colours of the walls, entrance glazing, lettering and night lighting are estimates. Hand-drawn lettering, no imagery or logos.' });
+  const id = 'civic-daejeon-city-hall';
+  execFileSync(process.execPath, [here('../build-bespoke.mjs'), id], { stdio: 'inherit' });
+  markHeritageGlb(id, here(`../../../public/models/heroes/${id}.glb`));
 };
 
 // Government complex: four square towers of 20 floors standing on their corners round a low eight-sided hall with a dark glass roof, and concrete frames in the gaps.

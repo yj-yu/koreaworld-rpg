@@ -7,31 +7,241 @@
 //
 // Real bus routes near the player, streamed as 8 km tiles and joined by route id.
 export const TILE = 8000, KINDS = ['city', 'express', 'metro', 'village', 'rural', 'night', 'airport', 'loop', 'highway', 'intercity'];
+
+// The list fetch can complete between two half-second service ticks. Use the
+// latest window immediately, so a rural stop can load in a single tick.
+export function createBusTiles(get, changed) {
+  const lists = new Map(), tiles = new Map(), positions = new Map();
+  const loading = new Map(), retry = new Map();
+  let ids = [], left, right, top, bottom, closed = false;
+  // Check deadlines on demand with the existing service poll. A hung read
+  // can retry at the next poll after 15 s, without one timer per tile.
+  const start = () => ({ controller: new AbortController(), until: performance.now() + 15000 });
+  const blocked = key => retry.has(key) && performance.now() < retry.get(key);
+
+  async function fetchTile(id, key, slot) {
+    try {
+      const data = await get(`bus/${id}/t_${slot.gx}_${slot.gz}.json`, { signal: slot.job.controller.signal });
+      if (positions.get(key) !== slot) return;
+      if (!Array.isArray(data?.s) || !Array.isArray(id === 'coach' ? data.w : data.r)) {
+        throw Error('Missing bus route tile');
+      }
+      tiles.set(key, data);
+      retry.delete(key);
+      changed();
+    } catch {
+      if (positions.get(key) !== slot) return;
+      tiles.delete(key);
+      retry.set(key, performance.now() + 15000);
+    } finally {
+      slot.job = null;
+    }
+  }
+
+  function request(id, set) {
+    for (let gx = left; gx <= right; gx++) for (let gz = top; gz <= bottom; gz++) {
+      const name = gx + '_' + gz;
+      if (!set.has(name)) continue;
+      const key = id + '/' + name;
+      if (tiles.has(key) || blocked(key)) continue;
+      const slot = { id, gx, gz, job: start() };
+      positions.set(key, slot);
+      // Reserve the insertion order used when joining routes across cells.
+      tiles.set(key, null);
+      fetchTile(id, key, slot);
+    }
+  }
+
+  async function index(id) {
+    const job = start();
+    loading.set(id, job);
+    try {
+      const data = await get(`bus/${id}/index.json`, { signal: job.controller.signal });
+      if (loading.get(id) !== job) return;
+      const coach = id === 'coach', names = coach ? data?.t : data;
+      if (!Array.isArray(names) || (coach && (!Array.isArray(data.r) || !Array.isArray(data.s)))) {
+        throw Error('Missing bus route list');
+      }
+      const set = new Set(names);
+      if (coach) set.ix = data;
+      lists.set(id, set);
+      retry.delete(id);
+      // Seoul has a separate per-frame planner and a dense urban fleet.
+      // Let its normal service poll start the batch together so successive
+      // index completions cannot restart the planner between vehicle ticks.
+      // Regional boards can use each tile as soon as its own list arrives.
+      if (!ids.includes('seoul') && ids.includes(id)) request(id, set);
+    } catch {
+      if (loading.get(id) === job) retry.set(id, performance.now() + 15000);
+    } finally {
+      if (loading.get(id) === job) loading.delete(id);
+    }
+  }
+
+  function load(regions, x, z, radius) {
+    if (closed) return;
+    ids = regions;
+    const now = performance.now();
+    left = Math.floor((x - radius) / TILE);
+    right = Math.floor((x + radius) / TILE);
+    top = Math.floor((z - radius) / TILE);
+    bottom = Math.floor((z + radius) / TILE);
+    // Apply the same retention radius to pending, failed and completed tiles.
+    // A delayed reply must not restore a cell or block another area's plan.
+    for (const [id, job] of loading) {
+      if (ids.includes(id) && now < job.until) continue;
+      loading.delete(id);
+      job.controller.abort();
+    }
+    for (const [key, slot] of positions) {
+      const pending = slot.job;
+      if ((!pending || now < pending.until && ids.includes(slot.id)) &&
+          Math.hypot((slot.gx + .5) * TILE - x, (slot.gz + .5) * TILE - z) <= TILE * 2.5) continue;
+      positions.delete(key);
+      pending?.controller.abort();
+      retry.delete(key);
+      if (tiles.get(key)) changed();
+      tiles.delete(key);
+    }
+    for (const id of ids) {
+      if (lists.has(id)) request(id, lists.get(id));
+      else if (!loading.has(id) && !blocked(id)) index(id);
+    }
+  }
+  function pendingHere() {
+    for (const id of ids) if (loading.has(id)) return true;
+    for (const [key, slot] of positions) {
+      if (tiles.get(key) === null && slot.gx >= left && slot.gx <= right &&
+          slot.gz >= top && slot.gz <= bottom && ids.includes(slot.id)) return true;
+    }
+    return false;
+  }
+  function dispose() {
+    closed = true;
+    for (const job of loading.values()) job.controller.abort();
+    for (const slot of positions.values()) slot.job?.controller.abort();
+    loading.clear();
+    positions.clear();
+    lists.clear();
+    tiles.clear();
+    retry.clear();
+  }
+  return { lists, tiles, load, pendingHere, dispose };
+}
 /** 추정 표시: 정류장 순서, 하루 횟수, 첫차와 막차 */
 export const EST = { stops: 1, runs: 2, hours: 4 };
+// Three entries encode an interval. An explicit three-run schedule
+// carries a fourth, negative sentinel which is never a departure.
+export function countOf(d) {
+  if (!d) return 0;
+  if (d.length === 3) return Math.max(0, d[2]);
+  return d.length - (d[d.length - 1] < 0 ? 1 : 0);
+}
+
+export function minuteAt(d, i) {
+  if (d.length !== 3 || !i) return d[i];
+  return d[0] + (d[1] - d[0]) * i / (d[2] - 1);
+}
+
 /** 그날의 출발 시각(분). 횟수만 있으면 첫차와 막차 사이를 고르게 나눈다 */
 export function departures(d) {
-  if (!d) return [];
-  if (d.length !== 3) return d.at(-1) < 0 ? d.slice(0, -1) : d;
-  const [a, b, n] = d;
-  if (!(n > 0)) return [];
-  return n === 1 ? [a] : Array.from({ length: n }, (_, i) => a + (b - a) * i / (n - 1));
+  const n = countOf(d);
+  if (d && d.length !== 3 && n === d.length) return d;
+  return Array.from({ length: n }, (_, i) => minuteAt(d, i));
 }
 /** 요일(0 일 .. 6 토, 휴일은 0)에 맞는 하루 */
 export const dayOf = (r, wd) => (wd === 0 ? r.sun || r.sat || r.wd : wd === 6 ? r.sat || r.wd : r.wd);
-/** 타일들 → Map(노선 id → { id, no, kind, from, to, turn, est, wd, sat, sun, stops: [{ i, d, x, z, tx, tz, name }] 차례대로 }) */
-export function joinTiles(tiles) {
-  const R = new Map();
-  for (const t of tiles) for (const [id, no, kind, from, to, turn, est, wd, sat, sun, parts] of t.r) {
-    let r = R.get(id);
-    if (!r) R.set(id, r = { id, no, kind: KINDS[kind], from, to, turn, est, wd, sat, sun, stops: [] });
-    for (const [i0, d0, ...S] of parts) {
-      let d = d0 * 10, p = null;
-      S.forEach((k, j) => { const s = t.s[k], q = { i: i0 + j, d, x: s[0] / 10, z: s[1] / 10, tx: s[2] / 1000, tz: s[3] / 1000, name: s[4] }; if (p) q.d = d += Math.hypot(q.x - p.x, q.z - p.z) * 1.25; r.stops.push(p = q); });
+// The same stop table serves many routes. Test the packed coordinates
+// before decoding, using exactly the planner's strict bounds in metres.
+function inReach(points, start, stops, { x, z, reach }) {
+  for (let i = start; i < points.length; i++) {
+    const s = stops[points[i]];
+    if (Math.abs(s[0] / 10 - x) < reach && Math.abs(s[1] / 10 - z) < reach) return true;
+  }
+  return false;
+}
+
+// Select ids first, then join all their fragments in original tile order.
+// Distant fragments still determine stop neighbours, termini and ride progress.
+// The rider always needs their full route, even between widely spaced stops.
+function localIds(tiles, area) {
+  const ids = new Set();
+  if (area.ride) ids.add(area.ride);
+  if (area.reach > 0) for (const t of tiles) for (const row of t.r) {
+    if (ids.has(row[0])) continue;
+    for (const part of row[10]) if (inReach(part, 2, t.s, area)) {
+      ids.add(row[0]);
+      break;
     }
   }
-  for (const r of R.values()) r.stops.sort((a, b) => a.i - b.i);
-  return R;
+  return ids;
+}
+
+function coachIds(tiles, area) {
+  const ids = new Set();
+  if (area.ride?.startsWith('coach:')) ids.add(Number(area.ride.slice(6)));
+  if (area.reach > 0) for (const t of tiles) for (const [points, on] of t.w) {
+    if (!inReach(points, 0, t.s, area)) continue;
+    for (let k = 0; k < on.length; k += 3) ids.add(on[k]);
+  }
+  return ids;
+}
+
+/** 타일들 → Map(노선 id → { id, no, kind, from, to, turn, est, wd, sat, sun, stops: [{ i, d, x, z, tx, tz, name }] 차례대로 }) */
+export function joinTiles(tiles, area) {
+  // Preselection needs a second pass even when given Map.values().
+  if (area && !Array.isArray(tiles)) tiles = Array.from(tiles);
+  const ids = area && localIds(tiles, area);
+  const R = new Map();
+  for (const t of tiles) for (const row of t.r) {
+    if (ids && !ids.has(row[0])) continue;
+    const [id, no, kind, from, to, turn, est, wd, sat, sun, parts] = row;
+    let r = R.get(id);
+    if (!r) R.set(id, r = { id, no, kind: KINDS[kind], from, to, turn, est, wd, sat, sun, stops: [] });
+    for (const part of parts) {
+      if (part.length <= 2) continue;
+      r.stops.push({ i: part[0], d: part[1], points: part, table: t.s, order: r.stops.length });
+    }
+  }
+  return expand(R);
+}
+
+// A fragment is already in stop order. Sort the short list of fragments
+// before expanding it, keeping gaps and each fragment's surveyed origin.
+// If sequences overlap, preserve the original source order among ties.
+function expand(routes, ix) {
+  const skip = ix ? 0 : 2, scale = ix ? 100 : 1000, factor = ix ? 1.02 : 1.25;
+  for (const r of routes.values()) {
+    const parts = r.stops;
+    if (parts.length > 1) parts.sort((a, b) => a.i - b.i);
+    let prev = -Infinity, overlap = false, size = 0;
+    for (const p of parts) {
+      if (p.i < prev) overlap = true;
+      prev = p.i + p.points.length - skip;
+      size += p.points.length - skip;
+    }
+    if (overlap) parts.sort((a, b) => a.order - b.order);
+    const stops = r.stops = new Array(size);
+    let n = 0;
+    for (const { i, d, points, table } of parts) {
+      let distance = d * 10, px, pz;
+      for (let j = skip; j < points.length; j++) {
+        const s = table[points[j]], x = s[0] / 10, z = s[1] / 10;
+        if (j !== skip) distance += Math.hypot(x - px, z - pz) * factor;
+        const tx = s[2] / scale, tz = s[3] / scale;
+        if (ix) {
+          const via = s[4] === undefined;
+          stops[n++] = { i: i + j, d: distance, x, z, tx, tz, name: via ? '' : ix.s[s[4]][0], via: via ? 1 : 0 };
+        } else {
+          stops[n++] = { i: i + (j - skip), d: distance, x, z, tx, tz, name: s[4] };
+        }
+        px = x;
+        pz = z;
+      }
+    }
+    if (overlap) stops.sort((a, b) => a.i - b.i);
+  }
+  return routes;
 }
 
 // ---- 고속버스, 시외버스, 공항버스 (public/bus/coach, 굽기는 scripts/bake-coach.mjs) ----
@@ -45,18 +255,75 @@ export const COACH = new Set(['highway', 'intercity', 'airport']);
 /** 행선지 이름에서 터미널이라는 말을 뗀다: 강릉고속버스터미널 → 강릉 */
 export const shortStop = s => s.replace(/(?:고속|시외|종합|공용|공영|여객|합동|버스|자동차)+(?:터미널|정류장|정류소)$/, '').trim() || s;
 /** 타일들 → joinTiles와 같은 Map. 지나는 점은 via: 1 */
-export function joinCoach(ix, tiles) {
+export function joinCoach(ix, tiles, area) {
+  if (area && !Array.isArray(tiles)) tiles = Array.from(tiles);
+  const ids = area && coachIds(tiles, area);
   const R = new Map();
   for (const t of tiles) for (const [P, on] of t.w) for (let k = 0; k < on.length; k += 3) {
-    const [no, kind, S, est, wd, km] = ix.r[on[k] >> 1], back = on[k] & 1, id = 'coach:' + on[k];
+    if (ids && !ids.has(on[k])) continue;
+    const id = 'coach:' + on[k];
     let r = R.get(id);
-    if (!r) { const L = back ? [...S].reverse() : S, to = ix.s[L.at(-1)][0]; R.set(id, r = { id, no: no || shortStop(to) + ' 방면', kind: KINDS[kind], from: ix.s[L[0]][0], to, turn: 0, est, wd, sat: 0, sun: 0, km, calls: L, coach: 1, stops: [] }); }
-    let d = on[k + 2] * 10, p = null;
-    P.forEach((j, n) => { const s = t.s[j], q = { i: on[k + 1] + n, d, x: s[0] / 10, z: s[1] / 10, tx: s[2] / 100, tz: s[3] / 100, name: s[4] === undefined ? '' : ix.s[s[4]][0], via: s[4] === undefined ? 1 : 0 }; if (p) q.d = d += Math.hypot(q.x - p.x, q.z - p.z) * 1.02; r.stops.push(p = q); });
+    if (!r) {
+      const [no, kind, S, est, wd, km] = ix.r[on[k] >> 1];
+      const L = on[k] & 1 ? [...S].reverse() : S, to = ix.s[L.at(-1)][0];
+      R.set(id, r = { id, no: no || shortStop(to) + ' 방면', kind: KINDS[kind], from: ix.s[L[0]][0], to, turn: 0, est, wd, sat: 0, sun: 0, km, calls: L, coach: 1, stops: [] });
+    }
+    r.stops.push({ i: on[k + 1], d: on[k + 2], points: P, table: t.s, order: r.stops.length });
   }
-  for (const r of R.values()) r.stops.sort((a, b) => a.i - b.i);
-  return R;
+  return expand(R, ix);
 }
+
+// A coach route contains the whole ordered call list, but only local
+// stops and road waypoints. Advance by named calls, never by waypoint
+// distance alone. Distances in the index are estimates, not stop events.
+function nextCoachCall(run, ix) {
+  const { calls, stops } = run.r;
+  const first = run.nextCall ?? 0;
+  for (let j = stops.length - 1; j >= 0; j--) {
+    const s = stops[j];
+    if (s.via || !(s.d <= run.d + 30)) continue;
+    // Names are unique within one published direction, not nationwide.
+    for (let i = first; i < calls.length; i++) {
+      if (ix.s[calls[i]][0] === s.name) return i + 1;
+    }
+    break;
+  }
+  return first;
+}
+
+// A rebuild can erase every named stop behind the bus. Remember just
+// the next call on this trip before releasing the old stop objects.
+export function replaceRideRoute(run, route, ix) {
+  if (!route) return;
+  if (ix && route.calls && run.r?.calls && route.id === run.r.id)
+    run.nextCall = nextCoachCall(run, ix);
+  else delete run.nextCall;
+  run.r = route;
+}
+
+// Opposite platforms and service area pairs share a name. In the shipped
+// coach index these are <= 1.11 km apart, distinct towns >= 6.39 km.
+// Compare only after the caller has matched the name.
+export function atCoachPoint(point, x, z) {
+  if (!point) return true;
+  const dx = point.x - x, dz = point.z - z;
+  return dx * dx + dz * dz <= 2000 ** 2;
+}
+
+export function remainingCoachCalls(run, ix) {
+  const r = run.r, first = nextCoachCall(run, ix), out = new Array(r.calls.length - first);
+  let d = 0, previous;
+  for (let i = 0; i < r.calls.length; i++) {
+    const s = ix.s[r.calls[i]];
+    if (previous) d += Math.hypot(s[1] - previous[1], s[2] - previous[2]);
+    if (i >= first) out[i - first] = { name: s[0], x: s[1], z: s[2], km: d };
+    previous = s;
+  }
+  const factor = r.km * 1000 / Math.max(1, d);
+  for (const s of out) s.km = Math.max(0, Math.round((s.km * factor - run.d) / 1000));
+  return out;
+}
+
 /** 어른 낮 요금(원, 추정): 고속은 우등, 시외는 일반 좌석 기준이고 실제 요금은 노선마다 다르다.
  *  2026-10-01 9 % 오른 뒤의 알려진 요금에 맞춘 식이다 (tests/coach-fare.mjs에 구간마다 견줌).
  *  고속: 200 km까지 km당 120원, 넘는 몫은 100원. 시외: 2,100원 + km당 88원. 공항버스는 새 자료를 못 찾아 예전 어림 그대로 */
@@ -64,9 +331,10 @@ export const coachFare = (kind, km) => 100 * Math.round((kind === 'highway' ? Ma
 /** 나이와 떠나는 시각까지 넣은 요금 { n, night }. age 모르면(깃들지 않은 나) 어른, min 하루의 분(버스 시계)
  *  심야 할증: 22시 ~ 04시에 떠나는 고속, 시외버스 20 % (국토교통부 2024-02 조정안의 상한. 2026-10 광주 서울 우등 33,500원, 심야 우등 40,200원)
  *  할인: 만 6세 미만 무료, 초등학생(6 ~ 12) 50 %, 중고생(13 ~ 18)은 시외 20 %, 우등 고속은 원칙적으로 없음. 어르신 할인은 없다
- *  단순화: 첫 정류장이 아니라 타는 정류장의 시각으로 보고, 공항버스는 심야 할증을 넣지 않고 나이 할인은 시외버스와 같게 둔다 */
-export function coachQuote(kind, km, { age = null, min = 720 } = {}) {
+ *  단순화: 첫 정류장이 아니라 타는 정류장의 시각으로 보고, 공항버스는 심야 할증을 넣지 않고 나이 할인은 시외버스와 같게 둔다
+ *  base: 어림셈 대신 쓸 어른 낮 요금(원). 공항공사가 실은 요금을 아는 행선지에서 넣는다(airport-bus-core.js) */
+export function coachQuote(kind, km, { age = null, min = 720, base = 0 } = {}) {
   const m = ((min % 1440) + 1440) % 1440, night = kind !== 'airport' && (m >= 1320 || m < 240), a = age == null ? 99 : +age;
-  const k = a < 6 ? 0 : a <= 12 ? .5 : a <= 18 && kind !== 'highway' ? .8 : 1, day = coachFare(kind, km);
+  const k = a < 6 ? 0 : a <= 12 ? .5 : a <= 18 && kind !== 'highway' ? .8 : 1, day = base || coachFare(kind, km);
   return { n: 100 * Math.round(day * (night ? 1.2 : 1) * k / 100 + 1e-6), night };
 }

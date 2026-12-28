@@ -31,6 +31,7 @@ Game allowances are fine where they are clearly play, not the simulation:
 
 - The god story and its powers: possessing citizens, the Sky Suit flight, changing the sky and time, the what-if time machine, the rocket and solar system.
 - Plain game conveniences: teleporting, fast travel, respawning, time speed-up, quests and rewards.
+- Do not remove or hide these powers. On touch they sit under the one Powers button (`#mb-btn-power`: Suit up, Teleport), and the map card keeps Go now (`#mp-warp`). The project owner decided this on 2026-12-27; `node tests/god-powers-kept.mjs` guards it, so ask the owner before changing that test.
 
 The exception covers the player's powers, not the world they act on. The citizens, traffic, economy, population and public services underneath stay true to real data, and what a power shows (for example a what-if result) is still a model estimate on real inputs.
 
@@ -120,6 +121,14 @@ Ordinary PRs target five minutes. Use `npm run ci:plan` to check whether the sha
 6. Tidying the UI means gathering things into one small place that opens when needed, not deleting them. Before removing a feature or a piece of information, find a compact spot for it (a badge, one line in a card, a tap to expand).
 7. Never load the page again by itself in play: a reload shows the loading screen from the start and the player leaves. Recover in place and wait. If the page really has to open again, do it after a press by the player and call `__koopGo()` first. The guard in `index.html` blocks the rest and `node tests/no-reload.mjs` (test:oss, CI) catches new places.
 
+**Opening PRs (MUST)**
+
+These three rules are mandatory for every person and every AI agent. They keep CI and the merge train from being swamped.
+
+- **MUST group similar small changes.** Changes to the same feature or the same area go into one PR.
+- **MUST NOT stack a PR on your own unmerged PR.** If the new work needs that PR, or continues it, add commits to that PR instead. When one PR in a stack is blocked, everything above it is blocked too.
+- **MUST NOT have more than 30 open PRs per person.** Drafts do not count. PRs that AI agents open for that person do. At 30, get existing PRs merged, combined or closed before opening another or marking a draft ready. Check the number before opening a PR.
+
 **PR status**
 
 Use the [review checklist](docs/PR-REVIEW.md#english) to distinguish a verified defect from a pending check. Recheck remaining PRs after each merge.
@@ -182,6 +191,7 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 
 - 신 이야기와 권능: 시민에게 깃들기, 스카이 슈트 비행, 하늘과 시간 바꾸기, 만약에 타임머신, 로켓과 태양계.
 - 순간이동, 빠른 이동, 다시 살아나기, 시간 빨리 감기, 퀘스트와 보상 같은 편의 기능.
+- 이 권능들은 지우거나 숨기지 않습니다. 터치 화면에서는 권능 단추 하나(`#mb-btn-power`: 변신, 순간이동)에 모으고, 지도 카드의 바로 이동(`#mp-warp`)도 남깁니다. 프로젝트 소유자가 2026-12-27에 정했고 `node tests/god-powers-kept.mjs`가 지키므로, 이 검사를 고치기 전에 소유자에게 먼저 묻습니다.
 
 예외는 플레이어의 힘에만 해당하고, 그 힘이 닿는 세상에는 해당하지 않습니다. 그 아래의 시민, 교통, 경제, 인구, 공공 서비스는 실제 데이터를 따르고, 권능이 보여 주는 것(예: 만약에 결과)도 실제 입력에 기반한 모형 추정입니다.
 
@@ -270,6 +280,14 @@ CI를 추가하거나 확대할 때는 **[최소 검사 원칙](.github/workflow
 5. UI를 고칠 때는 항상 편의를 생각합니다. 누르면 눈에 보이는 반응이 있고, 숨겨도 필요한 정보는 잃지 않고, 단계는 줄이고, `npm run ui:overlap`에서 고정 핵심 HUD 간 겹침 0건을 확인합니다.
 6. UI 정리는 없애기보다 한곳에 작게 모으고 필요할 때 펼치는 방식으로 합니다. 기능이나 정보를 빼기 전에 작은 자리(배지, 카드 한 줄, 눌러서 펼치기)를 먼저 찾습니다.
 7. 노는 중에는 페이지를 저절로 다시 열지 않습니다. 다시 불러오면 로딩을 처음부터 봐야 해서 사람이 떠납니다. 문제가 생기면 그 자리에서 기다리며 고치고, 꼭 다시 열어야 하면 사람이 단추를 누른 뒤 `__koopGo()`를 부르고 엽니다. `index.html`의 안전장치가 나머지를 막고 `node tests/no-reload.mjs`(test:oss, CI)가 새로 생긴 곳을 잡습니다.
+
+**PR 올리기 (MUST, 필수)**
+
+아래 세 가지는 사람과 AI 에이전트 모두 반드시 지켜야 합니다. CI와 병합 열차가 PR에 밀려 멈추지 않게 하는 규칙입니다.
+
+- **비슷한 작은 수정은 반드시 묶습니다.** 같은 기능이나 같은 지역의 수정은 PR 하나로 올립니다.
+- **병합되지 않은 자기 PR 위에 새 PR을 쌓지 않습니다.** 그 PR이 필요하거나 이어지는 작업이면 새 PR을 여는 대신 그 PR 안에 커밋을 더합니다. 쌓아 두면 앞의 PR이 막힐 때 뒤의 PR도 모두 막힙니다.
+- **열린 PR은 한 사람당 30개를 넘기지 않습니다.** Draft는 세지 않고, AI 에이전트가 그 사람을 대신해 연 PR은 셉니다. 30개가 되면 기존 PR을 병합하거나 합치거나 닫은 뒤에 새로 열거나 Draft를 해제합니다. PR을 열기 전에 개수를 확인합니다.
 
 **PR 상태**
 

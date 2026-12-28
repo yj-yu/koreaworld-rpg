@@ -9,8 +9,10 @@ import { Color, ShapeUtils, Vector2, Vector3 } from 'three';
 import sharp from 'sharp';
 import { watermarkGlbBuffer } from './glb-watermark.mjs';
 
-export function displayAtlas(width,height){
-  const stride=width*2;
+// Most facades pair each diffuse tile with an emissive copy. With a few
+// small lights use one page and pass their own UVs to retailMesh instead.
+export function displayAtlas(width,height,{paired=true}={}){
+  const stride=paired?width*2:width;
   const pixels=Buffer.alloc(stride*height*3);
   const rects=new Map();
   function cell(name,x,y,w,h,paint){
@@ -25,7 +27,8 @@ export function displayAtlas(width,height){
       const u=(ix+.5)/(w-4),v=(iy+.5)/(h-4);
       const [day,night]=paint(u,v,ix,iy);
       const offset=3*((y+j)*stride+x+i);
-      pixels.set(day,offset); pixels.set(night,offset+width*3);
+      pixels.set(day,offset);
+      if(paired)pixels.set(night,offset+width*3);
     }
   }
   function uv(name,l=0,r=1,b=1,t=0){
@@ -105,7 +108,8 @@ export function retailMesh(id,x0,z0,windows={}){
       b.norm.push(...dir);
       if(uv){
         b.day.push(Math.round(65535*uv[0]),Math.round(65535*uv[1]));
-        b.night.push(Math.round(65535*(uv[0]+.5)),Math.round(65535*uv[1]));
+        const [u,v,lightU=u+.5,lightV=v]=uv;
+        b.night.push(Math.round(65535*lightU),Math.round(65535*lightV));
       }else{
         if(!palette.has(color))palette.set(color,new Color(color).toArray().map(v=>Math.round(255*v)));
         b.cols.push(...palette.get(color));

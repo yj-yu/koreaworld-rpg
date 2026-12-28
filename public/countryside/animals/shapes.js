@@ -16,6 +16,35 @@ export function shareOf(tris) {
 const rows = [{ kind: '', tris: 0, share: FAR, corners: [] }];
 const row = (kind, near) => 1 + 2 * KIND_NAMES.indexOf(kind) + (near ? 1 : 0);
 
+// Keep only occupied texels between visits. Build them during the usual
+// preparation slices so the first visible herd needs just two copies per row.
+const packed = [];
+function pack(corners) {
+  const positions = new Float32Array(corners.length * 4);
+  const normals = new Float32Array(positions.length);
+  for (let j = 0; j < corners.length; j++) {
+    const c = corners[j], i = j * 4;
+    positions[i] = c.p[0];
+    positions[i + 1] = c.p[1];
+    positions[i + 2] = c.p[2];
+    positions[i + 3] = c.part;
+    normals[i] = c.n[0];
+    normals[i + 1] = c.n[1];
+    normals[i + 2] = c.n[2];
+    normals[i + 3] = c.colour;
+  }
+  packed.push(positions, normals);
+}
+
+// Inspection tools can still ask for original double-precision geometry.
+// In play, slot selection needs only the triangle count and sharing ratio.
+function descriptor(kind, near, tris) {
+  return {
+    kind, tris, share: shareOf(tris),
+    get corners() { return KINDS[kind][near ? 'near' : 'far'](); },
+  };
+}
+
 /** Makes the shapes bit by bit: a step for each, so that the first herd does not hold up a frame */
 export function* prepare() {
   while (rows.length < 1 + 2 * KIND_NAMES.length) {
@@ -23,10 +52,12 @@ export function* prepare() {
     const kind = KIND_NAMES[(rows.length - 1) >> 1];
     const corners = KINDS[kind][near ? 'near' : 'far']();
     const tris = corners.length / 3;
-    rows.push({ kind, tris, share: shareOf(tris), corners });
+    const info = descriptor(kind, near, tris);
+    pack(corners);
+    rows.push(info);
     yield;
     if (near) {
-      graze(kind);
+      graze(kind, corners);
       yield;
     }
   }
@@ -46,12 +77,8 @@ export function shapeTexels() {
   shapes();
   const height = rows.length * 2 + 2;
   const data = new Float32Array(CORNERS * height * 4);
-  rows.forEach(({ corners }, r) => {
-    corners.forEach((c, i) => {
-      data.set([...c.p, c.part], (r * 2 * CORNERS + i) * 4);
-      data.set([...c.n, c.colour], ((r * 2 + 1) * CORNERS + i) * 4);
-    });
-  });
+  // The first two lines stay blank for the empty slot.
+  packed.forEach((line, i) => data.set(line, (i + 2) * CORNERS * 4));
   data.set(kindNumbers(), rows.length * 2 * CORNERS * 4);
   data.set(coatNumbers(), (rows.length * 2 + 1) * CORNERS * 4);
   return { data, width: CORNERS, height };
@@ -65,12 +92,12 @@ const nod = ([y, z], [jy, jz], a) => [
 
 const solved = new Map();
 /** How far neck and head have to turn until the mouth is just over the ground: { neck, head } in radians */
-export function graze(kind) {
+export function graze(kind, corners) {
   if (solved.has(kind)) return solved.get(kind);
   const K = KINDS[kind];
   const out = { neck: 0, head: 0 };
   if (K.joints.neck) {
-    const shape = rows[row(kind, true)]?.corners || K.near();
+    const shape = corners || K.near();
     const mouth = shape.filter(c => c.part === HEAD || c.part === NECK);
     const lowest = a => Math.min(...mouth.map(c => {
       let p = [c.p[1], c.p[2]];
@@ -80,7 +107,7 @@ export function graze(kind) {
     const target = .03 * K.hip;
     let a = 0;
     // a dog and a cat only lower their heads
-    const most = K.wag || kind === 'cat' ? .5 : 2;
+    const most = K.bow ?? (K.wag || kind === 'cat' ? .5 : 2);
     for (const step of [.1, .01]) while (a + step <= most && lowest(a + step) > target) a += step;
     Object.assign(out, { neck: a, head: a * K.bend, mouth: lowest(a) });
   }

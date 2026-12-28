@@ -79,9 +79,36 @@ export function mergeJson(base, main, branch, conflicts = [], path = '') {
   return merged;
 }
 
+// The watermark registry is keyed by path. Both sides can add the same number
+// of different paths, or repair the same old count. Count the rows that survived.
+function recountAssets(doc) {
+  if (!isNumber(doc?.totalAssets) || !isList(doc.assets) || !doc.assets.every(a => typeof a.path === 'string')) return;
+  doc.totalAssets = doc.assets.length;
+  if (isNumber(doc.unitArchAssets) && isNumber(doc.layer2Assets)) {
+    doc.unitArchAssets = doc.assets.filter(a => a.mode === 'layer1-unit-arch').length;
+    doc.layer2Assets = doc.totalAssets - doc.unitArchAssets;
+  }
+}
+
+export const REGISTRY = 'data/asset-watermark-registry.json';
+const writer = main => {
+  const indent = /^[{[]\n( *)/.exec(main)?.[1].length ?? 0;
+  return value => JSON.stringify(value, null, indent) + (main.endsWith('\n') ? '\n' : '');
+};
+
+// Git itself can merge two distant insertions cleanly but keep just one increment.
+// Leave malformed input or a different layout untouched for the normal checks.
+export function recountRegistry(source) {
+  let doc;
+  try { doc = parseExact(source); } catch { return source; }
+  const write = writer(source);
+  if (write(doc) !== source) return source;
+  recountAssets(doc);
+  return write(doc);
+}
+
 export function mergeJsonText(base, main, branch) {
-  const conflicts = [], indent = /^[{[]\n( *)/.exec(main)?.[1].length ?? 0;
-  const write = value => JSON.stringify(value, null, indent) + (main.endsWith('\n') ? '\n' : '');
+  const conflicts = [], write = writer(main);
   // With several common ancestors git hands over a base that it merged itself, conflict marks and all.
   // A side that is not JSON is a conflict for a person, like any other, and must not stop the caller.
   let parsed, old, mine;
@@ -89,6 +116,7 @@ export function mergeJsonText(base, main, branch) {
   catch { return { conflicts: ['(one side is not readable as JSON)'] }; }
   if (write(parsed) !== main) return { conflicts: ['(this file has a layout of its own)'] };
   const merged = mergeJson(old, parsed, mine, conflicts), cover = merged.coverage;
+  if (!conflicts.length) recountAssets(merged);
   if (cover?.heightSurveyedShare !== undefined) // the same rounding as scripts/build-twin-validation.mjs
     cover.heightSurveyedShare = Math.round((1 - Number(text(cover.heightEstimated)) / Number(text(cover.buildings))) * 1e4) / 1e4;
   return { conflicts, text: write(merged) };
@@ -121,7 +149,32 @@ export function mergeTerrain(base, main, branch) {
   const refuse = why => ({ conflicts: [why] }), kind = main.toString('latin1', 0, 4), head = kind === 'HDEM' ? 16 : 20;
   if (!['HDEM', 'HDEO'].includes(kind) || main.length < head) return refuse('(unknown terrain format)');
   const cells = kind === 'HDEM' ? main.readUInt16LE(12) ** 2 : main.readUInt16LE(16) * main.readUInt16LE(18);
-  if ([base, main, branch].some(side => side.length !== head + cells * 3 || !side.subarray(0, head).equals(main.subarray(0, head)))) return refuse('(another grid)');
+  const end = head + cells * 3;
+  if ([base, main, branch].some(side => side.length < end || !side.subarray(0, head).equals(main.subarray(0, head)))) return refuse('(another grid)');
+  // Coarse edits may coexist with identical, complete survey streams.
+  if (main.length !== end || base.length !== end || branch.length !== end) {
+    if (kind !== 'HDEM' || !base.subarray(end).equals(main.subarray(end)) ||
+        !branch.subarray(end).equals(main.subarray(end))) return refuse('(different terrain detail)');
+    let offset = end;
+    for (const [tag, stride] of [['YDM1', 5206], ['HBM1', 5858], ['HTM1', 4]]) {
+      if (main.toString('latin1', offset, offset + 4) !== tag) continue;
+      if (offset + 6 > main.length) return refuse('(truncated terrain header)');
+      const rows = main.readUInt16LE(offset + 4);
+      if (tag === 'HTM1' && offset === end) return refuse('(transition without survey)');
+      const start = offset + 6;
+      offset = start + rows * stride;
+      if (offset > main.length) return refuse('(truncated terrain detail)');
+      if (tag === 'HTM1') {
+        let last = -1;
+        for (let i = start; i < offset; i += stride) {
+          const vertex = main.readUInt16LE(i);
+          if (vertex <= last || vertex >= cells) return refuse('(invalid terrain transition)');
+          last = vertex;
+        }
+      }
+    }
+    if (offset !== main.length) return refuse('(unknown terrain detail)');
+  }
   const data = Buffer.from(main);
   for (let at = head, i = 0; i < cells * 2; i++) {
     const size = i < cells ? 2 : 1, same = (a, b) => a[at] === b[at] && (size === 1 || a[at + 1] === b[at + 1]);
@@ -205,8 +258,51 @@ export function mergeTable(...sides) {
   return conflicts.length ? { conflicts } : { conflicts, data: Buffer.from(out.join('\n')) };
 }
 
+// bake-regional-atlas writes one independent block of metro stations between the journey and bus labels.
+// Keep every other label and the index of bus tiles together. A name can occur at several places.
+const REGIONAL_NAMES = 'public/data/regional-names.json';
+function regionalBlocks(side) {
+  const bytes = typeof side === 'string' ? Buffer.from(side) : side;
+  const { bounds, names, bus } = JSON.parse(bytes);
+  if (!Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isSafeInteger) || bounds[2] <= 0 || bounds[3] <= 0 ||
+      !Array.isArray(bus) || !bus.length || !bus.every(k => typeof k === 'string' && /^(?:0|-?[1-9]\d*)_(?:0|-?[1-9]\d*)$/.test(k)) || !sorted(bus) ||
+      !Array.isArray(names) || names[0]?.[1] !== 'city' || !Buffer.from(text({ bounds, names, bus })).equals(bytes)) return;
+  const order = [['city', 's', 'l', 'a', 'p', 'r'], ['rail'], ['market'], ['metro'], ['bus']];
+  const before = [], metro = [], after = [];
+  let last = -1;
+  for (const row of names) {
+    if (!Array.isArray(row)) return;
+    const [name, kind, x, z, lines] = row, at = order.findIndex(tags => tags.includes(kind));
+    if (at < 0 || at < last || at > last + 1 || typeof name !== 'string' || !name.trim() ||
+        !Number.isFinite(x) || !Number.isFinite(z) || row.length !== (kind === 'metro' ? 5 : 4)) return;
+    if (kind === 'metro') {
+      if (!name.endsWith('역') || !Array.isArray(lines) || !lines.length || !lines.every(i => Number.isSafeInteger(i) && i >= 0) || !sorted(lines)) return;
+      metro.push(row);
+    } else if (kind === 'bus') after.push(row);
+    else {
+      if (!Number.isSafeInteger(x) || !Number.isSafeInteger(z)) return;
+      before.push(row);
+    }
+    last = at;
+  }
+  if (after.length) return { bounds, metro, rest: [before, after, bus] };
+}
+
+function mergeRegionalNames(...sides) {
+  let blocks;
+  try { blocks = sides.map(regionalBlocks); } catch { return { conflicts: ['/names'] }; }
+  if (blocks.some(b => !b)) return { conflicts: ['/names'] };
+  const { bounds } = blocks[0], conflicts = [];
+  if (blocks.some(b => text(b.bounds) !== text(bounds))) return { conflicts: ['/bounds'] };
+  const metro = mergeJson(...blocks.map(b => b.metro), conflicts, '/names/metro');
+  const [before, after, bus] = mergeJson(...blocks.map(b => b.rest), conflicts, '/names');
+  if (conflicts.length) return { conflicts };
+  return { conflicts, data: Buffer.from(text({ bounds, names: before.concat(metro, after), bus })) };
+}
+
 // One shared file from the bytes of its three sides.
 export function mergeShared(file, ...sides) {
+  if (file === REGIONAL_NAMES) return mergeRegionalNames(...sides);
   if (file === TABLE) return mergeTable(...sides);
   if (TERRAIN.test(file)) return mergeTerrain(...sides);
   if (file === PARK_TREES) return mergeParkTrees(...sides);
@@ -217,8 +313,8 @@ export function mergeShared(file, ...sides) {
 
 // Lists that many PRs add to at once. Both the merge train and scripts/merge-main.mjs settle them with mergeShared.
 const LISTS = ['public/data/landmarks-meta.json', 'public/data/world-static.json', 'public/i18n/en.json', 'public/i18n/keep-ko.json', 'scripts/project-atlas/labels.json',
-  'data/asset-watermark-registry.json', 'public/data/landmark-tree-clear.json',
-  SKYLINE, 'public/chunks/manifest.json', 'public/data/arch-map/index.json', 'public/data/twin/validation.json', 'public/data/korea-atlas.json',
+  REGISTRY, 'public/data/landmark-tree-clear.json',
+  REGIONAL_NAMES, SKYLINE, 'public/chunks/manifest.json', 'public/data/arch-map/index.json', 'public/data/twin/validation.json', 'public/data/korea-atlas.json',
   'public/data/worker-tables.json', 'data/real-shops.json', 'audit/inventory.json'];
 export const isSharedList = file => LISTS.includes(file) || file === TABLE || file === PARK_TREES || TERRAIN.test(file) || /^scripts\/regional-landmarks\/reusable\/[\w-]+\.json$/.test(file);
 

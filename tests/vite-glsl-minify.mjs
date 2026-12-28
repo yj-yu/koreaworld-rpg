@@ -6,11 +6,19 @@ import { fileURLToPath } from 'node:url';
 import { threeShaderAssetsPlugin } from '../scripts/vite-three-shader-assets.mjs';
 import { MeshStandardMaterial, ShaderLib } from 'three';
 import { minifyGLSL, minifyGLSLInCode } from '../scripts/vite-glsl-minify.mjs';
+import * as street from '../src/street-surfaces.js';
 
 const src = readFileSync(new URL('../src/surface-highlights.js', import.meta.url), 'utf8');
 const js = (minifyGLSLInCode(src) || src).replace(/from '(\.\/[^']+)'/g,
   (_, file) => 'from ' + JSON.stringify(new URL('../src/' + file, import.meta.url).href));
-const { prepareLandmarkMaterial } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const finishes = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+// The deferred glass code must see live changes of time and weather
+// through the very same uniform objects as the first street draw.
+for (const key of ['tracePass', 'streetIrradiance', 'windowRates', 'eveningFill', 'wetFrontage', 'STRIPS', 'roadDepth']) {
+  assert.ok(street[key], key);
+  assert.equal(finishes[key], street[key], key);
+}
+const { prepareLandmarkMaterial } = finishes;
 for (const [id, name, varying = 'vParkNormal'] of [
   ['palace-kr-dosanseowon', 'Palace_Atlas.004', 'vDosan'],
   ['daegu-dodongseowon', 'dodongseowon_panel', 'vAcademy'],

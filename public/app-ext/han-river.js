@@ -1,3 +1,4 @@
+import {buildMapo} from './mapo-bridge.js';
 // Han River water and bridges, built once at the start. Moved out of the Vite bundle (2026-12-23, JS total guard):
 // src/main.js loads it by URL while the start screen loads and calls make(dependencies). Node tests and the WebGPU
 // scene get the same buildHanRiverSystem from src/han-river-build.js. River data stays in src/hanriver.js (H reads it live).
@@ -358,6 +359,43 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
     const vp = (P, s, l, y0, y1, w0, h0, c, w1 = w0, h1 = h0) => P(pt(s, l, y0), pt(s, l, y1), w0, h0, c, 1, ax, w1, h1, P === Dp);
     const U = b.decks[0], L = b.decks[1], sm = (U.sa + U.sb) * 0.5, span = Math.max(60, U.sb - U.sa);
     const deckY = U.D, dBot = deckY - U.t, hw = U.w * 0.5, lenU = U.sB - U.sA, cS = bi === 23 ? 0xb0a99d : C;
+    if (bi===8) {
+      // Reuse the Han deck buffer's untextured texel and the night-light batch.
+      const colors=new Map(), tone=new THREE.Color();
+      // Keep thin posts in the existing near draw. Bucket by chainage so
+      // distant railings don't cost tens of thousands of triangles per frame.
+      const posts=new Map(), station=(x,z)=>Math.floor(((x-b.x1)*b.ux+(z-b.z1)*b.uz)/100);
+      let strip;
+      const flush=()=>{ if(strip) Gp(strip.a,strip.b,strip.w,strip.w,strip.color); strip=null; };
+      buildMapo(lib.lamps,lib.mapoEdge,pt,s=>deckYAt(U,s),s=>offsetAt(b.curve,s),(a,b,c,d,color)=>{
+        if(!colors.has(color)){
+          tone.setHex(color);
+          colors.set(color,(Math.round(tone.r*255)<<16)|(Math.round(tone.g*255)<<8)|Math.round(tone.b*255));
+        }
+        if(color===0x69757d) {
+          const key=station(a[0],a[2]);
+          if(!posts.has(key))posts.set(key,[]);
+          posts.get(key).push(...a,...b,...c,...d,colors.get(color));
+        } else Dq(a,b,c,d,colors.get(color));
+      },(a,b,w,color)=>{
+        // Join contiguous edge lights. Lamp heads and disconnected strips stay independent.
+        if(strip && strip.color===color && strip.w===w && strip.n<6 &&
+          strip.b.every((v,i)=>v===a[i])) { strip.b=b; strip.n++; return; }
+        flush();
+        strip={a,b,w,color,n:1};
+      });
+      flush();
+      for(const [key,values] of posts)posts.set(key,Float32Array.from(values));
+      near.push([b,{station,detail(_,q,pr,center){
+        for(let k=center-2;k<=center+2;k++) {
+          const row=posts.get(k);
+          if(!row)continue;
+          for(let i=0;i<row.length;i+=13)
+            q(row.subarray(i,i+3),row.subarray(i+3,i+6),row.subarray(i+6,i+9),row.subarray(i+9,i+12),row[i+12]);
+        }
+      }}]);
+      return;
+    }
     const lc = s => brCol(bi, s, lenU).getHex();
     // Include every bend in the deck, barrier and light sweeps in station order.
     const dk = d => [...new Set([d.sA,d.sa,d.sb,d.sB,d.junctionEnd ?? d.sA,...(d.exits?.flat()||[]),...(d.grade||[]).map(p=>p[0]),...(bi===11 ? turnGaps.flat() : []),...(b.curve || []).map(p=>p[0])])]
@@ -812,12 +850,12 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
     nx0 = x; nz0 = z;
     const list = near.map(([b, p], i) => {
       const d = b.decks[0], s = Math.min(d.sB, Math.max(d.sA, (x - b.x1) * b.ux + (z - b.z1) * b.uz));
-      return [Math.hypot(b.x1 + b.ux * s - x, b.z1 + b.uz * s - z), i, p];
-    }).filter(v => v[0] < 900).sort((a, z) => a[0] - z[0]).slice(0, 2), key = list.map(v => v[1]).sort().join();
+      return [Math.hypot(b.x1 + b.ux * s - x, b.z1 + b.uz * s - z), i, p, p.station?.(x,z)];
+    }).filter(v => v[0] < 900).sort((a, z) => a[0] - z[0]).slice(0, 2), key = list.map(v => v[1]+':'+(v[3]??'')).sort().join();
     if (key === nearKey) return;
     nearKey = key;
     const [q, pr, geo] = mkBuf(1, 1, 36e3);
-    for (const v of list) v[2].detail(near[v[1]][2], q, pr);
+    for (const v of list) v[2].detail(near[v[1]][2], q, pr, v[3]);
     nearMesh.geometry.dispose();
     const g = geo(); nearMesh.visible = !!g;
     if (g) nearMesh.geometry = g;

@@ -1,0 +1,47 @@
+import { toRow } from '../place.js';
+import { openDirectory } from './directory.js';
+
+function title(text, enN) {
+  if (typeof text !== 'string' || !/^[가-힣 ]+$/.test(text)) throw Error('Bad district label');
+  return enN ? enN(text) : text;
+}
+
+const button = (key, text, n) =>
+  '<button data-region="' + key + '">' + text + (n === undefined ? '' : ' (' + n + ')') + '</button>';
+
+export async function districtGuide(action, options, io) {
+  const { enN, labels } = options;
+  const { index, province, rows, district, category, result, pager } = await openDirectory(action, options, io);
+  const cache = { index, province, rows };
+  const view = (back, label, buttons, places = [], note = '') => ({
+    head: '<nav class=kr>' + button(back, '뒤로') + '<b>' + label + '</b>' + buttons + '</nav>' + note,
+    rows: places, district: cache
+  });
+  if (province === undefined) {
+    return view('menu', '시군구별 찾기', index.districts.map(([name, n], i) =>
+      button('district:' + i, title(name, enN), n)).join(''));
+  }
+  const base = 'district:' + province;
+  const region = index.districts[province][0];
+  if (!district) {
+    return view('district:open', title(region, enN), rows.map(([id, count]) =>
+      button(base + ':' + id, title(index.areas[id].replace(region + ' ', ''), enN), count)).join(''));
+  }
+  const [id, count, categories] = district;
+  const name = title(index.areas[id], enN);
+  const key = base + ':' + id;
+  if (!category) {
+    const items = categories.map(([kind, n]) => button(key + ':' + kind, labels[kind], n));
+    return view(base, name + ' (' + count + ')', items.join(''));
+  }
+  const [kind, total] = category;
+  const places = result.rows.map(row => toRow(row, index.sources, index.areas));
+  const note = result.partial ? '<p>일부 지역의 결과입니다.</p>' : '';
+  const { start } = pager.current;
+  const range = start ? (start + 1) + '-' + (start + places.length) : places.length;
+  const label = name + ', ' + labels[kind] + ' (' + range + '/' + total + ')';
+  const buttons = (start ? button('district:prev', '이전') : '') +
+    (pager.next ? button('district:next', '다음') : '') +
+    (places.length ? button('access:choose', '주변 둘러보기') : '');
+  return { ...view(key, label, buttons, places, note), pager };
+}

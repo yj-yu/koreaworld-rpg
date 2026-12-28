@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import { mount } from '../public/journey/islands/index.js';
+import { piers } from '../public/journey/islands/piers.js';
+import { openBook } from '../public/journey/islands/log.js';
+
+class Element {
+  constructor(tag) {
+    this.tag = tag;
+    this.style = {};
+    this.children = [];
+    this.attrs = {};
+    this.textContent = '';
+  }
+  append(child) { this.children.push(child); }
+  replaceChildren(...children) { this.children = children; }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  removeAttribute(k) { delete this.attrs[k]; }
+  all() { return [this, ...this.children.flatMap(c => c.all())]; }
+}
+
+const root = new Element('div');
+const data = new Map();
+globalThis.document = { createElement: tag => new Element(tag) };
+globalThis.localStorage = {
+  getItem: key => data.get(key) ?? null,
+  setItem: (key, value) => data.set(key, value),
+};
+const labels = () => root.all().map(c => c.textContent);
+const has = label => labels().some(text => text.startsWith(label));
+const button = label => {
+  const el = root.all().find(c => c.tag === 'button' && c.textContent.startsWith(label));
+  assert.ok(el, label);
+  return el.onclick;
+};
+
+let actor = 'A', time = 360, pos = piers.udo, dispose;
+const nav = [], notices = [], arrivals = [];
+const ctx = {
+  t: s => s, mode: () => 'foot', active: () => actor,
+  position: () => pos, now: () => new Date(2026, 0, 1, 0, time),
+  game: { weather: { mode: 'clear' } },
+  notify: text => notices.push(text),
+  arrived: (...args) => arrivals.push(args),
+  navigate: (...args) => nav.push(args),
+  go: async (lat, lon) => { pos = { lat, lon }; return true; },
+};
+const show = (intent = null) => {
+  dispose?.();
+  dispose = mount(root, { ...ctx, intent });
+};
+const book = (id = actor) => openBook(id, localStorage);
+const unmodified = () => {
+  assert.equal(data.size, 0);
+  assert.equal(arrivals.length, 0);
+};
+
+// Review time on the island without altering the destination or charging
+// for a trip. Long visits cross a midnight before the next sailing.
+pos = piers.paeng;
+show({ from: 'paeng', to: 'gwan' });
+assert.ok(!has('육지로 가는 길'));
+button('당일치기 계산')();
+assert.ok(has('오늘 안에 복귀 가능'));
+assert.ok(has('오늘 복귀할 수 있는 마지막 출발 15:45'));
+const stay = root.all().find(c => c.attrs['aria-label'] === '머무는 시간');
+assert.ok(stay);
+stay.value = '240';
+stay.onchange();
+assert.ok(has('돌아갈 준비 완료 14:15'));
+time = 620;
+button('위치와 시간 새로고침')();
+assert.ok(has('다음 날 이후 도착'));
+assert.ok(labels().some(s => s.includes('+1 ')));
+button('배편으로 돌아가기')();
+assert.ok(has('배편으로 돌아가기') === false);
+unmodified();
+
+// In the island interior the panel offers walking navigation rather
+// than granting a boarding or a stamp.
+time = 360;
+pos = { ...piers.udo, lat: piers.udo.lat + .003 };
+show();
+button('육지로 가는 길')();
+assert.ok(has('선착장까지 걸리는 시간은 포함하지 않았어요.'));
+assert.ok(has('오늘 복귀할 수 있는 마지막 출발 12:15'));
+button('출발지 길 안내')();
+assert.deepEqual(nav[0].slice(0, 2), [piers.udo.lat, piers.udo.lon]);
+unmodified();
+
+// Old controls cannot change another actor or overwrite the route after
+// a refresh, changed weather, a missed connection or a move to a new pier.
+const old = button('귀항 경로 저장');
+actor = 'B';
+old();
+actor = 'A';
+button('위치와 시간 새로고침')();
+old();
+unmodified();
+ctx.game.weather.mode = 'wind';
+button('귀항 경로 저장')();
+assert.ok(!has('귀항 경로 저장'));
+assert.ok(has('높은 파도'));
+ctx.game.weather.mode = 'clear';
+button('위치와 시간 새로고침')();
+time = 1420;
+button('귀항 경로 저장')();
+assert.ok(has('오늘 도착할 수 있는 육지 연결편이 없어요.'));
+assert.ok(has('이동이 막히면'));
+pos = piers.jeo;
+button('귀항 경로 저장')();
+assert.ok(has('울릉도 저동항'));
+unmodified();
+
+// A planned return still requires a separate physical boarding and
+// landing. Carry the saved plan through Seongsan and across Jeju Island.
+time = 360;
+pos = piers.udo;
+show();
+button('육지로 가는 길')();
+button('귀항 경로 저장 → 완도항')();
+assert.deepEqual(book().current().plan.stops, ['udo', 'seong', 'jeju', 'wando']);
+assert.equal(book('B').current().plan, null);
+assert.equal(arrivals.length, 0);
+button('육지로 가는 길')();
+assert.ok(has('저장된 여정이 있어요.'));
+assert.ok(!has('귀항 경로 저장'));
+button('배편으로 돌아가기')();
+for (const to of ['seong', 'jeju', 'wando']) {
+  await button(to === 'jeju' ? '섬 안 빠른 이동' : '승선 후 빠른 이동')();
+  assert.equal(book().current().trip.to, to);
+  show();
+  assert.ok(!has('육지로 가는 길'));
+  button('하선하고 방문 기록')();
+  assert.deepEqual(arrivals.at(-1), ['islands', to]);
+}
+assert.equal(book().current().plan, null);
+assert.equal(book().current().home, 'wando');
+assert.ok(!has('육지로 가는 길'));
+
+// A cargo claim is never implicitly surrendered. The display still
+// shows the next sailings even though saving another route is blocked.
+pos = piers.cheong;
+book().apply({ type: 'collect', to: 'wando' },
+  { at: ctx.now().getTime(), position: pos, mode: 'foot' });
+show();
+button('육지로 가는 길')();
+assert.ok(has('섬 배송을 마치거나'));
+assert.ok(has('완도항 / 마지막 육지 항구'));
+assert.ok(!has('귀항 경로 저장'));
+assert.equal(book().current().parcel.to, 'wando');
+dispose();
+assert.deepEqual(root.children, []);
+console.log('Island day trip, changing conditions, guided return and cargo checks passed');

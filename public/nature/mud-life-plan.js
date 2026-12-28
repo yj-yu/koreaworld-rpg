@@ -25,15 +25,20 @@ export function awake(kind, day, night = 0) {
   const year = kind === SKIPPER ? ramp(105, 135, 275, 304) : kind === FIDDLER ? ramp(100, 130, 280, 310) : max(.04, ramp(75, 110, 300, 335));
   return year * (1 - .8 * night);
 }
+// The density draw depends only on the sea texture and cell. Reject
+// unlikely cells before evaluating the six layers of terrain noise.
+export function possible(i, j, mud, out) {
+  if (mud < .45) return false;
+  const many = .62 * min(1, (mud - .45) / .3) * (1 - min(1, max(0, (out - .25) / .45)));
+  return chance(i, j, 300) <= many;
+}
+
 /**
  * The burrow of a grid cell: { x, z, kind, size, turn } or null. ground: as groundOf() of flat-ground.js gives it, with the share of the way out to the lowest water
  */
 export function burrow(i, j, ground, out) {
-  if (ground.firm < .5 || ground.creek > .5 || ground.mud < .45) return null;
+  if (ground.firm < .5 || ground.creek > .5 || !possible(i, j, ground.mud, out)) return null;
   const draw = k => chance(i, j, 300 + k);
-  // thick on the upper mud, gone towards the lowest water
-  const many = .62 * min(1, (ground.mud - .45) / .3) * (1 - min(1, max(0, (out - .25) / .45)));
-  if (draw(0) > many) return null;
   const r = draw(1);
   const kind = out < .1 ? (r < .6 ? FIDDLER : CRAB) : r < .13 ? SKIPPER : CRAB;
   return { x: (i + .15 + .7 * draw(2)) * CELL, z: (j + .15 + .7 * draw(3)) * CELL, kind, size: .75 + .45 * draw(4), turn: draw(5) * 2 * PI, luck: draw(6), i, j };
@@ -112,13 +117,14 @@ export function live(b, dt, px, pz, fast, rnd) {
 /** Height of a hop, 0 to 1 */
 export const hop = phase => sin(phase * PI);
 /** Grid cells within r of a point, nearest first: [[i, j, distance]] */
-export function around(x, z, r) {
+export function around(x, z, r, accept) {
   const out = [];
   const n = Math.ceil(r / CELL);
   const ci = floor(x / CELL);
   const cj = floor(z / CELL);
   for (let i = ci - n; i <= ci + n; i++) {
     for (let j = cj - n; j <= cj + n; j++) {
+      if (accept && !accept(i, j)) continue;
       const d = hypot((i + .5) * CELL - x, (j + .5) * CELL - z);
       if (d < r) out.push([i, j, d]);
     }

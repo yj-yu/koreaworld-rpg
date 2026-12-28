@@ -290,12 +290,13 @@ export function terrainTileKey(tx, tz) {
  * Header (16B LE): u32 magic('HDEM'), u16 version(1), i16 tx, i16 tz, u16 cell, u16 n, u16 halo
  * Payload: Int16Array(n*n) heights(0.1m) + Uint8Array(n*n) cover(0..7)
  */
-export function encodeTerrainTile({ tx, tz, cell = 10, n = 105, halo = 2, heights, cover }) {
+export function encodeTerrainTile({ tx, tz, cell = 10, n = 105, halo = 2, heights, cover, detailBytes }) {
   const len = n * n;
   if (!heights || heights.length < len) throw new Error(`encodeTerrainTile: heights length ${heights?.length} < ${len}`);
   if (!cover || cover.length < len) throw new Error(`encodeTerrainTile: cover length ${cover?.length} < ${len}`);
 
-  const buf = new ArrayBuffer(16 + len * 3);
+  const buf = new ArrayBuffer(16 + len * 3 + (detailBytes?.length || 0));
+  if (detailBytes) new Uint8Array(buf,16 + len * 3).set(detailBytes);
   const dv = new DataView(buf);
   dv.setUint32(0, DEM_MAGIC, true);
   dv.setUint16(4, CHUNK_VERSION, true);

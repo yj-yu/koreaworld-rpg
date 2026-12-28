@@ -1,0 +1,19 @@
+{
+  "id": "nonsan-baegilheon-house",
+  "kind": "landmark",
+  "name": "Baegilheon Head House, Nonsan (논산 백일헌 종택)",
+  "files": [
+    "models/heroes/nonsan-baegilheon-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.151589,
+    36.279139
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0002730000000-34. Documented there and shown: house of women and house of men joined to a closed square that faces south, gate range that faces east, shrine above the house on the east side, a house on sloping ground. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0044561) adds 16.94 by 17.91 m, 7 bays across the front, one part 2.12 m deep, a floor 0.93 m over the base (0.6 m here), ridges in parts of different height, a small walled court before one room, a fire in 1908. Read by eye from the official photographs: terrace of rough stones with steps, open hall with a railing at the west corner, white panels and plain door leaves, mortar at the eave tiles, ochre gate range, ginkgo. Estimated: the split of the mapped square into four ranges, their bays and heights, position and length of the gate range, walls, the shrine beyond its mapped place. The raised gate follows guide texts of the house, no photograph here shows it. Left out: the rebuilt washrooms behind the house."
+}

@@ -21,6 +21,8 @@ export const SITES = [
   // the street stalls stand in many places: instead of one place, how far the nearest open one is (props-ext/stall-field.js)
   ['street-food', 0, 0, 40, () => import('./street-food.js'), (g, x, z) => g.scene.userData.streetStalls?.nearest(x, z) ?? Infinity],
   ['heunginjimun-park', 37.57227, 127.00928, 420, () => import('./dongdaemun-night-park.js')],
+  ['lib-national-sejong', 36.498839, 127.26835, 75, () => import('./library-doors.js')],
+  ['lib-chuncheon-municipal', 37.86193, 127.755003, 70, () => import('./library-doors.js')],
 ];
 
 export function createSites(g, api, list = SITES) {

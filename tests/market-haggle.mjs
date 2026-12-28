@@ -126,7 +126,7 @@ assert.equal(card.haggle, `<br><small><span>🤝 최근 흥정:</span> <span>${j
 assert.ok(rd('public/quests/quests.js').includes("addCard(m.got, m.title, m.desc + (m.haggle || ''),"));
 assert.ok(rd('public/journey/city-discovery.js').includes('safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z);'), 'polled');
 // 돈 체계 그대로: 흥정은 reward(XP, 0) 하나뿐
-const hsrc = rd('public/journey/city-discovery.js').split('function haggleNow(')[1].split('\n  }\n')[0];
+const hsrc = rd('public/journey/city-discovery.js').split('function haggleNow(')[1].split(/\r?\n  }\r?\n/)[0];
 assert.deepEqual([...hsrc.matchAll(/reward\?\.\(([^)]*)\)/g)].map(m => m[1]), ['HAGGLE_XP, 0']);
 assert.ok(!/money|wallet|spend|cash/i.test(rd('public/journey/haggle-core.js').replace(/\/\/.*$/gm, '')));
 // 여정 안내: 오일장 칸에 한 줄과 키

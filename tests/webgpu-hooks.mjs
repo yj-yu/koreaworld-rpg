@@ -33,6 +33,9 @@ try {
     const hook = await page.evaluate('api.hook()'); console.log(mode, 'hook', JSON.stringify(hook));
     assert.ok(hook.quick && hook.right && hook.objects === 2); assert.equal(hook.calls, 24, mode + ': once for each object and picture, not for shadows');
     assert.ok(hook.dark < 20 && hook.lit > 180, mode + ': a value that a hook changes is not drawn');
+    const late = await page.evaluate('api.late()'); console.log(mode, 'late', JSON.stringify(late));
+    assert.ok(late.threw && late.same, mode + ': a failed compile leaves its state behind');
+    assert.ok(late.shown[0] > 120 && late.shown[1] < 60 && late.gone.every((v, i) => Math.abs(v - late.floor[i]) < 12) && !late.failed && late.said === 0, mode + ': a picture that came late is not shown, or the canvas stands still');
     const glass = await page.evaluate('api.glass()'); console.log(mode, 'glass', JSON.stringify(glass));
     assert.ok(glass.done && glass.target === null && glass.off < 60, mode + ': a view for the glass disturbs the picture');
     for (const [name, i] of [['red', 0], ['green', 1], ['blue', 2]]) assert.ok(glass[name][i] > 120 && glass[name].every((v, k) => k === i || v < glass[name][i] * .9), `${mode}: ${name} is not where the glass shader looks for it`);
@@ -54,6 +57,9 @@ try {
     const part = await page.evaluate('api.window()'); console.log(mode, 'window', JSON.stringify(part));
     // A pane two metres wide, one to two metres up.
     [[part.x, [-1.33, -.6]], [part.z, [-1, 1]]].forEach(([got, want]) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) < .15), mode + ': the shadow of a window part is not its own'));
+    // After the shadows: the board that comes and goes here moves a few of their edge pixels.
+    const fitted = await page.evaluate('api.fitted()'); console.log(mode, 'fitted', JSON.stringify(fitted));
+    assert.ok(fitted.seen > 1000 && fitted.off < fitted.seen * .05, mode + ': a shape whose points became floats is drawn with the old shader');
     const bent = await page.evaluate('api.bent()'); console.log(mode, 'bent', JSON.stringify(bent));
     assert.ok(Math.abs(bent.widths[0] - .4) < .12 && Math.abs(bent.widths[1] - 1) < .15, mode + ': copies do not bend each by its own amount');
     assert.ok(!bent.failed && bent.said === 1 && bent.calls === 3 && bent.good[2] > 1.5 * bent.good[0] && bent.bad[1] < 1.3 * bent.bad[0], mode + ': one thing that cannot be drawn ends the picture, or is tried for ever');

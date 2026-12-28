@@ -5,10 +5,13 @@
 import { createVehicleFx } from './vehicle-fx.js';
 // 슈트의 몸자세, 카메라, 스침, 부딪힘
 import { createFlightFeel } from './flight-feel.js';
+// From high up the near ground is drawn after the walls
+import { groundOrder } from './ground-order.js';
 
 const { min: Mn, max: Mx, random: Rn, hypot: Mh } = Math;
 
 export function createFlightFx(THREE, scene) {
+  groundOrder(scene);
   // renderOrder 3: 투명 물(1~2)보다 뒤에 그려 물보라,연기 고리가 물에 덮이지 않게 한다.
   const add = o => (o.frustumCulled = false, o.visible = false, o.renderOrder = 3, scene.add(o), o);
   const mat = (o = 0) => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide });

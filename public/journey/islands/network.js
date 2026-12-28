@@ -1,0 +1,115 @@
+// Ministry of Oceans and Fisheries, 바다내비 여객선 운항항로, 2026-06-07
+// https://www.data.go.kr/data/15134237/fileData.do (unrestricted)
+// KOMSA, 여객선 항해정보, 2026-05-26
+// https://www.data.go.kr/data/15042771/fileData.do (unrestricted)
+// Each row is a game link between known calls. A route can make other stops.
+// Vehicle type is evidence of a ship on the route, not permission to take a car.
+// Minutes and frequency below are game estimates. Never interpolate between
+// these stops: several source waypoints are rounded to hundredths of a degree.
+import { piers } from './piers.js';
+
+const links = [
+  // from, to, minutes, interval, vessel (source keys in scripts/audit-island-routes.py)
+  ['mokpo', 'docho', 130, 180, 'car'],
+  ['mokpo', 'hong', 150, 240, 'foot'],
+  ['mokpo', 'jeju', 270, 360, 'car'],
+  ['wando', 'cheong', 50, 90, 'car'],
+  ['wando', 'jeju', 160, 240, 'car'],
+  ['wando', 'chuja', 90, 300, 'unknown'],
+  ['chuja', 'jeju', 75, 300, 'unknown'],
+  ['paeng', 'chang', 40, 100, 'unknown'],
+  ['chang', 'gwan', 45, 180, 'unknown'],
+  ['nok', 'jeju', 220, 360, 'car'],
+  ['nok', 'geo', 180, 300, 'car'],
+  ['yeosu', 'geo', 130, 240, 'foot'],
+  ['tong', 'somae', 90, 180, 'unknown'],
+  ['jeogu', 'somae', 50, 120, 'foot'],
+  ['tong', 'dang', 85, 180, 'mixed'],
+  ['gunsan', 'eocheong', 150, 300, 'car'],
+  ['jangja', 'mal', 55, 180, 'car'],
+  ['pohang', 'jeo', 180, 300, 'mixed'],
+  ['gang', 'jeo', 195, 360, 'foot'],
+  // Visit Jeju, CNTS_300000000014703: the Udo endpoints vary by sailing.
+  ['seong', 'udo', 15, 30, 'restricted'],
+  ['seong', 'udo2', 15, 30, 'restricted'],
+];
+
+export const sailings = links.map(([a, b, minutes, interval, vessel]) => ({
+  a, b, minutes, interval, vessel, id: a + '/' + b, schedule: 'estimate',
+}));
+
+// On-island connections require a real change of pier. They never board a ship.
+const land = [
+  ['udo', 'udo2', 30],
+  ['jeju', 'seong', 100],
+].map(([a, b, minutes]) => ({ a, b, minutes, id: a + '/' + b, land: true }));
+
+const graph = new Map(Object.keys(piers).map(id => [id, []]));
+for (const line of [...sailings, ...land]) {
+  for (const [from, to] of [[line.a, line.b], [line.b, line.a]]) {
+    graph.get(from).push({ ...line, from, to });
+  }
+}
+
+export const edges = id => graph.get(id) || [];
+export const leg = (from, to) => edges(from).find(e => e.to === to);
+
+export function distance(p, q) {
+  if (!p || !q || ![p.lat, p.lon, q.lat, q.lon].every(Number.isFinite)) return Infinity;
+  return Math.hypot((p.lat - q.lat) * 110950, (p.lon - q.lon) * 88237.38);
+}
+
+export function nearest(pos) {
+  let best = null;
+  for (const [id, p] of Object.entries(piers)) {
+    const metres = distance(pos, p);
+    if (metres <= 180 && (!best || metres < best.metres)) best = { id, metres };
+  }
+  return best;
+}
+
+export function hold(weather) {
+  const w = weather?.liveData;
+  if (weather?.liveOn || weather?.climOn) {
+    if (w?.windSpeedMs >= 11 || (weather.liveOn && w?.waveM > 3)) return 'wind';
+    if (weather.foggy || (weather.liveOn && w?.visM != null && w.visM < 1000)) return 'fog';
+  } else if (weather?.mode === 'wind') return 'wind';
+  return null;
+}
+
+export const minute = d => d.getHours() * 60 + d.getMinutes();
+
+export function next(leg, time) {
+  if (leg.land) return { start: time, end: time + leg.minutes };
+  // In-game interpolation only. No live departure data in the route sources.
+  const base = Math.floor(time / 1440) * 1440;
+  const first = 390 + (leg.from === leg.b ? 15 : 0);
+  let departure = first + Math.max(0, Math.ceil((time - base - first) / leg.interval)) * leg.interval;
+  if (departure > 18 * 60) departure = 1440 + first;
+  return { start: base + departure, end: base + departure + leg.minutes };
+}
+
+// Earliest arrival through a time-dependent network. Service is FIFO and
+// one interval between arrivals and transfers is sufficient at every pier.
+export function itineraries(origin, time) {
+  if (!graph.has(origin) || !Number.isFinite(time)) return [];
+  const seen = new Set();
+  const trips = new Map([[origin, { to: origin, end: time, legs: [] }]]);
+  while (true) {
+    let current;
+    for (const p of trips.values()) {
+      if (!seen.has(p.to) && (!current || current.end > p.end)) current = p;
+    }
+    if (!current) break;
+    seen.add(current.to);
+    for (const e of edges(current.to)) {
+      if (seen.has(e.to)) continue;
+      const slot = next(e, current.end + (current.legs.length ? 15 : 0));
+      if (trips.has(e.to) && trips.get(e.to).end <= slot.end) continue;
+      const legs = [...current.legs, { ...e, ...slot }];
+      trips.set(e.to, { to: e.to, end: slot.end, legs });
+    }
+  }
+  trips.delete(origin);
+  return [...trips.values()].sort((a, b) => a.end - b.end);
+}

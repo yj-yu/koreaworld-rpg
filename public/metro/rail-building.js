@@ -183,7 +183,7 @@ function approaches({station,p,body,light,sign,indoor}) {
   if(!indoor) {
     // Return the ends of the facade so freestanding buildings have depth
     // from an oblique approach. Keep this within the entrance wing.
-    const w=p.front,depth=Math.min(run+2,7),height=p.eave;
+    const w=p.front,depth=p.vestibuleDepth ?? Math.min(run+2,7),height=p.eave;
     for(const k of [-1,1]) {
       const x=k*(w/2-.19);
       body.push([.34,height,depth,x,height/2,depth/2+.34,stone],
@@ -230,10 +230,14 @@ export function buildTerminal(T,boxes,parent,station,indoor,hall=0) {
   // The lobby sits below the upper concourse on the landmark. Reuse the
   // doors, stairs and wayfinding at their original offsets. The interior
   // still needs the full elevation when looking back through the glass.
-  const p=!indoor && plan.vestibule
-    ? {...plan,front:plan.vestibule,roof:'vestibule',eave:4.15} : plan;
+  const vestibule=!indoor && plan.vestibule;
+  // Keep the street marker and the concourse in the first door's frame.
+  // Only the exterior geometry is centred between the two doors.
+  const offset=vestibule ? plan.vestibuleOffset || 0 : 0;
+  const p=vestibule ? {...plan,front:vestibule,roof:'vestibule',eave:4.15,
+    doors:offset ? plan.doors.map(x=>x-offset) : plan.doors} : plan;
   root.name='rail-hall-'+station.id;
-  root.position.set(0,indoor?-5.1-rise:0,indoor?hall-lobbyLength(rise):-2.6);
+  root.position.set(offset,indoor?-5.1-rise:0,indoor?hall-lobbyLength(rise):-2.6);
   parent.add(root);
   const body=[],glass=[],light=[];
   function sign(kind,w,h,x,y,z,main,sub,angle=Math.PI) {
@@ -246,5 +250,6 @@ export function buildTerminal(T,boxes,parent,station,indoor,hall=0) {
     new T.Mesh(boxes(light),new T.MeshBasicMaterial({vertexColors:true,toneMapped:false})),
     new T.Mesh(boxes(glass),new T.MeshStandardMaterial({vertexColors:true,roughness:.23,
       transparent:true,opacity:.41,depthWrite:false})));
-  return glassDoors(T,boxes,root,p.doors,.36);
+  const slide=glassDoors(T,boxes,root,p.doors,.36);
+  return offset ? (u,v)=>slide(u-offset,v) : slide;
 }

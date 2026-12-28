@@ -57,7 +57,8 @@ export function bar(b, p, q, r, hex, { bucket = WALL, r2 = r, caps = false } = {
   const ring = o => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => o.clone().addScaledVector(u, s * r).addScaledVector(w, t * r2).toArray());
   const A = ring(a), B = ring(c);
   for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; b.pushQuad(bucket, A[i], A[j], B[j], B[i], hex); }
-  if (caps) { b.pushQuad(bucket, ...B, hex); b.pushQuad(bucket, ...A.reverse(), hex); }
+  if (caps) b.pushQuad(bucket, ...B, hex);
+  if (caps && caps !== 'end') b.pushQuad(bucket, ...A.reverse(), hex);
 }
 
 // ---- roller coasters ------------------------------------------------------------------------------------------------

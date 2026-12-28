@@ -3,16 +3,24 @@
 // stays as the ground draws it.
 //   Wakes within reach of the beach. Nothing here runs or is fetched anywhere else in the country. Real and estimated: plan.js.
 import * as R from './plan.js';
-import { rack, board, sitter, crest, foam, CREST } from './build.js';
+import { rack, board, sitter, crest, foam, wake, bindWaves } from './build.js';
+import { boardAhead, bodyHeight, fitBoard } from './pose.js';
+import { water } from './water.js';
 import { createSite } from '../site.js';
 import { startRide } from '../ride.js';
 import { sound } from '../sound.js';
 
-const RACK = 0, BOARD = 1, MATES = 2, NM = 3, WAVES = MATES + NM, NW = 6, NP = 14, LONG = 16, COUNT = WAVES + NW * NP * 2;
+const RACK = 0, BOARD = 1, MATES = 2, NM = 3, WAKE = MATES + NM, WAVES = WAKE + 2, NW = 7, ROWS = R.SECTIONS + 1, COUNT = WAVES + NW * ROWS * 2;
 const { sin, cos, PI, hypot, atan2, min, max, round, abs } = Math, LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'], GO = ['KeyW', 'ArrowUp'];
 
 export async function create(K) {
   const { G } = K, at = K.xz(...R.SITE.at), name = R.SITE.name, down = k => k.some(c => G().keys?.has(c)), F = { x: 0, z: 0, ox: 1, oz: 0, yaw: 0, y: 0 };
+  const deck = {}, clock = { value: 0 };
+  // Use the same estimated cold-water kit as the surfers waiting along the coast. It is lent only for this ride.
+  const suit = { id: 'surf', from: { x: at[0], z: at[1] }, dress(p) {
+    delete p.trim; p.acc = {};
+    return { gear: { outfit: { wear: ['leggings #16222b', 'track-top #164251'], shoes: 'ankle-boots #141c21' } } };
+  } };
   let sea = null, me = null, spot = null, told = 0, pose = '';
   /** the place of (u, v) in the world, and (u, v) of a place */
   const world = (u, v) => [F.x + F.ox * u - F.oz * v, F.z + F.oz * u + F.ox * v], uv = (x, z) => [(x - F.x) * F.ox + (z - F.z) * F.oz, -(x - F.x) * F.oz + (z - F.z) * F.ox];
@@ -30,11 +38,19 @@ export async function create(K) {
     *build(S, T) {
       if (!frame()) return; const p = S.clear(...world(-14, 6), 2.2, 30); spot = { x: p[0], z: p[1], y: S.ground(...p) - F.y }; yield;
       rack(T, RACK); board(T, BOARD); for (let i = 0; i < NM; i++) sitter(T, MATES + i, i); yield;
-      for (let w = 0; w < NW; w++) { for (let i = 0; i < NP; i++) { crest(T, WAVES + (w * NP + i) * 2, LONG); foam(T, WAVES + (w * NP + i) * 2 + 1, LONG, w * NP + i + 1); } yield; }
-      S.mesh(COUNT, F.x, F.y, F.z, { reach: 460 }); S.R.put(RACK, spot.x - F.x, spot.y, spot.z - F.z, F.yaw + PI); S.R.hide(BOARD);
+      wake(T, WAKE, -1); wake(T, WAKE + 1, 1);
+      for (let w = 0; w < NW; w++) {
+        const start = WAVES + w * ROWS * 2;
+        for (let i = 0; i < R.SECTIONS; i++) { crest(T, start + i); foam(T, start + ROWS + i, start + i); }
+        yield;
+      }
+      S.mesh(COUNT, F.x, F.y, F.z, { reach: 460 });
+      bindWaves(S.R.mesh.geometry, WAVES); water(S.THREE, S.R, clock, WAKE, WAVES, ROWS);
+      S.R.put(RACK, spot.x - F.x, spot.y, spot.z - F.z, F.yaw + PI); S.R.hide(BOARD);
       const d = K.kst(); sea = R.createSea(R.swell(d.getUTCMonth() + 1, S.day.n, live()), S.day.n % 97 + 1); for (let i = 0; i < 1200; i++) sea.step(.05);
     },
-    step(S, dt) { if (!sea || !S.R) return; sea.step(min(dt, .1)); show(); S.R.flush?.(); },
+    // The seat moved first. Draw the crest it just used before advancing the swell for the next frame.
+    step(S, dt) { if (!sea || !S.R) return; show(); sea.step(min(dt, .1)); },
     offers(S, offer) {
       if (me || !spot || !sea) return; const k = K.kept, P = S.P, [u, v] = uv(P.x, P.z);
       offer(spot.x, spot.z, 3.2, '🏄', '서핑 안내 보기', about);
@@ -57,20 +73,40 @@ export async function create(K) {
   function enter() {
     if (K.kept.rent !== S.day.n) return K.say('🎫 먼저 보드를 빌리세요'); const s = how(); if (s !== 'on' && s !== 'flat') return about();
     const P = S.P, [, v] = uv(P.x, P.z), m = R.createSurfer(sea, 7, max(-R.WIDE, min(R.WIDE, v)));
-    const r = startRide(S, {
-      sit: .3, doing: 'hands_lap', free: Infinity,
+    const gear = { is: 'surfboard', lean: 0, down: 0 }, r = startRide(S, {
+      sit: .3, doing: 'hands_lap', gear, free: Infinity,
       place(dt, o) {
-        if (me !== m || !sea) return false; if (moved(o)) { m.gone = true; return false; }
+        if (me !== m || !sea) return false;
         m.step(min(dt, .1), (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), down(GO) ? 1 : 0, down(GO) || !!G().keys?.has('Space')); if (m.note) note(m);
         if (m.mode === 'out') return false;
-        const [x, z] = world(m.u, m.v), y = F.y + sea.lift(m.u, m.v), want = m.mode === 'swim' ? 'tread' : m.mode === 'ride' ? (m.stand > 0 ? 'snowboard' : 'fly') : m.sp > .25 ? 'crawl' : 'hands_lap';
-        if (want !== pose) { pose = want; r.act.do = want; r.act.fresh = true; } r.act.arg = want === 'snowboard' ? { lean: m.trim * .6, down: .35 * (1 - m.stand) + .15 } : want === 'fly' ? { pitch: 1.5 } : null;
-        o.x = x; o.z = z; o.yaw = F.yaw + m.a; o.y = y + (want === 'tread' ? -1.3 : want === 'snowboard' ? .1 : want === 'hands_lap' ? -.22 : .12);
+        const [x, z] = world(m.u, m.v), want = m.mode === 'swim' ? 'tread' : m.mode === 'ride' ? (m.stand > 0 ? 'snowboard' : 'fly') : m.sp > .25 ? 'crawl' : 'hands_lap';
+        if (want !== pose) {
+          const changing = pose === 'hands_lap' && want === 'crawl' || pose === 'crawl' && want === 'hands_lap';
+          pose = want; r.act.do = want; r.act.fresh = true; r.act.sit = pose === 'hands_lap' ? .3 : 0;
+          r.act.arg = { poseRide: fitBoard(pose, arg => arg === r.act.arg && me === m), push: +(pose === 'crawl'), changing };
+        }
+        gear.lean = pose === 'snowboard' ? m.trim * .6 : 0; gear.down = pose === 'snowboard' ? .35 * (1 - m.stand) + .15 : 0;
+        // Sample the water under the board's centre, along its length and across its rails.
+        const c = cos(m.a), s = sin(m.a), fwd = boardAhead(pose);
+        const u = m.u + fwd * c, v = m.v - fwd * s, h = sea.lift(u, v);
+        const pitch = -atan2(sea.lift(u + .85 * c, v - .85 * s) - sea.lift(u - .85 * c, v + .85 * s), 1.7);
+        const roll = atan2((sea.lift(u - .25 * s, v - .25 * c) - sea.lift(u + .25 * s, v + .25 * c)) * cos(pitch), .5);
+        const a = r.act.arg; a.lean = gear.lean; a.down = gear.down; a.pitch = pitch; a.roll = roll;
+        o.x = x; o.z = z; o.yaw = F.yaw + m.a;
+        o.y = F.y + (pose === 'tread' ? sea.lift(m.u, m.v) : h) + bodyHeight(pose);
+        deck.x = F.ox * u - F.oz * v; deck.z = F.oz * u + F.ox * v; deck.y = h + .03; deck.yaw = o.yaw; deck.pitch = pitch; deck.roll = roll;
         return true;
       },
-      leave(o) { if (me !== m) return; me = null; pose = ''; S.R?.hide(BOARD); if (m.gone) return; const [x, z] = world(2, m.v); o.x = x; o.z = z; S.P.set(x, G().heightAt(x, z), z); if (m.mode === 'out') K.say(m.best ? '🏄 물가로 나왔습니다. 오늘 가장 긴 파도타기 {far}m. 보드는 오늘 하루 다시 쓸 수 있습니다' : '🏄 물가로 나왔습니다. 보드는 오늘 하루 다시 쓸 수 있습니다', { far: round(m.best?.far || 0) }); },
+      leave(o) {
+        if (me !== m) return; const st = G().st; if (st.costume === suit) st.costume = null;
+        me = null; pose = ''; S.R?.hide(BOARD); S.R?.hide(WAKE, 2);
+        // The beach may unload on a teleport before the next seat tick. Keep the destination in that case.
+        if (moved(o)) return;
+        const [x, z] = world(2, m.v); o.x = x; o.z = z; S.P.set(x, G().heightAt(x, z), z);
+        if (m.mode === 'out') K.say(m.best ? '🏄 물가로 나왔습니다. 오늘 가장 긴 파도타기 {far}m. 보드는 오늘 하루 다시 쓸 수 있습니다' : '🏄 물가로 나왔습니다. 보드는 오늘 하루 다시 쓸 수 있습니다', { far: round(m.best?.far || 0) });
+      },
     });
-    if (!r) return; me = m; pose = ''; sound('slosh', .4);
+    if (!r) return; me = m; pose = ''; r.act.off = true; G().st.costume ||= suit; sound('slosh', .4);
     K.say(S.touch ? '🌊 보드에 엎드렸습니다. 스틱을 앞으로 밀면 젓고, 좌우로 방향을 틉니다. 파도가 부서지는 곳 바깥까지 나간 뒤 물가 쪽으로 돌아서세요. 물가로 저어 가면 나옵니다'
       : '🌊 보드에 엎드렸습니다. W로 젓고 A와 D로 방향을 틉니다. 파도가 부서지는 곳 바깥까지 나간 뒤 물가 쪽으로 돌아서세요. 물가로 저어 가면 나옵니다');
   }
@@ -88,20 +124,32 @@ export async function create(K) {
   }
   /** the waves, the board under the player, and those who wait outside the break */
   function show() {
-    const Rg = S.R, yaw = F.yaw + PI, ox = F.ox, oz = F.oz; Rg.hide(WAVES, NW * NP * 2);
+    const Rg = S.R, yaw = F.yaw + PI, ox = F.ox, oz = F.oz, bones = Rg.mesh.skeleton.boneMatrices;
+    clock.value = sea.t; Rg.hide(WAVES, NW * ROWS * 2);
+    // Each cross-section faces shore. Scale just its height, leaving every join at the same point alongshore.
+    function section(b, x, z, h) {
+      const j = b * 16;
+      bones[j] = -oz; bones[j + 2] = ox; bones[j + 5] = h; bones[j + 8] = -ox; bones[j + 10] = -oz;
+      bones[j + 12] = x; bones[j + 13] = -.025; bones[j + 14] = z; bones[j + 15] = 1;
+    }
     for (const w of sea.waves) {
-      const b0 = WAVES + (w.id % NW) * NP * 2;
-      // each piece is rolled so that its two ends are as high as the wave is there: the crest runs on without steps
-      const high = v => sea.high(w, v) * min(1, max(0, (NP * LONG / 2 - abs(v)) / 30)) * min(1, (R.FAR - w.u) / 25);
-      for (let i = 0; i < NP; i++) {
-        const v = (i - (NP - 1) / 2) * LONG, on = sea.broken(w, v), same = sea.broken(w, v - LONG / 2) === on && sea.broken(w, v + LONG / 2) === on, a = high(v - LONG / 2), c = high(v + LONG / 2), h = same ? (a + c) / 2 : high(v); if (h < .04) continue;
-        const x = ox * w.u - oz * v, z = oz * w.u + ox * v; Rg.put(b0 + i * 2, x, h - CREST, z, yaw, 0, same ? atan2(c - a, LONG) : 0);
-        if (on) Rg.put(b0 + i * 2 + 1, x - ox * .8, h * .8, z - oz * .8, yaw, 0, 0, max(.45, min(1.3, h / .7)));
+      const b0 = WAVES + (w.id % NW) * ROWS * 2;
+      for (let i = 0; i < ROWS; i++) {
+        const v = (i - R.SECTIONS / 2) * R.SPAN, h = sea.crest(w, i), x = ox * w.u - oz * v, z = oz * w.u + ox * v, b = b0 + i;
+        section(b, x, z, h + .025);
+        section(b + ROWS, x, z, h > .04 && sea.broken(w, v) ? h + .025 : 0);
       }
     }
     const line = R.breakAt(sea.H * 1.3) + 8; for (let i = 0; i < NM; i++) { const u = line + i * 4, v = -34 + i * 31; Rg.put(MATES + i, ox * u - oz * v, sea.lift(u, v) + .02, oz * u + ox * v, yaw + (i - 1) * .4); }
-    // the board lies under whoever is on it, tilted as the water is there: a body that lies flat reaches forward from the feet, so the board is moved up under the chest
-    if (me) { const m = me, a = F.yaw + m.a, fwd = m.mode === 'swim' ? 1.8 : pose === 'crawl' || pose === 'fly' ? .3 : 0, x = ox * m.u - oz * m.v + sin(a) * fwd, z = oz * m.u + ox * m.v + cos(a) * fwd; const slope = (sea.lift(m.u + .4, m.v) - sea.lift(m.u - .4, m.v)) / .8; Rg.put(BOARD, x, sea.lift(m.u, m.v) + .03, z, a, -Math.atan(slope * cos(m.a)), Math.atan(-slope * sin(m.a))); }
+    Rg.hide(WAKE, 2);
+    if (me && pose) {
+      const { x, y, z, yaw, pitch, roll } = deck;
+      Rg.put(BOARD, x, y, z, yaw, pitch, roll);
+      if (me.mode === 'ride') for (let j = 0; j < 2; j++) {
+        const k = j ? 1 : -1;
+        Rg.put(WAKE + j, x, y, z, yaw, pitch, roll, 1 + .05 * sin(me.t * 19 + k) + .17 * max(0, k * me.trim));
+      }
+    }
   }
   return S.expose({ F, get sea() { return sea; }, get me() { return me; }, get spot() { return spot; }, world, uv, rent, enter });
 }

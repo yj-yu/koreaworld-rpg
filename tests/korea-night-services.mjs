@@ -29,6 +29,7 @@ globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
   const outs = [E(2, 1, 0), E(4, 0, 1), E(3, 0, -1), { ...E(4, -1, 0), v: 0 }];
   assert.equal(pickNext('garbage', cur, outs, 1).c, 4, 'garbage turns into the local street'); assert.equal(pickNext('sweeper', cur, outs, 1).c, 2, 'sweeper keeps to the arterial');
   assert.equal(pickNext('sweeper', cur, [E(4, 1, 0)], 1), null);
+  assert.equal(pickNext('garbage', cur, [{ ...E(4, 1, 0), cf: 1 }], 1), null, 'no way into a car-free street');
   // A truck used to enter its first local street at 5 m/s. Check the
   // approach itself, independently of which roads the regional fleet picks.
   const service = createNightServices({ THREE, scene:new THREE.Scene() });

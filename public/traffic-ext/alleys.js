@@ -36,9 +36,20 @@ export function createAlleys(c) {
   const push = (m, k, v) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
 
   // ---- 길 만들기. 여러 프레임에 나눈다 ----
+  // The first scan can precede the regional roads. Each Seoul parking file covers one occupied
+  // group of 4 by 4 chunks. Without the index use the bounds from props-ext/alley-life.js.
+  function inSurvey(X, Z) {
+    const chunks = globalThis.__game?.manifest?.chunks;
+    if (!chunks) return abs(X) <= 10 && abs(Z) <= 8;
+    for (let x = X * 4; x < X * 4 + 4; x++)
+      for (let z = Z * 4; z < Z * 4 + 4; z++)
+        if (chunks[x + ',' + z]) return true;
+    return false;
+  }
   function parked(X, Z) {
     const k = X + '_' + Z, t = tiles.get(k);
     if (t !== undefined) return t;
+    if (!inSurvey(X, Z)) return null;
     tiles.set(k, null);
     fetch(c.asset(`data/parking/p_${k}.bin`)).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
       if (b?.byteLength >= 8 && new DataView(b).getUint32(0, true) === 0x4b504c41) { tiles.set(k, new DataView(b)); dirty = true; }
@@ -220,9 +231,15 @@ export function createAlleys(c) {
   /** 골목(과 들머리)의 끝에서 다음 길 */
   function next(ag, cur, ok) {
     const { k, of } = cur.ly; if (k === 2) return c.next(ag, of, ok);
+    const assigned = ag.em || ag.home || ag.pursuit;
     let best = null, bs = -Infinity; const calm = !ag.pursuit && !ag.sr && !ag.em;
     for (const b of outOf(cur.v)) {
-      if (!joins(cur, b) || ok && !ok(b)) continue;
+      // Stems duplicate the start of a main road. Normal traffic joins one
+      // from that road in step() only after finding a usable exit. A siren
+      // alone is not a dispatch, and does not open a service lane.
+      if (!joins(cur, b)) continue;
+      if (!assigned && b.ly && (b.ly.svc || b.ly.k === 1 || cur.ly.out && !b.ly.out)) continue;
+      if (ok && !ok(b)) continue;
       let q = dot(cur, b) * .5 + hash(b.id, ag.slot + floor(c.now())) * .9;
       if (b.ly?.rev === cur) q -= 8;
       if (ag.pursuit) { const l = b.pts.length, X = px - b.pts[0], Z = pz - b.pts[1]; q += 2.6 * ((b.pts[l - 2] - b.pts[0]) * X + (b.pts[l - 1] - b.pts[1]) * Z) / (b.L * (hypot(X, Z) || 1)); }
@@ -314,16 +331,16 @@ export function createAlleys(c) {
     }
     return sp;
   }
-  /** 큰길로 나가도 되나: 오는 차가 3초 넘게 떨어져 있다 */
+  /** 큰길로 나가도 되나: 오는 차가 3초 넘게 떨어져 있다. 큰길이 기어가면 그런 틈은 끝내 없다: 6초 기다렸으면 천천히 오는 차 앞으로 한 대씩 끼어든다(추정) */
   function clear(ag, e, n) {
-    const of = n.ly?.of, s0 = n.ly?.s0, right = turnR(e, n) > .25, p = at(e, e.L), x = p[0], z = p[1];
+    const of = n.ly?.of, s0 = n.ly?.s0, right = turnR(e, n) > .25, p = at(e, e.L), x = p[0], z = p[1], zip = c.now() - (still.get(ag) ?? c.now()) > 6;
     for (const a of agents) {
       const q = a.edge, m = a.motion; if (a === ag || !a.active || !q || abs(m[4] - x) > 60 || abs(m[6] - z) > 60) continue;
       let gap;
       if (of) { if (q === of || q.ly?.of === of) gap = s0 - m[0] - (q.ly?.k === 2 ? s0 : 0); else if (!right && !q.ly && (m[4] - x) * m[7] + (m[6] - z) * m[8] < 0 && hypot(m[4] - x, m[6] - z) < 45) gap = hypot(m[4] - x, m[6] - z); else continue; if (right && q === of && a.lane < laneCount(of) - 1) continue; }
       else if (q.v === e.v && q !== e && !q.ly) gap = q.L - m[0]; else continue;
       gap -= a.len / 2; if (gap < -8 || m[1] < .4 && (gap > 3 || a._who === 3 || a._wr === ag)) continue; // 플레이어 차(3)나 바로 나 때문에 선 차. 그 차를 기다리면 셋이 서로 기다린다
-      if (gap < 4 + m[1] * 3) return false;
+      if (gap < (zip && m[1] < 4 ? 1 + m[1] : 4 + m[1] * 3)) return false;
     }
     const v = st?.mode === 'drive' && st.car; if (v && abs(v.speed) > .5) { const d = hypot(v.pos.x - x, v.pos.z - z), f = (x - v.pos.x) * -Math.sin(v.yaw) + (z - v.pos.z) * -Math.cos(v.yaw); if (f > -3 && d < 6 + abs(v.speed) * 2.5) return false; }
     return true;

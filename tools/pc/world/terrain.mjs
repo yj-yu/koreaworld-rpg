@@ -3,6 +3,7 @@
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { readFileSync,observe } from './build-inputs.mjs';
+import { landmarkTerrain } from './landmarks.mjs';
 import { crossingMarks } from './markings.mjs';
 import { roadInputs } from './streets.mjs';
 import { inflateRawSync } from 'node:zlib';
@@ -125,13 +126,14 @@ export async function openMap() {
       });
       return entry.value;
     }
-    async function mesh(tx, tz) {
+    async function readMesh(tx, tz) {
       await prepare(tx,tz);
       const seoul = local.has(tx + ',' + tz);
       const tile = await buildTerrainTileMesh(await ground(tx, tz), true, seoul);
       if (!seoul && !tile.lake) tile.lake = kr.getLakeData(tx,tz);
       return tile;
     }
+    const mesh=(tx,tz)=>landmarkTerrain(tx,tz,readMesh);
     // Lawns, paths and trees of a mapped campus, as the game lays them on a finished tile. Only for the near ground:
     // the distant tier merges triangles, and the pieces lie a few centimetres apart.
     async function dress(tile) {

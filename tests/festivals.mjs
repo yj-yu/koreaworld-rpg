@@ -69,10 +69,44 @@ assert.equal(cd.festFor('경기 고양시', oct5), null);
 const jc = cd.core.cities.find(c => c.id === '경남 진주시');
 cd.tick(jc.regions[0].x, jc.regions[0].z);
 assert.equal(banner.innerHTML.includes('지금 축제 기간'), !!cd.festFor('경남 진주시'));
-// 도시 밖 축제(함평): 4 km 안에서 알림 한 번, 도시 안 축제(진주)는 알림 없이 배너로
+// 함평군 도장 추가 후 나비 축제도 도착 배너로 안내한다.
 const hp = F('hampyeong-butterfly'), may1 = at(2027, 5, 1, 11);
-cd.checkFest(hp.x + 3000, hp.z, may1); cd.checkFest(hp.x + 2000, hp.z, may1);
-assert.deepEqual(toasts.filter(t => t.includes('축제 기간')), ['🦋 지금 축제 기간: 함평 나비 축제 (4월 말~5월 초, 추정)']);
+assert.equal(cd.festFor('전남 함평군', may1)?.id, hp.id);
+cd.checkFest(hp.x, hp.z, may1);
+assert.deepEqual(toasts.filter(t => t.includes('축제 기간')), []);
+// A traveller passing outside the new 2 km arrival circle still gets the
+// normal 4 km approach notice once, without losing the city calendar.
+cd.checkFest(hp.x + 4001, hp.z, may1);
+assert.deepEqual(toasts.filter(t => t.includes('축제 기간')), []);
+assert.notEqual(cd.core.cityAt(hp.x + 3000, hp.z)?.id, '전남 함평군');
+cd.checkFest(hp.x + 3000, hp.z, may1);
+cd.checkFest(hp.x + 2900, hp.z, may1);
+assert.equal(toasts.filter(t => t.includes(hp.name)).length, 1);
+assert.equal(cd.festFor('전남 함평군', may1)?.id, hp.id);
+const now = Date.now;
+try {
+  Date.now = () => may1;
+  cd.tick(hp.x, hp.z);
+  assert.ok(!banner.innerHTML.includes(hp.name), 'the banner must not repeat an approach toast');
+  cd.tick(0, 0);
+  const may2 = at(2027, 5, 2, 11);
+  Date.now = () => may2;
+  cd.tick(hp.x, hp.z);
+  assert.ok(banner.innerHTML.includes(hp.name), 'a direct visit keeps the festival banner');
+  cd.checkFest(hp.x + 3000, hp.z, may2);
+  assert.equal(toasts.filter(t => t.includes(hp.name)).length, 1, 'no duplicate notice on departure');
+} finally {
+  Date.now = now;
+}
+toasts.length = 0;
+// 태백 눈 축제는 여전히 도심 밖이라 4 km 안에서 한 번만 안내한다.
+const snow = F('taebaek-snow'), jan = at(2027, 1, 24, 11);
+assert.equal(cd.core.cityAt(snow.x, snow.z), null);
+cd.checkFest(snow.x + 4500, snow.z, jan);
+assert.deepEqual(toasts.filter(t => t.includes('축제 기간')), [], 'outside the approach radius');
+cd.checkFest(snow.x + 3000, snow.z, jan);
+cd.checkFest(snow.x + 2000, snow.z, jan);
+assert.deepEqual(toasts.filter(t => t.includes('축제 기간')), ['⛄ 지금 축제 기간: 태백 눈 축제 (1월 중순~말, 추정)']);
 toasts.length = 0; cd.checkFest(jj.x + 2000, jj.z, oct5); assert.equal(toasts.length, 0, 'city festival: banner, not toast');
 // 등불: 900 m 안에서 한 번, 1.3 km 밖이나 기간 끝나면 dispose
 assert.equal(cd.deco, null, 'not built at 2 km');

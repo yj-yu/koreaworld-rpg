@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { make, BEACHES } from '../public/props/beaches.js';
 import { BEACH_KEEP, BEACH_SAND } from '../public/props/beach-keep.js';
-import { BEACH_AT } from '../public/props/small-parks.js';
+import { BEACH_AT, make as makeParks } from '../public/props/small-parks.js';
 import { pip } from '../src/street-props.js';
 
 const T = make({ THREE, pip }), all = g => { let r; do r = g.next(); while (!r.done); return r.value; };
@@ -27,13 +27,14 @@ for (const b of BEACHES) {
   const ground = all(T.groundSteps(b, H, undefined, F)), sand = ground.filter(t => t[0][5] === 0), n = ground.length;
   if (n > most.n) { most.n = n; most.id = b[0]; }
   assert.ok(n <= 20000, `${b[0]} ${n} triangles`);
+  if (b[8]?.lit) { assert.equal(sand.length, 0, `${b[0]}: its sand is drawn by the ground`); continue; }
   const want = b[4].reduce((s, R) => s + area(R), 0), got = areaOf(sand); let dry = 0;
   for (let x = b[7][0]; x < b[7][2]; x += 4) for (let z = b[7][1]; z < b[7][3]; z += 4) if (F.coast(x, z) < 0 && F.inSand(x, z)) dry += 16;
   assert.ok(got > dry * 0.95 && got < want * 1.02, `${b[0]} sand ${got | 0} of ${dry} m2`);
   for (const t of sand) for (const v of t) assert.ok(v[1] >= H(v[0], v[2]) + 0.045 && v[1] < H(v[0], v[2]) + 1.05 && Number.isFinite(v[3]), `${b[0]} sand lies on the ground`);
 }
 
-const site = BEACHES.find(b => b[0] === 'hamdeok'), [, [cx, cz]] = site, F = T.fieldOf(site); let up = 0, there = false;
+const site = BEACHES.find(b => b[0] === 'gimnyeong'), [, [cx, cz]] = site, F = T.fieldOf(site); let up = 0, there = false;
 const p = { x: cx, z: cz }, scene = new THREE.Scene(), R = BEACH_SAND.filter(r => Math.hypot(r[0] - cx, r[1] - cz) < 600).sort((a, b) => area(b) - area(a))[0], mx = R.filter((_, i) => !(i % 2)).reduce((a, b) => a + b, 0) / (R.length / 2), mz = R.filter((_, i) => i % 2).reduce((a, b) => a + b, 0) / (R.length / 2);
 const road = { c: 4, w: 6, pts: [[mx - 25, mz], [mx + 25, mz]] }, streamer = { hasTerrainAt: () => there, roadsOfChunk: (i, j) => i === Math.floor(mx / 500) && j === Math.floor(mz / 500) ? [road] : [] };
 const layer = T.create({ scene, streamer, coll: null, heightAt: (x, z) => F.coast(x - cx, z - cz) > 0 ? 0 : 1.5 + up }, site);
@@ -44,4 +45,8 @@ const hits = () => { const q = layer.ground.geometry.attributes.position, a = la
 assert.equal(hits(), 0, 'no sand on the street');
 const old = layer.ground.geometry; up = 1; layer.update(2, p); settle(); assert.notEqual(layer.ground.geometry, old, 'follows the terrain');
 layer.dispose(); assert.equal(scene.children.length, 0);
+// One place gives way to the next when the player jumps between two beaches or the next one is nearer
+const world = new THREE.Scene(), parks = makeParks({ THREE, pip }).create({ scene: world, streamer: { hasTerrainAt: () => false, addTrees() {}, removeTrees() {} }, coll: null, isLowSpec: () => false, heightAt: () => 0, manifest: { origin: O } });
+const visit = async id => { const [, [x, z]] = BEACHES.find(b => b[0] === id); for (let i = 0; i < 40 && parks.beach?.id !== id; i++) { parks.update(0, { x, z }); await new Promise(ok => setTimeout(ok, 5)); } assert.equal(parks.beach?.id, id); assert.equal(world.children.filter(c => c.name === 'beach-ground').length, 1, 'the former beach is gone'); };
+await visit('hyeopjae'); await visit('hamdeok'); await visit('jungmun'); parks.dispose();
 console.log('[PASS] regional-beaches', JSON.stringify({ beaches: BEACHES.length, spots, kept, most }));

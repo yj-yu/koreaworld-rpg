@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 
 export function readCsv(file) {
-  const text = fs.readFileSync(file, 'utf8'), rows = [];
+  const text = fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n'), rows = [];
   let row = [], cell = '', quoted = false;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];

@@ -6,6 +6,7 @@ import {Scene,Raycaster,Vector3} from 'three';
 import {validateBytes} from 'gltf-validator';
 import {inspectGlb} from '../../public/contribute/asset-checks.mjs';
 import {ChunkCollider} from '../../src/streamer.js';
+import {createWalkCamera} from '../../public/structs/walk-camera.js';
 import {localLandmarkFiles} from './landmark-meshes.mjs';
 import '../../scripts/lib/world-static.mjs';
 import {heroLandmarkExclusion,heroLandmarkHitsBuilding} from '../../src/districts.js';
@@ -98,6 +99,17 @@ export async function checkHighrise({id,x,z,top,dem,axis=[1,0],replaced,bridge,n
       assert.ok(hit,id+' ray missed at '+[u,d,y]);
       return hit.distance;
     }
+    // A player looking out to the street can put the camera behind the
+    // shopfront. Compare the fitted camera ray to the actual loaded mesh.
+    function cameraArm(a,d,y,dx,dz,pitch=0){
+      const q=pos(a,d),head=new Vector3(q.x,e.y+y,q.z);
+      const dir=new Vector3(c*dx-s*dz,Math.tan(pitch),s*dx+c*dz).normalize();
+      const eye=head.clone().addScaledVector(dir,7);
+      createWalkCamera(coll)(eye,head,1/30);
+      const arm=eye.sub(head),length=arm.length();
+      const [hit]=new Raycaster(head,arm.normalize()).intersectObject(e.nearGroup,true);
+      return {length,gap:(hit?.distance??Infinity)-length};
+    }
     const away={x:0,z:0};
     manager.update(away);
     assert.ok(e.farMesh&&!e.nearLoaded);
@@ -115,7 +127,7 @@ export async function checkHighrise({id,x,z,top,dem,axis=[1,0],replaced,bridge,n
         assert.equal(q.y,world.landmarkDemY[q.id]);
       }
       walk(blocked);
-      visit({blocked,raycast,platformAt,group:e.nearGroup});
+      visit({blocked,raycast,platformAt,cameraArm,group:e.nearGroup});
       const mat=[...e.glbMats].find(m=>m.emissiveMap);
       manager.setTod({id:'noon'});
       const day=mat.emissiveIntensity;

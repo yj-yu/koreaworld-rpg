@@ -1,0 +1,19 @@
+{
+  "id": "anseong-hyanggyo-daeseongjeon",
+  "kind": "landmark",
+  "name": "Daeseongjeon Shrine, Anseong County School (안성향교 대성전)",
+  "files": [
+    "models/heroes/anseong-hyanggyo-daeseongjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.276493,
+    37.014068
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 12-0020910000000-31. Documented there and shown: five bays wide with an open aisle along the front and a gabled roof. Read by eye from the official photographs: red columns on tall rough stones, ochre walls, fire walls of thin tiles laid in mortar on both sides, red wind boards whose lower edge swings up to the eaves, green rafters with red ends in two rows, cloud shaped boards with a red rim on the columns, lattice doors in the three middle bays and windows in the end bays, the name board, a terrace of long stones with three flights and shrubs, the drain and the stone bank with a tiled wall behind. Estimated: place and heading (no outline is mapped; the heading is that of the gate pavilion of the same school), bay widths, depth of three bays, all heights, the inner gate, of which one picture shows only the rafters, walls round the court. Left out: the bent beams inside that the record describes, side halls and lecture hall. The gate pavilion Punghwaru is a model of its own."
+}

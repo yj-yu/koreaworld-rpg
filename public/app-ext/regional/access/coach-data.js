@@ -1,0 +1,125 @@
+import { read } from '../lookup.js';
+import { appendStop, copyStop } from './plan.js';
+
+export const kinds = { 6: '공항버스', 8: '고속버스', 9: '시외버스' };
+const integer = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
+const safe = name => typeof name === 'string' && name.length <= 100 && !/[<>\p{Cc}\p{Cf}]/u.test(name);
+const validFile = name => typeof name === 'string' && /^[a-f0-9]{20}$/.test(name);
+
+async function load(key, { signal, assetUrl }) {
+  signal.throwIfAborted();
+  const file = 'korea/coach-links/' + key + '.json';
+  const url = assetUrl ? assetUrl(file) : new URL('../../../' + file, import.meta.url);
+  const result = await read(url, signal, 32768);
+  signal.throwIfAborted();
+  return result;
+}
+
+export function directory(data) {
+  const { places, pages } = data;
+  if (data.v !== 1 || !Array.isArray(places) || !places.length || places.length > 800 ||
+      !Array.isArray(pages) || !pages.length || pages.length > 64) throw Error('Invalid coach directory');
+  for (const row of places) {
+    if (!Array.isArray(row) || (row.length !== 4 && !(row.length === 5 && integer(row[4], 0, 7))) ||
+        !safe(row[0]) || !row[0].trim() ||
+        !integer(row[1], -450000, 450000) || !integer(row[2], -510000, 510000) ||
+        !integer(row[3], 0, 320)) throw Error('Invalid coach stop');
+  }
+  let last = -1;
+  for (const entry of pages) {
+    if (!Array.isArray(entry) || !integer(entry[0], last + 1, places.length - 1) || !validFile(entry[1])) {
+      throw Error('Invalid coach page');
+    }
+    last = entry[0];
+  }
+  if (pages[0][0] !== 0) throw Error('Missing coach page');
+  return data;
+}
+
+export const loadDirectory = async context => directory(await load('index', context));
+
+export function loadLinks(data, context) {
+  if (!validFile(data.direct)) throw Error('Missing coach links');
+  return load(data.direct, context);
+}
+
+export function nearbyStops({ places }, anchor) {
+  const [, , , x, z] = copyStop(anchor);
+  const list = [];
+  places.forEach(([, px, pz, count], id) => {
+    if (!count) return;
+    const d = Math.hypot(px - x, pz - z);
+    if (d <= 30000) list.push({ id, d });
+  });
+  return list.sort((a, b) => a.d - b.d);
+}
+
+// The same terminal can use different kerbs in opposite directions.
+function kerb(places, id, x, z) {
+  const place = places[id];
+  return integer(id, 0, places.length - 1) && Number.isSafeInteger(x) && Number.isSafeInteger(z) &&
+    Math.hypot(x - place[1], z - place[2]) <= 50;
+}
+
+export function checkRoutes({ places }, id, rows) {
+  if (!Array.isArray(rows) || rows.length !== places[id][3]) throw Error('Invalid coach board');
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== 6) throw Error('Invalid route');
+    const [type, no, x, z, stops, estimated] = row;
+    if (!Number.isInteger(type) || !Object.hasOwn(kinds, type) || !safe(no) || !kerb(places, id, x, z) ||
+        !integer(estimated, 0, 1) || !Array.isArray(stops) || !stops.length || stops.length > 24) {
+      throw Error('Invalid coach service');
+    }
+    for (const point of stops) {
+      if (!Array.isArray(point) || point.length !== 3 || point[0] === id || !kerb(places, ...point)) {
+        throw Error('Invalid coach call');
+      }
+    }
+  }
+  return rows;
+}
+
+export async function loadBoard(data, id, context) {
+  const [first, hash] = data.pages.findLast(([start]) => start <= id);
+  const page = await load(hash, context);
+  if (!Array.isArray(page) || page.length > data.places.length) throw Error('Invalid coach payload');
+  return checkRoutes(data, id, page[id - first]);
+}
+
+// Select the shortest sequence of calls for each destination and type.
+// Keep the actual service so the rider can inspect intermediate stops.
+export function choices(data, rows, lastKerb) {
+  const byDestination = new Map();
+  for (const row of rows) row[4].forEach(([id], at) => {
+    const key = id * 10 + row[0];
+    const old = byDestination.get(key);
+    // With one slot left, only a service from the exact last pin can
+    // fit. Preserve the normal ranking within each group of services.
+    if (old && lastKerb) {
+      const same = row[2] === lastKerb[3] && row[3] === lastKerb[4];
+      const prior = old.row[2] === lastKerb[3] && old.row[3] === lastKerb[4];
+      if (same !== prior) {
+        if (same) byDestination.set(key, { row, id, at });
+        return;
+      }
+    }
+    if (!old || at < old.at || (at === old.at && row[5] < old.row[5])) byDestination.set(key, { row, id, at });
+  });
+  return [...byDestination.values()].sort((a, b) => {
+    const x = data.places[a.id][0], y = data.places[b.id][0];
+    return x < y ? -1 : x > y ? 1 : a.id - b.id || a.row[0] - b.row[0];
+  });
+}
+
+export function ridePoints(data, from, { row, at }) {
+  const [type, , x, z, calls] = row;
+  const point = (id, x, z) => [data.places[id][0], kinds[type] + ', 추정 위치', 'p', x, z];
+  return [point(from, x, z), point(...calls[at])];
+}
+
+export function ride(stops, data, from, option) {
+  const [boarding, arrival] = ridePoints(data, from, option);
+  const last = stops.at(-1);
+  const start = last[3] === boarding[3] && last[4] === boarding[4] ? stops : appendStop(stops, boarding);
+  return appendStop(start, arrival);
+}

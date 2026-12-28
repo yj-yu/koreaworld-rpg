@@ -144,6 +144,8 @@ lib/strip-upload.js
 lib/taxi-out.js
 lib/tenure.js
 lib/tree-season.js
+lib/vaccine-log.js
+lib/vaccine-rules.js
 lib/weak-chip.js
 life/building-door.js
 life/callers.js
@@ -235,6 +237,7 @@ npc/life-goal.js
 npc/life-pay.js
 npc/life-spawn.js
 npc/life-text.js
+npc/memorial-minute.js
 npc/memory-lines.js
 npc/memory-storage.js
 npc/motion-pick.js
@@ -381,6 +384,7 @@ props-ext/stall-models.js
 props-ext/stall-pictures.js
 props-ext/stall-rules.js
 props-ext/station-halls.js
+props-ext/station-level.js
 props-ext/stop-signs.js
 props-ext/street-clear.js
 props-ext/street-clutter.js
@@ -470,6 +474,7 @@ traffic-ext/fires.js
 traffic-ext/humps.js
 traffic-ext/impacts.js
 traffic-ext/junctions.js
+traffic-ext/lane-choice.js
 traffic-ext/make-way.js
 traffic-ext/moving-solids.js
 traffic-ext/near-cars.js
@@ -505,6 +510,7 @@ ui/exploration.js
 ui/indoor-map.js
 ui/instruments.js
 ui/kb-inset.js
+ui/line-icons.js
 ui/menu.js
 ui/messages.js
 ui/nearby.js

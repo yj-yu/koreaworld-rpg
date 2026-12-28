@@ -4,8 +4,16 @@ import { grade, lineup, nearby, pavementLevel } from './layout.js';
 export function airfields(THREE,scene,collider) {
   collider.lineup = lineup;
   let current, pending, active, aircraft, retry = 0;
+  // Listed bus times and fares of this airport (traffic-ext/airport-bus.js), fetched on arrival and dropped on leaving.
+  let buses, busesAsked;
+  const followBuses=code=>{
+    if(!code&&!busesAsked)return;
+    busesAsked||=import('../traffic-ext/airport-bus.js').then(m=>{buses=m.createAirportBus(()=>globalThis.__game?.traffic?.busService);});
+    busesAsked.then(()=>buses.follow(current?.code),()=>{busesAsked=null;});
+  };
   async function populate(model) {
     const s=await import('./stands.js');
+    if(active!==model)return;
     const pack=await s.loadParkedJets();
     if(active===model) {
       model.fill(THREE,pack,s.parkedJets);
@@ -17,29 +25,39 @@ export function airfields(THREE,scene,collider) {
   function update(pos) {
     const field = nearby(pos.x,pos.z,5800);
     if (field!==current) {
+      pending=null;
       active?.dispose();
       aircraft = active = null;
       current = field;
       retry = 0;
+      followBuses(field?.code);
     }
-    if(field)clock.sync();
+    if(field){clock.sync();buses?.attach();}
     active?.boarding.update(pos);
     if (!current || aircraft || pending || performance.now()<retry) return;
     // A failed aircraft download keeps the terminal walkable. Retry only
     // the missing model and keep the gate closed until its door exists.
     // The real timetable comes with the first airfield, before its gates
     // exist, so every player at a gate reads the same flight.
-    const timetable=import('./timetable.js').then(m=>Promise.all([m.loadTimetable(),['ICN','GMP'].includes(current.code)&&m.loadAbroad()]).then(()=>followTimetable(m.realFlight)))
-      .catch(e=>console.warn('Airport timetable',e));
+    // An approach owns its continuation, not the shared asset requests.
+    // Revisiting the same field must also invalidate the preceding visit.
+    const visit=pending={};
+    const timetable=active?null:import('./timetable.js').then(async m=>{
+      if(pending!==visit)return;
+      const hub=field.code==='ICN'||field.code==='GMP';
+      await Promise.all([m.loadTimetable(),hub&&m.loadAbroad()]);
+      if(pending===visit)followTimetable(m.realFlight);
+    }).catch(e=>console.warn('Airport timetable',e));
     const load=active?populate(active):Promise.all([import('./render.js'),timetable]).then(([m])=>{
-      if(!current)return;
-      active=m.buildAirport(THREE,scene,collider,current);
+      if(pending!==visit)return;
+      active=m.buildAirport(THREE,scene,collider,field);
       return populate(active);
     });
-    pending=load.catch(e=>{
+    load.catch(e=>{
+      if(pending!==visit)return;
       retry = performance.now()+5000;
       console.warn('Airport scenery',e);
-    }).finally(()=>{pending=null;});
+    }).finally(()=>{if(pending===visit)pending=null;});
   }
   return {update,grade,pavementLevel};
 }

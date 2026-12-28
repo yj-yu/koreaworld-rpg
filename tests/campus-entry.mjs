@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { decodeChunk, decodeTerrainTile } from '../src/chunk-format.js';
-import { quadFlip, quadH } from '../src/chunk-decode.js';
+import { decodeChunk } from '../src/chunk-format.js';
+import { fineHeight, quadFlip, quadH } from '../src/chunk-decode.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { pointInPoly } from '../src/streamer.js';
+import { decodeSurfaceTile, pointInPoly } from '../src/streamer.js';
 import { isHiddenFootprint } from '../scripts/lib/carriageway-buildings.mjs';
 import { segDist } from '../src/props/streetlight-placement.js';
 
@@ -39,9 +39,13 @@ function distance([x0, x1, z0, z1], ax, az, bx, bz) {
 function checkSite(site, entry) {
   const { id, x, z, ry, dem, feet } = site;
   const c = Math.cos(ry), s = Math.sin(ry), { coll } = entry;
-  const tile = decodeTerrainTile(new Uint8Array(fs.readFileSync(pub(
-    'chunks/height_' + Math.floor(x / 1000) + '_' + Math.floor(z / 1000) + '.bin'))).buffer, 1);
+  const tile = decodeSurfaceTile(new Uint8Array(fs.readFileSync(pub(
+    'chunks/height_' + Math.floor(x / 1000) + '_' + Math.floor(z / 1000) + '.bin'))).buffer);
   function ground(x, z) {
+    // A surveyed riverbank can share a coarse tile with an inland campus.
+    // Check both the gate and every foot on the surface used by the player.
+    const surveyed = fineHeight(tile, x, z);
+    if (surveyed != null) return surveyed;
     const { x0, z0, cell, n, heights: h, cover } = tile;
     const fx = (x - x0) / cell, fz = (z - z0) / cell;
     const i = Math.floor(fx), j = Math.floor(fz), k = j * n + i;

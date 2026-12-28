@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { regions, islandRuns } from '../public/journey/rural/places.js';
+import { piers } from '../public/journey/islands/piers.js';
+import { sailings, leg } from '../public/journey/islands/network.js';
+import { outingOptions, searchOutings, cargoLeg } from '../public/journey/regional/outings.js';
+import { timeText } from '../public/journey/regional/outing-view.js';
+import { buildIndex, planStore } from '../public/journey/regional/plan.js';
+import { progressFor, taskFor } from '../public/journey/regional/progress.js';
+
+const { rows } = JSON.parse(readFileSync('public/data/trails/catalog.json'));
+const index = buildIndex(regions, piers, rows);
+const time = new Date(2026, 1, 28, 8, 15);
+const options = outingOptions({ rows, time });
+const t = name => name === '완도' ? 'Wando' : name;
+const find = args => searchOutings(options, { ids:[], t, index, origin:regions.wando, ...args });
+const all = find({});
+assert.equal(all.length, options.length);
+assert.equal(new Set(all.map(item => item.ids.join('/'))).size, all.length);
+assert.equal(all[0].distance, 0);
+for (const { ids, append, points } of all) {
+  assert.deepEqual(ids, append);
+  assert.deepEqual(ids, points.map(point => point.id));
+  assert.equal(new Set(ids).size, ids.length);
+}
+const cargo = find({ mode:'delivery' });
+assert.equal(cargo.length, Object.keys(islandRuns).length);
+for (const trip of cargo) {
+  const [start, from, to] = trip.points;
+  assert.equal(start.kind, 'rural');
+  assert.ok(trip.goods.length);
+  assert.deepEqual(islandRuns[start.key], [piers[from.key], piers[to.key]]);
+  assert.equal(cargoLeg(start.key), leg(from.key, to.key));
+  assert.equal(trip.minutes, leg(from.key, to.key).minutes);
+}
+assert.equal(cargoLeg('__proto__'), undefined);
+const sea = find({ mode:'sea' });
+assert.equal(sea.length, 2 * sailings.length);
+for (const { visit, home, minutes, sameDay } of sea) {
+  assert.ok(home.start >= visit.end + 30);
+  assert.equal(visit.end - visit.start, minutes);
+  assert.equal(sameDay, home.end < 1440);
+}
+const late = outingOptions({ rows:[], time:new Date(2026, 1, 28, 22), weather:{ mode:'wind' } });
+assert.ok(late.length && late.every(item => item.blocked));
+assert.ok(late.filter(item => item.visit).every(item => item.visit.start > 1440 && !item.sameDay));
+assert.equal(timeText(1507), '01:07 (+1)');
+assert.equal(timeText(2880), '00:00 (+2)');
+
+for (const mode of ['walk', 'cycle']) {
+  const trips = find({ mode });
+  assert.ok(trips.length);
+  for (const trip of trips) {
+    const stages = trip.points.map(p => rows.find(row => row.key === p.key));
+    assert.ok(trip.metres <= 25000);
+    assert.equal(trip.metres, stages.reduce((sum, row) => sum + row.length, 0));
+    assert.equal(trip.gain, stages.reduce((sum, row) => sum + row.gain, 0));
+    assert.equal(trip.views, stages.reduce((sum, row) => sum + row.views, 0));
+    assert.ok(stages.every((row, i) => row.part === stages[0].part + i && row.run === stages[0].run));
+    assert.ok(stages.every(row => (row.group === 'cycle') === (mode === 'cycle')));
+  }
+}
+
+const wando = find({ mode:'delivery', query:'Wa Ndo' })[0];
+const chain = find({ mode:'walk' }).find(item => item.ids.length === 3);
+assert.ok(chain);
+const more = find({ mode:'walk', ids:[chain.ids[0]] });
+const continued = more.filter(item => item.append.join() === chain.ids.slice(1).join());
+assert.equal(continued.length, 1);
+assert.deepEqual(continued[0].ids, chain.ids.slice(1));
+const first = rows.find(row => row.key === chain.points[0].key);
+assert.equal(continued[0].metres, chain.metres - first.length);
+assert.equal(continued[0].gain, chain.gain - first.gain);
+assert.equal(continued[0].views, chain.views - first.views);
+const batch = ['rural:wando', 'islands:wando', 'islands:cheong'];
+assert.deepEqual(wando.ids, batch);
+assert.deepEqual(find({ ids:[batch[0]], mode:'delivery', query:'청산도' })[0].append, batch.slice(1));
+assert.ok(!find({ ids:[batch[1]] }).some(trip => trip.ids.join() === batch.join()));
+assert.ok(!find({ fresh:true, recent:[{ kind:'islands', key:'cheong' }] })
+  .some(trip => trip.ids.includes(batch[2])));
+assert.ok(!find({ ids:rows.slice(0, 7).map(row => 'trails:' + row.key), mode:'sea' }).length);
+
+let writes = 0;
+const data = new Map();
+const storage = {
+  getItem:key => data.get(key) ?? null,
+  setItem(key, value) { writes++; data.set(key, value); },
+  removeItem(key) { data.delete(key); },
+};
+const a = planStore('a', storage), stale = planStore('a', storage);
+assert.deepEqual(a.read(), []);
+stale.read();
+assert.equal(a.edit('append', [batch[0], batch[0]]), 'duplicate');
+assert.equal(a.edit('append', new Array(2)), 'invalid');
+assert.equal(a.edit('append', ['rural:wando', '../test']), 'invalid');
+assert.equal(writes, 0);
+assert.equal(a.edit('append', batch), 'saved');
+assert.equal(writes, 1);
+assert.equal(stale.edit('append', ['islands:udo']), 'conflict');
+assert.equal(a.edit('append', batch), 'duplicate');
+assert.equal(a.edit('append', rows.slice(0, 6).map(row => 'trails:' + row.key)), 'full');
+assert.deepEqual(a.read(), batch);
+const blocked = planStore('a', { ...storage, setItem() { throw Error('quota'); } });
+blocked.read();
+assert.equal(blocked.edit('append', ['islands:udo']), 'unavailable');
+assert.deepEqual(a.read(), batch);
+
+const run = progressFor('a', storage);
+run.reload();
+assert.ok(run.start(wando.points));
+assert.deepEqual(taskFor(run.current).intent, { region:'wando', channel:'island', ports:['wando', 'cheong'] });
+assert.equal(run.arrive('islands', 'wando'), 'ignored');
+assert.equal(run.arrive('rural', 'wando'), 'advanced');
+assert.deepEqual(taskFor(run.current).intent, { from:'wando', to:'cheong' });
+assert.equal(run.arrive('islands', 'wando'), 'advanced');
+assert.equal(run.arrive('islands', 'cheong'), 'complete');
+assert.equal(run.arrive('islands', 'cheong'), 'ignored');
+console.log('Regional outing combinations, schedule estimates and atomic saving passed', all.length);

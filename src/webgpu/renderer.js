@@ -10,7 +10,7 @@ import { openShelf } from './shelf.js';
 import { paintCells } from './cells.js';
 import { paceBuilds } from './build-pace.js';
 import { keepEnvironment } from './environment.js';
-import { sharePictures } from './pictures.js';
+import { holdPlaces, sharePictures } from './pictures.js';
 import { packPictures } from './pack.js';
 import { isHandheld } from './light/tiers.js';
 import { keepPipelines } from './keep-pipelines.js';
@@ -93,7 +93,7 @@ export class GameRenderer extends WebGPURenderer {
     try { return draw(); } finally { this.setMRT(outputs); this.contextNode = context; }
   }
   empty = new WeakSet();
-  async init() { await super.init(); if (!this.shared) { this.shared = true; installVaryings(this.backend); forgetBuilders(this._nodes); this.release = releaseUploads(this._attributes, this.backend.isWebGPUBackend ? this : null); if (this.backend.isWebGPUBackend) { if (this.main && new URLSearchParams(location.search).get('shelf') !== '0') this.shelf = openShelf(this.backend.device); leanShaders(this.backend); this.shaders = watchShaders(this.backend, name => leave('shader ' + name, true)); this.shares = sharePictures(this.backend); this.snug = snugInstances(this); } this.keep = keepPipelines(this._pipelines); this.strays = forgetStrays(this._objects, this.backend); } return this; }
+  async init() { await super.init(); if (!this.shared) { this.shared = true; installVaryings(this.backend); forgetBuilders(this._nodes); this.release = releaseUploads(this._attributes, this.backend.isWebGPUBackend ? this : null); if (this.backend.isWebGPUBackend) { if (this.main && new URLSearchParams(location.search).get('shelf') !== '0') this.shelf = openShelf(this.backend.device); leanShaders(this.backend); this.shaders = watchShaders(this.backend, name => leave('shader ' + name, true)); this.shares = sharePictures(this.backend); holdPlaces(this._textures, this.backend); this.snug = snugInstances(this); } this.keep = keepPipelines(this._pipelines); this.strays = forgetStrays(this._objects, this.backend); } return this; }
   // How many things of the last picture are left out because their shaders or pictures are not ready. 0 is a whole picture.
   get unfinished() { const a = this.asyncPipelines; return (a ? a.waiting + a.making : 0) + (this.builds?.skipped || 0); }
   // What the look of walls and the day sky needs from the game, for light/street-glass.js.
@@ -216,7 +216,8 @@ export class GameRenderer extends WebGPURenderer {
       try { return this.picture ? this.picture.compile(object, camera, scene, run) : run(); }
       finally { this.outside = this.outsideContext = null; }
     });
-    this.compiling = turn.catch(() => {});
+    // One object that cannot be built must not leave its target and context set for every later picture.
+    this.compiling = turn.catch(() => { if (this._precompilationState) this._finishPreCompile(); });
     // Arriving somewhere waits for this. A slow driver must not hold the player: the rest is built while drawing.
     return Promise.race([turn, new Promise(done => setTimeout(done, 2500))]);
   }
@@ -253,7 +254,7 @@ export class GameRenderer extends WebGPURenderer {
     if (!backend.isWebGPUBackend) return void backend.copyTextureToTexture(from, to, { min, max }, at);
     const texel = data.byteLength / (width * height), size = [max.x - min.x, max.y - min.y];
     backend.device.queue.writeTexture({ texture: backend.get(to).texture, origin: [at.x, at.y] }, data, { offset: (min.y * width + min.x) * texel, bytesPerRow: width * texel }, size);
-    if (to.generateMipmaps && to.mipmapsAutoUpdate) backend.generateMipmaps(to);
+    if (to.generateMipmaps && to.mipmapsAutoUpdate) { this.shares?.painted(to); backend.generateMipmaps(to); }
   }
   // Asked by the realistic people, whose pictures lie in stacks that change layer by layer.
   get packing() { return packingOf(this.backend); }

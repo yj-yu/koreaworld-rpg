@@ -182,7 +182,8 @@ function settle({ pos, norm, idx }) {
 }
 
 /** Write a quantized and watermarked GLB. Returns its numbers. */
-export async function exportLeveled({ b, d, everyDevice }, id, { root = 'public', file = `models/heroes/${id}.glb` } = {}) {
+// fineMargin: metres past the edge of the model at which the fine parts end. Less for a wide place, whose far houses would keep theirs.
+export async function exportLeveled({ b, d, everyDevice, fineMargin = 160 }, id, { root = 'public', file = `models/heroes/${id}.glb`, finish } = {}) {
   const doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene(id);
   doc.createExtension(KHRMeshQuantization).setRequired(true);
   for (const k of [b, d]) k.buckets.forEach(settle);
@@ -220,13 +221,15 @@ export async function exportLeveled({ b, d, everyDevice }, id, { root = 'public'
     const total = prim.getIndices().getCount();
     if (total !== idx.length) throw Error(`${id}: welding dropped triangles, the detail boundary moved`);
     if (s.idx.length && f.idx.length) {
-      const extras = { standardCount: s.idx.length, detailWithin: Math.ceil(reach + 160) };
+      const extras = { standardCount: s.idx.length, detailWithin: Math.ceil(reach + fineMargin) };
       if (everyDevice) extras.everyDevice = true;
       node.setExtras(extras);
     }
     scene.addChild(node);
     standard += (s.idx.length || idx.length) / 3; full += total / 3; drawCalls++;
   }
+  // Optional offline surface bake, after the model has its final coordinate frame.
+  finish?.(doc, id);
   // The asset rules want plain buffers here; the build packs them with meshopt.
   const io = new NodeIO().setVertexLayout(VertexLayout.SEPARATE).registerExtensions([KHRMeshQuantization]);
   const out = await watermarkGlbBuffer(await io.writeBinary(doc), file);

@@ -12,7 +12,7 @@ import { CHUNK_SIZE, decodeChunk } from '../src/chunk-format.js';
 import * as THREE from 'three';
 import * as sp from '../src/street-props.js';
 import { make, MAX } from '../public/props/precinct-walls.js';
-import { createKoreaStreamer } from '../src/korea-stream.js';
+import { createKoreaStreamer, folkGround } from '../src/korea-stream.js';
 
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8')), O = manifest.origin;
 const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
@@ -43,10 +43,12 @@ async function build(atlas, spots) {
     return out;
   } finally { globalThis.fetch = orig; }
 }
-const spots = [[35.2572, 127.4972], [36.2522, 129.3184], [35.9298, 128.3274], [33.5294, 126.5985], [34.9068, 127.34], [33.3867, 126.8014]].map(([a, b]) => toXZ(a, b));
+const spots = [[35.2572, 127.4972], [36.2522, 129.3184], [35.9298, 128.3274], [33.5294, 126.5985], [34.9068, 127.34], [33.3867, 126.8014], [36.9275, 128.5823]].map(([a, b]) => toXZ(a, b));
 const plain = structuredClone(ATLAS); plain.cfg.hanok = plain.cfg.hanok.filter(c => !c[3]);
 const now = await build(ATLAS, spots), was = await build(plain, spots);
 assert.equal(now.length, was.length);
+// Seonbichon: a cell of grass (2) or field (11) between the houses is earth only with the fifth value 3, water (3) and woods (1) stay
+for (const [bare, want] of [[true, [12, 12, 3, 1, 12]], [false, [2, 11, 3, 1, 12]]]) { const c = Uint8Array.of(2, 11, 3, 1, 0); const g = new Uint8Array(25); g.set(c, 10); folkGround(5, 1, 0, 0, g, [{ id: 'earth-yard', bare, x: 2, z: 2, r: 9, poly: [-9, -9, 9, -9, 9, 9, -9, 9] }]); assert.deepEqual([...g.slice(10, 15)], want); }
 const C = P.map(([a, b, r, k]) => [...toXZ(a, b), r, k]);
 let inside = 0, changed = 0, straw = 0;
 now.forEach((b, i) => {

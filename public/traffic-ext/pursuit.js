@@ -78,12 +78,19 @@ export function createPursuit(ctx) {
     const k = g && g.id + ':' + A.ver; if (!g || k === wayAt) return; wayAt = k;
     const into = new Map(), D = new Map(), Q = [], add = (e, d) => { D.set(e, d); let i = Q.length; Q.push([d, e]); while (i && Q[i - 1][0] < d) { Q[i] = Q[i - 1]; i--; } Q[i] = [d, e]; };
     for (const e of new Set(near)) { const a = into.get(e.v); if (a) a.push(e); else into.set(e.v, [e]); }
-    way = new Map(); hop = new Map(); add(g, 0); if (g.ly?.rev) add(g.ly.rev, 0);
+    const reverse = g.ly?.rev, limit = 1200;
+    way = new Map(); hop = new Map(); add(g, 0); if (reverse) add(reverse, 0);
     while (Q.length) {
-      const [d, t] = Q.pop(); if (d > D.get(t) || d > 1200) continue;
+      const [d, t] = Q.pop(); if (d > D.get(t)) continue;
+      // D starts at the end of an edge. Only the player's road is free to enter.
+      // Its neighbours also have distance zero, but a patrol must drive their length.
+      const length = t === g || t === reverse ? 0 : t.L;
+      if (!Number.isFinite(length) || length < 0) continue;
+      const via = d + length;
       for (const a of into.get(t.u) || []) {
         if (a === t || a.v === t.u && a.u === t.v && a.ly?.rev !== t || (a.ly || t.ly ? !A.joins(a, t) : a.dx1 * t.dx0 + a.dz1 * t.dz0 < -.6)) continue;
-        const w = d + (D.get(t) ? t.L : 0) + (a.ly?.rev === t ? 60 : 0); if (w < (D.get(a) ?? Infinity)) { add(a, w); way.set(a, t); }
+        const w = via + (a.ly?.rev === t ? 60 : 0);
+        if (w <= limit && w < (D.get(a) ?? Infinity)) { add(a, w); way.set(a, t); }
       }
     }
     for (const [q, d] of D) if (q.ly?.k === 1) { const e = q.ly.of, o = hop.get(e); if (d + q.L < Mmin(D.has(e) ? D.get(e) + e.L : Infinity, o ? D.get(o) + o.L : Infinity)) hop.set(e, q); }
@@ -325,6 +332,8 @@ export function createPursuit(ctx) {
       if (rides && vx * Fx + vz * Fz < 0 && vp > 2.5) { vx = Fx * 3 + rx * (r - ((x - plX) * rx + (z - plZ) * rz)); vz = Fz * 3 + rz * (r - ((x - plX) * rx + (z - plZ) * rz)); vd = Mabs(r - ((x - plX) * rx + (z - plZ) * rz)) > 1.2 && along > 0 && !touch ? Mmax(1, vp * 0.6) : 1; } // 자리보다 많이 앞섰으면 돌아서지 않고 줄인다. 플레이어 앞이면 비켜 가며 줄인다
       if (push && vd > 1) vd = Mmin(vmax + 4, vd + push);
       vd = Mmin(vd, cap);
+      // 서 가는 차에는 제때 설 수 있는 속력으로만 다가간다(예전: 이미 선 차를 뒤에서 시속 50~80 km로 받아 부수기도 했다)
+      if (rides && stop) vd = Mmin(vd, vp + Msqrt(12 * Mmax(0, d - 5.5)) + .5);
       if (stop && Mhypot(tx - x, tz - z) < 1.5) vd = 0;
     }
     ag.box = touch ? 1 : 0;

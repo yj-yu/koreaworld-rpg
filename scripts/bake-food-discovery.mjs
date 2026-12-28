@@ -8,6 +8,7 @@
 // 영어 이름은 public/i18n/en.json 에도 같아야 함(tests/food-tasting.mjs 가 확인).
 // 사용: node scripts/bake-food-discovery.mjs [--check]
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { bakeMeals } from './journey/regional-meals.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = p => readFileSync(new URL(p, root), 'utf8');
@@ -72,7 +73,7 @@ const body = `// 자동 생성: node scripts/bake-food-discovery.mjs (손으로 
 // spots: [이름, 종류(m 전통시장, f 먹거리 골목), 위도, 경도, 근거 지점 수, 근거 종류]
 // dishes: [요리 이름, 영어, 아이콘] 그 고장에 흔히 알려진 요리의 일반 이름(놀이용, 가게,상표 없음)
 export const FOOD_DATA = ${JSON.stringify({ version: 1, cities })};
-`;
+` + bakeMeals(JSON.parse(read('public/data/market-directory.json')).rows, CITY_DATA.cities);
 if (process.argv.includes('--check')) {
   let cur = ''; try { cur = readFileSync(OUT, 'utf8'); } catch {}
   if (cur !== body) { console.error('food-data.js 가 굽기 결과와 다름: node scripts/bake-food-discovery.mjs'); process.exit(1); }

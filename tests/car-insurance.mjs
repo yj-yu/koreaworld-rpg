@@ -58,7 +58,7 @@ const mo = monthOf(buyer.n, day(6, 25)), s = settleWallet(buyer.n, 3e6, 48, day(
 assert.ok(mo.ic < 0 && mo.ic === mo.icBack - mo.icFee);
 assert.ok(Object.is(monthOf(buyer.n, day(7, 10)).ic, 0));
 assert.equal(s.pay, 1);
-assert.equal(s.save, Math.round((mo.save + mo.jt + mo.tf + mo.ic + mo.li + mo.si) / 100) * 100);
+assert.equal(s.save, Math.round((mo.save + mo.jt + mo.tf + mo.ic + mo.it + mo.li + mo.si) / 100) * 100);
 assert.equal(s.inc, Math.round((mo.net + mo.ye + mo.hi + mo.hb + mo.ei + mo.cc + mo.pt + mo.rt + mo.ct + mo.ca + mo.pen) / 100) * 100);
 
 // 문구: 휴대폰 문자와 내 몸 화면, 영어

@@ -5,7 +5,7 @@
 //   car numbers and the vessel shape; no operator names, liveries or real timetables.
 // - Double-ended (ramps at both ends, bridge tower on one side), so it never turns round: its +z end faces the quay at end a, it leaves
 //   with its -z end leading and docks at end b face on; cars always drive on and off forwards.
-// - Cycle (module clock, the game hour is a time of day preset and does not run): DWELL s at a, crossing, DWELL s at b, crossing back.
+// - Cycle (the clock all devices share, metro/metro-clock.js; the game hour is a time of day preset and does not run): DWELL s at a, crossing, DWELL s at b, crossing back.
 //   Crossing speed: up to VMAX, slowing near the berths (ACC). Service SERVICE (game hour); outside it the ferry lies at a and no cars queue.
 // - Cars: carsPerTrip cars (by hour; the island end gets fewer, never more than LOAD) reach each quay spread evenly over a cycle, so all
 //   of them make the next sailing; they queue on the baked slots (up to SLOTS drawn), board one every BOARD s from UNLOAD s after the ferry
@@ -24,6 +24,7 @@ import { boatGeo, boatMaterial, fineOn, kit, litAt, tube } from './boat-geometry
 import { createFerryCars } from './ferry-cars.js';
 import { SHAPES, solidsOf } from './moving-solids.js';
 import { wear } from './vehicle-wear.js';
+import { serviceClock } from '../metro/metro-clock.js';
 const { abs, hypot, sin, cos, atan2, min, max, sqrt, PI } = Math;
 
 // hull half length and half width the bake checks on water (the model hull is 40 x 11 m; the thin ramps reach 23.4 m and may overhang the quay)
@@ -102,6 +103,25 @@ export function boardPlan(P, n) {
   return { arr, st };
 }
 
+// A manifest runs from the start of boarding until the end of unloading on the
+// opposite shore. Demand can change in the meantime, but only for the next queue.
+// Key by actual sailing, even after skipping several cycles in a background tab.
+function prepareSailing(r, st, time, hour) {
+  const holiday = holRush();
+  const mainland = carsPerTrip(hour, false, holiday), island = carsPerTrip(hour, true, holiday);
+  if (r.aPlan?.st.length !== mainland) r.aPlan = boardPlan(st.P, mainland);
+  if (r.bPlan?.st.length !== island) r.bPlan = boardPlan(st.P, island);
+  const half = st.P / 2;
+  const leg = 2 * Math.round((time - st.u) / st.P) +
+    (st.u < UNLOAD ? -1 : st.u < half + UNLOAD ? 0 : 1);
+  if (r.leg === leg) return;
+  r.leg = leg;
+  const from = leg % 2 ? 'b' : 'a';
+  r.manifest = from === 'a' ? r.aPlan : r.bPlan;
+  r.load[from].length = 0;
+  r.over[from].length = 0;
+}
+
 // hoisting wire of a ramp: 1 m along +z, stretched to length by its instance matrix
 const wire = () => { const G = kit(0); tube(G, [[0, 0, 0], [0, 0, 1]], 0.03, [0.05, 0.055, 0.06], [0.42, 0], 5); return G; };
 
@@ -160,6 +180,8 @@ export function createFerries({ THREE, scene, assetUrl }) {
   const G = () => globalThis.__game;
   const ground = (x, z) => { const g = G(); return g?.streamer?.hasTerrainAt?.(x, z) && g.heightAt ? g.heightAt(x, z) : null; };
   const hour = () => ferryHour(G());
+  // On a web page every device reads the same clock, so that people who play together ride the same ferry. Elsewhere (tests) it counts from zero
+  const service = typeof location !== 'undefined' && /^https?:$/.test(location.protocol) ? serviceClock() : null, CATCH = .1;
   let clock = 0;
   const bodies = new Map(); // solid hull of each ferry in view, by route
   // point, heading and distance along a polyline of [x, z] at fraction f of its length
@@ -234,7 +256,7 @@ export function createFerries({ THREE, scene, assetUrl }) {
   };
   api.update = (dt, P, tod) => {
     if (!R.length || !P) return;
-    clock += dt; cars.begin();
+    if (service) { service.sync(); clock = service.now() / 1000; } else clock += dt; cars.begin();
     const h = hour(), ok = inService(h) && !gale() && !fogHold(), solids = solidsOf(), st0 = G()?.st, veh = vehicle();
     for (const b of bodies.values()) b.seen = false;
     let nf = 0, nr = 0, nw = 0, dNear = 1e9, deckCar = false; const queued = [], aboard = [];
@@ -245,9 +267,21 @@ export function createFerries({ THREE, scene, assetUrl }) {
       for (const e of ['a', 'b']) { const j = r.i * 2 + (e === 'b'); if (j < 6 && !laid.has(j) && lay(r, e, j)) { laid.add(j); SM.visible = true; } }
       // a damaged ferry falls behind its timetable, a sinking one stays where it was hit (vehicle-wear.js)
       const id = 'car-ferry-' + r.i, pace = wear().pace(id); if (r.sank && pace) r.lag = 0; r.lag = (r.lag || 0) + dt * (1 - pace); r.sank = !pace;
-      if (r.wait) r.off -= dt; // a car waits for the way to clear: this ferry's timetable stands still
+      // Having waited, it makes up for the time little by little: back on the timetable that everybody shares
+      if (!r.wait && r.held > 0) { const k = min(r.held, dt * CATCH); r.held -= k; r.off += k; } if (service && pace === 1 && r.lag > 0) r.lag = max(0, r.lag - dt * CATCH);
+      if (r.wait) { r.off -= dt; r.held = (r.held || 0) + dt; } // a car waits for the way to clear: this ferry's timetable stands still
       const body0 = bodies.get(r), meOn = onDeck(body0, st0?.mode === 'walk' ? st0.pos : null), carOn = !!veh && onDeck(body0, veh.p), P2 = 2 * (DWELL + r.T.T);
       let st = ferryState(r.T, clock - r.lag, r.off);
+      // A player or vehicle can board the idle ferry with the ramp down. Never
+      // jump out to sea under them when weather clears or the morning run opens.
+      // Resume at boarding, then use the same bounded catch-up as a blocked ramp.
+      if (ok && r.now?.on === false && (meOn || carOn)) {
+        const delay = (st.u + P2 - UNLOAD) % P2;
+        const held = r.held || 0;
+        r.held = (held + delay) % P2;
+        r.off += held - r.held;
+        st = ferryState(r.T, clock - r.lag, r.off);
+      }
       // service over (or a gale) while under way: the ferry still finishes its trip back to a, then lies there
       const on = ok || r.run && st.at !== 'a'; r.run = on;
       if (!on) st = { s: 0, at: 'a', u: DWELL / 2, P: P2, tA: 0, tB: 0 };
@@ -298,12 +332,15 @@ export function createFerries({ THREE, scene, assetUrl }) {
       };
       const sy = sin(yaw), cy = cos(yaw), toW = (lx, lz) => [fx + cy * lx + sy * lz, fz - sy * lx + cy * lz];
       let nq = 0, na = 0;
+      if (on) prepareSailing(r, st, clock - r.lag + r.off, h);
+      else r.leg = null;
       if (on) for (const e of ['a', 'b']) {
-        const E = r[e], island = e === 'b', tau = e === 'a' ? st.tA : st.tB, bp = boardPlan(st.P, carsPerTrip(h, island, holRush())), plan = bp.st, quay = r.slip[e][1];
-        const from = e === 'a' ? 'b' : 'a', other = boardPlan(st.P, carsPerTrip(h, !island, holRush())).st, seed0 = (r.i * 7 + (e === 'a' ? 0 : 3)) * 13;
+        const E = r[e], tau = e === 'a' ? st.tA : st.tB, quay = r.slip[e][1];
+        const bp = st.at === e && since >= UNLOAD ? r.manifest : e === 'a' ? r.aPlan : r.bPlan;
+        const plan = bp.st, other = r.manifest.st;
+        const from = e === 'a' ? 'b' : 'a', seed0 = (r.i * 7 + (e === 'a' ? 0 : 3)) * 13;
         // ramp end at this quay in ferry local z: +z end at a, -z end at b
-        const rz = e === 'a' ? 23 : -23, atHere = st.at === e, sinceDock = tau - (st.P - DWELL);
-        if (atHere && sinceDock < UNLOAD - 2) r.load[e].length = 0; // the last load from here has left at the other end
+        const rz = e === 'a' ? 23 : -23, atHere = st.at === e, sinceDock = atHere ? since : -1;
         const placeOf = (load, k, at) => { const L = r.load[load]; if (!(L[k] >= 0)) { while (L.length < k) L.push(r.over[load].includes(L.length) ? -1 : place(r, load, at)); L[k] = r.over[load].includes(k) ? -1 : place(r, load, at); } return L[k]; };
         // waiting cars: arrived, not yet started boarding (drawn on the slots; the queue closes up over 3 s after each car leaves it)
         const arrived = bp.arr.filter(t => t <= tau).length, started = plan.filter(t => t <= tau).length, last = started ? plan[started - 1] : -1e9, shift1 = started ? min(1, (tau - last) / 3) : 1;

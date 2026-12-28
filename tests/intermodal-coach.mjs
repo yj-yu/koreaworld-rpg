@@ -1,0 +1,70 @@
+// Cross-check that tile reconstruction respects one-way declarations in
+// the source documents, service-day minutes and passenger-only sequences.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { buildCoach } from '../tools/intermodal/coach.mjs';
+
+const read = file => JSON.parse(readFileSync(new URL('../' + file, import.meta.url), 'utf8'));
+const ix = read('public/bus/coach/index.json');
+const { stops, trips, source } = buildCoach();
+assert.deepEqual(stops, ix.s);
+assert.match(source, /CC BY-SA 4.0/);
+assert.match(source, /15067528/);
+assert.match(source, /ODbL/);
+const names = sequence => sequence.map(i => stops[i][0]);
+const oneWay = new Set();
+for (const kind of ['highway', 'intercity', 'airport']) {
+  const data = read('data/bus/coach/' + kind + '.json');
+  for (const r of data.routes) {
+    if (r.one) oneWay.add(JSON.stringify(r.stops.map(i => data.stops[i][1])));
+  }
+}
+assert.ok(oneWay.size > 0);
+
+// Construct the independently expected departure counts by directed stop
+// pattern. A reverse service needs its own entry or a two-way declaration.
+const expected = new Map(), actual = new Map();
+const add = (counts, key, n) => counts.set(key, (counts.get(key) || 0) + n);
+let single = 0;
+for (const [, , sequence, , day] of ix.r) {
+  const runs = day.length === 3 ? day[2] : day.length - Number(day.at(-1) === -1);
+  add(expected, sequence.join(','), runs);
+  if (oneWay.has(JSON.stringify(names(sequence)))) single++;
+  else add(expected, [...sequence].reverse().join(','), runs);
+}
+assert.equal(single, oneWay.size);
+
+const sample = new Map();
+for (const trip of trips) {
+  assert.equal(trip.days, 127);
+  assert.equal(trip.estimated, true);
+  assert.equal(trip.travelEstimated, true);
+  assert.equal(typeof trip.departureEstimated, 'boolean');
+  let previous = -1;
+  const ids = [];
+  for (const [id, arrival, departure] of trip.calls) {
+    assert.ok(stops[id] && Number.isInteger(arrival) && Number.isInteger(departure));
+    assert.ok(previous < arrival && arrival <= departure);
+    previous = departure;
+    ids.push(id);
+  }
+  assert.ok(ids.length >= 2);
+  add(actual, ids.join(','), 1);
+  const path = names(ids).join('>');
+  if (!sample.has(path)) sample.set(path, []);
+  sample.get(path).push(trip);
+}
+assert.deepEqual(actual, expected);
+
+const times = path => sample.get(path).map(t => t.calls[0][2]);
+assert.deepEqual(times('안양>강릉'), [520, 610, 710, 810, 910, 1010, 1120]);
+assert.ok(!sample.has('강릉>안양'));
+assert.deepEqual(times('개양>동서울'), [600, 790, 960], 'ignore the three-run sentinel');
+assert.ok(sample.get('개양>동서울').every(t => !t.departureEstimated));
+assert.ok(sample.get('동서울>개양').every(t => t.departureEstimated));
+const overnight = sample.get('김해>장유>선산휴게소>서울경부');
+assert.equal(overnight.at(-1).calls[0][2], 1500, '25:00 must not become 01:00');
+assert.ok(overnight.at(-1).calls.at(-1)[1] > 1500);
+assert.ok(overnight.slice(1, -1).every(t => t.departureEstimated));
+assert.ok(overnight.every(t => t.calls.length === 4), 'no boarding on highway guide points');
+console.log('[PASS] coach stop sequences, timing and direction', { stops: stops.length, departures: trips.length, single });

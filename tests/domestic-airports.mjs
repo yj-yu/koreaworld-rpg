@@ -9,6 +9,7 @@ import { parkedJets } from '../public/airports/stands.js';
 import { airports, local, distance, grade, lineup, pavementLevel, point } from '../public/airports/layout.js';
 import { airTree, clearBuildings, outsidePavement } from '../public/airports/clearance.js';
 import { airportRows } from '../public/airports/search.js';
+import { arrivalTrail } from '../public/airports/arrival-trails.js';
 import { elbow, jetX, jetZ, sill } from '../public/airports/boarding.js';
 import { aircrew } from '../public/online/aircrew.js';
 import { terminalSlot, schedule,departure,opens,closes,period,itinerary } from '../public/airports/service.js';
@@ -124,10 +125,10 @@ function checkGate(a,model,s) {
   const mode=m=>{st.mode=m};
   const fleet={currentId:'airliner',selectVehicle(id){st.car.id=id}};
   const use=()=>gate.use(st,fleet,noop,mode,false);
-  function move(x,z) {
+  function move(x,z,toast=noop) {
     const ox=p.x,oz=p.z;
     p.x+=t.u*x-t.v*z;p.z+=t.v*x+t.u*z;
-    const y=gate.walk(p,ox,oz,st,noop,.1);
+    const y=gate.walk(p,ox,oz,st,toast,.1);
     if(y!=null)p.y=y;
     return y;
   }
@@ -191,6 +192,17 @@ function checkGate(a,model,s) {
   assert.ok(schedule(a,t,ms).open);
   const numbers=[0,1,2].map(i=>schedule(a,t,ms+i*period*1000).number);
   assert.ok(displays.some(rows=>[...rows.values()].join()===numbers.join()),'board follows the service clock');
+  const texture=s.screen.material.map;
+  const unchanged=texture.version;
+  for(let i=0;i<10;i++)gate.update(p);
+  assert.equal(texture.version,unchanged,'stationary countdown does not upload the canvas again');
+  const live=schedule(a,t,ms);
+  const flags={screened:true,checking:3,open:true,boarded:false,exit:false};
+  s.status(live,flags);
+  const beforeCorrection=texture.version;
+  s.status({...live,number:'KO9001'},flags);
+  assert.ok(texture.version>beforeCorrection,'a corrected flight in the same slot updates immediately');
+  gate.update(p);
   move(0,-35);move(6,0);
   assert.ok(at()[0]-t.door<=1.050001,'stay inside the bridge');
   use();assert.equal(st.mode,'walk');
@@ -274,10 +286,17 @@ function checkGate(a,model,s) {
   assert.ok(!st.airRide && target.boarding.inside);
   assert.ok(Math.abs(p.y-dest.y-sill)<.01);
   assert.equal(st.mode,'walk');
-  const [ex,ez]=point(trip.route.target,trip.route.target.door,elbow);
-  const prev=p.clone();
-  p.set(ex,p.y,ez);
-  target.boarding.walk(p,prev.x,prev.z,st,noop,.1);
+  const door=trip.route.target;
+  const [landedX,landedZ]=local(door,p.x,p.z);
+  assert.ok(Math.abs(landedX-door.door-jetX)<.001);
+  assert.ok(Math.abs(landedZ-elbow+(door.hub?0:rowAt(23)))<.001);
+  for(const offset of [jetX,0]){
+    const [ex,ez]=point(door,door.door+offset,elbow);
+    const prev=p.clone();
+    p.set(ex,p.y,ez);
+    target.boarding.walk(p,prev.x,prev.z,st,noop,.1);
+    assert.ok(Math.hypot(p.x-ex,p.z-ez)<.001);
+  }
   assert.ok(!target.boarding.booking,'disembarking does not rebook the arrival flight');
   target.dispose();coll.airport=gate;
   atTime(2*period+10);
@@ -290,6 +309,67 @@ function checkGate(a,model,s) {
   atTime(3*period+departure);move(0,0);
   assert.ok(!gate.booking && !st.airRide && Math.abs(at()[1]+11)<.01,'late passenger returns to lounge');
   gate.clear();
+  if(a.code==='RSU') {
+    // This independent walk-up arrival has no seat. A previous hub flight
+    // may still have its ticket while waiting for the baggage carousel.
+    st.airTrip=null;
+    assert.ok(gate.reserve(t,0));
+    gate.arrive(t,st,noop);
+    const messages=[], notify=text=>messages.push(text);
+    move(t.door-at()[0],0,notify);
+    move(0,-17-at()[1],notify);
+    assert.equal(messages.length,0,'no sightseeing prompt on the bridge');
+    move(0,1,notify);
+    assert.equal(messages.length,1,'guide appears on entering the arrivals hall');
+    assert.match(messages[0],/중앙 계단.*정문/);
+    move(0,0,notify);
+    move(0,3,notify);
+    assert.equal(messages.length,1,'walking farther does not repeat the guide');
+    move(0,33,notify);
+    assert.equal(messages.length,2,'sightseeing waits for the public doors');
+    assert.ok(messages[1].includes(arrivalTrail('RSU')[0].name));
+    gate.clear();
+    p.copy(vector(0,24));
+    move(0,-8,notify);
+    move(0,4,notify);
+    assert.equal(messages.length,2,'a walk-in visit is not a flight arrival');
+    gate.clear();
+    // A late arrival at a kiosk gets the next departure. Cross the
+    // checkpoint on foot, then leave a standing passenger in the cabin.
+    atTime(4*period+closes);
+    p.copy(vector(0,24));
+    move(0,-6.8);
+    messages.length=0;
+    move(-2.35,0,notify);
+    for(let i=0;i<4;i++)move(0,0,notify);
+    move(2.35,0,notify);
+    assert.equal(messages.length,1,'abandoning a scan prints no pass');
+    move(2.35,0,notify);
+    for(let i=0;i<15;i++)move(0,0,notify);
+    assert.equal(messages.length,3,'lingering at the kiosk prints once');
+    const next=schedule(a,t,(start+5*period)*1000);
+    const expected=(8+Math.abs(next.slot%14))+'C';
+    assert.ok(messages[2].includes(expected)&&messages[2].includes(next.number));
+    move(7.14-2.35,0,notify);
+    move(0,-5,notify);
+    for(let i=0;i<12;i++)move(0,0,notify);
+    assert.equal(messages.length,5);
+    const tag=messages.at(-1).match(/KO\d{6}/)?.[0];
+    assert.ok(tag,'the baggage terminal issues a claim tag');
+    move(0,17.2-at()[1]);
+    move(2.35-7.14,0);
+    move(-2.35,0);
+    screen();
+    atTime(5*period+opens);
+    move(0,elbow-at()[1]);
+    move(jetX,0,notify);
+    assert.ok(gate.cabin(st)&&messages.some(m=>m.includes('내 자리')&&m.includes(expected)));
+    atTime(5*period+departure);
+    move(0,0);
+    assert.equal(st.airRide.seats.mine.label,expected,'automatic seating honors the printed preference');
+    assert.equal(st.airTrip.tag,tag);
+    assert.equal(st.airTrip.bag,'sent');
+  }
   for(const dest of airports)if(dest!==a) {
     const route=itinerary(a,t,dest);
     assert.ok(route.duration>route.taxi+30);

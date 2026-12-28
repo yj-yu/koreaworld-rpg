@@ -1,6 +1,7 @@
 // The rides along a way: coasters, boats, rafts and the train. Cars run in a row, `gap` metres apart, `runs` of them spread over the round.
 // The ways and their time tables are worked out beforehand by scripts/regional-landmarks/everland/pack-rides.mjs.
 import { ring, rows } from './turning.js';
+import { TOUR_WAYS } from './tours.js';
 const { floor, min, max, hypot, PI } = Math;
 
 const car4 = part => rows(part, [.62, -.55], [-.36, .36], .5);
@@ -15,6 +16,7 @@ export const WAYS = {
   boatraft: { at: 'caribbean-bay-tower-slides', way: 'orange', cars: 1, drift: 2, seats: p => ring(p, 4, .55, -.57, -1, PI / 4) },
   boatgo: { at: 'caribbean-bay-tower-slides', way: 'yellowEast', cars: 1, seats: p => rows(p, [.35, -.45], [0], -.8) },
   boatloop: { at: 'caribbean-bay-aqua-loop', cars: 1, runs: 1, seats: p => rows(p, [0], [0], -.32) },
+  ...TOUR_WAYS,
 };
 export const partOf = (kind, run, c) => `${kind}-${run}-${c}`;
 /** how far along the table a car is after t seconds: whole numbers are rows */

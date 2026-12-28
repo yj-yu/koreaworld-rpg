@@ -58,7 +58,7 @@ export function costumeProps(K) {
     return { at, under, level, normal: a => dir(a, .3) };
   }
   const pivots = (B, S, a, e, k, c) => { for (const g of [-1, 1]) { const n = unit([g * sin(a), 0, cos(a)]); B.at(S.at(g * a, e, -.002), facing(n, [0, 0, 1])).ink(c, PLASTIC).lathe([[.021 * k, 0], [.021 * k, .012 * k], [.017 * k, .016 * k], [0, .017 * k]], 16).at(); } };
-  return {
+  return K.made = {
     // ---- fire service. Colours and cut are estimates, and no emblem or lettering is shown
     // reflective bands of a turnout suit: lime with a silver middle around the chest, the hem, the forearms and the shins
     'turnout-bands'(B, s, c) {
@@ -133,13 +133,41 @@ export function costumeProps(K) {
       const { C, get } = s.head(), at = (a, el, o) => { const r = get(a, el) + .028 + o; return [sin(a) * cos(el) * r, C[1] + sin(el) * r, C[2] + cos(a) * cos(el) * r]; }; B.ink('#141516', PLASTIC).at(at(0, .74, .002), basis([1, 0, 0], [0, cos(.74), -sin(.74)], [0, sin(.74), cos(.74)])).box([0, 0, 0], [.046, .040, .012], .003).box([0, -.010, .007], [.030, .014, .008], .002).at();
       for (const g of [-1, 1]) B.ink('#141516', PLASTIC).tube(Array.from({ length: 7 }, (_, i) => at(g * mix(1.05, 2.1, i / 6), .34 + .06 * sin(i / 6 * PI), .001)), .0055, 6, { flat: 1.4 }); chinStrap(B, s, '#141516');
     },
+    // The MILES exercise (visit/reserve): receivers for the laser on helmet and harness, and the colour of the squad. Sizes and colours are estimates.
+    'helmet-miles'(B, s, c) {
+      K.made['helmet-tactical'](B, s, '#444c39'); const { C, get } = s.head(), at = (a, o) => { const r = get(a, .62) + .022 + o; return [sin(a) * cos(.62) * r, C[1] + sin(.62) * r, C[2] + cos(a) * cos(.62) * r]; };
+      B.on('Head').ink(c, WOVEN).tube(Array.from({ length: 40 }, (_, i) => at(TAU * i / 40, .004)), .0125 * s.k, 6, { closed: true });
+      for (let i = 0; i < 6; i++) { const a = TAU * (i + .5) / 6; B.ink('#121316', PLASTIC).ball(at(a, .016), .017 * s.k, 9).ink('#7d1f1f', GLOSS).ball(at(a, .026), .009 * s.k, 7); }
+    },
+    'miles-harness'(B, s, c) {
+      const { k } = s, low = s.J.Hips.p[1] + .13 * k, high = s.J.Neck.p[1] - .075 * k, x = .088 * k, on = (px, y, side, off = .010) => [px, y, K.envelope(s, px, y, side) + side * off];
+      B.on('follow').ink('#23251f', WOVEN); K.neckLoop(B, s, x, high);
+      for (const side of [1, -1]) {
+        for (const h of [1, -1]) B.tube(Array.from({ length: 9 }, (_, i) => on(h * x, low + (high - low) * i / 8, side)), .011 * k, 6, { flat: .4 }); B.tube(Array.from({ length: 13 }, (_, i) => on((i / 6 - 1) * .125 * k, low + .035 * k, side)), .012 * k, 6, { flat: .4 });
+      }
+      for (const side of [1, -1]) {
+        for (const h of [1, -1]) for (const y of [.20, .74]) B.ink('#121316', PLASTIC).ball(on(h * x, low + (high - low) * y, side, .022), [.019, .019, .011], 10).ink('#7d1f1f', GLOSS).ball(on(h * x, low + (high - low) * y, side, .030), [.009, .009, .006], 8);
+        B.ink(c, WOVEN).box(on(0, low + (high - low) * .46, side, .016), [.105 * k, .070 * k, .008], .003);
+      }
+    },
     // Riding helmets of the street (scooters and motorbikes), not the hard hat of a building site. Usual shell sizes, estimates.
     // Open face: shell down over the ears and the nape, dark rim, a smoked shield lifted to the brow, strap under the chin.
-    'helmet-open'(B, s, c) {
+    'helmet-open'(B, s, c, lens, item) {
       const { k, h, H } = s, S = rideShell(s), low = a => mix(-.20, .60, smooth(.10, .52, cos(a))), at = (a, t, o = 0) => S.at(a, mix(S.under(a, H[1] + low(a) * h), PI / 2, t), o), main = lin(c), black = '#17181a';
       press(s, a => low(a) + .10); B.on('Head').ink(main, SHINE).sheet(48, 14, (u, w) => at(u * TAU, w), { round: true, flip: true }); B.ink('#24262a', PAD).sheet(48, 4, (u, w) => at(u * TAU, w * .5, -.016 * k), { round: true }).sheet(48, 1, (u, w) => at(u * TAU, 0, -.016 * k * (1 - w)), { round: true });
       B.ink(black, RUBBER).tube(Array.from({ length: 56 }, (_, i) => at(TAU * i / 56, 0)), .0045 * k, 6, { closed: true });
-      const shield = (a, w) => { const x = a / 1.45, e = mix(.62, 1.04, w) - .42 * x * x * (1 - .35 * w); return S.at(a, e, (.011 + .004 * (1 - w)) * k); }; B.ink('#2b3742', GLOSS).sheet(24, 5, (u, w) => shield((u * 2 - 1) * 1.45, w)); B.sheet(24, 1, (u, w) => plus(shield((u * 2 - 1) * 1.45, 0), S.normal((u * 2 - 1) * 1.45), -w * .003), { flip: true });
+      if (item?.name === 'helmet-ski') {
+        // A tinted visor lowered over the eyes with a soft rim and a notch above the nose.
+        const shield = (x, w) => {
+          const r = abs(x), bottom = -.36 + .16 * (1 - smooth(0, .24, r)) + .48 * smooth(.43, 1, r);
+          return S.at(x * 1.45, mix(bottom, .4 - .08 * x * x, w), (.014 - .008 * x * x) * k);
+        };
+        const deep = lin('#163253'), ice = lin('#47b9dc'), edge = (side, w) => Array.from({ length: 29 }, (_, i) => shield((i / 14 - 1) * side, w));
+        B.ink(deep, GLOSS).sheet(28, 6, (u, w) => ({ p: shield(2 * u - 1, w), c: lerp(deep, ice, smooth(.16, .85, w)) }), { flip: true });
+        B.ink(black, RUBBER).tube([...edge(1, 0), ...edge(-1, 1)], .004 * k, 6, { closed: true });
+      } else {
+        const shield = (a, w) => { const x = a / 1.45, e = mix(.62, 1.04, w) - .42 * x * x * (1 - .35 * w); return S.at(a, e, (.011 + .004 * (1 - w)) * k); }; B.ink('#2b3742', GLOSS).sheet(24, 5, (u, w) => shield((u * 2 - 1) * 1.45, w)); B.sheet(24, 1, (u, w) => plus(shield((u * 2 - 1) * 1.45, 0), S.normal((u * 2 - 1) * 1.45), -w * .003), { flip: true });
+      }
       pivots(B, S, 1.46, .26, k, black); chinStrap(B, s, '#1c1d20');
     },
     // Full face: chin bar, closed smoked shield in a rubber frame, vents at the chin and the brow.

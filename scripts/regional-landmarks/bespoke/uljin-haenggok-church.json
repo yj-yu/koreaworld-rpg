@@ -1,0 +1,102 @@
+{
+ "hero": {
+  "id": "uljin-haenggok-church",
+  "name": "울진 행곡교회",
+  "gu": "울진",
+  "lat": 36.97059,
+  "lon": 129.377608,
+  "h": 6.52,
+  "exclusionRadius": 11,
+  "exclusionOutline": [
+   [
+    -2.64,
+    -7.34
+   ],
+   [
+    7.72,
+    1.16
+   ],
+   [
+    -0.34,
+    10.98
+   ],
+   [
+    -10.7,
+    2.48
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 15.99,
+ "meta": {
+  "id": "uljin-haenggok-church",
+  "r": 11,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/uljin-haenggok-church.glb",
+  "ry": -0.6872,
+  "coll": [
+   [
+    -6.35,
+    6.35,
+    -3.55,
+    3.7,
+    0.36
+   ],
+   [
+    -2.35,
+    -0.45,
+    3.7,
+    4.05,
+    0.22
+   ],
+   [
+    -5.6,
+    5.6,
+    -2.85,
+    2.85,
+    4.6
+   ]
+  ],
+  "plat": [
+   {
+    "pts": [
+     [
+      -7.22,
+      -2.56
+     ],
+     [
+      3.92,
+      6.58
+     ],
+     [
+      0.11,
+      11.22
+     ],
+     [
+      -11.02,
+      2.08
+     ]
+    ],
+    "h": 0.04
+   }
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  36.97059,
+  129.377608,
+  14,
+  "실제 건물 울진 행곡교회"
+ ],
+ "i18n": {
+  "울진 행곡교회": "Haenggok Church, Uljin",
+  "울진": "Uljin"
+ }
+}

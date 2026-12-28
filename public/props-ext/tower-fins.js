@@ -39,6 +39,7 @@ export function towerStyle(r, g, b) {
 }
 
 // Parts of [y0, y1] left free by the sign boards [y0, y1], from the bottom up. Scraps under half a metre are dropped.
+// A board past y1 is not on this stretch (the same plane runs on to other buildings), so it must not pull a part out to itself.
 export function between(y0, y1, boards) {
   const out = [];
   for (const [a, b] of [...boards].sort((p, q) => p[0] - q[0])) {

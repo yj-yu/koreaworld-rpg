@@ -10,9 +10,12 @@ const IDS = {
   'busan-modern-history-museum': 'history-museum',
   'busan-modern-history-annex': 'history-annex',
 };
+// Rebuild the model and its matching walking data together.
 const wanted = process.argv.slice(2);
 for (const [id, file] of Object.entries(IDS)) {
   if (wanted.length ? !wanted.includes(id) : !fs.existsSync(new URL(`./lib/r10-busan10/${file}.mjs`, import.meta.url))) continue;
-  const { build } = await import(`./lib/r10-busan10/${file}.mjs`);
-  console.log(JSON.stringify(await exportLeveled(build(), id)));
+  const source = await import(`./lib/r10-busan10/${file}.mjs`);
+  const model = source.build();
+  console.log(JSON.stringify(await exportLeveled(model, id, { finish: source.finish })));
+  source.writeWalk?.(id, model);
 }

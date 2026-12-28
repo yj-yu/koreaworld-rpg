@@ -10,7 +10,7 @@ const shade = (hex, k) => [16, 8, 0].reduce((s, n) => s + (Math.max(0, Math.min(
  * U, V: half eaves along and across; ru: half ridge; split: share of the slope that is hipped (0 gable,
  * 1 full hip); y0, y1: eave and ridge height; wu, wv, wy: wall line and height the soffit runs back to.
  */
-export function roof({ b, d }, F, { U, V, ru = U - .1, split = 0, y0, y1, wu = U - 1, wv = V - 1, wy = y0 + .15, lift = .4, sag = .25, tile = 0x42454b, rim = 0x33363b, under = 0x6b4a33, gable = 0xa98f72, rows = null, rafters = .7, rafter = 0x8a5f42, cap = .2, thatch = false, fine = 1, S = fine ? [-1, -.6, .6, 1] : [-1, 0, 1], T = null, fascia = .2, backRows = fine > 0, hidden = false, Vb = V, wvb = Vb === V ? wv : Vb - .3, crest = null }) {
+export function roof({ b, d }, F, { U, V, ru = U - .1, split = 0, y0, y1, wu = U - 1, wv = V - 1, wy = y0 + .15, lift = .4, sag = .25, tile = 0x42454b, rim = 0x33363b, under = 0x6b4a33, gable = 0xa98f72, rows = null, rafters = .7, rafter = 0x8a5f42, cap = .2, thatch = false, fine = 1, S = fine ? [-1, -.6, .6, 1] : [-1, 0, 1], T = null, fascia = .2, backRows = fine > 0, hidden = false, Vb = V, wvb = Vb === V ? wv : Vb - .3, crest = null, rowTone = 1.42 }) {
   rows ??= [1.35, .9, .6][fine];
   const rise = t => mix(y0, y1, t * (1 - sag) + t * t * sag);
   const half = t => split <= 0 ? mix(U, ru, t) : t < split ? mix(U, ru, t / split) : ru;
@@ -42,7 +42,7 @@ export function roof({ b, d }, F, { U, V, ru = U - .1, split = 0, y0, y1, wu = U
       const stop = long ? (split > 0 && a > ru ? split * (U - a) / (U - ru) : 1) : Math.min(split, 1 - a / D(x));
       if (stop < .06 || !long && x < -Vb) continue;
       for (const t of [...TT.filter(t => t < stop - .02), stop]) { const s = long ? x / half(t) : t >= 1 ? 0 : x / (D(x) * (1 - t)); pts.push(on(fn, A, Math.max(-1, Math.min(1, s)), Math.min(t, .9999), k).map((v, c) => c === 1 ? v + (thatch ? .03 : .06) : v)); }
-      ribbon(d, pts, rows * (thatch ? .3 : .36), shade(tile, thatch ? (i % 2 ? .9 : 1.08) : 1.42), { across: long ? dir(1, 0) : dir(0, 1) });
+      ribbon(d, pts, rows * (thatch ? .3 : .36), shade(tile, thatch ? (i % 2 ? .9 : 1.08) : rowTone), { across: long ? dir(1, 0) : dir(0, 1) });
     }
     if (rafters && (fine > 1 || fine && long && k > 0)) for (let x = -L0 + .35; x < L0 - .2; x += fine > 1 ? rafters : 1) {
       const p = low(on(fn, A, x / L0, 0, k), fascia + .05), w = low(foot(x / L0), .05);

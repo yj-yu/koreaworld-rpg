@@ -2,6 +2,7 @@
 // too steep or hold too little farmland are empty. Everything of this theme stands in one of the two.
 import { CELL, farmOf } from '../../nature/farmland-plan.js';
 import { placeYards, yardAt } from '../../nature/drying-racks.js';
+import { placeSheds } from '../../nature/drying-sheds.js';
 
 /** Metres to either side of a block edge that no farm reaches: its rows end 14 m before the edge, and the widest one (a tunnel) is some 4 m to its side */
 export const STRIP = 9.5;
@@ -11,7 +12,7 @@ const memories = new WeakMap(); // env -> { blocks, yards }
 
 function memory(env) {
   let m = memories.get(env);
-  if (!m) memories.set(env, m = { blocks: new Map(), yards: placeYards(env.xz) });
+  if (!m) memories.set(env, m = { blocks: new Map(), yards: [...placeYards(env.xz), ...placeSheds(env.xz)] });
   return m;
 }
 

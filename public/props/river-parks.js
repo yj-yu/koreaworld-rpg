@@ -37,10 +37,51 @@ export function make(L) {
   };
   const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = l2 ? Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0; return Mhypot(x - ax - t * dx, z - az - t * dz); };
   // 선분 격자: near(x, z, pad, skip) = 어느 선분이든 (반폭 + pad) 안(skip 선 제외)
-  const segIndex = (lines, G = 50) => {
-    const m = new Map();
-    lines.forEach((ln, li) => { const hw = ln.hw; for (let i = 1; i < ln.P.length; i++) { const [ax, az] = ln.P[i - 1], [bx, bz] = ln.P[i]; for (let gx = Mfloor((Mmin(ax, bx) - hw - 4) / G); gx <= Mfloor((Mmax(ax, bx) + hw + 4) / G); gx++) for (let gz = Mfloor((Mmin(az, bz) - hw - 4) / G); gz <= Mfloor((Mmax(az, bz) + hw + 4) / G); gz++) { const k = gx + ',' + gz; (m.get(k) || m.set(k, []).get(k)).push([ax, az, bx, bz, hw, li]); } } });
-    return (x, z, pad, skip = -1) => { for (const s of m.get(Mfloor(x / G) + ',' + Mfloor(z / G)) || []) if (s[5] !== skip && segD(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad) return true; return false; };
+  // Preserve the padded 50 m grid. Each cell points into a compact chain of
+  // (line, end vertex, previous entry) indices, sharing the original coordinates.
+  // No coordinate quantization. A zero offset denotes the end of the chain.
+  const segIndex = lines => {
+    const heads = new Map();
+    // The Korean map fits well within +/-32768 cells on either axis.
+    const key = (gx, gz) => gx * 65536 + gz;
+    const build = entries => {
+      let at = 3;
+      for (let li = 0; li < lines.length; li++) {
+        const { P, hw } = lines[li];
+        for (let i = 1; i < P.length; i++) {
+          const a = P[i - 1], b = P[i];
+          const left = Mfloor((Mmin(a[0], b[0]) - hw - 4) / 50);
+          const right = Mfloor((Mmax(a[0], b[0]) + hw + 4) / 50);
+          const top = Mfloor((Mmin(a[1], b[1]) - hw - 4) / 50);
+          const bottom = Mfloor((Mmax(a[1], b[1]) + hw + 4) / 50);
+          if (!entries) {
+            at += 3 * (right - left + 1) * (bottom - top + 1);
+            continue;
+          }
+          for (let gx = left; gx <= right; gx++) for (let gz = top; gz <= bottom; gz++) {
+            const cell = key(gx, gz);
+            entries[at] = li;
+            entries[at + 1] = i;
+            entries[at + 2] = heads.get(cell) || 0;
+            heads.set(cell, at);
+            at += 3;
+          }
+        }
+      }
+      return at;
+    };
+    const entries = new Uint32Array(build(null));
+    build(entries);
+    return (x, z, pad, skip = -1) => {
+      const cell = key(Mfloor(x / 50), Mfloor(z / 50));
+      for (let at = heads.get(cell); at; at = entries[at + 2]) {
+        const li = entries[at];
+        if (li === skip) continue;
+        const ln = lines[li], i = entries[at + 1], a = ln.P[i - 1], b = ln.P[i];
+        if (segD(x, z, a[0], a[1], b[0], b[1]) < ln.hw + pad) return true;
+      }
+      return false;
+    };
   };
   // 표본(청크별, 표본 자리의 청크): { k: 'piece'|'dash'|'bench'|'lamp'|'fit', line, s, s0, s1, x, z, tx, tz, nx, nz(물 쪽 법선) }
   const samplesOf = (lines, points) => {

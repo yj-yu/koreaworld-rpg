@@ -289,6 +289,10 @@ export function createRailway(stations,services,ground,survey=alignment) {
       }
       // The one-way loop forks beyond Eungam, not across its platforms.
       if(line==='6' && s.id==='ov-089') yaw=prev?.id==='ov-085'?tangent(prev,s):tangent(s,next);
+      // The same surveyed track serves both directions. Keep the direction
+      // of travel given by the neighbouring stops, even across the angle wrap.
+      const bearing=s.hub?.trackYaw;
+      if(bearing!=null) yaw=cos(bearing-yaw)<0 ? bearing+PI : bearing;
       const base=foundation(s);
       // Seongsu and Sindorim have a branch platform in addition to the
       // two ring directions. Munsan has a separate Imjingang shuttle.
@@ -419,13 +423,21 @@ export function createRailway(stations,services,ground,survey=alignment) {
 
 // All clients share one service clock. Later stops include the full
 // running and dwell times since the service started.
-export function platformTrain(run,now,index=run.start) {
-  const phase=run.times[index], headway=run.headway;
+// The waiting hall needs just the clock, never a track or a sampled pose.
+export const DOOR_TIME=.8;
+export function platformClock(phase,headway,now) {
   const cycle=Math.floor((now/1000-phase+5)/headway);
   const arrival=(cycle*headway+phase)*1000;
   const age=(now-arrival)/1000;
-  const doors=max(0,min(1,age/.8,(DWELL-age)/.8));
+  const doors=max(0,min(1,age/DOOR_TIME,(DWELL-age)/DOOR_TIME));
   const canBoard=doors===1 && age<DWELL-1;
+  return {cycle,arrival,age,doors,canBoard,offset:0,pose:null,depart:arrival+DWELL*1000,
+    wait:Math.ceil((age>=DWELL-1 ? headway : 0)+DOOR_TIME-age)};
+}
+
+export function platformTrain(run,now,index=run.start) {
+  const train=platformClock(run.times[index],run.headway,now);
+  const {age}=train;
   const d=age<0 ? age : max(0,age-DWELL);
   const offset=.5*ACCEL*d*Math.abs(d);
   const deck=run.platforms[index];
@@ -437,8 +449,9 @@ export function platformTrain(run,now,index=run.start) {
     const outbound=run.tracks[index];
     pose=outbound.at(outbound.sample(age-DWELL).distance);
   }
-  return {cycle,arrival,age,doors,canBoard,offset,pose,depart:arrival+DWELL*1000,
-    wait:Math.ceil((age>=DWELL-1 ? headway : 0)+.8-age)};
+  train.pose=pose;
+  train.offset=offset;
+  return train;
 }
 
 export function trainRoom(run,cycle,index) {
@@ -459,7 +472,7 @@ export function rideAt(run,cycle,now) {
   while (i<terminal && time>=run.times[i+1]) i++;
   const age=time-run.times[i];
   if (age<=DWELL || i===terminal) {
-    const doors=max(0,min(1,age/.8,(DWELL-age)/.8));
+    const doors=max(0,min(1,age/DOOR_TIME,(DWELL-age)/DOOR_TIME));
     const pose=run.platforms[i],before=run.tracks[i-1],after=run.tracks[i];
     const daylight=pose.openAir || !!before?.daylightAt?.(before.length) || !!after?.daylightAt?.(0);
     return {activeCycle,index:i,stop:i,age,doors,pose,speed:0,distance:0,ahead:null,

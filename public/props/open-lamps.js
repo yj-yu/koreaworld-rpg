@@ -72,13 +72,40 @@ export function make(L) {
   // lit lines [river-parks.json, bike-paths.json, seafronts.json, promenades.json] -> (x, z, d) => near a line (50 m grid of segments)
   const litOf = ([rp, bike, sea, prom]) => {
     const P = [...(rp?.rivers || []).flatMap(r => r.paths.map(q => q.pts)), ...(bike?.rivers || []).flatMap(r => r.paths), ...(sea?.fronts || []).flatMap(f => f.paths), ...(prom?.beaches || []).flatMap(b => b.paths)];
-    const Gs = new Map(), C = 50, key = (i, j) => i * 100003 + j;
-    for (const p of P) for (let i = 2; i + 1 < p.length; i += 2) {
-      const a = [p[i - 2], p[i - 1], p[i], p[i + 1]];
-      for (let gi = Mfloor(Mmin(a[0], a[2]) / C); gi <= Mfloor(Mmax(a[0], a[2]) / C); gi++) for (let gj = Mfloor(Mmin(a[1], a[3]) / C); gj <= Mfloor(Mmax(a[1], a[3]) / C); gj++) { const k = key(gi, gj); let l = Gs.get(k); if (!l) Gs.set(k, l = []); l.push(a); }
+    // Store each path once, retaining all double precision coordinates.
+    // Grid cells link to offsets into that buffer instead of allocating
+    // one JS array for every segment and another for every occupied cell.
+    const points = new Float64Array(P.reduce((n, p) => n + p.length, 0));
+    const heads = new Map(), links = [], C = 50, key = (i, j) => i * 100003 + j;
+    let start = 0;
+    for (const path of P) {
+      points.set(path, start);
+      const end = start + path.length;
+      for (let i = start; i + 3 < end; i += 2) {
+        const x0 = Mfloor(Mmin(points[i], points[i + 2]) / C);
+        const x1 = Mfloor(Mmax(points[i], points[i + 2]) / C);
+        const z0 = Mfloor(Mmin(points[i + 1], points[i + 3]) / C);
+        const z1 = Mfloor(Mmax(points[i + 1], points[i + 3]) / C);
+        for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+          const k = key(x, z), previous = heads.get(k) ?? -1;
+          heads.set(k, links.length);
+          links.push(i, previous);
+        }
+      }
+      start = end;
     }
-    const sd = (x, z, [ax, az, bx, bz]) => { const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz, t = l2 ? Mmax(0, Mmin(1, ((x - ax) * vx + (z - az) * vz) / l2)) : 0; return Mhypot(x - ax - vx * t, z - az - vz * t); };
-    return (x, z, d) => { for (let gi = Mfloor((x - d) / C); gi <= Mfloor((x + d) / C); gi++) for (let gj = Mfloor((z - d) / C); gj <= Mfloor((z + d) / C); gj++) for (const a of Gs.get(key(gi, gj)) || []) if (sd(x, z, a) < d) return true; return false; };
+    return (x, z, d) => {
+      const x1 = Mfloor((x + d) / C), z1 = Mfloor((z + d) / C);
+      for (let a = Mfloor((x - d) / C); a <= x1; a++) for (let b = Mfloor((z - d) / C); b <= z1; b++) {
+        for (let link = heads.get(key(a, b)) ?? -1; link >= 0; link = links[link + 1]) {
+          const i = links[link], ax = points[i], az = points[i + 1];
+          const vx = points[i + 2] - ax, vz = points[i + 3] - az, l2 = vx * vx + vz * vz;
+          const t = l2 ? Mmax(0, Mmin(1, ((x - ax) * vx + (z - az) * vz) / l2)) : 0;
+          if (Mhypot(x - ax - vx * t, z - az - vz * t) < d) return true;
+        }
+      }
+      return false;
+    };
   };
   // returns [{ x, y (middle), z, yaw, s, col, lh? (night head), k? ('plaza' | 'path') }]
   //   record placeSteps.last = { plaza: n, path: n, lamps: [{ x, z, k }], clumps: [{ x, z, cells }] }

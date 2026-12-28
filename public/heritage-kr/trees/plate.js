@@ -36,7 +36,7 @@ export function plate(S, out, at, text, seed) {
   const depth = [.028, .029, .021][kind], [x, z] = at.at(0, depth), [nx, nz] = at.normal(0, 1);
   text.forEach((line, i) => {
     const size = i ? .066 : .092, top = y + foot + tall - (i ? .165 + i * .096 : .135);
-    out.text(line, x, z, nx, nz, min(wide * .46, line.length * size * .3), top, size, i ? ink : head);
+    out.text(line, x, z, nx, nz, min(wide * .46, line.length * size * .3), top, size, i ? ink : head, 'near');
   });
   out.solid(at.x, at.z, max(.35, wide * .4), y + foot + tall);
 }

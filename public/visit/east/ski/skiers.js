@@ -74,6 +74,9 @@ export function createSkiers({ THREE, S, base, crowd, at: [ax, az], y0, high, se
   const slots = new Array(SLOTS).fill(null), first = {}, V = {}, E = { x: 0, z: 0 }; let n0 = 0; for (const [k, n] of POOLS) { first[k] = [n0, n0 + n]; n0 += n; }
   // the far ones: legs, jacket, head and the line of the skis
   const far = [], geo = farShape(THREE), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: 0, envMapIntensity: .6, side: THREE.DoubleSide }), mesh = new THREE.InstancedMesh(geo, mat, FAR), colour = new THREE.Color(), M = mesh.instanceMatrix.array;
+  // One morph weight per instance, allocated at full capacity before the visible count changes.
+  const standing = { morphTargetInfluences: [0] }, sitting = { morphTargetInfluences: [1] }, applied = [];
+  mesh.setMorphAt(0, standing);
   mesh.name = 'visit-skiers'; mesh.frustumCulled = false; mesh.count = 0; mesh.raycast = () => {}; mesh.position.set(ax, y0, az); mesh.setColorAt(0, colour); const H = mesh.instanceColor.array; S.show(mesh);
   let scan = 0, frame = 0, now = 0; const cand = [], seen = { x: 1e9, z: 0 }, tints = new Map(), tint = hex => { let c = tints.get(hex); if (!c) { colour.setHex(hex); tints.set(hex, c = [colour.r, colour.g, colour.b]); } return c; };          // each colour is worked out once
   const pose = a => (a.st === 'ride' ? POSE.chair : a.st === 'wait' ? (a.k.kind === 'board' ? POSE.boardwait : POSE.stand) : a.st === 'learn' ? (V.sp > .5 ? POSE.plow : POSE.stand)
@@ -82,8 +85,12 @@ export function createSkiers({ THREE, S, base, crowd, at: [ax, az], y0, high, se
   function glide(q, i, dt) { const B = S.R.mesh.skeleton.boneMatrices, b = (base + i * BONES) * 16 + 12; for (let k = 0; k < BONES * 16; k += 16) { B[b + k] += q.vx * dt; B[b + k + 1] += q.vy * dt; B[b + k + 2] += q.vz * dt; } q.dt += dt; }
   function draw(a, i, dt, me) {
     const c = S.G().camera?.matrixWorld?.elements, behind = c && (a.p.X - c[12]) * c[8] + (a.p.Z - c[14]) * c[10] > 12;
-    if (!a.p.fresh && (behind ? frame + i & 7 : a.d > 25 && a.st !== 'wait' && frame + i & 1)) return void glide(a.p, i, dt); dt += a.p.dt; a.p.dt = 0;
-    const R = S.R, b = base + i * BONES, f = LIST[i], q = a.p, still = a.st === 'wait' ? crowd.shuffle(a, dt) : 0; crowd.at(a, V); if (a.st === 'ride' && V.lift.kind === 'gondola') { q.fresh = true; return R.hide(b, BONES); }          // inside the cabin; a new start when they step out
+    const seated = a.st === 'ride';
+    if (seated !== a.p.seated) { a.p.seated = seated; a.p.fresh = true; a.p.lean = 0; }
+    if (!seated && !a.p.fresh && (behind ? frame + i & 7 : a.d > 25 && a.st !== 'wait' && frame + i & 1)) return void glide(a.p, i, dt); dt += a.p.dt; a.p.dt = 0;
+    const R = S.R, b = base + i * BONES, f = LIST[i], q = a.p, still = a.st === 'wait' ? crowd.shuffle(a, dt) : 0;
+    if (!seated) crowd.at(a, V);
+    else if (!seat(a, V)) { q.fresh = true; return R.hide(b, BONES); }
     let x = V.x, z = V.z, down = atan2(V.u, V.v), want = down, lean = 0, y;
     if (a.st === 'down' || a.st === 'learn') {
       // nobody rides into the player
@@ -93,11 +100,11 @@ export function createSkiers({ THREE, S, base, crowd, at: [ax, az], y0, high, se
     } else if (a.st === 'ride' && f.board) want = down + .35;
     const turn = atan2(sin(want - q.yaw), cos(want - q.yaw)); q.yaw += turn * (q.fresh ? 1 : min(1, dt * 7)); q.lean += (lean - q.lean) * min(1, dt * 8);
     // the ground under them as a plane, read afresh every third frame
-    if (a.st === 'ride') y = seat(V.lift, V.s); else { if (q.fresh || q.h === undefined || (frame + i) % 3 === 0) { const h = high(x, z); q.gx = (high(x + .7, z) - h) / .7; q.gz = (high(x, z + .7) - h) / .7; q.h = h; q.x = x; q.z = z; } y = q.h + q.gx * (x - q.x) + q.gz * (z - q.z) + .015; }
+    if (seated) y = V.y; else { if (q.fresh || q.h === undefined || (frame + i) % 3 === 0) { const h = high(x, z); q.gx = (high(x + .7, z) - h) / .7; q.gz = (high(x, z + .7) - h) / .7; q.h = h; q.x = x; q.z = z; } y = q.h + q.gx * (x - q.x) + q.gz * (z - q.z) + .015; }
     if (q.fresh || dt <= 0) q.vx = q.vy = q.vz = 0; else { q.vx = (x - q.X) / dt; q.vy = (y - q.Y) / dt; q.vz = (z - q.Z) / dt; if (hypot(q.vx, q.vy, q.vz) > 30) q.vx = q.vy = q.vz = 0; }          // off the chair onto the snow is a step, not a speed
     q.X = x; q.Y = y; q.Z = z;
     const P = pose(a), ease = q.fresh ? 1 : min(1, dt * 5); for (let k = 0; k < 7; k++) q.P[k] += (P[k] - q.P[k]) * ease; q.fresh = false;
-    const seated = a.st === 'ride', sat = P === POSE.boardrest, gy = q.yaw, hx = sin(gy), hz = cos(gy), along = seated ? 0 : q.gx * hx + q.gz * hz;
+    const sat = P === POSE.boardrest, gy = q.yaw, hx = sin(gy), hz = cos(gy), along = seated ? 0 : q.gx * hx + q.gz * hz;
     // a boarder stands across the board and faces the right hand side of the way
     const side = f.board && !seated ? PI / 2 * (sat ? 1 : .92) : 0, by = gy - side, fx = sin(by), fz = cos(by), front = seated ? 0 : q.gx * fx + q.gz * fz, breathe = sin(now * (1.1 + a.h) + a.g * 9) * .012;
     const rx = f.board && !seated ? -atan(front) * (sat ? .6 : .35) + q.lean : -atan(along), rz = f.board && !seated ? atan(along) : q.lean; R.body(b + TOP, x - ax, y - y0, z - az, by, rx, rz, f.size);
@@ -125,19 +132,34 @@ export function createSkiers({ THREE, S, base, crowd, at: [ax, az], y0, high, se
     }
     cand.length = 0;
   }
-  /** the far ones: read again one after another, in between they go straight on */
+  /** On snow, sample one group per frame and glide in between. On the lift, follow the chair's
+      own clock every frame, including accelerated rides. Never extrapolate across boarding. */
   function farAway() {
-    const cam = S.G().camera, c = cam?.matrixWorld?.elements; let n = 0;
+    const c = S.G().camera?.matrixWorld?.elements; let n = 0, changed = false;
     for (let i = 0; i < far.length; i++) {
-      const a = far[i]; if (!a.st || a.slot >= 0) continue;
-      if (!a.ft || (i + frame) % 24 === 0) {
-        crowd.at(a, V); const y = V.lift ? seat(V.lift, V.s) - .45 : high(V.x, V.z), go = a.st === 'down' && crowd.heading(a, V), k = V.sp, ux = go ? V.hx : V.u, uz = go ? V.hz : V.v;
-        a.fx = V.x; a.fz = V.z; a.fy = y; a.vx = ux * k; a.vz = uz * k; a.vy = k > .1 ? ((V.lift ? seat(V.lift, V.s + 3) - .45 : high(V.x + ux * 3, V.z + uz * 3)) - y) / 3 * k : 0; a.ft = now; a.fc = uz; a.fs = ux;
+      const a = far[i];
+      if (!a.st || a.slot >= 0) continue;
+      const riding = a.st === 'ride';
+      let x, y, z, u, v;
+      if (riding) {
+        a.ft = 0;
+        if (!seat(a, V)) continue;
+        x = V.x; y = V.y; z = V.z; u = V.u; v = V.v;
+      } else {
+        if (!a.ft || (i + frame) % 24 === 0) {
+          crowd.at(a, V); const h = high(V.x, V.z), go = a.st === 'down' && crowd.heading(a, V), k = V.sp, ux = go ? V.hx : V.u, uz = go ? V.hz : V.v;
+          a.fx = V.x; a.fz = V.z; a.fy = h; a.vx = ux * k; a.vz = uz * k; a.vy = k > .1 ? (high(V.x + ux * 3, V.z + uz * 3) - h) / 3 * k : 0; a.ft = now; a.fc = uz; a.fs = ux;
+        }
+        const t = now - a.ft;
+        x = a.fx + a.vx * t; y = a.fy + a.vy * t; z = a.fz + a.vz * t; u = a.fs; v = a.fc;
       }
-      const t = now - a.ft; if (c && (a.fx - c[12]) * c[8] + (a.fz - c[14]) * c[10] > 4) continue;          // behind the view
-      const o = n * 16, s = a.k.kind === 'kid' ? .72 : 1, k = a.fc * s, e = a.fs * s, h = tint(a.coat ??= farCoat(a)); H[n * 3] = h[0]; H[n * 3 + 1] = h[1]; H[n * 3 + 2] = h[2]; n++;
-      M[o] = k; M[o + 1] = 0; M[o + 2] = -e; M[o + 3] = 0; M[o + 4] = 0; M[o + 5] = s; M[o + 6] = 0; M[o + 7] = 0; M[o + 8] = e; M[o + 9] = 0; M[o + 10] = k; M[o + 11] = 0; M[o + 12] = a.fx + a.vx * t - ax; M[o + 13] = a.fy + a.vy * t - y0; M[o + 14] = a.fz + a.vz * t - az; M[o + 15] = 1;
+      if (c && (x - c[12]) * c[8] + (z - c[14]) * c[10] > 4) continue;
+      const form = riding ? sitting : standing;
+      if (applied[n] !== form) { mesh.setMorphAt(n, form); applied[n] = form; changed = true; }
+      const o = n * 16, s = a.k.kind === 'kid' ? .72 : 1, k = v * s, e = u * s, h = tint(a.coat ??= farCoat(a)); H[n * 3] = h[0]; H[n * 3 + 1] = h[1]; H[n * 3 + 2] = h[2]; n++;
+      M[o] = k; M[o + 1] = 0; M[o + 2] = -e; M[o + 3] = 0; M[o + 4] = 0; M[o + 5] = s; M[o + 6] = 0; M[o + 7] = 0; M[o + 8] = e; M[o + 9] = 0; M[o + 10] = k; M[o + 11] = 0; M[o + 12] = x - ax; M[o + 13] = y - y0; M[o + 14] = z - az; M[o + 15] = 1;
     }
+    if (changed) mesh.morphTexture.needsUpdate = true;
     mesh.count = n; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = n > 0;
   }
   return {
@@ -146,14 +168,38 @@ export function createSkiers({ THREE, S, base, crowd, at: [ax, az], y0, high, se
     step(t, dt, me) { now = t; frame++; let near = false; choose(me); for (let i = 0; i < SLOTS; i++) { const a = slots[i]; if (!a) continue; if (!a.st) { drop(i); continue; } if (draw(a, i, dt, me)) near = true; } farAway(); return near; },
   };
 }
-/** 52 triangles: skis, legs, jacket with arms, head, 1.7 m */
+// The same 64 triangles for both poses. Three-sided rings turn at the knees on the chair.
+// The skis hang down from the footrest. Only positions and normals change, so colours follow
+// the jacket even when the figure switches back to standing.
 function farShape(THREE) {
-  const P = [], C = [], N = [], put = (p, c, n) => { P.push(...p); C.push(c, c, c); N.push(...n); }, SIX = Array.from({ length: 6 }, (_, i) => [sin(i * PI / 3), cos(i * PI / 3)]);
-  const quad = (q, k) => { for (const i of [0, 1, 2, 0, 2, 3]) put(q[i], k, [0, 1, 0]); }, at = ([y, w, d, z, x = 0], i) => [x + SIX[i % 6][0] * w, y, z + SIX[i % 6][1] * d];
-  const tube = (rings, k, sides = 6) => { const step = 6 / sides; for (let r = 0; r + 1 < rings.length; r++) for (let i = 0; i < 6; i += step) { const a = at(rings[r], i), b = at(rings[r], i + step), c = at(rings[r + 1], i + step), d = at(rings[r + 1], i), n = SIX[i], m = SIX[(i + step) % 6]; for (const [p, q] of [[a, n], [b, m], [c, m], [a, n], [c, m], [d, n]]) put(p, k, [q[0], .15, q[1]]); } };
-  for (const s of [-1, 1]) quad([[s * .1 - .05, .02, -.7], [s * .1 + .05, .02, -.7], [s * .1 + .05, .02, .75], [s * .1 - .05, .02, .75]], .14);
-  for (const s of [-1, 1]) tube([[.02, .07, .09, .02, s * .1], [.8, .1, .12, -.07, s * .08]], .1, 3);
-  tube([[.7, .19, .15, -.08], [1.02, .18, .14, 0], [1.3, .1, .1, .13]], 1, 3); for (const s of [-1, 1]) tube([[1.2, .05, .06, .1, s * .2], [.94, .05, .05, .36, s * .27]], .85, 3);
-  tube([[1.3, .06, .07, .15], [1.42, .1, .115, .18], [1.56, .06, .07, .18]], .2, 3);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 3)); return g;
+  const P = [], C = [], N = [], put = (p, c, n) => { P.push(...p); C.push(c, c, c); N.push(...n); };
+  const quad = (q, k, n) => { for (const i of [0, 1, 2, 0, 2, 3]) put(q[i], k, n); };
+  const point = ([y, w, d, z, x = 0, a = 0], i) => {
+    const u = sin(i * 2 * PI / 3), v = cos(i * 2 * PI / 3);
+    return [[x + u * w, y - v * d * sin(a), z + v * d * cos(a)], [u, .15 * cos(a) - v * sin(a), .15 * sin(a) + v * cos(a)]];
+  };
+  const tube = (rows, k) => {
+    for (let r = 0; r + 1 < rows.length; r++) for (let i = 0; i < 3; i++) {
+      const q = [point(rows[r], i), point(rows[r], i + 1), point(rows[r + 1], i + 1), point(rows[r + 1], i)];
+      for (const j of [0, 1, 2, 0, 2, 3]) put(q[j][0], k, q[j][1]);
+    }
+  };
+  function pose(sit) {
+    P.length = C.length = N.length = 0;
+    const angle = sit ? POSE.chair[5] : 0, u = sin(angle), v = cos(angle);
+    for (const s of [-1, 1]) {
+      const ski = (x, z) => [s * .1 + x, .02 + (sit ? POSE.chair[4] : 0) - z * u, (sit ? POSE.chair[3] : 0) + z * v];
+      quad([ski(-.05, -.7), ski(.05, -.7), ski(.05, .75), ski(-.05, .75)], .14, [0, v, u]);
+    }
+    for (const s of [-1, 1]) tube(sit
+      ? [[-.38, .07, .09, .46, s * .1, -.3], [.09, .1, .12, .32, s * .1, -.85], [.1, .1, .12, -.1, s * .08, -PI / 2]]
+      : [[.02, .07, .09, .02, s * .1], [.41, .085, .105, -.025, s * .09], [.8, .1, .12, -.07, s * .08]], .1);
+    tube(sit ? [[.005, .19, .15, -.09], [.34, .196, .14, -.11], [.62, .1, .1, -.12]] : [[.7, .19, .15, -.08], [1.02, .18, .14, 0], [1.3, .1, .1, .13]], 1);
+    for (const s of [-1, 1]) tube(sit ? [[.51, .073, .074, -.1, s * .123], [.29, .05, .06, .28, s * .23]] : [[1.2, .05, .06, .1, s * .2], [.94, .05, .05, .36, s * .27]], .85);
+    tube(sit ? [[.59, .074, .081, -.121], [.76, .123, .135, -.104], [.86, .062, .071, -.12]] : [[1.3, .06, .07, .15], [1.42, .1, .115, .18], [1.56, .06, .07, .18]], .2);
+  }
+  const g = new THREE.BufferGeometry(), attr = a => new THREE.BufferAttribute(new Float32Array(a), 3);
+  pose(false); g.setAttribute('position', attr(P)); g.setAttribute('normal', attr(N)); g.setAttribute('color', attr(C));
+  pose(true); g.morphAttributes.position = [attr(P)]; g.morphAttributes.normal = [attr(N)];
+  return g;
 }

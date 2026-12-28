@@ -3,6 +3,8 @@
 // 값은 모두 추정이라고 화면에 밝힌다. 새 차 값은 2026년 12월에 같은 급 국산차의 2027년형 시작 가격을 만 원대에서 고른 것이다:
 //   경차 1,555만, 준중형 세단 2,942만, 준중형 SUV 3,615만, 중형 SUV 3,963만, 대형 세단 4,833만, 전기 SUV 5,290만 원 (신차 견적 사이트 가격표).
 //   1톤 탑차는 카고 2,207만 원에 탑 값을 더한 추정. 스쿠터, 픽업, 로드스터는 견줄 표가 없어 어림.
+import { carCost, homeCost } from './upkeep.js';
+export { homeCost };
 /** id: [새 차 값, 취득세 갈래]. 여기에 없는 차(순찰차, 구급차, 택시, 버스, 항공기)는 개인에게 팔지 않는다 */
 export const CARS = {
   scooter_125: [4.5e6, 'moto'], kcar_box: [15.5e6, 'kei'], sedan_c: [29.4e6, 'car'], suv_c: [36.1e6, 'car'], suv_mid: [39.6e6, 'car'], sedan_l: [48.3e6, 'car'],
@@ -73,21 +75,29 @@ export function veteran({ home, jobs = 0 } = {}) {
 export const citizen = () => ({ v: 1, cit: 1, day: 0, s: 0, due: 0, step: 0, cur: 'sedan_c', cars: [{ id: 'sedan_c', age: 5, at: 0 }], home: null, set: 1, n: N0() });
 const num = v => Number.isFinite(v) && v >= 0;
 /** 망가진 저장은 쓰지 않는다 */
-export const valid = o => !!o && o.v === 1 && Array.isArray(o.cars) && o.cars.every(c => canBuy(c?.id) && num(c.age) && num(c.at)) && num(o.day) && num(o.due) && num(o.step) && !!o.n && Array.isArray(o.n.gu)
+export const valid = o => !!o && o.v === 1 && Array.isArray(o.cars) && o.cars.every(c => canBuy(c?.id) && num(c.age) && num(c.at) && num(c.km ?? 0)) && num(o.day) && num(o.due) && num(o.step) && !!o.n && Array.isArray(o.n.gu)
   && (o.home === null || num(o.home?.dep) && num(o.home.rent));
 
 export const has = (o, id) => !!o.cars.find(c => c.id === id);
-/** 하루에 나갈 돈 (원): { rent 월세와 보증금 이자, car 할부 } */
-export function daily(o) {
-  const h = o.home, rent = h ? ((h.free > 0 ? 0 : h.rent) + (h.loan || 0) * DEP_LOAN.rate / 12) / MONTH : 0;
-  return { rent: near(rent, 10), car: near(o.cars.reduce((a, c) => a + (c.loan?.m || 0), 0) / MONTH, 10) };
+/** 차 한 대에 한 해 드는 돈 (upkeep.js carCost). used 를 주면 매장의 차, 아니면 가진 차 */
+export const yearly = (id, age) => carCost(id, age, CARS[id][0] * residual(age));
+/** 시민이 원래 타던 세단: 보험료와 세금은 그 집 살림(god/body.js monthOf)에서 이미 낸다 */
+const theirs = (o, c) => !!o.cit && c.id === 'sedan_c' && c.at === 0 && c.age === 5;
+/** 하루에 나갈 돈 (원): { rent 월세와 보증금 이자, home 관리비와 공과금, car 할부, keep 차의 보험, 세금, 정비 }. 한 해 치는 365일로, 한 달 치는 30일로 나눈다. at: homeCost 의 둘째 인자 */
+export function daily(o, at) {
+  const h = o.home, rent = h ? ((h.free > 0 ? 0 : h.rent) + (h.loan || 0) * DEP_LOAN.rate / 12) / MONTH : 0, u = h ? homeCost(h.type, at) : null;
+  const keep = o.cars.reduce((a, c) => { if (theirs(o, c)) return a; const y = yearly(c.id, ageOf(c, o.day)); return a + (y.ins + y.tax + y.fix) / 365 + (c.km || 0) * y.km; }, 0);
+  return { rent: near(rent, 10), home: u ? near((u.fee + u.util) / MONTH, 10) : 0, car: near(o.cars.reduce((a, c) => a + (c.loan?.m || 0), 0) / MONTH, 10), keep: near(keep, 10) };
 }
+/** 내 차로 달린 거리. 그날의 정비비에 들어간다 */
+export function drove(o, id, km) { const c = o.cars.find(c => c.id === id); if (c) c.km = +((c.km || 0) + km).toFixed(3); }
 /** 하루가 지났다. 지갑에서 낼 돈을 돌려주고, 모자란 몫은 밀린 돈(due)으로 남긴다 */
-export function passDay(o, won) {
-  const d = daily(o); o.day++;
+export function passDay(o, won, at) {
+  const d = daily(o, at); o.day++;
   if (o.home?.free > 0) o.home.free--;
   for (const c of o.cars) if (c.loan && --c.loan.left <= 0) delete c.loan;
-  o.due += d.rent + d.car;
+  for (const c of o.cars) delete c.km;
+  o.due += d.rent + d.home + d.car + d.keep;
   const paid = Math.min(o.due, Math.max(0, Math.floor(won || 0))); o.due -= paid;
   return paid;
 }

@@ -35,6 +35,77 @@ function world(h, o = {}) {
 }
 const crowd = (n, ages) => Array.from({ length: n }, (_, i) => walker(-3.5 + rand() * 7, (i & 1 ? 1 : -1) * (16 + rand() * 12), rand() < .5 ? 1 : -1, ages[i % ages.length]));
 
+// A long approach must not use up the handoff or the pose that follows.
+// Walk to each mark at normal speed, including the turn back for the photo.
+for (const hz of [10, 30, 60]) {
+  const all = [walker(-2, 8, 1, 27), walker(-1, 8, 1, 26), walker(3, 8, 1, 39)];
+  const scenes = createStreetScenes({ ok: pave, wall: () => false, rand: () => .92 });
+  const dt = 1 / hz, time = {};
+  scenes.step(0, 0, all, 0, 0, 15);
+  const s = scenes.start('photo');
+  assert.ok(s);
+  const [owner, , camera] = s.cast;
+  for (let i = 1; i <= 40 * hz && scenes.live.includes(s); i++) {
+    scenes.step(i * dt, dt, all, 0, 0, 15);
+    for (const a of all) move(a, dt);
+    if (owner.act) time['owner-' + owner.act.name] ??= i;
+    if (camera.act) time[camera.act.name] ??= i;
+  }
+  const lasts = (a, b, seconds) => assert.ok(Math.abs(time[b] - time[a] - seconds * hz) <= 1,
+    `${hz} Hz: ${a} to ${b} should take ${seconds}s, got ${(time[b] - time[a]) * dt}s`);
+  lasts('owner-give', 'take', .5);
+  lasts('photo', 'owner-v_sign', .9);
+  lasts('photo', 'thumb_up', 5.8);
+  lasts('give', 'owner-take', .4);
+  lasts('owner-take', 'owner-bow', 1.3);
+  assert.ok(!scenes.live.includes(s));
+
+  // The owner is still walking when the finder catches up. Both must
+  // stop close enough to pass the phone without a jump or a long reach.
+  const walkers = [walker(.2, 5, 1, 30), walker(0, 10, 1, 42)];
+  scenes.step(41, dt, walkers, 0, 0, 15);
+  const lost = scenes.start('dropped');
+  assert.ok(lost);
+  const [finder, receiver] = lost.cast;
+  let gap;
+  for (let i = 1; i <= 25 * hz && scenes.live.includes(lost); i++) {
+    scenes.step(41 + i * dt, dt, walkers, 0, 0, 15);
+    for (const a of walkers) assert.ok(move(a, dt) < 3.9);
+    if (finder.act?.name === 'give' && receiver.act?.name === 'take')
+      gap = hypot(finder.x - receiver.x, finder.z - receiver.z);
+  }
+  assert.ok(gap > .7 && gap < 1.09, `${hz} Hz: lost phone out of reach, ${gap} m`);
+  assert.ok(!scenes.live.includes(lost));
+}
+
+// With clear space each friend takes a short step, embraces and steps
+// back to talking distance. Do not walk through a post for a greeting.
+for (const kind of ['friend', 'seeoff']) for (const blocked of [false, true]) for (const hz of [10, 30, 60]) {
+  const all = [walker(-3, 7, 1, 26), walker(3, 7, 1, 28)];
+  let approaching = false, together = false, apart = false, backing = false, other = false;
+  const scenes = createStreetScenes({ ok: (x,z) => pave(x,z) && !(approaching && blocked), wall: () => false, rand: () => .24 });
+  scenes.step(0, 0, all, 0, 0, 15);
+  const s = scenes.start(kind);
+  assert.ok(s);
+  const [a,b] = s.cast;
+  for (let i = 1; i <= 40 * hz && scenes.live.includes(s); i++) {
+    scenes.step(i / hz, 1 / hz, all, 0, 0, 15);
+    for (const p of all) assert.ok(move(p, 1 / hz) < 3.9);
+    const gap = hypot(a.x - b.x, a.z - b.z);
+    if (gap < 1.2 && a.st && b.st) approaching = true;
+    if (a.act?.name === 'hug' && b.act?.name === 'hug' && a.st && b.st) {
+      assert.ok(!blocked && gap > .32 && gap < .54, kind + ' hug at ' + gap);
+      together = true;
+    } else if (a.st && b.st) {
+      if (together && a.st.go === -1 && b.st.go === -1) backing = true;
+      if (a.act?.name === 'bow' || a.act?.name === 'wave_small') other = true;
+      if (together && gap > .85) apart = true;
+    }
+  }
+  assert.ok(blocked ? other && !together : together && apart && backing, kind + ' greeting at ' + hz + ' Hz');
+  assert.ok(!scenes.live.includes(s));
+}
+
 // every scene, one at a time
 const HOUR = { bye: 21, tipsy: 23, seeoff: 21.5, late: 8.5 }, AGES = { friend: [27, 29, 66, 70, 45, 48], window: [36, 7] }, seen = new Set();
 for (const kind of KINDS) {

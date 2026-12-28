@@ -409,7 +409,7 @@ void main(){
 
   if(glass>.001){
     if(vW.x<1600.&&vW.x> -8200.){
-      skyline(col,vec4(-3328.05,5180.14,34.56,259.19),vec3(.96,.56,.18),vec3(1.,.72,.34),view,slope,wave,glass);
+      skyline(col,vec4(-3328.05,5180.14,34.56,261.06),vec3(.96,.56,.18),vec3(1.,.72,.34),view,slope,wave,glass);
       vec2 offset=vec2(-4557.26,4493.84)-vW.xz;
       if(abs(dot(offset,vec2(view.y,-view.x)))<355.){
         skyline(col,vec4(-4483.26,4414.52,31.32,335.15),vec3(.94,.37,.32),vec3(1.,.09,.074),view,slope,wave,glass);\

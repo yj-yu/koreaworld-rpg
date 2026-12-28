@@ -2,6 +2,8 @@
 // 원래 src/quests/index.js
 // Vite 번들 밖 모듈(public/phone, public/interact와 같은 방식): 처음 쓸 때 한 번 받는다. 번들 함수와 three.js는 lazy-entry가 globalThis.__koopLib로 넘겨 준다.
 import { levelOf, giftOf } from '../god/levels.js';
+import { lineIcons } from '../ui/line-icons.js';
+import { photoThumbnail } from './photo-thumbnail.js';
 import { JOB, KINDS, DUTY, settle, alive, comboPct, rankInfo, rankOf, tripScale, quickTip, limitOf, longer, taxiMeter, windowMs } from './shift.js';
 const { THREE, mergeGeometries, Dist, fmt, colGeo, mkEl, ldJ, svJ, getSh } = globalThis.__koopLib;
 document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('quests.css', import.meta.url).href }));
@@ -127,7 +129,10 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   // 수집 지도 탭(public/journey/progress-map-core.js): 시도마다 모은 것을 칠한 도식 지도, 시도를 누르면 그곳 목록(모듈이 옛 판이면 탭 내용 없음)
   const MTAB = 'map', mapTab = guideTab && mkEl('button', { type: 'button', textContent: '🗺️ 수집 지도' }, guideTab.parentNode);
   if (mapTab) { mapTab.dataset.qtab = MTAB; tabBtns.push(mapTab); }
-  const names = { jobs: '직업', codex: '구 도감', photos: '사진 미션', timemachine: '한양 타임머신', cities: '도시 도장', guide: '여정 안내', map: '수집 지도' };
+  // 액티비티 탭: 도움말, 스마트폰과 같은 할 수 있는 일 목록(public/ui/things-to-do.js, 처음 열 때 받음). 단추를 누르면 그곳으로 바로 이동
+  const ATAB = 'todo', todoTab = tabBtns[0] && mkEl('button', { type: 'button', textContent: '🏄 액티비티' }, tabBtns[0].parentNode);
+  if (todoTab) { todoTab.dataset.qtab = ATAB; tabBtns.push(todoTab); }
+  const names = { jobs: '직업', codex: '구 도감', photos: '사진 미션', timemachine: '한양 타임머신', cities: '도시 도장', guide: '여정 안내', map: '수집 지도', todo: '액티비티' };
   for (const b of tabBtns) { b.title = b.textContent; b.textContent = names[b.dataset.qtab] || b.textContent; }
   let mapSel = -1, mapFocus = -1;
   let cityP = null, cityTok = 0;
@@ -145,6 +150,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
 
   // 일하는 동안의 한 줄: 팁이 남은 시간과 연속. 순간이동으로 가면 줄어드는 몫은 단추에 적는다
   const span = t => `<span>${t}</span>`;
+  // 단추(hActs)는 글자만 쓰고, 제목과 줄과 남은 시간의 이모지는 선 아이콘으로
+  const drawHud = () => { for (const el of [hTitle, hDist, hBody]) lineIcons(el, D); };
   const tipLeft = m => m.limit ? Mx(0, m.limit - (elap - m.t0)) : 0;
   function shiftLine() {
     const now = Date.now(), gm = giftOf('combo'), n = alive(state.shift, now, gm);
@@ -170,11 +177,12 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     const r = aft?.r, up = !side && r.up && rankInfo(r.done);
     hTitle.textContent = side ? side.title : up ? `⭐ 등급이 올랐어요: ${up.name}` : '일을 마쳤어요';
     hDist.textContent = side ? side.d || '' : `₩${r.won.toLocaleString()}`;
-    if (hActs.hidden) return;
+    if (hActs.hidden) return drawHud();
     hBody.innerHTML = side ? `<div>${escapeLabel(side.t)}</div><div class="qh-shift">${shiftLine()}</div>`
       : `<div class="qh-shift">${receipt(r)}</div><div class="qh-shift">${up ? span(`이제 보수 +${up.pay}%`) + span('더 멀고 비싼 일이 들어와요') : shiftLine()}</div>`;
     const btns = side || !aft.again ? '' : fmt(Q.actBtn, { a: 'more', l: '하나 더' }) + fmt(Q.actBtn, { a: 'close', l: '닫기' });
     if (hActM !== btns) hActs.innerHTML = hActM = btns;
+    drawHud();
   }
   const settled = (m, r, msg, modal) => { globalThis.__koopSfx?.cue?.('reward', .45); reward(r.xp, r.won); if (hActs.hidden || m.back || m.trip) onToast?.(msg); /* 펼친 칸의 영수증과 같은 말은 두 번 하지 않는다 */ actM = null; aft = { kind: m.kind, r, till: elap + 25, again: 1 }; upMark(); upHud(true); if (modal) renderModal(); };
 
@@ -186,9 +194,10 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     hudEl.style.display = 'block'; if (hudEl.dataset) hudEl.dataset.hotkey = '';
     hTitle.textContent = hActs.hidden ? m.targetName : m.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
     hDist.textContent = m.idle ? m.clock || '' : d < 1e3 ? `${d}m` : `${(d / 1e3).toFixed(1)}km`;
-    if (hActs.hidden) return;
+    if (hActs.hidden) return drawHud();
     hBody.innerHTML = (m.targetName !== m.title ? `<div>${escapeLabel(m.targetName)}</div>` : '') + (m.line ? `<div>${escapeLabel(m.line)}</div>` : '') + (m.idle ? `<div class="qh-shift">${shiftLine()}</div>` : '');
     const btns = m.acts.map(([a, l]) => fmt(Q.actBtn, { a, l })).join(''); if (hActM !== btns) hActs.innerHTML = hActM = btns;
+    drawHud();
   }
 
   function upHud(force = false) {
@@ -213,7 +222,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     if (hActs.hidden) {
       const pk0 = m.phase === QI[18], verb = m.kind === QI[14] ? (pk0 ? '픽업하기' : '배달하기') : m.kind === QI[15] ? (pk0 ? '손님 태우기' : '내려 주기') : '';
       hTitle.innerHTML = (verb ? `<span class="qh-vb">${verb}</span> ` : '') + `<span ${m.kind === QI[14] && pk0 ? 'data-ps' : 'data-pl'} data-ko>${escapeLabel(m.targetName)}</span>`;
-      return;
+      drawHud(); return;
     }
     hTitle.textContent = m.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
     const ab = (a, l) => fmt(Q.actBtn, { a, l: l.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '') }), pk = m.phase === QI[18], fa = m.fare?.toLocaleString();
@@ -227,6 +236,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     btns += ab('cancel', '취소');
     hBody.innerHTML = desc.replace(' ' + dist + ')', ')') + (KINDS.includes(m.kind) ? `<div class="qh-shift">${left ? span(left < 60 ? `⏱ ${left}초 안에 가면 팁` : `⏱ ${Mf(left / 60)}분 ${left % 60}초 안에 가면 팁`) : ''}${shiftLine()}</div>` : '') + (side ? `<div>${escapeLabel(side.t)}</div>` : '');
     if (hActM !== btns) hActs.innerHTML = hActM = btns;
+    drawHud();
     if (key !== !!hudEl.dataset?.hotkey) hudEl.dataset.hotkey = key ? 'Z' : '';
   }
 
@@ -395,7 +405,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   function capturePhoto() {
     if (actM?.kind !== QI[17]) return false;
     const d = Mh(P.x - actM.x, P.z - actM.z); if (d > 140) { onToast?.(fmt(QT.photoFar, { d: Mr(d) })); return false; }
-    try { renderNow?.(); const th = renderer?.domElement?.toDataURL('image/jpeg', .58); if (th) thumbs.set(actM.id, th); } catch {}
+    try { renderNow?.(); const th = photoThumbnail(renderer?.domElement); if (th) thumbs.set(actM.id, th); } catch {}
     const f = !state.photos[actM.id], xp = f ? 250 : 60; state.photos[actM.id] = { name: actM.targetName, takenAt: Date.now() };
     doneM(xp, f ? 2e3 : 500, fmt(QT.photoOk, { t: actM.targetName, xp }), 1); return true;
   }
@@ -462,14 +472,14 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     c.querySelectorAll('button').forEach((el, i) => { el.onclick = btns[i][1]; });
     // 같은 이름 단추(지도에 표시 등)가 여러 카드에 있으므로 단추마다 카드 제목을 설명으로 이어 줌
     const tb = c.querySelector?.('b'); if (tb) { tb.id = `qcard-t${++qcN}`; c.querySelectorAll('button').forEach(el => el.setAttribute?.('aria-describedby', tb.id)); }
-    return c;
+    lineIcons(c, D); return c;
   }
   function renderModal() {
     const screens = window.__game?.screens;
     screens?.header(modalEl.querySelector('.qpanel'), 2);
     const { roofs, titles, hopBest, tankN } = getRoofProgress();
     statsEl.textContent = fmt(Q.statsTpl, { lv: levelOf(state.xp), xp: state.xp.toLocaleString(), won: state.won.toLocaleString(), v: nK(state.visited), r: nK(roofs), h: hopBest > 1 ? fmt(Q.comboTpl, { h: hopBest }) : '', t: tankN ? fmt(Q.tankTpl, { t: tankN }) : '', p: nK(state.photos), pn: photos.length, g: nK(state.gates) });
-    const cs = window.__game?.cities?.summary(); cityStat.textContent = cs?.cities ? `🧭 도착 도장 ${cs.cities}/${cs.total}, 완성 ${cs.complete}` : '';
+    const cs = window.__game?.cities?.summary(); cityStat.textContent = cs?.cities ? `🧭 도착 도장 ${cs.cities}/${cs.total}, 완성 ${cs.complete}` : ''; lineIcons(cityStat, D);
     for (const b of tabBtns) {
       const active = b.dataset.qtab === tab;
       b.classList.toggle(QI[27], active);
@@ -505,111 +515,252 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         // 전국 여행 요약(도장 수, 도시 사이 이동 거리 추정)과 공유 문구 복사: 모듈이 옛 판이면 없음
         // 여행 업적: 놀이마다 배지와 막대, 가장 가까운 다음 추천(지도 표시, 가기)
         // 오늘의 도시: 지금 도시(서울이면 가장 가까운 도시)의 날씨,장날,축제,야시장,맛
-        if (cd.todayCard) { const v = cd.todayCard(P.x, P.z); if (v) addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
-        if (cd.achieveCard) { const v = cd.achieveCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])).classList.add('q-passport'); }
-        // 여행 돌아보기: 도장 50개면 열리는 한 장 요약
-        if (cd.reviewCard) { const v = cd.reviewCard(); addCard(v.got, v.title, v.desc, []); }
-        if (cd.summaryCard) { const j = cd.summaryCard(); addCard(j.got, j.title, j.desc, [['📋 공유 문구 복사', () => cd.copyShare()]]); }
-        // 기념품 상자(도시 첫 도장 때 그 고장 기념품)
-        if (cd.souvenirCard) { const v = cd.souvenirCard(); addCard(v.got, v.title, v.desc, []); }
-        // 친구 엽서: 게임 주마다 다른 광역시 친구가 권한 명소, 버튼은 그 명소로 순간이동
-        if (cd.mailCard) { const v = cd.mailCard(); addCard(v.got, v.title, v.desc, v.go ? [['✉️ 엽서 명소로', () => { toggle(false); v.go(); }]] : []); }
-        // 광역시 기념품 선반: 광역시마다 도장 5개면 선반에 하나
-        if (cd.shelfCard) { const v = cd.shelfCard(); addCard(v.got, v.title, v.desc, []); }
-        // 동네 영웅: 광역시마다 지어낸 동네 사람의 부탁 세 가지
-        // 야시장 밤참 길: 주말 밤 노점 4곳
-        // 날씨 도장: 광역시에서 눈,비 속을 1분
-        if (cd.wxCard) { const v = cd.wxCard(); addCard(v.got, v.title, v.desc, []); }
-        if (cd.bitesCard) { const v = cd.bitesCard(); addCard(v.got, v.title, v.desc, v.go ? [['🏮 야시장으로', () => { toggle(false); v.go(); }]] : []); }
-        // 야시장 간식 도장: 19시 뒤 열린 야시장 안을 걷다 가끔 찾는 간식 노점
-        if (cd.findsCard) { const v = cd.findsCard(); addCard(v.got, v.title, v.desc, v.go ? [['🍢 야시장으로', () => { toggle(false); v.go(); }]] : []); }
-        // 물수제비: 물가에서 Shift+K 두 번, 자리마다 최고 기록
-        if (cd.skipCard) { const v = cd.skipCard(); addCard(v.got, v.title, v.desc, []); }
-        // 고양이 도감: 지방 도시 골목의 길고양이와 친해진 털 무늬
-        if (cd.catsCard) { const v = cd.catsCard(); addCard(v.got, v.title, v.desc, []); }
-        // 시장 심부름: 광역시 전통시장 가게 주인의 작은 배달
-        if (cd.errandCard) { const v = cd.errandCard(); addCard(v.got, v.title, v.desc, []); }
-        // 제기차기: 지방 도시 명소,공원에서 한 판, 도시마다 최고 기록
-        if (cd.jegiCard) { const v = cd.jegiCard(); addCard(v.got, v.title, v.desc, []); }
-        // 윷놀이: 지방 도시 명소,공원, 동네 어르신과, 도시마다 승패
-        if (cd.yutCard) { const v = cd.yutCard(); addCard(v.got, v.title, v.desc, []); }
-        // 종이배: 지방 도시 물가, 도시마다 가장 멀리 간 종이배
-        if (cd.boatCard) { const v = cd.boatCard(); addCard(v.got, v.title, v.desc, []); }
-        // 광장 비둘기: 낮에 가만히 서 있으면 곁으로 오는 비둘기, 도시마다
-        if (cd.pigeonCard) { const v = cd.pigeonCard(); addCard(v.got, v.title, v.desc, []); }
-        // 연날리기: 낮에 바닷가,강변,언덕 위 공원에서 60초 버티기, 도시마다
-        if (cd.kiteCard) { const v = cd.kiteCard(); addCard(v.got, v.title, v.desc, []); }
-        // 물고기 도감: 지방 도시 물가 낚시, 처음 잡은 고기마다
-        if (cd.fishCard) { const v = cd.fishCard(); addCard(v.got, v.title, v.desc, []); }
-        if (cd.clamCard) { const v = cd.clamCard(); addCard(v.got, v.title, v.desc, []); }
-        // 거리 공연: 저녁 버스커의 한 곡을 끝까지, 도시마다
-        if (cd.buskCard) { const v = cd.buskCard(); addCard(v.got, v.title, v.desc, []); }
-        // 소풍 보물찾기: 그날의 소풍 자리에서 돌 밑 쪽지 5장, 도시마다
-        if (cd.picnicCard) { const v = cd.picnicCard(); addCard(v.got, v.title, v.desc, []); }
-        // 눈사람: 지방 도시에 눈 올 때 굴려 만들기, 도시마다
-        if (cd.snowCard) { const v = cd.snowCard(); addCard(v.got, v.title, v.desc, []); }
-        // 밤바다 작은 불꽃 쇼: 밤 15분마다 90초, 자리마다 끝까지 보기
-        if (cd.fireCard) { const v = cd.fireCard(); addCard(v.got, v.title, v.desc, []); }
-        // 돌탑 쌓기: 지방 도시 숲,공원,바위 땅, 도시마다 가장 높은 탑
-        if (cd.stoneCard) { const v = cd.stoneCard(); addCard(v.got, v.title, v.desc, []); }
-        // 물웅덩이 첨벙: 비 오는 지방 도시, 도시마다 첨벙 10번
-        if (cd.puddleCard) { const v = cd.puddleCard(); addCard(v.got, v.title, v.desc, []); }
-        // 비눗방울: 지방 도시 공원,운동장, 바람 따라 가장 멀리
-        if (cd.bubbleCard) { const v = cd.bubbleCard(); addCard(v.got, v.title, v.desc, []); }
-        // 종이비행기: 지방 도시 공원,운동장,모래사장, 도시마다 가장 멀리
-        if (cd.planeCard) { const v = cd.planeCard(); addCard(v.got, v.title, v.desc, []); }
-        // 야호 메아리: 지방 도시 언덕,숲,모래사장, 도시마다 가장 먼 메아리
-        if (cd.echoCard) { const v = cd.echoCard(); addCard(v.got, v.title, v.desc, []); }
-        if (cd.heroCard) { const v = cd.heroCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.go ? [['🦸 다음 부탁 자리로', () => { toggle(false); v.go(); }]] : []); }
-        addCard(sm.cities > 0, `🧭 도착 도장 ${sm.cities}/${sm.total}, 완성 ${sm.complete}`, '서울 밖 도시에 들어서면 이름 배너와 첫 도착 도장, 도시 안 명소,역 근처(200~350m)에 가면 발견 도장. / 검색으로 해운대, 경주 첨성대 등', []);
-        // 광역시 맛 지도(시장,먹거리 골목) 카드: 도시 카드보다 먼저, 모듈이 옛 판이면 없음
-        // 오일장: 오늘 장 서는 곳과 가장 가까운 장으로
-        // 지역 축제 달력: 지금 기간인 곳과 '지금 축제로'
-        // 지역 교통 패스: 광역시 버스 승차 도장
-        // 도시 퀴즈 기록(꺼 두었으면 다시 켜기)
-        // 정상 전망: 높은 곳에서 직접 둘러보기 도장
-        // 시티 투어 버스: 도시를 골라 출발하면 미니맵 고리와 다음 정류장 목적지
-        if (cd.tourCard) { const v = cd.tourCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
-        // 역 수집가: 지방 도시철도 역 출입구에 걸어서 들러 노선 배지
-        // 해돋이, 해넘이 도장: 바닷가에서 시간대를 맞추고 해 쪽을 바라보기
-        // 숨은 명소 핀: 광역시마다 지나치기 쉬운 것
-        // 주간 지역 도전: 실제 한 주마다 과제 3개
-        // 여정 저장 코드: 다른 브라우저로 옮기기(복사, 붙여 넣기)
-        // 여정 알림 정도: 모두, 조용히(도장만), 끔
-        if (cd.toastCard) { const v = cd.toastCard(); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
-        if (cd.saveCard) { const v = cd.saveCard(); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
-        if (cd.weekCard) { const v = cd.weekCard(); addCard(v.got, v.title, v.desc, v.btns); }
-        // 엽서 앨범: 지방 사진 명소 구도와 저장한 엽서
-        if (cd.albumCard) { const v = cd.albumCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
-        // 맛보기 기록: 맛 지도 장소에서 Shift+T 로 맛본 그 고장 요리
-        if (cd.tasteCard) { const v = cd.tasteCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
-        if (cd.legendCard) { const v = cd.legendCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
-        if (cd.sunCard) { const v = cd.sunCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
-        if (cd.metroCard) { const v = cd.metroCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
-        if (cd.viewCard) { const v = cd.viewCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.go ? [['🏔️ 다음 전망 지점으로', () => { toggle(false); v.go(); }]] : []); }
-        if (cd.quizCard) { const v = cd.quizCard(); addCard(v.got, v.title, v.desc, v.btns); }
-        if (cd.passCard) { const v = cd.passCard(); addCard(v.got, v.title, v.desc, []); }
-        // 팽이치기: 지방 도시 광장,인도와 얼음판, 도시마다 가장 오래 돈 팽이
-        if (cd.topCard) { const v = cd.topCard(); addCard(v.got, v.title, v.desc, []); }
-        // 바람개비: 지방 도시 바닷가,강변,언덕 위 공원에서 바람을 안고, 도시마다 가장 빨리 돈 rpm
-        if (cd.pinwheelCard) { const v = cd.pinwheelCard(); addCard(v.got, v.title, v.desc, []); }
-        // 투호: 지방 도시 명소 마당에서 화살 10개, 도시마다 가장 높은 점수
-        if (cd.tuhoCard) { const v = cd.tuhoCard(); addCard(v.got, v.title, v.desc, []); }
-        // 별똥별 소원: 맑은 밤 하늘 보기, 유성우마다 첫 소원
-        if (cd.meteorCard) { const v = cd.meteorCard(); addCard(v.got, v.title, v.desc, []); }
-        if (cd.bellCard) { const v = cd.bellCard(); addCard(v.got, v.title, v.desc, []); }
-        if (cd.festCard) { const f = cd.festCard(P.x, P.z); addCard(f.got, f.title, f.desc, f.go ? [['🎉 지금 축제로', () => { toggle(false); f.go(); }]] : []); }
-        if (cd.marketCard) { const m = cd.marketCard(P.x, P.z); addCard(m.got, m.title, m.desc + (m.haggle || ''), m.go ? [['🧺 가장 가까운 장으로', () => { toggle(false); m.go(); }]] : []); }
-        // 광역시 기차 순례: 하루 안에 기차로 광역시 5곳, 오늘 진행과 다음 기차
-        if (cd.hopperCard) { const v = cd.hopperCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
-        // 철도 여행자(KTX,SRT 역 도장): 노선마다, '다음 역으로'는 그 노선의 가장 가까운 미도장 역으로
-        for (const c of cd.railCards?.(P.x, P.z) || []) addCard(c.got, c.title, c.desc, c.go ? [['🚄 다음 역으로', () => { toggle(false); c.go(); }]] : []);
-        for (const c of cd.photoCards?.(P.x, P.z) || []) addCard(c.got, c.title, c.desc, c.go ? [['📸 다음 명소로', () => { toggle(false); c.go(); }]] : []);
-        for (const c of cd.foodCards?.(P.x, P.z) || []) {
-          const actions = c.btns || [[QB.go, c.go]];
-          addCard(c.got, c.title, c.desc, actions.map(([b, f]) => [b, () => { toggle(false); f(); }]), `<small>${c.blurb}</small>`);
-        }
-        for (const c of cd.cards(P.x, P.z)) addCard(c.got, c.title, c.desc, c.here ? [['🧭 다음 발견 표시', () => { toggle(false); cd.mark(P.x, P.z); }]] : [[QB.go, () => { toggle(false); c.go(); }]]);
+        // Locations in all directories reuse the ordinary map and travel actions.
+        const directoryOptions = () => {
+          const map = window.__game?.map;
+          return {
+            position: P, toXZ, cities: cd.core?.cities,
+            beginCircuit: tour => { toggle(false); cd.startTour(tour.id, tour); },
+            mark: map && ((x, z, label) => {
+              toggle(false);
+              map.dest = { x, z, label };
+              onToast?.('🧭 ' + label);
+            }),
+            travel: (x, z, name) => { toggle(false); teleport(x, z, name); },
+          };
+        };
+        // Ignore a slow download if the player chose another guide or left this tab.
+        let selection = 0;
+        const guide = (label, load, failure) => [label, async () => {
+          const request = ++selection;
+          const active = () => request === selection && open && tab === CTAB && tok === cityTok;
+          try {
+            const show = await load();
+            if (active()) await show(directoryOptions(), cd);
+          } catch {
+            if (active()) onToast?.(failure);
+          }
+        }];
+        // Only build the chosen group. Keep the picker mounted while cards change.
+        const picker = mkEl('select', { id: 'q-city-section' }, bodyEl);
+        picker.setAttribute?.('aria-label', '도시 도장 분류');
+        for (const [value, textContent] of [
+          ['overview', '오늘과 지역 탐방'], ['stamps', '도시별 도장'],
+          ['routes', '교통과 시티 투어'], ['travel', '여행 수집 기록'],
+          ['play', '지역 놀이와 날씨'], ['records', '업적과 저장'],
+          ['all', '모든 카드 보기'],
+        ]) mkEl('option', { value, textContent }, picker);
+
+        const showTour = () => {
+          if (cd.tourCard) {
+            // Keep the journey open for province changes. Replace only this card.
+            function showTours(previous) {
+              const v = cd.tourCard(P.x, P.z);
+              const card = addCard(v.got, v.title, v.desc, v.btns.map(([b, f, browse]) => [b, () => {
+                if (!browse) { toggle(false); f(); return; }
+                f();
+                showTours(card);
+              }]));
+              if (previous) {
+                previous.replaceWith(card);
+                card.scrollIntoView?.({ block: 'nearest' });
+              }
+            }
+            showTours();
+          }
+        };
+        const drawGroup = key => {
+          const show = name => key === 'all' || key === name;
+          if (show('overview')) {
+            if (cd.todayCard) {
+              const v = cd.todayCard(P.x, P.z);
+              if (v) {
+                const actions = v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }]);
+                actions.push(
+                  guide('당일 여행 짜기',
+                    async () => (await import(new URL('../journey/itinerary-directory.js', import.meta.url).href)).openItinerary,
+                    '당일 일정을 불러오지 못했습니다.'),
+                  guide('철도 환승 길찾기',
+                    async () => (await import(new URL('../journey/rail-transfer-directory.js', import.meta.url).href)).openRailPlanner,
+                    '철도 경로를 불러오지 못했습니다.'),
+                  guide('기차역과 터미널 연계 버스',
+                    async () => (await import(new URL('../journey/connection-directory.js', import.meta.url).href)).openConnectionDirectory,
+                    '버스 노선을 불러오지 못했습니다.'),
+                );
+                addCard(v.got, v.title, v.desc, actions);
+                const explore = [
+                  guide('지역 장날 찾기',
+                    async () => (await import(new URL('../journey/market-directory.js', import.meta.url).href)).openMarketDirectory,
+                    '장날 자료를 불러오지 못했습니다.'),
+                  guide('사진 명소 찾기',
+                    async () => (await import(new URL('../journey/album-directory.js', import.meta.url).href)).openAlbumDirectory,
+                    '사진 명소를 불러오지 못했습니다.'),
+                  guide('보호수 탐방',
+                    async () => (await import(new URL('../journey/tree-directory.js', import.meta.url).href)).openTreeDirectory,
+                    '등록 자료를 불러오지 못했습니다.'),
+                  guide('지역 국가유산 찾기',
+                    async () => (await import(new URL('../journey/heritage-directory.js', import.meta.url).href)).openHeritageDirectory,
+                    '등록 자료를 불러오지 못했습니다.'),
+                ];
+                if (!cd.tour?.saved?.active) explore.unshift(guide('시군 순환 코스',
+                  async () => (await import(new URL('../journey/district-tour-directory.js', import.meta.url).href)).openDistrictTours,
+                  '순환 코스를 불러오지 못했습니다.'));
+                addCard(false, '지역 탐방', '', explore);
+              }
+            }
+            if (cd.tour?.saved?.active) showTour();
+          }
+          if (show('records')) {
+            if (cd.achieveCard) { const v = cd.achieveCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])).classList.add('q-passport'); }
+            // 여행 돌아보기: 도장 50개면 열리는 한 장 요약
+            if (cd.reviewCard) { const v = cd.reviewCard(); addCard(v.got, v.title, v.desc, []); }
+            if (cd.summaryCard) { const j = cd.summaryCard(); addCard(j.got, j.title, j.desc, [['📋 공유 문구 복사', () => cd.copyShare()]]); }
+            // 기념품 상자(도시 첫 도장 때 그 고장 기념품)
+            if (cd.souvenirCard) { const v = cd.souvenirCard(); addCard(v.got, v.title, v.desc, []); }
+            // 친구 엽서: 게임 주마다 다른 광역시 친구가 권한 명소, 버튼은 그 명소로 순간이동
+            if (cd.mailCard) { const v = cd.mailCard(); addCard(v.got, v.title, v.desc, v.go ? [['✉️ 엽서 명소로', () => { toggle(false); v.go(); }]] : []); }
+            // 광역시 기념품 선반: 광역시마다 도장 5개면 선반에 하나
+            if (cd.shelfCard) { const v = cd.shelfCard(); addCard(v.got, v.title, v.desc, []); }
+            if (cd.toastCard) { const v = cd.toastCard(); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
+            if (cd.saveCard) { const v = cd.saveCard(); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
+            if (cd.weekCard) { const v = cd.weekCard(); addCard(v.got, v.title, v.desc, v.btns); }
+          }
+          if (show('play')) {
+            // 동네 영웅: 광역시마다 지어낸 동네 사람의 부탁 세 가지
+            // 야시장 밤참 길: 주말 밤 노점 4곳
+            // 날씨 도장: 광역시에서 눈,비 속을 1분
+            if (cd.wxCard) { const v = cd.wxCard(); addCard(v.got, v.title, v.desc, []); }
+            if (cd.bitesCard) { const v = cd.bitesCard(); addCard(v.got, v.title, v.desc, v.go ? [['🏮 야시장으로', () => { toggle(false); v.go(); }]] : []); }
+            // 야시장 간식 도장: 19시 뒤 열린 야시장 안을 걷다 가끔 찾는 간식 노점
+            if (cd.findsCard) { const v = cd.findsCard(); addCard(v.got, v.title, v.desc, v.go ? [['🍢 야시장으로', () => { toggle(false); v.go(); }]] : []); }
+            // 물수제비: 물가에서 Shift+K 두 번, 자리마다 최고 기록
+            if (cd.skipCard) { const v = cd.skipCard(); addCard(v.got, v.title, v.desc, []); }
+            // 고양이 도감: 지방 도시 골목의 길고양이와 친해진 털 무늬
+            if (cd.catsCard) { const v = cd.catsCard(); addCard(v.got, v.title, v.desc, []); }
+            // 시장 심부름: 광역시 전통시장 가게 주인의 작은 배달
+            if (cd.errandCard) { const v = cd.errandCard(); addCard(v.got, v.title, v.desc, []); }
+            // 제기차기: 지방 도시 명소,공원에서 한 판, 도시마다 최고 기록
+            if (cd.jegiCard) { const v = cd.jegiCard(); addCard(v.got, v.title, v.desc, []); }
+            // 윷놀이: 지방 도시 명소,공원, 동네 어르신과, 도시마다 승패
+            if (cd.yutCard) { const v = cd.yutCard(); addCard(v.got, v.title, v.desc, []); }
+            // 종이배: 지방 도시 물가, 도시마다 가장 멀리 간 종이배
+            if (cd.boatCard) { const v = cd.boatCard(); addCard(v.got, v.title, v.desc, []); }
+            // 광장 비둘기: 낮에 가만히 서 있으면 곁으로 오는 비둘기, 도시마다
+            if (cd.pigeonCard) { const v = cd.pigeonCard(); addCard(v.got, v.title, v.desc, []); }
+            // 연날리기: 낮에 바닷가,강변,언덕 위 공원에서 60초 버티기, 도시마다
+            if (cd.kiteCard) { const v = cd.kiteCard(); addCard(v.got, v.title, v.desc, []); }
+            // 물고기 도감: 지방 도시 물가 낚시, 처음 잡은 고기마다
+            if (cd.fishCard) { const v = cd.fishCard(); addCard(v.got, v.title, v.desc, []); }
+            if (cd.clamCard) { const v = cd.clamCard(); addCard(v.got, v.title, v.desc, []); }
+            // 거리 공연: 저녁 버스커의 한 곡을 끝까지, 도시마다
+            if (cd.buskCard) { const v = cd.buskCard(); addCard(v.got, v.title, v.desc, []); }
+            // 소풍 보물찾기: 그날의 소풍 자리에서 돌 밑 쪽지 5장, 도시마다
+            if (cd.picnicCard) { const v = cd.picnicCard(); addCard(v.got, v.title, v.desc, []); }
+            // 눈사람: 지방 도시에 눈 올 때 굴려 만들기, 도시마다
+            if (cd.snowCard) { const v = cd.snowCard(); addCard(v.got, v.title, v.desc, []); }
+            // 밤바다 작은 불꽃 쇼: 밤 15분마다 90초, 자리마다 끝까지 보기
+            if (cd.fireCard) { const v = cd.fireCard(); addCard(v.got, v.title, v.desc, []); }
+            // 돌탑 쌓기: 지방 도시 숲,공원,바위 땅, 도시마다 가장 높은 탑
+            if (cd.stoneCard) { const v = cd.stoneCard(); addCard(v.got, v.title, v.desc, []); }
+            // 물웅덩이 첨벙: 비 오는 지방 도시, 도시마다 첨벙 10번
+            if (cd.puddleCard) { const v = cd.puddleCard(); addCard(v.got, v.title, v.desc, []); }
+            // 비눗방울: 지방 도시 공원,운동장, 바람 따라 가장 멀리
+            if (cd.bubbleCard) { const v = cd.bubbleCard(); addCard(v.got, v.title, v.desc, []); }
+            // 종이비행기: 지방 도시 공원,운동장,모래사장, 도시마다 가장 멀리
+            if (cd.planeCard) { const v = cd.planeCard(); addCard(v.got, v.title, v.desc, []); }
+            // 야호 메아리: 지방 도시 언덕,숲,모래사장, 도시마다 가장 먼 메아리
+            if (cd.echoCard) { const v = cd.echoCard(); addCard(v.got, v.title, v.desc, []); }
+            if (cd.heroCard) { const v = cd.heroCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.go ? [['🦸 다음 부탁 자리로', () => { toggle(false); v.go(); }]] : []); }
+          }
+          if (show('routes')) {
+            if (!cd.tour?.saved?.active || key !== 'all') showTour();
+            // 광역시 기차 순례: 하루 안에 기차로 광역시 5곳, 오늘 진행과 다음 기차
+            if (cd.hopperCard) { const v = cd.hopperCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
+            // 철도 여행자(KTX,SRT 역 도장): 노선마다, '다음 역으로'는 그 노선의 가장 가까운 미도장 역으로
+            for (const c of cd.railCards?.(P.x, P.z) || []) addCard(c.got, c.title, c.desc, c.go ? [['🚄 다음 역으로', () => { toggle(false); c.go(); }]] : []);
+          }
+          if (show('travel')) {
+            // 엽서 앨범: 지방 사진 명소 구도와 저장한 엽서
+            if (cd.albumCard) {
+              const v = cd.albumCard(P.x, P.z);
+              const actions = v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }]);
+              actions.push(guide('사진 명소 찾기',
+                async () => (await import(new URL('../journey/album-directory.js', import.meta.url).href)).openAlbumDirectory,
+                '사진 명소를 불러오지 못했습니다.'));
+              addCard(v.got, v.title, v.desc, actions);
+            }
+            // 맛보기 기록: 맛 지도 장소에서 Shift+T 로 맛본 그 고장 요리
+            if (cd.tasteCard) { const v = cd.tasteCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
+            if (cd.legendCard) { const v = cd.legendCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
+            if (cd.sunCard) { const v = cd.sunCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
+            if (cd.metroCard) { const v = cd.metroCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
+            if (cd.viewCard) { const v = cd.viewCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.go ? [['🏔️ 다음 전망 지점으로', () => { toggle(false); v.go(); }]] : []); }
+            if (cd.quizCard) { const v = cd.quizCard(); addCard(v.got, v.title, v.desc, v.btns); }
+            if (cd.passCard) { const v = cd.passCard(); addCard(v.got, v.title, v.desc, []); }
+            // 팽이치기: 지방 도시 광장,인도와 얼음판, 도시마다 가장 오래 돈 팽이
+            if (cd.topCard) { const v = cd.topCard(); addCard(v.got, v.title, v.desc, []); }
+            // 바람개비: 지방 도시 바닷가,강변,언덕 위 공원에서 바람을 안고, 도시마다 가장 빨리 돈 rpm
+            if (cd.pinwheelCard) { const v = cd.pinwheelCard(); addCard(v.got, v.title, v.desc, []); }
+            // 투호: 지방 도시 명소 마당에서 화살 10개, 도시마다 가장 높은 점수
+            if (cd.tuhoCard) { const v = cd.tuhoCard(); addCard(v.got, v.title, v.desc, []); }
+            // 별똥별 소원: 맑은 밤 하늘 보기, 유성우마다 첫 소원
+            if (cd.meteorCard) { const v = cd.meteorCard(); addCard(v.got, v.title, v.desc, []); }
+            if (cd.bellCard) { const v = cd.bellCard(); addCard(v.got, v.title, v.desc, []); }
+            if (cd.festCard) { const f = cd.festCard(P.x, P.z); addCard(f.got, f.title, f.desc, f.go ? [['🎉 지금 축제로', () => { toggle(false); f.go(); }]] : []); }
+            if (cd.marketCard) {
+              const m = cd.marketCard(P.x, P.z);
+              const buttons = m.go ? [['🧺 가장 가까운 장으로', () => { toggle(false); m.go(); }]] : [];
+              buttons.push(guide('지역 장날 찾기',
+                async () => (await import(new URL('../journey/market-directory.js', import.meta.url).href)).openMarketDirectory,
+                '장날 자료를 불러오지 못했습니다.'));
+              addCard(m.got, m.title, m.desc + (m.haggle || ''), buttons);
+            }
+            for (const c of cd.photoCards?.(P.x, P.z) || []) addCard(c.got, c.title, c.desc, c.go ? [['📸 다음 명소로', () => { toggle(false); c.go(); }]] : []);
+            for (const c of cd.foodCards?.(P.x, P.z) || []) {
+              const actions = c.btns || [[QB.go, c.go]];
+              addCard(c.got, c.title, c.desc, actions.map(([b, f]) => [b, () => { toggle(false); f(); }]), `<small>${c.blurb}</small>`);
+            }
+          }
+          if (show('stamps')) {
+            addCard(sm.cities > 0, `🧭 도착 도장 ${sm.cities}/${sm.total}, 완성 ${sm.complete}`, '서울 밖 도시에 들어서면 이름 배너와 첫 도착 도장, 도시 안 명소,역 근처(200~350m)에 가면 발견 도장. / 검색으로 해운대, 경주 첨성대 등', []);
+            // Materialize a single page. Freeze the order while this modal is open.
+            const cities = cd.cityPages?.(P.x, P.z) ?? cd.cards(P.x, P.z);
+            const appendCities = start => {
+              if (tok !== cityTok || tab !== CTAB || !open) return;
+              const end = Math.min(cities.length, start + 18);
+              let first;
+              for (const c of cities.slice(start, end)) {
+                const actions = c.here ? [['🧭 다음 발견 표시', () => { toggle(false); cd.mark(P.x, P.z); }]]
+                  : [[QB.go, () => { toggle(false); c.go(); }]];
+                const card = addCard(c.got, c.title, c.desc, actions);
+                first ||= card;
+              }
+              if (end < cities.length) {
+                const more = addCard(false, '도시 도장', end + ' / ' + cities.length, [['도시 더 보기', () => {
+                  more.remove();
+                  appendCities(end);
+                }]]);
+              }
+              if (start) first?.querySelector('button')?.focus({ preventScroll: true });
+            };
+            appendCities(0);
+          }
+        };
+        picker.onchange = () => {
+          if (!open || tok !== cityTok || tab !== CTAB) return;
+          ++selection;
+          while (picker.nextSibling) picker.nextSibling.remove();
+          bodyEl.scrollTop = 0;
+          window.__i18n?.releaseDetached?.();
+          drawGroup(picker.value);
+        };
+        drawGroup('overview');
+      }).catch(() => {});
+    } else if (tab === ATAB) {
+      const tok = ++cityTok;
+      import(new URL('../ui/things-to-do.js', import.meta.url).href).then(td => {
+        if (tok !== cityTok || tab !== ATAB || !open) return;
+        for (const [, rows] of td.THINGS) for (const [what, where, to] of rows) if (to?.length) addCard(0, what, where, to.map(t => [t[0] || '바로 이동', () => td.goThing(window.__game, what, t, { toast: onToast, leave: () => toggle(false) })]));
       }).catch(() => {});
     } else if (tab === GTAB) {
       const tok = ++cityTok;
@@ -638,6 +789,14 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     const was = open; open = force != null ? !!force : !open; modalEl.style.display = open ? 'flex' : 'none';
     if (open) { D.pointerLockElement && D.exitPointerLock(); renderModal(); if (!was) { qReturn = D.activeElement; (tabBtns.find(b => b.dataset.qtab === tab) || tabBtns[0])?.focus?.(); } }
     else if (was) { try { qReturn?.focus?.(); if (D.activeElement && D.activeElement !== D.body && modalEl.contains?.(D.activeElement)) D.activeElement.blur?.(); } catch {} qReturn = null; }
+    if (was && !open) {
+      // Every tab rebuilds from game state. Detach images, SVGs and handlers
+      // after focus returns, and invalidate pending city, guide or map renders.
+      ++cityTok;
+      mapFocus = -1;
+      bodyEl.replaceChildren();
+      window.__i18n?.releaseDetached?.();
+    }
     return open;
   };
 

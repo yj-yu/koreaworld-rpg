@@ -1,16 +1,18 @@
-// The two choices under the large map for the pressed place: set it as the destination, or call a taxi there.
+// The choices under the large map for the pressed place: set it as the destination, call a taxi there, or jump there at once.
+// The jump (#mp-warp) is a god power the owner wants kept in reach: do not remove or hide it (tests/god-powers-kept.mjs).
 // The markup is in index.html (#map-place), the pin in app-ext/large-map.js (map.aim), the way over the streets in nav/street-route.js.
 const { hypot } = Math;
 const $ = id => document.getElementById(id);
 
 export function mapPlace(game, ic) {
-  const { map, st } = game, card = $('map-place'), action = card.parentElement, set = $('mp-set'), taxi = $('mp-taxi');
+  const { map, st } = game, card = $('map-place'), action = card.parentElement, set = $('mp-set'), taxi = $('mp-taxi'), warp = $('mp-warp');
   let aim = null, phone = null, quests = null, timer = 0, ticket = 0;
   const pos = () => st.mode === 'drive' && st.car?.pos || st.pos;
   const nav = () => phone?.nav || null;
   const text = (el, s) => { if (el.textContent !== s) el.textContent = s; };
   set.insertAdjacentHTML('afterbegin', ic('pin', 20));
   taxi.insertAdjacentHTML('afterbegin', ic('taxi', 22));
+  warp.insertAdjacentHTML('afterbegin', ic('spark', 20));
 
   // Bare streets have no name of their own: say what is close by.
   function nameAt(x, z) {
@@ -66,6 +68,18 @@ export function mapPlace(game, ic) {
     if (aim && !nav()?.near) go(p);
     map.toggleBig();
     phone.callTaxi({ name: p.name, x: p.x, z: p.z }, { q: quests });
+  };
+  // Straight there (src/main.js safeTeleport). The destination has been reached, so the way to it is cleared.
+  warp.onclick = async () => {
+    const p = aim || nav();
+    if (!p) return;
+    ticket++;
+    map.toggleBig();
+    try {
+      if (await game.safeTeleport(p.x, p.z, p.name) === false) return;
+      if (nav() && hypot(nav().x - p.x, nav().z - p.z) < 1) phone.setNav(null);
+      game.ensureSearch?.().then(s => s.rememberPoint(p.x, p.z, p.name)).catch(() => {});
+    } catch { game.toast?.('순간이동에 실패했어요. 다시 시도해 주세요.', true); }
   };
   return { choose, open };
 }

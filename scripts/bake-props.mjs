@@ -17,7 +17,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { decodeTerrainTile, decodeTerrainOverview, terrainTileCoords, decodeChunk, RFLAG_BRIDGE } from '../src/chunk-format.js';
+import { decodeTerrainTile, fineHeight, decodeTerrainOverview, terrainTileCoords, decodeChunk, RFLAG_BRIDGE } from '../src/chunk-format.js';
 import './lib/node-shim.mjs'; // bake 스크립트가 동적 import하는 src/ 모듈의 CSS,상대 fetch 대역(모든 bake 스크립트가 이 파일을 import)
 
 import { PLACED, PARTNER, ALOFT } from './lib/small-fittings.mjs';
@@ -49,7 +49,7 @@ export function heightAt(x, z, dir) {
   const [tx, tz] = terrainTileCoords(x, z), k = tx + ',' + tz;
   if (!T.tiles.has(k)) { const f = path.join(T.PUB, T.man.terrain.template.replace('{tx}', tx).replace('{tz}', tz)); T.tiles.set(k, fs.existsSync(f) ? decodeTerrainTile(buf(f)) : null); }
   const t = T.tiles.get(k), O = T.OV;
-  if (t && x >= t.x0 && z >= t.z0 && x <= t.x0 + (t.n - 1.0001) * t.cell && z <= t.z0 + (t.n - 1.0001) * t.cell) return tri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z);
+  if (t && x >= t.x0 && z >= t.z0 && x <= t.x0 + (t.n - 1.0001) * t.cell && z <= t.z0 + (t.n - 1.0001) * t.cell) return fineHeight(t,x,z) ?? tri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z);
   return tri(O.heights, O.nx, O.nz, O.x0, O.z0, O.cell, x, z);
 }
 

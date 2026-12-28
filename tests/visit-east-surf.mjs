@@ -1,6 +1,8 @@
 // Surfing at Jukdo beach in Yangyang: the day, the waves over the sand bed, the board on them, and the module itself in a world without a page.
 import assert from 'node:assert/strict';
+import { Matrix4, Vector3 } from 'three';
 import { visit } from './helpers/east-world.mjs';
+import { personDouble } from './helpers/person-double.mjs';
 import { EAST } from '../public/visit/east/list.js';
 import { PLACES } from '../public/visit/places.js';
 import * as R from '../public/visit/east/surf/plan.js';
@@ -34,8 +36,13 @@ for (const H of [.6, 1, 1.6]) {
 // lying down the wave still carries one in, straight and slower along the shore; without paddling nothing is caught and the foam pushes one back
 { const a = session(1, { prone: true }).s.last, b = session(1).s.last; assert.equal(a.stood, 0); assert.ok(a.far < b.far, `${a.far} ${b.far}`); const { s, notes } = session(1, { lazy: true }, 240); assert.equal(s.rides, 0); assert.ok(!notes.includes('caught')); }
 { const sea = R.createSea(1.2, 2), s = R.createSurfer(sea, 30, 0); let pushed = 0; for (let i = 0; i < 20 * 60; i++) { sea.step(.05); const u = s.u; s.step(.05, 0, 0, false); if (s.note === 'washed') pushed++; assert.ok(s.u <= u + 1e-9, 'never carried out to sea'); } assert.ok(pushed >= 2, 'broken waves wash over one who sits inside the break'); }
-// standing across the wave when the foam arrives ends in the water, and the rider gets back on the board
-{ const { s, notes } = session(1.2, { hold: 99, dir: -1 }, 900), k = notes.indexOf('foam'); assert.ok(k >= 0 || notes.includes('beach'), notes.join(' ')); }
+// The same set catches a rider side-on, but lets one who straightened up beforehand ride through the foam.
+// A rider who fell recovers, catches another wave and rides it to shore.
+{ const across = session(.6, { hold: 5, dir: -1 }, 220), straight = session(.6, { hold: 1, dir: -1 }, 220);
+  const rides = x => x.notes.filter(n => n === 'caught' || n === 'foam' || n === 'beach');
+  assert.deepEqual(rides(across), ['caught', 'foam', 'caught', 'beach']); assert.equal(across.s.mode, 'out');
+  assert.deepEqual(rides(straight), ['caught', 'beach']);
+}
 // A turns left of the way one looks: out to sea first, then round toward the shore
 { const sea = R.createSea(.5, 1), s = R.createSurfer(sea, 60, 0); for (let i = 0; i < 20; i++) s.step(.05, 1, 1); assert.ok(s.a > 0 && s.v < 0 && s.u > 60); }
 
@@ -48,13 +55,43 @@ const F = w.P.F, sea = w.P.sea; assert.ok(sea && sea.H > .3 && sea.H < 2.2); ass
 w.go(w.P.spot.x + 1, w.P.spot.z); assert.ok(w.offers().some(o => o.icon === '🎫')); w.P.enter(); assert.equal(w.P.me, null, 'no board, no surfing'); assert.ok(/빌리세요/.test(w.said.at(-1)));
 await w.P.rent(); assert.equal(w.won, 1e6 - 30000); assert.ok(!w.offers().some(o => o.icon === '🎫')); w.go(...w.P.world(-3, 0)); assert.ok(w.offers().some(o => o.icon === '🌊'), 'the sea is offered at the waterline');
 w.P.enter(); const m = w.P.me; assert.ok(m && w.G.st.seat, 'on the board'); assert.ok(!w.offers().length);
+assert.equal(w.G.st.costume?.id, 'surf'); w.G.st.seat(.05); w.run(.05);
+assert.equal(w.G.st.seat.doing.sit, .3, 'seated while waiting for a set');
 const o = {}, play = secs => { for (let t = 0; t < secs && w.G.st.seat && m.mode !== 'ride'; t += .05) { const [steer, go] = bot(w.P.sea, m, o); w.G.keys = new Set([...(steer > 0 ? ['KeyA'] : steer < 0 ? ['KeyD'] : []), ...(go ? ['KeyW'] : [])]); w.G.st.seat(.05); w.run(.05); } };
 play(400); assert.equal(m.mode, 'ride', 'caught a wave'); assert.ok(/잡았습니다/.test(w.said.join(' '))); assert.equal(w.G.coverAt(w.pos.x, w.pos.z), 3, 'out on the sea');
+const act = w.G.st.seat.doing; assert.equal(act.sit, 0, 'no seated legs while lying down'); assert.equal(act.do, 'fly');
+w.G.keys = new Set(['KeyW']);
+for (let i = 0; i < 18; i++) {
+  const u = m.u, v = m.v; w.G.st.seat(.05); w.run(.05);
+  assert.ok(Math.hypot(m.u - u, m.v - v) < .6, 'no jump from the crest to the face');
+}
+assert.ok(m.standing); assert.equal(act.sit, 0); assert.equal(act.do, 'snowboard');
+// Compare the rider's ankle joints to the actual deck frame, including the wave slope, on the first pose frame.
+const mesh = w.mesh(), board = new Matrix4().fromArray(mesh.skeleton.boneMatrices, 16).invert();
+for (const body of ['m', 'f']) {
+  const rider = personDouble({ body }, { scale: 1 });
+  rider.obj.position.copy(w.pos).sub(mesh.position); rider.obj.rotation.y = w.G.st.yaw;
+  rider.acts.start(act.do, { arg: act.arg }); rider.step(.05);
+  const at = n => rider.joints[n].getWorldPosition(new Vector3()).applyMatrix4(board);
+  const l = at('Foot.L'), r = at('Foot.R');
+  assert.ok(l.z > .15 && r.z < -.25 && at('Hips').y > .5, 'standing with the front foot toward the nose');
+  for (const p of [l, r]) assert.ok(Math.abs(p.x) < .15 && p.y > .14 && p.y < .21, 'both ankles over the deck');
+  rider.dispose();
+}
 w.G.keys = new Set(['KeyW']); for (let t = 0; t < 90 && w.G.st.seat; t += .05) { w.G.st.seat(.05); w.run(.05); } w.G.keys = new Set();
 assert.equal(w.G.st.seat, null, 'the ride ends on the beach'); assert.equal(w.P.me, null); assert.ok(m.last.stood > 3, 'stood up'); assert.ok(/서서 탔습니다|일어서서 파도를 탔습니다/.test(w.said.join(' ')), w.said.slice(-3).join(' | ')); assert.ok(/물가로 나왔습니다/.test(w.said.at(-1)));
 assert.ok(w.P.uv(w.pos.x, w.pos.z)[0] < 6, 'set down at the waterline'); assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones');
+assert.equal(w.G.st.costume, null, 'returns the suit with the board');
 // a jump on the map lets go of the board; nothing is rented in the evening
+const uniform = w.G.st.costume = { id: 'job' };
 w.go(...w.P.world(-3, 0)); w.P.enter(); assert.ok(w.P.me); const far = w.pos.x + 900; w.G.st.pos.x = far; w.G.st.seat?.(.05); assert.equal(w.P.me, null); assert.equal(w.G.st.pos.x, far);
-w.K.kept.rent = null; w.set(2026, 10, 10, 20).run(1); await w.P.rent(); assert.ok(/빌려주지 않습니다/.test(w.said.at(-1))); assert.equal(w.won, 1e6 - 30000);
-w.go(w.pos.x + 3000, w.pos.z).run(1); assert.equal(w.shown.size, 0, 'put away'); w.P.dispose();
+assert.equal(w.G.st.costume, uniform, 'never changes an existing outfit on another visit');
+w.G.st.costume = null; w.go(...w.P.world(-3, 0)).run(1);
+w.P.enter(); w.G.st.seat(.05);
+const destination = w.pos.x + 3000; w.go(destination, w.pos.z).run(1); // unload before a seat tick
+assert.equal(w.pos.x, destination); assert.equal(w.G.st.seat, null); assert.equal(w.G.st.costume, null);
+assert.equal(w.shown.size, 0, 'put away');
+w.K.kept.rent = null; w.go(bx, bz).set(2026, 10, 10, 20).run(3); assert.equal(w.shown.size, 1, 'one fresh mesh on return');
+await w.P.rent(); assert.ok(/빌려주지 않습니다/.test(w.said.at(-1))); assert.equal(w.won, 1e6 - 30000);
+w.P.dispose(); assert.equal(w.shown.size, 0);
 console.log('visit-east-surf ok:', tri, 'triangles');

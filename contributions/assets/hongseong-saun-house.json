@@ -1,0 +1,19 @@
+{
+  "id": "hongseong-saun-house",
+  "kind": "landmark",
+  "name": "Saun House, Hongseong (홍성 사운고택)",
+  "files": [
+    "models/heroes/hongseong-saun-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.743278,
+    36.498106
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0001980000000-34. Documented there and shown: south facing house of the 19th century, gate range in one line with a raised gate, guest quarters in one line with the middle gate at one end, women's quarters on an L plan, store range along the east side of the court, inner guest quarters beyond it with their own wall and gate, pond with willows. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0064181) adds 6, 5 and 4 bays, the order of the rooms, square posts, the projecting kitchen of two bays and the rock island. The middle gate stands on the right as seen from the front, as in the photographs. Read by eye from the official photographs: field stones in white mortar under the kitchen windows, white leaves beside the doors, dark stone base in two steps, steps to the middle gate, mortar at the eave tiles, clipped shrubs, the inner guest quarters with a white kitchen bay. Estimated: the map has no outline: position round the official point, all bay widths, heights and distances, shape and size of the pond and the line of the walls. The strokes on the name board only suggest writing. Left out: the pine wood around the house and the small opening between the inner guest quarters and the court."
+}

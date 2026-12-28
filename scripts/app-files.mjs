@@ -23,6 +23,7 @@ export const PACKS = [
   ['gyeongsang', 0, '부산, 대구, 울산, 경상', 'Busan, Daegu, Ulsan and Gyeongsang'],
   ['jeju', 0, '제주', 'Jeju'],
   ['north', 0, '북한', 'North Korea'],
+  ['regional', 0, '지역 탐색', 'Regional explorer'],
 ];
 const AREA = { 서울: 'seoul', 경기: 'capital', 인천: 'capital', 강원: 'gangwon', 대전: 'chungcheong', 세종: 'chungcheong', 충남: 'chungcheong', 충북: 'chungcheong',
   광주: 'jeolla', 전북: 'jeolla', 전남: 'jeolla', 대구: 'gyeongsang', 경북: 'gyeongsang', 울산: 'gyeongsang', 부산: 'gyeongsang', 경남: 'gyeongsang', 제주: 'jeju' };
@@ -42,6 +43,21 @@ export function sorter(dist) {
     for (const [sido, , a, o] of places) { const d = ((lat - a) * 1.25) ** 2 + (lon - o) ** 2; if (d < least) { least = d; best = sido; } }
     return AREA[best] || 'base';
   };
+  // Keep the directory and sign index available offline. Route bodies
+  // travel with the optional region, even across province boundaries.
+  const buses = new Map();
+  const busRoot = 'data/regional-transit/';
+  const directory = busRoot + 'index.json';
+  if (fs.existsSync(path.join(dist, directory))) {
+    const regions = { chungcheong: 'chungcheong', gangwon: 'gangwon', gyeonggi: 'capital',
+      gyeongbuk: 'gyeongsang', gyeongnam: 'gyeongsang', jeju: 'jeju', jeolla: 'jeolla' };
+    for (const { id, bbox: [west, south, east, north] } of read(directory).regions) {
+      const region = id.startsWith('kr-') && regions[id.split('-')[1]];
+      const group = region || area((south + north) / 2, (west + east) / 2);
+      // These are regional operators. Bucheon and Hanam both extend into Seoul.
+      buses.set(busRoot + id + '.json', group === 'seoul' ? 'capital' : group);
+    }
+  }
   const heroes = new Map(), towns = new Map();
   for (const { id, lat, lon } of read('data/world-static.json').heroLandmarks) {
     if (!(lat && lon)) continue;
@@ -57,6 +73,14 @@ export function sorter(dist) {
     return votes ? Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0] : 'seoul';
   };
   return file => {
+    if (buses.has(file)) return buses.get(file);
+    if (file.startsWith('korea/regional-pages/') || file === 'app-ext/regional-index.json' ||
+        file.startsWith('app-ext/regional/')) return 'regional';
+    // Static trip directories belong with search, even when the playable
+    // vehicles for the same area are installed as a separate bus pack.
+    if (file === 'app-ext/regional-initials.json' || file.startsWith('korea/bus-links/') ||
+        file.startsWith('korea/coach-links/') || file.startsWith('korea/rail-links/') ||
+        file.startsWith('korea/rail-inbound/')) return 'regional';
     if (file.startsWith('models/khs/')) return 'palaces';
     if (file.startsWith('north/')) return 'north';
     if (file.startsWith('models/heroes/')) return hero(path.posix.basename(file).replace(/\.\w+$/, ''));

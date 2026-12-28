@@ -95,7 +95,7 @@ for (const kind of beasts) {
     [lo, hi] = [min(lo, y), max(hi, y)];
     assert(lowest(eats, t, FARAWAY) > -.03, `${kind}: ${lowest(eats, t, FARAWAY).toFixed(3)} m, under the ground at ${t} s`);
   }
-  if (!['dog', 'cat'].includes(kind)) assert(lo < .06 && hi > .3 * tall, `${kind}: mouth between ${lo.toFixed(2)} and ${hi.toFixed(2)} m`);
+  if (!['dog', 'cat'].includes(kind) && !KINDS[kind].bow) assert(lo < .06 && hi > .3 * tall, `${kind}: mouth between ${lo.toFixed(2)} and ${hi.toFixed(2)} m`);
 
   // lying: the belly on the ground, nothing under it, lower than standing
   if (KINDS[kind].drop) {

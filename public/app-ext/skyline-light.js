@@ -194,6 +194,11 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
   const stillAt=new T.Vector3(1e9,0,0);
   let stillSun='', still=0, missing=0, retries=0;
   const paceAt=new T.Vector3(1e9,0,0); let paceT=0, speed=0;
+  // Where the centre was at the last update. A cut is a jump from one update to the next (a teleport, another camera), and a strip
+  // whose own centre is FAR behind shows on no pane any more (px.0.1.glsl fades it out between 60 and 150 m). Until 2026-12-28 a cut
+  // was 20 m between the centre and the strip's own, which a car covers before the strip is whole: from 108 km/h the mirror of the
+  // street went out and came back up to once a second, and above 120 km/h it stayed out for panes further than 42 m.
+  const seen=new T.Vector3(1e9,0,0), CUT=20, FAR=150;
   const blend = !paint && new T.ShaderMaterial({
     uniforms: { strip: { value: null }, weight: { value: 1 } },
     vertexShader: `
@@ -303,7 +308,9 @@ export function createCityLight(T, renderer, camera, {scene, env, cityLight: u, 
       write.setSize(4*size,size);
     }
     const pos=anchor?.(centre) ? centre : camera.position;
-    if (env.cutaway || preset!==env.tod || pos.distanceToSquared(origin)>400) {
+    const jumped=pos.distanceToSquared(seen)>CUT*CUT;
+    seen.copy(pos);
+    if (env.cutaway || preset!==env.tod || jumped || pos.distanceToSquared(origin)>FAR*FAR) {
       face=0; due=0; preset=env.tod;
       fading=false;
       u.uBlockMix.value=0;

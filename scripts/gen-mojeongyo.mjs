@@ -40,7 +40,7 @@ export function bake(folder,write=false) {
   const {anchor:[x,z,y],coll,plat}=JSON.parse(readFileSync(join(folder,id+'.json')));
   assert.ok(Math.abs(y-heightAt(x,z))<.002,'review north bank datum');
   const data=json(world), map=json(landmarks), o=json('chunks/manifest.json').origin;
-  const encode=d=>Buffer.from(JSON.stringify(d,(_,v)=>Object.is(v,-0)?'_neg_0_':v,d===data?2:0)
+  const encode=d=>Buffer.from(JSON.stringify(d,(_,v)=>Object.is(v,-0)?'_neg_0_':v)
     .replaceAll('"_neg_0_"','-0')+(d===data?'\n':''));
   assert.ok(encode(map).equals(read(landmarks)) && encode(data).equals(read(world)),'review JSON packing');
   assert.ok(data.heroLandmarks.every(a=>a.id!==id && a.name!==name));

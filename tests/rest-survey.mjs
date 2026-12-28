@@ -15,6 +15,11 @@ import { overlap, rect, spots } from '../scripts/lib/regional-rests/bays.mjs';
 import { around } from '../scripts/lib/regional-rests/surroundings.mjs';
 import { inside, readName, restSites } from '../scripts/lib/regional-rests/sites.mjs';
 
+// Production loads the signs with a reduced Three.js namespace.
+const supplied = fs.readFileSync('src/street-props-bundle.js', 'utf8').match(/const L = { THREE: {([^}]+)}/)[1].split(/, */).map(s => s.trim());
+for (const [, key] of fs.readFileSync('public/props/rest-survey/signs.js', 'utf8').matchAll(/THREE\.(\w+)/g))
+  assert(supplied.includes(key), 'Missing THREE.' + key + ' in the street props bundle');
+
 // 1. Names and joining of the source
 assert.deepEqual(readName('사천휴게소_부산방향'), { name: '사천휴게소', toward: '부산' });
 assert.deepEqual(readName('시흥 졸음쉼터 하행'), { name: '시흥졸음쉼터', toward: '' });

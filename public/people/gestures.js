@@ -153,6 +153,9 @@ const LIST = {
   scooter: [0, (o) => { both(o, s => o.hand(s, { off: [.06, -.50, .66], palm: [-.05, -1, .2], fingers: [-.1, -.15, 1], pole: [.8, -.7, -.4], hand: 'shaft', via: 'grip', level: true })); o.spine(.03); }],
   cycle: [0, (o, t) => { const a = o.arg?.angle ?? t * 5, h = o.arg?.saddle || .95 * o.scale, Lg = o.leg; o.height(h + o.leg * .02 + .06 * o.scale); o.spine(.55); o.head(-.34);          // angle of the crank
     const z0 = o.joint('Hips')[2] + .20 * Lg; both(o, (s, k) => { const x = a + (k > 0 ? 0 : PI), r = .20 * Lg, y = h - Lg * .72; o.foot(s, [k * .10 * o.scale, y + r * cos(x) + .10, z0 + r * sin(x) - .10], null, o.w, [k * .06, .4, 1]); o.hand(s, { off: [.04, -.52, .74], palm: [-.15, -.95, .3], fingers: [-.1, -.25, 1], pole: [.8, -.8, -.2], hand: 'shaft', via: 'grip', level: true }); }); }],
+  // astride a horse (visit/east/horse/). arg.saddle: the top of the saddle over the feet's ground, arg.lean: forward with the speed
+  horse: [0, (o) => { const a = o.arg || {}, h = a.saddle || 1.19, Lg = o.leg, v = a.lean || 0; o.height(h + Lg * .02 + .06 * o.scale); o.spine(.05 + v); o.head(-.03 - v * .6); const z0 = o.joint('Hips')[2];
+    both(o, (s, k) => { o.foot(s, [k * .31 * o.scale, h - Lg * .68, z0 + .04 * Lg], null, o.w, [k * .8, .35, 1]); o.hand(s, { off: [-.13, -.58, .4], palm: [-.3, -.9, .1], fingers: [-.2, -.3, 1], pole: [.8, -.8, -.3], hand: 'shaft', via: 'grip' }); }); }, { ease: .3 }],
 
   // ---- first aid (traffic-ext/ambulance.js). arg.p: the middle of what both hands are on, in the person's own space
   tend: [0, (o, t) => { // down beside somebody who lies on the ground: hands on the chest, now and then a press or a look at the face
@@ -160,6 +163,13 @@ const LIST = {
     kneel(o, .42); o.spine(.72); o.head(.12 - .10 * look, .35 * look * (o.side === 'R' ? 1 : -1));
     both(o, (s, k) => o.hand(s, { point: [p[0] + k * (o.arg.press ? .015 : .085) * z, p[1] + (.045 - .040 * press) * z + (o.arg.press && k > 0 ? .03 : 0), p[2] + (k > 0 ? .02 : -.02)], palm: [-.1, -1, 0], fingers: [-.35, -.15, 1], pole: [1, -.1, -.5], hand: 'flat', via: 'palm' }));
   }, { ease: .55 }],
+  // chest compressions on somebody or on a training doll: arms straight, the shoulders over the hands, the weight of the back does it.
+  // arg.p: the middle of the chest. arg.k: how far it is pressed now, 0 to 1 (5.5 cm). Without k the person keeps a steady beat of 110 a minute
+  compress: [0, (o, t) => {
+    const z = o.scale, p = o.arg?.p || [0, .22, .42 * z], k = o.arg?.k ?? (.5 - .5 * cos(t * TURN * 110 / 60)), y = p[1] - .055 * k;
+    kneel(o, .22); o.spine(1.24 + .16 * k); o.head(-.22);
+    both(o, (s, m) => o.hand(s, { point: [p[0] + m * .012 * z, y + (m > 0 ? .055 : .025) * z, p[2] + (m > 0 ? .01 : -.01)], palm: [0, -1, 0], fingers: [-.55, -.05, .85], pole: [1, 0, -.15], hand: 'flat', via: 'palm' }));
+  }, { ease: .45 }],
   push_bed: [0, (o) => { // both hands on a bar: a stretcher, up or folded low. arg.wide: half the distance between the hands
     const p = o.arg?.p; if (!p) return; const z = o.scale, low = smooth((.80 * z - p[1]) / (.55 * z)), w = o.arg.wide ?? .19;
     if (low > .01) crouch(o, .80 * low, .16 + .62 * low); else o.spine(.12);
@@ -282,7 +292,7 @@ export function createActor() {
     start(name, options = {}) { const g = GESTURES[name]; if (!g) return null; let a = on.find(x => x.g === g && !x.ending && x.key === options.key); if (a) Object.assign(a, options); else on.push(a = { g, t: 0, k: 0, side: 'R', weight: 1, ...options }); return a; },
     stop(name) { for (const a of on) if (!name || a.g.name === name) a.ending = true; },
     playing: name => on.some(a => a.g.name === name && !a.ending),
-    active: () => on.map(a => ({ name: a.g.name, side: a.side, arg: a.arg, ending: a.ending })),
+    active: () => on.map(a => ({ name: a.g.name, side: a.side, arg: a.arg, ending: a.ending, t: a.t, need: a.need })),
     needs() { return on.filter(a => (a.need || a.g.need) && !this.mute?.(a.key)).map(a => ({ name: a.need || a.g.need, side: a.side, colour: a.colour, fold: a.fold, wide: a.wide, to: a.to })); },
     // Baked poses only need the gesture clock, not a list of joint overrides.
     get busy() { return on.length > 0; },
@@ -291,7 +301,8 @@ export function createActor() {
     },
     step(dt) {
       this.advance(dt);
-      return on.map(a => ({ name: a.g.name, run: a.g.run, t: a.t, u: a.g.seconds ? Math.min(1, a.t / a.g.seconds) : 0, w: (a.ending && a.g.out ? 1 : smooth(a.k)) * a.weight, off: a.ending && a.g.out ? 1 - a.k : 0, side: a.side, arg: a.arg }));
+      // A ride can fit the same gesture to its moving equipment while the local feature is active.
+      return on.map(a => ({ name: a.g.name, run: typeof a.arg?.poseRide === 'function' ? a.arg.poseRide : a.g.run, t: a.t, u: a.g.seconds ? Math.min(1, a.t / a.g.seconds) : 0, w: (a.ending && a.g.out ? 1 : smooth(a.k)) * a.weight, off: a.ending && a.g.out ? 1 - a.k : 0, side: a.side, arg: a.arg }));
     },
   };
 }

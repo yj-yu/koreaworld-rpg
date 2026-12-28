@@ -6,14 +6,23 @@ const { hypot, sin, cos, PI, max, min, floor } = Math;
 export const hash = (a, b, c = 0) => { let h = Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663) ^ Math.imul(c | 0, 83492791); h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h = Math.imul(h ^ h >>> 12, 0x297a2d39); return ((h ^ h >>> 15) >>> 0) / 4294967296; };
 export const tint = (c, k) => c.map(v => max(0, min(1, v * k)));
 export const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+/** Glow of mark() too weak to be seen: the wear of street furniture (rust, chipped paint) leaves these faces alone. WORN: the same for the shader, see app-ext/prop-wear.js */
+export const UNWORN = .012, WORN = '(1. - step(.006, vNat.y) * step(vNat.y, .02))';
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = v => { const l = hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
 // Every shape is placed through the current frame: at(x, y, z, yaw) moves the origin, +z is the way a piece faces, y up, metres.
 export function sculpt() {
-  let P = [], N = [], C = [], K = [], ox = 0, oy = 0, oz = 0, s = 0, c = 1, ground = 0, glow = 0, sway = 0;
+  let uv = null, P = [], N = [], C = [], K = [], ox = 0, oy = 0, oz = 0, s = 0, c = 1, ground = 0, glow = 0, sway = 0;
   const w = p => [ox + c * p[0] + s * p[2], oy + p[1], oz - s * p[0] + c * p[2]], wn = n => [c * n[0] + s * n[2], n[1], -s * n[0] + c * n[2]];
   const S = {
+    // Map the triangles added at the current origin. The street grain
+    // and text share a UV buffer but have separate aNat.z flags.
+    pattern(project) {
+      uv ||= [];
+      for (let i = uv.length / 2 * 3; i < P.length; i += 9) project(uv, P, i, ox, oy, oz);
+      return S;
+    },
     get tris() { return P.length / 9; },
     at(x, y, z, yaw = 0) { ox = x; oy = y; oz = z; s = sin(yaw); c = cos(yaw); return S; },
     // flat things lying on the ground get the street light fill of the ground at night (ground 1); lamps and lit panels glow at night (glow 0..1). w: grass moves in the wind, fully at w metres over its foot; cloth: w(point) gives the share itself
@@ -62,11 +71,40 @@ export function sculpt() {
     // grass blade or leaf: one triangle, drawn from both sides by turning it twice (2 triangles)
     blade(x, y, z, h, wd, yaw, lean, col) { const u = [cos(yaw) * wd / 2, -sin(yaw) * wd / 2], t = [x + sin(yaw) * lean, y + h, z + cos(yaw) * lean], a = [x - u[0], y, z - u[1]], b = [x + u[0], y, z + u[1]], n = [0, 1, 0]; S.tri(a, b, t, col, [n, n, n]); return S.tri(b, a, t, col, [n, n, n]); },
     // ax, az: a point near the shape that its places are counted from. At the south coast a 32 bit number of world metres moves in steps of 3 cm
-    done(ax = 0, az = 0) { for (let i = 0; i < P.length; i += 3) { P[i] -= ax; P[i + 2] -= az; } const n = P.length / 3, o = { n, ax, az, p: new Float32Array(P), v: new Int8Array(n * 4), c: new Uint8Array(n * 4), k: new Uint8Array(n * 4) }; for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) { o.v[i * 4 + j] = Math.round(N[i * 3 + j] * 127); o.c[i * 4 + j] = Math.round(max(0, min(1, C[i * 3 + j])) * 255); } o.k[i * 4] = K[i * 3] * 255; o.k[i * 4 + 1] = K[i * 3 + 1] * 255; o.k[i * 4 + 3] = K[i * 3 + 2] * 255; o.c[i * 4 + 3] = 255; } P = N = C = K = null; return o; },
+    done(ax = 0, az = 0) {
+      for (let i = 0; i < P.length; i += 3) { P[i] -= ax; P[i + 2] -= az; }
+      const n = P.length / 3, o = {
+        n, ax, az, p: new Float32Array(P),
+        v: new Int8Array(n * 4), c: new Uint8Array(n * 4), k: new Uint8Array(n * 4),
+      };
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < 3; j++) {
+          o.v[i * 4 + j] = Math.round(N[i * 3 + j] * 127);
+          o.c[i * 4 + j] = Math.round(max(0, min(1, C[i * 3 + j])) * 255);
+        }
+        o.k[i * 4] = K[i * 3] * 255;
+        o.k[i * 4 + 1] = K[i * 3 + 1] * 255;
+        o.k[i * 4 + 3] = K[i * 3 + 2] * 255;
+        o.c[i * 4 + 3] = 255;
+      }
+      if (uv) {
+        if (uv.length !== n * 2) throw new Error('Incomplete surface pattern');
+        o.u = new Uint16Array(uv);
+        for (let i = 0; i < n; i++) o.k[i * 4 + 2] = 64;
+      }
+      P = N = C = K = uv = null; return o;
+    },
   };
   return S;
 }
 
+// The street wear map has both fine grain and larger patches. Only the
+// ivy uses them. The grain stays with each stem when the pool moves.
+const LEAVES = `if (vInk.z > .1 && vInk.z < .5 && uWear > .01) {
+  vec2 spot = texture2D(tWear, vInk.xy * 4.).rb;
+  diffuseColor.rgb *= clamp(1. + (spot.y - .5) * 3.4 + (spot.x - .33) * .93, .34, 1.85);
+}
+`;
 const INK = `float ink = vInk.z > .5 ? texture2D(uNatInk, vInk.xy).r : 1.;
 #ifdef ALPHA_TO_COVERAGE
 if (vInk.z > .5) { diffuseColor.a = smoothstep(.085, .865, ink); if (diffuseColor.a == 0.) discard; }
@@ -74,6 +112,47 @@ if (vInk.z > .5) { diffuseColor.a = smoothstep(.085, .865, ink); if (diffuseColo
 if (ink < .42) discard;
 #endif`;
 export const CAP = 30000, LOW = 15000; // corners: 10,000 triangles at most (20,000 with their shadow), 5,000 on low settings, nearest sites first
+
+// Most lettering belongs to the base. A notice can be built entirely
+// in the near mesh even when the monument has its own far inscription.
+export function recordText(out, line) {
+  if (line[9] === 'near') (out.nearWords ||= []).push(line);
+  else out.words.push(line);
+}
+
+/** Append base geometry before its lettering and close-up details. A site
+ * made of detail alone (no far geometry) can still stand on its own. */
+export function appendSite(parts, big, id, b, d, low) {
+  const k = low && !b.own ? .55 : 1, to = b.own ? big : parts;
+  const parent = b.far.n ? id : b.requires;
+  if (d < b.R * k && b.far.n) to.push({ id, d, g: b.far, requires: b.requires });
+  if (d < b.F * k && b.near.n) {
+    const detail = id + '+';
+    to.push({ id: detail, d: d + (b.own ? 1e4 : 5), g: b.near, requires: parent });
+    // Equal priority, stable order: a board can fit without its lettering,
+    // but the lettering must never be selected without its board.
+    if (b.near.words && d < 45 && !b.own) {
+      parts.push({ id: detail + '"', d: d + 5, g: b.near.words, requires: detail });
+    }
+  }
+  // Large sites use a different pool without an atlas.
+  if (b.words && d < 45) parts.push({ id: id + '"', d, g: b.words, requires: b.own ? null : parent });
+}
+
+/** A small detail can fit in the remaining vertex budget when its support
+ * did not. Skip it and keep looking for a complete site that fits. */
+export function selectParts(parts, cap, use) {
+  const selected = new Set();
+  let n = 0;
+  for (const p of parts) {
+    if (!p.g.n || n + p.g.n > cap || (p.requires && !selected.has(p.requires))) continue;
+    use.push(p);
+    selected.add(p.id);
+    n += p.g.n;
+  }
+  return n;
+}
+
 export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'nature-details') {
   const BA = THREE.BufferAttribute, geo = new THREE.BufferGeometry(), U = { uNatFill: { value: new THREE.Color(0) }, uNatGlow: { value: 0 }, uNatInk: { value: atlas?.texture || null }, uNatV: { value: 1 }, uNatT: { value: 0 } };
   if (atlas) U.uNatV.value = atlas.vScale;
@@ -83,9 +162,9 @@ export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'na
   const mat = wear(new THREE.MeshLambertMaterial({ vertexColors: true })), prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, r) => {
     prev?.call(mat, s, r); Object.assign(s.uniforms, U);
-    s.vertexShader = 'attribute vec4 aNat;\nattribute vec2 aNatUv;\nuniform float uNatV;\nuniform float uNatT;\nvarying vec2 vNat;\nvarying vec3 vInk;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNat = aNat.xy;\nvInk = vec3(aNatUv.x, aNatUv.y * uNatV, aNat.z);\nif (aNat.w > 0.) { float natA = uNatT * 1.3 + (modelMatrix * vec4(position, 1.)).x * .22 + (modelMatrix * vec4(position, 1.)).z * .13; transformed.xz += aNat.w * vec2(.17, .08) * (sin(natA) + .45 * sin(natA * 2.7) + .6); }');
+    s.vertexShader = 'attribute vec4 aNat;\nattribute vec2 aNatUv;\nuniform float uNatV;\nuniform float uNatT;\nvarying vec2 vNat;\nvarying vec3 vInk;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNat = aNat.xy;\nvInk = vec3(aNatUv.x, aNatUv.y * (aNat.z > .5 ? uNatV : 1.), aNat.z);\nif (aNat.w > 0.) { float natA = uNatT * 1.3 + (modelMatrix * vec4(position, 1.)).x * .22 + (modelMatrix * vec4(position, 1.)).z * .13; transformed.xz += aNat.w * vec2(.17, .08) * (sin(natA) + .45 * sin(natA * 2.7) + .6); }');
     s.fragmentShader = 'varying vec2 vNat;\nvarying vec3 vInk;\nuniform sampler2D uNatInk;\nuniform vec3 uNatFill;\nuniform float uNatGlow;\n' + s.fragmentShader
-      .replace('#include <alphatest_fragment>', INK).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vNat.x * min(uNatFill / .17, vec3(1.)) + vNat.y * uNatGlow * 2.2);');
+      .replace('#include <alphatest_fragment>', s.uniforms.tWear && s.uniforms.uWear ? LEAVES + INK : INK).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vNat.x * min(uNatFill / .17, vec3(1.)) + vNat.y * uNatGlow * 2.2);');
   };
   const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + '|nature-3';
   const mesh = new THREE.Mesh(geo, mat); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false;
@@ -96,7 +175,7 @@ export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'na
     mesh, U, get count() { return geo.drawRange.count; },
     // parts: [{ id, g: done() result }], nearest first
     show(parts, cap = CAP) {
-      const use = []; let n = 0; for (const p of parts) if (p.g.n && n + p.g.n <= cap) { use.push(p); n += p.g.n; }
+      const use = [], n = selectParts(parts, cap, use);
       const s = use.map(p => p.id).sort().join(); if (s === sig) return n; sig = s;
       let o = 0, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; const mx = use[0]?.g.ax || 0, mz = use[0]?.g.az || 0, A = at.position.array;
       for (const { g } of use) { const dx = (g.ax || 0) - mx, dz = (g.az || 0) - mz; for (let i = 0; i < g.p.length; i += 3) { A[o * 3 + i] = g.p[i] + dx; A[o * 3 + i + 1] = g.p[i + 1]; A[o * 3 + i + 2] = g.p[i + 2] + dz; } at.normal.array.set(g.v, o * 4); at.color.array.set(g.c, o * 4); at.aNat.array.set(g.k, o * 4); if (g.u) at.aNatUv.array.set(g.u, o * 2); o += g.n; for (let i = 0; i < g.p.length; i++) { const j = i % 3, v = g.p[i] + (j === 0 ? dx : j === 2 ? dz : 0); if (v < lo[j]) lo[j] = v; if (v > hi[j]) hi[j] = v; } }

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { signalPhaseState, signalFlash, turnOf, SIGNAL_VEH as V, createTrafficManager, setFleetSpecs, loadTrafficPack } from '../src/traffic/index.js';
 import { leftArrow, throughEnd, CYCLE_STD } from '../src/traffic/signals.js';
 import { corridorOffset } from '../src/traffic/road-graph.js';
-import { throughGreen, CROSS_S } from '../public/traffic-ext/signal-plan.js';
+import { throughGreen, planSignals, CROSS_S } from '../public/traffic-ext/signal-plan.js';
 import { setTrafficMeta } from '../src/props/streetlights.js';
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
@@ -58,6 +58,23 @@ try {
   const main = planned.filter(L => L.s1 !== 21).length;
   assert.ok(planned.length > 3500 && main > planned.length * .7, `${main} of ${planned.length}`);
 
+  { // 1b) 왼쪽으로 나갈 길이 있는 축만 좌회전 화살표를 켠다. 길 중간 횡단보도와 우회전만 되는 어귀는 그만큼 직진 녹색이 길다
+    const plan = (arms, ms) => {
+      const N = [[0, 0, 0, []]], E = [], at = (x, z) => N.push([x, z, 0, []]) - 1, add = (u, v, o = {}) => {
+        const [ax, az] = N[u], [bx, bz] = N[v], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
+        N[u][3].push(E.length); E.push({ id: E.length, u, v, L, w: 18, c: 1, el: -1, ea: 0, dx0: dx, dz0: dz, dx1: dx, dz1: dz, pts: [ax, az, bx, bz], ...o });
+      };
+      for (const [x, z, way] of arms) { const n = at(x, z); if (way !== 'out') add(n, 0, ms ? { ms: [[80, 0, 0]] } : { el: 0, ea: x ? 0 : 1 }); if (way !== 'in') add(0, n); }
+      const L = [0, 0, 1, 0, 0, 0, 1, 12]; L.real = 1;
+      for (const _ of planSignals({ edges: E, nodes: N, lights: [L] }, () => false));
+      return L;
+    };
+    const cross = plan([[-100, 0], [100, 0], [0, -100], [0, 100]]), mid = plan([[-100, 0], [100, 0]], true), right = plan([[-100, 0, 'in'], [100, 0, 'out'], [0, 100, 'out']]);
+    assert.ok(leftArrow(cross, 0) && leftArrow(cross, 1), 'a crossroads keeps both arrows');
+    assert.ok(!leftArrow(mid, 0) && throughEnd(mid, 0) === mid.s1 - 4, 'a crossing between junctions has no arrow');
+    assert.ok(!leftArrow(right, 0), 'nor has an approach that can only turn right');
+  }
+
   // 2) 큰길을 곧게 달리는 차가 신호에 걸리는 비율: 배분과 연동이 없던 때와 견준다
   const box = e => Math.hypot(e.pts[0] - lights[e.el][0], e.pts[1] - lights[e.el][1]) < Math.max(10, lights[e.el][7] * .6);
   const ahead = e => { let b = null, d = .7; for (const id of nodes[e.v][3]) { const c = edges[id], q = e.dx1 * c.dx0 + e.dz1 * c.dz0; if (c.v !== e.u && q > d) { d = q; b = c; } } return b; };
@@ -91,7 +108,11 @@ try {
   assert.ok(runs.length > 60 && after < .42 && after < before * .7, `red share ${before.toFixed(2)} to ${after.toFixed(2)} over ${runs.length} roads`);
 
   // 3) 좌회전 차: 직진 녹색에는 기다리고, 적색 위의 화살표가 켜지면 떠난다 (2026-12-25, 여의도에서 앞차가 끝없이 섰다)
-  const car = traffic.agents.find(a => !a.isBus && a.kind === 'sedan');
+  // The first update reapplies noon traffic density. Slot zero can retire
+  // before reaching the light, so use the most persistent regular sedan.
+  const car = traffic.agents.filter(a => a.kind === 'sedan' && !a.isBus && !a.c0 && !a.rsv && !a.xtra)
+    .sort((a, b) => a.densityRoll - b.densityRoll)[0];
+  assert.ok(car, 'a regular sedan is available for the left turn');
   for (const a of traffic.agents) { a.active = false; a.spT = Infinity; a.off = a !== car; }
   let left;
   for (const e of edges) if (e.el >= 0 && e.L > 70 && !box(e) && lights[e.el].s1 === 21 && leftArrow(lights[e.el], e.ea) && !(lights[e.el][6] & 2)) {
@@ -100,13 +121,23 @@ try {
   }
   const [e, n] = left, L = lights[e.el], sr = nodes[e.v][3].reduce((r, id) => Math.max(r, edges[id].w / 2), e.w / 2) + 7, line = e.L - sr - car.len / 2;
   const eye = new THREE.Vector3(e.mx + 120, 0, e.mz + 120), t0 = 420 - L[4] + e.ea * L.s1;
+  // This sedan represents a vehicle already approaching the stop line.
+  // Keep it in service even when overnight demand removes most slots.
+  car.densityRoll = 0;
   Object.assign(car, { active: true, edge: e, nf: e, nx: n, n2e: null, n2: null, turn: 1, lane: 0, cv: null, bx: -1, bxE: null, bt: 1e9 });
   car.motion.set([line - 12, 6, 0, 0, e.mx, 0, e.mz, e.dx1, e.dz1]);
+  const born = car.spawnN;
+  function drive(frames) {
+    for (let k = 0; k < frames; k++) {
+      traffic.update(1 / 30, eye, null);
+      assert.ok(car.active && !car.off && car.spawnN === born, 'the same sedan stays in service for both phases');
+    }
+  }
   traffic.setSimTime(t0 + 1);
-  for (let k = 0; k < 150; k++) traffic.update(1 / 30, eye, null);
+  drive(150);
   assert.ok(car.edge === e && car.motion[0] < line + .5 && car.motion[1] < .3, 'a left turn waits on the straight green');
   traffic.setSimTime(t0 + 13.1);
-  for (let k = 0; k < 110; k++) traffic.update(1 / 30, eye, null);
+  drive(110);
   assert.ok(car.edge !== e || car.motion[0] > line + 1, 'the arrow on red releases the left turn');
   assert.equal(CROSS_S - 4, 10.5); assert.equal(CYCLE_STD, 42);
   console.log(`[PASS] signal-plan: ${planned.length} lights, ${main} favour the main road, ${kinds.size} timetables without a clash; red met at ${(before * 100).toFixed(0)}% of lights before, ${(after * 100).toFixed(0)}% now, over ${runs.length} roads`);

@@ -318,8 +318,9 @@ const WORN = {
 };
 for (const n in HATS) WORN[n] = HATS[n];
 let dressing = null; // costumes are made with the tools above, once they are all there
-const costume = n => (dressing ||= costumeProps({ clamp, smooth, mix, sub, plus, dot, cross, unit, lin, lerp, basis, facing, press, shell, level, brim, chinStrap, band, keepArc, METAL, GLOSS, WOVEN, RUBBER, PLASTIC, LEATHER, GLOW }))[n];
-for (const n of ['plate-armour', 'space-rig', 'helmet-space', 'helmet-tactical', 'pouches', 'knee-pads', 'helmet-open', 'helmet-full', 'gloves', 'turnout-bands', 'air-tank', 'helmet-fire']) WORN[n] = (...a) => costume(n)(...a);
+const costume = n => (dressing ||= costumeProps({ clamp, smooth, mix, sub, plus, dot, cross, unit, lin, lerp, basis, facing, press, shell, level, brim, chinStrap, band, keepArc, METAL, GLOSS, WOVEN, RUBBER, PLASTIC, LEATHER, GLOW, envelope, neckLoop }))[n];
+for (const n of ['plate-armour', 'space-rig', 'helmet-space', 'helmet-tactical', 'pouches', 'knee-pads', 'helmet-open', 'helmet-full', 'gloves', 'turnout-bands', 'air-tank', 'helmet-fire', 'helmet-miles', 'miles-harness']) WORN[n] = (...a) => costume(n)(...a);
+WORN['helmet-ski'] = WORN['helmet-open'];
 // POLICE in strokes, bent round the chest (side 1) or the back (side -1)
 const POLICE = { P: [[0, 0, 0, 1], [0, 1, .8, 1], [.8, 1, .8, .5], [.8, .5, 0, .5]], O: [[0, 0, 0, 1], [0, 1, .8, 1], [.8, 1, .8, 0], [.8, 0, 0, 0]], L: [[0, 1, 0, 0], [0, 0, .8, 0]], I: [[.4, 0, .4, 1]], C: [[.8, 1, 0, 1], [0, 1, 0, 0], [0, 0, .8, 0]], E: [[.8, 1, 0, 1], [0, 1, 0, 0], [0, 0, .8, 0], [0, .5, .65, .5]] };
 function policeMark(B, s, c, side, { y: up = .085, size = 1, lift = .009 } = {}) {
@@ -459,6 +460,10 @@ export const HELD = {
     B.at([0, -.235, 0]); shape(D / 2, false, col); shape(-D / 2, true, col.map(x => x * .35)); B.ink(col.map(x => x * .32), [.22, 0, 0]).sheet(ring.length, 1, (u, w, i) => { const p = ring[i % ring.length]; return [p[0], p[1], (w - .5) * D]; }, { round: true }); B.ink([.006, .004, .003], RUBBER).sheet(24, 1, (u, w) => [sin(TAU * u) * .050 * w, .315 + cos(TAU * u) * .050 * w, D / 2 + .0008], { round: true, flip: true }); B.ink('#e6d9bd', PLASTIC).tube(line(24, u => [sin(TAU * u) * .052, .315 + cos(TAU * u) * .052, D / 2 + .0008]), .0018, 4);
     B.ink('#2a1c14', WOOD).box([0, .665, D / 2 - .002], [.050, .56, .018], .006).box([0, .115, D / 2 + .004], [.150, .024, .008], .003); B.ink(col.map(x => x * .4), WOOD).box([0, 1.02, D / 2 - .010], [.068, .16, .014], .004, q => [q[0], q[1], q[2] - max(0, q[1] + .08) * .22]); B.ink('#c9ccd0', METAL); for (let i = 0; i < 12; i++) B.box([0, .43 + .52 * (1 - 2 ** (-i / 12)) * 1.0, D / 2 + .0076], [.047, .0014, .0014], .0004); for (let i = 0; i < 6; i++) { const x = (i - 2.5) * .0088; B.tube([[x * 1.15, .118, D / 2 + .010], [x * .82, .945, D / 2 + .0095]], .00055, 4); B.ball([(i < 3 ? 1 : -1) * .042, .975 + (i % 3) * .042, D / 2 - .020], [.008, .006, .006], 6); } B.at(); }],
   leash: ['line', (B, c) => { B.ink(c || '#b5402f', WOVEN).sheet(6, 16, (u, w) => [cos(TAU * u) * .0045, -w, 4 * w * (1 - w) + sin(TAU * u) * .035], { round: true }); }],
+  // on the water (public/beach): a swimming ring about the origin, a surfboard along z with its deck at the origin, a long paddle. No maker's marks
+  'swim-ring': ['both', (B, c) => { const a = lin(c || '#f2c437'), b = lin('#f3f1ea'); B.ink(c, GLOSS).sheet(14, 48, (u, v) => { const t = TAU * u, k = TAU * v, r = .36 + .105 * cos(t); return { p: [sin(k) * r, .098 * sin(t), cos(k) * r], c: floor(v * 7.999) % 2 ? b : a }; }, { round: true }); }],
+  surfboard: ['both', (B, c) => { const wide = t => .285 * max(0, sin(PI * min(1, .05 + t * .94))) ** .55, rise = t => .11 * abs((t - .45) * 1.8) ** 2.4; B.ink(c || '#f3f1ea', GLOSS).sheet(14, 14, (u, t) => { const a = TAU * u; return [cos(a) * (wide(t) + .004), rise(t) - .035 + sin(a) * .035 * (.25 + .75 * sin(PI * min(1, .06 + t * .9))), (t - .5) * 2.4]; }, { round: true }); B.ink('#23262b', RUBBER).box([0, .001, -.78], [.26, .008, .24], .002); }],
+  paddle: ['pole', (B, c) => { B.ink('#2a2d32', PLASTIC).tube([[0, .62, 0], [0, -.95, 0]], .0145, 8).tube([[-.05, .62, 0], [.05, .62, 0]], .014, 7); B.ink(c || '#e2572b', PLASTIC).box([0, -1.14, 0], [.19, .42, .018], .008, q => [q[0] * (1 - .35 * smooth(0, 1, (q[1] - .0) / .21)), q[1], q[2]]); }],
   ...GOODS,
 };
 
@@ -492,7 +497,10 @@ const PATTERN = {
   varsity: 'k = sleeve > .5 ? 1. : 0.; ink = vec3(.86, .79, .62); if (sleeve > .5 && at.y > uCuff - .035) { ink = mix(vec3(.86, .79, .62), diffuseColor.rgb, step(.5, fract(at.y * 80.))); } vec2 c = vec2(at.x - .078, down - .165); float b = abs(c.x) + abs(c.y) * .74; if (sleeve < .5 && b < .032) { k = 1.; ink = mix(vec3(.94, .86, .68), vec3(.55, .10, .04), step(b, .021)); }',
   track: 'k = max(step(abs(down - .165), .020), step(abs(down - .200), .005)) * (1. - sleeve); if (sleeve > .5) k = max(step(abs(at.x - .010), .006), step(abs(at.x + .010), .006)); ink = vec3(.90, .84, .74);',
   herringbone: 'float turn = abs(fract(at.x / .036) - .5) * .036; k = LINE(at.y + turn * 1.3, .0052, .0026, aa.y + aa.x); ink = STEP(.09); lit = 1.;',
+  // blotches of small squares in four shades of the cloth's own colour: work clothes for the field. A generic print, no army's own. camo() below is the same with larger blotches: the points of a far body lie too far apart for these
+  camo: 'vec2 g = floor(at / .008), q = g / 7., f = fract(q), i = floor(q); f = f * f * (3. - 2. * f); float v = mix(mix(DOT(i), DOT(i + vec2(1., 0.)), f.x), mix(DOT(i + vec2(0., 1.)), DOT(i + 1.), f.x), f.y) + (DOT(g + 91.) - .5) * .16 * smoothstep(.016, .005, max(aa.x, aa.y)); k = 1.; lit = 1.; ink = diffuseColor.rgb * (v < .32 ? vec3(.30, .30, .32) : v < .52 ? vec3(1.) : v < .70 ? vec3(1.9, 1.75, 1.6) : vec3(.95, .68, .52));',
 };
+const camo = (x, y) => { const dot = (a, b) => { const h = sin(a * 12.9898 + b * 78.233) * 4375.5453; return h - floor(h); }, a = x / .14, b = y / .14, i = floor(a), j = floor(b), e = q => q * q * (3 - 2 * q), u = e(a - i), w = e(b - j), v = mix(mix(dot(i, j), dot(i + 1, j), u), mix(dot(i, j + 1), dot(i + 1, j + 1), u), w); return v < .32 ? [.30, .30, .32] : v < .52 ? [1, 1, 1] : v < .7 ? [1.9, 1.75, 1.6] : [.95, .68, .52]; };
 export const PATTERNS = Object.keys(PATTERN);          // the crowd counts them from 1, so add new ones at the end
 
 // Where every point of a garment lies in its pattern: four numbers for `at` (body, then sleeve), and `on`, above zero on the sleeves.
@@ -536,6 +544,7 @@ export function patternPoints(s, position, uv = null, panels = null, index = nul
 }
 const inked = code => `
 #define LINE(x, every, w, px) mix(clamp(((w) + (px)) * .5 - abs(fract((x) / (every)) - .5) * (every), 0., min(w, px)) / (px), (w) / (every), smoothstep(.35, .8, (px) / (every)))
+#define DOT(c) fract(sin(dot(c, vec2(12.9898, 78.233))) * 4375.5453)
 #define STEP(x) pow(max(sqrt(diffuseColor.rgb) + (ground > .20 ? -(x) : (x)), .02), vec3(2.))
 { float sleeve = step(0., vPatOn), down = vPat.y, k = 0., lit = mix(1., vColor.g, .8), ground = dot(uTint, vec3(.12, .42, .04)); vec2 at = sleeve > .5 ? vPat.zw : vPat.xy, aa = clamp(sleeve > .5 ? fwidth(vPat.zw) : fwidth(vPat.xy), vec2(1e-5), vec2(.1)); vec3 ink = vec3(0.); ${code} diffuseColor.rgb = mix(diffuseColor.rgb, ink * lit, clamp(k, 0., 1.)); }\n#include <normal_fragment_begin>`;
 // For the crowd, where one material holds everybody: the pattern is a number among the settings of a person.
@@ -547,6 +556,7 @@ export function patternTone(name, [x, y, u, v], on, cuff, c, shade = 1) {
   else if (name === 'argyle') { const a = x * 9, b = (y - .22) * 6.2; if (!sleeve && abs(b) < 1) { k = abs(fract(a) - .5) + abs(fract(b) - .5) < .46 ? .85 : 0; ink = b < 0 ? [.04, .086, .125] : [.94, .87, .73]; } }
   else if (name === 'varsity') { ink = [.86, .79, .62]; if (sleeve) k = v > cuff - .035 ? .5 : 1; else { const b = abs(x - .078) + abs(y - .165) * .74; if (b < .032) { k = 1; ink = b < .021 ? [.55, .10, .04] : [.94, .86, .68]; } } }
   else if (name === 'track') { ink = [.90, .84, .74]; k = sleeve ? (abs(u) < .024 ? .5 : 0) : abs(y - .165) < .02 || abs(y - .2) < .005 ? 1 : 0; }
+  else if (name === 'camo') { const m = sleeve ? camo(u, v) : camo(x, y); return c.map((q, i) => q * m[i]); }
   return c.map((q, i) => q + (ink[i] * lit - q) * k);
 }
 function dye(THREE, s, mesh, name) {

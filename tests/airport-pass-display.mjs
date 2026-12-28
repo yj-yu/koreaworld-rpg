@@ -1,0 +1,122 @@
+// Exercise the same Three mesh and texture the scanner, gate and cabin use.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as T from '../src/three-ns.js';
+import { gateDisplays } from '../public/airports/displays.js';
+import { airports } from '../public/airports/layout.js';
+import { hubOf } from '../public/airports/hub-flights.js';
+import { schedule, closes, opens, departure, period } from '../public/airports/service.js';
+
+const field = airports.find(a => a.code === 'RSU');
+const t = field.terminals[0];
+const start = schedule(field, t, 1800000000000).start;
+const flight = elapsed => schedule(field, t, (start + elapsed) * 1000);
+const ticket = f => ({slot:f.slot, number:f.number, to:f.dest.code, label:'12A'});
+const rows = [];
+const context = {
+  fillRect() {},
+  fillText(value,x,y,size) { rows.push({value,x,y,size}); }
+};
+const originalDocument = globalThis.document;
+const originalLocale = globalThis.__i18n;
+let surfaces = 0;
+globalThis.document = {documentElement:{lang:'ko'}, createElement(kind) {
+  assert.equal(kind,'canvas');
+  surfaces++;
+  return { getContext:() => context };
+}};
+
+function createBoard(hub, site = field, terminal = t) {
+  const group = new T.Group();
+  const stand = {t:terminal, hub, barrier:{}, cabin:{material:{}}, moveCheckpoint(n){ this.checking=n; }};
+  gateDisplays(T,group,stand,(_,x,z,y)=>[x,y,z],site);
+  assert.equal(group.children.length,1);
+  const texture = stand.screen.material.map;
+  assert.deepEqual([texture.image.width,texture.image.height],[768,960]);
+  const render = (run, changes={}) => {
+    const before = texture.version;
+    stand.status(run,{open:run.open,checking:0,...changes});
+    assert.equal(stand.screen.material.map,texture);
+    assert.equal(texture.version,before+1);
+    return band => rows.filter(r=>Math.floor(r.y/192)===band).map(r=>r.value).join(' ');
+  };
+  const paint = (run,state) => {
+    rows.length=0;
+    return render(run,state);
+  };
+  return {stand, texture, paint};
+}
+
+try {
+  const {stand, texture, paint} = createBoard();
+  const run = flight(30);
+  const pass = ticket(run);
+  const state = {pass, open:true, checking:0};
+  let read = paint(run,state);
+  assert.ok(read(0).includes(run.number));
+  assert.ok(read(0).includes(pass.label) && read(1).includes(pass.label));
+  assert.ok(!read(0).includes('수하물 접수'));
+  const version = texture.version;
+  for(let i=0;i<60;i++) stand.status(run,{...state,checking:i/1000});
+  assert.equal(stand.checking,.059,'scanner still moves between canvas refreshes');
+  assert.equal(texture.version,version,'steady scanner step does not upload another texture');
+
+  // Bag drop mutates the pass object in place. The cache compares values.
+  pass.tag = 'KO765432';
+  read = paint(run,state);
+  assert.ok(read(0).includes('수하물 접수'));
+  assert.ok(!rows.some(r=>r.value.includes(pass.tag)),'claim number stays private');
+  read = paint(run,{...state,pass:{...pass,label:'18C'}});
+  assert.ok(read(1).includes('18C') && !read(1).includes(pass.label));
+  read = paint({...run,number:'KO1010'},state);
+  assert.ok(read(0).includes('수속 만료') && read(1).includes('수속 만료'));
+  assert.ok(!read(0).includes('수하물 접수'));
+
+  // When boarding closes before departure, the lounge shows the next
+  // departure. Those already on the bridge still see their own flight.
+  const closed = flight(closes);
+  const next = flight(period);
+  read = paint(closed,{pass});
+  assert.ok(read(1).includes(next.number) && read(1).includes('수속 만료'));
+  assert.ok(!read(1).includes(pass.label));
+  const nextPass = ticket(next);
+  for(const elapsed of [closes, departure, period-.1, period]){
+    read = paint(flight(elapsed),{pass:nextPass});
+    assert.ok(read(1).includes(nextPass.label));
+    assert.ok(read(1).includes('다음 탑승   '+Math.ceil(period+opens-elapsed)+'s'));
+    assert.ok(read(2).includes('자동 출발   '+Math.ceil(period+departure-elapsed)+'s'));
+  }
+  read = paint(closed,{pass,open:true,boarded:true,inCabin:true});
+  assert.ok(read(1).includes(run.number) && read(1).includes('출발까지 40s'));
+  assert.ok(stand.cabin.material.visible);
+  read = paint(flight(departure+.25),{pass,open:true,boarded:true});
+  assert.ok(read(1).includes('출발까지 0s') && !read(2).includes('-1s'));
+
+  for(const changes of [{exit:true},{incoming:true},{pass:null}]){
+    read = paint(run,{...state,...changes});
+    assert.ok(!read(0).includes(pass.label) && !read(1).includes(pass.label));
+    assert.ok(!read(0).includes('수하물 접수'));
+  }
+  globalThis.document.documentElement.lang='en';
+  const dictionary=JSON.parse(readFileSync(new URL('../public/i18n/en.json',import.meta.url),'utf8'));
+  globalThis.__i18n={tr:s=>dictionary[s]??s};
+  read = paint(run,state);
+  assert.ok(read(1).includes('Ticket seat') && read(0).includes('Bag checked'));
+  read = paint(closed,{pass});
+  assert.ok(read(1).includes('Pass expired'));
+  read = paint(closed,{pass,open:true,boarded:true});
+  assert.ok(read(1).includes('Departs in 40s'));
+  assert.equal(surfaces,1);
+  const gimpo=airports.find(a=>a.code==='GMP');
+  const gate=hubOf(gimpo,gimpo.terminals[0]).gates[0];
+  const big=createBoard({deck:gate.deck},gimpo,gate);
+  const hubRun=schedule(gimpo,gate,1800000000000);
+  read=big.paint(hubRun,{pass:ticket(hubRun)});
+  assert.ok(!read(1).includes('Ticket seat'),'hub departures use their own pass controls');
+} finally {
+  if(originalDocument===undefined)delete globalThis.document;
+  else globalThis.document=originalDocument;
+  if(originalLocale===undefined)delete globalThis.__i18n;
+  else globalThis.__i18n=originalLocale;
+}
+console.log('[PASS] Regional scanner and gate, bag privacy, slot rollover, cabin countdown and texture reuse');

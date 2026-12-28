@@ -1,0 +1,19 @@
+{
+  "id": "sangju-farm-store",
+  "kind": "landmark",
+  "name": "Former Farm Cooperative Store, Sangju (상주농협 구 창고)",
+  "files": [
+    "models/heroes/sangju-farm-store.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.162852,
+    36.408614
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-284, Sangju, and its photographs, used for comparison only): store built in 1931 to hold grain before it left Sangju, one storey of 495.87 m2. Cream render with air slots near the ground, red iron doors under sheet canopies on rods, red pipes with zinc hopper heads, bracketed eaves and pairs of red turrets on the ridge follow the photographs. Estimated: plan from the mapped outline (595 m2 with eaves). Heights, the rear and end walls, the number of bays and turrets and the exact door places are estimates. The emblem and letters on the doors are left out (plain ring), the boarded timber room inside is not modelled."
+}

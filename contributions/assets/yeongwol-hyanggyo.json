@@ -1,0 +1,19 @@
+{
+  "id": "yeongwol-hyanggyo",
+  "kind": "landmark",
+  "name": "Yeongwol County School (Yeongwolhyanggyo) (영월향교)",
+  "files": [
+    "models/heroes/yeongwol-hyanggyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.475272,
+    37.18545
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0001000000000-32. Documented there and shown: the shrine hall Daeseongjeon, the only building that survived 1950, and the gate pavilion Punghwaru. The side shrines and dormitories are named by the Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0037613). Five bays by three for the shrine and three by two with a gabled roof for the lecture hall in front of it come from a tourism text (https://www.ktriptips.com/kor/tourspot/125783). That text gives the shrine a hip and gable roof; the official photograph shows a gable closed with red boards, which is modelled. Read by eye from the official photographs: six stout red columns before an open aisle, dark lattice doors, bracket heads in blue and grey, name board to the left of the middle, white plaster over a skin of light brick on the side, a low terrace of long stones, a lawn in front. Estimated: which building each of the mapped outlines of OpenStreetMap and Overture Maps stands for: 17 by 8.5 m the shrine, 13.5 by 6 m before it the lecture hall, 9.5 by 5 m and 7.1 by 3.5 m a dormitory and a side shrine, the pavilion inside the one of 15.6 by 13 m. The partners of dormitory and side shrine are mirrored without an outline. The front looks west, where the ground falls. Bay widths, heights, walls, all colours but those of the shrine, the doors of the pavilion and the strokes on the boards are estimates too. Left out: the caretaker house and the stone monuments."
+}

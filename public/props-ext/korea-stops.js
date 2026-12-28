@@ -10,22 +10,45 @@ const SEARCH = R + NEIGHBOR, LOAD = SEARCH + 64;
 // Each visit owns the request and its retry. An old response cannot
 // replace a newer one even if the player returns to the same tile.
 function load(request, read, ready) {
-  const controller = new AbortController(), { signal } = controller;
-  let timer, delay = 1000;
-  async function attempt() {
-    if (signal.aborted) return;
-    let data;
-    try {
-      const response = await request(signal);
-      if (response.ok && !signal.aborted) data = read(await response.json());
-    } catch { /* A failed request or truncated JSON can be retried. */ }
-    if (signal.aborted) return;
-    if (data) { ready(data); return; }
+  let current, timer, delay = 1000, closed = false;
+  function retry() {
+    clearTimeout(timer);
+    current = null;
     timer = setTimeout(attempt, delay);
     delay = Math.min(delay * 4, 60000);
   }
+  async function attempt() {
+    if (closed) return;
+    const job = new AbortController();
+    current = job;
+    // Cover both the headers and the body. Some caches can finish a
+    // stale response even after abort, so only the active job can publish.
+    timer = setTimeout(() => {
+      if (current !== job) return;
+      retry();
+      job.abort();
+    }, 15000);
+    let data;
+    try {
+      const response = await request(job.signal);
+      if (response.ok && current === job) {
+        const raw = await response.json();
+        if (current === job) data = read(raw);
+      }
+    } catch { /* Retry failed requests and truncated responses. */ }
+    if (current !== job) return;
+    if (!data) { retry(); return; }
+    clearTimeout(timer);
+    current = null;
+    ready(data);
+  }
   attempt();
-  return () => { clearTimeout(timer); controller.abort(); };
+  return () => {
+    closed = true;
+    clearTimeout(timer);
+    current?.abort();
+    current = null;
+  };
 }
 
 function index(data) {
@@ -35,29 +58,47 @@ function index(data) {
 
 function stops(rows) {
   if (!Array.isArray(rows)) return;
+  // Keep the seven values together in survey order. This avoids retaining
+  // a separate array and backing store for every stop in a 16 km tile.
+  const flat = new Array(rows.length * 7);
+  let p = 0;
   for (const s of rows) {
     if (!Array.isArray(s) || typeof s[4] !== 'string' ||
         !Number.isFinite(s[0]) || !Number.isFinite(s[1]) ||
         !Number.isFinite(s[2]) || !Number.isFinite(s[3]) || !(s[2] || s[3])) return;
+    for (let j = 0; j < 7; j++) flat[p++] = s[j];
   }
-  return rows;
+  return flat;
 }
 
 function nearby(tiles, px, pz) {
-  const xs = [], seen = new Set(), grid = new Map();
+  const xs = [], seen = new Map(), grid = new Map();
   const cell = x => Math.floor(x / NEIGHBOR);
-  // Count the same unique stops that can be displayed, including
-  // neighbours just outside the player's 1.5 km display radius.
-  for (const { rows } of tiles) for (const s of rows) {
-    const x = s[0] / 10, z = s[1] / 10, d2 = (x - px) ** 2 + (z - pz) ** 2;
-    if (d2 >= SEARCH * SEARCH) continue;
-    const id = Math.round(x) + ',' + Math.round(z) + ',' + s[4];
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const k = cell(x) + ',' + cell(z);
-    if (!grid.has(k)) grid.set(k, []);
-    grid.get(k).push(x, z);
-    if (d2 < R * R) xs.push({ name: s[4], x, z, tx: s[2] / 1000, tz: s[3] / 1000, ref: s[5], routes: s[6] });
+  // Only the local search disc enters these maps. Distinct rows span at
+  // most 3800 rounded metres and 11 cells, even across tile boundaries.
+  const ox = Math.round(px), oz = Math.round(pz);
+  const cx0 = cell(px), cz0 = cell(pz);
+  const key = (i, j) => (i - cx0) * 16 + (j - cz0);
+  for (const { rows } of tiles) {
+    if (!rows) continue;
+    for (let p = 0; p < rows.length; p += 7) {
+      const x = rows[p] / 10, dx = x - px;
+      if (Math.abs(dx) >= SEARCH) continue;
+      const z = rows[p + 1] / 10, d2 = dx * dx + (z - pz) ** 2;
+      if (d2 >= SEARCH * SEARCH) continue;
+      const name = rows[p + 4];
+      const id = (Math.round(x) - ox) * 4096 + (Math.round(z) - oz);
+      const prior = seen.get(id);
+      if (prior === name) continue;
+      if (prior === undefined) seen.set(id, name);
+      else if (typeof prior === 'string') seen.set(id, new Set([prior, name]));
+      else if (prior.has(name)) continue;
+      else prior.add(name);
+      const k = key(cell(x), cell(z));
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(x, z);
+      if (d2 < R * R) xs.push({ name, x, z, tx: rows[p + 2] / 1000, tz: rows[p + 3] / 1000, ref: rows[p + 5], routes: rows[p + 6] });
+    }
   }
   // 마을 정류장은 400 m 안에 자기 자신과 맞은편 짝까지 두 곳 이하.
   // rural-stops.js가 작은 쉘터나 기둥을 세운다. 노선과 정차는 그대로다.
@@ -65,7 +106,7 @@ function nearby(tiles, px, pz) {
     let n = 0;
     const cx = cell(s.x), cz = cell(s.z);
     for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
-      const a = grid.get(i + ',' + j);
+      const a = grid.get(key(i, j));
       if (!a) continue;
       for (let q = 0; q < a.length; q += 2) {
         if ((a[q] - s.x) ** 2 + (a[q + 1] - s.z) ** 2 < NEIGHBOR ** 2 && ++n > 2) continue outer;
@@ -108,7 +149,7 @@ export function createKoreaStops(scene) {
       const t = gx + '_' + gz;
       let tile = cache.get(t);
       if (!tile) {
-        tile = { rows: [] };
+        tile = { rows: null };
         tile.cancel = load(signal => fetch(new URL(`korea/bs_${t}.json`, document.baseURI), { signal }),
           stops, rows => { tile.rows = rows; again(); });
         cache.set(t, tile);

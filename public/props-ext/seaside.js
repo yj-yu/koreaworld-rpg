@@ -61,5 +61,5 @@ function front(name, line, x, z, o) {
     },
   };
 }
-export const haeundae = front('haeundae', HAE, 192740, 267090, { pave: [0x9d9484, 0x7f7465, 0x6b655c, 0x938a7b], palm: 18, towers: [250, 560, 860, 1160], boards: [], col: 0xe3b23a, sand: haeundaeSand });
-export const gwangalli = front('gwangalli', GWANG, 188790, 267870, { pave: [0x9c978d, 0x7e7d79, 0x66645f, 0x928d84], palm: 14, towers: [220, 520, 800], boards: [120, 134, 150, 640], col: 0xd9574a, sand: gwangalliSand });
+export const haeundae = front('haeundae', HAE, 192740, 267090, { pave: [0x9d9484, 0x7f7465, 0x6b655c, 0x938a7b], palm: 18, towers: [], boards: [], col: 0xe3b23a, sand: haeundaeSand });
+export const gwangalli = front('gwangalli', GWANG, 188790, 267870, { pave: [0x9c978d, 0x7e7d79, 0x66645f, 0x928d84], palm: 14, towers: [], boards: [120, 134, 150, 640], col: 0xd9574a, sand: gwangalliSand });

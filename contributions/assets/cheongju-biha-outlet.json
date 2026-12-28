@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-biha-outlet",
+  "kind": "landmark",
+  "name": "Retail centre in Biha-dong, Cheongju (청주 비하동 복합쇼핑몰)",
+  "files": [
+    "models/heroes/cheongju-biha-outlet.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4215875,
+    36.6450759
+  ],
+  "notes": "Original exterior by scripts/gen-cheongju-biha-outlet.mjs. Footprint by OpenStreetMap contributors (ODbL), way 469010187. Height, facade details, roof equipment and lighting estimated. See audit/regional-landmarks/cheongju-biha-outlet.md."
+}

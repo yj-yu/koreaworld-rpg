@@ -126,6 +126,8 @@ def main():
                  ['청진청년공원 호수', 'Chongjin Youth Park Lake', 41.781728235, 129.803685313, 'l'],
                  ['청진해수욕장', 'Chongjin Beach', 41.779218773, 129.809121327, 'l'],
                  ['라진 해안공원', 'Haean Park, Rajin', 42.243789914, 130.301806734, 'l'],
+                 ['만포 포상 농로', 'Posang Farm Track, Manpo', 41.072733138, 126.126214607, 'l'],
+                 ['만포 강변마을', 'Manpo Riverside Village', 41.11026011, 126.194708938, 'l'],
                  ['라진 어촌길', 'Rajin Fishing Village Lane', 42.200861441, 130.31426363, 'l'],
                  ['라진 바닷가 부두', 'Rajin Waterfront Landing', 42.199790091, 130.310082746, 'l'],
                  ['비파 유람선 선착장', 'Bipa Sightseeing Pier', 42.301578082, 130.395047606, 'l'],

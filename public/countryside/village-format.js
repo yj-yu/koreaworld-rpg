@@ -47,32 +47,31 @@ export function encodeVillages(gx, gz, villages) {
   return bytes;
 }
 
-export function decodeVillages(gx, gz, bytes) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let o = 0;
+export const HEADER = 15, YARD = 6;
+
+export function decodeVillage(view, start, x, z) {
+  let o = start + 4;
   const u8 = () => view.getUint8(o++);
   const u16 = () => { const v = view.getUint16(o, true); o += 2; return v; };
   const i16 = () => u16() << 16 >> 16;
   const turn = () => u8() / 256 * TURN;
+  const place = () => ({ x: x + i16() * STEP, z: z + i16() * STEP, yaw: turn(), half: u8() * STEP });
+  const v = { x, z, r: u8() * 2, houses: u8(), town: u16(), gate: place(), yards: [] };
+  for (let n = u8(); n > 0; n--) v.yards.push(place());
+  v.key = Math.round(x) + ',' + Math.round(z);
+  return v;
+}
+
+export function decodeVillages(gx, gz, bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const out = [];
-  for (let n = u16(); n > 0; n--) {
-    const v = { x: gx * TILE + u16() * STEP, z: gz * TILE + u16() * STEP };
-    const place = () => ({ x: v.x + i16() * STEP, z: v.z + i16() * STEP });
-    v.r = u8() * 2;
-    v.houses = u8();
-    v.town = u16();
-    v.gate = place();
-    v.gate.yaw = turn();
-    v.gate.half = u8() * STEP;
-    v.yards = [];
-    for (let k = u8(); k > 0; k--) {
-      const y = place();
-      y.yaw = turn();
-      y.half = u8() * STEP;
-      v.yards.push(y);
-    }
-    v.key = Math.round(v.x) + ',' + Math.round(v.z);
+  let at = 2;
+  for (let n = view.getUint16(0, true); n > 0; n--) {
+    const x = gx * TILE + view.getUint16(at, true) * STEP;
+    const z = gz * TILE + view.getUint16(at + 2, true) * STEP;
+    const v = decodeVillage(view, at, x, z);
     out.push(v);
+    at += HEADER + v.yards.length * YARD;
   }
   return out;
 }

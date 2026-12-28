@@ -1,7 +1,9 @@
 // Shore outlines that the online map tiles do not carry, for the terrain of korea-stream.js.
 //   Map tiles have natural=beach and natural=sand but no natural=shingle: a pebble beach came out as grass (Hakdong, 2026-12-27).
 //   Buildings and roads pull the land 25 to 30 m out into the sea. Right for quays, wrong for what stands on piles over the water.
+//   The woods close behind some beaches are pines (coast-pines.js).
 // Outlines [longitude, latitude]. Pure data and tests, also used in node.
+export { coastPines } from './coast-pines.js';
 const X = lon => (lon - 126.978) * 88237.38, Z = lat => (37.5665 - lat) * 110950;
 const shape = P => {
   const pts = new Float32Array(P.flatMap(([a, b]) => [X(a), Z(b)])), o = { pts, x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
@@ -24,3 +26,15 @@ export const OVER_SEA = [
   ['Hakdong tour boat pier, foot', 128.64075, 34.77266, 26],
 ].map(([, lon, lat, r]) => [X(lon), Z(lat), r]);
 export const overSea = (x, z) => OVER_SEA.some(([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < r * r);
+
+// 영덕 장사상륙작전 전승기념관은 바다 위에 놓인다. 선체 안 한 점을 건물과 지형, 보행교에 공유한다.
+export const jangsa = {
+  hull: [211846, 142724],
+  contains(tx, tz, size) {
+    return tx === Math.floor(this.hull[0] / size) && tz === Math.floor(this.hull[1] / size);
+  },
+  async fit(roads, flag) {
+    const lane = await import('../coast/jangsa-lane.js').catch(() => null);
+    lane?.trimGangway(roads, this.hull, flag);
+  }
+};

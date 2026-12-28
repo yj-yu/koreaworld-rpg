@@ -6,20 +6,27 @@
 //   (Korea Tourism Organization, nothing stored): https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=9e51e9f8-4184-4133-ad61-cfa1490718a5
 //   https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=bb5212e0-2919-4bb3-a0fe-9386b15a8b3c
 // Estimated: heights (scaled from the photos), the west wall (mirrored from the east), tile places, back sides, colours.
+// The open roof grillage, white portal and inset planetarium entrance follow
+// https://junglim.com/busan-science-museum/ photos 01, 02, 05, 06, 09.
+// Esri World Imagery at zoom 18, rows 103652-3, col 225161, shape only.
+// Dimensions, joints, door count, benches, paving and night washes estimated.
+// Rebuild with node scripts/gen-haeundae-details.mjs busan-national-science-museum.
+import { DOME, instruments, sciencePlan, thresholds } from './science-entry.mjs';
 import { createLeveled, ribbon, slab, tube, lathe, walls, edge, GLASS, GLOW } from '../leveled-kit.mjs';
 import { prism } from './frame.mjs';
 import { lettering } from '../r8-busan-b/jamo.mjs';
 
-const { cos, sin, PI, hypot } = Math;
+const { hypot } = Math;
 const SILVER = [0xc3c8c8, 0xb9bfc0, 0xcbcfcd], WHITE = 0xd3d4d0, DARK = 0x37454e, STONE = 0x9d988e, HULL = 0xdcdedb, GREYW = 0xb9bdbd, STEEL = 0xaab1b3, ROOF = 0xb5b2a9, DECK = 0x84705f;
 const at = (x, z) => [+((x - 550) * .2545 - 26.5).toFixed(2), +((z - 550) * .2545 + 1.3).toFixed(2)];
 const W0 = at(398, 190), TIP = at(683, 738), E0 = at(890, 118), WI = at(480, 225), WJ = at(650, 555), EI = at(790, 205), EJ = at(692, 530), C0 = at(528, 302), C1 = at(760, 280);
 const mix = (a, c, t) => a + (c - a) * t, mid = (p, q, t) => [mix(p[0], q[0], t), mix(p[1], q[1], t)];
 const FLOOR = 6, HT = { w: 21, t: 31.5, e: 21 };
-export const DOME = [-64.4, -15.2, 14.6];
+export { DOME };
+export const plan = sciencePlan(W0,TIP,E0,at(456,447),at(526,424));
 
 export function science() {
-  const L = createLeveled({ emissive: [1, .88, .68], matte: { rough: .5, metal: .16 }, seed: 59, flat: true }), { b, d } = L;
+  const L = createLeveled({ emissive: [1, .88, .68], matte: { rough: .5, metal: .16 }, seed: 59, flat: 'all' }), { b, d } = L;
   // Outer walls, measured by s (metres back from the tip) and height. Below the wing the front edge rakes back to the ground.
   const S0 = 55, BT = 24, BB = 13, G = 1.6, F1 = 11, F2 = 17, F3 = 37;
   const hull = (p, ha, sign, id) => {
@@ -40,24 +47,28 @@ export function science() {
     for (let k = 0; k < 46; k++) { const s = 42 + (k * 61 % 97) / 97 * 62, y = 3.5 + (k * 37 % 47) / 47 * 16, c = [0xe3c23a, 0x57a9c6, 0xb9c94a, 0xe6cda0][k >> 2 & 3]; if (y > BT - 2) continue; q(k % 4 ? d : b, s, s + 1.15, [y, y], [y + 1.15, y + 1.15], k % 4 ? 0xbcc1c2 : c, .05); }
     // Faint panel joints.
     for (let r = 0; r < 7; r++) { const y = 1.5 + r * 3.2; ribbon(d, [P(Math.max(F3 - (y - G) * 1.75, F2), y, .03), P(l, y, .03)], .05, 0xc6cac9); } for (let k = 0; k < 14; k++) { const s0 = 40 + k * 8.6; ribbon(d, [P(s0, -2, .03), P(s0, s0 < S0 ? BT : top(s0), .03)], .05, 0xc6cac9, { across: [dx, 0, dz] }); } for (let k = 1; k < 9; k++) ribbon(d, [P(k * 6, low(k * 6), .03), P(k * 6, top(k * 6), .03)], .05, 0xc6cac9, { across: [dx, 0, dz] });
+    // Edge lights and the west-wall uplifts in the architect's twilight view.
+    q(d,F1,F3,[BT-.136,BT-.136],[BT-.016,BT-.016],0xffe3a6,.06);
+    b.pushQuad(0,P(F1,BT,.05),P(F2,BB,.05),P(F2+.15,BB,.05),P(F1+.15,BT,.05),
+      id ? 0xf0fcff : 0xffe3a6,[n[0],0,n[1]]);
+    if (!id) for(let j=0;j<8;j++){
+      const x=39+5.21*(j+.5);
+      for(const sign of [-1,1]){
+        const z=x+sign*2.38;
+        q(d,Math.min(x,z),Math.max(x,z),[.03,.03],[9.36,9.36],HULL,.018);
+      }
+      q(d,x-.24,x+.24,[.02,.02],[.14,.14],0xf0fcff,.053);
+    }
     return { P, low, top, n };
   };
   const HW = hull(W0, HT.w, 1, 0), HE = hull(E0, HT.e, -1, 1);
   { const w = HW.P, e = HE.P, bow = [0, 0, 1], Q = (B, s0, y0, s1, y1, hex, m = 0) => B.pushQuad(m, w(s0, y0), e(s0, y0), e(s1, y1), w(s1, y1), hex, bow), lp = (a, c, t) => a.map((v, k) => mix(v, c[k], t));
-    // Wing underside, floor of the slot, leaning block with the name.
-    b.pushQuad(0, w(0, 28), e(0, 28), e(S0, BT + .4), w(S0, BT + .4), GREYW, [0, -1, 0]); b.pushQuad(0, w(F1, BT), e(F1, BT), e(S0, BT), w(S0, BT), 0xcfd1cd, [0, 1, 0]); Q(b, F2, BB, F1, BT, 0xc6c9c7);
+    // Keep the terrace, leaning block and its original name. Open the roof above.
+    b.pushQuad(0, w(F1, BT), e(F1, BT), e(S0, BT), w(S0, BT), 0xcfd1cd, [0, 1, 0]); Q(b, F2, BB, F1, BT, 0xc6c9c7);
     const mu = lp(w(14, 0), e(14, 0), .5), ux = lp(w(14, 0), e(14, 0), 1).map((v, k) => v - w(14, 0)[k]), wl = hypot(ux[0], ux[2]), U = [ux[0] / wl, 0, ux[2] / wl], O = [-U[2], 0, U[0]], f0 = lp(w(F2, BB), e(F2, BB), .5), f1 = lp(w(F1, BT), e(F1, BT), .5); void mu;
     lettering(b, '국립부산과학관', 1.15, (x, y) => { const c = lp(f0, f1, (y + 1.6) / 11); return [c[0] + U[0] * (x + .6) + O[0] * .12, c[1], c[2] + U[2] * (x + .6) + O[2] * .12]; }, 0x2f3639, { weight: .15 });
     // Blue raking struts and white cross beams seen through the slot.
     for (const [H, s] of [[HW, 1], [HE, -1]]) { void s; tube(b, [H.P(15, BT, -1), H.P(10.5, H.low(10.5), -1)], .3, 0x2f8fb8, { sides: 5, caps: false }); tube(b, [H.P(25, BT, -1), H.P(18, H.low(18), -1)], .3, 0x2f8fb8, { sides: 5, caps: false }); }
-    tube(b, [w(19, 27.2, -1), e(27, 25, -1)], .35, HULL, { sides: 4, caps: false }); tube(b, [e(19, 27.2, -1), w(27, 25, -1)], .35, HULL, { sides: 4, caps: false });
-    // Raked glass front: dark panes in a white grid.
-    const rows = 5, cols = 8, pt = (u, v, o = 0) => { const s = mix(F3, F2, v), y = mix(G, BB, v), c = lp(w(s, y), e(s, y), u); return [c[0] + O[0] * o, c[1] + o * .6, c[2] + O[2] * o]; };
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const on = r < 2 && (c * 3 + r * 5) % 7 === 0; b.pushQuad(on ? GLOW : GLASS, pt(c / cols, r / rows), pt((c + 1) / cols, r / rows), pt((c + 1) / cols, (r + 1) / rows), pt(c / cols, (r + 1) / rows), on ? 0x5d6f70 : [0x24404b, 0x2c4b57, 0x1f3842][(c + r) % 3], bow); }
-    for (let r = 0; r <= rows; r++) ribbon(b, [pt(0, r / rows, .08), pt(1, r / rows, .08)], .14, 0x9fb0b4); for (let r = .5; r < rows; r++) ribbon(d, [pt(0, r / rows, .08), pt(1, r / rows, .08)], .08, 0x9fb0b4); for (let c = 0; c <= cols; c++) ribbon(b, [pt(c / cols, 0, .08), pt(c / cols, 1, .08)], .14, 0x9fb0b4, { across: U }); for (let c = .5; c < cols; c++) ribbon(d, [pt(c / cols, 0, .08), pt(c / cols, 1, .08)], .08, 0x9fb0b4, { across: U });
-    // White portal standing out of the glass.
-    const c0 = pt(.5, 0), bx = (B, x0, x1, y0, y1, z0, z1, hex, m = 0) => prism(B, [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => [c0[0] + U[0] * x + O[0] * z, c0[2] + U[2] * x + O[2] * z]), y0, y1, hex, { bucket: m, bottom: m ? null : hex });
-    bx(b, -6.6, 6.6, 6, 6.7, -1, 9.6, HULL); for (const x of [-6.6, 6]) bx(b, x, x + .6, -2, 6, -1, 9.6, HULL); bx(b, -6, 6, -1, 6, 6.6, 6.8, 0x8f8a78, GLOW); for (let k = 1; k < 6; k++) bx(k % 2 ? b : d, -6 + k * 2 - .07, -6 + k * 2 + .07, -1, 6, 6.8, 6.95, HULL); bx(b, -6, 6, 4.7, 4.95, 6.8, 7, HULL);
   }
   // Two roof arms (sunk a little behind the rim) with rows of tilted roof lights.
   const arm = (o, inner, ha, sgn) => { const n = 8, top = t => mix(ha, HT.t, t) - .5, O = t => mid(o, TIP, t);
@@ -73,13 +84,13 @@ export function science() {
     rows(.1, .5, .22, .9, 12); rows(.57, .97, .22, .72, 13);
   };
   arm(W0, [WI, WJ], HT.w); arm(E0, [EI, EJ], HT.e);
-  // Glazed bow roof: a low hipped lantern with white ribs running from its peak.
-  const peak = [at(672, 566)[0], 30.6, at(672, 566)[1]], rimP = [WJ, mid(W0, TIP, .8), mid(W0, TIP, .93), mid(E0, TIP, .93), mid(E0, TIP, .8), EJ].map((p, i) => [p[0], [28.8, 28.9, 30.2, 30.2, 28.9, 28.8][i], p[1]]);
-  const nose = [TIP[0], 31, TIP[1]], ridge = t => peak.map((v, k) => mix(v, [nose[0], 31.2, nose[2] - 3][k], t));
-  for (const side of [[rimP[1], rimP[2]], [rimP[4], rimP[3]]]) { const f = side[0], g = side[1], n = 9; for (let k = 0; k < n; k++) { const u = t => t < .75 ? f.map((v, m) => mix(v, g[m], t / .75)) : g.map((v, m) => mix(v, nose[m], (t - .75) / .25)), a = k / n, e = (k + 1) / n;
-      b.pushQuad(GLASS, ridge(a), ridge(e), u(e), u(a), k % 2 ? 0x3d5160 : 0x465c6c, [0, 1, 0]); ribbon(b, [ridge(a), u(a)].map(p => [p[0], p[1] + .1, p[2]]), .55, WHITE, { across: [0, 0, 1] }); } }
-  for (const [p, q] of [[rimP[1], rimP[0]], [rimP[0], rimP[5]], [rimP[5], rimP[4]]]) b.pushTri(GLASS, p, q, peak, 0x465c6c, [0, 1, 0]);
-  ribbon(b, [ridge(0), ridge(1)].map(p => [p[0], p[1] + .15, p[2]]), .7, WHITE, { across: [1, 0, 0] }); for (const i of [0, 1, 4, 5]) ribbon(b, [peak, rimP[i]].map(p => [p[0], p[1] + .12, p[2]]), .5, WHITE, { across: [0, 0, 1] });
+  // Retain only the rear skylight. The Blender structure meets the roof
+  // arms at the same 80% section without a pane across the open trusses.
+  const peak = [TIP[0]+(plan.sides[0][0]+plan.sides[1][0])*38.65/2,29.3,
+    TIP[1]+(plan.sides[0][1]+plan.sides[1][1])*38.65/2];
+  const rim=[mid(W0,TIP,.8),WJ,EJ,mid(E0,TIP,.8)].map(([x,z],i)=>[x,i===0||i===3?28.9:28.8,z]);
+  for(let i=0;i<3;i++)b.pushTri(GLASS,rim[i],rim[i+1],peak,0x465c6c,[0,1,0]);
+  for(const p of rim)ribbon(b,[peak,p].map(([x,y,z])=>[x,y+.11,z]),.46,WHITE,{across:[1,0,0]});
   // Court roof garden with paving and the glass kite.
   slab(b, [C0, C1, EJ, WJ], FLOOR, 0x77724f); slab(b, [C0, at(612, 300), at(575, 372)], FLOOR + .06, 0xbdb6a6);
   { const K = [at(640, 298), at(708, 340), at(661, 442), at(608, 346)], c = at(655, 345), y = FLOOR + 1; prism(b, K, FLOOR, y, WHITE, { top: false });
@@ -102,17 +113,13 @@ export function science() {
   for (let r = 0; r < 4; r++) { const z = 4 + r * 17, x0 = 738 - r * 4, p = (x, y, q) => { const g = at(x, q); return [g[0], y, g[1]]; }; b.pushQuad(GLASS, p(x0, HN + 1.5, z), p(864, HN + 1.5, z), p(864, HN + .1, z + 12), p(x0, HN + .1, z + 12), 0x3f5362, [0, 1, 0]); b.pushQuad(0, p(x0, HN, z), p(864, HN, z), p(864, HN + 1.5, z), p(x0, HN + 1.5, z), WHITE); for (const x of [x0, 864]) b.pushTri(0, p(x, HN, z), p(x, HN + 1.5, z), p(x, HN, z + 12), WHITE); }
   // Curved timber deck between the west arm and the dome.
   const dk = [[340, 142], [408, 166], [398, 190], [526, 424], [456, 447], [440, 415], [398, 378], [409, 344], [411, 312], [402, 276], [380, 225]].map(p => at(...p)), HD = 4.6;
-  slab(b, dk, HD, DECK); walls(dk, (e, i) => { if (i === 2) return; e.quad(b, 0, e.len, -8, .4, -.5, STONE); const n = Math.max(1, Math.round(e.len / 4)); for (let c = 0; c < n; c++) e.quad(b, c * e.len / n, (c + 1) * e.len / n - .2, .4, HD - .7, -.4, (c + i) % 4 ? 0x4c6470 : 0x8f8a78, (c + i) % 4 ? GLASS : GLOW); e.bar(b, 0, e.len, HD - .7, HD + .12, -.4, .1, WHITE); ribbon(b, [e.p(0, HD + 1.1, 0), e.p(e.len, HD + 1.1, 0)], .1, STEEL); for (let s = 0; s < e.len; s += 2) ribbon(d, [e.p(s, HD, 0), e.p(s, HD + 1.1, 0)], .07, STEEL, { across: [e.dx, 0, e.dz] }); });
+  slab(b, dk, HD, DECK); walls(dk, (e, i) => { if (i === 2 || i === 3) return; e.quad(b, 0, e.len, -8, .4, -.5, STONE); const n = Math.max(1, Math.round(e.len / 4)); for (let c = 0; c < n; c++) e.quad(b, c * e.len / n, (c + 1) * e.len / n - .2, .4, HD - .7, -.4, (c + i) % 4 ? 0x4c6470 : 0x8f8a78, (c + i) % 4 ? GLASS : GLOW); e.bar(b, 0, e.len, HD - .7, HD + .12, -.4, .1, WHITE); ribbon(b, [e.p(0, HD + 1.1, 0), e.p(e.len, HD + 1.1, 0)], .1, STEEL); for (let s = 0; s < e.len; s += 2) ribbon(d, [e.p(s, HD, 0), e.p(s, HD + 1.1, 0)], .07, STEEL, { across: [e.dx, 0, e.dz] }); });
   for (let k = 0; k < 22; k++) { const e = edge(mid(at(398, 190), at(526, 424), k / 22), mid(at(380, 225), at(456, 447), k / 22)); ribbon(d, [e.p(.5, HD + .03), e.p(e.len - .6, HD + .03)], .07, 0x6a5849, { across: [.7, 0, .7] }); }
-  // Planetarium: glass ring, broad eaves, ribbed silver dome, little entry box.
-  const [cx, cz, R] = DOME; lathe(b, cx, cz, [[R + .6, -8], [R + .6, -.6]], STONE, { sides: 32 }); lathe(b, cx, cz, [[R - .6, -.6], [R - .6, 4]], 0x4b6470, { sides: 32, bucket: GLASS }); lathe(b, cx, cz, [[R + .6, -.6], [R - .6, -.6]], STONE, { sides: 32 });
-  lathe(b, cx, cz, [[R - .6, 4], [R + 1, 4], [R + 1, 4.8], [R - .4, 4.9]], WHITE, { sides: 32 });
-  const arc = (t, o = 0) => [(R - .4 + o) * cos(t * PI / 2), 4.9 + (12.6 + o) * sin(t * PI / 2)];
-  for (let k = 0; k < 7; k++) lathe(b, cx, cz, [arc(k / 7), arc((k + 1) / 7)], k % 2 ? 0xc3c9ca : 0xcbd0cf, { sides: 28 });
-  for (let i = 0; i < 16; i++) { const a = i / 16 * 2 * PI, A = { across: [-sin(a), 0, cos(a)] }; ribbon(b, [[cx + (R - .5) * cos(a), -.6, cz + (R - .5) * sin(a)], [cx + (R - .5) * cos(a), 4, cz + (R - .5) * sin(a)]], .3, WHITE, A); ribbon(d, Array.from({ length: 8 }, (_, k) => { const [r, y] = arc(k / 8, .06); return [cx + r * cos(a), y, cz + r * sin(a)]; }), .12, 0x9aa3a6, A); }
+  // Preserve the original link behind the planetarium.
   prism(b, [at(420, 402), at(450, 412), at(440, 436), at(410, 424)], -4, 9.4, WHITE);
   const f1 = r => r.map(p => p.map(v => +v.toFixed(1))), io = (p, k) => { const c = at(660, 400); const l = hypot(p[0] - c[0], p[1] - c[1]); return [p[0] - (p[0] - c[0]) / l * k, p[1] - (p[1] - c[1]) / l * k]; };
   const back = (p, k) => { const l = hypot(p[0] - TIP[0], p[1] - TIP[1]); return [mix(TIP[0], p[0], k / l), mix(TIP[1], p[1], k / l)]; }, PW1 = back(W0, 37), PE1 = back(E0, 37);
-  return { L, coll: [{ pts: f1([io(W0, 1), PW1, WJ, WI]), h: 24 }, { pts: f1([io(E0, 1), PE1, EJ, EI]), h: 24 }, { pts: f1([PW1, PE1, EJ, WJ]), h: 24 }, { pts: f1([W0, C0, C1, E0]), h: 14.5 }, { pts: f1([C0, C1, EJ, WJ]), h: 6 }, { pts: f1(NE), h: 15 }, { pts: f1(dk), h: 4.6 },
-    { pts: f1(Array.from({ length: 12 }, (_, i) => [cx + (R + .6) * cos(i / 6 * PI), cz + (R + .6) * sin(i / 6 * PI)])), h: 17 }] };
+  const body = [{ pts: f1([io(W0, 1), PW1, WJ, WI]), h: 24 }, { pts: f1([io(E0, 1), PE1, EJ, EI]), h: 24 }, { pts: f1([PW1, PE1, EJ, WJ]), h: 24 }, { pts: f1([W0, C0, C1, E0]), h: 14.5 }, { pts: f1([C0, C1, EJ, WJ]), h: 6 }, { pts: f1(NE), h: 15 }, { pts: f1(dk), h: 4.6 },
+    {pts:f1([at(420,402),at(450,412),at(440,436),at(410,424)]),h:9.4}];
+  return { L, finish:instruments(L,plan), ...thresholds(plan,body) };
 }

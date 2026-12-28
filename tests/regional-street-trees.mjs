@@ -67,7 +67,9 @@ const argsOf = st => {
   const roads = st.built.flatMap(c => c.roads), blds = st.built.flatMap(c => c.coll), byC = new Map(st.built.map(c => [`${c.tx},${c.tz}`, c.coll]));
   // streamer startBv와 같은 realTrees: 지방 청크는 건물 25동 넘으면 추정(-1), 아니면 0
   const realTrees = { at: (x, z) => (byC.get(`${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`)?.length > 25 ? -1 : 0) };
-  return { roads, blds, cx: st.TX * CHUNK_SIZE + 250, cz: st.TZ * CHUNK_SIZE + 250, R: 360, heightAt: () => 0, coverAt, pointInPoly: sp.pip, realTrees };
+  // 같은 길의 나무는 수종을 공유한다. 한두 길의 선형 변경에 비율이 흔들리지 않도록
+  // 네 지역 모두 중심 청크에서 한 청크 길이까지 표본을 모은다 (3×3 범위 안).
+  return { roads, blds, cx: (st.TX + 0.5) * CHUNK_SIZE, cz: (st.TZ + 0.5) * CHUNK_SIZE, R: CHUNK_SIZE, heightAt: () => 0, coverAt, pointInPoly: sp.pip, realTrees };
 };
 const share = (L, k) => L.filter(t => t.k === k).length / (L.length || 1);
 const res = {};

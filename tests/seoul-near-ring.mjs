@@ -16,8 +16,9 @@ assert.ok(R >= 280 && R < 420 && tr.includes('return anyView || d2 > 48400 ||'),
 const outer = (420 ** 2 - 300 ** 2) / (420 ** 2 - 60 ** 2);
 assert.ok(P > .4 && P < 1 && (1 - P) * outer > 1 / 6, 'distant traffic stays ' + ((1 - P) * outer).toFixed(2));
 // 되돌리는 거리는 고리 밖: 고리 끝에서 태어나 밖으로 달리는 차가 곧바로 사라지지 않는다. 화면 안의 차는 되돌리지 않는다
+// (높이가 3 픽셀 남짓보다 작아 보이는 먼 차만 예외: traffic-ext/ahead.js gone, tests/traffic-ahead.mjs)
 assert.ok(Math.sqrt(FS) - 420 >= 40 && FS < FK && FK === 302500);
-assert.ok(tr.includes('(d2 > far || nightOff || retire > 1 ||') && /d2 > far \|\| nightOff[^\n]*\n[^\n]*&& !inShot\(ag\)\) \{/.test(tr), 'a car in the camera view is not taken back');
+assert.ok(tr.includes('(d2 > far || nightOff || retire > 1 ||') && /d2 > far \|\| nightOff[^\n]*\n[^\n]*&& \(!inShot\(ag\) \|\| AH\?\.gone\(d2\)/.test(tr), 'a car in the camera view is not taken back');
 // 서울 승용차에만: 지방 그래프(krN), 버스, 고속버스, 구역 차는 예전 그대로
 assert.ok(tr.includes('const local = !krN && !wantBus && !hw && !zn && ring === SPAWN_R;\n    const lo2 = ring[0] ** 2, hi2 = (local && nearSp && hashSeed(salt, 47) < NEAR_P ? NEAR_R : ring[1]) ** 2,') && /nearSp = ag\.spawnN > 0 \? 1 : 0; [^\n]*spawnAgent\(ag, px, pz, i \+ 1 \+ Mfloor\(simTime\)[^\n]*; nearSp = 0;/.test(tr));
 assert.ok(tr.includes('const far = ag.isBus || ag.hw ? 490000 : ag.pursuit || ag.run ? 810000 : !north && !krN ? FAR_SEOUL : FAR_KR;'), 'buses, coaches and chases keep their distances');

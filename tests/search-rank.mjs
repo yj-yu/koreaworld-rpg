@@ -64,7 +64,8 @@ const xz = (a, o) => [(o - lon) * kx, -(a - lat) * kz];
     P('보라매병원역', '신림선', 's', 37.4923, 126.9249),
     P('국립경찰병원역', '3호선', 's', 37.4958, 127.1246),
   ], ext: () => ['', ''], mk: matchKorean };
-  const mgr = createSearchManager({ manifest, st, streamer: {}, teleport: async () => {}, onToast() {}, bridges: [], map });
+  const streamer = {};
+  const mgr = createSearchManager({ manifest, st, streamer, teleport: async () => {}, onToast() {}, bridges: [], map });
   const dist = r => Math.hypot(r[3] - st.pos.x, r[4] - st.pos.z) / 1e3;
   const places = { 'Bongcheon-dong': xz(37.4823, 126.9415), 'Dunchon-dong': xz(37.5276, 127.1366) };
   const table = [];
@@ -89,6 +90,28 @@ const xz = (a, o) => [(o - lon) * kx, -(a - lat) * kz];
   assert.notEqual(h[0][2], 's');
   assert.ok((await mgr.suggest('서울대학교병원')).some(r => r[0] === '서울대학교병원'));
   assert.ok(fetched >= 2, 'nearby data loaded only once a query is typed');
+  // Cold search, then a second platform across the road. No traffic or
+  // building generation is needed to find either of them.
+  const [x, z] = xz(35.1578, 129.0592);
+  st.pos.x = x; st.pos.z = z;
+  streamer.korea = { searchShops: (a, b) =>
+    a === Math.floor(x / 500) && b === Math.floor(z / 500) ? [[x, z, 0, 2, '서면약국']] : [] };
+  const prev = globalThis.fetch;
+  globalThis.fetch = async url => {
+    if (String(url).endsWith('korea-bus-stops.json')) return { json: () => ({ k: [x, z].map(v => Math.floor(v / 16000)) }) };
+    if (String(url).includes('korea/bs_')) return { json: () => [
+      [x * 10, z * 10, 0, 1, '서면', '00921', '52;60'],
+      [x * 10 + 200, z * 10, 0, -1, '서면', '00922', '81'],
+    ] };
+    return prev(url);
+  };
+  assert.equal((await mgr.suggest('nearest pharmacy'))[0][0], '서면약국');
+  const bus = await mgr.suggest('버스 정류장');
+  assert.equal(bus.filter(r => r.stop).length, 2);
+  assert.equal((await mgr.suggest('bus stop 00922'))[0][3], x + 20);
+  assert.ok((await mgr.suggest('정류장 52'))[0][1].includes('00921'));
+  assert.equal((await mgr.suggest('서면')).some(r => r.stop), false);
+  globalThis.fetch = prev;
   console.log(table.join('\n'));
   console.log('[PASS] nearby-first ranking at Bongcheon-dong and Dunchon-dong, north only when named');
 }

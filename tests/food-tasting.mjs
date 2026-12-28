@@ -112,6 +112,15 @@ const dinner = [], prior = { x: 20, z: 70, label: 'home' };
 const world = { st: { mode: 'walk', pos: { x: 0, z: 0 } }, map: { dest: prior }, traffic: { riding: null } };
 const make = () => createCityDiscovery({ G: world, toXZ, toast: m => toasts.push(m), reward: (xp, w) => dinner.push([xp, w]) });
 let tour = make();
+const touchSpot = tour.tasting.spots.find(s => s.regional);
+assert.match(tour.tasteCard(touchSpot.x, touchSpot.z).desc, /Shift\+T/);
+document.body.classList.contains = name => name === 'mb-touch';
+const touchMeal = tour.tasteCard(touchSpot.x, touchSpot.z);
+assert.ok(touchMeal.desc.includes('여기서 맛보기') && touchMeal.btns.some(([b]) => b === '여기서 맛보기'));
+assert.doesNotMatch(touchMeal.desc, /Shift\+T/);
+assert.equal(tour.tasteNow(far.x, far.z), null);
+assert.equal(toasts.at(-1), '시장이나 골목 가까이에서 걸을 때 맛볼 수 있어요.');
+document.body.classList.contains = () => false;
 const move = (s, dx = 0) => {
   const p = world.st.pos = { x: s.x + dx, z: s.z };
   tour.tick(p.x, p.z);
@@ -180,6 +189,35 @@ for (const city of tour.core.cities.filter(c => c.food.length)) {
   }
 }
 assert.equal(tour.tasting.progress().got, allDish.length);
+
+// The national log also accepts touch at markets outside a city arrival circle.
+const provincial = tour.tasting.spots.filter(s => s.regional);
+const logAt = s => tour.tasteCard(s.x, s.z);
+const staleRegional = act(logAt(provincial[0]), '여기서 맛보기');
+world.st.pos = provincial[1];
+staleRegional();
+assert.equal(tour.tasting.progress().got, allDish.length);
+let outside = 0;
+for (const s of provincial) {
+  world.st.pos = { x: s.x, z: s.z };
+  if (!tour.core.cityAt(s.x, s.z)) outside++;
+  world.st.mode = 'drive';
+  assert.ok(!logAt(s).btns.some(([label]) => label === '여기서 맛보기'));
+  world.st.mode = 'walk';
+  const log = logAt(s);
+  const nearby = tour.todayCard(s.x, s.z);
+  assert.ok(nearby.desc.includes(s.dish), s.name);
+  assert.ok(nearby.btns.some(([label]) => label === '여기서 맛보기'), s.name);
+  assert.ok(log.desc.includes(s.dish) && log.desc.includes(s.name));
+  const paid = dinner.length;
+  act(log, '여기서 맛보기')();
+  assert.ok(tour.tasting.saved[s.id]);
+  act(logAt(s), '한 그릇 더')();
+  assert.equal(dinner.length, paid + 1);
+}
+assert.ok(outside > 0);
+assert.ok(logAt(provincial[0]).got);
+assert.equal(make().tasting.progress().got, tour.tasting.spots.length);
 
 // 4. 여정 안내와 키
 const { KEYS, keyIs } = await import('../public/journey/guide-core.js');

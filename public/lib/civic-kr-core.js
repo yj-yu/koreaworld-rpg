@@ -1,6 +1,6 @@
 // Public service points outside Seoul (public/data/civic-kr, scripts/bake-civic-kr.mjs): pure helpers, no DOM, no three.
-// Source: Overture Maps places, kinds decided from the Korean name ending at fetch time (scripts/fetch-overture-korea-services.py).
-// The source keeps neither the name nor the school level, so nothing here tells an elementary school from a high school.
+// Overture places, supplemented by KOIES schools outside existing school clusters.
+// Only the service kind and metre coordinates are kept. No school level is inferred.
 export const TILE = 16000;
 export const KINDS = ['school', 'hospital', 'dong_office', 'library', 'health_center', 'police', 'fire', 'police_hq', 'gu_office'];
 
@@ -27,12 +27,28 @@ export function decodeTile(key, json) {
 
 // nearest point of one kind within max metres over decoded tiles: { x, z, d } or null
 export function nearest(decoded, kind, x, z, max = Infinity) {
-  let best = null, bd = max;
+  let hit, at, bd = max;
   for (const t of decoded) {
     const a = t?.[kind];
     if (!a) continue;
-    for (let i = 0; i < a.length; i += 2) { const d = Math.hypot(a[i] - x, a[i + 1] - z); if (d <= bd) { bd = d; best = { x: a[i], z: a[i + 1], d }; } }
+    for (let i = 0; i < a.length; i += 2) {
+      // Reject distant rows cheaply. Preserve inclusive boundaries, the
+      // original hypot distance and the last point on a same-kind tie.
+      const dx = a[i] - x;
+      if (Math.abs(dx) > bd) continue;
+      const dz = a[i + 1] - z;
+      if (Math.abs(dz) > bd) continue;
+      const d = Math.hypot(dx, dz);
+      if (d <= bd) { bd = d; hit = a; at = i; }
+    }
   }
+  return hit ? { x: hit[at], z: hit[at + 1], d: bd } : null;
+}
+
+// nearest point of any of several kinds: { x, z, d, kind } or null (at the same distance the kind named first wins)
+export function nearestAny(decoded, kinds, x, z, max = Infinity) {
+  let best = null;
+  for (const kind of kinds) { const p = nearest(decoded, kind, x, z, best ? best.d : max); if (p && (!best || p.d < best.d)) best = { ...p, kind }; }
   return best;
 }
 
@@ -49,4 +65,52 @@ export function siteRows(decoded, tx, tz) {
     for (let i = 0; i < a.length; i += 2) if (Math.floor(a[i] / 500) === tx && Math.floor(a[i + 1] / 500) === tz) out.push([a[i], a[i + 1], office, word]);
   }
   return out;
+}
+
+// Per tile, sixteen 4 km squares per service group. Columns are
+// contiguous so repeated coordinates and sparse masks compress well.
+export const GROUPS = [
+  ['dong_office', 'hospital'], ['dong_office', 'gu_office'],
+  ['school', 'library', 'health_center']
+];
+const CELL = TILE / 4;
+
+export function coverage(data) {
+  // Text catalogs are also accepted for offline tools and old asset hosts.
+  if (data.tiles) return data;
+  const bytes = new Uint8Array(data);
+  const n = bytes[2] | bytes[3] << 8;
+  if (bytes[0] !== 67 || bytes[1] !== 1 || !n || bytes.length !== 4 + n * (2 + GROUPS.length * 2)) {
+    throw Error('Invalid civic coverage');
+  }
+  return { columns: bytes.subarray(4), n };
+}
+
+export const groupOf = kinds => GROUPS.findIndex(group => kinds.every(kind => group.includes(kind)));
+
+export function mayContain(index, key, group, x, z, radius) {
+  if (index.tiles) return !!index.tiles[key];
+  const { columns, n } = index;
+  const split = key.indexOf('_'), gx = Number(key.slice(0, split)), gz = Number(key.slice(split + 1));
+  if (gx < -128 || gx > 127 || gz < -128 || gz > 127) return false;
+  const code = (gx + 128) * 256 + gz + 128;
+  let lo = 0, hi = n;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (columns[mid] * 256 + columns[n + mid] < code) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo === n || columns[lo] * 256 + columns[n + lo] !== code) return false;
+  if (group < 0) return true;
+  const pos = lo + (2 + group * 2) * n;
+  const bits = columns[pos] | columns[pos + n] << 8;
+  const dx = x - gx * TILE, dz = z - gz * TILE;
+  for (let i = 0; i < 16; i++) {
+    if (!(bits & (1 << i))) continue;
+    const col = i % 4, row = i >> 2;
+    const u = Math.max(col * CELL - dx, 0, dx - (col + 1) * CELL);
+    const v = Math.max(row * CELL - dz, 0, dz - (row + 1) * CELL);
+    if (u * u + v * v <= radius * radius) return true;
+  }
+  return false;
 }

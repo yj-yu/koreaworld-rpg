@@ -90,6 +90,11 @@ try {
     hit(true,true);
     hit(false,true,w=>w.landmarkDemY.local=7);
     hit(true,false,(_,m)=>m.meta[1].emissiveNight=2);
+    // An entrance on an adjacent tile still changes the owner scene.
+    // Moving the centre as well must invalidate both the old and new area.
+    hit(false,true,(_,m)=>m.meta[0].groundOffset=[-300,780,-11.78]);
+    hit(true,false,(_,m)=>m.meta[1].groundOffset=[255,-369,-9.45]);
+    hit(false,false,(_,m)=>Object.assign(m.meta[0],ll(7200,300),{groundOffset:[255,-369,-9.45]}));
     hit(false,false,w=>Object.assign(w.heroLandmarks[0],ll(7200,300)));
     hit(false,false,(_,m)=>Object.assign(m.meta[1],ll(-3800,300)));
     hit(false,false,w=>w.heroLandmarks[1].exclusionRadius=10000);

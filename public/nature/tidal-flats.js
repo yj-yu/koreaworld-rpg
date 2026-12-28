@@ -4,7 +4,7 @@
 //   ESTIMATED: how far each flat reaches (FLATS, by eye from public maps and the usual slope of mud and sand), its relief, every creek. No sea chart is used.
 //   Water keeps its place in the world, so a boat may stand on the mud, as at any pier of the west coast. Walkers: flat-walk.js.
 import { between, reach, level, tidePorts, turns } from './tides.js';
-import { gameNow } from '../lib/game-day.js';
+import { fieldHour, moment } from '../lib/game-moment.js';
 import { PORTS } from '../harbours/ports.js';
 
 const { min, max, hypot, floor, round } = Math;
@@ -18,6 +18,8 @@ export const FLATS = [
   ['Gomso Bay', 35.57, 126.60, 9, 2600, .9], ['Gochang, Yeonggwang', 35.40, 126.42, 10, 2400, .6], ['Hampyeong Bay', 35.13, 126.38, 9, 1800, 1], ['Muan', 34.95, 126.33, 10, 1700, 1],
   ['Jeungdo', 35.00, 126.14, 9, 2000, .95], ['Aphaedo, Amtaedo', 34.85, 126.20, 14, 1700, 1], ['Bigeumdo, Dochodo', 34.72, 125.98, 11, 1200, .7], ['Haenam, Jindo', 34.52, 126.35, 13, 1100, .9],
   ['Gangjin Bay', 34.52, 126.79, 8, 1700, 1], ['Deungnyang Bay', 34.67, 127.12, 12, 1500, 1], ['Yeoja and Suncheon Bay', 34.84, 127.49, 11, 2600, 1], ['Gwangyang Bay', 34.92, 127.78, 7, 700, .8],
+  // Beaches of sand inside or beside the mud: 200 m of sand at low water at Eurwangni is documented, the other two are estimates
+  ['Eurwangni beach', 37.447, 126.370, 1.5, 200, .15], ['Mallipo beach', 36.788, 126.140, 2, 230, .05], ['Byeonsan beach', 35.680, 126.528, 2, 260, .2],
   ['Sacheon Bay', 34.99, 128.02, 7, 1300, .95], ['Nakdong estuary', 35.06, 128.90, 4.5, 1100, .3],
   // Dadaepo beside it: 1.5 m deep 300 m out, but no mud. The bay on its east side is a harbour shore.
   ['Dadaepo', 35.0455, 128.9635, .55, 130, 0],
@@ -32,14 +34,19 @@ export function flatAt(lat, lon, range) {
   let all = 0;
   let w0 = 0;
   let m0 = 0;
-  for (const [, a, o, km, w, m] of FLATS) {
-    const d = hypot((lat - a) * 111, (lon - o) * 88.8) / km;
+  // The 32 x 32 placement grid only touches a few of these regions.
+  for (const region of FLATS) {
+    const km = region[3], north = (lat - region[1]) * 111;
+    if (Math.abs(north) > 1.5 * km) continue;
+    const east = (lon - region[2]) * 88.8;
+    if (Math.abs(east) > 1.5 * km) continue;
+    const d = hypot(north, east) / km;
     if (d > 1.5) continue;
     const k = 1 - step(.8, 1.5, d);
     const near = k / (d * d + .05);
     all = max(all, k);
-    w0 += near * w;
-    m0 += near * m;
+    w0 += near * region[4];
+    m0 += near * region[5];
     mud += near;
   }
   const sum = mud - .6;
@@ -81,24 +88,22 @@ export function* paint(data, { N, X, Z, near, sand, place }) {
   const open = widest(reachOf, B, 7);
   yield;
   for (let k = 0; k < B * B; k++) wide[k] = min(wide[k], open[k] * .72);
-  const at = (a, i, j) => {
-    const u = max(0, min(B - 1.001, i / 8 - .5));
-    const v = max(0, min(B - 1.001, j / 8 - .5));
-    const p = floor(v) * B + floor(u);
-    const s = u - floor(u);
-    const t = v - floor(v);
-    return (a[p] * (1 - s) + a[p + 1] * s) * (1 - t) + (a[p + B] * (1 - s) + a[p + B + 1] * s) * t;
-  };
+  const at = (a, p, s, t) => (a[p] * (1 - s) + a[p + 1] * s) * (1 - t)
+                          + (a[p + B] * (1 - s) + a[p + B + 1] * s) * t;
   for (let j = 0; j < S; j++) {
+    const z = Z + j * CELL;
+    const v = max(0, min(B - 1.001, j / 8 - .5));
+    const row = floor(v) * B, t = v - floor(v);
     for (let i = 0; i < S; i++) {
       const o = ((N + j) * N + S + i) * 4;
       const x = X + i * CELL;
-      const z = Z + j * CELL;
+      const u = max(0, min(B - 1.001, i / 8 - .5));
+      const p = row + floor(u), s = u - floor(u);
       const grains = sand(x, z);
       // bare soil at the shore reads as a beach. On the great mud flats the mud begins right below it
-      const region = at(mud, i, j);
+      const region = at(mud, p, s, t);
       const soft = region * (1 - .6 * grains * (1 - step(.7, .95, region)));
-      const w = at(wide, i, j) * (.45 + .55 * step(.1, .5, soft));
+      const w = at(wide, p, s, t) * (.45 + .55 * step(.1, .5, soft));
       const d = near(x, z);
       const flat = step(20, 60, w);
       data[o] = w > 1 ? round(max(0, min(1, d / w)) * 255) : 255;
@@ -112,25 +117,16 @@ export function* paint(data, { N, X, Z, near, sand, place }) {
 /** 1 at the berth of a passenger harbour, dredged for its ships, to 0 at 900 m */
 export function harbour(x, z) {
   let k = 0;
-  for (const id in PORTS) k = max(k, 1 - step(350, 900, hypot(PORTS[id].at[0] - x, PORTS[id].at[1] - z)));
+  for (const id in PORTS) {
+    const at = PORTS[id].at, dx = at[0] - x;
+    if (Math.abs(dx) >= 900) continue;
+    const dz = at[1] - z;
+    if (Math.abs(dz) < 900) k = max(k, 1 - step(350, 900, hypot(dx, dz)));
+  }
   return k;
 }
 
-// Solo play normally leaves hour unset. The minimap follows the current
-// citizen or the freely running clock. Preserve online and debug time.
-export function fieldHour(game) {
-  const fixed = game?.hour;
-  if (Number.isFinite(fixed)) return fixed;
-  const h = typeof game?.clockH === 'function' ? game.clockH() : game?.clockH;
-  return Number.isFinite(h) ? h : undefined;
-}
-
-/** The moment the tide is read for: the date of the game, or today, at the hour of its clock */
-export function moment(game, now = gameNow()) {
-  const hour = fieldHour(game);
-  if (!Number.isFinite(hour)) return now;
-  return now + (hour - ((now / 36e5 + 9) % 24)) * 36e5;
-}
+export { fieldHour, moment };
 
 export function createTidalFlats(env) {
   let parts = null;

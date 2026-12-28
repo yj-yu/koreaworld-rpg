@@ -342,6 +342,15 @@ delete window.__i18n;
   const name = mini.events.find(([k,s]) => k === 'text' && s === '강남역');
   assert.ok(name && name[3] > 230, 'the name leaves the northbound turn clear');
 
+  // The place record is still 74 m away. The pedestrian has only 24 m
+  // left to the entrance and the active trip keeps the original identity.
+  map.phoneGoal.walkTo = { x:x+24, z };
+  map.walkRoute = () => ({pts:[[x,z],[x+24,z]], i:1});
+  mini.events.length = 0;
+  map.drawMini(walk, null, true);
+  assert.ok(mini.events.some(([k,s]) => k === 'text' && s === '24m'));
+  assert.ok(!mini.events.some(([k,s]) => k === 'text' && s === '74m'));
+  delete map.phoneGoal.walkTo;
   map.moving = () => false;
   map.walkRoute = () => null;
   mini.events.length = 0;

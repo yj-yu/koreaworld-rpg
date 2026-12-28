@@ -16,6 +16,7 @@ export const colors = {
   "wx": "#259aef",
   "life": "#ff8669",
   "psy": "#9767eb",
+  "regional": "#086b64",
   "set": "#797f94",
   "citizens": "#3479ee",
   "feed": "#e84384",
@@ -31,6 +32,7 @@ export const colors = {
   "twin": "#198899"
 };
 export const art = {
+  regional: '<circle cx="39" cy="15" r="7" fill="#ffda82"/><path fill="#95e4bc" d="M0 36L17 12L30 29L40 21L56 37V56H0Z"/><path fill="#167b88" d="M0 36Q14 30 28 36T56 36V56H0Z"/><path fill="none" stroke="#fff" stroke-width="3" d="M9 41Q18 37 28 41T47 41M16 48Q22 46 28 48T41 48"/>',
   "map": "<path fill=\"#eee8cf\" d=\"M0 0h56v56H0z\"/><path fill=\"#5faaff\" d=\"M0 28L38 56H0z\"/><path fill=\"#72cb80\" d=\"M0 0h56V8L0 31z\"/><path d=\"M-3 35L62 8M10-2L44 60\" stroke=\"white\" stroke-width=\"6\"/><path d=\"M28 42Q14 28 14 21a14 14 0 0 1 28 0Q42 28 28 42\" fill=\"#f94753\"/><circle cx=\"28\" cy=\"21\" r=\"5\" fill=\"#fff\"/>",
   "msg": "<path fill=\"white\" d=\"M15 41Q7 36 7 27a21 17 0 1 1 20 17q-3 0-6-1l-9 4z\"/><g fill=\"#25c880\"><circle cx=\"19\" cy=\"27\" r=\"2.4\"/><circle cx=\"28\" cy=\"27\" r=\"2.4\"/><circle cx=\"37\" cy=\"27\" r=\"2.4\"/></g>",
   "cam": "<rect width=\"56\" height=\"56\" fill=\"#ced8e6\"/><rect x=\"6\" y=\"14\" width=\"44\" height=\"32\" rx=\"8\" fill=\"#162034\"/><rect x=\"17\" y=\"10\" width=\"22\" height=\"8\" rx=\"4\" fill=\"#162034\"/><circle cx=\"28\" cy=\"30\" r=\"12\" fill=\"#344159\" stroke=\"#66788b\"/><circle cx=\"28\" cy=\"30\" r=\"8\" fill=\"#0b1322\"/><circle cx=\"25\" cy=\"27\" r=\"3\" fill=\"#9bb5db\"/><circle cx=\"44\" cy=\"20\" r=\"2.2\" fill=\"#ffcf63\"/>",

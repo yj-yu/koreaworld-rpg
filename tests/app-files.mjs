@@ -32,10 +32,18 @@ function build(files) {
   fs.writeFileSync(path.join(dist, 'app-files.txt'), list);
   return list;
 }
-const first = { build: 'aaaaa1', 'data/a.json': '{"a":1}', 'data/한글 b.json': 'b', 'lib/x.js': 'export{};\n//Key_-1', 'models/heroes/busan-tower-far.glb': 'far', 'models/heroes/busan-gate.glb': 'gate',
+const guideFiles = ['korea/coach-links/index.json', 'korea/coach-links/example.json',
+  'app-ext/regional-initials.json', 'korea/bus-links/20.json',
+  'korea/rail-links/-3_15.json', 'korea/rail-inbound/stations.json', 'korea/rail-inbound/-3_15.json'];
+const first = { ...Object.fromEntries(guideFiles.map(name => [name, '[]'])), 'korea/regional-pages/abc.json': '[]', 'app-ext/regional-index.json': '{}',
+  'app-ext/regional/lookup.js': 'export{}', build: 'aaaaa1', 'data/a.json': '{"a":1}', 'data/한글 b.json': 'b', 'lib/x.js': 'export{};\n//Key_-1', 'models/heroes/busan-tower-far.glb': 'far', 'models/heroes/busan-gate.glb': 'gate',
   'models/heroes/n-tower.glb': 'seoul', 'models/khs/hall.glb': 'hall', 'north/a.bin': 'north', 'korea/m_0_1.bin': 'suwon', 'korea/lc_0_28.bin': 'jeju', 'korea/x.json': 'x', 'assets/index-12345678.js': 'main' };
 const list = parse(build(first)), packOf = f => list.packs[list.files.get(f).pack].id;
 assert.equal(list.build, 'aaaaa1');
+for (const name of [...guideFiles, 'app-ext/regional-index.json', 'app-ext/regional/lookup.js', 'korea/regional-pages/abc.json']) {
+  assert.equal(packOf(name), 'regional');
+  assert.equal(list.packs[list.files.get(name).pack].first, false, 'no bulk download on first install');
+}
 assert.deepEqual(list.packs.map(p => p.id), PACKS.map(p => p[0]));
 assert.deepEqual(list.packs.filter(p => p.first).map(p => p.id), ['base', 'seoul']);
 for (const f of ['sw.js', 'index.html.id', 'project/index.html', '_headers', '.nojekyll', 'app-files.txt']) assert.ok(!list.files.has(f), f + ' always comes from the site');
@@ -46,6 +54,17 @@ assert.equal(list.files.get('lib/x.js').key, 'Key_-1', 'built modules keep their
 assert.throws(() => parse(build(first).slice(0, -1)), /bad list/, 'a list that was cut off is refused');
 { // the real places: every pack gets something, Busan is not in Seoul
   const pub = path.resolve('public'), place = sorter(pub), names = fs.readdirSync(path.join(pub, 'models/heroes')).map(f => 'models/heroes/' + f);
+  const busRoot = 'data/regional-transit/';
+  const { regions } = JSON.parse(fs.readFileSync(path.join(pub, busRoot, 'index.json'), 'utf8'));
+  assert.equal(place(busRoot + 'index.json'), 'base');
+  assert.equal(place('phone/transit/boards/0.bin'), 'base');
+  const optional = new Set(PACKS.filter(([, selected]) => !selected).map(([key]) => key));
+  for (const { id } of regions) {
+    const key = place(busRoot + id + '.json');
+    assert.ok(optional.has(key) && key !== 'palaces' && key !== 'north', id + ' assigned to ' + key);
+  }
+  assert.equal(place(busRoot + 'kr-jeju-jeju.json'), 'jeju');
+  assert.equal(place(busRoot + 'kr-gyeongbuk-gumi.json'), 'gyeongsang');
   const seen = new Set([...names, ...fs.readdirSync(path.join(pub, 'korea')).map(f => 'korea/' + f)].map(place));
   for (const id of ['seoul', 'capital', 'gangwon', 'chungcheong', 'jeolla', 'gyeongsang', 'jeju']) assert.ok(seen.has(id), id);
   assert.ok(names.filter(f => /\/busan-/.test(f)).every(f => place(f) === 'gyeongsang')); assert.ok(names.filter(f => /\/jeju-/.test(f)).every(f => place(f) === 'jeju'));
@@ -119,6 +138,29 @@ async function cases(name, open) {
   eq(await s.do('answer', base + 'data/a.json?' + key('{"a":2}')), 'data/a.json {"a":2}', 'the new one');
   const stored = () => fs.readdirSync(path.join(dir, 'store'), { recursive: true }).filter(f => /[0-9a-f]{20}$/.test(f)).length, distinct = ids => new Set([...parse(fs.readFileSync(path.join(dist, 'app-files.txt'), 'utf8')).files.values()].filter(f => ids.includes(PACKS[f.pack][0])).map(f => f.hash)).size;
   eq(stored(), distinct(['base', 'seoul']), 'the old ones are gone');
+  // Simulate stopping between the two renames on a JVM that cannot
+  // replace paths directly. A completed choice wins over its backup.
+  if (name === 'android') {
+    s.end();
+    fs.renameSync(path.join(dir, 'list.txt'), path.join(dir, 'list.txt.previous'));
+    fs.writeFileSync(path.join(dir, 'packs.txt.previous'), 'north,');
+    down = true;
+    s = open(dir);
+    eq(await s.do('answer', base), 'index.html <html data-build="bbbbb2">', 'updated page offline');
+    eq(pack(await state(s), 'seoul').want, true, 'last installed selection');
+    assert.ok(!fs.existsSync(path.join(dir, 'packs.txt.previous')));
+    const choices = path.join(dir, 'packs.txt');
+    fs.renameSync(choices, choices + '.saved');
+    fs.mkdirSync(choices);
+    try {
+      assert.match(await s.do('choose', 'north'), /^threw /);
+      eq(pack(await state(s), 'seoul').want, true, 'failed selection is not published');
+    } finally {
+      fs.rmdirSync(choices);
+      fs.renameSync(choices + '.saved', choices);
+    }
+    down = false;
+  }
   // The site has a new version, but its list is not there yet: no mixing
   fs.writeFileSync(path.join(dist, 'index.html.id'), 'ccccc3'); await s.do('refresh');
   eq(await s.do('answer', base), 'null', 'the page comes from the site'); eq(await s.do('answer', base + 'korea/x.json'), 'null', 'no key, no answer');

@@ -1,0 +1,19 @@
+{
+  "id": "goesan-kim-hangmuk-house",
+  "kind": "landmark",
+  "name": "Kim Hangmuk House, Goesan (괴산 김항묵 고택)",
+  "files": [
+    "models/heroes/goesan-kim-hangmuk-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.859338,
+    36.781762
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0001360000000-33. Documented there and shown: gate range of eleven bays with a raised gate, store of six bays on the left of the outer yard with rooms at both ends, middle gate range above it, shed on the left and second gate on the right behind it, women's quarters on a U plan with the kitchen filling one arm, guest quarters on an L plan with a raised floor. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0005388) adds the bays of the guest quarters and of the rooms round the women's yard. A Korea Tourism text (ktriptips.com/kor/tourspot/1433369) names the fret of brick in the gables, the characters and doubled octagons on the store, the flower walls and the higher guest yard with its own small gate. Read by eye from the official photographs: yellow plaster, red rafters, low floors along the wings, bench in the yard, raised gate between low ranges. Estimated: one mapped outline gives place, heading and size of the women's quarters. All other ranges follow the text at guessed distances, as do heights, bays in metres, the higher yard and the walls. The kitchen has two bays in the arm and one behind the corner. The signs of brick suggest characters and do not copy them. Left out: the inner servants' range, the book room and the shelf under its own eaves beside the kitchen."
+}

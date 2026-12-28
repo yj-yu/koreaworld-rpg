@@ -17,7 +17,25 @@ const coast=[[126.6,37.8],[126.6,37.4],[126.8,37.0],[126.3,36.8],[126.5,36.4],[1
 const jeju=[[126.17,33.32],[126.3,33.47],[126.6,33.55],[126.93,33.5],[126.85,33.35],[126.5,33.23]];
 const geo=(x,z)=>[126.978+x/88237,37.5665-z/110950];
 
-/** Paints when something changed. flight: {run, from, left (s), total (s), pos, speed (m/s), stage} */
+// Controls, prompt and overhead lamps use one signal.
+export const beltOn=stage=>stage==='roll'||stage==='climb'||stage==='approach'||stage==='land';
+
+function phase(stage,ko){
+  switch(stage){
+    case 'release': return ko?'탑승교 분리':'Bridge disconnect';
+    case 'push': return ko?'항공기 후진':'Pushback';
+    case 'taxi': return ko?'활주로로 이동':'Taxi to runway';
+    case 'roll': return ko?'이륙':'Takeoff';
+    case 'climb': return ko?'상승':'Climb';
+    case 'cruise': return ko?'순항':'Cruise';
+    case 'approach': return ko?'착륙 접근':'Approach';
+    case 'land': return ko?'착륙':'Landing';
+    case 'arrive': return ko?'탑승구로 이동':'Taxi to gate';
+    case 'dock': return ko?'탑승교 연결':'Docking';
+    default: return ko?'비행 정보':'Flight';
+  }
+}
+
 export function cabinScreens(T) {
   const canvas=document.createElement('canvas');
   canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale);
@@ -31,11 +49,12 @@ export function cabinScreens(T) {
   const page=(name,draw)=>{const [x,y,w,h]=cells[name];c.save();c.translate(x,y);c.beginPath();c.rect(0,0,w,h);c.clip();draw(w,h);c.restore();};
   page('off',(w,h)=>box(0,0,w,h,'#07090c'));
   page('exit',(w,h)=>{box(0,0,w,h,'#0d7a45');box(5,5,w-10,h-10,'#12a55d');text('비상구',w/2,h*.36,38,'#fff','center');text('EXIT',w/2,h*.74,30,'#fff','center');});
-  page('belt',(w,h)=>{
+  const lamps=on=>page('belt',(w,h)=>{
     box(0,0,w,h,'#10151a');
     c.strokeStyle='#ffb347';c.lineWidth=5;c.beginPath();c.arc(32,h/2,17,0,7);c.stroke();
     text('/',32,h/2,30,'#ffb347','center');box(20,h/2-2,24,5,'#ffb347');
-    box(76,h/2+4,34,8,'#7fd8ff');box(76,h/2-14,12,22,'#7fd8ff');box(96,h/2-6,16,8,'#7fd8ff');
+    const color=on?'#ffd267':'#35404a';
+    box(76,h/2+4,34,8,color);box(76,h/2-14,12,22,color);box(96,h/2-6,16,8,color);
   });
   for(let i=0;i<rows;i++)for(const s of 'LR')page('row'+i+s,(w,h)=>{
     box(0,0,w,h,'#e9e7e0');
@@ -55,16 +74,21 @@ export function cabinScreens(T) {
       });
     });
   }
-  let key,wait=0,lang;
-  function update(flight,dt) {
-    if((wait-=dt)>0)return;
+  let key,wait=0,lang,lit;
+  // Read the ride at display cadence. Only belt changes need to preempt
+  // the timer, even when the countdown still shows the same second.
+  function update(ride,pos,speed,dt) {
+    const stage=ride?.stage,on=beltOn(stage);
+    if((wait-=dt)>0&&on===lit)return;
     wait=1;
-    const {run,from,left,total,pos,speed=0,stage}=flight,ko=!english();
+    const run=ride?.run,from=ride?.field,total=ride?.route?.duration,ko=!english();
+    const left=total!=null&&!ride.manual?Math.max(0,total-ride.elapsed):null;
     const [lon,lat]=geo(pos.x,pos.z),alt=Math.round(pos.y/10)*10,kmh=Math.round(speed*3.6);
     const mins=left==null?null:Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');
-    const now=[ko,run?.number,mins,alt,kmh,lon.toFixed(2),lat.toFixed(2)].join();
+    const now=[ko,stage,run?.number,mins,alt,kmh,lon.toFixed(2),lat.toFixed(2)].join();
     if(now===key)return;
     key=now;
+    if(lit!==on){lamps(on);lit=on;}
     if(lang!==ko){lang=ko;film();}
     const name=a=>!a?'':ko?a.name.replace('국제','').replace('공항',''):a.en;
     const to=run?.dest,start=from;
@@ -93,11 +117,11 @@ export function cabinScreens(T) {
     });
     page('info',(w,h)=>{
       const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#0f2b4d');g.addColorStop(1,'#1f6f8f');c.fillStyle=g;c.fillRect(0,0,w,h);
-      text(run?.number||'KO-OP',26,36,34);text(ko?'비행 정보':'Flight',w-26,36,22,'#a9c6dc','right');
+      text(run?.number||'KO-OP',26,36,34);text(phase(stage,ko),w-26,36,22,'#a9c6dc','right',242);
       if(to) {
         text(start?.code||'',26,112,58);text(to.code,w-26,112,58,'#ffd267','right');
         text(name(start),26,156,20,'#a9c6dc');text(name(to),w-26,156,20,'#a9c6dc','right');
-        const f=total?Math.min(1,Math.max(0,1-left/total)):0;
+        const f=left!=null&&total?Math.min(1,Math.max(0,1-left/total)):0;
         box(170,112,w-350,4,'#ffffff55');box(170,112,(w-350)*f,4,'#fff');
         c.fillStyle='#fff';c.beginPath();c.moveTo(184+(w-350)*f,114);c.lineTo(162+(w-350)*f,103);c.lineTo(162+(w-350)*f,125);c.fill();
       }

@@ -1,0 +1,19 @@
+{
+  "id": "suwon-old-provincial-office",
+  "kind": "landmark",
+  "name": "Former Building of the Gyeonggi Provincial Office (경기도청사 구관)",
+  "files": [
+    "models/heroes/suwon-old-provincial-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.008679,
+    37.274963
+  ],
+  "notes": "Office building completed in 1967, square ring round a planted court, narrow outer walks from the second floor up, stairs behind an airy wall, slanting parapet, exposed concrete and terracotta; surveyed area 4,390 m2. The point of the record lies some 830 m further north among houses, so the model stands on the mapped outline of about 57 by 70 m at the address of the record (Hyowon-ro 1). Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0006880000000-31; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the width of the wings and the size of the court, the three sides that are not photographed, and the plants. The emblem on the brown board, the lettering, the cars and the glazed link to the next building are left out."
+}

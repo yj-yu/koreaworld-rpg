@@ -27,6 +27,13 @@ const saved = {}, rail = createRailCore(RAIL_DATA, toXZ, saved), hop = createHop
 const S = n => rail.stations.find(s => s.name === n);
 const kst = (y, m, d, h, mi = 0) => Date.UTC(y, m - 1, d, h - 9, mi);
 const ride = (a, b, now, dx = 0) => { const A = S(a), B = S(b), t = rail.trip(A.x + dx, A.z, B.x + 30, B.z); assert.ok(t, `${a} > ${b} is a train trip`); return [hop.onTrip(t, A.x + dx, A.z, now), t]; };
+// The coastal route adds new terminals for existing metro cities. Both
+// conventional and high speed stations should count toward the same city.
+const coastalDay = kst(2026, 12, 10, 9);
+assert.deepEqual(ride('부전', '태화강', coastalDay)[0].added, ['부산', '울산']);
+assert.deepEqual(ride('부산역', '울산', coastalDay)[0].added, []);
+assert.deepEqual(ride('울산', '서대구', coastalDay)[0].added, ['대구']);
+assert.deepEqual(ride('울산', '동대구역', coastalDay)[0].added, []);
 let day1 = kst(2026, 12, 12, 8);
 assert.deepEqual(hop.state(day1).cities, []);
 let [ev] = ride('서울역', '대전역', day1);
@@ -115,7 +122,7 @@ assert.equal(tr(`🚄 광역시 기차 순례 (오늘 2/${HOP_GOAL})`), `🚄 Me
 assert.equal(tr(`🚄 광역시 기차 순례: 오늘 2/${HOP_GOAL} (서울/대전)`).replace(/\(.*\)$/, ''), `🚄 Metro city rail hopper: today 2/${HOP_GOAL} `);
 assert.equal(tr('🏅 광역시 기차 순례'), '🏅 Metro city rail hopper');
 assert.equal(tr(`하루에 광역시 ${HOP_GOAL}곳을 기차로 다녔어요`), `You rode trains between ${HOP_GOAL} metro cities in one day`);
-for (const s of ['오늘 탄 기차가 아직 없어요', '가장 많이 간 날 3곳', '🏅 배지 (해낸 날 2일)', '🚄 다음 기차: 부산역', `하루(한국 시간 날짜) 안에 KTX,SRT 로 광역시 ${HOP_GOAL}곳을 오가면 배지예요. 기차역 800 m 안으로 바로 가면 기차 여행이에요`])
+for (const s of ['오늘 탄 기차가 아직 없어요', '가장 많이 간 날 3곳', '🏅 배지 (해낸 날 2일)', '🚄 다음 기차: 부산역', `하루(한국 시간 날짜) 안에 고속, 일반열차로 광역시 ${HOP_GOAL}곳을 오가면 배지예요. 기차역 800 m 안으로 바로 가면 기차 여행이에요`])
   assert.ok(!/[가-힣]/.test(tr(s)) || s.startsWith('🚄 다음 기차'), tr(s));
 for (const c of METRO_ORDER) assert.ok(!/[가-힣]/.test(tr(c)), c);
 assert.ok(!/[\u00b7\u2013\u2014]/.test(rd('public/journey/hopper-core.js')));

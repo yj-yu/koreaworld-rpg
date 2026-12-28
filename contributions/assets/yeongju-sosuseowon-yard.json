@@ -1,0 +1,19 @@
+{
+  "id": "yeongju-sosuseowon-yard",
+  "kind": "landmark",
+  "name": "Sosuseowon Academy halls, Yeongju (영주 소수서원 전각)",
+  "files": [
+    "models/heroes/yeongju-sosuseowon-yard.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5803,
+    36.9250339
+  ],
+  "notes": "Every hall but the lecture hall, the stream pavilions and the walls. Names and order from the guide map and photo gallery of the academy (www.yeongju.go.kr/open_content/sosuseowon/page.do?mnu_uid=11799 and 3349, KOGL type 1, Yeongju City) and the barrier-free leaflet of the city, for reference only and not stored. Plans from the map outlines of the game. Estimated: heights, bays, wall lines, and the places of Chwihandae and Gwangpungjeong, read off the leaflet map to 2 to 5 m."
+}

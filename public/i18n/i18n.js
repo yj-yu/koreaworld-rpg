@@ -41,13 +41,21 @@
       if (!/\{\w+\}/.test(key)) { exact.set(key, v); continue; }
       // 24차: 틀 글 그대로('선택지 {n}개')를 먼저 옮긴 뒤 자리를 채우는 곳(vignette fill)은 숫자 자리 패턴에 안 맞아 'Seontaekji {n}Gae'가 됐다. 틀 자체는 값 틀로
       exact.set(key, v);
-      const names = [], lits = [], mult = {};
+      const names = [], lits = [];
+      // A minority of templates need a station, person or numeric multiplier.
+      // Record these slots on the existing parse pass, including repeated names.
+      let stn, who, mult;
       const bits = key.split(/(\{\w+\})/);
       // 세 자리 이상에 한글 한 글자만 붙은 키(택시 번호판 '{r} {a}사 {b}'): 한글 앞 자리는 숫자만. 아니면 '점심 식사 외출 동료'가 'Lunch Siksa Out Coworker'로 (10차 비평)
       const weak = (key.match(/\{\w+\}/g) || []).length >= 3 && (key.replace(/\{\w+\}/g, '').match(/[가-힣]/g) || []).length < 2;
       const re = bits.map((p, i) => {
         const m = /^\{(\w+)\}$/.exec(p);
-        if (m) { names.push(m[1]); const nx = (bits[i + 1] || '')[0]; const u = BIG[nx] || ((NUMU.includes(nx) || weak && HAN.test(nx || '')) && -1); if (u) { mult[m[1]] = u; return '(\\s*[+\\-\\u2212]?\\d[\\d,.%]*\\s*)'; } return '([\\s\\S]*?)'; }
+        if (m) {
+          names.push(m[1]);
+          const suffix = bits[i + 1] || '';
+          if (suffix.startsWith('역')) (stn ??= new Set()).add(m[1]);
+          if (/^(?:\s씨|\s?님)/.test(suffix)) (who ??= new Set()).add(m[1]);
+          const nx = suffix[0]; const u = BIG[nx] || ((NUMU.includes(nx) || weak && HAN.test(nx || '')) && -1); if (u) { (mult ??= Object.create(null))[m[1]] = u; return '(\\s*[+\\-\\u2212]?\\d[\\d,.%]*\\s*)'; } return '([\\s\\S]*?)'; }
         if (p) lits.push(p);
         return esc(p);
       }).join('');
@@ -55,13 +63,11 @@
       if (!HAN.test(lits.join(''))) continue; // a pattern with no Korean anchor would match anything
       // Short one-slot keys such as "{0}명" only take a number or one word, so they can't swallow a sentence.
       // '{0}역': 자리 값은 역 이름이다 (신정역이 "New Year's Day Stn."이 아니라 'Sinjeong Stn.')
-      const stn = new Set(bits.flatMap((b, i) => /^\{\w+\}$/.test(b) && /^역/.test(bits[i + 1] || '') ? [b.slice(1, -1)] : []));
       const strict = names.length === 1 && lits.join('').replace(/\s/g, '').length <= 2;
       // '{3}명{4}': 숫자 단위 바로 뒤 자리가 한글로 시작하면 단위가 아니라 낱말의 첫 글자다 ('07:28 명동'이 'peopleDong', 22차 비평)
       const gi = bits.findIndex((b, i) => i >= 2 && /^\{\w+\}$/.test(b) && bits[i - 1].length === 1 && NUMU.includes(bits[i - 1]) && /^\{\w+\}$/.test(bits[i - 2] || ''));
       const glue = gi >= 0 ? names.indexOf(bits[gi].slice(1, -1)) : -1;
       // 23차: '{f} 씨', '{0}님'처럼 호칭이 붙은 자리는 사람 이름 ('최유리'가 'Choeyuri'가 아니라 'Choi Yuri')
-      const who = new Set(bits.flatMap((b, i) => /^\{\w+\}$/.test(b) && /^(?:\s씨|\s?님)/.test(bits[i + 1] || '') ? [b.slice(1, -1)] : []));
       pats.push({ re: new RegExp('^' + re + '$'), names, mult, strict, v, lit, glue, who, stn, n: lits.join('').length, h: (lits.join('').match(/[가-힣]/g) || []).length });
     }
     pats.sort((a, b) => b.n - a.n);
@@ -96,10 +102,10 @@
       if (p.names[0] === 'i' && p.re.source.startsWith('^(') && HAN.test(m[1])) continue; // 18차: '{i} {n}'의 {i}는 그림 글자 ('🚙 준중형 세단'이 i='준중형', 'Junjunghyeong Sedan')
       if (p.glue >= 0 && /^[가-힣]/.test(m[p.glue + 1])) continue;
       if (one && m.slice(1).some(c => JOIN.test(c + '|'))) continue;
-      if (m.slice(1).some((c, i) => (p.mult[p.names[i]] && !NUM.test(c)) || (p.strict && /\S\s+\S/.test(c.trim()) && !NUM.test(c)))) continue;
+      if (m.slice(1).some((c, i) => (p.mult?.[p.names[i]] && !NUM.test(c)) || (p.strict && /\S\s+\S/.test(c.trim()) && !NUM.test(c)))) continue;
       let v = p.v;
       // 직업({o})이 문장 가운데 오면 소문자로 ('Can I finish the small shop owner work today?', 11차 비평). 고유명사처럼 보이는 것(대문자 둘 이상)은 그대로
-      p.names.forEach((n, i) => { const c = m[i + 1]; let x = p.mult[n] > 0 ? big(c, p.mult[n]) : p.who.has(n) && /^[가-힣]{2,4}$/.test(sq(c)) && !exact.has(sq(c)) ? personEn(c) : (p.stn.has(n) && stoEn(sq(c))) || part(c); if ((n === 'o' && v.indexOf('{o}') > 0 || (n === 'hh' || n === 'mode' || n === 'x' || n === 'ind' || /^r\d$/.test(n) || v === 'with my {0}') && v.indexOf('{' + n + '}') > 0 || n === 'a' && /\bI(?:'m| was) \{a\}/.test(v)) && exact.has(sq(c)) && /^[A-Z][a-z]+(?: [a-z&]+)*$/.test(x)) x = x[0].toLowerCase() + x.slice(1); else if ((n === 'hb' || n === 'pj') && v.indexOf('{' + n + '}') > 0 && /^[A-Z][a-z]+(?: |$)/.test(x) && !/^[A-Z][a-z]+ [A-Z]/.test(x)) x = x[0].toLowerCase() + x.slice(1); /* 23차: 취미, 전 직업은 문장 가운데서 소문자 ('busy with hiking mountains') */ v = v.split('{' + n + '}').join(x); });
+      p.names.forEach((n, i) => { const c = m[i + 1]; let x = p.mult?.[n] > 0 ? big(c, p.mult[n]) : p.who?.has(n) && /^[가-힣]{2,4}$/.test(sq(c)) && !exact.has(sq(c)) ? personEn(c) : (p.stn?.has(n) && stoEn(sq(c))) || part(c); if ((n === 'o' && v.indexOf('{o}') > 0 || (n === 'hh' || n === 'mode' || n === 'x' || n === 'ind' || /^r\d$/.test(n) || v === 'with my {0}') && v.indexOf('{' + n + '}') > 0 || n === 'a' && /\bI(?:'m| was) \{a\}/.test(v)) && exact.has(sq(c)) && /^[A-Z][a-z]+(?: [a-z&]+)*$/.test(x)) x = x[0].toLowerCase() + x.slice(1); else if ((n === 'hb' || n === 'pj') && v.indexOf('{' + n + '}') > 0 && /^[A-Z][a-z]+(?: |$)/.test(x) && !/^[A-Z][a-z]+ [A-Z]/.test(x)) x = x[0].toLowerCase() + x.slice(1); /* 23차: 취미, 전 직업은 문장 가운데서 소문자 ('busy with hiking mountains') */ v = v.split('{' + n + '}').join(x); });
       lastP = p; // 자리 채우기(part)가 안에서 look을 다시 불러 lastP를 바꾸므로 끝에 둔다 ('🌇 해넘이 도장: {0}..'가 그림 글자 떼기로 빠지던 것)
       return v.replace(/ {2,}/g, ' ').replace(/\ba (?=[aeio]|u(?!ni|s[aeu]))/g, 'an ').replace(/(?<!\.)\.\.(?!\.)/g, '.').replace(/ ([,.)])/g, '$1').replace(/\s?\(\)/g, '').replace(/^[:,]\s*/, '').trim();
     }
@@ -584,14 +590,25 @@
   }
   const blocked = el => !el || SKIP[el.nodeName] || el.isContentEditable || !!(el.closest && el.closest('[translate="no"]'));
 
+  // 놀이 카드는 그림 글자를 선 그림(data-e, ui/line-icons.js)으로 떼어 놓는다. 사전의 키에는 그림 글자가 있으므로 붙여서 찾고 다시 뗀다
+  function drawn(n, v) {
+    const a = n.previousSibling?.dataset?.e, b = !a && n.nextSibling?.dataset?.e; if (!a && !b) return tr(v);
+    const r = tr(a ? `${a} ${v}` : `${v} ${b}`); return (a && r.startsWith(a) ? r.slice(a.length) : b && r.endsWith(b) ? r.slice(0, -b.length) : r).trim().replace(/^/, /^\s*/.exec(v)[0]) + /\s*$/.exec(v)[0];
+  }
+  // Retained sources are needed for language switching only while connected.
+  // A large, closed panel can otherwise stay alive until another 801 translations.
+  function releaseDetached() {
+    for (const node of orig.keys()) if (!node.isConnected) orig.delete(node);
+    for (const el of attrOrig.keys()) if (!el.isConnected) attrOrig.delete(el);
+  }
   function doText(n) {
     const v = n.data;
     if (outs.get(n) === v) return;
     if (!HAN.test(v) || blocked(n.parentElement)) { orig.delete(n); return; }
-    const pd = n.parentElement?.dataset, ko = pd && 'ko' in pd, r = pd && 'ps' in pd ? (ko ? nameKo(shopEn, v) : shopEn(v)) : pd && 'pl' in pd ? (ko ? nameKo(placeEn, v) : placeEn(v)) : pd && 'pn' in pd ? personEn(v) : pd && 'st' in pd ? stnName(v) : tr(v);
+    const pd = n.parentElement?.dataset, ko = pd && 'ko' in pd, r = pd && 'ps' in pd ? (ko ? nameKo(shopEn, v) : shopEn(v)) : pd && 'pl' in pd ? (ko ? nameKo(placeEn, v) : placeEn(v)) : pd && 'pn' in pd ? personEn(v) : pd && 'st' in pd ? stnName(v) : drawn(n, v);
     if (r === v) return;
     orig.set(n, v); outs.set(n, r); n.data = r;
-    if (++adds > 800) { adds = 0; for (const k of orig.keys()) if (!k.isConnected) orig.delete(k); for (const k of attrOrig.keys()) if (!k.isConnected) attrOrig.delete(k); }
+    if (++adds > 800) { adds = 0; releaseDetached(); }
   }
   function doAttr(el, a) {
     const v = el.getAttribute(a);
@@ -686,7 +703,7 @@
     return PTYPE.some(([, generic]) => value === generic) ? s : value;
   }
   window.__i18n = {
-    enable, disable, dispose,
+    enable, disable, dispose, releaseDetached,
     tr: s => (on ? tr(s) : s),
     place: (s, dflt) => (on && typeof s === 'string' && HAN.test(s) ? placeEn(s, dflt) : s),
     en: searchName,

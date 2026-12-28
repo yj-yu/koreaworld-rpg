@@ -1,0 +1,19 @@
+{
+  "id": "jeongeup-hwaho-farm-house",
+  "kind": "landmark",
+  "name": "Former Japanese Farm House, Hwaho-ri, Jeongeup (정읍 화호리 구 일본인 농장 가옥)",
+  "files": [
+    "models/heroes/jeongeup-hwaho-farm-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.833967,
+    35.717869
+  ],
+  "notes": "House of a Japanese farm of the 1920s, one storey: a building for guests and office work stands forward on the left of the front, the dwelling behind it on the right, and a passage joins them. The roofs in two tiers, the grey tiles of the near building, the blue roof of the far one and the thin verandah posts follow the one outside photograph of the record. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002150000000-35; official photographs were compared by eye only. Estimated: plan sizes (together near the recorded 184.5 m2), heading and place, for the map has only a rough outline beside the official point, all heights, all openings, the sides not photographed, the garden and the well."
+}

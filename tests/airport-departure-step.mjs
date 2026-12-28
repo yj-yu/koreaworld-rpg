@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import {airports,local,point} from '../public/airports/layout.js';
+import {boarding,jetX,elbow} from '../public/airports/boarding.js';
+import {schedule,opens,departure} from '../public/airports/service.js';
+
+// A walking frame writes a candidate position into st.pos before collision.
+// At the scheduled cut-off, the last accepted footstep decides who boarded.
+const noop=()=>{};
+function doorStep(field,t,aboard) {
+  const {start}=schedule(field,t,1800000000000);
+  const [x,z]=point(t,t.door,24);
+  const p={x,z,y:field.y},st={pos:p,mode:'walk',onGround:true};
+  const stand={t,d:t.door+jetX,sleeve:{},extend:noop};
+  let now=(start+opens)*1000;
+  const gate=boarding(field,[stand],()=>true,noop,{now:()=>now});
+  function step(dx,dz){
+    const ox=p.x,oz=p.z;
+    p.x+=dx*t.u-dz*t.v;
+    p.z+=dx*t.v+dz*t.u;
+    p.y=gate.walk(p,ox,oz,st,noop,.1);
+  }
+  step(0,-10.82);
+  for(let i=0;i<20;i++)step(0,0);
+  step(0,elbow-local(t,p.x,p.z)[1]);
+  step(jetX+(aboard ? .94 : 1.06),0);
+  assert.equal(!!gate.cabin(st),aboard);
+  now=(start+departure)*1000;
+  step(aboard ? .12 : -.12,0);
+  assert.equal(!!st.airRide,aboard,field.code+' boarding boundary');
+  if(aboard)assert.equal(stand.taken,schedule(field,t,now).slot);
+  else assert.ok(Math.abs(local(t,p.x,p.z)[1]+11)<.001,'missed flight returns to lounge');
+}
+let count=0;
+for(const field of airports){
+  if(field.code==='GMP'||field.code==='ICN')continue;
+  for(const t of field.terminals) {
+    doorStep(field,t,true);
+    doorStep(field,t,false);
+    count++;
+  }
+}
+assert.equal(count,14);
+console.log('[PASS] Both sides of aircraft doors at departure in',count,'regional terminals');

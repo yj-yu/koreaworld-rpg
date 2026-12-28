@@ -86,6 +86,8 @@ assert.equal(v.provs.find(p => p.name === '강원').label, `🗺️ 강원 3/${g
 // 모든 시도를 다 모으면 🏆 와 가장 밝은 색
 for (const c of core.cities) if (provOf(c.id) === '제주') { core.saved.cities[c.id] = 1; for (const s of c.spots) core.saved.spots[s.id] = 1; }
 for (const s of cd.scenic) if (provOf(s.city) === '제주') cd.album.add('s:' + s.id, s.name, '🖼️', 1);
+assert.ok(!cd.mapView(K('제주')).detail.got, 'Jeju now has regional tastings to complete');
+for (const s of cd.tasting.spots) if (provOf(s.city) === '제주') cd.tasting.taste(s, 1);
 v = cd.mapView(K('제주'));
 assert.ok(v.detail.got && v.detail.title.startsWith('🏆 제주 수집') && fillOf(v.desc, K('제주')) === LEVEL_FILL[4]);
 

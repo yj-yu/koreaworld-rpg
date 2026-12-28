@@ -140,6 +140,14 @@ Only the first northern crowd requests `npc/north-wardrobe.js`. Collars and pock
 
 Opposite the market in Rajin (42.25124, 130.31523), look for the 자전거보관소 sign. Walk between the rows of 24 parked bicycles and look through the circular opening beside the booth. Two open racks near the shoe factory (42.26850, 130.28858) hold another six. The parked bikes are scenery. [Photo references and estimates](NORTH_PHOTOS.md#rajin-bikes)
 
+### 개성민속려관 입구 / The entrance to the Kaesong Folk Hotel
+
+**개성민속려관** 정문 곁 기와를 얹은 안내판에 오천이 그려져 있다. 그림의 아래쪽에서 물길을 거슬러 올라가면 둥근 전망대와 가운데가 볼록한 다리, 개울 양쪽의 한옥이 보인다. 왼쪽 아래 ‘알아보기’에는 호동 번호와 식당, 책방 표시가 있다.
+
+The tiled sign by the main gate of the **Kaesong Folk Hotel** shows the Ochon stream. Follow the water upstream from the bottom of the picture to see a rounded lookout, a bridge with a wider center and traditional houses on both banks. A key at lower left identifies the house numbers, dining room and bookshop.
+
+[개성민속려관 안내판 사진 / Photographs of the inn and its guide](NORTH_PHOTOS.md#kaesong-hotel-plan)
+
 ### 개성 고려박물관 안내도 / Koryo Museum visitor map in Kaesong
 
 **고려성균관 (고려박물관)** 정문에서 남쪽 주차장으로 약 55 m 내려가면 길 동쪽에 기와를 얹은 [안내도](NORTH_PHOTOS.md#koryo-map)가 보인다. 그림 오른쪽의 두 마당과 왼쪽의 탑들을 찾아보자. 6번 불일사 탑은 다섯 층이고 8번 현화사 탑은 일곱 층이다. 작은 번호와 건물은 알아보기 쉽게 키웠다.
@@ -359,6 +367,10 @@ At the `Ryanggang Provincial Art Theatre`, climb the steps and walk between the 
 `혜산청년역`으로 가면 광장 건너편에 붉은 지붕과 옅은 청록색 벽이 보인다. 표파는곳에서 손수레 쪽으로 걸어간 뒤 역사를 옆으로 돌아가 보자. 선로 건너 파란 차양 아래에 혜산청년 표지판과 긴 의자가 있다. 열차는 외관만 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#hyesan-station)
 
 Search for `Hyesan Chongnyon Station`. Cross the square toward the red roof. Walk past the ticket windows and carts, then around the end of the building to the platform. Look across the tracks for the name boards and benches under the blue canopy. Trains here do not take passengers. [Sources and estimates](NORTH_PHOTOS.md#hyesan-station)
+
+광장 쪽에는 노란 포대와 붉은 포대를 묶은 손수레가 두 대 있다. 바퀴 가운데에서 엇갈려 뻗은 살을 따라가면 공기 넣는 꼭지가 보인다. 짐을 내린 수레에는 밧줄을 타원으로 감아 두었다.
+
+On the square, ropes hold red and yellow sacks on two of the handcarts. Follow the crossed spokes out to the valve at the rim. A coil of rope rests on the slats of the empty cart.
 
 ### 평양종합병원 / Pyongyang General Hospital
 
@@ -853,11 +865,31 @@ At **Inpung Health Complex, Kanggye**, step through the break in the white raili
 
 The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors can walk as far as the entrance doors. The backs of the wings, their connections, the heights and the dimensions of the stairs are estimates.
 
+### 만포 포상 농로 / Posang Farm Track, Manpo
+
+**만포 포상 농로**를 검색하면 달구지가 보이는 길에 선다. 채소 이랑 사이로 들어가면 누운 황소의 코뚜레에서 마부의 손을 지나 짐칸에 묶인 고삐가 보인다. 맑은 낮에 사람들이 포대를 든 채 잠시 쉬고, 밤이 되거나 비나 눈이 오면 달구지만 남는다. 겨울에는 밭에 그루터기와 마른 잎이 남는다.
+
+Search **Posang Farm Track, Manpo** and walk between the rows of greens. Follow the lead from the resting ox through the driver's hands to the side rail. The workers and ox are there in dry daylight. The cart stays when it rains, snows or gets dark. Look for the cut stalks and fallen leaves in winter.
+
+[만포의 농로와 수확철 / Farm road and harvest sources](NORTH_PHOTOS.md#manpo-posang)
+
+### 만포 강변마을 / Manpo Riverside Village
+
+**만포 강변마을**을 검색하면 벌등도 건너편 언덕 위에 선다. 가운데 집은 발코니를 창으로 막았고 지붕 높이가 두 갈래로 나뉘는 집은 계단실 위까지 창이 이어진다. 그 집 앞에서 밭 사이 계단을 따라 내려가면 강변 도로와 나란히 늘어선 연두색 지붕이 보인다. 여덟 집의 대문 앞 디딤길이 보도까지 이어진다. 마름모 무늬 담장 너머 별채 지붕에는 가을에만 옥수수를 널어 둔다.
+
+Search **Manpo Riverside Village** to start on the terrace across from Boldung Island. Look for glazed balconies on the middle block and a tall stair window under the split roof. Follow the steps through the fields to a row of mint roofs by the river road. A paved path links each of the eight gates to the sidewalk. In autumn, look over the patterned walls for corn drying on the sheds.
+
+[강 건너에서 본 주택과 수확철 풍경 / River views and harvest photographs](NORTH_PHOTOS.md#manpo-river-homes)
+
 ### 라진 어촌길 / Rajin Fishing Village Lane
 
 **라진 어촌길**을 검색하면 바다에서 언덕으로 올라가는 길가에 선다. 양쪽으로 흰 벽에 푸른 창틀을 댄 단층집이 늘어서 있다. 처마 끝에는 암키와와 수키와가 번갈아 보이고, 큰 지붕 끝에 낮은 부엌채가 붙어 있다. 현관 계단은 땅의 기울기에 맞춰 두 단에서 여섯 단까지 이어진다.
 
 Search **Rajin Fishing Village Lane** to start at the seaward end of the road. Look for blue window frames, rows of tiles along the eaves and a low wing under each hip roof. As the ground rises towards the junction and beyond, front steps vary from two to six risers.
+
+문 밖에서는 담을 따라가며 벽돌 줄눈과 물결 모양의 푸른 갓을 살펴볼 수 있다. 대문 두 기둥 사이로 돌을 깐 길이 현관 계단까지 이어진다. 마당에는 말리는 생선과 빨래, 짐받이 자전거가 보인다. 겨울이면 길가 나무의 잘린 가지가 드러난다. 기기의 동작 줄이기 설정을 켜면 빨랫줄의 생선과 옷이 움직이지 않는다.
+
+Follow the scalloped green caps along the brick walls. Flagstones lead through each gate to the front steps. Look for fish and washing hung out to dry, and bicycles with luggage racks. In winter the pollards lose their leaves. The device's reduced motion setting keeps both the fish and clothes still.
 
 [거리 사진과 위치 자료 / Street photographs and location](NORTH_PHOTOS.md#rajin-shore-homes)
 
@@ -964,3 +996,11 @@ Search for **Migok Farm** to face west across the Sariwon plain. Walk between th
 Search for **Kosan Combined Fruit Farm** to reach the crossroads southeast of the reservoir. A red engine sits on a blue walking tractor hitched to a green trailer. Walk past the white posts and into the rows to see apples on the low branches. Spring flowers give way to green fruit. From September into the first autumn colours the ventilated crates hold apples. In winter the empty boxes sit against bare branches and support wires.
 
 The four plots around the junction follow [farm photographs and mapped lanes](NORTH_PHOTOS.md#kosan). The spacing of the 64 rows, tree counts, equipment positions and harvest dates are estimates. The tractor is a parked display.
+
+### 고산과수종합농장의 수확 바구니 / Apple picking at Kosan Fruit Farm
+
+**고산과수종합농장**에서 파란 경운기 옆을 지나 사과밭 두 번째 줄로 들어가 보자. 사과가 빨갛게 익는 철, 오전 7시부터 오후 6시 전까지 비나 눈이 오지 않으면 분홍색 챙모자를 쓴 사람이 보인다. 오른손으로 바구니 끈을 잡고 왼손으로 나무에 달린 사과를 살핀다. 화면 동작을 줄이는 설정에서는 사과를 받친 자세로 서 있다.
+
+Search for **Kosan Combined Fruit Farm**. Go past the blue walking tractor to the second row of apple trees. When the apples turn red, look for a broad pink hat. In dry weather from 07:00 to 18:00, a worker steadies a basket strap with one hand and checks a low apple with the other. With reduced motion enabled, the hand stays under the apple.
+
+[모자와 작업복, 사과 수확 사진 / Farm clothing and harvest photographs](NORTH_PHOTOS.md#kosan-picking)

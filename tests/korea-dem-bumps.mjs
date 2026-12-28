@@ -2,7 +2,7 @@
 // 광주 충장로 cr2 65.9 m(둘레 52~56 m, 찻길이 둔덕처럼 솟음). terrarium(SRTM 레이더 표면)이 빽빽한 도심 건물 덩이를 폭 75~100 m, 높이 15~35 m 둔덕으로 읽음.
 // 이제 20 m 격자에서 열림(최소 뒤 최대, 180 m)으로 좁은 둔덕만 깎음(낮추기만). 2 km 개요가 평평한 곳(부산 용두산,감천 같은 산동네는 안 깎음)과
 // 깎인 땅의 200 m 안 높이 차가 작은 곳(실제 산 비탈은 안 깎음)에서만, 지어진 땅(시가지,광장,맨땅)에서만.
-// 네트워크 없이: 합성 terrarium PNG(평평한 50 m 도시 + 건물 둔덕 + 넓은 산)와 캔버스 흉내(pngjs), korea-dem-retry.mjs 와 같은 방식
+// 네트워크 없이: 합성 terrarium PNG(평평한 50 m 도시, 대전시청은 58 m + 건물 둔덕 + 넓은 산)와 캔버스 흉내(pngjs), korea-dem-retry.mjs 와 같은 방식
 // Run: node tests/korea-dem-bumps.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,13 +19,16 @@ const DS1 = xz(35.8698, 128.5952), YONG = xz(35.1008, 129.0326);
 const tx = Math.floor(DS1[0] / 1000), tz = Math.floor(DS1[1] / 1000);
 // bumps: [x, z, radius m, height m]; a cosine dome, like a dense city block in the radar surface
 const SEAM = [(tx + 1) * 1000, DS1[1] + 150], HILL = [DS1[0] - 450, DS1[1] + 520];
-const HALL = xz(36.3504, 127.3845);
+// Daejeon City Hall straddles two tiles. Match the flat street to the landmark's
+// 58.05 m base, so the 27 m synthetic bump sits at 85 m. Absolute terrace heights
+// must use the same datum as the street on both sides of the tile boundary.
+const HALL = xz(36.3504, 127.3845), HALL_GROUND = 58;
 const DURYU = (l => xz(l.lat, l.lon))(WORLD_STATIC.heroLandmarks.find(l => l.id === 'daegu-83-tower'));
 // Seomyeon in Busan, beside a 427 m mountain: the overview is not flat, the towers of the block explain the mound (EDGE: a mound over a tile edge there)
 const SEO = xz(35.1565, 129.0564), EDGE = [184000, 267300];
 const bumps = [[...SEO, 75, 25], [...EDGE, 45, 20], [...HALL, 75, 27], [...DURYU, 75, 60], [...DS1, 45, 30], [...SEAM, 40, 20], [...YONG, 45, 30]];
 const ground = (x, z) => {
-  let h = 50;
+  let h = Math.abs(x - HALL[0]) < 4000 && Math.abs(z - HALL[1]) < 4000 ? HALL_GROUND : 50;
   for (const [bx, bz, r, a] of bumps) { const d = Math.hypot(x - bx, z - bz); if (d < r) h += a * .5 * (1 + Math.cos(Math.PI * d / r)); }
   // a broad hill: 70 m high, slope 0.2 (a real hill flank, 350 m radius)
   h += Math.max(0, 70 - Math.hypot(x - HILL[0], z - HILL[1]) * .2);
@@ -108,10 +111,19 @@ const relief = (t, x, z, r) => { let lo = 1e9, hi = -1e9; for (let dz = -r; dz <
   let left = 0, park = 0;
   for (let dz = -100; dz <= 100; dz += 10) for (let dx = -100; dx <= 100; dx += 10) {
     const x = HALL[0] + dx, z = HALL[1] + dz, t = await tile(Math.floor(x / 1000), Math.floor(z / 1000)), c = cAt(t, x, z);
-    if (c === 3) continue; if (!KS.BUMP_COV.has(c)) park++; left = Math.max(left, hAt(t, x, z) - 50);
+    if (c === 3) continue;
+    if (!KS.BUMP_COV.has(c)) park++;
+    left = Math.max(left, Math.abs(hAt(t, x, z) - HALL_GROUND));
   }
-  assert.ok(left < 6, `mound left beside the tower: ${left.toFixed(1)} m of 27 m`);
-  console.log(`[PASS] 4b. Daejeon City Hall mound cut to ${left.toFixed(1)} m, ${park} park cells within 100 m`);
+  assert.ok(park > 0, 'sampling the parks beside the tower');
+  const txHall = Math.floor(HALL[0] / 1000), tzHall = Math.floor(HALL[1] / 1000), seam = (tzHall + 1) * 1000;
+  const north = await tile(txHall, tzHall), south = await tile(txHall, tzHall + 1);
+  for (let dx = -100; dx <= 100; dx += 10) {
+    const x = HALL[0] + dx;
+    assert.ok(Math.abs(hAt(north, x, seam) - hAt(south, x, seam)) < .01, `city hall seam at ${x},${seam}`);
+  }
+  assert.ok(left < 6, `height error beside the tower: ${left.toFixed(1)} m of 27 m`);
+  console.log(`[PASS] 4b. Daejeon City Hall within ${left.toFixed(1)} m of street level, ${park} park cells, 21 shared vertices`);
 }
 // 4c. Daegu 83 Tower stands on a real wooded hill (Duryusan): its hill stays
 {
@@ -119,6 +131,47 @@ const relief = (t, x, z, r) => { let lo = 1e9, hi = -1e9; for (let dz = -r; dz <
   assert.ok(h > ground(...DURYU) - 5, `Duryusan kept: ${h.toFixed(1)} vs ${ground(...DURYU).toFixed(1)}`);
   console.log(`[PASS] 4c. Daegu 83 Tower keeps its hill (${h.toFixed(1)} m)`);
 }
+// One Pyeongchang ground tile straddles four z14 Terrarium images.
+// Distinct plateaus expose stale cursor reuse across either image boundary.
+{
+  const [x, z] = xz(...z2ll(14, 14043, 6342));
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+    const p = new PNG({ width: 256, height: 256 });
+    for (let k = 0; k < p.data.length; k += 4) p.data.set([130, 10 * i + 20 * j, 0, 255], k);
+    pngs.set([14, 14042 + i, 6341 + j].join('/'), PNG.sync.write(p));
+  }
+  const a = Math.floor(x / 1000), b = Math.floor(z / 1000);
+  const read = () => kr.buildTerrain(a, b);
+  // A corrupt image must neither inherit the last good column nor
+  // evict the three good neighbours when the failed image is retried.
+  const fetchTile = globalThis.fetch, loaded = [];
+  let broken = true;
+  globalThis.fetch = async (url, options) => {
+    const key = String(url).match(/14\/1404[23]\/634[12]\.png$/)?.[0];
+    if (key) loaded.push(key);
+    if (broken && key === '14/14043/6341.png') return new Response('broken');
+    return fetchTile(url, options);
+  };
+  try {
+    const partial = decodeTerrainTile(await read());
+    assert.equal(kr.demWait(a, b), true);
+    assert.equal(hAt(partial, x - 150, z - 150), 512);
+    assert.equal(hAt(partial, x + 150, z + 150), 542);
+    assert.ok(Math.abs(hAt(partial, x + 150, z - 150) - 512) > 1);
+    broken = false;
+    loaded.length = 0;
+    const buf = await read(), t = decodeTerrainTile(buf);
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+      assert.equal(hAt(t, x + (i ? 150 : -150), z + (j ? 150 : -150)), 512 + 10 * i + 20 * j);
+    }
+    assert.equal(kr.demWait(a, b), false);
+    assert.deepEqual(await read(), buf, 'same Pyeongchang relief after a warm rebuild');
+    assert.deepEqual(loaded, ['14/14043/6341.png']);
+  } finally {
+    globalThis.fetch = fetchTile;
+  }
+}
+
 // 5. wiring: the DEM box is widened by BUMP_M, the cut is applied after the OSM land use and water passes, at most BUMP_MAX
 {
   const src = rd('public/app-ext/korea-stream.js');

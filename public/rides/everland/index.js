@@ -4,6 +4,8 @@
 import { atSeat } from '../visit.js';
 import { crowd } from '../passengers.js';
 import { createRideSound } from '../ride-mix.js';
+import { FIXED } from './tours.js';
+import { STILL } from './turns.js';
 import { createPark } from './park.js';
 import { createBook } from './heard.js';
 import { createMesh } from './mesh.js';
@@ -31,6 +33,7 @@ export async function createEverland({ THREE, scene, assetUrl, signal, data }) {
   const [X, Y, Z] = world.everland, from = Object.fromEntries(Object.entries(world).map(([id, [x, y, z]]) => [id, [x - X, y - Y, z - Z]]));
 
   const shape = createMesh(THREE, file, from, [X, Y, Z]), { mesh } = shape; scene.add(mesh);
+  for (const { name, at, p } of FIXED) shape.put(name, p.map((v, i) => v + from[at][i]), STILL);
 
   // ---- motion ----
   const Q = new THREE.Quaternion(), V = new THREE.Vector3(), own = {}; // own: runs started by the player's own power, { kind: seconds at the start }

@@ -32,17 +32,39 @@ export function segDist(x, z, ax, az, bx, bz) {
 
 export function createFestivalCore(data, toXZ) {
   const fests = data.fests.map(([id, name, icon, la, lo, d, rule]) => { const [x, z] = toXZ(la, lo); const f = { id, name, icon, x, z, d, rule }; f.season = seasonText(f); return f; });
-  function active(f, now = Date.now()) {
-    const K = kstNow(now);
+  function activeOn(f, K) {
     if (f.d) return f.d[0] <= f.d[1] ? K.md >= f.d[0] && K.md <= f.d[1] : K.md >= f.d[0] || K.md <= f.d[1];
     const [dows, [nth, mm]] = f.rule;
     return dows.includes(K.dow) && String(K.m).padStart(2, '0') === mm && Math.floor((K.d - 1) / 7) + 1 === nth;
   }
-  const activeList = now => fests.filter(f => active(f, now));
+  const active = (f, now) => activeOn(f, kstNow(now));
+  function activeList(now) {
+    const K = kstNow(now);
+    return fests.filter(f => activeOn(f, K));
+  }
+  // Reject distant coordinates before converting the calendar. Share one KST
+  // date per scan, without retaining a day across midnight or clock changes.
   function nearActive(x, z, now, r = TOAST_R) {
-    let b = null, bd = r;
-    for (const f of fests) { if (!active(f, now)) continue; const dd = Math.hypot(f.x - x, f.z - z); if (dd < bd) { bd = dd; b = f; } }
+    let b = null, bd = r, day;
+    for (const f of fests) {
+      const dx = f.x - x, dz = f.z - z;
+      if (Math.abs(dx) >= bd || Math.abs(dz) >= bd) continue;
+      const dd = Math.hypot(dx, dz);
+      if (dd < bd && activeOn(f, day ??= kstNow(now))) { bd = dd; b = f; }
+    }
     return b;
+  }
+  function nearbyPins(x, z, now, r = PIN_R) {
+    const pins = [];
+    let day;
+    for (const f of fests) {
+      const dx = f.x - x, dz = f.z - z;
+      if (Math.abs(dx) >= r || Math.abs(dz) >= r) continue;
+      if (Math.hypot(dx, dz) < r && activeOn(f, day ??= kstNow(now))) {
+        pins.push({ id: f.id, x: f.x, z: f.z, icon: f.icon, name: f.name });
+      }
+    }
+    return pins;
   }
   // 도로(중심 x, z, 방향 dx, dz, 폭 w)를 가로지르는 등불 줄. 기둥은 도로 가장자리 0.4 m 안쪽
   function layout(road) {
@@ -104,5 +126,5 @@ export function createFestivalCore(data, toXZ) {
     }
     return out;
   }
-  return { fests, active, activeList, nearActive, layout, stallSites };
+  return { fests, active, activeList, nearActive, nearbyPins, layout, stallSites };
 }

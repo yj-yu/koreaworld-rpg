@@ -26,7 +26,7 @@ assert.equal(res.type, 'ready');
 const coll = new ChunkCollider(), loaded = new Map();
 for (const [tx,tz] of [[-4,11],[-4,9],[-3,9],[-3,10],[-4,10]]) {
   const key = tx + ',' + tz;
-  self.onmessage({data:{type:'build',id:1,key,lod:'near',buffer:ab('chunks/c_'+tx+'_'+tz+'.bin'),
+  await self.onmessage({data:{type:'build',id:1,key,lod:'near',buffer:ab('chunks/c_'+tx+'_'+tz+'.bin'),
     demBuf:ab('chunks/height_'+Math.floor(tx/2)+'_'+Math.floor(tz/2)+'.bin')}});
   assert.equal(res.type, 'built');
   loaded.set(key,{tx,tz,lod:'near',rs:res.roadSegs});

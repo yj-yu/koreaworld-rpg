@@ -2,6 +2,7 @@
 // heights from the cabin floor, x positive to the left (window A). First 1-1, business 2-2, economy 3-3 is a layout flown on this
 // size of aircraft. Seat pitch 1.9, 1.35 and 0.78 m and the colours are estimates, not a particular airline's.
 import {kit} from '../app-ext/interior-kit.js';
+import {bridgeSign,floorGuides,monitorBack,rowMarker,servicePanel} from './cabin-wayfinding.js';
 
 export const cabinLength=29.45, monitors=[5.32,14.4,22.6], exits=[14.4,22.6], flightDeckDoor=-1.45;
 const layout=[
@@ -33,8 +34,18 @@ export function aisle(z,front=-.5) {
 }
 export const seatNear=(x,z,reach=1.5,available)=>{
   let best,d=reach*reach;
-  for(const s of seats) {
-    const q=((s.x-x)*.55)**2+(s.z-z)**2;
+  // Rows run nose to tail. Skip rows behind the search radius without
+  // building an index. Keep the original order for ties across the aisle.
+  let first=0,end=seats.length;
+  while(first<end){
+    const mid=(first+end)>>>1, dz=seats[mid].z-z;
+    if(dz<0 && dz*dz>=d)first=mid+1;
+    else end=mid;
+  }
+  for(let i=first;i<seats.length;i++){
+    const s=seats[i], dz=s.z-z;
+    if(dz>=0 && dz*dz>=d)break;
+    const q=((s.x-x)*.55)**2+dz*dz;
     if(q<d && (available ? available(s) : s.x>0===x>0 || Math.abs(x)<.6)){best=s;d=q;}
   }
   return best;
@@ -68,7 +79,7 @@ export function cabinInterior(k=kit(lamps),{airborne=false,screen=()=>{}}={}) {
   // Carpet: aisle runner, edges and the space under the seats, in the colours of each class.
   const carpet=[[-1.62,-.62,0x46505f],[-.62,5.05,0x4a3f3a],[5.05,9.72,0x3a4354],[9.72,28,0x3a4453],[28,end,0x565d64]];
   for(const [a,b,c] of carpet)k.patch([-1.72,-1,-.42,-.3,.3,.42,1,1.72].map(x=>[[x,0,a],[x,0,b]]),c,()=>[0,1,0]);
-  both(s=>strip(s,[[.4,.006],[.425,.006]],.62,28,0xf2dca0,1.5));
+  floorGuides(k,exits);
   // Ceiling, light cove, bins and the panel above the seats.
   k.patch([-.5,-.3,0,.3,.5].map(x=>[[x,2.19-x*x*.12,-1.45],[x,2.19-x*x*.12,end]]),0xf4f4f1,()=>[0,-1,0]);
   both(s=>{
@@ -95,14 +106,10 @@ export function cabinInterior(k=kit(lamps),{airborne=false,screen=()=>{}}={}) {
     }
   });
   // Passenger service units: reading lights, air nozzles and the call button over each row.
-  rowsAt.forEach(([cls,z])=>both(s=>{
+  rowsAt.forEach(([cls,z],row)=>both(s=>{
     const c=z-.12;
-    k.box(s*1.3,1.535,c,.3,.022,.44,0xb3bac0,'t');
-    for(const x of cls.seats) {
-      const X=s*Math.min(1.42,Math.max(1.18,1.3+(x-1.02)*.24));
-      k.box(X,1.527,c-.13,.04,.01,.04,0xfff7e2,'t');
-      k.box(X,1.52,c+.02,.045,.017,.045,0x6c757d,'t');
-    }
+    servicePanel(k,s,c,cls.seats);
+    rowMarker(k,s,c,row+1,cls.id);
     screen([[s*1.3+.075,1.531,c+.2],[s*1.3-.075,1.531,c+.2],[s*1.3-.075,1.531,c+.12],[s*1.3+.075,1.531,c+.12]],'belt');
   }));
   // Side wall with real openings, so the ground passes by behind them.
@@ -161,10 +168,13 @@ export function cabinInterior(k=kit(lamps),{airborne=false,screen=()=>{}}={}) {
       k.box(s*1.62,1.5,z,.2,.05,1.2,0xd6d9d8);
     }
   });
-  for(const z of [.5,...exits]) {
-    k.soft(0,1.985,z,.42,.15,.045,.01,0x20262c);
-    for(const f of [1,-1])screen([[-.19*f,1.995,z+f*.024],[.19*f,1.995,z+f*.024],[.19*f,2.125,z+f*.024],[-.19*f,2.125,z+f*.024]],'exit');
+  function exitPanel(x,y,z,f) {
+    const a=x-.19*f,b=x+.19*f;
+    screen([[a,y,z],[b,y,z],[b,y+.13,z],[a,y+.13,z]],'exit');
   }
+  k.soft(0,1.985,.5,.42,.15,.045,.01,0x20262c);
+  if(airborne)for(const f of [1,-1])exitPanel(0,1.995,.5+f*.024,f);
+  else bridgeSign(k,.5,true);
   // Front: lavatory on the left, galley on the right, the flight deck door between them.
   const lav=(s,a,b,x=.46)=>{
     k.box(s*(x+1.72)/2,0,(a+b)/2,1.72-x,2.16,b-a,0xe3e2dc,'bt');
@@ -325,7 +335,17 @@ export function cabinInterior(k=kit(lamps),{airborne=false,screen=()=>{}}={}) {
   // Drop-down monitors over the aisle.
   for(const z of monitors) {
     k.soft(0,1.865,z,1.09,.27,.07,.02,0x15191e);
-    if(airborne)screen([[-.5,1.885,z+.0365],[.5,1.885,z+.0365],[.5,2.115,z+.0365],[-.5,2.115,z+.0365]],'wide');
+    if(!airborne){bridgeSign(k,z);continue;}
+    monitorBack(k,z);
+    // The cross-aisle monitors share the exit station. Mount the signs on
+    // the housing instead of hiding them inside it, clear of both vents.
+    const cross=exits.includes(z);
+    if(cross){
+      exitPanel(0,1.935,z-.037,-1);
+      exitPanel(.325,1.935,z+.037,1);
+    }
+    const r=cross?.115:.5, h=(r+.5)*.115;
+    screen([[-.5,2-h,z+.0365],[r,2-h,z+.0365],[r,2+h,z+.0365],[-.5,2+h,z+.0365]],'wide');
   }
   // Rear: two lavatories, then the galley across the tail with a jump seat.
   both(s=>lav(s,28.02,28.98));

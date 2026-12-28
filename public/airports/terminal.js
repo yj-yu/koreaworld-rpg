@@ -1,5 +1,7 @@
 import {checkpoint} from './checkpoint.js';
+import {checkInKiosk,kioskX,kioskZ} from './kiosk.js';
 import {lounge} from './lounge.js';
+import {bridgeFloor,aircraftSleeve} from './bridge-detail.js';
 import {hallHalf,elbow,jetX,sill,floorAt} from './boarding.js';
 
 // Measurements are relative to the signed entrance, in metres. Keep the
@@ -38,7 +40,6 @@ export function terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,s
       const x=side*(2.7+i*.61);
       b(x,6.04,.53,.12,0,sill,i%2?0xaa8966:0xb09376);
     }
-    board(side===1?'01 - 03   수속':'04 - 06   수속',side*5.1,6.14,2.43,3.55,.88);
     b(side*6.75,18.63,8.5,.14,0,4.1,0x6997aa,panes,true);
     b(side*6.75,18.84,8.5,.14,0,3.9,0x8eb8cb,panes);
     for(const i of [2.48,4.6,6.7,8.8,10.91])b(side*i,18.92,.105,.16,0,4,metal);
@@ -108,8 +109,11 @@ export function terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,s
         }
       }
     }
-    // Two self-service kiosks and the divider at the end of the belt.
-    for(const x of [5.98,7.14]) {
+    // A check-in station at the queue entrance and a bag-drop
+    // terminal at the far end of the belt.
+    checkInKiosk(side,{b,pt:(x,k,y)=>pt(t,d+x,k,y),trim,light,label});
+    {
+      const x=7.14;
       b(side*x,11.35,.79,.68,.12,.18,0x526273);
       b(side*x,11.35,.64,.53,.26,1.47,white);
       b(side*x,11.64,.6,.08,1.12,.59,navy);
@@ -118,12 +122,14 @@ export function terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,s
       b(side*x,11.72,.6,.32,.98,.07,metal);
       b(side*x,11.624,.33,.06,.81,.065,navy);
     }
-    for(const x of [2.35,4.83]){
+    for(const x of [kioskX,4.83]){
+      const end=x===kioskX?kioskZ-.27:16.44;
       for(const z of [13.64,15.04,16.44]){
+        if(z>end)continue;
         b(side*x,z,.36,.36,.12,.047,0x40515d);
         b(side*x,z,.057,.057,.16,.91,metal);
       }
-      b(side*x,15.04,.031,2.8,.93,.082,navy);
+      b(side*x,(13.64+end)/2,.031,end-13.64,.93,.082,navy);
     }
     // Gate desk fascia, boarding-pass reader and amber lane markers.
     for(let i=0;i<8;i++)b(side*(1.63+i*.17),-14.31,.12,.047,sill+.07,.63,0xae7950);
@@ -168,10 +174,27 @@ export function terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,s
     b(side*.96,center,.07,span,sill+.02,.01,gold);
     for(let z=-18.6;z>=end;z-=2)b(x,z,.19,.14,sill,2.74,white);
   }
+  const bridgePoint=(x,z,h)=>pt(t,d+x,z,sill+h);
+  // Flush diffusers need only the visible face.
   for(let z=-20;z>elbow;z-=3) {
-    b(0,z,.28,1.58,sill+2.58,.08,0xfff6de,light);
-    b(0,z,2.92,.04,sill+.015,.012,0x263442);
+    const p=(x,dz)=>bridgePoint(x,z+dz,2.67);
+    light.quad(p(-.14,-.79),p(.14,-.79),p(.14,.79),p(-.14,.79),0xfff6de);
   }
+  // Keep right in either direction. Repeat both routes along the glass
+  // span, leaving the turn clear for the markings at the aircraft end.
+  for(let z=-22;z>elbow+4;z-=6) {
+    for(const dir of [-1,1]) {
+      const p=(x,dz)=>bridgePoint(x-.46*dir,z+dz*dir,.026);
+      const color=dir<0?0xf6bd47:0x65e0bf;
+      for(const side of [-1,1]) {
+        const edge=side*.29;
+        const a=p(0,.13),b=p(0,.24),c=p(edge,-.08),d=p(edge,-.19);
+        if(side===dir)trim.quad(a,b,c,d,color);
+        else trim.quad(d,c,b,a,color);
+      }
+    }
+  }
+  bridgeFloor(trim,bridgePoint,elbow);
   for(const z of [-30,-45,-57]) {
     b(0,z,.85,.92,0,sill-.3,metal,trim,true);
     for(const side of [-1,1])b(side*1.63,z,.25,.45,sill-.39,3.4,0xa2aab5);
@@ -187,21 +210,8 @@ export function terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,s
   };
   b(1.45,elbow,.09,2.4,sill+1.1,.62,navy);
   exit(1.39,elbow,1.14,0,1.16);
-  exit(0,-18.67,2.88,-1.3,0);
-  // Last segment retracts independently of the fixed tunnel.
-  const end=jetX+1.6;
-  const span=-end-1.4,center=(end-1.4)/2;
-  b(center,elbow,span,2.94,sill-.22,.23,0x657081,sleeve);
-  b(center,elbow,span,2.94,sill+2.34,.22,0xcad3db,sleeve);
-  b(jetX+1.8,elbow,1.18,2.9,sill+1.96,.52,0x333c48,sleeve);
-  for(const side of [-1,1]) {
-    b(center,elbow+side*1.39,span,.18,sill,2.4,0x98a6ae,sleeve);
-    b(jetX+2.04,elbow+side*.96,.69,.8,sill,2.1,0x333c48,sleeve);
-    b(jetX+2.41,elbow+side*.61,.07,.12,sill,2,metal,sleeve);
-    for(let i=0;i<7;i++)b(end+1.5+i*.22,elbow+side*1.23,.105,.14,sill,2.4,0x35414a,sleeve);
-  }
-  for(let i=2;i<=7;i++) {
-    b(-i,elbow,.055,2.6,sill+.012,.01,metal,sleeve);
-    b(-i,elbow,.15,.82,sill+2.3,.05,0xffffff,sleeve);
-  }
+  // Keep the return sign below the tunnel ceiling and above head height.
+  b(0,-18.62,2.68,.12,sill+2.04,.64,navy);
+  exit(0,-18.70,2.09,-1.3,0);
+  aircraftSleeve(sleeve,bridgePoint,b,elbow,jetX,sill);
 }

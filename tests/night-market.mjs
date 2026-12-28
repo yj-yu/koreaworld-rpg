@@ -1,4 +1,4 @@
-// 야시장: 부산 부평깡통(매일), 전주 남부시장(금,토), KST 요일과 추정 시각, 큰길이 아닌 골목에 불 켠 노점(InstancedMesh 4개),
+// 야시장: 부산 부평깡통(매일), 전주 남부시장(금,토), KST 요일과 추정 시각, 큰길이 아닌 골목에 불 켠 노점(거리 노점과 같은 틀),
 // 실제 청크(오프라인 빌드)로 고른 길과 노점 좌표, 알림 한 번, dispose, 실제 window.__game 모양(게터)과 0.5 s 폴, 영어 화면
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -87,6 +87,7 @@ const G = { st: { mode: 'walk', onGround: true, camYaw: 0, pos: { x: 0, z: 0 } }
   streamer: { roadSegsAround: () => segsNow, nearestRoad: () => null } };
 Object.defineProperty(G, 'traffic', { get: () => ({ riding: null }) });
 Object.defineProperty(G, 'weather', { get: () => ({}) });
+const { FOODS } = await import('../public/props-ext/stall-models.js');
 const { createCityDiscovery } = await import('../public/journey/city-discovery.js');
 const cd = createCityDiscovery({ toast: m => toasts.push(m), toXZ, G });
 const fri = at(2026, 12, 11, 19), thu = at(2026, 12, 10, 19);
@@ -96,13 +97,11 @@ assert.deepEqual(toasts.filter(t => t.startsWith('🏮')), ['🏮 남부시장 �
 assert.equal(cd.nightStalls, null, 'no stalls beyond 700 m');
 cd.checkNight(jn.x + PROP_R - 50, jn.z, fri); cd.checkNight(jn.x, jn.z, fri);
 assert.equal(toasts.filter(t => t.startsWith('🏮')).length, 1, 'toast once a night');
-const g = scene.getObjectByName('journey-night-market');
-assert.ok(g && cd.nightStalls.m.id === jn.id);
-assert.deepEqual(g.children.map(o => o.count), [5, 5, 10, 5], '4 instanced meshes on a lane: roofs, tables, poles, lamps');
-assert.ok(g.children[3].material.emissiveIntensity > 1, 'lit lamps');
+assert.ok(cd.nightStalls.m.id === jn.id); await cd.nightStalls.up.ready;
+const rows = () => scene.userData.streetStalls?.field.rows ?? [];
+assert.equal(rows().length, 7, 'one close row on a lane'); assert.ok(rows().every(q => q.road && FOODS.includes(q.o.sell)), 'food stalls, known to the cars that pass');
 const [cla, clo] = toLL(...cd.nightStalls.at[2]); assert.ok(Math.abs(cla - 35.811881) < 2e-5 && Math.abs(clo - 127.146501) < 2e-5);
-let disposed = 0; g.children.forEach(o => o.geometry.addEventListener('dispose', () => disposed++));
-cd.checkNight(jn.x, jn.z, at(2026, 12, 11, 23.2)); assert.equal(cd.nightStalls, null, 'closed at 23:00'); assert.equal(disposed, 4);
+cd.checkNight(jn.x, jn.z, at(2026, 12, 11, 23.2)); assert.equal(cd.nightStalls, null, 'closed at 23:00'); assert.equal(rows().length, 0, 'taken away');
 cd.checkNight(jn.x, jn.z, fri); assert.ok(cd.nightStalls); cd.checkNight(jn.x + DROP_R + 50, jn.z, fri); assert.equal(cd.nightStalls, null, 'dropped beyond 1 km');
 // 큰길뿐이면 노점 없이 알림만
 segsNow = [art].map(s => ({ ...s, ax: bp.x - 50, az: bp.z + 3, bx: bp.x + 50, bz: bp.z + 3 }));

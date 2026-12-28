@@ -24,18 +24,18 @@ const at = (x, z) => { const u = (x + 40) / 10, v = (z + 30) / 10, i = Math.max(
 const OX = 0, OZ = 17, Y0 = at(OX, OZ);
 export const ground = (x, z) => at(x, z) - Y0;
 
-const STONE = 0xa39781, WOOD = 0x4f3b2b, STRAW = 0x938a7d;
-const farm = { post: WOOD, wall: 0xcbb98f, door: 0x5b4431, paper: 0x7f6a4e, lattice: 0x4a3829, board: 0x5e4734, base: 0xb09a72, w2: 1.1 };
-const yang = { ...farm, wall: 0xc7ad78, board: 0x54402f, paper: 0xa58f69 };
+const STONE = 0x85786a, WOOD = 0x4a382b, STRAW = 0x776a56;
+const farm = { post: WOOD, wall: 0xb0834f, door: 0x5b4431, paper: 0x7f6a4e, lattice: 0x4a3829, board: 0x5e4734, base: 0xb09a72, w2: 1.1 };
+const yang = { ...farm, wall: 0xb0834f, board: 0x54402f, paper: 0xa58f69 };
 
 export function build() {
   const L = createLeveled({ flat: 'all', seed: 7, matte: { rough: .85, metal: 0 } });
   const put = (x, z, fx, fz, floor, o) => hall(L, facing(x - OX, z - OZ, fx, fz, ground(x, z) + floor), { fine: 0, stone: STONE, base: .5, ...o });
-  const straw = (x, z, fx, fz, o) => { const U = o.u + .95, V = o.v + .95; const r = put(x, z, fx, fz, .5, { h: 2.35, over: .95, rise: V * .58, kind: 'hip', deep: 1.6, colours: farm, ...o, roof: { thatch: true, tile: STRAW, rim: 0x857b6e, under: 0x5a4a3a, ru: Math.max(.6, U - V * .85), split: 1, sag: -.22, lift: -.12, fascia: .32, rows: 0, rafters: 0, S: [-1, 1], T: [0, .6, 1], ...o.roof } });
+  const straw = (x, z, fx, fz, o) => { const U = o.u + .95, V = o.v + .95; const r = put(x, z, fx, fz, .5, { h: 2.35, over: .95, rise: V * .58, kind: 'hip', deep: 1.6, colours: farm, ...o, roof: { thatch: true, tile: STRAW, rim: 0x5f5444, under: 0x5a4a3a, ru: Math.max(.6, U - V * .85), split: 1, sag: -.22, lift: -.12, fascia: .32, rows: 0, rafters: 0, S: [-1, 1], T: [0, .6, 1], ...o.roof } });
     // Courses of straw: darker lines along each slope.
     for (const k of [1, -1]) for (const [t, c] of [[.18, .86], [.38, 1.1], [.6, .86], [.8, 1.1]]) for (const f of [r.at, r.side]) L.d.pushQuad(0, ...[[-1, t], [1, t], [1, t + .035], [-1, t + .035]].map(([s, h]) => { const q = f(s, h, k); return [q[0], q[1] + .05, q[2]]; }), shade(STRAW, c));
   };
-  const tiled = (x, z, fx, fz, floor, o) => put(x, z, fx, fz, floor, { h: 2.6, over: 1.05, overU: o.kind === 'hip' ? 1.05 : .7, rise: (o.v + 1.05) * .58, deep: 2.6, colours: yang, ...o, roof: { tile: 0x4a4f56, under: 0x54402f, gable: 0xb79f72, lift: .5, rows: 1.2, backRows: true, ...o.roof } });
+  const tiled = (x, z, fx, fz, floor, o) => put(x, z, fx, fz, floor, { h: 2.6, over: 1.05, overU: o.kind === 'hip' ? 1.05 : .7, rise: (o.v + 1.05) * .58, deep: 2.6, colours: yang, ...o, roof: { tile: 0x4b5057, rowTone: 1.2, under: 0x54402f, gable: 0xb79f72, lift: .5, rows: 1.2, backRows: true, ...o.roof } });
 
   // Straw roofs along the lane.
   straw(-26.9, 22.8, 1, 0, { u: 5.3, v: 2.2, front: 'pdop', back: 'pwpp' });
@@ -64,7 +64,7 @@ export function build() {
   tiled(31.2, -1.5, -.87, -.5, 1.2, { u: 5.8, v: 2.8, front: 'bodwp', back: 'xxxx', kind: 'hip', split: .5 });
   tiled(40.2, -2.2, .87, .5, .7, { u: 5.8, v: 2.8, front: 'pwpp', back: 'xxxx' });
 
-  const wall = (h, ...p) => tileWall(L, p.map(([x, z]) => [x - OX, z - OZ, ground(x, z)]), { h, hex: 0xab9468, gap: 1.6, w: .22 });
+  const wall = (h, ...p) => tileWall(L, p.map(([x, z]) => [x - OX, z - OZ, ground(x, z)]), { h, hex: 0x94794f, gap: 1.6, w: .22 });
   wall(1.5, [-24, -14.5], [1, -8.5], [-6, 13.5], [-28, 13.5]);
   wall(1.5, [9.5, -4], [1.5, 11], [-1.5, 17]);
   wall(1.4, [-28.6, 35.6], [-6.8, 35.6], [-5.6, 50.5]);

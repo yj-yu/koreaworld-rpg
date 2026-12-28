@@ -1,6 +1,6 @@
 # Seoul Nat'l Univ. station and Sharosu-gil
 
-The streets round the station are improved in four areas, each with its own pull request. The merge train takes at most 2 draws, 20,000 triangles and 2 MB from one.
+The streets round the station are improved in four areas, each with its own pull request. The merge train allows up to 2 extra draws, 0.1 ms and 2 MB per PR. The mobile scene check measures triangles separately.
 
 | Area | File | World metres (x east, z south) | What |
 |---|---|---|---|

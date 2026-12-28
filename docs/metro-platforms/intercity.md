@@ -41,6 +41,12 @@ All five doors on the east plaza of Seoul Station lead up to the same public hal
 - 선로는 [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via Overture, ODbL. Run `python3 scripts/bake-intercity-tracks.py` from the repository root with Python 3.10+ and Node. Local rail samples from `public/rail` and `public/korea/rw_*.json` are linked by distance and a gap penalty. Track IDs are not available for the entire journey. The Gwangmyeong approach uses estimated control points. The Suseo to Dongtan to PyeongtaekJije link uses an estimated tunnel. Other large gaps use covered sections. The game smooths the joins into each platform.
 - `node tests/metro-walk.mjs` checks all directions. `node tests/metro-stations.mjs` walks the station fixtures, including the Seoul transfer. PR runs sample five intercity stations. `node tests/transit-transfer.mjs` checks the fare.
 
+### 서울역 선로 구분 / Seoul Station yard
+
+서울역 승강장 아래와 남쪽의 개별 선로는 장거리 열차의 65m 경로 격자에 넣지 않습니다. 열차 노선과 역 일대의 입체 모델에는 같은 구간을 다른 해상도로 그립니다. `python3 scripts/bake-intercity-tracks.py --check-seoul-yard`로 서울역 타일과 광명, 청량리, 영등포행의 기준점 세 곳을 확인합니다. 열차가 지나는 건물과 출입구도 옮겼다면 `node tests/jecheon-entrance.mjs`처럼 실제 모델과 승강장을 대조합니다.
+
+The platform tracks drawn through Seoul Station are too close together for the 65 m route grid. The baker compares their full horizontal geometry with the yard plan and leaves them out of the routing grid. Run `python3 scripts/bake-intercity-tracks.py --check-seoul-yard` to check the Seoul tile and three approach points without writing files. The national audit uses building footprints. Tests such as `node tests/jecheon-entrance.mjs` also check the station mesh against the train and passenger areas.
+
 ## 선로와 주변 시설물 / Track clearance
 
 건물이나 노선 데이터를 바꾼 뒤 저장소 루트에서 아래 두 명령을 실행합니다.

@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { gzipSync } from 'node:zlib';
+import { CITY_DATA } from '../public/journey/city-data.js';
+import { createCityCore } from '../public/journey/city-core.js';
+import {
+  englishSite, findHeritage, heritageRows, nearestProvince, provinceLoader, provinces, types,
+} from '../public/journey/heritage-directory-core.js';
+
+const read = file => readFileSync(new URL('../public/' + file, import.meta.url), 'utf8');
+const dict = JSON.parse(read('i18n/en.json'));
+const win = { __i18nStrict: false, __i18nDict: Promise.resolve({ ok: true, json: async () => dict }) };
+const ctx = vm.createContext({ window: win, document: { documentElement: { lang: 'en', nodeType: 0 }, baseURI: 'http://x/' },
+  MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } }, URL, fetch: () => win.__i18nDict });
+vm.runInContext(read('i18n/i18n.js'), ctx);
+await win.__i18n.enable();
+for (const key of Object.values(types)) assert.ok(dict[key], key);
+for (const file of ['journey/heritage-directory.js', 'journey/directory-controls.js']) {
+  for (const [, key] of read(file).matchAll(/'([가-힣][^']+)'/g)) assert.ok(dict[key], key);
+}
+
+const O = JSON.parse(read('chunks/manifest.json')).origin;
+const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, (O.lat - lat) * O.kz];
+const [x, z] = toXZ(33.32272, 126.83038);
+const { cities } = createCityCore(CITY_DATA, toXZ);
+assert.equal(nearestProvince(cities, { x, z }), '제주');
+assert.equal(nearestProvince(cities, { x: 0, z: 0 }), '경기');
+const ids = new Set();
+let total = 0, stamp = 0, largest = 0;
+assert.equal(provinces.length, 9);
+for (const [province, , address] of provinces) {
+  const src = readFileSync(address);
+  largest = Math.max(largest, gzipSync(src).length);
+  const payload = JSON.parse(src);
+  const rows = heritageRows(payload, province, { x, z }, toXZ, s => englishSite(s, win.__i18n));
+  assert.throws(() => heritageRows(payload, 'Other', { x, z }, toXZ));
+  for (const [i, site] of rows.entries()) {
+    assert.ok(!ids.has(site.id), site.id);
+    ids.add(site.id);
+    assert.doesNotMatch(site.enName, /[가-힣]/, site.name);
+    assert.doesNotMatch(site.enDistrict, /[가-힣]/, site.district);
+    assert.ok(i === 0 || rows[i - 1].distance <= site.distance);
+    assert.ok(findHeritage(rows, { query: site.id })[0] === site);
+    if (site.stamp) {
+      assert.ok(cities.some(c => c.spots.some(p => Math.hypot(p.x - site.x, p.z - site.z) < 2)), site.name);
+      stamp++;
+    }
+    total++;
+  }
+  const first = rows[0];
+  for (const query of [first.enName, first.name, first.enDistrict + ' ' + first.id]) {
+    assert.equal(findHeritage(rows, { query, district: first.district, type: first.type })[0], first);
+  }
+  assert.deepEqual(findHeritage(rows, { stamp: true }), rows.filter(r => r.stamp));
+  assert.deepEqual(findHeritage(rows, { query: 'no such name 99999999999' }), []);
+}
+assert.ok(total >= 2000 && stamp > 150 && largest <= 30000);
+assert.throws(() => heritageRows({ v: 1, province: 'x', rows: [['bad']] }, 'x', { x, z }, toXZ));
+
+// Simulate two unanswered requests and then a close. Late data must never replace the active page.
+const requests = [], seen = [], errors = [];
+const controller = new AbortController();
+const load = provinceLoader(controller.signal, (url, { signal }) => new Promise(resolve => requests.push({
+  url, signal, answer: body => resolve({ ok: true, json: async () => body }),
+})));
+assert.equal(requests.length, 0);
+const open = key => load(key, value => seen.push(value), error => errors.push(error));
+const a = open('경기'), b = open('강원');
+assert.equal(requests.length, 2);
+assert.ok(requests[0].signal.aborted);
+assert.equal(requests[1].url, provinces[1][2]);
+requests[1].answer('current');
+requests[0].answer('stale');
+await Promise.all([a, b]);
+const c = open('전남');
+controller.abort();
+requests[2].answer('closed');
+await c;
+await open('경북');
+assert.deepEqual(seen, ['current']);
+assert.equal(requests.length, 3);
+assert.deepEqual(errors, []);
+console.log('[PASS] Heritage directory', { total, stamp, largest });

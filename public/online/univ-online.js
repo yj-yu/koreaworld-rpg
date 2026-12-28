@@ -1,5 +1,8 @@
 import {seatPeer,standPeer,fold} from './seated.js';
-import { here as inside, watch, lend, FAR, pack, unpack, isHome } from './place.js';
+import { here as inside, watch, lend, FAR, pack, unpack, packBody, packGear, STILL, isHome } from './place.js';
+import { ease, held } from './gear.js';
+import { nearest, beside, HIGH } from './ride-along.js';
+import { createOfficers, createWatch, TOKEN as LOOK_N, turn as crewTurn } from './officers.js';
 import {aircrew,flightPose,attitude} from './aircrew.js';
 // 함께하기(멀티플레이) 본체. Vite 번들 밖 모듈이라 온라인 버튼을 처음 누를 때 한 번 받습니다(400KB JS 가드에 안 셈).
 // 움직임은 gwanak-rpg net.js(MIT, 같은 저자) 방식을 옮겼습니다: 받은 자리 사이 속도를 추정해 다음 소식까지 앞을 내다보고(데드 레코닝, 최대 0.22초),
@@ -21,7 +24,7 @@ export function createOnline(g) {
   const el = (tag, cls, txt, par) => { const e = D.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; par?.appendChild(e); return e; };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), r2 = v => Math.round(v * 100) / 100;
   const hash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
-  const MODE_TXT = { w: '걷는 중', d: '운전 중', a: '비행기', f: '수트 비행', p: '같이 타는 중' }, MODE_ICO = { w: '🚶', d: '🚗', a: '✈️', f: '🦾', p: '🧑‍🤝‍🧑' };
+  const MODE_TXT = { w: '걷는 중', d: '운전 중', a: '비행기', f: '수트 비행', p: '같이 타는 중', b: '버스 타는 중', t: '차로 이동 중' }, MODE_ICO = { w: '🚶', d: '🚗', a: '✈️', f: '🦾', p: '🧑‍🤝‍🧑', b: '🚌' };
   // 감정표현: 서버 social emote(0~15번, 0.7초에 한 번). 숫자 1~8 키
   const EMOTES = [['👋', '손 흔들기'], ['👍', '좋아요'], ['😂', '웃음'], ['❤️', '하트'], ['🎉', '축하'], ['😮', '놀람'], ['🙏', '고마워요'], ['💃', '춤']];
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
@@ -114,7 +117,7 @@ export function createOnline(g) {
   // Friends in the same room (place.js) stand in the room's own scene. Before a room is thrown away they go back to the street's group.
   const seen = o => o.traverse(x => x.layers.enable(5));          // rooms of shops and halls are drawn on layer 5
   const roomed = (e, p = inside()) => !!p && e.room === p.id && Math.hypot(e.tx - p.at.x, e.tz - p.at.z) < FAR;
-  watch(p => { for (const e of peers.values()) { const to = p && roomed(e, p) ? p.scene : group; if (e.root.parent !== to) to.add(e.root); e.root.visible = false; } if (myBub) (p?.scene || group).add(myBub); if (state === 'online') poseT = 1; });
+  watch(p => { for (const e of peers.values()) { const to = p && roomed(e, p) ? p.scene : group; if (e.root.parent !== to) to.add(e.root); e.root.visible = false; officers.off(e); } if (myBub) (p?.scene || group).add(myBub); if (state === 'online') poseT = 1; });
   lend(p => { const list = []; for (const e of peers.values()) if (e.has && roomed(e, p)) list.push({ id: e.id, name: e.name, x: e.tx - p.at.x, y: e.ty, z: e.tz - p.at.z, sit: e.act?.sit || 0, lie: e.act?.lie ?? null, dish: e.act?.dish || 0, first: e.id < String(myId) }); return list; });
   const updateBtn = () => {
     chatBox.hidden = state !== 'online';
@@ -162,13 +165,13 @@ export function createOnline(g) {
       av: null, avTok: '', avExtra: '', avSeen: 0, line: '', lineT: 0, has: false, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, vx: 0, vy: 0, vz: 0, pAt: 0, yaw: 0, tyaw: 0, mode: 'w', cellKey: '', phase: 0, name: '', dist: 0 };
     peers.set(o.id, e); return e;
   }
-  let decks = null;
+  let decks = null, gears = null, gearsAsked = false, pedals = null, pedalsAsked = false;
   function shipDeck(e, x, y, z) {
     decks ||= import('../traffic-ext/moving-solids.js').then(m => { decks = m; }, () => {}); const S = decks.solidsOf?.(); if (!S) return;
     if (!e.car || e.mode !== 'd' || e.carId !== 'fishingboat') { S.remove(e.deck); e.deck = null; return; }
     S.move(e.deck ||= S.add(decks.SHAPES.fishingBoat), x, y, z, Math.sin(e.yaw), Math.cos(e.yaw));
   }
-  function dropPeer(e) { if (e.deck) decks.solidsOf()?.remove(e.deck); e.avTok = ''; e.av?.dispose(); e.av = null; e.root.removeFromParent(); dropSprite(e.label); dropSprite(e.bub); dispose(e.person); dispose(e.suit); peers.delete(e.id); }   // 차 모형은 차고 캐시와 지오메트리를 같이 써서 버리지 않는다
+  function dropPeer(e) { officers.off(e); pedals?.off(e); gears?.off(e); if (e.deck) decks.solidsOf()?.remove(e.deck); e.avTok = ''; e.av?.dispose(); e.av = null; e.root.removeFromParent(); dropSprite(e.label); dropSprite(e.bub); dispose(e.person); dispose(e.suit); peers.delete(e.id); }   // 차 모형은 차고 캐시와 지오메트리를 같이 써서 버리지 않는다
   function setLabel(e) {
     const key = e.name + '|' + e.mode;
     if (key === e.labelKey) return;
@@ -204,7 +207,7 @@ export function createOnline(g) {
   }
 
   // ───────── 받기: 서버 state(10Hz) → 자리 풀기, 속도 추정 ─────────
-  const LOOK_C = /^c(\d{1,3})x(\d{1,3})y(\d{1,2})$/, LOOK_M = /^m([wdafp])([a-z0-9]{0,14})$/, LOOK_V = /^[vw][0-9a-z]{15}$/;
+  const LOOK_C = /^c(\d{1,3})x(\d{1,3})y(\d{1,2})$/, LOOK_M = /^m([wdafpbt])([a-z0-9]{0,14})$/, LOOK_V = /^[vw][0-9a-z]{15}$/;
   // 다른 플레이어의 꾸민 외형(v, w 토큰, public/avatar/avatar.js onlineToken)을 내 아바타와 같은 시스템으로 짓는다. 가까운 8명까지, 한 번에 하나씩
   const avMgr = () => { const G = globalThis.__game; return G?.avatar?.makeDouble ? Promise.resolve(G.avatar) : Promise.resolve(G?.ensureAvatar?.()); };
   const realPeople = () => !!globalThis.__game?.avatar?.realistic, wantOf = e => (realPeople() ? e.avTok + e.avExtra : e.avTok);
@@ -240,7 +243,7 @@ export function createOnline(g) {
       const d = await m.makeDouble(p, { seed: e.id });
       if (!d) return retry();
       if (!current()) { d.dispose(); return; }
-      e.av?.dispose(); e.av?.obj.removeFromParent(); e.av = d; e.air = ''; e.avOk = t; e.did = ''; e.root.add(d.obj); seen(d.obj);
+      pedals?.off(e); e.av?.dispose(); e.av?.obj.removeFromParent(); e.av = d; e.air = ''; e.avOk = t; e.did = e.bodily = ''; e.root.add(d.obj); seen(d.obj);
       e.person.traverse(o => { if (o.isMesh) o.visible = false; });   // 캡슐은 자리 잡기와 몸짓 기준으로만 남긴다
     } catch { retry(); } finally { avBusy = false; }
   }
@@ -249,15 +252,21 @@ export function createOnline(g) {
     for (const o of list || []) {
       if (!o || o.id === myId || !Number.isFinite(o.x)) continue;
       alive.add(o.id);
-      const e = peers.get(o.id) || makePeer(o);
+      const e = peers.get(o.id) || makePeer(o); e.heardAt = now;
       let cx = 0, cz = 0, yb = 0, mode = 'w', car = '';
-      let vt = '', xt = ''; for (const t of o.look || []) { let m; if ((m = LOOK_C.exec(t))) { cx = +m[1] - 100; cz = +m[2] - 100; yb = +m[3]; } else if ((m = LOOK_M.exec(t))) { mode = m[1]; car = m[2]; } else if (LOOK_V.test(t)) vt = t; else if (EXTRA.test(t)) xt = t; }
+      let vt = '', xt = '', nt = ''; for (const t of o.look || []) { let m; if ((m = LOOK_C.exec(t))) { cx = +m[1] - 100; cz = +m[2] - 100; yb = +m[3]; } else if ((m = LOOK_M.exec(t))) { mode = m[1]; car = m[2]; } else if (LOOK_V.test(t)) vt = t; else if (EXTRA.test(t)) xt = t; else if (LOOK_N.test(t)) nt = t; }
+      if (nt) { vt = e.avTok; e.crewTok = nt; e.crewAt = now; }             // officers stand round them: officers.js
       if (xt) { vt = e.avTok; if (xt !== e.avExtra) { e.avExtra = xt; e.avDelay = e.avRetryAt = 0; } }          // the two halves of a look take turns
       // Walking pose suffixes identify a shared station, carriage or scheduled flight.
       // 'mwdown': 쓰러져 구급대원을 기다린다 (life/casualties.js). 장소가 아니므로 같은 거리에 그대로 보인다
       e.down = mode === 'w' && car === 'down'; if (e.down) car = '';
       // 'mwdt...': 근무 중이다 (jobs/roles.js packDuty). 이것도 장소가 아니다
       e.duty = mode === 'w' && /^dt[a-z][012]/.test(car) ? car : ''; if (e.duty) car = '';
+      e.led = mode === 't'; if (e.led) mode = 'd';                       // somebody else drives them: a called taxi, a police car, an ambulance
+      e.with = mode === 'p' ? car : ''; if (e.with) car = '';          // whose car: tagOf() of the driver
+      if (mode === 'b') { e.busIs = car; e.spotIn = o.speed; car = ''; }          // on a bus: which one, and where in it (traffic-ext/shared-bus.js)
+      // 'mwml...': in the MILES exercise (visit/reserve/miles-rules.js pack). Not a place either
+      e.miles = mode === 'w' && /^ml[0-9a-j][0-7]/.test(car) ? car : ''; if (e.miles) car = '';
       const room = mode === 'w' ? car : '';
       e.flight = mode === 'a' && car.startsWith('jet') ? car : '';
       if (e.flight) car = 'airliner';
@@ -266,7 +275,7 @@ export function createOnline(g) {
       requestAv(e, now);
       const nm = String(o.name || '서울여행자').slice(0, 14);
       if (nm !== e.name) e.name = nm;
-      if (mode === 'p' && e.mode !== 'p' && e.has && st.mode === 'drive' && Math.hypot(e.x - st.pos.x, e.z - st.pos.z) < 20) toast?.(`🧑‍🤝‍🧑 ${nm}님이 같이 탔어요`);
+      if (mode === 'p' && e.mode !== 'p' && e.has && st.mode === 'drive' && (e.with ? e.with === tagOf(myId) : Math.hypot(e.x - st.pos.x, e.z - st.pos.z) < 20)) toast?.(`🧑‍🤝‍🧑 ${nm}님이 같이 탔어요`);
       if (mode !== e.mode || (mode !== 'w' && car && car !== e.carId)) setMode(e, mode, mode === 'w' ? '' : car);
       setLabel(e);
       const ck = cx + ',' + cz + ',' + yb, cellMoved = e.has && ck !== e.cellKey; e.cellKey = ck;
@@ -277,7 +286,7 @@ export function createOnline(g) {
         e.attitude = attitude(o.speed);
         e.received = now;
       }
-      e.act = mode === 'w' && !e.down ? unpack(o.speed) : null;       // sitting, lying, eating: place.js
+      e.act = mode === 'w' && !e.down ? unpack(o.speed) : null; if (e.gear && !e.act?.gear) gears.off(e);       // sitting, lying, eating: place.js
       if (!e.has) { e.has = true; e.x = e.tx = x; e.y = e.ty = y; e.z = e.tz = z; e.yaw = e.tyaw; e.pAt = now; continue; }
       if (x === e.tx && y === e.ty && z === e.tz) continue;
       const jump = Math.hypot(x - e.tx, z - e.tz), dtp = (now - e.pAt) / 1000;
@@ -296,28 +305,60 @@ export function createOnline(g) {
 
   // ───────── 보내기: 10Hz, 바뀔 때만. 큰 좌표는 칸 번호(look) + 칸 안 좌표(pose) ─────────
   let cx = 0, cz = 0, yb = 0, lookSent = '', lookAt = -1e9, poseT = 0, lastPose = '', prevX = NaN, prevZ = NaN, mySpeed = 0;
+  // City buses and coaches: the bus of whoever is on it drives the same way for everybody (traffic-ext/shared-bus.js)
+  let aboard = null, busKit = null, busLines = null, busAsked = false;
+  function lines() {
+    const B = globalThis.__game?.traffic?.boarding; if (busLines || busAsked || !B?.share || !globalThis.__game.traffic.dispatch?.draw) return busLines;
+    busAsked = true; import('../traffic-ext/shared-bus.js').then(m => { busKit = m; busLines = B.share(m); }, () => { busAsked = false; }); return null;
+  }
+  // Carried in somebody else's car (life/carried.js): the others see that car, with me on its back seat
+  const led = { net: { x: 0, y: 0, z: 0, yaw: 0 }, id: '' };
+  function taken() {
+    const c = st.mode === 'walk' && !ride && st.stay, ag = c?.ag, m = c?.free && !c.over && ag?.active && !st.seat?.air && ag.motion; if (!m || !ag.kind || ag.isBus) return null;
+    const F = globalThis.__game?.fleet?.specs || {}; led.id = F[ag.kind] ? ag.kind : F[ag.model] ? ag.model : 'sedan_c';
+    led.net.x = m[4]; led.net.y = m[5]; led.net.z = m[6]; led.net.yaw = m[9] + PI; return led;
+  }
   const cabin = () => st.airRide?.seats || st.airCabin || st.airPilot?.seats;
   // Indoors: metres in the room, laid around a spot of the map that every device knows. So friends meet inside although each device
   // has the room elsewhere, and the distance from the street still leads to the right door.
   const roomNet = {};
   function roomPose() { const p = inside(); if (!p || st.mode !== 'walk') return null; return Object.assign(roomNet, { room: p.id, x: p.at.x + st.pos.x - p.o.x, y: (st.seat?.netPose?.()?.y ?? st.pos.y) - p.o.y, z: p.at.z + st.pos.z - p.o.z, yaw: st.yaw }); }
-  const netPose = () => st.airRide?.net || (st.airCabin?.mine && st.airCabin.net) || st.metro?.net || roomPose() || st.pos;
-  const doing = () => st.mode !== 'walk' || ride || flight() || st.airCabin ? null : st.metro ? st.metro.net.sit ? { sit: st.metro.net.sit } : null : st.seat?.netPose ? st.seat.netPose() : st.seat?.doing;
+  const netPose = () => aboard?.pose || taken()?.net || st.airRide?.net || (st.airCabin?.mine && st.airCabin.net) || st.metro?.net || roomPose() || st.pos;
+  const doing = () => aboard || taken() || st.mode !== 'walk' || ride || flight() || st.airCabin ? null : st.metro ? st.metro.net.sit ? { sit: st.metro.net.sit } : null : st.seat?.netPose ? st.seat.netPose() : st.seat?.doing;
+  // Everything else the body is doing right now (swimming, jumping, fighting, a phone, a cup in the hand, a bicycle): read from the body itself
+  const own = { name: '', t: 0, turn: 0 };
+  function body() {
+    if (aboard || taken() || st.mode !== 'walk' || ride || flight() || st.airCabin) return null;
+    if (st.bike && !st.swimP?.on) return { do: 'bike' };
+    const a = globalThis.__game?.avatar?.acting?.().filter(x => !x.ending && packBody({ do: x.name }) && !EMOTE_GESTURES.includes(x.name)).at(-1);
+    if (!a) { own.name = ''; return null; }
+    if (a.name !== own.name || a.t < own.t) own.turn = (own.turn + 1) % 32;        // the same blow once more
+    own.name = a.name; own.t = a.t;
+    return { do: a.name, side: a.side, need: a.need, turn: own.turn };
+  }
   const flight = () => st.airRide || st.airPilot;
   const inFlight = e => e.flight || e.room?.startsWith('jet');
   let extraOf = '', extraIs = '', extraT = 0;
   const myExtra = av => { const now = performance.now(); if (now - extraT > 2000) { extraT = now; const p = av.profile, k = JSON.stringify(p); if (k !== extraOf) { extraOf = k; extraIs = packExtra(p); } } return extraIs; };
+  // Officers and guards round me, in the axes my own place is sent in
+  const around = createWatch(); let guards = '', guardsT = 0;
+  function myGuards(p, now) {
+    if (now - guardsT > 200) { guardsT = now; guards = ride || flight() || st.airCabin || taken() || st.mode !== 'walk' ? '' : around(st.pos, aboard ? -aboard.pose.yaw : (p.yaw ?? st.yaw) - st.yaw); }
+    return guards;
+  }
   function myLook() {
     const p = netPose();
     if (Math.abs(p.x - cx * CELL) > KEEP) cx = Math.round(p.x / CELL);
     if (Math.abs(p.z - cz * CELL) > KEEP) cz = Math.round(p.z / CELL);
     const ry = p.y - yb * YB; if (ry > 950 || ry < -150) yb = clamp(Math.floor((p.y + 100) / YB), 0, 40);
-    const m = ride ? 'p' : st.mode === 'drive' ? (isAircraft?.() ? 'a' : 'd') : st.mode === 'fly' ? 'f' : 'w';
-    const av = globalThis.__game?.avatar, vt = av?.status === 'ready' && (av.onlineToken?.() || av.tok?.()) || '', more = av?.realistic && vt[0] === 'v' && turnOf(performance.now()) ? myExtra(av) : '';   // 세 번째 토큰: 내 꾸민 외형
-    return ['c' + (cx + 100) + 'x' + (cz + 100) + 'y' + yb, 'm' + m + (m === 'd' || m === 'a' ? plainId(st.airPilot?.net.room || st.car?.id) : p.room || (m === 'w' && globalThis.__koopCasualties?.of('player') ? 'down' : m === 'w' && globalThis.__koopDuty?.token || '')), ...(more ? [more] : vt ? [vt] : [])];
+    const m = aboard ? 'b' : taken() ? 't' : ride ? 'p' : st.mode === 'drive' ? (isAircraft?.() ? 'a' : 'd') : st.mode === 'fly' ? 'f' : 'w';
+    const now = performance.now(), crowd = myGuards(p, now), slot = crowd ? crewTurn(now) : '';
+    const av = globalThis.__game?.avatar, vt = av?.status === 'ready' && (av.onlineToken?.() || av.tok?.()) || '', more = av?.realistic && vt[0] === 'v' && (slot ? slot === 'x' : turnOf(now)) ? myExtra(av) : '';   // 세 번째 토큰: 내 꾸민 외형
+    return ['c' + (cx + 100) + 'x' + (cz + 100) + 'y' + yb, 'm' + m + (aboard ? aboard.token : m === 't' ? plainId(taken().id) : m === 'd' || m === 'a' ? plainId(st.airPilot?.net.room || st.car?.id) : ride ? tagOf(ride.id) : p.room || (m === 'w' && globalThis.__koopCasualties?.of('player') ? 'down' : m === 'w' && (globalThis.__koopMiles?.token || globalThis.__koopDuty?.token) || '')), ...(slot === 'n' ? [crowd] : more ? [more] : vt ? [vt] : [])];
   }
   function publish(dt, force) {
     if (state !== 'online') return;
+    aboard = st.mode === 'walk' && !ride && globalThis.__game?.traffic?.busTrip && lines()?.token(tagOf(myId)) || null;
     const look = myLook(), lk = look.join(','), now = performance.now();
     if (lk !== lookSent) {
       if (now - lookAt < 520) return;   // 서버는 look을 0.5초에 한 번만 받는다: 칸이 바뀐 자리는 look이 간 뒤에 보낸다
@@ -327,7 +368,8 @@ export function createOnline(g) {
     if (dt > 0 && Number.isFinite(prevX)) mySpeed += (Math.hypot(p.x - prevX, p.z - prevZ) / dt - mySpeed) * .5;
     prevX = p.x; prevZ = p.z;
     const msg = { t: 'pose', x: r2(p.x - cx * CELL), y: r2(clamp(p.y - yb * YB, -199, 999)), z: r2(p.z - cz * CELL), yaw: r2(Math.atan2(Math.sin(p.yaw ?? st.yaw), Math.cos(p.yaw ?? st.yaw))), speed: Math.round(clamp(mySpeed, 0, 99) * 10) / 10 };
-    const act = doing(); if (act && (act.sit || act.lie != null || mySpeed < .3)) msg.speed = pack(act) || msg.speed;
+    const act = doing(); if (act && (act.sit || act.lie != null || mySpeed < .3)) msg.speed = pack(act) || msg.speed; if (act?.gear) msg.speed = packGear(act) || msg.speed;
+    if (aboard) msg.speed = aboard.speed; else if (!(msg.speed < 0)) msg.speed = packBody(body()) || msg.speed;
     if (st.airPilot) {
       msg.speed = flightPose(st.car, st.airPilot.gear, st.airPilot.seats?.net.x);
       msg.yaw = Math.atan2(Math.sin(st.yaw), Math.cos(st.yaw));
@@ -468,7 +510,7 @@ export function createOnline(g) {
       const house = isHome(e.room), same = !!inside() && roomed(e);
       const far = e.dist < 1000 ? Math.round(e.dist) + 'm' : (e.dist / 1000).toFixed(1) + 'km';
       el('span', 'sub', e.room ? `실내, ${far}` : `${MODE_ICO[e.mode] || ''} ${far}`, li);
-      if (e.mode === 'd' && ride?.id !== e.id) { const rb = el('button', 'b go', '같이 타기', li); rb.onclick = () => rideWith(e); }
+      if ((e.mode === 'd' || e.mode === 'a') && !ride) { const rb = el('button', 'b go', '같이 타기', li); rb.onclick = () => rideWith(e); }
       if (same) continue;
       if (house && globalThis.__game?.visitHome) { const b = el('button', 'b go', '집에 놀러 가기', li); b.onclick = () => { if (flight() || !peers.has(e.id)) return; stopRide(); panel.hidden = true; globalThis.__game.visitHome({ id: e.room, name: e.name, x: e.tx, z: e.tz }); }; continue; }
       const go = el('button', 'b', '만나러 가기', li);
@@ -501,8 +543,21 @@ export function createOnline(g) {
   }
   // A friend who sits, lies or works at something on the spot (e.act). Their seat, bed or table is the same one in this room.
   function settle(e, dt) {
-    const a = e.mode === 'w' ? e.act : null, low = !!a && (a.sit > 0 || a.lie != null), key = a ? a.do : '';
-    if (e.did !== key) { const A = e.av?.acts; if (A) { if (e.did) A.stop(e.did); e.doing = key ? A.start(key, { seconds: 1e9, out: .15 }) : null; e.did = key; } }
+    const b = e.mode === 'w' && e.act?.over ? e.act : null, tag = b && b.do !== 'bike' ? b.do + b.turn + b.side + (b.gear || '') : '';
+    // Release the seat first. Both rides can use the same gesture name.
+    if (b && e.did) { e.av?.acts?.stop(e.did); e.did = ''; e.doing = null; }
+    if (tag !== (e.bodily || '')) {
+      const A = e.av?.acts, was = e.moving;
+      if (A) { if (was && was !== b?.do) A.stop(was); e.moving = tag && b.do; if (tag) { const a = A.start(b.do, { side: b.side, need: b.need, arg: b.do === 'climb_out' ? { k: .5 } : b.gear ? e.gearArg : undefined }); if (a) a.t = 0; } e.bodily = tag; }
+      const shade = e.av?.obj.getObjectByName?.('ground'); if (shade) shade.visible = !(b && (b.gear || STILL.has(b.do)));
+    }
+    if (b) { if (e.low) { e.low = e.root.userData.sit = false; fold(e, false); } return false; }
+    const a = e.mode === 'w' || e.mode === 'b' ? e.act : null, low = !!a && (a.sit > 0 || a.lie != null), key = a ? a.do : '';
+    const arg = a?.gear ? e.gearArg : undefined;
+    if (e.did !== key || e.doing?.arg !== arg) {
+      const A = e.av?.acts;
+      if (A) { if (e.did) A.stop(e.did); e.doing = key ? A.start(key, { seconds: 1e9, out: .15, arg }) : null; e.did = key; }
+    }
     if (e.low !== low) { e.low = e.root.userData.sit = low; fold(e, low && a.sit > 0); if (e.av) e.av.obj.position.set(0, 0, 0); }
     if (!a) return false;
     const flat = a.lie != null, turned = flat && a.do !== 'on_stretcher';        // that movement lies down by itself
@@ -521,19 +576,72 @@ export function createOnline(g) {
     if (e.label) e.label.position.y = top; if (e.bub) { e.bub.position.y = top + .42; if ((e.bubT -= dt) <= 0) { dropSprite(e.bub); e.bub = null; } }
     return true;
   }
-  const camP = new THREE.Vector3(), crew = createCrew({ THREE, st, peers, getPerson, myId: () => myId, riding: () => ride?.id });
+  function glide(e, now, dt) {
+    const k = 1 - Math.exp(-dt * 12), ky = 1 - Math.exp(-dt * 8), kr = 1 - Math.exp(-dt * 10);
+    const age = (now - e.pAt) / 1000, lead = age < .22 ? age : Math.max(0, .22 - (age - .22) * .9);   // 소식이 끊기면 내다본 만큼 되돌아온다(멈춤)
+    const gx = e.tx + e.vx * lead, gz = e.tz + e.vz * lead, gy = e.ty + e.vy * lead;
+    if (Math.abs(gx - e.x) + Math.abs(gz - e.z) > 80) { e.x = gx; e.z = gz; e.y = gy; }
+    e.x += (gx - e.x) * k; e.z += (gz - e.z) * k; e.y += (gy - e.y) * ky;
+    let dy = e.tyaw - e.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); e.yaw += dy * kr;
+  }
+  // Somebody on a bus: seated or standing in the cabin round me when it is my bus, behind its windows when it passes by
+  const STEP_UP = .46, SEATED = { sit: .46, lie: null, do: '', dish: 0 };
+  function onBus(e, dt, now, here, hidden) {
+    const L = lines(); glide(e, now, dt); e.dist = Math.hypot(e.x - here.x, e.z - here.z);
+    if (L && e.busWas !== e.busIs) { e.busWas = e.busIs; e.bus = busKit.read(e.busIs); }
+    if (L && e.spotWas !== e.spotIn) { e.spotWas = e.spotIn; e.spot = busKit.unpackSpot(e.spotIn) || e.spot; }
+    const s = e.spot, at = e.bus && s && L.place(e.bus.tag, s), parent = at?.room || group; if (e.root.parent !== parent) parent.add(e.root);
+    e.root.visible = !hidden && (!!at || e.dist < 500); if (!e.root.visible) { company(e, dt, now, { base: e, shown: false }); return; }
+    const close = !!at && (!!at.room || Math.hypot(at.x - camP.x, at.z - camP.z) < 45), same = e.inside === at?.room, k = 1 - Math.exp(-dt * 9); e.inside = at?.room;
+    // steps along the aisle arrive ten times a second: walk between them
+    const was = e.at3 ||= { x: 0, z: 0 }, gx = s ? s.x : 0, gz = s ? s.z : 0, far = !same || Math.hypot(gx - was.x, gz - was.z) > 2, bx = was.x, bz = was.z;
+    if (far) { was.x = gx; was.z = gz; } else { was.x += (gx - was.x) * k; was.z += (gz - was.z) * k; }
+    const p = at && L.place(e.bus.tag, { ...s, x: was.x, z: was.z }) || e, walk = far || !(dt > 0) ? 0 : Math.hypot(was.x - bx, was.z - bz) / dt;
+    e.root.rotation.y = 0; e.root.position.set(p.x, p.y, p.z);
+    if (s && at) company(e, dt, now, { base: was, news: s, turned: p.yaw - s.turn, shown: close, floor: x => (x < -1.3 ? STEP_UP : 0) });      // still on the pavement beside the door
+    e.act = s?.seated ? SEATED : null; const yaw = e.yaw; e.yaw = p.yaw;
+    if (!settle(e, dt)) {
+      e.person.rotation.set(0, e.yaw, 0); e.person.position.y = 0;
+      if (e.av) { const o = e.av.obj; o.position.set(0, 0, 0); o.rotation.set(0, e.yaw, 0); if (close) e.av.step(dt, walk > .15 ? Math.min(walk, 3) : 0, undefined, undefined, ''); }
+      if (e.bub && (e.bubT -= dt) <= 0) { dropSprite(e.bub); e.bub = null; }
+    }
+    e.yaw = yaw; e.person.visible = close; if (e.av) e.av.obj.visible = close; if (close) requestAv(e, now);
+    const top = !at?.room ? 3.4 : s.seated ? 1.66 : 2.25; if (e.label) e.label.position.y = top; if (e.bub) e.bub.position.y = top + .42;
+  }
+  const riders = [], onFoot = [];
+  function drive(dt) {                                     // after everybody has moved: the buses follow, and mine waits for whoever comes to its door
+    riders.length = onFoot.length = 0;
+    for (const e of peers.values()) if (e.has) { if (e.mode === 'b' && e.bus) { e.key ||= tagOf(e.id); e.v = Math.hypot(e.vx, e.vz); riders.push(e); } else if (e.mode === 'w' && !e.room && e.dist < 60) onFoot.push(e); }
+    const B = busLines, trip = globalThis.__game?.traffic?.busTrip; if (!B) return;
+    B.update(dt, riders, tagOf(myId), onFoot);
+    if (trip?.share) { const mine = B.of(trip.bus)?.tag, L = riders.filter(e => e.bus.tag === mine && e.spot); if (L.length || trip.shared) trip.share(L.map(e => e.spot)); trip.shared = L.length; }
+  }
+  const officers = createOfficers({ THREE, seen }), company = (e, dt, now, o) => { if (e.crewTok || e.officers) officers.step(e, dt, now, o); };
+  const camP = new THREE.Vector3(), crew = createCrew({ THREE, st, peers, getPerson, myId: () => myId, riding: () => ride?.id, tagOf: id => tagOf(id) });
+  // On skis, on a lift, under a wing (gear.js). true: the sight draws the chair or the swing itself, and they sit on that one
+  const holding = { id: '', first: false, gear: '', arg: null, at: null };
+  function alongWith(e, dt) {
+    if (!gearsAsked) { gearsAsked = true; import('./gear-shapes.js').then(m => { gears = m.createGear({ THREE, seen, heightAt: (x, z) => globalThis.__game.heightAt(x, z) }); }, () => { gearsAsked = false; }); }
+    const p = e.root.position, at = holding.at ||= { x: 0, y: 0, z: 0, yaw: 0 }; at.x = p.x; at.y = p.y; at.z = p.z; at.yaw = e.yaw; holding.id = e.id; holding.first = e.id < String(myId); holding.gear = e.act.gear; holding.arg = e.gearArg;
+    const own = held(holding); holding.arg = null;
+    if (own) { p.set(at.x, at.y, at.z); e.yaw = at.yaw; return true; }
+    // skis stay on the snow although the news of the height comes ten times a second
+    if ((e.act.gear === 'ski' || e.act.gear === 'snowboard') && !e.act.arg.air) { const h = globalThis.__game.heightAt?.(p.x, p.z); if (Math.abs(h - p.y) < 4) p.y = h; }
+    return false;
+  }
   function update(dt) {
     if (st.airPilot && (st.mode !== 'drive' || st.airPilot.ticket !== st.tpFrom || st.car.id !== 'airliner')) st.airPilot = null;
     if (state === 'online' && (poseT += dt) >= .1) { publish(poseT); poseT = 0; }
     const here=st.metro?.net || st.pos, room = inside();
     if (myBub) { myBub.position.set(here.x, here.y + (st.mode === 'drive' ? 2.9 : 2.5), here.z); if ((myBubT -= dt) <= 0) { dropSprite(myBub); myBub = null; } }
     if (race) raceTick();
+    if (peers.size) offers();
     if (!panel.hidden && (panelT += dt) > 1) { panelT = 0; renderPanel(); }   // before the return below, or the last friend to leave stays in the list
     // The room talks ten times a second while a friend is in it. Silence means a dead line that has not closed yet (a phone that changed networks)
     if (socket && (state === 'connecting' || peers.size) && performance.now() - heard > 12000) { const s = socket; s?.close(); s?.onclose?.({}); }
     if ((flight() && peers.size) || manifest) showPassengers(flight());
-    if (!peers.size) { crew.step(dt); return; }
-    const now = performance.now(), k = 1 - Math.exp(-dt * 12), ky = 1 - Math.exp(-dt * 8), kr = 1 - Math.exp(-dt * 10);
+    if (!peers.size) { crew.step(dt); drive(dt); return; }
+    const now = performance.now();
     camera?.getWorldPosition?.(camP);
     const seats=cabin();
     let passengers=0;
@@ -545,19 +653,16 @@ export function createOnline(g) {
         continue;
       }
       if(e.seated)standPeer(e);
+      if (e.mode === 'b' && e.has) { onBus(e, dt, now, here, !!room || !!st.metro || !!st.airRide); continue; }
+      if (e.inside) { e.inside = null; e.at3 = null; }
       const adjacent=st.metro?.adjacent;
       const across=adjacent && e.room===adjacent.room;
       const same = !st.metro && e.has && roomed(e, room), window = !!room && !!st.window && !e.room;       // window: the street is drawn behind the glass of this shop
       const parent = same ? room.scene : group; if (e.root.parent !== parent) parent.add(e.root);
       if (e.av?.body) e.av.body.outside = window;
       if (!same && e.has && !across) e.dist = room ? Math.hypot(e.tx - room.at.x, e.tz - room.at.z) : Math.hypot(e.tx - here.x, e.tz - here.z);
-      if (st.airRide || !e.has || (!across && !same && !window && (!!room || (e.room || '') !== (st.metro?.net.room || '')))) { e.root.visible = false; continue; }
-      const age = (now - e.pAt) / 1000, lead = age < .22 ? age : Math.max(0, .22 - (age - .22) * .9);   // 소식이 끊기면 내다본 만큼 되돌아온다(멈춤)
-      const gx = e.tx + e.vx * lead, gz = e.tz + e.vz * lead, gy = e.ty + e.vy * lead;
-      if (Math.abs(gx - e.x) + Math.abs(gz - e.z) > 80) { e.x = gx; e.z = gz; e.y = gy; }
-      const ox = e.x, oz = e.z;
-      e.x += (gx - e.x) * k; e.z += (gz - e.z) * k; e.y += (gy - e.y) * ky;
-      let dy = e.tyaw - e.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); e.yaw += dy * kr;
+      if (st.airRide || !e.has || (!across && !same && !window && (!!room || (e.room || '') !== (st.metro?.net.room || '')))) { e.root.visible = false; company(e, dt, now, { base: e, shown: false }); continue; }
+      const ox = e.x, oz = e.z; glide(e, now, dt);
       let x=e.x,y=e.y,z=e.z,rotation=0;
       if (same) { x += room.o.x - room.at.x; y += room.o.y; z += room.o.z - room.at.z; }
       if (across) {
@@ -574,18 +679,27 @@ export function createOnline(g) {
       const far = same ? false : across ? e.dist>46 || Math.abs(y-here.y)>4 : !st.metro && Math.hypot(e.x - camP.x, e.z - camP.z) > 700;
       // In the narrow aisle, two people can occupy the same doorway.
       e.root.visible = !far && !((st.hallEye || same && globalThis.__game?.cj?.fp) && e.dist < .55 && Math.abs(y-here.y)<1.9);
-      if (!e.root.visible) continue;
+      if (!e.root.visible && (far || !e.crewTok)) { company(e, dt, now, { base: e, shown: false }); continue; }
       // A pair walking straight through the same door would otherwise put
       // the other passenger inside the local first-person camera.
       const sharedDoor=!across && st.metro?.ride && Math.abs(e.x-here.x)<.75 && Math.abs(e.z-here.z)<.65;
       const offset=sharedDoor ? (here.x<=-9 ? 1 : -1)*(1.75+.85*passengers++) : 0;
       e.root.position.set(x+offset, y, z);
+      company(e, dt, now, { base: e, news: e.newsAt ||= { get x() { return e.tx; }, get z() { return e.tz; } }, turned: rotation });
+      if (!e.root.visible) continue;
+      const geared = e.mode === 'w' && !e.room && e.act?.gear;
+      if (geared) {
+        // An outgoing stroke still eases out with its own arguments while the boarder stands.
+        if (e.gearArg?.is !== geared || e.gearArg.do !== e.act.do) e.gearArg = { is: geared, do: e.act.do, ...e.act.arg };
+        ease(e.gearArg, e.act.arg, dt);
+        const own = alongWith(e, dt); gears?.step(e, dt, own);
+      } else if (e.gearArg) { gears?.off(e); e.gearArg = null; }
       const sp = dt > 0 ? Math.hypot(e.x - ox, e.z - oz) / dt : 0;
-      if (settle(e, dt)) { if (e.dist < 120) requestAv(e, now); continue; }
+      if (settle(e, dt)) { if (geared) gears?.draw(e); if (e.dist < 120) requestAv(e, now); continue; }
       if (e.mode === 'w') {
         e.person.rotation.set(e.down ? -PI / 2 : 0, e.yaw, 0, 'YXZ');
         e.phase += dt * clamp(sp, 0, 12) * 2.1;
-        const amp = clamp(sp / 4, 0, 1) * .65, s = Math.sin(e.phase) * amp, L = e.legs;
+        const amp = geared ? 0 : clamp(sp / 4, 0, 1) * .65, s = Math.sin(e.phase) * amp, L = e.legs;
         if (L.ll) L.ll.rotation.x = s; if (L.rl) L.rl.rotation.x = -s; if (L.la) L.la.rotation.x = -s * .8; if (L.ra) L.ra.rotation.x = s * .8;
         e.person.position.y = Math.abs(Math.sin(e.phase)) * .05 * amp;
       } else if (e.mode === 'f' && e.suit) {
@@ -609,15 +723,19 @@ export function createOnline(g) {
         const flight = fast ? 'fly' : fly ? 'hover' : ''; if (flight !== (e.air || '')) { if (e.air) A.stop(e.air); e.air = flight; } if (e.down !== !!e.lies) { e.lies = e.down; if (!e.down) A.stop('knocked_down'); } if (e.down) { A.start('knocked_down'); o.position.set(-Math.sin(e.yaw) * .9, 0, -Math.cos(e.yaw) * .9); }
         if (flight) A.start(flight, { arg: { pitch: Math.min(1.35, sp / 14) } });
         if (e.anim && !e.anim.shown) { e.anim.shown = true; if (o.visible) A.start(EMOTE_GESTURES[e.anim.k] || 'wave'); }
-        if (o.visible) e.av.step(dt, e.mode === 'w' && sp > .15 ? Math.min(sp, 9) : 0, undefined, undefined, e.lineT > 0 ? e.line : '');
+        const still = e.mode === 'w' && e.act?.over && (e.act.gear || STILL.has(e.act.do));
+        if (o.visible) e.av.step(dt, e.mode === 'w' && sp > .15 && !still ? Math.min(sp, 9) : 0, undefined, undefined, e.lineT > 0 ? e.line : '');
       }
-      // 친구가 모는 어선의 갑판에도 올라서서 함께 다닌다
+      if (e.mode === 'w' && e.act?.do === 'bike') { if (pedals) pedals.step(e, sp * dt); else if (!pedalsAsked) { pedalsAsked = true; import('./pedal.js').then(m => { pedals = m.createPedals({ THREE, scene }); }, () => { pedalsAsked = false; }); } }
+      else if (e.bike) pedals.off(e);
+      if (geared) gears?.draw(e);
+      // 다른 플레이어가 모는 어선의 갑판에도 올라서서 함께 다닌다
       if (e.car && e.carId === 'fishingboat' || e.deck) shipDeck(e, x, y, z);
       if (e.dist < 120) requestAv(e, now);
       if (e.label) e.label.position.y = top;
       if (e.bub) { e.bub.position.y = top + .42; if ((e.bubT -= dt) <= 0) { dropSprite(e.bub); e.bub = null; } }
     }
-    crew.step(dt, camP);
+    crew.step(dt, camP); drive(dt);
   }
 
   // ───────── 감정표현 ─────────
@@ -638,20 +756,31 @@ export function createOnline(g) {
     }
   }
 
-  // ───────── 같이 타기: 친구 차 옆자리. 걷기 모드의 st.seat 고리로 내 자리를 그 차에 붙인다(움직이면 내림) ─────────
-  let ride = null;
+  // ───────── 같이 타기: 같은 채널 누구의 차든 빈자리에. 걷기 모드의 st.seat 고리로 내 자리를 그 차에 붙인다(움직이면 내림) ─────────
+  let ride = null, asked = false;
+  const tagOf = id => id ? hash(id).toString(36) : '';
+  const specOf = e => { const F = globalThis.__game?.fleet, id = e.car?.children[0]?.userData.fleetId; return F?.specs?.[id] || null; };
+  const spots = e => e.led && /^(police|swat|ambulance|firetruck)/.test(e.carId) ? 0 : crew.free(e, specOf(e));       // a taxi takes another player along, a police car does not
   async function rideWith(e) {
-    if (st.metro || flight()) return;
-    if (!e || e.mode !== 'd') return;
+    if (st.metro || flight() || ride) return false;
+    if (!e || e.mode !== 'd' && e.mode !== 'a' || e.flight) return false;
+    if (spots(e) < 1) { toast?.('빈자리가 없어요'); return false; }
+    const high = e.mode === 'a' && above(e) > HIGH; if (high) { toast?.('땅에 내려온 뒤에 탈 수 있어요'); return false; }
     if (st.mode !== 'walk') setGameMode?.('walk');
     if (Math.hypot(e.x - st.pos.x, e.z - st.pos.z) > 40) await teleport?.(e.x + 2, e.z + 2);
-    ride = { id: e.id }; st.seat = rideCtl;
+    if (!peers.has(e.id)) return false;
+    ride = { id: e.id, held: MOVE.some(k => keys?.has(k)) }; st.seat = rideCtl;
     const me = getPerson?.(); if (me) me.visible = false;
-    toast?.(`🚗 ${e.name}님 차에 같이 탔어요. 움직이면 내립니다`); publish(0, true); renderPanel();
+    toast?.(`🚗 ${e.name}님 차에 같이 탔어요. 움직이면 내립니다`); publish(0, true); renderPanel(); return true;
   }
+  const above = e => { const y = globalThis.__game?.heightAt?.(e.x, e.z); return Number.isFinite(y) ? e.y - y : 0; };
   function rideCtl() {
-    const e = ride && peers.get(ride.id);
-    if (!e || e.mode !== 'd' || st.mode !== 'walk' || MOVE.some(k => keys?.has(k))) { stopRide(true); return false; }
+    const e = ride && peers.get(ride.id), moving = MOVE.some(k => keys?.has(k)); if (ride && !moving) ride.held = ride.warned = false;
+    if (!e || e.mode !== 'd' && e.mode !== 'a' || st.mode !== 'walk') { stopRide(true); return false; }
+    if (moving && !ride.held) {
+      if (e.mode === 'a' && above(e) > HIGH) { if (!ride.warned) toast?.('하늘에서는 내릴 수 없어요. 땅에 내려오면 내려요'); ride.warned = true; }
+      else { stopRide(true); return false; }
+    }
     st.pos.set(e.x, e.y + .3, e.z); st.yaw = e.yaw; st.vy = 0; st.onGround = true; return true;
   }
   function stopRide(say) {
@@ -659,10 +788,18 @@ export function createOnline(g) {
     const e = peers.get(ride.id); ride = null;
     if (st.seat === rideCtl) st.seat = null;
     const me = getPerson?.(); if (me) me.visible = st.mode !== 'drive';
-    if (e) st.pos.set(e.x + Math.cos(e.yaw) * 2.2, e.y, e.z - Math.sin(e.yaw) * 2.2);   // 차 옆으로 내림
+    if (e) { const p = beside(e, specOf(e)), up = above(e); st.pos.set(p.x, e.mode === 'a' && up > HIGH ? e.y - up : e.y, p.z); }   // 차 옆으로 내림. 하늘에서 조종사가 나가 버리면 땅에 내려놓는다
     if (say) toast?.('🚪 차에서 내렸어요');
     renderPanel();
   }
+  // Beside a car that stands still: the same E prompt as for everything else in the street
+  const offer = { near(x, z, out) {
+    if (state !== 'online' || !peers.size || ride || st.mode !== 'walk' || st.metro || st.seat || st.bike || inside()) return;
+    const n = nearest(peers.values(), st.pos, { specOf, room: spots }); if (!n) return;
+    out.push({ kind: 'ride', x: n.e.x, z: n.e.z, d: n.d, r: 3, icon: '🚗', label: tell('{n}님과 같이 타기', { n: n.e.name }), run: () => rideWith(n.e) });
+  } };
+  const tell = (text, v) => (globalThis.__i18n?.tr?.(text) ?? text).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+  function offers() { const it = globalThis.__game?.interact; if (!asked && it?.register) { asked = true; it.register(offer); } }
 
   // ───────── 같이 달리기: 서버 깃발 경주(social dash, 2분, 도착은 서버가 자리로 확인) ─────────
   let race = null, beam = null;
@@ -671,7 +808,7 @@ export function createOnline(g) {
     const [a, b] = peers.get(id).cellKey.split(',').map(Number); return [a || 0, b || 0];
   }
   function startRace() {
-    if (state !== 'online' || !peers.size) return toast?.('🏁 같은 방에 친구가 있어야 경주를 열 수 있어요');
+    if (state !== 'online' || !peers.size) return toast?.('🏁 같은 채널에 다른 플레이어가 있어야 경주를 열 수 있어요');
     let t = map?.dest, label = t?.label || '';
     if (!t) {
       const fx = -Math.sin(st.camYaw ?? st.yaw), fz = -Math.cos(st.camYaw ?? st.yaw);
@@ -734,6 +871,7 @@ export function createOnline(g) {
     // 27차 비평: 연결 중(conn)에 벌써 시계가 실제 시각으로 바뀌어 깃든 시민의 하루가 건너뛰어졌다. 실제로 방에 들어간 뒤부터 나갈 때까지만 (다시 붙는 중은 포함)
     atHome: () => { const list = []; for (const e of peers.values()) if (e.has && isHome(e.room)) list.push({ id: e.room, name: e.name, x: e.tx, z: e.tz }); return list; },
     duties: () => [...peers.values()].filter(e => e.duty).map(e => ({ name: e.name, text: e.duty })),
+    miles: () => [...peers.values()].filter(e => e.miles && e.has).map(e => ({ id: e.id, name: e.name, text: e.miles, x: e.x, y: e.y, z: e.z, yaw: e.yaw, speed: Math.hypot(e.vx, e.vz), acts: e.av?.acts, at: e.root })),
     get inSession() { return joined && state !== 'offline'; },
     status: () => ({ state, room: roomKey, count: state === 'online' ? peers.size + 1 : 0, endpoint: SERVER, id: myId, name: myName }),
     _onState: onState, _encode: () => ({ look: myLook(), cx, cz, yb }),

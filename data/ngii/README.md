@@ -35,6 +35,24 @@ Game coordinates: use `wgs84ToLocal(lat, lon)` in `scripts/lib/ngii-hdmap.js`.
 
 Licence: Korea Open Government Licence Type 1 (공공누리 제1유형) for NGII and Seoul data. Credit the original publisher.
 
+### Width and line of the roads outside Seoul
+
+`node --max-old-space-size=9000 scripts/fit-regional-lanes.mjs --root=survey-3d --write` gives the ground roads of `public/korea/r_*.bin` the width
+and the line of their surveyed lanes. 4,654 stretches of road change. It starts from the tiles of one commit each time, so a
+second run writes the same bytes. `--check` compares, `--near=x,z,metres` tries one place. The rules are in `scripts/lib/road-fit/`.
+
+- Measured: the outer lane centres of each direction, from the A2 links of `public/data/hd`, every 10 m along a road.
+- Estimated: the edge of the asphalt, which is half a lane and a gutter outside the outermost lane, and one steady width for each stretch. A
+  turning pocket does not widen the street.
+- Kept back: a road grows only as far as houses, tracks and unsurveyed streets beside it allow, and never gets narrower for them.
+- Unchanged: expressways, ramps, decks and underpasses, streets with only one direction surveyed, roads without survey, and places fitted by
+  hand or with a model beside the road (`held.mjs`).
+  A landmark added later is only seen the next time the fit runs, so `--check` can name its cell until then.
+- Joined: points that roads share move once for all of them. Side streets follow, and mid-block crossings (`xw_*.bin`) go with their road.
+- Of the surveyed lane length, 83.1 % lies on asphalt in Gwangju (76.6 % before) and 74.1 % in Daejeon (63.1 %). `node tests/regional-road-fit.mjs` measures it.
+- Rebuild afterwards, in the order written at the top of the script, everything that reads the roads: roundabouts, decks, tunnels, safety zones,
+  footways, toll plazas, rest areas, bus routes and stops with what is placed by them, rail yards, parking, the overview map and road paint.
+
 ### Tunnels outside Seoul
 
 `node scripts/build-korea-tunnels.mjs` joins the outlines of the 3,084 road tunnels to the roads of the national tiles and
@@ -51,27 +69,29 @@ of `public/korea/r_*.bin`. `node tests/korea-tunnels.mjs` compares the mouths an
 ### Railway tunnels outside Seoul
 
 `node --max-old-space-size=6000 scripts/build-rail-tunnels.mjs` joins the track ends of `public/korea/rw_*.json`, which stop
-at every tunnel, and writes `public/data/rail-tunnels.bin` (62 KB). Add `--check` after a change of those tiles.
+at every tunnel, and writes `public/data/rail-tunnels.bin` (79 KB). Add `--check` after a change of those tiles.
 The rules are in `scripts/lib/rail-tunnels/`, the part the game runs in `public/structs/rail-bores/`.
 
 - Surveyed: 377 tunnels (385 km) join the two mouths that an outline of class A0071213 connects, and follow its line.
-- Estimated line: 319 more (114 km), none over 1 km, join two mouths that face each other. Tried on the surveyed ones
-  without looking at the map, the same rule finds the right mouth 238 times out of 244.
-- One mouth only: 294. Where they lead is not known, so a train disappears inside the hill as before.
+- By line: 493 more (565 km, up to 17 km) join the two mouths where a passenger line of `data/transit/korea-rail-tracks.json`
+  goes in and comes out. Tried on the surveyed ones without the map, the line finds the right mouth 310 times out of 316.
+  That source is thinned to 30 m, so the bends inside the hill are smoothed in: an estimate.
+- Estimated line: 69 (freight lines, none over 1 km) join two mouths that face each other. The same trial: 238 of 244.
+- One mouth only: 100. Where they lead is not known, so a train disappears inside the hill as before.
 - Estimated for all: every height, the portal, the lining and the cutting in front. The approach keeps to 2 %, the bore to
   3.5 %. A mouth is drawn only where the terrain of the game rises over the crown.
 - Left out: yards, and gaps with another track on the ground above.
 
 ### Decks outside Seoul
 
-`public/data/regional-decks/*.bin` holds the lane heights of 14,332 bridge, viaduct and ramp records (1,455 km) in 5,511
+`public/data/regional-decks/*.bin` holds the lane heights of 14,328 bridge, viaduct and ramp records (1,454 km) in 5,619
 structures, from the A2 links of `survey-3d`. Rebuild with `node --max-old-space-size=11000 scripts/build-regional-decks.mjs`
 after a change of `public/korea/r_*.bin`, or add `--check`. The rules are in `scripts/lib/regional-decks/`, the part the game
 runs in `public/structs/deck-survey/`.
 
 - Measured: the shape of each deck and its height over the ground roads around it.
 - Not used: the source heights as such. Their vertical datum is unverified, so the shift to the game's terrain is read at
-  69,955 places where both have a road on the ground, and carried to the deck, near places first.
+  70,861 places where both have a road on the ground, and carried to the deck, near places first.
 - Estimated: a ramp meets the game's ground at its foot, which bends the last 160 m by what the terrain is off there. The
   deck is lifted where the 30 m terrain would cover it.
 - Left as before (a fixed height over the ground): structures the survey covers only in part, and those with no surveyed
@@ -93,8 +113,8 @@ Rebuild from `survey-3d` with `node scripts/build-toll-gates.mjs`, `node scripts
   plazas or rest areas without a road of the game.
 ### Roundabouts and safety zones outside Seoul
 
-`public/data/regional-roundabouts.bin` (2.6 KB) holds 161 roundabouts, `public/data/safety-zones/*.bin` (98 KB) 2,088 painted
-safety zones (103,000 m2). Rebuild after a change of `public/korea/r_*.bin`, in this order, or add `--check`:
+`public/data/regional-roundabouts.bin` (2.6 KB) holds 161 roundabouts, `public/data/safety-zones/*.bin` (133 KB) 2,772 painted
+safety zones (148,000 m2). Rebuild after a change of `public/korea/r_*.bin`, in this order, or add `--check`:
 `node scripts/build-regional-roundabouts.mjs`, then `node --max-old-space-size=6000 scripts/build-safety-zones.mjs`.
 The rules are in `scripts/lib/roundabouts/` and `scripts/lib/safety-zones/`, the parts the game runs in
 `public/structs/roundabouts/` and `public/structs/safety-zones/`.
@@ -107,7 +127,7 @@ The rules are in `scripts/lib/roundabouts/` and `scripts/lib/safety-zones/`, the
   Before that step, `scripts/fit-regional-surfaces.mjs` aligns seven junctions with A2 links, including roads 13, 26, 31, 40 and 712.
   The shared centre lines, short connections and new width are estimates. Rebuild footway packs if the road bytes change.
 - Left out: 80 candidate sites (20 in Seoul, 26 on multiple levels, 14 without roads, 15 tangencies and 5 with one arm), and
-  zones away from the roads of the game (2,845), where its cars drive on estimated lanes (907), or on another level (197).
+  zones away from the roads of the game (2,174), where its cars drive on estimated lanes (891), or on another level (200).
 - A3 has no interior rings to use: 2 of 16,113 sections have one, both slivers under 1 m2.
 ### Arrows and lines outside Seoul
 
@@ -123,7 +143,8 @@ Rebuild with `node --max-old-space-size=6000 scripts/build-regional-marks.mjs --
 - Estimated: the outlines of the arrows, the order of two arrows that share one 10 m box, and widths and dashes of the kerb lines.
 - Left out: marks in tunnels and underpasses and on elevated roads, the older of two surveys of one street, and lines that repeat a
   lane line of the game. In the game, marks that miss the drawn asphalt and arrows that would point against the traffic of their
-  side: 625 of 1,458 arrows were laid in samples of Gwangju, Daejeon and Ulsan. Most others lie where our road is narrower than the
+  side: 1,608 of 3,696 arrows were laid in samples of Gwangju, Daejeon and Ulsan (1,318 before the roads took their
+  surveyed width). Most others lie where our road is narrower than the
   real one, or shifted.
 ### Signals outside Seoul
 
@@ -143,20 +164,20 @@ part the game runs in `public/traffic-ext/signal-survey/`. `node scripts/audit-r
 - Not used: lane control signs (9), bicycle lamps (12, 13), beacons in a row along a bend or a bridge, 3,290 lamps with no usable lane.
 ### Footways and cycle tracks outside Seoul
 
-`public/data/regional-footways/*.bin` (674 KB) holds the pavement widths of about 2,233 km of road, 3,555 km counted by side, with
-1,170 km of cycle track, from the A4 areas of subtype 3 and 4. Rebuild with `node scripts/build-regional-footways.mjs` after a
+`public/data/regional-footways/*.bin` (712 KB) holds the pavement widths of about 2,357 km of road, 3,890 km counted by side, with
+1,262 km of cycle track, from the A4 areas of subtype 3 and 4. Rebuild with `node scripts/build-regional-footways.mjs` after a
 change of `public/korea/r_*.bin`, or add `--check`. A pack names a road by its place in its 500 m cell and carries a key over the
 bytes of that cell. Where the roads have changed, the game drops the old widths and lays the default band. The rules are in
 `scripts/lib/regional-footways/`, the part the game runs in `public/structs/footways/`.
 
 - Measured: the width of the paved band every 4 m on each side, and the place and width of the cycle track in it. A planted strip
   under 1.6 m wide counts as part of the band. Median widths are 4.3 m on trunk roads (4 m before), 3.9 m on secondary (3 m),
-  2.4 m on minor (3 m) and 2.2 m on local streets (1.8 m).
-- Taken from the game: the kerb. The surveyed band begins 1.5 m further out on a typical trunk road, because the national tiles give
-  roads a width by class. Only its width is used.
-- Inferred: 347 km of road side without a pavement, where the opposite side has a surveyed one and this side has nothing for 40 m.
+  2.5 m on minor (3 m) and 2.2 m on local streets (1.8 m).
+- Taken from the game: the kerb. The surveyed band begins 0.6 m further out on a typical trunk road, because the edge of the asphalt
+  is an estimate there. Only its width is used.
+- Inferred: 380 km of road side without a pavement, where the opposite side has a surveyed one and this side has nothing for 40 m.
 - Estimated: the colour of the track (red-brown or grey by district), its white lines and the height of the kerb.
-- Narrowed: a band stops half a metre before a building, another carriageway or a railway track of the game (4.6 % of the rows).
+- Narrowed: a band stops half a metre before a building, another carriageway or a railway track of the game (3.0 % of the rows).
   The builder checks again, also for water and steep banks.
 
 ### Checking the Seoul signals
@@ -306,6 +327,21 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 
 `gangnam-safety.json`에 강남역의 황색 안전지대 네 곳을 구성하는 B2 번호와 원본 타일의 해시를 담았습니다. 두 직선의 교점과 실측 곡선은 게임 좌표(m) [X, Z]로 저장했습니다.
 
+### 서울 밖 도로의 폭과 선형
+
+`node --max-old-space-size=9000 scripts/fit-regional-lanes.mjs --root=survey-3d --write`는 `public/korea/r_*.bin`의 지상 도로를 측량한 차로의 폭과
+위치에 맞춥니다. 도로 구간 4,654곳이 바뀝니다. 항상 정해 둔 커밋의 타일에서 시작하므로 다시 돌려도 결과가 같습니다. `--check`는 비교만 하고,
+`--near=x,z,미터`는 한 곳만 시험합니다. 규칙은 `scripts/lib/road-fit/`에 있습니다.
+
+- 측정: `public/data/hd`의 A2 링크에서 읽은 방향별 바깥 차로 중심. 도로를 따라 10 m마다 잽니다.
+- 추정: 아스팔트 가장자리(가장 바깥 차로에서 반 차로와 측대만큼 바깥)와 구간마다 하나로 고른 폭. 회전 포켓 때문에 도로 전체를 넓히지 않습니다.
+- 제한: 집, 선로, 측량하지 않은 옆 도로가 허락하는 만큼만 넓힙니다. 이 때문에 원래보다 좁아지지는 않습니다.
+- 그대로 둔 곳: 고속도로, 램프, 고가, 지하차도, 한 방향만 측량된 도로, 측량이 없는 도로, 손으로 맞췄거나 옆에 모델이 있는 곳(`held.mjs`).
+  나중에 생긴 랜드마크는 다시 맞출 때 반영하므로 그전까지 `--check`가 그 칸을 알릴 수 있습니다.
+- 연결: 여러 도로가 함께 쓰는 점은 한 번만 옮깁니다. 옆길이 따라오고, 블록 중간 횡단보도(`xw_*.bin`)도 도로와 함께 움직입니다.
+- 측량한 차로 길이 가운데 아스팔트 위에 놓인 비율은 광주 83.1%(이전 76.6%), 대전 74.1%(이전 63.1%)입니다. `node tests/regional-road-fit.mjs`로 잽니다.
+- 이후 도로를 읽는 자료를 스크립트 머리말의 순서대로 다시 만듭니다. 회전교차로, 고가, 터널, 안전지대, 보도, 요금소, 휴게소, 버스 노선과 정류장(정류장으로 자리를 잡는 자료 포함), 차량기지, 주차, 전체 지도, 노면표시입니다.
+
 ### 서울 밖 터널
 
 `node scripts/build-korea-tunnels.mjs`가 도로 터널 3,084곳의 외곽선을 전국 도로 타일의 길과 이어
@@ -317,17 +353,19 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 ### 서울 밖 철도 터널
 
 `node --max-old-space-size=6000 scripts/build-rail-tunnels.mjs`가 터널마다 끊겨 있는 `public/korea/rw_*.json`의 선로 끝을 이어
-`public/data/rail-tunnels.bin`(62 KB)을 만듭니다. 선로 타일을 바꾼 뒤에는 `--check`로 맞는지 봅니다.
-377곳(385 km)은 수치지형도의 철도 터널 외곽선으로 잇고 그 선을 따릅니다. 319곳(114 km)은 마주 보는 두 입구를 1 km 안에서
-이은 추정입니다. 같은 규칙을 측량된 곳에 자료를 보지 않고 써 보면 244번 중 238번 맞습니다. 294곳은 한쪽 입구만 둡니다.
+`public/data/rail-tunnels.bin`(79 KB)을 만듭니다. 선로 타일을 바꾼 뒤에는 `--check`로 맞는지 봅니다.
+377곳(385 km)은 수치지형도의 철도 터널 외곽선으로 잇고 그 선을 따릅니다. 493곳(565 km, 최장 17 km)은
+`data/transit/korea-rail-tracks.json`의 여객 노선이 들어가고 나오는 두 입구를 이었습니다. 측량된 곳에 자료를 보지 않고 써 보면
+316번 중 310번 맞습니다. 이 노선은 30 m로 간추린 자료라 산속의 굽이는 부드럽게 채운 추정입니다.
+69곳은 마주 보는 두 입구를 1 km 안에서 이은 추정이고, 100곳은 한쪽 입구만 둡니다.
 높이, 갱문, 내부 벽, 앞의 깎은 자리는 모두 추정입니다. 게임 지형이 천장 위로 올라오는 곳에만 갱문을 세웁니다.
 
 ### 서울 밖 고가도로와 교량
 
-`public/data/regional-decks/*.bin`에 고가, 교량, 램프 5,511개(1,455 km)의 차로 높이를 담았습니다. 자료는 `survey-3d`의 A2입니다.
+`public/data/regional-decks/*.bin`에 고가, 교량, 램프 5,619개(1,454 km)의 차로 높이를 담았습니다. 자료는 `survey-3d`의 A2입니다.
 `public/korea/r_*.bin`을 바꾼 뒤 `node --max-old-space-size=11000 scripts/build-regional-decks.mjs`로 다시 만듭니다.
 원자료 높이의 수직 기준은 확인되지 않아 그대로 쓰지 않습니다. 주변 지상 도로보다 얼마나 높은지만 쓰고, 게임 지형과의 차이는
-양쪽에 모두 지상 도로가 있는 69,955곳에서 읽습니다. 램프 끝 160 m는 게임의 땅에 맞춰 휘므로 추정입니다.
+양쪽에 모두 지상 도로가 있는 70,861곳에서 읽습니다. 램프 끝 160 m는 게임의 땅에 맞춰 휘므로 추정입니다.
 일부만 측량된 구조물과 420 m 안에 측량된 지상 도로가 없는 구조물은 예전처럼 일정한 높이로 둡니다.
 
 ### 서울 밖 요금소와 휴게소
@@ -339,7 +377,7 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 화장실과 주유기와 표지판 자리, 휴게소 안의 포장 범위는 추정입니다. 게임 도로의 차가 달리는 자리에 걸리는 섬과, 게임 도로가 없는 곳은 뺐습니다.
 ### 서울 밖 회전교차로와 안전지대
 
-`public/data/regional-roundabouts.bin`에 회전교차로 161곳, `public/data/safety-zones/*.bin`에 노면 안전지대 2,088곳을 담았습니다.
+`public/data/regional-roundabouts.bin`에 회전교차로 161곳, `public/data/safety-zones/*.bin`에 노면 안전지대 2,772곳을 담았습니다.
 `public/korea/r_*.bin`을 바꾼 뒤 `node scripts/build-regional-roundabouts.mjs`,
 `node --max-old-space-size=6000 scripts/build-safety-zones.mjs` 순서로 다시 만들고, `--check`로 맞는지 봅니다.
 A1(유형 10)과 A2로 중심과 차로 수를 구했습니다. 내측 156곳, 외측 155곳은 B2 경계선을 따르고 나머지는 차로 폭으로 반지름을 추정했습니다.
@@ -359,7 +397,7 @@ A3 내곽선은 16,113건 중 2건뿐이고 모두 1 m2 미만이라 쓰지 않�
 25도 안에서 맞아야 합니다. 주정차금지선은 게임 도로가 연석을 따라 그리던 선의 색과 종류(실선, 점선, 겹선)만 바꿉니다.
 화살표 윤곽, 10 m 상자 하나에 든 두 화살표의 순서, 연석선의 폭과 점선 간격은 추정입니다. 터널, 지하차도, 고가의 표시는 뺐고,
 같은 길을 두 번 조사했으면 새 자료를 씁니다. 게임의 아스팔트를 벗어난 표시와 게임 중앙선 반대편에 놓이는 화살표는 그리지 않습니다. 광주, 대전, 울산 표본에서는
-1,458개 가운데 625개가 그려졌습니다.
+3,696개 가운데 1,608개가 그려졌습니다(도로를 측량 폭에 맞추기 전에는 1,318개).
 ### 서울 밖 신호
 
 `public/data/regional-signals/*.bin`(352 KB)에 신호 12,999곳과 점멸등 221곳, 그리고 측량했는데 등이 없는 땅을 담았습니다. 자료는
@@ -371,13 +409,13 @@ A3 내곽선은 16,113건 중 2건뿐이고 모두 1 m2 미만이라 쓰지 않�
 `node scripts/audit-regional-signals.mjs`가 열 개 도시에서 맞는 신호와 틀린 신호를 셉니다.
 ### 서울 밖 보도와 자전거도로
 
-`public/data/regional-footways/*.bin`(674 KB)에 도로 약 2,233 km의 보도 폭을 담았습니다. 좌우를 따로 세면 3,555 km이고 자전거도로는
-1,170 km입니다. 자료는 `survey-3d`의 A4 가운데 보도(3)와 자전거도로(4)입니다. `public/korea/r_*.bin`을 바꾼 뒤
+`public/data/regional-footways/*.bin`(712 KB)에 도로 약 2,357 km의 보도 폭을 담았습니다. 좌우를 따로 세면 3,890 km이고 자전거도로는
+1,262 km입니다. 자료는 `survey-3d`의 A4 가운데 보도(3)와 자전거도로(4)입니다. `public/korea/r_*.bin`을 바꾼 뒤
 `node scripts/build-regional-footways.mjs`로 다시 만들고 `--check`로 맞는지 봅니다. 묶음에는 500 m 칸의 도로 바이트로 만든 열쇠가 있어,
 도로가 바뀐 칸은 예전 폭을 쓰지 않고 기본 보도를 깝니다.
 4 m마다 잰 폭과 자전거도로의 위치, 폭은 실측입니다. 연석 자리는 게임 도로를 따릅니다. 자전거도로 색(구역마다 적갈색이나 회색), 흰 선,
-연석 높이는 추정입니다. 맞은편에만 측량된 보도가 있고 이쪽은 40 m 넘게 비어 있는 347 km는 보도가 없다고 판단했습니다.
-건물, 다른 차도, 철도에 닿는 곳(4.6 %)은 그 앞에서 폭을 줄였고, 게임이 지을 때 물과 비탈까지 다시 확인합니다.
+연석 높이는 추정입니다. 맞은편에만 측량된 보도가 있고 이쪽은 40 m 넘게 비어 있는 380 km는 보도가 없다고 판단했습니다.
+건물, 다른 차도, 철도에 닿는 곳(3.0 %)은 그 앞에서 폭을 줄였고, 게임이 지을 때 물과 비탈까지 다시 확인합니다.
 
 ### 서울 신호 자료 검사
 

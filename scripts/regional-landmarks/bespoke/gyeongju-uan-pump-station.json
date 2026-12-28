@@ -1,0 +1,95 @@
+{
+ "hero": {
+  "id": "gyeongju-uan-pump-station",
+  "name": "경주 우안양수장",
+  "gu": "경주",
+  "lat": 35.994717,
+  "lon": 129.301573,
+  "h": 6.92,
+  "exclusionRadius": 12,
+  "exclusionOutline": [
+   [
+    9.66,
+    2.46
+   ],
+   [
+    -8.31,
+    6.43
+   ],
+   [
+    -10.53,
+    -3.61
+   ],
+   [
+    7.44,
+    -7.58
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 13.02,
+ "meta": {
+  "id": "gyeongju-uan-pump-station",
+  "r": 12,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/gyeongju-uan-pump-station.glb",
+  "ry": -2.924,
+  "coll": [
+   [
+    -7,
+    7,
+    -3.49,
+    3.49,
+    5.6
+   ],
+   [
+    7.4,
+    9,
+    1.2,
+    4.6,
+    0.75
+   ]
+  ],
+  "plat": [
+   {
+    "pts": [
+     [
+      8.61,
+      -0.88
+     ],
+     [
+      -8.77,
+      2.96
+     ],
+     [
+      -10.21,
+      -3.58
+     ],
+     [
+      7.17,
+      -7.42
+     ]
+    ],
+    "h": -0.55
+   }
+  ],
+  "yOff": 0
+ },
+ "treeClear": [
+  35.994717,
+  129.301573,
+  15,
+  "실제 건물 경주 우안양수장"
+ ],
+ "i18n": {
+  "경주 우안양수장": "Uan Pumping Station, Gyeongju",
+  "경주": "Gyeongju"
+ }
+}

@@ -39,12 +39,12 @@ async function terrain(x,z) {
   return cache.get(key);
 }
 // buildings and crossing (surveyed decks, pavements) are optional: most checks look at the roads alone.
-export async function workerFor({tx,tz,roads,buildings=[],crossing}) {
+export async function workerFor({tx,tz,roads,buildings=[],crossing,raw}) {
   const terrainTiles=[];
   for(const [dx,dz] of chunkTerrainOffsets(tx,tz,roadReach(tx,tz,roads)))
     terrainTiles.push(await terrain((tx>>1)+dx,(tz>>1)+dz));
   const [demBuf,...extraDemBufs]=terrainTiles.map(t=>t.data);
-  const buffer=encodeChunk(tx,tz,buildings,roads);
+  const buffer=raw ?? encodeChunk(tx,tz,buildings,roads);
   function run(hd,full=false,inspect) {
     observer=inspect;
     self.onmessage({data:{type:'build',lod:'near',buffer,demBuf,extraDemBufs,hd,crossing}});
@@ -59,4 +59,4 @@ export async function workerFor({tx,tz,roads,buildings=[],crossing}) {
   }
   return {run,groundAt};
 }
-export {ROAD_Y,kr};
+export {ROAD_Y,kr,terrain};

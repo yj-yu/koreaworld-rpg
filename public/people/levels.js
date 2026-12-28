@@ -212,7 +212,11 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
         p.sharpen(p.want < 2); if (early) { p.level = -1; p.own = false; p.foldClip = ''; continue; } if (!p.seen && (p.distance >= shadowRange || !p.outside && !shades(frustum, q.x, q.y, q.z, eye.x, eye.z))) { p.level = -1; if (p.own) { p.own = false; p.foldClip = ''; } continue; } // neither they nor their shadow show
         const own = p.row >= 0 && p.seen && (l < 3 || p.onPose); p.wasOwn = p.own; p.own = own;
         if (own) {
-          const m = p.of || p; stance(m, l, dt); m.body.write(jointData, p.row * LIVE_BONES * 12); if (p.of) p.turn(jointData, p.row * LIVE_BONES * 12, origin); sway(p, l, dt); count.live++; place[o + 3] = p.row + 1;
+          const m = p.of || p; count.live++; place[o + 3] = p.row + 1;
+          // Somebody who is stepped now and then (calm) keeps the joints written last, until the next step or until they are asked for from elsewhere
+          const at = p.row * LIVE_BONES * 12, kept = p.calm?.() && p.keptRow === p.row && p.keptBody === p.body && p.keptLevel === l && p.keptX === q.x && p.keptY === q.y && p.keptZ === q.z && p.keptYaw === p.yaw && p.keptEast === origin.x && p.keptUp === origin.y && p.keptSouth === origin.z && p.fade >= 1;
+          if (kept) p.waited += dt;
+          else { stance(m, l, dt + (p.waited || 0)); m.body.write(jointData, at); if (p.of) p.turn(jointData, at, origin); sway(p, l, dt); p.waited = 0; if (p.calm) { p.keptEast = origin.x; p.keptUp = origin.y; p.keptSouth = origin.z; p.keptRow = p.row; p.keptBody = p.body; p.keptLevel = l; p.keptX = q.x; p.keptY = q.y; p.keptZ = q.z; p.keptYaw = p.yaw; } }
         } else {
           p.onFar?.();
           if (!p.lent && (p.foldClip !== p.clip || p.wasOwn)) { p.foldClip = p.clip; p.pose = walks.fold(p.info, p.clip); }

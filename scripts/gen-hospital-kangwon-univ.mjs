@@ -1,40 +1,66 @@
-// Kangwon National University Hospital, Chuncheon: the long ward block, the outpatient wing, the south wing and a low parking deck.
-// Plans follow the mapped footprints; which block is tall, the roof colours and the cars on the deck follow satellite
-// imagery; elevations and storeys are estimated.
-import { createKit, lerp } from './regional-landmarks/gangwon/chuncheon-kit.mjs';
+// node scripts/gen-hospital-kangwon-univ.mjs, Blender 4.3.2 on PATH.
+// The original L and the other wings stay on the mapped footprint.
+// Hospital 214 in the official campus guide shows a long glass entrance
+// facing the island, flanked by a taller block with a grid of windows.
+// https://www.kangwon.ac.kr/campusmap/index.do?campus=1&bldng=214
+// https://commons.wikimedia.org/wiki/File:Gangwon_National_University_Hospital.jpg
+// The doors and names are game approximations on the existing wings.
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {registerFiles} from './watermark-assets.mjs';
+import {createKit} from './regional-landmarks/gangwon/chuncheon-kit.mjs';
+import {createLeveled,exportLeveled} from './lib/leveled-kit.mjs';
+import {id,level,posts,garden,paving,hospitalMeta,approaches} from './regional-landmarks/gangwon/hospital-site.mjs';
+import {paint,finish} from './regional-landmarks/gangwon/hospital-light.mjs';
 
-const K = createKit({ seed: 1562, emissive: [.8, .74, .56], rough: .6, metal: .06 });
-const IVORY = '#d6d0c3', PALE = '#e2dfd6', TAN = '#b39c80', BASE = '#8f897e', FRAME = '#6b757a', GLASS = '#48616e', DARK = '#36424a', ROOF = '#96988f', SHEET = '#8ba3ad', STEEL = '#b9bfc0', PAVE = '#aaa499';
+const root=resolve(import.meta.dirname,'..');
+const K=createKit({seed:1562,rough:.6,metal:.06}),L=createLeveled({flat:'all'});
+L.b=Object.assign(K.b,{flat:'all'});
+L.everyDevice=true;
+// Fold the kit's lit panes into the same atlas as the foyer and soffits.
+const glow=K.glow;
+K.glow=(a,b,c,d,hex,k=1)=>glow(a,b,c,d,hex==='#ffffff'?'#fff4d4':k>.51?'#6c9289':'#849994');
+function fine(fn){
+  const {pushQuad,pushTri}=K.b;
+  K.b.pushQuad=L.d.pushQuad.bind(L.d);
+  K.b.pushTri=L.d.pushTri.bind(L.d);
+  try { fn(); }
+  finally { Object.assign(K.b,{pushQuad,pushTri}); }
+}
+const IVORY = '#d6d0c3', PALE = '#e2dfd6', TAN = '#b39c80', BASE = '#8f897e', FRAME = '#6b757a', GLASS = '#48616e', ROOF = '#96988f', SHEET = '#8ba3ad', STEEL = '#b9bfc0';
 
 /** Ring of walls over a clockwise plan (seen from above, z down): ribbon windows by bay and storey. */
-function block(plan, floor, h, storeys, { hex = IVORY, bay = 7.2, band = PALE, lit = .24, glaze = () => false, parapet = 1.1, plain = () => false, pier = 0, roof = ROOF } = {}) {
+function block(plan, floor, h, storeys, { hex = IVORY, bay = 7.2, band = PALE, lit = .24, custom = () => false, parapet = 1.1, plain = () => false, pier = 0, roof = ROOF } = {}) {
   const fh = h / storeys;
   plan.forEach((p, e) => {
+    if (custom(e)) return;
     const q = plan[(e + 1) % plan.length];
     K.face(p, q, floor, w => {
       const n = Math.max(1, Math.round(w / bay)), cw = w / n;
       K.q([0, -6, 0], [w, -6, 0], [w, .5, 0], [0, .5, 0], BASE);
       if (plain(e)) { for (let r = 0; r < storeys; r++) K.q([0, r * fh + (r ? 0 : .5), 0], [w, r * fh + (r ? 0 : .5), 0], [w, (r + 1) * fh, 0], [0, (r + 1) * fh, 0], hex, .97 + (r % 2) * .05); }
-      else if (glaze(e)) K.curtain(w, h - .5, { base: .5, cols: Math.round(w / 2.4), rows: storeys * 2, lit: .3, glass: GLASS, frame: STEEL, fin: .14, tint: '#c6cdbd' });
+
       else for (let r = 0; r < storeys; r++) {
         const y0 = r * fh + (r ? 0 : .5), a0 = r * fh + (r ? fh * .3 : .75), a1 = (r + 1) * fh - fh * .19, y1 = (r + 1) * fh;
         K.q([0, y0, 0], [w, y0, 0], [w, a0, 0], [0, a0, 0], r ? hex : TAN, r % 2 ? 1 : .97); K.q([0, a1, 0], [w, a1, 0], [w, y1, 0], [0, y1, 0], r ? hex : TAN);
-        K.q([0, a1, -.24], [w, a1, -.24], [w, a1, 0], [0, a1, 0], hex, .42); K.box(0, w, a0 - .09, a0, -.24, .08, band, 'st');
+        fine(() => { K.q([0, a1, -.24], [w, a1, -.24], [w, a1, 0], [0, a1, 0], hex, .42); K.box(0, w, a0 - .09, a0, -.24, .08, band, 'st'); });
         for (let i = 0; i < n; i++) {
           const a = i * cw, c = a + cw, g = [[a + .45, a0, -.24], [c - .45, a0, -.24], [c - .45, a1, -.24], [a + .45, a1, -.24]];
           if (K.rng() < lit) K.glow(...g, '#cbbf9c', .42 + K.rng() * .3); else K.q(...g, GLASS, .75 + K.rng() * .5);
-          for (const x of [a + cw * .5]) K.q([x - .045, a0, -.18], [x + .045, a0, -.18], [x + .045, a1, -.18], [x - .045, a1, -.18], FRAME);
+          fine(() => { for (const x of [a + cw * .5]) K.q([x - .045, a0, -.18], [x + .045, a0, -.18], [x + .045, a1, -.18], [x - .045, a1, -.18], FRAME); });
           K.q([a - .45 * (i > 0), a0, 0], [a + .45, a0, 0], [a + .45, a1, 0], [a - .45 * (i > 0), a1, 0], r ? hex : TAN, .95); if (i === n - 1) K.q([c - .45, a0, 0], [c, a0, 0], [c, a1, 0], [c - .45, a1, 0], r ? hex : TAN, .95);
         }
       }
-      if (pier) for (let i = 0; i <= n; i += pier) K.box(i * cw - .28, i * cw + .28, .5, h, 0, .26, band, 'sew');
+      fine(() => { if (pier) for (let i = 0; i <= n; i += pier) K.box(i * cw - .28, i * cw + .28, .5, h, 0, .26, band, 'sew'); });
       K.box(-.12, w + .12, h, h + parapet, -.3, .12, hex, 'ns'); K.box(-.2, w + .2, h + parapet, h + parapet + .16, -.4, .22, band, 'nst');
     });
   });
   K.prism(plan, floor + h + .1, floor + h + .15, roof, { sides: false });
 }
 const rect = (x0, x1, z0, z1) => [[x0, z1], [x1, z1], [x1, z0], [x0, z0]];
-const plant = (x, y, z, w, h, d) => { K.box(x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2, '#a9aca6', 'nsewt'); for (let i = 0; i < 4; i++) K.box(x - w / 2 + .1, x + w / 2 - .1, y + h * (.18 + i * .19), y + h * (.26 + i * .19), z + d / 2, z + d / 2 + .05, '#666e70', 's'); K.cyl(x, z, y + h, y + h + .15, Math.min(w, d) * .3, Math.min(w, d) * .3, 10, '#525a5d'); };
+const plant = (x, y, z, w, h, d) => fine(() => { K.box(x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2, '#a9aca6', 'nsewt'); for (let i = 0; i < 4; i++) K.box(x - w / 2 + .1, x + w / 2 - .1, y + h * (.18 + i * .19), y + h * (.26 + i * .19), z + d / 2, z + d / 2 + .05, '#666e70', 's'); K.cyl(x, z, y + h, y + h + .15, Math.min(w, d) * .3, Math.min(w, d) * .3, 10, '#525a5d'); });
 
 // ward block, nine storeys: two long bars round a narrow roof well, glazed stair at the forecourt end
 const HW = 35.1;
@@ -52,16 +78,18 @@ K.face([21, 78], [45, 78], HW, w => K.sign('강원대학교병원', w / 2, 1.1, 
   K.prism([[53, 94.4], [97.4, 94], [97.4, 79], [103.2, 79], [103.2, 61.2], [86, 61.2], [86, 11.2], [53, 11.2]], -6, T - .5, '#3e4345', { top: null });
   plan.forEach((p, e) => K.face(p, plan[(e + 1) % 8], y, w => { for (const [a, b] of [[-8.6, .9], [2.3, 3.9], [5.2, 6.9]]) { K.box(0, w, a, b, -.35, 0, '#c9c8c1', b > 6 ? 'nst' : 'st'); } const n = Math.max(1, Math.round(w / 7)); for (let i = 0; i <= n; i++) K.box(i * w / n - .25, i * w / n + .25, .9, 5.2, -.4, -.02, '#b9b8b1', 'sew'); }));
   K.prism(plan, T - .3, T, '#8b8f8e', { sides: false });
+  fine(() => {
   const CAR = ['#d9dbda', '#c9cccd', '#3a3f43', '#e4e4e0', '#77828a', '#8f3a36', '#34495f'], car = (x, z) => { const c = CAR[Math.floor(K.rng() * CAR.length)]; K.box(x - 2.2, x + 2.2, T + .25, T + .85, z - .88, z + .88, c, 'nsewt'); K.box(x - 1.3, x + 1.1, T + .85, T + 1.4, z - .78, z + .78, '#2c353a', 'nsew'); K.box(x - 1.3, x + 1.1, T + 1.38, T + 1.42, z - .78, z + .78, c, 't'); };
   for (const x of [56, 66.5, 71.8, 82.4]) for (let i = 0; i < 27; i++) { const z = 14 + i * 2.7; if (z > 89 || (i % 4 === 3)) continue; K.q([x - 2.5, T + .02, z + 1.4], [x + 2.5, T + .02, z + 1.4], [x + 2.5, T + .02, z + 1.3], [x - 2.5, T + .02, z + 1.3], '#dfe1dc'); if (K.rng() < .46) car(x, z); }
   for (let i = 0; i < 6; i++) if (i !== 2) car(99.6, 63.5 + i * 2.7);
+  });
 }
 
-// outpatient wing: long bar and cross bar, five storeys
+// Five-storey arm and taller cross wing. Blender makes the two public elevations.
 const O = -.3, HO = 20;
-block([[-42.4, 8.4], [-17.6, 8.4], [-18, 75.1], [1.2, 75.2], [1.8, 9.6], [34.3, 9.7], [34.3, .2], [28.4, .2], [28.4, -5.4], [20.4, -5.4], [20.4, -17.9], [-42.4, -17.9]], O, HO, 5, { glaze: e => e === 0, plain: e => e === 5 || e === 6 || e === 7, lit: .28, roof: SHEET });
-for (const [x, z] of [[-34, -10], [-26, -10], [-14, -9], [-6, -9], [8, -10], [-8, 30], [-8, 54]]) plant(x, O + HO + .15, z, 5, 1.9, 3.4);
-K.prism(rect(-24, -12, -4, 7), O + HO, O + HO + 3.8, PALE, { top: ROOF });
+block([[-42.4, 8.4], [-17.6, 8.4], [-18, 75.1], [1.2, 75.2], [1.8, 9.6], [34.3, 9.7], [34.3, .2], [28.4, .2], [28.4, -5.4], [20.4, -5.4], [20.4, -17.9], [-42.4, -17.9]], O, HO, 5, { custom: e => e === 0 || e === 1 || e === 11, plain: e => e === 5 || e === 6 || e === 7, lit: .28, roof: SHEET });
+for (const [x, z] of [[-34, -10], [-26, -10], [-14, -9], [-6, -9], [8, -10], [-8, 30], [-8, 54]]) plant(x, x < -18 ? 24.3 : O + HO + .15, z, 5, 1.9, 3.4);
+K.prism(rect(-18, -12, -4, 7), O + HO, O + HO + 3.8, PALE, { top: ROOF });
 // glazed link between the outpatient wing and the ward block
 for (const [x0, x1, z0, z1, y0, y1] of [[1.4, 18.6, 40, 46, 4.2, 11.6]]) { for (const [p, q] of [[[x0, z1], [x1, z1]], [[x1, z0], [x0, z0]]]) K.face(p, q, y0, w => K.curtain(w, y1 - y0, { cols: Math.round(w / 2), rows: 4, lit: .35, frame: STEEL })); K.box(x0, x1, y1, y1 + .4, z0 - .3, z1 + .3, PALE, 'nst'); K.box(x0, x1, y0 - .5, y0, z0 - .2, z1 + .2, PALE, 'nsb'); }
 // south wing, four storeys
@@ -69,13 +97,54 @@ block([[-11.2, 155.2], [9, 154.4], [9, 142.8], [15.8, 142.6], [15.8, 134.6], [27
 for (const [x, z] of [[-4, 108], [6, 108], [16, 108], [-2, 128], [8, 128]]) plant(x, 12.35, z, 4.4, 1.8, 3.2);
 K.prism(rect(-2, 12, 112, 122), 12.2, 15.6, PALE, { top: ROOF });
 
-// main entrance on the forecourt: deep canopy, revolving drum, drive and planting
-const G = -1.4;
-K.box(-42, -18.1, -7, G, 8.5, 34, PAVE, 'swt'); K.box(-42.2, -18.1, G + 5, G + 5.7, 9, 24, PALE, 'nsewtb'); K.box(-42.3, -18, G + 5.7, G + 5.85, 8.9, 24.2, TAN, 'nswt');
-for (const x of [-40.6, -33.2, -25.8]) for (const z of [14.5, 22.6]) { K.cyl(x, z, G, G + 5, .38, .38, 12, PALE, { cap: false }); K.cyl(x, z, G, G + .5, .52, .52, 12, BASE); }
-for (let i = 0; i < 5; i++) for (const z of [12, 18.6]) K.glow([-39.4 + i * 4.4, G + 4.98, z], [-37.6 + i * 4.4, G + 4.98, z], [-37.6 + i * 4.4, G + 4.98, z + .4], [-39.4 + i * 4.4, G + 4.98, z + .4], '#fff2d4');
-K.cyl(-30, 9.4, G, G + 3, 2, 2, 16, '#59717c', { cap: false }); K.cyl(-30, 9.4, G + 3, G + 3.35, 2.15, 2.15, 16, STEEL); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 8; K.box(-30 + Math.cos(a) * 2.02 - .05, -30 + Math.cos(a) * 2.02 + .05, G, G + 3, 9.4 + Math.sin(a) * 2.02 - .05, 9.4 + Math.sin(a) * 2.02 + .05, STEEL, 'nsew'); }
-K.face([-42.2, 24.2], [-18, 24.2], G, w => K.sign('본관', w / 2, 5.12, .5, .02, '#2d5f7f', { gap: .3 }));
-K.face([-18.05, 34], [-18.03, 62], O, w => { K.box(4, w - 4, -.2, 3.6, 0, 3.4, '#52646d', 'sew'); K.box(3.4, w - 3.4, 3.6, 4.1, 0, 4, PALE, 'sewtb'); K.box(8, w - 8, 4.1, 5.2, 3.4, 3.6, '#b23a34', 'nsewt'); K.sign('응급의료센터', w / 2, 4.28, .72, 3.64, '#ffffff', { glow: true, gap: .24 }); for (let i = 0; i < 5; i++) K.box(5 + i * 4, 5.14 + i * 4, -.2, 3.6, 3.4, 3.5, STEEL, 'sew'); });
-for (const [a, e, z0, z1] of [[-41.4, -34, 27, 33.4], [-31, -23.6, 27, 33.4]]) { K.box(a, e, G, G + .45, z0, z1, '#b9b3a6', 'nsewt'); K.box(a + .3, e - .3, G + .45, G + .5, z0 + .3, z1 - .3, '#5f7d47', 't'); for (let i = 0; i < 5; i++) K.cyl(a + 1 + i * 1.35, z1 - 1, G + .4, G + 1.2, .6, .45, 7, i % 2 ? '#547240' : '#648049'); K.tree((a + e) / 2, G + .4, z0 + 2.4, 5.6, 1.7, { hex: '#557642' }); }
-await K.save('hospital-kangwon-univ');
+// Keep the names from the existing hospital. No new livery or emblem.
+K.face([-35.7,12.91],[-24.3,12.91],level,w=>K.sign('본관',w/2,3.92,.55,.04,'#2d5f7f',{gap:.3}));
+K.face([-24.27,41],[-24.27,55],level,w=>K.sign('응급의료센터',w/2,3.94,.58,.05,'#ffffff',{glow:true,gap:.24}));
+
+function entrance(){
+  const tmp=mkdtempSync(join(tmpdir(),'knuh-'));
+  try {
+    const src=join(tmp,'plan.json'),dst=join(tmp,'faces.json');
+    const slabs=paving().map(p=>p.face);
+    const colors=Object.fromEntries(Object.entries(paint).map(([k,[v]])=>[k,v]));
+    writeFileSync(src,JSON.stringify({level,posts,garden,slabs,colors}));
+    execFileSync('blender',['-b','--factory-startup','--disable-autoexec','-t','1','--python-exit-code','1',
+      '-P',join(root,'scripts/blender/gen_hero_hospital_kangwon_univ.py'),'--',src,dst],{stdio:'inherit'});
+    for(const [close,colour,a,b,c] of JSON.parse(readFileSync(dst,'utf8')))
+      (close?L.d:L.b).pushTri(0,a,b,c,colour);
+  } finally {
+    rmSync(tmp,{force:true,recursive:true});
+  }
+}
+
+function register(file,select){
+  const path=join(root,file),raw=readFileSync(path,'utf8');
+  const matches=select(JSON.parse(raw)).filter(t=>t.id===id);
+  if(matches.length!==1)throw Error('missing unique hospital in '+file);
+  const old=JSON.stringify(matches[0]),i=raw.indexOf(old);
+  if(i<0)throw Error('unexpected catalogue formatting in '+file);
+  const next=raw.slice(0,i)+JSON.stringify(hospitalMeta())+raw.slice(i+old.length);
+  if(next!==raw)writeFileSync(path,next);
+}
+
+function keepWalksOpen(){
+  const load=f=>JSON.parse(readFileSync(join(root,f),'utf8'));
+  const hero=load('public/data/world-static.json').heroLandmarks.find(h=>h.id===id);
+  const {origin}=load('public/chunks/manifest.json');
+  const file=join(root,'public/data/landmark-tree-clear.json');
+  const prev=readFileSync(file,'utf8'),data=JSON.parse(prev);
+  for(const mark of approaches(hero,origin)){
+    const i=data.circles.findIndex(row=>row[3]===mark[3]);
+    data.circles[i<0?data.circles.length:i]=mark;
+  }
+  const next=JSON.stringify(data,null,2)+(prev.endsWith('\n')?'\n':'');
+  if(prev!==next)writeFileSync(file,next);
+}
+
+entrance();
+const result=await exportLeveled(L,id,{root:join(root,'public'),finish});
+register('scripts/regional-landmarks/gangwon/r3-chuncheon-outer.json',o=>o.landmarks.map(l=>l.meta));
+register('public/data/landmarks-meta.json',o=>o.meta);
+keepWalksOpen();
+registerFiles(['public/'+hospitalMeta().glb]);
+console.log(JSON.stringify(result));

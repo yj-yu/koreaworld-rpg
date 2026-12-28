@@ -25,7 +25,11 @@ export function tuckPath(o) {
   const pose = (s, lo, k) => { const [x, z, tx, tz] = o.at(s), n = hypot(1, k); return [x - tz * lo, z + tx * lo, (tx - tz * k) / n, (tz + tx * k) / n]; };
   const reach = p => { let g = Infinity; for (const q of cars) if (abs(q[0] - p[0]) + abs(q[1] - p[1]) < 24) g = min(g, gap(...p, len, wid, ...q) - CAR);
     for (const q of dots) { const dx = q[0] - p[0], dz = q[1] - p[1]; g = min(g, hypot(max(0, abs(dx * p[2] + dz * p[3]) - len / 2), max(0, abs(dx * p[3] - dz * p[2]) - wid / 2)) - q[2]); } return g; };
+  if (o.approach?.some(p => reach([p.x, p.z, p.tx, p.tz]) < 0)) return null;
   const start = reach(pose(s0, lo0, 0)); // 이미 가까운 것에는 더 다가가지 않는다
+  // Keep an already narrow parallel gap while clearing a parked vehicle.
+  // Allow one micrometre for projection roundoff. The final bay still needs CAR.
+  const clearance = start < -.13 && start >= .10 - CAR ? start - 1e-6 : max(-.13, min(0, start - .02));
   for (let s = max(o.from, s0 - BEHIND); s <= min(o.to, s0 + AHEAD); s += 1) {
     const [x, z] = pose(s, o.kerb(s), 0), c = o.cost(s, x, z); if (c < Infinity) { const g = c + abs(s - s0) * .3; goals.push([g, s, 1], [g + 5, s, -1]); } // 뒤로 넣는 것은 앞으로 갈 데가 마땅치 않을 때
   }
@@ -43,12 +47,12 @@ export function tuckPath(o) {
         if (!ok) break; const n = max(1, ceil(abs(b - a) / .3)), d = b > a ? 1 : -1;
         for (let k = out.length ? 1 : 0; k <= n && ok; k++) {
           const u = k / n, s = a + (b - a) * u, lo = bend ? lo0 + (lo1 - lo0) * u * u * (3 - 2 * u) : now === lo0 ? lo0 : o.kerb(s), p = pose(s, lo, bend ? (lo1 - lo0) * 6 * u * (1 - u) / (b - a) : 0);
-          if (lo < o.inner(s) - .3 || lo > o.kerb(s) + .35 && lo > lo0 + .01 || k % 2 === 0 && reach(p) < (abs(s - s0) > 1 ? max(-.13, min(0, start - .02)) : min(0, start - .02))) ok = false;
+          if (lo < o.inner(s) - .3 || lo > o.kerb(s) + .35 && lo > lo0 + .01 || k % 2 === 0 && reach(p) < (abs(s - s0) > 1 ? clearance : min(0, start - .02))) ok = false;
           out.push({ x: p[0], z: p[1], tx: p[2], tz: p[3], d, w: false, s });
         }
         if (bend) now = lo1;
       }
-      if (ok) return out;
+      if (ok) return o.approach ? o.approach.concat(out) : out;
     }
   }
   return null;
@@ -59,9 +63,17 @@ export function createKerb(c, by) {
   /** 길가에 붙은 lo. 큰길에서는 골목 어귀로 물러난 연석을 따라 들어가지 않게 앞뒤 15 m까지 본다 (src/traffic/index.js kerbSide와 같다) */
   const kerbAt = (e, s, len, wid) => { let r = Infinity; for (const d of [-.5, -.25, 0, .25, .5, -1, 1]) r = min(r, c.laneRight(e, max(0, min(e.L, s + (abs(d) < 1 ? d * len : d * (e.ly ? len / 2 : 15)))))); return r - wid / 2 - .3; };
   const off = ag => max(0, kerbAt(ag.edge, ag.motion[0], ag.len, ag.wid) - ag.lo);
+  // An early crew may get out while the vehicle is stopped halfway
+  // round an alley turn. Only resume ordinary quadratic turns, after
+  // entering the destination edge. Other curves use a different clock.
+  function leavingTurn(ag, o) {
+    const cv = ag.cv;
+    return o.early && ag.edge.ly && cv[7] && !cv[8] && !cv[13] &&
+      !cv[14] && !cv.distances && cv[6] > ag.motion[0] && cv[6] < ag.edge.L - ag.len;
+  }
   function begin(run) {
     const { ag, o } = run, e = ag.edge;
-    if (o.lane || !c.laneRight || !e || e.dead || e.ys || e.ring || ag.yard || ag.cv || !(ag.lo === ag.lo) || off(ag) <= CLOSE) return false;
+    if (o.lane || !c.laneRight || !e || e.dead || e.ys || e.ring || ag.yard || ag.cv && !leavingTurn(ag, o) || !(ag.lo === ag.lo) || off(ag) <= CLOSE) return false;
     stats.tried++; run.tuck = { t: 0, next: 0, cut: ag.motion[0] + sqrt(6 * off(ag) * turning(ag.len)) * .6 }; ag.quiet = run.quiet = true; ag.sig = 2; ag.motion[1] = 0; return true;
   }
   function find(run) {
@@ -72,7 +84,30 @@ export function createKerb(c, by) {
       const q = at(s), f = (run.x - x) * q[2] + (run.z - z) * q[3];
       return abs(f - along) * .5 + max(0, hypot(run.x - x, run.z - z) - 30) + (e.L - s - h < line ? 8 : 0); // 정지선 너머는 되도록 비운다
     };
-    return tuckPath({ s: m[0], lo: ag.lo, len: ag.len, wid: ag.wid, from: h + 2, to: e.L - h - 2, kerb: s => kerbAt(e, s, ag.len, ag.wid), inner: s => c.laneMin(e, ag.wid, s), at, cars: by.bodies(ag, AHEAD + 14, true), dots: by.around(ag, AHEAD + 8), cost });
+    let s = m[0], lo = ag.lo, approach;
+    if (ag.cv) {
+      // The road centreline at m[0] is not the vehicle pose. Follow
+      // the remaining quadratic from its actual tangent to the exit
+      // lane before searching for a bay. Never back into the junction.
+      const exit = ag.cv[6], [x, z, tx, tz] = at(exit);
+      lo = (ag.cv[5] - z) * tx - (ag.cv[4] - x) * tz;
+      if (lo < c.laneMin(e, ag.wid, exit) || lo > kerbAt(e, exit, ag.len, ag.wid)) return null;
+      const endX = x - tz * lo, endZ = z + tx * lo;
+      const u = (exit - s) / (2 * exit);
+      const cx = endX + u * (ag.cv[2] - ag.cv[4]), cz = endZ + u * (ag.cv[3] - ag.cv[5]);
+      const n = ceil(2 * max(hypot(cx - m[4], cz - m[6]), hypot(endX - cx, endZ - cz)) / .3);
+      approach = [];
+      for (let k = 0; k < n; k++) {
+        const t = k / n, a = 1 - t;
+        const dx = a * (cx - m[4]) + t * (endX - cx), dz = a * (cz - m[6]) + t * (endZ - cz);
+        const l = hypot(dx, dz);
+        if (l < .01 || dx * tx + dz * tz < 0) return null;
+        approach.push({ x: a*a*m[4] + 2*a*t*cx + t*t*endX, z: a*a*m[6] + 2*a*t*cz + t*t*endZ,
+          tx: dx/l, tz: dz/l, d: 1, w: false, s: s + t * (exit - s) });
+      }
+      s = exit;
+    }
+    return tuckPath({ s, lo, approach, len: ag.len, wid: ag.wid, from: approach ? s : h + 2, to: e.L - h - 2, kerb: s => kerbAt(e, s, ag.len, ag.wid), inner: s => c.laneMin(e, ag.wid, s), at, cars: by.bodies(ag, AHEAD + 14, true), dots: by.around(ag, AHEAD + 8), cost });
   }
   /** 길가 줄이 꽉 차 있다: cut보다 앞의 차들은 앞으로, 뒤의 차들은 뒤로 조금씩 붙어 그 사이에 한 대 자리를 낸다 */
   function shuffle(run, dt) {
@@ -92,7 +127,7 @@ export function createKerb(c, by) {
     if (ag.yard) return true; T.slot = null;
     if (!ag.edge || ag.edge.dead || off(ag) <= CLOSE) { if (off(ag) <= CLOSE) stats.tucked++; run.tuck = null; return false; }
     if (T.t > (o.early ? LONG : WAIT)) { stats.left++; run.tuck = null; return false; }
-    if (T.t > .6) shuffle(run, dt);
+    if (!ag.cv && T.t > .6) shuffle(run, dt);
     if (T.t < T.next) return true; T.next = T.t + AGAIN;
     const P = find(run); if (P) { by.follow(run, P); T.slot = P.at(-1).s; }
     return true;

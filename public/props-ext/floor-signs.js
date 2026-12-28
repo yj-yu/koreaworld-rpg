@@ -277,7 +277,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     for (let i = 0; i < M.i; i++) B.idx.a[I + i] = M.idx[i] + o;
   }
   function sign(B, wall, base, off, s) {
-    years = 1 + (hash(s.id) >>> 9) % 100;
+    years = 10 + ((hash(s.id) >>> 9) % 100 / 100) ** 2 * 110;
     paintSign(B, wall, base, off, s);
     years = 0; // glass films and doors stay as they are
   }
@@ -451,7 +451,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       if (tower && words.length) clinics.length = 0;
       for (const s of words) {
         const x = wall.ax + wall.rx * s.t, z = wall.az + wall.rz * s.t;
-        years = tower ? 0 : 20 + hash(s.text || words[0].text || '') % 107; // film in the sun: a band and its word fade together
+        years = tower ? 0 : 10 + (hash(s.text || words[0].text || '') % 107 / 107) ** 2 * 110; // film in the sun: a band and its word fade together
         if (s.band) quad(B, x, z, wall.nx, wall.nz, .012, -s.w / 2, s.w / 2, s.y - s.h / 2, s.y + s.h / 2, white, rgb(s.band), .04);
         else { text(B, x, z, wall.nx, wall.nz, .022, s.text, s.w, s.y, s.h, rgb(s.ink), null, tower ? .3 : .04); count++; }
         // The bars of a tower stand in front of the letters, so they need no gap (tower-fins.js)

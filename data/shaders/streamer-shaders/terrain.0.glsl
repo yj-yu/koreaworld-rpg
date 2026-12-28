@@ -172,7 +172,7 @@ vec2 pavers(vec2 p,float kind,vec2 f){
 // uSea[2]: colour of deep water, slope of a sandy bed. uSea[3]: how fast each colour fades with depth, milkiness of the shallows.
 // uSea[0].w below 0: no sea here, the map is one of ice (lake-ice.js).
 // uSea[4]: level of the tide from 0 (lowest) to 1 (highest water), its range in metres, nothing, on.
-uniform sampler2D tSea;uniform vec4 uSea[5];
+uniform sampler2D tSea;uniform vec4 uSea[6];
 // Metres to the shore (land is negative), surge, share of sand on the nearest shore, share of open sea.
 vec4 seaAt(vec2 w){
   vec2 a=(w-uSea[0].xy)*uSea[0].z,b=(w-uSea[1].xy)*uSea[1].z,e=abs(a-255.5),g=abs(b-127.5),o=vec2(0.);
@@ -206,8 +206,9 @@ vec3 seaCrest(vec2 l,vec2 f,vec2 go){
 vec2 seaSwell(vec2 l,vec2 k,float speed){vec2 q=k*7.6699039e-4;float a=dot(l,q)+uTime*speed;return q*cos(a);}
 /* /sea */
 /* paddy */
-// The year of the rice paddies outside Seoul. The rules and the meaning of the uniforms are in public/countryside/paddy (blocks.js, uniforms.js).
-uniform highp vec4 uPad[2];uniform highp uvec4 uPadMap[18];uniform highp uvec4 uPadLook[14];
+// The year of the rice paddies and dry fields outside Seoul. The rules and the meaning of the uniforms are in public/countryside/paddy (blocks.js, uniforms.js)
+// and public/countryside/dryfield (blocks.js, palette.js).
+uniform highp vec4 uPad[14];uniform highp uvec4 uPadMap[18];uniform highp uvec4 uPadLook[14];
 // hash() of public/nature/kit.js, its first three bits or the whole of it
 highp uint padHash(highp ivec3 p){
   highp uvec3 q=uvec3(p)*uvec3(73856093u,19349663u,83492791u);
@@ -217,28 +218,44 @@ highp uint padHash(highp ivec3 p){
   return h^(h>>15u);
 }
 vec4 padBytes(highp uint w){return vec4(uvec4(w,w>>8u,w>>16u,w>>24u)&255u)/255.;}
-// Look of the paddy at l (metres from uR01O), -1 without one. uv: along and across its rows, edge: metres to the nearest dike or track.
-int padAt(vec2 l,float px,out vec2 uv,out float edge){
+// Look of the paddy at l (metres from uR01O), from 28 on that of a dry field, -1 without one. level: height of the normal. uv: along and across its rows, edge: metres to the nearest dike or track.
+int padAt(vec2 l,float px,float level,out vec2 uv,out float edge){
   highp ivec2 b=ivec2(floor((l+uR01O.xz)/240.)),c=b-ivec2(uPad[0].xy);
   highp uint code=0u;
   if(min(c.x,c.y)>=0&&max(c.x,c.y)<12){int n=c.y*12+c.x;code=(uPadMap[n>>3][(n>>1)&3]>>uint(16*(n&1)))&65535u;}
   int crop=int(code>>14u),draw=int((code>>11u)&7u);
   float turn=float(code&2047u)*.0030679616;
+  int first=int((code>>9u)&15u)-1,set=int((code>>13u)&1u);
+  bool dry=crop==0;
   uv=vec2(0.);edge=0.;
   if(code==0u){
-    if(uPad[0].w<.5||float(padHash(ivec3(b,61)))*2.3283064e-10>uPad[1].x)return -1;
+    float r=float(padHash(ivec3(b,61)))*2.3283064e-10;
+    if(uPad[0].w<.5)return -1;
+    // no water stands on a slope, and some of the level land that is no paddy is dry fields
+    dry=level<.985||r>uPad[1].x;
+    if(dry&&(uPad[1].w<=0.||level>=.985&&r-uPad[1].x>(1.-uPad[1].x)*fract(uPad[1].w)))return -1;
+    set=int(uPad[1].w);
+    first=int(float(padHash(ivec3(b.x>>1,b.y>>1,65))>>8u)*7.1525574e-7);
     float q=float(padHash(ivec3(b.x>>1,b.y>>1,62)))*2.3283064e-10;
     crop=q<uPad[1].y?2:q<uPad[1].y+uPad[1].z?3:1;
     draw=int(padHash(ivec3(b,63))>>29u);
     turn=mod(float(b.x>>2)*73.+float(b.y>>2)*151.,180.)*.0174532925;
+  }else if(dry){
+    if(code<512u)return -1;
+    turn=float(code&511u)*.0061359232;
   }
-  if(crop==0)return -1;
   vec2 d=l+(uR01O.xz-(vec2(b)+.5)*240.);
   float k=cos(turn),s=sin(turn);
   uv=vec2(k*d.x-s*d.y,s*d.x+k*d.y);
-  vec2 at=(uv+vec2(200.,162.))/vec2(100.,30.),id=floor(at),m=(at-id)*vec2(100.,30.);
-  m=min(m,vec2(100.,30.)-m);
+  vec2 at=(uv+vec2(200.,162.))/vec2(100.,30.),size=vec2(dry?50.:100.,30.);
+  if(dry)at.x*=2.;
+  vec2 id=floor(at),m=(at-id)*size;
+  m=min(m,size-m);
   edge=min(min(m.x,m.y),115.5-max(abs(d.x),abs(d.y)));
+  if(dry){
+    int h=px>24.?0:int(padHash(ivec3(b,72+int(id.y)*8+int(id.x)))>>29u);
+    return 28+set*12+(first+((h*h)>>2))%12;
+  }
   // Where a pixel holds a whole paddy only the mean of the crop is left.
   if(px>24.)return crop*9-1;
   return crop*9-9+((draw*9+int(padHash(ivec3(b,72+int(id.y)*8+int(id.x)))>>29u)*7)>>4);

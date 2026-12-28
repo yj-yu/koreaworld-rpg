@@ -1,0 +1,19 @@
+{
+  "id": "namyangju-bongseonsa-keunbeopdang",
+  "kind": "landmark",
+  "name": "Keunbeopdang (Great Dharma Hall) of Bongseonsa Temple, Namyangju (남양주 봉선사 큰법당)",
+  "files": [
+    "models/heroes/namyangju-bongseonsa-keunbeopdang.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.183499,
+    37.747582
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0005220000000-31. Documented there and shown: reinforced concrete hall of 1970 in the bracketed style with a hip and gable roof, name board in Hangul (Keunbeopdang) in place of the usual Chinese name. The Heritage Wiki of the Academy of Korean Studies adds three bays by two and precast parts; the four lines of the Hangul verse on the columns are quoted in Aju News (ajunews.com, 24 February 2020), two of them can be read in the photographs. Read by eye from the official photographs: gilt letters on a dark board, white papered leaves folded back, green transoms, jambs in several colours, low steps across the whole front, five storey pagoda in a stone rail, banner stones with red poles. Estimated: bay widths and heights, number of bracket steps and of sets, side and rear walls, sizes of the pagoda and its distance. Letters are plain strokes, not the calligraphy. Which line hangs on which column is taken from the usual order. Place, heading and the 18.6 by 13 m of the eaves follow the mapped outline. The yard is levelled. Left out: the banner across the front, lions, the flag, the buildings on both sides."
+}

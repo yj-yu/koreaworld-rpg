@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The villages of the country outside Seoul -> public/data/country/v_{gx}_{gz}.bin and index.json
 //   A village is a group of 8 to 220 low houses less than 48 m apart, outside towns. Houses and roads: the tiles the game draws (public/korea/m_*.bin, r_*.bin:
-//   V-World KOGL Type 1, Overture Maps and OpenStreetMap ODbL). Town names: public/data/kr-dong-points.json.
+//   V-World KOGL Type 1, Overture Maps and OpenStreetMap ODbL). Towns: kr-dong-points registry with SGIS boundary checks.
 //   ESTIMATED: which group is one village, where its entrance is (free ground at the widest road that leads in) and which free ground is the yard of a house.
 // Usage: node scripts/bake-villages.mjs [--check]
 import fs from 'node:fs';
@@ -12,6 +12,7 @@ import { housesOf } from './lib/country/houses.mjs';
 import { clusters } from './lib/country/clusters.mjs';
 import { gateOf, yardsOf } from './lib/country/places.mjs';
 import { createTowns } from './lib/country/towns.mjs';
+import { joinTownships } from './lib/country/village-membership.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'public/data/country');
@@ -65,6 +66,7 @@ export function bake(log = () => {}) {
     tiles: [...files.keys()].map(f => f.slice(2, -4)),
     towns: [...names.keys()],
   };
+  joinTownships(index, files);
   files.set('index.json', Buffer.from(JSON.stringify(index) + '\n'));
   return files;
 }

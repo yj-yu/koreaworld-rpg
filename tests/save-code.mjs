@@ -165,7 +165,8 @@ const sunRef = cd.sun.saved;
   const recorded = await cd.exportCode();
   const original = mem.get('koreaCityStamps');
   mem.delete('koreaCityStamps');
-  const fresh = createCityDiscovery({ toast: m => toasts.push(m), toXZ, G });
+  const fresh = createCityDiscovery({ toast: m => toasts.push(m), toXZ, G: { st: G.st, env: {} } });
+  assert.notEqual(fresh, cd);
   const live = fresh.railLog.saved;
   const restored = await fresh.importCode(recorded, 'replace');
   assert.ok(restored.ok, restored.msg);
@@ -252,6 +253,47 @@ cd.trips.seed(0, 0, '서울');
 assert.deepEqual(cd.trips.step(6000, 0, '인천'), { km: 6 });
 const resumed = (await decode(await encode(cd.core.saved))).data;
 assert.deepEqual(resumed.trips, { km: 6, n: 1, at: [6000, 0, '인천'] });
+
+// Imported regional guides and city tours share one map destination.
+{
+  const original = mem.get('koreaCityStamps');
+  mem.delete('koreaCityStamps');
+  const clipboard = clip;
+  const map = { dest: null };
+  const session = createCityDiscovery({ toast() {}, toXZ, G: { st: G.st, env: {}, map } });
+  const active = { id: session.tour.tours[0].id, got: [] };
+  const city = await encode({ tour: { active, done: {} } });
+  const passTrip = { category: 'tourism', id: 'tourism-buyeo', index: 1 };
+  const regional = await encode({ passTrip, passFavorites: [passTrip.id] });
+  const persisted = () => JSON.parse(mem.get('koreaCityStamps'));
+  assert.ok((await session.importCode(regional, 'replace')).ok);
+  const { setTimeout: delay } = await import('node:timers/promises');
+  for (let i = 0; i < 100 && !map.dest; i++) await delay(10);
+  const pin = map.dest;
+  assert.ok(pin);
+  const write = localStorage.setItem;
+  try {
+    localStorage.setItem = () => { throw new Error('storage full'); };
+    assert.equal((await session.importCode(city, 'replace')).ok, false);
+    assert.equal(map.dest, pin);
+    assert.deepEqual(persisted().passTrip, passTrip);
+  } finally {
+    localStorage.setItem = write;
+  }
+  assert.ok((await session.importCode(city)).ok);
+  assert.equal(session.tour.active, null);
+  assert.deepEqual(persisted().passTrip, passTrip);
+  assert.ok((await session.importCode(city, 'replace')).ok);
+  assert.equal(session.tour.active.id, active.id);
+  assert.equal(persisted().passTrip, undefined);
+  assert.equal((await decode(await session.exportCode())).data.passTrip, undefined);
+  assert.deepEqual(persisted().passFavorites, [passTrip.id]);
+  assert.ok((await session.importCode(regional)).ok);
+  assert.equal(session.tour.active.id, active.id);
+  assert.equal(persisted().passTrip, undefined);
+  clip = clipboard;
+  mem.set('koreaCityStamps', original);
+}
 
 // Import into a running game, then compare with loading the persisted state.
 {

@@ -229,13 +229,15 @@ const SG_FRAG = '#include <common>\nvarying float vSgEm,vSgPh,vSgAge;varying vec
 
 let sharedMat = null;
 // 서울 전체 간판 공용 재질 (setSignGlow 로 emissiveIntensity만 바꿉니다)
+let glow; // the last value set, also when no sign was there yet
+export const setSignGlow = v => { glow = v; if (sharedMat) sharedMat.emissiveIntensity = v; };
 export function getSignMaterial(em = .08) {
   if (sharedMat) return sharedMat;
   const mat = new THREE.MeshStandardMaterial({
     map: getSignAtlas().texture,
     vertexColors: true,
     emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: em,
+    emissiveIntensity: glow ?? em,
     roughness: .5,
     metalness: .15,
     alphaTest: .42,

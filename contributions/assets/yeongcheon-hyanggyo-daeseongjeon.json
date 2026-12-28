@@ -1,0 +1,19 @@
+{
+  "id": "yeongcheon-hyanggyo-daeseongjeon",
+  "kind": "landmark",
+  "name": "Daeseongjeon Shrine, Yeongcheon County School (영천향교 대성전)",
+  "files": [
+    "models/heroes/yeongcheon-hyanggyo-daeseongjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.928258,
+    35.969993
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 12-0006160000000-37. Documented there and shown: a hall of five bays by three under a gabled roof, doors in the middle bay and in the bays on both sides of it with a square lattice in their upper part, walls up to the front columns instead of an open aisle. Read by eye from the official photographs: red frame and yellow panels, pale green leaves, board windows high in the end bays, painted column heads, the signboard with its three characters, the low rubble terrace, slabs across the lawn, two side halls that face each other, the inner gate with a red and blue emblem on its middle leaves between tiled walls. Estimated: heading (no outline is mapped; the court is turned to the south, a little towards the fall of the ground), bay widths, all heights, size and distance of side halls, walls and gate, the rear, the tree and the simplified carving. Left out: the painted roof timbers inside, the lecture hall and front pavilion of the school lower on the slope."
+}

@@ -1,8 +1,9 @@
 // Cars, boats, rafts and wagons: one builder for each, drawn round its own middle, +z to the front.
 import { PI, sin, cos, WALL, LIT, bar, box, lathe, tube, flat } from './kit.mjs';
 import { seatback } from './seatback.mjs';
+import { TOUR_CAR } from './tour-vehicles.mjs';
 
-function shell(b, S, z0, z1, hex, nose = 0, seat = '#26282c') { // body from a section [x, y] with a pointed or flat end
+export function shell(b, S, z0, z1, hex, nose = 0, seat = '#26282c') { // body from a section [x, y] with a pointed or flat end
   for (let i = 0; i + 1 < S.length; i++) { const [p, q] = [S[i], S[i + 1]]; b.pushQuad(WALL, [p[0], p[1], z1], [p[0], p[1], z0], [q[0], q[1], z0], [q[0], q[1], z1], hex); }
   const mid = [0, S[0][1] + .3, z1 + nose]; for (let i = 0; i + 1 < S.length; i++) b.pushTri(WALL, [S[i][0], S[i][1], z1], [S[i + 1][0], S[i + 1][1], z1], mid, hex); b.pushTri(WALL, [S.at(-1)[0], S.at(-1)[1], z1], [S[0][0], S[0][1], z1], mid, hex);
   const back = [0, S[0][1] + .3, z0]; for (let i = 0; i + 1 < S.length; i++) b.pushTri(WALL, [S[i + 1][0], S[i + 1][1], z0], [S[i][0], S[i][1], z0], back, hex); b.pushTri(WALL, [S[0][0], S[0][1], z0], [S.at(-1)[0], S.at(-1)[1], z0], back, hex);
@@ -46,5 +47,5 @@ const lathe2 = (b, x, y, z, r, hex) => tube(b, [[x - .05, y, z], [x + .05, y, z]
 /** builder for each ride along a way */
 export const CAR = {
   xtrain: coasterCar('#24539c', '#e8e3d4', 2.7), texpress: coasterCar('#bc3921', '#e5c06a', 2.6), racing: racingCar, train: wagon, boatfall: flumeBoat, boatriver: raftRound(1.7, 10, '#3f7f94', 0, .7), boatstorm: stormBoat,
-  boatraft: raftRound(1.05, 4, '#e0603c', -.9, .45), boatgo: tubeRing, boatloop: mat,
+  boatraft: raftRound(1.05, 4, '#e0603c', -.9, .45), boatgo: tubeRing, boatloop: mat, ...TOUR_CAR,
 };
