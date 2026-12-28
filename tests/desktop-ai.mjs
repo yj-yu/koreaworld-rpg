@@ -327,6 +327,66 @@ for (const ko of [true,false]) {
   console.log('[PASS] A current wish, stale model turns, changes of activity and no prompt carryover',ko?'ko':'en');
 }
 
+for (const ko of [true,false]) {
+  const s={actor:'Secret',session:4,hour:10,region:'부산광역시',facts:{activity:'out',doing:'walk',
+    next:'meal',nextMinute:765,nextIn:165,need:'hungry'}};
+  const plan=ko?'다음 일정은 뭐예요?':'What is next for you?';
+  const mood=ko?'기대되세요?':'Are you looking forward to it?';
+  const explicit=ko?'다음 일정이 기대돼요?':'Are you looking forward to your next activity?';
+  const when=ko?'그럼 몇 시쯤요?':'When is that?';
+  let output;
+  const sent=[], delivered=[];
+  const chat=conversation({close(){},async run(_,id,messages) {sent.push(messages);return output();}},
+    ()=>structuredClone(s),ko);
+  const {revision}=chat.sync(s);
+  const ask=(text,directOnly=false)=>chat.ask({isDestroyed:()=>false,send:(_,line)=>delivered.push(line)},
+    'small',{text,revision,directOnly});
+  const uncertain=turn(s,mood,ko).direct;
+  assert.equal((await ask(mood)).text,uncertain);
+  const examples=[
+    ['meal','hungry','밥 먹는 게 벌써 기대돼요.','I’m excited about that meal.'],
+    ['homeward','tired','집에 갈 생각에 마음이 놓여요.','I feel relieved thinking about home.'],
+    ['pause','tired','좀 쉴 생각에 마음이 가벼워요.','I’m looking forward to a break.'],
+    ['visit','talk','얘기 나눌 생각에 벌써 설레요.','I’m excited about a chat.'],
+    ['walk','break','산책할 생각에 벌써 기분이 좋아요.','I’m looking forward to a walk.']
+  ];
+  for (const [next,need,kr,en] of examples) {
+    Object.assign(s.facts,{next,need});
+    await ask(plan,true);
+    const n=sent.length;
+    assert.equal(await ask(mood,true),undefined);
+    output=()=>ko?kr:en;
+    assert.equal((await ask(mood)).text,output());
+    assert.equal(sent.length,n+1);
+    assert.deepEqual(sent.at(-1).map(m=>m.role),['system','user']);
+    assert.doesNotMatch(JSON.stringify(sent.at(-1)),/\d|부산|Secret/);
+    assert.match((await ask(when)).text,/12/);
+  }
+  Object.assign(s.facts,{next:'meal',need:'hungry'});
+  const fallback=turn(s,explicit,ko).focus.fallback;
+  for (const wrong of ko?['세 시에 밥을 먹어서 좋아요.','밥은 벌써 결제했어요.','밥이 기대되세요?', '밥이랑 산책이 기대돼요.']:
+    ['I feel relieved I ate the meal.','Are you excited about the meal?', 'I’m excited about a meal and a walk.']) {
+    output=()=>wrong;
+    assert.equal((await ask(explicit)).text,fallback);
+  }
+  const count=delivered.length;
+  output=()=>{s.facts.nextMinute++;return fallback;};
+  assert.equal(await ask(mood),undefined);
+  assert.equal(delivered.length,count);
+  assert.equal((await ask(mood)).text,uncertain);
+  output=()=>{s.facts.need='tired';return fallback;};
+  assert.equal((await ask(explicit)).text,turn(s,explicit,ko).direct);
+  const before=sent.length;
+  await ask(mood);
+  assert.equal(sent.length,before);
+  s.facts.need='hungry';
+  output=()=>{Object.assign(s.facts,{cue:'witness',event:{kind:'crash'}});return fallback;};
+  assert.match((await ask(mood)).text,ko?/겨를/:/right now/);
+  assert.equal((await ask(explicit)).text,turn(s,explicit,ko).direct);
+  assert.equal(sent.length,before+1);
+  console.log('[PASS] A matching plan, local time follow-up and stale or interrupted anticipation',ko?'ko':'en');
+}
+
 // Present company requires both a live pair and the game's own relationship
 // selector. A walking companion is neither the player nor an old meeting.
 {
