@@ -38,6 +38,8 @@ const profile = {
   'traffic-enforce': [0.707, 0.647, 2.216, 2, 0.728, 0.857, -2.264, 1],
   'traffic-crane': [0, 0, 0, 0, 0, 0, 0, 0],
   'traffic-post': [0.09, 0.776, 0.8, 4, 0.08, 0.712, -0.94, 0.45],
+  // Riot unit bus: medians on the far mesh of models/bus-forms/police.fmb. No live slots of its own, it only comes when called.
+  'traffic-policecoach': [0.855, 0.967, 5.938, 0, 1.204, 1.319, -5.793, 1],
 };
 const moving = `#ifndef TGLB
 float px=min(length(dFdx(vViewPosition)),length(dFdy(vViewPosition)));

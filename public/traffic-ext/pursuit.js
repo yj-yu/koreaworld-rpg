@@ -40,7 +40,7 @@ export function createPursuit(ctx) {
   }
   const CH = createChase({ cops, T, lifeText, onToast, panel, WS });
   let pvx = 0, pvz = 0, plX = NaN, plY = 0, plZ = 0, pfx = 0, pfz = 1, lvlNow = 0, carNow = null, freeOk = false;
-  let showT = 0, swSaid = 0, shortSaid = 0, FT = null, FTp = null, HE = null, heliSaw = false, pSpeed = 23, rbSaid = 0, tE = null, tS = 0, tX = NaN, tZ = NaN, tHx = 0, tHz = 0, tT = 0, rbT = 0;
+  let showT = 0, swSaid = 0, shortSaid = 0, FT = null, FTp = null, RB = null, RBp = null, offRB = null, under = false, HE = null, heliSaw = false, pSpeed = 23, rbSaid = 0, tE = null, tS = 0, tX = NaN, tZ = NaN, tHx = 0, tHz = 0, tT = 0, rbT = 0;
   const trail = [], trailNx = new Map(), _lp = new Float64Array(8);
   const trailReset = () => { trail.length = 0; trailNx.clear(); tE = null; tX = NaN; };
   // 플레이어 자리의 간선: 진행 방향이 맞는 가장 가까운 간선(차도 반폭 + 5 m 안)
@@ -418,6 +418,9 @@ export function createPursuit(ctx) {
     // 걸어서 달아나면 경찰관이 내려 뛰어서 쫓는다(police-foot.js, 처음 걸어서 수배될 때 받는다)
     // 멈춰 가는 차에서도 받아 둔다: 세운 차에서 내리게 한 뒤 바로 이어서 붙잡는다(carjack.js)
     if (lvl && (!car || Mabs(car.speed) < 6) && !FTp) FTp = import('./police-foot.js').then(m => { FT = m.createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeText, onToast, WS, unseen, lowSpec }); }, () => {});
+    // ★ riot 부터 걷거나 차를 세우면 기동대 버스가 온다(riot-bus.js, 처음 그 단계가 될 때 받는다)
+    under = hid;
+    if (lvl >= (WS.riot ?? 9) && !RBp && DP()?.open) RBp = import('./riot-bus.js').then(m => { const d = DP(); if (!d) return; RB = d.open(c => m.createRiotBus({ ...c, lifeText, spec: WS, hidden: () => under || !!CH.halt })); offRB = d.add(RB); }, () => { RBp = null; });
     FT?.frame(dt, px, py, pz, CH.halt ? 0 : lvl, car); // 벌금 이야기를 하는 동안에는 붙잡으러 내리지 않는다
     const on = lvl >= (WS.heli ?? 9);
     if (on && !HE) HE = createPoliceHeli({ THREE, scene, heightAt, coll, spec: WS, lowSpec });
@@ -449,15 +452,17 @@ export function createPursuit(ctx) {
     get ram() { return CH.box || CH.on && lvlNow > 0 && !!SQ[lvlNow]; },
     // 쓰러져 있거나 병원에 실려 간 동안에는 따돌린 것이 아니다(custody.tended)
     // 순찰차나 걸어서 쫓는 경찰관이 플레이어를 보는가(src/traffic/index.js wanted.tick)
-    get sees() { return sees || !!FT?.near || !!DP()?.custody?.tended || !!globalThis.__koopRoomHelp?.sees; },
+    get sees() { return sees || !!FT?.near || !!RB?.near || !!DP()?.custody?.tended || !!globalThis.__koopRoomHelp?.sees; },
     /** 경찰서에서 나온 차들: Map(차 -> { base }) */
     away,
     get officers() { return FT?.officers || []; },
+    /** 기동대 버스에서 내린 사람들(riot-bus.js). 없으면 빈 목록 */
+    get riot() { return RB?.people || []; }, get riotBus() { return RB; },
     get standoff() { return FT?.standoff || null; },
     strike: (o, harm, nx, nz) => FT?.strike(o, harm, nx, nz) || false,
     take: ag => FT?.take(ag) || [],
     /** 쫓는 차마다 쓰는 거점의 한 대: Map(차 -> { u, eta }) */
     units,
-    dispose() { for (const q of units.values()) if (!q.over) DP()?.strength?.back(q.u, null); units.clear(); for (const a of aside) rejoin(a); CH.dispose(); HE?.dispose(); HE = null; FT?.dispose(); FT = null; trailReset(); },
+    dispose() { for (const q of units.values()) if (!q.over) DP()?.strength?.back(q.u, null); units.clear(); for (const a of aside) rejoin(a); CH.dispose(); HE?.dispose(); HE = null; FT?.dispose(); FT = null; offRB?.(); RB?.dispose(); RB = null; trailReset(); },
   };
 }

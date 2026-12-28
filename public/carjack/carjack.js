@@ -554,7 +554,7 @@ export function createCarjack(g) {
   // 운전자(순찰차면 근무복 경찰관)는 빼앗기 안내가 뜬 차에 대해 미리 받아 둔다(warmDriver). 처음 받는 아바타가 늦으면
   //   끌어내는 순간 빈 좌석에서 아무도 나오지 않았다(순찰차 탈취). 받는 동안은 손잡이를 당기며 잠깐 기다린다(stepJack reach).
   const driverId = ag => 'driver-' + ag.model + '-' + ag.slot + '-' + ag.edge?.id;
-  const uniformOf = ag => ag.kind === 'swat' ? '#17181b' : ag.police ? '#283e60' : ag.isBus || ag.hw ? '#597996' : null;
+  const uniformOf = ag => ag.kind === 'swat' ? '#17181b' : ag.police || ag.kind === 'policecoach' ? '#283e60' : ag.isBus || ag.hw ? '#597996' : null;
   // 구급차, 소방차, 견인차, 청소차, 단속차, 배달 오토바이에서는 그 일을 하는 사람이 나온다(driver-wear.js). null: 사복이나 uniformOf
   const WORKS = /^(ambulance|firetruck|garbage|sweeper|tow|enforce)$/, works = ag => WORKS.test(ag.kind) || !!(ag.isBus || ag.hw || ag.im?.riderSlots);
   let wearing = null, lines = null; const wardrobe = () => wearing ||= import('./driver-wear.js').then(m => { lines = m.linesOf; return m; }).catch(e => { wearing = null; throw e; });

@@ -130,7 +130,7 @@ export function readProfile(raw) {
 // ---- accessories
 const EXTRAS = {
   glasses: { round: 'glasses-round', square: 'glasses-square', sun: 'sunglasses' }, mask: null, ear: { studs: 'ear-studs', hoops: 'ear-hoops', phones: 'headphones' },
-  hat: { beanie: 'beanie', cap: 'cap', bucket: 'bucket-hat', beret: 'beret', bow: 'hair-bow', duty: 'duty-cap', helmet: 'helmet', fire: 'helmet-fire', ride: 'helmet-open', full: 'helmet-full', straw: 'straw', tactical: 'helmet-tactical' }, back: { backpack: 'backpack', cross: 'crossbody' }, scarf: { wrap: 'scarf' },
+  hat: { beanie: 'beanie', cap: 'cap', bucket: 'bucket-hat', beret: 'beret', bow: 'hair-bow', duty: 'duty-cap', helmet: 'helmet', fire: 'helmet-fire', ride: 'helmet-open', full: 'helmet-full', straw: 'straw', tactical: 'helmet-tactical', riot: 'helmet-riot' }, back: { backpack: 'backpack', cross: 'crossbody' }, scarf: { wrap: 'scarf' },
 };
 const EXTRA_COLOUR = { glasses: '#1d1d1d', mask: '#f2f3f4', ear: '#d9b45a', hat: '#2c2b30', back: '#2f3338', scarf: '#8a2f35' };
 export const accessory = (kind, item) => (kind === 'mask' ? 'mask' : EXTRAS[kind]?.[item] || null);

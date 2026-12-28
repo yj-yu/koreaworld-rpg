@@ -67,6 +67,11 @@ const LIST = {
     o.spine(.05); o.hand(o.side, { off: [.22, -.62, .34], palm: [-1, 0, .1], fingers: [0, -.2, 1], pole: [.6, -.7, -1], hand: 'shaft', via: 'grip' });
     o.hand(o.other, { off: [-.02, .02 + .012 * sin(t * 2.1), .86], palm: AHEAD, fingers: [0, 1, .1], pole: [.6, -1, 0], hand: 'palm' }); mood(o, .7);
   }, .18, 'police-baton'],
+  // a riot shield held before the body: arg.k 0 at rest beside the leg while walking, 1 set in the line, the feet braced
+  shield_up: [(o, t) => {
+    const k = clamp(o.arg?.k ?? 1, 0, 1); o.hips(0, (-.05 + .005 * sin(t * 2.3)) * k * o.scale, 0); o.spine(.07 + .05 * k, (o.side === 'R' ? 1 : -1) * .10 * k); o.head(-.04 * k);
+    o.hand(o.side, { off: [-.14 * k + .02, -.40 + .10 * k, .34 + .04 * k], palm: [-1, 0, 0], fingers: [-.04, .02, 1], pole: [.7, -1, -.3], hand: 'shaft', via: 'grip' }); mood(o, .7);
+  }, .20, 'riot-shield'],
   // ready beside the shoulder, the other hand out in front
   baton_ready: [(o, t) => {
     const y = o.side === 'R' ? 1 : -1; o.hips(0, (-.05 + .008 * sin(t * 4.6)) * o.scale, 0); o.spine(.12, -y * .20);

@@ -35,7 +35,7 @@ assert.equal(paintOf(r('a', '01', 'loop'), true, L).length, 3); assert.equal(pai
 // 모델: 실제 길이, 세 단계, 문 자리
 assert.deepEqual(FORMS.village.gates, SHORT.gates); assert.deepEqual(FORMS.double.gates, DECK.gates);
 let bytes = 0;
-const TALL = { metro: [3.2, 3.6], double: [3.9, 4.05], village: [3.1, 3.5] };
+const TALL = { metro: [3.2, 3.6], double: [3.9, 4.05], village: [3.1, 3.5], police: [3.4, 3.65] };
 for (const [kind, F] of Object.entries(FORMS)) {
   const p = await readPack(`public/models/bus-forms/${kind}.fmb`, false), n = {};
   for (const [lod, most] of [['near', 14000], ['std', 10500], ['far', 3000]]) {
@@ -45,13 +45,14 @@ for (const [kind, F] of Object.entries(FORMS)) {
     assert.ok(b.max.y > TALL[kind][0] && b.max.y < TALL[kind][1] && Math.abs(b.min.y) < .05, `${kind} ${lod} 높이 ${b.max.y}`);
   }
   assert.ok(n.near > n.std && n.std > n.far); assert.ok(fs.statSync(`public/models/bus-forms/${kind}.fmb`).size < 500e3);
-  // 세 형상이 점을 나눠 써도 삼각형마다 점의 값이 그대로다. 세 종류를 다 받아도 그래픽 메모리 2 MB 아래
+  // 세 형상이 점을 나눠 써도 삼각형마다 점의 값이 그대로다. 노선버스 세 종류를 다 받아도 그래픽 메모리 2 MB 아래, 기동대 버스는 부를 때만 받고 0.8 MB 아래
   { const G = ['near', 'std', 'far'].map(k => p.getGeo(p.models[k])), old = G.map(g => { g.setAttribute('aCoat', new THREE.BufferAttribute(new Int8Array(g.attributes.position.count * 4), 4)); return g.clone(); }), t = performance.now(); sharePoints(THREE, G); const ms = performance.now() - t;
     G.forEach((g, i) => { assert.equal(g.index.count, old[i].index.count); for (let k = 0; k < g.index.count; k++) for (const n of ['position', 'normal', 'color']) for (const c of ['getX', 'getY', 'getZ']) { const a = g.attributes[n][c](g.index.array[k]), b = old[i].attributes[n][c](old[i].index.array[k]); assert.ok(Math.abs(a - b) < 1e-6, n); } });
-    assert.ok(G[0].attributes.position === G[2].attributes.position); const size = Object.values(G[0].attributes).reduce((s, a) => s + a.array.byteLength, 0) + G.reduce((s, g) => s + g.index.array.byteLength, 0); bytes += size; console.log(`${kind} 그래픽 메모리 ${(size / 1e6).toFixed(2)} MB, 모으기 ${ms.toFixed(0)} ms`); }
+    assert.ok(G[0].attributes.position === G[2].attributes.position); const size = Object.values(G[0].attributes).reduce((s, a) => s + a.array.byteLength, 0) + G.reduce((s, g) => s + g.index.array.byteLength, 0); if (F.route === false) assert.ok(size < .8e6, kind + ' 그래픽 메모리 ' + size); else bytes += size; console.log(`${kind} 그래픽 메모리 ${(size / 1e6).toFixed(2)} MB, 모으기 ${ms.toFixed(0)} ms`); }
   const motion = new Float64Array(16); motion[7] = 1; const bus = { kind: 'blueBus', len: F.len, motion }; setForm(bus, F);
   F.gates.forEach((g, k) => { const [out, along] = onBus(bus, ...doorPoint(bus, k, 1.9)); assert.ok(Math.abs(out - 1.9) < 1e-9 && along > g[0] && along < g[1] && Math.abs(along - gateZ(bus, k)) < 1e-9, kind + ' 문'); });
 
+  if (F.route === false) { assert.equal(F.gates.length, 1); assert.equal(formFor(r('a', '경찰', kind)), null, '노선버스로 나오지 않는다'); console.log(`${kind}: ${F.len} m, 삼각형 ${n.near} ${n.std} ${n.far}`); continue; } // 타고 다니는 버스가 아니다
   // 실내: 유한한 형상, 걸어서 닿는 자리, 겹치지 않는 자리, 오르내리는 사람들
   const K = planOf(F), I = K.build(); assert.equal(K.SEATS.length, { metro: 45, double: 70, village: 17 }[kind]); assert.ok(I.G.i.length / 3 < 17000 && I.G.p.length / 3 < 65536, kind + ' 실내 ' + I.G.i.length / 3);
   assert.ok([...I.G.p, ...I.G.n, ...I.glass, ...I.signs.p].every(Number.isFinite));

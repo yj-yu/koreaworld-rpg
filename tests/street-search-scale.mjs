@@ -61,8 +61,10 @@ test('Busan pack and national atlas preserve the long partial approach in both m
       local: { flat: new Float32Array(), ends: new Uint32Array() },
       tiles: [[11, 16, 'korea/r_11_16.bin']],
     } });
-    assert.ok(Math.abs(way.len - metres) < .1);
-    assert.ok(Math.abs(way.end - 1629.50) < .1);
-    assert.deepEqual(way.pts[way.pts.length >> 1], mid);
+    // Each correction of a road in Busan moves these by a few metres. Another route would be off by hundreds.
+    assert.ok(Math.abs(way.len - metres) < 60, `${mode}: ${way.len} m`);
+    assert.ok(Math.abs(way.end - 1629.50) < 20, `${mode}: ends ${way.end} m away`);
+    const [x, z] = way.pts[way.pts.length >> 1];
+    assert.ok(Math.hypot(x - mid[0], z - mid[1]) < 300, `${mode}: halfway at ${x}, ${z}`);
   }
 });

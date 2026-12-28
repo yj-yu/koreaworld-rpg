@@ -61,7 +61,9 @@ export function supported(o,grid) {
     const dot=(s.u*o.u+s.v*o.v)*(o.e?1:-1);
     if(s.r.fl&RFLAG_ONEWAY && o.one && dot<.65)return;
     if((o.c===0 && s.r.c>1 || o.c>=3 && routed(s.r)) && d>1)return;
-    if(d<=min(s.r.w10/20+1.2,8))joined=true;
+    // Surveyed lanes made some through roads 27.5 m wide (PR 2401). A carriageway
+    // of 11 m can then meet one 8.4 m beside its centre and still lie on it.
+    if(d<=min(s.r.w10/20+1.2,8.5))joined=true;
   });
   return joined;
 }

@@ -48,7 +48,7 @@ async function arrive(p) {
   move(p); await until(() => p.live);
   const live = p.live; assert.equal(globalThis.__game[p.name], live);
   assert.deepEqual(scene.children.map(o => o.uuid), [live.mesh.uuid]);
-  assert.equal(live.mesh.geometry.index.count / 3, p === magic ? 12383 : 18782);
+  assert.equal(live.mesh.geometry.index.count / 3, p === magic ? 12383 : 24609);
   if (p === magic) pos.set(live.X + 57.55, live.Y + 2, live.Z + 51.2);
   else { const gate = live.gates[0]; pos.set(gate.x, gate.y, gate.z); }
   step(); assert.equal(providers.length, 1);

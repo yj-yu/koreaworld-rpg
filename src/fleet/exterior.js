@@ -100,7 +100,7 @@ export function finishCar(m, g, id, part) {
     const half = Math.abs(p.getX(i)), big = truck && [.21, .25, .26].some(w => Math.abs(half - w) < .0015);
     if (plate && Math.abs(z) > end && (Math.abs(half - .18) < .0015 || big && y > .5 && y < 1.1) &&
       (r > .59 && (big || !truck) && Math.abs(b - r) < .012 && (big ? v > .67 && v < .78 : v > r) || r > .7 && v > (truck ? .43 : .49) && b < .17 && b > (truck ? .03 : .11))) {
-      kind[i] = b < .2 || big && /Bus$|coach/.test(id) ? -12 : -8;
+      kind[i] = b < .2 || big && /Bus$|coach/.test(id) && id !== 'traffic-policecoach' ? -12 : -8;
       base[+(z > 0)] = Math.min(base[+(z > 0)], y);
       if (big) at[+(z > 0)] = z;
       continue;

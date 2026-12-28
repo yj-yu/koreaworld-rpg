@@ -33,13 +33,15 @@ for (const { hero, demY, meta, treeClear, i18n } of entries) {
   const bytes = readFileSync('public/' + meta.glb), stats = inspectGlb(bytes);
   assert.deepEqual(checkGlbStats(stats, 'landmark', id).errors, []);
   assert.equal((await validateBytes(new Uint8Array(bytes))).issues.numErrors, 0, id);
-  assert.ok(stats.drawCalls <= 2 && stats.textures.length === 0, `${id}: ${stats.drawCalls} draws`);
+  assert.ok(stats.drawCalls <= 2, `${id}: ${stats.drawCalls} draws`);
+  // Colours come from the vertices. A small palette and a painted picture or two (the court porch in Chuncheon, the ticket windows in Wonju) are allowed.
+  assert.ok(stats.textures.length <= 2 && stats.textures.every(t => t.bytes <= 16 * 1024 && t.w <= 256 && t.h <= 256), `${id}: textures ${JSON.stringify(stats.textures)}`);
   assert.ok(stats.tris >= 900 && stats.tris <= 18000 && stats.bytes <= 700 * 1024, `${id}: ${stats.tris} triangles, ${stats.bytes} bytes`);
   const scale = meta.scale ?? 1;
   assert.ok(Math.abs(stats.max[1] * scale + (meta.yOff ?? 0) - hero.h) < .1, `${id}: height ${hero.h}, model ${stats.max[1] * scale + (meta.yOff ?? 0)}`);
   assert.ok(stats.min[1] * scale + (meta.yOff ?? 0) < -.4, `${id}: bury the base`);
   assert.ok(Array.isArray(meta.coll) && meta.coll.length, `${id}: collision`);
-  for (const box of meta.coll) if (Array.isArray(box)) assert.ok(box[0] < box[1] && box[2] < box[3] && box[4] > 0
+  for (const box of meta.coll) if (Array.isArray(box)) assert.ok(box[0] < box[1] && box[2] < box[3] && box[4] > stats.min[1] * scale + (meta.yOff ?? 0) // steps down a slope end below the anchor
     && box[0] > stats.min[0] - 1 && box[1] < stats.max[0] + 1 && box[2] > stats.min[2] - 1 && box[3] < stats.max[2] + 1, `${id}: collision box ${box}`);
   // Sites still on a shared archetype keep 250 m to their neighbours.
   for (const other of world.heroLandmarks) if (other.id !== id && live.get(other.id)?.glb?.includes('/shared-kr-'))

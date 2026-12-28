@@ -165,6 +165,12 @@ export function costumeProps(K) {
         const deep = lin('#163253'), ice = lin('#47b9dc'), edge = (side, w) => Array.from({ length: 29 }, (_, i) => shield((i / 14 - 1) * side, w));
         B.ink(deep, GLOSS).sheet(28, 6, (u, w) => ({ p: shield(2 * u - 1, w), c: lerp(deep, ice, smooth(.16, .85, w)) }), { flip: true });
         B.ink(black, RUBBER).tube([...edge(1, 0), ...edge(-1, 1)], .004 * k, 6, { closed: true });
+      } else if (item?.name === 'helmet-riot') {
+        // Riot police: a long clear visor down to the chin, a dark rim along its top, a pad over the nape. Sizes are estimates.
+        const guard = (a, w) => S.at(a, mix(-.74, .50, w) + .10 * (a / 1.35) ** 2 * (1 - w), (.016 + .020 * (1 - w)) * k), rim = (w, o) => Array.from({ length: 25 }, (_, i) => guard((i / 12 - 1) * 1.35, w).map((v, q) => v + S.normal((i / 12 - 1) * 1.35)[q] * o));
+        lens.on('Head').ink([.72, .80, .84], GLOSS).sheet(22, 7, (u, w) => guard((u * 2 - 1) * 1.35, w));
+        B.ink(black, RUBBER).tube(rim(1, .002), .0060 * k, 6, { flat: .7 }).tube(rim(0, 0), .0030 * k, 5);
+        B.ink('#15171b', PAD).sheet(20, 3, (u, w) => S.at(PI + (u - .5) * 2.1, mix(-.30, -.62, w), .010 * k), { flip: true });
       } else {
         const shield = (a, w) => { const x = a / 1.45, e = mix(.62, 1.04, w) - .42 * x * x * (1 - .35 * w); return S.at(a, e, (.011 + .004 * (1 - w)) * k); }; B.ink('#2b3742', GLOSS).sheet(24, 5, (u, w) => shield((u * 2 - 1) * 1.45, w)); B.sheet(24, 1, (u, w) => plus(shield((u * 2 - 1) * 1.45, 0), S.normal((u * 2 - 1) * 1.45), -w * .003), { flip: true });
       }
