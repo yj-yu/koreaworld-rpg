@@ -40,6 +40,21 @@ assert.ok(placed.length > 5, placed.length + ' sign places');
   const ends = new Map(city.edges().filter(e => e.vo).map(e => ['k' + [e.pts[0], e.pts[1], e.mx, e.mz].map(Math.round).join(), kmh(e)]));
   for (const [, cell, id] of placed) assert.equal(VALUES[cell], ends.get(id), 'a sign shows the posted limit of its road');
 }
+// Seosan, Suncheon and a village east of Jinju: the same atlas must also
+// work inside the short mobile range, without displacing earlier candidates.
+for (const [x,z] of [[-45913,86863], [44909,289215], [110009,263907]]) {
+  await city.go([x,z]);
+  const nearby = values => regionalSigns(city.graph, x, z, 180, values, signSpots);
+  const now = nearby(VALUES), prior = nearby(VALUES.filter(v => v !== 20));
+  assert.deepEqual(now.slice(0, prior.length), prior);
+  const added = now.slice(prior.length);
+  assert.ok(added.length, 'a posted 20 within mobile range at ' + [x,z]);
+  for (const [spots, cell] of added) {
+    assert.equal(VALUES[cell], 20);
+    const [sx,sz] = spots[0];
+    assert.ok(Math.hypot(sx-x, sz-z) <= 180);
+  }
+}
 await city.go('청주');
 const cheongju = tally(), sajik = edgeAt(36.63621, 127.48125), east = edgeAt(36.63646, 127.48377);
 assert.deepEqual([kmh(sajik), sajik.vo], [50, true], 'Sajik-daero, Cheongju');
