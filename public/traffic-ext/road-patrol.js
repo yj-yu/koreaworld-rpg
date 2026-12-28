@@ -27,6 +27,7 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
     }
     return false;
   }
+  const attemptLimit = 4;
   function send(j) {
     const F = j.F; if (j.run || j.over) return; j.asks = (j.asks || 0) + 1;
     const medical = j.kind === 'road' && F.to === 119;
@@ -34,9 +35,18 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
       kind: 'police', x: F.x, z: F.z, y: F.y, along: medical ? 16 : 7, min: medical ? 12 : 5, reach: 120,
       ok: medical ? (e, s, x, z, tx, tz) => !loading(x, F.y, z, 2.6, tx, tz) : null,
       early: j.kind !== 'road', onStop: r => land(j, r),
-      onEnd: r => { if (j.run === r) { j.run = null; away(j); } },
+      onEnd: (r, why) => {
+        if (j.run !== r) return;
+        j.run = null;
+        // The dispatcher can lose a route or the assigned car in transit.
+        // Leave the original caller with the job until respond can retry.
+        if (j.kind === 'road' && j.asks < attemptLimit && !j.cops.length && (why === 'stuck' || why === 'gone')) {
+          F.coming = false; j.phase = 'reported'; return;
+        }
+        away(j);
+      },
     });
-    if (run) { j.run = run; F.coming = true; stats.police++; } else if (j.asks < 4 && j.kind !== 'road') j.again = time() + 5; else F.coming = false;
+    if (run) { j.run = run; F.coming = true; stats.police++; } else if (j.asks < attemptLimit && j.kind !== 'road') j.again = time() + 5; else F.coming = false;
   }
   function land(j, r) {
     if (j.cops.length || j.run !== r) return; if (j.over || !live(j)) return void leave(j);
@@ -283,13 +293,20 @@ export function createRoadPatrol(c, { crew, stats, jobs }, { officerWear, create
       if (s.medical) yield* until(j, () => !injured().some(p => active(s, p) && p.state === 'down'), 2);
       // A previously loaded incidents module can have an earlier local clock.
       // Use elapsed job time for retries, never an absolute dispatch timestamp.
-      for (let i = 0; i < 4 && !j.over && !j.run; i++) {
+      // Share one attempt limit and one arrival deadline across retries.
+      // Let watch retire the site on a handoff or departure during a wait.
+      let deadline;
+      for (let i = 0; i < attemptLimit && !j.over; i++) {
         if (i) yield* wait(j, 5);
+        if (j.over || !live(j) || (deadline != null && j.t >= deadline)) return;
         send(j);
+        if (!j.run) continue;
+        j.phase = 'enroute';
+        deadline ??= j.t + 150;
+        if (!(yield* until(j, () => !j.run || j.run.state === 'there' && up(j).length === 2 && j.run.settle(), deadline - j.t))) return;
+        if (j.run) break;
       }
-      if (!j.run) return;
-      j.phase = 'enroute';
-      if (!(yield* until(j, () => j.run?.state === 'there' && up(j).length === 2 && j.run.settle(), 150))) return;
+      if (!j.run || j.over) return;
       // The road-side officer directs traffic. The kerb-side officer
       // can reach a witness without first walking around the patrol car.
       const [n, m] = up(j), M = j.run.ag.motion;

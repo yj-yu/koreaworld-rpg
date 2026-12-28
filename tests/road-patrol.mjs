@@ -39,10 +39,10 @@ function town({ count = 3, open = () => true, busy = 0, delay = 4, van, walkers 
       if (med) ag.im = van;
       const r = { o, kind: o.kind, x: o.x, y: o.y, z: o.z, ag, start: t, state: 'drive', left: 27,
         place: (s, a) => [m[4] + s, m[6] + a], aim() {}, settle: () => true,
-        release({ siren } = {}) {
+        release({ siren, reason = 'done' } = {}) {
           assert.notEqual(r.state, 'end'); r.end = t; r.siren = siren; r.state = 'end';
           runs.splice(runs.indexOf(r), 1); agents.splice(agents.indexOf(ag), 1);
-          o.onEnd(r, 'done');
+          o.onEnd(r, reason);
         },
         cancel() { r.release(); },
       };
@@ -115,6 +115,60 @@ function town({ count = 3, open = () => true, busy = 0, delay = 4, van, walkers 
   const a = town({ open: () => false });
   a.S.post('crash', 0, -18); await a.step(13); assert.equal(a.sent.length, 0); assert.equal(a.sites.size, 0);
   a.close();
+}
+// A blocked route can end an accepted run before a single officer gets
+// out. Keep this report and its witness, not the previous vehicle.
+for (const reason of ['stuck','gone']) {
+  const a = town({ busy: 1 }); await a.step(.4); a.S.post('crash', 0, -8, { who: {} });
+  await a.step(20, () => a.sent.length);
+  const [first] = a.sent, [job] = a.api.jobs, reporter = job.F.by;
+  const stayed = !![...a.sites][0].witness;
+  assert.ok([...W.calls.values()].some(q => q.by === reporter));
+  assert.equal(job.run, first);
+  first.release({ reason });
+  await a.step(4);
+  assert.equal(job.run, null); assert.equal(a.attempts, 2);
+  assert.equal(a.peak, 0); assert.equal(a.api.crew.list.length, 0);
+  await a.step(3, () => a.sent.length > 1);
+  assert.equal(a.attempts, 3); assert.equal(a.api.jobs[0], job); assert.equal(job.F.by, reporter);
+  assert.equal(a.dispatch.runs.length, 1); assert.equal(job.run, a.sent[1]);
+  first.o.onEnd(first, 'gone');
+  assert.equal(job.run, a.sent[1], 'late completion cannot release the new patrol');
+  await a.step(95, () => !!a.sent[1].end);
+  assert.equal(a.peak, 2); assert.equal(a.disposed, 2); assert.equal(a.sites.size, 0);
+  assert.equal(a.api.stats.by.road, 1);
+  assert.deepEqual(a.replies, stayed ? [reporter.key] : []);
+  a.close();
+}
+{
+  const a = town(); a.S.post('crash', 0, -8);
+  for (let i = 0; i < 4; i++) {
+    await a.step(15, () => a.sent.length > i);
+    a.sent[i].release({ reason: 'stuck' });
+  }
+  await a.step(10);
+  assert.equal(a.attempts, 4); assert.equal(a.sites.size, 0);
+  assert.equal(a.peak, 0); a.close();
+}
+{
+  const a = town({ delay: 200 }); a.S.post('crash', 0, -8);
+  await a.step(15, () => a.sent.length);
+  await a.step(140);
+  a.sent[0].release({ reason: 'stuck' });
+  await a.step(13);
+  assert.equal(a.attempts, 2);
+  assert.equal(a.sites.size, 0, 'reassignment cannot restart the arrival deadline');
+  assert.equal(a.dispatch.runs.length, 0); a.close();
+}
+for (const action of ['cancel','handoff','depart','arrived']) {
+  const a = town(); a.S.post('crash', 0, -8);
+  await a.step(15, () => a.sent.length);
+  if (action === 'arrived') await a.step(10, () => a.api.crew.list.length);
+  a.sent[0].release({ reason: action === 'cancel' ? 'cancel' : 'stuck' });
+  if (action === 'handoff') a.dispatch.services.push({ wrecks() {}, scene: {x:1,z:-8,y:0} });
+  if (action === 'depart') a.st.pos.x += 400;
+  await a.step(10);
+  assert.equal(a.attempts, 1, action); assert.equal(a.sites.size, 0); a.close();
 }
 // A stopped car covers both nominal cone positions. Approach from the
 // free side without leaving props under the car or reaching through it.
@@ -274,6 +328,28 @@ for (const why of ['', 'ill', 'blow', 'alone']) {
   assert.equal(call.state, 'done', 'police cannot drop another service’s report');
   assert.ok(a.acts.has('push_bed') && a.acts.has('baton'));
   console.log('Witness, dispatch, transport, clear (simulated seconds)', [aid.start, car.start, aid.end, car.end].map(t => t.toFixed(1)));
+  a.close();
+}
+// A broken patrol route must not reopen 119 or interrupt the ambulance.
+{
+  const a = town({ count: 4, van }); await a.step(.5);
+  const p = a.C.collapse({ who: 'citizen', key: 'retry', pos: { x: 2.5, y: 0, z: -9, yaw: .7 } });
+  a.S.post('crash', 1, -8);
+  await a.step(25, () => a.sent.length === 2);
+  const [aid, car] = a.sent, call = W.calls.get('fallen:' + p.id);
+  assert.equal(aid.kind, 'ambulance'); assert.equal(car.kind, 'police');
+  car.release({ reason: 'gone' });
+  await a.step(8, () => a.sent.length === 3);
+  const replacement = a.sent[2];
+  assert.equal(replacement.kind, 'police');
+  assert.equal(a.api.jobs[0].F.by, call.by);
+  assert.equal(p.by, a.med.jobs[0].id);
+  assert.equal(replacement.o.ok(null, 0, 0, -5), false, 'keep the van loading area clear');
+  await a.step(160, () => replacement.end);
+  assert.ok(aid.end && replacement.end > aid.end);
+  assert.equal(a.sent.length, 3); assert.equal(a.peak, 2);
+  assert.deepEqual(a.log, ['down', 'claimed', 'treating', 'gone']);
+  assert.equal(call.state, 'done'); assert.equal(a.sites.size, 0);
   a.close();
 }
 // A second casualty is found during treatment. Only one van is available.

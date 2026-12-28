@@ -29,6 +29,21 @@ function fixture(seoul, h = 8) {
 }
 
 for (const seoul of [true,false]) {
+  const {flow,person,stop,close} = fixture(seoul);
+  const resting = person('patient',140), queue = person('in-line',160);
+  resting.fell = {};
+  stop(0,0);
+  assert.ok(!resting._rd && !resting.st);
+  assert.equal(queue._rd,1);
+  Object.assign(queue,{x:2,z:3,y:5,fell:{}});
+  queue.st.in = true;
+  close(1);
+  assert.equal(flow.pool,0);
+  assert.ok(!queue.ab && !queue._rd && !queue.st && !queue._rb);
+  assert.deepEqual([queue.x,queue.y,queue.z],[2,5,3]);
+}
+
+for (const seoul of [true,false]) {
   const {bus,flow,person,frame,stop,close,exits} = fixture(seoul);
   const far = person('further',325), behind = person('behind',120),
     ahead = person('ahead',170,[[7,9,'commute_transit','shelter'],[9,17,'work_focus','work']]);

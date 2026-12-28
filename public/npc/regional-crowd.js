@@ -453,7 +453,18 @@ export function createRegionalCap(fetchBuf, onCells, index) {
 // a borrowed citizen keeps its own state in a._rb (bus riders and metro flow); restoreRb puts it back exactly
 // (its walk chain too: a homeward walker, below, walks a way of its own)
 const saveRb = a => { a._rb ||= { x: a.x, z: a.z, y: a.y, pts: a.pts, vi: a.vi, d: a.d, wt: a.wt, yaw: a.yaw, ab: a.ab | 0, ch: a.ch, pCh: a.pCh, zone: a.zone, g: a._g }; };
-const restoreRb = a => { const r = a._rb; if (a.buskLift) a.buskLift = 0; if (!r) return; Object.assign(a, { x: r.x, z: r.z, y: r.y, pts: r.pts, vi: r.vi, d: r.d, wt: r.wt, yaw: r.yaw, ab: r.ab, st: 0, _tv: -1, ch: r.ch, pCh: r.pCh, zone: r.zone, _g: r.g }); a._rb = null; a._rd = 0; };
+// A passenger can collapse at a door or on the way home. Release the role
+// without moving the patient back across the street while responders approach.
+const mobile = a => !a.fell && !(a.kdT > 0);
+const available = (live, a) => mobile(a) && live.has(a);
+const restoreRb = a => {
+  const r = a._rb;
+  if (a.buskLift) a.buskLift = 0;
+  if (!r) return;
+  if (mobile(a)) { a.x = r.x; a.z = r.z; a.y = r.y; a.yaw = r.yaw; }
+  Object.assign(a, { pts: r.pts, vi: r.vi, d: r.d, wt: r.wt, ab: r.ab, st: 0, _tv: -1, ch: r.ch, pCh: r.pCh, zone: r.zone, _g: r.g });
+  a._rb = null; a._rd = 0;
+};
 
 // [BLDG-B] The walk home in the evening (estimated: no regional trip data). People who come up from a metro exit or step off a regional
 // bus (createMetroFlow, createBusRiders below) walk 12 to 25 m and are hidden at the end. Now a share of them by hour, HOME_SHARE
@@ -790,7 +801,7 @@ function homeward(stats) {
 // everyone, even when the other flow already has a full roster.
 const noCrowd = new Set();
 // _own: somebody street-scenes.js keeps walking, so that not everybody near the player stands in a queue
-const idle = q => !q._own && !q.ab && !q.ch?.sky && !q.ch?.wy && !q.st && !q._rd && !(q.wt > 0);
+const idle = q => !q._own && mobile(q) && !q.ab && !q.ch?.sky && !q.ch?.wy && !q.st && !q._rd && !(q.wt > 0);
 // The caller only takes one walker. Strict comparison retains the first
 // citizen on ties, exactly as a stable sort by distance would.
 function nearestIdle(crowd, x, z, radius) {
@@ -940,13 +951,13 @@ export function createBusRiders(opt = {}) {
   }
   function close(ag, c, now, live) {
     // 문이 닫힐 때 이미 발판에 오른 사람은 탄 것이다. 차 안에 남겨 두면 버스가 영영 출발하지 못한다
-    for (const a of c.board) if (a._rd === 1 && !a.ab && a.st?.in && live.has(a)) { a.buskLift = 0; board(ag, a, now); c.nb++; stats.board++; api.onBoard?.(ag, a.npc); }
+    for (const a of c.board) if (a._rd === 1 && !a.ab && a.st?.in && available(live, a)) { a.buskLift = 0; board(ag, a, now); c.nb++; stats.board++; api.onBoard?.(ag, a.npc); }
     for (const a of c.board) if (a._rd === 1) {
-      if (!live.has(a) || a.ab) restore(a);
+      if (!available(live, a) || a.ab) restore(a);
       else { a.st = 0; a.wt = a._rb ? a._rb.wt : 0; a._rb = null; a._rd = 0; }
     }
     for (const r of c.alight) if (!r.on) {
-      if (live.has(r.a)) pool.push(r.passenger || { a:r.a, t:now, bus:ag, spawn:c.spawn });
+      if (available(live, r.a)) pool.push(r.passenger || { a:r.a, t:now, bus:ag, spawn:c.spawn });
       else restore(r.a);
     }
     stats.perCall.push([c.nb, c.na, c.near, c.q, c.qd]);
@@ -959,6 +970,7 @@ export function createBusRiders(opt = {}) {
       const m = ag.motion, e = ag.edge;
       if (!ag.isBus || !ag.active || !e || !e.kr !== !!opt.seoul || !(e.stopS > 0) || Math.abs(e.stopS - m[0]) > 14 || Math.hypot(m[4] - ctx.px, m[6] - ctx.pz) > RIDE_NEAR) continue;
       for (const a of crowd || []) {
+        if (!mobile(a)) continue;
         if (a.ab || a._rd === 1 || a._rd === 2 || a._rd === 11 || !(a.wt > 0) || Math.abs(a.x - m[4]) > 20 || Math.abs(a.z - m[6]) > 20) continue;
         const [lat, along] = onBus(ag, a.x, a.z), k = Math.min(1.99 - lat, .9 * dt);
         if (lat > -.4 && k > 0 && along > -7 && along < 18) { a.x -= m[8] * k; a.z += m[7] * k; }
@@ -972,7 +984,7 @@ export function createBusRiders(opt = {}) {
     stepBack(dt, agents, crowd, ctx);
     hw.cap = Math.max(2, Math.round((crowd?.length || 0) * HOME_CAP));
     // a borrowed citizen the npc manager dropped gets its own state back now (it is not drawn; if it comes back it is as it was)
-    for (const L of [pool, walkers, hw.L]) for (let i = L.length - 1; i >= 0; i--) if (!live.has(L[i].a)) { restore(L[i].a); L.splice(i, 1); }
+    for (const L of [pool, walkers, hw.L]) for (let i = L.length - 1; i >= 0; i--) if (!available(live, L[i].a)) { restore(L[i].a); L.splice(i, 1); }
     for (const [ag,c] of calls) {
       if (!busInService(ag, c.spawn) || ag.doorAt !== c.door || !agents.includes(ag)) {
         close(ag,c,now,live);
@@ -980,11 +992,11 @@ export function createBusRiders(opt = {}) {
       }
       for (let i = c.board.length - 1; i >= 0; i--) {
         const a = c.board[i];
-        if (!live.has(a)) { if (a._rd === 1) restore(a); c.board.splice(i,1); }
+        if (!available(live, a)) { if (a._rd === 1) restore(a); c.board.splice(i,1); }
       }
       for (let i = c.alight.length - 1; i >= 0; i--) {
         const r = c.alight[i];
-        if (!live.has(r.a)) { if (!r.on) restore(r.a); c.alight.splice(i,1); }
+        if (!available(live, r.a)) { if (!r.on) restore(r.a); c.alight.splice(i,1); }
       }
     }
     for (const ag of agents) {
@@ -995,10 +1007,10 @@ export function createBusRiders(opt = {}) {
         const door = doorPoint(ag, 0, 1.25 + RIDE_OUT), rear = doorPoint(ag, 1, 1.25 + .3), aisle = doorPoint(ag, 1, .75);
         c = { t0: now, spawn: ag.spawnN, door: ag.doorAt, board: [], alight: [], nb: 0, na: 0, near: 0, q: 0, qd: -1 };
         // boarders: idle citizens near the front door, queue first, then nearest
-        const near = (crowd || []).filter(a => !a.ab && !a.ch?.sky && !a.ch?.wy && !a.st && !(a.wt > 99 && a.activity !== 'commute_transit') && !a._rd && Math.hypot(a.x - door[0], a.z - door[1]) < RIDE_R)
+        const near = (crowd || []).filter(a => !a.ab && mobile(a) && !a.ch?.sky && !a.ch?.wy && !a.st && !(a.wt > 99 && a.activity !== 'commute_transit') && !a._rd && Math.hypot(a.x - door[0], a.z - door[1]) < RIDE_R)
           .sort((a, b) => (b.activity === 'commute_transit') - (a.activity === 'commute_transit') || Math.hypot(a.x - door[0], a.z - door[1]) - Math.hypot(b.x - door[0], b.z - door[1]));
         c.near = near.length; c.q = near.filter(a => a.activity === 'commute_transit').length;
-        for (const q of crowd || []) if (q.activity === 'commute_transit' && !q._rd) { const d = Math.hypot(q.x - door[0], q.z - door[1]); if (c.qd < 0 || d < c.qd) c.qd = Math.round(d); }
+        for (const q of crowd || []) if (q.activity === 'commute_transit' && !q._rd && mobile(q)) { const d = Math.hypot(q.x - door[0], q.z - door[1]); if (c.qd < 0 || d < c.qd) c.qd = Math.round(d); }
         for (const a of near) {
           if (c.board.length >= RIDE_MAX) break;
           if (((h >>> 3) + Math.imul(a.hs0 | 0, 7)) % 10 >= 7) continue;
@@ -1186,7 +1198,7 @@ export function createMetroFlow(opt = {}) {
     if (!near.length && !pool.length && !walkers.length && !downs.length && !hw.L.length && !hw.Q.length) { stats.entrances = 0; return; }
     const ctx = withEnv(ctx0, api.env), live = roster(crowd, api.env);
     hw.cap = Math.max(2, Math.round((crowd?.length || 0) * HOME_CAP));
-    for (const L of [pool, walkers, downs, hw.L]) for (let i = L.length - 1; i >= 0; i--) if (!live.has(L[i].a)) { restoreRb(L[i].a); L.splice(i, 1); }
+    for (const L of [pool, walkers, downs, hw.L]) for (let i = L.length - 1; i >= 0; i--) if (!available(live, L[i].a)) { restoreRb(L[i].a); L.splice(i, 1); }
     // api.times (provincial lines, journey/metro-times.js entranceFlow): the real hours and mean headway of the nearest station
     // (urban rail standard data) instead of METRO_HOURS and a steady stream; null until its table is in, or for an unknown station
     const real = api.times && near.length && api.times(near.find(m => m.city) || near[0], ctx.h) || null, HR = real?.hours, wave = opt.pulse || real?.headway, metroOpen = HR ? (h, w, late) => openIn(h, w, late, HR) : openIn;
@@ -1292,8 +1304,8 @@ export function createTerminalFlow() {
     if (!tb?.length && !Q.size && !pool.length && !walkers.length) return;
     const live = roster(crowd, ctx);
     // (an alighting walker has no citizen until its turn: a null a is kept)
-    for (const L of [pool, walkers]) for (let i = L.length - 1; i >= 0; i--) if (L[i].a && !live.has(L[i].a)) { restoreRb(L[i].a); L.splice(i, 1); }
-    for (const q of Q.values()) for (let i = q.line.length - 1; i >= 0; i--) if (!live.has(q.line[i])) { restoreRb(q.line[i]); q.line.splice(i, 1); }
+    for (const L of [pool, walkers]) for (let i = L.length - 1; i >= 0; i--) if (L[i].a && !available(live, L[i].a)) { restoreRb(L[i].a); L.splice(i, 1); }
+    for (const q of Q.values()) for (let i = q.line.length - 1; i >= 0; i--) if (!available(live, q.line[i])) { restoreRb(q.line[i]); q.line.splice(i, 1); }
     const near = closest(tb, ctx.px, ctx.pz);
     // a bay out of range gives its queue back
     for (const [b, q] of Q) if (!near.includes(b)) { for (const a of q.line) restoreRb(a); Q.delete(b); }
@@ -1484,8 +1496,8 @@ export function createShelterWait(riders, opt = {}) {
       return;
     }
     const live = roster(crowd, ctx);
-    for (const L of [pool, walkers]) for (let i = L.length - 1; i >= 0; i--) if (!live.has(L[i].a)) { restoreRb(L[i].a); L.splice(i, 1); }
-    for (const q of S.values()) for (let i = q.line.length - 1; i >= 0; i--) if (!live.has(q.line[i])) { release(q.line[i]); q.line.splice(i, 1); }
+    for (const L of [pool, walkers]) for (let i = L.length - 1; i >= 0; i--) if (!available(live, L[i].a)) { restoreRb(L[i].a); L.splice(i, 1); }
+    for (const q of S.values()) for (let i = q.line.length - 1; i >= 0; i--) if (!available(live, q.line[i])) { release(q.line[i]); q.line.splice(i, 1); }
     // the shelters in reach, once a second; one out of reach gives its people back once nobody sees it (or it is far)
     if ((tick -= dt) <= 0) {
       tick = 1;
