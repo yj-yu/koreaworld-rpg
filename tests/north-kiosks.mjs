@@ -30,6 +30,7 @@ import { createScenery as starPillars } from '../public/app-ext/north-hoeryong-p
 import { createScenery as avenueRoofs, streetBlocks } from '../public/app-ext/north-hoeryong-roofs.js';
 import { createScenery as avenueWindows } from '../public/app-ext/north-hoeryong-windows.js';
 import { createScenery as stonePlanters } from '../public/app-ext/north-hoeryong-planters.js';
+import { createScenery as conifers } from '../public/app-ext/north-hoeryong-conifers.js';
 import { createScenery as flowerbed } from '../public/app-ext/north-hoeryong-flowerbed.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
@@ -2061,6 +2062,47 @@ try{
     late.dispose();resolve(null);await late.ready;
     assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
     console.log('[PASS] Hoeryong stone planters',tris,'triangles',bytes,'bytes, two pavements and four seasons');
+  }
+  {
+    const site=hoeryongSquare,a=site.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const make=(terrain=world.north.terrain)=>conifers({T,scene,sites:[site],terrain,collider});
+    const view=make();await view.ready;
+    assert.equal(scene.children.length,1);
+    const mesh=scene.getObjectByName('KP Hoeryong conifers');
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(tris<20000&&bytes<2e6);
+    const {data}=mesh.material.map.image;
+    assert.ok(mesh.material.alphaTest>0);
+    for(let i=0;i<3;i++){
+      let needles=0;
+      for(let y=0;y<256;y++)for(let x=0;x<152;x++){
+        if(data[4*(512*y+i*152+x)+3]){
+          assert.ok(x>=4&&x<=146&&y>=5&&y<=250);
+          needles++;
+        }
+      }
+      assert.ok(needles>10000&&needles<23000);
+    }
+    const trees=collider.extra.slice(base);
+    assert.equal(trees.length,11);
+    for(const b of trees){
+      const x=(b.x0+b.x1)/2,z=(b.z0+b.z1)/2;
+      const h=surfaceAt(x,z);
+      assert.ok(Math.abs(h-b.low-.22)<.01);
+      assert.ok(collider.push({x,z},.43,h+.51));
+      for(let j=-3;j<=3;j++)for(const side of [-1,1]){
+        const u=.823*side,v=j*.185;
+        assert.ok(!collider.push({x:x+c*u-s*v,z:z+s*u+c*v},.43,h+.51));
+        assert.ok(!collider.push({x:x+c*v-s*u,z:z+s*v+c*u},.43,h+.51));
+      }
+    }
+    releaseOwned(view,mesh.geometry);
+    assert.equal(getReleased(),3);assert.equal(collider.extra.length,base);
+    let resolve;
+    const late=make(()=>new Promise(r=>{resolve=r;}));
+    late.dispose();resolve(null);await late.ready;
+    assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+    console.log('[PASS] Hoeryong conifers',tris,'triangles',bytes,'bytes, eleven trunks and needle masks');
   }
   {
     const {x,z,angle}=kosan,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);

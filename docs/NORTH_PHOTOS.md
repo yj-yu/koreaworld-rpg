@@ -775,6 +775,13 @@ The wide view shows three white storeys, six broad windows across each end, dark
 
 The wide view shows pale walls outside the two pillars, raised central shelves, upturned ends and patches of pink. The game map leaves a narrower pavement at the right, so the second bed turns along the adjacent wall. The masonry texture, planting pockets, flowers and bloom times are interpretations.
 
+<a id="hoeryong-conifers"></a>
+### 회령 광장의 침엽수 / Conifers by the square
+
+[기둥이 보이는 광장 사진](https://www.flickr.com/photos/zaruka/9165867332/)과 [거리 사진](https://www.flickr.com/photos/zaruka/9163648145/)에서 키가 다른 나무와 성긴 가지 사이로 보이는 입면을 살폈다. 보도 쪽 밑동의 밝은 띠를 흰 칠로 표현했다. 게임 지도의 통로와 화단에 맞춰 열한 그루를 배치했다. 수종, 정확한 키, 뿌리와 나무를 심은 자리의 테두리는 추정했다.
+
+The square and street views show conifers of different heights, with glimpses of the façades between the branches. Light bands near the ground suggested whitewash. Eleven trees fit the paths and planters in the game. Species, exact heights, roots and edging around each tree are estimates.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 
