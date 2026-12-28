@@ -28,10 +28,11 @@ export function createFlatWalk(sea, prints, pits) {
   let sink = 0;
 
   /** Footing at a point, or null where there is no flat or the water is too deep to stand */
-  function at(x, z) {
-    const flat = sea.flat(x, z);
+  // Burrow placement already has these two samples. Walkers and digging
+  // still use the ordinary two-argument query.
+  function at(x, z, flat = sea.flat(x, z), surface) {
     if (!flat || flat[3] < .02 || game().coverAt?.(x, z) !== SEA) return null;
-    const ground = groundOf(flat, x, z);
+    const ground = surface ?? groundOf(flat, x, z);
     if (ground.firm < .5) return null;
     const { share, range } = sea.stats.tide;
     const foot = footing(ground, share, range);

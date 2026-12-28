@@ -66,5 +66,55 @@ for (const p of service.passes) assert.equal(p.headwayMin, service.headway(p.r))
 service.clear();
 await collected(second.pass, 'clear releases the active plan even with no later update');
 assert.equal(service.passes.length, 0);
+// Actual fleet objects are pooled. Keep both the shells and their run
+// records live while replacing the underlying road plan. A lookup on one
+// vehicle must never keep the whole service area alive.
+const pool = [];
+function launch() {
+  plan();
+  tick(false);
+  const agent = { kind: 'blueBus', active: true, spawnN: 0, motion: new Float64Array(16) };
+  const start = service.start(agent, true);
+  assert.ok(start, 'a scheduled bus can spawn on the Gangnam graph');
+  agent.edge = start.e;
+  agent.motion[0] = start.s;
+  agent.spawnN++;
+  pool.push(agent);
+  return agent;
+}
+
+const passenger = launch();
+const before = new WeakRef(service.passes);
+const ahead = service.ahead(passenger);
+assert.ok(Array.isArray(ahead));
+assert.equal(service.ahead(passenger), ahead, 'same-frame display queries share one list');
+const tileVersion = service.ver;
+plan();
+assert.equal(service.ver, tileVersion, 'road replanning does not fetch fresh tiles');
+await collected(before, 'the display releases a stale plan even before another call');
+assert.notEqual(service.ahead(passenger), ahead, 'a replaced road plan invalidates the display');
+assert.ok(service.run(passenger), 'a live trip survives replanning');
+
+function detour() {
+  const bus = launch();
+  const route = service.passes[bus.krt];
+  const outside = graph.edges.find(e => !e.dead && !route.seq.includes(e) && e.pts?.length > 2);
+  assert.ok(outside);
+  service.back(bus, outside);
+  const run = service.run(bus);
+  assert.equal(run.lost, outside, 'an off-route recovery was attempted');
+  const retired = new WeakRef(service.passes);
+  bus.active = false;
+  bus.edge = null;
+  service.clear();
+  return retired;
+}
+
+for (let i = 0; i < 3; i++) {
+  const retired = detour();
+  await collected(retired, 'a parked detour agent cannot keep every route in its area');
+}
+assert.equal(pool.length, 4);
+assert.ok(pool.slice(1).every(bus => !bus.active && service.run(bus) == null));
 service.dispose?.();
 console.log('Gangnam bus plans release search maps and retired schedules');

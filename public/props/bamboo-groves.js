@@ -65,10 +65,16 @@ const culmShader = R => sh => {
 export function make(L) {
   const { THREE, pip } = L;
   const { min: Mmin, max: Mmax, hypot: Mhypot, floor: Mfloor, ceil: Mceil, round: Mround } = Math;
-  const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Mhypot(x - ax - t * dx, z - az - t * dz); };
-  const onWalk = (walks, x, z, m) => walks.some(([hw, Q]) => { for (let i = 0; i + 3 < Q.length; i += 2) if (segD(x, z, Q[i], Q[i + 1], Q[i + 2], Q[i + 3]) < hw + m) return true; return false; });
+  // Only project onto segments that could improve the current distance.
+  const segD = (x, z, ax, az, bx, bz, reach) => {
+    if (x < Mmin(ax, bx) - reach || x > Mmax(ax, bx) + reach ||
+        z < Mmin(az, bz) - reach || z > Mmax(az, bz) + reach) return Infinity;
+    const dx = bx - ax, dz = bz - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    return Mhypot(x - ax - t * dx, z - az - t * dz);
+  };
+  const onWalk = (walks, x, z, m) => walks.some(([hw, Q]) => { for (let i = 0; i + 3 < Q.length; i += 2) if (segD(x, z, Q[i], Q[i + 1], Q[i + 2], Q[i + 3], hw + m) < hw + m) return true; return false; });
   // The roof comes down towards the outer edge
-  const roofOf = (P, x, z) => { let d = 12; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) d = Mmin(d, segD(x, z, P[j], P[j + 1], P[i], P[i + 1])); return topOf(x, z) * (0.68 + 0.32 * Math.sqrt(d / 12)); };
+  const roofOf = (P, x, z) => { let d = 12; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) d = Mmin(d, segD(x, z, P[j], P[j + 1], P[i], P[i + 1], d)); return topOf(x, z) * (0.68 + 0.32 * Math.sqrt(d / 12)); };
   // Triangles [[x, y, z, u, v, kind] * 3] of the roof, the edge and the walks. free(x, z): no building there
   function buildCanopy([, , skip, P, walks], H, free) {
     const out = []; let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -109,15 +115,18 @@ export function make(L) {
   }
   // Stems [x, z, height, lean x, lean z, width, seed] of one TILE m tile
   const TILE = 16;
-  function culmsOf([, , skip, P, walks], i, j, free) {
-    const out = [];
+  function visitCulms([, , skip, P, walks], i, j, free, emit) {
     for (let v = Mceil(j * TILE / STEP); v * STEP < (j + 1) * TILE; v++) for (let u = Mceil(i * TILE / STEP); u * STEP < (i + 1) * TILE; u++) {
       const s = hash(u, v), t = hash(v + 91, u - 17); if (s < 0.1) continue;
       const x = (u + (s - 0.5) * 0.95) * STEP, z = (v + (t - 0.5) * 0.95) * STEP;
       if (!pip(x, z, P) || Mhypot(x - skip[0], z - skip[1]) < skip[2] || onWalk(walks, x, z, 0.45) || !free(x, z)) continue;
       const k = hash(u + 7, v + 3), a = k * 6.283, lean = 0.3 + 1.1 * hash(v, u);
-      out.push([x, z, roofOf(P, x, z) - 0.3 - 1.6 * k, Math.cos(a) * lean, Math.sin(a) * lean, 0.07 + 0.06 * t, 0.05 + 0.9 * hash(u * 3 + 1, v * 5)]);
+      emit(x, z, roofOf(P, x, z) - 0.3 - 1.6 * k, Math.cos(a) * lean, Math.sin(a) * lean, 0.07 + 0.06 * t, 0.05 + 0.9 * hash(u * 3 + 1, v * 5));
     }
+  }
+  function culmsOf(site, i, j, free) {
+    const out = [];
+    visitCulms(site, i, j, free, (...values) => out.push(values));
     return out;
   }
   const culmGeometry = () => {
@@ -153,10 +162,28 @@ export function make(L) {
     let was = null, check = Infinity, hx = Infinity, hz = Infinity;
     const roofUp = () => {
       const T = buildCanopy(site, H, free), n = T.length, pos = new Float32Array(n * 9), at = new Float32Array(n * 9); let k = 0;
-      for (const t of T) for (const v of t) { pos.set(v.slice(0, 3), k); at.set(v.slice(3), k); k += 3; }
+      for (const t of T) for (const v of t) {
+        pos[k] = v[0]; pos[k + 1] = v[1]; pos[k + 2] = v[2];
+        at[k] = v[3]; at[k + 1] = v[4]; at[k + 2] = v[5];
+        k += 3;
+      }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aAt', new THREE.BufferAttribute(at, 3)); g.computeVertexNormals();
       roof.geometry.dispose(); roof.geometry = g; roof.visible = n > 0; if (n) roof.computeBoundingSphere();
+    };
+    // Keep double precision for radius comparisons. The other six values
+    // go straight into a Float32 instance matrix, including the ground offset.
+    const capacity = Mceil(TILE / STEP) ** 2;
+    const points = new Float64Array(2 * capacity), shapes = new Float32Array(6 * capacity);
+    const buildTile = (i, j) => {
+      let a = 0, b = 0;
+      visitCulms(site, i, j, free, (x, z, h, lx, lz, w, seed) => {
+        points[a++] = x; points[a++] = z;
+        shapes[b++] = H(x, z) - 0.1; shapes[b++] = h;
+        shapes[b++] = lx; shapes[b++] = lz;
+        shapes[b++] = w; shapes[b++] = seed;
+      });
+      return { xz: points.slice(0, a), shape: shapes.slice(0, b) };
     };
     const culmsUp = p => {
       hx = p.x; hz = p.z;
@@ -164,13 +191,25 @@ export function make(L) {
       for (const k of tiles.keys()) { const [i, j] = k.split(','); if (i < a - 1 || i > b + 1 || j < c - 1 || j > d + 1) tiles.delete(k); }
       for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) {
         const k = i + ',' + j; let t = tiles.get(k);
-        if (!t) tiles.set(k, t = culmsOf(site, i, j, free).map(q => [q[0], H(q[0], q[1]), ...q.slice(1)]));
-        for (const [px, y, pz, h, lx, lz, w, seed] of t) {
-          if (n >= CULM_MAX || (px - x) ** 2 + (pz - z) ** 2 > CULM_R * CULM_R) continue;
-          culms.setMatrixAt(n++, M4.makeBasis(X.set(w, 0, 0), Y.set(lx, h, lz), Z.set(0, 0, seed)).setPosition(px, y - 0.1, pz));
+        if (!t) tiles.set(k, t = buildTile(i, j));
+        const { xz, shape } = t;
+        for (let u = 0, v = 0; u < xz.length && n < CULM_MAX; u += 2, v += 6) {
+          const px = xz[u], pz = xz[u + 1];
+          if ((px - x) ** 2 + (pz - z) ** 2 > CULM_R * CULM_R) continue;
+          X.set(shape[v + 4], 0, 0);
+          Y.set(shape[v + 2], shape[v + 1], shape[v + 3]);
+          Z.set(0, 0, shape[v + 5]);
+          culms.setMatrixAt(n++, M4.makeBasis(X, Y, Z).setPosition(px, shape[v], pz));
         }
       }
-      culms.count = n; culms.visible = n > 0; culms.instanceMatrix.needsUpdate = true; if (n) culms.computeBoundingSphere();
+      culms.count = n; culms.visible = n > 0;
+      const attr = culms.instanceMatrix;
+      attr.clearUpdateRanges();
+      if (n) {
+        attr.addUpdateRange(0, n * 16);
+        attr.needsUpdate = true;
+        culms.computeBoundingSphere();
+      }
     };
     return {
       id, roof, culms, get busy() { return was === null; },

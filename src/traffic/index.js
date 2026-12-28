@@ -1,5 +1,6 @@
 // 서울시 버스 노선,배차 기반 AI 시내버스 + 도로 그래프 기반 AI 차량 및 신호등 연동
 import { Mmin, Mmax, Mabs, Mfloor, Mround, Mceil, Msin, Mcos, Matan2, Msqrt, PI } from './math.js';
+import { alleyTurnEntry } from './alley-entry.js';
 import { uploadPrefix } from '../instance-prefix.js';
 import { CELL_SIZE as OB, createObstacleGrid } from './obstacles.js';
 import { parkingPlane } from './parking-plane.js';
@@ -638,6 +639,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   const _candEdges = [], _sampleOut = new Float64Array(6), terrainPair = new Float64Array(4);
   const headL = new Array(MAX_HEADS), headA = new Uint8Array(MAX_HEADS), headHide = new Uint8Array(MAX_HEADS), headPose = new Float32Array(MAX_HEADS * 4), headArm = new Float32Array(MAX_HEADS).fill(1), _armS = new THREE.Vector3();
   const _sigOut = { veh: 1, ped: 0 }, _probe = { x: 0, z: 0 }, _nearLights = [];
+  let leftCar = null; // the player's car once the player has driven it (update)
   let flT = '', simTime = 0, ridingAgent = null, busTrip = null, lightRefreshT = 0, lastLightPx = NaN, lastLightPz = NaN, lastLightCommit = -1, lastLightNight = -1, activeHeadCount = 0, realSignalsLoaded = 0;
 
   const readySignalGlb = loadGlbGeometries(assetUrl('models/seoul-signal.glb')).then(glb => {
@@ -883,7 +885,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   const inNorth = (x, z) => !!streamer?.korea?.north?.has(x, z);
   // 실제 노선 버스 (번들 밖 traffic-ext/bus-service.js): 자료가 있는 곳에서는 추정 노선 대신 시간표대로 다닌다. bsV: 마지막으로 놓은 자료의 판
   let BS = null, bsV = 0, BF = null; // BF: 광역, 2층, 마을버스 모델(traffic-ext/bus-forms.js)
-  trafficExt('bus-service.js').then(m => { if (!disposed && manifest?.origin) BS = m.createBusService({ origin: manifest.origin, get: u => fetch(assetUrl(u)).then(r => r.ok ? r.json() : null) }); }, () => {});
+  trafficExt('bus-service.js').then(m => { if (!disposed && manifest?.origin) BS = m.createBusService({ origin: manifest.origin, get: (u, init) => fetch(assetUrl(u), init).then(r => r.ok ? r.json() : null) }); }, () => {});
   // 버스가 길 e에서 설 자리. 실제 노선이 서지 않는 정류장은 지나간다
   const busStop = (ag, e) => BS?.on && !BS.calls(ag, e) ? 0 : e.stopS;
   const regionalBuses = () => {
@@ -2675,6 +2677,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // longer than the cooldown, even after closing its doors.
     if (sS > 0 && m[3] <= 0 && bayCap === Infinity && !ag.servedStop) {
       const s = sS - m[0];
+      // A bus was held at 9 km/h until 1.8 m short of its stop and then stood within one frame. It now rolls out over the last two
+      // metres at 1.5 m/s2 (the rate the approach below already asks for at that speed, estimate) and stands at walking pace.
+      // One that is still fast this close (its stop has only just become due) brakes first and calls when it has slowed down.
+      if (s >= .6 && s < 1.8 && m[1] > .5) sp = 0; else
       if (s >= 0 && s < 1.8) {
         if (ag.isBus) { ag.doorAt = simTime; ag.servedStop = true; }
         m[2] = RX ? (e.kr && TB && (ag.hw || ag.kind === 'coach' && TB.on() && TB.bays.has(e)) ? TB.dwell(ag, e, simTime, ag.isBus && BS?.at(ag, e)) : RX.busDwell(ag, e)) : 3;
@@ -2685,6 +2691,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
           onToast?.(fmt(bT('stop', ag), { stop: e.sn, no: shNo(ag) }));
         }
       } else if (s >= 1.8 && s < 18) sp = Mmin(sp, Mmax(2.5, s * 0.6));
+      if (s >= 1.8 && s < 3.85) sp = Mmin(sp, Msqrt(.04 + 3 * (s - 1.8)));
     }
     // 교차로 회전: 다음 간선을 미리 골라 꺾이는 각도만큼 진입 전에 줄인다(직진 18, 직각 5m/s).
     const rem = e.L - m[0], hl = ag.len * 0.5, v = m[1];
@@ -3070,7 +3077,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     }
     // 합류 직전까지 차로를 옮기고 있다면 횡속도를 제한하고 현재 위치에서 회전을 시작한다.
     const merging = ag.turn === 2 && ag.nx?.sep && rightBend(e, ag.nx);
-    const lo0 = ag.lo;
+    const lo0 = ag.lo, sameEdge = ag._le === e;
     // Do not snap across most of a lane while pulling out or returning.
     if (ag.ru || ag.swT > 0 || ag.otE === e && ag.lane === ag.otL) ag.shiftE = e;
     else if (ag.shiftE && (!dt || ag.shiftE !== e || Mabs(lt - ag.lo) <= 1.2)) ag.shiftE = null;
@@ -3160,12 +3167,15 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         }
       }
       else if (R > 2 && (join || dot < 0.97) && (dot > -0.5 || tight || n.ring) && e.L - m[0] < R) {
-        laneP(ag, e, e.L - R, ag.lane, deck || ag.ru || e.ring || ag.shiftE || ag.pk === e || merging || e.fitted || e.afterFit || e.taperEnd || e.forkEnd || Mabs(lo - lt) > .1 ? lo : undefined); /* 옆으로 옮기던 중이면 지금 자리에서 시작(곡선 첫 프레임에 옆으로 건너뛰지 않게) */
+        // A late reroute shortens only the approach. Preserve the exit lane,
+        // handle bounds and normal braking distance learned by following cars.
+        const entry = sameEdge && e.ly && !deck ? alleyTurnEntry(_lp, m, e.L - m[0], R, dt) : R;
+        if (entry === R) laneP(ag, e, e.L - R, ag.lane, deck || ag.ru || e.ring || ag.shiftE || ag.pk === e || merging || e.fitted || e.afterFit || e.taperEnd || e.forkEnd || Mabs(lo - lt) > .1 ? lo : undefined); /* 옆으로 옮기던 중이면 지금 자리에서 시작(곡선 첫 프레임에 옆으로 건너뛰지 않게) */
         // A bend within R metres puts the endpoint on a different
         // tangent from the graph node. Use the sampled lane tangent.
         // The same where this road itself bends in its last R metres (sharp corners of a regional lane): the car is not yet on the
         // road's last piece, and a curve that started along that piece turned the body 50 degrees in the frame it began.
-        const sb = bend || e.fitted || e.kr === 1 && _lp[2] * e.dx1 + _lp[3] * e.dz1 < .995, ax = _lp[6], az = _lp[7], tx = sb ? _lp[2] : e.dx1, tz = sb ? _lp[3] : e.dz1;
+        const sb = entry < R || bend || e.fitted || e.kr === 1 && _lp[2] * e.dx1 + _lp[3] * e.dz1 < .995, ax = _lp[6], az = _lp[7], tx = sb ? _lp[2] : e.dx1, tz = sb ? _lp[3] : e.dz1;
         if (near && (deck || n.afterFit)) curbOf(n);
         // A short restored link limits the run-in. Where the kerb lane
         // ends, give the bus a body length on the far side for the tail
@@ -3179,7 +3189,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         const u = Mabs(det) > 0.05 ? ((qx - ax) * dz - (qz - az) * dx) / det : -1, ok = !join && u > 0 && u < 3 * R &&
           (qx - ax - tx * u) * dx + (qz - az - tz * u) * dz > 0 &&
           (!corner || (tx*(qz-az)-tz*(qx-ax))/det>0);
-        ag.cv = [ax, az, ok ? ax + tx * u : (ax + qx) / 2, ok ? az + tz * u : (az + qz) / 2, qx, qz, R, 0];
+        ag.cv = [ax, az, ok ? ax + tx * u : (ax + qx) / 2, ok ? az + tz * u : (az + qz) / 2, qx, qz, entry, 0];
         // 두 접선이 만나지 않으면(차로 어긋남을 잇는 곳, 짧은 연결로) 예전에는 두 점을 직선으로 이어 곡선 양 끝에서 차체가 20도까지
         // 한 번에 꺾였다(traffic-natural latAcc, 강남역). 고가 램프와 같이 두 접선을 다 지키는 3차 곡선으로 잇는다(속도 보정 없이).
         if (!ok && !deck) {
@@ -3199,7 +3209,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         }
         // 곡선의 가장 굽은 곳에서 횡가속 3.5 m/s²를 넘지 않는 속도(추정, 도심 교차로 회전에서 운전자가 받아들이는 횡가속 3~4 m/s², 아무리 급해도 시속 14 km까지는 낸다)를 재어 간선에 남긴다.
         // 다음 차부터는 곡선 앞에서 미리 줄인다(위 rem < 60). 예전에는 각도만 보아 반경 10 m 남짓한 연결로를 시속 50 km로 돌았다.
-        if (exit > R) ag.cv[13] = exit; // otherwise both sides use cv[6]
+        if (exit > entry) ag.cv[13] = exit; // otherwise both sides use cv[6]
         if (!deck) recordTurn(ag, e, n, R);
       }
     }
@@ -3235,6 +3245,19 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
           const vx = gx + df * dx, vz = gz + df * dz, len = Mhypot(vx, vz) || 1;
           tx = vx / len; tz = vz / len;
         }
+      }
+    }
+    // On tight alley bends a change in the sampled road normal can
+    // move an offset lane sideways faster than the car can steer. Allow
+    // the longitudinal step plus the existing 3 m/s lane correction.
+    // Spawn and teleport poses use dt = 0 and must land immediately.
+    if (sameEdge && e.ly && !cv && dt > 0) {
+      const dx = x - m[4], dz = z - m[6], d2 = dx * dx + dz * dz;
+      const reach = (m[1] + 3) * dt;
+      if (d2 > reach * reach && d2 < 16) {
+        const scale = reach / Msqrt(d2);
+        x = m[4] + dx * scale;
+        z = m[6] + dz * scale;
       }
     }
     m[4] = x; m[6] = z;
@@ -3520,7 +3543,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   }
   function streetServices(dt, px, pz, npc) {
     // [BLDG-B] riverside cyclists in regional cities (traffic-ext/cyclists.js, loaded on first use)
-    if (krN && RX?.cyclists) (cyc ||= RX.cyclists({ THREE, scene, heightAt, unseen, lowSpec, graph, origin: manifest.origin })).update(dt, px, pz, rushH, simTime);
+    if (krN && RX?.cyclists) (cyc ||= RX.cyclists({ THREE, scene, heightAt, unseen, lowSpec, graph, origin: manifest.origin, stopRem, inBox, signalPhaseState, flashing })).update(dt, px, pz, rushH, simTime);
     // 서울 자전거: 한강공원 자전거길(OSM 길)과 길 자전거(서울 몫), 지방과 같은 모형과 규칙, 게임 시각 (traffic-ext/cyclists-city.js seoulCyclists)
     if (!krN && !cycSP) cycSP = trafficExt('cyclists-city.js').then(m => { if (!disposed) cycS = m.seoulCyclists({ THREE, scene, heightAt, unseen, lowSpec, graph, origin: manifest.origin }); }, () => {});
     if (cycS) { if (krN) { if (cycS.stats.riding || cycS.stats.city.riding) cycS.update(dt, 1e9, 1e9, 12, simTime); else cycS.rest?.(); } else cycS.update(dt, px, pz, trafficHour(npc), simTime); }
@@ -3656,7 +3679,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       ag.jrT = simTime + RX.JAM_RECYCLE * 0.5; if (jamP && canRetire(ag,px,pz) || hashSeed(ag.slot, Mfloor(simTime)) < jamL * 0.5) ag.respawn = ag.jrF = 1;
     }
     // 3은 운전 가능한 차로 즉시 교체된 원본 인스턴스다.
-    const retire = !ag.way && (ag.respawn || ag.blockRecycle); // way: 정류장에서 기다리는 플레이어에게 가는 버스
+    // A routine off-camera request must not mask an existing deadlock.
+    const retire = !ag.way && (ag.blockRecycle > 1 ? ag.blockRecycle : ag.respawn || ag.blockRecycle); // way: 정류장에서 기다리는 플레이어에게 가는 버스
     // 심야 운행이 끝난 차가 다른 차량에 막혀 신호 한 주기 넘게 멈췄으면
     // 150 m 안쪽에서도 회수한다. 30 m 이내와 화면 안(inShot)은 보호한다.
     const nightOff = ag.off && ag.edge?.kr && dn < .3 &&
@@ -3825,6 +3849,11 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       // oncoming drivers squeezed past the "pedestrian" into the vehicle around them.
       else if (st?.mode !== 'fly' && !(st?.seat && agents.some(a => a.active && Mabs(a.motion[5] - py) < 3 && Mabs((px - a.motion[4]) * a.motion[7] + (pz - a.motion[6]) * a.motion[8]) < a.len * .5 && Mabs((px - a.motion[4]) * a.motion[8] - (pz - a.motion[6]) * a.motion[7]) < a.wid * .5))) addOb(px, py, pz, 0.5, 2, null);
     }
+    // The car the player drove and got out of still stands in its lane. It stays the obstacle it was with the player aboard (kind 3),
+    // so the cars behind wait and then pass it: they drove through it at 30 to 40 km/h. Not the car the game itself puts on the
+    // centre line at the start, which nobody has driven: it would hold up its junction from the first frame. A wreck is closed
+    // off and towed (traffic-ext/wrecks.js), a boat lies on the water, a towed or sunk car is far below the road.
+    if (car) leftCar = car; else if (leftCar && leftCar === st.car && st.mode !== 'drive' && !leftCar.wrecked && !leftCar.boat) addOb(leftCar.pos.x, leftCar.pos.y, leftCar.pos.z, 2.2, 3, null);
     if (car && !apP) apLoad();
     if (APM?.on) { if (car) APM.update(dt); else APM.set(false); } else APM?.idle();
     respawnBudget = hold ? 2 : 6;
@@ -4084,7 +4113,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     },
     dispose() {
       HD?.dispose();
-      disposed = true; BB?.dispose(); DP?.dispose(); beams?.dispose(); PU?.dispose(); ridingAgent = null; scene.remove(root); scene.onBeforeRender = sceneBR; siren(); breakables?.dispose(); impacts?.dispose(); cyc?.dispose(); cycS?.dispose(); xh?.dispose(); sp?.dispose(); RW?.dispose(); LG?.dispose?.(); SR?.dispose(); NS?.dispose(); TB?.dispose(scene);
+      disposed = true; BS?.dispose?.(); BB?.dispose(); DP?.dispose(); beams?.dispose(); PU?.dispose(); ridingAgent = null; scene.remove(root); scene.onBeforeRender = sceneBR; siren(); breakables?.dispose(); impacts?.dispose(); cyc?.dispose(); cycS?.dispose(); xh?.dispose(); sp?.dispose(); RW?.dispose(); LG?.dispose?.(); SR?.dispose(); NS?.dispose(); TB?.dispose(scene);
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
       if (riders) { riders.far?.dispose(); riders.far?.geometry.dispose(); riders.dispose(); riders.geometry.dispose(); riders.material.dispose(); }
       hulls.dispose();

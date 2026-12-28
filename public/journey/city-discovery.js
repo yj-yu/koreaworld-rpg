@@ -3,6 +3,7 @@
 // main.js updateHud 가 서울 밖일 때 tick(x, z)를 부르고, 퀘스트 창(J) '전국 도시' 탭이 cards()로 목록을 그린다.
 import { CITY_DATA } from './city-data.js';
 import { createCityCore } from './city-core.js';
+import { releasePin, setPin } from './map-pins.js';
 import { FOOD_DATA } from './food-data.js';
 import { createRailLog, unlock as reviewUnlock, buildReview, stampTotal, REVIEW_GOAL } from './review-core.js';
 import { createHeroes, resolveHeroes, HEROES, STEPS, HERO_REWARD, THANKS } from './hero-core.js';
@@ -31,7 +32,7 @@ import { createSnow, manParts, heightCm, PARTS_PER_MAN, SNOW_COL, SNOW_XP, R_MIN
 import { createPicnic, siteOf as pcSiteOf, slipsFor, heat as pcHeat, daytime as pcDaytime, N as PC_N, SHOW_R as PC_SHOW_R, PICNIC_XP, SLIP_PARTS, SLIP_COL } from './picnic-core.js';
 import { createBusking, buskerOn, evening as bkEvening, songFor, notesBetween, midiHz, hash as bkHash, SHOW_R as BK_SHOW_R, LISTEN_R as BK_LISTEN_R, LEAVE_R as BK_LEAVE_R, BUSK_XP, BUSK_PARTS, BUSK_COL } from './busk-core.js';
 import { createClamDig } from './clam-dig.js';
-import { createFishing, waterKind, FISH, FISH_KEY, FISH_XP, BITE_S as FISH_BITE_S, WATER_NAME, FLOAT_PARTS, FLOAT_COL } from './fish-core.js';
+import { createBankAccess, bankCell, createFishing, waterKind, FISH, FISH_KEY, FISH_XP, BITE_S as FISH_BITE_S, WATER_NAME, FLOAT_PARTS, FLOAT_COL } from './fish-core.js';
 import { SITES as VISIT_SITES } from './visit/sites.js';
 import { createKite, kiteSites, KITE_R, KITE_PARTS, KITE_COL, HOLD_S as KITE_HOLD_S, DAY_H as KITE_DAY_H, KITE_XP } from './kite-core.js';
 import { createPigeons, PIGEON_XP, FLY_S as PG_FLY_S } from './pigeon-core.js';
@@ -40,6 +41,7 @@ import { createYut, NODES, LABEL, YUT_XP, YUT_R } from './yut-core.js';
 import { createBoats, findLaunch, BOAT_COL, BOAT_XP, GOAL_M as BT_GOAL, REST_S as BT_REST_S } from './boat-core.js';
 import { createErrands, PARCELS as ERRAND_PARCELS } from './errand-core.js';
 import { plainView } from '../lib/plain-view.js';
+import { lineIcons } from '../ui/line-icons.js';
 import { placeCat, placeFlock } from './street-animals.js';
 import { createCats, COATS as CAT_COATS, CAT_REWARD } from './cat-core.js';
 import { createSkips, nearWater, SKIP_KEY, REC_XP as SKIP_XP, PERIOD as SKIP_PERIOD } from './skip-core.js';
@@ -119,6 +121,7 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward, requeste
   const trafficNow = () => { const t = G?.traffic; return typeof t === "function" ? t() : t; };
   if (G?.cities) return G.cities; // main.js(서울 밖 첫 진입)와 퀘스트 탭이 같은 하나를 씀
   const D = document;
+  const showCard = (box, html) => { box.innerHTML = html; lineIcons(box); }; // 놀이 카드의 그림 글자는 흰 선 그림으로 (ui/line-icons.js)
   // 여정 알림 정도(toast-level.js): 저절로 뜨는 알림만 거름. ambient 는 0.5 s 폴,tick 안이거나 그 안에서 걸어 둔 타이머 안일 때 1 이상.
   // 아래 setTimeout 은 걸 때의 ambient 를 기억해 실행할 때 되살림(이 함수 안 모든 타이머가 이것을 씀)
   // Daytime play (kite, pinwheel, picnic, pigeons, busker) follows the clock and the sky the player sees, not the clock on the wall
@@ -210,10 +213,18 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     // 이름,시간은 따로 감싸 영어 화면 번역이 조각마다 맞게
     card.innerHTML = `<b>🚄 <span>${t.line}</span>${t.via ? ' → <span>' + t.nextLine + '</span>' : ''}</b><br><span>${t.from}</span> → ${t.via ? '<span>' + t.via + '</span> → ' : ''}<span>${t.to}</span><br><span>${t.min ? `약 ${fmtMin(t.min)}` : '시간 정보 없음'}</span> <span class="rc-est">(추정, 기다림 포함)</span>`
       + (ev.stamped.length ? `<br>🎫 철도 여행자 도장 ${rail.progress().got}/${rail.progress().n}` : '');
-    card.classList.add('on'); clearTimeout(cardT); cardT = setTimeout(() => card.classList.remove('on'), 6500);
+    lineIcons(card); card.classList.add('on'); clearTimeout(cardT); cardT = setTimeout(() => card.classList.remove('on'), 6500);
+  }
+  // A train can wait at a platform for many polls. A visit starts when the
+  // passenger steps off. Both the HUD and the background poll call us.
+  function aboard() {
+    if (!G?.st?.metro?.ride) return false;
+    seenTp = G.st.tpFrom;
+    return true;
   }
   // 순간이동 직후(5초 안) 출발점이 st.tpFrom 에 있음(main.js teleport). 도장은 걸어서 와도 찍힘
   function checkRail(x, z) {
+    if (aboard()) return;
     const tp = G?.st?.tpFrom, R = REWARD, held = jumpHeld(x, z);
     let t = null;
     // 검색 순간이동은 기차 여행이 아님: 철도 카드, 광역시 순례, 기차 거리에 넣지 않는다
@@ -262,7 +273,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     const key = s ? s.id + (photo.saved[s.id] ? '1' : '0') : '';
     if (key !== frameKey) {
       frameKey = key;
-      if (s) frame.innerHTML = `<i></i><i></i><i></i><i></i><div class="pf-t">📸 <span>${CITY_NAME[s.city] || s.city}</span> <span>${s.name}</span></div><div class="pf-h">${photo.saved[s.id] ? `✅ 사진 도장 ${photo.progress().got}/${photo.progress().n}` : '사진 명소'}</div>`;
+      if (s) frame.innerHTML = `<i></i><i></i><i></i><i></i><div class="pf-t">📸 <span>${CITY_NAME[s.city] || s.city}</span> <span>${s.name}</span></div><div class="pf-h">${photo.saved[s.id] ? `✅ 사진 도장 ${photo.progress().got}/${photo.progress().n}` : '사진 명소'}</div>`, lineIcons(frame);
     }
     frame.classList[s && pm ? 'add' : 'remove']('on');
     return ev;
@@ -389,7 +400,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       : w != null ? `<div><small>한 번 더 누르면 놓기</small></div><div class="bar"><i></i></div>`
       : `<div><small>${SKIP_KEY.label} 로 돌 던지기</small></div>`;
     const html = head + body + `<button type="button" data-skip="1">🪨 ${w != null ? '놓기' : '던지기'}</button>`;
-    if (html !== skSig) { skSig = html; skBox.innerHTML = html; }
+    if (html !== skSig) { skSig = html; showCard(skBox, html); }
   }
   skBox.addEventListener?.('click', e => { if (e?.target?.closest?.('[data-skip]') || e?.target?.dataset?.skip) skipNow(); });
   function checkSkip(x, z, now = Date.now()) {
@@ -458,7 +469,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     let html = '';
     if (ctMsg && now < ctMsgT) html = ctMsg;
     else if (c && c.petAt == null) html = `<b>🐈 길고양이: ${c.coat.name}</b><div><small>천천히 걸어서 다가가 보세요</small> <small>${fmtD(Math.hypot(c.x - x, c.z - z))}</small></div>`;
-    if (html !== ctSig) { ctSig = html; ctBox.innerHTML = html; }
+    if (html !== ctSig) { ctSig = html; showCard(ctBox, html); }
     ctBox.classList[html ? 'add' : 'remove']('on');
     dodge(ctBox);
   }
@@ -520,10 +531,10 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const ercss = D.createElement('style');
   ercss.textContent = '#journey-errand{position:fixed;right:16px;bottom:300px;z-index:39;max-width:min(260px,72vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.84);color:#fff;font-size:13px;line-height:1.5;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s;pointer-events:none}#journey-errand.on{opacity:1;transform:none;pointer-events:auto}#journey-errand button{margin-top:4px;padding:3px 10px;border:0;border-radius:8px;background:#2f6fd1;color:#fff;font:inherit;cursor:pointer}';
   D.head?.appendChild?.(ercss); D.body?.appendChild?.(erBox);
-  let erOffer = null, erKeyOn = false, erSig = '', erMsg = null, erMsgT = 0, erD = null, erPrev = null;
+  let erOffer = null, erKeyOn = false, erSig = '', erMsg = null, erMsgT = 0, errandPin = null;
   const mmss = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, Math.floor(s)) % 60).padStart(2, '0')}`;
-  const erUnmark = () => { const m = G?.map; if (m && erD && m.dest === erD) m.dest = erPrev || null; erD = erPrev = null; };
-  const erMark = j => { const m = G?.map; if (!m) return; if (!erD || m.dest !== erD) erPrev = m.dest || null; m.dest = erD = { x: j.x, z: j.z, label: j.to }; };
+  const erUnmark = () => { releasePin(errandPin); errandPin = null; };
+  const erMark = j => { const m = G?.map; if (!m) return; errandPin = setPin(m, errandPin, { x: j.x, z: j.z, label: j.to }); };
   const erClaim = e => e?.type !== 'keyup' && keyIs(ER_KEY, e) && !/^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '');
   const erKd = e => {
     if (!keyIs(ER_KEY, e)) return;
@@ -538,7 +549,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     if (erMsg && now < erMsgT) html = erMsg;
     else if (j) html = `<b>📦 배달 중: ${j.parcel.icon} <span>${j.parcel.name}</span></b><div>📍 <span>${j.to}</span> <small>${fmtD(Math.hypot(j.x - x, j.z - z))}</small></div><div><small>남은 시간 ${mmss((j.until - now) / 1000)}</small></div><button type="button" data-errand="1">✋ 그만두기</button>`;
     else if (o) html = `<b>📦 <span>${o.from}</span> 심부름</b><div>${o.parcel.icon} <span>${o.parcel.name}</span> ➡️ <span>${o.to}</span> <small>${fmtD(o.d)}</small></div><div><small>${Math.ceil(o.limit / 60)}분 안에 가져다주면 +${o.xp} XP</small></div><div><small>${ER_KEY.label} 로 맡기</small></div><button type="button" data-errand="1">📦 맡기</button>`;
-    if (html !== erSig) { erSig = html; erBox.innerHTML = html; }
+    if (html !== erSig) { erSig = html; showCard(erBox, html); }
     erBox.classList[html ? 'add' : 'remove']('on');
     const want = !!(j || o);
     // O 는 본 게임 키(커뮤니티 창, streamer-shaders.json ui.kMap): 칸이 떠 있는 동안 Shift+O 를 '맡은 키'로 올려 본 게임 처리기가 건너뛰게 함
@@ -618,7 +629,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       const b = jegi.best(site.city);
       html = `<b>🪶 제기차기</b>` + (b ? ` <small>이곳 최고 ${b}번</small>` : '') + `<div><small class="uc-kb">서서 Shift+Space 로 시작</small><small class="uc-tc">멈춘 뒤 시작을 누르세요</small></div><button type="button" data-jegi="1">🪶 시작</button>`;
     }
-    if (html !== jgSig) { jgSig = html; jgBox.innerHTML = html; }
+    if (html !== jgSig) { jgSig = html; showCard(jgBox, html); }
     jgBox.classList[html ? 'add' : 'remove']('on');
     const want = !!(r || site);
     if (want !== jgOn) {
@@ -687,14 +698,14 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     }
     const left = s => g.pieces[s].filter(p => p.pos === null).length, out = s => g.pieces[s].filter(p => p.pos === 'OUT').length;
     let html = `<b>윷놀이</b><div class="yb">${dots}</div><div class="yt-actions">`
-      + `<div class="yl">🔴 나: 기다림 ${left(0)}, 남 ${out(0)} / 🔵 어르신: 기다림 ${left(1)}, 남 ${out(1)}</div>`
+      + `<div class="yl"><span>🔴 나: 기다림 ${left(0)}, 남 ${out(0)}</span> / <span>🔵 어르신: 기다림 ${left(1)}, 남 ${out(1)}</span></div>`
       + ytLog.slice(-3).map(l => `<div class="yl">${l}</div>`).join('');
     if (g.winner >= 0) html += g.winner === 0 ? '<div><b>🎉 이겼어요!</b></div>' : '<div><b>어르신이 이겼어요</b></div>';
     else if (g.turn === 1) html += '<div><small>어르신 차례</small></div>';
     else if (g.canThrow) html += (g.queue.length ? `<div><small>모은 결과: ${g.queue.map(n => LABEL[n]).join(', ')}</small></div>` : '') + '<button type="button" data-yut="throw">🥢 윷 던지기</button>';
     else html += '<div><small>어느 말을 옮길까요</small></div>' + yut.choices(g).map((c, k) => `<button type="button" data-yut="m${k}">${LABEL[c.n]}: ${g.pieces[0][c.i].pos === null ? '새 말' : '말 ' + (c.i + 1)}${ytWhere(c.to) ? ' (' + ytWhere(c.to) + ')' : ''}</button>`).join('');
     html += g.winner >= 0 ? '<button type="button" data-yut="close">닫기</button>' : '<button type="button" data-yut="quit">그만두기</button>';
-    if (html !== ytPSig) { ytPSig = html; ytPanel.innerHTML = html + '</div>'; }
+    if (html !== ytPSig) { ytPSig = html; showCard(ytPanel, html + '</div>'); }
     ytPanel.classList.add('on');
   }
   function ytBoxDraw(now = Date.now()) {
@@ -702,7 +713,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     if (ytGame) html = '';
     else if (ytMsg && now < ytMsgT) html = ytMsg + (ytOk ? '<button type="button" data-yut="start">🥢 한 판 더</button>' : '');
     else if (ytOk) html = '<b>🥢 윷놀이</b><div><small>동네 어르신이 윷판을 폈어요. 말 둘씩 빠른 판</small></div><button type="button" data-yut="start">🥢 한 판 두기</button>';
-    if (html !== ytSig) { ytSig = html; ytBox.innerHTML = html; }
+    if (html !== ytSig) { ytSig = html; showCard(ytBox, html); }
     ytBox.classList[html ? 'add' : 'remove']('on');
     ytDrawBoard();
   }
@@ -876,7 +887,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + `<button type="button" data-kite="pull">🪢 줄 당기기</button><button type="button" data-kite="land">🪁 내리기</button>`;
     } else if (ktMsg && now < ktMsgT) html = ktMsg;
     else if (ktSite) html = `<b>🪁 연날리기</b><div><small>${KT_KEY.label} 로 연을 띄워 보세요</small></div><button type="button" data-kite="go">🪁 띄우기</button>`;
-    if (html !== ktSig) { ktSig = html; ktBox.innerHTML = html; }
+    if (html !== ktSig) { ktSig = html; showCard(ktBox, html); }
     ktBox.classList[html ? 'add' : 'remove']('on');
     const want = !!(k || ktSite);
     if (want !== ktOn) {
@@ -933,7 +944,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   // 찌가 움직이면(🐟 입질) 1.3초 안에 Shift+F 로 챔질. 잡은 고기는 놓아 줌, 처음 잡은 고기마다 +XP(J 카드 도감). 찌와 줄은 InstancedMesh 1개
   // (상자 3개, 그리기 1번), 던져 둔 동안만 프레임마다 그림. 물 높이는 찌 자리 땅 + 1.1 m(강,호수 물낯 근사)와 서 있는 둑 높이 가운데 낮은 쪽(추정).
   // Shift+F 는 칸이 떠 있을 때만 '맡은 키'(본 게임 F 는 차 타기라 Shift 없는 F 는 그대로). 알림 '끔'이면 칸도 낚시도 없음
-  const fishing = createFishing(core.saved), fsBox = D.createElement('div');
+  const fishing = createFishing(core.saved), banks = createBankAccess(), fsBox = D.createElement('div');
   fsBox.id = 'journey-fish';
   const fscss = D.createElement('style');
   fscss.textContent = '#journey-fish{position:fixed;left:16px;bottom:430px;z-index:39;max-width:min(250px,72vw);padding:8px 12px;border-radius:10px;background:rgba(14,32,44,.86);color:#fff;font-size:13px;line-height:1.5;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s;pointer-events:none}#journey-fish.on{opacity:1;transform:none;pointer-events:auto}#journey-fish button{margin:4px 4px 0 0;padding:3px 10px;border:0;border-radius:8px;background:#1d8a7a;color:#fff;font:inherit;cursor:pointer}#journey-fish .bite{color:#fde68a;font-weight:600}';
@@ -946,15 +957,18 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const fsClaim = e => e?.type !== 'keyup' && keyIs(FISH_KEY, e) && !/^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '');
   const fsKd = e => { if (!fsClaim(e)) return; e.preventDefault?.(); if (!e.repeat) fishNow(); };
   fsBox.addEventListener?.('click', e => { const b = e?.target?.closest?.('[data-fish]') || (e?.target?.dataset?.fish ? e.target : null); if (b) (b.dataset?.fish === 'reel' ? fishReel() : fishNow()); });
-  // 지금 자리: 지방 도시 물가면 { city, kind }
+  // 지방 도시 밖은 옛 낚시터 표식 근처의 게임 속 물가에서만 허용
   function fsPlace(x, z) {
     const st = G?.st; let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
-    if (!st || (st.mode !== 'walk' && st.mode !== 'run') || rd || !G?.coverAt || toastLevel === 'off') return null;
-    if (!fishing.line && clams.here) return null; // no water in front of the feet
-    const c = core.cityAt(x, z); if (!c) return null;
-    try { if (!nearWater(fsWater, x, z)) return null; } catch { return null; }
+    if (!st || (st.mode !== 'walk' && st.mode !== 'run') || rd || !G?.coverAt || toastLevel === 'off') return banks.leave();
+    if (!fishing.line && clams.here) return banks.leave();
+    const c = core.cityAt(x, z);
+    if (c) banks.leave();
+    else if (!bankCell(x, z)) return banks.leave();
+    try { if (!nearWater(fsWater, x, z)) return banks.leave(); } catch { return banks.leave(); }
+    if (!c && !banks.near(x, z)) return null;
     let kind = 'fresh'; try { kind = waterKind(fsWater, x, z); } catch {}
-    return { city: c.id, name: c.name, kind };
+    return c ? { city: c.id, name: c.name, kind } : { city: '물가', name: '물가', kind };
   }
   // 찌 자리: 가장 가까운 물 방향으로 물가에서 3 m 더
   function fsSpot(x, z) {
@@ -1018,7 +1032,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     } else if (clams.here || clams.busy) html = clams.html(now);
     else if (fsMsg && now < fsMsgT) html = fsMsg + (fsHere ? `<button type="button" data-fish="cast">🎣 다시 던지기</button>` : '');
     else if (fsHere) html = `<b>🎣 낚시</b> <small>${WATER_NAME[fsHere.kind]}</small><div><small>${FISH_KEY.label} 로 찌 던지기</small></div><button type="button" data-fish="cast">🎣 던지기</button>`;
-    if (html !== fsSig) { fsSig = html; fsBox.innerHTML = html; }
+    if (html !== fsSig) { fsSig = html; showCard(fsBox, html); }
     fsBox.classList[html ? 'add' : 'remove']('on');
     const want = !!(l || fsHere || clams.here);
     if (want !== fsOn) {
@@ -1030,12 +1044,13 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     if (!fishing.cancel()) return;
     fsDrop(); fsMsg = null; fsBoxDraw(now);
   }
+  const inReach = (x, z) => fsAt && Math.hypot(fsAt.x - x, fsAt.z - z) <= 16;
   function checkFish(x, z, now = Date.now()) {
     clams.check(x, z, now, toastLevel === 'off');
     fsHere = fsPlace(x, z);
     if (fishing.line) {
       // 물가를 벗어나거나 탈것에 타면 줄을 거둠(물가를 따라 몇 걸음은 괜찮음)
-      if (!fsHere || !fsAt || Math.hypot(fsAt.x - x, fsAt.z - z) > 16) { fishing.cancel(); fsDrop(); fsMsg = fsHere ? null : '<b>🎣 줄을 거뒀어요</b>'; fsMsgT = now + 3000; }
+      if (!fsHere || !inReach(x, z)) { fishing.cancel(); fsDrop(); fsMsg = fsHere ? null : '<b>🎣 줄을 거뒀어요</b>'; fsMsgT = now + 3000; }
       else { fsEvent(fishing.step(now), now); if (fishing.line) { fsDraw(now); fsLoop(); } }
     }
     fsBoxDraw(now);
@@ -1043,8 +1058,14 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   }
   // 던지거나 챔질
   function fishNow(now = Date.now()) {
-    if (fishing.line) { const ev = fishing.hook(now); fsEvent(ev, now); return ev; }
-    const p = G?.st?.pos; if (!p) return null;
+    const p = G?.st?.pos;
+    if (fishing.line) {
+      // Moving or boarding between polls must not award a catch.
+      fsHere = p && inReach(p.x, p.z) ? fsPlace(p.x, p.z) : null;
+      if (!fsHere) { banks.leave(); fishReel(now); return null; }
+      const ev = fishing.hook(now); fsEvent(ev, now); return ev;
+    }
+    if (!p) return null;
     if (clams.press(now)) return null;
     const here = fsPlace(p.x, p.z); if (!here) return null;
     fsHere = here; fsAt = fsSpot(p.x, p.z); if (!fsAt) return null;
@@ -1162,8 +1183,8 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     }
     // 23차: 초가 바뀔 때마다 카드 전체(박수 단추 포함)를 다시 그리던 것. 초 글자만 바뀌면 그 한 줄만 고친다
     const sig = bkSec ? html.replace(bkSec, '') : html;
-    if (sig !== bkSig) { bkSig = sig; bkBox.innerHTML = html; }
-    else if (bkSec) { const sm = bkBox.querySelector?.('[data-bk-s]'); if (!sm) bkBox.innerHTML = html; else if (sm.textContent !== bkSec) sm.textContent = bkSec; }
+    if (sig !== bkSig) { bkSig = sig; showCard(bkBox, html); }
+    else if (bkSec) { const sm = bkBox.querySelector?.('[data-bk-s]'); if (!sm) showCard(bkBox, html); else if (sm.textContent !== bkSec) sm.textContent = bkSec; }
     bkBox.classList[html ? 'add' : 'remove']('on');
   }
   function checkBusk(x, z, now = Date.now()) {
@@ -1244,7 +1265,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + (pcMsg && now < pcMsgT ? `<div>${pcMsg}</div>` : '')
         + (w ? `<div class="${w}">${PC_HEAT[w]}</div><div><small>돌 밑에 숨은 쪽지를 찾아보세요</small></div>` : `<div><small>오늘 쪽지를 모두 찾았어요</small></div>`);
     }
-    if (html !== pcSig) { pcSig = html; pcBox.innerHTML = html; }
+    if (html !== pcSig) { pcSig = html; showCard(pcBox, html); }
     pcBox.classList[html ? 'add' : 'remove']('on');
   }
   function checkPicnic(x, z, now = Date.now()) {
@@ -1334,7 +1355,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + `<button type="button" data-snow="place"${ok && !far ? '' : ' disabled'}>⛄ ${r.phase === 'body' ? '몸통 놓기' : '머리 얹기'}</button><button type="button" data-snow="stop">그만두기</button>`;
     } else if (snMsg && now < snMsgT) html = snMsg;
     else if (snOk) html = `<b>⛄ 눈사람 만들기</b><div><small>눈이 와요! 눈을 굴려 눈사람을 만들어 보세요</small></div><button type="button" data-snow="start">⛄ 굴리기 시작</button>`;
-    if (html !== snSig) { snSig = html; snBox.innerHTML = html; }
+    if (html !== snSig) { snSig = html; showCard(snBox, html); }
     snBox.classList[html ? 'add' : 'remove']('on');
   }
   function checkSnow(x, z, now = Date.now()) {
@@ -1459,7 +1480,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       const s = fwNextIn(k.h, k.m, k.s);
       if (s != null && s <= 300) html = `<b>🎆 밤바다 작은 불꽃 쇼</b><div><small>${Math.floor(s / 60)}분 ${Math.floor(s % 60)}초 뒤 시작</small></div>`;
     }
-    if (html !== fwSig) { fwSig = html; fwBox.innerHTML = html; }
+    if (html !== fwSig) { fwSig = html; showCard(fwBox, html); }
     fwBox.classList[html ? 'add' : 'remove']('on');
   }
   function checkFire(x, z, now = Date.now()) {
@@ -1571,7 +1592,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + `<button type="button" data-stone="drop">🪨 올리기</button><button type="button" data-stone="finish"${n >= ST_MIN ? '' : ' disabled'}>다 쌓았어요</button><button type="button" data-stone="stop">그만두기</button>`;
     } else if (stMsg && now < stMsgT) html = stMsg;
     else if (stOk) html = `<b>🪨 돌탑 쌓기</b><div><small>납작한 돌을 하나씩 올려 탑을 쌓아 보세요</small></div><button type="button" data-stone="start">🪨 쌓기 시작</button>`;
-    if (html !== stSig) { stSig = html; stBox.innerHTML = html; }
+    if (html !== stSig) { stSig = html; showCard(stBox, html); }
     stBox.classList[html ? 'add' : 'remove']('on');
   }
   function checkStone(x, z, now = Date.now()) {
@@ -1698,7 +1719,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + `<div><small>${!raining ? '비가 그쳤어요: 웅덩이가 마르는 중' : run ? (cb >= 2 ? `첨벙 ${run}번, 연속 ${cb}번` : `첨벙 ${run}번`) : '웅덩이를 밟아 보세요'}</small></div>`
         + (c && !c.t ? `<div><small>이 도시 첨벙 ${c.n}/${PD_GOAL}</small></div>` : '');
     }
-    if (html !== pdSig) { pdSig = html; pdBox.innerHTML = html; }
+    if (html !== pdSig) { pdSig = html; showCard(pdBox, html); }
     pdBox.classList[html ? 'add' : 'remove']('on');
   }
   function checkPuddle(x, z, now = Date.now()) {
@@ -1817,7 +1838,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + (bbOk ? '<button type="button" data-bubble="blow">🫧 더 불기</button>' : '');
     } else if (bbMsg && now < bbMsgT) html = bbMsg + (bbOk ? '<button type="button" data-bubble="blow">🫧 다시 불기</button>' : '');
     else if (bbOk) html = `<b>🫧 비눗방울</b><div><small>바람을 따라 날아가요. ${BB_GOAL} m 넘게 날려 보세요</small></div><button type="button" data-bubble="blow">🫧 불기</button>`;
-    if (html !== bbSig) { bbSig = html; bbBox.innerHTML = html; }
+    if (html !== bbSig) { bbSig = html; showCard(bbBox, html); }
     bbBox.classList[html ? 'add' : 'remove']('on');
   }
   function checkBubble(x, z, now = Date.now()) {
@@ -1915,7 +1936,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     if (f) html = `<b>✈️ 날아가는 중</b><div><small>${Math.round(Math.hypot(f.x - f.x0, f.z - f.z0))} m</small></div>`;
     else if (plMsg && now < plMsgT) html = plMsg + (plOk ? btn : '');
     else if (plOk) html = `<b>✈️ 종이비행기</b><div><small>세게 던지면 멀리 가지만 잘 휘어요. ${PL_GOAL} m 넘게 날려 보세요</small></div>` + btn;
-    if (html !== plSig) { plSig = html; plBox.innerHTML = html; }
+    if (html !== plSig) { plSig = html; showCard(plBox, html); }
     plBox.classList[html ? 'add' : 'remove']('on');
   }
   function checkPlane(x, z, now = Date.now()) {
@@ -2026,7 +2047,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + (tpNote ? `<div><small>${tpNote}</small></div>` : '') + '<button type="button" data-top="whip">🪢 채찍</button>';
     } else if (tpMsg && now < tpMsgT) html = tpMsg + (tpOk ? spin : '');
     else if (tpOk) html = `<b>🌀 팽이치기${tpAt?.surf === 'ice' ? ' (얼음판)' : ''}</b><div><small>느려지면 채찍으로 치세요. 너무 자주 치면 쓰러져요. ${TP_GOAL}초 넘게 돌려 보세요</small></div>` + spin;
-    if (html !== tpSig) { tpSig = html; tpBox.innerHTML = html; }
+    if (html !== tpSig) { tpSig = html; showCard(tpBox, html); }
     tpBox.classList[html ? 'add' : 'remove']('on');
   }
   function checkTop(x, z, now = Date.now()) {
@@ -2146,7 +2167,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + (pwMsg && now < pwMsgT ? `<div>${pwMsg}</div>` : '') + '<button type="button" data-pinwheel="stop">🖐️ 내려놓기</button>';
     } else if (pwMsg && now < pwMsgT) html = pwMsg + (pwSite ? '<button type="button" data-pinwheel="hold">🌬️ 들기</button>' : '');
     else if (pwSite) html = `<b>🌬️ 바람개비</b><div><small>바람을 안고 서거나 걸으면 돌아요. ${PW_GOAL} rpm 을 ${PW_HOLD_S}초 넘게 돌려 보세요</small></div><button type="button" data-pinwheel="hold">🌬️ 들기</button>`;
-    if (html !== pwSig) { pwSig = html; pwBox.innerHTML = html; }
+    if (html !== pwSig) { pwSig = html; showCard(pwBox, html); }
     if (html) {
       const on = PW_SIDE.filter(([id]) => D.getElementById?.('journey-' + id)?.classList?.contains?.('on')).map(r => r[1]);
       const b = [300, 410, 520, 630, 740, 850, 970].find(y => on.every(o => Math.abs(o - y) >= 110)) ?? 300;
@@ -2274,7 +2295,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + (thNote ? `<div><small>${thNote}</small></div>` : '') + '<button type="button" data-tuho="throw">🏹 던지기</button><button type="button" data-tuho="quit">그만하기</button>';
     } else if (thMsg && now < thMsgT) html = thMsg + (thSite ? put : '');
     else if (thSite) html = `<b>🏺 투호</b><div><small>항아리에 화살 ${ARROWS}개를 던져요. 힘 막대가 알맞을 때 던지고, 바람이 불면 바람 부는 쪽 반대로 조금 겨눠요. ${TH_GOAL}점 넘기기</small></div>` + put;
-    if (html !== thSig) { thSig = html; thBox.innerHTML = html; }
+    if (html !== thSig) { thSig = html; showCard(thBox, html); }
     if (html) {
       const on = TH_SIDE.map(([id, y]) => { const e = D.getElementById?.('journey-' + id); return e?.classList?.contains?.('on') ? (parseInt(e.style?.bottom, 10) || y) : null; }).filter(y => y !== null);
       const b = [300, 410, 520, 630, 740, 850, 970].find(y => on.every(o => Math.abs(o - y) >= 110)) ?? 300;
@@ -2409,7 +2430,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + (mtMsg && now < mtMsgT ? `<div>${mtMsg}</div>` : '') + '<button type="button" data-meteor="stop">그만 보기</button>';
     } else if (mtMsg && now < mtMsgT) html = mtMsg;
     else if (mtOk && r) html = `<b>🌠 별똥별 보기</b><div><small>${here}</small>${top ? ` <small>${top.name}</small>` : ''}</div><div><small>도시 불빛에서 멀수록, 달이 없을수록 많아요</small></div><button type="button" data-meteor="watch">🌌 하늘 보기</button>`;
-    if (html !== mtSig) { mtSig = html; mtBox.innerHTML = html; }
+    if (html !== mtSig) { mtSig = html; showCard(mtBox, html); }
     if (html) {
       const on = MT_SIDE.map(([id, y]) => { const el = D.getElementById?.('journey-' + id); return el?.classList?.contains?.('on') ? (parseInt(el.style?.bottom, 10) || y) : null; }).filter(y => y !== null);
       const b = [300, 410, 520, 630, 740, 850, 970].find(y => on.every(o => Math.abs(o - y) >= 110)) ?? 300;
@@ -2483,7 +2504,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
         + '<button type="button" data-bell="strike">🔔 종 치기</button><button type="button" data-bell="stop">그만</button>';
     } else if (blMsg && now < blMsgT) html = blMsg;
     else if (blT && blSvc) html = `<b>🔔 ${blT.name} ${blSvc.name} 범종</b><div><small>${blSvc.n}번 칩니다. 맥놀이(울림이 커졌다 잦아듦)가 잦아들 때 치면 맑게 울려요</small></div><button type="button" data-bell="strike">🔔 종 치기</button>`;
-    if (html !== blSig) { blSig = html; blBox.innerHTML = html; }
+    if (html !== blSig) { blSig = html; showCard(blBox, html); }
     if (html) {
       const on = [...MT_SIDE, ['meteor', 300]].map(([id, y]) => { const el = D.getElementById?.('journey-' + id); return el?.classList?.contains?.('on') ? (parseInt(el.style?.bottom, 10) || y) : null; }).filter(y => y !== null);
       const b = [300, 410, 520, 630, 740, 850, 970].find(y => on.every(o => Math.abs(o - y) >= 110)) ?? 300;
@@ -2612,7 +2633,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     if (b) html = `<b>⛵ 떠가는 중</b><div><small>${Math.round(b.d)} m</small></div>`;
     else if (btMsg && now < btMsgT) html = btMsg + (btOk ? btn : '');
     else if (btOk) html = `<b>⛵ 종이배</b><div><small>물을 보고 띄우면 물길을 따라 흘러가요. ${BT_GOAL} m 넘게 보내 보세요</small></div>` + btn;
-    if (html !== btSig) { btSig = html; btBox.innerHTML = html; }
+    if (html !== btSig) { btSig = html; showCard(btBox, html); }
     btBox.classList[html ? 'add' : 'remove']('on');
   }
   function checkBoat(x, z, now = Date.now()) {
@@ -2697,7 +2718,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       else html += `<div><small>가장 먼 메아리 ${ecRun.ev.far} m</small></div>` + (ecRun.ev.rec ? '<div><small>이 도시 가장 먼 메아리</small></div>' : '');
       if (all && ecOk) html += '<button type="button" data-echo="shout">🏔️ 다시 외치기</button>';
     } else if (ecOk) html = `<b>🏔️ 메아리</b><div><small>외치기 좋은 데예요. ${EC_GOAL} m 넘게 먼 메아리를 들어 보세요</small></div><button type="button" data-echo="shout">🏔️ 야호 외치기</button>`;
-    if (html !== ecSig) { ecSig = html; ecBox.innerHTML = html; }
+    if (html !== ecSig) { ecSig = html; showCard(ecBox, html); }
     ecBox.classList[html ? 'add' : 'remove']('on');
   }
   function checkEcho(x, z, now = Date.now()) {
@@ -3209,16 +3230,21 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, amb(f))]));
   // 아래 이름들은 감싼 것(safe)으로 가림
   let radioChkRef = null; // 19차: 떠난 도시의 라디오와 퀴즈를 내리는 점검 (아래에서 채움)
-  if (G?.st?.pos) { const iv = setInterval(() => { try { radioChkRef?.(); } catch {} try { flushHeld(G.st.pos.x, G.st.pos.z); } catch {} safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z); safe.checkJegi(G.st.pos.x, G.st.pos.z); safe.checkPigeons(G.st.pos.x, G.st.pos.z); safe.checkKite(G.st.pos.x, G.st.pos.z); safe.checkFish(G.st.pos.x, G.st.pos.z); safe.checkBusk(G.st.pos.x, G.st.pos.z); safe.checkPicnic(G.st.pos.x, G.st.pos.z); safe.checkSnow(G.st.pos.x, G.st.pos.z); safe.checkFire(G.st.pos.x, G.st.pos.z); safe.checkStone(G.st.pos.x, G.st.pos.z); safe.checkPuddle(G.st.pos.x, G.st.pos.z); safe.checkBubble(G.st.pos.x, G.st.pos.z); safe.checkPlane(G.st.pos.x, G.st.pos.z); safe.checkEcho(G.st.pos.x, G.st.pos.z); safe.checkYut(G.st.pos.x, G.st.pos.z); safe.checkBoat(G.st.pos.x, G.st.pos.z); safe.checkTop(G.st.pos.x, G.st.pos.z); safe.checkVisit(G.st.pos.x, G.st.pos.z); safe.checkPinwheel(G.st.pos.x, G.st.pos.z); safe.checkTuho(G.st.pos.x, G.st.pos.z); safe.checkMeteor(G.st.pos.x, G.st.pos.z); safe.checkBell(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  function leaveDeparture() {
+    // Unload the departure scene without discovering stops through the window.
+    if (nearId) { frame.classList.remove('on'); nearId = null; }
+    dropStalls(); dropDeco(); dropFestStalls(); dropNight(); dropBiteLamps();
+  }
+  if (G?.st?.pos) { const iv = setInterval(() => { try { radioChkRef?.(); } catch {} if (aboard()) return leaveDeparture(); try { flushHeld(G.st.pos.x, G.st.pos.z); } catch {} safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z); safe.checkJegi(G.st.pos.x, G.st.pos.z); safe.checkPigeons(G.st.pos.x, G.st.pos.z); safe.checkKite(G.st.pos.x, G.st.pos.z); safe.checkFish(G.st.pos.x, G.st.pos.z); safe.checkBusk(G.st.pos.x, G.st.pos.z); safe.checkPicnic(G.st.pos.x, G.st.pos.z); safe.checkSnow(G.st.pos.x, G.st.pos.z); safe.checkFire(G.st.pos.x, G.st.pos.z); safe.checkStone(G.st.pos.x, G.st.pos.z); safe.checkPuddle(G.st.pos.x, G.st.pos.z); safe.checkBubble(G.st.pos.x, G.st.pos.z); safe.checkPlane(G.st.pos.x, G.st.pos.z); safe.checkEcho(G.st.pos.x, G.st.pos.z); safe.checkYut(G.st.pos.x, G.st.pos.z); safe.checkBoat(G.st.pos.x, G.st.pos.z); safe.checkTop(G.st.pos.x, G.st.pos.z); safe.checkVisit(G.st.pos.x, G.st.pos.z); safe.checkPinwheel(G.st.pos.x, G.st.pos.z); safe.checkTuho(G.st.pos.x, G.st.pos.z); safe.checkMeteor(G.st.pos.x, G.st.pos.z); safe.checkBell(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
   let mealStop = null;
-  const unmark = () => { const m = map(); if (m && markD && m.dest === markD) m.dest = prevD || null; markD = prevD = mealStop = null; };
+  const unmark = () => { releasePin(prevD); markD = prevD = mealStop = null; };
   function setMark(m, spot, meal = null) {
-    if (!markD || m.dest !== markD) prevD = m.dest || null;
     mealStop = meal;
-    m.dest = markD = { x: spot.x, z: spot.z, label: spot.name };
+    prevD = setPin(m, prevD, { x: spot.x, z: spot.z, label: spot.name });
+    markD = prevD.marker;
   }
   function mark(x = lastX, z = lastZ, quiet = false) {
     const m = map(), nx = core.nextSpot(x, z);
@@ -3255,7 +3281,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     // 알림 끔이면 저절로 뜨는 도시 배너도 숨김(도장은 그대로 찍힘)
     if (toastLevel === 'off' && ambient) return;
     if (cineClosing || D.getElementById?.('city-cine')?.classList?.contains?.('on')) { cbWait = html; return; }
-    el.innerHTML = html; el.classList.add('on');
+    showCard(el, html); el.classList.add('on');
     // 22차 비평: 폰 세로에서 배너 윗변이 장소 카드(#hud)에 5 px 걸렸다. 장소 카드 바로 아래에 두고 남은 높이만큼만
     if (touch() && el.style) { const hb = D.getElementById?.('hud')?.getBoundingClientRect?.(), land = (globalThis.innerWidth || 0) > (globalThis.innerHeight || 0); if (hb && hb.bottom > 0 && !land) { el.style.top = Math.round(hb.bottom + 8) + 'px'; el.style.maxHeight = Math.max(120, Math.round((globalThis.innerHeight || 600) - hb.bottom - 240)) + 'px'; } else { el.style.top = ''; el.style.maxHeight = ''; } }
     stack(true); clearTimeout(hideT); clearTimeout(releaseT);
@@ -3367,6 +3393,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     if (list.some(r => r.gift)) save();
   };
   function tick(x, z) {
+    if (aboard()) return;
     lastX = x; lastZ = z;
     flushHeld(x, z);
     checkRail(x, z); checkPhoto(x, z);
@@ -3585,7 +3612,7 @@ body.mb-touch.mb-land:has(#city-quiz.on) #journey-radio{box-sizing:border-box;le
     if (ok) { try { reward?.(R.quiz[0], R.quiz[1]); } catch {} }
     qel.innerHTML = `<div class="qz-k"><span>${q.name}</span> 퀴즈</div><div class="qz-q">${q.q}</div>`
       + `<div class="qz-r">${ok ? `✅ 정답! 보너스 +${R.quiz[0]} XP, +${R.quiz[1].toLocaleString()}원` : '❌ 아쉬워요. 정답:'} <span>${q.opts[q.ans]}</span></div><div class="qz-s">근거: ${q.src}</div>`;
-    qT = setTimeout(closeQuiz, 3200);
+    lineIcons(qel); qT = setTimeout(closeQuiz, 3200);
     return ok;
   }
   function openQuiz(c, rnd) {
@@ -3628,7 +3655,17 @@ body.mb-touch.mb-land:has(#city-quiz.on) #journey-radio{box-sizing:border-box;le
     return {
       got: right > 0, title: `🧠 도시 퀴즈 (맞힘 ${right}/${asked})`,
       desc: (off ? '꺼 둠. ' : '') + '도시에 처음 닿으면 그 도시 문제 하나 (도, 인구 순위, 시장, 열차 노선: 게임 속 데이터의 사실만)',
-      btns: off ? [['🧠 퀴즈 다시 켜기', () => { delete core.saved.quizOff; save(); toast?.('🧠 도시 퀴즈를 다시 켰어요'); }]] : [],
+      btns: [
+        ...(off ? [['🧠 퀴즈 다시 켜기', () => { delete core.saved.quizOff; save(); toast?.('🧠 도시 퀴즈를 다시 켰어요'); }]] : []),
+        [englishPass() ? 'Local quiz practice' : '우리 고장 퀴즈 연습',async()=>{
+          try {
+            const {openPractice} = await import('./local-quiz/practice.js');
+            openPractice({en:englishPass(),current:core.current?.id});
+          } catch {
+            toast?.(englishPass()?'Could not load practice questions':'연습 문제를 불러오지 못했어요');
+          }
+        }],
+      ],
     };
   }
   // 정상 전망(view-core.js): 산 정상(아틀라스)과 언덕 위 사진 명소 가까이 걸어 올라 지형으로 확인한 높은 곳에 서면 화면 가운데 아래에 작은 안내
@@ -3686,12 +3723,12 @@ body.photo-mode #view-hint{display:none}`;
   const tour = createTourCore(tourCatalog(CITY_DATA.cities, toXZ), core.saved);
   let tourSelection = null;
   let tourD = null, tourPrevD = null;
-  const tourDest = () => {
-    const m = map(); if (!m) return;
+  const tourDest = (explicit = true) => {
     const nx = tour.next();
-    if (!nx) { if (tourD && m.dest === tourD) m.dest = tourPrevD || null; tourD = tourPrevD = null; return; }
-    if (!tourD || m.dest !== tourD) tourPrevD = m.dest || null;
-    m.dest = tourD = { x: nx.stop.x, z: nx.stop.z, label: nx.stop.name };
+    if (!nx) { releasePin(tourPrevD); tourD = tourPrevD = null; return; }
+    const m = map(); if (!m) return;
+    tourPrevD = setPin(m, tourPrevD, { x: nx.stop.x, z: nx.stop.z, label: nx.stop.name }, explicit);
+    tourD = tourPrevD?.marker;
   };
   function drawTourRoute(st) {
     const t = tour.active, cv = D.getElementById?.('minic'); if (!t || !cv || !st?.pos) return;
@@ -3762,13 +3799,14 @@ body.photo-mode #view-hint{display:none}`;
   function checkTour(x, z, now = Date.now()) {
     if (!tour.active) { regionalPass?.step(x, z); return null; }
     // 다시 불러온 판(저장된 진행 중 투어)도 미니맵 고리와 목적지를 이어 감
-    hookMini(); if (!tourD) tourDest();
+    hookMini(); if (!tourD || tourPrevD.map !== map()) tourDest(false);
     const ev = tour.step(x, z, now), R = REWARD;
     if (!ev) return null;
     if (ev.done) toast?.(`🏆 ${tourLabel(ev.tour)} 시티 투어 한 바퀴 완주! ${ev.stop.name}까지 ${ev.total}곳 +${R.tour[0]} XP, ${R.tour[1].toLocaleString()}원`);
     else toast?.(`🚌 ${tourLabel(ev.tour)} 시티 투어 ${ev.n}/${ev.total}: ${ev.stop.name} 도착! 다음 ${ev.next.stop.name} ${fmtD(Math.hypot(ev.next.stop.x - x, ev.next.stop.z - z))}`);
     try { reward?.(ev.done ? R.tour[0] : R.tourStop[0], ev.done ? R.tour[1] : R.tourStop[1]); } catch {}
-    tourDest(); save();
+    tourDest(false);
+    save();
     return ev;
   }
   function tourCard(x, z) {
@@ -4052,7 +4090,7 @@ body.photo-mode #view-hint{display:none}`;
     };
   }
   const acss = D.createElement('style');
-  acss.textContent = '.ach-row{margin:3px 0;font-size:13px}.ach-h{display:flex;align-items:baseline;gap:4px;white-space:nowrap}.ach-h span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.ach-h em{flex:none;margin-left:auto;font-style:normal;opacity:.8;font-variant-numeric:tabular-nums}.ach-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:2px}.ach-bar i{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#fde68a)}.ach-next{margin-top:6px;font-size:13px;opacity:.95}';
+  acss.textContent = '.ach-row{margin:3px 0;font-size:13px}.ach-h{display:flex;align-items:baseline;gap:4px;white-space:nowrap}.ach-h span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.ach-h .line-ic{flex:none;align-self:center;margin:0 .1em}.ach-h em{flex:none;margin-left:auto;font-style:normal;opacity:.8;font-variant-numeric:tabular-nums}.ach-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:2px}.ach-bar i{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#fde68a)}.ach-next{margin-top:6px;font-size:13px;opacity:.95}';
   D.head?.appendChild?.(acss);
   // 역 수집가(metro-core.js, 데이터 metro-data.js): 지방 도시철도는 탈 수 없으니 걸어서 역 출입구 30 m 안에 들면 그 역 수집.
   // 노선마다 배지(achieve-core 단계: 하나 🥉, 절반 🥈, 모두 🥇), 노선을 다 모으면 보상, 도시 노선을 모두 모으면 도시 완성
@@ -4166,7 +4204,7 @@ body.photo-mode #view-hint{display:none}`;
     if (touch() && quiz && !quiz.done && qel.classList?.contains?.('on')) { afterQuiz = () => { const q = G?.st?.pos; if (q && core.cityAt(q.x, q.z)?.id === delayed?.city) showRadio(r, ms); }; return; }
     radioLast = r;
     radio.innerHTML = `<b>${esc(r.title)}</b>` + r.lines.map(l => `<div>${l.icon} <span>${esc(l.text)}</span></div>`).join('');
-    radio.classList.add('on'); clearTimeout(radioT); radioT = setTimeout(() => { radio.classList.remove('on'); radioT = setTimeout(() => { if (!radio.classList.contains('on')) radio.innerHTML = ''; }, 600); }, ms);
+    lineIcons(radio); radio.classList.add('on'); clearTimeout(radioT); radioT = setTimeout(() => { radio.classList.remove('on'); radioT = setTimeout(() => { if (!radio.classList.contains('on')) radio.innerHTML = ''; }, 600); }, ms);
     radioCity = delayed.city;
   }
   // 19차 비평: 서귀포에 '부산 지역 라디오' 카드가 남았다. 그 도시를 떠나면(순간이동 포함) 바로 내린다
@@ -4560,7 +4598,8 @@ body.photo-mode #view-hint{display:none}`;
     tour.restore();
     tourSelection = null;
     weekly.sync(now);
-    if (hadTourDestination || !map()?.dest) tourDest();
+    // Refresh or release a tour hidden under another activity, too.
+    tourDest(hadTourDestination || !map()?.dest);
     const sum = saveSummary(core.saved);
     // 두 틀을 따로(겹친 틀은 영어 화면에서 로마자로 바뀜)
     const msg = mode === 'replace' ? `📥 여정을 덮어썼어요: 도시 ${sum.cities}곳, 발견 ${sum.spots}곳, 맛 지도 ${sum.food}곳, 철도 역 ${sum.rail}곳` : `📥 여정을 합쳤어요: 도시 ${sum.cities}곳, 발견 ${sum.spots}곳, 맛 지도 ${sum.food}곳, 철도 역 ${sum.rail}곳`;
@@ -4581,7 +4620,7 @@ body.photo-mode #view-hint{display:none}`;
       + '<div class="jc-msg" role="alert"></div><div class="jc-btns"><button type="button" data-m="merge">합치기</button><button type="button" data-m="replace">덮어쓰기</button><button type="button" data-m="close">닫기</button></div>';
     if (!D.getElementById?.('journey-code-css')) { const cs = D.createElement('style'); cs.id = 'journey-code-css'; cs.textContent = '#journey-code button{font:inherit;margin:4px 6px 0 0;padding:5px 12px;border-radius:8px;border:1px solid #60a5fa66;background:#1d4ed8cc;color:#fff;cursor:pointer}#journey-code button:focus-visible,#journey-code textarea:focus-visible{outline:2px solid #ffd36b;outline-offset:2px}#journey-code .jc-msg{min-height:1.4em;color:#fde68a}body.ui-z #journey-code{scale:var(--uiz);transform-origin:50% 0}'; D.head?.appendChild?.(cs); }
     Object.assign(b.style, { position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', zIndex: 60, width: 'min(440px,90vw)', color: '#fff', font: '13px/1.45 sans-serif' });
-    D.body.appendChild(b);
+    D.body.appendChild(b); lineIcons(b);
     const ta = b.querySelector?.('textarea'), msg = b.querySelector?.('.jc-msg');
     if (ta) { Object.assign(ta.style, { width: '100%', boxSizing: 'border-box', margin: '6px 0', font: '12px monospace', wordBreak: 'break-all' }); ta.value = prefill; }
     // 붙여 넣기 창이면 클립보드에서 읽어 보기(권한이 없으면 그냥 빈 칸)
@@ -4612,7 +4651,7 @@ body.photo-mode #view-hint{display:none}`;
       // Confirmation belongs to one exact code and is consumed on any attempt.
       if (m === 'replace' && armed !== code) {
         armed = code;
-        if (msg) msg.textContent = '⚠️ 덮어쓰면 이 브라우저의 여정이 코드 내용으로 바뀌어요. 한 번 더 누르면 덮어써요';
+        if (msg) { msg.textContent = '⚠️ 덮어쓰면 이 브라우저의 여정이 코드 내용으로 바뀌어요. 한 번 더 누르면 덮어써요'; lineIcons(msg); }
         return;
       }
       armed = null;

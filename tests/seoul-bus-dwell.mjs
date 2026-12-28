@@ -48,32 +48,40 @@ assert.ok(doors > 0, 'doors open on Seoul buses at a stop');
 
 // The doors shut, but the kerb lane stays blocked longer than the
 // 28 second cooldown. This must not consume a next-stop request.
-const ride = createTrafficManager({ scene:new THREE.Scene(), manifest, heightAt:() => 0, coverAt:() => 0, coll, st, streamer:null });
-await ride.readySignals;
-assert.ok(await ride.readyBusStops > 0, 'load Seoul transit stops before spawning');
-st.pos.set(X, 0, Z); ride.onTeleport(st.pos);
-const step = () => ride.update(1 / 30, st.pos, null, null);
-let bus;
-for (let i = 0; i < 30 * 240 && !bus; i++) {
-  step();
-  bus = ride.agents.find(a => a.isBus && a.active && a.doorAt != null && a.motion[2] > 0);
-}
-assert.ok(bus);
-const m = bus.motion, at = m[0], first = bus.edge, spawn = bus.spawnN;
-st.pos.set(m[4] - m[8] * 3, m[5], m[6] + m[7] * 3);
-assert.ok(ride.toggleBusRide());
-assert.equal(ride.busTrip.bus, bus);
-for (let i = 0; i < 30 * 40; i++) {
-  m[0] = at; m[1] = 0;
-  step();
-}
-assert.equal(bus.edge, first);
-assert.equal(ride.busTrip.stops, 0, 'no second call while blocked at the kerb');
-assert.equal(bus.doorAt, null);
-let left = false;
-for (let i = 0; i < 30 * 300 && !ride.busTrip.stops; i++) {
-  step();
-  if (bus.edge !== first) left = true;
+// Which bus is the first to stand shifts with a second of timing, and this world has none of the link roads: a route can end on
+// a road with no way on, where the cars stand for good (the one off Jongno 3-ga does). So the next bus to stand is tried, at
+// most three, until one comes to another stop. Every other check holds for each bus that is boarded.
+let ride, bus, left, spawn;
+for (let skip = 0; skip < 3; skip++) {
+  ride = createTrafficManager({ scene:new THREE.Scene(), manifest, heightAt:() => 0, coverAt:() => 0, coll, st, streamer:null });
+  await ride.readySignals;
+  assert.ok(await ride.readyBusStops > 0, 'load Seoul transit stops before spawning');
+  st.pos.set(X, 0, Z); ride.onTeleport(st.pos);
+  const step = () => ride.update(1 / 30, st.pos, null, null), stood = new Set();
+  bus = undefined;
+  for (let i = 0; i < 30 * 240 && !bus; i++) {
+    step();
+    for (const a of ride.agents) if (a.isBus && a.active && a.doorAt != null && a.motion[2] > 0 && !stood.has(a)) { stood.add(a); if (stood.size > skip) { bus = a; break; } }
+  }
+  assert.ok(bus);
+  const m = bus.motion, at = m[0], first = bus.edge;
+  spawn = bus.spawnN;
+  st.pos.set(m[4] - m[8] * 3, m[5], m[6] + m[7] * 3);
+  assert.ok(ride.toggleBusRide());
+  assert.equal(ride.busTrip.bus, bus);
+  for (let i = 0; i < 30 * 40; i++) {
+    m[0] = at; m[1] = 0;
+    step();
+  }
+  assert.equal(bus.edge, first);
+  assert.equal(ride.busTrip.stops, 0, 'no second call while blocked at the kerb');
+  assert.equal(bus.doorAt, null);
+  left = false;
+  for (let i = 0; i < 30 * 300 && !ride.busTrip.stops; i++) {
+    step();
+    if (bus.edge !== first) left = true;
+  }
+  if (ride.busTrip.stops) break;
 }
 assert.ok(left && bus.spawnN === spawn && ride.busTrip.stops === 1 && bus.doorAt != null,
   'the same vehicle can call again after leaving the road, including on a loop');

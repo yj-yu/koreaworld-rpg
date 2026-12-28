@@ -9,9 +9,72 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(import.meta.dirname, '..'), PUB = path.join(ROOT, 'public');
 const [mode, LA, LO, HOUR, MIN] = process.argv.slice(2);
 
+// Pyeongchang 224: Jinbu terminal, Jinbu station, the same terminal.
+// Use the shipped calls on a small directed ring so the full return trip
+// stays inside one streamed pass. A second lap tests an intermediate visit.
+async function terminalVisits(createBusService, twice) {
+  const route = 'pyeongchang:42601014';
+  const get = async url => {
+    if (url === 'bus/gangwon/index.json') return ['17_-1', '17_-2'];
+    if (!url.startsWith('bus/gangwon/t_')) return null;
+    const tile = JSON.parse(fs.readFileSync(path.join(PUB, url), 'utf8'));
+    tile.r = tile.r.filter(r => r[0] === route);
+    if (twice) {
+      const parts = tile.r[0][10];
+      const [i, d, stop] = parts.at(-1);
+      parts.push([i + 2, d + 389, stop]);
+    }
+    return tile;
+  };
+  const service = createBusService({ origin: { lat: 37.5665, lon: 126.978, kx: 88237, kz: 110950 }, get });
+  const points = [[139413.9, -7758.4], [139513.9, -7758.4], [140781.3, -8505], [140881.3, -8505]];
+  const nodes = points.map(([x, z], i) => [x, 0, z, [i]]);
+  const edges = points.map(([x, z], id) => {
+    const v = (id + 1) % points.length, [x1, z1] = points[v];
+    const L = Math.hypot(x1 - x, z1 - z), dx = (x1 - x) / L, dz = (z1 - z) / L;
+    return { id, u: id, v, L, c: 1, w: 8, pts: [x, z, x1, z1], cumLen: [0, L],
+      mx: (x + x1) / 2, mz: (z + z1) / 2, dx0: dx, dx1: dx, dz0: dz, dz1: dz };
+  });
+  const edgeBuckets = new Map(edges.map(e => [Math.floor(e.mx / 250) * 100003 + Math.floor(e.mz / 250), [e.id]]));
+  const x = 140000, z = -8100, terminal = edges[0], station = edges[2];
+  // The first load requests indices, the second requests the listed tiles.
+  for (let i = 0; i < 2; i++) { service.load(x, z); await new Promise(resolve => setImmediate(resolve)); }
+  const tick = () => service.tick({ x, z, hour: 8.5, dt: 0, fleet: [], days: [1, 2, 3], real: true });
+  tick();
+  const { routes: [pass] } = service.plan({ edges, nodes, edgeBuckets }, 0, edges.length, x, z, 2000);
+  assert.equal(pass.id, route);
+  assert.equal(pass.stop.get(terminal), pass.calls[0], 'a waiting rider sees the outbound visit');
+  assert.equal(pass.calls.length, twice ? 5 : 3);
+  const due = service.due(terminal);
+  assert.equal(due[0].min, 5, 'first bus at 08:35');
+  assert.ok(Math.abs(due[1].min - (twice ? 5 + 3890 / 480 : 161.25)) < 1e-8, 'no boarding on the final return');
+  assert.equal(service.due(station)[0].min, 5 + 1950 / 480);
+
+  service.skip(5);
+  tick();
+  const bus = { spawnN: 0, active: true, motion: [0] }, place = service.start(bus, true);
+  assert.equal(place.e, terminal);
+  bus.edge = terminal;
+  bus.spawnN++;
+  bus.motion[0] = place.s;
+  assert.deepEqual(service.at(bus, terminal), { takes: true, drops: false });
+  assert.equal(service.due(terminal, [bus])[0].bus, bus);
+  bus.servedStop = true;
+  assert.equal(service.due(terminal, [bus])[0].bus, twice ? bus : null);
+  if (twice) {
+    bus.kri = pass.calls[2].k;
+    assert.deepEqual(service.at(bus, terminal), { takes: true, drops: true });
+  }
+  bus.kri = pass.calls.at(-1).k;
+  bus.servedStop = false;
+  assert.equal(service.calls(bus, terminal), true, 'still stop for alighting');
+  assert.deepEqual(service.at(bus, terminal), { takes: false, drops: true });
+  assert.equal(service.due(terminal, [bus])[0].bus, null, 'no live pickup at the final visit');
+}
+
 if (!mode) {
   const { departures, joinTiles } = await import('../public/traffic-ext/bus-net.js');
-  const { layRoute, arcAt, trips } = await import('../public/traffic-ext/bus-service.js');
+  const { layRoute, arcAt, trips, createBusService } = await import('../public/traffic-ext/bus-service.js');
   const { nextStops } = await import('../public/journey/bus-ride-core.js');
   assert.deepEqual(departures([360, 1080, 4]), [360, 600, 840, 1080]);
   assert.deepEqual(departures([360, 420, 1080, -1]), [360, 420, 1080], 'three real departures are not spread evenly');
@@ -38,6 +101,35 @@ if (!mode) {
   assert.deepEqual(trips(line, week(2027, 1, 1)), [600 - 1440, 720, 660 + 1440]);
   assert.deepEqual(trips(line, week(2026, 12, 31)), [600 - 1440, 600, 720 + 1440]);
   globalThis.__game = { weekday: 6 }; assert.deepEqual(busDays(), [5, 6, 0]); delete globalThis.__game;
+  // Miryang's Gammul-ri line has one holiday departure and no Saturday
+  // service. Skip to 90 seconds before it without advancing the game day.
+  const tile = JSON.parse(fs.readFileSync(path.join(PUB, 'bus/gyeongnam/t_19_28.json'), 'utf8'));
+  const holiday = joinTiles([tile]).get('miryang:감물리');
+  const beforeSunday = [5, 6, 0];
+  assert.deepEqual(trips(holiday, beforeSunday), [1440 + 385]);
+  const clockAt = (hour, days) => {
+    const service = createBusService({ origin: { lat: 0, lon: 0, kx: 88000, kz: 111000 }, get: async () => null });
+    service.tick({ x: 0, z: 0, hour, dt: 0, fleet: [], days, real: true });
+    return service;
+  };
+  const clock = clockAt(23, beforeSunday);
+  assert.equal(clock.headway(holiday), 0);
+  clock.skip(60 + 385 - 1.5);
+  assert.equal(clock.headway(holiday), 1440);
+  assert.equal(clock.headway(holiday), clockAt(383.5 / 60, [6, 0, 1]).headway(holiday));
+
+  // Thursday night into a Friday holiday. The first and last intervals
+  // differ, so changing just the day without rebasing minutes also fails.
+  const intervals = { wd: [360, 380, 2], sun: [360, 375, 435, -1] };
+  const newYear = clockAt(23, week(2026, 12, 31));
+  newYear.skip(59);
+  assert.equal(newYear.headway(intervals), 20);
+  newYear.skip(1);
+  assert.equal(newYear.headway(intervals), 15);
+  newYear.skip(376);
+  assert.equal(newYear.headway(intervals), 60);
+  await terminalVisits(createBusService, false);
+  await terminalVisits(createBusService, true);
   console.log('[PASS] 1. timetable and route laying');
 
   const child = (...a) => {
@@ -116,9 +208,16 @@ for (let t = 0; t < MIN * 60; t += 1 / 15) {
     if (!a.active || !S.run(a)) continue;
     const p = S.passes[a.krt]; active++; all++; if (p?.seq.includes(a.edge)) on++;
     if (!(a.motion[2] > 0) || a.doorAt == null || !a.servedStop) continue;
-    const k = a.slot + ':' + a.spawnN + ':' + a.edge.id; if (seen.has(k)) continue; seen.add(k);
+    // A route that ends here may also start here. Count each actual layover
+    // once and exclude only the drop-off visit, not the entire service.
+    const k = a.slot + ':' + a.spawnN + ':' + a.edge.id + ':' + a.kri;
+    if (seen.has(k)) continue;
+    seen.add(k);
     if (p && !p.stop.has(a.edge)) wrong++;
-    if (a.edge === stop && !(p?.end && p.calls.at(-1).e === stop)) calls.push([p?.no, +(S.minute - t0).toFixed(1)]);
+    if (a.edge === stop && S.at(a, stop)?.takes) {
+      assert.ok(!p.end || a.kri !== p.calls.at(-1).k, 'a final arrival is never a pickup');
+      calls.push([p.no, +(S.minute - t0).toFixed(1)]);
+    }
   }
 }
 console.log(JSON.stringify({ passes: S.passes.length, stop: stop.sn, due, calls: calls.slice(0, 60), buses: +(active / n).toFixed(1), onRoute: +(on / all).toFixed(3), doors: seen.size, wrong }));

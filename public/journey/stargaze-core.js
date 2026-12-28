@@ -1,6 +1,7 @@
 // 별 보기: 맑은 시골 밤(night-sky.js 밝기 MIN_AMT 이상)에 Shift+L 로 하늘을 올려다봄. 은하수 띠 위 고도 LOOK_EL 쪽으로 카메라(__game.shot 자세)를 들고,
 // 놀이용 별자리 모양 4개(실제 별 목록 아님, 띠 둘레에 고정 배치)를 점과 선으로 그리고 이름을 붙임. 처음 한 번 도장. 번들 밖, three 는 게임이 주는 것(three-ns)만
 import { BAND_POLE } from './night-sky.js';
+import { lineIcons } from '../ui/line-icons.js';
 
 export const STAR_KEY = { label: 'Shift+L', code: 'KeyL', shift: true };
 export const MIN_AMT = 0.6, LOOK_EL = 48, LOOK_FOV = 75, EYE = 1.7, STAR_R = 18e3, STAR_REWARD = [80, 500];
@@ -126,7 +127,7 @@ export function createStargaze({ G, toXZ, saved, save = () => {}, toast = () => 
     if (active && amount() < MIN_AMT * 0.5) stop();
     const on = !active && !busy && canLook() && level() !== 'off';
     if (on && !hintEl) hintEl = el('star-hint');
-    if (hintEl) { if (on) hintEl.innerHTML = `⭐ <kbd>${STAR_KEY.label}</kbd> <span>밤하늘 올려다보기</span>`; hintEl.classList?.toggle?.('on', on); }
+    if (hintEl) { if (on) hintEl.innerHTML = `⭐ <kbd>${STAR_KEY.label}</kbd> <span>밤하늘 올려다보기</span>`, lineIcons(hintEl); hintEl.classList?.toggle?.('on', on); }
     return on;
   }
   return { start, stop, tick, onKey, get active() { return active; }, get hint() { return hintEl; }, canLook, placeNames };
