@@ -212,6 +212,20 @@ try {
   assert.equal(lookup(rows,'BUsOsANseong')[0].index,3);
   const ordered = lookup(rows,'',{x:0,z:0},(x,z)=>[x,z]);
   assert.ok(ordered.every((r,i)=>!i || ordered[i-1].km<=r.km));
+  // A district can have an unexpanded theme. Keep the other complete
+  // themes usable even when every subsequent request fails.
+  const ready = new Map(rows.map(row=>[row.category,row.routes]));
+  const base = (await sections.get('bus')[2]()).routes;
+  ready.set('bus',base);
+  const requested = [];
+  const offline = await checkpointIndex(areas,sections,signal,async key=>{
+    requested.push(key);
+    throw Error('offline');
+  },ready);
+  assert.deepEqual(requested,['bus']);
+  assert.deepEqual(offline.missing,new Set(['bus']));
+  assert.equal(offline.rows.length,rows.length-rows.filter(r=>r.category==='bus').length+base.length);
+  assert.ok(offline.rows.every(r=>r.category==='bus' ? !r.routes : r.routes===ready.get(r.category)));
   const partial = await checkpointIndex(areas,sections,signal,async()=>{throw Error('offline');});
   assert.deepEqual(partial.missing,categories);
   assert.ok(partial.rows.every(row=>row.routes===undefined));

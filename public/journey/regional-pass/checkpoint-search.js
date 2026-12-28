@@ -4,14 +4,17 @@ import {fromPlayer} from './planner.js';
 
 // Keep route objects in this view only. A missing expansion still leaves the
 // base journeys searchable. Use the atlas for district attribution and order.
-export async function checkpointIndex(areas,sections,signal,more=extend) {
+export async function checkpointIndex(areas,sections,signal,more=extend,ready) {
   const groups = await Promise.all([...sections].map(async ([key,section])=>{
     try {
       const data = await section[2]();
       signal.throwIfAborted();
-      let routes = data.routes;
-      try { routes = routes.concat(await more(key,signal)); }
-      catch { signal.throwIfAborted(); }
+      // A base-only district visit must still request its expansion.
+      let routes = ready?.get(key) ?? data.routes;
+      if (routes===data.routes) {
+        try { routes = routes.concat(await more(key,signal)); }
+        catch { signal.throwIfAborted(); }
+      }
       return [key,{data,routes,byId:new Map(routes.map(r=>[r.id,r]))}];
     } catch {
       signal.throwIfAborted();
