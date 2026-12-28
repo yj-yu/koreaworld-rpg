@@ -602,7 +602,8 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
   // nearby stranger or shared destination cannot establish present company.
   // Never send the other person's name, ID or relationship list to a worker.
   const calendar={};
-  function company(id,g=globalThis.__game) {
+  let walking, change=0;
+  function company(id,g=globalThis.__game,observe) {
     const npc=typeof g?.npc==='function'?g.npc():g?.npc;
     if (!id || npc?.talkingTo!==id || npc.guestOnly) return;
     const owner=g.residentBody?.person?.uuid??npc.life?.n?.uuid;
@@ -618,10 +619,22 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
       npc.active?.find(t=>t?.cmp===id));
     if (!live(b) || b.npc.uuid===id || !(Math.hypot(b.x-a.x,b.z-a.z)<=2.6) ||
         !calendar.sameLevel?.(a,b)) return;
+    // Only an explicit question needs a way to compare the two ends of
+    // a slow reply. Keep a weak reference to one pair, never a resident list.
+    function present(tie) {
+      if (tie && observe) {
+        if (!walking?.has(a.npc) || !walking.has(b.npc)) {
+          walking=new WeakSet([a.npc,b.npc]);
+          change++;
+        }
+        observe(change);
+      }
+      return tie;
+    }
     if (a._cp) {
       if (b._cp!==a || !(npc.active?.includes(b) || npc.crowd?.includes(b))) return;
       const tie=calendar.censusTie?.(a.npc.sim,b.npc.sim);
-      if (tie) return tie;
+      if (tie) return present(tie);
       // Non-census populations keep the relationship calculation private.
       // Their simulator records the kind when it forms this walking pair.
       const log=globalThis.__seoulsim?.so?.log??npc.encounters;
@@ -630,14 +643,14 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
         const entry=log[j];
         if (!Array.isArray(entry) || !((entry[2]===id && entry[4]===peer) ||
             (entry[2]===peer && entry[4]===id))) continue;
-        if (['fam_walk','cow_walk','sch_walk'].includes(entry[6])) return entry[6].slice(0,3);
+        if (['fam_walk','cow_walk','sch_walk'].includes(entry[6])) return present(entry[6].slice(0,3));
       }
       return;
     }
     const lead=a.cmp?b:a,follow=a.cmp?a:b;
     const tie=lead.npc.rel?.find?.(r=>r?.[0]===follow.npc.uuid)?.[1];
     if (follow.cmp!==lead.npc.uuid || !['f','c','n'].includes(tie)) return;
-    return calendar.introductionTie?.(lead.npc,follow.npc);
+    return present(calendar.introductionTie?.(lead.npc,follow.npc));
   }
   function recall(id,text,english) {
     const row=minds.get(id);

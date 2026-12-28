@@ -107,6 +107,8 @@ for (const ko of [true,false]) {
   for (const pair of [row.current,row.upcoming,row.hobby]) assert.ok(!requests[0][0].content.includes(pair[+!ko]));
   assert.doesNotMatch(JSON.stringify(requests),/private-id|private-name|카메라 들고 동네 출사/);
   if (ko) {
+    assert.doesNotMatch(requests[0][0].content,/대한민국|직장인|세,|가상 시민/);
+    assert.ok(requests[0][0].content.length<120);
     await ask(0,true);
     reply=()=>'제일 마음에 드는 건, '+photo;
     assert.equal((await ask(1)).text,photo);
@@ -142,6 +144,7 @@ for (const ko of [true,false]) {
   for (const bad of [first.replaceAll(' ','  ').replace('.','!'), q[1], row.current[+!ko],
     ko?'기분이 좋으세요.':'You feel good.', 'Assistant: SECRET', '119', '18:30',
     ko?'제일 마음에 드는 건, 빵을 먹는 거예요.':'I like a fresh loaf of bread.',
+    ko?'해요체로 말하면, 골목에 비치는 햇빛이 좋아요.':'One English sentence about sunlight.',
     ko?'내 말투로 한 문장만, 골목이 참 예뻐요.':'One short English sentence about light.']) {
     await ask(0,true);
     const before=requests.length;
@@ -285,6 +288,60 @@ for (const ko of [true,false]) {
     assert.doesNotMatch(JSON.stringify(current),/PRIVATE/);
     assert.doesNotMatch(turn(current,'잘 지내세요?',true).system,/PRIVATE/);
     assert.equal(turn(current,'저랑 같이 걷지 않을래요?',true).direct,undefined);
+    assert.equal(menu.walk,undefined);
+    assert.ok(current.walk > 0 && current.walk === (await scene(sense)).walk);
+    for (const ko of [true,false]) {
+      const feel=ko?'같이 걸으니까 어때요?':'How does it feel to walk with them?';
+      const qs=ko?'둘이 걸으니 기분이 어때요?':"What's it like walking together?";
+      const answer=ko?'발소리가 나란히 들려서 마음이 편해요.':'Our footsteps together put me at ease.';
+      const requests=[],out=[];
+      let speak=()=>answer;
+      const ai={close(){},async run(_,id,messages) { requests.push(messages); return speak(); }};
+      const chat=conversation(ai,full=>scene(full?sense:undefined),ko), view=chat.sync(current);
+      const send={isDestroyed:()=>false,send:(_,value)=>out.push(value)};
+      const ask=(text,directOnly=false)=>chat.ask(send,'small',{text,revision:view.revision,directOnly});
+      assert.equal(view.walk,undefined);
+      assert.ok((await ask(ko?q:'Who are you walking with?',true)).text);
+      assert.equal(await ask(feel,true),undefined);
+      assert.equal(requests.length,0);
+      assert.equal((await ask(feel)).text,answer);
+      assert.equal(requests[0].length,2);
+      assert.doesNotMatch(JSON.stringify(requests),/PRIVATE|동료|colleague|school|occupation|[0-9]/);
+      await ask(ko?'하늘이 어때요?':'How is the sky?');
+      assert.equal(requests.at(-1).length,2,'no conversation about the pair in later chat');
+      assert.equal((await ask(qs)).text,answer);
+      assert.equal(requests.at(-1).length,2,'no older questions in the walking scene');
+      lead.b5=[0,0,-.9,0];
+      speak=()=>ko?'제 친구랑 걸으니까 좋아요.':'Walking with my friend is fun.';
+      assert.match((await ask(feel)).text,ko?/말없이/:/silence/);
+      speak=()=>ko?'민지랑 걸으니까 좋아요.':'I love walking with Alex.';
+      assert.match((await ask(feel)).text,ko?/말없이/:/silence/);
+      speak=()=>{g.weather={mode:'rain'};return answer;};
+      assert.match((await ask(feel)).text,ko?/빗소리/:/rain/);
+      delete g.weather;
+      // Even another colleague is a new walking partner.
+      speak=()=>{
+        lead.npc.rel.push(['OTHER','c']);
+        npc.active=[lead,{...follower,npc:{...follower.npc,uuid:'OTHER'}}];
+        return answer;
+      };
+      const changed=(await ask(feel)).text;
+      assert.notEqual(changed,answer);
+      assert.equal(out.at(-1),changed);
+      lead.npc.rel.pop();
+      npc.active=[lead,follower];
+      speak=()=>{follower.y=3;return answer;};
+      assert.equal((await ask(qs)).text,changed);
+      const calls=requests.length;
+      assert.match((await ask(feel)).text,ko?/확실히/:/sure/);
+      assert.equal(requests.length,calls,'never ask a model to invent a companion');
+      follower.y=0;
+      delete lead.b5;
+      const tired=turn({...current,facts:{need:'tired'}},feel,ko);
+      assert.match(tired.focus.fallback,ko?/다리/:/legs/);
+      assert.ok(!turn({...current,walk:undefined},qs,ko).system);
+      assert.notEqual(turn(current,ko?'저랑 같이 걸을래요?':'Will you walk with me?',ko).focus?.walking,true);
+    }
     lead.npc.rel[0][1]='f';
     npc.talkingTo='PRIVATE';
     assert.match(turn(await scene(sense),'Who are you walking with?',false).direct,/a friend/);

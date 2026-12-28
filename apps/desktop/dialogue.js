@@ -44,6 +44,32 @@ const tones = {
   kind:['다정한','좋아하는 사람들과 나누고 싶은 기분이에요.','It makes me want to share the feeling with the people I care about.']
 };
 
+// Walking together is a live observation. Use the resident's current
+// need, the weather or a trait of their gait, without telling the model
+// who is beside them or what their relationship is.
+const walks = {
+  hungry:['배가 고프니 같이 걸으면서 음식 얘기를 하고 싶어요.','I’m hungry, so I feel like talking about food as we walk.'],
+  tired:['다리가 무거워도 나란히 걸으면 덜 지쳐요.','My legs feel heavy, but walking together makes it easier.'],
+  talk:['옆에 이야기할 사람이 있으니 발걸음이 가벼워요.','I feel lighter with someone to talk to as I walk.'],
+  break:['나란히 걸으면서 잠깐 숨을 돌리니 좋아요.','It feels good to take a breather and walk side by side.'],
+  rain:['빗소리 사이로 옆에서 발소리가 들리니 마음이 놓여요.','Hearing footsteps beside me in the rain is comforting.'],
+  snow:['눈 오는 길에 둘이 발맞춰 걷는 게 좋아요.','I like walking in step as the snow comes down.'],
+  heat:['더워도 같이 걸으면 길이 조금 짧게 느껴져요.','Even in the heat, walking together makes the way feel shorter.'],
+  outgoing:['나란히 걸으니 자꾸 이야기가 하고 싶어져요.','Walking side by side makes me want to chat.'],
+  quiet:['말없이 걸어도 옆에서 발소리가 나면 마음이 편해요.','Even in silence, the sound of footsteps beside me puts me at ease.'],
+  careful:['서로 발을 맞춰 걸을 때 마음이 놓여요.','I feel at ease when we settle into the same pace.'],
+  curious:['같이 걸으면 눈에 띄는 걸 바로 얘기할 수 있어서 좋아요.','I like being able to point things out as we walk.'],
+  kind:['발맞춰 걷다 보면 괜히 웃음이 나요.','Falling into step together makes me smile.'],
+  easy:['발걸음이 슬슬 맞아 가는 게 좋아요.','I like how our steps start to fall into rhythm.']
+};
+function walkingLine(s,ko) {
+  const need = s.facts?.need;
+  const mood = ['hungry','tired','talk','break'].includes(need) ? need :
+    ['rain','snow','heat'].includes(s.weather) ? s.weather :
+    typeof s.tone === 'string' && Object.hasOwn(tones,s.tone) ? s.tone : 'easy';
+  return walks[mood][ko ? 0 : 1];
+}
+
 // Focus a short follow-up on the last verified answer. In particular,
 // a shift and lunch can both be true but neither explains a love of art.
 function hobbyTurn(s, previous, hobby, short, ko, tone) {
@@ -59,11 +85,10 @@ function hobbyTurn(s, previous, hobby, short, ko, tone) {
   if (more) {
     const mood = tone?.[ko ? 1 : 2] || (ko ? '그런 순간이 기다려져요.' : 'I look forward to moments like that.');
     return { interest:key, fallback:mood === previous.pair[1].content ? idea : mood,
-      hint:(ko ? '지금 내 기분을 한국어 한 문장으로 말해요. ' :
-        'Express this feeling in my own words in one short English sentence. ') + mood };
+      hint:ko ? mood : 'Express this feeling in my own words in one short English sentence. ' + mood };
   }
   return { interest:key, reason:true,
-    hint:(ko ? '한국어 한 문장만. 내가 좋아하는 점을 그대로 전달하세요. ' :
+    hint:(ko ? '내가 좋아하는 점을 그대로 전달하세요. ' :
       'Express this thought in your own words in one short English sentence. ') + idea,
     fallback:idea };
 }
@@ -156,7 +181,7 @@ async function scene(observe) {
     return { actor:'', name:'', session:result.session };
   if (seat) result.service = seat.served ? 'served' : 'seated';
   if (nearby && pos) {
-    result.company = window.__koopDetail?.company?.(id,g);
+    result.company = window.__koopDetail?.company?.(id,g, tag => { result.walk = tag; });
     // Use the same expressed traits as gait and idle cues. No personality
     // vector, biography or relationship score crosses into inference.
     const trait = nearby.b5;
@@ -225,6 +250,14 @@ function turn(s, question, ko, previous) {
   const dinner = friend && s.dined === true && (ko ? '같이 앉아서 식사했던 자리, 기억나요.' : 'I remember sitting together for a meal.');
   const table = ['served','seated'].includes(s.facts?.doing) && row?.current?.[i];
   const short = question.trim().toLowerCase().replace(/[?？!. ]+$/,'').replace(/\s+/g,'');
+  if (/^(?:(?:지금)?(?:둘이(?:서)?(?:같이)?|같이|함께|나란히)(?:걸으니(?:까)?|걸으면|걷는(?:건|기분은|게))(?:기분이?)?어(?:때요|때|떠세요|떤가요)|what(?:'s|’s|is)itlikewalkingtogether|howdoesitfeeltowalk(?:together|withthem)|howdoyoufeelwalkingtogether)$/.test(short)) {
+    if (!['fam','friend','sch','cow','colleague','nb'].includes(s.company) || !Number.isSafeInteger(s.walk) || s.walk < 1)
+      return { direct:unknown };
+    const fallback = walkingLine(s,ko);
+    return { system:(ko ? '나란히 걷는 지금 내 느낌이에요. 한국어 해요체 한 문장만. 이름이나 관계를 덧붙이지 말아요.\n' :
+      'Say how it feels walking together right now in one short English sentence. No names or relationships.\n') + fallback,
+      focus:{ walking:true, fallback } };
+  }
   if (/^(?:(?:우리)?(?:친구(?:예요|야|죠|인가요)|무슨사이(?:예요|야|죠))|arewefriends)$/.test(short))
     return { direct:friend || returning || unknown };
   if (/^(?:(?:혹시)?(?:(?:저|나)(?:를)?)?기억(?:나세요|나요|해요|하나요|하세요|나|해)|(?:우리)?(?:전에)?만난적있(?:어요|어|나요)|doyourememberme|havewemetbefore)$/.test(short))
@@ -240,9 +273,12 @@ function turn(s, question, ko, previous) {
   const occupation = typeof s.role === 'string' && Object.hasOwn(roles,s.role) ? roles[s.role] : '주민';
   const trait = typeof s.tone === 'string' && Object.hasOwn(tones,s.tone) ? tones[s.tone] : undefined;
   const tone = trait ? trait[0] + ' ' : '';
-  const context = buildCitizenPrompt({ name:'한 사람', age:s.age, occupation:tone + occupation, region, hour, weather,
-    register:s.familiar === true ? 'banmal' : 'haeyo' });
+  // A focused Korean answer already has this person's words in the
+  // previous pair. Keep the prompt short and leave age and location out.
   const focus = hobbyTurn(s,previous,row?.hobby?.[i],short,ko,trait);
+  const context = focus && ko ? '현재 내 느낌을 한국어 해요체 한 문장으로 짧게 바꿔 말해요. 사실이나 이름을 더하지 말아요.' :
+    buildCitizenPrompt({ name:'한 사람', age:s.age, occupation:tone + occupation, region, hour, weather,
+      register:s.familiar === true ? 'banmal' : 'haeyo' });
   if (focus) return { system:context + '\n' + focus.hint, follow:true, focus };
   const facts = row ? [row.hobby, row.previous, row.current, row.upcoming, row.condition, row.meeting,
     row.report, row.call !== row.action && row.call, row.help !== row.action && row.help, row.police, row.ambulance]
@@ -272,12 +308,22 @@ function isImpression(line,focus,prior,row,ko) {
   const i = ko ? 0 : 1;
   const compact = value => value.toLowerCase().replace(/[\s\p{P}]/gu,'');
   const answer = compact(line);
-  if ([...prior.map(m => m.content),row.hobby[i],row.current?.[i],row.upcoming?.[i],row.condition?.[i]]
+  if ([...prior.map(m => m.content),row?.hobby?.[i],row?.current?.[i],row?.upcoming?.[i],row?.condition?.[i]]
       .some(value => value && compact(value) === answer)) return false;
-  if (/[?？]|(?:세요|시죠)[.!。！]?$|그날|들어는|들는|기분이?\s*드려요|한\s*문장|[1일]인칭|한국어로|\b(?:you|your|was|were|one (?:short )?(?:English )?sentence|in my own words)\b/i.test(line)) return false;
+  if (/[?？]|(?:세요|시죠)[.!。！]?$|그날|들어는|들는|기분이?\s*드려요|해요체|말투로|한\s*문장|[1일]인칭|한국어로|\b(?:you|your|was|were|one (?:short )?(?:English )?sentence|in my own words)\b/i.test(line)) return false;
   // Past-tense endings in Korean use a doubled final s (e.g. 봤, 했).
   // Keep present 있다 and the modal 겠.
   if (ko && line.replace(/[있겠]/g,'').normalize('NFD').includes('\u11bb')) return false;
+  // These short follow-ups describe a feeling. Reject a new plot or
+  // an unexplained switch to fear or distress in place of that feeling.
+  if (ko && !focus.reason && /마지막|결말|끝나는|불안|화가 나|무서|두려|괴로|슬퍼/.test(line)) return false;
+  if (focus.walking) {
+    // Discard a likely name, title or new relationship.
+    if (ko ? /[가-힣]{2,5}(?:랑|하고|과|와|씨|님)(?:\s|이랑|을|를)|[a-z]/i.test(line) :
+      /\s[A-Z][a-z]|^[A-Z][a-z]+ (?:and I|walks|makes|is my)\b/.test(line)) return false;
+    if (/\d|내일|다음|우리|너랑|당신|친구|연인|가족|동료|이웃|애인|선생|학생|씨랑|님과|\b(?:tomorrow|plan|date|friend|partner|colleague|family|neighbou?r|school|told|together with)\b/i.test(line)) return false;
+    return /걷|걸음|걸으|발소리|나란히|마음|기분|든든|편안|차분|안심|즐거|설레|행복|좋아|\b(?:walk|step|footstep|pace|stride|comfort|feel|ease|calm|light|smile|relax|together)/i.test(line);
+  }
   if (!focus.reason) return true;
   // A feeling need not share a word with the hobby. For concrete details
   // look for at least a fragment of the topic before accepting a tangent.
@@ -298,6 +344,7 @@ function opinion(text,s,ko,focus,prior) {
   if (ko && focus?.reason) line = line.replace(/^(?:그런데,\s*)?(?:(?:제일|가장)\s*마음에\s*(?:드는|들(?:어)?는)\s*(?:건|것은)|(?:내가|제가)\s*좋아하는\s*점은)[, ]+/, '');
   // The Korean question uses 그때 ("then"). Put a simple feeling back
   // into the present, never rewrite an action or an earlier appointment.
+  if (ko && focus?.reason) line = line.replace(/마음에 드는 게요([.!。！]?)$/, '마음에 들어요$1');
   if (ko && focus && !focus.reason) line = line
     .replace(/(기분|느낌)이었어요([.!。！]?)$/, '$1이에요$2')
     .replace(/(기분|느낌)이 들었어요([.!。！]?)$/, '$1이 들어요$2')
@@ -354,7 +401,8 @@ function conversation(ai, read, ko) {
     // a previous "we are waiting" into the next turn's model history.
     if (service !== s.service) { service = s.service; forget(); }
     // Do not pass actor IDs to either the panel or the model.
-    return { ...s, actor:actor ? String(revision) : '', revision };
+    const { walk, ...view } = s;
+    return { ...view, actor:actor ? String(revision) : '', revision };
   }
   async function ask(sender, id, input) {
     const value = input?.text;
@@ -378,19 +426,30 @@ function conversation(ai, read, ko) {
         if (directOnly) return;
         const previous = topic;
         const aboutPlan = follow && topic.plan;
-        const messages = [{ role:'system', content:system }, ...(follow ? topic.pair : history.flatMap(h => h.pair)), user];
+        const prior = focus?.walking ? [] : follow ? topic.pair : history.flatMap(h => h.pair);
+        const messages = [{ role:'system', content:system }, ...prior, user];
         text = await ai.run('chat', id, messages, line => {
           if (!s.actor && alive()) sender.send('koop:words', sanitizeLlmReply(line));
         }, s.actor ? sentence : undefined);
         if (!text || !alive()) return;
         const now = await read(!!(aboutPlan || focus));
         if (!alive() || sync(now).revision !== input.revision || now.service !== s.service || previous !== topic) return;
-        if (focus && now.facts?.hobby !== focus.interest ||
+        if (focus?.interest && now.facts?.hobby !== focus.interest ||
             aboutPlan && (now.facts?.next !== s.facts.next || now.facts.nextMinute !== s.facts.nextMinute)) {
           forget();
           return;
         }
-        text = s.actor ? opinion(text,s,ko,focus,topic?.pair) : sanitizeLlmReply(text);
+        text = s.actor ? opinion(text,s,ko,focus,prior) : sanitizeLlmReply(text);
+        if (focus?.walking) {
+          // A slower PC can finish the sentence after the pair have parted
+          // or changed companions. Never attribute it to the next passer-by.
+          if (now.walk !== s.walk || now.company !== s.company)
+            text = ko ? '지금은 뭐라고 답하기 어렵네요.' : 'It’s hard to say just now.';
+          else {
+            const current = walkingLine(now,ko);
+            if (current !== focus.fallback) text = current;
+          }
+        }
       }
       if (!text || !alive()) return;
       // Use the existing transcript's scroll-to-latest path for the final
@@ -402,10 +461,10 @@ function conversation(ai, read, ko) {
       // the plan itself, without seeing a clock time or a countdown.
       const pair = [user, { role:'assistant', content:plan || text }];
       topic = direct ? { pair, plan, minute } :
-        focus && !topic.interest ? { pair, interest:focus.interest } : undefined;
+        focus?.interest && !topic.interest ? { pair, interest:focus.interest } : undefined;
       // Internal tags expire with their pair. Only the text goes to the
       // model, even when the second follow-up is still in the transcript.
-      history = direct ? [] : [...history, { pair, interest:focus?.interest }].slice(-2);
+      history = direct || focus?.walking ? [] : [...history, { pair, interest:focus?.interest }].slice(-2);
       return { text, actor:actor ? String(revision) : '', name:s.name };
     } finally { typing = false; }
   }
