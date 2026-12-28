@@ -36,6 +36,16 @@ for(let i=101*101*3;i<mesh.pos.length;i+=3){
 for (const cached of [shared, dry]) {
   assert.deepEqual(await buildTerrainTileMesh(bank, true, true, null, cached), mesh);
 }
+// Leave during preparation and return with the same DEM. A retired
+// ticket cannot publish its survey or consume the next visit's heights.
+const survey = structuredClone(dry);
+assert.equal(await buildTerrainTileMesh(bank,false,true,null,dry,true,()=>false),null);
+const card = await buildTerrainTileMesh(bank,false,true,null,dry,false,()=>true);
+assert.ok(card.cut.length && card.packed.length);
+for (const key of ['pos','norm','col','bs','lake']) assert.deepEqual(card[key],mesh[key]);
+assert.equal(card.idx.length,mesh.idx.length);
+assert.deepEqual(dry,survey);
+assert.deepEqual(await buildTerrainTileMesh(bank,true,true,null,dry),mesh);
 // A replacement with the same tile coordinates must not reuse a stale surface.
 const before = reads;
 assert.deepEqual(await buildTerrainTileMesh(Uint8Array.from(lake), true, true, null, shared), cold);

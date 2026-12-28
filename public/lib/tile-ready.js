@@ -1,11 +1,18 @@
 // What a finished tile needs before it can go to the graphics card. The builder does it beside the game (finish), and the page
 // itself for tiles made elsewhere, in slices of a frame (src/shell-pool.js).
-import { split } from './clusters.js';
+import { regroup, split } from './clusters.js';
 import { facadeGrid } from './facade-grid.js';
 
 // Large packs are cut into runs of neighbouring triangles, so a tile you stand in does not also draw what is behind you.
 // A run ends at RUN triangles, or earlier when it would stretch past SPAN metres. The drawing order never changes.
 export const RUN = 512, FEW = 96, SPAN = 60;
+
+// Terrain comes in long rows. Its heights never overlap, so the same
+// triangles can be grouped into squares on either side of the worker.
+export function* runs(pos, idx, flat, sliced) {
+  if (flat) idx = yield* regroup(pos, idx, sliced);
+  return [idx, (yield* split(pos, idx, null, sliced, RUN, FEW, SPAN)).data];
+}
 
 // Normals go to the card in 8 bytes instead of 12, 16 bits an axis.
 // Handled between two pauses. With 4096 one slice in a few hundred took about 2 ms, probably before the browser had compiled the loop.

@@ -9,8 +9,7 @@
 import { spent, whole, onCard } from './spent.js';
 import * as THREE from './three-ns.js';
 import { DataTexture } from 'three';
-import { regroup, split } from './clusters.js';
-import { packNormals, STEP, RUN, FEW, SPAN } from '../public/lib/tile-ready.js';
+import { runs, packNormals, STEP, RUN } from '../public/lib/tile-ready.js';
 
 const ATTRS = [['position', 'pos', 3], ['surfaceDetail', 'detail', 1], ['normal', 'norm', 3], ['color', 'col', 3], ['uv', 'uv', 2]];
 const MAXD = 4096; // 페이지,패스당 최대 드로우(64² ID 텍스처)
@@ -389,11 +388,6 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
   }
   if (typeof document === 'object') setInterval(sweep, 5e3).unref?.(); // between frames, never while a page is being drawn (unref: node tests exit)
 
-  function* runs(pos, idx, flat, sliced) {
-    // Terrain comes in long rows. Its heights never overlap, so it may be regrouped into squares.
-    if (flat) idx = yield* regroup(pos, idx, sliced);
-    return [idx, (yield* split(pos, idx, null, sliced, RUN, FEW, SPAN)).data];
-  }
   // Tiles that came in a flight, one after another once it is over and nothing waits for its upload.
   const uncut = new Map();
   let cutting = null;
