@@ -2,7 +2,7 @@
 // 전국 표본의 일과는 워커가 계산한다. 주변 사람만 상세 객체로 만든다.
 // 서버 모드, 동기 시험, 자료 로드 실패와 기존 연구 상황판에는 이전 인구 모형을 유지한다.
 import { createPopulation, decodeCapacity, copySchedule, stateAt, queryLocal, warmLocal, groupOf, ACT, ROLE, NO_CHUNK, ROLE_GROUP, setTerm, setWeekendDow, setLeave, LEAVE_DAY, ROLE_MIX, setShopOff, SHOP_OFF, setKidAcad, KID_ACAD } from './citizen-sim.js';
-import { censusTie } from './citizen-ties.js';
+import { canStop, censusTie, sameLevel } from './citizen-ties.js';
 import { planOutings } from './daily-life.js';
 import { sampleKoPersona } from './ko-personas.js';
 import { isSchoolBreak, dayOfYearMs, kstDate } from '../lib/kr-holidays.js';
@@ -635,13 +635,14 @@ export function create(capBuf, o = {}) {
     if (P.home[a] === P.home[b] && !(mix(Math.min(a * 64 + p.replica, b * 64 + q.replica), Math.max(a * 64 + p.replica, b * 64 + q.replica)) & 3)) return 'nb';
     return 0;
   }
-  const interrupted = a => a.ab || a.kdT || a.hl || a.xg || a._crossWalk || a.talkT > 0 || a.grT > 0 || a.specT > 0;
+  const interrupted = a => !canStop(a) || a.hl || a.fell || a._rd || a._rb || a.stall || a.sit || a._escort || a.cmp ||
+    a._np?.meal || a.talkT > 0 || a.grT > 0 || a.specT > 0;
   // Companions snap to a sidewalk or approach over flat ground. Never
   // move a walker from the viaduct to somebody on the street below.
   const free = (a, t) => !a.ch?.sky && !a.ch?.wy && !a._cp && !a.st && !(a.wt > 0) && !(a.wv > 0) && !interrupted(a) && a.activity !== 'exercise_run' && !((a._mt || -1e9) > t - 60);
   // The approach uses a short straight walk. Only reserve it on continuous,
   // unobstructed pavement. Actors further apart can meet as their paths converge.
-  const meetings = [];
+  const meetings = [], walks = [];
   // A short-lived follow-up belongs to this pair, never their display names or actor objects.
   const recent = new Map();
   function clearPath(a, b, d) {
@@ -733,16 +734,54 @@ export function create(capBuf, o = {}) {
     e.style.cssText = 'position:fixed;left:0;top:0;z-index:25;pointer-events:none;max-width:200px;padding:4px 10px;border-radius:14px;background:#fffffff2;color:#1f2937;font:600 12px system-ui,sans-serif;box-shadow:0 2px 8px #0003;white-space:nowrap;display:none';
     document.body.appendChild(e); return bubs[i] = e;
   }
-  function together(a, b, all) {
-    return a._cp === b && b._cp === a && !interrupted(a) && !interrupted(b) &&
-      Math.hypot(a.x - b.x, a.z - b.z) <= 2.6 && all.includes(a) && all.includes(b);
+  // Test the destination as well as the two starting points. The near
+  // shoulder may be occupied, over a kerb or just inside the camera.
+  function shoulder(a, sd, far) {
+    const x = a.x + Math.cos(a.yaw || 0) * sd, z = a.z - Math.sin(a.yaw || 0) * sd;
+    const place = { x, z, y:a.y };
+    if (!far(place) || o.ok && !o.ok(x,z)) return;
+    const y = a.y + .9;
+    if (o.coll?.push({x,z,y}, .22, y) || !clearPath(a,place,.75)) return;
+    return place;
+  }
+  function together({a,b,na,nb}, all) {
+    return a._cp === b && b._cp === a && a.npc === na && b.npc === nb && a.activity === b.activity &&
+      !interrupted(a) && !interrupted(b) && sameLevel(a,b) && Math.hypot(a.x-b.x,a.z-b.z) <= 2.6 &&
+      all.includes(a) && all.includes(b);
+  }
+  // Keep the pair through a brief detour. Release a broken link even if
+  // its other end has left the active list or been given to a new person.
+  function walkTalk(all, cp, J) {
+    for (let i = walks.length-1; i >= 0; i--) {
+      const w = walks[i], { a, b, k } = w;
+      const near = sameLevel(a,b) && (a.x-b.x)**2 + (a.z-b.z)**2 <= 16;
+      if (near) w.apart = 0;
+      else if (!w.apart) w.apart = so.t;
+      // Four metres and five seconds are estimates for losing one another.
+      if (a._cp !== b || b._cp !== a || a.npc !== w.na || b.npc !== w.nb || a.activity !== b.activity ||
+          a.ab || b.ab || !all.includes(a) || !all.includes(b) || w.apart && so.t-w.apart >= 5) {
+        if (a._cp === b) { a._cp = undefined; a._wt = undefined; }
+        if (b._cp === a) b._cp = undefined;
+        walks.splice(i,1);
+        continue;
+      }
+      if (!(a._wt < so.t)) continue;
+      a._wt = so.t + (J.walkTalk || 20) + (a.hs0 % 7);
+      if (cp && (a.x-cp.x)**2 + (a.z-cp.z)**2 > 1600 || !together(w,all)) continue;
+      if (a.y != null && b.y != null && !clearPath(a,b,Math.hypot(a.x-b.x,a.z-b.z))) continue;
+      const Lk = J.lines[k], h = mix(a.hs0 | 0, Math.floor(so.t));
+      o.shareNews?.(a.npc,b.npc);
+      const topic = h % Lk.c.length;
+      so.say.push({ a, walk:w, walkWith:b, s:Lk.c[topic].replace('{g}', a.npc.districtShort || '동네'), t0:so.t },
+        { a:b, walk:w, walkWith:a, s:Lk.d[topic], t0:so.t + (J.gap || 1.9) });
+    }
   }
   function tick(all, dt) {
     so.t += dt; so.all = all; mindPoll(dt); const J = so.J; if (!J) return;
     if (meetings.length) updateMeetings(all);
     // 말풍선: J.bubble 초 동안만 머리 위에 띄운다
     so.say = so.say.filter(q => !q.meeting?.closed && so.t < q.t0 + (J.bubble || 1.9) &&
-      (!q.walkWith || together(q.a, q.walkWith, all)));
+      (!q.walk || together(q.walk, all)));
     let bi = 0;
     for (const q of so.say) {
       if (so.t < q.t0 || !V) continue;
@@ -763,27 +802,22 @@ export function create(capBuf, o = {}) {
       (!o.unseen || o.unseen(a.x, a.z, Number.isFinite(a.y) ? a.y : undefined));
     for (const a of L) {
       if (a._sj) continue; a._sj = 1;
-      if (!free(a, so.t) || !far(a)) continue;
+      if (a.marketWalk || a._np || !free(a, so.t) || !far(a)) continue;
       for (const b of L) {
-        if (b === a || !free(b, so.t) || !far(b)) continue;
+        if (b === a || b.marketWalk || b._np || a.activity !== b.activity || !free(b, so.t)) continue;
         const k = tie(a.npc.sim, b.npc.sim); if (!k || k === 'nb' || (mix(a.hs0 | 0, b.hs0 | 0) % 100) / 100 >= (J.walk?.[k] ?? 0)) continue;
         const sd = (b.hs0 & 1 ? 1 : -1) * 0.75;
-        Object.assign(b, { pts: a.pts, ch: a.ch, vi: a.vi, d: a.d, ln: a.ln, sw: a.sw, zone: a.zone, x: a.x + Math.cos(a.yaw || 0) * sd, z: a.z - Math.sin(a.yaw || 0) * sd, y: null, _tv: -1, spd: a.spd, activity: a.activity, wt: 0 });
+        if (!far(b) || !sameLevel(a,b)) continue;
+        const place = shoulder(a,sd,far) || shoulder(a,-sd,far);
+        if (!place) continue;
+        Object.assign(b, { pts: a.pts, ch: a.ch, vi: a.vi, d: a.d, ln: a.ln, sw: a.sw, zone: a.zone, x:place.x, z:place.z, y:null, _tv:-1, wt:0 });
+        walks.push({ a, b, k, na:a.npc, nb:b.npc, apart:0 });
         a._cp = b; b._cp = a; a._wt = so.t + 4 + (a.hs0 % 9); so.n[k]++;
         so.log.push([new Date().toISOString(), (o.hr?.() ?? 12).toFixed(2), a.npc.uuid, a.npc.displayName, b.npc.uuid, b.npc.displayName, k + '_walk', a.npc.districtShort || '', Math.round(a.x), Math.round(a.z)]);
         break;
       }
     }
-    for (const a of L) {
-      const b = a._cp; if (!b || b._cp !== a || !(a._wt < so.t) || b.ab) continue;
-      a._wt = so.t + (J.walkTalk || 20) + (a.hs0 % 7);
-      if (cp && (a.x - cp.x) ** 2 + (a.z - cp.z) ** 2 > 1600) continue;
-      const k = tie(a.npc.sim, b.npc.sim) || 'nb', Lk = J.lines[k], h = mix(a.hs0 | 0, Math.floor(so.t));
-      if (!together(a, b, all)) continue;
-      o.shareNews?.(a.npc,b.npc);
-      const topic = h % Lk.c.length;
-      so.say.push({ a, walkWith: b, s: Lk.c[topic].replace('{g}', a.npc.districtShort || '동네'), t0: so.t }, { a: b, walkWith: a, s: Lk.d[topic], t0: so.t + (J.gap || 1.9) });
-    }
+    if (walks.length) walkTalk(all,cp,J);
     // 셋이 되는 대화: 이야기 중인 두 사람 곁(6 m 안)을 지나던 아는 사람이 다가와 삼각형으로 선다 (F-formation, Kendon 1990).
     // 두 사람도 셋의 가운데를 보도록 돌아선다. 끼어드는 확률은 관계별 만남 확률의 절반 (추정)
     for (const m of meetings) {

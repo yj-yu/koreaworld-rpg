@@ -1,4 +1,5 @@
 import { hourSeconds } from './daily-life.js';
+import { sameLevel } from './citizen-ties.js';
 
 // 날씨 걷는 속도 배(거리 시민 a.spd): 비는 서둘러 1.1, 눈 오는 동안 0.9(쌓인 눈 위 0.1 m/s 느림, Liang 외 2020),
 //   그친 뒤 3 cm 넘게 쌓인 눈길 WALK_WX.snowL, 언 보도 WALK_WX.ice(Shintani 외 2003: 20~30대 마른 보도 1.43, 언 보도 1.14 m/s; Barwolff 외 2021 인용).
@@ -51,10 +52,23 @@ function crowdHurry(a, dt, age) {
   return left > (a._clear ? 0 : 3) && left <= 6 + (a.hs0 & 1);
 }
 
+// People walking the same way ease off for the slower walker, retaining
+// their own pace on a crossing. Use the gap along the path, so sharing the
+// pavement side by side does not slow both of them. The gain is estimated.
+function together(a,b,fx,fz) {
+  if (b._cp !== a || !a.isCrowd || a.pts !== b.pts || a.d !== b.d || !(b.spd > 0) ||
+      a.xg || a._crossWalk || b.xg || b._crossWalk || a.re?.hot || b.re?.hot || b.fell ||
+      b.ab || b.kdT || !sameLevel(a,b)) return a.spd;
+  const x = a.x-b.x, z = a.z-b.z;
+  if (x*x+z*z > 16) return a.spd;
+  const slower = Math.min(a.spd,b.spd);
+  return Math.min(a.spd, Math.max(slower*.55, slower-(x*fx+z*fz)*.65));
+}
+
 // 속도는 m/s, 시간은 초. 회피, 코너, 횡단보도에서는 걷고 앞이 트인 뒤에 다시 가속한다.
 // 보행 회피기가 직전 프레임에 계산한 감속률을 재사용한다. 현재 프레임의 회피와 제동은 별도 적용.
 export function streetPace(a, dt, slippery, nearPlayer, fx, fz) {
-  const walk = a.spd, age = +a.npc?.age;
+  const walk = a._cp ? together(a,a._cp,fx,fz) : a.spd, age = +a.npc?.age;
   const jog = a._jog ?? (a.activity === 'exercise_run');
   const hurry = a._rush || (a.isCrowd && a._jog == null && !jog && crowdHurry(a, dt, age));
   if (!jog && !hurry && !a._brisk && !(a._pace > walk)) {
