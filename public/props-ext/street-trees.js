@@ -362,7 +362,8 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
       let c = 0, s = 0;
       for (const [d, i] of list) {
         if (d >= radius) break;
-        const [im, at] = close && d < twigs && c < CAP[0] ? [close, c++] : [street, s++];
+        const full = close && d < twigs && c < CAP[0] && !scene.userData.prunedTree?.(species, a[i + 12], a[i + 14]);
+        const [im, at] = full ? [close, c++] : [street, s++];
         for (let k = 0; k < 16; k++) im.instanceMatrix.array[at * 16 + k] = a[i + k];
       }
       for (const [im, n] of [[close, c], [street, s]]) if (im) {

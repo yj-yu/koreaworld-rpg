@@ -7,6 +7,7 @@
 //   out.text(str, x, z, nx, nz, half width, y foot, height, [r, g, b]) letters on a face that looks along (nx, nz), the shared Korean sign glyphs
 //   out.path(x, z, y, yaw, [[t, h], ...], half width, rail) a walkable strip along local +x (t metres on, top h above y), rail: height of side rails or 0
 //   OWN (optional): the sites go into a mesh of their own (one draw call more near them), at full range on every setting
+//   SHADED (optional): that mesh casts no shadow for these sites, their shade is drawn into them
 //   out.crown(pool, x, y, z, height, width, yaw, lean x, lean z) a tree of the streamer's own pools ('pine', 'zelk', 'gink'; no draw call), taken away with the site.
 //   Only yield between small steps: work is cut at 2 ms a frame. Nothing is built before the ground and roads round the site are loaded.
 // env: { THREE, H(x, z) ground height, cover(x, z) land cover (3 = water), free(x, z, r) no building, road, water or solid prop within r,
@@ -35,7 +36,7 @@ import { createSeaFarms } from './sea-farms.js';
 import { createSquidBoats } from './squid-boats.js';
 import { createSolarParks } from './solar-parks.js';
 import { createIndustry } from '../industry/index.js';
-import { naturePool, sculpt, CAP, LOW } from './kit.js';
+import { naturePool, sculpt, CAP, LOW, WORN } from './kit.js';
 import { bareAt } from '../lib/tree-season.js';
 import { wearProp } from '../app-ext/prop-wear.js';
 import { solidsOf } from '../traffic-ext/moving-solids.js';
@@ -65,18 +66,43 @@ export function strip(P, hw, rail) {
   }
   return out;
 }
+// The player must stay near a ready site for three successive scans.
+// Keep only observations from this scan and the preceding one. Crossing
+// many villages in flight must not accumulate keys for every place passed.
+export function siteReadiness() {
+  let current = new Map(), prior = new Map();
+  return {
+    begin() {
+      const reuse = prior;
+      prior = current;
+      current = reuse;
+      current.clear();
+    },
+    observed(key) {
+      if (current.has(key)) return false;
+      const count = (prior.get(key) || 0) + 1;
+      current.set(key, count);
+      // Allow another attempt on later scans when start did not retain a job.
+      return count >= 3;
+    },
+    get size() { return current.size + prior.size; }
+  };
+}
+
 export function createNature({ THREE, atlas, line }, scene) {
-  const G = () => globalThis.__game, mods = [], built = new Map(), wait = new Map(), jobs = [], pool = naturePool(THREE, scene, m => wearProp(m, { foot: false, amount: .6 }), atlas);
+  const G = () => globalThis.__game, mods = [], built = new Map(), wait = siteReadiness(), jobs = [], pool = naturePool(THREE, scene, m => wearProp(m, { foot: false, amount: .6, where: WORN }), atlas);
   let own = null; // a second mesh of the same kind, made only near sites of a module that exports OWN: large things seen from afar, which the trees round them would push out
   let dead = 0, raf = 0, lx = 1e9, lz = 1e9, ver = 0, seen = -1, glow = null;
   const stats = scene.userData.nature = { built, sites: 0, tris: 0, maxMs: 0, failed: [] };
   const low = () => { const g = G(); return !!g?.mobile?.lowSpecActive || g?.env?.quality === 'low'; };
   const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
   const at = { x: 0, z: 0 };
+  const visit = new AbortController();
   const env = {
+    signal: visit.signal,
     THREE, H: (x, z) => G().heightAt(x, z), cover: (x, z) => G().coverAt(x, z),
     xz(lat, lon) { const o = G().manifest.origin; return [(lon - o.lon) * o.kx, -(lat - o.lat) * o.kz]; },
-    json: f => fetch(new URL('data/' + f, document.baseURI)).then(r => r.json()),
+    json: (f, signal) => fetch(new URL('data/' + f, document.baseURI), { signal }).then(r => r.json()),
     unzip: f => fetch(new URL('data/' + f, document.baseURI)).then(r => { if (!r.ok) throw Error(f + ' ' + r.status); return new Response(r.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer(); }), // a deflated file, as an ArrayBuffer
     // nearest way whose edge lies within r: { way, d } (d: metres from its edge, below 0 on it). way: { pts [[x, z], ...], w, c, bridge }
     road(x, z, r) { let best = null, bd = r; for (const w of G().streamer.roadWaysAround(x, z, r + 20)) for (let i = 0; i + 1 < w.pts.length; i++) { const a = w.pts[i], b = w.pts[i + 1], d = segD(x, z, a[0], a[1], b[0], b[1]) - w.w / 2; if (d < bd) { bd = d; best = w; } } return best && { way: best, d: bd }; },
@@ -93,7 +119,7 @@ export function createNature({ THREE, atlas, line }, scene) {
   // the drying yards: solid fish, leaves and fruit round the player, and the people at work
   const hanging = createNear(() => import('./hanging.js'), m => m.createHanging(env, scene));
   const crew = createNear(() => import('./yard-crew.js'), m => m.createYardCrew(env, scene));
-  let country = null; // villages, farmyards, canals, hills, harbours and roadsides outside Seoul, public/countryside: more modules for the shared mesh
+  let country = false; // villages, farmyards, canals, hills, harbours and roadsides outside Seoul, public/countryside: more modules for the shared mesh
   function nearby(P, light) {
     boats.tick(seaFarms.here, P.x, P.z, light, pool.U.uNatGlow.value);
     icemen.tick(lakeIce.stats.on && lakeIce.stats.most >= 13, P.x, P.z, light);
@@ -102,7 +128,11 @@ export function createNature({ THREE, atlas, line }, scene) {
     crew.tick(yard < 260, P.x, P.z, light);
     stats.workBoats = boats.stats; stats.iceFishing = icemen.stats; stats.hanging = hanging.stats; stats.yardCrew = crew.stats;
   }
-  for (const f of LIST) f().then(async m => { const data = await m.load?.(env); if (!dead) mods.push({ m, data }); }).catch(e => stats.failed.push(String(e)));
+  for (const f of LIST) f().then(async m => {
+    if (dead) return;
+    const data = await m.load?.(env);
+    if (!dead) mods.push({ m, data });
+  }).catch(e => { if (!dead) stats.failed.push(String(e)); });
   function drop(k) { const b = built.get(k), ex = G()?.streamer?.collider?.extra; built.delete(k); if (ex && b.coll.length) { const s = new Set(b.coll); let n = 0; for (let i = 0; i < ex.length; i++) if (!s.has(ex[i])) ex[n++] = ex[i]; ex.length = n; } for (const o of b.ways) solidsOf()?.remove(o); for (const free of b.trees) free(); ver++; }
   function start(m, s, k) {
     const out = { far: sculpt(), near: sculpt(), coll: [], ways: [], words: [], crowns: [], crown(...a) { out.crowns.push(a); }, path(x, z, y, yaw, P, hw, rail = 0) { const fx = Math.cos(yaw), fz = -Math.sin(yaw); for (const { t, parts } of strip(P, hw, rail)) out.ways.push([parts, x + fx * t, y, z + fz * t, fx, fz]); }, text(...a) { out.words.push(a); }, solid(x, z, r, top) { out.coll.push({ pts: new Float32Array([x - r, z - r, x + r, z - r, x + r, z + r, x - r, z + r]), x0: x - r, z0: z - r, x1: x + r, z1: z + r, top }); } };
@@ -122,7 +152,7 @@ export function createNature({ THREE, atlas, line }, scene) {
     if (r.done) {
       jobs.shift(); const o = j.out, ax = Math.round(j.s.x), az = Math.round(j.s.z);
       const reg = o?.ways.length ? solidsOf() : null, ways = reg ? o.ways.map(([parts, ...at]) => { const b = reg.add(parts); reg.move(b, ...at); return b; }) : [];
-      built.set(j.k, { ways, trees: o?.crowns.length ? plantCrowns(G().streamer, o.crowns) : [], x: j.s.x, z: j.s.z, r: j.s.r || 0, R: j.m.R, F: j.m.FINE || 70, own: j.m.OWN, far: o ? o.far.done(ax, az) : { n: 0 }, near: o ? o.near.done(ax, az) : { n: 0 }, coll: o ? o.coll : [], words: o?.words.length && atlas ? letters(o.words, ax, az) : null });
+      built.set(j.k, { ways, trees: o?.crowns.length ? plantCrowns(G().streamer, o.crowns) : [], x: j.s.x, z: j.s.z, r: j.s.r || 0, R: j.m.R, F: j.m.FINE || 70, own: j.m.OWN, shaded: j.m.SHADED, far: o ? o.far.done(ax, az) : { n: 0 }, near: o ? o.near.done(ax, az) : { n: 0 }, coll: o ? o.coll : [], words: o?.words.length && atlas ? letters(o.words, ax, az) : null });
       if (o?.coll.length) G().streamer.collider.extra.push(...o.coll); ver++;
     }
     const ms = performance.now() - t0; if (ms > stats.maxMs) { stats.maxMs = ms; stats.slowest = j.k; } // the longest slice and whose it was
@@ -132,10 +162,16 @@ export function createNature({ THREE, atlas, line }, scene) {
   const tick = setInterval(() => {
     const g = G(), P = g?.st?.pos; if (dead || !P || !g.streamer?.collider?.kindAt || !g.streamer.roadsOfChunk || !g.manifest?.origin) return;
     sea.tick(P.x, P.z);
-    if (!country && Math.hypot(P.x, P.z) > 13000) country = import('../countryside/index.js').then(c => c.loadCountry(env, t => { if (!dead) mods.push(t); }, e => stats.failed.push(String(e))), () => { country = null; });
+    if (!country && Math.hypot(P.x, P.z) > 13000) {
+      country = true;
+      import('../countryside/index.js').then(c =>
+        c.loadCountry(env, t => { if (!dead) mods.push(t); }, e => stats.failed.push(String(e)), visit.signal),
+      () => { country = false; });
+    }
+    wait.begin();
     for (const { m, data } of mods) { const listed = m.follows && new Set(); for (const s of m.sites(data, P.x, P.z, m.R + 40, env)) {
       const k = m.id + ':' + s.k; listed?.add(k); if (s.was && built.has(k) && built.has(m.id + ':' + s.was)) drop(m.id + ':' + s.was); if (built.has(k) || jobs.some(j => j.k === k) || !ready(s)) continue;
-      const n = (wait.get(k) || 0) + 1; if (n < 3) { wait.set(k, n); continue; } wait.delete(k); start(m, s, k);
+      if (wait.observed(k)) start(m, s, k);
     }
     if (listed) for (const k of left(built, listed, m.id + ':' + m.follows)) drop(k); }
     peaks.tick(P.x, P.z);
@@ -151,11 +187,23 @@ export function createNature({ THREE, atlas, line }, scene) {
     const L = low(), parts = [], big = [];
     for (const [id, b] of built) { const d = D(b), k = L && !b.own ? .55 : 1, to = b.own ? big : parts; if (d < b.R * k) to.push({ id, d, g: b.far }); if (d < b.F * k) to.push({ id: id + '+', d: d + (b.own ? 1e4 : 5), g: b.near }); if (b.words && d < TEXT_R) parts.push({ id: id + '"', d, g: b.words }); }
     stats.tris = pool.show(parts.sort((a, b) => a.d - b.d), L ? LOW : CAP) / 3; stats.sites = built.size;
-    if (big.length && !own) { own = naturePool(THREE, scene, m => wearProp(m, { foot: false, amount: .6 }), null, 'nature-large'); own.U.uNatFill.value = pool.U.uNatFill.value; }
-    if (own) { stats.large = own.show(big.sort((a, b) => a.d - b.d)) / 3; if (!big.length) { own.dispose(); own = null; } }
+    if (big.length && !own) { own = naturePool(THREE, scene, m => wearProp(m, { foot: false, amount: .6, where: WORN }), null, 'nature-large'); own.U.uNatFill.value = pool.U.uNatFill.value; }
+    if (own) { own.mesh.castShadow = big.some(q => !built.get(q.id.replace(/\+$/, ''))?.shaded); stats.large = own.show(big.sort((a, b) => a.d - b.d)) / 3; if (!big.length) { own.dispose(); own = null; } }
   }, 500);
   stats.peaks = peaks;
   stats.industry = plants.stats;
   stats.sea = sea.stats; stats.farms = farms.stats; stats.beams = lights.stats; stats.solar = sun.stats; stats.farmland = farmland.stats; stats.seaFarms = seaFarms.stats; stats.squid = squid.stats; stats.flatWalk = flatWalk.stats; stats.mudLife = mudLife.stats; stats.winterBirds = winterBirds.stats; stats.lakeIce = lakeIce.stats;
-  return { stats, dispose() { dead = 1; clearInterval(tick); cancelAnimationFrame(raf); for (const k of [...built.keys()]) drop(k); pool.dispose(); own?.dispose(); peaks.dispose(); silver.dispose(); domes.dispose(); maisan.dispose(); sanbang.dispose(); halla.dispose(); ulsan.dispose(); falls.dispose(); weir.dispose(); singok.dispose(); hillWoods.dispose(); woods.dispose(); winterBirds.dispose(); sea.dispose(); balloon.dispose(); farms.dispose(); lights.dispose(); sun.dispose(); farmland.dispose(); seaFarms.dispose(); squid.dispose(); boats.dispose(); icemen.dispose(); hanging.dispose(); crew.dispose(); plants.dispose(); flatWalk.dispose(); mudLife.dispose(); lakeIce.dispose(); jeju?.dispose?.(); } };
+  return { stats, dispose() {
+    if (dead) return;
+    dead = 1;
+    visit.abort();
+    clearInterval(tick);
+    cancelAnimationFrame(raf);
+    jobs.length = mods.length = 0;
+    for (const k of [...built.keys()]) drop(k);
+    pool.dispose(); own?.dispose(); peaks.dispose(); silver.dispose(); domes.dispose(); maisan.dispose(); sanbang.dispose(); halla.dispose(); ulsan.dispose();
+    falls.dispose(); weir.dispose(); singok.dispose(); hillWoods.dispose(); woods.dispose(); winterBirds.dispose(); sea.dispose(); balloon.dispose(); farms.dispose();
+    lights.dispose(); sun.dispose(); farmland.dispose(); seaFarms.dispose(); squid.dispose(); boats.dispose(); icemen.dispose(); hanging.dispose(); crew.dispose(); plants.dispose(); flatWalk.dispose();
+    mudLife.dispose(); lakeIce.dispose(); jeju?.dispose?.();
+  } };
 }

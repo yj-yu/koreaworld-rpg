@@ -11,7 +11,7 @@ const button = (key, text, n) =>
 
 export async function districtGuide(action, options, io) {
   const { enN, labels } = options;
-  const { index, province, rows, district, category, result } = await openDirectory(action, options, io);
+  const { index, province, rows, district, category, result, pager } = await openDirectory(action, options, io);
   const cache = { index, province, rows };
   const view = (back, label, buttons, places = [], note = '') => ({
     head: '<nav class=kr>' + button(back, '뒤로') + '<b>' + label + '</b>' + buttons + '</nav>' + note,
@@ -37,6 +37,11 @@ export async function districtGuide(action, options, io) {
   const [kind, total] = category;
   const places = result.rows.map(row => toRow(row, index.sources, index.areas));
   const note = result.partial ? '<p>일부 지역의 결과입니다.</p>' : '';
-  const label = name + ', ' + labels[kind] + ' (' + places.length + '/' + total + ')';
-  return view(key, label, places.length ? button('access:choose', '주변 둘러보기') : '', places, note);
+  const { start } = pager.current;
+  const range = start ? (start + 1) + '-' + (start + places.length) : places.length;
+  const label = name + ', ' + labels[kind] + ' (' + range + '/' + total + ')';
+  const buttons = (start ? button('district:prev', '이전') : '') +
+    (pager.next ? button('district:next', '다음') : '') +
+    (places.length ? button('access:choose', '주변 둘러보기') : '');
+  return { ...view(key, label, buttons, places, note), pager };
 }

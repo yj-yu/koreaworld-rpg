@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { createHash } from 'node:crypto';
 import { parseSync } from 'vite';
 import { publicScriptsIn } from './helpers/public-scripts.mjs';
 import { publicVersions, versionHtml } from '../scripts/vite-public-modules.mjs';
@@ -64,6 +65,12 @@ assert.match(get('chunks/manifest.json'), /\/chunks\/manifest\.json\?[\w-]{6}$/)
 assert.equal(get(get('data/traffic-meta.json')), get('data/traffic-meta.json'), 'one key, never two');
 assert.equal(get('chunks/c_0_0.bin?AbC1'), 'chunks/c_0_0.bin?AbC1');
 assert.equal(get('index.html.id'), 'index.html.id');
+// Only the mutable trail catalog belongs to the boot key map.
+assert.match(get('data/trails/index.json'), /\/data\/trails\/index\.json\?[\w-]{6}$/);
+assert.doesNotMatch(wrap, /data\/trails\/[0-9a-f]{16}\.json/);
+const pageKey = JSON.parse(fs.readFileSync('dist/data/trails/index.json')).routes[0].pages[0];
+const detailUrl = 'data/trails/' + pageKey + '.json?v=' + pageKey.slice(0, 10);
+assert.equal(get(detailUrl), detailUrl);
 assert.match(get(new Request(new URL('zones/snu-roads.glb', page))), /\/zones\/snu-roads\.glb\?[\w-]{6}$/, 'model loaders pass a Request');
 // Map tiles: the manifest gives each its key.
 const manifest = JSON.parse(fs.readFileSync('dist/chunks/manifest.json')), tile = tileKeys(manifest, unpackChunkIndex(manifest.chunksP));
@@ -98,7 +105,16 @@ try {
   put('page.js', "import './leaf.js'; export const w = new Worker(new URL('./worker.js', import.meta.url));");
   put('worker.js', "import { a } from './leaf.js'; a();");
   put('leaf.js', 'export const a = 1;'); put('other.js', 'export {};'); put('classic.js', 'var x;');
+  fs.mkdirSync(dir + '/data/trails', { recursive: true });
+  const body = '{"0":{}}', key = createHash('sha256').update(body).digest('hex').slice(0, 16);
+  const detail = 'data/trails/' + key + '.json';
+  put(detail, body);
+  put('data/trails/index.json', '{}');
+  put('data/trails/notes.json', '[]');
   const one = publicVersions(dir); put('leaf.js', 'export const a = 2;'); const two = publicVersions(dir);
+  assert.deepEqual(Object.keys(one.data).sort(), ['data/trails/index.json', 'data/trails/notes.json']);
+  put(detail, body + ' ');
+  assert.throws(() => publicVersions(dir), /Incorrect trail page digest/);
   const changed = [...one.modules.keys()].filter(f => one.modules.get(f) !== two.modules.get(f)).sort();
   assert.deepEqual(changed, ['leaf.js', 'page.js', 'worker.js']);
   assert.match(versionHtml("<!doctype html><script>s.src = new URL('classic.js', b)</script>", one), /new URL\('classic\.js\?[\w-]{6}'/);

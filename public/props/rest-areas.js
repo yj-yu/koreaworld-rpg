@@ -145,7 +145,7 @@ export function make(L) {
       const sites = sitesOf(d), chunks = byChunk(sites);
       const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QT = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), NV = new THREE.Vector3(), V = new THREE.Vector3(), SC = new THREE.Vector3(), C = new THREE.Color();
       inner = createStreetProps({
-        ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [600, 360], move: 60, target: 'coll', col: true,
+        ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), compact: true, maxCount: MAX, radius: [600, 360], move: 60, target: 'coll', col: true,
         // 정밀도로지도에 있는 휴게소, 졸음쉼터(rest-survey/)는 실측 윤곽과 길로 그리고, 같은 자리(id)의 추정 배치는 뺀다. 자료를 못 받으면 추정 배치 그대로
         compute: function* (ctx) {
           if (!isKr(o, ctx)) return [];

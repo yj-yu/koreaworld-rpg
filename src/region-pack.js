@@ -8,7 +8,7 @@ export function regionPack(buffer, buildings) {
   if (u8.length < header || dv.getUint32(0, true) !== magic ||
       dv.getUint32(4, true) !== header || dv.getUint32(header - 4, true) !== u8.length)
     throw Error('Invalid regional pack');
-  let start = header;
+  let start = header, greenhouses;
   for (let i = 8; i < header; i += 4) {
     const end = dv.getUint32(i, true);
     if (start === end) continue;
@@ -16,11 +16,19 @@ export function regionPack(buffer, buildings) {
     const n = dv.getUint16(start, true);
     let o = start + 2;
     if (buildings) {
+      let types = 0;
       for (let j = 0; j < n; j++) {
         if (o + 4 > end) throw Error('Short building record');
         const vertices = u8[o] & 15;
         if (vertices === 1 || vertices === 2) throw Error('Invalid building ring');
+        types |= u8[o + 1];
         o += vertices ? 4 + 4 * vertices : 10;
+      }
+      // SKRB bit 13. A 500 m slot can supply greenhouse ground to a
+      // neighbouring terrain tile. Record one bit per slot while validating.
+      if (types & 32) {
+        const slot = (i - 8) >> 2;
+        (greenhouses ??= new Uint32Array(32))[slot >> 5] |= 1 << (slot & 31);
       }
       if (o >= end) throw Error('Missing sign count');
       const signs = u8[o++];
@@ -41,5 +49,5 @@ export function regionPack(buffer, buildings) {
     if (o !== end) throw Error('Invalid regional record size');
     start = end;
   }
-  return { dv, u8 };
+  return greenhouses ? { dv, u8, greenhouses } : { dv, u8 };
 }

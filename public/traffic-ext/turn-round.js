@@ -135,13 +135,25 @@ export function createTurns(c = {}) {
   }
   function drive(Y, ag, m, dt) {
     const P = Y.P, last = P.length - 1; if (Y.n !== ag.spawnN) { ag.yard = null; Y.done?.(false); return; }
-    const nx = P[min(last, Y.i + 1)], f = free(Y, ag, m, 2.5 + m[1] * 1.6); let cap = max(P[Y.i].v, .35);
+    const nx = P[min(last, Y.i + 1)], f = free(Y, ag, m, 2.5 + m[1] * 1.6);
+    // At a direction change the zero speed belongs to the incoming segment.
+    // After the gear pause, accelerate from rest under the outgoing limit.
+    const current = P[Y.i];
+    let cap = max(current.d === nx.d ? current.v : nx.v, .35);
     if (f < Infinity) cap = min(cap, f < .6 ? 0 : sqrt(5 * (f - .6))); if (Y.hold > 6) cap = min(cap, 1.5);
-    if (Y.stop > 0) { Y.stop -= dt; cap = 0; }
+    // Count only the part of a frame spent changing gear. At 30 Hz,
+    // subtracting nine full ticks from .3 leaves a positive rounding error.
+    if (Y.stop > 0) {
+      const waiting = min(dt, Y.stop);
+      Y.stop = max(0, Y.stop - waiting);
+      if (Y.stop < 1e-9) Y.stop = 0;
+      if (waiting === dt) cap = 0;
+      else dt -= waiting;
+    }
     const v = max(0, min(cap, Y.v + (ag.sr ? 3.4 : ag.len > 7 ? 1.3 : 2.4) * dt), Y.v - 5 * dt); Y.v = v; Y.hold = cap > 0 ? Y.hold > 6 ? Y.hold : 0 : Y.stop > 0 ? 0 : Y.hold + dt; if (!v) stats.wait += dt;
     if (Y.p.ly && Y.hold > 12 && !ag.em && !ag.home) ag.respawn = 1;
     let go = v * dt;
-    while (go > 0 && Y.i < last) { const l = P[Y.i + 1].s - P[Y.i].s - Y.f; if (go < l) { Y.f += go; go = 0; } else { go -= l; Y.i++; Y.f = 0; if (Y.i < last && P[Y.i + 1].d !== P[Y.i].d) { Y.v = 0; Y.stop = PAUSE; break; } } }
+    while (go > 0 && Y.i < last) { const l = P[Y.i + 1].s - P[Y.i].s - Y.f; if (go < l) { Y.f += go; go = 0; } else { go -= l; Y.i++; Y.f = 0; if (Y.i < last && P[Y.i + 1].d !== P[Y.i].d) { Y.stop = max(0, PAUSE - go / v); Y.v = 0; break; } } }
     const a = P[Y.i], b = P[min(last, Y.i + 1)], k = b === a ? 0 : Y.f / (b.s - a.s), h = a.h + (b.h - a.h) * k; pose(ag, m, a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k, h, dt);
     m[1] = Y.v; ag.brk = f < Infinity || Y.v < v || v < .05; ag.sig = Y.mute ? 0 : 1;
     const sa = max(-.5, min(.5, -Math.atan(nx.k * ag.len * .58))); ag.sa += max(-dt * 1.6, min(dt * 1.6, sa - ag.sa));

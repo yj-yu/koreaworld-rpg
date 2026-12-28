@@ -9,7 +9,7 @@ export function createIndustry(env, scene) {
   const stats = { sites: 0, pieces: 0, tris: 0, air: 0, ms: 0, failed: [] },
     open = new Map();
   let M = null,
-    asked = 0,
+    retryAt = 0,
     dead = false,
     run = null;
   const load = () =>
@@ -24,6 +24,25 @@ export function createIndustry(env, scene) {
       import('../lib/kr-holidays.js'),
       import('../lib/sun-times.js'),
     ]);
+  // Returning to a port gets a new ticket. A late rejection from the
+  // previous visit must never remove the new model or its request.
+  const pending = new Map();
+  async function request(id) {
+    const ticket = { retry: Infinity };
+    pending.set(id, ticket);
+    open.set(id, null);
+    try {
+      const d = await env.json(`industry/${id}.json`);
+      if (pending.get(id) !== ticket) return;
+      const site = { id, pieces: M.read(d.p), clock: 0, yard: /yard/.test(id) };
+      for (const piece of site.pieces) piece.site = site;
+      pending.delete(id);
+      open.set(id, site);
+      if (run) run.dirty = true;
+    } catch {
+      if (pending.get(id) === ticket) ticket.retry = Date.now() + 10000;
+    }
+  }
   const api = {
     stats,
     get mesh() {
@@ -34,42 +53,38 @@ export function createIndustry(env, scene) {
     },
     open,
     tick(px, pz, ready, lamp, glow) {
-      const want = new Set();
-      for (const [id, x, z, r] of PLACES) if (hypot(px - x, pz - z) < r + REACH) want.add(id);
-      for (const id of open.keys())
-        if (!want.has(id)) {
+      if (dead) return;
+      let nearby = false;
+      for (let i = 0; i < PLACES.length; i++) {
+        const place = PLACES[i], id = place[0], dx = px - place[1], dz = pz - place[2];
+        if (dx * dx + dz * dz < (place[3] + REACH) ** 2) {
+          nearby = true;
+          if (!M || open.get(id)) continue;
+          const ticket = pending.get(id);
+          if (!ticket || (ticket.retry !== Infinity && Date.now() >= ticket.retry)) request(id);
+        } else if (open.size && open.has(id)) {
           run?.drop(id);
+          pending.delete(id);
           open.delete(id);
         }
-      if (want.size && !M && !asked) {
-        asked = 1;
+      }
+      if (nearby && !M && Date.now() >= retryAt) {
+        retryAt = Infinity;
         load().then(
           ([plant, shapes, pool, air, rules, motion, wind, days, sun]) => {
+            if (dead) return;
             M = Object.assign({}, plant, shapes, pool, air, rules, motion, { wind: wind.windMs, sun: sun.sunTimes, holiday: () => days.lunarPhase() === 2 });
           },
           e => {
-            asked = 0;
+            if (dead) return;
+            retryAt = Date.now() + 10000;
+            if (stats.failed.length >= 4) stats.failed.shift();
             stats.failed.push(String(e));
           },
         );
       }
-      if (!M || dead) return;
-      for (const id of want)
-        if (!open.has(id)) {
-          open.set(id, null);
-          env.json(`industry/${id}.json`).then(
-            d => {
-              if (!dead && open.has(id)) {
-                const s = { id, pieces: M.read(d.p), clock: 0, yard: /yard/.test(id) };
-                for (const p of s.pieces) p.site = s;
-                open.set(id, s);
-                run && (run.dirty = true);
-              }
-            },
-            () => open.delete(id),
-          );
-        }
-      if (!want.size) {
+      if (!M) return;
+      if (!nearby) {
         if (run) {
           run.dispose();
           run = null;
@@ -84,7 +99,9 @@ export function createIndustry(env, scene) {
       dead = true;
       run?.dispose();
       run = null;
+      pending.clear();
       open.clear();
+      stats.sites = stats.pieces = stats.tris = stats.air = 0;
     },
   };
   return api;

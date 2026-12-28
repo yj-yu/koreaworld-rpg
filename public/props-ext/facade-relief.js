@@ -15,6 +15,7 @@
 //   cafe-fronts.js, the open bays of car repair and hardware shops from garages.js, the rooms of laundries from laundries.js. All are drawn by the same two meshes.
 import { bared, cafeFronts, cafePieces } from './cafe-fronts.js';
 import { garageFronts, garagePieces, garages } from './garages.js';
+import { aptSide, aptWall, schemeOf } from '../structs/house-types.js';
 import { coins, LAUNDRY, LAUNDRY_KIT, laundryFronts, laundryPieces } from './laundries.js';
 import { COARSE, cullToView, texel } from './view-cull.js';
 import { GARAGE, WORK, WORKS, collector, isBay as isWorkBay, workBays } from './workshop-fronts.js';
@@ -36,7 +37,8 @@ const PART = [
 // Round to tens first, as in the wall shader. A value just below 6000 still has no window override.
 const windowPattern = D => Math.round(D / 10) % 100;
 // Apartment towers built since about 2015, the same numbers as estateWide and estateTone in the wall shader.
-export const openWidth = (c, bay) => c === 8 && (bay + 1 & 3) > 1 ? .27 : FRAME[c];
+// scheme: number of the paint of an older block (house-types.js), -1 for every other wall.
+export const openWidth = (c, bay, scheme = -1) => c === 8 && (bay + 1 & 3) > 1 ? .27 : c === 3 && scheme >= 0 ? aptSide(bay) : FRAME[c];
 const DARK = [[.088, .093, .10], [.118, .102, .09], [.074, .086, .108]], FOOT = [.23, .215, .195];
 export function estateTone(rgb, D, bay, row) {
   const plan = windowPattern(D), q = bay & 3, dark = DARK[D < 6500 ? 0 : D < 7500 ? 1 : 2], edge = q === 0 || q === 3;
@@ -104,7 +106,7 @@ export function cladding(r, g, b) {
 // The other shop buildings: granite slabs, small tile and sheet metal, again picked by the hue of the base colour (estimated
 // colours and shares). Same table as finishOf in the wall shader.
 const FINISH = [[-1, .43, .45, .47], [-.04, .15, .152, .155], [-.015, .46, .455, .445], [.003, .6, .6, .575],
-  [.048, .52, .505, .475], [.062, .58, .555, .495], [.074, .52, .475, .43], [.088, .5, .48, .45],
+  [.048, .52, .505, .475], [.062, .58, .555, .495], [.0676, .60, .57, .505], [.0707, .50, .505, .495], [.074, .52, .475, .43], [.088, .5, .48, .45],
   [.1, .26, .165, .125], [.112, .47, .405, .32]];
 export function finish(r, g, b) {
   const s = r + g + b, h = (r - b) / Math.max(s, 1e-4), k = cl(.45 + .3 * s, .6, 1.1);
@@ -123,32 +125,66 @@ export const BAY = 9;
 const isBay = (d, v0, v1, col, i) => Math.abs(d - 2) < .01 && Math.abs(v0 - .06) < 1e-3 && Math.abs(v1 - .06) < 1e-3 &&
   Math.abs(col[i * 3] - col[i * 3 + 1]) < .003 && Math.abs(col[i * 3 + 2] / Math.max(col[i * 3], 1e-3) - 1.053) < .02;
 
+// The worker also emits individual roof triangles. A failed pair advances
+// one triangle, not two. Preserve first-seen order for the parapet centre.
+function quad(idx, i, q) {
+  q[0] = idx[i];
+  let count = 1;
+  for (let k = 1; k < 6; k++) {
+    const v = idx[i + k];
+    let j = 0;
+    while (j < count && q[j] !== v) j++;
+    if (j < count) continue;
+    if (count === 4) return false;
+    q[count++] = v;
+  }
+  return count === 4;
+}
+
 // Window walls of one tile: upright quads whose u runs along the wall. Vertically stacked quads of one wall become one face,
 // unless their storeys differ in height (the row above a shop front, src/chunk-worker.js).
 //   face: x0 z0 x1 z1 y0 y1 u0 u1 v0 v1 D0 D1 (at y0) nx nz, colour at y0, colour at y1, seed, top of the roof edge above (or 0)
 export function* wallFaces(pack, det, step = 4000) {
   const { pos, uv, col, detail, norm, idx } = pack, out = [], works = collector(), rails = yield* parapets(det, step), bays = [], D = v => detail ? detail[v] : 1e4;
-  let last = null;
+  // One generator may be paused while a neighbouring tile is processed.
+  // Keep its four corners and pending face private. Only this last face
+  // can still be extended by an upper storey or a parapet. Retain its full
+  // precision for comparisons, then pack completed rows in short pages.
+  const q = [0, 0, 0, 0], pending = new Float64Array(FACE);
+  const pageSize = Math.min(256, Math.floor(idx.length / 6)) * FACE;
+  let last = null, page, used = 0;
+  function flush() {
+    if (!page || used === pageSize) {
+      if (page) out.push(page);
+      page = new Float32Array(pageSize);
+      used = 0;
+    }
+    page.set(pending, used);
+    used += FACE;
+  }
   for (let i = 0, n = 0; i + 5 < idx.length;) {
     if (++n % step === 0) yield;
     // Roofs add single triangles, so quads do not start at every sixth index.
-    const a = idx[i], q = [a];
-    for (let k = 1; k < 6; k++) { const v = idx[i + k]; if (!q.includes(v)) q.push(v); }
-    if (q.length !== 4) { i += 3; continue; }
+    const a = idx[i];
+    if (!quad(idx, i, q)) { i += 3; continue; }
     i += 6;
     if (Math.abs(norm[a * 3 + 1]) > .3) continue;
     let lo = q[0], hi = q[0];
     for (const v of q) { if (pos[v * 3 + 1] < pos[lo * 3 + 1]) lo = v; if (pos[v * 3 + 1] > pos[hi * 3 + 1]) hi = v; }
     const y0 = pos[lo * 3 + 1], y1 = pos[hi * 3 + 1];
     if (y1 - y0 < .01) continue;
-    const L = q.filter(v => pos[v * 3 + 1] - y0 < .001), H = q.filter(v => y1 - pos[v * 3 + 1] < .001);
-    if (L.length !== 2 || H.length !== 2) continue;
+    let A, B, E, F;
+    for (let k = 0; k < 4; k++) {
+      const v = q[k], y = pos[v * 3 + 1];
+      if (y - y0 < .001) { if (A === undefined) A = v; else B = v; }
+      if (y1 - y < .001) { if (E === undefined) E = v; else F = v; }
+    }
+    if (B === undefined || F === undefined) continue;
     const nx = norm[a * 3], nz = norm[a * 3 + 2];
     // a runs to the left as seen from outside, so that along x up = outward
-    const along = v => pos[v * 3] * nz - pos[v * 3 + 2] * nx;
-    if (along(L[0]) > along(L[1])) L.reverse();
-    if (along(H[0]) > along(H[1])) H.reverse();
-    const [A, B] = L, [E, F] = H, u0 = uv[A * 2], u1 = uv[B * 2], v0 = uv[A * 2 + 1], v1 = uv[E * 2 + 1];
+    if (pos[A * 3] * nz - pos[A * 3 + 2] * nx > pos[B * 3] * nz - pos[B * 3 + 2] * nx) { const t = A; A = B; B = t; }
+    if (pos[E * 3] * nz - pos[E * 3 + 2] * nx > pos[F * 3] * nz - pos[F * 3 + 2] * nx) E = F;
+    const u0 = uv[A * 2], u1 = uv[B * 2], v0 = uv[A * 2 + 1], v1 = uv[E * 2 + 1];
     if (isBay(D(A), v0, v1, col, A)) {
       // the sheet behind a parking opening: ends, ground height at both (uv.x), how far it stands back from the front of the pillars
       bays.push(pos[A * 3], pos[A * 3 + 2], pos[B * 3], pos[B * 3 + 2], u0, u1, nx, nz, y1 - Math.min(u0, u1) > 3.2 ? .8 : 0);
@@ -164,19 +200,27 @@ export function* wallFaces(pack, det, step = 4000) {
     if (Math.abs(pos[A * 3] - pos[E * 3]) > .001 || Math.abs(pos[A * 3 + 2] - pos[E * 3 + 2]) > .001) continue;
     const D0 = detail ? detail[A] : 1e4, D1 = detail ? detail[B] : 1e4;
     if (D0 < -10 || D0 === 5000 || D0 > 8500) continue;
-    const f = [pos[A * 3], pos[A * 3 + 2], pos[B * 3], pos[B * 3 + 2], y0, y1, u0, u1, v0, v1, D0, D1, nx, nz,
-      col[A * 3], col[A * 3 + 1], col[A * 3 + 2], col[E * 3], col[E * 3 + 1], col[E * 3 + 2], 0, 0];
-    const block = Math.floor(v1 / 512);
-    f[20] = Math.max(0, block - 1) >> 1;
-    if (last && Math.abs(last[5] - y0) < .001 && last[0] === f[0] && last[1] === f[1] && last[2] === f[2] && last[3] === f[3] && Math.abs(last[9] - v0) < .02 &&
+    if (last && Math.abs(last[5] - y0) < .001 && last[0] === pos[A * 3] && last[1] === pos[A * 3 + 2] && last[2] === pos[B * 3] && last[3] === pos[B * 3 + 2] && Math.abs(last[9] - v0) < .02 &&
       Math.abs((last[5] - last[4]) * (v1 - v0) - (y1 - y0) * (last[9] - last[8])) < .02 * (v1 - v0)) {
       // The lower band is only a darker foot. Keep the upper colour, which the wall class uses.
       last[5] = y1; last[9] = v1;
-      for (let k = 17; k < 20; k++) last[k] = f[k];
-    } else out.push(last = f);
+    } else {
+      if (last) flush();
+      last = pending;
+      last[0] = pos[A * 3]; last[1] = pos[A * 3 + 2]; last[2] = pos[B * 3]; last[3] = pos[B * 3 + 2];
+      last[4] = y0; last[5] = y1; last[6] = u0; last[7] = u1;
+      last[8] = v0; last[9] = v1; last[10] = D0; last[11] = D1;
+      last[12] = nx; last[13] = nz;
+      for (let k = 0; k < 3; k++) last[14 + k] = col[A * 3 + k];
+      last[20] = Math.max(0, Math.floor(v1 / 512) - 1) >> 1;
+      last[21] = 0;
+    }
+    for (let k = 0; k < 3; k++) last[17 + k] = col[E * 3 + k];
   }
-  const F = new Float32Array(out.length * FACE);
-  out.forEach((f, i) => F.set(f, i * FACE));
+  if (last) flush();
+  const F = new Float32Array(out.length * pageSize + used);
+  out.forEach((p, i) => F.set(p, i * pageSize));
+  if (page) F.set(page.subarray(0, used), out.length * pageSize);
   F.bays = new Float32Array(bays); // parking openings, BAY numbers each, for bay-guards.js
   F.works = works.done();
   return F;
@@ -184,11 +228,11 @@ export function* wallFaces(pack, det, step = 4000) {
 
 // Tops of the solid roof parapets in the detail mesh, found by the middle of their outer face.
 function* parapets(det, step) {
-  const at = new Map();
+  const at = new Map(), q = [0, 0, 0, 0];
   for (let i = 0, n = 0; det && i + 5 < det.idx.length;) {
     if (++n % step === 0) yield;
-    const { pos, idx, norm } = det, q = new Set([idx[i], idx[i + 1], idx[i + 2], idx[i + 3], idx[i + 4], idx[i + 5]]);
-    if (q.size !== 4) { i += 3; continue; }
+    const { pos, idx, norm } = det;
+    if (!quad(idx, i, q)) { i += 3; continue; }
     i += 6;
     if (Math.abs(norm[idx[i - 6] * 3 + 1]) > .3) continue;
     let x = 0, z = 0, lo = Infinity, hi = -Infinity;
@@ -230,6 +274,7 @@ export function faceWindows(F, o, cx, cz, emit) {
   const D0 = F[o + 10], D1 = F[o + 11], over = D0 >= 5000, seed = F[o + 20];
   const base = y0 - D0, [c, r, g, b] = wallClass(F[o + 17], F[o + 18], F[o + 19], over ? D0 : 0, seed, x0, z0, base);
   const joinery = frameFinish(c, seed), P = PART[c], sill = SILL[c], lin = LINTEL[c], R = body(c, r, g, b, over || r !== F[o + 17]), H = (y1 - y0) / (v1 - v0);
+  const scheme = c === 3 && !over ? schemeOf([r, g, b]) : -1;
   const named = over && windowPattern(D0) > 0; // a registered window pattern has no plant floor
   const block = Math.floor(v1 / 512), vb = block > 0 ? block * 512 + 16 : 0, ua = Math.min(u0 + du * s0, u0 + du * s1), ub = Math.max(u0 + du * s0, u0 + du * s1);
   // straight pieces: a ledge from s = a to b with its top at y, and an upright pipe
@@ -243,7 +288,7 @@ export function faceWindows(F, o, cx, cz, emit) {
   const rowA = Math.floor(v0 - vb + 1e-3), rowB = Math.min(STOREYS - 1, Math.floor(v1 - vb - 1e-3));
   for (let bay = Math.floor(ua); bay <= Math.floor(ub); bay++) {
     // opening edges along the wall, left to right as seen from outside
-    const fr = openWidth(c, bay);
+    const fr = openWidth(c, bay, scheme);
     let sa = (bay + fr - u0) / du, sb = (bay + 1 - fr - u0) / du;
     if (sa > sb) { const t = sa; sa = sb; sb = t; }
     const cutL = sa < 0, cutR = sb > 1;
@@ -271,7 +316,7 @@ export function faceWindows(F, o, cx, cz, emit) {
       // the shader's rail sits at .245 of the opening, the render class has its transom at .64 of the storey
       if (P[4] > 0 && !small) { const y = at(c === 1 ? P[4] : sill + P[4] * (lin - sill)); rail = (y - ya) / (yb - ya); if (rail < .08 || rail > .92) rail = -1; }
       const k = over ? 1 : cl((ya - (y0 + 3.2 - D0)) / 3.2 + 1, 0, 1); // foot shade of the painted wall
-      const tone = c === 8 ? estateTone([r, g, b], D0, bay, row) : R;
+      const tone = c === 8 ? estateTone([r, g, b], D0, bay, row) : scheme >= 0 ? aptWall([r, g, b], scheme, bay, row) : R;
       const m = q => F[o + 14 + q] + (F[o + 17 + q] - F[o + 14 + q]) * k;
       emit(x0 + dx * pa, z0 + dz * pa, dx * (pb - pa), dz * (pb - pa), ya, yb, small ? .03 : P[0], over ? D0 : ya - y0 + D0 + (D1 - D0) * (pa + pb) / 2,
         uA, v0 + (ya - y0) / H, uB, v0 + (yb - y0) / H, m(0), m(1), m(2), open && !small ? P[1] : 0,

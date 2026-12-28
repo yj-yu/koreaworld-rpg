@@ -28,6 +28,7 @@ export async function accessGuide(action, context) {
   if (command === 'choose') {
     if (!previous?.rows?.length || previous.rows.length > 14 || previous.access) throw Error('Expected search results');
     const base = { head: previous.head, rows: previous.rows.map(copyStop) };
+    if (previous.pager) base.pager = previous.pager;
     return chooseOrigin({ base, stops: [] }, context);
   }
   const state = previous.access;

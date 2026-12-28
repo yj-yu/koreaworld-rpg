@@ -12,6 +12,15 @@ const previous = new THREE.InstancedBufferAttribute(new Float32Array(4), 4);
 for (const [index, arch] of tpl.ar.entries()) for (const hz of [30, 60, 120]) {
   const a = { p: .25, arch, hs: 1.07, wf: .95 }, dt = 1 / hz;
   const stride = getArchetypeCadence(arch).strideLen * a.hs * a.wf;
+  // A step back from an embrace keeps the facing direction. Run the
+  // same foot contacts in reverse, including across phase zero.
+  const backing = { ...a, p: .06, st: { scene: 'friend', go: -1 } };
+  for (let i = 0; i < hz / 3; i++) stepGait(backing, stride * dt, dt, true);
+  assert.ok(Math.abs(backing.p - (1.06 - 1 / 3)) < 1e-6, 'backwards stride');
+  assert.ok(backing.gaitSpeed > 0 && backing.gaitMode === 1);
+  backing.st.go = 1;
+  for (let i = 0; i < hz / 3; i++) stepGait(backing, stride * dt, dt, true);
+  assert.ok(Math.abs(backing.p - .06) < 1e-6);
   for (let i = 0; i < hz; i++) stepGait(a, stride * dt, dt, true);
   assert.ok(Math.abs(a.p - .25) < 1e-6);
   assert.equal(a.gaitMode, 1);
