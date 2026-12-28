@@ -27,6 +27,7 @@ export function tuckPath(o) {
     for (const q of dots) { const dx = q[0] - p[0], dz = q[1] - p[1]; g = min(g, hypot(max(0, abs(dx * p[2] + dz * p[3]) - length / 2), max(0, abs(dx * p[3] - dz * p[2]) - wid / 2)) - q[2]); } return g; };
   if (o.approach?.some(p => reach([p.x, p.z, p.tx, p.tz]) < 0)) return null;
   const start = reach(pose(s0, lo0, 0)); // 이미 가까운 것에는 더 다가가지 않는다
+  if (o.approach && start < 0) return null; // this is the last point of a moving approach
   // Keep an already narrow parallel gap while clearing a parked vehicle.
   // Allow one micrometre for projection roundoff. The final bay still needs CAR.
   const clearance = start < -.13 && start >= .10 - CAR ? start - 1e-6 : max(-.13, min(0, start - .02));
@@ -93,30 +94,64 @@ export function createKerb(c, by) {
     // Allow for the bed and its handler (metres, estimated). The actual
     // clearance check in ambulance.js still decides whether to unload.
     const rear = run.kind === 'ambulance' && !run.carry ? 3.5 : 0;
-    let s = m[0], lo = ag.lo, approach;
-    if (ag.cv) {
-      // The road centreline at m[0] is not the vehicle pose. Follow
-      // the remaining quadratic from its actual tangent to the exit
-      // lane before searching for a bay. Never back into the junction.
-      const exit = ag.cv[6], [x, z, tx, tz] = at(exit);
-      lo = (ag.cv[5] - z) * tx - (ag.cv[4] - x) * tz;
-      if (lo < c.laneMin(e, ag.wid, exit) || lo > kerbAt(e, exit, ag.len, ag.wid)) return null;
-      const endX = x - tz * lo, endZ = z + tx * lo;
-      const u = (exit - s) / (2 * exit);
-      const cx = endX + u * (ag.cv[2] - ag.cv[4]), cz = endZ + u * (ag.cv[3] - ag.cv[5]);
+    const kerb = s => kerbAt(e, s, ag.len, ag.wid), inner = s => c.laneMin(e, ag.wid, s);
+    const bay = { rear, len: ag.len, wid: ag.wid, to: e.L - h - 2, kerb, inner, at, cost,
+      cars: by.bodies(ag, AHEAD + 14, true), dots: by.around(ag, AHEAD + 8) };
+    const cv = ag.cv;
+    if (!cv) return tuckPath({ ...bay, s: m[0], lo: ag.lo, from: h + 2 });
+
+    // When a crew gets out during a turn, m[0] is the turn clock, not
+    // a point on the alley. Start at the actual vehicle and keep moving
+    // forwards at least to the exit. Check the entire curve and bay.
+    const exit = cv[6], [x, z, tx, tz] = at(exit);
+    const lo = (cv[5] - z) * tx - (cv[4] - x) * tz;
+    if (lo < inner(exit) || lo > kerb(exit)) return null;
+    function arrive(s, side, cx, cz, wide = false) {
+      const endX = x + (s - exit) * tx - tz * side, endZ = z + (s - exit) * tz + tx * side;
       const n = ceil(2 * max(hypot(cx - m[4], cz - m[6]), hypot(endX - cx, endZ - cz)) / .3);
-      approach = [];
+      const approach = [];
       for (let k = 0; k < n; k++) {
         const t = k / n, a = 1 - t;
         const dx = a * (cx - m[4]) + t * (endX - cx), dz = a * (cz - m[6]) + t * (endZ - cz);
         const l = hypot(dx, dz);
         if (l < .01 || dx * tx + dz * tz < 0) return null;
-        approach.push({ x: a*a*m[4] + 2*a*t*cx + t*t*endX, z: a*a*m[6] + 2*a*t*cz + t*t*endZ,
-          tx: dx/l, tz: dz/l, d: 1, w: false, s: s + t * (exit - s) });
+        const px = a*a*m[4] + 2*a*t*cx + t*t*endX, pz = a*a*m[6] + 2*a*t*cz + t*t*endZ;
+        if (wide) {
+          // Allow for the front corner swinging towards the far kerb.
+          const station = exit + (px - x) * tx + (pz - z) * tz;
+          const offset = (pz - z) * tx - (px - x) * tz;
+          const along = (dx * tx + dz * tz) / l, across = (dz * tx - dx * tz) / l;
+          const front = station + h * along + ag.wid / 2 * across;
+          const corner = offset - h * abs(across) - ag.wid / 2 * along;
+          // laneMin already reserves 30 cm. Keep at least 5 cm even
+          // at the tip of the bumper where it swings out the most.
+          if (station < 0 || !straight(station) || !straight(front) ||
+              corner < max(inner(station), inner(front)) - ag.wid / 2 - .25) return null;
+        }
+        approach.push({ x: px, z: pz, tx: dx/l, tz: dz/l, d: 1, w: false, s: m[0] + t * (s - m[0]) });
       }
-      s = exit;
+      return tuckPath({ ...bay, s, lo: side, approach, from: s });
     }
-    return tuckPath({ s, lo, approach, rear, len: ag.len, wid: ag.wid, from: approach ? s : h + 2, to: e.L - h - 2, kerb: s => kerbAt(e, s, ag.len, ag.wid), inner: s => c.laneMin(e, ag.wid, s), at, cars: by.bodies(ag, AHEAD + 14, true), dots: by.around(ag, AHEAD + 8), cost });
+    const u = (exit - m[0]) / (2 * exit);
+    const normal = arrive(exit, lo, x - tz * lo + u * (cv[2] - cv[4]), z + tx * lo + u * (cv[3] - cv[5]));
+    if (normal) return normal;
+
+    // Someone may be standing just inside a right turn. On a straight
+    // alley only, try a wider entry before moving over. Equal tangent
+    // lengths give a quadratic whose tightest turn is at its midpoint.
+    const sin = m[8] * tx - m[7] * tz, cos = m[7] * tx + m[8] * tz;
+    const side = inner(exit) + .2;
+    if (!(sin < -.1 && cos > 0 && side < lo)) return null;
+    const d = (side - ((m[6] - z) * tx - (m[4] - x) * tz)) / sin;
+    const s = exit + (m[4] - x) * tx + (m[6] - z) * tz + d * (1 + cos);
+    if (s < exit || s > exit + h || s >= e.L - ag.len ||
+        2 * d * ((1 + cos) / 2) ** 1.5 < -sin * turning(ag.len)) return null;
+    function straight(station) {
+      const [px, pz, ax, az] = at(station);
+      return ax * tx + az * tz >= .99999 && hypot(px - x - tx * (station - exit), pz - z - tz * (station - exit)) <= .01;
+    }
+    if (!straight(s) || side < inner(s) || side > kerb(s)) return null;
+    return arrive(s, side, m[4] + d * m[7], m[6] + d * m[8], true);
   }
   /** 길가 줄이 꽉 차 있다: cut보다 앞의 차들은 앞으로, 뒤의 차들은 뒤로 조금씩 붙어 그 사이에 한 대 자리를 낸다 */
   function shuffle(run, dt) {

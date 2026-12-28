@@ -2,7 +2,7 @@
 //  1. 길 찾기: 앞이 비면 앞으로, 앞이 막히고 뒤가 비면 뒤로 붙고, 자리가 없으면 그대로 두고, 지나는 길에 차나 사람을 스치지 않는다
 //  2. 실제 서울 길과 교통에서 구급차, 순찰차, 소방차를 부르면 대부분 길가에 붙어 서고 길 가운데 남지 않는다
 import assert from 'node:assert/strict';
-import { tuckPath } from '../public/traffic-ext/kerb.js';
+import { createKerb, tuckPath } from '../public/traffic-ext/kerb.js';
 import { gap } from '../public/traffic-ext/bypass.js';
 import { realTraffic } from './helpers/real-traffic.mjs';
 
@@ -24,6 +24,44 @@ import { realTraffic } from './helpers/real-traffic.mjs';
   assert.equal(ends(way(patrol, [], { cost: s => s === 80 ? 0 : Infinity, rear: 3.5 })).s, 80);
   assert.equal(ends(way([], [[76, 4, .3]], { cost: two, rear: 3.5 })).s, 85);
   console.log('[PASS] 1. finding a way to the kerb');
+}
+
+// A crew has stepped out halfway round a right turn. A person is
+// standing in the original exit. There is space to finish the turn a
+// little farther into this 5.2 m alley, unless the other side is busy.
+{
+  const person = [8.45, .8, .85];
+  function enter(dots, cars = [], left = () => -1.35, bend = false) {
+    let path;
+    const c = { laneRight: () => 2.6, laneMin: (_, w, s) => left(s),
+      sample: (_, q, out) => { out[0] = q[0]; out[1] = bend && q[0] > 7.5 ? (q[0] - 7.5) * .2 : 0; out[2] = 1; out[3] = 0; } };
+    const k = createKerb(c, { bodies: () => cars, around: () => dots, follow: (_, p) => { path = p; } });
+    const ag = { len: 4.8, wid: 1.9, motion: [1,0,0,0,3,0,1.4,.6,-.8], lo: 0, edge: { ly: {}, L: 42 },
+      cv: [0,6, 7.5 - (7.5 - 4.275) * 15 / 6.5,-.3, 7.5,-.3, 7.5,1] };
+    const run = { ag, kind: 'ambulance', x: person[0], z: person[1], o: { early: true, min: 4, along: -7 } };
+    assert.ok(k.begin(run) && k.step(run, .1));
+    return path;
+  }
+  const normal = enter([]), wide = enter([person]);
+  assert.ok(normal && normal.some(p => p.s === 7.5 && p.z === -.3), 'keep the normal exit when it is clear');
+  assert.ok(wide && wide.some(p => p.x > 7.5 && p.z < -1), 'clear the person before pulling over');
+  assert.ok(Math.hypot(wide[0].x - 3, wide[0].z - 1.4, wide[0].tx - .6, wide[0].tz + .8) < 1e-6);
+  assert.ok(wide.at(-1).z > 1.3, 'finish at the right kerb');
+  for (const [i, p] of wide.entries()) {
+    if (i && p.x < 8.1) {
+      const a = wide[i-1], distance = Math.hypot(p.x - a.x, p.z - a.z);
+      assert.ok(p.d > 0 && distance <= .301 && distance >= 5.39 * Math.hypot(p.tx - a.tx, p.tz - a.tz));
+      assert.ok(p.z - 2.4 * Math.abs(p.tz) - .95 * Math.abs(p.tx) >= -2.6);
+    }
+    const x = person[0] - p.x, z = person[1] - p.z;
+    assert.ok(Math.hypot(Math.max(0, Math.abs(x*p.tx + z*p.tz) - 2.4),
+      Math.max(0, Math.abs(x*p.tz - z*p.tx) - .95)) >= person[2], 'keep the whole body clear');
+  }
+  assert.equal(enter([person, [8,-1,.85]]), undefined, 'wait for both pedestrians');
+  assert.equal(enter([person], [[10,-1,-1,0,4.8,1.9]]), undefined, 'wait for oncoming traffic');
+  assert.equal(enter([person], [], s => s > 5 && s < 7 ? -.95 : -1.35), undefined, 'the corner would clip a narrower road');
+  assert.equal(enter([person], [], undefined, true), undefined, 'no wider entry into a bend');
+  console.log('[PASS] Clear the corner, pedestrians and oncoming traffic');
 }
 
 let clock = 0; performance.now = () => clock += .01; let q = 7932; Math.random = () => (q = (q * 16807) % 2147483647) / 2147483647;
