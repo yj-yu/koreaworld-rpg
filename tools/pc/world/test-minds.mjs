@@ -3,7 +3,7 @@ import { profile,installDetail,residentReply } from './detail.mjs';
 import { mindChannel } from './mind-channel.mjs';
 import { neighbours,mindBudget } from './street-brain.mjs';
 import { sense,showMinds } from './mind-scene.mjs';
-import { dailyNeeds,sleepPeriod } from '../../../public/npc/daily-life.js';
+import { createNeedsReader,dailyNeeds,sleepPeriod } from '../../../public/npc/daily-life.js';
 import { planAt } from '../../../public/npc/core.js';
 import { storyRole } from '../../../public/npc/npc-story.js';
 import { isMealActivity } from '../../../public/npc/work-day.js';
@@ -43,6 +43,12 @@ const mini=profile('mini'),config=mindBudget(mini);
   read();read();
   assert.equal(calls,3,'fresh needs for every request from a conversation');
   game.npc.talkingTo=null;
+  const live={planAt,sleepPeriod,storyRole,isMealActivity,dailyNeeds:createNeedsReader()};
+  const exact={...live,dailyNeeds};
+  for (const hour of [11.96,11.961,11.999,12,12.003,12.01,13.01,23.998,.01,10.02]) {
+    const g={...game,hour};
+    assert.deepEqual(sense(1,live,g,null),sense(1,exact,g,null));
+  }
   game.npc.simH=12.01;
   a.activity='lunch_local';
   let row=await sample();

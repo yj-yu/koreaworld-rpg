@@ -258,6 +258,74 @@ for (const ko of [true,false]) {
   } finally { delete globalThis.window; }
   console.log('[PASS] Current-body greeting, repeat visits and shared meals stay grounded and private');
 }
+// A desire uses a current need. Keep the schedule, person and previous
+// conversation out of this one-sentence request. A slow answer may be old.
+for (const ko of [true,false]) {
+  const askWish=ko?'지금 제일 뭐 하고 싶으세요?':'What do you feel like doing right now?';
+  const prompt=ko?'지금 뭐 하고 싶어요?':'What would you like to do now?';
+  const other=ko?'오늘은 어때요?':'How is your day?';
+  const s={actor:'Secret',session:1,region:'부산광역시',age:36,hour:18,
+    facts:{activity:'out',doing:'walk',need:'hungry',next:'shift',nextMinute:1080}};
+  const sent=[], received=[];
+  let output;
+  const ai={close(){},async run(_,id,messages) {sent.push(messages);return output();}};
+  const sender={isDestroyed:()=>false,send:(_,line)=>received.push(line)};
+  const chat=conversation(ai,()=>structuredClone(s),ko);
+  const {revision}=chat.sync(s);
+  const ask=(text,directOnly=false)=>chat.ask(sender,'small',{text,revision,directOnly});
+  assert.equal(await ask(askWish,true),undefined);
+  assert.equal(sent.length,0);
+  const replies={
+    hungry:['뭐라도 가볍게 먹고 싶어요.','I feel like getting a bite to eat.'],
+    tired:['잠시 앉아 쉬고 싶어요.','I could use a quiet rest.'],
+    talk:['편하게 수다를 떨고 싶어요.','I would like a little chat.'],
+    break:['바람을 쐬고 싶어요.','I feel like getting some fresh air.']
+  };
+  for(const [need,pair] of Object.entries(replies)) {
+    s.facts.need=need;
+    const text=pair[ko?0:1];
+    output=()=>text;
+    const turnInfo=turn(s,prompt,ko);
+    assert.equal(turnInfo.focus.wish,need);
+    assert.equal((await ask(askWish)).text,text);
+    const request=sent.at(-1);
+    assert.equal(request.length,2);
+    assert.equal(request[1].content,turnInfo.focus.hint);
+    assert.doesNotMatch(JSON.stringify(request),/Secret|부산|shift|[0-9]/);
+    await ask(other);
+    assert.equal(sent.at(-1).length,2);
+  }
+  s.facts.need='hungry';
+  const fallback=turn(s,prompt,ko).focus.fallback;
+  for(const bad of [ko?'밥을 먹고 싶지 않아요.':"I don't want to eat.",
+    ko?'점심 안 먹고 싶어요.':'I want to eat at the office.',
+    ko?'먹고 나서 쉬고 싶어요.':'I want to rest and eat.',
+    ko?'공원에서 먹고 싶어요.':'I want a bite before my shift.',
+    ko?'친구와 먹고 싶어요.':'I want to eat with a friend.',
+    ko?'12시에 먹고 싶어요.':'I want to eat at 12.',
+    ko?'신고를 하고 싶어요.':'I want to call the police.',
+    ko?'집에 가서 쉬고 싶어요.':'I want a rest.']) {
+    output=()=>bad;
+    assert.equal((await ask(prompt)).text,fallback);
+  }
+  output=()=>{s.facts.need='tired';return replies.hungry[ko?0:1];};
+  assert.equal((await ask(prompt)).text,turn(s,prompt,ko).focus.fallback);
+  output=()=>{s.facts.doing='bench';return replies.tired[ko?0:1];};
+  assert.equal((await ask(prompt)).text,turn(s,prompt,ko).direct);
+  const count=sent.length;
+  delete s.facts.need;
+  s.facts.doing='walk';
+  const plan=turn(s,ko?'다음 일정은 뭐예요?':'What is next for you?',ko).direct;
+  assert.equal((await ask(prompt)).text,plan);
+  assert.equal(received.at(-1),plan);
+  Object.assign(s.facts,{event:{kind:'crash'},cue:'witness',need:'hungry'});
+  const pause=turn(s,prompt,ko).direct;
+  assert.match(pause,ko?/마음/:/collect myself/);
+  assert.equal((await ask(prompt)).text,pause);
+  assert.equal(sent.length,count);
+  console.log('[PASS] A current wish, stale model turns, changes of activity and no prompt carryover',ko?'ko':'en');
+}
+
 // Present company requires both a live pair and the game's own relationship
 // selector. A walking companion is neither the player nor an old meeting.
 {

@@ -213,7 +213,9 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
       }).catch(()=>{});
       const [daily, core, story, day] = await Promise.all(['daily-life','core','npc-story','work-day']
         .map(name => import(new URL('npc/' + name + '.js', page.location.href).href)));
-      Object.assign(layer.calendar, { cache:new WeakMap(), dailyNeeds:daily.dailyNeeds, sleepPeriod:daily.sleepPeriod,
+      const read = daily.createNeedsReader?.();
+      Object.assign(layer.calendar, { cache:read ? undefined : new WeakMap(),
+        dailyNeeds:read || daily.dailyNeeds, sleepPeriod:daily.sleepPeriod,
         planAt:core.planAt, storyRole:story.storyRole, isMealActivity:day.isMealActivity,
         npkTrait:core.npkTrait, getNpcTemplates:core.getNpcTemplates });
     } catch {}

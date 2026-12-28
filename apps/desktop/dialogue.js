@@ -85,6 +85,36 @@ function walkingThought(s) {
   return walks[mood];
 }
 
+// An immediate wish isn't a booked outing. Only the game can start the
+// next activity. A quiet shift with no pressing need may have a plan.
+const wishes = {
+  hungry:['출출해서 뭘 좀 먹고 싶어요.','I’d like to get a bite to eat.',
+    /먹|허기|요기|끼니|식사|배를\s*채|\b(?:food|eat|bite|snack|meal)\b/i,
+    '배가 고파서 뭔가 먹고','I’m hungry, eat something light.'],
+  tired:['잠깐 앉아서 쉬고 싶어요.','I’d like to sit down and rest a little.',
+    /쉬|쉴|휴식|눈을\s*붙|\b(?:rest|sit|nap|lie down|relax)\b/i,
+    '피곤해서 잠시 앉아 쉬고','I’m tired, sit and rest for a bit.'],
+  talk:['누구랑 편하게 얘기 좀 나누고 싶어요.','I’d like to have a chat with someone.',
+    /얘기|이야기|수다|대화|\b(?:talk|chat|conversation)\b/i,
+    '누군가와 편하게 얘기하고','Have a casual chat with someone.'],
+  break:['잠깐 바람 쐬면서 기분 전환을 하고 싶어요.','I’d like a little fresh air for a change.',
+    /기분\s*전환|바람|환기|기분을\s*바|\b(?:change|fresh air|clear my head)\b/i,
+    '잠깐 바람 쐬며 기분 전환하고','Step outside for some fresh air.']
+};
+function presentWish(s,ko,row = voice.describe(s.facts)) {
+  const i = ko ? 0 : 1;
+  const missing = ko ? '지금은 딱히 떠오르는 게 없어요.' : 'Nothing in particular comes to mind.';
+  if (row?.cue === 'witness') return { direct:ko ? '우선 마음을 좀 가라앉히고 싶어요.' : 'I’d like a moment to collect myself.' };
+  const key = s.facts?.need;
+  // A visible meal or stop takes precedence over a routine-based estimate.
+  if (['seated','served','snack','bench'].includes(s.facts?.doing)) return { direct:row?.current?.[i] || missing };
+  if (!row?.condition || !Object.hasOwn(wishes,key)) return { direct:row?.upcoming?.[i] || missing };
+  const wish = wishes[key];
+  return { system:ko ? '지금 뭐 하고 싶어요? 한국어로 “~고 싶어요.” 한 문장으로 대답하세요.' :
+    'Say what I want in a few words, starting with “I’d like”.',
+    focus:{ wish:key, fallback:wish[i], cue:wish[2], hint:wish[3+i] } };
+}
+
 // Focus a short follow-up on the last verified answer. In particular,
 // a shift and lunch can both be true but neither explains a love of art.
 function hobbyTurn(s, previous, hobby, short, ko, tone) {
@@ -265,6 +295,8 @@ function turn(s, question, ko, previous) {
   const dinner = friend && s.dined === true && (ko ? '같이 앉아서 식사했던 자리, 기억나요.' : 'I remember sitting together for a meal.');
   const table = ['served','seated'].includes(s.facts?.doing) && row?.current?.[i];
   const short = question.trim().toLowerCase().replace(/[?？!. ]+$/,'').replace(/\s+/g,'');
+  if (/^(?:(?:지금|지금은|당장|그럼)?(?:제일|가장)?(?:뭐|뭘|무엇을)(?:제일|가장)?하고싶(?:어요|으세요|어|나요)|whatdoyou(?:feellikedoing|wanttodo)(?:rightnow|now)?|whatwouldyouliketodo(?:rightnow|now)?)$/.test(short))
+    return presentWish(s,ko,row);
   if (/^(?:(?:지금)?(?:둘이(?:서)?(?:같이)?|같이|함께|나란히)(?:걸으니(?:까)?|걸으면|걷는(?:건|기분은|게))(?:기분이?)?어(?:때요|때|떠세요|떤가요)|what(?:'s|’s|is)itlikewalkingtogether|howdoesitfeeltowalk(?:together|withthem)|howdoyoufeelwalkingtogether)$/.test(short)) {
     if (!['fam','friend','sch','cow','colleague','nb'].includes(s.company) || !Number.isSafeInteger(s.walk) || s.walk < 1)
       return { direct:unknown };
@@ -334,16 +366,23 @@ function isImpression(line,focus,prior,row,ko) {
   // These short follow-ups describe a feeling. Reject a new plot or
   // an unexplained switch to fear or distress in place of that feeling.
   if (ko && !focus.reason && /마지막|결말|끝나는|불안|화가 나|무서|두려|괴로|슬퍼/.test(line)) return false;
-  if (focus.walking) {
+  if (focus.walking || focus.wish) {
     // Reject questions with changed punctuation, third-person narration
     // and invented names. Keep ordinary links such as 빗소리와 발소리.
     if (ko) {
       if (!/요[.!。！]?$/.test(line) || /어때|어떠|어떤가|두\s*사람|걸(?:면|고|면서)|걷을|걷는다\s*보면|거예요|[a-z]/i.test(line)) return false;
       for (const [,word] of line.matchAll(/([가-힣]{2,5})(?:랑|하고|과|와|씨|님)(?:\s|이랑|을|를)/g))
-        if (!focus.fallback.includes(word) && !/편안|따뜻|차분|포근/.test(word)) return false;
+        if (!focus.fallback.includes(word) && !/편안|따뜻|차분|포근/.test(word) &&
+            !(focus.wish === 'talk' && /^(누군가|누구|이야기|얘기|대화)$/.test(word))) return false;
     } else if (/\s[A-Z][a-z]|^[A-Z][a-z]+ (?:and I|walks|makes|is my)\b/.test(line) ||
         /\b(?:they|their|them|two people|how does|what is it like)\b/i.test(line)) return false;
     if (/\d|내일|다음|우리|너랑|당신|친구|연인|가족|동료|이웃|애인|선생|학생|씨랑|님과|\b(?:tomorrow|plan|date|friend|partner|colleague|family|neighbou?r|school|told|together with)\b/i.test(line)) return false;
+    if (focus.wish) {
+      if (/싫|않|없|지\s*마|말고|대신|다른\s*사람이|같이|함께|예약|약속|출발|결제|식당|카페|\b(?:not|never|instead|together|already|book|order|cafe|restaurant)\b|n['’]t\b/i.test(line)) return false;
+      if (/["“”]|안\s*(?:먹|쉬|쉴|하)|나중|출근|퇴근|수업|병원|회사|공원|직장|공부|주문|돈|\b(?:company|office|park|college|work|shift|hospital|later|tonight|money|pay|leave)\b/i.test(line)) return false;
+      if (Object.values(wishes).some(w=>w[2]!==focus.cue && w[2].test(line))) return false;
+      if (!(ko ? /싶|좋겠|필요해/ : /\bI(?:['’]d| want| feel| could| would)\b/i).test(line)) return false;
+    }
     return focus.cue.test(line);
   }
   if (!focus.reason) return true;
@@ -448,8 +487,9 @@ function conversation(ai, read, ko) {
         if (directOnly) return;
         const previous = topic;
         const aboutPlan = follow && topic.plan;
-        const prior = focus?.walking ? [] : follow ? topic.pair : history.flatMap(h => h.pair);
-        const request = focus?.walking ? { role:'user', content:focus.fallback } : user;
+        const present = focus?.walking || focus?.wish;
+        const prior = present ? [] : follow ? topic.pair : history.flatMap(h => h.pair);
+        const request = present ? { role:'user', content:focus.hint || focus.fallback } : user;
         const messages = [{ role:'system', content:system }, ...prior, request];
         text = await ai.run('chat', id, messages, line => {
           if (!s.actor && alive()) sender.send('koop:words', sanitizeLlmReply(line));
@@ -463,6 +503,10 @@ function conversation(ai, read, ko) {
           return;
         }
         text = s.actor ? opinion(text,s,ko,focus,prior,user) : sanitizeLlmReply(text);
+        if (focus?.wish) {
+          const fresh = presentWish(now,ko);
+          if (fresh.focus?.wish !== focus.wish) text = fresh.direct || fresh.focus.fallback;
+        }
         if (focus?.walking) {
           // A slower PC can finish the sentence after the pair have parted
           // or changed companions. Never attribute it to the next passer-by.
@@ -487,7 +531,7 @@ function conversation(ai, read, ko) {
         focus?.interest && !topic.interest ? { pair, interest:focus.interest } : undefined;
       // Internal tags expire with their pair. Only the text goes to the
       // model, even when the second follow-up is still in the transcript.
-      history = direct || focus?.walking ? [] : [...history, { pair, interest:focus?.interest }].slice(-2);
+      history = direct || focus?.walking || focus?.wish ? [] : [...history, { pair, interest:focus?.interest }].slice(-2);
       return { text, actor:actor ? String(revision) : '', name:s.name };
     } finally { typing = false; }
   }

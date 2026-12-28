@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { SEOUL_AGES } from '../research/seoulsim/seoul-ages.mjs';
 import { create, AGE, SHOP_AGE, SHOP_FEMALE, FEMALE_AGE, HOME_FEMALE, femaleShare, ALONE_AGE, NIGHT_SECTOR, NIGHT_FEMALE, SECTOR_AGE, SECTOR_FEMALE } from '../public/npc/npc-sim.js';
 import { daySchedule, ACT, ROLE } from '../public/npc/citizen-sim.js';
-import { dailyNeeds, planOutings } from '../public/npc/daily-life.js';
+import { dailyNeeds, createNeedsReader, planOutings } from '../public/npc/daily-life.js';
 import { createWill } from '../public/npc/will.js';
 
 const raw = fs.readFileSync('public/data/citizens/capacity.bin');
@@ -12,9 +12,17 @@ const S = create(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), 
 });
 const P = S.P, seg = new Float32Array(70), seen = new Set();
 let shortTrips = 0, nightOut = 0;
+const read = createNeedsReader();
 for (let i = 0; i < P.N; i++) {
   const { npc } = S.person(i, 0, 12, false, []);
   const plan = npc.plan, size = daySchedule(P, i, S.day, false, seg);
+  if (i % 23 === 0) {
+    for (const h of [0, 6.57, 8, 12.49, 12.5, 12.501, 19.92, 23.98, .13, 12.34, 10.42]) {
+      const value = read(Object.create(npc), h, npc);
+      assert.deepEqual(value, dailyNeeds(Object.create(npc), h));
+      value.soc = -100;
+    }
+  }
   assert.equal(plan[0][0], 0);
   assert.equal(plan.at(-1)[1], 24);
   for (const [a, b, act, anchor] of plan) {
@@ -47,6 +55,30 @@ assert.ok(dailyNeeds(n, 12.5).hun > dailyNeeds(n, 12).hun);
 assert.ok(dailyNeeds(n, 14).soc > dailyNeeds(n, 12.5).soc);
 const night = { plan: [[0, 7, 'work_focus'], [7, 15, 'home_rest']] };
 assert.ok(dailyNeeds(night, 7).ene < dailyNeeds(night, 15).ene);
+// An earlier stop or a future meal may change while the current shift
+// stays put. Meetings contribute exactly once, even on a repeated read.
+{
+  const shift = [[0, 6, 'home_rest'], [6, 13, 'work_focus'], [13, 14, 'errand_shop'], [14, 24, 'home_rest']];
+  const p = { uuid:'reader', age:45, plan:shift, ties:[], met:{} };
+  const check = h => assert.deepEqual(read(Object.create(p), h, p), dailyNeeds(Object.create(p), h));
+  check(12.87);
+  shift[2][6] = 'work_lunch';
+  check(12.88);
+  shift[0][6] = 'nap';
+  check(12.91);
+  p.ties.push('neighbour');
+  p.met.neighbour = 2;
+  check(12.91);
+  check(12.92);
+  p.age = 16;
+  check(12.94);
+  p.plan = night.plan;
+  check(12.97);
+  p.plan = [[0, 8.3, 'home_rest'], [8, 15, 'work_focus']];
+  check(8.15);
+  check(8.24);
+  assert.ok(!Object.hasOwn(p, '_bed'));
+}
 const rows = [[0, 7, 'home_rest'], [7, 12, 'work_focus'], [12, 13, 'errand_shop']];
 assert.equal(planOutings(rows, 1, 1, 25)[2][2], 'lunch_local');
 const peer = { npc: { age: 35, uuid: 'peer' }, x: 10, z: 12 };

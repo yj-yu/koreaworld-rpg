@@ -8,6 +8,7 @@ import { footMarks } from '../apps/desktop/footsteps.js';
 import { streetScript } from '../apps/desktop/street.js';
 import { profile } from '../tools/pc/world/detail.mjs';
 import { installConversations } from '../tools/pc/world/conversations.mjs';
+import { sense } from '../tools/pc/world/mind-scene.mjs';
 import { mindBudget, neighbours } from '../tools/pc/world/street-brain.mjs';
 
 const tier = profile('ultra');
@@ -460,6 +461,49 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
     social.say=[];social.t+=2;draw();
     assert.equal(bones.Head.quaternion.y,0);
     assert.equal(eyes.length,0,'no stale listener expression after a turn');
+    // A witness exchange uses street-reacts' own turns, even when nobody
+    // in the ordinary social queue is speaking. No speech synthesis here.
+    delete globalThis.__seoulsim;
+    delete actor._cp;
+    delete b._cp;
+    const e={id:55,kind:'hit',x:pos.x-.6,z:pos.z+2};
+    actor.re={e,ph:'talk',mate:b,at:.3,line:'first'};
+    b.re={e,ph:'talk',mate:actor,at:2.7,line:'second'};
+    const hear=n=>{
+      for(let i=0;i<n;i++) {
+        for(const a of [actor,b]) {
+          const r=a.re;
+          r.t=(r.t||0)+.05;
+          if (r.t>r.at) {r.told=1;a.gl=r.line;}
+        }
+        together.update(city,actors);
+        draw();
+      }
+    };
+    face.uLife[0]=face.uMood2[1]=0;
+    hear(19);
+    const observed=sense(2,null,{...city,npc:{active:[actor,b]}},null);
+    assert.deepEqual(observed.people.map(r=>r.incident),[actor,b].map(()=>({event:e.id,kind:e.kind,role:''})));
+    assert.doesNotMatch(JSON.stringify(observed),/first|second/,'keep bubble text out of observation');
+    assert.ok(bones.Head.quaternion.y>.04 && bones.Neck.quaternion.x>0);
+    assert.ok(eyes.some(([,brow])=>brow>.14),'first speaker');
+    eyes.length=0;
+    hear(50);
+    assert.ok(eyes.some(([,brow])=>brow>.1),'a nod at the second line');
+    for (const stop of [{phone:119},{pose:'squat'},{ph:'back'},{e:{...e}}]) {
+      const previous=b.re;
+      b.re={...previous,...stop};
+      eyes.length=0;
+      hear(1);
+      assert.equal(bones.Head.quaternion.y,0);
+      assert.equal(eyes.length,0,'no pose after an incident or partner change');
+      b.re=previous;
+    }
+    b.y+=4;hear(2);
+    assert.equal(bones.Head.quaternion.y,0);
+    assert.equal(eyes.length,0);
+    delete actor.re;
+    delete actor.gl;
   } finally {
     p.tell=originalTell;
     together.release();

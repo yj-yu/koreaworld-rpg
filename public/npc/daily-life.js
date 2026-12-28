@@ -196,16 +196,60 @@ function advance(v, night, a, b, row, shift, bed = 23, wake = 7, plan, noBf, din
 
 // 활동을 정할 때와 상황판, 빙의 시작 때 같은 시계와 욕구를 쓴다.
 export function dailyNeeds(n, h) {
+  return needsAt(n, h);
+}
+
+// 일과를 연이어 관찰하는 쪽만 만든다. 원래 시민이나 저장 파일에는 쓰지 않는다.
+// 끼니 배치는 뒤쪽 행도 참조하므로 현재 행이 같아도 전체 일과를 확인한다.
+export function createNeedsReader() {
+  const seen = new WeakMap();
+  function matches(rows, plan) {
+    if (rows.length !== plan.length) return false;
+    for (let i = 0; i < rows.length; i++) {
+      const a = rows[i], b = plan[i];
+      if (a[0] !== b[0] || a[1] !== b[1] || a[2] !== b[2] || a[3] !== b[3] || a[4] !== b[6]) return false;
+    }
+    return true;
+  }
+  return (n, h, owner = n) => {
+    const plan = n.plan;
+    if (!Array.isArray(plan) || !plan.length || !Number.isFinite(h)) return dailyNeeds(n, h);
+    let point = seen.get(owner);
+    if (!point || !matches(point.rows, plan)) {
+      // 겹치는 두 행은 같은 시간대를 두 번 지나므로 처음부터 계산한다.
+      for (let i = 1; i < plan.length; i++) if (plan[i][0] < plan[i - 1][1]) return dailyNeeds(n, h);
+      point = { rows: plan.map(r => [r[0], r[1], r[2], r[3], r[6]]) };
+      seen.set(owner, point);
+    }
+    return needsAt(n, h, point);
+  };
+}
+
+function needsAt(n, h, point) {
   const shift = daySleep(n.plan), night = !!shift || n.plan?.[0]?.[2] === 'work_focus';
-  const v = start(night), bed = night ? 23 : bedHour(n), wake = wakeHour(n.plan) ?? 7;
+  const bed = night ? 23 : bedHour(n), wake = wakeHour(n.plan) ?? 7;
   const noBf = !night && skipsBreakfast(n);
-  for (const row of n.plan || []) {
+  const resume = point?.base && h >= point.at && bed === point.bed && noBf === point.noBf;
+  const v = resume ? { ...point.base } : start(night);
+  const rows = n.plan || [], first = resume ? point.index : 0;
+  for (let i = first; i < rows.length; i++) {
+    const row = rows[i];
     const [a, b] = row;
     if (a >= h) break;
     // 114회차: 긴 행을 한 번에 계산하면 허기가 0에 붙어 있던 시간의 소모까지 끼니에서 빼서, 같은 하루가 행을 나눈 방식에 따라 달라졌다
     //   (17시부터 자정까지 집에 있는 한 행과 저녁 행이 따로 있는 일과의 19시 허기 0.63과 0.83). 15분씩 끊어 계산한다.
     const end = Math.min(b, h), din = Math.max(a, 18.5);
-    for (let t = a; t < end - 1e-9;) { const u = Math.min(end, Math.floor(t * 4 + 1 + 1e-9) / 4); advance(v, night, t, u, row, shift, bed, wake, n.plan, noBf, din); t = u; }
+    for (let t = resume && i === first ? point.at : a; t < end - 1e-9;) {
+      const u = Math.min(end, Math.floor(t * 4 + 1 + 1e-9) / 4);
+      // 마지막 구간은 매번 같은 경계부터 다시 계산한다. 그 중간에 멈춘 값을
+      // 이어 쓰면 포화 시점이 달라진다. 만남과 관계의 가산점도 넣기 전이다.
+      if (point && u === h && (!resume || t !== point.at || i !== first)) {
+        point.at = t; point.index = i; point.base = { ...v };
+        point.bed = bed; point.noBf = noBf;
+      }
+      advance(v, night, t, u, row, shift, bed, wake, n.plan, noBf, din);
+      t = u;
+    }
   }
   const met = Object.values(n.met || {}).reduce((sum, x) => sum + x, 0);
   v.soc = clamp(v.soc + .06 * (n.ties?.length || 0) + .12 * met);

@@ -20,9 +20,10 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
   function witnessed(a) {
     const r=a.re,e=r?.e;
     if (!Number.isSafeInteger(e?.id) || e.id<1 || typeof e.kind!=='string' || !/^(blast|fire|danger|hit|crash|chase|pursuit|theft|land|pass|boom|shock)$/.test(e.kind) ||
-        !/^(watch|glance|duck|flee|calm|go|back|help|fetch|part)$/.test(r.ph) ||
+        !/^(watch|glance|duck|flee|calm|go|back|help|fetch|part|talk)$/.test(r.ph) ||
         r.ph==='glance' && !(r.t>=r.wait)) return;
-    // Intending to help or call is different from actually doing it.
+    // A first sample during the witnesses' exchange also sees the incident.
+    // Its told flag means a bubble appeared. Only a caller can report it.
     const role=r.ph==='help' && e.kind==='hit' && r.told && r.down>.8 ? 'help' :
       r.ph==='watch' && (r.act2||r.act)==='call' && r.told ? 'call' :
       r.ph==='duck' && r.pose==='duck' ? 'duck' :
@@ -85,9 +86,9 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
     }
   }
   function condition(n,person,now) {
-    // dailyNeeds integrates the whole day in quarter-hour steps. Reuse
-    // just the ambient cue within a game minute. Never round a transition,
-    // sleep, or an answer for the current conversation.
+    // Old packs can only reuse the ambient cue within a game minute.
+    // The shared incremental reader always sees the exact time. Key its
+    // progress by the original person, never by our short-lived wrapper.
     const cache=n.uuid!==g.npc.talkingTo && calendar.cache;
     const minute=Math.floor(time*60);
     let met=0;
@@ -95,7 +96,7 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
     const old=cache?.get?.(n);
     if (old && old.minute===minute && old.plan===n.plan && old.row===now && old.action===now[2] &&
         old.age===n.age && old.ties===n.ties?.length && old.met===met) return old.need;
-    const {ene,hun,soc,fun}=calendar.dailyNeeds(person,hour);
+    const {ene,hun,soc,fun}=calendar.dailyNeeds(person,hour,n);
     const low=Math.min(ene,hun,soc,fun);
     let need;
     if (Number.isFinite(low) && low<.32) {
