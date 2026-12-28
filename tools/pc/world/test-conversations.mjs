@@ -103,6 +103,18 @@ try {
   actors(v,w);walk=sample(38,true);
   assert.deepEqual(hands(walk),[0],'the reply survives reordering');
   assert.equal(byIndex(walk,0)[2],-1);
+  // Gripping a hand should not silence a walk-and-talk or remove the
+  // glance at the current speaker. Use the ongoing reply from the game.
+  v.x=w.x+.42;v.z=w.z-.12;v.cmp=w.npc.uuid;v.hih=true;w.hihK=v;
+  w.hH=v.hH={x:w.x+.23,y:.72,z:w.z};
+  const linked=sample(9);
+  assert.deepEqual(hands(linked),[0,1]);
+  assert.ok(linked.gestures.every(a=>a.length===11));
+  assert.ok(linked.gestures[0][6]>.05 && linked.gestures[1][6]===0,'keep the reply');
+  assert.ok(linked.gestures[0][3]>0 && linked.gestures[1][3]===0,'gesture with the outside hand');
+  assert.ok(linked.faces[1][1]>.1,'listener glances across');
+  v.sbg=1;
+  assert.equal(byIndex(step(.05,false),0)[3],0,'keep the outside hand on a bag');
   actors(v);
   assert.equal(step().gestures,undefined,'the companion left');
   sim.tick([],.5);
@@ -111,6 +123,13 @@ try {
   p.talkT=q.talkT=5;p.w=q;q.w=p;p.say=true;
   actors(p,q);
   assert.deepEqual(hands(sample(12)),[0]);
+  const angle=q=>q<.5?-q*.14:(q-.5)*.44;
+  p.hM=1.84;q.hM=1.49;
+  const [high,low]=sample(20).faces;
+  assert.ok(angle(high[2])>.06 && angle(low[2])<-.03,'different eye heights on level ground');
+  q.y=.92*(p.hM-q.hM);
+  assert.ok(sample(16).faces.every(f=>Math.abs(angle(f[2]))<.005),'level eyes on a step');
+  q.y=0;delete p.hM;delete q.hM;
   p.carry={w:.1,rigid:true};
   assert.equal(byIndex(sample(5),0)[2],-1,'a briefcase leaves the left hand free');
   p.sbg=3;
@@ -147,13 +166,13 @@ try {
   stepNeighborGreeting([one,two],3,2);
   assert.equal(sample(20).gestures,undefined);
 
-  for (const kind of ['ask','quarrel','friend']) {
+  for (const kind of ['ask','quarrel','friend','seniors','seeoff']) {
     const scenes=createStreetScenes({ok:()=>true,wall:()=>false,rand:()=>kind==='friend' ? .55 : .21});
     const roster=[actor(50,-3),actor(51,3)];
     if (kind==='friend') roster[0].carry={w:.1};
     for (const a of roster) {
       Object.assign(a,{z:8,ws:0,_cid:'cr:'+a.hs0,gaitMode:1});
-      a.npc.age=26;
+      a.npc.age=kind==='seniors'?72:26;
     }
     actors(...roster);
     const advance=()=>{
@@ -161,10 +180,10 @@ try {
       for (const a of roster) if (a.st) Object.assign(a,{x:a.st.x,z:a.st.z,yaw:a.st.yaw,gaitMode:0});
       return step(.05,false);
     };
-    advance();assert.ok(scenes.start(kind),kind);
+    advance();assert.ok(scenes.start(kind==='seniors'?'friend':kind),kind);
     const moves=new Set();
-    let nod=false,contact=false;
-    for (let i=0;i<700 && scenes.live.length;i++) {
+    let nod=false,contact=false,raised=false,farewell=false,answered=false,turned=false;
+    for (let i=0;i<(kind==='seniors'?850:700) && scenes.live.length;i++) {
       const f=advance();
       for (const [,n] of f.gestures??[]) if (n) moves.add(n);
       if (kind==='friend') {
@@ -172,17 +191,267 @@ try {
         if (byIndex(f,0)?.[1]===cues.high_five[0]) {
           const x=byIndex(f,0),y=byIndex(f,1);
           assert.deepEqual([x[7],x[2],y[7],y[2]],[1,-1,0,1]);
+          if (x[3]<.18 && [x,y].some(q=>q[9]>.7)) raised=true;
+          assert.deepEqual(view(),f,'sampling again does not advance the reach');
           if (x[4]>.95 && y[4]>.95) contact=true;
         }
+      }
+      if (kind==='seniors') {
+        const x=byIndex(f,0),y=byIndex(f,1);
+        if (x?.[1]===cues.take[0]) {
+          assert.deepEqual([x[7],y[1],y[7]],[1,cues.take[0],0]);
+          if (x[4]>.95 && y[4]>.95) {
+            contact=true;
+            assert.deepEqual(view(),f,'no drift when sampling a clasp twice');
+          }
+          if (x[9] || y[9]) raised=true;
+        }
+      }
+      if (kind==='seeoff') {
+        const [a,b]=roster;
+        const x=byIndex(f,0),y=byIndex(f,1);
+        if (x?.[1]===cues.hug[0]) {
+          assert.deepEqual([x[7],y[1],y[7]],[1,cues.hug[0],0]);
+          if (x[4]>.95 && y[4]>.95) {
+            assert.ok(Math.hypot(a.x-b.x,a.z-b.z)<.54);
+            assert.deepEqual(view(),f);
+            if (f.faces.every(r=>r[1]>.19)) turned=true;
+            contact=true;
+          }
+        }
+        const i=a.st?0:1;
+        if (!!a.st!==!!b.st && byIndex(f,i)?.[1]===cues.wave[0] && byIndex(f,i)[4]>.6) farewell=true;
+        if (farewell && f.gestures?.filter(r=>r[1]===cues.wave[0] && r[4]>.4).length===2) answered=true;
       }
       if (f.faces.some(face=>face[2]>.6)) nod=true;
       if (kind==='quarrel') assert.ok(f.faces.every(face=>face[3]<=0),'no smiling at an argument');
     }
     assert.ok(!scenes.live.length);
-    if (kind==='friend') assert.ok(contact && moves.has(cues.wave_small[0]),'paired greeting and smaller farewell');
+    if (kind==='friend') assert.ok(raised && contact && moves.has(cues.wave_small[0]),'raised wave, contact and smaller farewell');
+    else if (kind==='seniors') assert.ok(raised && contact && nod,'wave, hold both hands, then bow');
+    else if (kind==='seeoff') assert.ok(contact && turned && farewell && answered,'embrace, wave to the departing person and receive a wave back');
     else assert.ok(nod,kind+' includes a nod or bow');
     assert.ok(moves.has(cues[kind==='ask'?'point':kind==='quarrel'?'talk_both':'wave'][0]),kind);
     assert.equal(sample(22).gestures,undefined,'let go after a scene');
+  }
+  for (const kind of ['tipsy','bye']) {
+    const centre=actor(20,0),left=actor(21,.9),right=actor(22,-.9);
+    const roster=[centre,left,right];
+    for (const [i,p] of roster.entries()) {
+      Object.assign(p,{z:7,yaw:0,ws:0,_cid:'cr:'+p.hs0});
+      p.npc.age=40-i*5;
+    }
+    centre._tx=0;centre._tz=35;
+    actors(...roster);
+    let narrow=false;
+    const scenes=createStreetScenes({ok:()=>!narrow,wall:()=>false,rand:()=>.71});
+    const advance=()=>{
+      scenes.step(so.t,.05,roster,0,0,20);
+      if (centre.drunk) centre.z+=.01;
+      for (const p of roster) {
+        if (p.st) Object.assign(p,{x:p.st.x,z:p.st.z,yaw:p.st.yaw});
+        p.gaitMode=centre.drunk?1:0;
+      }
+      return step(.05,false);
+    };
+    advance();assert.ok(scenes.start(kind),kind);
+    let walking=false,letGo=false,resumed=false,bowed=false;
+    const speakers=new Set();
+    for (let i=0;i<700 && scenes.live.length;i++) {
+      const f=advance();
+      if (kind==='tipsy' && centre.drunk) {
+        const x=byIndex(f,1),y=byIndex(f,2);
+        if (x?.[1]===cues.reach[0] && y?.[1]===cues.reach[0] && x[4]>.96 && y[4]>.96) {
+          assert.deepEqual([x[7],x[2],y[7],y[2]],[0,1,0,-1],'inside arms steady the same walker');
+          assert.deepEqual(view(),f,'no new step from reading the same frame');
+          if (!walking) { walking=true;narrow=true; }
+          if (letGo) resumed=true;
+        }
+        if (narrow && !hands(f).length) { narrow=false;letGo=true; }
+      }
+      if (kind==='bye') {
+        const speakersNow=(f.gestures||[]).filter(g=>g[6]>.04);
+        assert.ok(speakersNow.length<=1,'the next colleague takes the floor');
+        for (const [speaker,,,age] of speakersNow) if (age>.4) {
+          const facing=roster.every((p,j)=>{
+            if (j===speaker) return true;
+            const target=Math.atan2(roster[speaker].x-p.x,roster[speaker].z-p.z)-p.yaw;
+            return f.faces[j][1]*Math.sin(target)>.05;
+          });
+          if (facing) speakers.add(speaker);
+        }
+        if (!centre.st && right.st?.peer===centre && right.act?.name==='bow' && f.faces[2][2]>.68) bowed=true;
+      }
+    }
+    assert.ok(!scenes.live.length);
+    if (kind==='tipsy') assert.ok(walking && letGo && resumed,'step back on a narrow path, then help again');
+    else {
+      assert.ok(speakers.size>=2,'both listeners turn to successive speakers');
+      assert.ok(bowed,'one last bow to the departing colleague');
+    }
+    assert.equal(sample(22).gestures,undefined,'release the walking group');
+  }
+
+  // An existing direction request. Wait for the speaker to point, then
+  // look along the indicated street and turn back to the speaker.
+  {
+    const a=actor(520,0),b=actor(521,1);
+    a.yaw=Math.PI/2;b.yaw=Math.PI;
+    a.st={scene:'ask',peer:b,yaw:a.yaw};
+    b.st={scene:'ask',peer:{x:1,z:-2},yaw:b.yaw};
+    b.act={name:'point'};
+    actors(a,b);
+    assert.ok(Math.abs(sample(5).faces[0][1])<.1);
+    assert.ok(sample(13).faces[0][1]>.58);
+    assert.ok(Math.abs(sample(24).faces[0][1])<.1);
+  }
+  // Let the game's original street director choose all roles, requests,
+  // targets and timings. Only the approach walk is advanced to its mark.
+  for (const [kind,loaded] of [['photo'],['selfie'],['way'],['dropped'],['phone'],
+    ['dropped',[-1,1]],['dropped',[1,-1]],['dropped',[-1,-1]],['dropped',[0,1]]]) {
+    const scenes=createStreetScenes({ok:()=>true,wall:()=>false,rand:()=>.92});
+    const roster=[actor(54,-2),actor(55,-1)];
+    if (kind==='photo') roster.push(actor(56,3));
+    // The photographer was looking at a screen on the way here.
+    // habits.js suspends that walk style until the scene ends.
+    if (kind==='photo') roster[2].wsPh=true;
+    if (kind==='dropped') {
+      roster[1].x=3;
+      for (const a of roster) a.yaw=Math.PI/2;
+      for (const [i,side] of (loaded||[]).entries()) {
+        if (side<=0) roster[i].carry={w:.1,rigid:true};
+        if (side>=0) roster[i].sbg=1;
+      }
+    }
+    for (const a of roster) {
+      Object.assign(a,{z:8,ws:0,_cid:'cr:'+a.hs0,gaitMode:kind==='dropped'?1:0});
+      a.npc.age=26;
+    }
+    actors(...roster);
+    const advance=()=>{
+      scenes.step(so.t,.05,roster,0,0,15);
+      for (const a of roster) if (a.st) {
+        // Walk back from the photo mark. The owner already has the
+        // phone while the other friend is still several steps away.
+        const walking=kind==='photo' && a===roster[1] && roster[0].act?.name==='text';
+        const dx=a.st.x-a.x,dz=a.st.z-a.z;
+        const k=walking?Math.min(1,.08/Math.hypot(dx,dz)):1;
+        Object.assign(a,{x:a.x+k*dx,z:a.z+k*dz,yaw:a.st.yaw});
+      }
+      return step(.05,false);
+    };
+    advance();assert.ok(scenes.start(kind),kind);
+    const offered=new Set(),actions=new Set();
+    const owners=[];
+    let reading=false,freeThumb=false;
+    for (let i=0;i<650 && scenes.live.length;i++) {
+      const f=advance(),list=f.gestures||[];
+      if (kind!=='way' && scenes.live.length) {
+        const devices=list.filter(g=>g.length===9 || g[1]===cues.call[0] || g[1]===cues.photo[0] ||
+          g[1]===cues.text[0] || g[1]===cues.selfie[0] || g[1]===cues.pick_up[0] ||
+          g.length===8 && g[1]===(g[3]<.67?cues.give:cues.take)[0]);
+        assert.ok(devices.length<2,'never duplicate a borrowed phone');
+        if (devices.length) {
+          const [index,code,side,,,,,partner]=devices[0];
+          if (loaded) assert.equal(side,loaded[index],'keep the phone in the free hand');
+          if (index!==owners.at(-1)) owners.push(index);
+          if (code===cues.thumb_up[0] && side===-1 && partner===-1) freeThumb=true;
+          if (kind==='photo' && code===cues.text[0] && f.faces[1][2]>.65 && !roster[2].st) reading=true;
+        } else assert.equal(owners.length,0,'phone disappeared at step '+i);
+      }
+      for (const [index,code,side,age,strength,,,peer] of list) if (strength>.3) {
+        actions.add(code);
+        if (code===cues.pick_up[0]) {
+          const g=byIndex(f,index);
+          assert.ok(Math.abs(g[7])<.01 && Math.abs(g[8]-.006)<.001 && Math.abs(g[9]-.4)<.01);
+          assert.equal(g[10],loaded?0:1,'brace on a knee only when the other hand is free');
+        }
+        if (code===cues.give[0] || code===cues.take[0]) {
+          const other=byIndex(f,peer);
+          assert.equal(other[7],index);
+          assert.equal(other[3],age);
+          assert.equal(other[1],code===cues.give[0]?cues.take[0]:cues.give[0]);
+          assert.equal(side,loaded?.[index]??1);
+          if (code===cues.give[0] && strength>.95) offered.add(index);
+        }
+      }
+    }
+    assert.ok(!scenes.live.length);
+    if (kind==='photo') {
+      assert.equal(offered.size,2,'lend the phone and return it');
+      assert.deepEqual(owners,[0,2,0],'hand over and return the same phone');
+      assert.ok(reading && freeThumb,'signal with the free hand, then look at the picture together');
+      for (const key of ['photo','v_sign','big_heart']) assert.ok(actions.has(cues[key][0]),key);
+    }
+    if (kind==='dropped') {
+      if (loaded?.includes(0)) {
+        assert.deepEqual(owners,[],'do not conjure a free hand');
+        continue;
+      }
+      assert.deepEqual(owners,[0,1],'return the dropped phone only once');
+      assert.ok(actions.has(cues.pick_up[0]));
+      if (!loaded) assert.ok(actions.has(cues.surprise[0]));
+      assert.ok(actions.has(cues.take[0]));
+    }
+    if (kind==='selfie') {
+      assert.equal(owners.length,1,'keep the same handset between shots');
+      for (const key of ['selfie','text','v_sign']) assert.ok(actions.has(cues[key][0]),key);
+    }
+    if (kind==='way') for (const key of ['text','point','shrug']) assert.ok(actions.has(cues[key][0]),key);
+    if (kind==='phone') assert.ok(owners.length===1 && actions.has(cues.call[0]));
+    assert.equal(sample(18).gestures,undefined,'no held object after a street scene');
+  }
+  // The walker answering a leaflet offer is not part of the cast.
+  // Take the real street director through each of its three answers.
+  for (const [rand,name] of [[.1,'take'],[.5,'wave_small'],[.8,'shake_head']]) {
+    const scenes=createStreetScenes({ok:()=>true,rand:()=>rand});
+    const seller=actor(72,0),walker=actor(73,1.15),other=actor(74,1.8);
+    seller.npc.age=35;walker.npc.age=other.npc.age=22;
+    const roster=[walker,seller,other];
+    for (const p of roster) Object.assign(p,{z:7,ws:0,_cid:'cr:'+p.hs0,gaitMode:1});
+    actors(...roster);
+    scenes.step(so.t,.05,roster,0,0,16);
+    const live=scenes.start('flyer');
+    assert.deepEqual(live.cast,[seller]);
+    other.act={name:'take'};
+    let offer=0,response=0,min=Infinity,max=-Infinity;
+    for (let i=0;i<42;i++) {
+      scenes.step(so.t,.05,roster,0,0,16);
+      const f=step(.05,false),hand=byIndex(f,1),answer=byIndex(f,0);
+      if (hand && hand[1]===cues.flyer?.[0]) offer=Math.max(offer,hand[3]*hand[4]);
+      assert.equal(byIndex(f,2),undefined,'no response inferred from proximity');
+      if (!walker.act) { assert.equal(answer,undefined);continue; }
+      assert.equal(walker.act.name,name);
+      if (answer && answer[1]===cues[name]?.[0]) response=Math.max(response,answer[4]);
+      min=Math.min(min,f.faces[0][1]);max=Math.max(max,f.faces[0][1]);
+    }
+    assert.ok(offer>.8,'offer the flyer');
+    assert.ok(name==='shake_head'?max-min>.23:response>.4,name);
+    assert.ok(!walker.st && walker.gaitMode===1,'the walker stays on their route');
+    walker._crossWalk=true;
+    assert.equal(byIndex(step(.05,false),0),undefined,'crossing has priority');
+    scenes.cancel();
+    assert.equal(sample(14).gestures,undefined,'release paper and passer');
+  }
+  {
+    const a=actor(75,0);
+    a.npc.age=33;Object.assign(a,{z:7,ws:0,_cid:'cr:'+a.hs0,_tx:22,_tz:7});
+    actors(a);
+    const scenes=createStreetScenes({ok:()=>true,rand:()=>.4});
+    scenes.step(so.t,.05,[a],0,0,16);
+    assert.ok(scenes.start('late'));
+    let watch=0,surprise=0,bend=0;
+    for (let i=0;i<65;i++) {
+      scenes.step(so.t,.05,[a],0,0,16);
+      const f=step(.05,false),hand=byIndex(f,0);
+      if (hand && hand[1]===cues.watch?.[0]) {
+        watch=Math.max(watch,hand[4]);bend=Math.max(bend,f.faces[0][2]);
+      }
+      if (hand && hand[1]===cues.surprise[0]) surprise=Math.max(surprise,hand[4]);
+    }
+    assert.ok(watch>.9 && bend>.7 && surprise>.27 && a._rush,'look at wrist, react, run');
+    assert.equal(view().gestures,undefined,'watch released before running');
+    scenes.cancel();
   }
   // The street director, including the person who stops to help, belongs
   // to the game. Exercise the same cast and timed actions as a live scene.
@@ -211,6 +480,125 @@ try {
     scenes.leave(roster[0]);
     assert.equal(sample(12).gestures,undefined);
   }
+  // The child keeps the companion flag while looking at a shop window.
+  // Neither is still holding hands when the game sends the child ahead.
+  {
+    const scenes=createStreetScenes({ok:()=>true,wall:x=>x>2,rand:()=>.92});
+    const adult=actor(91,0),kid=actor(92,.42),roster=[adult,kid];
+    Object.assign(adult,{_escort:true,hihK:kid,hM:1.72,z:6.8});
+    Object.assign(kid,{arch:'kr-child-girl',hih:true,hM:1.15,z:8});
+    adult.npc.age=35;kid.npc.age=7;kid.npc.guardianUuid=adult.npc.uuid;
+    for (const a of roster) Object.assign(a,{yaw:0,ws:0,isCrowd:false,gaitMode:1});
+    actors(...roster);
+    const advance=()=>{
+      scenes.step(so.t,.05,roster,0,0,15);
+      for (const a of roster) if (a.st) Object.assign(a,{x:a.st.x,z:a.st.z,yaw:a.st.yaw,gaitMode:0});
+      return step(.05,false);
+    };
+    advance();assert.ok(scenes.start('window'));
+    let point=false,follow=false,call=false,turn=false,glass=false,reach=false,spot;
+    for (let i=0;i<370 && scenes.live.length;i++) {
+      const f=advance(),a=byIndex(f,0),b=byIndex(f,1);
+      if (b?.[1]===cues.point[0] && b[4]>.6 && b[6]>.01) {
+        point=true;
+        if (f.faces[0][1]>.28) follow=true;
+      }
+      if (a?.[1]===cues.beckon[0] && a[4]>.6 && a[6]>.01) {
+        call=true;
+        if (f.faces[1][1]>.36) turn=true;
+      }
+      if (kid.act?.name==='touch') spot=kid.act.arg.point;
+      if (b?.[1]===cues.touch[0] && b[4]>.6) {
+        glass=true;
+        assert.deepEqual(b.slice(7),spot);
+      }
+      if (a?.[1]===cues.reach[0] && a[4]>.55) reach=true;
+    }
+    assert.deepEqual({point,follow,call,turn,glass,reach},
+      {point:true,follow:true,call:true,turn:true,glass:true,reach:true});
+    assert.equal(sample(12).gestures,undefined);
+    adult.st={scene:'window',peer:kid};
+    kid.st={scene:'window',peer:{x:kid.x+2,z:kid.z}};
+    kid.hH={x:kid.x,y:.72,z:kid.z};
+    adult.act={name:'beckon'};kid.act={name:'point'};
+    kid.npc={...kid.npc,guardianUuid:'different'};
+    assert.deepEqual(hands(sample(8)),[],'no beckoning at a recycled slot or pointing with a held hand');
+    kid.npc.guardianUuid=adult.npc.uuid;
+    adult.xg=true;
+    assert.deepEqual(hands(sample(6)),[],'a crossing takes precedence over the window');
+  }
+  // npc.js has already chosen who holds hands and written the grip in
+  // world space. A nearby stranger, even in the same lane, is not a partner.
+  for (const child of [false,true]) {
+    const leader=actor(72,0),walker=actor(73,.42),stranger=actor(74,.45);
+    leader._escort=child;leader.hihK=walker;walker.hih=true;
+    for (const a of [leader,walker,stranger]) Object.assign(a,{yaw:0,gaitMode:1,z:2});
+    walker.z=1.88;
+    if (child) {
+      walker.arch='kr-child-girl';walker.npc.guardianUuid=leader.npc.uuid;
+      walker._crossWalk=leader.xg=true;
+    } else walker.cmp=leader.npc.uuid;
+    const grip={x:.23,y:.72,z:2};
+    leader.hH=walker.hH=grip;
+    actors(leader,walker,stranger);
+    const start=step(.05,false);
+    const moving=sample(10);
+    assert.deepEqual(hands(moving),[0,1]);
+    assert.deepEqual(view(),moving);
+    if (child) {
+      leader.lrT=so.t;
+      globalThis.__koopDetail.frame(game.npc,.05);
+      assert.ok(globalThis.__koopDetail.alert(leader));
+      assert.deepEqual(hands(step(.05,false)),[0,1],'keep holding hands while looking both ways');
+    }
+    for (const [i,code,side,,w,,,other,x,y,z] of moving.gestures) {
+      assert.equal(code,cues.reach[0]);
+      assert.deepEqual([other,side,x,y,z],[1-i,i?1:-1,grip.x,grip.y,grip.z]);
+      assert.ok(w>.98 && (byIndex(start,i)?.[4]||0)<.1,'ease into the shared grip');
+    }
+    actors(walker,stranger,leader);
+    const reordered=step(.05,false);
+    assert.deepEqual(reordered.gestures.map(g=>[g[0],g[7]]),[[0,2],[2,0]]);
+    // Same point in a different tile, including a crossing of x=0.
+    for (const p of [leader,walker,stranger,grip,game.st.pos]) { p.x-=.1;p.z+=3000; }
+    const shifted=step(.05,false);
+    assert.ok(Math.abs(shifted.gestures[0][8]-shifted.actors[2][3]-.23)<1e-9);
+    assert.equal(shifted.gestures[1][10],2);
+    for (const p of [leader,walker,stranger,grip,game.st.pos]) { p.x+=.1;p.z-=3000; }
+    // Following the moving mark puts the second walker about half a
+    // metre behind on a straight stretch. Both hands are still in reach.
+    walker.z=1.48;grip.z=1.8;
+    assert.ok(sample(10).gestures.every(g=>g[4]>.995),'hold on between strides');
+    walker.z=1.88;grip.z=2;
+    walker.soloCanopy=true;
+    assert.equal(step(.05,false).gestures,undefined);
+    delete walker.soloCanopy;
+    walker.yaw=Math.PI;
+    assert.equal(sample(10).gestures,undefined);
+    walker.yaw=0;
+    assert.deepEqual(hands(sample(10)),[0,2]);
+    actors(leader,stranger);
+    assert.equal(step(.05,false).gestures,undefined,'no hand reaching for an absent partner');
+    actors(leader,walker);
+    walker.hH=null;
+    assert.equal(sample(10).gestures,undefined);
+    walker.hH=grip;walker.npc={...walker.npc,guardianUuid:stranger.npc.uuid};walker.cmp=undefined;
+    assert.equal(sample(10).gestures,undefined,'ignore a stale link after reuse');
+  }
+  // Only five of the six nearby slots remain. Keep both hands of the
+  // first two pairs, even if the third pair would straddle the limit.
+  const near=actor(80,0),far=actor(81,4.5);
+  near.z=far.z=3;near.w=far;far.w=near;near.say=true;near.talkT=far.talkT=2;
+  const walkers=Array.from({length:4},(_,k)=>{
+    const a=actor(82+2*k,0),b=actor(83+2*k,.42);
+    a.hihK=b;b.hih=true;b.cmp=a.npc.uuid;
+    a.yaw=b.yaw=0;a.z=b.z=4+k;
+    a.hH=b.hH={x:.23,y:.72,z:a.z};
+    return [a,b];
+  }).flat();
+  actors(near,far,...walkers);
+  const limited=sample(10).gestures;
+  assert.deepEqual(limited.map(g=>g[0]),[0,2,3,4,5]);
   const guests=Array.from({length:30},(_,i)=>actor(100+i,i%2));
   for (let i=0;i<guests.length;i+=2) {
     const [x,y]=guests.slice(i,i+2);

@@ -439,15 +439,28 @@ export function createZeroHitch({ renderer, scene, camera }) {
     return labels.update(cam, cap, fly);
   }
 
-  function cullChunkDetails(loadedMap, cam = camera, maxD = 520, fast = false) {
+  function cullChunkDetails(loadedMap, cam = camera, maxD = 520, fast = false, px, pz) {
     if (!loadedMap || !cam) return;
     const md = Number.isFinite(maxD) && maxD > 0 ? maxD : 520;
     const { x: cx, z: cz } = cam.position, m2 = md * md, hs = CHUNK_SIZE * .5;
+    // The camera orbits the player. Crossing the 180 m edge with the
+    // camera alone must not switch a whole tile of casters on or off.
+    px ??= cx; pz ??= cz;
     for (const e of loadedMap.values()) {
-      const dx = e.tx * CHUNK_SIZE + hs - cx, dz = e.tz * CHUNK_SIZE + hs - cz;
-      if (e.signMesh) e.signMesh.visible = dx * dx + dz * dz <= m2;
+      const x = e.tx * CHUNK_SIZE + hs, z = e.tz * CHUNK_SIZE + hs;
+      if (e.signMesh) {
+        const dx = x - cx, dz = z - cz;
+        e.signMesh.visible = dx * dx + dz * dz <= m2;
+      }
       const det = e.group?.userData.det;
-      if (det) det.visible = !fast && Math.hypot(Math.max(0, Math.abs(dx) - hs), Math.max(0, Math.abs(dz) - hs)) <= 180;
+      if (det) {
+        const dx = Math.max(0, Math.abs(x - px) - hs), dz = Math.max(0, Math.abs(z - pz) - hs);
+        const shown = !fast && dx * dx + dz * dz <= 180 * 180;
+        if (shown !== det.visible) {
+          det.visible = shown;
+          det.userData?.shellShade?.();
+        }
+      }
     }
   }
 

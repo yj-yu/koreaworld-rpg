@@ -241,9 +241,10 @@ export function build({ THREE, x, z, height }) {
     box(u-.027,u+.027,-31.077,-31.023,.24,1.17,0x3f4750);
     guard(u-.06,u+.06,-33.3,-28.8);
   }
-  addYard(batch, frame, base);
+  const grove = addYard(batch, frame, base);
   const result = finish();
   result.datum = base;
+  result.grove = grove;
   result.mesh.position.y = base;
   return result;
 }

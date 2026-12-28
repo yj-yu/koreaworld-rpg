@@ -131,7 +131,7 @@ export function make(L) {
     lights.name = 'old-town-lights'; lights.count = 0; lights.visible = false; lights.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.scene.add(lights);
     let lit = [], dirty = false, src = null;
     const api = createStreetProps({
-      ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAXC, radius: [600, 380], move: 60, target: 'coll', col: true,
+      ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), compact: true, maxCount: MAXC, radius: [600, 380], move: 60, target: 'coll', col: true,
       compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, zones }) : []; },
       // 불 켜진 창 판(lw)은 큰 메시에선 크기 0(heritage-sites 등 머리와 같은 방법), 밤 층이 그림
       write: (it, i, m) => { m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), it.lw ? S.set(1e-4, 1e-4, 1e-4) : S.set(...it.s))); m.setColorAt(i, CC.setRGB(...it.col)); },

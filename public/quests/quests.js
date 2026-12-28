@@ -2,6 +2,7 @@
 // 원래 src/quests/index.js
 // Vite 번들 밖 모듈(public/phone, public/interact와 같은 방식): 처음 쓸 때 한 번 받는다. 번들 함수와 three.js는 lazy-entry가 globalThis.__koopLib로 넘겨 준다.
 import { levelOf, giftOf } from '../god/levels.js';
+import { lineIcons } from '../ui/line-icons.js';
 import { JOB, KINDS, DUTY, settle, alive, comboPct, rankInfo, rankOf, tripScale, quickTip, limitOf, longer, taxiMeter, windowMs } from './shift.js';
 const { THREE, mergeGeometries, Dist, fmt, colGeo, mkEl, ldJ, svJ, getSh } = globalThis.__koopLib;
 document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('quests.css', import.meta.url).href }));
@@ -127,7 +128,10 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   // 수집 지도 탭(public/journey/progress-map-core.js): 시도마다 모은 것을 칠한 도식 지도, 시도를 누르면 그곳 목록(모듈이 옛 판이면 탭 내용 없음)
   const MTAB = 'map', mapTab = guideTab && mkEl('button', { type: 'button', textContent: '🗺️ 수집 지도' }, guideTab.parentNode);
   if (mapTab) { mapTab.dataset.qtab = MTAB; tabBtns.push(mapTab); }
-  const names = { jobs: '직업', codex: '구 도감', photos: '사진 미션', timemachine: '한양 타임머신', cities: '도시 도장', guide: '여정 안내', map: '수집 지도' };
+  // 액티비티 탭: 도움말, 스마트폰과 같은 할 수 있는 일 목록(public/ui/things-to-do.js, 처음 열 때 받음). 단추를 누르면 그곳으로 바로 이동
+  const ATAB = 'todo', todoTab = tabBtns[0] && mkEl('button', { type: 'button', textContent: '🏄 액티비티' }, tabBtns[0].parentNode);
+  if (todoTab) { todoTab.dataset.qtab = ATAB; tabBtns.push(todoTab); }
+  const names = { jobs: '직업', codex: '구 도감', photos: '사진 미션', timemachine: '한양 타임머신', cities: '도시 도장', guide: '여정 안내', map: '수집 지도', todo: '액티비티' };
   for (const b of tabBtns) { b.title = b.textContent; b.textContent = names[b.dataset.qtab] || b.textContent; }
   let mapSel = -1, mapFocus = -1;
   let cityP = null, cityTok = 0;
@@ -462,14 +466,14 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     c.querySelectorAll('button').forEach((el, i) => { el.onclick = btns[i][1]; });
     // 같은 이름 단추(지도에 표시 등)가 여러 카드에 있으므로 단추마다 카드 제목을 설명으로 이어 줌
     const tb = c.querySelector?.('b'); if (tb) { tb.id = `qcard-t${++qcN}`; c.querySelectorAll('button').forEach(el => el.setAttribute?.('aria-describedby', tb.id)); }
-    return c;
+    lineIcons(c, D); return c;
   }
   function renderModal() {
     const screens = window.__game?.screens;
     screens?.header(modalEl.querySelector('.qpanel'), 2);
     const { roofs, titles, hopBest, tankN } = getRoofProgress();
     statsEl.textContent = fmt(Q.statsTpl, { lv: levelOf(state.xp), xp: state.xp.toLocaleString(), won: state.won.toLocaleString(), v: nK(state.visited), r: nK(roofs), h: hopBest > 1 ? fmt(Q.comboTpl, { h: hopBest }) : '', t: tankN ? fmt(Q.tankTpl, { t: tankN }) : '', p: nK(state.photos), pn: photos.length, g: nK(state.gates) });
-    const cs = window.__game?.cities?.summary(); cityStat.textContent = cs?.cities ? `🧭 도착 도장 ${cs.cities}/${cs.total}, 완성 ${cs.complete}` : '';
+    const cs = window.__game?.cities?.summary(); cityStat.textContent = cs?.cities ? `🧭 도착 도장 ${cs.cities}/${cs.total}, 완성 ${cs.complete}` : ''; lineIcons(cityStat, D);
     for (const b of tabBtns) {
       const active = b.dataset.qtab === tab;
       b.classList.toggle(QI[27], active);
@@ -680,6 +684,12 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
           if (start) first?.querySelector('button')?.focus({ preventScroll: true });
         };
         appendCities(0);
+      }).catch(() => {});
+    } else if (tab === ATAB) {
+      const tok = ++cityTok;
+      import(new URL('../ui/things-to-do.js', import.meta.url).href).then(td => {
+        if (tok !== cityTok || tab !== ATAB || !open) return;
+        for (const [, rows] of td.THINGS) for (const [what, where, to] of rows) if (to?.length) addCard(0, what, where, to.map(t => [t[0] || '바로 이동', () => td.goThing(window.__game, what, t, { toast: onToast, leave: () => toggle(false) })]));
       }).catch(() => {});
     } else if (tab === GTAB) {
       const tok = ++cityTok;

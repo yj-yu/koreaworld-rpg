@@ -7,12 +7,13 @@ import { decodeTerrainTile } from '../src/chunk-decode.js';
 import { encodeTerrainTile } from '../src/chunk-format.js';
 
 D.setSeoulDistrictBoundaries(await getJ('data/seoul-district-boundaries.json'));
-let now = 0, files = 0;
+let now = 0, files = 0, nodeulReads = 0;
 performance.now = () => now;
 const read = globalThis.fetch;
 globalThis.fetch = async (url, opts) => {
   if (/^https?:/.test(url)) return new Response(null, { status: 404 });
   if (String(url).endsWith('sg_2_6.bin') && ++files === 1) return new Response(null, { status: 404 });
+  if (String(url).includes('height_-2_5.bin')) nodeulReads++;
   return read(url, opts);
 };
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 16/9, 1, 30000);
@@ -106,5 +107,21 @@ assert.ok(stream.facadeTiles.get(west).rs === edge[1].roadSegs, 'the replacement
 await westView();
 assert.equal(edge.length, 2, 'already current');
 assert.equal(distant, 1, 'an unrelated chunk stays intact');
-console.log('[PASS] restored school surface, neighbouring road and delayed worker');
+
+// Move east from Nodeul. One tile is just outside the mesh radius, the
+// other is more than a full tile beyond it. Neither needs a second fetch.
+const arrive = () => stream.ensureInitial(-1500, 5500);
+await arrive();
+const warm = S.getCachedT(-500, 5500);
+const far = S.getCachedT(-1500, 5500); // leave the hot lookup on the departing tile
+assert.ok(far && warm);
+assert.equal(nodeulReads, 1);
+stream.update(new THREE.Vector3(2200, 60, 5500), null, true, camera);
+assert.ok(!S.getCachedT(-1500, 5500), 'release the distant decoded grid');
+assert.ok(S.getCachedT(-500, 5500) === warm, 'keep nearby heights for a U-turn');
+await arrive();
+assert.ok(S.getCachedT(-1500, 5500) === far, 'reuse the decoded tile if it is still live');
+assert.equal(nodeulReads, 1, 'reuse the local file without another request');
+
+console.log('[PASS] school surface, neighbouring road, delayed worker and return to Nodeul');
 process.exit(0);

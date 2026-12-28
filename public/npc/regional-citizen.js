@@ -248,6 +248,7 @@ export function createRegionalCitizens({ hash, trait, T, MAX = 6 }) {
     // Decide the day only after the resident has a local ID, workplace
     // and commute. Reuse the selection until the day or region changes.
     if (applyDay) e.pool.forEach(applyDay);
+    api.onPool?.(e.pool);
     pools.set(key, e);
     while (pools.size > MAX) pools.delete(pools.keys().next().value);
     return e;
@@ -260,5 +261,7 @@ export function createRegionalCitizens({ hash, trait, T, MAX = 6 }) {
     const reg = regions?.find(r => id.startsWith('kr:' + r.sido + ':' + r.sigungu + ':'));
     return reg && poolAt(reg, citizens, regions, places)?.pool.find(n => n.uuid === id);
   }
-  return { poolAt, find, restore, updatePlans, get size() { return pools.size; } };
+  // onPool(pool): set by the caller, called once for each pool made, for work that needs the network (npc/civic-work.js: real public workplaces)
+  const api = { poolAt, find, restore, updatePlans, onPool: null, get size() { return pools.size; } };
+  return api;
 }

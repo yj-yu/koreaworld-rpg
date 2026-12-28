@@ -66,6 +66,21 @@ try {
   await click('school');
   await first.waitFor();
   assert.match(await first.innerText(), /홍도분교장/);
+  // Keep the menu and every result button alive across keyboard moves,
+  // including both wrap directions. No guide reload or duplicate selection.
+  const mark = requests.length;
+  const results = page.locator('#sw-list [data-i]');
+  const size = await results.count();
+  assert.ok(size > 1);
+  const stable = await page.locator('#sw-list').evaluateHandle(list => [...list.querySelectorAll('button')]);
+  for (const [key, index] of [['ArrowUp', size - 1], ['ArrowDown', 0], ['ArrowDown', 1], ['ArrowUp', 0]]) {
+    await inp.press(key);
+    assert.deepEqual(await page.locator('#sw-list [data-i].a').evaluateAll(nodes =>
+      nodes.map(node => Number(node.dataset.i))), [index]);
+    assert.ok(await stable.evaluate(nodes => nodes.every(node => node.isConnected)));
+  }
+  await stable.dispose();
+  assert.equal(requests.length, mark);
   assert.ok(requests.filter(p => p.includes('regional-pages')).length <= 3);
   await first.click();
   assert.match(await page.evaluate(() => window.preview.label), /홍도분교장/);

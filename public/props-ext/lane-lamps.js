@@ -23,7 +23,7 @@ const grid = () => { const g = new Map(); return { add(x0, z0, x1, z1, v) { for 
 // roads [{ c, w, bridge, pts }], houses [{ x0, z0, x1, z1, top, pts }], poles and lamps: lit points [x, z]. have: lights already placed.
 // Returns have with the new ones [{ x, y, z, dx, dz (towards the lane), wall, h, hx, hz, dim }]. A generator, so that it can take a few frames.
 export function* placeSteps({ roads, houses, poles = [], lamps = [], have = [], heightAt, skip = () => false, cx = 0, cz = 0, R = Infinity }) {
-  const G = grid(), S = grid(), out = [...have];
+  const G = grid(), S = grid(), out = [];
   let n = 0;
   for (const b of houses) { G.add(b.x0, b.z0, b.x1, b.z1, b); if (++n % 200 === 0) yield; }
   for (const r of roads) {
@@ -38,15 +38,36 @@ export function* placeSteps({ roads, houses, poles = [], lamps = [], have = [], 
   const hit = (x, z) => G.at(x, z).find(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pip(x, z, b.pts));
   // a light counts when it is close and no house stands between
   const seen = (x, z, X, Z) => { const d = Math.hypot(X - x, Z - z); for (let t = 3; t < d - 1; t += 2) if (hit(x + (X - x) * t / d, z + (Z - z) * t / d)) return false; return true; };
-  const lit = (x, z) => {
-    for (const [list, D] of [[out, GAP], [poles, NEAR_POLE], [lamps, STREET]]) for (const p of list) {
-      const X = p.hx ?? p[0], Z = p.hz ?? p[1];
-      if (Math.abs(X - x) > D || Math.abs(Z - z) > D) continue;
-      const d = Math.hypot(X - x, Z - z);
-      if (d < D && (d < 8 || seen(x, z, X, Z))) return true;
+  // Every two metres we ask which light can reach the lane. Keep only
+  // nearby sources in the scan, including lights added during this pass.
+  const lights = new Map();
+  function add(x, z, radius) {
+    const key = Math.floor(x / GAP) * 100003 + Math.floor(z / GAP);
+    let group = lights.get(key);
+    if (!group) lights.set(key, group = []);
+    group.push(x, z, radius);
+  }
+  function lit(x, z) {
+    const a = Math.floor(x / GAP), b = Math.floor(z / GAP);
+    for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++) {
+      const group = lights.get(i * 100003 + j);
+      if (!group) continue;
+      for (let k = 0; k < group.length; k += 3) {
+        const X = group[k], Z = group[k + 1], D = group[k + 2], dx = X - x, dz = Z - z;
+        if (Math.abs(dx) > D || Math.abs(dz) > D) continue;
+        const d = Math.hypot(dx, dz);
+        if (d < D && (d < 8 || seen(x, z, X, Z))) return true;
+      }
     }
     return false;
-  };
+  }
+  for (const p of poles) add(p.hx ?? p[0], p.hz ?? p[1], NEAR_POLE);
+  for (const p of lamps) add(p.hx ?? p[0], p.hz ?? p[1], STREET);
+  // Lights from the previous pass can predate their street or utility
+  // pole. Retest the lane point, not the bracket jutting out from a wall.
+  // Do this before adding neighbours so a row cannot evict itself.
+  for (const p of have) if (!lit(p.qx ?? p.hx, p.qz ?? p.hz)) out.push(p);
+  for (const p of out) add(p.hx, p.hz, GAP);
   for (const r of roads) {
     if (r.c < 4 || r.c > 6 || r.bridge || !(r.pts?.length > 1)) continue;
     const hw = r.w / 2, first = (Math.round(r.pts[0][0] * 7) + Math.round(r.pts[0][1] * 11)) & 1 ? 1 : -1;
@@ -77,6 +98,8 @@ export function* placeSteps({ roads, houses, poles = [], lamps = [], have = [], 
         lamp.y = heightAt(lamp.x, lamp.z); lamp.hx = lamp.x + lamp.dx * lamp.out; lamp.hz = lamp.z + lamp.dz * lamp.out;
         lamp.h = lamp.wall ? Math.min(HEIGHT, lamp.top - lamp.y - .35) : HEIGHT; lamp.dim = DIM;
         if (!(lamp.h > 2.4)) continue;
+        lamp.qx = qx; lamp.qz = qz;
+        add(lamp.hx, lamp.hz, GAP);
         out.push(lamp);
       }
       a -= L;
@@ -97,7 +120,7 @@ export function lampBoxes({ wall, h, out }, glow = 0) {
 export function createLaneLamps({ THREE }, scene) {
   const G = () => globalThis.__game, PM = new Float32Array(MAX * 6 * 16), PC = new Float32Array(MAX * 6 * 3), stats = { lamps: 0, walls: 0, boxes: 0, ms: 0, list: [] };
   const low = new URLSearchParams(globalThis.location?.search).get('lowspec') === '1', tiles = new Map();
-  let pool = null, dead = false, raf = 0, job = null, list = [], polesNow = null, polesDone = null, at = null, drawn = '', told = null, sent = null;
+  let pool = null, dead = false, raf = 0, job = null, list = [], polesNow = null, polesDone = null, streetVersion = -1, at = null, drawn = '', told = null, sent = null;
   scene.userData.laneLamps = stats;
 
   function start(P) {
@@ -109,10 +132,10 @@ export function createLaneLamps({ THREE }, scene) {
     // a tile that came back with other houses: start again
     const changed = T.some(k => tiles.has(k) && tiles.get(k) !== coll.get(k)), fresh = T.some(k => !tiles.has(k) && coll.get(k));
     if (changed) { tiles.clear(); list = []; }
-    if (!changed && !fresh && polesDone === items && at && Math.hypot(P.x - at.x, P.z - at.z) < 40) return;
+    if (!changed && !fresh && polesDone === items && streetVersion === g.streetlights.version && at && Math.hypot(P.x - at.x, P.z - at.z) < 40) return;
     for (const k of tiles.keys()) if (!T.includes(k)) tiles.delete(k);
     for (const k of T) if (coll.get(k)) tiles.set(k, coll.get(k));
-    polesDone = items; at = { x: P.x, z: P.z };
+    polesDone = items; streetVersion = g.streetlights.version; at = { x: P.x, z: P.z };
     const within = p => Math.hypot(p.x - P.x, p.z - P.z) < R + 60, zones = (g.manifest?.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
     const poles = items.filter(within).map(p => [p.x - Math.cos(p.yaw) * 1.6, p.z + Math.sin(p.yaw) * 1.6]);
     const north = st.korea?.north, houses = [];

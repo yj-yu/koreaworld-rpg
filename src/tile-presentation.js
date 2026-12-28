@@ -57,6 +57,7 @@ export function createTilePresentation(scene, pool, free, dispose, mask) {
           else h.ok = 1;
         }
       }
+      if (ranges) pool?.shown?.(ranges, node.userData.det);
       mask(e, true);
     };
     if (!ranges?.some(h => h.q)) return reveal();

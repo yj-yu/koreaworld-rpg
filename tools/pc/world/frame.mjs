@@ -97,7 +97,7 @@ export function worldFrame(g = globalThis.__game) {
       social?.observe(a,faces.at(-1));
     }
   }
-  const gestures=social?.finish(seen);
+  const gestures=social?.finish(seen,point);
   const sun = g.env?.sun, moon = sun?.moon, weather = g.weather;
   // A night preset keeps the astronomical sun under the moon record.
   // The clock can advance even when the sky direction is below its redraw threshold.

@@ -146,7 +146,11 @@ export function bake(places, moored, { busy = () => false } = {}) {
         const cz = (j + .5) * CELL;
         const d = Math.hypot(cx - place.x, cz - place.z);
         const spot = d < reach && Math.hypot(cx, cz) > HOME ? placeAt(cx, cz) : null;
-        if (!spot || busy(spot.x, spot.z) || onBeach(spot.x, spot.z, SAND)) continue;
+        if (!spot || busy(spot.x, spot.z)) continue;
+        // encodeSpots stores whole metres. Test both the shore candidate
+        // and the position the client will actually decode at the margin.
+        if (onBeach(spot.x, spot.z, SAND) ||
+            onBeach(Math.round(spot.x), Math.round(spot.z), SAND)) continue;
         if (fleet.near(spot.x, spot.z, BOATS)) spot.flags |= PORT;
         found.push({ ...spot, rank: d - (spot.flags & PORT ? 80 : 0) });
       }

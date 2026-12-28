@@ -9,17 +9,18 @@
 //   Drawing: the shared street box pool (no draw call of its own), at most MAX boxes (12 triangles each), nearest first. Nothing here is solid.
 import { boxPool } from './box-pool.js';
 import { hash } from './alley-life.js';
-import { FACE, FRAME, LINTEL, SILL, wallClass } from './facade-relief.js';
+import { FACE, LINTEL, openWidth, SILL, wallClass } from './facade-relief.js';
+import { schemeOf } from '../structs/house-types.js';
 const MAX = 160, R = 60, NEAR = 24, KEY = 'drop-fittings';
 const STEEL = [.36, .37, .37], CHINA = [.62, .6, .55], CABLE = [.022, .022, .025], GREY = [.4, .41, .4], CREAM = [.5, .49, .44], DARK = [.05, .055, .06], PIPE = [.3, .31, .3];
 
 /** Windows of a wall as [along0, along1, y0, y1] from the point e.x, e.y, e.z of it. F, o: the face (facade-relief.js) */
 export function windowRects(F, o, e, r = 1.6) {
   const x0 = F[o], z0 = F[o + 1], dx = F[o + 2] - x0, dz = F[o + 3] - z0, y0 = F[o + 4], y1 = F[o + 5], L = Math.hypot(dx, dz), u0 = F[o + 6], du = F[o + 7] - u0, v0 = F[o + 8], v1 = F[o + 9];
-  const c = wallClass(F[o + 17], F[o + 18], F[o + 19], 0, F[o + 20], x0, z0, y0 - F[o + 10])[0], H = (y1 - y0) / (v1 - v0), out = [];
+  const [c, ...tone] = wallClass(F[o + 17], F[o + 18], F[o + 19], 0, F[o + 20], x0, z0, y0 - F[o + 10]), scheme = c === 3 ? schemeOf(tone) : -1, H = (y1 - y0) / (v1 - v0), out = [];
   const dir = (dx * e.ux + dz * e.uz) / L, off = (x0 - e.x) * e.ux + (z0 - e.z) * e.uz;
   for (let bay = Math.floor(Math.min(u0, u0 + du)); bay <= Math.max(u0, u0 + du); bay++) {
-    const a = off + dir * (bay + FRAME[c] - u0) / du * L, b = off + dir * (bay + 1 - FRAME[c] - u0) / du * L;
+    const gap = openWidth(c, bay, scheme), a = off + dir * (bay + gap - u0) / du * L, b = off + dir * (bay + 1 - gap - u0) / du * L;
     if (Math.max(a, b) < -r || Math.min(a, b) > r) continue;
     for (let row = Math.floor(v0); row < v1; row++) out.push([Math.min(a, b), Math.max(a, b), y0 + (row + SILL[c] - v0) * H - .06 - e.y, y0 + (row + LINTEL[c] - v0) * H - e.y]);
   }

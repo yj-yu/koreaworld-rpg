@@ -210,7 +210,7 @@ export function createSwim({ G, toast, THREE }) {
       if (!told) { told = true; toast?.('수영: 이동하면 평영, 달리기는 자유형. 물가로 가면 올라옵니다'); }
       if (!w.han && !seaTold) { const O = G.origin || G.manifest?.origin, la = O ? O.lat - P.z / O.kz : 37.5665, lo = O ? O.lon + P.x / O.kx : 126.978; /* 바다 안전 알림(세션에 한 번) */
         if (classifyWaterBody({ lat: la, lon: lo }) !== 'river') { const W = G.weather ?? globalThis.__game?.weather, k9 = new Date(Date.now() + 9 * 36e5), gh = globalThis.__game?.clockH?.(), hh = gh >= 0 ? gh : k9.getUTCHours() + k9.getUTCMinutes() / 60;
-          if (W?.liveData?.live && W.liveData.waveM > 3 || W?.climOn && W.liveData?.windSpeedMs >= 14) { seaTold = true; /* 실황 파고 3 m(풍랑주의보) 또는 평년 날씨의 태풍 바람(강풍주의보 육상 14 m/s, 파고 값 없음) */ toast?.('파도가 높아 바다 입수가 통제되는 날이에요. 물가로 나오세요'); } else if (!beachGuard(k9.getUTCMonth() + 1, hh)) { seaTold = true; toast?.('지금은 해수욕장 안전요원이 없는 때예요(보통 7~8월 9~18시). 조심하세요'); } } }
+          if (W?.liveData?.live && W.liveData.waveM > 3 || W?.climOn && W.liveData?.windSpeedMs >= 14) { seaTold = true; /* 실황 파고 3 m(풍랑주의보) 또는 평년 날씨의 태풍 바람(강풍주의보 육상 14 m/s, 파고 값 없음) */ toast?.('파도가 높아 바다 입수가 통제되는 날이에요. 물가로 나오세요'); } else if (!(G.scene?.userData?.beach?.guarded() ?? /* 그 해수욕장의 실제 개장 기간과 시간(public/beaches), 없으면 어림 */ beachGuard(k9.getUTCMonth() + 1, hh))) { seaTold = true; toast?.('지금은 해수욕장 안전요원이 없는 때예요(보통 7~8월 9~18시). 조심하세요'); } } }
     }
     // 물이 끝났다(물살에 밀려 얕은 곳, 섬): 그 자리에서 일어선다
     if (!w) {
