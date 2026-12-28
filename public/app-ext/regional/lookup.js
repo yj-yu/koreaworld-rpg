@@ -1,8 +1,9 @@
-import { compact, MAX_PAGES, MAX_ROWS, PAGE_BYTES, namePlan, spatialPlan } from './indexing.js';
+import { initialKey, compact, MAX_PAGES, MAX_ROWS, PAGE_BYTES, namePlan, spatialPlan } from './indexing.js';
 
 export { read };
 
 const catalogUrl = new URL('../regional-index.json', import.meta.url);
+const initialUrl = new URL('../regional-initials.json', import.meta.url);
 // Split deployments serve korea/ from the configured asset host.
 function pageUrl(hash, assetUrl) {
   const file = 'korea/regional-pages/' + hash + '.json';
@@ -50,8 +51,8 @@ async function read(url, signal, limit) {
   return JSON.parse(new TextDecoder().decode(bytes.byteLength === used ? bytes : bytes.subarray(0, used)));
 }
 
-export async function loadIndex(signal) {
-  const index = await read(catalogUrl, signal, 65536);
+export async function loadIndex(signal, initials = false) {
+  const index = initials ? await read(initialUrl, signal, PAGE_BYTES) : await read(catalogUrl, signal, 65536);
   if (index.version !== 1) {
     globalThis.dispatchEvent?.(new Event('koop:skew'));
     throw Error('Regional data version changed');
@@ -82,8 +83,7 @@ function validate(row, sources, kind) {
 
 // The compiler sorts each name page by this same compact key. Seek the
 // first possible match, including earlier copies of a repeated name.
-function lowerBound(rows, prefix, key, sources) {
-  let lo = 0, hi = rows.length;
+function lowerBound(rows, prefix, key, sources, lo = 0, hi = rows.length) {
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
     validate(rows[mid], sources);
@@ -92,34 +92,52 @@ function lowerBound(rows, prefix, key, sources) {
   }
   return lo;
 }
-function accept(best, row, score) {
+function accept(best, row, score, size) {
   // Most candidates on a second page lose to the existing shortlist.
   // Skip allocating them, and keep original order for equal distances.
-  if (best.length === limit && score >= best[limit - 1].score) return;
+  if (best.length === size && score >= best[size - 1].score) return;
   let lo = 0, hi = best.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
     if (score < best[mid].score) hi = mid;
     else lo = mid + 1;
   }
-  best.splice(lo, 0, { row, score });
-  if (best.length > limit) best.pop();
+  // Dense stops can replace the tail hundreds of times. Reuse that
+  // slot and shift references without creating a splice result array.
+  const item = best.length === size ? best[size - 1] : {};
+  for (let i = Math.min(size - 1, best.length); i > lo; i--) best[i] = best[i - 1];
+  item.row = row;
+  item.score = score;
+  best[lo] = item;
 }
 
 // Search is explicit. No work while walking, no retained decoded leaves,
 // and no fallback to a third party if this optional catalog is offline.
-export async function lookup(index, { kind, query, pos, romanize, signal, area, assetUrl }, get = loadPage) {
-  const prefix = compact(query);
+// Service searches can cover several wards or an entire province.
+export const inArea = (area, id) => area instanceof Set ? area.has(id) : id === area;
+
+export async function lookup(index, { kind, query, pos, romanize, signal, area, assetUrl, initials, nameWindow, spatialWindow }, get = loadPage) {
+  const prefix = initials || compact(query);
   const latin = !/[가-힣]/.test(prefix);
-  const table = kind ? index.nearby[kind] : latin ? index.en : index.ko;
+  const table = kind ? index.nearby[kind] : initials ? index.initials : latin ? index.en : index.ko;
   if (!Array.isArray(table)) throw Error('Unknown regional category');
-  const plan = kind ? spatialPlan(table, pos, MAX_PAGES + 1) : namePlan(table, prefix);
-  const key = latin && !kind ? name => compact(romanize(name)) : compact;
+  // Nearby itinerary pages use the same score/tie bookmark as a name
+  // search, but their leaf order is by distance from the last stop.
+  const cursor = kind ? spatialWindow : nameWindow;
+  const startPage = cursor?.page || 0;
+  const plan = kind ? spatialPlan(table, pos, startPage + MAX_PAGES + 1) : namePlan(table, prefix);
+  const key = initials ? initialKey : latin && !kind ? name => compact(romanize(name)) : compact;
+  // Remember the first hidden distance so widening a radius can reveal
+  // another page without fetching anything or retaining a fifteenth row.
+  const size = spatialWindow ? limit + 1 : limit;
   const best = [];
   let count = 0, partial = false;
-  for (const { page, distance: lower } of plan) {
-    if (kind && best.length === limit && lower >= best.at(-1).score) break;
-    if (count === MAX_PAGES) {
+  const budget = cursor?.budget ?? MAX_PAGES;
+  let ties = cursor?.ties || 0, available = 0;
+  for (let n = startPage; n < plan.length; n++) {
+    const { page, distance: lower } = plan[n];
+    if (kind && best.length >= limit && lower >= best[limit - 1].score) break;
+    if (count === budget) {
       partial = true;
       break;
     }
@@ -128,25 +146,65 @@ export async function lookup(index, { kind, query, pos, romanize, signal, area, 
     signal.throwIfAborted();
     count++;
     const start = kind ? 0 : lowerBound(rows, prefix, key, index.sources);
-    for (let i = start; i < rows.length; i++) {
+    let end = rows.length, exactEnd = -1;
+    for (let i = start; i < end; i++) {
       const row = rows[i];
       validate(row, index.sources, kind);
-      if (area && row[4] !== area) continue;
       let penalty = 0;
-      if (!kind) {
+      if (exactEnd >= 0) penalty = i < exactEnd ? 0 : 1e6;
+      else if (!kind) {
         const nameKey = key(row[0]);
         if (!nameKey.startsWith(prefix)) break;
         if (nameKey !== prefix) penalty = 1e6;
+        // Short results need no extra searches. After eight matches, seek
+        // both ends of the sorted runs instead of romanizing every row.
+        // Compact keys contain neither sentinel. Exact keys come first.
+        if (i === start + 7 && end - i > 16) {
+          end = lowerBound(rows, prefix + '\uffff', key, index.sources, i + 1);
+          exactEnd = penalty ? i : lowerBound(rows, prefix + '\0', key, index.sources, i + 1, end);
+        }
       }
+      // Name pages remain sorted nationwide. End the prefix run before
+      // applying the district filter, even if the next district is far away.
+      if (area && !inArea(area, row[4])) continue;
       // Either axis alone can rule a point out. Keep hypot for contenders:
       // bookmarks and stable tie order use the original unrounded score.
       const dx = row[1] - pos.x, dz = row[2] - pos.z;
-      if (best.length === limit) {
-        const worst = best[limit - 1].score;
+      if (cursor) {
+        // The mark is the last displayed score and the number already
+        // served at that score. Identical names and coordinates stay distinct.
+        if (cursor.score !== undefined) {
+          const score = Math.hypot(dx, dz) + penalty;
+          if (score < cursor.score) continue;
+          if (score === cursor.score && ties > 0) { ties--; continue; }
+          available++;
+          accept(best, row, score, size);
+          continue;
+        }
+        available++;
+      }
+      if (best.length === size) {
+        const worst = best[size - 1].score;
         if (Math.abs(dx) >= worst || Math.abs(dz) >= worst) continue;
       }
-      accept(best, row, Math.hypot(dx, dz) + penalty);
+      accept(best, row, Math.hypot(dx, dz) + penalty, size);
     }
   }
-  return { rows: best.map(r => r.row), partial, count };
+  const hidden = best.length > limit ? best.pop().score : undefined;
+  const result = { rows: best.map(r => r.row), partial, count };
+  if (spatialWindow) result.hidden = hidden;
+  // The normal early distance cut is valid for this screen, not a reason
+  // to lose all the remaining leaves on the next screen.
+  if (spatialWindow && startPage + count < plan.length) {
+    result.unread = { page: startPage + count, lower: plan[startPage + count].distance };
+  }
+  if (cursor && available > limit) {
+    const score = best.at(-1).score;
+    let ties = cursor.score === score ? cursor.ties : 0;
+    for (const item of best) if (item.score === score) ties++;
+    result.next = { page: startPage, budget, score, ties };
+  } else if (cursor && partial) {
+    result.next = { page: startPage + count };
+  }
+  return result;
 }

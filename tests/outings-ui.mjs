@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { requests as createRequests } from '../public/journey/regional-pass/catalog.js';
 import { districtStamps } from '../public/journey/regional-pass/outings-stamps.js';
 import { showOutings } from '../public/journey/regional-pass/outings-ui.js';
 import { provinces } from '../public/journey/regional-pass/outings-data.js';
@@ -10,6 +11,7 @@ const routes = Array.from({length:32},(_,i)=>({
 }));
 
 function dialog(en,load) {
+  const loads = createRequests();
   let revision = 0, open = true, selected;
   const pass = {done:new Set(['test-0']),active:{route:routes[1],index:1}};
   const el = (tag,textContent,css,parent)=>{
@@ -34,8 +36,8 @@ function dialog(en,load) {
     assert.ok(b && !b.disabled,'Missing button '+name);
     return b.onclick();
   };
-  showOutings({en,body,el,action,note,reset,home,pass,detail,valid},load);
-  return {click,nodes,find,text,close(){open=false;},pass,get selected(){return selected;}};
+  showOutings({en,body,el,action,note,reset,home,pass,detail,valid,loads,scrollTop(){}},load);
+  return {click,nodes,find,text,close(){open=false;loads.cancel();},pass,get selected(){return selected;}};
 }
 
 const requests = [];
@@ -58,6 +60,7 @@ assert.equal(d.find('search'),input,'typing preserves focus and composition');
 assert.match(d.text(),/코스 29개/);
 assert.doesNotMatch(d.text(),/산책 0/);
 d.click('다음 ›');
+assert.equal(d.find('search'),input,'page navigation keeps the filter controls');
 d.click('산책 6');
 assert.equal(d.selected.key,'outings');
 assert.equal(d.selected.r,routes[6]);
@@ -77,9 +80,10 @@ assert.match(d.text(),/코스 32개\s+1\/7/);
 assert.ok(d.find('search').focused);
 
 const pending = [];
-const e = dialog(true,()=>new Promise((resolve,reject)=>pending.push({resolve,reject})));
+const e = dialog(true,(id,signal)=>new Promise((resolve,reject)=>pending.push({resolve,reject,signal})));
 const old = e.click(provinces[0].en);
 e.click('‹ Regions');
+assert.equal(pending[0].signal.aborted,true);
 const current = e.click(provinces[1].en);
 pending[1].reject(Error('offline'));
 await current;
@@ -99,6 +103,7 @@ assert.match(e.text(),/32 routes/);
 e.click('‹ Regions');
 const closing = e.click(provinces[0].en);
 e.close();
+assert.equal(pending[3].signal.aborted,true);
 pending[3].reject(Error('closed'));
 await closing;
 assert.doesNotMatch(e.text(),/Retry/);
@@ -155,3 +160,21 @@ english.find('search').oninput();
 english.click('Clear filters');
 assert.match(english.text(),/9 routes/);
 console.log('[PASS] District stamps, shared routes, completion, pagination and bilingual filtering');
+
+// Counting actual label reads distinguishes deferred indexing from a warm cache.
+{
+  let reads = 0;
+  const stop = ['솔숲','Pine Forest'];
+  Object.defineProperty(stop,0,{get(){ reads++; return '솔숲'; }});
+  const item = { ...routes[0], stops: [stop] };
+  const page = dialog(true,async()=>({routes:[item]}));
+  await page.click(provinces[0].en);
+  assert.equal(reads,0);
+  const field = page.find('search');
+  for (const value of ['pine','Pine-Forest','솔 숲']) {
+    field.value = value;
+    field.oninput();
+    assert.match(page.text(),/1 route/);
+  }
+  assert.equal(reads,1);
+}

@@ -21,17 +21,26 @@ export async function extend(key,signal,id) {
 
 // No promise cache. A closed sheet must release all parsed route packs.
 // A failed network request keeps the player's last checkpoint for a retry.
-export async function restore(pass,trip,sections,load=extend) {
+export async function restore(pass,trip,sections,load=extend,{signal,valid}={}) {
   if (!trip) return true;
+  const stale = () => signal?.aborted || (valid && !valid());
+  if (stale()) return false;
   const {category,id,index} = trip;
-  if (!sections.has(category) || typeof id !== 'string' || !Number.isSafeInteger(index) || index<0) {
+  if ((!sections.has(category) && category!=='relay') || typeof id !== 'string' || !Number.isSafeInteger(index) || index<0) {
     pass.stop();
     return true;
   }
   try {
+    if (category==='relay') {
+      const {savedRoute} = await import('./relay/packs.js');
+      const route = await savedRoute(id);
+      if (!pass.start(category,route,index,true)) pass.stop();
+      return true;
+    }
     const routes = extras.has(category) && id.startsWith(extras.get(category)[0])
-      ? await load(category,undefined,id)
+      ? await load(category,signal,id)
       : (await sections.get(category)[2]()).routes;
+    if (stale()) return false;
     const route = routes.find(item=>item.id===id);
     if (!pass.start(category,route,index,true)) pass.stop();
     return true;

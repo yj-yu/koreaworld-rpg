@@ -19,8 +19,9 @@ import { tutoring, TUTOR_IN_SPEND } from '../lib/tutoring.js';
 import { feeIn, FEE_IN_SPEND } from '../lib/college-fee.js';
 import { renewIn, INS_IN_SPEND } from '../lib/car-insurance.js';
 import { selfTax, MONTHS as TAX_MONTHS } from '../lib/self-tax.js';
-import { netPay, takeHome, yearEnd, YEAR_END, hiSettle, holBonus, eitc, EITC, npOn, NP_AVG_MAN, workPension, oldPension, OLD_PEN_IDLE, OLD_PEN_NONE, propTax, resTax, childAllow, wageK, oldIncK, dispK } from '../lib/kr-paycheck.js';
+import { netPay, takeHome, yearEnd, YEAR_END, hiSettle, holBonus, eitc, npOn, NP_AVG_MAN, workPension, oldPension, OLD_PEN_IDLE, OLD_PEN_NONE, propTax, resTax, childAllow, wageK, oldIncK, dispK } from '../lib/kr-paycheck.js';
 import { CTC, childCredit, creditAsset } from '../lib/kr-paycheck.js';
+import { creditMonth, creditsIn, halfYearly } from '../lib/credit-paydays.js';
 export const STORE = 'seoulworld-rpg.body.v1';
 // 몸에 붙는 저장 키: '*' 는 값 전체, 배열은 그 객체의 필드만 (나머지 필드는 신 것)
 export const SCOPE = {
@@ -363,9 +364,9 @@ export function monthOf(n, now = null) {
   const ye = wj && month === YEAR_END.m ? yearEnd(gross, (n.uuid || n.name || '') + ':' + kd(now).y) : 0;
   // 건강보험료 연말정산(kr-paycheck hiSettle): 4월 환급, 또는 4월부터 열 달 나눠 추가 납부. 일하는 사람만
   const hi = wj && month ? hiSettle(gross, n.uuid || n.name || '', kd(now).y, month) : 0;
-  // 8월이면 월급날에 근로장려금(kr-paycheck eitc): 배우자도 18세 미만 자녀도 없으면 단독, 배우자가 일하지 않거나 한부모면 홑벌이, 둘 다 일하면 맞벌이(배우자 세전은 실수령 / 0.9 어림, 추정)
+  // 8월(월급만 있는 가구는 거의 12월과 6월, lib/credit-paydays.js) 월급날에 근로장려금(kr-paycheck eitc): 배우자도 18세 미만 자녀도 없으면 단독, 배우자가 일하지 않거나 한부모면 홑벌이, 둘 다 일하면 맞벌이(배우자 세전은 실수령 / 0.9 어림, 추정)
   //   자녀가 있으면 자녀장려금(childCredit)도 함께. 이때는 재산 요건(creditAsset)을 두 장려금에 같이 본다
-  const { ei, cc } = creditsOf(n, gross, sp, job && month === EITC.m, childAgeOf(n, fam), tn);
+  const { ei, cc } = creditsIn(month, creditsOf(n, gross, sp, job && creditMonth(month), childAgeOf(n, fam), tn), halfYearly(wageJob(n), n.uuid || n.name || ''));
   // 설날, 추석 앞 월급날이면 회사에 따라 명절 상여(kr-paycheck holBonus, 추정)
   const hb = wj && month ? holBonus(gross, n.uuid || n.name || '', kd(now).y, month, CIVIL.test(n.occupation || '')) : { won: 0, kind: '' }; /* 공무원은 명절휴가비 */
   // 빌린 돈의 이자(lib/household-debt.js): 가구 살림을 맡은 사람이 달마다 저축에서 낸다
@@ -403,6 +404,7 @@ export function childAgeOf(n, fam = familyOf(n)) {
   return a < 20 ? a : -1;
 }
 const caOf = (n, fam, regId, t) => { const k = kd(t); return childAllow(childAgeOf(n, fam), regId, k.y + '-' + String(k.m + 1).padStart(2, '0'), n.region || n.district || ''); }; /* 시군구로 인구감소지역 우대, 특별 추가분 */
+/** 한 해 치 근로장려금과 자녀장려금(원) */
 function creditsOf(n, gross, sp, due, kid, tn) {
   if (!due) return { ei: 0, cc: 0 };
   const y = (gross + (sp?.work ? sp.net / 0.9 : 0)) * 12 / 1e4, child = kid >= 0 && kid < CTC.under, kind = sp?.work ? 'dual' : sp || child ? 'one' : 'single';

@@ -289,6 +289,7 @@ export default function largeMap(lib, world) {
     }
     const north=streamer?.korea?.north?.routes;
     const placed=regional.paint(g,dm,{
+      translatePin:en ? window.__i18n.place : null,
       atlas:world.catalogue,regions:world.krRegions,places:world.krPlaces,heroes:lmPins,seoulStops,districts:merged,
       network:north?world.krRoads.concat(north):world.krRoads,translate:placeText,font:FONT,player:world.st?.pos,
       seoul(ctx,x,z,ppm) {

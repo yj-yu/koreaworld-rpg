@@ -2,7 +2,7 @@
 // gpu-a shots-1215-c Mokpo Yudalsan yd0, yd1, yd4 ground 16.4, 17.6, 17.3 m (= the 2 km overview 16.3, 17.7, 17.3 m; DEM 66, 120, 97 m),
 // 2 m relief within 60 m, after the DEM retry: every terrarium request of that run failed.
 //  1. codec round trip, bilinear sample, edge feather
-//  2. the file: the 12 view spots of public/journey/view-data.js and Mokpo Yudalsan; summits agree with view-top.js (same z14 samples)
+//  2. the file: the view spots of public/journey/view-data.js including Mokpo Yudalsan; summits agree with view-top.js (same z14 samples)
 //  3. korea-stream with every terrarium request failing (canvas stand-in): the first build is the overview (one failed request usually
 //     recovers on the retry; the patch file is not fetched), the rebuild after DEM_RETRY_MS stands Yudalsan from the patch (slope, summit,
 //     60 m relief), not eased down by the offline coast pass; a tile with no patch stays on the overview
@@ -13,7 +13,10 @@ import path from 'node:path';
 import { PNG } from 'pngjs';
 import { encodeDemPatches, decodeDemPatches, patchHeight, PATCH_R, PATCH_CELL, PATCH_FEATHER } from '../src/dem-patches.js';
 
-const ROOT = path.resolve(import.meta.dirname, '..');
+import { fileURLToPath } from 'node:url';
+import { regionalViews } from '../scripts/viewpoint-peaks.mjs';
+import { createViewCore } from '../public/journey/view-core.js';
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const rd = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const man = JSON.parse(rd('public/chunks/manifest.json')), O = man.origin, xz = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
 
@@ -49,15 +52,25 @@ console.log('[PASS] 1. codec, bilinear sample, feather');
 const { VIEW_DATA } = await import('../public/journey/view-data.js');
 const { VIEW_TOP } = await import('../public/journey/view-top.js');
 const fb = fs.readFileSync(path.join(ROOT, 'public/data/dem-patches.bin')), P = decodeDemPatches(fb.buffer.slice(fb.byteOffset, fb.byteOffset + fb.byteLength));
-assert.deepEqual(P.map(p => p.name), [...VIEW_DATA.views.map(v => v[0]), '목포 유달산']);
+assert.deepEqual(P.map(p => p.name), VIEW_DATA.views.map(v => v[0]));
 assert.ok(fb.length < 300e3, `${fb.length} bytes`);
 for (const p of P) {
-  assert.equal(p.n, 101); assert.equal(p.cell, PATCH_CELL);
-  const t = VIEW_TOP[p.name]; if (!t) continue;
+  const compact = regionalViews.some(([id]) => id === p.name);
+  assert.equal(p.n, compact ? 21 : 101);
+  assert.equal(p.cell, compact ? 50 : PATCH_CELL);
+  const t = VIEW_TOP[p.name]; assert.ok(t, p.name);
   const [x, z] = xz(t[0], t[1]), [h, w] = patchHeight(P, x, z);
+  if (compact) {
+    const core = createViewCore(VIEW_DATA, xz, {}, VIEW_TOP);
+    assert.ok(core.isTop(x, z, (a, b) => {
+      const [height, weight] = patchHeight(P, a, b);
+      assert.equal(weight, 1);
+      return height;
+    }), p.name);
+  }
   assert.equal(w, 1); assert.ok(Math.abs(h - t[2]) < 8, `${p.name}: patch ${h.toFixed(1)} view-top ${t[2]}`);
 }
-console.log(`[PASS] 2. ${P.length} patches (${(fb.length / 1024).toFixed(0)} KB): view spots and Mokpo Yudalsan, summits agree with view-top`);
+console.log(`[PASS] 2. ${P.length} patches (${(fb.length / 1024).toFixed(0)} KB): view spots including Mokpo Yudalsan, summits agree with view-top`);
 
 // 3. korea-stream with a blocked terrarium network
 const PEAK = [34.78995, 126.37251], YD = [['yd0', 34.7880, 126.3780, 66], ['yd1', 34.7888, 126.3772, 120], ['yd4', 34.7875, 126.3768, 97]];

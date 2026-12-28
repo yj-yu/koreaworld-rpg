@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import * as T from '../src/three-ns.js';
+import {flightView} from '../public/airports/flight-view.js';
+import {seats} from '../public/airports/cabin.js';
+import {airports} from '../public/airports/layout.js';
+import {beltOn} from '../public/airports/cabin-screens.js';
+
+// Exercise the actual camera, prompt and single texture together. Keep
+// the same altitude, position and clock to isolate changes of flight phase.
+const labels=[],lamp=[];
+const noop=()=>{};
+const ctx=new Proxy({
+  fillText(text){labels.push(text);},
+  fillRect(x,y,w,h){if(x===76&&w===34&&h===8)lamp.push(this.fillStyle);},
+  createLinearGradient(){return {addColorStop:noop};}
+},{get:(obj,k)=>obj[k]??noop});
+function element(){
+  return {
+    style:{},children:[],classList:{contains:()=>true},
+    getContext:()=>ctx,blur:noop,
+    append(child){this.children.push(child);},
+    replaceChildren(){this.children=[];},
+    remove(){this.removed=true;}
+  };
+}
+const saved=globalThis.document;
+globalThis.document={createElement:element,body:element(),documentElement:{lang:'ko'}};
+try{
+  const field=airports.find(a=>a.code==='RSU'),dest=airports.find(a=>a.code==='CJU');
+  const model=new T.Group(),camera=new T.PerspectiveCamera(),target=new T.Vector3();
+  const place=seats.find(s=>s.label==='16C');
+  const plan={
+    mine:place, busy:()=>false,
+    release(){this.mine=null;},
+    nearest(){return this.mine=place;}
+  };
+  const ride={field,stage:'taxi',run:{number:'KO318',dest},route:{duration:128},elapsed:25,seats:plan};
+  const st={airRide:ride,pos:{...field.terminals[0],y:870},camYaw:0,camPitch:0};
+  const view=flightView(T,st,model,false,noop);
+  const box=document.body.children[0];
+  const button=()=>box.children[0].children[0];
+  const draw=(dt=.016)=>view.apply(camera,target,dt);
+  const keys=new Set();
+  draw();
+  const tex=model.getObjectByName('cabin-screens').material.map;
+  const version=tex.version;
+  assert.ok(labels.includes('활주로로 이동'));
+  assert.equal(lamp.at(-1),'#35404a');
+  assert.equal(button().textContent,'일어나기');
+  ride.stage='roll';
+  draw();
+  assert.equal(tex.version,version+1);
+  assert.equal(lamp.at(-1),'#ffd267');
+  const locked=button();
+  assert.ok(locked.disabled);
+  assert.equal(locked.textContent,'좌석벨트 착용 중');
+  const held=new Set(['KeyW']);
+  for(let frame=0;frame<90;frame++){
+    view.step(.016,held);
+    draw();
+    assert.equal(button(),locked);
+    assert.equal(view.at,'seat');
+  }
+  assert.equal(tex.version,version+1,'no repeated upload while inputs stay the same');
+  assert.ok(view.act());
+  assert.equal(view.at,'seat');
+  view.next();
+  draw();
+  assert.ok(button().disabled);
+  view.next();
+  draw();
+  assert.ok(box.hidden);
+  view.next();
+  ride.stage='cruise';
+  draw();
+  assert.equal(lamp.at(-1),'#35404a');
+  assert.ok(!button().disabled);
+  button().onclick({stopPropagation:noop});
+  assert.equal(view.at,'up');
+  ride.stage='approach';
+  document.documentElement.lang='en';
+  view.step(.016,keys);
+  draw();
+  assert.equal(view.at,'seat');
+  assert.ok(button().disabled);
+  assert.ok(labels.includes('Approach'));
+  for(const stage of ['roll','climb','approach','land'])assert.ok(beltOn(stage));
+  for(const stage of ['release','push','taxi','cruise','arrive','dock','manual',undefined])
+    assert.ok(!beltOn(stage));
+  ride.stage='dock';
+  ride.elapsed=129;
+  draw();
+  assert.ok(labels.includes('Docking')&&labels.includes('0:00'));
+  assert.ok(!button().disabled);
+  view.dispose();
+  assert.ok(box.removed);
+  assert.equal(model.children.length,0);
+}finally{
+  if(saved===undefined)delete globalThis.document;
+  else globalThis.document=saved;
+}
+console.log('[PASS] Cabin belt, screen and seat controls across takeoff, cruise and landing');

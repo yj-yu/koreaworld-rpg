@@ -1,5 +1,5 @@
 // 오일장: 굽기 확인(korea.json o5 와 같음), 장날 규칙(KST 날짜 끝자리, 뉴스 앱과 같음), 노점 배치(도로 가장자리 안쪽),
-// 화면(알림 하루 한 번, 장 서는 시각에 노점 InstancedMesh 3개, 멀어지거나 장이 끝나면 dispose, 오늘 장 카드), 영어 화면
+// Verify the shared stall field opens once, detaches on departure and keeps the translated market card.
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -97,6 +97,8 @@ delete scene.userData.fiveDays;
 const card = cd.marketCard(js.x + 3000, js.z, day);
 assert.equal(card.title, '🧺 오늘 장 서는 곳 (12일)');
 assert.ok(mc.today(day).every(m => card.desc.includes(`<span>${m.name}</span>`)));
+assert.ok(card.desc.startsWith('<span>정선 아리랑시장</span>'));
+assert.equal(mc.today(day).filter(m => card.desc.split('<details>')[0].includes(m.name)).length, 4);
 card.go(); assert.equal(tps.at(-1)[2], '정선 아리랑시장', 'nearest market today');
 
 // 4. 영어 화면: 장 이름 모두, 알림, 카드
@@ -110,4 +112,4 @@ const chk = s => { for (const q of String(s).split(/<[^>]+>/)) if (/[가-힣]/.t
 for (const m of mc.markets) { chk(m.name); chk(`🧺 오늘은 ${m.name} 장날 (${m.ds.map(d => d || 10).join(',')}일장, 8~16시, 추정)`); }
 chk(card.title); chk(card.desc); chk('🧺 가장 가까운 장으로');
 assert.deepEqual(left, [], 'Korean left: ' + left.slice(0, 8).join(' | '));
-console.log(`[PASS] market days: ${mc.markets.length} five-day markets (korea.json o5, Herald K list), KST day digit, toast once, 10 stalls on market hours, taken away after, card, English`);
+console.log(`[PASS] market days: ${mc.markets.length} five-day markets (korea.json o5, Herald K and SEMAS), KST day digit, toast once, 10 stalls on market hours, taken away after, card, English`);

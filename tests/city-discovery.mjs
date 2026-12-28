@@ -1,6 +1,6 @@
 // 지방 도시 도착,발견,도장(public/journey) 검사: 굽기 일치, 데이터 모양, 도착/발견/완성/저장 판정, DOM 흉내로 UI 모듈 한 바퀴
-import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
@@ -280,8 +280,9 @@ cd.tick(busanC.spots[0].x, busanC.spots[0].z); const hv = cd.hint(); assert.ok(!
   const now = performance.now(), paid9 = [], c9 = CITY_DATA.cities.find(c => c.regions.length);
   const G9 = { st: { pos: { x: 0, z: 0 } } };
   const cd9 = createCityDiscovery({ toast: () => {}, toXZ, G: G9, reward: (xp, won) => paid9.push([xp, won]), requestedAt: now });
-  const r9 = c9.regions[0]; G9.st.tpFrom = [0, 0, performance.now(), 'search'];
+  const r9 = cd9.core.cities.find(c => c.id === c9.id).regions[0]; G9.st.tpFrom = [0, 0, performance.now(), 'search'];
   cd9.checkTrip(r9.x, r9.z); cd9.checkRail(r9.x, r9.z); cd9.tick(r9.x, r9.z); cd9.checkWeek(r9.x, r9.z);
+  assert.equal(cd9.core.current?.id, c9.id, 'jump actually reached the target city');
   assert.deepEqual(paid9, [], 'tagged search jump pays nothing at once');
   assert.equal(cd9.trips.km, 0, 'tagged search jump adds no trip distance');
 }

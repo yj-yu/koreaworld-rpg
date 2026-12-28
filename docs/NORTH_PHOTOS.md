@@ -1017,14 +1017,26 @@ The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
 
+<a id="manpo-posang"></a>
+
+### 만포 포상 농로 / Posang Farm Track, Manpo
+
+- [만포 수확철 사진 열 장](https://www.asiapress.org/korean/2024/11/photo/superlens-5/) 가운데 [밭에서 쉬는 소와 달구지](https://www.asiapress.org/korean/wp-content/uploads/2024/11/asia20241120_2_3.jpg)를 바탕으로 옆판 세 장과 바퀴살, 접은 다리, 빈 포대의 늘어진 입구와 푸른 꽃무늬 머릿수건을 만들었다. 보이지 않는 쪽은 [금야의 달구지](https://www.flickr.com/photos/zaruka/4963614693/)와 [누운 소의 다리](https://commons.wikimedia.org/wiki/File:Recumbent_Cow_-_geograph.org.uk_-_434813.jpg)를 참고했다. 틀의 치수와 인물, 동작은 게임용으로 구성했다.
+- [만포시의 옥수수와 채소 재배](https://encykorea.aks.ac.kr/Article/E0017752)와 [다른 농장의 수확철 풍경](https://www.asiapress.org/korean/2023/10/nk-economys/poor-harvest4/)도 참고했다. [포상이라는 옛 지명](https://cybernk.net/infoText/InfoAdminstDetail.aspx?direct=1&sc=A34005002&tid=AD0400044242)과 [지도에 남은 마을](https://www.openstreetmap.org/node/9515546528) 근처에서 [농로](https://www.openstreetmap.org/way/668123611)와 [2026년 9월 16일 센티널 2호 영상](https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/BL/2026/9/S2C_52TBL_20260916_0_L2A/TCI.tif)을 대조했다. 농로 옆에 고른 밭은 촬영 지점이 확인되지 않아 추정 배치했다.
+
+The Manpo photographs inform the cart, clothing and resting ox. The example from Kumya and the anatomy reference help with the hidden side. The dimensions, figures, gestures and seasonal staging are original. Posang is a local and historical place name. The farm track is mapped, but the exact field in the photograph is unknown. We used OpenStreetMap and 10 m satellite imagery to choose a plausible spot nearby.
+
+© OpenStreetMap contributors. Contains modified Copernicus Sentinel data (2026).
+
 <a id="manpo-river-homes"></a>
 
 ### 만포 강변마을 / Manpo Riverside Village
 
 - [2024년 가을 공사 중인 주택](https://www.asiapress.org/rimjin-gang/2024/11/photo/manpo-1/)과 [2025년 8월 보도에 실린 벌등도 건너편 완공 사진](https://www.fnnews.com/news/202508100702238852)을 비교했다. 언덕 위의 살구색 삼층집, 양쪽 발코니, 단차가 있는 지붕과 도로 쪽의 연두색 박공지붕을 참고했다. [만포 수확철 사진](https://www.asiapress.org/rimjin-gang/2024/11/photo/manpo-2/)에서 본 마름모 무늬 담과 사다리, 낮은 지붕 위의 옥수수는 이 지역 농가의 예다.
+- 완공 사진에서 삼층집 앞 흰 벽에 붉은 글씨가 보인다. 원문은 판독하기 어려워 게임에서는 지명인 ‘만포시’를 썼다.
 - [벌등도 일대](https://www.38north.org/2019/05/tclement050319/)에서 센티널 2호의 [2024년 10월 26일](https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/BL/2024/10/S2A_52TBL_20241026_0_L2A/TCI.tif)과 [2026년 9월 16일](https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/BL/2026/9/S2C_52TBL_20260916_0_L2A/TCI.tif) 등을 비교했다. 한 화소가 10 m인 영상에서 밝은 점들이 나타난 방향과 간격으로 윗줄의 위치를 추정했다. 아래쪽 집 배치와 수, 각 건물의 크기와 뒷면, 밭의 경계와 계단은 추정이다. 게임에는 직접 만든 모형과 절차적으로 그린 무늬만 넣었다.
 
-The construction view and the photograph across Boldung Island show the three-storey terrace, paired balconies, stepped roofline and lower gables. The painted walls, ladders and corn drying on smaller roofs are regional details from the harvest series. Bright clusters in the 10 m Sentinel-2 imagery suggest an alignment for the upper row. The exact site, dimensions, backs, number and positions of lower houses, field boundaries and stairs are estimates. The game uses original meshes and procedural finishes.
+The construction view and the photograph across Boldung Island show the three-storey terrace, paired balconies, stepped roofline and lower gables. The painted walls, ladders and corn drying on smaller roofs are regional details from the harvest series. The red writing on the white wall is illegible in the photograph. The game uses the city name. Bright clusters in the 10 m Sentinel-2 imagery suggest an alignment for the upper row. The exact site, dimensions, backs, number and positions of lower houses, field boundaries and stairs are estimates. The game uses original meshes and procedural finishes.
 
 Contains modified Copernicus Sentinel data (2023 to 2026).
 

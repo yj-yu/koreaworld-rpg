@@ -1,11 +1,13 @@
 // Keep the SEMAS tile scan single-pass. Leave the complete sign stream
-// available to community() and retain only these two small candidate sets.
-export function* collectLandmarks(signs, mills, fuel) {
+// available to community() and retain only small candidate sets.
+export const groceryEnding = /[슈수]퍼(?:마[켓켙])?$/;
+export function* collectLandmarks(signs, mills, fuel, groceries) {
   for (const sign of signs) {
     const { name, category } = sign;
     if (typeof name === 'string') {
       if ((category === 0 && name.endsWith('떡방앗간')) ||
           (category === 1 && name.endsWith('정미소'))) mills.push(sign);
+      if (groceries && category === 1 && groceryEnding.test(name)) groceries.push(sign);
       // Keep potential competing signs too. A charging station next to a
       // gas station can make the matching forecourt ambiguous.
       if (name.includes('주유소') || name.endsWith('충전소')) fuel.push(sign);

@@ -865,11 +865,19 @@ At **Inpung Health Complex, Kanggye**, step through the break in the white raili
 
 The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors can walk as far as the entrance doors. The backs of the wings, their connections, the heights and the dimensions of the stairs are estimates.
 
+### 만포 포상 농로 / Posang Farm Track, Manpo
+
+**만포 포상 농로**를 검색하면 달구지가 보이는 길에 선다. 채소 이랑 사이로 들어가면 누운 황소의 코뚜레에서 마부의 손을 지나 짐칸에 묶인 고삐가 보인다. 맑은 낮에 사람들이 포대를 든 채 잠시 쉬고, 밤이 되거나 비나 눈이 오면 달구지만 남는다. 겨울에는 밭에 그루터기와 마른 잎이 남는다.
+
+Search **Posang Farm Track, Manpo** and walk between the rows of greens. Follow the lead from the resting ox through the driver's hands to the side rail. The workers and ox are there in dry daylight. The cart stays when it rains, snows or gets dark. Look for the cut stalks and fallen leaves in winter.
+
+[만포의 농로와 수확철 / Farm road and harvest sources](NORTH_PHOTOS.md#manpo-posang)
+
 ### 만포 강변마을 / Manpo Riverside Village
 
-**만포 강변마을**을 검색하면 벌등도 건너편 언덕 위에 선다. 가운데 집은 발코니를 창으로 막았고 지붕 높이가 두 갈래로 나뉘는 집은 계단실 위까지 창이 이어진다. 그 집 앞에서 밭 사이 계단을 따라 내려가면 강변 도로와 나란히 늘어선 연두색 지붕이 보인다. 마름모 무늬 담장 너머 별채 지붕에는 가을에만 옥수수를 널어 둔다.
+**만포 강변마을**을 검색하면 벌등도 건너편 언덕 위에 선다. 가운데 집은 발코니를 창으로 막았고 지붕 높이가 두 갈래로 나뉘는 집은 계단실 위까지 창이 이어진다. 그 집 앞에서 밭 사이 계단을 따라 내려가면 강변 도로와 나란히 늘어선 연두색 지붕이 보인다. 여덟 집의 대문 앞 디딤길이 보도까지 이어진다. 마름모 무늬 담장 너머 별채 지붕에는 가을에만 옥수수를 널어 둔다.
 
-Search **Manpo Riverside Village** to start on the terrace across from Boldung Island. Look for glazed balconies on the middle block and a tall stair window under the split roof. Follow the steps through the fields to a row of mint roofs by the river road. In autumn, look over the patterned walls for corn drying on the sheds.
+Search **Manpo Riverside Village** to start on the terrace across from Boldung Island. Look for glazed balconies on the middle block and a tall stair window under the split roof. Follow the steps through the fields to a row of mint roofs by the river road. A paved path links each of the eight gates to the sidewalk. In autumn, look over the patterned walls for corn drying on the sheds.
 
 [강 건너에서 본 주택과 수확철 풍경 / River views and harvest photographs](NORTH_PHOTOS.md#manpo-river-homes)
 

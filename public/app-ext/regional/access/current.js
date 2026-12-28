@@ -1,0 +1,69 @@
+import { categories, nearbyAt, nextNearby } from './nearby.js';
+import { RADII, units } from './plan.js';
+import { bearing, button } from './view.js';
+
+const menu = '<button data-region=menu>지역 탐색</button>';
+
+// Keep only two game coordinates. Never synthesize a place, route stop or
+// location history entry for an anonymous village gate or the player's home.
+function types(origin, labels) {
+  const buttons = categories.map(kind => button('currentfind:' + kind, labels[kind]));
+  const head = '<nav class=kr>' + menu + '<b>검색을 시작한 게임 위치에서 직선거리로 찾습니다.</b>' +
+    buttons.join('') + '</nav>';
+  return { head, rows: [], pager: { current: { origin } } };
+}
+
+function results(state, labels) {
+  const { origin, kind, result, radius, past } = state;
+  const rows = [];
+  for (const row of result.rows) {
+    const dx = row[3] - origin.x, dz = row[4] - origin.z;
+    if (Math.hypot(dx, dz) > radius) continue;
+    const copy = row.slice();
+    copy[5] = bearing(dx, dz).trim();
+    rows.push(copy);
+  }
+  const next = nextNearby(result, radius);
+  let head = '<nav class=kr>' + menu + button('currenttypes', '종류 선택') + '<b>' + labels[kind] + '</b>';
+  for (const r of RADII) head += button('currentradius:' + r, units(r), radius === r);
+  if (past.length) head += button('currentpage:prev', '이전');
+  if (next) head += button('currentpage:next', '다음');
+  if (rows.length) head += button('choose', '주변 둘러보기');
+  head += '</nav><p>검색을 시작한 게임 위치에서 직선거리로 찾습니다.</p>';
+  if (result.partial) head += '<p>일부 지역의 결과입니다.</p>';
+  if (!rows.length) head += '<p>이 반경에서 찾은 장소가 없습니다.</p>';
+  else head += '<p>지도상의 대표 위치입니다. 간판과 정류장 위치는 추정값입니다.</p>';
+  return { head, rows, pager: { current: { ...state, next } } };
+}
+
+// Radius changes only filter the last bounded page. Paging retains cursors,
+// never earlier payloads. A fresh search snapshots the new game position.
+export async function currentGuide(command, value, context) {
+  const { labels, pos, previous, signal } = context;
+  if (command === 'current' && value === undefined) {
+    if (!Number.isFinite(pos?.x) || !Number.isFinite(pos?.z)) throw Error('Invalid game position');
+    return types({ x: pos.x, z: pos.z }, labels);
+  }
+  const state = previous?.pager?.current;
+  if (!state) throw Error('Expired radius search');
+  const { origin, kind, past, result } = state;
+  if (command === 'currenttypes' && value === undefined) return types(origin, labels);
+  if (command === 'currentfind') {
+    const found = await nearbyAt(origin, value, context);
+    signal.throwIfAborted();
+    return results({ origin, kind: value, result: found, radius: RADII[0], past: [] }, labels);
+  }
+  if (result && command === 'currentradius' && RADII.some(r => String(r) === value)) {
+    return results({ ...state, radius: Number(value) }, labels);
+  }
+  if (result && command === 'currentpage') {
+    const forward = value === 'next';
+    const cursor = forward ? state.next : value === 'prev' && past.at(-1);
+    if (!cursor) throw Error('Invalid radius page');
+    const page = await nearbyAt(origin, kind, context, cursor, RADII.at(-1), result.scope);
+    signal.throwIfAborted();
+    const history = forward ? [...past, result.current] : past.slice(0, -1);
+    return results({ ...state, result: page, past: history }, labels);
+  }
+  throw Error('Invalid radius control');
+}

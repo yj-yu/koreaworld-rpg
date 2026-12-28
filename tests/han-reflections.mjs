@@ -7,7 +7,7 @@ import { tSeoulNight, fountainOn, setHanRiverData, setHanWaterShader } from '../
 import { buildHanRiverSystem } from '../src/han-river-build.js';
 import { decodeTerrainTile } from '../src/chunk-format.js';
 import { sampleTri } from '../src/streamer.js';
-import { HAN_BRIDGE_PROFILES, deckYAt } from '../src/han-geo.js';
+import { HAN_BRIDGE_PROFILES, deckYAt, offsetAt } from '../src/han-geo.js';
 import { pierStations } from '../public/app-ext/han-parts.js';
 import { hanWater, range, island } from '../scripts/patches/han-water.mjs';
 import { lakeRipples, ripples, riverRipples } from '../scripts/patches/water-ripples.mjs';
@@ -78,7 +78,7 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
   // The release build must not strip the copy: phones would get a black river.
   assert.ok(!/RENDERER_DROP = .*copyFramebufferToTexture/.test(readFileSync(new URL('../scripts/vite-three-lean.mjs',import.meta.url),'utf8')));
 }
-// Check the rendered Mapo pier caps, not only the generated GLSL.
+// Check the rendered Hannam pier caps, not only the generated GLSL.
 {
   const concrete=han.group.children.find(m=>m.material.customProgramCacheKey()==='cast-concrete');
   const pass={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
@@ -96,10 +96,13 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
     assert.ok(k<=4 && w>=7 && w<=60 && Math.abs(Math.abs(uv.getX(i)-256)-w/2)<.006,'deck edge '+[k,w,uv.getX(i)]);
     kinds.add(k);
   }
-  assert.equal(kinds.size,5);
+  // Mapo uses two measured deck meshes instead of the procedural kind 3.
+  assert.deepEqual([...kinds].sort(),[0,1,2,4]);
+  const bridge=HAN_BRIDGE_PROFILES[14], deck=bridge.decks[0];
+  const station=536, cx=bridge.x1+station*bridge.ux, cz=bridge.z1+station*bridge.uz;
   let cap=0;
   for(let i=0;i<p.count;i++){
-    if(Math.hypot(p.getX(i)+3661,p.getZ(i)-3649)>32 || n.getY(i)<.99) continue;
+    if(Math.hypot(p.getX(i)-cx,p.getZ(i)-cz)>32 || n.getY(i)<.99) continue;
     if(Math.abs(p.getY(i)-han.waterY-1.8)<.001) {
       assert.equal(uv.getX(i),0,'missing horizontal concrete tag');
       cap++;
@@ -109,23 +112,22 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
   // Rounded piers carry smooth, unit length normals.
   let smooth=0;
   for(let i=0;i<p.count;i++){
-    if(Math.hypot(p.getX(i)+3661,p.getZ(i)-3649)>32) continue;
+    if(Math.hypot(p.getX(i)-cx,p.getZ(i)-cz)>32) continue;
     const l=Math.hypot(n.getX(i),n.getY(i),n.getZ(i));
     assert.ok(Math.abs(l-1)<1e-4,'unnormalised '+l);
     if(uv.getX(i)<0 && uv.getY(i)<1 && Math.abs(n.getY(i))<.01) smooth++;
   }
-  assert.ok(smooth>=100,'the Mapo pier is square again: '+smooth);
+  assert.ok(smooth>=100,'the Hannam pier is square again: '+smooth);
   assert.ok(uv.array.every(Number.isFinite) && p.array.every(Number.isFinite));
   // No flat soffit: from below, the slab, a girder and a cross beam sit at different heights.
   const near=han.group.getObjectByName('han-bridge-near');
   assert.equal(near.visible,false);
-  han.nearAt(-3661,3649);
+  han.nearAt(cx,cz);
   assert.ok(near.visible && near.material===concrete.material);
   const tris=near.geometry.index.count/3;
   assert.ok(tris>5000 && tris<40000,'near parts '+tris);
   assert.ok(near.geometry.attributes.position.array.every(Number.isFinite));
   const heights=new Set(), up=new Raycaster(new Vector3(),new Vector3(0,1,0));
-  const bridge=HAN_BRIDGE_PROFILES[8], deck=bridge.decks[0];
   for(let s=600;s<612;s+=.25) for(let l=-16;l<=16;l+=2) {
     up.ray.origin.set(bridge.x1+bridge.ux*s-bridge.uz*l,han.waterY+1,bridge.z1+bridge.uz*s+bridge.ux*l);
     const hit=up.intersectObjects([concrete,near],false)[0];
@@ -135,13 +137,41 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
     heights.add(Math.round((deckYAt(deck,s)-hit.point.y)*4)/4);
   }
   assert.ok(heights.size>=3,'flat soffit '+[...heights]);
+  // Mapo uses its own measured deck and groups the thin posts by station.
+  const mapo=HAN_BRIDGE_PROFILES[8];
+  // Probe the rendered surface, independently of collision and the railing batch.
+  // A continuous slab under the median would still pass a count of nearby posts.
+  const down = new Raycaster(new Vector3(), new Vector3(0,-1,0), 0, 2);
+  for (const s of [302.5, 677.5, 1022.5]) {
+    const centre = offsetAt(mapo.curve,s), grade = deckYAt(mapo.decks[0],s);
+    const surface = lateral => {
+      const t = centre + lateral;
+      down.ray.origin.set(mapo.x1 + s*mapo.ux - t*mapo.uz, grade + 1,
+                          mapo.z1 + s*mapo.uz + t*mapo.ux);
+      return down.intersectObject(concrete,false)[0];
+    };
+    for (const lane of [-12,12]) {
+      const hit = surface(lane);
+      assert.ok(hit && Math.abs(hit.point.y-grade)<.06, 'Mapo deck at '+[s,lane]);
+    }
+    assert.equal(surface(0),undefined,'Mapo open median at '+s);
+  }
+  for(const s of [300,675,1020]){
+    const x=mapo.x1+s*mapo.ux,z=mapo.z1+s*mapo.uz;
+    han.nearAt(x,z);
+    assert.ok(near.visible && near.geometry.index.count/3<40000);
+    const a=near.geometry.attributes.position;
+    let posts=0;
+    for(let j=0;j<a.count;j++)if(Math.hypot(a.getX(j)-x,a.getZ(j)-z)<35)posts++;
+    assert.ok(posts>100,'Mapo near railing posts at '+s);
+  }
   // Away from the river the extra batch is not drawn. The triangle total stays bounded.
   han.nearAt(-3661,9000);
   assert.equal(near.visible,false);
   let total=0;
   han.group.children.forEach(m=>total+=(m.geometry.index?.count||0)/3);
   assert.ok(total+40000<355000,'bridge triangles '+total);
-  console.log('Mapo near parts',tris,'all bridges',total,'soffit levels',heights.size);
+  console.log('Hannam near parts',tris,'all bridges',total,'soffit levels',heights.size);
 }
 assert.ok(light.material.forceSinglePass && !light.material.depthWrite);
 assert.equal(light.material.blending,AdditiveBlending);

@@ -1,9 +1,11 @@
+import {mapoGrade} from './mapo-grade.js';
 // [SENTINEL-10] 한강 교량 지형 접합 프로파일 런타임 질의 (three 무의존, 메인/워커/트래픽/노드 감사 공용)
 // 데이터: public/data/han-river.json packed (scripts/build-han-bridges.mjs 생성, 상판 고도,경사는 추정치)
 // 번들 상수 대신 부팅 시 setHanBridgePacked()로 주입 (main.js 매니페스트와 병렬 로드, 노드 테스트는 파일에서 주입)
 
 import { openRails } from './han-exits.js';
 
+import {mapoEdge} from './mapo-section.js';
 export const HAN_RIVER_URL = 'data/han-river.json';
 const STYLES = ['beam', 'arch', 'cable', 'truss', 'double'];
 export let HAN_BRIDGE_PACKED = [];
@@ -117,9 +119,12 @@ function unpackProfile(a, bi) {
   // ramps that clear Gangbyeonbuk-ro and meet the existing approach roads.
   if (bi===8) {
     const d=decks[0];
-    d.grade=[[d.sA,d.yA],[-55,13.9],[35,18.85],[65,20.05],[90,20.6],
-      [400,21.53],[600,21.77],[750,21.66],[980,21.02],[1110,20.82],
-      [1210,20.8],[1285,20.74],[1320,20],[1350,19],[1410,16.15],[d.sB,d.yB]];
+    d.mapo=true;
+    d.exits=[[-120,-45],[-120,-45]];
+    // Shared survey profile, also sampled by the 1 m approach terrain bake.
+    d.sA=-120;
+    d.grade=mapoGrade.filter(([s])=>s>=d.sA);
+    d.yA=d.grade[0][1];
   }
   if (bi===9) {
     const d=decks[0];
@@ -242,7 +247,7 @@ export function bridgeSurfaceAt(x, z, latTol = 1.5, maxY = Infinity, routing = f
   forDecks(x, z, 0, (_, d, s, sl, lat) => {
     // 잠실 측도는 북단 램프만 자동 경로에 들어오면 남쪽으로 연결되지 않는다.
     if (routing && d.manual) return;
-    if (s >= (d.apron?.[0] ?? d.sA)-.01 && s <= d.sB+.01 && lat <= d.w * 0.5 + latTol) {
+    if (s >= (d.apron?.[0] ?? d.sA)-.01 && s <= d.sB+.01 && (d.mapo ? lat <= mapoEdge(s,sl,true)+latTol && lat+latTol>=mapoEdge(s,sl) : lat <= d.w * 0.5 + latTol)) {
       const y = deckYAt(d, s, sl);
       if (y <= maxY && (best === null || y > best)) best = y;
     }
@@ -254,7 +259,7 @@ export function bridgeSurfaceAt(x, z, latTol = 1.5, maxY = Infinity, routing = f
 export function bridgeCeilAt(x, z, y0, y1, fromRoad = false) {
   let best = Infinity;
   forDecks(x, z, 0, (_, d, s, sl, lat) => {
-    if (s >= (d.apron?.[0] ?? d.sA)-.01 && s <= d.sB+.01 && lat <= d.w * 0.5 + 0.35) {
+    if (s >= (d.apron?.[0] ?? d.sA)-.01 && s <= d.sB+.01 && (d.mapo ? lat <= mapoEdge(s,sl,true)+.35 && lat+.35>=mapoEdge(s,sl) : lat <= d.w * 0.5 + 0.35)) {
       const top = deckYAt(d, s, sl), bot = top - d.t;
       // The apron continues the roadway over earth fill. A ground ribbon
       // embedded in that fill has no overhead crossing at the buried soffit.
@@ -271,16 +276,16 @@ export function pushBridgeWalls(p, r, y, hitOut) {
   let hit = null;
   forDecks(p.x, p.z, r, (b, d, s, sl, lat) => {
     if (s < d.sA + 1.5 || s > d.sB - 1.5) return;
-    const top = deckYAt(d, s, sl), hw = d.w * 0.5, sg = sl < 0 ? -1 : 1, out = lat > hw + 0.18;
+    const top = deckYAt(d, s, sl), hw = d.mapo ? mapoEdge(s,sl,true)-.15 : d.w * 0.5, sg = sl < 0 ? -1 : 1, out = lat > hw + 0.18;
     if (d.side && sg!==d.side) return;
-    if (y >= (out ? top - d.t : top - 0.35) && y <= top + 1.25 && lat > hw - r && lat < hw + r) {
+    if (y >= (out ? top - d.t : top - 0.35) && y <= top + (d.mapo ? 2.28 : 1.25) && lat > hw - r && lat < hw + r) {
       const gap=d.exits?.[sg>0?1:0];
       if (gap) for (let i=0;i<gap.length;i+=2) if (s>=gap[i] && s<=gap[i+1]) return;
       const dl = (out ? hw + r + 0.01 : hw - r - 0.01) - lat, dir = sg * (out ? 1 : -1);
       p.x += b.nx * sg * dl; p.z += b.nz * sg * dl;
       hit = hitOut; hit.nx = b.nx * dir; hit.nz = b.nz * dir; hit.b = d;
-    } else if (d.med && s >= (d.junctionEnd ?? d.sA) && !inTurnGap(b,s) && y >= top - 0.15 && y <= top + 0.95 && lat < 0.28 + r) {
-      const dl = 0.29 + r - lat;
+    } else if (d.med && s >= (d.junctionEnd ?? d.sA) && !inTurnGap(b,s) && y >= top - 0.15 && y <= top + 0.95 && lat < (d.mapo ? mapoEdge(s,sl)+.16 : .28) + r) {
+      const dl = (d.mapo ? mapoEdge(s,sl)+.17 : .29) + r - lat;
       p.x += b.nx * sg * dl; p.z += b.nz * sg * dl;
       hit = hitOut; hit.nx = b.nx * sg; hit.nz = b.nz * sg; hit.b = d;
     }

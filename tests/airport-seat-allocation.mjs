@@ -1,8 +1,36 @@
 import assert from 'node:assert/strict';
-import {seats} from '../public/airports/cabin.js';
+import {seatNear,seats} from '../public/airports/cabin.js';
 import {seatPlan} from '../public/airports/seats.js';
 import {kioskSeat,settleTicket} from '../public/airports/seat-allocation.js';
 import {regionalCheckIn} from '../public/airports/check-in.js';
+
+// Compare the aisle search to an exhaustive walk of the printed seats.
+// Include the gaps at emergency exits, the exact reach boundary and
+// equally distant rows. Remote passengers may occupy a whole row.
+function exhaustive(x,z,reach,available){
+  let best,d=reach*reach;
+  for(const seat of seats){
+    const q=((seat.x-x)*.55)**2+(seat.z-z)**2;
+    if(q<d && (available?available(seat):Math.abs(x)<.6 || (x>0)===(seat.x>0))){
+      best=seat;
+      d=q;
+    }
+  }
+  return best;
+}
+
+const stations=[-1.45,14.4,22.6,29.45];
+for(const s of seats){
+  if(s.letter!=='A')continue;
+  const next=seats.find(t=>t.row===s.row+1);
+  stations.push(s.z,s.z+.95,s.z-.95);
+  if(next)stations.push((s.z+next.z)/2);
+}
+for(const z of stations)for(const x of [-1.06,-.32,0,.32,1.06]){
+  for(const [reach,available] of [[.95],[1.5,s=>s.row%3===0],[60,s=>s.letter==='F'],[60,()=>false]]){
+    assert.equal(seatNear(x,z,reach,available),exhaustive(x,z,reach,available));
+  }
+}
 
 const seat=label=>seats.find(s=>s.label===label);
 function cabin(occupied) {

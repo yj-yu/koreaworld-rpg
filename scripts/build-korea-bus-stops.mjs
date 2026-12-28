@@ -3,6 +3,7 @@
  * build-korea-bus-stops.mjs, 서울 밖 전국 버스정류장 자리를 16 km 타일 public/korea/bs_{gx}_{gz}.json으로 만든다.
  *   입력: data/bus/official/stops.tsv.gz (국토교통부 전국 버스정류장 위치정보, 한국교통안전공단 버스정류장정보, 이용허락범위 제한 없음),
  *         data/bus/official/osm-stops.tsv.gz (OSM via Overture 2026-11-18.0, ODbL). 공식 정류장이 60 m 안에 없는 곳만 OSM으로 채운다.
+ *         data/bus/routes의 평창군, 세종시, 양산시, 밀양시 정류장과 노선별 정차 순서(이용허락범위 제한 없음). 기존 표지에서 60 m 이상 떨어진 곳만 보완한다.
  *   서울(청크가 있는 곳), 북한(대략 군사분계선 북쪽), 규슈는 뺀다.
  *   자리, 방향: scripts/lib/bus-place.mjs. 정류장 점을 25 m 안 도로 옆 쉘터 자리로 옮기고, 도로가 없거나 쉘터가 차도에 걸리면 뺀다.
  *   노선 자료(data/bus/routes)가 1.5 km 안에 있는 곳은 그 노선이 서는 정류장만 둔다. 그 둘레에는 자료의 버스만 다니므로, 다른 정류장은 기다려도 버스가 오지 않는다
@@ -15,6 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { localMarkers } from './bus/local-markers.mjs';
 import { nationalStops } from './bus/lib.mjs';
 import { PASS, placeStop } from './lib/bus-place.mjs';
 import { xz } from './lib/korea-cells.mjs';
@@ -63,11 +65,16 @@ for (const l of zlib.gunzipSync(fs.readFileSync(path.join(ROOT, 'data/bus/offici
   if (noBus(x, z)) { inc('osmNoRoute'); continue; }
   add(x, z, r); inc('osm');
 }
+// Keep official and OSM placements intact. The route data only fills gaps.
+for (const { x, z, row } of localMarkers(ROUTES, T, seoulChunk)) {
+  add(x, z, row);
+  inc('local');
+}
 const keys = [...T.keys()].sort(), want = new Map(keys.map(k => [`bs_${k}.json`, JSON.stringify(T.get(k).sort((a, b) => a[0] - b[0] || a[1] - b[1]))]));
 let diff = 0, bytes = 0, top = 0;
 for (const f of fs.readdirSync(DIR).filter(f => /^bs_-?\d+_-?\d+\.json$/.test(f))) if (!want.has(f)) { diff++; if (!CHECK) fs.unlinkSync(path.join(DIR, f)); }
 for (const [f, s] of want) { bytes += s.length; top = Math.max(top, s.length); const p = path.join(DIR, f); if (!fs.existsSync(p) || fs.readFileSync(p, 'utf8') !== s) { diff++; if (!CHECK) fs.writeFileSync(p, s); } }
-const idx = JSON.stringify({ src: '국토교통부 전국 버스정류장 위치정보 2026-11-09, 한국교통안전공단 버스정류장정보 2026-07-16, OSM via Overture 2026-11-18.0 (ODbL)', k: keys.flatMap(k => k.split('_').map(Number)) });
+const idx = JSON.stringify({ src: '국토교통부 전국 버스정류장 위치정보 2026-11-09, 한국교통안전공단 버스정류장정보 2026-07-16, OSM via Overture 2026-11-18.0 (ODbL), 평창군, 세종시, 양산시, 밀양시 노선별 정류장 (data/bus/routes)', k: keys.flatMap(k => k.split('_').map(Number)) });
 if (!fs.existsSync(IDX) || fs.readFileSync(IDX, 'utf8') !== idx) { diff++; if (!CHECK) fs.writeFileSync(IDX, idx); }
 console.log('[korea-bus-stops]', JSON.stringify(st), `타일 ${keys.length}, ${(bytes / 1e6).toFixed(1)} MB, 가장 큰 타일 ${(top / 1e3).toFixed(0)} KB`);
 if (CHECK) { if (diff) { console.log(`[korea-bus-stops] --check: 다른 파일 ${diff}`); process.exit(1); } console.log('[korea-bus-stops] --check 같음'); }

@@ -4,10 +4,10 @@
 //    그래서 정류장에서 기다리는 시간이 배차간격과 같다. 실제 시간표는 설정에서 켜고, 기본은 노선마다 1분에 한 대인 촘촘한 배차다(leaves). 다음 버스까지 건너뛰기(skip)는 버스 시계만 앞으로 돌리는 편의 기능이다.
 // Real city buses: routes are laid over the road graph in their real stop order, and every departure of the day has a place on its route at
 // this minute, so buses appear where and when the timetable says. Waiting at a stop takes the real interval; skip() moves the bus clock on.
-import { COACH, createBusTiles, dayOf, departures, joinCoach, joinTiles } from './bus-net.js';
+import { COACH, createBusTiles, dayOf, countOf, minuteAt, joinCoach, joinTiles } from './bus-net.js';
 import { regionsNear } from './bases.js';
 import { busPath, snapStop } from './regional.js';
-import { remainingCoachCalls, replaceRideRoute } from './bus-net.js';
+import { atCoachPoint, remainingCoachCalls, replaceRideRoute } from './bus-net.js';
 
 const { abs, ceil, floor, hypot, max, min, round } = Math;
 const NEAR = 2600, FAR = 9000;   // 이 안에 걸치는 타일을 받는다(m). FAR: 버스에 타 있을 때
@@ -29,12 +29,35 @@ export const SPEED = { city: 5.5, express: 7, metro: 8.5, village: 5, rural: 8, 
 // 자정 앞뒤: 전날 막차가 아직 길에 있을 수 있고, 막차 뒤에는 다음 날 첫차를 기다린다. 사흘치 출발 시각(분)을 빠른 차례로
 const plans = new WeakMap();
 export function trips(r, days) { // days: 어제, 오늘, 내일의 요일. 공휴일은 0이라 이웃 날의 요일로 셈할 수 없다
-  let q = plans.get(r);
-  if (q?.days !== days) plans.set(r, q = { days, A: days.flatMap((wd, i) => departures(dayOf(r, wd)).map(m => m + (i - 1) * DAY)).sort((a, b) => a - b) });
-  return q.A;
+  const q = plans.get(r);
+  if (q?.days === days) return q.A;
+  // Build the cached timeline directly. Most days are already ordered,
+  // but a late service may overlap the next day's first departures.
+  let total = 0;
+  for (const wd of days) total += countOf(dayOf(r, wd));
+  const A = new Array(total);
+  let at = 0, sorted = true;
+  for (let i = 0; i < days.length; i++) {
+    const d = dayOf(r, days[i]), n = countOf(d), shift = (i - 1) * DAY;
+    for (let j = 0; j < n; j++) {
+      const minute = minuteAt(d, j) + shift;
+      if (at && A[at - 1] > minute) sorted = false;
+      A[at++] = minute;
+    }
+  }
+  if (!sorted) A.sort((a, b) => a - b);
+  plans.set(r, { days, A });
+  return A;
 }
 /** 차례로 놓인 A에서 v 이상인 첫 자리 */
-const from = (A, v) => { let a = 0, b = A.length; while (a < b) { const m = a + b >> 1; A[m] < v ? a = m + 1 : b = m; } return a; };
+const from = (A, v, b = A.length) => { let a = 0; while (a < b) { const m = a + b >> 1; A[m] < v ? a = m + 1 : b = m; } return a; };
+
+function interval(d, n, minute) {
+  if (n < 2) return n ? DAY : 0;
+  if (d.length === 3) return max(1, round((d[1] - d[0]) / (n - 1)));
+  const i = max(1, min(n - 1, from(d, minute, n)));
+  return max(1, round(d[i] - d[i - 1]));
+}
 
 /** 노선 하나를 길 위에 놓는다: 둘레 안에서 잇달아 서는 정류장마다 한 '지나감' */
 export function layRoute(r, snap, leg) {
@@ -322,11 +345,38 @@ export function createBusService({ origin, get }) {
     return remainingCoachCalls(q, ix);
   }
   // 고른 행선지로 가나: 기다리는 정류장(want)보다 뒤에 그 이름이 있는 노선
-  let wishAt = '', wishOf = null; const bound = new Map();
+  let wishOf = null; const bound = new Map();
+  let target = null;
+  function select(name, place) {
+    wish = name || '';
+    // Do not keep the picker, terminal page, pass or vehicle alive.
+    target = wish && Number.isFinite(place?.x) && Number.isFinite(place?.z) ? { x: place.x, z: place.z } : null;
+    beatOf = wishOf = null;
+    bound.clear();
+    tickT = 0;
+  }
   const goesTo = (id, at = boardingAt) => {
     if (!wish) return false;
-    if (wishAt !== wish || wishOf !== passes) { bound.clear(); wishAt = wish; wishOf = passes; }
-    let L = bound.get(id); if (!L) bound.set(id, L = passes.filter(p => p.coach && p.id === id && p.r.calls).map(p => { const N = stopsOf(p.r); return [p, N.lastIndexOf(wish), N]; }));
+    // One scan per choice, not a scan of all passes per route at the bay.
+    // Keep only matching passes, including separate windows of one route.
+    if (wishOf !== passes) {
+      const ix = lists.get('coach')?.ix;
+      if (!ix) return false;
+      bound.clear();
+      wishOf = passes;
+      for (const p of passes) {
+        if (!p.coach || !p.r.calls) continue;
+        for (let to = p.r.calls.length - 1; to > 0; to--) {
+          const s = ix.s[p.r.calls[to]];
+          if (s[0] !== wish || !atCoachPoint(target, s[1], s[2])) continue;
+          if (!bound.has(p.id)) bound.set(p.id, []);
+          bound.get(p.id).push([p, to, stopsOf(p.r)]);
+          break;
+        }
+      }
+    }
+    const L = bound.get(id);
+    if (!L) return false;
     return L.some(([p, to, N]) => {
       if (!at) return to > 0;
       const c = p.stop.get(at);
@@ -350,10 +400,17 @@ export function createBusService({ origin, get }) {
     // timetable (including holidays) and compare its local minutes.
     const clock = now(), next = clock >= DAY;
     const t = next ? clock - DAY : clock;
-    const D = departures(dayOf(r, days[next ? 2 : 1]));
-    if (D.length < 2) return D.length ? DAY : 0;
-    let i = D.findIndex(d => d >= t); if (i < 1) i = i < 0 ? D.length - 1 : 1;
-    return max(1, round(D[i] - D[i - 1]));
+    const today = dayOf(r, days[next ? 2 : 1]), n = countOf(today);
+    // A 24:55 Friday departure still runs on Friday's headway at 00:10
+    // Saturday. Do not replace an already-started Saturday service.
+    if (!n || t < today[0]) {
+      const prior = dayOf(r, days[next ? 1 : 0]), m = countOf(prior);
+      if (m && prior[0] <= DAY + t) {
+        const last = prior.length === 3 && m > 1 ? prior[1] : prior[m - 1];
+        if (last >= DAY + t) return interval(prior, m, DAY + t);
+      }
+    }
+    return interval(today, n, t);
   }
   // 출발 하나의 이름: 날을 넘겨도 그대로다. 같은 분에 둘이 떠나면 차례로 가른다
   const name = (p, A, i) => { let k = 0; while (A[i - k - 1] === A[i]) k++; return p.id + '|' + (day * DAY + A[i]) + ',' + k; };
@@ -611,14 +668,20 @@ export function createBusService({ origin, get }) {
         const c = p.coach && p.r.calls && p.stop.get(o); if (!takes(p, c)) continue;
         const names = stopsOf(p.r), at = names.indexOf(p.r.stops.find(s => s.i === c.i)?.name), here = ix.s[p.r.calls[max(0, at)]];
         names.forEach((name, i) => {
-          if (i <= at) return; const s = ix.s[p.r.calls[i]], km = hypot(s[1] - here[1], s[2] - here[2]) * 1.25 / 1000, was = by.get(name), n = i - at;
-          if (!was || was.across === across && n < was.n) by.set(name, { name, from: here[0], origin: p.r.from, across, km: round(i === names.length - 1 && at < 1 ? p.r.km : km), kind: p.r.kind, est: p.r.est, n, x: s[1], z: s[2], stops: names.slice(at + 1, i) });
+          if (i <= at) return;
+          const id = p.r.calls[i], s = ix.s[id], n = i - at;
+          let was = by.get(name), key = name;
+          if (was && !atCoachPoint(was, s[1], s[2])) { key = id; was = by.get(id); }
+          if (was && (was.across !== across || n >= was.n)) return;
+          const km = i === names.length - 1 && at < 1 ? p.r.km : hypot(s[1] - here[1], s[2] - here[2]) * 1.25 / 1000;
+          by.set(key, { name, from: here[0], origin: p.r.from, across, km: round(km), kind: p.r.kind, est: p.r.est, n, x: s[1], z: s[2], stops: names.slice(at + 1, i) });
         });
       }
       return [...by.values()].sort((a, b) => a.km - b.km);
     },
     /** 고른 행선지 이름. 그리로 가는 고속버스가 기다리는 정류장에 1분마다 온다 */
-    get wish() { return wish; }, set wish(v) { if (wish !== v) { wish = v || ''; tickT = 0; } },
+    get wish() { return wish; }, set wish(v) { select(v); },
+    get target() { return target; }, select,
     goesTo: p => goesTo(p.id),
     line,
     /** 버스가 맡은 노선 */

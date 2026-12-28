@@ -1,6 +1,7 @@
 // Forward journeys from the same Korail snapshot as the world timetable.
 import { readFileSync, mkdirSync, readdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { directRail } from './regional-trains/direct.mjs';
 import { resolve } from 'node:path';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -61,6 +62,7 @@ function bake(check) {
   const catalog = read('public/app-ext/regional-index.json');
   const pins = catalog.nearby.rail.flatMap(box => read('public/korea/regional-pages/' + box.at(-1) + '.json'));
   const files = makeLinks(read('data/transit/regional-trains.json'), read('public/data/regional-trains.json').stations, pins);
+  files.set('direct.json', directRail(files));
   if (!check) mkdirSync(dir, { recursive: true });
   for (const [file, text] of files) {
     const target = resolve(dir, file);
@@ -73,7 +75,7 @@ function bake(check) {
     if (check) throw Error('Unexpected station ' + file);
     unlinkSync(resolve(dir, file));
   }
-  console.log('Rail origins', files.size, 'largest bytes', Math.max(...Array.from(files.values(), v => Buffer.byteLength(v))));
+  console.log('Rail origins', files.size - 1, 'largest bytes', Math.max(...Array.from(files.values(), v => Buffer.byteLength(v))));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) bake(process.argv.includes('--check'));

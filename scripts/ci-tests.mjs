@@ -280,6 +280,14 @@ const shared = new Map(Object.entries({
   'public/i18n/keep-ko.json': ['who-deck'], // place names in public/who come from the romaniser (build-who-deck.mjs)
   'public/i18n/i18n.js': ['i18n-names-en', 'i18n-place-names', 'who-deck'],
   'public/journey/city-discovery.js': ['city-discovery', 'journey-visit', 'city-tour', 'regional-pass'],
+  'public/journey/regional-pass/relay/sheet.js': ['relay-runtime', 'relay-areas', 'relay-transfer'],
+  'public/journey/regional-pass/relay/packs.js': ['relay-runtime', 'relay-data', 'relay-transfer'],
+  'public/journey/regional-pass/relay/directory.js': ['relay-data', 'relay-data-rules', 'relay-runtime'],
+  'public/journey/regional-pass/relay/areas.js': ['relay-areas'],
+  'public/journey/regional-pass/relay/dispatch.js': ['relay-dispatch', 'relay-dispatch-scale'],
+  'public/journey/regional-pass/access/sheet.js': ['access-detour','access-near'],
+  'public/journey/regional-pass/access/near.js': ['access-near','access-data'],
+  'public/journey/regional-pass/access/packs.js': ['access-detour','access-data','access-data-rules'],
   'public/journey/regional-pass/index.js': ['regional-pass', 'city-tour', 'regional-pass-circuit'],
   'public/journey/regional-pass/plan-sheet.js': ['regional-pass-circuit', 'regional-pass-market-itinerary'],
   'public/journey/regional-pass/browse.js': ['regional-pass-planner'],
@@ -350,6 +358,12 @@ const northPacks = new Map(Object.entries({
 // Runtime-loaded scripts, baked output and shared entry points have no
 // reliable import edge. List the feature's integration tests explicitly.
 const owners = [
+  [/^scripts\/atlas-poi(?:-quality)?\/|^public\/data\/kr-dong-points\.json$/, ['atlas-poi-quality']],
+  [/^public\/data\/atlas-poi\/|^public\/ui\/atlas-sheets\.js$/, ['atlas-poi-data']],
+  [/^scripts\/atlas-poi\//, ['atlas-poi-source', 'atlas-poi-data']],
+  [/^public\/ui\/(?:atlas-local|regional-labels)\.js$/, ['atlas-local', 'atlas-poi-data']],
+  [/^public\/app-ext\/regional-atlas\.js$|^src\/regional-worker\.js$/, ['atlas-runtime', 'atlas-runtime-worker', 'regional-atlas']],
+  [/^scripts\/atlas-audit(?:\/|\.mjs$)/, ['atlas-audit', 'atlas-poi-data']],
   // The coast worker loads the models through assemble.js, beyond the direct imports of coast-live.
   [/^public\/(?:props-ext\/(?:site-kit|busan-places|east-places|east-beaches)|nature\/lake-woods)\.js$/, ['east-beaches']],
   [/^public\/app-ext\/(?:coast-pines|shore-edits|korea-stream)\.js$/, ['coast-pines']],
@@ -494,6 +508,7 @@ const owners = [
   [/^(?:public\/(?:data\/regional-roundabouts\.bin|structs\/roundabouts\/.+\.js|korea\/r_-?\d+_-?\d+\.bin)|scripts\/(?:build-regional-roundabouts|lib\/roundabouts\/.+)\.mjs)$/, ['regional-roundabouts']],
   [/^(?:public\/(?:data\/safety-zones\/.+|structs\/safety-zones\/.+\.js)|scripts\/(?:build-safety-zones|lib\/(?:safety-zones|roundabouts)\/.+)\.mjs)$/, ['safety-zones']],
   // Surveyed signals outside Seoul: the survey reading, the fit to the street graph, cars at the lights.
+  [/^(?:public\/(?:data\/road-signs\/.+|props-ext\/(?:road-signs\/.+|route-shields|sign-plates)\.js)|scripts\/(?:bake-road-signs|lib\/road-signs\/.+)\.mjs)$/, ['road-signs-bake', 'road-signs-live']],
   [/^(?:public\/(?:data\/regional-signals\/.+|traffic-ext\/(?:signal-survey\/.+|signal-plan|regional)\.js)|scripts\/(?:build-regional-signals|audit-regional-signals|lib\/regional-signals\/.+)\.mjs|tests\/helpers\/regional-city\.mjs|src\/traffic\/signals\.js)$/, ['regional-signals-bake', 'regional-signals-fit', 'regional-signals-drive']],
   // Measured pavements outside Seoul: tied to the bytes of these roads, laid by the worker, read by people and props.
   [/^(?:public\/(?:data\/regional-footways\/.+|structs\/(?:footways\/.+|road-structs|sidewalk-corners|pavement)\.js|korea\/r_-?\d+_-?\d+\.bin)|src\/(?:chunk-worker|track-index)\.js|scripts\/(?:build-regional-footways|lib\/regional-footways\/.+)\.mjs)$/, ['regional-footways', 'footway-layer']],

@@ -256,7 +256,7 @@ export class GameRenderer extends WebGPURenderer {
     if (!backend.isWebGPUBackend) return void backend.copyTextureToTexture(from, to, { min, max }, at);
     const texel = data.byteLength / (width * height), size = [max.x - min.x, max.y - min.y];
     backend.device.queue.writeTexture({ texture: backend.get(to).texture, origin: [at.x, at.y] }, data, { offset: (min.y * width + min.x) * texel, bytesPerRow: width * texel }, size);
-    if (to.generateMipmaps && to.mipmapsAutoUpdate) backend.generateMipmaps(to);
+    if (to.generateMipmaps && to.mipmapsAutoUpdate) { this.shares?.painted(to); backend.generateMipmaps(to); }
   }
   // Asked by the realistic people, whose pictures lie in stacks that change layer by layer.
   get packing() { return packingOf(this.backend); }

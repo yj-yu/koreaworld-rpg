@@ -8,9 +8,9 @@ Who built KO-OP and how much, as of 2026-12-28. Thank you all. Points come only 
 
 | # | Who | Points | Share | With AI | Commits | Recognition |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 4198.4 | 61.8% | 32.0% | 7140 | Pillar |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1153.6 | 17.0% | 14.8% | 1682 | Pillar |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1005.1 | 14.8% | 0.0% | 1053 | Pillar |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 4198.5 | 61.8% | 32.0% | 7141 | Pillar |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1156.6 | 17.0% | 14.7% | 1692 | Pillar |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1005.9 | 14.8% | 0.0% | 1055 | Pillar |
 | 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 183.1 | 2.7% | 0.0% | 44 | Core contributor |
 | 5 | [usingcolor](https://github.com/usingcolor) | 151.2 | 2.2% | 100.0% | 39 | Core contributor |
 | 6 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.4% | 0.0% | 11 | Thanks list |
@@ -23,13 +23,13 @@ Who built KO-OP and how much, as of 2026-12-28. Thank you all. Points come only 
 
 | # | Who | Points | Share of the week |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1484.8 | 45.0% |
-| 2 | [eetaekim](https://github.com/eetaekim) | 822.8 | 25.0% |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 651.1 | 19.8% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1485.0 | 45.0% |
+| 2 | [eetaekim](https://github.com/eetaekim) | 825.7 | 25.0% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 651.9 | 19.8% |
 | 4 | [usingcolor](https://github.com/usingcolor) | 151.2 | 4.6% |
 | 5 | [Parkprogrammer](https://github.com/Parkprogrammer) | 108.8 | 3.3% |
 | 6 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.8% |
-| 7 | Codex | 24.7 | 0.8% |
+| 7 | Codex | 24.7 | 0.7% |
 | 8 | [acensia](https://github.com/acensia) | 19.8 | 0.6% |
 | 9 | yj-yu | 8.3 | 0.3% |
 
@@ -250,9 +250,9 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 | # | 누구 | 점수 | 비율 | AI와 함께 | 커밋 | 인정 |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 4198.4 | 61.8% | 32.0% | 7140 | 기둥 |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1153.6 | 17.0% | 14.8% | 1682 | 기둥 |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1005.1 | 14.8% | 0.0% | 1053 | 기둥 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 4198.5 | 61.8% | 32.0% | 7141 | 기둥 |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1156.6 | 17.0% | 14.7% | 1692 | 기둥 |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1005.9 | 14.8% | 0.0% | 1055 | 기둥 |
 | 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 183.1 | 2.7% | 0.0% | 44 | 핵심 기여자 |
 | 5 | [usingcolor](https://github.com/usingcolor) | 151.2 | 2.2% | 100.0% | 39 | 핵심 기여자 |
 | 6 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.4% | 0.0% | 11 | 감사 명단 |
@@ -265,13 +265,13 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 | # | 누구 | 점수 | 이번 주 비율 |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1484.8 | 45.0% |
-| 2 | [eetaekim](https://github.com/eetaekim) | 822.8 | 25.0% |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 651.1 | 19.8% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1485.0 | 45.0% |
+| 2 | [eetaekim](https://github.com/eetaekim) | 825.7 | 25.0% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 651.9 | 19.8% |
 | 4 | [usingcolor](https://github.com/usingcolor) | 151.2 | 4.6% |
 | 5 | [Parkprogrammer](https://github.com/Parkprogrammer) | 108.8 | 3.3% |
 | 6 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.8% |
-| 7 | Codex | 24.7 | 0.8% |
+| 7 | Codex | 24.7 | 0.7% |
 | 8 | [acensia](https://github.com/acensia) | 19.8 | 0.6% |
 | 9 | yj-yu | 8.3 | 0.3% |
 

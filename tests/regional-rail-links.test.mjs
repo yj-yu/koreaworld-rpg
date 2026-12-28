@@ -26,7 +26,7 @@ test('catalog and pages match the same 264 non-Seoul stations', t => {
   const expected = stations.map((_, i) => i).filter(i => !excluded.includes(stations[i][0])).map(stop);
   assert.equal(expected.length, 264);
   assert.deepEqual(pins.map(r => r.slice(0, 3)).sort(), expected.sort());
-  assert.deepEqual(readdirSync(file(dir)).filter(s => s.endsWith('.json')).sort(), expected.map(key).sort());
+  assert.deepEqual(readdirSync(file(dir)).filter(s => s.endsWith('.json')).sort(), [...expected.map(key), 'direct.json'].sort());
   const baked = makeLinks(source, stations, pins);
   assert.equal(baked.size, expected.length);
   let max = 0;

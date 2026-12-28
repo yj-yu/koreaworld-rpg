@@ -63,9 +63,9 @@ Open source leaderboard, 2026-12-28. Points come only from merged work; see [how
 
 | # | Who | Share | Points | This week | Recognition |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 61.8% | 4198.4 | 1484.8 | Pillar |
-| 2 | [eetaekim](https://github.com/eetaekim) | 17.0% | 1153.6 | 822.8 | Pillar |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.8% | 1005.1 | 651.1 | Pillar |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 61.8% | 4198.5 | 1485.0 | Pillar |
+| 2 | [eetaekim](https://github.com/eetaekim) | 17.0% | 1156.6 | 825.7 | Pillar |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.8% | 1005.9 | 651.9 | Pillar |
 | 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.7% | 183.1 | 108.8 | Core contributor |
 | 5 | [usingcolor](https://github.com/usingcolor) | 2.2% | 151.2 | 151.2 | Core contributor |
 | 6 | [YeonwooSung](https://github.com/YeonwooSung) | 0.4% | 24.8 | 24.8 | Thanks list |
@@ -199,9 +199,9 @@ npm run dev            # http://localhost:5199
 
 | # | 누구 | 비율 | 점수 | 이번 주 | 인정 |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 61.8% | 4198.4 | 1484.8 | 기둥 |
-| 2 | [eetaekim](https://github.com/eetaekim) | 17.0% | 1153.6 | 822.8 | 기둥 |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.8% | 1005.1 | 651.1 | 기둥 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 61.8% | 4198.5 | 1485.0 | 기둥 |
+| 2 | [eetaekim](https://github.com/eetaekim) | 17.0% | 1156.6 | 825.7 | 기둥 |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.8% | 1005.9 | 651.9 | 기둥 |
 | 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.7% | 183.1 | 108.8 | 핵심 기여자 |
 | 5 | [usingcolor](https://github.com/usingcolor) | 2.2% | 151.2 | 151.2 | 핵심 기여자 |
 | 6 | [YeonwooSung](https://github.com/YeonwooSung) | 0.4% | 24.8 | 24.8 | 감사 명단 |

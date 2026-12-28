@@ -17,7 +17,8 @@ test('all pages are reachable, bounded, and content addressed', () => {
   assert.ok(raw.length <= 65536);
   assert.equal(catalog.version, 1);
   assert.deepEqual(Object.keys(catalog.nearby).sort(), Object.keys(labels).sort());
-  const hashes = new Set();
+  const alternate = JSON.parse(readFileSync(new URL('../public/app-ext/regional-initials.json', import.meta.url)));
+  const hashes = new Set(alternate.initials.map(leaf => leaf.at(-1)));
   for (const table of [catalog.ko, catalog.en, ...Object.values(catalog.nearby)]) {
     for (const leaf of table) hashes.add(leaf.at(-1));
   }

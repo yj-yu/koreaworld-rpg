@@ -30,6 +30,9 @@ assert.ok(other !== one && second === 'create upload mips', 'another colour spac
 // A change made through one clone reaches the other, once.
 b.image.data[0] = 9; b.needsUpdate = true;
 assert.deepEqual([took(() => draw(b))[1], took(() => draw(a))[1]], ['upload mips', '']);
+// A part written straight into the picture, as the new letters of the signs are, makes its smaller copies again, once.
+stats.painted(a); assert.deepEqual([took(() => backend.generateMipmaps(a))[1], took(() => backend.generateMipmaps(b))[1]], ['mips', '']);
+stats.painted(new DataTexture(null, 2, 2));
 // The picture stays until the last texture is gone, and can come back.
 assert.equal(took(() => backend.destroyTexture(a))[1], '');
 assert.equal(backend.get(b).texture, one);

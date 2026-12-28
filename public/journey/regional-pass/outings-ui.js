@@ -15,7 +15,7 @@ const field = 'box-sizing:border-box;min-width:0;width:100%;min-height:44px;padd
 const row = 'display:flex;align-items:center;gap:6px;margin-top:6px';
 const normalize = text => text.normalize('NFC').toLowerCase().replace(/[\s-]/g, '');
 
-export function showOutings({en,body,el,action,note,reset,home,pass,detail,valid}, load = loadProvince) {
+export function showOutings({en,body,el,action,note,reset,home,pass,detail,valid,loads,scrollTop}, load = loadProvince) {
   const text = (ko,english) => en ? english : ko;
   const label = p => en ? p.en : p.ko;
   function button(parent,title,click) {
@@ -26,6 +26,7 @@ export function showOutings({en,body,el,action,note,reset,home,pass,detail,valid
   }
 
   function choose() {
+    loads.cancel();
     reset();
     action(text('‹ 여행 목록','‹ Journeys'),home);
     note(text('여행할 권역을 고르세요.','Choose a region to explore.'));
@@ -38,22 +39,34 @@ export function showOutings({en,body,el,action,note,reset,home,pass,detail,valid
     action(text('‹ 권역 선택','‹ Regions'),choose);
     const status = note(label(p)+text(' 불러오는 중',' loading'));
     status.setAttribute('role','status');
+    const signal = loads.begin();
     let data;
     try {
-      data = await load(p.id);
+      data = await load(p.id,signal);
     } catch {
-      if (!valid(token)) return;
+      if (signal.aborted || !valid(token)) return;
       status.textContent = text('코스를 불러오지 못했어요.','Could not load routes.');
       action(text('다시 시도','Retry'),()=>open(p),true);
       return;
     }
-    if (!valid(token)) return;
+    if (signal.aborted || !valid(token)) return;
 
     // Keep only this region's index while its list or detail is open.
-    const entries = data.routes.map(r => ({
-      r,
-      search: normalize([r.name,r.en,...r.towns,...r.townsEn,...r.stops.flatMap(s=>s.slice(0,2))].join('|')),
-    }));
+    const entries = data.routes.map(r => ({r}));
+    function matches(entry,query) {
+      const {r} = entry;
+      if (state.district && !r.towns.includes(state.district)) return false;
+      if (state.unfinished && pass.done.has(r.id)) return false;
+      if (state.theme && state.theme !== r.theme) return false;
+      if (!query) return true;
+      // Browse and stamp filters never need to index bilingual stop labels.
+      if (entry.search === undefined) {
+        let text = r.name+'|'+r.en+'|'+r.towns.join('|')+'|'+r.townsEn.join('|');
+        for (const stop of r.stops) text += '|'+stop[0]+'|'+stop[1];
+        entry.search = normalize(text);
+      }
+      return entry.search.includes(query);
+    }
     const state = {district:'', query:'', theme:'', unfinished:false, page:0};
     function list() {
       reset();
@@ -107,10 +120,7 @@ export function showOutings({en,body,el,action,note,reset,home,pass,detail,valid
       const rows = el('div','','display:grid;gap:6px;grid-template-columns:minmax(0,1fr)',body);
       function draw() {
         const query = normalize(state.query);
-        const hits = entries.filter(({r,search}) =>
-          (!state.district || r.towns.includes(state.district)) &&
-          (!state.unfinished || !pass.done.has(r.id)) &&
-          (!state.theme || state.theme === r.theme) && search.includes(query));
+        const hits = entries.filter(entry=>matches(entry,query));
         const pages = Math.ceil(hits.length/pageSize);
         state.page = Math.max(0,Math.min(state.page,pages-1));
         rows.replaceChildren();
@@ -151,7 +161,8 @@ export function showOutings({en,body,el,action,note,reset,home,pass,detail,valid
             const title = step<0 ? text('‹ 이전','‹ Previous') : text('다음 ›','Next ›');
             const b = button(nav,title,()=>{
               state.page += step;
-              list();
+              draw();
+              scrollTop();
             });
             b.disabled = state.page+step<0 || state.page+step>=pages;
             if (b.disabled) b.style.opacity = '0.5';

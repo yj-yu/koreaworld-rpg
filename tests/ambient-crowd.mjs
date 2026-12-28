@@ -2,6 +2,8 @@
 // Far street crowd (public/npc/ambient-crowd.js): density target, keep right, walk light, spacing, cost. Synthetic pavement grid.
 // node tests/ambient-crowd.mjs
 import assert from 'node:assert/strict';
+import { createContact } from '../public/interact/contact.js';
+import { GAIT } from '../public/npc/ambient-events.js';
 import { COUNTS, HONGDAE, countShape, countedPerM, hongdaeHour, markHongdae } from '../public/npc/street-counts.js';
 import { createAmbientCrowd, createAmbientSim, weidmann, AMB, nightKeep, plazaChains, yardChains, parkPerM, RAIL_HUBS, railHubPeople, ambRand, zoneCap, chainWeight } from '../public/npc/ambient-crowd.js';
 
@@ -129,6 +131,45 @@ const E = {
   walk: (mx, mz, dx, dz) => green(dx, dz),
   red: (mx, mz, dx, dz) => !green(dx, dz),
 };
+// The same obstacle proxy can walk, run and return to walking. Each contact
+// sample must reflect the current gait, not the distance since the last sample.
+{
+  const m = createAmbientSim(1, ambRand(21)), samples = [];
+  const env = { ...E, nets: [{ chs: [chain([0, 0, 60, 0])] }], px: 30, avoid: o => samples.push(o.walkBy) };
+  for (let f = 0; f < 12; f++) {
+    if (f === 4 || f === 8) m.stride(0, m.x[0], m.z[0], f === 4 ? 3.4 : 1.1);
+    m.frame(1 / 30, env);
+  }
+  assert.deepEqual(samples, [true, false, true, true]);
+}
+// A shove must reach the visible walker. The object passed to avoid is not
+// on the list of full citizens whose knockdown timers count down each frame.
+for (const [age, speed, falls] of [[35, 5, true], [35, 1.4, false], [10, 5, false]]) {
+  const m = createAmbientSim(1, ambRand(21)), pos = { x: 0, y: 0, z: 0 };
+  const body = createContact({ st: { pos, yaw: 0 }, velVec: { x: 0, z: speed } });
+  const env = { ...E, nets: [{ chs: [chain([0, 0, 60, 0])] }], px: 30, age: () => age };
+  const step = () => { m.frame(1 / 30, env); body.step(1 / 30); };
+  step();
+  const seed = m.seed[0];
+  env.px = m.x[0]; env.pz = m.z[0];
+  let hit, passed = false;
+  env.avoid = (a, dt) => {
+    if (hit) { if (!(a.kdT > 0)) passed = true; return; }
+    hit = a;
+    pos.x = a.x; pos.z = a.z - .4;
+    assert.ok(body.meet(a, dt) > 0);
+  };
+  for (let f = 0; f < 3; f++) step();
+  assert.ok(hit);
+  assert.equal(m.falls.has(0), falls, 'only a running impact on an adult causes a fall');
+  if (!falls) assert.ok(m.bump(0)?.hard > 0);
+  for (let f = 0; f < 45; f++) step();
+  assert.equal(m.gait[0] === GAIT.LIE, falls);
+  assert.ok(!m.bump(0));
+  for (let f = 0; f < 180; f++) step();
+  assert.equal(m.seed[0], seed);
+  assert.ok(passed && !m.falls.size && m.v[0] > 0, 'the same walker moves and avoids obstacles again');
+}
 // Both directions use the whole pavement: the line lies 1.8 m from the carriageway with 3.5 m of paving on the other side.
 {
   const A = chain([0, 0, 160, 0]); A.n0 = []; A.n1 = []; const crowd = createAmbientSim(60, ambRand(21));

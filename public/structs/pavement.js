@@ -39,6 +39,12 @@ function bankSurface(road,ranges,tiles,base,flip,kerbBands) {
     const {t,offset:h,middle,axis}=b;
     const X=(x-t.x0)/10,Z=(z-t.z0)/10,i=floor(X),j=floor(Z),q=j*105+i,u=X-i,v=Z-j;
     if(!axis[q])return 0;
+    if(t.fine?.has(floor(x/50)*2048+floor(z/50))){
+      // The fine surface already replaces the dry bank. The elevated
+      // lake at Guam Park retains its independent 10m water datum.
+      if(x>=-11100&&x<=-10990&&z>=-140&&z<=-50)return 10-base(x,z);
+      return 0;
+    }
     const a=h[q],c=h[q+105],d=h[q+106],e=h[q+1],peak=middle.get(q);
     const y=axis[q]>0
       ? (u>v?a+(e-a)*u+(d-e)*v:a+(d-c)*u+(c-a)*v)
@@ -84,10 +90,14 @@ const axes=[[1,0],[0,1],[1,1],[1,-1]];
 export function fitPavement(road,ranges,cell,ht,tiles=[],flip,kerbBands=0,pathY) {
   if (!cell || !ranges.length) return;
   const {pos,idx,detail,col,uv,bs}=road, base=detail.length;
+  // Keep the original lane and shoulder vertices for junction fittings.
+  // Cut only faces that need it, at the actual terrain resolution.
+  const coarse=cell, fine=tiles.filter(t=>t.fine);
+  const detailed=(x,z)=>fine.some(t=>t.fine.has(floor(x/50)*2048+floor(z/50)));
   let bank=bankSurface(road,ranges,tiles,ht,flip,kerbBands);
   if(bank)ht=bank.sample;
   // Paths on the lowered river bank are fitted to the drawn ground.
-  const paths=lowerPaths(road,ranges,pathY,tiles.low,flip,ht,bank?.gap),stored={ht,tiles,bank};
+  const paths=lowerPaths(road,ranges,pathY,tiles.low,flip,ht,bank?.gap,detailed),stored={ht,tiles,bank};
   const shore=!!bank || tiles.some(t=>t.cover.includes(3)),planes=shore ? 4 : 3;
   const tail=[],newIdx=[],shared=new Map(),slices=[];
   // A strip row contains at most five vertices. One bit per forward
@@ -98,8 +108,9 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip,kerbBands=0,pathY)
     let x=0,z=0;
     for(const p of poly){x+=p.x;z+=p.z;}
     x/=poly.length;z/=poly.length;
+    if(cell===1 && detailed(x,z))return 2;
     for(const t of tiles){
-      const i=floor((x-t.x0)/cell),j=floor((z-t.z0)/cell);
+      const i=floor((x-t.x0)/coarse),j=floor((z-t.z0)/coarse);
       if(i>=t.halo && j>=t.halo && i<t.n-1-t.halo && j<t.n-1-t.halo) {
         const q=j*t.n+i;
         if(bank?.split(t,q))return -1;
@@ -122,7 +133,7 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip,kerbBands=0,pathY)
       const l=k===0 ? dx : k===1 ? dz : k===2 ? dx+dz : dx-dz,q=p+l;
       for (let s=(floor(min(p,q)/cell)+1)*cell;s<max(p,q);s+=cell) {
         const t=(s-p)/l,h=ht(x+t*dx,z+t*dz)+dy-(y+t*d);
-        if (h>limit || h<-.12) return true;
+        if (h>limit || h<-(cell === 1 ? .02 : .12)) return true;
       }
     }
     clear[key]|=bit;
@@ -138,7 +149,7 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip,kerbBands=0,pathY)
       const p=((u-x)*(cz-z)-(v-z)*(cx-x))/det, q=((v-z)*(bx-x)-(u-x)*(bz-z))/det;
       if (!(p>0 && q>0 && p+q<1)) continue;
       const h=ht(u,v)+dy-(pos[a+1]*(1-p-q)+pos[b+1]*p+pos[c+1]*q);
-      if (h>limit || h<-.12) return true;
+      if (h>limit || h<-(cell === 1 ? .02 : .12)) return true;
     }
     return false;
   }
@@ -157,7 +168,7 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip,kerbBands=0,pathY)
     const h=ground+dy;
     // Preserve the grade of the original strip. A hard switch back to h
     // creates a step where adjacent edges just cross the clearance limit.
-    return min(h+.12,max(h-limit,old));
+    return min(h+(cell === 1 ? .02 : .12),max(h-limit,old));
   }
   function cut(a,b,t) {
     const x=a.x+t*(b.x-a.x),z=a.z+t*(b.z-a.z);
@@ -285,6 +296,9 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip,kerbBands=0,pathY)
     // a pad that would sink under the asphalt.
     const base=detail[i]===2 ? dy-.022 : dy;
     limit=(base>.15 ? base-.12 : min(.081,base-.032))+(detail[i]===2 ? .01 : 0);
+    cell=fine.length && (detailed(pos[i*3],pos[i*3+2]) || detailed(pos[j*3],pos[j*3+2]) ||
+      detailed(pos[k*3],pos[k*3+2])) ? 1 : coarse;
+    if(cell===1)limit=min(limit,.02);
     if (!breaks(i,j) && !breaks(j,k) && !breaks(k,i) && !corner(i,j,k)) continue;
     const start=newIdx.length;
     emit([point(i),point(j),point(k)],0);

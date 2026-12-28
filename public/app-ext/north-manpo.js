@@ -11,7 +11,7 @@ const dark=0x423d3b,metal=0x654b41,green=0x426257,shale=0x5d7476;
 const coral=0xdf886f,rust=0x994f43,poppy=0xb56755;
 const height=304,blank=[209,124,0,0];
 const roofing=[4,4,199,90],rail=[4,102,199,46],blocks=[4,156,199,60];
-const masonry=[4,224,199,60],render=[214,120,94,38],kernels=[214,166,94,48],slabs=[214,222,142,24],slope=[214,253,294,47];
+const district=[4,282,199,18],masonry=[4,224,199,51],render=[214,120,94,38],kernels=[214,166,94,48],slabs=[214,222,142,24],slope=[214,253,294,47];
 const pane=[214,4,92,108],curtain=[314,4,92,108],door=[414,4,54,108],slit=[476,4,31,108];
 const plume=[316,120,192,94],fence=[364,222,144,24];
 const finishes=[white,0xe1edf5,0xffe9ce,0xe5f1ea,0xf4e3db];
@@ -134,6 +134,28 @@ function* palette(T){
     const s=worn?163+g*2:shade;
     return [s*.98,s,s*.839];
   });
+  // Only a long white panel with red paint can be made out across
+  // the river. Letter it with the place name, not a guessed slogan.
+  const glyphs=[
+    [[0,1,7,1],[0,1,0,7],[7,1,7,7],[0,7,7,7],[10.5,.25,10.5,9],[10,4,14,4],[2,10,2,13],[2,13,12,13]],
+    [[.5,.5,13,.5],[3,.5,3,7],[10.5,.5,10.5,7],[.5,7,13,7],[6.75,9,6.75,13],[0,13,14,13]],
+    [[5,.5,4,5],[4,5,0,12],[4,5,9,11.5],[13,.25,13,13]]
+  ];
+  paint(district,(u,v,g)=>{
+    const x=u*199-99.5,y=v*18-2;
+    let ink=abs(x)>39&&abs(x)<96&&min(abs(y-5),abs(y-8))<1;
+    if(abs(x)<39){
+      const i=round(x/26)+1,a=x-26*(i-1)+6.9;
+      for(const [l,b,r,t]of glyphs[i]){
+        const p=r-l,q=t-b;
+        const k=max(0,min(1,((a-l)*p+(y-b)*q)/(p*p+q*q)));
+        if((a-l-p*k)**2+(y-b-q*k)**2<1.227)ink=true;
+      }
+    }
+    const m=g+7*cos(49*u)-6*v;
+    return ink?[180+m,37+m,36+m]:[243+m,238+m,219+m];
+  });
+  yield;
   willowMap(pixels);
   const map=new T.DataTexture(pixels,512,height);
   map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=true;
@@ -155,24 +177,34 @@ function willowMap(data){
     data[k]=t;data[k+1]=t;data[k+2]=t*.93;data[k+3]=a;
   }
   for(let i=-3;i<w+3;i++)for(let j=-3;j<h+3;j++)dot(i,j,170,0);
-  for(let n=0;n<87;n++){
-    const r=rand()*1.84-.92,start=6+rand()*31;
-    const s=start+(h-3-start)*(.44+.56*rand())*(1-.48*r*r);
-    const tone=round(118+115*rand());
-    const x0=w*(.5+.39*r),swing=rand()*2*PI;
-    for(let j=start;j<s;j+=1.4){
-      const p=(j-start)/(s-start),i=x0+sin(swing+p*3)*4+9*p*r;
-      dot(i,j,tone*.78);
-      const dx=rand()*2-1;
-      for(let a=0;a<5;a++){
-        const t=tone*(.83+rand()*.26);
-        dot(i+a*dx,j+a,t);
-        if(a===1||a===2)dot(i+a*dx+1,j+a,t);
+  // Clusters bow away from a fork. Keep the longer tips close to
+  // vertical, with smaller scalloped clusters and sky between them.
+  for(let n=0;n<9;n++){
+    const r=(n-4+rand()*.629-.3)/4.65;
+    const x0=w*(.5+.405*r);
+    const start=4+rand()*12+11*r*r;
+    const fall=(h-6-start)*(.523+rand()*.477)*(1-.257*r*r);
+    const tone=round(152+97*rand());
+    const swing=rand()*2*PI;
+    for(let i=-2;i<=2;i++){
+      const b=start+rand()*11;
+      const end=b+fall*(.566+.434*rand())-2*abs(i);
+      const tip=tone*(.791+.205*rand());
+      for(let j=b;j<end;j+=.8){
+        const t=(j-b)/(end-b);
+        const x=x0+i*(.945+2.24*t)+5.64*sin(swing+4*t)+8*r*t;
+        dot(x,j,tip*.735,t>.75?152:233);
+        if(rand()<.37)continue;
+        const vx=rand()*2-1,span=1.5+3*rand()*(1-.433*t);
+        const leaf=tip*(.864+.198*rand());
+        for(let a=0;a<span;a+=.86){
+          dot(x+vx*a,j+a,leaf);
+          if(a<span*.67)dot(x+vx*a+.77,j+a,leaf*.958);
+        }
       }
     }
   }
 }
-
 // Roof edges and ribs are actual profiles. UV strips run down
 // each roof face so a change of pitch doesn't turn the seams round.
 function rod(kit,a,b,w,col){
@@ -400,7 +432,7 @@ function cottage(kit,i,foot,count,run){
 
 // Separate posts follow the fall of the shoulder. Leave a full
 // pedestrian opening to each door, and a wider cut up the hillside.
-function gate(kit,i,u,level,bound){
+function gate(kit,i,u,level,bound,walks){
   const {face,box}=kit,v=-16.037;
   const centre=u-.537*gableSide(i);
   function post(a,h=1.268){
@@ -431,19 +463,27 @@ function gate(kit,i,u,level,bound){
     panel(a,m);panel(m,b);
     bound((a+b)*.5,v,abs(b-a)+.422,.531,1.568);
   }
-  // Short, separate concrete flags keep the threshold level on
-  // bends in the terrain, without rebuilding any of the road deck.
-  for(let j=0;j<9;j++){
-    const z=-21.028+.724*j;
-    const p=(d,t)=>{
-      const a=centre+d*.936,b=z+t*.716;
-      return [a,level(a,b)+.039,b];
+  // The kerb curves east at the last two doors. Ease the last three
+  // flags up to the 24 cm sidewalk lip and tuck them just under it.
+  const start=-21.028,step=(kerb[i]+.091-start)/14;
+  const points=[];
+  for(let j=0;j<=14;j++){
+    const z=start+step*j;
+    const h=.039+.172*max(0,(j-11)/3);
+    const corner=d=>{
+      const x=centre+.936*d;
+      return [x,level(x,z)+h,z];
     };
-    const a=p(-1,1),b=p(1,1),c=p(1,0),d=p(-1,0);
-    face(a,b,c,d,j%3?0xdbc8ae:0xd3bfa8,[215,223,71,23]);
-    const foot=([x,y,z])=>[x,y-.185,z];
-    for(const [l,r]of [[a,d],[c,b],[b,a]])face(foot(l),foot(r),r,l,stone);
+    const a=corner(-1),b=corner(1);
+    if(j>0){
+      const [d,c]=points[j-1];
+      face(a,b,c,d,j%3?0xdbc8ae:0xd3bfa8,[215,223,71,23]);
+      const foot=([x,y,z])=>[x,y-.313,z];
+      for(const [l,r]of [[a,d],[c,b]])face(foot(l),foot(r),r,l,stone);
+    }
+    points.push([a,b]);
   }
+  walks.push({centre,start,step,points});
 }
 
 // Read the uneven line of light trunks in both bank photographs.
@@ -452,7 +492,7 @@ const willows=[[-72.4,6.91],[-58.1,7.76],[-37.3,5.23],[-21.5,8.1],
   [-13.58,6.44],[8.86,8.35],[23.87,7.28],[50.515,5.29],[60.833,7.93],[83.71,6.6]];
 
 function willow(kit,u,v,y,h,i,leaves){
-  const lean=.042*h*sin(i*7+2);
+  const lean=(.029+.047*sin(i*7+2))*h;
   const trunk=(a,w)=>[u+lean*a,y+a*h,v+w];
   const a=trunk(.132,.021),b=trunk(.316,.091);
   rod(kit,trunk(-.045,0),a,.45,milk);
@@ -476,10 +516,10 @@ function willow(kit,u,v,y,h,i,leaves){
   }
 }
 function spray(kit,{at,k,h,phi}){
-  const top=.881+.16*k+.062*sin(phi*3);
-  const fall=top-.421-.117*cos(phi*2);
-  const w=(.158+.023*sin(phi)-.018*k)*h;
-  const hue=k>.458?0xc3dba1:0x93bc86;
+  const top=.819+.175*k+.087*sin(phi*3);
+  const fall=top-.49-.124*cos(phi*2);
+  const w=(.163+.04*sin(phi)-.021*k)*h;
+  const hue=k>.458?0xb8d59a:0x93b677;
   function q(a,b,c,d,tint=hue){
     // Project both edges onto their mean direction for one continuous
     // shading normal across the diagonal of each hanging spray.
@@ -685,6 +725,7 @@ function corn(kit,i){
 
 const high=[[-53.05,-1.377],[-34.4,0],[-2.31,.381],[30.39,-1.159]];
 const along=[-66,-46,-26,-6,16,36,56,76];
+const kerb=[-11.39,-11.31,-11.21,-11.15,-11.07,-10.99,-10.85,-10.51];
 const gableSide=i=>i%3===2?-1:1;
 const bend=-17.55;
 const c=cos(bend*rad),s=sin(bend*rad);
@@ -695,7 +736,7 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
   const tx=floor(x/1000),tz=floor(z/1000);
   const co=cos(angle*rad),si=sin(angle*rad);
   const world=(u,v)=>[x+u*co-v*si,z+u*si+v*co];
-  const bounds=[],roofs=[],treads=[];
+  const bounds=[],roofs=[],treads=[],walks=[];
   let gone=false,mesh,job;
   const surface={x0:x-160,z0:z-160,x1:x+160,z1:z+160,
     floor(px,pz){
@@ -703,6 +744,17 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
       if(abs(x*co+z*si-stairX)<=half){
         const k=floor((z*co-x*si-stairZ)/run);
         if(k>=0&&k<treads.length)return treads[k];
+      }
+      // Inverse of lower(). Interpolate on the rendered diagonal of
+      // each flag so the player meets the existing pavement smoothly.
+      const a=x*co+z*si,b=z*co-x*si-96,v=b*c-a*s;
+      if(v>=-21.028&&v<=-10.41)for(const path of walks){
+        const u=(a*c+b*s-path.centre)/1.872+.5;
+        const t=(v-path.start)/path.step,j=floor(t);
+        if(u<0||u>1||j<0||j>=14)continue;
+        const [[,d],[,e]]=path.points[j],[[,f],[,g]]=path.points[j+1];
+        const q=t-j;
+        return u+q<1?d+(e-d)*u+(f-d)*q:g+(f-g)*(1-u)+(e-g)*(1-q);
       }
       for(const roof of roofs){
         const dx=px-roof.x,dz=pz-roof.z;
@@ -770,6 +822,21 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
     place(at(0,0,0));
     const offset=kit.count,coords=[];
     yield* bank(kit,land,origin,coords,strip);
+    // A low masonry panel on the river side of the terrace. Keep
+    // the central walkway and both ends of the front pavement open.
+    const panel=at(-14.58,11.348,y);
+    place(panel);
+    kit.box(0,.216,0,10.264,.487,.654,terra,masonry);
+    kit.box(0,.99,0,10.094,1.249,.398,pearl,render);
+    kit.front(0,1.017,.205,9.985,1.057,white,district);
+    kit.box(0,1.642,0,10.288,.118,.513,milk);
+    for(const s of [-1,1]){
+      kit.box(s*5.178,.768,0,.343,1.788,.577,rose);
+      kit.box(s*5.178,1.647,0,.438,.224,.693,milk);
+      kit.box(s*5.178,.182,0,.526,.556,.785,stone);
+    }
+    bounds.push(footprint(panel,5.409,-.349,.349,1.728));
+    place(at(0,0,0));
     stairway(kit,land,treads);
     yield;
     const level=(u,v)=>land(...lower(u,v));
@@ -811,7 +878,7 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
     };
     place(at(0,96,0,bend));
     for(const [i,u]of along.entries()){
-      gate(kit,i,u,level,bound);
+      gate(kit,i,u,level,bound,walks);
       yield;
     }
     const leaves=[];
@@ -859,7 +926,7 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
       globalThis.__koopRest?.discard?.(mesh.geometry);
       mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose();
     }
-    treads.length=roofs.length=0;
+    walks.length=treads.length=roofs.length=0;
     mesh=job=strip.green=summer=null;
   }};
 }

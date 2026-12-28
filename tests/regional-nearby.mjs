@@ -20,8 +20,10 @@ const area = {
 };
 const bytes = arrayBuffer(compile([area], [sign, far]));
 const oldPage = bytes.slice(0);
-new DataView(oldPage).setUint32(0, 0x3142534b, true);
-assert.equal(attachBoards(local, [area], oldPage), local, 'Ignore cached pages from the old grid');
+for (const format of [0x3142534b, 0x3242534b]) {
+  new DataView(oldPage).setUint32(0, format, true);
+  assert.equal(attachBoards(local, [area], oldPage), local, 'Ignore cached pages from earlier grids');
+}
 const rows = attachBoards(local, [area], bytes);
 assert.equal(rows[0][0].boardArea, area.id);
 assert.equal(rows[0][1], 11);
@@ -116,7 +118,7 @@ try {
 const read = file => readFileSync(new URL('../public/' + file, import.meta.url));
 // Even a diagonal seam or a negative coordinate must not require a second
 // request. All signs below fit inside a circle centred at a cell corner.
-for (const x of [-64000, -32000, 0, 32000]) for (const z of [-32000, 0, 32000]) {
+for (const x of [-64000, -32000, 0, 32000]) for (let z = -128000; z <= 128000; z += 32000) {
   const corners = [-700, 700].flatMap(dx => [-700, 700].map(dz =>
     ({ x: x + dx, z: z + dz, name: 'Boundary' })));
   assert.equal(new Set(corners.map(pageFor)).size, 4);
@@ -135,7 +137,7 @@ const pages = splitPages(data, signs());
 for (const [page, expected] of pages.entries()) {
   const deployed = read('phone/transit/' + pagePath(page).slice(2));
   assert.deepEqual(deployed, expected);
-  assert.ok(deployed.length <= 30_232, 'Keep the pre-Incheon maximum lookup size');
+  assert.ok(deployed.length <= 24 * 1024, 'Keep each phone lookup within 24 KiB');
 }
 const { regions } = JSON.parse(read('data/regional-transit/index.json'));
 const packs = new Map(regions.map(({ id }) => [id, JSON.parse(read('data/regional-transit/' + id + '.json'))]));

@@ -34,8 +34,18 @@ export function aisle(z,front=-.5) {
 }
 export const seatNear=(x,z,reach=1.5,available)=>{
   let best,d=reach*reach;
-  for(const s of seats) {
-    const q=((s.x-x)*.55)**2+(s.z-z)**2;
+  // Rows run nose to tail. Skip rows behind the search radius without
+  // building an index. Keep the original order for ties across the aisle.
+  let first=0,end=seats.length;
+  while(first<end){
+    const mid=(first+end)>>>1, dz=seats[mid].z-z;
+    if(dz<0 && dz*dz>=d)first=mid+1;
+    else end=mid;
+  }
+  for(let i=first;i<seats.length;i++){
+    const s=seats[i], dz=s.z-z;
+    if(dz>=0 && dz*dz>=d)break;
+    const q=((s.x-x)*.55)**2+dz*dz;
     if(q<d && (available ? available(s) : s.x>0===x>0 || Math.abs(x)<.6)){best=s;d=q;}
   }
   return best;

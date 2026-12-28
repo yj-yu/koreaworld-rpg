@@ -10,11 +10,11 @@ const {min,max,abs,floor,sqrt}=Math;
 const DROP=.3, GRADE=.2, SHORE=3.9; // the water stands at 3.55 m, a path crossing a soaked corner stays just above it
 const CELL=6, cellAt=(x,z)=>floor(x/CELL)*65536+floor(z/CELL);
 
-function surface(low,flip,ground,gap) {
+function surface(low,flip,ground,gap,detailed) {
   const by=new Map(low.map(t=>[t.tx*65536+t.tz,t]));
   return (x,z)=>{
     const t=by.get(floor(x/1000)*65536+floor(z/1000)), old=ground(x,z);
-    if(!t || gap?.(x,z)>0)return old; // lakes and streams already raised the ground here
+    if(!t || detailed?.(x,z) || gap?.(x,z)>0)return old; // lakes and streams already raised the ground here
     const X=(x-t.x0)/t.cell,Z=(z-t.z0)/t.cell,i=floor(X),j=floor(Z),n=t.n,q=j*n+i,u=X-i,v=Z-j,H=t.heights;
     const a=H[q],e=H[q+1],c=H[q+n],d=H[q+n+1];
     const y=flip(H,t.cover,q,n)
@@ -25,9 +25,9 @@ function surface(low,flip,ground,gap) {
 }
 
 // Moves the path strips (ranges whose offset is `dy`) of `road` and returns what the pavement fit needs to know about them.
-export function lowerPaths(road,ranges,dy,low,flip,ground,gap) {
+export function lowerPaths(road,ranges,dy,low,flip,ground,gap,detailed) {
   if(!low?.length)return;
-  const {pos:p,uv,detail,bs}=road,sample=surface(low,flip,ground,gap),starts=new Set(),rows=[];
+  const {pos:p,uv,detail,bs}=road,sample=surface(low,flip,ground,gap,detailed),starts=new Set(),rows=[];
   for(let r=0;r<ranges.length;r+=3) {
     const a=ranges[r],b=ranges[r+1];
     // Paving beside a street (detail 1) belongs to that street.

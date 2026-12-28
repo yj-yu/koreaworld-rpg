@@ -72,7 +72,10 @@ export function quicken(renderer, still, again) {
       const kind = Object.getPrototypeOf(o), asked = Object.getOwnPropertyDescriptor(kind, 'needsGeometryUpdate').get;
       Object.defineProperty(kind, 'needsGeometryUpdate', { configurable: true, get() {
         const { geometry, attributesId: ids } = this;
-        if (latest.off || geometry !== this.object.geometry || this.attributes === null) return asked.call(this);
+        // A shape that was thrown away and sent again has no list to compare with. Its points may be of another kind now (a village that
+        // was fitted to the ground has floats for whole numbers), and the old shader would read them as huge triangles across the city.
+        if (this.attributes === null) return asked.call(this) || this.initialGeometryCacheKey !== this.getGeometryCacheKey();
+        if (latest.off || geometry !== this.object.geometry) return asked.call(this);
         if (this.koopIds !== ids) { this.koopIds = ids; this.koopNames = Object.keys(ids); this.koopOwn = this.getNodeBuilderState().nodeAttributes.some(a => a.node?.attribute); }
         for (const name of this.koopNames) {
           const a = geometry.attributes[name];

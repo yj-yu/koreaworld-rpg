@@ -23,6 +23,16 @@ assert.deepEqual(shared, original);
 const dry = decodeSurfaceTile(bank);
 assert.ok(dry.wf, 'exercise the river bank');
 const mesh = await buildTerrainTileMesh(bank, true, true);
+assert(dry.fine?.size>0);
+assert.equal(mesh.idx.length,60000+14850*dry.fine.size);
+assert.equal(mesh.pos.length,3*(101*101+2601*dry.fine.size));
+for(let i=101*101*3;i<mesh.pos.length;i+=3){
+  const x=mesh.pos[i],z=mesh.pos[i+2];
+  if(x%50===0 || z%50===0)continue;
+  const h=dry.fine.get(Math.floor(x/50)*2048+Math.floor(z/50));
+  const a=(x%50+50)%50,b=(z%50+50)%50;
+  assert(Math.abs(mesh.pos[i+1]-h[a+b*51]/100)<1e-5);
+}
 for (const cached of [shared, dry]) {
   assert.deepEqual(await buildTerrainTileMesh(bank, true, true, null, cached), mesh);
 }

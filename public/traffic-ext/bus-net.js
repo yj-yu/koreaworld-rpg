@@ -130,13 +130,24 @@ export function createBusTiles(get, changed) {
 }
 /** 추정 표시: 정류장 순서, 하루 횟수, 첫차와 막차 */
 export const EST = { stops: 1, runs: 2, hours: 4 };
+// Three entries encode an interval. An explicit three-run schedule
+// carries a fourth, negative sentinel which is never a departure.
+export function countOf(d) {
+  if (!d) return 0;
+  if (d.length === 3) return Math.max(0, d[2]);
+  return d.length - (d[d.length - 1] < 0 ? 1 : 0);
+}
+
+export function minuteAt(d, i) {
+  if (d.length !== 3 || !i) return d[i];
+  return d[0] + (d[1] - d[0]) * i / (d[2] - 1);
+}
+
 /** 그날의 출발 시각(분). 횟수만 있으면 첫차와 막차 사이를 고르게 나눈다 */
 export function departures(d) {
-  if (!d) return [];
-  if (d.length !== 3) return d.at(-1) < 0 ? d.slice(0, -1) : d;
-  const [a, b, n] = d;
-  if (!(n > 0)) return [];
-  return n === 1 ? [a] : Array.from({ length: n }, (_, i) => a + (b - a) * i / (n - 1));
+  const n = countOf(d);
+  if (d && d.length !== 3 && n === d.length) return d;
+  return Array.from({ length: n }, (_, i) => minuteAt(d, i));
 }
 /** 요일(0 일 .. 6 토, 휴일은 0)에 맞는 하루 */
 export const dayOf = (r, wd) => (wd === 0 ? r.sun || r.sat || r.wd : wd === 6 ? r.sat || r.wd : r.wd);
@@ -178,6 +189,8 @@ function coachIds(tiles, area) {
 
 /** 타일들 → Map(노선 id → { id, no, kind, from, to, turn, est, wd, sat, sun, stops: [{ i, d, x, z, tx, tz, name }] 차례대로 }) */
 export function joinTiles(tiles, area) {
+  // Preselection needs a second pass even when given Map.values().
+  if (area && !Array.isArray(tiles)) tiles = Array.from(tiles);
   const ids = area && localIds(tiles, area);
   const R = new Map();
   for (const t of tiles) for (const row of t.r) {
@@ -186,18 +199,49 @@ export function joinTiles(tiles, area) {
     let r = R.get(id);
     if (!r) R.set(id, r = { id, no, kind: KINDS[kind], from, to, turn, est, wd, sat, sun, stops: [] });
     for (const part of parts) {
-      const [i0, d0] = part;
-      let d = d0 * 10, p = null;
-      for (let j = 2; j < part.length; j++) {
-        const s = t.s[part[j]];
-        const q = { i: i0 + (j - 2), d, x: s[0] / 10, z: s[1] / 10, tx: s[2] / 1000, tz: s[3] / 1000, name: s[4] };
-        if (p) q.d = d += Math.hypot(q.x - p.x, q.z - p.z) * 1.25;
-        r.stops.push(p = q);
-      }
+      if (part.length <= 2) continue;
+      r.stops.push({ i: part[0], d: part[1], points: part, table: t.s, order: r.stops.length });
     }
   }
-  for (const r of R.values()) r.stops.sort((a, b) => a.i - b.i);
-  return R;
+  return expand(R);
+}
+
+// A fragment is already in stop order. Sort the short list of fragments
+// before expanding it, keeping gaps and each fragment's surveyed origin.
+// If sequences overlap, preserve the original source order among ties.
+function expand(routes, ix) {
+  const skip = ix ? 0 : 2, scale = ix ? 100 : 1000, factor = ix ? 1.02 : 1.25;
+  for (const r of routes.values()) {
+    const parts = r.stops;
+    if (parts.length > 1) parts.sort((a, b) => a.i - b.i);
+    let prev = -Infinity, overlap = false, size = 0;
+    for (const p of parts) {
+      if (p.i < prev) overlap = true;
+      prev = p.i + p.points.length - skip;
+      size += p.points.length - skip;
+    }
+    if (overlap) parts.sort((a, b) => a.order - b.order);
+    const stops = r.stops = new Array(size);
+    let n = 0;
+    for (const { i, d, points, table } of parts) {
+      let distance = d * 10, px, pz;
+      for (let j = skip; j < points.length; j++) {
+        const s = table[points[j]], x = s[0] / 10, z = s[1] / 10;
+        if (j !== skip) distance += Math.hypot(x - px, z - pz) * factor;
+        const tx = s[2] / scale, tz = s[3] / scale;
+        if (ix) {
+          const via = s[4] === undefined;
+          stops[n++] = { i: i + j, d: distance, x, z, tx, tz, name: via ? '' : ix.s[s[4]][0], via: via ? 1 : 0 };
+        } else {
+          stops[n++] = { i: i + (j - skip), d: distance, x, z, tx, tz, name: s[4] };
+        }
+        px = x;
+        pz = z;
+      }
+    }
+    if (overlap) stops.sort((a, b) => a.i - b.i);
+  }
+  return routes;
 }
 
 // ---- 고속버스, 시외버스, 공항버스 (public/bus/coach, 굽기는 scripts/bake-coach.mjs) ----
@@ -212,18 +256,21 @@ export const COACH = new Set(['highway', 'intercity', 'airport']);
 export const shortStop = s => s.replace(/(?:고속|시외|종합|공용|공영|여객|합동|버스|자동차)+(?:터미널|정류장|정류소)$/, '').trim() || s;
 /** 타일들 → joinTiles와 같은 Map. 지나는 점은 via: 1 */
 export function joinCoach(ix, tiles, area) {
+  if (area && !Array.isArray(tiles)) tiles = Array.from(tiles);
   const ids = area && coachIds(tiles, area);
   const R = new Map();
   for (const t of tiles) for (const [P, on] of t.w) for (let k = 0; k < on.length; k += 3) {
     if (ids && !ids.has(on[k])) continue;
-    const [no, kind, S, est, wd, km] = ix.r[on[k] >> 1], back = on[k] & 1, id = 'coach:' + on[k];
+    const id = 'coach:' + on[k];
     let r = R.get(id);
-    if (!r) { const L = back ? [...S].reverse() : S, to = ix.s[L.at(-1)][0]; R.set(id, r = { id, no: no || shortStop(to) + ' 방면', kind: KINDS[kind], from: ix.s[L[0]][0], to, turn: 0, est, wd, sat: 0, sun: 0, km, calls: L, coach: 1, stops: [] }); }
-    let d = on[k + 2] * 10, p = null;
-    P.forEach((j, n) => { const s = t.s[j], q = { i: on[k + 1] + n, d, x: s[0] / 10, z: s[1] / 10, tx: s[2] / 100, tz: s[3] / 100, name: s[4] === undefined ? '' : ix.s[s[4]][0], via: s[4] === undefined ? 1 : 0 }; if (p) q.d = d += Math.hypot(q.x - p.x, q.z - p.z) * 1.02; r.stops.push(p = q); });
+    if (!r) {
+      const [no, kind, S, est, wd, km] = ix.r[on[k] >> 1];
+      const L = on[k] & 1 ? [...S].reverse() : S, to = ix.s[L.at(-1)][0];
+      R.set(id, r = { id, no: no || shortStop(to) + ' 방면', kind: KINDS[kind], from: ix.s[L[0]][0], to, turn: 0, est, wd, sat: 0, sun: 0, km, calls: L, coach: 1, stops: [] });
+    }
+    r.stops.push({ i: on[k + 1], d: on[k + 2], points: P, table: t.s, order: r.stops.length });
   }
-  for (const r of R.values()) r.stops.sort((a, b) => a.i - b.i);
-  return R;
+  return expand(R, ix);
 }
 
 // A coach route contains the whole ordered call list, but only local
@@ -252,6 +299,15 @@ export function replaceRideRoute(run, route, ix) {
     run.nextCall = nextCoachCall(run, ix);
   else delete run.nextCall;
   run.r = route;
+}
+
+// Opposite platforms and service area pairs share a name. In the shipped
+// coach index these are <= 1.11 km apart, distinct towns >= 6.39 km.
+// Compare only after the caller has matched the name.
+export function atCoachPoint(point, x, z) {
+  if (!point) return true;
+  const dx = point.x - x, dz = point.z - z;
+  return dx * dx + dz * dz <= 2000 ** 2;
 }
 
 export function remainingCoachCalls(run, ix) {

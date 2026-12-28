@@ -33,12 +33,15 @@ function build(files) {
   fs.writeFileSync(path.join(dist, 'app-files.txt'), list);
   return list;
 }
-const first = { 'korea/regional-pages/abc.json': '[]', 'app-ext/regional-index.json': '{}',
+const guideFiles = ['korea/coach-links/index.json', 'korea/coach-links/example.json',
+  'app-ext/regional-initials.json', 'korea/bus-links/20.json',
+  'korea/rail-links/-3_15.json', 'korea/rail-inbound/stations.json', 'korea/rail-inbound/-3_15.json'];
+const first = { ...Object.fromEntries(guideFiles.map(name => [name, '[]'])), 'korea/regional-pages/abc.json': '[]', 'app-ext/regional-index.json': '{}',
   'app-ext/regional/lookup.js': 'export{}', build: 'aaaaa1', 'data/a.json': '{"a":1}', 'data/한글 b.json': 'b', 'lib/x.js': 'export{};\n//Key_-1', 'models/heroes/busan-tower-far.glb': 'far', 'models/heroes/busan-gate.glb': 'gate',
   'models/heroes/n-tower.glb': 'seoul', 'models/khs/hall.glb': 'hall', 'north/a.bin': 'north', 'korea/m_0_1.bin': 'suwon', 'korea/lc_0_28.bin': 'jeju', 'korea/x.json': 'x', 'assets/index-12345678.js': 'main' };
 const list = parse(build(first)), packOf = f => list.packs[list.files.get(f).pack].id;
 assert.equal(list.build, 'aaaaa1');
-for (const name of ['app-ext/regional-index.json', 'app-ext/regional/lookup.js', 'korea/regional-pages/abc.json']) {
+for (const name of [...guideFiles, 'app-ext/regional-index.json', 'app-ext/regional/lookup.js', 'korea/regional-pages/abc.json']) {
   assert.equal(packOf(name), 'regional');
   assert.equal(list.packs[list.files.get(name).pack].first, false, 'no bulk download on first install');
 }

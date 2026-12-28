@@ -57,3 +57,110 @@ for (const passTrip of [
   assert.deepEqual(saved, {cities:{keep:123}});
   assert.equal(m.dest.label,'other activity');
 }
+
+// A save import replaces the live pass without stopping the imported trip.
+const {routes:busRoutes} = await import('../public/journey/regional-pass/bus.js');
+const busTrip = {category:'bus',id:busRoutes[0].id,index:0};
+function session(passTrip) {
+  const controller = new AbortController();
+  const map = {dest:null};
+  const ctx = {
+    controller,signal:controller.signal,saved:{passTrip:{...passTrip}},
+    map:()=>map,toXZ:(lat,lon)=>[lon,lat],english:()=>true,
+    writes:0,save:()=>ctx.writes++
+  };
+  return ctx;
+}
+for (const manual of [null,{label:'manual pin'}]) {
+  const ctx = session(busTrip);
+  const api = await connect(ctx);
+  assert.ok(ctx.map().dest);
+  if (manual) ctx.map().dest = manual;
+  const replacement = ctx.saved.passTrip = {...busTrip,index:1};
+  if (manual) ctx.controller.abort();
+  else api.dispose();
+  api.dispose();
+  api.stop();
+  api.open(); // An old callback cannot rebuild a detached dialog.
+  assert.equal(api.step(0,0),false);
+  assert.equal(api.active,null);
+  assert.equal(ctx.map().dest,manual);
+  assert.equal(ctx.saved.passTrip,replacement);
+  assert.equal(ctx.writes,0);
+}
+
+// Imports may reuse the same object while either a valid or a retired ID is pending.
+for (const id of [busTrip.id,'retired']) {
+  const ctx = session({...busTrip,id});
+  const pending = connect(ctx);
+  Object.assign(ctx.saved.passTrip,busTrip,{index:1});
+  const api = await pending;
+  assert.equal(api.active,null);
+  assert.equal(ctx.map().dest,null);
+  assert.deepEqual(ctx.saved.passTrip,{...busTrip,index:1});
+  assert.equal(ctx.writes,0);
+}
+
+// An aborted province request may still resolve if the response was already buffered.
+const originalFetch = globalThis.fetch;
+try {
+  const ctx = session({category:'outings',id:'gw-old',index:0});
+  let requested = false;
+  globalThis.fetch = async (url,{signal}) => {
+    requested = signal===ctx.signal;
+    ctx.controller.abort();
+    ctx.saved.passTrip = {...busTrip};
+    return Response.json([['gw-old','local',[['Town','Town']],
+      [['A','A',37,127],['B','B',37,128],['C','C',37,129]],'khs']]);
+  };
+  const api = await connect(ctx);
+  assert.ok(requested);
+  assert.equal(api.active,null);
+  assert.deepEqual(ctx.saved.passTrip,busTrip);
+  assert.equal(ctx.map().dest,null);
+  assert.equal(ctx.writes,0);
+} finally {
+  globalThis.fetch = originalFetch;
+}
+
+// Disposing the visible pass closes the modal and invalidates its callbacks.
+const buttons = [];
+let dialog;
+class Element extends EventTarget {
+  style = {};
+  setAttribute() {}
+  append() {}
+  replaceChildren() {}
+  cloneNode() { return document.createElement('button'); }
+  showModal() { this.open = true; }
+  close() { this.open = false; this.dispatchEvent(new Event('close')); }
+  remove() { this.removed = true; }
+}
+globalThis.document = {
+  body:new Element(),
+  createElement(tag) {
+    const element = new Element();
+    if (tag==='dialog') dialog = element;
+    if (tag==='button') buttons.push(element);
+    return element;
+  }
+};
+globalThis.window = {};
+try {
+  const ctx = session(busTrip);
+  const api = await connect(ctx);
+  api.open();
+  assert.ok(dialog.open);
+  const end = buttons.find(b=>b.textContent==='End journey');
+  const imported = ctx.saved.passTrip = {...busTrip,index:1};
+  api.dispose();
+  assert.equal(dialog.open,false);
+  assert.ok(dialog.removed);
+  end.onclick();
+  assert.equal(ctx.saved.passTrip,imported);
+  assert.equal(ctx.writes,0);
+} finally {
+  delete globalThis.document;
+  delete globalThis.window;
+}
+console.log('Regional journey import, cancellation and dialog disposal OK');

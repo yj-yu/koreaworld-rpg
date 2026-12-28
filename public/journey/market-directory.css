@@ -1,0 +1,71 @@
+.regional-directory {
+  box-sizing: border-box;
+  width: min(30rem, 95vw);
+  max-height: 90vh;
+  max-height: 90dvh;
+  margin: auto;
+  padding: 0 16px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  color-scheme: dark;
+  background: #142431;
+  color: #f1f6f9;
+  font: 15px/1.5 system-ui, sans-serif;
+  pointer-events: auto;
+  border: 1px solid #546a78;
+  border-radius: 16px;
+}
+.regional-directory::backdrop { background: #06101dbb; }
+.regional-directory .md-bar,
+.regional-directory .md-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+}
+.regional-directory .md-header {
+  position: sticky;
+  top: 0;
+  margin-top: 0;
+  padding: 10px 0;
+  font-size: 17px;
+  background: #142431;
+}
+.regional-directory .md-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.regional-directory .md-search {
+  grid-column: 1 / -1;
+  user-select: text;
+  font-size: 16px;
+}
+.regional-directory :is(button, select, .md-search, label) {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid #526a7e;
+  border-radius: 9px;
+  padding: 6px 8px;
+  cursor: pointer;
+  background: #203548;
+  color: inherit;
+  font-family: inherit;
+}
+.regional-directory label { display: flex; align-items: center; gap: 4px; font-size: 14px; }
+.regional-directory input[type=checkbox] { flex-shrink: 0; accent-color: #63dacf; }
+.regional-directory button:disabled { opacity: .55; }
+.regional-directory :focus-visible { outline: 2px solid #63dacf; outline-offset: -2px; }
+.regional-directory article { border-top: 1px solid #476074; margin-top: 12px; padding: 10px 0; }
+.regional-directory article strong { color: #8ef2db; font-size: 17px; }
+.regional-directory small { display: block; color: #c9d8e4; margin: 3px 0; }
+.regional-directory .md-actions button { flex: 1; }
+.regional-directory .md-actions button:first-child { background: #11635f; }
+dialog.regional-directory article { overflow-wrap: anywhere; }
+dialog.regional-directory .md-search::placeholder { color: #bbccde; opacity: 1; }
+dialog.regional-directory label:has(:disabled) { opacity: .6; cursor: default; }
+dialog.regional-directory .md-bar select { flex-shrink: 0; }

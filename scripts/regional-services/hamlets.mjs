@@ -29,7 +29,7 @@ function grid() {
   };
 }
 
-function* villages() {
+export function* villages() {
   const index = JSON.parse(readFileSync(new URL('index.json', country)));
   if (index.v !== 1 || !index.estimated || !index.source.includes('scripts/bake-villages.mjs')) {
     throw Error('Unknown village source');
@@ -41,7 +41,7 @@ function* villages() {
     const bytes = readFileSync(new URL('v_' + key + '.bin', country));
     for (const v of decodeVillages(gx, gz, bytes)) {
       total++;
-      if (v.houses >= 10 && v.yards.length >= 3) yield { ...v, area: index.towns[v.town] };
+      yield { ...v, area: index.towns[v.town] };
     }
   }
   if (total !== index.villages) throw Error('Missing village rows');
@@ -87,5 +87,8 @@ export function* matchHamlets(clusters, stops, locate, groups) {
 }
 
 export function* hamlets(groups) {
-  yield* matchHamlets(villages(), nationalStops(), boundaryTowns(), groups);
+  function* eligible() {
+    for (const v of villages()) if (v.houses >= 10 && v.yards.length >= 3) yield v;
+  }
+  yield* matchHamlets(eligible(), nationalStops(), boundaryTowns(), groups);
 }

@@ -9,7 +9,17 @@ export function copyStop(row) {
       typeof row[0] !== 'string' || !row[0].trim() || row[0].length > 100 ||
       typeof row[1] !== 'string' || row[1].length > 100 ||
       /[<>\p{Cc}\p{Cf}]/u.test(row[0] + row[1])) throw Error('Invalid stop');
-  return row.slice(0, 5);
+  const result = row.slice(0, 5);
+  const key = row[6]?.gate ? 'gate' : row[6]?.shore ? 'shore' : 'island';
+  const walk = row[6]?.[key];
+  if (Array.isArray(walk) && walk.length === 2 && walk.every(Number.isSafeInteger) &&
+      Math.hypot(...walk) <= (key === 'gate' ? 3 : key === 'shore' ? 50 : 120)) result.push('', { [key]: walk.slice() });
+  else if (typeof row[6]?.bus === 'string' && row[6].bus.length <= 32) {
+    const pin = { bus: row[6].bus };
+    if (row[6].roadOnly === true) pin.roadOnly = true;
+    result.push('', pin);
+  }
+  return result;
 }
 
 export const separation = (a, b) => Math.hypot(a[3] - b[3], a[4] - b[4]);
@@ -31,6 +41,17 @@ export function appendStop(stops, raw) {
   return [...stops, row];
 }
 
+export function matches(stops, kept) {
+  return !!kept && kept.length === stops.length && stops.every((s, i) => {
+    const other = kept[i];
+    return s[0] === other[0] && s[1] === other[1] && s[3] === other[3] && s[4] === other[4] &&
+      s[6]?.bus === other[6]?.bus &&
+      s[6]?.gate?.[0] === other[6]?.gate?.[0] && s[6]?.gate?.[1] === other[6]?.gate?.[1] &&
+      s[6]?.shore?.[0] === other[6]?.shore?.[0] && s[6]?.shore?.[1] === other[6]?.shore?.[1] &&
+      s[6]?.island?.[0] === other[6]?.island?.[0] && s[6]?.island?.[1] === other[6]?.island?.[1];
+  });
+}
+
 export function measure(stops) {
   const legs = [];
   let sum = 0;
@@ -44,9 +65,8 @@ export function measure(stops) {
 
 // Preserve the lookup's distance order, including the order of equidistant
 // namesakes. A radius includes its boundary in world metres.
-export function candidates(stops, matches, radius) {
+export function candidates(stops, matches, radius, anchor = stops.at(-1)) {
   if (!RADII.includes(radius) || !stops.length) throw Error('Invalid search area');
-  const anchor = stops.at(-1);
   const result = [];
   for (const raw of matches) {
     const row = copyStop(raw);

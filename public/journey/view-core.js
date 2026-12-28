@@ -13,10 +13,22 @@ export function createViewCore(data, toXZ, saved, tops = null) {
     const t = tops?.[name], [x, z] = toXZ(la, lo), [tx, tz] = t ? toXZ(t[0], t[1]) : [x, z];
     return { id: name, name, kind, x, z, tx, tz, area };
   });
+  // The half-second poll needs only a distance ordering. Keep both anchors
+  // (listed point and verified summit) and break exact ties in catalogue order.
   function near(x, z) {
-    let b = null, bd = Infinity;
-    for (const v of views) { const d = Math.min(Math.hypot(v.x - x, v.z - z), Math.hypot(v.tx - x, v.tz - z)); if (d < NEAR_R[v.kind] && d < bd) { bd = d; b = v; } }
-    return b;
+    let best = null, limit = Infinity;
+    for (const v of views) {
+      const r = NEAR_R[v.kind];
+      const dx = v.x - x, tx = v.tx - x;
+      if (Math.abs(dx) >= r && Math.abs(tx) >= r) continue;
+      const dz = v.z - z, tz = v.tz - z;
+      const d2 = Math.min(dx * dx + dz * dz, tx * tx + tz * tz);
+      if (d2 < r * r && d2 < limit) {
+        best = v;
+        limit = d2;
+      }
+    }
+    return best;
   }
   // 지금 선 자리가 둘레보다 높은 곳인가. 높이를 못 읽으면(청크가 아직 없음) false
   function isTop(x, z, heightAt) {
@@ -45,7 +57,23 @@ export function createViewCore(data, toXZ, saved, tops = null) {
   }
   // 카메라 기준 목표 방향: 0 앞, 양수 왼쪽, 음수 오른쪽(라디안). 카메라 앞 방향은 (-sin yaw, -cos yaw)
   const rel = (x, z, tx, tz, camYaw) => wrap(Math.atan2(-(tx - x), -(tz - z)) - camYaw);
-  const progress = () => ({ got: views.filter(v => S[v.id]).length, n: views.length });
-  function next(x, z) { let b = null, bd = Infinity; for (const v of views) { if (S[v.id]) continue; const d = Math.hypot(v.x - x, v.z - z); if (d < bd) { bd = d; b = v; } } return b; }
+  function progress() {
+    let got = 0;
+    for (const v of views) if (S[v.id]) got++;
+    return { got, n: views.length };
+  }
+  function next(x, z) {
+    let best = null, limit = Infinity;
+    for (const v of views) {
+      if (S[v.id]) continue;
+      const dx = v.x - x, dz = v.z - z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < limit) {
+        best = v;
+        limit = d2;
+      }
+    }
+    return best;
+  }
   return { views, near, isTop, step, rel, progress, next, get saved() { return S; } };
 }

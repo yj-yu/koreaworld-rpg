@@ -423,11 +423,29 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     return Math.hypot(a - x, b - z) < 5;
   });
   let removed, undoTimer;
-  function storePlace(x, z, name) {
+  // Saved coordinates use five decimals. Keep the exact game pin for a
+  // checked walking start so rounding cannot move the landing off its grid.
+  function walkingPin(q, x, z, detail, arrival) {
+    if (!arrival || !Number.isSafeInteger(x) || !Number.isSafeInteger(z) ||
+        typeof detail !== 'string' || !detail || detail.length > 100 ||
+        typeof q.n !== 'string' || !q.n || q.n.length > 100 || /[<>\p{Cc}\p{Cf}]/u.test(q.n + detail)) return;
+    const key = arrival.gate ? 'gate' : arrival.shore ? 'shore' : 'island', offset = arrival[key];
+    if (!Array.isArray(offset) || offset.length !== 2 || !offset.every(Number.isSafeInteger)) return;
+    const distance = Math.hypot(...offset);
+    if (!distance || distance > (key === 'gate' ? 3 : key === 'shore' ? 50 : 120) ||
+        (key !== 'gate' && ((x + offset[0]) % 10 || (z + offset[1]) % 10))) return;
+    const [lat, lon] = toLL(x, z);
+    if (+lat.toFixed(5) !== q.lat || +lon.toFixed(5) !== q.lon) return;
+    return [q.n, detail, 'p', x, z, '', { [key]: offset.slice() }];
+  }
+  function storePlace(x, z, name, detail, arrival) {
     if (samePlace(x, z)) return '이미 저장한 장소예요';
     if (s.places.length >= MAXP) return `내 장소는 ${MAXP}곳까지 저장됩니다`;
     const [lat, lon] = toLL(x, z);
-    s.places.unshift({ n: name, lat: +lat.toFixed(5), lon: +lon.toFixed(5) });
+    const q = { n: name, lat: +lat.toFixed(5), lon: +lon.toFixed(5) };
+    const pin = walkingPin(q, x, z, detail, arrival);
+    if (pin) q.pin = pin;
+    s.places.unshift(q);
     save();
     return '내 장소에 저장했습니다';
   }
@@ -443,7 +461,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   }
 
   // Keep the originating map, phone or search query intact until the player leaves it.
-  function preview({ x, z, label, detail, note, daily = false }, leave, travel) {
+  function preview({ x, z, label, detail, note, arrival, daily = false }, leave, travel) {
     if (place.open || !Number.isFinite(x) || !Number.isFinite(z)) return;
     keys.clear(); D.exitPointerLock?.();
     const coords = toLL(x, z).map(v => v.toFixed(4)).join(', ');
@@ -459,7 +477,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     };
     update();
     star.onclick = () => {
-      $('up-status').textContent = storePlace(x, z, name);
+      $('up-status').textContent = storePlace(x, z, name, detail, arrival);
       if (isOpen) render();
       update();
     };
@@ -563,7 +581,16 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     if (d.c) { close(); return $(d.c)?.click(); }
     if (d.a) return ACT[d.a]();
     if (d.sim) { close(); return SIM[d.sim]?.(); }
-    if (d.go) { const q = s.places[+d.go], [x, z] = toXZ(q.lat, q.lon); return preview({ x, z, label: q.n }, close); }
+    if (d.go) {
+      const q = s.places[+d.go], p = q.pin;
+      if (Array.isArray(p) && p[0] === q.n && p[2] === 'p') {
+        const pin = walkingPin(q, p[3], p[4], p[1], p[6]);
+        if (pin) return preview({ x: pin[3], z: pin[4], label: q.n }, close,
+          () => G().ensureSearch().then(search => search.visit(pin)));
+      }
+      const [x, z] = toXZ(q.lat, q.lon);
+      return preview({ x, z, label: q.n }, close);
+    }
     if (d.del) {
       removed = { i: +d.del, item: s.places.splice(+d.del, 1)[0] };
       $('ui-undo').hidden = false;
@@ -580,7 +607,15 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     if (d.rn) {
       const q = s.places[+d.rn], inp = D.createElement('input'); inp.className = 'ui-in'; inp.value = q.n; inp.maxLength = 30;
       b.parentElement.firstElementChild.replaceWith(inp); inp.focus(); inp.select();
-      const done = ok => { if (ok && inp.value.trim()) { q.n = inp.value.trim(); save(); } inp.onblur = null; render(); };
+      const done = ok => {
+        if (ok && inp.value.trim() && q.n !== inp.value.trim()) {
+          q.n = inp.value.trim();
+          delete q.pin;
+          save();
+        }
+        inp.onblur = null;
+        render();
+      };
       inp.onkeydown = ev => { if (ev.key === 'Enter') done(1); else if (ev.key === 'Escape') { ev.stopPropagation(); done(0); } };
       inp.onblur = () => done(1);
     }

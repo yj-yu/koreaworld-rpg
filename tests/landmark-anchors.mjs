@@ -1,3 +1,4 @@
+import { fineHeight } from '../src/chunk-decode.js';
 // Cross a streaming threshold with real models, then revisit from both
 // sides. The mesh, silhouette and collision roof must stay registered.
 import assert from 'node:assert/strict';
@@ -20,7 +21,7 @@ function ground(x, z) {
     tiles.set(file, decodeSurfaceTile(Uint8Array.from(readFileSync('public/' + file)).buffer));
   }
   const t = tiles.get(file);
-  return cgcFloorAt(x, z) ?? sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z, t.cover);
+  return cgcFloorAt(x, z) ?? fineHeight(t,x,z) ?? sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z, t.cover);
 }
 
 const models = [

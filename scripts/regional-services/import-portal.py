@@ -99,7 +99,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--download", action="store_true", required=True)
     parser.add_argument("--check", action="store_true")
-    parser.add_argument("--leisure", action="store_true",
+    subset = parser.add_mutually_exclusive_group()
+    subset.add_argument("--venues", action="store_true",
+                        help="Use the parent public venue, without room and booking details")
+    subset.add_argument("--leisure", action="store_true",
                         help="Refresh only public parks and museums")
     args = parser.parse_args()
     tables, target = TABLES, TARGET
@@ -109,6 +112,9 @@ def main():
             "museum": Table(15017323, "전국박물관미술관정보표준데이터", "시설명", 600),
             "park": Table(15012890, "전국도시공원정보표준데이터", "공원명", 12000),
         }
+    if args.venues:
+        target = TARGET.with_name("portal-venues.json")
+        tables = {"venue": Table(15013117, "전국공공시설개방정보표준데이터", "개방장소명", 2500)}
     groups = {}
     for kind, table in tables.items():
         batch = groups[kind] = snapshot(table, download(table))

@@ -2,6 +2,8 @@
 // 틀린 보기가 정답일 수 없음, 굽기 확인, 화면(배너 뒤 열림, 키 1/2/3 와 Esc, 20 s 넘김, 도시마다 한 번, 그만 보기와 다시 켜기, 보상), 영어 화면
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { townHalls } from '../scripts/journey/heritage.mjs';
+import { nationalStops } from '../scripts/bus/lib.mjs';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
@@ -16,6 +18,8 @@ const { FOOD_DATA } = await import('../public/journey/food-data.js');
 const { QUIZ_DATA } = await import('../public/journey/quiz-data.js');
 const { createQuizCore, createQuizLog, N_OPT } = await import('../public/journey/quiz-core.js');
 const DM = JSON.parse(readFileSync(new URL('public/data/korea-demography.json', root), 'utf8'));
+const districts = JSON.parse(readFileSync(new URL('data/gov/korea-sigungu-2025.json', root))).rows;
+const units = JSON.parse(readFileSync(new URL('public/data/gov/korea-gov.json', root))).units;
 const ATLAS = JSON.parse(readFileSync(new URL('public/data/korea-atlas.json', root), 'utf8'));
 
 // 1. 인구 데이터 = korea-demography official 2022
@@ -40,7 +44,23 @@ for (const c of CITY_DATA.cities) {
     if (q.kind === 'prov') {
       assert.equal(a, sidoFull.get(c.id));
       // 원본 korea-atlas regions 의 시도와 같음(도시 id 앞부분)
-      assert.ok(ATLAS.regions.some(r => r[0] === c.id.split(' ')[0] && c.id.endsWith(' ' + r[1].split(/[\s,]/)[0])), 'atlas ' + c.id);
+      const inAtlas = ATLAS.regions.some(r => r[0] === c.id.split(' ')[0] && c.id.endsWith(' ' + r[1].split(/[\s,]/)[0]));
+      if (!inAtlas) {
+        assert.ok(districts.some(([county, province, type]) =>
+          ['시', '군'].includes(type) && c.full === province.replace('전남광주통합특별시', '전라남도') + ' ' + county),
+          'district register ' + c.id);
+        const unit = units.find(u => u.short.slice(0, 2) + ' ' + u.name === c.id);
+        assert.ok(unit, 'municipality ' + c.id);
+        if (c.regions[0][2] === 2) {
+          assert.ok(ATLAS.places.some(([, id]) => id === c.id), 'named landmark in ' + c.id);
+          const names = [unit.name + '청', c.name + '터미널', c.name + '시외버스터미널'];
+          assert.ok(nationalStops().some(s => names.includes(s.name) &&
+            Math.hypot((s.lat - c.lat) * O.kz, (s.lon - c.lon) * O.kx) < 155), 'named stop in ' + c.id);
+        } else {
+          const point = townHalls.get(c.id)?.slice(1) ?? [unit.lat, unit.lon];
+          assert.deepEqual([c.lat, c.lon], point, 'arrival point ' + c.id);
+        }
+      }
       for (const w of wrong) assert.notEqual(w, a);
     } else if (q.kind === 'pop') {
       assert.equal(a, `${QUIZ_DATA.metroPop.findIndex(m => m[0] === c.id) + 1}위`);

@@ -60,10 +60,13 @@ export function unpack(region,rows) {
 }
 
 // Fetch JSON on demand. Unlike a module per province, packs can be collected on exit.
-export async function loadProvince(region) {
+export async function loadProvince(region,signal) {
   if (!known(region)) throw Error('Unknown province');
   const url = new URL('./outings/'+region+'.json',import.meta.url);
-  const res = await fetch(url);
+  const res = await fetch(url,{signal});
   if (!res.ok) throw Error('Province unavailable');
-  return unpack(region,await res.json());
+  signal?.throwIfAborted();
+  const rows = await res.json();
+  signal?.throwIfAborted();
+  return unpack(region,rows);
 }

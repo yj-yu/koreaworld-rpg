@@ -2,7 +2,7 @@
 // Buildings do not enter vertical alignment. Omit their meshes and keep
 // only the terrain cache and lightweight road records for the next pass.
 import fs from 'node:fs';
-import { decodeTerrainTile,decodeTerrainOverview,decodeChunk,encodeChunk,ROOF_PALETTE } from '../../src/chunk-format.js';
+import { decodeTerrainTile,fineHeight,decodeTerrainOverview,decodeChunk,encodeChunk,ROOF_PALETTE } from '../../src/chunk-format.js';
 import { getWorkerBridges } from '../../src/han-geo.js';
 import { sampleTri,chunkTerrainOffsets } from '../../src/streamer.js';
 import { WORKER_TABLES } from '../../src/worker-tables.js';
@@ -19,14 +19,14 @@ function terrain(tx,tz) {
     if(!fs.existsSync(new URL(file,root))) tiles.set(key,null);
     else {
       const data=read(file);
-      tiles.set(key,{data,...decodeTerrainTile(data,1)});
+      tiles.set(key,{data,...decodeTerrainTile(data,1,null,true)});
     }
   }
   return tiles.get(key);
 }
 export function terrainY(x,z) {
   const t=terrain(Math.floor(x/1000),Math.floor(z/1000));
-  return t ? sampleTri(t.heights,t.n,t.n,t.x0,t.z0,t.cell,x,z,t.cover) : null;
+  return t ? fineHeight(t,x,z) ?? sampleTri(t.heights,t.n,t.n,t.x0,t.z0,t.cell,x,z,t.cover) : null;
 }
 export function water(x,z) {
   const t=terrain(Math.floor(x/1000),Math.floor(z/1000));
@@ -46,7 +46,7 @@ export async function roadWorker(options={}) {
     ...options,
   }});
   if(reply?.type!=='ready')throw Error(reply?.message || 'Worker failed to initialize');
-  // The first tile by a Han bridge imports src/han-clip.js. Build an empty one now, so that the builds below stay synchronous.
+  // The first tile by a Han bridge needs the detailed survey. Build an empty one now, so that the builds below stay synchronous.
   await self.onmessage({data:{type:'build',id:0,key:'-4,9',lod:'near',buffer:encodeChunk(-4,9,[],[])}});
   if(reply?.type!=='built')throw Error(reply?.message || 'Worker failed to load the Han bridge module');
   return function build(tx,tz,withGround,hd) {

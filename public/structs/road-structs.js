@@ -1,3 +1,4 @@
+import { STATIONS as paintStations } from './station-paint.js';
 import { clearBuildings, airTree, outsidePavement } from '../airports/clearance.js';
 import { paintHill } from './hill-paint.js';
 import { roofGear } from './roof-gear.js';
@@ -12,7 +13,7 @@ import {paintKey} from '../traffic-ext/paint-key.js';
 import {insideYeoui,yeouiGrade,yeouiPortal} from './yeoui.js';
 import {junctionMark,roadMarkings} from './road-markings.js';
 import {busWords} from './bus-words.js';
-import {stripeSignature,setPaint,deckPaint,neighbourCrossings,entrances,forkEdges,CROSSING_FITS,fitCrossings} from './road-paint.js';
+import {stripeSignature,stationSignature,setPaint,deckPaint,neighbourCrossings,entrances,forkEdges,CROSSING_FITS,fitCrossings} from './road-paint.js';
 import { prepareRamp, donghoArm, donghoGrade } from './ramp-curves.js';
 import { deckFrame, deckTop, joinDeck, joinHeights } from './han-ramps.js';
 import { deckCap, easeGrade, sadangGrade, supportSpan } from './overpass-grades.js';
@@ -196,7 +197,7 @@ export function mk(I, b, h) {
   self.postMessage({ type: 'ready' });
   const ranges=[];
   let pavilion;
-  let flares, forks, paint, umyeonNorth, crossings, wallPaint, platforms, below, nodeul, bank, zones;
+  let flares, forks, paint, umyeonNorth, crossings, wallPaint, platforms, below, nodeul, bank, zones, mapoNorth;
   const f = (ch, B, ways, hd, neighbours, dist, nearby, handed) => {
     ranges.length=0;
     deckWays=decksNear=null;
@@ -208,6 +209,7 @@ export function mk(I, b, h) {
     bank=null;
     f.bank=(ch.tx===-4 || ch.tx===-5) && ch.tz===11 && han[11]?.junctionEnd ?
       B=>{bank=bankRamps(B,ranges,han[11]);} : null;
+    mapoNorth=ch.tx===-7 && ch.tz===6 && han[8]?.mapo && han[8];
     nodeul=ch.tx===-4 && ch.tz===11 ? [] : null;
     // One pavement along the outside. A second footway between the
     // ground lane and the viaduct would climb across the landing.
@@ -530,6 +532,12 @@ export function mk(I, b, h) {
   };
   // Replace the transfer list entries along with the painted arrays.
   // Sidewalk views are taken by the worker after this step.
+  // Surveyed station arms rely on the complete, ordered stop and crossing
+  // tables. Stale fits fall back to the normal ground overlay.
+  f.stationPaint = (ch,hd) => {
+    const fit=paintStations[ch.tx+','+ch.tz];
+    return !!(fit?.connector || fit?.through) && stationSignature(ch,hd)===fit.sig;
+  };
   f.xw = mappedThrough;
   f.r = (i,n,y) => {
     // Ground ribbons include raised sidewalks. Bridge decks pass a height
@@ -572,6 +580,18 @@ export function mk(I, b, h) {
     const surface=cell && fitPavement(road,ranges,cell,ht,tiles,flip,TB[17][16][11].length-1,TB[5][7]);
     I.observePavement?.(road,ranges,ht,1,end,tiles);
     trimPaths(road,(x,z)=>ht(x,z,1));
+    // The north approach overlaps the last four metres of the deck.
+    // Taper just the ground ribbon, leaving the underpass and deck alone.
+    if(mapoNorth) {
+      const b=mapoNorth,p=road.pos;
+      for(let i=0;i<ranges.length;i+=3)for(let j=3*ranges[i];j<3*ranges[i+1];j+=3) {
+        const x=p[j]-b.x1,z=p[j+2]-b.z1,s=x*b.ux+z*b.uz;
+        if(abs(s-b.sB)>12)continue;
+        const k=min(b.sB,Math.round(s)),y=b.top[k];
+        if(abs(z*b.ux-x*b.uz-(b.off[k]||0))>18 || abs(p[j+1]-y)>.45)continue;
+        p[j+1]-=max(0,p[j+1]-y-.025)*min(1,(12-abs(s-b.sB))/6);
+      }
+    }
     if(forks?.diagonals && marks?.crossings?.length)
       marks={...marks,diagonals:forks.diagonals,cornerFace};
     if(forks?.oldForecourt && marks?.undivided)

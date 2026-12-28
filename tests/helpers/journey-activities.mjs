@@ -5,6 +5,10 @@ export function journeyActivities(t) {
     cities: { 부산: { [metric]: best, t } }, [tries]: n,
   });
   return {
+    passMail: ['rel-q42056-9933115e35e1'],
+    passPlan: { category: 'tourism', ids: ['tourism-buyeo'] },
+    passTrip: { category: 'tourism', id: 'tourism-buyeo', index: 1 },
+    passFavorites: ['tourism-buyeo'], passStamps: ['trails-jeju'], passOutings: ['outing-1'],
     railKm: { km: 85.7, n: 2 }, busFare: { 대전: 3 },
     hop: {
       day, cities: ['서울', '대전'], legs: [['서울역', '대전역', 55]],

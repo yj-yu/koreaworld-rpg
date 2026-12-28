@@ -16,7 +16,8 @@ function aggregate(T) {
   for(let i=0;i<data.length;i+=4) {
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
     const k=183+(seed>>>26);
-    data.set([k,k,k,255],i);
+    data[i]=data[i+1]=data[i+2]=k;
+    data[i+3]=255;
   }
   const tex=new T.DataTexture(data,size,size);
   tex.wrapS=tex.wrapT=T.RepeatWrapping;

@@ -81,6 +81,32 @@ test('Saturday to Sunday and the preceding service night retain the correct day 
   assert.deepEqual(connections(out(10, 1), incoming(1470, 1), 0), []);
 });
 
+test('busy hubs preserve window boundaries, overnight masks and input order', () => {
+  for (const [at, day, offset] of [[119, 1, 0], [1435, 6, -1440], [10, 0, 1440], [1500, 0, -1440]]) {
+    for (const wait of [9, 10, 11, 119, 120, 121]) {
+      const train = out(at, 1 << day);
+      const changeDay = (day - offset / 1440 + 7) % 7;
+      const onward = incoming(at + wait + offset, 1 << changeDay);
+      const expected = connections(train, onward, day);
+      // Pad with equal-time services. None may displace the first train.
+      for (let i = 0; i < 80; i++) train.trips.push([1 << day, 1, i + 10, at - 5, 0, at]);
+      assert.deepEqual(connections(train, onward, day), expected);
+      assert.equal(expected.length, +(wait >= 10 && wait <= 120));
+      onward.trips[0][0] = 1 << ((changeDay + 1) % 7);
+      assert.deepEqual(connections(train, onward, day), []);
+    }
+  }
+});
+
+test('late departures that arrive earlier can win even with unsorted arrival calls', () => {
+  const train = out(300);
+  for (let i = 0; i < 64; i++) train.trips.push([2, 1, 100 + i, 300 + i, 0, 750 - i]);
+  train.trips.push([2, 1, 200, 370, 0, 401]);
+  const [best] = connections(train, incoming(420), 1);
+  assert.equal(best.firstNo, 200);
+  assert.equal(best.wait, 19);
+});
+
 test('Dongdaegu to Ganam via Chungju is reachable without a direct train', () => {
   const station = name => names.find(p => p[0] === name);
   const depart = load('links/' + file(station('동대구역')));

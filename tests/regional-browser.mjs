@@ -1,3 +1,7 @@
+import { checkCurrentRadius } from './regional/current-radius.mjs';
+import { islandTrip } from './regional/island-trip.mjs';
+import { checkShoreArrival } from './regional/shore-arrival.mjs';
+import { ruralRide, ruralTransfer } from './regional/local-bus.mjs';
 // Exercise the production search manager and the real DOM at phone width.
 // The 3D renderer, outside map providers and device GPS are not needed.
 import { launchRegionalBrowser } from './regional/browser.mjs';
@@ -41,7 +45,7 @@ try {
     const { romanizeKo } = await import('/src/road-name-roman.js');
     window.__i18n = { on: false };
     const { createSearchManager } = make({
-      getSh: () => ({ ui: { srch } }), romanizeKo, ldJ: () => [], svJ() {},
+      getSh: () => ({ ui: { srch } }), romanizeKo, ldJ: () => window.saved || [], svJ(k, rows) { window.saved = rows; },
       fmt: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? ''),
       matchTok: () => false, toChoseong: s => s, parseExternalMapInput: () => null, rankSearchMatch: () => 0,
       QUICK_JUMPS: [], KOREA_QUICK_JUMPS: [], NORTH_JUMPS: []
@@ -49,9 +53,9 @@ try {
     document.querySelector('#sw-srch').dataset.f = '';
     const origin = { lat: 37.5665, lon: 126.978, kx: 88237.38064104556, kz: 110950 };
     window.visits = [];
-    const manager = createSearchManager({
-      manifest: { origin, zones: [] }, st: { pos: { x: -157557, z: 319651 } },
-      bridges: [], map: { pool: [], ext: () => ['', ''], preview: p => { window.preview = p; } },
+    const manager = window.search = createSearchManager({
+      manifest: { origin, zones: [] }, st: window.state = { mode: 'walk', pos: { x: -157557, z: 319651 } },
+      bridges: [], map: { pool: [], ext: () => ['', ''], preview: (p, close, trip) => { window.preview = p; window.takeTrip = trip; } },
       teleport: (...args) => window.visits.push(args)
     });
     manager.openModal();
@@ -139,6 +143,14 @@ try {
   await inp.fill('Busan park');
   await first.filter({ hasText: '부산' }).waitFor();
   assert.match(await first.innerText(), /공원/);
+  const firstPark = await first.innerText();
+  await click('scope:0:next');
+  await page.locator('[data-region="scope:0:prev"]').waitFor();
+  assert.notEqual(await first.innerText(), firstPark);
+  assert.match(await first.innerText(), /부산/);
+  await click('scope:0:prev');
+  await first.filter({ hasText: firstPark.split('\n')[0] }).waitFor();
+  assert.equal(await first.innerText(), firstPark);
   await inp.fill('Ulleung');
   await first.waitFor();
   assert.match(await first.innerText(), /울릉/);
@@ -260,6 +272,206 @@ try {
   await page.waitForTimeout(300);
   assert.equal(await page.locator('[data-region=close]').count(), 0);
   assert.deepEqual(await page.evaluate(() => window.visits), []);
+  await inp.fill('');
+  await click('menu');
+  assert.ok(!requests.some(p => p.includes('regional-initials')));
+  // The same short prefix has thousands of destinations. Moving while
+  // browsing must not reorder the previous page or keep a stale cursor.
+  await inp.fill('ㅈㅇ');
+  const nextName = page.locator('[data-region="names:next"]');
+  await nextName.waitFor();
+  const nameRows = page.locator('#sw-list [data-i]');
+  const originalNames = await nameRows.allInnerTexts();
+  assert.equal(originalNames.length, 14);
+  await click('names:next');
+  await page.locator('[data-region="names:prev"]').waitFor();
+  assert.notDeepEqual(await nameRows.allInnerTexts(), originalNames);
+  await click('names:prev');
+  await nextName.waitFor();
+  assert.deepEqual(await nameRows.allInnerTexts(), originalNames);
+  assert.equal(await page.locator('[data-region="names:prev"]').count(), 0);
+  const beforeInitials = requests.length;
+  await inp.fill('울릉군 / ㄷㄷㅂㅁㄱ');
+  await first.filter({ hasText: '독도박물관' }).waitFor();
+  const initials = requests.slice(beforeInitials);
+  assert.equal(initials.filter(p => p.includes('regional-initials')).length, 1);
+  assert.ok(!initials.some(p => p.includes('regional-index')));
+  assert.ok(initials.filter(p => p.includes('regional-pages')).length <= 3);
+  const boards = [];
+  await page.route('**/korea/bus-links/*.json', route => {
+    boards.push(route.request().url());
+    return boards.length === 1 ? route.fulfill({ status: 503 }) : route.fallback();
+  });
+  await inp.fill('평창버스터미널');
+  await first.filter({ hasText: '평창버스터미널' }).waitFor();
+  await click('access:choose');
+  await click('access:start:0');
+  await page.locator('[data-region="access:bus"]').waitFor();
+  assert.equal(boards.length, 0);
+  await click('access:bus');
+  await page.locator('#sw-list [role=alert]').waitFor();
+  await click('access:bus');
+  const nextStop = page.locator('[data-region^="access:busnext:"]').filter({ hasText: '하2리' });
+  await nextStop.tap();
+  await page.locator('[data-region="access:busadd"]').waitFor();
+  assert.match(await page.locator('#sw-list').innerText(), /333/);
+  assert.ok(await page.locator('#sw-list').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await click('access:buspage:0');
+  await nextStop.tap();
+  await click('access:busadd');
+  await second.filter({ hasText: '하2리' }).waitFor();
+  assert.equal(boards.length, 2);
+  assert.equal(boards[0], boards[1]);
+  const coaches = [];
+  await page.route('**/korea/coach-links/*.json', route => {
+    coaches.push(route.request().url());
+    return coaches.length === 2 ? route.fulfill({ status: 503 }) : route.fallback();
+  });
+  await click('access:undo');
+  await click('access:coach');
+  await page.locator('[data-region="access:coachfrom:0"]').filter({ hasText: '평창' }).tap();
+  await page.locator('#sw-list [role=alert]').waitFor();
+  await click('access:coachfrom:0');
+  await click('access:coachto:3');
+  await page.locator('[data-region="access:coachadd"]').waitFor();
+  const details = await page.locator('#sw-list').innerText();
+  assert.match(details, /평창 → 영월/);
+  assert.match(details, /영월삼거리/);
+  assert.ok(await page.locator('#sw-list').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await click('access:coachpage:0');
+  await click('access:coachto:3');
+  await click('access:coachadd');
+  await page.locator('#sw-list [data-i="2"]').filter({ hasText: '영월' }).waitFor();
+  assert.equal(coaches.length, 3);
+  assert.equal(coaches[1], coaches[2]);
+  await click('access:results');
+  await inp.fill('남해군 체육시설');
+  await page.locator('#sw-list [data-i]').filter({ hasText: '남해스포츠파크' }).first().waitFor();
+  await inp.fill('남해군 문화시설');
+  await first.filter({ hasText: '남해문화센터' }).waitFor();
+  assert.match(await first.innerText(), /경남 남해군/);
+  assert.equal(await page.locator('#sw-list').evaluate(el => el.scrollWidth <= el.clientWidth), true);
+  await click('close');
+  // Explicitly keep one route across a real trip. A new region query
+  // can then add a distant destination without persisting the result list.
+  await inp.fill('');
+  assert.equal(await page.locator('[data-region="access:tripresume"]').count(), 0);
+  await click('menu');
+  await inp.fill('평창버스터미널');
+  await first.filter({ hasText: '평창버스터미널' }).waitFor();
+  await click('access:choose');
+  await click('access:start:0');
+  await click('access:tripkeep');
+  await page.locator('[data-region="access:tripclear"]').waitFor();
+  await first.tap();
+  await page.evaluate(() => window.takeTrip());
+  assert.equal(await page.evaluate(() => window.search.open), false);
+  const savedBefore = await page.evaluate(() => JSON.stringify(window.saved));
+  await page.evaluate(() => window.search.openModal(''));
+  const resumedReads = requests.filter(path => path.endsWith('.json')).length;
+  await click('access:tripresume');
+  await first.filter({ hasText: '평창버스터미널' }).waitFor();
+  assert.equal(requests.filter(path => path.endsWith('.json')).length, resumedReads);
+  await inp.fill('독도박물관');
+  await first.filter({ hasText: '독도박물관' }).waitFor();
+  await click('access:choose');
+  await click('access:tripchoose');
+  await click('access:tripadd:0');
+  await second.filter({ hasText: '독도박물관' }).waitFor();
+  await click('access:link');
+  await click('access:linkleg:0');
+  await page.locator('#sw-list').filter({ hasText: '직행버스를 찾지 못했습니다' }).waitFor();
+  await click('access:back');
+  await click('access:tripedit');
+  await click('access:tripup:1');
+  await click('access:tripapply');
+  await first.filter({ hasText: '독도박물관' }).waitFor();
+  await click('access:tripkeep');
+  await click('access:tripreplace');
+  await page.locator('[data-region="access:tripclear"]').waitFor();
+  assert.ok(await page.locator('#sw-list').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await page.evaluate(() => { window.search.close(); window.search.openModal(''); });
+  await click('access:tripresume');
+  await second.filter({ hasText: '평창버스터미널' }).waitFor();
+  await click('access:tripclear');
+  await page.locator('[data-region="access:tripkeep"]').waitFor();
+  await page.evaluate(() => { window.search.close(); window.search.openModal(''); });
+  assert.equal(await page.locator('[data-region="access:tripresume"]').count(), 0);
+  assert.equal(await page.evaluate(() => JSON.stringify(window.saved)), savedBefore);
+  await click('menu');
+  await inp.fill('평창버스터미널');
+  await first.filter({ hasText: '평창버스터미널' }).waitFor();
+  await click('access:choose');
+  await click('access:start:0');
+  await click('access:tripkeep');
+  await page.locator('[data-region="access:tripclear"]').waitFor();
+  await inp.fill('강릉역');
+  await first.filter({ hasText: '강릉역' }).waitFor();
+  await click('access:choose');
+  await click('access:tripchoose');
+  await click('access:tripadd:0');
+  const beforeTrain = stationRequests.length;
+  await click('access:train');
+  await click('access:trainleg:0');
+  await page.locator('[data-region="access:trainpair:0"]').filter({ hasText: '평창역 → 강릉역' }).waitFor();
+  await click('access:trainday:6');
+  await click('access:trainpair:0');
+  await page.locator('[data-region="access:trainadd"]').waitFor();
+  assert.ok(await page.locator('#sw-list').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await click('access:trainhour:7');
+  await page.locator('#sw-list').filter({ hasText: '선택 시각 이후 출발하는 열차가 없습니다' }).waitFor();
+  await click('access:trainhour:0');
+  await click('access:trainadd');
+  await second.filter({ hasText: '평창역' }).waitFor();
+  assert.equal(stationRequests.length, beforeTrain + 2);
+  await page.evaluate(() => { window.search.close(); window.search.openModal(''); });
+  await click('access:tripresume');
+  await click('access:link');
+  await click('access:linkleg:0');
+  await page.locator('[data-region="access:linkpair:0"]').filter({ hasText: '강릉' }).waitFor();
+  await click('access:linkpair:0');
+  await page.locator('[data-region="access:linkadd:0"]').waitFor();
+  assert.ok(await page.locator('#sw-list').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await click('access:linkadd:0');
+  await second.filter({ hasText: '평창' }).waitFor();
+  assert.equal(await page.evaluate(() => JSON.stringify(window.saved)), savedBefore);
+  await page.evaluate(() => { window.search.close(); window.search.openModal(''); });
+  await click('access:tripresume');
+  await click('access:tripclear');
+  await ruralRide({ page, click, inp, first, savedBefore });
+  await ruralTransfer({ page, click, inp, first, savedBefore });
+  await islandTrip({ page, inp, click, first });
+  await checkShoreArrival({ page, click, first, read });
+  await page.evaluate(() => window.search.openModal(''));
+  // A walking start must not change the preview, flight, links or recent pin.
+  const starts = JSON.parse(read('data/places/island-starts.json'));
+  const [isle, x, z, [dx, dz]] = starts.filter(r => Array.isArray(r[3]))
+    .sort((a, b) => b[0].length - a[0].length)[0];
+  await inp.fill('');
+  await click('menu');
+  await inp.fill(isle);
+  const landing = page.locator('#sw-list [data-i]').filter({ hasText: isle }).filter({ hasText: '도보 도착점' }).first();
+  await landing.tap();
+  assert.deepEqual(await page.evaluate(() => [window.preview.x, window.preview.z]), [x, z]);
+  const reads = requests.length;
+  const last = () => page.evaluate(() => window.visits.at(-1).slice(0, 2));
+  await page.evaluate(() => window.takeTrip());
+  assert.deepEqual(await last(), [x + dx, z + dz]);
+  assert.deepEqual(await page.evaluate(() => window.saved[0].slice(3, 5)), [x, z]);
+  await page.evaluate(() => window.search.visit(window.saved[0], 'offline'));
+  assert.deepEqual(await last(), [x + dx, z + dz]);
+  await page.evaluate(() => {
+    window.state.mode = 'fly';
+    return window.search.visit(window.saved[0]);
+  });
+  assert.deepEqual(await last(), [x, z]);
+  await page.evaluate(() => {
+    window.state.mode = 'walk';
+    return window.search.visit(window.saved[0], 'link');
+  });
+  assert.deepEqual(await last(), [x, z]);
+  assert.equal(requests.length, reads);
+  await checkCurrentRadius(page, click, requests);
   assert.deepEqual(errors, []);
   console.log('Regional search, phone layout, preview, cancellation and retry passed');
 } finally {

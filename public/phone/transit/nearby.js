@@ -2,7 +2,7 @@
 // records lets it find their service areas without loading route packs.
 // The compiler rejects colliding keys. Recheck the exact platform after
 // opening the selected area, since tiles and packs can update separately.
-export const FORMAT = 0x3242534b; // KSB2, staggered lookup pages
+export const FORMAT = 0x3342534b; // KSB3, balanced four-row bands
 export const HEADER = 12, STRIDE = 5;
 
 export function lookupKey(text) {
@@ -21,7 +21,10 @@ export function boardingIndex(pack, sign, planner, minute) {
   const identity = signIdentity(sign);
   if (!identity || sign.boardArea !== pack.id) return -1;
   let found = -1;
-  for (const [index, s] of pack.stops.entries()) {
+  // Confirm uniqueness across the entire service area without allocating
+  // a pair for every platform while the phone opens a departure board.
+  for (let index = 0; index < pack.stops.length; index++) {
+    const s = pack.stops[index];
     if (!s.shelter || s.shelter[0] !== sign.x || s.shelter[1] !== sign.z) continue;
     if (found !== -1 || signIdentity({ x: sign.x, z: sign.z, name: s.name }) !== identity) return -1;
     found = index;
@@ -73,11 +76,14 @@ export function attachBoards(local, regions, bytes) {
 // Adjacent cells share their boundary signs.
 export const LOCAL_RADIUS = 1000;
 export const PAGE_COUNT = 16;
+// Balance the busiest 32 km cells over the same 16 downloads. Within
+// each four-row band, consecutive shifts differ by at least two modulo
+// 16, including the transition to the next band (13 to 4). This keeps
+// the four cells at every corner on four distinct pages.
+const rowShift = [0, 2, 4, 13];
 export function pageFor({ x, z }) {
-  // Shift each row three pages west. The former 4 by 4 repetition put
-  // Incheon and several distant dense cells in the same download.
   const column = Math.floor(x / 32000), row = Math.floor(z / 32000);
-  return (column - 3 * row) & (PAGE_COUNT - 1);
+  return (column + 4 * Math.floor(row / 4) + rowShift[row & 3]) & (PAGE_COUNT - 1);
 }
 
 export function pagePath(page) {

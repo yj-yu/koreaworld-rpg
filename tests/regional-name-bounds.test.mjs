@@ -32,13 +32,23 @@ test('packed pages honour the UTF-8 byte ceiling, including commas and newline',
     const key = ([name]) => compact(latin ? romanizeKo(name) : name);
     const exact = pages.map(page => [key(page[0]), key(page.at(-1))]);
     assert.ok(Buffer.byteLength(JSON.stringify(bounds)) < Buffer.byteLength(JSON.stringify(exact)));
+    // Greedy packing establishes the minimum count for this fixed order.
+    let count = 0, size = 2, used = 0;
+    for (const row of pages.flat()) {
+      const next = Buffer.byteLength(JSON.stringify(row)) + 1;
+      if (used === MAX_ROWS || size + next > PAGE_BYTES) {
+        count++;
+        size = 2;
+        used = 0;
+      }
+      size += next;
+      used++;
+    }
+    assert.equal(pages.length, count + 1);
     assert.equal(pages.flat().length, rows.length);
     for (const [i, page] of pages.entries()) {
       const bytes = Buffer.byteLength(JSON.stringify(page)) + 1;
       assert.ok(bytes <= PAGE_BYTES && page.length <= MAX_ROWS);
-      if (pages[i + 1] && page.length < MAX_ROWS) {
-        assert.ok(bytes + 1 + Buffer.byteLength(JSON.stringify(pages[i + 1][0])) > PAGE_BYTES);
-      }
       for (const row of page) {
         const name = key(row);
         assert.deepEqual(namePlan(bounds, name), namePlan(exact, name));

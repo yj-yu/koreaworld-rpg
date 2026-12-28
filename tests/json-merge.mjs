@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { encodeHLOD } from '../src/chunk-format.js';
 import { encode } from '../scripts/build-han-park-trees.mjs';
-import { alignShaderKeys, GENERATED, groupOf, isSharedList, keepParts, mergeEntries, mergeJsonText, mergeShared, PARK_TREES, SKYLINE, TABLE } from '../scripts/lib/json-merge.mjs';
+import { alignShaderKeys, GENERATED, groupOf, isSharedList, keepParts, mergeEntries, mergeJsonText, mergeShared, recountRegistry, PARK_TREES, SKYLINE, TABLE } from '../scripts/lib/json-merge.mjs';
 
 const merge = (base, main, branch) => mergeJsonText(...[base, main, branch].map(v => typeof v === 'string' ? v : JSON.stringify(v)));
 const list = (...ids) => ({ meta: ids.map(id => ({ id, h: 1 })) });
@@ -17,6 +17,29 @@ assert.deepEqual(merge({ p: [1, 2] }, { p: [1, 3] }, { p: [2, 2] }).conflicts, [
 assert.deepEqual(JSON.parse(merge({ circles: [[1, 2]] }, { circles: [[1, 2], [3, 4]] }, { circles: [[1, 2], [5, 6]] }).text).circles, [[1, 2], [3, 4], [5, 6]]);
 const files = (...paths) => ({ totalAssets: paths.length, assets: paths.map(path => ({ path })) });
 assert.deepEqual(JSON.parse(merge(files('a'), files('a', 'b'), files('a', 'c', 'd')).text), files('a', 'b', 'c', 'd'));
+// Header deltas cannot distinguish two new models from two fixes of the same old count.
+assert.deepEqual(JSON.parse(merge(files('a'), files('a', 'b'), files('a', 'c')).text), files('a', 'b', 'c'));
+const registry = (...paths) => {
+  const assets = paths.map(path => ({ path, mode: path.startsWith('u') ? 'layer1-unit-arch' : 'layer1+layer2' }));
+  const unitArchAssets = assets.filter(a => a.mode === 'layer1-unit-arch').length;
+  return { totalAssets: paths.length, layer2Assets: paths.length - unitArchAssets, unitArchAssets, assets };
+};
+const checked = (...args) => {
+  const { conflicts, text } = merge(...args);
+  assert.deepEqual(conflicts, []);
+  return JSON.parse(text);
+};
+const stale = { ...registry('a', 'b', 'c', 'u1'), totalAssets: 2, layer2Assets: 1 };
+assert.deepEqual(checked(stale, registry('a', 'b', 'c', 'd', 'u1'), registry('a', 'b', 'c', 'u1')), registry('a', 'b', 'c', 'd', 'u1'));
+assert.deepEqual(checked(registry('a'), registry('a', 'b', 'u1'), registry('a', 'c', 'u1', 'u2')), registry('a', 'b', 'c', 'u1', 'u2'));
+assert.deepEqual(checked(registry('a', 'b', 'c', 'u1'), registry('a', 'b', 'u1'), registry('b', 'c', 'u1')), registry('b', 'u1'));
+const change = bytes => ({ ...registry('a'), assets: [{ path: 'a', bytes }] });
+assert.deepEqual(merge(change(1), change(2), change(3)).conflicts, ['/assets/#a/bytes']);
+const clean = '{"totalAssets":1,"assets":[{"path":"a","x":-0},{"path":"b","x":1.50}]}\n';
+assert.equal(recountRegistry(clean), clean.replace('Assets":1', 'Assets":2'));
+for (const input of ['{', clean.replace('"b"', '"a"'), clean.replace(',"assets"', ', "assets"')]) {
+  assert.equal(recountRegistry(input), input, 'do not rewrite broken or unfamiliar input');
+}
 for (const file of ['data/asset-watermark-registry.json', 'public/data/landmark-tree-clear.json', 'public/data/landmarks-meta.json', 'public/data/world-static.json', 'public/i18n/en.json',
   'public/chunks/manifest.json', 'public/data/arch-map/index.json', 'public/data/twin/validation.json', 'public/data/korea-atlas.json', 'public/data/worker-tables.json', 'data/real-shops.json', 'audit/inventory.json']) {
   assert.ok(isSharedList(file), file);
@@ -91,7 +114,17 @@ assert.ok(skyline(real, one, two).data.equals(both), 'the real file, one colour 
 // Terrain: cells of both sides are kept, one cell changed in two ways is a conflict. The real files.
 for (const [file, head] of [['public/chunks/height_4_3.bin', 16], ['public/chunks/terrain_overview.bin', 20]]) {
   assert.ok(isSharedList(file));
-  const real = readFileSync(new URL('../' + file, import.meta.url)), cells = (real.length - head) / 3;
+  const real = readFileSync(new URL('../' + file, import.meta.url));
+  const cells = head === 16 ? real.readUInt16LE(12) ** 2 : real.readUInt16LE(16) * real.readUInt16LE(18);
+  const end = head + 3 * cells;
+  assert.ok(end <= real.length);
+  if (end < real.length) {
+    const altered = Buffer.from(real);
+    altered[end + 6] ^= 1;
+    assert.ok(mergeShared(file, real, real, altered).conflicts.length, 'never silently combine different surveys');
+    const broken = real.subarray(0, -1);
+    assert.ok(mergeShared(file, broken, broken, broken).conflicts.length, 'identical truncated detail is invalid');
+  }
   const change = (...places) => { const b = Buffer.from(real); for (const [at, by = 1] of places) b[at] ^= by; return b; };
   const height = i => head + 2 * i, cover = i => head + 2 * cells + i;
   const land = (main, branch) => mergeShared(file, real, change(...main), change(...branch));

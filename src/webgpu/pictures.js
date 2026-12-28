@@ -64,6 +64,9 @@ export function sharePictures(backend) {
     setTimeout(() => old.destroy(), 1000);
   };
   stats.pictureOf = texture => used.get(texture);
+  // A part was written straight into the picture (copyPart in renderer.js), so its smaller copies have to be made again. Without
+  // this they stayed empty, and the letters of every sign a few steps away were missing.
+  stats.painted = texture => { const picture = used.get(texture); if (picture) picture.fresh = true; };
   backend.createTexture = function (texture, options) {
     if (!plain(texture)) return createTexture.call(this, texture, options);
     let keys = sources.get(texture.source);

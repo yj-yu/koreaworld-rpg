@@ -19,12 +19,22 @@ import { kioskX, kioskZ } from '../public/airports/kiosk.js';
   assert.ok(!desk.tag, 'cannot send an untagged bag before check-in');
   scan(-kioskX, kioskZ + .8);
   assert.match(desk.seat, /A$/);
+  // A position correction across the hall must not finish a partial drop.
+  for (const side of [1, -1]) {
+    for (let i = 0; i < 4; i++) desk.scan(side * 7.14, 13.4, .1, () => flight, null, toast);
+  }
+  assert.equal(desk.tag, null);
   scan(-7.14, 13.4);
   const first = desk.tag;
   assert.ok(first);
   scan(kioskX, kioskZ + .8);
   assert.match(desk.seat, /C$/);
   assert.equal(desk.tag, first, 'changing seats keeps the same claim ticket');
+  const reprint = messages.at(-1);
+  for (const value of [first, desk.seat, flight.number, flight.dest.code, '01']) {
+    assert.ok(reprint.includes(value), 'reissued pass must show ' + value);
+  }
+  assert.doesNotMatch(reprint, /부치세요|\{\d+\}/);
   desk.validate({ ...flight, slot: 11 }, toast);
   assert.ok(!desk.tag && !desk.seat, 'reused flight numbers cannot transfer a bag');
   assert.ok(messages.at(-1).includes('가방'));

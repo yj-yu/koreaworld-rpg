@@ -47,5 +47,7 @@
 ["gn-uiryeong-market","market",[["의령군","Uiryeong"]],[["의병박물관","Righteous Army Museum",35.314688,128.259432],["의령시장","Uiryeong Market",35.318517,128.260659],["의령향교","Uiryeong Confucian School",35.32208,128.25771]],"both"],
 ["gn-yangsan-history","history",[["양산시","Yangsan"]],[["양산 신기리 고분군","Singi-ri Tombs, Yangsan",35.35551,129.04997],["양산신기리지석묘","Singi-ri Dolmen, Yangsan",35.35381,129.04391],["양산북부시장","Yangsan Bukbu Market",35.350449,129.041196]],"both"],
 ["gn-yangsan-local","local",[["양산시","Yangsan"]],[["양산 용화사 석조여래좌상","Stone Seated Buddha at Yonghwasa Temple, Yangsan",35.31625,128.97493],["임경대","Imgyeongdae Pavilion",35.322435,128.977807],["양산시립중앙도서관","Yangsan Central Library",35.325227,128.99651]],"both"],
-["gn-yangsan-market","market",[["양산시","Yangsan"]],[["양산시립상북도서관","Yangsan Sangbuk Library",35.415917,129.059601],["석계시장","Seokgye Market",35.419573,129.063938],["봉수대공원","Bongsudae Park",35.41438,129.070534]],"portal"]
+["gn-yangsan-market","market",[["양산시","Yangsan"]],[["양산시립상북도서관","Yangsan Sangbuk Library",35.415917,129.059601],["석계시장","Seokgye Market",35.419573,129.063938],["봉수대공원","Bongsudae Park",35.41438,129.070534]],"portal"],
+["gn-sacheon-history","history",[["사천시","Sacheon"]],[["사천 신벽동 지석묘","Sinbyeok-dong Dolmen, Sacheon",34.97998,128.06426],["사천 덕곡리 지석묘군","Deokgok-ri Dolmens, Sacheon",34.99745,128.06152],["용현택지근린1공원","Yonghyeon Neighborhood Park 1",35.004534,128.062425]],"both"],
+["gn-hadong-market","market",[["하동군","Hadong"]],[["하동도서관","Hadong Library",35.06388,127.744653],["하동공설시장","Hadong Public Market",35.069808,127.748381],["하동향교","Hadong Confucian School",35.07047,127.74372]],"both"]
 ]

@@ -174,10 +174,26 @@ export function terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,s
     b(side*.96,center,.07,span,sill+.02,.01,gold);
     for(let z=-18.6;z>=end;z-=2)b(x,z,.19,.14,sill,2.74,white);
   }
-  for(let z=-20;z>elbow;z-=3) {
-    b(0,z,.28,1.58,sill+2.58,.08,0xfff6de,light);
-  }
   const bridgePoint=(x,z,h)=>pt(t,d+x,z,sill+h);
+  // Flush diffusers need only the visible face.
+  for(let z=-20;z>elbow;z-=3) {
+    const p=(x,dz)=>bridgePoint(x,z+dz,2.67);
+    light.quad(p(-.14,-.79),p(.14,-.79),p(.14,.79),p(-.14,.79),0xfff6de);
+  }
+  // Keep right in either direction. Repeat both routes along the glass
+  // span, leaving the turn clear for the markings at the aircraft end.
+  for(let z=-22;z>elbow+4;z-=6) {
+    for(const dir of [-1,1]) {
+      const p=(x,dz)=>bridgePoint(x-.46*dir,z+dz*dir,.026);
+      const color=dir<0?0xf6bd47:0x65e0bf;
+      for(const side of [-1,1]) {
+        const edge=side*.29;
+        const a=p(0,.13),b=p(0,.24),c=p(edge,-.08),d=p(edge,-.19);
+        if(side===dir)trim.quad(a,b,c,d,color);
+        else trim.quad(d,c,b,a,color);
+      }
+    }
+  }
   bridgeFloor(trim,bridgePoint,elbow);
   for(const z of [-30,-45,-57]) {
     b(0,z,.85,.92,0,sill-.3,metal,trim,true);
@@ -194,6 +210,8 @@ export function terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,s
   };
   b(1.45,elbow,.09,2.4,sill+1.1,.62,navy);
   exit(1.39,elbow,1.14,0,1.16);
-  exit(0,-18.67,2.88,-1.3,0);
+  // Keep the return sign below the tunnel ceiling and above head height.
+  b(0,-18.62,2.68,.12,sill+2.04,.64,navy);
+  exit(0,-18.70,2.09,-1.3,0);
   aircraftSleeve(sleeve,bridgePoint,b,elbow,jetX,sill);
 }

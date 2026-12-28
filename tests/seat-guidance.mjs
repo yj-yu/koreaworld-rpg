@@ -29,6 +29,23 @@ for(const seat of seats){
 assert.equal(seatDirection(null,0),undefined);
 assert.equal(seatDirection(find('12A'),exits[0]),'기체 뒤쪽');
 
+// Every cabin class has a different number of seats on each side.
+// Looking down the aisle should never present only disabled buttons
+// when the other side of this row has a free seat.
+for(const seat of seats){
+  const row=seats.filter(s=>s.row===seat.row);
+  for(const s of row)if(s!==seat)taken.add(s);
+  for(const yaw of [0,Math.PI]){
+    assert.equal(targetSeat(-.15*seat.side,seat.z,yaw,plan),seat);
+  }
+  const facingFull=targetSeat(0,seat.z,-seat.side*Math.PI/2,plan);
+  assert.ok(taken.has(facingFull) && facingFull.side===-seat.side);
+  taken.add(seat);
+  const full=targetSeat(0,seat.z,0,plan);
+  assert.ok(taken.has(full),'a full row cannot borrow a seat from a different row');
+  taken.clear();
+}
+
 // A minimal HUD fixture counts button replacement and exercises the same
 // activation callback used by mobile, without opening the world renderer.
 let replacements=0;
@@ -71,6 +88,20 @@ try{
   globalThis.__i18n={on:true,tr};
   prompt.offer(choice.cls.sit,true,alternate,z);
   assert.equal(hint.textContent,'8A / '+en['사용 중 / 빈자리 선택']);
+  taken.add(find('8B'));taken.add(find('8C'));
+  body.classList.contains=key=>key==='mb-touch';
+  const across=targetSeat(0,z,0,plan);
+  assert.equal(across,find('8D'));
+  prompt.offer(choice.cls.sit,true,across,z);
+  assert.equal(actions.children.length,3);
+  const aisle=actions.children[0];
+  assert.ok(!aisle.disabled && aisle.textContent.startsWith('8D'));
+  aisle.onclick({stopPropagation(){}});
+  assert.equal(chosen,across);
+  const updates=replacements;
+  for(let i=0;i<80;i++)prompt.offer(choice.cls.sit,true,targetSeat(0,z,0,plan),z);
+  assert.equal(replacements,updates,'the alternate half-row keeps its touch targets');
+  taken.clear();
   prompt.offer('일어나기',false,null,z);
   assert.ok(hint.hidden && !box.hidden);
   prompt.offer(undefined,true,null,undefined);

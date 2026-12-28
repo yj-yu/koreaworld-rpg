@@ -29,9 +29,9 @@ export function chunkSourceKey(read = url => readFileSync(url, 'utf8')) {
         .replaceAll('import(/* @vite-ignore */ m.walls)', '')
         .replace('m.also?.map(u => fetch(u))', '') // a browser only asks early for tables of m.sm
         .replaceAll("import(/* @vite-ignore */ new URL('./station-spans.js', import.meta.url))", '')
-        .replaceAll("import(/* @vite-ignore */ new URL('./han-clip.js', import.meta.url))", '');
+        .replaceAll("import(/* @vite-ignore */ new URL('./survey-surface.js', import.meta.url))", '');
       visit(new URL('./station-spans.js', url));
-      visit(new URL('./han-clip.js', url));
+      visit(new URL('./survey-surface.js', url));
     }
     if (/\b(?:import|fetch)\s*\(/.test(checked)) throw new Error(`Untracked dynamic dependency: ${url.pathname}`);
     hash.update(url.href).update('\0').update(source).update('\0');

@@ -16,7 +16,7 @@ import { yeouiGrade } from '../public/structs/yeoui.js';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  CHUNK_SIZE, chunkKey, decodeChunk, decodeTerrainTile, decodeTerrainOverview, terrainTileCoords,
+  CHUNK_SIZE, chunkKey, decodeChunk, fineHeight, decodeTerrainTile, decodeTerrainOverview, terrainTileCoords,
   RFLAG_BRIDGE, RFLAG_CONT0, RFLAG_CONT1, RFLAG_LAYER_SHIFT, RFLAG_LAYER_MASK, RFLAG_EXPLICIT,
   ROOF_PALETTE,
 } from '../src/chunk-format.js';
@@ -558,8 +558,10 @@ for (const b of HAN) {
   for (const [sEnd, dir] of [[d0.sA, 1], [d0.sB, -1]]) {
     const ex = b.x1 + b.ux * sEnd, ez = b.z1 + b.uz * sEnd;
     const fx = b.x1 + b.ux * (sEnd + dir * 8), fz = b.z1 + b.uz * (sEnd + dir * 8);
-    const endGap = deckYAt(d0, sEnd) - H(ex, ez);
-    const footGap = deckYAt(d0, sEnd + dir * 8) - H(fx, fz);
+    // Use the surveyed approaches wherever the original DEM has been replaced.
+    const land = (x,z) => { const t=tileAt(x,z); return (t && fineHeight(t,x,z)) ?? H(x,z); };
+    const endGap = deckYAt(d0, sEnd) - land(ex, ez);
+    const footGap = deckYAt(d0, sEnd + dir * 8) - land(fx, fz);
     if (b.bi === 15) {
       assert.ok(endGap > 8 && footGap > 7, '동호대교 하부 도로 공간 부족 '+[sEnd,endGap,footGap]);
       if (dir === 1) await checkElevatedJoin(b, d0);

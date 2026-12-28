@@ -1,5 +1,6 @@
 import { MAX_ROWS, PAGE_BYTES, compact } from '../../public/app-ext/regional/indexing.js';
 import { romanizeKo } from '../../src/road-name-roman.js';
+import { nameCuts } from './name-cuts.mjs';
 import { nameBounds } from './name-bounds.mjs';
 
 function bounds(rows) {
@@ -52,26 +53,24 @@ export function spatialLeaves(rows, emit, radius = 0) {
 }
 
 export function nameLeaves(rows, latin, emit) {
+  return sortedLeaves(rows, name => {
+    const key = compact(latin ? romanizeKo(name) : name);
+    return latin || /[가-힣]/.test(key) ? key : '';
+  }, emit);
+}
+
+export function sortedLeaves(rows, project, emit) {
   const pairs = [];
   for (const row of rows) {
-    const key = compact(latin ? romanizeKo(row[0]) : row[0]);
-    if (!key || (!latin && !/[가-힣]/.test(key))) continue;
+    const key = project(row[0]);
+    if (!key) continue;
     pairs.push({ key, row });
   }
   pairs.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   const ranges = [];
-  for (let i = 0; i < pairs.length;) {
-    let end = i, bytes = 2;
-    const page = [];
-    while (end < pairs.length && page.length < MAX_ROWS) {
-      const row = pairs[end].row;
-      const size = Buffer.byteLength(JSON.stringify(row)) + 1;
-      if (bytes + size > PAGE_BYTES) break;
-      bytes += size;
-      page.push(row);
-      end++;
-    }
-    if (!page.length) throw Error('Oversize name');
+  let i = 0;
+  for (const end of nameCuts(pairs)) {
+    const page = pairs.slice(i, end).map(pair => pair.row);
     emit(ranges.length, page);
     ranges.push([pairs[i].key, pairs[end - 1].key]);
     i = end;

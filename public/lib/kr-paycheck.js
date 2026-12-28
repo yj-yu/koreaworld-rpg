@@ -95,9 +95,9 @@ export function childCredit(yearMan, kind, childAge) {
   return Math.round((C.max - (C.max - C.min) * Math.max(0, yearMan - a) / (C.end - a)) * 10) * 1000;
 }
 // 자녀가 있는 가구의 재산 요건: [전액, 절반까지 더한 몫]. 점유 형태별 재산 분포를 찾지 못해, 요건에 든 가구가 자녀장려금을 받은 가구 수와 맞게 고른 추정이다.
-//   2026년 8월 자녀장려금 66만 가구 / 18세 미만 자녀가 있는 부부 378만 5천 가구(2025년 하반기 지역별고용조사) = 17 %. 이 모형에서 7,000만 원 미만은 약 30 %.
-//   절반만 받는 몫은 가구당 평균 약 94만 원(6,190억 / 66만)에서 자녀 1.6명으로 어림했다.
-export const CREDIT_ASSET = { own: [.27, .45], rent: [.74, .87] };
+//   2026년 8월 66만 가구와 6월 반기 13만 가구(lib/credit-paydays.js) / 18세 미만 자녀가 있는 부부 378만 5천 가구(2025년 하반기 지역별고용조사) = 21 %. 이 모형에서 7,000만 원 미만은 약 30 %.
+//   절반만 받는 몫은 가구당 평균 약 99만 원(8월 6,190억과 6월 1,612억 / 79만)에서 자녀 1.6명으로 어림했다.
+export const CREDIT_ASSET = { own: [.41, .59], rent: [.88, .96] };
 /** 재산 요건으로 받는 몫: 1, .5, 0 (가구마다 고정). tenure: lib/tenure.js 점유 형태 */
 export function creditAsset(tenure, seed = '') {
   const [full, half] = CREDIT_ASSET[tenure === '자가' ? 'own' : 'rent'], u = fnv('ctcast' + seed) % 10000 / 10000;

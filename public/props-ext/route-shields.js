@@ -12,11 +12,26 @@ const BAND = [[-.45, .5], [.45, .5], [.45, .24], [-.45, .24]];
 // 일반국도 타원(가로 .92, 세로 .69): 멀리서도 각지지 않게 28각
 const OVAL = Array.from({ length: 28 }, (_, i) => { const a = Math.PI / 2 - i / 28 * Math.PI * 2; return [Math.cos(a) * .46, Math.sin(a) * .345]; });
 const grown = (out, k) => out.map(([a, b]) => [a * k * SC, b * k * SC]);
-const SHAPE = { e: [grown(OUT, 1.08), grown(OUT, 1)], n: [grown(OVAL, 1.08), grown(OVAL, 1)] }, TOP = BAND.map(([a, b]) => [a * SC, (b - .37) * SC]);
+// 지방도 사각형(가로 .9, 세로 .64, 황색 바탕에 청색 숫자). 서울 밖 자료(road-signs/)에만 있다. 비율과 색은 추정
+const BOX = [[-.45, .32], [.45, .32], [.45, -.32], [-.45, -.32]], YELLOW = [.85, .62, .03];
+const SHAPE = { e: [grown(OUT, 1.08), grown(OUT, 1)], n: [grown(OVAL, 1.08), grown(OVAL, 1)], p: [grown(BOX, 1.08), grown(BOX, 1)] }, TOP = BAND.map(([a, b]) => [a * SC, (b - .37) * SC]);
 export const shapeOf = id => SHAPE[id[0]] || SHAPE.n;
+// 표지 하나: 길 선 위 (x, z), 진행 방향 (dx, dz), 길 반폭 hw, 노선 id
+export function shield(B, G, heightAt, [x, z, dx, dz, hw, id]) {
+  const [cx, cz, gy] = kerbFoot(G, heightAt, x, z, -dz, dx, Math.max(2, hw * .3), Math.min(18, hw + 5), Math.min(14, hw) + 1.3);
+  const at = { x: cx, z: cz, nx: -dx, nz: -dz }, ex = id[0] === 'e', pv = id[0] === 'p', [rim, face] = shapeOf(id), y = gy + Y0 + SC / 2;
+  B.post(cx + dx * .06, cz + dz * .06, gy, y + SC * (ex ? .4 : .28), .045);
+  B.plate(at, y, -.004, rim, BACK, true);
+  B.plate(at, y, 0, rim, pv ? BLUE : WHITE);
+  B.plate(at, y, .012, face, pv ? YELLOW : BLUE);
+  if (ex) B.plate({ ...at }, y + .37 * SC, .02, TOP, RED);
+  B.text(at, y - SC * .21, .03, id.slice(1), SC * (ex ? .36 : .33), SC * .42, pv ? BLUE : WHITE);
+}
+// 서울 지도 밖에 처음 섰을 때만 전국 표지 모듈을 받는다(road-signs/index.js, 16 km 타일). 같은 메시에 함께 담는다.
+const outside = (G, x, z) => !!G?.manifest?.chunks && !G.manifest.chunks[Math.floor(x / 500) + ',' + Math.floor(z / 500)];
 
 export function createRouteShields(deps, scene, heightAt) {
-  let D = null, key = '', mesh = null, dead = 0, lp = null;
+  let D = null, key = '', mesh = null, dead = 0, lp = null, reg = null;
   fetch(new URL('data/route-shields.json', document.baseURI)).then(r => r.json()).then(j => { D = j.s; key = ''; if (lp) api.update(lp[0], lp[1]); }, () => {});
   const tick = setInterval(() => { const P = globalThis.__game?.st?.pos; if (P) api.update(P.x, P.z); }, 1000);
   const clear = () => { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; };
@@ -24,25 +39,19 @@ export function createRouteShields(deps, scene, heightAt) {
     update(px, pz) {
       lp = [px, pz];
       if (!D || dead) return;
-      const G = globalThis.__game, k = Math.round(px / 200) + ',' + Math.round(pz / 200) + ',' + Math.round((G?.streamer?.committedCount || 0) / 8);
+      const G = globalThis.__game;
+      if (!reg && outside(G, px, pz)) { reg = {}; import('./road-signs/index.js').then(m => { if (dead) return; reg = m.createRegionalSigns(); key = ''; }, () => { reg = null; }); }
+      const k = Math.round(px / 200) + ',' + Math.round(pz / 200) + ',' + Math.round((G?.streamer?.committedCount || 0) / 8) + ',' + (reg?.version ?? '');
       if (k === key) return;
       key = k;
       const B = signPlates(deps);
-      for (const [x, z, dx, dz, hw, id] of D) {
-        if ((x - px) ** 2 + (z - pz) ** 2 > R2) continue;
-        const [cx, cz, gy] = kerbFoot(G, heightAt, x, z, -dz, dx, Math.max(2, hw * .3), Math.min(18, hw + 5), Math.min(14, hw) + 1.3);
-        const at = { x: cx, z: cz, nx: -dx, nz: -dz }, ex = id[0] === 'e', [rim, face] = shapeOf(id), y = gy + Y0 + SC / 2;
-        B.post(cx + dx * .06, cz + dz * .06, gy, y + SC * (ex ? .4 : .28), .045);
-        B.plate(at, y, -.004, rim, BACK, true);
-        B.plate(at, y, 0, rim, WHITE);
-        B.plate(at, y, .012, face, BLUE);
-        if (ex) B.plate({ ...at }, y + .37 * SC, .02, TOP, RED);
-        B.text(at, y - SC * .21, .03, id.slice(1), SC * (ex ? .36 : .33), SC * .42, WHITE);
-      }
+      for (const row of D) if ((row[0] - px) ** 2 + (row[1] - pz) ** 2 <= R2) shield(B, G, heightAt, row);
+      // 서울 지도 안으로 돌아와 가까운 전국 표지가 없으면 타일을 놓는다
+      if (reg?.fill && !reg.fill(B, G, heightAt, px, pz, shield) && !outside(G, px, pz)) { reg.dispose(); reg = null; }
       clear();
       if (mesh = B.mesh('route-shields')) scene.add(mesh);
     },
-    dispose() { dead = 1; clearInterval(tick); clear(); D = null; },
+    dispose() { dead = 1; clearInterval(tick); clear(); D = null; reg?.dispose?.(); },
   };
   return api;
 }

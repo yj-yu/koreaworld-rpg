@@ -1,4 +1,4 @@
-import { MAX_STOPS, RADII, measure, units } from './plan.js';
+import { MAX_STOPS, RADII, matches, measure, units } from './plan.js';
 import { categories } from './nearby.js';
 
 // Button actions only contain internal tokens or indexes. Place names use
@@ -21,8 +21,11 @@ function destination(action, title, extra) {
 }
 
 // Bearings describe positions on the game plane only. Positive z points south.
-function direction(anchor, point) {
-  const dx = point[3] - anchor[3], dz = point[4] - anchor[4];
+export function direction(anchor, point) {
+  return bearing(point[3] - anchor[3], point[4] - anchor[4]);
+}
+
+export function bearing(dx, dz) {
   if (!dx && !dz) return '';
   const sector = Math.round(Math.atan2(dx, -dz) * 4 / Math.PI);
   return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][(sector + 8) % 8] + ' ';
@@ -31,21 +34,32 @@ function direction(anchor, point) {
 const back = () => button('back', '뒤로');
 const hint = '<b>게임 속 직선거리입니다. 실제 길이나 운행 여부는 알 수 없습니다.</b>';
 
-export function chooseOrigin(access, { pos, enN }) {
+export function chooseOrigin(access, { pos, enN, kept }) {
   const buttons = access.base.rows.map((row, i) => {
     const distance = Math.hypot(row[3] - pos.x, row[4] - pos.z);
     return destination('start:' + i, label(row, enN), units(distance));
   });
-  const head = nav(back() + '<b>주변을 살펴볼 장소를 고르세요.</b>' + buttons.join(''));
+  const add = kept && kept.length < MAX_STOPS ? button('tripchoose', '보관한 일정에 추가') : '';
+  const head = nav(back() + add + '<b>주변을 살펴볼 장소를 고르세요.</b>' + buttons.join(''));
   return { head, rows: [], access };
 }
 
-export function itinerary(access, { enN }) {
+export function itinerary(access, { enN, kept }) {
   const { stops } = access;
   const { legs, sum } = measure(stops);
-  let html = button('results', '검색 결과로');
+  let html = access.base ? button('results', '검색 결과로') : '<button data-region=menu>지역 탐색</button>';
+  if (matches(stops, kept)) html += button('tripclear', '일정 보관 해제');
+  else html += button('tripkeep', kept ? '보관 일정 교체' : '이번 플레이에 보관');
+  if (stops.length > 1) html += button('local', '시내버스와 농어촌버스 찾기');
+  if (stops.length > 1) html += button('ferry', '구간별 여객선 찾기');
+  else html += button('sail', '주변 여객선으로 다음 장소 찾기');
+  if (stops.length > 1) html += button('train', '구간별 직행열차 찾기');
+  if (stops.length > 1) html += button('link', '구간별 직행버스 찾기');
+  if (stops.length > 1) html += button('tripedit', '일정 편집');
   if (stops.length > 1) html += button('undo', '마지막 장소 빼기');
+  if (stops.at(-1)[1].split(',')[0] === '버스 정류장') html += button('bus', '다음 정류장과 버스 노선');
   if (stops.at(-1)[1].split(',')[0] === '기차역') html += button('rail', '환승 없는 열차 시간표');
+  html += button('coach', '주변 시외버스 찾기');
   if (stops.length < MAX_STOPS) html += button('types', '다음 장소 추가');
   html += '<b>' + enN(stops.at(-1)[0]) + '</b>';
   if (legs.length) {
@@ -59,7 +73,7 @@ export function itinerary(access, { enN }) {
 }
 
 export function types(access, { labels, enN }) {
-  const anchor = access.stops.at(-1);
+  const anchor = access.landing || access.stops.at(-1);
   const buttons = categories.map(kind => button('find:' + kind, labels[kind]));
   const head = nav(back() + '<b>기준 장소</b><b>' + enN(anchor[0]) + '</b>' + buttons.join(''));
   return { head, rows: [], access };
@@ -67,11 +81,14 @@ export function types(access, { labels, enN }) {
 
 export function choices(access, { labels, enN }) {
   const { stops, radius, kind, result, options } = access;
-  const anchor = stops.at(-1);
+  const anchor = access.landing || stops.at(-1);
   let html = back() + button('types', '종류 선택');
   html += '<b>' + enN(anchor[0]) + ' / ' + labels[kind] + '</b>';
-  html += RADII.map(r => button('radius:' + r, units(r), r === radius)).join('');
+  if (access.landing) html += '<b>도착 선착장 반경 2 km</b>';
+  else html += RADII.map(r => button('radius:' + r, units(r), r === radius)).join('');
   html += hint;
+  if (access.past?.length) html += button('nearpage:prev', '이전');
+  if (access.next) html += button('nearpage:next', '다음');
   if (result.partial) html += '<b>일부 지역의 결과입니다.</b>';
   if (!options.length) html += '<b>이 범위에서 추가할 장소를 찾지 못했습니다.</b>';
   else html += '<b>일정에 추가할 장소를 고르세요.</b>';

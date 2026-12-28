@@ -8,7 +8,7 @@ import { SHAPES, solidsOf } from '../traffic-ext/moving-solids.js';
 import { inService, ferryHour, gale, fogHold } from '../traffic-ext/ferries.js';
 import { serviceClock } from '../metro/metro-clock.js';
 import { PORTS } from './ports.js';
-import { lines, stateAt, poseAt, wayOut, gangwayLift, hhmm, STAY, IN, OUT } from './service.js';
+import { lines, stateAt, poseAt, gangwayLift, hhmm, STAY, IN, OUT } from './service.js';
 import { createLandings } from './landings.js';
 import { createRiver } from './river.js';
 import { ferryFare } from './fare.js';
@@ -26,6 +26,34 @@ const KIND = {
 };
 const berthDistance2 = (port, p) => (port.at[0] - p.x) ** 2 + (port.at[1] - p.z) ** 2;
 export const won = n => n.toLocaleString('en-US');
+
+// Bound the rotated deck and pontoon from the actual quay centre. Cruise
+// quays can be shifted along the hull, away from the original berth point.
+export function quayClearance(pl, way) {
+  const k = KIND[pl.ship], start = way.at(0), mid = way.at(way.T * 0.3);
+  const path = [], pontoon = pl.pontoon;
+  const reach = hypot(max(12, pl.back + 6, pontoon ? pontoon.x1 + 3 : 0), max(k.side, pontoon ? 46 : 0));
+  let x0 = pl.x - reach, x1 = pl.x + reach, z0 = pl.z - reach, z1 = pl.z + reach;
+  function include(q, r) {
+    x0 = min(x0, q.x - r); x1 = max(x1, q.x + r);
+    z0 = min(z0, q.z - r); z1 = max(z1, q.z + r);
+  }
+  include(start, 26);
+  include(mid, k.clear);
+  for (let t = way.T * 0.15; t <= way.T; t += 3) {
+    const q = way.at(t);
+    include(q, k.way);
+    path.push(q);
+  }
+  function hit(x, z) {
+    const [a, b] = inside(pl, x, z);
+    return a > -12 && a < pl.back + 6 && abs(b) < k.side ||
+      pontoon && a > pontoon.x0 - 5 && a < pontoon.x1 + 3 && b * pontoon.e > 0 && abs(b) < 46 ||
+      hypot(x - mid.x, z - mid.z) < k.clear || hypot(x - start.x, z - start.z) < 26 ||
+      path.some(q => hypot(q.x - x, q.z - z) < k.way);
+  }
+  return { x0, x1, z0, z1, hit };
+}
 
 export function createHarbours({ THREE, scene, boats }) {
   const G = () => globalThis.__game, clock = serviceClock(), tr = (s, o = {}) => { const t = s.replace(/\{(\w+)\}/g, (m, k) => o[k] ?? m); return globalThis.__i18n?.tr?.(t) ?? t; }; // values first: a number slot of the dictionary only takes a number
@@ -88,8 +116,8 @@ export function createHarbours({ THREE, scene, boats }) {
     ];
     if (stood) { if (abs(ob - pl.gang.z) < 1.5 && oa < pl.gang.x1 + 0.3) ashore(P); else { S0.pos.y = pl.y + 0.1; S0.vy = 0; } }
     // other moored boats out of the way of the quay, the turning place and the channel
-    const way = wayOut(P.id), T = way.at(0), mid = way.at(way.T * 0.3); const path = []; for (let t = way.T * 0.15; t <= way.T; t += 3) path.push(way.at(t));
-    P.hold = boats.clear((x, z) => { const [a, b] = inside(pl, x, z); return a > -12 && a < pl.back + 6 && abs(b) < P.K.side || pl.pontoon && a > pl.pontoon.x0 - 5 && a < pl.pontoon.x1 + 3 && b * pl.pontoon.e > 0 && abs(b) < 46 || hypot(x - mid.x, z - mid.z) < P.K.clear || hypot(x - T.x, z - T.z) < 26 || path.some(q => hypot(q.x - x, q.z - z) < P.K.way); }, ports.filter(q => q.i >= 0).map(q => q.i));
+    const zone = quayClearance(pl, P.l.ways[P.e]);
+    P.hold = boats.clear(zone.hit, ports.filter(q => q.i >= 0).map(q => q.i), zone);
   }
   function draw(P, st, on) {
     const Q = P.quay, l = P.l, slot = st.n + (st.stage === 'quay' ? 0 : 1);

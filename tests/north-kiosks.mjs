@@ -30,9 +30,10 @@ import { createScenery as stationCarts } from '../public/app-ext/north-hyesan-ha
 import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js';
 import { createScenery as villageYards } from '../public/app-ext/north-rajin-yards.js';
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
+import { createScenery as posang } from '../public/app-ext/north-posang.js';
 import { createScenery as manpo } from '../public/app-ext/north-manpo.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
-import { manpoHomes, haeanGate, rajinLanding, shoreYards, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { posangField, manpoHomes, haeanGate, rajinLanding, shoreYards, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -111,6 +112,7 @@ try{
   }
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
   points.push([293284,-518945],[293288,-518914]);
+  points.push([posangField.x,posangField.z]);
   points.push([-69108,-393166],[-69131,-393255]);
   points.push([294032,-514039],[293998,-514072]);
   points.push([301450,-525369],[301534,-525358]);
@@ -245,6 +247,72 @@ try{
     console.log('[PASS] Rajin yards,',houses.length,'homes,',steps,'steps,',tris,'triangles,',bytes+morphBytes,'bytes');
   }
 
+  // Stop on the existing farm track. Only the figures and the ox
+  // have an opening hour. The cart and its lowered shafts stay put.
+  {
+    const n=world.north,pin=n.places.find(p=>p.name==='만포 포상 농로');
+    assert.equal(pin?.en,'Posang Farm Track, Manpo');
+    const [px,pz,yaw]=n.view(pin.name,pin.x,pin.z);
+    assert.ok(Math.cos(Math.atan2(pin.x-px,pz-pin.z)+yaw)>.999);
+    const {x,z,angle}=posangField,a=angle*Math.PI/180;
+    const at=(u,v)=>({x:x+Math.cos(a)*u-Math.sin(a)*v,z:z+Math.sin(a)*u+Math.cos(a)*v});
+    const make=(terrain=n.terrain)=>posang({T,scene,collider,terrain,sites:[posangField]});
+    const display=make();
+    await display.ready;
+    const [field,crew]=scene.children,{tris,bytes,getReleased}=measure(scene);
+    assert.equal(scene.children.length,2);
+    assert.ok(tris>16000&&tris<=20000&&bytes+4096<=2e6);
+    const stopped=({x,z})=>!!collider.push({x,z},.38,surfaceAt(x,z)+.41);
+    const pos={x:px,z:pz},driver=at(-1.11,-.82),ox=at(-2.27,.69);
+    assert.ok(Number.isFinite(collider.roadAt(px,pz,heightAt(px,pz)+1,heightAt(px,pz))));
+    const dry=()=>({k:'autumn'});
+    display.watch(dry,12,pos,0);
+    assert.ok(crew.visible&&stopped(driver)&&stopped(ox)&&stopped(at(.02,-.064)));
+    const rest=collider.extra.length;
+    const skeleton=crew.skeleton;
+    const sample=()=>{
+      skeleton.update();
+      assert.ok(skeleton.boneMatrices.every(Number.isFinite));
+      return skeleton.boneMatrices.slice();
+    };
+    const before=sample();
+    display.watch(dry,12,pos,3300);
+    assert.notDeepEqual(sample(),before);
+    display.watch(dry,12,at(61,0),3300);
+    assert.deepEqual(sample(),before);
+    for(let i=-16;i<=16;i++)for(const d of [-.73,0,.73]){
+      const p=at(i*.48,7.94+d);
+      assert.ok(!stopped(p));
+    }
+    // The path to the tailboard passes through an opening in the greens.
+    for(let j=0;j<56;j++)assert.ok(!stopped(at(-.821,7.927-j*.118)));
+    display.watch(dry,22,pos);
+    assert.ok(!crew.visible&&!stopped(driver)&&!stopped(ox));
+    assert.ok(stopped(at(.02,-.064))&&stopped(at(1.54,-1.625)));
+    display.watch(dry,12,driver);
+    assert.ok(!crew.visible);
+    display.watch(dry,12,pos);
+    assert.equal(collider.extra.length,rest);
+    const geo=field.geometry,autumn=geo.attributes.color.array.slice();
+    display.watch(()=>({k:'bare'}),12,pos);
+    const winter=geo.drawRange.count;
+    display.watch(()=>({k:'spring'}),12,pos);
+    assert.ok(geo.drawRange.count>winter&&geo.drawRange.count<geo.index.count);
+    display.watch(()=>({k:'summer'}),12,pos);
+    assert.notDeepEqual(geo.attributes.color.array,autumn);
+    display.watch(dry,12,pos);
+    assert.deepEqual(geo.attributes.color.array,autumn);
+    assert.equal(geo.drawRange.count,geo.index.count);
+    display.dispose();display.dispose();
+    assert.equal(getReleased(),4);
+    const late=make(()=>Promise.resolve(null));
+    late.dispose();
+    await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Posang field, farm road, crew, ox and cart',tris,'triangles',bytes,'bytes');
+  }
+
   // Above Boldung Island. The pin looks uphill. The line of mint roofs
   // follows the road, oblique to both the steps and the upper terrace.
   {
@@ -280,7 +348,16 @@ try{
       const entry=u-.537*(i%3===2?-1:1);
       assert.ok(floor(...lower(u,-26))>heightAt(...lower(u,-26))+5);
       for(const d of [-.53,0,.53]){
-        let prev=walk(lower(entry+d,-12.8));
+        // Follow the actual road deck onto each run of flags. A gap
+        // down to soil used to leave a step at the kerb.
+        let prev=walk(lower(entry+d,-10.28));
+        for(let j=1;j<=36;j++){
+          const p=lower(entry+d,-10.28-j*.07);
+          const h=walk(p);
+          assert.ok(h>heightAt(...p)+.022);
+          assert.ok(Math.abs(h-prev)<.104);
+          prev=h;
+        }
         for(let j=1;j<=87;j++){
           const h=walk(lower(entry+d,-12.8-j*.102));
           assert.ok(Math.abs(h-prev)<.23);

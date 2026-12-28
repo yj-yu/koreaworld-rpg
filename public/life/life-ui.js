@@ -2,6 +2,7 @@
 // 가구, 벽지, 바닥, 사용 효과: public/data/life-ui.json
 import { shade } from './life.js';
 import { monthOf } from '../god/body.js';
+import { creditNote } from '../lib/credit-paydays.js';
 const D = document, U = p => new URL(p, D.baseURI).href, $ = id => D.getElementById(id);
 const { max, min, round, floor, hypot, random } = Math;
 const cl = (v, a = 0, b = 100) => max(a, min(b, v));
@@ -54,7 +55,7 @@ export async function mountUi(c) {
       m.gross && fill(m.self === 'farm' ? T.bodyPayFarm : m.self ? T.bodyPaySelf : T.bodyPay, { g: w(m.gross), a: w(m.ins), t: w(m.tax) }),
       m.ye && fill(m.ye > 0 ? T.bodyYeUp : T.bodyYeDown, { v: w(Math.abs(m.ye)) }),
       m.hi && fill(m.hi > 0 ? T.bodyHiUp : T.bodyHiDown, { v: w(Math.abs(m.hi)) }),
-      m.ei && fill(T.bodyEi, { v: w(m.ei) }),
+      m.ei && fill(T['bodyEi' + creditNote(new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1)], { v: w(m.ei) }),
       m.cc && fill(T.bodyCc, { v: w(m.cc) }),
       m.pt && fill(T.bodyPt, { v: w(-m.pt) }),
       m.rt && fill(T.bodyRt, { v: w(-m.rt) }),

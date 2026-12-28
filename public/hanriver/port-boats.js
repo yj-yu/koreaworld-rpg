@@ -192,7 +192,29 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
     if (!h) { steered.set(i, [D.x[i], D.z[i], D.yaw[i]]); tSel = 0; } D.x[i] = p.x; D.z[i] = p.z; D.yaw[i] = p.yaw;
   };
   api.sailing = () => [...steered.keys()].map(i => ({ id: 'port-' + i, x: D.x[i], y: 0, z: D.z[i] })); // 정기선(소리: app-ext/scene-movers.js)
-  api.clear = (hit, keep = []) => { const out = []; for (let i = 0; i < D.n; i++) if (!gone.has(i) && !keep.includes(i) && hit(D.x[i], D.z[i])) { api.take(i); out.push(i); } return out; };
+  // The kilometre grid stores moorings. Moving ferries can be elsewhere,
+  // so check them separately and never take a boat twice.
+  api.clear = (hit, keep = [], bounds) => {
+    const out = [];
+    function check(i) {
+      if (gone.has(i) || keep.includes(i)) return;
+      const x = D.x[i], z = D.z[i];
+      if (bounds && (x < bounds.x0 || x > bounds.x1 || z < bounds.z0 || z > bounds.z1)) return;
+      if (hit(x, z)) { api.take(i); out.push(i); }
+    }
+    if (!bounds) {
+      for (let i = 0; i < D.n; i++) check(i);
+      return out;
+    }
+    for (let gx = floor(bounds.x0 / 1000); gx <= floor(bounds.x1 / 1000); gx++) {
+      for (let gz = floor(bounds.z0 / 1000); gz <= floor(bounds.z1 / 1000); gz++) {
+        const ids = D.grid.get(gx + ',' + gz);
+        if (ids) for (const i of ids) if (!steered.has(i)) check(i);
+      }
+    }
+    for (const i of steered.keys()) check(i);
+    return out.sort((a, b) => a - b);
+  };
   api.meshes = [...meshes, ...far, ...fine, ...room];
   api.open = () => ({ i: openI, meshes: [openMesh, openGlass], body: bodies.get(openI) });
   if (globalThis.__game) globalThis.__game.portBoats = api;

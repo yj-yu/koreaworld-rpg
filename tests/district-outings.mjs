@@ -28,6 +28,7 @@ function bilingual(ko,en) {
   assert.doesNotMatch(ko,/[<>]/);
 }
 
+const localDistricts = new Set();
 const seen = new Set(), districts = new Map(), links = new Set(), refs = new Map();
 const coordinates = new Set(), packs = new Map(), provenance = new Map();
 let totalBytes = 0, visits = 0;
@@ -68,6 +69,7 @@ function checkRoute(region,r,record) {
     assert.equal(districts.get(full).en,r.townsEn[i],full);
     return full;
   });
+  if (!link) localDistricts.add(towns[0]);
   if (link) {
     const pair = towns.slice().sort().join('/');
     assert(!links.has(pair),pair);
@@ -177,7 +179,11 @@ try {
       assert(!live.saved.passTrip);
     }
   }
-  assert.deepEqual([seen.size,links.size,districts.size,visits,coordinates.size],[413,113,151,1352,1324]);
+  assert.deepEqual([seen.size,links.size,districts.size,visits,coordinates.size],[423,113,153,1382,1339]);
+  // A cross-district stage alone should never count as a local outing.
+  assert.deepEqual(localDistricts, new Set(districts.keys()));
+  const coverage = provinces.map(p => [...localDistricts].filter(key => key.startsWith(p.ko+' ')).length);
+  assert.deepEqual(coverage,[18,11,15,14,22,22,18,2,31]);
   assert.equal(pass.done.size,base.length+seen.size);
   assert.deepEqual(live.saved.passStamps,base);
   assert.deepEqual(live.saved.passOutings,[...seen]);

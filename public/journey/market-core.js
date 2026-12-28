@@ -11,13 +11,37 @@ export const kstDay = (now = Date.now()) => { const d = new Date(now + 9 * 36e5)
 
 export function createMarketCore(data, toXZ) {
   const markets = data.markets.map(([name, sd, la, lo, ds], i) => { const [x, z] = toXZ(la, lo); return { i, name, sd, x, z, ds }; });
-  const isDay = (m, now) => m.ds.includes(kstDay(now).d % 10);
-  const open = (now) => { const h = kstDay(now).h; return h >= data.hours[0] && h < data.hours[1]; };
-  const today = now => markets.filter(m => isDay(m, now));
+  // Do not build a Date and ISO string for each market on each proximity check.
+  const byDigit = Array.from({ length: 10 }, () => []);
+  for (const m of markets) for (const digit of m.ds) byDigit[digit].push(m);
+  // One cached day per journey. The guide can ask about dates out of
+  // order, so always key by the actual KST day, including month rollover.
+  let lastDay, lastDigit;
+  function digitAt(now = Date.now()) {
+    const local = now + 9 * 36e5;
+    const day = Math.floor(local / 864e5);
+    if (lastDay !== day) {
+      lastDay = day;
+      lastDigit = new Date(local).getUTCDate() % 10;
+    }
+    return lastDigit;
+  }
+  const isDay = (m, now) => m.ds.includes(digitAt(now));
+  function open(now = Date.now()) {
+    // Hour checks for stalls and haggling need no formatted date string.
+    const local = now + 9 * 36e5;
+    const minute = Math.floor((local - Math.floor(local / 864e5) * 864e5) / 60000);
+    return minute >= data.hours[0] * 60 && minute < data.hours[1] * 60;
+  }
+  const today = now => byDigit[digitAt(now)].slice();
   // r 안의 오늘 장(가장 가까운 것)
   function nearToday(x, z, now, r = TOAST_R) {
-    let b = null, bd = r;
-    for (const m of markets) { if (!isDay(m, now)) continue; const d = Math.hypot(m.x - x, m.z - z); if (d < bd) { bd = d; b = m; } }
+    if (!(r > 0)) return null;
+    let b = null, bd = r * r;
+    for (const m of byDigit[digitAt(now)]) {
+      const dx = m.x - x, dz = m.z - z, d = dx * dx + dz * dz;
+      if (d < bd) { bd = d; b = m; }
+    }
     return b;
   }
   // 도로(중심 x, z, 방향 dx, dz, 폭 w) 양쪽 가장자리 안쪽 1.4 m 에 노점 [x, z, yaw] 들

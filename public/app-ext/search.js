@@ -1,6 +1,7 @@
 // 검색 창(/ 키, 🔎) 본체: 번들 밖 모듈 (번들 줄이기 2026-12-18). src/search/index.js(번들 안, 작음)가 의존성을 넘겨 make 를 부른다
 import { airportRows, arrivalRows } from '../airports/search.js';
 import { queryCategory, namesNorth, isNorthKorea, nearScore, createNear } from './search-near.js';
+import { searchRows } from './search-rows.js';
 export default function make(__lib) {
 const { getSh, fmt, ldJ, svJ, romanizeKo, matchTok, toChoseong, parseExternalMapInput, rankSearchMatch, inKorea, QUICK_JUMPS, KOREA_QUICK_JUMPS, NORTH_JUMPS, loadGuide, assetUrl } = __lib;
 const _SR = getSh().ui.srch;
@@ -13,24 +14,15 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   const xz = (a, o) => [(o - lon) * kx, -(a - lat) * kz], ll = (x, z) => [lat - z / kz, lon + x / kx];
   const fx = (...v) => v.map(x => x.toFixed(4)) + '', fj = u => fetch(u).then(r => r.json()).catch(() => 0);
   const [rt, inp, ls, ce, nv, kk, t0] = SR.ids.split(',').map(s => doc.getElementById('sw-' + s)), wh = doc.getElementById('where'), ds = rt.dataset;
-  let jp = null, ldI = 0, db = [], seen = new Map(), ex = 0, op = false, tab = 'a', tb = t0, ai = 0, vw = [], nt = 0, rid = 0, nom = [], ct = '';
-  const dist = i => Math.hypot(i[3] - pos.x, i[4] - pos.z) / 1e3, esc = s => (s || '').replace(/</g, '&lt;');
-  const pushDb = row => {
-    const key = row.join('|');
-    const existing = seen.get(key);
-    if (existing) {
-      // A later map extension may supply the English name for an existing pin.
-      if (row.en) existing.en = row.en;
-      return;
-    }
-    seen.set(key, row);
-    db.push(row);
-  };
+  let jp = null, ldI = 0, ex = 0, op = false, tab = 'a', tb = t0, ai = 0, vw = [], nt = 0, rid = 0, nom = [], ct = '';
+  const distanceFrom = (i, origin) => Math.hypot(i[3] - origin.x, i[4] - origin.z) / 1e3;
+  const dist = i => distanceFrom(i, pos), esc = s => (s || '').replace(/</g, '&lt;');
+  const { db, pushDb } = searchRows();
   const add = (n, s, c, a, o) => pushDb([n, s, c, ...xz(a, o)]);
   const stg = v => (v ? svJ(ds.k, v) : ldJ(ds.k, []));
-  function remember(i, angle) {
+  function remember(i, arrival) {
     const previous = stg().filter(r => r[0] !== i[0] || Math.hypot(r[3] - i[3], r[4] - i[4]) >= 5);
-    stg([[...i.slice(0, 5), '최근', ...(angle ? [angle] : [])], ...previous].slice(0, 6));
+    stg([[...i.slice(0, 5), '최근', ...(arrival ? [arrival] : [])], ...previous].slice(0, 6));
   }
   const rememberPoint = (x, z, label) => remember([label || fx(...ll(x, z)), '', 'p', x, z]);
   const syncPool = () => { map.syncCommunity?.(); for (const p of map.pool) pushDb(Object.assign([p.n, p.s, p.c, p.x, p.z], { en: ltn(p.en?.normalize('NFD') || '') || undefined })); };
@@ -63,6 +55,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   const choose = i => {
     if (pick || !map.preview) return go(i);
     const place={ label: i[0], detail: i[1], x: i[3], z: i[4] };
+    if (i[2] === 'p' && (i[6]?.shore || i[6]?.island || i[6]?.gate)) place.arrival = i[6];
     if(guide?.viewNote)place.note=guide.viewNote(i,doc);
     else if(i[2]==='l' && hereNorth()?.sites?.some(p=>p.name===i[0] && Math.hypot(p.x-i[3],p.z-i[4])<2)){
       const slot=place.note=doc.createElement('div');
@@ -83,13 +76,22 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     set(0); const [a, o] = ll(i[3], i[4]);
     // 역 중심 대신 광장에서 정면을 보게 한다. 원래 검색 좌표와 최근 기록, 외부 지도 링크는 보존한다.
     let [, , , x, z] = i;
+    // Island, shoreline and gate pins may carry a verified walking start. Keep the original
+    // map pin, coordinates and selection for navigation and shared links.
+    const key = i[6]?.gate ? 'gate' : i[6]?.shore ? 'shore' : 'island';
+    const delta = i[2] === 'p' && i[6]?.[key];
+    const walk = Array.isArray(delta) && delta.length === 2 && delta.every(Number.isSafeInteger) &&
+      Math.hypot(...delta) <= (key === 'gate' ? 3 : key === 'shore' ? 50 : 120) && delta;
     if ((!src || src === 'offline') && i[2] !== 'e' && i[2] !== 'o' && st.mode !== 'fly') {
       // Optional arrival heading from a walking spot. A same-name place in a
       // different neighbourhood, shared URL or flight must keep its own view.
       const pin = globalThis.__jumpSpots?.find(p => p[0] === i[0] && Number.isFinite(p[3]) && Math.hypot(x - p[1], z - p[2]) < 1);
       const view = pin ? [x, z, pin[3]] : i[0] === '서울역' && Math.hypot(x + 584, z - 1178) < 2 ? [-502, 1289, 1.68]
         : /^왕십리역?$/.test(i[0]) && Math.hypot(x - 5300, z - 560) < 80 ? [5242, 560, -1.69] : null;
-      if (view) {
+      if (walk && st.mode === 'walk') {
+        x += walk[0];
+        z += walk[1];
+      } else if (view) {
         [x, z, st.camYaw] = view;
         st.camPitch = view[3] ?? -.04; st.yaw = st.camYaw - Math.PI;
       }
@@ -104,7 +106,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
       [st.camYaw, st.camPitch] = angle;
       st.yaw = st.camYaw - Math.PI;
     }
-    if (!ns) remember(i, angle);
+    if (!ns) remember(i, walk ? { [key]: walk } : angle);
     return { ok: true, lat: a, lon: o, label: i[0], source: src };
   };
   // 영어로 찾기 ("Gyeongbokgung", "Busan", "Haeundae"): 로마자 표기(즉시)와 en.json 번역(불러온 뒤)을 함께 비교한다
@@ -201,10 +203,11 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     }
     return results;
   };
-  let guide;
+  // Explicitly pinned regional stops live only in this search manager.
+  let guide, keptTrip;
   // 17차: 영어 화면의 이름은 사전이나 로마자로, 로마자로만 읽은 이름은 '(한국어)'를 함께 (사용자 규칙). 이미 옮긴 글은 다시 옮기지 않게 translate=no
   const enN = (s, sub) => { const x = I(); if (!x?.on || !x.name || !/[가-힣]/.test(s || '')) return esc(s); return `<span translate="no">${esc(sub ? String(s).split(/\s*,\s*/).filter(Boolean).map(p => x.name(p, 'place')).join(', ') : x.name(s, 'place'))}</span>`; };
-  const row = (i,k) => fmt(SR.row, { a: k === ai ? ' class=a' : '', c: i[2], i: k, n: enN(i[0]), s: enN(i[1], 1), t: i[5] || '', d: dist(i).toFixed(1) });
+  const row = (i,k) => fmt(SR.row, { a: k === ai ? ' class=a' : '', c: i[2], i: k, n: enN(i[0]), s: enN(i[1], 1), t: i[5] || '', d: distanceFrom(i, guide?.pager?.current?.origin ?? pos).toFixed(1) });
   let pendingTrails, disposeTrails;
   const trailText = (ko, en) => doc.documentElement?.lang === 'en' ? en : ko;
   const trailLabel = () => trailText('걷기와 자전거 코스', 'Walking and cycling routes');
@@ -264,7 +267,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     if (!e && q[1]) for (const place of nom) appendUnique(vw, place);
     if (ai >= vw.length) ai = 0;
     const nav = (a, k, h, cls = '', end = '') => `<nav${cls}><b>${h}</b>${a.map((j, i) => `<button data-${k}=${i}>${enN(j[0])}</button>`).join('')}${end}</nav>`; // 머리글은 글자로 (CSS content는 영어로 바뀌지 않음)
-    ls.innerHTML = (q || tab !== 'a' ? '' : '<button data-g=1>내 위치로 가기</button>' + nav(QUICK_JUMPS, 'q', '서울 명소') + nav(KOREA_QUICK_JUMPS, 'k', '수도권, 전국', ' class=kr', '<button data-region=menu>지역 탐색</button>') + nav(NORTH_JUMPS, 'n', '북한', ' class=kr', '<button data-tour=open>명소 더보기</button>' + (hereNorth() ? '<button data-tour=gallery>입체 전시</button>' : '')))
+    ls.innerHTML = (q || tab !== 'a' ? '' : '<button data-g=1>내 위치로 가기</button>' + nav(QUICK_JUMPS, 'q', '서울 명소') + nav(KOREA_QUICK_JUMPS, 'k', '수도권, 전국', ' class=kr', '<button data-region=menu>지역 탐색</button>' + (keptTrip ? '<button data-region="access:tripresume">보관한 일정</button>' : '')) + nav(NORTH_JUMPS, 'n', '북한', ' class=kr', '<button data-tour=open>명소 더보기</button>' + (hereNorth() ? '<button data-tour=gallery>입체 전시</button>' : '')))
       + (e && !e.ok ? `<div><b>${ds.oob}</b></div>`
         : trailEntry(q) + (vw.map(row).join('') || (q ? '<p>검색 결과가 없어요. 네이버,카카오,구글 지도 URL이나 좌표를 붙여넣어 보세요</p>' : '')));
     previewRow(vw[ai]);
@@ -322,9 +325,14 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
       const mod = await import('./regional/guide.js');
       if (request.signal.aborted) return;
       const result = await mod.regionalGuide(action, {
-        query, pos: { x: pos.x, z: pos.z }, romanize: romanizeKo, signal: request.signal, previous, enN, assetUrl
+        query, pos: { x: pos.x, z: pos.z }, romanize: romanizeKo, signal: request.signal, previous, enN, assetUrl, kept: keptTrip
       });
       if (guide !== pending || request.signal.aborted) return;
+      // A superseded or closed guide must never replace the pinned list.
+      if (Object.hasOwn(result, 'tripUpdate')) {
+        keptTrip = result.tripUpdate;
+        delete result.tripUpdate;
+      }
       guide = result;
     } catch {
       if (guide !== pending || request.signal.aborted) return;

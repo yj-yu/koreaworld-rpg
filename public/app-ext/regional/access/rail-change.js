@@ -2,6 +2,21 @@
 export const MIN_CHANGE = 10;
 export const MAX_CHANGE = 120;
 const DAY = 1440;
+const WINDOW = 120;
+const WINDOWS = DAY / WINDOW;
+
+// At busy interchanges the same arrival list is searched by hundreds of
+// trains. Group by clock time only. Keep absolute minutes for service-day
+// checks and keep input order for otherwise equal journeys.
+function byClock(calls) {
+  const bins = new Array(WINDOWS);
+  for (let j = 0; j < calls.length; j += 2) {
+    const at = calls[j + 1];
+    const slot = Math.floor((at % DAY) / WINDOW);
+    (bins[slot] ??= []).push(calls[j], at);
+  }
+  return bins;
+}
 // Validated coordinates have |z| <= 510000 and |x| <= 450000.
 // The stride exceeds the entire z range and the key fits in a safe integer.
 const coordinate = p => p[1] * 1048576 + p[2];
@@ -38,28 +53,43 @@ export function connections(out, incoming, day) {
     }
   }
   const best = new Array(out.places.length);
+  const windows = [];
   for (const next of incoming.trips) {
     const end = 2879 - next[3];
     for (let i = 4; i < next.length; i += 2) {
-      const via = shared[next[i]], calls = arrivals[via];
-      if (!calls) continue;
+      const via = shared[next[i]], all = arrivals[via];
+      if (!all?.length) continue;
       const start = 2879 - next[i + 1];
-      for (let j = 0; j < calls.length; j += 2) {
-        const trip = calls[j], at = calls[j + 1];
-        if (trip[1] === next[1] && trip[2] === next[2]) continue;
-        // Align the connecting service with the first eligible departure.
-        // A post-midnight call can originate on the preceding service day.
-        const shift = Math.ceil((at + MIN_CHANGE - start) / DAY);
-        const change = start + shift * DAY, wait = change - at;
-        if (wait > MAX_CHANGE || !(next[0] & (1 << ((day + shift + 7) % 7)))) continue;
-        const arrive = end + shift * DAY;
-        if (arrive >= DAY * 2 || arrive <= trip[3]) continue;
-        if (!prefer(arrive, trip[3], wait, best[via])) continue;
-        best[via] = {
-          via, leave: trip[3], at, change, arrive, wait,
-          firstType: trip[1], firstNo: trip[2], secondType: next[1], secondNo: next[2]
-        };
+      // A small station is cheaper to scan directly. Index the others only
+      // when a connecting train actually calls there.
+      if (all.length <= 64) consider(all, via, start, end, next);
+      else {
+        const bins = windows[via] ??= byClock(all);
+        const first = Math.floor((start + DAY - MAX_CHANGE) / WINDOW);
+        const last = Math.floor((start + DAY - MIN_CHANGE) / WINDOW);
+        for (let slot = first; slot <= last; slot++) {
+          const calls = bins[slot % WINDOWS];
+          if (calls) consider(calls, via, start, end, next);
+        }
       }
+    }
+  }
+  function consider(calls, via, start, end, next) {
+    for (let j = 0; j < calls.length; j += 2) {
+      const trip = calls[j], at = calls[j + 1];
+      if (trip[1] === next[1] && trip[2] === next[2]) continue;
+      // Align the connecting service with the first eligible departure.
+      // A post-midnight call can originate on the preceding service day.
+      const shift = Math.ceil((at + MIN_CHANGE - start) / DAY);
+      const change = start + shift * DAY, wait = change - at;
+      if (wait > MAX_CHANGE || !(next[0] & (1 << ((day + shift + 7) % 7)))) continue;
+      const arrive = end + shift * DAY;
+      if (arrive >= DAY * 2 || arrive <= trip[3]) continue;
+      if (!prefer(arrive, trip[3], wait, best[via])) continue;
+      best[via] = {
+        via, leave: trip[3], at, change, arrive, wait,
+        firstType: trip[1], firstNo: trip[2], secondType: next[1], secondNo: next[2]
+      };
     }
   }
   return best.filter(Boolean).sort((a, b) => a.arrive - b.arrive || b.leave - a.leave || a.via - b.via);

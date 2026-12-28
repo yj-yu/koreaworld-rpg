@@ -16,7 +16,7 @@ export function selectNature([regions, groups], plan, { romanizeKo, xz, distance
     if (plan.kind) {
       if (kind !== plan.kind) continue;
     } else {
-      const keys = /[a-z]/.test(plan.name) ? [en, normalize(romanizeKo(name))] : [normalize(name)];
+      const keys = /^[a-z]/.test(plan.name) ? [en, normalize(romanizeKo(name))] : [normalize(name)];
       if (!keys.some(k => k.startsWith(plan.name))) continue;
       exact = keys.includes(plan.name);
     }

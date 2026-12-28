@@ -514,7 +514,32 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         // 전국 여행 요약(도장 수, 도시 사이 이동 거리 추정)과 공유 문구 복사: 모듈이 옛 판이면 없음
         // 여행 업적: 놀이마다 배지와 막대, 가장 가까운 다음 추천(지도 표시, 가기)
         // 오늘의 도시: 지금 도시(서울이면 가장 가까운 도시)의 날씨,장날,축제,야시장,맛
-        if (cd.todayCard) { const v = cd.todayCard(P.x, P.z); if (v) addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
+        // Locations in either directory reuse the ordinary map and travel actions.
+        const directoryOptions = () => {
+          const map = window.__game?.map;
+          return {
+            position: P, toXZ, cities: cd.core?.cities,
+            mark: map && ((x, z, label) => {
+              toggle(false);
+              map.dest = { x, z, label };
+              onToast?.('🧭 ' + label);
+            }),
+            travel: (x, z, name) => { toggle(false); teleport(x, z, name); },
+          };
+        };
+        if (cd.todayCard) {
+          const v = cd.todayCard(P.x, P.z);
+          if (v) {
+            const actions = v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }]);
+            actions.push(['지역 국가유산 찾기', async () => {
+              try {
+                const mod = await import(new URL('../journey/heritage-directory.js', import.meta.url).href);
+                if (open && tab === CTAB && tok === cityTok) await mod.openHeritageDirectory(directoryOptions());
+              } catch { onToast?.('등록 자료를 불러오지 못했습니다.'); }
+            }]);
+            addCard(v.got, v.title, v.desc, actions);
+          }
+        }
         if (cd.achieveCard) { const v = cd.achieveCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])).classList.add('q-passport'); }
         // 여행 돌아보기: 도장 50개면 열리는 한 장 요약
         if (cd.reviewCard) { const v = cd.reviewCard(); addCard(v.got, v.title, v.desc, []); }
@@ -578,7 +603,22 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         // 도시 퀴즈 기록(꺼 두었으면 다시 켜기)
         // 정상 전망: 높은 곳에서 직접 둘러보기 도장
         // 시티 투어 버스: 도시를 골라 출발하면 미니맵 고리와 다음 정류장 목적지
-        if (cd.tourCard) { const v = cd.tourCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
+        if (cd.tourCard) {
+          // Keep the journey open for province changes. Replace only this card.
+          function showTours(previous) {
+            const v = cd.tourCard(P.x, P.z);
+            const card = addCard(v.got, v.title, v.desc, v.btns.map(([b, f, browse]) => [b, () => {
+              if (!browse) { toggle(false); f(); return; }
+              f();
+              showTours(card);
+            }]));
+            if (previous) {
+              previous.replaceWith(card);
+              card.scrollIntoView?.({ block: 'nearest' });
+            }
+          }
+          showTours();
+        }
         // 역 수집가: 지방 도시철도 역 출입구에 걸어서 들러 노선 배지
         // 해돋이, 해넘이 도장: 바닷가에서 시간대를 맞추고 해 쪽을 바라보기
         // 숨은 명소 핀: 광역시마다 지나치기 쉬운 것
@@ -608,7 +648,17 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         if (cd.meteorCard) { const v = cd.meteorCard(); addCard(v.got, v.title, v.desc, []); }
         if (cd.bellCard) { const v = cd.bellCard(); addCard(v.got, v.title, v.desc, []); }
         if (cd.festCard) { const f = cd.festCard(P.x, P.z); addCard(f.got, f.title, f.desc, f.go ? [['🎉 지금 축제로', () => { toggle(false); f.go(); }]] : []); }
-        if (cd.marketCard) { const m = cd.marketCard(P.x, P.z); addCard(m.got, m.title, m.desc + (m.haggle || ''), m.go ? [['🧺 가장 가까운 장으로', () => { toggle(false); m.go(); }]] : []); }
+        if (cd.marketCard) {
+          const m = cd.marketCard(P.x, P.z);
+          const buttons = m.go ? [['🧺 가장 가까운 장으로', () => { toggle(false); m.go(); }]] : [];
+          buttons.push(['지역 장날 찾기', async () => {
+            try {
+              const mod = await import(new URL('../journey/market-directory.js', import.meta.url).href);
+              if (open && tab === CTAB && tok === cityTok) await mod.openMarketDirectory(directoryOptions());
+            } catch { onToast?.('장날 자료를 불러오지 못했습니다.'); }
+          }]);
+          addCard(m.got, m.title, m.desc + (m.haggle || ''), buttons);
+        }
         // 광역시 기차 순례: 하루 안에 기차로 광역시 5곳, 오늘 진행과 다음 기차
         if (cd.hopperCard) { const v = cd.hopperCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
         // 철도 여행자(KTX,SRT 역 도장): 노선마다, '다음 역으로'는 그 노선의 가장 가까운 미도장 역으로
@@ -618,7 +668,27 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
           const actions = c.btns || [[QB.go, c.go]];
           addCard(c.got, c.title, c.desc, actions.map(([b, f]) => [b, () => { toggle(false); f(); }]), `<small>${c.blurb}</small>`);
         }
-        for (const c of cd.cards(P.x, P.z)) addCard(c.got, c.title, c.desc, c.here ? [['🧭 다음 발견 표시', () => { toggle(false); cd.mark(P.x, P.z); }]] : [[QB.go, () => { toggle(false); c.go(); }]]);
+        // Materialize a single page. Freeze the order while this modal is open.
+        const cities = cd.cards(P.x, P.z, true);
+        const appendCities = start => {
+          if (tok !== cityTok || tab !== CTAB || !open) return;
+          const end = Math.min(cities.length, start + 18);
+          let first;
+          for (const c of cities.slice(start, end)) {
+            const actions = c.here ? [['🧭 다음 발견 표시', () => { toggle(false); cd.mark(P.x, P.z); }]]
+              : [[QB.go, () => { toggle(false); c.go(); }]];
+            const card = addCard(c.got, c.title, c.desc, actions);
+            first ||= card;
+          }
+          if (end < cities.length) {
+            const more = addCard(false, '도시 도장', end + ' / ' + cities.length, [['도시 더 보기', () => {
+              more.remove();
+              appendCities(end);
+            }]]);
+          }
+          if (start) first?.querySelector('button')?.focus({ preventScroll: true });
+        };
+        appendCities(0);
       }).catch(() => {});
     } else if (tab === ATAB) {
       const tok = ++cityTok;

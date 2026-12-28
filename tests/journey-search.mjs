@@ -23,7 +23,14 @@ const has = (n, sub) => { const r = by.get(n); assert.ok(r, 'missing ' + n); ass
 for (const c of PHOTO_DATA.cities) for (const [n] of c.spots) has(n, '사진 명소');
 for (const c of FOOD_DATA.cities) for (const [n] of c.spots) has(n, '맛 지도');
 for (const c of CITY_DATA.cities) for (const [n] of c.spots) has(n, '도시 도장');
-for (const [n] of RAIL_DATA.stations) has(/역$/.test(n) ? n : n + '역', '🚄');
+const { createRailCore } = await import('../public/journey/rail-core.js');
+for (const { name: n, x, z } of createRailCore(RAIL_DATA, toXZ, {}).stations) {
+  const label = /역$/.test(n) ? n : n + '역';
+  const r = has(label, '🚄');
+  assert.equal(r[2], 's', label + ' must be on the station tab');
+  assert.equal(r[3], x, label + ' rail easting');
+  assert.equal(r[4], z, label + ' rail northing');
+}
 const t = has('태화강전망대', '울산 📸 사진 명소');
 assert.equal(t[2], 'p');
 const [tx, tz] = toXZ(...PHOTO_DATA.cities.find(c => c.id === '울산').spots.find(s => s[0] === '태화강전망대').slice(2, 4));
@@ -45,10 +52,50 @@ assert.ok(src.includes("jp = import(/* @vite-ignore */ new URL('journey/search-i
 assert.ok(/const teleportByInput = async txt => \{[\s\S]{0,400}init\(\); await (?:jp;|Promise\.all\(\[jp\b)/.test(src), 'teleportByInput waits for the rows');
 assert.ok(existsSync(new URL('public/journey/search-index.js', root)));
 // 같은 자료를 다시 받아도 한 번만 넣는다. 동명 장소의 거리별 구분은 nav-search-nationwide에서 검증한다.
-// Exercise the same insertion function used by journey rows and late map extensions.
-const insert = src.match(/const pushDb = (row => \{[\s\S]*?\n  \});/);
-assert.ok(insert, 'search row insertion function');
-const pins = [], pushPin = vm.runInNewContext('(' + insert[1] + ')', { db: pins, seen: new Map() });
+assert.ok(src.includes('const { db, pushDb } = searchRows()'));
+const { searchRows } = await import('../public/app-ext/search-rows.js');
+const wonju = by.get('원주역');
+for (const subtitle of ['', undefined, wonju[1].split(', ')[0]]) {
+  const pins = searchRows();
+  const plain = [wonju[0], subtitle, ...wonju.slice(2)];
+  pins.pushDb([...plain]);
+  pins.pushDb([...wonju]);
+  pins.pushDb([...plain]);
+  assert.deepEqual(pins.db, [wonju], 'retain the train icon without repeating existing text');
+}
+const atlas = JSON.parse(readFileSync(new URL('public/data/korea-atlas.json', root)));
+for (const [label, sub, kind, lat, lon] of atlas.places) {
+  const rail = by.get(label);
+  if (!rail?.[1].includes('🚄')) continue;
+  const atlasRow = [label, sub, kind, ...toXZ(lat, lon)];
+  for (const order of [[rail, atlasRow], [atlasRow, rail]]) {
+    const pins = searchRows();
+    for (let pass = 0; pass < 3; pass++) for (const row of order) pins.pushDb([...row]);
+    assert.equal(pins.db.length, 1, label + ' duplicate rail and map targets');
+    assert.deepEqual(pins.db[0].slice(2), rail.slice(2), label + ' use the railway location');
+    assert.equal(pins.db[0][1], sub + ', ' + rail[1], label + ' district and lines appear once');
+    const other = [...atlasRow];
+    other[3] += 5000;
+    pins.pushDb(other);
+    assert.equal(pins.db.length, 2, label + ' keep a distant namesake');
+  }
+}
+const { db, pushDb } = searchRows();
+rows.forEach(pushDb);
+rows.forEach(r => pushDb(r.slice()));
+assert.deepEqual(db, rows);
+const before = db.length;
+for (let pass = 0; pass < 2; pass++) {
+  pushDb(['고성', '강원', 'l', 1, 2]);
+  pushDb(['고성', '경남', 'l', 3, 4]);
+  pushDb(['고성', '경남', 'l', 3, 5]);
+  pushDb(['고성', '경남', 'p', 3, 5]);
+  pushDb(['고성', '경남|해안', 'p', 3, 5]);
+  pushDb(['고성|경남', '해안', 'p', 3, 5]);
+}
+assert.equal(db.length, before + 6, 'retain same-name places and literal separators');
+
+const { db: pins, pushDb: pushPin } = searchRows();
 const original = [...rows[0]], enriched = Object.assign([...original], { en: 'Museum' });
 pushPin(original);
 pushPin(enriched);

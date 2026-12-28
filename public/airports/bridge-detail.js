@@ -6,6 +6,7 @@ function stripe(batch,pt,x,z,dx,dz,width,h,col) {
 }
 
 const amber=0xf6bd47, steel=0xbfcbd3, ink=0x263442;
+const mint=0x65e0bf;
 
 export function bridgeFloor(trim,pt,elbow) {
   for(let z=-20;z>elbow;z-=3)
@@ -15,6 +16,44 @@ export function bridgeFloor(trim,pt,elbow) {
   for(const x of [-.18,-.76])
     for(const side of [-1,1])
       stripe(trim,pt,x,elbow+.32*side,-.3,-.32*side,.096,.029,amber);
+  // Returning passengers turn right here, opposite the boarding marks.
+  for(const dz of [.4,.97])
+    for(const side of [-1,1])
+      stripe(trim,pt,.32+.26*side,elbow+dz,-.26*side,.29,.096,.029,mint);
+}
+
+// One sign is fixed to the door bumper and the other to the ceiling at
+// the hall end of the sleeve. Both turns are right from the viewer's side.
+function turnSign(mesh,pt,x,elbow,hall) {
+  const face=hall?-1:1;
+  const p=(u,v,layer=.006)=>pt(x+layer*face,elbow-u*face,2.15+v);
+  mesh.quad(p(-.59,-.155,0),p(.59,-.155,0),p(.59,.19,0),p(-.59,.19,0),hall?0x075744:0x183756);
+  const color=hall?0xffffff:amber;
+  function stroke(u,v,dx,dy,w=.038){
+    const k=w*.5/Math.hypot(dx,dy),a=-dy*k,b=dx*k;
+    mesh.quad(p(u-a,v-b),p(u+dx-a,v+dy-b),p(u+dx+a,v+dy+b),p(u+a,v+b),color);
+  }
+  // Bent stem distinguishes turning at the end from moving sideways now.
+  stroke(.1,-.106,0,.152,.052);
+  stroke(.074,.046,.34,0,.052);
+  for(const s of [-1,1])stroke(.32,.046+s*.094,.1,-s*.094,.052);
+  if(hall){
+    // Door frame and a person walking out toward the arrow.
+    stroke(-.44,-.116,0,.25);
+    stroke(-.44,.115,.16,0);
+    stroke(-.197,.076,0,.055,.055);
+    stroke(-.27,-.026,.042,.087,.055);
+    stroke(-.27,-.026,-.092,-.075);
+    stroke(-.27,-.026,.105,-.079);
+    stroke(-.23,.027,.102,-.008);
+  }else{
+    // Aircraft silhouette seen from above.
+    stroke(-.267,-.121,0,.269,.055);
+    for(const s of [-1,1]){
+      stroke(-.267,.054,s*.165,-.076,.05);
+      stroke(-.267,-.079,s*.077,-.037,.034);
+    }
+  }
 }
 
 // The entire last section must retract with the aircraft seal. Heights
@@ -26,9 +65,12 @@ export function aircraftSleeve(sleeve,pt,box,elbow,jetX,sill) {
   b(center,0,span,2.94,-.22,.23,0x657081);
   b(center,0,span,2.94,2.34,.22,0xcad3db);
   b(jetX+1.8,0,1.18,2.9,1.96,.52,0x333c48);
+  turnSign(sleeve,pt,jetX+2.4,elbow,false);
+  turnSign(sleeve,pt,-1.55,elbow,true);
   for(let i=2;i<=7;i++) {
     paint(-i,-1.3,0,2.6,.055,.015,steel);
-    b(-i,0,.15,.82,2.3,.05,0xffffff);
+    // Recessed fixtures expose only the diffuser below the ceiling.
+    paint(-i,.41,0,-.82,.15,2.334,0xffffff);
   }
   for(const side of [-1,1]) {
     b(center,side*1.39,span,.18,0,2.4,0x98a6ae);

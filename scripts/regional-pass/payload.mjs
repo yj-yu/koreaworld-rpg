@@ -17,8 +17,8 @@ export function localImports(body) {
   const statics = new Set();
   const deferred = new Set();
   for (const line of body.split('\n')) {
-    const match = line.match(/^\s*(?:import|export)\s+(?:[^'"]*?\s+from\s*)?['"]\.\/([a-z0-9-]+\.js)['"]/);
-    if (match) statics.add(match[1]);
+    const match = line.match(/^\s*(?:import|export)\s+(?:[^'"]*?\s+from\s*)?['"](\.\.?\/[a-z0-9-]+\.js)['"]/);
+    if (match) statics.add(match[1].replace(/^\.\//,''));
   }
   for (const [,name] of body.matchAll(/\bimport\(\s*['"]\.\/([a-z0-9-]+\.js)['"]\s*\)/g)) {
     deferred.add(name);
@@ -73,6 +73,11 @@ const themes = [
 
 export function payload(root=publicRoot) {
   const modules = readDir(moduleDir,'.js',root);
+  // Cold journeys also fetch the shared marker registry. Keep it in
+  // the module graph so later views can reuse the cached module.
+  const pins = '../map-pins.js';
+  const body = readFileSync(new URL(moduleDir+pins,root));
+  modules.set(pins,{...bytes(body),...localImports(body.toString())});
   const packs = readDir(dataDir,'.json',root);
   const home = closure(modules,['index.js']);
   const all = closure(modules,['index.js'],{dynamic:true});

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { romanizeKo } from '../src/road-name-roman.js';
-import { kinds, districtKey, pageFor, prefix, queryPlan } from '../public/app-ext/nature-query.js';
+import { districts, kinds, districtKey, pageFor, prefix, queryPlan } from '../public/app-ext/nature-query.js';
 import { lookupNature, selectNature } from '../public/app-ext/nature-search.js';
 
 const folder = new URL('../public/data/nature-search/', import.meta.url);
@@ -61,6 +61,35 @@ for (const q of ['대청봉', 'Daecheongbong', '대청봉'.normalize('NFD'), 'Da
 }
 assert.equal(search('임실군 국사봉')[0][0], '국사봉');
 assert.equal(search('국사봉').length, 14);
+// Both directions must lead to the same bounded page, even for a district
+// with a stem ending in 구 (양구군) or a one-syllable borough (중구).
+assert.deepEqual(districts, [...new Set([...regions].map(r => r.split(' ')[1]))].sort());
+for (const district of districts) {
+  const short = district.length > 2 ? district.slice(0, -1) : district;
+  const key = districtKey(district, romanizeKo);
+  for (const q of [short + ' 산', '산 ' + district, 'peaks in ' + key]) {
+    const plan = queryPlan(q, romanizeKo);
+    assert.equal(plan.key, key + '/peak', q);
+    assert.equal(plan.region, district, q);
+  }
+}
+assert.equal(search('안산 옹진군')[0][0], '안산');
+assert.equal(search('영주 용마루공원II')[0][0], '용마루공원II');
+assert.equal(search('남원시 쉼터/샘')[0][0], '쉼터/샘');
+assert.equal(queryPlan('https://example.org/산', romanizeKo), undefined);
+assert.equal(search('부산 제1수원지 서구')[0][0], '부산 제1수원지');
+assert.equal(search('창원시 (제2금강산)')[0][0], '(제2금강산)');
+const summit = search('속초시 대청봉');
+assert.equal(summit[0][0], '대청봉');
+for (const q of ['속초 대청봉', '강원도 속초 대청봉', '강원특별자치도 대청봉',
+  '대청봉 속초시 강원', 'Daecheongbong in Sokcho', 'Sokcho-si Daecheongbong']) {
+  assert.deepEqual(search(q), summit, q);
+}
+assert.deepEqual(search('경상남도 속초 대청봉'), []);
+assert.deepEqual(search('전라남도 신안 섬'), search('신안군 섬'));
+assert.deepEqual(search('beaches in Jeju-si'), search('제주시 해변'));
+assert.deepEqual(search('경주 reservoirs'), search('경주시 저수지'));
+assert.equal(queryPlan('Mount Hallasan', romanizeKo).name, 'mounthallasan');
 const islands = search('신안군 섬');
 assert.equal(islands.length, 14);
 for (const query of ['신안 섬', '전남 신안군 섬', 'Sinan islands', 'Sinan-gun island']) {
@@ -91,6 +120,8 @@ try {
   assert.equal(requests, 0);
   assert.deepEqual((await lookupNature('신안군 섬', opts)).map(hit => hit.row), islands);
   assert.equal(requests, 1);
+  assert.deepEqual((await lookupNature('대청봉 속초시', opts)).map(hit => hit.row), summit);
+  assert.equal(requests, 2, 'one page for a district-qualified name');
   for (const response of [new Response('invalid'), new Response('', { status: 404 })]) {
     globalThis.fetch = async () => response;
     assert.deepEqual(await lookupNature('대청봉', opts), []);

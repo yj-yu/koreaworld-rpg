@@ -59,10 +59,55 @@ export function namePlan(ranges, prefix) {
   if (!prefix) return [];
   const pages = [];
   const limit = prefix + '\uffff';
-  for (let i = 0; i < ranges.length; i++) {
-    const [first, last] = ranges[i];
-    if (first > limit) break;
-    if (last >= prefix) pages.push({ page: i });
+  let low = 0, high = ranges.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (ranges[mid][1] < prefix) low = mid + 1;
+    else high = mid;
+  }
+  for (let page = low; page < ranges.length && ranges[page][0] <= limit; page++) {
+    pages.push({ page });
   }
   return pages;
+}
+
+// Modern leading jamo and compatibility consonants share 19 positions.
+const order = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const code = i => String.fromCharCode(97 + i);
+
+export function initialKey(name) {
+  let key = '';
+  for (let i = 0; i < name.length; i++) {
+    const n = name.charCodeAt(i) - 0xac00;
+    if (n >= 0 && n < 11172) key += code(Math.floor(n / 588));
+  }
+  return key;
+}
+
+// A final group of consonants after a locality has the same meaning as
+// "county / initials". Leave spaced initials and explicit slashes alone.
+// Resolve the locality through areaPrefix, including its unknown-area guard.
+export function initialQuery(text) {
+  if (!text || text.length > 100 || text.includes('/') || !/[ㄱ-ㅎᄀ-ᄒ]/.test(text)) return text;
+  const normalized = text.normalize('NFC');
+  const suffix = /\s[ㄱ-ㅎᄀ-ᄒ][ㄱ-ㅎᄀ-ᄒ\s]*$/.exec(normalized);
+  if (!suffix) return text;
+  const area = normalized.slice(0, suffix.index);
+  if (!/[가-힣a-z]/i.test(area)) return text;
+  return area + '/' + normalized.slice(suffix.index + 1);
+}
+
+// Reserve pure consonant prefixes, optionally after a district.
+export function initialPrefix(text) {
+  if (!text || text.length > 100 || !/[ㄱ-ㅎᄀ-ᄒ]/.test(text)) return '';
+  const slash = text.indexOf('/');
+  if (slash >= 0 && !text.slice(0, slash).trim()) return '';
+  let key = '';
+  for (const c of text.slice(slash + 1)) {
+    if (/\s/.test(c)) continue;
+    const i = c >= 'ᄀ' && c <= 'ᄒ' ? c.charCodeAt(0) - 0x1100 : order.indexOf(c);
+    if (i < 0) return '';
+    key += code(i);
+  }
+  return key;
 }

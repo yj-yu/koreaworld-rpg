@@ -180,8 +180,11 @@ Miryang includes
 of the two sources above. Interpolated times are estimates. The game considers
 next-day service before 03:00 for searches starting at 21:00 or later.
 A 2 km margin around the 32 km cells covers the search diameter. The phone
-fetches only one of 16 lookup files, at most 28,287 bytes in this release.
-The KSB2 header distinguishes staggered grid pages from cached KSB1 pages.
+fetches only one of 16 lookup files, at most 23,662 bytes in this release.
+The KSB3 header prevents mixing these pages with cached KSB1 or KSB2 grids.
+Four consecutive rows start on pages 0, 2, 4 and 13. Each new band shifts
+four pages east. The shifts minimize the largest file for this shelter set
+among four-row patterns with distinct pages at each corner and this band stride.
 
 ```sh
 node tests/regional-city-hubs.mjs

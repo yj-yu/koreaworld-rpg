@@ -68,6 +68,8 @@ const inc = k => { st[k] = (st[k] || 0) + 1; };
 for (const p of raw) {
   const kind = p.c; if (!out[kind] && kind !== 'fountain') continue;
   let x = (p.lon - O.lon) * O.kx, z = -(p.lat - O.lat) * O.kz;
+  // The Mulbit splash pad has its own two mapped surfaces and jets.
+  if (kind === 'fountain' && Math.hypot(x+4346,z-3980.4)<3) continue;
   const { B, R } = near(x, z);
   if (kind === 'fountain') { fountain(p, x, z, B, R); continue; }
   // 수거함,우체통은 OSM에서 건물 벽에 붙여 찍힌 경우가 많다: 4 m 안 벽 밖으로 내놓는다(등을 벽에)

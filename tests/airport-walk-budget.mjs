@@ -9,6 +9,7 @@ import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import * as T from '../src/three-ns.js';
+import { batch } from '../public/airports/geometry.js';
 import { decode } from '../public/app-ext/craft-pack.js';
 
 const directory = new URL('../public/airports/', import.meta.url);
@@ -55,6 +56,27 @@ function canvas() {
     createLinearGradient: gradient, createRadialGradient: gradient
   }, { get: (source, key) => source[key] ?? noop });
   return { getContext: () => context };
+}
+
+// Check the three material paths independently of the terminal layout.
+function checkBatchAttributes() {
+  const map = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  for (const material of [new T.MeshStandardMaterial({ map }), new T.MeshStandardMaterial(), new T.MeshBasicMaterial()]) {
+    const surface = batch(T, new T.Group(), material);
+    surface.quad([0, 0, 0], [0, 0, 1], [1, 0, 1], [1, 0, 0], 0xffffff, 3, 2);
+    const { geometry } = surface.finish();
+    const { position, color, uv, normal } = geometry.attributes;
+    assert.equal(position.count, 4);
+    assert.equal(color.count, 4);
+    assert.equal(geometry.index.count, 6);
+    if (material.map) assert.deepEqual([...uv.array], [0, 0, 3, 0, 3, 2, 0, 2]);
+    else assert.equal(uv, undefined, 'untextured panels need no UV buffer');
+    if (material.isMeshBasicMaterial) assert.equal(normal, undefined, 'unlit signs need no normal buffer');
+    else assert.deepEqual([...normal.array], [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]);
+    geometry.dispose();
+    material.dispose();
+  }
+  map.dispose();
 }
 
 function geometryBytes(root) {
@@ -216,6 +238,7 @@ if (process.argv[2] === '--base') versions.push(await modules(process.argv[3] ||
 const saved = globalThis.document;
 try {
   globalThis.document = { createElement: canvas };
+  checkBatchAttributes();
   benchmark(versions);
 } finally {
   if (saved === undefined) delete globalThis.document;

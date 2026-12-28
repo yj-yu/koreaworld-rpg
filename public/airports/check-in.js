@@ -29,7 +29,7 @@ export function regionalCheckIn() {
     // The outer lanes stop at z=13.28 in front of the bag terminals.
     const drop=z>=13.27 && z<14.25 && Math.abs(Math.abs(x)-7.14)<.76;
     const near=z>kioskZ+.36 && z<kioskZ+1.29 && Math.abs(Math.abs(x)-kioskX)<.63;
-    const at=drop?2:near?Math.sign(x):0;
+    const at=drop?2*Math.sign(x):near?Math.sign(x):0;
     if(at!==side){
       side=at;
       held=0;
@@ -61,6 +61,11 @@ export function regionalCheckIn() {
     const tag=matches(flight)?pass.tag:null;
     if(pass?.tag&&!tag)missed(toast);
     pass={slot:flight.slot, number:flight.number, to:flight.dest.code, label, tag};
+    if(tag){
+      toast(tr('{0}행 {1} / 01번 탑승구 / {2}석 / 수하물표 {3}').replace('{0}',pass.to)
+        .replace('{1}',pass.number).replace('{2}',label).replace('{3}',tag));
+      return;
+    }
     toast(tr('{0}행 {1} / 01번 탑승구 / {2}석 / 짐은 양쪽 끝에서 부치세요.')
       .replace('{0}',pass.to).replace('{1}',pass.number).replace('{2}',label));
   }

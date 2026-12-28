@@ -22,7 +22,11 @@ Each evidence row here starts with the itinerary ID. Each subsequent pair identi
 
 ## 검수 / Checks
 
-151개 시군에 단일 시군 300개와 이웃 시군 113개 코스가 있습니다. 시군 안에서는 세 곳을 잇고 구간별 직선거리 10km 이하와 총 15km 이하로 골랐습니다. 이웃 코스는 각 시군 두 곳씩, 시군 안에서 5km 이내, 시군 간 32km 이내입니다.
+9개 도의 153개 시군마다 다른 시군으로 넘어가지 않고 완주할 수 있는 코스가 있습니다. 단일 시군 310개와 이웃 시군 113개를 합쳐 423개입니다. 시군 안에서는 세 곳을 잇고 구간별 직선거리 10km 이하와 총 15km 이하로 골랐습니다. 이웃 코스는 각 시군 두 곳씩, 시군 안에서 5km 이내, 시군 간 32km 이내입니다.
+
+신안군 코스는 흑산도 안에서 예리항 관광안내소, 진리 지석묘군, 흑산성당을 잇습니다. 영덕군은 해맞이길의 관광안내소에서 출발합니다. 동명 안내소와 구분하기 위해 출처에 도로명 주소를 함께 기록했습니다.
+
+All 153 districts across the nine provinces have at least one self-contained outing. The 310 local routes and 113 links share some stops. The Sinan course stays on Heuksando. The Yeongdeok information centre is identified by street address because the source includes another centre with the same name.
 
 The initial screen compared six-decimal coordinates and district addresses against source extracts and checked for an ordinary game road within 120 m with dry terrain samples. This cannot guarantee admission, opening hours or road connectivity. Distances sum straight segments. Recheck the source and map before replacing a stop.
 

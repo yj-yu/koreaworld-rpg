@@ -85,7 +85,8 @@ export function seatPlan(st,room,run,time,toast){
 export function targetSeat(x,z,yaw,plan){
   const side=Math.sin(yaw);
   // Round out tiny projection errors at the aisle centre in parked aircraft.
-  const px=Math.abs(side)>.42?Math.sign(side)*.32:(Math.abs(x)<.001?0:x);
+  const lookingAcross=Math.abs(side)>.42;
+  const px=lookingAcross?Math.sign(side)*.32:(Math.abs(x)<.001?0:x);
   const near=seatNear(px,z,.95);
   // Favour the pass in its own row. Looking across the aisle still
   // selects that half row, and another seat can always be tapped.
@@ -93,7 +94,20 @@ export function targetSeat(x,z,yaw,plan){
   if(preferred && near?.row===preferred.row &&
       (preferred.side===near.side || px===0) && !plan.busy(preferred))return preferred;
   if(!near||!plan?.busy(near))return near;
-  return seatNear(px,z,1.5,s=>s.row===near.row&&s.side===near.side&&!plan.busy(s))||near;
+  // Keep a deliberate look towards a full side. Walking straight, offer
+  // the opposite seats if this whole side is occupied. All seats in a row
+  // share z and are contiguous, so compare only their lateral distances.
+  let start=seats.indexOf(near), best, distance=Infinity;
+  while(start && seats[start-1].row===near.row)start--;
+  for(let i=start;i<seats.length&&seats[i].row===near.row;i++){
+    const seat=seats[i], across=seat.side!==near.side;
+    if(seat===near || (across && lookingAcross) || plan.busy(seat))continue;
+    const delta=Math.abs(seat.x-px);
+    if(!best || (best.side!==near.side && !across) || (best.side===seat.side && delta<distance)){
+      best=seat;distance=delta;
+    }
+  }
+  return best||near;
 }
 
 export function cabinPrompt(act,plan,printed){
@@ -115,7 +129,7 @@ export function cabinPrompt(act,plan,printed){
   const actions=document.createElement('div');
   actions.style.cssText='display:flex;justify-content:center;max-width:calc(100vw - 16px);margin:auto';
   box.append(actions);
-  let row,choices=[],lastNear,lastText,lastKey,lastUp,lastBusy,lastDirection,lastLang;
+  let row,choices=[],lastNear,lastText,lastKey,lastUp,lastBusy,lastDirection,lastLang,lastLocked;
   function button(label,seat,disabled=false){
     const b=document.createElement('button');
     b.type='button';b.className='glass';b.textContent=label;b.disabled=disabled;
@@ -131,9 +145,9 @@ export function cabinPrompt(act,plan,printed){
     actions.append(b);
   }
   return {
-    offer(text,up,near,z){
+    offer(text,up,near,z,locked=false){
       const touch=document.body.classList.contains('mb-touch');
-      const key=touch?'':'E  ';
+      const key=touch||locked?'':'E  ';
       if(row?.row!==near?.row || row?.side!==near?.side){
         row=near;
         choices=near?seats.filter(s=>s.row===near.row&&s.side===near.side).sort((a,b)=>b.x-a.x):[];
@@ -151,13 +165,14 @@ export function cabinPrompt(act,plan,printed){
         box.hidden=!text&&!direction;
       }
       if(near===lastNear&&text===lastText&&up===lastUp&&key===lastKey&&
-         busyMask===lastBusy&&lang===lastLang)return;
+         busyMask===lastBusy&&lang===lastLang&&locked===lastLocked)return;
+      lastLocked=locked;
       lastNear=near;lastText=text;lastKey=key;lastUp=up;lastBusy=busyMask;lastLang=lang;
       box.hidden=!text&&!direction;
       actions.replaceChildren();
       box.style.bottom='calc('+(up?160:84)+'px + env(safe-area-inset-bottom,0px))';
       if(!text)return;
-      if(!near){button(key+tr(text));return;}
+      if(!near||locked){button(key+tr(text),undefined,locked);return;}
       for(const seat of choices){
         const busy=plan?.busy(seat);
         const label=busy?seat.label+' ×':seat===near?key+seat.label+' '+tr(text):seat.label;

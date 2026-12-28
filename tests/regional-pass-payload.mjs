@@ -5,11 +5,12 @@ const example = [
   "import {catalog} from './reader.js';",
   "export {load} from './load.js';",
   "import './init.js';",
+  "import {setPin} from '../map-pins.js';",
   "const next = () => import('./detail.js');",
   "const retry = () => import('./detail.js');"
 ].join('\n');
 assert.deepEqual(localImports(example),{
-  statics:['reader.js','load.js','init.js'],
+  statics:['reader.js','load.js','init.js','../map-pins.js'],
   deferred:['detail.js']
 });
 const graph = new Map([
@@ -28,7 +29,9 @@ assert.throws(()=>summarize(graph,['missing']),/Unknown/);
 const {dormant,views,data,code} = payload();
 assert.deepEqual(dormant,[]);
 assert.deepEqual(views.open.files,[]);
-assert.deepEqual(views.open.js,['catalog.js','index.js','planner.js','progress.js']);
+assert.deepEqual(views.open.js,['../map-pins.js','catalog.js','index.js','planner.js','progress.js']);
+assert.equal(views.open.requests,5);
+assert.ok(code['../map-pins.js'].gzip>0);
 assert.ok(views.open.gzip<=10000);
 assert.deepEqual(views.directory.files,['atlas.json']);
 assert.ok(views.directory.gzip<=15000);

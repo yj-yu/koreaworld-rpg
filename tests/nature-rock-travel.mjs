@@ -2,10 +2,13 @@
 // Travel through all five loaded mountain sets with the browser helper
 // worker, using the same Three.js buffers, textures and colliders as play.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
-const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+// The Node checks run before the browser step exports CHROMIUM_PATH.
+const executablePath = [process.env.CHROMIUM_PATH, '/usr/bin/google-chrome', '/opt/pw-browsers/chromium']
+  .find(path => path && existsSync(path));
+const browser = await chromium.launch({ executablePath, args: ['--enable-unsafe-swiftshader'] });
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true });
   const errors = [];
