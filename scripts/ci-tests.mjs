@@ -250,7 +250,9 @@ const shared = new Map(Object.entries({
   'src/fleet/models.js': ['fleet-lamps', 'car-exterior', 'fleet-wheels', 'fleet-light', 'traffic-vehicle-lod'],
   'src/props/streetlights.js': ['traffic-signals', 'korea-c3-lamps'],
   'src/korea-stream.js': ['korea-stream', 'terrain-mesh-reuse', 'fast-terrain-sea', 'korea-crossings'],
-  'public/app-ext/korea-stream.js': ['korea-stream', 'terrain-mesh-reuse', 'fast-terrain-sea', 'korea-crossings'],
+  'public/app-ext/korea-stream.js': ['korea-stream', 'terrain-mesh-reuse', 'fast-terrain-sea', 'korea-crossings', 'chogang', 'regional-yeongju-ground'],
+  'scripts/bake-dem-patches.mjs': ['korea-dem-patches', 'chogang', 'regional-yeongju-ground'],
+  'public/data/yeongju-ground.bin': ['regional-yeongju-ground'],
   'src/street-props.js': ['sidewalk-props', 'street-prop-stream', 'ground-index'],
   'src/instance-prefix.js': ['street-prop-stream', 'traffic-signals', 'traffic-drive'],
   // The bundled wrapper imports the public placement engine by URL.

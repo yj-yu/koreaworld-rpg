@@ -20,6 +20,16 @@ import { createWalkSurvey } from '../structs/footways/page.js';
 import { openShops, deferShopPacking, appendShopSigns } from './region-shops.js';
 import { decodeTunnels, tunnelIndex, cutBores, gradeMouths } from '../structs/korea-tunnels.js';
 import { tileWays, uncoveredWays } from '../structs/regional-lanes.js';
+
+// The four groups of Yeongju models share these 10 m grids with the baker.
+// East, south and half width in game metres, including 300 m of edge blending.
+export const YEONGJU_GRIDS = [
+  ['영주역', 145390, 83830, 550],
+  ['무섬마을', 145000, 92610, 650],
+  ['소수서원과 선비촌', 141470, 71040, 650],
+  ['부석사', 150800, 63030, 500],
+];
+
 // Sapgyo Sea Park, Dangjin. The surveyed deck replaces the two bridge
 // lines and central loop at water level. Require every point on the deck
 // so the inland bridge, ordinary paths and neighbouring piers remain.
@@ -1753,13 +1763,17 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     const miss = demCanRead() && dEnt.some(([k, v]) => !v && !demC.has(`${zm}/${k.replace('_', '/')}`));
     const dMap = new Map(dEnt.filter(([, v]) => v)), heights = new Float32Array(n * n), cover = new Uint8Array(n * n);
     const elevation = elevationReader(dMap, zm);
-    // The fast 120 m terrain averages the river and the ridge into a
-    // single hillside. The detailed terrain already has the 30 m source.
+    // The fast 120 m terrain loses the banks and terraces. Use the same
+    // local samples on the first offline visit, including the tile halo.
+    // A full online tile still uses its own 30 m source.
     const bend = tx >= 79 && tx <= 81 && (tz === 147 || tz === 148);
-    const missingDEM = (bend || missedBefore) && dEnt.some(([, v]) => !v);
-    const pats = bend
-      ? (fast || missingDEM ? await demPatches('data/chogang.bin') : null)
+    const yeongju = YEONGJU_GRIDS.some(([, x, z, r]) => x - r < x1 && x + r > x0 && z - r < z1 && z + r > z0);
+    const local = bend ? 'data/chogang.bin' : yeongju ? 'data/yeongju-ground.bin' : null;
+    const missingDEM = (local || missedBefore) && dEnt.some(([, v]) => !v);
+    const pats = local
+      ? (fast || missingDEM ? await demPatches(local) : null)
       : (missedBefore && missingDEM ? await demPatches(DEM_PATCHES_URL) : null);
+    if (local && (fast || missingDEM) && !pats) missing(demPatches, local);
     const chogang = tx === 80 && bend && (pats || !fast && !missingDEM)
       ? await import('./chogang.js').catch(() => null) : null;
     const fbW = (x, z) => { const m = macroHeightAt(x, z), p = pats?.length ? patchHeight(pats, x, z) : null; return p ? [p[0] * p[1] + m * (1 - p[1]), p[1]] : [m, 0]; };
@@ -1773,7 +1787,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
       if (h <= .12 && mc === 3) cover[q] = 3; else { heights[q] = Mx(0, h); /* no OSM map tiles (offline, blocked): WorldCover water near sea level stands in for the sea */ const l = lcAt(wx, wz); if (l === 13 || l === 14) { lcW[q] = 1; if (!mvts.length && seaFb && (h < 4 || dh === null && l === 14)) { cover[q] = 3; heights[q] = 0; continue; } } cover[q] = l < 13 ? (hasL[q] = 1, l) : mc === 3 ? 2 : mc; }
     } }
     // Missing samples used fbW above. Also refine a coarse but valid DEM.
-    if (bend && fast && pats?.length && dMap.size) {
+    if (local && fast && pats?.length && dMap.size) {
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const q = j*n+i;
         if (noDem[q]) continue;
@@ -1798,7 +1812,12 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     // Allocate each correction or landmark grid only on its first use.
     // The opened ground itself is still needed for beaches on unbuilt tiles.
     let bumpD, bumpT, byTower, openG = null;
-    if (dMap.size) {
+    // Yeongju's local heights are raw radar samples too. In particular
+    // the roofs over the tracks would lift the station walkway by 2 m.
+    // Use the unblended margins for the opening. The cut only applies
+    // in fully sampled cells (noDem below).
+    const localRadar = yeongju && pats?.length;
+    if (dMap.size || localRadar) {
       let onHill;
       // A tower also lifts the lawn or park beside it in the radar surface (Daejeon City Hall: 85 m against 58 m around, half of it on park cells).
       // Cells within TOWER_R of a landmark of TOWER_H m or more count as built. The flat overview and relief tests still keep real hills.
@@ -1809,7 +1828,14 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
       }
       const G = 20, R = BUMP_R, S = BUMP_S, M = 2 * R + S + BUMP_H + 1, N = Mc((n - 1) * cell / G) + 1 + 2 * M, NN = N * N;
       const E = new Float32Array(NN), T = new Float32Array(NN), Hi = new Float32Array(NN), Lo = new Float32Array(NN), g = new Float32Array(N), h = new Float32Array(N);
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) E[j * N + i] = elevation(x0 + (i - M) * G, z0 + (j - M) * G) ?? Infinity;
+      const radar = !localRadar ? elevation : (x, z) => {
+        const h = elevation(x, z);
+        if (!fast && h != null) return h;
+        const p = patchHeight(pats, x, z);
+        if (!p) return h;
+        return h == null ? p[0] : h + (p[0] - h) * p[1];
+      };
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) E[j * N + i] = radar(x0 + (i - M) * G, z0 + (j - M) * G) ?? Infinity;
       // running min or max over [k - r, k + r] along rows (dx) or columns, from block prefix g and suffix h; a missing sample is +inf, never lowering
       const run = (A, B, mx, dx, r) => { const w = 2 * r + 1, f = mx ? Mx : Mn;
         for (let l = 0; l < N; l++) { const o = dx ? l * N : l, st = dx ? 1 : N;
