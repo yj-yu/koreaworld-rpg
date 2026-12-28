@@ -963,6 +963,7 @@ const owners = [
   [/^(?:scripts\/(?:(?:build|paint|fill)-estate-green\.(?:py|mjs)|lib\/estate-walls\.mjs)|public\/data\/seoul-estate-green\.bin|data\/(?:regional-estate-lawn\.bin|new-estate-walls\.json))$/, ['park-planting']],
   [/^(?:scripts\/(?:(?:clear-old-estates|add-seoul-gap-buildings)\.mjs|lib\/seoul-new-estates\.json)|public\/chunks\/bake\.json)$/, ['new-estates']],
   [/^(?:scripts\/(?:(?:regional-new-estates|repair-korea-heights-scope)\.mjs|lib\/(?:regional-estates\.mjs|regional-new-estates\.json))|public\/korea\/m_-1_0\.bin)$/, ['new-estates', 'korea-heights-scope', 'korea-overture-buildings', 'korea-overture-nationwide']],
+  [/^(?:scripts\/(?:hongdae\/(?:build|heights)|snu-station\/build|lib\/raise-rows)\.mjs|data\/hongdae\/.+\.json|public\/data\/building-colors\.json|public\/chunks\/c_-1[01]_[23]\.bin)$/, ['hongdae-walls']],
   [/^(?:scripts\/(?:jongno\/(?:areas|fit-insadong)|lib\/slab-site)\.mjs|data\/(?:shop-street-walls|real-shops|jongno\/insadong)\.json|public\/visit\/insadong-line\.js|public\/chunks\/c_[01]_-2\.bin)$/, ['jongno-insadong']],
   [/^(?:scripts\/(?:jongno\/(?:fit-insadong|gen-insadong)|lib\/(?:slab-site|leveled-kit|district\/site))\.mjs|public\/models\/heroes\/jongno-insadong-fronts\.glb|public\/chunks\/c_[01]_-2\.bin)$/, ['jongno-insadong-fronts']],
   // Subway pole signs stay out of medians and junction boxes: the rule, the placer that follows it and the rows that are baked.
